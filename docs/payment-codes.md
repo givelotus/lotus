@@ -73,8 +73,8 @@ The client checks Chronik's status binding, queries indexed output history at
 `include_burn: true`, and pins every page to the first response's
 `snapshot_token`. It validates candidate burn shape and tests the recognition
 tag locally. It derives a one-time output branch only for matching
-notifications, then queries historical outputs for those exact branches in
-bounded batches under the same snapshot.
+notifications, then queries historical spendable outputs (`include_burn: false`)
+for those exact branches in bounded batches under the same snapshot.
 
 This queries indexed payment-code notification burns, not all transactions or
 an address-prefix range. Since the marker is shared, the first query sees
@@ -96,8 +96,12 @@ The marker, ephemeral key, and recognition tag are public. Observers can see
 protocol notifications and transaction-level relationships when a notification
 burn and payment output share a transaction. The generic marker does not link
 notifications to a particular code. A payment code and `E` do not reveal the
-ECDH shared point or one-time destination key. A malicious or faulty indexer
-can omit history; client-side shape checks do not prove chain inclusion.
+ECDH shared point or one-time destination key. However, the Stage-2 recovery
+query sends batches of recognized destination branch roots to Chronik, which
+reveals both the set of recognized destination roots and their co-ownership to
+the Chronik server (unless the wallet connects to a user-controlled indexer).
+A malicious or faulty indexer can also omit history; client-side shape checks
+do not prove chain inclusion.
 
 The SDK derives payment-code keys, constructs the notification burn and
 ordinary payment outputs, and performs the two-stage Chronik recovery query. It

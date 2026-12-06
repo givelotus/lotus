@@ -97,11 +97,26 @@ function bytes32(value: bigint): Uint8Array {
   return result
 }
 
+function assertBytes32(bytes: Uint8Array, label: string): void {
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 32)
+    throw new RangeError(`${label} must be 32 bytes`)
+}
+
+function wipeHdKey(hd: {
+  readonly privateKey: { readonly bytes: Uint8Array }
+  readonly chainCode: Uint8Array
+}): void {
+  hd.privateKey.bytes.fill(0)
+  hd.chainCode.fill(0)
+}
+
 /** Type-2 address payload: scan x-only key || spend x-only key (64 bytes). */
 export function encodeLotusPaymentCodeAddress(
   chain: LotusV2ChainDescriptor,
   code: LotusPaymentCode,
 ): string {
+  assertBytes32(code.scanPublicKey, 'scanPublicKey')
+  assertBytes32(code.spendPublicKey, 'spendPublicKey')
   const payload = new Uint8Array(64)
   payload.set(code.scanPublicKey)
   payload.set(code.spendPublicKey, 32)
@@ -142,19 +157,23 @@ function chainContext(
 }
 
 function evenScalar(secret: Uint8Array): Uint8Array {
-  if (secret.length !== 32) throw new RangeError('secret must be 32 bytes')
+  assertBytes32(secret, 'secret')
   const key = privateKeyFromSecretBytes(secret, true)
   if (!key.ok) throw new RangeError('invalid secp256k1 secret')
-  const pub = publicFromPrivate(key.value)
-  if (!pub.ok) throw new RangeError('invalid public key')
-  if (pub.value.compressed[0] === 2) return Uint8Array.from(secret)
-  let n = N - BigInt(`0x${hex(secret)}`)
-  const out = new Uint8Array(32)
-  for (let i = 31; i >= 0; i -= 1) {
-    out[i] = Number(n & 255n)
-    n >>= 8n
+  try {
+    const pub = publicFromPrivate(key.value)
+    if (!pub.ok) throw new RangeError('invalid public key')
+    if (pub.value.compressed[0] === 2) return Uint8Array.from(secret)
+    let n = N - BigInt(`0x${hex(secret)}`)
+    const out = new Uint8Array(32)
+    for (let i = 31; i >= 0; i -= 1) {
+      out[i] = Number(n & 255n)
+      n >>= 8n
+    }
+    return out
+  } finally {
+    key.value.bytes.fill(0)
   }
-  return out
 }
 
 function publicX(secret: Uint8Array): Uint8Array {
@@ -169,6 +188,7 @@ function publicX(secret: Uint8Array): Uint8Array {
 }
 
 function sharedPoint(secret: Uint8Array, publicXOnly: Uint8Array): Uint8Array {
+  assertBytes32(publicXOnly, 'publicXOnly')
   const normalized = evenScalar(secret)
   const key = privateKeyFromSecretBytes(normalized, true)
   normalized.fill(0)
@@ -227,28 +247,44 @@ export function deriveLotusPaymentCodeKeys(
   const master = hdPrivateFromSeed(seed)
   if (!master.ok)
     throw new RangeError(`could not derive BIP32 master: ${master.error.code}`)
-  const accountPath = `m/44'/10605'/${account}'/2'`
-  const paymentRoot = deriveHdPath(master.value, accountPath)
-  if (!paymentRoot.ok)
-    throw new RangeError(
-      `could not derive payment-code root: ${paymentRoot.error.code}`,
-    )
-  const scan = deriveHdPath(paymentRoot.value, "m/0'")
-  if (!scan.ok)
-    throw new RangeError(
-      `could not derive payment-code scan key: ${scan.error.code}`,
-    )
-  const spend = deriveHdPath(paymentRoot.value, "m/1'")
-  if (!spend.ok)
-    throw new RangeError(
-      `could not derive payment-code spend key: ${spend.error.code}`,
-    )
-  const scanSecret = evenScalar(scan.value.privateKey.bytes)
-  const spendSecret = evenScalar(spend.value.privateKey.bytes)
-  return {
-    code: lotusPaymentCodePublicKeys(scanSecret, spendSecret),
-    scanSecret,
-    spendSecret,
+  try {
+    const accountPath = `m/44'/10605'/${account}'/2'`
+    const paymentRoot = deriveHdPath(master.value, accountPath)
+    if (!paymentRoot.ok)
+      throw new RangeError(
+        `could not derive payment-code root: ${paymentRoot.error.code}`,
+      )
+    try {
+      const scan = deriveHdPath(paymentRoot.value, "m/0'")
+      if (!scan.ok)
+        throw new RangeError(
+          `could not derive payment-code scan key: ${scan.error.code}`,
+        )
+      try {
+        const spend = deriveHdPath(paymentRoot.value, "m/1'")
+        if (!spend.ok)
+          throw new RangeError(
+            `could not derive payment-code spend key: ${spend.error.code}`,
+          )
+        try {
+          const scanSecret = evenScalar(scan.value.privateKey.bytes)
+          const spendSecret = evenScalar(spend.value.privateKey.bytes)
+          return {
+            code: lotusPaymentCodePublicKeys(scanSecret, spendSecret),
+            scanSecret,
+            spendSecret,
+          }
+        } finally {
+          wipeHdKey(spend.value)
+        }
+      } finally {
+        wipeHdKey(scan.value)
+      }
+    } finally {
+      wipeHdKey(paymentRoot.value)
+    }
+  } finally {
+    wipeHdKey(master.value)
   }
 }
 
@@ -301,6 +337,8 @@ export function createLotusPaymentCodePayment(
   destinationRoot: Uint8Array
   destinationAddress: string
 } {
+  assertBytes32(code.scanPublicKey, 'scanPublicKey')
+  assertBytes32(code.spendPublicKey, 'spendPublicKey')
   const ephemeral = evenScalar(ephemeralSecret)
   const eKey = privateKeyFromSecretBytes(ephemeral, true)
   ephemeral.fill(0)
@@ -410,9 +448,12 @@ export function recoverLotusPaymentCodeSpendKey(
   spendSecret: Uint8Array,
   ephemeralXOnly: Uint8Array,
 ): PrivateKey {
+  assertBytes32(code.scanPublicKey, 'scanPublicKey')
+  assertBytes32(code.spendPublicKey, 'spendPublicKey')
+  assertBytes32(ephemeralXOnly, 'ephemeralXOnly')
   if (
-    hex(publicX(scanSecret)) !== hex(code.scanPublicKey) ||
-    hex(publicX(spendSecret)) !== hex(code.spendPublicKey)
+    !equalBytes(publicX(scanSecret), code.scanPublicKey) ||
+    !equalBytes(publicX(spendSecret), code.spendPublicKey)
   )
     throw new TypeError(
       'payment-code private keys do not match the supplied code',
@@ -455,9 +496,12 @@ export function recoverLotusPaymentCodeTarget(
   spendSecret: Uint8Array,
   ephemeralPublicKey: Uint8Array,
 ): LotusPaymentCodeRecoveryTarget {
+  assertBytes32(code.scanPublicKey, 'scanPublicKey')
+  assertBytes32(code.spendPublicKey, 'spendPublicKey')
+  assertBytes32(ephemeralPublicKey, 'ephemeralPublicKey')
   if (
-    hex(publicX(scanSecret)) !== hex(code.scanPublicKey) ||
-    hex(publicX(spendSecret)) !== hex(code.spendPublicKey)
+    !equalBytes(publicX(scanSecret), code.scanPublicKey) ||
+    !equalBytes(publicX(spendSecret), code.spendPublicKey)
   )
     throw new TypeError(
       'payment-code private keys do not match the supplied code',
@@ -525,6 +569,7 @@ async function fetchBranchHistory(
   roots: readonly string[],
   fetcher: PaymentCodeFetch,
   snapshotToken?: string,
+  includeBurn = true,
 ): Promise<BranchHistoryResult> {
   let cursor: string | null = null
   const seenCursors = new Set<string>()
@@ -540,7 +585,7 @@ async function fetchBranchHistory(
       body: JSON.stringify({
         any_branch: roots,
         page_size: '100',
-        include_burn: true,
+        include_burn: includeBurn,
         ...(cursor ? { cursor } : {}),
       }),
     })
@@ -557,8 +602,8 @@ async function fetchBranchHistory(
       }
     }
     if (
-      snapshotToken !== undefined &&
-      envelope.snapshot_token !== snapshotToken
+      pinnedToken !== undefined &&
+      envelope.snapshot_token !== pinnedToken
     )
       throw new Error('Chronik changed the pinned payment-code scan snapshot')
     const page = envelope.data
@@ -607,12 +652,25 @@ export async function fetchLotusPaymentCodeRecovery(
   readonly activeNotificationOutpoints: readonly string[]
   readonly snapshotToken: string
 }> {
+  assertBytes32(code.scanPublicKey, 'scanPublicKey')
+  assertBytes32(code.spendPublicKey, 'spendPublicKey')
+  if (
+    !equalBytes(publicX(scanSecret), code.scanPublicKey) ||
+    !equalBytes(publicX(spendSecret), code.spendPublicKey)
+  )
+    throw new TypeError(
+      'payment-code private keys do not match the supplied code',
+    )
   const url = await verifyChronikBinding(apiBase, chain, binding, fetcher)
   const marker = hex(lotusPaymentCodeNotificationTag(chain, binding))
   const notifications = await fetchBranchHistory(url, [marker], fetcher)
   const targets: LotusPaymentCodeDiscoveredTarget[] = []
   const seen = new Set<string>()
-  const known = new Set(options.knownNotificationOutpoints ?? [])
+  const known = new Set(
+    (options.knownNotificationOutpoints ?? []).map(entry =>
+      entry.toLowerCase(),
+    ),
+  )
   const activeNotificationOutpoints = new Set<string>()
   for (const item of notifications.items) {
     const record = item.record as
@@ -651,17 +709,24 @@ export async function fetchLotusPaymentCodeRecovery(
     }
     if (ephemeral.length !== 32 || recognition.length !== 32) continue
     const key = hex(ephemeral)
+    let shared: Uint8Array
     try {
-      const shared = sharedPoint(scanSecret, ephemeral)
-      if (
-        !equalBytes(
-          recognition,
-          lotusPaymentCodeRecognitionTag(chain, binding, shared),
-        )
+      shared = sharedPoint(scanSecret, ephemeral)
+    } catch {
+      // A malformed/unrelated indexed ephemeral point must not block wallet recovery.
+      continue
+    }
+    let recognized: boolean
+    try {
+      recognized = equalBytes(
+        recognition,
+        lotusPaymentCodeRecognitionTag(chain, binding, shared),
       )
-        continue
-      activeNotificationOutpoints.add(outpoint)
-      if (seen.has(key)) continue
+    } finally {
+      shared.fill(0)
+    }
+    if (!recognized) continue
+    if (!seen.has(key)) {
       const target = recoverLotusPaymentCodeTarget(
         chain,
         binding,
@@ -672,10 +737,8 @@ export async function fetchLotusPaymentCodeRecovery(
       )
       seen.add(key)
       targets.push({ ...target, notificationOutpoint: outpoint })
-    } catch {
-      // A malformed/unrelated indexed ephemeral point must not block wallet recovery.
-      continue
     }
+    activeNotificationOutpoints.add(outpoint)
   }
   const outputs: Record<string, unknown>[] = []
   const destinationRoots = new Set(
@@ -691,11 +754,15 @@ export async function fetchLotusPaymentCodeRecovery(
       roots,
       fetcher,
       notifications.snapshotToken,
+      false,
     )
     for (const item of history.items) {
-      const record = item.record as { branches?: readonly string[] } | undefined
+      const record = item.record as
+        | { is_burn?: boolean; branches?: readonly string[] }
+        | undefined
       if (
         record &&
+        record.is_burn !== true &&
         Array.isArray(record.branches) &&
         record.branches.some(root => destinationRoots.has(root))
       )

@@ -16,7 +16,7 @@ import { lotusV2KeyhashProgram } from './template.js'
 const CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
 const BODY_SYMBOLS = 61
 const PAYLOAD_SYMBOLS = 52
-const PAYMENT_CODE_SYMBOLS = 104
+const PAYMENT_CODE_SYMBOLS = 103
 
 /**
  * Every prefix addresses.md assigns, with its checksum constant. Used only to
@@ -216,6 +216,18 @@ export function decodeLotusV2Address(
   for (const s of symbols.slice(1, 1 + payloadSymbols)) p = p * 32n + BigInt(s)
   const paddingBits = paymentCode ? 3n : 4n
   if ((p & ((1n << paddingBits) - 1n)) !== 0n) return fail('nonzero-padding')
+  p >>= paddingBits
+  const payload = new Uint8Array(paymentCode ? 64 : 32)
+  for (let i = payload.length - 1; i >= 0; i -= 1) {
+    payload[i] = Number(p & 255n)
+    p >>= 8n
+  }
+  if (
+    type === 2 &&
+    (!isSec1PublicKey(Uint8Array.from([2, ...payload.slice(0, 32)])) ||
+      !isSec1PublicKey(Uint8Array.from([2, ...payload.slice(32)])))
+  )
+    return fail('invalid-payment-code-key')
   // Network is a caller-side check after a successful decode against the
   // string's own prefix (Lotus coordinator ruling, 2026-11-19).
   if (hrp !== chain.address.hrp) {
@@ -225,18 +237,7 @@ export function decodeLotusV2Address(
       prefix.network,
     )
   }
-  p >>= paddingBits
-  const payload = new Uint8Array(paymentCode ? 64 : 32)
-  for (let i = payload.length - 1; i >= 0; i -= 1) {
-    payload[i] = Number(p & 255n)
-    p >>= 8n
-  }
   if (type === 2) {
-    if (
-      !isSec1PublicKey(Uint8Array.from([2, ...payload.slice(0, 32)])) ||
-      !isSec1PublicKey(Uint8Array.from([2, ...payload.slice(32)]))
-    )
-      return fail('invalid-payment-code-key')
     return {
       ok: true,
       value: {

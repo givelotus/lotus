@@ -79,11 +79,11 @@ rejected until separately defined.
 
 The payload is exactly 64 bytes: `scan_xonly || spend_xonly`, each a 32-byte
 big-endian x-coordinate of a valid secp256k1 point. The encoded payload is the
-integer `P = (int(payload, big-endian) << 3)`, rendered as 104
-five-bit symbols (520 bits); decoding requires the low three padding bits to
-be zero. The body is selector + payload + checksum = 113 symbols, making a
-117-character mainnet address and 118-character testnet/regtest address. The
-existing network checksum constant and generator are applied over all 113
+515-bit integer `P = (int(payload, big-endian) << 3)`, rendered as 103
+five-bit symbols (515 bits); decoding requires the low three padding bits to
+be zero. The body is selector + payload + checksum = 112 symbols, making a
+116-character mainnet address and 117-character testnet/regtest address. The
+existing network checksum constant and generator are applied over all 112
 body symbols, including the selector and full payload. Type 2 is an identity
 descriptor only: it is never a payment output or spend template. A wallet
 must resolve it to a fresh type-1 one-time destination before constructing a
@@ -251,7 +251,7 @@ A symbol's uppercase form is accepted on input only (see Case).
 
 Total length: 65 characters (`xpi`), 66 (`txpi`, `rxpi`) for type 0 and 1.
 Their bodies are exactly 61 symbols; type 1 uses the same layout with selector
-1. Type 2 has its separate 113-symbol layout described above. Unsupported
+1. Type 2 has its separate 112-symbol layout described above. Unsupported
 types MUST be rejected. Each future template must specify its exact payload
 length; the extension envelope is described above.
 
@@ -305,11 +305,11 @@ the check, lowercase the string. Uppercase is intended for QR codes.
 1. `mixed case`: reject if `s != lower(s) and s != upper(s)`; then `s = lower(s)`.
 2. `unknown prefix`: split at the **last** `1`; the part before it must be one of `xpi`, `txpi`,
    `rxpi`. (If the application knows which network it is on and the hrp differs: `wrong network`.)
-3. `bad length`: the body (after the `1`) must be exactly 61 characters (or 113 for experimental selector 2).
+3. `bad length`: the body (after the `1`) must be exactly 61 characters (or 112 for experimental selector 2).
 4. `bad character`: every body character must be in CHARSET.
 5. `bad checksum`: `polymod(body symbols) != K[hrp]`.
 6. `unknown version`: body symbol 0 must be 0, 1, or experimental 2.
-7. `bad length`: selector 2 requires 113 symbols; selectors 0 and 1 require
+7. `bad length`: selector 2 requires 112 symbols; selectors 0 and 1 require
    61 symbols.
 8. `nonzero padding`: the low 4 bits for selector 0/1, or low 3 bits for
    selector 2, must be zero.
