@@ -112,8 +112,11 @@ async function lock(page) {
 async function openAccountWalletReady(page, testid) {
   const action = page.getByTestId(testid);
   await action.waitFor();
-  const opened = page.waitForResponse(res => new URL(res.url()).pathname === '/node-profile' && res.ok());
-  await action.click(); assert.ok((await opened).ok(), 'Independent wallet network open missing.');
+  const [opened] = await Promise.all([
+    page.waitForResponse(res => new URL(res.url()).pathname === '/node-profile' && res.ok()),
+    action.click(),
+  ]);
+  assert.ok(opened.ok(), 'Independent wallet network open missing.');
   await exact(page, 'Receive').waitFor();
 }
 async function unlock(page) {
