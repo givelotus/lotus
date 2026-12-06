@@ -67,6 +67,16 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
         "In Practice: Websites can't secretly fingerprint your wallet or balances until you click Connect, and you see clear human-readable intent before signing.",
         "Under the Hood: Capability-scoped W3C MessageChannel (lotus-connect/1) transport with native Lotus contract/branch invocation descriptors.",
     ),
+    "open-handle-discovery.md": (
+        "Why: Resolve human-readable user@domain handles to multi-chain payments and messaging endpoints without vendor lock-in or trusting DNS alone.",
+        "In Practice: Share alice@example.com for payments and messaging with end-to-end signed records, static hosting support, and automatic NIP-05 projection.",
+        "Under the Hood: Brand-neutral open-handle/1 discovery via _handle DNS TXT/SRV, /.well-known/handle.json, RFC 8785 JCS signed records, and TOFU key pinning.",
+    ),
+    "wallet-deep-links.md": (
+        "Why: Let QR codes, chat bots, exchanges, and mobile apps request payments or fresh receive addresses across any installed Lotus wallet.",
+        "In Practice: Scan a QR code or tap a link to pay or share a fresh unused address with explicit origin verification and optional ownership proof.",
+        "Under the Hood: Backward-compatible lotus: URI v1 dispatch (pay, receive, sign), out-of-band HTTPS POST callbacks, and lotus-receive-callback/1 signed proofs.",
+    ),
     "peering.md": (
         "Why: Propagate blocks and reconcile high-throughput mempools in sub-second round trips.",
         "In Practice: Payments reach the whole network and lock in via Avalanche pre-consensus in under a second.",
@@ -126,6 +136,8 @@ NAV_SECTIONS: List[Tuple[str, List[Tuple[str, str]]]] = [
             ("message-signing.md", "Message Signing & Proofs"),
             ("psbt.md", "Native PSBT Profile"),
             ("browser-connect.md", "Browser Connect (lotus-connect/1)"),
+            ("open-handle-discovery.md", "Open Handle Discovery (open-handle/1)"),
+            ("wallet-deep-links.md", "Wallet Deep-Links (lotus: URI v1)"),
             ("explorer-api.md", "Explorer API, Stats & Price Oracle"),
             ("examples/README.md", "Smart Contract Examples"),
             ("examples/evm-porting/README.md", "EVM-to-Lotus Porting Guide"),

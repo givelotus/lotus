@@ -4,7 +4,7 @@ import path from 'node:path'
 
 const reader = '/developers/docs/spec/'
 const origin = 'https://lotus.net'
-const optionalSlugs = new Set(['lotus-vm', 'lotus-language'])
+const optionalSlugs = new Set(['lotus-vm', 'lotus-language', 'open-handle-discovery', 'wallet-deep-links'])
 const groups = [
   ['Consensus and validation', [
     'consensus', 'decisions/encoding-and-signatures', 'decisions/commitments-and-state',
@@ -12,7 +12,7 @@ const groups = [
     'decisions/resources-and-parameters', 'header-history-tree', 'validation',
   ]],
   ['Scripts and spending', ['lotus-vm', 'lotus-language', 'decisions/vm-semantics', 'deferred-checks', 'script-abi', 'addresses', 'psbt', 'message-signing']],
-  ['Network and wallet integration', ['development-profile', 'peering', 'mempool-reconciliation', 'snowstorm', 'browser-connect']],
+  ['Network and wallet integration', ['development-profile', 'peering', 'mempool-reconciliation', 'snowstorm', 'browser-connect', 'open-handle-discovery', 'wallet-deep-links']],
   ['Decisions', ['decisions', 'decisions/history']],
 ]
 
