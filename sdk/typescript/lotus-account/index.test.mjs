@@ -130,3 +130,26 @@ test('WebAuthn extension secret is returned only locally, never serialized to au
   const unsupported = await client.evaluatePasskeyPRF(rawId, { rpId: 'lotus.net' })
   assert.equal(unsupported, undefined)
 })
+
+test('session listing and revocation use validated public IDs and never persist credentials', async () => {
+  const sessionId = '10000000-0000-4000-8000-000000000040'
+  const session = { sessionId, authenticatedAt: '2026-12-05T00:00:00Z', expiresAt: '2026-12-06T00:00:00Z', method: 'strong', current: true }
+  const client = createAccountClient({
+    fetchImpl: async (url, init) => {
+      assert.equal(init.credentials, 'same-origin')
+      assert.equal(init.cache, 'no-store')
+      if (url.endsWith('/sessions/revoke')) {
+        assert.equal(init.method, 'POST')
+        assert.deepEqual(JSON.parse(init.body), { sessionId })
+        return Response.json({ status: true, current: true })
+      }
+      assert.ok(url.endsWith('/sessions'))
+      assert.equal(init.method, 'GET')
+      assert.equal(init.body, undefined)
+      return Response.json({ sessions: [{...session, unrecognized: 'ignored'}] })
+    },
+  })
+  assert.deepEqual(await client.listSessions(), [session])
+  assert.deepEqual(await client.revokeSession(sessionId), { status: true, current: true })
+  await assert.rejects(client.revokeSession('not-a-session'), TypeError)
+})

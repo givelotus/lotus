@@ -510,7 +510,7 @@ test('Sponsorship Stripe webhook route requires flag, forwards Stripe-Signature,
 
 test('shared account routes stay exact-method, exact-origin, no-query JSON boundaries', async () => {
   const routes = [
-    ['GET', 'account'],
+    ['GET', 'account'], ['GET', 'sessions'], ['POST', 'sessions/revoke'],
     ['POST', 'opaque/login/start'], ['POST', 'opaque/login/finish'],
     ['POST', 'opaque/register/start'], ['POST', 'opaque/register/finish'], ['POST', 'opaque/register/cancel'],
     ['POST', 'passkey/register/begin'], ['POST', 'passkey/register/finish'],

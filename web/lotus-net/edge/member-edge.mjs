@@ -21,6 +21,8 @@ const ALLOWED_NO_QUERY_ROUTES = new Set([
   'POST /api/auth/reset-password',
   'POST /api/auth/sign-out',
   'GET /api/auth/account',
+  'GET /api/auth/sessions',
+  'POST /api/auth/sessions/revoke',
   'POST /api/auth/email-change/start',
   'POST /api/auth/email-change/finish',
   'POST /api/auth/opaque/login/start',
