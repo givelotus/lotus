@@ -22,12 +22,16 @@ const routePath = computed(() => route.path.endsWith("/") ? route.path : route.p
 const privatePage = computed(() => routePath.value.startsWith("/citizens/") || routePath.value.startsWith("/review/"))
 const canonicalUrl = computed(() => `https://lotus.net${routePath.value}`)
 const shareImage = "https://lotus.net/assets/lotus-share-card.png"
-const shareImageAlt = "Lotus flower mark beside the words ‘Money is what we make it.’"
+const shareImageAlt = "Lotus flower mark beside the words “Money is what we make it.”"
+const defaultTitle = computed(() => t("home.metaTitle"))
+const defaultDescription = computed(() => t("home.metaDescription"))
 useHead(() => ({
   link: privatePage.value ? [] : [{ rel: "canonical", href: canonicalUrl.value }],
   meta: privatePage.value ? [{ name: "robots", content: "noindex,nofollow" }] : [],
 }))
 useSeoMeta({
+  ogTitle: defaultTitle,
+  ogDescription: defaultDescription,
   ogSiteName: "Lotus",
   ogType: "website",
   ogUrl: canonicalUrl,
@@ -37,6 +41,8 @@ useSeoMeta({
   ogImageType: "image/png",
   ogImageAlt: shareImageAlt,
   twitterCard: "summary_large_image",
+  twitterTitle: defaultTitle,
+  twitterDescription: defaultDescription,
   twitterImage: shareImage,
   twitterImageAlt: shareImageAlt,
 })
@@ -127,9 +133,9 @@ const moreLinks = [
 const patreonUrl = "https://www.patreon.com/c/lotusnet"
 const socialLinks = [
   { href: patreonUrl, labelKey: "navigation.supportPatreon" },
-  { href: "https://discord.gg/KECbh3JEmm", text: "Discord (Lotusia)" },
-  { href: "https://t.me/TheLotusNetwork", text: "Telegram (@TheLotusNetwork)" },
-  { href: "https://www.reddit.com/r/lotusproject/", text: "Reddit (r/lotusproject)" },
+  { href: "https://discord.gg/KECbh3JEmm", text: "Discord", handle: "(Lotusia)" },
+  { href: "https://t.me/TheLotusNetwork", text: "Telegram", handle: "(@TheLotusNetwork)" },
+  { href: "https://www.reddit.com/r/lotusproject/", text: "Reddit", handle: "(r/lotusproject)" },
   { href: "https://github.com/givelotus/lotus", text: "GitHub" },
 ]
 const footerMoreLinks = computed(() => moreLinks.filter(link =>
@@ -143,10 +149,10 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
     <div :class="{ 'citizens-app-frame': citizensApp }">
       <header v-if="citizensApp" id="site-masthead" class="citizens-masthead">
         <div class="bar">
-          <span class="citizens-brand">
+          <NuxtLink class="citizens-brand" to="/" :aria-label="t('navigation.home')">
             <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
             <span>{{ t('navigation.citizensTitle') }}</span>
-          </span>
+          </NuxtLink>
           <NuxtLink class="citizens-back" to="/">{{ t('navigation.backToLotus') }}</NuxtLink>
         </div>
       </header>
@@ -210,14 +216,14 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
         </div>
         <div class="footer-group">
           <p id="footer-site-links">{{ t('navigation.siteLinks') }}</p>
-          <nav aria-labelledby="footer-site-links">
+          <nav :aria-label="t('navigation.siteLinks')" aria-labelledby="footer-site-links">
             <NuxtLink v-for="link in siteLinks" :key="link.to" :to="link.to"
               :external="link.external" :aria-current="currentDestination(link)">{{ t('navigation.' + link.label) }}</NuxtLink>
           </nav>
         </div>
         <div class="footer-group">
           <p id="footer-more-links">{{ t('navigation.moreLinks') }}</p>
-          <nav aria-labelledby="footer-more-links">
+          <nav :aria-label="t('navigation.moreLinks')" aria-labelledby="footer-more-links">
             <NuxtLink v-for="link in footerMoreLinks" :key="link.to"
               :to="link.to">{{ t('navigation.' + link.label) }}</NuxtLink>
             <NuxtLink to="/faq/">{{ t('navigation.faq') }}</NuxtLink>
@@ -226,9 +232,12 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
         </div>
         <div class="footer-group">
           <p id="footer-social-links">{{ t('navigation.socialLinks') }}</p>
-          <nav aria-labelledby="footer-social-links">
+          <nav class="footer-social-nav" :aria-label="t('navigation.socialLinks')" aria-labelledby="footer-social-links">
             <a v-for="item in socialLinks" :key="item.href" :href="item.href"
-              target="_blank" rel="noopener noreferrer">{{ item.labelKey ? t(item.labelKey) : item.text }}</a>
+              target="_blank" rel="noopener noreferrer">
+              <span v-if="item.labelKey">{{ t(item.labelKey) }}</span>
+              <span v-else>{{ item.text }}<template v-if="item.handle"> <span class="social-handle">{{ item.handle }}</span></template></span>
+            </a>
           </nav>
         </div>
       </div>
@@ -577,6 +586,10 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   margin: 0;
 }
 
+.footer-group nav.footer-social-nav {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .footer-group nav a {
   display: flex;
   align-items: center;
@@ -584,7 +597,11 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   border: 0;
   padding: 0;
   color: var(--footer-text);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+
+.footer-social-nav .social-handle {
+  white-space: nowrap;
 }
 
 .footer-group nav a[aria-current] {
@@ -646,13 +663,20 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   align-items: center;
   gap: .55em;
   min-inline-size: 0;
+  min-block-size: 44px;
   color: #54244e;
   font-family: var(--sans);
   font-size: .92rem;
   font-weight: 900;
   letter-spacing: .14em;
   text-transform: uppercase;
+  text-decoration: none;
   overflow-wrap: anywhere;
+}
+
+.citizens-brand:hover {
+  text-decoration: none;
+  opacity: .88;
 }
 
 .citizens-masthead img {

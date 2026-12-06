@@ -453,7 +453,8 @@ const phases = computed(() => [
   text-transform: uppercase;
 }
 
-.ri-open {
+/* Rendered only when embedded (e.g., on /why-lotus/). */
+.ri-embedded .ri-open {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -466,7 +467,7 @@ const phases = computed(() => [
   font-weight: 800;
   text-decoration: none;
 }
-.ri-open svg {
+.ri-embedded .ri-open svg {
   width: 1.05rem;
   height: 1.05rem;
   fill: none;
@@ -476,23 +477,23 @@ const phases = computed(() => [
   stroke-linejoin: round;
 }
 /* The whole embedded figure is the link's hit area. */
-.ri-open::after {
+.ri-embedded .ri-open::after {
   content: "";
   position: absolute;
   inset: -0.6rem;
   border-radius: 1.2rem;
 }
-.ri-open:hover::after {
+.ri-embedded .ri-open:hover::after {
   box-shadow: 0 0 0 2px #c9a8d6;
 }
-.ri-open:hover {
+.ri-embedded .ri-open:hover {
   background: var(--purple);
   color: #fff;
 }
-.ri-open:focus-visible {
+.ri-embedded .ri-open:focus-visible {
   outline: none;
 }
-.ri-open:focus-visible::after {
+.ri-embedded .ri-open:focus-visible::after {
   outline: 3px solid #1768a1;
   outline-offset: 2px;
 }
@@ -796,6 +797,7 @@ const phases = computed(() => [
   display: inline-block;
   color: var(--ri-soft);
   font-size: 0.88rem;
+  white-space: nowrap;
 }
 .ri .ri-phases ul {
   margin-top: 0.4rem;
@@ -849,7 +851,12 @@ const phases = computed(() => [
   }
   .ri-col:first-child {
     position: sticky;
-    top: 1.5rem;
+    top: 1rem;
+    max-block-size: calc(100vh - 2rem);
+    max-block-size: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-inline-end: 0.25rem;
   }
   .ri .ri-title {
     font-size: clamp(2.6rem, 4.1cqi, 4.6rem);
@@ -862,6 +869,12 @@ const phases = computed(() => [
   }
   .ri .ri-phases {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ri-phases > li {
+    padding: 0.85rem 0.85rem 0.95rem;
+  }
+  .ri-phase-when {
+    font-size: 0.84rem;
   }
 }
 </style>
