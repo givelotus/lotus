@@ -35,14 +35,18 @@ fn main(@builtin(global_invocation_id) gid:vec3<u32>) {
  // performs only the remaining padded block and the 32-byte second hash.
  var state:array<u32,8>;
  for(var i=0u;i<8u;i++){state[i]=midstate[i];}
- var input:array<u32,16>;
+ var input = array<u32,16>();
  for(var i=0u;i<3u;i++){input[i]=swap(header[16u+i]);}
  input[3]=swap(params[0]+index);
- input[4]=0x80000000u;input[15]=640u;
+ input[4]=0x80000000u;
+ for(var i=5u;i<15u;i++){input[i]=0u;}
+ input[15]=640u;
  let first=compress(state,input);
- var second:array<u32,16>;
+ var second = array<u32,16>();
  for(var i=0u;i<8u;i++){second[i]=first[i];}
- second[8]=0x80000000u;second[15]=256u;
+ second[8]=0x80000000u;
+ for(var i=9u;i<15u;i++){second[i]=0u;}
+ second[15]=256u;
  let result=compress(IV,second);
  for(var i=0u;i<8u;i++){output[index*8u+i]=swap(result[i]);}
 }
