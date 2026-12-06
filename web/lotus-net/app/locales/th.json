@@ -37,7 +37,10 @@
     "updates": "อัปเดต",
     "legacy": "รุ่นดั้งเดิม",
     "ecosystem": "ระบบนิเวศ",
-    "faq": "คำถามที่พบบ่อย"
+    "faq": "คำถามที่พบบ่อย",
+    "support": "สนับสนุน",
+    "socialLinks": "โซเชียลและการสนับสนุน",
+    "supportPatreon": "สนับสนุนบน Patreon"
   },
   "language": {
     "label": "ภาษา",

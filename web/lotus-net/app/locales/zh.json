@@ -37,7 +37,10 @@
     "updates": "动态",
     "legacy": "Legacy",
     "ecosystem": "生态",
-    "faq": "常见问题"
+    "faq": "常见问题",
+    "support": "支持我们",
+    "socialLinks": "社交与支持",
+    "supportPatreon": "在 Patreon 支持"
   },
   "language": {
     "label": "语言",

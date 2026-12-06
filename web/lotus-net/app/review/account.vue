@@ -139,6 +139,69 @@ const meetupListing = computed(() => listingCode.test(meetupCode.value) ? meetup
 const verificationReturn = computed(() => '/review/account/?verified=1' +
   (accountDestination.value || (meetupListing.value ? '#meetup=' + meetupListing.value : '')))
 const sponsorship = computed(() => member.value?.sponsorship)
+const patreon = ref(null)
+const patreonMessage = ref('')
+const patreonError = ref('')
+const cardRecognition = computed(() => patreon.value?.cardTitle || sponsorship.value?.title || '')
+
+async function loadPatreon() {
+  try {
+    patreon.value = await $fetch('/api/member/patreon', { retry: 0 })
+  } catch {
+    patreon.value = null
+  }
+}
+
+async function connectPatreon() {
+  if (busy.value) return
+  busy.value = true
+  patreonError.value = ''
+  patreonMessage.value = ''
+  try {
+    const result = await $fetch('/api/member/patreon/connect', { method: 'POST', retry: 0 })
+    if (result?.authorizeUrl) location.assign(result.authorizeUrl)
+  } catch (failure) {
+    patreonError.value = failure.data?.message || failure.data?.error || 'Could not start Patreon connection.'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function togglePatreonTitle(event) {
+  if (busy.value) return
+  busy.value = true
+  patreonError.value = ''
+  patreonMessage.value = ''
+  try {
+    patreon.value = await $fetch('/api/member/patreon/title', {
+      method: 'POST',
+      retry: 0,
+      body: { showTitle: Boolean(event.target.checked) },
+    })
+    patreonMessage.value = patreon.value?.showTitle
+      ? 'Your Patreon tier will appear on your Lotusia card.'
+      : 'Your Patreon tier is hidden from your Lotusia card.'
+  } catch (failure) {
+    patreonError.value = failure.data?.message || failure.data?.error || 'Could not update card badge preference.'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function disconnectPatreon() {
+  if (busy.value) return
+  busy.value = true
+  patreonError.value = ''
+  patreonMessage.value = ''
+  try {
+    patreon.value = await $fetch('/api/member/patreon/disconnect', { method: 'POST', retry: 0 })
+    patreonMessage.value = 'Patreon disconnected. Your Lotusia Citizens membership is unchanged.'
+  } catch (failure) {
+    patreonError.value = failure.data?.message || failure.data?.error || 'Could not disconnect Patreon.'
+  } finally {
+    busy.value = false
+  }
+}
 const sponsorChoice = ref('')
 const customSponsorship = ref('')
 const sponsorMessage = ref('')
@@ -289,6 +352,15 @@ onNuxtReady(async () => {
     else if (localMemberPilot && entry.searchParams.has('verified')) tradeCode.value = sessionStorage.getItem(pendingTradeInvitationKey) ?? ''
     else sessionStorage.removeItem(pendingTradeInvitationKey)
   } catch { /* Keep the link usable when storage is unavailable. */ }
+  const patreonReturn = entry.searchParams.get('patreon')
+  if (!fromEnrollmentLink && patreonReturn) {
+    entry.searchParams.delete('patreon')
+    history.replaceState(history.state, '', entry.pathname + entry.search + entry.hash)
+    if (patreonReturn === 'linked') patreonMessage.value = 'Patreon connected and membership tier synced.'
+    else if (patreonReturn === 'cancelled') patreonMessage.value = 'Patreon connection was cancelled.'
+    else if (patreonReturn === 'auth_required') patreonError.value = 'Sign in to Citizens before connecting Patreon.'
+    else patreonError.value = 'Could not complete Patreon tier sync. Please try again.'
+  }
   const returnKind = entry.searchParams.get('sponsorship')
   if (!fromEnrollmentLink && stripeReturns.includes(returnKind)) {
     stripeReturn = returnKind
@@ -307,7 +379,10 @@ onNuxtReady(async () => {
     if (validCode) meetupCode.value = code
   }
   try {
-    if (!knownGuest) showMember(await $fetch('/api/member', { retry: 0 }))
+    if (!knownGuest) {
+      showMember(await $fetch('/api/member', { retry: 0 }))
+      if (member.value) await loadPatreon()
+    }
     if (fromEnrollmentLink && !member.value) await resolveEnrollmentEmail()
   } catch (failure) {
     if (failure.status !== 401 && failure.statusCode !== 401) {
@@ -825,7 +900,7 @@ async function changeSponsorRecognition(event) {
       <p v-if="!publicCitizens"><NuxtLink to="/review/account/#email-preferences" @click="focusAccountLink($event, '#email-preferences')">Manage email preferences</NuxtLink></p>
       </div>
       <div v-show="showPanel('membership')" id="membership" tabindex="-1">
-      <LotusiaCard :recognition="sponsorship?.title || ''" />
+      <LotusiaCard :recognition="cardRecognition" />
       <section class="member-form" aria-labelledby="support-title">
         <div ref="sponsorSummary" class="sponsor-summary">
           <h2 id="support-title" ref="sponsorHeading" tabindex="-1">Help fund Lotus development</h2>
@@ -869,6 +944,40 @@ async function changeSponsorRecognition(event) {
         <p v-else-if="hostedReview">Sponsorship checkout is planned.
           <NuxtLink to="/gameplan/">Read the Gameplan</NuxtLink> to see what your support would help build.</p>
         <p v-else>Test checkout is available when a Stripe sandbox is connected to this preview.</p>
+        <div class="patreon-support-box">
+          <h3>Support Lotus on Patreon</h3>
+          <p>
+            You can back independent, open-source Lotus development directly on Patreon. Paid tiers
+            include Patron development notes and automatic role sync in the
+            <a href="https://discord.gg/KECbh3JEmm" target="_blank" rel="noopener noreferrer">Lotusia Discord</a>.
+            Citizens membership remains free for everyone with equal voice.
+          </p>
+          <p v-if="patreonMessage" role="status">{{ patreonMessage }}</p>
+          <p v-if="patreonError" role="alert">{{ patreonError }}</p>
+          <template v-if="patreon?.configured">
+            <template v-if="patreon.linked">
+              <p v-if="patreon.patronStatus === 'active_patron' && patreon.tierTitle">
+                Patreon connected · Active tier: <strong>{{ patreon.tierTitle }}</strong>
+              </p>
+              <p v-else>Patreon connected · No active paid tier found on Lotus Patreon.</p>
+              <label v-if="patreon.patronStatus === 'active_patron' && patreon.tierTitle" class="choice">
+                <input type="checkbox" :checked="patreon.showTitle" :disabled="busy" @change="togglePatreonTitle">
+                Show {{ patreon.tierTitle }} on my Lotusia card
+              </label>
+              <div class="patreon-support-actions">
+                <button type="button" class="secondary-action" :disabled="busy" @click="connectPatreon">Re-sync Patreon tier</button>
+                <button type="button" class="quiet-action" :disabled="busy" @click="disconnectPatreon">Disconnect Patreon</button>
+              </div>
+            </template>
+            <div v-else class="patreon-support-actions">
+              <button type="button" :disabled="busy" @click="connectPatreon">Connect Patreon to sync tier</button>
+              <a class="patreon-support-cta" href="https://www.patreon.com/c/lotusnet" target="_blank" rel="noopener noreferrer">Join on Patreon ↗</a>
+            </div>
+          </template>
+          <p v-else class="patreon-support-actions">
+            <a class="patreon-support-cta" href="https://www.patreon.com/c/lotusnet" target="_blank" rel="noopener noreferrer">Support Lotus on Patreon ↗</a>
+          </p>
+        </div>
       </section>
       </div>
       <MemberMeetupInbox v-if="canUseMeetups" v-show="showPanel('overview')" :key="member.meetupSession ?? member.email" :session="member.meetupSession"
@@ -1403,4 +1512,29 @@ button.secondary-action { background: transparent; color: #54244e; }
 button.quiet-action { background: transparent; color: #54244e; border-color: transparent; padding-inline: .35rem; text-decoration: underline; }
 button:is(:disabled, [aria-disabled="true"]) { opacity: .6; }
 strong { overflow-wrap: anywhere; }
+.patreon-support-box {
+  display: grid;
+  gap: .55rem;
+  margin-block-start: .6rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid #d9c0e0;
+  border-radius: .75rem;
+  background: #faf6fb;
+}
+.patreon-support-box h3, .patreon-support-box p { margin: 0; }
+.patreon-support-box h3 { font-size: 1.08rem; color: #54244e; }
+.patreon-support-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-block-start: .25rem; }
+.patreon-support-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  padding: .55rem 1.05rem;
+  border-radius: .45rem;
+  background: var(--purple, #6b0080);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+.patreon-support-cta:hover { background: #4c005d; color: #fff; text-decoration: underline; }
 </style>

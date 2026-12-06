@@ -124,6 +124,14 @@ const moreLinks = [
   { to: "/history/", label: "history" },
   { to: "/legacy/", label: "legacy" },
 ]
+const patreonUrl = "https://www.patreon.com/c/lotusnet"
+const socialLinks = [
+  { href: patreonUrl, labelKey: "navigation.supportPatreon" },
+  { href: "https://discord.gg/KECbh3JEmm", text: "Discord (Lotusia)" },
+  { href: "https://t.me/TheLotusNetwork", text: "Telegram (@TheLotusNetwork)" },
+  { href: "https://www.reddit.com/r/lotusproject/", text: "Reddit (r/lotusproject)" },
+  { href: "https://github.com/givelotus/lotus", text: "GitHub" },
+]
 const footerMoreLinks = computed(() => moreLinks.filter(link =>
   !siteLinks.value.some(siteLink => siteLink.to === link.to)))
 </script>
@@ -165,8 +173,9 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
               <NuxtLink v-for="link in destinationLinks" :key="link.to" :to="link.to"
                 :external="link.external" :aria-current="currentDestination(link)">{{ t('navigation.' + link.label) }}</NuxtLink>
             </div>
-            <div v-if="canJoin" class="account-links">
-              <NuxtLink :to="citizensLink.to" class="citizens-link">{{ t('navigation.citizens') }}</NuxtLink>
+            <div class="account-links">
+              <NuxtLink v-if="canJoin" :to="citizensLink.to" class="citizens-link">{{ t('navigation.citizens') }}</NuxtLink>
+              <a :href="patreonUrl" class="support-link" target="_blank" rel="noopener noreferrer">{{ t('navigation.support') }}</a>
             </div>
             <div class="nav-locale">
               <LotusSelect
@@ -213,6 +222,13 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
               :to="link.to">{{ t('navigation.' + link.label) }}</NuxtLink>
             <NuxtLink to="/faq/">{{ t('navigation.faq') }}</NuxtLink>
             <NuxtLink to="/ecosystem/">{{ t('navigation.ecosystem') }}</NuxtLink>
+          </nav>
+        </div>
+        <div class="footer-group">
+          <p id="footer-social-links">{{ t('navigation.socialLinks') }}</p>
+          <nav aria-labelledby="footer-social-links">
+            <a v-for="item in socialLinks" :key="item.href" :href="item.href"
+              target="_blank" rel="noopener noreferrer">{{ item.labelKey ? t(item.labelKey) : item.text }}</a>
           </nav>
         </div>
       </div>
@@ -378,6 +394,17 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   color: #fff;
 }
 
+#main-navigation .support-link {
+  border: 1px solid var(--purple);
+  background: transparent;
+  color: var(--purple);
+}
+
+#main-navigation .support-link:hover {
+  background: var(--purple);
+  color: #fff;
+}
+
 .nav-locale {
   display: flex;
   align-items: center;
@@ -486,9 +513,9 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
 
 .site-footer .bar {
   display: grid;
-  grid-template-columns: max-content repeat(2, minmax(0, 1fr));
+  grid-template-columns: max-content repeat(3, minmax(0, 1fr));
   align-items: start;
-  gap: 1.45rem clamp(1.5rem, 4vw, 3.5rem);
+  gap: 1.45rem clamp(1.5rem, 4vw, 3rem);
   padding-block: clamp(1.75rem, 4vw, 3rem);
 }
 

@@ -37,7 +37,10 @@
     "updates": "アップデート",
     "legacy": "Legacy",
     "ecosystem": "エコシステム",
-    "faq": "よくある質問"
+    "faq": "よくある質問",
+    "support": "支援する",
+    "socialLinks": "SNS・支援",
+    "supportPatreon": "Patreon で支援"
   },
   "language": {
     "label": "言語",
