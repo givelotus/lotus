@@ -512,7 +512,7 @@ test('shared account routes stay exact-method, exact-origin, no-query JSON bound
   const routes = [
     ['GET', 'account'],
     ['POST', 'opaque/login/start'], ['POST', 'opaque/login/finish'],
-    ['POST', 'opaque/register/start'], ['POST', 'opaque/register/finish'],
+    ['POST', 'opaque/register/start'], ['POST', 'opaque/register/finish'], ['POST', 'opaque/register/cancel'],
     ['POST', 'passkey/register/begin'], ['POST', 'passkey/register/finish'],
     ['POST', 'passkey/login/begin'], ['POST', 'passkey/login/finish'],
     ['GET', 'passkey/list'], ['POST', 'passkey/remove'],

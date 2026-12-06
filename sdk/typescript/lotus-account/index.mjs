@@ -188,6 +188,11 @@ export function createAccountClient({
           return result
         } catch (error) { key.fill(0); throw error }
       },
+      cancel: async () => {
+        if (purpose !== 'change') throw new AccountError(400, 'INVALID_CREDENTIAL_OPERATION')
+        try { return await request('opaque/register/cancel', { flowId: challenge.flowId }) }
+        finally { used = true; key.fill(0) }
+      },
       dispose: () => { used = true; key.fill(0) },
     }
   }
