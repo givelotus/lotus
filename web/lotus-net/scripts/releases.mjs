@@ -16,7 +16,7 @@ const offline = process.argv.includes('--offline') || process.env.LOTUS_RELEASES
 // downloadable files; releases published without files are skipped.
 const PRODUCTS = [
   { id: 'node', repos: ['givelotus/lotusd'], tag: /^lotus-v/ },
-  { id: 'legacy', repos: ['givelotus/lotusd', 'givelotus/lotus'], tag: /^v\d+\.\d+\.\d+$/, semver: true },
+  { id: 'legacy', repos: ['givelotus/lotusd'], tag: /^v\d+\.\d+\.\d+$/, semver: true },
   { id: 'ecashd', repos: ['givelotus/ecashd'], tag: /^ecashd-v|^v\d/ },
 ]
 
