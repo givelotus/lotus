@@ -43,6 +43,7 @@ type signup struct {
 	pool             *pgxpool.Pool
 	origin           *url.URL
 	walletOrigin     *url.URL
+	passkeyRPID      string
 	listen           string
 	outbox           *os.Root
 	edge             *hostedEdge

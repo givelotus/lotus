@@ -218,6 +218,14 @@ func run(ctx context.Context) error {
 			<-done
 		}()
 	}
+	if passkeyRPID := os.Getenv("LOTUS_CITIZENS_PASSKEY_RP_ID"); passkeyRPID != "" {
+		if shared == nil || authority == nil {
+			return errors.New("passkey relying party configuration requires shared account authority")
+		}
+		if err := authority.registerPasskeys(routes, shared, passkeyRPID); err != nil {
+			return err
+		}
+	}
 	routes.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNoContent)
