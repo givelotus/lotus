@@ -45,14 +45,15 @@ export async function outboxLink(dir, email, kinds, exclude = []) {
   }, 'Expected synthetic account email was not delivered.');
 }
 
-export async function browserDevice(browser, origins, { prf = true, width = 390 } = {}) {
+export async function browserDevice(browser, origins, { prf = true, width = 390, ignoreHTTPSErrors = true } = {}) {
   // The runner generates a private local-only TLS CA; this browser context is
   // network-fenced to exact loopback fixture origins before loading a page.
   const context = await browser.newContext({ viewport: { width, height: 844 }, locale: 'en-US',
-    ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+    ignoreHTTPSErrors, serviceWorkers: 'block' });
   const nonlocal = [];
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
+    if (/broadcast/i.test(url.pathname)) { nonlocal.push('blocked broadcast'); return route.abort('blockedbyclient'); }
     if (['data:', 'blob:'].includes(url.protocol) || origins.includes(url.origin)) return route.continue();
     nonlocal.push(url.origin);
     return route.abort('blockedbyclient');

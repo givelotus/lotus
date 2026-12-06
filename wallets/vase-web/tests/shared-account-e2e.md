@@ -26,8 +26,9 @@ Requirements:
   manifests, PostgreSQL `initdb`, `pg_ctl`, `createuser`, `createdb`,
   `psql` (not root), OpenSSL with SAN support, Playwright Chromium.
 - Exact pinned Nakamoto repository/archives available locally, not a fabricated
-  preparation marker. Set `VASE_NAKAMOTO_REPO` if not at the sibling
-  `../frank` location.
+  preparation marker. Set either `VASE_NAKAMOTO_ARCHIVE` to the qualified
+  retained source archive or `VASE_NAKAMOTO_REPO` to the exact commit's repository
+  if not at the sibling `../frank` location. Never set both.
 - The launcher constructs an explicit empty synthetic loopback RPC/Chronik
   read fixture from committed profile constants, solely to isolate wallet
   account/backup UI. No actual node or live chain credential is required; the
@@ -87,3 +88,42 @@ node --test wallets/vase-web/tests/shared-account-e2e-support.test.mjs
 
 Any unexecuted check remains unproved. A passing guard test or local candidate
 fixture does not count as a successful staging or production restore.
+
+
+## Deployed smoke gate
+
+A separate script qualifies actual deployed wallet account and backup services
+through their production client and current qualified relay, not the synthetic
+node fixture. It accepts only the exact production wallet origin or an
+explicit private localhost HTTPS stage port. Use a separately provisioned,
+verified, OPAQUE-enrolled and disposable test account whose email localpart
+starts with `lotus-wallet-smoke`, `vase-smoke`, or `citizens-vase-smoke`. No
+existing active backup is allowed. The test creates its own random wallet,
+restores it across two contexts, enrolls two independently simulated PRF
+credentials, verifies independent unlocks and Codex32 local recovery, deletes
+only its explicitly confirmed test backup, and removes the two fixture
+credentials identified by unique labels. On failure, do not auto-delete an
+uncertain record: inspect the dedicated fixture account.
+
+Inject secrets from a protected TeamCity parameter or owner-approved local
+environment; never pass credentials on a command line or print them:
+
+```sh
+export LOTUS_ACCOUNT_SMOKE_ORIGIN=https://localhost:18443
+export LOTUS_ACCOUNT_SMOKE_CONFIRM=isolated-test-wallet
+export LOTUS_ACCOUNT_SMOKE_NO_BROADCAST=1
+# Stage only: exact CA file for private forwarded TLS
+export LOTUS_ACCOUNT_SMOKE_CA_FILE=/absolute/path/to/stage-ca.pem
+# Supply LOTUS_ACCOUNT_SMOKE_EMAIL and LOTUS_ACCOUNT_SMOKE_PASSWORD securely.
+node wallets/vase-web/tests/shared-account-deployed-smoke.mjs
+```
+
+For production, use `https://wallet.lotus.net` (normal system TLS verification;
+no stage CA override) and specify
+`LOTUS_ACCOUNT_SMOKE_CITIZENS_ORIGIN=https://lotus.net` to verify the same
+immutable account identity through the real Citizens sign-in page. Stage
+Citizens UI, if served via a separate localhost HTTPS candidate, may be
+qualified with its independently trusted exact origin. The fixture aborts all
+broadcast-related requests before they reach the deployed service. Any
+negative/missing proof remains unqualified; virtual passkeys do not prove
+physical hardware support.

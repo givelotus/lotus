@@ -189,7 +189,8 @@ async function main() {
     await startSyntheticWalletReads(profile, join(workspace, 'synthetic-node.cookie'));
   servers.push(...nodeServers);
   const walletEnv = {
-    VASE_NAKAMOTO_REPO: process.env.VASE_NAKAMOTO_REPO || resolve(repo, '../frank'),
+    ...(process.env.VASE_NAKAMOTO_ARCHIVE ? { VASE_NAKAMOTO_ARCHIVE: process.env.VASE_NAKAMOTO_ARCHIVE }
+      : { VASE_NAKAMOTO_REPO: process.env.VASE_NAKAMOTO_REPO || resolve(repo, '../frank') }),
     VITE_VASE_SHARED_ACCOUNT: '1', VITE_LOTUS_ACCOUNT_REALMS: JSON.stringify({ [walletOrigin]: { serverPublicKey: publicPin, rpId: 'localhost' } }),
     VASE_SHARED_ACCOUNT_ENABLED: '1', VASE_ACCOUNT_ENV: 'local', VASE_ACCOUNT_LOCAL_QUALIFICATION: '1',
     VITE_VASE_HOSTED_TESTNET: '1', VITE_VASE_HOSTED_PAYMENTS: '1',
