@@ -1,5 +1,5 @@
 <script setup>
-import { defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
+import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { hostedPayments, networkLabel, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, expectedCheckpoint } from './wallet-profile.js';
 import { matchWalletChain } from './account-backup-client.js';
 import { inspectAccountWallet, inspectPreviousAccountWallet } from './account-wallet-local.js';
@@ -41,7 +41,13 @@ const backupError = ref('');
 const error = ref('');
 const busy = ref(false);
 const walletBusy = ref(false);
-const accountBusy = ref(false);
+const accountBusyOwner = shallowRef(null);
+const accountBusy = computed(()=>accountBusyOwner.value!==null);
+function setAccountBusy({owner,busy}) {
+  if(!owner)return;
+  if(busy && accountBusyOwner.value===null)accountBusyOwner.value=owner;
+  else if(!busy && accountBusyOwner.value===owner)accountBusyOwner.value=null;
+}
 const accountRecord = shallowRef(null);
 const accountNotice = ref('');
 const accountPrevious = ref(false);
@@ -91,6 +97,7 @@ async function init() {
 function lock() {
   accountNotice.value='';
   generation++;
+  accountBusyOwner.value=null;
   clearTimeout(timer);
   seed.value?.fill(0);
   seed.value = undefined;
@@ -146,9 +153,9 @@ async function submit() {
 // Account actions share the same exclusive Web Lock as existing password
 // wallets; neither path may persist an active wallet while another tab owns it.
 async function performAccount(action,args) {
-  if(!sharedAccountWallet || !accountChain.value || busy.value || walletBusy.value || accountTask) throw new Error('Wallet is busy. Try again.');
+  if(!args.busyOwner || accountBusyOwner.value!==args.busyOwner || !sharedAccountWallet || !accountChain.value || busy.value || walletBusy.value || accountTask) throw new Error('Wallet is busy. Try again.');
   const opening=generation;
-  const check=()=>{args.check();if(opening!==generation)throw new Error('Wallet was locked during the account action.');};
+  const check=()=>{args.check();if(opening!==generation || accountBusyOwner.value!==args.busyOwner)throw new Error('Wallet was locked during the account action.');};
   const base={...args,chain:accountChain.value,checkpoint:checkpoint.value,ensureCurrent:check};
   if(seed.value) {
     const original=seed.value;
@@ -185,12 +192,16 @@ async function performAccount(action,args) {
         check();
         inspectMode();
         accountNotice.value=opened.notice||'';
+        // Transfer ownership before publishing the seed/mounting the live wallet.
+        // A late completion from the unmounted panel cannot clear another owner.
+        const holding=new Promise(done=>{release=done;});
+        setAccountBusy({owner:args.busyOwner,busy:false});
         seed.value=opened.seed;
         opened.dek?.fill(0);
         opened=undefined;
         resetTimer();
         resolve();
-        await new Promise(done=>{release=done;});
+        await holding;
       }catch(failure){
         // A failed server CAS may occur after verified local recovery. Refresh
         // the active mode from storage so that local wallet remains available
@@ -320,7 +331,7 @@ onBeforeUnmount(() => {
         </section>
 
         <AccountWalletPanel v-if="sharedAccountWallet && accountChain" :record="accountRecord" :chain="accountChain" :unlocked="true"
-          :busy="walletBusy" :perform="performAccount" @busy-change="accountBusy=$event" @signout="lock" />
+          :busy="walletBusy" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock" />
         <section class="wallet-setting" aria-labelledby="wallet-restore">
           <h2 id="wallet-restore">Restore a wallet</h2>
           <p v-if="accountRecord">On another device, open Vase and use your Lotus account to restore an encrypted server backup. You can also use your private Codex32 recovery code.</p>
@@ -364,7 +375,7 @@ onBeforeUnmount(() => {
       <button v-if="mode === 'create'" type="button" class="text-button" :disabled="busy" @click="mode = 'recover'; error = ''; password = confirmation = ''">Use a recovery code</button></div>
     </form>
     <AccountWalletPanel v-if="sharedAccountWallet && accountChain && ['create','account-unlock','account-recover-previous'].includes(mode)" :record="accountRecord"
-      :chain="accountChain" :previous="accountPrevious" :busy="busy || applying" :perform="performAccount" @busy-change="accountBusy=$event" @signout="lock" />
+      :chain="accountChain" :previous="accountPrevious" :busy="busy || applying" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock" />
     <p v-if="mode.startsWith('account-')&&!sharedAccountWallet" role="alert">This wallet requires an account-capable Vase release. Nothing has been replaced.</p>
     <p role="alert" class="error">{{ error }}</p>
     <button v-if="!mode && error" @click="init">Retry</button>
