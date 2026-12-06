@@ -40,16 +40,17 @@ var (
 )
 
 type signup struct {
-	pool             *pgxpool.Pool
-	origin           *url.URL
-	walletOrigin     *url.URL
-	passkeyRPID      string
-	listen           string
-	outbox           *os.Root
-	edge             *hostedEdge
-	hashes           chan struct{}
-	canLinkWallet    bool
-	testFundsEnabled bool
+	pool              *pgxpool.Pool
+	origin            *url.URL
+	walletOrigin      *url.URL
+	passkeyRPID       string
+	listen            string
+	outbox            *os.Root
+	edge              *hostedEdge
+	hashes            chan struct{}
+	canLinkWallet     bool
+	testFundsEnabled  bool
+	sharedAuthEnabled bool
 }
 
 func openSignup(databaseConfig *pgxpool.Config, listen, browserOrigin, outboxPath string) (*signup, error) {
@@ -115,8 +116,11 @@ func (s *signup) protect(method string, next http.HandlerFunc) http.HandlerFunc 
 		}
 		origins := r.Header.Values("Origin")
 		originMatches := len(origins) == 1 && (origins[0] == s.origin.String() || (s.walletOrigin != nil && origins[0] == s.walletOrigin.String()))
+		if len(origins) == 1 && origins[0] != s.origin.String() && !strings.HasPrefix(r.URL.Path, "/api/auth/") {
+			originMatches = false
+		}
 		if s.edge != nil && len(origins) == 1 {
-			originMatches = s.edge.originAllowed(origins[0])
+			originMatches = origins[0] == s.edge.browserOrigin.String() || (s.edge.walletOrigin != nil && origins[0] == s.edge.walletOrigin.String() && strings.HasPrefix(r.URL.Path, "/api/auth/"))
 		}
 		contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		hostAllowed := r.Host == s.origin.Host || r.Host == s.listen || (s.walletOrigin != nil && r.Host == s.walletOrigin.Host)

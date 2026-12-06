@@ -82,7 +82,7 @@ func (edge *hostedEdge) authorize(r *http.Request) (netip.Addr, bool) {
 	if len(origins) == 0 && r.Method == http.MethodGet {
 		return visitor.Unmap(), true
 	}
-	if len(origins) == 1 && edge.originAllowed(origins[0]) {
+	if len(origins) == 1 && (origins[0] == edge.browserOrigin.String() || (edge.walletOrigin != nil && origins[0] == edge.walletOrigin.String() && strings.HasPrefix(r.URL.Path, "/api/auth/"))) {
 		return visitor.Unmap(), true
 	}
 	return netip.Addr{}, false
