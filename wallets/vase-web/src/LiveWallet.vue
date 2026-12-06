@@ -20,9 +20,11 @@ import { normalizeVaseHandle, resolveVaseHandle } from './handle-resolution.js';
 import { formatAtomsInput, parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
 import { openVaseWallet, paymentChain } from './live-wallet.js';
 import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
-import { explorerOrigin, hostedPayments, networkLabel, networkName } from './wallet-profile.js';
+import { explorerOrigin, hostedPayments, networkLabel, networkName, walletOrigin } from './wallet-profile.js';
 import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
 import { HISTORY_PAGE_SIZE, nextHistoryLimit, paginatePayments } from './history-pagination.js';
+import { subscribeChronikBlocks } from './chronik-ws.js';
+import { attachImmatureBalanceTracker } from './immature-balance.js';
 
 const props = defineProps({
   seed: { type: Uint8Array, required: true },
@@ -38,6 +40,7 @@ const entry = window.location.hash;
 const reportedPaymentId = /^#payments=([0-9a-f]{64})$/i.exec(entry)?.[1].toLowerCase() ?? '';
 const screen = ref(entry === '#payments' || reportedPaymentId ? 'history' : 'home');
 const balance = ref();
+const immatureBalance = ref(0n);
 const balanceFresh = ref(false);
 const priceReference = ref(null);
 const receiveAddress = ref('');
@@ -79,7 +82,11 @@ const walletReady = ref(false);
 const error = ref('');
 const syncError = ref('');
 const chainBusy = computed(() => busy.value || syncing.value);
+const BLOCK_SYNC_DEBOUNCE_MS = 1_500;
 let wallet;
+let immatureTracker;
+let blockSubscription;
+let blockSyncTimer;
 let cacheIdentity;
 let mounted = true;
 let didMount = false;
@@ -268,6 +275,38 @@ async function update(action) {
   }
 }
 
+function scheduleBlockSync() {
+  if (!mounted || !walletReady.value) return;
+  if (blockSyncTimer !== undefined) clearTimeout(blockSyncTimer);
+  blockSyncTimer = setTimeout(() => {
+    blockSyncTimer = undefined;
+    if (!mounted || chainBusy.value || props.externalBusy) return;
+    void sync();
+  }, BLOCK_SYNC_DEBOUNCE_MS);
+}
+
+function startBlockSubscription() {
+  if (blockSubscription || !mounted || !walletOrigin) return;
+  try {
+    blockSubscription = subscribeChronikBlocks({
+      origin: walletOrigin,
+      onBlock: scheduleBlockSync,
+      onReconnect: scheduleBlockSync,
+    });
+  } catch {
+    // Fail gracefully when WebSocket push is unavailable; manual refresh still works.
+  }
+}
+
+function stopBlockSubscription() {
+  if (blockSyncTimer !== undefined) {
+    clearTimeout(blockSyncTimer);
+    blockSyncTimer = undefined;
+  }
+  blockSubscription?.close();
+  blockSubscription = undefined;
+}
+
 async function sync() {
   if (chainBusy.value || props.externalBusy || !mounted) return;
   initialSyncStarted = true;
@@ -286,13 +325,16 @@ async function sync() {
     });
     if (!mounted) return;
     wallet = client;
+    immatureTracker = attachImmatureBalanceTracker(client);
     walletReady.value = true;
+    startBlockSubscription();
     const codeAddress = typeof client.getPaymentCodeAddress === 'function'
       ? client.getPaymentCodeAddress() : undefined;
     paymentCodeAddress.value = typeof codeAddress === 'string' ? codeAddress : codeAddress?.raw ?? '';
     const nextBalance = await client.getBalance();
     if (!mounted) return;
     balance.value = nextBalance;
+    immatureBalance.value = immatureTracker ? immatureTracker.getImmatureBalance() : 0n;
     balanceFresh.value = true;
     if (cacheIdentity) cacheConfirmedCoins(cacheIdentity, client.coins(), nextBalance);
     await updateHistory();
@@ -805,8 +847,11 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   mounted = false;
+  stopBlockSubscription();
   cancelHandleLookup();
   wallet = undefined;
+  immatureTracker = undefined;
+  immatureBalance.value = 0n;
   cacheIdentity = undefined;
   payment.value = undefined;
 });
@@ -873,6 +918,9 @@ onBeforeUnmount(() => {
             <span class="balance-whole">{{ formatBalanceParts(balance).whole }}</span><span class="balance-frac">{{ formatBalanceParts(balance).frac }}</span>
             <span class="balance-unit">{{ formatBalanceParts(balance).unit }}</span>
           </p>
+          <p v-if="immatureBalance > 0n" id="live-immature-balance" class="small balance-immature">
+            + {{ formatXpi(immatureBalance) }} maturing (coinbase, 100 confirmations)
+          </p>
           <p v-if="balance !== undefined && priceReference" class="small muted balance-fiat" aria-label="Estimated balance in US dollars">
             ≈ {{ formatXpiUsdEstimate(balance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference
           </p>
@@ -890,7 +938,7 @@ onBeforeUnmount(() => {
         <div v-if="unresolved" class="home-links">
           <button type="button" class="text-button" :disabled="chainBusy" @click="openReceipt(unresolved)">Check payment</button>
         </div>
-        <aside v-if="balanceFresh && balance === 0n" class="empty-onboarding" aria-labelledby="empty-onboarding-heading">
+        <aside v-if="balanceFresh && balance === 0n && immatureBalance === 0n" class="empty-onboarding" aria-labelledby="empty-onboarding-heading">
           <h2 id="empty-onboarding-heading">No XPI yet</h2>
           <p class="small muted">Share your receiving address to get paid, or earn free practice coins with a Citizens account.</p>
           <div class="empty-onboarding-actions">
@@ -1313,6 +1361,12 @@ onBeforeUnmount(() => {
   letter-spacing: .04em;
   color: var(--text-secondary);
   vertical-align: baseline;
+}
+.balance-immature {
+  margin: 0 0 .25rem;
+  color: #fde68a;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 .balance-fiat { margin: 0 0 .25rem; }
 .wallet-overview .wallet-actions, .home-links {
