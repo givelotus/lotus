@@ -144,6 +144,13 @@ try {
   assert.ok(recovery.length > 20);
   a.secrets.push(recovery);
   await exact(a.page, 'Hide recovery code').click();
+  await a.page.getByLabel('Required shares').fill('2');
+  await a.page.getByLabel('Total shares').fill('3');
+  await exact(a.page, 'Generate private recovery shares').click();
+  const shares = [];
+  for (const index of [1, 2, 3]) shares.push(await a.page.getByLabel('Recovery share ' + index, { exact: true }).inputValue());
+  a.secrets.push(...shares);
+  await exact(a.page, 'Hide recovery shares').click();
   await home(a.page);
 
   stage = 'opt in and enroll fixture passkey A';
@@ -173,10 +180,10 @@ try {
   stage = 'independent Codex32 wallet recovery';
   const c = await newDevice();
   const localPassword = randomUUID() + '!smoke';
-  c.secrets.push(localPassword, recovery);
+  c.secrets.push(localPassword, recovery, ...shares);
   await go(c.page);
   await exact(c.page, 'Use a recovery code').click();
-  await c.page.getByLabel('Vase recovery code').fill(recovery);
+  await c.page.getByLabel('Vase recovery code').fill(shares.slice(0, 2).join('\n'));
   await c.page.getByLabel('Wallet password').fill(localPassword);
   await c.page.getByLabel('Confirm password').fill(localPassword);
   await exact(c.page, 'Restore from code').click();
