@@ -69,6 +69,15 @@ func (s *signup) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.authorityConfig != nil {
+		if !s.authorityConfig.admit(w) {
+			return
+		}
+		defer s.authorityConfig.release()
+		if !s.checkOpaqueRate(w, r, s.authorityConfig, "legacy-login", email) {
+			return
+		}
+	}
 	ctx := r.Context()
 	var id pgtype.UUID
 	var hash string

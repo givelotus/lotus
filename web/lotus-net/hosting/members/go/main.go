@@ -163,6 +163,7 @@ func run(ctx context.Context) error {
 			return writeOutbox(privateSignup.outbox, entry)
 		})
 		if shared != nil {
+			privateSignup.authorityConfig = shared
 			if err := privateSignup.configureLocalWalletOrigin(os.Getenv("LOTUS_CITIZENS_WALLET_ORIGIN")); err != nil {
 				return err
 			}
