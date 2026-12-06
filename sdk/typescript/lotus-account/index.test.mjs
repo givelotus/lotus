@@ -153,3 +153,20 @@ test('session listing and revocation use validated public IDs and never persist 
   assert.deepEqual(await client.revokeSession(sessionId), { status: true, current: true })
   await assert.rejects(client.revokeSession('not-a-session'), TypeError)
 })
+
+test('account and wallet assertion must identify the exact current session UUID', async () => {
+  const sessionId = '10000000-0000-4000-8000-000000000040'
+  const info = { sessionId, accountId, email, credentialEpoch: 1, authMethod: 'strong', hasLegacyPassword: false,
+    authenticatedAt: '2026-12-05T00:00:00Z', opaqueCredentialId: credentialId }
+  const assertion = { sessionId, accountId, credentialEpoch: 1, token: 'A'.repeat(43), expiresAt: '2026-12-05T00:05:00Z' }
+  let malformed = false
+  const client = createAccountClient({ fetchImpl: async (url, init) => {
+    const payload = url.endsWith('/account') ? info : assertion
+    return Response.json({ ...payload, ...(malformed ? {sessionId: 'unbound'} : {}), unexpected: 'ignored' })
+  }})
+  assert.deepEqual(await client.account(), info)
+  assert.deepEqual(await client.assertion(['wallet-backup:read']), assertion)
+  malformed = true
+  await assert.rejects(client.account(), TypeError)
+  await assert.rejects(client.assertion(['wallet-backup:read']), TypeError)
+})
