@@ -247,7 +247,7 @@
       "sourceBuild": "macOS / ARM64 源码构建"
     },
     "compiler": {
-      "tag": "编译器 · v0.1.0 · 版本 \"2026.2\"",
+      "tag": "编译器 · v0.2.0 · 版本 \"2026.2\"",
       "titlePrefix": "Lotus Compiler（",
       "titleSuffix": "）",
       "bodyBefore": "将 Lotus Language 合约与代币策略编译为 Lotus VM P03 字节码、MAST 树及带静态 ",

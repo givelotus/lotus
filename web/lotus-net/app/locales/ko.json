@@ -247,7 +247,7 @@
       "sourceBuild": "macOS / ARM64 빌드"
     },
     "compiler": {
-      "tag": "컴파일러 · v0.1.0 · 에디션 \"2026.2\"",
+      "tag": "컴파일러 · v0.2.0 · 에디션 \"2026.2\"",
       "titlePrefix": "Lotus 컴파일러 (",
       "titleSuffix": ")",
       "bodyBefore": "Lotus 언어 컨트랙트와 토큰 정책을 정적 ",

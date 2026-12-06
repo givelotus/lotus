@@ -247,7 +247,7 @@
       "sourceBuild": "Biên dịch macOS / ARM64"
     },
     "compiler": {
-      "tag": "Trình biên dịch · v0.1.0 · ấn bản \"2026.2\"",
+      "tag": "Trình biên dịch · v0.2.0 · ấn bản \"2026.2\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Biên dịch hợp đồng Lotus Language và chính sách token thành bytecode Lotus VM P03, cây MAST và giao diện ABI định kiểu với giới hạn ",

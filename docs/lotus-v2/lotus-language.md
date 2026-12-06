@@ -1439,3 +1439,65 @@ token UpgradableToken<issuer: PublicKey, initial_rules: ContractRootHash> {
     }
 }
 ```
+
+
+### 8.6 Built-in `std@0.2.0` Package & LRC-20 Token Metadata (`lotus-token`)
+
+Starting with `@givelotus/compiler@0.2.0`, the compiler bundles an importable **`std@0.2.0`** library package (`lrc20`, `stateful_token`, `upgradable`) that resolves offline with **zero `[sources]` boilerplate** while remaining pinned by exact content digests in `lotus.lock`:
+
+**`lotus.toml`**
+```toml
+[package]
+name = "my_token_app"
+version = "0.1.0"
+kind = "contract"
+source = "src"
+entry = "main"
+edition = "2026.2"
+optimizer = "v2"
+modules = ["main"]
+
+[dependencies]
+std = "std@0.2.0"
+```
+
+**`src/main.lotus`**
+```lotus
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+import std::lrc20::{StandardTransferRules};
+
+token MyToken<issuer: PublicKey> {
+    function issue(amount: Amount, signature: Signature) {
+        require(checksig(signature, issuer));
+        for output in tx.outputs {
+            if output.token_id == this.root {
+                require(output.requires_branch(contract_root(StandardTransferRules)));
+                require(!output.exclusive_branch(contract_root(StandardTransferRules)));
+            }
+        }
+    }
+}
+```
+
+#### Canonical LRC-20 Metadata Commitment (`lotus/token-metadata/1`)
+
+To bind human-readable token metadata (`name`, `symbol`, `decimals`, optional `description`, `website`, `iconUri`, `iconBlake3`) cryptographically into `token_id`, use `MetadataFungibleToken` (`std/tokens/lrc20.lotus`) via the **`lotus-token`** CLI or `@givelotus/compiler/token-metadata`:
+
+```sh
+npm install -g @givelotus/compiler
+
+# Instantiate an LRC-20 token bundle (defaults to UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT):
+lotus-token init \
+  --name "Acme Dollar" \
+  --symbol ACME \
+  --decimals 6 \
+  --issuer <64-hex-x-only-pubkey> \
+  --out acme-token.json
+
+# Trustlessly verify any published token bundle offline (BLAKE3 manifest hash + MAST root + bindings):
+lotus-token verify acme-token.json
+```
+
+Wallets (Vase) and Explorer (`GET /assets/:token_id`) verify `blake3(canonicalMetadataJson) == metadataHash`, check that `mintArtifact` binds `metadata_hash` and `transfer_rules`, and confirm `mintArtifact.methods[0].root == tokenId`—requiring zero trust in any central token registry.

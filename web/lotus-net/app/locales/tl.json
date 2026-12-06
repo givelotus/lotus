@@ -247,7 +247,7 @@
       "sourceBuild": "Pag-build sa macOS / ARM64"
     },
     "compiler": {
-      "tag": "Compiler · v0.1.0 · edisyon \"2026.2\"",
+      "tag": "Compiler · v0.2.0 · edisyon \"2026.2\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Kino-compile ang mga kontrata ng Lotus Language at mga patakaran ng token sa Lotus VM P03 bytecode, mga MAST tree, at typed ABI bindings na may static na hangganan ng ",

@@ -50,7 +50,7 @@ useHead({
         <article class="eco-card">
           <div class="card-head">
             <h3>Lotus Compiler</h3>
-            <p class="card-subtitle">@givelotus/compiler v0.1.0 · Language &amp; VM</p>
+            <p class="card-subtitle">@givelotus/compiler v0.2.0 · Language &amp; VM</p>
           </div>
           <p class="card-body">
             Compile edition 2026.2 covenants with nominal hash types, declarative state, static compute

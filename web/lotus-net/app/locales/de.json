@@ -247,7 +247,7 @@
       "sourceBuild": "macOS- / ARM64-Build"
     },
     "compiler": {
-      "tag": "Compiler · v0.1.0 · Edition \"2026.2\"",
+      "tag": "Compiler · v0.2.0 · Edition \"2026.2\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Kompiliert Verträge und Token-Richtlinien in der Lotus-Sprache zu Lotus VM P03-Bytecode, MAST-Bäumen und typisierten ABI-Bindings mit statischen ",
