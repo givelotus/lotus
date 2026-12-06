@@ -39,6 +39,11 @@ watch(() => props.payment?.recipient, () => {
 </template>
 
 <style scoped>
+.payment-details > div,
+.payment-details dd {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
 .contact-label {
   display: block;
   margin-bottom: .15rem;
