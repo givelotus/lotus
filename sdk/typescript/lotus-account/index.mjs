@@ -251,6 +251,26 @@ export function createAccountClient({
     logout: () => request('sign-out', {}),
     startEmailChange: email => request('email-change/start', { email }),
     finishEmailChange: async token => account(await request('email-change/finish', { token })),
+    listSessions: async () => {
+      const result = await request('sessions')
+      const sessions = result.sessions
+      if (!Array.isArray(sessions) || sessions.length > 1000 ||
+          sessions.filter(session => session?.current === true).length !== 1 ||
+          new Set(sessions.map(session => session?.sessionId)).size !== sessions.length ||
+          sessions.some(session => !UUID.test(session?.sessionId) ||
+            typeof session.current !== 'boolean' || !['strong','legacy'].includes(session.method) ||
+            !Number.isFinite(Date.parse(session.authenticatedAt)) || !Number.isFinite(Date.parse(session.expiresAt)))) {
+        throw new TypeError('Invalid account session list')
+      }
+      return sessions.map(({ sessionId, authenticatedAt, expiresAt, method, current }) =>
+        ({ sessionId, authenticatedAt, expiresAt, method, current }))
+    },
+    revokeSession: async sessionId => {
+      if (!UUID.test(sessionId)) throw new TypeError('Invalid session identity')
+      const result = await request('sessions/revoke', { sessionId })
+      if (result.status !== true || typeof result.current !== 'boolean') throw new TypeError('Invalid session revocation response')
+      return { status: true, current: result.current }
+    },
     loginPasskey: () => passkey(false),
     registerPasskey: label => passkey(true, label),
     listPasskeys: async () => {

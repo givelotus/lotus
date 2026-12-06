@@ -654,26 +654,33 @@ async function save() {
   }
 }
 
+async function clearSignedInState() {
+  showMember(null)
+  sponsorMessage.value = ''
+  sponsorError.value = ''
+  clearMeetup()
+  meetupCode.value = ''
+  clearTradeInvitation()
+  tradeCode.value = ''
+  email.value = ''
+  signupEmail.value = ''
+  dismissEmailChangeLink()
+  setMode('signin')
+  await nextTick()
+  if (document.activeElement === document.body) authHeading.value?.focus({ preventScroll: true })
+}
+async function currentSessionRevoked() {
+  await clearSignedInState()
+  message.value = t('accountSecurity.sessionSignedOut')
+}
 async function signOut() {
   if (busy.value) return
   busy.value = true
   error.value = ''
   try {
     await $fetch('/api/auth/sign-out', { method: 'POST', body: {} })
-    showMember(null)
-    sponsorMessage.value = ''
-    sponsorError.value = ''
-    clearMeetup()
-    meetupCode.value = ''
-    clearTradeInvitation()
-    tradeCode.value = ''
-    email.value = ''
-    signupEmail.value = ''
-    dismissEmailChangeLink()
-    setMode('signin')
+    await clearSignedInState()
     message.value = 'You signed out.'
-    await nextTick()
-    if (document.activeElement === document.body) authHeading.value?.focus({ preventScroll: true })
   } catch {
     error.value = 'You’re still signed in. Try signing out again.'
   } finally {
@@ -968,7 +975,7 @@ async function changeSponsorRecognition(event) {
           @session-changed="accountSessionChanged" />
       </section>
       <MemberAccountSecurity v-if="sharedAccountAuth && showPanel('security')" :key="member.email" :email="member.email" :email-change-token="emailChangeToken"
-        @session-changed="accountSessionChanged" @email-changed="emailChanged" @dismiss-email-change="dismissEmailChangeLink" />
+        @session-changed="accountSessionChanged" @email-changed="emailChanged" @dismiss-email-change="dismissEmailChangeLink" @current-session-revoked="currentSessionRevoked" />
       <MemberWalletAddress v-if="member.canLinkWallet" ref="walletPanel" :key="member.email" :email="member.email"
         :separate-mining="publicCitizens" :show-wallet="showPanel('wallet')" :show-mining="showPanel('mining')"
         @session-changed="accountSessionChanged"
