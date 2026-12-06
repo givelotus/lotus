@@ -39,26 +39,104 @@ function recordPath(scope) {
 }
 export class BackupServiceError extends Error {
   constructor(status) {
-    super(({401:'Sign in again to use account backups.',403:'Authenticate again to authorize this backup action.',
+    super(({401:'Sign in again to use account backups.',403:'Authenticate again to authorize this backup action.',429:'The account service is temporarily rate limited. Wait before trying again.',
       404:'No encrypted backup exists.',409:'The backup changed on another device. Do not overwrite it.',
       410:'This server backup was deleted.',503:'The backup service is unavailable.'})[status] || 'The backup request could not be completed.');
     this.status = status;
   }
 }
-export function createBackupClient(authority, identity, chain, {fetchImpl = globalThis.fetch} = {}) {
-  async function request(action, path, method='GET', body) {
-    const assertion = await authority.assertion([actionScope[action]]);
-    if (assertion.accountId !== identity.accountId || assertion.credentialEpoch !== identity.credentialEpoch
-        || typeof assertion.token !== 'string' || !assertion.token || /[\r\n]/.test(assertion.token)) {
-      throw new Error('Account credentials changed. Sign in again.');
+// An operation may traverse every wallet in an account. Requesting a new
+// assertion for each read/write would exhaust the authority's bounded active
+// token quota. Pool only exact-scope assertions in memory for this authenticated
+// operation, never share across a new login, and verify the current authority
+// cookie session before each reuse. The backup service still introspects every
+// bearer online, including revocation and current credential state.
+export function createBackupAssertionPool(authority, identity, {
+  clock = Date.now, monotonicClock = () => globalThis.performance.now(),
+} = {}) {
+  const cached = new Map();
+  const pending = new Map();
+  let sessionId = null;
+  let closed = false;
+  let generation = 0;
+  function clear() {
+    generation++;
+    cached.clear();
+    pending.clear();
+    sessionId = null;
+    closed = true;
+  }
+  function changed() {
+    clear();
+    return new Error('Account credentials or session changed. Sign in again.');
+  }
+  function check(identityResponse) {
+    if (closed || identityResponse?.accountId !== identity.accountId
+        || identityResponse.credentialEpoch !== identity.credentialEpoch
+        || typeof identityResponse.sessionId !== 'string' || !uuid.test(identityResponse.sessionId)
+        || (identity.sessionId && identity.sessionId !== identityResponse.sessionId)
+        || (sessionId !== null && sessionId !== identityResponse.sessionId)) {
+      throw changed();
     }
+    sessionId = identityResponse.sessionId;
+  }
+  function usable(assertion) {
+    return assertion && assertion.expiresAt - clock() > 10_000 && assertion.localDeadline - monotonicClock() > 0;
+  }
+  async function get(scope) {
+    if (closed || !Object.values(actionScope).includes(scope)) throw changed();
+    let account;
+    try { account = await authority.account(); }
+    catch (failure) { clear(); throw failure; }
+    check(account);
+    const existing = cached.get(scope);
+    if (usable(existing)) return existing.token;
+    cached.delete(scope);
+    const before = generation;
+    let issued = pending.get(scope);
+    if (!issued) {
+      issued = (async () => {
+        try {
+          const result = await authority.assertion([scope]);
+          if (closed || before !== generation) throw changed();
+          check(result);
+          const expiry = typeof result.expiresAt === 'string' ? Date.parse(result.expiresAt) : NaN;
+          const deadline = monotonicClock() + Math.min(285_000, expiry - clock() - 10_000);
+          const assertion = { token: result.token, expiresAt: expiry, localDeadline: deadline };
+          if (typeof assertion.token !== 'string' || !assertion.token || /[\r\n]/.test(assertion.token)
+              || !Number.isFinite(expiry) || !usable(assertion)) throw changed();
+          cached.set(scope, assertion);
+          return assertion;
+        } catch (failure) { clear(); throw failure; }
+      })();
+      pending.set(scope, issued);
+    }
+    try {
+      const result = await issued;
+      if (closed || generation !== before || !usable(result)) throw changed();
+      return result.token;
+    } finally {
+      if (pending.get(scope) === issued) pending.delete(scope);
+    }
+  }
+  return Object.freeze({ get, clear, matches: (owner, account) => owner === authority && account === identity });
+}
+export function createBackupClient(authority, identity, chain, {fetchImpl = globalThis.fetch, assertionPool} = {}) {
+  const pool = assertionPool ?? createBackupAssertionPool(authority, identity);
+  if (!pool.matches(authority,identity)) throw new Error('Invalid account assertion scope.');
+
+  async function request(action, path, method='GET', body) {
+    const token = await pool.get(actionScope[action]);
     let response;
     try {
-      response = await fetchImpl(path, { method, cache:'no-store', credentials:'omit', redirect:'error',
-        headers:{Authorization:'Bearer '+assertion.token,...(body && {'Content-Type':'application/json'})},
+      response = await fetchImpl(path, { method, cache:'no-store', credentials:'omit', redirect:'error', signal:AbortSignal.timeout(20_000),
+        headers:{Authorization:'Bearer '+token,...(body && {'Content-Type':'application/json'})},
         ...(body && {body:JSON.stringify(body)}) });
     } catch { throw new Error('The encrypted backup service is unavailable.'); }
-    if (!response.ok) throw new BackupServiceError(response.status);
+    if (!response.ok) {
+      if ([401,403,429].includes(response.status)) pool.clear();
+      throw new BackupServiceError(response.status);
+    }
     try { return await response.json(); } catch { throw new Error('The encrypted backup response is invalid.'); }
   }
   function scoped(scope) {
@@ -72,6 +150,7 @@ export function createBackupClient(authority, identity, chain, {fetchImpl = glob
     return record;
   }
   return {
+    close() { if (!assertionPool) pool.clear(); },
     async qualify() {
       const data = await request('profiles','/api/v1/backup-profiles');
       if (!Array.isArray(data.profiles) || !data.profiles.some(item => matchWalletChain(item,chain))) {
@@ -80,7 +159,7 @@ export function createBackupClient(authority, identity, chain, {fetchImpl = glob
     },
     async listAllScopes() {
       const data=await request('list','/api/v1/backups');
-      if(!Array.isArray(data.backups))throw new Error('The backup list is invalid.');
+      if(!Array.isArray(data.backups)||data.backups.length>128)throw new Error('The backup list is invalid.');
       return data.backups.map(item=>{
         const scope=validateWalletScope(item?.scope);
         if(scope.AccountID!==identity.accountId || !Number.isSafeInteger(item.revision)||item.revision<1 || typeof item.deleted!=='boolean') throw new Error('Invalid account backup list.');
@@ -89,9 +168,13 @@ export function createBackupClient(authority, identity, chain, {fetchImpl = glob
     },
     async list() {
       const data = await request('list','/api/v1/backups');
-      if (!Array.isArray(data.backups)) throw new Error('The backup list is invalid.');
+      if (!Array.isArray(data.backups)||data.backups.length>128) throw new Error('The backup list is invalid.');
       // Other qualified networks may be present, but no data from them can be used.
-      return data.backups.filter(item => item?.scope?.AccountID === identity.accountId && matchWalletChain(item.scope,chain))
+      for(const item of data.backups) {
+        const scope=validateWalletScope(item?.scope);
+        if(scope.AccountID!==identity.accountId)throw new Error('Invalid account backup list.');
+      }
+      return data.backups.filter(item => matchWalletChain(item.scope,chain))
         .map(item => assertSummary(item,identity.accountId,chain));
     },
     async get(scope) { return validated(await request('get', scoped(scope)),scope); },

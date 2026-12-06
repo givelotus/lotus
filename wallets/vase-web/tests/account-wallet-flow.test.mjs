@@ -25,24 +25,38 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
  Object.defineProperty(globalThis,'localStorage',{value:localStorageFixture(),configurable:true,writable:true});
  const records=new Map();
  let epoch=1, currentCredential=oldId,activated=false,failWrite=false,preparations=0,cancellations=0;
+ let sessionId='dddddddd-dddd-4ddd-dddd-dddddddddddd',issued=0,issuedDuringRotation=0;
+ const issuedTokens=new Map();
+ let forceTimeout=false,rotationClock=0;
  const passkeyId='33333333-3333-4333-a333-333333333333';
  const passkeySecret=new Uint8Array(32).fill(5);
  let passkeySupported=false;
  const logs=[];
  const authority={
-  assertion:async()=>({token:'synthetic',accountId,credentialEpoch:epoch}),
-  account:async()=>({accountId,credentialEpoch:epoch,opaqueCredentialId:currentCredential}),
+  assertion:async scopes=>{
+    assert.ok(issued<64,'simulated authority active token cap');
+    const token='synthetic-'+(++issued);
+    issuedTokens.set(token,{sessionId,epoch,scopes});
+    if(preparations>1&&!activated)issuedDuringRotation++;
+    return {token,accountId,sessionId,credentialEpoch:epoch,expiresAt:new Date(Date.now()+300_000).toISOString()};
+  },
+  account:async()=>({accountId,sessionId,credentialEpoch:epoch,opaqueCredentialId:currentCredential}),
   listPasskeys:async()=>passkeySupported?[{credentialId:passkeyId}]:[],
   registerPasskey:async()=>({accountId,credentialEpoch:epoch,credentialId:passkeyId,publicCredentialId:'YQ',keyEpoch:1,...(passkeySupported?{prfKey:passkeySecret.slice()}: {})}),
   evaluatePasskeyPRF:async()=>undefined,
-  prepareOpaqueRegistration:async()=>{preparations++;return {...future,exportKey:future.exportKey.slice(),cancel:async()=>{cancellations++;},activate:async()=>{
+  prepareOpaqueRegistration:async()=>{preparations++;if(forceTimeout)rotationClock+=166_000;return {...future,exportKey:future.exportKey.slice(),cancel:async()=>{cancellations++;},activate:async()=>{
     assert.equal([...records.values()].every(record=>record.envelope.Wraps.some(w=>w.CredentialID===newId)),true,'every backup has a candidate wrap before activation');
-    activated=true;epoch=2;currentCredential=newId;logs.push('activate');
+    activated=true;epoch=2;currentCredential=newId;sessionId='eeeeeeee-eeee-4eee-eeee-eeeeeeeeeeee';logs.push('activate');
   }}},
   loginOpaque:async()=>({...future,exportKey:future.exportKey.slice()}),
  };
  const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
  globalThis.fetch=async(path,options)=>{
+  const token=options.headers.Authorization.slice('Bearer '.length);
+  const live=issuedTokens.get(token);
+  assert.ok(live&&live.sessionId===sessionId&&live.epoch===epoch,'server checks the bearer and live session on each request');
+  const expectedScope=options.method==='PUT'?'wallet-backup:write':options.method==='DELETE'?'wallet-backup:delete':'wallet-backup:read';
+  assert.deepEqual(live.scopes,[expectedScope]);
   if(path==='/api/v1/backup-profiles')return json({profiles:[chain]});
   if(path==='/api/v1/backups')return json({backups:[...records.values()].map(({envelope,...record})=>({...record,deleted:false}))});
   if(!path.startsWith('/api/v1/backups/'))throw new Error('Unexpected fixture route');
@@ -98,6 +112,16 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   assert.equal(preparations,0,'all other account backups must decrypt before rotation preparation');
   const secondEnvelope=await envelopeModule.createWalletEnvelope(secondScope,secondSeed,credential);
   records.set(secondScope.WalletID,{scope:secondScope,revision:1,credentialEpoch:1,envelope:secondEnvelope});
+  // Real AEAD envelopes at the service's documented maximum, including the
+  // two wallets already present. Every live backup must be rewrapped.
+  for(let i=0;i<126;i++){
+    const extraSeed=new Uint8Array(32).fill(220);extraSeed[0]=i;
+    const extraScope={...binding,WalletID:await envelopeModule.deriveAccountWalletId(binding,extraSeed)};
+    const envelope=await envelopeModule.createWalletEnvelope(extraScope,extraSeed,credential);
+    records.set(extraScope.WalletID,{scope:extraScope,revision:1,credentialEpoch:1,envelope});
+    extraSeed.fill(0);
+  }
+  assert.equal(records.size,128);
 
   // An unavailable backup service must not activate the new credential.
   failWrite=true;
@@ -106,10 +130,20 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   assert.equal(cancellations,1);
   assert.ok(local.inspectAccountWallet(chain.Checkpoint).envelope.Wraps.some(w=>w.CredentialID===oldId));
   failWrite=false;
+  forceTimeout=true;
+  await assert.rejects(flow.manageAccountWallet({...base,action:'change-password',seed,confirm:true,
+    newPassword:'synthetic-new-password',email:'fixture@example.test',rotationClock:()=>rotationClock}),/timed out/);
+  assert.equal(activated,false);
+  assert.equal(cancellations,2);
+  forceTimeout=false;
+  issuedDuringRotation=0;
+  const issuedBeforeRotation=issued;
   const status=await flow.manageAccountWallet({...base,action:'change-password',seed,confirm:true,newPassword:'synthetic-new-password',email:'fixture@example.test'});
   assert.match(status,/password changed/);
   assert.equal(activated,true);
   assert.equal(logs.at(-1),'activate');
+  assert.ok(issuedDuringRotation<=2,'account-wide rotation must stay within the actual active token cap');
+  assert.equal(issued-issuedBeforeRotation,2,'full 128-wallet rotation reuses exactly one read and one write assertion');
   const otherRecord=records.get(secondScope.WalletID);
   const otherRestore=await envelopeModule.unlockWalletEnvelope(secondScope,otherRecord.envelope,flow.walletCredential(future,'opaque-export'));
   assert.deepEqual(otherRestore.seed,secondSeed);flow.clearUnlocked(otherRestore);secondSeed.fill(0);
