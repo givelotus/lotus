@@ -527,7 +527,11 @@ def cpu_dense_spend() -> TxShape:
     return TxShape("CPU-dense spend (256 signature checks)", (InputShape(1, (w,), NATIVE),), (NATIVE,))
 
 
-INVOCATION_CAP = 1 << 22  # suggested MAX_INVOCATION_COST (open question)
+# MAX_INVOCATION_COST, per invocation: the value lotusd enforces on its launch
+# networks (P05, "How lotusd applies the schedule"). The calibration first
+# suggested 2^22 = 4,194,304 cu; that was not adopted. The constant is still an
+# open parameter of P05.
+INVOCATION_CAP = 1_000_000
 DEV_INVOCATION_CAP = 100_000_000
 
 
