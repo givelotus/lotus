@@ -1,0 +1,38 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// Standard Lotus fungible token (LRC-20) templates.
+
+export contract TokenWallet<owner: PublicKey> {
+    function spend(signature: Signature) {
+        require(checksig(signature, owner));
+    }
+}
+
+export contract StandardTransferRules {
+    function transfer() {
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+            }
+        }
+    }
+}
+
+export token MetadataFungibleToken<
+    issuer: PublicKey,
+    metadata_hash: Bytes32,
+    transfer_rules: BranchRoot
+> {
+    function issue(amount: Amount, commitment: Bytes32, signature: Signature) {
+        require(checksig(signature, issuer));
+        require(commitment == metadata_hash);
+        for output in tx.outputs {
+            if output.token_id == this.root {
+                require(output.requires_branch(transfer_rules));
+                require(!output.exclusive_branch(transfer_rules));
+            }
+        }
+    }
+}
