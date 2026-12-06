@@ -102,3 +102,40 @@ export async function openVault(checkpoint, password, mode, file) {
     return seed;
   } catch (error) { seed.fill(0); throw error; }
 }
+
+// Explicit account migration: read existing seed without mutating any old
+// slots. The caller must hold the exclusive wallet Web Lock.
+export async function readVaultForAccountMigration(checkpoint, password) {
+  const sealed = localStorage.getItem(recordKey(checkpoint));
+  const legacy = localStorage.getItem(legacyKey(checkpoint));
+  if (sealed === null && legacy === null) throw new Error('No existing wallet to move.');
+  if (legacy !== null && !seedPattern.test(legacy)) throw new Error('Existing wallet key is invalid.');
+  const seed = sealed !== null
+    ? await readSeed(sealed, password, checkpoint, 'unlock') : hexToBytes(legacy);
+  if (legacy !== null && bytesToHex(seed) !== legacy) {
+    seed.fill(0);
+    throw new Error('Existing key differs from the backup.');
+  }
+  return { seed, sealed, legacy };
+}
+
+// Called only after the new account vault decrypts correctly from local
+// storage. Preserve prior encrypted ciphertext; never archive plaintext.
+export function finalizeVaultAccountMigration(checkpoint, source) {
+  if (localStorage.getItem(recordKey(checkpoint)) !== source.sealed
+      || localStorage.getItem(legacyKey(checkpoint)) !== source.legacy) {
+    throw new Error('Wallet storage changed. Reload before continuing.');
+  }
+  if (source.sealed !== null) {
+    archiveVault(checkpoint);
+    if (localStorage.getItem(recordKey(checkpoint)) !== null) {
+      throw new Error('Could not finish moving the old encrypted wallet.');
+    }
+  }
+  if (source.legacy !== null) {
+    localStorage.removeItem(legacyKey(checkpoint));
+    if (localStorage.getItem(legacyKey(checkpoint)) !== null) {
+      throw new Error('Could not finish removing the old plaintext wallet key.');
+    }
+  }
+}

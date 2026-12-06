@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createCipheriv, createHmac, hkdfSync, createHash } from 'node:crypto';
+import {
+  createWalletEnvelope, unlockWalletEnvelope, deriveAccountWalletId, enrollWalletWrap,
+  removeWalletWrap, rotateWalletWrap, walletEnvelopeDigest, validateWalletEnvelope,
+  decodeOpaqueExportKey, walletPrfInput,
+} from '../src/account-wallet-envelope.js';
+
+const seed = new Uint8Array(32).fill(42); // Synthetic fixtures only.
+const network = { AccountID: '11111111-1111-4111-8111-111111111111', ProfileID: 'lotus-devnet',
+  ChainID: '11'.repeat(32), Genesis: '22'.repeat(32), Checkpoint: '33'.repeat(32) };
+const first = { kind: 'opaque-export', credentialId: '22222222-2222-4222-8222-222222222222',
+  keyEpoch: 1, secret: new Uint8Array(64).fill(4) };
+const second = { kind: 'webauthn-prf', credentialId: '33333333-3333-4333-8333-333333333333',
+  keyEpoch: 1, secret: new Uint8Array(32).fill(7) };
+const third = { ...second, credentialId: '44444444-4444-4444-8444-444444444444',
+  secret: new Uint8Array(32).fill(12) };
+const scope = { ...network, WalletID: await deriveAccountWalletId(network, seed) };
+const copy = x => JSON.parse(JSON.stringify(x));
+const unB64 = value => Uint8Array.from(Buffer.from(value, 'base64'));
+const b64 = bytes => Buffer.from(bytes).toString('base64');
+const clear = unlocked => { unlocked.seed.fill(0); unlocked.dek.fill(0); };
+const invalid = /Invalid or unsupported|Could not unlock/;
+
+// Independent Node AES-GCM and HKDF fixture implementation with fixed synthetic
+// keys/nonces. This freezes byte ordering and cross-runtime AAD semantics rather
+// than relying solely on the module to encrypt and decrypt its own output.
+const utf8 = value => Buffer.from(JSON.stringify(value));
+function seal(key, nonce, aad, bytes) {
+  const cipher = createCipheriv('aes-256-gcm', key, nonce, { authTagLength: 16 });
+  cipher.setAAD(aad);
+  return b64(Buffer.concat([cipher.update(bytes), cipher.final(), cipher.getAuthTag()]));
+}
+const values = s => [s.AccountID, s.WalletID, s.ProfileID, s.ChainID, s.Genesis, s.Checkpoint];
+
+test('independent AES-GCM/HKDF fixture and account-scoped identity match', async () => {
+  const hmac = createHmac('sha256', seed).update(utf8(['lotus/vase/wallet-id/v1',
+    network.AccountID, network.ProfileID, network.ChainID, network.Genesis, network.Checkpoint])).digest().subarray(0, 16);
+  hmac[6] = hmac[6] & 15 | 128;
+  hmac[8] = hmac[8] & 63 | 128;
+  assert.equal(scope.WalletID.replaceAll('-', ''), hmac.toString('hex'));
+  assert.match(scope.WalletID, /^[a-f0-9-]{14}8[a-f0-9]{3}-[89ab][a-f0-9-]+$/);
+  assert.notEqual(await deriveAccountWalletId({ ...network, AccountID: '12345678-1234-4123-8123-123456789abc' }, seed), scope.WalletID);
+  assert.notEqual(await deriveAccountWalletId({ ...network, Checkpoint: 'aa'.repeat(32) }, seed), scope.WalletID);
+  const dek = Buffer.alloc(32, 0x80), seedNonce = Buffer.alloc(12, 0x81);
+  const seedNonceEncoded = b64(seedNonce);
+  const ciphertext = seal(dek, seedNonce,
+    utf8(['lotus/vase/seed-envelope/v1', 1, ...values(scope), seedNonceEncoded]), seed);
+  const salt = Buffer.alloc(32, 0x82), nonce = Buffer.alloc(12, 0x83);
+  const meta = [first.kind, first.credentialId, first.keyEpoch];
+  const key = hkdfSync('sha256', first.secret, salt,
+    utf8(['lotus/vase/dek-wrap-key/v1', 1, ...values(scope), ...meta]), 32);
+  const envelope = { Version: 1, SeedNonce: seedNonceEncoded, SeedCiphertext: ciphertext, Wraps: [{
+    Kind: first.kind, CredentialID: first.credentialId, KeyEpoch: first.keyEpoch, Salt: b64(salt),
+    Nonce: b64(nonce), Ciphertext: seal(key, nonce,
+      utf8(['lotus/vase/dek-wrap/v1', 1, ...values(scope), seedNonceEncoded, ciphertext, ...meta]), dek),
+  }] };
+  const unlocked = await unlockWalletEnvelope(scope, envelope, first);
+  assert.deepEqual(unlocked.seed, seed);
+  assert.deepEqual(unlocked.dek, new Uint8Array(dek));
+  clear(unlocked);
+});
+
+test('independent OPAQUE, multiple passkey wraps, device recovery and no serialized secrets', async () => {
+  const envelope = await createWalletEnvelope(scope, seed, first);
+  const again = await createWalletEnvelope(scope, seed, first);
+  assert.notEqual(again.SeedNonce, envelope.SeedNonce);
+  assert.notEqual(again.Wraps[0].Salt, envelope.Wraps[0].Salt);
+  assert.deepEqual(seed, new Uint8Array(32).fill(42));
+  const original = await unlockWalletEnvelope(scope, envelope, first);
+  const multi = await enrollWalletWrap(scope, envelope, original, second);
+  const multiple = await enrollWalletWrap(scope, multi, original, third);
+  assert.equal(envelope.Wraps.length, 1);
+  assert.equal(multiple.SeedCiphertext, envelope.SeedCiphertext);
+  assert.equal(multiple.SeedNonce, envelope.SeedNonce);
+  const restored = await unlockWalletEnvelope(copy(scope), copy(multiple), third);
+  const prf = await unlockWalletEnvelope(scope, multiple, second);
+  assert.deepEqual(prf.seed, seed);
+  assert.deepEqual(restored.dek, original.dek);
+  for (let secret of [seed, first.secret, second.secret, third.secret, original.dek]) {
+    const string = JSON.stringify(multiple);
+    assert.ok(!string.includes(b64(secret)));
+    assert.ok(!string.includes(Buffer.from(secret).toString('hex')));
+  }
+  clear(original); clear(prf); clear(restored);
+});
+
+test('wrong account, wallet, network, credential or any authenticated binding fails closed', async () => {
+  const envelope = await createWalletEnvelope(scope, seed, first);
+  const otherScopes = [
+    { ...scope, AccountID: '12345678-1234-4123-8123-123456789abc' },
+    { ...scope, WalletID: '12345678-1234-8123-8123-123456789abc' },
+    { ...scope, ProfileID: 'different' }, { ...scope, ChainID: '44'.repeat(32) },
+    { ...scope, Genesis: '55'.repeat(32) }, { ...scope, Checkpoint: '66'.repeat(32) },
+  ];
+  for (const wrongScope of otherScopes) {
+    await assert.rejects(unlockWalletEnvelope(wrongScope, envelope, first), invalid);
+    await assert.rejects(createWalletEnvelope(wrongScope, seed, first), invalid);
+  }
+  await assert.rejects(unlockWalletEnvelope(scope, envelope, { ...first, secret: new Uint8Array(64) }), invalid);
+  await assert.rejects(unlockWalletEnvelope(scope, envelope, { ...first, keyEpoch: 2 }), invalid);
+  await assert.rejects(unlockWalletEnvelope(scope, envelope, second), invalid);
+
+  for (const mutate of [
+    e => { e.SeedNonce = b64(new Uint8Array(12)); },
+    e => { const v = unB64(e.SeedCiphertext); v[0] ^= 1; e.SeedCiphertext = b64(v); },
+    e => { const v = unB64(e.Wraps[0].Nonce); v[0] ^= 1; e.Wraps[0].Nonce = b64(v); },
+    e => { const v = unB64(e.Wraps[0].Salt); v[0] ^= 1; e.Wraps[0].Salt = b64(v); },
+    e => { const v = unB64(e.Wraps[0].Ciphertext); v[0] ^= 1; e.Wraps[0].Ciphertext = b64(v); },
+    e => { e.Wraps[0].CredentialID = second.credentialId; },
+    e => { e.Wraps[0].KeyEpoch++; },
+  ]) {
+    const tampered = copy(envelope);
+    mutate(tampered);
+    await assert.rejects(unlockWalletEnvelope(scope, tampered, first), invalid);
+  }
+  const other = await createWalletEnvelope(scope, seed, first);
+  const mixed = { ...envelope, Wraps: other.Wraps };
+  await assert.rejects(unlockWalletEnvelope(scope, mixed, first), invalid);
+});
+
+test('rotation and removal verify current wallet and forbid last OPAQUE removal', async () => {
+  const envelope = await createWalletEnvelope(scope, seed, first);
+  const original = await unlockWalletEnvelope(scope, envelope, first);
+  const wrong = { seed, dek: new Uint8Array(32) };
+  await assert.rejects(enrollWalletWrap(scope, envelope, wrong, second), invalid);
+  await assert.rejects(removeWalletWrap(scope, envelope, original, first.credentialId), invalid);
+  const secondEnvelope = await enrollWalletWrap(scope, envelope, original, second);
+  await assert.rejects(enrollWalletWrap(scope, secondEnvelope, original, second), invalid);
+  const replacement = { ...first, keyEpoch: 2, secret: new Uint8Array(64).fill(98) };
+  await assert.rejects(rotateWalletWrap(scope, secondEnvelope, original, first), invalid);
+  const rotated = await rotateWalletWrap(scope, secondEnvelope, original, replacement);
+  await assert.rejects(unlockWalletEnvelope(scope, rotated, first), invalid);
+  const restored = await unlockWalletEnvelope(scope, rotated, replacement);
+  assert.deepEqual(restored.seed, seed);
+  const revoked = await removeWalletWrap(scope, rotated, restored, second.credentialId);
+  await assert.rejects(unlockWalletEnvelope(scope, revoked, second), invalid);
+  clear(original); clear(restored);
+  // Already copied ciphertext plus old passkey material remains decryptable:
+  // this is the documented limit of remote revocation.
+  clear(await unlockWalletEnvelope(scope, secondEnvelope, second));
+});
+
+test('strict typed envelope and canonical encodings, no unknown fields or unsupported methods', async () => {
+  const envelope = await createWalletEnvelope(scope, seed, first);
+  for (const mutate of [
+    e => { e.Version = 2; }, e => { e.seed = 'secret'; }, e => { e.Wraps = []; },
+    e => { e.Wraps[0].Kind = 'public-key'; },
+    e => { e.Wraps[0].KeyEpoch = Number.MAX_SAFE_INTEGER + 1; },
+    e => { e.Wraps[0].KeyEpoch = 0; },
+    e => { e.Wraps[0].CredentialID = '00000000-0000-0000-0000-000000000000'; },
+    e => { e.Wraps[0].Salt += '\n'; }, e => { e.Wraps[0].Salt = e.Wraps[0].Salt.slice(0, -1); },
+    e => { e.Wraps[0].Secret = 'invalid'; }, e => { e.Wraps.push(e.Wraps[0]); },
+    e => { e.Wraps[0].Kind = 'webauthn-prf'; },
+  ]) {
+    const tampered = copy(envelope); mutate(tampered);
+    assert.throws(() => validateWalletEnvelope(tampered), invalid);
+  }
+  await assert.rejects(createWalletEnvelope(scope, seed, second), invalid);
+  await assert.rejects(createWalletEnvelope(scope, seed, { ...first, secret: first.secret.slice(0, 32) }), invalid);
+  assert.deepEqual(decodeOpaqueExportKey(Buffer.from(first.secret).toString('base64url')), first.secret);
+  assert.throws(() => decodeOpaqueExportKey(Buffer.from(first.secret).toString('base64')), invalid);
+  assert.deepEqual(await walletPrfInput(), new Uint8Array(createHash('sha256').update('lotus.wallet.webauthn.prf:v1').digest()));
+  const reordered = { Wraps: envelope.Wraps, SeedCiphertext: envelope.SeedCiphertext,
+    SeedNonce: envelope.SeedNonce, Version: 1 };
+  assert.equal(await walletEnvelopeDigest(envelope), await walletEnvelopeDigest(reordered));
+});
+
+
+test('prepared OPAQUE transition retains old and candidate credentials until activation', async () => {
+  const envelope = await createWalletEnvelope(scope, seed, first);
+  const old = await unlockWalletEnvelope(scope, envelope, first);
+  const candidate = { ...first, credentialId: '55555555-5555-4555-8555-555555555555',
+    keyEpoch: 2, secret: new Uint8Array(64).fill(101) };
+  const prepared = await enrollWalletWrap(scope, envelope, old, candidate);
+  // Interrupted or rejected activation must retain both independently usable
+  // credentials; after new auth, caller may retire the old wrapper with CAS.
+  clear(await unlockWalletEnvelope(scope, prepared, first));
+  const activated = await unlockWalletEnvelope(scope, prepared, candidate);
+  const finished = await removeWalletWrap(scope, prepared, activated, first.credentialId);
+  await assert.rejects(unlockWalletEnvelope(scope, finished, first), invalid);
+  clear(await unlockWalletEnvelope(scope, finished, candidate));
+  clear(old); clear(activated);
+});
+
+test('caller-owned Buffer subclasses are copied rather than accidentally zeroed', async () => {
+  const supplied = Buffer.alloc(32, 42);
+  assert.equal(await deriveAccountWalletId(network, supplied), scope.WalletID);
+  assert.deepEqual(supplied, Buffer.alloc(32, 42));
+  const envelope = await createWalletEnvelope(scope, supplied, first);
+  assert.deepEqual(supplied, Buffer.alloc(32, 42));
+  clear(await unlockWalletEnvelope(scope, envelope, first));
+});
