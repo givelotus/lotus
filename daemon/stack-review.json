@@ -7320,7 +7320,7 @@
       "application_status": "exact-source-pinned",
       "review_status": "pending",
       "input_commit": "bbb7b6ceb5717ee0c3c3d97b4668f8715c9fa68a",
-      "reviewed_reference_tip": "40a04b328e86eb82fbdd92e37c5a142d3e8ac8fe",
+      "reviewed_reference_tip": "888ea5bb868a41e72298ff37be96e8f75a606ce9",
       "reviewed_reference_tree": "2f67d96795f6c3e6236fbb189838bc28e420a97e",
       "commits": [
         {
@@ -8675,26 +8675,33 @@
           "subject": "test: let the small-stack mempool tests start on glibc"
         },
         {
-          "commit": "f270a86fe1c005d4b143c89fec0bef49c34c9bfe",
+          "commit": "c7ff0a6b16b7d4a642fc9a0c32113796c66e5410",
           "parents": [
             "42224ffe6de212da334af2305ca759e3fdd55bdd"
+          ],
+          "subject": "contrib: install the new engine's runtime libraries in the Docker image"
+        },
+        {
+          "commit": "3a84ed24cb3362affbe999fc8b90bc3a41540482",
+          "parents": [
+            "c7ff0a6b16b7d4a642fc9a0c32113796c66e5410"
           ],
           "subject": "Set the Lotus daemon version to 12.8.2"
         },
         {
-          "commit": "ee0e7147b15a2d7133208c0959531f19dd2a0675",
+          "commit": "8ab04b52edf4199ed133aa07476d2061c67c98af",
           "parents": [
-            "f270a86fe1c005d4b143c89fec0bef49c34c9bfe"
+            "3a84ed24cb3362affbe999fc8b90bc3a41540482"
           ],
           "subject": "Add release notes for Lotus 12.8.2"
         },
         {
-          "commit": "40a04b328e86eb82fbdd92e37c5a142d3e8ac8fe",
+          "commit": "888ea5bb868a41e72298ff37be96e8f75a606ce9",
           "parents": [
-            "ee0e7147b15a2d7133208c0959531f19dd2a0675",
-            "7c66abe46be41ef5cb52fb48c241147cb34300ab"
+            "8ab04b52edf4199ed133aa07476d2061c67c98af",
+            "40a04b328e86eb82fbdd92e37c5a142d3e8ac8fe"
           ],
-          "subject": "chore(v1): bridge historical pin 7c66abe46be4 via -s ours",
+          "subject": "chore(v1): bridge historical pin 40a04b328e86 via -s ours",
           "bridge_ours": true
         }
       ],
