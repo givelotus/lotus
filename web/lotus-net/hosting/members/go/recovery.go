@@ -134,6 +134,10 @@ func (s *signup) issuePasswordReset(ctx context.Context, email string, cooldown 
 }
 
 func (s *signup) resetPassword(w http.ResponseWriter, r *http.Request) {
+	if s.sharedAuthEnabled {
+		authError(w, http.StatusConflict, "Refresh the account page to finish resetting your password.")
+		return
+	}
 	var body struct {
 		Token       string `json:"token"`
 		NewPassword string `json:"newPassword"`

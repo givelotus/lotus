@@ -482,3 +482,33 @@ func TestHostedSharedAuthorityQualification(t *testing.T) {
 		t.Fatal("production accepted local qualification")
 	}
 }
+
+func TestSharedAuthorityHostedNoLegacyRegistration(t *testing.T) {
+	s := &signup{sharedAuthEnabled: true}
+	for _, handler := range []http.HandlerFunc{s.completeHostedEnrollment, s.resetPassword} {
+		// No service or database is needed: activated runtime rejects the
+		// obsolete password-bearing operations before decoding their body.
+		w := httptest.NewRecorder()
+		handler(w, httptest.NewRequest("POST", "https://lotus.net/", strings.NewReader("{}")))
+		if w.Code != http.StatusConflict {
+			t.Fatal("activated runtime accepted legacy completion")
+		}
+	}
+	secret := tokenEncoding.EncodeToString(bytes.Repeat([]byte{12}, 32))
+	edge, err := newHostedEdge("https://lotus.net", "upstream.example.test", secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = edge.configureWalletOrigin("https://wallet.lotus.net"); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]bool{"/api/auth/account": true, "/api/member": false} {
+		r := httptest.NewRequest("GET", "https://upstream.example.test"+path, nil)
+		r.Header.Set("Origin", "https://wallet.lotus.net")
+		r.Header.Set(hostedEdgeHeader, secret)
+		r.Header.Set(hostedVisitorHeader, "192.0.2.1")
+		if _, ok := edge.authorize(r); ok != want {
+			t.Fatal("wallet origin route scope incorrect")
+		}
+	}
+}
