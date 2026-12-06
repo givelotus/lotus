@@ -1,6 +1,12 @@
 <script setup>
 import { useI18n } from "vue-i18n"
 import { SUPPORTED_LOCALES } from "./utils/locales"
+import LotusSelect from "./components/ui/LotusSelect.vue"
+
+const localeOptions = SUPPORTED_LOCALES.map((item) => ({
+  value: item.code,
+  label: item.label,
+}))
 
 const { locale, t } = useI18n({ useScope: "global" })
 useHead({ htmlAttrs: { lang: locale } })
@@ -163,15 +169,13 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
               <NuxtLink :to="citizensLink.to" class="citizens-link">{{ t('navigation.citizens') }}</NuxtLink>
             </div>
             <div class="nav-locale">
-              <select
+              <LotusSelect
                 v-model="locale"
-                class="locale-select"
+                :options="localeOptions"
                 :aria-label="t('language.select')"
-              >
-                <option v-for="item in SUPPORTED_LOCALES" :key="item.code" :value="item.code">
-                  {{ item.label }}
-                </option>
-              </select>
+                tone="light"
+                full-width
+              />
             </div>
           </nav>
         </div>
@@ -186,16 +190,13 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
           </NuxtLink>
           <div class="footer-locale">
             <label for="footer-locale-select" class="footer-locale-label">{{ t('language.label') }}</label>
-            <select
+            <LotusSelect
               id="footer-locale-select"
               v-model="locale"
-              class="locale-select locale-select-footer"
+              :options="localeOptions"
               :aria-label="t('language.select')"
-            >
-              <option v-for="item in SUPPORTED_LOCALES" :key="item.code" :value="item.code">
-                {{ item.label }}
-              </option>
-            </select>
+              tone="dark"
+            />
           </div>
         </div>
         <div class="footer-group">
@@ -210,6 +211,7 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
           <nav aria-labelledby="footer-more-links">
             <NuxtLink v-for="link in footerMoreLinks" :key="link.to"
               :to="link.to">{{ t('navigation.' + link.label) }}</NuxtLink>
+            <NuxtLink to="/faq/">{{ t('navigation.faq') }}</NuxtLink>
             <NuxtLink to="/ecosystem/">{{ t('navigation.ecosystem') }}</NuxtLink>
           </nav>
         </div>
@@ -457,6 +459,11 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
     padding: 0 0 0 .6rem;
     border: 0;
     border-inline-start: 1px solid var(--nav-line);
+  }
+
+  .nav-locale :deep(.lotus-select-trigger) {
+    display: inline-flex;
+    inline-size: auto;
   }
 }
 
