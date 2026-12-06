@@ -7320,7 +7320,7 @@
       "application_status": "exact-source-pinned",
       "review_status": "pending",
       "input_commit": "bbb7b6ceb5717ee0c3c3d97b4668f8715c9fa68a",
-      "reviewed_reference_tip": "4f681e5d57e9befdd9e8723616b6b7a35e052ee0",
+      "reviewed_reference_tip": "b7acd2494bc38e18d0fd6a676867b34e266df059",
       "reviewed_reference_tree": "2f67d96795f6c3e6236fbb189838bc28e420a97e",
       "commits": [
         {
@@ -8598,82 +8598,89 @@
           "subject": "rpc: drop getchainconfig and the getmininginfo pow descriptor"
         },
         {
-          "commit": "b44053f2135848f2116292dafec95260730b902a",
+          "commit": "0b6299a24c3700fbd391c2508918427de78d0783",
           "parents": [
             "f08c352611f63ed8f215725e2abcc02e7b81b587"
           ],
           "subject": "Read block index records written by earlier Lotus releases"
         },
         {
-          "commit": "790935f94f62937825b985473a2d1cedd0355737",
+          "commit": "57f0270a3a7d3212ba0f924577c0afc57fef26ca",
           "parents": [
-            "b44053f2135848f2116292dafec95260730b902a"
+            "0b6299a24c3700fbd391c2508918427de78d0783"
           ],
           "subject": "chronik: classify Lotus Taproot outputs in the native Chronik"
         },
         {
-          "commit": "803d948896d6898ad8883c1da398d4048bacf288",
+          "commit": "be1fb7a3e40a4e1a2bac6b68bf897a5188dbc7e8",
           "parents": [
-            "790935f94f62937825b985473a2d1cedd0355737"
+            "57f0270a3a7d3212ba0f924577c0afc57fef26ca"
           ],
           "subject": "chronik: find Lotus block transactions after the block metadata"
         },
         {
-          "commit": "e3f1fce3c62357f5cfcbece78ca813488341faf8",
+          "commit": "48ebd136534af758fe8590b744482a6a7c066581",
           "parents": [
-            "803d948896d6898ad8883c1da398d4048bacf288"
+            "be1fb7a3e40a4e1a2bac6b68bf897a5188dbc7e8"
           ],
           "subject": "Report the mempool accept time to transaction subscribers"
         },
         {
-          "commit": "4f4d93c2f34a7425a5beacfb7995621b96f21072",
+          "commit": "9e6f6f1f4bae281370838bd55cc69d626ee63e05",
           "parents": [
-            "e3f1fce3c62357f5cfcbece78ca813488341faf8"
+            "48ebd136534af758fe8590b744482a6a7c066581"
           ],
           "subject": "Let blocks reuse the mempool's standard script checks"
         },
         {
-          "commit": "23581e230d7e0e62a29b1920eb7d2f5b0b3a513c",
+          "commit": "136b2272cd39e9708734c4ae2b357cde3eaa7184",
           "parents": [
-            "4f4d93c2f34a7425a5beacfb7995621b96f21072"
+            "9e6f6f1f4bae281370838bd55cc69d626ee63e05"
           ],
           "subject": "test: count Lotus satoshis in the mempool fee rate metric test"
         },
         {
-          "commit": "989ad49bf1d205a727ac3e38a19c1bebc404f5de",
+          "commit": "2074152fe678aa585ce28352de838b40ec80dea4",
           "parents": [
-            "23581e230d7e0e62a29b1920eb7d2f5b0b3a513c"
+            "136b2272cd39e9708734c4ae2b357cde3eaa7184"
           ],
           "subject": "test: use a coinbase Lotus can represent in the invalid block metric test"
         },
         {
-          "commit": "0b5fe6919dc0bb3d4b6919db8314b372109892d1",
+          "commit": "1919d917e32b17c4a19102f9b6395a78e1cd6af6",
           "parents": [
-            "989ad49bf1d205a727ac3e38a19c1bebc404f5de"
+            "2074152fe678aa585ce28352de838b40ec80dea4"
           ],
           "subject": "test: accept WebSocket peers where the HTTP metrics test needs one"
         },
         {
-          "commit": "f4865bedf7c372987a3aa19e523ccca29a553027",
+          "commit": "0e5a12ba9b4753d09071f050614c5880ef43bbda",
           "parents": [
-            "0b5fe6919dc0bb3d4b6919db8314b372109892d1"
+            "1919d917e32b17c4a19102f9b6395a78e1cd6af6"
+          ],
+          "subject": "test: join SMT reader threads with std::thread"
+        },
+        {
+          "commit": "8fd754c02247612c88bb1d9ca71a9830e37c0cac",
+          "parents": [
+            "0e5a12ba9b4753d09071f050614c5880ef43bbda"
           ],
           "subject": "Set the Lotus daemon version to 12.8.2"
         },
         {
-          "commit": "202d5f43e612a0ba205b405623a12cd944b2b14b",
+          "commit": "7509ab966fe7b283a9a472c7f1100259909c9008",
           "parents": [
-            "f4865bedf7c372987a3aa19e523ccca29a553027"
+            "8fd754c02247612c88bb1d9ca71a9830e37c0cac"
           ],
           "subject": "Add release notes for Lotus 12.8.2"
         },
         {
-          "commit": "4f681e5d57e9befdd9e8723616b6b7a35e052ee0",
+          "commit": "b7acd2494bc38e18d0fd6a676867b34e266df059",
           "parents": [
-            "202d5f43e612a0ba205b405623a12cd944b2b14b",
-            "f3301e96bc273f474952795338a2d4aad4e7549e"
+            "7509ab966fe7b283a9a472c7f1100259909c9008",
+            "4f681e5d57e9befdd9e8723616b6b7a35e052ee0"
           ],
-          "subject": "chore(v1): bridge historical pin f3301e96bc27 via -s ours",
+          "subject": "chore(v1): bridge historical pin 4f681e5d57e9 via -s ours",
           "bridge_ours": true
         }
       ],
