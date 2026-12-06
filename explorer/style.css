@@ -253,7 +253,10 @@ footer p { margin: 0; }
 @media (max-width: 55rem) {
   .app-shell { display: block; block-size: auto; min-block-size: 100dvh; }
   .workspace { display: block; }
-  .workspace-content { overflow: visible; }
+  .workspace-content {
+    overflow: visible;
+    padding-block-end: calc(4.75rem + env(safe-area-inset-bottom));
+  }
   .app-rail {
     position: static;
     display: flex;
@@ -267,17 +270,32 @@ footer p { margin: 0; }
   .brand { padding-inline: 0; min-block-size: 36px; }
   .brand img { inline-size: 1.55rem; block-size: 1.55rem; }
   .primary-nav {
+    position: fixed;
+    z-index: 20;
+    inset-inline: 0;
+    inset-block-end: 0;
     display: flex;
     flex-wrap: nowrap;
+    align-items: center;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
+    scrollbar-width: none;
     gap: .25rem;
     min-inline-size: 0;
     max-inline-size: 100%;
-    padding-block-end: .1rem;
+    padding: .4rem .6rem calc(.4rem + env(safe-area-inset-bottom));
+    background: linear-gradient(150deg, #33203d, var(--plum) 70%);
+    border-block-start: 1px solid #5f4969;
+    box-shadow: 0 -.45rem 1.2rem -.35rem rgba(37, 21, 46, .45);
   }
-  .primary-nav a { flex: 0 0 auto; white-space: nowrap; padding-inline: .55rem; }
+  .primary-nav::-webkit-scrollbar { display: none; }
+  .primary-nav a {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-block-size: 44px;
+    padding: .4rem .75rem;
+    font-size: .88rem;
+  }
   .rail-links { display: none; border-block-start: 0; padding-block-start: 0; }
   .app-header { min-block-size: auto; padding-block: .45rem; gap: .4rem .75rem; }
   .header-actions { inline-size: 100%; justify-content: space-between; }
