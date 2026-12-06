@@ -9,7 +9,7 @@ import { access, mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/pr
 import { createServer as createHTTPS, request as httpsRequest } from 'node:https';
 import { createServer as createTCP, connect } from 'node:net';
 import { request as httpRequest } from 'node:http';
-import { dirname, extname, join, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from '../tests/shared-account-e2e-support.mjs';
 import { startSyntheticWalletReads } from '../tests/shared-account-node-fixture.mjs';
@@ -29,10 +29,43 @@ let startedPG = false;
 let pgBin;
 const env = { HOME: process.env.HOME, PATH: process.env.PATH, TMPDIR: workspace, GOTOOLCHAIN: 'local',
   GOPATH: process.env.GOPATH, GOROOT: process.env.GOROOT, GOCACHE: process.env.GOCACHE, npm_config_cache: process.env.npm_config_cache };
-const run = (file, args, opts = {}) => execFileSync(file, args, { env, cwd: repo, stdio: 'pipe', encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, ...opts });
+const run = (file, args, opts = {}) => {
+  try { return execFileSync(file, args, { env, cwd: repo, stdio: 'pipe', encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, ...opts }); }
+  catch { throw Error('Fixture command failed: ' + basename(file)); }
+};
 const pg = (file, args) => run(join(pgBin, file), args);
+// Child output is held only in process memory. Match known static startup
+// errors exactly; never emit arbitrary child stderr, private env, stack frames
+// containing payloads, or raw output even if a future dependency logs secrets.
+const safeStartupErrors = [
+  'Invalid shared account edge credentials.', 'Invalid shared account environment.',
+  'Shared account upstream must be an exact private HTTPS origin with port.',
+  'Local account qualification requires a loopback upstream.',
+  'Qualification requires an explicit isolated HTTPS localhost origin.',
+  'Shared account TLS configuration is incomplete.',
+  'Local qualification must bind only to its exact loopback origin.',
+  'Shared account routes require hosted wallet qualification.',
+  'Shared account bundle and runtime activation must agree.',
+  'The Vase bundle and gateway disagree about direct testnet payments.',
+  'The Vase bundle and gateway disagree about shared account activation.',
+  'The pinned loopback wallet and Chronik identity could not be verified.',
+  'The connected node and Chronik do not match the pinned Lotus V2 testnet.',
+  'Set the isolated node cookie path and expected block-1 hash.',
+  'The hosted node must use the qualified block-one checkpoint.',
+  'Use a direct loopback node endpoint.',
+  'The isolated Chronik node is unavailable.',
+  'The requested port is already in use.',
+];
 function launch(name, file, args, cwd, extraEnv) {
-  const child = spawn(file, args, { cwd, env: { ...env, ...extraEnv }, stdio: ['ignore', 'ignore', 'ignore'] });
+  const child = spawn(file, args, { cwd, env: { ...env, ...extraEnv }, stdio: ['ignore', 'ignore', 'pipe'] });
+  let diagnostic = '';
+  child.stderr.on('data', chunk => { diagnostic = (diagnostic + chunk.toString('utf8')).slice(-16_384); });
+  child.fixtureDiagnostic = () => {
+    const matched = safeStartupErrors.find(message => diagnostic.includes(message));
+    if (matched) return ': ' + matched;
+    const source = /(?:\/|^)([a-zA-Z0-9-]+\.mjs):(\d+):\d+/.exec(diagnostic);
+    return source ? ' at ' + source[1] + ':' + source[2] : '';
+  };
   children.push({ name, child });
   child.on('error', () => {}); // readiness reports a generic failure, never secret-bearing logs
   return child;
@@ -46,7 +79,7 @@ async function freePort() {
 }
 async function ready(name, port, child) {
   await waitFor(async () => {
-    if (child && child.exitCode !== null) throw Error(`${name} exited before readiness.`);
+    if (child && child.exitCode !== null) throw Error(`${name} exited before readiness${child.fixtureDiagnostic?.() ?? ''}.`);
     return new Promise(resolve => {
       const socket = connect(port, '127.0.0.1');
       socket.once('connect', () => { socket.destroy(); resolve(true); });
@@ -155,6 +188,7 @@ async function main() {
     LOTUS_CITIZENS_INTERNAL_TLS_CERT: cert, LOTUS_CITIZENS_INTERNAL_TLS_KEY: key,
     LOTUS_CITIZENS_INTERNAL_TLS_LISTEN: `127.0.0.1:${internalPort}`,
   };
+  console.log('Fixture phase: starting local Citizens authority.');
   const citizens = launch('Citizens', citizensBinary, [], citizensServer, authEnv);
   await ready('Citizens', backendPort, citizens);
   await ready('Citizens introspection', internalPort, citizens);
@@ -168,12 +202,14 @@ async function main() {
       Genesis: profile.genesis_rpc_hex, Checkpoint: checkpoint }]),
   };
   run(migrateBinary, [], { cwd: vaseServer, env: { ...env, ...backupEnv, VASE_MIGRATE_BACKUPS_ONLY: 'true' } });
+  console.log('Fixture phase: starting local Vase encrypted backup API.');
   const backups = launch('Vase backups', backupBinary, [], vaseServer, backupEnv);
   await ready('Vase backups', backupPort, backups);
   await readyHTTPS('Vase backups', backupPort, tlsOptions.cert);
 
   // Build and serve Citizens static application against the actual private Go
   // service. The local fixture edge exposes only public/auth/member paths.
+  console.log('Fixture phase: generating Citizens application.');
   const buildEnv = { ...env, LOTUS_PUBLIC_BUILD: '1', LOTUS_PUBLIC_CITIZENS: '1', LOTUS_SHARED_ACCOUNT_AUTH: '1', LOTUS_OPAQUE_SERVER_KEYS: JSON.stringify({ [site]: publicPin }) };
   run('npm', ['run', 'generate'], { cwd: web, env: buildEnv });
   const publicRoot = await realpath(join(web, '.output/public'));
@@ -198,14 +234,17 @@ async function main() {
     VASE_TESTNET_CHECKPOINT: checkpoint, VASE_TESTNET_COOKIE: nodeCookie, VASE_RPC_PORT: rpcPort, VASE_CHRONIK_PORT: chronikPort,
     VITE_VASE_LIVE_PORT: String(walletPort), VASE_BIND_HOST: '127.0.0.1',
     VASE_ACCOUNT_ORIGIN: walletOrigin, VASE_ACCOUNT_AUTH_ORIGIN: `https://localhost:${internalPort}`,
-    VASE_ACCOUNT_UPSTREAM_HOST: new URL(site).host, VASE_ACCOUNT_EDGE_SECRET: randomBytes(32).toString('base64url'),
+    VASE_ACCOUNT_UPSTREAM_HOST: new URL(walletOrigin).host, VASE_ACCOUNT_EDGE_SECRET: randomBytes(32).toString('base64url'),
     VASE_BACKUP_ORIGIN: `https://localhost:${backupPort}`, VASE_ACCOUNT_AUTH_CA_FILE: cert, VASE_BACKUP_CA_FILE: cert,
     VASE_ACCOUNT_TLS_CERT: cert, VASE_ACCOUNT_TLS_KEY: key,
   };
+  console.log('Fixture phase: building qualified Vase application.');
   run('npm', ['run', 'build:live'], { cwd: wallet, env: { ...env, ...walletEnv } });
+  console.log('Fixture phase: starting local Vase wallet gateway.');
   const walletServer = launch('Vase wallet', process.execPath, ['scripts/live-server.mjs'], wallet, walletEnv);
   await ready('Vase wallet', walletPort, walletServer);
   await readyHTTPS('Vase wallet', walletPort, tlsOptions.cert);
+  console.log('Fixture phase: browser restore and account lifecycle.');
   const test = spawn(process.execPath, ['tests/shared-account-e2e.mjs'], { cwd: wallet,
     env: { ...env, LOTUS_E2E_CITIZENS_ORIGIN: site, LOTUS_E2E_WALLET_ORIGIN: walletOrigin,
       LOTUS_E2E_BACKUP_ORIGIN: `https://localhost:${backupPort}`, LOTUS_E2E_OUTBOX: outbox }, stdio: 'inherit' });
