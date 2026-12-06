@@ -102,7 +102,7 @@ test('WebAuthn extension secret is returned only locally, never serialized to au
   const credential = {
     type: 'public-key', id: rawId, rawId: bytes(1,2,3),
     toJSON() { throw new Error('Unsafe serialization path') },
-    getClientExtensionResults() { return { prf: { enabled: true, results: { first: result.buffer } }, unrelated: 'private' } },
+    getClientExtensionResults() { return { prf: { enabled: true, results: { first: result.buffer } }, credProps: { rk: false }, unrelated: 'private' } },
     response: { clientDataJSON: bytes(1), authenticatorData: bytes(2), signature: bytes(3), userHandle: bytes(4), attestationObject: bytes(5), getTransports: () => ['internal'] },
   }
   const client = createAccountClient({
@@ -112,7 +112,7 @@ test('WebAuthn extension secret is returned only locally, never serialized to au
       calls++
       const body = JSON.parse(init.body)
       if (url.endsWith('/begin')) return Response.json({ challengeId: 'one', publicKey: { challenge: 'AQID', rpId: 'lotus.net', user: { id: rawId }, extensions: { prf: {} } } })
-      assert.deepEqual(body.credential.clientExtensionResults, { prf: { enabled: true } })
+      assert.deepEqual(body.credential.clientExtensionResults, { prf: { enabled: true }, ...(url.includes('/register/') ? { credProps: { rk: false } } : {}) })
       assert.ok(!JSON.stringify(body).includes(Buffer.from(result).toString('base64url')))
       return Response.json({ ...identity(), publicCredentialId: rawId })
     },

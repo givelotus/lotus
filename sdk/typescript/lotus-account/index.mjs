@@ -42,12 +42,13 @@ export class AccountError extends Error {
     this.data = { code: typeof code === 'string' && /^[A-Z0-9_]{1,64}$/.test(code) ? code : undefined }
   }
 }
-function sanitizedExtensions(credential) {
+function sanitizedExtensions(credential, registration) {
   const extensions = credential.getClientExtensionResults?.() ?? {}
   // Only capability metadata may leave the browser. In particular, never
   // serialize the credential object or its extension results wholesale.
   const sanitized = {}
   if (typeof extensions.prf?.enabled === 'boolean') sanitized.prf = { enabled: extensions.prf.enabled }
+  if (registration && typeof extensions.credProps?.rk === 'boolean') sanitized.credProps = { rk: extensions.credProps.rk }
   return sanitized
 }
 function extractPRF(credential) {
@@ -63,7 +64,7 @@ function serializeCredential(credential, registration) {
     id: credential.id,
     rawId: toBase64url(credential.rawId),
     type: 'public-key',
-    clientExtensionResults: sanitizedExtensions(credential),
+    clientExtensionResults: sanitizedExtensions(credential, registration),
     response: { clientDataJSON: toBase64url(response.clientDataJSON) },
   }
   if (credential.authenticatorAttachment) wire.authenticatorAttachment = credential.authenticatorAttachment
