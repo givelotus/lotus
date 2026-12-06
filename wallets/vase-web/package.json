@@ -6,7 +6,7 @@
   "scripts": {
     "build": "vite build && node scripts/package.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4180 --strictPort",
-    "test": "node --test tests/profile.test.js tests/nakamoto-parity.test.js tests/connect-identity.test.js tests/issue-payout-wire.test.js tests/starter-funds-cycle.test.js tests/pay-request.test.js tests/contacts.test.js tests/account-wallet-envelope.test.js tests/account-wallet-local.test.js",
+    "test": "node --test tests/profile.test.js tests/nakamoto-parity.test.js tests/nakamoto-source-pin.test.js tests/connect-identity.test.js tests/issue-payout-wire.test.js tests/starter-funds-cycle.test.js tests/pay-request.test.js tests/contacts.test.js tests/account-wallet-envelope.test.js tests/account-wallet-local.test.js",
     "test:browser": "node tests/browser.mjs",
     "test:account-flow": "npm run sdk:prepare -- --live && node --test tests/account-backup-client.test.js tests/account-wallet-flow.test.mjs",
     "sdk:prepare": "node scripts/prepare-nakamoto.mjs",
