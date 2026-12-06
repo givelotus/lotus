@@ -8,19 +8,10 @@ import {
 import { qualifiedHistoricalBackupProfile } from './testnet-review-profile.js';
 import { decodeRecoveryCode } from './recovery-code.js';
 import { createAccountClient } from '../../../sdk/typescript/lotus-account/index.mjs';
+import { selectWalletAccountRealm } from './account-realm.js';
 
 function accountRealm() {
-  // One immutable bundle can carry separate PUBLIC pins for exact named
-  // stage and production origins. Never infer a relying-party ID from a
-  // request or use a server-supplied identity pin as its own trust anchor.
-  const config=import.meta.env?.VITE_LOTUS_ACCOUNT_REALMS;
-  if(!config)return null;
-  try {
-    const realms=JSON.parse(config);
-    const realm=Object.hasOwn(realms,location.origin)?realms[location.origin]:null;
-    if(!realm || typeof realm.rpId!=='string'||!realm.rpId||typeof realm.serverPublicKey!=='string'||!realm.serverPublicKey)throw new Error();
-    return realm;
-  }catch{throw new Error('This Vase origin is not configured for shared account authentication.');}
+  return selectWalletAccountRealm(import.meta.env?.VITE_LOTUS_ACCOUNT_REALMS,globalThis.location?.origin);
 }
 export function newAccountClient() {
   const realm=accountRealm();

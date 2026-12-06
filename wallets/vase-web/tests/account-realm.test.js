@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {resolve} from 'node:path';
+import {build} from 'vite';
+import registry from '../../../docs/lotus-v2/network-profiles/v1.json' with {type:'json'};
+import {selectWalletAccountRealm,resolveWalletOrigin} from '../src/account-realm.js';
+
+const stage='https://localhost:18443';
+const prod='https://wallet.lotus.net';
+const stagePin=Buffer.alloc(32,2).toString('base64url');
+const prodPin=Buffer.alloc(32,3).toString('base64url');
+const map={
+  [stage]:{serverPublicKey:stagePin,rpId:'localhost'},
+  [prod]:{serverPublicKey:prodPin,rpId:'lotus.net'},
+};
+const config=JSON.stringify(map);
+const common={hosted:true,sharedAccounts:true,realmConfig:config,legacyHostedOrigin:'https://unqualified.example',
+  localOrigin:'http://127.0.0.1:4181'};
+
+test('shared wallet accepts only the exact configured HTTPS origin and valid independent realm pins',()=>{
+  assert.deepEqual(selectWalletAccountRealm(config,stage),{...map[stage],origin:stage});
+  assert.deepEqual(selectWalletAccountRealm(config,prod),{...map[prod],origin:prod});
+  assert.equal(resolveWalletOrigin({...common,currentOrigin:stage}),stage);
+  assert.equal(resolveWalletOrigin({...common,currentOrigin:prod}),prod);
+  for(const origin of [
+    'https://wallet.lotus.net.evil.example','https://wallet.lotus.net:444','http://wallet.lotus.net',
+    'https://localhost:18444','https://wallet.lotus.net/','https://unqualified.example',
+    'https://lotus.net','null',
+  ]) assert.equal(resolveWalletOrigin({...common,currentOrigin:origin}),null);
+  assert.equal(resolveWalletOrigin({...common,currentOrigin:prod,realmConfig:'invalid'}),null);
+  assert.equal(selectWalletAccountRealm(JSON.stringify({[prod]:{...map[prod],serverPublicKey:'bad'}}),prod),null);
+  assert.equal(selectWalletAccountRealm(JSON.stringify({[prod]:{...map[prod],rpId:'other.net'}}),prod),null);
+  assert.equal(selectWalletAccountRealm(JSON.stringify({[prod]:{...map[prod],rpId:'otus.net'}}),prod),null);
+});
+test('non-account hosted and local modes retain the former pinned origin regardless of realm map',()=>{
+  assert.equal(resolveWalletOrigin({...common,sharedAccounts:false,currentOrigin:stage}),common.legacyHostedOrigin);
+  assert.equal(resolveWalletOrigin({...common,sharedAccounts:false,legacyHostedOrigin:'',currentOrigin:stage}),prod);
+  assert.equal(resolveWalletOrigin({...common,hosted:false,currentOrigin:prod}),common.localOrigin);
+});
+
+test('one immutable compiled wallet-profile module selects both qualified environments and rejects every other origin',async()=>{
+  const profileId=registry.active_profiles.testnet;
+  const checkpoint=registry.profiles[profileId].block_1_rpc_hex;
+  const environment={
+    VITE_VASE_HOSTED_PAYMENTS:'1',
+    VITE_VASE_HOSTED_TESTNET:'1',
+    VITE_VASE_TESTNET_REVIEW_PROFILE:profileId,
+    VITE_VASE_TESTNET_REVIEW_CHECKPOINT:checkpoint,
+    VITE_VASE_SHARED_ACCOUNT:'1',
+    VITE_LOTUS_ACCOUNT_REALMS:config,
+    // Shared mode must *not* accept the legacy override as another origin.
+    VITE_VASE_WALLET_ORIGIN:'https://unqualified.example',
+  };
+  const original=Object.fromEntries(Object.keys(environment).map(key=>[key,process.env[key]]));
+  const previousLocation=Object.getOwnPropertyDescriptor(globalThis,'location');
+  const previousFetch=globalThis.fetch;
+  let fetchCalls=0;
+  try {
+    Object.assign(process.env,environment);
+    const compiled=await build({
+      configFile:false,logLevel:'silent',
+      build:{write:false,minify:false,lib:{entry:resolve('src/wallet-profile.js'),formats:['es'],fileName:'wallet-profile'},
+        rollupOptions:{output:{inlineDynamicImports:true}}},
+    });
+    const outputs=(Array.isArray(compiled)?compiled:[compiled]).flatMap(item=>item.output??[]);
+    const chunks=outputs.filter(item=>item.type==='chunk');
+    assert.equal(chunks.length,1,'build exactly one immutable module');
+    const artifact='data:text/javascript;base64,'+Buffer.from(chunks[0].code).toString('base64');
+    globalThis.fetch=async()=>{fetchCalls++;throw new Error('fixture network not requested');};
+    const evaluate=async(origin,index)=>{
+      Object.defineProperty(globalThis,'location',{value:{origin},configurable:true,writable:true});
+      // Same compiled bytes; fragment permits separate module evaluation for
+      // different browser locations without rebuilding or replacing config.
+      return import(artifact+'#'+index);
+    };
+    const stageBuild=await evaluate(stage,'stage');
+    assert.equal(stageBuild.walletOrigin,stage);
+    assert.equal(stageBuild.qualifiedAccountWalletChain(checkpoint).Checkpoint,checkpoint);
+    const prodBuild=await evaluate(prod,'prod');
+    assert.equal(prodBuild.walletOrigin,prod);
+    assert.equal(prodBuild.qualifiedAccountWalletChain(checkpoint).Checkpoint,checkpoint);
+    for(const [i,origin] of ['https://localhost:18444','https://unqualified.example','https://wallet.lotus.net.evil.example'].entries()){
+      const invalid=await evaluate(origin,'invalid-'+i);
+      assert.equal(invalid.walletOrigin,null);
+      assert.throws(()=>invalid.qualifiedAccountWalletChain(checkpoint),/not qualified/);
+      await assert.rejects(invalid.walletCheckpoint(),/configured address/);
+    }
+    assert.equal(fetchCalls,0,'unqualified origin rejects before network access');
+  } finally {
+    for(const [key,value] of Object.entries(original)){
+      if(value===undefined)delete process.env[key];else process.env[key]=value;
+    }
+    if(previousLocation)Object.defineProperty(globalThis,'location',previousLocation);else delete globalThis.location;
+    globalThis.fetch=previousFetch;
+  }
+});
