@@ -3,10 +3,10 @@ import LotusButton from '../components/ui/LotusButton.vue'
 import LotusCard from '../components/ui/LotusCard.vue'
 
 useHead({
-  title: "Ecosystem",
+  title: "Lotus (XPI) Ecosystem",
   meta: [{
     name: "description",
-    content: "Applications, exchanges, markets, auctions, wallets, and social platforms building on Lotus (XPI).",
+    content: "Wallets, non-custodial exchanges, markets, auctions, and social apps building on the Lotus (XPI) cryptocurrency and digital cash network.",
   }],
 })
 </script>

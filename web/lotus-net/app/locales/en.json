@@ -48,7 +48,7 @@
   },
   "home": {
     "pageTitle": "Home",
-    "metaTitle": "Lotus · Money is what we make it.",
+    "metaTitle": "Lotus (XPI) Cryptocurrency · Money is what we make it.",
     "metaDescription": "Digital cash you hold yourself—instant, safe to click, impossible to silently inflate, and started by giving it away.",
     "hero": {
       "eyebrow": "Sound money for everyone on Earth",
@@ -161,8 +161,8 @@
     }
   },
   "whyLotus": {
-    "pageTitle": "Why Lotus",
-    "metaDescription": "Money people can actually choose: instant, safe to click, impossible to silently inflate, and started by giving it away.",
+    "pageTitle": "Why Lotus (XPI)",
+    "metaDescription": "Why Lotus (XPI) is a Proof-of-Work cryptocurrency and digital cash people can actually choose: instant, safe to click, impossible to silently inflate, and started by giving it away.",
     "status": "Public testnet · test XPI has no cash value",
     "heading": "Why Lotus?",
     "lead1": "Money is the operating system of human cooperation—and almost nobody alive gets to choose the rules of the money they work for. Traditional money quietly shrinks in your pocket while someone else controls the printer. Most crypto promised an exit, then turned into a slow, scam-ridden casino where one bad click can drain your savings.",
@@ -251,8 +251,8 @@
     }
   },
   "downloads": {
-    "pageTitle": "Downloads",
-    "metaDescription": "Download the Lotus testnet node for Linux x86-64, Lotus Compiler, Vase Web Wallet, and protocol test vectors—or build from source on macOS and ARM64.",
+    "pageTitle": "Download Lotus (XPI) Node & Tools",
+    "metaDescription": "Download the Lotus (XPI) cryptocurrency testnet node for Linux x86-64, Lotus Compiler, Vase Web Wallet, and protocol test vectors—or build from source on macOS and ARM64.",
     "heading": "Downloads",
     "lead": "Run a Lotus testnet node, compile smart contracts, open Vase Web, or verify your implementation against published protocol test vectors.",
     "node": {
@@ -584,8 +584,8 @@
     }
   },
   "wallets": {
-    "pageTitle": "Wallets",
-    "metaDescription": "Use Vase Web right in your browser to send and receive Lotus (XPI), or follow Vase Mobile and Rapture development.",
+    "pageTitle": "Lotus (XPI) Wallets",
+    "metaDescription": "Use Vase Web right in your browser to send and receive Lotus (XPI) digital cash, or follow Vase Mobile and Rapture cryptocurrency wallet development.",
     "status": "Public testnet · test XPI has no cash value",
     "heading": "Lotus wallets",
     "lead": "Your wallet holds your keys and verifies every spending rule, output, and maximum fee before you click Send—no custodian, no blind approvals.",

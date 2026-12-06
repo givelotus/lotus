@@ -15,13 +15,86 @@ const faqItems = computed(() => [
   { id: 'community-help', question: t('getStarted.faq.communityHelp.question') },
 ])
 
-useHead({
-  title: () => t('getStarted.faq.pageTitle'),
+const faqStructuredData = computed(() => ({
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: [
+    {
+      '@type': 'Question',
+      name: t('getStarted.faq.cashOut.question'),
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: t('getStarted.faq.cashOut.body'),
+      },
+    },
+    {
+      '@type': 'Question',
+      name: t('getStarted.faq.lotusLegacy.question'),
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: t('getStarted.faq.lotusLegacy.body'),
+      },
+    },
+    {
+      '@type': 'Question',
+      name: t('getStarted.faq.quantum.question'),
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: [
+          t('getStarted.faq.quantum.lead'),
+          ...['hashedKeys', 'signatures', 'largeNumbers', 'opcodes'].map(
+            point => `${t(`getStarted.faq.quantum.${point}.label`)} ${t(`getStarted.faq.quantum.${point}.body`)}`,
+          ),
+        ].join(' '),
+      },
+    },
+    {
+      '@type': 'Question',
+      name: t('getStarted.faq.monetaryPolicy.question'),
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: `${t('getStarted.faq.monetaryPolicy.body')} ${t('getStarted.faq.monetaryPolicy.links', {
+          whyLotus: t('getStarted.faq.monetaryPolicy.whyLotusLink'),
+          rapture: t('getStarted.faq.monetaryPolicy.raptureLink'),
+        })}`,
+      },
+    },
+    {
+      '@type': 'Question',
+      name: t('getStarted.faq.tryWithSomeone.question'),
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: t('getStarted.faq.tryWithSomeone.body', {
+          gameplanLink: t('getStarted.faq.tryWithSomeone.gameplanLink'),
+        }),
+      },
+    },
+    {
+      '@type': 'Question',
+      name: t('getStarted.faq.communityHelp.question'),
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: t('getStarted.faq.communityHelp.body', {
+          communityLink: t('getStarted.faq.communityHelp.communityLink'),
+          updatesLink: t('getStarted.faq.communityHelp.updatesLink'),
+        }),
+      },
+    },
+  ],
+}))
+
+useHead(() => ({
+  title: t('getStarted.faq.pageTitle'),
   meta: [{
     name: 'description',
-    content: () => t('getStarted.faq.metaDescription'),
+    content: t('getStarted.faq.metaDescription'),
   }],
-})
+  script: [{
+    key: 'lotus-faq-jsonld',
+    type: 'application/ld+json',
+    innerHTML: JSON.stringify(faqStructuredData.value),
+  }],
+}))
 </script>
 
 <template>

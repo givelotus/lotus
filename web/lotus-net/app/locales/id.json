@@ -48,7 +48,7 @@
   },
   "home": {
     "pageTitle": "Beranda",
-    "metaTitle": "Lotus · Uang adalah apa yang kita buat sendiri.",
+    "metaTitle": "Mata Uang Kripto Lotus (XPI) · Uang adalah apa yang kita buat sendiri.",
     "metaDescription": "Uang tunai digital yang Anda pegang sendiri—instan, aman diklik, mustahil mengalami inflasi diam-diam, dan dimulai dengan membagikannya secara gratis.",
     "hero": {
       "eyebrow": "Uang yang sehat untuk semua orang di Bumi",
@@ -161,8 +161,8 @@
     }
   },
   "whyLotus": {
-    "pageTitle": "Mengapa Lotus",
-    "metaDescription": "Uang yang benar-benar bisa dipilih orang: instan, aman diklik, mustahil mengalami inflasi diam-diam, dan dimulai dengan membagikannya secara gratis.",
+    "pageTitle": "Mengapa Lotus (XPI)",
+    "metaDescription": "Mengapa Lotus (XPI) adalah mata uang kripto Proof-of-Work dan uang tunai digital yang benar-benar bisa dipilih orang: instan, aman diklik, mustahil diinflasi diam-diam, dan dimulai dengan berbagi.",
     "status": "Testnet publik · XPI uji tidak memiliki nilai tunai",
     "heading": "Mengapa Lotus?",
     "lead1": "Uang adalah sistem operasi kerja sama manusia—dan hampir tidak ada seorang pun yang bisa memilih aturan uang yang mereka perjuangkan. Uang tradisional diam-diam menyusut di kantong Anda sementara pihak lain mengendalikan mesin cetaknya. Sebagian besar kripto menjanjikan jalan keluar, lalu berubah menjadi kasino lambat penuh penipuan di mana satu klik keliru bisa menguras tabungan Anda.",
@@ -251,8 +251,8 @@
     }
   },
   "downloads": {
-    "pageTitle": "Unduhan",
-    "metaDescription": "Unduh node testnet Lotus untuk Linux x86-64, Kompiler Lotus, Dompet Vase Web, dan vektor uji protokol—atau bangun dari kode sumber di macOS dan ARM64.",
+    "pageTitle": "Unduh Node & Alat Lotus (XPI)",
+    "metaDescription": "Unduh node testnet mata uang kripto Lotus (XPI) untuk Linux x86-64, Lotus Compiler, Vase Web Wallet, dan vektor uji protokol—atau bangun dari kode sumber di macOS dan ARM64.",
     "heading": "Unduhan",
     "lead": "Jalankan node testnet Lotus, kompilasi kontrak pintar, buka Vase Web, atau verifikasi implementasi Anda terhadap vektor uji protokol yang dipublikasikan.",
     "node": {
@@ -584,8 +584,8 @@
     }
   },
   "wallets": {
-    "pageTitle": "Dompet",
-    "metaDescription": "Gunakan Vase Web langsung di browser Anda untuk mengirim dan menerima Lotus (XPI), atau ikuti perkembangan Vase Mobile dan Rapture.",
+    "pageTitle": "Dompet Lotus (XPI)",
+    "metaDescription": "Gunakan Vase Web langsung di peramban untuk mengirim dan menerima uang tunai digital Lotus (XPI), atau ikuti pengembangan dompet kripto Vase Mobile dan Rapture.",
     "status": "Testnet publik · XPI uji tidak memiliki nilai tunai",
     "heading": "Dompet Lotus",
     "lead": "Dompet Anda menyimpan kunci Anda sendiri dan memverifikasi setiap aturan pengeluaran, keluaran, dan biaya maksimum sebelum Anda menekan Kirim—tanpa kustodian, tanpa persetujuan buta.",

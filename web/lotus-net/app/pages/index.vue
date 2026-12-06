@@ -29,8 +29,8 @@ function nextQuote() {
 }
 
 useHead({
-  title: () => t('home.pageTitle'),
-  link: [{ rel: 'canonical', href: homepage }],
+  title: () => t('home.metaTitle'),
+  titleTemplate: null,
 })
 useSeoMeta({
   description,
