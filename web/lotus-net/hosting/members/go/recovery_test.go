@@ -48,22 +48,10 @@ func TestRecoveryPostgreSQL(t *testing.T) {
 	}
 	defer pool.Close()
 	service.pool = pool
-	if _, err := pool.Exec(ctx, "CREATE SCHEMA citizens;"+signupMigration); err != nil {
-		t.Fatal(err)
-	}
-	// Only session persistence is needed here. The session HTTP routes belong
-	// to another slice and run together with recovery in the browser test.
-	if _, err := pool.Exec(ctx, `
-		CREATE TABLE IF NOT EXISTS citizens.sessions (
-			token_digest bytea PRIMARY KEY,
-			account_id uuid NOT NULL REFERENCES citizens.accounts(id) ON DELETE CASCADE,
-			created_at timestamptz NOT NULL,
-			expires_at timestamptz NOT NULL
-		)
-	`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, recoveryMigration+recoveryCooldownMigration); err != nil {
+	// Recovery uses the same current account/session schema as the
+	// actual authority; a historical partial fixture cannot exercise
+	// credential-epoch revocation or cascading assertions.
+	if err := migrateSignup(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
 	exec := func(stmt string, args ...any) {
