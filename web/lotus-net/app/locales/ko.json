@@ -48,7 +48,7 @@
   },
   "home": {
     "pageTitle": "홈",
-    "metaTitle": "Lotus · 돈은 우리가 만들어 가는 것입니다.",
+    "metaTitle": "Lotus (XPI) 암호화폐 · 돈은 우리가 만들어 가는 것입니다.",
     "metaDescription": "직접 보유하는 디지털 현금—즉시 결제되고, 클릭해도 안전하며, 몰래 발행량을 늘릴 수 없고, 무료로 나누어 주며 시작했습니다.",
     "hero": {
       "eyebrow": "지구상의 모든 사람을 위한 건전한 화폐",
@@ -161,8 +161,8 @@
     }
   },
   "whyLotus": {
-    "pageTitle": "왜 Lotus인가",
-    "metaDescription": "사람들이 진정으로 선택할 수 있는 돈: 즉시 결제되고, 클릭해도 안전하며, 몰래 발행량을 늘릴 수 없고, 무료로 나누어 주며 시작했습니다.",
+    "pageTitle": "왜 Lotus (XPI)인가",
+    "metaDescription": "Lotus (XPI)가 사람들이 직접 선택할 수 있는 작업증명 암호화폐이자 디지털 현금인 이유: 즉각적인 결제, 안전한 클릭, 몰래 인플레이션 불가, 그리고 나눔으로 시작된 화폐.",
     "status": "퍼블릭 테스트넷 · 테스트 XPI는 현금 가치가 없습니다",
     "heading": "왜 Lotus인가요?",
     "lead1": "돈은 인류 협력의 운영체제이지만, 살아 있는 사람 중 자신이 일해서 버는 돈의 규칙을 직접 선택할 수 있는 사람은 거의 없습니다. 전통 화폐는 누군가 발권력을 쥔 채 주머니 속에서 조용히 가치가 줄어듭니다. 대부분의 암호화폐는 대안을 약속했지만, 클릭 한 번 잘못하면 저축을 통째로 잃는 느리고 사기 판치는 카지노로 변질되고 말았습니다.",
@@ -251,8 +251,8 @@
     }
   },
   "downloads": {
-    "pageTitle": "다운로드",
-    "metaDescription": "Linux x86-64용 Lotus 테스트넷 노드, Lotus 컴파일러, Vase Web 지갑, 프로토콜 테스트 벡터를 다운로드하거나 macOS 및 ARM64에서 소스로부터 빌드하세요.",
+    "pageTitle": "Lotus (XPI) 노드 및 도구 다운로드",
+    "metaDescription": "Linux x86-64용 Lotus (XPI) 암호화폐 테스트넷 노드, Lotus Compiler, Vase Web 지갑 및 프로토콜 테스트 벡터를 다운로드하거나 macOS 및 ARM64에서 소스 빌드하세요.",
     "heading": "다운로드",
     "lead": "Lotus 테스트넷 노드를 실행하거나, 스마트 컨트랙트를 컴파일하거나, Vase Web을 열거나, 공개된 프로토콜 테스트 벡터로 구현체를 검증하세요.",
     "node": {
@@ -584,8 +584,8 @@
     }
   },
   "wallets": {
-    "pageTitle": "지갑",
-    "metaDescription": "브라우저에서 바로 Vase Web으로 Lotus (XPI)를 주고받거나, Vase Mobile과 Rapture 개발 소식을 확인하세요.",
+    "pageTitle": "Lotus (XPI) 지갑",
+    "metaDescription": "브라우저에서 바로 Vase Web으로 Lotus (XPI) 디지털 현금을 주고받거나, Vase Mobile 및 Rapture 암호화폐 지갑 개발 소식을 확인하세요.",
     "status": "공개 테스트넷 · 테스트 XPI는 현금 가치가 없습니다",
     "heading": "Lotus 지갑",
     "lead": "지갑이 직접 키를 보관하고 보내기를 누르기 전에 모든 지출 규칙, 출력, 최대 수수료를 검증합니다—수탁자도, 깜깜이 승인도 없습니다.",

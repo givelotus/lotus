@@ -48,7 +48,7 @@
   },
   "home": {
     "pageTitle": "Trang chủ",
-    "metaTitle": "Lotus · Tiền tệ do chính chúng ta định nghĩa.",
+    "metaTitle": "Tiền mã hóa Lotus (XPI) · Tiền tệ do chính chúng ta định nghĩa.",
     "metaDescription": "Tiền mặt kỹ thuật số do bạn tự nắm giữ — tức thì, an toàn khi nhấn gửi, không thể âm thầm lạm phát và khởi đầu bằng việc trao tặng.",
     "hero": {
       "eyebrow": "Tiền tệ lành mạnh cho mọi người trên Trái Đất",
@@ -161,8 +161,8 @@
     }
   },
   "whyLotus": {
-    "pageTitle": "Vì sao chọn Lotus",
-    "metaDescription": "Đồng tiền mà mọi người thực sự có thể lựa chọn: tức thì, an toàn khi nhấn gửi, không thể âm thầm lạm phát và khởi đầu bằng việc trao tặng.",
+    "pageTitle": "Vì sao chọn Lotus (XPI)",
+    "metaDescription": "Vì sao Lotus (XPI) là đồng tiền mã hóa Proof-of-Work và tiền mặt số mà mọi người thực sự có thể chọn: tức thì, an toàn khi bấm, không thể âm thầm lạm phát và khởi đầu bằng việc trao tặng.",
     "status": "Testnet công khai · XPI thử nghiệm không có giá trị quy đổi tiền mặt",
     "heading": "Vì sao chọn Lotus?",
     "lead1": "Tiền tệ là hệ điều hành của sự hợp tác giữa con người — nhưng hầu như không ai trên thế giới được quyền chọn luật chơi của đồng tiền mình làm ra. Tiền truyền thống âm thầm mất giá trong túi bạn trong khi kẻ khác nắm quyền in tiền. Phần lớn tiền mã hóa từng hứa hẹn lối thoát, nhưng rồi biến thành sòng bạc chậm chạp đầy lừa đảo, nơi chỉ một cú nhấp sai có thể cuốn sạch tiền tiết kiệm của bạn.",
@@ -251,8 +251,8 @@
     }
   },
   "downloads": {
-    "pageTitle": "Tải xuống",
-    "metaDescription": "Tải xuống nút testnet Lotus cho Linux x86-64, Lotus Compiler, Vase Web Wallet và các bộ vector kiểm thử giao thức — hoặc tự biên dịch từ mã nguồn trên macOS và ARM64.",
+    "pageTitle": "Tải xuống nút mạng & công cụ Lotus (XPI)",
+    "metaDescription": "Tải nút mạng testnet tiền mã hóa Lotus (XPI) cho Linux x86-64, Lotus Compiler, Vase Web Wallet và bộ kiểm thử giao thức—hoặc tự biên dịch trên macOS và ARM64.",
     "heading": "Tải xuống",
     "lead": "Chạy nút testnet Lotus, biên dịch hợp đồng thông minh, mở Vase Web hoặc kiểm chứng triển khai của bạn với bộ vector kiểm thử giao thức đã công bố.",
     "node": {
@@ -584,8 +584,8 @@
     }
   },
   "wallets": {
-    "pageTitle": "Ví",
-    "metaDescription": "Dùng Vase Web ngay trên trình duyệt để gửi và nhận Lotus (XPI), hoặc theo dõi quá trình phát triển của Vase Mobile và Rapture.",
+    "pageTitle": "Ví Lotus (XPI)",
+    "metaDescription": "Dùng Vase Web ngay trên trình duyệt để gửi và nhận tiền mặt số Lotus (XPI), hoặc theo dõi tiến độ phát triển ví tiền mã hóa Vase Mobile và Rapture.",
     "status": "Mạng thử nghiệm công khai · XPI thử nghiệm không có giá trị tiền mặt",
     "heading": "Ví Lotus",
     "lead": "Ví của bạn giữ khóa riêng và xác minh mọi quy tắc chi tiêu, đầu ra cùng mức phí tối đa trước khi bạn bấm Gửi — không bên lưu ký, không ký mù.",

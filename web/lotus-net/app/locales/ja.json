@@ -48,7 +48,7 @@
   },
   "home": {
     "pageTitle": "ホーム",
-    "metaTitle": "Lotus · お金は、私たちが形づくるもの。",
+    "metaTitle": "Lotus (XPI) 暗号資産 · お金は、私たちが形づくるもの。",
     "metaDescription": "自分で保有するデジタル現金。瞬時に届き、安心して操作でき、密かに増発されることなく、贈り合うことから始まります。",
     "hero": {
       "eyebrow": "地球上のすべての人のための健全なお金",
@@ -161,8 +161,8 @@
     }
   },
   "whyLotus": {
-    "pageTitle": "Lotus の理由",
-    "metaDescription": "人々が本当に選べるお金：瞬時に届き、安心して操作でき、密かに増発されることなく、贈り合うことから始まります。",
+    "pageTitle": "Lotus (XPI) の理由",
+    "metaDescription": "Lotus (XPI) が人々に選ばれる Proof-of-Work 暗号資産・デジタルキャッシュである理由：即時決済、安全な承認、密かなインフレの排除、そして配布から始まる公平な設計。",
     "status": "公開テストネット · テスト XPI に金銭的価値はありません",
     "heading": "なぜ Lotus？",
     "lead1": "お金は人間の協力関係を支えるオペレーティングシステムですが、自分が働いて得るお金のルールを選べる人はほとんどいません。従来の通貨は他者が印刷機を握るあいだに静かに価値を失い、多くの暗号資産は出口を約束しながら、ひとつの誤クリックで貯蓄を失う遅くて詐欺だらけのカジノになってしまいました。",
@@ -251,8 +251,8 @@
     }
   },
   "downloads": {
-    "pageTitle": "ダウンロード",
-    "metaDescription": "Linux x86-64 向け Lotus テストネットノード、Lotus Compiler、Vase Web Wallet、プロトコルテストベクターをダウンロード。macOS と ARM64 ではソースからビルドできます。",
+    "pageTitle": "Lotus (XPI) ノード＆ツールのダウンロード",
+    "metaDescription": "Linux x86-64 向け Lotus (XPI) 暗号資産テストネットノード、Lotus Compiler、Vase Web ウォレット、プロトコルテストベクタをダウンロード—macOS や ARM64 でのソースビルドにも対応。",
     "heading": "ダウンロード",
     "lead": "Lotus テストネットノードの起動、スマートコントラクトのコンパイル、Vase Web の利用、または公開テストベクターによる実装検証を行えます。",
     "node": {
@@ -584,8 +584,8 @@
     }
   },
   "wallets": {
-    "pageTitle": "ウォレット",
-    "metaDescription": "ブラウザから直接 Vase Web を使って Lotus (XPI) を送受信するか、Vase Mobile と Rapture の開発状況を追いかけてください。",
+    "pageTitle": "Lotus (XPI) ウォレット",
+    "metaDescription": "ブラウザ上の Vase Web で Lotus (XPI) デジタルキャッシュを送受信したり、Vase Mobile や Rapture 暗号資産ウォレットの開発を追ったりできます。",
     "status": "公開テストネット · テスト用 XPI に現金価値はありません",
     "heading": "Lotus ウォレット",
     "lead": "ウォレットが鍵を自分で管理し、送信を押す前にすべての支出ルール・出力・最大手数料を検証します——カストディアンも、内容が見えない承認もありません。",

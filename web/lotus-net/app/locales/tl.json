@@ -48,7 +48,7 @@
   },
   "home": {
     "pageTitle": "Tahanan",
-    "metaTitle": "Lotus · Ang pera ay kung ano ang ginagawa natin dito.",
+    "metaTitle": "Lotus (XPI) Cryptocurrency · Ang pera ay kung ano ang ginagawa natin dito.",
     "metaDescription": "Digital na pera na ikaw mismo ang may hawak—mabilis, ligtas i-click, imposibleng tahimik na palobohin, at nagsimula sa pamimigay nito.",
     "hero": {
       "eyebrow": "Matatag na pera para sa bawat tao sa Mundo",
@@ -161,8 +161,8 @@
     }
   },
   "whyLotus": {
-    "pageTitle": "Bakit Lotus",
-    "metaDescription": "Perang tunay na mapipili ng mga tao: mabilis, ligtas i-click, imposibleng tahimik na palobohin, at nagsimula sa pamimigay nito.",
+    "pageTitle": "Bakit Lotus (XPI)",
+    "metaDescription": "Bakit ang Lotus (XPI) ay isang Proof-of-Work cryptocurrency at digital cash na talagang mapipili ng mga tao: mabilis, ligtas i-click, hindi maaaring palihim na i-inflate, at sinimulan sa pamamagitan ng pamimigay.",
     "status": "Pampublikong testnet · walang halagang pera ang test XPI",
     "heading": "Bakit Lotus?",
     "lead1": "Ang pera ang operating system ng pagtutulungan ng sangkatauhan—ngunit halos walang sinumang nabubuhay ang nakakapili ng mga panuntunan ng perang pinagpapaguran nila. Tahimik na lumiliit ang halaga ng tradisyonal na pera sa iyong bulsa habang iba ang may hawak ng imprenta. Karamihan sa crypto ay nangako ng kalayaan, ngunit nauwi sa isang mabagal at puno ng scam na pasugalan kung saan isang maling click lang ay mauubos na ang ipon mo.",
@@ -251,8 +251,8 @@
     }
   },
   "downloads": {
-    "pageTitle": "Mga Download",
-    "metaDescription": "I-download ang Lotus testnet node para sa Linux x86-64, Lotus Compiler, Vase Web Wallet, at mga protocol test vector—o mag-build mula sa source sa macOS at ARM64.",
+    "pageTitle": "I-download ang Lotus (XPI) Node at mga Tool",
+    "metaDescription": "I-download ang Lotus (XPI) cryptocurrency testnet node para sa Linux x86-64, Lotus Compiler, Vase Web Wallet, at mga protocol test vector—o i-build mula sa source sa macOS at ARM64.",
     "heading": "Mga Download",
     "lead": "Magpatakbo ng Lotus testnet node, mag-compile ng mga smart contract, buksan ang Vase Web, o i-verify ang iyong implementasyon gamit ang mga nakalathalang protocol test vector.",
     "node": {
@@ -584,8 +584,8 @@
     }
   },
   "wallets": {
-    "pageTitle": "Mga Wallet",
-    "metaDescription": "Gamitin ang Vase Web mismo sa iyong browser para magpadala at tumanggap ng Lotus (XPI), o subaybayan ang pagbuo ng Vase Mobile at Rapture.",
+    "pageTitle": "Mga Wallet ng Lotus (XPI)",
+    "metaDescription": "Gamitin ang Vase Web sa iyong browser para magpadala at tumanggap ng Lotus (XPI) digital cash, o sundan ang pagbuo ng Vase Mobile at Rapture cryptocurrency wallet.",
     "status": "Public testnet · walang halagang cash ang test XPI",
     "heading": "Mga wallet ng Lotus",
     "lead": "Ang wallet mo ang may hawak ng iyong mga susi at nagbe-verify ng bawat tuntunin sa paggastos, output, at pinakamataas na fee bago ka pumindot ng Send—walang custodian, walang blind approval.",

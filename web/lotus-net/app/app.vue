@@ -25,9 +25,47 @@ const shareImage = "https://lotus.net/assets/lotus-share-card.png"
 const shareImageAlt = "Lotus flower mark beside the words “Money is what we make it.”"
 const defaultTitle = computed(() => t("home.metaTitle"))
 const defaultDescription = computed(() => t("home.metaDescription"))
+const siteStructuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://lotus.net/#organization",
+      name: "Lotus (XPI)",
+      alternateName: ["Lotus", "Lotus Crypto", "Lotus Cryptocurrency", "XPI", "Lotusia"],
+      url: "https://lotus.net/",
+      logo: "https://lotus.net/assets/lotus-icon.png",
+      description: "Lotus (XPI) is a peer-to-peer Proof-of-Work cryptocurrency and digital cash network with sub-second Snowstorm finality, native tokens, composable MAST covenants, and difficulty-governed monetary policy.",
+      sameAs: [
+        "https://github.com/givelotus/lotus",
+        "https://www.npmjs.com/package/@givelotus/compiler",
+        "https://explorer.lotus.net/",
+        "https://wallet.lotus.net/",
+        "https://rapture.im/",
+        "https://discord.gg/lotusia",
+        "https://t.me/TheLotusNetwork",
+        "https://www.reddit.com/r/lotusproject/",
+      ],
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://lotus.net/#website",
+      name: "Lotus (XPI)",
+      alternateName: ["Lotus", "Lotus Crypto", "Lotus Cryptocurrency", "XPI", "Lotusia"],
+      url: "https://lotus.net/",
+      description: "Lotus (XPI) is a peer-to-peer Proof-of-Work cryptocurrency and digital cash network with sub-second Snowstorm finality, native tokens, composable MAST covenants, and difficulty-governed monetary policy.",
+      publisher: { "@id": "https://lotus.net/#organization" },
+    },
+  ],
+}
 useHead(() => ({
   link: privatePage.value ? [] : [{ rel: "canonical", href: canonicalUrl.value }],
   meta: privatePage.value ? [{ name: "robots", content: "noindex,nofollow" }] : [],
+  script: privatePage.value ? [] : [{
+    key: "lotus-site-jsonld",
+    type: "application/ld+json",
+    innerHTML: JSON.stringify(siteStructuredData),
+  }],
 }))
 useSeoMeta({
   ogTitle: defaultTitle,

@@ -5,10 +5,11 @@ if (process.env.LOTUS_PUBLIC_BUILD === '1') {
   const output = new URL('../.output/public/', import.meta.url);
   const origin = 'https://lotus.net';
   const publicSections = new Set([
-    'community', 'developers', 'downloads', 'economic-rapture', 'gameplan', 'get-started',
+    'community', 'developers', 'downloads', 'economic-rapture', 'ecosystem', 'faq', 'gameplan', 'get-started',
     'history', 'learn', 'legacy', 'rapture', 'research', 'shop', 'updates',
     'wallets', 'why-lotus', 'writing',
   ]);
+  const lastmod = new Date().toISOString().slice(0, 10);
   const urls = [];
   for await (const file of glob('**/index.html', { cwd: fileURLToPath(output) })) {
     const parts = file.split('/').slice(0, -1);
@@ -22,7 +23,7 @@ if (process.env.LOTUS_PUBLIC_BUILD === '1') {
     urls.push(origin + pathname);
   }
   if (!urls.includes(origin + '/')) throw new Error('Public sitemap requires a rendered, indexable homepage.');
-  const entries = urls.sort().map(url => `  <url><loc>${url}</loc></url>`).join('\n');
+  const entries = urls.sort().map(url => `  <url><loc>${url}</loc><lastmod>${lastmod}</lastmod></url>`).join('\n');
   await writeFile(new URL('sitemap.xml', output),
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`);
 }

@@ -48,7 +48,7 @@
   },
   "home": {
     "pageTitle": "首页",
-    "metaTitle": "Lotus · 货币由我们共同定义。",
+    "metaTitle": "Lotus (XPI) 加密货币 · 货币由我们共同定义。",
     "metaDescription": "由你自己掌控的数字现金——即时到账、安心点击、无法暗中超发，并以赠予的方式开启流通。",
     "hero": {
       "eyebrow": "献给地球上每个人的稳健货币",
@@ -161,8 +161,8 @@
     }
   },
   "whyLotus": {
-    "pageTitle": "为什么选择 Lotus",
-    "metaDescription": "人们真正可以自主选择的货币：即时到账、安心点击、无法暗中超发，并以赠予的方式开启流通。",
+    "pageTitle": "为什么选择 Lotus (XPI)",
+    "metaDescription": "为什么 Lotus (XPI) 是人们真正愿意选择的工作量证明加密货币与数字现金：即时到账、点击安全、无法暗中增发，并从免费赠送起步。",
     "status": "公开测试网 · 测试 XPI 无现金价值",
     "heading": "为什么选择 Lotus？",
     "lead1": "货币是人类协作的操作系统——然而几乎没有人能决定自己辛勤赚来的钱该遵循什么规则。传统货币在别人操控印钞机时悄悄缩水；大多数加密货币曾承诺提供出路，却演变成缓慢且骗局频发的赌场，一次误点就可能清空积蓄。",
@@ -251,8 +251,8 @@
     }
   },
   "downloads": {
-    "pageTitle": "下载",
-    "metaDescription": "下载适用于 Linux x86-64 的 Lotus 测试网节点、Lotus Compiler、Vase Web Wallet 及协议测试向量，或在 macOS 与 ARM64 上从源码构建。",
+    "pageTitle": "下载 Lotus (XPI) 节点与工具",
+    "metaDescription": "下载适用于 Linux x86-64 的 Lotus (XPI) 加密货币测试网节点、Lotus Compiler、Vase Web 钱包和协议测试向量，或在 macOS 和 ARM64 上从源码构建。",
     "heading": "下载",
     "lead": "运行 Lotus 测试网节点、编译智能合约、打开 Vase Web，或使用公开协议测试向量验证你的实现。",
     "node": {
@@ -584,8 +584,8 @@
     }
   },
   "wallets": {
-    "pageTitle": "钱包",
-    "metaDescription": "直接在浏览器中使用 Vase Web 收发 Lotus (XPI)，或关注 Vase Mobile 与 Rapture 的开发进展。",
+    "pageTitle": "Lotus (XPI) 钱包",
+    "metaDescription": "直接在浏览器中使用 Vase Web 收发 Lotus (XPI) 数字现金，或关注 Vase Mobile 与 Rapture 加密货币钱包的开发进展。",
     "status": "公共测试网 · 测试 XPI 无现金价值",
     "heading": "Lotus 钱包",
     "lead": "你的钱包掌握你的私钥，并在你点击发送前核验每一条花费规则、每一笔输出和最高手续费——没有托管方，没有盲签授权。",

@@ -48,7 +48,7 @@
   },
   "home": {
     "pageTitle": "Início",
-    "metaTitle": "Lotus · O dinheiro é o que fazemos dele.",
+    "metaTitle": "Criptomoeda Lotus (XPI) · O dinheiro é o que fazemos dele.",
     "metaDescription": "Dinheiro digital sob seu próprio controle — instantâneo, seguro ao clicar, impossível de inflacionar silenciosamente e lançado sendo doado.",
     "hero": {
       "eyebrow": "Dinheiro sólido para todas as pessoas na Terra",
@@ -161,8 +161,8 @@
     }
   },
   "whyLotus": {
-    "pageTitle": "Por que Lotus",
-    "metaDescription": "Dinheiro que as pessoas podem realmente escolher: instantâneo, seguro ao clicar, impossível de inflacionar silenciosamente e lançado sendo doado.",
+    "pageTitle": "Por que Lotus (XPI)",
+    "metaDescription": "Por que Lotus (XPI) é uma criptomoeda Proof-of-Work e dinheiro digital que as pessoas realmente podem escolher: instantâneo, seguro ao clicar, impossível de inflacionar silenciosamente e iniciado sendo doado.",
     "status": "Testnet pública · XPI de teste não têm valor financeiro",
     "heading": "Por que Lotus?",
     "lead1": "O dinheiro é o sistema operacional da cooperação humana — e quase ninguém vivo hoje pode escolher as regras do dinheiro pelo qual trabalha. O dinheiro tradicional encolhe silenciosamente no seu bolso enquanto outra pessoa controla a impressora. A maioria das criptomoedas prometeu uma saída, mas virou um cassino lento e cheio de golpes onde um clique errado pode esvaziar suas economias.",
@@ -251,8 +251,8 @@
     }
   },
   "downloads": {
-    "pageTitle": "Downloads",
-    "metaDescription": "Baixe o nó da testnet do Lotus para Linux x86-64, o Lotus Compiler, a Vase Web Wallet e os vetores de teste do protocolo — ou compile a partir do código-fonte no macOS e ARM64.",
+    "pageTitle": "Baixar nó e ferramentas Lotus (XPI)",
+    "metaDescription": "Baixe o nó testnet da criptomoeda Lotus (XPI) para Linux x86-64, Lotus Compiler, Vase Web Wallet e vetores de teste do protocolo—ou compile do código-fonte no macOS e ARM64.",
     "heading": "Downloads",
     "lead": "Execute um nó da testnet do Lotus, compile contratos inteligentes, abra a Vase Web ou verifique sua implementação com os vetores de teste publicados do protocolo.",
     "node": {
@@ -584,8 +584,8 @@
     }
   },
   "wallets": {
-    "pageTitle": "Carteiras",
-    "metaDescription": "Use a Vase Web direto no navegador para enviar e receber Lotus (XPI), ou acompanhe o desenvolvimento da Vase Mobile e da Rapture.",
+    "pageTitle": "Carteiras Lotus (XPI)",
+    "metaDescription": "Use a Vase Web direto no navegador para enviar e receber dinheiro digital Lotus (XPI), ou acompanhe o desenvolvimento das carteiras cripto Vase Mobile e Rapture.",
     "status": "Testnet pública · XPI de teste não tem valor em dinheiro",
     "heading": "Carteiras Lotus",
     "lead": "Sua carteira guarda suas chaves e verifica cada regra de gasto, saída e taxa máxima antes de você clicar em Enviar—sem custodiante, sem aprovações às cegas.",
