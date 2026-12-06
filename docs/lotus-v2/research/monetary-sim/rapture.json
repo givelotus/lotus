@@ -1,6 +1,39 @@
 {
+ "attention_burn": {
+  "ad_growth": 0.02,
+  "ad_usd_at_horizon": 28.344669255184133,
+  "ad_usd_at_launch": 8.53725031822721,
+  "ad_usd_at_maturity": 19.0,
+  "break_even_no_burn": {
+   "price_usd": 0.021189622600749976,
+   "tail_xpi_per_year": 639056155760.9812,
+   "usd_per_user_per_year": 18.65334219785576,
+   "users": 725948123.2707933,
+   "year": 40.0
+  },
+  "derived_from_break_even": true,
+  "maturity_year": 40.0,
+  "note": "simulate(ad_usd=ad_usd_at_launch, ad_growth=ad_growth): dollars burned for attention per user per year, paid in XPI at the current price"
+ },
  "draws": 96,
  "graphics": {
+  "early": {
+   "calendar": "2032",
+   "paths": 26,
+   "tipping_year": 5.3
+  },
+  "late": {
+   "calendar": "2062",
+   "paths": 27,
+   "tipping_year": 36.0
+  },
+  "typical": {
+   "calendar": "2038",
+   "paths": 27,
+   "tipping_year": 11.1
+  }
+ },
+ "graphics_no_burn": {
   "early": {
    "calendar": "2032",
    "paths": 26,
@@ -482,6 +515,32 @@
     42.3
    ]
   }
+ },
+ "trend": {
+  "attention_burn_share_of_value_per_year": 0.011521902524413048,
+  "burn_from_year": 40.0,
+  "burn_over_tail": 1.3697108905520943,
+  "from_year": 25.0,
+  "net_supply_per_year": 0.0036934966646729383,
+  "price_per_year": [
+   -0.021583390952063554,
+   0.0115230375032039,
+   0.1613169506188252
+  ],
+  "to_year": 59.958932238193015
+ },
+ "trend_no_burn": {
+  "attention_burn_share_of_value_per_year": 0.0,
+  "burn_from_year": 40.0,
+  "burn_over_tail": 0.28222494844016266,
+  "from_year": 25.0,
+  "net_supply_per_year": 0.010871077732083364,
+  "price_per_year": [
+   -0.03350671141505164,
+   -0.002989734709001017,
+   0.16334056785864742
+  ],
+  "to_year": 59.958932238193015
  },
  "years": 60.0
 }
