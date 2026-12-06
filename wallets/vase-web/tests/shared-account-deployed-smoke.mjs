@@ -66,7 +66,11 @@ async function signIn(page) {
   if (await open.isVisible()) await open.click();
   await page.getByLabel('Lotus account email').fill(email);
   await page.getByLabel('Lotus account password').fill(password);
+  const finished = page.waitForResponse(
+    res => new URL(res.url()).pathname === '/api/auth/opaque/login/finish' && res.ok(),
+  );
   await page.getByTestId('lotus-account-sign-in').click();
+  await finished;
 }
 async function go(page) {
   await page.goto(origin + '/live.html');
