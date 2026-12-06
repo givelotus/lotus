@@ -522,7 +522,7 @@
       "free": "Jedes Geldnetzwerk beginnt bei null –",
       "act": "und kippt auf einmal, sobald genug Nachbarn es annehmen.",
       "body": "Bei Lotus gibt es weder ein Venture-Premine noch eine Zentralbank: Die ersten Gemeinschaften, die echte Handelskreise aufbauen, verteilen das Angebot vor dem Kipppunkt.",
-      "disclaimer": "Veranschaulichendes Modell – aktualisierte Simulationen laufen. Keine Finanzberatung."
+      "disclaimer": "Eine Simulation unter genannten Annahmen, keine Prognose. Keine Finanzberatung."
     },
     "units": {
       "cents": "{n} ¢",

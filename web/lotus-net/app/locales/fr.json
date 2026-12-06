@@ -522,7 +522,7 @@
       "free": "Tout réseau monétaire part de zéro —",
       "act": "et bascule d’un seul coup dès que suffisamment de voisins l’acceptent.",
       "body": "Avec Lotus, il n’y a ni préminage pour fonds d’investissement ni banque centrale : les premières communautés qui bâtissent de vrais cercles d’échange répartissent l’offre avant le point de bascule.",
-      "disclaimer": "Modèle illustratif — simulations mises à jour en cours. Ceci n’est pas un conseil financier."
+      "disclaimer": "Une simulation sous hypothèses déclarées, pas une prévision. Ceci n’est pas un conseil financier."
     },
     "units": {
       "cents": "{n} ¢",

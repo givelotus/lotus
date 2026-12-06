@@ -522,7 +522,7 @@
       "free": "Every monetary network starts at zero—",
       "act": "and flips all at once when enough neighbors accept it.",
       "body": "In Lotus, there is no venture premine and no central bank: the earliest communities who build real circles of trade distribute the supply before the tipping point.",
-      "disclaimer": "Illustrative model — updated simulations in progress. Not financial advice."
+      "disclaimer": "A simulation under stated assumptions, not a forecast. Not financial advice."
     },
     "units": {
       "cents": "{n}¢",
