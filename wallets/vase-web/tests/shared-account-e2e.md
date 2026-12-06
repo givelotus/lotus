@@ -28,12 +28,11 @@ Requirements:
 - Exact pinned Nakamoto repository/archives available locally, not a fabricated
   preparation marker. Set `VASE_NAKAMOTO_REPO` if not at the sibling
   `../frank` location.
-- A dedicated read-only qualified localhost testnet node fixture with exact
-  committed public-testnet profile and block-one checkpoint. Set
-  `VASE_TESTNET_COOKIE` to the fixture cookie file and
-  `VASE_RPC_PORT`, `VASE_CHRONIK_PORT` to its loopback ports. The wallet gateway
-  verifies identity; local qualification disables broadcast. Do not use live
-  credentials or a production node for this disposable fixture.
+- The launcher constructs an explicit empty synthetic loopback RPC/Chronik
+  read fixture from committed profile constants, solely to isolate wallet
+  account/backup UI. No actual node or live chain credential is required; the
+  fixture can never broadcast or fund a wallet. This is not proof of production
+  chain identity. Unset inherited node relay/cookie/port environment variables.
 - Install dependencies in the isolated assembled checkout:
   `npm ci --prefix web/lotus-net` and
   `npm ci --prefix wallets/vase-web`, and install Chromium with the repository's
@@ -49,7 +48,7 @@ node wallets/vase-web/scripts/shared-account-e2e-local.mjs
 The launcher fails closed if an inherited database DSN is present. It builds
 the actual source, generates disposable TLS and OPAQUE setup key material,
 uses separate database owners on an exclusively private Unix socket PG
-cluster, starts the two backends and local application previews, and runs the
+cluster, starts the two backends, isolated empty chain-read fixture and local application previews, and runs the
 browser test. It deletes its temporary workspace after orderly shutdown. No
 private process output (such as passwords, cookies, bearer tokens, setup keys,
 mail links or recovery codes) is emitted. Staging promotion is not attempted.

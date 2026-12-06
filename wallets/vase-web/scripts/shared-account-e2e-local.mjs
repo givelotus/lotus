@@ -12,6 +12,7 @@ import { request as httpRequest } from 'node:http';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from '../tests/shared-account-e2e-support.mjs';
+import { startSyntheticWalletReads } from '../tests/shared-account-node-fixture.mjs';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const web = join(repo, 'web/lotus-net');
@@ -178,14 +179,15 @@ async function main() {
   const publicRoot = await realpath(join(web, '.output/public'));
   await serveHTTPS(staticSite(publicRoot, backendPort, tlsOptions), sitePort);
 
-  // A qualified read-only loopback node supplied by the existing native lab is
-  // required; the fixture never looks up public node endpoints or broadcasts.
-  const nodeCookie = process.env.VASE_TESTNET_COOKIE;
-  const rpcPort = process.env.VASE_RPC_PORT;
-  const chronikPort = process.env.VASE_CHRONIK_PORT;
-  if (![rpcPort, chronikPort].every(value => /^\d{2,5}$/.test(value ?? '') && Number(value) < 65536) || !nodeCookie || !nodeCookie.startsWith('/')) {
-    throw Error('Supply a qualified isolated loopback node (cookie and RPC/Chronik ports). No public node is allowed.');
+  // Real account/backup services and wallet code; the node is an empty,
+  // synthetic read fixture only. Never use this as production-chain proof.
+  // A reviewed deployed-node gate uses its own qualified actual relay.
+  if (process.env.VASE_TESTNET_COOKIE || process.env.VASE_NODE_RELAY_ORIGIN || process.env.VASE_RPC_PORT || process.env.VASE_CHRONIK_PORT) {
+    throw Error('Unset inherited chain settings. This local fixture owns its hermetic synthetic node reads.');
   }
+  const { rpcPort, chronikPort, cookiePath: nodeCookie, servers: nodeServers } =
+    await startSyntheticWalletReads(profile, join(workspace, 'synthetic-node.cookie'));
+  servers.push(...nodeServers);
   const walletEnv = {
     VASE_NAKAMOTO_REPO: process.env.VASE_NAKAMOTO_REPO || resolve(repo, '../frank'),
     VITE_VASE_SHARED_ACCOUNT: '1', VITE_LOTUS_ACCOUNT_REALMS: JSON.stringify({ [walletOrigin]: { serverPublicKey: publicPin, rpId: 'localhost' } }),
