@@ -391,8 +391,15 @@ try {
   assert.equal(updated.status(), 200, 'Valid fixture revision was rejected.');
   const accepted = await updated.json();
   assert.equal(accepted.revision, latest.revision + 1);
-  const stale = await revisionDevice.context.request.put(backups + path, updateOptions);
-  assert.equal(stale.status(), 409, 'Stale fixture update must remain a conflict.');
+  // Exact network retries are deliberately idempotent. A different earlier
+  // authenticated envelope, with only device A's wrapper, must conflict.
+  const retry = await revisionDevice.context.request.put(backups + path, updateOptions);
+  assert.equal(retry.status(), 200, 'Exact fixture retry should be idempotent.');
+  assert.equal((await retry.json()).revision, accepted.revision);
+  const stale = await revisionDevice.context.request.put(backups + path, {
+    ...updateOptions, data: { ...updateOptions.data, envelope: record.envelope },
+  });
+  assert.equal(stale.status(), 409, 'Divergent stale fixture update must remain a conflict.');
   const still = await backupGet(revisionDevice.context, path, freshWrite.token, 200);
   assert.equal(still.revision, accepted.revision);
   assert.ok(JSON.stringify(still.envelope) === JSON.stringify(accepted.envelope));
