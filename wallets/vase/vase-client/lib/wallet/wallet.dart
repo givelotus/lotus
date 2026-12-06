@@ -6,7 +6,17 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hex/hex.dart';
+import 'package:http/http.dart' as http;
 import 'package:lotus_dart/chronik_v2.dart';
+import 'package:lotus_dart/nakamoto.dart'
+    show
+        LotusPaymentCode,
+        LotusPaymentCodeBinding,
+        LotusPaymentCodeNetwork,
+        LotusPaymentCodeRecovery,
+        createLotusPaymentCodePayment,
+        fetchLotusPaymentCodeRecovery,
+        lotusPaymentCodeNotificationMarker;
 import 'package:lotus_dart/v2.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -77,6 +87,25 @@ Uint8List _secureAux() {
   return Uint8List.fromList(List.generate(32, (_) => r.nextInt(256)));
 }
 
+Uint8List _secureEphemeralScalar() {
+  final random = Random.secure();
+  final order = BigInt.parse(
+    'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141',
+    radix: 16,
+  );
+  while (true) {
+    final candidate = Uint8List.fromList(
+      List.generate(32, (_) => random.nextInt(256)),
+    );
+    final scalar = candidate.fold<BigInt>(
+      BigInt.zero,
+      (value, byte) => (value << 8) | BigInt.from(byte),
+    );
+    if (scalar > BigInt.zero && scalar < order) return candidate;
+    candidate.fillRange(0, candidate.length, 0);
+  }
+}
+
 /// A V2 single-key wallet over Chronik.
 ///
 /// Balance = confirmed outputs paying the wallet's branch roots, minus those
@@ -91,11 +120,13 @@ class Wallet {
     FlutterSecureStorage? paymentStorage,
     WalletSocketFactory? socketFactory,
     this.policy = V2FeePolicy.recommended,
+    http.Client? paymentCodeHttpClient,
     Uint8List Function()? auxRand,
     this.reconnectDelay = const Duration(seconds: 5),
   }) : _socketFactory = socketFactory ?? connectWalletSocket,
        _auxRand = auxRand ?? _secureAux,
-       _paymentStorage = paymentStorage;
+       _paymentStorage = paymentStorage,
+       _paymentCodeHttpClient = paymentCodeHttpClient;
 
   final Keys keys;
 
@@ -108,6 +139,7 @@ class Wallet {
   final WalletSocketFactory _socketFactory;
   final Uint8List Function() _auxRand;
   final FlutterSecureStorage? _paymentStorage;
+  final http.Client? _paymentCodeHttpClient;
   static const _maxReservations = 64;
   static const _settledConfirmations = 6;
   static final _txidPattern = RegExp(r'^[a-f0-9]{64}$');
@@ -122,6 +154,37 @@ class Wallet {
   String get _journalKey =>
       'vase_lotus_payment_1:${chronik?.checkpoint}:'
       '${keys.receiveKey.address.encode()}';
+
+  String get _paymentCodeNotificationKey =>
+      'vase_lotus_payment_code_notifications_1:${chronik?.checkpoint}:'
+      '${keys.receiveKey.address.encode()}';
+
+  Future<List<String>> _loadPaymentCodeNotifications() async {
+    final stored = await _paymentStorage?.read(
+      key: _paymentCodeNotificationKey,
+    );
+    if (stored == null) return const [];
+    final decoded = jsonDecode(stored);
+    if (decoded is! Map ||
+        decoded['version'] != 1 ||
+        decoded['outpoints'] is! List) {
+      throw const FormatException('Invalid payment-code notification cache');
+    }
+    final outpoints = (decoded['outpoints'] as List).cast<String>();
+    if (outpoints.length > 100000 ||
+        outpoints.any((outpoint) => !_outpointPattern.hasMatch(outpoint)) ||
+        outpoints.toSet().length != outpoints.length) {
+      throw const FormatException('Invalid payment-code notification cache');
+    }
+    return outpoints;
+  }
+
+  Future<void> _savePaymentCodeNotifications(List<String> outpoints) async {
+    await _paymentStorage?.write(
+      key: _paymentCodeNotificationKey,
+      value: jsonEncode({'version': 1, 'outpoints': outpoints}),
+    );
+  }
 
   Future<T> _withWalletState<T>(Future<T> Function() run) async {
     final ready = _stateQueue;
@@ -212,6 +275,7 @@ class Wallet {
   String receiptTransactionId(List<int> txid) => network.transactionIdHex(txid);
 
   final Map<String, V2SpendableCoin> _confirmed = {};
+  final Map<String, V2KeyPair> _paymentCodeSpendKeys = {};
   final Map<String, _Pending> _pending = {};
   int _tipHeight = 0;
   int _changeCounter = 0;
@@ -266,6 +330,11 @@ class Wallet {
     await _socketSubscription?.cancel();
     await _socket?.close();
     await _stateQueue;
+    for (final key in _paymentCodeSpendKeys.values) {
+      key.destroy();
+    }
+    _paymentCodeSpendKeys.clear();
+    keys.paymentCodeKeys?.destroy();
   }
 
   Future<void> _connect() async {
@@ -282,6 +351,15 @@ class Wallet {
       _socket = socket;
       for (final root in keys.branchRoots) {
         socket.send(v2BranchSubscription(root));
+      }
+      if (keys.paymentCodeKeys != null) {
+        final descriptor = network == V2Network.testnet
+            ? LotusPaymentCodeNetwork.testnet
+            : LotusPaymentCodeNetwork.regtest;
+        final binding = LotusPaymentCodeBinding.forNetwork(descriptor);
+        socket.send(
+          v2BranchSubscription(lotusPaymentCodeNotificationMarker(binding)),
+        );
       }
       socket.send(v2BlocksSubscription());
       _socketSubscription = socket.messages.listen(
@@ -363,10 +441,10 @@ class Wallet {
     for (var i = 0; i < tx.outputs.length; i++) {
       final out = tx.outputs[i];
       if (out == null || out.branches.length != 1) continue;
-      final key = keys.byBranchRoot(out.branches.single);
+      final key = _keyForBranchRoot(out.branches.single);
       if (key == null) continue;
       outputs.add(
-        V2SpendableCoin(txid: tx.txid, outIndex: i, output: out, key: key.key),
+        V2SpendableCoin(txid: tx.txid, outIndex: i, output: out, key: key),
       );
     }
     return _Pending({for (final s in tx.spent) s.key}, outputs);
@@ -398,76 +476,154 @@ class Wallet {
     final chronik = _requireChronik();
     if (!chronik.isPublicTestnet) await chronik.verifyIdentity();
     await _loadReservations();
-    final page = await chronik.branchUtxos(keys.branchRoots);
-    final next = <String, V2SpendableCoin>{};
-    for (final u in page.utxos) {
-      if (u.output.branches.length != 1) continue;
-      final key = keys.byBranchRoot(u.output.branches.single);
-      if (key == null) continue;
-      next[_key(u.txid, u.outIndex)] = V2SpendableCoin(
-        txid: u.txid,
-        outIndex: u.outIndex,
-        output: u.output,
-        key: key.key,
-        height: u.height,
-        isCoinbase: u.isCoinbase,
-      );
-    }
-    final located = <String, _Pending>{};
-    final nextReservations = {..._reservations};
-    for (final entry in _reservations.entries) {
-      final V2ChronikTx tx;
-      try {
-        tx = await chronik.tx(HEX.decode(entry.key));
-      } on ChronikV2Exception catch (error) {
-        if (error.statusCode != 404 || entry.value.inputs == null) rethrow;
-        // Missing is ambiguous. Keep durable inputs reserved without exposing
-        // change until the node positively reports the transaction again.
-        continue;
-      }
-      final pending = _pendingFromIndex(tx);
-      final inputs = entry.value.inputs;
-      if (inputs != null && !setEquals(inputs, pending.spent)) {
-        throw StateError('Indexed payment inputs differ from the reservation');
-      }
-      if (tx.height case final height?) {
-        if (height > page.tipHeight || pending.spent.any(next.containsKey))
-          continue;
-        located[entry.key] = _Pending(pending.spent, const []);
-        if (entry.value.accepted &&
-            page.tipHeight - height + 1 >= _settledConfirmations) {
-          nextReservations.remove(entry.key);
+    final paymentKeys = keys.paymentCodeKeys;
+    LotusPaymentCodeRecovery? paymentRecovery;
+    final recoveredSpendKeys = <String, V2KeyPair>{};
+    var handedOffSpendKeys = false;
+    try {
+      final cachedNotifications = paymentKeys == null
+          ? const <String>[]
+          : await _loadPaymentCodeNotifications();
+      if (paymentKeys != null) {
+        final descriptor = network == V2Network.testnet
+            ? LotusPaymentCodeNetwork.testnet
+            : LotusPaymentCodeNetwork.regtest;
+        paymentRecovery = await fetchLotusPaymentCodeRecovery(
+          chronik.nativeExplorerBase,
+          descriptor,
+          LotusPaymentCodeBinding.forNetwork(descriptor),
+          paymentKeys,
+          client: _paymentCodeHttpClient,
+          knownNotificationOutpoints: cachedNotifications,
+        );
+        for (final target in paymentRecovery.targets) {
+          final secret = target.destinationSecret;
+          if (secret == null) {
+            throw StateError('Recovered payment omitted its spend key');
+          }
+          final spendKey = V2KeyPair.fromSecret(secret);
+          final root = HEX.encode(spendKey.branchRoot);
+          if (root != HEX.encode(target.destinationRoot)) {
+            spendKey.destroy();
+            throw StateError(
+              'Recovered payment spend key does not match target',
+            );
+          }
+          recoveredSpendKeys[root] = spendKey;
         }
-      } else {
-        located[entry.key] = pending;
       }
-    }
+      final roots = [
+        ...keys.branchRoots,
+        for (final key in recoveredSpendKeys.values) key.branchRoot,
+      ];
+      final page = paymentRecovery == null
+          ? await chronik.branchUtxos(roots)
+          : await chronik.branchUtxosAtSnapshot(
+              roots,
+              snapshotToken: paymentRecovery.snapshotToken,
+            );
+      if (paymentRecovery != null) {
+        await _savePaymentCodeNotifications(
+          paymentRecovery.activeNotificationOutpoints,
+        );
+      }
+      final oldPaymentKeys = _paymentCodeSpendKeys.values.toSet();
+      _paymentCodeSpendKeys
+        ..clear()
+        ..addAll(recoveredSpendKeys);
+      handedOffSpendKeys = true;
+      final next = <String, V2SpendableCoin>{};
+      for (final u in page.utxos) {
+        if (u.output.branches.length != 1) continue;
+        final key = _keyForBranchRoot(u.output.branches.single);
+        if (key == null) continue;
+        next[_key(u.txid, u.outIndex)] = V2SpendableCoin(
+          txid: u.txid,
+          outIndex: u.outIndex,
+          output: u.output,
+          key: key,
+          height: u.height,
+          isCoinbase: u.isCoinbase,
+        );
+      }
+      final located = <String, _Pending>{};
+      final nextReservations = {..._reservations};
+      for (final entry in _reservations.entries) {
+        final V2ChronikTx tx;
+        try {
+          tx = await chronik.tx(HEX.decode(entry.key));
+        } on ChronikV2Exception catch (error) {
+          if (error.statusCode != 404 || entry.value.inputs == null) rethrow;
+          // Missing is ambiguous. Keep durable inputs reserved without exposing
+          // change until the node positively reports the transaction again.
+          continue;
+        }
+        final pending = _pendingFromIndex(tx);
+        final inputs = entry.value.inputs;
+        if (inputs != null && !setEquals(inputs, pending.spent)) {
+          throw StateError(
+            'Indexed payment inputs differ from the reservation',
+          );
+        }
+        if (tx.height case final height?) {
+          if (height > page.tipHeight || pending.spent.any(next.containsKey)) {
+            continue;
+          }
+          located[entry.key] = _Pending(pending.spent, const []);
+          if (entry.value.accepted &&
+              page.tipHeight - height + 1 >= _settledConfirmations) {
+            nextReservations.remove(entry.key);
+          }
+        } else {
+          located[entry.key] = pending;
+        }
+      }
 
-    final settled = <String>{};
-    for (final txid in _pending.keys.toList()) {
-      if (_reservations.containsKey(txid)) {
-        settled.add(txid);
-        continue;
+      final settled = <String>{};
+      for (final txid in _pending.keys.toList()) {
+        if (_reservations.containsKey(txid)) {
+          settled.add(txid);
+          continue;
+        }
+        try {
+          if ((await chronik.tx(HEX.decode(txid))).isConfirmed) {
+            settled.add(txid);
+          }
+        } on ChronikV2Exception catch (e) {
+          if (e.statusCode == 404) settled.add(txid);
+        }
       }
-      try {
-        if ((await chronik.tx(HEX.decode(txid))).isConfirmed) settled.add(txid);
-      } on ChronikV2Exception catch (e) {
-        if (e.statusCode == 404) settled.add(txid);
+      if (nextReservations.length != _reservations.length) {
+        await _saveReservations(nextReservations);
+      }
+      _locatedPayments
+        ..clear()
+        ..addEntries(
+          located.entries.where((entry) => _reservations.containsKey(entry.key)),
+        );
+      _confirmed
+        ..clear()
+        ..addAll(next);
+      for (final oldKey in oldPaymentKeys) {
+        oldKey.destroy();
+      }
+      _tipHeight = page.tipHeight;
+      _pending.removeWhere((txid, _) => settled.contains(txid));
+    } finally {
+      for (final target in paymentRecovery?.targets ?? const []) {
+        target.destroy();
+      }
+      if (!handedOffSpendKeys) {
+        for (final key in recoveredSpendKeys.values) {
+          key.destroy();
+        }
       }
     }
-    if (nextReservations.length != _reservations.length) {
-      await _saveReservations(nextReservations);
-    }
-    _locatedPayments
-      ..clear()
-      ..addEntries(
-        located.entries.where((entry) => _reservations.containsKey(entry.key)),
-      );
-    _confirmed
-      ..clear()
-      ..addAll(next);
-    _tipHeight = page.tipHeight;
-    _pending.removeWhere((txid, _) => settled.contains(txid));
+  }
+
+  V2KeyPair? _keyForBranchRoot(List<int> root) {
+    final regular = keys.byBranchRoot(root);
+    return regular?.key ?? _paymentCodeSpendKeys[HEX.encode(root)];
   }
 
   /// Coins the wallet may spend now, including pending outputs it received.
@@ -523,6 +679,13 @@ class Wallet {
 
   /// Builds and signs a payment. Nothing is reserved here.
   V2BuiltTransaction constructTransaction(List<V2Recipient> recipients) {
+    return constructTransactionWithExtras(recipients);
+  }
+
+  V2BuiltTransaction constructTransactionWithExtras(
+    List<V2Recipient> recipients, {
+    List<V2Output> extraOutputs = const [],
+  }) {
     for (final r in recipients) {
       if (r.amount <= BigInt.zero)
         throw ArgumentError('Positive amounts are required');
@@ -535,6 +698,7 @@ class Wallet {
       changeBranchRoot: change.branchRoot,
       tipHeight: _tipHeight,
       auxRand: _auxRand,
+      extraOutputs: extraOutputs,
       policy: policy,
     );
   }
@@ -590,8 +754,50 @@ class Wallet {
   Future<V2BuiltTransaction> sendTransaction(
     V2Address recipient,
     BigInt amount,
-  ) async {
-    if (recipient.network != network) {
+  ) => _sendTransaction([V2Recipient(recipient, amount)]);
+
+  /// Sends to a type-2 payment code and adds the public ephemeral notification
+  /// burn to the same transaction as the ordinary one-time destination output.
+  Future<V2BuiltTransaction> sendPaymentCodeTransaction(
+    LotusPaymentCode paymentCode,
+    BigInt amount,
+  ) {
+    final descriptor = network == V2Network.testnet
+        ? LotusPaymentCodeNetwork.testnet
+        : LotusPaymentCodeNetwork.regtest;
+    final binding = LotusPaymentCodeBinding.forNetwork(descriptor);
+    final ephemeral = _secureEphemeralScalar();
+    try {
+      final target = createLotusPaymentCodePayment(
+        descriptor,
+        binding,
+        paymentCode,
+        ephemeral,
+      );
+      final destination = V2Address.decode(
+        target.destinationAddress,
+        network: network,
+      );
+      final notification = V2Output(
+        flags: V2OutputFlags.isBurn,
+        value: BigInt.zero,
+        branches: target.notificationBranches,
+        paths: const [],
+      );
+      return _sendTransaction(
+        [V2Recipient(destination, amount)],
+        extraOutputs: [notification],
+      );
+    } finally {
+      ephemeral.fillRange(0, ephemeral.length, 0);
+    }
+  }
+
+  Future<V2BuiltTransaction> _sendTransaction(
+    List<V2Recipient> recipients, {
+    List<V2Output> extraOutputs = const [],
+  }) async {
+    if (recipients.any((recipient) => recipient.address.network != network)) {
       throw ArgumentError('Address is for another network');
     }
     if (_sending || _closed) throw const PendingPaymentException();
@@ -608,7 +814,10 @@ class Wallet {
             'Waiting for earlier payments to settle.',
           );
         }
-        final built = constructTransaction([V2Recipient(recipient, amount)]);
+        final built = constructTransactionWithExtras(
+          recipients,
+          extraOutputs: extraOutputs,
+        );
         final txidHex = HEX.encode(built.txid);
         final spent = {
           for (final coin in built.spent) _key(coin.txid, coin.outIndex),
@@ -641,6 +850,7 @@ class Wallet {
         final outputs = <V2SpendableCoin>[];
         for (var i = 0; i < built.tx.outputs.length; i++) {
           final out = built.tx.outputs[i];
+          if (out.isBurn || out.branches.length != 1) continue;
           final key = keys.byBranchRoot(out.branches.single);
           if (key == null) continue;
           outputs.add(

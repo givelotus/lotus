@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:vase/config/constants.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
+import 'package:vase/features/settings/recovery_page.dart';
 import 'package:lotus_dart/bip39/bip39.dart';
 
 final packageInfoFuture = PackageInfo.fromPlatform();
@@ -277,6 +278,14 @@ class SettingsPage extends HookWidget {
               leading: const Icon(Icons.upload),
               trailing: const Icon(Icons.keyboard_arrow_right),
               onTap: () => showEnterSeedDialog(),
+            ),
+            ListTile(
+              title: const Text('Recovery & backup'),
+              leading: const Icon(Icons.shield_outlined),
+              trailing: const Icon(Icons.keyboard_arrow_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const RecoveryPage()),
+              ),
             ),
             const Divider(),
             const ListTile(

@@ -7,6 +7,7 @@ import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lotus_dart/chronik_v2.dart';
+import 'package:lotus_dart/nakamoto.dart' show LotusPaymentCodeNetwork;
 import 'package:lotus_dart/v2.dart';
 import 'package:vase/wallet/wallet.dart';
 
@@ -27,6 +28,7 @@ class FakeChronik {
   final mempool = <String, Tx>{};
   final broadcasts = <Uint8List>[];
   final requestedRoots = <Set<String>>[];
+  final explorerHistory = <String, List<Map<String, Object?>>>{};
   FakeChronik({this.network = V2Network.regtest});
   final V2Network network;
   int tipHeight = 200;
@@ -38,9 +40,85 @@ class FakeChronik {
     'http://chronik.invalid',
     client: MockClient(_handle),
   );
+  http.Client get paymentCodeHttpClient => MockClient(_handle);
 
   Future<http.Response> _handle(http.Request req) async {
     final path = req.url.path;
+    if (path == '/v2/explorer/v1/status') {
+      final descriptor = network == V2Network.testnet
+          ? LotusPaymentCodeNetwork.testnet
+          : LotusPaymentCodeNetwork.regtest;
+      return http.Response(
+        jsonEncode({
+          'api_version': '1',
+          'ready': true,
+          'binding': {
+            'chain_id': descriptor.chainId,
+            'genesis': descriptor.genesisHash,
+          },
+          'capabilities': {'branches': true, 'outputs': true},
+        }),
+        200,
+      );
+    }
+    if (path == '/v2/explorer/v1/branches/outputs') {
+      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      final roots = (body['any_branch'] as List).cast<String>();
+      return http.Response(
+        jsonEncode({
+          'snapshot_token': 'aabb',
+          'data': {
+            'items': [for (final root in roots) ...?explorerHistory[root]],
+            'exhausted': true,
+            'next_cursor': null,
+          },
+        }),
+        200,
+      );
+    }
+    if (path == '/v2/explorer/v1/branches/utxos') {
+      if (req.url.queryParameters['snapshot_token'] != 'aabb') {
+        return http.Response(jsonEncode({'error': 'stale_snapshot'}), 409);
+      }
+      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      final roots = {...(body['any_branch'] as List).cast<String>()};
+      requestedRoots.add(roots);
+      final descriptor = network == V2Network.testnet
+          ? LotusPaymentCodeNetwork.testnet
+          : LotusPaymentCodeNetwork.regtest;
+      return http.Response(
+        jsonEncode({
+          'api_version': '1',
+          'snapshot_token': 'aabb',
+          'snapshot': {
+            'chain_id': descriptor.chainId,
+            'genesis': descriptor.genesisHash,
+            'profile_id':
+                '79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96',
+            'tip': 'dd' * 32,
+            'height': '$tipHeight',
+          },
+          'coverage': {
+            'complete': true,
+            'scope': 'canonical_confirmed',
+            'from_height': '0',
+            'through_height': '$tipHeight',
+          },
+          'data': {
+            'items': [
+              for (final coin in confirmed)
+                if (coin.output.branches.any(
+                  (branch) => roots.contains(HEX.encode(branch)),
+                ))
+                  {'record': _explorerRecord(coin)},
+            ],
+            'exhausted': true,
+            'next_cursor': null,
+          },
+        }),
+        200,
+      );
+    }
     if (path == '/v2/branches/utxos') {
       if (failUtxos) {
         return http.Response(jsonEncode({'error': 'unavailable'}), 503);
@@ -125,6 +203,27 @@ class FakeChronik {
       'tx_index': c.txIndex,
       'txid': HEX.encode(c.txid),
       'txhash': 'cc' * 32,
+    },
+    'spend': null,
+  };
+
+  static Map<String, Object?> _explorerRecord(FakeCoin c) => {
+    'txid': HEX.encode(c.txid),
+    'out_idx': '${c.outIndex}',
+    'flags': '0',
+    'has_token': false,
+    'has_state': false,
+    'is_burn': false,
+    'value': '${c.output.value}',
+    'token_id': '0' * 64,
+    'branches': [for (final branch in c.output.branches) HEX.encode(branch)],
+    'paths': [
+      for (final path in c.output.paths) [for (final value in path) '$value'],
+    ],
+    'creation': {
+      'block_id': 'bb' * 32,
+      'height': '${c.height}',
+      'tx_index': '${c.txIndex}',
     },
     'spend': null,
   };

@@ -2,9 +2,12 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:hex/hex.dart';
-import 'package:lotus_dart/lotus.dart' show HDPrivateKey, Mnemonic, NetworkType;
+import 'package:lotus_dart/lotus.dart' show HDPrivateKey, NetworkType;
+import 'package:lotus_dart/nakamoto.dart'
+    show LotusPaymentCodeKeys, deriveLotusPaymentCodeKeys;
 import 'package:lotus_dart/v2.dart';
 import 'package:vase/config/constants.dart' as constants;
+import 'package:vase/wallet/recovery_material.dart';
 
 /// One V2 receive or change key. Holds secret material: never log, print or
 /// persist it. The seed in secure storage is the only durable copy.
@@ -63,7 +66,10 @@ List<KeyInfo> constructChildKeys({
 // Seed stretching (PBKDF2) is slow, so keys are derived in a worker isolate.
 Keys _constructKeys((String, String?, V2Network) credentials) {
   final (seed, password, network) = credentials;
-  final seedHex = Mnemonic().toSeedHex(seed, password ?? '');
+  final seedBytes = walletSeedBytes(seed, password ?? '');
+  final seedHex = HEX.encode(seedBytes);
+  final paymentCodeKeys = deriveLotusPaymentCodeKeys(seedBytes);
+  seedBytes.fillRange(0, seedBytes.length, 0);
   final rootKey = HDPrivateKey.fromSeed(seedHex, NetworkType.MAIN);
   return Keys(
     seed,
@@ -74,6 +80,7 @@ Keys _constructKeys((String, String?, V2Network) credentials) {
       childKeyCount: constants.defaultNumberOfChildKeys,
       network: network,
     ),
+    paymentCodeKeys: paymentCodeKeys,
     network: network,
   );
 }
@@ -85,9 +92,11 @@ class Keys {
     this.rootKey,
     this.keys, {
     this.network = constants.v2Network,
+    this.paymentCodeKeys,
   });
 
   final V2Network network;
+  final LotusPaymentCodeKeys? paymentCodeKeys;
   final HDPrivateKey rootKey;
   final String? seed;
   final String? password;

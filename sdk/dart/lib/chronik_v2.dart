@@ -141,6 +141,8 @@ class ChronikV2Client {
 
   String? get checkpoint =>
       isPublicTestnet ? publicTestnetBlockOne : regtestCheckpointRpc;
+  String get nativeExplorerBase =>
+      isPublicTestnet ? publicTestnetGateway : _base.origin;
 
   static final _hexHash = RegExp(r'^[0-9a-f]{64}$');
 
@@ -405,6 +407,112 @@ class ChronikV2Client {
         await Future<void>.delayed(Duration(milliseconds: 75 * (attempt + 1)));
       }
     }
+  }
+
+  /// Queries spendable UTXOs at a caller-selected explorer snapshot. Used when
+  /// a multi-step discovery flow must read notifications and destinations from
+  /// the same canonical view.
+  Future<V2UtxoPage> branchUtxosAtSnapshot(
+    List<List<int>> branchRoots, {
+    required String snapshotToken,
+  }) async {
+    if (branchRoots.isEmpty) {
+      return V2UtxoPage(0, null, const [], 0);
+    }
+    if (branchRoots.any((root) => root.length != 32) ||
+        !_snapshotHex.hasMatch(snapshotToken)) {
+      throw ArgumentError('Invalid branch root or snapshot token');
+    }
+    final all = <V2ChronikUtxo>[];
+    final seen = <String>{};
+    var unsupported = 0;
+    int? tipHeight;
+    Uint8List? tip;
+    final roots = branchRoots.map(HEX.encode).toSet().toList();
+    for (var start = 0; start < roots.length; start += 100) {
+      final batch = roots.sublist(start, (start + 100).clamp(0, roots.length));
+      String? cursor;
+      final seenCursors = <String>{};
+      for (var pageNumber = 0; pageNumber < 10000; pageNumber++) {
+        final path = '/$_native/branches/utxos?snapshot_token=$snapshotToken';
+        final page = await _json(
+          path,
+          body: {
+            'any_branch': batch,
+            'page_size': '100',
+            'include_burn': false,
+            'cursor': ?cursor,
+          },
+        );
+        final snapshot = page['snapshot'];
+        final snapshotMatches = isPublicTestnet
+            ? _matchesPublicBinding(snapshot)
+            : snapshot is Map &&
+                  snapshot['chain_id'] == regtestSigningDomain &&
+                  snapshot['genesis'] == regtestGenesisChronik &&
+                  snapshot['profile_id'] == regtestChronikIndexProfile;
+        if (page['api_version'] != '1' ||
+            page['snapshot_token'] != snapshotToken ||
+            !snapshotMatches) {
+          throw StateError('Chronik changed the pinned payment-code snapshot');
+        }
+        final data = page['data'];
+        if (snapshot is! Map || data is! Map || data['items'] is! List) {
+          throw const FormatException('Invalid Chronik UTXO snapshot page');
+        }
+        final thisHeight = int.parse(snapshot['height'] as String);
+        final thisTip = Uint8List.fromList(
+          HEX.decode(snapshot['tip'] as String),
+        );
+        if (tipHeight != null &&
+            (thisHeight != tipHeight ||
+                HEX.encode(thisTip) != HEX.encode(tip!))) {
+          throw StateError('Chronik changed the pinned payment-code snapshot');
+        }
+        tipHeight = thisHeight;
+        tip = thisTip;
+        for (final item in data['items'] as List) {
+          if (item is! Map || item['record'] is! Map) {
+            throw const FormatException('Invalid Chronik UTXO record');
+          }
+          final record = Map<String, dynamic>.from(item['record'] as Map);
+          final recordBranches = record['branches'];
+          if (recordBranches is! List || recordBranches.isEmpty) continue;
+          String? root;
+          for (final branch in recordBranches) {
+            if (batch.contains(branch)) {
+              root = branch as String?;
+              break;
+            }
+          }
+          if (root is! String) continue;
+          final utxo = _nativeCoin(record, root, thisHeight);
+          if (utxo == null) {
+            unsupported++;
+            continue;
+          }
+          final outpoint = '${HEX.encode(utxo.txid)}:${utxo.outIndex}';
+          if (!seen.add(outpoint)) {
+            throw StateError('Chronik repeated a payment-code UTXO');
+          }
+          all.add(utxo);
+        }
+        final exhausted = data['exhausted'];
+        final next = data['next_cursor'];
+        if (exhausted == true && next == null) break;
+        if (next is! String ||
+            next.isEmpty ||
+            next.length > 2048 ||
+            !seenCursors.add(next)) {
+          throw const FormatException('Invalid Chronik UTXO page cursor');
+        }
+        cursor = next;
+        if (pageNumber == 9999) {
+          throw StateError('Chronik returned too many payment-code UTXO pages');
+        }
+      }
+    }
+    return V2UtxoPage(tipHeight ?? 0, tip, all, unsupported);
   }
 
   Future<V2UtxoPage> _scanUtxos(
