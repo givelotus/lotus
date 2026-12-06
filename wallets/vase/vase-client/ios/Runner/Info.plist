@@ -47,7 +47,7 @@
 		<true/>
 	</dict>
 	<key>NSContactsUsageDescription</key>
-	<string>Show and keep your phone contacts up to date in Vase, and optionally save a Lotus address to a contact you choose.</string>
+	<string>Optionally read phone contacts in Vase so you can import or link contacts locally. Vase never modifies your phone contacts.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Vase needs to use the Camera to scan QR codes</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

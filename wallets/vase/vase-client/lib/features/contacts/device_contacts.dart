@@ -14,6 +14,10 @@ class DeviceContactsSnapshot {
   final List<DeviceContactLink> contacts;
 }
 
+/// Strictly opt-in, read-only bridge to native OS Contacts.
+///
+/// Vase never requests Contacts write permission and never writes addresses,
+/// payment keys, or payment codes back into OS Contacts.
 class DeviceContacts {
   const DeviceContacts();
   bool get supported =>
@@ -56,7 +60,7 @@ class DeviceContacts {
   }
 
   Future<DeviceContactLink?> pick() async {
-    // Keep the picker for explicitly linking a saved Vase contact.
+    // Keep the picker for explicitly linking a saved Vase contact (read-only).
     final chosen = await FlutterContacts.native.showPicker();
     if (chosen?.id == null) return null;
     String? address;
@@ -73,40 +77,5 @@ class DeviceContacts {
       }
     }
     return DeviceContactLink(chosen!.id!, chosen.displayName ?? '', address);
-  }
-
-  Future<void> writeAddress(WalletContact contact) async {
-    if (contact.deviceContactId == null) {
-      throw StateError('Link a phone contact first');
-    }
-    final status = await FlutterContacts.permissions.request(
-      PermissionType.readWrite,
-    );
-    if (status != PermissionStatus.granted &&
-        status != PermissionStatus.limited) {
-      throw StateError('Contacts permission unavailable');
-    }
-    // Fetch immediately before updating and alter websites only. The plugin
-    // tracks fetched fields so unfetched photos/phones/etc are left untouched.
-    final current = await FlutterContacts.get(
-      contact.deviceContactId!,
-      properties: {ContactProperty.website},
-    );
-    if (current == null) {
-      throw StateError('Linked phone contact no longer exists');
-    }
-    // Replace only our explicitly labelled fields; preserve all other websites.
-    final websites = current.websites
-        .where((w) => w.label.customLabel != 'Lotus XPI')
-        .toList();
-    websites.insert(
-      0,
-      Website(
-        url: contact.address,
-        label: const Label(WebsiteLabel.custom, 'Lotus XPI'),
-      ),
-    );
-    if (listEquals(current.websites, websites)) return;
-    await FlutterContacts.update(current.copyWith(websites: websites));
   }
 }
