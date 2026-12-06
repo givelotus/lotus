@@ -264,12 +264,30 @@ try {
   assert.ok((await address(b.page)) === firstAddress, 'Device B passkey did not unlock the restored wallet.');
   await lock(a.page); await passkeyUnlock(a.page);
   assert.ok((await address(a.page)) === firstAddress, 'Device A passkey did not unlock its wallet.');
+  stage = 'offline local passkey and explicit reconnect';
   await lock(a.page);
+  let offlineAccountRequests = 0;
+  const observeOffline = request => {
+    const pathname = new URL(request.url()).pathname;
+    if (pathname.startsWith('/api/auth/') || pathname.startsWith('/api/v1/backups')) offlineAccountRequests++;
+  };
+  a.page.on('request', observeOffline);
   await a.context.setOffline(true);
   try {
     await exactButton(a.page, 'Unlock locally with passkey 1').click();
-    await exactButton(a.page, 'Receive').waitFor();
-  } finally { await a.context.setOffline(false); }
+    // Local seed is unlocked and the wallet UI opens without contacting the
+    // authority; a balance/receiving address still needs the qualified node.
+    await a.page.getByRole('heading', { name: 'Spendable balance', exact: true }).waitFor();
+    await a.page.getByText('The wallet is disconnected.', { exact: true }).waitFor();
+    assert.equal(await exactButton(a.page, 'Receive').isEnabled(), false);
+    assert.equal(offlineAccountRequests, 0, 'Offline wallet unlock attempted account network access.');
+  } finally { a.page.off('request', observeOffline); await a.context.setOffline(false); }
+  // The existing disconnected-wallet UX explicitly refreshes upon reconnect.
+  const [reconnected] = await Promise.all([
+    a.page.waitForResponse(res => new URL(res.url()).pathname === '/node-profile' && res.ok()),
+    exactButton(a.page, 'Refresh balance').click(),
+  ]);
+  assert.ok(reconnected.ok());
   assert.ok((await address(a.page)) === firstAddress, 'Offline passkey unlock did not preserve wallet identity.');
 
   // An independent account gets its own empty listing. No backup is shared
