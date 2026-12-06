@@ -29,7 +29,7 @@ async function verifyStageTLS() {
   return new Promise((resolve, reject) => {
     const url = new URL(origin + '/readyz');
     const req = httpsRequest({ hostname: '127.0.0.1', servername: 'localhost', port: url.port, path: url.pathname,
-      ca, rejectUnauthorized: true, timeout: 8_000 }, response => {
+      ca, headers: { host: url.host }, rejectUnauthorized: true, timeout: 8_000 }, response => {
       const peer = response.socket.getPeerCertificate();
       response.resume();
       if (!(response.statusCode >= 200 && response.statusCode < 300 && peer?.raw)) return reject(Error('Stage TLS readiness failed.'));

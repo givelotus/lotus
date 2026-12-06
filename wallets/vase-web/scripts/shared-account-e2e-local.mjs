@@ -56,7 +56,7 @@ async function ready(name, port, child) {
 }
 async function readyHTTPS(name, port, ca, path = '/readyz') {
   await waitFor(() => new Promise(resolve => {
-    const req = httpsRequest({ hostname: '127.0.0.1', servername: 'localhost', port, path, method: 'GET', ca,
+    const req = httpsRequest({ hostname: '127.0.0.1', servername: 'localhost', port, path, method: 'GET', ca, headers: { host: 'localhost:' + port },
       rejectUnauthorized: true, timeout: 5_000 }, res => { res.resume(); resolve(res.statusCode >= 200 && res.statusCode < 300); });
     req.on('error', () => resolve(false));
     req.on('timeout', () => { req.destroy(); resolve(false); });
