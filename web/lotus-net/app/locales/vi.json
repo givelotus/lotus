@@ -266,6 +266,30 @@
       "linkPsbt": "Vector kiểm thử định dạng giao dịch (JSON)",
       "linkBrowserConnect": "Đặc tả kết nối ví đa chuỗi",
       "linkDirectory": "Danh mục vector kiểm chuẩn (JSON)"
+    },
+    "releases": {
+      "heading": "Các bản dựng đã phát hành",
+      "lead": "Mọi bản dựng do quy trình phát hành công bố, kèm mã kiểm tra. Hãy đối chiếu tệp tải về với SHA256SUMS trước khi chạy.",
+      "node": {
+        "title": "Node Lotus",
+        "body": "Giao thức Lotus hiện tại. Là bản dựng testnet cho đến khi mainnet ra mắt."
+      },
+      "legacy": {
+        "title": "Node Lotus Legacy (v1)",
+        "body": "Node cho chuỗi Lotus ban đầu, tích hợp sẵn bộ lập chỉ mục Chronik."
+      },
+      "ecashd": {
+        "title": "eCashd",
+        "body": "Bộ máy node dùng chung mà Lotus được xây trên đó, phát hành cho người vận hành và người thẩm định eCash."
+      },
+      "colPlatform": "Nền tảng",
+      "colFile": "Tệp",
+      "colSize": "Kích thước",
+      "notes": "Ghi chú phát hành",
+      "all": "Tất cả bản phát hành",
+      "published": "Phát hành ngày {date}",
+      "prerelease": "Bản phát hành trước",
+      "none": "Chưa có tệp nhị phân nào được phát hành."
     }
   },
   "getStarted": {

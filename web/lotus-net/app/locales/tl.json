@@ -266,6 +266,30 @@
       "linkPsbt": "Mga test vector ng format ng transaksyon (JSON)",
       "linkBrowserConnect": "Espesipikasyon ng multi-chain wallet connection",
       "linkDirectory": "Direktoryo ng conformance vector (JSON)"
+    },
+    "releases": {
+      "heading": "Mga na-release na build",
+      "lead": "Lahat ng build na inilathala ng release pipeline, kasama ang mga checksum. I-verify ang download laban sa SHA256SUMS bago ito patakbuhin.",
+      "node": {
+        "title": "Lotus node",
+        "body": "Ang kasalukuyang Lotus protocol. Mga testnet build hanggang ilunsad ang mainnet."
+      },
+      "legacy": {
+        "title": "Lotus Legacy (v1) node",
+        "body": "Ang node para sa orihinal na Lotus chain, may kasamang Chronik indexer."
+      },
+      "ecashd": {
+        "title": "eCashd",
+        "body": "Ang shared na node engine na pinagbabatayan ng Lotus, inilathala para sa mga operator at reviewer ng eCash."
+      },
+      "colPlatform": "Platform",
+      "colFile": "File",
+      "colSize": "Laki",
+      "notes": "Release notes",
+      "all": "Lahat ng release",
+      "published": "Inilathala noong {date}",
+      "prerelease": "Pre-release",
+      "none": "Wala pang nailalathalang binary."
     }
   },
   "getStarted": {

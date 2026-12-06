@@ -1,0 +1,55 @@
+{
+  "products": {
+    "node": {
+      "tag": "lotus-v2-0.34.1-testnet.1",
+      "name": "Lotus V2 Temporary Testnet 1",
+      "repository": "givelotus/lotusd",
+      "url": "https://github.com/givelotus/lotusd/releases/tag/lotus-v2-0.34.1-testnet.1",
+      "published": "2026-11-29",
+      "prerelease": true,
+      "checksums": "https://github.com/givelotus/lotusd/releases/download/lotus-v2-0.34.1-testnet.1/SHA256SUMS",
+      "files": [
+        {
+          "name": "lotus-v2-0.34.1-testnet.1-linux-amd64.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v2-0.34.1-testnet.1/lotus-v2-0.34.1-testnet.1-linux-amd64.tar.gz",
+          "size": 15966636,
+          "sha256": "97301244ff44e14d9d21f74f8da661951f3e735306cba5585276adfb5809ebbb",
+          "platform": "Linux x86-64"
+        }
+      ]
+    },
+    "legacy": {
+      "tag": "v12.7.2",
+      "name": "v12.7.2",
+      "repository": "givelotus/lotus",
+      "url": "https://github.com/givelotus/lotus/releases/tag/v12.7.2",
+      "published": "2026-12-05",
+      "prerelease": false,
+      "checksums": "https://github.com/givelotus/lotus/releases/download/v12.7.2/SHA256SUMS",
+      "files": [
+        {
+          "name": "lotus-v12.7.2-arm64-apple-darwin.tar.gz",
+          "url": "https://github.com/givelotus/lotus/releases/download/v12.7.2/lotus-v12.7.2-arm64-apple-darwin.tar.gz",
+          "size": 19209746,
+          "sha256": "8abd24a8805b33a8eb65434110a6556c0cedc83791ad14574f497c31050bf8bc",
+          "platform": "macOS ARM64"
+        },
+        {
+          "name": "lotus-v12.7.2-source.tar.gz",
+          "url": "https://github.com/givelotus/lotus/releases/download/v12.7.2/lotus-v12.7.2-source.tar.gz",
+          "size": 35358914,
+          "sha256": "960210259e2347e13dcc099cc7cb81eaf4d23d4fff95508ce3c921f044397d78",
+          "platform": "Source"
+        },
+        {
+          "name": "lotus-v12.7.2-x86_64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/lotus/releases/download/v12.7.2/lotus-v12.7.2-x86_64-linux-gnu.tar.gz",
+          "size": 16916104,
+          "sha256": "d689e4bce53ada8cac561a4e8b3e4769238592ea143cb7f4a027a76a78f6934a",
+          "platform": "Linux x86-64"
+        }
+      ]
+    },
+    "ecashd": null
+  }
+}

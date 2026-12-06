@@ -266,6 +266,30 @@
       "linkPsbt": "トランザクション形式テストベクター (JSON)",
       "linkBrowserConnect": "マルチチェーンウォレット接続仕様",
       "linkDirectory": "適合性ベクター一覧 (JSON)"
+    },
+    "releases": {
+      "heading": "公開済みビルド",
+      "lead": "リリースパイプラインが公開したすべてのビルドとそのチェックサムです。実行する前に、ダウンロードしたファイルを SHA256SUMS で検証してください。",
+      "node": {
+        "title": "Lotus ノード",
+        "body": "現在の Lotus プロトコル。メインネット公開まではテストネット用ビルドです。"
+      },
+      "legacy": {
+        "title": "Lotus Legacy（v1）ノード",
+        "body": "元の Lotus チェーン用のノード。Chronik インデクサーを内蔵しています。"
+      },
+      "ecashd": {
+        "title": "eCashd",
+        "body": "Lotus の土台となる共有ノードエンジン。eCash の運用者とレビュアー向けに公開しています。"
+      },
+      "colPlatform": "プラットフォーム",
+      "colFile": "ファイル",
+      "colSize": "サイズ",
+      "notes": "リリースノート",
+      "all": "すべてのリリース",
+      "published": "{date} 公開",
+      "prerelease": "プレリリース",
+      "none": "バイナリはまだ公開されていません。"
     }
   },
   "getStarted": {

@@ -1,5 +1,6 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
+import releaseData from '~/data/releases.json'
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -12,6 +13,14 @@ useHead({
 })
 
 const { public: config } = useRuntimeConfig()
+
+// Published daemon releases, collected by scripts/releases.mjs at build time.
+const releaseSections = [
+  { id: 'node', repository: 'givelotus/lotusd' },
+  { id: 'legacy', repository: 'givelotus/lotusd' },
+  { id: 'ecashd', repository: 'givelotus/ecashd' },
+].map(section => ({ ...section, release: releaseData.products[section.id] }))
+const megabytes = bytes => (bytes / 1048576).toFixed(1) + ' MB'
 const repository = 'https://github.com/givelotus/lotusd/releases'
 const testnetVersion = 'lotus-v2-0.34.1-testnet.1'
 const testnetRelease = repository + '/tag/' + testnetVersion
@@ -167,6 +176,52 @@ const compilerBuild = [
     <h3 id="compiler-build">Build the Lotus Compiler</h3>
     <pre class="testnet-command" tabindex="0" aria-label="Build and test the Lotus Compiler"><code>{{ compilerBuild }}</code></pre>
 
+    <section id="releases" class="dl-releases" tabindex="-1">
+      <h2>{{ t('downloads.releases.heading') }}</h2>
+      <p>{{ t('downloads.releases.lead') }}</p>
+      <article v-for="section in releaseSections" :id="'release-' + section.id" :key="section.id" class="dl-release">
+        <h3>{{ t('downloads.releases.' + section.id + '.title') }}</h3>
+        <p>{{ t('downloads.releases.' + section.id + '.body') }}</p>
+        <template v-if="section.release">
+          <p class="dl-release-meta">
+            <strong>{{ section.release.name }}</strong>
+            <span v-if="section.release.prerelease" class="dl-pill">{{ t('downloads.releases.prerelease') }}</span>
+            <span>{{ t('downloads.releases.published', { date: section.release.published }) }}</span>
+          </p>
+          <div class="dl-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{{ t('downloads.releases.colPlatform') }}</th>
+                  <th scope="col">{{ t('downloads.releases.colFile') }}</th>
+                  <th scope="col">{{ t('downloads.releases.colSize') }}</th>
+                  <th scope="col">SHA-256</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="file in section.release.files" :key="file.name">
+                  <th scope="row">{{ file.platform }}</th>
+                  <td><a :href="file.url">{{ file.name }}</a></td>
+                  <td>{{ megabytes(file.size) }}</td>
+                  <td><code v-if="file.sha256" class="dl-hash">{{ file.sha256 }}</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="dl-footnote">
+            <a v-if="section.release.checksums" :href="section.release.checksums">SHA256SUMS</a>
+            <template v-if="section.release.checksums"> · </template>
+            <a :href="section.release.url">{{ t('downloads.releases.notes') }}</a> ·
+            <a :href="'https://github.com/' + section.release.repository + '/releases'">{{ t('downloads.releases.all') }}</a>
+          </p>
+        </template>
+        <p v-else class="dl-footnote">
+          {{ t('downloads.releases.none') }}
+          <a :href="'https://github.com/' + section.repository + '/releases'">{{ t('downloads.releases.all') }}</a>
+        </p>
+      </article>
+    </section>
+
     <section class="more-links">
       <h2>More resources</h2>
       <p>
@@ -283,4 +338,16 @@ const compilerBuild = [
 .more-links {
   margin-top: 2.5rem;
 }
+
+.dl-releases { margin-top: 2.5rem; }
+.dl-release { margin: 1.5rem 0 2rem; }
+.dl-release-meta { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: baseline; margin-bottom: .6rem; }
+.dl-pill { padding: .05rem .5rem; border: 1px solid #c9b3cf; border-radius: 1rem; font-size: .8rem; }
+.dl-table-wrap { overflow-x: auto; border: 1px solid #e4d7e7; border-radius: .6rem; }
+.dl-table-wrap table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.dl-table-wrap th, .dl-table-wrap td { padding: .5rem .75rem; text-align: left; vertical-align: top; border-bottom: 1px solid #efe6f1; }
+.dl-table-wrap tbody tr:last-child th, .dl-table-wrap tbody tr:last-child td { border-bottom: 0; }
+.dl-table-wrap thead th { background: #faf6fb; font-size: .82rem; }
+.dl-table-wrap td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dl-hash { display: block; max-width: 22ch; overflow-wrap: anywhere; font-size: .78rem; }
 </style>

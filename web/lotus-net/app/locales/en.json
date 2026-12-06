@@ -266,6 +266,30 @@
       "linkPsbt": "Transaction-format test vectors (JSON)",
       "linkBrowserConnect": "Multi-chain wallet connection spec",
       "linkDirectory": "Conformance vector directory (JSON)"
+    },
+    "releases": {
+      "heading": "Released builds",
+      "lead": "Every build published by the release pipeline, with its checksums. Verify a download against SHA256SUMS before you run it.",
+      "node": {
+        "title": "Lotus node",
+        "body": "The current Lotus protocol. Testnet builds until mainnet launches."
+      },
+      "legacy": {
+        "title": "Lotus Legacy (v1) node",
+        "body": "The node for the original Lotus chain, with the Chronik indexer built in."
+      },
+      "ecashd": {
+        "title": "eCashd",
+        "body": "The shared node engine Lotus is built on, published for eCash operators and reviewers."
+      },
+      "colPlatform": "Platform",
+      "colFile": "File",
+      "colSize": "Size",
+      "notes": "Release notes",
+      "all": "All releases",
+      "published": "Published {date}",
+      "prerelease": "Pre-release",
+      "none": "No binaries are published yet."
     }
   },
   "getStarted": {

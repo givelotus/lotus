@@ -266,6 +266,30 @@
       "linkPsbt": "Testvektoren für das Transaktionsformat (JSON)",
       "linkBrowserConnect": "Spezifikation für Multi-Chain-Wallet-Verbindungen",
       "linkDirectory": "Verzeichnis der Konformitätsvektoren (JSON)"
+    },
+    "releases": {
+      "heading": "Veröffentlichte Builds",
+      "lead": "Alle Builds, die die Release-Pipeline veröffentlicht, mit ihren Prüfsummen. Prüfe einen Download gegen SHA256SUMS, bevor du ihn ausführst.",
+      "node": {
+        "title": "Lotus-Node",
+        "body": "Das aktuelle Lotus-Protokoll. Testnet-Builds bis zum Start des Mainnets."
+      },
+      "legacy": {
+        "title": "Lotus-Legacy-Node (v1)",
+        "body": "Der Node für die ursprüngliche Lotus-Chain, mit eingebautem Chronik-Indexer."
+      },
+      "ecashd": {
+        "title": "eCashd",
+        "body": "Die gemeinsame Node-Engine, auf der Lotus aufbaut, veröffentlicht für eCash-Betreiber und Prüfer."
+      },
+      "colPlatform": "Plattform",
+      "colFile": "Datei",
+      "colSize": "Größe",
+      "notes": "Versionshinweise",
+      "all": "Alle Versionen",
+      "published": "Veröffentlicht am {date}",
+      "prerelease": "Vorabversion",
+      "none": "Es sind noch keine Binärdateien veröffentlicht."
     }
   },
   "getStarted": {

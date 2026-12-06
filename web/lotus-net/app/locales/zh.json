@@ -266,6 +266,30 @@
       "linkPsbt": "交易格式测试向量 (JSON)",
       "linkBrowserConnect": "多链钱包连接规范",
       "linkDirectory": "一致性测试向量目录 (JSON)"
+    },
+    "releases": {
+      "heading": "已发布的构建",
+      "lead": "发布流水线发布的每一个构建及其校验和。运行前请先用 SHA256SUMS 核对下载文件。",
+      "node": {
+        "title": "Lotus 节点",
+        "body": "当前的 Lotus 协议。主网上线前提供测试网构建。"
+      },
+      "legacy": {
+        "title": "Lotus Legacy（v1）节点",
+        "body": "原 Lotus 链的节点，内置 Chronik 索引器。"
+      },
+      "ecashd": {
+        "title": "eCashd",
+        "body": "Lotus 所基于的共享节点引擎，面向 eCash 运营者和审阅者发布。"
+      },
+      "colPlatform": "平台",
+      "colFile": "文件",
+      "colSize": "大小",
+      "notes": "发布说明",
+      "all": "全部版本",
+      "published": "发布于 {date}",
+      "prerelease": "预发布",
+      "none": "尚未发布二进制文件。"
     }
   },
   "getStarted": {

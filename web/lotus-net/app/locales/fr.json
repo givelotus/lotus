@@ -266,6 +266,30 @@
       "linkPsbt": "Vecteurs de test de format de transaction (JSON)",
       "linkBrowserConnect": "Spécification de connexion de portefeuille multichaîne",
       "linkDirectory": "Répertoire des vecteurs de conformité (JSON)"
+    },
+    "releases": {
+      "heading": "Versions publiées",
+      "lead": "Toutes les versions publiées par la chaîne de publication, avec leurs sommes de contrôle. Vérifiez un téléchargement avec SHA256SUMS avant de l’exécuter.",
+      "node": {
+        "title": "Nœud Lotus",
+        "body": "Le protocole Lotus actuel. Versions de testnet jusqu’au lancement du réseau principal."
+      },
+      "legacy": {
+        "title": "Nœud Lotus Legacy (v1)",
+        "body": "Le nœud de la chaîne Lotus d’origine, avec l’indexeur Chronik intégré."
+      },
+      "ecashd": {
+        "title": "eCashd",
+        "body": "Le moteur de nœud partagé sur lequel Lotus est construit, publié pour les opérateurs et les relecteurs d’eCash."
+      },
+      "colPlatform": "Plateforme",
+      "colFile": "Fichier",
+      "colSize": "Taille",
+      "notes": "Notes de version",
+      "all": "Toutes les versions",
+      "published": "Publié le {date}",
+      "prerelease": "Préversion",
+      "none": "Aucun binaire n’est encore publié."
     }
   },
   "getStarted": {

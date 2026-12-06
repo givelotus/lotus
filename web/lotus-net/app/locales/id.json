@@ -266,6 +266,30 @@
       "linkPsbt": "Vektor uji format transaksi (JSON)",
       "linkBrowserConnect": "Spesifikasi koneksi dompet multi-chain",
       "linkDirectory": "Direktori vektor kesesuaian (JSON)"
+    },
+    "releases": {
+      "heading": "Build yang dirilis",
+      "lead": "Setiap build yang diterbitkan oleh pipeline rilis, beserta checksum-nya. Verifikasi unduhan dengan SHA256SUMS sebelum menjalankannya.",
+      "node": {
+        "title": "Node Lotus",
+        "body": "Protokol Lotus saat ini. Build testnet hingga mainnet diluncurkan."
+      },
+      "legacy": {
+        "title": "Node Lotus Legacy (v1)",
+        "body": "Node untuk rantai Lotus asli, dengan pengindeks Chronik bawaan."
+      },
+      "ecashd": {
+        "title": "eCashd",
+        "body": "Mesin node bersama yang menjadi dasar Lotus, diterbitkan untuk operator dan peninjau eCash."
+      },
+      "colPlatform": "Platform",
+      "colFile": "Berkas",
+      "colSize": "Ukuran",
+      "notes": "Catatan rilis",
+      "all": "Semua rilis",
+      "published": "Diterbitkan {date}",
+      "prerelease": "Pra-rilis",
+      "none": "Belum ada biner yang diterbitkan."
     }
   },
   "getStarted": {

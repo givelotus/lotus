@@ -266,6 +266,30 @@
       "linkPsbt": "Vetores de teste de formato de transação (JSON)",
       "linkBrowserConnect": "Especificação de conexão de carteira multicadeia",
       "linkDirectory": "Diretório de vetores de conformidade (JSON)"
+    },
+    "releases": {
+      "heading": "Versões publicadas",
+      "lead": "Todas as compilações publicadas pelo processo de lançamento, com as respectivas somas de verificação. Confira o download com o SHA256SUMS antes de executar.",
+      "node": {
+        "title": "Nó do Lotus",
+        "body": "O protocolo Lotus atual. Compilações de testnet até o lançamento da rede principal."
+      },
+      "legacy": {
+        "title": "Nó Lotus Legacy (v1)",
+        "body": "O nó da cadeia Lotus original, com o indexador Chronik embutido."
+      },
+      "ecashd": {
+        "title": "eCashd",
+        "body": "O motor de nó compartilhado sobre o qual o Lotus é construído, publicado para operadores e revisores do eCash."
+      },
+      "colPlatform": "Plataforma",
+      "colFile": "Arquivo",
+      "colSize": "Tamanho",
+      "notes": "Notas da versão",
+      "all": "Todas as versões",
+      "published": "Publicado em {date}",
+      "prerelease": "Pré-lançamento",
+      "none": "Ainda não há binários publicados."
     }
   },
   "getStarted": {
