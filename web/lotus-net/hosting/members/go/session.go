@@ -69,6 +69,15 @@ func (s *signup) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.authorityConfig != nil {
+		if !s.authorityConfig.admit(w) {
+			return
+		}
+		defer s.authorityConfig.release()
+		if !s.checkOpaqueRate(w, r, s.authorityConfig, "legacy-login", email) {
+			return
+		}
+	}
 	ctx := r.Context()
 	var id pgtype.UUID
 	var hash string
@@ -125,8 +134,7 @@ func (s *signup) signIn(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, `
-			DELETE FROM citizens.sessions WHERE account_id = $1 AND expires_at <= statement_timestamp()`, id); err != nil {
+		if err := trimAuthoritySessions(ctx, tx, id); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `
@@ -232,7 +240,7 @@ func (s *signup) sessionDigest(r *http.Request) ([32]byte, bool) {
 }
 
 func (s *signup) sessionCookieName() string {
-	if s.edge != nil {
+	if s.edge != nil || s.origin.Scheme == "https" {
 		return hostedSessionCookie
 	}
 	return sessionCookie

@@ -161,6 +161,10 @@ func (s *signup) activeEnrollmentEmail(ctx context.Context, digest [32]byte) (st
 }
 
 func (s *signup) completeHostedEnrollment(w http.ResponseWriter, r *http.Request) {
+	if s.sharedAuthEnabled {
+		authError(w, http.StatusConflict, "Refresh the account page to finish using secure registration.")
+		return
+	}
 	var body struct {
 		Token        string `json:"token"`
 		Password     string `json:"password"`

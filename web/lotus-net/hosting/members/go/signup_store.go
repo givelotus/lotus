@@ -7,6 +7,8 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"errors"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -30,12 +32,12 @@ const signupSchemaProbe = `
 const citizensSchemaProbe = signupSchemaProbe + ";\n" + recoverySchemaProbe + ";\n" + newsletterPreferenceSchemaProbe +
 	";\n" + accountMailQueueSchemaProbe + ";\n" + recoveryCooldownSchemaProbe + ";\n" + hostedEnrollmentSchemaProbe +
 	";\n" + newsletterProjectionSchemaProbe + ";\n" +
-	"SELECT citizens.newsletter_blocked_reason(NULL::uuid, NULL::text);\n" + walletLinkSchemaProbe
+	"SELECT citizens.newsletter_blocked_reason(NULL::uuid, NULL::text);\n" + walletLinkSchemaProbe + ";\n" + sharedAuthoritySchemaProbe + ";\n" + passkeySchemaProbe
 
 var citizensMigrations = []string{
 	signupMigration, sessionMigration, recoveryMigration, newsletterPreferenceMigration,
 	accountMailQueueMigration, recoveryCooldownMigration, hostedEnrollmentMigration, accountMailEnrollmentMigration,
-	newsletterProjectionMigration, newsletterResendEventsMigration, newsletterWorkerMigration, walletLinkMigration,
+	newsletterProjectionMigration, newsletterResendEventsMigration, newsletterWorkerMigration, walletLinkMigration, sharedAuthorityMigration, passkeyMigration,
 }
 
 func preparedCitizensSchema(ctx context.Context, pool *pgxpool.Pool) error {
@@ -45,57 +47,30 @@ func preparedCitizensSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	if err := pool.QueryRow(ctx, `SELECT ARRAY(SELECT version FROM citizens.schema_migrations ORDER BY version)`).Scan(&versions); err != nil {
 		return err
 	}
-	// Bridge only: tolerate the two reviewed additive preparation
-	// migrations while no new credential has been activated. Do not
-	// authorize unknown suffixes or attempt to migrate/rollback them.
-	if len(versions) < len(citizensMigrations) || len(versions) > len(citizensMigrations)+2 {
-		return errors.New("Citizens schema migration sequence is incomplete or unsupported")
+	if len(versions) != len(citizensMigrations) {
+		return errors.New("Citizens schema migration sequence is incomplete")
 	}
 	for index, version := range versions {
 		if version != int32(index+1) {
 			return errors.New("Citizens schema migration sequence is invalid")
 		}
 	}
-	if _, err := pool.Exec(ctx, citizensSchemaProbe); err != nil {
-		return err
-	}
-	if len(versions) >= 13 {
-		if _, err := pool.Exec(ctx, `
-          SELECT credential_epoch FROM citizens.accounts LIMIT 0;
-          SELECT auth_method FROM citizens.sessions LIMIT 0;
-          SELECT account_id,credential_id,record FROM citizens.opaque_credentials LIMIT 0;
-          SELECT account_id,credential_id,epoch FROM citizens.opaque_flows LIMIT 0;
-          SELECT rate_key,hits,expires_at FROM citizens.authority_rate_limits LIMIT 0;
-          SELECT token_digest,session_digest,account_id,credential_epoch,scopes FROM citizens.vase_assertions LIMIT 0;
-          SELECT singleton,fingerprint FROM citizens.authority_setup LIMIT 0;
-          SELECT account_id,new_email,credential_epoch FROM citizens.email_changes LIMIT 0
-        `); err != nil {
-			return err
-		}
-		var activated bool
-		if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM citizens.opaque_credentials) OR EXISTS(SELECT 1 FROM citizens.accounts WHERE password_hash='')`).Scan(&activated); err != nil {
-			return err
-		}
-		if activated {
-			return errors.New("legacy Citizens bridge cannot serve activated shared credentials")
-		}
-	}
-	if len(versions) >= 14 {
-		if _, err := pool.Exec(ctx, `SELECT id,account_id,credential FROM citizens.passkeys LIMIT 0; SELECT account_id FROM citizens.passkey_ceremonies LIMIT 0`); err != nil {
-			return err
-		}
-		var activated bool
-		if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM citizens.passkeys)`).Scan(&activated); err != nil {
-			return err
-		}
-		if activated {
-			return errors.New("legacy Citizens bridge cannot serve activated passkeys")
-		}
-	}
-	return nil
+	_, err := pool.Exec(ctx, citizensSchemaProbe)
+	return err
 }
 
 func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
+	return migrateSignupWithRole(ctx, pool, "")
+}
+
+var authorityRolePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+
+// Only explicit migration mode can grant the new authority tables to a
+// configured application role. The runtime role never acquires schema DDL.
+func migrateSignupWithRole(ctx context.Context, pool *pgxpool.Pool, runtimeRole string) error {
+	if runtimeRole != "" && (!authorityRolePattern.MatchString(runtimeRole) || strings.HasPrefix(runtimeRole, "pg_") || runtimeRole == "postgres" || runtimeRole == "public") {
+		return errors.New("invalid Citizens authority runtime role")
+	}
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(1082598740, 1)"); err != nil {
 			return err
@@ -127,8 +102,34 @@ func migrateSignup(ctx context.Context, pool *pgxpool.Pool) error {
 			}
 		}
 		// An incomplete restore can preserve the version records without the tables.
-		_, err := tx.Exec(ctx, citizensSchemaProbe)
-		return err
+		if _, err := tx.Exec(ctx, citizensSchemaProbe); err != nil {
+			return err
+		}
+		if runtimeRole != "" {
+			identifier := pgx.Identifier{runtimeRole}.Sanitize()
+			for _, table := range []string{"opaque_credentials", "opaque_flows", "authority_rate_limits", "vase_assertions", "email_changes", "passkeys", "passkey_ceremonies", "passkey_rate"} {
+				var exists bool
+				if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "citizens."+table).Scan(&exists); err != nil {
+					return err
+				}
+				if !exists {
+					continue
+				} // passkey migration in separate reviewed lane
+				if _, err := tx.Exec(ctx, "GRANT SELECT, INSERT, UPDATE, DELETE ON "+pgx.Identifier{"citizens", table}.Sanitize()+" TO "+identifier); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.Exec(ctx, "GRANT SELECT, INSERT ON citizens.authority_setup TO "+identifier); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "GRANT SELECT(credential_epoch), INSERT(credential_epoch), UPDATE(credential_epoch) ON citizens.accounts TO "+identifier); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "GRANT SELECT(auth_method,session_id), INSERT(auth_method,session_id) ON citizens.sessions TO "+identifier); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

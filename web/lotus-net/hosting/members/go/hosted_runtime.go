@@ -22,6 +22,7 @@ type hostedCitizens struct {
 	miningWorker     *miningActionWorker
 	patreon          *patreonOAuthConfig
 	testFundsEnabled bool
+	sharedAuth       *sharedAuthConfig
 }
 
 func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
@@ -36,7 +37,16 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 		return nil, errors.New("Citizens can use only one account mode")
 	}
 	origin := os.Getenv("LOTUS_CITIZENS_ORIGIN")
-	edge, err := newHostedEdge(origin, os.Getenv("LOTUS_CITIZENS_UPSTREAM_HOST"), os.Getenv("LOTUS_CITIZENS_EDGE_SECRET"))
+	target := os.Getenv("LOTUS_CITIZENS_TARGET_ENV")
+	gate := os.Getenv("LOTUS_CITIZENS_LOCAL_QUALIFICATION")
+	if gate != "" && gate != "0" && gate != "1" {
+		return nil, errors.New("invalid Citizens local qualification configuration")
+	}
+	local := gate == "1"
+	if local && (target != "staging" || origin != "https://localhost:18444" || os.Getenv("LOTUS_CITIZENS_WALLET_ORIGIN") != "https://localhost:18443" || os.Getenv("LOTUS_CITIZENS_OPAQUE_SETUP") == "") {
+		return nil, errors.New("Citizens local qualification requires exact staging HTTPS origins and shared authority")
+	}
+	edge, err := newHostedEdgeQualified(origin, os.Getenv("LOTUS_CITIZENS_UPSTREAM_HOST"), os.Getenv("LOTUS_CITIZENS_EDGE_SECRET"), local)
 	if err != nil {
 		return nil, err
 	}
@@ -85,9 +95,14 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 	return &hostedCitizens{testFundsEnabled: testFunds == "1", miningWorker: miningWorker, payoutIndex: payoutIndex, walletProfile: walletProfile, patreon: patreon, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
 }
 
-func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpool.Pool) {
-	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2), canLinkWallet: c.walletProfile != nil, testFundsEnabled: c.testFundsEnabled}
+func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpool.Pool) *signup {
+	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2), canLinkWallet: c.walletProfile != nil, testFundsEnabled: c.testFundsEnabled, sharedAuthEnabled: c.sharedAuth != nil, authorityConfig: c.sharedAuth}
 	service.registerSessions(mux)
+	if c.sharedAuth != nil {
+		service.registerSharedAuthority(mux, c.sharedAuth.vaseSecret)
+		service.registerOpaque(mux, c.sharedAuth)
+		service.registerAuthorityEmail(mux, c.sharedAuth, c.queue.Enqueue)
+	}
 	service.registerPatreon(mux, c.patreon)
 	if c.walletProfile != nil {
 		service.registerWalletLink(mux, *c.walletProfile, c.payoutIndex != nil, c.miningWorker)
@@ -112,6 +127,7 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpo
 				return err
 			}))
 	}
+	return service
 }
 
 func (c *hostedCitizens) deliver(ctx context.Context, pool *pgxpool.Pool) {

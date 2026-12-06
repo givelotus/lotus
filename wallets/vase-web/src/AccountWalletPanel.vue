@@ -1,0 +1,433 @@
+<script setup>
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { clearAuthMaterial, newAccountClient, inspectCloudWallets, walletCredential } from './account-wallet-flow.js';
+import { supportsPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
+
+const props=defineProps({record:Object,chain:Object,unlocked:Boolean,legacy:Boolean,previous:Boolean,busy:Boolean,perform:Function});
+const emit=defineEmits(['busy-change','signout']);
+const expanded=ref(Boolean(props.record));
+const email=ref('');
+const password=ref('');
+const legacyPassword=ref('');
+const recoveryCode=ref('');
+const recovering=ref(false);
+const refreshingLocked=ref(false);
+const confirmPrevious=ref(false);
+const confirmRemoteRecovery=ref(false);
+const confirmUnreadableReplacement=ref(false);
+const confirmRefresh=ref(false);
+const label=ref('');
+const confirmBackup=ref(false);
+const confirmDelete=ref(false);
+const confirmation=ref('');
+const newPassword=ref('');
+const newPasswordConfirmation=ref('');
+const confirmPasswordChange=ref(false);
+const selected=ref('');
+const removeCredentialId=ref('');
+const error=ref('');
+const status=ref('');
+const pending=ref(false);
+const auth=shallowRef(null);
+const backups=shallowRef([]);
+const freshPassword=ref(true);
+const accountSettingsLoaded=ref(false);
+const accountPasskeys=shallowRef([]);
+const accountSessions=shallowRef([]);
+const selectedSession=ref('');
+const selectedCredential=ref('');
+const confirmSecurityChange=ref(false);
+const walletKeyAvailable=computed(()=>!!auth.value&&(freshPassword.value?auth.value.exportKey instanceof Uint8Array:auth.value.prfKey instanceof Uint8Array));
+let authority;
+function accountClient(){return authority??=newAccountClient();}
+let operation=0,timer;
+const localWallet=computed(()=>Boolean(props.record));
+const availableBackups=computed(()=>backups.value.filter(row=>!row.deleted));
+const selectedBackup=computed(()=>(recovering.value?backups.value:availableBackups.value).find(row=>row.scope.WalletID===selected.value));
+const localWraps=computed(()=>props.record?.envelope?.Wraps?.filter(w=>w.Kind==='webauthn-prf') || []);
+const canPasskey=supportsPasskey();
+
+function clearCredentials() {
+  clearTimeout(timer);
+  clearAuthMaterial(auth.value);
+  auth.value=null;
+  password.value=legacyPassword.value=recoveryCode.value=newPassword.value=newPasswordConfirmation.value='';
+  confirmPasswordChange.value=false;
+  confirmBackup.value=confirmDelete.value=confirmRefresh.value=confirmPrevious.value=false;
+  confirmRemoteRecovery.value=confirmUnreadableReplacement.value=false;
+  confirmation.value='';
+  accountSettingsLoaded.value=false;
+  accountPasskeys.value=[];accountSessions.value=[];
+  selectedSession.value=selectedCredential.value='';
+  confirmSecurityChange.value=false;
+}
+function expire() {
+  if (pending.value) {timer=setTimeout(expire,1000);return;}
+  clearCredentials();
+  status.value='Sign in again to manage encrypted backups.';
+}
+function dispose() {
+  operation++;
+  clearCredentials();
+  selected.value='';
+  backups.value=[];
+}
+function showError(failure) {
+  // SDK errors never include server-supplied messages or secret material.
+  const code=failure?.data?.code;
+  if(failure?.statusCode===429 || failure?.status===429) error.value='The Lotus account service is temporarily rate limited. Wait before trying again.';
+  else if(code==='AUTHENTICATION_FAILED') error.value='Could not sign in. Check your Lotus account credentials.';
+  else if(code==='ACCOUNT_UNAVAILABLE') error.value='The Lotus account service is unavailable.';
+  else if(code?.startsWith('PASSKEY_')) error.value='Could not use this passkey. Use your Lotus account password or recovery code.';
+  else error.value=failure instanceof Error ? failure.message : 'Could not complete the wallet action.';
+}
+let activeBusyOwner;
+function releaseBusy(owner) {
+  if(!owner || activeBusyOwner!==owner)return;
+  activeBusyOwner=undefined;
+  emit('busy-change',{owner,busy:false});
+}
+async function run(action) {
+  if(pending.value || props.busy)return;
+  const current=++operation;
+  const owner=Symbol('account-action');
+  activeBusyOwner=owner;
+  pending.value=true;
+  emit('busy-change',{owner,busy:true});
+  error.value=status.value='';
+  try{await action(()=>{if(current!==operation)throw new Error('The wallet action was cancelled.');},owner);}
+  catch(failure){if(current===operation)showError(failure);}
+  finally {if(activeBusyOwner===owner){pending.value=false;releaseBusy(owner);}}
+}
+function getCredential() {
+  if(!auth.value) throw new Error('Sign in again.');
+  return walletCredential(auth.value,freshPassword.value?'opaque-export':'webauthn-prf');
+}
+function authenticate(method) {
+  return run(async(check,busyOwner)=>{
+    clearCredentialsExceptPassword();
+    const pwd=password.value;
+    password.value='';
+    let result;
+    try {
+      const client=accountClient();
+      result=method==='password'?await client.loginOpaque(email.value,pwd)
+        :method==='legacy'?await client.migrateLegacy(email.value,pwd):await client.loginPasskey();
+      check();
+      freshPassword.value=method!=='passkey';
+      auth.value=result;result=undefined;
+      timer=setTimeout(expire,120_000);
+      if(recovering.value && method==='passkey') throw new Error('Use your Lotus account password for recovery.');
+      if(!walletKeyAvailable.value) {
+        status.value='Your account is signed in, but this passkey does not provide a wallet unlock key. Account settings remain available. Use your account password or recovery code to open the wallet.';
+      } else if(props.previous && !props.unlocked) {
+        status.value='Verify your credentials against the encrypted previous copy before restoring it.';
+      } else if(refreshingLocked.value && !props.unlocked && localWallet.value) {
+        status.value='Choose to retrieve and verify the latest encrypted server copy of this wallet.';
+      } else if(localWallet.value && !props.unlocked && !recovering.value) {
+        await props.perform('unlock',{auth:auth.value,authority,credential:getCredential(),check,busyOwner});
+        dispose();
+      } else if(!props.unlocked && localWallet.value && recovering.value) {
+        status.value='Enter the private recovery code or required number of shares for this wallet. It will be verified and encrypted locally.';
+      } else if(!props.unlocked) {
+        backups.value=await inspectCloudWallets(authority,auth.value,props.chain);
+        check();
+        selected.value=(recovering.value?backups.value:availableBackups.value)[0]?.scope.WalletID || '';
+        status.value=(recovering.value?backups.value:availableBackups.value).length
+          ? 'Choose the encrypted wallet you want to restore.'
+          : 'No encrypted backups exist on this network.';
+      } else if(localWallet.value) {
+        const record=await props.perform('status',{auth:auth.value,authority,credential:getCredential(),check,busyOwner});
+        check();
+        status.value=record?.deleted?'The server backup has been deleted.'
+          : record?'Server backup revision '+record.revision+'.':'No server backup has been created.';
+      } else status.value='You’re signed in. You can now connect the open wallet to your account.';
+    }catch(failure){clearCredentials();throw failure;}
+    finally{clearAuthMaterial(result);}
+  });
+}
+function clearCredentialsExceptPassword() {
+  const pwd=password.value;
+  clearCredentials();
+  password.value=pwd;
+}
+function offlineUnlock(mapping) {
+  return run(async(check,busyOwner)=>{
+    await props.perform('offline-passkey',{authority:accountClient(),mapping,check,busyOwner});
+    dispose();
+  });
+}
+function action(name) {
+  return run(async(check,busyOwner)=>{
+    const args={auth:auth.value,authority,credential:getCredential(),check,busyOwner,selected:selectedBackup.value,
+      legacyPassword:legacyPassword.value,recoveryCode:recoveryCode.value,
+      confirm:name==='recover-account-server'?confirmRemoteRecovery.value:name==='backup'?confirmBackup.value:name==='delete-backup'?confirmDelete.value:['refresh','restore-current'].includes(name)?confirmRefresh.value:name==='recover-previous'?confirmPrevious.value:name==='change-password'?confirmPasswordChange.value:confirmation.value==='REMOVE',
+      allowUnreadableReplacement:confirmUnreadableReplacement.value,
+      email:email.value,newPassword:newPassword.value,reportProgress:text=>{check();status.value=text;},
+      passkey:label.value,removeCredentialId:removeCredentialId.value};
+    legacyPassword.value=recoveryCode.value=newPassword.value=newPasswordConfirmation.value='';
+    try {
+      const result=await props.perform(name,args);
+      check();
+      if(['create','restore','migrate','recover-account','recover-account-server','restore-current','recover-previous'].includes(name)) {
+        dispose();
+      } else {
+        status.value=name==='backup'? 'Encrypted backup verified (revision '+result+').'
+          :name==='delete-backup'?'Server backup deleted. Your local wallet remains available.':String(result);
+        // Credential management and remote mutation require a fresh login
+        // for the next action, particularly after credential registration.
+        clearCredentials();
+      }
+    }catch(failure){clearCredentials();throw failure;}
+  });
+}
+async function switchAccount() {
+  await run(async(check)=>{
+    clearCredentials();
+    selected.value='';backups.value=[];
+    await accountClient().logout();
+    check();
+    expanded.value=localWallet.value;
+    status.value='Signed out of the Lotus account in this browser.';
+    emit('signout');
+  });
+}
+function toggleRefreshLocked() {
+  dispose();
+  refreshingLocked.value=!refreshingLocked.value;
+  recovering.value=false;
+  error.value=status.value='';
+}
+function toggleRecovery() {
+  dispose();
+  recovering.value=!recovering.value;
+  refreshingLocked.value=false;
+  error.value=status.value='';
+}
+async function checkAccountIdentity() {
+  const actual=await accountClient().account();
+  if(!auth.value||actual.accountId!==auth.value.accountId||actual.credentialEpoch!==auth.value.credentialEpoch)throw new Error('Account credentials changed. Sign in again.');
+}
+function refreshSecuritySettings() {
+  return run(async(check)=>{
+    await checkAccountIdentity();
+    const [passkeys,sessions]=await Promise.all([accountClient().listPasskeys(),accountClient().listSessions()]);
+    check();
+    accountPasskeys.value=passkeys;
+    accountSessions.value=sessions;
+    accountSettingsLoaded.value=true;
+    confirmSecurityChange.value=false;
+  });
+}
+function changeSecuritySettings(action) {
+  return run(async(check)=>{
+    if(!confirmSecurityChange.value)throw new Error('Confirm the account security change first.');
+    await checkAccountIdentity();
+    if(action==='session') {
+      if(!accountSessions.value.some(row=>row.sessionId===selectedSession.value))throw new Error('Choose a current account session.');
+      const result=await accountClient().revokeSession(selectedSession.value);
+      check();
+      if(result.status!==true)throw new Error('Session revocation could not be verified.');
+      status.value='Account session revoked.';
+      clearCredentials();
+      if(result.current)emit('signout');
+    } else if(action==='passkey') {
+      if(!accountPasskeys.value.some(row=>row.credentialId===selectedCredential.value))throw new Error('Choose an account passkey.');
+      await accountClient().removePasskey(selectedCredential.value);
+      check();
+      status.value='Account passkey removed. Previously copied local wallet material cannot be erased remotely. Sign in again to manage the local wrapper and backup.';
+      clearCredentials();
+    }
+  });
+}
+function enrollAccountPasskey() {
+  return run(async(check)=>{
+    await checkAccountIdentity();
+    const created=await accountClient().registerPasskey(label.value||'Vase account');
+    try {
+      check();
+      if(created.accountId!==auth.value.accountId)throw new Error('The account changed during passkey enrollment.');
+      status.value='Account passkey enrolled. It does not yet unlock this wallet; unlock your wallet and enroll a compatible wallet wrapper if desired.';
+      clearCredentials();
+    }finally{clearAuthMaterial(created);}
+  });
+}
+function cancel() {
+  if(pending.value)return;
+  dispose();
+  expanded.value=localWallet.value;
+  status.value='';
+}
+watch(()=>props.unlocked,()=>dispose());
+onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
+</script>
+<template>
+  <section class="wallet-setting account-wallet-panel" aria-labelledby="lotus-account-heading">
+    <h2 id="lotus-account-heading">Lotus account and wallet backups</h2>
+    <p>Recover the wallet on another device with an encrypted account backup. Your encryption keys stay on your device. A paid membership is not required.</p>
+    <button v-if="!expanded" type="button" data-testid="lotus-account-open" class="secondary" :disabled="busy"
+      @click="expanded=true;error='';status=''">Use Lotus account</button>
+    <template v-else>
+      <p v-if="record" data-testid="lotus-wallet-record">This wallet is connected to a Lotus account. Local revision: {{ record.revision }}.</p>
+      <form v-if="!auth" @submit.prevent="authenticate('password')" autocomplete="on">
+        <label for="lotus-wallet-email">Lotus account email</label>
+        <input id="lotus-wallet-email" v-model="email" name="username" type="email" required autocomplete="username" :disabled="pending||busy">
+        <label for="lotus-wallet-account-password">Lotus account password</label>
+        <input id="lotus-wallet-account-password" v-model="password" name="password" type="password" required autocomplete="current-password" :disabled="pending||busy">
+        <div class="actions">
+          <button type="submit" data-testid="lotus-account-sign-in" :disabled="pending||busy">Sign in to Lotus</button>
+          <button v-if="canPasskey" type="button" class="secondary" :disabled="pending||busy" data-testid="lotus-wallet-passkey-unlock" @click="authenticate('passkey')">Sign in with passkey</button>
+        </div>
+        <details v-if="!record">
+          <summary>Upgrade an existing Lotus password account</summary>
+          <p>If your existing account still uses the older password sign-in, deliberately upgrade it here or in Citizens. Only this migration sends the old password to the existing account service; the new password protocol does not.</p>
+          <button type="button" class="secondary" :disabled="pending||busy||!email||!password" @click="authenticate('legacy')">Upgrade old account sign-in</button>
+        </details>
+        <template v-if="!unlocked && record && canPasskey && !previous && !refreshingLocked && !recovering && record.passkeyCredentials.length">
+          <p class="small muted">Use a locally enrolled wallet passkey without signing in to Lotus. This only opens the encrypted local key and cannot authorize account backup actions.</p>
+          <button v-for="(mapping,index) in record.passkeyCredentials" :key="mapping.credentialId" type="button" class="secondary"
+            :disabled="pending||busy" @click="offlineUnlock(mapping)">Unlock locally with passkey {{index+1}}</button>
+        </template>
+        <p class="small muted">New to Lotus? <a href="https://lotus.net/citizens/" target="_blank" rel="noopener noreferrer">Create or manage your free Lotus account</a>. An account password reset by itself cannot recover your wallet.</p>
+      </form>
+      <template v-if="auth && !pending">
+        <template v-if="walletKeyAvailable&&previous&&!unlocked">
+          <p role="alert">The active wallet record cannot be read or is missing. Your previous encrypted copy has not been replaced. This explicitly restores that older local copy, not necessarily the latest backup. If its old credential is no longer available, keep this encrypted copy and use a clean device or browser with your private recovery code.</p>
+          <label class="backup-consent"><input v-model="confirmPrevious" type="checkbox"> I want to restore the verified previous encrypted local copy.</label>
+          <button type="button" data-testid="lotus-wallet-recover-previous" :disabled="busy||!confirmPrevious" @click="action('recover-previous')">Restore previous encrypted local copy</button>
+        </template>
+        <template v-if="walletKeyAvailable&&refreshingLocked&&!unlocked&&!previous">
+          <p>The latest encrypted server copy must belong to this same wallet and unlock with your current credential. A failed verification will not replace the local wallet.</p>
+          <label class="backup-consent"><input v-model="confirmRefresh" type="checkbox"> Retrieve the verified latest backup of this wallet.</label>
+          <button type="button" data-testid="lotus-wallet-restore-current" :disabled="busy||!confirmRefresh" @click="action('restore-current')">Refresh local wallet from server backup</button>
+        </template>
+        <template v-if="walletKeyAvailable && !unlocked && !record && !recovering">
+          <template v-if="availableBackups.length">
+            <label for="lotus-restore-selection">Encrypted wallet to restore</label>
+            <select id="lotus-restore-selection" v-model="selected">
+              <option v-for="item in availableBackups" :key="item.scope.WalletID" :value="item.scope.WalletID">Wallet {{ item.scope.WalletID.slice(0,8) }} · revision {{ item.revision }}</option>
+            </select>
+            <button type="button" data-testid="lotus-wallet-restore" :disabled="!selectedBackup||busy" @click="action('restore')">Restore encrypted backup</button>
+          </template>
+          <button v-else-if="freshPassword && !legacy" type="button" data-testid="lotus-wallet-create" :disabled="busy"
+            @click="action('create')">Create account wallet</button>
+        </template>
+        <template v-if="walletKeyAvailable && !unlocked && recovering && freshPassword && !previous">
+          <template v-if="!record && backups.length">
+            <label for="lotus-recover-selection">Wallet to recover</label>
+            <select id="lotus-recover-selection" v-model="selected">
+              <option v-for="item in backups" :key="item.scope.WalletID" :value="item.scope.WalletID">Wallet {{ item.scope.WalletID.slice(0,8) }} · revision {{ item.revision }}{{item.deleted?' · deleted backup':''}}</option>
+            </select>
+          </template>
+          <p>Your recovery code or shares are never sent to the account service. Recovery preserves the encrypted prior record, and does not replace an unrelated wallet.</p>
+          <label for="lotus-private-recovery-code">Vase recovery code</label>
+          <textarea id="lotus-private-recovery-code" v-model="recoveryCode" rows="3" maxlength="1629" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+          <button type="button" data-testid="lotus-wallet-recover" :disabled="busy||!recoveryCode||(!record&&!selectedBackup)" @click="action('recover-account')">Recover account wallet from code</button>
+          <p class="small muted">This first option recovers locally without changing your server backup. After an account reset, a newer encrypted server copy may still need updating with your new credential.</p>
+          <details>
+            <summary>Recover and reconcile the latest server backup</summary>
+            <p>Vase will verify that your recovery code belongs to this exact wallet, read the latest server revision and retain readable previous encrypted copies before updating the backup. A previously deleted backup stays deleted unless you later opt in again.</p>
+            <label class="backup-consent"><input v-model="confirmRemoteRecovery" type="checkbox"> I choose to update this wallet’s existing encrypted server backup using my verified recovery code.</label>
+            <label class="backup-consent"><input v-model="confirmUnreadableReplacement" type="checkbox" :disabled="!confirmRemoteRecovery"> If the exact server backup cannot be read, I also confirm deleting that unreadable encrypted record and recreating it only after local recovery succeeds.</label>
+            <p class="small muted">Deletion is not a retry: the unreadable encrypted server copy may be lost permanently. Leave this unchecked to keep it unchanged and try again later.</p>
+            <button type="button" data-testid="lotus-wallet-recover-server" :disabled="busy||!confirmRemoteRecovery||!recoveryCode||(!record&&!selectedBackup)" @click="action('recover-account-server')">Recover and update encrypted server backup</button>
+          </details>
+        </template>
+        <template v-if="walletKeyAvailable && unlocked && !record && freshPassword">
+          <p>Connect this already-unlocked wallet to your Lotus account without changing its keys. Your existing wallet password is required.</p>
+          <label for="lotus-existing-wallet-password">Existing wallet password</label>
+          <input id="lotus-existing-wallet-password" v-model="legacyPassword" type="password" autocomplete="off">
+          <button type="button" :disabled="busy||!legacyPassword" data-testid="lotus-wallet-migrate" @click="action('migrate')">Connect existing wallet</button>
+        </template>
+        <template v-if="walletKeyAvailable && unlocked && record">
+          <label class="backup-consent"><input v-model="confirmBackup" type="checkbox"> I choose to upload this encrypted backup to my Lotus account.</label>
+          <button type="button" data-testid="lotus-wallet-backup" :disabled="busy||!confirmBackup" @click="action('backup')">Back up to Lotus account</button>
+          <details v-if="freshPassword">
+            <summary>Change Lotus account password safely</summary>
+            <p>Your next password will receive a verified wallet wrapper before activation. If an existing server backup is present, its updated encrypted copy is also verified before changing the credential.</p>
+            <label for="lotus-new-password">New account password</label>
+            <input id="lotus-new-password" v-model="newPassword" type="password" minlength="12" autocomplete="new-password">
+            <label for="lotus-confirm-new-password">Confirm new account password</label>
+            <input id="lotus-confirm-new-password" v-model="newPasswordConfirmation" type="password" autocomplete="new-password">
+            <label class="backup-consent"><input v-model="confirmPasswordChange" type="checkbox"> I have saved my private recovery code and want to change my account password.</label>
+            <button type="button" data-testid="lotus-wallet-password-change" :disabled="busy||!confirmPasswordChange||newPassword.length<12||newPassword!==newPasswordConfirmation" @click="action('change-password')">Change account password and preserve wallet</button>
+          </details>
+          <template v-if="canPasskey">
+            <label for="lotus-wallet-passkey-label">Passkey label (optional)</label>
+            <input id="lotus-wallet-passkey-label" v-model="label" maxlength="60" autocomplete="off">
+            <button type="button" data-testid="lotus-wallet-passkey-enroll" :disabled="busy" @click="action('enroll-passkey')">Enroll a passkey</button>
+            <p class="small muted">A passkey can unlock this wallet only when it supports the required encryption capability. Other passkeys can still sign in to your account.</p>
+          </template>
+          <details v-if="localWraps.length">
+            <summary>Remove a local wallet passkey</summary>
+            <label for="lotus-remove-wrap">Passkey wrapper</label>
+            <select id="lotus-remove-wrap" v-model="removeCredentialId">
+              <option v-for="wrap in localWraps" :key="wrap.CredentialID" :value="wrap.CredentialID">Passkey {{ wrap.CredentialID.slice(0,8) }}</option>
+            </select>
+            <p>Removing a wrapper does not remove copies already saved on other devices. Manage the account credential separately.</p>
+            <label>Type REMOVE to confirm<input v-model="confirmation" autocomplete="off"></label>
+            <button type="button" class="secondary" :disabled="busy||!removeCredentialId||confirmation!=='REMOVE'" @click="action('remove-passkey')">Remove wallet wrapper</button>
+          </details>
+          <details v-if="record.revision>0&&!record.deleted">
+            <summary>Refresh encrypted backup from server</summary>
+            <p>If another device updated the backup, you can explicitly retrieve its verified copy. This replaces the local wrapper manifest, not your wallet keys.</p>
+            <label class="backup-consent"><input v-model="confirmRefresh" type="checkbox"> Replace this local envelope with the newer verified server copy.</label>
+            <button type="button" class="secondary" :disabled="busy||!confirmRefresh" @click="action('refresh')">Retrieve latest verified copy</button>
+          </details>
+          <details v-if="record.revision>0 && !record.deleted">
+            <summary>Delete server backup</summary>
+            <p>This cannot erase your wallet keys or blockchain history. Keep your private recovery code; another device may already have copied the backup.</p>
+            <label class="backup-consent"><input v-model="confirmDelete" type="checkbox"> I understand and want to delete my encrypted server backup.</label>
+            <button type="button" class="danger" data-testid="lotus-wallet-delete" :disabled="busy||!confirmDelete" @click="action('delete-backup')">Delete encrypted server backup</button>
+          </details>
+        </template>
+        <details>
+          <summary>Account security and device sessions</summary>
+          <p>Account sessions determine who can use the backup service. Revoking a session does not erase an already-decrypted wallet or a local passkey wrapper. Changes require recent authentication.</p>
+          <button type="button" class="secondary" :disabled="busy" data-testid="lotus-account-security-list" @click="refreshSecuritySettings">List account devices and passkeys</button>
+          <template v-if="accountSettingsLoaded">
+            <label for="lotus-session-select">Active session</label>
+            <select id="lotus-session-select" v-model="selectedSession">
+              <option v-for="session in accountSessions" :key="session.sessionId" :value="session.sessionId">
+                {{session.current ? 'This browser' : 'Other session'}} · signed in {{ session.authenticatedAt }} · expires {{session.expiresAt}}
+              </option>
+            </select>
+            <label for="lotus-passkey-select">Account passkey</label>
+            <select id="lotus-passkey-select" v-model="selectedCredential">
+              <option v-for="key in accountPasskeys" :key="key.credentialId" :value="key.credentialId">{{key.label||'Passkey'}} · {{key.credentialId.slice(0,8)}}</option>
+            </select>
+            <label class="backup-consent"><input v-model="confirmSecurityChange" type="checkbox"> I confirm revoking the selected session or removing the selected passkey.</label>
+            <div class="actions">
+              <button type="button" class="secondary" :disabled="busy||!selectedSession||!confirmSecurityChange" @click="changeSecuritySettings('session')">Revoke selected session</button>
+              <button type="button" class="secondary" :disabled="busy||!selectedCredential||!confirmSecurityChange" @click="changeSecuritySettings('passkey')">Remove selected account passkey</button>
+            </div>
+          </template>
+          <template v-if="canPasskey && (!unlocked || !record || !walletKeyAvailable)">
+            <label for="lotus-account-passkey-label">Account passkey label</label>
+            <input id="lotus-account-passkey-label" v-model="label" maxlength="60" autocomplete="off">
+            <button type="button" :disabled="busy" @click="enrollAccountPasskey">Enroll a sign-in passkey</button>
+          </template>
+          <p><a href="https://lotus.net/citizens/" target="_blank" rel="noopener noreferrer">Manage email verification, account recovery and other Lotus account settings</a></p>
+        </details>
+      </template>
+      <p v-if="pending" role="status">Checking account and wallet…</p>
+      <p v-if="status" role="status" data-testid="lotus-wallet-status">{{status}}</p>
+      <p v-if="error" role="alert" class="error">{{error}}</p>
+      <div class="actions">
+        <button v-if="!unlocked&&record&&!previous" type="button" class="text-button" :disabled="pending||busy" @click="toggleRefreshLocked">{{ refreshingLocked ? 'Return to normal unlock' : 'Use latest account backup to unlock' }}</button>
+        <button v-if="!unlocked&&!previous" type="button" class="text-button" :disabled="pending||busy" @click="toggleRecovery">{{ recovering ? 'Return to normal unlock' : 'Recover with Codex32 code after account reset' }}</button>
+        <button v-if="expanded&&!record" type="button" class="secondary" :disabled="pending||busy" @click="cancel">Close account options</button>
+        <button v-if="auth" type="button" class="secondary" :disabled="pending||busy" @click="clearCredentials">Authenticate again</button>
+        <button type="button" class="text-button" :disabled="pending||busy" @click="switchAccount">Sign out of Lotus account</button>
+      </div>
+    </template>
+  </section>
+</template>
+<style scoped>
+.account-wallet-panel {display:grid; gap:.75rem;}
+.account-wallet-panel form,.account-wallet-panel details {display:grid;gap:.6rem}
+.account-wallet-panel input:not([type=checkbox]),.account-wallet-panel select {width:100%;max-width:100%;box-sizing:border-box}
+.backup-consent {display:flex;align-items:start;gap:.5rem}
+.backup-consent input {flex:none}
+.account-wallet-panel a {overflow-wrap:anywhere}
+</style>

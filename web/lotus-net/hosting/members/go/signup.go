@@ -40,14 +40,18 @@ var (
 )
 
 type signup struct {
-	pool             *pgxpool.Pool
-	origin           *url.URL
-	listen           string
-	outbox           *os.Root
-	edge             *hostedEdge
-	hashes           chan struct{}
-	canLinkWallet    bool
-	testFundsEnabled bool
+	pool              *pgxpool.Pool
+	origin            *url.URL
+	walletOrigin      *url.URL
+	passkeyRPID       string
+	listen            string
+	outbox            *os.Root
+	edge              *hostedEdge
+	hashes            chan struct{}
+	canLinkWallet     bool
+	testFundsEnabled  bool
+	sharedAuthEnabled bool
+	authorityConfig   *sharedAuthConfig
 }
 
 func openSignup(databaseConfig *pgxpool.Config, listen, browserOrigin, outboxPath string) (*signup, error) {
@@ -56,9 +60,8 @@ func openSignup(databaseConfig *pgxpool.Config, listen, browserOrigin, outboxPat
 		return nil, errors.New("Citizens signup requires an explicit 127.0.0.1 HTTP listener")
 	}
 	origin, err := url.Parse(browserOrigin)
-	if err != nil || origin.Scheme != "http" || origin.Hostname() != "127.0.0.1" ||
-		!validPort(origin.Port()) || browserOrigin != "http://"+origin.Host {
-		return nil, errors.New("Citizens signup requires an HTTP origin on 127.0.0.1 with an explicit port")
+	if err != nil || !validLocalBrowserOrigin(origin, browserOrigin) {
+		return nil, errors.New("Citizens signup requires a qualified local browser origin with an explicit port")
 	}
 	origin.Host = canonicalHTTPHost(origin)
 	connection := databaseConfig.ConnConfig
@@ -113,9 +116,15 @@ func (s *signup) protect(method string, next http.HandlerFunc) http.HandlerFunc 
 			return
 		}
 		origins := r.Header.Values("Origin")
-		originMatches := len(origins) == 1 && origins[0] == s.origin.String()
+		originMatches := len(origins) == 1 && (origins[0] == s.origin.String() || (s.walletOrigin != nil && origins[0] == s.walletOrigin.String()))
+		if len(origins) == 1 && origins[0] != s.origin.String() && !strings.HasPrefix(r.URL.Path, "/api/auth/") {
+			originMatches = false
+		}
+		if s.edge != nil && len(origins) == 1 {
+			originMatches = origins[0] == s.edge.browserOrigin.String() || (s.edge.walletOrigin != nil && origins[0] == s.edge.walletOrigin.String() && strings.HasPrefix(r.URL.Path, "/api/auth/"))
+		}
 		contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		hostAllowed := r.Host == s.origin.Host || r.Host == s.listen
+		hostAllowed := r.Host == s.origin.Host || r.Host == s.listen || (s.walletOrigin != nil && r.Host == s.walletOrigin.Host)
 		if s.edge != nil {
 			_, hostAllowed = s.edge.authorize(r)
 		}
@@ -330,4 +339,20 @@ func authJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+func validLocalBrowserOrigin(origin *url.URL, raw string) bool {
+	return origin != nil && validPort(origin.Port()) && raw == origin.Scheme+"://"+origin.Host &&
+		((origin.Scheme == "http" && origin.Hostname() == "127.0.0.1") || (origin.Scheme == "https" && origin.Hostname() == "localhost"))
+}
+func (s *signup) configureLocalWalletOrigin(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || !validLocalBrowserOrigin(u, raw) || u.Scheme != "https" || u.Host == s.origin.Host {
+		return errors.New("qualified local wallet origin required")
+	}
+	s.walletOrigin = u
+	return nil
 }

@@ -1,5 +1,6 @@
 const DEFAULT_SITE_ORIGIN = 'https://lotus.net'
 const SESSION_COOKIE_NAME = '__Host-lotus.citizens_session'
+const PASSKEY_COOKIE_NAME = '__Host-lotus.passkey_ceremony'
 const EDGE_SECRET_HEADER = 'X-Lotus-Citizens-Edge'
 const CLIENT_IP_HEADER = 'X-Lotus-Client-Ip'
 
@@ -19,6 +20,23 @@ const ALLOWED_NO_QUERY_ROUTES = new Set([
   'POST /api/auth/request-password-reset',
   'POST /api/auth/reset-password',
   'POST /api/auth/sign-out',
+  'GET /api/auth/account',
+  'GET /api/auth/sessions',
+  'POST /api/auth/sessions/revoke',
+  'POST /api/auth/email-change/start',
+  'POST /api/auth/email-change/finish',
+  'POST /api/auth/opaque/login/start',
+  'POST /api/auth/opaque/login/finish',
+  'POST /api/auth/opaque/register/start',
+  'POST /api/auth/opaque/register/finish',
+  'POST /api/auth/opaque/register/cancel',
+  'POST /api/auth/passkey/register/begin',
+  'POST /api/auth/passkey/register/finish',
+  'POST /api/auth/passkey/login/begin',
+  'POST /api/auth/passkey/login/finish',
+  'GET /api/auth/passkey/list',
+  'POST /api/auth/passkey/remove',
+  'POST /api/auth/vase-assertion',
 
   // Member profile, wallet link, test funds & distribution
   'GET /api/member',
@@ -129,6 +147,27 @@ function extractSessionCookie(cookieHeader) {
   return null
 }
 
+function isPasskeyRoute(matched) {
+  return /^POST \/api\/auth\/passkey\/(?:login|register)\/(?:begin|finish)$/.test(matched.route)
+}
+function extractPasskeyCookie(cookieHeader) {
+  if (!cookieHeader) return { value: null }
+  const prefix = PASSKEY_COOKIE_NAME + '='
+  const matches = cookieHeader.split(';').map(part => part.trim()).filter(part => part.startsWith(prefix))
+  if (!matches.length) return { value: null }
+  if (matches.length !== 1 || !/^[A-Za-z0-9_-]{43}$/.test(matches[0].slice(prefix.length))) return { invalid: true }
+  return { value: matches[0] }
+}
+function isValidPasskeySetCookie(headerValue) {
+  const fields = headerValue.split(';').map(part => part.trim())
+  const prefix = PASSKEY_COOKIE_NAME + '='
+  if (fields.length < 5 || !fields[0].startsWith(prefix) || !/^[A-Za-z0-9_-]{43}$/.test(fields[0].slice(prefix.length))) return false
+  const normalized = fields.slice(1).map(field => field.toLowerCase())
+  // Only one exact, short-lived, host-only cookie may pass from the authority.
+  const required = ['path=/', 'secure', 'httponly', 'samesite=strict', 'max-age=300']
+  return normalized.length === required.length && required.every(field => normalized.includes(field))
+}
+
 function isValidSessionSetCookie(headerValue) {
   const prefix = `${SESSION_COOKIE_NAME}=`
   if (!headerValue.startsWith(prefix)) return false
@@ -237,10 +276,10 @@ function buildUpstreamHeaders(request, env, matched, clientIp) {
     if (value) headers.set(name, value)
   }
 
-  const sessionCookie = extractSessionCookie(request.headers.get('cookie'))
-  if (sessionCookie) {
-    headers.set('cookie', sessionCookie)
-  }
+  const cookies = [extractSessionCookie(request.headers.get('cookie'))]
+  if (isPasskeyRoute(matched)) cookies.push(extractPasskeyCookie(request.headers.get('cookie')).value)
+  const forwarded = cookies.filter(Boolean).join('; ')
+  if (forwarded) headers.set('cookie', forwarded)
 
   const scopeHeader = SCOPE_HEADER_BY_ROUTE.get(matched.route)
   if (scopeHeader) {
@@ -292,7 +331,7 @@ function buildApiResponse(upstream, requestUrl, siteOrigin, matched) {
 
   if (matched.kind === 'browser') {
     for (const cookie of getSetCookies(upstream.headers)) {
-      if (isValidSessionSetCookie(cookie)) {
+      if (isValidSessionSetCookie(cookie) || (isPasskeyRoute(matched) && isValidPasskeySetCookie(cookie))) {
         headers.append('set-cookie', cookie)
       }
     }
@@ -384,6 +423,7 @@ export default {
     }
 
     if (matched.kind === 'browser') {
+      if (isPasskeyRoute(matched) && extractPasskeyCookie(request.headers.get('cookie')).invalid) return jsonError(403, 'Invalid passkey ceremony cookie.')
       const origin = request.headers.get('origin')
       if (request.method !== 'GET') {
         if (origin !== siteOrigin || mediaType(request.headers.get('content-type')) !== 'application/json') {

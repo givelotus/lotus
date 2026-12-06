@@ -28,6 +28,7 @@ const props = defineProps({
   seed: { type: Uint8Array, required: true },
   checkpoint: { type: String, default: '' },
   paymentRequest: { type: Object, default: null },
+  externalBusy: { type: Boolean, default: false },
 });
 const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request']);
 const citizensTestXpiUrl = 'https://lotus.net/citizens/#member-mining-heading';
@@ -81,6 +82,8 @@ const chainBusy = computed(() => busy.value || syncing.value);
 let wallet;
 let cacheIdentity;
 let mounted = true;
+let didMount = false;
+let initialSyncStarted = false;
 let paymentRequestConsumed = false;
 
 const normalizedRecipient = computed(() => recipient.value.trim().toLowerCase());
@@ -235,6 +238,7 @@ const statusText = {
 };
 
 async function show(next) {
+  if(props.externalBusy)return;
   if (screen.value === 'settings') emit('leave-settings');
   error.value = '';
   copyStatus.value = '';
@@ -246,7 +250,7 @@ async function show(next) {
 }
 
 async function update(action) {
-  if (chainBusy.value || !mounted) return;
+  if (chainBusy.value || props.externalBusy || !mounted) return;
   busy.value = true;
   error.value = '';
   emit('busy-change', true);
@@ -265,7 +269,8 @@ async function update(action) {
 }
 
 async function sync() {
-  if (chainBusy.value || !mounted) return;
+  if (chainBusy.value || props.externalBusy || !mounted) return;
+  initialSyncStarted = true;
   syncing.value = true;
   balanceFresh.value = false;
   error.value = '';
@@ -696,6 +701,11 @@ async function refreshReceipt() {
   await update(() => readReceipt(receipt.value.txid));
 }
 
+function maybeInitialSync() {
+  if (didMount && mounted && !initialSyncStarted && !chainBusy.value && !props.externalBusy) void sync();
+}
+watch([() => props.externalBusy, chainBusy], maybeInitialSync);
+
 async function refreshPriceReference() {
   try {
     const price = await fetchXpiReferencePrice(explorerOrigin);
@@ -704,12 +714,12 @@ async function refreshPriceReference() {
     if (mounted) priceReference.value = null;
   }
 }
-
 onMounted(() => {
+  didMount=true;
   refreshContacts();
   void refreshPriceReference();
   if (screen.value === 'history') title.value?.focus();
-  sync();
+  maybeInitialSync();
 });
 onBeforeUnmount(() => {
   mounted = false;
@@ -776,7 +786,7 @@ onBeforeUnmount(() => {
 
     <section v-else class="panel" :class="{ 'receive-panel': screen === 'receive' }" aria-labelledby="live-heading">
       <header class="toolbar">
-        <button type="button" aria-label="Back to balance" :disabled="busy" @click="home">
+        <button type="button" aria-label="Back to balance" :disabled="busy || externalBusy" @click="home">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M15 18l-6-6 6-6" />
           </svg>

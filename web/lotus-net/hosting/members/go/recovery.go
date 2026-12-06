@@ -134,6 +134,10 @@ func (s *signup) issuePasswordReset(ctx context.Context, email string, cooldown 
 }
 
 func (s *signup) resetPassword(w http.ResponseWriter, r *http.Request) {
+	if s.sharedAuthEnabled {
+		authError(w, http.StatusConflict, "Refresh the account page to finish resetting your password.")
+		return
+	}
 	var body struct {
 		Token       string `json:"token"`
 		NewPassword string `json:"newPassword"`
@@ -227,7 +231,7 @@ func (s *signup) replacePassword(ctx context.Context, accountID pgtype.UUID, dig
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
-			UPDATE citizens.accounts SET password_hash = $2 WHERE id = $1
+			UPDATE citizens.accounts SET password_hash = $2, credential_epoch=credential_epoch+1 WHERE id = $1
 		`, accountID, hash); err != nil {
 			return err
 		}

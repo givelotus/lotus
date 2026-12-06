@@ -2,6 +2,7 @@ import { access, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
 import { checkIdentity, checkpoint, fetchChronik, testnetProfileId } from './lab-node.mjs';
+import { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost } from './shared-account-proxy.mjs';
 import { retryNativeIndexRead } from './loopback-node-fetch.mjs';
 import { MAX_NATIVE_BRANCH_BODY_BYTES, validBranchQuery } from './branch-query.mjs';
 import { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } from '../src/testnet-review-profile.js';
@@ -14,8 +15,11 @@ const hosted = process.env.VITE_VASE_HOSTED_TESTNET === '1';
 if (hosted && !testnetProfileId) throw new Error('Hosted Vase requires a pinned testnet profile.');
 const paymentMarker = hostedPaymentBuildMarker(process.env);
 const output = process.env.VASE_LIVE_OUT_DIR ?? 'dist-live';
-const origin = hosted ? 'https://wallet.lotus.net' : `http://${host}:${port}`;
-const originHost = new URL(origin).host;
+const defaultOrigin = hosted ? 'https://wallet.lotus.net' : `http://${host}:${port}`;
+const accountMarker = sharedAccountBuildMarker(process.env);
+const accountRuntime = await sharedAccountRuntime(process.env, { hosted, paymentMarker, bindHost, port });
+if (Boolean(accountRuntime) !== Boolean(accountMarker)) throw new Error('Shared account bundle and runtime activation must agree.');
+const primaryOrigin = accountRuntime?.mode === 'local' ? accountRuntime.browserOrigin : defaultOrigin;
 const launcherEntry = testnetProfileId ? testnetStatusEntry(testnetProfileId, checkpoint) : null;
 if (testnetProfileId && process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT !== checkpoint) {
   throw new Error('The Vase build and gateway must use the same private testnet checkpoint.');
@@ -47,9 +51,10 @@ async function requestBody(request, maxBytes) {
   return Buffer.concat(chunks, length);
 }
 
-async function gateway(request, response, next) {
+async function gateway(request, response, next, origin, account) {
+  const originHost = new URL(origin).host;
   response.setHeader('content-security-policy',
-    "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'" + (account ? " 'wasm-unsafe-eval'" : "") + "; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   response.setHeader('x-content-type-options', 'nosniff');
   const site = request.headers['sec-fetch-site'];
   const paymentEntry = request.url.split('?', 1)[0] === '/send';
@@ -63,7 +68,7 @@ async function gateway(request, response, next) {
   const enteringWallet = request.method === 'GET' && (request.url === '/' || request.url === '/live.html'
       || request.url === launcherEntry || paymentEntry)
     && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
-  if (request.headers.host !== originHost || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
+  if (!exactRequestHost(request, originHost) || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
     send(response, 403, { error: 'Open Vase at its configured origin.' });
     return;
   }
@@ -129,6 +134,10 @@ async function gateway(request, response, next) {
     send(response, 404, { error: 'This testnet preview serves network status only.' });
     return;
   }
+  if (request.url.startsWith('/api/')) {
+    await proxySharedAccount(request, response, account);
+    return;
+  }
   if (!request.url.startsWith('/chronik/')) {
     next();
     return;
@@ -141,7 +150,8 @@ async function gateway(request, response, next) {
       || /^\/v2\/explorer\/v1\/transactions\/by-id\/[0-9a-f]{64}\?snapshot_token=[0-9a-f]{1,2048}$/.test(path));
   const nativeBranch = /^\/v2\/explorer\/v1\/branches\/(?:outputs|utxos)(?:\?snapshot_token=[0-9a-f]{1,2048})?$/.test(path);
   const query = request.method === 'POST' && (nativeBranch || (!hosted && /^\/v2\/branches\/(?:outputs|utxos)$/.test(path)));
-  const broadcast = request.method === 'POST' && path === '/broadcast-tx';
+  const broadcast = request.method === 'POST' && path === '/broadcast-tx'
+    && allowQualifiedBroadcast(accountRuntime);
   if (!read && !query && !broadcast) {
     send(response, 404, { error: 'Chronik route unavailable in the lab.' });
     return;
@@ -193,22 +203,73 @@ if (hosted) {
   if (paymentMarker ? !html.includes(paymentMarker) : html.includes('name="vase-testnet-payments"')) {
     throw new Error('The Vase bundle and gateway disagree about direct testnet payments.');
   }
+  if (accountMarker ? !html.includes(accountMarker) : html.includes('name="vase-shared-account"')) {
+    throw new Error('The Vase bundle and gateway disagree about shared account activation.');
+  }
 }
 await checkIdentity();
-await preview({
-  // Every live preview serves an existing bundle, including in a read-only image.
-  configFile: false,
-  base: './',
-  build: { outDir: output },
-  appType: 'mpa',
-  preview: { host: bindHost, port, strictPort: true, cors: false, ...(hosted && { allowedHosts: [originHost] }) },
-  plugins: [{
-    name: 'vase-lab-loopback-gateway',
-    configurePreviewServer(server) {
-      server.middlewares.use((request, response, next) => {
-        gateway(request, response, next).catch(() => send(response, 500, { error: 'The local lab failed.' }));
-      });
+async function stageSiteGateway(request, response, next, account) {
+  response.setHeader('x-content-type-options', 'nosniff');
+  response.setHeader('cache-control', 'no-store');
+  response.setHeader('x-robots-tag', 'noindex, nofollow');
+  if (!exactRequestHost(request, 'localhost:18444')
+      || (request.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(request.headers['sec-fetch-site']))) {
+    send(response, 403, { error: 'Open the private Citizens qualification site at its configured origin.' });
+    return;
+  }
+  if (request.url.startsWith('/api/')) {
+    // Exact stage-only member projection and account routes; no wallet backup
+    // or introspection authority exposed from the Citizens qualification site.
+    if (request.url.startsWith('/api/v1/')) {
+      send(response, 404, { error: 'Private qualification route unavailable.' });
+      return;
+    }
+    await proxySharedAccount(request, response, account);
+    return;
+  }
+  if (!['GET', 'HEAD'].includes(request.method) || request.url.startsWith('/chronik/')) {
+    send(response, 404, { error: 'Private qualification route unavailable.' });
+    return;
+  }
+  next();
+}
+
+async function startPreview(origin, listenPort, tls, account, stageSite = false) {
+  await preview({
+    // Every live preview serves an existing bundle, including in a read-only image.
+    configFile: false,
+    base: './',
+    build: { outDir: stageSite ? 'account-site' : output },
+    appType: 'mpa',
+    preview: {
+      host: bindHost, port: listenPort, strictPort: true, cors: false,
+      ...(hosted && { allowedHosts: [new URL(origin).hostname] }),
+      ...(tls && { https: tls }),
     },
-  }],
-});
-console.log(`Vase ${testnetProfileId ? 'testnet status' : 'live regtest lab'} on ${origin}/live.html`);
+    plugins: [{
+      name: 'vase-lab-loopback-gateway',
+      configurePreviewServer(server) {
+        server.middlewares.use((request, response, next) => {
+          const handle = stageSite ? stageSiteGateway(request, response, next, account)
+            : gateway(request, response, next, origin, account);
+          handle.catch(() => {
+            if (!response.headersSent) send(response, 500, { error: 'The local lab failed.' });
+          });
+        });
+      },
+    }],
+  });
+  console.log(`Vase ${testnetProfileId ? 'testnet status' : 'live regtest lab'} on ${origin}/live.html`);
+}
+await startPreview(primaryOrigin, port, accountRuntime?.mode === 'local' ? accountRuntime.tls : undefined,
+  accountRuntime?.mode === 'stage' ? null : accountRuntime);
+if (accountRuntime?.mode === 'stage') {
+  // Preserve the existing candidate's private HTTP readiness and smoke test.
+  // Only the separate, private TLS listener offers the account endpoints.
+  await startPreview(accountRuntime.browserOrigin, accountRuntime.stagePort, accountRuntime.tls, accountRuntime);
+  // The exact static Pages artifact is bundled as stage-only qualification
+  // assets; the production listener never serves this directory.
+  await access(resolve('account-site', 'citizens', 'index.html'));
+  await startPreview('https://localhost:18444', accountRuntime.stageSitePort, accountRuntime.tls,
+    { ...accountRuntime, browserOrigin: 'https://localhost:18444', site: true }, true);
+}

@@ -29,6 +29,8 @@ const (
 // Config configures the Vase HTTP router.
 type Config struct {
 	Store        storage.HandleStore
+	Backup       *BackupService
+	BackupOnly   bool
 	Now          func() time.Time
 	MaxClockSkew time.Duration
 	MaxBodyBytes int64
@@ -199,8 +201,13 @@ func NewRouter(cfg Config) http.Handler {
 		writeJSON(w, http.StatusOK, rec)
 	})
 
-	mux.Handle("GET /v1/handles/{handle}", limiter.Middleware(getHandler))
-	mux.Handle("PUT /v1/handles/{handle}", limiter.Middleware(putHandler))
+	if !cfg.BackupOnly {
+		mux.Handle("GET /v1/handles/{handle}", limiter.Middleware(getHandler))
+		mux.Handle("PUT /v1/handles/{handle}", limiter.Middleware(putHandler))
+	}
+	if cfg.Backup != nil {
+		cfg.Backup.register(mux)
+	}
 
 	return recoverMiddleware(mux)
 }

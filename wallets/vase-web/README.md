@@ -12,9 +12,31 @@ npm run build
 npm run preview
 ```
 
-The build compiles `@frank/nakamoto` from Frank commit `dbe36fcf0496a24024f34b448fad81bf512e08b6` and verifies package tree `fbe2290a6f6f24b2e13335c3d98d86e673b22dc2`. The live build and recovery tests also read their wallet, chain, and Codex32 sources from that commit. It matches the Frank source recorded on Vase release image `sha256:b53709ad056bcdd2a51e4c863d4745a979bf74b4d90a7f2ada717ae8ed179fa2`.
+The build compiles the exact `@frank/nakamoto` sources from Frank commit `dbe36fcf0496a24024f34b448fad81bf512e08b6` with package tree `fbe2290a6f6f24b2e13335c3d98d86e673b22dc2`. This is the commit recorded by immutable Vase release image `sha256:b53709ad056bcdd2a51e4c863d4745a979bf74b4d90a7f2ada717ae8ed179fa2` and already reviewed by Lotus commits `f719fe8aac83fef1d65583cb42fa87f808c550c1` and `11cce07fd81c9dcdb811c95a70e9388dd36c2b70`. The prepare script checks the full set of imported live source objects in addition to the SDK tree. A sibling Frank checkout can supply those Git objects even if its working branch is older. Alternatively, set `VASE_NAKAMOTO_REPO` to an available checkout with the pinned commit. Do not substitute a different Frank commit merely because its Nakamoto tree matches; the live wallet and chain trees can differ. A clean CI build requires the exact Frank commit to be available through an authorized, reproducible source. The wallet lockfile pins TypeScript and the SDK's Noble Curve and Hash dependencies. Generated SDK files stay in `node_modules` and SDK license notices ship with both artifacts.
 
-Use a sibling Frank checkout containing the pinned commit or set `VASE_NAKAMOTO_REPO` to a checkout provisioned with the release source. The active branch in that checkout can be different from the pinned commit. The wallet lockfile pins TypeScript and the SDK's Noble Curve and Hash dependencies. Generated SDK files stay in `node_modules` and SDK license notices ship with both artifacts.
+The private build-source archive is an alternative to fetching a full Frank
+repository. Generate it from the retained, reviewed source commit and its seven
+consumed paths (no additional repository history or code):
+
+```sh
+git -C /path/to/frank archive --format=tar \
+  dbe36fcf0496a24024f34b448fad81bf512e08b6 \
+  packages/nakamoto docs/protocol/chains/v1.json packages/contracts/deployments \
+  packages/codex32/src packages/wallet/chain packages/wallet/lotus-v2 \
+  packages/wallet/wallet-failure.ts > /private/path/vase-source.tar
+```
+
+The exact raw tar is 4,812,800 bytes with SHA-256
+`cf3edcca047c8cf21e38753108eb26ed324037c7a46e4000131eb07fdc868c2f`.
+Its Git archive PAX header names the pinned commit. Keep the artifact in an
+approved private build-source store, verify the immutable object version on
+download, then expose it as a read-only file via
+`VASE_NAKAMOTO_ARCHIVE=/private/path/vase-source.tar`. This is intentionally not
+a public branch or a handwritten marker. The preparation script independently
+checks the byte length, SHA-256, commit ID, allowed paths and entry types before
+extraction, then checks each imported Git tree/blob against the retained source
+pins. An explicit archive input is revalidated even if a prepared cache exists.
+Only use one source input (`VASE_NAKAMOTO_ARCHIVE` or `VASE_NAKAMOTO_REPO`).
 
 Open [Vase](http://127.0.0.1:4180/) on the same computer. After the first online load, the app shell is available offline. Use Chromium's install action to open it as a standalone window. The service worker caches only the app shell and assets, and the merchant remains online-only.
 
