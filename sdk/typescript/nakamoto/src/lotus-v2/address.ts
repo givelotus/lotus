@@ -4,16 +4,19 @@
 // alphabet and 40-bit BCH generator, no prefix expansion, no final xor, and a
 // per-network checksum constant. Type 0 carries an explicit branch root; type 1
 // carries the BLAKE3 keyhash of an x-only key and expands to the keyhash
-// program. Types 2-31 are rejected.
+// program. Type 2 is a non-spendable payment-code descriptor (scan || spend
+// x-only keys); types 3-31 remain rejected.
 
 import { polymod40 } from '../cashaddr.js'
 import type { LotusV2ChainDescriptor, NetworkKind } from '../chain/types.js'
+import { isSec1PublicKey } from '../keys.js'
 import { lotusV2BranchLeaf } from './hash.js'
 import { lotusV2KeyhashProgram } from './template.js'
 
 const CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
 const BODY_SYMBOLS = 61
 const PAYLOAD_SYMBOLS = 52
+const PAYMENT_CODE_SYMBOLS = 103
 
 /**
  * Every prefix addresses.md assigns, with its checksum constant. Used only to
@@ -51,6 +54,7 @@ export type LotusV2AddressErrorCode =
   | 'nonzero-padding'
   | 'wrong-network'
   | 'network-not-defined'
+  | 'invalid-payment-code-key'
 
 export interface LotusV2AddressError {
   readonly code: LotusV2AddressErrorCode
@@ -62,7 +66,7 @@ export type LotusV2AddressResult<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: LotusV2AddressError }
 
-/** What a payer locks coins to: always a single branch root, path `[[0]]`. */
+/** Decoded address contents; selector 2 is a non-spendable payment-code descriptor. */
 export type LotusV2Destination =
   | { readonly type: 0; readonly root: Uint8Array }
   | {
@@ -70,6 +74,11 @@ export type LotusV2Destination =
       readonly keyhash: Uint8Array
       readonly program: Uint8Array
       readonly root: Uint8Array
+    }
+  | {
+      readonly type: 2
+      readonly scanPublicKey: Uint8Array
+      readonly spendPublicKey: Uint8Array
     }
 
 function fail<T>(
@@ -106,19 +115,31 @@ function checksumConstant(
   return prefix.checksumConstant
 }
 
-/** Encode a type-0 (branch root) or type-1 (keyhash) address on `chain`. */
+/** Encode a type-0/1 spend address or a type-2 payment-code descriptor. */
 export function encodeLotusV2Address(
   chain: LotusV2ChainDescriptor,
-  type: 0 | 1,
+  type: 0 | 1 | 2,
   payload: Uint8Array,
 ): string {
-  if (!chain.address.types.includes(type))
+  if (type !== 2 && !chain.address.types.includes(type))
     throw new RangeError(`address type ${type} is not supported`)
-  if (!(payload instanceof Uint8Array) || payload.length !== 32)
-    throw new RangeError('Lotus v2 address payloads are 32 bytes')
-  let p = bytesToBigint(payload) << 4n
+  const expectedLength = type === 2 ? 64 : 32
+  if (!(payload instanceof Uint8Array) || payload.length !== expectedLength)
+    throw new RangeError(
+      `Lotus address type ${type} payloads are ${expectedLength} bytes`,
+    )
+  if (
+    type === 2 &&
+    (!isSec1PublicKey(Uint8Array.from([2, ...payload.slice(0, 32)])) ||
+      !isSec1PublicKey(Uint8Array.from([2, ...payload.slice(32)])))
+  )
+    throw new RangeError(
+      'payment-code keys must be valid x-only secp256k1 keys',
+    )
+  let p = bytesToBigint(payload) << BigInt(type === 2 ? 3 : 4)
+  const payloadSymbols = type === 2 ? PAYMENT_CODE_SYMBOLS : PAYLOAD_SYMBOLS
   const groups: number[] = []
-  for (let i = 0; i < PAYLOAD_SYMBOLS; i += 1) {
+  for (let i = 0; i < payloadSymbols; i += 1) {
     groups.unshift(Number(p & 31n))
     p >>= 5n
   }
@@ -175,17 +196,38 @@ export function decodeLotusV2Address(
     : undefined
   if (prefix === undefined) return fail('unknown-prefix')
   const body = text.slice(split + 1)
-  if (body.length !== BODY_SYMBOLS) return fail('bad-length')
+  if (
+    body.length !== BODY_SYMBOLS &&
+    body.length !== 1 + PAYMENT_CODE_SYMBOLS + 8
+  )
+    return fail('bad-length')
   const symbols = [...body].map(ch => CHARSET.indexOf(ch))
   if (symbols.some(s => s < 0)) return fail('bad-character')
   if (polymod40(symbols) !== checksumConstant(hrp, prefix, [chain, ...known]))
     return fail('bad-checksum')
   const type = symbols[0]
-  if (type !== 0 && type !== 1) return fail('unknown-version')
-  if (!chain.address.types.includes(type)) return fail('unknown-version')
+  if (type !== 0 && type !== 1 && type !== 2) return fail('unknown-version')
+  if (type !== 2 && !chain.address.types.includes(type))
+    return fail('unknown-version')
+  const paymentCode = type === 2
+  const payloadSymbols = paymentCode ? PAYMENT_CODE_SYMBOLS : PAYLOAD_SYMBOLS
+  if (body.length !== 1 + payloadSymbols + 8) return fail('bad-length')
   let p = 0n
-  for (const s of symbols.slice(1, 1 + PAYLOAD_SYMBOLS)) p = p * 32n + BigInt(s)
-  if ((p & 15n) !== 0n) return fail('nonzero-padding')
+  for (const s of symbols.slice(1, 1 + payloadSymbols)) p = p * 32n + BigInt(s)
+  const paddingBits = paymentCode ? 3n : 4n
+  if ((p & ((1n << paddingBits) - 1n)) !== 0n) return fail('nonzero-padding')
+  p >>= paddingBits
+  const payload = new Uint8Array(paymentCode ? 64 : 32)
+  for (let i = payload.length - 1; i >= 0; i -= 1) {
+    payload[i] = Number(p & 255n)
+    p >>= 8n
+  }
+  if (
+    type === 2 &&
+    (!isSec1PublicKey(Uint8Array.from([2, ...payload.slice(0, 32)])) ||
+      !isSec1PublicKey(Uint8Array.from([2, ...payload.slice(32)])))
+  )
+    return fail('invalid-payment-code-key')
   // Network is a caller-side check after a successful decode against the
   // string's own prefix (Lotus coordinator ruling, 2026-11-19).
   if (hrp !== chain.address.hrp) {
@@ -195,11 +237,15 @@ export function decodeLotusV2Address(
       prefix.network,
     )
   }
-  p >>= 4n
-  const payload = new Uint8Array(32)
-  for (let i = 31; i >= 0; i -= 1) {
-    payload[i] = Number(p & 255n)
-    p >>= 8n
+  if (type === 2) {
+    return {
+      ok: true,
+      value: {
+        type: 2,
+        scanPublicKey: payload.slice(0, 32),
+        spendPublicKey: payload.slice(32),
+      },
+    }
   }
   if (type === 0) return { ok: true, value: { type: 0, root: payload } }
   const program = lotusV2KeyhashProgram(payload)
