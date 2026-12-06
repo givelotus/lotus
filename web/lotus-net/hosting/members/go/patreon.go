@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 //go:embed migrations/013_patreon_link.sql
@@ -90,6 +91,29 @@ func patreonOAuthFromEnvironment(origin string) (*patreonOAuthConfig, error) {
 	}, nil
 }
 
+func runPatreonMigration(ctx context.Context) error {
+	config, err := databaseConfigFromEnvironment()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		return errors.New("could not initialize the Patreon migration pool")
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(ctx, patreonLinkMigration); err != nil {
+		return errors.New("Citizens Patreon schema migration failed")
+	}
+	return nil
+}
+
+func (s *signup) patreonSchemaReady(ctx context.Context) bool {
+	_, err := s.pool.Exec(ctx, patreonLinkSchemaProbe)
+	return err == nil
+}
+
 func (s *signup) registerPatreon(mux *http.ServeMux, cfg *patreonOAuthConfig) {
 	mux.HandleFunc("GET "+patreonStatusPath, s.protect("GET", func(w http.ResponseWriter, r *http.Request) {
 		s.patreonStatus(w, r, cfg)
@@ -130,7 +154,8 @@ func (s *signup) verifiedAccountID(r *http.Request) (string, bool, error) {
 
 func (s *signup) loadPatreonStatus(ctx context.Context, accountID string, configured bool) (patreonStatusResponse, error) {
 	resp := patreonStatusResponse{Configured: configured}
-	if !configured {
+	if !configured || !s.patreonSchemaReady(ctx) {
+		resp.Configured = false
 		return resp, nil
 	}
 	var patronStatus string

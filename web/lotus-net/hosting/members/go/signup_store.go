@@ -30,13 +30,12 @@ const signupSchemaProbe = `
 const citizensSchemaProbe = signupSchemaProbe + ";\n" + recoverySchemaProbe + ";\n" + newsletterPreferenceSchemaProbe +
 	";\n" + accountMailQueueSchemaProbe + ";\n" + recoveryCooldownSchemaProbe + ";\n" + hostedEnrollmentSchemaProbe +
 	";\n" + newsletterProjectionSchemaProbe + ";\n" +
-	"SELECT citizens.newsletter_blocked_reason(NULL::uuid, NULL::text);\n" + walletLinkSchemaProbe + ";\n" + patreonLinkSchemaProbe
+	"SELECT citizens.newsletter_blocked_reason(NULL::uuid, NULL::text);\n" + walletLinkSchemaProbe
 
 var citizensMigrations = []string{
 	signupMigration, sessionMigration, recoveryMigration, newsletterPreferenceMigration,
 	accountMailQueueMigration, recoveryCooldownMigration, hostedEnrollmentMigration, accountMailEnrollmentMigration,
 	newsletterProjectionMigration, newsletterResendEventsMigration, newsletterWorkerMigration, walletLinkMigration,
-	patreonLinkMigration,
 }
 
 func preparedCitizensSchema(ctx context.Context, pool *pgxpool.Pool) error {

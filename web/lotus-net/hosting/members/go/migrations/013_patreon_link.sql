@@ -1,14 +1,14 @@
-CREATE TABLE citizens.patreon_oauth_states (
+CREATE TABLE IF NOT EXISTS citizens.patreon_oauth_states (
     state_digest bytea PRIMARY KEY CHECK (octet_length(state_digest) = 32),
     account_id uuid NOT NULL REFERENCES citizens.accounts(id) ON DELETE CASCADE,
     created_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     expires_at timestamptz NOT NULL
 );
 
-CREATE INDEX patreon_oauth_states_account_idx
+CREATE INDEX IF NOT EXISTS patreon_oauth_states_account_idx
     ON citizens.patreon_oauth_states (account_id);
 
-CREATE TABLE citizens.patreon_links (
+CREATE TABLE IF NOT EXISTS citizens.patreon_links (
     account_id uuid PRIMARY KEY REFERENCES citizens.accounts(id) ON DELETE CASCADE,
     patreon_user_id text NOT NULL CHECK (char_length(patreon_user_id) BETWEEN 1 AND 128),
     patron_status text NOT NULL CHECK (patron_status IN ('active_patron', 'declined_patron', 'former_patron', 'none')),
@@ -20,5 +20,5 @@ CREATE TABLE citizens.patreon_links (
     synced_at timestamptz NOT NULL DEFAULT statement_timestamp()
 );
 
-CREATE INDEX patreon_links_user_idx
+CREATE INDEX IF NOT EXISTS patreon_links_user_idx
     ON citizens.patreon_links (patreon_user_id);
