@@ -27,6 +27,7 @@ const ALLOWED_NO_QUERY_ROUTES = new Set([
   'POST /api/auth/opaque/login/finish',
   'POST /api/auth/opaque/register/start',
   'POST /api/auth/opaque/register/finish',
+  'POST /api/auth/opaque/register/cancel',
   'POST /api/auth/passkey/register/begin',
   'POST /api/auth/passkey/register/finish',
   'POST /api/auth/passkey/login/begin',
