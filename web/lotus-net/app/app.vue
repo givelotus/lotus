@@ -60,7 +60,12 @@ const siteStructuredData = {
 }
 useHead(() => ({
   link: privatePage.value ? [] : [{ rel: "canonical", href: canonicalUrl.value }],
-  meta: privatePage.value ? [{ name: "robots", content: "noindex,nofollow" }] : [],
+  meta: privatePage.value
+    ? [{ name: "robots", content: "noindex,nofollow" }]
+    : [{
+        name: "keywords",
+        content: "Lotus, XPI, Lotus crypto, Lotus cryptocurrency, XPI coin, peer-to-peer digital cash, Proof-of-Work, Snowstorm finality, Vase wallet, Lotusia",
+      }],
   script: privatePage.value ? [] : [{
     key: "lotus-site-jsonld",
     type: "application/ld+json",
