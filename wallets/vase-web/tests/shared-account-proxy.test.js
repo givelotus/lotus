@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:https';
+import { connect, createSecureServer } from 'node:http2';
 import { Readable } from 'node:stream';
 import { sharedAccountBuildMarker, sharedAccountRuntime, sharedRoute,
-  trustedVisitor, proxySharedAccount, allowQualifiedBroadcast } from '../scripts/shared-account-proxy.mjs';
+  trustedVisitor, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost } from '../scripts/shared-account-proxy.mjs';
 
 test('shared accounts are qualified by the hosted wallet build and exact route', () => {
   assert.equal(sharedAccountBuildMarker({}), null);
@@ -26,6 +27,21 @@ test('shared accounts are qualified by the hosted wallet build and exact route',
     '/api/auth/opaque/login/finish?scope=other', '/api/auth/%6fpaque/login/finish']) {
     assert.equal(sharedRoute('POST', p), null);
   }
+});
+
+test('authority must match the exact browser host for HTTP/1.1 and HTTP/2', () => {
+  const expected = 'localhost:18443';
+  assert.equal(exactRequestHost({ httpVersionMajor: 1, headers: { host: expected } }, expected), true);
+  assert.equal(exactRequestHost({ httpVersionMajor: 2, headers: { ':authority': expected } }, expected), true);
+  assert.equal(exactRequestHost({ httpVersionMajor: 2, headers: { ':authority': expected, host: expected } }, expected), true);
+  for (const req of [
+    { httpVersionMajor: 2, headers: { ':authority': expected, host: 'other.test' } },
+    { httpVersionMajor: 2, headers: { host: expected } },
+    { httpVersionMajor: 2, headers: { ':authority': [expected] } },
+    { httpVersionMajor: 1, headers: { ':authority': expected } },
+    { httpVersionMajor: 1, headers: { host: expected, ':authority': expected } },
+    { httpVersionMajor: 1, headers: { host: expected }, rawHeaders: ['Host', expected, 'host', expected] },
+  ]) assert.equal(exactRequestHost(req, expected), false);
 });
 
 test('stage primary and secondary listeners share the no-broadcast environment policy', () => {
@@ -131,6 +147,33 @@ test('private HTTPS BFF binds authority, strips unrelated client headers, reject
       const rejected = response();
       await proxySharedAccount(invalid, rejected, runtime);
       assert.ok([403, 404].includes(rejected.code));
+    }
+    // An actual HTTP/2 TLS client (as Chromium uses under Vite HTTPS)
+    // has :authority but no Host. The same exact gate handles static and
+    // auth traffic; only canonical HTTP/1.1 headers reach private upstream.
+    let client;
+    const h2 = createSecureServer({ key, cert }, (req, res) => {
+      assert.equal(req.httpVersionMajor, 2);
+      assert.equal(req.headers.host, undefined);
+      void proxySharedAccount(req, res, runtime);
+    });
+    try {
+      const h2Port = await listen(h2);
+      client = connect('https://127.0.0.1:' + h2Port, { ca: cert });
+      const received = await new Promise((resolve, reject) => {
+        const stream = client.request({ ':method': 'GET', ':path': '/api/auth/account',
+          ':authority': 'localhost:18443', origin: env.VASE_ACCOUNT_ORIGIN });
+        stream.on('error', reject);
+        stream.on('response', resolve);
+        stream.resume();
+        stream.end();
+      });
+      assert.equal(received[':status'], 200);
+      assert.equal(observed.headers[':authority'], undefined);
+      assert.equal(observed.headers.host, env.VASE_ACCOUNT_UPSTREAM_HOST);
+    } finally {
+      client?.close();
+      await new Promise(resolve => h2.close(resolve));
     }
     redirect = true;
     out = response();

@@ -17,6 +17,22 @@ export function sharedAccountBuildMarker(env) {
   return '<meta name="vase-shared-account" content="1">';
 }
 
+// HTTP/2 browsers send :authority in place of Host. Never normalize or
+// rewrite it, and never accept a conflicting, repeated or non-string Host.
+// Retain strict HTTP/1.1 Host enforcement for existing production gateway.
+export function exactRequestHost(request, expected) {
+  const host = request.headers.host;
+  const authority = request.headers[':authority'];
+  if (host !== undefined && typeof host !== 'string') return false;
+  if (authority !== undefined && typeof authority !== 'string') return false;
+  const count = name => (request.rawHeaders ?? []).filter((value, index) =>
+    index % 2 === 0 && value.toLowerCase() === name).length;
+  if (count('host') > 1 || count(':authority') > 1) return false;
+  const http2 = request.httpVersionMajor === 2 || request.httpVersion === '2.0';
+  if (http2) return authority === expected && (host === undefined || host === expected);
+  return authority === undefined && host === expected;
+}
+
 function normalizedIp(value) {
   if (typeof value !== 'string') return '';
   if (value.startsWith('::ffff:')) value = value.slice(7);
@@ -221,7 +237,7 @@ export async function proxySharedAccount(request, response, runtime) {
     return;
   }
   const origin = request.headers.origin;
-  if (request.headers.host !== new URL(runtime.browserOrigin).host
+  if (!exactRequestHost(request, new URL(runtime.browserOrigin).host)
     || (origin !== undefined && origin !== runtime.browserOrigin)
     || (request.method !== 'GET' && origin !== runtime.browserOrigin)) {
     json(response, 403, 'Invalid account origin.');
