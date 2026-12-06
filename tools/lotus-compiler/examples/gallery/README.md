@@ -48,6 +48,8 @@ direct Hashlock example, showing that the helper is copied into its caller.
 | `linked.lotus` | A fully bound contract root and method leaf copied as compile-time constants into a second contract. This shows byte commitments; it does not enforce execution of the referenced contract. |
 | `fungible-token.lotus` | Separate holder-wallet, mandatory transfer-rules and issuer-mint trees for a fungible token that any holder can pay to any other. |
 | `token-upgrade.lotus` | Burn old tokens to mint a replacement asset; the compiler-to-VM test checks sufficient and insufficient burns, including guarded reads past a mint input. |
+| `stateful-token-merge.lotus` | Edition `2026.2` stateful fungible token with declarative `state inline TokenState` supporting transfer, 1-to-2 split, and 2-to-1 UTXO merge (conserving additive weight and monotonic max lock height across merges). |
+| `upgradable-token-rules.lotus` | Edition `2026.2` in-place token contract upgrade keeping the exact same `token_id`: governance publishes one reusable `checkdatasig` attestation over `(token_id, new_rules, upgrade_version)` so holders can asynchronously migrate their own UTXOs. |
 
 The fungible token gallery can also be generated on its own:
 
