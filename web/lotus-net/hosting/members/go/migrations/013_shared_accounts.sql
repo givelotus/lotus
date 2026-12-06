@@ -3,7 +3,8 @@ ALTER TABLE citizens.accounts
     CHECK (credential_epoch BETWEEN 1 AND 9007199254740991);
 ALTER TABLE citizens.sessions
     ADD COLUMN auth_method text NOT NULL DEFAULT 'legacy'
-    CHECK (auth_method IN ('legacy', 'strong'));
+    CHECK (auth_method IN ('legacy', 'strong')),
+    ADD COLUMN session_id uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE;
 
 CREATE TABLE citizens.opaque_credentials (
     account_id uuid PRIMARY KEY REFERENCES citizens.accounts(id) ON DELETE CASCADE,

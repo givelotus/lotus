@@ -23,7 +23,7 @@ var sharedAuthorityMigration string
 
 const sharedAuthoritySchemaProbe = `
 SELECT credential_epoch FROM citizens.accounts LIMIT 0;
-SELECT auth_method FROM citizens.sessions LIMIT 0;
+SELECT auth_method,session_id FROM citizens.sessions LIMIT 0;
 SELECT account_id, credential_id, record FROM citizens.opaque_credentials LIMIT 0;
 SELECT token_digest, kind, account_id, credential_id, epoch, purpose_digest, email, client_mac, origin, lotus_updates, expires_at FROM citizens.opaque_flows LIMIT 0;
 SELECT rate_key, hits, expires_at FROM citizens.authority_rate_limits LIMIT 0;
@@ -42,6 +42,7 @@ var errAuthorityRate = errors.New("account authority rate limit")
 
 type authoritySession struct {
 	AccountID          pgtype.UUID
+	SessionID          pgtype.UUID
 	Email              string
 	CredentialEpoch    int64
 	AuthenticatedAt    time.Time
@@ -59,13 +60,13 @@ func (s *signup) authSession(ctx context.Context, r *http.Request, fresh bool) (
 	var result authoritySession
 	result.Digest = digest
 	err := s.pool.QueryRow(ctx, `
-      SELECT a.id, a.email, a.credential_epoch, s.created_at, s.auth_method, o.credential_id, a.password_hash<>''
+      SELECT a.id, a.email, a.credential_epoch, s.created_at, s.auth_method, o.credential_id, a.password_hash<>'', s.session_id
       FROM citizens.accounts a JOIN citizens.sessions s ON s.account_id=a.id
       LEFT JOIN citizens.opaque_credentials o ON o.account_id=a.id
       WHERE s.token_digest=$1 AND a.email_verified_at IS NOT NULL
       AND s.expires_at > clock_timestamp()
       AND (NOT $2 OR s.created_at > clock_timestamp() - interval '300 seconds')
-    `, digest[:], fresh).Scan(&result.AccountID, &result.Email, &result.CredentialEpoch, &result.AuthenticatedAt, &result.AuthMethod, &result.OpaqueCredentialID, &result.HasLegacyPassword)
+    `, digest[:], fresh).Scan(&result.AccountID, &result.Email, &result.CredentialEpoch, &result.AuthenticatedAt, &result.AuthMethod, &result.OpaqueCredentialID, &result.HasLegacyPassword, &result.SessionID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return authoritySession{}, errAuthorityUnauthorized
 	}
@@ -108,7 +109,7 @@ func newAuthoritySession(ctx context.Context, tx pgx.Tx, accountID pgtype.UUID, 
 			return "", err
 		}
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM citizens.sessions WHERE account_id=$1 AND expires_at<=clock_timestamp()`, accountID); err != nil {
+	if err := trimAuthoritySessions(ctx, tx, accountID); err != nil {
 		return "", err
 	}
 	raw, digest := newAuthorityToken()
@@ -164,6 +165,8 @@ func authorityFailure(w http.ResponseWriter, err error) {
 
 func (s *signup) registerSharedAuthority(mux *http.ServeMux, serviceSecret [32]byte) {
 	mux.HandleFunc("GET /api/auth/account", s.protect("GET", s.authorityAccount))
+	mux.HandleFunc("GET /api/auth/sessions", s.protect("GET", s.authoritySessions))
+	mux.HandleFunc("POST /api/auth/sessions/revoke", s.protect("POST", s.revokeAuthoritySession))
 	mux.HandleFunc("POST /api/auth/vase-assertion", s.protect("POST", s.issueVaseAssertion))
 }
 func (s *signup) registerInternalAuthority(mux *http.ServeMux, serviceSecret [32]byte) {
@@ -196,13 +199,14 @@ func (s *signup) authorityAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	result := struct {
 		AccountID          string    `json:"accountId"`
+		SessionID          string    `json:"sessionId"`
 		Email              string    `json:"email"`
 		CredentialEpoch    int64     `json:"credentialEpoch"`
 		OpaqueCredentialID string    `json:"opaqueCredentialId,omitempty"`
 		AuthenticatedAt    time.Time `json:"authenticatedAt"`
 		AuthMethod         string    `json:"authMethod"`
 		HasLegacyPassword  bool      `json:"hasLegacyPassword"`
-	}{AccountID: p.AccountID.String(), Email: p.Email, CredentialEpoch: p.CredentialEpoch, AuthenticatedAt: p.AuthenticatedAt.UTC(), AuthMethod: p.AuthMethod, HasLegacyPassword: p.HasLegacyPassword}
+	}{AccountID: p.AccountID.String(), SessionID: p.SessionID.String(), Email: p.Email, CredentialEpoch: p.CredentialEpoch, AuthenticatedAt: p.AuthenticatedAt.UTC(), AuthMethod: p.AuthMethod, HasLegacyPassword: p.HasLegacyPassword}
 	if p.OpaqueCredentialID.Valid {
 		result.OpaqueCredentialID = p.OpaqueCredentialID.String()
 	}
@@ -279,10 +283,11 @@ func (s *signup) issueVaseAssertion(w http.ResponseWriter, r *http.Request) {
 	}
 	authJSON(w, http.StatusOK, struct {
 		Token           string    `json:"token"`
+		SessionID       string    `json:"sessionId"`
 		AccountID       string    `json:"accountId"`
 		CredentialEpoch int64     `json:"credentialEpoch"`
 		ExpiresAt       time.Time `json:"expiresAt"`
-	}{token, p.AccountID.String(), p.CredentialEpoch, expiresAt.UTC()})
+	}{token, p.SessionID.String(), p.AccountID.String(), p.CredentialEpoch, expiresAt.UTC()})
 }
 
 type authorityWrappingCredential struct {
@@ -352,4 +357,16 @@ func (s *signup) introspectVaseAssertion(w http.ResponseWriter, r *http.Request)
 	claims.ExpiresAt = claims.ExpiresAt.UTC()
 	claims.AuthenticatedAt = claims.AuthenticatedAt.UTC()
 	authJSON(w, http.StatusOK, claims)
+}
+
+// Both strong and legacy sign-in use this account-locked bounded session
+// inventory. Cascading assertion deletion keeps old evicted sessions invalid.
+func trimAuthoritySessions(ctx context.Context, tx pgx.Tx, accountID pgtype.UUID) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM citizens.sessions WHERE account_id=$1 AND expires_at<=clock_timestamp()`, accountID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM citizens.sessions WHERE account_id=$1 AND token_digest IN (
+      SELECT token_digest FROM citizens.sessions WHERE account_id=$1 ORDER BY created_at DESC,token_digest DESC OFFSET 63
+    )`, accountID)
+	return err
 }

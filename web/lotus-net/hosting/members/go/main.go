@@ -264,6 +264,15 @@ func run(ctx context.Context) error {
 			}
 			internalRoutes := http.NewServeMux()
 			authority.registerInternalAuthority(internalRoutes, shared.vaseSecret)
+			if hosted != nil && hosted.edge.localQualification {
+				internalRoutes.HandleFunc("GET /api/member", func(w http.ResponseWriter, r *http.Request) {
+					if origins := r.Header.Values("Origin"); len(origins) != 1 || origins[0] != hosted.edge.browserOrigin.String() {
+						memberUnauthorized(w)
+						return
+					}
+					routes.ServeHTTP(w, r)
+				})
+			}
 			internalRoutes.Handle("/api/auth/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if strings.HasPrefix(r.URL.Path, "/api/auth/") {
 					routes.ServeHTTP(w, r)

@@ -28,6 +28,7 @@ type sharedAuthConfig struct {
 	vaseSecret    [32]byte
 	rotation      *authorityRotationClient
 	fingerprint   [32]byte
+	admission     chan struct{}
 }
 
 func sharedAuthFromEnvironment() (*sharedAuthConfig, error) {
@@ -66,7 +67,7 @@ func sharedAuthFromEnvironment() (*sharedAuthConfig, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &sharedAuthConfig{server: s, configuration: config, deserializer: d, rateKey: h.Sum(nil), vaseSecret: [32]byte(key), rotation: rotation, fingerprint: sha256.Sum256(raw)}, nil
+	return &sharedAuthConfig{server: s, configuration: config, deserializer: d, rateKey: h.Sum(nil), vaseSecret: [32]byte(key), rotation: rotation, fingerprint: sha256.Sum256(raw), admission: make(chan struct{}, 32)}, nil
 }
 
 func generateOpaqueSetup(path string) error {
@@ -117,11 +118,36 @@ func authorityDecode(value string, maxLen int) ([]byte, bool) {
 }
 
 func (s *signup) registerOpaque(mux *http.ServeMux, c *sharedAuthConfig) {
-	mux.HandleFunc("POST /api/auth/opaque/login/start", s.protect("POST", func(w http.ResponseWriter, r *http.Request) { s.opaqueLoginStart(w, r, c) }))
-	mux.HandleFunc("POST /api/auth/opaque/login/finish", s.protect("POST", func(w http.ResponseWriter, r *http.Request) { s.opaqueLoginFinish(w, r, c) }))
-	mux.HandleFunc("POST /api/auth/opaque/register/start", s.protect("POST", func(w http.ResponseWriter, r *http.Request) { s.opaqueRegisterStart(w, r, c) }))
-	mux.HandleFunc("POST /api/auth/opaque/register/cancel", s.protect("POST", func(w http.ResponseWriter, r *http.Request) { s.cancelOpaqueRegistration(w, r, c) }))
-	mux.HandleFunc("POST /api/auth/opaque/register/finish", s.protect("POST", func(w http.ResponseWriter, r *http.Request) { s.opaqueRegisterFinish(w, r, c) }))
+	mux.HandleFunc("POST /api/auth/opaque/login/start", s.protect("POST", func(w http.ResponseWriter, r *http.Request) {
+		if c.admit(w) {
+			defer c.release()
+			s.opaqueLoginStart(w, r, c)
+		}
+	}))
+	mux.HandleFunc("POST /api/auth/opaque/login/finish", s.protect("POST", func(w http.ResponseWriter, r *http.Request) {
+		if c.admit(w) {
+			defer c.release()
+			s.opaqueLoginFinish(w, r, c)
+		}
+	}))
+	mux.HandleFunc("POST /api/auth/opaque/register/start", s.protect("POST", func(w http.ResponseWriter, r *http.Request) {
+		if c.admit(w) {
+			defer c.release()
+			s.opaqueRegisterStart(w, r, c)
+		}
+	}))
+	mux.HandleFunc("POST /api/auth/opaque/register/cancel", s.protect("POST", func(w http.ResponseWriter, r *http.Request) {
+		if c.admit(w) {
+			defer c.release()
+			s.cancelOpaqueRegistration(w, r, c)
+		}
+	}))
+	mux.HandleFunc("POST /api/auth/opaque/register/finish", s.protect("POST", func(w http.ResponseWriter, r *http.Request) {
+		if c.admit(w) {
+			defer c.release()
+			s.opaqueRegisterFinish(w, r, c)
+		}
+	}))
 }
 
 type opaqueFlow struct {
@@ -208,19 +234,24 @@ func (s *signup) opaqueRate(ctx context.Context, r *http.Request, c *sharedAuthC
 	subjectKey, visitorKey := c.digest(purpose+":subject", subject), c.digest(purpose+":visitor", visitor)
 	var allowed bool
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `DELETE FROM citizens.authority_rate_limits WHERE expires_at<=clock_timestamp()`); err != nil {
-			return err
-		}
-		for i, key := range [][32]byte{visitorKey, subjectKey} {
-			var n int
+		// The global window is taken first, before allocating any visitor or
+		// subject row. This bounds accepted/rejected distinct identities
+		// across all replicas even with distributed callers.
+		globalKey := c.digest("authority-global", "all")
+		for i, key := range [][32]byte{globalKey, visitorKey, subjectKey} {
 			maxHits := 10
 			if i == 0 {
+				maxHits = 1200
+			} else if i == 1 {
 				maxHits = 120
 			}
-			// Limit increments rather than overflow or extending the window.
-			err := tx.QueryRow(ctx, `INSERT INTO citizens.authority_rate_limits(rate_key,hits,expires_at)
+			var n int
+			err := tx.QueryRow(ctx, `
+             INSERT INTO citizens.authority_rate_limits(rate_key,hits,expires_at)
              VALUES($1,1,clock_timestamp()+interval '1 minute')
-             ON CONFLICT(rate_key) DO UPDATE SET hits=LEAST(citizens.authority_rate_limits.hits+1,$2+1)
+             ON CONFLICT(rate_key) DO UPDATE SET
+              hits=CASE WHEN citizens.authority_rate_limits.expires_at<=clock_timestamp() THEN 1 ELSE LEAST(citizens.authority_rate_limits.hits+1,$2+1) END,
+              expires_at=CASE WHEN citizens.authority_rate_limits.expires_at<=clock_timestamp() THEN clock_timestamp()+interval '1 minute' ELSE citizens.authority_rate_limits.expires_at END
              RETURNING hits`, key[:], maxHits).Scan(&n)
 			if err != nil {
 				return err
@@ -228,6 +259,9 @@ func (s *signup) opaqueRate(ctx context.Context, r *http.Request, c *sharedAuthC
 			if n > maxHits {
 				return nil
 			}
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM citizens.authority_rate_limits WHERE expires_at<=clock_timestamp()`); err != nil {
+			return err
 		}
 		allowed = true
 		return nil
@@ -743,3 +777,14 @@ func (s *signup) loadOpaqueRegistration(ctx context.Context, digest [32]byte, or
 	}
 	return f, err
 }
+
+func (c *sharedAuthConfig) admit(w http.ResponseWriter) bool {
+	select {
+	case c.admission <- struct{}{}:
+		return true
+	default:
+		authError(w, http.StatusTooManyRequests, "Give it a moment and try again.")
+		return false
+	}
+}
+func (c *sharedAuthConfig) release() { <-c.admission }

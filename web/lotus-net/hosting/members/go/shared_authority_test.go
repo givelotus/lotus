@@ -95,9 +95,48 @@ func TestSharedAuthorityPostgreSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.pool.Close()
-	if err = migrateSignup(ctx, s.pool); err != nil {
+	ownerPool := s.pool
+	defer ownerPool.Close()
+	if err = migrateSignup(ctx, ownerPool); err != nil {
 		t.Fatal(err)
+	}
+	role := "authority_fixture_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	identifier := pgx.Identifier{role}.Sanitize()
+	if _, err = ownerPool.Exec(ctx, "CREATE ROLE "+identifier+" NOLOGIN"); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = ownerPool.Exec(cleanup, "DROP OWNED BY "+identifier)
+		_, _ = ownerPool.Exec(cleanup, "DROP ROLE "+identifier)
+	}()
+	if _, err = ownerPool.Exec(ctx, "GRANT USAGE ON SCHEMA citizens TO "+identifier); err != nil {
+		t.Fatal(err)
+	}
+	// Model existing application permissions only. New authority grants must
+	// come from the reviewed migration path and no table ownership/DDL.
+	for _, table := range []string{"accounts", "sessions", "email_verifications", "password_resets", "mailbox_enrollments"} {
+		if _, err = ownerPool.Exec(ctx, "GRANT SELECT, INSERT, UPDATE, DELETE ON "+pgx.Identifier{"citizens", table}.Sanitize()+" TO "+identifier); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = migrateSignupWithRole(ctx, ownerPool, role); err != nil {
+		t.Fatal(err)
+	}
+	runtimeConfig := database.Copy()
+	runtimeConfig.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, "SET ROLE "+identifier)
+		return err
+	}
+	s.pool, err = pgxpool.NewWithConfig(ctx, runtimeConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.pool.Close()
+	var runtimeRole string
+	if err = s.pool.QueryRow(ctx, "SELECT current_user").Scan(&runtimeRole); err != nil || runtimeRole != role {
+		t.Fatal("fixture did not assume restricted runtime role")
 	}
 	c := testAuthoritySetup(t)
 	if err = c.bindSetup(ctx, s.pool); err != nil {
@@ -110,6 +149,12 @@ func TestSharedAuthorityPostgreSQL(t *testing.T) {
 	bad.fingerprint = sha256.Sum256([]byte("different synthetic setup"))
 	if err = bad.bindSetup(ctx, s.pool); err == nil {
 		t.Fatal("setup continuity not enforced")
+	}
+	if _, err = s.pool.Exec(ctx, `UPDATE citizens.authority_setup SET fingerprint=fingerprint`); err == nil {
+		t.Fatal("runtime may replace setup continuity record")
+	}
+	if _, err = s.pool.Exec(ctx, `CREATE TABLE citizens.fixture_forbidden_ddl(id integer)`); err == nil {
+		t.Fatal("runtime unexpectedly owns schema DDL")
 	}
 	if err = s.configureLocalWalletOrigin("https://localhost:18544"); err != nil {
 		t.Fatal(err)
@@ -279,10 +324,46 @@ func TestSharedAuthorityPostgreSQL(t *testing.T) {
 	if enrolled["accountId"] != registration["accountId"] || getAccount(200)["hasLegacyPassword"] != false {
 		t.Fatal("OPAQUE enrollment identity/migration incorrect")
 	}
+	oldAssertion := post("/api/auth/vase-assertion", map[string]any{"scopes": []string{"wallet-backup:read"}}, true, 200)
+	oldAccount := getAccount(200)
+	if oldAssertion["sessionId"] == nil || oldAssertion["sessionId"] != oldAccount["sessionId"] {
+		t.Fatal("assertion session binding mismatch")
+	}
 	_, loggedExport := login(fixtureEmail, "fixture-long-password", true)
 	if !bytes.Equal(export, loggedExport) {
 		t.Fatal("OPAQUE export continuity")
 	}
+	sessions := request("GET", "/api/auth/sessions", "", nil, true, 200)["sessions"].([]any)
+	if len(sessions) != 2 {
+		t.Fatalf("expected independent sessions, got %d", len(sessions))
+	}
+	var currentSession string
+	var oldSession string
+	for _, item := range sessions {
+		v := item.(map[string]any)
+		if len(v) != 5 {
+			t.Fatal("session data leak")
+		}
+		if v["current"] == true {
+			currentSession = v["sessionId"].(string)
+		} else {
+			oldSession = v["sessionId"].(string)
+		}
+	}
+	if currentSession == "" || oldSession == "" {
+		t.Fatal("current session not marked")
+	}
+	if oldSession != oldAssertion["sessionId"] {
+		t.Fatal("revocation fixture session mismatch")
+	}
+	post("/api/auth/sessions/revoke", map[string]any{"sessionId": oldSession}, true, 200)
+	post("/api/internal/vase-assertion/introspect", map[string]any{"token": oldAssertion["token"]}, false, 401)
+	sessions = request("GET", "/api/auth/sessions", "", nil, true, 200)["sessions"].([]any)
+	if len(sessions) != 1 {
+		t.Fatal("session revocation ineffective")
+	}
+	// Account A cannot revoke an unrelated random session.
+	post("/api/auth/sessions/revoke", map[string]any{"sessionId": uuid.NewString()}, true, 200)
 	login(fixtureEmail, "wrong", false)
 	login(newEmail(), "unknown", false)
 	assertion := post("/api/auth/vase-assertion", map[string]any{"scopes": []string{"wallet-backup:read", "wallet-backup:write"}}, true, 200)
@@ -358,4 +439,46 @@ func TestSharedAuthorityPostgreSQL(t *testing.T) {
 	}
 	post("/api/auth/sign-in/email", map[string]any{"email": legacyEmail, "password": legacyPassword}, false, 401)
 	login(legacyEmail, legacyPassword, true)
+	global := c.digest("authority-global", "all")
+	if _, err = s.pool.Exec(ctx, `UPDATE citizens.authority_rate_limits SET hits=1200,expires_at=clock_timestamp()+interval '1 minute' WHERE rate_key=$1`, global[:]); err != nil {
+		t.Fatal(err)
+	}
+	before := c.digest("opaque-login:subject", "new-global-limited@example.test")
+	r := httptest.NewRequest("POST", origin+"/api/auth/opaque/login/start", nil)
+	allowed, err := s.opaqueRate(ctx, r, c, "opaque-login", "new-global-limited@example.test")
+	if err != nil || allowed {
+		t.Fatal("global admission limit bypassed")
+	}
+	var allocated bool
+	if err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM citizens.authority_rate_limits WHERE rate_key=$1)`, before[:]).Scan(&allocated); err != nil || allocated {
+		t.Fatal("global denial allocated a new subject row")
+	}
+}
+
+func TestHostedSharedAuthorityQualification(t *testing.T) {
+	secret := tokenEncoding.EncodeToString(bytes.Repeat([]byte{12}, 32))
+	if _, err := newHostedEdge("https://localhost:18444", "upstream.example.test", secret); err == nil {
+		t.Fatal("ordinary hosted edge allowed local origin")
+	}
+	edge, err := newHostedEdgeQualified("https://localhost:18444", "upstream.example.test", secret, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = edge.configureWalletOrigin("https://localhost:18443"); err != nil {
+		t.Fatal(err)
+	}
+	if err = edge.configureWalletOrigin("https://localhost:9999"); err == nil {
+		t.Fatal("arbitrary local origin accepted")
+	}
+	if !edge.originAllowed("https://localhost:18443") || !edge.originAllowed("https://localhost:18444") || edge.originAllowed("https://wallet.lotus.net") {
+		t.Fatal("local origin set not exact")
+	}
+	t.Setenv("LOTUS_CITIZENS_HOSTED_AUTH", "1")
+	t.Setenv("LOTUS_CITIZENS_LOCAL_QUALIFICATION", "1")
+	t.Setenv("LOTUS_CITIZENS_TARGET_ENV", "prod")
+	t.Setenv("LOTUS_CITIZENS_ORIGIN", "https://localhost:18444")
+	t.Setenv("LOTUS_CITIZENS_WALLET_ORIGIN", "https://localhost:18443")
+	if _, err = hostedCitizensFromEnvironment(); err == nil {
+		t.Fatal("production accepted local qualification")
+	}
 }

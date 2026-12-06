@@ -36,7 +36,16 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 		return nil, errors.New("Citizens can use only one account mode")
 	}
 	origin := os.Getenv("LOTUS_CITIZENS_ORIGIN")
-	edge, err := newHostedEdge(origin, os.Getenv("LOTUS_CITIZENS_UPSTREAM_HOST"), os.Getenv("LOTUS_CITIZENS_EDGE_SECRET"))
+	target := os.Getenv("LOTUS_CITIZENS_TARGET_ENV")
+	gate := os.Getenv("LOTUS_CITIZENS_LOCAL_QUALIFICATION")
+	if gate != "" && gate != "0" && gate != "1" {
+		return nil, errors.New("invalid Citizens local qualification configuration")
+	}
+	local := gate == "1"
+	if local && (target != "staging" || origin != "https://localhost:18444" || os.Getenv("LOTUS_CITIZENS_WALLET_ORIGIN") != "https://localhost:18443" || os.Getenv("LOTUS_CITIZENS_OPAQUE_SETUP") == "") {
+		return nil, errors.New("Citizens local qualification requires exact staging HTTPS origins and shared authority")
+	}
+	edge, err := newHostedEdgeQualified(origin, os.Getenv("LOTUS_CITIZENS_UPSTREAM_HOST"), os.Getenv("LOTUS_CITIZENS_EDGE_SECRET"), local)
 	if err != nil {
 		return nil, err
 	}
