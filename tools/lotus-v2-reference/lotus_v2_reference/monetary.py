@@ -2,6 +2,14 @@
 
 All amounts are atoms. This module does not parse blocks, resolve UTXOs, compute
 primitive costs, select Avalanche winners, or validate a genesis manifest.
+
+Consensus and relay policy are kept apart (owner decision 2026-12-06). On a
+profile with an index tail (the launch profiles) the consensus step `advance`
+burns half of a block's fees and enforces each transaction's token burn, and
+nothing else about fees: no byte-fee floor, no block burn floor, no required
+underclaim. The indexed byte fee and the cost-schedule price are relay policy
+(`indexed_byte_fee`, `recommended_fee`). A profile without an index tail (the
+development profile) is frozen with its earlier byte charge and burn floor.
 """
 
 from dataclasses import dataclass
@@ -14,10 +22,9 @@ U384 = (1 << 384) - 1
 ABSOLUTE_TAIL_FORMULA_VERSION = 1
 MOVING_TAIL_FORMULA_VERSION = 2
 U288 = (1 << 288) - 1
-# C16a (recommended, awaiting owner sign-off): no single native amount (an
-# output value, a fee, a stake) may exceed 2^62 atoms. This bounds amounts, not
-# total supply: nothing caps or clips issuance. 2^62 + 2^62 is one past the
-# signed 64-bit range, so sums of amounts still need checked additions.
+# C16a: no single amount, and no transaction's per-asset input total or output
+# total, may exceed 2^62 atoms. This bounds amounts and per-transaction sums,
+# not block totals or supply: nothing caps or clips issuance.
 MAX_MONEY = 1 << 62
 INT64_MAX = (1 << 63) - 1
 MAX_EXPIRY_SWEEPS_PER_BLOCK = 1_024
@@ -260,14 +267,22 @@ def indexed_linear(value: int, index: FeeIndex, profile: Profile) -> int:
 
 
 def indexed_byte_fee(size: int, index: FeeIndex, profile: Profile) -> int:
-    """C14b: the ceiling square root of the integer radicand floor(v^2 * I_sub)."""
+    """The indexed byte fee: the ceiling square root of floor(v^2 * I_sub).
+
+    Relay policy on a profile with an index tail (a node asks it before it
+    accepts or relays a transaction; no block is invalid for it). The frozen
+    development profile still enforces it in a block."""
     radicand = _index_radicand(byte_fee(size, profile), index, profile)
     root = isqrt(radicand)
     return uint(root + (root * root < radicand), U64, "byte fee")
 
 
 def concentration(cost: int, subsidy: int, profile: Profile) -> int:
-    """Q = max(C^2 >> S_quad, floor(S * (C - E_min)_+^2 / E_min^2))."""
+    """Q = max(C^2 >> S_quad, floor(S * (C - E_min)_+^2 / E_min^2)).
+
+    Not a rule of any profile with an index tail: the block burn floor was
+    dropped there on 2026-12-06. Kept for the frozen development profile's
+    floor (`required_block_burn`) and for the studies of the retired rule."""
     excess = max(0, cost - profile.ema_min)
     return max((cost * cost) >> profile.quad_shift,
                subsidy * excess * excess // (profile.ema_min * profile.ema_min))
@@ -292,13 +307,19 @@ def block_cost(envelope_cost: int, tx_linear_costs: tuple[int, ...], profile: Pr
 
 def required_block_burn(own_cost: int, cost: int, ema: int, index: FeeIndex,
                         profile: Profile) -> int:
-    """P05 floor R = L_tx + Q for the block priced by its own `index`.
+    """The retired block burn floor R = L_tx + Q; development profile only.
 
-    `own_cost` is the coinbase's C_tx. It counts in `cost` for Q and the EMA
-    but carries no linear charge: the miner is not billed for the coinbase,
-    the header or any block framing (owner decision 2026-12-05). A block of 2^64 cu or more is invalid: Q alone is at least
-    2^96, above anything a block can burn (P05 precheck), so it is rejected
-    before the u384 square root."""
+    `advance` applies it only on a profile without an index tail (the frozen
+    development profile). On the launch profiles no block owes a burn that
+    follows its cost (owner decision 2026-12-06): the floor could exceed what
+    a block's coinbase was entitled to, so a set of transactions that had each
+    paid the relay fee could leave no valid block. The function still
+    evaluates the retired formula for an indexed profile, for the studies
+    that model it; nothing in consensus calls it there.
+
+    `own_cost` is the coinbase's C_tx, which carried no linear charge under
+    the retired launch rule. A cost of 2^64 cu or more is refused before the
+    u384 square root."""
     cost = uint(cost, U128, "block_cost")
     own_cost = uint(own_cost, U128, "own_cost")
     ema = uint(ema, U64, "ema_block_cost")
@@ -328,18 +349,73 @@ class OrdinaryTx:
     token_outputs: int  # includes token IS_BURN outputs
     explicit_native_burn: int  # subset of native_outputs
 
-    def accounting(self, profile: Profile, fee_index: FeeIndex) -> tuple[int, int]:
+    def accounting(self, profile: Profile, fee_index: FeeIndex | None = None) -> tuple[int, int]:
+        """Return (fee, token burn) of the transaction in a block.
+
+        On a profile with an index tail the only fee floor in a block is the
+        C14a token burn: any fee from zero up is valid, and `fee_index` is
+        ignored. The development profile also requires its byte fee, priced
+        by `fee_index`."""
         incoming = uint(self.native_inputs, U128, "native_inputs")
         outgoing = uint(self.native_outputs, U128, "native_outputs")
         burned = uint(self.explicit_native_burn, U128, "explicit_native_burn")
         if outgoing > incoming or burned > outgoing:
             raise ValueError("native conservation or explicit burn invalid")
         fee = incoming - outgoing
+        uint(self.serialized_bytes, U64, "serialized size")
         tokens = uint(self.token_outputs, 65535, "token_outputs")
         token_burn = uint(2 * profile.dust_limit * tokens, U128, "token burn")
-        if fee < indexed_byte_fee(self.serialized_bytes, fee_index, profile) or fee < token_burn:
+        if profile.index_tail:
+            byte_floor = 0
+        else:
+            if not isinstance(fee_index, FeeIndex):
+                raise ValueError("the development profile needs a fee index")
+            byte_floor = indexed_byte_fee(self.serialized_bytes, fee_index, profile)
+        if fee < byte_floor or fee < token_burn:
             raise ValueError("ordinary fee below independent floor")
         return fee, token_burn
+
+
+@dataclass(frozen=True)
+class FeeQuote:
+    """Relay and wallet fee of one transaction (policy, not consensus)."""
+
+    x_up: int        # ceil(C_tx * max(E, E_min) / 2^S_linear)
+    radicand: int    # floor(floor(X^2 * S * W_g / W) / T_idx)
+    linear: int      # its ceiling square root
+    cu_share: int    # 2 * linear
+    byte_fee: int    # indexed_byte_fee at the lagged index
+    token_burn: int  # 2 * DUST_LIMIT * token outputs
+    fee: int         # max(byte_fee, token_burn + cu_share)
+
+
+def recommended_fee(profile: Profile, transaction_cost: int, ema: int, cu_index: FeeIndex,
+                    byte_fee_index: FeeIndex, serialized_bytes: int,
+                    token_outputs: int) -> FeeQuote:
+    """P05 relay and wallet fee policy: the fee a node asks before it accepts
+    or relays a transaction. It is not consensus; no block is invalid for
+    what its transactions paid.
+
+    `transaction_cost` is C_tx. `cu_index` is the index of the block the
+    transaction is priced for (from that block's parent state) and
+    `byte_fee_index` the one COINBASE_MATURITY blocks back
+    (`fee_index_ancestor_height`). There is no share of any block-level
+    term: fee = max(indexed byte fee, token burn + 2 * linear)."""
+    if not isinstance(profile, Profile) or not profile.index_tail:
+        raise ValueError("the recommended fee needs a profile with an index tail")
+    if not isinstance(cu_index, FeeIndex) or not isinstance(byte_fee_index, FeeIndex):
+        raise ValueError("fee indices required")
+    cost = uint(transaction_cost, U64, "transaction cost")
+    price = max(uint(ema, U64, "ema_block_cost"), profile.ema_min)
+    x_up = -(-cost * price // (1 << profile.linear_shift))
+    radicand = _index_radicand(x_up, cu_index, profile)
+    root = isqrt(radicand)
+    linear = root + (root * root < radicand)
+    cu_share = 2 * linear
+    byte = indexed_byte_fee(serialized_bytes, byte_fee_index, profile)
+    token_burn = 2 * profile.dust_limit * uint(token_outputs, 65535, "token_outputs")
+    return FeeQuote(x_up, radicand, linear, cu_share, byte, token_burn,
+                    max(byte, token_burn + cu_share))
 
 
 @dataclass(frozen=True)
@@ -350,7 +426,7 @@ class Transition:
     total_fees: int
     token_burn: int
     burned_fees: int
-    required_underclaim: int
+    required_underclaim: int  # 0 on a profile with an index tail
     actual_underclaim: int
     spendable_supply_delta: int
     cleaning_crew_bounty: int = 0
@@ -359,19 +435,31 @@ class Transition:
 def advance(profile: Profile, parent: MonetaryState, *, work: int,
             transactions: tuple[OrdinaryTx, ...], coinbase_native_outputs: int,
             coinbase_native_burn: int, coinbase_bytes: int, tx_frame_prefix_bytes: int,
-            account_block_cost: int, enforce_block_cost: int, enforce_own_cost: int,
-            fee_index: FeeIndex, expired_swept_count: int = 0,
+            account_block_cost: int, enforce_block_cost: int, enforce_own_cost: int = 0,
+            fee_index: FeeIndex | None = None, expired_swept_count: int = 0,
             expired_burned_atoms: int = 0) -> Transition:
     """One non-genesis issuance step. Caller supplies independently checked costs/bytes.
 
-    `enforce_own_cost` is the enforcement cost of the coinbase-only envelope
-    plus the coinbase. `fee_index` prices C14b byte fees: the index of the
-    ancestor COINBASE_MATURITY blocks back (`fee_index_ancestor_height`).
+    On a profile with an index tail (the launch profiles) consensus burns half
+    of the block's fees after the token burn (less the cleaning bounty) and
+    asks nothing more: a transaction may pay any fee from its token burn up,
+    zero included, no burn follows the block's cost, and
+    `required_underclaim` is 0. `account_block_cost` still updates the EMA and
+    `enforce_block_cost` is only range-checked. `enforce_own_cost` and
+    `fee_index` are accepted for older callers and ignored.
+
+    A profile without an index tail (the development profile) is frozen with
+    its earlier rule and needs both: `enforce_own_cost` is the enforcement
+    cost of the coinbase-only envelope plus the coinbase, and `fee_index`
+    prices its byte fees, the index of the ancestor COINBASE_MATURITY blocks
+    back (`fee_index_ancestor_height`).
     The sweep supplies its count and the native value removed from the UTXO tree.
     """
-    if (not isinstance(profile, Profile) or not isinstance(parent, MonetaryState)
-            or not isinstance(fee_index, FeeIndex)):
-        raise ValueError("explicit profile, parent state and fee index required")
+    if not isinstance(profile, Profile) or not isinstance(parent, MonetaryState):
+        raise ValueError("explicit profile and parent state required")
+    indexed = bool(profile.index_tail)
+    if not indexed and not isinstance(fee_index, FeeIndex):
+        raise ValueError("the development profile needs a fee index")
     work = uint(work, U256, "work")
     if work == 0:
         raise ValueError("work must be positive")
@@ -395,19 +483,22 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
     reserve = parent.bootstrap_reserve - bootstrap
     subsidy = uint(bootstrap + paid_tail, U64, "subsidy")
     entitlement = uint(subsidy + remaining // 2 + bounty, U128, "coinbase entitlement")
-    # The coinbase pays no byte fee and the header and framing are not
-    # charged (owner decision 2026-12-05). The two byte counts are still
-    # range-checked so callers keep supplying real values.
-    uint(tx_frame_prefix_bytes, U64, "frame prefixes")
-    uint(coinbase_bytes, U64, "coinbase bytes")
-    floor = required_block_burn(enforce_own_cost, enforce, parent.ema_block_cost,
-                                FeeIndex(subsidy, parent.prev_work), profile)
-    required = max(0, floor - burned_fees)
-    if not profile.index_tail:
-        # Frozen rule of profiles that name no index_tail (development): a byte fee K on the coinbase and the
-        # 134-byte header, 4-byte count and frame prefixes.
-        required = max(byte_fee(checked_sum((coinbase_bytes, 138, tx_frame_prefix_bytes),
-                                            U64, "coinbase charged bytes"), profile), required)
+    # The byte counts are range-checked on every profile, so callers keep
+    # supplying real values.
+    charged_bytes = checked_sum((coinbase_bytes, 138, tx_frame_prefix_bytes),
+                                U64, "coinbase charged bytes")
+    if indexed:
+        # No charge on the coinbase, header or framing, and no floor that
+        # follows the block's cost: a block is never invalid for what its
+        # transactions cost or paid.
+        required = 0
+    else:
+        # Frozen development rule: the burn floor on the enforcement cost,
+        # and a byte fee K on the coinbase and the 134-byte header, 4-byte
+        # count and frame prefixes.
+        floor = required_block_burn(enforce_own_cost, enforce, parent.ema_block_cost,
+                                    FeeIndex(subsidy, parent.prev_work), profile)
+        required = max(byte_fee(charged_bytes, profile), max(0, floor - burned_fees))
     if required > entitlement:
         raise ValueError("insufficient coinbase entitlement for mandatory deduction")
     payout = uint(coinbase_native_outputs, U128, "coinbase outputs")

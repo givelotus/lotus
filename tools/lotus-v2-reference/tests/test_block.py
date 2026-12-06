@@ -12,9 +12,10 @@ from lotus_v2_reference.monetary import MonetaryState, Profile
 CHAIN = bytes(range(32))
 BRANCH = branch_leaf(b"\x4e")
 MONEY = MonetaryState(9, 200, 9, 4)
-# E_min = 64 keeps these toy two-spend blocks (36 cu) below the concentration
-# branch of the P05 floor; the default development value 4 would price them at
-# about 64 subsidies.
+# A development-style profile (no index tail), so its frozen burn floor
+# applies. E_min = 64 keeps these toy two-spend blocks (36 cu) below the
+# concentration branch of that floor; the default development value 4 would
+# price them at about 64 subsidies.
 MONETARY = Profile(2, 3, 2, 64, 3, 5, 3, 1000, 200, 9)
 
 
@@ -182,6 +183,35 @@ class OrdinaryBlockTests(unittest.TestCase):
             )
         self.assertEqual(str(caught.exception), "unresolved spend")
         self.assertEqual(utxo_root(coins), root)
+
+    def test_indexed_profile_reads_no_fee_index_ancestor(self):
+        from dataclasses import replace
+        # Height 100 with maturity 2 prices development byte fees from the
+        # state at height 97, which the caller must supply.
+        coins, parent, root = _world()
+        first, second, *_ = _chain(parent)
+        with self.assertRaisesRegex(ValueError, "fee index ancestor state required"):
+            connect_ordinary_block(
+                (first, second), parent, coins, MONEY, MONETARY,
+                candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST * 2,
+            )
+        self.assertEqual(utxo_root(coins), root)
+        # A profile with an index tail has no byte-fee floor in a block, so
+        # the same block connects from the parent state alone, and a supplied
+        # ancestor state changes nothing.
+        indexed = replace(MONETARY, index_tail=200)
+        results = []
+        for extra in ({}, {"fee_index_state": MonetaryState(0, 400, 36, 4)}):
+            coins, parent, _ = _world()
+            first, second, *_ = _chain(parent)
+            results.append(connect_ordinary_block(
+                (first, second), parent, coins, MONEY, indexed,
+                candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST * 2, **extra,
+            ))
+        self.assertEqual(results[0].state_root, results[1].state_root)
+        transition = results[0].transition
+        self.assertEqual(transition.required_underclaim, 0)
+        self.assertEqual(transition.burned_fees, transition.total_fees - transition.total_fees // 2)
 
 
 if __name__ == "__main__":

@@ -47,7 +47,7 @@ Open specification point for the implementation owner: P01 says to check additio
 
 `lotus_v2_reference.monetary` checks the candidate's 56-byte little-endian
 `MonetaryState`, genesis initialization boundary, bootstrap and adaptive-tail
-bootstrap integer recurrence and absolute genesis-anchored tail, parabolic cost and burn formulas, fee/token-burn split,
+bootstrap integer recurrence and absolute genesis-anchored tail, parabolic cost, the relay fee policy, the development profile's burn floor, fee/token-burn split,
 coinbase underclaim, explicit native burns (including coinbase burn outputs),
 and post-block EMA. It accepts an explicit frozen `Profile`;
 the small numbers in `tests/test_monetary.py` are **illustrative test inputs**,
@@ -57,18 +57,33 @@ below). No profile is supplied by the library. Shift values are explicit nonnega
 integers; the reference does not impose a launch shift range.
 
 The transition takes independently computed `C_account` and `C_enforce`.
-It checks `C_enforce >= C_account`, funds the block burn floor from enforcement
-cost, and updates the committed EMA solely from accounting cost.
+It checks `C_enforce >= C_account` and updates the committed EMA solely from
+accounting cost.
 
-The burn floor and the C14b byte fee follow P05's subsidy index
-`I_sub = S * W_g / (T_g * W)` (`FeeIndex`, `subsidy_index`). The floor is
-`L_own + floor(X * sqrt(I_sub)) + Q`: the caller passes the enforcement cost of
-the coinbase-only envelope plus the coinbase (`enforce_own_cost`), which is not
-indexed, and the block's own index comes from the parent state. Byte fees use
-the index of the ancestor `COINBASE_MATURITY` blocks back, which the caller
-supplies (`fee_index`; `fee_index_ancestor_height` gives the state's height).
-The block functions in `block.py` take that ancestor state as
-`fee_index_state`, and may omit it only when it is the parent's. A caller must
+Consensus and relay policy are separate (owner decision 2026-12-06). On a
+profile with an index tail (the launch profiles: mainnet, testnet and the
+launch rules on regtest) `advance` burns half of a block's fees after the token
+burn, less the cleaning bounty, and requires nothing else: a transaction in a
+block may pay any fee from its C14a token burn up, zero included, no burn
+follows the block's cost, and `required_underclaim` is 0. Block validation
+therefore reads nothing but the parent state. `enforce_own_cost`, `fee_index`
+and the block functions' `fee_index_state` are still accepted and are ignored
+there.
+
+The prices are relay policy, what a node asks before it accepts or relays a
+transaction: `indexed_byte_fee` (P05's subsidy index
+`I_sub = S * W_g / (T_idx * W)`, `FeeIndex`, `subsidy_index`, read
+`COINBASE_MATURITY` blocks back, `fee_index_ancestor_height`) and
+`recommended_fee`, `max(indexed byte fee, token burn + 2 * linear)` with no
+share of any block-level term. `vectors/fee_vectors.json` holds relay-policy
+vectors, labelled as such, and the node's `RecommendedFee` and
+`AdvanceMonetary` are checked row for row against these functions.
+
+A profile without an index tail (the development profile) is frozen with its
+earlier rule: the byte-fee floor in a block, the coinbase byte charge `K` and
+the block burn floor (`required_block_burn`, `concentration`), for which
+`advance` needs `enforce_own_cost` and `fee_index` and the block functions the
+ancestor state `fee_index_state` (omitted only when it is the parent's). A caller must
 also verify each underlying charge against the frozen schedule, account for all
 block/transaction bytes, validate transaction/UTXO/token rules, and enforce any
 upgrade's earlier restrictions. This slice makes no full-block, VM, UTXO, or

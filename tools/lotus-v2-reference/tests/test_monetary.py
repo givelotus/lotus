@@ -1,17 +1,25 @@
 """Hand-derived arithmetic checks; intentionally independent of structural fixtures."""
 import unittest
 
+from dataclasses import replace
+
 from lotus_v2_reference.monetary import (
-    absolute_tail, U64, U128, U256, FeeIndex, MonetaryState, OrdinaryTx, Profile, advance,
-    block_cost, byte_fee, concentration, fee_index_ancestor_height, indexed_byte_fee,
-    indexed_linear, initialize_genesis, required_block_burn, subsidy_index, transaction_cost,
+    absolute_tail, U64, U128, U256, FeeIndex, FeeQuote, MonetaryState, OrdinaryTx, Profile,
+    advance, block_cost, byte_fee, concentration, fee_index_ancestor_height, indexed_byte_fee,
+    indexed_linear, initialize_genesis, recommended_fee, required_block_burn, subsidy_index,
+    transaction_cost,
 )
 
 
 # Small illustrative values make every rounding boundary auditable by hand.
+# P names no index tail, so it is a development-style profile: frozen with the
+# byte-fee floor, the coinbase byte charge K and the block burn floor.
 P = Profile(boot_shift=2, tx_knee_shift=3, ema_shift=2, ema_min=4,
             linear_shift=3, quad_shift=5,
             dust_limit=3, min_fee_per_kb=1000, genesis_tail=200, genesis_work=9)
+# The same numbers as a launch-style profile: an index tail makes fees a relay
+# matter, and consensus only burns half of them.
+INDEXED = replace(P, index_tail=200)
 
 
 # S = T_g and W = W_g: the calibration point, I_sub = 1.
@@ -231,7 +239,9 @@ class MonetaryTests(unittest.TestCase):
 
 
 class SubsidyIndexedFeeTests(unittest.TestCase):
-    """P05 fee rule (option (c)): I_sub = S * W_g / (T_g * W_(n-1))."""
+    """The subsidy index I_sub = S * W_g / (T_g * W_(n-1)) and the frozen
+    development-profile rules that use it in a block. On a profile with an
+    index tail these prices are relay policy (LaunchProfileFeeTests)."""
 
     def test_calibration_point_is_the_identity(self):
         for x in range(200):
@@ -318,6 +328,109 @@ class SubsidyIndexedFeeTests(unittest.TestCase):
         b = step(busy, work=36, fee_index=FeeIndex(800, 9))
         self.assertEqual(a.required_underclaim, b.required_underclaim)
         self.assertEqual(a.required_underclaim, 362)  # isqrt(512^2 / 2)
+
+
+class LaunchProfileFeeTests(unittest.TestCase):
+    """A profile with an index tail: fees are a mempool matter. Consensus
+    burns half of the fees and enforces the token burn; nothing else."""
+
+    def launch(self, parent, **kwargs):
+        options = dict(work=9, transactions=(), coinbase_native_outputs=0,
+                       coinbase_native_burn=0, coinbase_bytes=1, tx_frame_prefix_bytes=1,
+                       account_block_cost=4, enforce_block_cost=4)
+        options.update(kwargs)
+        return advance(INDEXED, parent, **options)
+
+    def test_a_block_may_hold_a_transaction_paying_nothing(self):
+        parent = MonetaryState(0, 200, 9, 4)
+        free = OrdinaryTx(100, 100, 5_000, 0, 0)
+        out = self.launch(parent, transactions=(free,), coinbase_native_outputs=200)
+        self.assertEqual((out.total_fees, out.burned_fees, out.required_underclaim,
+                          out.actual_underclaim), (0, 0, 0, 0))
+        # The same transaction is below the development profile's byte floor.
+        with self.assertRaises(ValueError):
+            step(parent, transactions=(free,))
+
+    def test_no_burn_follows_the_block_cost(self):
+        # 2^40 times E_min, at an EMA of 2^40: the retired floor would have
+        # asked far more than the 200-atom subsidy and left no valid coinbase.
+        parent = MonetaryState(0, 200, 9, 1 << 40)
+        huge = 4 << 40
+        self.assertGreater(required_block_burn(0, huge, 1 << 40, FeeIndex(200, 9), INDEXED), 200)
+        out = self.launch(parent, account_block_cost=huge, enforce_block_cost=huge,
+                          coinbase_native_outputs=200)
+        self.assertEqual((out.required_underclaim, out.actual_underclaim), (0, 0))
+        # The EMA still follows the accounting cost exactly as before.
+        self.assertEqual(out.state.ema_block_cost,
+                         (1 << 40) - (1 << 38) + (huge >> 2))
+        # Transactions that each paid something do not make a floor either.
+        cheap = OrdinaryTx(100, 99, 5_000, 0, 0)
+        many = self.launch(parent, transactions=(cheap,) * 7, account_block_cost=huge,
+                           enforce_block_cost=huge, coinbase_native_outputs=203)
+        self.assertEqual((many.total_fees, many.burned_fees, many.required_underclaim), (7, 4, 0))
+
+    def test_half_of_the_fees_is_burned_and_the_rest_is_claimable(self):
+        parent = MonetaryState(9, 200, 9, 4)
+        tx = OrdinaryTx(100, 87, 10, 1, 2)  # fee 13, token burn 6, 7 left: 4 burned, 3 claimable
+        out = self.launch(parent, transactions=(tx,), coinbase_native_outputs=205)
+        self.assertEqual((out.subsidy, out.total_fees, out.token_burn, out.burned_fees,
+                          out.required_underclaim, out.actual_underclaim), (202, 13, 6, 4, 0, 0))
+        self.assertEqual(out.spendable_supply_delta, 202 - 6 - 4 - 2)
+        with self.assertRaisesRegex(ValueError, "coinbase overclaims"):
+            self.launch(parent, transactions=(tx,), coinbase_native_outputs=206)
+        # The cleaning bounty still comes out of the burned half.
+        swept = self.launch(parent, transactions=(tx,), coinbase_native_outputs=209,
+                            expired_swept_count=1)
+        self.assertEqual((swept.cleaning_crew_bounty, swept.burned_fees), (4, 0))
+
+    def test_token_burn_is_still_owed_in_a_block(self):
+        parent = MonetaryState(0, 200, 9, 4)
+        self.assertEqual(self.launch(parent, transactions=(OrdinaryTx(10, 4, 1, 1, 0),)).token_burn, 6)
+        with self.assertRaisesRegex(ValueError, "fee below"):
+            self.launch(parent, transactions=(OrdinaryTx(10, 5, 1, 1, 0),))
+        self.assertEqual(OrdinaryTx(10, 4, 1, 1, 0).accounting(INDEXED), (6, 6))
+        self.assertEqual(OrdinaryTx(10, 10, 9_999, 0, 0).accounting(INDEXED), (0, 0))
+        with self.assertRaises(ValueError):  # conservation is not a fee rule
+            self.launch(parent, transactions=(OrdinaryTx(10, 11, 1, 0, 0),))
+
+    def test_older_keywords_are_accepted_and_ignored(self):
+        parent = MonetaryState(0, 200, 9, 4)
+        free = OrdinaryTx(100, 100, 50, 0, 0)
+        plain = self.launch(parent, transactions=(free,))
+        for extra in (dict(enforce_own_cost=4), dict(fee_index=FeeIndex(800, 9)),
+                      dict(enforce_own_cost=10**9, fee_index=None)):
+            self.assertEqual(self.launch(parent, transactions=(free,), **extra), plain)
+        self.assertEqual(free.accounting(INDEXED, FeeIndex(U64, 1)), (0, 0))
+
+    def test_the_development_profile_still_needs_its_fee_index(self):
+        parent = MonetaryState(0, 200, 9, 4)
+        with self.assertRaisesRegex(ValueError, "fee index"):
+            advance(P, parent, work=9, transactions=(), coinbase_native_outputs=0,
+                    coinbase_native_burn=0, coinbase_bytes=1, tx_frame_prefix_bytes=1,
+                    account_block_cost=4, enforce_block_cost=4)
+        with self.assertRaisesRegex(ValueError, "fee index"):
+            OrdinaryTx(10, 5, 1, 0, 0).accounting(P)
+
+    def test_recommended_fee_is_policy_with_no_block_share(self):
+        one = FeeIndex(200, 9)  # I = 1
+        # C_tx 1000 at E_min 4: X = ceil(1000 * 4 / 8) = 500, linear 500.
+        quote = recommended_fee(INDEXED, 1000, 0, one, one, 300, 0)
+        self.assertEqual(quote, FeeQuote(500, 250_000, 500, 1000, 300, 0, 1000))
+        # The lagged byte fee binds when it is the larger; a token burn adds.
+        self.assertEqual(recommended_fee(INDEXED, 1000, 0, one, FeeIndex(3200, 9), 300, 0).fee, 1200)
+        self.assertEqual(recommended_fee(INDEXED, 1000, 0, one, one, 300, 2).fee, 1012)
+        # I = 2 on the cu index only: ceil(sqrt(floor(500^2 * 2))) = 708.
+        two = recommended_fee(INDEXED, 1000, 0, FeeIndex(400, 9), one, 300, 0)
+        self.assertEqual((two.radicand, two.linear, two.cu_share, two.byte_fee), (500_000, 708, 1416, 300))
+        # E above E_min raises the price; rounding is up on X.
+        self.assertEqual(recommended_fee(INDEXED, 3, 5, one, one, 0, 0).x_up, 2)  # ceil(15 / 8)
+        # What the fee would be does not bind a block: paying nothing is valid.
+        parent = MonetaryState(0, 200, 9, 4)
+        self.assertEqual(self.launch(parent, transactions=(OrdinaryTx(7, 7, 300, 0, 0),)).total_fees, 0)
+        with self.assertRaises(ValueError):
+            recommended_fee(P, 1000, 0, one, one, 300, 0)  # no index tail, no relay price
+        with self.assertRaises(ValueError):
+            recommended_fee(INDEXED, U64 + 1, 0, one, one, 300, 0)
 
 
 if __name__ == "__main__":

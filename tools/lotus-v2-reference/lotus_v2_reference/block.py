@@ -32,10 +32,17 @@ from .monetary import (
 
 def _byte_fee_index(fee_index_state, parent_height, monetary, monetary_profile,
                     height, coinbase_maturity):
-    """P05 byte-fee index: the state committed COINBASE_MATURITY + 1 blocks back.
+    """Development-profile byte-fee index: the state committed
+    COINBASE_MATURITY + 1 blocks back.
 
-    The caller supplies that ancestor state, as it supplies header history;
-    it may be omitted only when the ancestor is the parent itself."""
+    A profile with an index tail has no byte-fee floor in a block (the indexed
+    byte fee is relay policy there), so block validation reads no ancestor
+    state: `fee_index_state` is accepted and ignored, and None is returned.
+    On the development profile the caller supplies that ancestor state, as it
+    supplies header history; it may be omitted only when the ancestor is the
+    parent itself."""
+    if monetary_profile.index_tail:
+        return None
     if fee_index_state is None:
         if fee_index_ancestor_height(height, coinbase_maturity) != parent_height:
             raise ValueError('fee index ancestor state required')
@@ -782,7 +789,8 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
             undo.steps.append(UndoStep(True, coin))
     frames = sum(block.frame_prefix_bytes)
     envelope = authenticated_envelope_cost(frames, len(block.transactions), cost_profile)
-    # P05: the coinbase-only envelope plus the coinbase is never indexed.
+    # Development profile only: the coinbase-only envelope plus the coinbase
+    # is the unindexed part of its burn floor. Ignored on an indexed profile.
     own = block_cost(authenticated_envelope_cost(block.frame_prefix_bytes[0], 1, cost_profile),
                      (enforce_linear[0],), monetary_profile)
     transition = advance(monetary_profile, monetary, work=child_work,

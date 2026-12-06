@@ -11,6 +11,14 @@ L(tx), the block envelope cost, the EMA shift and floor, and the block burn
 floor shifts. Consensus quantities are exact integers. Prices in dollars are
 labelled inputs and are floats.
 
+The block burn floor this module calibrated (section 4: `Burn.required`,
+`block_outcome`, the G3 threshold and the precheck) was removed from the
+launch profiles on 2026-12-06: fees are relay policy there, and consensus only
+burns half of them. Those functions are kept as the record of the calibration
+and for the development profile, whose floor is frozen. The cost schedule,
+L(tx), C_tx and the EMA are unchanged and still current; the price they imply
+is now the relay fee (`monetary.recommended_fee`).
+
 Everything is computed from transaction *shapes*: byte lengths and counts.
 L(tx) never depends on hash values, so a shape gives exactly the integer a
 validator computes for a real transaction of that shape. ``dev_linear_cost``
