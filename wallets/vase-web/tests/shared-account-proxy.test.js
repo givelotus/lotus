@@ -77,6 +77,8 @@ test('private HTTPS BFF binds authority, strips unrelated client headers, reject
       if (redirect) { res.writeHead(302, { location: '/elsewhere' }).end(); return; }
       res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': [
         '__Host-lotus.citizens_session=abc; Path=/; HttpOnly; Secure; SameSite=Strict',
+        '__Host-lotus.passkey_ceremony=good; Path=/; HttpOnly; Secure; SameSite=Strict',
+        '__Host-lotus.passkey_ceremony=invalid; Path=/; HttpOnly; Secure; SameSite=Lax',
         'unrelated=xyz; Domain=localhost',
       ] }).end('{}');
     });
@@ -96,7 +98,7 @@ test('private HTTPS BFF binds authority, strips unrelated client headers, reject
     const headers = { host: 'localhost:18443', origin: env.VASE_ACCOUNT_ORIGIN,
       'content-type': 'application/json', 'content-length': String(body.length),
       'x-lotus-citizens-edge': 'untrusted', 'x-lotus-client-ip': '198.51.100.9',
-      'x-forwarded-for': '198.51.100.9', cookie: 'unrelated=xyz; __Host-lotus.citizens_session=abc',
+      'x-forwarded-for': '198.51.100.9', cookie: 'unrelated=xyz; __Host-lotus.citizens_session=abc; __Host-lotus.passkey_ceremony=good',
       authorization: 'Bearer not-for-citizens' };
     let out = response();
     await proxySharedAccount(request('POST', '/api/auth/opaque/login/finish', headers, body), out, runtime);
@@ -107,8 +109,8 @@ test('private HTTPS BFF binds authority, strips unrelated client headers, reject
     assert.equal(observed.headers['x-lotus-client-ip'], '127.0.0.1');
     assert.equal(observed.headers['x-forwarded-for'], undefined);
     assert.equal(observed.headers.authorization, undefined);
-    assert.equal(observed.headers.cookie, '__Host-lotus.citizens_session=abc');
-    assert.equal(out.headers['set-cookie'].length, 1);
+    assert.equal(observed.headers.cookie, '__Host-lotus.citizens_session=abc; __Host-lotus.passkey_ceremony=good');
+    assert.equal(out.headers['set-cookie'].length, 2);
     assert.equal(out.headers['cache-control'], 'no-store');
     out = response();
     await proxySharedAccount(request('GET', '/api/v1/backup-profiles', headers), out, runtime);
