@@ -253,6 +253,7 @@ func newPasskeyTestPool(t *testing.T) *pgxpool.Pool {
 			"CREATE SCHEMA citizens", signupMigration, sessionMigration,
 			"ALTER TABLE citizens.accounts ADD COLUMN credential_epoch bigint NOT NULL DEFAULT 1",
 			"CREATE TABLE citizens.opaque_credentials(account_id uuid PRIMARY KEY REFERENCES citizens.accounts(id), record bytea NOT NULL)",
+			"CREATE TABLE citizens.opaque_flows(account_id uuid NOT NULL, kind text NOT NULL, expires_at timestamptz NOT NULL)",
 			passkeyMigration, passkeySchemaProbe,
 		} {
 			if _, err := tx.Exec(ctx, statement); err != nil {
@@ -517,6 +518,42 @@ func TestPasskeyPostgreSQLCeremonies(t *testing.T) {
 	second := finishPasskey(t, accountBrowser, "register/finish", secondAuth.registration(t, passkeyTestOrigin, beginPasskey(t, accountBrowser, true)))
 	if first.AccountID != second.AccountID || first.CredentialID == second.CredentialID {
 		t.Fatal("second passkey identity collision")
+	}
+	// A durable (even expired) pending OPAQUE change holds the account
+	// epoch until its remotely frozen wallet backup is reconciled. Guard
+	// removal under the same account row lock as pending change creation.
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM citizens.accounts WHERE id=$1 FOR UPDATE`, accountID); err != nil {
+		t.Fatal(err)
+	}
+	status := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		status <- accountBrowser.request(http.MethodPost, "remove", map[string]string{"credentialId": first.CredentialID})
+	}()
+	if _, err := tx.Exec(ctx, `INSERT INTO citizens.opaque_flows VALUES ($1, 'change', clock_timestamp()-interval '1 second')`, accountID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	requirePasskeyStatus(t, <-status, http.StatusConflict)
+	var unchangedEpoch int64
+	var unchangedCredentials, unchangedRotation int
+	if err := pool.QueryRow(ctx, `
+		SELECT credential_epoch, (SELECT count(*) FROM citizens.passkeys WHERE account_id=$1),
+		       (SELECT count(*) FROM citizens.opaque_flows WHERE account_id=$1 AND kind='change')
+		FROM citizens.accounts WHERE id=$1`, accountID).Scan(&unchangedEpoch, &unchangedCredentials, &unchangedRotation); err != nil ||
+		unchangedEpoch != 1 || unchangedCredentials != 2 || unchangedRotation != 1 {
+		t.Fatal("removal disturbed a pending rotation", err)
+	}
+	requirePasskeyStatus(t, accountBrowser.request(http.MethodGet, "list", nil), http.StatusOK)
+	if _, err := pool.Exec(ctx, `DELETE FROM citizens.opaque_flows WHERE account_id=$1`, accountID); err != nil {
+		t.Fatal(err)
 	}
 	oldRegistration := beginPasskey(t, accountBrowser, true)
 	thirdAuth := newSyntheticPasskey(t)
