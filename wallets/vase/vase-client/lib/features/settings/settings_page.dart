@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:vase/config/constants.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
+import 'package:vase/features/settings/recovery_page.dart';
 import 'package:lotus_dart/bip39/bip39.dart';
 
 final packageInfoFuture = PackageInfo.fromPlatform();
@@ -175,12 +176,10 @@ class SettingsPage extends HookWidget {
           ),
           actions: [
             TextButton(
-              onPressed: () {
+              onPressed: () async {
                 final mnemonicGenerator = Mnemonic();
                 final enteredSeed = newSeedController.text.trim().toLowerCase();
-                final enteredPassword = newPasswordController.text
-                    .trim()
-                    .toLowerCase();
+                final enteredPassword = newPasswordController.text;
 
                 if (!mnemonicGenerator.validateMnemonic(enteredSeed)) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -193,9 +192,18 @@ class SettingsPage extends HookWidget {
                 }
 
                 final walletModel = context.read<WalletModel>();
-                // This will regenerate everything
-                walletModel.setSeed(enteredSeed, password: enteredPassword);
-                Navigator.of(context).pop();
+                try {
+                  await walletModel.setSeed(
+                    enteredSeed,
+                    password: enteredPassword,
+                  );
+                  if (context.mounted) Navigator.of(context).pop();
+                } catch (_) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Could not save the wallet.')),
+                  );
+                }
               },
               child: const Text('Save'),
             ),
@@ -270,6 +278,14 @@ class SettingsPage extends HookWidget {
               leading: const Icon(Icons.upload),
               trailing: const Icon(Icons.keyboard_arrow_right),
               onTap: () => showEnterSeedDialog(),
+            ),
+            ListTile(
+              title: const Text('Recovery & backup'),
+              leading: const Icon(Icons.shield_outlined),
+              trailing: const Icon(Icons.keyboard_arrow_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const RecoveryPage()),
+              ),
             ),
             const Divider(),
             const ListTile(

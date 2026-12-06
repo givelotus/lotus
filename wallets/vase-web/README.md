@@ -38,7 +38,6 @@ extraction, then checks each imported Git tree/blob against the retained source
 pins. An explicit archive input is revalidated even if a prepared cache exists.
 Only use one source input (`VASE_NAKAMOTO_ARCHIVE` or `VASE_NAKAMOTO_REPO`).
 
-
 Open [Vase](http://127.0.0.1:4180/) on the same computer. After the first online load, the app shell is available offline. Use Chromium's install action to open it as a standalone window. The service worker caches only the app shell and assets, and the merchant remains online-only.
 
 Open Chromium's extensions page, enable Developer mode and load the `artifacts/chromium/` folder unpacked. The same files are in `artifacts/vase-chromium.zip`. Open the [test merchant](http://127.0.0.1:4180/merchant.html), choose **Connect Vase**, collect **5 practice XPI**, then choose **Request fixture payment** and review the origin, network, recipient and total in the extension window. Approve or decline. Approving returns a simulated receipt and debits the test merchant’s page-local balance. Reloading the merchant resets that balance. The extension toolbar button also opens the shared wallet interface.
@@ -212,6 +211,14 @@ Run `node tests/vault-browser.mjs` with the same node credentials to check migra
 The first verified browser payment sent 1 XPI in 287 signed bytes with a 287-atom fee and was mined at height 103. Its wire-order transaction ID is `1dbb9f9d3616b4eb25a0721fc969618289f6898974e432888ba9dfd9d1e151fc`. The RPC display order is `fc51e1d1d9dfa98b8832e4748989f689826169c91f72a025ebb416369d9fbb1d`. This is a reference receipt from the disposable review chain.
 
 Run `npm run test:live` while the lab and node are running, with the same environment variables. It funds a disposable Chromium profile, verifies Cancel, sends a real Nakamoto-signed transaction, compares the wire to RPC and checks pending and mined Chronik states and receipt recovery on reload. The test mines into the disposable node.
+
+### Checkout payment links
+
+Link to `/send?to=<Lotus-address>&amount=<decimal-XPI>&return=<encoded-receipt-url>` on the live wallet origin. A payment always requires an explicit confirmation after the wallet opens. Omitting `return` keeps the wallet receipt open after sending. If the shop receipt cannot load after the payment was sent, use Browser Back and unlock Vase to find the payment. In the Send form, paste `lotus:<address>?amount=<decimal-XPI>` into the recipient field to fill the address and exact amount. Pasting `lotus:<address>` fills only the address. The live QR scanner accepts both forms.
+
+Set `VITE_VASE_PAYMENT_RETURN_ORIGINS` at build time to a comma-separated list of exact origins, such as `https://shop.example`. A return must use a listed HTTPS origin and `/r/<token>`, where the token is 32 bytes in canonical unpadded base64url encoding. Literal `http://localhost` origins can be listed for loopback development. Use a status-only receipt URL for the wallet return. Keep any capability that reveals purchased codes in checkout. Configure the reverse proxy to omit query strings from access logs for `/send`. The wallet serves this route without cache or referrer data and discards the query from its address bar.
+
+For the isolated browser suite, include `http://localhost:4187` in `VITE_VASE_PAYMENT_RETURN_ORIGINS`, build and serve the wallet, then run `npm run test:intent` with the same regtest environment. The test uses a separate local shop fixture on port 4187. Set `VASE_INTENT_RETURN_PORT` and the corresponding allowed origin if that port is already in use.
 
 ## Verification and limits
 

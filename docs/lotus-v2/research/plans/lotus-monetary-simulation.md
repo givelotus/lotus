@@ -171,7 +171,7 @@ Milestones on the way, medians over the modest and fast paths toward 1 billion p
 
 Per-XPI prices are a tenth of the earlier table's at the same market value, because the accepted set issues ten times the XPI.
 
-Three versions of the site's adoption chart, each the median of a fifth of the tipping paths (earliest, middle, latest), and [the infographic page](../monetary-sim/economic-rapture.html) built from the same paths. The table and milestones above are the run with no attention burn; since section 4d the charts and the page are drawn from the same paths with the attention burn, and the page keeps the no-burn price as dashed lines:
+Three versions of the site's adoption chart, each the median of a fifth of the tipping paths (earliest, middle, latest), and [the infographic page](../monetary-sim/economic-rapture.html) built from the same paths. The table and milestones above are the run with no attention burn and a fixed ceiling; since section 4d the charts and the page are drawn from the same paths under the assumptions stated there, and the page keeps the price with no attention spending as dashed lines:
 
 ![Early](../monetary-sim/rapture-early.svg)
 ![Typical](../monetary-sim/rapture-typical.svg)
@@ -244,13 +244,13 @@ Charts: [`reference-charts.html`](../monetary-sim/reference-charts.html) (open i
 
 At this scale a 2-dollar purchase at year 100 costs about 1,800, 160 and 22 XPI at 100 million, 1 billion and 8 billion users with no voluntary burning, and fewer with it.
 
-## 4d. Attention burn (5 December 2026)
+## 4d. Attention burn and a growing reachable population (5 December 2026)
 
-**Why.** People buy attention on Lotus by burning XPI, and they budget for it in dollars. At a high price the same dollars burn fewer coins than the tail issues, supply grows and the price drifts down; at a low price they burn more than is issued and the price drifts up. The price is pulled towards the level where dollars burned per year equal dollars issued per year, and from there it can rise only as fast as attention spending grows. Every run above leaves this out: its only burns are the fee burn at the minimum fee and the small `burn_frac` prior.
+**Why.** People buy attention on Lotus by burning XPI, and they budget for it in dollars. At a high price the same dollars burn fewer coins than are issued, supply grows and the price drifts down; at a low price they burn more than is issued and the price drifts up. The price is pulled towards the level where dollars burned per year equal dollars issued per year, and from there it can rise only as fast as attention spending grows. Every run above leaves this out: its only burns are the fee burn at the minimum fee and the small `burn_frac` prior. Those runs also hold the user ceiling fixed.
 
-**Method.** `simulate()` takes `ad_usd`, dollars burned for attention per user per year (so `ad_usd · N / P` XPI a year), and `ad_growth`, its real growth rate. Both default to zero, which reproduces every earlier output. Trends are measured per path from year 25 to year 60 as log slopes; burn over tail is the mean from year 40; medians are over the paths that end above 25% of the ceiling (first table) or that tip (second table).
+**Inputs.** `simulate()` takes `ad_usd`, dollars burned for attention per user per year at launch (a scalar or one value per path; `ad_usd · N / P` XPI a year), `ad_growth`, its real growth rate, and `ceiling_growth`, the growth rate of the user ceiling from launch. All default to zero, which reproduces every earlier output exactly. With `ceiling_growth` the grown ceiling is used for density, for the susceptible pool and for the recorded ceiling.
 
-Sensitivity, modest regime, 1 billion ceiling, 96 draws, accepted constants:
+**First sensitivity** (modest regime, 1 billion ceiling, 96 draws, one spending level for all paths; trends from year 25 to 60, burn over tail from year 40, medians over paths that end above 25% of the ceiling):
 
 | Attention spending per user per year | Burn / tail issuance | Net supply | Price trend (median) |
 | --- | --- | --- | --- |
@@ -261,26 +261,58 @@ Sensitivity, modest regime, 1 billion ceiling, 96 draws, accepted constants:
 | $5 at launch, growing 2%/yr | 1.04 | +0.65%/yr | +0.72%/yr |
 | $20 at launch, growing 2%/yr | 1.62 | −0.26%/yr | +2.37%/yr |
 
-Net supply still grows at burn / tail above 1 because the bootstrap is not exhausted in years 25 to 60.
+**What was published first, and the objection.** The page first assumed spending at the baseline's break-even with the tail at year 40 ($18.65 per user per year, rounded to $19: 639 billion XPI of tail a year at 2.12¢ over 726 million users), growing 2% a year. Under it the price still fell for a decade after the tipping point (first table row below). Two things add up: the bootstrap is still paying out (11-year half-life; at the median tipping point it issues 1.3 trillion XPI a year against the tail's 1.4 trillion), and the surge unwinds under a fixed ceiling.
 
-**The published case** (`lotus_monetary_rapture.py`; `rapture.json`, `rapture-paths.json`). Break-even is the spending whose burn equals the tail issuance. In the no-burn run of the published paths (modest and fast, 1 billion ceiling, the 134 paths that tip) at year 40 the tail issues 639 billion XPI a year, the median price is 2.12¢ and the median user count is 726 million: $18.65 per user per year, rounded to **$19**. The published paths assume $19 per user per year at year 40 (2066), growing 2% a year in real terms: $8.54 at launch and $28.34 at year 60. The draws, seeds and the early, typical and late groups are those of the no-burn run, so the burn is the only difference. `--ad-usd-at-maturity` and `--ad-growth` change the assumption; the JSON records it under `attention_burn`.
+**The published assumptions** (`lotus_monetary_rapture.py`; recorded under `assumptions` in `rapture.json` and `rapture-paths.json`):
 
-| Published paths that tip | No burn | With the attention burn |
-| --- | --- | --- |
-| Burn / tail issuance, from year 40 | 0.28 | 1.37 |
-| Net supply, years 25 to 60 | +1.09%/yr | +0.37%/yr |
-| Price trend, years 25 to 60 (median; 10th to 90th percentile) | −0.30%/yr; −3.35 to +16.33 | +1.15%/yr; −2.16 to +16.13 |
-| Median price at 20, 40, 60 years | 2.23¢, 2.12¢, 2.23¢ | 2.60¢, 2.72¢, 3.34¢ |
-| Surge peak (highest price in the ten years after tipping), median | 10.4¢, 2.4 years after | 12.0¢, 2.7 years after |
-| Typical tipping year (early, typical, late group) | 2032, 2038, 2063 | 2032, 2038, 2062 |
+- **A, reachable population.** The user ceiling grows 1% a year from 1 billion at launch (`CEILING_GROWTH`; 1.82 billion at year 60).
+- **B, attention spending level.** At each path's tipping point, spending per user is at break-even with the tail: the dollar value of a year of tail issuance over the users, read at that path's tipping time in the run with the same ceiling growth and no burn. The median over the 131 paths that tip there is **$120** per user per year (middle half $34 to $318; early group $274, typical $152, late $44). Paths that do not tip take the median figure and the median tipping year. This is break-even against the tail only: the bootstrap payout is not part of it.
+- **Attention spending growth.** 2% a year in real terms from launch (`AD_GROWTH`), so the median path starts at $85 per user per year.
+
+In the published run that spending is a median of $127 per user per year at the tipping point ($64 billion a year in total, 3.7% of market value a year, 0.63 of the tail and 0.33 of all issuance), $126 at year 20 ($95 billion, 6.0%, 0.93 of all issuance), $188 at year 40 ($191 billion, 9.0%, 1.37) and $281 at year 60 ($371 billion, 9.6%, 1.10). **This is a large assumption**: by year 40 about 9% of the market value of all XPI is burned for attention each year.
+
+**Results.** Published path set (modest and fast, the 134 paths that tip in the baseline; same draws, seeds and early, typical and late groups in every row). Trends are medians of per-path log slopes, measured from each path's own tipping year over the paths observed for all 23 years (119 to 122 of them).
+
+| Case | Price, years 3–13 after tipping | Price, years 13–23 | Net supply, 3–13 | Net supply, 13–23 | Burn / all issuance, 3–13 | Price, years 25–60 | Surge peak | Price at 20 / 40 / 60 years |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| No burn, fixed ceiling (baseline) | −4.26%/yr | −1.09%/yr | +3.19%/yr | +1.62%/yr | 0.06 | −0.30%/yr | 10.4¢ | 2.23¢ / 2.12¢ / 2.23¢ |
+| Published first ($19 at year 40) | −3.59%/yr | +0.17%/yr | +2.39%/yr | +1.02%/yr | 0.25 | +1.15%/yr | 12.0¢ | 2.60¢ / 2.72¢ / 3.34¢ |
+| + A | −2.20%/yr | +1.35%/yr | +2.37%/yr | +1.02%/yr | 0.24 | +2.15%/yr | 13.7¢ | 3.12¢ / 4.19¢ / 6.26¢ |
+| + B (fixed ceiling; median $122) | −0.39%/yr | +3.09%/yr | −0.12%/yr | −2.48%/yr | 1.02 | +4.32%/yr | 20.2¢ | 6.19¢ / 10.8¢ / 27.4¢ |
+| A, no burn (the dashed lines on the page) | −3.38%/yr | −0.89%/yr | +3.21%/yr | +1.62%/yr | 0.06 | +0.73%/yr | 12.6¢ | 2.54¢ / 3.21¢ / 4.10¢ |
+| **+ A + B (published)** | **+0.94%/yr** | **+3.74%/yr** | −0.28%/yr | −2.30%/yr | 1.05 | +5.36%/yr | 23.7¢ | 7.17¢ / 17.2¢ / 51.8¢ |
+| Sensitivity: A, and break-even against tail and bootstrap (median $205) | +3.12%/yr | +4.98%/yr | −1.69%/yr | −3.28%/yr | 1.16 | +5.59%/yr | 37.2¢ | 10.6¢ / 36.3¢ / 97.2¢ |
+
+A check on the fast regime alone (78 paths, the first published burn) reproduces: −4.50%/yr then +1.06%/yr for price, +2.67%/yr then +1.15%/yr for supply.
+
+**What remains of the decline under A + B.** The median path no longer falls after the tipping point, but the surge still overshoots and many paths still fall:
+
+- 44% of the paths fall across years 3 to 13 (75% in the baseline); the 10th to 90th percentile of that trend is −5.5 to +9.4%/yr.
+- Each group's median price, aligned at the tipping point, is below its surge peak thirteen years after tipping: early 26.3¢ to 19.3¢ (−27%), typical 19.5¢ to 11.2¢ (−43%), late 8.5¢ to 4.6¢ (−46%); all tipping paths together 11.9¢ to 10.0¢ (−16%). In the baseline the same figures are −66%, −62%, −41% and −46%.
+- Tipping years of the three groups: 2032, 2037, 2063 (baseline 2032, 2038, 2063).
+
+Changes that were run and not applied (each replaces one assumption of A + B; the last column is the all-paths figure above):
+
+| Change | Median spend at tipping | Price, years 3–13 | Paths falling | Typical group from surge peak | All paths from surge peak |
+| --- | --- | --- | --- | --- | --- |
+| A + B as published | $120 | +0.94%/yr | 44% | −43% | −16% |
+| Ceiling growth 2% a year | $121 | +2.05%/yr | 37% | −30% | +9% |
+| Attention growth 4% a year | $120 | +1.62%/yr | 35% | −40% | −9% |
+| Spending × 1.5 | $180 | +1.80%/yr | 36% | −31% | −10% |
+| Spending × 2 | $240 | +3.10%/yr | 26% | −34% | −4% |
+| Break-even against tail and bootstrap | $205 | +3.12%/yr | 27% | −33% | 0% |
+| Bootstrap half-life 5.5 years (`k_boot = 21`) | $105 | +0.38%/yr | 44% | −49% | −28% |
+
+No row removes the typical group's fall from its surge peak (−30% at best): that fall is the surge itself unwinding, not dilution.
 
 **Limits.**
 
-- The balancing is slow. It acts at roughly attention spending divided by market value per year: a median of 1.15% of market value a year from year 40 in the published case. It steers the long-run trend and does not remove swings: the surge and the fall after it are still there, and the spread of path trends is as wide as before.
-- One dollar figure is applied to every path, while break-even differs by path (middle half $6 to $42 at year 40), so some paths burn more than their tail and some less.
-- Spending per user is an assumption, not a measurement, and is applied from launch at the same growth rate. No figure for advertising spending per internet user is in this repository, so none is compared.
+- Spending per user is an assumption, not a measurement. It is large (see above), differs by path by construction, and is applied from launch at the same growth rate, which also lifts prices before the tipping point (0.013¢ at the first million users against 0.0045¢ in the baseline). No figure for advertising spending per internet user is in this repository, so none is compared.
+- Break-even is read from the no-burn run, at the tipping time and price of that run. In the run that burns, the price at tipping is higher, so the burn at the tipping point itself is 0.63 of the tail; it passes all issuance only later, as users keep arriving.
+- The balancing is slow against the swings: it steers the trend and does not remove the surge, the fall after it, or the spread between paths.
 - Fee burn in the model is only at the minimum fee: congestion and priority fees, which also burn, are not modelled.
-- The burn does not feed back into adoption or usage except through price.
+- The burn does not feed back into adoption or usage except through price, and the reachable population grows at a fixed rate whatever happens.
+- The page's calendar curves keep the nine-month mean of the existing charts; the chart of price after the tipping point is drawn from the monthly medians as simulated.
 
 ## 5. Pre-rapture window
 
@@ -395,7 +427,7 @@ python3 docs/lotus-v2/tools/lotus_monetary_scale.py             # scale.json (ab
 
 Outputs are in [`../monetary-sim/`](../monetary-sim/). Every random draw comes from a fixed seed. These scripts replace the prototype `lotus_reflexive_sim.py` and `lotus_consensus_sweep.py`, which used one parameter set per regime, a smooth 8%/yr hardware trend, and no selling pressure, shutdown hysteresis or ensemble.
 
-`python3 docs/lotus-v2/tools/lotus_monetary_rapture.py` writes the tipping-point timing and the published paths with and without the attention burn of section 4d (a few minutes); `lotus_monetary_rapture_infographic.py` then rebuilds the infographic pages, and `node scripts/economic-rapture-data.mjs` in `web/lotus-net` the site's data.
+`python3 docs/lotus-v2/tools/lotus_monetary_rapture.py` writes the tipping-point timing and the published paths under each case of section 4d (a few minutes on 8 cores); `lotus_monetary_rapture_infographic.py` then rebuilds the infographic pages, and `node scripts/economic-rapture-data.mjs` in `web/lotus-net` the site's data.
 
 The revision adds two runs: `python3 docs/lotus-v2/tools/lotus_monetary_sweep.py 24 --fine` (writes `sweep-fine.json` and `heatmap-fine.svg`, about two minutes) and `python3 docs/lotus-v2/tools/lotus_monetary_scale.py 22 1000000 700` (stress of one constant set: `k_boot`, `B_0` and `T_g` in XPI).
 

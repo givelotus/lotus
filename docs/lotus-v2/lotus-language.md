@@ -1,6 +1,6 @@
 # Lotus Language Reference
 
-Status: active development specification, tracking `tools/lotus-compiler` and targeting the [Lotus VM](lotus-vm.md) (P03 bytecode) and [Script and wallet ABI](script-abi.md). Every complete `lotus` contract and token listing in this document is compile-checked in CI against `@lotus/compiler`.
+Status: active development specification, tracking `tools/lotus-compiler` and targeting the [Lotus VM](lotus-vm.md) (P03 bytecode) and [Script and wallet ABI](script-abi.md). Every complete `lotus` contract and token listing in this document is compile-checked in CI against `@givelotus/compiler`.
 
 ---
 
@@ -367,7 +367,7 @@ Compiled contracts emit JSON conforming to `lotus/contract-artifact/2` (`tools/l
 
 ### 6.4 Compiler CLI & JavaScript / TypeScript API
 
-Package: `@lotus/compiler` (`tools/lotus-compiler/`).
+Package: `@givelotus/compiler` (`tools/lotus-compiler/`).
 
 | CLI Command | Purpose |
 | --- | --- |
@@ -383,15 +383,15 @@ Package: `@lotus/compiler` (`tools/lotus-compiler/`).
 
 | Module Entrypoint | Key Exports |
 | --- | --- |
-| `@lotus/compiler/generic` | `compileContract`, `compileContractAsync`, `compileContractWithTrace`, `verifyArtifactSource`, `lintContract`, `generateContractTypeScript`, `generateContractPython` |
-| `@lotus/compiler/std` | `STANDARD_CONTRACTS`, `UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT`, `compileStandardContract`, `identifyStandardTemplate`, `readStandardContractSource` |
-| `@lotus/compiler/packages` | `compilePackage`, `generateLock`, `updateLock`, `resolveWorkspace`, `createSpendBundle`, `verifySpendBundleReproducibility` |
-| `@lotus/compiler/transaction-runtime` | `prepareTransactionCall`, `finalizeTransactionCall`, `estimateTransactionCuAndFee`, `simulateFeeAndAdjustChange`, `contractSpendIntent`, `contractMintIntent`, `planInvokes`, `encodeAssetOutput` |
-| `@lotus/compiler/target-compiler` | `compileTargetContract` (explicit target selection beyond default `"lotus-v2"`) |
+| `@givelotus/compiler/generic` | `compileContract`, `compileContractAsync`, `compileContractWithTrace`, `verifyArtifactSource`, `lintContract`, `generateContractTypeScript`, `generateContractPython` |
+| `@givelotus/compiler/std` | `STANDARD_CONTRACTS`, `UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT`, `compileStandardContract`, `identifyStandardTemplate`, `readStandardContractSource` |
+| `@givelotus/compiler/packages` | `compilePackage`, `generateLock`, `updateLock`, `resolveWorkspace`, `createSpendBundle`, `verifySpendBundleReproducibility` |
+| `@givelotus/compiler/transaction-runtime` | `prepareTransactionCall`, `finalizeTransactionCall`, `estimateTransactionCuAndFee`, `simulateFeeAndAdjustChange`, `contractSpendIntent`, `contractMintIntent`, `planInvokes`, `encodeAssetOutput` |
+| `@givelotus/compiler/target-compiler` | `compileTargetContract` (explicit target selection beyond default `"lotus-v2"`) |
 
 ### 6.5 Transaction runtime, signing modes & fees
 
-`@lotus/compiler/transaction-runtime` (and its Python peer `python/lotus_v2_transaction_runtime.py`) plans multi-input spend and mint transactions without performing RPC, signing, or VM execution:
+`@givelotus/compiler/transaction-runtime` (and its Python peer `python/lotus_v2_transaction_runtime.py`) plans multi-input spend and mint transactions without performing RPC, signing, or VM execution:
 
 1. **`prepareTransactionCall(intent)`** verifies artifact provenance (recompiling `source`), validates canonical framing, proof roots, asset accounting (`MoneyRange` `0 .. 2^62`), stateful outputs (`flags` `4` native+state or `5` token+state with 32-byte `stateRoot`), and fee floors, returning a `TransactionPlan` with `signatureRequests` keyed by `inputIndex:witnessIndex:argumentName`.
 2. **Signing modes:** Each `Signature` argument specifies `null`/`"FULL"` (mode `00`, 64B), `"OWN_INPUT_ALL_OUTPUTS"` (mode `01`, 65B, spend-only), `"OWN_INPUT_ONE_OUTPUT"` (mode `02`, 65B, spend-only), or `"ABSTAIN"` (64 zero bytes, no signature request, for $k$-of-$n$ counting).
@@ -500,7 +500,7 @@ function payout(num: Amount, den: Int) {
 
 ## 8. Standard Contracts
 
-The Lotus Standard Library (`tools/lotus-compiler/std/`, exported via `@lotus/compiler/std`) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical `BranchRoot`s and `TokenId`s, users see human-readable signing intent and verification badges instead of opaque hex.
+The Lotus Standard Library (`tools/lotus-compiler/std/`, exported via `@givelotus/compiler/std`) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical `BranchRoot`s and `TokenId`s, users see human-readable signing intent and verification badges instead of opaque hex.
 
 Every listing below is complete, annotated with the rationale behind each security invariant, and compile-verified in CI.
 

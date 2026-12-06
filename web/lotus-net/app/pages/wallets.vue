@@ -1,84 +1,99 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n({ useScope: 'global' })
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/live.html')
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 
+const walletStructuredData = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Vase Web Wallet',
+  applicationCategory: 'FinanceApplication',
+  operatingSystem: 'Web, iOS, Android',
+  url: 'https://wallet.lotus.net/live.html',
+  description: 'Self-custodial browser wallet for Lotus (XPI) digital cash with sub-second Snowstorm finality and human-readable transaction verification.',
+  offers: {
+    '@type': 'Offer',
+    price: '0',
+    priceCurrency: 'USD',
+  },
+  publisher: {
+    '@type': 'Organization',
+    name: 'Lotus (XPI)',
+    url: 'https://lotus.net/',
+  },
+}
+
 useHead({
-  title: 'Wallets',
+  title: () => t('wallets.pageTitle'),
   meta: [{
     name: 'description',
-    content: 'Use Vase Web right in your browser to send and receive Lotus (XPI), or follow Vase Mobile and Rapture development.',
+    content: () => t('wallets.metaDescription'),
+  }],
+  script: [{
+    key: 'lotus-wallet-jsonld',
+    type: 'application/ld+json',
+    innerHTML: JSON.stringify(walletStructuredData),
   }],
 })
 </script>
 
 <template>
   <main id="content" tabindex="-1" class="article wallets-page">
-    <p class="status">Public testnet · test XPI has no cash value</p>
-    <h1>Lotus wallets</h1>
+    <p class="status">{{ t('wallets.status') }}</p>
+    <h1>{{ t('wallets.heading') }}</h1>
     <p class="lead">
-      Your wallet holds your keys and verifies every spending rule, output, and maximum fee before you
-      click Send—no custodian, no blind approvals.
+      {{ t('wallets.lead') }}
     </p>
 
     <section id="vase" class="vase-hero" aria-labelledby="vase-heading">
-      <p class="eyebrow">Recommended · Zero install · Works as an app</p>
-      <h2 id="vase-heading">Use Vase Web right now</h2>
+      <p class="eyebrow">{{ t('wallets.vase.eyebrow') }}</p>
+      <h2 id="vase-heading">{{ t('wallets.vase.heading') }}</h2>
       <p>
-        Vase Web is the official browser wallet for Lotus. It runs directly in any modern desktop or
-        mobile browser with nothing to download or sideload—open it, back up your recovery code, and
-        send or receive
-        <template v-if="config.publicWallet || (config.hostedReview && canTryPayment)">test XPI in seconds.</template>
-        <template v-else>on the Lotus public testnet.</template>
+        {{ (config.publicWallet || (config.hostedReview && canTryPayment)) ? t('wallets.vase.bodyTestXpi') : t('wallets.vase.bodyTestnet') }}
       </p>
       <div class="hero-actions">
-        <a class="btn-primary" :href="walletUrl" target="_blank" rel="noopener noreferrer">Open Vase Web ↗</a>
-        <NuxtLink class="btn-secondary" to="/get-started/#get-xpi">Claim free test XPI</NuxtLink>
-        <NuxtLink class="text-link" to="/learn/payment/">Follow a recorded payment</NuxtLink>
+        <a class="btn-primary" :href="walletUrl" target="_blank" rel="noopener noreferrer">{{ t('wallets.vase.ctaOpen') }}</a>
+        <NuxtLink class="btn-secondary" to="/get-started/#get-xpi">{{ t('wallets.vase.ctaGetXpi') }}</NuxtLink>
+        <NuxtLink class="text-link" to="/learn/payment/">{{ t('wallets.vase.ctaRecorded') }}</NuxtLink>
       </div>
       <div class="pwa-tip">
-        <p class="pwa-tip-title">Want an app icon on your phone or desktop?</p>
-        <p class="pwa-tip-body">
-          Open Vase Web and choose <strong>Add to Home Screen</strong> (iOS Safari Share menu or
-          Android Chrome menu) or <strong>Install app</strong> in your desktop browser’s address bar.
-          Your keys stay locally on your device.
-        </p>
+        <p class="pwa-tip-title">{{ t('wallets.vase.pwaTitle') }}</p>
+        <i18n-t keypath="wallets.vase.pwaBody" tag="p" class="pwa-tip-body" scope="global">
+          <template #addToHome><strong>{{ t('wallets.vase.pwaAddToHome') }}</strong></template>
+          <template #installApp><strong>{{ t('wallets.vase.pwaInstallApp') }}</strong></template>
+        </i18n-t>
       </div>
       <p v-if="localReview && config.reviewGcpWallet" class="preview-link">
-        <a :href="config.reviewGcpWallet">Open Vase Web cloud preview</a>
+        <a :href="config.reviewGcpWallet">{{ t('wallets.vase.previewCloud') }}</a>
       </p>
       <p v-else-if="localReview && config.reviewWallet" class="preview-link">
-        <a :href="config.reviewWallet">Open Vase Web local preview</a>
+        <a :href="config.reviewWallet">{{ t('wallets.vase.previewLocal') }}</a>
       </p>
     </section>
 
     <PrivateTestnetLinks />
 
-    <section class="other-wallets" aria-label="Additional wallets in development">
+    <section class="other-wallets" :aria-label="t('wallets.otherLabel')">
       <article id="vase-native" class="wallet-card">
-        <p class="badge">In active development</p>
-        <h2>Vase Mobile (iOS &amp; Android)</h2>
-        <p>
-          The native Lotus mobile wallet is being built with Dart and Flutter for iOS and Android,
-          bringing the same self-custody and transaction verification to native phone hardware ahead
-          of App Store and Google Play release.
-        </p>
+        <p class="badge">{{ t('wallets.mobile.badge') }}</p>
+        <h2>{{ t('wallets.mobile.heading') }}</h2>
+        <p>{{ t('wallets.mobile.body') }}</p>
         <p class="card-links">
-          <a href="https://github.com/givelotus/lotus" target="_blank" rel="noopener noreferrer">Follow progress on GitHub →</a>
+          <a href="https://github.com/givelotus/lotus" target="_blank" rel="noopener noreferrer">{{ t('wallets.mobile.link') }}</a>
         </p>
       </article>
 
       <article id="rapture" class="wallet-card">
-        <p class="badge">Chat, forums &amp; payments</p>
-        <h2>Rapture</h2>
-        <p>
-          Private encrypted messaging, community forums, and built-in Lotus payments—using small
-          on-chain stamps to keep conversations spam-free without a central moderator.
-        </p>
+        <p class="badge">{{ t('wallets.rapture.badge') }}</p>
+        <h2>{{ t('wallets.rapture.heading') }}</h2>
+        <p>{{ t('wallets.rapture.body') }}</p>
         <p class="card-links">
-          <NuxtLink to="/rapture/">Explore Rapture</NuxtLink> ·
-          <a href="https://rapture.im/" target="_blank" rel="noopener noreferrer">Visit Rapture.im</a>
+          <NuxtLink to="/rapture/">{{ t('wallets.rapture.explore') }}</NuxtLink> ·
+          <a href="https://rapture.im/" target="_blank" rel="noopener noreferrer">{{ t('wallets.rapture.visit') }}</a>
         </p>
       </article>
     </section>

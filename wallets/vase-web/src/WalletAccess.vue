@@ -8,6 +8,7 @@ import AccountWalletPanel from './AccountWalletPanel.vue';
 import { encodeRecoveryCode, encodeRecoveryShares } from './recovery-code.js';
 import { useTestnetAppUpdate } from './testnet-app-update.js';
 import { extractPaymentRequestHash } from './pay-request.js';
+import { submittedReceipt } from './payment-intent.js';
 import { archiveVault, backup, openVault, vaultIdentifier, vaultStatus } from './vault.js';
 
 const loadWallet = () => import('./LiveWallet.vue');
@@ -21,7 +22,7 @@ const LiveWallet = defineAsyncComponent({
   ]),
 });
 
-const props = defineProps({ registration: Promise });
+const props = defineProps({ registration: Promise, paymentEntry: Object });
 const { updateReady, applying, online, updateError, updated, applyUpdate } =
   useTestnetAppUpdate(props.registration, walletOrigin);
 
@@ -36,7 +37,9 @@ const recoveryThreshold = ref(2);
 const recoveryShareCount = ref(3);
 const recoveryShares = ref([]);
 const eraseConfirm = ref('');
-const pendingPaymentRequest = ref(null);
+const pendingPaymentRequest = ref(props.paymentEntry?.request ?? null);
+const paymentLinkError = ref(props.paymentEntry?.error ?? '');
+const submittedId = ref(submittedReceipt(location.hash));
 const backupError = ref('');
 const error = ref('');
 const busy = ref(false);
@@ -262,18 +265,27 @@ async function resetActiveWallet() {
 function onVisible() {
   if (!document.hidden && seed.value && Date.now() >= deadline && !walletBusy.value && !accountBusy.value) lock();
 }
+function onPageHide() {
+  submittedId.value = submittedReceipt(location.hash);
+  if (props.paymentEntry?.request && location.pathname === '/send') {
+    pendingPaymentRequest.value = null;
+    paymentLinkError.value = 'Open the payment link again from checkout.';
+  }
+  lock();
+}
 onMounted(() => {
-  const payRequest = extractPaymentRequestHash(window.location.hash);
+  if (paymentLinkError.value) return;
+  const payRequest = !props.paymentEntry && extractPaymentRequestHash(window.location.hash);
   if (payRequest) {
     pendingPaymentRequest.value = payRequest;
     history.replaceState(null, '', window.location.pathname + window.location.search);
   }
-  window.addEventListener('pagehide', lock);
+  window.addEventListener('pagehide', onPageHide);
   document.addEventListener('visibilitychange', onVisible);
   init();
 });
 onBeforeUnmount(() => {
-  window.removeEventListener('pagehide', lock);
+  window.removeEventListener('pagehide', onPageHide);
   document.removeEventListener('visibilitychange', onVisible);
   lock();
 });
@@ -285,7 +297,12 @@ onBeforeUnmount(() => {
     <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || accountBusy || Boolean(seed)"
       @click="updateWhenLocked">Update Vase</button>
   </aside>
-  <div v-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
+  <main v-if="paymentLinkError" class="wallet panel wallet-access">
+    <h1>Payment link unavailable</h1>
+    <p role="alert" class="error">{{ paymentLinkError }}</p>
+    <a href="/live.html">Open Vase wallet</a>
+  </main>
+  <div v-else-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <p v-if="accountNotice" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
     <LiveWallet :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :external-busy="accountBusy" @busy-change="walletBusy = $event"
       @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null">
@@ -348,11 +365,18 @@ onBeforeUnmount(() => {
     </LiveWallet>
   </div>
   <main v-else class="wallet panel wallet-access">
+    <section v-if="submittedId" aria-labelledby="submitted-payment">
+      <h2 id="submitted-payment">Payment submitted</h2>
+      <p>Vase received the network’s acceptance. Confirm delivery on your checkout receipt.</p>
+      <label for="submitted-txid">Submitted transaction ID</label>
+      <textarea id="submitted-txid" readonly rows="2" :value="submittedId"></textarea>
+    </section>
     <header class="access-header">
-      <p class="access-brand">Vase</p>
+      <p class="access-brand"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><img src="/lotus-icon.png" alt="" width="28" height="28"><span>Lotus</span></p>
       <p class="network-pill">{{ networkLabel }}</p>
     </header>
-    <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code', 'account-unlock':'Unlock your account wallet','account-recover-previous':'Recover your encrypted wallet' }[mode] || 'Opening wallet' }}</h1>
+    <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code', 'account-unlock': 'Unlock your account wallet', 'account-recover-previous': 'Recover your encrypted wallet' }[mode] || 'Opening wallet' }}</h1>
+    <p v-if="pendingPaymentRequest?.source === 'intent'" class="muted">Open your wallet to review this payment.</p>
     <form v-if="mode && !mode.startsWith('account-')" method="post" autocomplete="on" @submit.prevent="submit">
       <p v-if="mode === 'restore'" class="muted">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
       <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code or the required number of shares for this network, then choose a new password to protect the wallet on this device.</p>
@@ -424,7 +448,12 @@ onBeforeUnmount(() => {
   font-weight: 800;
   letter-spacing: -.02em;
   color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
 }
+.access-brand img { display: block; object-fit: contain; }
+.brand-divider { color: var(--text-secondary); font-weight: 500; }
 .wallet-setting { padding: 1rem 0; overflow-wrap: anywhere; }
 .wallet-setting + .wallet-setting { border-top: 1px solid var(--border-subtle); }
 .wallet-setting h2 { margin: 0 0 .55rem; font-size: 1.12rem; }

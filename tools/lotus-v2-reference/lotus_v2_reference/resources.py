@@ -551,6 +551,11 @@ class Schedule:
     mint_lookup: int = 2
     envelope_tx: int = 1  # per transaction: CTOR order and duplicate-ID check
     wire_byte: int = 1  # cu per wire byte: 1 in the calibration note, 2 as approved (APPROVED below)
+    # Whether a block is charged C_envelope, and whether its coinbase pays the
+    # byte fee K for the header, the coinbase and the frame prefixes. Both
+    # were in the calibration note; the approved launch rule has neither.
+    envelope: bool = True
+    miner_byte_fee: bool = True
     key_cpu_extra: int = 0  # added to each state key's CPU charge (as-built serial pricing)
 
     def h(self, n: int) -> int:
@@ -563,11 +568,19 @@ class Schedule:
 
 RECOMMENDED = Schedule("mainnet candidate (this note)")
 # P05 as approved on 2026-11-18 (resource pricing research note): the same
-# weights with 2 cu per wire byte, everywhere bytes are charged, including the
-# header, count and frame bytes of C_envelope (286 + 2F + 7N). Resolved coin
-# bytes stay at 1 cu. The state key (151 cu for a 99-byte coin) is a
-# placeholder until the node's tree is measured.
-APPROVED = Schedule("approved 2026-11-18: 2 cu per wire byte", wire_byte=2)
+# weights with 2 cu per wire byte for every transaction byte, the coinbase
+# included. Resolved coin bytes stay at 1 cu. The state key (151 cu for a
+# 99-byte coin) is a placeholder until the node's tree is measured.
+# Owner decision 2026-12-05: the block envelope is not charged (C_envelope = 0;
+# it was 286 + 2F + 7N), and the miner pays no byte fee K for the header,
+# coinbase or frame bytes. A block's cost is the sum of its transactions'
+# costs, and the coinbase's own cost counts in it without a linear charge.
+APPROVED = Schedule("approved: 2 cu per wire byte, no envelope, no miner byte fee",
+                    wire_byte=2, envelope=False, miner_byte_fee=False)
+# The approved weights with the envelope and K of the calibration note, for
+# comparison with the numbers that note derived.
+APPROVED_WITH_ENVELOPE = replace(APPROVED, name="approved weights, envelope and K charged",
+                                 envelope=True, miner_byte_fee=True)
 RAM_UTXO = replace(RECOMMENDED, name="UTXO set in RAM (no storage reads)", coin_read=0, key_read=0)
 SLOW_STORAGE = replace(RECOMMENDED, name="slow storage (4x the reads)", coin_read=256, key_read=256)
 
@@ -627,10 +640,21 @@ def envelope_cost(tx_count: int, frame_bytes: int, s: Schedule = RECOMMENDED) ->
     wrapper), the state root and the three header hashes."""
     if tx_count < 1:
         raise ValueError("a block has a coinbase")
+    if not s.envelope:
+        return 0
     total = s.wire_byte * (134 + 4 + frame_bytes) + s.envelope_tx * tx_count
     total += (2 * tx_count - 1) * s.h(65) + s.h(37)
     total += sum(s.h(n) for n in (130, 116, 50, 64))
     return total
+
+
+def miner_byte_fee(coinbase_wire: int, frame_bytes: int, fee_per_kb: int,
+                   s: Schedule = RECOMMENDED) -> int:
+    """K: the byte fee the coinbase pays for the header, count, coinbase and
+    frame-prefix bytes. Zero under a schedule without it."""
+    if not s.miner_byte_fee:
+        return 0
+    return byte_fee(coinbase_wire + 134 + 4 + frame_bytes, fee_per_kb)
 
 
 def dev_linear_cost(tx: TxShape) -> int:
@@ -791,7 +815,7 @@ def block_outcome(tps: float, burn: Burn, fee_per_kb: int, subsidy: int,
     fee = byte_fee(tx.wire, fee_per_kb)
     g = n * fee
     burned = g - g // 2
-    k = byte_fee(cb.wire + 134 + 4 + frames, fee_per_kb)
+    k = miner_byte_fee(cb.wire, frames, fee_per_kb, s)
     payout_min = subsidy + g // 2 - max(k, max(0, r - burned))
     fee_needed = fee
     if n and r > burned:
@@ -903,7 +927,7 @@ def coinbase_only_block(burn: Burn, fee_per_kb: int = 100_000, cb: TxShape | Non
     """(C_block, K) for a block holding only a coinbase."""
     cb = coinbase(4) if cb is None else cb
     cost = envelope_cost(1, cs(cb.wire), s) + burn.tx_cost(linear_cost(cb, s))
-    return cost, byte_fee(cb.wire + 134 + 4 + cs(cb.wire), fee_per_kb)
+    return cost, miner_byte_fee(cb.wire, cs(cb.wire), fee_per_kb, s)
 
 
 def liveness(burn: Burn, tail: int = DEPRESSED_TAIL, decayed_burn: int = 0,
@@ -1332,7 +1356,9 @@ def report() -> str:
     p(f"\nPayment L by storage model: recommended {linear_cost(pay):,}, RAM {linear_cost(pay, RAM_UTXO):,}, "
       f"slow {linear_cost(pay, SLOW_STORAGE):,}; development recipe {dev_linear_cost(replace_inv(pay, dev_invocation_bare_key())):,}")
     for n in (1, 120, 12_000_000):
-        p(f"  envelope N={n:,}: recommended {envelope_cost(n, 3 * n):,}, development "
+        p(f"  envelope N={n:,}: calibration note {envelope_cost(n, 3 * n):,}, approved weights "
+          f"{envelope_cost(n, 3 * n, APPROVED_WITH_ENVELOPE):,}, as launched "
+          f"{envelope_cost(n, 3 * n, APPROVED):,} (not charged), development "
           f"{dev_envelope_cost(n, 3 * n):,}, stand-in {standin_envelope_cost(n):,}")
     p("\nKnee: share of L added by the quadratic term")
     for knee in (16, 17, 18, 19):

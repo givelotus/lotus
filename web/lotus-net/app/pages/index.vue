@@ -29,8 +29,8 @@ function nextQuote() {
 }
 
 useHead({
-  title: () => t('home.pageTitle'),
-  link: [{ rel: 'canonical', href: homepage }],
+  title: () => t('home.metaTitle'),
+  titleTemplate: null,
 })
 useSeoMeta({
   description,
@@ -57,6 +57,7 @@ useSeoMeta({
     <section class="hero">
       <div class="hero-stage">
         <div class="hero-text">
+          <p class="eyebrow hero-eyebrow">{{ t('home.hero.eyebrow') }}</p>
           <h1>{{ t('home.hero.headingPrefix') }}<em>{{ t('home.hero.headingEmphasis') }}</em></h1>
           <p class="hero-promise">{{ t('home.hero.promise') }}</p>
           <div class="actions">
@@ -247,6 +248,10 @@ useSeoMeta({
   min-inline-size: 0;
   padding: clamp(1.25rem, 4.7vw, 4.5rem);
   overflow-wrap: anywhere;
+}
+
+.hero-eyebrow {
+  margin: 0 0 0.6rem;
 }
 
 .hero-promise {

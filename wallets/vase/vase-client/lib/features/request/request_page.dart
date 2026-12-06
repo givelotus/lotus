@@ -3,46 +3,70 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:lotus_dart/nakamoto.dart'
+    show
+        LotusPaymentCodeNetwork,
+        deriveLotusPaymentCodeKeys,
+        encodeLotusPaymentCodeAddress;
+import 'package:lotus_dart/v2.dart'
+    show
+        atomsToXpi,
+        maxNativePaymentAtoms,
+        V2FeePolicy,
+        V2Network,
+        v2PaymentUri;
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:vase/features/numpad/numpad_view.dart';
 import 'package:vase/config/colors.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/utils/currency.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
+import 'package:vase/wallet/recovery_material.dart';
 
 class RequestPage extends HookWidget {
   const RequestPage({Key? key, this.initialAmount, this.onBack})
     : super(key: key);
 
   final BigInt? initialAmount;
-  String _createAddressUri(String address, String amount) {
-    // Can't mutate the URI, so need a way to add query strings.
-    final parsedAddress = Uri.parse(address);
-    final amountSats = lotusToSats(amount);
-    return Uri(
-      scheme: parsedAddress.scheme,
-      path: parsedAddress.path,
-      queryParameters: {'amount': '$amountSats'},
-    ).toString();
-  }
 
   final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
-    final keys = context.watch<WalletModel>().wallet?.keys.keys?.sublist(0);
+    final walletModel = context.watch<WalletModel>();
+    final receive = walletModel.wallet?.keys.receiveKey;
+    final paymentCodeMode = useState(false);
+    final paymentCodeAddress = useMemoized(() {
+      final material = walletModel.seed;
+      if (material == null || material.isEmpty) return null;
+      final network = walletModel.network == V2Network.testnet
+          ? LotusPaymentCodeNetwork.testnet
+          : LotusPaymentCodeNetwork.regtest;
+      final seed = walletSeedBytes(material, walletModel.password ?? '');
+      try {
+        final keys = deriveLotusPaymentCodeKeys(seed);
+        try {
+          return encodeLotusPaymentCodeAddress(network, keys.code);
+        } finally {
+          keys.scanSecret.fillRange(0, keys.scanSecret.length, 0);
+          keys.spendSecret.fillRange(0, keys.spendSecret.length, 0);
+        }
+      } finally {
+        seed.fillRange(0, seed.length, 0);
+      }
+    }, [walletModel.seed, walletModel.password, walletModel.network]);
     final requestAmount = useState(initialAmount ?? BigInt.zero);
     final amount = satsToLotus(requestAmount.value);
     final hideAmount = useState(requestAmount.value == BigInt.zero);
     final amountController = useTextEditingController(text: '$amount XPI');
     amountController.text = '$amount XPI';
 
-    final keyInfo = keys?.firstWhere(
-      (keyInfo) => keyInfo.isChange == false && keyInfo.isDeprecated == false,
-    );
-    final address = keyInfo?.address?.toXAddress() ?? '';
+    final address = receive?.address.encode() ?? '';
+    final shownAddress = paymentCodeMode.value
+        ? (paymentCodeAddress ?? '')
+        : address;
     final addressController = useTextEditingController(text: address);
-    addressController.text = address;
+    addressController.text = shownAddress;
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -57,37 +81,67 @@ class RequestPage extends HookWidget {
       ),
       body: Padding(
         padding: const EdgeInsets.all(16),
-        child: Center(
-          child: address.isNotEmpty
-              ? Column(
+        child: address.isNotEmpty
+            ? SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Vase payment code'),
+                      subtitle: const Text(
+                        'A reusable private receive code. Experimental; senders must support Lotus payment codes.',
+                      ),
+                      value: paymentCodeMode.value,
+                      onChanged: paymentCodeAddress == null
+                          ? null
+                          : (enabled) => paymentCodeMode.value = enabled,
+                    ),
                     Container(
                       color: Colors.white,
                       child: QrImageView(
-                        data: _createAddressUri(
-                          address,
-                          hideAmount.value ? '0' : amount,
-                        ),
+                        data: paymentCodeMode.value
+                            ? shownAddress
+                            : v2PaymentUri(
+                                receive!.address,
+                                amount:
+                                    hideAmount.value ||
+                                        requestAmount.value == BigInt.zero
+                                    ? null
+                                    : requestAmount.value,
+                              ),
                         version: QrVersions.auto,
                         size: 300,
                       ),
                     ),
                     const SizedBox(height: 16),
-                    TextButton(
-                      onPressed: () async {
-                        final result = await showAmountCalculator(
-                          context,
-                          initialAmount: requestAmount.value,
-                          requireBalance: false,
-                        );
-                        if (context.mounted && result != null) {
+                    if (!paymentCodeMode.value)
+                      TextButton(
+                        onPressed: () async {
+                          final result = await showAmountCalculator(
+                            context,
+                            initialAmount: requestAmount.value,
+                            requireBalance: false,
+                          );
+                          if (!context.mounted || result == null) return;
+                          final minimum = V2FeePolicy.recommended.dustLimit;
+                          if (result < minimum ||
+                              result > maxNativePaymentAtoms) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Enter a payable amount of at least ${atomsToXpi(minimum)} XPI.',
+                                ),
+                              ),
+                            );
+                            return;
+                          }
                           requestAmount.value = result;
                           hideAmount.value = false;
-                        }
-                      },
-                      child: const Text('Set request amount'),
-                    ),
-                    if (!hideAmount.value)
+                        },
+                        child: const Text('Set request amount'),
+                      ),
+                    if (!paymentCodeMode.value && !hideAmount.value)
                       Align(
                         alignment: Alignment.centerLeft,
                         child: IntrinsicWidth(
@@ -114,6 +168,13 @@ class RequestPage extends HookWidget {
                             ),
                             controller: amountController,
                           ),
+                        ),
+                      ),
+                    if (paymentCodeMode.value)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          'This code does not include a requested amount.',
                         ),
                       ),
                     Row(
@@ -143,10 +204,17 @@ class RequestPage extends HookWidget {
                           onPressed: () {
                             Clipboard.setData(
                               ClipboardData(
-                                text: _createAddressUri(
-                                  address,
-                                  hideAmount.value ? '0' : amount,
-                                ),
+                                text: paymentCodeMode.value
+                                    ? shownAddress
+                                    : v2PaymentUri(
+                                        receive!.address,
+                                        amount:
+                                            hideAmount.value ||
+                                                requestAmount.value ==
+                                                    BigInt.zero
+                                            ? null
+                                            : requestAmount.value,
+                                      ),
                               ),
                             );
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -163,9 +231,9 @@ class RequestPage extends HookWidget {
                       ],
                     ),
                   ],
-                )
-              : const CircularProgressIndicator(),
-        ),
+                ),
+              )
+            : const Center(child: CircularProgressIndicator()),
       ),
     );
   }

@@ -20,6 +20,7 @@ type hostedCitizens struct {
 	walletProfile    *walletLinkProfile
 	payoutIndex      *miningPayoutIndex
 	miningWorker     *miningActionWorker
+	patreon          *patreonOAuthConfig
 	testFundsEnabled bool
 	sharedAuth       *sharedAuthConfig
 }
@@ -87,7 +88,11 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &hostedCitizens{testFundsEnabled: testFunds == "1", miningWorker: miningWorker, payoutIndex: payoutIndex, walletProfile: walletProfile, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
+	patreon, err := patreonOAuthFromEnvironment(origin)
+	if err != nil {
+		return nil, err
+	}
+	return &hostedCitizens{testFundsEnabled: testFunds == "1", miningWorker: miningWorker, payoutIndex: payoutIndex, walletProfile: walletProfile, patreon: patreon, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
 }
 
 func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpool.Pool) *signup {
@@ -98,6 +103,7 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpo
 		service.registerOpaque(mux, c.sharedAuth)
 		service.registerAuthorityEmail(mux, c.sharedAuth, c.queue.Enqueue)
 	}
+	service.registerPatreon(mux, c.patreon)
 	if c.walletProfile != nil {
 		service.registerWalletLink(mux, *c.walletProfile, c.payoutIndex != nil, c.miningWorker)
 		if c.testFundsEnabled {

@@ -1,6 +1,17 @@
 <script setup>
 import { useI18n } from "vue-i18n"
-import { SUPPORTED_LOCALES } from "./utils/locales"
+import {
+  SUPPORTED_LOCALES,
+  extractLocaleFromPath,
+  isLocalizedPath,
+  localizePath,
+} from "./utils/locales"
+import LotusSelect from "./components/ui/LotusSelect.vue"
+
+const localeOptions = SUPPORTED_LOCALES.map((item) => ({
+  value: item.code,
+  label: item.label,
+}))
 
 const { locale, t } = useI18n({ useScope: "global" })
 useHead({ htmlAttrs: { lang: locale } })
@@ -12,16 +23,136 @@ const menuOpen = ref(false)
 const menuReady = ref(false)
 const menuButton = ref(null)
 const route = useRoute()
+const router = useRouter()
 const routePath = computed(() => route.path.endsWith("/") ? route.path : route.path + "/")
-const privatePage = computed(() => routePath.value.startsWith("/citizens/") || routePath.value.startsWith("/review/"))
+const basePath = computed(() => extractLocaleFromPath(routePath.value).basePath)
+const privatePage = computed(() => basePath.value.startsWith("/citizens/") || basePath.value.startsWith("/review/"))
 const canonicalUrl = computed(() => `https://lotus.net${routePath.value}`)
+const hreflangLinks = computed(() => {
+  if (privatePage.value || !isLocalizedPath(basePath.value)) return []
+  return [
+    ...SUPPORTED_LOCALES.map((item) => ({
+      rel: "alternate",
+      hreflang: item.code,
+      href: `https://lotus.net${localizePath(basePath.value, item.code)}`,
+    })),
+    {
+      rel: "alternate",
+      hreflang: "x-default",
+      href: `https://lotus.net${basePath.value}`,
+    },
+  ]
+})
+const breadcrumbStructuredData = computed(() => {
+  if (privatePage.value || basePath.value === "/") return null
+  const segments = basePath.value.split("/").filter(Boolean)
+  const items = [
+    {
+      "@type": "ListItem",
+      position: 1,
+      name: "Lotus",
+      item: `https://lotus.net${localizePath("/", locale.value)}`,
+    },
+  ]
+  let acc = ""
+  segments.forEach((seg, idx) => {
+    acc += `/${seg}`
+    const path = `${acc}/`
+    const label = seg.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ")
+    items.push({
+      "@type": "ListItem",
+      position: idx + 2,
+      name: label,
+      item: `https://lotus.net${localizePath(path, locale.value)}`,
+    })
+  })
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items,
+  }
+})
+
+function toLocale(path) {
+  return localizePath(path, locale.value)
+}
+
+function onSelectLocale(next) {
+  locale.value = next
+  if (isLocalizedPath(basePath.value)) {
+    const target = localizePath(basePath.value, next)
+    if (target !== routePath.value) {
+      router.push({ path: target, hash: route.hash })
+    }
+  }
+}
 const shareImage = "https://lotus.net/assets/lotus-share-card.png"
-const shareImageAlt = "Lotus flower mark beside the words ‘Money is what we make it.’"
+const shareImageAlt = "Lotus flower mark beside the words “Money is what we make it.”"
+const defaultTitle = computed(() => t("home.metaTitle"))
+const defaultDescription = computed(() => t("home.metaDescription"))
+const siteStructuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://lotus.net/#organization",
+      name: "Lotus (XPI)",
+      alternateName: ["Lotus", "Lotus Crypto", "Lotus Cryptocurrency", "XPI", "Lotusia"],
+      url: "https://lotus.net/",
+      logo: "https://lotus.net/assets/lotus-icon.png",
+      description: "Lotus (XPI) is a peer-to-peer Proof-of-Work cryptocurrency and digital cash network with sub-second Snowstorm finality, native tokens, composable MAST covenants, and difficulty-governed monetary policy.",
+      sameAs: [
+        "https://github.com/givelotus/lotus",
+        "https://www.npmjs.com/package/@givelotus/compiler",
+        "https://explorer.lotus.net/",
+        "https://wallet.lotus.net/",
+        "https://rapture.im/",
+        "https://discord.gg/lotusia",
+        "https://t.me/TheLotusNetwork",
+        "https://www.reddit.com/r/lotusproject/",
+      ],
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://lotus.net/#website",
+      name: "Lotus (XPI)",
+      alternateName: ["Lotus", "Lotus Crypto", "Lotus Cryptocurrency", "XPI", "Lotusia"],
+      url: "https://lotus.net/",
+      description: "Lotus (XPI) is a peer-to-peer Proof-of-Work cryptocurrency and digital cash network with sub-second Snowstorm finality, native tokens, composable MAST covenants, and difficulty-governed monetary policy.",
+      publisher: { "@id": "https://lotus.net/#organization" },
+    },
+  ],
+}
 useHead(() => ({
-  link: privatePage.value ? [] : [{ rel: "canonical", href: canonicalUrl.value }],
-  meta: privatePage.value ? [{ name: "robots", content: "noindex,nofollow" }] : [],
+  link: privatePage.value
+    ? []
+    : [{ rel: "canonical", href: canonicalUrl.value }, ...hreflangLinks.value],
+  meta: privatePage.value
+    ? [{ name: "robots", content: "noindex,nofollow" }]
+    : [{
+        name: "keywords",
+        content: "Lotus, XPI, Lotus crypto, Lotus cryptocurrency, XPI coin, peer-to-peer digital cash, Proof-of-Work, Snowstorm finality, Vase wallet, Lotusia",
+      }],
+  script: privatePage.value
+    ? []
+    : [
+        {
+          key: "lotus-site-jsonld",
+          type: "application/ld+json",
+          innerHTML: JSON.stringify(siteStructuredData),
+        },
+        ...(breadcrumbStructuredData.value
+          ? [{
+              key: "lotus-breadcrumb-jsonld",
+              type: "application/ld+json",
+              innerHTML: JSON.stringify(breadcrumbStructuredData.value),
+            }]
+          : []),
+      ],
 }))
 useSeoMeta({
+  ogTitle: defaultTitle,
+  ogDescription: defaultDescription,
   ogSiteName: "Lotus",
   ogType: "website",
   ogUrl: canonicalUrl,
@@ -31,6 +162,8 @@ useSeoMeta({
   ogImageType: "image/png",
   ogImageAlt: shareImageAlt,
   twitterCard: "summary_large_image",
+  twitterTitle: defaultTitle,
+  twitterDescription: defaultDescription,
   twitterImage: shareImage,
   twitterImageAlt: shareImageAlt,
 })
@@ -100,12 +233,12 @@ const destinationLinks = computed(() => {
 const citizensLink = { to: "/citizens/", label: "citizens" }
 const siteLinks = computed(() => canJoin.value ? [...destinationLinks.value, citizensLink] : destinationLinks.value)
 const activeSection = computed(() => destinationLinks.value.reduce((active, link) => {
-  if (link.external || !routePath.value.startsWith(link.to)) return active
+  if (link.external || !basePath.value.startsWith(link.to)) return active
   return !active || link.to.length > active.length ? link.to : active
 }, ""))
 
 function currentDestination(link) {
-  if (activeSection.value === link.to) return routePath.value === link.to ? "page" : "location"
+  if (activeSection.value === link.to) return basePath.value === link.to ? "page" : "location"
 }
 
 const moreLinks = [
@@ -118,6 +251,14 @@ const moreLinks = [
   { to: "/history/", label: "history" },
   { to: "/legacy/", label: "legacy" },
 ]
+const patreonUrl = "https://www.patreon.com/c/lotusnet"
+const socialLinks = [
+  { href: patreonUrl, labelKey: "navigation.supportPatreon" },
+  { href: "https://discord.gg/KECbh3JEmm", text: "Discord", handle: "(Lotusia)" },
+  { href: "https://t.me/TheLotusNetwork", text: "Telegram", handle: "(@TheLotusNetwork)" },
+  { href: "https://www.reddit.com/r/lotusproject/", text: "Reddit", handle: "(r/lotusproject)" },
+  { href: "https://github.com/givelotus/lotus", text: "GitHub" },
+]
 const footerMoreLinks = computed(() => moreLinks.filter(link =>
   !siteLinks.value.some(siteLink => siteLink.to === link.to)))
 </script>
@@ -129,16 +270,16 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
     <div :class="{ 'citizens-app-frame': citizensApp }">
       <header v-if="citizensApp" id="site-masthead" class="citizens-masthead">
         <div class="bar">
-          <span class="citizens-brand">
+          <NuxtLink class="citizens-brand" to="/" :aria-label="t('navigation.home')">
             <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
             <span>{{ t('navigation.citizensTitle') }}</span>
-          </span>
+          </NuxtLink>
           <NuxtLink class="citizens-back" to="/">{{ t('navigation.backToLotus') }}</NuxtLink>
         </div>
       </header>
       <header v-else id="site-masthead" class="public-masthead">
         <div class="bar" @keydown.esc="closeMenu" @keydown.tab="trapDrawerFocus">
-          <NuxtLink class="brand" to="/" :aria-label="t('navigation.home')">
+          <NuxtLink class="brand" :to="toLocale('/')" :aria-label="t('navigation.home')">
             <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
           </NuxtLink>
           <button
@@ -156,22 +297,22 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
           <div v-if="menuOpen" class="drawer-backdrop" aria-hidden="true" @click="closeMenu" />
           <nav id="main-navigation" :class="{ 'menu-open': menuOpen }" :aria-label="t('navigation.main')">
             <div class="destination-links">
-              <NuxtLink v-for="link in destinationLinks" :key="link.to" :to="link.to"
+              <NuxtLink v-for="link in destinationLinks" :key="link.to" :to="link.external ? link.to : toLocale(link.to)"
                 :external="link.external" :aria-current="currentDestination(link)">{{ t('navigation.' + link.label) }}</NuxtLink>
             </div>
-            <div v-if="canJoin" class="account-links">
-              <NuxtLink :to="citizensLink.to" class="citizens-link">{{ t('navigation.citizens') }}</NuxtLink>
+            <div class="account-links">
+              <NuxtLink v-if="canJoin" :to="citizensLink.to" class="citizens-link">{{ t('navigation.citizens') }}</NuxtLink>
+              <a :href="patreonUrl" class="support-link" target="_blank" rel="noopener noreferrer">{{ t('navigation.support') }}</a>
             </div>
             <div class="nav-locale">
-              <select
-                v-model="locale"
-                class="locale-select"
+              <LotusSelect
+                :model-value="locale"
+                :options="localeOptions"
                 :aria-label="t('language.select')"
-              >
-                <option v-for="item in SUPPORTED_LOCALES" :key="item.code" :value="item.code">
-                  {{ item.label }}
-                </option>
-              </select>
+                tone="light"
+                full-width
+                @update:model-value="onSelectLocale"
+              />
             </div>
           </nav>
         </div>
@@ -181,36 +322,48 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
     <footer v-if="!citizensApp" class="site-footer">
       <div class="bar">
         <div class="footer-brand">
-          <NuxtLink class="brand" to="/" :aria-label="t('navigation.home')">
+          <NuxtLink class="brand" :to="toLocale('/')" :aria-label="t('navigation.home')">
             <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
           </NuxtLink>
           <div class="footer-locale">
             <label for="footer-locale-select" class="footer-locale-label">{{ t('language.label') }}</label>
-            <select
+            <LotusSelect
               id="footer-locale-select"
-              v-model="locale"
-              class="locale-select locale-select-footer"
+              :model-value="locale"
+              :options="localeOptions"
               :aria-label="t('language.select')"
-            >
-              <option v-for="item in SUPPORTED_LOCALES" :key="item.code" :value="item.code">
-                {{ item.label }}
-              </option>
-            </select>
+              tone="dark"
+              @update:model-value="onSelectLocale"
+            />
           </div>
         </div>
         <div class="footer-group">
           <p id="footer-site-links">{{ t('navigation.siteLinks') }}</p>
-          <nav aria-labelledby="footer-site-links">
-            <NuxtLink v-for="link in siteLinks" :key="link.to" :to="link.to"
+          <nav :aria-label="t('navigation.siteLinks')" aria-labelledby="footer-site-links">
+            <NuxtLink v-for="link in siteLinks" :key="link.to" :to="link.external ? link.to : toLocale(link.to)"
               :external="link.external" :aria-current="currentDestination(link)">{{ t('navigation.' + link.label) }}</NuxtLink>
           </nav>
         </div>
         <div class="footer-group">
           <p id="footer-more-links">{{ t('navigation.moreLinks') }}</p>
-          <nav aria-labelledby="footer-more-links">
+          <nav :aria-label="t('navigation.moreLinks')" aria-labelledby="footer-more-links">
             <NuxtLink v-for="link in footerMoreLinks" :key="link.to"
-              :to="link.to">{{ t('navigation.' + link.label) }}</NuxtLink>
+              :to="toLocale(link.to)">{{ t('navigation.' + link.label) }}</NuxtLink>
+            <NuxtLink :to="toLocale('/faq/')">{{ t('navigation.faq') }}</NuxtLink>
             <NuxtLink to="/ecosystem/">{{ t('navigation.ecosystem') }}</NuxtLink>
+          </nav>
+        </div>
+        <div class="footer-group">
+          <p id="footer-social-links">{{ t('navigation.socialLinks') }}</p>
+          <nav class="footer-social-nav" :aria-label="t('navigation.socialLinks')" aria-labelledby="footer-social-links">
+            <a v-for="item in socialLinks" :key="item.href" :href="item.href"
+              target="_blank" rel="noopener noreferrer">
+              <span v-if="item.labelKey">{{ t(item.labelKey) }}</span>
+              <span v-else class="social-link-text">
+                <span>{{ item.text }}</span>
+                <span v-if="item.handle" class="social-handle">{{ item.handle }}</span>
+              </span>
+            </a>
           </nav>
         </div>
       </div>
@@ -376,6 +529,17 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   color: #fff;
 }
 
+#main-navigation .support-link {
+  border: 1px solid var(--purple);
+  background: transparent;
+  color: var(--purple);
+}
+
+#main-navigation .support-link:hover {
+  background: var(--purple);
+  color: #fff;
+}
+
 .nav-locale {
   display: flex;
   align-items: center;
@@ -384,22 +548,31 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
 }
 
 .locale-select {
-  min-block-size: 44px;
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  inline-size: 100%;
+  block-size: 2.75rem;
   max-inline-size: 100%;
-  padding: .4em .75em;
+  padding: 0 2.25rem 0 .85rem;
   border: 1px solid var(--nav-line);
   border-radius: .65rem;
-  background: var(--paper);
+  background-color: var(--paper);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23271f28' d='M1.41.59 6 5.17 10.59.59 12 2 6 8 0 2z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right .85rem center;
+  background-size: .7rem auto;
   color: var(--ink);
   font: inherit;
   font-size: .92rem;
   font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
 }
 
 .locale-select:hover {
   border-color: var(--purple);
-  background: var(--nav-tint);
+  background-color: var(--nav-tint);
 }
 
 .locale-select:focus-visible {
@@ -458,6 +631,11 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
     border: 0;
     border-inline-start: 1px solid var(--nav-line);
   }
+
+  .nav-locale :deep(.lotus-select-trigger) {
+    display: inline-flex;
+    inline-size: auto;
+  }
 }
 
 .site-footer {
@@ -470,9 +648,9 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
 
 .site-footer .bar {
   display: grid;
-  grid-template-columns: max-content repeat(2, minmax(0, 1fr));
+  grid-template-columns: max-content repeat(3, minmax(0, 1fr));
   align-items: start;
-  gap: 1.45rem clamp(1.5rem, 4vw, 3.5rem);
+  gap: 1.45rem clamp(1.5rem, 4vw, 3rem);
   padding-block: clamp(1.75rem, 4vw, 3rem);
 }
 
@@ -502,13 +680,15 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
 }
 
 .locale-select-footer {
-  background: #331e40;
+  inline-size: auto;
+  background-color: #331e40;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23f8edf9' d='M1.41.59 6 5.17 10.59.59 12 2 6 8 0 2z'/%3E%3C/svg%3E");
   border-color: var(--footer-line);
   color: var(--footer-text);
 }
 
 .locale-select-footer:hover {
-  background: #422752;
+  background-color: #422752;
   border-color: var(--footer-muted);
 }
 
@@ -532,6 +712,10 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   margin: 0;
 }
 
+.footer-group nav.footer-social-nav {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .footer-group nav a {
   display: flex;
   align-items: center;
@@ -539,7 +723,18 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   border: 0;
   padding: 0;
   color: var(--footer-text);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+
+.footer-social-nav .social-link-text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  column-gap: 0.3rem;
+  max-inline-size: 100%;
+}
+
+.social-handle {
+  white-space: nowrap;
 }
 
 .footer-group nav a[aria-current] {
@@ -601,13 +796,20 @@ const footerMoreLinks = computed(() => moreLinks.filter(link =>
   align-items: center;
   gap: .55em;
   min-inline-size: 0;
+  min-block-size: 44px;
   color: #54244e;
   font-family: var(--sans);
   font-size: .92rem;
   font-weight: 900;
   letter-spacing: .14em;
   text-transform: uppercase;
+  text-decoration: none;
   overflow-wrap: anywhere;
+}
+
+.citizens-brand:hover {
+  text-decoration: none;
+  opacity: .88;
 }
 
 .citizens-masthead img {

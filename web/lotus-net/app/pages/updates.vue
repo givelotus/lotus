@@ -1,7 +1,19 @@
 <script setup>
 import updates from '../data/updates.json'
+import LotusButton from '../components/ui/LotusButton.vue'
+import LotusCard from '../components/ui/LotusCard.vue'
 
-const dateLabel = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' })
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+]
+
+function formatIsoDate(iso) {
+  const [year, month, day] = String(iso).split('-').map(Number)
+  if (!year || !month || !day || !MONTHS[month - 1]) return String(iso)
+  return `${MONTHS[month - 1]} ${day}, ${year}`
+}
+
 const memberPilot = useRuntimeConfig().public.memberPilot
 const localReview = useLocalReview()
 
@@ -18,12 +30,14 @@ useHead({
   <main id="content" tabindex="-1" class="article updates-page">
     <p class="eyebrow">Shipped &amp; live now</p>
     <h1>Lotus Updates</h1>
-    <p class="lead">What’s live on the Lotus network today and what the team has shipped.</p>
-    <p v-if="localReview && memberPilot">
-      <NuxtLink to="/review/account/#newsletter-heading">Manage email updates</NuxtLink>
-    </p>
+    <p class="lead">Building global peer-to-peer money in the open—here is what’s live on the Lotus network today and what shipped most recently.</p>
+    <ClientOnly>
+      <p v-if="localReview && memberPilot">
+        <NuxtLink to="/review/account/#newsletter-heading">Manage email updates</NuxtLink>
+      </p>
+    </ClientOnly>
 
-    <section class="milestone-card" aria-labelledby="current-milestone">
+    <LotusCard as="section" tone="tinted" padding="spacious" class="milestone-card" aria-labelledby="current-milestone">
       <div class="milestone-header">
         <div>
           <p class="milestone-label">Current Milestone</p>
@@ -36,34 +50,37 @@ useHead({
         blocks, and build contracts with the current developer stack:
       </p>
       <ul class="milestone-grid">
-        <li>
+        <LotusCard as="li" padding="compact" class="milestone-item">
           <strong>Vase Web</strong>
           <span>Official browser wallet for sending and receiving free test XPI with exact pre-sign previews.</span>
           <NuxtLink to="/wallets/#vase">Open Vase Web</NuxtLink>
-        </li>
-        <li>
+        </LotusCard>
+        <LotusCard as="li" padding="compact" class="milestone-item">
           <strong>Lotus Compiler <code>edition 2026.2</code></strong>
           <span>Static Cost Unit (<code>cu</code>) analysis, nominal hash types, and deterministic script compilation.</span>
           <a href="/developers/specs/lotus-language/">Language reference</a>
-        </li>
-        <li>
+        </LotusCard>
+        <LotusCard as="li" padding="compact" class="milestone-item">
           <strong>Standard Contracts</strong>
           <span>Compile-verified building blocks for vaults, native tokens, escrows, and composable covenants.</span>
           <NuxtLink to="/developers/">Developer portal</NuxtLink>
-        </li>
-        <li>
+        </LotusCard>
+        <LotusCard as="li" padding="compact" class="milestone-item">
           <strong>Chronik</strong>
           <span>Fast indexed blockchain API powering real-time wallet balances, history, and Explorer.</span>
           <NuxtLink to="/developers/#tools">SDK &amp; indexer tools</NuxtLink>
-        </li>
+        </LotusCard>
       </ul>
-    </section>
+    </LotusCard>
 
     <section aria-labelledby="release-feed" class="feed">
-      <h2 id="release-feed">Recent dispatches</h2>
+      <div class="feed-header">
+        <h2 id="release-feed">Recent dispatches</h2>
+        <a class="rss-link" href="/updates/feed.xml">Follow updates by RSS</a>
+      </div>
       <article v-for="update in updates" :id="update.id" :key="update.id" class="update-entry">
         <h3>{{ update.title }}</h3>
-        <p class="date"><time :datetime="update.date">{{ dateLabel.format(new Date(update.date)) }}</time></p>
+        <p class="date"><time :datetime="update.date">{{ formatIsoDate(update.date) }}</time></p>
         <p>{{ update.summary }}</p>
         <ul>
           <li v-for="item in update.items" :key="item.path">
@@ -74,7 +91,17 @@ useHead({
       </article>
     </section>
 
-    <p class="rss-link"><a href="/updates/feed.xml">Follow updates by RSS</a></p>
+    <LotusCard as="section" tone="tinted" padding="spacious" class="updates-cta" aria-labelledby="updates-cta-heading">
+      <h2 id="updates-cta-heading">Try the public testnet</h2>
+      <p>
+        Open Vase Web in any browser to test instant payments, or join the Lotusia community to
+        follow upcoming releases and help shape what ships next.
+      </p>
+      <div class="updates-cta-actions">
+        <LotusButton to="/get-started/" variant="primary">Get started</LotusButton>
+        <LotusButton to="/community/" variant="secondary">Join Lotusia</LotusButton>
+      </div>
+    </LotusCard>
   </main>
 </template>
 
@@ -94,10 +121,6 @@ useHead({
 }
 .milestone-card {
   margin: 1.6rem 0 2.5rem;
-  padding: clamp(1.25rem, 3.5vw, 1.9rem);
-  border-radius: 1rem;
-  border: 1px solid #d9c0e0;
-  background: #f6edf8;
 }
 .milestone-header {
   display: flex;
@@ -116,6 +139,8 @@ useHead({
   color: #5d475e;
 }
 .milestone-header h2 {
+  border-top: 0;
+  padding-top: 0;
   margin: 0;
   color: var(--purple);
 }
@@ -140,15 +165,8 @@ useHead({
   padding: 0;
   margin: 0;
 }
-.milestone-grid li {
-  display: grid;
-  align-content: start;
+.milestone-item {
   gap: 0.35rem;
-  margin: 0;
-  padding: 1rem 1.1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.85rem;
-  background: #fcf9fd;
   font-size: 0.94rem;
   line-height: 1.48;
 }
@@ -162,6 +180,21 @@ useHead({
 }
 .feed {
   margin-top: 2rem;
+}
+.feed-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  border-top: 1px solid var(--line);
+  padding-top: 1.3rem;
+  margin: 2.5rem 0 1rem;
+}
+.feed-header h2 {
+  border-top: 0;
+  padding-top: 0;
+  margin: 0;
 }
 .update-entry {
   padding: 1.25rem 0;
@@ -177,7 +210,28 @@ useHead({
   font-size: 0.92rem;
 }
 .rss-link {
-  margin-top: 2rem;
   font-weight: 650;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+.updates-cta {
+  margin-top: 2.25rem;
+  gap: 0.75rem;
+}
+.updates-cta h2 {
+  border-top: 0;
+  padding-top: 0;
+  margin: 0;
+  font-size: 1.45rem;
+  color: var(--purple);
+}
+.updates-cta p {
+  margin: 0;
+}
+.updates-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
 }
 </style>

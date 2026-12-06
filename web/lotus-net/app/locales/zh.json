@@ -98,7 +98,11 @@
     "community": "社区",
     "updates": "动态",
     "legacy": "Legacy",
-    "ecosystem": "生态"
+    "ecosystem": "生态",
+    "faq": "常见问题",
+    "support": "支持我们",
+    "socialLinks": "社交与支持",
+    "supportPatreon": "在 Patreon 支持"
   },
   "language": {
     "label": "语言",
@@ -106,12 +110,13 @@
   },
   "home": {
     "pageTitle": "首页",
-    "metaTitle": "Lotus · 货币由我们共同定义。",
+    "metaTitle": "Lotus (XPI) · 货币由我们共同定义。",
     "metaDescription": "由你自己掌控的数字现金——即时到账、安心点击、无法暗中超发，并以赠予的方式开启流通。",
     "hero": {
+      "eyebrow": "献给地球上每个人的稳健货币",
       "headingPrefix": "货币由",
       "headingEmphasis": "我们共同定义。",
-      "promise": "由你自己掌控的数字现金——即时到账、安心点击、无法暗中超发，并以赠予的方式开启流通。",
+      "promise": "失灵的货币正在悄无声息地向人类的每一小时劳动征税。Lotus (XPI) 是从第一性原理出发打造的开放数字现金，旨在取而代之——即时结算、无法被暗中超发、签名安全可验，并以免费赠予作为起点。",
       "ctaWallet": "打开 Vase Web",
       "ctaWhy": "为什么选择 Lotus？",
       "ctaDevelopers": "开发者入口"
@@ -195,7 +200,7 @@
       "try": {
         "eyebrow": "30 秒上手",
         "title": "发出你的第一笔支付",
-        "body": "在任意浏览器中打开 Vase Web，领取免费测试 XPI，向朋友转一笔账或在链上观看结算——零安装、零注册。",
+        "body": "在任意浏览器中打开 Vase Web——无需安装、无需注册。想要获取测试 XPI，可请朋友赠予第一笔余额，或注册免费 Citizens 账户进行挖矿，然后亲眼见证支付在数秒内完成结算。",
         "ctaStart": "快速开始",
         "ctaJoin": "加入 Lotusia",
         "ctaClaim": "领取测试 XPI",
@@ -218,15 +223,15 @@
     }
   },
   "whyLotus": {
-    "pageTitle": "为什么选择 Lotus",
-    "metaDescription": "人们真正可以自主选择的货币：即时到账、安心点击、无法暗中超发，并以赠予的方式开启流通。",
+    "pageTitle": "为什么选择 Lotus (XPI)",
+    "metaDescription": "为什么 Lotus (XPI) 是人们真正愿意选择的工作量证明加密货币与数字现金：即时到账、点击安全、无法暗中增发，并从免费赠送起步。",
     "status": "公开测试网 · 测试 XPI 无现金价值",
     "heading": "为什么选择 Lotus？",
     "lead1": "货币是人类协作的操作系统——然而几乎没有人能决定自己辛勤赚来的钱该遵循什么规则。传统货币在别人操控印钞机时悄悄缩水；大多数加密货币曾承诺提供出路，却演变成缓慢且骗局频发的赌场，一次误点就可能清空积蓄。",
     "lead2Strong": "Lotus (XPI)",
     "lead2After": " 是从第一性原理出发、为全人类打造的数字现金：快到足以应对日常结账，诚实到无人能操控发行，安全到钱包在签名前就向你呈现完整事实——并以赠予的方式开启流通。",
     "cta": {
-      "tryVase": "体验 Vase Web（免费测试 XPI）",
+      "tryVase": "打开 Vase Web ↗",
       "whyNotBitcoin": "为什么不是比特币？",
       "compareChains": "公链对比",
       "history": "阅读从比特币到 Lotus 的历程"
@@ -290,11 +295,26 @@
     "issuance": {
       "heading": "新币从哪里来？",
       "body": "Lotus 没有沿用 Bitcoin 每四年一次的断崖式减半，而是把早期分发与矿工的长期安全保障分开。42 万亿 XPI 的储备沿一条平滑曲线发放给早期参与者，约十一年发出一半。另有一项长期奖励，每个区块 2,400,000 XPI，用来支付安全成本：它随挖矿工作量相对其自身两年均值的变化而升降，因此芯片效率的飞跃无法永久抬高发行量。每笔交易手续费都有一部分被永久销毁。没有哪条公式能直接读取菜价，但每个节点都能仅凭链上数据算出相同的发行量与销毁量。"
+    },
+    "midCta": {
+      "heading": "30 秒亲身体验",
+      "bodyBefore": "光看文字还不够直观。在任意浏览器中打开 ",
+      "bodyStrong": "Vase Web",
+      "bodyAfter": "——无需安装、无需注册。想要获取测试 XPI，可请朋友赠予第一笔余额，或注册免费 Citizens 账户进行挖矿，然后在 Explorer 中查看它完成结算。",
+      "openVase": "打开 Vase Web ↗",
+      "getStarted": "入门指南"
+    },
+    "closingCta": {
+      "heading": "不必只听我们说——30 秒亲自体验",
+      "body": "无需安装、无需注册，直接在浏览器中打开 Vase Web，在签名前核实每一笔输出与手续费，或阅读完整协议规范。",
+      "openVase": "打开 Vase Web ↗",
+      "getStarted": "入门指南",
+      "readSpecs": "阅读技术规范"
     }
   },
   "downloads": {
-    "pageTitle": "下载",
-    "metaDescription": "下载适用于 Linux x86-64 的 Lotus 测试网节点、Lotus Compiler、Vase Web Wallet 及协议测试向量，或在 macOS 与 ARM64 上从源码构建。",
+    "pageTitle": "下载 Lotus (XPI) 节点与工具",
+    "metaDescription": "下载适用于 Linux x86-64 的 Lotus (XPI) 加密货币测试网节点、Lotus Compiler、Vase Web 钱包和协议测试向量，或在 macOS 和 ARM64 上从源码构建。",
     "heading": "下载",
     "lead": "运行 Lotus 测试网节点、编译智能合约、打开 Vase Web，或使用公开协议测试向量验证你的实现。",
     "node": {
@@ -404,7 +424,35 @@
       "ctaLearn": "了解支付如何结算"
     },
     "faq": {
+      "pageTitle": "常见问题",
+      "metaDescription": "关于 Lotus (XPI)、钱包、测试网、抗量子特性、货币政策以及 Lotus Legacy 的常见问题解答。",
+      "eyebrow": "问答",
       "heading": "常见问题",
+      "lead": "直截了当地解答关于使用 Lotus、体验公共测试网、抗量子设计以及协议原理的常见问题。",
+      "whatIsLotus": {
+        "question": "什么是 Lotus (XPI)？",
+        "body": "Lotus (XPI) 是一个基于 Proof-of-Work 的点对点数字现金网络，专为日常支付、原生代币和安全智能合约而打造。交易通过 Snowstorm 在一秒内达到最终确认，发行量由挖矿难度而非中心化委员会决定，钱包会在你签名之前验证每一条支出规则。"
+      },
+      "vsBitcoin": {
+        "question": "Lotus 与 Bitcoin 有什么不同？",
+        "body": "Lotus 保留了 Bitcoin 的 Proof-of-Work UTXO 基础，同时解决了其在支付、安全预算和可编程性上的局限：以亚秒级 Snowstorm 最终确认取代 10 分钟等待，以随难度自适应的发行机制取代固定减半断崖，并提供原生 UTXO 代币与费用可预测的可组合 MAST 智能合约。"
+      },
+      "howToGetXpi": {
+        "question": "如何获取或挖矿 XPI？",
+        "body": "在公共测试网上，你可以请朋友通过 Vase Web 赠送第一笔测试 XPI，也可以注册免费的 Citizens 账户直接在浏览器中挖取测试 XPI。开发者和节点运营者还可以从下载页面运行开源的 Lotus 节点。"
+      },
+      "whichWallet": {
+        "question": "我应该使用哪个钱包来管理 Lotus (XPI)？",
+        "body": "Vase Web 可直接在任何现代浏览器中运行，无需安装，私钥始终保存在你自己的设备上。Vase Mobile（iOS 和 Android）以及 Rapture（桌面端和网页端）正在积极开发中，最新进展请查看钱包页面。"
+      },
+      "cashOut": {
+        "question": "我可以把 Lotus 兑换成现金吗？",
+        "body": "公共测试网用于体验钱包、支付和应用——测试 XPI 不能兑换为现金。与邻里进行真实商品或服务交易时，请事先约定哪一部分用 Lotus 结算，哪一部分需要当地货币购买配件或原料。"
+      },
+      "lotusLegacy": {
+        "question": "如果我在 Lotus Legacy 上已经持有 XPI 怎么办？",
+        "body": "你在 Lotus Legacy 上持有的任何 XPI 都会保留在原网络中。当前的 Lotus 测试网运行着独立的账本，因此在分享收款地址前，请务必确认双方钱包处于同一网络。"
+      },
       "quantum": {
         "question": "Lotus 能抵御量子计算吗？",
         "lead": "对于静置未动的币，答案是肯定的；而且设计上留有余地，无需硬分叉即可加入抗量子签名。",
@@ -424,6 +472,30 @@
           "label": "预留的操作码。",
           "body": "有 30 个单字节操作码和 256 个双字节操作码尚未分配，因此可以通过软分叉启用新的签名验证。"
         }
+      },
+      "monetaryPolicy": {
+        "question": "没有固定的减半悬崖，Lotus 如何控制供应量？",
+        "body": "Lotus 将发行直接锚定到可验证的工作量证明难度（衰减的启动曲线加上自适应的工作量平方根尾随奖励），并销毁每笔交易的部分手续费。这里没有货币委员会，也没有会危及网络安全的 50% 骤降减半悬崖。",
+        "links": "{whyLotus}，或{rapture}。",
+        "whyLotusLink": "阅读《为什么选择 Lotus》",
+        "raptureLink": "查看经济跃迁曲线"
+      },
+      "tryWithSomeone": {
+        "question": "我该如何与认识的人建立本地交易圈？",
+        "body": "从你们本来就会发生的支付开始——比如邻居帮你修自行车或分享新鲜蔬果。问问对方是否愿意收 Lotus，以及之后打算花在哪里。{gameplanLink}，了解本地群体建立交易循环的实用做法。",
+        "gameplanLink": "阅读 Lotus 行动路线"
+      },
+      "communityHelp": {
+        "question": "我可以在哪里认识其他用户或跟进进展？",
+        "body": "{communityLink}以联系贡献者和其他测试者，或{updatesLink}查看最新发版说明。",
+        "communityLink": "访问 Lotus 社区",
+        "updatesLink": "阅读 Lotus 更新动态"
+      },
+      "cta": {
+        "heading": "准备好在 30 秒内体验 Lotus 了吗？",
+        "body": "在任意浏览器中打开 Vase Web——无需安装、无需注册。想要获取测试 XPI，可请朋友赠予第一笔余额，或注册免费 Citizens 账户进行挖矿，然后亲眼见证支付在数秒内完成结算。",
+        "primary": "立即开始",
+        "secondary": "为什么选择 Lotus"
       }
     }
   },
@@ -447,10 +519,10 @@
     "sub": "一圈用 Lotus 相互支付的人，先是慢慢变多，然后一下子铺开。",
     "open": "全屏查看",
     "highlight": {
-      "free": "Lotus 现在几乎还是免费的。",
-      "act": "趁早拿一些，能带多少人就带多少人。",
-      "body": "就现有数据来看，在引爆点之前到来的人会得到大部分供应量，而你每带进一个人，都会让引爆点更近一步。",
-      "disclaimer": "以上均为模拟结果，不构成财务建议。"
+      "free": "每一个货币网络都从零开始——",
+      "act": "并在足够多的邻里接受它时一举翻转。",
+      "body": "在 Lotus 中，没有风投预挖，也没有中央银行：最早建立真实交易圈的社区会在拐点到来前完成供应分发。",
+      "disclaimer": "示意模型 — 正在更新模拟数据。不构成财务建议。"
     },
     "units": {
       "cents": "{n}¢",
@@ -460,16 +532,17 @@
     "stats": {
       "reserve": "XPI 留给早期参与者，其中一半在头十一年发出。",
       "window": "模拟中引爆点最常出现的时段。",
-      "before": "用户达到第一个一百万之前，一枚 XPI 的价值。",
-      "after": "上线四十年后的模拟价格，其中注意力支出会销毁 XPI。"
+      "before": "第一批一百万人加入时，一枚 XPI 的价值。",
+      "after": "在所述假设下，上线四十年后的模拟价格。"
     },
     "adoption": {
       "title": "先慢慢来，然后一下子铺开",
       "early": "较早（{year} 年引爆）",
       "typical": "典型（{year} 年引爆）",
       "late": "较晚（{year} 年引爆）",
-      "note": "可以与你相互收付款的人数。圆点：引爆点。",
-      "alt": "折线图：三种模拟情景下使用 Lotus 的人数。每条线多年贴近零，随后在几年内攀升到约 {users} 人。引爆点分别出现在 {early} 年、{typical} 年或 {late} 年。"
+      "ceiling": "可能使用 Lotus 的人数",
+      "note": "你可以付款或向你付款的人数。圆点：引爆点。虚线：可能使用 Lotus 的人数，假设从上线时的 {start} 起每年增长 {growth}。",
+      "alt": "折线图：三种模拟情景下使用 Lotus 的人数。每条线多年贴近零，在几年内攀升，然后随可能使用 Lotus 的人数一起增长，达到约 {users} 人。引爆点出现在 {early}、{typical} 或 {late} 年。"
     },
     "price": {
       "title": "一路走来，一枚 XPI 值多少",
@@ -495,8 +568,16 @@
         "title": "稳定在哪里",
         "body": "一年里销毁的美元价值等于新发行的美元价值。持有者不被稀释，此后价格只会随注意力支出的增长而上涨。"
       },
-      "assumption": "假设：到 {year} 年，每人每年在注意力上花费约 {usd}，上线时约为 {start}，扣除通胀后每年增长 {growth}。{usd} 是不含销毁的模拟中的盈亏平衡数额：一年的尾部奖励约 {tail} 枚 XPI，每枚 {price}，由 {users} 人分摊。",
-      "result": "在这一假设下，{from} 年至 {to} 年模拟价格每年上涨的中位数为 {burn}。没有注意力支出时，价格每年下跌 {none}。这种平衡引导长期趋势，但不会消除波动。",
+      "assumption": "这些路径基于三项假设。在每条模拟路径的引爆点，每个人在注意力上的支出恰好足以销毁与尾部奖励新发行量相等的币（启动奖励此时仍在另外发放）：中位数为每年 {usd}，从较晚路径的约 {late} 到较早路径的 {early}。这项支出自上线起扣除通胀后每年增长 {growth}。上线时可能使用 Lotus 的 {start} 人每年增长 {ceilingGrowth}。",
+      "size": "按每人每年计，这项支出的中位数在上线二十年后为 {y20}，四十年后为 {y40}，六十年后为 {y60}。到第四十年，它每年销毁约占全部 XPI 市值 {share} 的币。",
+      "after": {
+        "title": "引爆点之后",
+        "with": "有注意力支出",
+        "without": "没有注意力支出",
+        "note": "每条路径引爆点之后 {years} 年内每枚 XPI 的美分价格：所有出现引爆点的模拟路径的中位数，阴影为中间一半。线末的数字是该线的最后一个值。",
+        "alt": "折线图：引爆点之后 {years} 年内模拟价格的中位数。有注意力支出时，价格在上涨中于 {peak} 附近见顶，十三年后在 {mid} 附近，最后在 {end} 附近。没有注意力支出时，最后在 {none} 附近。"
+      },
+      "result": "在这些假设下，引爆点之后第三到第十三年，模拟价格的中位数每年上涨 {first}，此后十年每年上涨 {second}。没有注意力支出时，价格每年下跌 {noneFirst} 和 {noneSecond}。这波上涨仍会冲过头：引爆点之后十三年，典型组的价格比其峰值低 {pullback}，并且有 {share} 的路径在这第一个十年里下跌。",
       "caveat": "这是在既定假设下的模拟，不是预测。"
     },
     "issuance": {
@@ -578,6 +659,42 @@
       "enterFullscreen": "进入全屏",
       "exitFullscreen": "退出全屏",
       "paper": "阅读这些图表背后的论文"
+    }
+  },
+  "wallets": {
+    "pageTitle": "Lotus (XPI) 钱包",
+    "metaDescription": "直接在浏览器中使用 Vase Web 收发 Lotus (XPI) 数字现金，或关注 Vase Mobile 与 Rapture 加密货币钱包的开发进展。",
+    "status": "公共测试网 · 测试 XPI 无现金价值",
+    "heading": "Lotus 钱包",
+    "lead": "你的钱包掌握你的私钥，并在你点击发送前核验每一条花费规则、每一笔输出和最高手续费——没有托管方，没有盲签授权。",
+    "vase": {
+      "eyebrow": "推荐 · 无需安装 · 可作应用使用",
+      "heading": "立即使用 Vase Web",
+      "bodyTestXpi": "Vase Web 是 Lotus 官方浏览器钱包。它直接在任何现代桌面或移动浏览器中运行，无需下载或侧载——打开钱包、备份恢复码，几秒钟内即可收发测试 XPI。",
+      "bodyTestnet": "Vase Web 是 Lotus 官方浏览器钱包。它直接在任何现代桌面或移动浏览器中运行，无需下载或侧载——打开钱包、备份恢复码，即可在 Lotus 公共测试网上收发。",
+      "ctaOpen": "打开 Vase Web ↗",
+      "ctaGetXpi": "获取测试 XPI",
+      "ctaRecorded": "查看一笔已记录的支付",
+      "pwaTitle": "想要在手机或电脑桌面添加应用图标？",
+      "pwaBody": "打开 Vase Web，选择{addToHome}（iOS Safari 分享菜单或 Android Chrome 菜单），或在桌面浏览器地址栏选择{installApp}。你的私钥始终保存在本地设备中。",
+      "pwaAddToHome": "添加到主屏幕",
+      "pwaInstallApp": "安装应用",
+      "previewCloud": "打开 Vase Web 云端预览",
+      "previewLocal": "打开 Vase Web 本地预览"
+    },
+    "otherLabel": "更多开发中的钱包",
+    "mobile": {
+      "badge": "积极开发中",
+      "heading": "Vase Mobile（iOS 与 Android）",
+      "body": "原生 Lotus 移动钱包正使用 Dart 和 Flutter 为 iOS 与 Android 开发，在上架 App Store 和 Google Play 之前，将同样的自托管体验与交易核验带到手机原生硬件上。",
+      "link": "在 GitHub 上关注进展 →"
+    },
+    "rapture": {
+      "badge": "聊天、论坛与支付",
+      "heading": "Rapture",
+      "body": "私密加密消息、社区论坛与内置 Lotus 支付——通过微小的链上邮票在无需中心化审核员的情况下杜绝垃圾信息。",
+      "explore": "探索 Rapture",
+      "visit": "访问 Rapture.im"
     }
   }
 }

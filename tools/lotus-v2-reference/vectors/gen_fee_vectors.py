@@ -66,6 +66,9 @@ if str(HERE.parent) not in sys.path:
 from lotus_v2_reference import calibration as cal  # noqa: E402
 from lotus_v2_reference import monetary as m  # noqa: E402
 from lotus_v2_reference import resources as r  # noqa: E402
+from lotus_v2_reference.approved_cost import (  # noqa: E402
+    approved_vm_profile, coin_length as _coin_length, sized, transaction_shape,
+)
 from lotus_v2_reference.coin import CoinRecord  # noqa: E402
 from lotus_v2_reference.encoding import Output, Profile as OutputProfile, encode_compact_size  # noqa: E402
 from lotus_v2_reference.legacy import LegacyOutput, check_bridge_input, encode_coin_output  # noqa: E402
@@ -92,27 +95,7 @@ XPI = 10**6
 FINAL = 0xFFFFFFFF
 
 
-def _derived_vm_profile() -> VMProfile:
-    """Derived: the approved opcode charges of `resources` as a VMProfile."""
-    ops = r.recommended_opcodes()
-
-    def price(op: int):
-        if op in (0xbb, 0xbc):  # CHECKSIG, CHECKSIGVERIFY
-            return r.SIG_BIP340
-        charge = ops.get(op, r.DEFAULT_OP)
-        return lambda operands, results: charge.charge(operands, results)
-
-    return VMProfile(
-        max_script_bytes=8192, max_arguments=64, max_element_bytes=8192,
-        max_stack_items=1000, max_altstack_items=1000, max_vm_bytes=1 << 20,
-        max_ast_depth=64, max_invocation_cost=r.INVOCATION_CAP,
-        structural_byte_cost=r.STRUCTURAL_BYTE,
-        opcode_costs={op: price(op) for op in ASSIGNED},
-        per_tx_output_cost=r.ENFORCE_PER_OUTPUT,
-        approved_dynamic_pricing=True)
-
-
-VM = _derived_vm_profile()
+VM = approved_vm_profile()
 
 # --------------------------------------------------------------------------
 # Keys and scripts
@@ -405,37 +388,12 @@ def run_scripts(plan: Plan, tx: Transaction) -> list[int]:
 # --------------------------------------------------------------------------
 
 
-class _Sized:
-    """An output or coin as resources.linear_cost reads it, from real bytes."""
-
-    def __init__(self, length: int, coin_length: int, burn: bool = False):
-        self.length, self.coin_length, self.burn = length, coin_length, burn
-
-
-def _coin_length(output) -> int:
-    return len(CoinRecord(bytes(32), 0, output, COIN_HEIGHT, COIN_MTP, False, 0).encode())
-
-
-def _sized(output) -> _Sized:
-    burn = isinstance(output, Output) and bool(output.flags & 2)
-    return _Sized(len(encode_coin_output(output)), 0 if burn else _coin_length(output), burn)
+def _sized(output):
+    return sized(output)
 
 
 def shape(tx: Transaction, resolved: tuple, charges: list[int]) -> r.TxShape:
-    inputs = []
-    for inp, coin, charge in zip(tx.inputs, resolved, charges):
-        w = inp.witnesses[0]
-        witness = r.WitnessShape(len(w.script), len(w.siblings), tuple(map(len, w.arguments)), charge)
-        if inp.flags == 1:
-            item = r.InputShape(1, (witness,), _sized(coin))
-        else:
-            item = r.InputShape(3, (witness,))
-        assert (item.core, item.full) == (len(_input_wire(inp, TX_PROFILE, True)),
-                                          len(_input_wire(inp, TX_PROFILE, False)))
-        inputs.append(item)
-    result = r.TxShape("vector", tuple(inputs), tuple(_sized(o) for o in tx.outputs))
-    assert result.wire == len(encode_transaction(tx, TX_PROFILE))
-    return result
+    return transaction_shape(tx, TX_PROFILE, resolved, charges)
 
 
 def coinbase(value: int) -> Transaction:

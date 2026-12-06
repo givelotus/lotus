@@ -98,7 +98,11 @@
     "community": "Community",
     "updates": "Updates",
     "legacy": "Legacy",
-    "ecosystem": "Ecosystem"
+    "ecosystem": "Ecosystem",
+    "faq": "FAQ",
+    "support": "Support",
+    "socialLinks": "Social & Support",
+    "supportPatreon": "Support on Patreon"
   },
   "language": {
     "label": "Language",
@@ -106,12 +110,13 @@
   },
   "home": {
     "pageTitle": "Home",
-    "metaTitle": "Lotus · Money is what we make it.",
+    "metaTitle": "Lotus (XPI) · Money is what we make it.",
     "metaDescription": "Digital cash you hold yourself—instant, safe to click, impossible to silently inflate, and started by giving it away.",
     "hero": {
+      "eyebrow": "Sound money for everyone on Earth",
       "headingPrefix": "Money is what ",
       "headingEmphasis": "we make it.",
-      "promise": "Digital cash you hold yourself—instant, safe to click, impossible to silently inflate, and started by giving it away.",
+      "promise": "Broken money quietly taxes every hour of human work. Lotus (XPI) is open digital cash built from first principles to replace it—instant, impossible to silently inflate, safe to sign, and started by giving it away.",
       "ctaWallet": "Open Vase Web",
       "ctaWhy": "Why Lotus?",
       "ctaDevelopers": "For Developers"
@@ -195,7 +200,7 @@
       "try": {
         "eyebrow": "Start in 30 seconds",
         "title": "Send your first payment",
-        "body": "Open Vase Web in any browser, claim free test XPI, and send a payment to a friend or watch it settle on-chain—zero install and zero signup.",
+        "body": "Open Vase Web in any browser with zero install and zero signup. To get test XPI, ask a friend for a first gift or sign up for a free Citizens account to mine—then watch a payment settle in seconds.",
         "ctaStart": "Get started",
         "ctaJoin": "Join Lotusia",
         "ctaClaim": "Claim test XPI",
@@ -218,15 +223,15 @@
     }
   },
   "whyLotus": {
-    "pageTitle": "Why Lotus",
-    "metaDescription": "Money people can actually choose: instant, safe to click, impossible to silently inflate, and started by giving it away.",
+    "pageTitle": "Why Lotus (XPI)",
+    "metaDescription": "Why Lotus (XPI) is a Proof-of-Work cryptocurrency and digital cash people can actually choose: instant, safe to click, impossible to silently inflate, and started by giving it away.",
     "status": "Public testnet · test XPI has no cash value",
     "heading": "Why Lotus?",
     "lead1": "Money is the operating system of human cooperation—and almost nobody alive gets to choose the rules of the money they work for. Traditional money quietly shrinks in your pocket while someone else controls the printer. Most crypto promised an exit, then turned into a slow, scam-ridden casino where one bad click can drain your savings.",
     "lead2Strong": "Lotus (XPI)",
     "lead2After": " is digital cash built from first principles for the whole planet: fast enough for everyday checkout, honest enough that nobody controls issuance, safe enough that your wallet tells you the exact truth before you sign—and started by giving it away.",
     "cta": {
-      "tryVase": "Try Vase Web (free test XPI)",
+      "tryVase": "Open Vase Web ↗",
       "whyNotBitcoin": "Why not Bitcoin?",
       "compareChains": "Compare chains",
       "history": "Read the story from Bitcoin to Lotus"
@@ -290,11 +295,26 @@
     "issuance": {
       "heading": "Where do new coins come from?",
       "body": "Instead of Bitcoin’s abrupt four-year halving cliffs, Lotus separates the early distribution from long-run miner security. A reserve of 42 trillion XPI goes to early participants on a smooth curve, half of it in about eleven years. A second, lasting reward of 2,400,000 XPI per block pays for security: it rises and falls as mining work moves against its own two-year average, so a leap in chip efficiency cannot raise issuance for good. A share of every transaction fee is permanently burned. No formula can read grocery prices directly, but every node computes the same issuance and burn from the chain itself."
+    },
+    "midCta": {
+      "heading": "Feel it in 30 seconds",
+      "bodyBefore": "Reading about better money only goes so far. Open ",
+      "bodyStrong": "Vase Web",
+      "bodyAfter": " in any browser with zero install and zero signup. To get test XPI, ask a friend for a first gift or sign up for a free Citizens account to mine—then watch it settle in Explorer.",
+      "openVase": "Open Vase Web ↗",
+      "getStarted": "Get started guide"
+    },
+    "closingCta": {
+      "heading": "Don’t take our word for it—try it in 30 seconds",
+      "body": "Open Vase Web in your browser with zero install and zero signup, verify every output and fee before you sign, or read the full protocol specification.",
+      "openVase": "Open Vase Web ↗",
+      "getStarted": "Get started guide",
+      "readSpecs": "Read the specs"
     }
   },
   "downloads": {
-    "pageTitle": "Downloads",
-    "metaDescription": "Download the Lotus testnet node for Linux x86-64, Lotus Compiler, Vase Web Wallet, and protocol test vectors—or build from source on macOS and ARM64.",
+    "pageTitle": "Download Lotus (XPI) Node & Tools",
+    "metaDescription": "Download the Lotus (XPI) cryptocurrency testnet node for Linux x86-64, Lotus Compiler, Vase Web Wallet, and protocol test vectors—or build from source on macOS and ARM64.",
     "heading": "Downloads",
     "lead": "Run a Lotus testnet node, compile smart contracts, open Vase Web, or verify your implementation against published protocol test vectors.",
     "node": {
@@ -404,7 +424,35 @@
       "ctaLearn": "See how a payment settles"
     },
     "faq": {
+      "pageTitle": "Frequently Asked Questions",
+      "metaDescription": "Answers to common questions about Lotus (XPI), wallets, testnet, quantum resistance, monetary policy, and Lotus Legacy.",
+      "eyebrow": "Answers",
       "heading": "Frequently asked questions",
+      "lead": "Straight answers about using Lotus, trying the public testnet, quantum resistance, and how the protocol works.",
+      "whatIsLotus": {
+        "question": "What is Lotus (XPI)?",
+        "body": "Lotus (XPI) is a peer-to-peer Proof-of-Work digital cash network built for everyday payments, native tokens, and safe smart contracts. Transactions reach sub-second finality through Snowstorm, issuance is governed by mining difficulty rather than a central committee, and your wallet verifies every spending rule before you sign."
+      },
+      "vsBitcoin": {
+        "question": "How is Lotus different from Bitcoin?",
+        "body": "Lotus keeps Bitcoin’s Proof-of-Work UTXO foundation while solving its payment, security-budget, and programmability limits: sub-second Snowstorm finality instead of 10-minute waits, adaptive difficulty-governed issuance instead of a fixed halving cliff, native UTXO tokens, and composable MAST smart contracts with deterministic compute-unit fees."
+      },
+      "howToGetXpi": {
+        "question": "How do I get or mine XPI?",
+        "body": "On the public testnet, you can receive a first gift of test XPI from a friend in Vase Web, or sign up for a free Citizens account to mine test XPI directly in your browser. Developers and node operators can also run the open-source Lotus node from the Downloads page."
+      },
+      "whichWallet": {
+        "question": "What wallet should I use for Lotus (XPI)?",
+        "body": "Vase Web runs directly in any modern browser with zero installation and keeps your keys on your device. Vase Mobile (iOS and Android) and Rapture (desktop and web) are in active development—see the Wallets page for current status."
+      },
+      "cashOut": {
+        "question": "Can I turn Lotus into cash?",
+        "body": "The public testnet is for trying wallets, payments, and apps—there is no cash redemption for test XPI. When trading real goods or services with neighbors, agree up front on what part of the job is paid in Lotus and what needs local currency for parts or supplies."
+      },
+      "lotusLegacy": {
+        "question": "What if I already hold XPI on Lotus Legacy?",
+        "body": "Any XPI you already hold on Lotus Legacy stays on that network. The current Lotus testnet runs its own independent ledger, so always check that both wallets are on the same network before sharing a receiving address."
+      },
       "quantum": {
         "question": "Is Lotus quantum resistant?",
         "lead": "Yes for coins at rest, and the design leaves room to add quantum-resistant signatures without a hard fork.",
@@ -424,6 +472,30 @@
           "label": "Reserved opcodes.",
           "body": "Thirty one-byte opcodes and 256 two-byte opcodes are left unassigned, so a new signature check can be switched on by soft fork."
         }
+      },
+      "monetaryPolicy": {
+        "question": "How does Lotus control supply without a fixed halving cliff?",
+        "body": "Lotus anchors issuance directly to verifiable Proof-of-Work difficulty (a decaying bootstrap curve plus an adaptive square-root-of-work tail) and burns part of every transaction fee. There is no monetary committee and no sudden 50% halving cliff that starves network security.",
+        "links": "{whyLotus} or {rapture}.",
+        "whyLotusLink": "Read Why Lotus",
+        "raptureLink": "explore the Economic Rapture curve"
+      },
+      "tryWithSomeone": {
+        "question": "How do I start a local circle with people I know?",
+        "body": "Start with a payment you already make together—say a neighbor fixes your bike or shares fresh produce. Ask if they would take Lotus and what they could spend it on next. {gameplanLink} for practical ways a local group can build a circle of trade.",
+        "gameplanLink": "Read the Lotus Gameplan"
+      },
+      "communityHelp": {
+        "question": "Where can I meet others or follow progress?",
+        "body": "{communityLink} to connect with contributors and other testers, or {updatesLink} for the latest release notes.",
+        "communityLink": "Visit the Lotus community",
+        "updatesLink": "read Lotus Updates"
+      },
+      "cta": {
+        "heading": "Ready to try Lotus in 30 seconds?",
+        "body": "Open Vase Web in any browser with zero install and zero signup. To get test XPI, ask a friend for a first gift or sign up for a free Citizens account to mine—then watch a payment settle in seconds.",
+        "primary": "Get started",
+        "secondary": "Why Lotus"
       }
     }
   },
@@ -447,10 +519,10 @@
     "sub": "A circle of people paying each other in Lotus grows slowly, then all at once.",
     "open": "View full screen",
     "highlight": {
-      "free": "Lotus is still essentially free.",
-      "act": "Get some early. Bring everyone you can.",
-      "body": "On the data we have, the people who arrive before the tipping point receive most of the supply, and every person you onboard brings that point closer.",
-      "disclaimer": "These are simulations. This is not financial advice."
+      "free": "Every monetary network starts at zero—",
+      "act": "and flips all at once when enough neighbors accept it.",
+      "body": "In Lotus, there is no venture premine and no central bank: the earliest communities who build real circles of trade distribute the supply before the tipping point.",
+      "disclaimer": "Illustrative model — updated simulations in progress. Not financial advice."
     },
     "units": {
       "cents": "{n}¢",
@@ -460,16 +532,17 @@
     "stats": {
       "reserve": "XPI for early participants. Half is paid out in the first eleven years.",
       "window": "when the tipping point most often comes in the simulations.",
-      "before": "what one XPI is worth before the first million people.",
-      "after": "the simulated price forty years after launch, with attention spending burning XPI."
+      "before": "what one XPI is worth when the first million people have joined.",
+      "after": "the simulated price forty years after launch, under the stated assumptions."
     },
     "adoption": {
       "title": "Slowly, then all at once",
       "early": "Early (tips {year})",
       "typical": "Typical (tips {year})",
       "late": "Late (tips {year})",
-      "note": "People you can pay or be paid by. Dot: the tipping point.",
-      "alt": "Line chart of people using Lotus in three simulated scenarios. Each line stays near zero for years, then climbs within a few years to about {users} people. The tipping point falls in {early}, {typical} or {late}."
+      "ceiling": "People who could use Lotus",
+      "note": "People you can pay or be paid by. Dot: the tipping point. Dashed: the people who could use Lotus, assumed to grow {growth} a year from {start} at launch.",
+      "alt": "Line chart of people using Lotus in three simulated scenarios. Each line stays near zero for years, climbs within a few years, then grows with the number of people who could use Lotus, to about {users} people. The tipping point falls in {early}, {typical} or {late}."
     },
     "price": {
       "title": "What one XPI is worth along the way",
@@ -495,8 +568,16 @@
         "title": "Where it settles",
         "body": "Dollars burned in a year equal dollars issued. Holders are not diluted, and the price then rises only as fast as attention spending grows."
       },
-      "assumption": "The assumption: each person spends about {usd} a year on attention by {year}, up from about {start} at launch and growing {growth} a year after inflation. {usd} is the break-even amount in the run with no burning: a year of tail rewards, about {tail} XPI at {price} each, shared among {users} people.",
-      "result": "Under that assumption the simulated price rises by a median of {burn} a year from {from} to {to}. With no attention spending it falls by {none} a year. The balance steers the long-run trend; it does not remove the swings.",
+      "assumption": "Three assumptions sit behind these paths. At its tipping point, each simulated path has every person spending enough on attention to burn as many coins as the tail issues (the bootstrap is still paying out on top): a median of {usd} a year, from about {late} on the late paths to {early} on the early ones. That spending grows {growth} a year after inflation, from launch onward. And the {start} people who could use Lotus at launch grow {ceilingGrowth} a year.",
+      "size": "Per person per year, that spending is a median of {y20} twenty years after launch, {y40} at forty and {y60} at sixty. At forty years it burns about {share} of the market value of all XPI each year.",
+      "after": {
+        "title": "After the tipping point",
+        "with": "With attention spending",
+        "without": "No attention spending",
+        "note": "US cents per XPI in the {years} years after each path's tipping point: the median of all simulated paths that tip, with the middle half shaded. The figure at the end of each line is its last value.",
+        "alt": "Line chart of the median simulated price in the {years} years after the tipping point. With attention spending it peaks near {peak} in the surge, is near {mid} thirteen years after tipping and ends near {end}. With no attention spending it ends near {none}."
+      },
+      "result": "Under these assumptions the median simulated price rises {first} a year from three to thirteen years after the tipping point, and {second} a year in the ten years after that. With no attention spending it falls {noneFirst} and {noneSecond} a year. The surge still overshoots: thirteen years after tipping, the typical group's price is {pullback} below its surge peak, and {share} of the paths fall across that first decade.",
       "caveat": "A simulation under a stated assumption, not a forecast."
     },
     "issuance": {
@@ -578,6 +659,42 @@
       "enterFullscreen": "Enter full screen",
       "exitFullscreen": "Exit full screen",
       "paper": "Read the paper behind these charts"
+    }
+  },
+  "wallets": {
+    "pageTitle": "Lotus (XPI) Wallets",
+    "metaDescription": "Use Vase Web right in your browser to send and receive Lotus (XPI) digital cash, or follow Vase Mobile and Rapture cryptocurrency wallet development.",
+    "status": "Public testnet · test XPI has no cash value",
+    "heading": "Lotus wallets",
+    "lead": "Your wallet holds your keys and verifies every spending rule, output, and maximum fee before you click Send—no custodian, no blind approvals.",
+    "vase": {
+      "eyebrow": "Recommended · Zero install · Works as an app",
+      "heading": "Use Vase Web right now",
+      "bodyTestXpi": "Vase Web is the official browser wallet for Lotus. It runs directly in any modern desktop or mobile browser with nothing to download or sideload—open it, back up your recovery code, and send or receive test XPI in seconds.",
+      "bodyTestnet": "Vase Web is the official browser wallet for Lotus. It runs directly in any modern desktop or mobile browser with nothing to download or sideload—open it, back up your recovery code, and send or receive on the Lotus public testnet.",
+      "ctaOpen": "Open Vase Web ↗",
+      "ctaGetXpi": "Get test XPI",
+      "ctaRecorded": "Follow a recorded payment",
+      "pwaTitle": "Want an app icon on your phone or desktop?",
+      "pwaBody": "Open Vase Web and choose {addToHome} (iOS Safari Share menu or Android Chrome menu) or {installApp} in your desktop browser’s address bar. Your keys stay locally on your device.",
+      "pwaAddToHome": "Add to Home Screen",
+      "pwaInstallApp": "Install app",
+      "previewCloud": "Open Vase Web cloud preview",
+      "previewLocal": "Open Vase Web local preview"
+    },
+    "otherLabel": "Additional wallets in development",
+    "mobile": {
+      "badge": "In active development",
+      "heading": "Vase Mobile (iOS & Android)",
+      "body": "The native Lotus mobile wallet is being built with Dart and Flutter for iOS and Android, bringing the same self-custody and transaction verification to native phone hardware ahead of App Store and Google Play release.",
+      "link": "Follow progress on GitHub →"
+    },
+    "rapture": {
+      "badge": "Chat, forums & payments",
+      "heading": "Rapture",
+      "body": "Private encrypted messaging, community forums, and built-in Lotus payments—using small on-chain stamps to keep conversations spam-free without a central moderator.",
+      "explore": "Explore Rapture",
+      "visit": "Visit Rapture.im"
     }
   }
 }

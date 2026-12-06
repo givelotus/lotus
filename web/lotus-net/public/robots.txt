@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /citizens/
+Disallow: /review/
+Disallow: /api/
+
+Sitemap: https://lotus.net/sitemap.xml

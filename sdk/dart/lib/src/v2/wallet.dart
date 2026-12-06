@@ -1,0 +1,414 @@
+/// Single-key Lotus V2 wallet primitives: HD keys, the type-1 keyhash
+/// template, fee policy, coin selection and a signed payment builder.
+///
+/// This layer owns no storage and no transport. It never logs, prints or
+/// serializes secrets; callers keep the mnemonic in platform secure storage
+/// and pass it in only to derive keys.
+library;
+
+import 'dart:typed_data';
+
+import 'package:pointycastle/ecc/curves/secp256k1.dart';
+
+import '../../bip39/bip39.dart';
+import '../../hdprivatekey.dart';
+import '../../networks.dart';
+import 'address.dart';
+import 'hash.dart';
+import 'network.dart';
+import 'sighash.dart';
+import 'transaction.dart';
+import 'units.dart';
+
+/// BIP32 account path for V2 keys: BIP86's purpose (single-key BIP340
+/// x-only outputs) with Lotus's SLIP-44 coin type 10605. Receive keys are
+/// `/0/i`, change keys `/1/i`.
+///
+/// PROPOSED, awaiting owner sign-off. The specification defines no V2
+/// derivation path. A separate purpose from V1 Vase's `m/44'/10605'/0'`
+/// keeps V1 and V2 public keys unlinkable from the same seed.
+const String v2AccountPath = "m/86'/10605'/0'";
+
+/// Coinbase outputs can be spent once `tipHeight + 1 - height >= 100`.
+const int v2CoinbaseMaturity = 100;
+
+/// Wire size of a spend input revealing the keyhash program with
+/// `[signature64, xonly32]` arguments.
+const int v2KeyHashInputSize =
+    32 + 4 + 4 + 1 + 1 + 1 + (1 + 37) + 1 + 1 + (1 + 64) + (1 + 32);
+
+/// Wire size of a one-branch, one-path native output.
+const int v2PaymentOutputSize = 45;
+
+/// Exact signed size of a keyhash payment with [inputs] and [outputs].
+/// Counts are fixed u16 fields, so the size is linear.
+int v2EstimateKeyHashPaymentSize(int inputs, int outputs) =>
+    16 + inputs * v2KeyHashInputSize + outputs * v2PaymentOutputSize;
+
+final _curve = ECCurve_secp256k1();
+
+/// A BIP340 key and its keyhash template. Treat instances as secret.
+class V2KeyPair {
+  final Uint8List _secret;
+  final Uint8List xOnlyPublicKey;
+  final Uint8List keyHash;
+
+  V2KeyPair._(this._secret, this.xOnlyPublicKey)
+    : keyHash = nativeKeyHash(xOnlyPublicKey);
+
+  /// From a 32-byte secret scalar in [1, n). The parity of the public point
+  /// does not matter: BIP340 signs for the x-only key either way.
+  factory V2KeyPair.fromSecret(List<int> secret) {
+    if (secret.length != 32) throw ArgumentError('secret must be 32 bytes');
+    var d = BigInt.zero;
+    for (final b in secret) {
+      d = (d << 8) | BigInt.from(b);
+    }
+    if (d <= BigInt.zero || d >= _curve.n) {
+      throw ArgumentError('secret out of range');
+    }
+    final point = (_curve.G * d)!;
+    final x = point.x!.toBigInteger()!;
+    final xOnly = Uint8List(32);
+    var t = x;
+    for (var i = 31; i >= 0; i--) {
+      xOnly[i] = (t & BigInt.from(255)).toInt();
+      t >>= 8;
+    }
+    return V2KeyPair._(Uint8List.fromList(secret), xOnly);
+  }
+
+  /// `7a ba 20 <keyhash> 92 bb`.
+  Uint8List get program => keyHashProgram(keyHash);
+
+  /// The branch root outputs paying this key commit to.
+  Uint8List get branchRoot => branchLeaf(program);
+
+  /// The type-1 address on [network].
+  V2Address address(V2Network network) =>
+      V2Address.fromKeyHash(network, keyHash);
+
+  /// A spend witness revealing the program, with an empty (zero-length)
+  /// signature slot, as in the compiler runtime and native PSBT, and
+  /// the public key: `[signature, xonly]`, public key on top.
+  V2Witness unsignedWitness() =>
+      V2Witness(script: program, arguments: [Uint8List(0), xOnlyPublicKey]);
+
+  /// Signs a 32-byte V2 signature message.
+  Uint8List sign(
+    Uint8List message, {
+    required Uint8List auxRand,
+    V2SigMode mode = V2SigMode.full,
+  }) => signV2Message(message, _secret, auxRand: auxRand, mode: mode);
+
+  /// Overwrites this object's copy of the secret. Dart cannot guarantee no
+  /// other copy exists (the garbage collector may have moved it).
+  void destroy() => _secret.fillRange(0, 32, 0);
+
+  @override
+  String toString() => 'V2KeyPair(${address(V2Network.mainnet)})';
+}
+
+/// Derives keys at `v2AccountPath/{0|1}/i` from a BIP39 mnemonic.
+List<V2KeyPair> deriveV2Keys({
+  required String mnemonic,
+  String passphrase = '',
+  required bool change,
+  required int start,
+  required int count,
+}) {
+  final seed = Mnemonic().toSeedHex(mnemonic, passphrase);
+  final root = HDPrivateKey.fromSeed(seed, NetworkType.MAIN);
+  return deriveV2KeysFromRoot(root, change: change, start: start, count: count);
+}
+
+/// As [deriveV2Keys], from an existing BIP32 root.
+List<V2KeyPair> deriveV2KeysFromRoot(
+  HDPrivateKey root, {
+  required bool change,
+  required int start,
+  required int count,
+}) {
+  if (start < 0 || count < 0 || start + count > 0x80000000) {
+    throw RangeError('child index range');
+  }
+  final chain = root.deriveChildKey('$v2AccountPath/${change ? 1 : 0}');
+  return [
+    for (var i = start; i < start + count; i++)
+      _keyFromHd(chain.deriveChildNumber(i)),
+  ];
+}
+
+V2KeyPair _keyFromHd(HDPrivateKey node) {
+  final d = node.privateKey.privateKey!;
+  final secret = Uint8List(32);
+  var t = d;
+  for (var i = 31; i >= 0; i--) {
+    secret[i] = (t & BigInt.from(255)).toInt();
+    t >>= 8;
+  }
+  final key = V2KeyPair.fromSecret(secret);
+  secret.fillRange(0, 32, 0);
+  return key;
+}
+
+/// Wallet fee and minimum payment policy, in native atoms. The fee policy
+/// is deliberately explicit: the network's consensus floor may vary with
+/// subsidy-indexed resource charges. The wallet minimum can be higher than
+/// consensus dust (546 atoms in the current development profile).
+class V2FeePolicy {
+  final int _feePerKb;
+  final int _dustLimit;
+  final int bytesPerSigCheck;
+  const V2FeePolicy({
+    required int feePerKb,
+    int dustLimit = 546000,
+    this.bytesPerSigCheck = 50,
+  }) : _feePerKb = feePerKb,
+       _dustLimit = dustLimit;
+
+  /// Historic conservative policy retained for existing isolated regtest
+  /// callers. This is a wallet policy, not the current consensus fee floor.
+  static const recommended = V2FeePolicy(feePerKb: 1000000, dustLimit: 546000);
+
+  /// Public testnet wallet policy at the admitted profile's byte fee of one
+  /// atom per byte. The wallet retains its existing 0.546 XPI payment minimum.
+  static const publicTestnet = V2FeePolicy(feePerKb: 1000);
+
+  BigInt get feePerKb => BigInt.from(_feePerKb);
+  BigInt get dustLimit => BigInt.from(_dustLimit);
+
+  /// `ceil(feePerKb * vsize / 1000)`, at least 1, where
+  /// `vsize = max(size, sigChecks * bytesPerSigCheck)`.
+  BigInt requiredFee(int size, int sigChecks) {
+    final vsize = size > sigChecks * bytesPerSigCheck
+        ? size
+        : sigChecks * bytesPerSigCheck;
+    final fee =
+        (feePerKb * BigInt.from(vsize) + BigInt.from(999)) ~/ BigInt.from(1000);
+    return fee > BigInt.zero ? fee : BigInt.one;
+  }
+}
+
+/// A confirmed or pending coin the wallet controls through [key].
+class V2SpendableCoin {
+  final Uint8List txid;
+  final int outIndex;
+  final V2Output output;
+  final V2KeyPair key;
+
+  /// Confirmation height, or null while unconfirmed.
+  final int? height;
+  final bool isCoinbase;
+
+  V2SpendableCoin({
+    required List<int> txid,
+    required this.outIndex,
+    required this.output,
+    required this.key,
+    this.height,
+    this.isCoinbase = false,
+  }) : txid = Uint8List.fromList(txid);
+
+  /// Plain XPI that [key]'s keyhash template can spend.
+  bool get isKeyHashCoin =>
+      output.isNativeCoin &&
+      output.branches.length == 1 &&
+      output.paths.length == 1 &&
+      output.paths.single.length == 1 &&
+      output.paths.single.single == 0 &&
+      _equal(output.branches.single, key.branchRoot);
+
+  bool isSpendableAt(int tipHeight) =>
+      isKeyHashCoin &&
+      (!isCoinbase ||
+          (height != null && tipHeight + 1 - height! >= v2CoinbaseMaturity));
+
+  String get outpointKey => '${txidToRpcHex(txid)}:$outIndex';
+}
+
+bool _equal(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+class V2Recipient {
+  final V2Address address;
+  final BigInt amount;
+  V2Recipient(this.address, this.amount);
+}
+
+class V2PaymentException implements Exception {
+  final String reason;
+  const V2PaymentException(this.reason);
+  @override
+  String toString() => 'V2PaymentException: $reason';
+}
+
+class V2BuiltTransaction {
+  final V2Transaction tx;
+  final Uint8List wire;
+  final Uint8List txid;
+  final BigInt fee;
+  final List<V2SpendableCoin> spent;
+
+  /// The change output, at the last index, or null if change was dust.
+  final V2Output? change;
+
+  V2BuiltTransaction(
+    this.tx,
+    this.wire,
+    this.txid,
+    this.fee,
+    this.spent,
+    this.change,
+  );
+}
+
+/// Selects coins (oldest first), adds change when it is at least the dust
+/// limit, signs every input in full mode and checks each signature.
+///
+/// [auxRand] is called once per signature and must return 32 fresh bytes
+/// from a secure random source.
+V2BuiltTransaction buildV2Payment({
+  required V2Network network,
+  required List<V2SpendableCoin> coins,
+  required List<V2Recipient> recipients,
+  required List<int> changeBranchRoot,
+  required int tipHeight,
+  required Uint8List Function() auxRand,
+  List<V2Output> extraOutputs = const [],
+  V2FeePolicy policy = V2FeePolicy.recommended,
+}) {
+  if (recipients.isEmpty) throw const V2PaymentException('no recipients');
+  if (recipients.length + extraOutputs.length + 1 > maxV2Outputs) {
+    throw const V2PaymentException('too many recipients');
+  }
+  var amount = BigInt.zero;
+  for (final r in recipients) {
+    if (r.address.network != network) {
+      throw const V2PaymentException('wrong network');
+    }
+    if (r.amount < policy.dustLimit) {
+      throw const V2PaymentException(
+        'Amount is below the Lotus payment minimum.',
+      );
+    }
+    if (r.amount > maxNativePaymentAtoms) {
+      throw const V2PaymentException('Amount exceeds the Lotus payment limit.');
+    }
+    amount += r.amount;
+  }
+  final candidates = coins.where((c) => c.isSpendableAt(tipHeight)).toList()
+    ..sort((a, b) => (a.height ?? 1 << 30).compareTo(b.height ?? 1 << 30));
+  final selected = <V2SpendableCoin>[];
+  final seen = <String>{};
+  var total = BigInt.zero;
+  BigInt? fee;
+  BigInt change = BigInt.zero;
+  for (final c in candidates) {
+    if (!seen.add(c.outpointKey)) continue;
+    if (selected.length == maxV2Inputs) break;
+    selected.add(c);
+    total += c.output.value;
+    final n = selected.length;
+    final withChange = policy.requiredFee(
+      _estimatePaymentOutputSize(
+        n,
+        recipients.length + extraOutputs.length + 1,
+        extraOutputs,
+      ),
+      n,
+    );
+    if (total >= amount + withChange + policy.dustLimit) {
+      fee = withChange;
+      change = total - amount - withChange;
+      break;
+    }
+    final without = policy.requiredFee(
+      _estimatePaymentOutputSize(
+        n,
+        recipients.length + extraOutputs.length,
+        extraOutputs,
+      ),
+      n,
+    );
+    if (total >= amount + without) {
+      fee = total - amount;
+      change = BigInt.zero;
+      break;
+    }
+  }
+  if (fee == null) throw const V2PaymentException('insufficient funds');
+
+  final outputs = [
+    for (final r in recipients)
+      V2Output.payment(r.amount, r.address.branchRoot),
+    ...extraOutputs,
+    if (change > BigInt.zero) V2Output.payment(change, changeBranchRoot),
+  ];
+  final tx = V2Transaction(
+    inputs: [
+      for (final c in selected)
+        V2Input.spend(
+          prevTxid: c.txid,
+          prevIndex: c.outIndex,
+          witnesses: [c.key.unsignedWitness()],
+        ),
+    ],
+    outputs: outputs,
+  );
+  final resolved = [for (final c in selected) c.output];
+  final chainId = network.chainId;
+  final messages = [
+    for (var i = 0; i < selected.length; i++)
+      v2SignatureMessage(
+        tx: tx,
+        chainId: chainId,
+        coins: resolved,
+        inputIndex: i,
+        witnessIndex: 0,
+      ),
+  ];
+  for (var i = 0; i < selected.length; i++) {
+    final aux = auxRand();
+    if (aux.length != 32) throw ArgumentError('auxRand must return 32 bytes');
+    final sig = selected[i].key.sign(messages[i], auxRand: aux);
+    if (!verifyV2Signature(sig, messages[i], selected[i].key.xOnlyPublicKey)) {
+      throw const V2PaymentException('signature self-check failed');
+    }
+    tx.inputs[i].witnesses[0].arguments[0] = sig;
+  }
+  final wire = tx.encode();
+  if (wire.length !=
+      _estimatePaymentOutputSize(
+        selected.length,
+        outputs.length,
+        extraOutputs,
+      )) {
+    throw const V2PaymentException('size estimate mismatch');
+  }
+  final ids = tx.identities(chainId);
+  return V2BuiltTransaction(
+    tx,
+    wire,
+    ids.txid,
+    fee,
+    selected,
+    change > BigInt.zero ? outputs.last : null,
+  );
+}
+
+int _estimatePaymentOutputSize(
+  int inputs,
+  int outputCount,
+  List<V2Output> extraOutputs,
+) =>
+    v2EstimateKeyHashPaymentSize(inputs, outputCount) +
+    extraOutputs.fold<int>(
+      0,
+      (size, output) => size + output.encode().length - v2PaymentOutputSize,
+    );

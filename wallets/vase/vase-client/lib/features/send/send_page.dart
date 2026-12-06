@@ -1,18 +1,42 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
-import 'package:hex/hex.dart';
 import 'package:provider/provider.dart';
-import 'package:slide_to_confirm/slide_to_confirm.dart';
 import 'package:vase/config/colors.dart';
+import 'package:vase/config/constants.dart' show walletNetworkLabel;
+
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/numpad/numpad_view.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
-import 'package:lotus_dart/lotus.dart';
+import 'package:lotus_dart/chronik_v2.dart' show ChronikV2Exception;
+import 'package:lotus_dart/v2.dart';
+import 'package:lotus_dart/nakamoto.dart'
+    show
+        LotusPaymentCodeNetwork,
+        LotusPaymentCode,
+        VaseHandleRecord,
+        decodeLotusPaymentCodeAddress,
+        resolveVaseHandle;
 import 'package:vase/utils/currency.dart';
-import 'package:lotus_dart/utils/parse_uri.dart';
+import 'package:vase/utils/payment.dart';
+import 'package:vase/wallet/wallet.dart' show PendingPaymentException;
+
+const vaseHandleApi = String.fromEnvironment('VASE_HANDLE_API');
+
+LotusPaymentCode? _decodePaymentCode(
+  String value,
+  LotusPaymentCodeNetwork network,
+) {
+  try {
+    return decodeLotusPaymentCodeAddress(network, value.trim());
+  } on FormatException {
+    return null;
+  }
+}
 
 class SendPage extends HookWidget {
   const SendPage({Key? key}) : super(key: key);
@@ -22,20 +46,72 @@ class SendPage extends HookWidget {
     final sendModel = context.watch<SendModel>();
     final amountCtrl = useTextEditingController();
     final addressCtrl = useTextEditingController();
+    final verifiedHandle = useState<VaseHandleRecord?>(null);
+    final handleLoading = useState(false);
+    final handleError = useState<String?>(null);
+    final lookupGeneration = useRef(0);
 
     amountCtrl.text = sendModel.amount > BigInt.zero
         ? formatAmount(amount: sendModel.amount)
         : '';
     addressCtrl.text = sendModel.address;
+    final isHandle = sendModel.address.trim().startsWith('@');
+    useEffect(() {
+      if (!isHandle ||
+          verifiedHandle.value?.handle !=
+              sendModel.address.trim().substring(1)) {
+        verifiedHandle.value = null;
+      }
+      return null;
+    }, [sendModel.address]);
     final sendEnabled =
-        amountCtrl.text.isNotEmpty && addressCtrl.text.isNotEmpty;
+        amountCtrl.text.isNotEmpty &&
+        addressCtrl.text.isNotEmpty &&
+        (!isHandle ||
+            verifiedHandle.value?.handle ==
+                sendModel.address.trim().substring(1));
+
+    void updateAddress(String value) {
+      sendModel.setAddress(value);
+      final generation = ++lookupGeneration.value;
+      verifiedHandle.value = null;
+      handleError.value = null;
+      handleLoading.value = false;
+      final trimmed = value.trim();
+      if (!trimmed.startsWith('@')) return;
+      if (vaseHandleApi.isEmpty) {
+        handleError.value = 'Handle lookup is not configured.';
+        return;
+      }
+      handleLoading.value = true;
+      final descriptor =
+          context.read<WalletModel>().network == V2Network.testnet
+          ? LotusPaymentCodeNetwork.testnet
+          : LotusPaymentCodeNetwork.regtest;
+      unawaited(
+        resolveVaseHandle(vaseHandleApi, trimmed, descriptor)
+            .then((record) {
+              if (!context.mounted || generation != lookupGeneration.value)
+                return;
+              verifiedHandle.value = record;
+              handleLoading.value = false;
+            })
+            .catchError((Object _) {
+              if (!context.mounted || generation != lookupGeneration.value)
+                return;
+              handleLoading.value = false;
+              handleError.value = 'Could not verify this handle.';
+            }),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
           splashRadius: AppTheme.splashRadius,
-          onPressed: () => context.pop(),
+          onPressed: () => context.canPop() ? context.pop() : context.go('/'),
           icon: const Icon(Icons.navigate_before),
         ),
         title: const Text('Send'),
@@ -102,7 +178,7 @@ class SendPage extends HookWidget {
                           child: TextField(
                             minLines: 1,
                             maxLines: 2,
-                            readOnly: true,
+                            readOnly: false,
                             decoration: InputDecoration(
                               labelText: 'Address',
                               floatingLabelBehavior:
@@ -127,7 +203,7 @@ class SendPage extends HookWidget {
                             ),
                             controller: addressCtrl,
                             onChanged: (String value) {
-                              sendModel.setAddress(value);
+                              updateAddress(value);
                             },
                           ),
                         ),
@@ -143,11 +219,7 @@ class SendPage extends HookWidget {
                             final data = await Clipboard.getData('text/plain');
                             if (!context.mounted) return;
                             try {
-                              final payment = parseSendURI(data?.text ?? '');
-                              if (payment.address.isEmpty ||
-                                  payment.amount < BigInt.zero) {
-                                throw const FormatException('Invalid payment');
-                              }
+                              final payment = parsePayment(data?.text ?? '');
                               sendModel.setPayment(
                                 payment.address,
                                 payment.amount,
@@ -173,6 +245,24 @@ class SendPage extends HookWidget {
                         ),
                       ],
                     ),
+                    if (isHandle)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          verifiedHandle.value != null
+                              ? 'Verified @${verifiedHandle.value!.handle}'
+                              : handleLoading.value
+                              ? 'Verifying handle…'
+                              : handleError.value ??
+                                    'Enter a Vase handle to verify it.',
+                          key: const ValueKey('vase-handle-status'),
+                          style: TextStyle(
+                            color: verifiedHandle.value != null
+                                ? Colors.greenAccent
+                                : null,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -181,171 +271,203 @@ class SendPage extends HookWidget {
         ),
       ),
       floatingActionButton: FloatingActionButton(
-        child: const Icon(Icons.check, color: Colors.white),
+        tooltip: 'Review payment',
         backgroundColor: sendEnabled ? AppColors.lotusPink : Colors.grey,
         elevation: sendEnabled ? 1 : 0,
         onPressed: sendEnabled
-            ? () {
-                showModalBottomSheet(
-                  context: context,
-                  builder: (context) {
-                    return const TransactionModal();
-                  },
-                );
+            ? () async {
+                if (sendModel.reviewOpen) return;
+                final address = sendModel.address;
+                final amount = sendModel.amount;
+                final currentHandle = verifiedHandle.value;
+                final resolvedAddress = currentHandle?.paymentCode ?? address;
+                final descriptor =
+                    context.read<WalletModel>().network == V2Network.testnet
+                    ? LotusPaymentCodeNetwork.testnet
+                    : LotusPaymentCodeNetwork.regtest;
+                final paymentCode =
+                    currentHandle?.decodedPaymentCode ??
+                    _decodePaymentCode(resolvedAddress, descriptor);
+                if (paymentCode == null) {
+                  try {
+                    parseRecipient(resolvedAddress);
+                  } on V2AddressException {
+                    return;
+                  }
+                }
+                sendModel.reviewOpen = true;
+                try {
+                  await showModalBottomSheet<void>(
+                    context: context,
+                    isDismissible: false,
+                    enableDrag: false,
+                    isScrollControlled: true,
+                    builder: (_) => TransactionModal(
+                      address: resolvedAddress,
+                      amount: amount,
+                      paymentCode: paymentCode,
+                      verifiedHandle: currentHandle?.handle,
+                      onConsumed: () {
+                        if (context.mounted &&
+                            sendModel.address == address &&
+                            sendModel.amount == amount) {
+                          sendModel.clear();
+                        }
+                      },
+                    ),
+                  );
+                } finally {
+                  sendModel.reviewOpen = false;
+                }
               }
             : null,
+        child: const Icon(Icons.check, color: Colors.white),
       ),
     );
   }
 }
 
 class TransactionModal extends HookWidget {
-  const TransactionModal({Key? key}) : super(key: key);
+  const TransactionModal({
+    super.key,
+    required this.address,
+    required this.amount,
+    required this.onConsumed,
+    this.paymentCode,
+    this.verifiedHandle,
+  });
 
-  Future<Transaction?> _sendTransaction(
-    BuildContext context,
-    String address,
-    BigInt amount,
-  ) async {
-    try {
-      final walletModel = context.read<WalletModel>();
-      return await walletModel.wallet?.sendTransaction(
-        Address(address),
-        amount,
-      );
-    } on AppException catch (e) {
-      if (context.mounted) _showSnackBar(context, e.message);
-    } catch (error) {
-      if (context.mounted) _showSnackBar(context, error.toString());
-    }
-    return null;
-  }
-
-  void _showSnackBar(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
-    );
-  }
+  final String address;
+  final BigInt amount;
+  final VoidCallback onConsumed;
+  final LotusPaymentCode? paymentCode;
+  final String? verifiedHandle;
 
   @override
   Widget build(BuildContext context) {
     final loading = useState(false);
-    final success = useState(false);
-    final error = useState(false);
-    final txIdCtrl = useTextEditingController();
-    final sendModel = context.watch<SendModel>();
-    final amount = sendModel.amount;
-    final address = sendModel.address;
-    return ConstrainedBox(
-      constraints: success.value
-          ? const BoxConstraints(maxHeight: 300)
-          : const BoxConstraints(maxHeight: 200),
-      child: Stack(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Center(
-              child: loading.value
-                  ? const CircularProgressIndicator()
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (success.value) ...[
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: const ShapeDecoration(
-                              color: Colors.green,
-                              shape: CircleBorder(),
-                            ),
-                            child: const Icon(Icons.check, size: 56),
-                          ),
-                          const SizedBox(height: 16),
-                          const Text('Transaction sent!'),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  maxLines: 2,
-                                  readOnly: true,
-                                  decoration: const InputDecoration(
-                                    labelText: 'TxId',
-                                    labelStyle: TextStyle(
-                                      color: AppColors.lotusPink,
-                                    ),
-                                    border: InputBorder.none,
-                                  ),
-                                  controller: txIdCtrl,
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  shape: const CircleBorder(),
-                                  padding: const EdgeInsets.all(12),
-                                  elevation: 0,
-                                ),
-                                onPressed: () {
-                                  Clipboard.setData(
-                                    ClipboardData(text: txIdCtrl.text),
-                                  );
-                                  _showSnackBar(
-                                    context,
-                                    'Copied txId to clipboard',
-                                  );
-                                },
-                                child: const Icon(
-                                  Icons.copy,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ] else ...[
-                          if (error.value) ...[
-                            const Text(
-                              'Error sending transaction.\nPlease try again',
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 16),
-                          ],
-                          ConfirmationSlider(
-                            foregroundColor: AppColors.lotusGrey,
-                            textStyle: const TextStyle(color: Colors.black),
-                            shadow: const BoxShadow(),
-                            sliderButtonContent: Image.asset(
-                              'assets/images/logo.png',
-                            ),
-                            onConfirmation: () async {
-                              loading.value = true;
+    final transactionId = useState<String?>(null);
+    final failure = useState<String?>(null);
+    final checking = useState(false);
+    final recovered = useState(false);
+    final closed = useState(false);
+    final txid = transactionId.value;
+    final wallet = context.watch<WalletModel>().wallet;
 
-                              final transaction = await _sendTransaction(
-                                context,
-                                address,
-                                amount,
-                              );
+    void consume(String? paymentId, {bool earlier = false}) {
+      if (!context.mounted) return;
+      closed.value = true;
+      recovered.value = earlier;
+      transactionId.value = paymentId;
+      onConsumed();
+    }
 
-                              if (!context.mounted) return;
-                              if (transaction != null) {
-                                txIdCtrl.text = lotusTxId(
-                                  HEX.decode(transaction.serialize()),
-                                );
-                                success.value = true;
-                              } else {
-                                error.value = true;
-                              }
-                              loading.value = false;
-                            },
-                          ),
-                        ],
-                      ],
+    Future<void> confirm() async {
+      if (loading.value || closed.value || wallet == null) return;
+      loading.value = true;
+      failure.value = null;
+      try {
+        if (checking.value) {
+          final previous = await wallet.checkPendingPayment();
+          consume(previous, earlier: true);
+          if (previous == null && context.mounted) {
+            failure.value =
+                'No pending payment record was found. Check your wallet before opening a new payment.';
+          }
+          return;
+        }
+        final transaction = paymentCode == null
+            ? await wallet.sendTransaction(parseRecipient(address), amount)
+            : await wallet.sendPaymentCodeTransaction(paymentCode!, amount);
+        consume(wallet.receiptTransactionId(transaction.txid));
+      } on V2PaymentException catch (e) {
+        if (context.mounted) failure.value = e.reason;
+      } on V2AddressException {
+        if (context.mounted) failure.value = 'Invalid Lotus address.';
+      } on PendingPaymentException catch (error) {
+        if (context.mounted) {
+          if (error.recoveredTxid case final previous?) {
+            consume(previous, earlier: true);
+          } else {
+            checking.value = true;
+            failure.value =
+                'Payment status is unknown. Check its status before opening another payment.';
+          }
+        }
+      } on ChronikV2Exception {
+        if (context.mounted) {
+          failure.value = 'The Lotus node rejected this payment.';
+        }
+      } catch (_) {
+        if (context.mounted) failure.value = 'Payment could not be sent.';
+      } finally {
+        if (context.mounted) loading.value = false;
+      }
+    }
+
+    return PopScope(
+      canPop: !loading.value,
+      child: SafeArea(
+        minimum: const EdgeInsets.all(16),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                recovered.value
+                    ? (txid == null
+                          ? 'Payment status'
+                          : 'Earlier transaction found')
+                    : (txid == null ? 'Review payment' : 'Transaction sent!'),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 12),
+              if (!recovered.value) ...[
+                Text(formatAmount(amount: amount)),
+                SelectableText(address),
+                if (verifiedHandle != null)
+                  Text('Verified @${verifiedHandle!}'),
+              ],
+              const Text(walletNetworkLabel),
+              if (txid != null) ...[
+                const SizedBox(height: 12),
+                const Text('Transaction ID'),
+                SelectableText(txid),
+                TextButton(
+                  onPressed: () => Clipboard.setData(ClipboardData(text: txid)),
+                  child: const Text('Copy transaction ID'),
+                ),
+              ] else if (loading.value) ...[
+                const SizedBox(height: 12),
+                const Center(child: CircularProgressIndicator()),
+              ] else ...[
+                if (failure.value != null || wallet == null)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(failure.value ?? 'Wallet unavailable'),
+                  ),
+                if (wallet != null && !closed.value) ...[
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: confirm,
+                    child: Text(
+                      checking.value
+                          ? 'Check payment status'
+                          : 'Confirm & send',
                     ),
-            ),
+                  ),
+                ],
+              ],
+              TextButton(
+                onPressed: loading.value
+                    ? null
+                    : () => Navigator.of(context).pop(),
+                child: Text(closed.value ? 'Done' : 'Cancel'),
+              ),
+            ],
           ),
-          const IgnorePointer(
-            child: Scaffold(backgroundColor: Colors.transparent),
-          ),
-        ],
+        ),
       ),
     );
   }

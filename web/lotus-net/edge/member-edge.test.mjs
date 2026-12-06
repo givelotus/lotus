@@ -583,3 +583,29 @@ test('passkey ceremony cookies are host-only strict capabilities forwarded only 
     assert.equal(seen.length, 5)
   })
 })
+
+test('forwards /api/member/patreon/callback with OAuth params and rejects unknown params', async () => {
+  const env = enabledEnv()
+  await withMockFetch(async () => new Response(null, {
+    status: 303,
+    headers: { location: 'https://lotus.net/citizens/?patreon=linked#membership' },
+  }), async () => {
+    const okRes = await worker.fetch(
+      new Request('https://lotus.net/api/member/patreon/callback?code=abc123&state=xyz789', {
+        headers: {
+          cookie: '__Host-lotus.citizens_session=tok',
+          'cf-connecting-ip': '203.0.113.22',
+        },
+      }),
+      env,
+    )
+    assert.equal(okRes.status, 303)
+    assert.equal(okRes.headers.get('location'), 'https://lotus.net/citizens/?patreon=linked#membership')
+
+    const badRes = await worker.fetch(
+      new Request('https://lotus.net/api/member/patreon/callback?foo=bar'),
+      env,
+    )
+    assert.equal(badRes.status, 404)
+  })
+})

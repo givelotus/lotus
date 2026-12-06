@@ -36,11 +36,48 @@ const peerExplorerPort = peerTestnetReview ? reviewPort('LOTUS_PEER_EXPLORER_POR
 const reviewWalletPort = publicBuild || hostedReview ? null : reviewPort('LOTUS_REVIEW_WALLET_PORT', integratedReview ? 4191 : 4181)
 const reviewExplorerPort = publicBuild || hostedReview ? null : reviewPort('LOTUS_REVIEW_EXPLORER_PORT', integratedReview ? 4192 : 4182)
 const memberBackend = `http://127.0.0.1:${Number(process.env.LOTUS_MEMBER_API_PORT ?? 4184)}`
+const nonDefaultLocales = ["es", "vi", "th", "tl", "zh", "ja", "ko", "id", "pt", "ru", "fr", "de", "hi"] as const
+const localizedPublicPaths = [
+  "/",
+  "/why-lotus/",
+  "/economic-rapture/",
+  "/get-started/",
+  "/wallets/",
+  "/faq/",
+  "/downloads/",
+  "/research/",
+] as const
+const localizedPageNames = new Set([
+  "index",
+  "why-lotus",
+  "economic-rapture",
+  "get-started",
+  "wallets",
+  "faq",
+  "downloads",
+  "research",
+])
+const localizedPrerenderRoutes = publicBuild
+  ? nonDefaultLocales.flatMap((loc) =>
+      localizedPublicPaths.map((p) => (p === "/" ? `/${loc}/` : `/${loc}${p}`)),
+    )
+  : []
 
 export default defineNuxtConfig({
   compatibilityDate: "2026-11-26",
   hooks: {
     "pages:extend"(pages) {
+      const baseLocalizedPages = pages.filter((p) => p.name && localizedPageNames.has(p.name))
+      for (const page of baseLocalizedPages) {
+        const cleanBase = page.path === "/" ? "" : page.path
+        for (const loc of nonDefaultLocales) {
+          pages.push({
+            name: `${page.name}__${loc}`,
+            path: cleanBase ? `/${loc}${cleanBase}` : `/${loc}`,
+            file: page.file,
+          })
+        }
+      }
       if (memberPilot) {
         pages.push({
           name: "review-account",
@@ -92,9 +129,12 @@ export default defineNuxtConfig({
       "/api/member": { target: memberBackend + "/api/member" },
     } : {},
     prerender: {
-      routes: publicCitizens
-        ? ["/citizens/", "/citizens/reset-password/", "/review/account/", "/review/reset-password/"]
-        : hostedReview ? ["/citizens/", "/review/", "/review/reset-password/"] : [],
+      routes: [
+        ...(publicCitizens
+          ? ["/citizens/", "/citizens/reset-password/", "/review/account/", "/review/reset-password/"]
+          : hostedReview ? ["/citizens/", "/review/", "/review/reset-password/"] : []),
+        ...localizedPrerenderRoutes,
+      ],
       ignore: [/^\/(developers|legacy)\/specs\//, /^\/developers\/docs\//, /^\/vase\//],
     },
     publicAssets: [{

@@ -1,0 +1,803 @@
+import {
+  LOTUS_V2_REGTEST,
+  createLotusPaymentCodePayment,
+  createLotusPaymentCodeOutputs,
+  deriveLotusPaymentCodeKeys,
+  decodeLotusPaymentCodeAddress,
+  decodeLotusV2Address,
+  encodeLotusPaymentCodeAddress,
+  encodeLotusV2Output,
+  fetchLotusPaymentCodeRecovery,
+  fetchLotusPaymentNotifications,
+  lotusPaymentCodePublicKeys,
+  lotusPaymentCodeNotificationTag,
+  recoverLotusPaymentCodeKey,
+  recoverLotusPaymentCodeSpendKey,
+  recoverLotusPaymentCodeTarget,
+  type PaymentCodeFetch,
+} from '../src/lotus-v2'
+import { publicFromPrivate } from '../src/keys.js'
+import { polymod40 } from '../src/cashaddr.js'
+import { LOTUS_V2_ADDRESS_PREFIXES } from '../src/lotus-v2/address.js'
+
+const bytes = (hex: string) =>
+  Uint8Array.from(hex.match(/../g) ?? [], v => Number.parseInt(v, 16))
+const hex = (data: Uint8Array) =>
+  Array.from(data, v => v.toString(16).padStart(2, '0')).join('')
+const key = (n: number) => bytes(n.toString(16).padStart(64, '0'))
+const binding = {
+  chainId: LOTUS_V2_REGTEST.chainId,
+  genesis: LOTUS_V2_REGTEST.genesisHash,
+}
+
+describe('Lotus payment-code prototype', () => {
+  const code = lotusPaymentCodePublicKeys(key(3), key(5))
+
+  test('scan and spend keys are distinct deterministic BIP32 children of one wallet seed', () => {
+    const seed = key(41)
+    const first = deriveLotusPaymentCodeKeys(seed)
+    const restored = deriveLotusPaymentCodeKeys(Uint8Array.from(seed))
+    expect(hex(first.code.scanPublicKey)).toBe(hex(restored.code.scanPublicKey))
+    expect(hex(first.code.spendPublicKey)).toBe(
+      hex(restored.code.spendPublicKey),
+    )
+    expect(hex(first.code.scanPublicKey)).not.toBe(
+      hex(first.code.spendPublicKey),
+    )
+    expect(hex(first.code.scanPublicKey)).toBe(
+      '3ed7ed9b6c0be727d2cb89ac730e1321cb4245f76c2ee137ef105928667386e1',
+    )
+    expect(hex(first.code.spendPublicKey)).toBe(
+      '91effef81f471ddc8bcc4235899dc725f33279027fd45f4d4ad83adb66ace573',
+    )
+    expect(hex(first.code.scanPublicKey)).toBe(
+      hex(
+        lotusPaymentCodePublicKeys(first.scanSecret, first.spendSecret)
+          .scanPublicKey,
+      ),
+    )
+    expect(
+      hex(deriveLotusPaymentCodeKeys(seed, 1).code.spendPublicKey),
+    ).not.toBe(hex(first.code.spendPublicKey))
+  })
+
+  test('encodes a type-2 network-tagged address, distinct from a spend destination', () => {
+    const address = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, code)
+    const decoded = decodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, address)
+    expect(hex(decoded.scanPublicKey)).toBe(hex(code.scanPublicKey))
+    expect(hex(decoded.spendPublicKey)).toBe(hex(code.spendPublicKey))
+    const general = decodeLotusV2Address(LOTUS_V2_REGTEST, address)
+    expect(general.ok && general.value.type).toBe(2)
+    expect(address).toMatch(/^rxpi1/)
+    expect(() =>
+      decodeLotusPaymentCodeAddress(
+        LOTUS_V2_REGTEST,
+        `${address.slice(0, -1)}q`,
+      ),
+    ).toThrow()
+  })
+
+  test('sender and seed-recovered receiver derive exactly the same one-time key', () => {
+    const keys = deriveLotusPaymentCodeKeys(key(41))
+    const sent = createLotusPaymentCodePayment(
+      LOTUS_V2_REGTEST,
+      binding,
+      keys.code,
+      key(7),
+    )
+    expect(hex(sent.notificationBranches[0]!)).toBe(
+      '81640b27c1a6821bd257c0dcd90553f58672e70bf374524d2f9e9d92049f3f93',
+    )
+    expect(hex(sent.notificationBranches[1]!)).toBe(
+      '5cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc',
+    )
+    expect(hex(sent.notificationBranches[2]!)).toBe(
+      '21b2f58f601b6bacf931297f6fc3fa38912e30aa127a88c37979e5f495bbe313',
+    )
+    expect(hex(sent.destinationKey)).toBe(
+      '94d424ea793de0b39cd2d781d85b990146a68200ae9cef62a3ca18be51a4d1f6',
+    )
+    expect(hex(sent.destinationRoot)).toBe(
+      '27769988261862e865fda444269a1a5365b29197a478215ae880f69886592f14',
+    )
+    expect(sent.destinationAddress).toBe(
+      'rxpi1p06aruz95a6xznk4xvqxe2e3s6zyrnescgsnjar7xj68wh3l0q5asl24ag3t6',
+    )
+    const recovered = recoverLotusPaymentCodeKey(
+      LOTUS_V2_REGTEST,
+      binding,
+      keys.code,
+      keys.scanSecret,
+      keys.spendSecret,
+      sent.notificationBranches[1]!,
+    )
+    expect(hex(recovered)).toBe(hex(sent.destinationKey))
+    const recoveredSpendKey = recoverLotusPaymentCodeSpendKey(
+      LOTUS_V2_REGTEST,
+      binding,
+      keys.code,
+      keys.scanSecret,
+      keys.spendSecret,
+      sent.notificationBranches[1]!,
+    )
+    const recoveredPublicKey = publicFromPrivate(recoveredSpendKey)
+    expect(recoveredPublicKey.ok).toBe(true)
+    if (recoveredPublicKey.ok)
+      expect(hex(recoveredPublicKey.value.xOnly)).toBe(hex(sent.destinationKey))
+    recoveredSpendKey.bytes.fill(0)
+    const address = decodeLotusV2Address(
+      LOTUS_V2_REGTEST,
+      sent.destinationAddress,
+    )
+    expect(address.ok && address.value.type).toBe(1)
+    expect(hex(sent.destinationRoot)).not.toBe(
+      hex(sent.notificationBranches[0]!),
+    )
+    expect(() =>
+      recoverLotusPaymentCodeKey(
+        LOTUS_V2_REGTEST,
+        binding,
+        keys.code,
+        key(13),
+        key(17),
+        sent.notificationBranches[1]!,
+      ),
+    ).toThrow('do not match')
+  })
+
+  test('notifications share a generic marker and use payment-specific recognition tags', () => {
+    const first = deriveLotusPaymentCodeKeys(key(41))
+    const second = deriveLotusPaymentCodeKeys(key(43))
+    const sentFirst = createLotusPaymentCodePayment(
+      LOTUS_V2_REGTEST,
+      binding,
+      first.code,
+      key(7),
+    )
+    const sentSecond = createLotusPaymentCodePayment(
+      LOTUS_V2_REGTEST,
+      binding,
+      second.code,
+      key(7),
+    )
+    expect(hex(sentFirst.notificationBranches[0]!)).toBe(
+      hex(sentSecond.notificationBranches[0]!),
+    )
+    expect(hex(sentFirst.notificationBranches[2]!)).not.toBe(
+      hex(sentSecond.notificationBranches[2]!),
+    )
+  })
+
+  test('rejects a payment-code binding whose genesis differs from the pinned descriptor', () => {
+    expect(() =>
+      lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, {
+        ...binding,
+        genesis: '11'.repeat(32),
+      }),
+    ).toThrow('does not match the chain descriptor')
+  })
+
+  test('recovery scans indexed burns, derives their exact roots, then fetches only those outputs', async () => {
+    const keys = deriveLotusPaymentCodeKeys(key(41))
+    const sent = createLotusPaymentCodePayment(
+      LOTUS_V2_REGTEST,
+      binding,
+      keys.code,
+      key(7),
+    )
+    const marker = hex(
+      lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding),
+    )
+    const calls: Array<{ url: string; body?: string }> = []
+    const fetcher: PaymentCodeFetch = async (input, init) => {
+      const url = String(input)
+      calls.push({ url, ...(init?.body ? { body: String(init.body) } : {}) })
+      if (url.endsWith('/status'))
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ready: true,
+            capabilities: { branches: true, outputs: true },
+            binding: {
+              chain_id: binding.chainId,
+              genesis: binding.genesis,
+              profile_id: '22'.repeat(32),
+            },
+          }),
+        }
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        any_branch?: string[]
+      }
+      const isNotificationQuery = body.any_branch?.[0] === marker
+      const items = isNotificationQuery
+        ? [
+            {
+              record: {
+                is_burn: true,
+                txid: 'de'.repeat(32),
+                out_idx: '2',
+                branches: [marker, '00'.repeat(32), '00'.repeat(32)],
+              },
+            },
+            {
+              record: {
+                is_burn: true,
+                txid: 'ab'.repeat(32),
+                out_idx: '0',
+                branches: sent.notificationBranches.map(hex),
+              },
+            },
+          ]
+        : [
+            {
+              record: { is_burn: false, branches: [hex(sent.destinationRoot)] },
+            },
+            {
+              record: { is_burn: false, branches: ['ff'.repeat(32)] },
+            },
+          ]
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          snapshot_token: 'scan-pin',
+          data: { items, next_cursor: null, exhausted: true },
+        }),
+      }
+    }
+    const result = await fetchLotusPaymentCodeRecovery(
+      'https://chronik.example',
+      LOTUS_V2_REGTEST,
+      binding,
+      keys.code,
+      keys.scanSecret,
+      keys.spendSecret,
+      fetcher,
+    )
+    expect(result.targets).toHaveLength(1)
+    expect(result.targets[0]?.notificationOutpoint).toBe(`${'ab'.repeat(32)}:0`)
+    expect(result.activeNotificationOutpoints).toEqual([`${'ab'.repeat(32)}:0`])
+    expect(hex(result.targets[0]!.destinationRoot)).toBe(
+      hex(sent.destinationRoot),
+    )
+    expect(result.outputs).toHaveLength(1)
+    expect(calls[2]?.url).toContain('snapshot_token=scan-pin')
+    expect(JSON.parse(calls[2]?.body ?? '{}').any_branch).toEqual([
+      hex(sent.destinationRoot),
+    ])
+    expect(result.outputs).toHaveLength(1)
+  })
+
+  test('incremental recovery skips known notification outpoints and drops orphaned ones after a rescan', async () => {
+    const keys = deriveLotusPaymentCodeKeys(key(41))
+    const sent = createLotusPaymentCodePayment(
+      LOTUS_V2_REGTEST,
+      binding,
+      keys.code,
+      key(7),
+    )
+    const marker = hex(
+      lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding),
+    )
+    const outpoint = `${'ab'.repeat(32)}:0`
+    let currentItems: Record<string, unknown>[] = [
+      {
+        record: {
+          is_burn: true,
+          txid: 'ab'.repeat(32),
+          out_idx: '0',
+          branches: sent.notificationBranches.map(hex),
+        },
+      },
+    ]
+    let outputQueries = 0
+    const fetcher: PaymentCodeFetch = async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/status'))
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ready: true,
+            capabilities: { branches: true, outputs: true },
+            binding: { chain_id: binding.chainId, genesis: binding.genesis },
+          }),
+        }
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        any_branch?: string[]
+      }
+      const notificationQuery = body.any_branch?.[0] === marker
+      if (!notificationQuery) outputQueries += 1
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          snapshot_token: 'new-tip-snapshot',
+          data: {
+            items: notificationQuery
+              ? currentItems
+              : [{ record: { branches: [hex(sent.destinationRoot)] } }],
+            next_cursor: null,
+            exhausted: true,
+          },
+        }),
+      }
+    }
+    const first = await fetchLotusPaymentCodeRecovery(
+      'https://chronik.example',
+      LOTUS_V2_REGTEST,
+      binding,
+      keys.code,
+      keys.scanSecret,
+      keys.spendSecret,
+      fetcher,
+    )
+    expect(first.activeNotificationOutpoints).toEqual([outpoint])
+    expect(first.targets).toHaveLength(1)
+    expect(outputQueries).toBe(1)
+
+    const second = await fetchLotusPaymentCodeRecovery(
+      'https://chronik.example',
+      LOTUS_V2_REGTEST,
+      binding,
+      keys.code,
+      keys.scanSecret,
+      keys.spendSecret,
+      fetcher,
+      { knownNotificationOutpoints: first.activeNotificationOutpoints },
+    )
+    expect(second.activeNotificationOutpoints).toEqual([outpoint])
+    expect(second.targets).toHaveLength(0)
+    expect(second.outputs).toHaveLength(0)
+    expect(outputQueries).toBe(1)
+
+    currentItems = []
+    const afterReorg = await fetchLotusPaymentCodeRecovery(
+      'https://chronik.example',
+      LOTUS_V2_REGTEST,
+      binding,
+      keys.code,
+      keys.scanSecret,
+      keys.spendSecret,
+      fetcher,
+      { knownNotificationOutpoints: second.activeNotificationOutpoints },
+    )
+    expect(afterReorg.activeNotificationOutpoints).toEqual([])
+    expect(afterReorg.targets).toHaveLength(0)
+    expect(outputQueries).toBe(1)
+  })
+
+  test('notification is a valid zero-value burn carrying public marker and ephemeral key branches', () => {
+    const sent = createLotusPaymentCodePayment(
+      LOTUS_V2_REGTEST,
+      binding,
+      code,
+      key(7),
+    )
+    const wire = encodeLotusV2Output({
+      value: 0n,
+      burn: true,
+      branches: sent.notificationBranches,
+      paths: [],
+    })
+    expect(wire.length).toBeGreaterThan(0)
+    expect(hex(sent.notificationBranches[0]!)).toBe(
+      hex(lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding)),
+    )
+    expect(sent.notificationBranches).toHaveLength(3)
+    expect(sent.notificationBranches[2]).toHaveLength(32)
+  })
+
+  test('builds the exact ordinary payment output and zero-value notification burn', () => {
+    const keys = deriveLotusPaymentCodeKeys(key(41))
+    const payment = createLotusPaymentCodePayment(
+      LOTUS_V2_REGTEST,
+      binding,
+      keys.code,
+      key(7),
+    )
+    const outputs = createLotusPaymentCodeOutputs(
+      LOTUS_V2_REGTEST,
+      binding,
+      keys.code,
+      key(7),
+      123456n,
+    )
+    expect(outputs.notification).toEqual({
+      value: 0n,
+      burn: true,
+      branches: payment.notificationBranches,
+      paths: [],
+    })
+    expect(outputs.payment).toEqual({
+      value: 123456n,
+      branches: [payment.destinationRoot],
+      paths: [[0]],
+    })
+    expect(encodeLotusV2Output(outputs.notification).length).toBeGreaterThan(0)
+    expect(encodeLotusV2Output(outputs.payment).length).toBeGreaterThan(0)
+    expect(outputs.destinationAddress).toMatch(/^rxpi1/)
+    expect(() =>
+      createLotusPaymentCodeOutputs(
+        LOTUS_V2_REGTEST,
+        binding,
+        keys.code,
+        key(7),
+        0n,
+      ),
+    ).toThrow('must be positive')
+  })
+
+  test('Chronik scan asks for marker branch history including burns and checks network binding', async () => {
+    const calls: Array<{ url: string; body?: string }> = []
+    const fetcher: PaymentCodeFetch = async (input, init) => {
+      calls.push({
+        url: String(input),
+        ...(init?.body ? { body: String(init.body) } : {}),
+      })
+      const value =
+        calls.length === 1
+          ? {
+              ready: true,
+              capabilities: { branches: true, outputs: true },
+              binding: {
+                chain_id: binding.chainId,
+                genesis: binding.genesis,
+                profile_id: '22'.repeat(32),
+              },
+            }
+          : {
+              snapshot_token: 'snapshot-1',
+              data: {
+                items: [{ record: { is_burn: true } }],
+                next_cursor: null,
+                exhausted: true,
+              },
+            }
+      return { ok: true, status: 200, json: async () => value }
+    }
+    const found = await fetchLotusPaymentNotifications(
+      'https://chronik.example/chronik',
+      LOTUS_V2_REGTEST,
+      binding,
+      fetcher,
+    )
+    expect(found).toHaveLength(1)
+    expect(calls[1]?.url.endsWith('/v2/explorer/v1/branches/outputs')).toBe(
+      true,
+    )
+    expect(JSON.parse(calls[1]?.body ?? '{}')).toMatchObject({
+      include_burn: true,
+      page_size: '100',
+    })
+    const wrongNetworkFetch: PaymentCodeFetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ready: true,
+        capabilities: { branches: true, outputs: true },
+        binding: {
+          chain_id: binding.chainId,
+          genesis: '33'.repeat(32),
+          profile_id: '22'.repeat(32),
+        },
+      }),
+    })
+    await expect(
+      fetchLotusPaymentNotifications(
+        'https://chronik.example',
+        LOTUS_V2_REGTEST,
+        binding,
+        wrongNetworkFetch,
+      ),
+    ).rejects.toThrow('different Lotus chain')
+  })
+
+  test('P1-1: type-2 address uses 103 payload symbols (112 body symbols) and rejects 113-symbol bodies and nonzero padding', () => {
+    const CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
+    const encodeRaw = (hrp: 'xpi' | 'rxpi', data: number[]) => {
+      const mod =
+        polymod40([...data, 0, 0, 0, 0, 0, 0, 0, 0]) ^
+        LOTUS_V2_ADDRESS_PREFIXES[hrp]!.checksumConstant
+      const out = [...data]
+      for (let i = 0; i < 8; i += 1)
+        out.push(Number((mod >> BigInt(5 * (7 - i))) & 31n))
+      return `${hrp}1${out.map(d => CHARSET[d]).join('')}`
+    }
+
+    const address = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, code)
+    // rxpi1 (5) + 1 (selector) + 103 (payload) + 8 (checksum) = 117 chars
+    expect(address).toHaveLength(117)
+    expect(address.slice('rxpi1'.length)).toHaveLength(112)
+
+    // 113-symbol body (1 + 104 + 8) with valid checksum must be rejected as bad-length
+    const overlong = encodeRaw('rxpi', [2, ...new Array(104).fill(0)])
+    expect(overlong.slice('rxpi1'.length)).toHaveLength(113)
+    expect(decodeLotusV2Address(LOTUS_V2_REGTEST, overlong)).toEqual({
+      ok: false,
+      error: { code: 'bad-length' },
+    })
+
+    // 112-symbol body with nonzero low-3 padding bit and valid checksum must be rejected as nonzero-padding
+    const bodySymbols = [...address.slice('rxpi1'.length, -8)].map(ch =>
+      CHARSET.indexOf(ch),
+    )
+    bodySymbols[bodySymbols.length - 1] =
+      (bodySymbols[bodySymbols.length - 1] ?? 0) | 1
+    const badPadding = encodeRaw('rxpi', bodySymbols)
+    expect(decodeLotusV2Address(LOTUS_V2_REGTEST, badPadding)).toEqual({
+      ok: false,
+      error: { code: 'nonzero-padding' },
+    })
+
+    // P2-1: invalid secp256k1 point on another network reports invalid-payment-code-key before wrong-network
+    // Payload of 64 bytes of 0xff is not a valid secp256k1 x-coordinate (exceeds field prime p)
+    let p = BigInt(`0x${'ff'.repeat(64)}`) << 3n
+    const badKeyGroups: number[] = []
+    for (let i = 0; i < 103; i += 1) {
+      badKeyGroups.unshift(Number(p & 31n))
+      p >>= 5n
+    }
+    const wrongNetBadKey = encodeRaw('xpi', [2, ...badKeyGroups])
+    expect(decodeLotusV2Address(LOTUS_V2_REGTEST, wrongNetBadKey)).toEqual({
+      ok: false,
+      error: { code: 'invalid-payment-code-key' },
+    })
+  })
+
+  test('P1-2: Stage 1 pagination rejects a snapshot_token change on page 2', async () => {
+    const keys = deriveLotusPaymentCodeKeys(key(41))
+    let branchCalls = 0
+    const fetcher: PaymentCodeFetch = async input => {
+      const url = String(input)
+      if (url.endsWith('/status'))
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ready: true,
+            capabilities: { branches: true, outputs: true },
+            binding: { chain_id: binding.chainId, genesis: binding.genesis },
+          }),
+        }
+      branchCalls += 1
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          snapshot_token: branchCalls === 1 ? 'snap-1' : 'snap-2',
+          data: {
+            items: [],
+            next_cursor: branchCalls === 1 ? 'cursor-2' : null,
+            exhausted: branchCalls !== 1,
+          },
+        }),
+      }
+    }
+    await expect(
+      fetchLotusPaymentCodeRecovery(
+        'https://chronik.example',
+        LOTUS_V2_REGTEST,
+        binding,
+        keys.code,
+        keys.scanSecret,
+        keys.spendSecret,
+        fetcher,
+      ),
+    ).rejects.toThrow('changed the pinned payment-code scan snapshot')
+    expect(branchCalls).toBe(2)
+  })
+
+  test('P1-3: fetchLotusPaymentCodeRecovery fails closed on mismatched scanSecret or spendSecret before querying Chronik', async () => {
+    const keys = deriveLotusPaymentCodeKeys(key(41))
+    let fetchCalls = 0
+    const fetcher: PaymentCodeFetch = async () => {
+      fetchCalls += 1
+      throw new Error('fetcher must not be called when keys do not match')
+    }
+    await expect(
+      fetchLotusPaymentCodeRecovery(
+        'https://chronik.example',
+        LOTUS_V2_REGTEST,
+        binding,
+        keys.code,
+        keys.scanSecret,
+        key(17),
+        fetcher,
+      ),
+    ).rejects.toThrow('do not match')
+    await expect(
+      fetchLotusPaymentCodeRecovery(
+        'https://chronik.example',
+        LOTUS_V2_REGTEST,
+        binding,
+        keys.code,
+        key(13),
+        keys.spendSecret,
+        fetcher,
+      ),
+    ).rejects.toThrow('do not match')
+    expect(fetchCalls).toBe(0)
+  })
+
+  test('P1-4: rejects 31-byte and 33-byte public keys and ephemeral keys', () => {
+    const keys = deriveLotusPaymentCodeKeys(key(41))
+    const short31 = new Uint8Array(31).fill(1)
+    const long33 = new Uint8Array(33).fill(2)
+    const sent = createLotusPaymentCodePayment(
+      LOTUS_V2_REGTEST,
+      binding,
+      keys.code,
+      key(7),
+    )
+
+    for (const bad of [short31, long33]) {
+      expect(() =>
+        encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, {
+          scanPublicKey: bad,
+          spendPublicKey: keys.code.spendPublicKey,
+        }),
+      ).toThrow('32 bytes')
+      expect(() =>
+        encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, {
+          scanPublicKey: keys.code.scanPublicKey,
+          spendPublicKey: bad,
+        }),
+      ).toThrow('32 bytes')
+      expect(() =>
+        createLotusPaymentCodePayment(
+          LOTUS_V2_REGTEST,
+          binding,
+          {
+            scanPublicKey: bad,
+            spendPublicKey: keys.code.spendPublicKey,
+          },
+          key(7),
+        ),
+      ).toThrow('32 bytes')
+      expect(() =>
+        createLotusPaymentCodePayment(
+          LOTUS_V2_REGTEST,
+          binding,
+          {
+            scanPublicKey: keys.code.scanPublicKey,
+            spendPublicKey: bad,
+          },
+          key(7),
+        ),
+      ).toThrow('32 bytes')
+      expect(() =>
+        recoverLotusPaymentCodeSpendKey(
+          LOTUS_V2_REGTEST,
+          binding,
+          keys.code,
+          keys.scanSecret,
+          keys.spendSecret,
+          bad,
+        ),
+      ).toThrow('32 bytes')
+      expect(() =>
+        recoverLotusPaymentCodeTarget(
+          LOTUS_V2_REGTEST,
+          binding,
+          keys.code,
+          keys.scanSecret,
+          keys.spendSecret,
+          bad,
+        ),
+      ).toThrow('32 bytes')
+      expect(() =>
+        recoverLotusPaymentCodeTarget(
+          LOTUS_V2_REGTEST,
+          binding,
+          {
+            scanPublicKey: bad,
+            spendPublicKey: keys.code.spendPublicKey,
+          },
+          keys.scanSecret,
+          keys.spendSecret,
+          sent.notificationBranches[1]!,
+        ),
+      ).toThrow('32 bytes')
+    }
+  })
+
+  test('P2-2 & P2-5: Stage 2 sets include_burn: false, filters burn records, and normalizes knownNotificationOutpoints case', async () => {
+    const keys = deriveLotusPaymentCodeKeys(key(41))
+    const sent = createLotusPaymentCodePayment(
+      LOTUS_V2_REGTEST,
+      binding,
+      keys.code,
+      key(7),
+    )
+    const marker = hex(
+      lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding),
+    )
+    const stageBodies: Array<{ include_burn?: boolean; any_branch?: string[] }> =
+      []
+    const fetcher: PaymentCodeFetch = async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/status'))
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ready: true,
+            capabilities: { branches: true, outputs: true },
+            binding: { chain_id: binding.chainId, genesis: binding.genesis },
+          }),
+        }
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        include_burn?: boolean
+        any_branch?: string[]
+      }
+      stageBodies.push(body)
+      const isNotification = body.any_branch?.[0] === marker
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          snapshot_token: 'snap-burn-filter',
+          data: {
+            items: isNotification
+              ? [
+                  {
+                    record: {
+                      is_burn: true,
+                      txid: 'ab'.repeat(32),
+                      out_idx: '0',
+                      branches: sent.notificationBranches.map(hex),
+                    },
+                  },
+                ]
+              : [
+                  {
+                    record: {
+                      is_burn: true,
+                      branches: [hex(sent.destinationRoot)],
+                    },
+                  },
+                  {
+                    record: {
+                      is_burn: false,
+                      branches: [hex(sent.destinationRoot)],
+                    },
+                  },
+                ],
+            next_cursor: null,
+            exhausted: true,
+          },
+        }),
+      }
+    }
+
+    const first = await fetchLotusPaymentCodeRecovery(
+      'https://chronik.example',
+      LOTUS_V2_REGTEST,
+      binding,
+      keys.code,
+      keys.scanSecret,
+      keys.spendSecret,
+      fetcher,
+    )
+    expect(stageBodies[0]?.include_burn).toBe(true)
+    expect(stageBodies[1]?.include_burn).toBe(false)
+    expect(first.outputs).toHaveLength(1)
+
+    // Uppercase knownNotificationOutpoints should still match and skip Stage 2
+    const second = await fetchLotusPaymentCodeRecovery(
+      'https://chronik.example',
+      LOTUS_V2_REGTEST,
+      binding,
+      keys.code,
+      keys.scanSecret,
+      keys.spendSecret,
+      fetcher,
+      { knownNotificationOutpoints: [`${'AB'.repeat(32)}:0`] },
+    )
+    expect(second.targets).toHaveLength(0)
+    expect(second.activeNotificationOutpoints).toEqual([`${'ab'.repeat(32)}:0`])
+    expect(stageBodies).toHaveLength(3)
+  })
+})

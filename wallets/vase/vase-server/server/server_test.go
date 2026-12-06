@@ -121,6 +121,41 @@ func TestValidRegistrationUpdateAndLookup(t *testing.T) {
 		t.Fatalf("client verification of fetched record failed: %v", err)
 	}
 
+	// Hosted clients can read the public signed record cross-origin without cookies.
+	corsReq := httptest.NewRequest(http.MethodGet, "/v1/handles/alice_01", nil)
+	corsReq.Header.Set("Origin", "https://wallet.lotus.net")
+	corsResp := httptest.NewRecorder()
+	router.ServeHTTP(corsResp, corsReq)
+	if corsResp.Code != http.StatusOK || corsResp.Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatalf("cross-origin GET status/header = %d/%q, want 200/*", corsResp.Code, corsResp.Header().Get("Access-Control-Allow-Origin"))
+	}
+
+	// Version 2 binds both the reusable code and a separate Lotus address.
+	v2 := SignHandleRecordCompact(key, storage.HandleRecord{
+		Version: 2, Handle: "alice_v2", PaymentCode: "PM8TJTLGkeys1",
+		PaymentAddress: "rxpi1ptest-address", Seq: 1, Timestamp: now.Unix(),
+	})
+	v2Resp := doPutHandle(router, "alice_v2", v2, "192.0.2.10:5000")
+	if v2Resp.Code != http.StatusOK {
+		t.Fatalf("version 2 PUT status = %d, body = %s", v2Resp.Code, v2Resp.Body.String())
+	}
+	var fetchedV2 storage.HandleRecord
+	if err := json.Unmarshal(doGetHandle(router, "alice_v2", "192.0.2.10:5000").Body.Bytes(), &fetchedV2); err != nil {
+		t.Fatal(err)
+	}
+	if fetchedV2 != v2 {
+		t.Fatalf("version 2 fetched = %+v, want %+v", fetchedV2, v2)
+	}
+	if err := VerifyHandleSignature(fetchedV2); err != nil {
+		t.Fatalf("client verification of version 2 record failed: %v", err)
+	}
+
+	modifiedAddress := fetchedV2
+	modifiedAddress.PaymentAddress = "rxpi1psubstituted-address"
+	if err := VerifyHandleSignature(modifiedAddress); !errors.Is(err, ErrInvalidSignature) {
+		t.Fatalf("substituted address verification error = %v, want invalid signature", err)
+	}
+
 	// Update by same owner with seq=2 and DER-encoded signature.
 	rec2 := SignHandleRecordDER(key, storage.HandleRecord{
 		Handle:      "alice_01",

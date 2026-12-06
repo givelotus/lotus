@@ -12,15 +12,18 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// HandleRecord is a self-authenticating @handle -> payment_code binding signed
-// by the handle owner's compressed secp256k1 public key.
+// HandleRecord is a self-authenticating @handle binding signed by the owner's
+// compressed secp256k1 public key. Version 1 binds a reusable payment code;
+// version 2 additionally binds a Lotus payment address.
 type HandleRecord struct {
-	Handle       string `json:"handle"`
-	PaymentCode  string `json:"payment_code"`
-	PubkeyHex    string `json:"pubkey_hex"`
-	Seq          uint64 `json:"seq"`
-	Timestamp    int64  `json:"timestamp"`
-	SignatureHex string `json:"signature_hex"`
+	Version        uint8  `json:"version,omitempty"`
+	Handle         string `json:"handle"`
+	PaymentCode    string `json:"payment_code"`
+	PaymentAddress string `json:"payment_address,omitempty"`
+	PubkeyHex      string `json:"pubkey_hex"`
+	Seq            uint64 `json:"seq"`
+	Timestamp      int64  `json:"timestamp"`
+	SignatureHex   string `json:"signature_hex"`
 }
 
 var (
@@ -105,10 +108,10 @@ func (s *PostgresStore) GetHandle(ctx context.Context, handle string) (HandleRec
 	var rec HandleRecord
 	var seq int64
 	err := s.pool.QueryRow(ctx, `
-		SELECT handle, payment_code, pubkey_hex, seq, timestamp, signature_hex
+		SELECT handle, payment_code, COALESCE(payment_address, ''), record_version, pubkey_hex, seq, timestamp, signature_hex
 		FROM handles
 		WHERE handle = $1`, handle).Scan(
-		&rec.Handle, &rec.PaymentCode, &rec.PubkeyHex, &seq, &rec.Timestamp, &rec.SignatureHex,
+		&rec.Handle, &rec.PaymentCode, &rec.PaymentAddress, &rec.Version, &rec.PubkeyHex, &seq, &rec.Timestamp, &rec.SignatureHex,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return HandleRecord{}, ErrHandleNotFound
@@ -140,9 +143,9 @@ func (s *PostgresStore) UpsertHandle(ctx context.Context, record HandleRecord) e
 			FOR UPDATE`, record.Handle).Scan(&existingPubkey, &existingSeq)
 		if errors.Is(err, pgx.ErrNoRows) {
 			_, err = tx.Exec(ctx, `
-				INSERT INTO handles (handle, payment_code, pubkey_hex, seq, timestamp, signature_hex, created_at, updated_at)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`,
-				record.Handle, record.PaymentCode, record.PubkeyHex, int64(record.Seq),
+				INSERT INTO handles (handle, payment_code, payment_address, record_version, pubkey_hex, seq, timestamp, signature_hex, created_at, updated_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)`,
+				record.Handle, record.PaymentCode, record.PaymentAddress, record.Version, record.PubkeyHex, int64(record.Seq),
 				record.Timestamp, record.SignatureHex, now)
 			return err
 		}
@@ -157,9 +160,9 @@ func (s *PostgresStore) UpsertHandle(ctx context.Context, record HandleRecord) e
 		}
 		_, err = tx.Exec(ctx, `
 			UPDATE handles
-			SET payment_code = $2, seq = $3, timestamp = $4, signature_hex = $5, updated_at = $6
+			SET payment_code = $2, payment_address = $3, record_version = $4, seq = $5, timestamp = $6, signature_hex = $7, updated_at = $8
 			WHERE handle = $1`,
-			record.Handle, record.PaymentCode, int64(record.Seq),
+			record.Handle, record.PaymentCode, record.PaymentAddress, record.Version, int64(record.Seq),
 			record.Timestamp, record.SignatureHex, now)
 		return err
 	})

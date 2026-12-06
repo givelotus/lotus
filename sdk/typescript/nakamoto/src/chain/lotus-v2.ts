@@ -26,6 +26,8 @@ export const LOTUS_V2_REGTEST: LotusV2ChainDescriptor = Object.freeze({
   ]),
   network: 'regtest' as const,
   chainId: '00'.repeat(32),
+  genesisHash:
+    'fe7a9139937396ffbc37b1fdf51b58a37460d23c1dce73dc6f0a1fd031af7419',
   transactionVersion: 7 as const,
   hash: Object.freeze({
     kind: 'blake3-tagged' as const,
@@ -48,6 +50,7 @@ export const LOTUS_V2_REGTEST: LotusV2ChainDescriptor = Object.freeze({
   sources: Object.freeze([
     SPEC,
     'Regtest ChainID is 32 zero bytes: addresses.md "Adding a network" (regtest chain_id 00..00) and lotusd kernel/chainparams.cpp V2_REGTEST_CHAIN_ID{}',
+    'Regtest genesis is pinned in docs/lotus-v2/network-profiles/v1.json as genesis_chronik_hex.',
     'Checksum constant K["rxpi"] = 0x8172b45d63: addresses.md "Checksum"',
   ]),
 })
@@ -59,6 +62,8 @@ export const LOTUS_V2_TESTNET: LotusV2ChainDescriptor = Object.freeze({
   protocolId: 'lotus-v2-testnet',
   network: 'testnet' as const,
   chainId: '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
+  genesisHash:
+    '73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000',
   identityProbes: Object.freeze([
     Object.freeze({
       kind: 'block-hash' as const,
@@ -78,6 +83,7 @@ export const LOTUS_V2_TESTNET: LotusV2ChainDescriptor = Object.freeze({
   sources: Object.freeze([
     SPEC,
     'Commissioned profile lotus-v2-commissioned-testnet-digest-v1, lotusd 81854d7c8028',
+    'Testnet genesis is pinned in docs/lotus-v2/network-profiles/v1.json as genesis_chronik_hex.',
     'Block one verified through the public WebSocket peer on 2026-11-30',
   ]),
 })

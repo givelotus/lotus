@@ -98,7 +98,11 @@
     "community": "Komunidad",
     "updates": "Mga Update",
     "legacy": "Legacy",
-    "ecosystem": "Ecosystem"
+    "ecosystem": "Ecosystem",
+    "faq": "FAQ",
+    "support": "Suportahan",
+    "socialLinks": "Sosyal at Suporta",
+    "supportPatreon": "Suportahan sa Patreon"
   },
   "language": {
     "label": "Wika",
@@ -106,12 +110,13 @@
   },
   "home": {
     "pageTitle": "Tahanan",
-    "metaTitle": "Lotus · Ang pera ay kung ano ang ginagawa natin dito.",
+    "metaTitle": "Lotus (XPI) · Ang pera ay kung ano ang ginagawa natin dito.",
     "metaDescription": "Digital na pera na ikaw mismo ang may hawak—mabilis, ligtas i-click, imposibleng tahimik na palobohin, at nagsimula sa pamimigay nito.",
     "hero": {
+      "eyebrow": "Matatag na pera para sa bawat tao sa Mundo",
       "headingPrefix": "Ang pera ay kung ano ang ",
       "headingEmphasis": "ginagawa natin dito.",
-      "promise": "Digital na pera na ikaw mismo ang may hawak—mabilis, ligtas i-click, imposibleng tahimik na palobohin, at nagsimula sa pamimigay nito.",
+      "promise": "Tahimik na binubuwisan ng sirang pera ang bawat oras ng trabaho ng tao. Ang Lotus (XPI) ay bukas na digital cash na binuo mula sa mga pangunahing prinsipyo upang palitan ito—mabilis, imposibleng tahimik na mapalobo ang suplay, ligtas pirmahan, at sinisimulan sa pamamagitan ng pagbibigay nito.",
       "ctaWallet": "Buksan ang Vase Web",
       "ctaWhy": "Bakit Lotus?",
       "ctaDevelopers": "Para sa mga Developer"
@@ -195,7 +200,7 @@
       "try": {
         "eyebrow": "Magsimula sa loob ng 30 segundo",
         "title": "Ipadala ang una mong pagbabayad",
-        "body": "Buksan ang Vase Web sa anumang browser, kumuha ng libreng test XPI, at magpadala ng bayad sa isang kaibigan o panoorin itong ma-settle on-chain—walang i-install at walang pag-sign up.",
+        "body": "Buksan ang Vase Web sa anumang browser—walang kailangang i-install at walang kailangang signup. Para makakuha ng test XPI, humingi ng unang regalo mula sa isang kaibigan o gumawa ng libreng Citizens account para mag-mine, at panooring ma-settle ang bayad sa loob ng ilang segundo.",
         "ctaStart": "Magsimula",
         "ctaJoin": "Sumali sa Lotusia",
         "ctaClaim": "Kumuha ng test XPI",
@@ -218,15 +223,15 @@
     }
   },
   "whyLotus": {
-    "pageTitle": "Bakit Lotus",
-    "metaDescription": "Perang tunay na mapipili ng mga tao: mabilis, ligtas i-click, imposibleng tahimik na palobohin, at nagsimula sa pamimigay nito.",
+    "pageTitle": "Bakit Lotus (XPI)",
+    "metaDescription": "Bakit ang Lotus (XPI) ay isang Proof-of-Work cryptocurrency at digital cash na talagang mapipili ng mga tao: mabilis, ligtas i-click, hindi maaaring palihim na i-inflate, at sinimulan sa pamamagitan ng pamimigay.",
     "status": "Pampublikong testnet · walang halagang pera ang test XPI",
     "heading": "Bakit Lotus?",
     "lead1": "Ang pera ang operating system ng pagtutulungan ng sangkatauhan—ngunit halos walang sinumang nabubuhay ang nakakapili ng mga panuntunan ng perang pinagpapaguran nila. Tahimik na lumiliit ang halaga ng tradisyonal na pera sa iyong bulsa habang iba ang may hawak ng imprenta. Karamihan sa crypto ay nangako ng kalayaan, ngunit nauwi sa isang mabagal at puno ng scam na pasugalan kung saan isang maling click lang ay mauubos na ang ipon mo.",
     "lead2Strong": "Lotus (XPI)",
     "lead2After": " ay digital na pera na binuo mula sa pinakabatayang prinsipyo para sa buong mundo: sapat ang bilis para sa pang-araw-araw na pagbabayad, sapat ang katapatan kaya walang sinumang may kontrol sa pag-iisyu, sapat ang kaligtasan kaya ipinapakita ng wallet mo ang eksaktong katotohanan bago ka pumirma—at nagsimula sa pamamagitan ng pamimigay nito.",
     "cta": {
-      "tryVase": "Subukan ang Vase Web (libreng test XPI)",
+      "tryVase": "Buksan ang Vase Web ↗",
       "whyNotBitcoin": "Bakit hindi Bitcoin?",
       "compareChains": "Ihambing ang mga chain",
       "history": "Basahin ang kwento mula Bitcoin hanggang Lotus"
@@ -290,11 +295,26 @@
     "issuance": {
       "heading": "Saan nanggagaling ang mga bagong coin?",
       "body": "Sa halip na ang biglaang paghahati ng Bitcoin tuwing apat na taon, pinaghihiwalay ng Lotus ang maagang pamamahagi at ang pangmatagalang seguridad mula sa mga minero. Isang reserbang 42 trilyong XPI ang napupunta sa mga maagang kalahok ayon sa makinis na kurba, kalahati nito sa loob ng mga labing-isang taon. Ang ikalawa at nananatiling gantimpala na 2,400,000 XPI bawat block ang nagbabayad para sa seguridad: tumataas at bumababa ito habang gumagalaw ang mining work laban sa sarili nitong dalawang-taong average, kaya hindi kayang itaas nang tuluyan ng biglang lukso sa husay ng chip ang paglalabas ng coin. Permanenteng sinusunog ang bahagi ng bawat bayarin sa transaksyon. Walang pormulang direktang makababasa ng presyo ng bilihin, pero iisa ang nakukuwentang paglalabas at pagsunog ng bawat node mula sa chain mismo."
+    },
+    "midCta": {
+      "heading": "Subukan ito sa loob ng 30 segundo",
+      "bodyBefore": "Hanggang dito lang ang mararating ng pagbabasa tungkol sa mas maayos na pera. Buksan ang ",
+      "bodyStrong": "Vase Web",
+      "bodyAfter": " sa anumang browser nang walang kailangang i-install o signup. Para makakuha ng test XPI, humingi ng unang regalo sa kaibigan o gumawa ng libreng Citizens account para mag-mine, at panoorin itong ma-settle sa Explorer.",
+      "openVase": "Buksan ang Vase Web ↗",
+      "getStarted": "Gabay sa pagsisimula"
+    },
+    "closingCta": {
+      "heading": "Huwag lang umasa sa salita namin—subukan ito sa loob ng 30 segundo",
+      "body": "Buksan ang Vase Web sa iyong browser nang walang install at walang signup, i-verify ang bawat output at fee bago ka pumirma, o basahin ang buong protocol specification.",
+      "openVase": "Buksan ang Vase Web ↗",
+      "getStarted": "Gabay sa pagsisimula",
+      "readSpecs": "Basahin ang mga spec"
     }
   },
   "downloads": {
-    "pageTitle": "Mga Download",
-    "metaDescription": "I-download ang Lotus testnet node para sa Linux x86-64, Lotus Compiler, Vase Web Wallet, at mga protocol test vector—o mag-build mula sa source sa macOS at ARM64.",
+    "pageTitle": "I-download ang Lotus (XPI) Node at mga Tool",
+    "metaDescription": "I-download ang Lotus (XPI) cryptocurrency testnet node para sa Linux x86-64, Lotus Compiler, Vase Web Wallet, at mga protocol test vector—o i-build mula sa source sa macOS at ARM64.",
     "heading": "Mga Download",
     "lead": "Magpatakbo ng Lotus testnet node, mag-compile ng mga smart contract, buksan ang Vase Web, o i-verify ang iyong implementasyon gamit ang mga nakalathalang protocol test vector.",
     "node": {
@@ -404,7 +424,35 @@
       "ctaLearn": "Tingnan kung paano nase-settle ang pagbabayad"
     },
     "faq": {
+      "pageTitle": "Mga Madalas Itanong",
+      "metaDescription": "Mga sagot sa karaniwang tanong tungkol sa Lotus (XPI), mga wallet, testnet, quantum resistance, patakaran sa pera, at Lotus Legacy.",
+      "eyebrow": "Mga Sagot",
       "heading": "Mga madalas itanong",
+      "lead": "Diretsong mga sagot tungkol sa paggamit ng Lotus, pagsubok sa public testnet, quantum resistance, at kung paano gumagana ang protocol.",
+      "whatIsLotus": {
+        "question": "Ano ang Lotus (XPI)?",
+        "body": "Ang Lotus (XPI) ay isang peer-to-peer Proof-of-Work digital cash network na ginawa para sa pang-araw-araw na bayaran, native tokens, at ligtas na smart contracts. Umaabot sa wala pang isang segundong finality ang mga transaksyon sa pamamagitan ng Snowstorm, pinamamahalaan ng mining difficulty ang issuance sa halip na isang sentral na komite, at sinusuri ng iyong wallet ang bawat spending rule bago ka pumirma."
+      },
+      "vsBitcoin": {
+        "question": "Paano naiiba ang Lotus sa Bitcoin?",
+        "body": "Pinapanatili ng Lotus ang Proof-of-Work UTXO na pundasyon ng Bitcoin habang nilulutas ang mga limitasyon nito sa bayaran, security budget, at programmability: sub-second Snowstorm finality sa halip na 10 minutong paghihintay, adaptive difficulty-governed issuance sa halip na biglaang halving cliff, native UTXO tokens, at composable MAST smart contracts na may deterministic compute-unit fees."
+      },
+      "howToGetXpi": {
+        "question": "Paano ako makakakuha o makakapag-mine ng XPI?",
+        "body": "Sa public testnet, maaari kang makatanggap ng unang regalo ng test XPI mula sa isang kaibigan sa Vase Web, o mag-sign up para sa libreng Citizens account upang mag-mine ng test XPI nang direkta sa iyong browser. Maaari ring magpatakbo ang mga developer at node operator ng open-source Lotus node mula sa pahina ng Downloads."
+      },
+      "whichWallet": {
+        "question": "Anong wallet ang dapat kong gamitin para sa Lotus (XPI)?",
+        "body": "Direktang tumatakbo ang Vase Web sa anumang modernong browser nang walang kailangang i-install at nananatili ang iyong mga susi sa sarili mong device. Nasa aktibong pag-develop ang Vase Mobile (iOS at Android) at Rapture (desktop at web)—tingnan ang pahina ng Wallets para sa kasalukuyang estado."
+      },
+      "cashOut": {
+        "question": "Maipapalit ko ba ang Lotus sa cash?",
+        "body": "Ang public testnet ay para sa pagsubok ng mga wallet, bayad, at app—walang cash redemption ang test XPI. Kapag nakikipagpalitan ng totoong produkto o serbisyo sa mga kapitbahay, pag-usapan muna kung aling bahagi ang babayaran sa Lotus at alin ang nangangailangan ng lokal na pera para sa mga piyesa o gamit."
+      },
+      "lotusLegacy": {
+        "question": "Paano kung may hawak na akong XPI sa Lotus Legacy?",
+        "body": "Anumang XPI na hawak mo sa Lotus Legacy ay mananatili sa network na iyon. Ang kasalukuyang Lotus testnet ay may sarili at hiwalay na ledger, kaya palaging tiyakin na nasa parehong network ang parehong wallet bago magbahagi ng receiving address."
+      },
       "quantum": {
         "question": "Ligtas ba ang Lotus laban sa quantum computer?",
         "lead": "Oo para sa mga coin na hindi ginagalaw, at may puwang ang disenyo para maidagdag ang mga quantum-resistant na lagda nang walang hard fork.",
@@ -424,6 +472,30 @@
           "label": "Mga nakareserbang opcode.",
           "body": "May 30 one-byte na opcode at 256 two-byte na opcode na hindi pa nakatalaga, kaya maaaring i-activate ang bagong pag-verify ng lagda sa pamamagitan ng soft fork."
         }
+      },
+      "monetaryPolicy": {
+        "question": "Paano kinokontrol ng Lotus ang suplay nang walang biglaang halving cliff?",
+        "body": "Direktang nakatali ang paglalabas ng bagong Lotus sa mapapatunayang Proof-of-Work difficulty (isang unti-unting bumababang bootstrap curve dagdag ang adaptive square-root-of-work tail) at sinusunog ang bahagi ng bawat transaction fee. Walang monetary committee at walang biglaang 50% halving cliff na magpapahina sa seguridad ng network.",
+        "links": "{whyLotus} o {rapture}.",
+        "whyLotusLink": "Basahin ang Bakit Lotus",
+        "raptureLink": "tingnan ang Economic Rapture curve"
+      },
+      "tryWithSomeone": {
+        "question": "Paano ako magsisimula ng lokal na grupo kasama ang mga kakilala ko?",
+        "body": "Magsimula sa bayaran na ginagawa na ninyo—halimbawa, kapag may kapitbahay na nag-ayos ng bisikleta mo o nagbahagi ng sariwang ani. Tanungin kung tatanggap sila ng Lotus at kung saan nila ito maaaring gastusin susunod. {gameplanLink} para sa mga praktikal na paraan upang makabuo ang lokal na grupo ng sirkulo ng kalakalan.",
+        "gameplanLink": "Basahin ang Lotus Gameplan"
+      },
+      "communityHelp": {
+        "question": "Saan ako makakakilala ng iba o makakasubaybay sa progreso?",
+        "body": "{communityLink} para makipag-ugnayan sa mga contributor at iba pang tester, o {updatesLink} para sa pinakabagong release notes.",
+        "communityLink": "Bisitahin ang komunidad ng Lotus",
+        "updatesLink": "basahin ang Lotus Updates"
+      },
+      "cta": {
+        "heading": "Handa ka na bang subukan ang Lotus sa loob ng 30 segundo?",
+        "body": "Buksan ang Vase Web sa anumang browser—walang kailangang i-install at walang kailangang signup. Para makakuha ng test XPI, humingi ng unang regalo mula sa isang kaibigan o gumawa ng libreng Citizens account para mag-mine, at panooring ma-settle ang bayad sa loob ng ilang segundo.",
+        "primary": "Magsimula",
+        "secondary": "Bakit Lotus"
       }
     }
   },
@@ -447,10 +519,10 @@
     "sub": "Ang bilog ng mga taong nagbabayaran gamit ang Lotus ay dahan-dahang lumalaki, tapos biglaan.",
     "open": "Tingnan nang full screen",
     "highlight": {
-      "free": "Halos libre pa rin ang Lotus.",
-      "act": "Kumuha nang maaga. Isama ang lahat ng kaya mo.",
-      "body": "Batay sa datos na mayroon kami, ang mga dumarating bago ang tipping point ang tumatanggap ng karamihan ng supply, at bawat taong naisasali mo ay naglalapit sa puntong iyon.",
-      "disclaimer": "Mga simulation ang mga ito. Hindi ito payong pampinansyal."
+      "free": "Ang bawat network ng pera ay nagsisimula sa zero—",
+      "act": "at sabay-sabay na bumabaliktad kapag sapat na ang mga kapitbahay na tumatanggap nito.",
+      "body": "Sa Lotus, walang venture premine at walang bangko sentral: ang mga pinakaunang komunidad na bumubuo ng totoong ikot ng kalakalan ang nagpapakalat ng suplay bago ang tipping point.",
+      "disclaimer": "Modelong paglalarawan — kasalukuyang ina-update ang mga simulasyon. Hindi payong pinansyal."
     },
     "units": {
       "cents": "{n}¢",
@@ -460,16 +532,17 @@
     "stats": {
       "reserve": "XPI para sa mga maagang kalahok. Kalahati ang naibibigay sa unang labing-isang taon.",
       "window": "kung kailan pinakamadalas dumating ang tipping point sa mga simulation.",
-      "before": "ang halaga ng isang XPI bago ang unang isang milyong tao.",
-      "after": "ang presyo sa simulation apatnapung taon matapos ang launch, habang sinusunog ng gastos sa atensyon ang XPI."
+      "before": "ang halaga ng isang XPI kapag nakasali na ang unang isang milyong tao.",
+      "after": "ang presyo sa simulation apatnapung taon matapos ang launch, sa ilalim ng mga nakasaad na palagay."
     },
     "adoption": {
       "title": "Dahan-dahan, tapos biglaan",
       "early": "Maaga (tipping point: {year})",
       "typical": "Karaniwan (tipping point: {year})",
       "late": "Huli (tipping point: {year})",
-      "note": "Mga taong mababayaran mo o makakapagbayad sa iyo. Tuldok: ang tipping point.",
-      "alt": "Line chart ng mga taong gumagamit ng Lotus sa tatlong simulated na senaryo. Bawat linya ay nananatiling malapit sa zero nang ilang taon, tapos umaakyat sa loob ng ilang taon hanggang humigit-kumulang {users} katao. Ang tipping point ay tumatama sa {early}, {typical} o {late}."
+      "ceiling": "Mga taong maaaring gumamit ng Lotus",
+      "note": "Mga taong mababayaran mo o makakapagbayad sa iyo. Tuldok: ang tipping point. Putol-putol na linya: ang mga taong maaaring gumamit ng Lotus, na ipinapalagay na lumalaki nang {growth} kada taon mula {start} sa launch.",
+      "alt": "Line chart ng mga taong gumagamit ng Lotus sa tatlong simulated na senaryo. Bawat linya ay nananatiling malapit sa zero nang ilang taon, umaakyat sa loob ng ilang taon, saka lumalaki kasabay ng bilang ng mga taong maaaring gumamit ng Lotus, hanggang mga {users} katao. Ang tipping point ay nasa {early}, {typical} o {late}."
     },
     "price": {
       "title": "Ang halaga ng isang XPI habang tumatagal",
@@ -495,8 +568,16 @@
         "title": "Kung saan ito pumipirmi",
         "body": "Pantay ang dolyar na nasusunog sa isang taon at ang dolyar na inilalabas. Hindi nababawasan ang halaga ng hawak ng mga may XPI, at mula roon, tumataas lang ang presyo kasimbilis ng paglaki ng gastos sa atensyon."
       },
-      "assumption": "Ang palagay: pagsapit ng {year}, gumagastos ang bawat tao ng mga {usd} kada taon sa atensyon, mula sa mga {start} sa launch at lumalaki nang {growth} kada taon lampas sa inflation. Ang {usd} ang break-even na halaga sa simulation na walang pagsunog: isang taon ng tail na gantimpala, mga {tail} XPI sa {price} bawat isa, na hinati sa {users} katao.",
-      "result": "Sa palagay na iyon, tumataas ang presyo sa simulation nang median na {burn} kada taon mula {from} hanggang {to}. Kung walang gastos sa atensyon, bumababa ito nang {none} kada taon. Ginagabayan ng balanseng ito ang pangmatagalang direksyon; hindi nito inaalis ang mga pag-alon.",
+      "assumption": "Tatlong palagay ang nasa likod ng mga landas na ito. Sa tipping point ng bawat simulated na landas, gumagastos ang bawat tao sa atensyon nang sapat para masunog ang kasindaming coin na inilalabas ng tail (binabayaran pa rin ang bootstrap bukod dito): median na {usd} kada taon, mula mga {late} sa mga huling landas hanggang {early} sa mga maagang landas. Lumalaki ang gastos na iyon nang {growth} kada taon lampas sa inflation, mula sa launch. At ang {start} taong maaaring gumamit ng Lotus sa launch ay lumalaki nang {ceilingGrowth} kada taon.",
+      "size": "Kada tao kada taon, ang gastos na iyon ay may median na {y20} dalawampung taon matapos ang launch, {y40} sa apatnapu at {y60} sa animnapu. Sa ikaapatnapung taon, sinusunog nito ang mga {share} ng market value ng lahat ng XPI bawat taon.",
+      "after": {
+        "title": "Pagkatapos ng tipping point",
+        "with": "May gastos sa atensyon",
+        "without": "Walang gastos sa atensyon",
+        "note": "US cents bawat XPI sa {years} taon matapos ang tipping point ng bawat landas: ang median ng lahat ng simulated na landas na umabot dito, na may lilim ang gitnang kalahati. Ang numero sa dulo ng bawat linya ang huling halaga nito.",
+        "alt": "Line chart ng median na presyo sa simulation sa {years} taon matapos ang tipping point. Kapag may gastos sa atensyon, umaabot ito sa rurok malapit sa {peak} sa pagsirit, nasa mga {mid} pagkaraan ng labintatlong taon at nagtatapos malapit sa {end}. Kung walang gastos sa atensyon, nagtatapos ito malapit sa {none}."
+      },
+      "result": "Sa mga palagay na ito, tumataas ang median na presyo sa simulation nang {first} kada taon mula tatlo hanggang labintatlong taon matapos ang tipping point, at {second} kada taon sa sumunod na sampung taon. Kung walang gastos sa atensyon, bumababa ito nang {noneFirst} at {noneSecond} kada taon. Lumalampas pa rin ang pagsirit: labintatlong taon matapos ang tipping point, ang presyo ng karaniwang grupo ay {pullback} na mas mababa kaysa sa rurok nito, at {share} ng mga landas ang bumababa sa unang dekadang iyon.",
       "caveat": "Simulation ito sa ilalim ng isang nakasaad na palagay, hindi forecast."
     },
     "issuance": {
@@ -578,6 +659,42 @@
       "enterFullscreen": "Pumasok sa full screen",
       "exitFullscreen": "Lumabas sa full screen",
       "paper": "Basahin ang papel sa likod ng mga chart na ito"
+    }
+  },
+  "wallets": {
+    "pageTitle": "Mga Wallet ng Lotus (XPI)",
+    "metaDescription": "Gamitin ang Vase Web sa iyong browser para magpadala at tumanggap ng Lotus (XPI) digital cash, o sundan ang pagbuo ng Vase Mobile at Rapture cryptocurrency wallet.",
+    "status": "Public testnet · walang halagang cash ang test XPI",
+    "heading": "Mga wallet ng Lotus",
+    "lead": "Ang wallet mo ang may hawak ng iyong mga susi at nagbe-verify ng bawat tuntunin sa paggastos, output, at pinakamataas na fee bago ka pumindot ng Send—walang custodian, walang blind approval.",
+    "vase": {
+      "eyebrow": "Inirerekomenda · Walang install · Gumagana tulad ng app",
+      "heading": "Gamitin ang Vase Web ngayon na",
+      "bodyTestXpi": "Ang Vase Web ang opisyal na browser wallet para sa Lotus. Direkta itong gumagana sa anumang modernong desktop o mobile browser nang walang ida-download o isa-sideload—buksan ito, i-backup ang iyong recovery code, at magpadala o tumanggap ng test XPI sa loob ng ilang segundo.",
+      "bodyTestnet": "Ang Vase Web ang opisyal na browser wallet para sa Lotus. Direkta itong gumagana sa anumang modernong desktop o mobile browser nang walang ida-download o isa-sideload—buksan ito, i-backup ang iyong recovery code, at magpadala o tumanggap sa Lotus public testnet.",
+      "ctaOpen": "Buksan ang Vase Web ↗",
+      "ctaGetXpi": "Kumuha ng test XPI",
+      "ctaRecorded": "Sundan ang naka-record na bayad",
+      "pwaTitle": "Gusto mo ba ng app icon sa iyong telepono o desktop?",
+      "pwaBody": "Buksan ang Vase Web at piliin ang {addToHome} (iOS Safari Share menu o Android Chrome menu) o {installApp} sa address bar ng iyong desktop browser. Mananatili ang iyong mga susi nang lokal sa iyong device.",
+      "pwaAddToHome": "Add to Home Screen",
+      "pwaInstallApp": "Install app",
+      "previewCloud": "Buksan ang Vase Web cloud preview",
+      "previewLocal": "Buksan ang Vase Web local preview"
+    },
+    "otherLabel": "Iba pang wallet na ginagawa pa",
+    "mobile": {
+      "badge": "Aktibong binubuo",
+      "heading": "Vase Mobile (iOS at Android)",
+      "body": "Binubuo ang native Lotus mobile wallet gamit ang Dart at Flutter para sa iOS at Android, upang dalhin ang parehong self-custody at pag-verify ng transaksyon sa native phone hardware bago ang paglabas sa App Store at Google Play.",
+      "link": "Subaybayan ang progreso sa GitHub →"
+    },
+    "rapture": {
+      "badge": "Chat, mga forum at bayaran",
+      "heading": "Rapture",
+      "body": "Pribadong naka-encrypt na pagmemensahe, mga forum ng komunidad, at built-in na bayaran sa Lotus—gamit ang maliliit na on-chain stamp upang mapanatiling walang spam ang mga usapan nang walang sentral na moderator.",
+      "explore": "Tuklasin ang Rapture",
+      "visit": "Bisitahin ang Rapture.im"
     }
   }
 }

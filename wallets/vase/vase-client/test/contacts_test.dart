@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lotus_dart/lotus.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
@@ -15,6 +14,11 @@ import 'package:vase/features/contacts/contacts_page.dart';
 import 'package:vase/features/contacts/device_contacts.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'secure_storage_test.dart' show MemoryStorage;
+
+import 'package:lotus_dart/lotus.dart' show Address, NetworkType;
+import 'package:lotus_dart/v2.dart' show V2Network;
+
+import 'support/v2_fixture.dart';
 
 class _Storage extends MemoryStorage {
   _Storage(super.values, {super.failKey});
@@ -49,13 +53,6 @@ class _SyncDeviceContacts extends DeviceContacts {
   );
   final requests = <bool>[];
   bool fail = false;
-  bool failPhoneWrite = false;
-  final phoneWrites = <WalletContact>[];
-  @override
-  Future<void> writeAddress(WalletContact contact) async {
-    if (failPhoneWrite) throw StateError('fixture denied');
-    phoneWrites.add(contact);
-  }
 
   @override
   bool get supported => true;
@@ -70,10 +67,30 @@ class _SyncDeviceContacts extends DeviceContacts {
 }
 
 void main() {
-  final address = Address.fromHex(
-    '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
-    NetworkType.MAIN,
-  ).toXAddress();
+  test(
+    'testnet contacts do not open or rewrite the regtest address book',
+    () async {
+      final storage = _Storage({contactsStorageKey: 'previous address book'});
+      final model = ContactsModel(storage: storage, network: V2Network.testnet);
+      await model.load();
+      expect(model.loaded, true);
+      expect(model.contacts, isEmpty);
+      final address = fixtureKey(1).address(V2Network.testnet).encode();
+      await model.save(name: 'Testnet contact', address: address);
+      expect(storage.values[contactsStorageKey], 'previous address book');
+      expect(storage.writes, ['vase_contacts_v2_public_testnet']);
+      final reopened = ContactsModel(
+        storage: storage,
+        network: V2Network.testnet,
+      );
+      await reopened.load();
+      expect(reopened.contacts.single.address, address);
+      reopened.dispose();
+      model.dispose();
+    },
+  );
+
+  final address = fixtureAddress;
   late _Storage storage;
   late ContactsModel model;
   setUp(() {
@@ -82,8 +99,9 @@ void main() {
   });
   tearDown(() => model.dispose());
 
-  for (final outcome in ['confirm', 'cancel', 'failure', 'local only']) {
-    testWidgets('editor phone update: $outcome', (tester) async {
+  testWidgets(
+    'phone contacts are strictly opt-in read-only and never offer OS write-back',
+    (tester) async {
       final phone = _SyncDeviceContacts();
       addTearDown(phone.events.close);
       await tester.pumpWidget(
@@ -92,42 +110,42 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // Opening ContactsPage must not automatically prompt or read OS Contacts.
+      expect(phone.requests, isEmpty);
+      expect(phone.events.hasListener, isFalse);
+      expect(find.text('Import / Sync from phone contacts'), findsOneWidget);
+      expect(find.text('Phone Alice'), findsNothing);
+
+      // Explicitly opt in to read-only phone contacts sync.
+      await tester.tap(find.text('Import / Sync from phone contacts'));
+      await tester.pumpAndSettle();
+      expect(phone.requests, [true]);
+      expect(find.text('Phone Alice'), findsOneWidget);
+
+      // Saving a linked phone contact stays local to Vase with no OS write-back option.
       await tester.tap(find.text('Phone Alice'));
       await tester.pumpAndSettle();
+      expect(find.byType(CheckboxListTile), findsNothing);
+      expect(find.text('Also update phone contact'), findsNothing);
       await tester.enterText(
         find.widgetWithText(TextField, 'Lotus address'),
         address,
       );
-      if (outcome != 'local only') {
-        await tester.ensureVisible(find.byType(CheckboxListTile));
-        await tester.tap(find.byType(CheckboxListTile));
-      }
       await tester.tap(find.widgetWithText(TextButton, 'Save'));
       await tester.pumpAndSettle();
+      expect(find.text('Save address to phone contact?'), findsNothing);
       expect(model.contacts.single.address, address);
-      expect(phone.phoneWrites, isEmpty);
-      if (outcome != 'local only') {
-        expect(find.text('Save address to phone contact?'), findsOneWidget);
-        phone.failPhoneWrite = outcome == 'failure';
-        await tester.tap(
-          find.widgetWithText(
-            TextButton,
-            outcome == 'cancel' ? 'Cancel' : 'Save address',
-          ),
-        );
-        await tester.pumpAndSettle();
-      }
-      expect(phone.phoneWrites.length, outcome == 'confirm' ? 1 : 0);
       expect(model.contacts.single.deviceContactId, 'phone-a');
       expect(storage.values['seed'], 'untouched wallet fixture');
-      if (outcome == 'failure') {
-        expect(
-          find.textContaining('Unable to update phone contact'),
-          findsOneWidget,
-        );
-      }
-    });
-  }
+
+      // Saved contact popup menu must not offer OS write-back.
+      await tester.tap(find.byTooltip('Contact actions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Save address to phone contact'), findsNothing);
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Copy address'), findsOneWidget);
+    },
+  );
 
   test(
     'saved contacts survive restart with independent stable identity and phone link',
@@ -210,6 +228,12 @@ void main() {
         'wrong',
         '$address?amount=10',
         '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa',
+        // A V1 XAddress and a V2 testnet address are other chains.
+        Address.fromHex(
+          '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+          NetworkType.MAIN,
+        ).toXAddress(),
+        fixtureKey(3).address(V2Network.testnet).encode(),
       ]) {
         await expectLater(
           model.save(name: 'Alice', address: bad),
@@ -221,7 +245,7 @@ void main() {
   );
 
   testWidgets(
-    'phone access starts on visibility and refreshes changes, resume and revocation',
+    'phone access waits for explicit opt-in and then refreshes changes, resume and revocation',
     (tester) async {
       final phone = _SyncDeviceContacts();
       addTearDown(phone.events.close);
@@ -241,6 +265,10 @@ void main() {
       await render(false);
       expect(phone.requests, isEmpty);
       await render(true);
+      expect(phone.requests, isEmpty);
+      expect(phone.events.hasListener, isFalse);
+      await tester.tap(find.text('Import / Sync from phone contacts'));
+      await tester.pumpAndSettle();
       expect(phone.requests, [true]);
       expect(find.text('Phone Alice'), findsOneWidget);
       expect(find.text('Add Lotus address'), findsOneWidget);
@@ -291,6 +319,11 @@ void main() {
           home: ContactsPage(model: model, deviceContacts: phone),
         ),
       );
+      await tester.pumpAndSettle();
+      expect(phone.requests, isEmpty);
+      expect(find.text('Saved Alice'), findsOneWidget);
+      expect(find.text('Phone Alice'), findsNothing);
+      await tester.tap(find.text('Import / Sync from phone contacts'));
       await tester.pumpAndSettle();
       expect(find.text('Phone Alice'), findsOneWidget);
       expect(find.text('Saved Alice'), findsOneWidget);

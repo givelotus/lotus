@@ -1,9 +1,63 @@
 # Lotus Dart SDK
 
-Keys, XAddresses, scripts and transactions for Lotus (XPI), plus separate Chronik
-HTTP/protobuf and Electrum TCP/TLS clients. Dart 3.11 or later is required.
+Current Lotus addresses, native transactions, wallet primitives and Chronik
+confirmed-output queries. The package also retains compatibility APIs for
+Lotus Legacy and other supported chains. Dart 3.11 or later is required.
 
-For a chain-explicit API covering Bitcoin, Bitcoin Cash, eCash, Lotus,
+## Current Lotus
+
+Import `package:lotus_dart/v2.dart` for native addresses, version-7 transaction
+encoding, transaction identities, BIP340 keyhash payments, and exact XPI units.
+The existing `v2.dart` and `chronik_v2.dart` filenames remain compatibility
+paths. XPI amounts use `BigInt` atoms (1 XPI = 1,000,000 atoms), including when
+compiled to JavaScript.
+
+```dart
+import 'package:lotus_dart/chronik_v2.dart';
+import 'package:lotus_dart/utxo_cache.dart';
+
+final client = ChronikV2Client.publicTestnet();
+// branchRoots is the set of public payment roots derived from the wallet.
+final scope = UtxoCacheScope.forChronik(client, branchRoots);
+
+try {
+  final page = await client.branchUtxos(branchRoots);
+  final snapshot = CachedUtxos.fromPage(scope, page);
+  print(snapshot.displayBalance());
+  // Persist snapshot.encode() under scope.storageKey after successful refresh.
+} finally {
+  client.close();
+}
+```
+
+Chronik scans retain one coherent snapshot across all pages and root batches.
+The hosted gateway supports one root per request; connected regtest instances
+accept root batches. `pageSize` accepts 1–100 (default 100);
+`maxPagesPerBatch` bounds the scan without returning partial results.
+Stale views restart the complete scan.
+
+A cache can be decoded immediately at startup with
+`CachedUtxos.decode(scope, savedText)`. It is scoped to a network, configured
+checkpoint and exact set of wallet roots, with lossless amounts and coinbase
+maturity preserved. Use its `displayBalance()` while showing a synchronization
+indicator. The caller owns storage, transaction reservation state and cache
+replacement. Always use fresh verified UTXOs and reconcile pending sends
+before signing. The cache has no private keys or signing interfaces.
+
+The public testnet and independently pinned regtest signing profiles are
+admitted. Mainnet addresses can be decoded and encoded, but mainnet signing
+requires an admitted signing profile and fails explicitly in this revision.
+Use `V2Network.transactionIdHex` for RPC and explorer receipt display, and
+`V2FeePolicy.publicTestnet` for the admitted public testnet wallet fee policy.
+The reversed protobuf transaction lookup format remains independent of display.
+The read API currently requires a complete confirmed-output refresh: the
+branch index does not expose a delta feed by prior snapshot, so persistent
+caches improve initial display while a full verified scan still reconciles the
+wallet. This API does not yet expose paged history or native PSBT.
+
+## Lotus Legacy and multichain compatibility
+
+For a chain-explicit API covering Bitcoin, Bitcoin Cash, eCash, Lotus Legacy,
 Dogecoin and Litecoin, import `package:lotus_dart/nakamoto.dart`:
 
 ```dart
@@ -19,7 +73,7 @@ final address = receivingKey.address(chain: chain).encode();
 
 Networks are selected explicitly; unknown identifiers fail. Amounts in the new
 transaction API use `BigInt` base units, including in browsers. The existing
-`lotus.dart` API remains compatible with Vase. See [the API and support matrix](
+`lotus.dart` API remains available for legacy callers. See [the API and support matrix](
 docs/nakamoto-parity/README.md) for signing examples, supported operations,
 reference fixtures and the differences from Frank's TypeScript library.
 
@@ -48,13 +102,14 @@ for (final coin in coins.utxos) { print(coin.sats); }
 client.close();
 ```
 
-Chronik preserves server-provided merkleized TxIds. Protobuf hashes use little
+The legacy protobuf Chronik client preserves server-provided merkleized TxIds. Protobuf hashes use little
 endian bytes; URL TxIds and `broadcast` results use display hex. `Transaction.id`
-and `lotusTxId(rawBytes)` compute the Lotus merkleized ID; `Transaction.hash`
+and `lotusTxId(rawBytes)` compute the Lotus Legacy merkleized ID; `Transaction.hash`
 remains SHA256d of the full serialization. Use `LotusBlockHeader` for the 160-byte
-Lotus format and its layered SHA256 block hash. The inherited `BlockHeader`,
+Lotus Legacy format and its layered SHA256 block hash. The inherited `BlockHeader`,
 `Block` and `MerkleBlock` classes describe Bitcoin formats and are unsuitable for
-Lotus block/proof validation. The SDK does not implement Lotus Taproot spending
+Lotus Legacy block/proof validation. The current Lotus 134-byte header and
+proof verification are not implemented by these classes. The legacy API does not implement Lotus Legacy Taproot spending
 or SIGHASH_LOTUS; legacy FORKID signing remains available. The Chronik client
 supports P2TR UTXO lookup without interpreting or spending its outputs.
 
@@ -77,10 +132,10 @@ await client.close();
 TLS uses normal platform certificate verification. Plain TCP requires
 `tls: false`. Callers own reconnection and resubscription; requests time out,
 and disconnects fail pending requests. Broadcasts are never retried automatically.
-No public Lotus Electrum endpoint is bundled or presumed available.
+No public Lotus Legacy Electrum endpoint is bundled or presumed available.
 
 `dart run tool/check_chronik.dart [http://127.0.0.1:8331]` performs read-only live
-header/TxId checks and refreshes the mainnet fixtures. Offline tests cover those
+Lotus Legacy header/TxId checks and refreshes the historical mainnet fixtures. Offline tests cover those
 fixtures, protocol framing/error paths, DER lengths, unsigned compact signatures,
 low-S recovery, and an independent OpenSSL-backed ECDSA fixture. Tests never
 broadcast live transactions. Mainnet fixtures were additionally compared against

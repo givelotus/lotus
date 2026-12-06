@@ -90,6 +90,16 @@ try {
   await button('Show full address').click();
   const address = await page.getByLabel('Full receiving address').inputValue();
   assert.match(address, /^rxpi1p/);
+  const receiveGeometry = async () => {
+    const actionButtons = await page.locator('.receive-address .actions button').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const rect = button.getBoundingClientRect();
+        return [rect.x, rect.y, rect.width, rect.height].map((value) => Math.round(value));
+      }));
+    const qr = await page.locator('.qr-frame').boundingBox();
+    return { actionButtons, qr: qr && [qr.x, qr.y, qr.width, qr.height].map((value) => Math.round(value)) };
+  };
+  const beforeCopy = await receiveGeometry();
   assert.deepEqual(compactLayout, {
     middleClipped: true, ellipsis: 'ellipsis', suffixVisible: true, suffix: address.slice(-8),
   });
@@ -97,6 +107,11 @@ try {
   assert.equal(await button('Show QR code').count(), 0);
   await button('Copy address').click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), address);
+  await page.getByRole('status').filter({ hasText: 'Address copied.' }).waitFor();
+  assert.deepEqual(await receiveGeometry(), beforeCopy, 'copy feedback must not move Receive controls or QR');
+  await button('Show shortened address').click();
+  assert.deepEqual(await receiveGeometry(), beforeCopy, 'address disclosure must keep controls and QR in place');
+  await button('Show full address').click();
   execFileSync(process.execPath, ['scripts/fund-live.mjs', address], { stdio: 'inherit' });
   await button('Back to balance').click();
   await button('Refresh balance').click();
@@ -121,7 +136,7 @@ try {
   await button('Cancel').click();
   assert.deepEqual(await rpc('getrawmempool'), initialMempool);
 
-  // An uppercase nonfixture address passes through the same real browser QR pipeline.
+  // A bare Lotus receive URI passes through the real browser QR pipeline.
   await page.evaluate(async (dataUrl) => {
     const image = new Image();
     image.src = dataUrl;
@@ -138,10 +153,11 @@ try {
       }, 80);
       return stream;
     };
-  }, await QRCode.toDataURL(first.address.toUpperCase(), { width: 320 }));
+  }, await QRCode.toDataURL(`lotus:${first.address.toUpperCase()}`, { width: 320 }));
   await button('Scan a QR code').click();
   await page.getByRole('heading', { name: 'Send', exact: true }).waitFor();
   assert.equal(await page.getByLabel('Recipient address').inputValue(), first.address);
+  assert.equal(await page.getByLabel('Amount in XPI').inputValue(), '');
 
   async function sendAndMine(destination, amountXpi, value) {
     await page.getByLabel('Recipient address').fill(destination.address);
@@ -196,21 +212,31 @@ try {
   await page.getByLabel('Wallet password', { exact: true }).fill(password);
   await button('Unlock wallet').click();
   await page.getByRole('region', { name: 'Recent payments' }).getByRole('button', { name: /^Sent 1\.234567 XPI/ }).waitFor();
-  await button('Payments').click();
+  await button('All payments').click();
+  await page.getByRole('heading', { name: 'Payments', exact: true }).waitFor();
   await page.getByRole('button', { name: /^Sent 1\.234567 XPI/ }).click();
   await waitText('[role="status"]', 'Confirmed');
   assert.equal(await page.getByLabel('Transaction ID').inputValue(), receiptOne.txid);
   assert.equal(await page.getByRole('definition').nth(1).textContent(), first.address);
   assert.equal(await page.getByRole('definition').nth(2).textContent(), '1.234567 XPI');
   await button('Back to payments').click();
-  const blockReads = route => route.abort();
-  await page.route('**/chronik/**', blockReads);
+  const heldReads = [];
+  const holdReads = route => { heldReads.push(route); };
+  await page.route('**/chronik/**', holdReads);
   await button('Refresh payments').click();
+  await waitText('[role="status"]', 'Refreshing payments… Showing the last loaded history.');
+  const savedRow = page.getByRole('button', { name: /^Sent 1\.234567 XPI/ });
+  assert.equal(await savedRow.isEnabled(), true);
+  await savedRow.click();
+  await page.getByRole('heading', { name: 'Payment receipt' }).waitFor();
+  await button('Back to payments').click();
+  await button('Back to balance').click();
+  await button('Settings').click();
+  await page.getByRole('heading', { name: 'Settings' }).waitFor();
+  await Promise.all(heldReads.map(route => route.abort().catch(() => {})));
+  await page.unroute('**/chronik/**', holdReads);
+  await button('Back to balance').click();
   await waitText('[role="status"]', 'Showing the last loaded payments.');
-  await page.getByRole('button', { name: /^Sent 1\.234567 XPI/ }).waitFor();
-  await page.unroute('**/chronik/**', blockReads);
-  await button('Refresh payments').click();
-  await waitText('[role="status"]', 'Payment history is up to date.');
   assert.deepEqual(await rpc('getrawmempool'), initialMempool);
   console.log(JSON.stringify([receiptOne, receiptTwo]));
 } finally {

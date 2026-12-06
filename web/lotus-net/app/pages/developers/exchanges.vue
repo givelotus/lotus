@@ -33,7 +33,7 @@ const networkPins = [
       pin the approved mainnet release, genesis hash, block-one checkpoint, and signing
       <code>ChainID</code> before opening production markets.
     </p>
-    <div class="table-wrap">
+    <div class="table-scroll">
       <table class="pins-table">
         <thead>
           <tr>
@@ -121,8 +121,10 @@ const networkPins = [
   max-width: 64ch;
 }
 
-.table-wrap {
+.table-scroll {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
   margin: 1.25rem 0 2rem;
   border: 1px solid #e4d7e7;
   border-radius: .75rem;
@@ -130,6 +132,7 @@ const networkPins = [
 
 .pins-table {
   width: 100%;
+  min-width: 34rem;
   border-collapse: collapse;
   font-size: .95rem;
   background: var(--paper);

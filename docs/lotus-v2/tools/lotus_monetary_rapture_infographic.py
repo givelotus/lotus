@@ -1,7 +1,8 @@
 """Infographic page: how economic rapture works.
 
 Reads research/monetary-sim/rapture-paths.json (adoption and price paths on the accepted
-constants, with the attention burn it records and without it, written by
+constants under the assumptions it records, attention spending burned in XPI and a
+growing reachable population, and the same paths with no attention burn, written by
 lotus_monetary_rapture.py) and reference-paths.json (fixed against
 moving reference under a forced hardware leap, written by
 lotus_monetary_reference_charts.py --paths, simulated at a tenth of the accepted scale).
@@ -46,9 +47,14 @@ def data() -> dict:
         # Price with the leap as a share of the same future without it: free of scale.
         leap[rule] = [float(f"{100 * b / a:.4g}") for a, b in zip(base, hit)]
     c = sim.PROPOSED
+    aligned = paths["aligned"]
+    sig = lambda xs: [float(f"{x:.4g}") for x in xs]
     return {"launch": launch, "curves": curves, "milestones": paths["milestones"], "leap": leap,
-            "burn": paths["attention_burn"], "trend": paths["trend"],
-            "none": {"milestones": paths["no_burn"]["milestones"], "trend": paths["no_burn"]["trend"]},
+            "burn": paths["assumptions"]["attention_burn"], "reach": paths["assumptions"]["ceiling_growth"],
+            "after": paths["after_tipping"], "none": {"milestones": paths["no_burn"]["milestones"], "after": paths["no_burn"]["after_tipping"]},
+            # price from each path's tipping point on, monthly, as simulated (no smoothing)
+            "aligned": {"step": aligned["step_years"], "low": sig(aligned["all"]["P"][0]), "mid": sig(aligned["all"]["P"][1]),
+                        "high": sig(aligned["all"]["P"][2]), "none": sig(aligned["all"]["P_no_burn"])},
             "b0": (c.r0 >> c.k_boot) / sim.ATOMS, "tg": c.tg / sim.ATOMS, "r0": c.r0 / sim.ATOMS,
             "tau": (1 << c.k_boot) * 120 / 31_557_600, "kref_years": (1 << c.k_ref) * 120 / 31_557_600}
 
@@ -151,7 +157,7 @@ footer { color: var(--soft); font-size: .9rem; border-top: 1px solid var(--line)
 <h2><span class="num">1</span>Slowly, then all at once</h2>
 <p class="sub">Three simulated futures. The dot is the tipping point: the year the circle grows fastest.</p>
 <figure><div class="legend" id="lg1"></div><svg id="c1" viewBox="0 0 980 440" role="img" aria-label="Adoption curves"></svg><div class="tip"></div>
-<p class="note">People you can pay or be paid by, toward a ceiling of one billion. Band: the middle half of each group.</p></figure>
+<p class="note" id="note-users"></p></figure>
 </section>
 
 <section>
@@ -176,6 +182,9 @@ footer { color: var(--soft); font-size: .9rem; border-top: 1px solid var(--line)
 <div class="phase hot"><h3>Where it settles</h3><p>Dollars burned in a year equal dollars issued. Holders are not diluted, and the price then rises only as fast as attention spending grows.</p></div>
 </div>
 <p class="note" id="assume"></p>
+<p class="note" id="size"></p>
+<figure style="margin-top:1rem"><div class="legend" id="lg5"></div><svg id="c5" viewBox="0 0 980 400" role="img" aria-label="Price after the tipping point"></svg><div class="tip"></div>
+<p class="note">US cents per XPI in the 23 years after each path's tipping point: the median of all simulated paths that tip, with the middle half shaded.</p></figure>
 <p class="note" id="result"></p>
 </section>
 
@@ -200,7 +209,7 @@ footer { color: var(--soft); font-size: .9rem; border-top: 1px solid var(--line)
 </section>
 
 <footer>
-<p><strong>Simulations, not financial advice.</strong> Model scenarios on the constants accepted on 5 December 2026. About half of the modest-adoption paths and a tenth of the fast ones never tip; those are not drawn. The price paths assume the attention spending stated above. No forecast of price, no promise of return.</p>
+<p><strong>Simulations, not financial advice.</strong> Model scenarios on the constants accepted on 5 December 2026. About half of the modest-adoption paths and a tenth of the fast ones never tip; those are not drawn. The paths rest on the three assumptions stated above. No forecast of price, no promise of return.</p>
 </footer>
 </main>
 <script>
@@ -278,32 +287,49 @@ function draw() {
   document.getElementById("tiles").innerHTML = [
     ["42 trillion", "XPI for early participants. Half is paid out in the first eleven years."],
     [yr(C.early.tip) + "–" + yr(typ.tip + 2), "when the tipping point most often comes."],
-    ["< 0.01¢", "what a Lotus is worth before the first million people."],
-    ["≈ " + fmtCents(ms["year 40"].price[1]), "the simulated price forty years after launch, with attention spending burning XPI."],
+    ["≈ " + fmtCents(ms["1 million"].price[1]), "what a Lotus is worth when the first million people have joined."],
+    ["≈ " + fmtCents(ms["year 40"].price[1]), "the simulated price forty years after launch, under the stated assumptions."],
   ].map(([b, s]) => '<div class="tile"><b>' + b + "</b><span>" + s + "</span></div>").join("");
 
-  legend("lg1", order.map(k => [col[k], names[k] + " (tips " + yr(C[k].tip) + ")"]));
-  chart("c1", { x0: D.launch, x1, y0: 0, y1: 1e9, yticks: [0, 2.5e8, 5e8, 7.5e8, 1e9], yfmt: v => v ? v / 1e6 + "M" : "0",
+  legend("lg1", order.map(k => [col[k], names[k] + " (tips " + yr(C[k].tip) + ")"]).concat([[css("--fixed"), "People who could use Lotus", 1]]));
+  const reachX = C.typical.t, reachY = reachX.map(t => D.reach.users_at_launch * Math.exp(D.reach.per_year * (t - D.launch)));
+  chart("c1", { x0: D.launch, x1, y0: 0, y1: 2e9, yticks: [0, 5e8, 1e9, 1.5e9, 2e9], yfmt: v => v ? v / 1e6 + "M" : "0",
     xticks: [2030, 2040, 2050, 2060, 2070, 2080], vfmt: fmtUsers, xtip: v => "Year " + yr(v), right: 80,
     areas: order.map(k => ({ x: C[k].t, lo: C[k].N[0], hi: C[k].N[2], color: col[k], opacity: .13 })),
-    series: order.map(k => ({ name: names[k], color: col[k], x: C[k].t, y: C[k].N[1], mark: { x: C[k].tip, label: "Tipping point " + yr(C[k].tip), dx: k == "late" ? -14 : 14, anchor: k == "late" ? "end" : "start", dy: k == "late" ? -10 : 6 } })) });
+    series: [{ name: "People who could use Lotus", color: css("--fixed"), x: reachX, y: reachY, dash: "7 6", width: 2 }].concat(order.map(k => ({ name: names[k], color: col[k], x: C[k].t, y: C[k].N[1], mark: { x: C[k].tip, label: "Tipping point " + yr(C[k].tip), dx: k == "late" ? -14 : 14, anchor: k == "late" ? "end" : "start", dy: k == "late" ? -10 : 6 } }))) });
 
-  const B = D.burn, E = B.break_even_no_burn, burnYear = yr(D.launch + B.maturity_year), ms0 = D.none.milestones;
-  const assume = "each person spends about " + fmtUsd(B.ad_usd_at_maturity) + " a year on attention by " + burnYear + ", up from about " + fmtUsd(B.ad_usd_at_launch)
-    + " at launch and growing " + Math.round(B.ad_growth * 100) + "% a year after inflation";
+  const B = D.burn, G = B.usd_at_tipping_by_group, Z = B.size_in_headline_run, A = D.after, A0 = D.none.after, ms0 = D.none.milestones;
+  const pc = v => Math.round(Math.abs(v) * 100) + "%", grow = pc(B.ad_growth), reach = pc(D.reach.per_year);
   const set = (id, text) => { const e = document.getElementById(id); if (e) e.innerHTML = text; };
-  set("sub-price", "The price climbs through the tipping point and overshoots. With attention spending burning XPI it is <strong>near " + fmtCents(ms["year 40"].price[1])
-    + " forty years after launch and " + fmtCents(ms["year 60"].price[1]) + " at sixty</strong>; without it, " + fmtCents(ms0["year 40"].price[1]) + " and " + fmtCents(ms0["year 60"].price[1]) + ".");
-  set("assume", "The assumption: " + assume + ". " + fmtUsd(B.ad_usd_at_maturity) + " is the break-even amount in the run with no burning: a year of tail rewards, about "
-    + Math.round(E.tail_xpi_per_year / 1e9) + " billion XPI at " + fmtCents(E.price_usd) + " each, shared among " + fmtUsers(E.users) + " people.");
-  set("result", "Under that assumption the simulated price rises by a median of " + fmtRate(D.trend.price_per_year[1]) + " a year from " + yr(D.launch + D.trend.from_year) + " to " + yr(D.launch + D.trend.to_year)
-    + ". With no attention spending it falls by " + fmtRate(D.none.trend.price_per_year[1]) + " a year. The balance steers the long-run trend; it does not remove the swings. <strong>A simulation under a stated assumption, not a forecast.</strong>");
-  set("note-price", "US cents per XPI. Dashed: no attention spending. Assumes " + fmtUsd(B.ad_usd_at_maturity) + " per person per year by " + burnYear + ", growing " + Math.round(B.ad_growth * 100) + "% a year.");
+  set("sub-price", "The price climbs through the tipping point and overshoots. Under the stated assumptions it is <strong>near " + fmtCents(ms["year 40"].price[1])
+    + " forty years after launch and " + fmtCents(ms["year 60"].price[1]) + " at sixty</strong>; with no attention spending, " + fmtCents(ms0["year 40"].price[1]) + " and " + fmtCents(ms0["year 60"].price[1]) + ".");
+  set("note-users", "People you can pay or be paid by. Band: the middle half of each group. Dashed: the people who could use Lotus, assumed to grow " + reach + " a year from " + fmtUsers(D.reach.users_at_launch).replace(".0 ", " ") + " at launch.");
+  set("assume", "Three assumptions sit behind these paths. At its tipping point, each simulated path has every person spending enough on attention to burn as many coins as the tail issues (the bootstrap is still paying out on top): a median of "
+    + fmtUsd(B.usd_at_tipping[1]) + " a year, from about " + fmtUsd(G.late) + " on the late paths to " + fmtUsd(G.early) + " on the early ones. That spending grows " + grow
+    + " a year after inflation, from launch onward. And the " + fmtUsers(D.reach.users_at_launch).replace(".0 ", " ") + " people who could use Lotus at launch grow " + reach + " a year.");
+  set("size", "Per person per year, that spending is a median of " + fmtUsd(Z["year 20"].usd_per_user_per_year) + " twenty years after launch, " + fmtUsd(Z["year 40"].usd_per_user_per_year) + " at forty and "
+    + fmtUsd(Z["year 60"].usd_per_user_per_year) + " at sixty. At forty years it burns about " + pc(Z["year 40"].share_of_market_value_per_year) + " of the market value of all XPI each year.");
+  const up = v => (v < 0 ? "falls " : "rises ") + fmtRate(v);
+  set("result", "Under these assumptions the median simulated price " + up(A.price_per_year[0]) + " a year from three to thirteen years after the tipping point, and " + up(A.price_per_year[1])
+    + " a year in the ten years after that. With no attention spending it " + up(A0.price_per_year[0]) + " and " + up(A0.price_per_year[1]) + " a year. Thirteen years after tipping, the typical group's price is "
+    + pc(A.from_surge_peak.typical.change) + (A.from_surge_peak.typical.change < 0 ? " below" : " above") + " its surge peak, and " + pc(A.share_of_paths_falling_first_decade)
+    + " of the paths fall across that first decade. <strong>A simulation under stated assumptions, not a forecast.</strong>");
+  set("reach-rate", reach);
+  set("note-price", "US cents per XPI. Dashed: no attention spending. Assumes spending at break-even with the tail at tipping (median " + fmtUsd(B.usd_at_tipping[1]) + " per person per year), growing " + grow + " a year.");
+  const L = D.aligned, ax = L.mid.map((_, i) => i * L.step), nx = L.none.map((_, i) => i * L.step);
+  if (document.getElementById("c5")) {
+    legend("lg5", [[css("--purple"), "With attention spending"], [css("--fixed"), "No attention spending", 1]]);
+    chart("c5", { x0: 0, x1: 23, y0: 0, y1: 0.5, yticks: [0, 0.1, 0.2, 0.3, 0.4, 0.5], yfmt: v => v ? fmtCents(v) : "0", xticks: [0, 5, 10, 15, 20],
+      xfmt: v => v ? v + " years" : "tipping point", vfmt: fmtCents, xtip: v => v.toFixed(1) + " years after tipping", right: 110,
+      areas: [{ x: ax, lo: L.low, hi: L.high, color: css("--purple"), opacity: .12 }],
+      series: [{ name: "No attention spending", color: css("--fixed"), x: nx, y: L.none, dash: "7 6", width: 2.2, end: "Without: " + fmtCents(L.none[L.none.length - 1]) },
+        { name: "With attention spending", color: css("--purple"), x: ax, y: L.mid, end: "With: " + fmtCents(L.mid[L.mid.length - 1]) }] });
+  }
   legend("lg2", order.map(k => [col[k], names[k]]).concat([[css("--soft"), "No attention spending", 1]]));
-  chart("c2", { log: true, x0: D.launch, x1, y0: 1e-6, y1: 1, yticks: [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1], yfmt: v => v >= 1 ? "$1" : fmtCents(v),
+  chart("c2", { log: true, x0: D.launch, x1, y0: 1e-6, y1: 10, yticks: [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1, 10], yfmt: v => v >= 1 ? "$" + v : fmtCents(v),
     xticks: [2030, 2040, 2050, 2060, 2070, 2080], vfmt: fmtCents, xtip: v => "Year " + yr(v), right: 80,
     series: order.map(k => ({ name: names[k] + ", no attention spending", color: col[k], x: C[k].t, y: C[k].P0, width: 1.6, dash: "6 5" }))
-      .concat(order.map(k => ({ name: names[k], color: col[k], x: C[k].t, y: C[k].P[1], mark: { x: C[k].tip, label: names[k], dx: k == "early" ? -12 : 14, anchor: k == "early" ? "end" : "start", dy: k == "early" ? -8 : 18 } }))) });
+      .concat(order.map(k => ({ name: names[k], color: col[k], x: C[k].t, y: C[k].P[1], mark: { x: C[k].tip, label: names[k], dx: k == "typical" ? 14 : -12, anchor: k == "typical" ? "start" : "end", dy: k == "typical" ? 18 : -8 } }))) });
 
   const yrs = [], boot = [], tail = [], tot = [];
   for (let t = 0; t <= 60; t += 0.5) { yrs.push(D.launch + t); const b = D.b0 * Math.exp(-t / D.tau); boot.push(b); tail.push(D.tg); tot.push(b + D.tg); }
@@ -408,13 +434,13 @@ WIDE_BODY = r"""<body>
 <span>These are simulations. This is not financial advice.</span></div>
 </div>
 <figure class="loopfig"><svg id="loop" viewBox="0 0 640 520" role="img" aria-label="The feedback loop"></svg></figure>
-<footer><p><strong>Simulations, not financial advice.</strong> Model scenarios on the constants accepted on 5 December 2026. About half of the modest-adoption paths and a tenth of the fast ones never tip; those are not drawn. The price paths are a simulation under the attention-spending assumption stated beside the price chart, not a forecast.</p></footer>
+<footer><p><strong>Simulations, not financial advice.</strong> Model scenarios on the constants accepted on 5 December 2026. About half of the modest-adoption paths and a tenth of the fast ones never tip; those are not drawn. The paths are a simulation under the assumptions stated beside the charts (attention spending, and a reachable population growing <span id="reach-rate"></span> a year), not a forecast.</p></footer>
 </div>
 <div class="right">
 <div class="tiles" id="tiles"></div>
 <div class="row">
 <section><h2><span class="num">1</span>Slowly, then all at once</h2>
-<figure><div class="legend" id="lg1"></div><svg id="c1" viewBox="0 0 640 262"></svg><div class="tip"></div><p class="note">People you can pay or be paid by. Dot: the tipping point.</p></figure></section>
+<figure><div class="legend" id="lg1"></div><svg id="c1" viewBox="0 0 640 262"></svg><div class="tip"></div><p class="note">People you can pay or be paid by. Dot: the tipping point. Dashed: people who could use Lotus.</p></figure></section>
 <section><h2><span class="num">2</span>What a Lotus is worth along the way</h2>
 <figure><div class="legend" id="lg2"></div><svg id="c2" viewBox="0 0 640 262"></svg><div class="tip"></div><p class="note" id="note-price"></p></figure></section>
 </div>
@@ -437,6 +463,9 @@ def wide_page() -> str:
     script = script.replace('const m = { l: 76, r: o.right || 120, t: 18, b: 40 }',
                             'const m = { l: 58, r: Math.min(o.right || 120, 96), t: 12, b: 30 }')
     for old, new in (('label: "Tipping point " + yr(C[k].tip)', 'label: "" + yr(C[k].tip)'),
+                     # the early and typical dots sit close together here: label the early one on its left
+                     ('dx: k == "late" ? -14 : 14, anchor: k == "late" ? "end" : "start", dy: k == "late" ? -10 : 6',
+                      'dx: k == "typical" ? 14 : -14, anchor: k == "typical" ? "start" : "end", dy: k == "typical" ? 6 : -10'),
                      ('"Around " + yr(typ.tip) + " on the typical path"', '"around " + yr(typ.tip)')):
         assert old in script, old
         script = script.replace(old, new)

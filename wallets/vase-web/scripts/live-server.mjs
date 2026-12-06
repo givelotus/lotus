@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { preview } from 'vite';
 import { checkIdentity, checkpoint, fetchChronik, testnetProfileId } from './lab-node.mjs';
 import { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost } from './shared-account-proxy.mjs';
+import { retryNativeIndexRead } from './loopback-node-fetch.mjs';
+import { MAX_NATIVE_BRANCH_BODY_BYTES, validBranchQuery } from './branch-query.mjs';
 import { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } from '../src/testnet-review-profile.js';
 
 const host = '127.0.0.1';
@@ -49,29 +51,22 @@ async function requestBody(request, maxBytes) {
   return Buffer.concat(chunks, length);
 }
 
-function validBranchQuery(body, native) {
-  try {
-    const query = JSON.parse(body.toString('utf8'));
-    return Object.keys(query).every((key) => ['any_branch', 'page_size', 'cursor'].includes(key))
-      && Array.isArray(query.any_branch) && query.any_branch.length === 1
-      && typeof query.any_branch[0] === 'string' && /^[0-9a-f]{64}$/.test(query.any_branch[0])
-      && (native ? typeof query.page_size === 'string' && /^(?:[1-9][0-9]?|100)$/.test(query.page_size)
-        : Number.isInteger(query.page_size) && query.page_size > 0 && query.page_size <= 100)
-      && (query.cursor === undefined || (typeof query.cursor === 'string' && query.cursor.length <= (native ? 2_048 : 1_024)));
-  } catch {
-    return false;
-  }
-}
-
 async function gateway(request, response, next, origin, account) {
   const originHost = new URL(origin).host;
   response.setHeader('content-security-policy',
     "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'" + (account ? " 'wasm-unsafe-eval'" : "") + "; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   response.setHeader('x-content-type-options', 'nosniff');
   const site = request.headers['sec-fetch-site'];
+  const paymentEntry = request.url.split('?', 1)[0] === '/send';
+  if (paymentEntry) {
+    response.setHeader('cache-control', 'no-store');
+    response.setHeader('referrer-policy', 'no-referrer');
+    response.setHeader('x-robots-tag', 'noindex');
+  }
   // Allow a user following the preview site's link to load the public shell.
   // Requests for wallet data and Chronik continue to require a same-origin context.
-  const enteringWallet = request.method === 'GET' && (request.url === '/' || request.url === '/live.html' || request.url === launcherEntry)
+  const enteringWallet = request.method === 'GET' && (request.url === '/' || request.url === '/live.html'
+      || request.url === launcherEntry || paymentEntry)
     && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
   if (!exactRequestHost(request, originHost) || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
     send(response, 403, { error: 'Open Vase at its configured origin.' });
@@ -79,6 +74,22 @@ async function gateway(request, response, next, origin, account) {
   }
   if (request.method === 'GET' && request.url === '/') {
     response.writeHead(302, { location: '/live.html' }).end();
+    return;
+  }
+  if (paymentEntry) {
+    if (testnetProfileId && !paymentMarker) {
+      send(response, 404, { error: 'This testnet preview serves network status only.' });
+      return;
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      response.setHeader('allow', 'GET, HEAD');
+      send(response, 405, { error: 'Open the payment link in Vase.' });
+      return;
+    }
+    // Serve the live shell directly. The handoff query is never reflected or forwarded.
+    const html = await readFile(resolve(output, 'live.html'));
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': html.length });
+    response.end(request.method === 'GET' ? html : undefined);
     return;
   }
   if (['GET', 'HEAD'].includes(request.method) && request.url.split('?')[0] === '/sw.js') {
@@ -154,7 +165,7 @@ async function gateway(request, response, next, origin, account) {
   let body;
   if (!read) {
     try {
-      body = await requestBody(request, query ? nativeBranch ? 4_096 : 2_048 : 16_384);
+      body = await requestBody(request, query ? nativeBranch ? MAX_NATIVE_BRANCH_BODY_BYTES : 2_048 : 16_384);
       if (query && !validBranchQuery(body, nativeBranch)) throw new Error('Invalid branch query.');
     } catch {
       send(response, 400, { error: 'Invalid lab request body.' });
@@ -163,13 +174,16 @@ async function gateway(request, response, next, origin, account) {
   }
   try {
     if (broadcast) await checkIdentity();
-    const upstream = await fetchChronik(path, {
+    const signal = AbortSignal.timeout(10_000);
+    const fetchFromNode = () => fetchChronik(path, {
       method: request.method,
       body,
       headers: read ? undefined : { 'content-type': contentType },
       redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
+      signal,
     });
+    const nativeIndexRead = (read && path.startsWith('/v2/explorer/v1/')) || (query && nativeBranch);
+    const upstream = nativeIndexRead ? await retryNativeIndexRead(fetchFromNode, signal) : await fetchFromNode();
     const payload = Buffer.from(await upstream.arrayBuffer());
     response.writeHead(upstream.status, {
       'content-type': upstream.headers.get('content-type') ?? 'application/octet-stream',
@@ -222,9 +236,10 @@ async function stageSiteGateway(request, response, next, account) {
 
 async function startPreview(origin, listenPort, tls, account, stageSite = false) {
   await preview({
-    // The hosted release already contains the built assets and is read-only.
-    ...(hosted ? { configFile: false, base: './', build: { outDir: stageSite ? 'account-site' : output } }
-      : { configFile: 'vite.live.config.js' }),
+    // Every live preview serves an existing bundle, including in a read-only image.
+    configFile: false,
+    base: './',
+    build: { outDir: stageSite ? 'account-site' : output },
     appType: 'mpa',
     preview: {
       host: bindHost, port: listenPort, strictPort: true, cors: false,

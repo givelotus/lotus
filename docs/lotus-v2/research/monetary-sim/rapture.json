@@ -1,36 +1,681 @@
 {
- "attention_burn": {
-  "ad_growth": 0.02,
-  "ad_usd_at_horizon": 28.344669255184133,
-  "ad_usd_at_launch": 8.53725031822721,
-  "ad_usd_at_maturity": 19.0,
-  "break_even_no_burn": {
-   "price_usd": 0.021189622600749976,
-   "tail_xpi_per_year": 639056155760.9812,
-   "usd_per_user_per_year": 18.65334219785576,
-   "users": 725948123.2707933,
-   "year": 40.0
+ "assumptions": {
+  "attention_burn": {
+   "ad_growth": 0.02,
+   "at_tipping_medians": {
+    "bootstrap_xpi_per_year": 1320836431669.9705,
+    "price_usd": 0.04778530742158391,
+    "tail_xpi_per_year": 1429975646234.9597,
+    "users": 575279963.3177085
+   },
+   "break_even_against": "tail",
+   "note": "simulate(ad_usd=per-path dollars at launch, ad_growth=...): dollars burned for attention per user per year, paid in XPI at the current price. Each path's level is the break-even of the no-burn run with the same ceiling growth at that path's tipping time (a year of tail issuance in dollars over the users), discounted to launch at ad_growth. The bootstrap is still paying out at the tipping point and is not part of this break-even.",
+   "paths": 131,
+   "size_in_headline_run": {
+    "tipping point": {
+     "burn_over_all_issuance": 0.32918925822556905,
+     "burn_over_tail": 0.6279347507421886,
+     "share_of_market_value_per_year": 0.03663047757979919,
+     "usd_per_user_per_year": 127.25485901039285,
+     "usd_per_year": 64173077937.30403
+    },
+    "year 20": {
+     "burn_over_all_issuance": 0.9319081627562182,
+     "burn_over_tail": 1.8563520556200936,
+     "share_of_market_value_per_year": 0.059666109449828364,
+     "usd_per_user_per_year": 126.361161832183,
+     "usd_per_year": 94779901869.34476
+    },
+    "year 40": {
+     "burn_over_all_issuance": 1.3735758622298155,
+     "burn_over_tail": 1.774624815109159,
+     "share_of_market_value_per_year": 0.0902104201716529,
+     "usd_per_user_per_year": 188.35393300329628,
+     "usd_per_year": 190885440773.06042
+    },
+    "year 60": {
+     "burn_over_all_issuance": 1.104347906405215,
+     "burn_over_tail": 1.2114729314114092,
+     "share_of_market_value_per_year": 0.095784330696249,
+     "usd_per_user_per_year": 280.7603504384249,
+     "usd_per_year": 371368724226.0853
+    }
+   },
+   "usd_at_launch": [
+    22.035259485265158,
+    84.63287760377567,
+    243.02545532143478
+   ],
+   "usd_at_launch_by_group": {
+    "early": 245.80341685556994,
+    "late": 26.967937683533975,
+    "typical": 121.76120060793772
+   },
+   "usd_at_tipping": [
+    33.571901963782366,
+    119.81663290388039,
+    318.4611108404338
+   ],
+   "usd_at_tipping_by_group": {
+    "early": 274.17593775920875,
+    "late": 43.717017783783454,
+    "typical": 152.24185060310214
+   }
   },
-  "derived_from_break_even": true,
-  "maturity_year": 40.0,
-  "note": "simulate(ad_usd=ad_usd_at_launch, ad_growth=ad_growth): dollars burned for attention per user per year, paid in XPI at the current price"
+  "ceiling_growth": {
+   "note": "simulate(ceiling_growth=...): the user ceiling, the reachable population, grows from launch",
+   "per_year": 0.01,
+   "users_at_horizon": 1821320784.8883564,
+   "users_at_launch": 1000000000.0
+  },
+  "published_before": {
+   "ad_growth": 0.02,
+   "ad_usd_at_launch": 8.53725031822721,
+   "ad_usd_at_maturity": 19.0,
+   "break_even_no_burn": {
+    "price_usd": 0.021189622600749976,
+    "tail_xpi_per_year": 639056155760.9812,
+    "usd_per_user_per_year": 18.65334219785576,
+    "users": 725948123.2707933,
+    "year": 40.0
+   },
+   "maturity_year": 40.0
+  },
+  "sensitivity_all_issuance": {
+   "at_tipping_medians": {
+    "bootstrap_xpi_per_year": 1320836431669.9705,
+    "price_usd": 0.04778530742158391,
+    "tail_xpi_per_year": 1429975646234.9597,
+    "users": 575279963.3177085
+   },
+   "break_even_against": "issuance",
+   "paths": 131,
+   "usd_at_launch": [
+    39.85471064759995,
+    160.77329149911878,
+    468.8301537260503
+   ],
+   "usd_at_launch_by_group": {
+    "early": 478.99394229188175,
+    "late": 37.546597860339844,
+    "typical": 232.616301531297
+   },
+   "usd_at_tipping": [
+    53.58672425999853,
+    205.40339769512724,
+    565.0868262649778
+   ],
+   "usd_at_tipping_by_group": {
+    "early": 534.2943538497389,
+    "late": 55.618466184806934,
+    "typical": 290.8474624819461
+   }
+  }
  },
+ "cases": [
+  {
+   "after_tipping": {
+    "burn_over_all_issuance_first_decade": 0.06391865197246364,
+    "burn_over_tail_first_decade": 0.14098251777736315,
+    "from_surge_peak": {
+     "all": {
+      "change": -0.4567919220724951,
+      "price_usd_13_years_after": 0.031109398387276273,
+      "surge_peak_usd": 0.05726976392907775
+     },
+     "early": {
+      "change": -0.6611999867490477,
+      "price_usd_13_years_after": 0.0380041587754036,
+      "surge_peak_usd": 0.11217283733473044
+     },
+     "late": {
+      "change": -0.40658023279045796,
+      "price_usd_13_years_after": 0.014662246325996523,
+      "surge_peak_usd": 0.024708051764003924
+     },
+     "typical": {
+      "change": -0.6209939527519732,
+      "price_usd_13_years_after": 0.0355131133705853,
+      "surge_peak_usd": 0.0937006510277263
+     }
+    },
+    "net_supply_per_year": [
+     0.031906139455641865,
+     0.016234125878000442
+    ],
+    "paths": 121,
+    "price_per_year": [
+     -0.042601506159059443,
+     -0.010913309209387123
+    ],
+    "price_per_year_first_decade_p10_p90": [
+     -0.12776703697540365,
+     0.05124204413675758
+    ],
+    "share_of_paths_falling_first_decade": 0.7520661157024794,
+    "years": [
+     3.0,
+     13.0,
+     23.0
+    ]
+   },
+   "attention": "none",
+   "case": "no burn, fixed ceiling (baseline)",
+   "ceiling_growth": 0.0,
+   "price_usd": {
+    "20": 0.022326373434489778,
+    "40": 0.021189622600749976,
+    "60": 0.022285809713860953
+   },
+   "surge_peak_usd": 0.10368053273292424,
+   "tipping_calendar": {
+    "early": "2032",
+    "late": "2063",
+    "typical": "2038"
+   },
+   "trend": {
+    "burn_from_year": 40.0,
+    "burn_over_tail": 0.28222494844016266,
+    "from_year": 25.0,
+    "net_supply_per_year": 0.010871077732083364,
+    "price_per_year": [
+     -0.03350671141505164,
+     -0.002989734709001017,
+     0.16334056785864742
+    ],
+    "to_year": 59.958932238193015
+   },
+   "users": {
+    "20": 686883747.9658663,
+    "40": 725948123.2707933,
+    "60": 751793168.5940244
+   }
+  },
+  {
+   "after_tipping": {
+    "burn_over_all_issuance_first_decade": 0.24818266605747763,
+    "burn_over_tail_first_decade": 0.5131005561800244,
+    "from_surge_peak": {
+     "all": {
+      "change": -0.4735146422420391,
+      "price_usd_13_years_after": 0.03465077197737802,
+      "surge_peak_usd": 0.06581526241287776
+     },
+     "early": {
+      "change": -0.6718876832880928,
+      "price_usd_13_years_after": 0.041413944561468186,
+      "surge_peak_usd": 0.12621880512285344
+     },
+     "late": {
+      "change": -0.5043318470174094,
+      "price_usd_13_years_after": 0.01984164301128141,
+      "surge_peak_usd": 0.04003009451361364
+     },
+     "typical": {
+      "change": -0.5708090247124837,
+      "price_usd_13_years_after": 0.039687905930331877,
+      "surge_peak_usd": 0.0924714362964991
+     }
+    },
+    "net_supply_per_year": [
+     0.023860424510667076,
+     0.010193491513716532
+    ],
+    "paths": 122,
+    "price_per_year": [
+     -0.03593142070561422,
+     0.0016611398724220702
+    ],
+    "price_per_year_first_decade_p10_p90": [
+     -0.12540118023347407,
+     0.0598298607395994
+    ],
+    "share_of_paths_falling_first_decade": 0.6721311475409836,
+    "years": [
+     3.0,
+     13.0,
+     23.0
+    ]
+   },
+   "attention": "$19 per user per year at year 40, growing 2% a year",
+   "case": "published before",
+   "ceiling_growth": 0.0,
+   "price_usd": {
+    "20": 0.025953037952812782,
+    "40": 0.027225762098050728,
+    "60": 0.03338520806710085
+   },
+   "surge_peak_usd": 0.12011220046657536,
+   "tipping_calendar": {
+    "early": "2032",
+    "late": "2062",
+    "typical": "2038"
+   },
+   "trend": {
+    "burn_from_year": 40.0,
+    "burn_over_tail": 1.3697108905520943,
+    "from_year": 25.0,
+    "net_supply_per_year": 0.0036934966646729383,
+    "price_per_year": [
+     -0.021583390952063554,
+     0.0115230375032039,
+     0.1613169506188252
+    ],
+    "to_year": 59.958932238193015
+   },
+   "users": {
+    "20": 704150427.9577155,
+    "40": 733329121.6853337,
+    "60": 756823229.1141733
+   }
+  },
+  {
+   "after_tipping": {
+    "burn_over_all_issuance_first_decade": 0.24456028421095338,
+    "burn_over_tail_first_decade": 0.5108282735948044,
+    "from_surge_peak": {
+     "all": {
+      "change": -0.3745251778739518,
+      "price_usd_13_years_after": 0.04809090641812391,
+      "surge_peak_usd": 0.07688703800203878
+     },
+     "early": {
+      "change": -0.6201182681380779,
+      "price_usd_13_years_after": 0.050503247377466684,
+      "surge_peak_usd": 0.13294465919678233
+     },
+     "late": {
+      "change": -0.2844435746976012,
+      "price_usd_13_years_after": 0.044394527090915036,
+      "surge_peak_usd": 0.06204196555450343
+     },
+     "typical": {
+      "change": -0.5021956992016217,
+      "price_usd_13_years_after": 0.05211428562600198,
+      "surge_peak_usd": 0.10468829928231058
+     }
+    },
+    "net_supply_per_year": [
+     0.023730850497229776,
+     0.010154152021457318
+    ],
+    "paths": 121,
+    "price_per_year": [
+     -0.021983304969706186,
+     0.013546499782348514
+    ],
+    "price_per_year_first_decade_p10_p90": [
+     -0.11476471527028809,
+     0.08284785005676179
+    ],
+    "share_of_paths_falling_first_decade": 0.6528925619834711,
+    "years": [
+     3.0,
+     13.0,
+     23.0
+    ]
+   },
+   "attention": "$19 per user per year at year 40, growing 2% a year",
+   "case": "published before + ceiling growth",
+   "ceiling_growth": 0.01,
+   "price_usd": {
+    "20": 0.03121193565280634,
+    "40": 0.04193779824290481,
+    "60": 0.06258679667693955
+   },
+   "surge_peak_usd": 0.13702714566963703,
+   "tipping_calendar": {
+    "early": "2032",
+    "late": "2063",
+    "typical": "2038"
+   },
+   "trend": {
+    "burn_from_year": 40.0,
+    "burn_over_tail": 1.3296653659698259,
+    "from_year": 25.0,
+    "net_supply_per_year": 0.003966440748092785,
+    "price_per_year": [
+     -0.011621987002468718,
+     0.02152690528414347,
+     0.17441891059919482
+    ],
+    "to_year": 59.958932238193015
+   },
+   "users": {
+    "20": 847552222.6284726,
+    "40": 1088312927.1400363,
+    "60": 1367566917.7353857
+   }
+  },
+  {
+   "after_tipping": {
+    "burn_over_all_issuance_first_decade": 1.0209904437020563,
+    "burn_over_tail_first_decade": 2.182927593044739,
+    "from_surge_peak": {
+     "all": {
+      "change": -0.3847297448639837,
+      "price_usd_13_years_after": 0.07552977079677398,
+      "surge_peak_usd": 0.12275869045558978
+     },
+     "early": {
+      "change": -0.33307692586263804,
+      "price_usd_13_years_after": 0.1602758641626578,
+      "surge_peak_usd": 0.24032136595358938
+     },
+     "late": {
+      "change": -0.45202006871505906,
+      "price_usd_13_years_after": 0.029150027309144518,
+      "surge_peak_usd": 0.05319542860044442
+     },
+     "typical": {
+      "change": -0.47543714076670296,
+      "price_usd_13_years_after": 0.08271464277674392,
+      "surge_peak_usd": 0.15768299512786693
+     }
+    },
+    "net_supply_per_year": [
+     -0.0011604085288413793,
+     -0.024835988518943287
+    ],
+    "paths": 122,
+    "price_per_year": [
+     -0.003929284451108199,
+     0.03086733711870987
+    ],
+    "price_per_year_first_decade_p10_p90": [
+     -0.07960417496079963,
+     0.08227375428676108
+    ],
+    "share_of_paths_falling_first_decade": 0.5245901639344263,
+    "years": [
+     3.0,
+     13.0,
+     23.0
+    ]
+   },
+   "attention": "break-even with the tail at each path's tipping point (median $122 per user per year), growing 2% a year",
+   "case": "break-even at tipping, fixed ceiling",
+   "ceiling_growth": 0.0,
+   "price_usd": {
+    "20": 0.06192355951108437,
+    "40": 0.10831578007670375,
+    "60": 0.2744268933874039
+   },
+   "surge_peak_usd": 0.20227076371994146,
+   "tipping_calendar": {
+    "early": "2032",
+    "late": "2061",
+    "typical": "2037"
+   },
+   "trend": {
+    "burn_from_year": 40.0,
+    "burn_over_tail": 1.8204829611111775,
+    "from_year": 25.0,
+    "net_supply_per_year": -0.028015516394439017,
+    "price_per_year": [
+     0.013251609345877026,
+     0.0431510983265032,
+     0.16139061186141343
+    ],
+    "to_year": 59.958932238193015
+   },
+   "users": {
+    "20": 718149816.7029245,
+    "40": 742558223.2469723,
+    "60": 763460618.4629581
+   }
+  },
+  {
+   "after_tipping": {
+    "burn_over_all_issuance_first_decade": 0.06202372501801259,
+    "burn_over_tail_first_decade": 0.13947023302485986,
+    "from_surge_peak": {
+     "all": {
+      "change": -0.42976465372507755,
+      "price_usd_13_years_after": 0.04053779926858044,
+      "surge_peak_usd": 0.07108959403059578
+     },
+     "early": {
+      "change": -0.6043530151650729,
+      "price_usd_13_years_after": 0.04737096752525681,
+      "surge_peak_usd": 0.1197303893141535
+     },
+     "late": {
+      "change": -0.2967470894107902,
+      "price_usd_13_years_after": 0.031075375381589068,
+      "surge_peak_usd": 0.04418805086146467
+     },
+     "typical": {
+      "change": -0.5138570003905434,
+      "price_usd_13_years_after": 0.04916215723670296,
+      "surge_peak_usd": 0.10112694675475616
+     }
+    },
+    "net_supply_per_year": [
+     0.032101092080235594,
+     0.016213648367355518
+    ],
+    "paths": 119,
+    "price_per_year": [
+     -0.033763501192083066,
+     -0.00888843085051309
+    ],
+    "price_per_year_first_decade_p10_p90": [
+     -0.11933335459174307,
+     0.04571425868384535
+    ],
+    "share_of_paths_falling_first_decade": 0.680672268907563,
+    "years": [
+     3.0,
+     13.0,
+     23.0
+    ]
+   },
+   "attention": "none",
+   "case": "ceiling growth, no burn (the dashed comparison)",
+   "ceiling_growth": 0.01,
+   "price_usd": {
+    "20": 0.025351216003732108,
+    "40": 0.03212972731730299,
+    "60": 0.04103257636256277
+   },
+   "surge_peak_usd": 0.12611265061710572,
+   "tipping_calendar": {
+    "early": "2032",
+    "late": "2064",
+    "typical": "2038"
+   },
+   "trend": {
+    "burn_from_year": 40.0,
+    "burn_over_tail": 0.28134233660731833,
+    "from_year": 25.0,
+    "net_supply_per_year": 0.010950411778685248,
+    "price_per_year": [
+     -0.023371589341931013,
+     0.007314158794001864,
+     0.1608154202629325
+    ],
+    "to_year": 59.958932238193015
+   },
+   "users": {
+    "20": 828342945.30054,
+    "40": 1077710150.5950007,
+    "60": 1360468311.0699162
+   }
+  },
+  {
+   "after_tipping": {
+    "burn_over_all_issuance_first_decade": 1.0510322376979275,
+    "burn_over_tail_first_decade": 2.181901789242571,
+    "from_surge_peak": {
+     "all": {
+      "change": -0.1556898549783149,
+      "price_usd_13_years_after": 0.10047442030654066,
+      "surge_peak_usd": 0.11900179205351144
+     },
+     "early": {
+      "change": -0.2662692318269051,
+      "price_usd_13_years_after": 0.192954220118925,
+      "surge_peak_usd": 0.2629768690215333
+     },
+     "late": {
+      "change": -0.46009895926107414,
+      "price_usd_13_years_after": 0.04564650627201691,
+      "surge_peak_usd": 0.08454606090320486
+     },
+     "typical": {
+      "change": -0.4256166243618247,
+      "price_usd_13_years_after": 0.11213277830143,
+      "surge_peak_usd": 0.19522288258577047
+     }
+    },
+    "net_supply_per_year": [
+     -0.0027810450563666112,
+     -0.02298004279903438
+    ],
+    "paths": 121,
+    "price_per_year": [
+     0.009411694607578746,
+     0.03743282560753948
+    ],
+    "price_per_year_first_decade_p10_p90": [
+     -0.055405831304718586,
+     0.09370187361486507
+    ],
+    "share_of_paths_falling_first_decade": 0.4380165289256198,
+    "years": [
+     3.0,
+     13.0,
+     23.0
+    ]
+   },
+   "attention": "break-even with the tail at each path's tipping point (median $120 per user per year), growing 2% a year",
+   "case": "headline: ceiling growth + break-even at tipping",
+   "ceiling_growth": 0.01,
+   "price_usd": {
+    "20": 0.07174398433873219,
+    "40": 0.1716446345197355,
+    "60": 0.5182674241155544
+   },
+   "surge_peak_usd": 0.23733322644605337,
+   "tipping_calendar": {
+    "early": "2032",
+    "late": "2063",
+    "typical": "2037"
+   },
+   "trend": {
+    "burn_from_year": 40.0,
+    "burn_over_tail": 1.797622097856054,
+    "from_year": 25.0,
+    "net_supply_per_year": -0.028713974774184144,
+    "price_per_year": [
+     0.024364725988507138,
+     0.05360441488320154,
+     0.1854634720169773
+    ],
+    "to_year": 59.958932238193015
+   },
+   "users": {
+    "20": 867566434.0476778,
+    "40": 1096660234.355987,
+    "60": 1381633401.4342031
+   }
+  },
+  {
+   "after_tipping": {
+    "burn_over_all_issuance_first_decade": 1.1625558534613623,
+    "burn_over_tail_first_decade": 2.541390065437706,
+    "from_surge_peak": {
+     "all": {
+      "change": 0.002813113741112039,
+      "price_usd_13_years_after": 0.16405214011625807,
+      "surge_peak_usd": 0.1635919373892532
+     },
+     "early": {
+      "change": 0.0984481785763256,
+      "price_usd_13_years_after": 0.3673128542591507,
+      "surge_peak_usd": 0.33439251975929973
+     },
+     "late": {
+      "change": -0.5878919095277355,
+      "price_usd_13_years_after": 0.04121260536056692,
+      "surge_peak_usd": 0.1000043588402703
+     },
+     "typical": {
+      "change": -0.3264093817989909,
+      "price_usd_13_years_after": 0.1713191323081388,
+      "surge_peak_usd": 0.254337171093162
+     }
+    },
+    "net_supply_per_year": [
+     -0.016931638941312964,
+     -0.03279581736945479
+    ],
+    "paths": 121,
+    "price_per_year": [
+     0.031151696262362166,
+     0.04977957003260132
+    ],
+    "price_per_year_first_decade_p10_p90": [
+     -0.044647205154292935,
+     0.10354218864460903
+    ],
+    "share_of_paths_falling_first_decade": 0.2727272727272727,
+    "years": [
+     3.0,
+     13.0,
+     23.0
+    ]
+   },
+   "attention": "break-even with the tail and bootstrap at each path's tipping point (median $205 per user per year), growing 2% a year",
+   "case": "sensitivity: break-even against all issuance",
+   "ceiling_growth": 0.01,
+   "price_usd": {
+    "20": 0.106157926473688,
+    "40": 0.36245716383615845,
+    "60": 0.9717125246595424
+   },
+   "surge_peak_usd": 0.37175598676445337,
+   "tipping_calendar": {
+    "early": "2031",
+    "late": "2063",
+    "typical": "2037"
+   },
+   "trend": {
+    "burn_from_year": 40.0,
+    "burn_over_tail": 1.557043700632544,
+    "from_year": 25.0,
+    "net_supply_per_year": -0.02800338636088489,
+    "price_per_year": [
+     0.02996447090815837,
+     0.05589752972636691,
+     0.18583274098255972
+    ],
+    "to_year": 59.958932238193015
+   },
+   "users": {
+    "20": 885869047.0332978,
+    "40": 1104552609.119926,
+    "60": 1385789117.5112598
+   }
+  }
+ ],
  "draws": 96,
  "graphics": {
   "early": {
    "calendar": "2032",
    "paths": 26,
-   "tipping_year": 5.3
+   "tipping_year": 5.2
   },
   "late": {
-   "calendar": "2062",
+   "calendar": "2063",
    "paths": 27,
-   "tipping_year": 36.0
+   "tipping_year": 36.5
   },
   "typical": {
-   "calendar": "2038",
+   "calendar": "2037",
    "paths": 27,
-   "tipping_year": 11.1
+   "tipping_year": 11.0
   }
  },
  "graphics_no_burn": {
@@ -40,14 +685,14 @@
    "tipping_year": 5.3
   },
   "late": {
-   "calendar": "2063",
+   "calendar": "2064",
    "paths": 27,
-   "tipping_year": 36.4
+   "tipping_year": 37.1
   },
   "typical": {
    "calendar": "2038",
    "paths": 27,
-   "tipping_year": 11.1
+   "tipping_year": 11.2
   }
  },
  "timing": {
@@ -515,32 +1160,6 @@
     42.3
    ]
   }
- },
- "trend": {
-  "attention_burn_share_of_value_per_year": 0.011521902524413048,
-  "burn_from_year": 40.0,
-  "burn_over_tail": 1.3697108905520943,
-  "from_year": 25.0,
-  "net_supply_per_year": 0.0036934966646729383,
-  "price_per_year": [
-   -0.021583390952063554,
-   0.0115230375032039,
-   0.1613169506188252
-  ],
-  "to_year": 59.958932238193015
- },
- "trend_no_burn": {
-  "attention_burn_share_of_value_per_year": 0.0,
-  "burn_from_year": 40.0,
-  "burn_over_tail": 0.28222494844016266,
-  "from_year": 25.0,
-  "net_supply_per_year": 0.010871077732083364,
-  "price_per_year": [
-   -0.03350671141505164,
-   -0.002989734709001017,
-   0.16334056785864742
-  ],
-  "to_year": 59.958932238193015
  },
  "years": 60.0
 }

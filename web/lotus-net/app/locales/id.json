@@ -98,7 +98,11 @@
     "community": "Komunitas",
     "updates": "Pembaruan",
     "legacy": "Warisan",
-    "ecosystem": "Ekosistem"
+    "ecosystem": "Ekosistem",
+    "faq": "FAQ",
+    "support": "Dukung",
+    "socialLinks": "Sosial & Dukungan",
+    "supportPatreon": "Dukung di Patreon"
   },
   "language": {
     "label": "Bahasa",
@@ -106,12 +110,13 @@
   },
   "home": {
     "pageTitle": "Beranda",
-    "metaTitle": "Lotus · Uang adalah apa yang kita buat sendiri.",
+    "metaTitle": "Lotus (XPI) · Uang adalah apa yang kita buat sendiri.",
     "metaDescription": "Uang tunai digital yang Anda pegang sendiri—instan, aman diklik, mustahil mengalami inflasi diam-diam, dan dimulai dengan membagikannya secara gratis.",
     "hero": {
+      "eyebrow": "Uang yang sehat untuk semua orang di Bumi",
       "headingPrefix": "Uang adalah apa yang ",
       "headingEmphasis": "kita buat sendiri.",
-      "promise": "Uang tunai digital yang Anda pegang sendiri—instan, aman diklik, mustahil mengalami inflasi diam-diam, dan dimulai dengan membagikannya secara gratis.",
+      "promise": "Uang yang rusak diam-diam memajaki setiap jam kerja manusia. Lotus (XPI) adalah uang tunai digital terbuka yang dibangun dari prinsip dasar untuk menggantikannya—instan, mustahil diinflasi diam-diam, aman ditandatangani, dan dimulai dengan membagikannya secara cuma-cuma.",
       "ctaWallet": "Buka Vase Web",
       "ctaWhy": "Mengapa Lotus?",
       "ctaDevelopers": "Untuk Pengembang"
@@ -195,7 +200,7 @@
       "try": {
         "eyebrow": "Mulai dalam 30 detik",
         "title": "Kirim pembayaran pertama Anda",
-        "body": "Buka Vase Web di peramban mana saja, klaim XPI uji gratis, lalu kirim pembayaran ke teman atau saksikan penyelesaiannya secara on-chain—tanpa pemasangan dan tanpa pendaftaran.",
+        "body": "Buka Vase Web di browser mana saja tanpa instalasi dan tanpa pendaftaran. Untuk mendapatkan XPI uji, minta hadiah pertama dari teman atau daftar akun Citizens gratis untuk menambang—lalu lihat pembayaran selesai dalam hitungan detik.",
         "ctaStart": "Mulai",
         "ctaJoin": "Gabung Lotusia",
         "ctaClaim": "Klaim XPI uji",
@@ -218,15 +223,15 @@
     }
   },
   "whyLotus": {
-    "pageTitle": "Mengapa Lotus",
-    "metaDescription": "Uang yang benar-benar bisa dipilih orang: instan, aman diklik, mustahil mengalami inflasi diam-diam, dan dimulai dengan membagikannya secara gratis.",
+    "pageTitle": "Mengapa Lotus (XPI)",
+    "metaDescription": "Mengapa Lotus (XPI) adalah mata uang kripto Proof-of-Work dan uang tunai digital yang benar-benar bisa dipilih orang: instan, aman diklik, mustahil diinflasi diam-diam, dan dimulai dengan berbagi.",
     "status": "Testnet publik · XPI uji tidak memiliki nilai tunai",
     "heading": "Mengapa Lotus?",
     "lead1": "Uang adalah sistem operasi kerja sama manusia—dan hampir tidak ada seorang pun yang bisa memilih aturan uang yang mereka perjuangkan. Uang tradisional diam-diam menyusut di kantong Anda sementara pihak lain mengendalikan mesin cetaknya. Sebagian besar kripto menjanjikan jalan keluar, lalu berubah menjadi kasino lambat penuh penipuan di mana satu klik keliru bisa menguras tabungan Anda.",
     "lead2Strong": "Lotus (XPI)",
     "lead2After": " adalah uang tunai digital yang dibangun dari prinsip dasar untuk seluruh dunia: cukup cepat untuk pembayaran sehari-hari, cukup jujur sehingga tidak ada yang mengendalikan penerbitan, cukup aman sehingga dompet Anda memberi tahu kebenaran persisnya sebelum Anda menandatangani—dan dimulai dengan membagikannya secara gratis.",
     "cta": {
-      "tryVase": "Coba Vase Web (XPI uji gratis)",
+      "tryVase": "Buka Vase Web ↗",
       "whyNotBitcoin": "Mengapa bukan Bitcoin?",
       "compareChains": "Bandingkan chain",
       "history": "Baca kisah dari Bitcoin ke Lotus"
@@ -290,11 +295,26 @@
     "issuance": {
       "heading": "Dari mana koin baru berasal?",
       "body": "Alih-alih pemangkasan separuh yang mendadak setiap empat tahun seperti Bitcoin, Lotus memisahkan distribusi awal dari keamanan penambang jangka panjang. Cadangan sebesar 42 triliun XPI dibagikan kepada peserta awal mengikuti kurva yang mulus, separuhnya dalam waktu sekitar sebelas tahun. Imbalan kedua yang bertahan lama, sebesar 2.400.000 XPI per blok, membayar keamanan: imbalan ini naik dan turun seiring kerja penambangan bergerak terhadap rata-rata dua tahunnya sendiri, sehingga lompatan efisiensi cip tidak dapat menaikkan penerbitan untuk selamanya. Sebagian dari setiap biaya transaksi dibakar secara permanen. Tidak ada rumus yang dapat membaca harga kebutuhan pokok secara langsung, tetapi setiap node menghitung penerbitan dan pembakaran yang sama dari chain itu sendiri."
+    },
+    "midCta": {
+      "heading": "Rasakan dalam 30 detik",
+      "bodyBefore": "Membaca tentang uang yang lebih baik saja tidak cukup. Buka ",
+      "bodyStrong": "Vase Web",
+      "bodyAfter": " di browser mana saja tanpa instalasi dan tanpa pendaftaran. Untuk mendapatkan XPI uji, minta hadiah pertama dari teman atau daftar akun Citizens gratis untuk menambang—lalu lihat penyelesaiannya di Explorer.",
+      "openVase": "Buka Vase Web ↗",
+      "getStarted": "Panduan mulai"
+    },
+    "closingCta": {
+      "heading": "Jangan hanya percaya kata kami—coba sendiri dalam 30 detik",
+      "body": "Buka Vase Web di browser Anda tanpa instalasi dan tanpa pendaftaran, verifikasi setiap keluaran dan biaya sebelum menandatangani, atau baca spesifikasi protokol lengkapnya.",
+      "openVase": "Buka Vase Web ↗",
+      "getStarted": "Panduan mulai",
+      "readSpecs": "Baca spesifikasi"
     }
   },
   "downloads": {
-    "pageTitle": "Unduhan",
-    "metaDescription": "Unduh node testnet Lotus untuk Linux x86-64, Kompiler Lotus, Dompet Vase Web, dan vektor uji protokol—atau bangun dari kode sumber di macOS dan ARM64.",
+    "pageTitle": "Unduh Node & Alat Lotus (XPI)",
+    "metaDescription": "Unduh node testnet mata uang kripto Lotus (XPI) untuk Linux x86-64, Lotus Compiler, Vase Web Wallet, dan vektor uji protokol—atau bangun dari kode sumber di macOS dan ARM64.",
     "heading": "Unduhan",
     "lead": "Jalankan node testnet Lotus, kompilasi kontrak pintar, buka Vase Web, atau verifikasi implementasi Anda terhadap vektor uji protokol yang dipublikasikan.",
     "node": {
@@ -404,7 +424,35 @@
       "ctaLearn": "Lihat cara pembayaran diselesaikan"
     },
     "faq": {
+      "pageTitle": "Pertanyaan yang Sering Diajukan",
+      "metaDescription": "Jawaban atas pertanyaan umum tentang Lotus (XPI), dompet, testnet, ketahanan kuantum, kebijakan moneter, dan Lotus Legacy.",
+      "eyebrow": "Jawaban",
       "heading": "Pertanyaan yang sering diajukan",
+      "lead": "Jawaban lugas tentang menggunakan Lotus, mencoba testnet publik, ketahanan kuantum, dan cara kerja protokolnya.",
+      "whatIsLotus": {
+        "question": "Apa itu Lotus (XPI)?",
+        "body": "Lotus (XPI) adalah jaringan uang tunai digital peer-to-peer berbasis Proof-of-Work yang dibangun untuk pembayaran sehari-hari, token asli, dan kontrak pintar yang aman. Transaksi mencapai finalitas di bawah satu detik melalui Snowstorm, penerbitan diatur oleh tingkat kesulitan penambangan bukan komite pusat, dan dompet Anda memverifikasi setiap aturan pengeluaran sebelum Anda menandatangani."
+      },
+      "vsBitcoin": {
+        "question": "Apa perbedaan Lotus dengan Bitcoin?",
+        "body": "Lotus mempertahankan fondasi Proof-of-Work UTXO milik Bitcoin sambil mengatasi batasannya dalam pembayaran, anggaran keamanan, dan pemrograman: finalitas Snowstorm di bawah satu detik alih-alih menunggu 10 menit, penerbitan adaptif berbasis kesulitan alih-alih pemotongan halving mendadak, token UTXO asli, serta kontrak pintar MAST yang dapat dikomposisikan dengan biaya unit komputasi deterministik."
+      },
+      "howToGetXpi": {
+        "question": "Bagaimana cara mendapatkan atau menambang XPI?",
+        "body": "Di testnet publik, Anda dapat menerima hadiah test XPI pertama dari teman di Vase Web, atau mendaftar akun Citizens gratis untuk menambang test XPI langsung di browser Anda. Pengembang dan operator node juga dapat menjalankan node Lotus sumber terbuka dari halaman Unduhan."
+      },
+      "whichWallet": {
+        "question": "Dompet apa yang sebaiknya saya gunakan untuk Lotus (XPI)?",
+        "body": "Vase Web berjalan langsung di browser modern mana pun tanpa instalasi dan menyimpan kunci Anda di perangkat sendiri. Vase Mobile (iOS dan Android) serta Rapture (desktop dan web) sedang dikembangkan secara aktif—lihat halaman Dompet untuk status terbaru."
+      },
+      "cashOut": {
+        "question": "Bisakah saya menukar Lotus menjadi uang tunai?",
+        "body": "Testnet publik digunakan untuk mencoba dompet, pembayaran, dan aplikasi—tidak ada penukaran tunai untuk XPI uji. Saat bertransaksi barang atau jasa nyata dengan tetangga, sepakati sejak awal bagian mana yang dibayar dengan Lotus dan bagian mana yang memerlukan mata uang lokal untuk bahan atau suku cadang."
+      },
+      "lotusLegacy": {
+        "question": "Bagaimana jika saya sudah memiliki XPI di Lotus Legacy?",
+        "body": "Semua XPI yang sudah Anda miliki di Lotus Legacy tetap berada di jaringan tersebut. Testnet Lotus saat ini menjalankan buku besar independennya sendiri, jadi selalu pastikan kedua dompet berada di jaringan yang sama sebelum membagikan alamat penerima."
+      },
       "quantum": {
         "question": "Apakah Lotus tahan terhadap komputer kuantum?",
         "lead": "Ya untuk koin yang tidak digerakkan, dan desainnya memberi ruang untuk menambahkan tanda tangan tahan kuantum tanpa hard fork.",
@@ -424,6 +472,30 @@
           "label": "Opcode cadangan.",
           "body": "Ada 30 opcode satu byte dan 256 opcode dua byte yang belum dialokasikan, sehingga pemeriksaan tanda tangan baru dapat diaktifkan lewat soft fork."
         }
+      },
+      "monetaryPolicy": {
+        "question": "Bagaimana Lotus mengatur suplai tanpa tebing halving tetap?",
+        "body": "Lotus menambatkan penerbitan langsung pada tingkat kesulitan Proof-of-Work yang dapat diverifikasi (kurva awal yang melandai ditambah imbalan ekor adaptif berbasis akar kuadrat kerja) dan membakar sebagian dari setiap biaya transaksi. Tidak ada komite moneter dan tidak ada pemotongan halving 50% mendadak yang melemahkan keamanan jaringan.",
+        "links": "{whyLotus} atau {rapture}.",
+        "whyLotusLink": "Baca Mengapa Lotus",
+        "raptureLink": "jelajahi kurva Economic Rapture"
+      },
+      "tryWithSomeone": {
+        "question": "Bagaimana cara memulai lingkaran lokal bersama orang yang saya kenal?",
+        "body": "Mulailah dari pembayaran yang sudah biasa kalian lakukan bersama—misalnya tetangga memperbaiki sepeda Anda atau berbagi hasil panen segar. Tanyakan apakah mereka mau menerima Lotus dan untuk apa mereka bisa membelanjakannya berikutnya. {gameplanLink} untuk cara praktis membangun lingkaran perdagangan lokal.",
+        "gameplanLink": "Baca Rencana Aksi Lotus"
+      },
+      "communityHelp": {
+        "question": "Di mana saya bisa bertemu orang lain atau mengikuti perkembangan?",
+        "body": "{communityLink} untuk terhubung dengan kontributor dan penguji lain, atau {updatesLink} untuk catatan rilis terbaru.",
+        "communityLink": "Kunjungi komunitas Lotus",
+        "updatesLink": "baca Pembaruan Lotus"
+      },
+      "cta": {
+        "heading": "Siap mencoba Lotus dalam 30 detik?",
+        "body": "Buka Vase Web di browser mana saja tanpa instalasi dan tanpa pendaftaran. Untuk mendapatkan XPI uji, minta hadiah pertama dari teman atau daftar akun Citizens gratis untuk menambang—lalu lihat pembayaran selesai dalam hitungan detik.",
+        "primary": "Mulai sekarang",
+        "secondary": "Mengapa Lotus"
       }
     }
   },
@@ -447,10 +519,10 @@
     "sub": "Lingkaran orang yang saling membayar dengan Lotus tumbuh perlahan, lalu sekaligus.",
     "open": "Lihat layar penuh",
     "highlight": {
-      "free": "Lotus pada dasarnya masih gratis.",
-      "act": "Dapatkan lebih awal. Ajak sebanyak mungkin orang.",
-      "body": "Berdasarkan data yang kami miliki, orang yang datang sebelum titik balik menerima sebagian besar suplai, dan setiap orang yang Anda ajak bergabung mendekatkan titik itu.",
-      "disclaimer": "Ini adalah simulasi. Ini bukan nasihat keuangan."
+      "free": "Setiap jaringan moneter dimulai dari nol—",
+      "act": "dan berbalik seketika saat cukup banyak tetangga menerimanya.",
+      "body": "Di Lotus, tidak ada premine modal ventura dan tidak ada bank sentral: komunitas paling awal yang membangun lingkaran perdagangan nyata mendistribusikan pasokan sebelum titik balik.",
+      "disclaimer": "Model ilustratif — simulasi terbaru sedang berlangsung. Bukan nasihat keuangan."
     },
     "units": {
       "cents": "{n}¢",
@@ -460,16 +532,17 @@
     "stats": {
       "reserve": "XPI untuk peserta awal. Separuhnya dibayarkan dalam sebelas tahun pertama.",
       "window": "saat titik balik paling sering terjadi dalam simulasi.",
-      "before": "nilai satu XPI sebelum satu juta orang pertama.",
-      "after": "harga simulasi empat puluh tahun setelah peluncuran, dengan belanja atensi yang membakar XPI."
+      "before": "nilai satu XPI ketika satu juta orang pertama telah bergabung.",
+      "after": "harga simulasi empat puluh tahun setelah peluncuran, dengan asumsi yang dinyatakan."
     },
     "adoption": {
       "title": "Perlahan, lalu sekaligus",
       "early": "Awal (titik balik {year})",
       "typical": "Tipikal (titik balik {year})",
       "late": "Lambat (titik balik {year})",
-      "note": "Orang yang dapat Anda bayar atau yang dapat membayar Anda. Titik: titik balik.",
-      "alt": "Diagram garis jumlah orang yang menggunakan Lotus dalam tiga skenario simulasi. Setiap garis bertahan di dekat nol selama bertahun-tahun, lalu dalam beberapa tahun naik ke sekitar {users} orang. Titik balik jatuh pada {early}, {typical}, atau {late}."
+      "ceiling": "Orang yang bisa memakai Lotus",
+      "note": "Orang yang bisa Anda bayar atau yang bisa membayar Anda. Titik: titik balik. Garis putus-putus: orang yang bisa memakai Lotus, diasumsikan tumbuh {growth} per tahun dari {start} saat peluncuran.",
+      "alt": "Diagram garis jumlah orang yang memakai Lotus dalam tiga skenario simulasi. Setiap garis berada di dekat nol selama bertahun-tahun, menanjak dalam beberapa tahun, lalu tumbuh bersama jumlah orang yang bisa memakai Lotus, hingga sekitar {users} orang. Titik balik jatuh pada {early}, {typical}, atau {late}."
     },
     "price": {
       "title": "Nilai satu XPI di sepanjang jalan",
@@ -495,8 +568,16 @@
         "title": "Tempat harga menetap",
         "body": "Nilai dolar yang dibakar dalam setahun sama dengan nilai dolar yang diterbitkan. Pemegang tidak terdilusi, dan sejak itu harga hanya naik secepat pertumbuhan belanja atensi."
       },
-      "assumption": "Asumsinya: pada {year}, setiap orang membelanjakan sekitar {usd} per tahun untuk atensi, naik dari sekitar {start} saat peluncuran dan tumbuh {growth} per tahun di atas inflasi. {usd} adalah titik impas pada simulasi tanpa pembakaran: imbalan ekor setahun, sekitar {tail} XPI seharga {price} per XPI, dibagi di antara {users} orang.",
-      "result": "Dengan asumsi itu, harga simulasi naik dengan median {burn} per tahun dari {from} hingga {to}. Tanpa belanja atensi, harga turun {none} per tahun. Keseimbangan ini mengarahkan tren jangka panjang; ia tidak menghapus naik-turunnya harga.",
+      "assumption": "Tiga asumsi mendasari jalur-jalur ini. Pada titik balik setiap jalur simulasi, setiap orang membelanjakan cukup banyak untuk atensi sehingga membakar koin sebanyak yang diterbitkan imbalan ekor (imbalan awal masih dibayarkan di luar itu): median {usd} per tahun, dari sekitar {late} pada jalur lambat hingga {early} pada jalur cepat. Belanja itu tumbuh {growth} per tahun di atas inflasi, sejak peluncuran. Dan {start} orang yang bisa memakai Lotus saat peluncuran bertambah {ceilingGrowth} per tahun.",
+      "size": "Per orang per tahun, median belanja itu {y20} dua puluh tahun setelah peluncuran, {y40} pada tahun keempat puluh, dan {y60} pada tahun keenam puluh. Pada tahun keempat puluh, belanja itu membakar sekitar {share} dari nilai pasar seluruh XPI setiap tahun.",
+      "after": {
+        "title": "Setelah titik balik",
+        "with": "Dengan belanja atensi",
+        "without": "Tanpa belanja atensi",
+        "note": "Sen AS per XPI dalam {years} tahun setelah titik balik setiap jalur: median semua jalur simulasi yang mencapai titik balik, dengan separuh tengah diarsir. Angka di ujung setiap garis adalah nilai terakhirnya.",
+        "alt": "Diagram garis median harga simulasi dalam {years} tahun setelah titik balik. Dengan belanja atensi, harga memuncak di dekat {peak} saat lonjakan, berada di dekat {mid} tiga belas tahun kemudian, dan berakhir di dekat {end}. Tanpa belanja atensi, harga berakhir di dekat {none}."
+      },
+      "result": "Dengan asumsi-asumsi ini, median harga simulasi naik {first} per tahun dari tiga hingga tiga belas tahun setelah titik balik, dan {second} per tahun dalam sepuluh tahun berikutnya. Tanpa belanja atensi, harga turun {noneFirst} dan {noneSecond} per tahun. Lonjakan tetap kebablasan: tiga belas tahun setelah titik balik, harga kelompok tipikal {pullback} di bawah puncaknya, dan {share} jalur turun sepanjang dekade pertama itu.",
       "caveat": "Ini simulasi dengan asumsi yang dinyatakan, bukan prakiraan."
     },
     "issuance": {
@@ -578,6 +659,42 @@
       "enterFullscreen": "Masuk layar penuh",
       "exitFullscreen": "Keluar dari layar penuh",
       "paper": "Baca makalah di balik diagram ini"
+    }
+  },
+  "wallets": {
+    "pageTitle": "Dompet Lotus (XPI)",
+    "metaDescription": "Gunakan Vase Web langsung di peramban untuk mengirim dan menerima uang tunai digital Lotus (XPI), atau ikuti pengembangan dompet kripto Vase Mobile dan Rapture.",
+    "status": "Testnet publik · XPI uji tidak memiliki nilai tunai",
+    "heading": "Dompet Lotus",
+    "lead": "Dompet Anda menyimpan kunci Anda sendiri dan memverifikasi setiap aturan pengeluaran, keluaran, dan biaya maksimum sebelum Anda menekan Kirim—tanpa kustodian, tanpa persetujuan buta.",
+    "vase": {
+      "eyebrow": "Direkomendasikan · Tanpa instalasi · Berfungsi seperti aplikasi",
+      "heading": "Gunakan Vase Web sekarang",
+      "bodyTestXpi": "Vase Web adalah dompet browser resmi untuk Lotus. Berjalan langsung di browser desktop atau ponsel modern mana saja tanpa perlu mengunduh atau sideload—buka, cadangkan kode pemulihan Anda, lalu kirim atau terima XPI uji dalam hitungan detik.",
+      "bodyTestnet": "Vase Web adalah dompet browser resmi untuk Lotus. Berjalan langsung di browser desktop atau ponsel modern mana saja tanpa perlu mengunduh atau sideload—buka, cadangkan kode pemulihan Anda, lalu kirim atau terima di testnet publik Lotus.",
+      "ctaOpen": "Buka Vase Web ↗",
+      "ctaGetXpi": "Dapatkan XPI uji",
+      "ctaRecorded": "Ikuti pembayaran terekam",
+      "pwaTitle": "Ingin ikon aplikasi di ponsel atau desktop Anda?",
+      "pwaBody": "Buka Vase Web lalu pilih {addToHome} (menu Bagikan Safari iOS atau menu Chrome Android) atau {installApp} di bilah alamat browser desktop Anda. Kunci Anda tetap tersimpan secara lokal di perangkat Anda.",
+      "pwaAddToHome": "Tambahkan ke Layar Utama",
+      "pwaInstallApp": "Instal aplikasi",
+      "previewCloud": "Buka pratinjau cloud Vase Web",
+      "previewLocal": "Buka pratinjau lokal Vase Web"
+    },
+    "otherLabel": "Dompet tambahan dalam pengembangan",
+    "mobile": {
+      "badge": "Dalam pengembangan aktif",
+      "heading": "Vase Mobile (iOS & Android)",
+      "body": "Dompet seluler asli Lotus sedang dibangun dengan Dart dan Flutter untuk iOS dan Android, menghadirkan pengelolaan kunci mandiri dan verifikasi transaksi yang sama ke perangkat keras ponsel menjelang rilis di App Store dan Google Play.",
+      "link": "Ikuti perkembangan di GitHub →"
+    },
+    "rapture": {
+      "badge": "Obrolan, forum & pembayaran",
+      "heading": "Rapture",
+      "body": "Pesan terenkripsi pribadi, forum komunitas, dan pembayaran Lotus bawaan—menggunakan prangko kecil di rantai untuk menjaga percakapan bebas spam tanpa moderator terpusat.",
+      "explore": "Jelajahi Rapture",
+      "visit": "Kunjungi Rapture.im"
     }
   }
 }

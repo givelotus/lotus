@@ -4,9 +4,9 @@ import data from "../data/economic-rapture.json"
 
 // The economic-rapture infographic. Every figure comes from the monetary simulation
 // (scripts/economic-rapture-data.mjs); nothing here is a forecast, and the disclaimer
-// stays beside the highlight wherever the component is used. The price paths assume
-// attention spending burned in XPI (data.attentionBurn); the dashed lines are the same
-// paths without it.
+// stays beside the highlight wherever the component is used. The paths rest on the
+// assumptions in data.assumptions (attention spending burned in XPI, a growing reachable
+// population); the dashed price lines are the same paths with no attention spending.
 const props = defineProps({
   // Inside an article the figure links to its own full-viewport page.
   embedded: { type: Boolean, default: false },
@@ -54,22 +54,49 @@ const milestones = data.milestones
 const stats = computed(() => [
   { value: compactLong(data.reserve), label: k("stats.reserve") },
   { value: `${tipYears.early}–${year(typical.tip + 2)}`, label: k("stats.window") },
-  { value: t("raptureInfographic.units.under", { value: cents(0.0001) }), label: k("stats.before") },
+  { value: t("raptureInfographic.units.about", { value: cents(milestones.million.price) }), label: k("stats.before") },
   { value: t("raptureInfographic.units.about", { value: cents(milestones.year40Price) }), label: k("stats.after") },
 ])
 
-const burn = data.attentionBurn
+const assumed = data.assumptions
+const after = data.afterTipping
+const reachable = year => assumed.reachableAtLaunch * Math.exp(assumed.reachableGrowth * (year - data.launch))
 const balance = computed(() => ({
   steps: ["high", "low", "level"].map(name => ({ name, title: k(`balance.${name}.title`), body: k(`balance.${name}.body`) })),
   assumption: t("raptureInfographic.balance.assumption", {
-    usd: dollars(burn.usdAtMaturity), year: year(burn.maturityYear), start: dollars(burn.usdAtLaunch),
-    growth: percent(100 * burn.growth), tail: compactLong(burn.breakEven.tailXpiPerYear),
-    price: cents(burn.breakEven.price), users: compactLong(burn.breakEven.users),
+    usd: dollars(assumed.attentionUsdAtTipping.median), early: dollars(assumed.attentionUsdAtTipping.early),
+    late: dollars(assumed.attentionUsdAtTipping.late), growth: percent(100 * assumed.attentionGrowth),
+    start: compactLong(assumed.reachableAtLaunch), ceilingGrowth: percent(100 * assumed.reachableGrowth),
+  }),
+  size: t("raptureInfographic.balance.size", {
+    y20: dollars(assumed.attentionUsdAtYear[20]), y40: dollars(assumed.attentionUsdAtYear[40]),
+    y60: dollars(assumed.attentionUsdAtYear[60]), share: percent(100 * assumed.attentionShareOfValueAtYear40),
   }),
   result: t("raptureInfographic.balance.result", {
-    burn: rate(data.trend.pricePerYear), none: rate(data.trend.pricePerYearNoBurn),
-    from: year(data.trend.from), to: year(data.trend.to),
+    first: rate(after.pricePerYear[0]), second: rate(after.pricePerYear[1]),
+    noneFirst: rate(after.pricePerYearNoBurn[0]), noneSecond: rate(after.pricePerYearNoBurn[1]),
+    pullback: percent(-100 * after.typicalFromSurgePeak), share: percent(100 * after.shareFalling),
   }),
+  // Price from each path's tipping point on: all paths that tip, with and without attention spending.
+  chart: {
+    title: k("balance.after.title"),
+    note: t("raptureInfographic.balance.after.note", { years: number().format(Math.round(after.t.at(-1))) }),
+    label: t("raptureInfographic.balance.after.alt", {
+      years: number().format(Math.round(after.t.at(-1))), peak: cents(after.surgePeak), mid: cents(after.decadeLater),
+      end: cents(after.median.at(-1)), none: cents(after.noBurn.at(-1)),
+    }),
+    legend: [
+      { color: COLORS.purple, text: k("balance.after.with") },
+      { dashed: true, color: "#6a6170", text: k("balance.after.without") },
+    ],
+    x: { min: 0, max: after.t.at(-1), ticks: [0, 5, 10, 15, 20].map(v => ({ v, label: number().format(v) })), narrowEvery: 1 },
+    y: { min: 0, max: 0.5, ticks: [0, 0.1, 0.2, 0.3, 0.4, 0.5].map(v => ({ v, label: v ? cents(v) : "0" })) },
+    areas: [{ x: after.t, low: after.low, high: after.high, color: COLORS.purple, opacity: 0.12 }],
+    series: [
+      { x: after.t, y: after.noBurn, color: "#6a6170", width: 2, dash: "6 5", end: cents(after.noBurn.at(-1)) },
+      { x: after.t, y: after.median, color: COLORS.purple, width: 3, end: cents(after.median.at(-1)) },
+    ],
+  },
 }))
 
 const bootstrap = (() => {
@@ -88,19 +115,27 @@ const charts = computed(() => [
   {
     id: "adoption",
     title: k("adoption.title"),
-    note: k("adoption.note"),
+    note: t("raptureInfographic.adoption.note", {
+      growth: percent(100 * assumed.reachableGrowth), start: compactLong(assumed.reachableAtLaunch),
+    }),
     label: t("raptureInfographic.adoption.alt", {
       users: compactLong(Number(typical.users.median.at(-1).toPrecision(2))),
       early: tipYears.early, typical: tipYears.typical, late: tipYears.late,
     }),
-    legend: ORDER.map(name => ({ color: COLORS[name], text: t(`raptureInfographic.adoption.${name}`, { year: tipYears[name] }) })),
+    legend: [
+      ...ORDER.map(name => ({ color: COLORS[name], text: t(`raptureInfographic.adoption.${name}`, { year: tipYears[name] }) })),
+      { dashed: true, color: "#6a6170", text: k("adoption.ceiling") },
+    ],
     x: xAxis,
-    y: { min: 0, max: 1e9, ticks: [0, 2.5e8, 5e8, 7.5e8, 1e9].map(v => ({ v, label: compactShort(v) })) },
+    y: { min: 0, max: 2e9, ticks: [0, 5e8, 1e9, 1.5e9, 2e9].map(v => ({ v, label: compactShort(v) })) },
     areas: ORDER.map(name => ({ x: curves[name].t, low: curves[name].users.low, high: curves[name].users.high, color: COLORS[name] })),
-    series: ORDER.map(name => ({
-      x: curves[name].t, y: curves[name].users.median, color: COLORS[name],
-      mark: { x: curves[name].tip, label: tipYears[name], side: name === "late" ? "left" : "right" },
-    })),
+    series: [
+      { x: typical.t, y: typical.t.map(reachable), color: "#6a6170", width: 1.6, dash: "5 4" },
+      ...ORDER.map(name => ({
+        x: curves[name].t, y: curves[name].users.median, color: COLORS[name],
+        mark: { x: curves[name].tip, label: tipYears[name], side: name === "late" ? "left" : "right" },
+      })),
+    ],
   },
   {
     id: "price",
@@ -116,8 +151,8 @@ const charts = computed(() => [
     ],
     x: xAxis,
     y: {
-      min: 1e-6, max: 1, log: true,
-      ticks: [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1].map(v => ({ v, label: cents(v, true) })),
+      min: 1e-6, max: 10, log: true,
+      ticks: [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1, 10].map(v => ({ v, label: cents(v, true) })),
     },
     series: [
       ...ORDER.map(name => ({ x: curves[name].t, y: curves[name].priceNoBurn, color: COLORS[name], width: 1.6, dash: "5 4" })),
@@ -300,6 +335,17 @@ const phases = computed(() => [
             </li>
           </ol>
           <p class="ri-balance-note">{{ balance.assumption }}</p>
+          <p class="ri-balance-note">{{ balance.size }}</p>
+          <figure class="ri-balance-chart">
+            <component :is="phaseTag" class="ri-balance-chart-title">{{ balance.chart.title }}</component>
+            <ul class="ri-legend">
+              <li v-for="item in balance.chart.legend" :key="item.text">
+                <i :class="{ dashed: item.dashed }" :style="{ color: item.color }" aria-hidden="true"></i>{{ item.text }}
+              </li>
+            </ul>
+            <RaptureChart :label="balance.chart.label" :x="balance.chart.x" :y="balance.chart.y" :areas="balance.chart.areas" :series="balance.chart.series" />
+            <figcaption>{{ balance.chart.note }}</figcaption>
+          </figure>
           <p class="ri-balance-note">{{ balance.result }} <strong>{{ k("balance.caveat") }}</strong></p>
         </section>
 
@@ -407,7 +453,8 @@ const phases = computed(() => [
   text-transform: uppercase;
 }
 
-.ri-open {
+/* Rendered only when embedded (e.g., on /why-lotus/). */
+.ri-embedded .ri-open {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -420,7 +467,7 @@ const phases = computed(() => [
   font-weight: 800;
   text-decoration: none;
 }
-.ri-open svg {
+.ri-embedded .ri-open svg {
   width: 1.05rem;
   height: 1.05rem;
   fill: none;
@@ -430,23 +477,23 @@ const phases = computed(() => [
   stroke-linejoin: round;
 }
 /* The whole embedded figure is the link's hit area. */
-.ri-open::after {
+.ri-embedded .ri-open::after {
   content: "";
   position: absolute;
   inset: -0.6rem;
   border-radius: 1.2rem;
 }
-.ri-open:hover::after {
+.ri-embedded .ri-open:hover::after {
   box-shadow: 0 0 0 2px #c9a8d6;
 }
-.ri-open:hover {
+.ri-embedded .ri-open:hover {
   background: var(--purple);
   color: #fff;
 }
-.ri-open:focus-visible {
+.ri-embedded .ri-open:focus-visible {
   outline: none;
 }
-.ri-open:focus-visible::after {
+.ri-embedded .ri-open:focus-visible::after {
   outline: 3px solid #1768a1;
   outline-offset: 2px;
 }
@@ -597,6 +644,24 @@ const phases = computed(() => [
 .ri-balance-note strong {
   color: var(--ink);
 }
+.ri .ri-balance-chart {
+  max-width: 44rem;
+  margin: 0.9rem auto 0.3rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--ri-line);
+  border-radius: 0.8rem;
+  background: #fff;
+}
+.ri .ri-balance-chart-title {
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+  line-height: 1.2;
+}
+.ri-balance-chart figcaption {
+  margin-top: 0.4rem;
+  color: var(--ri-soft);
+  font-size: 0.86rem;
+}
 
 /* The loop: a plain numbered list on small screens, a ring where there is room. */
 .ri-loop {
@@ -729,8 +794,10 @@ const phases = computed(() => [
   letter-spacing: -0.015em;
 }
 .ri-phase-when {
+  display: inline-block;
   color: var(--ri-soft);
   font-size: 0.88rem;
+  white-space: nowrap;
 }
 .ri .ri-phases ul {
   margin-top: 0.4rem;
@@ -782,6 +849,15 @@ const phases = computed(() => [
     gap: 1.3rem;
     min-width: 0;
   }
+  .ri-col:first-child {
+    position: sticky;
+    top: 1rem;
+    max-block-size: calc(100vh - 2rem);
+    max-block-size: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-inline-end: 0.25rem;
+  }
   .ri .ri-title {
     font-size: clamp(2.6rem, 4.1cqi, 4.6rem);
   }
@@ -793,6 +869,12 @@ const phases = computed(() => [
   }
   .ri .ri-phases {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ri-phases > li {
+    padding: 0.85rem 0.85rem 0.95rem;
+  }
+  .ri-phase-when {
+    font-size: 0.84rem;
   }
 }
 </style>
