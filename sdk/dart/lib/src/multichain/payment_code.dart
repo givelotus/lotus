@@ -341,23 +341,35 @@ LotusPaymentCodeTarget? recoverLotusPaymentCodeNotification(
     );
   }
   _validatePaymentCodeKeys(keys);
-  final shared = curve.ecdh(keys.scanSecret, ephemeralXOnly);
-  final expected = lotusPaymentCodeRecognitionTag(binding, shared);
-  if (!_equal(expected, recognitionTag)) return null;
-  final destination = curve.tweakAddPrivateKey(
-    keys.spendSecret,
-    _tweak(binding, shared),
-  );
-  final publicX = _publicX(destination);
-  return LotusPaymentCodeTarget(
-    notificationMarker: lotusPaymentCodeNotificationMarker(binding),
-    ephemeralPublicKey: ephemeralXOnly,
-    recognitionTag: expected,
-    destinationKey: publicX,
-    destinationRoot: _branchLeaf(publicX),
-    destinationAddress: _encodeKeyhashAddress(chain, publicX),
-    destinationSecret: destination,
-  );
+  final scanScalar = _evenSecret(keys.scanSecret);
+  final spendScalar = _evenSecret(keys.spendSecret);
+  Uint8List? shared;
+  Uint8List? tweakBytes;
+  Uint8List? rawDestination;
+  try {
+    shared = curve.ecdh(scanScalar, ephemeralXOnly);
+    final expected = lotusPaymentCodeRecognitionTag(binding, shared);
+    if (!_equal(expected, recognitionTag)) return null;
+    tweakBytes = _tweak(binding, shared);
+    rawDestination = curve.tweakAddPrivateKey(spendScalar, tweakBytes);
+    final destination = _evenSecret(rawDestination);
+    final publicX = _publicX(destination);
+    return LotusPaymentCodeTarget(
+      notificationMarker: lotusPaymentCodeNotificationMarker(binding),
+      ephemeralPublicKey: ephemeralXOnly,
+      recognitionTag: expected,
+      destinationKey: publicX,
+      destinationRoot: _branchLeaf(publicX),
+      destinationAddress: _encodeKeyhashAddress(chain, publicX),
+      destinationSecret: destination,
+    );
+  } finally {
+    scanScalar.fillRange(0, scanScalar.length, 0);
+    spendScalar.fillRange(0, spendScalar.length, 0);
+    shared?.fillRange(0, shared.length, 0);
+    tweakBytes?.fillRange(0, tweakBytes.length, 0);
+    rawDestination?.fillRange(0, rawDestination.length, 0);
+  }
 }
 
 /// Fetch the indexed notification prefix, recognize this seed's records, then
@@ -447,12 +459,15 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
         continue;
       }
       if (ephemeral.length != 32 || recognition.length != 32) continue;
+      final scanScalar = _evenSecret(keys.scanSecret);
       final Uint8List shared;
       try {
-        shared = curve.ecdh(keys.scanSecret, ephemeral);
+        shared = curve.ecdh(scanScalar, ephemeral);
       } catch (_) {
         // A malformed/unrelated indexed ephemeral point must not block wallet recovery.
         continue;
+      } finally {
+        scanScalar.fillRange(0, scanScalar.length, 0);
       }
       final recognized = _equal(
         lotusPaymentCodeRecognitionTag(binding, shared),
@@ -468,23 +483,27 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
         recognition,
       );
       if (target == null) continue;
-      final targetWithOutpoint = LotusPaymentCodeTarget(
-        notificationMarker: target.notificationMarker,
-        ephemeralPublicKey: target.ephemeralPublicKey,
-        recognitionTag: target.recognitionTag,
-        destinationKey: target.destinationKey,
-        destinationRoot: target.destinationRoot,
-        destinationAddress: target.destinationAddress,
-        destinationSecret: target.destinationSecret,
-        notificationOutpoint: outpoint,
-      );
-      active.add(outpoint);
-      if (!seenEphemeral.add(_hex(ephemeral))) continue;
-      if (!known.contains(outpoint)) {
-        uncachedTargets.add(_hex(target.destinationRoot));
+      try {
+        active.add(outpoint);
+        if (!seenEphemeral.add(_hex(ephemeral))) continue;
+        final targetWithOutpoint = LotusPaymentCodeTarget(
+          notificationMarker: target.notificationMarker,
+          ephemeralPublicKey: target.ephemeralPublicKey,
+          recognitionTag: target.recognitionTag,
+          destinationKey: target.destinationKey,
+          destinationRoot: target.destinationRoot,
+          destinationAddress: target.destinationAddress,
+          destinationSecret: target.destinationSecret,
+          notificationOutpoint: outpoint,
+        );
+        if (!known.contains(outpoint)) {
+          uncachedTargets.add(_hex(target.destinationRoot));
+        }
+        targets.add(targetWithOutpoint);
+        notifications.add(item);
+      } finally {
+        target.destroy();
       }
-      targets.add(targetWithOutpoint);
-      notifications.add(item);
     }
 
     final recoveredOutputs = <Map<String, Object?>>[];

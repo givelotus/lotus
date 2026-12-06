@@ -19,12 +19,19 @@ ParsedPayment parsePayment(
   V2Network network = constants.v2Network,
 }) {
   final trimmed = text.trim();
+  final lower = trimmed.toLowerCase();
   final paymentCodeNetwork = network == V2Network.testnet
       ? LotusPaymentCodeNetwork.testnet
       : LotusPaymentCodeNetwork.regtest;
-  if (trimmed.startsWith('txpi1') || trimmed.startsWith('rxpi1')) {
-    decodeLotusPaymentCodeAddress(paymentCodeNetwork, trimmed);
-    return ParsedPayment(trimmed, BigInt.zero);
+  if (lower.startsWith('xpi1') ||
+      lower.startsWith('txpi1') ||
+      lower.startsWith('rxpi1')) {
+    try {
+      decodeLotusPaymentCodeAddress(paymentCodeNetwork, trimmed);
+      return ParsedPayment(trimmed, BigInt.zero);
+    } on FormatException {
+      // Fall through to ordinary V2 address / payment URI parsing.
+    }
   }
   final request = parseV2PaymentUri(text, network: network);
   final amount = request.amount;

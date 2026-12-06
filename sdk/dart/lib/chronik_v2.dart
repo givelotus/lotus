@@ -432,6 +432,7 @@ class ChronikV2Client {
     for (var start = 0; start < roots.length; start += 100) {
       final batch = roots.sublist(start, (start + 100).clamp(0, roots.length));
       String? cursor;
+      final seenCursors = <String>{};
       for (var pageNumber = 0; pageNumber < 10000; pageNumber++) {
         final path = '/$_native/branches/utxos?snapshot_token=$snapshotToken';
         final page = await _json(
@@ -502,7 +503,7 @@ class ChronikV2Client {
         if (next is! String ||
             next.isEmpty ||
             next.length > 2048 ||
-            next == cursor) {
+            !seenCursors.add(next)) {
           throw const FormatException('Invalid Chronik UTXO page cursor');
         }
         cursor = next;

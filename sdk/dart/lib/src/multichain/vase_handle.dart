@@ -111,11 +111,6 @@ Future<VaseHandleRecord> resolveVaseHandle(
         ).hasMatch(signatureHex)) {
       throw const FormatException('Invalid handle signature encoding');
     }
-    // Decoding here also checks the Lotus HRP, checksum, selector, and keys.
-    final decodedCode = record.decodedPaymentCode;
-    if (decodedCode.scanPublicKey.length != 32) {
-      throw const FormatException('Invalid payment code');
-    }
     final message = utf8.encode(
       'vase-handle/1\n${record.handle}\n${record.paymentCode}\n${record.sequence}\n${record.timestamp}',
     );
@@ -142,6 +137,11 @@ Future<VaseHandleRecord> resolveVaseHandle(
     final verifier = BCHSignature.fromDER(HEX.encode(der), publicKey: pub);
     if (!verifier.verify(HEX.encode(digest))) {
       throw const FormatException('Invalid Vase handle signature');
+    }
+    // Verify-before-parse: decode payment_code only after signature verification.
+    final decodedCode = record.decodedPaymentCode;
+    if (decodedCode.scanPublicKey.length != 32) {
+      throw const FormatException('Invalid payment code');
     }
     return record;
   } finally {

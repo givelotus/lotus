@@ -330,6 +330,11 @@ class Wallet {
     await _socketSubscription?.cancel();
     await _socket?.close();
     await _stateQueue;
+    for (final key in _paymentCodeSpendKeys.values) {
+      key.destroy();
+    }
+    _paymentCodeSpendKeys.clear();
+    keys.paymentCodeKeys?.destroy();
   }
 
   Future<void> _connect() async {
@@ -474,129 +479,146 @@ class Wallet {
     final paymentKeys = keys.paymentCodeKeys;
     LotusPaymentCodeRecovery? paymentRecovery;
     final recoveredSpendKeys = <String, V2KeyPair>{};
-    final cachedNotifications = paymentKeys == null
-        ? const <String>[]
-        : await _loadPaymentCodeNotifications();
-    if (paymentKeys != null) {
-      final descriptor = network == V2Network.testnet
-          ? LotusPaymentCodeNetwork.testnet
-          : LotusPaymentCodeNetwork.regtest;
-      paymentRecovery = await fetchLotusPaymentCodeRecovery(
-        chronik.nativeExplorerBase,
-        descriptor,
-        LotusPaymentCodeBinding.forNetwork(descriptor),
-        paymentKeys,
-        client: _paymentCodeHttpClient,
-        knownNotificationOutpoints: cachedNotifications,
-      );
-      for (final target in paymentRecovery.targets) {
-        final secret = target.destinationSecret;
-        if (secret == null) {
-          throw StateError('Recovered payment omitted its spend key');
+    var handedOffSpendKeys = false;
+    try {
+      final cachedNotifications = paymentKeys == null
+          ? const <String>[]
+          : await _loadPaymentCodeNotifications();
+      if (paymentKeys != null) {
+        final descriptor = network == V2Network.testnet
+            ? LotusPaymentCodeNetwork.testnet
+            : LotusPaymentCodeNetwork.regtest;
+        paymentRecovery = await fetchLotusPaymentCodeRecovery(
+          chronik.nativeExplorerBase,
+          descriptor,
+          LotusPaymentCodeBinding.forNetwork(descriptor),
+          paymentKeys,
+          client: _paymentCodeHttpClient,
+          knownNotificationOutpoints: cachedNotifications,
+        );
+        for (final target in paymentRecovery.targets) {
+          final secret = target.destinationSecret;
+          if (secret == null) {
+            throw StateError('Recovered payment omitted its spend key');
+          }
+          final spendKey = V2KeyPair.fromSecret(secret);
+          final root = HEX.encode(spendKey.branchRoot);
+          if (root != HEX.encode(target.destinationRoot)) {
+            spendKey.destroy();
+            throw StateError(
+              'Recovered payment spend key does not match target',
+            );
+          }
+          recoveredSpendKeys[root] = spendKey;
         }
-        final spendKey = V2KeyPair.fromSecret(secret);
-        final root = HEX.encode(spendKey.branchRoot);
-        if (root != HEX.encode(target.destinationRoot)) {
-          spendKey.destroy();
-          throw StateError('Recovered payment spend key does not match target');
-        }
-        recoveredSpendKeys[root] = spendKey;
       }
-    }
-    final roots = [
-      ...keys.branchRoots,
-      for (final key in recoveredSpendKeys.values) key.branchRoot,
-    ];
-    final page = paymentRecovery == null
-        ? await chronik.branchUtxos(roots)
-        : await chronik.branchUtxosAtSnapshot(
-            roots,
-            snapshotToken: paymentRecovery.snapshotToken,
-          );
-    if (paymentRecovery != null) {
-      await _savePaymentCodeNotifications(
-        paymentRecovery.activeNotificationOutpoints,
-      );
-    }
-    final oldPaymentKeys = _paymentCodeSpendKeys.values.toSet();
-    _paymentCodeSpendKeys
-      ..clear()
-      ..addAll(recoveredSpendKeys);
-    final next = <String, V2SpendableCoin>{};
-    for (final u in page.utxos) {
-      if (u.output.branches.length != 1) continue;
-      final key = _keyForBranchRoot(u.output.branches.single);
-      if (key == null) continue;
-      next[_key(u.txid, u.outIndex)] = V2SpendableCoin(
-        txid: u.txid,
-        outIndex: u.outIndex,
-        output: u.output,
-        key: key,
-        height: u.height,
-        isCoinbase: u.isCoinbase,
-      );
-    }
-    for (final target in paymentRecovery?.targets ?? const []) {
-      target.destroy();
-    }
-    final located = <String, _Pending>{};
-    final nextReservations = {..._reservations};
-    for (final entry in _reservations.entries) {
-      final V2ChronikTx tx;
-      try {
-        tx = await chronik.tx(HEX.decode(entry.key));
-      } on ChronikV2Exception catch (error) {
-        if (error.statusCode != 404 || entry.value.inputs == null) rethrow;
-        // Missing is ambiguous. Keep durable inputs reserved without exposing
-        // change until the node positively reports the transaction again.
-        continue;
+      final roots = [
+        ...keys.branchRoots,
+        for (final key in recoveredSpendKeys.values) key.branchRoot,
+      ];
+      final page = paymentRecovery == null
+          ? await chronik.branchUtxos(roots)
+          : await chronik.branchUtxosAtSnapshot(
+              roots,
+              snapshotToken: paymentRecovery.snapshotToken,
+            );
+      if (paymentRecovery != null) {
+        await _savePaymentCodeNotifications(
+          paymentRecovery.activeNotificationOutpoints,
+        );
       }
-      final pending = _pendingFromIndex(tx);
-      final inputs = entry.value.inputs;
-      if (inputs != null && !setEquals(inputs, pending.spent)) {
-        throw StateError('Indexed payment inputs differ from the reservation');
+      final oldPaymentKeys = _paymentCodeSpendKeys.values.toSet();
+      _paymentCodeSpendKeys
+        ..clear()
+        ..addAll(recoveredSpendKeys);
+      handedOffSpendKeys = true;
+      final next = <String, V2SpendableCoin>{};
+      for (final u in page.utxos) {
+        if (u.output.branches.length != 1) continue;
+        final key = _keyForBranchRoot(u.output.branches.single);
+        if (key == null) continue;
+        next[_key(u.txid, u.outIndex)] = V2SpendableCoin(
+          txid: u.txid,
+          outIndex: u.outIndex,
+          output: u.output,
+          key: key,
+          height: u.height,
+          isCoinbase: u.isCoinbase,
+        );
       }
-      if (tx.height case final height?) {
-        if (height > page.tipHeight || pending.spent.any(next.containsKey))
+      final located = <String, _Pending>{};
+      final nextReservations = {..._reservations};
+      for (final entry in _reservations.entries) {
+        final V2ChronikTx tx;
+        try {
+          tx = await chronik.tx(HEX.decode(entry.key));
+        } on ChronikV2Exception catch (error) {
+          if (error.statusCode != 404 || entry.value.inputs == null) rethrow;
+          // Missing is ambiguous. Keep durable inputs reserved without exposing
+          // change until the node positively reports the transaction again.
           continue;
-        located[entry.key] = _Pending(pending.spent, const []);
-        if (entry.value.accepted &&
-            page.tipHeight - height + 1 >= _settledConfirmations) {
-          nextReservations.remove(entry.key);
         }
-      } else {
-        located[entry.key] = pending;
+        final pending = _pendingFromIndex(tx);
+        final inputs = entry.value.inputs;
+        if (inputs != null && !setEquals(inputs, pending.spent)) {
+          throw StateError(
+            'Indexed payment inputs differ from the reservation',
+          );
+        }
+        if (tx.height case final height?) {
+          if (height > page.tipHeight || pending.spent.any(next.containsKey)) {
+            continue;
+          }
+          located[entry.key] = _Pending(pending.spent, const []);
+          if (entry.value.accepted &&
+              page.tipHeight - height + 1 >= _settledConfirmations) {
+            nextReservations.remove(entry.key);
+          }
+        } else {
+          located[entry.key] = pending;
+        }
       }
-    }
 
-    final settled = <String>{};
-    for (final txid in _pending.keys.toList()) {
-      if (_reservations.containsKey(txid)) {
-        settled.add(txid);
-        continue;
+      final settled = <String>{};
+      for (final txid in _pending.keys.toList()) {
+        if (_reservations.containsKey(txid)) {
+          settled.add(txid);
+          continue;
+        }
+        try {
+          if ((await chronik.tx(HEX.decode(txid))).isConfirmed) {
+            settled.add(txid);
+          }
+        } on ChronikV2Exception catch (e) {
+          if (e.statusCode == 404) settled.add(txid);
+        }
       }
-      try {
-        if ((await chronik.tx(HEX.decode(txid))).isConfirmed) settled.add(txid);
-      } on ChronikV2Exception catch (e) {
-        if (e.statusCode == 404) settled.add(txid);
+      if (nextReservations.length != _reservations.length) {
+        await _saveReservations(nextReservations);
+      }
+      _locatedPayments
+        ..clear()
+        ..addEntries(
+          located.entries.where((entry) => _reservations.containsKey(entry.key)),
+        );
+      _confirmed
+        ..clear()
+        ..addAll(next);
+      for (final oldKey in oldPaymentKeys) {
+        oldKey.destroy();
+      }
+      _tipHeight = page.tipHeight;
+      _pending.removeWhere((txid, _) => settled.contains(txid));
+    } finally {
+      for (final target in paymentRecovery?.targets ?? const []) {
+        target.destroy();
+      }
+      if (!handedOffSpendKeys) {
+        for (final key in recoveredSpendKeys.values) {
+          key.destroy();
+        }
       }
     }
-    if (nextReservations.length != _reservations.length) {
-      await _saveReservations(nextReservations);
-    }
-    _locatedPayments
-      ..clear()
-      ..addEntries(
-        located.entries.where((entry) => _reservations.containsKey(entry.key)),
-      );
-    _confirmed
-      ..clear()
-      ..addAll(next);
-    for (final oldKey in oldPaymentKeys) {
-      oldKey.destroy();
-    }
-    _tipHeight = page.tipHeight;
-    _pending.removeWhere((txid, _) => settled.contains(txid));
   }
 
   V2KeyPair? _keyForBranchRoot(List<int> root) {

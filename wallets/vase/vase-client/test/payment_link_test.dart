@@ -3,6 +3,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lotus_dart/nakamoto.dart'
+    show
+        LotusPaymentCodeNetwork,
+        deriveLotusPaymentCodeKeys,
+        encodeLotusPaymentCodeAddress;
 import 'package:lotus_dart/v2.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/constants.dart' as config;
@@ -51,6 +56,44 @@ void main() {
             parseLotusAppLink(fixtureUri(1000001), network: V2Network.testnet),
         throwsA(isA<Exception>()),
       );
+    },
+  );
+
+  test(
+    'parsePayment accepts both bare ordinary V2 addresses and type-2 payment codes',
+    () {
+      final regtestAddr = fixtureKey(1).address(V2Network.regtest).encode();
+      final testnetAddr = fixtureKey(1).address(V2Network.testnet).encode();
+      final parsedRegtest = parsePayment(regtestAddr, network: V2Network.regtest);
+      expect(parsedRegtest.address, regtestAddr);
+      expect(parsedRegtest.amount, BigInt.zero);
+
+      final parsedTestnet = parsePayment(testnetAddr, network: V2Network.testnet);
+      expect(parsedTestnet.address, testnetAddr);
+      expect(parsedTestnet.amount, BigInt.zero);
+
+      final keys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);
+      final regtestCode = encodeLotusPaymentCodeAddress(
+        LotusPaymentCodeNetwork.regtest,
+        keys.code,
+      );
+      final testnetCode = encodeLotusPaymentCodeAddress(
+        LotusPaymentCodeNetwork.testnet,
+        keys.code,
+      );
+      final parsedRegtestCode = parsePayment(
+        regtestCode.toUpperCase(),
+        network: V2Network.regtest,
+      );
+      expect(parsedRegtestCode.address, regtestCode.toUpperCase());
+      expect(parsedRegtestCode.amount, BigInt.zero);
+
+      final parsedTestnetCode = parsePayment(
+        testnetCode,
+        network: V2Network.testnet,
+      );
+      expect(parsedTestnetCode.address, testnetCode);
+      expect(parsedTestnetCode.amount, BigInt.zero);
     },
   );
 

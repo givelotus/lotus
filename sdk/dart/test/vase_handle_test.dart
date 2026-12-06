@@ -95,6 +95,32 @@ void main() {
     );
   });
 
+  test('verifies signature before parsing payment_code', () async {
+    final baseRecord = record();
+    final sig = baseRecord['signature_hex']! as String;
+    final tampered = '${sig.substring(0, sig.length - 2)}00';
+    final forged = {
+      ...baseRecord,
+      'payment_code': 'not-a-valid-payment-code',
+      'signature_hex': tampered,
+    };
+    await expectLater(
+      resolveVaseHandle(
+        'https://directory.example',
+        'alice',
+        LotusPaymentCodeNetwork.regtest,
+        client: MockClient((_) async => http.Response(jsonEncode(forged), 200)),
+      ),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('signature'),
+        ),
+      ),
+    );
+  });
+
   test('rejects oversized directory records before JSON parsing', () async {
     await expectLater(
       resolveVaseHandle(
