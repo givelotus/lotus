@@ -1,5 +1,6 @@
 <script setup>
 import updates from '../data/updates.json'
+import LotusCard from '../components/ui/LotusCard.vue'
 
 const dateLabel = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' })
 const memberPilot = useRuntimeConfig().public.memberPilot
@@ -23,7 +24,7 @@ useHead({
       <NuxtLink to="/review/account/#newsletter-heading">Manage email updates</NuxtLink>
     </p>
 
-    <section class="milestone-card" aria-labelledby="current-milestone">
+    <LotusCard as="section" tone="tinted" padding="spacious" class="milestone-card" aria-labelledby="current-milestone">
       <div class="milestone-header">
         <div>
           <p class="milestone-label">Current Milestone</p>
@@ -36,28 +37,28 @@ useHead({
         blocks, and build contracts with the current developer stack:
       </p>
       <ul class="milestone-grid">
-        <li>
+        <LotusCard as="li" padding="compact" class="milestone-item">
           <strong>Vase Web</strong>
           <span>Official browser wallet for sending and receiving free test XPI with exact pre-sign previews.</span>
           <NuxtLink to="/wallets/#vase">Open Vase Web</NuxtLink>
-        </li>
-        <li>
+        </LotusCard>
+        <LotusCard as="li" padding="compact" class="milestone-item">
           <strong>Lotus Compiler <code>edition 2026.2</code></strong>
           <span>Static Cost Unit (<code>cu</code>) analysis, nominal hash types, and deterministic script compilation.</span>
           <a href="/developers/specs/lotus-language/">Language reference</a>
-        </li>
-        <li>
+        </LotusCard>
+        <LotusCard as="li" padding="compact" class="milestone-item">
           <strong>Standard Contracts</strong>
           <span>Compile-verified building blocks for vaults, native tokens, escrows, and composable covenants.</span>
           <NuxtLink to="/developers/">Developer portal</NuxtLink>
-        </li>
-        <li>
+        </LotusCard>
+        <LotusCard as="li" padding="compact" class="milestone-item">
           <strong>Chronik</strong>
           <span>Fast indexed blockchain API powering real-time wallet balances, history, and Explorer.</span>
           <NuxtLink to="/developers/#tools">SDK &amp; indexer tools</NuxtLink>
-        </li>
+        </LotusCard>
       </ul>
-    </section>
+    </LotusCard>
 
     <section aria-labelledby="release-feed" class="feed">
       <h2 id="release-feed">Recent dispatches</h2>
@@ -94,10 +95,6 @@ useHead({
 }
 .milestone-card {
   margin: 1.6rem 0 2.5rem;
-  padding: clamp(1.25rem, 3.5vw, 1.9rem);
-  border-radius: 1rem;
-  border: 1px solid #d9c0e0;
-  background: #f6edf8;
 }
 .milestone-header {
   display: flex;
@@ -116,6 +113,8 @@ useHead({
   color: #5d475e;
 }
 .milestone-header h2 {
+  border-top: 0;
+  padding-top: 0;
   margin: 0;
   color: var(--purple);
 }
@@ -140,15 +139,8 @@ useHead({
   padding: 0;
   margin: 0;
 }
-.milestone-grid li {
-  display: grid;
-  align-content: start;
+.milestone-item {
   gap: 0.35rem;
-  margin: 0;
-  padding: 1rem 1.1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.85rem;
-  background: #fcf9fd;
   font-size: 0.94rem;
   line-height: 1.48;
 }

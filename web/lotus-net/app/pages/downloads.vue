@@ -1,6 +1,8 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
 import releaseData from '~/data/releases.json'
+import LotusButton from '../components/ui/LotusButton.vue'
+import LotusCard from '../components/ui/LotusCard.vue'
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -86,24 +88,24 @@ const compilerBuild = [
     <p class="lead">{{ t('downloads.lead') }}</p>
 
     <div class="download-grid">
-      <article class="dl-card dl-card-featured">
+      <LotusCard tone="tinted" class="dl-card">
         <p class="dl-tag">{{ t('downloads.node.tag') }}</p>
         <h2>{{ t('downloads.node.titlePrefix') }}<code>lotusd</code>{{ t('downloads.node.titleSuffix') }}</h2>
         <p>{{ t('downloads.node.body') }}</p>
         <div class="dl-actions">
-          <a class="button" :href="testnetArchive">{{ t('downloads.node.ctaArchive') }}</a>
+          <LotusButton :href="testnetArchive" variant="primary">{{ t('downloads.node.ctaArchive') }}</LotusButton>
           <a :href="testnetAssets + '/SHA256SUMS'">{{ t('downloads.node.ctaChecksums') }}</a>
           <a :href="testnetRelease">{{ t('downloads.node.ctaReleaseNotes') }}</a>
         </div>
         <p class="dl-footnote"><a href="#linux-testnet">{{ t('downloads.node.linuxSetup') }}</a> · <a href="#build-from-source">{{ t('downloads.node.sourceBuild') }}</a></p>
-      </article>
+      </LotusCard>
 
-      <article class="dl-card">
+      <LotusCard class="dl-card">
         <p class="dl-tag">{{ t('downloads.compiler.tag') }}</p>
         <h2>{{ t('downloads.compiler.titlePrefix') }}<code>@givelotus/compiler</code>{{ t('downloads.compiler.titleSuffix') }}</h2>
         <p>{{ t('downloads.compiler.bodyBefore') }}<code>cu</code>{{ t('downloads.compiler.bodyAfter') }}</p>
         <div class="dl-actions">
-          <a class="button" href="#compiler">{{ t('downloads.compiler.ctaNpm') }}</a>
+          <LotusButton href="#compiler" variant="primary">{{ t('downloads.compiler.ctaNpm') }}</LotusButton>
           <a :href="compilerArchive">{{ t('downloads.compiler.ctaTarball') }}</a>
           <a :href="compilerAssets + '/SHA256SUMS'">{{ t('downloads.compiler.ctaChecksums') }}</a>
           <a :href="compilerRelease">{{ t('downloads.compiler.ctaReleaseNotes') }}</a>
@@ -113,20 +115,20 @@ const compilerBuild = [
           <a href="/developers/specs/lotus-language/">{{ t('downloads.compiler.languageSpec') }}</a> ·
           <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener noreferrer">{{ t('downloads.compiler.contractGallery') }}</a>
         </p>
-      </article>
+      </LotusCard>
 
-      <article class="dl-card">
+      <LotusCard class="dl-card">
         <p class="dl-tag">{{ t('downloads.wallet.tag') }}</p>
         <h2>{{ t('downloads.wallet.title') }}</h2>
         <p>{{ t('downloads.wallet.body') }}</p>
         <div class="dl-actions">
-          <a v-if="config.publicWallet" class="button-secondary" :href="config.publicWallet">{{ t('downloads.wallet.ctaOpen') }}</a>
-          <NuxtLink v-else class="button-secondary" to="/wallets/#vase">{{ t('downloads.wallet.ctaStatus') }}</NuxtLink>
+          <LotusButton v-if="config.publicWallet" :href="config.publicWallet" variant="secondary">{{ t('downloads.wallet.ctaOpen') }}</LotusButton>
+          <LotusButton v-else to="/wallets/#vase" variant="secondary">{{ t('downloads.wallet.ctaStatus') }}</LotusButton>
           <NuxtLink to="/wallets/#vase-native">{{ t('downloads.wallet.ctaNative') }}</NuxtLink>
         </div>
-      </article>
+      </LotusCard>
 
-      <article class="dl-card">
+      <LotusCard class="dl-card">
         <p class="dl-tag">{{ t('downloads.vectors.tag') }}</p>
         <h2>{{ t('downloads.vectors.title') }}</h2>
         <p>{{ t('downloads.vectors.body') }}</p>
@@ -135,7 +137,7 @@ const compilerBuild = [
           <li><a href="/developers/specs/browser-connect/">{{ t('downloads.vectors.linkBrowserConnect') }}</a></li>
           <li><a href="/developers/specs/vectors/index.json">{{ t('downloads.vectors.linkDirectory') }}</a></li>
         </ul>
-      </article>
+      </LotusCard>
     </div>
 
     <h2 id="linux-testnet" tabindex="-1">Run the Linux x86-64 testnet node</h2>
@@ -246,18 +248,9 @@ const compilerBuild = [
   margin: 1.75rem 0 2.5rem;
 }
 
-.dl-card {
+.download-grid .dl-card {
   display: flex;
   flex-direction: column;
-  padding: 1.25rem 1.3rem;
-  border: 1px solid #e4d7e7;
-  border-radius: .8rem;
-  background: #faf6fb;
-}
-
-.dl-card-featured {
-  background: #f6edf8;
-  border-color: #d6b8dc;
 }
 
 .dl-tag {
@@ -289,22 +282,6 @@ const compilerBuild = [
   gap: .65rem 1rem;
   margin-top: auto;
   font-weight: 650;
-}
-
-.button-secondary {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 2rem;
-  border: 1.5px solid var(--purple);
-  color: var(--purple);
-  background: var(--paper);
-  padding: .55rem 1.15rem;
-  text-decoration: none;
-  font-weight: 650;
-}
-
-.button-secondary:hover {
-  background: #f6edf8;
 }
 
 .dl-footnote {
