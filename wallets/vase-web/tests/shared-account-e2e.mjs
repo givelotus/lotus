@@ -191,9 +191,11 @@ async function openAccountWalletReady(page, testid) {
   // Initial setup's network qualification was completed before the action
   // became visible. This next independent node-profile response proves the
   // newly mounted wallet initiated its own actual wallet open/sync.
-  const opened = page.waitForResponse(res => new URL(res.url()).pathname === '/node-profile' && res.ok());
-  await action.click();
-  assert.ok((await opened).ok(), 'Wallet did not initiate its independent qualified network open.');
+  const [opened] = await Promise.all([
+    page.waitForResponse(res => new URL(res.url()).pathname === '/node-profile' && res.ok()),
+    action.click(),
+  ]);
+  assert.ok(opened.ok(), 'Wallet did not initiate its independent qualified network open.');
   await exactButton(page, 'Receive').waitFor();
 }
 async function passkeyUnlock(page) {
