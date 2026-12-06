@@ -1,4 +1,5 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
 import LotusiaCard from './LotusiaCard.vue'
 import MemberMeetupInbox from './MemberMeetupInbox.vue'
 import MemberMeetupEmail from './MemberMeetupEmail.vue'
@@ -45,7 +46,11 @@ const sections = [
 ]
 const sectionLabel = computed(() => sections.find(([panel]) => panel === activePanel.value)?.[2])
 
-const mode = ref('signup')
+const { t } = useI18n({ useScope: 'global' })
+const mode = ref(publicCitizens ? 'signin' : 'signup')
+const dualEntry = computed(() => publicCitizens && mailboxEnrollment && mode.value === 'signin')
+const signupEmail = ref('')
+const signupInput = ref(null)
 const emailOnly = computed(() => mode.value === 'recover' || mode.value === 'verify'
   || (mailboxEnrollment && mode.value === 'signup'))
 const email = ref('')
@@ -199,7 +204,10 @@ function showMember(value) {
     customSponsorship.value = ''
   }
   member.value = value
-  if (value) serviceUnavailable.value = false
+  if (value) {
+    serviceUnavailable.value = false
+    signupEmail.value = ''
+  }
   subscribed.value = value?.subscribed ?? false
 }
 
@@ -389,8 +397,8 @@ watch(() => route.hash, (hash) => {
   focusSettledAccountDestination(hash)
 }, { flush: 'post' })
 
-watch(() => route.query.signin, (signin) => {
-  if (publicCitizens && !loading.value && !member.value) void switchMode(signin === '1' ? 'signin' : 'signup')
+watch(() => route.query.signin, () => {
+  if (publicCitizens && !loading.value && !member.value) void switchMode('signin')
 })
 
 watch([member, () => publicCitizens ? '' : accountDestination.value, loading], ([account, , pending]) => {
@@ -425,20 +433,26 @@ async function switchMode(next) {
   authHeading.value?.focus()
 }
 
-async function submit(event) {
+async function useDifferentEmail() {
+  await switchMode(publicCitizens ? 'signin' : 'signup')
+  signupInput.value?.focus()
+}
+
+async function submit(event, signupCard = false) {
   if (busy.value || loading.value) return
   const form = event.currentTarget
+  const submittedMode = signupCard ? 'signup' : mode.value
   busy.value = true
   error.value = ''
   message.value = ''
   try {
-    if (mode.value === 'recover') {
+    if (submittedMode === 'recover') {
       await $fetch('/api/auth/request-password-reset', {
         method: 'POST',
         body: { email: email.value.trim() },
       })
       message.value = 'If this email belongs to a verified account, check for a reset link.'
-    } else if (mode.value === 'enroll') {
+    } else if (submittedMode === 'enroll') {
       if (publicCitizens && !enrollmentEmail.value) return
       if (!publicCitizens && password.value !== confirmation.value) {
         error.value = 'The passwords must match.'
@@ -455,8 +469,8 @@ async function submit(event) {
       if (publicCitizens) email.value = enrollmentEmail.value
       await switchMode('signin')
       message.value = 'Account created. Sign in with the password you just chose.'
-    } else if (mailboxEnrollment && (mode.value === 'signup' || mode.value === 'verify')) {
-      const address = email.value.trim()
+    } else if (mailboxEnrollment && (submittedMode === 'signup' || submittedMode === 'verify')) {
+      const address = (signupCard ? signupEmail.value : email.value).trim()
       if (address.toLowerCase() === requestedEmail.value.toLowerCase() && Date.now() - requestedAt < 120_000) {
         await switchMode('inbox')
         return
@@ -469,13 +483,13 @@ async function submit(event) {
       requestedEmail.value = address
       requestedAt = Date.now()
       await switchMode('inbox')
-    } else if (mode.value === 'verify') {
+    } else if (submittedMode === 'verify') {
       await $fetch('/api/auth/send-verification-email', {
         method: 'POST',
         body: { email: email.value.trim(), callbackURL: verificationReturn.value },
       })
       message.value = 'If the account still needs verification, check for a new link.'
-    } else if (mode.value === 'signup') {
+    } else if (submittedMode === 'signup') {
       await $fetch('/api/auth/sign-up/email', {
         method: 'POST',
         body: { name: 'Lotus member', email: email.value.trim(), password: password.value, callbackURL: verificationReturn.value },
@@ -503,16 +517,16 @@ async function submit(event) {
     if (publicCitizens && (!failure.statusCode || failure.statusCode === 404 || failure.statusCode >= 500)) {
       serviceUnavailable.value = true
     } else if (failure.statusCode === 429) error.value = 'Too many attempts. Wait a moment and try again.'
-    else if (mode.value === 'enroll' && failure.data?.code === 'INVALID_ENROLLMENT_TOKEN') {
+    else if (submittedMode === 'enroll' && failure.data?.code === 'INVALID_ENROLLMENT_TOKEN') {
       await switchMode('signup')
       error.value = 'This account link is invalid or has expired. Request a new link.'
-    } else if (mode.value === 'enroll') error.value = 'Your password could not be saved. Try again shortly.'
-    else if (mailboxEnrollment && (mode.value === 'signup' || mode.value === 'verify')) {
+    } else if (submittedMode === 'enroll') error.value = 'Your password could not be saved. Try again shortly.'
+    else if (mailboxEnrollment && (submittedMode === 'signup' || submittedMode === 'verify')) {
       error.value = 'An account link could not be requested. Check your email address and try again.'
     } else if (failure.data?.code === 'EMAIL_NOT_VERIFIED') error.value = 'Verify your email before signing in.'
-    else if (mode.value === 'verify') error.value = 'A new link could not be requested. Check your email address and try again.'
-    else if (mode.value === 'recover') error.value = 'A reset link could not be requested. Try again shortly.'
-    else error.value = mode.value === 'signin' ? 'Sign-in failed. Check your email and password.' : 'The account could not be created. Try again.'
+    else if (submittedMode === 'verify') error.value = 'A new link could not be requested. Check your email address and try again.'
+    else if (submittedMode === 'recover') error.value = 'A reset link could not be requested. Try again shortly.'
+    else error.value = submittedMode === 'signin' ? 'Sign-in failed. Check your email and password.' : 'The account could not be created. Try again.'
   } finally {
     busy.value = false
   }
@@ -575,6 +589,7 @@ async function signOut() {
     clearTradeInvitation()
     tradeCode.value = ''
     email.value = ''
+    signupEmail.value = ''
     setMode('signin')
     message.value = 'You signed out.'
     await nextTick()
@@ -909,14 +924,15 @@ async function changeSponsorRecognition(event) {
       <h2 id="inbox-heading" ref="authHeading" tabindex="-1">Check your inbox</h2>
       <p>If this address can create an account, a link is on its way to <strong>{{ requestedEmail }}</strong>.</p>
       <p>It can take a minute. Check your spam folder if it doesn’t arrive.</p>
-      <button class="quiet-action" type="button" @click="switchMode('signup')">Use a different email</button>
+      <button class="quiet-action" type="button" @click="useDifferentEmail">Use a different email</button>
       <button class="quiet-action" type="button" @click="switchMode('signin')">Back to sign in</button>
     </section>
-    <form v-else class="member-form auth-form" :class="{ 'auth-pending': loading || (publicCitizens && mode === 'enroll' && !enrollmentEmail) }"
-      :inert="loading || (publicCitizens && mode === 'enroll' && !enrollmentEmail)" autocomplete="on" method="post" @submit.prevent="submit">
-      <h2 ref="authHeading" tabindex="-1">{{ ({
+    <div v-else :class="{ 'citizens-auth-grid': dualEntry }">
+    <form class="member-form auth-form" :class="{ 'auth-pending': loading || (publicCitizens && mode === 'enroll' && !enrollmentEmail) }"
+      :inert="loading || (publicCitizens && mode === 'enroll' && !enrollmentEmail)" aria-labelledby="auth-heading" autocomplete="on" method="post" @submit.prevent="submit">
+      <h2 id="auth-heading" ref="authHeading" tabindex="-1">{{ ({
         recover: 'Reset your password', verify: 'Get a new verification link',
-        signup: 'Create an account', signin: 'Sign in', enroll: 'Choose your password',
+        signup: t('citizensAuth.createHeading'), signin: t('citizensAuth.signIn'), enroll: 'Choose your password',
       })[mode] }}</h2>
       <p v-if="emailDestination">Sign in to change your email preferences.</p>
       <p v-if="miningDestination">Create an account or sign in to connect your Vase address and start mining test XPI.</p>
@@ -932,13 +948,13 @@ async function changeSponsorRecognition(event) {
         <p v-else>Join Lotusia for free to find or host meetups. You can join without a wallet.</p>
         <NuxtLink v-if="!hostedReview && !meetupCode && !tradeCode" to="/review/meetups/#find-a-meetup">Browse meetups before joining</NuxtLink>
       </template>
-      <label v-if="mode !== 'enroll'">Email address
+      <label v-if="mode !== 'enroll'">{{ t('citizensAuth.email') }}
         <input v-model="email" type="email" name="username" autocomplete="username" required :disabled="busy">
       </label>
       <label v-else-if="publicCitizens">Account email
         <input :value="enrollmentEmail" type="email" name="username" autocomplete="username" readonly>
       </label>
-      <label v-if="!emailOnly">{{ mode === 'enroll' ? 'New password' : 'Password' }}
+      <label v-if="!emailOnly">{{ mode === 'enroll' ? 'New password' : t('citizensAuth.password') }}
         <input v-model="password" :type="showPassword ? 'text' : 'password'" name="password" :autocomplete="mode === 'signin' ? 'current-password' : 'new-password'"
           :minlength="mode === 'signin' ? undefined : 12" maxlength="128" required :disabled="busy">
       </label>
@@ -956,16 +972,26 @@ async function changeSponsorRecognition(event) {
       </template>
       <button v-else type="submit" :disabled="busy">{{ ({
         recover: 'Request a reset link', verify: 'Send verification link',
-        signup: mailboxEnrollment ? 'Email me a link' : 'Create account', signin: 'Sign in', enroll: 'Create account',
+        signup: mailboxEnrollment ? t('citizensAuth.emailLink') : 'Create account', signin: t('citizensAuth.signIn'), enroll: 'Create account',
       })[mode] }}</button>
-      <button v-if="mode === 'signin'" class="secondary-action" type="button" :disabled="busy" @click="switchMode('recover')">Forgot your password?</button>
-      <button v-if="mode === 'signin'" class="secondary-action" type="button" :disabled="busy" @click="switchMode(mailboxEnrollment ? 'signup' : 'verify')">
+      <button v-if="mode === 'signin'" class="secondary-action" type="button" :disabled="busy" @click="switchMode('recover')">{{ t('citizensAuth.forgotPassword') }}</button>
+      <button v-if="mode === 'signin' && !dualEntry" class="secondary-action" type="button" :disabled="busy" @click="switchMode(mailboxEnrollment ? 'signup' : 'verify')">
         {{ mailboxEnrollment ? 'Request a new account link' : 'Request a new verification link' }}
       </button>
-      <button class="quiet-action" type="button" :disabled="busy" @click="switchMode(mode === 'signin' ? 'signup' : 'signin')">
+      <button v-if="!dualEntry" class="quiet-action" type="button" :disabled="busy" @click="switchMode(mode === 'signin' ? 'signup' : 'signin')">
         {{ mode === 'signup' ? 'I already have an account' : (emailOnly || mode === 'enroll') ? 'Back to sign in' : 'Create an account instead' }}
       </button>
     </form>
+    <form v-if="dualEntry" class="member-form auth-form" :class="{ 'auth-pending': loading }"
+      :inert="loading" aria-labelledby="signup-heading" autocomplete="on" method="post" @submit.prevent="submit($event, true)">
+      <h2 id="signup-heading">{{ t('citizensAuth.createHeading') }}</h2>
+      <p>{{ t('citizensAuth.joinFree') }}</p>
+      <label>{{ t('citizensAuth.email') }}
+        <input ref="signupInput" v-model="signupEmail" type="email" name="email" autocomplete="email" required :disabled="busy">
+      </label>
+      <button type="submit" :disabled="busy">{{ t('citizensAuth.emailLink') }}</button>
+    </form>
+    </div>
     <p v-if="!publicCitizens"><NuxtLink to="/community/">Visit the Lotus community</NuxtLink></p>
   </main>
 </template>
@@ -1253,6 +1279,16 @@ async function changeSponsorRecognition(event) {
   border-radius: 1rem;
   background: linear-gradient(145deg, #fff 30%, #faf6fb);
   box-shadow: 0 .85rem 1.8rem -.85rem #54244e45;
+}
+.citizens-auth-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.citizens-auth-grid > .auth-form { max-inline-size: none; margin-block: 0; }
+@media (max-width: 700px) {
+  .citizens-auth-grid { grid-template-columns: minmax(0, 1fr); }
 }
 .auth-form input[readonly] { background: #f8f0f7; }
 @container citizens-workspace (width > 48rem) {

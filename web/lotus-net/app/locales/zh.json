@@ -1,4 +1,13 @@
 {
+  "citizensAuth": {
+    "signIn": "登录",
+    "createHeading": "创建账户",
+    "email": "电子邮件地址",
+    "password": "密码",
+    "forgotPassword": "忘记密码？",
+    "emailLink": "通过邮件发送链接",
+    "joinFree": "免费加入 Lotusia，无需钱包。"
+  },
   "navigation": {
     "skip": "跳至正文",
     "home": "Lotus 首页",

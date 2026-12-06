@@ -1,4 +1,13 @@
 {
+  "citizensAuth": {
+    "signIn": "로그인",
+    "createHeading": "계정 만들기",
+    "email": "이메일 주소",
+    "password": "비밀번호",
+    "forgotPassword": "비밀번호를 잊으셨나요?",
+    "emailLink": "이메일로 링크 받기",
+    "joinFree": "Lotusia에 무료로 가입하세요. 지갑은 필요하지 않습니다."
+  },
   "navigation": {
     "skip": "본문으로 건너뛰기",
     "home": "Lotus 홈",

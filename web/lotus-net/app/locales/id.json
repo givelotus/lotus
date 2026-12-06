@@ -1,4 +1,13 @@
 {
+  "citizensAuth": {
+    "signIn": "Masuk",
+    "createHeading": "Buat akun",
+    "email": "Alamat email",
+    "password": "Kata sandi",
+    "forgotPassword": "Lupa kata sandi?",
+    "emailLink": "Kirim tautan lewat email",
+    "joinFree": "Bergabunglah dengan Lotusia secara gratis. Anda tidak memerlukan dompet."
+  },
   "navigation": {
     "skip": "Langsung ke konten",
     "home": "Beranda Lotus",

@@ -1,4 +1,13 @@
 {
+  "citizensAuth": {
+    "signIn": "Войти",
+    "createHeading": "Создать аккаунт",
+    "email": "Адрес электронной почты",
+    "password": "Пароль",
+    "forgotPassword": "Забыли пароль?",
+    "emailLink": "Отправить ссылку на почту",
+    "joinFree": "Присоединяйтесь к Lotusia бесплатно. Кошелёк не нужен."
+  },
   "navigation": {
     "skip": "Перейти к содержимому",
     "home": "Главная Lotus",

@@ -1,4 +1,13 @@
 {
+  "citizensAuth": {
+    "signIn": "साइन इन करें",
+    "createHeading": "खाता बनाएँ",
+    "email": "ईमेल पता",
+    "password": "पासवर्ड",
+    "forgotPassword": "पासवर्ड भूल गए?",
+    "emailLink": "ईमेल पर लिंक भेजें",
+    "joinFree": "Lotusia में मुफ़्त शामिल हों। वॉलेट की ज़रूरत नहीं है।"
+  },
   "navigation": {
     "skip": "मुख्य सामग्री पर जाएँ",
     "home": "Lotus होम",

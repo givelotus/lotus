@@ -1,4 +1,13 @@
 {
+  "citizensAuth": {
+    "signIn": "เข้าสู่ระบบ",
+    "createHeading": "สร้างบัญชี",
+    "email": "ที่อยู่อีเมล",
+    "password": "รหัสผ่าน",
+    "forgotPassword": "ลืมรหัสผ่านใช่ไหม",
+    "emailLink": "ส่งลิงก์ทางอีเมล",
+    "joinFree": "เข้าร่วม Lotusia ฟรี โดยไม่ต้องมีกระเป๋าเงิน"
+  },
   "navigation": {
     "skip": "ข้ามไปยังเนื้อหา",
     "home": "หน้าหลัก Lotus",
