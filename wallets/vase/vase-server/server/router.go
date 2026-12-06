@@ -193,7 +193,7 @@ func NewRouter(cfg Config) http.Handler {
 		mux.Handle("PUT /v1/handles/{handle}", limiter.Middleware(putHandler))
 	}
 	if cfg.Backup != nil {
-		cfg.Backup.register(mux, limiter)
+		cfg.Backup.register(mux)
 	}
 
 	return recoverMiddleware(mux)

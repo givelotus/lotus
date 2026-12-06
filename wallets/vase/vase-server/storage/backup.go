@@ -175,14 +175,15 @@ func validateBackupWrite(scope BackupScope, expectedRevision, epoch int64, envel
 }
 
 type MemoryBackupStore struct {
-	mu        sync.RWMutex
-	records   map[BackupScope]BackupRecord
-	epochs    map[string]int64
-	rotations map[string]BackupRotation
+	mu            sync.RWMutex
+	records       map[BackupScope]BackupRecord
+	epochs        map[string]int64
+	rotations     map[string]BackupRotation
+	cancellations map[BackupRotation]struct{}
 }
 
 func NewMemoryBackupStore() *MemoryBackupStore {
-	return &MemoryBackupStore{records: make(map[BackupScope]BackupRecord), epochs: make(map[string]int64), rotations: make(map[string]BackupRotation)}
+	return &MemoryBackupStore{records: make(map[BackupScope]BackupRecord), epochs: make(map[string]int64), rotations: make(map[string]BackupRotation), cancellations: make(map[BackupRotation]struct{})}
 }
 
 func (s *MemoryBackupStore) GetBackup(ctx context.Context, scope BackupScope) (BackupRecord, error) {
@@ -278,7 +279,7 @@ func (s *MemoryBackupStore) mutateBackup(ctx context.Context, scope BackupScope,
 		}
 	}
 	s.records[scope] = record
-	s.epochs[scope.AccountID] = authenticatedEpoch
+	s.advanceEpoch(scope.AccountID, authenticatedEpoch)
 	delete(s.rotations, scope.AccountID)
 	record.Envelope = cloneBackupEnvelope(record.Envelope)
 	return record, nil
@@ -358,7 +359,10 @@ func (s *MemoryBackupStore) CheckRotation(ctx context.Context, r BackupRotation)
 	if s.epochs[r.AccountID] > r.CurrentCredentialEpoch {
 		return false, ErrBackupEpoch
 	}
-	s.epochs[r.AccountID] = r.CurrentCredentialEpoch
+	s.advanceEpoch(r.AccountID, r.CurrentCredentialEpoch)
+	if _, cancelled := s.cancellations[r]; cancelled {
+		return false, nil
+	}
 	if existing, ok := s.rotations[r.AccountID]; ok {
 		if existing == r {
 			return true, nil
@@ -393,12 +397,29 @@ func (s *MemoryBackupStore) CancelRotation(ctx context.Context, r BackupRotation
 	if s.epochs[r.AccountID] > r.CurrentCredentialEpoch {
 		return ErrBackupEpoch
 	}
-	s.epochs[r.AccountID] = r.CurrentCredentialEpoch
+	if _, cancelled := s.cancellations[r]; cancelled {
+		return nil
+	}
 	if existing, ok := s.rotations[r.AccountID]; ok {
 		if existing != r {
 			return ErrBackupRotation
 		}
 		delete(s.rotations, r.AccountID)
 	}
+	s.advanceEpoch(r.AccountID, r.CurrentCredentialEpoch)
+	s.cancellations[r] = struct{}{}
 	return nil
+}
+
+// advanceEpoch discards only cancellation markers that are permanently
+// superseded by an observed higher epoch. Calls hold the account store lock.
+func (s *MemoryBackupStore) advanceEpoch(accountID string, epoch int64) {
+	if epoch > s.epochs[accountID] {
+		for rotation := range s.cancellations {
+			if rotation.AccountID == accountID && rotation.CurrentCredentialEpoch < epoch {
+				delete(s.cancellations, rotation)
+			}
+		}
+	}
+	s.epochs[accountID] = epoch
 }

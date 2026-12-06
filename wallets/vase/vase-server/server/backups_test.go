@@ -54,7 +54,7 @@ func testClaims(subject string, scopes ...string) BackupClaims {
 }
 func testBackupHandler(t *testing.T, auth BackupAuthorizer, store storage.BackupStore) http.Handler {
 	t.Helper()
-	backup, err := NewBackupService(BackupConfig{Auth: auth, Store: store, Profiles: []BackupProfile{testBackupProfile()}, Now: func() time.Time { return fixedBackupNow }})
+	backup, err := NewBackupService(BackupConfig{AccountBurst: 1000, GlobalBurst: 1000, Auth: auth, Store: store, Profiles: []BackupProfile{testBackupProfile()}, Now: func() time.Time { return fixedBackupNow }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func TestPrivateRotationEndpoints(t *testing.T) {
 	auth := &fakeBackupAuth{claims: map[string]BackupClaims{"owner": testClaims(fixtureUUID, BackupReadScope, BackupWriteScope)}}
 	store := storage.NewMemoryBackupStore()
 	token := strings.Repeat("x", 40)
-	backup, err := NewBackupService(BackupConfig{Auth: auth, Store: store, Profiles: []BackupProfile{testBackupProfile()}, RotationServiceToken: token, Now: func() time.Time { return fixedBackupNow }})
+	backup, err := NewBackupService(BackupConfig{AccountBurst: 1000, GlobalBurst: 1000, Auth: auth, Store: store, Profiles: []BackupProfile{testBackupProfile()}, RotationServiceToken: token, Now: func() time.Time { return fixedBackupNow }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,5 +290,48 @@ func TestPrivateRotationEndpoints(t *testing.T) {
 	if w.Body.String() != "{\"cancelled\":true}" {
 		t.Fatalf("cancel response: %s", w.Body.String())
 	}
+	w = backupRequest(t, h, "POST", check, token, rotation)
+	wantStatus(t, w, 200)
+	if w.Body.String() != "{\"ready\":false}" {
+		t.Fatalf("late duplicate readiness check: %s", w.Body.String())
+	}
 	wantStatus(t, backupRequest(t, h, "PUT", path, "owner", put), 200)
+}
+
+func TestBackupBudgetSeparatesVerifiedAccountsBehindProxy(t *testing.T) {
+	auth := &fakeBackupAuth{claims: map[string]BackupClaims{
+		"alice": testClaims(fixtureUUID, BackupReadScope),
+		"bob":   testClaims(backupOtherAccount, BackupReadScope),
+	}}
+	backup, err := NewBackupService(BackupConfig{Auth: auth, Store: storage.NewMemoryBackupStore(), Profiles: []BackupProfile{testBackupProfile()}, AccountRate: 1, AccountBurst: 2, GlobalRate: 1, GlobalBurst: 6, Now: func() time.Time { return fixedBackupNow }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := NewRouter(Config{Backup: backup, BackupOnly: true, RateBurst: 1})
+	request := func(token, spoof string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", "/api/v1/backups", nil)
+		req.RemoteAddr = "10.2.3.4:4000" // all requests share BFF peer
+		req.Header.Set("X-Forwarded-For", spoof)
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+	wantStatus(t, request("alice", "203.0.113.1"), 200)
+	wantStatus(t, request("alice", "203.0.113.2"), 200)
+	limited := request("alice", "203.0.113.3")
+	wantStatus(t, limited, 429)
+	if limited.Header().Get("Retry-After") == "" {
+		t.Fatal("missing retry guidance")
+	}
+	wantStatus(t, request("bob", "203.0.113.1"), 200)
+	wantStatus(t, request("unknown", "203.0.113.150"), 401)
+	wantStatus(t, request("unknown", "203.0.113.151"), 401)
+	if auth.calls != 6 {
+		t.Fatalf("unexpected auth count %d", auth.calls)
+	}
+	wantStatus(t, request("bob", "203.0.113.152"), 429) // process-wide budget drains even with spoofed IP
+	if auth.calls != 6 {
+		t.Fatalf("global gate failed to bound introspection calls: %d", auth.calls)
+	}
 }

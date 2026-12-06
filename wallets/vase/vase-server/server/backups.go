@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +18,12 @@ import (
 )
 
 const maxBackupRequestSize int64 = 16384
+const (
+	defaultBackupGlobalRate   = 100.0
+	defaultBackupGlobalBurst  = 200.0
+	defaultBackupAccountRate  = 5.0
+	defaultBackupAccountBurst = 20.0
+)
 
 // BackupProfile binds a route selector to an operator-validated immutable
 // chain identity. The server must not derive this from request data.
@@ -27,17 +35,21 @@ type BackupProfile struct {
 }
 
 type BackupConfig struct {
-	Store                storage.BackupStore
-	Auth                 BackupAuthorizer
-	Profiles             []BackupProfile
-	Now                  func() time.Time
-	Ready                func(context.Context) error
-	RotationServiceToken string
+	Store                     storage.BackupStore
+	Auth                      BackupAuthorizer
+	Profiles                  []BackupProfile
+	Now                       func() time.Time
+	Ready                     func(context.Context) error
+	RotationServiceToken      string
+	GlobalRate, GlobalBurst   float64
+	AccountRate, AccountBurst float64
 }
 
 type BackupService struct {
-	cfg      BackupConfig
-	profiles map[string]BackupProfile
+	cfg            BackupConfig
+	profiles       map[string]BackupProfile
+	globalLimiter  *RateLimiter
+	accountLimiter *RateLimiter
 }
 
 const fixtureUUID = "12345678-1234-4123-8123-123456789abc"
@@ -72,7 +84,19 @@ func NewBackupService(cfg BackupConfig) (*BackupService, error) {
 		profiles[p.ProfileID] = p
 	}
 	sort.Slice(cfg.Profiles, func(i, j int) bool { return cfg.Profiles[i].ProfileID < cfg.Profiles[j].ProfileID })
-	return &BackupService{cfg: cfg, profiles: profiles}, nil
+	if cfg.GlobalRate <= 0 {
+		cfg.GlobalRate = defaultBackupGlobalRate
+	}
+	if cfg.GlobalBurst <= 0 {
+		cfg.GlobalBurst = defaultBackupGlobalBurst
+	}
+	if cfg.AccountRate <= 0 {
+		cfg.AccountRate = defaultBackupAccountRate
+	}
+	if cfg.AccountBurst <= 0 {
+		cfg.AccountBurst = defaultBackupAccountBurst
+	}
+	return &BackupService{cfg: cfg, profiles: profiles, globalLimiter: NewRateLimiter(cfg.GlobalRate, cfg.GlobalBurst, cfg.Now), accountLimiter: NewRateLimiter(cfg.AccountRate, cfg.AccountBurst, cfg.Now)}, nil
 }
 
 func scopeFor(p BackupProfile, accountID, walletID string) storage.BackupScope {
@@ -121,6 +145,13 @@ func (h *BackupService) authorize(w http.ResponseWriter, r *http.Request, scope 
 			return BackupClaims{}, false
 		}
 		seenCredentials[credential.CredentialID] = true
+	}
+	// Identity is derived exclusively from the verified assertion, never
+	// forwarded headers. This is the post-introspection per-account budget;
+	// the preauth process-wide gate separately bounds assertion requests.
+	if allowed, retry := h.accountLimiter.Allow(claims.Subject); !allowed {
+		writeBackupRateDenied(w, retry)
+		return BackupClaims{}, false
 	}
 	found := false
 	for _, s := range claims.Scopes {
@@ -457,12 +488,29 @@ func backupDeadline(next http.HandlerFunc) http.Handler {
 	})
 }
 
-func (h *BackupService) register(mux *http.ServeMux, limiter *RateLimiter) {
-	mux.Handle("GET /api/v1/backups", limiter.Middleware(backupDeadline(h.list)))
-	mux.Handle("GET /api/v1/backup-profiles", limiter.Middleware(backupDeadline(h.listProfiles)))
-	mux.Handle("GET /api/v1/backups/{profile}/{wallet}", limiter.Middleware(backupDeadline(h.get)))
-	mux.Handle("PUT /api/v1/backups/{profile}/{wallet}", limiter.Middleware(backupDeadline(h.put)))
-	mux.Handle("DELETE /api/v1/backups/{profile}/{wallet}", limiter.Middleware(backupDeadline(h.delete)))
+func writeBackupRateDenied(w http.ResponseWriter, retry time.Duration) {
+	seconds := int(math.Ceil(retry.Seconds()))
+	if seconds < 1 {
+		seconds = 1
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(seconds))
+	backupError(w, http.StatusTooManyRequests, "backup_rate_limited")
+}
+func (h *BackupService) preauthBudget(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if allowed, retry := h.globalLimiter.Allow("backup-global"); !allowed {
+			writeBackupRateDenied(w, retry)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+func (h *BackupService) register(mux *http.ServeMux) {
+	mux.Handle("GET /api/v1/backups", h.preauthBudget(backupDeadline(h.list)))
+	mux.Handle("GET /api/v1/backup-profiles", h.preauthBudget(backupDeadline(h.listProfiles)))
+	mux.Handle("GET /api/v1/backups/{profile}/{wallet}", h.preauthBudget(backupDeadline(h.get)))
+	mux.Handle("PUT /api/v1/backups/{profile}/{wallet}", h.preauthBudget(backupDeadline(h.put)))
+	mux.Handle("DELETE /api/v1/backups/{profile}/{wallet}", h.preauthBudget(backupDeadline(h.delete)))
 	if h.cfg.RotationServiceToken != "" {
 		mux.Handle("POST /api/internal/credential-rotation/check", backupDeadline(h.checkRotation))
 		mux.Handle("POST /api/internal/credential-rotation/cancel", backupDeadline(h.cancelRotation))

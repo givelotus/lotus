@@ -25,7 +25,7 @@ func TestPostgresBackupStore(t *testing.T) {
 		}
 	}
 	checkBackupStore(t, func() BackupStore {
-		if _, err := pool.Exec(ctx, "TRUNCATE wallet_backups, wallet_backup_epochs, wallet_backup_rotations"); err != nil {
+		if _, err := pool.Exec(ctx, "TRUNCATE wallet_backups, wallet_backup_epochs, wallet_backup_rotations, wallet_backup_rotation_cancellations"); err != nil {
 			t.Fatal(err)
 		}
 		return NewPostgresBackupStore(pool)
@@ -109,6 +109,11 @@ func TestBackupRuntimeRoleGrants(t *testing.T) {
 	}
 	if err = store.CancelRotation(ctx, r); err != nil {
 		t.Fatalf("runtime cancel: %v", err)
+	}
+	// A new service instance must observe the terminal cancellation from PG.
+	freshStore := NewPostgresBackupStore(runtime)
+	if ready, err := freshStore.CheckRotation(ctx, r); err != nil || ready {
+		t.Fatalf("terminal cancellation lost on store recreation: %t %v", ready, err)
 	}
 	if _, err = store.DeleteBackup(ctx, scope, 1, 1); err != nil {
 		t.Fatalf("runtime logical deletion: %v", err)

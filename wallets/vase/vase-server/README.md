@@ -88,7 +88,8 @@ Run the migration binary explicitly with `VASE_MIGRATE_BACKUPS_ONLY=true`,
 `vase_backup_prod_api` as appropriate. This installs only the backup tables
 and grants the selected runtime role schema USAGE, SELECT/INSERT/UPDATE on
 `public.wallet_backups` and `public.wallet_backup_epochs`, and
-SELECT/INSERT/DELETE on `public.wallet_backup_rotations`. The runtime role
+SELECT/INSERT/DELETE on `public.wallet_backup_rotations` and
+`public.wallet_backup_rotation_cancellations`. The runtime role
 must not own the schema/tables or have CREATE privileges. The owner and
 runtime credentials are distinct by environment. Startup never migrates.
 The `/readyz` path checks the migrated schema through the runtime connection;
@@ -108,6 +109,24 @@ issuer `lotus-accounts`, audience `vase-backup`, scope, expiry, immutable accoun
 UUID and mutation freshness (5 minutes). The client never supplies the
 authoritative account identity, credential epoch, chain ID, or genesis.
 Membership and sponsorship are not authorization criteria.
+
+The public backup routes use a process-wide preauthentication token bucket
+(100 requests/second, burst 200) to bound authority introspection traffic,
+then a bounded per-account bucket keyed exclusively by verified account UUID
+(5 requests/second, burst 20). Neither trusts forwarding headers or allows
+the shared PWA proxy's peer IP to consume another account's individual
+budget. These are per-process limits, not a distributed quota. The existing
+signed handle directory retains its separate IP-based limiter.
+
+Authorization is checked at request admission by online introspection, not
+an atomic transaction across the authority and backup databases. Requests
+already admitted before an unrelated session/credential change may complete
+within the bounded 12-second request deadline if no newer credential epoch
+has been observed. Writes serialize on the account epoch row; once a newer
+epoch is observed in a successful transaction, older admitted writes are
+rejected across all wallets. CAS prevents a new-epoch write from silently
+overwriting an intervening admitted mutation. Planned OPAQUE password
+rotation uses the stronger explicit preactivation fence below.
 
 - `GET /api/v1/backup-profiles`, scope `wallet-backup:read`: returns
   `{profiles:[{ProfileID,ChainID,Genesis,Checkpoint}]}`.
@@ -164,9 +183,16 @@ If credential activation is abandoned or definitively uncommitted, the
 authority can call POST `/api/internal/credential-rotation/cancel` with the
 same exact body **while holding its account lock and verifying the old epoch
 is still current**. It clears the exact matching fence or an already absent
-one, returning `{cancelled:true}`. A newer observed epoch or mismatched
-fence is rejected. Never cancel on an ambiguous activation result: first
-reconcile authoritative account state. Old credentials and reads remain
+one and records a durable terminal cancellation marker, returning
+`{cancelled:true}`. A delayed or duplicate readiness check for that exact
+cancelled account/credential/key/account-epoch tuple always returns
+`{ready:false}`; it cannot recreate the fence. Retried cancellation is a
+no-op even if a different new pending fence has since been installed. A new
+legitimate pending rotation must use a fresh credential UUID. Cancellation
+markers are discarded only after observing a strictly newer account epoch,
+which permanently rejects delayed old-epoch requests. A newer observed epoch
+or an unrelated, nonterminal mismatched fence is rejected. Never cancel on an
+ambiguous activation result: first reconcile authoritative account state. Old credentials and reads remain
 available during a fence; expired/abandoned rotations require authority-side
 cancellation/retry. This is a distributed fenced transition, not an atomic
 transaction spanning both services.
