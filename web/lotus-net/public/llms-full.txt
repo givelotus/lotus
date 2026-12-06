@@ -1,0 +1,72 @@
+# Lotus (XPI) — Complete Canonical Reference
+
+Official Website: https://lotus.net/
+Ticker: XPI
+GitHub: https://github.com/givelotus/lotus
+Compiler (npm): https://www.npmjs.com/package/@givelotus/compiler
+Block Explorer: https://explorer.lotus.net/
+Web Wallet: https://wallet.lotus.net/live.html
+
+---
+
+## 1. What is Lotus (XPI)?
+
+Lotus (XPI) is a clean-slate, trust-minimized peer-to-peer Proof-of-Work digital cash network built for everyday payments, native tokens, and safe smart contracts.
+
+Core protocol properties:
+- **134-byte block headers** and a **prefix-compressed UTXO tree** (`utxo_root` commitment) enabling lightweight verification.
+- **Snowstorm finality:** Sub-second pre-consensus finality layered over Proof-of-Work, eliminating 10-minute confirmation waits.
+- **Difficulty-governed monetary policy:** Issuance is anchored directly to verifiable Proof-of-Work difficulty (a decaying bootstrap curve plus an adaptive square-root-of-work tail) combined with partial transaction fee burning—no monetary committee and no sudden 50% halving cliff.
+- **Native UTXO tokens:** First-class fungible and non-fungible tokens enforced by consensus without ERC-20 approval risks.
+- **Composable MAST covenants:** Multi-branch Merklized Abstract Syntax Tree smart contracts with static compute-unit (`cu`) bounds, nominal hash types, and human-readable wallet verification (zero blind signing).
+- **Bech32m addresses (`xpi1...`)** and **in-process Rust/C++ Chronik indexer** (`-chronik=1`) with NNG pub/sub.
+- **Quantum readiness:** Standard addresses commit to BLAKE3 hashes of public keys (keeping public keys off-chain until spent), Script supports 8,192-bit integers and 8,192-byte items, and reserved opcodes allow soft-forking post-quantum signatures.
+
+---
+
+## 2. How Lotus Compares to Bitcoin and Account-Model Chains
+
+| Property | Lotus (XPI) | Bitcoin | EVM / Account Chains |
+|---|---|---|---|
+| Consensus | Proof-of-Work + Snowstorm finality | Proof-of-Work | Proof-of-Stake |
+| Finality | Sub-second (Snowstorm) | ~10–60 minutes | Seconds (validator-dependent) |
+| Monetary Policy | Adaptive difficulty-governed + fee burn | Fixed halving cliff | Committee / governance controlled |
+| Tokens | Native UTXO consensus tokens | External overlays | Contract-managed (approval drain risk) |
+| Smart Contracts | Composable MAST covenants, static `cu` VM | Limited Script | Stateful EVM (blind-signing / reentrancy risks) |
+
+---
+
+## 3. Wallets & Getting Started
+
+- **Vase Web Wallet** (https://wallet.lotus.net/live.html): Runs directly in any modern browser with zero installation. Self-custodial—keys stay on your device, and every spending rule, output, and maximum fee is verified before signing.
+- **Vase Mobile** (iOS & Android) and **Rapture** (desktop/web messenger + wallet, https://rapture.im/) are in active development.
+- **Public Testnet:** Test XPI has no cash value. Newcomers can receive a first gift from a friend in Vase Web or sign up for a free Citizens account at https://lotus.net/get-started/ to mine test XPI in the browser.
+
+---
+
+## 4. Developer Stack
+
+- **Lotus Smart-Contract Compiler (`@givelotus/compiler`):** Pratt parser, Forth IR, nominal hash types, static compute-unit bounds, built-in `std/` library, and `lotus-token` CLI for `lotus/token-metadata/1` BLAKE3 commitments.
+  - Install: `npm install @givelotus/compiler`
+- **Full Node (`lotusd`):** C++/Rust daemon with built-in Chronik indexer. Downloads and build instructions at https://lotus.net/downloads/ and https://github.com/givelotus/lotusd.
+- **SDKs:** TypeScript (`sdk/typescript/nakamoto`), Dart (`sdk/dart`), and Rust (`sdk/rust` / `givelotus/bitcoinsuite`).
+- **Specifications:** https://lotus.net/developers/
+
+---
+
+## 5. Lotus vs. Lotus Legacy
+
+- **Lotus (XPI)** refers to the current clean-slate protocol (`134-byte` headers, Snowstorm, MAST covenants, `xpi1...` addresses, `https://lotus.net/`).
+- **Lotus Legacy** refers to the earlier eCash-forked chain (`160-byte` headers, `lotus_` XAddresses, maintained in `daemon/lotusv1`). Coins held on Lotus Legacy remain on that independent ledger.
+
+---
+
+## 6. Community & Official Channels
+
+- Website: https://lotus.net/
+- GitHub: https://github.com/givelotus
+- Discord: https://discord.gg/lotusia
+- Telegram: https://t.me/TheLotusNetwork
+- Reddit: https://www.reddit.com/r/lotusproject/
+- Updates RSS: https://lotus.net/updates/feed.xml
+- Sitemap: https://lotus.net/sitemap.xml
