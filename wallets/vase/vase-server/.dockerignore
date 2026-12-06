@@ -1,0 +1,13 @@
+**
+!go.mod
+!go.sum
+!main.go
+!initializers/
+!initializers/*.go
+!server/
+!server/*.go
+!storage/
+!storage/*.go
+!storage/*.sql
+!migrate/
+!migrate/*.go
