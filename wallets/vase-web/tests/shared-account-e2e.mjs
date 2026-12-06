@@ -13,10 +13,35 @@ const fixture = fixtureIdentity(), other = fixtureIdentity();
 const browser = await chromium.launch({ executablePath: process.env.VASE_CHROMIUM_PATH || undefined,
   args: ['--disable-background-networking'] });
 const devices = [];
+let activePage;
+const recent = [];
+function step(name, page) {
+  if (page) activePage = page;
+  console.log('Browser fixture step: ' + name);
+}
+function rememberResponse(response) {
+  const pathname = new URL(response.url()).pathname;
+  // Only known route classes and HTTP status; no headers, payload, query,
+  // wallet ID or credential ID from the response may appear in diagnostics.
+  const fixed = [
+    '/node-profile', '/api/member', '/api/auth/account', '/api/auth/sign-in/email',
+    '/api/auth/opaque/login/start', '/api/auth/opaque/login/finish',
+    '/api/auth/opaque/register/start', '/api/auth/opaque/register/finish',
+    '/api/auth/vase-assertion', '/api/auth/passkey/register/begin', '/api/auth/passkey/register/finish',
+    '/api/auth/passkey/login/begin', '/api/auth/passkey/login/finish',
+    '/api/auth/passkey/list', '/api/auth/passkey/remove', '/api/v1/backup-profiles', '/api/v1/backups',
+    '/api/auth/email-change/start', '/api/auth/email-change/finish',
+  ];
+  const route = fixed.includes(pathname) ? pathname : pathname.startsWith('/api/v1/backups/') ? '/api/v1/backups/<fixture>' : null;
+  if (route) {
+    recent.push(response.request().method() + ' ' + route + '=' + response.status());
+    if (recent.length > 12) recent.shift();
+  }
+}
 const exactButton = (page, name) => page.getByRole('button', { name, exact: true });
 async function device(options) {
   const result = await browserDevice(browser, origins, options);
-  devices.push(result); return result;
+  result.page.on('response', rememberResponse); devices.push(result); return result;
 }
 async function memberStatus(context, expected) {
   const response = await context.request.get(citizens + '/api/member', { maxRedirects: 0 });
@@ -75,6 +100,7 @@ async function enrollNewAccount(device, identity) {
   await memberEmail(context, identity.email);
 }
 async function loginCitizens(page, identity, { legacy = false } = {}) {
+  step(legacy ? 'explicit legacy account upgrade' : 'OPAQUE signin on Citizens', page);
   await page.goto(citizens + '/citizens/');
   if (legacy) await exactButton(page, 'Sign in with an older password').click();
   const form = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Sign in', exact: true }) });
@@ -87,10 +113,12 @@ async function loginCitizens(page, identity, { legacy = false } = {}) {
   await page.getByText(identity.email, { exact: true }).waitFor();
 }
 async function openWallet(page) {
+  step('open qualified Vase account UI', page);
   await page.goto(wallet + '/live.html');
   await page.getByRole('heading', { name: 'Lotus account and wallet backups' }).waitFor();
 }
 async function walletPassword(page, identity) {
+  step('Vase OPAQUE signin', page);
   const open = page.getByTestId('lotus-account-open');
   if (await open.isVisible()) await open.click();
   await page.getByLabel('Lotus account email').fill(identity.email);
@@ -107,6 +135,7 @@ async function home(page) {
   if (await back.isVisible()) await back.click();
 }
 async function address(page) {
+  step('read wallet receiving address', page);
   await home(page);
   await exactButton(page, 'Receive').click();
   await exactButton(page, 'Show full address').click();
@@ -116,6 +145,7 @@ async function address(page) {
   return value;
 }
 async function recoveryCode(page) {
+  step('read and hide Codex32 recovery control', page);
   await settings(page);
   await page.getByText('Recovery code', { exact: true }).click();
   await exactButton(page, 'Show recovery code').click();
@@ -173,6 +203,7 @@ try {
   const trafficA = observeWalletTraffic(a.context, origins, secretsA);
   await openWallet(a.page);
   await walletPassword(a.page, fixture);
+  step('create account wallet without upload', a.page);
   await a.page.getByTestId('lotus-wallet-create').click();
   const firstAddress = await address(a.page);
   const code = await recoveryCode(a.page);
@@ -400,6 +431,24 @@ try {
   assert.ok(trafficA.writes + trafficB.writes >= 3, 'Actual backup writes were not observed.');
   console.log('Shared account local fixture: migration, opt-in, independent device restore, two virtual PRF passkeys, account isolation, Codex32, revision conflict, session revocation, password/email rotation, reset recovery, and deletion verified.');
 } catch {
+  // Known static UI strings are safe and sufficient to distinguish an
+  // origin/configuration mismatch from an unavailable authority response.
+  const messages = [
+    'Open Vase at its configured address.', 'This Vase origin is not configured for shared account authentication.',
+    'Vase could not verify the network.', 'The node does not match this wallet’s network and checkpoint.',
+    'Could not sign in. Check your Lotus account credentials.', 'The Lotus account service is unavailable.',
+    'Sign in again to use account backups.', 'Authenticate again to authorize this backup action.',
+    'This network is not qualified for account backups.', 'Invalid account backup list.',
+    'Invalid account assertion scope.', 'The account service is temporarily rate limited. Wait before trying again.',
+    'This passkey signed in but does not support wallet unlock. Use your Lotus account password or recovery code.',
+    'This wallet requires an account-capable Vase release. Nothing has been replaced.',
+  ];
+  try {
+    const alerts = await activePage?.locator('[role="alert"]').allTextContents() ?? [];
+    const found = messages.filter(message => alerts.some(text => text.includes(message)));
+    if (found.length) console.error('Known fixture UI state: ' + found.join('; '));
+  } catch { /* Diagnostics are never a substitute for test failure. */ }
+  if (recent.length) console.error('Recent route statuses: ' + recent.join('; '));
   console.error('Shared account local browser fixture failed: ' + stage + ' (synthetic secret-bearing details suppressed).');
   process.exitCode = 1;
 } finally {
