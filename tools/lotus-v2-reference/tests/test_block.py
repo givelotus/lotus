@@ -213,6 +213,36 @@ class OrdinaryBlockTests(unittest.TestCase):
         self.assertEqual(transition.required_underclaim, 0)
         self.assertEqual(transition.burned_fees, transition.total_fees - transition.total_fees // 2)
 
+    def test_indexed_profile_accepts_a_transaction_that_pays_nothing(self):
+        from dataclasses import replace
+        # The whole coin goes to the output: a fee of zero. The development
+        # profile refuses it for its byte fee; a profile with an index tail
+        # has no fee rule in a block, so the block connects and burns nothing.
+        free = Payment(bytes([0x71]) + bytes(31), 3, 20000)
+        coins, parent, root = _world()
+        with self.assertRaisesRegex(ValueError, "native fee below byte or token-output floor"):
+            connect_ordinary_block(
+                (free,), parent, coins, MONEY, MONETARY, candidate_height=100,
+                fee_index_state=MONEY, parent_mtp=50000, block_cap=OP_TRUE_COST,
+            )
+        self.assertEqual(utxo_root(coins), root)
+        coins, parent, _ = _world()
+        connected = connect_ordinary_block(
+            (free,), parent, coins, MONEY, replace(MONETARY, index_tail=200),
+            candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST,
+        )
+        transition = connected.transition
+        self.assertEqual((transition.total_fees, transition.burned_fees,
+                          transition.required_underclaim), (0, 0, 0))
+        # Creating more than was spent is invalid on every profile.
+        coins, parent, _ = _world()
+        with self.assertRaisesRegex(ValueError, "native inflation"):
+            connect_ordinary_block(
+                (Payment(bytes([0x71]) + bytes(31), 3, 20001),), parent, coins, MONEY,
+                replace(MONETARY, index_tail=200), candidate_height=100, parent_mtp=50000,
+                block_cap=OP_TRUE_COST,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

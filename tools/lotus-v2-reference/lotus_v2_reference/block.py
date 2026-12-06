@@ -390,6 +390,7 @@ def _apply_one(
     candidate_height: int,
     parent_mtp: int,
     coinbase_maturity: int,
+    byte_floor: bool = True,
 ) -> int:
     if tx.kind == "coinbase":
         raise ValueError("coinbase is not an ordinary transaction")
@@ -404,7 +405,9 @@ def _apply_one(
     output = encode_native_output(tx.value, spent.branch)
     core = encode_spend_core(tx.spent_tx, tx.spent_index, tx.script)
     wire = full_payment_bytes(core, output, tx.arguments)
-    if tx.value > spent.value or spent.value - tx.value < len(wire):
+    # The byte fee is a block rule on the development profile only; a profile
+    # with an index tail asks no fee of a transaction in a block.
+    if tx.value > spent.value or (byte_floor and spent.value - tx.value < len(wire)):
         raise ValueError("native fee below byte or token-output floor" if tx.value <= spent.value
                          else "native inflation")
     if tx.kind == "mint":
@@ -513,6 +516,7 @@ def connect_ordinary_block(
                     tx, parent, coins, undo, accounted,
                     candidate_height=candidate_height, parent_mtp=parent_mtp,
                     coinbase_maturity=coinbase_maturity,
+                    byte_floor=not monetary_profile.index_tail,
                 )
             if total_cost > (1 << 128) - 1 - cost:
                 raise ValueError("block invocation cost overflow")
@@ -687,7 +691,9 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
     if native_inputs < native_outputs:
         raise ValueError('native inflation')
     fee = native_inputs-native_outputs
-    if fee < len(raw) or fee < 2*profile.dust_limit*token_count:
+    # C14a's token burn is consensus on every profile. The byte fee is a block
+    # rule on the development profile only (C14b: relay policy elsewhere).
+    if (not profile.index_tail and fee < len(raw)) or fee < 2*profile.dust_limit*token_count:
         raise ValueError('native fee below byte or token-output floor')
     deltas = {key: amount-inputs.get(key, 0) for key, amount in outputs.items()
               if amount > inputs.get(key, 0)}

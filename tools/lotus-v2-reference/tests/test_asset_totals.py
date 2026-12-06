@@ -100,7 +100,7 @@ class AssetTotalTests(unittest.TestCase):
 class TransactionValidationTests(unittest.TestCase):
     """The same rule through the complete ordinary-transaction check."""
 
-    def complete(self, coins, outputs):
+    def complete(self, coins, outputs, profile=DEVELOPMENT_GENESIS):
         money = MonetaryState(9, 94, 2, 4)
         genesis = Header(bytes(32), 0x207fffff, 1000, 0, 2, 134, 0, bytes(32), bytes(32))
         table = {coin.key(): coin for coin in coins}
@@ -109,7 +109,7 @@ class TransactionValidationTests(unittest.TestCase):
         parent = Parent(CHAIN, 1, 1120, header.state_root, money, header)
         spend = Transaction(0, tuple(Input(coin.tx_id, coin.index, 0xffffffff, 1, 0,
                                            (Witness(OP_TRUE, (), ()),)) for coin in coins), outputs)
-        return _complete_ordinary(spend, parent, table, DEVELOPMENT_GENESIS, height=2, mtp=1120,
+        return _complete_ordinary(spend, parent, table, profile, height=2, mtp=1120,
                                   maturity=2, vm_profile=PAYMENT_VM, tx_profile=TX, block_cap=10**6)
 
     @staticmethod
@@ -126,6 +126,22 @@ class TransactionValidationTests(unittest.TestCase):
         record, _, _ = self.complete([self.coin(1, MAX_MONEY - 1), self.coin(2, 1)],
                                      (native(MAX_MONEY - fee),))
         self.assertEqual((record.native_inputs, record.native_outputs), (MAX_MONEY, MAX_MONEY - fee))
+
+    def test_no_byte_fee_in_a_block_on_a_profile_with_an_index_tail(self):
+        # A transaction that pays nothing: refused by the development
+        # profile's byte fee, valid where the byte fee is relay policy. The
+        # token burn (C14a) is owed on both.
+        indexed = replace(DEVELOPMENT_GENESIS, index_tail=200)
+        coin = self.coin(1, 100_000)
+        with self.assertRaisesRegex(ValueError, "native fee below byte or token-output floor"):
+            self.complete([coin], (native(100_000),))
+        record, _, _ = self.complete([coin], (native(100_000),), indexed)
+        self.assertEqual(record.native_inputs - record.native_outputs, 0)
+        burn = 2 * indexed.dust_limit
+        held = self.coin(2, 5, A)
+        with self.assertRaisesRegex(ValueError, "native fee below byte or token-output floor"):
+            self.complete([coin, held], (native(100_000 - burn + 1), token(A, 5)), indexed)
+        self.complete([coin, held], (native(100_000 - burn), token(A, 5)), indexed)
 
     def test_token(self):
         funding = self.coin(9, 100_000)
