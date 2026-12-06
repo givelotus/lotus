@@ -1,5 +1,7 @@
 <script setup>
 import { useI18n } from "vue-i18n"
+import LotusButton from "../components/ui/LotusButton.vue"
+import LotusCard from "../components/ui/LotusCard.vue"
 
 const { t } = useI18n({ useScope: "global" })
 
@@ -22,8 +24,8 @@ useHead({
     </p>
 
     <div class="hero-actions">
-      <NuxtLink class="btn-primary" to="/wallets/#vase">{{ t('whyLotus.cta.tryVase') }}</NuxtLink>
-      <a class="btn-secondary" href="#why-not-bitcoin">{{ t('whyLotus.cta.whyNotBitcoin') }}</a>
+      <LotusButton to="/wallets/#vase" variant="primary">{{ t('whyLotus.cta.tryVase') }}</LotusButton>
+      <LotusButton href="#why-not-bitcoin" variant="secondary">{{ t('whyLotus.cta.whyNotBitcoin') }}</LotusButton>
       <a class="text-link" href="#chain-matrix">{{ t('whyLotus.cta.compareChains') }}</a>
       <NuxtLink class="text-link" to="/history/">{{ t('whyLotus.cta.history') }}</NuxtLink>
     </div>
@@ -31,32 +33,32 @@ useHead({
     <section aria-labelledby="four-promises" class="promises">
       <h2 id="four-promises">{{ t('whyLotus.promises.heading') }}</h2>
       <div class="promise-grid">
-        <article class="promise-card">
+        <LotusCard padding="compact" class="promise-card">
           <h3>{{ t('whyLotus.promises.card1.title') }}</h3>
           <p>
             {{ t('whyLotus.promises.card1.bodyBefore') }}<strong>{{ t('whyLotus.promises.card1.bodyStrong') }}</strong>{{ t('whyLotus.promises.card1.bodyAfter') }}
           </p>
-        </article>
-        <article class="promise-card">
+        </LotusCard>
+        <LotusCard padding="compact" class="promise-card">
           <h3>{{ t('whyLotus.promises.card2.title') }}</h3>
           <p>{{ t('whyLotus.promises.card2.body') }}</p>
-        </article>
-        <article class="promise-card">
+        </LotusCard>
+        <LotusCard padding="compact" class="promise-card">
           <h3>{{ t('whyLotus.promises.card3.title') }}</h3>
           <p>{{ t('whyLotus.promises.card3.body') }}</p>
-        </article>
-        <article class="promise-card">
+        </LotusCard>
+        <LotusCard padding="compact" class="promise-card">
           <h3>{{ t('whyLotus.promises.card4.title') }}</h3>
           <p>{{ t('whyLotus.promises.card4.body') }}</p>
-        </article>
-        <article class="promise-card">
+        </LotusCard>
+        <LotusCard padding="compact" class="promise-card">
           <h3>{{ t('whyLotus.promises.card5.title') }}</h3>
           <p>{{ t('whyLotus.promises.card5.body') }}</p>
-        </article>
-        <article class="promise-card">
+        </LotusCard>
+        <LotusCard padding="compact" class="promise-card">
           <h3>{{ t('whyLotus.promises.card6.title') }}</h3>
           <p>{{ t('whyLotus.promises.card6.body') }}</p>
-        </article>
+        </LotusCard>
       </div>
     </section>
 
@@ -145,7 +147,7 @@ useHead({
       </div>
     </section>
 
-    <section aria-labelledby="try-it-now" class="cta-band">
+    <LotusCard as="section" tone="tinted" padding="spacious" aria-labelledby="try-it-now" class="cta-band">
       <h2 id="try-it-now">Feel it in 30 seconds</h2>
       <p>
         Reading about better money only goes so far. Open <strong>Vase Web</strong> on the public testnet,
@@ -153,10 +155,10 @@ useHead({
         zero signup, zero risk.
       </p>
       <div class="hero-actions">
-        <NuxtLink class="btn-primary" to="/wallets/#vase">Open Vase Web</NuxtLink>
-        <NuxtLink class="btn-secondary" to="/get-started/">Get started guide</NuxtLink>
+        <LotusButton to="/wallets/#vase" variant="primary">Open Vase Web</LotusButton>
+        <LotusButton to="/get-started/" variant="secondary">Get started guide</LotusButton>
       </div>
-    </section>
+    </LotusCard>
 
     <hr class="section-divider" />
 
@@ -269,7 +271,7 @@ useHead({
       <p>{{ t('whyLotus.whyNotBitcoin.intro') }}</p>
 
       <ol class="protocol-changes">
-        <li class="change-card">
+        <LotusCard as="li" class="change-card">
           <h3>1. Removing the ~7 TPS throughput ceiling &amp; fee spikes (unified <code>cu</code> parabolic pricing)</h3>
           <p>
             <strong>What changed &amp; why:</strong> Bitcoin caps base-layer block weight at 4 MWU every
@@ -286,9 +288,9 @@ useHead({
             <a href="/developers/specs/mempool-reconciliation/">Lotus Mempool Reconciliation spec</a> ·
             <a href="/developers/specs/decisions/resources-and-parameters/">Lotus Resources &amp; Parameters spec</a>
           </p>
-        </li>
+        </LotusCard>
 
-        <li class="change-card">
+        <LotusCard as="li" class="change-card">
           <h3>2. Prefix-compressed UTXO state tree (<code>UtxoRoot</code> — Merklix / Patricia / Jellyfish SMT)</h3>
           <p>
             <strong>What changed &amp; why:</strong> Bitcoin block headers commit only to transactions,
@@ -306,9 +308,9 @@ useHead({
             <a href="https://github.com/tomasvdw/merklix" target="_blank" rel="noopener">Merklix Tree</a> ·
             <a href="/developers/specs/decisions/commitments-and-state/">Lotus Commitments &amp; State spec</a>
           </p>
-        </li>
+        </LotusCard>
 
-        <li class="change-card">
+        <LotusCard as="li" class="change-card">
           <h3>3. Fixing quadratic sighash hashing &amp; malleability (<code>CoreTxId</code> + BLAKE3 <code>SigMessage</code>)</h3>
           <p>
             <strong>What changed &amp; why:</strong> Bitcoin’s legacy sighash algorithm re-hashed the
@@ -327,9 +329,9 @@ useHead({
             <a href="https://github.com/BLAKE3-team/BLAKE3-specs/blob/master/blake3.pdf" target="_blank" rel="noopener">O’Connor et al., BLAKE3 (2020)</a> ·
             <a href="/developers/specs/decisions/encoding-and-signatures/">Lotus Encoding &amp; Signatures spec</a>
           </p>
-        </li>
+        </LotusCard>
 
-        <li class="change-card">
+        <LotusCard as="li" class="change-card">
           <h3>4. Multi-branch MAST covenants, 8,192-bit big-int math &amp; static Compute-Unit (<code>cu</code>) VM</h3>
           <p>
             <strong>What changed &amp; why:</strong> Bitcoin Script lacks native transaction
@@ -350,9 +352,9 @@ useHead({
             <a href="/developers/specs/lotus-vm/">Lotus VM spec</a> ·
             <a href="/developers/specs/lotus-language/">Lotus Language Reference</a>
           </p>
-        </li>
+        </LotusCard>
 
-        <li class="change-card">
+        <LotusCard as="li" class="change-card">
           <h3>5. Pre-consensus &amp; post-consensus finality (Snowstorm / Avalanche over PoW)</h3>
           <p>
             <strong>What changed &amp; why:</strong> Pure PoW requires waiting 10–60 minutes for strong
@@ -367,9 +369,9 @@ useHead({
             <a href="https://e.cash/upgrade" target="_blank" rel="noopener">eCash Avalanche Post-Consensus</a> ·
             <a href="/developers/specs/snowstorm/">Lotus Snowstorm spec</a>
           </p>
-        </li>
+        </LotusCard>
 
-        <li class="change-card">
+        <LotusCard as="li" class="change-card">
           <h3>6. Difficulty-governed monetary policy &amp; fee burning (no halving security cliff)</h3>
           <p>
             <strong>{{ t('whyLotus.whyNotBitcoin.card6.label') }}</strong>
@@ -384,9 +386,9 @@ useHead({
             <a href="/research/papers/consensus-energy-en.pdf">Chancellor, Consensus &amp; Energy</a> ·
             <a href="/developers/specs/decisions/issuance-and-time/">Lotus Issuance &amp; Time spec</a>
           </p>
-        </li>
+        </LotusCard>
 
-        <li class="change-card">
+        <LotusCard as="li" class="change-card">
           <h3>7. Header history tree (<code>history_root</code>) &amp; fee-backed output expiry</h3>
           <p>
             <strong>{{ t('whyLotus.whyNotBitcoin.card7.label') }}</strong>
@@ -400,9 +402,9 @@ useHead({
             <a href="/developers/specs/header-history-tree/">Lotus Header History Tree spec</a> ·
             <a href="/developers/specs/decisions/resources-and-parameters/">Resources &amp; Parameters spec</a>
           </p>
-        </li>
+        </LotusCard>
 
-        <li class="change-card">
+        <LotusCard as="li" class="change-card">
           <h3>8. First-class native tokens &amp; parallel UTXO verification</h3>
           <p>
             <strong>What changed &amp; why:</strong> Bitcoin has no consensus-enforced token layer,
@@ -416,7 +418,7 @@ useHead({
             <a href="https://cashtokens.org/docs/spec/chip/" target="_blank" rel="noopener">Dreyzehner, CashTokens (CHIP-2022-02)</a> ·
             <a href="/developers/specs/consensus/">Lotus Consensus spec</a>
           </p>
-        </li>
+        </LotusCard>
       </ol>
     </section>
 
@@ -565,33 +567,6 @@ useHead({
   gap: 0.85rem 1.25rem;
   margin: 1.5rem 0 2.4rem;
 }
-.btn-primary,
-.btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.7rem 1.35rem;
-  border-radius: 2rem;
-  font-weight: 700;
-  text-decoration: none;
-  line-height: 1.2;
-}
-.btn-primary {
-  background: var(--purple);
-  color: #fff;
-  border: 1px solid var(--purple);
-}
-.btn-primary:hover {
-  filter: brightness(1.12);
-}
-.btn-secondary {
-  background: transparent;
-  color: var(--purple);
-  border: 1px solid var(--purple);
-}
-.btn-secondary:hover {
-  background: #f6edf8;
-}
 .text-link {
   font-weight: 600;
 }
@@ -603,12 +578,6 @@ useHead({
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   gap: 0.9rem;
   margin-top: 1.15rem;
-}
-.promise-card {
-  padding: 1.05rem 1.15rem;
-  border: 1px solid var(--line);
-  border-radius: 0.85rem;
-  background: #fcf9fd;
 }
 .promise-card h3 {
   font-size: 1.06rem;
@@ -728,10 +697,6 @@ useHead({
 }
 .cta-band {
   margin: 2.5rem 0;
-  padding: clamp(1.3rem, 3.5vw, 2rem);
-  border-radius: 1rem;
-  border: 1px solid #d9c0e0;
-  background: #f6edf8;
 }
 .cta-band h2 {
   color: var(--purple);
@@ -774,12 +739,6 @@ useHead({
   margin: 1.5rem 0 2.5rem;
   display: grid;
   gap: 1.1rem;
-}
-.change-card {
-  padding: 1.25rem 1.4rem;
-  border: 1px solid var(--line);
-  border-radius: 0.9rem;
-  background: #fcf9fd;
 }
 .change-card h3 {
   margin: 0 0 0.55rem;
