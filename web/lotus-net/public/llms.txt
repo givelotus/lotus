@@ -1,0 +1,50 @@
+# Lotus (XPI)
+
+> Lotus (XPI) is a peer-to-peer Proof-of-Work digital cash network with sub-second Snowstorm finality, difficulty-governed monetary policy, native UTXO tokens, and composable MAST smart contracts. Official website: https://lotus.net/
+
+## Core Pages
+
+- [Home](https://lotus.net/): Overview of Lotus (XPI) — sound digital cash you hold yourself.
+- [Why Lotus](https://lotus.net/why-lotus/): Comparison of Lotus vs Bitcoin, Ethereum, Solana, and traditional money.
+- [Economic Rapture](https://lotus.net/economic-rapture/): Interactive model of difficulty-governed issuance and fee-burn monetary policy.
+- [Get Started](https://lotus.net/get-started/): Try Vase Web in 30 seconds, receive a friend's gift, or mine test XPI via Citizens.
+- [Wallets](https://lotus.net/wallets/): Vase Web Wallet (live browser wallet), Vase Mobile, and Rapture.
+- [FAQ](https://lotus.net/faq/): Straight answers on what Lotus (XPI) is, how it differs from Bitcoin, quantum resistance, and wallets.
+- [Ecosystem](https://lotus.net/ecosystem/): Wallets, markets, LearnGains, Lotus Top Up, and apps building on Lotus.
+- [Gameplan](https://lotus.net/gameplan/): How local communities build self-sustaining circles of trade in Lotus.
+- [Updates](https://lotus.net/updates/): Release dispatches and protocol progress (RSS: https://lotus.net/updates/feed.xml).
+
+## Developers & Protocol Specifications
+
+- [Developers](https://lotus.net/developers/): Architecture, smart-contract compiler (`@givelotus/compiler`), SDKs, and specifications.
+- [Downloads](https://lotus.net/downloads/): Lotus full node (`lotusd`), compiler, Vase Web, and protocol test vectors.
+- [Research](https://lotus.net/research/): Protocol research, monetary policy analysis, and consensus design.
+- [GitHub Organization](https://github.com/givelotus): Official open-source repositories (`givelotus/lotus`, `givelotus/lotusd`, `givelotus/rapture`).
+- [npm Compiler Package](https://www.npmjs.com/package/@givelotus/compiler): Lotus smart-contract compiler and `std/` library.
+
+## Live Network Tools
+
+- [Vase Web Wallet](https://wallet.lotus.net/live.html): Self-custodial browser wallet for Lotus (XPI).
+- [Block Explorer](https://explorer.lotus.net/): Live Lotus testnet block, transaction, and token explorer.
+- [Rapture](https://rapture.im/): End-to-end encrypted messenger and wallet built on Lotus.
+
+## Multilingual Editions (14 Languages)
+
+- English: https://lotus.net/
+- Español: https://lotus.net/es/
+- Tiếng Việt: https://lotus.net/vi/
+- ไทย: https://lotus.net/th/
+- Tagalog: https://lotus.net/tl/
+- 简体中文: https://lotus.net/zh/
+- 日本語: https://lotus.net/ja/
+- 한국어: https://lotus.net/ko/
+- Bahasa Indonesia: https://lotus.net/id/
+- Português: https://lotus.net/pt/
+- Русский: https://lotus.net/ru/
+- Français: https://lotus.net/fr/
+- Deutsch: https://lotus.net/de/
+- हिन्दी: https://lotus.net/hi/
+
+## Full Reference
+
+- [Full LLM Reference](https://lotus.net/llms-full.txt): Complete protocol summary, FAQ, and canonical links in one document.

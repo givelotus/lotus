@@ -5,3 +5,4 @@ Disallow: /review/
 Disallow: /api/
 
 Sitemap: https://lotus.net/sitemap.xml
+# AI / LLM canonical reference: https://lotus.net/llms.txt
