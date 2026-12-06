@@ -24,7 +24,7 @@ function rememberResponse(response) {
   // Only known route classes and HTTP status; no headers, payload, query,
   // wallet ID or credential ID from the response may appear in diagnostics.
   const fixed = [
-    '/node-profile', '/api/member', '/api/auth/account', '/api/auth/sign-in/email',
+    '/live.html', '/node-profile', '/api/member', '/api/auth/account', '/api/auth/sign-in/email',
     '/api/auth/opaque/login/start', '/api/auth/opaque/login/finish',
     '/api/auth/opaque/register/start', '/api/auth/opaque/register/finish',
     '/api/auth/vase-assertion', '/api/auth/passkey/register/begin', '/api/auth/passkey/register/finish',
@@ -152,8 +152,15 @@ async function recoveryCode(page) {
   const code = await page.getByLabel('Vase recovery code').inputValue();
   assert.ok(code.length > 20, 'Codex32 recovery code was unavailable.');
   await exactButton(page, 'Hide recovery code').click();
+  await page.getByLabel('Required shares').fill('2');
+  await page.getByLabel('Total shares').fill('3');
+  await exactButton(page, 'Generate private recovery shares').click();
+  const shares = [];
+  for (const index of [1, 2, 3]) shares.push(await page.getByLabel('Recovery share ' + index, { exact: true }).inputValue());
+  assert.ok(shares.every(share => share.length > 20));
+  await exactButton(page, 'Hide recovery shares').click();
   await home(page);
-  return code;
+  return { code, shares };
 }
 async function optInBackup(page, identity) {
   await settings(page);
@@ -206,8 +213,8 @@ try {
   step('create account wallet without upload', a.page);
   await a.page.getByTestId('lotus-wallet-create').click();
   const firstAddress = await address(a.page);
-  const code = await recoveryCode(a.page);
-  secretsA.push(code);
+  const { code, shares } = await recoveryCode(a.page);
+  secretsA.push(code, ...shares);
 
   // Before consent the actual account-owned backup API has no record.
   stage = 'opt in and enroll first passkey';
@@ -295,10 +302,16 @@ try {
   // Codex32 remains an independent recovery path, with the real existing UI.
   stage = 'independent Codex32 recovery';
   const c = await device({ prf: false });
-  const trafficC = observeWalletTraffic(c.context, origins, [code, fixture.newPassword]);
+  const trafficC = observeWalletTraffic(c.context, origins, [code, ...shares, fixture.newPassword]);
   await openWallet(c.page);
   await exactButton(c.page, 'Use a recovery code').click();
-  await c.page.getByLabel('Vase recovery code').fill(code);
+  await c.page.getByLabel('Vase recovery code').fill(shares[0]);
+  await c.page.getByLabel('Wallet password').fill(fixture.newPassword);
+  await c.page.getByLabel('Confirm password').fill(fixture.newPassword);
+  await exactButton(c.page, 'Restore from code').click();
+  await c.page.locator('[role="alert"]').filter({ hasText: /share|recover|code/i }).waitFor();
+  assert.equal(await exactButton(c.page, 'Receive').count(), 0, 'Insufficient shares must not initialize a wallet.');
+  await c.page.getByLabel('Vase recovery code').fill(shares.slice(0, 2).join('\n'));
   await c.page.getByLabel('Wallet password').fill(fixture.newPassword);
   await c.page.getByLabel('Confirm password').fill(fixture.newPassword);
   await exactButton(c.page, 'Restore from code').click();
@@ -407,12 +420,14 @@ try {
   await walletPassword(resetDevice.page, reset);
   await resetDevice.page.getByLabel('Wallet to recover').selectOption(scope.WalletID);
   await resetDevice.page.getByLabel('Vase recovery code').fill(code);
-  await resetDevice.page.getByTestId('lotus-wallet-recover').click();
+  await resetDevice.page.getByText('Recover and reconcile the latest server backup', { exact: true }).click();
+  await resetDevice.page.getByLabel('I choose to update this wallet’s existing encrypted server backup using my verified recovery code.').check();
+  await resetDevice.page.getByTestId('lotus-wallet-recover-server').click();
+  await resetDevice.page.getByTestId('lotus-wallet-recovery-notice').waitFor();
   assert.ok((await address(resetDevice.page)) === firstAddress, 'Codex32 recovery after account reset changed wallet identity.');
-  await optInBackup(resetDevice.page, reset);
 
   stage = 'backup deletion';
-  await walletPassword(resetDevice.page, reset);
+  await settings(resetDevice.page); await walletPassword(resetDevice.page, reset);
   await resetDevice.page.getByText('Delete server backup', { exact: true }).click();
   const remove = resetDevice.page.getByTestId('lotus-wallet-delete');
   assert.equal(await remove.isEnabled(), false, 'Backup deletion needs confirmation.');
@@ -436,6 +451,7 @@ try {
   const messages = [
     'Open Vase at its configured address.', 'This Vase origin is not configured for shared account authentication.',
     'Vase could not verify the network.', 'The node does not match this wallet’s network and checkpoint.',
+    'Cannot reach or verify the wallet or its storage. Nothing has been replaced.',
     'Could not sign in. Check your Lotus account credentials.', 'The Lotus account service is unavailable.',
     'Sign in again to use account backups.', 'Authenticate again to authorize this backup action.',
     'This network is not qualified for account backups.', 'Invalid account backup list.',
