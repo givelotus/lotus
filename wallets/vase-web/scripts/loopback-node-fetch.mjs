@@ -1,4 +1,20 @@
 import { request } from 'node:http';
+import { setTimeout as wait } from 'node:timers/promises';
+
+export async function retryNativeIndexRead(read, signal) {
+  let response = await read();
+  // Chronik's native Explorer uses a try-lock even when the tip is stable.
+  // Another reader or a block connection may briefly hold the index lock.
+  for (const delay of [25, 75, 150, 250]) {
+    if (response.status !== 503 || !response.headers.get('content-type')?.startsWith('application/json')) break;
+    const problem = await response.clone().json().catch(() => null);
+    if (problem?.error?.code !== 'index_unavailable') break;
+    await response.body?.cancel();
+    await wait(delay, undefined, { signal });
+    response = await read();
+  }
+  return response;
+}
 
 // Daemon credentials and request bodies must stay off environment proxies.
 export async function fetchLoopbackNode(url, { method = 'GET', headers, body, signal, maxResponseBytes = 4_194_304 } = {}) {
