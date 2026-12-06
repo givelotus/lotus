@@ -6,6 +6,7 @@ import { checkServerIdentity } from 'node:tls';
 const maxRequestBytes = 65_536;
 const maxResponseBytes = 1_048_576;
 const sessionCookie = '__Host-lotus.citizens_session';
+const ceremonyCookie = '__Host-lotus.passkey_ceremony';
 
 // Build-time activation must be explicit and qualified by the hosted wallet profile.
 export function sharedAccountBuildMarker(env) {
@@ -161,18 +162,24 @@ export function sharedRoute(method, path) {
   return null;
 }
 
-function sessionCookieOnly(header) {
+function accountCookiesOnly(header) {
   if (typeof header !== 'string') return '';
-  const values = header.split(';').map(value => value.trim()).filter(value => value.startsWith(sessionCookie + '='));
-  return values.length === 1 && /^[A-Za-z0-9_\-.=]{1,2048}$/.test(values[0].slice(sessionCookie.length + 1))
-    ? values[0] : '';
+  const fragments = header.split(';').map(value => value.trim());
+  const result = [];
+  for (const name of [sessionCookie, ceremonyCookie]) {
+    const values = fragments.filter(value => value.startsWith(name + '='));
+    if (values.length === 1 && /^[A-Za-z0-9_\-.=]{1,2048}$/.test(values[0].slice(name.length + 1))) result.push(values[0]);
+  }
+  return result.join('; ');
 }
 
-function onlySessionSetCookies(headers) {
+function onlyAccountSetCookies(headers) {
   return (headers ?? []).filter(value => typeof value === 'string'
-    && value.startsWith(sessionCookie + '=') && !/;\s*domain=/i.test(value)
+    && [sessionCookie, ceremonyCookie].some(name => value.startsWith(name + '='))
+    && !/;\s*domain=/i.test(value)
     && /;\s*secure\s*(?:;|$)/i.test(value) && /;\s*httponly\s*(?:;|$)/i.test(value)
-    && /;\s*path=\/\s*(?:;|$)/i.test(value));
+    && /;\s*path=\/\s*(?:;|$)/i.test(value)
+    && (!value.startsWith(ceremonyCookie + '=') || /;\s*samesite=strict\s*(?:;|$)/i.test(value)));
 }
 
 async function readBounded(stream, limit) {
@@ -235,7 +242,7 @@ export async function proxySharedAccount(request, response, runtime) {
       json(response, 403, 'Unqualified account request.');
       return;
     }
-    const cookie = sessionCookieOnly(request.headers.cookie);
+    const cookie = accountCookiesOnly(request.headers.cookie);
     if (cookie) headers.cookie = cookie;
     headers.host = runtime.upstreamHost;
     headers['x-lotus-citizens-edge'] = runtime.edgeSecret;
@@ -266,7 +273,7 @@ export async function proxySharedAccount(request, response, runtime) {
       return;
     }
     const outgoingHeaders = { 'cache-control': 'no-store', 'content-type': 'application/json' };
-    const cookies = route === 'auth' ? onlySessionSetCookies(incoming.headers['set-cookie']) : [];
+    const cookies = route === 'auth' ? onlyAccountSetCookies(incoming.headers['set-cookie']) : [];
     if (cookies.length) outgoingHeaders['set-cookie'] = cookies;
     if (route === 'backup' && typeof incoming.headers['www-authenticate'] === 'string' && /^Bearer(?: [^\r\n]{1,128})?$/i.test(incoming.headers['www-authenticate'])) outgoingHeaders['www-authenticate'] = incoming.headers['www-authenticate'];
     if (incoming.headers['retry-after'] && /^\d+$/.test(incoming.headers['retry-after'])) outgoingHeaders['retry-after'] = incoming.headers['retry-after'];
