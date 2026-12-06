@@ -1,0 +1,9 @@
+[package]
+name = "std"
+version = "0.2.0"
+kind = "library"
+source = "src"
+edition = "2026.2"
+optimizer = "v2"
+modules = ["lrc20", "stateful_token", "upgradable"]
+exports = ["lrc20", "stateful_token", "upgradable"]

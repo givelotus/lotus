@@ -1,0 +1,68 @@
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// In-place token contract upgrade keeping the exact same token_id.
+
+export contract UpgradableRules<governance: PublicKey> {
+    function transfer() {
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+            }
+        }
+    }
+
+    function upgrade_contract(
+        new_rules: ContractRootHash,
+        upgrade_version: Int,
+        gov_sig: Signature
+    ) {
+        require(upgrade_version > 0);
+        require(new_rules != this.root);
+
+        require(
+            checkdatasig(
+                gov_sig,
+                blake3(
+                    cat(
+                        bytes32(this.coin.token_id),
+                        cat(bytes32(new_rules), num2bin(upgrade_version, 8))
+                    )
+                ),
+                governance,
+                0
+            )
+        );
+
+        in_total = 0;
+        for input in tx.inputs {
+            if input.is_spend && input.coin.token_id == this.coin.token_id {
+                require(input.coin.requires_branch(this.root));
+                in_total += input.coin.value;
+            }
+        }
+
+        out_total = 0;
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                require(output.requires_branch(new_rules));
+                require(!output.exclusive_branch(new_rules));
+                out_total += output.value;
+            }
+        }
+        require(out_total == in_total);
+    }
+}
+
+export token UpgradableToken<issuer: PublicKey, initial_rules: ContractRootHash> {
+    function issue(amount: Amount, signature: Signature) {
+        require(checksig(signature, issuer));
+        for output in tx.outputs {
+            if output.token_id == this.root {
+                require(output.requires_branch(initial_rules));
+                require(!output.exclusive_branch(initial_rules));
+            }
+        }
+    }
+}

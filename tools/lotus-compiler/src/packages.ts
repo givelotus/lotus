@@ -12,7 +12,8 @@
  * clock, VM call (`OP_DEFINE` / `OP_INVOKE`) or environment input.
  */
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { bytes, concat, cs, hex, tagged, type Span } from './compiler.js';
 import { CompileError, SourceManager, diagnostic } from './diagnostics.js';
 import {
@@ -372,6 +373,9 @@ function finishDistributed(project: string, root: PackageInfo, limits: PackageLi
   return { project, root, packages: resolved.packages, lockText: resolved.lockText, modules: resolved.modules };
 }
 
+const BUILTIN_STD_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'std-pkg');
+const BUILTIN_STD_LOCATOR = 'builtin:std';
+
 export function resolveWorkspace(projectDir: string, limits: PackageLimits, online?: FetchOptions): Workspace {
   let project: string;
   try { project = realpathSync(projectDir); } catch { throw new PackageError('manifest', 'root project directory does not exist'); }
@@ -392,10 +396,22 @@ export function resolveWorkspace(projectDir: string, limits: PackageLimits, onli
       continue;
     }
     // Locators come only from the root manifest; dependency [sources] are never inherited.
+    // Built-in `std` resolves directly from the bundled compiler `std-pkg/` when no override is given.
     const locator = root.manifest.sources.get(name);
-    if (locator === undefined) throw new PackageError('manifest', `no [sources] locator for ${name} in the root manifest`, root.manifestFile);
-    if (packages.size >= limits.maxPackages) throw new PackageError('limit', `package graph exceeds ${limits.maxPackages} packages`, from.manifestFile);
-    const info = scanPackage(project, locator, false, budget);
+    let info: PackageInfo;
+    if (locator === undefined) {
+      if (name === 'std') {
+        if (packages.size >= limits.maxPackages) throw new PackageError('limit', `package graph exceeds ${limits.maxPackages} packages`, from.manifestFile);
+        const stdParent = realpathSync(dirname(BUILTIN_STD_DIR));
+        const scanned = scanPackage(stdParent, 'std-pkg', false, budget);
+        info = { ...scanned, root: BUILTIN_STD_LOCATOR };
+      } else {
+        throw new PackageError('manifest', `no [sources] locator for ${name} in the root manifest`, root.manifestFile);
+      }
+    } else {
+      if (packages.size >= limits.maxPackages) throw new PackageError('limit', `package graph exceeds ${limits.maxPackages} packages`, from.manifestFile);
+      info = scanPackage(project, locator, false, budget);
+    }
     if (info.id !== id) throw new PackageError('version-conflict', `locator ${locator} contains ${info.id}, expected ${id}`, info.manifestFile);
     if (info.manifest.kind !== 'library') throw new PackageError('declaration-only', `dependency ${id} must be a library package`, info.manifestFile);
     packages.set(name, info);
@@ -427,7 +443,7 @@ function renderLock(root: PackageInfo, packages: Map<string, PackageInfo>): stri
       dependencies: sorted(root.manifest.dependencies),
     },
     packages: [...packages.values()].map(pkg => ({ name: pkg.manifest.name, version: pkg.manifest.version,
-      locator: { kind: 'path' as const, path: root.manifest.sources.get(pkg.manifest.name)! }, root: pkg.root,
+      locator: { kind: 'path' as const, path: root.manifest.sources.get(pkg.manifest.name) ?? BUILTIN_STD_LOCATOR }, root: pkg.root,
       dependencies: sorted(pkg.manifest.dependencies), files: pkg.files.map(f => ({ path: f.path, digest: hex(f.digest) })), treeDigest: hex(pkg.treeDigest) })).sort(byName),
   };
   return JSON.stringify(lock, null, 2) + '\n';
