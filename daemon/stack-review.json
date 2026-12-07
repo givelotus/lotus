@@ -13,7 +13,7 @@
       "application_status": "exact-source-pinned",
       "review_status": "published reviewed history; build gates PASS, complete tree identity preserved",
       "input_commit": "1fb7db17c176cdea8a2c60d887891589382ee4e3",
-      "reviewed_reference_tip": "1053e9eba26ccab3b4bec096c045cb6b6fc2d286",
+      "reviewed_reference_tip": "48f3d682895763b6bda23b4d91a80a264c119e1c",
       "reviewed_reference_tree": "2c6b9bc763382dd3236952d5c8c66efe77f10241",
       "commits": [
         {
@@ -6338,12 +6338,19 @@
           "subject": "ecashd: isolate default datadir (~/.ecashd) and add safe read-only Bitcoin ABC import"
         },
         {
-          "commit": "1053e9eba26ccab3b4bec096c045cb6b6fc2d286",
+          "commit": "b93b834304f316a7f4ba136d91d21133042a4344",
           "parents": [
-            "ae13042665b687213180b4ae0f48a19cd3883a67",
-            "673441eb360f6f72bffe2fa1d32e9c6b2691ae43"
+            "ae13042665b687213180b4ae0f48a19cd3883a67"
           ],
-          "subject": "chore(ecash): bridge previous main 673441eb36 via -s ours",
+          "subject": "http: stop peeking buffered bytes after P2P port handshake deadline"
+        },
+        {
+          "commit": "48f3d682895763b6bda23b4d91a80a264c119e1c",
+          "parents": [
+            "b93b834304f316a7f4ba136d91d21133042a4344",
+            "1053e9eba26ccab3b4bec096c045cb6b6fc2d286"
+          ],
+          "subject": "chore(ecash): bridge historical pin 1053e9eba26c via -s ours",
           "bridge_ours": true
         }
       ],
@@ -6362,7 +6369,7 @@
       "application_status": "exact-source-pinned",
       "review_status": "published reviewed history; build gates PASS, complete tree identity preserved",
       "input_commit": "e0cbb80fe463e0bdfb4cb654afcdb07fab856f4e",
-      "reviewed_reference_tip": "6ed34fad62cc810941c27fb31885fe00b7bd4cc9",
+      "reviewed_reference_tip": "38194f1c9f3618fe99a18dad942cb6a225fe93de",
       "reviewed_reference_tree": "a576cd04fc505e68069809d0bc00ec8ed96b4955",
       "commits": [
         {
@@ -7864,12 +7871,26 @@
           "subject": "test(lotus): fix bind_extra match, ws handshake margin, and headers_sync gbt loop (#330)"
         },
         {
-          "commit": "6ed34fad62cc810941c27fb31885fe00b7bd4cc9",
+          "commit": "1d5377b02f6efbdc88fd8af164a78261a6fd3b9c",
           "parents": [
-            "1b10f11b14dcf30404e4264560628c568ba24e36",
-            "41754adfee72215d5b6c5a9d647b976d07bfd50a"
+            "1b10f11b14dcf30404e4264560628c568ba24e36"
           ],
-          "subject": "chore(lotusd): bridge historical pin 41754adfee72 via -s ours",
+          "subject": "http(lotus): release P2P WebSocket pending slot on upgrade and retry stale RPC keep-alive (#333)"
+        },
+        {
+          "commit": "5e0d12e9f6fffb1084d9959fd5ec9fc633507211",
+          "parents": [
+            "1d5377b02f6efbdc88fd8af164a78261a6fd3b9c"
+          ],
+          "subject": "http: stop peeking buffered bytes after P2P port handshake deadline"
+        },
+        {
+          "commit": "38194f1c9f3618fe99a18dad942cb6a225fe93de",
+          "parents": [
+            "5e0d12e9f6fffb1084d9959fd5ec9fc633507211",
+            "5620548798fd610ea17b21bb131385e4157da418"
+          ],
+          "subject": "chore(lotusd): bridge historical pin 5620548798fd via -s ours",
           "bridge_ours": true
         }
       ],
