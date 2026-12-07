@@ -10,6 +10,7 @@ import { useTestnetAppUpdate } from './testnet-app-update.js';
 import { extractPaymentRequestHash } from './pay-request.js';
 import { submittedReceipt } from './payment-intent.js';
 import { archiveVault, backup, openVault, vaultIdentifier, vaultStatus } from './vault.js';
+import lotusIconUrl from '../public/lotus-icon.png';
 
 const loadWallet = () => import('./LiveWallet.vue');
 const LiveWallet = defineAsyncComponent({
@@ -372,7 +373,7 @@ onBeforeUnmount(() => {
       <textarea id="submitted-txid" readonly rows="2" :value="submittedId"></textarea>
     </section>
     <header class="access-header">
-      <p class="access-brand"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><img src="/lotus-icon.png" alt="" width="28" height="28"><span>Lotus</span></p>
+      <p class="access-brand"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><img :src="lotusIconUrl" alt="" width="28" height="28"><span>Lotus</span></p>
       <p class="network-pill">{{ networkLabel }}</p>
     </header>
     <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code', 'account-unlock': 'Unlock your account wallet', 'account-recover-previous': 'Recover your encrypted wallet' }[mode] || 'Opening wallet' }}</h1>
