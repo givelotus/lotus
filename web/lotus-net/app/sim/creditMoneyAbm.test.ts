@@ -14,7 +14,7 @@ describe('Credit-Money ABM', () => {
     assert.deepStrictEqual(run1, run2);
     assert.equal(run1.history.length, 121);
     assert.equal(run1.latest.month, 120);
-    assert.equal(run1.agents.length, 200);
+    assert.equal(run1.agents.length, 400);
     assert.equal(run1.lorenz[0].p, 0);
     assert.equal(run1.lorenz[run1.lorenz.length - 1].p, 1);
     assert.equal(run1.lotusLorenz[0].p, 0);

@@ -2016,9 +2016,9 @@
       "description": "Interaktives agentenbasiertes Modell mit 200 Haushalten, das zeigt, warum schuldbasiertes Geld einen Zielkonflikt zwischen Massenverschuldung und Lebensmittelinflation erzwingt – und wie verzögerte Zentralbankpolitik Zyklen verstärkt."
     },
     "hero": {
-      "eyebrow": "Interaktives Ökonomie-Labor · 200 Haushalte",
+      "eyebrow": "Interaktives Ökonomie-Labor · 400 Haushalte",
       "title": "Warum Kreditgeld Menschen in der Schuldenfalle festhält",
-      "lead": "Der Großteil des modernen Geldes kommt als verzinslicher Bankkredit in Umlauf. Passen Sie Zinssätze, Defizite, die Rückausgabenquote der Banken und die geldpolitische Verzögerung an, um 200 Haushalte über 10 Jahre beim Wirtschaften zu beobachten – und zu sehen, warum die Falle selbst dann bestehen bleibt, wenn Banken 100 % ihrer Gewinne wieder ausgeben."
+      "lead": "Der Großteil des modernen Geldes kommt als verzinslicher Bankkredit in Umlauf. Passen Sie Zinssätze, Defizite, die Rückausgabenquote der Banken und die geldpolitische Verzögerung an, um 400 Haushalte über 10 Jahre beim Wirtschaften zu beobachten – und zu sehen, warum die Falle selbst dann bestehen bleibt, wenn Banken 100 % ihrer Gewinne wieder ausgeben."
     },
     "challenge": {
       "title": "30-Sekunden-Herausforderung",
@@ -2029,7 +2029,7 @@
       "pause": "Pause",
       "step": "Schritt +6 Mon.",
       "reset": "Zurücksetzen",
-      "monthLabel": "Monat {month} von {total} (Jahr {year})",
+      "monthLabel": "Jahr {year} · Monat {month}",
       "compareLotus": "Vergleich mit Lotus",
       "slidersHeading": "Wirtschaftssteuerung",
       "presetNote": "Aktives Szenario: {label}",
@@ -2068,8 +2068,8 @@
       "horizon": "7-Gen.-Horizont"
     },
     "grid": {
-      "ariaLabel": "200 simulierte Haushalte, eingefärbt nach Bilanz-Solvenz",
-      "intro": "Jede Kachel steht für einen von 200 Haushalten mit identischen realen Einkommens- und Notfallschocks. Klicken Sie oder navigieren Sie per Pfeiltaste, um die Bilanz zu prüfen; Maya (Krankenpflegerin) ist auf Kachel 1 fixiert.",
+      "ariaLabel": "400 simulierte Haushalte, eingefärbt nach Bilanz-Solvenz",
+      "intro": "Jede Kachel steht für einen von 400 Haushalten mit identischen realen Einkommens- und Notfallschocks. Klicken Sie oder navigieren Sie per Pfeiltaste, um die Bilanz zu prüfen; Maya (Krankenpflegerin) ist auf Kachel 1 fixiert.",
       "legendCreditor": "Nettogläubiger",
       "legendSolvent": "Solvent",
       "legendTight": "Knapp / Von Gehaltsscheck zu Gehaltsscheck",
@@ -2148,7 +2148,7 @@
       "healthyHeading": "Was gesundes Geld braucht",
       "healthyLead": "Noch bevor man ein bestimmtes Protokoll oder eine Währung nennt, trennen drei strukturelle Eigenschaften Geld, das Gemeinschaften aufblühen lässt, von Geld, das sie in einer Schuldentretmühle festhält:",
       "rule1Title": "1. Schuldenfreie Basisgeldschöpfung",
-      "rule1Body": "Basisgeld sollte in Umlauf kommen, ohne als der verzinsliche Kredit eines anderen geboren zu werden. Wenn jeder Dollar an eine Schuldenverpflichtung gekoppelt ist, erfordert gesamtwirtschaftliche Solvenz eine unaufhörliche Kreditausweitung.",
+      "rule1Body": "Kostenloses, schuldenfreies Papiergelddrucken scheiterte historisch (wie bei chinesischen Kaiserdynastien), weil kostenlose Ausgabe Hyperinflation auslöst. Kreditgeld nutzt Zinsen als Ausgabebremse – fesselt die Gesellschaft aber an Zinseszins-Schulden. Lotus erzwingt reale physische Kosten ohne Schulden: Proof-of-Work-Energieaufwand und offener Mining-Wettbewerb sorgen dafür, dass niemand XPI umsonst erzeugen kann.",
       "rule2Title": "2. Objektive Regeln ohne Verzögerung",
       "rule2Body": "Die Geldmenge sollte einer transparenten, prüfbaren Regel folgen, die in realer Knappheit verankert ist – nicht Gremien hinter verschlossenen Türen, die Monate zu spät auf revidierte Preiswarenkörbe reagieren.",
       "rule3Title": "3. Beständige Kaufkraft für lange Zeithorizonte",

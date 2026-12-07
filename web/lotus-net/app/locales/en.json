@@ -2016,9 +2016,9 @@
       "description": "Interactive 200-household agent-based model showing why debt-based money forces a trade-off between mass household debt and grocery inflation, and how lagged central-bank policy amplifies cycles."
     },
     "hero": {
-      "eyebrow": "Interactive Economics Lab · 200 Households",
+      "eyebrow": "Interactive Economics Lab · 400 Households",
       "title": "Why Credit-Money Traps People in Debt",
-      "lead": "Most modern money enters circulation as an interest-bearing bank loan. Adjust interest rates, deficits, banker spend-back, and central-bank policy lag to watch 200 households trade over 10 years—and see why the trap persists even when banks spend back 100% of their profits."
+      "lead": "Most modern money enters circulation as an interest-bearing bank loan. Adjust interest rates, deficits, banker spend-back, and central-bank policy lag to watch 400 households trade over 10 years—and see why the trap persists even when banks spend back 100% of their profits."
     },
     "challenge": {
       "title": "30-Second Challenge",
@@ -2029,7 +2029,7 @@
       "pause": "Pause",
       "step": "Step +6 mo",
       "reset": "Reset",
-      "monthLabel": "Month {month} of {total} (Year {year})",
+      "monthLabel": "Year {year} · Month {month}",
       "compareLotus": "Compare vs. Lotus",
       "slidersHeading": "Economy Controls",
       "presetNote": "Active scenario: {label}",
@@ -2068,8 +2068,8 @@
       "horizon": "7th-Gen Horizon"
     },
     "grid": {
-      "ariaLabel": "200 simulated households colored by balance-sheet solvency",
-      "intro": "Each tile is one of 200 households facing identical real-world income and emergency shocks. Click or arrow-key any tile to inspect its balance sheet; Maya (Nurse) is pinned at tile 1.",
+      "ariaLabel": "400 simulated households colored by balance-sheet solvency",
+      "intro": "Each tile is one of 400 households facing identical real-world income and emergency shocks. Click or arrow-key any tile to inspect its balance sheet; Maya (Nurse) is pinned at tile 1.",
       "legendCreditor": "Net Creditor",
       "legendSolvent": "Solvent",
       "legendTight": "Tight / Paycheck-to-Paycheck",
@@ -2148,7 +2148,7 @@
       "healthyHeading": "What Healthy Money Needs",
       "healthyLead": "Before naming any protocol or coin, three structural properties separate money that lets communities thrive from money that traps them on a debt treadmill:",
       "rule1Title": "1. Debt-Free Base Issuance",
-      "rule1Body": "Base money should enter circulation without being born as someone else's compounding loan. When every dollar is paired with a debt obligation, aggregate solvency requires perpetual credit expansion.",
+      "rule1Body": "Pure debt-free paper printing fails historically (like imperial paper dynasties) because zero-cost issuance invites runaway inflation. Credit money uses interest rates to impose a cost on issuance—but traps society in compounding debt. Lotus imposes real physical cost without debt: Proof-of-Work energy expenditure and competitive mining ensure nobody can issue XPI for free.",
       "rule2Title": "2. Objective, Zero-Lag Rules",
       "rule2Body": "Supply should follow a transparent, auditable rule anchored to real-world scarcity—not closed-door committees reacting months late to revised price baskets.",
       "rule3Title": "3. Durable Purchasing Power for Long Horizons",

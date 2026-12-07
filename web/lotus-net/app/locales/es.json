@@ -2016,9 +2016,9 @@
       "description": "Modelo interactivo basado en agentes de 200 hogares que muestra por qué el dinero basado en deuda impone un dilema entre el endeudamiento masivo de los hogares y la inflación en la cesta de la compra, y cómo el retardo de la política del banco central amplifica los ciclos."
     },
     "hero": {
-      "eyebrow": "Laboratorio interactivo de economía · 200 hogares",
+      "eyebrow": "Laboratorio interactivo de economía · 400 hogares",
       "title": "Por qué el dinero fiduciario a crédito atrapa a la gente en la deuda",
-      "lead": "La mayor parte del dinero moderno entra en circulación como un préstamo bancario con intereses. Ajusta los tipos de interés, el déficit, el retorno del gasto bancario y el retardo de la política del banco central para observar a 200 hogares comerciar durante 10 años, y descubre por qué la trampa persiste incluso cuando los bancos devuelven el 100 % de sus beneficios a la economía."
+      "lead": "La mayor parte del dinero moderno entra en circulación como un préstamo bancario con intereses. Ajusta los tipos de interés, el déficit, el retorno del gasto bancario y el retardo de la política del banco central para observar a 400 hogares comerciar durante 10 años, y descubre por qué la trampa persiste incluso cuando los bancos devuelven el 100 % de sus beneficios a la economía."
     },
     "challenge": {
       "title": "Reto de 30 segundos",
@@ -2029,7 +2029,7 @@
       "pause": "Pausar",
       "step": "Avanzar +6 m",
       "reset": "Reiniciar",
-      "monthLabel": "Mes {month} de {total} (Año {year})",
+      "monthLabel": "Año {year} · Mes {month}",
       "compareLotus": "Comparar con Lotus",
       "slidersHeading": "Controles de la economía",
       "presetNote": "Escenario activo: {label}",
@@ -2068,8 +2068,8 @@
       "horizon": "Horizonte 7.ª gen."
     },
     "grid": {
-      "ariaLabel": "200 hogares simulados coloreados según la solvencia de su balance",
-      "intro": "Cada casilla representa uno de los 200 hogares expuestos a ingresos e imprevistos idénticos del mundo real. Haz clic o usa las flechas en cualquier casilla para inspeccionar su balance; Maya (Enfermera) está fijada en la casilla 1.",
+      "ariaLabel": "400 hogares simulados coloreados según la solvencia de su balance",
+      "intro": "Cada casilla representa uno de los 400 hogares expuestos a ingresos e imprevistos idénticos del mundo real. Haz clic o usa las flechas en cualquier casilla para inspeccionar su balance; Maya (Enfermera) está fijada en la casilla 1.",
       "legendCreditor": "Acreedor neto",
       "legendSolvent": "Solvente",
       "legendTight": "Ajustado / Al día",
@@ -2148,7 +2148,7 @@
       "healthyHeading": "Qué necesita el dinero sano",
       "healthyLead": "Antes de nombrar ningún protocolo o moneda, tres propiedades estructurales separan el dinero que permite prosperar a las comunidades del dinero que las atrapa en una rueda de deuda:",
       "rule1Title": "1. Emisión base libre de deuda",
-      "rule1Body": "El dinero base debe entrar en circulación sin nacer como el préstamo con interés compuesto de otra persona. Cuando cada dólar va emparejado con una obligación de deuda, la solvencia agregada exige una expansión perpetua del crédito.",
+      "rule1Body": "La impresión de papel sin deuda ni costo fracasa históricamente (como las dinastías imperiales chinas) porque emitir gratis desata la hiperinflación. El dinero a crédito usa tasas de interés para imponer un costo, pero atrapa a la sociedad en deuda compuesta. Lotus impone un costo físico real sin deuda: la energía de Prueba de Trabajo (PoW) y la minería competitiva garantizan que nadie pueda emitir XPI gratis.",
       "rule2Title": "2. Reglas objetivas y sin retardo",
       "rule2Body": "La oferta debe seguir una regla transparente y auditable anclada a la escasez del mundo real, no a comités a puerta cerrada que reaccionan meses tarde ante cestas de precios revisadas.",
       "rule3Title": "3. Poder adquisitivo duradero para horizontes largos",

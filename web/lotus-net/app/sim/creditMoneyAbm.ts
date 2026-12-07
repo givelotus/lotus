@@ -153,7 +153,7 @@ export const CREDIT_MONEY_PRESETS: Record<CreditMoneyPresetId, CreditMoneyPreset
   },
 };
 
-const HOUSEHOLD_COUNT = 200;
+const HOUSEHOLD_COUNT = 400;
 const INITIAL_CASH = 100;
 const INITIAL_DEBT = 0;
 const INITIAL_ASSETS = 100;
@@ -178,7 +178,7 @@ function normalizeParams(input?: Partial<CreditMoneyParams>): CreditMoneyParams 
     ...input,
   };
   return {
-    interestRate: clamp(merged.interestRate, 0, 15),
+    interestRate: clamp(merged.interestRate, -15, 15),
     growthRate: clamp(merged.growthRate, -2, 6),
     govDeficitRate: clamp(merged.govDeficitRate, 0, 45),
     bankerSpendBackRate: clamp(merged.bankerSpendBackRate, 0, 100),
@@ -400,9 +400,10 @@ export function runCreditMoneySim(
       0,
       (deficitFrac * 0.17) / 12 + debtToMoneyPressure - Math.max(0, monthlyGrowth) * 0.35,
     );
+    const nirpInflationBoost = baseAnnualRate < 0 ? (-baseAnnualRate * 0.45) / 12 : 0;
     const effectiveMonthlyInflation = Math.max(
       0,
-      deficitInflationMonthly + Math.max(0, fiatCycleGap) * 0.004,
+      deficitInflationMonthly + nirpInflationBoost + Math.max(0, fiatCycleGap) * 0.004,
     );
 
     realCostIndex *= 1 + effectiveMonthlyInflation;
@@ -419,10 +420,11 @@ export function runCreditMoneySim(
     // 4. Credit-Money closed-loop household, banking, and government sector step
     const fiatCostMult = realCostIndex / 100;
     const effectiveAnnualRate = clamp(
-      baseAnnualRate * 1.45 + 0.02 + Math.max(0, -laggedGap) * 0.03 + effectiveMonthlyInflation * 12 * 0.2,
+      Math.max(0, baseAnnualRate) * 1.45 + 0.02 + Math.max(0, -laggedGap) * 0.03 + effectiveMonthlyInflation * 12 * 0.2,
       0.015,
       0.28,
     );
+    const monthlyDepositFeeRate = baseAnnualRate < 0 ? (-baseAnnualRate) / 12 : 0;
     const monthlyLoanRate = effectiveAnnualRate / 12;
 
     // Government deficit transfer (the only external net nominal liquidity injection;
@@ -472,6 +474,13 @@ export function runCreditMoneySim(
 
       const wage = wagePool * (laborWeights[i] / totalLaborWeight);
       const capitalIncome = capitalPool * (capitalWeights[i] / totalCapitalWeight);
+
+      // Under negative policy rates (NIRP), cash savers pay a carrying drag
+      if (monthlyDepositFeeRate > 0 && a.cash > 0) {
+        const carryDrag = a.cash * monthlyDepositFeeRate;
+        a.cash -= carryDrag;
+        totalBankInterestCollected += carryDrag;
+      }
 
       // Debt interest (compounding)
       const interestDue = a.debt * monthlyLoanRate;

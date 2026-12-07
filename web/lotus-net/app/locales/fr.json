@@ -2016,9 +2016,9 @@
       "description": "Modèle interactif multi-agents de 200 ménages montrant pourquoi une monnaie fondée sur la dette impose un dilemme entre endettement massif des ménages et inflation alimentaire, et comment le décalage des politiques de banque centrale amplifie les cycles."
     },
     "hero": {
-      "eyebrow": "Laboratoire d’économie interactif · 200 ménages",
+      "eyebrow": "Laboratoire d’économie interactif · 400 ménages",
       "title": "Pourquoi la monnaie-crédit piège les gens dans la dette",
-      "lead": "La majeure partie de la monnaie moderne entre en circulation sous forme de prêt bancaire portant intérêt. Ajustez les taux d’intérêt, les déficits, le taux de réinjection des profits bancaires et le délai d’action de la banque centrale pour observer 200 ménages échanger sur 10 ans — et découvrez pourquoi le piège persiste même lorsque les banques réinjectent 100 % de leurs profits."
+      "lead": "La majeure partie de la monnaie moderne entre en circulation sous forme de prêt bancaire portant intérêt. Ajustez les taux d’intérêt, les déficits, le taux de réinjection des profits bancaires et le délai d’action de la banque centrale pour observer 400 ménages échanger sur 10 ans — et découvrez pourquoi le piège persiste même lorsque les banques réinjectent 100 % de leurs profits."
     },
     "challenge": {
       "title": "Défi en 30 secondes",
@@ -2029,7 +2029,7 @@
       "pause": "Pause",
       "step": "Avancer +6 mois",
       "reset": "Réinitialiser",
-      "monthLabel": "Mois {month} sur {total} (Année {year})",
+      "monthLabel": "Année {year} · Mois {month}",
       "compareLotus": "Comparer avec Lotus",
       "slidersHeading": "Paramètres de l’économie",
       "presetNote": "Scénario actif : {label}",
@@ -2068,8 +2068,8 @@
       "horizon": "Horizon 7e gén."
     },
     "grid": {
-      "ariaLabel": "200 ménages simulés colorés selon la solvabilité de leur bilan",
-      "intro": "Chaque case représente l’un des 200 ménages confrontés aux mêmes revenus réels et chocs d’urgence. Cliquez ou naviguez au clavier sur une case pour inspecter son bilan ; Maya (Infirmière) est épinglée à la case 1.",
+      "ariaLabel": "400 ménages simulés colorés selon la solvabilité de leur bilan",
+      "intro": "Chaque case représente l’un des 400 ménages confrontés aux mêmes revenus réels et chocs d’urgence. Cliquez ou naviguez au clavier sur une case pour inspecter son bilan ; Maya (Infirmière) est épinglée à la case 1.",
       "legendCreditor": "Créancier net",
       "legendSolvent": "Solvable",
       "legendTight": "Serré / De paie en paie",
@@ -2148,7 +2148,7 @@
       "healthyHeading": "Ce dont une monnaie saine a besoin",
       "healthyLead": "Avant de nommer le moindre protocole ou jeton, trois propriétés structurelles séparent la monnaie qui permet aux communautés de prospérer de celle qui les enferme dans une roue de dette sans fin :",
       "rule1Title": "1. Émission de base sans dette",
-      "rule1Body": "La monnaie de base doit entrer en circulation sans naître sous forme de prêt à intérêts composés dû par quelqu’un d’autre. Lorsque chaque dollar est couplé à une obligation de dette, la solvabilité globale exige une expansion perpétuelle du crédit.",
+      "rule1Body": "Imprimer du papier sans dette ni coût a toujours échoué dans l’histoire (comme les dynasties impériales chinoises), car émettre gratuitement déclenche l’hyperinflation. La monnaie-crédit utilise les taux d’intérêt pour imposer un coût, mais enferme la société dans la dette composée. Lotus impose un vrai coût physique sans dette : l’énergie Proof-of-Work et le minage concurrentiel empêchent quiconque d’émettre du XPI gratuitement.",
       "rule2Title": "2. Règles objectives sans délai",
       "rule2Body": "L’offre doit suivre une règle transparente et vérifiable, ancrée dans la rareté du monde réel — et non des comités à huis clos réagissant avec des mois de retard à des paniers de prix révisés.",
       "rule3Title": "3. Pouvoir d’achat durable sur le long terme",
