@@ -7887,7 +7887,7 @@
       "application_status": "exact-source-pinned",
       "review_status": "pending",
       "input_commit": "e0cbb80fe463e0bdfb4cb654afcdb07fab856f4e",
-      "reviewed_reference_tip": "84b212c99d48b6fbb79cf5b5d94c099ddc41ca72",
+      "reviewed_reference_tip": "d8407c7fd1765ce11cee0628bbf6d03fe2e3a7da",
       "reviewed_reference_tree": "2f67d96795f6c3e6236fbb189838bc28e420a97e",
       "commits": [
         {
@@ -9249,12 +9249,19 @@
           "subject": "test(v1): align feature_logging and default datadir helper with Lotus"
         },
         {
-          "commit": "84b212c99d48b6fbb79cf5b5d94c099ddc41ca72",
+          "commit": "7be36fb208120858651fe20b1226e77c4fb7d170",
           "parents": [
-            "c41e35d932726e9fe36cff37514cc2b17507b389",
-            "7d69c0d3749553a9d70ca60527ce6c504d8d4ced"
+            "c41e35d932726e9fe36cff37514cc2b17507b389"
           ],
-          "subject": "chore(v1): bridge historical pin 7d69c0d37495 via -s ours",
+          "subject": "build(lotusv1): bump version to 12.8.3"
+        },
+        {
+          "commit": "d8407c7fd1765ce11cee0628bbf6d03fe2e3a7da",
+          "parents": [
+            "7be36fb208120858651fe20b1226e77c4fb7d170",
+            "84b212c99d48b6fbb79cf5b5d94c099ddc41ca72"
+          ],
+          "subject": "chore(v1): bridge historical pin 84b212c99d48 via -s ours",
           "bridge_ours": true
         }
       ],
