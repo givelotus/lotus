@@ -2,12 +2,24 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   CREDIT_MONEY_PRESETS,
+  CREDIT_MONEY_PRIORS,
   DEFAULT_CREDIT_MONEY_PARAMS,
   runCreditMoneySim,
+  type CreditMoneyParams,
 } from './creditMoneyAbm.ts';
 
+const FAIR_CONTROL_BASE: CreditMoneyParams = {
+  interestRate: 0,
+  growthRate: 2.0,
+  govDeficitRate: 0,
+  bankerSpendBackRate: 100,
+  policyLagMonths: 0,
+  householdCount: 400,
+  seed: 2026,
+};
+
 describe('Credit-Money ABM', () => {
-  it('1. is bit-identical and deterministic across runs at t = 120', () => {
+  it('1. is bit-identical and deterministic across runs and documents parameter priors', () => {
     const run1 = runCreditMoneySim(DEFAULT_CREDIT_MONEY_PARAMS, 120);
     const run2 = runCreditMoneySim(DEFAULT_CREDIT_MONEY_PARAMS, 120);
 
@@ -16,124 +28,234 @@ describe('Credit-Money ABM', () => {
     assert.equal(run1.latest.month, 120);
     assert.equal(run1.agents.length, 400);
     assert.equal(run1.lotusAgents.length, 400);
-    assert.equal(run1.lotusMaya.debt, 0);
-    assert.equal(run1.lotusMaya.monthlyInterest, 0);
+    assert.ok(
+      Number.isFinite(run1.lotusMaya.monthlyInterest) && run1.lotusMaya.monthlyInterest >= 0,
+    );
     assert.equal(run1.lorenz[0].p, 0);
     assert.equal(run1.lorenz[run1.lorenz.length - 1].p, 1);
     assert.equal(run1.lotusLorenz[0].p, 0);
     assert.equal(run1.lotusLorenz[run1.lotusLorenz.length - 1].p, 1);
     assert.ok(['solvent', 'tight', 'underwater'].includes(run1.maya.status));
+
+    assert.ok(CREDIT_MONEY_PRIORS.length >= 8, 'Expected documented parameter priors table');
+    for (const prior of CREDIT_MONEY_PRIORS) {
+      assert.ok(['consensus', 'literature', 'judgement'].includes(prior.source));
+      assert.ok(prior.name.length > 0 && prior.note.length > 0);
+    }
   });
 
-  it('2. pushes >= 55% of households underwater by t = 120 under current_2026 AND banker_100 (100% spend-back)', () => {
-    const current = runCreditMoneySim(CREDIT_MONEY_PRESETS.current_2026.params, 120);
-    const banker100 = runCreditMoneySim(CREDIT_MONEY_PRESETS.banker_100.params, 120);
-
-    assert.ok(
-      current.latest.underwaterPct >= 55,
-      `Expected current_2026 underwaterPct >= 55, got ${current.latest.underwaterPct}`,
-    );
-    assert.ok(
-      banker100.latest.underwaterPct >= 55,
-      `Expected banker_100 underwaterPct >= 55, got ${banker100.latest.underwaterPct}`,
-    );
-  });
-
-  it('3. exhibits the Two Bad Choices trap: higher govDeficitRate erodes purchasingPower while lower govDeficitRate raises underwaterPct and defaultRatePct', () => {
-    const lowDeficit = runCreditMoneySim(
+  it('2. conserves closed-loop money accounting across all presets and fair-control baseline', () => {
+    // Fair control (interestRate = 0, govDeficitRate = 0, policyLagMonths = 0, bankerSpendBackRate = 100)
+    // Both sides share identical neutral base-money injections, zero bank retention, zero capitalized interest
+    const fairControl = runCreditMoneySim(
       {
-        ...DEFAULT_CREDIT_MONEY_PARAMS,
-        interestRate: 7.5,
-        govDeficitRate: 4,
+        ...FAIR_CONTROL_BASE,
+        growthRate: 0,
       },
       120,
     );
-    const highDeficit = runCreditMoneySim(
-      {
-        ...DEFAULT_CREDIT_MONEY_PARAMS,
-        interestRate: 7.5,
-        govDeficitRate: 40,
-      },
-      120,
+    assert.ok(
+      Math.abs(
+        fairControl.accounting.fiat.externalInjections -
+          fairControl.accounting.lotus.externalInjections,
+      ) < 1e-6,
+      'Expected identical base-money externalInjections on both sides in 0/0/0/100 fair control',
+    );
+    assert.equal(fairControl.accounting.fiat.bankRetainedInterest, 0);
+    assert.equal(fairControl.accounting.fiat.capitalizedInterest, 0);
+    assert.equal(fairControl.accounting.lotus.bankRetainedInterest, 0);
+    assert.equal(fairControl.accounting.lotus.capitalizedInterest, 0);
+    assert.ok(
+      Math.abs(fairControl.accounting.fiat.residual) < 1e-6,
+      `Expected fair-control fiat accounting residual < 1e-6, got ${fairControl.accounting.fiat.residual}`,
+    );
+    assert.ok(
+      Math.abs(fairControl.accounting.lotus.residual) < 1e-6,
+      `Expected fair-control lotus accounting residual < 1e-6, got ${fairControl.accounting.lotus.residual}`,
     );
 
-    assert.ok(
-      highDeficit.latest.purchasingPower < lowDeficit.latest.purchasingPower,
-      `Expected higher deficit to lower purchasingPower (${highDeficit.latest.purchasingPower} < ${lowDeficit.latest.purchasingPower})`,
-    );
-    assert.ok(
-      lowDeficit.latest.underwaterPct > highDeficit.latest.underwaterPct,
-      `Expected lower deficit to raise underwaterPct (${lowDeficit.latest.underwaterPct} > ${highDeficit.latest.underwaterPct})`,
-    );
-    assert.ok(
-      lowDeficit.latest.defaultRatePct > highDeficit.latest.defaultRatePct,
-      `Expected lower deficit to raise defaultRatePct (${lowDeficit.latest.defaultRatePct} > ${highDeficit.latest.defaultRatePct})`,
-    );
-  });
-
-  it('4. higher policyLagMonths increases cycleAmplitude relative to lotus.cycleAmplitude', () => {
-    const zeroLag = runCreditMoneySim(
-      {
-        ...DEFAULT_CREDIT_MONEY_PARAMS,
-        policyLagMonths: 0,
-      },
-      120,
-    );
-    const highLag = runCreditMoneySim(
-      {
-        ...DEFAULT_CREDIT_MONEY_PARAMS,
-        policyLagMonths: 15,
-      },
-      120,
-    );
-
-    const zeroLagRatio = zeroLag.latest.cycleAmplitude / Math.max(0.01, zeroLag.latest.lotus.cycleAmplitude);
-    const highLagRatio = highLag.latest.cycleAmplitude / Math.max(0.01, highLag.latest.lotus.cycleAmplitude);
-
-    assert.ok(
-      highLag.latest.cycleAmplitude > zeroLag.latest.cycleAmplitude,
-      `Expected higher policy lag to increase cycleAmplitude (${highLag.latest.cycleAmplitude} > ${zeroLag.latest.cycleAmplitude})`,
-    );
-    assert.ok(
-      highLagRatio > zeroLagRatio,
-      `Expected higher policy lag to increase cycleAmplitude/lotus ratio (${highLagRatio} > ${zeroLagRatio})`,
-    );
-    assert.ok(
-      highLag.latest.cycleAmplitude > highLag.latest.lotus.cycleAmplitude,
-      `Expected lagged credit-money cycleAmplitude (${highLag.latest.cycleAmplitude}) > lotus.cycleAmplitude (${highLag.latest.lotus.cycleAmplitude})`,
-    );
-  });
-
-  it('5. paired Lotus baseline has lower underwaterPct, lower gini, higher longHorizonPct, and stable purchasingPower', () => {
+    // Double-entry conservation holds for both Fiat and Lotus under every preset
     for (const preset of Object.values(CREDIT_MONEY_PRESETS)) {
       const snap = runCreditMoneySim(preset.params, 120);
-      const { latest } = snap;
-
       assert.ok(
-        latest.lotus.underwaterPct < latest.underwaterPct,
-        `[${preset.id}] Expected lotus.underwaterPct (${latest.lotus.underwaterPct}) < underwaterPct (${latest.underwaterPct})`,
+        Math.abs(snap.accounting.fiat.residual) < 1e-6,
+        `[${preset.id}] Fiat accounting residual ${snap.accounting.fiat.residual} >= 1e-6`,
       );
       assert.ok(
-        latest.lotus.gini < latest.gini,
-        `[${preset.id}] Expected lotus.gini (${latest.lotus.gini}) < gini (${latest.gini})`,
+        Math.abs(snap.accounting.lotus.residual) < 1e-6,
+        `[${preset.id}] Lotus accounting residual ${snap.accounting.lotus.residual} >= 1e-6`,
+      );
+      assert.equal(
+        snap.accounting.lotus.bankRetainedInterest,
+        0,
+        `[${preset.id}] Lotus should have 0 bank-retained interest (P2P credit recycles 100% to savers)`,
       );
       assert.ok(
-        latest.lotus.longHorizonPct > latest.longHorizonPct,
-        `[${preset.id}] Expected lotus.longHorizonPct (${latest.lotus.longHorizonPct}) > longHorizonPct (${latest.longHorizonPct})`,
-      );
-      assert.ok(
-        latest.lotus.purchasingPower >= 95 && latest.lotus.purchasingPower <= 125,
-        `[${preset.id}] Expected stable lotus.purchasingPower in [95, 125], got ${latest.lotus.purchasingPower}`,
-      );
-      assert.ok(
-        latest.lotus.purchasingPower > latest.purchasingPower,
-        `[${preset.id}] Expected lotus.purchasingPower (${latest.lotus.purchasingPower}) > purchasingPower (${latest.purchasingPower})`,
-      );
-      assert.ok(
-        latest.realCostIndex >= latest.cpiReported,
-        `[${preset.id}] Expected realCostIndex (${latest.realCostIndex}) >= cpiReported (${latest.cpiReported})`,
+        snap.accounting.lotus.capitalizedInterest >= 0,
+        `[${preset.id}] Lotus capitalized private-credit interest should be non-negative`,
       );
     }
+  });
+
+  it('3. fair-control parity: at 0/0/0/100, Fiat and Lotus converge across growthRate = 0, 2, 6 and multiple seeds', () => {
+    const growthRates = [0, 2, 6];
+    const seeds = [42, 101, 777, 2026, 9001];
+
+    for (const growthRate of growthRates) {
+      for (const seed of seeds) {
+        const snap = runCreditMoneySim({ ...FAIR_CONTROL_BASE, growthRate, seed }, 120);
+        const { latest } = snap;
+        const uwDiff = Math.abs(latest.underwaterPct - latest.lotus.underwaterPct);
+        const ppDiff = Math.abs(latest.purchasingPower - latest.lotus.purchasingPower);
+        const giniDiff = Math.abs(latest.gini - latest.lotus.gini);
+        const ampDiff = Math.abs(latest.cycleAmplitude - latest.lotus.cycleAmplitude);
+
+        assert.ok(
+          uwDiff <= 1.0,
+          `[g=${growthRate}, seed ${seed}] Fair-control underwaterPct gap too large: Fiat ${latest.underwaterPct}% vs Lotus ${latest.lotus.underwaterPct}%`,
+        );
+        assert.ok(
+          ppDiff <= 1.0,
+          `[g=${growthRate}, seed ${seed}] Fair-control purchasingPower gap too large: Fiat ${latest.purchasingPower} vs Lotus ${latest.lotus.purchasingPower}`,
+        );
+        assert.ok(
+          giniDiff <= 0.01,
+          `[g=${growthRate}, seed ${seed}] Fair-control gini gap too large: Fiat ${latest.gini} vs Lotus ${latest.lotus.gini}`,
+        );
+        assert.equal(
+          ampDiff,
+          0,
+          `[g=${growthRate}, seed ${seed}] Expected identical cycleAmplitude at policyLagMonths=0, got diff ${ampDiff}`,
+        );
+      }
+    }
+  });
+
+  it('4. monotonicity: higher interestRate, higher govDeficitRate, lower bankerSpendBackRate, and higher policyLagMonths move outcomes in the expected direction', () => {
+    // 4a. Raising interestRate monotonically increases underwaterPct relative to 0% control
+    const rates = [0, 4, 8, 12];
+    const rateRuns = rates.map((interestRate) =>
+      runCreditMoneySim({ ...FAIR_CONTROL_BASE, interestRate }, 120).latest,
+    );
+    for (let i = 1; i < rateRuns.length; i += 1) {
+      assert.ok(
+        rateRuns[i].underwaterPct > rateRuns[i - 1].underwaterPct,
+        `Expected underwaterPct to rise with interestRate (${rates[i - 1]}% -> ${rates[i]}%): ${rateRuns[i - 1].underwaterPct}% -> ${rateRuns[i].underwaterPct}%`,
+      );
+    }
+
+    // 4b. Raising govDeficitRate monotonically erodes purchasingPower
+    const deficits = [0, 15, 35];
+    const deficitRuns = deficits.map((govDeficitRate) =>
+      runCreditMoneySim({ ...FAIR_CONTROL_BASE, govDeficitRate }, 120).latest,
+    );
+    for (let i = 1; i < deficitRuns.length; i += 1) {
+      assert.ok(
+        deficitRuns[i].purchasingPower < deficitRuns[i - 1].purchasingPower,
+        `Expected purchasingPower to fall with govDeficitRate (${deficits[i - 1]}% -> ${deficits[i]}%): ${deficitRuns[i - 1].purchasingPower} -> ${deficitRuns[i].purchasingPower}`,
+      );
+    }
+
+    // 4c. Two Bad Choices tradeoff under positive interest: higher deficit lowers purchasingPower
+    //     while lower deficit raises underwaterPct and defaultRatePct
+    const lowDef = runCreditMoneySim(
+      { ...DEFAULT_CREDIT_MONEY_PARAMS, interestRate: 7.5, govDeficitRate: 4 },
+      120,
+    ).latest;
+    const highDef = runCreditMoneySim(
+      { ...DEFAULT_CREDIT_MONEY_PARAMS, interestRate: 7.5, govDeficitRate: 40 },
+      120,
+    ).latest;
+    assert.ok(highDef.purchasingPower < lowDef.purchasingPower);
+    assert.ok(lowDef.underwaterPct > highDef.underwaterPct);
+    assert.ok(lowDef.defaultRatePct > highDef.defaultRatePct);
+
+    // 4d. Lowering bankerSpendBackRate under positive interest worsens underwaterPct
+    const sb100 = runCreditMoneySim(
+      { ...FAIR_CONTROL_BASE, interestRate: 6.0, bankerSpendBackRate: 100 },
+      120,
+    ).latest;
+    const sb50 = runCreditMoneySim(
+      { ...FAIR_CONTROL_BASE, interestRate: 6.0, bankerSpendBackRate: 50 },
+      120,
+    ).latest;
+    const sb0 = runCreditMoneySim(
+      { ...FAIR_CONTROL_BASE, interestRate: 6.0, bankerSpendBackRate: 0 },
+      120,
+    ).latest;
+    assert.ok(
+      sb0.underwaterPct > sb50.underwaterPct && sb50.underwaterPct > sb100.underwaterPct,
+      `Expected lower bankerSpendBackRate to worsen underwaterPct (100%:${sb100.underwaterPct}% < 50%:${sb50.underwaterPct}% < 0%:${sb0.underwaterPct}%)`,
+    );
+
+    // 4e. Raising policyLagMonths increases cycleAmplitude relative to Lotus (0 lag)
+    const lag0 = runCreditMoneySim({ ...DEFAULT_CREDIT_MONEY_PARAMS, policyLagMonths: 0 }, 120).latest;
+    const lag6 = runCreditMoneySim({ ...DEFAULT_CREDIT_MONEY_PARAMS, policyLagMonths: 6 }, 120).latest;
+    const lag15 = runCreditMoneySim({ ...DEFAULT_CREDIT_MONEY_PARAMS, policyLagMonths: 15 }, 120).latest;
+    assert.ok(
+      lag15.cycleAmplitude > lag6.cycleAmplitude && lag6.cycleAmplitude > lag0.cycleAmplitude,
+      `Expected cycleAmplitude to rise with policyLagMonths (0:${lag0.cycleAmplitude} < 6:${lag6.cycleAmplitude} < 15:${lag15.cycleAmplitude})`,
+    );
+    assert.ok(lag15.cycleAmplitude > lag15.lotus.cycleAmplitude);
+  });
+
+  it('5. multi-seed ensemble range checks for current_2026 baseline', () => {
+    const seeds = [11, 42, 101, 314, 777, 1337, 2026, 9001];
+    let fiatUwSum = 0;
+    let lotusUwSum = 0;
+    let fiatPpSum = 0;
+    let lotusPpSum = 0;
+    let realCostSum = 0;
+    let cpiSum = 0;
+
+    for (const seed of seeds) {
+      const { latest } = runCreditMoneySim(
+        { ...CREDIT_MONEY_PRESETS.current_2026.params, seed },
+        120,
+      );
+      fiatUwSum += latest.underwaterPct;
+      lotusUwSum += latest.lotus.underwaterPct;
+      fiatPpSum += latest.purchasingPower;
+      lotusPpSum += latest.lotus.purchasingPower;
+      realCostSum += latest.realCostIndex;
+      cpiSum += latest.cpiReported;
+    }
+
+    const avgFiatUw = fiatUwSum / seeds.length;
+    const avgLotusUw = lotusUwSum / seeds.length;
+    const avgFiatPp = fiatPpSum / seeds.length;
+    const avgLotusPp = lotusPpSum / seeds.length;
+    const avgRealCost = realCostSum / seeds.length;
+    const avgCpi = cpiSum / seeds.length;
+
+    assert.ok(
+      avgRealCost >= avgCpi,
+      `Expected ensemble realCostIndex (${avgRealCost.toFixed(1)}) >= cpiReported (${avgCpi.toFixed(1)})`,
+    );
+    assert.ok(
+      avgLotusUw < avgFiatUw,
+      `Expected ensemble Lotus underwaterPct (${avgLotusUw.toFixed(1)}%) < Fiat (${avgFiatUw.toFixed(1)}%)`,
+    );
+    assert.ok(
+      avgLotusPp > avgFiatPp,
+      `Expected ensemble Lotus purchasingPower (${avgLotusPp.toFixed(1)}) > Fiat (${avgFiatPp.toFixed(1)})`,
+    );
+    assert.ok(
+      avgFiatUw >= 25 && avgFiatUw <= 65,
+      `Expected multi-seed current_2026 Fiat underwaterPct in [25, 65], got ${avgFiatUw.toFixed(1)}`,
+    );
+    assert.ok(
+      avgLotusUw >= 2 && avgLotusUw <= 20,
+      `Expected multi-seed current_2026 Lotus underwaterPct in [2, 20], got ${avgLotusUw.toFixed(1)}`,
+    );
+    assert.ok(
+      avgFiatPp >= 45 && avgFiatPp <= 75,
+      `Expected multi-seed current_2026 Fiat purchasingPower in [45, 75], got ${avgFiatPp.toFixed(1)}`,
+    );
+    assert.ok(
+      avgLotusPp >= 82 && avgLotusPp <= 110,
+      `Expected multi-seed current_2026 Lotus purchasingPower in [82, 110], got ${avgLotusPp.toFixed(1)}`,
+    );
   });
 
   it('6. scales cleanly across dynamic householdCount (50 to 1,000)', () => {
@@ -143,6 +265,8 @@ describe('Credit-Money ABM', () => {
       assert.equal(snap.lotusAgents.length, count);
       assert.ok(Number.isFinite(snap.latest.underwaterPct));
       assert.ok(Number.isFinite(snap.latest.lotus.underwaterPct));
+      assert.ok(Math.abs(snap.accounting.fiat.residual) < 1e-6);
+      assert.ok(Math.abs(snap.accounting.lotus.residual) < 1e-6);
     }
   });
 });

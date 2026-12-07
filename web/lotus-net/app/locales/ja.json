@@ -236,13 +236,13 @@
       "credit": {
         "eyebrow": "400世帯ラボ",
         "title": "なぜ信用貨幣は人々を負債に閉じ込めるのか",
-        "body": "金利・財政赤字・政策ラグを調整し、銀行が利益の100%を再支出しても400世帯がどうなるか Lotus と並べて比較します。",
+        "body": "金利・財政赤字・政策ラグを調整し、銀行が利益を100%再支出しても続く構造を、シミュレーション世帯と Lotus の並列比較で確認できます。",
         "cta": "信用貨幣ラボを開く →"
       },
       "bitcoin": {
         "eyebrow": "商店街ラボ",
         "title": "なぜ発行上限固定は日常商取引を凍らせるのか",
-        "body": "2100万枚上限・4年ごとの半減期・L1手数料の壁を、生産性デフレと Lotus の弾力的な供給と比較します。",
+        "body": "2100万上限・4年ごとの半減期・L1手数料の壁を、生産性デフレおよび Lotus のブートストラップ減衰＋移動参照 √仕事量テールと比較します。",
         "cta": "Bitcoin 経済ラボを開く →"
       },
       "competition": {
@@ -476,7 +476,7 @@
       },
       "vsBitcoin": {
         "question": "Lotus は Bitcoin とどう違いますか？",
-        "body": "Lotus は Bitcoin の Proof-of-Work と UTXO の基盤を維持しつつ、決済速度・セキュリティ予算・プログラマビリティの制約を解消しています。10分待ちではなく Snowstorm による1秒未満のファイナリティ、急激な半減期ではなく難易度連動型の適応的発行、ネイティブ UTXO トークン、そして計算単位ごとの決定論的手数料を備えた合成可能な MAST スマートコントラクトを提供します。"
+        "body": "Lotus は Bitcoin の Proof-of-Work UTXO 基盤を継承しつつ決済とセキュリティ予算の課題を解決します：1秒未満の Snowstorm ファイナリティ、半減期ショックのない減衰準備金＋移動参照 √仕事量テール、ネイティブトークン、MAST 契約。"
       },
       "howToGetXpi": {
         "question": "XPI はどうやって入手・マイニングできますか？",
@@ -707,7 +707,7 @@
     },
     "safetyNet": {
       "title": "世界規模の通貨セーフティネット：",
-      "body": "米ドルが揺らぐとき、債務で結びついた準備通貨（ユーロ・人民元・ルーブル）も同時に不安定になります。Lotus はエネルギーに裏打ちされた独立したバックアップ通貨として設計されており、誰でも許可なく保有し使えます。"
+      "body": "米ドルが弱まると債務連動の準備通貨も揺らぎます。Lotus は誰でも許可なく保有・決済できる独立した Proof-of-Work の代替手段として設計されています。"
     }
   },
   "wallets": {
@@ -2046,12 +2046,12 @@
   "creditMoney": {
     "meta": {
       "title": "なぜ信用貨幣は人々を負債に閉じ込めるのか",
-      "description": "200世帯のインタラクティブなエージェントベース・モデル（ABM）で、負債を基盤とするお金がなぜ家計の大量債務と食料品インフレのトレードオフを強制するのか、そして中央銀行の政策遅延がいかにして景気循環を増幅させるのかを可視化します。"
+      "description": "債務ベース貨幣がなぜ家計債務とインフレのトレードオフを生むのか、政策ラグが景気循環をどう増幅するかを体感できるエージェントモデル。"
     },
     "hero": {
-      "eyebrow": "インタラクティブ経済ラボ · 400世帯",
+      "eyebrow": "インタラクティブ経済ラボ · 信用貨幣",
       "title": "なぜ信用貨幣は人々を負債に閉じ込めるのか",
-      "lead": "現代のお金の大部分は、利子付きの銀行融資として世の中に生まれます。金利、財政赤字、銀行利益の還流率、中央銀行の政策遅延を調整し、400世帯が10年間取引する様子をご覧ください。たとえ銀行が利益の100%を社会に還元しても、なぜこの罠が消えないのかがわかります。"
+      "lead": "現代貨幣の多くは利付銀行融資として流通します。金利・赤字・銀行再支出・政策ラグを調整し、シミュレーション世帯の10年間を観察してください。"
     },
     "challenge": {
       "title": "30秒チャレンジ",
@@ -2074,7 +2074,7 @@
       "govDeficitLabel": "政府の財政赤字支出",
       "govDeficitHint": "所得に対する純財政注入の割合。経済学メモ：外部からの唯一の名目流動性供給源であり、購買力の低下と引き換えにデフォルトを緩和します。",
       "bankerSpendBackLabel": "銀行利益の還流率",
-      "bankerSpendBackHint": "銀行の利子収入のうち、そのまま循環へ再支出される割合。経済学メモ：100%まで引き上げても、複利とショックにより60%以上の世帯が純負債に陥ります。",
+      "bankerSpendBackHint": "銀行の利子収入が再び経済へ支出される割合。100%でも複利債務とショックにより多くの世帯が純債務へ陥ります。",
       "policyLagLabel": "中央銀行の政策遅延",
       "policyLagUnit": " か月",
       "policyLagHint": "経済ショックの発生から金利変更の効果が現れるまでの遅れ。経済学メモ：ミルトン・フリードマンが指摘した「長く可変的なラグ」は、反循環政策を景気増幅的な振動へと変え、CPI の乖離を広げます。",
@@ -2103,8 +2103,8 @@
       "horizon": "7世代の視野"
     },
     "grid": {
-      "ariaLabel": "貸借対照表の健全度で色分けされた400世帯のシミュレーション",
-      "intro": "各タイルは、まったく同じ現実世界の所得ショックや緊急出費ショックに直面する400世帯の1つを表しています。任意のタイルをクリックまたは矢印キーで選択してバランスシートを確認できます。マヤ（看護師）はタイル1に固定されています。",
+      "ariaLabel": "支払能力で色分けされたシミュレーション世帯",
+      "intro": "各タイルは同一の所得と緊急ショックに直面するシミュレーション世帯です。クリックで貸借対照表を確認できます（タイル1は看護師の Maya）。",
       "legendCreditor": "純債権者",
       "legendSolvent": "健全（資産超過）",
       "legendTight": "逼迫（その日暮らし）",
@@ -2171,15 +2171,15 @@
     },
     "equations": {
       "title": "モデル方程式とオープンソースコード",
-      "intro": "このシミュレーションは、シード付き mulberry32 擬似乱数生成器（PRNG）を用いて、クライアント側と SSR 側で完全に一致する決定論的な200世帯エージェントベース・モデルとして実装されています。全世帯が同一の現金（100）と負債ゼロから始まり、信用貨幣と Lotus の双方がまったく同じ月次所得および緊急ショックの下で動作します。",
-      "code": "N = 200 世帯; Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed)\nCycle[t] = 0.24 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.055*lag)) / 0.24)\nLotusCycle[t] = 0.12 * tanh((0.48*LotusCycle[t-1] + 0.55*shock[t]) / 0.12)\nRealCost[t] = RealCost[t-1] * (1 + max(0, deficit*0.17/12 + debtPressure - growth/12*0.35 + max(0, Cycle[t])*0.004))\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\n閉ループ支出プール: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
+      "intro": "mulberry32 PRNG を用いた決定論的エージェントモデル（50〜1,000世帯調整可）。信用貨幣と Lotus は完全に同一の閉ループ賃金プールで動作します。",
+      "code": "N = 50..1,000 households (default 400); Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed)\nCycle[t] = 0.24 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.055*lag)) / 0.24)  // g(0) = 0\nPrice[t] = Price[t-1] * (1 + broadMoneyGrowth - realOutputGrowth + cyclePressure)  // identical rule for both sides\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\nClosed-loop spend pool: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
       "sourceLabel": "GitHub で creditMoneyAbm.ts を確認する"
     },
     "after": {
       "cyclesHeading": "なぜ裁量的な利下げと CPI 調整は景気循環を悪化させるのか",
       "cyclesP1": "中央銀行の委員会は経済をリアルタイムで把握しているわけではありません。過去の統計に減速が表れ、委員会が開かれて金利変更が採決され、住宅ローンや給与計算を通じて信用環境が波及するまでの9〜18か月を待つ頃には、経済の局面はすでに移り変わっています。ミルトン・フリードマンが示したように、長く可変的な遅延を伴う裁量政策は、回復期に景気刺激を注入し、不況期に引き締めを行ってしまうことが多く、平準化するはずの好不況の波をかえって増幅させてしまいます。",
       "cyclesP2": "一方で、総合 CPI は不変の物理定数ではなく、品目の代替、ウェイト改定、品質調整（ヘドニック法）などの影響を受ける委員会管理の指数です。公表インフレ率が家計の実際の生活費上昇を過小評価すると、賃金改定は現実に追いつかず、金融政策は貯蓄者の想定よりも緩和的なまま維持され、働く世帯から購買力が静かに奪われていきます。",
-      "cyclesP3": "Lotus はこれとは正反対の設計思想を採っています。金融委員会も、裁量的な金利設定も、書き換えられる指数も存在しません。発行量は現実世界のエネルギー消費に裏打ちされた、開かれた検証可能なプルーフ・オブ・ワーク（PoW）の難易度ルールのみによって統御されます。政治的な遅延なしに連続的かつ透明に応答するため、通貨の振動を抑え、普通の人々が何年先までも安心して計画を立てられるようになります。",
+      "cyclesP3": "Lotus は正反対の設計を採用しています。金融委員会も裁量的な金利操作も書き換え可能な指数もありません。発行は公開・検証可能な Proof-of-Work ルール（減衰するブートストラップ準備金＋移動参照 √仕事量テール）のみで決まり、政治的ラグなしで長期計画を可能にします。",
       "healthyHeading": "健全なお金に必要なもの",
       "healthyLead": "特定のプロトコルやコインの名を挙げる前に、コミュニティを繁栄させるお金と負債の踏み車に閉じ込めるお金とを分かつ3つの構造的特性があります：",
       "rule1Title": "1. 負債を伴わないベース発行",
@@ -2190,7 +2190,7 @@
       "rule3Body": "普通の貯蓄者が、食料品価格が2倍になるのを見たり、現状維持のためだけに金融レバレッジを抱えたりすることなく、何年にもわたって現金を保有できるべきです。",
       "lotusNote": "Lotus（XPI）はこの3つのルールを直接体現するように設計されています。敵対的に検証されるシグナルとしてのマイニング難易度に統御された無負債のプルーフ・オブ・ワーク発行、1秒未満の Snowstorm ファイナリティ、そして貯蓄者を希薄化させる中央委員会の不在がその柱です。",
       "limitsHeading": "本モデルの率直な限界",
-      "limitsBody": "200世帯のシミュレーションだけで世界経済のあらゆる細部を捉えることはできません。このモデルは国際貿易、外貨準備、銀行の自己資本比率、租税の帰着を抽象化しており、また普及期の価格変動を経験している初期段階の資産ではなく、成熟し流動性の高い通貨ネットワークとしての Lotus を表現しています。その目的は構造的な明快さにあり、複利の信用貨幣、支出還流の保存則、および政策遅延の数学的メカニズムを分離して示すことにあります。",
+      "limitsBody": "小規模モデルで世界経済のすべてを再現することはできません。複利債務貨幣・再支出保存・政策ラグの数理構造を切り出すことが目的です。",
       "ctaHeading": "さらに探求する",
       "ctaBitcoin": "待って――Bitcoin がこれを解決するのでは？",
       "ctaRapture": "Economic Rapture インフォグラフィックを見る",
@@ -2233,7 +2233,7 @@
     "hero": {
       "eyebrow": "インタラクティブ・エージェントラボ",
       "title": "なぜ固定上限コインは日常の商取引を壊すのか",
-      "lead": "厳格な2,100万枚の供給上限、4年ごとの半減期の断崖、そして L1 チャネル開設手数料の壁が、いかにしてお金を退蔵資産へと変えるのかを探ります。さらに、貨幣的デフレを生産性デフレや Lotus の仕事量裏付け型弾力供給と直接比較します。",
+      "lead": "2100万枚上限・4年ごとの半減期・L1手数料の壁が通貨を退蔵資産へ変える仕組みを、生産性デフレおよび Lotus のブートストラップ＋移動参照 √仕事量テールと比較します。",
       "challengeTitle": "30秒マイクロチャレンジ",
       "challengeBody": "半減期によってマイナー報酬が半減し、BTC が急騰している状況です。Lightning を最大活用しても、店舗の75%を開店し続け、BTC 建てで価格設定し続けられるか試してみてください。"
     },
@@ -2257,7 +2257,7 @@
       "modeMonetary": "貨幣退蔵デフレ（2,100万枚上限）",
       "modeProductivity": "生産性デフレ（安価になるテレビの対照実験）",
       "modeMonetaryNote": "固定供給は需要増を価格急騰へと向かわせます。退蔵が生産的労働の収益を上回り、小売商取引が凍結します。",
-      "modeProductivityNote": "対照実験：テレビなどの財が実質的な効率化によって安くなる一方、弾力的な通貨が商人の利益率を健全に保ちます。",
+      "modeProductivityNote": "対照実験：テレビなどの製品が実効率で安くなる一方、予測可能な通貨が店舗の利益率を守ります。",
       "demandGrowthLabel": "普及・需要成長率",
       "demandGrowthHint": "固定供給スケジュールにぶつかる年率換算の需要成長率（5%〜60%）。",
       "speculativeWaveLabel": "投機的な波",
@@ -2265,7 +2265,9 @@
       "merchantMarginLabel": "コーヒーショップの利益率",
       "merchantMarginHint": "サムのコーヒーショップおよび地域の同業店舗の目標営業利益率（初期値 21%）。",
       "l2ScalingLabel": "Lightning / L2 スケーリング",
-      "l2ScalingHint": "L2 の利用率が非常に高くても、L1 のチャネル開設手数料の壁が少額利用者をカストディアル・ハブへ追いやり、貨幣的ハードルレートの罠は解消されません。"
+      "l2ScalingHint": "L2 の利用率が非常に高くても、L1 のチャネル開設手数料の壁が少額利用者をカストディアル・ハブへ追いやり、貨幣的ハードルレートの罠は解消されません。",
+      "agentCountLabel": "シミュレーション世帯・店舗数",
+      "agentCountHint": "総エージェント数（50–500）：消費者 {consumers}、店舗 {shops}、マイナー。"
     },
     "kpis": {
       "shopsOpenLabel": "BTC 建てで営業中の店舗",
@@ -2284,22 +2286,26 @@
     },
     "grid": {
       "title": "商店街グリッド：ホドル（保有）のために閉店する店舗",
-      "subtitle": "40軒の小規模事業者が毎月、BTC 建てで価格設定するか、USD 請求に退避するか、あるいは事業を畳んでコインを保有し続けるかを判断します。タイルをクリックして詳細を確認できます。",
-      "ariaLabel": "商店街の40店舗シミュレーション・グリッド",
-      "legendOpen": "営業中・BTC 建て価格設定",
-      "legendUsd": "USD 建てのみで価格設定",
-      "legendHodl": "閉店して保有（ホドル）",
-      "statusOpen": "営業中・BTC 建て価格設定",
-      "statusUsd": "USD 建てのみで価格設定",
-      "statusHodl": "閉店して保有（ホドル）",
+      "subtitle": "シミュレーション店舗は毎月、L1セルフカストディBTCで営業するか、生活費のためカストディアルL2/IOUで営業を続けるか、24か月以上の余裕資金でHODLに退避するかを判断します。",
+      "ariaLabel": "シミュレーション店舗グリッド",
+      "legendOpen": "営業中 · セルフカストディ BTC",
+      "legendUsd": "営業中 · カストディアル L2 / IOU",
+      "legendHodl": "休業 · Hodl 退避",
+      "statusOpen": "営業中 · セルフカストディ BTC",
+      "statusUsd": "営業中 · カストディアル L2 / IOU",
+      "statusHodl": "休業 · Hodl 退避",
       "shopCellLabel": "{name} — {status}（利益率 {margin}%、売上指数 {sales}）",
       "pinnedBadge": "固定ケーススタディ",
       "selectedMargin": "目標利益率",
       "selectedSales": "月次売上指数",
       "samCardTitle": "サムのコーヒーショップ（リアルタイム状況）",
       "samCardBodyOpen": "期待営業利益率が貨幣的ハードルレートを上回っているため、サムは営業を続け、ラテを直接 BTC 建てで値付けしています。",
-      "samCardBodyUsd": "ボラティリティと L1 手数料の摩擦により、サムは計算単位としての BTC を諦め、USD 建てで価格提示して即座に両替する道を選びました。",
-      "samCardBodyHodl": "このサイクルでは、1.00 BTC をそのまま保有する方がコーヒー豆を焙煎するより {loss} BTC 得をします。サムは運転資金のリスクを取るのをやめ、焙煎機を閉じてホドルに切り替えました。"
+      "samCardBodyUsd": "価格変動と L1 手数料の摩擦により、Sam はベース層のセルフカストディを離れ、生活費を賄うためカストディアル L2 / IOU ハブへ移行しました。",
+      "samCardBodyHodl": "このサイクルでは、1.00 BTC をそのまま保有する方がコーヒー豆を焙煎するより {loss} BTC 得をします。サムは運転資金のリスクを取るのをやめ、焙煎機を閉じてホドルに切り替えました。",
+      "consumersStripTitle": "世帯 / 消費者（{count}）",
+      "consumersSpending": "消費：{count}",
+      "consumersCustodial": "カストディアル L2：{count}",
+      "consumersHoarding": "退蔵：{count}"
     },
     "ledger": {
       "title": "サムのコーヒーショップ台帳",
@@ -2315,8 +2321,8 @@
       "netResultLabel": "純営業結果",
       "verdictHodlTitle": "判定：ホドル（保有）が生産的労働に勝る",
       "verdictHodlBody": "サムのサイクル終了時の保有枚数は開始時を下回りました（{actual} BTC vs. 1.00 BTC）。懸命に働いた結果、何もしない場合と比べて BTC 建ての資本を毀損してしまいました。",
-      "verdictUsdTitle": "判定：USD 建て価格への強制退避",
-      "verdictUsdBody": "利益率が圧迫され、ボラティリティが高すぎて BTC 建ての在庫リスクを取れません。サムはドル建て価格設定へ後退します。",
+      "verdictUsdTitle": "結論：カストディアル L2 / IOU へ強制移行",
+      "verdictUsdBody": "利益率が圧迫され、L1 手数料とボラティリティが高すぎてセルフカストディ BTC 在庫を維持できません。Sam は生活費のためカストディアル L2 / IOU で営業を続けます。",
       "verdictProfitableTitle": "判定：生産的労働が黒字を維持",
       "verdictProfitableBody": "安定した計算単位のもとで、サムの {margin}% の職人仕事は実質的な余剰（{actual} BTC）を生み出し、店を開け続けることができます。",
       "contrastHeading": "なぜ「それでも人はテレビを買う！」は固定上限通貨を救えないのか",
@@ -2324,12 +2330,13 @@
       "contrastMonetaryBody": "2,100万枚の固定上限は負の供給価格弾力性を生み出します。お金自体が事業の利益率より速く値上がりし、あらゆる消費を後悔へと変えます。",
       "contrastProductivityTitle": "生産性デフレ（安くなるテレビ）",
       "contrastProductivityBody": "テレビが安くなるのは工場の効率が上がるからであり、お金が不足しているからではありません。価格とともに仕入れコストも下がるため、利益率と生産量はともに拡大します。",
-      "contrastLotusTitle": "Lotus（仕事量裏付けの弾力的供給）",
-      "contrastLotusBody": "難易度に基づくプルーフ・オブ・ワーク発行が実需に応じて滑らかに拡大し、計算単位を安定させるため、店舗は営業を続けられます（{shopsOpen}% 営業中）。"
+      "contrastLotusTitle": "Lotus（ブートストラップ＋移動参照テール）",
+      "contrastLotusBody": "ブートストラップ減衰、移動参照 √仕事量テール、50% 手数料バーンにより半減期ショックのない予測可能な発行が保たれます（{shopsOpen}% セルフカストディ）。",
+      "contrastLotusBodyStressed": "極端な需要波や初期の供給希薄化の下では Lotus でもマージン圧迫が生じますが（{shopsOpen}% セルフカストディ）、L1手数料の壁とカストディアル集中を回避します。"
     },
     "halving": {
       "title": "半減期の断崖と負の供給弾力性ボラティリティ",
-      "subtitle": "48か月ごとにブロック補助金が一夜で50%急減し、投機的な好不況サイクルを増幅する供給ショックを引き起こします。一方、Lotus の難易度連動型発行は滑らかに推移します。",
+      "subtitle": "48 か月ごとにブロック補助金が 50% 急減し投機サイクルを増幅させる一方、Lotus のブートストラップ減衰と移動参照 √仕事量テールは滑らかに推移します。",
       "priceChartAria": "4年ごとの半減期クリフにおける BTC 価格指数と Lotus 価格指数の比較",
       "priceChartCaption": "0か月目を100として指数化。縦線は4年ごとの50%半減期クリフを示します。貨幣的デフレ下では、退蔵によって流通浮動量が縮み、需要の波が増幅されます。",
       "seriesBtcPrice": "BTC 価格指数",
@@ -2339,13 +2346,14 @@
       "seriesVolatility": "BTC 年率ボラティリティ（%）",
       "seriesSubsidy": "ブロック補助金（x20 BTC）",
       "markerHalving1": "第1回半減期（3.125 -> 1.56 BTC）",
-      "markerHalving2": "第2回半減期（1.56 -> 0.78 BTC）"
+      "markerHalving2": "第2回半減期（1.56 -> 0.78 BTC）",
+      "markerHalving3": "半減期 3 (0.78 -> 0.39 BTC)"
     },
     "commerce": {
       "title": "実質商取引と Lightning のカストディアル化",
       "subtitle": "Lightning はオフチェーン決済の摩擦を減らしますが、チャネルの開設・リバランス・閉鎖には依然として L1 ブロックスペースが必要です。L1 手数料の高騰は少額残高をカストディアル・ハブへと押しやり、補助金の減少は補助金終了後のセキュリティリスクを高めます。",
       "commerceChartAria": "実質商取引指数の時系列推移",
-      "commerceChartCaption": "全40店舗で生産・取引された実質財の量（0か月目 = 100 として指数化）。",
+      "commerceChartCaption": "全シミュレーション店舗で生産・取引された実質財（0か月目を100として指数化）。",
       "seriesBtcCommerce": "実質商取引指数",
       "seriesLotusCommerce": "Lotus 実質商取引指数",
       "riskChartAria": "Lightning のカストディアル比率と補助金終了後のセキュリティ不安定性",
@@ -2362,8 +2370,8 @@
     },
     "equations": {
       "title": "内部構造：方程式とエージェントルール",
-      "intro": "このシミュレーションは、シード付き Mulberry32 PRNG を用いて、40店舗・100人の消費者・24人のマイナーを120か月ステップにわたって TypeScript 上で決定論的に実行します。",
-      "code": "halvings = floor(month / 48); blockSubsidy = 3.125 / 2^halvings\nhurdleRatePct = 0.35 * max(0, trailing12mAppreciation) + 0.55 * demandGrowth * (0.65 + 0.45 * wave)\nactualRevenueBtc = ((1 + marginPct/100) / (1 + hurdleRatePct/100)) * demandFriction\nchannelLifecycleCost = 2.5 * l1FeeUsd  // 残高の5%超ならカストディアル・ハブへ移行\nsecurityInstability = f(feeShareOfReward, subsidyCompression, stressedHashShare, volatility)",
+      "intro": "TypeScript による決定論的シミュレーション（世帯・店舗・マイナー数調整可、初期値：消費者140・店舗40・マイナー20、120か月）。",
+      "code": "halvings = month < 16 ? 0 : 1 + floor((month - 16) / 48); blockSubsidy = 3.125 / 2^halvings\nhurdleRatePct = 0.45 * trailing12mAppreciation + 0.55 * (secularDemandGrowth - chainNetIssuancePct)  // identical for BTC & Lotus\nactualRevenueBtc = ((1 + marginPct/100) / (1 + abs(hurdleRatePct)/100)) * demandFriction\nchannelLifecycleCost = 2.5 * l1FeeUsd  // if > 5% of balance -> custodial hub\nsecurityInstability = f(feeShareOfReward, log2(subsidyCompression), stressedHashShare, volatility)",
       "sourceLabel": "シミュレーションの完全なソースコードを見る（bitcoinEconomicsAbm.ts）"
     },
     "after": {
@@ -2378,13 +2386,13 @@
       "lotusCardFiatTitle": "法定通貨・信用貨幣の増刷",
       "lotusCardFiatBody": "商業銀行や中央銀行によってほぼゼロの限界費用で創出され、政治的に優遇された借り手へ最初に渡り（カンティロン効果）、物理的な裏付けを持ちません。",
       "lotusCardWorkTitle": "Lotus：1 AVU = 1 kWh の実際の仕事量",
-      "lotusCardWorkBody": "新しい XPI はすべて、現実のプルーフ・オブ・ワークのエネルギー消費を必要とします。発行量はマイニング難易度に対して対数的にスケールするため、誰も無償でコインを刷ることはできず、世界的な需要が実際のエネルギー投入を正当化するときにのみ供給が拡大します。",
+      "lotusCardWorkBody": "すべての新規 XPI には実際の Proof-of-Work エネルギー支出が必要です。発行は 42T の減衰ブートストラップ準備金（半減期約 11 年）と移動参照 √仕事量テール（2 年平均）に従い、誰も無料で発行できません。",
       "lotusCardBurnTitle": "手数料50%焼却と滑らかな安定性",
-      "lotusCardBurnBody": "すべての取引手数料の半分が恒久的に焼却され、活発な商取引の期間には新規発行を相殺します。4年ごとの半減期クリフがないため、マイナーは予測可能なセキュリティ報酬を、商人は安定した計算単位を維持できます。",
+      "lotusCardBurnBody": "取引手数料の半分が永久にバーンされます。4年ごとの半減期ショックがなく、マイナーは予測可能なセキュリティ報酬を維持できます。",
       "healthyEyebrow": "設計原則",
       "healthyTitle": "健全なお金に必要なもの",
-      "healthyRule1Title": "1. 仕事量に裏打ちされた弾力的供給",
-      "healthyRule1Body": "供給量は開かれたプルーフ・オブ・ワーク競争を通じて実需に滑らかに応答すべきであり、無コストの法定通貨の希薄化と、厳格な上限による退蔵スパイラルの双方を排除します。",
+      "healthyRule1Title": "1. 予測可能な Proof-of-Work 発行",
+      "healthyRule1Body": "供給は公開・検証可能な Proof-of-Work ルールに従うべきであり、無コストの法定通貨増発と急激な半減期ショックの双方を排します。",
       "healthyRule2Title": "2. 商取引のための信頼できる計算単位",
       "healthyRule2Body": "サムのコーヒーショップのような事業は、何もしないで寝かせておくよりも営業利益率が上回る必要があります。お金は支出を罰するのではなく、実体ある財を生み出すことに報いるべきです。",
       "healthyRule3Title": "3. 非カストディアルな L1 スケールと永続的セキュリティ",
@@ -2407,23 +2415,29 @@
       "ref5Note": "Lightning Network における極端なハブ集中（チャネル容量ジニ係数 ≈ 0.88）を測定し、構造的な中央集権化圧力を示しています。"
     },
     "dual": {
-      "btcPanelTitle": "Bitcoin（上限2,100万枚）· 40店舗",
-      "btcPanelCount": "{open}/40 店舗営業中",
-      "lotusPanelTitle": "同じ40店舗 · Lotus",
-      "lotusPanelCount": "{open}/40 店舗営業中",
-      "lotusGridAriaLabel": "ペアとなる Lotus 経済で営業している同じ40の街の店舗",
-      "lotusLegendOpen": "営業中・XPI 建て価格表示",
-      "lotusStatusOpen": "営業中・XPI 建て価格表示",
+      "btcPanelTitle": "Bitcoin（2100万上限）· 店舗",
+      "btcPanelCount": "{open}/{total} L1 BTC",
+      "lotusPanelTitle": "同一店舗 · Lotus",
+      "lotusPanelCount": "{open}/{total} L1 XPI",
+      "lotusGridAriaLabel": "対になる Lotus 経済で営業する同一のシミュレーション店舗",
+      "lotusLegendOpen": "営業中 · セルフカストディ XPI",
+      "lotusStatusOpen": "営業中 · セルフカストディ XPI",
       "samDualTitle": "サムのコーヒーショップ — パラレルワールド比較",
       "samBtcHeading": "Bitcoin（上限2,100万枚）の場合",
       "samLotusHeading": "Lotus のサム",
-      "samLotusBody": "難易度連動の弾力的発行により、XPI は 100 付近で安定し、L1 手数料も低く保たれます。サムは店を続け、ラテを直接 XPI 建てで値付けし、月間売上指数 {sales} へと成長します。"
+      "samLotusBody": "ブートストラップ減衰と Lotus の移動参照 √仕事量テール、豊富な L1 容量により手数料は極小に保たれます。Sam はセルフカストディ XPI で営業を続け、月間売上指数は {sales} です。",
+      "lotusStatusFallback": "営業中 · 利益圧迫 / ヘッジ",
+      "lotusLegendFallback": "営業中 · 利益圧迫 / ヘッジ",
+      "lotusStatusHodl": "休業 · XPI 保有退避",
+      "lotusLegendHodl": "休業 · XPI 保有退避",
+      "samLotusBodyFallback": "価格変動または供給希薄化により Sam の XPI マージンが圧縮されました。運転資金をヘッジしつつ営業を継続しています（月間売上指数 {sales}）。",
+      "samLotusBodyHodl": "XPI の急上昇が営業利益率を上回ったため、十分な生活資金を持つ Sam は焙煎を休止して XPI を保有しています。"
     }
   },
   "currencyComp": {
     "meta": {
       "title": "通貨競争＆ティアスの法則ラボ — Lotus (XPI)",
-      "description": "USD、Bitcoin (BTC)、Lotus (XPI) が同一経済内で直接競合するインタラクティブな400エージェント・シミュレーション。ネットワーク効果が法定通貨を固定する条件と、ティアスの法則が日常商取引を転換させる条件を検証します。"
+      "description": "同一経済内で USD・Bitcoin (BTC)・Lotus (XPI) が競合するインタラクティブ・エージェントモデル。"
     },
     "hero": {
       "eyebrow": "インタラクティブ通貨ラボ · ティアスの法則",
@@ -2457,17 +2471,18 @@
       "socialStubbornnessLabel": "社会的頑固さ（Granovetter θ）",
       "socialStubbornnessHint": "同調層が切り替えるまでにXPIを採用すべき直接取引相手の割合（Granovetter 1978）。",
       "externalOnboardingLabel": "外部ネットワーク成長率",
-      "externalOnboardingHint": "新規グローバル参加者のXPI参入ペース。弾力的PoW供給のもとで内生的な購買力を動かします。",
+      "externalOnboardingHint": "XPI に参加する世界の新規参加者ペース。Lotus コンセンサス発行スケジュールに対する購買力を駆動します。",
       "agentCountLabel": "シミュレーション世帯・店舗数",
       "agentCountHint": "町の規模を50〜1,000に調整（90%世帯・10%店舗）。",
       "legalTenderLabel": "法定通貨強制・税摩擦（グレシャムの法則）",
-      "legalTenderHint": "強い法貨強制は店舗にUSD受付を義務づけ、グレシャムの法則（USDを先に使いXPI/BTCを貯蓄）を引き起こします。"
+      "legalTenderHint": "固定相場の法定通貨強制はグレシャムの法則（USDを使いXPI/BTCを貯蓄）を引き起こし、変動相場ではティエールの法則（良貨が悪貨を駆逐）が働きます。"
     },
     "presets": {
       "emergingCrisis": "新興国通貨危機",
       "statusQuoFail": "安定したUSD（緩やかな浸透）",
       "usdCollapse": "USD 崩壊と準備資産逃避",
-      "grassrootsWave": "草の根マイニング＆贈与の波"
+      "grassrootsWave": "草の根マイニング＆贈与の波",
+      "noLotus": "Lotus なし（USD vs. BTC のみ）"
     },
     "kpis": {
       "xpiCheckoutLabel": "XPI を受付",
@@ -2496,8 +2511,8 @@
       "dualXpiUsd": "USD + XPI（併用）"
     },
     "map": {
-      "intro": "各タイルは20の地域取引クラスターに属する360世帯または40店舗のいずれかを表し、日常決済に使う通貨で色分けされています。",
-      "gridAriaLabel": "主な日常決済通貨で色分けされた400人の市民通貨マップ",
+      "intro": "各タイルは地域取引クラスター内のシミュレーション世帯（90%）または店舗（10%）で、日常決済通貨別に色分けされます。",
+      "gridAriaLabel": "日常決済通貨別に色分けされたシミュレーション市民マップ",
       "roleHousehold": "世帯",
       "roleMerchant": "店舗",
       "switchedNote": "{month}か月目に XPI へ切り替え済み。",
@@ -2522,11 +2537,13 @@
       "tippingMarker": "ティアスの法則の転換点（{month}か月目）",
       "checkoutTitle": "通貨の受入率（合計100%超あり）",
       "checkoutAriaLabel": "USD、BTC、Lotus XPI の日常決済シェア推移グラフ",
-      "checkoutCaption": "400人の市民のうち、各通貨を主な日常決済手段として使用している割合。",
+      "checkoutCaption": "日常の主な決済手段として各通貨を利用するシミュレーション市民の割合。",
       "savingsTitle": "世帯貯蓄シェア（%）",
       "savingsAriaLabel": "USD、BTC、Lotus XPI の世帯貯蓄シェア推移グラフ",
       "savingsCaption": "USD、BTC、または Lotus XPI で長期貯蓄を保有する市民の割合。強い信念を持つ貯蓄者は、レジでの支払いに BTC を使いたがらない場合でも資産を BTC に退避させることがよくあります。",
-      "explainer": "法定通貨へのストレスが高まると、貯蓄者は投機的な価値保存手段として BTC に逃避する一方、価格変動と L1 手数料のためレジでの BTC 決済は避けます。草の根クラスターが臨界質量に達すると、Lotus XPI が日常決済を獲得します。"
+      "explainer": "法定通貨へのストレスが高まると、貯蓄者は投機的な価値保存手段として BTC に逃避する一方、価格変動と L1 手数料のためレジでの BTC 決済は避けます。草の根クラスターが臨界質量に達すると、Lotus XPI が日常決済を獲得します。",
+      "bandLegend": "XPI p10–p90 バンド（11シード）",
+      "bandSummary": "マルチシード: 11シード中 {rate}% が転換 · {month}ヶ月目 XPI {p10}%–{p90}%"
     },
     "forces": {
       "intro": "市民は毎月、USD レールに留まるか、BTC で支払うか、Lotus XPI に切り替えるかを決める前に、競合する4つの圧力を天秤にかけます。",
@@ -2567,25 +2584,29 @@
       "usabilityUsdBroad": "汎用的 — ほぼすべての店舗、家主、給与システムで受け入れられています。",
       "usabilityBtcFrictionHigh": "決済では低い — 激しい価格変動と L1 手数料により日常の支払いが困難です。",
       "usabilityBtcFrictionModerate": "決済ではニッチ — 高額購入には使えますが、少額の日常品にはまだ不向きです。",
-      "takeaway": "マヤが自動的に勝つわけではない点に注目してください。「平穏な USD」では加盟店受け入れが乏しく流動性が損なわれるため、早期の XPI 採用は不利になります。ティアスの法則が早期切り替え者に報いるのは、現実の法定通貨の痛みや密集した草の根クラスターが地域経済を転換させたときだけです。"
+      "takeaway": "マヤが自動的に勝つわけではない点に注目してください。「平穏な USD」では加盟店受け入れが乏しく流動性が損なわれるため、早期の XPI 採用は不利になります。ティアスの法則が早期切り替え者に報いるのは、現実の法定通貨の痛みや密集した草の根クラスターが地域経済を転換させたときだけです。",
+      "mayaRealStrategy": "実在の早期採用者（世帯 #{id}）",
+      "mayaNoAdopterStrategy": "この実行では XPI 採用者なし",
+      "mayaNoAdopter": "このシナリオでは決済に XPI を採用した世帯がなく、Maya は USD に留まりました。",
+      "usabilityNoXpi": "なし — このベースラインでは Lotus XPI が採用されず、日常決済は USD のままでした。"
     },
     "equations": {
       "title": "モデル方程式とソースコード",
-      "intro": "この決定論的エージェントベース・モデルは、20の地域取引クラスターにまたがる360世帯と40店舗をシミュレートします。すべての実行は XPI 0%、BTC 5%、USD 95% から始まり、日常決済の効用と長期貯蓄の効用を別々に評価します。",
-      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nX -> Y bilateral trade settles in XPI iff both peers accept XPI (Kiyotaki-Wright)\nGranovetter flip: conformists switch once peerXpiFrac >= theta_i (socialStubbornness)\nP_XPI(t) = 100 * (N_active(t)/1000)^0.42 * (1 + 0.35*bilateral) / (1 + 0.42*log2(demand))\nPrice-watchers follow 6m dP_XPI; fundamentalists weigh work-backed supply & inflation pain",
+      "intro": "本決定論的モデルは調整可能な世帯（90%）と店舗（10%）（50〜1,000体）をシミュレートし、0% XPI・5% BTC・95% USD から開始します。",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nX -> Y 相対取引は双方が XPI 受入のとき XPI 決済 (Kiyotaki-Wright)\n固定相場法定通貨 -> グレシャム（USD支払・XPI/BTC貯蓄）; 変動相場 -> ティエール\nLotus consensus: R_0 = 42T (k_boot=22, ~11.1yr) + T = T_g*sqrt(W/A) (k_ref=19, ~2yr EMA) - 50% fee burn\nMulti-seed uncertainty: log-normal onboarding/cold-start + AR(1) sentiment shock",
       "sourceLabel": "GitHub で currencyCompetitionAbm.ts を確認"
     },
     "after": {
       "thiersHeading": "ティアスの法則 vs. ネットワーク効果によるロックイン",
-      "thiersP1": "人々が取引の決済手段を自由に選べる場合、悪貨が生き残れるのは既存のネットワーク効果がそれを保有する苦痛を上回っている間だけです。この力学は「ティアスの法則」として知られ、インフレ、資本規制、銀行摩擦が地域のしきい値を超えると、店舗や世帯は価値が下がり続ける法定通貨を捨ててより健全な通貨へと移ります。",
-      "thiersP2": "同様に重要なのは、法定通貨が安定しているときにはネットワーク効果が逆方向に働く点です。「平穏な USD」プリセット（年率2%のインフレ、最小限の規制、弱い草の根活動）では、Lotus XPI は決して臨界質量を超えません。コールドスタート摩擦と給与支払いのロックインにより、ほぼ全員が USD レールに留まります。真剣な通貨モデルは両面を示さなければなりません。健全な通貨は願望だけでは勝てないのです。",
+      "thiersP1": "グレシャムの法則（悪貨が良貨を決済から駆逐）は法定通貨の固定相場強制下で働きます。変動相場では逆にティエールの法則（良貨が悪貨を駆逐）が働き、インフレや資本規制が閾値を超えると店舗と世帯は健全な通貨へ移行します。",
+      "thiersP2": "法定通貨が安定しているときネットワーク効果は逆に働きます。Calm USD プリセット（インフレ2%、最小規制）では、大半のシードで Lotus XPI は臨界点を超えません。",
       "thiersP3": "転換点を超えるには2つの要素の連動が必要です。すなわち、既存通貨における現実の摩擦と、余剰計算資源マイニングや個人間贈与のようなゼロ資本の導入経路——孤立した保有者を地図上に点在させるのではなく、密集した地域加盟店クラスターを育てる仕組み——です。",
       "splitHeading": "なぜ Bitcoin と Lotus は「貯蓄」と「決済」で役割が分かれるのか",
       "splitLead": "現実の経済が、通貨のあらゆる役割を単一のツールに収斂させることは稀です。決済の効用と貯蓄の効用を分けて考えることで、3つの通貨がそれぞれ異なるニッチで共存できる理由が見えてきます。",
       "pillarUsdTitle": "USD：既存レールと債務によるロックイン",
       "pillarUsdBody": "税金、住宅ローン、企業の給与支払いは、高インフレ下でも法定通貨への根強い需要を生み出します。多額の法定通貨建て債務を抱える世帯は、貯蓄者が抜けたあとも長く USD レール上の債務の罠に縛られ続けることがあります。",
       "pillarBtcTitle": "Bitcoin (BTC)：投機的な貯蓄資産",
-      "pillarBtcBody": "強い信念を持つ貯蓄者は、法定通貨の価値希薄化に対するヘッジとして BTC をデジタルゴールドのように扱いますが、急騰・急落のボラティリティとベースレイヤー手数料の摩擦により BTC の決済利用は小規模にとどまります。これはボラティリティの高い準備資産をめぐるグレシャムの法則的な退蔵を映し出しています。",
+      "pillarBtcBody": "貯蓄者はインフレヘッジとして BTC を保有しますが、価格変動と L1 手数料により日常決済より貯蓄に留まります。",
       "pillarXpiTitle": "Lotus (XPI)：日常のピアツーピア商取引",
       "pillarXpiBody": "低い手数料、Snowstorm による1秒未満のファイナリティ、そしてゼロ資本の草の根オンボーディングを備えた Lotus XPI は、地域の隣人たちが稼ぐことも使うこともできる環境が整ったとき、地域加盟店クラスターと日常決済の座を的確に狙います。",
       "limitsHeading": "モデルの率直な限界",
@@ -2607,9 +2628,18 @@
       "participantsLabel": "世界のアクティブXPIネットワーク",
       "participantsHint": "初期パイオニア1,000人から拡大する参加者数。",
       "priceLabel": "内生XPI価値指数",
-      "priceHint": "0か月目＝100。実需で上昇し、弾力的PoWで過熱を抑制。",
-      "issuanceLabel": "XPI 純発行率（初期逓減 + √仕事量 − バーン）",
-      "issuanceHint": "初期発行が消費と贈与を促進；BTC半減期発行率：{btc}%/年。"
+      "priceHint": "0ヶ月目=100。実需と Lotus コンセンサス供給により自由に変動します。",
+      "issuanceLabel": "XPI 純発行率（ブートストラップ + 移動テール − バーン）",
+      "issuanceHint": "42T ブートストラップ（半減期 ~11.1年）+ 2年移動参照テール − 50% 手数料バーン；BTC 発行率：{btc}%/年。"
     }
+  },
+  "abmSwitcher": {
+    "ariaLabel": "経済シミュレーションラボ",
+    "creditTitle": "信用貨幣",
+    "creditDesc": "法定通貨の債務・インフレ対 Lotus",
+    "bitcoinTitle": "ビットコイン本位制",
+    "bitcoinDesc": "非USD 2100万上限 対 Lotus",
+    "competitionTitle": "通貨競争",
+    "competitionDesc": "今日の USD・BTC・XPI"
   }
 }

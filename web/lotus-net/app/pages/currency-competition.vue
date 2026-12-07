@@ -17,10 +17,12 @@ import AbmSvgChart, {
 import {
   CURRENCY_COMP_PRESETS,
   DEFAULT_CURRENCY_COMP_PARAMS,
+  runCurrencyCompEnsemble,
   runCurrencyCompSim,
   type BeliefType,
   type CompetitionAgent,
   type CurrencyChoice,
+  type CurrencyCompEnsembleResult,
   type CurrencyCompParams,
   type CurrencyCompPresetId,
   type CurrencyCompSnapshot,
@@ -45,10 +47,7 @@ const INITIAL_MONTHS = 120;
 const PLAY_STEP_MONTHS = 2;
 const PLAY_INTERVAL_MS = 120;
 const MANUAL_STEP_MONTHS = 6;
-const TOTAL_MERCHANTS = 40;
-const HOUSEHOLD_COUNT = 360;
-const INITIAL_BTC_HOUSEHOLDS = 18;
-const INITIAL_BTC_MERCHANTS = 2;
+const ENSEMBLE_SEEDS = [2026, 101, 202, 303, 404, 505, 606, 707, 808, 909, 1010];
 
 const SOURCE_HREF =
   "https://github.com/givelotus/lotus/blob/main/web/lotus-net/app/sim/currencyCompetitionAbm.ts";
@@ -71,6 +70,10 @@ const activeTab = ref<string>("map");
 const rawSnapshot = ref<CurrencyCompSnapshot>(
   runCurrencyCompSim(DEFAULT_CURRENCY_COMP_PARAMS, INITIAL_MONTHS),
 );
+const ensembleResult = ref<CurrencyCompEnsembleResult>(
+  runCurrencyCompEnsemble(DEFAULT_CURRENCY_COMP_PARAMS, INITIAL_MONTHS, ENSEMBLE_SEEDS),
+);
+const ensembleMaxSteps = ref<number>(INITIAL_MONTHS);
 
 let playTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -82,20 +85,34 @@ function stopPlayback() {
   playing.value = false;
 }
 
-function recompute() {
+function recompute(refreshEnsemble = false) {
   rawSnapshot.value = runCurrencyCompSim(params.value, currentStep.value);
+  if (refreshEnsemble || currentStep.value > ensembleMaxSteps.value) {
+    const horizon = Math.max(INITIAL_MONTHS, currentStep.value);
+    ensembleMaxSteps.value = horizon;
+    ensembleResult.value = runCurrencyCompEnsemble(params.value, horizon, ENSEMBLE_SEEDS);
+  }
 }
 
 function updateParam<K extends keyof CurrencyCompParams>(
   key: K,
   value: CurrencyCompParams[K],
 ) {
-  params.value = {
+  const next: CurrencyCompParams = {
     ...params.value,
     [key]: value,
   };
+  if (
+    (key === "seedMiningGifting" || key === "externalOnboarding") &&
+    typeof value === "number" &&
+    value > 0 &&
+    next.lotusEnabled === false
+  ) {
+    next.lotusEnabled = true;
+  }
+  params.value = next;
   activePreset.value = "custom";
-  recompute();
+  recompute(true);
 }
 
 function selectPreset(id: string) {
@@ -105,7 +122,7 @@ function selectPreset(id: string) {
   activePreset.value = presetId;
   params.value = { ...CURRENCY_COMP_PRESETS[presetId].params };
   currentStep.value = INITIAL_MONTHS;
-  recompute();
+  recompute(true);
 }
 
 function togglePlay() {
@@ -193,6 +210,7 @@ const presets = computed<AbmPreset[]>(() => [
   { id: "status_quo_fail", label: t("currencyComp.presets.statusQuoFail") },
   { id: "usd_collapse", label: t("currencyComp.presets.usdCollapse") },
   { id: "grassroots_wave", label: t("currencyComp.presets.grassrootsWave") },
+  { id: "no_lotus", label: t("currencyComp.presets.noLotus") },
 ]);
 
 const activePresetLabel = computed(() => {
@@ -351,7 +369,7 @@ const agentCells = computed<AbmAgentCell[]>(() =>
           switched: switchedText,
         }),
       }),
-      pinned: agent.id === 0,
+      pinned: agent.id === (neighbors.value.earlyXpi.agentId ?? -1),
     };
   }),
 );
@@ -439,7 +457,7 @@ const tippingMarkers = computed<AbmChartMarker[]>(() => {
   ];
 });
 
-// View 2: Multi-Currency Acceptance (can exceed 100% combined) vs. Savings
+// View 2: Multi-Currency Acceptance (can exceed 100% combined) + p10–p90 XPI Uncertainty Band
 const checkoutShareSeries = computed<AbmChartSeries[]>(() => [
   {
     id: "usd-accept",
@@ -466,6 +484,139 @@ const checkoutShareSeries = computed<AbmChartSeries[]>(() => [
     dashed: true,
     values: history.value.map((tick) => tick.bilateralXpiSettlementPct),
   },
+]);
+
+const activeBands = computed(() =>
+  ensembleResult.value.bands.slice(0, history.value.length),
+);
+
+const latestBand = computed(() => {
+  const b = activeBands.value;
+  return b[b.length - 1] ?? {
+    month: 0,
+    xpiAcceptanceP10: 0,
+    xpiAcceptanceP50: 0,
+    xpiAcceptanceP90: 0,
+    xpiPaymentP10: 0,
+    xpiPaymentP50: 0,
+    xpiPaymentP90: 0,
+  };
+});
+
+const ensembleBandSummary = computed(() =>
+  t("currencyComp.share.bandSummary", {
+    rate: ensembleResult.value.tippingRatePct.toFixed(0),
+    month: String(latest.value.month),
+    p10: latestBand.value.xpiAcceptanceP10.toFixed(0),
+    p90: latestBand.value.xpiAcceptanceP90.toFixed(0),
+  }),
+);
+
+function buildAdoptionBandDrawing(width: number, height: number, narrow: boolean) {
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  const margin = {
+    left: narrow ? 48 : 58,
+    right: 14,
+    top: tippingMarkers.value.length > 0 ? 22 : 14,
+    bottom: 28,
+  };
+  const plotWidth = width - margin.left - margin.right;
+  const plotHeight = height - margin.top - margin.bottom;
+  const count = Math.max(history.value.length, xLabels.value.length);
+  const xDenom = Math.max(1, count - 1);
+
+  const X = (index: number) =>
+    count <= 1
+      ? r1(margin.left + plotWidth / 2)
+      : r1(margin.left + (index / xDenom) * plotWidth);
+  const Y = (value: number) => {
+    const clamped = Math.min(Math.max(value, 0), 100);
+    return r1(margin.top + plotHeight - (clamped / 100) * plotHeight);
+  };
+
+  const ySteps = narrow ? 3 : 4;
+  const yTicks = Array.from({ length: ySteps + 1 }, (_, i) => {
+    const v = Math.round((100 * i) / ySteps);
+    return { y: Y(v), label: `${v}%` };
+  });
+
+  const targetXTicks = narrow ? 4 : 6;
+  const xTickIndices = new Set<number>();
+  if (xLabels.value.length > 0) {
+    xTickIndices.add(0);
+    xTickIndices.add(xLabels.value.length - 1);
+    const step = Math.max(
+      1,
+      Math.ceil((xLabels.value.length - 1) / Math.max(1, targetXTicks - 1)),
+    );
+    for (let i = step; i < xLabels.value.length - 1; i += step) {
+      xTickIndices.add(i);
+    }
+  }
+  const xTicks = Array.from(xTickIndices)
+    .sort((a, b) => a - b)
+    .map((index) => ({
+      index,
+      x: X(index),
+      label: xLabels.value[index] ?? String(index),
+    }));
+
+  // Build p10–p90 shaded polygon for XPI acceptance across seeds
+  let bandPath = "";
+  const bands = activeBands.value;
+  if (bands.length >= 2) {
+    const upper = bands.map((pt, idx) => `${idx === 0 ? "M" : "L"}${X(idx)} ${Y(pt.xpiAcceptanceP90)}`);
+    const lower = [...bands]
+      .reverse()
+      .map((pt, rIdx) => `L${X(bands.length - 1 - rIdx)} ${Y(pt.xpiAcceptanceP10)}`);
+    bandPath = `${upper.join("")}${lower.join("")}Z`;
+  }
+
+  const lines = checkoutShareSeries.value.map((item) => {
+    const segs: string[] = [];
+    let lastPoint: { x: number; y: number } | null = null;
+    for (let i = 0; i < item.values.length; i += 1) {
+      const v = item.values[i]!;
+      const px = X(i);
+      const py = Y(v);
+      segs.push(`${i === 0 ? "M" : "L"}${px} ${py}`);
+      lastPoint = { x: px, y: py };
+    }
+    return {
+      id: item.id,
+      d: segs.join(""),
+      color: item.color,
+      dashed: Boolean(item.dashed),
+      lastPoint,
+    };
+  });
+
+  const markers = tippingMarkers.value
+    .filter((m) => Number.isFinite(m.index) && m.index >= 0 && m.index < Math.max(1, count))
+    .map((m, idx) => ({
+      num: idx + 1,
+      x: X(m.index),
+      label: m.label,
+    }));
+
+  return {
+    width,
+    height,
+    left: margin.left,
+    right: width - margin.right,
+    top: margin.top,
+    bottom: margin.top + plotHeight,
+    yTicks,
+    xTicks,
+    bandPath,
+    lines,
+    markers,
+  };
+}
+
+const adoptionDrawings = computed(() => [
+  { name: "wide", ...buildAdoptionBandDrawing(640, 290, false) },
+  { name: "narrow", ...buildAdoptionBandDrawing(360, 235, true) },
 ]);
 
 const savingsShareSeries = computed<AbmChartSeries[]>(() => [
@@ -581,19 +732,32 @@ const neighborCards = computed<NeighborCardView[]>(() => {
   const cur = latest.value;
   const tip = tippingMonth.value;
 
+  const mayaAdopted = !isMonthZero.value && n.earlyXpi.switchedMonth !== null;
+
+  const mayaStrategy = isMonthZero.value
+    ? t("currencyComp.neighbors.mayaStrategy")
+    : mayaAdopted
+      ? t("currencyComp.neighbors.mayaRealStrategy", {
+          id: String((n.earlyXpi.agentId ?? 0) + 1),
+        })
+      : t("currencyComp.neighbors.mayaNoAdopterStrategy");
+
   const mayaOutcome = isMonthZero.value
     ? t("currencyComp.neighbors.mayaMonthZero")
-    : tip !== null
-      ? t("currencyComp.neighbors.mayaTipped", {
-          month: String(n.earlyXpi.switchedMonth ?? 4),
-          merchants: cur.merchantXpiPct.toFixed(1),
-        })
-      : t("currencyComp.neighbors.mayaNotTipped", {
-          share: cur.xpiPaymentSharePct.toFixed(1),
-        });
+    : !mayaAdopted
+      ? t("currencyComp.neighbors.mayaNoAdopter")
+      : tip !== null
+        ? t("currencyComp.neighbors.mayaTipped", {
+            month: String(n.earlyXpi.switchedMonth),
+            merchants: cur.merchantXpiPct.toFixed(1),
+          })
+        : t("currencyComp.neighbors.mayaNotTipped", {
+            share: cur.xpiPaymentSharePct.toFixed(1),
+          });
 
-  const mayaUsability =
-    cur.merchantXpiPct >= 30
+  const mayaUsability = !mayaAdopted && !isMonthZero.value
+    ? t("currencyComp.neighbors.usabilityNoXpi")
+    : cur.merchantXpiPct >= 30
       ? t("currencyComp.neighbors.usabilityHighXpi", {
           pct: cur.merchantXpiPct.toFixed(0),
         })
@@ -632,14 +796,14 @@ const neighborCards = computed<NeighborCardView[]>(() => {
     {
       id: "earlyXpi",
       name: t("currencyComp.neighbors.mayaName"),
-      strategy: t("currencyComp.neighbors.mayaStrategy"),
+      strategy: mayaStrategy,
       primaryCurrency: n.earlyXpi.primaryCurrency,
       startingPower: n.earlyXpi.startingPurchasingPower,
       finalPower: n.earlyXpi.finalPurchasingPower,
       changePct: n.earlyXpi.purchasingPowerChangePct,
       usability: mayaUsability,
       outcome: mayaOutcome,
-      accentColor: CURRENCY_COLORS.xpi,
+      accentColor: mayaAdopted || isMonthZero.value ? CURRENCY_COLORS.xpi : CURRENCY_COLORS.usd,
     },
     {
       id: "usdHoldout",
@@ -868,19 +1032,144 @@ const neighborCards = computed<NeighborCardView[]>(() => {
               <p class="cc-view-intro">{{ t("currencyComp.share.intro") }}</p>
 
               <div class="cc-chart-block">
-                <h3 class="cc-chart-title">
-                  {{ t("currencyComp.share.checkoutTitle") }}
-                </h3>
-                <AbmSvgChart
-                  :series="checkoutShareSeries"
-                  :x-labels="xLabels"
-                  :y-min="0"
-                  :y-max="100"
-                  y-suffix="%"
-                  :v-markers="tippingMarkers"
-                  :aria-label="t('currencyComp.share.checkoutAriaLabel')"
-                  :caption="t('currencyComp.share.checkoutCaption')"
-                />
+                <div class="cc-chart-head">
+                  <h3 class="cc-chart-title">
+                    {{ t("currencyComp.share.checkoutTitle") }}
+                  </h3>
+                  <span class="cc-band-pill">{{ ensembleBandSummary }}</span>
+                </div>
+
+                <figure class="cc-band-chart">
+                  <div class="cc-band-legend" role="list">
+                    <div
+                      v-for="item in checkoutShareSeries"
+                      :key="item.id"
+                      class="cc-band-legend-item"
+                      role="listitem"
+                    >
+                      <span
+                        class="cc-band-line-sample"
+                        :class="{ 'cc-band-line-sample--dashed': item.dashed }"
+                        :style="{ '--sample-color': item.color }"
+                        aria-hidden="true"
+                      />
+                      <span>{{ item.label }}</span>
+                      <strong class="cc-band-legend-val">
+                        {{ (item.values[item.values.length - 1] ?? 0).toFixed(0) }}%
+                      </strong>
+                    </div>
+                    <div class="cc-band-legend-item" role="listitem">
+                      <span class="cc-band-swatch" aria-hidden="true" />
+                      <span>{{ t("currencyComp.share.bandLegend") }}</span>
+                      <strong class="cc-band-legend-val">
+                        {{ latestBand.xpiAcceptanceP10.toFixed(0) }}–{{ latestBand.xpiAcceptanceP90.toFixed(0) }}%
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div class="cc-band-frame">
+                    <svg
+                      v-for="d in adoptionDrawings"
+                      :key="d.name"
+                      :class="`cc-band-svg cc-band-svg--${d.name}`"
+                      :viewBox="`0 0 ${d.width} ${d.height}`"
+                      role="img"
+                      :aria-label="t('currencyComp.share.checkoutAriaLabel')"
+                      focusable="false"
+                    >
+                      <g class="cc-band-grid">
+                        <line
+                          v-for="tick in d.yTicks"
+                          :key="`g-${tick.y}`"
+                          :x1="d.left"
+                          :x2="d.right"
+                          :y1="tick.y"
+                          :y2="tick.y"
+                        />
+                      </g>
+
+                      <path
+                        v-if="d.bandPath"
+                        :d="d.bandPath"
+                        class="cc-band-area"
+                      />
+
+                      <g v-for="marker in d.markers" :key="`vm-${marker.num}`">
+                        <line
+                          class="cc-band-vline"
+                          :x1="marker.x"
+                          :x2="marker.x"
+                          :y1="d.top"
+                          :y2="d.bottom"
+                        />
+                        <circle
+                          class="cc-band-vbadge"
+                          :cx="marker.x"
+                          :cy="d.top - 9"
+                          r="7.5"
+                        />
+                        <text
+                          class="cc-band-vnum"
+                          :x="marker.x"
+                          :y="d.top - 5.5"
+                          text-anchor="middle"
+                        >{{ marker.num }}</text>
+                      </g>
+
+                      <path
+                        v-for="line in d.lines"
+                        :key="line.id"
+                        :d="line.d"
+                        fill="none"
+                        :stroke="line.color"
+                        stroke-width="2.5"
+                        :stroke-dasharray="line.dashed ? '6 5' : undefined"
+                        stroke-linejoin="round"
+                        stroke-linecap="round"
+                      />
+
+                      <circle
+                        v-for="line in d.lines"
+                        v-show="line.lastPoint"
+                        :key="`pt-${line.id}`"
+                        class="cc-band-dot"
+                        :cx="line.lastPoint?.x ?? 0"
+                        :cy="line.lastPoint?.y ?? 0"
+                        r="4"
+                        :fill="line.color"
+                      />
+
+                      <line
+                        class="cc-band-axis"
+                        :x1="d.left"
+                        :x2="d.right"
+                        :y1="d.bottom"
+                        :y2="d.bottom"
+                      />
+
+                      <g class="cc-band-ticks">
+                        <text
+                          v-for="tick in d.yTicks"
+                          :key="`yt-${tick.y}`"
+                          :x="d.left - 8"
+                          :y="tick.y + 4"
+                          text-anchor="end"
+                        >{{ tick.label }}</text>
+                        <text
+                          v-for="tick in d.xTicks"
+                          :key="`xt-${tick.index}`"
+                          :x="tick.x"
+                          :y="d.bottom + 18"
+                          text-anchor="middle"
+                        >{{ tick.label }}</text>
+                      </g>
+                    </svg>
+                  </div>
+
+                  <figcaption class="cc-band-caption">
+                    {{ t("currencyComp.share.checkoutCaption") }}
+                  </figcaption>
+                </figure>
               </div>
 
               <div class="cc-chart-block">
@@ -1510,6 +1799,157 @@ const neighborCards = computed<NeighborCardView[]>(() => {
   background-color: var(--lotus-surface-subtle, #f6f3f8);
   border-color: var(--lotus-accent, #6b0080);
   color: var(--lotus-accent-text, #6b0080);
+}
+
+.cc-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lotus-space-2, 0.5rem);
+}
+
+.cc-band-pill {
+  font-family: var(--lotus-font-mono, ui-monospace, monospace);
+  font-size: var(--lotus-text-xs, 0.75rem);
+  font-variant-numeric: tabular-nums;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--lotus-radius-pill, 9999px);
+  background-color: var(--lotus-surface-subtle, #f6f3f8);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  color: var(--lotus-accent-text, #6b0080);
+}
+
+.cc-band-chart {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-3, 0.75rem);
+  min-width: 0;
+}
+
+.cc-band-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lotus-space-2, 0.5rem) var(--lotus-space-4, 1rem);
+  min-width: 0;
+}
+
+.cc-band-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: var(--lotus-text-xs, 0.75rem);
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.cc-band-line-sample {
+  width: 1.15rem;
+  height: 0;
+  border-top: 2.5px solid var(--sample-color);
+  flex-shrink: 0;
+}
+
+.cc-band-line-sample--dashed {
+  border-top-style: dashed;
+}
+
+.cc-band-swatch {
+  width: 1.15rem;
+  height: 0.65rem;
+  border-radius: 2px;
+  background-color: rgba(107, 0, 128, 0.16);
+  border: 1px dashed rgba(107, 0, 128, 0.45);
+  flex-shrink: 0;
+}
+
+.cc-band-legend-val {
+  font-family: var(--lotus-font-mono, ui-monospace, monospace);
+  font-weight: var(--lotus-weight-bold, 700);
+  font-variant-numeric: tabular-nums;
+  color: var(--lotus-ink, #221c25);
+}
+
+.cc-band-frame {
+  container: cc-band / inline-size;
+  width: 100%;
+  min-width: 0;
+}
+
+.cc-band-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.cc-band-svg--wide {
+  display: none;
+}
+
+@container cc-band (min-width: 30rem) {
+  .cc-band-svg--wide {
+    display: block;
+  }
+
+  .cc-band-svg--narrow {
+    display: none;
+  }
+}
+
+.cc-band-grid line {
+  stroke: var(--lotus-border-subtle, #eae4ed);
+  stroke-width: 1;
+}
+
+.cc-band-area {
+  fill: rgba(107, 0, 128, 0.14);
+  stroke: rgba(107, 0, 128, 0.35);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.cc-band-axis {
+  stroke: var(--lotus-border-strong, #beb2c4);
+  stroke-width: 1;
+}
+
+.cc-band-vline {
+  stroke: var(--lotus-ink-muted, #62586a);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 4;
+}
+
+.cc-band-vbadge {
+  fill: var(--lotus-surface-subtle, #f6f3f8);
+  stroke: var(--lotus-border-strong, #beb2c4);
+  stroke-width: 1;
+}
+
+.cc-band-vnum {
+  fill: var(--lotus-ink, #221c25);
+  font-family: var(--lotus-font-mono, ui-monospace, monospace);
+  font-size: 9.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-band-ticks text {
+  fill: var(--lotus-ink-muted, #62586a);
+  font-family: var(--lotus-font-sans, sans-serif);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-band-dot {
+  stroke: var(--lotus-surface, #ffffff);
+  stroke-width: 2;
+}
+
+.cc-band-caption {
+  font-size: var(--lotus-text-xs, 0.75rem);
+  line-height: 1.5;
+  color: var(--lotus-ink-muted, #62586a);
 }
 
 .cc-mech-strip {

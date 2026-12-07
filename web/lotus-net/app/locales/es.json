@@ -236,13 +236,13 @@
       "credit": {
         "eyebrow": "Laboratorio de 400 hogares",
         "title": "Por qué el dinero-crédito atrapa en deuda",
-        "body": "Ajusta tasas de interés, déficits y rezago de política para ver a 400 hogares frente a Lotus—incluso si los bancos gastan el 100% de sus ganancias.",
+        "body": "Ajusta tasas de interés, déficits y rezago de política para ver hogares simulados comerciar frente a Lotus, incluso cuando los bancos reinyectan el 100% de sus ganancias.",
         "cta": "Abrir laboratorio de crédito →"
       },
       "bitcoin": {
         "eyebrow": "Laboratorio comercial",
         "title": "Por qué un límite fijo congela el comercio diario",
-        "body": "Compara un tope rígido de 21M, halvings cada 4 años y tarifas L1 frente a la deflación por productividad y la oferta elástica de Lotus.",
+        "body": "Compara un tope rígido de 21M, halvings cada 4 años y muros de comisiones L1 frente a deflación productiva y la reserva inicial + cola √trabajo de Lotus.",
         "cta": "Abrir laboratorio de Bitcoin →"
       },
       "competition": {
@@ -476,7 +476,7 @@
       },
       "vsBitcoin": {
         "question": "¿En qué se diferencia Lotus de Bitcoin?",
-        "body": "Lotus conserva la base Proof-of-Work y UTXO de Bitcoin, pero resuelve sus límites en pagos, presupuesto de seguridad y programabilidad: finalidad en menos de un segundo con Snowstorm en lugar de esperas de 10 minutos, emisión adaptativa regida por dificultad en vez de un recorte brusco por halving, tokens UTXO nativos y contratos inteligentes MAST componibles con comisiones deterministas por unidad de cómputo."
+        "body": "Lotus conserva la base Proof-of-Work UTXO de Bitcoin resolviendo sus límites de pagos, seguridad y programabilidad: finalidad Snowstorm en menos de un segundo, reserva inicial decreciente más cola √trabajo de referencia móvil en lugar de halvings abruptos, tokens UTXO nativos y contratos MAST."
       },
       "howToGetXpi": {
         "question": "¿Cómo puedo obtener o minar XPI?",
@@ -707,7 +707,7 @@
     },
     "safetyNet": {
       "title": "Una red de seguridad monetaria global:",
-      "body": "Cuando el dólar estadounidense se debilita, las monedas de reserva ligadas a deuda (euro, yuan, rublo) tambalean con él. Lotus está diseñado como un respaldo independiente, anclado a la energía, que cualquiera puede guardar y gastar sin permiso."
+      "body": "Cuando el dólar se debilita, las monedas vinculadas a deuda tambalean con él. Lotus está diseñado como un respaldo Proof-of-Work independiente que cualquiera puede poseer y gastar sin permiso."
     }
   },
   "wallets": {
@@ -2046,12 +2046,12 @@
   "creditMoney": {
     "meta": {
       "title": "Por qué el dinero fiduciario a crédito atrapa a la gente en la deuda",
-      "description": "Modelo interactivo basado en agentes de 200 hogares que muestra por qué el dinero basado en deuda impone un dilema entre el endeudamiento masivo de los hogares y la inflación en la cesta de la compra, y cómo el retardo de la política del banco central amplifica los ciclos."
+      "description": "Modelo interactivo basado en agentes que muestra por qué el dinero basado en deuda fuerza un dilema entre endeudamiento masivo e inflación, y cómo el rezago de política amplifica ciclos."
     },
     "hero": {
-      "eyebrow": "Laboratorio interactivo de economía · 400 hogares",
+      "eyebrow": "Laboratorio Económico Interactivo · Dinero-Crédito",
       "title": "Por qué el dinero fiduciario a crédito atrapa a la gente en la deuda",
-      "lead": "La mayor parte del dinero moderno entra en circulación como un préstamo bancario con intereses. Ajusta los tipos de interés, el déficit, el retorno del gasto bancario y el retardo de la política del banco central para observar a 400 hogares comerciar durante 10 años, y descubre por qué la trampa persiste incluso cuando los bancos devuelven el 100 % de sus beneficios a la economía."
+      "lead": "La mayor parte del dinero moderno nace como un préstamo bancario con interés. Ajusta tasas, déficits, reinyección bancaria y rezago de política para ver hogares simulados comerciar durante 10 años."
     },
     "challenge": {
       "title": "Reto de 30 segundos",
@@ -2074,7 +2074,7 @@
       "govDeficitLabel": "Gasto público deficitario",
       "govDeficitHint": "Inyección fiscal neta como proporción del ingreso. Para apasionados de la economía: la única fuente externa de liquidez nominal; amortigua los impagos a costa directa de erosionar el poder adquisitivo.",
       "bankerSpendBackLabel": "Tasa de retorno del gasto de beneficios bancarios",
-      "bankerSpendBackHint": "Proporción de los ingresos por intereses bancarios que se gasta de nuevo directamente en circulación. Para apasionados de la economía: súbelo al 100 %; el interés compuesto y los imprevistos siguen empujando a más del 60 % de los hogares a una deuda neta.",
+      "bankerSpendBackHint": "Proporción de ingresos por intereses bancarios gastada de vuelta en circulación. Incluso al 100%, el interés compuesto y los choques siguen empujando a gran parte de los hogares a deuda neta.",
       "policyLagLabel": "Retardo de la política del banco central",
       "policyLagUnit": " meses",
       "policyLagHint": "Demora entre un choque económico y el momento en que surten efecto los cambios de tipos. Para apasionados de la economía: el retardo largo y variable de Friedman convierte la política contracíclica en una oscilación procíclica y amplía la brecha del IPC.",
@@ -2103,8 +2103,8 @@
       "horizon": "Horizonte 7.ª gen."
     },
     "grid": {
-      "ariaLabel": "400 hogares simulados coloreados según la solvencia de su balance",
-      "intro": "Cada casilla representa uno de los 400 hogares expuestos a ingresos e imprevistos idénticos del mundo real. Haz clic o usa las flechas en cualquier casilla para inspeccionar su balance; Maya (Enfermera) está fijada en la casilla 1.",
+      "ariaLabel": "Hogares simulados coloreados por solvencia de balance",
+      "intro": "Cada casilla representa un hogar simulado ante los mismos ingresos y choques de emergencia. Haz clic en cualquier casilla para inspeccionar su balance; Maya (enfermera) está fijada en la casilla 1.",
       "legendCreditor": "Acreedor neto",
       "legendSolvent": "Solvente",
       "legendTight": "Ajustado / Al día",
@@ -2171,15 +2171,15 @@
     },
     "equations": {
       "title": "Ecuaciones del modelo y código abierto",
-      "intro": "Esta simulación es un modelo determinista basado en agentes de 200 hogares, idéntico en cliente y SSR, que utiliza un generador PRNG mulberry32 con semilla fija. Cada hogar comienza con efectivo idéntico (100) y deuda cero, y tanto el dinero a crédito como Lotus se ejecutan con exactamente los mismos ingresos mensuales e imprevistos.",
-      "code": "N = 200 hogares; Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed)\nCycle[t] = 0.24 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.055*lag)) / 0.24)\nLotusCycle[t] = 0.12 * tanh((0.48*LotusCycle[t-1] + 0.55*shock[t]) / 0.12)\nRealCost[t] = RealCost[t-1] * (1 + max(0, deficit*0.17/12 + debtPressure - growth/12*0.35 + max(0, Cycle[t])*0.004))\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\nFondo de gasto en circuito cerrado: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
+      "intro": "Esta simulación es un modelo determinista basado en agentes (ajustable de 50 a 1,000 hogares) con PRNG mulberry32. Ambos sistemas comparten exactamente el mismo fondo salarial cerrado y choques.",
+      "code": "N = 50..1,000 households (default 400); Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed)\nCycle[t] = 0.24 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.055*lag)) / 0.24)  // g(0) = 0\nPrice[t] = Price[t-1] * (1 + broadMoneyGrowth - realOutputGrowth + cyclePressure)  // identical rule for both sides\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\nClosed-loop spend pool: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
       "sourceLabel": "Inspeccionar creditMoneyAbm.ts en GitHub"
     },
     "after": {
       "cyclesHeading": "Por qué los recortes discrecionales de tipos y los ajustes del IPC empeoran los ciclos",
       "cyclesP1": "Los comités de los bancos centrales no ven la economía en tiempo real. Para cuando una desaceleración aparece en las estadísticas retrospectivas, el comité se reúne, vota un cambio de tipos y espera entre 9 y 18 meses a que las condiciones crediticias se transmitan por las hipotecas y las nóminas, la economía ya ha cambiado de fase. Como demostró Milton Friedman, la política discrecional con retardos largos y variables suele inyectar estímulo en plena recuperación y endurecer en plena caída, amplificando los mismos ciclos de auge y caída que pretende suavizar.",
       "cyclesP2": "Mientras tanto, el IPC general no es una constante física inmutable; es un índice curado por comités sujeto a sustituciones de cesta, revisiones de ponderación y ajustes hedónicos. Cuando la inflación declarada subestima el coste real de la vida de los hogares, las revisiones salariales van por detrás de la realidad y la política permanece más laxa de lo que esperan los ahorradores, transfiriendo silenciosamente poder adquisitivo desde los hogares trabajadores.",
-      "cyclesP3": "Lotus toma el camino arquitectónico opuesto: sin comité monetario, sin fijación discrecional de tipos y sin índice que reescribir. La emisión se rige únicamente por una regla abierta y verificable de dificultad de Proof-of-Work anclada al gasto energético del mundo real. Como la regla responde de forma continua y transparente sin retardo político, amortigua la oscilación monetaria y permite a la gente común planificar a años vista con confianza.",
+      "cyclesP3": "Lotus toma el camino arquitectónico opuesto: sin comité monetario, sin fijación discrecional de tasas y sin índices manipulables. La emisión se rige por un calendario abierto y verificable de Proof-of-Work —una reserva inicial decreciente más una cola adaptativa √trabajo de referencia móvil— sin retrasos políticos, permitiendo planificar a años vista.",
       "healthyHeading": "Qué necesita el dinero sano",
       "healthyLead": "Antes de nombrar ningún protocolo o moneda, tres propiedades estructurales separan el dinero que permite prosperar a las comunidades del dinero que las atrapa en una rueda de deuda:",
       "rule1Title": "1. Emisión base libre de deuda",
@@ -2190,7 +2190,7 @@
       "rule3Body": "Los ahorradores ordinarios deberían poder conservar efectivo durante años sin ver cómo se duplica el precio de los alimentos ni asumir apalancamiento financiero solo para mantenerse en el sitio.",
       "lotusNote": "Lotus (XPI) está diseñado directamente en torno a estas tres reglas: emisión Proof-of-Work libre de deuda regida por la dificultad de minería como señal revelada de forma adversarial, finalidad subsegundo con Snowstorm y ningún comité central capaz de diluir a los ahorradores.",
       "limitsHeading": "Limitaciones honestas de este modelo",
-      "limitsBody": "Ninguna simulación de 200 hogares puede capturar todos los detalles de una economía global. Este modelo abstrae el comercio internacional, las reservas de divisas, las ratios de capital bancario y la incidencia fiscal de los impuestos, y representa a Lotus como una red monetaria madura y líquida en lugar de un activo en fase temprana aún sujeto a volatilidad de adopción. Su propósito es la claridad estructural: aislar la mecánica matemática del dinero-deuda compuesto, la conservación del retorno del gasto y el retardo de la política.",
+      "limitsBody": "Ninguna simulación a pequeña escala captura cada detalle de la economía global. Este modelo abstrae comercio exterior, reservas cambiarias e impuestos para aislar la mecánica de la deuda compuesta y el rezago de política.",
       "ctaHeading": "Seguir explorando",
       "ctaBitcoin": "Espera... ¿no arregla esto Bitcoin?",
       "ctaRapture": "Ver la infografía del Rapture económico",
@@ -2233,7 +2233,7 @@
     "hero": {
       "eyebrow": "Laboratorio interactivo basado en agentes",
       "title": "Por qué una moneda de tope fijo rompe el comercio cotidiano",
-      "lead": "Explora cómo un límite rígido de oferta de 21M, los abismos de halving cada 4 años y los muros de comisiones L1 para abrir canales convierten el dinero en un activo de acaparamiento, y compara la deflación monetaria directamente con la deflación por productividad y la oferta elástica respaldada por trabajo de Lotus.",
+      "lead": "Explora cómo un tope rígido de 21M, halvings cada 4 años y muros de comisiones L1 convierten el dinero en activo de acaparamiento, frente a la deflación productiva y la reserva inicial + cola √trabajo de Lotus.",
       "challengeTitle": "Microrreto de 30 segundos",
       "challengeBody": "Un halving acaba de reducir a la mitad el pago a los mineros y BTC se dispara. Intenta mantener abiertas el 75 % de las tiendas fijando precios en BTC, incluso con Lightning al máximo."
     },
@@ -2257,7 +2257,7 @@
       "modeMonetary": "Deflación por acaparamiento monetario (Tope 21M)",
       "modeProductivity": "Deflación por productividad (Control de televisores más baratos)",
       "modeMonetaryNote": "La oferta fija fuerza la creciente demanda hacia la apreciación del precio. Acaparar rinde más que el trabajo productivo y congela el comercio minorista.",
-      "modeProductivityNote": "Experimento de control: bienes como los televisores se abaratan por mejoras reales de eficiencia mientras un dinero elástico mantiene sanos los márgenes comerciales.",
+      "modeProductivityNote": "Experimento de control: bienes como televisores bajan de precio por eficiencia real mientras una moneda predecible preserva los márgenes comerciales.",
       "demandGrowthLabel": "Crecimiento de adopción / demanda",
       "demandGrowthHint": "Crecimiento anualizado de la demanda que golpea un calendario de oferta fija (5 % a 60 %).",
       "speculativeWaveLabel": "Ola especulativa",
@@ -2265,7 +2265,9 @@
       "merchantMarginLabel": "Margen de la cafetería",
       "merchantMarginHint": "Margen operativo objetivo para la Cafetería de Sam y sus pares comerciales (21 % por defecto).",
       "l2ScalingLabel": "Escalamiento Lightning / L2",
-      "l2ScalingHint": "Incluso con un uso elevado de L2, los muros de comisiones L1 para abrir canales empujan a los pequeños usuarios hacia nodos custodios mientras persiste la trampa monetaria de la tasa umbral."
+      "l2ScalingHint": "Incluso con un uso elevado de L2, los muros de comisiones L1 para abrir canales empujan a los pequeños usuarios hacia nodos custodios mientras persiste la trampa monetaria de la tasa umbral.",
+      "agentCountLabel": "Hogares y Comercios Simulados",
+      "agentCountHint": "Escala agentes totales (50–500): {consumers} consumidores, {shops} comercios y mineros."
     },
     "kpis": {
       "shopsOpenLabel": "Tiendas abiertas en BTC",
@@ -2284,22 +2286,26 @@
     },
     "grid": {
       "title": "Cuadrícula comercial: tiendas que cierran para hacer hodl",
-      "subtitle": "40 pequeños negocios deciden cada mes si fijan precios en BTC, recurren a facturar en USD o cierran operaciones y simplemente guardan monedas. Haz clic en cualquier casilla para inspeccionar.",
-      "ariaLabel": "Cuadrícula de simulación de 40 tiendas comerciales",
-      "legendOpen": "Abierta y fijando precios en BTC",
-      "legendUsd": "Precios solo en USD",
-      "legendHodl": "Cerrada y acaparando (Hodl)",
-      "statusOpen": "Abierta y fijando precios en BTC",
-      "statusUsd": "Precios solo en USD",
-      "statusHodl": "Cerrada y acaparando (Hodl)",
+      "subtitle": "Los pequeños comercios simulados deciden cada mes operar en BTC autocustodiado en L1, seguir abiertos vía L2 custodial / pagarés para vivir, o aparcar capital en HODL con ≥24 meses de reserva.",
+      "ariaLabel": "Cuadrícula de comercios simulados",
+      "legendOpen": "Abierto · BTC Autocustodia",
+      "legendUsd": "Abierto · L2 Custodial / Pagaré",
+      "legendHodl": "Cerrado · Capital en Hodl",
+      "statusOpen": "Abierto · BTC Autocustodia",
+      "statusUsd": "Abierto · L2 Custodial / Pagaré",
+      "statusHodl": "Cerrado · Capital en Hodl",
       "shopCellLabel": "{name} — {status} (Margen {margin} %, Índice de ventas {sales})",
       "pinnedBadge": "Caso de estudio fijado",
       "selectedMargin": "Margen objetivo",
       "selectedSales": "Índice de ventas mensuales",
       "samCardTitle": "Cafetería de Sam (Estado en vivo)",
       "samCardBodyOpen": "Sam está abierto y fija el precio de los cafés directamente en BTC porque el margen operativo esperado supera la tasa umbral monetaria.",
-      "samCardBodyUsd": "La volatilidad y la fricción de las comisiones L1 empujaron a Sam a cotizar precios en USD y convertir al instante, abandonando BTC como unidad de cuenta.",
-      "samCardBodyHodl": "Guardar 1.00 BTC rinde más que tostar granos por {loss} BTC en este ciclo. Sam bajó la persiana del tostador para hacer hodl en lugar de arriesgar capital circulante."
+      "samCardBodyUsd": "La volatilidad y las comisiones de L1 empujaron a Sam fuera de la autocustodia hacia nodos L2 custodiales / pagarés para seguir cubriendo sus gastos de vida.",
+      "samCardBodyHodl": "Guardar 1.00 BTC rinde más que tostar granos por {loss} BTC en este ciclo. Sam bajó la persiana del tostador para hacer hodl en lugar de arriesgar capital circulante.",
+      "consumersStripTitle": "Hogares / Consumidores ({count})",
+      "consumersSpending": "Gastando: {count}",
+      "consumersCustodial": "L2 Custodial: {count}",
+      "consumersHoarding": "Acaparando: {count}"
     },
     "ledger": {
       "title": "Libro de la Cafetería de Sam",
@@ -2315,8 +2321,8 @@
       "netResultLabel": "Resultado operativo neto",
       "verdictHodlTitle": "Veredicto: Acaparar vence al trabajo productivo",
       "verdictHodlBody": "Sam termina el ciclo con menos monedas de las que empezó ({actual} BTC frente a 1.00 BTC). Trabajar duro destruyó capital en BTC comparado con no hacer nada.",
-      "verdictUsdTitle": "Veredicto: Forzado a fijar precios en USD",
-      "verdictUsdBody": "Los márgenes están comprimidos y la volatilidad es demasiado alta para asumir riesgo de inventario en BTC. Sam vuelve a fijar precios en dólares.",
+      "verdictUsdTitle": "Veredicto: Forzado a L2 Custodial / Pagaré",
+      "verdictUsdBody": "Los márgenes se comprimen y las comisiones L1 y volatilidad hacen inviable el inventario en BTC autocustodiado. Sam sigue abierto mediante nodos L2 custodiales para cubrir sus gastos.",
       "verdictProfitableTitle": "Veredicto: El trabajo productivo sigue siendo rentable",
       "verdictProfitableBody": "Con una unidad de cuenta estable, el oficio de Sam al {margin} % genera un superávit real ({actual} BTC) y mantiene la tienda abierta.",
       "contrastHeading": "Por qué «¡La gente sigue comprando televisores!» no salva a una moneda de tope fijo",
@@ -2324,12 +2330,13 @@
       "contrastMonetaryBody": "El tope fijo de 21M crea una elasticidad precio negativa de la oferta. El propio dinero se aprecia más rápido que los márgenes comerciales, convirtiendo cada compra en arrepentimiento.",
       "contrastProductivityTitle": "Deflación por productividad (Televisores más baratos)",
       "contrastProductivityBody": "Los televisores bajan de precio porque las fábricas mejoran, no porque escasee el dinero. Los costes del comerciante caen junto con los precios, así que los márgenes y la producción crecen.",
-      "contrastLotusTitle": "Lotus (Oferta elástica respaldada por trabajo)",
-      "contrastLotusBody": "La emisión Proof-of-Work regida por la dificultad se expande suavemente con la demanda real, manteniendo estable la unidad de cuenta para que las tiendas sigan abiertas ({shopsOpen} % abiertas)."
+      "contrastLotusTitle": "Lotus (Reserva Inicial + Cola de Referencia Móvil)",
+      "contrastLotusBody": "La reserva inicial decreciente, la cola √trabajo de referencia móvil y la quema del 50% de comisiones mantienen la emisión predecible sin halvings abruptos ({shopsOpen}% autocustodia).",
+      "contrastLotusBodyStressed": "Ante olas extremas de demanda o dilución temprana, incluso el calendario de Lotus sufre compresión de márgenes ({shopsOpen}% autocustodia) evitando muros de comisiones L1 y custodia."
     },
     "halving": {
       "title": "Abismos de halving y volatilidad por PES negativa",
-      "subtitle": "Cada 48 meses la recompensa de bloque cae un 50 % de la noche a la mañana, creando choques de oferta que amplifican los ciclos especulativos de auge y caída mientras la emisión vinculada a la dificultad de Lotus se mantiene suave.",
+      "subtitle": "Cada 48 meses el subsidio por bloque cae un 50% de golpe, creando choques de oferta que amplifican ciclos especulativos mientras la emisión de Lotus (reserva decreciente + cola √trabajo) permanece estable.",
       "priceChartAria": "Índice de precio de BTC frente al índice de precio de Lotus a lo largo de los abismos de halving cada 4 años",
       "priceChartCaption": "Indexado a 100 en el mes 0. Los marcadores verticales muestran los abismos de halving del 50 % cada 4 años. Bajo deflación monetaria, el acaparamiento reduce el circulante activo y magnifica las olas de demanda.",
       "seriesBtcPrice": "Índice de precio de BTC",
@@ -2339,13 +2346,14 @@
       "seriesVolatility": "Volatilidad anualizada de BTC (%)",
       "seriesSubsidy": "Subsidio de bloque (x20 BTC)",
       "markerHalving1": "Halving 1 (3.125 -> 1.56 BTC)",
-      "markerHalving2": "Halving 2 (1.56 -> 0.78 BTC)"
+      "markerHalving2": "Halving 2 (1.56 -> 0.78 BTC)",
+      "markerHalving3": "Halving 3 (0.78 -> 0.39 BTC)"
     },
     "commerce": {
       "title": "Comercio real y desplazamiento hacia custodia en Lightning",
       "subtitle": "Lightning reduce la fricción de pago fuera de cadena, pero abrir, rebalancear y cerrar canales sigue requiriendo espacio en bloques L1. El alza de las comisiones L1 expulsa a los saldos pequeños hacia nodos custodios mientras la reducción de subsidios eleva el riesgo de seguridad post-subsidio.",
       "commerceChartAria": "Índice de comercio real a lo largo del tiempo",
-      "commerceChartCaption": "Bienes reales producidos y comercializados entre las 40 tiendas (indexado a 100 en el mes 0).",
+      "commerceChartCaption": "Bienes reales producidos y comerciados por todos los comercios simulados (índice 100 en el mes 0).",
       "seriesBtcCommerce": "Índice de comercio real",
       "seriesLotusCommerce": "Índice de comercio real en Lotus",
       "riskChartAria": "Cuota custodia en Lightning e inestabilidad de seguridad post-subsidio",
@@ -2362,8 +2370,8 @@
     },
     "equations": {
       "title": "Bajo el capó: ecuaciones y reglas de los agentes",
-      "intro": "Esta simulación se ejecuta de forma determinista en TypeScript con 40 tiendas, 100 consumidores y 24 mineros a lo largo de 120 pasos mensuales usando un generador PRNG Mulberry32 con semilla fija.",
-      "code": "halvings = floor(month / 48); blockSubsidy = 3.125 / 2^halvings\nhurdleRatePct = 0.35 * max(0, trailing12mAppreciation) + 0.55 * demandGrowth * (0.65 + 0.45 * wave)\nactualRevenueBtc = ((1 + marginPct/100) / (1 + hurdleRatePct/100)) * demandFriction\nchannelLifecycleCost = 2.5 * l1FeeUsd  // si > 5% del saldo -> nodo custodio\nsecurityInstability = f(feeShareOfReward, subsidyCompression, stressedHashShare, volatility)",
+      "intro": "Simulación determinista en TypeScript con hogares, comercios y mineros ajustables (por defecto 140 consumidores, 40 comercios, 20 mineros) durante 120 meses con PRNG Mulberry32.",
+      "code": "halvings = month < 16 ? 0 : 1 + floor((month - 16) / 48); blockSubsidy = 3.125 / 2^halvings\nhurdleRatePct = 0.45 * trailing12mAppreciation + 0.55 * (secularDemandGrowth - chainNetIssuancePct)  // identical for BTC & Lotus\nactualRevenueBtc = ((1 + marginPct/100) / (1 + abs(hurdleRatePct)/100)) * demandFriction\nchannelLifecycleCost = 2.5 * l1FeeUsd  // if > 5% of balance -> custodial hub\nsecurityInstability = f(feeShareOfReward, log2(subsidyCompression), stressedHashShare, volatility)",
       "sourceLabel": "Inspeccionar el código fuente completo de la simulación (bitcoinEconomicsAbm.ts)"
     },
     "after": {
@@ -2378,13 +2386,13 @@
       "lotusCardFiatTitle": "Impresión de dinero fiduciario y a crédito",
       "lotusCardFiatBody": "Creado a un coste marginal casi nulo por bancos comerciales y bancos centrales, entregado primero a prestatarios políticamente favorecidos (efecto Cantillon), sin ningún anclaje físico.",
       "lotusCardWorkTitle": "Lotus: 1 AVU = 1 kWh de trabajo real",
-      "lotusCardWorkBody": "Cada nuevo XPI exige un gasto real de energía en Proof-of-Work. La emisión escala de forma logarítmica con la dificultad de minería: nadie puede imprimir monedas gratis y la oferta solo se expande cuando la demanda global justifica un trabajo energético real.",
+      "lotusCardWorkBody": "Cada nuevo XPI exige gasto energético real de Proof-of-Work. La emisión sigue una reserva inicial de 42T (~11 años de vida media) más una cola √trabajo de referencia móvil (promedio de 2 años): nadie puede imprimir monedas gratis.",
       "lotusCardBurnTitle": "Quema del 50 % de comisiones y estabilidad suave",
-      "lotusCardBurnBody": "La mitad de cada comisión de transacción se quema de forma permanente, compensando la emisión durante los picos de comercio. Sin abismos de halving cada 4 años, los mineros mantienen un pago de seguridad predecible y los comerciantes conservan una unidad de cuenta estable.",
+      "lotusCardBurnBody": "La mitad de cada comisión se quema permanentemente. Sin halvings abruptos cada 4 años, los mineros mantienen ingresos de seguridad predecibles.",
       "healthyEyebrow": "Principios de diseño",
       "healthyTitle": "Qué necesita el dinero sano",
-      "healthyRule1Title": "1. Oferta elástica respaldada por trabajo",
-      "healthyRule1Body": "La oferta debe responder suavemente a la demanda real mediante competencia abierta en Proof-of-Work, eliminando tanto el envilecimiento fiduciario a coste cero como las espirales de acaparamiento de tope rígido.",
+      "healthyRule1Title": "1. Emisión Proof-of-Work Predecible",
+      "healthyRule1Body": "La oferta debe seguir un calendario Proof-of-Work abierto y verificable, eliminando tanto la emisión fiat sin costo como los halvings abruptos.",
       "healthyRule2Title": "2. Unidad de cuenta fiable para el comercio",
       "healthyRule2Body": "Negocios como la Cafetería de Sam necesitan que los márgenes operativos superen al hecho de quedarse de brazos cruzados. El dinero debe recompensar la creación de bienes reales, no castigar el gasto.",
       "healthyRule3Title": "3. Escalado L1 no custodio y seguridad perpetua",
@@ -2407,23 +2415,29 @@
       "ref5Note": "Mide la concentración extrema en nodos de la Lightning Network (Gini de capacidad de canal ≈ 0.88), mostrando presiones estructurales hacia la centralización."
     },
     "dual": {
-      "btcPanelTitle": "Bitcoin (límite de 21M) · 40 comercios",
-      "btcPanelCount": "{open}/40 abiertos",
-      "lotusPanelTitle": "Los mismos 40 comercios · Lotus",
-      "lotusPanelCount": "{open}/40 abiertos",
-      "lotusGridAriaLabel": "Los mismos 40 comercios de calle principal operando en la economía paralela de Lotus",
-      "lotusLegendOpen": "Abierto y fijando precios en XPI",
-      "lotusStatusOpen": "Abierto y fijando precios en XPI",
+      "btcPanelTitle": "Bitcoin (Tope 21M) · Comercios",
+      "btcPanelCount": "{open}/{total} L1 BTC",
+      "lotusPanelTitle": "Mismos Comercios · Lotus",
+      "lotusPanelCount": "{open}/{total} L1 XPI",
+      "lotusGridAriaLabel": "Los mismos comercios simulados operando en la economía paralela de Lotus",
+      "lotusLegendOpen": "Abierto · XPI Autocustodia",
+      "lotusStatusOpen": "Abierto · XPI Autocustodia",
       "samDualTitle": "La cafetería de Sam — Universos paralelos",
       "samBtcHeading": "En Bitcoin (límite de 21M)",
       "samLotusHeading": "El mismo Sam en Lotus",
-      "samLotusBody": "La emisión elástica vinculada a la dificultad mantiene XPI estable cerca de 100 y bajas las comisiones en L1. Sam sigue abierto, fija el precio de los cafés directamente en XPI y crece hasta un índice de ventas mensuales de {sales}."
+      "samLotusBody": "La reserva inicial decreciente, la cola √trabajo de referencia móvil de Lotus y la amplia capacidad L1 mantienen las comisiones mínimas. Sam sigue abierto en XPI autocustodiado con un índice mensual de ventas de {sales}.",
+      "lotusStatusFallback": "Abierto · Margen Comprimido / Cubierto",
+      "lotusLegendFallback": "Abierto · Margen Comprimido / Cubierto",
+      "lotusStatusHodl": "Cerrado · Capital en XPI",
+      "lotusLegendHodl": "Cerrado · Capital en XPI",
+      "samLotusBodyFallback": "La volatilidad o dilución comprimió el margen de Sam en XPI; sigue abierto cubriendo su capital de trabajo (índice mensual de ventas {sales}).",
+      "samLotusBodyHodl": "La rápida apreciación de XPI superó el margen operativo de Sam; con suficiente reserva, pausó el tostado para mantener XPI."
     }
   },
   "currencyComp": {
     "meta": {
       "title": "Competencia monetaria y laboratorio de la Ley de Thiers — Lotus (XPI)",
-      "description": "Simulación interactiva de 400 agentes donde USD, Bitcoin (BTC) y Lotus (XPI) compiten cara a cara dentro de la misma economía. Pon a prueba cuándo los efectos de red afianzan el dinero fiduciario y cuándo la Ley de Thiers inclina el comercio cotidiano."
+      "description": "Simulación interactiva basada en agentes donde USD, Bitcoin (BTC) y Lotus (XPI) compiten en la misma economía."
     },
     "hero": {
       "eyebrow": "Laboratorio monetario interactivo · Ley de Thiers",
@@ -2457,17 +2471,18 @@
       "socialStubbornnessLabel": "Terquedad social (Granovetter θ)",
       "socialStubbornnessHint": "Cuántos socios comerciales directos deben adoptar XPI antes de que cambien los conformistas (Granovetter 1978).",
       "externalOnboardingLabel": "Crecimiento externo de la red",
-      "externalOnboardingHint": "Ritmo de nuevos participantes globales que se unen a XPI, impulsando el poder adquisitivo endógeno frente a la emisión PoW elástica.",
+      "externalOnboardingHint": "Ritmo de nuevos participantes globales en XPI, impulsando el poder adquisitivo frente al calendario de emisión de consenso de Lotus.",
       "agentCountLabel": "Hogares y comercios simulados",
       "agentCountHint": "Escala la localidad de 50 a 1.000 ciudadanos y comercios (90% hogares, 10% tiendas).",
       "legalTenderLabel": "Curso legal y fricción fiscal (Ley de Gresham)",
-      "legalTenderHint": "Una aplicación estricta obliga a aceptar USD y activa la Ley de Gresham: la gente gasta USD primero y ahorra en XPI/BTC."
+      "legalTenderHint": "El curso legal a tipo fijo activa la Ley de Gresham (gastar USD a la par y ahorrar XPI/BTC); poca imposición permite tipos flotantes y la Ley de Thiers (el dinero bueno desplaza al malo)."
     },
     "presets": {
       "emergingCrisis": "Crisis en mercado emergente",
       "statusQuoFail": "USD tranquilo (avance lento)",
       "usdCollapse": "Colapso del USD y fuga de reservas",
-      "grassrootsWave": "Ola de minería y regalos comunitarios"
+      "grassrootsWave": "Ola de minería y regalos comunitarios",
+      "noLotus": "Sin Lotus (solo USD vs. BTC)"
     },
     "kpis": {
       "xpiCheckoutLabel": "Acepta XPI",
@@ -2496,8 +2511,8 @@
       "dualXpiUsd": "USD + XPI (Dual)"
     },
     "map": {
-      "intro": "Cada casilla representa a uno de 360 hogares o 40 comercios repartidos en 20 clústeres comerciales locales, coloreados según la moneda que usan para pagar en el día a día.",
-      "gridAriaLabel": "Mapa monetario de 400 ciudadanos coloreado según su moneda cotidiana principal",
+      "intro": "Cada casilla representa un hogar (90%) o comercio (10%) simulado en grupos locales de intercambio, coloreado según su moneda de pago diario.",
+      "gridAriaLabel": "Mapa monetario de ciudadanos simulados por moneda de uso diario",
       "roleHousehold": "Hogar",
       "roleMerchant": "Comercio",
       "switchedNote": "Cambió a XPI en el Mes {month}.",
@@ -2522,11 +2537,13 @@
       "tippingMarker": "Punto de inflexión de la Ley de Thiers (Mes {month})",
       "checkoutTitle": "Tasas de aceptación (pueden superar 100% juntas)",
       "checkoutAriaLabel": "Serie temporal del porcentaje de cuota en pagos cotidianos para USD, BTC y Lotus XPI",
-      "checkoutCaption": "Proporción de los 400 ciudadanos que usan cada moneda como su medio de pago diario principal.",
+      "checkoutCaption": "Proporción de ciudadanos simulados que usan cada moneda como medio principal de pago diario.",
       "savingsTitle": "Cuota en ahorro de los hogares (%)",
       "savingsAriaLabel": "Serie temporal del porcentaje de cuota de ahorro de los hogares para USD, BTC y Lotus XPI",
       "savingsCaption": "Proporción de ciudadanos que mantienen ahorros a largo plazo en USD, BTC o Lotus XPI. Los ahorradores de alta convicción suelen resguardar riqueza en BTC incluso cuando evitan gastarlo en caja.",
-      "explainer": "Bajo presión fiduciaria, los ahorradores huyen hacia BTC como reserva de valor especulativa mientras lo evitan en caja por su volatilidad y las comisiones en L1. Cuando los clústeres comunitarios alcanzan masa crítica, Lotus XPI captura los pagos cotidianos."
+      "explainer": "Bajo presión fiduciaria, los ahorradores huyen hacia BTC como reserva de valor especulativa mientras lo evitan en caja por su volatilidad y las comisiones en L1. Cuando los clústeres comunitarios alcanzan masa crítica, Lotus XPI captura los pagos cotidianos.",
+      "bandLegend": "Banda XPI p10–p90 (11 semillas)",
+      "bandSummary": "Banda multi-semilla: {rate}% de 11 semillas cruzan el umbral · Mes {month} XPI {p10}%–{p90}%"
     },
     "forces": {
       "intro": "Cada mes, los ciudadanos sopesan cuatro presiones contrapuestas antes de decidir si siguen en los rieles del USD, pagan con BTC o cambian a Lotus XPI.",
@@ -2567,25 +2584,29 @@
       "usabilityUsdBroad": "Universal — aceptado por casi todos los comercios, arrendadores y sistemas de nómina.",
       "usabilityBtcFrictionHigh": "Baja en caja — los fuertes vaivenes de precio y las comisiones en L1 vuelven costoso el gasto diario.",
       "usabilityBtcFrictionModerate": "De nicho en caja — viable para compras grandes, aún incómodo para gastos cotidianos pequeños.",
-      "takeaway": "Fíjate en que Maya no gana automáticamente: con un USD en calma, adoptar XPI demasiado pronto rinde menos porque la baja aceptación comercial reduce la liquidez. La Ley de Thiers solo premia a quien cambia primero cuando el deterioro fiduciario o clústeres comunitarios densos inclinan la economía local."
+      "takeaway": "Fíjate en que Maya no gana automáticamente: con un USD en calma, adoptar XPI demasiado pronto rinde menos porque la baja aceptación comercial reduce la liquidez. La Ley de Thiers solo premia a quien cambia primero cuando el deterioro fiduciario o clústeres comunitarios densos inclinan la economía local.",
+      "mayaRealStrategy": "Adoptante temprana real (Hogar #{id})",
+      "mayaNoAdopterStrategy": "Sin adoptantes de XPI en esta corrida",
+      "mayaNoAdopter": "Ningún hogar adoptó XPI para pagos en este escenario, por lo que Maya permaneció en USD.",
+      "usabilityNoXpi": "Nula — Lotus XPI no se adoptó en esta línea base; el comercio diario siguió en USD."
     },
     "equations": {
       "title": "Ecuaciones del modelo y código fuente",
-      "intro": "Este modelo determinista basado en agentes simula 360 hogares y 40 comercios en 20 clústeres locales de intercambio. Cada ejecución parte con 0% de XPI, 5% de BTC y 95% de USD, y evalúa la utilidad de pago cotidiano por separado de la utilidad de ahorro a largo plazo.",
-      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nX -> Y bilateral trade settles in XPI iff both peers accept XPI (Kiyotaki-Wright)\nGranovetter flip: conformists switch once peerXpiFrac >= theta_i (socialStubbornness)\nP_XPI(t) = 100 * (N_active(t)/1000)^0.42 * (1 + 0.35*bilateral) / (1 + 0.42*log2(demand))\nPrice-watchers follow 6m dP_XPI; fundamentalists weigh work-backed supply & inflation pain",
+      "intro": "Este modelo determinista simula hogares (90%) y comercios (10%) ajustables (50–1,000 agentes) en grupos locales, iniciando en 0% XPI, 5% BTC y 95% USD.",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nComercio bilateral X -> Y en XPI si ambos aceptan XPI (Kiyotaki-Wright)\nCurso legal fijo -> Ley de Gresham (gastar USD, ahorrar XPI/BTC); tipo flotante -> Ley de Thiers\nConsenso Lotus: R_0 = 42T (k_boot=22, ~11,1 años) + T = T_g*sqrt(W/A) (k_ref=19, ~2 años) - quema P05\nIncertidumbre multi-semilla: factores log-normales + choque AR(1) de sentimiento",
       "sourceLabel": "Inspeccionar currencyCompetitionAbm.ts en GitHub"
     },
     "after": {
       "thiersHeading": "Ley de Thiers frente al bloqueo por efecto de red",
-      "thiersP1": "Cuando las personas son libres de elegir cómo liquidan su comercio, el dinero malo solo sobrevive mientras el efecto de red incumbente pesa más que el dolor de conservarlo. Esa dinámica se conoce como la Ley de Thiers: una vez que la inflación, los controles de capital o la fricción bancaria superan un umbral local, comercios y hogares abandonan el dinero fiduciario en depreciación por una moneda más sólida.",
-      "thiersP2": "Igual de importante, los efectos de red operan a la inversa cuando el dinero fiduciario se mantiene en calma. Bajo el escenario USD en calma (2% de inflación, controles mínimos y escasa difusión comunitaria), Lotus XPI nunca alcanza masa crítica. La fricción de arranque en frío y el anclaje de las nóminas mantienen a casi todos en rieles del USD. Un modelo monetario serio debe mostrar ambas caras: el dinero sólido no triunfa solo por buenos deseos.",
+      "thiersP1": "La Ley de Gresham (el dinero malo expulsa al bueno de los pagos) rige cuando las leyes de curso legal imponen un tipo de cambio fijo a la par. Con tipos flotantes opera lo contrario—la Ley de Thiers (el dinero bueno desplaza al malo): cuando la inflación o los controles bancarios cruzan un umbral local, comercios y hogares abandonan el fiat.",
+      "thiersP2": "Igual de importante, los efectos de red operan a la inversa cuando el fiat permanece estable. En el escenario Calm USD (2% de inflación, controles mínimos), Lotus XPI rara vez supera la masa crítica en la mayoría de semillas.",
       "thiersP3": "Cruzar el punto de inflexión exige dos ingredientes actuando juntos: fricción real en la moneda incumbente y una vía de entrada sin capital —como la minería con cómputo sobrante y los regalos persona a persona— que siembre clústeres densos de comercios locales en lugar de dispersar tenedores aislados por el mapa.",
       "splitHeading": "Por qué Bitcoin y Lotus se reparten el ahorro frente al pago en caja",
       "splitLead": "Las economías reales rara vez convergen en una sola herramienta para toda función monetaria. Separar la utilidad de pago diario de la utilidad de ahorro revela por qué tres monedas pueden coexistir en nichos distintos:",
       "pillarUsdTitle": "USD: rieles incumbentes y atadura de deuda",
       "pillarUsdBody": "Los impuestos, las hipotecas y las nóminas institucionales generan una demanda rígida de dinero fiduciario incluso con inflación alta. Los hogares con fuertes obligaciones en moneda fiduciaria pueden quedar atrapados en deuda sobre los rieles del USD mucho después de que los ahorradores hayan salido.",
       "pillarBtcTitle": "Bitcoin (BTC): ahorro especulativo",
-      "pillarBtcBody": "Los ahorradores de alta convicción tratan a BTC como oro digital para cubrirse de la degradación fiduciaria, pero la volatilidad cíclica y las comisiones en capa base mantienen baja su adopción en caja, reflejando el atesoramiento tipo Gresham de un activo de reserva volátil.",
+      "pillarBtcBody": "Los ahorradores usan BTC como reserva frente a la devaluación, pero la volatilidad y las comisiones en capa base mantienen a BTC en el ahorro y fuera de las compras diarias.",
       "pillarXpiTitle": "Lotus (XPI): comercio cotidiano persona a persona",
       "pillarXpiBody": "Con comisiones bajas, finalidad inferior al segundo mediante Snowstorm e incorporación comunitaria sin capital, Lotus XPI compite específicamente por los clústeres de comercios locales y los pagos cotidianos en cuanto suficientes vecinos pueden ganarlo y gastarlo.",
       "limitsHeading": "Limitaciones honestas del modelo",
@@ -2607,9 +2628,18 @@
       "participantsLabel": "Red global activa de XPI",
       "participantsHint": "Base creciente de participantes desde 1.000 pioneros.",
       "priceLabel": "Índice endógeno de valor XPI",
-      "priceHint": "100 en el mes 0; sube con la demanda real, amortiguado por PoW elástico.",
-      "issuanceLabel": "Emisión neta XPI (Bootstrap + √Trabajo − Quema)",
-      "issuanceHint": "La emisión inicial fomenta gastar y regalar; tasa BTC por halving: {btc}%/año."
+      "priceHint": "100 en el Mes 0; flota libremente según la demanda frente a la oferta de consenso de Lotus.",
+      "issuanceLabel": "Emisión neta de XPI (Bootstrap + Cola móvil − Quema)",
+      "issuanceHint": "Reserva 42T (vida media ~11.1 años) + cola de referencia móvil 2 años − 50% quema de comisiones; tasa BTC: {btc}%/año."
     }
+  },
+  "abmSwitcher": {
+    "ariaLabel": "Laboratorios de simulación económica",
+    "creditTitle": "Dinero-Crédito",
+    "creditDesc": "Deuda fiat e inflación vs. Lotus",
+    "bitcoinTitle": "Patrón Bitcoin",
+    "bitcoinDesc": "Tope 21M sin USD vs. Lotus",
+    "competitionTitle": "Competencia Monetaria",
+    "competitionDesc": "USD vs. BTC vs. XPI hoy"
   }
 }

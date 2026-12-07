@@ -1,5 +1,35 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
+const route = useRoute();
+const lp = useLocalizedHref();
+
+const economicsLabs = computed(() => [
+  {
+    slug: "/credit-money",
+    href: lp("/credit-money/"),
+    title: t("abmSwitcher.creditTitle"),
+    desc: t("abmSwitcher.creditDesc"),
+  },
+  {
+    slug: "/bitcoin-economics",
+    href: lp("/bitcoin-economics/"),
+    title: t("abmSwitcher.bitcoinTitle"),
+    desc: t("abmSwitcher.bitcoinDesc"),
+  },
+  {
+    slug: "/currency-competition",
+    href: lp("/currency-competition/"),
+    title: t("abmSwitcher.competitionTitle"),
+    desc: t("abmSwitcher.competitionDesc"),
+  },
+]);
+
+function isActiveLab(slug: string): boolean {
+  return route.path.includes(slug);
+}
 
 export interface AbmPreset {
   id: string;
@@ -62,6 +92,20 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
 
 <template>
   <article class="abm-shell">
+    <nav class="abm-shell__switcher" :aria-label="t('abmSwitcher.ariaLabel')">
+      <NuxtLink
+        v-for="lab in economicsLabs"
+        :key="lab.slug"
+        :to="lab.href"
+        class="abm-shell__switch-card"
+        :class="{ 'abm-shell__switch-card--active': isActiveLab(lab.slug) }"
+        :aria-current="isActiveLab(lab.slug) ? 'page' : undefined"
+      >
+        <span class="abm-shell__switch-title">{{ lab.title }}</span>
+        <span class="abm-shell__switch-desc">{{ lab.desc }}</span>
+      </NuxtLink>
+    </nav>
+
     <header class="abm-shell__hero">
       <LotusBadge variant="accent" size="md">{{ eyebrow }}</LotusBadge>
       <h1 class="abm-shell__title">{{ title }}</h1>
@@ -230,6 +274,80 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
   min-width: 0;
   overflow-x: clip;
   font-family: var(--lotus-font-sans, sans-serif);
+}
+
+.abm-shell__switcher {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--lotus-space-3, 0.75rem);
+  min-width: 0;
+}
+
+.abm-shell__switch-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: var(--lotus-space-3, 0.75rem) var(--lotus-space-4, 1rem);
+  border-radius: var(--lotus-radius-lg, 0.875rem);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  background-color: var(--lotus-surface, #ffffff);
+  color: var(--lotus-ink, #221c25);
+  text-decoration: none;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.abm-shell__switch-card:hover {
+  border-color: var(--lotus-accent, var(--purple, #6b0080));
+  background-color: var(--lotus-surface-subtle, #f6f3f8);
+}
+
+.abm-shell__switch-card--active {
+  border-color: var(--lotus-accent, var(--purple, #6b0080));
+  background-color: color-mix(in srgb, var(--lotus-accent, #6b0080) 8%, var(--lotus-surface, #ffffff));
+  box-shadow: inset 0 0 0 1px var(--lotus-accent, var(--purple, #6b0080));
+}
+
+.abm-shell__switch-title {
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  line-height: 1.25;
+  color: var(--lotus-ink, #221c25);
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+.abm-shell__switch-card--active .abm-shell__switch-title {
+  color: var(--lotus-accent-text, var(--purple, #6b0080));
+}
+
+.abm-shell__switch-desc {
+  font-size: var(--lotus-text-xs, 0.75rem);
+  line-height: 1.35;
+  color: var(--lotus-ink-muted, #62586a);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+  .abm-shell__switcher {
+    gap: 0.4rem;
+  }
+
+  .abm-shell__switch-card {
+    padding: 0.55rem 0.5rem;
+    border-radius: var(--lotus-radius-md, 0.625rem);
+    text-align: center;
+  }
+
+  .abm-shell__switch-title {
+    font-size: 0.78rem;
+    line-height: 1.2;
+  }
+
+  .abm-shell__switch-desc {
+    display: none;
+  }
 }
 
 .abm-shell__hero {
