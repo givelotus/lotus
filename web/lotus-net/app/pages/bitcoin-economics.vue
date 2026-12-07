@@ -1,0 +1,1472 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import AbmLabShell, {
+  type AbmKpi,
+  type AbmPreset,
+} from "../components/abm/AbmLabShell.vue";
+import AbmSlider from "../components/abm/AbmSlider.vue";
+import AbmAgentGrid, {
+  type AbmAgentCell,
+  type AbmAgentLegendItem,
+} from "../components/abm/AbmAgentGrid.vue";
+import AbmSvgChart, {
+  type AbmChartMarker,
+  type AbmChartSeries,
+} from "../components/abm/AbmSvgChart.vue";
+import {
+  BITCOIN_ECON_PRESETS,
+  DEFAULT_BITCOIN_ECON_PARAMS,
+  runBitcoinEconSim,
+  type BitcoinDeflationMode,
+  type BitcoinEconParams,
+  type BitcoinPresetId,
+  type ShopAgent,
+  type ShopStatus,
+} from "../sim/bitcoinEconomicsAbm";
+
+const { t } = useI18n({ useScope: "global" });
+const lp = useLocalizedHref();
+
+useHead({
+  title: () => t("bitcoinEconomics.meta.title"),
+  meta: [
+    {
+      name: "description",
+      content: () => t("bitcoinEconomics.meta.description"),
+    },
+  ],
+});
+
+const MAX_MONTHS = 120;
+
+const params = ref<BitcoinEconParams>({ ...DEFAULT_BITCOIN_ECON_PARAMS });
+const activePreset = ref<string>("halving_cycle");
+const currentMonth = ref<number>(MAX_MONTHS);
+const playing = ref<boolean>(false);
+const compareLotus = ref<boolean>(true);
+const activeTab = ref<string>("grid");
+const selectedShopId = ref<number>(0);
+
+// Deterministic synchronous SSR + initial hydration snapshot
+const snapshot = computed(() =>
+  runBitcoinEconSim(params.value, currentMonth.value),
+);
+
+const latest = computed(() => snapshot.value.latest);
+const coffeeLedger = computed(() => snapshot.value.coffeeLedger);
+
+let playbackTimer: ReturnType<typeof setInterval> | null = null;
+
+function stopPlayback() {
+  if (playbackTimer !== null) {
+    clearInterval(playbackTimer);
+    playbackTimer = null;
+  }
+  playing.value = false;
+}
+
+function togglePlay() {
+  if (playing.value) {
+    stopPlayback();
+    return;
+  }
+  if (currentMonth.value >= MAX_MONTHS) {
+    currentMonth.value = 0;
+  }
+  playing.value = true;
+  playbackTimer = setInterval(() => {
+    if (currentMonth.value >= MAX_MONTHS) {
+      stopPlayback();
+      return;
+    }
+    currentMonth.value += 1;
+  }, 160);
+}
+
+function stepOnce() {
+  stopPlayback();
+  currentMonth.value =
+    currentMonth.value >= MAX_MONTHS ? 1 : currentMonth.value + 1;
+}
+
+function resetSim() {
+  stopPlayback();
+  params.value = { ...DEFAULT_BITCOIN_ECON_PARAMS };
+  activePreset.value = "halving_cycle";
+  currentMonth.value = MAX_MONTHS;
+  selectedShopId.value = 0;
+}
+
+function selectPreset(id: string) {
+  stopPlayback();
+  const preset = BITCOIN_ECON_PRESETS[id as BitcoinPresetId];
+  if (!preset) return;
+  params.value = { ...preset.params };
+  activePreset.value = preset.id;
+}
+
+function updateParam<K extends keyof BitcoinEconParams>(
+  key: K,
+  value: BitcoinEconParams[K],
+) {
+  params.value = { ...params.value, [key]: value };
+  activePreset.value = "custom";
+}
+
+function setDeflationMode(mode: BitcoinDeflationMode) {
+  updateParam("deflationMode", mode);
+}
+
+onBeforeUnmount(stopPlayback);
+
+const monthLabel = computed(() =>
+  t("bitcoinEconomics.toolbar.monthLabel", {
+    month: String(latest.value.month),
+    total: String(MAX_MONTHS),
+    year: (latest.value.month / 12).toFixed(1),
+  }),
+);
+
+const presets = computed<AbmPreset[]>(() => [
+  { id: "halving_cycle", label: t("bitcoinEconomics.presets.halvingCycle") },
+  { id: "coffee_trap", label: t("bitcoinEconomics.presets.coffeeTrap") },
+  { id: "lightning_wall", label: t("bitcoinEconomics.presets.lightningWall") },
+  {
+    id: "productivity_control",
+    label: t("bitcoinEconomics.presets.productivityControl"),
+  },
+]);
+
+const kpis = computed<AbmKpi[]>(() => {
+  const cur = latest.value;
+  const openTone: AbmKpi["tone"] =
+    cur.shopsOpenBtcPct >= 75
+      ? "success"
+      : cur.shopsOpenBtcPct >= 40
+        ? "warning"
+        : "danger";
+  const custodialTone: AbmKpi["tone"] =
+    cur.custodialSharePct >= 35
+      ? "danger"
+      : cur.custodialSharePct >= 15
+        ? "warning"
+        : "success";
+  const commerceTone: AbmKpi["tone"] =
+    cur.realCommerceIndex >= 95
+      ? "success"
+      : cur.realCommerceIndex >= 70
+        ? "warning"
+        : "danger";
+  const securityTone: AbmKpi["tone"] =
+    cur.securityInstability >= 60
+      ? "danger"
+      : cur.securityInstability >= 30
+        ? "warning"
+        : "success";
+
+  return [
+    {
+      label: t("bitcoinEconomics.kpis.shopsOpenLabel"),
+      value: `${cur.shopsOpenBtcPct.toFixed(0)}%`,
+      delta: compareLotus.value
+        ? t("bitcoinEconomics.kpis.lotusDelta", {
+            value: `${cur.lotus.shopsOpenPct.toFixed(0)}%`,
+          })
+        : undefined,
+      tone: openTone,
+    },
+    {
+      label: t("bitcoinEconomics.kpis.custodialLabel"),
+      value: `${cur.custodialSharePct.toFixed(0)}%`,
+      delta: compareLotus.value
+        ? t("bitcoinEconomics.kpis.lotusDelta", {
+            value: `${cur.lotus.custodialSharePct.toFixed(1)}%`,
+          })
+        : t("bitcoinEconomics.kpis.l1FeeDelta", {
+            fee: cur.l1FeeUsd.toFixed(0),
+          }),
+      tone: custodialTone,
+    },
+    {
+      label: t("bitcoinEconomics.kpis.realCommerceLabel"),
+      value: cur.realCommerceIndex.toFixed(0),
+      delta: compareLotus.value
+        ? t("bitcoinEconomics.kpis.lotusDelta", {
+            value: cur.lotus.realCommerceIndex.toFixed(0),
+          })
+        : undefined,
+      tone: commerceTone,
+    },
+    {
+      label: t("bitcoinEconomics.kpis.securityRiskLabel"),
+      value: `${cur.securityInstability.toFixed(0)}/100`,
+      delta: compareLotus.value
+        ? t("bitcoinEconomics.kpis.lotusDelta", {
+            value: `${cur.lotus.securityInstability.toFixed(0)}/100`,
+          })
+        : undefined,
+      tone: securityTone,
+    },
+  ];
+});
+
+const tabItems = computed(() => [
+  { value: "grid", label: t("bitcoinEconomics.tabs.grid") },
+  { value: "ledger", label: t("bitcoinEconomics.tabs.ledger") },
+  { value: "halving", label: t("bitcoinEconomics.tabs.halving") },
+  { value: "commerce", label: t("bitcoinEconomics.tabs.commerce") },
+]);
+
+const SHOP_COLORS: Record<ShopStatus, string> = {
+  open: "#15803d",
+  usd_only: "#d97706",
+  hodling: "#b91c1c",
+};
+
+function shopStatusText(status: ShopStatus): string {
+  if (status === "open") return t("bitcoinEconomics.grid.statusOpen");
+  if (status === "usd_only") return t("bitcoinEconomics.grid.statusUsd");
+  return t("bitcoinEconomics.grid.statusHodl");
+}
+
+function shopBadgeVariant(status: ShopStatus) {
+  if (status === "open") return "success" as const;
+  if (status === "usd_only") return "warning" as const;
+  return "danger" as const;
+}
+
+const shopCells = computed<AbmAgentCell[]>(() =>
+  snapshot.value.shops.map((shop) => ({
+    id: shop.id,
+    color: SHOP_COLORS[shop.status],
+    pinned: shop.id === 0,
+    label: t("bitcoinEconomics.grid.shopCellLabel", {
+      name: shop.name,
+      status: shopStatusText(shop.status),
+      margin: shop.marginPct.toFixed(0),
+      sales: shop.monthlySales.toFixed(0),
+    }),
+  })),
+);
+
+const shopCounts = computed(() => {
+  let open = 0;
+  let usd = 0;
+  let hodl = 0;
+  for (const s of snapshot.value.shops) {
+    if (s.status === "open") open += 1;
+    else if (s.status === "usd_only") usd += 1;
+    else hodl += 1;
+  }
+  return { open, usd, hodl };
+});
+
+const shopLegend = computed<AbmAgentLegendItem[]>(() => [
+  {
+    color: SHOP_COLORS.open,
+    label: t("bitcoinEconomics.grid.legendOpen"),
+    count: String(shopCounts.value.open),
+  },
+  {
+    color: SHOP_COLORS.usd_only,
+    label: t("bitcoinEconomics.grid.legendUsd"),
+    count: String(shopCounts.value.usd),
+  },
+  {
+    color: SHOP_COLORS.hodling,
+    label: t("bitcoinEconomics.grid.legendHodl"),
+    count: String(shopCounts.value.hodl),
+  },
+]);
+
+const selectedShop = computed<ShopAgent>(
+  () =>
+    snapshot.value.shops.find((s) => s.id === selectedShopId.value) ??
+    snapshot.value.shops[0]!,
+);
+
+const samShop = computed<ShopAgent>(() => snapshot.value.shops[0]!);
+
+const samLiveBody = computed(() => {
+  if (samShop.value.status === "open") {
+    return t("bitcoinEconomics.grid.samCardBodyOpen");
+  }
+  if (samShop.value.status === "usd_only") {
+    return t("bitcoinEconomics.grid.samCardBodyUsd");
+  }
+  const loss = Math.abs(coffeeLedger.value.profitOrLossBtc).toFixed(2);
+  return t("bitcoinEconomics.grid.samCardBodyHodl", { loss });
+});
+
+const ledgerVerdict = computed(() => {
+  const v = coffeeLedger.value.verdict;
+  const actual = coffeeLedger.value.actualRevenueBtc.toFixed(2);
+  const margin = params.value.merchantMarginPct.toFixed(0);
+  if (v === "hodl_beats_work") {
+    return {
+      tone: "danger" as const,
+      title: t("bitcoinEconomics.ledger.verdictHodlTitle"),
+      body: t("bitcoinEconomics.ledger.verdictHodlBody", { actual }),
+    };
+  }
+  if (v === "usd_fallback") {
+    return {
+      tone: "warning" as const,
+      title: t("bitcoinEconomics.ledger.verdictUsdTitle"),
+      body: t("bitcoinEconomics.ledger.verdictUsdBody"),
+    };
+  }
+  return {
+    tone: "success" as const,
+    title: t("bitcoinEconomics.ledger.verdictProfitableTitle"),
+    body: t("bitcoinEconomics.ledger.verdictProfitableBody", { actual, margin }),
+  };
+});
+
+const formattedLedgerProfit = computed(() => {
+  const p = coffeeLedger.value.profitOrLossBtc;
+  const sign = p >= 0 ? "+" : "";
+  return `${sign}${p.toFixed(2)} BTC`;
+});
+
+const xLabels = computed(() =>
+  snapshot.value.history.map((tick) => `M${tick.month}`),
+);
+
+const halvingMarkers = computed<AbmChartMarker[]>(() => {
+  const markers: AbmChartMarker[] = [];
+  if (currentMonth.value >= 48) {
+    markers.push({
+      index: 48,
+      label: t("bitcoinEconomics.halving.markerHalving1"),
+    });
+  }
+  if (currentMonth.value >= 96) {
+    markers.push({
+      index: 96,
+      label: t("bitcoinEconomics.halving.markerHalving2"),
+    });
+  }
+  return markers;
+});
+
+const priceSeries = computed<AbmChartSeries[]>(() => {
+  const items: AbmChartSeries[] = [
+    {
+      id: "btc-price",
+      label: t("bitcoinEconomics.halving.seriesBtcPrice"),
+      color: "#d97706",
+      values: snapshot.value.history.map((tick) => tick.btcPriceIndex),
+    },
+  ];
+  if (compareLotus.value) {
+    items.push({
+      id: "lotus-price",
+      label: t("bitcoinEconomics.halving.seriesLotusPrice"),
+      color: "#6b0080",
+      dashed: true,
+      values: snapshot.value.history.map((tick) => tick.lotus.priceIndex),
+    });
+  }
+  return items;
+});
+
+const subsidyVolSeries = computed<AbmChartSeries[]>(() => [
+  {
+    id: "btc-volatility",
+    label: t("bitcoinEconomics.halving.seriesVolatility"),
+    color: "#b91c1c",
+    values: snapshot.value.history.map((tick) => tick.volatilityPct),
+  },
+  {
+    id: "block-subsidy",
+    label: t("bitcoinEconomics.halving.seriesSubsidy"),
+    color: "#1768a1",
+    dashed: true,
+    values: snapshot.value.history.map((tick) =>
+      Math.round(tick.blockSubsidy * 20 * 100) / 100,
+    ),
+  },
+]);
+
+const commerceSeries = computed<AbmChartSeries[]>(() => {
+  const items: AbmChartSeries[] = [
+    {
+      id: "btc-commerce",
+      label: t("bitcoinEconomics.commerce.seriesBtcCommerce"),
+      color: "#d97706",
+      values: snapshot.value.history.map((tick) => tick.realCommerceIndex),
+    },
+  ];
+  if (compareLotus.value) {
+    items.push({
+      id: "lotus-commerce",
+      label: t("bitcoinEconomics.commerce.seriesLotusCommerce"),
+      color: "#6b0080",
+      dashed: true,
+      values: snapshot.value.history.map(
+        (tick) => tick.lotus.realCommerceIndex,
+      ),
+    });
+  }
+  return items;
+});
+
+const custodialSecuritySeries = computed<AbmChartSeries[]>(() => {
+  const items: AbmChartSeries[] = [
+    {
+      id: "custodial-share",
+      label: t("bitcoinEconomics.commerce.seriesCustodial"),
+      color: "#d97706",
+      values: snapshot.value.history.map((tick) => tick.custodialSharePct),
+    },
+    {
+      id: "security-risk",
+      label: t("bitcoinEconomics.commerce.seriesSecurity"),
+      color: "#b91c1c",
+      values: snapshot.value.history.map((tick) => tick.securityInstability),
+    },
+  ];
+  if (compareLotus.value) {
+    items.push(
+      {
+        id: "lotus-custodial",
+        label: t("bitcoinEconomics.commerce.seriesLotusCustodial"),
+        color: "#6b0080",
+        dashed: true,
+        values: snapshot.value.history.map(
+          (tick) => tick.lotus.custodialSharePct,
+        ),
+      },
+      {
+        id: "lotus-security",
+        label: t("bitcoinEconomics.commerce.seriesLotusSecurity"),
+        color: "#15803d",
+        dashed: true,
+        values: snapshot.value.history.map(
+          (tick) => tick.lotus.securityInstability,
+        ),
+      },
+    );
+  }
+  return items;
+});
+
+const consumerCounts = computed(() => {
+  let spending = 0;
+  let custodial = 0;
+  let hoarding = 0;
+  for (const c of snapshot.value.consumers) {
+    if (c.status === "spending") spending += 1;
+    else if (c.status === "custodial") custodial += 1;
+    else hoarding += 1;
+  }
+  return { spending, custodial, hoarding };
+});
+
+const references = computed(() => [
+  {
+    citation: t("bitcoinEconomics.after.ref1Citation"),
+    note: t("bitcoinEconomics.after.ref1Note"),
+  },
+  {
+    citation: t("bitcoinEconomics.after.ref2Citation"),
+    note: t("bitcoinEconomics.after.ref2Note"),
+  },
+  {
+    citation: t("bitcoinEconomics.after.ref3Citation"),
+    note: t("bitcoinEconomics.after.ref3Note"),
+  },
+  {
+    citation: t("bitcoinEconomics.after.ref4Citation"),
+    note: t("bitcoinEconomics.after.ref4Note"),
+  },
+  {
+    citation: t("bitcoinEconomics.after.ref5Citation"),
+    note: t("bitcoinEconomics.after.ref5Note"),
+  },
+]);
+</script>
+
+<template>
+  <AbmLabShell
+    :eyebrow="t('bitcoinEconomics.hero.eyebrow')"
+    :title="t('bitcoinEconomics.hero.title')"
+    :lead="t('bitcoinEconomics.hero.lead')"
+    :challenge-title="t('bitcoinEconomics.hero.challengeTitle')"
+    :challenge-body="t('bitcoinEconomics.hero.challengeBody')"
+    :month-label="monthLabel"
+    :playing="playing"
+    :compare-lotus="compareLotus"
+    :compare-label="t('bitcoinEconomics.toolbar.compareLotus')"
+    :presets="presets"
+    :active-preset="activePreset"
+    :kpis="kpis"
+    :play-label="t('bitcoinEconomics.toolbar.play')"
+    :pause-label="t('bitcoinEconomics.toolbar.pause')"
+    :step-label="t('bitcoinEconomics.toolbar.step')"
+    :reset-label="t('bitcoinEconomics.toolbar.reset')"
+    :equations-title="t('bitcoinEconomics.equations.title')"
+    :equations-intro="t('bitcoinEconomics.equations.intro')"
+    :equations-code="t('bitcoinEconomics.equations.code')"
+    source-href="https://github.com/givelotus/lotus/blob/main/web/lotus-net/app/sim/bitcoinEconomicsAbm.ts"
+    :source-label="t('bitcoinEconomics.equations.sourceLabel')"
+    @select-preset="selectPreset"
+    @toggle-play="togglePlay"
+    @step="stepOnce"
+    @reset="resetSim"
+    @update:compare-lotus="compareLotus = $event"
+  >
+    <template #controls>
+      <div class="btc-mode">
+        <span class="btc-mode__heading">
+          {{ t("bitcoinEconomics.controls.modeHeading") }}
+        </span>
+        <div
+          class="btc-mode__buttons"
+          role="group"
+          :aria-label="t('bitcoinEconomics.controls.modeAria')"
+        >
+          <LotusButton
+            :variant="params.deflationMode === 'monetary' ? 'primary' : 'outline'"
+            size="sm"
+            :aria-pressed="params.deflationMode === 'monetary'"
+            class="btc-mode__btn"
+            @click="setDeflationMode('monetary')"
+          >
+            {{ t("bitcoinEconomics.controls.modeMonetary") }}
+          </LotusButton>
+          <LotusButton
+            :variant="
+              params.deflationMode === 'productivity' ? 'primary' : 'outline'
+            "
+            size="sm"
+            :aria-pressed="params.deflationMode === 'productivity'"
+            class="btc-mode__btn"
+            @click="setDeflationMode('productivity')"
+          >
+            {{ t("bitcoinEconomics.controls.modeProductivity") }}
+          </LotusButton>
+        </div>
+        <p class="btc-mode__note">
+          {{
+            params.deflationMode === "monetary"
+              ? t("bitcoinEconomics.controls.modeMonetaryNote")
+              : t("bitcoinEconomics.controls.modeProductivityNote")
+          }}
+        </p>
+      </div>
+
+      <AbmSlider
+        :model-value="params.demandGrowth"
+        :min="5"
+        :max="60"
+        :step="1"
+        :label="t('bitcoinEconomics.controls.demandGrowthLabel')"
+        :display-value="String(params.demandGrowth)"
+        unit="%"
+        :hint="t('bitcoinEconomics.controls.demandGrowthHint')"
+        @update:model-value="updateParam('demandGrowth', $event)"
+      />
+
+      <AbmSlider
+        :model-value="params.speculativeWave"
+        :min="0"
+        :max="100"
+        :step="1"
+        :label="t('bitcoinEconomics.controls.speculativeWaveLabel')"
+        :display-value="String(params.speculativeWave)"
+        unit="%"
+        :hint="t('bitcoinEconomics.controls.speculativeWaveHint')"
+        @update:model-value="updateParam('speculativeWave', $event)"
+      />
+
+      <AbmSlider
+        :model-value="params.merchantMarginPct"
+        :min="5"
+        :max="40"
+        :step="1"
+        :label="t('bitcoinEconomics.controls.merchantMarginLabel')"
+        :display-value="String(params.merchantMarginPct)"
+        unit="%"
+        :hint="t('bitcoinEconomics.controls.merchantMarginHint')"
+        @update:model-value="updateParam('merchantMarginPct', $event)"
+      />
+
+      <AbmSlider
+        :model-value="params.l2Scaling"
+        :min="0"
+        :max="100"
+        :step="1"
+        :label="t('bitcoinEconomics.controls.l2ScalingLabel')"
+        :display-value="String(params.l2Scaling)"
+        unit="%"
+        :hint="t('bitcoinEconomics.controls.l2ScalingHint')"
+        @update:model-value="updateParam('l2Scaling', $event)"
+      />
+    </template>
+
+    <template #views>
+      <LotusTabs
+        v-model="activeTab"
+        :items="tabItems"
+        :aria-label="t('bitcoinEconomics.tabs.ariaLabel')"
+      >
+        <template #tab-grid>
+          <div class="btc-view">
+            <header class="btc-view__header">
+              <h2 class="btc-view__title">
+                {{ t("bitcoinEconomics.grid.title") }}
+              </h2>
+              <p class="btc-view__subtitle">
+                {{ t("bitcoinEconomics.grid.subtitle") }}
+              </p>
+            </header>
+
+            <AbmAgentGrid
+              :cells="shopCells"
+              :columns="8"
+              :aria-label="t('bitcoinEconomics.grid.ariaLabel')"
+              :legend="shopLegend"
+              @select="selectedShopId = $event"
+            >
+              <template #detail>
+                <div class="btc-shop-detail">
+                  <div class="btc-shop-detail__top">
+                    <strong class="btc-shop-detail__name">
+                      {{ selectedShop.name }}
+                    </strong>
+                    <LotusBadge
+                      v-if="selectedShop.id === 0"
+                      variant="accent"
+                      size="sm"
+                    >
+                      {{ t("bitcoinEconomics.grid.pinnedBadge") }}
+                    </LotusBadge>
+                    <LotusBadge
+                      :variant="shopBadgeVariant(selectedShop.status)"
+                      size="sm"
+                    >
+                      {{ shopStatusText(selectedShop.status) }}
+                    </LotusBadge>
+                  </div>
+                  <div class="btc-shop-detail__metrics">
+                    <span>
+                      {{ t("bitcoinEconomics.grid.selectedMargin") }}:
+                      <strong>{{ selectedShop.marginPct.toFixed(0) }}%</strong>
+                    </span>
+                    <span>
+                      {{ t("bitcoinEconomics.grid.selectedSales") }}:
+                      <strong>{{ selectedShop.monthlySales.toFixed(0) }}</strong>
+                    </span>
+                  </div>
+                </div>
+              </template>
+            </AbmAgentGrid>
+
+            <LotusCard
+              variant="subtle"
+              padding="md"
+              as="div"
+              class="btc-sam-card"
+              :class="`btc-sam-card--${samShop.status}`"
+            >
+              <div class="btc-sam-card__head">
+                <h3 class="btc-sam-card__title">
+                  {{ t("bitcoinEconomics.grid.samCardTitle") }}
+                </h3>
+                <LotusBadge
+                  :variant="shopBadgeVariant(samShop.status)"
+                  size="sm"
+                >
+                  {{ shopStatusText(samShop.status) }}
+                </LotusBadge>
+              </div>
+              <p class="btc-sam-card__body">{{ samLiveBody }}</p>
+            </LotusCard>
+          </div>
+        </template>
+
+        <template #tab-ledger>
+          <div class="btc-view">
+            <header class="btc-view__header">
+              <h2 class="btc-view__title">
+                {{ t("bitcoinEconomics.ledger.title") }}
+              </h2>
+              <p class="btc-view__subtitle">
+                {{ t("bitcoinEconomics.ledger.subtitle") }}
+              </p>
+            </header>
+
+            <div class="btc-ledger-flow">
+              <div class="btc-ledger-row">
+                <div>
+                  <p class="btc-ledger-row__label">
+                    {{ t("bitcoinEconomics.ledger.step1Label") }}
+                  </p>
+                  <p class="btc-ledger-row__desc">
+                    {{ t("bitcoinEconomics.ledger.step1Desc") }}
+                  </p>
+                </div>
+                <span class="btc-ledger-row__val">
+                  {{ coffeeLedger.beansCostBtc.toFixed(2) }} BTC
+                </span>
+              </div>
+
+              <div class="btc-ledger-row">
+                <div>
+                  <p class="btc-ledger-row__label">
+                    {{ t("bitcoinEconomics.ledger.step2Label") }}
+                  </p>
+                  <p class="btc-ledger-row__desc">
+                    {{
+                      t("bitcoinEconomics.ledger.step2Desc", {
+                        margin: String(params.merchantMarginPct),
+                      })
+                    }}
+                  </p>
+                </div>
+                <span class="btc-ledger-row__val">
+                  {{ coffeeLedger.expectedRevenueBtc.toFixed(2) }} BTC
+                </span>
+              </div>
+
+              <div class="btc-ledger-row">
+                <div>
+                  <p class="btc-ledger-row__label">
+                    {{ t("bitcoinEconomics.ledger.step3Label") }}
+                  </p>
+                  <p class="btc-ledger-row__desc">
+                    {{ t("bitcoinEconomics.ledger.step3Desc") }}
+                  </p>
+                </div>
+                <span class="btc-ledger-row__val btc-ledger-row__val--warn">
+                  {{
+                    coffeeLedger.appreciationDuringCyclePct >= 0 ? "+" : ""
+                  }}{{ coffeeLedger.appreciationDuringCyclePct.toFixed(1) }}%
+                </span>
+              </div>
+
+              <div class="btc-ledger-row btc-ledger-row--total">
+                <div>
+                  <p class="btc-ledger-row__label">
+                    {{ t("bitcoinEconomics.ledger.step4Label") }}
+                  </p>
+                  <p class="btc-ledger-row__desc">
+                    {{ t("bitcoinEconomics.ledger.step4Desc") }}
+                  </p>
+                </div>
+                <div class="btc-ledger-row__end">
+                  <span class="btc-ledger-row__val">
+                    {{ coffeeLedger.actualRevenueBtc.toFixed(2) }} BTC
+                  </span>
+                  <LotusBadge :variant="ledgerVerdict.tone" size="sm">
+                    {{ t("bitcoinEconomics.ledger.netResultLabel") }}:
+                    {{ formattedLedgerProfit }}
+                  </LotusBadge>
+                </div>
+              </div>
+            </div>
+
+            <div
+              class="btc-verdict"
+              :class="`btc-verdict--${ledgerVerdict.tone}`"
+              role="status"
+            >
+              <h3 class="btc-verdict__title">{{ ledgerVerdict.title }}</h3>
+              <p class="btc-verdict__body">{{ ledgerVerdict.body }}</p>
+            </div>
+
+            <section class="btc-contrast">
+              <h3 class="btc-contrast__heading">
+                {{ t("bitcoinEconomics.ledger.contrastHeading") }}
+              </h3>
+              <div class="btc-contrast__grid">
+                <LotusCard variant="subtle" padding="sm" as="div">
+                  <h4 class="btc-contrast__title">
+                    {{ t("bitcoinEconomics.ledger.contrastMonetaryTitle") }}
+                  </h4>
+                  <p class="btc-contrast__body">
+                    {{ t("bitcoinEconomics.ledger.contrastMonetaryBody") }}
+                  </p>
+                </LotusCard>
+                <LotusCard variant="subtle" padding="sm" as="div">
+                  <h4 class="btc-contrast__title">
+                    {{ t("bitcoinEconomics.ledger.contrastProductivityTitle") }}
+                  </h4>
+                  <p class="btc-contrast__body">
+                    {{ t("bitcoinEconomics.ledger.contrastProductivityBody") }}
+                  </p>
+                </LotusCard>
+                <LotusCard variant="subtle" padding="sm" as="div">
+                  <h4 class="btc-contrast__title">
+                    {{ t("bitcoinEconomics.ledger.contrastLotusTitle") }}
+                  </h4>
+                  <p class="btc-contrast__body">
+                    {{
+                      t("bitcoinEconomics.ledger.contrastLotusBody", {
+                        shopsOpen: latest.lotus.shopsOpenPct.toFixed(0),
+                      })
+                    }}
+                  </p>
+                </LotusCard>
+              </div>
+            </section>
+          </div>
+        </template>
+
+        <template #tab-halving>
+          <div class="btc-view">
+            <header class="btc-view__header">
+              <h2 class="btc-view__title">
+                {{ t("bitcoinEconomics.halving.title") }}
+              </h2>
+              <p class="btc-view__subtitle">
+                {{ t("bitcoinEconomics.halving.subtitle") }}
+              </p>
+            </header>
+
+            <AbmSvgChart
+              :series="priceSeries"
+              :x-labels="xLabels"
+              :v-markers="halvingMarkers"
+              :aria-label="t('bitcoinEconomics.halving.priceChartAria')"
+              :caption="t('bitcoinEconomics.halving.priceChartCaption')"
+            />
+
+            <AbmSvgChart
+              :series="subsidyVolSeries"
+              :x-labels="xLabels"
+              :y-min="0"
+              :v-markers="halvingMarkers"
+              :aria-label="t('bitcoinEconomics.halving.subsidyChartAria')"
+              :caption="t('bitcoinEconomics.halving.subsidyChartCaption')"
+            />
+          </div>
+        </template>
+
+        <template #tab-commerce>
+          <div class="btc-view">
+            <header class="btc-view__header">
+              <h2 class="btc-view__title">
+                {{ t("bitcoinEconomics.commerce.title") }}
+              </h2>
+              <p class="btc-view__subtitle">
+                {{ t("bitcoinEconomics.commerce.subtitle") }}
+              </p>
+            </header>
+
+            <div class="btc-stat-strip">
+              <div class="btc-stat-pill">
+                <span class="btc-stat-pill__label">
+                  {{ t("bitcoinEconomics.commerce.statL1Fee") }}
+                </span>
+                <strong class="btc-stat-pill__val">
+                  ${{ latest.l1FeeUsd.toFixed(2) }}
+                </strong>
+              </div>
+              <div class="btc-stat-pill">
+                <span class="btc-stat-pill__label">
+                  {{ t("bitcoinEconomics.commerce.statChannelCost") }}
+                </span>
+                <strong class="btc-stat-pill__val">
+                  ${{ (latest.l1FeeUsd * 2.5).toFixed(2) }}
+                </strong>
+              </div>
+              <div class="btc-stat-pill">
+                <span class="btc-stat-pill__label">
+                  {{ t("bitcoinEconomics.commerce.statSpending") }}
+                </span>
+                <strong class="btc-stat-pill__val">
+                  {{ consumerCounts.spending }}%
+                </strong>
+              </div>
+              <div class="btc-stat-pill">
+                <span class="btc-stat-pill__label">
+                  {{ t("bitcoinEconomics.commerce.statCustodial") }}
+                </span>
+                <strong class="btc-stat-pill__val">
+                  {{ consumerCounts.custodial }}%
+                </strong>
+              </div>
+              <div class="btc-stat-pill">
+                <span class="btc-stat-pill__label">
+                  {{ t("bitcoinEconomics.commerce.statHoarding") }}
+                </span>
+                <strong class="btc-stat-pill__val">
+                  {{ consumerCounts.hoarding }}%
+                </strong>
+              </div>
+            </div>
+
+            <AbmSvgChart
+              :series="commerceSeries"
+              :x-labels="xLabels"
+              :y-min="0"
+              :v-markers="halvingMarkers"
+              :aria-label="t('bitcoinEconomics.commerce.commerceChartAria')"
+              :caption="t('bitcoinEconomics.commerce.commerceChartCaption')"
+            />
+
+            <AbmSvgChart
+              :series="custodialSecuritySeries"
+              :x-labels="xLabels"
+              :y-min="0"
+              :y-max="100"
+              y-suffix="%"
+              :v-markers="halvingMarkers"
+              :aria-label="t('bitcoinEconomics.commerce.riskChartAria')"
+              :caption="t('bitcoinEconomics.commerce.riskChartCaption')"
+            />
+          </div>
+        </template>
+      </LotusTabs>
+    </template>
+
+    <template #after>
+      <LotusCard variant="default" padding="lg" as="section" class="btc-pincer">
+        <LotusBadge variant="warning" size="sm">
+          {{ t("bitcoinEconomics.after.stablecoinEyebrow") }}
+        </LotusBadge>
+        <h2 class="btc-section__title">
+          {{ t("bitcoinEconomics.after.stablecoinTitle") }}
+        </h2>
+        <p class="btc-section__body">
+          {{ t("bitcoinEconomics.after.stablecoinBody") }}
+        </p>
+        <p class="btc-pincer__equation">
+          {{ t("bitcoinEconomics.after.stablecoinEquation") }}
+        </p>
+        <div class="btc-section__actions">
+          <NuxtLink :to="lp('/credit-money/')" class="btc-link-btn">
+            {{ t("bitcoinEconomics.after.stablecoinLink") }}
+          </NuxtLink>
+        </div>
+      </LotusCard>
+
+      <LotusCard variant="subtle" padding="lg" as="section" class="btc-section">
+        <LotusBadge variant="accent" size="sm">
+          {{ t("bitcoinEconomics.after.lotusEyebrow") }}
+        </LotusBadge>
+        <h2 class="btc-section__title">
+          {{ t("bitcoinEconomics.after.lotusTitle") }}
+        </h2>
+        <p class="btc-section__body">
+          {{ t("bitcoinEconomics.after.lotusIntro") }}
+        </p>
+        <div class="btc-three-grid">
+          <LotusCard variant="default" padding="md" as="article">
+            <h3 class="btc-card-title">
+              {{ t("bitcoinEconomics.after.lotusCardFiatTitle") }}
+            </h3>
+            <p class="btc-card-body">
+              {{ t("bitcoinEconomics.after.lotusCardFiatBody") }}
+            </p>
+          </LotusCard>
+          <LotusCard variant="default" padding="md" as="article">
+            <h3 class="btc-card-title">
+              {{ t("bitcoinEconomics.after.lotusCardWorkTitle") }}
+            </h3>
+            <p class="btc-card-body">
+              {{ t("bitcoinEconomics.after.lotusCardWorkBody") }}
+            </p>
+          </LotusCard>
+          <LotusCard variant="default" padding="md" as="article">
+            <h3 class="btc-card-title">
+              {{ t("bitcoinEconomics.after.lotusCardBurnTitle") }}
+            </h3>
+            <p class="btc-card-body">
+              {{ t("bitcoinEconomics.after.lotusCardBurnBody") }}
+            </p>
+          </LotusCard>
+        </div>
+      </LotusCard>
+
+      <LotusCard variant="default" padding="lg" as="section" class="btc-section">
+        <LotusBadge variant="success" size="sm">
+          {{ t("bitcoinEconomics.after.healthyEyebrow") }}
+        </LotusBadge>
+        <h2 class="btc-section__title">
+          {{ t("bitcoinEconomics.after.healthyTitle") }}
+        </h2>
+        <div class="btc-three-grid">
+          <div class="btc-rule">
+            <h3 class="btc-card-title">
+              {{ t("bitcoinEconomics.after.healthyRule1Title") }}
+            </h3>
+            <p class="btc-card-body">
+              {{ t("bitcoinEconomics.after.healthyRule1Body") }}
+            </p>
+          </div>
+          <div class="btc-rule">
+            <h3 class="btc-card-title">
+              {{ t("bitcoinEconomics.after.healthyRule2Title") }}
+            </h3>
+            <p class="btc-card-body">
+              {{ t("bitcoinEconomics.after.healthyRule2Body") }}
+            </p>
+          </div>
+          <div class="btc-rule">
+            <h3 class="btc-card-title">
+              {{ t("bitcoinEconomics.after.healthyRule3Title") }}
+            </h3>
+            <p class="btc-card-body">
+              {{ t("bitcoinEconomics.after.healthyRule3Body") }}
+            </p>
+          </div>
+        </div>
+        <div class="btc-section__actions">
+          <NuxtLink
+            :to="lp('/economic-rapture/')"
+            class="btc-link-btn btc-link-btn--primary"
+          >
+            {{ t("bitcoinEconomics.after.ctaRapture") }}
+          </NuxtLink>
+          <NuxtLink :to="lp('/why-lotus/')" class="btc-link-btn">
+            {{ t("bitcoinEconomics.after.ctaWhyLotus") }}
+          </NuxtLink>
+          <NuxtLink :to="lp('/get-started/')" class="btc-link-btn">
+            {{ t("bitcoinEconomics.after.ctaGetStarted") }}
+          </NuxtLink>
+          <NuxtLink :to="lp('/credit-money/')" class="btc-link-btn">
+            {{ t("bitcoinEconomics.after.ctaCreditMoney") }}
+          </NuxtLink>
+        </div>
+      </LotusCard>
+
+      <LotusCard variant="outlined" padding="lg" as="section" class="btc-refs">
+        <h2 class="btc-section__title">
+          {{ t("bitcoinEconomics.after.refsTitle") }}
+        </h2>
+        <p class="btc-section__body">
+          {{ t("bitcoinEconomics.after.refsIntro") }}
+        </p>
+        <ol class="btc-refs__list">
+          <li
+            v-for="(refItem, idx) in references"
+            :key="idx"
+            class="btc-refs__item"
+          >
+            <strong class="btc-refs__citation">{{ refItem.citation }}</strong>
+            <span class="btc-refs__note">{{ refItem.note }}</span>
+          </li>
+        </ol>
+      </LotusCard>
+    </template>
+  </AbmLabShell>
+</template>
+
+<style scoped>
+.btc-mode {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-2, 0.5rem);
+  padding-bottom: var(--lotus-space-3, 0.75rem);
+  border-bottom: 1px solid var(--lotus-border-subtle, #eae4ed);
+}
+
+.btc-mode__heading {
+  font-size: var(--lotus-text-xs, 0.75rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--lotus-ink-muted, #62586a);
+}
+
+.btc-mode__buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.btc-mode__btn {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  min-height: 2.5rem;
+}
+
+.btc-mode__note {
+  margin: 0;
+  font-size: var(--lotus-text-xs, 0.75rem);
+  line-height: 1.5;
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.btc-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-4, 1rem);
+  min-width: 0;
+}
+
+.btc-view__header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.btc-view__title {
+  margin: 0;
+  font-family: var(--lotus-font-display, var(--sans, sans-serif));
+  font-size: clamp(1.15rem, 2vw, 1.45rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.btc-view__subtitle {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  line-height: 1.55;
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.btc-shop-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.btc-shop-detail__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.btc-shop-detail__name {
+  font-size: var(--lotus-text-sm, 0.875rem);
+  color: var(--lotus-ink, #221c25);
+}
+
+.btc-shop-detail__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  font-size: var(--lotus-text-xs, 0.75rem);
+  color: var(--lotus-ink-secondary, #4b4252);
+  font-variant-numeric: tabular-nums;
+}
+
+.btc-sam-card {
+  border-left: 4px solid var(--lotus-accent, #6b0080);
+}
+
+.btc-sam-card--hodling {
+  border-left-color: var(--lotus-danger-border, #b91c1c);
+}
+
+.btc-sam-card--usd_only {
+  border-left-color: var(--lotus-warning-border, #d97706);
+}
+
+.btc-sam-card--open {
+  border-left-color: var(--lotus-success-border, #15803d);
+}
+
+.btc-sam-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.btc-sam-card__title {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.btc-sam-card__body {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  line-height: 1.55;
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.btc-ledger-flow {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  overflow: hidden;
+}
+
+.btc-ledger-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--lotus-border-subtle, #eae4ed);
+  background-color: var(--lotus-surface, #ffffff);
+}
+
+.btc-ledger-row:last-child {
+  border-bottom: none;
+}
+
+.btc-ledger-row--total {
+  background-color: var(--lotus-surface-subtle, #f6f3f8);
+}
+
+.btc-ledger-row__label {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.btc-ledger-row__desc {
+  margin: 0.15rem 0 0;
+  font-size: var(--lotus-text-xs, 0.75rem);
+  color: var(--lotus-ink-muted, #62586a);
+}
+
+.btc-ledger-row__end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.3rem;
+}
+
+.btc-ledger-row__val {
+  font-family: var(--lotus-font-mono, ui-monospace, monospace);
+  font-size: 1.05rem;
+  font-weight: var(--lotus-weight-bold, 700);
+  font-variant-numeric: tabular-nums;
+  color: var(--lotus-ink, #221c25);
+}
+
+.btc-ledger-row__val--warn {
+  color: var(--lotus-warning-text, #92400e);
+}
+
+.btc-verdict {
+  padding: 0.9rem 1rem;
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+}
+
+.btc-verdict--danger {
+  border-color: var(--lotus-danger-border, #fca5a5);
+  background-color: var(--lotus-danger-bg, #fee2e2);
+  color: var(--lotus-danger-text, #991b1b);
+}
+
+.btc-verdict--warning {
+  border-color: var(--lotus-warning-border, #f59e0b);
+  background-color: var(--lotus-warning-bg, #fef3c7);
+  color: var(--lotus-warning-text, #92400e);
+}
+
+.btc-verdict--success {
+  border-color: var(--lotus-success-border, #b7dbc9);
+  background-color: var(--lotus-success-bg, #eaf4ef);
+  color: var(--lotus-success-text, #1f513b);
+}
+
+.btc-verdict__title {
+  margin: 0 0 0.25rem;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+}
+
+.btc-verdict__body {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  line-height: 1.5;
+}
+
+.btc-contrast {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.btc-contrast__heading {
+  margin: 0;
+  font-size: var(--lotus-text-base, 1rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.btc-contrast__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  gap: var(--lotus-space-3, 0.75rem);
+}
+
+.btc-contrast__title {
+  margin: 0 0 0.35rem;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.btc-contrast__body {
+  margin: 0;
+  font-size: var(--lotus-text-xs, 0.75rem);
+  line-height: 1.55;
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.btc-stat-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.5rem;
+}
+
+.btc-stat-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  background-color: var(--lotus-surface-subtle, #f6f3f8);
+}
+
+.btc-stat-pill__label {
+  font-size: var(--lotus-text-xs, 0.75rem);
+  color: var(--lotus-ink-muted, #62586a);
+}
+
+.btc-stat-pill__val {
+  font-family: var(--lotus-font-mono, ui-monospace, monospace);
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  font-variant-numeric: tabular-nums;
+  color: var(--lotus-ink, #221c25);
+}
+
+.btc-pincer {
+  border-left: 4px solid var(--lotus-warning-border, #f59e0b);
+}
+
+.btc-pincer__equation {
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  background-color: var(--lotus-warning-bg, #fef3c7);
+  border: 1px solid var(--lotus-warning-border, #f59e0b);
+  color: var(--lotus-warning-text, #92400e);
+  font-family: var(--lotus-font-mono, ui-monospace, monospace);
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+}
+
+.btc-section__title {
+  margin: 0.5rem 0 0.5rem;
+  font-family: var(--lotus-font-display, var(--sans, sans-serif));
+  font-size: clamp(1.3rem, 2.5vw, 1.75rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.btc-section__body {
+  margin: 0 0 1rem;
+  font-size: var(--lotus-text-base, 1rem);
+  line-height: 1.65;
+  color: var(--lotus-ink-secondary, #4b4252);
+  max-width: 60rem;
+}
+
+.btc-three-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--lotus-space-4, 1rem);
+}
+
+.btc-rule {
+  padding: var(--lotus-space-4, 1rem);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  background-color: var(--lotus-surface-subtle, #f6f3f8);
+}
+
+.btc-card-title {
+  margin: 0 0 0.4rem;
+  font-size: var(--lotus-text-base, 1rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.btc-card-body {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  line-height: 1.55;
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.btc-section__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 1.25rem;
+}
+
+.btc-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.6rem;
+  padding: 0.5rem 1.05rem;
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border-strong, #beb2c4);
+  background-color: var(--lotus-surface, #ffffff);
+  color: var(--lotus-ink, #221c25);
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-semibold, 600);
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.btc-link-btn:hover {
+  background-color: var(--lotus-surface-subtle, #f6f3f8);
+  border-color: var(--lotus-accent, #6b0080);
+}
+
+.btc-link-btn--primary {
+  background-color: var(--lotus-accent, #6b0080);
+  border-color: var(--lotus-accent, #6b0080);
+  color: #ffffff;
+}
+
+.btc-link-btn--primary:hover {
+  background-color: var(--lotus-accent-hover, #510063);
+  border-color: var(--lotus-accent-hover, #510063);
+}
+
+.btc-refs__list {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.btc-refs__item {
+  font-size: var(--lotus-text-sm, 0.875rem);
+  line-height: 1.55;
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.btc-refs__citation {
+  display: block;
+  color: var(--lotus-ink, #221c25);
+}
+
+.btc-refs__note {
+  display: block;
+  margin-top: 0.15rem;
+}
+</style>

@@ -1,0 +1,1532 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import AbmLabShell, {
+  type AbmKpi,
+  type AbmPreset,
+} from "../components/abm/AbmLabShell.vue";
+import AbmSlider from "../components/abm/AbmSlider.vue";
+import AbmAgentGrid, {
+  type AbmAgentCell,
+  type AbmAgentLegendItem,
+} from "../components/abm/AbmAgentGrid.vue";
+import AbmSvgChart, {
+  type AbmChartSeries,
+} from "../components/abm/AbmSvgChart.vue";
+import {
+  CREDIT_MONEY_PRESETS,
+  DEFAULT_CREDIT_MONEY_PARAMS,
+  runCreditMoneySim,
+  type AgentStatus,
+  type CreditMoneyParams,
+  type CreditMoneyPresetId,
+  type CreditMoneySnapshot,
+  type MayaStatus,
+} from "../sim/creditMoneyAbm";
+
+const { t } = useI18n({ useScope: "global" });
+const lp = useLocalizedHref();
+
+useHead({
+  title: () => t("creditMoney.meta.title"),
+  meta: [
+    {
+      name: "description",
+      content: () => t("creditMoney.meta.description"),
+    },
+  ],
+});
+
+const MAX_MONTHS = 120;
+const PLAY_STEP_MONTHS = 2;
+const PLAY_INTERVAL_MS = 110;
+const MANUAL_STEP_MONTHS = 6;
+
+const SOURCE_HREF =
+  "https://github.com/givelotus/lotus/blob/main/web/lotus-net/app/sim/creditMoneyAbm.ts";
+
+const STATUS_COLORS: Record<AgentStatus, string> = {
+  creditor: "#1f513b",
+  solvent: "#2a8c67",
+  tight: "#d97706",
+  underwater: "#b91c1c",
+};
+
+const params = ref<CreditMoneyParams>({ ...DEFAULT_CREDIT_MONEY_PARAMS });
+const activePreset = ref<CreditMoneyPresetId | "custom">("current_2026");
+const currentStep = ref<number>(MAX_MONTHS);
+const compareLotus = ref<boolean>(false);
+const playing = ref<boolean>(false);
+const activeTab = ref<string>("grid");
+
+// Deterministic synchronous SSR & initial hydration snapshot.
+const snapshot = ref<CreditMoneySnapshot>(
+  runCreditMoneySim(DEFAULT_CREDIT_MONEY_PARAMS, MAX_MONTHS),
+);
+
+let playTimer: ReturnType<typeof setInterval> | null = null;
+
+function stopPlayback() {
+  if (playTimer !== null) {
+    clearInterval(playTimer);
+    playTimer = null;
+  }
+  playing.value = false;
+}
+
+function recompute() {
+  snapshot.value = runCreditMoneySim(params.value, currentStep.value);
+}
+
+function updateParam<K extends keyof CreditMoneyParams>(
+  key: K,
+  value: CreditMoneyParams[K],
+) {
+  params.value = {
+    ...params.value,
+    [key]: value,
+  };
+  activePreset.value = "custom";
+  recompute();
+}
+
+function selectPreset(id: string) {
+  if (!(id in CREDIT_MONEY_PRESETS)) return;
+  const presetId = id as CreditMoneyPresetId;
+  stopPlayback();
+  activePreset.value = presetId;
+  params.value = { ...CREDIT_MONEY_PRESETS[presetId].params };
+  currentStep.value = MAX_MONTHS;
+  recompute();
+}
+
+function togglePlay() {
+  if (playing.value) {
+    stopPlayback();
+    return;
+  }
+  if (currentStep.value >= MAX_MONTHS) {
+    currentStep.value = 0;
+    recompute();
+  }
+  playing.value = true;
+  playTimer = setInterval(() => {
+    const next = Math.min(MAX_MONTHS, currentStep.value + PLAY_STEP_MONTHS);
+    currentStep.value = next;
+    recompute();
+    if (next >= MAX_MONTHS) {
+      stopPlayback();
+    }
+  }, PLAY_INTERVAL_MS);
+}
+
+function stepForward() {
+  stopPlayback();
+  if (currentStep.value >= MAX_MONTHS) {
+    currentStep.value = MANUAL_STEP_MONTHS;
+  } else {
+    currentStep.value = Math.min(
+      MAX_MONTHS,
+      currentStep.value + MANUAL_STEP_MONTHS,
+    );
+  }
+  recompute();
+}
+
+function resetSim() {
+  stopPlayback();
+  activePreset.value = "current_2026";
+  params.value = { ...DEFAULT_CREDIT_MONEY_PARAMS };
+  currentStep.value = MAX_MONTHS;
+  recompute();
+}
+
+onBeforeUnmount(() => {
+  stopPlayback();
+});
+
+const presets = computed<AbmPreset[]>(() => [
+  { id: "current_2026", label: t("creditMoney.presets.current_2026") },
+  { id: "banker_100", label: t("creditMoney.presets.banker_100") },
+  { id: "volcker_1980", label: t("creditMoney.presets.volcker_1980") },
+  { id: "stimulus_2020", label: t("creditMoney.presets.stimulus_2020") },
+  { id: "debt_spiral", label: t("creditMoney.presets.debt_spiral") },
+]);
+
+const activePresetLabel = computed(() => {
+  const match = presets.value.find((p) => p.id === activePreset.value);
+  return match ? match.label : t("creditMoney.controls.customPreset");
+});
+
+const monthLabel = computed(() =>
+  t("creditMoney.controls.monthLabel", {
+    month: String(currentStep.value),
+    total: String(MAX_MONTHS),
+    year: (currentStep.value / 12).toFixed(1),
+  }),
+);
+
+const latest = computed(() => snapshot.value.latest);
+
+const kpis = computed<AbmKpi[]>(() => {
+  const cur = latest.value;
+  const cmp = compareLotus.value;
+  return [
+    {
+      label: t("creditMoney.kpis.underwaterLabel"),
+      value: `${cur.underwaterPct.toFixed(1)}%`,
+      delta: cmp
+        ? t("creditMoney.kpis.lotusDelta", {
+            value: `${cur.lotus.underwaterPct.toFixed(1)}%`,
+          })
+        : undefined,
+      tone:
+        cur.underwaterPct >= 50
+          ? "danger"
+          : cur.underwaterPct >= 30
+            ? "warning"
+            : "success",
+    },
+    {
+      label: t("creditMoney.kpis.purchasingPowerLabel"),
+      value: `${cur.purchasingPower.toFixed(0)}`,
+      delta: cmp
+        ? t("creditMoney.kpis.lotusDelta", {
+            value: `${cur.lotus.purchasingPower.toFixed(0)}`,
+          })
+        : undefined,
+      tone:
+        cur.purchasingPower <= 55
+          ? "danger"
+          : cur.purchasingPower <= 80
+            ? "warning"
+            : "success",
+    },
+    {
+      label: t("creditMoney.kpis.giniLabel"),
+      value: cur.gini.toFixed(2),
+      delta: cmp
+        ? t("creditMoney.kpis.lotusDelta", {
+            value: cur.lotus.gini.toFixed(2),
+          })
+        : undefined,
+      tone:
+        cur.gini >= 0.65 ? "danger" : cur.gini >= 0.45 ? "warning" : "success",
+    },
+    {
+      label: t("creditMoney.kpis.longHorizonLabel"),
+      value: `${cur.longHorizonPct.toFixed(1)}%`,
+      delta: cmp
+        ? t("creditMoney.kpis.lotusDelta", {
+            value: `${cur.lotus.longHorizonPct.toFixed(1)}%`,
+          })
+        : undefined,
+      tone:
+        cur.longHorizonPct >= 50
+          ? "success"
+          : cur.longHorizonPct >= 25
+            ? "warning"
+            : "danger",
+    },
+  ];
+});
+
+const tabItems = computed(() => [
+  { value: "grid", label: t("creditMoney.tabs.grid") },
+  { value: "pie", label: t("creditMoney.tabs.pie") },
+  { value: "choices", label: t("creditMoney.tabs.choices") },
+  { value: "horizon", label: t("creditMoney.tabs.horizon") },
+]);
+
+function statusLabel(status: AgentStatus | MayaStatus): string {
+  if (status === "creditor") return t("creditMoney.grid.statusCreditor");
+  if (status === "solvent") return t("creditMoney.grid.statusSolvent");
+  if (status === "tight") return t("creditMoney.grid.statusTight");
+  return t("creditMoney.grid.statusUnderwater");
+}
+
+function mayaBadgeVariant(status: MayaStatus) {
+  if (status === "underwater") return "danger" as const;
+  if (status === "tight") return "warning" as const;
+  return "success" as const;
+}
+
+function formatSigned(value: number): string {
+  return value >= 0 ? `+${value.toFixed(1)}` : value.toFixed(1);
+}
+
+// View 1: 200-household grid + Maya ledger
+const agentCells = computed<AbmAgentCell[]>(() => {
+  const maya = snapshot.value.maya;
+  return snapshot.value.agents.map((agent) => {
+    const isMaya = agent.id === 0;
+    const label = isMaya
+      ? t("creditMoney.grid.mayaCellLabel", {
+          status: statusLabel(maya.status),
+          cash: maya.cash.toFixed(1),
+          debt: maya.debt.toFixed(1),
+          interest: maya.monthlyInterest.toFixed(2),
+          netWorth: formatSigned(maya.netWorth),
+        })
+      : t("creditMoney.grid.cellLabel", {
+          id: String(agent.id + 1),
+          status: statusLabel(agent.status),
+          cash: agent.cash.toFixed(1),
+          debt: agent.debt.toFixed(1),
+          netWorth: formatSigned(agent.netWorth),
+        });
+    return {
+      id: agent.id,
+      color: STATUS_COLORS[agent.status],
+      label,
+      pinned: isMaya,
+    };
+  });
+});
+
+const agentLegend = computed<AbmAgentLegendItem[]>(() => {
+  const counts: Record<AgentStatus, number> = {
+    creditor: 0,
+    solvent: 0,
+    tight: 0,
+    underwater: 0,
+  };
+  for (const agent of snapshot.value.agents) {
+    counts[agent.status] += 1;
+  }
+  return [
+    {
+      color: STATUS_COLORS.creditor,
+      label: t("creditMoney.grid.legendCreditor"),
+      count: String(counts.creditor),
+    },
+    {
+      color: STATUS_COLORS.solvent,
+      label: t("creditMoney.grid.legendSolvent"),
+      count: String(counts.solvent),
+    },
+    {
+      color: STATUS_COLORS.tight,
+      label: t("creditMoney.grid.legendTight"),
+      count: String(counts.tight),
+    },
+    {
+      color: STATUS_COLORS.underwater,
+      label: t("creditMoney.grid.legendUnderwater"),
+      count: String(counts.underwater),
+    },
+  ];
+});
+
+// View 2: Lorenz curve SVG geometry
+const LORENZ_W = 420;
+const LORENZ_H = 290;
+const LORENZ_PAD = { left: 48, right: 20, top: 18, bottom: 42 };
+const LORENZ_PLOT_W = LORENZ_W - LORENZ_PAD.left - LORENZ_PAD.right;
+const LORENZ_PLOT_H = LORENZ_H - LORENZ_PAD.top - LORENZ_PAD.bottom;
+const LORENZ_TICKS = [0, 25, 50, 75, 100];
+
+const round1 = (v: number) => Math.round(v * 10) / 10;
+
+function lorenzX(p: number): number {
+  return round1(LORENZ_PAD.left + Math.max(0, Math.min(1, p)) * LORENZ_PLOT_W);
+}
+
+function lorenzY(w: number): number {
+  return round1(
+    LORENZ_PAD.top + (1 - Math.max(0, Math.min(1, w))) * LORENZ_PLOT_H,
+  );
+}
+
+function buildLorenzPath(points: Array<{ p: number; w: number }>): string {
+  return points
+    .map(
+      (pt, idx) => `${idx === 0 ? "M" : "L"}${lorenzX(pt.p)} ${lorenzY(pt.w)}`,
+    )
+    .join("");
+}
+
+const creditLorenzPath = computed(() => buildLorenzPath(snapshot.value.lorenz));
+const lotusLorenzPath = computed(() =>
+  buildLorenzPath(snapshot.value.lotusLorenz),
+);
+const creditLorenzArea = computed(() => {
+  const pts = snapshot.value.lorenz;
+  if (pts.length === 0) return "";
+  const curve = buildLorenzPath(pts);
+  return `${curve}L${lorenzX(0)} ${lorenzY(0)}Z`;
+});
+
+// Shared time-series X labels
+const xLabels = computed(() =>
+  snapshot.value.history.map((tick) =>
+    tick.month % 12 === 0 ? `Y${tick.month / 12}` : `M${tick.month}`,
+  ),
+);
+
+// View 3: The Two Bad Choices + Policy Lag & CPI Drift
+const twoBadChoicesSeries = computed<AbmChartSeries[]>(() => {
+  const hist = snapshot.value.history;
+  const base: AbmChartSeries[] = [
+    {
+      id: "underwater",
+      label: t("creditMoney.choices.seriesUnderwater"),
+      color: "#b91c1c",
+      values: hist.map((tick) => tick.underwaterPct),
+    },
+    {
+      id: "purchasing-power",
+      label: t("creditMoney.choices.seriesPurchasingPower"),
+      color: "#d97706",
+      values: hist.map((tick) => tick.purchasingPower),
+    },
+  ];
+  if (compareLotus.value) {
+    base.push(
+      {
+        id: "lotus-underwater",
+        label: t("creditMoney.choices.seriesLotusUnderwater"),
+        color: "#1f7a56",
+        dashed: true,
+        values: hist.map((tick) => tick.lotus.underwaterPct),
+      },
+      {
+        id: "lotus-purchasing-power",
+        label: t("creditMoney.choices.seriesLotusPurchasingPower"),
+        color: "#6b0080",
+        dashed: true,
+        values: hist.map((tick) => tick.lotus.purchasingPower),
+      },
+    );
+  }
+  return base;
+});
+
+const cpiDriftSeries = computed<AbmChartSeries[]>(() => {
+  const hist = snapshot.value.history;
+  return [
+    {
+      id: "real-cost",
+      label: t("creditMoney.choices.seriesRealCost"),
+      color: "#b91c1c",
+      values: hist.map((tick) => tick.realCostIndex),
+    },
+    {
+      id: "reported-cpi",
+      label: t("creditMoney.choices.seriesReportedCpi"),
+      color: "#1768a1",
+      dashed: true,
+      values: hist.map((tick) => tick.cpiReported),
+    },
+  ];
+});
+
+const cpiGapPct = computed(() => {
+  const cur = latest.value;
+  if (cur.cpiReported <= 0) return 0;
+  return Math.max(0, cur.realCostIndex - cur.cpiReported);
+});
+
+// View 4: Surviving Until Friday vs. 7th-Generation Horizon
+const horizonSeries = computed<AbmChartSeries[]>(() => {
+  const hist = snapshot.value.history;
+  const base: AbmChartSeries[] = [
+    {
+      id: "long-horizon",
+      label: t("creditMoney.horizon.seriesLongHorizon"),
+      color: "#6b0080",
+      values: hist.map((tick) => tick.longHorizonPct),
+    },
+    {
+      id: "short-horizon",
+      label: t("creditMoney.horizon.seriesShortHorizon"),
+      color: "#b91c1c",
+      values: hist.map((tick) => Math.max(0, 100 - tick.longHorizonPct)),
+    },
+  ];
+  if (compareLotus.value) {
+    base.push({
+      id: "lotus-long-horizon",
+      label: t("creditMoney.horizon.seriesLotusLongHorizon"),
+      color: "#1f7a56",
+      dashed: true,
+      values: hist.map((tick) => tick.lotus.longHorizonPct),
+    });
+  }
+  return base;
+});
+</script>
+
+<template>
+  <main id="content" tabindex="-1" class="cm-page">
+    <AbmLabShell
+      :eyebrow="t('creditMoney.hero.eyebrow')"
+      :title="t('creditMoney.hero.title')"
+      :lead="t('creditMoney.hero.lead')"
+      :challenge-title="t('creditMoney.challenge.title')"
+      :challenge-body="t('creditMoney.challenge.body')"
+      :month-label="monthLabel"
+      :playing="playing"
+      :compare-lotus="compareLotus"
+      :compare-label="t('creditMoney.controls.compareLotus')"
+      :presets="presets"
+      :active-preset="activePreset"
+      :kpis="kpis"
+      :play-label="t('creditMoney.controls.play')"
+      :pause-label="t('creditMoney.controls.pause')"
+      :step-label="t('creditMoney.controls.step')"
+      :reset-label="t('creditMoney.controls.reset')"
+      :equations-title="t('creditMoney.equations.title')"
+      :equations-intro="t('creditMoney.equations.intro')"
+      :equations-code="t('creditMoney.equations.code')"
+      :source-href="SOURCE_HREF"
+      :source-label="t('creditMoney.equations.sourceLabel')"
+      @select-preset="selectPreset"
+      @toggle-play="togglePlay"
+      @step="stepForward"
+      @reset="resetSim"
+      @update:compare-lotus="compareLotus = $event"
+    >
+      <template #controls>
+        <div class="cm-controls-head">
+          <h2 class="cm-controls-title">
+            {{ t("creditMoney.controls.slidersHeading") }}
+          </h2>
+          <p class="cm-controls-scenario">
+            {{
+              t("creditMoney.controls.presetNote", {
+                label: activePresetLabel,
+              })
+            }}
+          </p>
+        </div>
+
+        <AbmSlider
+          id="cm-interest-rate"
+          :model-value="params.interestRate"
+          :min="0"
+          :max="15"
+          :step="0.5"
+          :label="t('creditMoney.controls.interestRateLabel')"
+          :display-value="params.interestRate.toFixed(1)"
+          unit="%"
+          :hint="t('creditMoney.controls.interestRateHint')"
+          @update:model-value="updateParam('interestRate', $event)"
+        />
+
+        <AbmSlider
+          id="cm-growth-rate"
+          :model-value="params.growthRate"
+          :min="-2"
+          :max="6"
+          :step="0.5"
+          :label="t('creditMoney.controls.growthRateLabel')"
+          :display-value="params.growthRate.toFixed(1)"
+          unit="%"
+          :hint="t('creditMoney.controls.growthRateHint')"
+          @update:model-value="updateParam('growthRate', $event)"
+        />
+
+        <AbmSlider
+          id="cm-gov-deficit"
+          :model-value="params.govDeficitRate"
+          :min="0"
+          :max="45"
+          :step="1"
+          :label="t('creditMoney.controls.govDeficitLabel')"
+          :display-value="String(params.govDeficitRate)"
+          unit="%"
+          :hint="t('creditMoney.controls.govDeficitHint')"
+          @update:model-value="updateParam('govDeficitRate', $event)"
+        />
+
+        <AbmSlider
+          id="cm-banker-spendback"
+          :model-value="params.bankerSpendBackRate"
+          :min="0"
+          :max="100"
+          :step="5"
+          :label="t('creditMoney.controls.bankerSpendBackLabel')"
+          :display-value="String(params.bankerSpendBackRate)"
+          unit="%"
+          :hint="t('creditMoney.controls.bankerSpendBackHint')"
+          @update:model-value="updateParam('bankerSpendBackRate', $event)"
+        />
+
+        <AbmSlider
+          id="cm-policy-lag"
+          :model-value="params.policyLagMonths"
+          :min="0"
+          :max="18"
+          :step="1"
+          :label="t('creditMoney.controls.policyLagLabel')"
+          :display-value="String(params.policyLagMonths)"
+          :unit="t('creditMoney.controls.policyLagUnit')"
+          :hint="t('creditMoney.controls.policyLagHint')"
+          @update:model-value="updateParam('policyLagMonths', $event)"
+        />
+      </template>
+
+      <template #views>
+        <LotusTabs
+          v-model="activeTab"
+          :items="tabItems"
+          :aria-label="t('creditMoney.tabs.ariaLabel')"
+        >
+          <!-- View 1: People Underwater Grid + Maya Live Mini-Ledger -->
+          <template #tab-grid>
+            <div class="cm-view">
+              <p class="cm-view-intro">{{ t("creditMoney.grid.intro") }}</p>
+
+              <AbmAgentGrid
+                :cells="agentCells"
+                :columns="20"
+                :aria-label="t('creditMoney.grid.ariaLabel')"
+                :legend="agentLegend"
+              />
+
+              <LotusCard
+                variant="subtle"
+                padding="md"
+                as="section"
+                class="cm-maya-card"
+              >
+                <div class="cm-maya-head">
+                  <div>
+                    <h3 class="cm-maya-title">
+                      {{ t("creditMoney.grid.mayaTitle") }}
+                    </h3>
+                    <p class="cm-maya-sub">
+                      {{ t("creditMoney.grid.mayaSubtitle") }}
+                    </p>
+                  </div>
+                  <LotusBadge
+                    :variant="mayaBadgeVariant(snapshot.maya.status)"
+                    size="md"
+                  >
+                    {{ statusLabel(snapshot.maya.status) }}
+                  </LotusBadge>
+                </div>
+
+                <dl class="cm-maya-grid">
+                  <div class="cm-maya-stat">
+                    <dt>{{ t("creditMoney.grid.mayaCash") }}</dt>
+                    <dd>{{ snapshot.maya.cash.toFixed(1) }}</dd>
+                  </div>
+                  <div class="cm-maya-stat">
+                    <dt>{{ t("creditMoney.grid.mayaDebt") }}</dt>
+                    <dd class="cm-val-danger">
+                      {{ snapshot.maya.debt.toFixed(1) }}
+                    </dd>
+                  </div>
+                  <div class="cm-maya-stat">
+                    <dt>{{ t("creditMoney.grid.mayaInterest") }}</dt>
+                    <dd class="cm-val-warning">
+                      {{ snapshot.maya.monthlyInterest.toFixed(2) }}
+                    </dd>
+                  </div>
+                  <div class="cm-maya-stat">
+                    <dt>{{ t("creditMoney.grid.mayaNetWorth") }}</dt>
+                    <dd
+                      :class="
+                        snapshot.maya.netWorth < 0
+                          ? 'cm-val-danger'
+                          : 'cm-val-success'
+                      "
+                    >
+                      {{ formatSigned(snapshot.maya.netWorth) }}
+                    </dd>
+                  </div>
+                </dl>
+              </LotusCard>
+
+              <div v-if="compareLotus" class="cm-compare-strip">
+                <h3 class="cm-compare-title">
+                  {{ t("creditMoney.grid.compareHeading") }}
+                </h3>
+                <div class="cm-bar-row">
+                  <span class="cm-bar-label">{{
+                    t("creditMoney.grid.compareCreditLabel")
+                  }}</span>
+                  <div class="cm-bar-track">
+                    <div
+                      class="cm-bar-fill cm-bar-fill--danger"
+                      :style="{ width: `${Math.min(100, latest.underwaterPct)}%` }"
+                    />
+                  </div>
+                  <span class="cm-bar-val"
+                    >{{ latest.underwaterPct.toFixed(1) }}%</span
+                  >
+                </div>
+                <div class="cm-bar-row">
+                  <span class="cm-bar-label">{{
+                    t("creditMoney.grid.compareLotusLabel")
+                  }}</span>
+                  <div class="cm-bar-track">
+                    <div
+                      class="cm-bar-fill cm-bar-fill--success"
+                      :style="{
+                        width: `${Math.min(100, latest.lotus.underwaterPct)}%`,
+                      }"
+                    />
+                  </div>
+                  <span class="cm-bar-val"
+                    >{{ latest.lotus.underwaterPct.toFixed(1) }}%</span
+                  >
+                </div>
+                <p class="cm-compare-note">
+                  {{ t("creditMoney.grid.compareNote") }}
+                </p>
+              </div>
+            </div>
+          </template>
+
+          <!-- View 2: Who Holds the Pie (Lorenz Curve) -->
+          <template #tab-pie>
+            <div class="cm-view">
+              <p class="cm-view-intro">{{ t("creditMoney.pie.intro") }}</p>
+
+              <div class="cm-lorenz-layout">
+                <div class="cm-lorenz-card">
+                  <div class="cm-lorenz-legend" role="list">
+                    <span class="cm-lorenz-leg-item" role="listitem">
+                      <span
+                        class="cm-line-swatch cm-line-swatch--dashed"
+                        style="--sw: #7c7185"
+                        aria-hidden="true"
+                      />
+                      {{ t("creditMoney.pie.legendEquality") }}
+                    </span>
+                    <span class="cm-lorenz-leg-item" role="listitem">
+                      <span
+                        class="cm-line-swatch"
+                        style="--sw: #b91c1c"
+                        aria-hidden="true"
+                      />
+                      {{ t("creditMoney.pie.legendCredit") }}
+                    </span>
+                    <span
+                      v-if="compareLotus"
+                      class="cm-lorenz-leg-item"
+                      role="listitem"
+                    >
+                      <span
+                        class="cm-line-swatch"
+                        style="--sw: #1f7a56"
+                        aria-hidden="true"
+                      />
+                      {{ t("creditMoney.pie.legendLotus") }}
+                    </span>
+                  </div>
+
+                  <svg
+                    class="cm-lorenz-svg"
+                    :viewBox="`0 0 ${LORENZ_W} ${LORENZ_H}`"
+                    role="img"
+                    :aria-label="t('creditMoney.pie.svgAriaLabel')"
+                    focusable="false"
+                  >
+                    <!-- Grid lines -->
+                    <g class="cm-lorenz-grid">
+                      <line
+                        v-for="tick in LORENZ_TICKS"
+                        :key="`ly-${tick}`"
+                        :x1="LORENZ_PAD.left"
+                        :x2="LORENZ_W - LORENZ_PAD.right"
+                        :y1="lorenzY(tick / 100)"
+                        :y2="lorenzY(tick / 100)"
+                      />
+                      <line
+                        v-for="tick in LORENZ_TICKS"
+                        :key="`lx-${tick}`"
+                        :x1="lorenzX(tick / 100)"
+                        :x2="lorenzX(tick / 100)"
+                        :y1="LORENZ_PAD.top"
+                        :y2="LORENZ_H - LORENZ_PAD.bottom"
+                      />
+                    </g>
+
+                    <!-- Shaded Gini area -->
+                    <path
+                      v-if="creditLorenzArea"
+                      :d="creditLorenzArea"
+                      fill="rgba(185, 28, 28, 0.12)"
+                    />
+
+                    <!-- Perfect equality diagonal -->
+                    <line
+                      :x1="lorenzX(0)"
+                      :y1="lorenzY(0)"
+                      :x2="lorenzX(1)"
+                      :y2="lorenzY(1)"
+                      stroke="#7c7185"
+                      stroke-width="1.5"
+                      stroke-dasharray="5 5"
+                    />
+
+                    <!-- Lotus Lorenz curve overlay -->
+                    <path
+                      v-if="compareLotus"
+                      :d="lotusLorenzPath"
+                      fill="none"
+                      stroke="#1f7a56"
+                      stroke-width="2.5"
+                      stroke-linejoin="round"
+                    />
+
+                    <!-- Credit-Money Lorenz curve -->
+                    <path
+                      :d="creditLorenzPath"
+                      fill="none"
+                      stroke="#b91c1c"
+                      stroke-width="2.75"
+                      stroke-linejoin="round"
+                    />
+
+                    <!-- Axes & Tick Labels -->
+                    <g class="cm-lorenz-ticks">
+                      <text
+                        v-for="tick in LORENZ_TICKS"
+                        :key="`ty-${tick}`"
+                        :x="LORENZ_PAD.left - 8"
+                        :y="lorenzY(tick / 100) + 4"
+                        text-anchor="end"
+                      >
+                        {{ tick }}%
+                      </text>
+                      <text
+                        v-for="tick in LORENZ_TICKS"
+                        :key="`tx-${tick}`"
+                        :x="lorenzX(tick / 100)"
+                        :y="LORENZ_H - LORENZ_PAD.bottom + 16"
+                        text-anchor="middle"
+                      >
+                        {{ tick }}%
+                      </text>
+                      <text
+                        class="cm-lorenz-axis-title"
+                        :x="LORENZ_PAD.left + LORENZ_PLOT_W / 2"
+                        :y="LORENZ_H - 6"
+                        text-anchor="middle"
+                      >
+                        {{ t("creditMoney.pie.axisX") }}
+                      </text>
+                      <text
+                        class="cm-lorenz-axis-title"
+                        :x="14"
+                        :y="LORENZ_PAD.top + LORENZ_PLOT_H / 2"
+                        text-anchor="middle"
+                        :transform="`rotate(-90 14 ${LORENZ_PAD.top + LORENZ_PLOT_H / 2})`"
+                      >
+                        {{ t("creditMoney.pie.axisY") }}
+                      </text>
+                    </g>
+                  </svg>
+                </div>
+
+                <div class="cm-pie-stats">
+                  <div class="cm-stat-box cm-stat-box--danger">
+                    <span class="cm-stat-label">{{
+                      t("creditMoney.pie.top10Label")
+                    }}</span>
+                    <span class="cm-stat-val"
+                      >{{ latest.top10SharePct.toFixed(1) }}%</span
+                    >
+                  </div>
+                  <div class="cm-stat-box">
+                    <span class="cm-stat-label">{{
+                      t("creditMoney.pie.bottom60Label")
+                    }}</span>
+                    <span class="cm-stat-val"
+                      >{{ latest.bottom60SharePct.toFixed(1) }}%</span
+                    >
+                  </div>
+                  <div class="cm-stat-box">
+                    <span class="cm-stat-label">{{
+                      t("creditMoney.pie.giniLabel")
+                    }}</span>
+                    <span class="cm-stat-val">{{ latest.gini.toFixed(2) }}</span>
+                  </div>
+                  <div
+                    v-if="compareLotus"
+                    class="cm-stat-box cm-stat-box--success"
+                  >
+                    <span class="cm-stat-label">{{
+                      t("creditMoney.pie.lotusGiniLabel")
+                    }}</span>
+                    <span class="cm-stat-val">{{
+                      latest.lotus.gini.toFixed(2)
+                    }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <p class="cm-view-note">{{ t("creditMoney.pie.explainer") }}</p>
+            </div>
+          </template>
+
+          <!-- View 3: The Two Bad Choices + Policy Lag & CPI Drift -->
+          <template #tab-choices>
+            <div class="cm-view">
+              <p class="cm-view-intro">{{ t("creditMoney.choices.intro") }}</p>
+
+              <div class="cm-chart-block">
+                <h3 class="cm-chart-title">
+                  {{ t("creditMoney.choices.primaryTitle") }}
+                </h3>
+                <AbmSvgChart
+                  :series="twoBadChoicesSeries"
+                  :x-labels="xLabels"
+                  :y-min="0"
+                  :y-max="120"
+                  y-suffix="%"
+                  :aria-label="t('creditMoney.choices.primaryAriaLabel')"
+                  :caption="t('creditMoney.choices.primaryCaption')"
+                />
+              </div>
+
+              <div class="cm-chart-block">
+                <h3 class="cm-chart-title">
+                  {{ t("creditMoney.choices.lagTitle") }}
+                </h3>
+                <AbmSvgChart
+                  :series="cpiDriftSeries"
+                  :x-labels="xLabels"
+                  :y-min="90"
+                  :aria-label="t('creditMoney.choices.lagAriaLabel')"
+                  :caption="t('creditMoney.choices.lagCaption')"
+                />
+
+                <div class="cm-mini-metrics">
+                  <div class="cm-stat-box">
+                    <span class="cm-stat-label">{{
+                      t("creditMoney.choices.cycleAmpLabel")
+                    }}</span>
+                    <span class="cm-stat-val"
+                      >{{ latest.cycleAmplitude.toFixed(1) }}%</span
+                    >
+                  </div>
+                  <div
+                    v-if="compareLotus"
+                    class="cm-stat-box cm-stat-box--success"
+                  >
+                    <span class="cm-stat-label">{{
+                      t("creditMoney.choices.lotusCycleAmpLabel")
+                    }}</span>
+                    <span class="cm-stat-val"
+                      >{{ latest.lotus.cycleAmplitude.toFixed(1) }}%</span
+                    >
+                  </div>
+                  <div class="cm-stat-box cm-stat-box--warning">
+                    <span class="cm-stat-label">{{
+                      t("creditMoney.choices.cpiGapLabel")
+                    }}</span>
+                    <span class="cm-stat-val"
+                      >+{{ cpiGapPct.toFixed(1) }} pts</span
+                    >
+                  </div>
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <!-- View 4: Surviving Until Friday vs. 7th-Generation Horizon -->
+          <template #tab-horizon>
+            <div class="cm-view">
+              <p class="cm-view-intro">{{ t("creditMoney.horizon.intro") }}</p>
+
+              <AbmSvgChart
+                :series="horizonSeries"
+                :x-labels="xLabels"
+                :y-min="0"
+                :y-max="100"
+                y-suffix="%"
+                :aria-label="t('creditMoney.horizon.ariaLabel')"
+                :caption="t('creditMoney.horizon.caption')"
+              />
+
+              <div class="cm-compare-strip">
+                <div class="cm-bar-row">
+                  <span class="cm-bar-label">{{
+                    t("creditMoney.horizon.creditShareLabel")
+                  }}</span>
+                  <div class="cm-bar-track">
+                    <div
+                      class="cm-bar-fill cm-bar-fill--accent"
+                      :style="{
+                        width: `${Math.min(100, latest.longHorizonPct)}%`,
+                      }"
+                    />
+                  </div>
+                  <span class="cm-bar-val"
+                    >{{ latest.longHorizonPct.toFixed(1) }}%</span
+                  >
+                </div>
+                <div v-if="compareLotus" class="cm-bar-row">
+                  <span class="cm-bar-label">{{
+                    t("creditMoney.horizon.lotusShareLabel")
+                  }}</span>
+                  <div class="cm-bar-track">
+                    <div
+                      class="cm-bar-fill cm-bar-fill--success"
+                      :style="{
+                        width: `${Math.min(100, latest.lotus.longHorizonPct)}%`,
+                      }"
+                    />
+                  </div>
+                  <span class="cm-bar-val"
+                    >{{ latest.lotus.longHorizonPct.toFixed(1) }}%</span
+                  >
+                </div>
+              </div>
+
+              <p class="cm-view-note">{{ t("creditMoney.horizon.takeaway") }}</p>
+            </div>
+          </template>
+        </LotusTabs>
+      </template>
+
+      <template #after>
+        <!-- Narrative 1: Discretionary Rate Cuts & CPI Adjustments -->
+        <LotusCard variant="default" padding="lg" as="section" class="cm-prose">
+          <h2>{{ t("creditMoney.after.cyclesHeading") }}</h2>
+          <p>{{ t("creditMoney.after.cyclesP1") }}</p>
+          <p>{{ t("creditMoney.after.cyclesP2") }}</p>
+          <p>{{ t("creditMoney.after.cyclesP3") }}</p>
+        </LotusCard>
+
+        <!-- Narrative 2: What Healthy Money Needs + Honest Limitations + Cross-links -->
+        <LotusCard variant="default" padding="lg" as="section" class="cm-prose">
+          <h2>{{ t("creditMoney.after.healthyHeading") }}</h2>
+          <p>{{ t("creditMoney.after.healthyLead") }}</p>
+
+          <div class="cm-rules-grid">
+            <div class="cm-rule-card">
+              <h3>{{ t("creditMoney.after.rule1Title") }}</h3>
+              <p>{{ t("creditMoney.after.rule1Body") }}</p>
+            </div>
+            <div class="cm-rule-card">
+              <h3>{{ t("creditMoney.after.rule2Title") }}</h3>
+              <p>{{ t("creditMoney.after.rule2Body") }}</p>
+            </div>
+            <div class="cm-rule-card">
+              <h3>{{ t("creditMoney.after.rule3Title") }}</h3>
+              <p>{{ t("creditMoney.after.rule3Body") }}</p>
+            </div>
+          </div>
+
+          <p class="cm-lotus-bridge">{{ t("creditMoney.after.lotusNote") }}</p>
+
+          <div class="cm-limits-box">
+            <h3>{{ t("creditMoney.after.limitsHeading") }}</h3>
+            <p>{{ t("creditMoney.after.limitsBody") }}</p>
+          </div>
+
+          <div class="cm-cta-band">
+            <h3 class="cm-cta-heading">
+              {{ t("creditMoney.after.ctaHeading") }}
+            </h3>
+            <div class="cm-cta-actions">
+              <NuxtLink :to="lp('/bitcoin-economics/')" class="cm-cta-primary">
+                {{ t("creditMoney.after.ctaBitcoin") }}
+              </NuxtLink>
+              <NuxtLink :to="lp('/economic-rapture/')" class="cm-cta-secondary">
+                {{ t("creditMoney.after.ctaRapture") }}
+              </NuxtLink>
+              <NuxtLink :to="lp('/get-started/')" class="cm-cta-secondary">
+                {{ t("creditMoney.after.ctaGetStarted") }}
+              </NuxtLink>
+            </div>
+          </div>
+        </LotusCard>
+
+        <!-- Narrative 3: Verified Peer-Reviewed References -->
+        <LotusCard variant="subtle" padding="lg" as="section" class="cm-prose">
+          <h2>{{ t("creditMoney.after.refsHeading") }}</h2>
+          <ol class="cm-refs-list">
+            <li>{{ t("creditMoney.after.ref1") }}</li>
+            <li>{{ t("creditMoney.after.ref2") }}</li>
+            <li>{{ t("creditMoney.after.ref3") }}</li>
+            <li>{{ t("creditMoney.after.ref4") }}</li>
+            <li>{{ t("creditMoney.after.ref5") }}</li>
+            <li>{{ t("creditMoney.after.ref6") }}</li>
+          </ol>
+        </LotusCard>
+      </template>
+    </AbmLabShell>
+  </main>
+</template>
+
+<style scoped>
+.cm-page {
+  outline: none;
+}
+
+.cm-controls-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding-bottom: var(--lotus-space-2, 0.5rem);
+  border-bottom: 1px solid var(--lotus-border-subtle, #eae4ed);
+}
+
+.cm-controls-title {
+  margin: 0;
+  font-size: var(--lotus-text-base, 1rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.cm-controls-scenario {
+  margin: 0;
+  font-size: var(--lotus-text-xs, 0.75rem);
+  color: var(--lotus-ink-muted, #62586a);
+}
+
+.cm-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-4, 1rem);
+  min-width: 0;
+}
+
+.cm-view-intro,
+.cm-view-note {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  line-height: 1.6;
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.cm-view-note {
+  padding: var(--lotus-space-3, 0.75rem) var(--lotus-space-4, 1rem);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  background-color: var(--lotus-surface-subtle, #f6f3f8);
+  border: 1px solid var(--lotus-border-subtle, #eae4ed);
+}
+
+.cm-maya-card {
+  border-left: 4px solid var(--lotus-accent, #6b0080);
+}
+
+.cm-maya-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--lotus-space-2, 0.5rem);
+  margin-bottom: var(--lotus-space-3, 0.75rem);
+}
+
+.cm-maya-title {
+  margin: 0;
+  font-size: var(--lotus-text-base, 1rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.cm-maya-sub {
+  margin: 0.2rem 0 0;
+  font-size: var(--lotus-text-xs, 0.75rem);
+  color: var(--lotus-ink-muted, #62586a);
+}
+
+.cm-maya-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: var(--lotus-space-3, 0.75rem);
+}
+
+.cm-maya-stat {
+  padding: var(--lotus-space-2, 0.5rem) var(--lotus-space-3, 0.75rem);
+  border-radius: var(--lotus-radius-sm, 0.375rem);
+  background-color: var(--lotus-surface, #ffffff);
+  border: 1px solid var(--lotus-border-subtle, #eae4ed);
+}
+
+.cm-maya-stat dt {
+  font-size: var(--lotus-text-xs, 0.75rem);
+  color: var(--lotus-ink-muted, #62586a);
+  margin-bottom: 0.2rem;
+}
+
+.cm-maya-stat dd {
+  margin: 0;
+  font-family: var(--lotus-font-mono, ui-monospace, monospace);
+  font-size: var(--lotus-text-lg, 1.125rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  font-variant-numeric: tabular-nums;
+  color: var(--lotus-ink, #221c25);
+}
+
+.cm-val-danger {
+  color: var(--lotus-danger-text, #991b1b) !important;
+}
+
+.cm-val-warning {
+  color: var(--lotus-warning-text, #92400e) !important;
+}
+
+.cm-val-success {
+  color: var(--lotus-success-text, #1f513b) !important;
+}
+
+.cm-compare-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-2, 0.5rem);
+  padding: var(--lotus-space-3, 0.75rem) var(--lotus-space-4, 1rem);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  background-color: var(--lotus-surface-subtle, #f6f3f8);
+}
+
+.cm-compare-title {
+  margin: 0 0 0.25rem;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.cm-compare-note {
+  margin: 0.25rem 0 0;
+  font-size: var(--lotus-text-xs, 0.75rem);
+  color: var(--lotus-ink-muted, #62586a);
+}
+
+.cm-bar-row {
+  display: grid;
+  grid-template-columns: minmax(8.5rem, 12rem) minmax(0, 1fr) 3.75rem;
+  align-items: center;
+  gap: var(--lotus-space-3, 0.75rem);
+}
+
+.cm-bar-label {
+  font-size: var(--lotus-text-xs, 0.75rem);
+  font-weight: var(--lotus-weight-semibold, 600);
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.cm-bar-track {
+  height: 0.7rem;
+  border-radius: 9999px;
+  background-color: var(--lotus-surface, #ffffff);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  overflow: hidden;
+}
+
+.cm-bar-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 180ms ease;
+}
+
+.cm-bar-fill--danger {
+  background-color: #b91c1c;
+}
+
+.cm-bar-fill--success {
+  background-color: #1f7a56;
+}
+
+.cm-bar-fill--accent {
+  background-color: #6b0080;
+}
+
+.cm-bar-val {
+  text-align: right;
+  font-family: var(--lotus-font-mono, ui-monospace, monospace);
+  font-size: var(--lotus-text-xs, 0.75rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  font-variant-numeric: tabular-nums;
+  color: var(--lotus-ink, #221c25);
+}
+
+/* Lorenz curve */
+.cm-lorenz-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lotus-space-4, 1rem);
+  align-items: start;
+}
+
+@media (min-width: 48rem) {
+  .cm-lorenz-layout {
+    grid-template-columns: minmax(0, 1.5fr) minmax(11rem, 1fr);
+  }
+}
+
+.cm-lorenz-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-2, 0.5rem);
+  padding: var(--lotus-space-3, 0.75rem);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border-subtle, #eae4ed);
+  background-color: var(--lotus-surface-subtle, #f6f3f8);
+}
+
+.cm-lorenz-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lotus-space-2, 0.5rem) var(--lotus-space-4, 1rem);
+}
+
+.cm-lorenz-leg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--lotus-text-xs, 0.75rem);
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.cm-line-swatch {
+  width: 1.1rem;
+  height: 0;
+  border-top: 2.5px solid var(--sw);
+  flex-shrink: 0;
+}
+
+.cm-line-swatch--dashed {
+  border-top-style: dashed;
+}
+
+.cm-lorenz-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.cm-lorenz-grid line {
+  stroke: var(--lotus-border-subtle, #e2d9e6);
+  stroke-width: 1;
+}
+
+.cm-lorenz-ticks text {
+  fill: var(--lotus-ink-muted, #62586a);
+  font-family: var(--lotus-font-sans, sans-serif);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-lorenz-axis-title {
+  font-weight: 600;
+  fill: var(--lotus-ink-secondary, #4b4252) !important;
+}
+
+.cm-pie-stats,
+.cm-mini-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--lotus-space-3, 0.75rem);
+}
+
+.cm-stat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: var(--lotus-space-3, 0.75rem);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  background-color: var(--lotus-surface, #ffffff);
+}
+
+.cm-stat-box--danger {
+  border-color: var(--lotus-danger-border, #fca5a5);
+  background-color: var(--lotus-danger-bg, #fee2e2);
+}
+
+.cm-stat-box--success {
+  border-color: var(--lotus-success-border, #b7dbc9);
+  background-color: var(--lotus-success-bg, #eaf4ef);
+}
+
+.cm-stat-box--warning {
+  border-color: var(--lotus-warning-border, #f59e0b);
+  background-color: var(--lotus-warning-bg, #fef3c7);
+}
+
+.cm-stat-label {
+  font-size: var(--lotus-text-xs, 0.75rem);
+  font-weight: var(--lotus-weight-semibold, 600);
+  color: var(--lotus-ink-muted, #62586a);
+}
+
+.cm-stat-val {
+  font-family: var(--lotus-font-mono, ui-monospace, monospace);
+  font-size: var(--lotus-text-lg, 1.125rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  font-variant-numeric: tabular-nums;
+  color: var(--lotus-ink, #221c25);
+}
+
+.cm-chart-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-3, 0.75rem);
+  padding-top: var(--lotus-space-2, 0.5rem);
+}
+
+.cm-chart-block + .cm-chart-block {
+  border-top: 1px solid var(--lotus-border-subtle, #eae4ed);
+  padding-top: var(--lotus-space-4, 1rem);
+}
+
+.cm-chart-title {
+  margin: 0;
+  font-size: var(--lotus-text-base, 1rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+/* Narrative sections */
+.cm-prose h2 {
+  margin: 0 0 var(--lotus-space-3, 0.75rem);
+  font-family: var(--lotus-font-display, var(--sans, sans-serif));
+  font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+  font-weight: var(--lotus-weight-black, 900);
+  letter-spacing: -0.025em;
+  color: var(--lotus-ink, #221c25);
+}
+
+.cm-prose p {
+  margin: 0 0 var(--lotus-space-3, 0.75rem);
+  line-height: 1.68;
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.cm-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.cm-rules-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--lotus-space-3, 0.75rem);
+  margin: var(--lotus-space-4, 1rem) 0;
+}
+
+.cm-rule-card {
+  padding: var(--lotus-space-4, 1rem);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  background-color: var(--lotus-surface-subtle, #f6f3f8);
+}
+
+.cm-rule-card h3 {
+  margin: 0 0 0.4rem;
+  font-size: var(--lotus-text-base, 1rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.cm-rule-card p {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  line-height: 1.55;
+}
+
+.cm-lotus-bridge {
+  font-weight: var(--lotus-weight-medium, 500);
+  color: var(--lotus-ink, #221c25) !important;
+}
+
+.cm-limits-box {
+  margin-top: var(--lotus-space-4, 1rem);
+  padding: var(--lotus-space-4, 1rem);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border-left: 4px solid var(--lotus-border-strong, #beb2c4);
+  background-color: var(--lotus-surface-subtle, #f6f3f8);
+}
+
+.cm-limits-box h3 {
+  margin: 0 0 0.35rem;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.cm-limits-box p {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+}
+
+.cm-cta-band {
+  margin-top: var(--lotus-space-5, 1.25rem);
+  padding-top: var(--lotus-space-4, 1rem);
+  border-top: 1px solid var(--lotus-border-subtle, #eae4ed);
+}
+
+.cm-cta-heading {
+  margin: 0 0 var(--lotus-space-3, 0.75rem);
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink-muted, #62586a);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cm-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lotus-space-3, 0.75rem);
+}
+
+.cm-cta-primary,
+.cm-cta-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.55rem 1.15rem;
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.cm-cta-primary {
+  background-color: var(--lotus-accent, #6b0080);
+  color: #ffffff;
+  border: 1.5px solid var(--lotus-accent, #6b0080);
+}
+
+.cm-cta-primary:hover {
+  background-color: var(--lotus-accent-hover, #510063);
+  border-color: var(--lotus-accent-hover, #510063);
+}
+
+.cm-cta-secondary {
+  background-color: var(--lotus-surface, #ffffff);
+  color: var(--lotus-accent-text, #6b0080);
+  border: 1.5px solid var(--lotus-border-strong, #beb2c4);
+}
+
+.cm-cta-secondary:hover {
+  background-color: var(--lotus-accent-bg, #f7eefa);
+  border-color: var(--lotus-accent, #6b0080);
+}
+
+.cm-refs-list {
+  margin: 0;
+  padding-left: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-2, 0.5rem);
+  font-size: var(--lotus-text-sm, 0.875rem);
+  line-height: 1.55;
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+@media (max-width: 36rem) {
+  .cm-bar-row {
+    grid-template-columns: minmax(0, 1fr) 3.5rem;
+  }
+
+  .cm-bar-label {
+    grid-column: 1 / -1;
+  }
+}
+</style>
