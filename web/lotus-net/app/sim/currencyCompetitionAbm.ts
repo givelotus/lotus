@@ -25,6 +25,8 @@ export interface CurrencyCompParams {
   socialStubbornness: number;
   /** Outside network onboarding & participant expansion pace (0..100), driving endogenous XPI valuation. */
   externalOnboarding: number;
+  /** Number of simulated citizens & merchants (50..1000, default 400). */
+  agentCount?: number;
   /** Deterministic PRNG seed. */
   seed: number;
 }
@@ -116,6 +118,7 @@ export const DEFAULT_CURRENCY_COMP_PARAMS: CurrencyCompParams = {
   networkStickiness: 55,
   socialStubbornness: 48,
   externalOnboarding: 45,
+  agentCount: 400,
   seed: 2026,
 };
 
@@ -205,13 +208,34 @@ interface InternalAgent {
   switchedMonth: number | null;
 }
 
-const TOTAL_AGENTS = 400;
-const HOUSEHOLD_COUNT = 360;
-const MERCHANT_COUNT = 40;
-const CLUSTER_COUNT = 20;
-const INITIAL_BTC_HOUSEHOLDS = 18;
-const INITIAL_BTC_MERCHANTS = 2;
+const DEFAULT_AGENT_COUNT = 400;
 const INITIAL_NETWORK_PARTICIPANTS = 1000;
+
+interface PopConfig {
+  totalAgents: number;
+  householdCount: number;
+  merchantCount: number;
+  clusterCount: number;
+  initialBtcHouseholds: number;
+  initialBtcMerchants: number;
+}
+
+function derivePop(agentCount?: number): PopConfig {
+  const totalAgents = Math.round(clamp(agentCount ?? DEFAULT_AGENT_COUNT, 50, 1000));
+  const merchantCount = Math.max(5, Math.round(totalAgents * 0.1));
+  const householdCount = totalAgents - merchantCount;
+  const clusterCount = Math.round(clamp(totalAgents / 20, 5, 40));
+  const initialBtcHouseholds = Math.max(1, Math.round(householdCount * 0.05));
+  const initialBtcMerchants = Math.max(1, Math.round(merchantCount * 0.05));
+  return {
+    totalAgents,
+    householdCount,
+    merchantCount,
+    clusterCount,
+    initialBtcHouseholds,
+    initialBtcMerchants,
+  };
+}
 
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
@@ -264,6 +288,7 @@ function normalizeParams(input?: Partial<CurrencyCompParams>): CurrencyCompParam
       0,
       100,
     ),
+    agentCount: Math.round(clamp(input?.agentCount ?? DEFAULT_AGENT_COUNT, 50, 1000)),
     seed: Math.floor(input?.seed ?? DEFAULT_CURRENCY_COMP_PARAMS.seed),
   };
 }
@@ -292,14 +317,18 @@ function drawGranovetterThreshold(
   return clamp(0.2 + 0.52 * stubbornnessNorm + randNormal(rng, 0, 0.16), 0.08, 0.96);
 }
 
-function createInitialAgents(rng: () => number, params: CurrencyCompParams): InternalAgent[] {
+function createInitialAgents(
+  rng: () => number,
+  params: CurrencyCompParams,
+  pop: PopConfig,
+): InternalAgent[] {
   const agents: InternalAgent[] = [];
   const stubbornNorm = params.socialStubbornness / 100;
+  const extraBtcSavers = Math.max(1, Math.round(pop.householdCount / 30));
 
-  // 360 households across 20 local trade clusters (18 households per cluster).
-  for (let i = 0; i < HOUSEHOLD_COUNT; i += 1) {
-    const clusterId = i % CLUSTER_COUNT;
-    const isInitialBtc = i < INITIAL_BTC_HOUSEHOLDS;
+  for (let i = 0; i < pop.householdCount; i += 1) {
+    const clusterId = i % pop.clusterCount;
+    const isInitialBtc = i < pop.initialBtcHouseholds;
     const beliefType = assignBeliefType(rng);
     const activationThreshold = drawGranovetterThreshold(beliefType, stubbornNorm, rng);
     const techOpenness = clamp(0.5 + randNormal(rng, 0, 0.22), 0.05, 0.98);
@@ -312,7 +341,10 @@ function createInitialAgents(rng: () => number, params: CurrencyCompParams): Int
     const realWealth = clamp(100 + randNormal(rng, 0, 26), 35, 220);
 
     const savingsCurrency: SavingsCurrency =
-      isInitialBtc || (!isInitialBtc && i >= INITIAL_BTC_HOUSEHOLDS && i < INITIAL_BTC_HOUSEHOLDS + 12)
+      isInitialBtc ||
+      (!isInitialBtc &&
+        i >= pop.initialBtcHouseholds &&
+        i < pop.initialBtcHouseholds + extraBtcSavers)
         ? 'btc'
         : 'usd';
 
@@ -340,11 +372,10 @@ function createInitialAgents(rng: () => number, params: CurrencyCompParams): Int
     });
   }
 
-  // 40 merchants across 20 local trade clusters (2 merchants per cluster).
-  for (let j = 0; j < MERCHANT_COUNT; j += 1) {
-    const id = HOUSEHOLD_COUNT + j;
-    const clusterId = j % CLUSTER_COUNT;
-    const isInitialBtc = j < INITIAL_BTC_MERCHANTS;
+  for (let j = 0; j < pop.merchantCount; j += 1) {
+    const id = pop.householdCount + j;
+    const clusterId = j % pop.clusterCount;
+    const isInitialBtc = j < pop.initialBtcMerchants;
     const beliefType = assignBeliefType(rng);
     const activationThreshold = drawGranovetterThreshold(beliefType, stubbornNorm, rng);
     const techOpenness = clamp(0.48 + randNormal(rng, 0, 0.2), 0.05, 0.98);
@@ -382,8 +413,8 @@ function createInitialAgents(rng: () => number, params: CurrencyCompParams): Int
 
   // Wire Centola-style complex-contagion social & trade graph:
   // Each agent connects to 4 local-cluster peers, 1 local merchant, and 1 cross-cluster weak tie.
-  const clusterMembers: number[][] = Array.from({ length: CLUSTER_COUNT }, () => []);
-  const clusterMerchants: number[][] = Array.from({ length: CLUSTER_COUNT }, () => []);
+  const clusterMembers: number[][] = Array.from({ length: pop.clusterCount }, () => []);
+  const clusterMerchants: number[][] = Array.from({ length: pop.clusterCount }, () => []);
   for (let i = 0; i < agents.length; i += 1) {
     const a = agents[i]!;
     clusterMembers[a.clusterId]!.push(a.id);
@@ -412,7 +443,7 @@ function createInitialAgents(rng: () => number, params: CurrencyCompParams): Int
     }
 
     // Add 1 weak tie in an adjacent cluster so cascades can bridge neighborhoods
-    const adjCluster = (a.clusterId + (rng() < 0.5 ? 1 : CLUSTER_COUNT - 1)) % CLUSTER_COUNT;
+    const adjCluster = (a.clusterId + (rng() < 0.5 ? 1 : pop.clusterCount - 1)) % pop.clusterCount;
     const adjList = clusterMembers[adjCluster]!;
     peers.add(adjList[Math.floor(rng() * adjList.length)]!);
 
@@ -426,6 +457,7 @@ function buildTick(
   month: number,
   agents: InternalAgent[],
   params: CurrencyCompParams,
+  pop: PopConfig,
   bilateralXpiSettlementPct: number,
   activeNetworkParticipants: number,
   xpiPriceIndex: number,
@@ -474,18 +506,18 @@ function buildTick(
     }
   }
 
-  const usdPaymentSharePct = round2((usdPay / TOTAL_AGENTS) * 100);
-  const btcPaymentSharePct = round2((btcPay / TOTAL_AGENTS) * 100);
-  const xpiPaymentSharePct = round2((xpiPay / TOTAL_AGENTS) * 100);
-  const usdAcceptancePct = round2((usdAccept / TOTAL_AGENTS) * 100);
-  const btcAcceptancePct = round2((btcAccept / TOTAL_AGENTS) * 100);
-  const xpiAcceptancePct = round2((xpiAccept / TOTAL_AGENTS) * 100);
-  const dualCurrencyPct = round2((dualCount / TOTAL_AGENTS) * 100);
-  const usdSavingsSharePct = round2((usdSave / TOTAL_AGENTS) * 100);
-  const btcSavingsSharePct = round2((btcSave / TOTAL_AGENTS) * 100);
-  const xpiSavingsSharePct = round2((xpiSave / TOTAL_AGENTS) * 100);
-  const merchantXpiPct = round2((merchantXpi / MERCHANT_COUNT) * 100);
-  const usdDebtTrappedPct = round2((usdDebt / TOTAL_AGENTS) * 100);
+  const usdPaymentSharePct = round2((usdPay / pop.totalAgents) * 100);
+  const btcPaymentSharePct = round2((btcPay / pop.totalAgents) * 100);
+  const xpiPaymentSharePct = round2((xpiPay / pop.totalAgents) * 100);
+  const usdAcceptancePct = round2((usdAccept / pop.totalAgents) * 100);
+  const btcAcceptancePct = round2((btcAccept / pop.totalAgents) * 100);
+  const xpiAcceptancePct = round2((xpiAccept / pop.totalAgents) * 100);
+  const dualCurrencyPct = round2((dualCount / pop.totalAgents) * 100);
+  const usdSavingsSharePct = round2((usdSave / pop.totalAgents) * 100);
+  const btcSavingsSharePct = round2((btcSave / pop.totalAgents) * 100);
+  const xpiSavingsSharePct = round2((xpiSave / pop.totalAgents) * 100);
+  const merchantXpiPct = round2((merchantXpi / pop.merchantCount) * 100);
+  const usdDebtTrappedPct = round2((usdDebt / pop.totalAgents) * 100);
 
   const stick = params.networkStickiness / 100;
   const inf = params.usdInflationRate / 30;
@@ -535,10 +567,11 @@ export function runCurrencyCompSim(
   steps = 120,
 ): CurrencyCompSnapshot {
   const params = normalizeParams(paramsInput);
+  const pop = derivePop(params.agentCount);
   const totalSteps = Math.max(0, Math.floor(steps));
   const rng = mulberry32(params.seed);
 
-  const agents = createInitialAgents(rng, params);
+  const agents = createInitialAgents(rng, params, pop);
   const history: CurrencyCompTick[] = [];
 
   let activeNetworkParticipants = INITIAL_NETWORK_PARTICIPANTS;
@@ -546,7 +579,7 @@ export function runCurrencyCompSim(
   let xpiElasticSupplyIndex = 1.0;
   const xpiPriceHistory: number[] = [100];
 
-  const tick0 = buildTick(0, agents, params, 0, activeNetworkParticipants, xpiPriceIndex);
+  const tick0 = buildTick(0, agents, params, pop, 0, activeNetworkParticipants, xpiPriceIndex);
   history.push(tick0);
 
   let tippingMonth: number | null = tick0.xpiPaymentSharePct >= 25 ? 0 : null;
@@ -574,12 +607,12 @@ export function runCurrencyCompSim(
 
   for (let m = 1; m <= totalSteps; m += 1) {
     // 1. Compute global and per-cluster shares from start of month m.
-    const clusterTotal = new Array<number>(CLUSTER_COUNT).fill(0);
-    const clusterUsd = new Array<number>(CLUSTER_COUNT).fill(0);
-    const clusterBtc = new Array<number>(CLUSTER_COUNT).fill(0);
-    const clusterXpi = new Array<number>(CLUSTER_COUNT).fill(0);
-    const clusterMerchTotal = new Array<number>(CLUSTER_COUNT).fill(0);
-    const clusterMerchXpi = new Array<number>(CLUSTER_COUNT).fill(0);
+    const clusterTotal = new Array<number>(pop.clusterCount).fill(0);
+    const clusterUsd = new Array<number>(pop.clusterCount).fill(0);
+    const clusterBtc = new Array<number>(pop.clusterCount).fill(0);
+    const clusterXpi = new Array<number>(pop.clusterCount).fill(0);
+    const clusterMerchTotal = new Array<number>(pop.clusterCount).fill(0);
+    const clusterMerchXpi = new Array<number>(pop.clusterCount).fill(0);
 
     let globalUsdCount = 0;
     let globalBtcCount = 0;
@@ -610,19 +643,19 @@ export function runCurrencyCompSim(
       }
     }
 
-    const gUsd = globalUsdCount / TOTAL_AGENTS;
-    const gBtc = globalBtcCount / TOTAL_AGENTS;
-    const gXpi = globalXpiCount / TOTAL_AGENTS;
-    const gMerchXpi = globalMerchXpiCount / MERCHANT_COUNT;
+    const gUsd = globalUsdCount / pop.totalAgents;
+    const gBtc = globalBtcCount / pop.totalAgents;
+    const gXpi = globalXpiCount / pop.totalAgents;
+    const gMerchXpi = globalMerchXpiCount / pop.merchantCount;
 
     // 2. Pairwise X -> Y bilateral trade negotiation (Kiyotaki-Wright, 1989).
     // Each household pairs with 2 direct trading partners + 1 local merchant.
     let pairTotalTrades = 0;
     let pairXpiTrades = 0;
-    const agentPairXpiSuccess = new Array<number>(TOTAL_AGENTS).fill(0);
-    const agentPairAttempts = new Array<number>(TOTAL_AGENTS).fill(0);
+    const agentPairXpiSuccess = new Array<number>(pop.totalAgents).fill(0);
+    const agentPairAttempts = new Array<number>(pop.totalAgents).fill(0);
 
-    for (let i = 0; i < HOUSEHOLD_COUNT; i += 1) {
+    for (let i = 0; i < pop.householdCount; i += 1) {
       const buyer = agents[i]!;
       const tradesThisMonth = Math.min(3, buyer.peers.length);
       for (let t = 0; t < tradesThisMonth; t += 1) {
@@ -749,8 +782,8 @@ export function runCurrencyCompSim(
     }
 
     // 6. Agent utility & Granovetter threshold activation for Checkout and Savings.
-    const nextPrimary: CurrencyChoice[] = new Array(TOTAL_AGENTS);
-    const nextSavings: SavingsCurrency[] = new Array(TOTAL_AGENTS);
+    const nextPrimary: CurrencyChoice[] = new Array(pop.totalAgents);
+    const nextSavings: SavingsCurrency[] = new Array(pop.totalAgents);
 
     for (let i = 0; i < agents.length; i += 1) {
       const a = agents[i]!;
@@ -1000,6 +1033,7 @@ export function runCurrencyCompSim(
       m,
       agents,
       params,
+      pop,
       bilateralXpiSettlementPct,
       activeNetworkParticipants,
       xpiPriceIndex,

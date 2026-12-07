@@ -2457,7 +2457,9 @@
       "socialStubbornnessLabel": "सामाजिक जड़ता (Granovetter θ)",
       "socialStubbornnessHint": "अनुरूप लोगों के बदलने से पहले कितने सीधे व्यापार साझेदारों को XPI अपनाना होगा (Granovetter 1978)।",
       "externalOnboardingLabel": "बाहरी नेटवर्क वृद्धि",
-      "externalOnboardingHint": "XPI से जुड़ने वाले नए वैश्विक प्रतिभागियों की गति, जो लचीली PoW आपूर्ति के साथ अंतर्जात क्रय शक्ति बढ़ाती है।"
+      "externalOnboardingHint": "XPI से जुड़ने वाले नए वैश्विक प्रतिभागियों की गति, जो लचीली PoW आपूर्ति के साथ अंतर्जात क्रय शक्ति बढ़ाती है।",
+      "agentCountLabel": "सिम्युलेटेड परिवार और दुकानें",
+      "agentCountHint": "शहर का आकार 50 से 1,000 तक बदलें (90% परिवार, 10% दुकानें)।"
     },
     "presets": {
       "emergingCrisis": "उभरते बाज़ार का संकट",

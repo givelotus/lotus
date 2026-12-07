@@ -125,4 +125,13 @@ describe('currencyCompetitionAbm', () => {
       `expected combined USD + XPI acceptance > 105% due to dual acceptance, got ${grassroots.latest.usdAcceptancePct}% + ${grassroots.latest.xpiAcceptancePct}%`,
     );
   });
+
+  it('scales cleanly across dynamic agentCount (50 to 1,000)', () => {
+    for (const count of [50, 1000]) {
+      const sim = runCurrencyCompSim({ ...DEFAULT_CURRENCY_COMP_PARAMS, agentCount: count }, 60);
+      assert.equal(sim.agents.length, count);
+      assert.ok(Number.isFinite(sim.latest.xpiAcceptancePct));
+      assert.ok(Number.isFinite(sim.latest.bilateralXpiSettlementPct));
+    }
+  });
 });

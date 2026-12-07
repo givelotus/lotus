@@ -2457,7 +2457,9 @@
       "socialStubbornnessLabel": "사회적 고집 (Granovetter θ)",
       "socialStubbornnessHint": "순응층이 전환하기 전에 XPI를 써야 하는 직접 거래 파트너 비율 (Granovetter 1978).",
       "externalOnboardingLabel": "외부 네트워크 성장",
-      "externalOnboardingHint": "새로운 글로벌 참여자가 XPI에 합류하는 속도로, 탄력적 PoW 공급 속에서 내생적 구매력을 이끕니다."
+      "externalOnboardingHint": "새로운 글로벌 참여자가 XPI에 합류하는 속도로, 탄력적 PoW 공급 속에서 내생적 구매력을 이끕니다.",
+      "agentCountLabel": "시뮬레이션 가구 및 상점 수",
+      "agentCountHint": "마을 규모를 50~1,000으로 조절합니다(90% 가구, 10% 상점)."
     },
     "presets": {
       "emergingCrisis": "신흥국 통화 위기",

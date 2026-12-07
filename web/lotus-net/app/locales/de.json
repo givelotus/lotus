@@ -2457,7 +2457,9 @@
       "socialStubbornnessLabel": "Soziale Beharrlichkeit (Granovetter θ)",
       "socialStubbornnessHint": "Wie viele direkte Handelspartner XPI nutzen müssen, bevor Konformisten wechseln (Granovetter 1978).",
       "externalOnboardingLabel": "Externes Netzwerkwachstum",
-      "externalOnboardingHint": "Tempo neuer globaler Teilnehmer bei XPI, das die endogene Kaufkraft gegenüber elastischer PoW-Ausgabe antreibt."
+      "externalOnboardingHint": "Tempo neuer globaler Teilnehmer bei XPI, das die endogene Kaufkraft gegenüber elastischer PoW-Ausgabe antreibt.",
+      "agentCountLabel": "Simulierte Haushalte & Läden",
+      "agentCountHint": "Skaliere die Stadt von 50 bis 1.000 Bürger und Läden (90% Haushalte, 10% Geschäfte)."
     },
     "presets": {
       "emergingCrisis": "Schwellenländer-Krise",

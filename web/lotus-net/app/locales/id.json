@@ -2457,7 +2457,9 @@
       "socialStubbornnessLabel": "Kekakuan sosial (Granovetter θ)",
       "socialStubbornnessHint": "Berapa banyak mitra dagang langsung yang harus memakai XPI sebelum kelompok konformis beralih (Granovetter 1978).",
       "externalOnboardingLabel": "Pertumbuhan jaringan eksternal",
-      "externalOnboardingHint": "Laju peserta global baru yang bergabung ke XPI, mendorong daya beli endogen terhadap suplai PoW elastis."
+      "externalOnboardingHint": "Laju peserta global baru yang bergabung ke XPI, mendorong daya beli endogen terhadap suplai PoW elastis.",
+      "agentCountLabel": "Jumlah rumah tangga & toko",
+      "agentCountHint": "Skalakan kota dari 50 hingga 1.000 peserta (90% rumah tangga, 10% toko)."
     },
     "presets": {
       "emergingCrisis": "Krisis Pasar Berkembang",

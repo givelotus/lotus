@@ -2457,7 +2457,9 @@
       "socialStubbornnessLabel": "Inertie sociale (Granovetter θ)",
       "socialStubbornnessHint": "Part des partenaires directs devant adopter XPI avant que les conformistes ne basculent (Granovetter 1978).",
       "externalOnboardingLabel": "Croissance externe du réseau",
-      "externalOnboardingHint": "Rythme des nouveaux participants mondiaux rejoignant XPI, soutenant le pouvoir d’achat endogène face à l’émission PoW élastique."
+      "externalOnboardingHint": "Rythme des nouveaux participants mondiaux rejoignant XPI, soutenant le pouvoir d’achat endogène face à l’émission PoW élastique.",
+      "agentCountLabel": "Ménages et commerces simulés",
+      "agentCountHint": "Ajustez la taille de la ville de 50 à 1 000 citoyens et commerces (90% ménages, 10% boutiques)."
     },
     "presets": {
       "emergingCrisis": "Crise des marchés émergents",
