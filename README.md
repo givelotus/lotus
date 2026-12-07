@@ -73,7 +73,7 @@ The theoretical foundation for Lotus is published at [givelotus.github.io](https
 
 ## Support
 
-Lotus is funded by its community. If you believe mathematics should govern money instead of committees, consider supporting development at [patreon.com/c/givelotus](https://www.patreon.com/c/givelotus).
+Lotus is funded by its community. If you believe mathematics should govern money instead of committees, consider supporting development at [patreon.com/c/lotusnet](https://www.patreon.com/c/lotusnet).
 
 ## Licenses
 
