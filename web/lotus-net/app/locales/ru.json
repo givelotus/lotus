@@ -68,7 +68,15 @@
     "password": "Пароль",
     "forgotPassword": "Забыли пароль?",
     "emailLink": "Отправить ссылку на почту",
-    "joinFree": "Присоединяйтесь к Lotusia бесплатно. Кошелёк не нужен."
+    "joinFree": "Присоединяйтесь к Lotusia бесплатно. Кошелёк не нужен.",
+    "signInHeading": "Вход в Lotusia Citizens",
+    "createTab": "Создать аккаунт",
+    "subtitle": "Майните бесплатные тестовые XPI, подключите кошелёк Vase и пробуйте приложения Lotus в одном аккаунте.",
+    "signInWithPassword": "Войти по паролю",
+    "orContinueWith": "или продолжить через",
+    "continueWithPasskey": "Продолжить с Passkey",
+    "helpDisclosure": "Нужна помощь со входом или у вас старый аккаунт?",
+    "trustFootnote": "Ваши ключи остаются в Vase на вашем устройстве. Citizens никогда не хранит ваши средства, а тестовые XPI не имеют денежной стоимости."
   },
   "navigation": {
     "skip": "Перейти к содержимому",

@@ -68,7 +68,15 @@
     "password": "รหัสผ่าน",
     "forgotPassword": "ลืมรหัสผ่านใช่ไหม",
     "emailLink": "ส่งลิงก์ทางอีเมล",
-    "joinFree": "เข้าร่วม Lotusia ฟรี โดยไม่ต้องมีกระเป๋าเงิน"
+    "joinFree": "เข้าร่วม Lotusia ฟรี โดยไม่ต้องมีกระเป๋าเงิน",
+    "signInHeading": "ลงชื่อเข้าใช้ Lotusia Citizens",
+    "createTab": "สร้างบัญชี",
+    "subtitle": "ขุด test XPI ฟรี เชื่อมกระเป๋าเงิน Vase และลองใช้แอป Lotus ได้ในบัญชีเดียว",
+    "signInWithPassword": "ลงชื่อเข้าใช้ด้วยรหัสผ่าน",
+    "orContinueWith": "หรือดำเนินการต่อด้วย",
+    "continueWithPasskey": "ดำเนินการต่อด้วย Passkey",
+    "helpDisclosure": "ต้องการความช่วยเหลือในการเข้าสู่ระบบหรือมีบัญชีเดิม?",
+    "trustFootnote": "คีย์ของคุณจะอยู่ใน Vase บนอุปกรณ์ของคุณเท่านั้น Citizens ไม่เคยถือครองเงินของคุณ และ test XPI ไม่มีมูลค่าเป็นเงินสด"
   },
   "navigation": {
     "skip": "ข้ามไปยังเนื้อหา",

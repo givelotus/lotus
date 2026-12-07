@@ -68,7 +68,15 @@
     "password": "密码",
     "forgotPassword": "忘记密码？",
     "emailLink": "通过邮件发送链接",
-    "joinFree": "免费加入 Lotusia，无需钱包。"
+    "joinFree": "免费加入 Lotusia，无需钱包。",
+    "signInHeading": "登录 Lotusia Citizens",
+    "createTab": "创建账户",
+    "subtitle": "在一个账户中免费挖取测试 XPI、关联 Vase 钱包并体验 Lotus 应用。",
+    "signInWithPassword": "使用密码登录",
+    "orContinueWith": "或通过以下方式继续",
+    "continueWithPasskey": "使用通行密钥继续",
+    "helpDisclosure": "需要登录帮助或拥有旧账户？",
+    "trustFootnote": "你的私钥始终保存在你设备上的 Vase 中。Citizens 从不保管你的资金，且测试 XPI 没有现金价值。"
   },
   "navigation": {
     "skip": "跳至正文",

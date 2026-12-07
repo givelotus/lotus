@@ -68,7 +68,15 @@
     "password": "Password",
     "forgotPassword": "Nakalimutan ang password?",
     "emailLink": "Magpadala ng link sa email",
-    "joinFree": "Sumali sa Lotusia nang libre. Hindi kailangan ng wallet."
+    "joinFree": "Sumali sa Lotusia nang libre. Hindi kailangan ng wallet.",
+    "signInHeading": "Mag-sign in sa Lotusia Citizens",
+    "createTab": "Gumawa ng account",
+    "subtitle": "Mag-mine ng libreng test XPI, i-link ang iyong Vase wallet, at subukan ang mga Lotus app sa isang account.",
+    "signInWithPassword": "Mag-sign in gamit ang Password",
+    "orContinueWith": "o magpatuloy gamit ang",
+    "continueWithPasskey": "Magpatuloy gamit ang Passkey",
+    "helpDisclosure": "Kailangan ng tulong sa pag-sign in o may lumang account?",
+    "trustFootnote": "Nananatili ang iyong mga susi sa Vase sa iyong device. Hindi kailanman hinahawakan ng Citizens ang iyong pondo, at walang halagang cash ang test XPI."
   },
   "navigation": {
     "skip": "Lumaktaw sa nilalaman",

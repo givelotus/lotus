@@ -68,7 +68,15 @@
     "password": "Mật khẩu",
     "forgotPassword": "Quên mật khẩu?",
     "emailLink": "Gửi liên kết qua email",
-    "joinFree": "Tham gia Lotusia miễn phí. Bạn không cần ví."
+    "joinFree": "Tham gia Lotusia miễn phí. Bạn không cần ví.",
+    "signInHeading": "Đăng nhập Lotusia Citizens",
+    "createTab": "Tạo tài khoản",
+    "subtitle": "Khai thác XPI thử nghiệm miễn phí, liên kết ví Vase và trải nghiệm ứng dụng Lotus trong một tài khoản.",
+    "signInWithPassword": "Đăng nhập bằng mật khẩu",
+    "orContinueWith": "hoặc tiếp tục với",
+    "continueWithPasskey": "Tiếp tục với Passkey",
+    "helpDisclosure": "Cần trợ giúp đăng nhập hoặc dùng tài khoản cũ?",
+    "trustFootnote": "Khóa của bạn luôn nằm trong Vase trên thiết bị của bạn. Citizens không bao giờ giữ tiền của bạn, và XPI thử nghiệm không có giá trị tiền mặt."
   },
   "navigation": {
     "skip": "Chuyển đến nội dung",

@@ -68,7 +68,15 @@
     "password": "Passwort",
     "forgotPassword": "Passwort vergessen?",
     "emailLink": "Link per E-Mail erhalten",
-    "joinFree": "Tritt Lotusia kostenlos bei. Du benötigst keine Wallet."
+    "joinFree": "Tritt Lotusia kostenlos bei. Du benötigst keine Wallet.",
+    "signInHeading": "Bei Lotusia Citizens anmelden",
+    "createTab": "Konto erstellen",
+    "subtitle": "Mine kostenlose Test-XPI, verknüpfe deine Vase-Wallet und probiere Lotus-Apps mit einem Konto aus.",
+    "signInWithPassword": "Mit Passwort anmelden",
+    "orContinueWith": "oder fortfahren mit",
+    "continueWithPasskey": "Mit Passkey fortfahren",
+    "helpDisclosure": "Hilfe bei der Anmeldung oder ein älteres Konto?",
+    "trustFootnote": "Deine Schlüssel bleiben in Vase auf deinem Gerät. Citizens verwahrt niemals deine Mittel, und Test-XPI haben keinen Geldwert."
   },
   "navigation": {
     "skip": "Zum Inhalt springen",

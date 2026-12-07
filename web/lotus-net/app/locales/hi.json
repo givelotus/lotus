@@ -68,7 +68,15 @@
     "password": "पासवर्ड",
     "forgotPassword": "पासवर्ड भूल गए?",
     "emailLink": "ईमेल पर लिंक भेजें",
-    "joinFree": "Lotusia में मुफ़्त शामिल हों। वॉलेट की ज़रूरत नहीं है।"
+    "joinFree": "Lotusia में मुफ़्त शामिल हों। वॉलेट की ज़रूरत नहीं है।",
+    "signInHeading": "Lotusia Citizens में साइन इन करें",
+    "createTab": "खाता बनाएँ",
+    "subtitle": "एक ही खाते में मुफ़्त टेस्ट XPI माइन करें, अपना Vase वॉलेट जोड़ें और Lotus ऐप्स आज़माएँ।",
+    "signInWithPassword": "पासवर्ड से साइन इन करें",
+    "orContinueWith": "या इसके साथ जारी रखें",
+    "continueWithPasskey": "Passkey के साथ जारी रखें",
+    "helpDisclosure": "साइन इन में मदद चाहिए या पुराना खाता है?",
+    "trustFootnote": "आपकी कुंजियाँ आपके डिवाइस पर Vase में ही रहती हैं। Citizens कभी आपका धन नहीं रखता, और टेस्ट XPI का कोई नकद मूल्य नहीं है।"
   },
   "navigation": {
     "skip": "मुख्य सामग्री पर जाएँ",
