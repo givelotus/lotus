@@ -2466,10 +2466,10 @@
       "grassrootsWave": "Vague citoyenne de minage et de dons"
     },
     "kpis": {
-      "xpiCheckoutLabel": "Part du XPI en caisse",
+      "xpiCheckoutLabel": "Dépenses quotidiennes (XPI)",
       "tippedDelta": "Basculement au mois {month}",
-      "notTippedDelta": "Sous le seuil de basculement de 25 %",
-      "usdCheckoutLabel": "Part de l’USD en caisse",
+      "notTippedDelta": "Pas encore basculé",
+      "usdCheckoutLabel": "Dépenses quotidiennes (USD)",
       "debtTrappedDelta": "{pct} % piégés par la dette",
       "btcSavingsLabel": "Part du BTC en épargne",
       "btcCheckoutDelta": "{pct} % des paiements quotidiens",

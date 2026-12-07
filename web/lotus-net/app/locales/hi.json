@@ -2466,10 +2466,10 @@
       "grassrootsWave": "ज़मीनी माइनिंग और उपहार लहर"
     },
     "kpis": {
-      "xpiCheckoutLabel": "XPI चेकआउट हिस्सेदारी",
+      "xpiCheckoutLabel": "दैनिक खर्च (XPI)",
       "tippedDelta": "माह {month} में पलटा",
-      "notTippedDelta": "25% निर्णायक सीमा से नीचे",
-      "usdCheckoutLabel": "USD चेकआउट हिस्सेदारी",
+      "notTippedDelta": "अभी बदलाव नहीं",
+      "usdCheckoutLabel": "दैनिक खर्च (USD)",
       "debtTrappedDelta": "{pct}% कर्ज़ के जाल में",
       "btcSavingsLabel": "BTC बचत हिस्सेदारी",
       "btcCheckoutDelta": "{pct}% रोज़मर्रा चेकआउट",

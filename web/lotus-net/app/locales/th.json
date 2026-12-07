@@ -2466,10 +2466,10 @@
       "grassrootsWave": "คลื่นการขุดและแจกจ่ายระดับรากหญ้า"
     },
     "kpis": {
-      "xpiCheckoutLabel": "สัดส่วนการจ่ายด้วย XPI",
+      "xpiCheckoutLabel": "การใช้จ่ายประจำวัน (XPI)",
       "tippedDelta": "ถึงจุดเปลี่ยนในเดือนที่ {month}",
-      "notTippedDelta": "ต่ำกว่าเกณฑ์จุดเปลี่ยน 25%",
-      "usdCheckoutLabel": "สัดส่วนการจ่ายด้วย USD",
+      "notTippedDelta": "ยังไม่ถึงจุดเปลี่ยน",
+      "usdCheckoutLabel": "การใช้จ่ายประจำวัน (USD)",
       "debtTrappedDelta": "ติดกับดักหนี้ {pct}%",
       "btcSavingsLabel": "สัดส่วนการออมด้วย BTC",
       "btcCheckoutDelta": "ใช้จ่ายประจำวัน {pct}%",

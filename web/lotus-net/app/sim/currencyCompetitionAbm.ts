@@ -688,10 +688,14 @@ export function runCurrencyCompSim(
       let exposeProb = 0;
 
       if (params.seedMiningGifting <= 10) {
+        // Even with minimal outreach, fundamentalists still discover XPI organically online
+        // from its monetary prospects, forming a small niche (~1–5%) even if it never tips.
+        const fundamentalistDiscovery = a.beliefType === 'fundamentalist' ? 0.012 : 0;
         exposeProb =
-          (isSeedCluster ? 0.0025 : 0.0003) * (params.seedMiningGifting / 10) +
-          peerXpiFrac * 0.06 +
-          gXpi * 0.03;
+          fundamentalistDiscovery +
+          (isSeedCluster ? 0.004 : 0.0005) * (params.seedMiningGifting / 10) +
+          peerXpiFrac * 0.08 +
+          gXpi * 0.04;
       } else {
         const seedClusterBoost = isSeedCluster ? 0.065 * seedNorm : 0.006 * seedNorm;
         const wordOfMouth = peerXpiFrac * (0.34 + 0.18 * seedNorm);
@@ -767,8 +771,12 @@ export function runCurrencyCompSim(
         // - Price-Watchers respond strongly to trailing 6-month XPI purchasing power appreciation.
         // - Social Conformists respond sharply once direct peer XPI share crosses their Granovetter threshold.
         let beliefBoost = 0;
+        let coldStartMult = 1;
         if (a.beliefType === 'fundamentalist') {
-          beliefBoost = 0.45 + 0.35 * inf + 0.25 * ctrl;
+          // Fundamentalists value sound work-backed money on its own merits & long-term prospect
+          // even before mainstream adoption or price surges, forming an honest niche floor (~2–6%).
+          beliefBoost = 0.88 + 0.55 * a.techOpenness + 0.35 * inf + 0.25 * ctrl;
+          coldStartMult = 0.65;
         } else if (a.beliefType === 'price_watcher') {
           beliefBoost = clamp(trailing6mXpiMomentum * 3.8, -0.35, 1.15) + 0.2 * extGrowth;
         } else {
@@ -778,7 +786,7 @@ export function runCurrencyCompSim(
         }
 
         const coldStartPenalty =
-          (0.48 + 0.24 * stubborn) * (1 - smoothstep(0.0, 0.24, effXpi));
+          coldStartMult * (0.48 + 0.24 * stubborn) * (1 - smoothstep(0.0, 0.24, effXpi));
         const pressure = clamp(inf * 0.65 + ctrl * 0.45 + seedNorm * 0.4 + extGrowth * 0.25, 0, 1.45);
         const thiersBoost = 0.5 * smoothstep(0.1, 0.42, effXpi) * pressure;
         const grassrootsOnboarding =

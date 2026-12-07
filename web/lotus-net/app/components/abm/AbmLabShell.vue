@@ -307,6 +307,7 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
 }
 
 .abm-shell__month {
+  align-self: center !important;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
 }
@@ -364,9 +365,21 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
 
 .abm-shell__kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--lotus-space-3, 0.75rem);
   min-width: 0;
+}
+
+@media (min-width: 82rem) {
+  .abm-shell__kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 30rem) {
+  .abm-shell__kpis {
+    grid-template-columns: 1fr;
+  }
 }
 
 .abm-shell__kpi {
@@ -428,6 +441,9 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
 
 .abm-shell__kpi-delta {
   margin-top: 0.1rem;
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
 }

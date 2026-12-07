@@ -2466,10 +2466,10 @@
       "grassrootsWave": "Grassroots-Mining- & Schenkungswelle"
     },
     "kpis": {
-      "xpiCheckoutLabel": "XPI-Kassenanteil",
+      "xpiCheckoutLabel": "Alltagsausgaben (XPI)",
       "tippedDelta": "Gekippt in Monat {month}",
-      "notTippedDelta": "Unterhalb der 25-%-Kippschwelle",
-      "usdCheckoutLabel": "USD-Kassenanteil",
+      "notTippedDelta": "Noch nicht gekippt",
+      "usdCheckoutLabel": "Alltagsausgaben (USD)",
       "debtTrappedDelta": "{pct} % in der Schuldenfalle",
       "btcSavingsLabel": "BTC-Sparanteil",
       "btcCheckoutDelta": "{pct} % im Alltags-Checkout",

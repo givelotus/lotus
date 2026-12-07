@@ -2466,10 +2466,10 @@
       "grassrootsWave": "풀뿌리 채굴 및 선물 물결"
     },
     "kpis": {
-      "xpiCheckoutLabel": "XPI 일상 결제 점유율",
+      "xpiCheckoutLabel": "일상 결제 비중 (XPI)",
       "tippedDelta": "{month}개월 차에 임계점 돌파",
-      "notTippedDelta": "25% 전환 임계점 미만",
-      "usdCheckoutLabel": "USD 일상 결제 점유율",
+      "notTippedDelta": "전환점 미달",
+      "usdCheckoutLabel": "일상 결제 비중 (USD)",
       "debtTrappedDelta": "{pct}% 부채 함정",
       "btcSavingsLabel": "BTC 저축 점유율",
       "btcCheckoutDelta": "일상 결제 {pct}%",

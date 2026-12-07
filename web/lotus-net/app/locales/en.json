@@ -2466,10 +2466,10 @@
       "grassrootsWave": "Grassroots Mining & Gifting Wave"
     },
     "kpis": {
-      "xpiCheckoutLabel": "XPI Checkout Share",
+      "xpiCheckoutLabel": "Everyday Spending (XPI)",
       "tippedDelta": "Tipped in Month {month}",
-      "notTippedDelta": "Below 25% tipping threshold",
-      "usdCheckoutLabel": "USD Checkout Share",
+      "notTippedDelta": "Not yet tipped",
+      "usdCheckoutLabel": "Everyday Spending (USD)",
       "debtTrappedDelta": "{pct}% debt-trapped",
       "btcSavingsLabel": "BTC Savings Share",
       "btcCheckoutDelta": "{pct}% everyday checkout",

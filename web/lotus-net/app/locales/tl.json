@@ -2466,10 +2466,10 @@
       "grassrootsWave": "Alon ng Pagmimina at Pamimigay sa Komunidad"
     },
     "kpis": {
-      "xpiCheckoutLabel": "Bahagi ng XPI sa Pagbabayad",
+      "xpiCheckoutLabel": "Araw-araw na gastos (XPI)",
       "tippedDelta": "Bumaling noong Buwan {month}",
-      "notTippedDelta": "Mas mababa sa 25% na hangganan ng pagbaling",
-      "usdCheckoutLabel": "Bahagi ng USD sa Pagbabayad",
+      "notTippedDelta": "Hindi pa nagbago",
+      "usdCheckoutLabel": "Araw-araw na gastos (USD)",
       "debtTrappedDelta": "{pct}% nakakulong sa utang",
       "btcSavingsLabel": "Bahagi ng BTC sa Pag-iimpok",
       "btcCheckoutDelta": "{pct}% pang-araw-araw na pagbabayad",

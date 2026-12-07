@@ -2466,10 +2466,10 @@
       "grassrootsWave": "Gelombang Penambangan & Pemberian Akar Rumput"
     },
     "kpis": {
-      "xpiCheckoutLabel": "Pangsa Pembayaran XPI",
+      "xpiCheckoutLabel": "Belanja harian (XPI)",
       "tippedDelta": "Berbalik pada Bulan {month}",
-      "notTippedDelta": "Di bawah ambang balik 25%",
-      "usdCheckoutLabel": "Pangsa Pembayaran USD",
+      "notTippedDelta": "Belum berbalik",
+      "usdCheckoutLabel": "Belanja harian (USD)",
       "debtTrappedDelta": "{pct}% terjebak utang",
       "btcSavingsLabel": "Pangsa Tabungan BTC",
       "btcCheckoutDelta": "{pct}% pembayaran harian",
