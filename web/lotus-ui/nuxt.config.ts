@@ -1,9 +1,8 @@
 import { fileURLToPath } from "node:url";
-import { defineNuxtConfig } from "nuxt/config";
 
 const currentDir = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
-export default defineNuxtConfig({
+export default {
   css: [currentDir("./tokens.css")],
   components: [
     {
@@ -14,4 +13,4 @@ export default defineNuxtConfig({
   build: {
     transpile: ["reka-ui"],
   },
-});
+};
