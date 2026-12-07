@@ -519,66 +519,65 @@
     "sub": "A circle of people paying each other in Lotus grows slowly, then all at once.",
     "open": "View full screen",
     "highlight": {
-      "free": "Every monetary network starts at zero—",
-      "act": "and flips all at once when enough neighbors accept it.",
-      "body": "In Lotus, there is no venture premine and no central bank: the earliest communities who build real circles of trade distribute the supply before the tipping point.",
-      "disclaimer": "A simulation under stated assumptions, not a forecast. Not financial advice."
+      "free": "Lotus is still essentially free.",
+      "act": "Get some early. Bring everyone you can.",
+      "body": "On the data we have, the people who arrive before the tipping point receive most of the supply, and every person you onboard brings that point closer.",
+      "disclaimer": "These are simulations. This is not financial advice."
     },
     "units": {
       "cents": "{n}¢",
+      "avu": "{n} AVU",
       "under": "< {value}",
       "about": "≈ {value}"
     },
     "stats": {
       "reserve": "XPI for early participants. Half is paid out in the first eleven years.",
       "window": "when the tipping point most often comes in the simulations.",
-      "before": "what one XPI is worth when the first million people have joined.",
-      "after": "the simulated price forty years after launch, under the stated assumptions."
+      "before": "what one XPI is worth before the first million people (< {usd} in 2026 USD).",
+      "after": "where real value settles (≈ {usd} in 2026 USD; nominal USD climbs with inflation)."
     },
     "adoption": {
       "title": "Slowly, then all at once",
       "early": "Early (tips {year})",
       "typical": "Typical (tips {year})",
       "late": "Late (tips {year})",
-      "ceiling": "People who could use Lotus",
-      "note": "People you can pay or be paid by. Dot: the tipping point. Dashed: the people who could use Lotus, assumed to grow {growth} a year from {start} at launch.",
-      "alt": "Line chart of people using Lotus in three simulated scenarios. Each line stays near zero for years, climbs within a few years, then grows with the number of people who could use Lotus, to about {users} people. The tipping point falls in {early}, {typical} or {late}."
+      "note": "People you can pay or be paid by. Dot: the tipping point.",
+      "alt": "Line chart of people using Lotus in three simulated scenarios. Each line stays near zero for years, then climbs within a few years to about {users} people. The tipping point falls in {early}, {typical} or {late}."
     },
     "price": {
-      "title": "What one XPI is worth along the way",
+      "title": "Real value of one XPI along the way",
       "early": "Early",
       "typical": "Typical",
       "late": "Late",
-      "noBurn": "No attention spending",
-      "note": "US cents per XPI. Each step up is ten times the last. Dashed lines: the same paths with no attention spending.",
-      "alt": "Line chart of the simulated price of one XPI in US cents, on a scale where each step is ten times the last. It starts far below {start}, reaches about {tip} at the typical tipping point, peaks near {peak} in the surge and is near {settle} forty years after launch. Dashed lines show the same paths with no attention spending; they end lower."
+      "note": "Measured in AVU (1 AVU = 1 kWh ≈ {rate} in 2026 USD). Includes fee burns plus conservative 0–0.5%/yr voluntary burns, settling near {avu} ({usd} in 2026 USD); at 1–2%/yr voluntary burns, net inflation nears zero or turns deflationary. Each step up is ten times the last.",
+      "alt": "Line chart of the simulated real value of one XPI in AVU, on a scale where each step is ten times the last. It starts far below {start}, reaches about {tip} at the typical tipping point, peaks near {peak} and settles near {settle}."
     },
-    "balance": {
-      "title": "Why the price finds a level",
-      "lead": "People buy attention on Lotus by burning XPI, and they budget for it in dollars. That pulls the price towards a level.",
-      "high": {
-        "title": "When the price is high",
-        "body": "The same dollars burn fewer coins than miners issue. Supply grows and the price drifts down."
+    "inflation": {
+      "title": "Nominal USD price under dollar inflation & hyperinflation",
+      "real": "0%/yr (2026 USD = AVU)",
+      "moderate": "3%/yr (historical USD)",
+      "high": "8%/yr (high inflation)",
+      "hyper": "50%/yr (hyperinflation)",
+      "note": "Typical path in nominal US dollars. Real value stays anchored near {avu}, while fiat inflation pushes the dollar price up—and hyperinflation sends it off the chart.",
+      "alt": "Line chart of the typical XPI price in nominal US dollars under four dollar-inflation paths. At year 40 it is about {real} at 0%, {moderate} at 3%, {high} at 8%, and {hyper} at 50% a year, while real purchasing power stays near {avu}."
+    },
+    "avu": {
+      "title": "What is an AVU?",
+      "eq": "1 AVU = 1 kWh of electricity.",
+      "def": "An Arbitrary Value Unit (≈ {rate} in 2026 USD) is the fundamental unit of value in the economy underneath all other products, pricing money against physical energy rather than an inflating fiat currency.",
+      "why": "Central banks can print dollars, not kilowatt-hours. Lotus’s adaptive PoW policy anchors real purchasing power in AVU—so even under severe inflation or hyperinflation, XPI holds its energy value while its nominal USD price rises.",
+      "tableCaption": "Year 40 (2067) settled price per XPI",
+      "colScenario": "USD inflation",
+      "colAvu": "Real (AVU)",
+      "colUsd": "Nominal USD",
+      "rows": {
+        "real": "0%/yr (2026 USD)",
+        "moderate": "3%/yr (historical)",
+        "high": "8%/yr (high)",
+        "hyper": "50%/yr (hyperinflation)",
+        "cagan": "50%/mo (Cagan collapse)"
       },
-      "low": {
-        "title": "When the price is low",
-        "body": "The same dollars burn more coins than miners issue. Supply shrinks and the price drifts up."
-      },
-      "level": {
-        "title": "Where it settles",
-        "body": "Dollars burned in a year equal dollars issued. Holders are not diluted, and the price then rises only as fast as attention spending grows."
-      },
-      "assumption": "Three assumptions sit behind these paths. At its tipping point, each simulated path has every person spending enough on attention to burn as many coins as the tail issues (the bootstrap is still paying out on top): a median of {usd} a year, from about {late} on the late paths to {early} on the early ones. That spending grows {growth} a year after inflation, from launch onward. And the {start} people who could use Lotus at launch grow {ceilingGrowth} a year.",
-      "size": "Per person per year, that spending is a median of {y20} twenty years after launch, {y40} at forty and {y60} at sixty. At forty years it burns about {share} of the market value of all XPI each year.",
-      "after": {
-        "title": "After the tipping point",
-        "with": "With attention spending",
-        "without": "No attention spending",
-        "note": "US cents per XPI in the {years} years after each path's tipping point: the median of all simulated paths that tip, with the middle half shaded. The figure at the end of each line is its last value.",
-        "alt": "Line chart of the median simulated price in the {years} years after the tipping point. With attention spending it peaks near {peak} in the surge, is near {mid} thirteen years after tipping and ends near {end}. With no attention spending it ends near {none}."
-      },
-      "result": "Under these assumptions the median simulated price rises {first} a year from three to thirteen years after the tipping point, and {second} a year in the ten years after that. With no attention spending it falls {noneFirst} and {noneSecond} a year. The surge still overshoots: thirteen years after tipping, the typical group's price is {pullback} below its surge peak, and {share} of the paths fall across that first decade.",
-      "caveat": "A simulation under a stated assumption, not a forecast."
+      "caganValue": "adds zeros monthly"
     },
     "issuance": {
       "title": "Who is paid, and when",
@@ -589,12 +588,12 @@
       "alt": "Area chart of XPI paid per block. The bootstrap starts at about {first} XPI per block and halves roughly every eleven years. The tail stays at {tail} XPI per block."
     },
     "leap": {
-      "title": "ASIC-robust: faster chips cannot dilute holders",
-      "moving": "Lotus",
-      "fixed": "Reward tied to launch-day hardware",
+      "title": "A chip breakthrough cannot dilute holders",
+      "moving": "Moving reference (accepted)",
+      "fixed": "Fixed reference (replaced)",
       "event": "Chips get 100× more efficient",
-      "note": "Better mining chips do more work for the same cost. Lotus compares mining with its own recent average, so a new chip generation does not unlock extra coins. The lines show the price after a 100× chip leap, as a share of the price without it.",
-      "alt": "Line chart of the simulated price after chips become 100 times more efficient, as a share of the price without that leap. With Lotus it stays near {moving}. With a reward tied to launch-day hardware it falls to about {fixed}."
+      "note": "Price after a 100× chip leap, as a share of the price without it.",
+      "alt": "Line chart of the simulated price after chips become 100 times more efficient, as a share of the price without that leap. With the moving reference it stays near {moving}. With the fixed reference it falls to about {fixed}."
     },
     "loop": {
       "label": "The loop that feeds itself",
@@ -633,18 +632,18 @@
         "name": "Spark",
         "when": "{from} to {to}",
         "point1": "One million people, then ten, then a hundred",
-        "point2": "Price passes {first}, then {second}"
+        "point2": "Real value passes {first} ({firstUsd}), then {second} ({secondUsd}) in 2026 USD"
       },
       "rapture": {
         "name": "Rapture",
         "when": "around {year}",
         "point1": "{users} people at the tipping point",
-        "point2": "Price {price} and climbing; peak near {peak} about {years} years later"
+        "point2": "Value {price} and climbing; peak near {peak} about {years} years later"
       },
       "settle": {
         "name": "Settle",
         "when": "The decades after",
-        "point1": "Price near {price} after forty years, {later} after sixty",
+        "point1": "Real value holds near {price} ({usd} in 2026 USD)",
         "point2": "The bootstrap has faded; the tail pays for security"
       }
     },

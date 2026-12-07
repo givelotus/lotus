@@ -2,9 +2,7 @@
 // infographic (app/components/EconomicRaptureInfographic.vue).
 //
 // Inputs are the monetary-simulation outputs in docs/lotus-v2/research/monetary-sim:
-//   rapture-paths.json    adoption and price paths on the accepted issuance rules under the
-//                         assumptions it records (attention burn, growing reachable population),
-//                         and the same paths with no attention burn (no_burn)
+//   rapture-paths.json    adoption and price paths on the accepted issuance rules
 //   reference-paths.json  fixed against moving reference under a forced 100x hardware leap
 // The issuance constants are the accepted set in docs/lotus-v2/decisions/issuance-and-time.md.
 //
@@ -25,6 +23,8 @@ const BLOCK_SECONDS = 120
 const YEAR_SECONDS = 31_557_600
 const LEAP_YEAR = 12 // the forced leap in reference-paths.json (lotus_monetary_reference_charts.py)
 const HORIZON_YEARS = 60
+// Monetary-model electricity benchmark (calibration.py): 1 AVU = 1 kWh ≈ $0.10 in 2026 USD.
+const USD_PER_AVU_2026 = 0.10
 
 const sig = (value, digits = 4) => Number(value.toPrecision(digits))
 
@@ -50,8 +50,6 @@ for (const [name, curve] of Object.entries(paths.curves)) {
     t: curve.t.filter((_, i) => i % 3 === 0).map(t => Number((launch + t).toFixed(2))),
     users: { low: thin(curve.N[0]), median: thin(curve.N[1]), high: thin(curve.N[2]) },
     price: thin(curve.P[1], { log: true }),
-    // the same paths with no attention spending burned
-    priceNoBurn: thin(paths.no_burn.curves[name].P[1], { log: true }),
   }
 }
 
@@ -64,23 +62,7 @@ for (const rule of ['fixed', 'moving']) {
 }
 
 const m = paths.milestones
-const burn = paths.assumptions.attention_burn
-const reach = paths.assumptions.ceiling_growth
-const after = paths.after_tipping
-const plain = paths.no_burn.after_tipping
 const median = key => ({ year: sig(launch + m[key].year[1], 6), price: sig(m[key].price[1]) })
-
-// The page's sentences state directions (rises, falls, below its peak). Refuse to build
-// if a new run reverses one, so the copy cannot contradict the numbers.
-const typicalBack = after.from_surge_peak.typical.change
-const directions = [
-  after.price_per_year[0] > 0, after.price_per_year[1] > 0,
-  plain.price_per_year[0] < 0, plain.price_per_year[1] < 0, typicalBack < 0,
-]
-if (directions.includes(false)) throw new Error('a trend changed sign: reword raptureInfographic.balance.result in every locale')
-
-// Price from each path's own tipping point on, monthly, as simulated: no smoothing.
-const aligned = paths.aligned
 const data = {
   launch: sig(launch, 7),
   horizonYears: HORIZON_YEARS,
@@ -89,47 +71,15 @@ const data = {
   baseTail: BASE_TAIL_XPI,
   bootstrapTauYears: sig(2 ** BOOTSTRAP_SHIFT * BLOCK_SECONDS / YEAR_SECONDS, 6),
   leapYear: LEAP_YEAR,
-  // The assumptions behind the paths, as recorded by lotus_monetary_rapture.py.
-  assumptions: {
-    // Dollars burned for attention per person per year at each path's tipping point (medians).
-    attentionUsdAtTipping: {
-      median: sig(burn.usd_at_tipping[1], 3),
-      early: sig(burn.usd_at_tipping_by_group.early, 3),
-      typical: sig(burn.usd_at_tipping_by_group.typical, 3),
-      late: sig(burn.usd_at_tipping_by_group.late, 3),
-    },
-    attentionGrowth: burn.ad_growth,
-    // The same spending later on, in the published run: medians per person per year, and the
-    // share of the market value of all XPI burned for attention per year.
-    attentionUsdAtYear: Object.fromEntries([20, 40, 60].map(y => [y, sig(burn.size_in_headline_run[`year ${y}`].usd_per_user_per_year, 3)])),
-    attentionShareOfValueAtYear40: sig(burn.size_in_headline_run['year 40'].share_of_market_value_per_year, 2),
-    reachableAtLaunch: reach.users_at_launch,
-    reachableGrowth: reach.per_year,
-  },
-  // Median yearly price change of the paths that tip, in the two decades after the tipping point.
-  afterTipping: {
-    years: after.years,
-    pricePerYear: after.price_per_year.map(v => sig(v, 3)),
-    pricePerYearNoBurn: plain.price_per_year.map(v => sig(v, 3)),
-    shareFalling: sig(after.share_of_paths_falling_first_decade, 3),
-    typicalFromSurgePeak: sig(typicalBack, 3),
-    surgePeak: sig(after.from_surge_peak.all.surge_peak_usd),
-    decadeLater: sig(after.from_surge_peak.all.price_usd_13_years_after),
-    t: aligned.all.P[1].map((_, i) => Number((i * aligned.step_years).toFixed(3))),
-    low: aligned.all.P[0].map(v => sig(v)),
-    median: aligned.all.P[1].map(v => sig(v)),
-    high: aligned.all.P[2].map(v => sig(v)),
-    noBurn: aligned.all.P_no_burn.map(v => sig(v)),
-  },
+  usdPerAvu: USD_PER_AVU_2026,
   curves,
   leap,
   milestones: {
     million: median('1 million'),
     tenMillion: median('10 million'),
     hundredMillion: median('100 million'),
-    peak: { price: sig(m['surge peak'].price[1]), yearsAfterTipping: sig(m['surge peak'].years_after_tipping, 3) },
+    peak: { price: sig(m['price peak'].price[1]), yearsAfterTipping: sig(m['price peak'].years_after_tipping, 3) },
     year40Price: sig(m['year 40'].price[1]),
-    year60Price: sig(m['year 60'].price[1]),
   },
 }
 

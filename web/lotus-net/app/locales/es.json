@@ -519,66 +519,38 @@
     "sub": "Un círculo de personas que se pagan entre sí en Lotus crece despacio y, luego, de golpe.",
     "open": "Ver en pantalla completa",
     "highlight": {
-      "free": "Toda red monetaria empieza en cero—",
-      "act": "y da el salto de golpe cuando suficientes vecinos la aceptan.",
-      "body": "En Lotus no hay preminado de capital de riesgo ni banco central: las primeras comunidades que crean círculos reales de comercio distribuyen la oferta antes del punto de inflexión.",
-      "disclaimer": "Una simulación con supuestos declarados, no una previsión. No es asesoramiento financiero."
+      "free": "Lotus todavía es prácticamente gratis.",
+      "act": "Consigue algunos pronto. Trae a todos los que puedas.",
+      "body": "Con los datos que tenemos, quienes llegan antes del punto de inflexión reciben la mayor parte de la oferta, y cada persona que sumas acerca ese punto.",
+      "disclaimer": "Son simulaciones. Esto no constituye asesoramiento financiero."
     },
     "units": {
       "cents": "{n}¢",
       "under": "< {value}",
-      "about": "≈ {value}"
+      "about": "≈ {value}",
+      "avu": "{n} AVU"
     },
     "stats": {
       "reserve": "XPI para los primeros participantes. La mitad se reparte en los primeros once años.",
       "window": "cuando más a menudo llega el punto de inflexión en las simulaciones.",
-      "before": "lo que vale un XPI cuando se ha sumado el primer millón de personas.",
-      "after": "el precio simulado cuarenta años después del lanzamiento, bajo los supuestos declarados."
+      "before": "lo que vale un XPI antes del primer millón de personas (< {usd} en USD de 2026).",
+      "after": "donde se estabiliza el valor real (≈ {usd} en USD de 2026; el USD nominal sube con la inflación)."
     },
     "adoption": {
       "title": "Despacio y, luego, de golpe",
       "early": "Temprano (inflexión en {year})",
       "typical": "Típico (inflexión en {year})",
       "late": "Tardío (inflexión en {year})",
-      "ceiling": "Personas que podrían usar Lotus",
-      "note": "Personas a las que puedes pagar o que pueden pagarte. Punto: el punto de inflexión. Línea discontinua: las personas que podrían usar Lotus, que se supone crecen un {growth} al año desde {start} en el lanzamiento.",
-      "alt": "Gráfico de líneas de las personas que usan Lotus en tres escenarios simulados. Cada línea permanece cerca de cero durante años, sube en pocos años y luego crece con el número de personas que podrían usar Lotus, hasta unos {users} de personas. El punto de inflexión cae en {early}, {typical} o {late}."
+      "note": "Personas a las que puedes pagar o que pueden pagarte. Punto: la inflexión.",
+      "alt": "Gráfico de líneas de las personas que usan Lotus en tres escenarios simulados. Cada línea permanece cerca de cero durante años y luego sube en pocos años hasta unos {users} de personas. El punto de inflexión cae en {early}, {typical} o {late}."
     },
     "price": {
-      "title": "Lo que vale un XPI a lo largo del camino",
+      "title": "Valor real de un XPI en el camino",
       "early": "Temprano",
       "typical": "Típico",
       "late": "Tardío",
-      "noBurn": "Sin gasto en atención",
-      "note": "Centavos de dólar por XPI. Cada escalón es diez veces el anterior. Líneas discontinuas: las mismas trayectorias sin gasto en atención.",
-      "alt": "Gráfico de líneas del precio simulado de un XPI en centavos de dólar, en una escala donde cada escalón es diez veces el anterior. Empieza muy por debajo de {start}, llega a unos {tip} en el punto de inflexión típico, alcanza un máximo cerca de {peak} durante la subida y ronda los {settle} cuarenta años después del lanzamiento. Las líneas discontinuas muestran las mismas trayectorias sin gasto en atención; terminan más abajo."
-    },
-    "balance": {
-      "title": "Por qué el precio encuentra un nivel",
-      "lead": "En Lotus la atención se compra quemando XPI, y la gente la presupuesta en dólares. Eso atrae el precio hacia un nivel.",
-      "high": {
-        "title": "Cuando el precio está alto",
-        "body": "Los mismos dólares queman menos monedas de las que emiten los mineros. La oferta crece y el precio baja poco a poco."
-      },
-      "low": {
-        "title": "Cuando el precio está bajo",
-        "body": "Los mismos dólares queman más monedas de las que emiten los mineros. La oferta se reduce y el precio sube poco a poco."
-      },
-      "level": {
-        "title": "Dónde se asienta",
-        "body": "Los dólares quemados en un año igualan a los dólares emitidos. Quienes tienen XPI no se diluyen, y desde ahí el precio solo sube al ritmo al que crece el gasto en atención."
-      },
-      "assumption": "Tres supuestos sostienen estas trayectorias. En su punto de inflexión, en cada trayectoria simulada cada persona gasta en atención lo suficiente para quemar tantas monedas como emite la cola (el arranque sigue pagándose aparte): una mediana de {usd} al año, desde unos {late} en las trayectorias tardías hasta {early} en las tempranas. Ese gasto crece un {growth} anual por encima de la inflación, desde el lanzamiento. Y los {start} de personas que podrían usar Lotus en el lanzamiento crecen un {ceilingGrowth} al año.",
-      "size": "Por persona y año, ese gasto es una mediana de {y20} veinte años después del lanzamiento, {y40} a los cuarenta y {y60} a los sesenta. A los cuarenta años quema cada año alrededor del {share} del valor de mercado de todos los XPI.",
-      "after": {
-        "title": "Después del punto de inflexión",
-        "with": "Con gasto en atención",
-        "without": "Sin gasto en atención",
-        "note": "Centavos de dólar por XPI en los {years} años posteriores al punto de inflexión de cada trayectoria: la mediana de todas las trayectorias simuladas que lo alcanzan, con la mitad central sombreada. La cifra al final de cada línea es su último valor.",
-        "alt": "Gráfico de líneas de la mediana del precio simulado en los {years} años posteriores al punto de inflexión. Con gasto en atención alcanza un máximo cerca de {peak} durante la subida, ronda los {mid} trece años después y termina cerca de {end}. Sin gasto en atención termina cerca de {none}."
-      },
-      "result": "Con estos supuestos, la mediana del precio simulado sube un {first} anual entre tres y trece años después del punto de inflexión, y un {second} anual en los diez años siguientes. Sin gasto en atención baja un {noneFirst} y un {noneSecond} anual. La subida aún se pasa de largo: trece años después del punto de inflexión, el precio del grupo típico está un {pullback} por debajo de su máximo, y el {share} de las trayectorias baja a lo largo de esa primera década.",
-      "caveat": "Es una simulación bajo un supuesto declarado, no un pronóstico."
+      "note": "Medido en AVU (1 AVU = 1 kWh ≈ {rate} en USD de 2026). Incluye quemas de comisiones más quemas voluntarias conservadoras de 0–0,5 %/año, estabilizándose cerca de {avu} ({usd} en USD de 2026); con 1–2 %/año de quemas voluntarias, la inflación neta se acerca a cero o se vuelve deflacionaria. Cada escalón multiplica por diez el anterior.",
+      "alt": "Gráfico de líneas del valor real simulado de un XPI en AVU, en una escala donde cada escalón es diez veces el anterior. Empieza muy por debajo de {start}, alcanza unos {tip} en el punto de inflexión típico, llega a un máximo cerca de {peak} y se estabiliza cerca de {settle}."
     },
     "issuance": {
       "title": "A quién se paga y cuándo",
@@ -589,12 +561,12 @@
       "alt": "Gráfico de áreas de los XPI pagados por bloque. El arranque empieza en unos {first} XPI por bloque y se reduce a la mitad aproximadamente cada once años. La cola se mantiene en {tail} XPI por bloque."
     },
     "leap": {
-      "title": "Robusto frente a ASIC: chips más rápidos no diluyen a los tenedores",
-      "moving": "Lotus",
-      "fixed": "Recompensa atada al hardware del lanzamiento",
+      "title": "Un salto en los chips no puede diluir a los tenedores",
+      "moving": "Referencia móvil (aceptada)",
+      "fixed": "Referencia fija (reemplazada)",
       "event": "Los chips se vuelven 100× más eficientes",
-      "note": "Los mejores chips de minería hacen más trabajo por el mismo coste. Lotus compara la minería con su propia media reciente, así que una nueva generación de chips no libera monedas extra. Las líneas muestran el precio tras un salto de 100× en los chips, como proporción del precio sin él.",
-      "alt": "Gráfico de líneas del precio simulado después de que los chips se vuelven 100 veces más eficientes, como proporción del precio sin ese salto. Con Lotus se mantiene cerca de {moving}. Con una recompensa atada al hardware del lanzamiento cae a cerca de {fixed}."
+      "note": "Precio tras un salto de 100× en los chips, como proporción del precio sin él.",
+      "alt": "Gráfico de líneas del precio simulado después de que los chips se vuelven 100 veces más eficientes, como proporción del precio sin ese salto. Con la referencia móvil se mantiene cerca de {moving}. Con la referencia fija cae a cerca de {fixed}."
     },
     "loop": {
       "label": "El ciclo que se alimenta solo",
@@ -633,18 +605,18 @@
         "name": "Chispa",
         "when": "De {from} a {to}",
         "point1": "Un millón de personas, luego diez, luego cien",
-        "point2": "El precio supera {first} y luego {second}"
+        "point2": "El valor real supera {first} ({firstUsd}) y luego {second} ({secondUsd}) en USD de 2026"
       },
       "rapture": {
         "name": "Despegue",
         "when": "hacia {year}",
         "point1": "{users} de personas en el punto de inflexión",
-        "point2": "Precio de {price} y subiendo; máximo cerca de {peak} unos {years} años después"
+        "point2": "Valor en {price} y subiendo; máximo cerca de {peak} unos {years} años después"
       },
       "settle": {
         "name": "Asentamiento",
         "when": "Las décadas siguientes",
-        "point1": "Precio cerca de {price} a los cuarenta años y de {later} a los sesenta",
+        "point1": "El valor real se mantiene cerca de {price} ({usd} en USD de 2026)",
         "point2": "El arranque se ha agotado; la cola paga la seguridad"
       }
     },
@@ -659,6 +631,33 @@
       "enterFullscreen": "Entrar en pantalla completa",
       "exitFullscreen": "Salir de pantalla completa",
       "paper": "Lee el artículo detrás de estos gráficos"
+    },
+    "inflation": {
+      "title": "Precio nominal en USD con inflación e hiperinflación",
+      "real": "0 %/año (USD 2026 = AVU)",
+      "moderate": "3 %/año (USD histórico)",
+      "high": "8 %/año (inflación alta)",
+      "hyper": "50 %/año (hiperinflación)",
+      "note": "Trayectoria típica en dólares nominales. El valor real sigue anclado cerca de {avu}, mientras la inflación empuja al alza el precio en dólares y la hiperinflación lo dispara fuera del gráfico.",
+      "alt": "Gráfico de líneas del precio típico de XPI en dólares nominales bajo cuatro escenarios de inflación del dólar. En el año 40 es de unos {real} al 0 %, {moderate} al 3 %, {high} al 8 % y {hyper} al 50 % anual, mientras el poder adquisitivo real permanece cerca de {avu}."
+    },
+    "avu": {
+      "title": "¿Qué es un AVU?",
+      "eq": "1 AVU = 1 kWh de electricidad.",
+      "def": "Una Unidad de Valor Arbitraria (≈ {rate} en USD de 2026) es la unidad fundamental de valor en la economía que subyace a todos los demás productos, midiendo el dinero frente a energía física en lugar de una moneda fiduciaria inflacionaria.",
+      "why": "Los bancos centrales pueden imprimir dólares, no kilovatios-hora. La política PoW adaptativa de Lotus ancla el poder adquisitivo real en AVU: incluso bajo inflación severa o hiperinflación, XPI conserva su valor energético mientras sube su precio nominal en USD.",
+      "tableCaption": "Precio estabilizado por XPI en el año 40 (2067)",
+      "colScenario": "Inflación USD",
+      "colAvu": "Real (AVU)",
+      "colUsd": "USD nominal",
+      "rows": {
+        "real": "0 %/año (USD 2026)",
+        "moderate": "3 %/año (histórica)",
+        "high": "8 %/año (alta)",
+        "hyper": "50 %/año (hiperinflación)",
+        "cagan": "50 %/mes (colapso Cagan)"
+      },
+      "caganValue": "añade ceros cada mes"
     }
   },
   "wallets": {

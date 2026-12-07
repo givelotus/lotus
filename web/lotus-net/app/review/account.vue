@@ -3,6 +3,10 @@ import { useI18n } from 'vue-i18n'
 import { createSharedAccountClient, supportsPasskey } from './shared-account.mjs'
 import MemberAccountSecurity from './MemberAccountSecurity.vue'
 import LotusiaCard from './LotusiaCard.vue'
+import CitizenTierGallery from './CitizenTierGallery.vue'
+import CitizenProfileEditor from './CitizenProfileEditor.vue'
+import CitizenCardOrder from './CitizenCardOrder.vue'
+import { resolveTier, unlockedTiers } from './citizen-tiers.js'
 import MemberMeetupInbox from './MemberMeetupInbox.vue'
 import MemberMeetupEmail from './MemberMeetupEmail.vue'
 import MemberMining from './MemberMining.vue'
@@ -155,6 +159,51 @@ const patreon = ref(null)
 const patreonMessage = ref('')
 const patreonError = ref('')
 const cardRecognition = computed(() => patreon.value?.cardTitle || sponsorship.value?.title || '')
+const cardEntitledCents = computed(() => patreon.value?.patronStatus === 'active_patron' ? (patreon.value?.entitledCents || 0) : 0)
+const cardShowTitle = computed(() => {
+  if (patreon.value?.linked && patreon.value?.patronStatus === 'active_patron') return Boolean(patreon.value.showTitle)
+  if (sponsorship.value?.hasCustomer) return Boolean(sponsorship.value.showTitle)
+  return true
+})
+const activeMemberTier = computed(() => resolveTier({
+  recognition: cardRecognition.value,
+  entitledCents: cardEntitledCents.value,
+  showTitle: cardShowTitle.value,
+}))
+const unlockedEditions = computed(() => unlockedTiers(activeMemberTier.value.id))
+const preferredEdition = ref('')
+const citizenProfile = ref({
+  handle: '',
+  displayName: '',
+  city: '',
+  publicEnabled: false,
+  publicUrl: '',
+  avatarUrl: '',
+  backMode: 'standard',
+  cardTagline: '',
+  acceptsXpi: false,
+  showStamps: false,
+  stamps: [],
+})
+const cardQrUrl = computed(() => {
+  if (citizenProfile.value.publicEnabled && citizenProfile.value.handle) {
+    return `https://lotus.net/citizens/@${citizenProfile.value.handle}`
+  }
+  return 'https://lotus.net/citizens/'
+})
+const cardQrCaption = computed(() => {
+  if (citizenProfile.value.publicEnabled && citizenProfile.value.handle) {
+    return `@${citizenProfile.value.handle}`
+  }
+  return 'lotus.net/citizens'
+})
+const displayedEdition = computed(() => {
+  if (!cardShowTitle.value) return 'citizen'
+  if (preferredEdition.value && unlockedEditions.value.some(t => t.id === preferredEdition.value)) {
+    return preferredEdition.value
+  }
+  return activeMemberTier.value.id
+})
 
 async function loadPatreon() {
   try {
@@ -991,7 +1040,40 @@ async function changeSponsorRecognition(event) {
       <p v-if="!publicCitizens"><NuxtLink to="/review/account/#email-preferences" @click="focusAccountLink($event, '#email-preferences')">Manage email preferences</NuxtLink></p>
       </div>
       <div v-show="showPanel('membership')" id="membership" tabindex="-1">
-      <LotusiaCard :recognition="cardRecognition" />
+      <LotusiaCard
+        :recognition="cardRecognition"
+        :entitled-cents="cardEntitledCents"
+        :show-title="cardShowTitle"
+        :tier="displayedEdition"
+        :display-name="citizenProfile.displayName"
+        :city="citizenProfile.city"
+        :member-label="citizenProfile.handle ? `@${citizenProfile.handle}` : member.email"
+        :qr-url="cardQrUrl"
+        :qr-caption="cardQrCaption"
+        :avatar-url="citizenProfile.avatarUrl"
+        :back-mode="citizenProfile.backMode"
+        :card-tagline="citizenProfile.cardTagline"
+        :accepts-xpi="Boolean(citizenProfile.acceptsXpi)"
+        :stamps="citizenProfile.showStamps ? (citizenProfile.stamps || []) : []"
+        show-exports
+      />
+      <div v-if="unlockedEditions.length > 1 && cardShowTitle" class="edition-picker" role="group" aria-label="Choose unlocked card edition">
+        <span>Card finish:</span>
+        <button
+          v-for="ed in unlockedEditions"
+          :key="ed.id"
+          type="button"
+          class="edition-pill"
+          :class="{ active: displayedEdition === ed.id }"
+          @click="preferredEdition = ed.id"
+        >{{ ed.edition }}</button>
+      </div>
+      <CitizenProfileEditor :preferred-edition="displayedEdition" @updated="citizenProfile = $event" />
+      <CitizenCardOrder
+        :edition="displayedEdition"
+        :display-name="citizenProfile.displayName"
+        :card-city="citizenProfile.city"
+      />
       <section class="member-form" aria-labelledby="support-title">
         <div ref="sponsorSummary" class="sponsor-summary">
           <h2 id="support-title" ref="sponsorHeading" tabindex="-1">Help fund Lotus development</h2>
@@ -1069,6 +1151,7 @@ async function changeSponsorRecognition(event) {
             <a class="patreon-support-cta" href="https://www.patreon.com/c/lotusnet" target="_blank" rel="noopener noreferrer">Support Lotus on Patreon ↗</a>
           </p>
         </div>
+        <CitizenTierGallery :active-tier-id="activeMemberTier.id" :initial-tier="activeMemberTier.id === 'citizen' ? 'patron' : activeMemberTier.id" />
       </section>
       </div>
       <MemberMeetupInbox v-if="canUseMeetups" v-show="showPanel('overview')" :key="member.meetupSession ?? member.email" :session="member.meetupSession"
@@ -1199,6 +1282,7 @@ async function changeSponsorRecognition(event) {
       <button type="submit" :disabled="busy">{{ t('citizensAuth.emailLink') }}</button>
     </form>
     </div>
+    <CitizenTierGallery v-if="!member && !loading" initial-tier="benefactor" />
     <p v-if="!publicCitizens"><NuxtLink to="/community/">Visit the Lotus community</NuxtLink></p>
   </main>
 </template>
@@ -1632,6 +1716,32 @@ button.secondary-action { background: transparent; color: #54244e; }
 button.quiet-action { background: transparent; color: #54244e; border-color: transparent; padding-inline: .35rem; text-decoration: underline; }
 button:is(:disabled, [aria-disabled="true"]) { opacity: .6; }
 strong { overflow-wrap: anywhere; }
+.edition-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-block: 0.75rem 1.25rem;
+  font-size: 0.88rem;
+  color: #4b3e54;
+}
+.edition-pill {
+  min-height: 2.15rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid #d4c0dc;
+  border-radius: 999px;
+  background: #fff;
+  color: #362242;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.edition-pill.active {
+  background: var(--purple, #6b0080);
+  border-color: var(--purple, #6b0080);
+  color: #fff;
+}
 .patreon-support-box {
   display: grid;
   gap: .55rem;

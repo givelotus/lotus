@@ -66,6 +66,14 @@ const ALLOWED_NO_QUERY_ROUTES = new Set([
   'POST /api/member/patreon/connect',
   'POST /api/member/patreon/title',
   'POST /api/member/patreon/disconnect',
+
+  // Citizen link profile
+  'GET /api/member/profile',
+  'PUT /api/member/profile',
+
+  // Physical glossy card pack orders (tier-sponsored with cooldown)
+  'GET /api/member/card-orders',
+  'POST /api/member/card-orders',
 ])
 
 const SCOPE_HEADER_BY_ROUTE = new Map([
@@ -189,8 +197,28 @@ function getSetCookies(headers) {
   return single ? [single] : []
 }
 
+const CITIZEN_HANDLE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,22}[a-z0-9]$/
+const CITIZEN_PROFILE_PAGE_PATTERN = /^\/citizens\/@([a-z0-9][a-z0-9_-]{1,22}[a-z0-9])\/?$/i
+
 function matchAllowedRoute(url, method, env) {
   const route = `${method} ${url.pathname}`
+
+  if (route === 'GET /api/citizens/profile') {
+    const entries = Array.from(url.searchParams)
+    if (entries.length === 0 || entries.length > 2) return null
+    let hasHandle = false
+    let hasOg = false
+    for (const [k, v] of entries) {
+      if (k === 'handle' && !hasHandle && CITIZEN_HANDLE_PATTERN.test(v.toLowerCase())) {
+        hasHandle = true
+      } else if (k === 'og' && !hasOg && v === '1') {
+        hasOg = true
+      } else {
+        return null
+      }
+    }
+    return hasHandle ? { kind: 'browser', route } : null
+  }
 
   if (route === 'GET /api/auth/verify-email') {
     return { kind: 'browser', route }
@@ -340,6 +368,46 @@ function buildApiResponse(upstream, requestUrl, siteOrigin, matched) {
   return new Response(upstream.body, { status: upstream.status, headers })
 }
 
+export function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/[\r\n\0]/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+export function injectProfileOgTags(html, { title, description, url }) {
+  const safeTitle = escapeHtml(title)
+  const safeDescription = escapeHtml(description)
+  const safeUrl = escapeHtml(url)
+
+  let hasTitle = false
+  let out = html.replace(/<title\b[^>]*>[\s\S]*?<\/title>/i, () => {
+    hasTitle = true
+    return `<title>${safeTitle}</title>`
+  })
+
+  out = out.replace(
+    /<meta\s+(?:name=["']robots["']\s+content=["']noindex[^"']*["']|content=["']noindex[^"']*["']\s+name=["']robots["'])\s*\/?>/gi,
+    '',
+  )
+
+  const tags = [
+    ...(hasTitle ? [] : [`<title>${safeTitle}</title>`]),
+    '<meta property="og:type" content="profile">',
+    `<meta property="og:title" content="${safeTitle}">`,
+    `<meta property="og:description" content="${safeDescription}">`,
+    `<meta property="og:url" content="${safeUrl}">`,
+    '<meta name="twitter:card" content="summary">',
+    `<meta name="twitter:title" content="${safeTitle}">`,
+    `<meta name="twitter:description" content="${safeDescription}">`,
+  ].join('')
+
+  return out.replace(/<\/head>/i, () => `${tags}</head>`)
+}
+
 export function injectGuestAttribute(html) {
   return html.replace(/<html\b([^>]*)>/i, (tag, attrs) =>
     /\bdata-citizens-guest(?:\s*=|[\s>]|$)/i.test(attrs)
@@ -355,6 +423,89 @@ export function stripGuestAttribute(html) {
 }
 
 async function handleCitizensPage(request, env, url) {
+  const profileMatch = url.pathname.match(CITIZEN_PROFILE_PAGE_PATTERN)
+  if (profileMatch && (request.method === 'GET' || request.method === 'HEAD')) {
+    const profileUrl = new URL('/citizens/profile/', url.origin)
+    const asset = await env.ASSETS.fetch(new Request(profileUrl, request))
+
+    if (request.method === 'HEAD') {
+      const headers = new Headers(asset.headers)
+      headers.set('cache-control', 'no-store')
+      headers.delete('content-length')
+      headers.delete('etag')
+      return new Response(null, { status: asset.status, headers })
+    }
+
+    const siteOrigin = parseExactHttpsOrigin(env.LOTUS_SITE_ORIGIN ?? DEFAULT_SITE_ORIGIN)
+    const citizensOrigin = parseExactHttpsOrigin(env.LOTUS_CITIZENS_ORIGIN)
+    const edgeSecret = env.LOTUS_CITIZENS_EDGE_SECRET
+    const clientIp = request.headers.get('cf-connecting-ip')?.trim() ?? ''
+
+    if (
+      env.LOTUS_MEMBER_EDGE_ENABLED !== '1'
+      || !siteOrigin
+      || url.origin !== siteOrigin
+      || !citizensOrigin
+      || citizensOrigin === siteOrigin
+      || !EDGE_SECRET_PATTERN.test(edgeSecret ?? '')
+      || !isValidClientIp(clientIp)
+      || asset.status !== 200
+      || mediaType(asset.headers.get('content-type')) !== 'text/html'
+    ) {
+      return asset
+    }
+
+    const handle = profileMatch[1].toLowerCase()
+    const ogHeaders = new Headers({
+      [EDGE_SECRET_HEADER]: edgeSecret,
+      [CLIENT_IP_HEADER]: clientIp,
+      accept: 'application/json',
+    })
+    if (env.CF_ACCESS_CLIENT_ID && env.CF_ACCESS_CLIENT_SECRET) {
+      ogHeaders.set('CF-Access-Client-Id', env.CF_ACCESS_CLIENT_ID)
+      ogHeaders.set('CF-Access-Client-Secret', env.CF_ACCESS_CLIENT_SECRET)
+    }
+
+    const headers = new Headers(asset.headers)
+    headers.set('cache-control', 'no-store')
+    headers.delete('content-length')
+    headers.delete('etag')
+
+    try {
+      const ogUrl = new URL('/api/citizens/profile', citizensOrigin)
+      ogUrl.searchParams.set('handle', handle)
+      ogUrl.searchParams.set('og', '1')
+
+      const res = await fetch(ogUrl, {
+        method: 'GET',
+        headers: ogHeaders,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(1500),
+      })
+
+      if (res.ok && mediaType(res.headers.get('content-type')) === 'application/json') {
+        const data = await res.json()
+        if (data && typeof data === 'object') {
+          const displayName = typeof data.displayName === 'string' ? data.displayName.trim() : ''
+          const bio = typeof data.bio === 'string' ? data.bio.trim() : ''
+          const city = typeof data.city === 'string' ? data.city.trim() : ''
+          const canonicalHandle = typeof data.handle === 'string' && CITIZEN_HANDLE_PATTERN.test(data.handle.toLowerCase())
+            ? data.handle.toLowerCase()
+            : handle
+          const title = `${displayName || `@${canonicalHandle}`} · Lotusia Citizen`
+          const description = bio || (city ? `Lotusia Citizen in ${city}` : 'Lotusia Citizen card & links on lotus.net')
+          const canonicalUrl = `${siteOrigin}/citizens/@${canonicalHandle}`
+          const html = await asset.text()
+          const rewritten = injectProfileOgTags(html, { title, description, url: canonicalUrl })
+          return new Response(rewritten, { status: asset.status, headers })
+        }
+      }
+    } catch {
+      // Fail open cleanly to the static profile shell with cache-control: no-store.
+    }
+
+    return new Response(asset.body, { status: asset.status, headers })
+  }
   const asset = await env.ASSETS.fetch(request)
   if (env.LOTUS_MEMBER_EDGE_ENABLED !== '1') {
     return asset
