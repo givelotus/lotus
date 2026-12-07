@@ -2466,10 +2466,10 @@
       "grassrootsWave": "Onda de mineração de base e doações"
     },
     "kpis": {
-      "xpiCheckoutLabel": "Participação do XPI no caixa",
+      "xpiCheckoutLabel": "Gastos diários (XPI)",
       "tippedDelta": "Virou no Mês {month}",
-      "notTippedDelta": "Abaixo do limiar de virada de 25%",
-      "usdCheckoutLabel": "Participação do USD no caixa",
+      "notTippedDelta": "Ainda não virou",
+      "usdCheckoutLabel": "Gastos diários (USD)",
       "debtTrappedDelta": "{pct}% presos em dívida",
       "btcSavingsLabel": "Participação do BTC na poupança",
       "btcCheckoutDelta": "{pct}% no caixa cotidiano",

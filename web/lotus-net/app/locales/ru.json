@@ -2466,10 +2466,10 @@
       "grassrootsWave": "Волна низового майнинга и дарения"
     },
     "kpis": {
-      "xpiCheckoutLabel": "Доля XPI в оплатах",
+      "xpiCheckoutLabel": "Повседневные траты (XPI)",
       "tippedDelta": "Перелом на {month}-м месяце",
-      "notTippedDelta": "Ниже порога перелома в 25%",
-      "usdCheckoutLabel": "Доля USD в оплатах",
+      "notTippedDelta": "Порог не пройден",
+      "usdCheckoutLabel": "Повседневные траты (USD)",
       "debtTrappedDelta": "{pct}% в долговой ловушке",
       "btcSavingsLabel": "Доля BTC в сбережениях",
       "btcCheckoutDelta": "{pct}% повседневных оплат",

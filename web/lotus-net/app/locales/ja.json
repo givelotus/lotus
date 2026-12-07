@@ -2466,10 +2466,10 @@
       "grassrootsWave": "草の根マイニング＆贈与の波"
     },
     "kpis": {
-      "xpiCheckoutLabel": "XPI 決済シェア",
+      "xpiCheckoutLabel": "日常決済シェア (XPI)",
       "tippedDelta": "{month}か月目に転換",
-      "notTippedDelta": "転換しきい値 25% 未満",
-      "usdCheckoutLabel": "USD 決済シェア",
+      "notTippedDelta": "転換点未満",
+      "usdCheckoutLabel": "日常決済シェア (USD)",
       "debtTrappedDelta": "{pct}% が債務拘束状態",
       "btcSavingsLabel": "BTC 貯蓄シェア",
       "btcCheckoutDelta": "日常決済 {pct}%",

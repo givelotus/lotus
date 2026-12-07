@@ -2466,10 +2466,10 @@
       "grassrootsWave": "Ola de minería y regalos comunitarios"
     },
     "kpis": {
-      "xpiCheckoutLabel": "Cuota de XPI en caja",
+      "xpiCheckoutLabel": "Gasto diario (XPI)",
       "tippedDelta": "Despegó en el Mes {month}",
-      "notTippedDelta": "Por debajo del umbral del 25%",
-      "usdCheckoutLabel": "Cuota de USD en caja",
+      "notTippedDelta": "Sin punto de inflexión",
+      "usdCheckoutLabel": "Gasto diario (USD)",
       "debtTrappedDelta": "{pct}% atrapados en deuda",
       "btcSavingsLabel": "Cuota de BTC en ahorro",
       "btcCheckoutDelta": "{pct}% en compras cotidianas",

@@ -2466,10 +2466,10 @@
       "grassrootsWave": "草根挖矿与赠予浪潮"
     },
     "kpis": {
-      "xpiCheckoutLabel": "XPI 结账份额",
+      "xpiCheckoutLabel": "日常消费占比 (XPI)",
       "tippedDelta": "第 {month} 月突破引爆点",
-      "notTippedDelta": "低于 25% 引爆点阈值",
-      "usdCheckoutLabel": "USD 结账份额",
+      "notTippedDelta": "尚未突破拐点",
+      "usdCheckoutLabel": "日常消费占比 (USD)",
       "debtTrappedDelta": "{pct}% 陷入债务锁定",
       "btcSavingsLabel": "BTC 储蓄份额",
       "btcCheckoutDelta": "{pct}% 日常结账",

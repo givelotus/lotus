@@ -2466,10 +2466,10 @@
       "grassrootsWave": "Làn sóng khai thác & tặng thưởng cộng đồng"
     },
     "kpis": {
-      "xpiCheckoutLabel": "Thị phần thanh toán XPI",
+      "xpiCheckoutLabel": "Chi tiêu hằng ngày (XPI)",
       "tippedDelta": "Đảo chiều vào Tháng {month}",
-      "notTippedDelta": "Dưới ngưỡng đảo chiều 25%",
-      "usdCheckoutLabel": "Thị phần thanh toán USD",
+      "notTippedDelta": "Chưa vượt ngưỡng",
+      "usdCheckoutLabel": "Chi tiêu hằng ngày (USD)",
       "debtTrappedDelta": "{pct}% mắc bẫy nợ",
       "btcSavingsLabel": "Thị phần tiết kiệm BTC",
       "btcCheckoutDelta": "{pct}% thanh toán hằng ngày",
