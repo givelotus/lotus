@@ -64,9 +64,10 @@ const passkeyAvailable = ref(false)
 onMounted(() => { passkeyAvailable.value = supportsPasskey() })
 const legacyMigration = ref(false)
 const mode = ref(publicCitizens ? 'signin' : 'signup')
-const dualEntry = computed(() => publicCitizens && mailboxEnrollment && mode.value === 'signin')
+const dualEntry = computed(() => false)
 const signupEmail = ref('')
 const signupInput = ref(null)
+const emailInput = ref(null)
 const emailOnly = computed(() => mode.value === 'recover' || mode.value === 'verify'
   || (mailboxEnrollment && mode.value === 'signup'))
 const email = ref('')
@@ -600,8 +601,9 @@ async function switchMode(next) {
 }
 
 async function useDifferentEmail() {
-  await switchMode(publicCitizens ? 'signin' : 'signup')
-  signupInput.value?.focus()
+  await switchMode('signup')
+  await nextTick()
+  emailInput.value?.focus()
 }
 
 async function submit(event, signupCard = false) {
@@ -892,16 +894,12 @@ async function changeSponsorRecognition(event) {
 </script>
 
 <template>
-  <main id="content" tabindex="-1" class="article" :class="{ 'citizens-console': publicCitizens }">
-    <h1>{{ publicCitizens ? 'Lotusia Citizens' : 'Your Lotus account' }}</h1>
-    <template v-if="publicCitizens && !member">
-      <p class="citizens-subtitle">Mine free test XPI, link your Vase wallet, and try Lotus apps in one account.</p>
-      <p class="citizens-trust-note">Your keys stay in Vase on your device. Citizens never holds your funds, and test XPI has no cash value.</p>
-    </template>
-    <p v-else-if="!publicCitizens && hostedReview">Use this account to take part in Lotus and manage your email preferences.</p>
+  <main id="content" tabindex="-1" class="article" :class="{ 'citizens-console': publicCitizens, 'citizens-auth-screen': publicCitizens && !member }">
+    <h1 v-if="!publicCitizens || member">{{ publicCitizens ? 'Lotusia Citizens' : 'Your Lotus account' }}</h1>
+    <p v-if="!publicCitizens && hostedReview">Use this account to take part in Lotus and manage your email preferences.</p>
     <p v-else-if="!publicCitizens">Private pilot. Use a test email and a password you haven’t used anywhere else.</p>
-    <p v-if="message" role="status">{{ message }}</p>
-    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="message && (!publicCitizens || member)" role="status">{{ message }}</p>
+    <p v-if="error && (!publicCitizens || member)" role="alert">{{ error }}</p>
     <p v-if="loading" class="session-status" role="status">Checking your session…</p>
     <div v-if="member" :class="{ 'citizens-dashboard': publicCitizens }">
       <div v-if="publicCitizens" ref="citizensRail" class="citizens-rail" @keydown.esc="closeDrawerFromKeyboard">
@@ -1196,91 +1194,210 @@ async function changeSponsorRecognition(event) {
       <p v-if="!publicCitizens"><button class="secondary-action" type="button" :disabled="busy" @click="signOut">Sign out</button></p>
       </div>
     </div>
-    <section v-else-if="publicCitizens && serviceUnavailable" class="member-form auth-form citizens-fallback" role="alert" aria-labelledby="citizens-unavailable-heading">
-      <h2 id="citizens-unavailable-heading" ref="authHeading" tabindex="-1">Citizens sign-in is temporarily unavailable</h2>
-      <p>The Citizens account service could not be reached right now. You can still use Vase Web and explore the Lotus testnet while sign-in recovers.</p>
+    <section v-else-if="publicCitizens && serviceUnavailable" class="auth-card citizens-fallback" role="alert" aria-labelledby="citizens-unavailable-heading">
+      <h1 id="citizens-unavailable-heading" ref="authHeading" tabindex="-1" class="auth-card-title">Citizens sign-in is temporarily unavailable</h1>
+      <p class="auth-card-subtitle">The Citizens account service could not be reached right now. You can still use Vase Web and explore the Lotus testnet while sign-in recovers.</p>
       <div class="citizens-hero-actions">
         <a class="citizens-btn-primary" :href="vaseWebUrl" target="_blank" rel="noopener noreferrer">Open Vase Web ↗</a>
         <a class="citizens-btn-secondary" :href="explorerUrl" target="_blank" rel="noopener noreferrer">Open Explorer ↗</a>
         <button class="secondary-action" type="button" :disabled="busy" @click="retryService">Try again</button>
       </div>
     </section>
-    <section v-else-if="mode === 'inbox'" class="member-form auth-form" aria-labelledby="inbox-heading">
-      <h2 id="inbox-heading" ref="authHeading" tabindex="-1">Check your inbox</h2>
-      <p>If this address can create an account, a link is on its way to <strong>{{ requestedEmail }}</strong>.</p>
-      <p>It can take a minute. Check your spam folder if it doesn’t arrive.</p>
-      <button class="quiet-action" type="button" @click="useDifferentEmail">Use a different email</button>
-      <button class="quiet-action" type="button" @click="switchMode('signin')">Back to sign in</button>
+    <section v-else-if="mode === 'inbox'" class="auth-card" aria-labelledby="inbox-heading">
+      <component :is="publicCitizens ? 'h1' : 'h2'" id="inbox-heading" ref="authHeading" tabindex="-1" class="auth-card-title">Check your inbox</component>
+      <p class="auth-card-subtitle">If this address can create an account, a link is on its way to <strong>{{ requestedEmail }}</strong>.</p>
+      <p class="auth-card-note">It can take a minute. Check your spam folder if it doesn’t arrive.</p>
+      <div class="auth-inline-actions">
+        <button class="auth-secondary-btn" type="button" @click="useDifferentEmail">Use a different email</button>
+        <button class="auth-secondary-btn" type="button" @click="switchMode('signin')">Back to sign in</button>
+      </div>
     </section>
-    <div v-else :class="{ 'citizens-auth-grid': dualEntry }">
-    <form class="member-form auth-form" :class="{ 'auth-pending': loading || (publicCitizens && mode === 'enroll' && !enrollmentEmail) }"
-      :inert="loading || (publicCitizens && mode === 'enroll' && !enrollmentEmail)" aria-labelledby="auth-heading" autocomplete="on" method="post" @submit.prevent="submit">
-      <h2 id="auth-heading" ref="authHeading" tabindex="-1">{{ ({
-        recover: 'Reset your password', verify: 'Get a new verification link',
-        signup: t('citizensAuth.createHeading'), signin: t('citizensAuth.signIn'), enroll: 'Choose your password',
-      })[mode] }}</h2>
-      <p v-if="emailDestination">Sign in to change your email preferences.</p>
-      <p v-if="miningDestination">Create an account or sign in to connect your Vase address and start mining test XPI.</p>
-      <p v-if="walletAddressDestination">Create an account or sign in to save your Vase receiving address.</p>
-      <p v-if="firstFundsDestination">Verify your email and sign in to request test XPI for Vase.</p>
-      <p v-if="sponsorshipDestination">After signing in, you can see what sponsorship supports and decide whether to try it.</p>
-      <template v-if="tradeCode">
-        <p>Once you sign in, you can return to the trade invitation and choose whether to join.</p>
-        <p>If you verify your email in another tab, sign in there and reopen the original invitation.</p>
-      </template>
-      <template v-if="mode === 'signup'">
-        <p v-if="hostedReview">Join Lotusia for free. You can join without a wallet.</p>
-        <p v-else>Join Lotusia for free to find or host meetups. You can join without a wallet.</p>
-        <NuxtLink v-if="!hostedReview && !meetupCode && !tradeCode" to="/review/meetups/#find-a-meetup">Browse meetups before joining</NuxtLink>
-      </template>
-      <label v-if="mode !== 'enroll'">{{ t('citizensAuth.email') }}
-        <input v-model="email" type="email" name="username" autocomplete="username" required :disabled="busy">
-      </label>
-      <label v-else-if="publicCitizens">Account email
-        <input :value="enrollmentEmail" type="email" name="username" autocomplete="username" readonly>
-      </label>
-      <label v-if="!emailOnly">{{ mode === 'enroll' ? 'New password' : t('citizensAuth.password') }}
-        <input v-model="password" :type="showPassword ? 'text' : 'password'" name="password" :autocomplete="mode === 'signin' ? 'current-password' : 'new-password'"
-          :minlength="mode === 'signin' ? undefined : 12" maxlength="128" required :disabled="busy">
-      </label>
-      <label v-if="mode === 'enroll' && !publicCitizens">Confirm new password
-        <input v-model="confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="128"
-          required :disabled="busy">
-      </label>
-      <p v-if="mode === 'enroll' || (!mailboxEnrollment && mode === 'signup')">Use at least 12 characters.</p>
-      <button v-if="publicCitizens && mode === 'enroll'" class="quiet-action" type="button" :disabled="busy"
-        @click="showPassword = !showPassword">{{ showPassword ? 'Hide password' : 'Show password' }}</button>
-      <template v-if="publicCitizens && mode === 'enroll'">
-        <p>Get release news and ways to take part by email. You can turn it off anytime.</p>
-        <button type="submit" value="account-and-updates" :disabled="busy">Create account and get updates</button>
-        <button class="quiet-action" type="submit" value="account-only" :disabled="busy">Create account only</button>
-      </template>
-      <button v-else type="submit" :disabled="busy">{{ ({
-        recover: 'Request a reset link', verify: 'Send verification link',
-        signup: mailboxEnrollment ? t('citizensAuth.emailLink') : 'Create account', signin: legacyMigration ? t('accountSecurity.migrate') : t('citizensAuth.signIn'), enroll: 'Create account',
-      })[mode] }}</button>
-      <template v-if="sharedAccountAuth && mode === 'signin'">
-        <button v-if="passkeyAvailable" class="secondary-action" type="button" :disabled="busy" @click="signInPasskey">{{ t('accountSecurity.passkeySignin') }}</button>
-        <button class="quiet-action" type="button" :aria-pressed="legacyMigration" :disabled="busy" @click="legacyMigration = !legacyMigration">{{ t(legacyMigration ? 'accountSecurity.useOpaque' : 'accountSecurity.legacySignin') }}</button>
-        <p v-if="legacyMigration">{{ t('accountSecurity.legacyWarning') }}</p>
-      </template>
-      <button v-if="mode === 'signin'" class="secondary-action" type="button" :disabled="busy" @click="switchMode('recover')">{{ t('citizensAuth.forgotPassword') }}</button>
-      <button v-if="mode === 'signin' && !dualEntry" class="secondary-action" type="button" :disabled="busy" @click="switchMode(mailboxEnrollment ? 'signup' : 'verify')">
-        {{ mailboxEnrollment ? 'Request a new account link' : 'Request a new verification link' }}
-      </button>
-      <button v-if="!dualEntry" class="quiet-action" type="button" :disabled="busy" @click="switchMode(mode === 'signin' ? 'signup' : 'signin')">
-        {{ mode === 'signup' ? 'I already have an account' : (emailOnly || mode === 'enroll') ? 'Back to sign in' : 'Create an account instead' }}
-      </button>
-    </form>
-    <form v-if="dualEntry" class="member-form auth-form" :class="{ 'auth-pending': loading }"
-      :inert="loading" aria-labelledby="signup-heading" autocomplete="on" method="post" @submit.prevent="submit($event, true)">
-      <h2 id="signup-heading">{{ t('citizensAuth.createHeading') }}</h2>
-      <p>{{ t('citizensAuth.joinFree') }}</p>
-      <label>{{ t('citizensAuth.email') }}
-        <input ref="signupInput" v-model="signupEmail" type="email" name="email" autocomplete="email" required :disabled="busy">
-      </label>
-      <button type="submit" :disabled="busy">{{ t('citizensAuth.emailLink') }}</button>
-    </form>
+    <div v-else class="auth-shell">
+      <form
+        class="auth-card"
+        :class="{ 'auth-pending': loading || (publicCitizens && mode === 'enroll' && !enrollmentEmail) }"
+        :inert="loading || (publicCitizens && mode === 'enroll' && !enrollmentEmail)"
+        aria-labelledby="auth-heading"
+        autocomplete="on"
+        method="post"
+        @submit.prevent="submit"
+      >
+        <component :is="publicCitizens ? 'h1' : 'h2'" id="auth-heading" ref="authHeading" tabindex="-1" class="auth-card-title">
+          {{ ({
+            recover: 'Reset your password',
+            verify: 'Get a new verification link',
+            signup: t('citizensAuth.createHeading'),
+            signin: publicCitizens ? t('citizensAuth.signInHeading') : t('citizensAuth.signIn'),
+            enroll: 'Choose your password',
+          })[mode] }}
+        </component>
+        <p v-if="publicCitizens && mode === 'signin'" class="auth-card-subtitle">{{ t('citizensAuth.subtitle') }}</p>
+        <p v-else-if="mode === 'signup'" class="auth-card-subtitle">
+          {{ publicCitizens || hostedReview ? t('citizensAuth.joinFree') : 'Join Lotusia for free to find or host meetups. You can join without a wallet.' }}
+        </p>
+
+        <div v-if="mode === 'signin' || mode === 'signup'" class="auth-tabs" role="tablist" :aria-label="t('citizensAuth.signIn')">
+          <button
+            type="button"
+            role="tab"
+            class="auth-tab"
+            :class="{ active: mode === 'signin' }"
+            :aria-selected="mode === 'signin'"
+            :disabled="busy"
+            @click="switchMode('signin')"
+          >{{ t('citizensAuth.signIn') }}</button>
+          <button
+            type="button"
+            role="tab"
+            class="auth-tab"
+            :class="{ active: mode === 'signup' }"
+            :aria-selected="mode === 'signup'"
+            :disabled="busy"
+            @click="switchMode('signup')"
+          >{{ t('citizensAuth.createTab') }}</button>
+        </div>
+
+        <p v-if="message && publicCitizens" class="auth-banner auth-banner-status" role="status">{{ message }}</p>
+        <p v-if="error && publicCitizens" class="auth-banner auth-banner-error" role="alert">{{ error }}</p>
+
+        <p v-if="emailDestination" class="auth-card-note">Sign in to change your email preferences.</p>
+        <p v-if="miningDestination" class="auth-card-note">Create an account or sign in to connect your Vase address and start mining test XPI.</p>
+        <p v-if="walletAddressDestination" class="auth-card-note">Create an account or sign in to save your Vase receiving address.</p>
+        <p v-if="firstFundsDestination" class="auth-card-note">Verify your email and sign in to request test XPI for Vase.</p>
+        <p v-if="sponsorshipDestination" class="auth-card-note">After signing in, you can see what sponsorship supports and decide whether to try it.</p>
+        <template v-if="tradeCode">
+          <p class="auth-card-note">Once you sign in, you can return to the trade invitation and choose whether to join.</p>
+          <p class="auth-card-note">If you verify your email in another tab, sign in there and reopen the original invitation.</p>
+        </template>
+        <NuxtLink v-if="mode === 'signup' && !publicCitizens && !hostedReview && !meetupCode && !tradeCode" to="/review/meetups/#find-a-meetup">
+          Browse meetups before joining
+        </NuxtLink>
+
+        <div v-if="mode !== 'enroll'" class="auth-field">
+          <label for="citizens-auth-email">{{ t('citizensAuth.email') }}</label>
+          <input
+            id="citizens-auth-email"
+            ref="emailInput"
+            v-model="email"
+            type="email"
+            name="username"
+            autocomplete="username"
+            placeholder="you@example.com"
+            required
+            :disabled="busy"
+          >
+        </div>
+        <div v-else-if="publicCitizens" class="auth-field">
+          <label for="citizens-enroll-email">Account email</label>
+          <input id="citizens-enroll-email" :value="enrollmentEmail" type="email" name="username" autocomplete="username" readonly>
+        </div>
+
+        <div v-if="!emailOnly" class="auth-field">
+          <div class="auth-field-header">
+            <label for="citizens-auth-password">{{ mode === 'enroll' ? 'New password' : t('citizensAuth.password') }}</label>
+            <button
+              v-if="mode === 'signin'"
+              type="button"
+              class="auth-inline-link"
+              :disabled="busy"
+              @click="switchMode('recover')"
+            >{{ t('citizensAuth.forgotPassword') }}</button>
+          </div>
+          <input
+            id="citizens-auth-password"
+            v-model="password"
+            :type="showPassword ? 'text' : 'password'"
+            name="password"
+            :autocomplete="mode === 'signin' ? 'current-password' : 'new-password'"
+            :minlength="mode === 'signin' ? undefined : 12"
+            maxlength="128"
+            required
+            :disabled="busy"
+          >
+        </div>
+
+        <div v-if="mode === 'enroll' && !publicCitizens" class="auth-field">
+          <label for="citizens-enroll-confirm">Confirm new password</label>
+          <input
+            id="citizens-enroll-confirm"
+            v-model="confirmation"
+            type="password"
+            autocomplete="new-password"
+            minlength="12"
+            maxlength="128"
+            required
+            :disabled="busy"
+          >
+        </div>
+
+        <p v-if="mode === 'enroll' || (!mailboxEnrollment && mode === 'signup')" class="auth-card-note">Use at least 12 characters.</p>
+        <button
+          v-if="publicCitizens && mode === 'enroll'"
+          class="quiet-action"
+          type="button"
+          :disabled="busy"
+          @click="showPassword = !showPassword"
+        >{{ showPassword ? 'Hide password' : 'Show password' }}</button>
+
+        <template v-if="publicCitizens && mode === 'enroll'">
+          <p class="auth-card-note">Get release news and ways to take part by email. You can turn it off anytime.</p>
+          <button class="auth-primary-btn" type="submit" value="account-and-updates" :disabled="busy">Create account and get updates</button>
+          <button class="auth-secondary-btn" type="submit" value="account-only" :disabled="busy">Create account only</button>
+        </template>
+        <button v-else class="auth-primary-btn" type="submit" :disabled="busy">{{ ({
+          recover: 'Request a reset link',
+          verify: 'Send verification link',
+          signup: mailboxEnrollment ? t('citizensAuth.emailLink') : 'Create account',
+          signin: legacyMigration ? t('accountSecurity.migrate') : t('citizensAuth.signInWithPassword'),
+          enroll: 'Create account',
+        })[mode] }}</button>
+
+        <template v-if="mode === 'signin' && sharedAccountAuth && passkeyAvailable">
+          <div class="auth-divider" aria-hidden="true"><span>{{ t('citizensAuth.orContinueWith') }}</span></div>
+          <div class="auth-provider-grid">
+            <button class="auth-secondary-btn" type="button" :disabled="busy" @click="signInPasskey">
+              {{ t('citizensAuth.continueWithPasskey') }}
+            </button>
+          </div>
+        </template>
+
+        <details v-if="mode === 'signin'" class="auth-disclosure">
+          <summary>{{ t('citizensAuth.helpDisclosure') }}</summary>
+          <div class="auth-disclosure-body">
+            <button
+              v-if="sharedAccountAuth"
+              class="auth-secondary-btn"
+              type="button"
+              :aria-pressed="legacyMigration"
+              :disabled="busy"
+              @click="legacyMigration = !legacyMigration"
+            >{{ t(legacyMigration ? 'accountSecurity.useOpaque' : 'accountSecurity.legacySignin') }}</button>
+            <p v-if="legacyMigration" class="auth-card-note">{{ t('accountSecurity.legacyWarning') }}</p>
+            <button
+              class="auth-secondary-btn"
+              type="button"
+              :disabled="busy"
+              @click="switchMode('recover')"
+            >{{ t('citizensAuth.forgotPassword') }}</button>
+            <button
+              v-if="!mailboxEnrollment"
+              class="auth-secondary-btn"
+              type="button"
+              :disabled="busy"
+              @click="switchMode('verify')"
+            >Request a new verification link</button>
+          </div>
+        </details>
+
+        <button
+          v-if="mode !== 'signin' && mode !== 'signup'"
+          class="auth-secondary-btn"
+          type="button"
+          :disabled="busy"
+          @click="switchMode('signin')"
+        >Back to sign in</button>
+      </form>
+      <p v-if="publicCitizens" class="auth-trust-footnote">{{ t('citizensAuth.trustFootnote') }}</p>
     </div>
     <CitizenTierGallery v-if="!member && !loading" initial-tier="benefactor" />
     <p v-if="!publicCitizens"><NuxtLink to="/community/">Visit the Lotus community</NuxtLink></p>
@@ -1767,4 +1884,250 @@ strong { overflow-wrap: anywhere; }
   text-decoration: none;
 }
 .patreon-support-cta:hover { background: #4c005d; color: #fff; text-decoration: underline; }
+
+/* ── Modern centered Citizens Auth Card ────────────────────────────── */
+.citizens-auth-screen {
+  padding-block-start: clamp(.5rem, 2.5vw, 1.5rem);
+}
+.auth-shell {
+  display: grid;
+  justify-items: center;
+  gap: .85rem;
+  margin-block: .5rem 2.25rem;
+}
+.auth-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.05rem;
+  inline-size: 100%;
+  max-inline-size: 29.5rem;
+  margin-inline: auto;
+  padding: clamp(1.4rem, 4vw, 2.15rem);
+  border: 1px solid #e4dbe8;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 10px 28px -18px rgba(59, 22, 68, 0.25);
+  box-sizing: border-box;
+}
+.auth-card-title {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: clamp(1.45rem, 3vw, 1.78rem);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: #1f1724;
+}
+.auth-card-subtitle {
+  margin: -.35rem 0 .15rem;
+  font-size: .96rem;
+  line-height: 1.5;
+  color: #5a4d60;
+}
+.auth-card-note {
+  margin: 0;
+  font-size: .9rem;
+  line-height: 1.48;
+  color: #5a4d60;
+}
+.auth-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #e5dce8;
+  border-radius: 10px;
+  background: #f4eff6;
+}
+.auth-tab {
+  justify-self: stretch;
+  min-block-size: 40px;
+  padding: .45rem .75rem;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #5a4d60;
+  font-size: .95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.auth-tab:hover:not(.active) {
+  color: #221c25;
+}
+.auth-tab.active {
+  background: #fff;
+  color: #1f1724;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(34, 28, 37, 0.12);
+}
+.auth-banner {
+  margin: 0;
+  padding: .65rem .85rem;
+  border-radius: 8px;
+  font-size: .9rem;
+  line-height: 1.45;
+}
+.auth-banner-status {
+  background: #f6edf8;
+  border: 1px solid #dcc7e4;
+  color: #3b1644;
+}
+.auth-banner-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+.auth-field {
+  display: grid;
+  gap: .4rem;
+}
+.auth-field label {
+  font-size: .92rem;
+  font-weight: 700;
+  color: #221c25;
+}
+.auth-field-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.auth-field input {
+  inline-size: 100%;
+  min-block-size: 46px;
+  padding: .65rem .85rem;
+  border: 1px solid #d5cadb;
+  border-radius: 8px;
+  background: #fff;
+  color: #1f1724;
+  font: inherit;
+  font-size: 1rem;
+  box-sizing: border-box;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.auth-field input::placeholder {
+  color: #8f8295;
+}
+.auth-field input:focus {
+  outline: none;
+  border-color: var(--purple, #6b0080);
+  box-shadow: 0 0 0 3px rgba(107, 0, 128, 0.14);
+}
+.auth-inline-link {
+  min-block-size: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--purple, #6b0080);
+  font-size: .85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.auth-inline-link:hover {
+  text-decoration: underline;
+}
+.auth-primary-btn {
+  justify-self: stretch;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: .7rem 1rem;
+  border: 1px solid #54244e;
+  border-radius: 8px;
+  background: #54244e;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.auth-primary-btn:hover:not(:disabled) {
+  background: var(--purple, #6b0080);
+  border-color: var(--purple, #6b0080);
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  margin-block: .15rem;
+  color: #6c5e72;
+  font-size: .88rem;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  block-size: 1px;
+  background: #e5dce8;
+}
+.auth-provider-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .65rem;
+}
+.auth-secondary-btn {
+  justify-self: stretch;
+  inline-size: 100%;
+  min-block-size: 46px;
+  padding: .65rem .9rem;
+  border: 1px solid #d5cadb;
+  border-radius: 8px;
+  background: #fff;
+  color: #1f1724;
+  font-size: .95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.auth-secondary-btn:hover:not(:disabled) {
+  background: #faf6fb;
+  border-color: #bca8c5;
+}
+.auth-inline-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: .65rem;
+}
+.auth-disclosure {
+  border: 1px solid #e5dce8;
+  border-radius: 10px;
+  background: #f7f3f9;
+  padding: .75rem .95rem;
+}
+.auth-disclosure summary {
+  cursor: pointer;
+  font-size: .93rem;
+  font-weight: 700;
+  color: #54244e;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+}
+.auth-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+.auth-disclosure summary::before {
+  content: "▸";
+  font-size: .85em;
+  transition: transform 140ms ease;
+}
+.auth-disclosure[open] summary::before {
+  transform: rotate(90deg);
+}
+.auth-disclosure-body {
+  display: grid;
+  gap: .6rem;
+  margin-block-start: .8rem;
+  padding-block-start: .75rem;
+  border-block-start: 1px solid #e5dce8;
+}
+.auth-trust-footnote {
+  margin: 0;
+  max-inline-size: 44ch;
+  text-align: center;
+  font-size: .84rem;
+  line-height: 1.5;
+  color: #6c5e72;
+}
 </style>

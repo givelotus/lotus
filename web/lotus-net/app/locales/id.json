@@ -68,7 +68,15 @@
     "password": "Kata sandi",
     "forgotPassword": "Lupa kata sandi?",
     "emailLink": "Kirim tautan lewat email",
-    "joinFree": "Bergabunglah dengan Lotusia secara gratis. Anda tidak memerlukan dompet."
+    "joinFree": "Bergabunglah dengan Lotusia secara gratis. Anda tidak memerlukan dompet.",
+    "signInHeading": "Masuk ke Lotusia Citizens",
+    "createTab": "Buat akun",
+    "subtitle": "Tambang test XPI gratis, hubungkan dompet Vase Anda, dan coba aplikasi Lotus dalam satu akun.",
+    "signInWithPassword": "Masuk dengan Kata Sandi",
+    "orContinueWith": "atau lanjutkan dengan",
+    "continueWithPasskey": "Lanjutkan dengan Passkey",
+    "helpDisclosure": "Perlu bantuan masuk atau punya akun lama?",
+    "trustFootnote": "Kunci Anda tetap berada di Vase pada perangkat Anda. Citizens tidak pernah menyimpan dana Anda, dan test XPI tidak memiliki nilai tunai."
   },
   "navigation": {
     "skip": "Langsung ke konten",

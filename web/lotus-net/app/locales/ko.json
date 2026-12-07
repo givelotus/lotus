@@ -68,7 +68,15 @@
     "password": "비밀번호",
     "forgotPassword": "비밀번호를 잊으셨나요?",
     "emailLink": "이메일로 링크 받기",
-    "joinFree": "Lotusia에 무료로 가입하세요. 지갑은 필요하지 않습니다."
+    "joinFree": "Lotusia에 무료로 가입하세요. 지갑은 필요하지 않습니다.",
+    "signInHeading": "Lotusia Citizens 로그인",
+    "createTab": "계정 만들기",
+    "subtitle": "하나의 계정에서 무료 테스트 XPI를 채굴하고 Vase 지갑을 연결해 Lotus 앱을 체험해 보세요.",
+    "signInWithPassword": "비밀번호로 로그인",
+    "orContinueWith": "또는 다음으로 계속",
+    "continueWithPasskey": "패스키로 계속",
+    "helpDisclosure": "로그인에 도움이 필요하거나 이전 계정이 있으신가요?",
+    "trustFootnote": "개인 키는 사용자의 기기에 있는 Vase에 안전하게 보관됩니다. Citizens는 자금을 보관하지 않으며 테스트 XPI는 현금 가치가 없습니다."
   },
   "navigation": {
     "skip": "본문으로 건너뛰기",

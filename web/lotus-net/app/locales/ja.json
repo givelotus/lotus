@@ -68,7 +68,15 @@
     "password": "パスワード",
     "forgotPassword": "パスワードをお忘れですか？",
     "emailLink": "メールでリンクを受け取る",
-    "joinFree": "Lotusia に無料で参加できます。ウォレットは不要です。"
+    "joinFree": "Lotusia に無料で参加できます。ウォレットは不要です。",
+    "signInHeading": "Lotusia Citizens にサインイン",
+    "createTab": "アカウント作成",
+    "subtitle": "無料のテスト XPI をマイニングし、Vase ウォレットを連携して、1つのアカウントで Lotus アプリを体験できます。",
+    "signInWithPassword": "パスワードでサインイン",
+    "orContinueWith": "または以下で続行",
+    "continueWithPasskey": "パスキーで続行",
+    "helpDisclosure": "サインインでお困りですか？または旧アカウントをお持ちですか？",
+    "trustFootnote": "秘密鍵はあなたの端末内の Vase に保持されます。Citizens が資金を預かることはなく、テスト XPI に現金価値はありません。"
   },
   "navigation": {
     "skip": "本文へスキップ",
