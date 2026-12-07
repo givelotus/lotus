@@ -117,10 +117,10 @@ jobs:
           PINNED="$(jq -r .sources.v1.pin daemon/sources.json)"
           [[ "$SOURCE_COMMIT" == "$PINNED" ]]
           CMAKE_VERSION="$(sed -nE 's/^[[:space:]]*VERSION ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' daemon/lotusv1/CMakeLists.txt | head -1)"
-          [[ "v$CMAKE_VERSION" == "$LOTUS_RELEASE_TAG" ]]
+          [[ "v$CMAKE_VERSION" == "${LOTUS_RELEASE_TAG%%-*}" ]]
           mkdir -p dist
           jq -n \
-            --arg version "$CMAKE_VERSION" \
+            --arg version "${LOTUS_RELEASE_TAG#v}" \
             --arg upstream "$(sed -n 1p daemon/bitcoin-abc-v1-version | tr -d '[:space:]')" \
             --arg source "$SOURCE_COMMIT" \
             --arg tree "$(git -C daemon/lotusv1 rev-parse 'HEAD^{tree}')" \
