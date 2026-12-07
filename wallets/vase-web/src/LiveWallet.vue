@@ -980,28 +980,26 @@ onBeforeUnmount(() => {
         <p v-if="receiveMode === 'payment-code'" class="small muted">Share this code for repeat payments. The sender creates a fresh destination for each payment; Vase discovers matching payments from your wallet seed.</p>
       </template>
 
-      <form v-else-if="screen === 'send'" class="send-form" @submit.prevent="review">
+      <form v-else-if="screen === 'send'" class="send-form venmo-send" @submit.prevent="review">
         <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="scanned => { composeScanned(scanned); scannedContactHint = !getContactLabel(props.checkpoint, scanned.recipient); }" />
         <p v-if="scannedContactHint" role="status" class="small handle-verified">Scanned QR — enter a nickname below to save them to Contacts.</p>
-        <p v-if="syncing" role="status" class="small muted">Checking balance and payments…</p>
-        <p v-if="balance !== undefined" class="send-balance" :title="`Exact on-chain balance: ${formatGroupedExactXpi(balance)}`">{{ balanceFresh ? 'Spendable balance:' : 'Last known balance:' }} <strong>{{ formatWholeXpi(balance) }}</strong></p>
+        <p v-if="syncing" role="status" class="small muted venmo-sync">Checking balance and payments…</p>
+        <div class="venmo-amount-stage">
+          <label for="live-amount" class="sr-only">Amount in XPI</label>
+          <div class="venmo-amount-row">
+            <input id="live-amount" v-model="amount" type="text" inputmode="decimal" maxlength="20"
+              class="venmo-amount-input" autocomplete="off" placeholder="0" :disabled="busy" required @input="insufficientBalanceHint = false">
+            <span class="venmo-amount-unit" aria-hidden="true">XPI</span>
+          </div>
+          <p v-if="balance !== undefined" class="venmo-spendable-pill" :title="`Exact on-chain balance: ${formatGroupedExactXpi(balance)}`">
+            {{ balanceFresh ? 'Spendable:' : 'Last known:' }} <strong>{{ formatWholeXpi(balance) }}</strong>
+          </p>
+        </div>
         <p v-if="insufficientBalanceHint" role="status" class="insufficient-callout">
           Insufficient balance.
           <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
         </p>
-        <div class="amount-header">
-          <label for="live-amount">Amount in XPI</label>
-          <button v-if="balance !== undefined && balance > 0n" type="button" class="text-button max-btn" :disabled="chainBusy || !balanceFresh" @click="fillMaxAmount">Max</button>
-        </div>
-        <input id="live-amount" v-model="amount" type="text" inputmode="decimal" maxlength="20"
-          autocomplete="off" placeholder="0.00" :disabled="busy" required @input="insufficientBalanceHint = false">
-        <div class="quick-amounts" aria-label="Quick amounts">
-          <button v-for="quick in ['1', '5', '10', '25']" :key="quick" type="button" class="secondary"
-            :aria-pressed="amount === quick" :disabled="busy" @click="amount = quick">{{ quick }} XPI</button>
-        </div>
-        <AmountCalculator v-if="mobile" v-model="amount" />
         <div v-if="savedContacts.length" class="saved-contacts" role="region" aria-label="Saved contacts">
-          <p class="saved-contacts-label">Saved contacts</p>
           <div class="contact-chips">
             <button v-for="contact in savedContacts" :key="contact.address" type="button"
               class="contact-chip" :class="{ 'contact-chip--active': normalizedRecipient === contact.address }"
@@ -1010,21 +1008,30 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
-        <label for="live-recipient">Recipient address</label>
-        <textarea id="live-recipient" v-model="recipient" rows="2" spellcheck="false" autocomplete="off"
-          autocapitalize="off" maxlength="140" :placeholder="hostedPayments ? 'txpi1…, payment code, or @handle' : 'rxpi1…, payment code, or @handle'" :disabled="busy" required
-          @input="onRecipientInput" @paste="pastePaymentUri"></textarea>
+        <div class="venmo-to-field">
+          <label for="live-recipient" class="venmo-to-label">To</label>
+          <textarea id="live-recipient" v-model="recipient" rows="1" spellcheck="false" autocomplete="off"
+            autocapitalize="off" maxlength="140" class="venmo-to-input" aria-label="Recipient address"
+            :placeholder="hostedPayments ? 'txpi1…, payment code, or @handle' : 'rxpi1…, payment code, or @handle'"
+            :disabled="busy" required @input="onRecipientInput" @paste="pastePaymentUri"></textarea>
+        </div>
         <p v-if="handleStatus" role="status" :class="verifiedHandle ? 'handle-verified' : 'error small'">{{ handleStatus }}</p>
-        <label for="live-contact-nickname">Save contact nickname <span class="muted">(private to this browser)</span></label>
-        <input id="live-contact-nickname" v-model="contactNickname" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH"
-          autocomplete="off" placeholder="Optional — e.g. Mom, Coffee Shop" :disabled="busy">
-        <label for="live-payment-note">Private payment note <span class="muted">(only in this browser)</span></label>
-        <input id="live-payment-note" v-model="paymentNote" type="text" :maxlength="NOTE_MAX_LENGTH"
-          autocomplete="off" placeholder="Dinner" :disabled="busy">
+        <AmountCalculator v-model="amount" :disabled="busy" :can-max="balance !== undefined && balance > 0n && !chainBusy && balanceFresh" @max="fillMaxAmount" />
+        <details class="send-optional" :open="scannedContactHint || Boolean(contactNickname || paymentNote)">
+          <summary>+ Add note or save contact</summary>
+          <div class="send-optional-fields">
+            <label for="live-contact-nickname">Save contact nickname <span class="muted">(private to this browser)</span></label>
+            <input id="live-contact-nickname" v-model="contactNickname" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH"
+              autocomplete="off" placeholder="Optional — e.g. Mom, Coffee Shop" :disabled="busy">
+            <label for="live-payment-note">Private payment note <span class="muted">(only in this browser)</span></label>
+            <input id="live-payment-note" v-model="paymentNote" type="text" :maxlength="NOTE_MAX_LENGTH"
+              autocomplete="off" placeholder="Dinner" :disabled="busy">
+          </div>
+        </details>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
-        <div class="actions">
-          <button type="submit" :disabled="chainBusy || !!unresolved || recipientNeedsHandleResolution || !amount.trim() || !recipient.trim()">{{ busy ? 'Checking fee…' : 'Review payment' }}</button>
-          <button type="button" class="secondary" :disabled="busy" @click="home">Cancel</button>
+        <div class="venmo-actions">
+          <button type="submit" class="venmo-pay-btn" :disabled="chainBusy || !!unresolved || recipientNeedsHandleResolution || !amount.trim() || !recipient.trim()">{{ busy ? 'Checking fee…' : 'Review payment' }}</button>
+          <button type="button" class="text-button venmo-cancel-btn" :disabled="busy" @click="home">Cancel</button>
         </div>
       </form>
 
@@ -1791,4 +1798,138 @@ onBeforeUnmount(() => {
   text-decoration: none;
 }
 .explorer-link:hover { text-decoration: underline; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.venmo-send {
+  display: grid;
+  gap: .75rem;
+  max-width: 28rem;
+  margin: 0 auto;
+}
+.venmo-sync {
+  margin: 0;
+  text-align: center;
+}
+.venmo-amount-stage {
+  display: grid;
+  justify-items: center;
+  gap: .35rem;
+  padding: .65rem 0 .25rem;
+}
+.venmo-amount-row {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: .4rem;
+  max-width: 100%;
+}
+.venmo-amount-input {
+  width: auto;
+  min-width: 3ch;
+  max-width: 14rem;
+  min-height: 0;
+  padding: .15rem .25rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: clamp(2.1rem, 8vw, 3rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.03em;
+  text-align: center;
+}
+.venmo-amount-input:hover:not(:disabled),
+.venmo-amount-input:focus-visible {
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: none;
+}
+.venmo-amount-unit {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  letter-spacing: .04em;
+}
+.venmo-spendable-pill {
+  margin: 0;
+  padding: .25rem .75rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: .8rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.venmo-spendable-pill strong { color: var(--text-primary); }
+.venmo-to-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: .65rem;
+  padding: .45rem .8rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+}
+.venmo-to-label {
+  margin: 0;
+  font-size: .88rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.venmo-to-input {
+  min-height: 30px;
+  padding: .2rem 0;
+  border: 0;
+  background: transparent;
+  font-size: .92rem;
+  line-height: 1.35;
+}
+.venmo-to-input:focus-visible { box-shadow: none; }
+.send-optional {
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: .55rem .8rem;
+  background: rgba(255, 255, 255, 0.02);
+}
+.send-optional summary {
+  cursor: pointer;
+  font-size: .85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  list-style: none;
+}
+.send-optional summary::-webkit-details-marker { display: none; }
+.send-optional-fields {
+  display: grid;
+  gap: .25rem;
+  margin-top: .5rem;
+}
+.venmo-actions {
+  display: grid;
+  gap: .4rem;
+  margin-top: .25rem;
+}
+.venmo-pay-btn {
+  width: 100%;
+  min-height: 50px;
+  border-radius: 999px;
+  font-size: 1rem;
+  font-weight: 750;
+}
+.venmo-cancel-btn {
+  width: 100%;
+  min-height: 40px;
+  border: 0;
+  color: var(--text-secondary);
+}
 </style>
