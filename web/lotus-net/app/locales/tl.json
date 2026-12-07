@@ -121,10 +121,10 @@
     "metaTitle": "Lotus (XPI) · Ang pera ay kung ano ang ginagawa natin dito.",
     "metaDescription": "Digital na pera na ikaw mismo ang may hawak—mabilis, ligtas i-click, imposibleng tahimik na palobohin, at nagsimula sa pamimigay nito.",
     "hero": {
-      "eyebrow": "Matatag na pera para sa bawat tao sa Mundo",
+      "eyebrow": "Perang naka-angkla sa trabaho na hindi nagpaparusa sa pag-iipon",
       "headingPrefix": "Ang pera ay kung ano ang ",
       "headingEmphasis": "ginagawa natin dito.",
-      "promise": "Tahimik na binubuwisan ng sirang pera ang bawat oras ng trabaho ng tao. Ang Lotus (XPI) ay bukas na digital cash na binuo mula sa mga pangunahing prinsipyo upang palitan ito—mabilis, imposibleng tahimik na mapalobo ang suplay, ligtas pirmahan, at sinisimulan sa pamamagitan ng pagbibigay nito.",
+      "promise": "Ikinukulong ng credit-money ang mga pamilyang nagtatrabaho sa lumolobong utang at tahimik na inflation; ang fixed-cap na coin naman ay ginagawang pag-iimbak ang araw-araw na gastos. Ang Lotus (XPI) ay bukas na digital cash na naka-angkla sa totoong trabaho.",
       "ctaWallet": "Buksan ang Vase Web",
       "ctaWhy": "Bakit Lotus?",
       "ctaDevelopers": "Para sa mga Developer"
@@ -228,6 +228,29 @@
       "learn": "Alamin kung paano gumagana ang Lotus",
       "community": "Kilalanin ang komunidad",
       "downloads": "Mga download at release"
+    },
+    "labs": {
+      "heading": "Subukan ang matematika mismo",
+      "more": "Buksan ang competition lab →",
+      "intro": "Huwag lang maniwala sa salita namin. Patakbuhin ang tatlong open-source agent-based economics labs sa browser—kasama ang tapat na senaryo kung saan hindi umaangat ang Lotus.",
+      "credit": {
+        "eyebrow": "400-Household Lab",
+        "title": "Bakit Nakukulong sa Utang ang Credit-Money",
+        "body": "Baguhin ang interes, depisit, at policy lag para makita ang 400 pamilya katabi ng Lotus—kahit ibalik ng bangko ang 100% ng kita.",
+        "cta": "Buksan ang Credit-Money Lab →"
+      },
+      "bitcoin": {
+        "eyebrow": "Main Street Lab",
+        "title": "Bakit Pinapahinto ng Fixed Cap ang Araw-araw na Tindahan",
+        "body": "Ikumpara ang 21M cap, 4-taong halving cliffs, at L1 fee wall laban sa productivity deflation at elastic na supply ng Lotus.",
+        "cta": "Buksan ang Bitcoin Economics Lab →"
+      },
+      "competition": {
+        "eyebrow": "USD vs. BTC vs. XPI",
+        "title": "Kailan Talaga Nagbabago ang Araw-araw na Pera?",
+        "body": "Magsimula ngayon sa 0% XPI. Baguhin ang inflation, Granovetter stubbornness, at bagong kalahok para makita ang totoong tipping point.",
+        "cta": "Buksan ang Currency Competition Lab →"
+      }
     }
   },
   "whyLotus": {
@@ -235,9 +258,9 @@
     "metaDescription": "Bakit ang Lotus (XPI) ay isang Proof-of-Work cryptocurrency at digital cash na talagang mapipili ng mga tao: mabilis, ligtas i-click, hindi maaaring palihim na i-inflate, at sinimulan sa pamamagitan ng pamimigay.",
     "status": "Pampublikong testnet · walang halagang pera ang test XPI",
     "heading": "Bakit Lotus?",
-    "lead1": "Ang pera ang operating system ng pagtutulungan ng sangkatauhan—ngunit halos walang sinumang nabubuhay ang nakakapili ng mga panuntunan ng perang pinagpapaguran nila. Tahimik na lumiliit ang halaga ng tradisyonal na pera sa iyong bulsa habang iba ang may hawak ng imprenta. Karamihan sa crypto ay nangako ng kalayaan, ngunit nauwi sa isang mabagal at puno ng scam na pasugalan kung saan isang maling click lang ay mauubos na ang ipon mo.",
-    "lead2Strong": "Lotus (XPI)",
-    "lead2After": " ay digital na pera na binuo mula sa pinakabatayang prinsipyo para sa buong mundo: sapat ang bilis para sa pang-araw-araw na pagbabayad, sapat ang katapatan kaya walang sinumang may kontrol sa pag-iisyu, sapat ang kaligtasan kaya ipinapakita ng wallet mo ang eksaktong katotohanan bago ka pumirma—at nagsimula sa pamamagitan ng pamimigay nito.",
+    "lead1": "Karamihan sa pera ngayon ay nagsisimula bilang utang sa bangko na may interes, kaya napipilitang maghigpit linggo-linggo ang mga pamilya. Iniiwasan ng fixed-cap coins ang pag-imprenta, pero lumilikha ito ng pag-iimbak at mataas na bayad sa araw-araw na pagbili.",
+    "lead2Strong": "Ginawa ang Lotus (XPI) para sa pitong henerasyon, hindi lang sa susunod na cycle",
+    "lead2After": "—pinagsasama ang verifiable Proof-of-Work issuance, mabilis na Snowstorm finality, at malinaw na wallet certainty bago pumirma.",
     "cta": {
       "tryVase": "Buksan ang Vase Web ↗",
       "whyNotBitcoin": "Bakit hindi Bitcoin?",
@@ -318,6 +341,16 @@
       "openVase": "Buksan ang Vase Web ↗",
       "getStarted": "Gabay sa pagsisimula",
       "readSpecs": "Basahin ang mga spec"
+    },
+    "stakes": {
+      "eyebrow": "Bakit mas malalim pa sa pitaka ang pinsala ng sirang pera",
+      "heading": "Pinapaikli ng kakulangan ang pananaw ng tao",
+      "body1": "Ipinapakita ng mga pag-aaral sa Science (Mani et al. 2013; Haushofer & Fehr 2014) at Quarterly Journal of Economics (Becker & Mulligan 1997; Falk et al. 2018) na ang tuloy-tuloy na gipit at inflation ay nagpapaikli sa time preference.",
+      "body2": "Kapag pinapanatili ng sistema ng pera ang mga pamilya sa gipit, lumalampas ang epekto sa bangko: bumababa ang tiwala sa komunidad, naaantala ang pagpapamilya, tumataas ang krimen, humihina ang kalusugan ng sanggol, at nasisira ang kalikasan.",
+      "honest": "Tapat na hangganan: hindi kayang ayusin ng maayos na pera mag-isa ang lahat ng problema ng tao—pero inaalis nito ang tahimik na pabigat laban sa mga nagtatrabaho nang patas.",
+      "ctaCredit": "Buksan ang Credit-Money Lab",
+      "ctaBitcoin": "Buksan ang Bitcoin Lab",
+      "ctaCompetition": "Buksan ang USD vs. BTC vs. XPI"
     }
   },
   "downloads": {
@@ -396,7 +429,7 @@
     "metaDescription": "Buksan ang Vase Web sa iyong browser, mag-sign up sa Citizens upang magmina ng test XPI, at ipadala ang una mong pagbabayad sa Lotus.",
     "status": "Pampublikong testnet · walang halagang pera ang test XPI",
     "heading": "Magsimula sa Lotus",
-    "lead": "Buksan ang Vase Web mismo sa iyong browser—walang kailangang i-install—mag-sign up sa Citizens upang magmina ng test XPI, at ipadala ang una mong pagbabayad sa loob ng ilang segundo.",
+    "lead": "Hindi mo kailangan ng ipon, bank account, o pahintulot. Buksan ang Vase sa browser, tumanggap ng unang regalo o mag-mine gamit ang bakanteng compute, at subukan ang bayad sa loob ng ilang segundo.",
     "step1": {
       "title": "Buksan ang Vase Web sa iyong browser",
       "bodyStrong": "Vase Web",

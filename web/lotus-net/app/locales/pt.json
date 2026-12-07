@@ -121,10 +121,10 @@
     "metaTitle": "Lotus (XPI) · O dinheiro é o que fazemos dele.",
     "metaDescription": "Dinheiro digital sob seu próprio controle — instantâneo, seguro ao clicar, impossível de inflacionar silenciosamente e lançado sendo doado.",
     "hero": {
-      "eyebrow": "Dinheiro sólido para todas as pessoas na Terra",
+      "eyebrow": "Dinheiro lastreado em trabalho que não pune quem poupa",
       "headingPrefix": "O dinheiro é o que ",
       "headingEmphasis": "fazemos dele.",
-      "promise": "O dinheiro quebrado tributa silenciosamente cada hora de trabalho humano. Lotus (XPI) é dinheiro digital aberto construído a partir dos primeiros princípios para substituí-lo—instantâneo, impossível de inflacionar em segredo, seguro para assinar e iniciado oferecendo-o como presente.",
+      "promise": "O dinheiro-crédito prende famílias trabalhadoras em dívidas compostas e inflação silenciosa; moedas de teto fixo transformam gastos diários em entesouramento. Lotus (XPI) é dinheiro digital aberto ancorado ao trabalho real.",
       "ctaWallet": "Abrir Vase Web",
       "ctaWhy": "Por que Lotus?",
       "ctaDevelopers": "Para desenvolvedores"
@@ -228,6 +228,29 @@
       "learn": "Aprenda como o Lotus funciona",
       "community": "Conheça a comunidade",
       "downloads": "Downloads e lançamentos"
+    },
+    "labs": {
+      "heading": "Teste a matemática você mesmo",
+      "more": "Abrir laboratório de competição →",
+      "intro": "Não acredite apenas na nossa palavra. Rode três laboratórios econômicos baseados em agentes no navegador—incluindo cenários honestos em que o Lotus não vira.",
+      "credit": {
+        "eyebrow": "Lab de 400 famílias",
+        "title": "Por que o dinheiro-crédito prende em dívidas",
+        "body": "Ajuste juros, déficits e atraso de política para ver 400 famílias lado a lado com Lotus—mesmo com bancos gastando 100% do lucro.",
+        "cta": "Abrir lab de crédito →"
+      },
+      "bitcoin": {
+        "eyebrow": "Lab do comércio",
+        "title": "Por que um teto fixo congela lojas do dia a dia",
+        "body": "Compare teto rígido de 21M, halvings de 4 anos e taxas L1 contra deflação de produtividade e oferta elástica do Lotus.",
+        "cta": "Abrir lab de Bitcoin →"
+      },
+      "competition": {
+        "eyebrow": "USD vs. BTC vs. XPI",
+        "title": "Quando o dinheiro cotidiano realmente vira?",
+        "body": "Comece hoje com 0% XPI. Ajuste inflação, resistência social de Granovetter e entrada externa para ver quando o comércio vira—ou não.",
+        "cta": "Abrir lab de competição →"
+      }
     }
   },
   "whyLotus": {
@@ -235,9 +258,9 @@
     "metaDescription": "Por que Lotus (XPI) é uma criptomoeda Proof-of-Work e dinheiro digital que as pessoas realmente podem escolher: instantâneo, seguro ao clicar, impossível de inflacionar silenciosamente e iniciado sendo doado.",
     "status": "Testnet pública · XPI de teste não têm valor financeiro",
     "heading": "Por que Lotus?",
-    "lead1": "O dinheiro é o sistema operacional da cooperação humana — e quase ninguém vivo hoje pode escolher as regras do dinheiro pelo qual trabalha. O dinheiro tradicional encolhe silenciosamente no seu bolso enquanto outra pessoa controla a impressora. A maioria das criptomoedas prometeu uma saída, mas virou um cassino lento e cheio de golpes onde um clique errado pode esvaziar suas economias.",
-    "lead2Strong": "Lotus (XPI)",
-    "lead2After": " é dinheiro digital construído a partir dos primeiros princípios para todo o planeta: rápido o suficiente para o caixa do dia a dia, honesto o suficiente para que ninguém controle a emissão, seguro o suficiente para que sua carteira diga a verdade exata antes de você assinar — e iniciado com uma doação.",
+    "lead1": "Quase todo o dinheiro hoje nasce como empréstimo bancário com juros, empurrando famílias trabalhadoras a sobreviver até sexta-feira. Moedas de teto fixo evitam impressão central, mas criam entesouramento e muro de taxas no dia a dia.",
+    "lead2Strong": "Lotus (XPI) foi feito para sete gerações, não só para o próximo ciclo",
+    "lead2After": "—unindo emissão Proof-of-Work verificável, finalidade Snowstorm em sub-segundos e certeza total antes de assinar.",
     "cta": {
       "tryVase": "Abrir Vase Web ↗",
       "whyNotBitcoin": "Por que não o Bitcoin?",
@@ -318,6 +341,16 @@
       "openVase": "Abrir Vase Web ↗",
       "getStarted": "Guia de início",
       "readSpecs": "Ler as especificações"
+    },
+    "stakes": {
+      "eyebrow": "Por que dinheiro quebrado fere além do bolso",
+      "heading": "A escassez encurta o horizonte humano",
+      "body1": "Pesquisas revisadas por pares na Science (Mani et al. 2013; Haushofer & Fehr 2014) e no Quarterly Journal of Economics (Becker & Mulligan 1997; Falk et al. 2018) mostram que estresse financeiro crônico e inflação encurtam a preferência temporal.",
+      "body2": "Quando o sistema monetário mantém famílias em precariedade, o impacto vai além do saldo bancário: menor confiança cívica, adiamento de famílias, maior pressão criminal, pior sobrevivência infantil e imediatismo ecológico.",
+      "honest": "Limite honesto: dinheiro sólido não resolve todos os problemas humanos sozinho—mas remove um vento contrário silencioso contra quem vive do próprio trabalho.",
+      "ctaCredit": "Explorar lab de crédito",
+      "ctaBitcoin": "Explorar lab de Bitcoin",
+      "ctaCompetition": "Explorar USD vs. BTC vs. XPI"
     }
   },
   "downloads": {
@@ -396,7 +429,7 @@
     "metaDescription": "Abra a Vase Web no navegador, cadastre-se no Citizens para minerar XPI de teste e envie seu primeiro pagamento Lotus.",
     "status": "Testnet pública · XPI de teste não têm valor financeiro",
     "heading": "Comece a usar o Lotus",
-    "lead": "Abra a Vase Web direto no navegador — sem nada para instalar — cadastre-se no Citizens para minerar XPI de teste e envie seu primeiro pagamento em segundos.",
+    "lead": "Você não precisa de poupança, conta bancária ou permissão. Abra o Vase no navegador, receba um primeiro presente ou mine com computação livre e teste um pagamento em segundos.",
     "step1": {
       "title": "Abra a Vase Web no seu navegador",
       "bodyStrong": "Vase Web",

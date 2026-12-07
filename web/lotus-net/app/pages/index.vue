@@ -108,6 +108,34 @@ useSeoMeta({
       </div>
     </section>
 
+    <section class="next labs-strip" aria-labelledby="labs-strip-heading">
+      <div class="section-head">
+        <h2 id="labs-strip-heading">{{ t('home.labs.heading') }}</h2>
+        <NuxtLink class="section-more" :to="lp('/currency-competition/')">{{ t('home.labs.more') }}</NuxtLink>
+      </div>
+      <p class="labs-intro">{{ t('home.labs.intro') }}</p>
+      <div class="labs-grid">
+        <article class="lab-card">
+          <p class="lab-eyebrow">{{ t('home.labs.credit.eyebrow') }}</p>
+          <h3>{{ t('home.labs.credit.title') }}</h3>
+          <p class="lab-body">{{ t('home.labs.credit.body') }}</p>
+          <NuxtLink class="lab-cta" :to="lp('/credit-money/')">{{ t('home.labs.credit.cta') }}</NuxtLink>
+        </article>
+        <article class="lab-card">
+          <p class="lab-eyebrow">{{ t('home.labs.bitcoin.eyebrow') }}</p>
+          <h3>{{ t('home.labs.bitcoin.title') }}</h3>
+          <p class="lab-body">{{ t('home.labs.bitcoin.body') }}</p>
+          <NuxtLink class="lab-cta" :to="lp('/bitcoin-economics/')">{{ t('home.labs.bitcoin.cta') }}</NuxtLink>
+        </article>
+        <article class="lab-card lab-card--featured">
+          <p class="lab-eyebrow">{{ t('home.labs.competition.eyebrow') }}</p>
+          <h3>{{ t('home.labs.competition.title') }}</h3>
+          <p class="lab-body">{{ t('home.labs.competition.body') }}</p>
+          <NuxtLink class="lab-cta" :to="lp('/currency-competition/')">{{ t('home.labs.competition.cta') }}</NuxtLink>
+        </article>
+      </div>
+    </section>
+
     <section class="next product-paths" aria-labelledby="wallet-paths">
       <h2 id="wallet-paths">{{ t('home.products.heading') }}</h2>
       <div class="product-links">
@@ -579,10 +607,77 @@ useSeoMeta({
   }
 }
 
+.labs-intro {
+  margin: 0 0 1.25rem;
+  max-width: 68ch;
+  color: #4b4252;
+  line-height: 1.55;
+}
+
+.labs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.1rem;
+}
+
+.lab-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 1.3rem 1.35rem;
+  border-radius: 1rem;
+  border: 1px solid #e4d7e7;
+  background: #ffffff;
+}
+
+.lab-card--featured {
+  border-color: #c59cd1;
+  background: linear-gradient(160deg, #ffffff 30%, #faf2fc);
+}
+
+.lab-eyebrow {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b0080;
+}
+
+.lab-card h3 {
+  margin: 0;
+  font-size: 1.12rem;
+  line-height: 1.3;
+  color: #221c25;
+}
+
+.lab-body {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.52;
+  color: #4b4252;
+  flex: 1;
+}
+
+.lab-cta {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: #6b0080;
+  text-decoration: none;
+  margin-top: 0.35rem;
+}
+
+.lab-cta:hover {
+  text-decoration: underline;
+}
+
 @container lotus-home (max-width: 46rem) {
   .hero-stage,
   .product-links,
-  .ecosystem-grid {
+  .ecosystem-grid,
+  .labs-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 

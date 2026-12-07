@@ -121,10 +121,10 @@
     "metaTitle": "Lotus (XPI) · 货币由我们共同定义。",
     "metaDescription": "由你自己掌控的数字现金——即时到账、安心点击、无法暗中超发，并以赠予的方式开启流通。",
     "hero": {
-      "eyebrow": "献给地球上每个人的稳健货币",
+      "eyebrow": "以真实劳动为锚、不惩罚储蓄的货币",
       "headingPrefix": "货币由",
       "headingEmphasis": "我们共同定义。",
-      "promise": "失灵的货币正在悄无声息地向人类的每一小时劳动征税。Lotus (XPI) 是从第一性原理出发打造的开放数字现金，旨在取而代之——即时结算、无法被暗中超发、签名安全可验，并以免费赠予作为起点。",
+      "promise": "信用货币把工薪家庭困在复利债务与隐性通胀之中；固定总量货币又把日常消费变成囤积。Lotus (XPI) 是锚定真实工作量的开放数字现金，让耐心、诚实交易与长期规划重新获得回报。",
       "ctaWallet": "打开 Vase Web",
       "ctaWhy": "为什么选择 Lotus？",
       "ctaDevelopers": "开发者入口"
@@ -228,6 +228,29 @@
       "learn": "了解 Lotus 原理",
       "community": "加入社区",
       "downloads": "下载与发行版"
+    },
+    "labs": {
+      "heading": "亲自检验背后的数学",
+      "more": "打开三币竞争实验室 →",
+      "intro": "不必只听我们说。直接在浏览器运行三个开源基于代理的经济学实验室——包括 Lotus 诚实失败、无法翻转的基准场景。",
+      "credit": {
+        "eyebrow": "400 户家庭实验室",
+        "title": "为什么信用货币把人困在债务里",
+        "body": "调节利率、赤字与政策滞后，并排对比 400 户家庭在信用货币与 Lotus 下的命运——即使银行把 100% 利润重新花回社会。",
+        "cta": "运行信用货币实验室 →"
+      },
+      "bitcoin": {
+        "eyebrow": "日常商业实验室",
+        "title": "为什么固定上限会冻结日常店铺",
+        "body": "把刚性 2100 万上限、四年减半断崖和 L1 手续费墙，与生产力通缩及 Lotus 弹性工作量供给直接对比。",
+        "cta": "运行 Bitcoin 经济学实验室 →"
+      },
+      "competition": {
+        "eyebrow": "USD vs. BTC vs. XPI",
+        "title": "日常货币究竟在什么条件下发生翻转？",
+        "body": "从今天的 0% XPI 起步。调节通胀、Granovetter 社会惯性阈值与外部增长，观察双边交易何时翻转、何时法币继续占优。",
+        "cta": "运行货币竞争实验室 →"
+      }
     }
   },
   "whyLotus": {
@@ -235,9 +258,9 @@
     "metaDescription": "为什么 Lotus (XPI) 是人们真正愿意选择的工作量证明加密货币与数字现金：即时到账、点击安全、无法暗中增发，并从免费赠送起步。",
     "status": "公开测试网 · 测试 XPI 无现金价值",
     "heading": "为什么选择 Lotus？",
-    "lead1": "货币是人类协作的操作系统——然而几乎没有人能决定自己辛勤赚来的钱该遵循什么规则。传统货币在别人操控印钞机时悄悄缩水；大多数加密货币曾承诺提供出路，却演变成缓慢且骗局频发的赌场，一次误点就可能清空积蓄。",
-    "lead2Strong": "Lotus (XPI)",
-    "lead2After": " 是从第一性原理出发、为全人类打造的数字现金：快到足以应对日常结账，诚实到无人能操控发行，安全到钱包在签名前就向你呈现完整事实——并以赠予的方式开启流通。",
+    "lead1": "当今绝大多数货币以计息银行贷款的形式诞生，迫使工薪家庭疲于应付眼前的每周开支。固定总量货币避开了央行印钞，却在日常结账中制造了囤积陷阱与高额手续费墙。",
+    "lead2Strong": "Lotus (XPI) 为七代人而建，而不只是下一个周期",
+    "lead2After": "——结合可验证的工作量证明发行、Snowstorm 亚秒级最终性与签名之前的确定性钱包校验。",
     "cta": {
       "tryVase": "打开 Vase Web ↗",
       "whyNotBitcoin": "为什么不是比特币？",
@@ -318,6 +341,16 @@
       "openVase": "打开 Vase Web ↗",
       "getStarted": "入门指南",
       "readSpecs": "阅读技术规范"
+    },
+    "stakes": {
+      "eyebrow": "为什么坏货币伤害的不只是钱包",
+      "heading": "匮乏会压缩人类的目光",
+      "body1": "发表于 Science（Mani et al. 2013；Haushofer & Fehr 2014）和 Quarterly Journal of Economics（Becker & Mulligan 1997；Falk et al. 2018）的同行评审研究表明，长期财务压力与通胀会直接缩短时间偏好。",
+      "body2": "当货币体系将家庭推入长期不稳定时，代价远超账户余额：社会信任下滑、成家与生育推迟、犯罪压力上升、婴儿存活率受损，以及短视的生态透支。",
+      "honest": "坦诚的边界：健全货币本身无法解决人类所有问题，但它可以消除那股默默与诚实劳动者作对的逆风。",
+      "ctaCredit": "探索信用货币实验室",
+      "ctaBitcoin": "探索 Bitcoin 经济学实验室",
+      "ctaCompetition": "探索 USD vs. BTC vs. XPI"
     }
   },
   "downloads": {
@@ -396,7 +429,7 @@
     "metaDescription": "在浏览器中打开 Vase Web，注册 Citizens 挖掘测试 XPI，并完成你的第一笔 Lotus 支付。",
     "status": "公开测试网 · 测试 XPI 无现金价值",
     "heading": "开始使用 Lotus",
-    "lead": "直接在浏览器中打开 Vase Web（无需安装），注册 Citizens 挖掘测试 XPI，几秒内发出你的第一笔支付。",
+    "lead": "无需存款、银行账户或任何许可。在任意浏览器打开 Vase，接收朋友的第一份赠予或用闲置算力挖矿，几秒钟就能体验一笔支付。",
     "step1": {
       "title": "在浏览器中打开 Vase Web",
       "bodyStrong": "Vase Web",

@@ -121,10 +121,10 @@
     "metaTitle": "Lotus (XPI) · Tiền tệ do chính chúng ta định nghĩa.",
     "metaDescription": "Tiền mặt kỹ thuật số do bạn tự nắm giữ — tức thì, an toàn khi nhấn gửi, không thể âm thầm lạm phát và khởi đầu bằng việc trao tặng.",
     "hero": {
-      "eyebrow": "Tiền tệ lành mạnh cho mọi người trên Trái Đất",
+      "eyebrow": "Tiền bảo chứng bằng công sức, không phạt người tiết kiệm",
       "headingPrefix": "Tiền tệ do chính ",
       "headingEmphasis": "chúng ta định nghĩa.",
-      "promise": "Đồng tiền hỏng âm thầm đánh thuế từng giờ lao động của con người. Lotus (XPI) là tiền mặt kỹ thuật số mở được xây dựng từ nguyên lý gốc để thay thế nó—tức thì, không thể âm thầm lạm phát, an toàn khi ký và bắt đầu bằng việc trao tặng.",
+      "promise": "Tiền tín dụng đẩy các gia đình lao động vào nợ kép và lạm phát âm thầm; tiền giới hạn cứng lại biến chi tiêu hằng ngày thành tích trữ. Lotus (XPI) là tiền mặt số mở gắn với công sức thực.",
       "ctaWallet": "Mở Vase Web",
       "ctaWhy": "Vì sao chọn Lotus?",
       "ctaDevelopers": "Dành cho nhà phát triển"
@@ -228,6 +228,29 @@
       "learn": "Tìm hiểu cách Lotus hoạt động",
       "community": "Gặp gỡ cộng đồng",
       "downloads": "Tải xuống & bản phát hành"
+    },
+    "labs": {
+      "heading": "Tự kiểm chứng bài toán",
+      "more": "Mở phòng thí nghiệm cạnh tranh →",
+      "intro": "Đừng chỉ tin lời nói. Hãy chạy ba phòng thí nghiệm kinh tế tác tử mã nguồn mở ngay trên trình duyệt—kể cả kịch bản trung thực nơi Lotus không bứt phá.",
+      "credit": {
+        "eyebrow": "Mô phỏng 400 hộ gia đình",
+        "title": "Vì sao tiền tín dụng tạo bẫy nợ",
+        "body": "Điều chỉnh lãi suất, thâm hụt và độ trễ chính sách để so sánh 400 hộ gia đình trực tiếp với Lotus—ngay cả khi ngân hàng chi lại 100% lợi nhuận.",
+        "cta": "Mở phòng thí nghiệm tín dụng →"
+      },
+      "bitcoin": {
+        "eyebrow": "Mô phỏng cửa hàng",
+        "title": "Vì sao giới hạn cứng đóng băng thương mại hằng ngày",
+        "body": "So sánh trần cứng 21M, halving 4 năm và tường phí L1 với giảm phát năng suất và nguồn cung đàn hồi của Lotus.",
+        "cta": "Mở phòng thí nghiệm Bitcoin →"
+      },
+      "competition": {
+        "eyebrow": "USD vs. BTC vs. XPI",
+        "title": "Khi nào tiền tiêu dùng thực sự đổi ngôi?",
+        "body": "Bắt đầu hôm nay ở 0% XPI. Điều chỉnh lạm phát, ngưỡng xã hội Granovetter và tăng trưởng bên ngoài để xem khi nào giao dịch đổi chiều.",
+        "cta": "Mở phòng thí nghiệm cạnh tranh →"
+      }
     }
   },
   "whyLotus": {
@@ -235,9 +258,9 @@
     "metaDescription": "Vì sao Lotus (XPI) là đồng tiền mã hóa Proof-of-Work và tiền mặt số mà mọi người thực sự có thể chọn: tức thì, an toàn khi bấm, không thể âm thầm lạm phát và khởi đầu bằng việc trao tặng.",
     "status": "Testnet công khai · XPI thử nghiệm không có giá trị quy đổi tiền mặt",
     "heading": "Vì sao chọn Lotus?",
-    "lead1": "Tiền tệ là hệ điều hành của sự hợp tác giữa con người — nhưng hầu như không ai trên thế giới được quyền chọn luật chơi của đồng tiền mình làm ra. Tiền truyền thống âm thầm mất giá trong túi bạn trong khi kẻ khác nắm quyền in tiền. Phần lớn tiền mã hóa từng hứa hẹn lối thoát, nhưng rồi biến thành sòng bạc chậm chạp đầy lừa đảo, nơi chỉ một cú nhấp sai có thể cuốn sạch tiền tiết kiệm của bạn.",
-    "lead2Strong": "Lotus (XPI)",
-    "lead2After": " là tiền mặt kỹ thuật số được thiết kế lại từ gốc cho toàn nhân loại: đủ nhanh cho thanh toán hằng ngày, đủ minh bạch để không ai kiểm soát nguồn phát hành, đủ an toàn để ví cho bạn thấy chính xác sự thật trước khi ký — và bắt đầu bằng việc trao tặng.",
+    "lead1": "Phần lớn tiền ngày nay ra đời dưới dạng khoản vay ngân hàng có lãi, buộc các gia đình lao động phải xoay xở qua từng tuần. Tiền giới hạn cứng tránh được in tiền tập trung nhưng tạo bẫy tích trữ và phí cao khi thanh toán hằng ngày.",
+    "lead2Strong": "Lotus (XPI) được xây cho bảy thế hệ, không chỉ chu kỳ tiếp theo",
+    "lead2After": "—kết hợp phát hành Proof-of-Work minh bạch, xác nhận Snowstorm dưới một giây và sự chắc chắn tuyệt đối trước khi ký ví.",
     "cta": {
       "tryVase": "Mở Vase Web ↗",
       "whyNotBitcoin": "Vì sao không phải Bitcoin?",
@@ -318,6 +341,16 @@
       "openVase": "Mở Vase Web ↗",
       "getStarted": "Hướng dẫn bắt đầu",
       "readSpecs": "Đọc đặc tả kỹ thuật"
+    },
+    "stakes": {
+      "eyebrow": "Vì sao tiền hỏng gây hại sâu hơn chiếc ví của bạn",
+      "heading": "Thiếu thốn thu hẹp tầm nhìn con người",
+      "body1": "Các nghiên cứu bình duyệt trên Science (Mani et al. 2013; Haushofer & Fehr 2014) và Quarterly Journal of Economics (Becker & Mulligan 1997; Falk et al. 2018) cho thấy áp lực tài chính kéo dài và lạm phát rút ngắn tầm nhìn thời gian.",
+      "body2": "Khi hệ thống tiền tệ đẩy gia đình vào bấp bênh kéo dài, hệ quả vượt xa tài khoản ngân hàng: niềm tin xã hội giảm, lập gia đình chậm lại, áp lực tội phạm tăng, sức khỏe trẻ sơ sinh kém hơn và khai thác môi trường ngắn hạn.",
+      "honest": "Giới hạn trung thực: tiền lành mạnh không tự giải quyết mọi vấn đề nhân loại, nhưng gỡ bỏ lực cản âm thầm chống lại người sống bằng lao động.",
+      "ctaCredit": "Khám phá mô phỏng tín dụng",
+      "ctaBitcoin": "Khám phá mô phỏng Bitcoin",
+      "ctaCompetition": "Khám phá USD vs. BTC vs. XPI"
     }
   },
   "downloads": {
@@ -396,7 +429,7 @@
     "metaDescription": "Mở Vase Web trên trình duyệt, đăng ký Citizens để khai thác XPI thử nghiệm và gửi giao dịch Lotus đầu tiên của bạn.",
     "status": "Testnet công khai · XPI thử nghiệm không có giá trị quy đổi tiền mặt",
     "heading": "Bắt đầu với Lotus",
-    "lead": "Mở Vase Web ngay trên trình duyệt — không cần cài đặt — đăng ký Citizens để khai thác XPI thử nghiệm và gửi giao dịch đầu tiên chỉ trong vài giây.",
+    "lead": "Bạn không cần tiền tiết kiệm, tài khoản ngân hàng hay sự cho phép. Mở Vase trên trình duyệt, nhận món quà đầu tiên hoặc đào bằng năng lực tính toán dư và thử thanh toán trong vài giây.",
     "step1": {
       "title": "Mở Vase Web trên trình duyệt của bạn",
       "bodyStrong": "Vase Web",

@@ -121,10 +121,10 @@
     "metaTitle": "Lotus (XPI) · La monnaie est ce que nous en faisons.",
     "metaDescription": "De l’argent liquide numérique que vous détenez vous-même : instantané, sûr à chaque clic, impossible à diluer en silence et lancé en le donnant.",
     "hero": {
-      "eyebrow": "Une monnaie saine pour chacun sur Terre",
+      "eyebrow": "Une monnaie adossée au travail qui ne punit pas l’épargne",
       "headingPrefix": "La monnaie est ce que ",
       "headingEmphasis": "nous en faisons.",
-      "promise": "Une monnaie défaillante taxe silencieusement chaque heure de travail humain. Lotus (XPI) est de l’argent liquide numérique ouvert, bâti à partir des premiers principes pour la remplacer : instantané, impossible à diluer en secret, sûr à signer et lancé en le donnant.",
+      "promise": "La monnaie-crédit enferme les ménages actifs dans la dette composée et l’inflation silencieuse ; les plafonds fixes transforment la dépense quotidienne en thésaurisation. Lotus (XPI) est du cash numérique ouvert ancré au travail réel.",
       "ctaWallet": "Ouvrir Vase Web",
       "ctaWhy": "Pourquoi Lotus ?",
       "ctaDevelopers": "Pour les développeurs"
@@ -228,6 +228,29 @@
       "learn": "Comprendre Lotus",
       "community": "Rencontrer la communauté",
       "downloads": "Téléchargements et versions"
+    },
+    "labs": {
+      "heading": "Vérifiez les mathématiques vous-même",
+      "more": "Ouvrir le labo de concurrence →",
+      "intro": "Ne nous croyez pas sur parole. Testez trois laboratoires économiques multi-agents open source dans votre navigateur—y compris des scénarios honnêtes où Lotus ne bascule pas.",
+      "credit": {
+        "eyebrow": "Labo 400 ménages",
+        "title": "Pourquoi la monnaie-crédit piège dans la dette",
+        "body": "Ajustez taux, déficits et délais de politique pour comparer 400 ménages face à Lotus—même si les banques redépensent 100 % de leurs profits.",
+        "cta": "Lancer le labo crédit →"
+      },
+      "bitcoin": {
+        "eyebrow": "Labo commerces",
+        "title": "Pourquoi un plafond fixe fige le commerce quotidien",
+        "body": "Comparez plafond fixe de 21 M, halvings tous les 4 ans et frais L1 face à la déflation de productivité et à l’offre élastique de Lotus.",
+        "cta": "Lancer le labo Bitcoin →"
+      },
+      "competition": {
+        "eyebrow": "USD vs BTC vs XPI",
+        "title": "Quand la monnaie quotidienne bascule-t-elle ?",
+        "body": "Commencez aujourd’hui à 0 % XPI. Ajustez inflation, inertie sociale de Granovetter et croissance externe pour voir quand les échanges basculent.",
+        "cta": "Lancer le labo concurrence →"
+      }
     }
   },
   "whyLotus": {
@@ -235,9 +258,9 @@
     "metaDescription": "Pourquoi Lotus (XPI) est une cryptomonnaie Proof-of-Work et un argent liquide numérique que chacun peut vraiment choisir : instantané, sûr au clic, impossible à diluer en silence et lancé en le donnant.",
     "status": "Testnet public · les XPI de test n’ont aucune valeur marchande",
     "heading": "Pourquoi Lotus ?",
-    "lead1": "La monnaie est le système d’exploitation de la coopération humaine — et presque personne au monde ne choisit les règles de l’argent pour lequel il travaille. La monnaie traditionnelle fond en silence dans votre poche pendant que d’autres contrôlent la planche à billets. La plupart des cryptomonnaies ont promis une sortie avant de devenir un casino lent et truffé d’arnaques où un seul mauvais clic peut vider votre épargne.",
-    "lead2Strong": "Lotus (XPI)",
-    "lead2After": " est de l’argent liquide numérique pensé depuis les premiers principes pour toute la planète : assez rapide pour les achats quotidiens, assez honnête pour que personne ne contrôle l’émission, assez sûr pour que votre portefeuille vous dise l’exacte vérité avant de signer — et lancé en le donnant.",
+    "lead1": "La majeure partie de la monnaie actuelle naît sous forme de prêt bancaire portant intérêt, forçant les ménages à survivre jusqu’à vendredi. Les monnaies à plafond fixe évitent la planche à billets mais bloquent le paiement quotidien par la thésaurisation et les frais.",
+    "lead2Strong": "Lotus (XPI) est conçu pour sept générations, pas pour le cycle suivant",
+    "lead2After": "—alliant émission Proof-of-Work vérifiable, finalité Snowstorm en moins d’une seconde et certitude avant signature.",
     "cta": {
       "tryVase": "Ouvrir Vase Web ↗",
       "whyNotBitcoin": "Pourquoi pas Bitcoin ?",
@@ -318,6 +341,16 @@
       "openVase": "Ouvrir Vase Web ↗",
       "getStarted": "Guide de démarrage",
       "readSpecs": "Lire les spécifications"
+    },
+    "stakes": {
+      "eyebrow": "Pourquoi une monnaie brisée nuit au-delà du portefeuille",
+      "heading": "La pénurie rétrécit l’horizon humain",
+      "body1": "Des études publiées dans Science (Mani et al. 2013 ; Haushofer & Fehr 2014) et le Quarterly Journal of Economics (Becker & Mulligan 1997 ; Falk et al. 2018) montrent que le stress financier chronique et l’inflation raccourcissent la préférence temporelle.",
+      "body2": "Quand le système monétaire maintient les familles dans la précarité, les effets dépassent les soldes bancaires : baisse de confiance civique, recul de la formation des familles, hausse de la pression criminelle, santé infantile fragilisée et court-termisme écologique.",
+      "honest": "Limite honnête : une monnaie saine ne résout pas tout à elle seule, mais elle supprime un vent contraire silencieux contre ceux qui vivent de leur travail.",
+      "ctaCredit": "Explorer le labo crédit",
+      "ctaBitcoin": "Explorer le labo Bitcoin",
+      "ctaCompetition": "Explorer USD vs BTC vs XPI"
     }
   },
   "downloads": {
@@ -396,7 +429,7 @@
     "metaDescription": "Ouvrez Vase Web dans votre navigateur, inscrivez-vous sur Citizens pour miner des XPI de test et envoyez votre premier paiement Lotus.",
     "status": "Testnet public · les XPI de test n’ont aucune valeur marchande",
     "heading": "Démarrer avec Lotus",
-    "lead": "Ouvrez Vase Web directement dans votre navigateur — rien à installer — inscrivez-vous sur Citizens pour miner des XPI de test et envoyez votre premier paiement en quelques secondes.",
+    "lead": "Aucun besoin d’épargne, de compte bancaire ni d’autorisation. Ouvrez Vase dans votre navigateur, recevez un premier don ou minez avec votre calcul libre, et testez un paiement en quelques secondes.",
     "step1": {
       "title": "Ouvrez Vase Web dans votre navigateur",
       "bodyStrong": "Vase Web",
