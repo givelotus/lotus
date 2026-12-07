@@ -1,6 +1,9 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
 import { encode as encodeQr } from 'uqr'
 import LotusiaCard from '../../review/LotusiaCard.vue'
+
+const { t } = useI18n({ useScope: 'global' })
 
 definePageMeta({
   alias: ['/citizens/@:handle'],
@@ -24,7 +27,9 @@ const TIP_PRESETS = [
 const TIP_AMOUNT_RE = /^\d+(?:\.\d{1,6})?$/
 
 useHead({
-  title: () => profile.value ? `${profile.value.displayName || '@' + profile.value.handle} · Lotusia Citizen` : 'Lotusia Citizen Profile · Lotus',
+  title: () => profile.value
+    ? t('citizenProfilePage.metaTitleNamed', { name: profile.value.displayName || '@' + profile.value.handle })
+    : t('citizenProfilePage.metaTitleDefault'),
   meta: [{ name: 'robots', content: 'noindex' }],
 })
 
@@ -33,7 +38,7 @@ const profileUrl = computed(() => handle.value ? `https://lotus.net/citizens/@${
 
 const xpiUnit = computed(() => {
   const addr = String(profile.value?.receiveAddress || '')
-  return addr.startsWith('txpi1') ? 'test XPI' : 'XPI'
+  return addr.startsWith('txpi1') ? t('citizenProfilePage.testXpiUnit') : 'XPI'
 })
 
 const rawTipInput = computed(() => (tipMode.value === 'custom' ? customTip.value.trim() : tipMode.value))
@@ -198,13 +203,13 @@ watch(() => route.fullPath, () => {
 <template>
   <main id="content" tabindex="-1" class="cp-page">
     <div v-if="loading" class="cp-state">
-      <p>Loading Citizen profile…</p>
+      <p>{{ t('citizenProfilePage.loading') }}</p>
     </div>
 
     <div v-else-if="notFound || !profile" class="cp-state">
-      <h1>Citizen profile not found</h1>
-      <p>This handle either does not exist or has not published a public Citizen link page.</p>
-      <NuxtLink class="cp-cta" to="/citizens/">Open Lotusia Citizens</NuxtLink>
+      <h1>{{ t('citizenProfilePage.notFoundTitle') }}</h1>
+      <p>{{ t('citizenProfilePage.notFoundBody') }}</p>
+      <NuxtLink class="cp-cta" to="/citizens/">{{ t('citizenProfilePage.notFoundCta') }}</NuxtLink>
     </div>
 
     <div v-else class="cp-wrap">
@@ -230,8 +235,8 @@ watch(() => route.fullPath, () => {
 
       <p v-if="profile.bio" class="cp-bio">{{ profile.bio }}</p>
 
-      <div v-if="profile.acceptsXpi || earnedStamps.length" class="cp-badges" aria-label="Citizen badges and earned stamps">
-        <span v-if="profile.acceptsXpi" class="cp-accepts-badge">Accepts Lotus (XPI)</span>
+      <div v-if="profile.acceptsXpi || earnedStamps.length" class="cp-badges" :aria-label="t('citizenProfilePage.badgesAria')">
+        <span v-if="profile.acceptsXpi" class="cp-accepts-badge">{{ t('citizenProfilePage.acceptsXpi') }}</span>
         <span v-for="stamp in earnedStamps" :key="stamp.key" class="cp-stamp-pill">
           <span v-if="stamp.icon" aria-hidden="true">{{ stamp.icon }}</span>
           {{ stamp.label }}
@@ -239,13 +244,13 @@ watch(() => route.fullPath, () => {
       </div>
 
       <div class="cp-contact-row">
-        <button type="button" class="cp-btn" @click="downloadVcard">Save Contact (.vcf)</button>
+        <button type="button" class="cp-btn" @click="downloadVcard">{{ t('citizenProfilePage.saveContact') }}</button>
       </div>
 
-      <section v-if="profile.receiveAddress" class="cp-pay" aria-label="Pay in Lotus">
-        <h2>Pay or connect in Lotus</h2>
+      <section v-if="profile.receiveAddress" class="cp-pay" :aria-label="t('citizenProfilePage.payAria')">
+        <h2>{{ t('citizenProfilePage.payTitle') }}</h2>
 
-        <div class="cp-tip-row" role="group" :aria-label="`Quick tip amount in ${xpiUnit}`">
+        <div class="cp-tip-row" role="group" :aria-label="t('citizenProfilePage.quickTipAria', { unit: xpiUnit })">
           <button
             v-for="preset in TIP_PRESETS"
             :key="preset.value"
@@ -261,50 +266,50 @@ watch(() => route.fullPath, () => {
             :class="{ active: tipMode === 'custom' }"
             :aria-pressed="tipMode === 'custom'"
             @click="selectTip('custom')"
-          >Custom</button>
+          >{{ t('citizenProfilePage.tipCustom') }}</button>
         </div>
 
         <div v-if="tipMode === 'custom'" class="cp-custom-tip">
           <label>
-            <span>Amount ({{ xpiUnit }})</span>
+            <span>{{ t('citizenProfilePage.customAmountLabel', { unit: xpiUnit }) }}</span>
             <input
               v-model="customTip"
               type="text"
               inputmode="decimal"
-              placeholder="e.g. 250"
+              :placeholder="t('citizenProfilePage.customAmountPlaceholder')"
               maxlength="16"
             >
           </label>
           <p v-if="customTipInvalid" class="cp-tip-err" role="alert">
-            Enter a positive amount with up to 6 decimal places.
+            {{ t('citizenProfilePage.customAmountError') }}
           </p>
         </div>
 
         <div class="cp-pay-actions">
           <a class="cp-btn-primary" :href="vasePayUrl" target="_blank" rel="noopener noreferrer">
-            {{ validTipAmount ? `Open in Vase (${validTipAmount} ${xpiUnit}) ↗` : 'Open in Vase ↗' }}
+            {{ validTipAmount ? t('citizenProfilePage.openInVaseAmount', { amount: validTipAmount, unit: xpiUnit }) : t('citizenProfilePage.openInVase') }}
           </a>
-          <a class="cp-btn" :href="lotusUri">Pay with wallet app</a>
+          <a class="cp-btn" :href="lotusUri">{{ t('citizenProfilePage.payWithWallet') }}</a>
           <button type="button" class="cp-btn" @click="copyAddress">
-            {{ copied ? 'Address copied' : 'Copy XPI address' }}
+            {{ copied ? t('citizenProfilePage.addressCopied') : t('citizenProfilePage.copyAddress') }}
           </button>
           <button type="button" class="cp-btn" :aria-expanded="showPayQr" @click="showPayQr = !showPayQr">
-            {{ showPayQr ? 'Hide pay QR' : 'Show pay QR' }}
+            {{ showPayQr ? t('citizenProfilePage.hidePayQr') : t('citizenProfilePage.showPayQr') }}
           </button>
         </div>
         <p class="cp-addr">{{ profile.receiveAddress }}</p>
         <div v-if="showPayQr && payQr" class="cp-pay-qr">
-          <svg :viewBox="`-4 -4 ${payQr.size + 8} ${payQr.size + 8}`" role="img" :aria-label="validTipAmount ? `Vase payment QR code for ${validTipAmount} ${xpiUnit}` : 'Lotus payment address QR code'">
+          <svg :viewBox="`-4 -4 ${payQr.size + 8} ${payQr.size + 8}`" role="img" :aria-label="validTipAmount ? t('citizenProfilePage.payQrAmountAria', { amount: validTipAmount, unit: xpiUnit }) : t('citizenProfilePage.payQrAddressAria')">
             <rect :x="-4" :y="-4" :width="payQr.size + 8" :height="payQr.size + 8" fill="#fff" rx="2" />
             <path :d="payQr.d" fill="#1b1122" />
           </svg>
           <p class="cp-qr-note">
-            {{ validTipAmount ? `Vase Web payment · ${validTipAmount} ${xpiUnit}` : `Scan to pay (${xpiUnit})` }}
+            {{ validTipAmount ? t('citizenProfilePage.payQrAmountNote', { amount: validTipAmount, unit: xpiUnit }) : t('citizenProfilePage.payQrScanNote', { unit: xpiUnit }) }}
           </p>
         </div>
       </section>
 
-      <section v-if="profile.links?.length" class="cp-links" aria-label="Citizen links">
+      <section v-if="profile.links?.length" class="cp-links" :aria-label="t('citizenProfilePage.linksAria')">
         <a
           v-for="(item, i) in profile.links"
           :key="`${item.url}-${i}`"
@@ -319,8 +324,8 @@ watch(() => route.fullPath, () => {
       </section>
 
       <div class="cp-foot">
-        <p>Want your own Lotusia Citizen card &amp; links page?</p>
-        <NuxtLink to="/citizens/">Claim yours free →</NuxtLink>
+        <p>{{ t('citizenProfilePage.footerPrompt') }}</p>
+        <NuxtLink to="/citizens/">{{ t('citizenProfilePage.footerCta') }}</NuxtLink>
       </div>
     </div>
   </main>

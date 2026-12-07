@@ -1,82 +1,88 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
 import updates from '../data/updates.json'
 import LotusButton from '../components/ui/LotusButton.vue'
 import LotusCard from '../components/ui/LotusCard.vue'
 
-const MONTHS = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-]
+const { t, locale } = useI18n({ useScope: 'global' })
 
 function formatIsoDate(iso) {
   const [year, month, day] = String(iso).split('-').map(Number)
-  if (!year || !month || !day || !MONTHS[month - 1]) return String(iso)
-  return `${MONTHS[month - 1]} ${day}, ${year}`
+  if (!year || !month || !day) return String(iso)
+  try {
+    return new Intl.DateTimeFormat(locale.value, {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'UTC',
+    }).format(new Date(Date.UTC(year, month - 1, day)))
+  } catch {
+    return String(iso)
+  }
 }
 
 const memberPilot = useRuntimeConfig().public.memberPilot
 const localReview = useLocalReview()
 
 useHead({
-  title: 'Lotus Updates',
+  title: () => t('updatesPage.metaTitle'),
   meta: [{
     name: 'description',
-    content: 'Current public testnet milestone and changelog of what Lotus has shipped—Vase Web, Lotus Compiler edition 2026.2, Standard Contracts, and Chronik.',
+    content: () => t('updatesPage.metaDescription'),
   }],
 })
 </script>
 
 <template>
   <main id="content" tabindex="-1" class="article updates-page">
-    <p class="eyebrow">Shipped &amp; live now</p>
-    <h1>Lotus Updates</h1>
-    <p class="lead">Building global peer-to-peer money in the open—here is what’s live on the Lotus network today and what shipped most recently.</p>
+    <p class="eyebrow">{{ t('updatesPage.eyebrow') }}</p>
+    <h1>{{ t('updatesPage.heading') }}</h1>
+    <p class="lead">{{ t('updatesPage.lead') }}</p>
     <ClientOnly>
       <p v-if="localReview && memberPilot">
-        <NuxtLink to="/review/account/#newsletter-heading">Manage email updates</NuxtLink>
+        <NuxtLink to="/review/account/#newsletter-heading">{{ t('updatesPage.manageEmailUpdates') }}</NuxtLink>
       </p>
     </ClientOnly>
 
     <LotusCard as="section" tone="tinted" padding="spacious" class="milestone-card" aria-labelledby="current-milestone">
       <div class="milestone-header">
         <div>
-          <p class="milestone-label">Current Milestone</p>
-          <h2 id="current-milestone">Public Testnet</h2>
+          <p class="milestone-label">{{ t('updatesPage.milestone.label') }}</p>
+          <h2 id="current-milestone">{{ t('updatesPage.milestone.heading') }}</h2>
         </div>
-        <span class="live-pill">Live now</span>
+        <span class="live-pill">{{ t('updatesPage.milestone.livePill') }}</span>
       </div>
       <p class="milestone-intro">
-        The Lotus public testnet is open for anyone to try—send free test XPI, inspect confirmed
-        blocks, and build contracts with the current developer stack:
+        {{ t('updatesPage.milestone.intro') }}
       </p>
       <ul class="milestone-grid">
         <LotusCard as="li" padding="compact" class="milestone-item">
-          <strong>Vase Web</strong>
-          <span>Official browser wallet for sending and receiving free test XPI with exact pre-sign previews.</span>
-          <NuxtLink to="/wallets/#vase">Open Vase Web</NuxtLink>
+          <strong>{{ t('updatesPage.milestone.vase.title') }}</strong>
+          <span>{{ t('updatesPage.milestone.vase.body') }}</span>
+          <NuxtLink to="/wallets/#vase">{{ t('updatesPage.milestone.vase.link') }}</NuxtLink>
         </LotusCard>
         <LotusCard as="li" padding="compact" class="milestone-item">
-          <strong>Lotus Compiler <code>edition 2026.2</code></strong>
-          <span>Static Cost Unit (<code>cu</code>) analysis, nominal hash types, and deterministic script compilation.</span>
-          <a href="/developers/specs/lotus-language/">Language reference</a>
+          <strong>{{ t('updatesPage.milestone.compiler.titlePrefix') }} <code>edition 2026.2</code></strong>
+          <span>{{ t('updatesPage.milestone.compiler.bodyBefore') }}<code>cu</code>{{ t('updatesPage.milestone.compiler.bodyAfter') }}</span>
+          <a href="/developers/specs/lotus-language/">{{ t('updatesPage.milestone.compiler.link') }}</a>
         </LotusCard>
         <LotusCard as="li" padding="compact" class="milestone-item">
-          <strong>Standard Contracts</strong>
-          <span>Compile-verified building blocks for vaults, native tokens, escrows, and composable covenants.</span>
-          <NuxtLink to="/developers/">Developer portal</NuxtLink>
+          <strong>{{ t('updatesPage.milestone.contracts.title') }}</strong>
+          <span>{{ t('updatesPage.milestone.contracts.body') }}</span>
+          <NuxtLink to="/developers/">{{ t('updatesPage.milestone.contracts.link') }}</NuxtLink>
         </LotusCard>
         <LotusCard as="li" padding="compact" class="milestone-item">
-          <strong>Chronik</strong>
-          <span>Fast indexed blockchain API powering real-time wallet balances, history, and Explorer.</span>
-          <NuxtLink to="/developers/#tools">SDK &amp; indexer tools</NuxtLink>
+          <strong>{{ t('updatesPage.milestone.chronik.title') }}</strong>
+          <span>{{ t('updatesPage.milestone.chronik.body') }}</span>
+          <NuxtLink to="/developers/#tools">{{ t('updatesPage.milestone.chronik.link') }}</NuxtLink>
         </LotusCard>
       </ul>
     </LotusCard>
 
     <section aria-labelledby="release-feed" class="feed">
       <div class="feed-header">
-        <h2 id="release-feed">Recent dispatches</h2>
-        <a class="rss-link" href="/updates/feed.xml">Follow updates by RSS</a>
+        <h2 id="release-feed">{{ t('updatesPage.feed.heading') }}</h2>
+        <a class="rss-link" href="/updates/feed.xml">{{ t('updatesPage.feed.rssLink') }}</a>
       </div>
       <article v-for="update in updates" :id="update.id" :key="update.id" class="update-entry">
         <h3>{{ update.title }}</h3>
@@ -92,14 +98,13 @@ useHead({
     </section>
 
     <LotusCard as="section" tone="tinted" padding="spacious" class="updates-cta" aria-labelledby="updates-cta-heading">
-      <h2 id="updates-cta-heading">Try the public testnet</h2>
+      <h2 id="updates-cta-heading">{{ t('updatesPage.cta.heading') }}</h2>
       <p>
-        Open Vase Web in any browser to test instant payments, or join the Lotusia community to
-        follow upcoming releases and help shape what ships next.
+        {{ t('updatesPage.cta.body') }}
       </p>
       <div class="updates-cta-actions">
-        <LotusButton to="/get-started/" variant="primary">Get started</LotusButton>
-        <LotusButton to="/community/" variant="secondary">Join Lotusia</LotusButton>
+        <LotusButton to="/get-started/" variant="primary">{{ t('updatesPage.cta.getStarted') }}</LotusButton>
+        <LotusButton to="/community/" variant="secondary">{{ t('updatesPage.cta.joinLotusia') }}</LotusButton>
       </div>
     </LotusCard>
   </main>

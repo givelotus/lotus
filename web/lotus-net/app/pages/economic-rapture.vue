@@ -1,11 +1,36 @@
 <script setup>
 import { useI18n } from "vue-i18n"
+import {
+  SUPPORTED_LOCALES,
+  extractLocaleFromPath,
+  isLocalizedPath,
+  localizePath,
+} from "../utils/locales"
 import LotusButton from "../components/ui/LotusButton.vue"
+import LotusSelect from "../components/ui/LotusSelect.vue"
 
 // The full-viewport view of the economic-rapture infographic. It is an ordinary
 // route, not an overlay: the site masthead and footer step aside and the bar
 // below carries the way back.
-const { t } = useI18n({ useScope: "global" })
+const { locale, t } = useI18n({ useScope: "global" })
+const localeOptions = SUPPORTED_LOCALES.map((item) => ({
+  value: item.code,
+  label: item.label,
+}))
+const route = useRoute()
+const router = useRouter()
+const routePath = computed(() => route.path.endsWith("/") ? route.path : route.path + "/")
+const basePath = computed(() => extractLocaleFromPath(routePath.value).basePath)
+
+function onSelectLocale(next) {
+  locale.value = next
+  if (isLocalizedPath(basePath.value)) {
+    const target = localizePath(basePath.value, next)
+    if (target !== routePath.value) {
+      router.push({ path: target, hash: route.hash })
+    }
+  }
+}
 const config = useRuntimeConfig().public
 const vaseUrl = computed(() => config.publicWallet || "https://wallet.lotus.net/live.html")
 
@@ -70,15 +95,24 @@ async function toggleFullscreen() {
       <NuxtLink class="rapture-back" to="/why-lotus/#how-lotus-grows">
         <span aria-hidden="true">←</span> {{ t("raptureInfographic.page.back") }}
       </NuxtLink>
-      <button type="button" class="rapture-toggle" :aria-pressed="isFullscreen ? 'true' : 'false'" @click="toggleFullscreen">
-        {{ t(isFullscreen ? "raptureInfographic.page.exitFullscreen" : "raptureInfographic.page.enterFullscreen") }}
-      </button>
+      <div class="rapture-bar-controls">
+        <LotusSelect
+          :model-value="locale"
+          :options="localeOptions"
+          :aria-label="t('language.select')"
+          tone="light"
+          @update:model-value="onSelectLocale"
+        />
+        <button type="button" class="rapture-toggle" :aria-pressed="isFullscreen ? 'true' : 'false'" @click="toggleFullscreen">
+          {{ t(isFullscreen ? "raptureInfographic.page.exitFullscreen" : "raptureInfographic.page.enterFullscreen") }}
+        </button>
+      </div>
     </div>
     <EconomicRaptureInfographic />
     <div class="rapture-more">
       <div class="rapture-more-actions">
-        <LotusButton :href="vaseUrl" external variant="primary">Open Vase Web ↗</LotusButton>
-        <LotusButton to="/get-started/" variant="secondary">Get started</LotusButton>
+        <LotusButton :href="vaseUrl" external variant="primary">{{ t("raptureInfographic.page.openVase") }}</LotusButton>
+        <LotusButton to="/get-started/" variant="secondary">{{ t("raptureInfographic.page.getStarted") }}</LotusButton>
       </div>
       <NuxtLink class="rapture-paper-link" to="/research/#money">{{ t("raptureInfographic.page.paper") }}</NuxtLink>
     </div>
@@ -117,6 +151,12 @@ body.rapture-fullview .site-footer {
   gap: 0.6rem 1rem;
   margin: 0 auto clamp(1rem, 2vw, 1.6rem);
   max-width: 118rem;
+}
+.rapture-bar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
 }
 .rapture-back,
 .rapture-toggle {

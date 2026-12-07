@@ -1,27 +1,37 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
 import essays from '../../data/writings.generated.json'
 
-const sections = [
-  { topic: 'start', title: 'Start here', eyebrow: 'Recommended first read' },
+const { t } = useI18n({ useScope: 'global' })
+
+const sections = computed(() => [
+  {
+    topic: 'start',
+    title: t('writingPage.sections.start.title'),
+    eyebrow: t('writingPage.sections.start.eyebrow'),
+  },
   {
     topic: 'series',
-    title: 'What comes after Bitcoin?',
-    eyebrow: 'Three-part series',
-    description: 'A three-part series on buying power, Bitcoin, and building money people can use.',
+    title: t('writingPage.sections.series.title'),
+    eyebrow: t('writingPage.sections.series.eyebrow'),
+    description: t('writingPage.sections.series.description'),
   },
-  { topic: 'perspectives', title: 'Faith, money and power' },
-].map(section => ({ ...section, essays: essays.filter(essay => essay.topic === section.topic) }))
+  {
+    topic: 'perspectives',
+    title: t('writingPage.sections.perspectives.title'),
+  },
+].map(section => ({ ...section, essays: essays.filter(essay => essay.topic === section.topic) })))
 
 useHead({
-  title: 'Writing',
-  meta: [{ name: 'description', content: 'Essays on money, who gets to choose it, and the ideas behind Lotus and Rapture.' }],
+  title: () => t('writingPage.metaTitle'),
+  meta: [{ name: 'description', content: () => t('writingPage.metaDescription') }],
 })
 </script>
 
 <template>
   <main id="content" tabindex="-1" class="article writing">
-    <h1>Writing</h1>
-    <p class="lead">Essays on money, who gets to choose it, and how those ideas became Lotus and Rapture.</p>
+    <h1>{{ t('writingPage.heading') }}</h1>
+    <p class="lead">{{ t('writingPage.lead') }}</p>
 
     <section
       v-for="section in sections"
@@ -43,7 +53,7 @@ useHead({
             section.topic === 'series' ? 'essay-series' : '',
           ]"
         >
-          <p v-if="section.topic === 'series'" class="part-badge">Part {{ idx + 1 }} of {{ section.essays.length }}</p>
+          <p v-if="section.topic === 'series'" class="part-badge">{{ t('writingPage.partBadge', { current: idx + 1, total: section.essays.length }) }}</p>
           <h3><NuxtLink :to="`/writing/${essay.slug}/`">{{ essay.title }}</NuxtLink></h3>
           <p class="essay-meta">{{ essay.author }} · <time :datetime="essay.published">{{ essay.publishedLabel }}</time></p>
           <p class="essay-summary">{{ essay.summary }}</p>
@@ -52,12 +62,12 @@ useHead({
     </section>
 
     <section class="bridge-cta" aria-labelledby="where-next">
-      <h2 id="where-next">Go deeper</h2>
-      <p>Move from the essays to the protocol papers, developer tooling, or a working wallet.</p>
+      <h2 id="where-next">{{ t('writingPage.bridge.heading') }}</h2>
+      <p>{{ t('writingPage.bridge.body') }}</p>
       <div class="bridge-links">
-        <NuxtLink class="button" to="/developers/">Build on Lotus</NuxtLink>
-        <NuxtLink class="button-secondary" to="/research/">Read the research</NuxtLink>
-        <NuxtLink class="button-secondary" to="/wallets/">Get a wallet</NuxtLink>
+        <NuxtLink class="button" to="/developers/">{{ t('writingPage.bridge.buildOnLotus') }}</NuxtLink>
+        <NuxtLink class="button-secondary" to="/research/">{{ t('writingPage.bridge.readResearch') }}</NuxtLink>
+        <NuxtLink class="button-secondary" to="/wallets/">{{ t('writingPage.bridge.getWallet') }}</NuxtLink>
       </div>
     </section>
   </main>

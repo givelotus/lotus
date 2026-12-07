@@ -1,77 +1,81 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
 import LotusButton from '../../components/ui/LotusButton.vue'
 import LotusCard from '../../components/ui/LotusCard.vue'
 import LotusSelect from '../../components/ui/LotusSelect.vue'
 import { STICKER_QRS } from '../../data/sticker-qrs.js'
 
+const { t } = useI18n({ useScope: 'global' })
+
 useHead({
-  title: 'Printable Lotus (XPI) QR Stickers',
+  title: () => t('stickersPage.metaTitle'),
   meta: [{
     name: 'description',
-    content: 'Print a free sheet of 24 scannable Lotus (XPI) QR stickers—six high-contrast designs for laptops, storefronts, and local meetups.',
+    content: () => t('stickersPage.metaDescription'),
   }],
 })
 
-const STICKER_DESIGNS = [
+const STICKER_DESIGNS = computed(() => [
   {
     id: 'money-we-make',
-    headline: 'Money is what we make it.',
+    headline: t('stickersPage.designs.moneyWeMake'),
     urlLabel: 'lotus.net',
     qr: STICKER_QRS.home,
     variant: 'accent',
   },
   {
     id: 'nobody-printer',
-    headline: 'Nobody controls the printer.',
+    headline: t('stickersPage.designs.nobodyPrinter'),
     urlLabel: 'lotus.net/why-lotus/',
     qr: STICKER_QRS.whyLotus,
     variant: 'bold',
   },
   {
     id: 'accepted-here',
-    headline: 'Lotus (XPI) Accepted Here',
+    headline: t('stickersPage.designs.acceptedHere'),
     urlLabel: 'lotus.net/get-started/',
     qr: STICKER_QRS.getStarted,
     variant: 'merchant',
   },
   {
     id: 'digital-cash',
-    headline: 'Digital cash. Zero banks. Zero blind signing.',
+    headline: t('stickersPage.designs.digitalCash'),
     urlLabel: 'lotus.net',
     qr: STICKER_QRS.home,
     variant: 'clean',
   },
   {
     id: 'giving-not-dumping',
-    headline: 'Started by giving, not dumping.',
+    headline: t('stickersPage.designs.givingNotDumping'),
     urlLabel: 'lotus.net/gameplan/',
     qr: STICKER_QRS.gameplan,
     variant: 'tinted',
   },
   {
     id: 'honest-money',
-    headline: 'Scan for honest money.',
+    headline: t('stickersPage.designs.honestMoney'),
     urlLabel: 'lotus.net',
     qr: STICKER_QRS.home,
     variant: 'dark',
   },
-]
+])
 
-const packOptions = [
-  { value: 'mixed', label: 'Mixed Pack — 4× of all 6 designs (24 stickers)' },
-  ...STICKER_DESIGNS.map(design => ({
+const packOptions = computed(() => [
+  { value: 'mixed', label: t('stickersPage.mixedPackOption') },
+  ...STICKER_DESIGNS.value.map(design => ({
     value: design.id,
-    label: `24× "${design.headline}"`,
+    label: t('stickersPage.singlePackOption', { headline: design.headline }),
   })),
-]
+])
 
 const selectedPack = ref('mixed')
 
 const sheetStickers = computed(() => {
+  const designs = STICKER_DESIGNS.value
   if (selectedPack.value === 'mixed') {
-    return Array.from({ length: 24 }, (_, index) => STICKER_DESIGNS[index % STICKER_DESIGNS.length])
+    return Array.from({ length: 24 }, (_, index) => designs[index % designs.length])
   }
-  const match = STICKER_DESIGNS.find(design => design.id === selectedPack.value) ?? STICKER_DESIGNS[0]
+  const match = designs.find(design => design.id === selectedPack.value) ?? designs[0]
   return Array.from({ length: 24 }, () => match)
 })
 
@@ -83,40 +87,40 @@ function printSheet() {
 <template>
   <main id="content" tabindex="-1" class="article sticker-page">
     <div class="instructions">
-      <NuxtLink to="/community/">← Back to Community</NuxtLink>
-      <h1>Printable Lotus QR stickers</h1>
+      <NuxtLink to="/community/">{{ t('stickersPage.backToCommunity') }}</NuxtLink>
+      <h1>{{ t('stickersPage.heading') }}</h1>
       <p class="sticker-lead">
-        Put Lotus (XPI) in the real world—every sticker includes a scannable QR code that lands directly on lotus.net, built for laptops, storefronts, and local meetups.
+        {{ t('stickersPage.lead') }}
       </p>
       <p>
-        Pick a mixed variety sheet or 24× of a single design (like a storefront badge), print at 100% scale on sticker paper, and cut along the dotted lines.
+        {{ t('stickersPage.instructions') }}
       </p>
 
       <div class="sticker-controls">
         <div class="pack-picker">
-          <label for="sticker-pack-select" class="pack-label">Sticker sheet layout</label>
+          <label for="sticker-pack-select" class="pack-label">{{ t('stickersPage.packLabel') }}</label>
           <LotusSelect
             id="sticker-pack-select"
             v-model="selectedPack"
             :options="packOptions"
-            aria-label="Choose sticker sheet layout"
+            :aria-label="t('stickersPage.packAriaLabel')"
             tone="light"
             full-width
           />
         </div>
-        <LotusButton variant="primary" @click="printSheet">Print 24-sticker sheet</LotusButton>
+        <LotusButton variant="primary" @click="printSheet">{{ t('stickersPage.printButton') }}</LotusButton>
       </div>
 
       <p class="pdf-note">
-        Prefer the classic wordmark-only sheet?
+        {{ t('stickersPage.pdfNote') }}
       </p>
-      <ul class="sticker-downloads" aria-label="Classic wordmark sticker sheet downloads">
-        <li><a href="/assets/lotus-stickers-letter.pdf" download>US Letter PDF</a></li>
-        <li><a href="/assets/lotus-stickers-a4.pdf" download>A4 PDF</a></li>
+      <ul class="sticker-downloads" :aria-label="t('stickersPage.downloadsAriaLabel')">
+        <li><a href="/assets/lotus-stickers-letter.pdf" download>{{ t('stickersPage.downloadUsLetter') }}</a></li>
+        <li><a href="/assets/lotus-stickers-a4.pdf" download>{{ t('stickersPage.downloadA4') }}</a></li>
       </ul>
     </div>
 
-    <ul class="sticker-sheet" aria-label="Printable Lotus QR stickers">
+    <ul class="sticker-sheet" :aria-label="t('stickersPage.sheetAriaLabel')">
       <li
         v-for="(sticker, index) in sheetStickers"
         :key="`${selectedPack}-${index}`"
@@ -144,7 +148,7 @@ function printSheet() {
               :viewBox="sticker.qr.viewBox"
               shape-rendering="crispEdges"
               role="img"
-              :aria-label="`QR code for ${sticker.qr.url}`"
+              :aria-label="t('stickersPage.qrAriaLabel', { url: sticker.qr.url })"
             >
               <rect width="100%" height="100%" fill="#ffffff" />
               <path :d="sticker.qr.path" stroke="#1e0b24" stroke-width="1" fill="none" />
@@ -155,13 +159,13 @@ function printSheet() {
     </ul>
 
     <LotusCard as="section" tone="tinted" padding="spacious" class="sticker-cta" aria-labelledby="sticker-cta-heading">
-      <h2 id="sticker-cta-heading">Ready to share Lotus locally?</h2>
+      <h2 id="sticker-cta-heading">{{ t('stickersPage.cta.heading') }}</h2>
       <p>
-        Try a test XPI payment in Vase Web, or connect with neighbors and builders across Lotusia.
+        {{ t('stickersPage.cta.body') }}
       </p>
       <div class="sticker-cta-actions">
-        <LotusButton to="/get-started/" variant="primary">Get started</LotusButton>
-        <LotusButton to="/community/" variant="secondary">Back to Community</LotusButton>
+        <LotusButton to="/get-started/" variant="primary">{{ t('stickersPage.cta.getStarted') }}</LotusButton>
+        <LotusButton to="/community/" variant="secondary">{{ t('stickersPage.cta.backToCommunity') }}</LotusButton>
       </div>
     </LotusCard>
   </main>

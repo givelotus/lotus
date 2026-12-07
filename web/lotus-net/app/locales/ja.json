@@ -630,7 +630,9 @@
       "back": "「なぜ Lotus？」に戻る",
       "enterFullscreen": "全画面表示にする",
       "exitFullscreen": "全画面表示を終了",
-      "paper": "これらの図のもとになった論文を読む"
+      "paper": "これらの図のもとになった論文を読む",
+      "openVase": "Vase Web を開く ↗",
+      "getStarted": "はじめる"
     },
     "inflation": {
       "title": "米ドルインフレ・ハイパーインフレ下の名目USD価格",
@@ -695,5 +697,1302 @@
       "explore": "Rapture を見る",
       "visit": "Rapture.im を開く"
     }
+  },
+  "rapturePage": {
+    "metaTitle": "Rapture",
+    "metaDescription": "メッセージを送る。その想いに価値も添える。Rapture は暗号化メッセージとフォーラムに、極小の XPI スタンプでスパムをゼロにする受信箱を組み合わせたアプリです。",
+    "eyebrow": "暗号化メッセージング · Lotus 対応",
+    "heading": "Rapture",
+    "tagline": "メッセージを送る。価値も一緒に送る。",
+    "lead": "Rapture はプライベートチャット、コミュニティフォーラム、内蔵の Lotus ウォレットをひとつに統合します。アプリを切り替えたり受信箱を広告主に明け渡したりすることなく、仕事の合意、対価の支払い、やり取りの継続が完結します。",
+    "heroVisit": "Rapture.im を開く",
+    "heroPayment": "実際のテストネット決済を見る",
+    "preview": {
+      "ariaLabel": "スタンプ付き Rapture メッセージの例",
+      "lock": "エンドツーエンド暗号化",
+      "stampPill": "+0.05 XPI スタンプ",
+      "senderName": "Maya Chen",
+      "senderMeta": "新規の連絡先 · たった今",
+      "text": "こんにちは！自転車修理の投稿を見ました。木曜日の午後に後輪の振れ取りをお願いできますか？受け取り時に XPI でお支払いします。",
+      "settled": "0.05 XPI のスタンプがあなたのウォレットへ直接確定しました",
+      "badge": "スパムのない受信箱"
+    },
+    "stamps": {
+      "heading": "使うほど価値が届く、スパムゼロの受信箱",
+      "p1": "広告もアルゴリズムもスパムもありません。初対面の相手は極小の XPI スタンプを添えて連絡し、その価値はあなたのものになります。",
+      "p2": "すでに知り合いの相手とは無料でやり取りできます。顧客や協力者、あるいは質問したい近所の人が新しくあなたの注意を引きたいとき、メッセージと一緒に検証可能な小さな XPI スタンプを添えます。善意の人にとって数セントは負担になりませんが、何万通も一斉送信しようとするスパマーのビジネスモデルは一夜にして成り立たなくなります。"
+    },
+    "privacy": {
+      "heading": "秘密のメッセージ、検証可能な支払い",
+      "e2eHeading": "エンドツーエンドで暗号化",
+      "e2eBody": "ダイレクトメッセージは端末を離れる前に暗号化されます。会話の本文が公開の Lotus 台帳に触れることは一切ありません。",
+      "stampsHeading": "暗号学的に紐づけられたスタンプ",
+      "stampsBody": "クライアントはメッセージの内容を公開することなく、支払いが特定のメッセージに紐づいていることを検証できます。スタンプがオンチェーンで確定すれば、その XPI は即座にあなたのものになります。"
+    },
+    "history": {
+      "summary": "このアイデアのルーツ",
+      "p1": "2004年、Hal Finney はデジタル切手として流通させるための再利用可能な仕事量裏付けトークンの試作を行いました。その後 Bitcoin が中央サーバーなしで再利用可能な仕事量裏付け価値を実現し、2020年には Stamp が暗号化メッセージの切手として Bitcoin Cash を用いる実験を行いました。",
+      "p2": "CashWeb は、メッセージ本文をオンチェーンに公開することなく支払いが特定のメッセージに属することを受信者が検証する方法を定式化しました。Rapture はその系譜を Lotus 上で受け継ぎます。極小の手数料と並列トランザクション検証により、日常的な受信箱の切手機能がスケールして実用的になります。",
+      "linkStamp": "Bitcoin の歴史における Stamp の位置づけを見る",
+      "linkIdentities": "「私たちのアイデンティティを取り戻す」を読む",
+      "linkResearch": "CashWeb の研究論文を読む",
+      "linkDevelopers": "Lotus の仕様と開発者ツールを見る"
+    },
+    "cta": {
+      "heading": "Lotus の決済が確定する仕組みを見る",
+      "body": "Lotus 上で支払いが動くとき、裏側で何が起きているか気になりませんか？公開テストネット上で実際に承認された Vase 決済を、金額・極小の手数料・ブロック承認とともに確認できます。",
+      "followPayment": "記録済みの Vase 決済をたどる",
+      "openRapture": "Rapture.im を開く"
+    }
+  },
+  "ecosystemPage": {
+    "metaTitle": "Lotus (XPI) エコシステム",
+    "metaDescription": "暗号資産・デジタル現金ネットワーク Lotus (XPI) 上で構築されるウォレット、非カストディアル取引所、マーケット、オークション、ソーシャルアプリ。",
+    "eyebrow": "Lotus 上で構築",
+    "heading": "Lotus エコシステム",
+    "lead": "お金が本物になるのは、人々がそれを稼ぎ、使い、取引し、ものづくりに活かせる場があるときです。Lotus (XPI) を中心に広がるウォレット、非カストディアル市場、コマース基盤、メッセージングアプリを紹介します。",
+    "sections": {
+      "core": "ウォレットとコアツール",
+      "markets": "マーケットとコベナンツ",
+      "commerce": "日常の商取引と学び",
+      "social": "メッセージングとソーシャル"
+    },
+    "cards": {
+      "vase": {
+        "title": "Vase",
+        "subtitle": "日常の支払い · ブラウザ＆モバイルウォレット",
+        "body": "銀行の仲介や公開 SNS フィードなしで、日常の決済アプリ並みの手軽さを実現。非カストディアルであり、署名の前に正確な入力・出力・最大手数料を検証します。Vase Web はインストール不要です。",
+        "primaryLink": "Vase Web を開く ↗",
+        "secondaryLink": "ウォレットを比較 →"
+      },
+      "explorer": {
+        "title": "Lotus Explorer",
+        "subtitle": "トランザクション・ブロック・レシート",
+        "body": "Chronik を基盤に、リアルタイムの支払い、MAST 支出パス、ネイティブトークン転送、ブロック承認を確認できます。",
+        "link": "explorer.lotus.net を開く ↗"
+      },
+      "compiler": {
+        "title": "Lotus Compiler",
+        "subtitle": "{'@'}givelotus/compiler v0.2.0 · 言語＆VM",
+        "body": "公称ハッシュ型、宣言的状態、静的計算上限、監査済み標準テンプレートを備えた edition 2026.2 のコベナンツをコンパイルします。",
+        "primaryLink": "npm でインストール ↗",
+        "secondaryLink": "言語リファレンス"
+      },
+      "padmaswap": {
+        "title": "PadmaSwap",
+        "subtitle": "トークン＆スポット取引所 · ステージングプレビュー",
+        "body": "Lotus ネイティブトークンを発行し、Lotus コベナンツによって直接強制される非カストディアルの定積プールおよび部分約定指値注文で取引できます。",
+        "link": "staging.padmaswap.com を開く ↗"
+      },
+      "clearforecasts": {
+        "title": "ClearForecasts",
+        "subtitle": "予測市場＆先物 · ステージングプレビュー",
+        "body": "Schnorr アダプター署名と Lotus コベナンツで決済される、オープンソースかつ非カストディアルの二値予測および上限付き先物。運営キーもカストディも不要です。",
+        "link": "staging.clearforecasts.com を開く ↗"
+      },
+      "learngains": {
+        "title": "LearnGains",
+        "subtitle": "学んで XPI を稼ぐ",
+        "body": "間隔反復と手続き的数学生成を活用した無料の適応型学習アプリ。学習しながら直接 Lotus で報酬を得られる任意の「Earn XPI」モードを搭載しています。",
+        "link": "learngains.com を開く ↗"
+      },
+      "topup": {
+        "title": "Lotus Top Up",
+        "subtitle": "通話料・データ通信・ギフトカード · 近日公開",
+        "body": "アカウント不要で利用できるプリペイドモバイル通話料、モバイルデータ、公共料金、旅行用 eSIM、クローズドループギフトカードのストア。Vase や任意の Lotus ウォレットから XPI で直接支払えます。",
+        "status": "近日公開"
+      },
+      "fairclassifieds": {
+        "title": "FairClassifieds",
+        "subtitle": "地域・コミュニティマーケット · ステージングプレビュー",
+        "body": "Lotus ウォレット接続と評判機能を内蔵し、地域での直接の売買やコミュニティ取引のために設計されたマーケットプレイスです。",
+        "link": "ステージングプレビューを開く ↗"
+      },
+      "rapture": {
+        "title": "Rapture",
+        "subtitle": "お金を内蔵したプライベートメッセージング",
+        "body": "ネイティブ XPI 決済とスパム対策スタンプを備えた Signal / Telegram スタイルの暗号化プライベートメッセージ＆コミュニティフォーラム。広告もアルゴリズムも使わず受信箱を清潔に保ちます。",
+        "primaryLink": "rapture.im を開く ↗",
+        "secondaryLink": "仕組みを見る"
+      }
+    },
+    "cta": {
+      "heading": "Lotus 上で開発しませんか？",
+      "body": "Lotus Compiler、標準コントラクト、マルチチェーンウォレット接続から始めましょう。誰の許可も得ることなく、ウォレットやマーケット、金融プロトコルを世に出すために必要なすべてが揃っています。",
+      "devPortal": "開発者ポータルを開く",
+      "community": "コミュニティに参加する"
+    }
+  },
+  "shopPage": {
+    "metaTitle": "Lotus グッズ — 近日公開",
+    "metaDescription": "Lotus コミュニティのアパレル＆雑貨。オープン時には XPI とクレジットカード決済に対応する予定のコレクションを先行公開しています。",
+    "eyebrow": "近日公開 · XPI とカード決済対応",
+    "heading": "Lotus グッズ",
+    "intro": "Lotus コミュニティによる厚手コットンのアパレル、陶器、ビニールステッカー。初回コレクションを以下で先行公開中です。まもなく XPI とカードの両方でのオンライン注文が開始されます。",
+    "catalogAriaLabel": "近日発売の Lotus グッズ",
+    "comingSoon": "近日公開",
+    "priceNote": "· 発売時に XPI またはカードで決済",
+    "items": {
+      "tee": {
+        "name": "Lotus Tシャツ",
+        "alt": "プラム色の文字と Lotus マークが入ったアイボリーのクルーネック Tシャツ",
+        "description": "「Money is what we make it.（お金は私たちが形づくるもの）」をプリントした厚手コットン Tシャツ。"
+      },
+      "cap": {
+        "name": "Lotus キャップ",
+        "alt": "カーブしたつばの上にアイボリーの文字と Lotus マークをあしらったプラム色のキャップ",
+        "description": "「We decide what counts.（価値を決めるのは私たち）」を刺繍したサイズ調整可能なコットンキャップ。"
+      },
+      "mug": {
+        "name": "Lotus マグカップ",
+        "alt": "プラム色の文字と Lotus マークが入った白い陶器製マグカップ",
+        "description": "「Money is what we make it.（お金は私たちが形づくるもの）」をプリントした 11オンス陶器製マグカップ。"
+      },
+      "sticker": {
+        "name": "Lotus ステッカー",
+        "alt": "四角い台紙に載った、アイボリーとプラム色で Lotus マーク入りの丸型ステッカー",
+        "description": "「We decide what counts.（価値を決めるのは私たち）」をプリントした丸型ビニールステッカー。"
+      }
+    },
+    "notify": {
+      "heading": "ストアのオープン通知を受け取る",
+      "body": "発売開始は Lotus Updates やコミュニティ全体でお知らせします。初日から XPI とカードの両方で決済可能です。今日すぐ Lotus を広めたい方は、無料の印刷用ステッカーシートをどうぞ。",
+      "followUpdates": "Lotus Updates をフォロー",
+      "joinCommunity": "コミュニティに参加",
+      "printStickers": "無料 Lotus ステッカーを印刷"
+    }
+  },
+  "communityPage": {
+    "metaTitle": "コミュニティ",
+    "metaDescription": "Lotus を開発・活用するオープンなコミュニティ Lotusia に参加しよう。Rapture チャット、ステッカー印刷、最新情報のフォロー、GitHub での貢献ができます。",
+    "eyebrow": "Lotusia · 誰にでも開かれた場",
+    "headingJoin": "Lotusia に参加しよう",
+    "headingWelcome": "Lotus コミュニティへようこそ",
+    "communityLead": "誠実なお金は、ともに創り、贈り合い、取引することを選ぶ人々から始まります。",
+    "lead": "初めてのテスト XPI 決済を試したい方も、Rapture で隣人と語り合いたい方も、地域のミートアップ用にステッカーを印刷したい方も、スマートコントラクトを書きたい方も、Lotusia にはあなたの居場所があります。",
+    "actions": {
+      "createCitizens": "Citizens アカウントを作成",
+      "signIn": "サインイン",
+      "exploreRapture": "Rapture を探る",
+      "joinRapture": "Rapture の会話に参加する",
+      "followUpdates": "Lotus Updates をフォロー",
+      "subscribeRss": "RSS で購読"
+    },
+    "citizensNote": "Citizens メンバーシップは無料です。ニュースレター設定の管理、準備ができた時点での Vase 受取アドレス連携、今後のコミュニティ提案への参加が可能です。",
+    "getInvolved": {
+      "heading": "参加する方法",
+      "rapture": {
+        "title": "Rapture でのチャットとフォーラム",
+        "body": "内蔵ウォレットとスパム防止 XPI スタンプを備えた暗号化ダイレクトメッセージやオープンフォーラムで、Lotus を開発・テストしている仲間と出会いましょう。",
+        "link": "Rapture を開く"
+      },
+      "gameplan": {
+        "title": "Lotusia と計画を知る",
+        "body": "Lotusia の背後にあるビジョンと、最初の贈りものから日常のデジタル現金へと地域の取引の輪が広がっていく道筋をお読みください。",
+        "whatIsLotusia": "Lotusia とは？",
+        "readGameplan": "計画を読む"
+      },
+      "payment": {
+        "title": "30 秒で支払いを体験する",
+        "body": "実際に承認されたテストネット決済をステップごとにたどるか、Vase Web を開いて友人と無料のテスト XPI を送り合ってみましょう。",
+        "inspect": "支払いの詳細を見る",
+        "openVase": "Vase Web を開く"
+      },
+      "stickers": {
+        "title": "Lotus を印刷して共有する",
+        "body": "そのまま印刷できる 24 枚組のステッカーシートで Lotus を現実世界へ。ミートアップや店頭向けに公式のワードマークとアイコンもご用意しています。",
+        "sheet": "印刷用ステッカーシート",
+        "wordmark": "ワードマーク PNG",
+        "icon": "アイコン PNG"
+      },
+      "social": {
+        "title": "公式 SNS チャンネルに参加",
+        "body": "お知らせやテストネットのサポート、コミュニティでの議論のため、Discord、Telegram、Reddit で Lotusia とつながりましょう。",
+        "discord": "Discord (Lotusia) ↗",
+        "telegram": "Telegram ({'@'}TheLotusNetwork) ↗",
+        "reddit": "Reddit (r/lotusproject) ↗"
+      },
+      "patreon": {
+        "title": "Patreon で Lotus を支援する",
+        "body": "独立したオープンソースの Lotus 開発、テストネット基盤、ドキュメント制作を支援できます。パトロン限定の開発ノート、刻印入り Citizen カードエディション、任意の Lotusia Discord ロール連携が付きます。",
+        "link": "Patreon で支援する ↗"
+      }
+    },
+    "previewMerch": "Lotus グッズをプレビュー",
+    "developers": {
+      "heading": "ビルダー＆開発者向け",
+      "body": "コントラクトの作成、ノードの運用、Chronik の連携、あるいはバグ報告ですか？プロトコルドキュメントや SDK を閲覧するか、公開 GitHub リポジトリでスレッドを立ててください。",
+      "portal": "開発者ポータル＆仕様",
+      "issues": "GitHub Issue トラッカー"
+    }
+  },
+  "stickersPage": {
+    "metaTitle": "印刷用 Lotus (XPI) QR ステッカー",
+    "metaDescription": "スキャン可能な 24 枚組 Lotus (XPI) QR ステッカーを無料印刷。ノート PC、店頭、地域ミートアップ向けの視認性の高い 6 種類のデザイン。",
+    "backToCommunity": "← コミュニティに戻る",
+    "heading": "印刷用 Lotus QR ステッカー",
+    "lead": "Lotus (XPI) を現実の街へ広げましょう。すべてのステッカーには lotus.net へ直接アクセスできるスキャン可能な QR コードが付いており、ノート PC や店頭、地域のミートアップに最適です。",
+    "instructions": "6 種類ミックスシートか単一デザイン 24 枚（店頭バッジなど）を選び、ステッカー用紙に 100% 倍率で印刷して点線に沿って切り取ってください。",
+    "packLabel": "ステッカーシートのレイアウト",
+    "packAriaLabel": "ステッカーシートのレイアウトを選択",
+    "printButton": "24 枚組シートを印刷",
+    "mixedPackOption": "ミックスパック — 全 6 デザイン × 各 4 枚（計 24 枚）",
+    "singlePackOption": "24 枚 ×「{headline}」",
+    "designs": {
+      "moneyWeMake": "Money is what we make it.",
+      "nobodyPrinter": "Nobody controls the printer.",
+      "acceptedHere": "Lotus (XPI) Accepted Here",
+      "digitalCash": "Digital cash. Zero banks. Zero blind signing.",
+      "givingNotDumping": "Started by giving, not dumping.",
+      "honestMoney": "Scan for honest money."
+    },
+    "pdfNote": "ワードマークのみの従来版シートをご希望ですか？",
+    "downloadsAriaLabel": "従来版ワードマークステッカーシートのダウンロード",
+    "downloadUsLetter": "US Letter PDF",
+    "downloadA4": "A4 PDF",
+    "sheetAriaLabel": "印刷用 Lotus QR ステッカー",
+    "qrAriaLabel": "{url} の QR コード",
+    "cta": {
+      "heading": "地元で Lotus を広める準備はできましたか？",
+      "body": "Vase Web でテスト XPI 決済を試すか、Lotusia の仲間やビルダーとつながりましょう。",
+      "getStarted": "はじめる",
+      "backToCommunity": "コミュニティに戻る"
+    }
+  },
+  "learnPage": {
+    "metaTitle": "3 分でわかる Lotus",
+    "metaDescription": "Lotus (XPI) を 3 分で理解する：それは何か、なぜ Venmo や第一世代の暗号資産より優れているのか、ウォレットと鍵が実際にどう機能するのか。",
+    "eyebrow": "クイックガイド · 所要時間 3 分",
+    "heading": "3 分でわかる Lotus",
+    "lead": "難解な専門用語も分厚い論文の山もありません。XPI とは何か、なぜ銀行アプリとも従来の暗号資産とも違うのか、そしてウォレットの仕組みまでをすべてわかりやすく解説します。",
+    "step1": {
+      "heading": "XPI とは？",
+      "p1After": "は Lotus ネットワークのネイティブなデジタル現金です。コーヒー 1 杯から中古自転車、フリーランスの報酬まで、銀行や決済代行、プラットフォームを挟むことなく世界中の誰とでも直接送り合えます。",
+      "p2": "新しい XPI は検証可能なマイニング作業に連動した公開の監査可能ルールに従って発行され、すべての取引手数料の一部は恒久的に焼却されます。印刷機を握る者も、あなたの残高を凍結できる者もいません。"
+    },
+    "step2": {
+      "heading": "なぜ Venmo や第一世代の暗号資産より優れているのか",
+      "venmo": {
+        "title": "Venmo や決済アプリとの比較",
+        "body": "決済アプリは便利に見えますが、ある日自動フィルターでアカウントが凍結されたり、送金が止められたり、加盟店の売上ごとに 2〜3% の手数料を引かれたりします。その間にも法定通貨の購買力は静かに目減りしていきます。Lotus なら、地球上のどこへでも、ウォレットからウォレットへ直接、1 セント未満の手数料で送金できます。"
+      },
+      "crypto": {
+        "title": "第一世代の暗号資産との比較",
+        "bodyBefore": "従来のネットワークは日常の支払いを不便にしていました。10 分間の待ち時間、予測不能な手数料高騰、失敗した取引で失われるガス代、そしてウォレット全体を抜き取られかねない「ブラインド署名」です。Lotus は互いに独立した支払いを並列で検証し、送信をクリックする",
+        "bodyStrong": "前に",
+        "bodyAfter": "すべてのコインの正確な出力と最大手数料をチェックします。"
+      }
+    },
+    "step3": {
+      "heading": "ウォレットと鍵の実際の仕組み",
+      "intro": "セルフカストディは難しそうに聞こえますが、3 つのシンプルな要素に分ければ簡単です：",
+      "address": {
+        "strong": "受取アドレスはメールアドレスのようなものです。",
+        "body": "誰かから支払いを受け取るときに共有するか、QR コードを見せてください。Lotus の台帳は公開されているため、アドレスを知っている人なら誰でも着金を検証でき、スクリーンショットを信用する必要がありません。"
+      },
+      "key": {
+        "strong": "秘密鍵はあなた専用の印鑑です。",
+        "body": "秘密鍵はウォレットの外に出ません。隣人に 10 XPI と極小のネットワーク手数料を支払うとき、ウォレットは事前に正確な合計額を提示し、あなたが承認した証として秘密鍵で支払いに署名します。"
+      },
+      "backup": {
+        "strong": "リカバリバックアップは家のスペアキーです。",
+        "body": "一度紙に書き留め、オフラインの安全な場所に保管してください。スマートフォンを紛失したり買い替えたりしても、互換ウォレットをインストールしてバックアップを入力すれば、残高と履歴はそのまま元に戻ります。"
+      }
+    },
+    "step4": {
+      "heading": "ネットワーク上の実際の支払いを見る",
+      "body": "ここまでの仕組みを一番早く腑に落とすには、実際に承認された Vase 決済を見ることです。送金額、極小の手数料、ブロック承認、そして送信者へきれいに戻ったお釣りを確認できます。",
+      "inspectCta": "実際の支払いを確認する",
+      "vaseCta": "Vase Web を試す"
+    },
+    "furtherReading": {
+      "heading": "さらに深く知る",
+      "whyLotus": "なぜ Lotus？ — 全体設計と率直なトレードオフ",
+      "essay": "ビットコインと日常決済に関する Shammah Chancellor のエッセイを読む",
+      "research": "Lotus を支える研究論文を見る",
+      "developers": "Lotus プロトコル仕様と開発者ツールを見る"
+    }
+  },
+  "learnPaymentPage": {
+    "metaTitle": "Vase の支払いをたどる",
+    "metaDescription": "Lotus 公開テストネットで実際に承認された Vase Web の決済を確認します。送金額、極小の手数料、ブロック承認、お釣り出力まで網羅。",
+    "eyebrow": "公開テストネット · 承認済み決済",
+    "heading": "Vase の支払いをたどる",
+    "lead": "Vase Web で「送信」を押してから公開テストネットで承認されるまで、実際の Lotus 決済がどう処理されるかをすべてのコインの内訳とともに見てみましょう。",
+    "receipt": {
+      "heading": "承認済み Vase 決済",
+      "testXpiUnit": "テスト XPI",
+      "statusPill": "承認済み · ブロック #{blockHeight}",
+      "amountSentLabel": "送金額",
+      "amountSentValue": "{amount} テスト XPI",
+      "outputNote": "（出力 {output}）",
+      "feeLabel": "極小のネットワーク手数料",
+      "feeValue": "{amount} テスト XPI",
+      "totalLabel": "送信者の総支出額",
+      "totalValue": "{amount} テスト XPI",
+      "blockLabel": "承認ブロック",
+      "blockValue": "Lotus 公開テストネット ブロック {blockHeight}",
+      "changeLabel": "お釣りの正確な返還",
+      "changeValue": "出力 1 が残りの残高を送信者のウォレットへそのまま返還しました",
+      "openExplorer": "承認済み決済を Explorer で開く",
+      "backToLearn": "3 分でわかる Lotus に戻る"
+    },
+    "howToRead": {
+      "heading": "Explorer での見方",
+      "beforeOutputRecipient": "Explorer で支払いを開き、2 つの出力を確認してください。",
+      "outputRecipient": "出力 {output}",
+      "betweenOutputs": "が受取人に届いた正確な金額で、",
+      "outputChange": "出力 1",
+      "afterOutputChange": "が送信者のお釣りです。喫茶店で大きなお札を出して自動的にお釣りを受け取るのと同じ仕組みです。入力と出力の差額が、わずか {fee} テスト XPI のネットワーク手数料です。"
+    },
+    "proof": {
+      "summary": "生の暗号学的証明を確認する",
+      "txidLabel": "トランザクション ID",
+      "blockHashLabel": "ブロックハッシュ（#{blockHeight}）",
+      "exactAmountsLabel": "正確な金額（atoms 単位）",
+      "sentUnit": "送金",
+      "feeUnit": "手数料",
+      "atomsPerXpiUnit": "atoms / XPI",
+      "downloadJson": "公開決済レシート（JSON）をダウンロード"
+    },
+    "cta": {
+      "heading": "自分でも送ってみる",
+      "bodyPublicWallet": "Vase Web を開き、テストネットの受取アドレスを友人と共有して、自分の決済が数秒で Explorer に承認される様子を見てみましょう。テスト XPI に金銭的価値はありません。",
+      "bodyDefault": "公開テストネットで支払いを試す準備はできましたか？無料のテスト XPI を入手するか、プロトコルドキュメントや SDK に進んでください。",
+      "getTestXpi": "無料テスト XPI を入手",
+      "protocolDocs": "プロトコルドキュメント",
+      "indexerSdk": "インデクサー＆SDK ソース"
+    }
+  },
+  "updatesPage": {
+    "metaTitle": "Lotus Updates",
+    "metaDescription": "現在の公開テストネットのマイルストーンと出荷済みの変更履歴：Vase Web、Lotus Compiler edition 2026.2、Standard Contracts、Chronik。",
+    "eyebrow": "出荷済み・現在稼働中",
+    "heading": "Lotus Updates",
+    "lead": "開かれた形で進める世界規模のピアツーピア通貨づくり。現在 Lotus ネットワークで稼働している機能と最新のリリースをお届けします。",
+    "manageEmailUpdates": "メール通知を管理",
+    "milestone": {
+      "label": "現在のマイルストーン",
+      "heading": "公開テストネット",
+      "livePill": "稼働中",
+      "intro": "Lotus 公開テストネットは誰でも試せるよう開放されています。無料のテスト XPI を送信し、承認済みブロックを確認し、最新の開発者スタックでコントラクトを構築できます：",
+      "vase": {
+        "title": "Vase Web",
+        "body": "署名前の正確なプレビュー付きで無料テスト XPI を送受信できる公式ブラウザウォレット。",
+        "link": "Vase Web を開く"
+      },
+      "compiler": {
+        "titlePrefix": "Lotus Compiler",
+        "bodyBefore": "静的コスト単位（",
+        "bodyAfter": "）解析、公称ハッシュ型、決定論的スクリプトコンパイル。",
+        "link": "言語リファレンス"
+      },
+      "contracts": {
+        "title": "Standard Contracts",
+        "body": "保管庫、ネイティブトークン、エスクロー、合成可能なコベナンツのためのコンパイル検証済みビルディングブロック。",
+        "link": "開発者ポータル"
+      },
+      "chronik": {
+        "title": "Chronik",
+        "body": "ウォレットの残高・履歴・Explorer をリアルタイムで支える高速インデックス済みブロックチェーン API。",
+        "link": "SDK＆インデクサーツール"
+      }
+    },
+    "feed": {
+      "heading": "最近のアップデート報告",
+      "rssLink": "RSS でアップデートを購読"
+    },
+    "cta": {
+      "heading": "公開テストネットを試す",
+      "body": "どのブラウザからでも Vase Web を開いて即時決済を試すか、Lotusia コミュニティに参加して今後のリリースを追い、次に作るものを共に形づくりましょう。",
+      "getStarted": "はじめる",
+      "joinLotusia": "Lotusia に参加"
+    }
+  },
+  "writingPage": {
+    "metaTitle": "記事",
+    "metaDescription": "お金とは何か、誰がそれを選べるのか、そして Lotus と Rapture を生み出した思想についてのエッセイ。",
+    "heading": "記事",
+    "lead": "お金とは何か、誰がそれを選べるのか、そしてその思想がいかにして Lotus と Rapture になったのかを綴ったエッセイ集。",
+    "sections": {
+      "start": {
+        "eyebrow": "最初におすすめの一篇",
+        "title": "ここから読む"
+      },
+      "series": {
+        "eyebrow": "3 部作シリーズ",
+        "title": "ビットコインの次に来るものは何か？",
+        "description": "購買力、ビットコイン、そして人々が実際に使えるお金の設計をめぐる 3 部作シリーズ。"
+      },
+      "perspectives": {
+        "title": "信仰・お金・権力"
+      }
+    },
+    "partBadge": "全 {total} 部中 第 {current} 部",
+    "bridge": {
+      "heading": "さらに深く知る",
+      "body": "エッセイからプロトコル論文、開発者ツール、あるいは実際に動くウォレットへと進みましょう。",
+      "buildOnLotus": "Lotus 上で開発する",
+      "readResearch": "研究論文を読む",
+      "getWallet": "ウォレットを手に入れる"
+    },
+    "article": {
+      "notFound": "記事が見つかりません",
+      "allWriting": "すべての記事",
+      "originalSource": "原文ソースを読む"
+    }
+  },
+  "gameplanPage": {
+    "meta": {
+      "title": "Lotus の計画",
+      "description": "メッセージングや地域のクラシファイドから世界の取引の輪まで、Lotus を日常のデジタル現金にするための公開ロードマップ兼マニフェスト。"
+    },
+    "hero": {
+      "eyebrow": "公開ロードマップ＆マニフェスト",
+      "title": "Lotus の計画",
+      "opening": "人々が訪れる理由を作り、その次に支払う価値のあるものを提供する。",
+      "lead": "誰かがトークンを発行しただけでお金が本物になるわけではありません。近所の人やクリエイター、地元のお店にそれを受け取る理由があり、稼いだ分を次に使える意味のある場所があって初めて本物になります。最初の贈りものから自立した経済圏へと Lotus が育つ道筋を示します。",
+      "joinLotusia": "Lotusia に参加",
+      "meetCommunity": "Lotus コミュニティを知る",
+      "whyLotus": "なぜ Lotus？"
+    },
+    "lotusia": {
+      "eyebrow": "通貨を支えるコミュニティ",
+      "heading": "Lotusia とは？",
+      "p1": "Lotusia は Lotus の背後にあるビジョンを築き、実践するオープンなコミュニティです。聖書における「天の御国」をいまここで実践し始めるものとして捉え、自分の選択が隣人にどう影響するかに心を配り、すでに手元にあるもので隣人のために何が築けるかを問い続けます。",
+      "p2": "実践においては、スタートを必要とする人に惜しみなく贈ること、仕事に対して公正な対価を支払うこと、そして人々が頼るツールに対してコミュニティが実質的な発言権を持つことを意味します。Lotus は共に贈り、取引し、決定するための共有の道具であり、誰でも参加を歓迎します。",
+      "quote": "「より良いルールはコミュニティに奉仕するものであり、誠実な心を生み出すものではない。」",
+      "quoteAuthor": "Shammah Chancellor",
+      "quoteLink": "「お金、忠誠、そして天の御国」を読む"
+    },
+    "tryToday": {
+      "heading": "今日から参加できること",
+      "follow": {
+        "title": "開発を追い、チャットに参加する",
+        "body": "公開テストネットに実装された最新の内容を読むか、Rapture に飛び込んで Lotus 上で開発している人々に出会ってみましょう。",
+        "updatesLink": "Lotus Updates を読む",
+        "raptureLink": "Rapture を探る"
+      },
+      "payment": {
+        "title": "実際の支払いを確認する",
+        "body": "送金額と極小の手数料からオンチェーンの承認まで、承認済み Vase 決済の流れをたどれます。ウォレットは不要です。",
+        "link": "支払いの流れを見る"
+      },
+      "testXpi": {
+        "title": "友人とテスト XPI を送り合う",
+        "body": "Vase Web を開き、Citizens で無料テスト XPI をマイニングするか友人から最初の贈りものを受け取って、決済の速さを体感してください。テスト XPI に金銭的価値はありません。",
+        "link": "テスト XPI を入手"
+      },
+      "neighborhood": {
+        "title": "あなたの地域に Lotus を届ける",
+        "body": "思い浮かぶ地域のグループ、手工芸、マーケットはありますか？XPI で買いたいもの・売りたいもの・交換したいものを共有しましょう。",
+        "link": "Lotus コミュニティとつながる"
+      }
+    },
+    "flywheel": {
+      "eyebrow": "実践における開かれた実用性",
+      "heading": "現実世界で Lotus はどう機能するか",
+      "intro": "開かれた通貨が定着するのは、普通のスマートフォンで少額の残高を稼ぎ、銀行口座なしで自分自身の鍵を管理し、その残高を本当に必要なものに使えるときです。Lotus エコシステム全体の独立系アプリとオープンソースツールが次の 4 つのステップをつなぎます：",
+      "diagramAlt": "現実世界における Lotus の仕組み図：1. LearnGains などのアプリで学び貢献して稼ぐ；2. 非カストディアルの Lotus Vase ウォレットで保有しワンタップで支払う；3. モバイルデータ通信、電気代、旅行用 eSIM などの日常プリペイド必需品に使う；4. オープンな Web コマースと x402 従量課金 AI API。",
+      "diagramCaption": "Lotus ネットワークを中心に築かれる開かれた日常デジタル経済の 4 段階。各ツールは独立またはオープンソースであり、誰でも運用・連携できます。",
+      "transcriptSummary": "図の全文説明を読む",
+      "transcript": {
+        "step1Label": "学びと貢献で稼ぐ：",
+        "step1Body": "LearnGains のような無料の 3G 対応学習アプリは、学習スポンサー、オプトイン研究、AI データセットを原資として、数学・英語・デジタルスキルの習得に対し XPI で報酬を支払います。",
+        "step2Label": "保有してワンタップで支払う：",
+        "step2Body": "非カストディアルウォレット（Web とモバイルの Lotus Vase）はユーザーのスマートフォン上に鍵を保持するため、銀行口座も国際 Visa カードも不要です。",
+        "step3Label": "日常の必需品に使う：",
+        "step3Body": "オープンソースのホワイトラベル加盟店ツールにより、独立事業者が XPI 払いでプリペイドモバイルデータ・通話料（Econet、Roshan、Safaricom など）、プリペイド電気代（ZESA など）、旅行用 eSIM を販売できます。",
+        "step4Label": "オープンな Web コマースと AI API：",
+        "step4BeforeCode": "HTTP 402（",
+        "step4AfterCode": "）による開発者・エージェント向け従量課金 API と AI クレジット、さらに独立系メディア、クラシファイド、オークション（FairGazette、FairClassifieds、BidEnvelope）。"
+      },
+      "status": {
+        "live": "現在稼働中",
+        "roadmap": "OSS ロードマップ",
+        "mixed": "稼働中＆計画中"
+      },
+      "cards": {
+        "earn": {
+          "title": "1. 学びと貢献で稼ぐ",
+          "afterLink": "は無料の軽量 3G 間隔反復学習 Web アプリ（数学・英語・科学・デジタルリテラシー）です。オプトインした学習者は、研究タスクや AI ラベリングデータセット、コミュニティ学習スポンサーを原資とする変動制の XPI 報酬を得られます。学習自体に有料の壁はありません。"
+        },
+        "hold": {
+          "title": "2. 普通のスマホで保有して支払う",
+          "betweenVaseAndRapture": "（Web・モバイル）と",
+          "betweenRaptureAndExplorer": "により、銀行口座や国際カードなしで自分の鍵を管理し直接支払えます。",
+          "afterExplorer": "は誰でも検証できるオープンなチェーンデータと参照指標を公開しています。"
+        },
+        "spend": {
+          "title": "3. 日常のデジタル必需品に使う",
+          "body": "独立系事業者がプリペイドモバイルデータ、通話料、プリペイド電力トークン、旅行用 eSIM を直接 XPI で販売できる、セルフホスト可能なオープンソースのホワイトラベルチャージアプリ（MIT/Apache-2.0 デュアルライセンス）を開発中です。対象は厳密にプリペイドデジタル商品に限定され、現金送金には使用しません。"
+        },
+        "commerce": {
+          "title": "4. オープン Web コマースと従量課金 API",
+          "beforeBidEnvelope": "現在すでに稼働中の独立系アプリには、",
+          "betweenBidEnvelopeAndCode": "（",
+          "betweenCodeAndFairGazette": "を介した任意の XPI 決済付き封印入札オークション）および",
+          "betweenFairGazetteAndClassifieds": "（トラッキングなしの世界・地域ニュース、任意の XPI 対応を計画中）があります。進行中：",
+          "betweenClassifiedsAndX402": "（ベータ版、XPI 出品割引付き）および",
+          "x402Label": "従量課金ミドルウェア",
+          "afterX402": "（開発者や AI エージェントがアカウントやクレジットカードなしで API リクエストごとに XPI で支払えます）。"
+        }
+      },
+      "honestLimitsLabel": "率直な制約事項：",
+      "honestLimitsBody": "XPI の購買力は変動し、テスト XPI に金銭的価値はありません。また学習報酬プールは固定賃金を約束するものではなく、実際の研究費やスポンサー資金に応じて増減します。上記の各アプリは独立系またはオープンソースソフトウェアであり、Lotus.net があなたの鍵を預かることはなく、価格予測も行いません。"
+    },
+    "stages": {
+      "heading": "計画の 6 つのステージ",
+      "stage1": {
+        "title": "人々が本当に望む会話から始める",
+        "body": "あらゆる強いネットワークは、人々が自発的に向ける関心から始まります。Lotus Updates は読む価値のある明確な進捗を共有し、Rapture はコミュニティに安心して語り合い連携できるプライベートな場を提供します。任意の XPI 切手スタンプにより、新しい相手に連絡する際には極小かつ検証可能な支払いが受信者へ直接届き、スパムを排除しつつ日常の手元に最初の残高をもたらします。"
+      },
+      "stage2": {
+        "title": "購読者に還元するスパムゼロの地域広告",
+        "body": "地域の読者がニュースレターやフォーラムに集まっていれば、近所の自転車屋が広告を出す本当の理由が生まれます。少額で透明性のある XPI 投稿料がスパムを防ぎながら価格を公正に保ちます。Lotus.net が運営するプラットフォームでは投稿料がプールされて有料購読者へ還元され、広告トラッカーに関心を売り渡すのではなく、読者・地元事業者・プラットフォームの利害を一致させます。"
+      },
+      "stage3": {
+        "title": "FairClassifieds による地域の売買",
+        "body": "FairClassifieds は、中古自転車のような日常品から始めて、地域ごと・カテゴリごとに買い手と売り手を結びつけます。閲覧は常に無料です。売り手は写真と連絡先、少額の XPI 出品料で掲載し、仲介業者に売上の一部を取られることなく直接受け渡しを調整します。"
+      },
+      "stage4": {
+        "title": "手渡しから配送商品・オークションへ拡大",
+        "body": "地域の取引に勢いがついたら、明確な送料や返品条件を事前に示した配送商品、定額商品、XPI オークションへと市場を広げます。売り手は生活費に使う現地通貨建てで最低落札価格を設定でき、買い手は XPI で入札します。移行期でも誰も締め出されないよう、XPI と並行して通常のカード決済も利用できます。"
+      },
+      "stage5": {
+        "title": "循環を閉じる：XPI で稼ぎ、XPI で使う",
+        "body": "デジタル現金は 2 回目の取引で命を吹き込まれます。近所の人が自転車を XPI で売り、その一部で整備を依頼し、整備士はその XPI を使って次の週末クリニックを宣伝したり別の地元出品者から部品を買ったりします。XPI を使える場所が増えるたびに、次の人が安心して受け入れやすくなります。"
+      },
+      "stage6": {
+        "title": "街から街へ複製し、やがてつなぐ",
+        "body": "ひとつの街でうまくいった仕組みは、次の街のための開かれた手本になります。どのコミュニティも、すでに取引している品物に対して同じ出品ツール、透明な手数料、ウォレット対応を導入でき、地域の輪が重なるにつれて地域間を接続できます。こうして誠実なお金はひとつの近隣から世界中で使われる通貨へと育ちます。"
+      }
+    },
+    "otherUses": {
+      "heading": "モノを越えて：クリエイターとコミュニティ報奨金",
+      "body": "同じ決済基盤を使えば、独立系クリエイターが修理ガイドや型紙、デジタルツールを直接販売したり、コミュニティが翻訳やドキュメント作成、地域の仕事をオープンな報奨金（バウンティ）で資金提供したりできます。支払いごとにプラットフォーム手数料で大きく目減りすることはありません。"
+    },
+    "browserConnect": {
+      "heading": "Browser Connect でワンタップ決済",
+      "body": "オンラインでの XPI 支払いは、ストアに秘密鍵を渡すことなく、カードをかざすような滑らかさであるべきです。Browser Connect を使えば、Vase や Rapture に氏名や配送先住所を保存しておき、1 つの確認画面で正確な注文合計額と要求された項目を確認し、支払いと配送先情報の両方を一度の操作で承認できます。配送先情報は加盟店へ直接送信され、公開台帳に触れることはありません。",
+      "link": "Browser Connect について読む"
+    },
+    "sustainability": {
+      "eyebrow": "オープンで自立した運営",
+      "heading": "Lotus のサービスが自立・持続する仕組み",
+      "intro": "Citizens メンバーシップは常に無料です。ホスティング、ツール、継続的な開発を独立して維持するため、オープンなスポンサーシップと並行して USD 建ての任意月額サポーターティアを提供する予定です。共有エコシステムを支えながら個人と事業者に便利なツールを届けます：",
+      "tiers": {
+        "individualLabel": "個人サポーター。",
+        "individualBody": "フォローしている出品や支払いに対するカスタムアラートと定期ダイジェスト。",
+        "powerLabel": "パワーユーザー。",
+        "powerBody": "検索条件の保存、拡張された支払い追跡、カスタマイズ可能な通知ルール。",
+        "businessLabel": "ビジネスサポーター。",
+        "businessBody": "予約投稿、問い合わせ分析、地域事業者向けツール（各広告には引き続き透明な XPI 投稿料が適用されます）。"
+      },
+      "blockReward": "初期のプロトコル開発はブロック報酬の一部によって支えられており、長期的にはコミュニティサービスと公的スポンサーシップが開発を支えるようになるにつれてその割り当てを段階的に縮小する方針です。Lotus は完全にオープンであり、誰でもネットワーク上で独自のアプリ・市場・サービスを構築し、独自の条件を設定できます。",
+      "governance": "Lotus を使う人々が次に何を作るかを導けるよう、公開スポンサーシップと Citizen による提案投票もロードマップに含まれています。",
+      "previewSponsorship": "Citizens でスポンサーシップをプレビュー",
+      "previewMembership": "Lotusia メンバーシップカードをプレビュー"
+    },
+    "cta": {
+      "heading": "あなたの街から最初の輪を始めよう",
+      "body": "公開テストネットで Vase Web を開いて最初の支払いを試すか、次の地域ミートアップや店頭カウンター向けに無料の Lotus ステッカーシートを印刷しましょう。",
+      "getStarted": "はじめる",
+      "printStickers": "ステッカーシートを印刷"
+    }
+  },
+  "historyPage": {
+    "meta": {
+      "title": "ビットコインから Lotus へ",
+      "description": "ビットコインのホワイトペーパーから GiveLotus まで、Lotus の背後にある人々、フォーク、資金をめぐる攻防をたどる。"
+    },
+    "hero": {
+      "titleBefore": "ビットコイン",
+      "titleTo": "から",
+      "titleEmphasis": "Lotus へ。",
+      "lead": "誰かが粘土板に借りを刻む。数千年後、見知らぬ誰かがインターネット越しにお金を送る。ルールを書く権利を誰が握るのかという争いは、そのどちらにもついて回る。",
+      "navLabel": "読み始める",
+      "beforeBitcoin": "ビットコイン以前",
+      "jumpToLotus": "Lotus へジャンプ（2021年〜現在）",
+      "findChapter": "章を探す",
+      "continueReading": "続きを読む"
+    },
+    "chapterMenu": {
+      "summary": "章へジャンプ",
+      "filterLabel": "タイトルや日付で絞り込む",
+      "matchOne": "一致する章：1 件",
+      "matchMany": "一致する章：{count} 件",
+      "matchNone": "一致する章がありません。年号や別の語句をお試しください。",
+      "navLabel": "歴史の章一覧"
+    },
+    "beforeBitcoin": {
+      "heading": "ビットコイン以前",
+      "p1": "お金がいつどこで始まったのかは誰にもわかりません。よく知られた物語は、物々交換から始まり、取引を簡単にするためにお金が発明されたと語ります。しかし現存する最古の記録は、人々がすでに帳簿をつけていたことを示しています。",
+      "p2": "恩義を返すところからお金が育ったとする見方もあります。村で隣人の屋根の修理を手伝えば、あとで助けてもらえると信頼できます。見知らぬ人ばかりの街では、その恩義を持ち運ぶ方法が必要になります。帳簿、手形、あるいは硬貨がそれを運ぶ役割を果たしました。"
+    },
+    "prologue": {
+      "sectionLabel": "初期のお金からビットコインへ",
+      "listLabel": "お金の短い歴史"
+    },
+    "transition": {
+      "takeaway": "お金はすでに終えた労働の価値を持ち運ぶことができます。銀行預金は銀行に対する請求権です。紙幣は硬貨との交換を約束するものかもしれません。口座の数字が変わらなくても、その請求権は破綻することがあります。人々が直接保有するお金であっても、購買力は下がり得ます。次の章では、誰が新しい単位を発行でき、人々が自ら何を検証でき、損失がどこに降りかかるのかを追います。",
+      "heading": "コンピュータでお金を送るにはどうすればよいのか？",
+      "body": "プライバシーに取り組んだ人々もいれば、希少性や誰も密かに書き換えられない記録に取り組んだ人々もいました。彼らのアイデアが、サトシが組み合わせた仕組みを解き明かす鍵になります。"
+    },
+    "moneyBeforeBitcoin": {
+      "heading": "何がお金をお金たらしめるのか？",
+      "p1": "お金があれば、ある人の屋根を直した対価で、会ったこともないパン屋からパンを買えます。パン屋が「別の誰かもこれを受け取るだろう」と期待するとき、お金は機能します。",
+      "p2": "ビットコインは希少なデジタルのお金を直接送ることを可能にしました。Lotus はそこから残された 2 つの問いに向き合います。新しいお金を誰が受け取るのか？そして人々がそれを稼ぎ、使う理由は何なのか？",
+      "readMore": "お金とインセンティブについてさらに読む",
+      "reading": {
+        "debtTitle": "負債と恩義。",
+        "debtAfterGraeber": "はお金が物々交換から始まったという物語に異議を唱えました。",
+        "debtAfterDunbar": "は人が維持できる人間関係の数を研究しました。",
+        "debtResearchersLink": "後の研究者たちは",
+        "debtAfterResearchers": "そこに単一の上限があるのかどうか疑問を呈しました。",
+        "pricesTitle": "価格が教えてくれること。",
+        "pricesLink": "Ludwig von Mises は",
+        "pricesAfter": "道具や機械などの市場価格がなければ、計画者は異なるプロジェクトのコストを比較する術を失うと論じました。",
+        "creationTitle": "誰がさらにお金を生み出せるのか？",
+        "creationBeforeLink1": "商業銀行は",
+        "creationLink1": "貸し出しを行うときに預金を創造します",
+        "creationLink2": "L. Randall Wray は",
+        "creationAfterLink2": "自国通貨を発行する政府は別の制約に直面すると論じています。政府はより多くのお金を発行できますが、労働者・食料・燃料の供給が増えるには時間がかかります。",
+        "inflationTitle": "なぜ待つことが難しくなるのか？",
+        "inflationLink1": "ある実験",
+        "inflationBetweenLinks": "と",
+        "inflationLink2": "61 カ国を対象とした研究",
+        "inflationAfterLinks": "は、高いインフレ率と「今すぐお金を欲しがる傾向」を結びつけました。インフレが収まった後もその傾向が続くかどうかは未解明です。"
+      }
+    },
+    "junction": {
+      "softwareAndLedger": "ソフトウェアと台帳",
+      "codeInheritance": "コードの継承",
+      "independentLedger": "独立した台帳"
+    },
+    "chapter": {
+      "sources": "出典",
+      "sourcesAndRecordings": "出典と記録",
+      "shareChapter": "この章を共有"
+    },
+    "bookmark": {
+      "save": "読んだ位置を保存",
+      "clear": "保存した位置を消去",
+      "saveAria": "「{title}」の位置を保存",
+      "clearAria": "「{title}」の保存位置を消去",
+      "saved": "このブラウザに位置を保存しました。",
+      "cleared": "保存した位置を消去しました。",
+      "error": "このブラウザでは位置を保存できませんでした。"
+    },
+    "share": {
+      "copied": "リンクをコピーしました",
+      "fallback": "アドレスバーからリンクをコピーしてください"
+    },
+    "footer": {
+      "readGameplan": "Lotus の計画を読む"
+    }
+  },
+  "developersPage": {
+    "metaTitle": "開発者",
+    "metaDescription": "Lotus 上で構築：決定論的な cu 上限、マルチブランチ MAST、ネイティブトークン、内蔵 Chronik インデクサーを備えた静的型付けスマートコントラクト。",
+    "heading": "開発者",
+    "sectionsAria": "開発者向けセクション",
+    "sections": {
+      "overview": "概要",
+      "spec": "プロトコル仕様",
+      "search": "ドキュメント検索"
+    },
+    "leadBefore": "厳格な公称ハッシュ型、宣言的状態、そしてコンパイル時の",
+    "leadAfter": "上限を備えた UTXO ネイティブのスマートコントラクトを記述できます。内蔵の Chronik インデクサーとコンセンサスで強制されるネイティブトークンによって支えられています。",
+    "hero": {
+      "languageRef": "Lotus 言語リファレンス",
+      "vmSpec": "Lotus VM 仕様",
+      "exchangeIntegration": "取引所連携"
+    },
+    "showcase": {
+      "aria": "Lotus Language edition 2026.2 の例",
+      "badgeEdition": "edition \"2026.2\"",
+      "badgeNominal": "nominal BranchRoot",
+      "badgeStaticCu": "静的 cu 上限",
+      "preAria": "Lotus スマートコントラクトの例（vault.lotus）",
+      "captionBefore": "公称 32 バイトハッシュドメイン（",
+      "captionMid": "）は、",
+      "captionZeroVm": "0 VM 命令",
+      "captionAnd": "かつ",
+      "captionAfter": "のオーバーヘッドでコンパイル時にドメイン間の混同を防ぎます。"
+    },
+    "quickstart": {
+      "heading": "クイックスタート",
+      "introBefore": "公開済みの Lotus Compiler を数秒でインストールし、決定論的な",
+      "introAfter": "コストを確認して、ローカルで Chronik にクエリを実行しましょう。",
+      "step1": {
+        "headingBefore": "1. Lotus Compiler のインストール",
+        "p1": "npm（Node.js 20+）から",
+        "p2": "をグローバルインストールするか、次のコマンドで直接実行：",
+        "p3": "。パッケージには",
+        "p4": "、",
+        "p5": "CLI（プロジェクト雛形作成：",
+        "p6": "）、および内蔵の",
+        "p7": "標準コントラクトライブラリが含まれます。完全な実例は",
+        "galleryLink": "コントラクトギャラリー",
+        "p8": "をご覧いただくか、ソースからのビルド手順を",
+        "downloadsLink": "ダウンロード",
+        "preAria": "npm から {'@'}givelotus/compiler をインストール"
+      },
+      "step2": {
+        "headingBefore": "2. 標準コントラクトと静的",
+        "headingAfter": "コストの確認",
+        "p1": "すべてのコントラクトは、正確な最悪ケースの",
+        "p2": "上限とともに P03 バイトコード、MAST ルート、型付き ABI スキーマへ決定論的にコンパイルされます。リポジトリをクローンして全テストスイートを実行し、監査済みの",
+        "p3": "コントラクトライブラリを確認してください：",
+        "preAria": "標準コントラクトのクローン・テスト・確認"
+      },
+      "step3": {
+        "heading": "3. Chronik とデーモン RPC へのクエリ",
+        "p1": "Linux x86-64",
+        "p2": "リリース（",
+        "downloadVerifyLink": "ダウンロードと検証",
+        "p3": "）から分離されたローカルテストネットノードを起動します。ネットワーキングを無効にすると、ノードは即座に JSON-RPC と内蔵 Chronik Protocol Buffers API の両方を公開します。",
+        "preAria1": "ローカル Chronik 付きで分離テストネットノードを起動",
+        "secondTerminal": "展開したフォルダで 2 つ目のターミナルを開き、RPC と Chronik 経由でチェーン状態を読み取ります：",
+        "preAria2": "RPC と Chronik 経由でテストネット状態を読み取る",
+        "noteBefore": "RPC は JSON（",
+        "noteMid": "）を返し、Chronik は Protocol Buffers を提供します。RPC のブロックハッシュは Chronik と比べてバイト順が反転している点にご注意ください。ピアに接続する準備ができたら、",
+        "peeringLink": "テストネット・ピアリング手順"
+      }
+    },
+    "stack": {
+      "heading": "プロトコルスタック",
+      "compiler": {
+        "title": "Lotus Compiler & Standard Contracts",
+        "meta": "{'@'}givelotus/compiler v0.2.0 · edition \"2026.2\"",
+        "body": "P03 バイトコード、MAST ポリシーツリー、型付き ABI バインディングへコンパイルされる静的型付けコントラクト言語。コンパイル時 staticInvocationCu 上限を持つ監査済み std/ テンプレートを含め、npm またはスタンドアロンアーカイブで導入できます。",
+        "linkLabel": "言語リファレンス"
+      },
+      "vm": {
+        "title": "Lotus VM と cu 課金モデル",
+        "meta": "P03 バイトコード · P05 手数料モデル",
+        "body": "16 分岐 MAST 支出パス、単調な有効性、有界ループを備えた決定論的 UTXO 仮想マシン。すべての実行パスについて、ブロードキャスト前に最悪ケースの cu コストが判明します。",
+        "linkLabel": "VM 仕様"
+      },
+      "chronik": {
+        "title": "Chronik インデクサー",
+        "meta": "lotusd 内蔵 · HTTP & WebSocket",
+        "body": "ノード内部で動作する第一級の Protocol Buffers インデクサー。外部データベースの同期なしで、ブロック、UTXO、ネイティブトークン残高、トランザクションストリームを照会できます。",
+        "linkLabel": "ローカルで Chronik にクエリ"
+      },
+      "walletConnect": {
+        "title": "マルチチェーン Wallet Connect",
+        "meta": "lotus-connect/1",
+        "body": "ユーザー起点のプライベートチャネル上で Lotus、Bitcoin 系、Ethereum、Solana の署名フローを横断する統合ブラウザ接続エンベロープ。",
+        "linkLabel": "接続仕様"
+      },
+      "sdks": {
+        "title": "SDK",
+        "meta": "Rust · TypeScript · Dart",
+        "body": "バックエンドサービス、Web アプリ、Vase モバイルウォレット向けのネイティブトランザクションビルダー、アドレスコーデック、PSBT ヘルパー、Chronik クライアント。",
+        "linkLabel": "SDK ソースを見る"
+      }
+    },
+    "walletConnection": {
+      "heading": "マルチチェーンウォレット接続",
+      "p1Before": "この",
+      "specLink": "ブラウザ接続仕様",
+      "p1Mid": "は",
+      "p1After": "を定義しています。アプリが要求する機能と対象ネットワークを宣言し、ユーザーの明示的な操作後にプライベートメッセージチャネルを開きます。Lotus、Bitcoin 系、Ethereum、Solana のリクエストは、各チェーン固有の署名ルールを保ったまま 1 つの型付きエンベロープを共有します。",
+      "p2Before": "直接決済を試すには",
+      "vaseWeb": "Vase Web",
+      "onPublicTestnet": "（Lotus 公開テストネット）をご利用いただくか、",
+      "p2Or": "または",
+      "receiptLink": "記録済みの Vase 取引レシートを確認"
+    },
+    "tools": {
+      "heading": "コンパイラ、インデクサー＆SDK ソース",
+      "introBefore": "ローカルビルドや結合テストには以下のソースディレクトリを固定してください。機械可読なメタデータは",
+      "directoryLink": "ツールディレクトリ（JSON）",
+      "sourceAt": "ソース {'@'} {rev}",
+      "items": {
+        "lotusCompiler": "Lotus Language（edition 2026.2）のコントラクトとトークンポリシーを、静的 cu 上限付きの Lotus VM P03 バイトコード、MAST ポリシーツリー、型付き ABI バインディングへコンパイルします。tools/lotus-compiler からビルドとテストを実行できます。",
+        "chronik": "HTTP および WebSocket 経由でリアルタイムのブロック、トランザクション、UTXO、ネイティブ資産クエリを提供するノード内蔵 Protocol Buffers インデクサー。",
+        "rust": "記録済みブロック適合性テストを備えた bitcoinsuite 内のコアトランザクションプリミティブ、スクリプトツール、Chronik クライアントクレート。",
+        "typescript": "ブラウザウォレット、トランザクション構築、Chronik レシート検証のための Nakamoto SDK。",
+        "dart": "Web、デスクトップ、モバイル各ターゲットにわたって Vase を支えるクロスプラットフォームウォレット SDK。"
+      }
+    },
+    "specs": {
+      "heading": "プロトコル仕様",
+      "chapters": {
+        "consensus": "コンセンサス規則",
+        "developmentProfile": "開発ネットワークプロファイル",
+        "lotusVm": "Lotus VM 仕様",
+        "lotusLanguage": "Lotus 言語とコンパイラ",
+        "vmSemantics": "VM セマンティクスとオペコード",
+        "scriptAbi": "スクリプトとウォレット ABI",
+        "addresses": "アドレス",
+        "psbt": "トランザクション署名形式",
+        "browserConnect": "マルチチェーンウォレット接続",
+        "messageSigning": "メッセージへの署名",
+        "decisions": "プロトコル設計判断"
+      },
+      "conformanceLabel": "適合性アセット：",
+      "addressVectors": "アドレステストベクター",
+      "opcodeIndex": "Lotus VM オペコード一覧",
+      "vectorDirectory": "適合性ベクター一覧（JSON）"
+    },
+    "review": {
+      "heading": "プライベートネットワークプロファイル",
+      "p1": "ウォレットやエクスプローラーがどのネットワークを読み取っているか検証するには、",
+      "registryLink": "生成されたネットワークレジストリ",
+      "p2": "および",
+      "vectorsLink": "ネットワーク識別テストベクター",
+      "p3": "をご使用ください。各プライベート regtest インスタンスには独自のブロック 1 チェックポイントが含まれます。"
+    },
+    "explore": {
+      "heading": "探索とダウンロード",
+      "p1": "トランザクションの詳細は",
+      "explorerLink": "Lotus Explorer",
+      "p2": "で確認し、上場要件は",
+      "exchangesLink": "取引所連携",
+      "p3": "で検討できます。バイナリは",
+      "downloadsLink": "ダウンロード",
+      "sourceRev": "プロトコルリファレンスは以下のソースリビジョンに準拠"
+    }
+  },
+  "exchangesPage": {
+    "metaTitle": "Lotus 取引所連携",
+    "metaDescription": "取引所およびカストディアン向けに、Lotus (XPI) の入金、出金、Chronik インデックス、ネットワークピン留めを統合する方法。",
+    "backToDevelopers": "開発者",
+    "heading": "Lotus 取引所連携",
+    "leadBefore": "取引所やカストディのエンジニアリングチームが Lotus (XPI) の入出金および照合を設計・検証するために必要なすべてをまとめています。使用するのは同じ",
+    "leadAfter": "ノードと内蔵 Chronik インデクサーです。",
+    "parameters": {
+      "heading": "ネットワークパラメータと連携ピン",
+      "introBefore": "まず Lotus テストネット（テスト XPI に金銭的価値はありません）で連携を検証し、本番市場を開く前に承認済みのメインネットリリース、ジェネシスハッシュ、ブロック 1 チェックポイント、および署名の",
+      "introAfter": "を固定してください。",
+      "colParam": "パラメータ",
+      "colSpec": "仕様",
+      "colRequirement": "運用要件",
+      "pins": {
+        "addressPrefix": {
+          "param": "アドレスプレフィックス（テストネット）",
+          "note": "入金アドレスを割り当てる前に、固定されたネットワークと照合して検証してください。"
+        },
+        "baseUnit": {
+          "param": "基本会計単位",
+          "value": "1 XPI = 1,000,000 atoms",
+          "note": "すべての残高を正確な整数 atoms 単位で保存・照合してください。"
+        },
+        "assetSeparation": {
+          "param": "ネイティブ資産の分離",
+          "value": "コンセンサス強制 TokenId",
+          "note": "ネイティブトークン出力には固有の TokenId が付与され、XPI 残高と混ざることはありません。"
+        },
+        "indexerApi": {
+          "param": "インデクサー API",
+          "value": "Chronik HTTP & WebSocket (Protobuf)",
+          "note": "lotusd 内に内蔵されて動作します。入金をストリーミングし、確定済み UTXO を直接照会できます。"
+        },
+        "feeModel": {
+          "param": "手数料モデル",
+          "value": "P05 決定論的 cu + ワイヤバイト数",
+          "note": "出金に署名する前に最悪ケースの実行コストを静的に算出してください。"
+        },
+        "legacyIsolation": {
+          "param": "レガシーチェーンの分離",
+          "value": "Lotus Legacy とは別個に管理",
+          "note": "鍵、アドレス帳、ノード、台帳を Lotus Legacy から厳格に分離して保管してください。"
+        }
+      }
+    },
+    "flow": {
+      "heading": "連携フロー",
+      "step1": {
+        "title": "起動時にノードと Chronik を固定検証",
+        "p1": "精査済みの",
+        "p2": "リリースを内蔵 Chronik インデクサーとともに 1 つ稼働させます。起動・再起動のたびに、ジェネシスブロック、ブロック 1 チェックポイント、署名の",
+        "p3": "、アドレスプレフィックス、RPC ネットワークセレクタをアサートしてください。いずれかのピンが一致しない場合は入出金を自動停止します。"
+      },
+      "step2": {
+        "title": "Chronik 経由で入金を監視",
+        "p1": "Chronik WebSocket で顧客の入金スクリプトを購読するか、HTTP で確定ブロックをポーリングします。すべての入金計上を",
+        "p2": "で一意に管理し、各 XPI 出力が整数 atoms 単位で厳密に 1 回だけ計上されるようにしてください。ネイティブな",
+        "p3": "を伴う出力は無視するか分離してください。"
+      },
+      "step3": {
+        "title": "デーモン RPC でファイナリティを検証",
+        "p1": "すべての入金について確定ブロックハッシュとブロック高を記録します。口座へ計上する前に Chronik イベントを",
+        "p2": "RPC と突き合わせて確認し、必要な承認閾値を適用して、再編成（リオーグ）やインデクサー遅延時には自動的に再照合してください。"
+      },
+      "step4": {
+        "title": "出金の構築・署名・照合",
+        "p1": "Lotus のコンセンサスおよび署名ルールに従ってトランザクションを構築し、署名前に送金先、金額、お釣り、および P05",
+        "p2": "手数料予算を検証します。リトライによる二重支払いを防ぐため、内部リクエスト ID を生成された",
+        "p3": "とともに永続化し、RPC と Chronik を通じて最終的な取り込みを独立して検証してください。"
+      }
+    },
+    "callout": {
+      "heading": "ローカルでの簡易検証",
+      "downloadLink": "Linux テストネットノードをダウンロードして検証",
+      "then": "し、続いて",
+      "rpcLink": "ローカル RPC と Chronik の読み取りを実行",
+      "after": "してください。固定したリリースに記載されているハッシュのバイト順に従ってください（RPC の 16 進数ハッシュは Chronik Protocol Buffers と比べて逆順になります）。",
+      "addressVectors": "アドレステストベクター",
+      "signingFormat": "トランザクション署名形式",
+      "protocolDocs": "プロトコルドキュメント"
+    },
+    "readiness": {
+      "heading": "本番公開前の適格性チェックリスト",
+      "item1Before": "Lotus と",
+      "item1Link": "Lotus Legacy",
+      "item1After": "のウォレット、ノード、会計テーブルを厳格に分離しておくこと。",
+      "item2": "テスト入出金をエンドツーエンドで実行し、さらにフルノードと Chronik の完全再起動を挟んで再検証すること。",
+      "item3": "重複した Chronik イベントおよびチェーン再編成をシミュレートし、冪等な入金計上とロールバックを検証すること。",
+      "item4": "運用手順書により入出金停止とチェーン状態からの残高照合が確実に実行できることを確認すること。"
+    }
+  },
+  "explorerPage": {
+    "metaTitle": "Lotus エクスプローラー",
+    "metaDescription": "Chronik を通じて Lotus のトランザクション、MAST 支出パス、ネイティブ資産保存則、静的 cu 予算、Snowstorm ファイナリティを検証します。",
+    "backToDevelopers": "開発者",
+    "heading": "Lotus エクスプローラー",
+    "leadBefore": "すべての Lotus トランザクションは自己記述的です。入力は選択された MAST 支出パスを公開し、出力はネイティブ資産と XPI を分離し、実行コストは",
+    "leadAfter": "単位で静的に上限が定められています。これらすべてがノード内の Chronik によって直接インデックスされます。",
+    "actions": {
+      "openPublic": "Lotus Explorer (explorer.lotus.net) を開く ↗",
+      "runLocally": "Chronik に対してローカル実行する",
+      "openGcpRegtest": "GCP regtest エクスプローラーを開く",
+      "openLocalRegtest": "ローカル regtest エクスプローラーを開く"
+    },
+    "preview": {
+      "aria": "注釈付き Lotus トランザクション内訳",
+      "eyebrow": "注釈付きトランザクションプレビュー",
+      "badgeFinal": "Snowstorm 確定済み",
+      "badgeBlock": "ブロック #{height}",
+      "inputsHeading": "入力（{count}）",
+      "utxoSpendTag": "UTXO 使用",
+      "mastPathLabel": "MAST パス：",
+      "mastPathDetail": "（2 ブランチ中 1 つを公開；リカバリブランチはハッシュ化されたまま非公開）",
+      "outputsHeading": "出力（{count}）",
+      "output0Tag": "出力 #0 · 支払い",
+      "output0Detail": "ネイティブ資産：なし · 状態ルート：なし",
+      "output1Tag": "出力 #1 · お釣り",
+      "output1Detail": "保管庫ブランチを継続 · 未使用",
+      "conservationLabel": "ネイティブ資産の保存則",
+      "conservationValue": "検証済み（Σ 入力 = Σ 出力 + 287 atoms 手数料）",
+      "budgetLabel": "実行＆ワイヤ予算",
+      "budgetValue": "410 cu · 287 バイト",
+      "settlementLabel": "決済方式",
+      "settlementValue": "Snowstorm 事前合意 + PoW ブロック"
+    },
+    "walkthrough": {
+      "prompt": "実際の支払い記録の詳しいウォークスルーをご覧になりますか？",
+      "link": "Explorer が Vase のテスト決済をどう記録するか見る"
+    },
+    "exposes": {
+      "heading": "すべてのトランザクションが公開する情報",
+      "inputsTerm": "入力と MAST パス",
+      "inputsDesc": "各支出は親 UTXO にリンクされ、実行された正確な MAST 支出パスを明示します。未実行のブランチは非公開のまま保ちつつ、通常支出、コインベース報酬、ネイティブ資産ミントを区別できます。",
+      "outputsTerm": "出力と資産",
+      "outputsDescBefore": "XPI の値、支出ブランチ、ネイティブ",
+      "outputsDescAfter": "の数量、および宣言的状態コミットメントを確認でき、出力が使用されると使用先へのリンクも辿れます。",
+      "witnessesTermBefore": "公開ウィットネスと",
+      "witnessesDescBefore": "各ブランチを満たすウィットネスデータとともに、決定論的な計算単位（",
+      "witnessesDescAfter": "）使用量およびブロックファイナリティ状態を確認できます。"
+    },
+    "runLocally": {
+      "heading": "Chronik に対して Explorer をローカル実行する",
+      "p1Before": "Explorer フロントエンドを、内蔵 Chronik スキーマ 3 インデックスを有効にして稼働している任意の",
+      "p1Mid": "ノードへ向けます（",
+      "startNodeLink": "ローカル Chronik ノードを起動",
+      "preAria": "Chronik に対して Lotus Explorer をローカル実行する",
+      "p2Before": "現在稼働中の公開テストネットを今すぐ探索するには",
+      "p2Or": "にアクセスするか、",
+      "sourceLink": "Explorer のソースコードと Chronik API 仕様を参照"
+    }
+  },
+  "legacyPage": {
+    "metaTitle": "Lotus Legacy",
+    "metaDescription": "Lotus Legacy（Lotus v1）のアーカイブ用ソフトウェアリリース、チェックサム、およびプロトコル仕様。",
+    "banner": {
+      "aria": "アーカイブに関するお知らせ",
+      "strong": "アーカイブドキュメント：",
+      "text": "現在 Lotus Legacy (v1) のアーカイブを表示しています。新しく構築する場合は",
+      "or": "または"
+    },
+    "heading": "Lotus Legacy",
+    "lead": "Lotus Legacy（Lotus v1）向けのアーカイブ用ノードソフトウェア、チェックサム、およびプロトコル仕様。",
+    "releases": {
+      "heading": "ノードリリース · v11.6.1",
+      "intro": "Lotus Legacy ノード運用者向けに 2026年10月14日 に Give Lotus より公開されました。バイナリを実行する前に、発行者の一覧と SHA-256 チェックサムを照合してください。",
+      "macosLink": "Lotus Legacy v11.6.1 · Apple シリコン搭載 macOS 用 (.tar.gz)",
+      "linuxLink": "Lotus Legacy v11.6.1 · Linux x86-64 用 (.tar.gz)",
+      "releaseNotesLink": "Lotus Legacy v11.6.1 · リリースノートとソースアーカイブ",
+      "checksumsLink": "SHA-256 チェックサム",
+      "verifyHeading": "ダウンロードの検証",
+      "verifyBefore": "ダウンロードしたアーカイブのチェックサムを、一致するエントリと比較してください：",
+      "verifyAfter": "。macOS の場合、ダウンロード先ディレクトリで次を実行します："
+    },
+    "specs": {
+      "heading": "プロトコル仕様（Lotus v1）",
+      "addresses": "Lotus v1 · アドレス",
+      "blockheader": "Lotus v1 · ブロックヘッダ",
+      "txid": "Lotus v1 · トランザクション識別子",
+      "subsidy": "Lotus v1 · ブロック補助金",
+      "browseAll": "リビジョン {rev} の全 Lotus v1 仕様を見る",
+      "sdkLink": "Lotus Legacy Dart / Rust SDK クイックスタート"
+    },
+    "marketNote": {
+      "heading": "取引所の状況に関する注記",
+      "body": "Exbitron はかつて Lotus Legacy XPI を上場していましたが閉鎖を発表しました。現在、Lotus Legacy XPI の購入・出金・売却に対応した検証済みの代替取引所はありません。"
+    }
+  },
+  "legacySdkPage": {
+    "metaTitle": "レガシー SDK クイックスタート",
+    "metaDescription": "Lotus Legacy（Lotus v1）向けのアーカイブ用 Dart および Rust SDK クイックスタート。",
+    "banner": {
+      "aria": "アーカイブに関するお知らせ",
+      "strong": "アーカイブドキュメント：",
+      "text": "現在 Lotus Legacy (v1) のアーカイブを表示しています。新しく構築する場合は",
+      "or": "または"
+    },
+    "backToLegacy": "Lotus Legacy",
+    "heading": "レガシー SDK クイックスタート",
+    "intro": "ウォレットをノードへ接続する前に、記録済みの Lotus Legacy アドレスまたはブロックを検証します。これらの例は固定された公開リビジョンの Lotus v1 SDK に対して実行されます。",
+    "getSourceHeading": "ソースの取得",
+    "dart": {
+      "heading": "Dart SDK クイックスタート",
+      "body": "Dart 3.11 以降をインストールした状態でリポジトリルートから実行します。このテストでは Lotus Legacy アドレスをエンコードし、デコードによって同じネットワーク・タイプ・ペイロードが復元されることを確認します。",
+      "link": "Dart 署名・アドレス・Chronik のサンプル"
+    },
+    "rust": {
+      "heading": "Rust SDK クイックスタート",
+      "body": "リポジトリルートからメインネットのフィクスチャテストを実行し、記録済みの Lotus Legacy ブロックとトランザクションをオフラインで検証します。ワークスペースは Rust 1.93.0 を固定しています。ネイティブビルドの前提条件は SDK の README をご確認ください。",
+      "link": "Rust 前提条件と SDK リファレンス"
+    }
+  },
+  "citizenProfilePage": {
+    "metaTitleNamed": "{name} · Lotusia Citizen",
+    "metaTitleDefault": "Lotusia Citizen プロフィール · Lotus",
+    "testXpiUnit": "テスト XPI",
+    "loading": "Citizen プロフィールを読み込み中…",
+    "notFoundTitle": "Citizen プロフィールが見つかりません",
+    "notFoundBody": "このハンドルは存在しないか、公開 Citizen リンクページがまだ公開されていません。",
+    "notFoundCta": "Lotusia Citizens を開く",
+    "badgesAria": "Citizen バッジと獲得スタンプ",
+    "acceptsXpi": "Lotus (XPI) 対応",
+    "saveContact": "連絡先を保存 (.vcf)",
+    "payAria": "Lotus で支払う",
+    "payTitle": "Lotus で支払う・つながる",
+    "quickTipAria": "{unit} のクイックチップ金額",
+    "tipCustom": "カスタム",
+    "customAmountLabel": "金額（{unit}）",
+    "customAmountPlaceholder": "例: 250",
+    "customAmountError": "小数点以下 6 桁までの正の金額を入力してください。",
+    "openInVaseAmount": "Vase で開く（{amount} {unit}）↗",
+    "openInVase": "Vase で開く ↗",
+    "payWithWallet": "ウォレットアプリで支払う",
+    "addressCopied": "アドレスをコピーしました",
+    "copyAddress": "XPI アドレスをコピー",
+    "hidePayQr": "支払い用 QR を隠す",
+    "showPayQr": "支払い用 QR を表示",
+    "payQrAmountAria": "{amount} {unit} の Vase 支払い用 QR コード",
+    "payQrAddressAria": "Lotus 受取アドレスの QR コード",
+    "payQrAmountNote": "Vase Web 決済 · {amount} {unit}",
+    "payQrScanNote": "スキャンして支払う（{unit}）",
+    "linksAria": "Citizen リンク一覧",
+    "footerPrompt": "あなた専用の Lotusia Citizen カード＆リンクページを作りませんか？",
+    "footerCta": "無料で取得する →"
+  },
+  "citizenCard": {
+    "defaultStandardTagline": "We decide what counts.",
+    "defaultHandoutTagline": "ピアツーピアのデジタル現金",
+    "kingdomOfLotus": "Kingdom of Lotus",
+    "specimenBadge": "{edition} · 見本",
+    "defaultDisplayName": "Lotusia Citizen",
+    "motto": "We decide what counts.",
+    "frontAria": "Lotusia Citizen カード、{edition} エディション。{material}",
+    "backAria": "Lotusia Citizen カードの裏面",
+    "handoutHeadline": "スキャンしてつながる、または Lotus を試す",
+    "acceptsXpi": "XPI 対応",
+    "backEyebrow": "Kingdom of Lotus · {edition} エディション",
+    "statusLabel": "ステータス",
+    "statusEndorsed": "Citizen · {endorsement}",
+    "cohortLabel": "コホート",
+    "canvasStatusEndorsed": "STATUS: CITIZEN · {endorsement}",
+    "canvasStatusCitizen": "STATUS: LOTUSIA CITIZEN",
+    "canvasCohort": "COHORT {year}",
+    "qrScanTitle": "スキャン：{target}",
+    "qrAria": "{label} へのリンク QR コード",
+    "showFront": "表面を表示",
+    "flipCard": "カードを裏返す",
+    "saving": "保存中…",
+    "downloadPng": "PNG をダウンロード",
+    "exporting": "書き出し中…",
+    "mooPrintPack": "MOO 300-DPI 印刷パック",
+    "mooTitle": "MOO 米国名刺サイズに合わせた 300-DPI 塗り足し付き表裏 PNG をダウンロードします"
+  },
+  "citizenTiers": {
+    "eyebrow": "Lotusia Citizens · カードエディション",
+    "heading": "Lotusia では誰もが Citizen です",
+    "leadBefore": "メンバーシップは無料です。Citizen カード、ブラウザマイニング、地域グループに支払いは一切不要で、すべての Citizen が対等な発言権を持ちます。Patreon での任意の月額支援はオープンソース開発（",
+    "leadAfter": "、Vase、Explorer、コンパイラ）の資金となり、エンジニアリング開発ノート（先行市場情報ではありません）が読めるほか、特別な刻印入り Citizen ID カードエディションが解放されます。",
+    "tabsAria": "Citizen カードティア",
+    "editionHeading": "{edition} エディション",
+    "yourTier": "現在のティア",
+    "privacyNote": "有料ティアでは解放済みのどのエディションでも着用でき、支援事実を完全に隠して他のすべての Citizen とまったく同じ見た目にすることもできます。",
+    "joinPatreon": "Patreon で {tier}（{price}）に参加 ↗",
+    "freeNote": "すべての Citizens アカウントに無料で含まれます。",
+    "tiers": {
+      "citizen": {
+        "name": "Citizen",
+        "priceLabel": "無料",
+        "edition": "Plum Linen",
+        "sealLabel": "市民印章 · Citizen",
+        "altMaterial": "クリームゴールドのギロシェロゼット模様とエンボス加工の Lotus 印章をあしらったディーププラム・リネン調カード",
+        "summary": "正会員資格、対等な発言権、ブラウザマイニング、地域グループ、そして定番の刻印入り Citizen カード。",
+        "perk1": "定番 Plum Linen 刻印 Citizen ID カード + MOO 300-DPI 印刷ファイル",
+        "perk2": "ブラウザマイニングプールと地域コミュニティグループ",
+        "perk3": "対等な発言権 — 全員に同一のプロトコルおよびマイニング規則"
+      },
+      "supporter": {
+        "name": "Supporter",
+        "priceLabel": "$5 / 月",
+        "edition": "Brushed Pewter",
+        "sealLabel": "ピュータープレス · 開発支援者",
+        "altMaterial": "銀色の波状ギロシェと銀打ちの Lotus 紋章をあしらったヘアライン仕上げピューター金属調カード",
+        "summary": "エンジニアリング開発ノート、Discord ロール連携、Brushed Pewter エディションとともに独立した Lotus 開発を支援。",
+        "perk1": "Brushed Pewter メタリック Citizen ID カード + MOO 300-DPI 印刷ファイル",
+        "perk2": "パトロン限定エンジニアリング開発ノート＆開発振り返り",
+        "perk3": "任意の Discord ロール連携＆Plum Linen エディションも利用可能"
+      },
+      "steward": {
+        "name": "Steward",
+        "priceLabel": "$15 / 月",
+        "edition": "Burnished Bronze",
+        "sealLabel": "銅版造幣 · コモンズ管理人",
+        "altMaterial": "二重リング旋盤ギロシェと銅版 Lotus メダリオンを備えた温かみのある磨きブロンズ調カード",
+        "summary": "lotusd、Vase、Explorer のコアプロトコル開発を持続的に支援。6 か月ごとに Lotus 負担で光沢両面カード 50 枚パックをお届けします。",
+        "perk1": "Burnished Bronze 銅版 Citizen ID カードエディション",
+        "perk2": "6 か月ごとに光沢両面印刷カード 50 枚を送料無料でお届け（またはいつでも MOO 自己印刷可）",
+        "perk3": "Supporter の全特典＋下位すべてのカードエディション"
+      },
+      "patron": {
+        "name": "Patron",
+        "priceLabel": "$50 / 月",
+        "edition": "Imperial Amethyst & Gold",
+        "sealLabel": "金箔 · プロトコル・パトロン",
+        "altMaterial": "シャンパンゴールド箔のフィリグリーと放射状のサンバースト Lotus 印章をあしらったインペリアル・アメジストベルベット調カード",
+        "summary": "主要なオープンソースマイルストーンを資金支援。3 か月ごとに Lotus 負担で光沢両面カード 100 枚パックをお届けします。",
+        "perk1": "Imperial Amethyst & Gold 箔押し Citizen ID カードエディション",
+        "perk2": "3 か月ごとに光沢両面印刷カード 100 枚を送料無料でお届け（またはいつでも MOO 自己印刷可）",
+        "perk3": "リリース謝辞への任意の氏名またはハンドル掲載"
+      },
+      "benefactor": {
+        "name": "Benefactor",
+        "priceLabel": "$100 / 月",
+        "edition": "Obsidian Mint",
+        "sealLabel": "オブシディアン・ミント · ホログラム・キネグラム",
+        "altMaterial": "虹色のホログラフィック・キネグラム・セキュリティ帯とプリズム箔の光沢を持つマット・オブシディアン・チタン調カード",
+        "summary": "フラッグシップのオープンソース支援。2 か月ごとに Lotus 負担で光沢両面カード 100 枚パックをお届けします。",
+        "perk1": "ホログラフィック・キネグラム帯付き Obsidian Mint カードエディション",
+        "perk2": "2 か月ごとに光沢両面印刷カード 100 枚を送料無料でお届け（またはいつでも MOO 自己印刷可）",
+        "perk3": "任意のリリース謝辞への優先掲載"
+      }
+    }
+  },
+  "citizenProfileEditor": {
+    "heading": "Citizen カード QR と公開リンクページ",
+    "introBefore": "任意の ",
+    "introAfter": " ページを取得すると、カード裏面の QR コードをスキャンした人があなたに XPI で支払ったり、Vase を開いたり、あなたのリンクを訪れたりできるようになります。公開するまでは非公開のままです。",
+    "handleLabel": "ハンドル（3〜24 文字）",
+    "handlePlaceholder": "例: shammah",
+    "displayNameLabel": "カード上の表示名",
+    "displayNamePlaceholder": "Lotusia Citizen",
+    "cityLabel": "都市または地域支部",
+    "cityPlaceholder": "例: 東京支部",
+    "avatarLegend": "カードのアバター",
+    "avatarSourceAria": "アバターのソース",
+    "avatarSeal": "Lotus 印章",
+    "avatarGravatar": "Gravatar（任意）",
+    "avatarUpload": "カスタムアップロード",
+    "avatarGravatarHint": "オプトイン専用：保存時にアカウントのメールアドレスに対応する Gravatar 画像を読み込み、利用できない場合は Lotus 印章にフォールバックします。",
+    "avatarChooseFile": "画像を選択（PNG、JPEG、または WebP）",
+    "avatarUploadHint": "中央で正方形にトリミングし、64 KB 以下に自動圧縮します。",
+    "backLegend": "カードの裏面",
+    "backLayoutAria": "カード裏面のレイアウト",
+    "backStandard": "スタンダード Citizen",
+    "backHandout": "配布用ハンドアウト",
+    "backHandoutHint": "カフェやミートアップ、掲示板向けの大型高コントラスト QR と太字の見出し。",
+    "backStandardHint": "タグライン、ステータス、コホート、スキャン可能な QR を備えた定番の Citizen 裏面。",
+    "taglineLabel": "カードのタグライン（任意・裏面に表示）",
+    "taglineHandoutPlaceholder": "ピアツーピアのデジタル現金",
+    "taglineStandardPlaceholder": "We decide what counts.",
+    "bioLabel": "短い自己紹介（任意）",
+    "bioPlaceholder": "Lotusia で作っているもの、売っているもの、大切にしていること",
+    "linksLegend": "リンク（最大 8 件、https:// のみ）",
+    "linkLabelPlaceholder": "ラベル（例: Rapture, Webサイト, X）",
+    "linkUrlPlaceholder": "https://...",
+    "removeLinkAria": "リンクを削除",
+    "addLink": "+ リンクを追加",
+    "acceptsXpiLabel": "Lotus (XPI) 対応 — カード裏面と公開ページに「XPI 対応」バッジを追加します",
+    "showStampsLabel": "カードと公開プロフィールに獲得スタンプを表示する（任意）",
+    "publishPrefix": "Citizen リンクページを公開する URL：",
+    "showReceiveAddressLabel": "連携済みの Lotus 受取アドレスを表示する（XPI で支払う・Vase で開くボタン）",
+    "saving": "保存中…",
+    "saveButton": "リンクページを保存",
+    "openPublicPage": "公開ページを開く ↗",
+    "status": {
+      "savedPublic": "保存しました！カードの QR をスキャンすると {url} が開きます",
+      "savedPrivate": "Citizen プロフィールを保存しました。"
+    },
+    "errors": {
+      "decodeImage": "画像をデコードできませんでした",
+      "imageTooLarge": "圧縮後も画像サイズが大きすぎます。よりシンプルな画像をお試しください。",
+      "invalidImageType": "PNG、JPEG、または WebP 画像を選択してください。",
+      "processImage": "画像を処理できませんでした。",
+      "saveFailed": "Citizen リンクプロフィールを保存できませんでした。"
+    }
+  },
+  "citizenCardOrder": {
+    "heading": "手渡しや設置用の光沢両面カードを手に入れる",
+    "lead": "カフェ、ミートアップ、掲示板にあなたの Lotusia Citizen カードを置いてみましょう。裏面の QR コードをスキャンするとあなたの Citizen リンクページが開き、誰でもあなたに XPI で支払ったり、Vase を開いたり、自分自身のカードを取得したりできます。",
+    "option1Title": "方法 1 · いつでも自分で印刷する（MOO またはお近くの印刷店）",
+    "option1BeforeStrong": "上のカードの下にある「",
+    "option1Strong": "MOO 300-DPI 印刷パック",
+    "option1BetweenStrongAndCode": "」をクリックして塗り足し付きの表裏 PNG（",
+    "option1BetweenCodeAndLink": "、米国名刺規格）をダウンロードし、",
+    "option1AfterLink": "（Original Glossy、Super、または Gold Foil）または任意の印刷ショップへアップロードしてください。無料・有料を問わずすべての Citizen が利用できます。",
+    "option2Title": "方法 2 · Lotus 提供の光沢カードパック（ティア別支給枠）",
+    "option2Intro": "コストを持続可能に保ち悪用を防ぐため、Lotus はティアごとの再注文スケジュールに従って光沢両面パックを提供しています：",
+    "option2StewardLabel": "Steward ($15/月)",
+    "option2StewardSchedule": "6 か月ごとに 50 枚；",
+    "option2PatronLabel": "Patron ($50/月)",
+    "option2PatronSchedule": "3 か月ごとに 100 枚；",
+    "option2BenefactorLabel": "Benefactor ($100/月)",
+    "option2BenefactorSchedule": "2 か月ごとに 100 枚。",
+    "queuedMessage": "受付完了！Lotus 提供の光沢両面カード {count} 枚パックが印刷キューに登録されました。",
+    "orderError": "カードパックの注文をキューに登録できませんでした。",
+    "cooldownBeforeDate": "現在の {count} 枚支給枠は利用済みです。次回の Lotus 提供再注文は ",
+    "cooldownAfterDate": " に受付開始します（MOO 300-DPI ファイルはいつでもダウンロードできます）。",
+    "readyBeforeStrong": "現在注文可能：",
+    "readyStrong": "光沢両面カード {count} 枚",
+    "readyAfterStrong": "（{edition} エディション · {days} 日ごとに 1 パック）。",
+    "recipientName": "受取人氏名",
+    "addressLine1": "住所（番地・通り）",
+    "addressLine2": "建物名・部屋番号（任意）",
+    "city": "市区町村",
+    "region": "都道府県 / 州",
+    "postalCode": "郵便番号",
+    "country": "国コード（ISO 2 文字）",
+    "countryPlaceholder": "JP",
+    "submitting": "注文を登録中…",
+    "submitButton": "無料の {count} 枚パックを申し込む",
+    "historyCards": "{count} 枚（{edition}）",
+    "ineligibleBefore": "上で有効な ",
+    "ineligibleSteward": "Steward",
+    "ineligiblePatron": "Patron",
+    "ineligibleOr": "、または ",
+    "ineligibleBenefactor": "Benefactor",
+    "ineligibleAfter": " の Patreon ティアを連携すると Lotus 提供の印刷カードパックが解放されます。MOO 300-DPI 自己印刷用ファイルはいつでもご利用いただけます。"
   }
 }

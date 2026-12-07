@@ -1,4 +1,8 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n({ useScope: 'global' })
+
 const props = defineProps({
   preferredEdition: { type: String, default: '' },
 })
@@ -119,7 +123,7 @@ async function compressAvatarFile(file) {
     const img = await new Promise((resolve, reject) => {
       const el = new Image()
       el.onload = () => resolve(el)
-      el.onerror = () => reject(new Error('Could not decode image'))
+      el.onerror = () => reject(new Error(t('citizenProfileEditor.errors.decodeImage')))
       el.src = objectUrl
     })
 
@@ -138,7 +142,7 @@ async function compressAvatarFile(file) {
         return candidate
       }
     }
-    throw new Error('Image is too large even after compression. Try a simpler image.')
+    throw new Error(t('citizenProfileEditor.errors.imageTooLarge'))
   } finally {
     URL.revokeObjectURL(objectUrl)
   }
@@ -149,7 +153,7 @@ async function onAvatarFile(event) {
   const file = event.target?.files?.[0]
   if (!file) return
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-    avatarError.value = 'Choose a PNG, JPEG, or WebP image.'
+    avatarError.value = t('citizenProfileEditor.errors.invalidImageType')
     return
   }
   try {
@@ -157,7 +161,7 @@ async function onAvatarFile(event) {
     avatarMode.value = 'upload'
     emitCurrent()
   } catch (err) {
-    avatarError.value = err?.message || 'Could not process image.'
+    avatarError.value = err?.message || t('citizenProfileEditor.errors.processImage')
   } finally {
     if (event.target) event.target.value = ''
   }
@@ -227,11 +231,11 @@ async function saveProfile() {
     })
     applyResponse(res)
     statusMessage.value = publicEnabled.value && publicUrl.value
-      ? `Saved! Scanning your card QR now opens ${publicUrl.value}`
-      : 'Citizen profile saved.'
+      ? t('citizenProfileEditor.status.savedPublic', { url: publicUrl.value })
+      : t('citizenProfileEditor.status.savedPrivate')
     emitCurrent()
   } catch (err) {
-    errorMessage.value = err?.data?.error || 'Could not save your Citizen link profile.'
+    errorMessage.value = err?.data?.error || t('citizenProfileEditor.errors.saveFailed')
   } finally {
     saving.value = false
   }
@@ -242,10 +246,9 @@ onMounted(loadProfile)
 
 <template>
   <section v-if="!loading && configured" class="cpe" aria-labelledby="cpe-heading">
-    <h3 id="cpe-heading">Citizen card QR &amp; public link page</h3>
+    <h3 id="cpe-heading">{{ t('citizenProfileEditor.heading') }}</h3>
     <p class="cpe-intro">
-      Claim an optional <code>lotus.net/citizens/@handle</code> page so scanning the QR code on the back
-      of your card lets people pay you in XPI, open Vase, and visit your links. Private until you publish.
+      {{ t('citizenProfileEditor.introBefore') }}<code>lotus.net/citizens/@handle</code>{{ t('citizenProfileEditor.introAfter') }}
     </p>
 
     <p v-if="statusMessage" class="cpe-ok" role="status">{{ statusMessage }}</p>
@@ -253,45 +256,45 @@ onMounted(loadProfile)
 
     <form class="cpe-form" @submit.prevent="saveProfile">
       <div class="cpe-grid">
-        <label>Handle (3–24 chars)
-          <input v-model="handle" placeholder="e.g. shammah" maxlength="25" @input="emitCurrent">
+        <label>{{ t('citizenProfileEditor.handleLabel') }}
+          <input v-model="handle" :placeholder="t('citizenProfileEditor.handlePlaceholder')" maxlength="25" @input="emitCurrent">
         </label>
-        <label>Display name on card
-          <input v-model="displayName" placeholder="Lotusia Citizen" maxlength="60" @input="emitCurrent">
+        <label>{{ t('citizenProfileEditor.displayNameLabel') }}
+          <input v-model="displayName" :placeholder="t('citizenProfileEditor.displayNamePlaceholder')" maxlength="60" @input="emitCurrent">
         </label>
-        <label>City or local chapter
-          <input v-model="city" placeholder="e.g. Austin Chapter" maxlength="60" @input="emitCurrent">
+        <label>{{ t('citizenProfileEditor.cityLabel') }}
+          <input v-model="city" :placeholder="t('citizenProfileEditor.cityPlaceholder')" maxlength="60" @input="emitCurrent">
         </label>
       </div>
 
       <fieldset class="cpe-fieldset">
-        <legend>Card avatar</legend>
-        <div class="cpe-seg" role="radiogroup" aria-label="Avatar source">
+        <legend>{{ t('citizenProfileEditor.avatarLegend') }}</legend>
+        <div class="cpe-seg" role="radiogroup" :aria-label="t('citizenProfileEditor.avatarSourceAria')">
           <button
             type="button"
             class="cpe-seg-btn"
             :class="{ active: avatarMode === 'seal' }"
             :aria-pressed="avatarMode === 'seal'"
             @click="selectAvatarMode('seal')"
-          >Lotus Seal</button>
+          >{{ t('citizenProfileEditor.avatarSeal') }}</button>
           <button
             type="button"
             class="cpe-seg-btn"
             :class="{ active: avatarMode === 'gravatar' }"
             :aria-pressed="avatarMode === 'gravatar'"
             @click="selectAvatarMode('gravatar')"
-          >Gravatar (opt-in)</button>
+          >{{ t('citizenProfileEditor.avatarGravatar') }}</button>
           <button
             type="button"
             class="cpe-seg-btn"
             :class="{ active: avatarMode === 'upload' }"
             :aria-pressed="avatarMode === 'upload'"
             @click="selectAvatarMode('upload')"
-          >Custom Upload</button>
+          >{{ t('citizenProfileEditor.avatarUpload') }}</button>
         </div>
 
         <p v-if="avatarMode === 'gravatar'" class="cpe-hint">
-          Opt-in only: loads your Gravatar image for your account email when saved, falling back to the Lotus Seal if unavailable.
+          {{ t('citizenProfileEditor.avatarGravatarHint') }}
         </p>
 
         <div v-if="avatarMode === 'upload'" class="cpe-upload-row">
@@ -301,92 +304,92 @@ onMounted(loadProfile)
           </div>
           <div class="cpe-upload-controls">
             <label class="cpe-file-label">
-              Choose image (PNG, JPEG, or WebP)
+              {{ t('citizenProfileEditor.avatarChooseFile') }}
               <input type="file" accept="image/png,image/jpeg,image/webp" @change="onAvatarFile">
             </label>
-            <p class="cpe-hint">Center-cropped square and compressed to fit 64 KB automatically.</p>
+            <p class="cpe-hint">{{ t('citizenProfileEditor.avatarUploadHint') }}</p>
           </div>
         </div>
         <p v-if="avatarError" class="cpe-err" role="alert">{{ avatarError }}</p>
       </fieldset>
 
       <fieldset class="cpe-fieldset">
-        <legend>Back of card</legend>
-        <div class="cpe-seg" role="radiogroup" aria-label="Back of card layout">
+        <legend>{{ t('citizenProfileEditor.backLegend') }}</legend>
+        <div class="cpe-seg" role="radiogroup" :aria-label="t('citizenProfileEditor.backLayoutAria')">
           <button
             type="button"
             class="cpe-seg-btn"
             :class="{ active: backMode === 'standard' }"
             :aria-pressed="backMode === 'standard'"
             @click="selectBackMode('standard')"
-          >Standard Citizen</button>
+          >{{ t('citizenProfileEditor.backStandard') }}</button>
           <button
             type="button"
             class="cpe-seg-btn"
             :class="{ active: backMode === 'handout' }"
             :aria-pressed="backMode === 'handout'"
             @click="selectBackMode('handout')"
-          >Leave-Behind Handout</button>
+          >{{ t('citizenProfileEditor.backHandout') }}</button>
         </div>
         <p class="cpe-hint">
           {{ backMode === 'handout'
-            ? 'Oversized high-contrast QR and bold headline for coffee shops, meetups, and bulletin boards.'
-            : 'Classic Citizen reverse with tagline, status, cohort, and scannable QR.' }}
+            ? t('citizenProfileEditor.backHandoutHint')
+            : t('citizenProfileEditor.backStandardHint') }}
         </p>
       </fieldset>
 
       <label>
         <span class="cpe-label-row">
-          <span>Card tagline (optional, shown on back)</span>
+          <span>{{ t('citizenProfileEditor.taglineLabel') }}</span>
           <span class="cpe-counter">{{ cardTagline.length }} / 90</span>
         </span>
         <input
           v-model="cardTagline"
           type="text"
           maxlength="90"
-          :placeholder="backMode === 'handout' ? 'Peer-to-peer digital cash' : 'We decide what counts.'"
+          :placeholder="backMode === 'handout' ? t('citizenProfileEditor.taglineHandoutPlaceholder') : t('citizenProfileEditor.taglineStandardPlaceholder')"
           @input="emitCurrent"
         >
       </label>
 
-      <label>Short bio (optional)
-        <textarea v-model="bio" rows="2" maxlength="220" placeholder="What you build, sell, or care about in Lotusia"></textarea>
+      <label>{{ t('citizenProfileEditor.bioLabel') }}
+        <textarea v-model="bio" rows="2" maxlength="220" :placeholder="t('citizenProfileEditor.bioPlaceholder')"></textarea>
       </label>
 
       <fieldset class="cpe-links">
-        <legend>Your links (up to 8, https:// only)</legend>
+        <legend>{{ t('citizenProfileEditor.linksLegend') }}</legend>
         <div v-for="(item, idx) in links" :key="idx" class="cpe-link-row">
-          <input v-model="item.label" placeholder="Label (e.g. Rapture, Website, X)" maxlength="40">
-          <input v-model="item.url" type="url" placeholder="https://..." maxlength="300">
-          <button type="button" class="cpe-rm" aria-label="Remove link" @click="removeLink(idx)">×</button>
+          <input v-model="item.label" :placeholder="t('citizenProfileEditor.linkLabelPlaceholder')" maxlength="40">
+          <input v-model="item.url" type="url" :placeholder="t('citizenProfileEditor.linkUrlPlaceholder')" maxlength="300">
+          <button type="button" class="cpe-rm" :aria-label="t('citizenProfileEditor.removeLinkAria')" @click="removeLink(idx)">×</button>
         </div>
-        <button v-if="links.length < 8" type="button" class="cpe-add" @click="addLink">+ Add link</button>
+        <button v-if="links.length < 8" type="button" class="cpe-add" @click="addLink">{{ t('citizenProfileEditor.addLink') }}</button>
       </fieldset>
 
       <label class="cpe-check">
         <input v-model="acceptsXpi" type="checkbox" @change="emitCurrent">
-        Accepts Lotus (XPI) — adds an “Accepts XPI” badge on the back of your card and public page
+        {{ t('citizenProfileEditor.acceptsXpiLabel') }}
       </label>
 
       <label class="cpe-check">
         <input v-model="showStamps" type="checkbox" @change="emitCurrent">
-        Show earned stamps on my card and public profile (opt-in)
+        {{ t('citizenProfileEditor.showStampsLabel') }}
       </label>
 
       <label class="cpe-check">
         <input v-model="publicEnabled" type="checkbox" @change="emitCurrent">
-        Publish my Citizen link page at <code>lotus.net/citizens/@{{ handle.trim().replace(/^@/, '').toLowerCase() || 'handle' }}</code>
+        {{ t('citizenProfileEditor.publishPrefix') }}<code>lotus.net/citizens/@{{ handle.trim().replace(/^@/, '').toLowerCase() || 'handle' }}</code>
       </label>
 
       <label class="cpe-check">
         <input v-model="showReceiveAddress" type="checkbox">
-        Show my linked Lotus receiving address (Pay in XPI &amp; Open in Vase buttons)
+        {{ t('citizenProfileEditor.showReceiveAddressLabel') }}
       </label>
 
       <div class="cpe-actions">
-        <button type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save link page' }}</button>
+        <button type="submit" :disabled="saving">{{ saving ? t('citizenProfileEditor.saving') : t('citizenProfileEditor.saveButton') }}</button>
         <a v-if="publicEnabled && publicUrl" :href="publicUrl" target="_blank" rel="noopener noreferrer" class="cpe-open">
-          Open my public page ↗
+          {{ t('citizenProfileEditor.openPublicPage') }}
         </a>
       </div>
     </form>

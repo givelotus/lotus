@@ -657,7 +657,9 @@
       "back": "Back to Why Lotus",
       "enterFullscreen": "Enter full screen",
       "exitFullscreen": "Exit full screen",
-      "paper": "Read the paper behind these charts"
+      "paper": "Read the paper behind these charts",
+      "openVase": "Open Vase Web ↗",
+      "getStarted": "Get started"
     }
   },
   "wallets": {
@@ -695,5 +697,1302 @@
       "explore": "Explore Rapture",
       "visit": "Visit Rapture.im"
     }
+  },
+  "rapturePage": {
+    "metaTitle": "Rapture",
+    "metaDescription": "Send a message. Send something with it. Rapture pairs encrypted messaging and forums with a zero-spam inbox powered by tiny XPI stamps.",
+    "eyebrow": "Encrypted messaging · Built for Lotus",
+    "heading": "Rapture",
+    "tagline": "Send a message. Send something with it.",
+    "lead": "Rapture brings private chat, community forums, and a built-in Lotus wallet together in one place. Agree on a job, pay for the work, and keep the conversation going—without switching apps or handing your inbox over to advertisers.",
+    "heroVisit": "Visit Rapture.im",
+    "heroPayment": "See a live testnet payment",
+    "preview": {
+      "ariaLabel": "Example of a stamped Rapture message",
+      "lock": "End-to-end encrypted",
+      "stampPill": "+0.05 XPI stamp",
+      "senderName": "Maya Chen",
+      "senderMeta": "New contact · Just now",
+      "text": "Hi! I saw your bike repair post—are you free Thursday afternoon to true a rear wheel? Happy to pay in XPI at pickup.",
+      "settled": "0.05 XPI stamp settled directly to your wallet",
+      "badge": "Spam-free inbox"
+    },
+    "stamps": {
+      "heading": "A zero-spam inbox that pays you back",
+      "p1": "No ads, no algorithms, no spam—strangers attach a tiny XPI stamp to reach you, and you keep it.",
+      "p2": "People you already know message you freely. When someone new wants your attention—a customer, a collaborator, or a neighbor with a real question—they attach a small, verifiable XPI stamp right alongside their note. For a genuine human, a few cents is effortless. For a spammer trying to blast ten thousand inboxes, it kills the business model overnight."
+    },
+    "privacy": {
+      "heading": "Private messages, verifiable payments",
+      "e2eHeading": "Encrypted end to end",
+      "e2eBody": "Direct messages are encrypted before they leave your device. The text of your conversation never touches the public Lotus ledger.",
+      "stampsHeading": "Cryptographically tied stamps",
+      "stampsBody": "Your client can verify that a payment belongs to a specific message without exposing what the message says. When a stamp settles on-chain, the XPI is yours immediately."
+    },
+    "history": {
+      "summary": "Where this idea came from",
+      "p1": "In 2004, Hal Finney built a prototype for reusable, work-backed tokens designed to circulate as digital postage. Bitcoin later made work-backed value reusable without a central server, and in 2020 Stamp experimented with using Bitcoin Cash as postage for encrypted messages.",
+      "p2": "CashWeb formalized how a recipient can verify that a payment belongs to a specific message without publishing the message text on-chain. Rapture carries that lineage forward on Lotus—where tiny fees and parallel transaction verification make everyday inbox postage practical at scale.",
+      "linkStamp": "See where Stamp fits in Bitcoin’s history",
+      "linkIdentities": "Read Taking Back Our Identities",
+      "linkResearch": "Read the CashWeb research",
+      "linkDevelopers": "Browse the Lotus specifications and developer tools"
+    },
+    "cta": {
+      "heading": "See how Lotus payments settle",
+      "body": "Curious what happens under the hood when a payment moves across Lotus? Inspect a real confirmed Vase payment on the public testnet—amount, tiny fee, and block confirmation included.",
+      "followPayment": "Follow a recorded Vase payment",
+      "openRapture": "Open Rapture.im"
+    }
+  },
+  "ecosystemPage": {
+    "metaTitle": "Lotus (XPI) Ecosystem",
+    "metaDescription": "Wallets, non-custodial exchanges, markets, auctions, and social apps building on the Lotus (XPI) cryptocurrency and digital cash network.",
+    "eyebrow": "Built on Lotus",
+    "heading": "The Lotus Ecosystem",
+    "lead": "Money becomes real when people have places to earn it, spend it, trade it, and build with it. These are the wallets, non-custodial markets, commerce platforms, and messaging apps growing around Lotus (XPI).",
+    "sections": {
+      "core": "Wallets & Core Tools",
+      "markets": "Markets & Covenants",
+      "commerce": "Everyday Commerce & Learning",
+      "social": "Messaging & Social"
+    },
+    "cards": {
+      "vase": {
+        "title": "Vase",
+        "subtitle": "Everyday payments · Browser & mobile wallet",
+        "body": "Cash App-level simplicity for everyday consumer payments without bank gatekeepers or public social feeds. Non-custodial, verifying exact inputs, outputs, and maximum fees before you sign—zero install required on Vase Web.",
+        "primaryLink": "Open Vase Web ↗",
+        "secondaryLink": "Compare wallets →"
+      },
+      "explorer": {
+        "title": "Lotus Explorer",
+        "subtitle": "Transactions, blocks & receipts",
+        "body": "Inspect live payments, MAST spending paths, native token transfers, and block confirmations backed by Chronik.",
+        "link": "Open explorer.lotus.net ↗"
+      },
+      "compiler": {
+        "title": "Lotus Compiler",
+        "subtitle": "{'@'}givelotus/compiler v0.2.0 · Language & VM",
+        "body": "Compile edition 2026.2 covenants with nominal hash types, declarative state, static compute bounds, and audited standard templates.",
+        "primaryLink": "Install on npm ↗",
+        "secondaryLink": "Language reference"
+      },
+      "padmaswap": {
+        "title": "PadmaSwap",
+        "subtitle": "Tokens & spot exchange · Staging preview",
+        "body": "Launch native Lotus tokens and trade on non-custodial constant-product pools and partial-fill limit orders enforced directly by Lotus covenants.",
+        "link": "Open staging.padmaswap.com ↗"
+      },
+      "clearforecasts": {
+        "title": "ClearForecasts",
+        "subtitle": "Prediction markets & futures · Staging preview",
+        "body": "Open-source, non-custodial binary forecasts and bounded futures settled with Schnorr adaptor signatures and Lotus covenants—zero operator keys and zero custody.",
+        "link": "Open staging.clearforecasts.com ↗"
+      },
+      "learngains": {
+        "title": "LearnGains",
+        "subtitle": "Learn & earn XPI",
+        "body": "Free adaptive learning powered by spaced repetition and procedural math—with an optional Earn XPI mode that rewards learners directly in Lotus as they study.",
+        "link": "Visit learngains.com ↗"
+      },
+      "topup": {
+        "title": "Lotus Top Up",
+        "subtitle": "Airtime, data & gift cards · Coming soon",
+        "body": "Account-free storefront for prepaid mobile airtime, mobile data, utilities, travel eSIMs, and closed-loop gift cards—paid directly in XPI via Vase or any Lotus wallet.",
+        "status": "Coming soon"
+      },
+      "fairclassifieds": {
+        "title": "FairClassifieds",
+        "subtitle": "Local & community marketplace · Staging preview",
+        "body": "Built for direct local buying, selling, and community trade with built-in Lotus wallet connection and reputation.",
+        "link": "Open staging preview ↗"
+      },
+      "rapture": {
+        "title": "Rapture",
+        "subtitle": "Private messaging with built-in money",
+        "body": "Signal/Telegram-style private encrypted messaging and community forums with native XPI payments and anti-spam stamps—keeping your inbox clean without ads or algorithms.",
+        "primaryLink": "Visit rapture.im ↗",
+        "secondaryLink": "How it works"
+      }
+    },
+    "cta": {
+      "heading": "Building on Lotus?",
+      "body": "Start with the Lotus Compiler, standard contracts, and multi-chain wallet connection—everything you need to ship a wallet, marketplace, or financial protocol without asking permission.",
+      "devPortal": "Open Developer Portal",
+      "community": "Join the Community"
+    }
+  },
+  "shopPage": {
+    "metaTitle": "Lotus Merch — Coming Soon",
+    "metaDescription": "Apparel and goods from the Lotus community. Preview the upcoming collection—accepting XPI and card when the store opens.",
+    "eyebrow": "Coming soon · Accepting XPI & card",
+    "heading": "Lotus Merch",
+    "intro": "Heavyweight cotton apparel, ceramics, and vinyl goods from the Lotus community. Take a first look at the opening collection below—online ordering opens soon with both XPI and card checkout.",
+    "catalogAriaLabel": "Upcoming Lotus merchandise",
+    "comingSoon": "Coming soon",
+    "priceNote": "· XPI or card at launch",
+    "items": {
+      "tee": {
+        "name": "Lotus tee",
+        "alt": "Ivory crew neck with plum lettering and the Lotus mark",
+        "description": "A heavyweight cotton tee printed with “Money is what we make it.”"
+      },
+      "cap": {
+        "name": "Lotus cap",
+        "alt": "Plum cap with ivory lettering and the Lotus mark above the curved brim",
+        "description": "An adjustable cotton cap embroidered with “We decide what counts.”"
+      },
+      "mug": {
+        "name": "Lotus mug",
+        "alt": "White ceramic mug with plum lettering and the Lotus mark",
+        "description": "An 11 oz ceramic mug printed with “Money is what we make it.”"
+      },
+      "sticker": {
+        "name": "Lotus sticker",
+        "alt": "Round ivory and plum sticker with the Lotus mark on a square backing sheet",
+        "description": "A round vinyl sticker printed with “We decide what counts.”"
+      }
+    },
+    "notify": {
+      "heading": "Hear when the store opens",
+      "body": "We’ll announce the opening drop in Lotus Updates and across the community—with checkout in both XPI and card from day one. Want to share Lotus today? Grab our free printable sticker sheet now.",
+      "followUpdates": "Follow Lotus Updates",
+      "joinCommunity": "Join the community",
+      "printStickers": "Print free Lotus stickers"
+    }
+  },
+  "communityPage": {
+    "metaTitle": "Community",
+    "metaDescription": "Meet Lotusia—the open community building and using Lotus. Join Rapture chat, print stickers, follow updates, or contribute on GitHub.",
+    "eyebrow": "Lotusia · Open to everyone",
+    "headingJoin": "Join Lotusia",
+    "headingWelcome": "Welcome to the Lotus community",
+    "communityLead": "Honest money starts with people who choose to build, give, and trade together.",
+    "lead": "Whether you’re here to try your first test XPI payment, talk with neighbors on Rapture, print stickers for a local meetup, or write smart contracts, there’s a place for you in Lotusia.",
+    "actions": {
+      "createCitizens": "Create a Citizens account",
+      "signIn": "Sign in",
+      "exploreRapture": "Explore Rapture",
+      "joinRapture": "Join the conversation on Rapture",
+      "followUpdates": "Follow Lotus Updates",
+      "subscribeRss": "Subscribe via RSS"
+    },
+    "citizensNote": "Citizens membership is free—manage your newsletter preferences, link a Vase receiving address when you’re ready, and take part in upcoming community proposals.",
+    "getInvolved": {
+      "heading": "Ways to get involved",
+      "rapture": {
+        "title": "Chat & forums on Rapture",
+        "body": "Meet the people building and testing Lotus in encrypted direct messages and open forums—with a built-in wallet and spam-free XPI stamps.",
+        "link": "Visit Rapture"
+      },
+      "gameplan": {
+        "title": "Discover Lotusia & the Gameplan",
+        "body": "Read the vision behind Lotusia and how local circles of trade grow from a first gift into everyday digital cash.",
+        "whatIsLotusia": "What is Lotusia?",
+        "readGameplan": "Read the Gameplan"
+      },
+      "payment": {
+        "title": "Try a payment in 30 seconds",
+        "body": "Follow a real confirmed testnet payment step by step, or open Vase Web and send free test XPI with a friend.",
+        "inspect": "Inspect a payment",
+        "openVase": "Open Vase Web"
+      },
+      "stickers": {
+        "title": "Print & share Lotus",
+        "body": "Bring Lotus into the real world with a ready-to-print sheet of 24 stickers, or grab the official wordmark and icon for your meetup or storefront.",
+        "sheet": "Printable sticker sheet",
+        "wordmark": "Wordmark PNG",
+        "icon": "Icon PNG"
+      },
+      "social": {
+        "title": "Join our social channels",
+        "body": "Connect with Lotusia across Discord, Telegram, and Reddit for announcements, testnet help, and community discussion.",
+        "discord": "Discord (Lotusia) ↗",
+        "telegram": "Telegram ({'@'}TheLotusNetwork) ↗",
+        "reddit": "Reddit (r/lotusproject) ↗"
+      },
+      "patreon": {
+        "title": "Support Lotus on Patreon",
+        "body": "Back independent, open-source Lotus engineering, testnet infrastructure, and documentation—with Patron dev notes, engraved Citizen card editions, and optional Lotusia Discord role sync.",
+        "link": "Support on Patreon ↗"
+      }
+    },
+    "previewMerch": "Preview Lotus merchandise",
+    "developers": {
+      "heading": "For builders & developers",
+      "body": "Writing a contract, running a node, integrating Chronik, or reporting a bug? Browse the protocol documentation and SDKs, or open a thread on the public GitHub repository.",
+      "portal": "Developer portal & specs",
+      "issues": "GitHub issue tracker"
+    }
+  },
+  "stickersPage": {
+    "metaTitle": "Printable Lotus (XPI) QR Stickers",
+    "metaDescription": "Print a free sheet of 24 scannable Lotus (XPI) QR stickers—six high-contrast designs for laptops, storefronts, and local meetups.",
+    "backToCommunity": "← Back to Community",
+    "heading": "Printable Lotus QR stickers",
+    "lead": "Put Lotus (XPI) in the real world—every sticker includes a scannable QR code that lands directly on lotus.net, built for laptops, storefronts, and local meetups.",
+    "instructions": "Pick a mixed variety sheet or 24× of a single design (like a storefront badge), print at 100% scale on sticker paper, and cut along the dotted lines.",
+    "packLabel": "Sticker sheet layout",
+    "packAriaLabel": "Choose sticker sheet layout",
+    "printButton": "Print 24-sticker sheet",
+    "mixedPackOption": "Mixed Pack — 4× of all 6 designs (24 stickers)",
+    "singlePackOption": "24× \"{headline}\"",
+    "designs": {
+      "moneyWeMake": "Money is what we make it.",
+      "nobodyPrinter": "Nobody controls the printer.",
+      "acceptedHere": "Lotus (XPI) Accepted Here",
+      "digitalCash": "Digital cash. Zero banks. Zero blind signing.",
+      "givingNotDumping": "Started by giving, not dumping.",
+      "honestMoney": "Scan for honest money."
+    },
+    "pdfNote": "Prefer the classic wordmark-only sheet?",
+    "downloadsAriaLabel": "Classic wordmark sticker sheet downloads",
+    "downloadUsLetter": "US Letter PDF",
+    "downloadA4": "A4 PDF",
+    "sheetAriaLabel": "Printable Lotus QR stickers",
+    "qrAriaLabel": "QR code for {url}",
+    "cta": {
+      "heading": "Ready to share Lotus locally?",
+      "body": "Try a test XPI payment in Vase Web, or connect with neighbors and builders across Lotusia.",
+      "getStarted": "Get started",
+      "backToCommunity": "Back to Community"
+    }
+  },
+  "learnPage": {
+    "metaTitle": "Lotus in 3 Minutes",
+    "metaDescription": "Understand Lotus (XPI) in three minutes: what it is, why it beats Venmo and first-gen crypto, and how your wallet and keys actually work.",
+    "eyebrow": "Quick guide · 3-minute read",
+    "heading": "Lotus in 3 Minutes",
+    "lead": "No jargon, no wall of whitepapers. Here is everything you need to understand what XPI is, why it feels different from both bank apps and older crypto, and how your wallet works.",
+    "step1": {
+      "heading": "What is XPI?",
+      "p1After": "is the native digital cash of the Lotus network. You can send it directly to anyone in the world—for a coffee, a used bike, or a freelance job—without a bank, payment processor, or platform sitting in the middle.",
+      "p2": "New XPI enters circulation under a public, auditable rule anchored to verifiable mining work, and part of every transaction fee is permanently burned. Nobody controls a printing press, and nobody can freeze your balance."
+    },
+    "step2": {
+      "heading": "Why it beats both Venmo and first-gen crypto",
+      "venmo": {
+        "title": "Compared to Venmo & payment apps",
+        "body": "Payment apps feel convenient until an automated filter freezes your account, blocks a transfer, or takes 2–3% from every merchant sale—all while the underlying currency quietly loses purchasing power. With Lotus, payments go straight from your wallet to theirs, anywhere on earth, for a fraction of a cent."
+      },
+      "crypto": {
+        "title": "Compared to first-gen crypto",
+        "bodyBefore": "Older networks made everyday payments painful: ten-minute waits, unpredictable fee spikes, gas lost on failed transactions, and deceptive “blind signatures” that could drain an entire wallet. Lotus verifies independent payments in parallel and checks every coin’s exact outputs and maximum fee",
+        "bodyStrong": "before",
+        "bodyAfter": "you click Send."
+      }
+    },
+    "step3": {
+      "heading": "How your wallet & key actually work",
+      "intro": "Self-custody sounds intimidating until you break it into three simple pieces:",
+      "address": {
+        "strong": "Your receiving address is like an email address.",
+        "body": "Share it—or show its QR code—whenever someone needs to pay you. Because the Lotus ledger is public, anyone who has an address can verify payments to it, so you never have to trust a screenshot."
+      },
+      "key": {
+        "strong": "Your private key is your personal seal.",
+        "body": "It stays inside your wallet. When you pay a neighbor 10 XPI with a tiny network fee, your wallet shows the exact total up front and signs the payment with your key to prove you approved it."
+      },
+      "backup": {
+        "strong": "Your recovery backup is your spare house key.",
+        "body": "Write it down once and keep it somewhere private offline. If you ever lose or replace your phone, install a compatible wallet, enter your backup, and your balance and history are right back where you left them."
+      }
+    },
+    "step4": {
+      "heading": "See a real payment on the network",
+      "body": "The fastest way for everything above to click is to look at a real confirmed Vase payment—exact amount sent, tiny fee, block confirmation, and change returned cleanly to the sender.",
+      "inspectCta": "Inspect a real payment",
+      "vaseCta": "Try Vase Web"
+    },
+    "furtherReading": {
+      "heading": "Go deeper",
+      "whyLotus": "Why Lotus? — the full design & honest tradeoffs",
+      "essay": "Read Shammah Chancellor’s essay on Bitcoin and everyday payments",
+      "research": "Explore the research papers behind Lotus",
+      "developers": "Browse the Lotus protocol specifications & developer tools"
+    }
+  },
+  "learnPaymentPage": {
+    "metaTitle": "Follow a Vase payment",
+    "metaDescription": "Inspect a real confirmed Vase Web payment on the Lotus public testnet—amount sent, tiny network fee, block confirmation, and change output.",
+    "eyebrow": "Public testnet · Confirmed payment",
+    "heading": "Follow a Vase payment",
+    "lead": "Here is what a real Lotus payment looks like from the moment you hit Send in Vase Web to confirmation on the public testnet—with every coin accounted for.",
+    "receipt": {
+      "heading": "Confirmed Vase payment",
+      "testXpiUnit": "test XPI",
+      "statusPill": "Confirmed · Block #{blockHeight}",
+      "amountSentLabel": "Amount sent",
+      "amountSentValue": "{amount} test XPI",
+      "outputNote": "(Output {output})",
+      "feeLabel": "Tiny network fee",
+      "feeValue": "{amount} test XPI",
+      "totalLabel": "Total spent by sender",
+      "totalValue": "{amount} test XPI",
+      "blockLabel": "Confirmed block",
+      "blockValue": "Block {blockHeight} on Lotus public testnet",
+      "changeLabel": "Change returned cleanly",
+      "changeValue": "Output 1 returned the remaining balance straight back to the sender’s wallet",
+      "openExplorer": "Open confirmed payment in Explorer",
+      "backToLearn": "Back to Lotus in 3 Minutes"
+    },
+    "howToRead": {
+      "heading": "How to read this in Explorer",
+      "beforeOutputRecipient": "Open the payment in Explorer and look at the two outputs:",
+      "outputRecipient": "Output {output}",
+      "betweenOutputs": "is the exact amount delivered to the recipient, and",
+      "outputChange": "Output 1",
+      "afterOutputChange": "is the sender’s change—just like handing over a larger bill at a coffee shop and getting exact change back automatically. The difference between what went in and what came out is the tiny {fee} test XPI network fee."
+    },
+    "proof": {
+      "summary": "Inspect the raw cryptographic proof",
+      "txidLabel": "Transaction ID",
+      "blockHashLabel": "Block hash (#{blockHeight})",
+      "exactAmountsLabel": "Exact amounts (atoms)",
+      "sentUnit": "sent",
+      "feeUnit": "fee",
+      "atomsPerXpiUnit": "atoms / XPI",
+      "downloadJson": "Download the public payment receipt (JSON)"
+    },
+    "cta": {
+      "heading": "Send one yourself",
+      "bodyPublicWallet": "Open Vase Web, share your testnet receiving address with a friend, and watch your own payment confirm in Explorer in seconds. Test XPI has no cash value.",
+      "bodyDefault": "Ready to try a payment on the public testnet? Grab free test XPI or dive into the protocol documentation and SDKs.",
+      "getTestXpi": "Get free test XPI",
+      "protocolDocs": "Protocol documentation",
+      "indexerSdk": "Indexer & SDK source"
+    }
+  },
+  "updatesPage": {
+    "metaTitle": "Lotus Updates",
+    "metaDescription": "Current public testnet milestone and changelog of what Lotus has shipped—Vase Web, Lotus Compiler edition 2026.2, Standard Contracts, and Chronik.",
+    "eyebrow": "Shipped & live now",
+    "heading": "Lotus Updates",
+    "lead": "Building global peer-to-peer money in the open—here is what’s live on the Lotus network today and what shipped most recently.",
+    "manageEmailUpdates": "Manage email updates",
+    "milestone": {
+      "label": "Current Milestone",
+      "heading": "Public Testnet",
+      "livePill": "Live now",
+      "intro": "The Lotus public testnet is open for anyone to try—send free test XPI, inspect confirmed blocks, and build contracts with the current developer stack:",
+      "vase": {
+        "title": "Vase Web",
+        "body": "Official browser wallet for sending and receiving free test XPI with exact pre-sign previews.",
+        "link": "Open Vase Web"
+      },
+      "compiler": {
+        "titlePrefix": "Lotus Compiler",
+        "bodyBefore": "Static Cost Unit (",
+        "bodyAfter": ") analysis, nominal hash types, and deterministic script compilation.",
+        "link": "Language reference"
+      },
+      "contracts": {
+        "title": "Standard Contracts",
+        "body": "Compile-verified building blocks for vaults, native tokens, escrows, and composable covenants.",
+        "link": "Developer portal"
+      },
+      "chronik": {
+        "title": "Chronik",
+        "body": "Fast indexed blockchain API powering real-time wallet balances, history, and Explorer.",
+        "link": "SDK & indexer tools"
+      }
+    },
+    "feed": {
+      "heading": "Recent dispatches",
+      "rssLink": "Follow updates by RSS"
+    },
+    "cta": {
+      "heading": "Try the public testnet",
+      "body": "Open Vase Web in any browser to test instant payments, or join the Lotusia community to follow upcoming releases and help shape what ships next.",
+      "getStarted": "Get started",
+      "joinLotusia": "Join Lotusia"
+    }
+  },
+  "writingPage": {
+    "metaTitle": "Writing",
+    "metaDescription": "Essays on money, who gets to choose it, and the ideas behind Lotus and Rapture.",
+    "heading": "Writing",
+    "lead": "Essays on money, who gets to choose it, and how those ideas became Lotus and Rapture.",
+    "sections": {
+      "start": {
+        "eyebrow": "Recommended first read",
+        "title": "Start here"
+      },
+      "series": {
+        "eyebrow": "Three-part series",
+        "title": "What comes after Bitcoin?",
+        "description": "A three-part series on buying power, Bitcoin, and building money people can use."
+      },
+      "perspectives": {
+        "title": "Faith, money and power"
+      }
+    },
+    "partBadge": "Part {current} of {total}",
+    "bridge": {
+      "heading": "Go deeper",
+      "body": "Move from the essays to the protocol papers, developer tooling, or a working wallet.",
+      "buildOnLotus": "Build on Lotus",
+      "readResearch": "Read the research",
+      "getWallet": "Get a wallet"
+    },
+    "article": {
+      "notFound": "Essay not found",
+      "allWriting": "All writing",
+      "originalSource": "Read original source"
+    }
+  },
+  "gameplanPage": {
+    "meta": {
+      "title": "The Lotus Gameplan",
+      "description": "The public roadmap and manifesto for making Lotus everyday digital cash—from messaging and local classifieds to global circles of trade."
+    },
+    "hero": {
+      "eyebrow": "Public roadmap & manifesto",
+      "title": "The Lotus Gameplan",
+      "opening": "Give people a reason to show up, then give them something worth paying for.",
+      "lead": "Money doesn’t become real because someone launches a token. It becomes real when neighbors, creators, and local shops have a reason to accept it—and somewhere meaningful to spend what they earn next. Here is how Lotus grows from a first gift into a self-sustaining economy.",
+      "joinLotusia": "Join Lotusia",
+      "meetCommunity": "Meet the Lotus community",
+      "whyLotus": "Why Lotus?"
+    },
+    "lotusia": {
+      "eyebrow": "The community behind the currency",
+      "heading": "What is Lotusia?",
+      "p1": "Lotusia is the open community building and living out the vision behind Lotus. It draws on the Bible’s idea of the Kingdom of Heaven as something we can begin to practice here and now: paying attention to how our choices affect our neighbors, and asking what we can build for them with what we already have.",
+      "p2": "In practice, that means giving freely to someone who needs a start, paying people fairly for their work, and giving communities a real voice in the tools they rely on. Lotus is our shared instrument for giving, trading, and deciding together—and anyone is welcome to take part.",
+      "quote": "“Better rules serve community; they don’t create faithful hearts.”",
+      "quoteAuthor": "Shammah Chancellor",
+      "quoteLink": "Read Money, Allegiance, and the Kingdom of Heaven"
+    },
+    "tryToday": {
+      "heading": "Where you can take part today",
+      "follow": {
+        "title": "Follow the build & join the chat",
+        "body": "Read what just shipped on the public testnet, or jump into Rapture to meet people building on Lotus.",
+        "updatesLink": "Read Lotus Updates",
+        "raptureLink": "Explore Rapture"
+      },
+      "payment": {
+        "title": "Inspect a real payment",
+        "body": "Walk through a confirmed Vase payment from amount sent and tiny fee to on-chain confirmation—no wallet required.",
+        "link": "See what a payment looks like"
+      },
+      "testXpi": {
+        "title": "Send test XPI with a friend",
+        "body": "Open Vase Web, mine free test XPI in Citizens or ask a friend for a first gift, and feel how fast a payment settles. Test XPI has no cash value.",
+        "link": "Get test XPI"
+      },
+      "neighborhood": {
+        "title": "Bring Lotus to your neighborhood",
+        "body": "Have a local group, craft, or market in mind? Share what you’d love to buy, sell, or trade in XPI.",
+        "link": "Connect with the Lotus community"
+      }
+    },
+    "flywheel": {
+      "eyebrow": "Open utility in practice",
+      "heading": "How Lotus works in the real world",
+      "intro": "An open currency sticks when someone can earn a small balance on an ordinary phone, hold their own keys without a bank account, and spend that balance on something they actually need. Independent apps and open-source tools across the Lotus ecosystem connect those four steps:",
+      "diagramAlt": "Diagram of how Lotus works in the real world: 1. Earn by learning and contributing on apps like LearnGains; 2. Hold and pay in one tap with non-custodial Lotus Vase wallets; 3. Spend on everyday prepaid essentials like mobile data, electricity, and travel eSIMs; 4. Open web commerce and x402 pay-per-call AI APIs.",
+      "diagramCaption": "Four stages of an open, everyday digital economy built around the Lotus network—each tool independent or open-source so anyone can run or integrate it.",
+      "transcriptSummary": "Read full text description of the diagram",
+      "transcript": {
+        "step1Label": "Earn by learning & contributing:",
+        "step1Body": "Free 3G learning apps like LearnGains reward students in XPI for mastering math, English, and digital skills, funded by study sponsors, opt-in research, and AI datasets.",
+        "step2Label": "Hold & pay in 1 tap:",
+        "step2Body": "Non-custodial wallets (Lotus Vase on web and mobile) keep keys on the user’s own phone—no bank account or international Visa card required.",
+        "step3Label": "Spend on everyday essentials:",
+        "step3Body": "Open-source, white-label merchant tools let independent operators sell prepaid mobile data and airtime (such as Econet, Roshan, and Safaricom), prepaid electricity (such as ZESA), and travel eSIMs for XPI.",
+        "step4Label": "Open web commerce & AI APIs:",
+        "step4BeforeCode": "HTTP 402 (",
+        "step4AfterCode": ") pay-per-call APIs and AI credits for developers and agents, alongside independent publishers, classifieds, and auctions (FairGazette, FairClassifieds, BidEnvelope)."
+      },
+      "status": {
+        "live": "Live today",
+        "roadmap": "Open-source roadmap",
+        "mixed": "Live & roadmap"
+      },
+      "cards": {
+        "earn": {
+          "title": "1. Earn by learning & contributing",
+          "afterLink": "is a free, lightweight 3G spaced-repetition web app (math, English, science, and digital literacy). Learners who opt in earn a floating share of XPI funded by research tasks, AI labeling datasets, and community study sponsors—never a paywall on learning."
+        },
+        "hold": {
+          "title": "2. Hold & pay on an ordinary phone",
+          "betweenVaseAndRapture": "(web and mobile) and",
+          "betweenRaptureAndExplorer": "let people keep their own keys and pay directly without a bank account or international card.",
+          "afterExplorer": "publishes open chain data and reference metrics anyone can verify."
+        },
+        "spend": {
+          "title": "3. Spend on everyday digital essentials",
+          "body": "An open-source, self-hostable white-label top-up app (dual MIT/Apache-2.0) is in development so independent merchants can sell prepaid mobile data, airtime, prepaid electricity tokens, and travel eSIMs directly for XPI—strictly prepaid digital goods, never cash remittance."
+        },
+        "commerce": {
+          "title": "4. Open web commerce & pay-per-call APIs",
+          "beforeBidEnvelope": "Independent apps already live today include",
+          "betweenBidEnvelopeAndCode": "(sealed-bid auctions with optional XPI settlement via",
+          "betweenCodeAndFairGazette": ") and",
+          "betweenFairGazetteAndClassifieds": "(zero-tracking global & local news; optional XPI support on roadmap). In progress:",
+          "betweenClassifiedsAndX402": "(beta, with an XPI listing discount) and",
+          "x402Label": "pay-per-call middleware",
+          "afterX402": "so developers and AI agents can pay per API request in XPI without accounts or credit cards."
+        }
+      },
+      "honestLimitsLabel": "Honest limits:",
+      "honestLimitsBody": "XPI’s buying power varies, test XPI has no cash value, and learning pools float with actual research or sponsor funding rather than promising a fixed wage. Every app listed above is independent or open-source software; Lotus.net never holds your keys and makes no price forecasts."
+    },
+    "stages": {
+      "heading": "The six stages of the Gameplan",
+      "stage1": {
+        "title": "Start with conversations people actually want",
+        "body": "Every strong network begins with attention people give freely. Lotus Updates shares clear progress worth reading, and Rapture gives communities a private place to talk and organize. With optional XPI postage stamps, reaching someone new carries a tiny, verifiable payment that goes straight to the recipient—eliminating spam while putting a first balance into everyday hands."
+      },
+      "stage2": {
+        "title": "Spam-free local ads that reward subscribers",
+        "body": "When local readers already gather around a newsletter or forum, a neighborhood bike shop has a real reason to place an ad. A small, transparent XPI posting fee keeps spam out while keeping prices honest. On Lotus.net-run platforms, posting fees are pooled and shared back with paying subscribers—aligning readers, local businesses, and the platform instead of selling attention to ad trackers."
+      },
+      "stage3": {
+        "title": "Local buying and selling with FairClassifieds",
+        "body": "FairClassifieds brings buyers and sellers together one neighborhood and one category at a time—starting with everyday goods like used bikes. Browsing is always free; sellers publish with photos, contact details, and a small XPI listing fee, then arrange the handoff directly with no middleman taking a cut of the sale."
+      },
+      "stage4": {
+        "title": "Expand from local pickup to shipped goods & auctions",
+        "body": "Once local trade has momentum, the marketplace expands to shipped goods, fixed-price items, and XPI auctions with clear shipping and return terms up front. Sellers can set a reserve floor in the local currency they use for bills while buyers bid in XPI, with ordinary card checkout available alongside XPI so nobody is locked out while they make the switch."
+      },
+      "stage5": {
+        "title": "Close the loop: earn XPI, spend XPI",
+        "body": "Digital cash comes alive on the second transaction. A neighbor sells a bike for XPI, uses part of it for a tune-up, and the mechanic spends that XPI to promote their next weekend clinic or buy parts from another local seller. Every new place to spend XPI makes it easier for the next person to accept it with confidence."
+      },
+      "stage6": {
+        "title": "Replicate across towns, then connect them",
+        "body": "What works in one town becomes an open playbook for the next. Any community can adopt the same listing tools, transparent fees, and wallet support for the goods they already trade—then connect across regions as local circles overlap. That is how honest money grows from a single neighborhood into a currency people use around the world."
+      }
+    },
+    "otherUses": {
+      "heading": "Beyond goods: creators & community bounties",
+      "body": "The same payment rails let independent creators sell repair guides, patterns, or digital tools directly—and let communities fund translations, documentation, or local work through open bounties without losing a chunk of every payment to platform fees."
+    },
+    "browserConnect": {
+      "heading": "One-tap checkout with Browser Connect",
+      "body": "Paying online in XPI should feel as smooth as tapping a card—without handing your private keys to a storefront. With Browser Connect, you can store your name and shipping address in Vase or Rapture, review the exact order total and requested fields in one prompt, and approve both the payment and delivery details in a single confirmation. Your shipping information travels directly to the merchant and never touches the public ledger.",
+      "link": "Read about Browser Connect"
+    },
+    "sustainability": {
+      "eyebrow": "Open & self-sustaining",
+      "heading": "How Lotus services sustain themselves",
+      "intro": "Citizens membership is always free. To keep hosting, tools, and ongoing development independent, we plan to offer optional monthly supporter tiers in USD alongside open sponsorship—giving individuals and businesses useful tools while funding the shared ecosystem:",
+      "tiers": {
+        "individualLabel": "Individual supporter.",
+        "individualBody": "Custom alerts and regular digests for the listings or payments you follow.",
+        "powerLabel": "Power user.",
+        "powerBody": "Saved searches, expanded payment tracking, and tailored notification rules.",
+        "businessLabel": "Business supporter.",
+        "businessBody": "Scheduled listings, inquiry insights, and tools for local merchants (each ad still carries its transparent XPI posting fee)."
+      },
+      "blockReward": "Early protocol development is supported by a portion of the block reward, with the long-term goal of phasing out that allocation as community services and public sponsorship carry the work. Lotus is completely open: anyone can build their own apps, markets, or services on the network and set their own terms.",
+      "governance": "Public sponsorship and citizen proposal voting are on the roadmap so the people using Lotus help steer what gets built next.",
+      "previewSponsorship": "Preview sponsorship in Citizens",
+      "previewMembership": "Preview a Lotusia membership card"
+    },
+    "cta": {
+      "heading": "Start the first circle where you live",
+      "body": "Open Vase Web on the public testnet to try your first payment, or print a free sheet of Lotus stickers for your next local meetup or shop counter.",
+      "getStarted": "Get started",
+      "printStickers": "Print the sticker sheet"
+    }
+  },
+  "historyPage": {
+    "meta": {
+      "title": "From Bitcoin to Lotus",
+      "description": "Follow the people, forks and funding fights behind Lotus, from the Bitcoin whitepaper to GiveLotus."
+    },
+    "hero": {
+      "titleBefore": "From Bitcoin",
+      "titleTo": "to",
+      "titleEmphasis": "Lotus.",
+      "lead": "Someone marks a debt on clay. Thousands of years later, a stranger sends money across the internet. The fight over who gets to write the rules follows them both.",
+      "navLabel": "Start reading",
+      "beforeBitcoin": "Before Bitcoin",
+      "jumpToLotus": "Jump to Lotus (2021–Today)",
+      "findChapter": "Find a chapter",
+      "continueReading": "Continue reading"
+    },
+    "chapterMenu": {
+      "summary": "Jump to a chapter",
+      "filterLabel": "Filter by title or date",
+      "matchOne": "1 matching chapter",
+      "matchMany": "{count} matching chapters",
+      "matchNone": "No matching chapters. Try a year or another word.",
+      "navLabel": "History chapters"
+    },
+    "beforeBitcoin": {
+      "heading": "Before Bitcoin",
+      "p1": "Nobody knows when or where money began. The familiar story starts with people bartering, then inventing money to make trades easier. The earliest records we have already show people keeping accounts.",
+      "p2": "Here’s one way money might have grown out of returning favors. In a village, if you help fix a neighbor’s roof, you can trust them to help you later. In a town full of strangers, you need a way to carry that favor with you. An account, a note or a coin can help carry it."
+    },
+    "prologue": {
+      "sectionLabel": "From early money to Bitcoin",
+      "listLabel": "A short history of money"
+    },
+    "transition": {
+      "takeaway": "Money can carry the value of work you’ve already done. A bank deposit is a claim on a bank. A paper note might promise coin. The claim can fail even while the number on the account stays the same. With money people hold directly, purchasing power can still fall. The next chapters follow who can issue new units, what people can verify for themselves, and where the losses land.",
+      "heading": "How do you send money through a computer?",
+      "body": "Some people worked on privacy, others on scarcity or a record nobody could quietly rewrite. Their ideas help explain what Satoshi put together."
+    },
+    "moneyBeforeBitcoin": {
+      "heading": "What makes something money?",
+      "p1": "Money lets you fix one person’s roof and buy bread from someone you’ve never met. It works when the baker expects someone else will accept it, too.",
+      "p2": "Bitcoin made it possible to send scarce digital money directly. Lotus takes up two questions that leaves open. Who gets the new money? What gives people a reason to earn it and spend it?",
+      "readMore": "Read more about money and incentives",
+      "reading": {
+        "debtTitle": "Debt and favors.",
+        "debtAfterGraeber": "challenged the story that money began with barter.",
+        "debtAfterDunbar": "studied how many relationships people can keep up.",
+        "debtResearchersLink": "Later researchers questioned",
+        "debtAfterResearchers": "whether there’s a single limit.",
+        "pricesTitle": "What prices tell us.",
+        "pricesLink": "Ludwig von Mises argued",
+        "pricesAfter": "that without market prices for things like tools and machinery, planners lose a way to compare the costs of different projects.",
+        "creationTitle": "Who can make more money?",
+        "creationBeforeLink1": "Commercial banks",
+        "creationLink1": "create deposits when they lend",
+        "creationLink2": "L. Randall Wray argues",
+        "creationAfterLink2": "that governments issuing their own currency face a different limit. They can issue more money, while the supply of workers, food and fuel takes time to grow.",
+        "inflationTitle": "What makes it harder to wait?",
+        "inflationLink1": "An experiment",
+        "inflationBetweenLinks": "and a",
+        "inflationLink2": "study of 61 countries",
+        "inflationAfterLinks": "linked higher inflation to preferring money sooner. Whether that preference lasts after inflation falls is an open question."
+      }
+    },
+    "junction": {
+      "softwareAndLedger": "Software and ledger",
+      "codeInheritance": "Code inheritance",
+      "independentLedger": "Independent ledger"
+    },
+    "chapter": {
+      "sources": "Sources",
+      "sourcesAndRecordings": "Sources and recordings",
+      "shareChapter": "Share chapter"
+    },
+    "bookmark": {
+      "save": "Save my place",
+      "clear": "Clear saved place",
+      "saveAria": "Save my place at {title}",
+      "clearAria": "Clear saved place at {title}",
+      "saved": "Place saved in this browser.",
+      "cleared": "Saved place cleared.",
+      "error": "This browser could not save your place."
+    },
+    "share": {
+      "copied": "Link copied",
+      "fallback": "Copy the link from the address bar"
+    },
+    "footer": {
+      "readGameplan": "Read the Lotus Gameplan"
+    }
+  },
+  "developersPage": {
+    "metaTitle": "Developers",
+    "metaDescription": "Build on Lotus: statically typed smart contracts with deterministic cu bounds, multi-branch MAST, native tokens, and the embedded Chronik indexer.",
+    "heading": "Developers",
+    "sectionsAria": "Developers sections",
+    "sections": {
+      "overview": "Overview",
+      "spec": "Protocol specification",
+      "search": "Documentation search"
+    },
+    "leadBefore": "Write UTXO-native smart contracts with strict nominal hash typing, declarative state, and compile-time",
+    "leadAfter": "bounds—backed by an embedded Chronik indexer and native consensus-enforced tokens.",
+    "hero": {
+      "languageRef": "Lotus Language Reference",
+      "vmSpec": "Lotus VM Spec",
+      "exchangeIntegration": "Exchange integration"
+    },
+    "showcase": {
+      "aria": "Lotus Language edition 2026.2 example",
+      "badgeEdition": "edition \"2026.2\"",
+      "badgeNominal": "nominal BranchRoot",
+      "badgeStaticCu": "static cu bound",
+      "preAria": "Example Lotus smart contract (vault.lotus)",
+      "captionBefore": "Nominal 32-byte hash domains (",
+      "captionMid": ") prevent cross-domain substitution at compile time with",
+      "captionZeroVm": "0 VM instructions",
+      "captionAnd": "and",
+      "captionAfter": "overhead."
+    },
+    "quickstart": {
+      "heading": "Quickstart",
+      "introBefore": "Install the published Lotus Compiler in seconds, inspect deterministic",
+      "introAfter": "costs, and query Chronik locally.",
+      "step1": {
+        "headingBefore": "1. Install the Lotus Compiler",
+        "p1": "Install",
+        "p2": "globally from npm (Node.js 20+), or run it directly with",
+        "p3": ". The package ships",
+        "p4": ", the",
+        "p5": "CLI (scaffold projects with",
+        "p6": "), and the built-in",
+        "p7": "standard contract library. Browse complete examples in the",
+        "galleryLink": "Contract Gallery",
+        "p8": "or view source build instructions on",
+        "downloadsLink": "Downloads",
+        "preAria": "Install {'@'}givelotus/compiler from npm"
+      },
+      "step2": {
+        "headingBefore": "2. Inspect Standard Contracts & static",
+        "headingAfter": "costs",
+        "p1": "Every contract compiles deterministically to P03 bytecode, MAST roots, and typed ABI schemas with exact worst-case",
+        "p2": "bounds. Clone the repo to run the full test suite and inspect the audited",
+        "p3": "contract library:",
+        "preAria": "Clone, test, and inspect standard contracts"
+      },
+      "step3": {
+        "heading": "3. Query Chronik & daemon RPC",
+        "p1": "Start an isolated local testnet node from the Linux x86-64",
+        "p2": "release (",
+        "downloadVerifyLink": "download & verify",
+        "p3": "). With networking disabled, the node exposes both JSON-RPC and the embedded Chronik Protocol Buffers API immediately.",
+        "preAria1": "Start an isolated testnet node with local Chronik",
+        "secondTerminal": "From a second terminal in the extracted folder, read chain state via RPC and Chronik:",
+        "preAria2": "Read testnet state through RPC and Chronik",
+        "noteBefore": "RPC returns JSON (",
+        "noteMid": "); Chronik serves Protocol Buffers. Note that RPC displays block hashes in reverse byte order relative to Chronik. Ready to join peers? Follow the",
+        "peeringLink": "testnet peering steps"
+      }
+    },
+    "stack": {
+      "heading": "Protocol stack",
+      "compiler": {
+        "title": "Lotus Compiler & Standard Contracts",
+        "meta": "{'@'}givelotus/compiler v0.2.0 · edition \"2026.2\"",
+        "body": "Statically typed contract language compiling to P03 bytecode, MAST policy trees, and typed ABI bindings. Install via npm or standalone tarball, including audited std/ templates with compile-time staticInvocationCu bounds.",
+        "linkLabel": "Language reference"
+      },
+      "vm": {
+        "title": "Lotus VM & cu Pricing",
+        "meta": "P03 bytecode · P05 fee model",
+        "body": "Deterministic UTXO virtual machine with 16-branch MAST spending paths, monotone validity, and bounded loops. Every execution path has a known worst-case cu cost before broadcast.",
+        "linkLabel": "VM specification"
+      },
+      "chronik": {
+        "title": "Chronik Indexer",
+        "meta": "Embedded in lotusd · HTTP & WebSocket",
+        "body": "First-class Protocol Buffers indexer running inside the node. Query blocks, UTXOs, native token balances, and transaction streams with zero external database sync.",
+        "linkLabel": "Query Chronik locally"
+      },
+      "walletConnect": {
+        "title": "Multi-Chain Wallet Connect",
+        "meta": "lotus-connect/1",
+        "body": "Unified browser connection envelope spanning Lotus, Bitcoin-family, Ethereum, and Solana signing flows over a user-initiated private channel.",
+        "linkLabel": "Connection spec"
+      },
+      "sdks": {
+        "title": "SDKs",
+        "meta": "Rust · TypeScript · Dart",
+        "body": "Native transaction builders, address codecs, PSBT helpers, and Chronik clients across backend services, web apps, and Vase mobile wallets.",
+        "linkLabel": "Browse SDK sources"
+      }
+    },
+    "walletConnection": {
+      "heading": "Multi-chain wallet connection",
+      "p1Before": "The",
+      "specLink": "browser connection specification",
+      "p1Mid": "defines",
+      "p1After": ": an app declares requested capabilities and target network, then opens a private message channel after an explicit user gesture. Lotus, Bitcoin-family, Ethereum, and Solana requests share one typed envelope while preserving each chain’s native signing rules.",
+      "p2Before": "Try direct payments with",
+      "vaseWeb": "Vase Web",
+      "onPublicTestnet": "on the public Lotus testnet",
+      "p2Or": ", or",
+      "receiptLink": "inspect a recorded Vase transaction receipt"
+    },
+    "tools": {
+      "heading": "Compiler, indexer & SDK sources",
+      "introBefore": "Pin these source directories for local builds and integration testing. Machine-readable metadata is published in the",
+      "directoryLink": "tooling directory (JSON)",
+      "sourceAt": "source {'@'} {rev}",
+      "items": {
+        "lotusCompiler": "Compiles Lotus Language (edition 2026.2) contracts and token policies to Lotus VM P03 bytecode, MAST policy trees, and typed ABI bindings with static cu bounds. Build and test from tools/lotus-compiler.",
+        "chronik": "In-node Protocol Buffers indexer serving real-time block, transaction, UTXO, and native asset queries over HTTP and WebSocket.",
+        "rust": "Core transaction primitives, script tooling, and Chronik client crates in bitcoinsuite with recorded block conformance tests.",
+        "typescript": "Nakamoto SDK for browser wallets, transaction construction, and Chronik receipt verification.",
+        "dart": "Cross-platform wallet SDK powering Vase across web, desktop, and mobile targets."
+      }
+    },
+    "specs": {
+      "heading": "Protocol specifications",
+      "chapters": {
+        "consensus": "Consensus rules",
+        "developmentProfile": "Development network profile",
+        "lotusVm": "Lotus VM specification",
+        "lotusLanguage": "Lotus language and compiler",
+        "vmSemantics": "VM semantics and opcodes",
+        "scriptAbi": "Script and wallet ABI",
+        "addresses": "Addresses",
+        "psbt": "Transaction signing format",
+        "browserConnect": "Multi-chain wallet connection",
+        "messageSigning": "Sign a message",
+        "decisions": "Protocol decisions"
+      },
+      "conformanceLabel": "Conformance assets:",
+      "addressVectors": "address test vectors",
+      "opcodeIndex": "Lotus VM opcode index",
+      "vectorDirectory": "conformance vector directory (JSON)"
+    },
+    "review": {
+      "heading": "Private network profiles",
+      "p1": "Use the",
+      "registryLink": "generated network registry",
+      "p2": "and",
+      "vectorsLink": "network identity test vectors",
+      "p3": "to verify which network your wallet or explorer is reading. Each private regtest instance carries its own block-one checkpoint."
+    },
+    "explore": {
+      "heading": "Explore & download",
+      "p1": "Inspect transactions in the",
+      "explorerLink": "Lotus Explorer",
+      "p2": ", scope listing requirements in",
+      "exchangesLink": "Exchange integration",
+      "p3": ", or grab binaries on",
+      "downloadsLink": "Downloads",
+      "sourceRev": "Protocol reference tracks source revision"
+    }
+  },
+  "exchangesPage": {
+    "metaTitle": "Lotus exchange integration",
+    "metaDescription": "Integrate Lotus (XPI) deposits, withdrawals, Chronik indexing, and network pins for exchanges and custodians.",
+    "backToDevelopers": "Developers",
+    "heading": "Lotus exchange integration",
+    "leadBefore": "Everything an exchange or custody engineering team needs to scope and qualify Lotus (XPI) deposits, withdrawals, and reconciliation—using the same",
+    "leadAfter": "node and embedded Chronik indexer.",
+    "parameters": {
+      "heading": "Network parameters & integration pins",
+      "introBefore": "Qualify your integration against the Lotus testnet first (test XPI has no cash value), then pin the approved mainnet release, genesis hash, block-one checkpoint, and signing",
+      "introAfter": "before opening production markets.",
+      "colParam": "Parameter",
+      "colSpec": "Specification",
+      "colRequirement": "Operational requirement",
+      "pins": {
+        "addressPrefix": {
+          "param": "Address prefix (testnet)",
+          "note": "Validate against the pinned network before assigning deposit addresses."
+        },
+        "baseUnit": {
+          "param": "Base accounting unit",
+          "value": "1 XPI = 1,000,000 atoms",
+          "note": "Store and reconcile all balances in exact integer atoms."
+        },
+        "assetSeparation": {
+          "param": "Native asset separation",
+          "value": "Consensus-enforced TokenId",
+          "note": "Native token outputs carry distinct TokenIds and never mix into XPI balances."
+        },
+        "indexerApi": {
+          "param": "Indexer API",
+          "value": "Chronik HTTP & WebSocket (Protobuf)",
+          "note": "Runs embedded inside lotusd; stream deposits and query confirmed UTXOs directly."
+        },
+        "feeModel": {
+          "param": "Fee model",
+          "value": "P05 deterministic cu + wire bytes",
+          "note": "Compute worst-case execution cost statically before signing withdrawals."
+        },
+        "legacyIsolation": {
+          "param": "Legacy chain isolation",
+          "value": "Separate from Lotus Legacy",
+          "note": "Keep keys, address books, nodes, and ledgers strictly isolated from Lotus Legacy."
+        }
+      }
+    },
+    "flow": {
+      "heading": "Integration flow",
+      "step1": {
+        "title": "Pin node & Chronik on startup",
+        "p1": "Run one reviewed",
+        "p2": "release with its embedded Chronik indexer. On every start or restart, assert the genesis block, block-one checkpoint, signing",
+        "p3": ", address prefix, and RPC network selector. Pause deposits and withdrawals automatically if any pin diverges."
+      },
+      "step2": {
+        "title": "Watch deposits via Chronik",
+        "p1": "Subscribe to customer deposit scripts over Chronik WebSocket or poll confirmed blocks over HTTP. Key every credit by",
+        "p2": "so each XPI output is credited exactly once in integer atoms. Ignore or segregate outputs carrying a native",
+        "p3": "."
+      },
+      "step3": {
+        "title": "Verify finality via daemon RPC",
+        "p1": "Record the confirming block hash and height for every deposit. Cross-check Chronik events against",
+        "p2": "RPC before crediting accounts, enforce your confirmation threshold, and reconcile automatically on reorganization or indexer lag."
+      },
+      "step4": {
+        "title": "Build, sign & reconcile withdrawals",
+        "p1": "Construct transactions under Lotus consensus and signature rules, validating destination, amount, change, and P05",
+        "p2": "fee budget prior to signing. Persist internal request IDs alongside resulting",
+        "p3": "s so retries never double-spend, then verify final inclusion independently via RPC and Chronik."
+      }
+    },
+    "callout": {
+      "heading": "Quick local verification",
+      "downloadLink": "Download and verify the Linux testnet node",
+      "then": ", then",
+      "rpcLink": "run local RPC and Chronik reads",
+      "after": ". Follow the hash byte order documented for your pinned release (RPC hex hashes are reversed relative to Chronik Protocol Buffers).",
+      "addressVectors": "Address test vectors",
+      "signingFormat": "Transaction signing format",
+      "protocolDocs": "Protocol documentation"
+    },
+    "readiness": {
+      "heading": "Pre-launch qualification checklist",
+      "item1Before": "Keep Lotus and",
+      "item1Link": "Lotus Legacy",
+      "item1After": "wallets, nodes, and accounting tables strictly separate.",
+      "item2": "Execute an end-to-end test deposit and withdrawal, then repeat across a full node and Chronik restart.",
+      "item3": "Simulate a duplicate Chronik event and a chain reorganization to verify idempotent crediting and rollback.",
+      "item4": "Confirm your operations runbook can halt credits/withdrawals and reconcile balances from chain state."
+    }
+  },
+  "explorerPage": {
+    "metaTitle": "Lotus explorer",
+    "metaDescription": "Inspect Lotus transactions, MAST spending paths, native asset conservation, static cu budgets, and Snowstorm finality via Chronik.",
+    "backToDevelopers": "Developers",
+    "heading": "Lotus explorer",
+    "leadBefore": "Every Lotus transaction is self-describing: inputs expose their selected MAST spending path, outputs separate native assets from XPI, and execution costs are statically bounded in",
+    "leadAfter": "—all indexed directly by Chronik inside the node.",
+    "actions": {
+      "openPublic": "Open Lotus Explorer (explorer.lotus.net) ↗",
+      "runLocally": "Run locally against Chronik",
+      "openGcpRegtest": "Open GCP regtest explorer",
+      "openLocalRegtest": "Open local regtest explorer"
+    },
+    "preview": {
+      "aria": "Annotated Lotus transaction breakdown",
+      "eyebrow": "Annotated transaction preview",
+      "badgeFinal": "Snowstorm Finalized",
+      "badgeBlock": "Block #{height}",
+      "inputsHeading": "Inputs ({count})",
+      "utxoSpendTag": "UTXO Spend",
+      "mastPathLabel": "MAST path:",
+      "mastPathDetail": "(1 of 2 branches revealed; recovery branch stays hashed)",
+      "outputsHeading": "Outputs ({count})",
+      "output0Tag": "Output #0 · Payment",
+      "output0Detail": "Native asset: none · State root: none",
+      "output1Tag": "Output #1 · Change",
+      "output1Detail": "Continues vault branch · Unspent",
+      "conservationLabel": "Native asset conservation",
+      "conservationValue": "Verified (Σ in = Σ out + 287 atoms fee)",
+      "budgetLabel": "Execution & wire budget",
+      "budgetValue": "410 cu · 287 bytes",
+      "settlementLabel": "Settlement",
+      "settlementValue": "Snowstorm pre-consensus + PoW block"
+    },
+    "walkthrough": {
+      "prompt": "Want a full walkthrough of a live payment record?",
+      "link": "See how Explorer records a Vase test payment"
+    },
+    "exposes": {
+      "heading": "What every transaction exposes",
+      "inputsTerm": "Inputs & MAST paths",
+      "inputsDesc": "Each spend links to its parent UTXO and identifies the exact MAST spending path executed—keeping unexecuted branches private while distinguishing spends, coinbase rewards, and native asset mints.",
+      "outputsTerm": "Outputs & assets",
+      "outputsDescBefore": "Inspect XPI value, spending branches, native",
+      "outputsDescAfter": "quantities, and declarative state commitments, with forward links once an output is spent.",
+      "witnessesTermBefore": "Public witnesses &",
+      "witnessesDescBefore": "Review the witness data satisfying each branch alongside deterministic compute-unit (",
+      "witnessesDescAfter": ") usage and block finality status."
+    },
+    "runLocally": {
+      "heading": "Run Explorer locally against Chronik",
+      "p1Before": "Point the explorer frontend at any",
+      "p1Mid": "node running with the embedded Chronik schema 3 index enabled (",
+      "startNodeLink": "start a local Chronik node",
+      "preAria": "Run the Lotus Explorer locally against Chronik",
+      "p2Before": "Explore the live public testnet right now at",
+      "p2Or": ", or",
+      "sourceLink": "browse the Explorer source and Chronik API contract"
+    }
+  },
+  "legacyPage": {
+    "metaTitle": "Lotus Legacy",
+    "metaDescription": "Archival software releases, checksums, and protocol specifications for Lotus Legacy (Lotus v1).",
+    "banner": {
+      "aria": "Archival notice",
+      "strong": "Archival documentation:",
+      "text": "You are viewing the Lotus Legacy (v1) archive. Building something new? Go to",
+      "or": "or"
+    },
+    "heading": "Lotus Legacy",
+    "lead": "Archival node software, checksums, and protocol specifications for Lotus Legacy (Lotus v1).",
+    "releases": {
+      "heading": "Node release · v11.6.1",
+      "intro": "Published by Give Lotus on October 14, 2026 for Lotus Legacy node operators. Verify the SHA-256 checksum against the publisher’s list before running a binary.",
+      "macosLink": "Lotus Legacy v11.6.1 · macOS for Apple silicon (.tar.gz)",
+      "linuxLink": "Lotus Legacy v11.6.1 · Linux for x86-64 (.tar.gz)",
+      "releaseNotesLink": "Lotus Legacy v11.6.1 · release notes and source archive",
+      "checksumsLink": "SHA-256 checksums",
+      "verifyHeading": "Verify a download",
+      "verifyBefore": "Compare the checksum of your downloaded archive with its matching entry in",
+      "verifyAfter": ". On macOS, run from the download directory:"
+    },
+    "specs": {
+      "heading": "Protocol specifications (Lotus v1)",
+      "addresses": "Lotus v1 · Addresses",
+      "blockheader": "Lotus v1 · Block headers",
+      "txid": "Lotus v1 · Transaction identifiers",
+      "subsidy": "Lotus v1 · Block subsidy",
+      "browseAll": "Browse all Lotus v1 specifications at revision {rev}",
+      "sdkLink": "Lotus Legacy Dart and Rust SDK quickstarts"
+    },
+    "marketNote": {
+      "heading": "Exchange status note",
+      "body": "Exbitron previously listed Lotus Legacy XPI and announced its shutdown. No replacement exchange has been verified for buying, withdrawing, or selling Lotus Legacy XPI."
+    }
+  },
+  "legacySdkPage": {
+    "metaTitle": "Legacy SDK quickstarts",
+    "metaDescription": "Archival Dart and Rust SDK quickstarts for Lotus Legacy (Lotus v1).",
+    "banner": {
+      "aria": "Archival notice",
+      "strong": "Archival documentation:",
+      "text": "You are viewing the Lotus Legacy (v1) archive. Building something new? Go to",
+      "or": "or"
+    },
+    "backToLegacy": "Lotus Legacy",
+    "heading": "Legacy SDK quickstarts",
+    "intro": "Verify a recorded Lotus Legacy address or block before connecting a wallet to a node. These examples run against the Lotus v1 SDKs at a pinned public revision.",
+    "getSourceHeading": "Get the source",
+    "dart": {
+      "heading": "Dart SDK quickstart",
+      "body": "With Dart 3.11 or newer installed, run from the repository root. The test encodes a Lotus Legacy address and confirms decoding recovers the same network, type, and payload.",
+      "link": "Dart signing, address, and Chronik examples"
+    },
+    "rust": {
+      "heading": "Rust SDK quickstart",
+      "body": "From the repository root, run the mainnet fixture tests to verify recorded Lotus Legacy blocks and transactions offline. The workspace pins Rust 1.93.0; check the SDK README for native build prerequisites.",
+      "link": "Rust prerequisites and SDK reference"
+    }
+  },
+  "citizenProfilePage": {
+    "metaTitleNamed": "{name} · Lotusia Citizen",
+    "metaTitleDefault": "Lotusia Citizen Profile · Lotus",
+    "testXpiUnit": "test XPI",
+    "loading": "Loading Citizen profile…",
+    "notFoundTitle": "Citizen profile not found",
+    "notFoundBody": "This handle either does not exist or has not published a public Citizen link page.",
+    "notFoundCta": "Open Lotusia Citizens",
+    "badgesAria": "Citizen badges and earned stamps",
+    "acceptsXpi": "Accepts Lotus (XPI)",
+    "saveContact": "Save Contact (.vcf)",
+    "payAria": "Pay in Lotus",
+    "payTitle": "Pay or connect in Lotus",
+    "quickTipAria": "Quick tip amount in {unit}",
+    "tipCustom": "Custom",
+    "customAmountLabel": "Amount ({unit})",
+    "customAmountPlaceholder": "e.g. 250",
+    "customAmountError": "Enter a positive amount with up to 6 decimal places.",
+    "openInVaseAmount": "Open in Vase ({amount} {unit}) ↗",
+    "openInVase": "Open in Vase ↗",
+    "payWithWallet": "Pay with wallet app",
+    "addressCopied": "Address copied",
+    "copyAddress": "Copy XPI address",
+    "hidePayQr": "Hide pay QR",
+    "showPayQr": "Show pay QR",
+    "payQrAmountAria": "Vase payment QR code for {amount} {unit}",
+    "payQrAddressAria": "Lotus payment address QR code",
+    "payQrAmountNote": "Vase Web payment · {amount} {unit}",
+    "payQrScanNote": "Scan to pay ({unit})",
+    "linksAria": "Citizen links",
+    "footerPrompt": "Want your own Lotusia Citizen card & links page?",
+    "footerCta": "Claim yours free →"
+  },
+  "citizenCard": {
+    "defaultStandardTagline": "We decide what counts.",
+    "defaultHandoutTagline": "Peer-to-peer digital cash",
+    "kingdomOfLotus": "Kingdom of Lotus",
+    "specimenBadge": "{edition} · Specimen",
+    "defaultDisplayName": "Lotusia Citizen",
+    "motto": "We decide what counts.",
+    "frontAria": "Lotusia Citizen card, {edition} edition. {material}",
+    "backAria": "Reverse side of Lotusia Citizen card",
+    "handoutHeadline": "Scan to connect or try Lotus",
+    "acceptsXpi": "Accepts XPI",
+    "backEyebrow": "Kingdom of Lotus · {edition} Edition",
+    "statusLabel": "Status",
+    "statusEndorsed": "Citizen · {endorsement}",
+    "cohortLabel": "Cohort",
+    "canvasStatusEndorsed": "STATUS: CITIZEN · {endorsement}",
+    "canvasStatusCitizen": "STATUS: LOTUSIA CITIZEN",
+    "canvasCohort": "COHORT {year}",
+    "qrScanTitle": "Scan: {target}",
+    "qrAria": "QR code linking to {label}",
+    "showFront": "Show front",
+    "flipCard": "Flip card",
+    "saving": "Saving…",
+    "downloadPng": "Download PNG",
+    "exporting": "Exporting…",
+    "mooPrintPack": "MOO 300-DPI Print Pack",
+    "mooTitle": "Downloads 300-DPI full-bleed Front & Back PNGs sized for MOO US Business Cards"
+  },
+  "citizenTiers": {
+    "eyebrow": "Lotusia Citizens · Card Editions",
+    "heading": "Everyone in Lotusia is a Citizen",
+    "leadBefore": "Membership is free—your Citizen card, browser mining, and local groups never require a payment, and every Citizen has the same voice. Optional monthly patronage on Patreon funds open-source development (",
+    "leadAfter": ", Vase, Explorer, and the compiler), includes engineering build notes (never early market alpha), and unlocks distinct engraved editions of your Citizen ID card.",
+    "tabsAria": "Citizen card tiers",
+    "editionHeading": "{edition} Edition",
+    "yourTier": "Your tier",
+    "privacyNote": "Paid tiers can wear any unlocked edition or hide patronage completely so your card looks identical to every other Citizen’s.",
+    "joinPatreon": "Join {tier} on Patreon ({price}) ↗",
+    "freeNote": "Included free with every Citizens account.",
+    "tiers": {
+      "citizen": {
+        "name": "Citizen",
+        "priceLabel": "Free",
+        "edition": "Plum Linen",
+        "sealLabel": "Civic Seal · Citizen",
+        "altMaterial": "Deep plum linen card with cream-gold guilloché rosette and embossed lotus seal",
+        "summary": "Full membership, equal voice, browser mining, local groups, and the classic engraved Citizen card.",
+        "perk1": "Classic Plum Linen engraved Citizen ID card + MOO 300-DPI print files",
+        "perk2": "Browser mining pool & local community groups",
+        "perk3": "Equal voice — identical protocol & mining rules for all"
+      },
+      "supporter": {
+        "name": "Supporter",
+        "priceLabel": "$5 / mo",
+        "edition": "Brushed Pewter",
+        "sealLabel": "Pewter Press · Development Backer",
+        "altMaterial": "Brushed pewter metallic card with interlocking silver wave guilloché and silver-struck lotus crest",
+        "summary": "Back independent Lotus development with engineering build notes, Discord role sync, and the Brushed Pewter edition.",
+        "perk1": "Brushed Pewter metallic Citizen ID card + MOO 300-DPI print files",
+        "perk2": "Patron engineering build notes & dev retrospectives",
+        "perk3": "Optional Discord role sync & Plum Linen edition included"
+      },
+      "steward": {
+        "name": "Steward",
+        "priceLabel": "$15 / mo",
+        "edition": "Burnished Bronze",
+        "sealLabel": "Copperplate Mint · Commons Steward",
+        "altMaterial": "Warm burnished bronze card with dual-ring lathe guilloché and copperplate lotus medallion",
+        "summary": "Sustain core protocol work on lotusd, Vase, and Explorer—includes a Lotus-paid 50-pack of glossy 2-sided cards every 6 months.",
+        "perk1": "Burnished Bronze copperplate Citizen ID card edition",
+        "perk2": "50 glossy 2-sided physical cards shipped free every 6 months (or MOO self-print anytime)",
+        "perk3": "Everything in Supporter, plus all lower card editions"
+      },
+      "patron": {
+        "name": "Patron",
+        "priceLabel": "$50 / mo",
+        "edition": "Imperial Amethyst & Gold",
+        "sealLabel": "Gold Leaf · Protocol Patron",
+        "altMaterial": "Imperial amethyst velvet card with champagne-gold foil filigree and radiant sunburst lotus seal",
+        "summary": "Underwrite major open-source milestones—includes a Lotus-paid 100-pack of glossy 2-sided cards every 3 months.",
+        "perk1": "Imperial Amethyst & Gold foil Citizen ID card edition",
+        "perk2": "100 glossy 2-sided physical cards shipped free every 3 months (or MOO self-print anytime)",
+        "perk3": "Optional name or handle credit in release acknowledgments"
+      },
+      "benefactor": {
+        "name": "Benefactor",
+        "priceLabel": "$100 / mo",
+        "edition": "Obsidian Mint",
+        "sealLabel": "Obsidian Mint · Holographic Kinegram",
+        "altMaterial": "Matte obsidian titanium card with iridescent holographic kinegram security strip and prismatic foil sheen",
+        "summary": "Flagship open-source patronage—includes a Lotus-paid 100-pack of glossy 2-sided cards every 2 months.",
+        "perk1": "Obsidian Mint card edition with holographic kinegram strip",
+        "perk2": "100 glossy 2-sided physical cards shipped free every 2 months (or MOO self-print anytime)",
+        "perk3": "Priority listing in optional release acknowledgments"
+      }
+    }
+  },
+  "citizenProfileEditor": {
+    "heading": "Citizen card QR & public link page",
+    "introBefore": "Claim an optional ",
+    "introAfter": " page so scanning the QR code on the back of your card lets people pay you in XPI, open Vase, and visit your links. Private until you publish.",
+    "handleLabel": "Handle (3–24 chars)",
+    "handlePlaceholder": "e.g. shammah",
+    "displayNameLabel": "Display name on card",
+    "displayNamePlaceholder": "Lotusia Citizen",
+    "cityLabel": "City or local chapter",
+    "cityPlaceholder": "e.g. Austin Chapter",
+    "avatarLegend": "Card avatar",
+    "avatarSourceAria": "Avatar source",
+    "avatarSeal": "Lotus Seal",
+    "avatarGravatar": "Gravatar (opt-in)",
+    "avatarUpload": "Custom Upload",
+    "avatarGravatarHint": "Opt-in only: loads your Gravatar image for your account email when saved, falling back to the Lotus Seal if unavailable.",
+    "avatarChooseFile": "Choose image (PNG, JPEG, or WebP)",
+    "avatarUploadHint": "Center-cropped square and compressed to fit 64 KB automatically.",
+    "backLegend": "Back of card",
+    "backLayoutAria": "Back of card layout",
+    "backStandard": "Standard Citizen",
+    "backHandout": "Leave-Behind Handout",
+    "backHandoutHint": "Oversized high-contrast QR and bold headline for coffee shops, meetups, and bulletin boards.",
+    "backStandardHint": "Classic Citizen reverse with tagline, status, cohort, and scannable QR.",
+    "taglineLabel": "Card tagline (optional, shown on back)",
+    "taglineHandoutPlaceholder": "Peer-to-peer digital cash",
+    "taglineStandardPlaceholder": "We decide what counts.",
+    "bioLabel": "Short bio (optional)",
+    "bioPlaceholder": "What you build, sell, or care about in Lotusia",
+    "linksLegend": "Your links (up to 8, https:// only)",
+    "linkLabelPlaceholder": "Label (e.g. Rapture, Website, X)",
+    "linkUrlPlaceholder": "https://...",
+    "removeLinkAria": "Remove link",
+    "addLink": "+ Add link",
+    "acceptsXpiLabel": "Accepts Lotus (XPI) — adds an “Accepts XPI” badge on the back of your card and public page",
+    "showStampsLabel": "Show earned stamps on my card and public profile (opt-in)",
+    "publishPrefix": "Publish my Citizen link page at ",
+    "showReceiveAddressLabel": "Show my linked Lotus receiving address (Pay in XPI & Open in Vase buttons)",
+    "saving": "Saving…",
+    "saveButton": "Save link page",
+    "openPublicPage": "Open my public page ↗",
+    "status": {
+      "savedPublic": "Saved! Scanning your card QR now opens {url}",
+      "savedPrivate": "Citizen profile saved."
+    },
+    "errors": {
+      "decodeImage": "Could not decode image",
+      "imageTooLarge": "Image is too large even after compression. Try a simpler image.",
+      "invalidImageType": "Choose a PNG, JPEG, or WebP image.",
+      "processImage": "Could not process image.",
+      "saveFailed": "Could not save your Citizen link profile."
+    }
+  },
+  "citizenCardOrder": {
+    "heading": "Get glossy 2-sided cards to hand out or leave places",
+    "lead": "Leave your Lotusia Citizen card at coffee shops, meetups, or bulletin boards. Scanning the QR code on the back opens your Citizen link page so anyone can pay you in XPI, open Vase, or claim their own card.",
+    "option1Title": "Option 1 · Print your own anytime (MOO or local shop)",
+    "option1BeforeStrong": "Click ",
+    "option1Strong": "MOO 300-DPI Print Pack",
+    "option1BetweenStrongAndCode": " under your card above to download full-bleed front & back PNGs (",
+    "option1BetweenCodeAndLink": ", US Business Card spec), then upload them to ",
+    "option1AfterLink": " (Original Glossy, Super, or Gold Foil) or any print shop. Available to every Citizen—free or paid.",
+    "option2Title": "Option 2 · Lotus-paid glossy card packs (tier allowance)",
+    "option2Intro": "To keep costs sustainable and prevent abuse, Lotus sponsors glossy 2-sided packs on a per-tier reorder schedule:",
+    "option2StewardLabel": "Steward ($15/mo)",
+    "option2StewardSchedule": "gets 50 cards every 6 months;",
+    "option2PatronLabel": "Patron ($50/mo)",
+    "option2PatronSchedule": "gets 100 cards every 3 months;",
+    "option2BenefactorLabel": "Benefactor ($100/mo)",
+    "option2BenefactorSchedule": "gets 100 cards every 2 months.",
+    "queuedMessage": "Queued! Your Lotus-paid {count}-pack of glossy 2-sided cards is scheduled for printing.",
+    "orderError": "Could not queue your card pack order.",
+    "cooldownBeforeDate": "You’ve used your current {count}-card allowance. Next Lotus-paid reorder opens on ",
+    "cooldownAfterDate": " (you can still download MOO 300-DPI files anytime).",
+    "readyBeforeStrong": "Eligible now: ",
+    "readyStrong": "{count} glossy 2-sided cards",
+    "readyAfterStrong": " ({edition} edition · 1 pack per {days} days).",
+    "recipientName": "Recipient name",
+    "addressLine1": "Street address",
+    "addressLine2": "Apt / suite (optional)",
+    "city": "City",
+    "region": "State / region",
+    "postalCode": "Postal code",
+    "country": "Country (2-letter ISO)",
+    "countryPlaceholder": "US",
+    "submitting": "Queuing order…",
+    "submitButton": "Request my free {count}-pack",
+    "historyCards": "{count} cards ({edition})",
+    "ineligibleBefore": "Connect an active ",
+    "ineligibleSteward": "Steward",
+    "ineligiblePatron": "Patron",
+    "ineligibleOr": ", or ",
+    "ineligibleBenefactor": "Benefactor",
+    "ineligibleAfter": " Patreon tier above to unlock Lotus-paid physical packs, or use the MOO 300-DPI self-print files anytime."
   }
 }

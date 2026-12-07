@@ -1,4 +1,8 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n({ useScope: 'global' })
+
 const props = defineProps({
   edition: { type: String, default: 'citizen' },
   displayName: { type: String, default: '' },
@@ -74,9 +78,9 @@ async function submitOrder() {
       retry: 0,
     })
     state.value = res
-    okMessage.value = `Queued! Your Lotus-paid ${res.packSize || state.value.packSize}-pack of glossy 2-sided cards is scheduled for printing.`
+    okMessage.value = t('citizenCardOrder.queuedMessage', { count: res.packSize || state.value.packSize })
   } catch (err) {
-    errMessage.value = err?.data?.error || 'Could not queue your card pack order.'
+    errMessage.value = err?.data?.error || t('citizenCardOrder.orderError')
   } finally {
     submitting.value = false
   }
@@ -87,30 +91,25 @@ onMounted(loadOrders)
 
 <template>
   <section class="cco" aria-labelledby="cco-heading">
-    <h3 id="cco-heading">Get glossy 2-sided cards to hand out or leave places</h3>
+    <h3 id="cco-heading">{{ t('citizenCardOrder.heading') }}</h3>
     <p class="cco-lead">
-      Leave your Lotusia Citizen card at coffee shops, meetups, or bulletin boards. Scanning the QR code
-      on the back opens your Citizen link page so anyone can pay you in XPI, open Vase, or claim their own card.
+      {{ t('citizenCardOrder.lead') }}
     </p>
 
     <div class="cco-options">
       <div class="cco-box">
-        <h4>Option 1 · Print your own anytime (MOO or local shop)</h4>
+        <h4>{{ t('citizenCardOrder.option1Title') }}</h4>
         <p>
-          Click <strong>MOO 300-DPI Print Pack</strong> under your card above to download full-bleed
-          front &amp; back PNGs (<code>1086 × 636 px</code>, US Business Card spec), then upload them to
-          <a href="https://www.moo.com/us/business-cards" target="_blank" rel="noopener noreferrer">MOO.com ↗</a>
-          (Original Glossy, Super, or Gold Foil) or any print shop. Available to every Citizen—free or paid.
+          {{ t('citizenCardOrder.option1BeforeStrong') }}<strong>{{ t('citizenCardOrder.option1Strong') }}</strong>{{ t('citizenCardOrder.option1BetweenStrongAndCode') }}<code>1086 × 636 px</code>{{ t('citizenCardOrder.option1BetweenCodeAndLink') }}<a href="https://www.moo.com/us/business-cards" target="_blank" rel="noopener noreferrer">MOO.com ↗</a>{{ t('citizenCardOrder.option1AfterLink') }}
         </p>
       </div>
 
       <div class="cco-box">
-        <h4>Option 2 · Lotus-paid glossy card packs (tier allowance)</h4>
+        <h4>{{ t('citizenCardOrder.option2Title') }}</h4>
         <p>
-          To keep costs sustainable and prevent abuse, Lotus sponsors glossy 2-sided packs on a per-tier
-          reorder schedule: <strong>Steward ($15/mo)</strong> gets 50 cards every 6 months;
-          <strong>Patron ($50/mo)</strong> gets 100 cards every 3 months;
-          <strong>Benefactor ($100/mo)</strong> gets 100 cards every 2 months.
+          {{ t('citizenCardOrder.option2Intro') }} <strong>{{ t('citizenCardOrder.option2StewardLabel') }}</strong> {{ t('citizenCardOrder.option2StewardSchedule') }}
+          <strong>{{ t('citizenCardOrder.option2PatronLabel') }}</strong> {{ t('citizenCardOrder.option2PatronSchedule') }}
+          <strong>{{ t('citizenCardOrder.option2BenefactorLabel') }}</strong> {{ t('citizenCardOrder.option2BenefactorSchedule') }}
         </p>
 
         <p v-if="okMessage" class="cco-ok" role="status">{{ okMessage }}</p>
@@ -119,51 +118,49 @@ onMounted(loadOrders)
         <template v-if="!loading && state.configured">
           <template v-if="state.eligible">
             <p v-if="!state.canOrderNow && nextDateText" class="cco-cooldown">
-              You’ve used your current {{ state.packSize }}-card allowance. Next Lotus-paid reorder opens on
-              <strong>{{ nextDateText }}</strong> (you can still download MOO 300-DPI files anytime).
+              {{ t('citizenCardOrder.cooldownBeforeDate', { count: state.packSize }) }}<strong>{{ nextDateText }}</strong>{{ t('citizenCardOrder.cooldownAfterDate') }}
             </p>
             <form v-else class="cco-form" @submit.prevent="submitOrder">
               <p class="cco-ready">
-                Eligible now: <strong>{{ state.packSize }} glossy 2-sided cards</strong> ({{ edition }} edition · 1 pack per {{ state.cooldownDays }} days).
+                {{ t('citizenCardOrder.readyBeforeStrong') }}<strong>{{ t('citizenCardOrder.readyStrong', { count: state.packSize }) }}</strong>{{ t('citizenCardOrder.readyAfterStrong', { edition, days: state.cooldownDays }) }}
               </p>
               <div class="cco-grid">
-                <label>Recipient name
+                <label>{{ t('citizenCardOrder.recipientName') }}
                   <input v-model="recipientName" required maxlength="100" autocomplete="name">
                 </label>
-                <label>Street address
+                <label>{{ t('citizenCardOrder.addressLine1') }}
                   <input v-model="addressLine1" required maxlength="140" autocomplete="address-line1">
                 </label>
-                <label>Apt / suite (optional)
+                <label>{{ t('citizenCardOrder.addressLine2') }}
                   <input v-model="addressLine2" maxlength="140" autocomplete="address-line2">
                 </label>
-                <label>City
+                <label>{{ t('citizenCardOrder.city') }}
                   <input v-model="cityLocality" required maxlength="80" autocomplete="address-level2">
                 </label>
-                <label>State / region
+                <label>{{ t('citizenCardOrder.region') }}
                   <input v-model="region" maxlength="80" autocomplete="address-level1">
                 </label>
-                <label>Postal code
+                <label>{{ t('citizenCardOrder.postalCode') }}
                   <input v-model="postalCode" required maxlength="24" autocomplete="postal-code">
                 </label>
-                <label>Country (2-letter ISO)
-                  <input v-model="country" required maxlength="2" placeholder="US" autocomplete="country">
+                <label>{{ t('citizenCardOrder.country') }}
+                  <input v-model="country" required maxlength="2" :placeholder="t('citizenCardOrder.countryPlaceholder')" autocomplete="country">
                 </label>
               </div>
               <button type="submit" :disabled="submitting">
-                {{ submitting ? 'Queuing order…' : `Request my free ${state.packSize}-pack` }}
+                {{ submitting ? t('citizenCardOrder.submitting') : t('citizenCardOrder.submitButton', { count: state.packSize }) }}
               </button>
             </form>
 
             <ul v-if="state.orders?.length" class="cco-history">
               <li v-for="o in state.orders" :key="o.id">
-                <strong>{{ o.packSize }} cards ({{ o.edition }})</strong> → {{ o.destination }} ·
+                <strong>{{ t('citizenCardOrder.historyCards', { count: o.packSize, edition: o.edition }) }}</strong> → {{ o.destination }} ·
                 <span>{{ o.status }}</span> · {{ o.createdAt.slice(0, 10) }}
               </li>
             </ul>
           </template>
           <p v-else class="cco-note">
-            Connect an active <strong>Steward</strong>, <strong>Patron</strong>, or <strong>Benefactor</strong>
-            Patreon tier above to unlock Lotus-paid physical packs, or use the MOO 300-DPI self-print files anytime.
+            {{ t('citizenCardOrder.ineligibleBefore') }}<strong>{{ t('citizenCardOrder.ineligibleSteward') }}</strong>, <strong>{{ t('citizenCardOrder.ineligiblePatron') }}</strong>{{ t('citizenCardOrder.ineligibleOr') }}<strong>{{ t('citizenCardOrder.ineligibleBenefactor') }}</strong>{{ t('citizenCardOrder.ineligibleAfter') }}
           </p>
         </template>
       </div>

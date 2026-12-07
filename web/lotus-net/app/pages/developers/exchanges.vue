@@ -1,49 +1,80 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n({ useScope: 'global' })
+
 useHead({
-  title: 'Lotus exchange integration',
+  title: () => t('exchangesPage.metaTitle'),
   meta: [{
     name: 'description',
-    content: 'Integrate Lotus (XPI) deposits, withdrawals, Chronik indexing, and network pins for exchanges and custodians.',
+    content: () => t('exchangesPage.metaDescription'),
   }],
 })
 
-const networkPins = [
-  { param: 'Address prefix (testnet)', value: 'txpi', note: 'Validate against the pinned network before assigning deposit addresses.' },
-  { param: 'Base accounting unit', value: '1 XPI = 1,000,000 atoms', note: 'Store and reconcile all balances in exact integer atoms.' },
-  { param: 'Native asset separation', value: 'Consensus-enforced TokenId', note: 'Native token outputs carry distinct TokenIds and never mix into XPI balances.' },
-  { param: 'Indexer API', value: 'Chronik HTTP & WebSocket (Protobuf)', note: 'Runs embedded inside lotusd; stream deposits and query confirmed UTXOs directly.' },
-  { param: 'Fee model', value: 'P05 deterministic cu + wire bytes', note: 'Compute worst-case execution cost statically before signing withdrawals.' },
-  { param: 'Legacy chain isolation', value: 'Separate from Lotus Legacy', note: 'Keep keys, address books, nodes, and ledgers strictly isolated from Lotus Legacy.' },
-]
+const networkPins = computed(() => [
+  {
+    key: 'addressPrefix',
+    param: t('exchangesPage.parameters.pins.addressPrefix.param'),
+    value: 'txpi',
+    note: t('exchangesPage.parameters.pins.addressPrefix.note'),
+  },
+  {
+    key: 'baseUnit',
+    param: t('exchangesPage.parameters.pins.baseUnit.param'),
+    value: t('exchangesPage.parameters.pins.baseUnit.value'),
+    note: t('exchangesPage.parameters.pins.baseUnit.note'),
+  },
+  {
+    key: 'assetSeparation',
+    param: t('exchangesPage.parameters.pins.assetSeparation.param'),
+    value: t('exchangesPage.parameters.pins.assetSeparation.value'),
+    note: t('exchangesPage.parameters.pins.assetSeparation.note'),
+  },
+  {
+    key: 'indexerApi',
+    param: t('exchangesPage.parameters.pins.indexerApi.param'),
+    value: t('exchangesPage.parameters.pins.indexerApi.value'),
+    note: t('exchangesPage.parameters.pins.indexerApi.note'),
+  },
+  {
+    key: 'feeModel',
+    param: t('exchangesPage.parameters.pins.feeModel.param'),
+    value: t('exchangesPage.parameters.pins.feeModel.value'),
+    note: t('exchangesPage.parameters.pins.feeModel.note'),
+  },
+  {
+    key: 'legacyIsolation',
+    param: t('exchangesPage.parameters.pins.legacyIsolation.param'),
+    value: t('exchangesPage.parameters.pins.legacyIsolation.value'),
+    note: t('exchangesPage.parameters.pins.legacyIsolation.note'),
+  },
+])
 </script>
 
 <template>
   <main id="content" tabindex="-1" class="article">
-    <p><NuxtLink to="/developers/">&larr; Developers</NuxtLink></p>
-    <h1>Lotus exchange integration</h1>
+    <p><NuxtLink to="/developers/">&larr; {{ t('exchangesPage.backToDevelopers') }}</NuxtLink></p>
+    <h1>{{ t('exchangesPage.heading') }}</h1>
     <p class="lead">
-      Everything an exchange or custody engineering team needs to scope and qualify Lotus (XPI)
-      deposits, withdrawals, and reconciliation—using the same <code>lotusd</code> node and
-      embedded Chronik indexer.
+      {{ t('exchangesPage.leadBefore') }} <code>lotusd</code> {{ t('exchangesPage.leadAfter') }}
     </p>
 
-    <h2 id="parameters">Network parameters &amp; integration pins</h2>
+    <h2 id="parameters">{{ t('exchangesPage.parameters.heading') }}</h2>
     <p>
-      Qualify your integration against the Lotus testnet first (test XPI has no cash value), then
-      pin the approved mainnet release, genesis hash, block-one checkpoint, and signing
-      <code>ChainID</code> before opening production markets.
+      {{ t('exchangesPage.parameters.introBefore') }}
+      <code>ChainID</code> {{ t('exchangesPage.parameters.introAfter') }}
     </p>
     <div class="table-scroll">
       <table class="pins-table">
         <thead>
           <tr>
-            <th scope="col">Parameter</th>
-            <th scope="col">Specification</th>
-            <th scope="col">Operational requirement</th>
+            <th scope="col">{{ t('exchangesPage.parameters.colParam') }}</th>
+            <th scope="col">{{ t('exchangesPage.parameters.colSpec') }}</th>
+            <th scope="col">{{ t('exchangesPage.parameters.colRequirement') }}</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in networkPins" :key="row.param">
+          <tr v-for="row in networkPins" :key="row.key">
             <th scope="row">{{ row.param }}</th>
             <td><code>{{ row.value }}</code></td>
             <td>{{ row.note }}</td>
@@ -52,65 +83,53 @@ const networkPins = [
       </table>
     </div>
 
-    <h2 id="flow">Integration flow</h2>
+    <h2 id="flow">{{ t('exchangesPage.flow.heading') }}</h2>
     <ol class="flow-steps">
       <li>
-        <strong>Pin node &amp; Chronik on startup</strong>
+        <strong>{{ t('exchangesPage.flow.step1.title') }}</strong>
         <p>
-          Run one reviewed <code>lotusd</code> release with its embedded Chronik indexer. On every
-          start or restart, assert the genesis block, block-one checkpoint, signing <code>ChainID</code>,
-          address prefix, and RPC network selector. Pause deposits and withdrawals automatically if
-          any pin diverges.
+          {{ t('exchangesPage.flow.step1.p1') }} <code>lotusd</code> {{ t('exchangesPage.flow.step1.p2') }} <code>ChainID</code>{{ t('exchangesPage.flow.step1.p3') }}
         </p>
       </li>
       <li>
-        <strong>Watch deposits via Chronik</strong>
+        <strong>{{ t('exchangesPage.flow.step2.title') }}</strong>
         <p>
-          Subscribe to customer deposit scripts over Chronik WebSocket or poll confirmed blocks over
-          HTTP. Key every credit by <code>(txid, output_index)</code> so each XPI output is credited
-          exactly once in integer atoms. Ignore or segregate outputs carrying a native <code>TokenId</code>.
+          {{ t('exchangesPage.flow.step2.p1') }} <code>(txid, output_index)</code> {{ t('exchangesPage.flow.step2.p2') }} <code>TokenId</code>{{ t('exchangesPage.flow.step2.p3') }}
         </p>
       </li>
       <li>
-        <strong>Verify finality via daemon RPC</strong>
+        <strong>{{ t('exchangesPage.flow.step3.title') }}</strong>
         <p>
-          Record the confirming block hash and height for every deposit. Cross-check Chronik events
-          against <code>lotusd</code> RPC before crediting accounts, enforce your confirmation
-          threshold, and reconcile automatically on reorganization or indexer lag.
+          {{ t('exchangesPage.flow.step3.p1') }} <code>lotusd</code> {{ t('exchangesPage.flow.step3.p2') }}
         </p>
       </li>
       <li>
-        <strong>Build, sign &amp; reconcile withdrawals</strong>
+        <strong>{{ t('exchangesPage.flow.step4.title') }}</strong>
         <p>
-          Construct transactions under Lotus consensus and signature rules, validating destination,
-          amount, change, and P05 <code>cu</code> fee budget prior to signing. Persist internal
-          request IDs alongside resulting <code>txid</code>s so retries never double-spend, then
-          verify final inclusion independently via RPC and Chronik.
+          {{ t('exchangesPage.flow.step4.p1') }} <code>cu</code> {{ t('exchangesPage.flow.step4.p2') }} <code>txid</code>{{ t('exchangesPage.flow.step4.p3') }}
         </p>
       </li>
     </ol>
 
     <section class="callout">
-      <h3>Quick local verification</h3>
+      <h3>{{ t('exchangesPage.callout.heading') }}</h3>
       <p>
-        <NuxtLink to="/downloads/#linux-testnet">Download and verify the Linux testnet node</NuxtLink>,
-        then <NuxtLink to="/developers/#testnet-api">run local RPC and Chronik reads</NuxtLink>.
-        Follow the hash byte order documented for your pinned release (RPC hex hashes are reversed
-        relative to Chronik Protocol Buffers).
+        <NuxtLink to="/downloads/#linux-testnet">{{ t('exchangesPage.callout.downloadLink') }}</NuxtLink>{{ t('exchangesPage.callout.then') }}
+        <NuxtLink to="/developers/#testnet-api">{{ t('exchangesPage.callout.rpcLink') }}</NuxtLink>{{ t('exchangesPage.callout.after') }}
       </p>
       <p class="callout-links">
-        <a href="/developers/specs/addresses/#test-vectors">Address test vectors</a> ·
-        <a href="/developers/specs/psbt/">Transaction signing format</a> ·
-        <a href="/developers/docs/">Protocol documentation</a>
+        <a href="/developers/specs/addresses/#test-vectors">{{ t('exchangesPage.callout.addressVectors') }}</a> ·
+        <a href="/developers/specs/psbt/">{{ t('exchangesPage.callout.signingFormat') }}</a> ·
+        <a href="/developers/docs/">{{ t('exchangesPage.callout.protocolDocs') }}</a>
       </p>
     </section>
 
-    <h2 id="readiness">Pre-launch qualification checklist</h2>
+    <h2 id="readiness">{{ t('exchangesPage.readiness.heading') }}</h2>
     <ul>
-      <li>Keep Lotus and <NuxtLink to="/legacy/">Lotus Legacy</NuxtLink> wallets, nodes, and accounting tables strictly separate.</li>
-      <li>Execute an end-to-end test deposit and withdrawal, then repeat across a full node and Chronik restart.</li>
-      <li>Simulate a duplicate Chronik event and a chain reorganization to verify idempotent crediting and rollback.</li>
-      <li>Confirm your operations runbook can halt credits/withdrawals and reconcile balances from chain state.</li>
+      <li>{{ t('exchangesPage.readiness.item1Before') }} <NuxtLink to="/legacy/">{{ t('exchangesPage.readiness.item1Link') }}</NuxtLink> {{ t('exchangesPage.readiness.item1After') }}</li>
+      <li>{{ t('exchangesPage.readiness.item2') }}</li>
+      <li>{{ t('exchangesPage.readiness.item3') }}</li>
+      <li>{{ t('exchangesPage.readiness.item4') }}</li>
     </ul>
   </main>
 </template>

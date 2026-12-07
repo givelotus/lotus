@@ -1,117 +1,108 @@
 <script setup>
+import { useI18n } from "vue-i18n"
+
+const { t } = useI18n({ useScope: "global" })
+
 useHead({
-  title: 'Rapture',
+  title: () => t("rapturePage.metaTitle"),
   meta: [{
-    name: 'description',
-    content: 'Send a message. Send something with it. Rapture pairs encrypted messaging and forums with a zero-spam inbox powered by tiny XPI stamps.',
+    name: "description",
+    content: () => t("rapturePage.metaDescription"),
   }],
 })
 </script>
 
 <template>
   <main id="content" tabindex="-1" class="article rapture">
-    <p class="eyebrow">Encrypted messaging · Built for Lotus</p>
-    <h1>Rapture</h1>
-    <p class="rapture-lead">Send a message. Send something with it.</p>
+    <p class="eyebrow">{{ t("rapturePage.eyebrow") }}</p>
+    <h1>{{ t("rapturePage.heading") }}</h1>
+    <p class="rapture-lead">{{ t("rapturePage.tagline") }}</p>
     <p class="lead">
-      Rapture brings private chat, community forums, and a built-in Lotus wallet together in one place.
-      Agree on a job, pay for the work, and keep the conversation going—without switching apps or handing
-      your inbox over to advertisers.
+      {{ t("rapturePage.lead") }}
     </p>
 
     <div class="hero-actions">
-      <a class="btn-primary" href="https://rapture.im/">Visit Rapture.im</a>
-      <NuxtLink class="btn-secondary" to="/learn/payment/">See a live testnet payment</NuxtLink>
+      <a class="btn-primary" href="https://rapture.im/">{{ t("rapturePage.heroVisit") }}</a>
+      <NuxtLink class="btn-secondary" to="/learn/payment/">{{ t("rapturePage.heroPayment") }}</NuxtLink>
     </div>
 
-    <figure class="message-preview" aria-label="Example of a stamped Rapture message">
+    <figure class="message-preview" :aria-label="t('rapturePage.preview.ariaLabel')">
       <div class="preview-topbar">
-        <span class="preview-lock">End-to-end encrypted</span>
-        <span class="preview-stamp-pill">+0.05 XPI stamp</span>
+        <span class="preview-lock">{{ t("rapturePage.preview.lock") }}</span>
+        <span class="preview-stamp-pill">{{ t("rapturePage.preview.stampPill") }}</span>
       </div>
       <div class="preview-body">
         <div class="preview-sender">
           <div class="preview-avatar" aria-hidden="true">M</div>
           <div>
-            <strong>Maya Chen</strong>
-            <span class="preview-meta">New contact · Just now</span>
+            <strong>{{ t("rapturePage.preview.senderName") }}</strong>
+            <span class="preview-meta">{{ t("rapturePage.preview.senderMeta") }}</span>
           </div>
         </div>
         <p class="preview-text">
-          Hi! I saw your bike repair post—are you free Thursday afternoon to true a rear wheel?
-          Happy to pay in XPI at pickup.
+          {{ t("rapturePage.preview.text") }}
         </p>
       </div>
       <div class="preview-footer">
-        <span class="preview-settled">0.05 XPI stamp settled directly to your wallet</span>
-        <span class="preview-badge">Spam-free inbox</span>
+        <span class="preview-settled">{{ t("rapturePage.preview.settled") }}</span>
+        <span class="preview-badge">{{ t("rapturePage.preview.badge") }}</span>
       </div>
     </figure>
 
     <section aria-labelledby="message-stamps">
-      <h2 id="message-stamps">A zero-spam inbox that pays you back</h2>
+      <h2 id="message-stamps">{{ t("rapturePage.stamps.heading") }}</h2>
       <p>
-        No ads, no algorithms, no spam—strangers attach a tiny XPI stamp to reach you, and you keep it.
+        {{ t("rapturePage.stamps.p1") }}
       </p>
       <p>
-        People you already know message you freely. When someone new wants your attention—a customer,
-        a collaborator, or a neighbor with a real question—they attach a small, verifiable XPI stamp
-        right alongside their note. For a genuine human, a few cents is effortless. For a spammer trying
-        to blast ten thousand inboxes, it kills the business model overnight.
+        {{ t("rapturePage.stamps.p2") }}
       </p>
     </section>
 
     <section aria-labelledby="privacy-model">
-      <h2 id="privacy-model">Private messages, verifiable payments</h2>
+      <h2 id="privacy-model">{{ t("rapturePage.privacy.heading") }}</h2>
       <div class="pillar-grid">
         <article class="pillar-card">
-          <h3>Encrypted end to end</h3>
+          <h3>{{ t("rapturePage.privacy.e2eHeading") }}</h3>
           <p>
-            Direct messages are encrypted before they leave your device. The text of your conversation
-            never touches the public Lotus ledger.
+            {{ t("rapturePage.privacy.e2eBody") }}
           </p>
         </article>
         <article class="pillar-card">
-          <h3>Cryptographically tied stamps</h3>
+          <h3>{{ t("rapturePage.privacy.stampsHeading") }}</h3>
           <p>
-            Your client can verify that a payment belongs to a specific message without exposing what
-            the message says. When a stamp settles on-chain, the XPI is yours immediately.
+            {{ t("rapturePage.privacy.stampsBody") }}
           </p>
         </article>
       </div>
     </section>
 
     <details class="history-details">
-      <summary>Where this idea came from</summary>
+      <summary>{{ t("rapturePage.history.summary") }}</summary>
       <div class="details-body">
         <p>
-          In 2004, Hal Finney built a prototype for reusable, work-backed tokens designed to circulate
-          as digital postage. Bitcoin later made work-backed value reusable without a central server,
-          and in 2020 Stamp experimented with using Bitcoin Cash as postage for encrypted messages.
+          {{ t("rapturePage.history.p1") }}
         </p>
         <p>
-          CashWeb formalized how a recipient can verify that a payment belongs to a specific message
-          without publishing the message text on-chain. Rapture carries that lineage forward on Lotus—where
-          tiny fees and parallel transaction verification make everyday inbox postage practical at scale.
+          {{ t("rapturePage.history.p2") }}
         </p>
         <ul class="history-links">
-          <li><NuxtLink to="/history/#stamp">See where Stamp fits in Bitcoin’s history</NuxtLink></li>
-          <li><NuxtLink to="/writing/taking-back-our-identities/">Read Taking Back Our Identities</NuxtLink></li>
-          <li><NuxtLink to="/research/#applications">Read the CashWeb research</NuxtLink></li>
-          <li><NuxtLink to="/developers/">Browse the Lotus specifications and developer tools</NuxtLink></li>
+          <li><NuxtLink to="/history/#stamp">{{ t("rapturePage.history.linkStamp") }}</NuxtLink></li>
+          <li><NuxtLink to="/writing/taking-back-our-identities/">{{ t("rapturePage.history.linkIdentities") }}</NuxtLink></li>
+          <li><NuxtLink to="/research/#applications">{{ t("rapturePage.history.linkResearch") }}</NuxtLink></li>
+          <li><NuxtLink to="/developers/">{{ t("rapturePage.history.linkDevelopers") }}</NuxtLink></li>
         </ul>
       </div>
     </details>
 
     <section class="cta-band" aria-labelledby="rapture-next">
-      <h2 id="rapture-next">See how Lotus payments settle</h2>
+      <h2 id="rapture-next">{{ t("rapturePage.cta.heading") }}</h2>
       <p>
-        Curious what happens under the hood when a payment moves across Lotus? Inspect a real confirmed
-        Vase payment on the public testnet—amount, tiny fee, and block confirmation included.
+        {{ t("rapturePage.cta.body") }}
       </p>
       <div class="hero-actions">
-        <NuxtLink class="btn-primary" to="/learn/payment/">Follow a recorded Vase payment</NuxtLink>
-        <a class="btn-secondary" href="https://rapture.im/">Open Rapture.im</a>
+        <NuxtLink class="btn-primary" to="/learn/payment/">{{ t("rapturePage.cta.followPayment") }}</NuxtLink>
+        <a class="btn-secondary" href="https://rapture.im/">{{ t("rapturePage.cta.openRapture") }}</a>
       </div>
     </section>
   </main>

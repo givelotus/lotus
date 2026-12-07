@@ -630,7 +630,9 @@
       "back": "Kembali ke Mengapa Lotus",
       "enterFullscreen": "Masuk layar penuh",
       "exitFullscreen": "Keluar dari layar penuh",
-      "paper": "Baca makalah di balik diagram ini"
+      "paper": "Baca makalah di balik diagram ini",
+      "openVase": "Buka Vase Web ↗",
+      "getStarted": "Mulai"
     },
     "inflation": {
       "title": "Harga USD nominal saat inflasi & hiperinflasi dolar",
@@ -695,5 +697,1302 @@
       "explore": "Jelajahi Rapture",
       "visit": "Kunjungi Rapture.im"
     }
+  },
+  "rapturePage": {
+    "metaTitle": "Rapture",
+    "metaDescription": "Kirim pesan. Kirimkan sesuatu bersamanya. Rapture memadukan pesan terenkripsi dan forum dengan kotak masuk bebas spam yang ditenagai oleh perangko XPI mungil.",
+    "eyebrow": "Pesan terenkripsi · Dibangun untuk Lotus",
+    "heading": "Rapture",
+    "tagline": "Kirim pesan. Kirimkan sesuatu bersamanya.",
+    "lead": "Rapture menyatukan obrolan privat, forum komunitas, dan dompet Lotus bawaan dalam satu tempat. Sepakati pekerjaan, bayar hasilnya, dan lanjutkan percakapan—tanpa berpindah aplikasi atau menyerahkan kotak masuk Anda kepada pengiklan.",
+    "heroVisit": "Kunjungi Rapture.im",
+    "heroPayment": "Lihat pembayaran testnet langsung",
+    "preview": {
+      "ariaLabel": "Contoh pesan Rapture berperangko",
+      "lock": "Terenkripsi ujung ke ujung",
+      "stampPill": "Perangko +0.05 XPI",
+      "senderName": "Maya Chen",
+      "senderMeta": "Kontak baru · Baru saja",
+      "text": "Halo! Saya lihat kiriman servis sepeda Anda—apakah Kamis sore Anda senggang untuk meluruskan roda belakang? Saya siap bayar pakai XPI saat diambil.",
+      "settled": "Perangko 0.05 XPI langsung masuk ke dompet Anda",
+      "badge": "Kotak masuk bebas spam"
+    },
+    "stamps": {
+      "heading": "Kotak masuk bebas spam yang membayar Anda kembali",
+      "p1": "Tanpa iklan, tanpa algoritma, tanpa spam—orang asing menyertakan perangko XPI mungil untuk menghubungi Anda, dan nilainya menjadi milik Anda.",
+      "p2": "Orang yang sudah Anda kenal dapat mengirim pesan secara gratis. Saat seseorang yang baru menginginkan perhatian Anda—pelanggan, kolaborator, atau tetangga dengan pertanyaan nyata—mereka melampirkan perangko XPI kecil yang dapat diverifikasi tepat bersama pesannya. Bagi manusia sungguhan, biaya beberapa sen tidak terasa. Bagi pengirim spam yang mencoba membanjiri sepuluh ribu kotak masuk, model bisnisnya langsung mati seketika."
+    },
+    "privacy": {
+      "heading": "Pesan privat, pembayaran terverifikasi",
+      "e2eHeading": "Terenkripsi ujung ke ujung",
+      "e2eBody": "Pesan langsung dienkripsi sebelum meninggalkan perangkat Anda. Teks percakapan Anda tidak pernah menyentuh buku besar publik Lotus.",
+      "stampsHeading": "Perangko yang terikat secara kriptografis",
+      "stampsBody": "Klien Anda dapat memverifikasi bahwa pembayaran benar-benar milik pesan tertentu tanpa mengungkap isi pesannya. Saat perangko selesai diproses di on-chain, XPI itu langsung menjadi milik Anda."
+    },
+    "history": {
+      "summary": "Dari mana gagasan ini berasal",
+      "p1": "Pada tahun 2004, Hal Finney membuat prototipe token berbasis kerja yang dapat digunakan ulang dan dirancang untuk beredar sebagai perangko digital. Bitcoin kemudian membuat nilai berbasis kerja dapat digunakan ulang tanpa server pusat, dan pada tahun 2020 Stamp bereksperimen menggunakan Bitcoin Cash sebagai perangko untuk pesan terenkripsi.",
+      "p2": "CashWeb meresmikan cara penerima dapat memverifikasi bahwa sebuah pembayaran termasuk dalam pesan tertentu tanpa memublikasikan teks pesan di on-chain. Rapture meneruskan garis keturunan itu di atas Lotus—di mana biaya mungil dan verifikasi transaksi paralel membuat perangko kotak masuk sehari-hari praktis dalam skala besar.",
+      "linkStamp": "Lihat posisi Stamp dalam sejarah Bitcoin",
+      "linkIdentities": "Baca Taking Back Our Identities",
+      "linkResearch": "Baca riset CashWeb",
+      "linkDevelopers": "Jelajahi spesifikasi dan alat pengembang Lotus"
+    },
+    "cta": {
+      "heading": "Lihat cara pembayaran Lotus diselesaikan",
+      "body": "Penasaran apa yang terjadi di balik layar saat pembayaran bergerak melintasi Lotus? Periksa pembayaran Vase terkonfirmasi yang nyata di testnet publik—lengkap dengan jumlah, biaya mungil, dan konfirmasi bloknya.",
+      "followPayment": "Ikuti pembayaran Vase tercatat",
+      "openRapture": "Buka Rapture.im"
+    }
+  },
+  "ecosystemPage": {
+    "metaTitle": "Ekosistem Lotus (XPI)",
+    "metaDescription": "Dompet, bursa non-kustodian, pasar, lelang, dan aplikasi sosial yang dibangun di atas mata uang kripto dan jaringan uang tunai digital Lotus (XPI).",
+    "eyebrow": "Dibangun di atas Lotus",
+    "heading": "Ekosistem Lotus",
+    "lead": "Uang menjadi nyata ketika orang memiliki tempat untuk mendapatkannya, membelanjakannya, memperdagangkannya, dan membangun di atasnya. Inilah dompet, pasar non-kustodian, platform perdagangan, dan aplikasi perpesanan yang tumbuh di sekitar Lotus (XPI).",
+    "sections": {
+      "core": "Dompet & Alat Inti",
+      "markets": "Pasar & Covenant",
+      "commerce": "Perdagangan Sehari-hari & Pembelajaran",
+      "social": "Perpesanan & Sosial"
+    },
+    "cards": {
+      "vase": {
+        "title": "Vase",
+        "subtitle": "Pembayaran sehari-hari · Dompet peramban & seluler",
+        "body": "Kesederhanaan setara Cash App untuk pembayaran konsumen sehari-hari tanpa perantara bank atau umpan sosial publik. Non-kustodian, memverifikasi input, output, dan biaya maksimum secara persis sebelum Anda menandatangani—tanpa perlu pemasangan di Vase Web.",
+        "primaryLink": "Buka Vase Web ↗",
+        "secondaryLink": "Bandingkan dompet →"
+      },
+      "explorer": {
+        "title": "Lotus Explorer",
+        "subtitle": "Transaksi, blok & tanda terima",
+        "body": "Periksa pembayaran langsung, jalur pengeluaran MAST, transfer token native, dan konfirmasi blok yang didukung oleh Chronik.",
+        "link": "Buka explorer.lotus.net ↗"
+      },
+      "compiler": {
+        "title": "Kompiler Lotus",
+        "subtitle": "{'@'}givelotus/compiler v0.2.0 · Bahasa & VM",
+        "body": "Kompilasi covenant edisi 2026.2 dengan tipe hash nominal, status deklaratif, batas komputasi statis, dan templat standar yang telah diaudit.",
+        "primaryLink": "Pasang di npm ↗",
+        "secondaryLink": "Referensi bahasa"
+      },
+      "padmaswap": {
+        "title": "PadmaSwap",
+        "subtitle": "Token & bursa spot · Pratinjau staging",
+        "body": "Luncurkan token native Lotus dan berdagang di pool constant-product non-kustodian serta limit order pengisian parsial yang ditegakkan langsung oleh covenant Lotus.",
+        "link": "Buka staging.padmaswap.com ↗"
+      },
+      "clearforecasts": {
+        "title": "ClearForecasts",
+        "subtitle": "Pasar prediksi & kontrak berjangka · Pratinjau staging",
+        "body": "Prediksi biner dan kontrak berjangka terbatas sumber terbuka dan non-kustodian yang diselesaikan dengan tanda tangan adaptor Schnorr dan covenant Lotus—tanpa kunci operator dan tanpa kustodi.",
+        "link": "Buka staging.clearforecasts.com ↗"
+      },
+      "learngains": {
+        "title": "LearnGains",
+        "subtitle": "Belajar & dapatkan XPI",
+        "body": "Pembelajaran adaptif gratis yang ditenagai pengulangan berjarak dan matematika prosedural—dengan mode Dapatkan XPI opsional yang memberi imbalan kepada pelajar langsung dalam Lotus saat mereka belajar.",
+        "link": "Kunjungi learngains.com ↗"
+      },
+      "topup": {
+        "title": "Lotus Top Up",
+        "subtitle": "Pulsa, data & kartu hadiah · Segera hadir",
+        "body": "Toko tanpa akun untuk pulsa seluler prabayar, data seluler, utilitas, eSIM perjalanan, dan kartu hadiah tertutup—dibayar langsung dalam XPI melalui Vase atau dompet Lotus mana pun.",
+        "status": "Segera hadir"
+      },
+      "fairclassifieds": {
+        "title": "FairClassifieds",
+        "subtitle": "Pasar lokal & komunitas · Pratinjau staging",
+        "body": "Dibangun untuk jual beli lokal langsung dan perdagangan komunitas dengan koneksi dompet Lotus dan reputasi bawaan.",
+        "link": "Buka pratinjau staging ↗"
+      },
+      "rapture": {
+        "title": "Rapture",
+        "subtitle": "Pesan privat dengan uang bawaan",
+        "body": "Pesan terenkripsi privat bergaya Signal/Telegram dan forum komunitas dengan pembayaran XPI native serta perangko anti-spam—menjaga kotak masuk Anda bersih tanpa iklan atau algoritma.",
+        "primaryLink": "Kunjungi rapture.im ↗",
+        "secondaryLink": "Cara kerjanya"
+      }
+    },
+    "cta": {
+      "heading": "Membangun di atas Lotus?",
+      "body": "Mulai dengan Kompiler Lotus, kontrak standar, dan koneksi dompet multi-chain—semua yang Anda butuhkan untuk meluncurkan dompet, pasar, atau protokol keuangan tanpa meminta izin.",
+      "devPortal": "Buka Portal Pengembang",
+      "community": "Gabung Komunitas"
+    }
+  },
+  "shopPage": {
+    "metaTitle": "Merchandise Lotus — Segera Hadir",
+    "metaDescription": "Pakaian dan barang dari komunitas Lotus. Pratinjau koleksi mendatang—menerima XPI dan kartu saat toko dibuka.",
+    "eyebrow": "Segera hadir · Menerima XPI & kartu",
+    "heading": "Merchandise Lotus",
+    "intro": "Pakaian katun tebal, keramik, dan produk vinil dari komunitas Lotus. Lihat tampilan awal koleksi pembuka di bawah—pemesanan daring segera dibuka dengan pembayaran XPI dan kartu.",
+    "catalogAriaLabel": "Merchandise Lotus mendatang",
+    "comingSoon": "Segera hadir",
+    "priceNote": "· XPI atau kartu saat peluncuran",
+    "items": {
+      "tee": {
+        "name": "Kaus Lotus",
+        "alt": "Kaus leher bulat warna gading dengan tulisan ungu plum dan tanda Lotus",
+        "description": "Kaus katun tebal bertuliskan “Uang adalah apa yang kita buat sendiri.”"
+      },
+      "cap": {
+        "name": "Topi Lotus",
+        "alt": "Topi ungu plum dengan tulisan warna gading dan tanda Lotus di atas visor melengkung",
+        "description": "Topi katun yang dapat disesuaikan dengan bordiran “Kita yang menentukan apa yang berharga.”"
+      },
+      "mug": {
+        "name": "Mug Lotus",
+        "alt": "Mug keramik putih dengan tulisan ungu plum dan tanda Lotus",
+        "description": "Mug keramik 11 oz bertuliskan “Uang adalah apa yang kita buat sendiri.”"
+      },
+      "sticker": {
+        "name": "Stiker Lotus",
+        "alt": "Stiker bulat warna gading dan ungu plum dengan tanda Lotus pada lembar alas persegi",
+        "description": "Stiker vinil bulat bertuliskan “Kita yang menentukan apa yang berharga.”"
+      }
+    },
+    "notify": {
+      "heading": "Dapatkan kabar saat toko dibuka",
+      "body": "Kami akan mengumumkan peluncuran perdana di Pembaruan Lotus dan di seluruh komunitas—dengan pembayaran XPI dan kartu sejak hari pertama. Ingin berbagi Lotus hari ini? Ambil lembar stiker gratis siap cetak kami sekarang.",
+      "followUpdates": "Ikuti Pembaruan Lotus",
+      "joinCommunity": "Gabung komunitas",
+      "printStickers": "Cetak stiker Lotus gratis"
+    }
+  },
+  "communityPage": {
+    "metaTitle": "Komunitas",
+    "metaDescription": "Kenali Lotusia—komunitas terbuka yang membangun dan menggunakan Lotus. Gabung obrolan Rapture, cetak stiker, ikuti pembaruan, atau berkontribusi di GitHub.",
+    "eyebrow": "Lotusia · Terbuka untuk semua orang",
+    "headingJoin": "Gabung Lotusia",
+    "headingWelcome": "Selamat datang di komunitas Lotus",
+    "communityLead": "Uang yang jujur dimulai dari orang-orang yang memilih untuk membangun, memberi, dan berdagang bersama.",
+    "lead": "Baik Anda datang untuk mencoba pembayaran XPI uji pertama, berbincang dengan tetangga di Rapture, mencetak stiker untuk pertemuan lokal, maupun menulis kontrak pintar, selalu ada tempat bagi Anda di Lotusia.",
+    "actions": {
+      "createCitizens": "Buat akun Citizens",
+      "signIn": "Masuk",
+      "exploreRapture": "Jelajahi Rapture",
+      "joinRapture": "Ikut berbincang di Rapture",
+      "followUpdates": "Ikuti Pembaruan Lotus",
+      "subscribeRss": "Berlangganan via RSS"
+    },
+    "citizensNote": "Keanggotaan Citizens gratis—atur preferensi buletin Anda, tautkan alamat penerima Vase saat Anda siap, dan ikut serta dalam proposal komunitas mendatang.",
+    "getInvolved": {
+      "heading": "Cara ikut terlibat",
+      "rapture": {
+        "title": "Obrolan & forum di Rapture",
+        "body": "Temui orang-orang yang membangun dan menguji Lotus melalui pesan langsung terenkripsi dan forum terbuka—dengan dompet bawaan serta perangko XPI bebas spam.",
+        "link": "Kunjungi Rapture"
+      },
+      "gameplan": {
+        "title": "Temukan Lotusia & Rencana Aksi",
+        "body": "Baca visi di balik Lotusia dan bagaimana lingkaran perdagangan lokal tumbuh dari hadiah pertama menjadi uang tunai digital sehari-hari.",
+        "whatIsLotusia": "Apa itu Lotusia?",
+        "readGameplan": "Baca Rencana Aksi"
+      },
+      "payment": {
+        "title": "Coba pembayaran dalam 30 detik",
+        "body": "Ikuti pembayaran testnet terkonfirmasi secara langkah demi langkah, atau buka Vase Web dan kirim XPI uji gratis bersama teman.",
+        "inspect": "Periksa pembayaran",
+        "openVase": "Buka Vase Web"
+      },
+      "stickers": {
+        "title": "Cetak & bagikan Lotus",
+        "body": "Hadirkan Lotus ke dunia nyata dengan lembar siap cetak berisi 24 stiker, atau ambil logo tulisan dan ikon resmi untuk pertemuan atau etalase toko Anda.",
+        "sheet": "Lembar stiker siap cetak",
+        "wordmark": "Wordmark PNG",
+        "icon": "Ikon PNG"
+      },
+      "social": {
+        "title": "Gabung kanal sosial kami",
+        "body": "Terhubung dengan Lotusia di Discord, Telegram, dan Reddit untuk pengumuman, bantuan testnet, dan diskusi komunitas.",
+        "discord": "Discord (Lotusia) ↗",
+        "telegram": "Telegram ({'@'}TheLotusNetwork) ↗",
+        "reddit": "Reddit (r/lotusproject) ↗"
+      },
+      "patreon": {
+        "title": "Dukung Lotus di Patreon",
+        "body": "Dukung rekayasa Lotus sumber terbuka yang independen, infrastruktur testnet, dan dokumentasi—lengkap dengan catatan pengembangan Patron, kartu Citizen berukir edisi khusus, dan sinkronisasi peran Discord Lotusia opsional.",
+        "link": "Dukung di Patreon ↗"
+      }
+    },
+    "previewMerch": "Pratinjau merchandise Lotus",
+    "developers": {
+      "heading": "Untuk pembangun & pengembang",
+      "body": "Sedang menulis kontrak, menjalankan node, mengintegrasikan Chronik, atau melaporkan bug? Telusuri dokumentasi protokol dan SDK, atau buka utas di repositori publik GitHub.",
+      "portal": "Portal pengembang & spesifikasi",
+      "issues": "Pelacak isu GitHub"
+    }
+  },
+  "stickersPage": {
+    "metaTitle": "Stiker QR Lotus (XPI) Siap Cetak",
+    "metaDescription": "Cetak lembar gratis berisi 24 stiker QR Lotus (XPI) yang dapat dipindai—enam desain kontras tinggi untuk laptop, etalase toko, dan pertemuan lokal.",
+    "backToCommunity": "← Kembali ke Komunitas",
+    "heading": "Stiker QR Lotus siap cetak",
+    "lead": "Bawa Lotus (XPI) ke dunia nyata—setiap stiker memuat kode QR yang dapat dipindai dan langsung mengarah ke lotus.net, dirancang untuk laptop, etalase toko, dan pertemuan lokal.",
+    "instructions": "Pilih lembar variasi campuran atau 24× dari satu desain saja (seperti lencana etalase toko), cetak pada skala 100% di kertas stiker, lalu potong mengikuti garis putus-putus.",
+    "packLabel": "Tata letak lembar stiker",
+    "packAriaLabel": "Pilih tata letak lembar stiker",
+    "printButton": "Cetak lembar 24 stiker",
+    "mixedPackOption": "Paket Campuran — 4× dari semua 6 desain (24 stiker)",
+    "singlePackOption": "24× \"{headline}\"",
+    "designs": {
+      "moneyWeMake": "Uang adalah apa yang kita buat sendiri.",
+      "nobodyPrinter": "Tidak ada yang mengendalikan mesin cetak.",
+      "acceptedHere": "Menerima Lotus (XPI)",
+      "digitalCash": "Uang tunai digital. Tanpa bank. Tanpa persetujuan buta.",
+      "givingNotDumping": "Dimulai dengan memberi, bukan menjual rugi.",
+      "honestMoney": "Pindai untuk uang yang jujur."
+    },
+    "pdfNote": "Lebih suka lembar wordmark klasik saja?",
+    "downloadsAriaLabel": "Unduhan lembar stiker wordmark klasik",
+    "downloadUsLetter": "PDF US Letter",
+    "downloadA4": "PDF A4",
+    "sheetAriaLabel": "Stiker QR Lotus siap cetak",
+    "qrAriaLabel": "Kode QR untuk {url}",
+    "cta": {
+      "heading": "Siap berbagi Lotus secara lokal?",
+      "body": "Coba pembayaran XPI uji di Vase Web, atau terhubung dengan tetangga dan pembangun di seluruh Lotusia.",
+      "getStarted": "Mulai",
+      "backToCommunity": "Kembali ke Komunitas"
+    }
+  },
+  "learnPage": {
+    "metaTitle": "Lotus dalam 3 Menit",
+    "metaDescription": "Pahami Lotus (XPI) dalam tiga menit: apa itu Lotus, mengapa mengungguli Venmo dan kripto generasi pertama, serta cara kerja dompet dan kunci Anda.",
+    "eyebrow": "Panduan singkat · Bacaan 3 menit",
+    "heading": "Lotus dalam 3 Menit",
+    "lead": "Tanpa jargon, tanpa tumpukan whitepaper. Inilah semua yang perlu Anda ketahui tentang apa itu XPI, mengapa rasanya berbeda dari aplikasi bank maupun kripto lama, dan cara kerja dompet Anda.",
+    "step1": {
+      "heading": "Apa itu XPI?",
+      "p1After": "adalah uang tunai digital native dari jaringan Lotus. Anda dapat mengirimkannya langsung kepada siapa saja di dunia—untuk segelas kopi, sepeda bekas, atau pekerjaan lepas—tanpa bank, pemroses pembayaran, atau platform di tengahnya.",
+      "p2": "XPI baru masuk ke peredaran berdasarkan aturan publik yang dapat diaudit dan ditambatkan pada kerja penambangan terverifikasi, serta sebagian dari setiap biaya transaksi dibakar secara permanen. Tidak ada yang mengendalikan mesin cetak, dan tidak ada yang dapat membekukan saldo Anda."
+    },
+    "step2": {
+      "heading": "Mengapa mengungguli Venmo dan kripto generasi pertama",
+      "venmo": {
+        "title": "Dibandingkan Venmo & aplikasi pembayaran",
+        "body": "Aplikasi pembayaran terasa praktis sampai filter otomatis membekukan akun Anda, memblokir transfer, atau memotong 2–3% dari setiap penjualan pedagang—sementara mata uang dasarnya diam-diam kehilangan daya beli. Dengan Lotus, pembayaran meluncur langsung dari dompet Anda ke dompet penerima, di mana pun di dunia, dengan biaya sepersekian sen."
+      },
+      "crypto": {
+        "title": "Dibandingkan kripto generasi pertama",
+        "bodyBefore": "Jaringan lama membuat pembayaran sehari-hari menyakitkan: waktu tunggu sepuluh menit, lonjakan biaya tak terduga, gas hangus pada transaksi gagal, serta “tanda tangan buta” menipu yang dapat menguras seluruh dompet. Lotus memverifikasi pembayaran independen secara paralel dan memeriksa output persis setiap koin serta biaya maksimum",
+        "bodyStrong": "sebelum",
+        "bodyAfter": "Anda mengeklik Kirim."
+      }
+    },
+    "step3": {
+      "heading": "Cara kerja dompet & kunci Anda",
+      "intro": "Kustodi mandiri terdengar rumit sampai Anda memecahnya menjadi tiga bagian sederhana:",
+      "address": {
+        "strong": "Alamat penerima Anda seperti alamat email.",
+        "body": "Bagikan alamat tersebut—atau tunjukkan kode QR-nya—kapan pun seseorang perlu membayar Anda. Karena buku besar Lotus bersifat publik, siapa pun yang memiliki alamat tersebut dapat memverifikasi pembayarannya, sehingga Anda tidak perlu mempercayai tangkapan layar."
+      },
+      "key": {
+        "strong": "Kunci privat Anda adalah stempel pribadi Anda.",
+        "body": "Kunci itu tetap berada di dalam dompet Anda. Saat Anda membayar tetangga 10 XPI dengan biaya jaringan mungil, dompet Anda menampilkan total persisnya di awal dan menandatangani pembayaran dengan kunci Anda untuk membuktikan Anda menyetujuinya."
+      },
+      "backup": {
+        "strong": "Cadangan pemulihan Anda adalah kunci rumah cadangan Anda.",
+        "body": "Catat satu kali dan simpan di tempat privat secara luring. Jika ponsel Anda hilang atau diganti, pasang dompet yang kompatibel, masukkan cadangan Anda, dan saldo beserta riwayat Anda langsung kembali persis seperti semula."
+      }
+    },
+    "step4": {
+      "heading": "Lihat pembayaran nyata di jaringan",
+      "body": "Cara tercepat agar semua penjelasan di atas langsung dipahami adalah melihat pembayaran Vase terkonfirmasi yang nyata—jumlah persis yang dikirim, biaya mungil, konfirmasi blok, dan uang kembalian yang dikembalikan rapi ke pengirim.",
+      "inspectCta": "Periksa pembayaran nyata",
+      "vaseCta": "Coba Vase Web"
+    },
+    "furtherReading": {
+      "heading": "Pelajari lebih dalam",
+      "whyLotus": "Mengapa Lotus? — rancangan lengkap & kompromi jujurnya",
+      "essay": "Baca esai Shammah Chancellor tentang Bitcoin dan pembayaran sehari-hari",
+      "research": "Jelajahi makalah riset di balik Lotus",
+      "developers": "Telusuri spesifikasi protokol & alat pengembang Lotus"
+    }
+  },
+  "learnPaymentPage": {
+    "metaTitle": "Ikuti pembayaran Vase",
+    "metaDescription": "Periksa pembayaran Vase Web terkonfirmasi yang nyata di testnet publik Lotus—jumlah yang dikirim, biaya jaringan mungil, konfirmasi blok, dan output kembalian.",
+    "eyebrow": "Testnet publik · Pembayaran terkonfirmasi",
+    "heading": "Ikuti pembayaran Vase",
+    "lead": "Seperti inilah wujud pembayaran Lotus nyata sejak momen Anda menekan Kirim di Vase Web hingga terkonfirmasi di testnet publik—dengan setiap koin tercatat jelas.",
+    "receipt": {
+      "heading": "Pembayaran Vase terkonfirmasi",
+      "testXpiUnit": "XPI uji",
+      "statusPill": "Terkonfirmasi · Blok #{blockHeight}",
+      "amountSentLabel": "Jumlah dikirim",
+      "amountSentValue": "{amount} XPI uji",
+      "outputNote": "(Output {output})",
+      "feeLabel": "Biaya jaringan mungil",
+      "feeValue": "{amount} XPI uji",
+      "totalLabel": "Total dibelanjakan pengirim",
+      "totalValue": "{amount} XPI uji",
+      "blockLabel": "Blok terkonfirmasi",
+      "blockValue": "Blok {blockHeight} di testnet publik Lotus",
+      "changeLabel": "Kembalian dikembalikan rapi",
+      "changeValue": "Output 1 mengembalikan sisa saldo langsung ke dompet pengirim",
+      "openExplorer": "Buka pembayaran terkonfirmasi di Explorer",
+      "backToLearn": "Kembali ke Lotus dalam 3 Menit"
+    },
+    "howToRead": {
+      "heading": "Cara membacanya di Explorer",
+      "beforeOutputRecipient": "Buka pembayaran di Explorer dan lihat kedua output-nya:",
+      "outputRecipient": "Output {output}",
+      "betweenOutputs": "adalah jumlah persis yang dikirimkan ke penerima, dan",
+      "outputChange": "Output 1",
+      "afterOutputChange": "adalah kembalian pengirim—persis seperti menyerahkan uang pecahan besar di kedai kopi lalu menerima kembalian pas secara otomatis. Selisih antara yang masuk dan yang keluar adalah biaya jaringan mungil sebesar {fee} XPI uji."
+    },
+    "proof": {
+      "summary": "Periksa bukti kriptografis mentah",
+      "txidLabel": "ID Transaksi",
+      "blockHashLabel": "Hash blok (#{blockHeight})",
+      "exactAmountsLabel": "Jumlah persis (atom)",
+      "sentUnit": "terkirim",
+      "feeUnit": "biaya",
+      "atomsPerXpiUnit": "atom / XPI",
+      "downloadJson": "Unduh tanda terima pembayaran publik (JSON)"
+    },
+    "cta": {
+      "heading": "Kirim sendiri sekarang",
+      "bodyPublicWallet": "Buka Vase Web, bagikan alamat penerima testnet Anda kepada teman, dan saksikan pembayaran Anda sendiri terkonfirmasi di Explorer dalam hitungan detik. XPI uji tidak memiliki nilai tunai.",
+      "bodyDefault": "Siap mencoba pembayaran di testnet publik? Dapatkan XPI uji gratis atau selami dokumentasi protokol dan SDK.",
+      "getTestXpi": "Dapatkan XPI uji gratis",
+      "protocolDocs": "Dokumentasi protokol",
+      "indexerSdk": "Sumber pengindeks & SDK"
+    }
+  },
+  "updatesPage": {
+    "metaTitle": "Pembaruan Lotus",
+    "metaDescription": "Tonggak testnet publik saat ini dan catatan perubahan yang telah dirilis Lotus—Vase Web, Kompiler Lotus edisi 2026.2, Kontrak Standar, dan Chronik.",
+    "eyebrow": "Dirilis & aktif sekarang",
+    "heading": "Pembaruan Lotus",
+    "lead": "Membangun uang peer-to-peer global secara terbuka—inilah yang aktif di jaringan Lotus hari ini dan apa yang baru saja dirilis.",
+    "manageEmailUpdates": "Kelola pembaruan email",
+    "milestone": {
+      "label": "Tonggak Saat Ini",
+      "heading": "Testnet Publik",
+      "livePill": "Aktif sekarang",
+      "intro": "Testnet publik Lotus terbuka untuk dicoba siapa saja—kirim XPI uji gratis, periksa blok terkonfirmasi, dan bangun kontrak dengan tumpukan pengembang saat ini:",
+      "vase": {
+        "title": "Vase Web",
+        "body": "Dompet peramban resmi untuk mengirim dan menerima XPI uji gratis dengan pratinjau pra-tanda tangan yang persis.",
+        "link": "Buka Vase Web"
+      },
+      "compiler": {
+        "titlePrefix": "Kompiler Lotus",
+        "bodyBefore": "Analisis Unit Biaya Statis (",
+        "bodyAfter": "), tipe hash nominal, dan kompilasi skrip deterministik.",
+        "link": "Referensi bahasa"
+      },
+      "contracts": {
+        "title": "Kontrak Standar",
+        "body": "Komponen penyusun terverifikasi kompilasi untuk brankas, token native, escrow, dan covenant yang dapat dikomposisi.",
+        "link": "Portal pengembang"
+      },
+      "chronik": {
+        "title": "Chronik",
+        "body": "API blockchain terindeks cepat yang menggerakkan saldo dompet waktu nyata, riwayat, dan Explorer.",
+        "link": "Alat SDK & pengindeks"
+      }
+    },
+    "feed": {
+      "heading": "Laporan terbaru",
+      "rssLink": "Ikuti pembaruan melalui RSS"
+    },
+    "cta": {
+      "heading": "Coba testnet publik",
+      "body": "Buka Vase Web di peramban mana saja untuk menguji pembayaran instan, atau gabung komunitas Lotusia untuk mengikuti rilis mendatang dan ikut membentuk apa yang dirilis berikutnya.",
+      "getStarted": "Mulai",
+      "joinLotusia": "Gabung Lotusia"
+    }
+  },
+  "writingPage": {
+    "metaTitle": "Tulisan",
+    "metaDescription": "Esai tentang uang, siapa yang berhak memilihnya, serta gagasan di balik Lotus dan Rapture.",
+    "heading": "Tulisan",
+    "lead": "Esai tentang uang, siapa yang berhak memilihnya, dan bagaimana gagasan-gagasan tersebut menjadi Lotus dan Rapture.",
+    "sections": {
+      "start": {
+        "eyebrow": "Bacaan pertama yang disarankan",
+        "title": "Mulai dari sini"
+      },
+      "series": {
+        "eyebrow": "Seri tiga bagian",
+        "title": "Apa yang datang setelah Bitcoin?",
+        "description": "Seri tiga bagian tentang daya beli, Bitcoin, dan membangun uang yang benar-benar bisa digunakan orang."
+      },
+      "perspectives": {
+        "title": "Iman, uang, dan kekuasaan"
+      }
+    },
+    "partBadge": "Bagian {current} dari {total}",
+    "bridge": {
+      "heading": "Pelajari lebih dalam",
+      "body": "Lanjutkan dari esai ke makalah protokol, perkakas pengembang, atau dompet yang siap pakai.",
+      "buildOnLotus": "Bangun di atas Lotus",
+      "readResearch": "Baca riset",
+      "getWallet": "Dapatkan dompet"
+    },
+    "article": {
+      "notFound": "Esai tidak ditemukan",
+      "allWriting": "Semua tulisan",
+      "originalSource": "Baca sumber asli"
+    }
+  },
+  "gameplanPage": {
+    "meta": {
+      "title": "Rencana Aksi Lotus",
+      "description": "Peta jalan publik dan manifesto untuk menjadikan Lotus uang tunai digital sehari-hari—mulai dari pesan dan iklan baris lokal hingga lingkaran perdagangan global."
+    },
+    "hero": {
+      "eyebrow": "Peta jalan publik & manifesto",
+      "title": "Rencana Aksi Lotus",
+      "opening": "Beri orang alasan untuk datang, lalu beri mereka sesuatu yang layak dibayar.",
+      "lead": "Uang tidak menjadi nyata hanya karena seseorang meluncurkan token. Uang menjadi nyata ketika tetangga, kreator, dan toko lokal memiliki alasan untuk menerimanya—dan tempat yang bermakna untuk membelanjakan apa yang baru mereka hasilkan. Beginilah Lotus tumbuh dari hadiah pertama menjadi ekonomi yang mandiri.",
+      "joinLotusia": "Gabung Lotusia",
+      "meetCommunity": "Kenali komunitas Lotus",
+      "whyLotus": "Mengapa Lotus?"
+    },
+    "lotusia": {
+      "eyebrow": "Komunitas di balik mata uangnya",
+      "heading": "Apa itu Lotusia?",
+      "p1": "Lotusia adalah komunitas terbuka yang membangun dan menghidupi visi di balik Lotus. Komunitas ini terinspirasi dari gagasan Alkitab tentang Kerajaan Surga sebagai sesuatu yang dapat kita mulai praktikkan di sini dan sekarang: memperhatikan bagaimana pilihan kita memengaruhi sesama, dan bertanya apa yang dapat kita bangun bagi mereka dengan apa yang sudah kita miliki.",
+      "p2": "Dalam praktiknya, itu berarti memberi dengan sukarela kepada seseorang yang membutuhkan awal yang baik, membayar orang secara adil atas kerja mereka, dan memberi komunitas suara nyata atas alat yang mereka andalkan. Lotus adalah instrumen bersama kita untuk memberi, berdagang, dan memutuskan bersama—dan siapa pun disambut untuk ikut serta.",
+      "quote": "“Aturan yang lebih baik melayani komunitas; aturan tidak menciptakan hati yang setia.”",
+      "quoteAuthor": "Shammah Chancellor",
+      "quoteLink": "Baca Money, Allegiance, and the Kingdom of Heaven"
+    },
+    "tryToday": {
+      "heading": "Tempat Anda dapat ikut serta hari ini",
+      "follow": {
+        "title": "Ikuti pengembangannya & gabung obrolan",
+        "body": "Baca apa yang baru saja dirilis di testnet publik, atau masuk ke Rapture untuk bertemu orang-orang yang membangun di atas Lotus.",
+        "updatesLink": "Baca Pembaruan Lotus",
+        "raptureLink": "Jelajahi Rapture"
+      },
+      "payment": {
+        "title": "Periksa pembayaran nyata",
+        "body": "Telusuri pembayaran Vase terkonfirmasi dari jumlah yang dikirim dan biaya mungil hingga konfirmasi on-chain—tanpa perlu dompet.",
+        "link": "Lihat wujud pembayaran"
+      },
+      "testXpi": {
+        "title": "Kirim XPI uji bersama teman",
+        "body": "Buka Vase Web, tambang XPI uji gratis di Citizens atau minta hadiah pertama dari teman, dan rasakan seberapa cepat pembayaran tuntas. XPI uji tidak memiliki nilai tunai.",
+        "link": "Dapatkan XPI uji"
+      },
+      "neighborhood": {
+        "title": "Bawa Lotus ke lingkungan Anda",
+        "body": "Punya kelompok lokal, kerajinan, atau pasar dalam pikiran? Bagikan apa yang ingin Anda beli, jual, atau tukar dengan XPI.",
+        "link": "Terhubung dengan komunitas Lotus"
+      }
+    },
+    "flywheel": {
+      "eyebrow": "Utilitas terbuka dalam praktik",
+      "heading": "Cara kerja Lotus di dunia nyata",
+      "intro": "Mata uang terbuka bertahan ketika seseorang dapat memperoleh saldo kecil di ponsel biasa, memegang kuncinya sendiri tanpa rekening bank, dan membelanjakan saldo itu untuk sesuatu yang benar-benar mereka butuhkan. Aplikasi independen dan alat sumber terbuka di seluruh ekosistem Lotus menghubungkan keempat langkah tersebut:",
+      "diagramAlt": "Diagram cara kerja Lotus di dunia nyata: 1. Dapatkan dengan belajar dan berkontribusi di aplikasi seperti LearnGains; 2. Simpan dan bayar dalam satu ketukan dengan dompet Lotus Vase non-kustodian; 3. Belanjakan untuk kebutuhan prabayar sehari-hari seperti data seluler, listrik, dan eSIM perjalanan; 4. Perdagangan web terbuka dan API AI bayar per panggilan x402.",
+      "diagramCaption": "Empat tahap ekonomi digital sehari-hari yang terbuka di sekitar jaringan Lotus—setiap alat bersifat independen atau sumber terbuka sehingga siapa saja dapat menjalankannya atau mengintegrasikannya.",
+      "transcriptSummary": "Baca deskripsi teks lengkap dari diagram",
+      "transcript": {
+        "step1Label": "Dapatkan dengan belajar & berkontribusi:",
+        "step1Body": "Aplikasi belajar 3G gratis seperti LearnGains memberi imbalan XPI kepada siswa atas penguasaan matematika, bahasa Inggris, dan keterampilan digital, yang didanai oleh sponsor studi, riset sukarela, dan set data AI.",
+        "step2Label": "Simpan & bayar dalam 1 ketukan:",
+        "step2Body": "Dompet non-kustodian (Lotus Vase di web dan seluler) menyimpan kunci di ponsel pengguna sendiri—tanpa perlu rekening bank atau kartu Visa internasional.",
+        "step3Label": "Belanjakan untuk kebutuhan sehari-hari:",
+        "step3Body": "Alat pedagang white-label sumber terbuka memungkinkan operator independen menjual data dan pulsa seluler prabayar (seperti Econet, Roshan, dan Safaricom), listrik prabayar (seperti ZESA), serta eSIM perjalanan dengan XPI.",
+        "step4Label": "Perdagangan web terbuka & API AI:",
+        "step4BeforeCode": "HTTP 402 (",
+        "step4AfterCode": ") API bayar per panggilan dan kredit AI untuk pengembang dan agen, bersama penerbit independen, iklan baris, dan lelang (FairGazette, FairClassifieds, BidEnvelope)."
+      },
+      "status": {
+        "live": "Aktif hari ini",
+        "roadmap": "Peta jalan sumber terbuka",
+        "mixed": "Aktif & peta jalan"
+      },
+      "cards": {
+        "earn": {
+          "title": "1. Dapatkan dengan belajar & berkontribusi",
+          "afterLink": "adalah aplikasi web pembelajaran pengulangan berjarak 3G yang gratis dan ringan (matematika, bahasa Inggris, sains, dan literasi digital). Pelajar yang memilih ikut serta memperoleh bagian XPI mengambang yang didanai oleh tugas riset, set data pelabelan AI, dan sponsor studi komunitas—tanpa pernah memungut bayaran untuk belajar."
+        },
+        "hold": {
+          "title": "2. Simpan & bayar di ponsel biasa",
+          "betweenVaseAndRapture": "(web dan seluler) serta",
+          "betweenRaptureAndExplorer": "memungkinkan orang memegang kunci mereka sendiri dan membayar langsung tanpa rekening bank atau kartu internasional.",
+          "afterExplorer": "memublikasikan data chain terbuka dan metrik referensi yang dapat diverifikasi siapa saja."
+        },
+        "spend": {
+          "title": "3. Belanjakan untuk kebutuhan digital sehari-hari",
+          "body": "Aplikasi isi ulang white-label sumber terbuka yang dapat di-host sendiri (lisensi ganda MIT/Apache-2.0) sedang dikembangkan agar pedagang independen dapat menjual data seluler prabayar, pulsa, token listrik prabayar, dan eSIM perjalanan langsung dengan XPI—khusus barang digital prabayar, bukan pengiriman uang tunai."
+        },
+        "commerce": {
+          "title": "4. Perdagangan web terbuka & API bayar per panggilan",
+          "beforeBidEnvelope": "Aplikasi independen yang sudah aktif hari ini meliputi",
+          "betweenBidEnvelopeAndCode": "(lelang penawaran tertutup dengan penyelesaian XPI opsional melalui",
+          "betweenCodeAndFairGazette": ") dan",
+          "betweenFairGazetteAndClassifieds": "(berita global & lokal tanpa pelacakan; dukungan XPI opsional dalam peta jalan). Sedang dikerjakan:",
+          "betweenClassifiedsAndX402": "(beta, dengan diskon pencantuman iklan XPI) dan",
+          "x402Label": "middleware bayar per panggilan",
+          "afterX402": "sehingga pengembang dan agen AI dapat membayar per permintaan API dalam XPI tanpa akun atau kartu kredit."
+        }
+      },
+      "honestLimitsLabel": "Batasan yang jujur:",
+      "honestLimitsBody": "Daya beli XPI bervariasi, XPI uji tidak memiliki nilai tunai, dan pool pembelajaran mengambang mengikuti pendanaan riset atau sponsor yang sebenarnya alih-alih menjanjikan upah tetap. Setiap aplikasi yang tercantum di atas adalah perangkat lunak independen atau sumber terbuka; Lotus.net tidak pernah memegang kunci Anda dan tidak membuat ramalan harga."
+    },
+    "stages": {
+      "heading": "Enam tahap Rencana Aksi",
+      "stage1": {
+        "title": "Mulai dengan percakapan yang benar-benar diinginkan orang",
+        "body": "Setiap jaringan yang kuat dimulai dari perhatian yang diberikan orang secara sukarela. Pembaruan Lotus membagikan perkembangan jelas yang layak dibaca, dan Rapture memberi komunitas tempat privat untuk berbincang dan berorganisasi. Dengan perangko pos XPI opsional, menghubungi orang baru membawa pembayaran mungil yang dapat diverifikasi dan langsung masuk ke penerima—menghilangkan spam sekaligus meletakkan saldo pertama di tangan masyarakat."
+      },
+      "stage2": {
+        "title": "Iklan lokal bebas spam yang memberi imbalan kepada pelanggan",
+        "body": "Ketika pembaca lokal sudah berkumpul di sekitar buletin atau forum, bengkel sepeda di lingkungan sekitar punya alasan nyata untuk memasang iklan. Biaya pemasangan iklan XPI yang kecil dan transparan menjaga spam tetap keluar sambil menjaga harga tetap jujur. Di platform yang dijalankan Lotus.net, biaya pemasangan iklan dikumpulkan dan dibagikan kembali kepada pelanggan berbayar—menyelaraskan pembaca, bisnis lokal, dan platform alih-alih menjual perhatian kepada pelacak iklan."
+      },
+      "stage3": {
+        "title": "Jual beli lokal dengan FairClassifieds",
+        "body": "FairClassifieds mempertemukan pembeli dan penjual satu lingkungan dan satu kategori pada satu waktu—dimulai dari barang sehari-hari seperti sepeda bekas. Menjelajah selalu gratis; penjual menayangkan iklan dengan foto, detail kontak, dan biaya pencantuman XPI kecil, lalu mengatur serah terima secara langsung tanpa perantara yang memotong hasil penjualan."
+      },
+      "stage4": {
+        "title": "Perluas dari pengambilan lokal ke barang kirim & lelang",
+        "body": "Begitu perdagangan lokal memiliki momentum, pasar meluas ke barang yang dikirimkan, barang harga tetap, dan lelang XPI dengan ketentuan pengiriman dan pengembalian yang jelas sejak awal. Penjual dapat menetapkan harga batas bawah dalam mata uang lokal yang mereka gunakan untuk membayar tagihan sementara pembeli menawar dalam XPI, dengan pembayaran kartu biasa tersedia di samping XPI agar tidak ada yang terkunci selama masa peralihan."
+      },
+      "stage5": {
+        "title": "Tutup lingkarannya: hasilkan XPI, belanjakan XPI",
+        "body": "Uang tunai digital menjadi hidup pada transaksi kedua. Seorang tetangga menjual sepeda untuk XPI, menggunakan sebagian untuk servis, dan mekanik itu membelanjakan XPI tersebut untuk mempromosikan kelas akhir pekan berikutnya atau membeli suku cadang dari penjual lokal lain. Setiap tempat baru untuk membelanjakan XPI memudahkan orang berikutnya menerimanya dengan percaya diri."
+      },
+      "stage6": {
+        "title": "Replikasi lintas kota, lalu hubungkan semuanya",
+        "body": "Apa yang berhasil di satu kota menjadi buku panduan terbuka bagi kota berikutnya. Komunitas mana pun dapat mengadopsi alat pencantuman iklan, biaya transparan, dan dukungan dompet yang sama untuk barang yang sudah mereka perjualbelikan—lalu terhubung lintas wilayah seiring beririsannya lingkaran lokal. Begitulah uang yang jujur tumbuh dari satu lingkungan menjadi mata uang yang digunakan orang di seluruh dunia."
+      }
+    },
+    "otherUses": {
+      "heading": "Melampaui barang: kreator & hadiah komunitas",
+      "body": "Jalur pembayaran yang sama memungkinkan kreator independen menjual panduan perbaikan, pola, atau alat digital secara langsung—dan memungkinkan komunitas mendanai terjemahan, dokumentasi, atau pekerjaan lokal melalui hadiah terbuka tanpa kehilangan sebagian besar pembayaran untuk biaya platform."
+    },
+    "browserConnect": {
+      "heading": "Pembayaran satu ketukan dengan Browser Connect",
+      "body": "Membayar secara daring dengan XPI seharusnya terasa semulus mengetuk kartu—tanpa menyerahkan kunci privat Anda ke toko daring. Dengan Browser Connect, Anda dapat menyimpan nama dan alamat pengiriman di Vase atau Rapture, meninjau total pesanan persis dan kolom yang diminta dalam satu tampilan konfirmasi, lalu menyetujui pembayaran sekaligus detail pengiriman dalam satu konfirmasi. Informasi pengiriman Anda mengalir langsung ke pedagang dan tidak pernah menyentuh buku besar publik.",
+      "link": "Baca tentang Browser Connect"
+    },
+    "sustainability": {
+      "eyebrow": "Terbuka & berkelanjutan secara mandiri",
+      "heading": "Cara layanan Lotus membiayai dirinya sendiri",
+      "intro": "Keanggotaan Citizens selalu gratis. Agar hosting, alat, dan pengembangan berkelanjutan tetap independen, kami berencana menawarkan tingkatan pendukung bulanan opsional dalam USD di samping sponsor terbuka—memberi individu dan bisnis alat yang berguna sekaligus mendanai ekosistem bersama:",
+      "tiers": {
+        "individualLabel": "Pendukung individu.",
+        "individualBody": "Peringatan khusus dan ringkasan berkala untuk iklan atau pembayaran yang Anda ikuti.",
+        "powerLabel": "Pengguna mahir.",
+        "powerBody": "Pencarian tersimpan, pelacakan pembayaran yang diperluas, dan aturan notifikasi yang disesuaikan.",
+        "businessLabel": "Pendukung bisnis.",
+        "businessBody": "Penayangan iklan terjadwal, wawasan pertanyaan pembeli, dan alat untuk pedagang lokal (setiap iklan tetap mengenakan biaya pemasangan XPI yang transparan)."
+      },
+      "blockReward": "Pengembangan protokol awal didukung oleh sebagian dari imbalan blok, dengan tujuan jangka panjang menghapus alokasi tersebut secara bertahap seiring layanan komunitas dan sponsor publik menopang pekerjaan ini. Lotus sepenuhnya terbuka: siapa pun dapat membangun aplikasi, pasar, atau layanannya sendiri di jaringan dan menetapkan ketentuannya sendiri.",
+      "governance": "Sponsor publik dan pemungutan suara proposal warga masuk dalam peta jalan sehingga orang-orang yang menggunakan Lotus ikut mengarahkan apa yang dibangun berikutnya.",
+      "previewSponsorship": "Pratinjau sponsor di Citizens",
+      "previewMembership": "Pratinjau kartu keanggotaan Lotusia"
+    },
+    "cta": {
+      "heading": "Mulai lingkaran pertama di tempat Anda tinggal",
+      "body": "Buka Vase Web di testnet publik untuk mencoba pembayaran pertama Anda, atau cetak lembar gratis stiker Lotus untuk pertemuan lokal atau meja kasir toko Anda berikutnya.",
+      "getStarted": "Mulai",
+      "printStickers": "Cetak lembar stiker"
+    }
+  },
+  "historyPage": {
+    "meta": {
+      "title": "Dari Bitcoin ke Lotus",
+      "description": "Ikuti tokoh, fork, dan perebutan pendanaan di balik Lotus, dari whitepaper Bitcoin hingga GiveLotus."
+    },
+    "hero": {
+      "titleBefore": "Dari Bitcoin",
+      "titleTo": "ke",
+      "titleEmphasis": "Lotus.",
+      "lead": "Seseorang mencatat utang di atas tanah liat. Ribuan tahun kemudian, orang asing mengirim uang melintasi internet. Pertarungan tentang siapa yang berhak menulis aturan mengikuti keduanya.",
+      "navLabel": "Mulai membaca",
+      "beforeBitcoin": "Sebelum Bitcoin",
+      "jumpToLotus": "Lompat ke Lotus (2021–Hari Ini)",
+      "findChapter": "Cari bab",
+      "continueReading": "Lanjutkan membaca"
+    },
+    "chapterMenu": {
+      "summary": "Lompat ke bab",
+      "filterLabel": "Saring berdasarkan judul atau tanggal",
+      "matchOne": "1 bab cocok",
+      "matchMany": "{count} bab cocok",
+      "matchNone": "Tidak ada bab yang cocok. Coba tahun atau kata lain.",
+      "navLabel": "Bab sejarah"
+    },
+    "beforeBitcoin": {
+      "heading": "Sebelum Bitcoin",
+      "p1": "Tidak seorang pun tahu kapan atau di mana uang bermula. Kisah yang umum dimulai dengan orang-orang yang melakukan barter, lalu menciptakan uang untuk mempermudah perdagangan. Catatan paling awal yang kita miliki sudah menunjukkan orang-orang mencatat pembukuan.",
+      "p2": "Begini salah satu cara uang mungkin tumbuh dari saling membalas budi. Di desa, jika Anda membantu memperbaiki atap tetangga, Anda dapat memercayai mereka untuk membantu Anda nanti. Di kota yang penuh orang asing, Anda butuh cara untuk membawa budi baik itu bersama Anda. Catatan pembukuan, surat utang, atau koin dapat membantu membawanya."
+    },
+    "prologue": {
+      "sectionLabel": "Dari uang awal hingga Bitcoin",
+      "listLabel": "Sejarah singkat uang"
+    },
+    "transition": {
+      "takeaway": "Uang dapat membawa nilai dari pekerjaan yang sudah Anda selesaikan. Simpanan bank adalah klaim terhadap bank. Uang kertas mungkin menjanjikan koin. Klaim itu bisa gagal bahkan saat angka di rekening tetap sama. Dengan uang yang dipegang langsung oleh orang, daya beli tetap bisa turun. Bab-bab berikutnya mengikuti siapa yang dapat menerbitkan unit baru, apa yang dapat diverifikasi sendiri oleh orang, dan di mana kerugian mendarat.",
+      "heading": "Bagaimana cara mengirim uang melalui komputer?",
+      "body": "Sebagian orang menggarap privasi, sebagian lain menggarap kelangkaan atau catatan yang tidak dapat ditulis ulang diam-diam oleh siapa pun. Gagasan-gagasan mereka membantu menjelaskan apa yang disatukan Satoshi."
+    },
+    "moneyBeforeBitcoin": {
+      "heading": "Apa yang membuat sesuatu menjadi uang?",
+      "p1": "Uang memungkinkan Anda memperbaiki atap satu orang dan membeli roti dari seseorang yang belum pernah Anda temui. Itu bekerja ketika pembuat roti memperkirakan orang lain juga akan menerimanya.",
+      "p2": "Bitcoin memungkinkan pengiriman uang digital yang langka secara langsung. Lotus mengangkat dua pertanyaan yang masih tersisa dari sana. Siapa yang mendapatkan uang baru? Apa yang memberi orang alasan untuk menghasilkannya dan membelanjakannya?",
+      "readMore": "Baca lebih lanjut tentang uang dan insentif",
+      "reading": {
+        "debtTitle": "Utang dan budi baik.",
+        "debtAfterGraeber": "menantang kisah bahwa uang bermula dari barter.",
+        "debtAfterDunbar": "meneliti berapa banyak hubungan yang mampu dijaga manusia.",
+        "debtResearchersLink": "Peneliti selanjutnya mempertanyakan",
+        "debtAfterResearchers": "apakah ada satu batas tunggal.",
+        "pricesTitle": "Apa yang diberitahukan harga kepada kita.",
+        "pricesLink": "Ludwig von Mises berargumen",
+        "pricesAfter": "bahwa tanpa harga pasar untuk hal-hal seperti perkakas dan mesin, para perencana kehilangan cara untuk membandingkan biaya berbagai proyek.",
+        "creationTitle": "Siapa yang bisa membuat lebih banyak uang?",
+        "creationBeforeLink1": "Bank komersial",
+        "creationLink1": "menciptakan simpanan ketika mereka memberi pinjaman",
+        "creationLink2": "L. Randall Wray berargumen",
+        "creationAfterLink2": "bahwa pemerintah yang menerbitkan mata uangnya sendiri menghadapi batas yang berbeda. Mereka dapat menerbitkan lebih banyak uang, sementara pasokan pekerja, pangan, dan bahan bakar butuh waktu untuk tumbuh.",
+        "inflationTitle": "Apa yang membuat menunggu terasa lebih sulit?",
+        "inflationLink1": "Sebuah eksperimen",
+        "inflationBetweenLinks": "dan sebuah",
+        "inflationLink2": "studi terhadap 61 negara",
+        "inflationAfterLinks": "mengaitkan inflasi yang lebih tinggi dengan kecenderungan memilih uang lebih cepat. Apakah preferensi itu bertahan setelah inflasi turun masih menjadi pertanyaan terbuka."
+      }
+    },
+    "junction": {
+      "softwareAndLedger": "Perangkat lunak dan buku besar",
+      "codeInheritance": "Pewarisan kode",
+      "independentLedger": "Buku besar independen"
+    },
+    "chapter": {
+      "sources": "Sumber",
+      "sourcesAndRecordings": "Sumber dan rekaman",
+      "shareChapter": "Bagikan bab"
+    },
+    "bookmark": {
+      "save": "Simpan posisi saya",
+      "clear": "Hapus posisi tersimpan",
+      "saveAria": "Simpan posisi saya di {title}",
+      "clearAria": "Hapus posisi tersimpan di {title}",
+      "saved": "Posisi tersimpan di peramban ini.",
+      "cleared": "Posisi tersimpan dihapus.",
+      "error": "Peramban ini tidak dapat menyimpan posisi Anda."
+    },
+    "share": {
+      "copied": "Tautan disalin",
+      "fallback": "Salin tautan dari bilah alamat"
+    },
+    "footer": {
+      "readGameplan": "Baca Rencana Aksi Lotus"
+    }
+  },
+  "developersPage": {
+    "metaTitle": "Pengembang",
+    "metaDescription": "Bangun di atas Lotus: kontrak pintar bertipe statis dengan batas cu deterministik, MAST multi-cabang, token native, dan pengindeks Chronik tersemat.",
+    "heading": "Pengembang",
+    "sectionsAria": "Bagian pengembang",
+    "sections": {
+      "overview": "Ringkasan",
+      "spec": "Spesifikasi protokol",
+      "search": "Pencarian dokumentasi"
+    },
+    "leadBefore": "Tulis kontrak pintar native UTXO dengan pengetikan hash nominal yang ketat, status deklaratif, dan batas",
+    "leadAfter": "pada waktu kompilasi—didukung oleh pengindeks Chronik tersemat dan token native yang ditegakkan oleh konsensus.",
+    "hero": {
+      "languageRef": "Referensi Bahasa Lotus",
+      "vmSpec": "Spesifikasi Lotus VM",
+      "exchangeIntegration": "Integrasi bursa"
+    },
+    "showcase": {
+      "aria": "Contoh Lotus Language edisi 2026.2",
+      "badgeEdition": "edition \"2026.2\"",
+      "badgeNominal": "nominal BranchRoot",
+      "badgeStaticCu": "batas cu statis",
+      "preAria": "Contoh kontrak pintar Lotus (vault.lotus)",
+      "captionBefore": "Domain hash 32-byte nominal (",
+      "captionMid": ") mencegah substitusi lintas domain pada waktu kompilasi dengan",
+      "captionZeroVm": "0 instruksi VM",
+      "captionAnd": "dan",
+      "captionAfter": "overhead."
+    },
+    "quickstart": {
+      "heading": "Panduan cepat",
+      "introBefore": "Pasang Kompiler Lotus yang dipublikasikan dalam hitungan detik, periksa biaya",
+      "introAfter": "deterministik, dan kueri Chronik secara lokal.",
+      "step1": {
+        "headingBefore": "1. Pasang Kompiler Lotus",
+        "p1": "Pasang",
+        "p2": "secara global dari npm (Node.js 20+), atau jalankan langsung dengan",
+        "p3": ". Paket ini menyertakan",
+        "p4": ", CLI",
+        "p5": "(buat kerangka proyek dengan",
+        "p6": "), dan pustaka kontrak standar",
+        "p7": "bawaan. Telusuri contoh lengkap di",
+        "galleryLink": "Galeri Kontrak",
+        "p8": "atau lihat petunjuk build dari kode sumber di",
+        "downloadsLink": "Unduhan",
+        "preAria": "Pasang {'@'}givelotus/compiler dari npm"
+      },
+      "step2": {
+        "headingBefore": "2. Periksa Kontrak Standar & biaya",
+        "headingAfter": "statis",
+        "p1": "Setiap kontrak dikompilasi secara deterministik menjadi bytecode P03, root MAST, dan skema ABI bertipe dengan batas",
+        "p2": "kasus terburuk yang persis. Kloning repo untuk menjalankan rangkaian pengujian lengkap dan memeriksa pustaka kontrak",
+        "p3": "yang telah diaudit:",
+        "preAria": "Kloning, uji, dan periksa kontrak standar"
+      },
+      "step3": {
+        "heading": "3. Kueri Chronik & RPC daemon",
+        "p1": "Jalankan node testnet lokal terisolasi dari rilis Linux x86-64",
+        "p2": " (",
+        "downloadVerifyLink": "unduh & verifikasi",
+        "p3": "). Dengan jaringan dinonaktifkan, node langsung mengekspos JSON-RPC maupun API Chronik Protocol Buffers tersemat.",
+        "preAria1": "Jalankan node testnet terisolasi dengan Chronik lokal",
+        "secondTerminal": "Dari terminal kedua di folder yang diekstrak, baca status chain melalui RPC dan Chronik:",
+        "preAria2": "Baca status testnet melalui RPC dan Chronik",
+        "noteBefore": "RPC mengembalikan JSON (",
+        "noteMid": "); Chronik menyajikan Protocol Buffers. Perhatikan bahwa RPC menampilkan hash blok dalam urutan byte terbalik dibandingkan Chronik. Siap terhubung dengan peer? Ikuti",
+        "peeringLink": "langkah peering testnet"
+      }
+    },
+    "stack": {
+      "heading": "Tumpukan protokol",
+      "compiler": {
+        "title": "Kompiler Lotus & Kontrak Standar",
+        "meta": "{'@'}givelotus/compiler v0.2.0 · edisi \"2026.2\"",
+        "body": "Bahasa kontrak bertipe statis yang dikompilasi menjadi bytecode P03, pohon kebijakan MAST, dan binding ABI bertipe. Pasang lewat npm atau tarball mandiri, termasuk templat std/ yang telah diaudit dengan batas staticInvocationCu pada waktu kompilasi.",
+        "linkLabel": "Referensi bahasa"
+      },
+      "vm": {
+        "title": "Lotus VM & Penetapan Harga cu",
+        "meta": "Bytecode P03 · Model biaya P05",
+        "body": "Mesin virtual UTXO deterministik dengan jalur pengeluaran MAST 16 cabang, validitas monoton, dan loop terbatas. Setiap jalur eksekusi memiliki biaya cu kasus terburuk yang diketahui sebelum disiarkan.",
+        "linkLabel": "Spesifikasi VM"
+      },
+      "chronik": {
+        "title": "Pengindeks Chronik",
+        "meta": "Tersemat di lotusd · HTTP & WebSocket",
+        "body": "Pengindeks Protocol Buffers kelas satu yang berjalan di dalam node. Kueri blok, UTXO, saldo token native, dan aliran transaksi tanpa sinkronisasi basis data eksternal.",
+        "linkLabel": "Kueri Chronik secara lokal"
+      },
+      "walletConnect": {
+        "title": "Multi-Chain Wallet Connect",
+        "meta": "lotus-connect/1",
+        "body": "Amplop koneksi peramban terpadu yang mencakup alur penandatanganan Lotus, keluarga Bitcoin, Ethereum, dan Solana melalui saluran privat yang dimulai pengguna.",
+        "linkLabel": "Spesifikasi koneksi"
+      },
+      "sdks": {
+        "title": "SDK",
+        "meta": "Rust · TypeScript · Dart",
+        "body": "Pembuat transaksi native, codec alamat, pembantu PSBT, dan klien Chronik di seluruh layanan backend, aplikasi web, serta dompet seluler Vase.",
+        "linkLabel": "Telusuri sumber SDK"
+      }
+    },
+    "walletConnection": {
+      "heading": "Koneksi dompet multi-chain",
+      "p1Before": "Dokumen",
+      "specLink": "spesifikasi koneksi peramban",
+      "p1Mid": "mendefinisikan",
+      "p1After": ": aplikasi mendeklarasikan kapabilitas yang diminta dan jaringan target, lalu membuka saluran pesan privat setelah gestur pengguna yang eksplisit. Permintaan Lotus, keluarga Bitcoin, Ethereum, dan Solana berbagi satu amplop bertipe sambil menjaga aturan penandatanganan native tiap chain.",
+      "p2Before": "Coba pembayaran langsung dengan",
+      "vaseWeb": "Vase Web",
+      "onPublicTestnet": "di testnet publik Lotus",
+      "p2Or": ", atau",
+      "receiptLink": "periksa tanda terima transaksi Vase tercatat"
+    },
+    "tools": {
+      "heading": "Sumber kompiler, pengindeks & SDK",
+      "introBefore": "Sematkan direktori sumber ini untuk build lokal dan pengujian integrasi. Metadata yang dapat dibaca mesin dipublikasikan di",
+      "directoryLink": "direktori perkakas (JSON)",
+      "sourceAt": "sumber {'@'} {rev}",
+      "items": {
+        "lotusCompiler": "Mengompilasi kontrak Lotus Language (edisi 2026.2) dan kebijakan token menjadi bytecode Lotus VM P03, pohon kebijakan MAST, serta binding ABI bertipe dengan batas cu statis. Bangun dan uji dari tools/lotus-compiler.",
+        "chronik": "Pengindeks Protocol Buffers dalam node yang menyajikan kueri blok, transaksi, UTXO, dan aset native secara waktu nyata melalui HTTP dan WebSocket.",
+        "rust": "Primitif transaksi inti, perkakas skrip, dan crate klien Chronik di bitcoinsuite dengan uji kesesuaian blok tercatat.",
+        "typescript": "Nakamoto SDK untuk dompet peramban, konstruksi transaksi, dan verifikasi tanda terima Chronik.",
+        "dart": "SDK dompet lintas platform yang menggerakkan Vase di target web, desktop, dan seluler."
+      }
+    },
+    "specs": {
+      "heading": "Spesifikasi protokol",
+      "chapters": {
+        "consensus": "Aturan konsensus",
+        "developmentProfile": "Profil jaringan pengembangan",
+        "lotusVm": "Spesifikasi Lotus VM",
+        "lotusLanguage": "Bahasa dan kompiler Lotus",
+        "vmSemantics": "Semantik dan opcode VM",
+        "scriptAbi": "ABI skrip dan dompet",
+        "addresses": "Alamat",
+        "psbt": "Format penandatanganan transaksi",
+        "browserConnect": "Koneksi dompet multi-chain",
+        "messageSigning": "Tandatangani pesan",
+        "decisions": "Keputusan protokol"
+      },
+      "conformanceLabel": "Aset kesesuaian:",
+      "addressVectors": "vektor uji alamat",
+      "opcodeIndex": "indeks opcode Lotus VM",
+      "vectorDirectory": "direktori vektor kesesuaian (JSON)"
+    },
+    "review": {
+      "heading": "Profil jaringan privat",
+      "p1": "Gunakan",
+      "registryLink": "registri jaringan yang dihasilkan",
+      "p2": "dan",
+      "vectorsLink": "vektor uji identitas jaringan",
+      "p3": "untuk memverifikasi jaringan mana yang dibaca dompet atau explorer Anda. Setiap instans regtest privat membawa titik pemeriksaan blok-satu miliknya sendiri."
+    },
+    "explore": {
+      "heading": "Jelajahi & unduh",
+      "p1": "Periksa transaksi di",
+      "explorerLink": "Lotus Explorer",
+      "p2": ", tinjau persyaratan pencatatan di",
+      "exchangesLink": "Integrasi bursa",
+      "p3": ", atau ambil biner di",
+      "downloadsLink": "Unduhan",
+      "sourceRev": "Referensi protokol melacak revisi sumber"
+    }
+  },
+  "exchangesPage": {
+    "metaTitle": "Integrasi bursa Lotus",
+    "metaDescription": "Integrasikan setoran, penarikan, pengindeksan Chronik, dan pin jaringan Lotus (XPI) untuk bursa dan kustodian.",
+    "backToDevelopers": "Pengembang",
+    "heading": "Integrasi bursa Lotus",
+    "leadBefore": "Semua yang dibutuhkan tim rekayasa bursa atau kustodi untuk meninjau dan memenuhi syarat setoran, penarikan, dan rekonsiliasi Lotus (XPI)—menggunakan",
+    "leadAfter": "node dan pengindeks Chronik tersemat yang sama.",
+    "parameters": {
+      "heading": "Parameter jaringan & pin integrasi",
+      "introBefore": "Uji kelayakan integrasi Anda terhadap testnet Lotus terlebih dahulu (XPI uji tidak memiliki nilai tunai), lalu sematkan rilis mainnet yang disetujui, hash genesis, titik pemeriksaan blok-satu, dan",
+      "introAfter": "penandatanganan sebelum membuka pasar produksi.",
+      "colParam": "Parameter",
+      "colSpec": "Spesifikasi",
+      "colRequirement": "Persyaratan operasional",
+      "pins": {
+        "addressPrefix": {
+          "param": "Awalan alamat (testnet)",
+          "note": "Validasikan terhadap jaringan yang disematkan sebelum menetapkan alamat setoran."
+        },
+        "baseUnit": {
+          "param": "Satuan akuntansi dasar",
+          "value": "1 XPI = 1.000.000 atom",
+          "note": "Simpan dan rekonsiliasi semua saldo dalam bilangan bulat atom yang persis."
+        },
+        "assetSeparation": {
+          "param": "Pemisahan aset native",
+          "value": "TokenId yang ditegakkan konsensus",
+          "note": "Output token native membawa TokenId yang berbeda dan tidak pernah tercampur ke dalam saldo XPI."
+        },
+        "indexerApi": {
+          "param": "API Pengindeks",
+          "value": "Chronik HTTP & WebSocket (Protobuf)",
+          "note": "Berjalan tersemat di dalam lotusd; alirkan setoran dan kueri UTXO terkonfirmasi secara langsung."
+        },
+        "feeModel": {
+          "param": "Model biaya",
+          "value": "cu deterministik P05 + byte wire",
+          "note": "Hitung biaya eksekusi kasus terburuk secara statis sebelum menandatangani penarikan."
+        },
+        "legacyIsolation": {
+          "param": "Isolasi chain legacy",
+          "value": "Terpisah dari Lotus Legacy",
+          "note": "Jaga agar kunci, buku alamat, node, dan buku besar tetap terisolasi secara ketat dari Lotus Legacy."
+        }
+      }
+    },
+    "flow": {
+      "heading": "Alur integrasi",
+      "step1": {
+        "title": "Sematkan node & Chronik saat startup",
+        "p1": "Jalankan satu rilis",
+        "p2": "yang telah ditinjau bersama pengindeks Chronik tersematnya. Pada setiap start atau restart, pastikan blok genesis, titik pemeriksaan blok-satu, penandatanganan",
+        "p3": ", awalan alamat, dan pemilih jaringan RPC. Jeda setoran dan penarikan secara otomatis jika ada pin yang menyimpang."
+      },
+      "step2": {
+        "title": "Pantau setoran melalui Chronik",
+        "p1": "Berlangganan skrip setoran pelanggan melalui Chronik WebSocket atau lakukan polling blok terkonfirmasi melalui HTTP. Beri kunci setiap pengkreditan dengan",
+        "p2": "sehingga setiap output XPI dikreditkan tepat satu kali dalam bilangan bulat atom. Abaikan atau pisahkan output yang membawa",
+        "p3": "native."
+      },
+      "step3": {
+        "title": "Verifikasi finalitas melalui RPC daemon",
+        "p1": "Catat hash blok dan tinggi blok yang mengonfirmasi untuk setiap setoran. Periksa silang peristiwa Chronik terhadap RPC",
+        "p2": "sebelum mengkreditkan akun, terapkan ambang konfirmasi Anda, dan rekonsiliasi secara otomatis saat terjadi reorganisasi atau keterlambatan pengindeks."
+      },
+      "step4": {
+        "title": "Bangun, tandatangani & rekonsiliasi penarikan",
+        "p1": "Susun transaksi sesuai aturan konsensus dan tanda tangan Lotus, dengan memvalidasi tujuan, jumlah, kembalian, dan anggaran biaya",
+        "p2": "P05 sebelum menandatangani. Simpan ID permintaan internal bersama",
+        "p3": "yang dihasilkan agar percobaan ulang tidak pernah membelanjakan ganda, lalu verifikasi penyertaan akhir secara independen melalui RPC dan Chronik."
+      }
+    },
+    "callout": {
+      "heading": "Verifikasi lokal cepat",
+      "downloadLink": "Unduh dan verifikasi node testnet Linux",
+      "then": ", lalu",
+      "rpcLink": "jalankan pembacaan RPC dan Chronik lokal",
+      "after": ". Ikuti urutan byte hash yang didokumentasikan untuk rilis yang Anda sematkan (hash heksadesimal RPC dibalik terhadap Chronik Protocol Buffers).",
+      "addressVectors": "Vektor uji alamat",
+      "signingFormat": "Format penandatanganan transaksi",
+      "protocolDocs": "Dokumentasi protokol"
+    },
+    "readiness": {
+      "heading": "Daftar periksa kelayakan pra-peluncuran",
+      "item1Before": "Jaga dompet, node, dan tabel akuntansi Lotus dan",
+      "item1Link": "Lotus Legacy",
+      "item1After": "tetap terpisah secara ketat.",
+      "item2": "Jalankan uji setoran dan penarikan ujung ke ujung, lalu ulangi di tengah restart penuh node dan Chronik.",
+      "item3": "Simulasikan peristiwa Chronik duplikat dan reorganisasi chain untuk memverifikasi pengkreditan idempoten dan rollback.",
+      "item4": "Pastikan buku panduan operasi Anda dapat menghentikan pengkreditan/penarikan dan merekonsiliasi saldo dari status chain."
+    }
+  },
+  "explorerPage": {
+    "metaTitle": "Lotus explorer",
+    "metaDescription": "Periksa transaksi Lotus, jalur pengeluaran MAST, konservasi aset native, anggaran cu statis, dan finalitas Snowstorm melalui Chronik.",
+    "backToDevelopers": "Pengembang",
+    "heading": "Lotus explorer",
+    "leadBefore": "Setiap transaksi Lotus mendeskripsikan dirinya sendiri: input mengungkap jalur pengeluaran MAST yang dipilih, output memisahkan aset native dari XPI, dan biaya eksekusi dibatasi secara statis dalam",
+    "leadAfter": "—semuanya diindeks langsung oleh Chronik di dalam node.",
+    "actions": {
+      "openPublic": "Buka Lotus Explorer (explorer.lotus.net) ↗",
+      "runLocally": "Jalankan secara lokal terhadap Chronik",
+      "openGcpRegtest": "Buka explorer regtest GCP",
+      "openLocalRegtest": "Buka explorer regtest lokal"
+    },
+    "preview": {
+      "aria": "Rincian transaksi Lotus beranotasi",
+      "eyebrow": "Pratinjau transaksi beranotasi",
+      "badgeFinal": "Difinalisasi Snowstorm",
+      "badgeBlock": "Blok #{height}",
+      "inputsHeading": "Input ({count})",
+      "utxoSpendTag": "Pengeluaran UTXO",
+      "mastPathLabel": "Jalur MAST:",
+      "mastPathDetail": "(1 dari 2 cabang diungkap; cabang pemulihan tetap di-hash)",
+      "outputsHeading": "Output ({count})",
+      "output0Tag": "Output #0 · Pembayaran",
+      "output0Detail": "Aset native: tidak ada · Root status: tidak ada",
+      "output1Tag": "Output #1 · Kembalian",
+      "output1Detail": "Melanjutkan cabang brankas · Belum dibelanjakan",
+      "conservationLabel": "Konservasi aset native",
+      "conservationValue": "Terverifikasi (Σ masuk = Σ keluar + 287 atom biaya)",
+      "budgetLabel": "Anggaran eksekusi & wire",
+      "budgetValue": "410 cu · 287 byte",
+      "settlementLabel": "Penyelesaian",
+      "settlementValue": "Pra-konsensus Snowstorm + blok PoW"
+    },
+    "walkthrough": {
+      "prompt": "Ingin panduan lengkap catatan pembayaran langsung?",
+      "link": "Lihat cara Explorer mencatat pembayaran uji Vase"
+    },
+    "exposes": {
+      "heading": "Apa yang diungkap setiap transaksi",
+      "inputsTerm": "Input & jalur MAST",
+      "inputsDesc": "Setiap pengeluaran tertaut ke UTXO induknya dan mengidentifikasi jalur pengeluaran MAST persis yang dieksekusi—menjaga cabang yang tidak dieksekusi tetap privat sambil membedakan pengeluaran, imbalan coinbase, dan pencetakan aset native.",
+      "outputsTerm": "Output & aset",
+      "outputsDescBefore": "Periksa nilai XPI, cabang pengeluaran, kuantitas",
+      "outputsDescAfter": "native, serta komitmen status deklaratif, dengan tautan ke depan setelah output dibelanjakan.",
+      "witnessesTermBefore": "Witness publik &",
+      "witnessesDescBefore": "Tinjau data witness yang memenuhi setiap cabang bersama penggunaan unit komputasi (",
+      "witnessesDescAfter": ") deterministik dan status finalitas blok."
+    },
+    "runLocally": {
+      "heading": "Jalankan Explorer secara lokal terhadap Chronik",
+      "p1Before": "Arahkan frontend explorer ke node",
+      "p1Mid": "mana saja yang berjalan dengan indeks skema 3 Chronik tersemat yang diaktifkan (",
+      "startNodeLink": "jalankan node Chronik lokal",
+      "preAria": "Jalankan Lotus Explorer secara lokal terhadap Chronik",
+      "p2Before": "Jelajahi testnet publik langsung sekarang juga di",
+      "p2Or": ", atau",
+      "sourceLink": "telusuri sumber Explorer dan kontrak API Chronik"
+    }
+  },
+  "legacyPage": {
+    "metaTitle": "Lotus Legacy",
+    "metaDescription": "Rilis perangkat lunak arsip, checksum, dan spesifikasi protokol untuk Lotus Legacy (Lotus v1).",
+    "banner": {
+      "aria": "Pemberitahuan arsip",
+      "strong": "Dokumentasi arsip:",
+      "text": "Anda sedang melihat arsip Lotus Legacy (v1). Membangun sesuatu yang baru? Buka",
+      "or": "atau"
+    },
+    "heading": "Lotus Legacy",
+    "lead": "Perangkat lunak node arsip, checksum, dan spesifikasi protokol untuk Lotus Legacy (Lotus v1).",
+    "releases": {
+      "heading": "Rilis node · v11.6.1",
+      "intro": "Diterbitkan oleh Give Lotus pada 14 Oktober 2026 untuk operator node Lotus Legacy. Verifikasi checksum SHA-256 terhadap daftar penerbit sebelum menjalankan biner.",
+      "macosLink": "Lotus Legacy v11.6.1 · macOS untuk Apple silicon (.tar.gz)",
+      "linuxLink": "Lotus Legacy v11.6.1 · Linux untuk x86-64 (.tar.gz)",
+      "releaseNotesLink": "Lotus Legacy v11.6.1 · catatan rilis dan arsip sumber",
+      "checksumsLink": "Checksum SHA-256",
+      "verifyHeading": "Verifikasi unduhan",
+      "verifyBefore": "Bandingkan checksum arsip yang Anda unduh dengan entri yang cocok di",
+      "verifyAfter": ". Di macOS, jalankan dari direktori unduhan:"
+    },
+    "specs": {
+      "heading": "Spesifikasi protokol (Lotus v1)",
+      "addresses": "Lotus v1 · Alamat",
+      "blockheader": "Lotus v1 · Header blok",
+      "txid": "Lotus v1 · Pengidentifikasi transaksi",
+      "subsidy": "Lotus v1 · Subsidi blok",
+      "browseAll": "Telusuri semua spesifikasi Lotus v1 pada revisi {rev}",
+      "sdkLink": "Panduan cepat SDK Dart dan Rust Lotus Legacy"
+    },
+    "marketNote": {
+      "heading": "Catatan status bursa",
+      "body": "Exbitron sebelumnya mencantumkan Lotus Legacy XPI dan mengumumkan penutupannya. Belum ada bursa pengganti yang terverifikasi untuk membeli, menarik, atau menjual Lotus Legacy XPI."
+    }
+  },
+  "legacySdkPage": {
+    "metaTitle": "Panduan cepat SDK Legacy",
+    "metaDescription": "Panduan cepat SDK Dart dan Rust arsip untuk Lotus Legacy (Lotus v1).",
+    "banner": {
+      "aria": "Pemberitahuan arsip",
+      "strong": "Dokumentasi arsip:",
+      "text": "Anda sedang melihat arsip Lotus Legacy (v1). Membangun sesuatu yang baru? Buka",
+      "or": "atau"
+    },
+    "backToLegacy": "Lotus Legacy",
+    "heading": "Panduan cepat SDK Legacy",
+    "intro": "Verifikasi alamat atau blok Lotus Legacy yang tercatat sebelum menghubungkan dompet ke node. Contoh-contoh ini berjalan terhadap SDK Lotus v1 pada revisi publik yang disematkan.",
+    "getSourceHeading": "Dapatkan kode sumber",
+    "dart": {
+      "heading": "Panduan cepat SDK Dart",
+      "body": "Dengan Dart 3.11 atau lebih baru terpasang, jalankan dari akar repositori. Pengujian mengkodekan alamat Lotus Legacy dan memastikan pendekodean memulihkan jaringan, tipe, dan payload yang sama.",
+      "link": "Contoh penandatanganan, alamat, dan Chronik Dart"
+    },
+    "rust": {
+      "heading": "Panduan cepat SDK Rust",
+      "body": "Dari akar repositori, jalankan pengujian fixture mainnet untuk memverifikasi blok dan transaksi Lotus Legacy yang tercatat secara luring. Workspace menyematkan Rust 1.93.0; periksa README SDK untuk prasyarat build native.",
+      "link": "Prasyarat Rust dan referensi SDK"
+    }
+  },
+  "citizenProfilePage": {
+    "metaTitleNamed": "{name} · Citizen Lotusia",
+    "metaTitleDefault": "Profil Citizen Lotusia · Lotus",
+    "testXpiUnit": "XPI uji",
+    "loading": "Memuat profil Citizen…",
+    "notFoundTitle": "Profil Citizen tidak ditemukan",
+    "notFoundBody": "Handle ini tidak ada atau belum memublikasikan halaman tautan Citizen publik.",
+    "notFoundCta": "Buka Lotusia Citizens",
+    "badgesAria": "Lencana Citizen dan perangko yang diperoleh",
+    "acceptsXpi": "Menerima Lotus (XPI)",
+    "saveContact": "Simpan Kontak (.vcf)",
+    "payAria": "Bayar dengan Lotus",
+    "payTitle": "Bayar atau terhubung di Lotus",
+    "quickTipAria": "Jumlah tip cepat dalam {unit}",
+    "tipCustom": "Kustom",
+    "customAmountLabel": "Jumlah ({unit})",
+    "customAmountPlaceholder": "mis. 250",
+    "customAmountError": "Masukkan jumlah positif dengan maksimal 6 angka desimal.",
+    "openInVaseAmount": "Buka di Vase ({amount} {unit}) ↗",
+    "openInVase": "Buka di Vase ↗",
+    "payWithWallet": "Bayar dengan aplikasi dompet",
+    "addressCopied": "Alamat disalin",
+    "copyAddress": "Salin alamat XPI",
+    "hidePayQr": "Sembunyikan QR bayar",
+    "showPayQr": "Tampilkan QR bayar",
+    "payQrAmountAria": "Kode QR pembayaran Vase untuk {amount} {unit}",
+    "payQrAddressAria": "Kode QR alamat pembayaran Lotus",
+    "payQrAmountNote": "Pembayaran Vase Web · {amount} {unit}",
+    "payQrScanNote": "Pindai untuk membayar ({unit})",
+    "linksAria": "Tautan Citizen",
+    "footerPrompt": "Ingin kartu & halaman tautan Citizen Lotusia milik Anda sendiri?",
+    "footerCta": "Klaim gratis milik Anda →"
+  },
+  "citizenCard": {
+    "defaultStandardTagline": "Kita yang menentukan apa yang berharga.",
+    "defaultHandoutTagline": "Uang tunai digital peer-to-peer",
+    "kingdomOfLotus": "Kerajaan Lotus",
+    "specimenBadge": "{edition} · Spesimen",
+    "defaultDisplayName": "Citizen Lotusia",
+    "motto": "Kita yang menentukan apa yang berharga.",
+    "frontAria": "Kartu Citizen Lotusia, edisi {edition}. {material}",
+    "backAria": "Sisi belakang kartu Citizen Lotusia",
+    "handoutHeadline": "Pindai untuk terhubung atau mencoba Lotus",
+    "acceptsXpi": "Menerima XPI",
+    "backEyebrow": "Kerajaan Lotus · Edisi {edition}",
+    "statusLabel": "Status",
+    "statusEndorsed": "Citizen · {endorsement}",
+    "cohortLabel": "Angkatan",
+    "canvasStatusEndorsed": "STATUS: CITIZEN · {endorsement}",
+    "canvasStatusCitizen": "STATUS: CITIZEN LOTUSIA",
+    "canvasCohort": "ANGKATAN {year}",
+    "qrScanTitle": "Pindai: {target}",
+    "qrAria": "Kode QR yang tertaut ke {label}",
+    "showFront": "Tampilkan sisi depan",
+    "flipCard": "Balik kartu",
+    "saving": "Menyimpan…",
+    "downloadPng": "Unduh PNG",
+    "exporting": "Mengekspor…",
+    "mooPrintPack": "Paket Cetak MOO 300-DPI",
+    "mooTitle": "Mengunduh PNG Depan & Belakang full-bleed 300-DPI berukuran Kartu Bisnis AS MOO"
+  },
+  "citizenTiers": {
+    "eyebrow": "Lotusia Citizens · Edisi Kartu",
+    "heading": "Semua orang di Lotusia adalah Citizen",
+    "leadBefore": "Keanggotaan gratis—kartu Citizen, penambangan peramban, dan grup lokal Anda tidak pernah memerlukan pembayaran, dan setiap Citizen memiliki suara yang sama. Dukungan bulanan opsional di Patreon mendanai pengembangan sumber terbuka (",
+    "leadAfter": ", Vase, Explorer, dan kompiler), mencakup catatan pengembangan rekayasa (bukan alpha pasar lebih awal), serta membuka edisi berukir khusus dari kartu ID Citizen Anda.",
+    "tabsAria": "Tingkatan kartu Citizen",
+    "editionHeading": "Edisi {edition}",
+    "yourTier": "Tingkatan Anda",
+    "privacyNote": "Tingkatan berbayar dapat menggunakan edisi apa pun yang telah dibuka atau menyembunyikan status dukungan sepenuhnya agar kartu Anda terlihat identik dengan kartu Citizen lainnya.",
+    "joinPatreon": "Gabung {tier} di Patreon ({price}) ↗",
+    "freeNote": "Termasuk gratis di setiap akun Citizens.",
+    "tiers": {
+      "citizen": {
+        "name": "Citizen",
+        "priceLabel": "Gratis",
+        "edition": "Plum Linen",
+        "sealLabel": "Segel Kewargaan · Citizen",
+        "altMaterial": "Kartu linen ungu plum tua dengan roset guilloché emas-krem dan segel teratai timbul",
+        "summary": "Keanggotaan penuh, suara setara, penambangan peramban, grup lokal, dan kartu Citizen berukir klasik.",
+        "perk1": "Kartu ID Citizen berukir Plum Linen klasik + berkas cetak MOO 300-DPI",
+        "perk2": "Pool penambangan peramban & grup komunitas lokal",
+        "perk3": "Suara setara — aturan protokol & penambangan yang identik untuk semua"
+      },
+      "supporter": {
+        "name": "Supporter",
+        "priceLabel": "$5 / bln",
+        "edition": "Brushed Pewter",
+        "sealLabel": "Pewter Press · Pendukung Pengembangan",
+        "altMaterial": "Kartu metalik pewter kuas dengan guilloché gelombang perak saling mengunci dan lambang teratai tempaan perak",
+        "summary": "Dukung pengembangan independen Lotus dengan catatan pengembangan rekayasa, sinkronisasi peran Discord, dan edisi Brushed Pewter.",
+        "perk1": "Kartu ID Citizen metalik Brushed Pewter + berkas cetak MOO 300-DPI",
+        "perk2": "Catatan pengembangan rekayasa Patron & retrospektif pengembang",
+        "perk3": "Sinkronisasi peran Discord opsional & edisi Plum Linen sudah termasuk"
+      },
+      "steward": {
+        "name": "Steward",
+        "priceLabel": "$15 / bln",
+        "edition": "Burnished Bronze",
+        "sealLabel": "Copperplate Mint · Penjaga Bersama",
+        "altMaterial": "Kartu perunggu mengilap hangat dengan guilloché bubut cincin ganda dan medali teratai pelat tembaga",
+        "summary": "Topang pekerjaan protokol inti di lotusd, Vase, dan Explorer—termasuk paket 50 kartu dua sisi mengilap yang dibiayai Lotus setiap 6 bulan.",
+        "perk1": "Edisi kartu ID Citizen pelat tembaga Burnished Bronze",
+        "perk2": "50 kartu fisik dua sisi mengilap dikirim gratis setiap 6 bulan (atau cetak sendiri di MOO kapan saja)",
+        "perk3": "Semua manfaat Supporter, ditambah semua edisi kartu di bawahnya"
+      },
+      "patron": {
+        "name": "Patron",
+        "priceLabel": "$50 / bln",
+        "edition": "Imperial Amethyst & Gold",
+        "sealLabel": "Gold Leaf · Patron Protokol",
+        "altMaterial": "Kartu beludru ametis imperial dengan filigri foil emas sampanye dan segel teratai sinar mentari bercahaya",
+        "summary": "Danai tonggak besar sumber terbuka—termasuk paket 100 kartu dua sisi mengilap yang dibiayai Lotus setiap 3 bulan.",
+        "perk1": "Edisi kartu ID Citizen foil Imperial Amethyst & Gold",
+        "perk2": "100 kartu fisik dua sisi mengilap dikirim gratis setiap 3 bulan (atau cetak sendiri di MOO kapan saja)",
+        "perk3": "Pencantuman nama atau handle opsional dalam ucapan terima kasih rilis"
+      },
+      "benefactor": {
+        "name": "Benefactor",
+        "priceLabel": "$100 / bln",
+        "edition": "Obsidian Mint",
+        "sealLabel": "Obsidian Mint · Kinegram Holografik",
+        "altMaterial": "Kartu titanium obsidian matte dengan strip pengaman kinegram holografik warna-warni dan kilau foil prismatik",
+        "summary": "Dukungan unggulan sumber terbuka—termasuk paket 100 kartu dua sisi mengilap yang dibiayai Lotus setiap 2 bulan.",
+        "perk1": "Edisi kartu Obsidian Mint dengan strip kinegram holografik",
+        "perk2": "100 kartu fisik dua sisi mengilap dikirim gratis setiap 2 bulan (atau cetak sendiri di MOO kapan saja)",
+        "perk3": "Urutan prioritas dalam ucapan terima kasih rilis opsional"
+      }
+    }
+  },
+  "citizenProfileEditor": {
+    "heading": "QR kartu Citizen & halaman tautan publik",
+    "introBefore": "Klaim halaman ",
+    "introAfter": " opsional sehingga memindai kode QR di bagian belakang kartu Anda memungkinkan orang membayar Anda dalam XPI, membuka Vase, dan mengunjungi tautan Anda. Bersifat privat sampai Anda memublikasikannya.",
+    "handleLabel": "Handle (3–24 karakter)",
+    "handlePlaceholder": "mis. shammah",
+    "displayNameLabel": "Nama tampilan di kartu",
+    "displayNamePlaceholder": "Citizen Lotusia",
+    "cityLabel": "Kota atau cabang lokal",
+    "cityPlaceholder": "mis. Cabang Austin",
+    "avatarLegend": "Avatar kartu",
+    "avatarSourceAria": "Sumber avatar",
+    "avatarSeal": "Segel Lotus",
+    "avatarGravatar": "Gravatar (pilihan)",
+    "avatarUpload": "Unggah Kustom",
+    "avatarGravatarHint": "Khusus pilihan sukarela: memuat gambar Gravatar untuk email akun Anda saat disimpan, dan kembali ke Segel Lotus jika tidak tersedia.",
+    "avatarChooseFile": "Pilih gambar (PNG, JPEG, atau WebP)",
+    "avatarUploadHint": "Dipotong persegi dari tengah dan dikompresi otomatis agar muat dalam 64 KB.",
+    "backLegend": "Bagian belakang kartu",
+    "backLayoutAria": "Tata letak bagian belakang kartu",
+    "backStandard": "Citizen Standar",
+    "backHandout": "Kartu Sebaran",
+    "backHandoutHint": "QR kontras tinggi berukuran ekstra besar dan judul tebal untuk kedai kopi, pertemuan, dan papan pengumuman.",
+    "backStandardHint": "Sisi belakang Citizen klasik dengan slogan, status, angkatan, dan QR yang dapat dipindai.",
+    "taglineLabel": "Slogan kartu (opsional, tampil di belakang)",
+    "taglineHandoutPlaceholder": "Uang tunai digital peer-to-peer",
+    "taglineStandardPlaceholder": "Kita yang menentukan apa yang berharga.",
+    "bioLabel": "Bio singkat (opsional)",
+    "bioPlaceholder": "Apa yang Anda bangun, jual, atau pedulikan di Lotusia",
+    "linksLegend": "Tautan Anda (hingga 8, hanya https://)",
+    "linkLabelPlaceholder": "Label (mis. Rapture, Situs Web, X)",
+    "linkUrlPlaceholder": "https://...",
+    "removeLinkAria": "Hapus tautan",
+    "addLink": "+ Tambah tautan",
+    "acceptsXpiLabel": "Menerima Lotus (XPI) — menambahkan lencana “Menerima XPI” di bagian belakang kartu dan halaman publik Anda",
+    "showStampsLabel": "Tampilkan perangko yang diperoleh di kartu dan profil publik saya (pilihan)",
+    "publishPrefix": "Publikasikan halaman tautan Citizen saya di ",
+    "showReceiveAddressLabel": "Tampilkan alamat penerima Lotus tertaut saya (tombol Bayar dengan XPI & Buka di Vase)",
+    "saving": "Menyimpan…",
+    "saveButton": "Simpan halaman tautan",
+    "openPublicPage": "Buka halaman publik saya ↗",
+    "status": {
+      "savedPublic": "Tersimpan! Memindai QR kartu Anda sekarang membuka {url}",
+      "savedPrivate": "Profil Citizen tersimpan."
+    },
+    "errors": {
+      "decodeImage": "Tidak dapat mendekode gambar",
+      "imageTooLarge": "Gambar terlalu besar bahkan setelah kompresi. Coba gambar yang lebih sederhana.",
+      "invalidImageType": "Pilih gambar PNG, JPEG, atau WebP.",
+      "processImage": "Tidak dapat memproses gambar.",
+      "saveFailed": "Tidak dapat menyimpan profil tautan Citizen Anda."
+    }
+  },
+  "citizenCardOrder": {
+    "heading": "Dapatkan kartu dua sisi mengilap untuk dibagikan atau ditinggalkan di berbagai tempat",
+    "lead": "Tinggalkan kartu Citizen Lotusia Anda di kedai kopi, pertemuan, atau papan pengumuman. Memindai kode QR di bagian belakang akan membuka halaman tautan Citizen Anda sehingga siapa pun dapat membayar Anda dalam XPI, membuka Vase, atau mengklaim kartu mereka sendiri.",
+    "option1Title": "Opsi 1 · Cetak sendiri kapan saja (MOO atau percetakan lokal)",
+    "option1BeforeStrong": "Klik ",
+    "option1Strong": "Paket Cetak MOO 300-DPI",
+    "option1BetweenStrongAndCode": " di bawah kartu Anda di atas untuk mengunduh PNG depan & belakang full-bleed (",
+    "option1BetweenCodeAndLink": ", spesifikasi Kartu Bisnis AS), lalu unggah ke ",
+    "option1AfterLink": " (Original Glossy, Super, atau Gold Foil) atau percetakan mana saja. Tersedia untuk setiap Citizen—gratis maupun berbayar.",
+    "option2Title": "Opsi 2 · Paket kartu mengilap yang dibiayai Lotus (jatah tingkatan)",
+    "option2Intro": "Agar biaya tetap berkelanjutan dan mencegah penyalahgunaan, Lotus mensponsori paket dua sisi mengilap sesuai jadwal pemesanan ulang per tingkatan:",
+    "option2StewardLabel": "Steward ($15/bln)",
+    "option2StewardSchedule": "mendapatkan 50 kartu setiap 6 bulan;",
+    "option2PatronLabel": "Patron ($50/bln)",
+    "option2PatronSchedule": "mendapatkan 100 kartu setiap 3 bulan;",
+    "option2BenefactorLabel": "Benefactor ($100/bln)",
+    "option2BenefactorSchedule": "mendapatkan 100 kartu setiap 2 bulan.",
+    "queuedMessage": "Masuk antrean! Paket {count} kartu dua sisi mengilap yang dibiayai Lotus untuk Anda telah dijadwalkan untuk dicetak.",
+    "orderError": "Tidak dapat memasukkan pesanan paket kartu Anda ke antrean.",
+    "cooldownBeforeDate": "Anda telah menggunakan jatah {count} kartu saat ini. Pemesanan ulang yang dibiayai Lotus berikutnya dibuka pada ",
+    "cooldownAfterDate": " (Anda masih dapat mengunduh berkas MOO 300-DPI kapan saja).",
+    "readyBeforeStrong": "Memenuhi syarat sekarang: ",
+    "readyStrong": "{count} kartu dua sisi mengilap",
+    "readyAfterStrong": " (edisi {edition} · 1 paket per {days} hari).",
+    "recipientName": "Nama penerima",
+    "addressLine1": "Alamat jalan",
+    "addressLine2": "Apartemen / unit (opsional)",
+    "city": "Kota",
+    "region": "Provinsi / wilayah",
+    "postalCode": "Kode pos",
+    "country": "Negara (ISO 2 huruf)",
+    "countryPlaceholder": "ID",
+    "submitting": "Mengantrekan pesanan…",
+    "submitButton": "Minta paket {count} kartu gratis saya",
+    "historyCards": "{count} kartu ({edition})",
+    "ineligibleBefore": "Hubungkan tingkatan Patreon ",
+    "ineligibleSteward": "Steward",
+    "ineligiblePatron": "Patron",
+    "ineligibleOr": ", atau ",
+    "ineligibleBenefactor": "Benefactor",
+    "ineligibleAfter": " yang aktif di atas untuk membuka paket fisik yang dibiayai Lotus, atau gunakan berkas cetak sendiri MOO 300-DPI kapan saja."
   }
 }

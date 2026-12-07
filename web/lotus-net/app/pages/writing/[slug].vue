@@ -1,4 +1,5 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
 import essays from '../../data/writings.generated.json'
 
 definePageMeta({
@@ -6,14 +7,15 @@ definePageMeta({
   validate: route => essays.some(essay => essay.slug === route.params.slug),
 })
 
+const { t } = useI18n({ useScope: 'global' })
 const route = useRoute()
 const essay = essays.find(item => item.slug === route.params.slug)
-if (!essay) throw createError({ statusCode: 404, statusMessage: 'Essay not found' })
+if (!essay) throw createError({ statusCode: 404, statusMessage: t('writingPage.article.notFound') })
 
 useHead({
-  title: essay.title,
+  title: () => essay.title || t('writingPage.metaTitle'),
   meta: [
-    { name: 'description', content: essay.summary },
+    { name: 'description', content: () => essay.summary || t('writingPage.metaDescription') },
     { name: 'author', content: essay.author },
     { property: 'og:type', content: 'article' },
     { property: 'article:published_time', content: essay.published },
@@ -23,14 +25,14 @@ useHead({
 
 <template>
   <main id="content" tabindex="-1" class="article essay">
-    <NuxtLink to="/writing/">All writing</NuxtLink>
+    <NuxtLink to="/writing/">{{ t('writingPage.article.allWriting') }}</NuxtLink>
     <article>
       <h1>{{ essay.title }}</h1>
       <p class="byline">{{ essay.author }} · <time :datetime="essay.published">{{ essay.publishedLabel }}</time></p>
       <p v-if="essay.archiveNote" class="archive-note">{{ essay.archiveNote }}</p>
       <div class="essay-body" v-html="essay.html" />
       <footer v-if="essay.original" class="essay-source">
-        <a :href="essay.original">{{ essay.sourceLabel }}</a>
+        <a :href="essay.original">{{ essay.sourceLabel || t('writingPage.article.originalSource') }}</a>
       </footer>
     </article>
   </main>

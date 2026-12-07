@@ -1,59 +1,60 @@
 <script setup>
+import { useI18n } from "vue-i18n"
 import { merch } from '~/data/merch.js'
 
+const { t } = useI18n({ useScope: "global" })
+
 useHead({
-  title: 'Lotus Merch — Coming Soon',
+  title: () => t("shopPage.metaTitle"),
   link: [{ rel: 'canonical', href: 'https://lotus.net/shop/' }],
   meta: [{
     name: 'description',
-    content: 'Apparel and goods from the Lotus community. Preview the upcoming collection—accepting XPI and card when the store opens.',
+    content: () => t("shopPage.metaDescription"),
   }],
 })
 useSeoMeta({
-  ogTitle: 'Lotus Merch — Coming Soon',
-  ogDescription: 'Apparel and goods from the Lotus community. Preview the upcoming collection—accepting XPI and card when the store opens.',
+  ogTitle: () => t("shopPage.metaTitle"),
+  ogDescription: () => t("shopPage.metaDescription"),
   ogUrl: 'https://lotus.net/shop/',
-  twitterTitle: 'Lotus Merch — Coming Soon',
-  twitterDescription: 'Apparel and goods from the Lotus community. Preview the upcoming collection—accepting XPI and card when the store opens.',
+  twitterTitle: () => t("shopPage.metaTitle"),
+  twitterDescription: () => t("shopPage.metaDescription"),
 })
 </script>
 
 <template>
   <main id="content" tabindex="-1" class="shop">
-    <p class="eyebrow">Coming soon · Accepting XPI &amp; card</p>
-    <h1>Lotus Merch</h1>
+    <p class="eyebrow">{{ t("shopPage.eyebrow") }}</p>
+    <h1>{{ t("shopPage.heading") }}</h1>
     <p class="shop-intro">
-      Heavyweight cotton apparel, ceramics, and vinyl goods from the Lotus community.
-      Take a first look at the opening collection below—online ordering opens soon with both XPI and card checkout.
+      {{ t("shopPage.intro") }}
     </p>
 
-    <ul class="catalog" role="list" aria-label="Upcoming Lotus merchandise">
+    <ul class="catalog" role="list" :aria-label="t('shopPage.catalogAriaLabel')">
       <li v-for="(item, index) in merch" :key="item.id">
         <div class="product-image" :class="'product-image-' + item.id">
-          <img :src="item.image" :alt="item.alt" width="880" height="660" :loading="index < 2 ? 'eager' : 'lazy'">
+          <img :src="item.image" :alt="t(`shopPage.items.${item.id}.alt`)" width="880" height="660" :loading="index < 2 ? 'eager' : 'lazy'">
           <img class="product-mark" src="/assets/lotus-icon.png" alt="" width="192" height="192">
         </div>
         <div class="product-details">
           <div class="product-header">
-            <h2>{{ item.name }}</h2>
-            <span class="coming-pill">Coming soon</span>
+            <h2>{{ t(`shopPage.items.${item.id}.name`) }}</h2>
+            <span class="coming-pill">{{ t("shopPage.comingSoon") }}</span>
           </div>
-          <p>{{ item.description }}</p>
-          <p class="price">{{ item.usd }} <span class="price-note">· XPI or card at launch</span></p>
+          <p>{{ t(`shopPage.items.${item.id}.description`) }}</p>
+          <p class="price">{{ item.usd }} <span class="price-note">{{ t("shopPage.priceNote") }}</span></p>
         </div>
       </li>
     </ul>
 
     <section class="notify-band" aria-labelledby="store-launch">
-      <h2 id="store-launch">Hear when the store opens</h2>
+      <h2 id="store-launch">{{ t("shopPage.notify.heading") }}</h2>
       <p>
-        We’ll announce the opening drop in Lotus Updates and across the community—with checkout in
-        both XPI and card from day one. Want to share Lotus today? Grab our free printable sticker sheet now.
+        {{ t("shopPage.notify.body") }}
       </p>
       <div class="shop-actions">
-        <NuxtLink class="btn-primary" to="/updates/">Follow Lotus Updates</NuxtLink>
-        <NuxtLink class="btn-secondary" to="/community/">Join the community</NuxtLink>
-        <NuxtLink class="text-link" to="/community/stickers/">Print free Lotus stickers</NuxtLink>
+        <NuxtLink class="btn-primary" to="/updates/">{{ t("shopPage.notify.followUpdates") }}</NuxtLink>
+        <NuxtLink class="btn-secondary" to="/community/">{{ t("shopPage.notify.joinCommunity") }}</NuxtLink>
+        <NuxtLink class="text-link" to="/community/stickers/">{{ t("shopPage.notify.printStickers") }}</NuxtLink>
       </div>
     </section>
   </main>
