@@ -2459,7 +2459,9 @@
       "externalOnboardingLabel": "外部ネットワーク成長率",
       "externalOnboardingHint": "新規グローバル参加者のXPI参入ペース。弾力的PoW供給のもとで内生的な購買力を動かします。",
       "agentCountLabel": "シミュレーション世帯・店舗数",
-      "agentCountHint": "町の規模を50〜1,000に調整（90%世帯・10%店舗）。"
+      "agentCountHint": "町の規模を50〜1,000に調整（90%世帯・10%店舗）。",
+      "legalTenderLabel": "法定通貨強制・税摩擦（グレシャムの法則）",
+      "legalTenderHint": "強い法貨強制は店舗にUSD受付を義務づけ、グレシャムの法則（USDを先に使いXPI/BTCを貯蓄）を引き起こします。"
     },
     "presets": {
       "emergingCrisis": "新興国通貨危機",

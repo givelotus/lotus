@@ -2459,7 +2459,9 @@
       "externalOnboardingLabel": "Pertumbuhan jaringan eksternal",
       "externalOnboardingHint": "Laju peserta global baru yang bergabung ke XPI, mendorong daya beli endogen terhadap suplai PoW elastis.",
       "agentCountLabel": "Jumlah rumah tangga & toko",
-      "agentCountHint": "Skalakan kota dari 50 hingga 1.000 peserta (90% rumah tangga, 10% toko)."
+      "agentCountHint": "Skalakan kota dari 50 hingga 1.000 peserta (90% rumah tangga, 10% toko).",
+      "legalTenderLabel": "Alat pembayaran sah & pajak (Hukum Gresham)",
+      "legalTenderHint": "Penegakan ketat memaksa toko menerima USD dan memicu Hukum Gresham: membelanjakan USD dulu sambil menabung XPI/BTC."
     },
     "presets": {
       "emergingCrisis": "Krisis Pasar Berkembang",

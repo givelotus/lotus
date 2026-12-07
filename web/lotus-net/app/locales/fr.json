@@ -2459,7 +2459,9 @@
       "externalOnboardingLabel": "Croissance externe du réseau",
       "externalOnboardingHint": "Rythme des nouveaux participants mondiaux rejoignant XPI, soutenant le pouvoir d’achat endogène face à l’émission PoW élastique.",
       "agentCountLabel": "Ménages et commerces simulés",
-      "agentCountHint": "Ajustez la taille de la ville de 50 à 1 000 citoyens et commerces (90% ménages, 10% boutiques)."
+      "agentCountHint": "Ajustez la taille de la ville de 50 à 1 000 citoyens et commerces (90% ménages, 10% boutiques).",
+      "legalTenderLabel": "Cours légal et friction fiscale (Loi de Gresham)",
+      "legalTenderHint": "Une application stricte oblige à accepter l’USD et déclenche la loi de Gresham : on dépense l’USD et on épargne en XPI/BTC."
     },
     "presets": {
       "emergingCrisis": "Crise des marchés émergents",

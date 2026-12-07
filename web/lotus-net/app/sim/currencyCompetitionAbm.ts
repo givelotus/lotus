@@ -25,6 +25,8 @@ export interface CurrencyCompParams {
   socialStubbornness: number;
   /** Outside network onboarding & participant expansion pace (0..100), driving endogenous XPI valuation. */
   externalOnboarding: number;
+  /** Enforced legal-tender laws & spending tax friction (0..100). High values trigger Gresham's Law (spend USD, hoard XPI/BTC). */
+  legalTenderEnforcement?: number;
   /** Number of simulated citizens & merchants (50..1000, default 400). */
   agentCount?: number;
   /** Deterministic PRNG seed. */
@@ -118,6 +120,7 @@ export const DEFAULT_CURRENCY_COMP_PARAMS: CurrencyCompParams = {
   networkStickiness: 55,
   socialStubbornness: 48,
   externalOnboarding: 45,
+  legalTenderEnforcement: 35,
   agentCount: 400,
   seed: 2026,
 };
@@ -143,6 +146,7 @@ export const CURRENCY_COMP_PRESETS: Record<CurrencyCompPresetId, CurrencyCompPre
       networkStickiness: 80,
       socialStubbornness: 78,
       externalOnboarding: 15,
+      legalTenderEnforcement: 80,
       seed: 2026,
     },
   },
@@ -159,6 +163,7 @@ export const CURRENCY_COMP_PRESETS: Record<CurrencyCompPresetId, CurrencyCompPre
       networkStickiness: 45,
       socialStubbornness: 38,
       externalOnboarding: 68,
+      legalTenderEnforcement: 20,
       seed: 2026,
     },
   },
@@ -175,6 +180,7 @@ export const CURRENCY_COMP_PRESETS: Record<CurrencyCompPresetId, CurrencyCompPre
       networkStickiness: 50,
       socialStubbornness: 42,
       externalOnboarding: 62,
+      legalTenderEnforcement: 35,
       seed: 2026,
     },
   },
@@ -195,7 +201,10 @@ interface InternalAgent {
   acceptsUsd: boolean;
   acceptsXpi: boolean;
   acceptsBtc: boolean;
-  savingsCurrency: SavingsCurrency;
+  /** Continuous diversified savings portfolio weights (sum to 1.0). */
+  saveWUsd: number;
+  saveWBtc: number;
+  saveWXpi: number;
   realWealth: number;
   debtRatio: number;
   usdInstitutionalLock: number;
@@ -288,6 +297,11 @@ function normalizeParams(input?: Partial<CurrencyCompParams>): CurrencyCompParam
       0,
       100,
     ),
+    legalTenderEnforcement: clamp(
+      input?.legalTenderEnforcement ?? DEFAULT_CURRENCY_COMP_PARAMS.legalTenderEnforcement ?? 35,
+      0,
+      100,
+    ),
     agentCount: Math.round(clamp(input?.agentCount ?? DEFAULT_AGENT_COUNT, 50, 1000)),
     seed: Math.floor(input?.seed ?? DEFAULT_CURRENCY_COMP_PARAMS.seed),
   };
@@ -340,13 +354,12 @@ function createInitialAgents(
       : clamp(0.38 + 0.35 * riskTolerance + randNormal(rng, 0, 0.2), 0.05, 0.96);
     const realWealth = clamp(100 + randNormal(rng, 0, 26), 35, 220);
 
-    const savingsCurrency: SavingsCurrency =
-      isInitialBtc ||
-      (!isInitialBtc &&
-        i >= pop.initialBtcHouseholds &&
-        i < pop.initialBtcHouseholds + extraBtcSavers)
-        ? 'btc'
-        : 'usd';
+    const isExtraBtc =
+      !isInitialBtc &&
+      i >= pop.initialBtcHouseholds &&
+      i < pop.initialBtcHouseholds + extraBtcSavers;
+    const saveWBtc = isInitialBtc ? 0.8 : isExtraBtc ? 0.35 : 0;
+    const saveWUsd = 1 - saveWBtc;
 
     agents.push({
       id: i,
@@ -359,7 +372,9 @@ function createInitialAgents(
       acceptsUsd: true,
       acceptsXpi: false,
       acceptsBtc: isInitialBtc,
-      savingsCurrency,
+      saveWUsd,
+      saveWBtc,
+      saveWXpi: 0,
       realWealth,
       debtRatio,
       usdInstitutionalLock,
@@ -398,7 +413,9 @@ function createInitialAgents(
       acceptsUsd: true,
       acceptsXpi: false,
       acceptsBtc: isInitialBtc,
-      savingsCurrency: isInitialBtc ? 'btc' : 'usd',
+      saveWUsd: isInitialBtc ? 0.25 : 1,
+      saveWBtc: isInitialBtc ? 0.75 : 0,
+      saveWXpi: 0,
       realWealth,
       debtRatio,
       usdInstitutionalLock,
@@ -497,13 +514,9 @@ function buildTick(
       }
     }
 
-    if (agent.savingsCurrency === 'usd') {
-      usdSave += 1;
-    } else if (agent.savingsCurrency === 'btc') {
-      btcSave += 1;
-    } else {
-      xpiSave += 1;
-    }
+    usdSave += agent.saveWUsd;
+    btcSave += agent.saveWBtc;
+    xpiSave += agent.saveWXpi;
   }
 
   const usdPaymentSharePct = round2((usdPay / pop.totalAgents) * 100);
@@ -591,6 +604,7 @@ export function runCurrencyCompSim(
   const stick = params.networkStickiness / 100; // 0..1
   const stubborn = params.socialStubbornness / 100; // 0..1
   const extGrowth = params.externalOnboarding / 100; // 0..1
+  const legalNorm = (params.legalTenderEnforcement ?? 35) / 100; // 0..1
 
   const monthlyInflationRate = params.usdInflationRate / 100 / 12;
   const monthlyControlDrag = (ctrl * 0.045) / 12;
@@ -648,12 +662,21 @@ export function runCurrencyCompSim(
     const gXpi = globalXpiCount / pop.totalAgents;
     const gMerchXpi = globalMerchXpiCount / pop.merchantCount;
 
-    // 2. Pairwise X -> Y bilateral trade negotiation (Kiyotaki-Wright, 1989).
-    // Each household pairs with 2 direct trading partners + 1 local merchant.
+    // 2. Pairwise X -> Y bilateral trade negotiation (Kiyotaki-Wright, 1989)
+    //    modulated by Gresham's Law under enforced legal-tender / tax friction.
     let pairTotalTrades = 0;
     let pairXpiTrades = 0;
     const agentPairXpiSuccess = new Array<number>(pop.totalAgents).fill(0);
     const agentPairAttempts = new Array<number>(pop.totalAgents).fill(0);
+    const prev6mPrice = xpiPriceHistory[Math.max(0, xpiPriceHistory.length - 7)]!;
+    const prev6mMomentum = clamp((xpiPriceIndex - prev6mPrice) / Math.max(1, prev6mPrice), 0, 0.8);
+    // High legal-tender enforcement + appreciating XPI triggers Gresham's Law:
+    // dual-currency buyers spend depreciating USD first and hoard XPI in savings.
+    const greshamHoardProb = clamp(
+      legalNorm * (1 - 0.55 * inf) * (0.45 + 0.55 * clamp(prev6mMomentum * 3, 0, 1)),
+      0,
+      0.82,
+    );
 
     for (let i = 0; i < pop.householdCount; i += 1) {
       const buyer = agents[i]!;
@@ -671,13 +694,21 @@ export function runCurrencyCompSim(
         const sellerAcceptsXpi =
           seller.acceptsXpi ||
           (seller.xpiExposed && seller.xpiFamiliarity > 0.45);
+        const bothAcceptUsd = buyer.acceptsUsd && seller.acceptsUsd;
 
         if (buyerWantsXpi && sellerAcceptsXpi) {
-          pairXpiTrades += 1;
-          agentPairXpiSuccess[buyer.id]! += 1;
-          agentPairXpiSuccess[seller.id]! += 1;
-          buyer.xpiFamiliarity = clamp(buyer.xpiFamiliarity + 0.08, 0, 1);
-          seller.xpiFamiliarity = clamp(seller.xpiFamiliarity + 0.08, 0, 1);
+          // Under Gresham's Law (enforced legal tender), dual-currency pairs often
+          // spend USD at checkout and hoard XPI as savings instead.
+          if (bothAcceptUsd && rng() < greshamHoardProb) {
+            buyer.xpiFamiliarity = clamp(buyer.xpiFamiliarity + 0.03, 0, 1);
+            seller.xpiFamiliarity = clamp(seller.xpiFamiliarity + 0.03, 0, 1);
+          } else {
+            pairXpiTrades += 1;
+            agentPairXpiSuccess[buyer.id]! += 1;
+            agentPairXpiSuccess[seller.id]! += 1;
+            buyer.xpiFamiliarity = clamp(buyer.xpiFamiliarity + 0.08, 0, 1);
+            seller.xpiFamiliarity = clamp(seller.xpiFamiliarity + 0.08, 0, 1);
+          }
         } else if (buyerWantsXpi || sellerAcceptsXpi) {
           // One side prefers XPI, the other falls back to USD:
           // Grassroots pioneer gifting nudges the counterparty's familiarity up.
@@ -783,7 +814,6 @@ export function runCurrencyCompSim(
 
     // 6. Agent utility & Granovetter threshold activation for Checkout and Savings.
     const nextPrimary: CurrencyChoice[] = new Array(pop.totalAgents);
-    const nextSavings: SavingsCurrency[] = new Array(pop.totalAgents);
 
     for (let i = 0; i < agents.length; i += 1) {
       const a = agents[i]!;
@@ -892,9 +922,9 @@ export function runCurrencyCompSim(
 
         if (scoreXpi > scoreUsd && scoreXpi > scoreBtc) {
           // Real-world dual-currency transition: citizens & shops keep accepting USD
-          // alongside XPI until fiat pain is severe or USD fades from local trade.
-          const fiatToxic = inf * 0.65 + ctrl * 0.35 >= 0.48 && effXpi >= 0.45;
-          const usdObsoleteLocally = effUsd < 0.18 && effXpi >= 0.72;
+          // alongside XPI until fiat pain overcomes legal-tender enforcement.
+          const fiatToxic = inf * 0.65 + ctrl * 0.35 - 0.35 * legalNorm >= 0.4 && effXpi >= 0.45;
+          const usdObsoleteLocally = effUsd < 0.18 && effXpi >= 0.72 && legalNorm < 0.55;
           chosenPay = fiatToxic || usdObsoleteLocally ? 'xpi' : 'dual_xpi_usd';
         } else if (scoreBtc > scoreUsd && scoreBtc > scoreXpi) {
           chosenPay = 'btc';
@@ -903,7 +933,8 @@ export function runCurrencyCompSim(
         }
       }
 
-      // --- Savings Utility (distinct from everyday checkout!) ---
+      // --- Continuous Diversified Savings Portfolio (wUsd + wBtc + wXpi = 1) ---
+      // Households diversify smoothly across USD, BTC, and XPI rather than flipping 100% all-or-nothing.
       const uSaveUsd =
         0.48 +
         (0.38 + 0.5 * stick) * effUsd +
@@ -918,45 +949,47 @@ export function runCurrencyCompSim(
         1.35 * a.btcConviction -
         0.52 * btcVol * (1.15 - 0.65 * a.riskTolerance);
 
-      let uSaveXpi = -999;
+      let uSaveXpi = -20;
       if (a.xpiExposed || gXpi >= 0.08) {
         const xpiTrustPenalty = 0.62 * (1 - smoothstep(0.02, 0.28, gXpi));
-        const pricePull = clamp(trailing6mXpiMomentum * 2.2, -0.2, 0.75);
+        // Long-run sound-money conviction + mild momentum (prevents abrupt cliff when growth matures)
+        const pricePull = clamp(trailing6mXpiMomentum * 1.1, -0.1, 0.45);
         uSaveXpi =
-          0.26 +
-          0.52 * effXpi +
-          0.24 * gXpi +
-          0.74 * inf +
+          0.34 +
+          0.62 * effXpi +
+          0.32 * gXpi +
+          0.78 * inf +
           0.42 * ctrl +
           0.28 * a.techOpenness +
           pricePull -
           xpiTrustPenalty;
       }
 
-      let chosenSave: SavingsCurrency = a.savingsCurrency;
-      if (rng() < 0.14) {
-        const sUsd = uSaveUsd + noiseSave;
-        const sBtc = uSaveBtc + randNormal(rng, 0, 0.11);
-        const sXpi = uSaveXpi + randNormal(rng, 0, 0.11);
+      const temp = 0.65;
+      const maxU = Math.max(uSaveUsd, uSaveBtc, uSaveXpi);
+      const eUsd = Math.exp((uSaveUsd - maxU) / temp);
+      const eBtc = Math.exp((uSaveBtc - maxU) / temp);
+      const eXpi = a.xpiExposed || gXpi >= 0.08 ? Math.exp((uSaveXpi - maxU) / temp) : 0;
+      const sumE = Math.max(1e-9, eUsd + eBtc + eXpi);
+      const twUsd = eUsd / sumE;
+      const twBtc = eBtc / sumE;
+      const twXpi = eXpi / sumE;
 
-        if (sXpi > sUsd && sXpi > sBtc) {
-          chosenSave = 'xpi';
-        } else if (sBtc > sUsd && sBtc > sXpi) {
-          chosenSave = 'btc';
-        } else {
-          chosenSave = 'usd';
-        }
-      }
+      // Smooth monthly portfolio rebalancing (10% toward target allocation)
+      const rebal = 0.1;
+      a.saveWUsd = clamp(a.saveWUsd + rebal * (twUsd - a.saveWUsd), 0, 1);
+      a.saveWBtc = clamp(a.saveWBtc + rebal * (twBtc - a.saveWBtc), 0, 1);
+      a.saveWXpi = clamp(a.saveWXpi + rebal * (twXpi - a.saveWXpi), 0, 1);
+      const wSum = Math.max(1e-9, a.saveWUsd + a.saveWBtc + a.saveWXpi);
+      a.saveWUsd /= wSum;
+      a.saveWBtc /= wSum;
+      a.saveWXpi /= wSum;
 
-      // 7. Update agent real wealth & check USD debt trap.
-      let wealthMult = 1;
-      if (chosenSave === 'usd') {
-        wealthMult *= 1 - monthlyInflationRate - monthlyControlDrag;
-      } else if (chosenSave === 'btc') {
-        wealthMult *= 1 + btcMonthlyRealReturn;
-      } else {
-        wealthMult *= 1 + xpiMonthlyRealReturn;
-      }
+      // 7. Update agent real wealth using diversified portfolio return & check USD debt trap.
+      const usdRet = -(monthlyInflationRate + monthlyControlDrag);
+      const portfolioReturn =
+        a.saveWUsd * usdRet + a.saveWBtc * btcMonthlyRealReturn + a.saveWXpi * xpiMonthlyRealReturn;
+      let wealthMult = 1 + portfolioReturn;
 
       if (chosenPay === 'btc') {
         wealthMult *= 1 - btcL1SpendDrag * 0.4;
@@ -990,13 +1023,11 @@ export function runCurrencyCompSim(
       }
 
       nextPrimary[i] = chosenPay;
-      nextSavings[i] = chosenSave;
     }
 
     for (let i = 0; i < agents.length; i += 1) {
       const p = nextPrimary[i]!;
       agents[i]!.primaryCurrency = p;
-      agents[i]!.savingsCurrency = nextSavings[i]!;
       agents[i]!.acceptsXpi = p === 'xpi' || p === 'dual_xpi_usd';
       agents[i]!.acceptsUsd = p !== 'xpi';
       agents[i]!.acceptsBtc = p === 'btc';
