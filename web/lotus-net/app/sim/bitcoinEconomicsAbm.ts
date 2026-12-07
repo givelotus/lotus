@@ -80,6 +80,7 @@ export interface BitcoinEconSnapshot {
   latest: BitcoinEconTick;
   coffeeLedger: CoffeeShopLedger;
   shops: ShopAgent[];
+  lotusShops: ShopAgent[];
   consumers: ConsumerAgent[];
 }
 
@@ -680,6 +681,41 @@ export function runBitcoinEconSim(
     marginPct: s.marginPct,
   }));
 
+  // Paired Lotus parallel universe: exact same 40 shops (Sam's Coffee Shop at index 0 always stays open).
+  // Match latest.lotus.shopsOpenPct deterministically without perturbing the primary RNG stream.
+  const targetLotusOpen = clamp(
+    Math.round((latest.lotus.shopsOpenPct / 100) * SHOP_COUNT),
+    1,
+    SHOP_COUNT,
+  );
+  const lotusUsdFallbackCount = Math.max(0, SHOP_COUNT - targetLotusOpen);
+  const nonSamRanked = shops
+    .slice(1)
+    .map((s) => ({ id: s.id, resilience: s.marginPct * s.riskTolerance }))
+    .sort((a, b) => a.resilience - b.resilience || a.id - b.id);
+  const lotusUsdOnlyIds = new Set<number>(
+    nonSamRanked.slice(0, lotusUsdFallbackCount).map((entry) => entry.id),
+  );
+
+  const exportedLotusShops: ShopAgent[] = shops.map((s) => {
+    const isSam = s.id === 0;
+    const status: ShopStatus = !isSam && lotusUsdOnlyIds.has(s.id) ? 'usd_only' : 'open';
+    const monthlySales =
+      status === 'open'
+        ? round2(
+            latest.lotus.realCommerceIndex *
+              (isSam ? 1.02 : 0.94 + 0.12 * clamp(s.riskTolerance / 1.28, 0, 1)),
+          )
+        : round2(latest.lotus.realCommerceIndex * 0.78);
+    return {
+      id: s.id,
+      name: s.name,
+      status,
+      monthlySales,
+      marginPct: s.marginPct,
+    };
+  });
+
   const exportedConsumers: ConsumerAgent[] = consumers.map((c) => ({
     id: c.id,
     status: c.status,
@@ -692,6 +728,7 @@ export function runBitcoinEconSim(
     latest,
     coffeeLedger,
     shops: exportedShops,
+    lotusShops: exportedLotusShops,
     consumers: exportedConsumers,
   };
 }

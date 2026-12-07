@@ -1,0 +1,1484 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import AbmLabShell, {
+  type AbmKpi,
+  type AbmPreset,
+} from "../components/abm/AbmLabShell.vue";
+import AbmSlider from "../components/abm/AbmSlider.vue";
+import AbmAgentGrid, {
+  type AbmAgentCell,
+  type AbmAgentLegendItem,
+} from "../components/abm/AbmAgentGrid.vue";
+import AbmSvgChart, {
+  type AbmChartMarker,
+  type AbmChartSeries,
+} from "../components/abm/AbmSvgChart.vue";
+import {
+  CURRENCY_COMP_PRESETS,
+  DEFAULT_CURRENCY_COMP_PARAMS,
+  runCurrencyCompSim,
+  type BeliefType,
+  type CompetitionAgent,
+  type CurrencyChoice,
+  type CurrencyCompParams,
+  type CurrencyCompPresetId,
+  type CurrencyCompSnapshot,
+  type CurrencyCompTick,
+  type NeighborComparison,
+} from "../sim/currencyCompetitionAbm";
+
+const { t } = useI18n({ useScope: "global" });
+const lp = useLocalizedHref();
+
+useHead({
+  title: () => t("currencyComp.meta.title"),
+  meta: [
+    {
+      name: "description",
+      content: () => t("currencyComp.meta.description"),
+    },
+  ],
+});
+
+const INITIAL_MONTHS = 120;
+const PLAY_STEP_MONTHS = 2;
+const PLAY_INTERVAL_MS = 120;
+const MANUAL_STEP_MONTHS = 6;
+const TOTAL_MERCHANTS = 40;
+const HOUSEHOLD_COUNT = 360;
+const INITIAL_BTC_HOUSEHOLDS = 18;
+const INITIAL_BTC_MERCHANTS = 2;
+
+const SOURCE_HREF =
+  "https://github.com/givelotus/lotus/blob/main/web/lotus-net/app/sim/currencyCompetitionAbm.ts";
+
+const CURRENCY_COLORS: Record<CurrencyChoice, string> = {
+  usd: "#2563eb",
+  usd_debt: "#b91c1c",
+  btc: "#d97706",
+  xpi: "#6b0080",
+};
+
+const params = ref<CurrencyCompParams>({ ...DEFAULT_CURRENCY_COMP_PARAMS });
+const activePreset = ref<CurrencyCompPresetId | "custom">("emerging_crisis");
+const currentStep = ref<number>(INITIAL_MONTHS);
+const playing = ref<boolean>(false);
+const activeTab = ref<string>("map");
+
+// Deterministic synchronous SSR & initial hydration snapshot at Month 120.
+const rawSnapshot = ref<CurrencyCompSnapshot>(
+  runCurrencyCompSim(DEFAULT_CURRENCY_COMP_PARAMS, INITIAL_MONTHS),
+);
+
+let playTimer: ReturnType<typeof setInterval> | null = null;
+
+function stopPlayback() {
+  if (playTimer !== null) {
+    clearInterval(playTimer);
+    playTimer = null;
+  }
+  playing.value = false;
+}
+
+function recompute() {
+  rawSnapshot.value = runCurrencyCompSim(params.value, currentStep.value);
+}
+
+function updateParam<K extends keyof CurrencyCompParams>(
+  key: K,
+  value: CurrencyCompParams[K],
+) {
+  params.value = {
+    ...params.value,
+    [key]: value,
+  };
+  activePreset.value = "custom";
+  recompute();
+}
+
+function selectPreset(id: string) {
+  if (!(id in CURRENCY_COMP_PRESETS)) return;
+  const presetId = id as CurrencyCompPresetId;
+  stopPlayback();
+  activePreset.value = presetId;
+  params.value = { ...CURRENCY_COMP_PRESETS[presetId].params };
+  currentStep.value = INITIAL_MONTHS;
+  recompute();
+}
+
+function togglePlay() {
+  if (playing.value) {
+    stopPlayback();
+    return;
+  }
+  playing.value = true;
+  playTimer = setInterval(() => {
+    currentStep.value += PLAY_STEP_MONTHS;
+    recompute();
+  }, PLAY_INTERVAL_MS);
+}
+
+function stepForward() {
+  stopPlayback();
+  currentStep.value += MANUAL_STEP_MONTHS;
+  recompute();
+}
+
+function resetSim() {
+  stopPlayback();
+  currentStep.value = 0;
+  recompute();
+}
+
+onBeforeUnmount(() => {
+  stopPlayback();
+});
+
+const isMonthZero = computed(() => currentStep.value === 0);
+
+const history = computed<CurrencyCompTick[]>(() =>
+  isMonthZero.value
+    ? [rawSnapshot.value.history[0]!]
+    : rawSnapshot.value.history,
+);
+
+const latest = computed<CurrencyCompTick>(() =>
+  isMonthZero.value
+    ? rawSnapshot.value.history[0]!
+    : rawSnapshot.value.latest,
+);
+
+const tippingMonth = computed<number | null>(() =>
+  isMonthZero.value ? null : rawSnapshot.value.tippingMonth,
+);
+
+const agents = computed<CompetitionAgent[]>(() => rawSnapshot.value.agents);
+
+const neighbors = computed<CurrencyCompSnapshot["neighbors"]>(() => {
+  if (!isMonthZero.value) {
+    return rawSnapshot.value.neighbors;
+  }
+  return {
+    earlyXpi: {
+      ...rawSnapshot.value.neighbors.earlyXpi,
+      primaryCurrency: "usd",
+      startingPurchasingPower: 100,
+      finalPurchasingPower: 100,
+      purchasingPowerChangePct: 0,
+      switchedMonth: null,
+    },
+    usdHoldout: {
+      ...rawSnapshot.value.neighbors.usdHoldout,
+      primaryCurrency: "usd",
+      startingPurchasingPower: 100,
+      finalPurchasingPower: 100,
+      purchasingPowerChangePct: 0,
+      switchedMonth: null,
+    },
+    btcOnly: {
+      ...rawSnapshot.value.neighbors.btcOnly,
+      primaryCurrency: "btc",
+      startingPurchasingPower: 100,
+      finalPurchasingPower: 100,
+      purchasingPowerChangePct: 0,
+      switchedMonth: 0,
+    },
+  };
+});
+
+const presets = computed<AbmPreset[]>(() => [
+  { id: "emerging_crisis", label: t("currencyComp.presets.emergingCrisis") },
+  { id: "status_quo_fail", label: t("currencyComp.presets.statusQuoFail") },
+  { id: "usd_collapse", label: t("currencyComp.presets.usdCollapse") },
+  { id: "grassroots_wave", label: t("currencyComp.presets.grassrootsWave") },
+]);
+
+const activePresetLabel = computed(() => {
+  const match = presets.value.find((p) => p.id === activePreset.value);
+  return match ? match.label : t("currencyComp.controls.customPreset");
+});
+
+const monthLabel = computed(() =>
+  t("currencyComp.controls.monthLabel", {
+    year: (currentStep.value / 12).toFixed(1),
+    month: String(currentStep.value),
+  }),
+);
+
+const merchantXpiCount = computed(() =>
+  Math.round((latest.value.merchantXpiPct / 100) * TOTAL_MERCHANTS),
+);
+
+const kpis = computed<AbmKpi[]>(() => {
+  const cur = latest.value;
+  const tip = tippingMonth.value;
+  return [
+    {
+      label: t("currencyComp.kpis.xpiCheckoutLabel"),
+      value: `${cur.xpiPaymentSharePct.toFixed(1)}%`,
+      delta:
+        tip !== null
+          ? t("currencyComp.kpis.tippedDelta", { month: String(tip) })
+          : t("currencyComp.kpis.notTippedDelta"),
+      tone:
+        cur.xpiPaymentSharePct >= 25
+          ? "success"
+          : cur.xpiPaymentSharePct >= 10
+            ? "warning"
+            : "neutral",
+    },
+    {
+      label: t("currencyComp.kpis.usdCheckoutLabel"),
+      value: `${cur.usdPaymentSharePct.toFixed(1)}%`,
+      delta: t("currencyComp.kpis.debtTrappedDelta", {
+        pct: cur.usdDebtTrappedPct.toFixed(1),
+      }),
+      tone:
+        cur.usdDebtTrappedPct >= 15
+          ? "danger"
+          : cur.usdDebtTrappedPct >= 5
+            ? "warning"
+            : "neutral",
+    },
+    {
+      label: t("currencyComp.kpis.btcSavingsLabel"),
+      value: `${cur.btcSavingsSharePct.toFixed(1)}%`,
+      delta: t("currencyComp.kpis.btcCheckoutDelta", {
+        pct: cur.btcPaymentSharePct.toFixed(1),
+      }),
+      tone:
+        cur.btcSavingsSharePct > cur.btcPaymentSharePct * 2
+          ? "warning"
+          : "neutral",
+    },
+    {
+      label: t("currencyComp.kpis.merchantsLabel"),
+      value: `${cur.merchantXpiPct.toFixed(1)}%`,
+      delta: t("currencyComp.kpis.merchantsDelta", {
+        count: String(merchantXpiCount.value),
+        total: String(TOTAL_MERCHANTS),
+      }),
+      tone:
+        cur.merchantXpiPct >= 30
+          ? "success"
+          : cur.merchantXpiPct >= 10
+            ? "warning"
+            : "neutral",
+    },
+  ];
+});
+
+const tabItems = computed(() => [
+  { value: "map", label: t("currencyComp.tabs.map") },
+  { value: "share", label: t("currencyComp.tabs.share") },
+  { value: "forces", label: t("currencyComp.tabs.forces") },
+  { value: "neighbors", label: t("currencyComp.tabs.neighbors") },
+]);
+
+function currencyLabel(choice: CurrencyChoice): string {
+  if (choice === "usd") return t("currencyComp.currencies.usd");
+  if (choice === "usd_debt") return t("currencyComp.currencies.usdDebt");
+  if (choice === "btc") return t("currencyComp.currencies.btc");
+  return t("currencyComp.currencies.xpi");
+}
+
+function beliefLabel(belief: BeliefType): string {
+  if (belief === "fundamentalist") return t("currencyComp.beliefs.fundamentalist");
+  if (belief === "price_watcher") return t("currencyComp.beliefs.priceWatcher");
+  return t("currencyComp.beliefs.conformist");
+}
+
+function formatParticipants(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return String(Math.round(n));
+}
+
+function currencyBadgeVariant(choice: CurrencyChoice) {
+  if (choice === "xpi") return "accent" as const;
+  if (choice === "usd_debt") return "danger" as const;
+  if (choice === "btc") return "warning" as const;
+  return "neutral" as const;
+}
+
+function formatSignedPct(value: number): string {
+  return value >= 0 ? `+${value.toFixed(1)}%` : `${value.toFixed(1)}%`;
+}
+
+// View 1: 400-Citizen Currency Map
+const agentCells = computed<AbmAgentCell[]>(() =>
+  agents.value.map((agent) => {
+    const roleLabel =
+      agent.role === "merchant"
+        ? t("currencyComp.map.roleMerchant")
+        : t("currencyComp.map.roleHousehold");
+    const switchedText =
+      agent.switchedMonth !== null
+        ? t("currencyComp.map.switchedNote", {
+            month: String(agent.switchedMonth),
+          })
+        : t("currencyComp.map.notSwitchedNote");
+
+    return {
+      id: agent.id,
+      color: CURRENCY_COLORS[agent.primaryCurrency],
+      label: t("currencyComp.map.cellLabel", {
+        role: roleLabel,
+        id: String(agent.id + 1),
+        currency: currencyLabel(agent.primaryCurrency),
+        wealth: agent.realWealth.toFixed(0),
+        switched: t("currencyComp.map.cellMeta", {
+          belief: beliefLabel(agent.beliefType),
+          threshold: String(Math.round(agent.activationThreshold * 100)),
+          switched: switchedText,
+        }),
+      }),
+      pinned: agent.id === 0,
+    };
+  }),
+);
+
+const agentLegend = computed<AbmAgentLegendItem[]>(() => {
+  const counts: Record<CurrencyChoice, number> = {
+    usd: 0,
+    usd_debt: 0,
+    btc: 0,
+    xpi: 0,
+  };
+  for (const agent of agents.value) {
+    counts[agent.primaryCurrency] += 1;
+  }
+  return [
+    {
+      color: CURRENCY_COLORS.usd,
+      label: t("currencyComp.map.legendUsd"),
+      count: String(counts.usd),
+    },
+    {
+      color: CURRENCY_COLORS.usd_debt,
+      label: t("currencyComp.map.legendUsdDebt"),
+      count: String(counts.usd_debt),
+    },
+    {
+      color: CURRENCY_COLORS.btc,
+      label: t("currencyComp.map.legendBtc"),
+      count: String(counts.btc),
+    },
+    {
+      color: CURRENCY_COLORS.xpi,
+      label: t("currencyComp.map.legendXpi"),
+      count: String(counts.xpi),
+    },
+  ];
+});
+
+const tippingStatusVariant = computed(() => {
+  if (tippingMonth.value !== null) return "success" as const;
+  if (latest.value.xpiPaymentSharePct >= 10) return "warning" as const;
+  return "neutral" as const;
+});
+
+const tippingStatusText = computed(() => {
+  if (isMonthZero.value) {
+    return t("currencyComp.map.tippingStart");
+  }
+  if (tippingMonth.value !== null) {
+    return t("currencyComp.map.tippingCrossed", {
+      month: String(tippingMonth.value),
+      year: (tippingMonth.value / 12).toFixed(1),
+    });
+  }
+  return t("currencyComp.map.tippingFailed", {
+    share: latest.value.xpiPaymentSharePct.toFixed(1),
+  });
+});
+
+// Shared chart X labels & Tipping Point vertical marker
+const xLabels = computed(() =>
+  history.value.map((tick) =>
+    tick.month % 12 === 0 ? `Y${tick.month / 12}` : `M${tick.month}`,
+  ),
+);
+
+const tippingMarkers = computed<AbmChartMarker[]>(() => {
+  const tip = tippingMonth.value;
+  if (tip === null) return [];
+  const idx = history.value.findIndex((tick) => tick.month === tip);
+  if (idx < 0) return [];
+  return [
+    {
+      index: idx,
+      label: t("currencyComp.share.tippingMarker", {
+        month: String(tip),
+      }),
+    },
+  ];
+});
+
+// View 2: Payments vs. Savings charts
+const checkoutShareSeries = computed<AbmChartSeries[]>(() => [
+  {
+    id: "usd-pay",
+    label: t("currencyComp.share.seriesUsd"),
+    color: CURRENCY_COLORS.usd,
+    values: history.value.map((tick) => tick.usdPaymentSharePct),
+  },
+  {
+    id: "btc-pay",
+    label: t("currencyComp.share.seriesBtc"),
+    color: CURRENCY_COLORS.btc,
+    values: history.value.map((tick) => tick.btcPaymentSharePct),
+  },
+  {
+    id: "xpi-pay",
+    label: t("currencyComp.share.seriesXpi"),
+    color: CURRENCY_COLORS.xpi,
+    values: history.value.map((tick) => tick.xpiPaymentSharePct),
+  },
+]);
+
+const savingsShareSeries = computed<AbmChartSeries[]>(() => [
+  {
+    id: "usd-save",
+    label: t("currencyComp.share.seriesUsd"),
+    color: CURRENCY_COLORS.usd,
+    values: history.value.map((tick) => tick.usdSavingsSharePct),
+  },
+  {
+    id: "btc-save",
+    label: t("currencyComp.share.seriesBtc"),
+    color: CURRENCY_COLORS.btc,
+    values: history.value.map((tick) => tick.btcSavingsSharePct),
+  },
+  {
+    id: "xpi-save",
+    label: t("currencyComp.share.seriesXpi"),
+    color: CURRENCY_COLORS.xpi,
+    values: history.value.map((tick) => tick.xpiSavingsSharePct),
+  },
+]);
+
+// View 3: Why People Switch (4 forces bars + time series)
+const forceRows = computed(() => {
+  const f = latest.value.forces;
+  return [
+    {
+      id: "network-usd",
+      label: t("currencyComp.forces.usdNetworkLabel"),
+      desc: t("currencyComp.forces.usdNetworkDesc"),
+      value: f.networkEffectUsd,
+      color: CURRENCY_COLORS.usd,
+    },
+    {
+      id: "inflation-pain",
+      label: t("currencyComp.forces.inflationPainLabel"),
+      desc: t("currencyComp.forces.inflationPainDesc"),
+      value: f.inflationPain,
+      color: CURRENCY_COLORS.usd_debt,
+    },
+    {
+      id: "btc-friction",
+      label: t("currencyComp.forces.btcFrictionLabel"),
+      desc: t("currencyComp.forces.btcFrictionDesc"),
+      value: f.btcFriction,
+      color: CURRENCY_COLORS.btc,
+    },
+    {
+      id: "xpi-pull",
+      label: t("currencyComp.forces.xpiPullLabel"),
+      desc: t("currencyComp.forces.xpiPullDesc"),
+      value: f.xpiGrassrootsPull,
+      color: CURRENCY_COLORS.xpi,
+    },
+  ];
+});
+
+const forcesSeries = computed<AbmChartSeries[]>(() => [
+  {
+    id: "f-usd",
+    label: t("currencyComp.forces.usdNetworkLabel"),
+    color: CURRENCY_COLORS.usd,
+    values: history.value.map((tick) => tick.forces.networkEffectUsd),
+  },
+  {
+    id: "f-pain",
+    label: t("currencyComp.forces.inflationPainLabel"),
+    color: CURRENCY_COLORS.usd_debt,
+    values: history.value.map((tick) => tick.forces.inflationPain),
+  },
+  {
+    id: "f-btc",
+    label: t("currencyComp.forces.btcFrictionLabel"),
+    color: CURRENCY_COLORS.btc,
+    dashed: true,
+    values: history.value.map((tick) => tick.forces.btcFriction),
+  },
+  {
+    id: "f-xpi",
+    label: t("currencyComp.forces.xpiPullLabel"),
+    color: CURRENCY_COLORS.xpi,
+    values: history.value.map((tick) => tick.forces.xpiGrassrootsPull),
+  },
+]);
+
+// View 4: 3 Neighbors Side-by-Side
+interface NeighborCardView {
+  id: NeighborComparison["id"];
+  name: string;
+  strategy: string;
+  primaryCurrency: CurrencyChoice;
+  startingPower: number;
+  finalPower: number;
+  changePct: number;
+  usability: string;
+  outcome: string;
+  accentColor: string;
+}
+
+const maxNeighborPower = computed(() => {
+  const n = neighbors.value;
+  return Math.max(
+    120,
+    n.earlyXpi.finalPurchasingPower,
+    n.usdHoldout.finalPurchasingPower,
+    n.btcOnly.finalPurchasingPower,
+  );
+});
+
+const neighborCards = computed<NeighborCardView[]>(() => {
+  const n = neighbors.value;
+  const cur = latest.value;
+  const tip = tippingMonth.value;
+
+  const mayaOutcome = isMonthZero.value
+    ? t("currencyComp.neighbors.mayaMonthZero")
+    : tip !== null
+      ? t("currencyComp.neighbors.mayaTipped", {
+          month: String(n.earlyXpi.switchedMonth ?? 4),
+          merchants: cur.merchantXpiPct.toFixed(1),
+        })
+      : t("currencyComp.neighbors.mayaNotTipped", {
+          share: cur.xpiPaymentSharePct.toFixed(1),
+        });
+
+  const mayaUsability =
+    cur.merchantXpiPct >= 30
+      ? t("currencyComp.neighbors.usabilityHighXpi", {
+          pct: cur.merchantXpiPct.toFixed(0),
+        })
+      : cur.merchantXpiPct >= 10
+        ? t("currencyComp.neighbors.usabilityGrowingXpi", {
+            pct: cur.merchantXpiPct.toFixed(0),
+          })
+        : t("currencyComp.neighbors.usabilityThinXpi", {
+            pct: cur.merchantXpiPct.toFixed(0),
+          });
+
+  const davidOutcome = isMonthZero.value
+    ? t("currencyComp.neighbors.davidMonthZero")
+    : t("currencyComp.neighbors.davidNote", {
+        inflation: String(params.value.usdInflationRate),
+        controls: String(params.value.capitalControls),
+      });
+
+  const davidUsability =
+    params.value.capitalControls >= 50
+      ? t("currencyComp.neighbors.usabilityUsdRestricted")
+      : t("currencyComp.neighbors.usabilityUsdBroad");
+
+  const alexOutcome = isMonthZero.value
+    ? t("currencyComp.neighbors.alexMonthZero")
+    : t("currencyComp.neighbors.alexNote", {
+        volatility: String(params.value.btcVolatility),
+      });
+
+  const alexUsability =
+    params.value.btcVolatility >= 60
+      ? t("currencyComp.neighbors.usabilityBtcFrictionHigh")
+      : t("currencyComp.neighbors.usabilityBtcFrictionModerate");
+
+  return [
+    {
+      id: "earlyXpi",
+      name: t("currencyComp.neighbors.mayaName"),
+      strategy: t("currencyComp.neighbors.mayaStrategy"),
+      primaryCurrency: n.earlyXpi.primaryCurrency,
+      startingPower: n.earlyXpi.startingPurchasingPower,
+      finalPower: n.earlyXpi.finalPurchasingPower,
+      changePct: n.earlyXpi.purchasingPowerChangePct,
+      usability: mayaUsability,
+      outcome: mayaOutcome,
+      accentColor: CURRENCY_COLORS.xpi,
+    },
+    {
+      id: "usdHoldout",
+      name: t("currencyComp.neighbors.davidName"),
+      strategy: t("currencyComp.neighbors.davidStrategy"),
+      primaryCurrency: n.usdHoldout.primaryCurrency,
+      startingPower: n.usdHoldout.startingPurchasingPower,
+      finalPower: n.usdHoldout.finalPurchasingPower,
+      changePct: n.usdHoldout.purchasingPowerChangePct,
+      usability: davidUsability,
+      outcome: davidOutcome,
+      accentColor: CURRENCY_COLORS[n.usdHoldout.primaryCurrency],
+    },
+    {
+      id: "btcOnly",
+      name: t("currencyComp.neighbors.alexName"),
+      strategy: t("currencyComp.neighbors.alexStrategy"),
+      primaryCurrency: n.btcOnly.primaryCurrency,
+      startingPower: n.btcOnly.startingPurchasingPower,
+      finalPower: n.btcOnly.finalPurchasingPower,
+      changePct: n.btcOnly.purchasingPowerChangePct,
+      usability: alexUsability,
+      outcome: alexOutcome,
+      accentColor: CURRENCY_COLORS.btc,
+    },
+  ];
+});
+</script>
+
+<template>
+  <main id="content" tabindex="-1" class="cc-page">
+    <AbmLabShell
+      :eyebrow="t('currencyComp.hero.eyebrow')"
+      :title="t('currencyComp.hero.title')"
+      :lead="t('currencyComp.hero.lead')"
+      :challenge-title="t('currencyComp.challenge.title')"
+      :challenge-body="t('currencyComp.challenge.body')"
+      :month-label="monthLabel"
+      :playing="playing"
+      :compare-lotus="false"
+      :compare-label="t('currencyComp.controls.compareLabel')"
+      :presets="presets"
+      :active-preset="activePreset"
+      :kpis="kpis"
+      :play-label="t('currencyComp.controls.play')"
+      :pause-label="t('currencyComp.controls.pause')"
+      :step-label="t('currencyComp.controls.step')"
+      :reset-label="t('currencyComp.controls.reset')"
+      :equations-title="t('currencyComp.equations.title')"
+      :equations-intro="t('currencyComp.equations.intro')"
+      :equations-code="t('currencyComp.equations.code')"
+      :source-href="SOURCE_HREF"
+      :source-label="t('currencyComp.equations.sourceLabel')"
+      @select-preset="selectPreset"
+      @toggle-play="togglePlay"
+      @step="stepForward"
+      @reset="resetSim"
+    >
+      <template #controls>
+        <div class="cc-controls-head">
+          <h2 class="cc-controls-title">
+            {{ t("currencyComp.controls.slidersHeading") }}
+          </h2>
+          <p class="cc-controls-scenario">
+            {{
+              t("currencyComp.controls.presetNote", {
+                label: activePresetLabel,
+              })
+            }}
+          </p>
+        </div>
+
+        <AbmSlider
+          id="cc-usd-inflation"
+          :model-value="params.usdInflationRate"
+          :min="0"
+          :max="30"
+          :step="1"
+          :label="t('currencyComp.controls.usdInflationLabel')"
+          :display-value="String(params.usdInflationRate)"
+          unit="%"
+          :hint="t('currencyComp.controls.usdInflationHint')"
+          @update:model-value="updateParam('usdInflationRate', $event)"
+        />
+
+        <AbmSlider
+          id="cc-capital-controls"
+          :model-value="params.capitalControls"
+          :min="0"
+          :max="100"
+          :step="5"
+          :label="t('currencyComp.controls.capitalControlsLabel')"
+          :display-value="String(params.capitalControls)"
+          unit="%"
+          :hint="t('currencyComp.controls.capitalControlsHint')"
+          @update:model-value="updateParam('capitalControls', $event)"
+        />
+
+        <AbmSlider
+          id="cc-seed-mining"
+          :model-value="params.seedMiningGifting"
+          :min="0"
+          :max="100"
+          :step="5"
+          :label="t('currencyComp.controls.seedMiningLabel')"
+          :display-value="String(params.seedMiningGifting)"
+          unit="%"
+          :hint="t('currencyComp.controls.seedMiningHint')"
+          @update:model-value="updateParam('seedMiningGifting', $event)"
+        />
+
+        <AbmSlider
+          id="cc-btc-volatility"
+          :model-value="params.btcVolatility"
+          :min="20"
+          :max="100"
+          :step="5"
+          :label="t('currencyComp.controls.btcVolatilityLabel')"
+          :display-value="String(params.btcVolatility)"
+          unit="%"
+          :hint="t('currencyComp.controls.btcVolatilityHint')"
+          @update:model-value="updateParam('btcVolatility', $event)"
+        />
+
+        <AbmSlider
+          id="cc-network-stickiness"
+          :model-value="params.networkStickiness"
+          :min="0"
+          :max="100"
+          :step="5"
+          :label="t('currencyComp.controls.networkStickinessLabel')"
+          :display-value="String(params.networkStickiness)"
+          unit="%"
+          :hint="t('currencyComp.controls.networkStickinessHint')"
+          @update:model-value="updateParam('networkStickiness', $event)"
+        />
+
+        <AbmSlider
+          id="cc-social-stubbornness"
+          :model-value="params.socialStubbornness"
+          :min="0"
+          :max="100"
+          :step="5"
+          :label="t('currencyComp.controls.socialStubbornnessLabel')"
+          :display-value="String(params.socialStubbornness)"
+          unit="%"
+          :hint="t('currencyComp.controls.socialStubbornnessHint')"
+          @update:model-value="updateParam('socialStubbornness', $event)"
+        />
+
+        <AbmSlider
+          id="cc-external-onboarding"
+          :model-value="params.externalOnboarding"
+          :min="0"
+          :max="100"
+          :step="5"
+          :label="t('currencyComp.controls.externalOnboardingLabel')"
+          :display-value="String(params.externalOnboarding)"
+          unit="%"
+          :hint="t('currencyComp.controls.externalOnboardingHint')"
+          @update:model-value="updateParam('externalOnboarding', $event)"
+        />
+      </template>
+
+      <template #views>
+        <LotusTabs
+          v-model="activeTab"
+          :items="tabItems"
+          :aria-label="t('currencyComp.tabs.ariaLabel')"
+        >
+          <!-- View 1: 400-Citizen Currency Map -->
+          <template #tab-map>
+            <div class="cc-view">
+              <div class="cc-map-header">
+                <p class="cc-view-intro">{{ t("currencyComp.map.intro") }}</p>
+                <LotusBadge
+                  :variant="tippingStatusVariant"
+                  size="md"
+                  dot
+                  class="cc-tipping-badge"
+                >
+                  {{ tippingStatusText }}
+                </LotusBadge>
+              </div>
+
+              <AbmAgentGrid
+                :cells="agentCells"
+                :columns="25"
+                :aria-label="t('currencyComp.map.gridAriaLabel')"
+                :legend="agentLegend"
+              />
+
+              <p class="cc-view-note">{{ t("currencyComp.map.explainer") }}</p>
+            </div>
+          </template>
+
+          <!-- View 2: Payments vs. Savings -->
+          <template #tab-share>
+            <div class="cc-view">
+              <p class="cc-view-intro">{{ t("currencyComp.share.intro") }}</p>
+
+              <div class="cc-chart-block">
+                <h3 class="cc-chart-title">
+                  {{ t("currencyComp.share.checkoutTitle") }}
+                </h3>
+                <AbmSvgChart
+                  :series="checkoutShareSeries"
+                  :x-labels="xLabels"
+                  :y-min="0"
+                  :y-max="100"
+                  y-suffix="%"
+                  :v-markers="tippingMarkers"
+                  :aria-label="t('currencyComp.share.checkoutAriaLabel')"
+                  :caption="t('currencyComp.share.checkoutCaption')"
+                />
+              </div>
+
+              <div class="cc-chart-block">
+                <h3 class="cc-chart-title">
+                  {{ t("currencyComp.share.savingsTitle") }}
+                </h3>
+                <AbmSvgChart
+                  :series="savingsShareSeries"
+                  :x-labels="xLabels"
+                  :y-min="0"
+                  :y-max="100"
+                  y-suffix="%"
+                  :v-markers="tippingMarkers"
+                  :aria-label="t('currencyComp.share.savingsAriaLabel')"
+                  :caption="t('currencyComp.share.savingsCaption')"
+                />
+              </div>
+
+              <p class="cc-view-note">{{ t("currencyComp.share.explainer") }}</p>
+            </div>
+          </template>
+
+          <!-- View 3: Why People Switch -->
+          <template #tab-forces>
+            <div class="cc-view">
+              <p class="cc-view-intro">{{ t("currencyComp.forces.intro") }}</p>
+
+              <div class="cc-mech-strip">
+                <div class="cc-mech-card">
+                  <span class="cc-mech-label">{{ t("currencyComp.mechanics.bilateralLabel") }}</span>
+                  <strong class="cc-mech-val">{{ latest.bilateralXpiSettlementPct.toFixed(1) }}%</strong>
+                  <span class="cc-mech-hint">{{ t("currencyComp.mechanics.bilateralHint") }}</span>
+                </div>
+                <div class="cc-mech-card">
+                  <span class="cc-mech-label">{{ t("currencyComp.mechanics.participantsLabel") }}</span>
+                  <strong class="cc-mech-val">{{ formatParticipants(latest.activeNetworkParticipants) }}</strong>
+                  <span class="cc-mech-hint">{{ t("currencyComp.mechanics.participantsHint") }}</span>
+                </div>
+                <div class="cc-mech-card">
+                  <span class="cc-mech-label">{{ t("currencyComp.mechanics.priceLabel") }}</span>
+                  <strong class="cc-mech-val">{{ latest.xpiPriceIndex.toFixed(0) }}</strong>
+                  <span class="cc-mech-hint">{{ t("currencyComp.mechanics.priceHint") }}</span>
+                </div>
+              </div>
+
+              <div class="cc-forces-list">
+                <div
+                  v-for="force in forceRows"
+                  :key="force.id"
+                  class="cc-force-item"
+                >
+                  <div class="cc-force-head">
+                    <span class="cc-force-label">{{ force.label }}</span>
+                    <span class="cc-force-val">{{
+                      force.value.toFixed(0)
+                    }}/100</span>
+                  </div>
+                  <div class="cc-force-track">
+                    <div
+                      class="cc-force-fill"
+                      :style="{
+                        width: `${Math.min(100, Math.max(0, force.value))}%`,
+                        backgroundColor: force.color,
+                      }"
+                    />
+                  </div>
+                  <p class="cc-force-desc">{{ force.desc }}</p>
+                </div>
+              </div>
+
+              <div class="cc-chart-block">
+                <h3 class="cc-chart-title">
+                  {{ t("currencyComp.forces.chartTitle") }}
+                </h3>
+                <AbmSvgChart
+                  :series="forcesSeries"
+                  :x-labels="xLabels"
+                  :y-min="0"
+                  :y-max="100"
+                  :v-markers="tippingMarkers"
+                  :aria-label="t('currencyComp.forces.chartAriaLabel')"
+                  :caption="t('currencyComp.forces.chartCaption')"
+                />
+              </div>
+            </div>
+          </template>
+
+          <!-- View 4: 3 Neighbors Side-by-Side -->
+          <template #tab-neighbors>
+            <div class="cc-view">
+              <p class="cc-view-intro">
+                {{ t("currencyComp.neighbors.intro") }}
+              </p>
+
+              <div class="cc-neighbors-grid">
+                <LotusCard
+                  v-for="card in neighborCards"
+                  :key="card.id"
+                  variant="subtle"
+                  padding="md"
+                  as="section"
+                  class="cc-neighbor-card"
+                  :style="{ borderTopColor: card.accentColor }"
+                >
+                  <div class="cc-neighbor-head">
+                    <div>
+                      <h3 class="cc-neighbor-name">{{ card.name }}</h3>
+                      <p class="cc-neighbor-strategy">{{ card.strategy }}</p>
+                    </div>
+                    <LotusBadge
+                      :variant="currencyBadgeVariant(card.primaryCurrency)"
+                      size="sm"
+                    >
+                      {{ currencyLabel(card.primaryCurrency) }}
+                    </LotusBadge>
+                  </div>
+
+                  <div class="cc-neighbor-power">
+                    <div class="cc-neighbor-power-row">
+                      <span class="cc-neighbor-metric-label">{{
+                        t("currencyComp.neighbors.powerLabel")
+                      }}</span>
+                      <span class="cc-neighbor-metric-val">
+                        {{ card.finalPower.toFixed(0) }}
+                        <span
+                          class="cc-neighbor-delta"
+                          :class="{
+                            'cc-neighbor-delta--up': card.changePct > 0,
+                            'cc-neighbor-delta--down': card.changePct < 0,
+                          }"
+                        >
+                          ({{ formatSignedPct(card.changePct) }})
+                        </span>
+                      </span>
+                    </div>
+                    <div class="cc-force-track">
+                      <div
+                        class="cc-force-fill"
+                        :style="{
+                          width: `${Math.min(100, (card.finalPower / maxNeighborPower) * 100)}%`,
+                          backgroundColor: card.accentColor,
+                        }"
+                      />
+                    </div>
+                    <p class="cc-neighbor-baseline">
+                      {{
+                        t("currencyComp.neighbors.baselineLabel", {
+                          start: String(card.startingPower),
+                        })
+                      }}
+                    </p>
+                  </div>
+
+                  <div class="cc-neighbor-detail">
+                    <span class="cc-neighbor-metric-label">{{
+                      t("currencyComp.neighbors.usabilityLabel")
+                    }}</span>
+                    <p class="cc-neighbor-usability">{{ card.usability }}</p>
+                  </div>
+
+                  <p class="cc-neighbor-outcome">{{ card.outcome }}</p>
+                </LotusCard>
+              </div>
+
+              <p class="cc-view-note">
+                {{ t("currencyComp.neighbors.takeaway") }}
+              </p>
+            </div>
+          </template>
+        </LotusTabs>
+      </template>
+
+      <template #after>
+        <LotusCard variant="default" padding="lg" as="section" class="cc-prose">
+          <h2>{{ t("currencyComp.after.thiersHeading") }}</h2>
+          <p>{{ t("currencyComp.after.thiersP1") }}</p>
+          <p>{{ t("currencyComp.after.thiersP2") }}</p>
+          <p>{{ t("currencyComp.after.thiersP3") }}</p>
+        </LotusCard>
+
+        <LotusCard variant="default" padding="lg" as="section" class="cc-prose">
+          <h2>{{ t("currencyComp.after.splitHeading") }}</h2>
+          <p>{{ t("currencyComp.after.splitLead") }}</p>
+
+          <div class="cc-pillars-grid">
+            <div class="cc-pillar-card">
+              <h3>{{ t("currencyComp.after.pillarUsdTitle") }}</h3>
+              <p>{{ t("currencyComp.after.pillarUsdBody") }}</p>
+            </div>
+            <div class="cc-pillar-card">
+              <h3>{{ t("currencyComp.after.pillarBtcTitle") }}</h3>
+              <p>{{ t("currencyComp.after.pillarBtcBody") }}</p>
+            </div>
+            <div class="cc-pillar-card">
+              <h3>{{ t("currencyComp.after.pillarXpiTitle") }}</h3>
+              <p>{{ t("currencyComp.after.pillarXpiBody") }}</p>
+            </div>
+          </div>
+
+          <div class="cc-limits-box">
+            <h3>{{ t("currencyComp.after.limitsHeading") }}</h3>
+            <p>{{ t("currencyComp.after.limitsBody") }}</p>
+          </div>
+
+          <div class="cc-cta-band">
+            <h3 class="cc-cta-heading">
+              {{ t("currencyComp.after.ctaHeading") }}
+            </h3>
+            <div class="cc-cta-actions">
+              <NuxtLink :to="lp('/credit-money/')" class="cc-cta-secondary">
+                {{ t("currencyComp.after.ctaCreditMoney") }}
+              </NuxtLink>
+              <NuxtLink
+                :to="lp('/bitcoin-economics/')"
+                class="cc-cta-secondary"
+              >
+                {{ t("currencyComp.after.ctaBitcoin") }}
+              </NuxtLink>
+              <NuxtLink :to="lp('/economic-rapture/')" class="cc-cta-secondary">
+                {{ t("currencyComp.after.ctaRapture") }}
+              </NuxtLink>
+              <NuxtLink :to="lp('/get-started/')" class="cc-cta-primary">
+                {{ t("currencyComp.after.ctaGetStarted") }}
+              </NuxtLink>
+            </div>
+          </div>
+        </LotusCard>
+      </template>
+    </AbmLabShell>
+  </main>
+</template>
+
+<style scoped>
+.cc-page {
+  outline: none;
+}
+
+.cc-page :deep(.abm-shell__compare) {
+  display: none;
+}
+
+.cc-controls-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding-bottom: var(--lotus-space-2, 0.5rem);
+  border-bottom: 1px solid var(--lotus-border-subtle, #eae4ed);
+}
+
+.cc-controls-title {
+  margin: 0;
+  font-size: var(--lotus-text-base, 1rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.cc-controls-scenario {
+  margin: 0;
+  font-size: var(--lotus-text-xs, 0.75rem);
+  color: var(--lotus-ink-muted, #62586a);
+}
+
+.cc-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-4, 1rem);
+  min-width: 0;
+}
+
+.cc-view-intro,
+.cc-view-note {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  line-height: 1.6;
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.cc-map-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lotus-space-3, 0.75rem);
+}
+
+.cc-tipping-badge {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.cc-chart-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-2, 0.5rem);
+  min-width: 0;
+}
+
+.cc-chart-title {
+  margin: 0;
+  font-size: var(--lotus-text-base, 1rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.cc-forces-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--lotus-space-3, 0.75rem);
+}
+
+@media (max-width: 40rem) {
+  .cc-forces-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cc-force-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: var(--lotus-space-3, 0.75rem) var(--lotus-space-4, 1rem);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border-subtle, #eae4ed);
+  background-color: var(--lotus-surface-subtle, #f6f3f8);
+  min-width: 0;
+}
+
+.cc-force-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lotus-space-2, 0.5rem);
+}
+
+.cc-force-label {
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.cc-force-val {
+  font-family: var(--lotus-font-mono, ui-monospace, monospace);
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  color: var(--lotus-ink, #221c25);
+  white-space: nowrap;
+}
+
+.cc-force-track {
+  width: 100%;
+  height: 0.5rem;
+  border-radius: var(--lotus-radius-pill, 9999px);
+  background-color: var(--lotus-surface-muted, #efebf2);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  overflow: hidden;
+}
+
+.cc-force-fill {
+  height: 100%;
+  border-radius: var(--lotus-radius-pill, 9999px);
+  transition: width 160ms ease;
+}
+
+.cc-force-desc {
+  margin: 0;
+  font-size: var(--lotus-text-xs, 0.75rem);
+  line-height: 1.45;
+  color: var(--lotus-ink-muted, #62586a);
+}
+
+.cc-neighbors-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr));
+  gap: var(--lotus-space-4, 1rem);
+  min-width: 0;
+}
+
+.cc-neighbor-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-3, 0.75rem);
+  border-top: 4px solid var(--lotus-accent, #6b0080);
+  min-width: 0;
+}
+
+.cc-neighbor-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--lotus-space-2, 0.5rem);
+}
+
+.cc-neighbor-name {
+  margin: 0;
+  font-size: var(--lotus-text-base, 1rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.cc-neighbor-strategy {
+  margin: 0.15rem 0 0;
+  font-size: var(--lotus-text-xs, 0.75rem);
+  color: var(--lotus-ink-muted, #62586a);
+}
+
+.cc-neighbor-power {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.cc-neighbor-power-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lotus-space-2, 0.5rem);
+}
+
+.cc-neighbor-metric-label {
+  font-size: var(--lotus-text-xs, 0.75rem);
+  font-weight: var(--lotus-weight-semibold, 600);
+  color: var(--lotus-ink-muted, #62586a);
+}
+
+.cc-neighbor-metric-val {
+  font-family: var(--lotus-font-mono, ui-monospace, monospace);
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  color: var(--lotus-ink, #221c25);
+}
+
+.cc-neighbor-delta {
+  font-weight: var(--lotus-weight-semibold, 600);
+  color: var(--lotus-ink-muted, #62586a);
+}
+
+.cc-neighbor-delta--up {
+  color: var(--lotus-success-text, #1f513b);
+}
+
+.cc-neighbor-delta--down {
+  color: var(--lotus-danger-text, #991b1b);
+}
+
+.cc-neighbor-baseline {
+  margin: 0;
+  font-size: var(--lotus-text-xs, 0.75rem);
+  color: var(--lotus-ink-muted, #62586a);
+}
+
+.cc-neighbor-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.cc-neighbor-usability {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-medium, 500);
+  color: var(--lotus-ink, #221c25);
+  line-height: 1.45;
+}
+
+.cc-neighbor-outcome {
+  margin: 0;
+  padding-top: var(--lotus-space-2, 0.5rem);
+  border-top: 1px solid var(--lotus-border-subtle, #eae4ed);
+  font-size: var(--lotus-text-xs, 0.75rem);
+  line-height: 1.55;
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.cc-prose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-4, 1rem);
+  min-width: 0;
+}
+
+.cc-prose h2 {
+  margin: 0;
+  font-family: var(--lotus-font-display, var(--sans, sans-serif));
+  font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+  font-weight: var(--lotus-weight-extrabold, 800);
+  letter-spacing: -0.025em;
+  color: var(--lotus-ink, #221c25);
+}
+
+.cc-prose p {
+  margin: 0;
+  font-size: var(--lotus-text-base, 1rem);
+  line-height: var(--lotus-leading-relaxed, 1.65);
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.cc-pillars-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--lotus-space-4, 1rem);
+}
+
+.cc-pillar-card {
+  padding: var(--lotus-space-4, 1rem);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  background-color: var(--lotus-surface-subtle, #f6f3f8);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.cc-pillar-card h3 {
+  margin: 0;
+  font-size: var(--lotus-text-base, 1rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.cc-pillar-card p {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  line-height: 1.55;
+}
+
+.cc-limits-box {
+  padding: var(--lotus-space-4, 1rem);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-warning-border, #f59e0b);
+  background-color: var(--lotus-warning-bg, #fef3c7);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.cc-limits-box h3 {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-warning-text, #92400e);
+}
+
+.cc-limits-box p {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  line-height: 1.55;
+  color: var(--lotus-ink, #221c25);
+}
+
+.cc-cta-band {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-3, 0.75rem);
+  padding-top: var(--lotus-space-4, 1rem);
+  border-top: 1px solid var(--lotus-border, #ddd5e0);
+}
+
+.cc-cta-heading {
+  margin: 0;
+  font-size: var(--lotus-text-base, 1rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.cc-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lotus-space-3, 0.75rem);
+}
+
+.cc-cta-primary,
+.cc-cta-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.6rem 1.15rem;
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-semibold, 600);
+  text-decoration: none;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.cc-cta-primary {
+  background-color: var(--lotus-accent, #6b0080);
+  color: #ffffff;
+  border: 1px solid var(--lotus-accent, #6b0080);
+}
+
+.cc-cta-primary:hover {
+  background-color: var(--lotus-accent-hover, #510063);
+  border-color: var(--lotus-accent-hover, #510063);
+}
+
+.cc-cta-secondary {
+  background-color: var(--lotus-surface, #ffffff);
+  color: var(--lotus-ink, #221c25);
+  border: 1px solid var(--lotus-border-strong, #beb2c4);
+}
+
+.cc-cta-secondary:hover {
+  background-color: var(--lotus-surface-subtle, #f6f3f8);
+  border-color: var(--lotus-accent, #6b0080);
+  color: var(--lotus-accent-text, #6b0080);
+}
+
+.cc-mech-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+@media (max-width: 44rem) {
+  .cc-mech-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cc-mech-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  background: var(--lotus-surface-subtle, #f6f3f8);
+}
+
+.cc-mech-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.cc-mech-val {
+  font-size: 1.35rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--lotus-accent-text, #6b0080);
+  line-height: 1.15;
+}
+
+.cc-mech-hint {
+  font-size: 0.72rem;
+  color: var(--lotus-ink-muted, #62586a);
+  line-height: 1.35;
+}
+</style>

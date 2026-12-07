@@ -2044,7 +2044,9 @@
       "bankerSpendBackHint": "Porsi pendapatan bunga bank yang langsung dibelanjakan kembali ke peredaran. Catatan ekonom: naikkan hingga 100%—bunga majemuk dan guncangan tetap mendorong 60%+ rumah tangga ke utang neto.",
       "policyLagLabel": "Keterlambatan Kebijakan Bank Sentral",
       "policyLagUnit": " bln",
-      "policyLagHint": "Jeda antara guncangan ekonomi dan perubahan suku bunga yang mulai berdampak. Catatan ekonom: jeda panjang dan bervariasi ala Friedman mengubah kebijakan kontra-siklus menjadi osilasi pro-siklus dan memperlebar penyimpangan IHK."
+      "policyLagHint": "Jeda antara guncangan ekonomi dan perubahan suku bunga yang mulai berdampak. Catatan ekonom: jeda panjang dan bervariasi ala Friedman mengubah kebijakan kontra-siklus menjadi osilasi pro-siklus dan memperlebar penyimpangan IHK.",
+      "householdsLabel": "Jumlah rumah tangga disimulasikan",
+      "householdsHint": "Atur skala ekonomi dari desa 50 rumah tangga hingga kota 1.000 rumah tangga."
     },
     "presets": {
       "current_2026": "Kondisi 2026 Saat Ini",
@@ -2167,6 +2169,27 @@
       "ref4": "Friedman, M. (1961). The Lag in Effect of Monetary Policy. Journal of Political Economy, 69(5), 447–466.",
       "ref5": "Kydland, F. E., & Prescott, E. C. (1977). Rules Rather than Discretion: The Inconsistency of Optimal Plans. Journal of Political Economy, 85(3), 473–492.",
       "ref6": "Hayek, F. A. (1974). The Pretence of Knowledge (Nobel Memorial Lecture); dan Boskin, M. J., Dulberger, E. R., Gordon, R. J., Griliches, Z., & Jorgenson, D. W. (1996). Toward a More Accurate Measure of the Cost of Living (Final Report to the Senate Finance Committee)."
+    },
+    "dual": {
+      "creditGridHeading": "Uang Kredit · {count} Rumah Tangga",
+      "lotusGridHeading": "{count} Rumah Tangga yang Sama · Lotus",
+      "lotusGridAriaLabel": "{count} rumah tangga simulasi dalam ekonomi Lotus pasangan yang diwarnai berdasarkan solvabilitas neraca",
+      "underwaterBadge": "{pct}% ekuitas negatif",
+      "lotusCellLabel": "Rumah Tangga #{id} di Lotus ({status}): Kas {cash}, Utang {debt}, Kekayaan Bersih {netWorth}",
+      "lotusMayaCellLabel": "Maya, Perawat di Lotus (Disematkan, {status}): Kas {cash}, Utang {debt}, Bunga Bulanan $0.00, Kekayaan Bersih {netWorth}",
+      "mayaCompareTitle": "Rumah Tangga Disematkan: Maya, Perawat — Semesta Paralel",
+      "mayaCompareSubtitle": "Pekerjaan sama, keadaan darurat sama, modal awal 100 kas dan 0 utang yang sama—hanya sistem moneternya yang berubah.",
+      "mayaCreditHeading": "Maya di Uang Kredit",
+      "mayaLotusHeading": "Maya yang Sama di Lotus",
+      "zeroInterest": "$0.00"
+    },
+    "social": {
+      "heading": "Indikator Sosial Hilir (Estimasi Elastisitas Empiris)",
+      "intro": "Diindeks ke 100 pada awal. Studi di Science, QJE, JLE, dan JPubE menghubungkan kelangkaan finansial, ketimpangan, dan preferensi jangka pendek dengan kejahatan, pembentukan keluarga, kelangsungan hidup bayi, dan lingkungan (Mani et al. 2013; Haushofer & Fehr 2014; Axelrod 1984).",
+      "crimeLabel": "Indeks Tekanan Kejahatan (lebih rendah lebih aman)",
+      "familyLabel": "Indeks Pembentukan Keluarga (pernikahan & kelahiran)",
+      "infantLabel": "Indeks Kesehatan & Kelangsungan Hidup Bayi",
+      "ecologyLabel": "Udara Bersih, Air & Pelestarian Alam"
     }
   },
   "bitcoinEconomics": {
@@ -2349,6 +2372,202 @@
       "ref4Note": "Menganalisis biaya aliran berulang keamanan Proof-of-Work relatif terhadap nilai stok yang dilindungi di bawah imbalan blok yang terus menyusut.",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
       "ref5Note": "Mengukur konsentrasi hub yang ekstrem di Lightning Network (Gini kapasitas saluran ≈ 0.88), yang menunjukkan tekanan sentralisasi struktural."
+    },
+    "dual": {
+      "btcPanelTitle": "Bitcoin (Batas 21 Juta) · 40 Toko",
+      "btcPanelCount": "{open}/40 buka",
+      "lotusPanelTitle": "40 Toko yang Sama · Lotus",
+      "lotusPanelCount": "{open}/40 buka",
+      "lotusGridAriaLabel": "40 toko jalan utama yang sama beroperasi dalam ekonomi Lotus pasangan",
+      "lotusLegendOpen": "Buka & Menetapkan Harga dalam XPI",
+      "lotusStatusOpen": "Buka & Menetapkan Harga dalam XPI",
+      "samDualTitle": "Kedai Kopi Sam — Semesta Paralel",
+      "samBtcHeading": "Dalam Bitcoin (Batas 21 Juta)",
+      "samLotusHeading": "Sam yang Sama di Lotus",
+      "samLotusBody": "Penerbitan elastis berbasis tingkat kesulitan menjaga XPI tetap stabil di kisaran 100 dan biaya L1 tetap rendah. Sam tetap buka, menetapkan harga latte langsung dalam XPI, dan tumbuh hingga indeks penjualan bulanan {sales}."
+    }
+  },
+  "currencyComp": {
+    "meta": {
+      "title": "Lab Persaingan Mata Uang & Hukum Thiers — Lotus (XPI)",
+      "description": "Simulasi interaktif 400 agen tempat USD, Bitcoin (BTC), dan Lotus (XPI) bersaing langsung dalam ekonomi yang sama. Uji kapan efek jaringan mengunci fiat dan kapan Hukum Thiers membalikkan perdagangan sehari-hari."
+    },
+    "hero": {
+      "eyebrow": "Lab Moneter Interaktif · Hukum Thiers",
+      "title": "USD vs. Bitcoin vs. Lotus: Kapan Uang Berbalik Arah?",
+      "lead": "Empat ratus rumah tangga dan pedagang memulai dengan 0% Lotus (XPI), 95% USD, dan 5% BTC. Sesuaikan inflasi, friksi perbankan, penambangan & pemberian akar rumput, serta kelekatan jaringan untuk melihat kapan fiat petahana bertahan—dan kapan perdagangan sehari-hari beralih."
+    },
+    "challenge": {
+      "title": "Tantangan 30 Detik",
+      "body": "Semua memulai dengan 0% XPI. Coba prasetel 'USD Tenang' untuk melihat XPI gagal—lalu temukan ambang batas inflasi dunia nyata atau pemberian akar rumput saat Hukum Thiers membalikkan perdagangan sehari-hari."
+    },
+    "controls": {
+      "play": "Putar",
+      "pause": "Jeda",
+      "step": "Maju +6 bln",
+      "reset": "Atur Ulang (Bulan 0)",
+      "monthLabel": "Tahun {year} · Bulan {month}",
+      "compareLabel": "Persaingan langsung aktif",
+      "slidersHeading": "Parameter Ekonomi",
+      "presetNote": "Skenario aktif: {label}",
+      "customPreset": "Parameter kustom",
+      "usdInflationLabel": "Inflasi USD",
+      "usdInflationHint": "Pengikisan daya beli fiat tahunan (0–30%/thn).",
+      "capitalControlsLabel": "Kontrol Modal & Friksi Bank",
+      "capitalControlsHint": "Pembekuan transfer, pungutan remitansi, dan hambatan penyelesaian pedagang (0–100%).",
+      "seedMiningLabel": "Penambangan Tanpa Modal & Jangkauan Pemberian",
+      "seedMiningHint": "Penambangan komputasi cadangan akar rumput dan orientasi XPI peer-to-peer (0–100%).",
+      "btcVolatilityLabel": "Volatilitas BTC & Friksi Biaya",
+      "btcVolatilityHint": "Gejolak harga naik-turun dan biaya pembayaran lapisan dasar (20–100%).",
+      "networkStickinessLabel": "Kelekatan Jaringan USD",
+      "networkStickinessHint": "Penggajian, sewa, pajak, dan inersia kebiasaan yang menjaga perdagangan tetap di jalur fiat (0–100%).",
+      "socialStubbornnessLabel": "Kekakuan sosial (Granovetter θ)",
+      "socialStubbornnessHint": "Berapa banyak mitra dagang langsung yang harus memakai XPI sebelum kelompok konformis beralih (Granovetter 1978).",
+      "externalOnboardingLabel": "Pertumbuhan jaringan eksternal",
+      "externalOnboardingHint": "Laju peserta global baru yang bergabung ke XPI, mendorong daya beli endogen terhadap suplai PoW elastis."
+    },
+    "presets": {
+      "emergingCrisis": "Krisis Pasar Berkembang",
+      "statusQuoFail": "USD Tenang (XPI Gagal Berbalik)",
+      "usdCollapse": "Kejatuhan USD & Pelarian Cadangan",
+      "grassrootsWave": "Gelombang Penambangan & Pemberian Akar Rumput"
+    },
+    "kpis": {
+      "xpiCheckoutLabel": "Pangsa Pembayaran XPI",
+      "tippedDelta": "Berbalik pada Bulan {month}",
+      "notTippedDelta": "Di bawah ambang balik 25%",
+      "usdCheckoutLabel": "Pangsa Pembayaran USD",
+      "debtTrappedDelta": "{pct}% terjebak utang",
+      "btcSavingsLabel": "Pangsa Tabungan BTC",
+      "btcCheckoutDelta": "{pct}% pembayaran harian",
+      "merchantsLabel": "Adopsi Pedagang XPI",
+      "merchantsDelta": "{count}/{total} pedagang"
+    },
+    "tabs": {
+      "ariaLabel": "Tampilan simulasi persaingan mata uang",
+      "map": "Peta Warga",
+      "share": "Pembayaran vs. Tabungan",
+      "forces": "Mengapa Orang Beralih",
+      "neighbors": "3 Tetangga"
+    },
+    "currencies": {
+      "usd": "USD",
+      "usdDebt": "USD (Terjebak Utang)",
+      "btc": "BTC",
+      "xpi": "Lotus XPI"
+    },
+    "map": {
+      "intro": "Setiap kotak mewakili satu dari 360 rumah tangga atau 40 pedagang di 20 klaster perdagangan lokal, diwarnai berdasarkan mata uang yang digunakan untuk pembayaran harian.",
+      "gridAriaLabel": "Peta mata uang 400 warga yang diwarnai berdasarkan mata uang utama harian",
+      "roleHousehold": "Rumah Tangga",
+      "roleMerchant": "Pedagang",
+      "switchedNote": "Beralih ke XPI pada Bulan {month}.",
+      "notSwitchedNote": "Belum mengadopsi XPI untuk pembayaran.",
+      "cellLabel": "{role} #{id} · {currency} · Indeks kekayaan riil {wealth} · {switched}",
+      "legendUsd": "USD",
+      "legendUsdDebt": "USD Terjebak Utang",
+      "legendBtc": "BTC",
+      "legendXpi": "Lotus XPI",
+      "tippingStart": "Garis dasar Bulan 0 · 0.0% XPI",
+      "tippingCrossed": "Hukum Thiers Berbalik · Bulan {month} (Tahun {year})",
+      "tippingFailed": "Belum Ada Titik Balik · XPI di {share}%",
+      "explainer": "Klik atau gunakan tombol panah pada kotak mana saja untuk memeriksa peran warga, mata uang pembayaran utama, indeks kekayaan riil, dan bulan peralihannya. Perhatikan bagaimana Lotus XPI menyebar di klaster perdagangan lokal yang padat sebelum meluas ke seluruh ekonomi—atau terhenti total ketika USD tetap tenang.",
+      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+    },
+    "share": {
+      "intro": "Rumah tangga memilih dua hal secara terpisah: apa yang mereka belanjakan di kasir dan di mana mereka menyimpan tabungan jangka panjang. Amati bagaimana BTC dan Lotus XPI berpisah arah.",
+      "seriesUsd": "USD",
+      "seriesBtc": "BTC",
+      "seriesXpi": "Lotus XPI",
+      "tippingMarker": "Titik balik Hukum Thiers (Bulan {month})",
+      "checkoutTitle": "Pangsa Pembayaran Harian (%)",
+      "checkoutAriaLabel": "Deret waktu persentase pangsa pembayaran harian untuk USD, BTC, dan Lotus XPI",
+      "checkoutCaption": "Pangsa dari 400 warga yang menggunakan setiap mata uang sebagai jalur pembayaran harian utama mereka.",
+      "savingsTitle": "Pangsa Tabungan Rumah Tangga (%)",
+      "savingsAriaLabel": "Deret waktu persentase pangsa tabungan rumah tangga untuk USD, BTC, dan Lotus XPI",
+      "savingsCaption": "Pangsa warga yang menyimpan tabungan jangka panjang dalam USD, BTC, atau Lotus XPI. Penabung berkeyakinan tinggi sering memarkir kekayaan di BTC meski mereka enggan membelanjakannya di kasir.",
+      "explainer": "Di bawah tekanan fiat, penabung melarikan diri ke BTC sebagai penyimpan nilai spekulatif sambil menghindari BTC di kasir karena volatilitas dan biaya L1. Ketika klaster akar rumput mencapai massa kritis, Lotus XPI merebut pembayaran harian."
+    },
+    "forces": {
+      "intro": "Setiap bulan, warga menimbang empat tekanan yang saling bersaing sebelum memutuskan tetap di jalur USD, membayar dengan BTC, atau beralih ke Lotus XPI.",
+      "usdNetworkLabel": "Efek Jaringan USD",
+      "usdNetworkDesc": "Kemudahan petahana dari pemberi kerja, pemilik properti, dan tetangga yang masih mematok harga dalam USD.",
+      "inflationPainLabel": "Tekanan Inflasi & Kontrol",
+      "inflationPainDesc": "Pengikisan daya beli ditambah pembekuan perbankan, penundaan transfer, dan pungutan kontrol modal.",
+      "btcFrictionLabel": "Friksi Pembayaran BTC",
+      "btcFrictionDesc": "Gejolak harga dan lonjakan biaya lapisan dasar yang membuat orang enggan membelanjakan BTC untuk belanja harian atau kopi.",
+      "xpiPullLabel": "Daya Tarik Tanpa Modal XPI",
+      "xpiPullDesc": "Penambangan komputasi cadangan, pemberian antarwarga, dan klaster pedagang lokal yang terus bertumbuh menurunkan hambatan untuk mencoba XPI.",
+      "chartTitle": "Kekuatan yang Bersaing Seiring Waktu (0–100)",
+      "chartAriaLabel": "Deret waktu dari empat kekuatan moneter yang saling bersaing dari 0 hingga 100",
+      "chartCaption": "Ketika Efek Jaringan USD tetap lebih tinggi daripada Tekanan Inflasi ditambah Daya Tarik XPI, kuncian fiat menang dan XPI gagal berbalik."
+    },
+    "neighbors": {
+      "intro": "Tiga tetangga hidup dalam ekonomi yang persis sama sesuai pengaturan penggeser Anda saat ini. Bandingkan daya beli riil mereka (dimulai dari 100) dan kegunaan sehari-hari.",
+      "powerLabel": "Daya Beli Riil",
+      "baselineLabel": "Dimulai pada {start} di Bulan 0",
+      "usabilityLabel": "Kegunaan Sehari-hari",
+      "mayaName": "Maya",
+      "mayaStrategy": "Pengadopsi Awal XPI",
+      "davidName": "David",
+      "davidStrategy": "Bertahan di USD",
+      "alexName": "Alex",
+      "alexStrategy": "Penimbun Khusus BTC",
+      "mayaMonthZero": "Memulai pada Bulan 0 dengan USD sebelum penambangan dan pemberian akar rumput memperkenalkan Lotus XPI.",
+      "mayaTipped": "Beralih ke XPI pada Bulan {month}. Dengan {merchants}% pedagang lokal menerima XPI, Maya terhindar dari erosi fiat dan kontrol perbankan.",
+      "mayaNotTipped": "Mencoba XPI lebih awal, tetapi XPI bertahan di pangsa pembayaran {share}%—penerimaan pedagang lokal yang tipis membuat Maya menghadapi friksi likuiditas.",
+      "davidMonthZero": "Memulai pada Bulan 0 dengan 100% upah dan tabungan dalam USD.",
+      "davidNote": "Tetap bertahan di jalur USD melewati inflasi {inflation}%/thn dan friksi kontrol modal {controls}%.",
+      "alexMonthZero": "Memulai pada Bulan 0 dengan menyimpan dan membelanjakan BTC secara eksklusif.",
+      "alexNote": "Melindungi nilai terhadap inflasi fiat melalui tabungan BTC, sambil menanggung volatilitas {volatility}% dan friksi biaya lapisan dasar pada belanja harian.",
+      "usabilityHighXpi": "Tinggi — {pct}% pedagang lokal menerima XPI secara langsung dengan finalitas di bawah satu detik.",
+      "usabilityGrowingXpi": "Bertumbuh — {pct}% pedagang lokal menerima XPI; dapat digunakan di klaster rintisan, masih jarang di tempat lain.",
+      "usabilityThinXpi": "Tipis — hanya {pct}% pedagang yang menerima XPI; sulit dibelanjakan di luar ceruk kecil.",
+      "usabilityUsdRestricted": "Terbatas — diterima di mana-mana, tetapi pembekuan transfer dan pungutan bank menggerus penggunaan harian.",
+      "usabilityUsdBroad": "Universal — diterima oleh hampir setiap pedagang, pemilik properti, dan sistem penggajian.",
+      "usabilityBtcFrictionHigh": "Rendah di kasir — gejolak harga yang tinggi dan biaya L1 membuat belanja harian terasa berat.",
+      "usabilityBtcFrictionModerate": "Terbatas di kasir — layak untuk pembelian besar, masih canggung untuk barang harian bernilai kecil.",
+      "takeaway": "Perhatikan bahwa Maya tidak menang secara otomatis: dalam kondisi USD Tenang, adopsi awal XPI berkinerja lebih rendah karena penerimaan pedagang yang tipis merugikan likuiditas. Hukum Thiers baru menguntungkan pengadopsi awal setelah tekanan fiat nyata atau klaster akar rumput yang padat membalikkan ekonomi lokal."
+    },
+    "equations": {
+      "title": "Persamaan Model & Kode Sumber",
+      "intro": "Model berbasis agen deterministik ini menyimulasikan 360 rumah tangga dan 40 pedagang di 20 klaster perdagangan lokal. Setiap simulasi dimulai dengan 0% XPI, 5% BTC, dan 95% USD, serta mengevaluasi utilitas pembayaran harian secara terpisah dari utilitas tabungan jangka panjang.",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nX -> Y bilateral trade settles in XPI iff both peers accept XPI (Kiyotaki-Wright)\nGranovetter flip: conformists switch once peerXpiFrac >= theta_i (socialStubbornness)\nP_XPI(t) = 100 * (N_active(t)/1000)^0.42 * (1 + 0.35*bilateral) / (1 + 0.42*log2(demand))\nPrice-watchers follow 6m dP_XPI; fundamentalists weigh work-backed supply & inflation pain",
+      "sourceLabel": "Periksa currencyCompetitionAbm.ts di GitHub"
+    },
+    "after": {
+      "thiersHeading": "Hukum Thiers vs. Kuncian Efek Jaringan",
+      "thiersP1": "Ketika masyarakat bebas memilih cara menyelesaikan perdagangan, uang buruk hanya bertahan selama efek jaringan petahana lebih besar daripada beban menyimpannya. Dinamika ini dikenal sebagai Hukum Thiers: begitu inflasi, kontrol modal, atau friksi perbankan melewati ambang batas lokal, pedagang dan rumah tangga meninggalkan fiat yang terdepresiasi demi uang yang lebih sehat.",
+      "thiersP2": "Yang tak kalah penting, efek jaringan bekerja sebaliknya ketika fiat tetap tenang. Dalam prasetel USD Tenang (inflasi 2%, kontrol minimal, jangkauan akar rumput lemah), Lotus XPI tidak pernah melampaui massa kritis. Friksi awal dan kuncian penggajian membuat hampir semua orang tetap di jalur USD. Model moneter yang serius harus menunjukkan kedua sisi: uang yang sehat tidak menang hanya karena angan-angan.",
+      "thiersP3": "Melampaui titik balik membutuhkan dua unsur yang bekerja bersama: friksi dunia nyata pada mata uang petahana dan jalur masuk tanpa modal—seperti penambangan komputasi cadangan dan pemberian peer-to-peer—yang menumbuhkan klaster pedagang lokal yang padat alih-alih menyebarkan pemegang terisolasi di seluruh peta.",
+      "splitHeading": "Mengapa Bitcoin dan Lotus Memisahkan Tabungan vs. Pembayaran",
+      "splitLead": "Ekonomi nyata jarang berkonvergensi pada satu alat untuk setiap fungsi moneter. Memisahkan utilitas pembayaran dari utilitas tabungan mengungkap mengapa tiga mata uang dapat hidup berdampingan di ceruk yang berbeda:",
+      "pillarUsdTitle": "USD: Jalur Petahana & Kuncian Utang",
+      "pillarUsdBody": "Pajak, hipotek, dan penggajian institusional menciptakan permintaan yang melekat terhadap fiat bahkan di tengah inflasi tinggi. Rumah tangga yang menanggung kewajiban fiat besar dapat terjebak utang di jalur USD jauh setelah para penabung keluar.",
+      "pillarBtcTitle": "Bitcoin (BTC): Tabungan Spekulatif",
+      "pillarBtcBody": "Penabung berkeyakinan tinggi memperlakukan BTC sebagai emas digital untuk lindung nilai terhadap pelemahan fiat, tetapi volatilitas naik-turun dan friksi biaya lapisan dasar membuat adopsi pembayaran BTC tetap kecil—mencerminkan penimbunan ala Gresham atas aset cadangan yang volatil.",
+      "pillarXpiTitle": "Lotus (XPI): Perdagangan Peer-to-Peer Sehari-hari",
+      "pillarXpiBody": "Dengan biaya rendah, finalitas di bawah satu detik Snowstorm, dan orientasi akar rumput tanpa modal, Lotus XPI bersaing secara khusus untuk klaster pedagang lokal dan pembayaran harian begitu cukup banyak tetangga dapat memperoleh sekaligus membelanjakannya.",
+      "limitsHeading": "Keterbatasan Model yang Jujur",
+      "limitsBody": "Ini adalah model berbasis agen untuk edukasi, bukan ramalan harga. Transisi mata uang nyata juga bergantung pada pajak, aturan alat pembayaran sah, likuiditas lintas negara, dan guncangan geopolitik yang disederhanakan dalam tujuh penggeser di atas.",
+      "ctaHeading": "Lanjutkan Menjelajahi Ekonomi Lotus",
+      "ctaCreditMoney": "Lab Uang Kredit",
+      "ctaBitcoin": "Lab Ekonomi Bitcoin",
+      "ctaRapture": "Rapture Ekonomi",
+      "ctaGetStarted": "Mulai dengan Lotus"
+    },
+    "beliefs": {
+      "fundamentalist": "Fundamentalis",
+      "priceWatcher": "Pemantau harga",
+      "conformist": "Konformis sosial"
+    },
+    "mechanics": {
+      "bilateralLabel": "Transaksi bilateral X → Y dalam XPI",
+      "bilateralHint": "Porsi perdagangan langsung yang diselesaikan dengan XPI (Kiyotaki-Wright).",
+      "participantsLabel": "Jaringan XPI global aktif",
+      "participantsHint": "Jumlah peserta yang meluas dari 1.000 perintis awal.",
+      "priceLabel": "Indeks Nilai XPI Endogen",
+      "priceHint": "100 pada Bulan 0; naik seiring permintaan riil, diredam PoW elastis."
     }
   }
 }

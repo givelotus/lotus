@@ -15,6 +15,9 @@ describe('Credit-Money ABM', () => {
     assert.equal(run1.history.length, 121);
     assert.equal(run1.latest.month, 120);
     assert.equal(run1.agents.length, 400);
+    assert.equal(run1.lotusAgents.length, 400);
+    assert.equal(run1.lotusMaya.debt, 0);
+    assert.equal(run1.lotusMaya.monthlyInterest, 0);
     assert.equal(run1.lorenz[0].p, 0);
     assert.equal(run1.lorenz[run1.lorenz.length - 1].p, 1);
     assert.equal(run1.lotusLorenz[0].p, 0);
@@ -130,6 +133,16 @@ describe('Credit-Money ABM', () => {
         latest.realCostIndex >= latest.cpiReported,
         `[${preset.id}] Expected realCostIndex (${latest.realCostIndex}) >= cpiReported (${latest.cpiReported})`,
       );
+    }
+  });
+
+  it('6. scales cleanly across dynamic householdCount (50 to 1,000)', () => {
+    for (const count of [50, 1000]) {
+      const snap = runCreditMoneySim({ ...DEFAULT_CREDIT_MONEY_PARAMS, householdCount: count }, 60);
+      assert.equal(snap.agents.length, count);
+      assert.equal(snap.lotusAgents.length, count);
+      assert.ok(Number.isFinite(snap.latest.underwaterPct));
+      assert.ok(Number.isFinite(snap.latest.lotus.underwaterPct));
     }
   });
 });

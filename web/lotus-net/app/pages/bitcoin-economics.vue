@@ -219,6 +219,12 @@ function shopStatusText(status: ShopStatus): string {
   return t("bitcoinEconomics.grid.statusHodl");
 }
 
+function lotusShopStatusText(status: ShopStatus): string {
+  if (status === "open") return t("bitcoinEconomics.dual.lotusStatusOpen");
+  if (status === "usd_only") return t("bitcoinEconomics.grid.statusUsd");
+  return t("bitcoinEconomics.grid.statusHodl");
+}
+
 function shopBadgeVariant(status: ShopStatus) {
   if (status === "open") return "success" as const;
   if (status === "usd_only") return "warning" as const;
@@ -269,13 +275,64 @@ const shopLegend = computed<AbmAgentLegendItem[]>(() => [
   },
 ]);
 
+const lotusShopCells = computed<AbmAgentCell[]>(() =>
+  snapshot.value.lotusShops.map((shop) => ({
+    id: shop.id,
+    color: SHOP_COLORS[shop.status],
+    pinned: shop.id === 0,
+    label: t("bitcoinEconomics.grid.shopCellLabel", {
+      name: shop.name,
+      status: lotusShopStatusText(shop.status),
+      margin: shop.marginPct.toFixed(0),
+      sales: shop.monthlySales.toFixed(0),
+    }),
+  })),
+);
+
+const lotusShopCounts = computed(() => {
+  let open = 0;
+  let usd = 0;
+  let hodl = 0;
+  for (const s of snapshot.value.lotusShops) {
+    if (s.status === "open") open += 1;
+    else if (s.status === "usd_only") usd += 1;
+    else hodl += 1;
+  }
+  return { open, usd, hodl };
+});
+
+const lotusShopLegend = computed<AbmAgentLegendItem[]>(() => [
+  {
+    color: SHOP_COLORS.open,
+    label: t("bitcoinEconomics.dual.lotusLegendOpen"),
+    count: String(lotusShopCounts.value.open),
+  },
+  {
+    color: SHOP_COLORS.usd_only,
+    label: t("bitcoinEconomics.grid.legendUsd"),
+    count: String(lotusShopCounts.value.usd),
+  },
+  {
+    color: SHOP_COLORS.hodling,
+    label: t("bitcoinEconomics.grid.legendHodl"),
+    count: String(lotusShopCounts.value.hodl),
+  },
+]);
+
 const selectedShop = computed<ShopAgent>(
   () =>
     snapshot.value.shops.find((s) => s.id === selectedShopId.value) ??
     snapshot.value.shops[0]!,
 );
 
+const selectedLotusShop = computed<ShopAgent>(
+  () =>
+    snapshot.value.lotusShops.find((s) => s.id === selectedShopId.value) ??
+    snapshot.value.lotusShops[0]!,
+);
+
 const samShop = computed<ShopAgent>(() => snapshot.value.shops[0]!);
+const samLotusShop = computed<ShopAgent>(() => snapshot.value.lotusShops[0]!);
 
 const samLiveBody = computed(() => {
   if (samShop.value.status === "open") {
@@ -287,6 +344,12 @@ const samLiveBody = computed(() => {
   const loss = Math.abs(coffeeLedger.value.profitOrLossBtc).toFixed(2);
   return t("bitcoinEconomics.grid.samCardBodyHodl", { loss });
 });
+
+const samLotusBody = computed(() =>
+  t("bitcoinEconomics.dual.samLotusBody", {
+    sales: samLotusShop.value.monthlySales.toFixed(0),
+  }),
+);
 
 const ledgerVerdict = computed(() => {
   const v = coffeeLedger.value.verdict;
@@ -613,7 +676,135 @@ const references = computed(() => [
               </p>
             </header>
 
+            <div v-if="compareLotus" class="btc-dual-grids">
+              <section class="btc-dual-panel btc-dual-panel--btc">
+                <div class="btc-dual-panel__head">
+                  <h3 class="btc-dual-panel__title">
+                    {{ t("bitcoinEconomics.dual.btcPanelTitle") }}
+                  </h3>
+                  <LotusBadge
+                    :variant="
+                      shopCounts.open >= 30
+                        ? 'success'
+                        : shopCounts.open >= 16
+                          ? 'warning'
+                          : 'danger'
+                    "
+                    size="sm"
+                  >
+                    {{
+                      t("bitcoinEconomics.dual.btcPanelCount", {
+                        open: String(shopCounts.open),
+                      })
+                    }}
+                  </LotusBadge>
+                </div>
+
+                <AbmAgentGrid
+                  :cells="shopCells"
+                  :columns="8"
+                  :aria-label="t('bitcoinEconomics.grid.ariaLabel')"
+                  :legend="shopLegend"
+                  @select="selectedShopId = $event"
+                >
+                  <template #detail>
+                    <div class="btc-shop-detail">
+                      <div class="btc-shop-detail__top">
+                        <strong class="btc-shop-detail__name">
+                          {{ selectedShop.name }}
+                        </strong>
+                        <LotusBadge
+                          v-if="selectedShop.id === 0"
+                          variant="accent"
+                          size="sm"
+                        >
+                          {{ t("bitcoinEconomics.grid.pinnedBadge") }}
+                        </LotusBadge>
+                        <LotusBadge
+                          :variant="shopBadgeVariant(selectedShop.status)"
+                          size="sm"
+                        >
+                          {{ shopStatusText(selectedShop.status) }}
+                        </LotusBadge>
+                      </div>
+                      <div class="btc-shop-detail__metrics">
+                        <span>
+                          {{ t("bitcoinEconomics.grid.selectedMargin") }}:
+                          <strong>{{ selectedShop.marginPct.toFixed(0) }}%</strong>
+                        </span>
+                        <span>
+                          {{ t("bitcoinEconomics.grid.selectedSales") }}:
+                          <strong>{{ selectedShop.monthlySales.toFixed(0) }}</strong>
+                        </span>
+                      </div>
+                    </div>
+                  </template>
+                </AbmAgentGrid>
+              </section>
+
+              <section class="btc-dual-panel btc-dual-panel--lotus">
+                <div class="btc-dual-panel__head">
+                  <h3 class="btc-dual-panel__title">
+                    {{ t("bitcoinEconomics.dual.lotusPanelTitle") }}
+                  </h3>
+                  <LotusBadge variant="success" size="sm">
+                    {{
+                      t("bitcoinEconomics.dual.lotusPanelCount", {
+                        open: String(lotusShopCounts.open),
+                      })
+                    }}
+                  </LotusBadge>
+                </div>
+
+                <AbmAgentGrid
+                  :cells="lotusShopCells"
+                  :columns="8"
+                  :aria-label="t('bitcoinEconomics.dual.lotusGridAriaLabel')"
+                  :legend="lotusShopLegend"
+                  @select="selectedShopId = $event"
+                >
+                  <template #detail>
+                    <div class="btc-shop-detail">
+                      <div class="btc-shop-detail__top">
+                        <strong class="btc-shop-detail__name">
+                          {{ selectedLotusShop.name }}
+                        </strong>
+                        <LotusBadge
+                          v-if="selectedLotusShop.id === 0"
+                          variant="accent"
+                          size="sm"
+                        >
+                          {{ t("bitcoinEconomics.grid.pinnedBadge") }}
+                        </LotusBadge>
+                        <LotusBadge
+                          :variant="shopBadgeVariant(selectedLotusShop.status)"
+                          size="sm"
+                        >
+                          {{ lotusShopStatusText(selectedLotusShop.status) }}
+                        </LotusBadge>
+                      </div>
+                      <div class="btc-shop-detail__metrics">
+                        <span>
+                          {{ t("bitcoinEconomics.grid.selectedMargin") }}:
+                          <strong>
+                            {{ selectedLotusShop.marginPct.toFixed(0) }}%
+                          </strong>
+                        </span>
+                        <span>
+                          {{ t("bitcoinEconomics.grid.selectedSales") }}:
+                          <strong>
+                            {{ selectedLotusShop.monthlySales.toFixed(0) }}
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+                  </template>
+                </AbmAgentGrid>
+              </section>
+            </div>
+
             <AbmAgentGrid
+              v-else
               :cells="shopCells"
               :columns="8"
               :aria-label="t('bitcoinEconomics.grid.ariaLabel')"
@@ -659,20 +850,68 @@ const references = computed(() => [
               padding="md"
               as="div"
               class="btc-sam-card"
-              :class="`btc-sam-card--${samShop.status}`"
+              :class="
+                compareLotus
+                  ? 'btc-sam-card--dual'
+                  : `btc-sam-card--${samShop.status}`
+              "
             >
-              <div class="btc-sam-card__head">
-                <h3 class="btc-sam-card__title">
-                  {{ t("bitcoinEconomics.grid.samCardTitle") }}
-                </h3>
-                <LotusBadge
-                  :variant="shopBadgeVariant(samShop.status)"
-                  size="sm"
-                >
-                  {{ shopStatusText(samShop.status) }}
-                </LotusBadge>
-              </div>
-              <p class="btc-sam-card__body">{{ samLiveBody }}</p>
+              <template v-if="compareLotus">
+                <div class="btc-sam-card__head">
+                  <h3 class="btc-sam-card__title">
+                    {{ t("bitcoinEconomics.dual.samDualTitle") }}
+                  </h3>
+                </div>
+                <div class="btc-sam-dual">
+                  <div
+                    class="btc-sam-dual__col"
+                    :class="`btc-sam-dual__col--${samShop.status}`"
+                  >
+                    <div class="btc-sam-dual__head">
+                      <span class="btc-sam-dual__label">
+                        {{ t("bitcoinEconomics.dual.samBtcHeading") }}
+                      </span>
+                      <LotusBadge
+                        :variant="shopBadgeVariant(samShop.status)"
+                        size="sm"
+                      >
+                        {{ shopStatusText(samShop.status) }}
+                      </LotusBadge>
+                    </div>
+                    <p class="btc-sam-card__body">{{ samLiveBody }}</p>
+                  </div>
+
+                  <div class="btc-sam-dual__col btc-sam-dual__col--lotus">
+                    <div class="btc-sam-dual__head">
+                      <span class="btc-sam-dual__label">
+                        {{ t("bitcoinEconomics.dual.samLotusHeading") }}
+                      </span>
+                      <LotusBadge
+                        :variant="shopBadgeVariant(samLotusShop.status)"
+                        size="sm"
+                      >
+                        {{ lotusShopStatusText(samLotusShop.status) }}
+                      </LotusBadge>
+                    </div>
+                    <p class="btc-sam-card__body">{{ samLotusBody }}</p>
+                  </div>
+                </div>
+              </template>
+
+              <template v-else>
+                <div class="btc-sam-card__head">
+                  <h3 class="btc-sam-card__title">
+                    {{ t("bitcoinEconomics.grid.samCardTitle") }}
+                  </h3>
+                  <LotusBadge
+                    :variant="shopBadgeVariant(samShop.status)"
+                    size="sm"
+                  >
+                    {{ shopStatusText(samShop.status) }}
+                  </LotusBadge>
+                </div>
+                <p class="btc-sam-card__body">{{ samLiveBody }}</p>
+              </template>
             </LotusCard>
           </div>
         </template>
@@ -1118,6 +1357,55 @@ const references = computed(() => [
   color: var(--lotus-ink-secondary, #4b4252);
 }
 
+.btc-dual-grids {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lotus-space-4, 1rem);
+  min-width: 0;
+}
+
+@media (min-width: 64rem) {
+  .btc-dual-grids {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.btc-dual-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-3, 0.75rem);
+  padding: var(--lotus-space-3, 0.75rem);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  border-top: 3px solid var(--lotus-border-strong, #beb2c4);
+  background-color: var(--lotus-surface, #ffffff);
+  min-width: 0;
+}
+
+.btc-dual-panel--btc {
+  border-top-color: var(--lotus-warning-border, #d97706);
+}
+
+.btc-dual-panel--lotus {
+  border-top-color: var(--lotus-accent, #6b0080);
+}
+
+.btc-dual-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.btc-dual-panel__title {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
 .btc-shop-detail {
   display: flex;
   flex-direction: column;
@@ -1161,6 +1449,68 @@ const references = computed(() => [
 
 .btc-sam-card--open {
   border-left-color: var(--lotus-success-border, #15803d);
+}
+
+.btc-sam-card--dual {
+  border-left-color: var(--lotus-accent, #6b0080);
+}
+
+.btc-sam-dual {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lotus-space-3, 0.75rem);
+  margin-top: 0.5rem;
+  min-width: 0;
+}
+
+@media (min-width: 48rem) {
+  .btc-sam-dual {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.btc-sam-dual__col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: var(--lotus-space-3, 0.75rem);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  border-left: 3px solid var(--lotus-border-strong, #beb2c4);
+  background-color: var(--lotus-surface, #ffffff);
+  min-width: 0;
+}
+
+.btc-sam-dual__col--hodling {
+  border-left-color: var(--lotus-danger-border, #b91c1c);
+}
+
+.btc-sam-dual__col--usd_only {
+  border-left-color: var(--lotus-warning-border, #d97706);
+}
+
+.btc-sam-dual__col--open {
+  border-left-color: var(--lotus-success-border, #15803d);
+}
+
+.btc-sam-dual__col--lotus {
+  border-left-color: var(--lotus-accent, #6b0080);
+}
+
+.btc-sam-dual__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.btc-sam-dual__label {
+  font-size: var(--lotus-text-xs, 0.75rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--lotus-ink-muted, #62586a);
 }
 
 .btc-sam-card__head {

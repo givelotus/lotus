@@ -55,7 +55,7 @@ const STATUS_COLORS: Record<AgentStatus, string> = {
 const params = ref<CreditMoneyParams>({ ...DEFAULT_CREDIT_MONEY_PARAMS });
 const activePreset = ref<CreditMoneyPresetId | "custom">("current_2026");
 const currentStep = ref<number>(INITIAL_MONTHS);
-const compareLotus = ref<boolean>(false);
+const compareLotus = ref<boolean>(true);
 const playing = ref<boolean>(false);
 const activeTab = ref<string>("grid");
 
@@ -244,7 +244,43 @@ function formatSigned(value: number): string {
   return value >= 0 ? `+${value.toFixed(1)}` : value.toFixed(1);
 }
 
-// View 1: 200-household grid + Maya ledger
+// View 1: 400-household grid + Maya ledger (Credit-Money + paired Lotus)
+function buildAgentLegend(
+  agents: CreditMoneySnapshot["agents"],
+): AbmAgentLegendItem[] {
+  const counts: Record<AgentStatus, number> = {
+    creditor: 0,
+    solvent: 0,
+    tight: 0,
+    underwater: 0,
+  };
+  for (const agent of agents) {
+    counts[agent.status] += 1;
+  }
+  return [
+    {
+      color: STATUS_COLORS.creditor,
+      label: t("creditMoney.grid.legendCreditor"),
+      count: String(counts.creditor),
+    },
+    {
+      color: STATUS_COLORS.solvent,
+      label: t("creditMoney.grid.legendSolvent"),
+      count: String(counts.solvent),
+    },
+    {
+      color: STATUS_COLORS.tight,
+      label: t("creditMoney.grid.legendTight"),
+      count: String(counts.tight),
+    },
+    {
+      color: STATUS_COLORS.underwater,
+      label: t("creditMoney.grid.legendUnderwater"),
+      count: String(counts.underwater),
+    },
+  ];
+}
+
 const agentCells = computed<AbmAgentCell[]>(() => {
   const maya = snapshot.value.maya;
   return snapshot.value.agents.map((agent) => {
@@ -273,39 +309,63 @@ const agentCells = computed<AbmAgentCell[]>(() => {
   });
 });
 
-const agentLegend = computed<AbmAgentLegendItem[]>(() => {
-  const counts: Record<AgentStatus, number> = {
-    creditor: 0,
-    solvent: 0,
-    tight: 0,
-    underwater: 0,
-  };
-  for (const agent of snapshot.value.agents) {
-    counts[agent.status] += 1;
-  }
+const gridColumns = computed(() => {
+  const n = params.value.householdCount ?? 400;
+  return Math.max(10, Math.min(40, Math.round(Math.sqrt(n * 1.56))));
+});
+
+const socialIndicators = computed(() => {
+  const cur = latest.value;
+  const fiatCrime = Math.round(100 + cur.gini * 45 + cur.underwaterPct * 0.55);
+  const lotusCrime = Math.round(100 + cur.lotus.gini * 45 + cur.lotus.underwaterPct * 0.55);
+  const fiatFamily = Math.round(Math.max(35, 100 - (100 - cur.purchasingPower) * 0.45 - cur.underwaterPct * 0.35));
+  const lotusFamily = Math.round(Math.min(118, 100 + (cur.lotus.purchasingPower - 100) * 0.25 - cur.lotus.underwaterPct * 0.2));
+  const fiatInfant = Math.round(Math.max(55, 100 - (100 - cur.purchasingPower) * 0.32 - cur.defaultRatePct * 0.4));
+  const lotusInfant = Math.round(Math.min(115, 100 + (cur.lotus.purchasingPower - 100) * 0.3));
+  const fiatEcology = Math.round(Math.max(30, cur.longHorizonPct * 0.85 + cur.purchasingPower * 0.2));
+  const lotusEcology = Math.round(Math.min(100, cur.lotus.longHorizonPct * 0.85 + Math.min(100, cur.lotus.purchasingPower) * 0.15));
   return [
-    {
-      color: STATUS_COLORS.creditor,
-      label: t("creditMoney.grid.legendCreditor"),
-      count: String(counts.creditor),
-    },
-    {
-      color: STATUS_COLORS.solvent,
-      label: t("creditMoney.grid.legendSolvent"),
-      count: String(counts.solvent),
-    },
-    {
-      color: STATUS_COLORS.tight,
-      label: t("creditMoney.grid.legendTight"),
-      count: String(counts.tight),
-    },
-    {
-      color: STATUS_COLORS.underwater,
-      label: t("creditMoney.grid.legendUnderwater"),
-      count: String(counts.underwater),
-    },
+    { key: "crime", fiat: `${fiatCrime}`, lotus: `${lotusCrime}`, cite: "Fajnzylber et al. (2002, JLE); Kelly (2000, REStat)" },
+    { key: "family", fiat: `${fiatFamily}`, lotus: `${lotusFamily}`, cite: "Dettling & Kearney (2014, JPubE); Schneider (2011, ASR)" },
+    { key: "infant", fiat: `${fiatInfant}`, lotus: `${lotusInfant}`, cite: "Pritchett & Summers (1996, JHR); Baird et al. (2011, REStat)" },
+    { key: "ecology", fiat: `${fiatEcology}`, lotus: `${lotusEcology}`, cite: "Grossman & Krueger (1995, QJE); Fehr & Leibbrandt (2011, JPubE)" },
   ];
 });
+
+const agentLegend = computed<AbmAgentLegendItem[]>(() =>
+  buildAgentLegend(snapshot.value.agents),
+);
+
+const lotusAgentCells = computed<AbmAgentCell[]>(() => {
+  const lotusMaya = snapshot.value.lotusMaya;
+  return snapshot.value.lotusAgents.map((agent) => {
+    const isMaya = agent.id === 0;
+    const label = isMaya
+      ? t("creditMoney.dual.lotusMayaCellLabel", {
+          status: statusLabel(lotusMaya.status),
+          cash: lotusMaya.cash.toFixed(1),
+          debt: lotusMaya.debt.toFixed(1),
+          netWorth: formatSigned(lotusMaya.netWorth),
+        })
+      : t("creditMoney.dual.lotusCellLabel", {
+          id: String(agent.id + 1),
+          status: statusLabel(agent.status),
+          cash: agent.cash.toFixed(1),
+          debt: agent.debt.toFixed(1),
+          netWorth: formatSigned(agent.netWorth),
+        });
+    return {
+      id: agent.id,
+      color: STATUS_COLORS[agent.status],
+      label,
+      pinned: isMaya,
+    };
+  });
+});
+
+const lotusAgentLegend = computed<AbmAgentLegendItem[]>(() =>
+  buildAgentLegend(snapshot.value.lotusAgents),
+);
 
 // View 2: Lorenz curve SVG geometry
 const LORENZ_W = 420;
@@ -554,6 +614,18 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
           :hint="t('creditMoney.controls.policyLagHint')"
           @update:model-value="updateParam('policyLagMonths', $event)"
         />
+
+        <AbmSlider
+          id="cm-household-count"
+          :model-value="params.householdCount ?? 400"
+          :min="50"
+          :max="1000"
+          :step="50"
+          :label="t('creditMoney.controls.householdsLabel')"
+          :display-value="String(params.householdCount ?? 400)"
+          :hint="t('creditMoney.controls.householdsHint')"
+          @update:model-value="updateParam('householdCount', $event)"
+        />
       </template>
 
       <template #views>
@@ -567,9 +639,63 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
             <div class="cm-view">
               <p class="cm-view-intro">{{ t("creditMoney.grid.intro") }}</p>
 
+              <div v-if="compareLotus" class="cm-dual-grids">
+                <section class="cm-dual-panel cm-dual-panel--credit">
+                  <div class="cm-dual-panel-head">
+                    <h3 class="cm-dual-panel-title">
+                      {{ t("creditMoney.dual.creditGridHeading", { count: String(params.householdCount ?? 400) }) }}
+                    </h3>
+                    <LotusBadge
+                      :variant="
+                        latest.underwaterPct >= 50
+                          ? 'danger'
+                          : latest.underwaterPct >= 30
+                            ? 'warning'
+                            : 'success'
+                      "
+                      size="sm"
+                    >
+                      {{
+                        t("creditMoney.dual.underwaterBadge", {
+                          pct: latest.underwaterPct.toFixed(1),
+                        })
+                      }}
+                    </LotusBadge>
+                  </div>
+                  <AbmAgentGrid
+                    :cells="agentCells"
+                    :columns="gridColumns"
+                    :aria-label="t('creditMoney.grid.ariaLabel')"
+                    :legend="agentLegend"
+                  />
+                </section>
+
+                <section class="cm-dual-panel cm-dual-panel--lotus">
+                  <div class="cm-dual-panel-head">
+                    <h3 class="cm-dual-panel-title">
+                      {{ t("creditMoney.dual.lotusGridHeading", { count: String(params.householdCount ?? 400) }) }}
+                    </h3>
+                    <LotusBadge variant="success" size="sm">
+                      {{
+                        t("creditMoney.dual.underwaterBadge", {
+                          pct: latest.lotus.underwaterPct.toFixed(1),
+                        })
+                      }}
+                    </LotusBadge>
+                  </div>
+                  <AbmAgentGrid
+                    :cells="lotusAgentCells"
+                    :columns="gridColumns"
+                    :aria-label="t('creditMoney.dual.lotusGridAriaLabel', { count: String(params.householdCount ?? 400) })"
+                    :legend="lotusAgentLegend"
+                  />
+                </section>
+              </div>
+
               <AbmAgentGrid
+                v-else
                 :cells="agentCells"
-                :columns="25"
+                :columns="gridColumns"
                 :aria-label="t('creditMoney.grid.ariaLabel')"
                 :legend="agentLegend"
               />
@@ -580,53 +706,178 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                 as="section"
                 class="cm-maya-card"
               >
-                <div class="cm-maya-head">
-                  <div>
-                    <h3 class="cm-maya-title">
-                      {{ t("creditMoney.grid.mayaTitle") }}
-                    </h3>
-                    <p class="cm-maya-sub">
-                      {{ t("creditMoney.grid.mayaSubtitle") }}
-                    </p>
+                <template v-if="compareLotus">
+                  <div class="cm-maya-head">
+                    <div>
+                      <h3 class="cm-maya-title">
+                        {{ t("creditMoney.dual.mayaCompareTitle") }}
+                      </h3>
+                      <p class="cm-maya-sub">
+                        {{ t("creditMoney.dual.mayaCompareSubtitle") }}
+                      </p>
+                    </div>
                   </div>
-                  <LotusBadge
-                    :variant="mayaBadgeVariant(snapshot.maya.status)"
-                    size="md"
-                  >
-                    {{ statusLabel(snapshot.maya.status) }}
-                  </LotusBadge>
-                </div>
 
-                <dl class="cm-maya-grid">
-                  <div class="cm-maya-stat">
-                    <dt>{{ t("creditMoney.grid.mayaCash") }}</dt>
-                    <dd>{{ snapshot.maya.cash.toFixed(1) }}</dd>
+                  <div class="cm-maya-compare">
+                    <div class="cm-maya-col cm-maya-col--credit">
+                      <div class="cm-maya-col-head">
+                        <h4 class="cm-maya-col-title">
+                          {{ t("creditMoney.dual.mayaCreditHeading") }}
+                        </h4>
+                        <LotusBadge
+                          :variant="mayaBadgeVariant(snapshot.maya.status)"
+                          size="sm"
+                        >
+                          {{ statusLabel(snapshot.maya.status) }}
+                        </LotusBadge>
+                      </div>
+                      <dl class="cm-maya-grid cm-maya-grid--dual">
+                        <div class="cm-maya-stat">
+                          <dt>{{ t("creditMoney.grid.mayaCash") }}</dt>
+                          <dd>{{ snapshot.maya.cash.toFixed(1) }}</dd>
+                        </div>
+                        <div class="cm-maya-stat">
+                          <dt>{{ t("creditMoney.grid.mayaDebt") }}</dt>
+                          <dd
+                            :class="
+                              snapshot.maya.debt > 0
+                                ? 'cm-val-danger'
+                                : 'cm-val-success'
+                            "
+                          >
+                            {{ snapshot.maya.debt.toFixed(1) }}
+                          </dd>
+                        </div>
+                        <div class="cm-maya-stat">
+                          <dt>{{ t("creditMoney.grid.mayaInterest") }}</dt>
+                          <dd
+                            :class="
+                              snapshot.maya.monthlyInterest > 0
+                                ? 'cm-val-warning'
+                                : 'cm-val-success'
+                            "
+                          >
+                            {{ snapshot.maya.monthlyInterest.toFixed(2) }}
+                          </dd>
+                        </div>
+                        <div class="cm-maya-stat">
+                          <dt>{{ t("creditMoney.grid.mayaNetWorth") }}</dt>
+                          <dd
+                            :class="
+                              snapshot.maya.netWorth < 0
+                                ? 'cm-val-danger'
+                                : 'cm-val-success'
+                            "
+                          >
+                            {{ formatSigned(snapshot.maya.netWorth) }}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
+
+                    <div class="cm-maya-col cm-maya-col--lotus">
+                      <div class="cm-maya-col-head">
+                        <h4 class="cm-maya-col-title">
+                          {{ t("creditMoney.dual.mayaLotusHeading") }}
+                        </h4>
+                        <LotusBadge
+                          :variant="mayaBadgeVariant(snapshot.lotusMaya.status)"
+                          size="sm"
+                        >
+                          {{ statusLabel(snapshot.lotusMaya.status) }}
+                        </LotusBadge>
+                      </div>
+                      <dl class="cm-maya-grid cm-maya-grid--dual">
+                        <div class="cm-maya-stat">
+                          <dt>{{ t("creditMoney.grid.mayaCash") }}</dt>
+                          <dd class="cm-val-success">
+                            {{ snapshot.lotusMaya.cash.toFixed(1) }}
+                          </dd>
+                        </div>
+                        <div class="cm-maya-stat">
+                          <dt>{{ t("creditMoney.grid.mayaDebt") }}</dt>
+                          <dd
+                            :class="
+                              snapshot.lotusMaya.debt > 0
+                                ? 'cm-val-danger'
+                                : 'cm-val-success'
+                            "
+                          >
+                            {{ snapshot.lotusMaya.debt.toFixed(1) }}
+                          </dd>
+                        </div>
+                        <div class="cm-maya-stat">
+                          <dt>{{ t("creditMoney.grid.mayaInterest") }}</dt>
+                          <dd class="cm-val-success">
+                            {{ t("creditMoney.dual.zeroInterest") }}
+                          </dd>
+                        </div>
+                        <div class="cm-maya-stat">
+                          <dt>{{ t("creditMoney.grid.mayaNetWorth") }}</dt>
+                          <dd
+                            :class="
+                              snapshot.lotusMaya.netWorth < 0
+                                ? 'cm-val-danger'
+                                : 'cm-val-success'
+                            "
+                          >
+                            {{ formatSigned(snapshot.lotusMaya.netWorth) }}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
                   </div>
-                  <div class="cm-maya-stat">
-                    <dt>{{ t("creditMoney.grid.mayaDebt") }}</dt>
-                    <dd class="cm-val-danger">
-                      {{ snapshot.maya.debt.toFixed(1) }}
-                    </dd>
-                  </div>
-                  <div class="cm-maya-stat">
-                    <dt>{{ t("creditMoney.grid.mayaInterest") }}</dt>
-                    <dd class="cm-val-warning">
-                      {{ snapshot.maya.monthlyInterest.toFixed(2) }}
-                    </dd>
-                  </div>
-                  <div class="cm-maya-stat">
-                    <dt>{{ t("creditMoney.grid.mayaNetWorth") }}</dt>
-                    <dd
-                      :class="
-                        snapshot.maya.netWorth < 0
-                          ? 'cm-val-danger'
-                          : 'cm-val-success'
-                      "
+                </template>
+
+                <template v-else>
+                  <div class="cm-maya-head">
+                    <div>
+                      <h3 class="cm-maya-title">
+                        {{ t("creditMoney.grid.mayaTitle") }}
+                      </h3>
+                      <p class="cm-maya-sub">
+                        {{ t("creditMoney.grid.mayaSubtitle") }}
+                      </p>
+                    </div>
+                    <LotusBadge
+                      :variant="mayaBadgeVariant(snapshot.maya.status)"
+                      size="md"
                     >
-                      {{ formatSigned(snapshot.maya.netWorth) }}
-                    </dd>
+                      {{ statusLabel(snapshot.maya.status) }}
+                    </LotusBadge>
                   </div>
-                </dl>
+
+                  <dl class="cm-maya-grid">
+                    <div class="cm-maya-stat">
+                      <dt>{{ t("creditMoney.grid.mayaCash") }}</dt>
+                      <dd>{{ snapshot.maya.cash.toFixed(1) }}</dd>
+                    </div>
+                    <div class="cm-maya-stat">
+                      <dt>{{ t("creditMoney.grid.mayaDebt") }}</dt>
+                      <dd class="cm-val-danger">
+                        {{ snapshot.maya.debt.toFixed(1) }}
+                      </dd>
+                    </div>
+                    <div class="cm-maya-stat">
+                      <dt>{{ t("creditMoney.grid.mayaInterest") }}</dt>
+                      <dd class="cm-val-warning">
+                        {{ snapshot.maya.monthlyInterest.toFixed(2) }}
+                      </dd>
+                    </div>
+                    <div class="cm-maya-stat">
+                      <dt>{{ t("creditMoney.grid.mayaNetWorth") }}</dt>
+                      <dd
+                        :class="
+                          snapshot.maya.netWorth < 0
+                            ? 'cm-val-danger'
+                            : 'cm-val-success'
+                        "
+                      >
+                        {{ formatSigned(snapshot.maya.netWorth) }}
+                      </dd>
+                    </div>
+                  </dl>
+                </template>
               </LotusCard>
 
               <div v-if="compareLotus" class="cm-compare-strip">
@@ -969,6 +1220,21 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                 </div>
               </div>
 
+              <section class="cm-social-panel">
+                <h3 class="cm-chart-title">{{ t("creditMoney.social.heading") }}</h3>
+                <p class="cm-view-note">{{ t("creditMoney.social.intro") }}</p>
+                <div class="cm-social-grid">
+                  <div v-for="item in socialIndicators" :key="item.key" class="cm-social-card">
+                    <span class="cm-stat-label">{{ t(`creditMoney.social.${item.key}Label`) }}</span>
+                    <div class="cm-social-vals">
+                      <span class="cm-social-fiat">{{ item.fiat }}</span>
+                      <span v-if="compareLotus" class="cm-social-lotus">{{ t("creditMoney.kpis.lotusDelta", { value: item.lotus }) }}</span>
+                    </div>
+                    <span class="cm-social-cite">{{ item.cite }}</span>
+                  </div>
+                </div>
+              </section>
+
               <p class="cm-view-note">{{ t("creditMoney.horizon.takeaway") }}</p>
             </div>
           </template>
@@ -1094,8 +1360,107 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
   border: 1px solid var(--lotus-border-subtle, #eae4ed);
 }
 
+.cm-dual-grids {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lotus-space-4, 1rem);
+  min-width: 0;
+}
+
+@media (min-width: 64rem) {
+  .cm-dual-grids {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cm-dual-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-2, 0.5rem);
+  padding: var(--lotus-space-3, 0.75rem);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  background-color: var(--lotus-surface, #ffffff);
+  min-width: 0;
+}
+
+.cm-dual-panel--credit {
+  border-top: 3px solid #b91c1c;
+}
+
+.cm-dual-panel--lotus {
+  border-top: 3px solid #1f7a56;
+}
+
+.cm-dual-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lotus-space-2, 0.5rem);
+  min-width: 0;
+}
+
+.cm-dual-panel-title {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
 .cm-maya-card {
   border-left: 4px solid var(--lotus-accent, #6b0080);
+}
+
+.cm-maya-compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lotus-space-3, 0.75rem);
+  min-width: 0;
+}
+
+@media (min-width: 48rem) {
+  .cm-maya-compare {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cm-maya-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lotus-space-2, 0.5rem);
+  padding: var(--lotus-space-3, 0.75rem);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border-subtle, #eae4ed);
+  background-color: var(--lotus-surface, #ffffff);
+  min-width: 0;
+}
+
+.cm-maya-col--credit {
+  border-top: 3px solid #b91c1c;
+}
+
+.cm-maya-col--lotus {
+  border-top: 3px solid #1f7a56;
+}
+
+.cm-maya-col-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lotus-space-2, 0.5rem);
+}
+
+.cm-maya-col-title {
+  margin: 0;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  color: var(--lotus-ink, #221c25);
+}
+
+.cm-maya-grid.cm-maya-grid--dual {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .cm-maya-head {
@@ -1507,6 +1872,65 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
   font-size: var(--lotus-text-sm, 0.875rem);
   line-height: 1.55;
   color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.cm-social-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 0.5rem;
+}
+
+.cm-social-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+@media (max-width: 40rem) {
+  .cm-social-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cm-social-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  background: var(--lotus-surface, #ffffff);
+}
+
+.cm-social-vals {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.cm-social-fiat {
+  font-size: 1.3rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--lotus-ink, #221c25);
+}
+
+.cm-social-lotus {
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--lotus-success-bg, #ecfdf3);
+  color: var(--lotus-success-text, #166534);
+}
+
+.cm-social-cite {
+  font-size: 0.72rem;
+  color: var(--lotus-ink-muted, #62586a);
+  line-height: 1.35;
 }
 
 @media (max-width: 36rem) {

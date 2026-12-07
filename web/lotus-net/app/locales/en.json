@@ -2044,7 +2044,9 @@
       "bankerSpendBackHint": "Share of bank interest income spent right back into circulation. Econ nerd: crank this to 100%—compounding and shocks still push 60%+ of households into net debt.",
       "policyLagLabel": "Central Bank Policy Lag",
       "policyLagUnit": " mo",
-      "policyLagHint": "Delay between an economic shock and rate changes taking effect. Econ nerd: Friedman's long-and-variable lag turns counter-cyclical policy into pro-cyclical oscillation and widens CPI drift."
+      "policyLagHint": "Delay between an economic shock and rate changes taking effect. Econ nerd: Friedman's long-and-variable lag turns counter-cyclical policy into pro-cyclical oscillation and widens CPI drift.",
+      "householdsLabel": "Households Simulated",
+      "householdsHint": "Scale the economy from a small 50-household village up to a 1,000-household town."
     },
     "presets": {
       "current_2026": "2026 Current",
@@ -2167,6 +2169,27 @@
       "ref4": "Friedman, M. (1961). The Lag in Effect of Monetary Policy. Journal of Political Economy, 69(5), 447–466.",
       "ref5": "Kydland, F. E., & Prescott, E. C. (1977). Rules Rather than Discretion: The Inconsistency of Optimal Plans. Journal of Political Economy, 85(3), 473–492.",
       "ref6": "Hayek, F. A. (1974). The Pretence of Knowledge (Nobel Memorial Lecture); and Boskin, M. J., Dulberger, E. R., Gordon, R. J., Griliches, Z., & Jorgenson, D. W. (1996). Toward a More Accurate Measure of the Cost of Living (Final Report to the Senate Finance Committee)."
+    },
+    "dual": {
+      "creditGridHeading": "Credit-Money · {count} Households",
+      "lotusGridHeading": "Same {count} Households · Lotus",
+      "lotusGridAriaLabel": "{count} simulated households in the paired Lotus economy colored by balance-sheet solvency",
+      "underwaterBadge": "{pct}% underwater",
+      "lotusCellLabel": "Household #{id} in Lotus ({status}): Cash {cash}, Debt {debt}, Net Worth {netWorth}",
+      "lotusMayaCellLabel": "Maya, Nurse in Lotus (Pinned, {status}): Cash {cash}, Debt {debt}, Monthly Interest $0.00, Net Worth {netWorth}",
+      "mayaCompareTitle": "Pinned Household: Maya, Nurse — Parallel Universes",
+      "mayaCompareSubtitle": "Same job, same emergencies, same starting 100 cash and 0 debt—only the monetary system changed.",
+      "mayaCreditHeading": "Credit-Money Maya",
+      "mayaLotusHeading": "Same Maya in Lotus",
+      "zeroInterest": "$0.00"
+    },
+    "social": {
+      "heading": "Downstream Social Indicators (Empirical Elasticity Estimates)",
+      "intro": "Indexed to 100 at baseline. Peer-reviewed studies in Science, QJE, JLE, and JPubE link financial scarcity, inequality, and shortened time preference directly to crime, family formation, infant survival, and ecological stewardship (Mani et al. 2013; Haushofer & Fehr 2014; Axelrod 1984).",
+      "crimeLabel": "Crime Pressure Index (lower is safer)",
+      "familyLabel": "Family Formation Index (marriage & births)",
+      "infantLabel": "Infant Survival & Health Index",
+      "ecologyLabel": "Clean Air, Water & Commons Stewardship"
     }
   },
   "bitcoinEconomics": {
@@ -2349,6 +2372,202 @@
       "ref4Note": "Analyzes the recurring flow-cost of Proof-of-Work security relative to the stock value protected under diminishing block rewards.",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
       "ref5Note": "Measures extreme hub concentration in the Lightning Network (channel-capacity Gini ≈ 0.88), showing structural centralization pressures."
+    },
+    "dual": {
+      "btcPanelTitle": "Bitcoin (21M Cap) · 40 Shops",
+      "btcPanelCount": "{open}/40 open",
+      "lotusPanelTitle": "Same 40 Shops · Lotus",
+      "lotusPanelCount": "{open}/40 open",
+      "lotusGridAriaLabel": "Same 40 Main Street shops operating in the paired Lotus economy",
+      "lotusLegendOpen": "Open & Pricing in XPI",
+      "lotusStatusOpen": "Open & Pricing in XPI",
+      "samDualTitle": "Sam's Coffee Shop — Parallel Universes",
+      "samBtcHeading": "In Bitcoin (21M Cap)",
+      "samLotusHeading": "Same Sam in Lotus",
+      "samLotusBody": "Elastic difficulty-linked issuance keeps XPI stable near 100 and L1 fees low. Sam stays open, prices lattes directly in XPI, and grows to a monthly sales index of {sales}."
+    }
+  },
+  "currencyComp": {
+    "meta": {
+      "title": "Currency Competition & Thiers' Law Lab — Lotus (XPI)",
+      "description": "Interactive 400-agent simulation where USD, Bitcoin (BTC), and Lotus (XPI) compete head-to-head inside the same economy. Test when network effects lock in fiat and when Thiers' Law tips everyday commerce."
+    },
+    "hero": {
+      "eyebrow": "Interactive Monetary Lab · Thiers' Law",
+      "title": "USD vs. Bitcoin vs. Lotus: When Does Money Tip?",
+      "lead": "Four hundred households and merchants start with 0% Lotus (XPI), 95% USD, and 5% BTC. Adjust inflation, banking friction, grassroots mining & gifting, and network stickiness to see when incumbent fiat holds—and when everyday commerce flips."
+    },
+    "challenge": {
+      "title": "30-Second Challenge",
+      "body": "Everyone starts with 0% XPI. Try the 'Calm USD' preset to see XPI fail—then find the real-world inflation or grassroots-gifting threshold where Thiers' Law tips everyday commerce."
+    },
+    "controls": {
+      "play": "Play",
+      "pause": "Pause",
+      "step": "Step +6m",
+      "reset": "Reset (Month 0)",
+      "monthLabel": "Year {year} · Month {month}",
+      "compareLabel": "Head-to-head competition active",
+      "slidersHeading": "Economy Parameters",
+      "presetNote": "Active scenario: {label}",
+      "customPreset": "Custom parameters",
+      "usdInflationLabel": "USD Inflation",
+      "usdInflationHint": "Annual fiat purchasing-power erosion (0–30%/yr).",
+      "capitalControlsLabel": "Capital Controls & Bank Friction",
+      "capitalControlsHint": "Wire freezes, remittance tolls, and merchant settlement drag (0–100%).",
+      "seedMiningLabel": "Zero-Capital Mining & Gifting Outreach",
+      "seedMiningHint": "Grassroots spare-compute mining and peer-to-peer XPI onboarding (0–100%).",
+      "btcVolatilityLabel": "BTC Volatility & Fee Friction",
+      "btcVolatilityHint": "Boom-bust price swings and base-layer checkout fees (20–100%).",
+      "networkStickinessLabel": "USD Network Stickiness",
+      "networkStickinessHint": "Payroll, rent, tax, and habit inertia keeping commerce on fiat rails (0–100%).",
+      "socialStubbornnessLabel": "Social Stubbornness (Granovetter θ)",
+      "socialStubbornnessHint": "How many direct trading partners must adopt XPI before conformists flip (Granovetter 1978).",
+      "externalOnboardingLabel": "Outside Network Growth",
+      "externalOnboardingHint": "Pace of new global participants joining XPI, driving endogenous purchasing power against elastic PoW supply."
+    },
+    "presets": {
+      "emergingCrisis": "Emerging Market Crisis",
+      "statusQuoFail": "Calm USD (XPI Fails to Tip)",
+      "usdCollapse": "USD Collapse & Reserve Flight",
+      "grassrootsWave": "Grassroots Mining & Gifting Wave"
+    },
+    "kpis": {
+      "xpiCheckoutLabel": "XPI Checkout Share",
+      "tippedDelta": "Tipped in Month {month}",
+      "notTippedDelta": "Below 25% tipping threshold",
+      "usdCheckoutLabel": "USD Checkout Share",
+      "debtTrappedDelta": "{pct}% debt-trapped",
+      "btcSavingsLabel": "BTC Savings Share",
+      "btcCheckoutDelta": "{pct}% everyday checkout",
+      "merchantsLabel": "XPI Merchant Adoption",
+      "merchantsDelta": "{count}/{total} merchants"
+    },
+    "tabs": {
+      "ariaLabel": "Currency competition simulation views",
+      "map": "Citizen Map",
+      "share": "Payments vs. Savings",
+      "forces": "Why People Switch",
+      "neighbors": "3 Neighbors"
+    },
+    "currencies": {
+      "usd": "USD",
+      "usdDebt": "USD (Debt-Trapped)",
+      "btc": "BTC",
+      "xpi": "Lotus XPI"
+    },
+    "map": {
+      "intro": "Each tile is one of 360 households or 40 merchants across 20 local trade clusters, colored by the currency they use for everyday checkout.",
+      "gridAriaLabel": "400-citizen currency map colored by primary everyday currency",
+      "roleHousehold": "Household",
+      "roleMerchant": "Merchant",
+      "switchedNote": "Switched to XPI in Month {month}.",
+      "notSwitchedNote": "Has not adopted XPI for checkout.",
+      "cellLabel": "{role} #{id} · {currency} · Real wealth index {wealth} · {switched}",
+      "legendUsd": "USD",
+      "legendUsdDebt": "USD Debt-Trapped",
+      "legendBtc": "BTC",
+      "legendXpi": "Lotus XPI",
+      "tippingStart": "Month 0 baseline · 0.0% XPI",
+      "tippingCrossed": "Thiers' Law Tipped · Month {month} (Year {year})",
+      "tippingFailed": "No Tipping Point · XPI at {share}%",
+      "explainer": "Click or use arrow keys on any tile to inspect that citizen's role, primary checkout currency, real wealth index, and switch month. Notice how Lotus XPI spreads in dense local trade clusters before spilling economy-wide—or stalls completely when USD stays calm.",
+      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+    },
+    "share": {
+      "intro": "Households choose two things separately: what they spend at the register and where they park long-term savings. Watch BTC and Lotus XPI diverge.",
+      "seriesUsd": "USD",
+      "seriesBtc": "BTC",
+      "seriesXpi": "Lotus XPI",
+      "tippingMarker": "Thiers' Law tipping point (Month {month})",
+      "checkoutTitle": "Everyday Checkout Share (%)",
+      "checkoutAriaLabel": "Time series of everyday checkout share percentage for USD, BTC, and Lotus XPI",
+      "checkoutCaption": "Share of the 400 citizens using each currency as their primary everyday payment rail.",
+      "savingsTitle": "Household Savings Share (%)",
+      "savingsAriaLabel": "Time series of household savings share percentage for USD, BTC, and Lotus XPI",
+      "savingsCaption": "Share of citizens holding long-term savings in USD, BTC, or Lotus XPI. High-conviction savers often park wealth in BTC even when they refuse to spend it at checkout.",
+      "explainer": "Under fiat stress, savers flee into BTC as a speculative store of value while avoiding BTC at the register due to volatility and L1 fees. When grassroots clusters reach critical mass, Lotus XPI captures everyday checkout."
+    },
+    "forces": {
+      "intro": "Every month, citizens weigh four competing pressures before deciding whether to stay on USD rails, pay with BTC, or switch to Lotus XPI.",
+      "usdNetworkLabel": "USD Network Effect",
+      "usdNetworkDesc": "Incumbent convenience from employers, landlords, and neighbors still quoting prices in USD.",
+      "inflationPainLabel": "Inflation & Control Pain",
+      "inflationPainDesc": "Purchasing-power erosion plus banking freezes, wire delays, and capital-control tolls.",
+      "btcFrictionLabel": "BTC Checkout Friction",
+      "btcFrictionDesc": "Price swings and base-layer fee spikes that discourage spending BTC on groceries or coffee.",
+      "xpiPullLabel": "XPI Zero-Capital Pull",
+      "xpiPullDesc": "Spare-compute mining, peer gifting, and growing local merchant clusters lowering the barrier to try XPI.",
+      "chartTitle": "Competing Forces Over Time (0–100)",
+      "chartAriaLabel": "Time series of the four competing monetary forces from 0 to 100",
+      "chartCaption": "When USD Network Effect stays higher than Inflation Pain plus XPI Pull, fiat lock-in wins and XPI fails to tip."
+    },
+    "neighbors": {
+      "intro": "Three neighbors live in the exact same economy under your current sliders. Compare their real purchasing power (starting at 100) and everyday usability.",
+      "powerLabel": "Real Purchasing Power",
+      "baselineLabel": "Started at {start} in Month 0",
+      "usabilityLabel": "Everyday Usability",
+      "mayaName": "Maya",
+      "mayaStrategy": "Early XPI Adopter",
+      "davidName": "David",
+      "davidStrategy": "USD Holdout",
+      "alexName": "Alex",
+      "alexStrategy": "BTC-Only Hodler",
+      "mayaMonthZero": "Starting at Month 0 on USD before grassroots mining and gifting introduce Lotus XPI.",
+      "mayaTipped": "Switched to XPI in Month {month}. With {merchants}% of local merchants accepting XPI, Maya avoided fiat erosion and banking controls.",
+      "mayaNotTipped": "Tested XPI early, but XPI stayed at {share}% checkout share—thin local merchant acceptance left Maya facing liquidity friction.",
+      "davidMonthZero": "Starting at Month 0 with 100% of wages and savings in USD.",
+      "davidNote": "Stayed on USD rails through {inflation}%/yr inflation and {controls}% capital-control friction.",
+      "alexMonthZero": "Starting at Month 0 holding and spending BTC exclusively.",
+      "alexNote": "Hedged fiat inflation in BTC savings, while absorbing {volatility}% volatility and base-layer fee friction on everyday spending.",
+      "usabilityHighXpi": "High — {pct}% of local merchants accept XPI directly with sub-second finality.",
+      "usabilityGrowingXpi": "Growing — {pct}% of local merchants accept XPI; usable in seed clusters, patchy elsewhere.",
+      "usabilityThinXpi": "Thin — only {pct}% of merchants accept XPI; hard to spend outside a small niche.",
+      "usabilityUsdRestricted": "Constrained — accepted everywhere, but wire freezes and bank tolls erode daily use.",
+      "usabilityUsdBroad": "Universal — accepted by nearly every merchant, landlord, and payroll system.",
+      "usabilityBtcFrictionHigh": "Low at checkout — high price swings and L1 fees make daily spending painful.",
+      "usabilityBtcFrictionModerate": "Niche at checkout — workable for larger purchases, still awkward for small daily items.",
+      "takeaway": "Notice that Maya does not win automatically: in Calm USD, early XPI adoption underperforms because thin merchant acceptance hurts liquidity. Thiers' Law only rewards the early switcher once real fiat pain or dense grassroots clusters tip the local economy."
+    },
+    "equations": {
+      "title": "Model Equations & Source Code",
+      "intro": "This deterministic agent-based model simulates 360 households and 40 merchants across 20 local trade clusters. Every run starts with 0% XPI, 5% BTC, and 95% USD, and evaluates everyday checkout utility separately from long-term savings utility.",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nX -> Y bilateral trade settles in XPI iff both peers accept XPI (Kiyotaki-Wright)\nGranovetter flip: conformists switch once peerXpiFrac >= theta_i (socialStubbornness)\nP_XPI(t) = 100 * (N_active(t)/1000)^0.42 * (1 + 0.35*bilateral) / (1 + 0.42*log2(demand))\nPrice-watchers follow 6m dP_XPI; fundamentalists weigh work-backed supply & inflation pain",
+      "sourceLabel": "Inspect currencyCompetitionAbm.ts on GitHub"
+    },
+    "after": {
+      "thiersHeading": "Thiers' Law vs. Network-Effect Lock-In",
+      "thiersP1": "When people are free to choose how they settle trade, bad money only survives as long as the incumbent network effect outweighs the pain of holding it. That dynamic is known as Thiers' Law: once inflation, capital controls, or banking friction cross a local threshold, merchants and households abandon depreciating fiat for sounder money.",
+      "thiersP2": "Just as importantly, network effects work in reverse when fiat stays calm. Under the Calm USD preset (2% inflation, minimal controls, weak grassroots outreach), Lotus XPI never crosses critical mass. Cold-start friction and payroll lock-in keep nearly everyone on USD rails. A serious monetary model must show both sides: sound money does not win by wishful thinking.",
+      "thiersP3": "Crossing the tipping point requires two ingredients working together: real-world friction in the incumbent currency and a zero-capital on-ramp—such as spare-compute mining and peer-to-peer gifting—that seeds dense local merchant clusters rather than scattering isolated holders across the map.",
+      "splitHeading": "Why Bitcoin and Lotus Split Savings vs. Checkout",
+      "splitLead": "Real economies rarely converge on a single tool for every monetary job. Separating checkout utility from savings utility reveals why three currencies can coexist in distinct niches:",
+      "pillarUsdTitle": "USD: Incumbent Rails & Debt Lock-In",
+      "pillarUsdBody": "Taxes, mortgages, and institutional payrolls create sticky demand for fiat even under high inflation. Households carrying heavy fiat obligations can become debt-trapped on USD rails long after savers have exited.",
+      "pillarBtcTitle": "Bitcoin (BTC): Speculative Savings",
+      "pillarBtcBody": "High-conviction savers treat BTC as digital gold to hedge fiat debasement, yet boom-bust volatility and base-layer fee friction keep BTC checkout adoption small—mirroring Gresham-style hoarding of a volatile reserve asset.",
+      "pillarXpiTitle": "Lotus (XPI): Everyday Peer-to-Peer Commerce",
+      "pillarXpiBody": "With low fees, Snowstorm sub-second finality, and zero-capital grassroots onboarding, Lotus XPI competes specifically for local merchant clusters and everyday checkout once enough neighbors can both earn and spend it.",
+      "limitsHeading": "Honest Model Limitations",
+      "limitsBody": "This is an educational agent-based model, not a price forecast. Real currency transitions also depend on tax rules, legal tender enforcement, cross-border liquidity, and geopolitical shocks that are simplified into the seven sliders above.",
+      "ctaHeading": "Continue Exploring Lotus Economics",
+      "ctaCreditMoney": "Credit-Money Lab",
+      "ctaBitcoin": "Bitcoin Economics Lab",
+      "ctaRapture": "Economic Rapture",
+      "ctaGetStarted": "Get Started with Lotus"
+    },
+    "beliefs": {
+      "fundamentalist": "Fundamentalist",
+      "priceWatcher": "Price-Watcher",
+      "conformist": "Social Conformist"
+    },
+    "mechanics": {
+      "bilateralLabel": "Pairwise X → Y XPI Trades",
+      "bilateralHint": "Share of direct bilateral trades settled in XPI (Kiyotaki-Wright).",
+      "participantsLabel": "Active Global XPI Network",
+      "participantsHint": "Expanding participant pool from 1,000 early pioneers.",
+      "priceLabel": "Endogenous XPI Value Index",
+      "priceHint": "100 at Month 0; rises with real demand, damped by elastic PoW."
     }
   }
 }
