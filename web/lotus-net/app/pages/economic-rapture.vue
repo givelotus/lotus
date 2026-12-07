@@ -115,7 +115,11 @@ async function toggleFullscreen() {
         <LotusButton :href="vaseUrl" external variant="primary">{{ t("raptureInfographic.page.openVase") }}</LotusButton>
         <LotusButton to="/get-started/" variant="secondary">{{ t("raptureInfographic.page.getStarted") }}</LotusButton>
       </div>
-      <NuxtLink class="rapture-paper-link" :to="lp('/research/#money')">{{ t("raptureInfographic.page.paper") }}</NuxtLink>
+      <div class="rapture-more-links">
+        <NuxtLink class="rapture-paper-link" :to="lp('/credit-money/')">{{ t("creditMoney.hero.title") }}</NuxtLink>
+        <NuxtLink class="rapture-paper-link" :to="lp('/bitcoin-economics/')">{{ t("bitcoinEconomics.hero.title") }}</NuxtLink>
+        <NuxtLink class="rapture-paper-link" :to="lp('/research/#money')">{{ t("raptureInfographic.page.paper") }}</NuxtLink>
+      </div>
     </div>
   </main>
 </template>
@@ -205,6 +209,12 @@ body.rapture-fullview .site-footer {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
+}
+.rapture-more-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.25rem;
 }
 .rapture-paper-link {
   font-weight: 700;

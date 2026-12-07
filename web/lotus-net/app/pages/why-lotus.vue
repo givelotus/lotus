@@ -549,6 +549,8 @@ useHead({
       <div class="hero-actions">
         <LotusButton :href="vaseUrl" external variant="primary">{{ t('whyLotus.closingCta.openVase') }}</LotusButton>
         <LotusButton to="/get-started/" variant="secondary">{{ t('whyLotus.closingCta.getStarted') }}</LotusButton>
+        <NuxtLink class="text-link" :to="lp('/credit-money/')">{{ t('creditMoney.hero.title') }}</NuxtLink>
+        <NuxtLink class="text-link" :to="lp('/bitcoin-economics/')">{{ t('bitcoinEconomics.hero.title') }}</NuxtLink>
         <a class="text-link" href="/developers/specs/">{{ t('whyLotus.closingCta.readSpecs') }}</a>
       </div>
     </LotusCard>
