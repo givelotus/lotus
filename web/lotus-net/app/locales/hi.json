@@ -2461,7 +2461,7 @@
     },
     "presets": {
       "emergingCrisis": "उभरते बाज़ार का संकट",
-      "statusQuoFail": "शांत USD (XPI पलटने में विफल)",
+      "statusQuoFail": "शांत USD (धीमी बढ़त)",
       "usdCollapse": "USD पतन और रिज़र्व पलायन",
       "grassrootsWave": "ज़मीनी माइनिंग और उपहार लहर"
     },

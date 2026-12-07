@@ -120,7 +120,7 @@ export const CURRENCY_COMP_PRESETS: Record<CurrencyCompPresetId, CurrencyCompPre
   },
   status_quo_fail: {
     id: 'status_quo_fail',
-    label: 'Calm USD — XPI Fails to Tip',
+    label: 'Calm USD (Slow Build)',
     description:
       'Even with ideologically possessed Lotusians relentlessly gifting & mining (65% outreach), low 2%/yr USD inflation, 80% payroll lock-in, and high social stubbornness cap XPI as a ~14% grassroots enclave that never tips the mainstream.',
     params: {

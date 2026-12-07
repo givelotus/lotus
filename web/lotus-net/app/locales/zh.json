@@ -2461,7 +2461,7 @@
     },
     "presets": {
       "emergingCrisis": "新兴市场危机",
-      "statusQuoFail": "平稳 USD（XPI 未能突破引爆点）",
+      "statusQuoFail": "平稳美元（缓慢积累）",
       "usdCollapse": "USD 崩溃与储备外逃",
       "grassrootsWave": "草根挖矿与赠予浪潮"
     },

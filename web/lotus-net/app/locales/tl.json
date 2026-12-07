@@ -2461,7 +2461,7 @@
     },
     "presets": {
       "emergingCrisis": "Krisis sa Umuusbong na Merkado",
-      "statusQuoFail": "Kalmadong USD (Hindi Bumabaliktad sa XPI)",
+      "statusQuoFail": "Kalmadong USD (mabagal na paglago)",
       "usdCollapse": "Pagbagsak ng USD at Paglikas ng Reserba",
       "grassrootsWave": "Alon ng Pagmimina at Pamimigay sa Komunidad"
     },

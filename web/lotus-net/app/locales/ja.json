@@ -2461,7 +2461,7 @@
     },
     "presets": {
       "emergingCrisis": "新興国通貨危機",
-      "statusQuoFail": "平穏な USD（XPI が転換点に達しない）",
+      "statusQuoFail": "安定したUSD（緩やかな浸透）",
       "usdCollapse": "USD 崩壊と準備資産逃避",
       "grassrootsWave": "草の根マイニング＆贈与の波"
     },

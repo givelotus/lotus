@@ -2461,7 +2461,7 @@
     },
     "presets": {
       "emergingCrisis": "Schwellenländer-Krise",
-      "statusQuoFail": "Ruhiger USD (XPI kippt nicht)",
+      "statusQuoFail": "Ruhiger USD (langsamer Aufbau)",
       "usdCollapse": "USD-Kollaps & Reserveflucht",
       "grassrootsWave": "Grassroots-Mining- & Schenkungswelle"
     },

@@ -2461,7 +2461,7 @@
     },
     "presets": {
       "emergingCrisis": "Crisis en mercado emergente",
-      "statusQuoFail": "USD en calma (XPI no logra imponerse)",
+      "statusQuoFail": "USD tranquilo (avance lento)",
       "usdCollapse": "Colapso del USD y fuga de reservas",
       "grassrootsWave": "Ola de minería y regalos comunitarios"
     },

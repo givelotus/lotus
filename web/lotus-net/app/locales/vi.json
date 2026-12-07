@@ -2461,7 +2461,7 @@
     },
     "presets": {
       "emergingCrisis": "Khủng hoảng thị trường mới nổi",
-      "statusQuoFail": "USD ổn định (XPI không thể đảo chiều)",
+      "statusQuoFail": "USD ổn định (tăng chậm)",
       "usdCollapse": "USD sụp đổ & Tháo chạy dự trữ",
       "grassrootsWave": "Làn sóng khai thác & tặng thưởng cộng đồng"
     },
