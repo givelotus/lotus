@@ -2461,7 +2461,7 @@
     },
     "presets": {
       "emergingCrisis": "Emerging Market Crisis",
-      "statusQuoFail": "Calm USD (XPI Fails to Tip)",
+      "statusQuoFail": "Calm USD (Slow Build)",
       "usdCollapse": "USD Collapse & Reserve Flight",
       "grassrootsWave": "Grassroots Mining & Gifting Wave"
     },

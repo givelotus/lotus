@@ -2461,7 +2461,7 @@
     },
     "presets": {
       "emergingCrisis": "신흥국 통화 위기",
-      "statusQuoFail": "안정적인 USD (XPI 전환 실패)",
+      "statusQuoFail": "안정적 USD (완만한 확산)",
       "usdCollapse": "USD 붕괴 및 준비통화 이탈",
       "grassrootsWave": "풀뿌리 채굴 및 선물 물결"
     },

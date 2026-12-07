@@ -2461,7 +2461,7 @@
     },
     "presets": {
       "emergingCrisis": "Кризис развивающегося рынка",
-      "statusQuoFail": "Спокойный USD (XPI не достигает перелома)",
+      "statusQuoFail": "Спокойный USD (медленный рост)",
       "usdCollapse": "Обвал USD и бегство из резервов",
       "grassrootsWave": "Волна низового майнинга и дарения"
     },

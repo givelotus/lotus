@@ -2461,7 +2461,7 @@
     },
     "presets": {
       "emergingCrisis": "วิกฤตตลาดเกิดใหม่",
-      "statusQuoFail": "USD สงบนิ่ง (XPI ไม่ถึงจุดเปลี่ยน)",
+      "statusQuoFail": "USD สงบ (เติบโตช้า)",
       "usdCollapse": "USD ล่มสลายและเงินทุนสำรองไหลออก",
       "grassrootsWave": "คลื่นการขุดและแจกจ่ายระดับรากหญ้า"
     },
