@@ -2607,7 +2607,9 @@
       "participantsLabel": "Aktives globales XPI-Netzwerk",
       "participantsHint": "Wachsende Teilnehmerzahl ab 1.000 Pionieren.",
       "priceLabel": "Endogener XPI-Wertindex",
-      "priceHint": "100 im Monat 0; steigt mit realer Nachfrage, gedämpft durch elastisches PoW."
+      "priceHint": "100 im Monat 0; steigt mit realer Nachfrage, gedämpft durch elastisches PoW.",
+      "issuanceLabel": "Netto-XPI-Ausgabe (Bootstrap + √Arbeit − Burn)",
+      "issuanceHint": "Hoher Start fördert Ausgeben & Schenken; BTC-Halving-Rate: {btc}%/Jahr."
     }
   }
 }

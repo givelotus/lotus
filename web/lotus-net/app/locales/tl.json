@@ -2607,7 +2607,9 @@
       "participantsLabel": "Aktibong global na XPI network",
       "participantsHint": "Lumalawak na bilang ng kalahok mula sa 1,000 pioneer.",
       "priceLabel": "Endogenous na XPI Value Index",
-      "priceHint": "100 sa Buwan 0; tumataas sa totoong demand, pinapahinahon ng elastic PoW."
+      "priceHint": "100 sa Buwan 0; tumataas sa totoong demand, pinapahinahon ng elastic PoW.",
+      "issuanceLabel": "Net XPI Issuance (Bootstrap + √Work − Burn)",
+      "issuanceHint": "Hinihikayat ng mataas na simula ang paggastos at pagbibigay; BTC rate: {btc}%/taon."
     }
   }
 }

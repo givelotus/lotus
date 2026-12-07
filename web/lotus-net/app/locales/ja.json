@@ -2607,7 +2607,9 @@
       "participantsLabel": "世界のアクティブXPIネットワーク",
       "participantsHint": "初期パイオニア1,000人から拡大する参加者数。",
       "priceLabel": "内生XPI価値指数",
-      "priceHint": "0か月目＝100。実需で上昇し、弾力的PoWで過熱を抑制。"
+      "priceHint": "0か月目＝100。実需で上昇し、弾力的PoWで過熱を抑制。",
+      "issuanceLabel": "XPI 純発行率（初期逓減 + √仕事量 − バーン）",
+      "issuanceHint": "初期発行が消費と贈与を促進；BTC半減期発行率：{btc}%/年。"
     }
   }
 }

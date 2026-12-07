@@ -2607,7 +2607,9 @@
       "participantsLabel": "Red global activa de XPI",
       "participantsHint": "Base creciente de participantes desde 1.000 pioneros.",
       "priceLabel": "Índice endógeno de valor XPI",
-      "priceHint": "100 en el mes 0; sube con la demanda real, amortiguado por PoW elástico."
+      "priceHint": "100 en el mes 0; sube con la demanda real, amortiguado por PoW elástico.",
+      "issuanceLabel": "Emisión neta XPI (Bootstrap + √Trabajo − Quema)",
+      "issuanceHint": "La emisión inicial fomenta gastar y regalar; tasa BTC por halving: {btc}%/año."
     }
   }
 }

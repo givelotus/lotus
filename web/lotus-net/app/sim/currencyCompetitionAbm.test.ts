@@ -153,4 +153,17 @@ describe('currencyCompetitionAbm', () => {
       `expected agents to still hold diversified XPI savings under Gresham Law, got ${enforced.latest.xpiSavingsSharePct}%`,
     );
   });
+
+  it('models 3-part Lotus issuance decay + difficulty tail + fee burn AND BTC 4-year halvings', () => {
+    const sim = runCurrencyCompSim(CURRENCY_COMP_PRESETS.emerging_crisis.params, 120);
+    // Early bootstrap issuance starts high (~22%/yr) and decays smoothly by Month 120
+    assert.ok(sim.history[0]!.xpiNetIssuancePct > 15);
+    assert.ok(sim.latest.xpiNetIssuancePct < sim.history[0]!.xpiNetIssuancePct);
+    // Mining difficulty grows with adoption
+    assert.ok(sim.latest.xpiDifficultyIndex > 1);
+    // BTC halves cleanly at month 48 and month 96
+    assert.equal(sim.history[0]!.btcIssuancePct, 0.84);
+    assert.equal(sim.history[48]!.btcIssuancePct, 0.42);
+    assert.equal(sim.history[96]!.btcIssuancePct, 0.21);
+  });
 });

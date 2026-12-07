@@ -95,6 +95,12 @@ export interface CurrencyCompTick {
   activeNetworkParticipants: number;
   /** Endogenous XPI real purchasing power index (100 at month 0), damped by elastic PoW issuance. */
   xpiPriceIndex: number;
+  /** Live annualized net XPI issuance rate (%/yr) = bootstrap decay + sqrt(work) tail - fee burn. */
+  xpiNetIssuancePct: number;
+  /** Endogenous XPI mining difficulty index (1.0 at month 0). */
+  xpiDifficultyIndex: number;
+  /** Live annualized BTC issuance rate (%/yr) stepping down 50% every 48-month halving. */
+  btcIssuancePct: number;
   forces: CurrencyCompForces;
 }
 
@@ -478,6 +484,9 @@ function buildTick(
   bilateralXpiSettlementPct: number,
   activeNetworkParticipants: number,
   xpiPriceIndex: number,
+  xpiNetIssuancePct: number,
+  xpiDifficultyIndex: number,
+  btcIssuancePct: number,
 ): CurrencyCompTick {
   let usdPay = 0;
   let btcPay = 0;
@@ -571,6 +580,9 @@ function buildTick(
     bilateralXpiSettlementPct: round2(bilateralXpiSettlementPct),
     activeNetworkParticipants: Math.round(activeNetworkParticipants),
     xpiPriceIndex: round2(xpiPriceIndex),
+    xpiNetIssuancePct: round2(xpiNetIssuancePct),
+    xpiDifficultyIndex: round2(xpiDifficultyIndex),
+    btcIssuancePct: round2(btcIssuancePct),
     forces,
   };
 }
@@ -589,10 +601,26 @@ export function runCurrencyCompSim(
 
   let activeNetworkParticipants = INITIAL_NETWORK_PARTICIPANTS;
   let xpiPriceIndex = 100;
-  let xpiElasticSupplyIndex = 1.0;
+  let xpiSupplyIndex = 1.0;
+  let xpiDifficultyIndex = 1.0;
+  // Early decaying bootstrap issuance (~22%/yr at t=0) encourages early spending & gifting
+  let xpiNetIssuancePct = 22.8;
+  // Post-2024 BTC epoch (~0.84%/yr, halving 50% every 48 months)
+  let btcIssuancePct = 0.84;
   const xpiPriceHistory: number[] = [100];
 
-  const tick0 = buildTick(0, agents, params, pop, 0, activeNetworkParticipants, xpiPriceIndex);
+  const tick0 = buildTick(
+    0,
+    agents,
+    params,
+    pop,
+    0,
+    activeNetworkParticipants,
+    xpiPriceIndex,
+    xpiNetIssuancePct,
+    xpiDifficultyIndex,
+    btcIssuancePct,
+  );
   history.push(tick0);
 
   let tippingMonth: number | null = tick0.xpiPaymentSharePct >= 25 ? 0 : null;
@@ -670,10 +698,14 @@ export function runCurrencyCompSim(
     const agentPairAttempts = new Array<number>(pop.totalAgents).fill(0);
     const prev6mPrice = xpiPriceHistory[Math.max(0, xpiPriceHistory.length - 7)]!;
     const prev6mMomentum = clamp((xpiPriceIndex - prev6mPrice) / Math.max(1, prev6mPrice), 0, 0.8);
-    // High legal-tender enforcement + appreciating XPI triggers Gresham's Law:
-    // dual-currency buyers spend depreciating USD first and hoard XPI in savings.
+    // High legal-tender enforcement + appreciating XPI triggers Gresham's Law,
+    // EXCEPT high early bootstrap issuance makes early holders willing to spend/gift XPI!
+    const earlySpendPressure = clamp((xpiNetIssuancePct - 4) / 20, 0, 0.7);
     const greshamHoardProb = clamp(
-      legalNorm * (1 - 0.55 * inf) * (0.45 + 0.55 * clamp(prev6mMomentum * 3, 0, 1)),
+      legalNorm *
+        (1 - 0.55 * inf) *
+        (0.45 + 0.55 * clamp(prev6mMomentum * 3, 0, 1)) *
+        (1 - earlySpendPressure),
       0,
       0.82,
     );
@@ -728,9 +760,8 @@ export function runCurrencyCompSim(
       pairTotalTrades > 0 ? (pairXpiTrades / pairTotalTrades) * 100 : 0;
     const bilateralFrac = bilateralXpiSettlementPct / 100;
 
-    // 3. Expanding participant pool & endogenous XPI purchasing power (P_XPI).
-    // New outside entrants grow the network; Lotus's work-backed log2(difficulty)
-    // elastic supply absorbs extreme blow-off tops while letting real adoption lift value.
+    // 3. Expanding participant pool, 3-part Lotus issuance (bootstrap decay + sqrt(work) tail - fee burn),
+    //    and endogenous XPI purchasing power (P_XPI).
     const logisticCap = 25_000_000;
     const saturation = 1 - activeNetworkParticipants / logisticCap;
     const monthlyParticipantGrowth =
@@ -744,17 +775,29 @@ export function runCurrencyCompSim(
       logisticCap,
     );
 
-    // Elastic PoW supply grows slowly with log2(demand/difficulty), dampening speculative bubbles.
     const rawNetworkDemand =
       Math.pow(activeNetworkParticipants / INITIAL_NETWORK_PARTICIPANTS, 0.42) *
       (1 + 0.35 * bilateralFrac);
-    const targetElasticSupply = 1 + 0.42 * Math.log2(Math.max(1, rawNetworkDemand));
-    xpiElasticSupplyIndex += (targetElasticSupply - xpiElasticSupplyIndex) * 0.12;
+
+    // Endogenous PoW difficulty follows price & network demand with realistic hardware/deployment lag.
+    const targetDifficulty = clamp((xpiPriceIndex / 100) * Math.pow(rawNetworkDemand, 0.65), 0.5, 500);
+    xpiDifficultyIndex += (targetDifficulty - xpiDifficultyIndex) * 0.14;
+
+    // Lotus 3-part issuance equation:
+    // (a) Decaying bootstrap issuance (~22%/yr -> tapers exponentially with 30-month half-life)
+    const annualBootstrapPct = 22.0 * Math.pow(0.5, m / 30);
+    // (b) Adaptive sqrt(work) tail issuance (scales sublinearly with PoW difficulty to fund security & damp spikes)
+    const annualTailPct = clamp(0.8 * Math.sqrt(xpiDifficultyIndex) / Math.max(1, Math.pow(xpiSupplyIndex, 0.35)), 0.4, 8.5);
+    // (c) On-chain base/cu fee burn scaling with bilateral X -> Y checkout volume
+    const annualFeeBurnPct = clamp(2.4 * bilateralFrac * Math.pow(activeNetworkParticipants / INITIAL_NETWORK_PARTICIPANTS, 0.12), 0, 5.5);
+
+    xpiNetIssuancePct = clamp(annualBootstrapPct + annualTailPct - annualFeeBurnPct, -1.5, 25);
+    xpiSupplyIndex = clamp(xpiSupplyIndex * (1 + xpiNetIssuancePct / 100 / 12), 0.5, 12);
 
     const prevXpiPrice = xpiPriceIndex;
     const targetPriceIndex = clamp(
-      100 * (rawNetworkDemand / Math.max(1, xpiElasticSupplyIndex)),
-      82,
+      100 * (rawNetworkDemand / Math.max(1, Math.pow(xpiSupplyIndex, 0.78))),
+      78,
       650,
     );
     xpiPriceIndex = prevXpiPrice + (targetPriceIndex - prevXpiPrice) * 0.18;
@@ -764,12 +807,15 @@ export function runCurrencyCompSim(
     const trailing6mXpiMomentum = clamp((xpiPriceIndex - price6mAgo) / Math.max(1, price6mAgo), -0.35, 0.8);
     const xpiMonthlyRealReturn = clamp((xpiPriceIndex - prevXpiPrice) / Math.max(1, prevXpiPrice), -0.02, 0.035);
 
-    // 4. Deterministic BTC boom-bust cycle return for month m.
+    // 4. BTC 4-year halving issuance schedule + boom-bust cycle return for month m.
+    const btcHalvings = Math.floor(m / 48);
+    btcIssuancePct = 0.84 * Math.pow(0.5, btcHalvings);
     const btcCycleWave =
       Math.sin((2 * Math.PI * m) / 48) * 0.045 * btcVol +
       Math.cos((2 * Math.PI * m) / 17) * 0.02 * btcVol;
-    const btcMonthlyRealReturn = 0.002 + 0.005 * inf + btcCycleWave;
-    const btcL1SpendDrag = 0.003 + 0.006 * btcVol;
+    const btcMonthlyRealReturn = 0.002 + 0.005 * inf + 0.0008 * btcHalvings + btcCycleWave;
+    // Post-halving subsidy cliffs shift more security burden onto L1 checkout fees.
+    const btcL1SpendDrag = 0.003 + 0.006 * btcVol + 0.0012 * btcHalvings;
 
     // 5. Grassroots seeding & peer-to-peer gifting exposure.
     for (let i = 0; i < agents.length; i += 1) {
@@ -1068,6 +1114,9 @@ export function runCurrencyCompSim(
       bilateralXpiSettlementPct,
       activeNetworkParticipants,
       xpiPriceIndex,
+      xpiNetIssuancePct,
+      xpiDifficultyIndex,
+      btcIssuancePct,
     );
     history.push(tick);
 
