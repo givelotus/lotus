@@ -41,9 +41,12 @@ export interface CitizenAgent {
 }
 
 export interface MayaLedger {
+  /** All values are expressed in real Year-0 purchasing-power units (deflated by price index). */
   cash: number;
   debt: number;
   monthlyInterest: number;
+  monthlyInterestEarned: number;
+  netMonthlyInterest: number;
   netWorth: number;
   status: MayaStatus;
 }
@@ -106,9 +109,9 @@ export interface CreditMoneySnapshot {
 export const CREDIT_MONEY_PRIORS: readonly PriorDoc[] = [
   {
     name: 'LOTUS_MATURE_AGE_MONTHS',
-    value: '300 months (25 yr)',
+    value: '480 months (40 yr)',
     source: 'consensus',
-    note: 'Mature chain starting point on the accepted Lotus bootstrap + moving-reference tail schedule (lotusMonetary.ts); ~1.9%/yr average net issuance over the 10-year window.',
+    note: 'Mature steady-state starting point on the accepted Lotus bootstrap + moving-reference tail schedule (lotusMonetary.ts); ~1.2%/yr average net issuance.',
   },
   {
     name: 'MPC_EXCESS_WEALTH_MONTHLY',
@@ -251,7 +254,7 @@ const INITIAL_ASSETS = 100;
 const BASE_MONTHLY_INCOME = 20;
 const BASE_MONTHLY_EXPENSE = 16.5;
 
-const LOTUS_MATURE_AGE_MONTHS = 300;
+const LOTUS_MATURE_AGE_MONTHS = 480;
 const LOTUS_BASELINE_TX_PER_DAY = 500_000;
 const MPC_EXCESS_WEALTH_MONTHLY = 0.016;
 const TARGET_BUFFER_MONTHS = 4.0;
@@ -399,6 +402,7 @@ interface MonetaryRuleStep {
 interface EconomyStepResult {
   defaults: number;
   mayaMonthlyInterest: number;
+  mayaMonthlyInterestEarned: number;
   externalInjections: number;
   bankRetainedInterest: number;
   capitalizedInterest: number;
@@ -462,11 +466,20 @@ function stepClosedLoopEconomy(
   let defaultNetAdjustment = 0;
   let defaults = 0;
   let mayaMonthlyInterest = 0;
+  let mayaMonthlyInterestEarned = 0;
+
+  // Cantillon distribution of fiscal deficit injections: 50% to capital/bondholders, 50% to labor/transfers.
+  const totalGovTransfer = N * monetary.govTransferPerHousehold;
+  const govCapitalPool = totalGovTransfer * 0.5;
+  const govLaborPool = totalGovTransfer * 0.5;
 
   for (let i = 0; i < N; i += 1) {
     const a = agents[i];
     const wage = wagePool * (laborWeights[i] / totalLaborWeight);
     const capitalIncome = capitalPool * (capitalWeights[i] / totalCapitalWeight);
+    const govTransfer =
+      govLaborPool * (laborWeights[i] / totalLaborWeight) +
+      govCapitalPool * (capitalWeights[i] / totalCapitalWeight);
     const newMoneyShare = monetary.totalNewMoney * (laborWeights[i] / totalLaborWeight);
 
     // Under negative policy rates (NIRP), cash savers pay a carrying drag
@@ -480,6 +493,7 @@ function stepClosedLoopEconomy(
     const interestDue = a.debt * monetary.monthlyLoanRate;
     if (i === 0) {
       mayaMonthlyInterest = interestDue;
+      mayaMonthlyInterestEarned = a.cash > a.debt ? capitalIncome : 0;
     }
 
     // Peer-to-peer discretionary trade (strictly conserved across pairs)
@@ -488,7 +502,7 @@ function stepClosedLoopEconomy(
     a.cash +=
       wage +
       capitalIncome +
-      monetary.govTransferPerHousehold +
+      govTransfer +
       newMoneyShare -
       householdSpend[i] -
       discretionary;
@@ -545,9 +559,13 @@ function stepClosedLoopEconomy(
     const sbLabor = bankerSpendBackPool * monetary.spendBackLaborShare;
     const sbCapital = bankerSpendBackPool * (1 - monetary.spendBackLaborShare);
     for (let i = 0; i < N; i += 1) {
+      const capitalPayout = sbCapital * (capitalWeights[i] / totalCapitalWeight);
+      if (i === 0 && agents[0].cash > agents[0].debt) {
+        mayaMonthlyInterestEarned += capitalPayout;
+      }
       agents[i].cash +=
         sbLabor * (laborWeights[i] / totalLaborWeight) +
-        sbCapital * (capitalWeights[i] / totalCapitalWeight);
+        capitalPayout;
       agents[i].assets = agents[i].cash;
     }
   }
@@ -555,6 +573,7 @@ function stepClosedLoopEconomy(
   return {
     defaults,
     mayaMonthlyInterest,
+    mayaMonthlyInterestEarned,
     externalInjections: N * monetary.govTransferPerHousehold + monetary.totalNewMoney,
     bankRetainedInterest,
     capitalizedInterest,
@@ -610,7 +629,9 @@ export function runCreditMoneySim(
 
   const monthlyDefaultCounts: number[] = [];
   let mayaMonthlyInterest = 0;
+  let mayaMonthlyInterestEarned = 0;
   let lotusMayaMonthlyInterest = 0;
+  let lotusMayaMonthlyInterestEarned = 0;
 
   const initialNetMoney = N * INITIAL_CASH;
   const fiatAcc = {
@@ -837,6 +858,7 @@ export function runCreditMoneySim(
     });
 
     mayaMonthlyInterest = fiatStep.mayaMonthlyInterest;
+    mayaMonthlyInterestEarned = fiatStep.mayaMonthlyInterestEarned;
     monthlyDefaultCounts.push(fiatStep.defaults);
     fiatAcc.externalInjections += fiatStep.externalInjections;
     fiatAcc.bankRetainedInterest += fiatStep.bankRetainedInterest;
@@ -844,12 +866,9 @@ export function runCreditMoneySim(
     fiatAcc.defaultNetAdjustment += fiatStep.defaultNetAdjustment;
 
     // 5. Paired Lotus closed-loop household/firm step (identical economy, Lotus monetary rules)
-    // Private peer-to-peer emergency borrowing carries a neutral market rate (capped at 2.5%),
-    // recycled 100% directly to household savers (zero commercial bank retention); 0 when r <= 0.
-    const lotusPrivateAnnualRate =
-      baseAnnualRate > 0 ? Math.min(baseAnnualRate, LOTUS_PRIVATE_RATE_CAP) : 0;
+    // Lotus has no central-bank policy rate: it is decoupled from the fiat interest-rate slider.
     const lotusStepRes = stepClosedLoopEconomy(lotusAgents, lotusCostIndex, lotusCycleGap, shocks, {
-      monthlyLoanRate: lotusPrivateAnnualRate / 12,
+      monthlyLoanRate: 0,
       monthlyDepositFeeRate: 0,
       rentShare: BASE_CAPITAL_RENT_SHARE,
       spendBackFrac: 1.0,
@@ -859,6 +878,7 @@ export function runCreditMoneySim(
     });
 
     lotusMayaMonthlyInterest = lotusStepRes.mayaMonthlyInterest;
+    lotusMayaMonthlyInterestEarned = lotusStepRes.mayaMonthlyInterestEarned;
 
     lotusAcc.externalInjections += lotusStepRes.externalInjections;
     lotusAcc.bankRetainedInterest += lotusStepRes.bankRetainedInterest;
@@ -891,9 +911,10 @@ export function runCreditMoneySim(
       return {
         id,
         status,
-        netWorth: round2(netWorth),
-        debt: round2(a.debt),
-        cash: round2(a.cash),
+        // Deflate to real Year-0 purchasing power so Credit-Money and Lotus are apples-to-apples
+        netWorth: round2(netWorth / costMult),
+        debt: round2(a.debt / costMult),
+        cash: round2(a.cash / costMult),
       };
     });
 
@@ -907,8 +928,11 @@ export function runCreditMoneySim(
   const buildMayaLedger = (
     agent: InternalAgent,
     monthlyInterest: number,
+    monthlyInterestEarned: number,
     tightLimit: number,
+    costIndex: number,
   ): MayaLedger => {
+    const costMult = costIndex / 100;
     const netWorth = agent.cash - agent.debt;
     const status: MayaStatus =
       netWorth < 0 || agent.debt > agent.cash
@@ -917,17 +941,33 @@ export function runCreditMoneySim(
           ? 'tight'
           : 'solvent';
 
+    const realPaid = monthlyInterest / costMult;
+    const realEarned = monthlyInterestEarned / costMult;
     return {
-      cash: round2(agent.cash),
-      debt: round2(agent.debt),
-      monthlyInterest: round2(monthlyInterest),
-      netWorth: round2(netWorth),
+      cash: round2(agent.cash / costMult),
+      debt: round2(agent.debt / costMult),
+      monthlyInterest: round2(realPaid),
+      monthlyInterestEarned: round2(realEarned),
+      netMonthlyInterest: round2(realEarned - realPaid),
+      netWorth: round2(netWorth / costMult),
       status,
     };
   };
 
-  const maya = buildMayaLedger(fiatAgents[0], mayaMonthlyInterest, tightThreshold);
-  const lotusMaya = buildMayaLedger(lotusAgents[0], lotusMayaMonthlyInterest, lotusTightThreshold);
+  const maya = buildMayaLedger(
+    fiatAgents[0],
+    mayaMonthlyInterest,
+    mayaMonthlyInterestEarned,
+    tightThreshold,
+    realCostIndex,
+  );
+  const lotusMaya = buildMayaLedger(
+    lotusAgents[0],
+    lotusMayaMonthlyInterest,
+    lotusMayaMonthlyInterestEarned,
+    lotusTightThreshold,
+    lotusCostIndex,
+  );
 
   const fiatNetWorths = fiatAgents.map((a) => a.cash - a.debt);
   const lotusNetWorths = lotusAgents.map((a) => a.cash - a.debt);

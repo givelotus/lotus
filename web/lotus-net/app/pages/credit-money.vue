@@ -178,10 +178,10 @@ const kpis = computed<AbmKpi[]>(() => {
     },
     {
       label: t("creditMoney.kpis.purchasingPowerLabel"),
-      value: `${cur.purchasingPower.toFixed(0)}`,
+      value: `${cur.purchasingPower.toFixed(0)}%`,
       delta: cmp
         ? `${infRate} · ${t("creditMoney.kpis.lotusDelta", {
-            value: `${cur.lotus.purchasingPower.toFixed(0)}`,
+            value: `${cur.lotus.purchasingPower.toFixed(0)}%`,
           })}`
         : infRate,
       tone:
@@ -244,6 +244,10 @@ function formatSigned(value: number): string {
   return value >= 0 ? `+${value.toFixed(1)}` : value.toFixed(1);
 }
 
+function formatSigned2(value: number): string {
+  return value > 0 ? `+${value.toFixed(2)}` : value.toFixed(2);
+}
+
 // View 1: 400-household grid + Maya ledger (Credit-Money + paired Lotus)
 function buildAgentLegend(
   agents: CreditMoneySnapshot["agents"],
@@ -290,7 +294,7 @@ const agentCells = computed<AbmAgentCell[]>(() => {
           status: statusLabel(maya.status),
           cash: maya.cash.toFixed(1),
           debt: maya.debt.toFixed(1),
-          interest: maya.monthlyInterest.toFixed(2),
+          interest: formatSigned2(maya.netMonthlyInterest),
           netWorth: formatSigned(maya.netWorth),
         })
       : t("creditMoney.grid.cellLabel", {
@@ -345,6 +349,7 @@ const lotusAgentCells = computed<AbmAgentCell[]>(() => {
           status: statusLabel(lotusMaya.status),
           cash: lotusMaya.cash.toFixed(1),
           debt: lotusMaya.debt.toFixed(1),
+          interest: formatSigned2(lotusMaya.netMonthlyInterest),
           netWorth: formatSigned(lotusMaya.netWorth),
         })
       : t("creditMoney.dual.lotusCellLabel", {
@@ -752,12 +757,12 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                           <dt>{{ t("creditMoney.grid.mayaInterest") }}</dt>
                           <dd
                             :class="
-                              snapshot.maya.monthlyInterest > 0
+                              snapshot.maya.netMonthlyInterest < 0
                                 ? 'cm-val-warning'
                                 : 'cm-val-success'
                             "
                           >
-                            {{ snapshot.maya.monthlyInterest.toFixed(2) }}
+                            {{ formatSigned2(snapshot.maya.netMonthlyInterest) }}
                           </dd>
                         </div>
                         <div class="cm-maya-stat">
@@ -808,8 +813,14 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                         </div>
                         <div class="cm-maya-stat">
                           <dt>{{ t("creditMoney.grid.mayaInterest") }}</dt>
-                          <dd class="cm-val-success">
-                            {{ t("creditMoney.dual.zeroInterest") }}
+                          <dd
+                            :class="
+                              snapshot.lotusMaya.netMonthlyInterest < 0
+                                ? 'cm-val-warning'
+                                : 'cm-val-success'
+                            "
+                          >
+                            {{ formatSigned2(snapshot.lotusMaya.netMonthlyInterest) }}
                           </dd>
                         </div>
                         <div class="cm-maya-stat">
@@ -860,8 +871,14 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                     </div>
                     <div class="cm-maya-stat">
                       <dt>{{ t("creditMoney.grid.mayaInterest") }}</dt>
-                      <dd class="cm-val-warning">
-                        {{ snapshot.maya.monthlyInterest.toFixed(2) }}
+                      <dd
+                        :class="
+                          snapshot.maya.netMonthlyInterest < 0
+                            ? 'cm-val-warning'
+                            : 'cm-val-success'
+                        "
+                      >
+                        {{ formatSigned2(snapshot.maya.netMonthlyInterest) }}
                       </dd>
                     </div>
                     <div class="cm-maya-stat">
