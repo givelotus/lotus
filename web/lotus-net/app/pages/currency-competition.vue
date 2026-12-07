@@ -1200,9 +1200,15 @@ const neighborCards = computed<NeighborCardView[]>(() => {
 
 .cc-neighbors-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--lotus-space-4, 1rem);
   min-width: 0;
+}
+
+@media (max-width: 52rem) {
+  .cc-neighbors-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .cc-neighbor-card {
@@ -1241,9 +1247,9 @@ const neighborCards = computed<NeighborCardView[]>(() => {
 
 .cc-neighbor-power-row {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--lotus-space-2, 0.5rem);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
 }
 
 .cc-neighbor-metric-label {
@@ -1253,6 +1259,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
 }
 
 .cc-neighbor-metric-val {
+  white-space: nowrap;
   font-family: var(--lotus-font-mono, ui-monospace, monospace);
   font-size: var(--lotus-text-sm, 0.875rem);
   font-weight: var(--lotus-weight-bold, 700);
