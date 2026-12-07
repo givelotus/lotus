@@ -45,6 +45,7 @@ jobs:
           GIT_CONFIG_KEY_0: url.https://github.com/.insteadOf
           GIT_CONFIG_VALUE_0: 'git@github.com:'
         run: |
+          make -C daemon setup SERIES=ecash
           make -C daemon setup SERIES=v1
           python3 daemon/scripts/daemon_sources.py release-check v1
 

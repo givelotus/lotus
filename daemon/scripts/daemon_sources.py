@@ -152,7 +152,9 @@ class Project:
                 else:
                     expected_input = parent_stage['reviewed_reference_tip']
                 if stage['input_commit'] != expected_input:
-                    raise RuntimeError(f'{name} must start at the exact reviewed {parent} base ({expected_input[:12]})')
+                    if shared_base:
+                        raise RuntimeError(f'{name} must start at the exact reviewed {parent} shared_base ({expected_input[:12]})')
+                    raise RuntimeError(f'{name} must start at the exact reviewed {parent} tip')
 
     def save_model_and_review(self):
         review_bytes = (json.dumps(self.review, indent=2) + '\n').encode('utf-8')
