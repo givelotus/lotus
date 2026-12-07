@@ -1,6 +1,6 @@
 import { mulberry32, randNormal } from './prng.ts';
 
-export type CurrencyChoice = 'usd' | 'usd_debt' | 'btc' | 'xpi';
+export type CurrencyChoice = 'usd' | 'usd_debt' | 'btc' | 'dual_xpi_usd' | 'xpi';
 
 export type BeliefType = 'fundamentalist' | 'price_watcher' | 'conformist';
 
@@ -43,6 +43,9 @@ export interface CompetitionAgent {
   /** Granovetter activation threshold (0..1): fraction of direct peers required to flip. */
   activationThreshold: number;
   primaryCurrency: CurrencyChoice;
+  acceptsUsd: boolean;
+  acceptsXpi: boolean;
+  acceptsBtc: boolean;
   realWealth: number;
   switchedMonth: number | null;
 }
@@ -71,6 +74,12 @@ export interface CurrencyCompTick {
   usdPaymentSharePct: number;
   btcPaymentSharePct: number;
   xpiPaymentSharePct: number;
+  /** Independent multi-currency acceptance rates (do NOT need to sum to 100%). */
+  usdAcceptancePct: number;
+  btcAcceptancePct: number;
+  xpiAcceptancePct: number;
+  /** % of agents simultaneously accepting BOTH USD and XPI. */
+  dualCurrencyPct: number;
   usdSavingsSharePct: number;
   btcSavingsSharePct: number;
   xpiSavingsSharePct: number;
@@ -180,6 +189,9 @@ interface InternalAgent {
   /** Direct social & trade graph peer IDs (local cluster + merchant + cross-cluster weak ties). */
   peers: number[];
   primaryCurrency: CurrencyChoice;
+  acceptsUsd: boolean;
+  acceptsXpi: boolean;
+  acceptsBtc: boolean;
   savingsCurrency: SavingsCurrency;
   realWealth: number;
   debtRatio: number;
@@ -312,6 +324,9 @@ function createInitialAgents(rng: () => number, params: CurrencyCompParams): Int
       activationThreshold,
       peers: [],
       primaryCurrency: isInitialBtc ? 'btc' : 'usd',
+      acceptsUsd: true,
+      acceptsXpi: false,
+      acceptsBtc: isInitialBtc,
       savingsCurrency,
       realWealth,
       debtRatio,
@@ -349,6 +364,9 @@ function createInitialAgents(rng: () => number, params: CurrencyCompParams): Int
       activationThreshold,
       peers: [],
       primaryCurrency: isInitialBtc ? 'btc' : 'usd',
+      acceptsUsd: true,
+      acceptsXpi: false,
+      acceptsBtc: isInitialBtc,
       savingsCurrency: isInitialBtc ? 'btc' : 'usd',
       realWealth,
       debtRatio,
@@ -415,6 +433,10 @@ function buildTick(
   let usdPay = 0;
   let btcPay = 0;
   let xpiPay = 0;
+  let usdAccept = 0;
+  let btcAccept = 0;
+  let xpiAccept = 0;
+  let dualCount = 0;
   let usdSave = 0;
   let btcSave = 0;
   let xpiSave = 0;
@@ -423,6 +445,11 @@ function buildTick(
 
   for (let i = 0; i < agents.length; i += 1) {
     const agent = agents[i]!;
+    if (agent.acceptsUsd) usdAccept += 1;
+    if (agent.acceptsBtc) btcAccept += 1;
+    if (agent.acceptsXpi) xpiAccept += 1;
+    if (agent.acceptsUsd && agent.acceptsXpi) dualCount += 1;
+
     if (agent.primaryCurrency === 'usd' || agent.primaryCurrency === 'usd_debt') {
       usdPay += 1;
       if (agent.primaryCurrency === 'usd_debt') {
@@ -431,6 +458,7 @@ function buildTick(
     } else if (agent.primaryCurrency === 'btc') {
       btcPay += 1;
     } else {
+      // Both 'dual_xpi_usd' and 'xpi' prefer XPI when paying peers who accept XPI.
       xpiPay += 1;
       if (agent.role === 'merchant') {
         merchantXpi += 1;
@@ -449,6 +477,10 @@ function buildTick(
   const usdPaymentSharePct = round2((usdPay / TOTAL_AGENTS) * 100);
   const btcPaymentSharePct = round2((btcPay / TOTAL_AGENTS) * 100);
   const xpiPaymentSharePct = round2((xpiPay / TOTAL_AGENTS) * 100);
+  const usdAcceptancePct = round2((usdAccept / TOTAL_AGENTS) * 100);
+  const btcAcceptancePct = round2((btcAccept / TOTAL_AGENTS) * 100);
+  const xpiAcceptancePct = round2((xpiAccept / TOTAL_AGENTS) * 100);
+  const dualCurrencyPct = round2((dualCount / TOTAL_AGENTS) * 100);
   const usdSavingsSharePct = round2((usdSave / TOTAL_AGENTS) * 100);
   const btcSavingsSharePct = round2((btcSave / TOTAL_AGENTS) * 100);
   const xpiSavingsSharePct = round2((xpiSave / TOTAL_AGENTS) * 100);
@@ -460,7 +492,7 @@ function buildTick(
   const ctrl = params.capitalControls / 100;
 
   const forces: CurrencyCompForces = {
-    networkEffectUsd: round2(clamp(usdPaymentSharePct * (0.4 + 0.6 * stick), 0, 100)),
+    networkEffectUsd: round2(clamp(usdAcceptancePct * (0.4 + 0.6 * stick), 0, 100)),
     inflationPain: round2(clamp(inf * 65 + ctrl * 35, 0, 100)),
     btcFriction: round2(
       clamp(params.btcVolatility * 0.85 + 15 * (1 - btcPaymentSharePct / 100), 0, 100),
@@ -482,6 +514,10 @@ function buildTick(
     usdPaymentSharePct,
     btcPaymentSharePct,
     xpiPaymentSharePct,
+    usdAcceptancePct,
+    btcAcceptancePct,
+    xpiAcceptancePct,
+    dualCurrencyPct,
     usdSavingsSharePct,
     btcSavingsSharePct,
     xpiSavingsSharePct,
@@ -597,10 +633,10 @@ export function runCurrencyCompSim(
         agentPairAttempts[seller.id]! += 1;
 
         const buyerWantsXpi =
-          buyer.primaryCurrency === 'xpi' ||
+          buyer.acceptsXpi ||
           (buyer.xpiExposed && buyer.beliefType === 'fundamentalist' && buyer.xpiFamiliarity > 0.25);
         const sellerAcceptsXpi =
-          seller.primaryCurrency === 'xpi' ||
+          seller.acceptsXpi ||
           (seller.xpiExposed && seller.xpiFamiliarity > 0.45);
 
         if (buyerWantsXpi && sellerAcceptsXpi) {
@@ -822,7 +858,11 @@ export function runCurrencyCompSim(
         const scoreXpi = uPayXpi + randNormal(rng, 0, 0.11);
 
         if (scoreXpi > scoreUsd && scoreXpi > scoreBtc) {
-          chosenPay = 'xpi';
+          // Real-world dual-currency transition: citizens & shops keep accepting USD
+          // alongside XPI until fiat pain is severe or USD fades from local trade.
+          const fiatToxic = inf * 0.65 + ctrl * 0.35 >= 0.48 && effXpi >= 0.45;
+          const usdObsoleteLocally = effUsd < 0.18 && effXpi >= 0.72;
+          chosenPay = fiatToxic || usdObsoleteLocally ? 'xpi' : 'dual_xpi_usd';
         } else if (scoreBtc > scoreUsd && scoreBtc > scoreXpi) {
           chosenPay = 'btc';
         } else {
@@ -906,10 +946,12 @@ export function runCurrencyCompSim(
         }
       }
 
+      const isXpiNow = chosenPay === 'xpi' || chosenPay === 'dual_xpi_usd';
+      const wasXpi = a.primaryCurrency === 'xpi' || a.primaryCurrency === 'dual_xpi_usd';
       if (chosenPay !== a.primaryCurrency) {
-        if (chosenPay === 'xpi' && a.switchedMonth === null) {
+        if (isXpiNow && a.switchedMonth === null) {
           a.switchedMonth = m;
-        } else if (chosenPay !== 'xpi' && a.primaryCurrency === 'xpi') {
+        } else if (!isXpiNow && wasXpi) {
           a.switchedMonth = null;
         }
       }
@@ -919,8 +961,12 @@ export function runCurrencyCompSim(
     }
 
     for (let i = 0; i < agents.length; i += 1) {
-      agents[i]!.primaryCurrency = nextPrimary[i]!;
+      const p = nextPrimary[i]!;
+      agents[i]!.primaryCurrency = p;
       agents[i]!.savingsCurrency = nextSavings[i]!;
+      agents[i]!.acceptsXpi = p === 'xpi' || p === 'dual_xpi_usd';
+      agents[i]!.acceptsUsd = p !== 'xpi';
+      agents[i]!.acceptsBtc = p === 'btc';
     }
 
     // 8. Update the 3 named neighbors in the same economy.
@@ -973,6 +1019,9 @@ export function runCurrencyCompSim(
     beliefType: a.beliefType,
     activationThreshold: round2(a.activationThreshold),
     primaryCurrency: a.primaryCurrency,
+    acceptsUsd: a.acceptsUsd,
+    acceptsXpi: a.acceptsXpi,
+    acceptsBtc: a.acceptsBtc,
     realWealth: round2(a.realWealth),
     switchedMonth: a.switchedMonth,
   }));

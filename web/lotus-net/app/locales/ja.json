@@ -2466,15 +2466,16 @@
       "grassrootsWave": "草の根マイニング＆贈与の波"
     },
     "kpis": {
-      "xpiCheckoutLabel": "日常決済シェア (XPI)",
+      "xpiCheckoutLabel": "XPI を受付",
       "tippedDelta": "{month}か月目に転換",
       "notTippedDelta": "転換点未満",
-      "usdCheckoutLabel": "日常決済シェア (USD)",
+      "usdCheckoutLabel": "USD を受付",
       "debtTrappedDelta": "{pct}% が債務拘束状態",
       "btcSavingsLabel": "BTC 貯蓄シェア",
       "btcCheckoutDelta": "日常決済 {pct}%",
       "merchantsLabel": "XPI 加盟店導入率",
-      "merchantsDelta": "{count}/{total} 店舗"
+      "merchantsDelta": "{count}/{total} 店舗",
+      "dualDelta": "{pct}% が両方受付"
     },
     "tabs": {
       "ariaLabel": "通貨競争シミュレーション表示切替",
@@ -2487,7 +2488,8 @@
       "usd": "USD",
       "usdDebt": "USD（債務拘束）",
       "btc": "BTC",
-      "xpi": "Lotus XPI"
+      "xpi": "Lotus XPI",
+      "dualXpiUsd": "USD + XPI（併用）"
     },
     "map": {
       "intro": "各タイルは20の地域取引クラスターに属する360世帯または40店舗のいずれかを表し、日常決済に使う通貨で色分けされています。",
@@ -2505,7 +2507,8 @@
       "tippingCrossed": "ティアスの法則により転換 · {month}か月目（{year}年目）",
       "tippingFailed": "転換点未到達 · XPI {share}%",
       "explainer": "任意のタイルをクリックするか矢印キーで選択すると、市民の役割、主な決済通貨、実質資産指数、切り替え月を確認できます。Lotus XPI が経済全体へ広がる前に密集した地域取引クラスター内で普及する様子や、USD が安定しているときは完全に停滞する様子に注目してください。",
-      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+      "cellMeta": "{belief} · θ={threshold}% · {switched}",
+      "legendDual": "併用：USD + XPI"
     },
     "share": {
       "intro": "世帯は「レジで何を使って支払うか」と「長期貯蓄をどこに置くか」の2つを別々に選びます。BTC と Lotus XPI がどう分岐するかを見てみましょう。",
@@ -2513,7 +2516,7 @@
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
       "tippingMarker": "ティアスの法則の転換点（{month}か月目）",
-      "checkoutTitle": "日常決済シェア（%）",
+      "checkoutTitle": "通貨の受入率（合計100%超あり）",
       "checkoutAriaLabel": "USD、BTC、Lotus XPI の日常決済シェア推移グラフ",
       "checkoutCaption": "400人の市民のうち、各通貨を主な日常決済手段として使用している割合。",
       "savingsTitle": "世帯貯蓄シェア（%）",

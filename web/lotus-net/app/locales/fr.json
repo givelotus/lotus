@@ -2466,15 +2466,16 @@
       "grassrootsWave": "Vague citoyenne de minage et de dons"
     },
     "kpis": {
-      "xpiCheckoutLabel": "Dépenses quotidiennes (XPI)",
+      "xpiCheckoutLabel": "Accepte XPI",
       "tippedDelta": "Basculement au mois {month}",
       "notTippedDelta": "Pas encore basculé",
-      "usdCheckoutLabel": "Dépenses quotidiennes (USD)",
+      "usdCheckoutLabel": "Accepte USD",
       "debtTrappedDelta": "{pct} % piégés par la dette",
       "btcSavingsLabel": "Part du BTC en épargne",
       "btcCheckoutDelta": "{pct} % des paiements quotidiens",
       "merchantsLabel": "Adoption marchande du XPI",
-      "merchantsDelta": "{count}/{total} commerçants"
+      "merchantsDelta": "{count}/{total} commerçants",
+      "dualDelta": "{pct}% accepte les deux"
     },
     "tabs": {
       "ariaLabel": "Vues de la simulation de concurrence monétaire",
@@ -2487,7 +2488,8 @@
       "usd": "USD",
       "usdDebt": "USD (piégé par la dette)",
       "btc": "BTC",
-      "xpi": "Lotus XPI"
+      "xpi": "Lotus XPI",
+      "dualXpiUsd": "USD + XPI (Double)"
     },
     "map": {
       "intro": "Chaque tuile représente l’un des 360 ménages ou 40 commerçants répartis dans 20 pôles commerciaux locaux, coloré selon la monnaie utilisée pour ses achats quotidiens.",
@@ -2505,7 +2507,8 @@
       "tippingCrossed": "Basculement de la loi de Thiers · Mois {month} (Année {year})",
       "tippingFailed": "Aucun point de basculement · XPI à {share} %",
       "explainer": "Cliquez ou utilisez les flèches du clavier sur n’importe quelle tuile pour inspecter le rôle de ce citoyen, sa monnaie principale en caisse, son indice de richesse réelle et son mois de bascule. Observez comment Lotus XPI se propage dans des pôles locaux denses avant de gagner toute l’économie — ou stagne totalement lorsque l’USD reste calme.",
-      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+      "cellMeta": "{belief} · θ={threshold}% · {switched}",
+      "legendDual": "Double : USD + XPI"
     },
     "share": {
       "intro": "Les ménages prennent deux décisions distinctes : ce qu’ils dépensent en caisse et où ils placent leur épargne à long terme. Observez le BTC et le Lotus XPI diverger.",
@@ -2513,7 +2516,7 @@
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
       "tippingMarker": "Point de basculement de la loi de Thiers (Mois {month})",
-      "checkoutTitle": "Part des paiements quotidiens (%)",
+      "checkoutTitle": "Taux d’acceptation (peuvent dépasser 100% cumulés)",
       "checkoutAriaLabel": "Série temporelle de la part des paiements quotidiens en pourcentage pour l’USD, le BTC et le Lotus XPI",
       "checkoutCaption": "Part des 400 citoyens utilisant chaque monnaie comme principal moyen de paiement quotidien.",
       "savingsTitle": "Part de l’épargne des ménages (%)",

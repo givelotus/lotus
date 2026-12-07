@@ -2466,15 +2466,16 @@
       "grassrootsWave": "Grassroots Mining & Gifting Wave"
     },
     "kpis": {
-      "xpiCheckoutLabel": "Everyday Spending (XPI)",
+      "xpiCheckoutLabel": "Accepts XPI",
       "tippedDelta": "Tipped in Month {month}",
       "notTippedDelta": "Not yet tipped",
-      "usdCheckoutLabel": "Everyday Spending (USD)",
+      "usdCheckoutLabel": "Accepts USD",
       "debtTrappedDelta": "{pct}% debt-trapped",
       "btcSavingsLabel": "BTC Savings Share",
       "btcCheckoutDelta": "{pct}% everyday checkout",
       "merchantsLabel": "XPI Merchant Adoption",
-      "merchantsDelta": "{count}/{total} merchants"
+      "merchantsDelta": "{count}/{total} merchants",
+      "dualDelta": "{pct}% accept both"
     },
     "tabs": {
       "ariaLabel": "Currency competition simulation views",
@@ -2487,7 +2488,8 @@
       "usd": "USD",
       "usdDebt": "USD (Debt-Trapped)",
       "btc": "BTC",
-      "xpi": "Lotus XPI"
+      "xpi": "Lotus XPI",
+      "dualXpiUsd": "USD + XPI (Dual)"
     },
     "map": {
       "intro": "Each tile is one of 360 households or 40 merchants across 20 local trade clusters, colored by the currency they use for everyday checkout.",
@@ -2505,7 +2507,8 @@
       "tippingCrossed": "Thiers' Law Tipped · Month {month} (Year {year})",
       "tippingFailed": "No Tipping Point · XPI at {share}%",
       "explainer": "Click or use arrow keys on any tile to inspect that citizen's role, primary checkout currency, real wealth index, and switch month. Notice how Lotus XPI spreads in dense local trade clusters before spilling economy-wide—or stalls completely when USD stays calm.",
-      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+      "cellMeta": "{belief} · θ={threshold}% · {switched}",
+      "legendDual": "Dual: USD + XPI"
     },
     "share": {
       "intro": "Households choose two things separately: what they spend at the register and where they park long-term savings. Watch BTC and Lotus XPI diverge.",
@@ -2513,7 +2516,7 @@
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
       "tippingMarker": "Thiers' Law tipping point (Month {month})",
-      "checkoutTitle": "Everyday Checkout Share (%)",
+      "checkoutTitle": "Currency Acceptance Rates (Can Exceed 100% Combined)",
       "checkoutAriaLabel": "Time series of everyday checkout share percentage for USD, BTC, and Lotus XPI",
       "checkoutCaption": "Share of the 400 citizens using each currency as their primary everyday payment rail.",
       "savingsTitle": "Household Savings Share (%)",

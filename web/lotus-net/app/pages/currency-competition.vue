@@ -57,6 +57,7 @@ const CURRENCY_COLORS: Record<CurrencyChoice, string> = {
   usd: "#2563eb",
   usd_debt: "#b91c1c",
   btc: "#d97706",
+  dual_xpi_usd: "#9333ea",
   xpi: "#6b0080",
 };
 
@@ -216,24 +217,29 @@ const kpis = computed<AbmKpi[]>(() => {
   return [
     {
       label: t("currencyComp.kpis.xpiCheckoutLabel"),
-      value: `${cur.xpiPaymentSharePct.toFixed(1)}%`,
+      value: `${cur.xpiAcceptancePct.toFixed(1)}%`,
       delta:
         tip !== null
           ? t("currencyComp.kpis.tippedDelta", { month: String(tip) })
           : t("currencyComp.kpis.notTippedDelta"),
       tone:
-        cur.xpiPaymentSharePct >= 25
+        cur.xpiAcceptancePct >= 25
           ? "success"
-          : cur.xpiPaymentSharePct >= 10
+          : cur.xpiAcceptancePct >= 10
             ? "warning"
             : "neutral",
     },
     {
       label: t("currencyComp.kpis.usdCheckoutLabel"),
-      value: `${cur.usdPaymentSharePct.toFixed(1)}%`,
-      delta: t("currencyComp.kpis.debtTrappedDelta", {
-        pct: cur.usdDebtTrappedPct.toFixed(1),
-      }),
+      value: `${cur.usdAcceptancePct.toFixed(1)}%`,
+      delta:
+        cur.dualCurrencyPct >= 5
+          ? t("currencyComp.kpis.dualDelta", {
+              pct: cur.dualCurrencyPct.toFixed(1),
+            })
+          : t("currencyComp.kpis.debtTrappedDelta", {
+              pct: cur.usdDebtTrappedPct.toFixed(1),
+            }),
       tone:
         cur.usdDebtTrappedPct >= 15
           ? "danger"
@@ -280,6 +286,7 @@ function currencyLabel(choice: CurrencyChoice): string {
   if (choice === "usd") return t("currencyComp.currencies.usd");
   if (choice === "usd_debt") return t("currencyComp.currencies.usdDebt");
   if (choice === "btc") return t("currencyComp.currencies.btc");
+  if (choice === "dual_xpi_usd") return t("currencyComp.currencies.dualXpiUsd");
   return t("currencyComp.currencies.xpi");
 }
 
@@ -296,7 +303,7 @@ function formatParticipants(n: number): string {
 }
 
 function currencyBadgeVariant(choice: CurrencyChoice) {
-  if (choice === "xpi") return "accent" as const;
+  if (choice === "xpi" || choice === "dual_xpi_usd") return "accent" as const;
   if (choice === "usd_debt") return "danger" as const;
   if (choice === "btc") return "warning" as const;
   return "neutral" as const;
@@ -344,6 +351,7 @@ const agentLegend = computed<AbmAgentLegendItem[]>(() => {
     usd: 0,
     usd_debt: 0,
     btc: 0,
+    dual_xpi_usd: 0,
     xpi: 0,
   };
   for (const agent of agents.value) {
@@ -364,6 +372,11 @@ const agentLegend = computed<AbmAgentLegendItem[]>(() => {
       color: CURRENCY_COLORS.btc,
       label: t("currencyComp.map.legendBtc"),
       count: String(counts.btc),
+    },
+    {
+      color: CURRENCY_COLORS.dual_xpi_usd,
+      label: t("currencyComp.map.legendDual"),
+      count: String(counts.dual_xpi_usd),
     },
     {
       color: CURRENCY_COLORS.xpi,
@@ -416,25 +429,32 @@ const tippingMarkers = computed<AbmChartMarker[]>(() => {
   ];
 });
 
-// View 2: Payments vs. Savings charts
+// View 2: Multi-Currency Acceptance (can exceed 100% combined) vs. Savings
 const checkoutShareSeries = computed<AbmChartSeries[]>(() => [
   {
-    id: "usd-pay",
+    id: "usd-accept",
     label: t("currencyComp.share.seriesUsd"),
     color: CURRENCY_COLORS.usd,
-    values: history.value.map((tick) => tick.usdPaymentSharePct),
+    values: history.value.map((tick) => tick.usdAcceptancePct),
   },
   {
-    id: "btc-pay",
+    id: "btc-accept",
     label: t("currencyComp.share.seriesBtc"),
     color: CURRENCY_COLORS.btc,
-    values: history.value.map((tick) => tick.btcPaymentSharePct),
+    values: history.value.map((tick) => tick.btcAcceptancePct),
   },
   {
-    id: "xpi-pay",
+    id: "xpi-accept",
     label: t("currencyComp.share.seriesXpi"),
     color: CURRENCY_COLORS.xpi,
-    values: history.value.map((tick) => tick.xpiPaymentSharePct),
+    values: history.value.map((tick) => tick.xpiAcceptancePct),
+  },
+  {
+    id: "xpi-bilateral",
+    label: t("currencyComp.mechanics.bilateralLabel"),
+    color: CURRENCY_COLORS.dual_xpi_usd,
+    dashed: true,
+    values: history.value.map((tick) => tick.bilateralXpiSettlementPct),
   },
 ]);
 

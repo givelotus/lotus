@@ -113,4 +113,16 @@ describe('currencyCompetitionAbm', () => {
       `expected bilateral X -> Y XPI settlement < 25% under status_quo_fail, got ${fail.latest.bilateralXpiSettlementPct}%`,
     );
   });
+
+  it('models simultaneous dual-currency acceptance (USD + XPI exceeding 100% combined)', () => {
+    const grassroots = runCurrencyCompSim(CURRENCY_COMP_PRESETS.grassroots_wave.params, 120);
+    assert.ok(
+      grassroots.latest.dualCurrencyPct > 20,
+      `expected dualCurrencyPct > 20% under grassroots_wave, got ${grassroots.latest.dualCurrencyPct}%`,
+    );
+    assert.ok(
+      grassroots.latest.usdAcceptancePct + grassroots.latest.xpiAcceptancePct > 105,
+      `expected combined USD + XPI acceptance > 105% due to dual acceptance, got ${grassroots.latest.usdAcceptancePct}% + ${grassroots.latest.xpiAcceptancePct}%`,
+    );
+  });
 });

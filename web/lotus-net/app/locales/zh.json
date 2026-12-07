@@ -2466,15 +2466,16 @@
       "grassrootsWave": "草根挖矿与赠予浪潮"
     },
     "kpis": {
-      "xpiCheckoutLabel": "日常消费占比 (XPI)",
+      "xpiCheckoutLabel": "接受 XPI",
       "tippedDelta": "第 {month} 月突破引爆点",
       "notTippedDelta": "尚未突破拐点",
-      "usdCheckoutLabel": "日常消费占比 (USD)",
+      "usdCheckoutLabel": "接受 USD",
       "debtTrappedDelta": "{pct}% 陷入债务锁定",
       "btcSavingsLabel": "BTC 储蓄份额",
       "btcCheckoutDelta": "{pct}% 日常结账",
       "merchantsLabel": "XPI 商户采纳率",
-      "merchantsDelta": "{count}/{total} 家商户"
+      "merchantsDelta": "{count}/{total} 家商户",
+      "dualDelta": "{pct}% 两者皆收"
     },
     "tabs": {
       "ariaLabel": "货币竞争模拟视图",
@@ -2487,7 +2488,8 @@
       "usd": "USD",
       "usdDebt": "USD（债务锁定）",
       "btc": "BTC",
-      "xpi": "Lotus XPI"
+      "xpi": "Lotus XPI",
+      "dualXpiUsd": "USD + XPI（双币）"
     },
     "map": {
       "intro": "每个方格代表分布在 20 个本地贸易集群中的 360 户家庭或 40 家商户之一，按其日常结账使用的货币着色。",
@@ -2505,7 +2507,8 @@
       "tippingCrossed": "蒂尔斯定律触发引爆点 · 第 {month} 月（第 {year} 年）",
       "tippingFailed": "未达到引爆点 · XPI 占比 {share}%",
       "explainer": "点击任意方格或使用方向键查看该居民的角色、主要结账货币、实际财富指数及切换月份。注意观察 Lotus XPI 如何先在密集的本地贸易集群中扩散，再蔓延至整个经济体——或在 USD 保持平稳时完全停滞。",
-      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+      "cellMeta": "{belief} · θ={threshold}% · {switched}",
+      "legendDual": "双币：USD + XPI"
     },
     "share": {
       "intro": "家庭会分别做出两项选择：在收银台花什么，以及把长期储蓄存在哪里。观察 BTC 与 Lotus XPI 如何分道扬镳。",
@@ -2513,7 +2516,7 @@
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
       "tippingMarker": "蒂尔斯定律引爆点（第 {month} 月）",
-      "checkoutTitle": "日常结账份额 (%)",
+      "checkoutTitle": "货币接受率（合计可超过 100%）",
       "checkoutAriaLabel": "USD、BTC 与 Lotus XPI 日常结账份额百分比的时间序列图",
       "checkoutCaption": "在 400 位居民中，将各货币作为主要日常支付轨道的人数占比。",
       "savingsTitle": "家庭储蓄份额 (%)",

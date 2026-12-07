@@ -2466,15 +2466,16 @@
       "grassrootsWave": "Làn sóng khai thác & tặng thưởng cộng đồng"
     },
     "kpis": {
-      "xpiCheckoutLabel": "Chi tiêu hằng ngày (XPI)",
+      "xpiCheckoutLabel": "Chấp nhận XPI",
       "tippedDelta": "Đảo chiều vào Tháng {month}",
       "notTippedDelta": "Chưa vượt ngưỡng",
-      "usdCheckoutLabel": "Chi tiêu hằng ngày (USD)",
+      "usdCheckoutLabel": "Chấp nhận USD",
       "debtTrappedDelta": "{pct}% mắc bẫy nợ",
       "btcSavingsLabel": "Thị phần tiết kiệm BTC",
       "btcCheckoutDelta": "{pct}% thanh toán hằng ngày",
       "merchantsLabel": "Mức độ chấp nhận XPI của thương nhân",
-      "merchantsDelta": "{count}/{total} thương nhân"
+      "merchantsDelta": "{count}/{total} thương nhân",
+      "dualDelta": "{pct}% nhận cả hai"
     },
     "tabs": {
       "ariaLabel": "Các chế độ xem mô phỏng cạnh tranh tiền tệ",
@@ -2487,7 +2488,8 @@
       "usd": "USD",
       "usdDebt": "USD (Mắc bẫy nợ)",
       "btc": "BTC",
-      "xpi": "Lotus XPI"
+      "xpi": "Lotus XPI",
+      "dualXpiUsd": "USD + XPI (Song song)"
     },
     "map": {
       "intro": "Mỗi ô đại diện cho một trong 360 hộ gia đình hoặc 40 thương nhân trải trên 20 cụm giao thương địa phương, được tô màu theo loại tiền tệ họ dùng cho thanh toán hằng ngày.",
@@ -2505,7 +2507,8 @@
       "tippingCrossed": "Định luật Thiers đã đảo chiều · Tháng {month} (Năm {year})",
       "tippingFailed": "Chưa đạt điểm bùng phát · XPI ở mức {share}%",
       "explainer": "Nhấp hoặc dùng các phím mũi tên trên bất kỳ ô nào để xem vai trò của công dân đó, đồng tiền thanh toán chính, chỉ số tài sản thực và tháng chuyển đổi. Hãy quan sát cách Lotus XPI lan tỏa trong các cụm giao thương địa phương dày đặc trước khi phủ rộng toàn nền kinh tế—hoặc chững lại hoàn toàn khi USD giữ ổn định.",
-      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+      "cellMeta": "{belief} · θ={threshold}% · {switched}",
+      "legendDual": "Song song: USD + XPI"
     },
     "share": {
       "intro": "Các hộ gia đình đưa ra hai lựa chọn riêng biệt: họ chi tiêu bằng gì tại quầy thu ngân và họ cất giữ tiết kiệm dài hạn ở đâu. Hãy theo dõi sự phân tách giữa BTC và Lotus XPI.",
@@ -2513,7 +2516,7 @@
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
       "tippingMarker": "Điểm bùng phát Định luật Thiers (Tháng {month})",
-      "checkoutTitle": "Thị phần thanh toán hằng ngày (%)",
+      "checkoutTitle": "Tỷ lệ chấp nhận tiền tệ (có thể cộng >100%)",
       "checkoutAriaLabel": "Chuỗi thời gian tỷ lệ phần trăm thanh toán hằng ngày của USD, BTC và Lotus XPI",
       "checkoutCaption": "Tỷ lệ trong số 400 công dân sử dụng từng loại tiền tệ làm kênh thanh toán hằng ngày chính.",
       "savingsTitle": "Thị phần tiết kiệm hộ gia đình (%)",

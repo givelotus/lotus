@@ -2466,15 +2466,16 @@
       "grassrootsWave": "Onda de mineração de base e doações"
     },
     "kpis": {
-      "xpiCheckoutLabel": "Gastos diários (XPI)",
+      "xpiCheckoutLabel": "Aceita XPI",
       "tippedDelta": "Virou no Mês {month}",
       "notTippedDelta": "Ainda não virou",
-      "usdCheckoutLabel": "Gastos diários (USD)",
+      "usdCheckoutLabel": "Aceita USD",
       "debtTrappedDelta": "{pct}% presos em dívida",
       "btcSavingsLabel": "Participação do BTC na poupança",
       "btcCheckoutDelta": "{pct}% no caixa cotidiano",
       "merchantsLabel": "Adoção de lojistas ao XPI",
-      "merchantsDelta": "{count}/{total} lojistas"
+      "merchantsDelta": "{count}/{total} lojistas",
+      "dualDelta": "{pct}% aceita ambos"
     },
     "tabs": {
       "ariaLabel": "Visualizações da simulação de competição de moedas",
@@ -2487,7 +2488,8 @@
       "usd": "USD",
       "usdDebt": "USD (preso em dívida)",
       "btc": "BTC",
-      "xpi": "Lotus XPI"
+      "xpi": "Lotus XPI",
+      "dualXpiUsd": "USD + XPI (Duplo)"
     },
     "map": {
       "intro": "Cada bloco representa uma de 360 famílias ou 40 lojistas distribuídos em 20 polos comerciais locais, coloridos pela moeda usada nos pagamentos cotidianos.",
@@ -2505,7 +2507,8 @@
       "tippingCrossed": "Lei de Thiers atingida · Mês {month} (Ano {year})",
       "tippingFailed": "Sem ponto de virada · XPI em {share}%",
       "explainer": "Clique ou use as setas em qualquer bloco para inspecionar o papel do cidadão, sua moeda principal de pagamento, o índice de riqueza real e o mês da transição. Observe como o Lotus XPI se espalha em polos comerciais locais densos antes de transbordar para toda a economia — ou trava completamente quando o USD permanece calmo.",
-      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+      "cellMeta": "{belief} · θ={threshold}% · {switched}",
+      "legendDual": "Duplo: USD + XPI"
     },
     "share": {
       "intro": "As famílias decidem duas coisas separadamente: o que gastam no caixa e onde guardam a poupança de longo prazo. Veja BTC e Lotus XPI divergirem.",
@@ -2513,7 +2516,7 @@
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
       "tippingMarker": "Ponto de virada da Lei de Thiers (Mês {month})",
-      "checkoutTitle": "Participação nos pagamentos cotidianos (%)",
+      "checkoutTitle": "Taxas de aceitação (podem somar >100%)",
       "checkoutAriaLabel": "Série temporal da participação percentual nos pagamentos cotidianos para USD, BTC e Lotus XPI",
       "checkoutCaption": "Proporção dos 400 cidadãos usando cada moeda como principal meio de pagamento cotidiano.",
       "savingsTitle": "Participação na poupança das famílias (%)",

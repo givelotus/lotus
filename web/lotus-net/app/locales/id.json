@@ -2466,15 +2466,16 @@
       "grassrootsWave": "Gelombang Penambangan & Pemberian Akar Rumput"
     },
     "kpis": {
-      "xpiCheckoutLabel": "Belanja harian (XPI)",
+      "xpiCheckoutLabel": "Menerima XPI",
       "tippedDelta": "Berbalik pada Bulan {month}",
       "notTippedDelta": "Belum berbalik",
-      "usdCheckoutLabel": "Belanja harian (USD)",
+      "usdCheckoutLabel": "Menerima USD",
       "debtTrappedDelta": "{pct}% terjebak utang",
       "btcSavingsLabel": "Pangsa Tabungan BTC",
       "btcCheckoutDelta": "{pct}% pembayaran harian",
       "merchantsLabel": "Adopsi Pedagang XPI",
-      "merchantsDelta": "{count}/{total} pedagang"
+      "merchantsDelta": "{count}/{total} pedagang",
+      "dualDelta": "{pct}% terima keduanya"
     },
     "tabs": {
       "ariaLabel": "Tampilan simulasi persaingan mata uang",
@@ -2487,7 +2488,8 @@
       "usd": "USD",
       "usdDebt": "USD (Terjebak Utang)",
       "btc": "BTC",
-      "xpi": "Lotus XPI"
+      "xpi": "Lotus XPI",
+      "dualXpiUsd": "USD + XPI (Ganda)"
     },
     "map": {
       "intro": "Setiap kotak mewakili satu dari 360 rumah tangga atau 40 pedagang di 20 klaster perdagangan lokal, diwarnai berdasarkan mata uang yang digunakan untuk pembayaran harian.",
@@ -2505,7 +2507,8 @@
       "tippingCrossed": "Hukum Thiers Berbalik · Bulan {month} (Tahun {year})",
       "tippingFailed": "Belum Ada Titik Balik · XPI di {share}%",
       "explainer": "Klik atau gunakan tombol panah pada kotak mana saja untuk memeriksa peran warga, mata uang pembayaran utama, indeks kekayaan riil, dan bulan peralihannya. Perhatikan bagaimana Lotus XPI menyebar di klaster perdagangan lokal yang padat sebelum meluas ke seluruh ekonomi—atau terhenti total ketika USD tetap tenang.",
-      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+      "cellMeta": "{belief} · θ={threshold}% · {switched}",
+      "legendDual": "Ganda: USD + XPI"
     },
     "share": {
       "intro": "Rumah tangga memilih dua hal secara terpisah: apa yang mereka belanjakan di kasir dan di mana mereka menyimpan tabungan jangka panjang. Amati bagaimana BTC dan Lotus XPI berpisah arah.",
@@ -2513,7 +2516,7 @@
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
       "tippingMarker": "Titik balik Hukum Thiers (Bulan {month})",
-      "checkoutTitle": "Pangsa Pembayaran Harian (%)",
+      "checkoutTitle": "Tingkat Penerimaan Mata Uang (bisa melebihi 100%)",
       "checkoutAriaLabel": "Deret waktu persentase pangsa pembayaran harian untuk USD, BTC, dan Lotus XPI",
       "checkoutCaption": "Pangsa dari 400 warga yang menggunakan setiap mata uang sebagai jalur pembayaran harian utama mereka.",
       "savingsTitle": "Pangsa Tabungan Rumah Tangga (%)",
