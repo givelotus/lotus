@@ -2270,7 +2270,7 @@
       "agentCountHint": "総エージェント数（50–500）：消費者 {consumers}、店舗 {shops}、マイナー。"
     },
     "kpis": {
-      "shopsOpenLabel": "BTC 建てで営業中の店舗",
+      "shopsOpenLabel": "L1セルフカストディ店舗",
       "custodialLabel": "カストディアル L2 利用者",
       "realCommerceLabel": "実質商取引指数",
       "securityRiskLabel": "補助金終了後のセキュリティリスク",
@@ -2285,7 +2285,7 @@
       "commerce": "実質商取引と Lightning"
     },
     "grid": {
-      "title": "商店街グリッド：ホドル（保有）のために閉店する店舗",
+      "title": "商店街グリッド：自己管理 vs カストディアル停滞",
       "subtitle": "シミュレーション店舗は毎月、L1セルフカストディBTCで営業するか、生活費のためカストディアルL2/IOUで営業を続けるか、24か月以上の余裕資金でHODLに退避するかを判断します。",
       "ariaLabel": "シミュレーション店舗グリッド",
       "legendOpen": "営業中 · セルフカストディ BTC",
@@ -2345,9 +2345,9 @@
       "subsidyChartCaption": "12か月年率価格ボラティリティ（%）と段階的に減少するブロック補助金（視覚的調整のため20倍にスケーリング）。",
       "seriesVolatility": "BTC 年率ボラティリティ（%）",
       "seriesSubsidy": "ブロック補助金（x20 BTC）",
-      "markerHalving1": "第1回半減期（3.125 -> 1.56 BTC）",
-      "markerHalving2": "第2回半減期（1.56 -> 0.78 BTC）",
-      "markerHalving3": "半減期 3 (0.78 -> 0.39 BTC)"
+      "markerHalving1": "2028年半減期 (3.125 → 1.56 BTC)",
+      "markerHalving2": "2032年半減期 (1.56 → 0.78 BTC)",
+      "markerHalving3": "2036年半減期 (0.78 → 0.39 BTC)"
     },
     "commerce": {
       "title": "実質商取引と Lightning のカストディアル化",

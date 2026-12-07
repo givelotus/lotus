@@ -2270,7 +2270,7 @@
       "agentCountHint": "Iniaangkop ang kabuuang ahente (50–500): {consumers} mamimili, {shops} tindahan, at mga minero."
     },
     "kpis": {
-      "shopsOpenLabel": "Mga Tindahang Bukas sa BTC",
+      "shopsOpenLabel": "Self-Custodial L1 na Tindahan",
       "custodialLabel": "Mga Gumagamit ng Custodial L2",
       "realCommerceLabel": "Indeks ng Tunay na Komersyo",
       "securityRiskLabel": "Panganib sa Seguridad Pagkatapos ng Subsidiya",
@@ -2285,7 +2285,7 @@
       "commerce": "Tunay na Komersyo at Lightning"
     },
     "grid": {
-      "title": "Grid ng Main Street: Mga Tindahang Nagsasara Upang Mag-Hodl",
+      "title": "Main Street: Self-Custody vs. Custodial Stagnation",
       "subtitle": "Nagpapasya ang mga sinimuladong negosyo bawat buwan kung magpapatakbo sa self-custodial L1 BTC, mananatiling bukas sa custodial L2 / IOU hubs para sa gastusin, o ipaparada ang kapital sa HODL kapag may ≥24 buwang reserba.",
       "ariaLabel": "Grid ng mga sinimuladong tindahan",
       "legendOpen": "Bukas · Self-Custodial BTC",
@@ -2345,9 +2345,9 @@
       "subsidyChartCaption": "Taunang 12-buwang volatility ng presyo (%) kasabay ng pababang block subsidy (naka-scale nang x20 para sa biswal na pagtapat).",
       "seriesVolatility": "Taunang Volatility ng BTC (%)",
       "seriesSubsidy": "Block Subsidy (x20 BTC)",
-      "markerHalving1": "Halving 1 (3.125 -> 1.56 BTC)",
-      "markerHalving2": "Halving 2 (1.56 -> 0.78 BTC)",
-      "markerHalving3": "Halving 3 (0.78 -> 0.39 BTC)"
+      "markerHalving1": "2028 Halving (3.125 → 1.56 BTC)",
+      "markerHalving2": "2032 Halving (1.56 → 0.78 BTC)",
+      "markerHalving3": "2036 Halving (0.78 → 0.39 BTC)"
     },
     "commerce": {
       "title": "Tunay na Komersyo at Paglipat sa Custodial ng Lightning",

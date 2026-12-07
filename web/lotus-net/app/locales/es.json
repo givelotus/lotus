@@ -2270,7 +2270,7 @@
       "agentCountHint": "Escala agentes totales (50–500): {consumers} consumidores, {shops} comercios y mineros."
     },
     "kpis": {
-      "shopsOpenLabel": "Tiendas abiertas en BTC",
+      "shopsOpenLabel": "Tiendas en L1 autocustodia",
       "custodialLabel": "Usuarios custodios en L2",
       "realCommerceLabel": "Índice de comercio real",
       "securityRiskLabel": "Riesgo de seguridad post-subsidio",
@@ -2285,7 +2285,7 @@
       "commerce": "Comercio real y Lightning"
     },
     "grid": {
-      "title": "Cuadrícula comercial: tiendas que cierran para hacer hodl",
+      "title": "Comercio local: autocustodia frente a estancamiento custodial",
       "subtitle": "Los pequeños comercios simulados deciden cada mes operar en BTC autocustodiado en L1, seguir abiertos vía L2 custodial / pagarés para vivir, o aparcar capital en HODL con ≥24 meses de reserva.",
       "ariaLabel": "Cuadrícula de comercios simulados",
       "legendOpen": "Abierto · BTC Autocustodia",
@@ -2345,9 +2345,9 @@
       "subsidyChartCaption": "Volatilidad anualizada del precio a 12 meses (%) junto al subsidio de bloque escalonado (escalado x20 para alineación visual).",
       "seriesVolatility": "Volatilidad anualizada de BTC (%)",
       "seriesSubsidy": "Subsidio de bloque (x20 BTC)",
-      "markerHalving1": "Halving 1 (3.125 -> 1.56 BTC)",
-      "markerHalving2": "Halving 2 (1.56 -> 0.78 BTC)",
-      "markerHalving3": "Halving 3 (0.78 -> 0.39 BTC)"
+      "markerHalving1": "Halving 2028 (3.125 → 1.56 BTC)",
+      "markerHalving2": "Halving 2032 (1.56 → 0.78 BTC)",
+      "markerHalving3": "Halving 2036 (0.78 → 0.39 BTC)"
     },
     "commerce": {
       "title": "Comercio real y desplazamiento hacia custodia en Lightning",

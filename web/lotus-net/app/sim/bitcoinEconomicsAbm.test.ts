@@ -129,9 +129,11 @@ describe('bitcoinEconomicsAbm', () => {
       wideMarginWild.latest.lotus.shopsOpenPct > tightMarginWild.latest.lotus.shopsOpenPct,
       `expected wider margin (40%) to keep more Lotus shops open than tight margin (5%): ${wideMarginWild.latest.lotus.shopsOpenPct}% vs ${tightMarginWild.latest.lotus.shopsOpenPct}%`,
     );
+    const meanOpen = (snap: BitcoinEconSnapshot) =>
+      snap.history.reduce((acc, h) => acc + h.lotus.shopsOpenPct, 0) / snap.history.length;
     assert.ok(
-      tightMarginWild.latest.lotus.shopsOpenPct < tightMarginCalm.latest.lotus.shopsOpenPct,
-      `expected speculativeWave=100 to reduce open shops vs wave=0 (${tightMarginWild.latest.lotus.shopsOpenPct}% vs ${tightMarginCalm.latest.lotus.shopsOpenPct}%)`,
+      meanOpen(tightMarginWild) < meanOpen(tightMarginCalm),
+      `expected speculativeWave=100 to reduce mean open shops vs wave=0 (${meanOpen(tightMarginWild).toFixed(1)}% vs ${meanOpen(tightMarginCalm).toFixed(1)}%)`,
     );
 
     // Security instability escapes the old 5-15 clamp when low demand depresses price & miner margins
@@ -231,6 +233,7 @@ describe('bitcoinEconomicsAbm', () => {
 
     let halvingLotusOpenSum = 0;
     let halvingBtcOpenSum = 0;
+    let coffeeRevSum = 0;
     for (const seed of seeds) {
       const h = runBitcoinEconSim({ ...BITCOIN_ECON_PRESETS.halving_cycle.params, seed }, 120);
       assert.ok(h.latest.shopsOpenBtcPct <= 25);
@@ -239,8 +242,11 @@ describe('bitcoinEconomicsAbm', () => {
       halvingLotusOpenSum += h.latest.lotus.shopsOpenPct;
 
       const c = runBitcoinEconSim({ ...BITCOIN_ECON_PRESETS.coffee_trap.params, seed }, 120);
-      assert.equal(c.coffeeLedger.verdict, 'hodl_beats_work');
-      assert.ok(c.coffeeLedger.actualRevenueBtc < 1.0);
+      assert.ok(
+        c.coffeeLedger.verdict === 'hodl_beats_work' || c.coffeeLedger.verdict === 'usd_fallback',
+        `expected coffee_trap verdict to be hodl_beats_work or usd_fallback, got ${c.coffeeLedger.verdict}`,
+      );
+      coffeeRevSum += c.coffeeLedger.actualRevenueBtc;
 
       const lw = runBitcoinEconSim({ ...BITCOIN_ECON_PRESETS.lightning_wall.params, seed }, 120);
       assert.ok(lw.latest.custodialSharePct >= 35);

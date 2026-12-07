@@ -2270,7 +2270,7 @@
       "agentCountHint": "Skaliert Agenten gesamt (50–500): {consumers} Verbraucher, {shops} Läden plus Miner."
     },
     "kpis": {
-      "shopsOpenLabel": "Geöffnete Läden in BTC",
+      "shopsOpenLabel": "Selbstverwahrte L1-Läden",
       "custodialLabel": "Verwahrte L2-Nutzer",
       "realCommerceLabel": "Realer Handelsindex",
       "securityRiskLabel": "Sicherheitsrisiko nach Subventionsende",
@@ -2285,7 +2285,7 @@
       "commerce": "Realer Handel & Lightning"
     },
     "grid": {
-      "title": "Geschäftsstraßen-Raster: Läden schließen zum Hodln",
+      "title": "Einzelhandel: Selbstverwahrung vs. Verwahranbieter-Stagnation",
       "subtitle": "Simulierte Kleinbetriebe entscheiden jeden Monat zwischen selbstverwahrtem L1-BTC, Offenbleiben über verwahrte L2-/IOU-Hubs für Lebenshaltungskosten oder HODL-Pause bei ≥24 Monaten Reserve.",
       "ariaLabel": "Raster simulierter Läden",
       "legendOpen": "Offen · Selbstverwahrter BTC",
@@ -2345,9 +2345,9 @@
       "subsidyChartCaption": "Annualisierte 12-Monats-Preisvolatilität (%) zusammen mit der abgestuften Blocksubvention (für die visuelle Ausrichtung um Faktor x20 skaliert).",
       "seriesVolatility": "Annualisierte BTC-Volatilität (%)",
       "seriesSubsidy": "Blocksubvention (x20 BTC)",
-      "markerHalving1": "Halving 1 (3,125 -> 1,56 BTC)",
-      "markerHalving2": "Halving 2 (1,56 -> 0,78 BTC)",
-      "markerHalving3": "Halving 3 (0.78 -> 0.39 BTC)"
+      "markerHalving1": "Halving 2028 (3,125 → 1,56 BTC)",
+      "markerHalving2": "Halving 2032 (1,56 → 0,78 BTC)",
+      "markerHalving3": "Halving 2036 (0,78 → 0,39 BTC)"
     },
     "commerce": {
       "title": "Realer Handel & Verschiebung in Lightning-Verwahrung",
