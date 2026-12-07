@@ -2466,15 +2466,16 @@
       "grassrootsWave": "풀뿌리 채굴 및 선물 물결"
     },
     "kpis": {
-      "xpiCheckoutLabel": "일상 결제 비중 (XPI)",
+      "xpiCheckoutLabel": "XPI 수락",
       "tippedDelta": "{month}개월 차에 임계점 돌파",
       "notTippedDelta": "전환점 미달",
-      "usdCheckoutLabel": "일상 결제 비중 (USD)",
+      "usdCheckoutLabel": "USD 수락",
       "debtTrappedDelta": "{pct}% 부채 함정",
       "btcSavingsLabel": "BTC 저축 점유율",
       "btcCheckoutDelta": "일상 결제 {pct}%",
       "merchantsLabel": "XPI 가맹점 채택률",
-      "merchantsDelta": "{count}/{total}곳"
+      "merchantsDelta": "{count}/{total}곳",
+      "dualDelta": "{pct}% 둘 다 수락"
     },
     "tabs": {
       "ariaLabel": "통화 경쟁 시뮬레이션 보기",
@@ -2487,7 +2488,8 @@
       "usd": "USD",
       "usdDebt": "USD (부채 함정)",
       "btc": "BTC",
-      "xpi": "Lotus XPI"
+      "xpi": "Lotus XPI",
+      "dualXpiUsd": "USD + XPI (병행)"
     },
     "map": {
       "intro": "각 타일은 20개 지역 상권 클러스터에 속한 360가구 또는 40개 상점 중 하나를 나타내며, 일상 결제에 주로 쓰는 통화로 색상이 구분됩니다.",
@@ -2505,7 +2507,8 @@
       "tippingCrossed": "티어스의 법칙 임계점 돌파 · {month}개월 차 ({year}년 차)",
       "tippingFailed": "임계점 미도달 · XPI {share}%",
       "explainer": "타일을 클릭하거나 방향키로 이동해 해당 시민의 역할, 주 결제 통화, 실질 자산 지수, 전환 시점을 확인해 보세요. Lotus XPI가 밀집된 지역 상권 클러스터에서 먼저 퍼진 뒤 경제 전체로 확산되는 모습—혹은 USD가 안정적일 때 완전히 정체되는 모습을 살펴볼 수 있습니다.",
-      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+      "cellMeta": "{belief} · θ={threshold}% · {switched}",
+      "legendDual": "병행: USD + XPI"
     },
     "share": {
       "intro": "가구는 두 가지를 따로 선택합니다. 계산대에서 무엇으로 결제할지, 그리고 장기 저축을 어디에 묻어 둘지입니다. BTC와 Lotus XPI의 경로가 어떻게 갈리는지 지켜보세요.",
@@ -2513,7 +2516,7 @@
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
       "tippingMarker": "티어스의 법칙 임계점 ({month}개월 차)",
-      "checkoutTitle": "일상 결제 점유율 (%)",
+      "checkoutTitle": "통화 수락률 (합산 100% 초과 가능)",
       "checkoutAriaLabel": "USD, BTC, Lotus XPI의 일상 결제 점유율 시계열 그래프",
       "checkoutCaption": "400명의 시민 중 각 통화를 주된 일상 결제 수단으로 사용하는 비율입니다.",
       "savingsTitle": "가구 저축 점유율 (%)",

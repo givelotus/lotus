@@ -2466,15 +2466,16 @@
       "grassrootsWave": "Grassroots-Mining- & Schenkungswelle"
     },
     "kpis": {
-      "xpiCheckoutLabel": "Alltagsausgaben (XPI)",
+      "xpiCheckoutLabel": "Akzeptiert XPI",
       "tippedDelta": "Gekippt in Monat {month}",
       "notTippedDelta": "Noch nicht gekippt",
-      "usdCheckoutLabel": "Alltagsausgaben (USD)",
+      "usdCheckoutLabel": "Akzeptiert USD",
       "debtTrappedDelta": "{pct} % in der Schuldenfalle",
       "btcSavingsLabel": "BTC-Sparanteil",
       "btcCheckoutDelta": "{pct} % im Alltags-Checkout",
       "merchantsLabel": "XPI-Händlerakzeptanz",
-      "merchantsDelta": "{count}/{total} Händler"
+      "merchantsDelta": "{count}/{total} Händler",
+      "dualDelta": "{pct}% akzeptiert beide"
     },
     "tabs": {
       "ariaLabel": "Ansichten der Währungswettbewerb-Simulation",
@@ -2487,7 +2488,8 @@
       "usd": "USD",
       "usdDebt": "USD (Schuldenfalle)",
       "btc": "BTC",
-      "xpi": "Lotus XPI"
+      "xpi": "Lotus XPI",
+      "dualXpiUsd": "USD + XPI (Dual)"
     },
     "map": {
       "intro": "Jede Kachel steht für einen von 360 Haushalten oder 40 Händlern in 20 lokalen Handelsclustern, eingefärbt nach der Währung, die sie im Alltag an der Kasse nutzen.",
@@ -2505,7 +2507,8 @@
       "tippingCrossed": "Thierssches Gesetz gekippt · Monat {month} (Jahr {year})",
       "tippingFailed": "Kein Kipppunkt · XPI bei {share} %",
       "explainer": "Klicke auf eine beliebige Kachel oder navigiere mit den Pfeiltasten, um Rolle, primäre Kassenwährung, realen Wohlstandsindex und Wechselmonat dieses Bürgers zu prüfen. Beobachte, wie sich Lotus XPI in dichten lokalen Handelsclustern ausbreitet, bevor es auf die gesamte Wirtschaft überschwappt – oder komplett stagniert, solange der USD ruhig bleibt.",
-      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+      "cellMeta": "{belief} · θ={threshold}% · {switched}",
+      "legendDual": "Dual: USD + XPI"
     },
     "share": {
       "intro": "Haushalte entscheiden zwei Dinge getrennt: womit sie an der Kasse bezahlen und wo sie langfristige Ersparnisse parken. Beobachte, wie sich BTC und Lotus XPI auseinanderentwickeln.",
@@ -2513,7 +2516,7 @@
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
       "tippingMarker": "Kipppunkt nach Thiersschem Gesetz (Monat {month})",
-      "checkoutTitle": "Alltäglicher Kassenanteil (%)",
+      "checkoutTitle": "Akzeptanzraten (können zusammen >100% sein)",
       "checkoutAriaLabel": "Zeitreihe des alltäglichen Kassenanteils in Prozent für USD, BTC und Lotus XPI",
       "checkoutCaption": "Anteil der 400 Bürger, die jede Währung als primäre Zahlungsschiene im Alltag nutzen.",
       "savingsTitle": "Sparanteil der Haushalte (%)",

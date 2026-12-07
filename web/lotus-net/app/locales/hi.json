@@ -2466,15 +2466,16 @@
       "grassrootsWave": "ज़मीनी माइनिंग और उपहार लहर"
     },
     "kpis": {
-      "xpiCheckoutLabel": "दैनिक खर्च (XPI)",
+      "xpiCheckoutLabel": "XPI स्वीकार करते हैं",
       "tippedDelta": "माह {month} में पलटा",
       "notTippedDelta": "अभी बदलाव नहीं",
-      "usdCheckoutLabel": "दैनिक खर्च (USD)",
+      "usdCheckoutLabel": "USD स्वीकार करते हैं",
       "debtTrappedDelta": "{pct}% कर्ज़ के जाल में",
       "btcSavingsLabel": "BTC बचत हिस्सेदारी",
       "btcCheckoutDelta": "{pct}% रोज़मर्रा चेकआउट",
       "merchantsLabel": "XPI व्यापारी अपनाना",
-      "merchantsDelta": "{count}/{total} व्यापारी"
+      "merchantsDelta": "{count}/{total} व्यापारी",
+      "dualDelta": "{pct}% दोनों स्वीकार करते हैं"
     },
     "tabs": {
       "ariaLabel": "मुद्रा प्रतिस्पर्धा सिमुलेशन दृश्य",
@@ -2487,7 +2488,8 @@
       "usd": "USD",
       "usdDebt": "USD (कर्ज़ के जाल में)",
       "btc": "BTC",
-      "xpi": "Lotus XPI"
+      "xpi": "Lotus XPI",
+      "dualXpiUsd": "USD + XPI (दोनों)"
     },
     "map": {
       "intro": "प्रत्येक टाइल 20 स्थानीय व्यापार समूहों में 360 परिवारों या 40 व्यापारियों में से एक को दर्शाती है, जो उस मुद्रा के रंग में है जिसका उपयोग वे रोज़मर्रा के चेकआउट के लिए करते हैं।",
@@ -2505,7 +2507,8 @@
       "tippingCrossed": "थियर्स का नियम लागू · माह {month} (वर्ष {year})",
       "tippingFailed": "कोई निर्णायक मोड़ नहीं · XPI {share}% पर",
       "explainer": "किसी भी नागरिक की भूमिका, प्राथमिक चेकआउट मुद्रा, वास्तविक संपत्ति सूचकांक और बदलाव का महीना देखने के लिए किसी टाइल पर क्लिक करें या तीर कुंजियों का उपयोग करें। ध्यान दें कि Lotus XPI पूरी अर्थव्यवस्था में फैलने से पहले घने स्थानीय व्यापार समूहों में कैसे फैलता है—या जब USD शांत रहता है तो पूरी तरह ठहर जाता है।",
-      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+      "cellMeta": "{belief} · θ={threshold}% · {switched}",
+      "legendDual": "दोनों: USD + XPI"
     },
     "share": {
       "intro": "परिवार दो चीज़ें अलग-अलग चुनते हैं: वे काउंटर पर क्या खर्च करते हैं और दीर्घकालिक बचत कहाँ रखते हैं। देखें कि BTC और Lotus XPI कैसे अलग राह पकड़ते हैं।",
@@ -2513,7 +2516,7 @@
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
       "tippingMarker": "थियर्स नियम निर्णायक बिंदु (माह {month})",
-      "checkoutTitle": "रोज़मर्रा चेकआउट हिस्सेदारी (%)",
+      "checkoutTitle": "मुद्रा स्वीकृति दर (कुल 100% से अधिक संभव)",
       "checkoutAriaLabel": "USD, BTC, और Lotus XPI के लिए रोज़मर्रा के चेकआउट हिस्सेदारी प्रतिशत की समय श्रृंखला",
       "checkoutCaption": "400 नागरिकों में से प्रत्येक मुद्रा को अपनी प्राथमिक दैनिक भुगतान प्रणाली के रूप में उपयोग करने वालों का हिस्सा।",
       "savingsTitle": "परिवार बचत हिस्सेदारी (%)",

@@ -2466,15 +2466,16 @@
       "grassrootsWave": "Alon ng Pagmimina at Pamimigay sa Komunidad"
     },
     "kpis": {
-      "xpiCheckoutLabel": "Araw-araw na gastos (XPI)",
+      "xpiCheckoutLabel": "Tumatanggap ng XPI",
       "tippedDelta": "Bumaling noong Buwan {month}",
       "notTippedDelta": "Hindi pa nagbago",
-      "usdCheckoutLabel": "Araw-araw na gastos (USD)",
+      "usdCheckoutLabel": "Tumatanggap ng USD",
       "debtTrappedDelta": "{pct}% nakakulong sa utang",
       "btcSavingsLabel": "Bahagi ng BTC sa Pag-iimpok",
       "btcCheckoutDelta": "{pct}% pang-araw-araw na pagbabayad",
       "merchantsLabel": "Pagtanggap ng mga Mangangalakal sa XPI",
-      "merchantsDelta": "{count}/{total} mangangalakal"
+      "merchantsDelta": "{count}/{total} mangangalakal",
+      "dualDelta": "{pct}% tanggap pareho"
     },
     "tabs": {
       "ariaLabel": "Mga view ng simulation ng kumpetisyon ng salapi",
@@ -2487,7 +2488,8 @@
       "usd": "USD",
       "usdDebt": "USD (Nakakulong sa Utang)",
       "btc": "BTC",
-      "xpi": "Lotus XPI"
+      "xpi": "Lotus XPI",
+      "dualXpiUsd": "USD + XPI (Pareho)"
     },
     "map": {
       "intro": "Bawat tile ay isa sa 360 sambahayan o 40 mangangalakal sa 20 lokal na kumpol ng kalakalan, nakakulay ayon sa salaping ginagamit nila sa pang-araw-araw na pagbabayad.",
@@ -2505,7 +2507,8 @@
       "tippingCrossed": "Bumaling ang Batas ni Thiers · Buwan {month} (Taon {year})",
       "tippingFailed": "Walang Tipping Point · XPI nasa {share}%",
       "explainer": "I-click o gamitin ang mga arrow key sa anumang tile upang suriin ang papel ng mamamayang iyon, pangunahing salapi sa pagbabayad, index ng tunay na yaman, at buwan ng paglipat. Pansinin kung paano kumakalat ang Lotus XPI sa masisinsing lokal na kumpol ng kalakalan bago kumalat sa buong ekonomiya—o tuluyang humihinto kapag nananatiling kalmado ang USD.",
-      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+      "cellMeta": "{belief} · θ={threshold}% · {switched}",
+      "legendDual": "Pareho: USD + XPI"
     },
     "share": {
       "intro": "Magkahiwalay na pumipili ang mga sambahayan ng dalawang bagay: kung ano ang ginagastos nila sa kahera at kung saan nila inilalagay ang pangmatagalang ipon. Panoorin ang paghihiwalay ng BTC at Lotus XPI.",
@@ -2513,7 +2516,7 @@
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
       "tippingMarker": "Tipping point ng Batas ni Thiers (Buwan {month})",
-      "checkoutTitle": "Bahagi sa Pang-araw-araw na Pagbabayad (%)",
+      "checkoutTitle": "Antas ng Pagtanggap (maaaring lumampas sa 100% pinagsama)",
       "checkoutAriaLabel": "Time series ng porsyento ng bahagi sa pang-araw-araw na pagbabayad para sa USD, BTC, at Lotus XPI",
       "checkoutCaption": "Bahagi ng 400 mamamayan na gumagamit ng bawat salapi bilang pangunahing daluyan ng pang-araw-araw na pagbabayad.",
       "savingsTitle": "Bahagi sa Pag-iimpok ng Sambahayan (%)",
