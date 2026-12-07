@@ -226,7 +226,7 @@ try {
     await form.getByLabel('Email address').fill(email);
     await form.getByLabel('Password', { exact: true }).fill(password);
     await paceOpaqueLogin();
-    await exact(form, 'Sign in').click();
+    await form.locator('button[type="submit"]').click();
     await site.page.getByText(email, { exact: true }).waitFor();
     const account = await accountRequest(site.page, 'account');
     assert.equal(account.status, 200);
