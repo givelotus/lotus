@@ -2016,9 +2016,9 @@
       "description": "Mô hình dựa trên tác nhân tương tác với 200 hộ gia đình minh họa lý do tiền dựa trên nợ buộc nền kinh tế phải đánh đổi giữa nợ hộ gia đình đại trà và lạm phát thực phẩm thiết yếu, cũng như cách độ trễ chính sách của ngân hàng trung ương khuếch đại chu kỳ."
     },
     "hero": {
-      "eyebrow": "Phòng thí nghiệm Kinh tế Tương tác · 200 Hộ gia đình",
+      "eyebrow": "Phòng thí nghiệm Kinh tế Tương tác · 400 Hộ gia đình",
       "title": "Vì sao tiền tín dụng bẫy con người vào vòng xoáy nợ nần",
-      "lead": "Phần lớn tiền tệ hiện đại đi vào lưu thông dưới dạng khoản vay ngân hàng có lãi suất. Hãy điều chỉnh lãi suất, thâm hụt ngân sách, tỷ lệ ngân hàng chi lại lợi nhuận và độ trễ chính sách của ngân hàng trung ương để theo dõi 200 hộ gia đình giao dịch trong 10 năm — và xem vì sao cái bẫy vẫn tồn tại ngay cả khi ngân hàng chi trả lại 100% lợi nhuận."
+      "lead": "Phần lớn tiền tệ hiện đại đi vào lưu thông dưới dạng khoản vay ngân hàng có lãi suất. Hãy điều chỉnh lãi suất, thâm hụt ngân sách, tỷ lệ ngân hàng chi lại lợi nhuận và độ trễ chính sách của ngân hàng trung ương để theo dõi 400 hộ gia đình giao dịch trong 10 năm — và xem vì sao cái bẫy vẫn tồn tại ngay cả khi ngân hàng chi trả lại 100% lợi nhuận."
     },
     "challenge": {
       "title": "Thử thách 30 giây",
@@ -2029,7 +2029,7 @@
       "pause": "Tạm dừng",
       "step": "Tiến +6 tháng",
       "reset": "Đặt lại",
-      "monthLabel": "Tháng {month} / {total} (Năm {year})",
+      "monthLabel": "Năm {year} · Tháng {month}",
       "compareLotus": "So sánh với Lotus",
       "slidersHeading": "Bảng điều khiển Kinh tế",
       "presetNote": "Kịch bản đang chọn: {label}",
@@ -2068,8 +2068,8 @@
       "horizon": "Tầm nhìn 7 thế hệ"
     },
     "grid": {
-      "ariaLabel": "200 hộ gia đình mô phỏng được tô màu theo khả năng thanh toán trên bảng cân đối",
-      "intro": "Mỗi ô là một trong 200 hộ gia đình đối mặt với cùng chuỗi thu nhập thực tế và cú sốc khẩn cấp như nhau. Nhấp hoặc dùng phím mũi tên vào bất kỳ ô nào để xem bảng cân đối; Maya (Y tá) được ghim ở ô 1.",
+      "ariaLabel": "400 hộ gia đình mô phỏng được tô màu theo khả năng thanh toán trên bảng cân đối",
+      "intro": "Mỗi ô là một trong 400 hộ gia đình đối mặt với cùng chuỗi thu nhập thực tế và cú sốc khẩn cấp như nhau. Nhấp hoặc dùng phím mũi tên vào bất kỳ ô nào để xem bảng cân đối; Maya (Y tá) được ghim ở ô 1.",
       "legendCreditor": "Chủ nợ ròng",
       "legendSolvent": "Đủ khả năng chi trả",
       "legendTight": "Căng thẳng / Sống qua kỳ lương",
@@ -2148,7 +2148,7 @@
       "healthyHeading": "Tiền tệ Lành mạnh Cần Gì",
       "healthyLead": "Trước khi gọi tên bất kỳ giao thức hay đồng tiền nào, có ba đặc tính cấu trúc tách biệt thứ tiền tệ giúp cộng đồng thịnh vượng khỏi thứ tiền tệ trói họ trên guồng quay nợ nần:",
       "rule1Title": "1. Phát hành Tiền gốc Không Nợ",
-      "rule1Body": "Tiền gốc phải đi vào lưu thông mà không sinh ra như khoản vay tính lãi kép của ai đó. Khi mỗi đồng tiền đều gắn với một nghĩa vụ nợ, khả năng thanh toán tổng thể đòi hỏi tín dụng phải mở rộng vĩnh viễn.",
+      "rule1Body": "In tiền giấy miễn phí không có nợ luôn thất bại trong lịch sử (như các triều đại tiền giấy phong kiến) vì phát hành không tốn chi phí sẽ dẫn tới siêu lạm phát. Tiền tín dụng dùng lãi suất để áp đặt chi phí phát hành — nhưng lại trói xã hội vào nợ lãi kép. Lotus áp đặt chi phí vật lý thực mà không cần nợ: năng lượng Proof-of-Work và khai thác cạnh tranh đảm bảo không ai có thể phát hành XPI miễn phí.",
       "rule2Title": "2. Quy tắc Khách quan, Không Độ trễ",
       "rule2Body": "Nguồn cung phải tuân theo một quy tắc minh bạch, kiểm toán được và neo vào sự khan hiếm thực tế — chứ không phải những ủy ban họp kín phản ứng chậm hàng tháng trời trước các rổ giá đã bị sửa đổi.",
       "rule3Title": "3. Sức mua Bền vững cho Tầm nhìn Dài hạn",

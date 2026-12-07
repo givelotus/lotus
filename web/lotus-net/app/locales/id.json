@@ -2016,9 +2016,9 @@
       "description": "Model berbasis agen interaktif dengan 200 rumah tangga yang menunjukkan mengapa uang berbasis utang memaksa pertukaran antara utang rumah tangga massal dan inflasi bahan pangan, serta bagaimana keterlambatan kebijakan bank sentral memperkuat siklus."
     },
     "hero": {
-      "eyebrow": "Lab Ekonomi Interaktif · 200 Rumah Tangga",
+      "eyebrow": "Lab Ekonomi Interaktif · 400 Rumah Tangga",
       "title": "Mengapa Uang Kredit Menjebak Orang dalam Utang",
-      "lead": "Sebagian besar uang modern masuk ke peredaran sebagai pinjaman bank berbunga. Sesuaikan suku bunga, defisit, pembelanjaan kembali laba bankir, dan keterlambatan kebijakan bank sentral untuk mengamati 200 rumah tangga bertransaksi selama 10 tahun—dan lihat mengapa jebakan ini tetap bertahan bahkan ketika bank membelanjakan kembali 100% labanya."
+      "lead": "Sebagian besar uang modern masuk ke peredaran sebagai pinjaman bank berbunga. Sesuaikan suku bunga, defisit, pembelanjaan kembali laba bankir, dan keterlambatan kebijakan bank sentral untuk mengamati 400 rumah tangga bertransaksi selama 10 tahun—dan lihat mengapa jebakan ini tetap bertahan bahkan ketika bank membelanjakan kembali 100% labanya."
     },
     "challenge": {
       "title": "Tantangan 30 Detik",
@@ -2029,7 +2029,7 @@
       "pause": "Jeda",
       "step": "Maju +6 bln",
       "reset": "Atur Ulang",
-      "monthLabel": "Bulan {month} dari {total} (Tahun {year})",
+      "monthLabel": "Tahun {year} · Bulan {month}",
       "compareLotus": "Bandingkan vs. Lotus",
       "slidersHeading": "Kontrol Ekonomi",
       "presetNote": "Skenario aktif: {label}",
@@ -2068,8 +2068,8 @@
       "horizon": "Horison 7 Generasi"
     },
     "grid": {
-      "ariaLabel": "200 rumah tangga simulasi yang diwarnai berdasarkan solvabilitas neraca",
-      "intro": "Setiap kotak adalah satu dari 200 rumah tangga yang menghadapi pendapatan dunia nyata dan guncangan darurat yang identik. Klik atau gunakan tombol panah pada kotak mana pun untuk memeriksa neracanya; Maya (Perawat) disematkan di kotak 1.",
+      "ariaLabel": "400 rumah tangga simulasi yang diwarnai berdasarkan solvabilitas neraca",
+      "intro": "Setiap kotak adalah satu dari 400 rumah tangga yang menghadapi pendapatan dunia nyata dan guncangan darurat yang identik. Klik atau gunakan tombol panah pada kotak mana pun untuk memeriksa neracanya; Maya (Perawat) disematkan di kotak 1.",
       "legendCreditor": "Kreditur Neto",
       "legendSolvent": "Solven",
       "legendTight": "Ketat / Pas-pasan",
@@ -2148,7 +2148,7 @@
       "healthyHeading": "Apa yang Dibutuhkan Uang yang Sehat",
       "healthyLead": "Sebelum menyebut protokol atau koin apa pun, tiga sifat struktural memisahkan uang yang memungkinkan komunitas berkembang dari uang yang menjebak mereka di treadmill utang:",
       "rule1Title": "1. Penerbitan Dasar Bebas Utang",
-      "rule1Body": "Uang dasar harus masuk ke peredaran tanpa terlahir sebagai pinjaman berbunga majemuk milik orang lain. Ketika setiap dolar dipasangkan dengan kewajiban utang, solvabilitas agregat menuntut ekspansi kredit tanpa henti.",
+      "rule1Body": "Pencetakan uang kertas tanpa utang dan tanpa biaya selalu gagal dalam sejarah (seperti dinasti uang kertas kekaisaran) karena penerbitan gratis memicu hiperinflasi. Uang kredit memakai suku bunga untuk memberi biaya penerbitan—namun menjebak masyarakat dalam utang berbunga majemuk. Lotus mengenakan biaya fisik nyata tanpa utang: energi Proof-of-Work dan penambangan kompetitif memastikan tak seorang pun bisa menerbitkan XPI secara gratis.",
       "rule2Title": "2. Aturan Objektif Tanpa Jeda",
       "rule2Body": "Pasokan harus mengikuti aturan yang transparan, dapat diaudit, dan berlabuh pada kelangkaan dunia nyata—bukan komite tertutup yang bereaksi terlambat berbulan-bulan terhadap keranjang harga yang direvisi.",
       "rule3Title": "3. Daya Beli Tahan Lama untuk Horizon Panjang",

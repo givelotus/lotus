@@ -37,7 +37,7 @@ useHead({
   ],
 });
 
-const MAX_MONTHS = 120;
+const INITIAL_MONTHS = 120;
 const PLAY_STEP_MONTHS = 2;
 const PLAY_INTERVAL_MS = 110;
 const MANUAL_STEP_MONTHS = 6;
@@ -54,14 +54,14 @@ const STATUS_COLORS: Record<AgentStatus, string> = {
 
 const params = ref<CreditMoneyParams>({ ...DEFAULT_CREDIT_MONEY_PARAMS });
 const activePreset = ref<CreditMoneyPresetId | "custom">("current_2026");
-const currentStep = ref<number>(MAX_MONTHS);
+const currentStep = ref<number>(INITIAL_MONTHS);
 const compareLotus = ref<boolean>(false);
 const playing = ref<boolean>(false);
 const activeTab = ref<string>("grid");
 
 // Deterministic synchronous SSR & initial hydration snapshot.
 const snapshot = ref<CreditMoneySnapshot>(
-  runCreditMoneySim(DEFAULT_CREDIT_MONEY_PARAMS, MAX_MONTHS),
+  runCreditMoneySim(DEFAULT_CREDIT_MONEY_PARAMS, INITIAL_MONTHS),
 );
 
 let playTimer: ReturnType<typeof setInterval> | null = null;
@@ -96,7 +96,7 @@ function selectPreset(id: string) {
   stopPlayback();
   activePreset.value = presetId;
   params.value = { ...CREDIT_MONEY_PRESETS[presetId].params };
-  currentStep.value = MAX_MONTHS;
+  currentStep.value = INITIAL_MONTHS;
   recompute();
 }
 
@@ -105,39 +105,22 @@ function togglePlay() {
     stopPlayback();
     return;
   }
-  if (currentStep.value >= MAX_MONTHS) {
-    currentStep.value = 0;
-    recompute();
-  }
   playing.value = true;
   playTimer = setInterval(() => {
-    const next = Math.min(MAX_MONTHS, currentStep.value + PLAY_STEP_MONTHS);
-    currentStep.value = next;
+    currentStep.value += PLAY_STEP_MONTHS;
     recompute();
-    if (next >= MAX_MONTHS) {
-      stopPlayback();
-    }
   }, PLAY_INTERVAL_MS);
 }
 
 function stepForward() {
   stopPlayback();
-  if (currentStep.value >= MAX_MONTHS) {
-    currentStep.value = MANUAL_STEP_MONTHS;
-  } else {
-    currentStep.value = Math.min(
-      MAX_MONTHS,
-      currentStep.value + MANUAL_STEP_MONTHS,
-    );
-  }
+  currentStep.value += MANUAL_STEP_MONTHS;
   recompute();
 }
 
 function resetSim() {
   stopPlayback();
-  activePreset.value = "current_2026";
-  params.value = { ...DEFAULT_CREDIT_MONEY_PARAMS };
-  currentStep.value = MAX_MONTHS;
+  currentStep.value = 0;
   recompute();
 }
 
@@ -161,16 +144,22 @@ const activePresetLabel = computed(() => {
 const monthLabel = computed(() =>
   t("creditMoney.controls.monthLabel", {
     month: String(currentStep.value),
-    total: String(MAX_MONTHS),
     year: (currentStep.value / 12).toFixed(1),
   }),
 );
 
 const latest = computed(() => snapshot.value.latest);
 
+const annualizedInflationPct = computed(() => {
+  const m = latest.value.month;
+  if (m <= 0 || latest.value.realCostIndex <= 0) return 0;
+  return (Math.pow(latest.value.realCostIndex / 100, 12 / m) - 1) * 100;
+});
+
 const kpis = computed<AbmKpi[]>(() => {
   const cur = latest.value;
   const cmp = compareLotus.value;
+  const infRate = `${annualizedInflationPct.value.toFixed(1)}%/yr`;
   return [
     {
       label: t("creditMoney.kpis.underwaterLabel"),
@@ -191,10 +180,10 @@ const kpis = computed<AbmKpi[]>(() => {
       label: t("creditMoney.kpis.purchasingPowerLabel"),
       value: `${cur.purchasingPower.toFixed(0)}`,
       delta: cmp
-        ? t("creditMoney.kpis.lotusDelta", {
+        ? `${infRate} · ${t("creditMoney.kpis.lotusDelta", {
             value: `${cur.lotus.purchasingPower.toFixed(0)}`,
-          })
-        : undefined,
+          })}`
+        : infRate,
       tone:
         cur.purchasingPower <= 55
           ? "danger"
@@ -504,7 +493,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
         <AbmSlider
           id="cm-interest-rate"
           :model-value="params.interestRate"
-          :min="0"
+          :min="-15"
           :max="15"
           :step="0.5"
           :label="t('creditMoney.controls.interestRateLabel')"
@@ -580,7 +569,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
 
               <AbmAgentGrid
                 :cells="agentCells"
-                :columns="20"
+                :columns="25"
                 :aria-label="t('creditMoney.grid.ariaLabel')"
                 :legend="agentLegend"
               />

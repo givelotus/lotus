@@ -2016,9 +2016,9 @@
       "description": "Interaktibong 200-kabahayang agent-based model na nagpapakita kung bakit pinipilit ng perang nakabatay sa utang ang pagpili sa pagitan ng malawakang utang ng kabahayan at implasyon sa bilihin, at kung paano pinalalala ng naantalang polisiya ng bangko sentral ang mga siklo."
     },
     "hero": {
-      "eyebrow": "Interaktibong Lab ng Ekonomiks · 200 Kabahayan",
+      "eyebrow": "Interaktibong Lab ng Ekonomiks · 400 Kabahayan",
       "title": "Bakit Ikinukulong ng Credit-Money ang mga Tao sa Utang",
-      "lead": "Karamihan sa makabagong pera ay pumapasok sa sirkulasyon bilang pautang ng bangko na may interes. Ibagay ang mga rate ng interes, depisit, muling paggastos ng mga bangko, at pagkaantala ng polisiya ng bangko sentral upang panoorin ang 200 kabahayan na nakikipagkalakalan sa loob ng 10 taon—at tingnan kung bakit nananatili ang bitag kahit na gastusin pabalik ng mga bangko ang 100% ng kanilang tubo."
+      "lead": "Karamihan sa makabagong pera ay pumapasok sa sirkulasyon bilang pautang ng bangko na may interes. Ibagay ang mga rate ng interes, depisit, muling paggastos ng mga bangko, at pagkaantala ng polisiya ng bangko sentral upang panoorin ang 400 kabahayan na nakikipagkalakalan sa loob ng 10 taon—at tingnan kung bakit nananatili ang bitag kahit na gastusin pabalik ng mga bangko ang 100% ng kanilang tubo."
     },
     "challenge": {
       "title": "30-Segundong Hamon",
@@ -2029,7 +2029,7 @@
       "pause": "I-pause",
       "step": "Hakbang +6 buwan",
       "reset": "I-reset",
-      "monthLabel": "Buwan {month} ng {total} (Taon {year})",
+      "monthLabel": "Taon {year} · Buwan {month}",
       "compareLotus": "Ikumpara sa Lotus",
       "slidersHeading": "Mga Kontrol sa Ekonomiya",
       "presetNote": "Aktibong senaryo: {label}",
@@ -2068,8 +2068,8 @@
       "horizon": "Tanaw ng 7 Henerasyon"
     },
     "grid": {
-      "ariaLabel": "200 isinagawang kabahayan na may kulay ayon sa katayuan ng balanse",
-      "intro": "Ang bawat kahon ay isa sa 200 kabahayan na humaharap sa magkakatulad na tunay na kita at mga biglaang gastusin. I-click o gamitin ang arrow key sa anumang kahon upang suriin ang balanse nito; si Maya (Nars) ay naka-pin sa kahon 1.",
+      "ariaLabel": "400 isinagawang kabahayan na may kulay ayon sa katayuan ng balanse",
+      "intro": "Ang bawat kahon ay isa sa 400 kabahayan na humaharap sa magkakatulad na tunay na kita at mga biglaang gastusin. I-click o gamitin ang arrow key sa anumang kahon upang suriin ang balanse nito; si Maya (Nars) ay naka-pin sa kahon 1.",
       "legendCreditor": "Netong Nagpapautang",
       "legendSolvent": "May Kakayahang Magbayad",
       "legendTight": "Gipit / Sakto sa Sahod",
@@ -2148,7 +2148,7 @@
       "healthyHeading": "Ano ang Kailangan ng Malusog na Pera",
       "healthyLead": "Bago pangalanan ang anumang protocol o coin, tatlong istruktural na katangian ang naghihiwalay sa perang nagpapalago ng komunidad mula sa perang ikinukulong sila sa walang katapusang utang:",
       "rule1Title": "1. Pagpapalabas ng Batayang Pera na Walang Utang",
-      "rule1Body": "Ang batayang pera ay dapat pumasok sa sirkulasyon nang hindi ipinanganak bilang lumalagong pautang ng ibang tao. Kapag ang bawat dolyar ay may kaakibat na obligasyon sa utang, ang pangkalahatang kakayahang magbayad ay nangangailangan ng walang tigil na pagpapalawak ng pautang.",
+      "rule1Body": "Nabibigo sa kasaysayan ang libreng pag-imprenta ng perang papel nang walang utang (tulad ng mga imperyal na dinastiya) dahil ang walang-gastos na pag-isyu ay nagdudulot ng hyperinflation. Gumagamit ang credit money ng interest rates para magpataw ng gastos—ngunit ibinabaon nito ang lipunan sa lumolobong utang. Nagpapataw ang Lotus ng tunay na pisikal na gastos nang walang utang: tinitiyak ng enerhiya ng Proof-of-Work at bukas na kumpetisyon ng mga minero na walang makakapag-isyu ng XPI nang libre.",
       "rule2Title": "2. Obhetibo at Walang-Antalang mga Panuntunan",
       "rule2Body": "Ang suplay ay dapat sumunod sa isang malinaw at maa-audit na panuntunan na nakatali sa tunay na kakulangan—hindi sa mga saradong komite na huli nang ilang buwan kung tumugon sa mga binagong basket ng presyo.",
       "rule3Title": "3. Matibay na Kakayahang Bumili para sa Mahabang Panahon",

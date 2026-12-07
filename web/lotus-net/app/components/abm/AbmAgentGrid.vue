@@ -32,30 +32,31 @@ const rows = computed(() =>
   Math.max(1, Math.ceil(props.cells.length / safeColumns.value)),
 );
 
-const tileSize = 24;
-const gap = 4;
-const pad = 6;
+const isDense = computed(() => props.cells.length >= 300);
+const tileSize = computed(() => (isDense.value ? 14 : 24));
+const gap = computed(() => (isDense.value ? 3 : 4));
+const pad = computed(() => (isDense.value ? 5 : 6));
 
 const viewWidth = computed(
-  () => pad * 2 + safeColumns.value * tileSize + (safeColumns.value - 1) * gap,
+  () => pad.value * 2 + safeColumns.value * tileSize.value + (safeColumns.value - 1) * gap.value,
 );
 const viewHeight = computed(
-  () => pad * 2 + rows.value * tileSize + (rows.value - 1) * gap,
+  () => pad.value * 2 + rows.value * tileSize.value + (rows.value - 1) * gap.value,
 );
 
 const positionedCells = computed(() =>
   props.cells.map((cell, index) => {
     const col = index % safeColumns.value;
     const row = Math.floor(index / safeColumns.value);
-    const x = pad + col * (tileSize + gap);
-    const y = pad + row * (tileSize + gap);
+    const x = pad.value + col * (tileSize.value + gap.value);
+    const y = pad.value + row * (tileSize.value + gap.value);
     return {
       ...cell,
       index,
       x,
       y,
-      cx: x + tileSize / 2,
-      cy: y + tileSize / 2,
+      cx: x + tileSize.value / 2,
+      cy: y + tileSize.value / 2,
     };
   }),
 );

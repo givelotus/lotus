@@ -2016,9 +2016,9 @@
       "description": "Modelo interativo baseado em agentes com 200 famílias mostrando por que o dinheiro baseado em dívida impõe uma escolha entre endividamento em massa das famílias e inflação nos alimentos, e como a defasagem da política do banco central amplifica os ciclos."
     },
     "hero": {
-      "eyebrow": "Laboratório Interativo de Economia · 200 Famílias",
+      "eyebrow": "Laboratório Interativo de Economia · 400 Famílias",
       "title": "Por que o dinheiro de crédito prende as pessoas em dívidas",
-      "lead": "A maior parte do dinheiro moderno entra em circulação como um empréstimo bancário com juros. Ajuste taxas de juros, déficits, reinvestimento dos lucros bancários e defasagem da política do banco central para observar 200 famílias negociarem ao longo de 10 anos — e veja por que a armadilha persiste mesmo quando os bancos devolvem 100% de seus lucros à economia."
+      "lead": "A maior parte do dinheiro moderno entra em circulação como um empréstimo bancário com juros. Ajuste taxas de juros, déficits, reinvestimento dos lucros bancários e defasagem da política do banco central para observar 400 famílias negociarem ao longo de 10 anos — e veja por que a armadilha persiste mesmo quando os bancos devolvem 100% de seus lucros à economia."
     },
     "challenge": {
       "title": "Desafio de 30 Segundos",
@@ -2029,7 +2029,7 @@
       "pause": "Pausar",
       "step": "Avançar +6 meses",
       "reset": "Reiniciar",
-      "monthLabel": "Mês {month} de {total} (Ano {year})",
+      "monthLabel": "Ano {year} · Mês {month}",
       "compareLotus": "Comparar com Lotus",
       "slidersHeading": "Controles da Economia",
       "presetNote": "Cenário ativo: {label}",
@@ -2068,8 +2068,8 @@
       "horizon": "Horizonte 7.ª Ger."
     },
     "grid": {
-      "ariaLabel": "200 famílias simuladas coloridas pela solvência do balanço patrimonial",
-      "intro": "Cada bloco representa uma das 200 famílias enfrentando choques idênticos de renda e emergências do mundo real. Clique ou use as setas em qualquer bloco para inspecionar seu balanço; Maya (Enfermeira) está fixada no bloco 1.",
+      "ariaLabel": "400 famílias simuladas coloridas pela solvência do balanço patrimonial",
+      "intro": "Cada bloco representa uma das 400 famílias enfrentando choques idênticos de renda e emergências do mundo real. Clique ou use as setas em qualquer bloco para inspecionar seu balanço; Maya (Enfermeira) está fixada no bloco 1.",
       "legendCreditor": "Credor Líquido",
       "legendSolvent": "Solvente",
       "legendTight": "Apertado / Vivendo de Salário em Salário",
@@ -2148,7 +2148,7 @@
       "healthyHeading": "Do que o Dinheiro Saudável Precisa",
       "healthyLead": "Antes de citar qualquer protocolo ou moeda, três propriedades estruturais separam o dinheiro que permite às comunidades prosperar do dinheiro que as prende em uma esteira de dívidas:",
       "rule1Title": "1. Emissão de Base Livre de Dívida",
-      "rule1Body": "O dinheiro de base deve entrar em circulação sem nascer como o empréstimo com juros compostos de outra pessoa. Quando cada unidade monetária vem atrelada a uma obrigação de dívida, a solvência agregada exige expansão perpétua do crédito.",
+      "rule1Body": "Imprimir papel sem dívida e sem custo sempre fracassou na história (como nas dinastias imperiais chinesas) porque emitir de graça gera hiperinflação. O dinheiro a crédito usa juros para impor um custo à emissão—mas prende a sociedade em dívida composta. Lotus impõe um custo físico real sem dívida: o gasto energético de Proof-of-Work e a mineração competitiva garantem que ninguém emita XPI de graça.",
       "rule2Title": "2. Regras Objetivas e Sem Defasagem",
       "rule2Body": "A oferta deve seguir uma regra transparente e auditável, ancorada na escassez do mundo real — não em comitês a portas fechadas reagindo com meses de atraso a cestas de preços revisadas.",
       "rule3Title": "3. Poder de Compra Durável para Horizontes Longos",
