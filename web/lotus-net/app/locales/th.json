@@ -2186,7 +2186,7 @@
       "pause": "หยุดชั่วคราว",
       "step": "เดินหน้า +1 เดือน",
       "reset": "รีเซ็ต",
-      "monthLabel": "เดือนที่ {month} / {total} (ปีที่ {year})",
+      "monthLabel": "ปีที่ {year} · เดือนที่ {month}",
       "compareLotus": "เปรียบเทียบกับ Lotus"
     },
     "presets": {

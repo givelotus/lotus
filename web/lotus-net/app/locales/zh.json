@@ -2186,7 +2186,7 @@
       "pause": "暂停",
       "step": "步进 +1 个月",
       "reset": "重置",
-      "monthLabel": "第 {month} / {total} 个月（第 {year} 年）",
+      "monthLabel": "第 {year} 年 · 第 {month} 个月",
       "compareLotus": "与 Lotus 对比"
     },
     "presets": {

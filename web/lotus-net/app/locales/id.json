@@ -2186,7 +2186,7 @@
       "pause": "Jeda",
       "step": "Maju +1 Bln",
       "reset": "Atur Ulang",
-      "monthLabel": "Bulan {month} / {total} (Thn {year})",
+      "monthLabel": "Tahun {year} · Bulan {month}",
       "compareLotus": "Bandingkan vs. Lotus"
     },
     "presets": {

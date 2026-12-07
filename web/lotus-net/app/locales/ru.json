@@ -2186,7 +2186,7 @@
       "pause": "Пауза",
       "step": "Шаг +1 мес.",
       "reset": "Сброс",
-      "monthLabel": "Месяц {month} / {total} (год {year})",
+      "monthLabel": "Год {year} · Месяц {month}",
       "compareLotus": "Сравнить с Lotus"
     },
     "presets": {

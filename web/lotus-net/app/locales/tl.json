@@ -2186,7 +2186,7 @@
       "pause": "I-pause",
       "step": "Hakbang +1 Buwan",
       "reset": "I-reset",
-      "monthLabel": "Buwan {month} / {total} (Taon {year})",
+      "monthLabel": "Taon {year} · Buwan {month}",
       "compareLotus": "Ikumpara sa Lotus"
     },
     "presets": {

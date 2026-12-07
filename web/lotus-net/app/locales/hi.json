@@ -2186,7 +2186,7 @@
       "pause": "रोकें",
       "step": "+1 माह बढ़ाएँ",
       "reset": "रीसेट करें",
-      "monthLabel": "माह {month} / {total} (वर्ष {year})",
+      "monthLabel": "वर्ष {year} · माह {month}",
       "compareLotus": "Lotus से तुलना करें"
     },
     "presets": {
