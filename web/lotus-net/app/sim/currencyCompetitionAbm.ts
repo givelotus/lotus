@@ -122,15 +122,15 @@ export const CURRENCY_COMP_PRESETS: Record<CurrencyCompPresetId, CurrencyCompPre
     id: 'status_quo_fail',
     label: 'Calm USD — XPI Fails to Tip',
     description:
-      'Low 2%/yr inflation, minimal capital controls, weak outside onboarding, high social stubbornness, and strong USD lock-in stall XPI below 10% with no tipping point.',
+      'Even with ideologically possessed Lotusians relentlessly gifting & mining (65% outreach), low 2%/yr USD inflation, 80% payroll lock-in, and high social stubbornness cap XPI as a ~14% grassroots enclave that never tips the mainstream.',
     params: {
       usdInflationRate: 2,
       capitalControls: 5,
-      seedMiningGifting: 5,
+      seedMiningGifting: 65,
       btcVolatility: 60,
       networkStickiness: 80,
       socialStubbornness: 78,
-      externalOnboarding: 8,
+      externalOnboarding: 15,
       seed: 2026,
     },
   },

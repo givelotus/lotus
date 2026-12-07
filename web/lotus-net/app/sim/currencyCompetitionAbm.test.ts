@@ -29,12 +29,12 @@ describe('currencyCompetitionAbm', () => {
     assert.equal(t0.merchantXpiPct, 0);
   });
 
-  it('honestly fails to tip under status_quo_fail (xpiPaymentSharePct < 10 and tippingMonth === null)', () => {
+  it('honestly fails to tip under status_quo_fail despite zealous outreach (5% <= xpiPaymentSharePct < 25% and tippingMonth === null)', () => {
     const sim = runCurrencyCompSim(CURRENCY_COMP_PRESETS.status_quo_fail.params, 120);
 
     assert.ok(
-      sim.latest.xpiPaymentSharePct < 10,
-      `expected XPI payment share < 10% under status_quo_fail, got ${sim.latest.xpiPaymentSharePct}%`,
+      sim.latest.xpiPaymentSharePct >= 5 && sim.latest.xpiPaymentSharePct < 25,
+      `expected XPI enclave in [5%, 25%) under status_quo_fail, got ${sim.latest.xpiPaymentSharePct}%`,
     );
     assert.equal(
       sim.tippingMonth,
@@ -109,8 +109,8 @@ describe('currencyCompetitionAbm', () => {
       `expected bilateral X -> Y XPI settlement > 40% under emerging_crisis, got ${emerging.latest.bilateralXpiSettlementPct}%`,
     );
     assert.ok(
-      fail.latest.bilateralXpiSettlementPct < 10,
-      `expected bilateral X -> Y XPI settlement < 10% under status_quo_fail, got ${fail.latest.bilateralXpiSettlementPct}%`,
+      fail.latest.bilateralXpiSettlementPct < 25,
+      `expected bilateral X -> Y XPI settlement < 25% under status_quo_fail, got ${fail.latest.bilateralXpiSettlementPct}%`,
     );
   });
 });
