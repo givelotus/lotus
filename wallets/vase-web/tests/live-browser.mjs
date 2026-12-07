@@ -65,7 +65,7 @@ try {
   await page.getByLabel('Wallet password', { exact: true }).fill(password);
   await page.getByLabel('Confirm password', { exact: true }).fill(password);
   await button('Create wallet').click();
-  await waitText('#live-balance', '0.00 XPI');
+  await waitText('#live-balance', '0 XPI');
   await page.getByRole('heading', { name: 'Recent payments' }).waitFor();
   await page.getByText('No payments yet.', { exact: true }).waitFor();
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
@@ -211,10 +211,10 @@ try {
   await page.reload();
   await page.getByLabel('Wallet password', { exact: true }).fill(password);
   await button('Unlock wallet').click();
-  await page.getByRole('region', { name: 'Recent payments' }).getByRole('button', { name: /^Sent 1\.234567 XPI/ }).waitFor();
+  await page.getByRole('region', { name: 'Recent payments' }).getByRole('button', { name: /^Sent 1 XPI/ }).waitFor();
   await button('All payments').click();
   await page.getByRole('heading', { name: 'Payments', exact: true }).waitFor();
-  await page.getByRole('button', { name: /^Sent 1\.234567 XPI/ }).click();
+  await page.getByRole('button', { name: /^Sent 1 XPI/ }).click();
   await waitText('[role="status"]', 'Confirmed');
   assert.equal(await page.getByLabel('Transaction ID').inputValue(), receiptOne.txid);
   assert.equal(await page.getByRole('definition').nth(1).textContent(), first.address);
@@ -225,7 +225,7 @@ try {
   await page.route('**/chronik/**', holdReads);
   await button('Refresh payments').click();
   await waitText('[role="status"]', 'Refreshing payments… Showing the last loaded history.');
-  const savedRow = page.getByRole('button', { name: /^Sent 1\.234567 XPI/ });
+  const savedRow = page.getByRole('button', { name: /^Sent 1 XPI/ });
   assert.equal(await savedRow.isEnabled(), true);
   await savedRow.click();
   await page.getByRole('heading', { name: 'Payment receipt' }).waitFor();

@@ -11,6 +11,7 @@ import { Client, PinnedView } from '../../../explorer/dist/client.js';
 import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
 import { checkIdentity, chronikUrl, rpc } from '../scripts/lab-node.mjs';
 import { formatXpi } from '../src/profile.js';
+import { formatWholeXpi } from '../src/display-xpi.js';
 
 const { VASE_CIRCULATION_BINARY: binary, VASE_CIRCULATION_EVIDENCE: evidence } = process.env;
 const ports = ['VASE_RPC_PORT', 'VASE_CHRONIK_PORT', 'VITE_VASE_LIVE_PORT', 'VITE_VASE_EXPLORER_PORT']
@@ -49,7 +50,7 @@ async function newWallet() {
   await page.getByLabel('Wallet password', { exact: true }).fill(password);
   await page.getByLabel('Confirm password', { exact: true }).fill(password);
   await button(page, 'Create wallet').click();
-  await waitText(page, '#live-balance', /^0\.00 XPI$/);
+  await waitText(page, '#live-balance', /^0 XPI$/);
   await button(page, 'Receive').click();
   await button(page, 'Show full address').click();
   const address = await page.getByLabel('Full receiving address').inputValue();
@@ -63,7 +64,7 @@ async function received(wallet, payment, screenshot) {
   await button(wallet.page, 'Refresh balance').click();
   await waitText(wallet.page, '#live-balance', formatXpi(BigInt(payment.amount_atoms)));
   await button(wallet.page, 'All payments').click();
-  await wallet.page.getByRole('button', { name: new RegExp(`^Received ${formatXpi(BigInt(payment.amount_atoms))}`) }).click();
+  await wallet.page.getByRole('button', { name: new RegExp(`^Received ${formatWholeXpi(BigInt(payment.amount_atoms))}`) }).click();
   await waitText(wallet.page, '[role="status"]', /^Confirmed$/);
   assert.equal(await wallet.page.getByLabel('Transaction ID').inputValue(), payment.txid);
   await wallet.page.screenshot({ path: join(evidence, screenshot), fullPage: true });
@@ -128,10 +129,10 @@ try {
   const funded = await rpc('generatetoaddress', [profile.coinbase_maturity_blocks + 1, a.address]);
   assert.equal(funded.length, profile.coinbase_maturity_blocks + 1);
   await button(a.page, 'Refresh balance').click();
-  await waitText(a.page, '#live-balance', /^(?!0\.00 XPI$).+ XPI$/);
+  await waitText(a.page, '#live-balance', /^(?!0 XPI$).+ XPI$/);
   for (const wallet of [b, c]) {
     await button(wallet.page, 'Refresh balance').click();
-    await waitText(wallet.page, '#live-balance', /^0\.00 XPI$/);
+    await waitText(wallet.page, '#live-balance', /^0 XPI$/);
   }
 
   const { payment: ab, confirmed: rpcAb } = await pay(a, b, 12_500_000n, a.address, 'a-to-b');

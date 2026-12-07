@@ -200,7 +200,7 @@ async function receivingAddress(page) {
   await press(page, 'Back to balance');
   return address;
 }
-async function assertWalletPayment(page, txid, label = /^Sent 1\.23/, debit) {
+async function assertWalletPayment(page, txid, label = /^Sent 1 XPI/, debit) {
   await press(page, 'All payments');
   await page.getByLabel('Find by transaction ID').fill(txid);
   await page.getByText('One matching payment.', { exact: true }).waitFor();
@@ -219,7 +219,7 @@ async function fundWallet(page) {
   await assertWalletModule(page, oldWalletModule);
   await enterPassword(page, true);
   await press(page, 'Create wallet');
-  await page.locator('#live-balance').filter({ hasText: '0.00 XPI' }).waitFor();
+  await page.locator('#live-balance').filter({ hasText: '0 XPI' }).waitFor();
   const address = await receivingAddress(page);
   const firstFundingHeight = (await walletNode.rpc('getblockcount')) + 1;
   execFileSync(process.execPath, ['scripts/fund-live.mjs', address]);

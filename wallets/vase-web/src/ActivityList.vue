@@ -1,6 +1,6 @@
 <script setup>
 import CompactAddress from './CompactAddress.vue';
-import { formatXpi } from './profile.js';
+import { formatGroupedExactXpi, formatWholeXpi } from './display-xpi.js';
 const props = defineProps({
   records: { type: Array, required: true },
   disabled: Boolean,
@@ -36,8 +36,8 @@ function contactFor(address) {
           <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
         </span>
         <span class="payment-main">
-          <strong class="payment-amount">{{ record.valueKind === 'net-wallet-debit' ? 'Left this wallet' : record.direction === 'sent' ? 'Sent' : 'Received' }}
-            {{ formatXpi(record.value) }}</strong>
+          <strong class="payment-amount" :title="formatGroupedExactXpi(record.value)">{{ record.valueKind === 'net-wallet-debit' ? 'Left this wallet' : record.direction === 'sent' ? 'Sent' : 'Received' }}
+            {{ formatWholeXpi(record.value) }}</strong>
           <span class="payment-meta">
             <span>{{ record.txid === unresolvedPayment ? 'Submission unverified' : statuses[record.state] }}</span>
             <span v-if="contactFor(record.recipient)" class="contact-name">· {{ contactFor(record.recipient) }}</span>

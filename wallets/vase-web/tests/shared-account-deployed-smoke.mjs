@@ -222,7 +222,7 @@ try {
     stage = 'Citizens shared account sign-in';
     const site = await newDevice();
     await site.page.goto(citizensOrigin + '/citizens/');
-    const form = site.page.locator('form').filter({ has: site.page.getByRole('heading', { name: 'Sign in', exact: true }) });
+    const form = site.page.locator('form').filter({ has: site.page.getByRole('heading', { name: /^Sign in\b/ }) });
     await form.getByLabel('Email address').fill(email);
     await form.getByLabel('Password', { exact: true }).fill(password);
     await paceOpaqueLogin();
