@@ -524,13 +524,13 @@
   "raptureInfographic": {
     "eyebrow": "Lotus · rancangan moneter dalam gambar",
     "title": "Cara kerja lepas landas ekonomi",
-    "sub": "Lingkaran orang yang saling membayar dengan Lotus tumbuh perlahan, lalu sekaligus.",
+    "sub": "Uang sehat tanpa izin yang bisa didapatkan siapa saja sebelum dunia menyadarinya—tumbuh perlahan, lalu serentak sekaligus.",
     "open": "Lihat layar penuh",
     "highlight": {
-      "free": "Lotus pada dasarnya masih gratis.",
-      "act": "Dapatkan lebih awal. Ajak sebanyak mungkin orang.",
-      "body": "Berdasarkan data yang kami miliki, orang yang datang sebelum titik balik menerima sebagian besar suplai, dan setiap orang yang Anda ajak bergabung mendekatkan titik itu.",
-      "disclaimer": "Ini adalah simulasi. Ini bukan nasihat keuangan."
+      "free": "Lotus masih hampir gratis—tanpa bank, tanpa izin, tanpa modal.",
+      "act": "Tambang sejak dini. Bayar tetanggamu. Ajak semua orang yang kamu kenal.",
+      "body": "Tanpa pre-mine, tanpa VC, tanpa penjaga gerbang: siapa pun di mana pun dengan ponsel atau laptop bisa menambang sejak awal memakai daya komputasi menganggur—risiko terbatas pada sedikit listrik, dengan potensi asimetris luar biasa saat adopsi global mencapai titik balik. Keluarga, lingkungan, dan bangsa yang lebih dulu memakai uang sehat akan memegang pasokan awal—membangun daya beli nyata yang tak bisa dicetak dan digerus bank sentral mana pun.",
+      "disclaimer": "Ini adalah simulasi, bukan nasihat keuangan atau jaminan keuntungan."
     },
     "units": {
       "cents": "{n}¢",
@@ -545,7 +545,7 @@
       "after": "titik stabil nilai riil (≈ {usd} dalam USD 2026; USD nominal naik seiring inflasi)."
     },
     "adoption": {
-      "title": "Perlahan, lalu sekaligus",
+      "title": "Adopsi: perlahan, lalu serentak sekaligus",
       "early": "Awal (titik balik {year})",
       "typical": "Tipikal (titik balik {year})",
       "late": "Lambat (titik balik {year})",
@@ -553,7 +553,7 @@
       "alt": "Diagram garis jumlah orang yang menggunakan Lotus dalam tiga skenario simulasi. Setiap garis bertahan di dekat nol selama bertahun-tahun, lalu dalam beberapa tahun naik ke sekitar {users} orang. Titik balik jatuh pada {early}, {typical}, atau {late}."
     },
     "price": {
-      "title": "Nilai riil satu XPI sepanjang perjalanan",
+      "title": "Nilai satu XPI saat adopsi melesat",
       "early": "Awal",
       "typical": "Tipikal",
       "late": "Lambat",

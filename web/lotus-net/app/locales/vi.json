@@ -524,13 +524,13 @@
   "raptureInfographic": {
     "eyebrow": "Lotus · thiết kế tiền tệ qua hình ảnh",
     "title": "Cất cánh kinh tế diễn ra như thế nào",
-    "sub": "Một vòng tròn những người trả tiền cho nhau bằng Lotus lớn lên chậm rãi, rồi bùng lên cùng lúc.",
+    "sub": "Tiền tệ vững chắc không cần xin phép mà bất kỳ ai cũng có thể kiếm sớm trước khi cả thế giới nhận ra — lớn dần chậm rãi, rồi bùng nổ ngay lập tức.",
     "open": "Xem toàn màn hình",
     "highlight": {
-      "free": "Lotus hiện vẫn gần như miễn phí.",
-      "act": "Hãy nhận sớm. Rủ thêm càng nhiều người càng tốt.",
-      "body": "Theo dữ liệu hiện có, những người đến trước điểm bùng phát nhận phần lớn nguồn cung, và mỗi người bạn đưa vào mạng lưới kéo điểm ấy đến gần hơn.",
-      "disclaimer": "Đây là các mô phỏng. Đây không phải là lời khuyên tài chính."
+      "free": "Lotus vẫn gần như miễn phí — không cần ngân hàng, không cần xin phép, không cần vốn.",
+      "act": "Đào sớm. Thanh toán với hàng xóm. Kéo mọi người bạn biết cùng tham gia.",
+      "body": "Không đào trước, không quỹ VC, không người gác cổng: bất kỳ ai ở bất cứ đâu chỉ với điện thoại hay laptop đều có thể đào sớm bằng năng lực tính toán nhàn rỗi — rủi ro giới hạn ở chút tiền điện, nhưng lợi thế bất đối xứng khổng lồ khi mức độ phổ cập toàn cầu chạm điểm bùng phát. Những gia đình, khu phố và quốc gia đón nhận đồng tiền vững chắc sớm nhất sẽ nắm giữ nguồn cung khởi đầu — xây dựng sức mua thực sự mà không ngân hàng trung ương nào có thể in thêm để làm mất giá.",
+      "disclaimer": "Đây là các mô phỏng, không phải lời khuyên tài chính hay cam kết lợi nhuận."
     },
     "units": {
       "cents": "{n}¢",
@@ -545,7 +545,7 @@
       "after": "mức giá trị thực ổn định (≈ {usd} theo USD năm 2026; giá USD danh nghĩa tăng theo lạm phát)."
     },
     "adoption": {
-      "title": "Chậm rãi, rồi cùng lúc",
+      "title": "Phổ cập: chậm rãi, rồi bùng nổ ngay lập tức",
       "early": "Sớm (bùng phát năm {year})",
       "typical": "Điển hình (bùng phát năm {year})",
       "late": "Muộn (bùng phát năm {year})",
@@ -553,7 +553,7 @@
       "alt": "Biểu đồ đường về số người dùng Lotus trong ba kịch bản mô phỏng. Mỗi đường nằm gần mức không trong nhiều năm, rồi chỉ trong vài năm tăng lên khoảng {users} người. Điểm bùng phát rơi vào năm {early}, {typical} hoặc {late}."
     },
     "price": {
-      "title": "Giá trị thực của một XPI theo thời gian",
+      "title": "Giá trị của một XPI khi mức độ phổ cập cất cánh",
       "early": "Sớm",
       "typical": "Điển hình",
       "late": "Muộn",

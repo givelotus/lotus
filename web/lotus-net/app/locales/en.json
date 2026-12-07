@@ -524,13 +524,13 @@
   "raptureInfographic": {
     "eyebrow": "Lotus · the monetary design in pictures",
     "title": "How economic rapture works",
-    "sub": "A circle of people paying each other in Lotus grows slowly, then all at once.",
+    "sub": "Permissionless sound money anyone can earn before the world catches on—growing slowly, then all at once.",
     "open": "View full screen",
     "highlight": {
-      "free": "Lotus is still essentially free.",
-      "act": "Get some early. Bring everyone you can.",
-      "body": "On the data we have, the people who arrive before the tipping point receive most of the supply, and every person you onboard brings that point closer.",
-      "disclaimer": "These are simulations. This is not financial advice."
+      "free": "Lotus is still essentially free—no bank, no permission, no capital needed.",
+      "act": "Mine early. Pay your neighbors. Bring everyone you know.",
+      "body": "No pre-mine, no VCs, no gatekeepers: anyone anywhere with a phone or laptop can mine early with spare compute—downside capped at a little electricity, with massive asymmetric upside when global adoption tips. The families, neighborhoods, and nations that adopt sound money first keep the bootstrap supply—building real purchasing power no central bank can print away.",
+      "disclaimer": "These are simulations, not financial advice or a guarantee of returns."
     },
     "units": {
       "cents": "{n}¢",
@@ -545,7 +545,7 @@
       "after": "where real value settles (≈ {usd} in 2026 USD; nominal USD climbs with inflation)."
     },
     "adoption": {
-      "title": "Slowly, then all at once",
+      "title": "Adoption: slowly, then all at once",
       "early": "Early (tips {year})",
       "typical": "Typical (tips {year})",
       "late": "Late (tips {year})",
@@ -553,7 +553,7 @@
       "alt": "Line chart of people using Lotus in three simulated scenarios. Each line stays near zero for years, then climbs within a few years to about {users} people. The tipping point falls in {early}, {typical} or {late}."
     },
     "price": {
-      "title": "Real value of one XPI along the way",
+      "title": "Value of one XPI as adoption takes off",
       "early": "Early",
       "typical": "Typical",
       "late": "Late",

@@ -524,13 +524,13 @@
   "raptureInfographic": {
     "eyebrow": "Lotus · das Gelddesign in Bildern",
     "title": "So funktioniert das wirtschaftliche Abheben",
-    "sub": "Ein Kreis von Menschen, die einander in Lotus bezahlen, wächst erst langsam, dann schlagartig.",
+    "sub": "Erlaubnisfreies, solides Geld, das jeder verdienen kann, bevor die Welt es bemerkt – erst langsam, dann auf einen Schlag.",
     "open": "Im Vollbild ansehen",
     "highlight": {
-      "free": "Lotus ist noch so gut wie kostenlos.",
-      "act": "Hol dir früh etwas. Bring alle mit, die du kannst.",
-      "body": "Nach den Daten, die wir haben, erhalten diejenigen, die vor dem Kipppunkt dazukommen, den Großteil des Angebots, und jeder Mensch, den du dazuholst, rückt diesen Punkt näher.",
-      "disclaimer": "Dies sind Simulationen. Dies ist keine Finanzberatung."
+      "free": "Lotus ist noch nahezu kostenlos – keine Bank, keine Erlaubnis, kein Kapital nötig.",
+      "act": "Früh minen. Nachbarn bezahlen. Alle mitbringen, die du kennst.",
+      "body": "Kein Pre-Mine, keine VCs, keine Gatekeeper: Jeder Mensch weltweit kann mit einem Smartphone oder Laptop und freier Rechenleistung früh minen – das Risiko ist auf etwas Strom begrenzt, während gewaltiges asymmetrisches Potenzial entsteht, sobald die globale Adoption kippt. Die Familien, Viertel und Nationen, die zuerst solides Geld annehmen, behalten das Startangebot – und bauen echte Kaufkraft auf, die keine Zentralbank wegdrucken kann.",
+      "disclaimer": "Dies sind Simulationen, keine Finanzberatung und keine Renditegarantie."
     },
     "units": {
       "cents": "{n} ¢",
@@ -545,7 +545,7 @@
       "after": "wo sich der reale Wert einpendelt (≈ {usd} in 2026-USD; nominaler USD steigt mit der Inflation)."
     },
     "adoption": {
-      "title": "Erst langsam, dann schlagartig",
+      "title": "Adoption: erst langsam, dann auf einen Schlag",
       "early": "Früh (kippt {year})",
       "typical": "Typisch (kippt {year})",
       "late": "Spät (kippt {year})",
@@ -553,7 +553,7 @@
       "alt": "Liniendiagramm der Menschen, die Lotus nutzen, in drei simulierten Szenarien. Jede Linie bleibt jahrelang nahe null und steigt dann binnen weniger Jahre auf etwa {users} Menschen. Der Kipppunkt fällt auf {early}, {typical} oder {late}."
     },
     "price": {
-      "title": "Realer Wert eines XPI entlang des Weges",
+      "title": "Wert eines XPI, wenn die Adoption abhebt",
       "early": "Früh",
       "typical": "Typisch",
       "late": "Spät",
