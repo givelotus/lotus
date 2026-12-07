@@ -118,6 +118,7 @@ async function toggleFullscreen() {
       <div class="rapture-more-links">
         <NuxtLink class="rapture-paper-link" :to="lp('/credit-money/')">{{ t("creditMoney.hero.title") }}</NuxtLink>
         <NuxtLink class="rapture-paper-link" :to="lp('/bitcoin-economics/')">{{ t("bitcoinEconomics.hero.title") }}</NuxtLink>
+        <NuxtLink class="rapture-paper-link" :to="lp('/currency-competition/')">{{ t("currencyComp.hero.title") }}</NuxtLink>
         <NuxtLink class="rapture-paper-link" :to="lp('/research/#money')">{{ t("raptureInfographic.page.paper") }}</NuxtLink>
       </div>
     </div>

@@ -13,6 +13,7 @@ export interface CreditMoneyParams {
   govDeficitRate: number;
   bankerSpendBackRate: number;
   policyLagMonths: number;
+  householdCount?: number;
   seed: number;
 }
 
@@ -71,7 +72,9 @@ export interface CreditMoneySnapshot {
   history: CreditMoneyTick[];
   latest: CreditMoneyTick;
   maya: MayaLedger;
+  lotusMaya: MayaLedger;
   agents: CitizenAgent[];
+  lotusAgents: CitizenAgent[];
   lorenz: Array<{ p: number; w: number }>;
   lotusLorenz: Array<{ p: number; w: number }>;
 }
@@ -82,6 +85,7 @@ export const DEFAULT_CREDIT_MONEY_PARAMS: CreditMoneyParams = {
   govDeficitRate: 24,
   bankerSpendBackRate: 85,
   policyLagMonths: 9,
+  householdCount: 400,
   seed: 2026,
 };
 
@@ -161,6 +165,7 @@ const BASE_MONTHLY_INCOME = 20;
 const BASE_MONTHLY_EXPENSE = 16.5;
 
 function clamp(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
   return Math.max(min, Math.min(max, value));
 }
 
@@ -183,6 +188,7 @@ function normalizeParams(input?: Partial<CreditMoneyParams>): CreditMoneyParams 
     govDeficitRate: clamp(merged.govDeficitRate, 0, 45),
     bankerSpendBackRate: clamp(merged.bankerSpendBackRate, 0, 100),
     policyLagMonths: clamp(Math.round(merged.policyLagMonths), 0, 18),
+    householdCount: clamp(Math.round(merged.householdCount ?? HOUSEHOLD_COUNT), 50, 1000),
     seed: Math.trunc(merged.seed),
   };
 }
@@ -243,18 +249,19 @@ export function runCreditMoneySim(
   steps = 120,
 ): CreditMoneySnapshot {
   const params = normalizeParams(paramsInput);
+  const N = params.householdCount ?? HOUSEHOLD_COUNT;
   const totalSteps = Math.max(0, Math.floor(steps));
   const rng = mulberry32(params.seed);
 
   // Credit-money households (index 0 = Maya, a nurse)
-  const fiatAgents: InternalAgent[] = Array.from({ length: HOUSEHOLD_COUNT }, () => ({
+  const fiatAgents: InternalAgent[] = Array.from({ length: N }, () => ({
     cash: INITIAL_CASH,
     debt: INITIAL_DEBT,
     assets: INITIAL_ASSETS,
   }));
 
   // Paired Lotus debt-free energy-anchored cash households
-  const lotusAgents: InternalAgent[] = Array.from({ length: HOUSEHOLD_COUNT }, () => ({
+  const lotusAgents: InternalAgent[] = Array.from({ length: N }, () => ({
     cash: INITIAL_CASH,
     debt: INITIAL_DEBT,
     assets: INITIAL_ASSETS,
@@ -276,8 +283,8 @@ export function runCreditMoneySim(
   const history: CreditMoneyTick[] = [];
 
   const recordTick = (month: number, annualizedInflation: number): CreditMoneyTick => {
-    const fiatNetWorths = new Array<number>(HOUSEHOLD_COUNT);
-    const lotusNetWorths = new Array<number>(HOUSEHOLD_COUNT);
+    const fiatNetWorths = new Array<number>(N);
+    const lotusNetWorths = new Array<number>(N);
 
     let fiatUnderwater = 0;
     let lotusUnderwater = 0;
@@ -294,7 +301,7 @@ export function runCreditMoneySim(
       4.5 * BASE_MONTHLY_EXPENSE * fiatCostMult * (1 + 4.5 * annualizedInflation + 0.025 * fiatAmp);
     const lotusBufferReq = 4.5 * BASE_MONTHLY_EXPENSE * lotusCostMult * (1 + 0.025 * lotusAmp);
 
-    for (let i = 0; i < HOUSEHOLD_COUNT; i += 1) {
+    for (let i = 0; i < N; i += 1) {
       const fa = fiatAgents[i];
       const fNw = fa.cash - fa.debt;
       fiatNetWorths[i] = fNw;
@@ -324,26 +331,26 @@ export function runCreditMoneySim(
     }
     const defaultRatePct =
       recentWindow > 0
-        ? (recentDefaults / (HOUSEHOLD_COUNT * recentWindow)) * 12 * 100
+        ? (recentDefaults / (N * recentWindow)) * 12 * 100
         : 0;
 
     const tick: CreditMoneyTick = {
       month,
-      underwaterPct: round2((fiatUnderwater / HOUSEHOLD_COUNT) * 100),
+      underwaterPct: round2((fiatUnderwater / N) * 100),
       top10SharePct: round2(shares.top10SharePct),
       bottom60SharePct: round2(shares.bottom60SharePct),
       gini: round4(giniCoefficient(fiatNetWorths)),
       purchasingPower: round2((100 / realCostIndex) * 100),
       defaultRatePct: round2(defaultRatePct),
-      longHorizonPct: round2((fiatLongHorizon / HOUSEHOLD_COUNT) * 100),
+      longHorizonPct: round2((fiatLongHorizon / N) * 100),
       cycleAmplitude: round2(fiatAmp),
       cpiReported: round2(cpiReported),
       realCostIndex: round2(realCostIndex),
       lotus: {
-        underwaterPct: round2((lotusUnderwater / HOUSEHOLD_COUNT) * 100),
+        underwaterPct: round2((lotusUnderwater / N) * 100),
         gini: round4(giniCoefficient(lotusNetWorths)),
         purchasingPower: round2((100 / lotusCostIndex) * 100),
-        longHorizonPct: round2((lotusLongHorizon / HOUSEHOLD_COUNT) * 100),
+        longHorizonPct: round2((lotusLongHorizon / N) * 100),
         cycleAmplitude: round2(lotusAmp),
       },
     };
@@ -361,16 +368,16 @@ export function runCreditMoneySim(
   for (let m = 1; m <= totalSteps; m += 1) {
     // 1. Shared PRNG shocks for this month (identical across Credit-Money and Lotus)
     const macroShock = randNormal(rng, 0, 0.011);
-    const incomeShocks = new Float64Array(HOUSEHOLD_COUNT);
-    const expenseTriggers = new Float64Array(HOUSEHOLD_COUNT);
-    const expenseMagnitudes = new Float64Array(HOUSEHOLD_COUNT);
-    const tradePartners = new Int32Array(HOUSEHOLD_COUNT);
+    const incomeShocks = new Float64Array(N);
+    const expenseTriggers = new Float64Array(N);
+    const expenseMagnitudes = new Float64Array(N);
+    const tradePartners = new Int32Array(N);
 
-    for (let i = 0; i < HOUSEHOLD_COUNT; i += 1) {
+    for (let i = 0; i < N; i += 1) {
       incomeShocks[i] = randNormal(rng, 0, 0.22);
       expenseTriggers[i] = rng();
       expenseMagnitudes[i] = rng();
-      tradePartners[i] = Math.floor(rng() * HOUSEHOLD_COUNT);
+      tradePartners[i] = Math.floor(rng() * N);
     }
 
     // 2. Business cycle with discretionary central-bank policy lag vs. Lotus automatic damping
@@ -392,10 +399,10 @@ export function runCreditMoneySim(
 
     // 3. Monetary expansion, purchasing power erosion, and CPI basket drift
     let totalFiatDebt = 0;
-    for (let i = 0; i < HOUSEHOLD_COUNT; i += 1) {
+    for (let i = 0; i < N; i += 1) {
       totalFiatDebt += fiatAgents[i].debt;
     }
-    const debtToMoneyPressure = clamp(totalFiatDebt / (HOUSEHOLD_COUNT * INITIAL_CASH * 50), 0, 0.002);
+    const debtToMoneyPressure = clamp(totalFiatDebt / (N * INITIAL_CASH * 50), 0, 0.002);
     const deficitInflationMonthly = Math.max(
       0,
       (deficitFrac * 0.17) / 12 + debtToMoneyPressure - Math.max(0, monthlyGrowth) * 0.35,
@@ -434,14 +441,14 @@ export function runCreditMoneySim(
     // Closed-loop spending pool: every dollar spent by households becomes economy revenue,
     // split between labor wages and capital/creditor returns (strict money=debt conservation).
     const baseExpense = BASE_MONTHLY_EXPENSE * fiatCostMult;
-    const householdSpend = new Float64Array(HOUSEHOLD_COUNT);
-    const laborWeights = new Float64Array(HOUSEHOLD_COUNT);
-    const capitalWeights = new Float64Array(HOUSEHOLD_COUNT);
+    const householdSpend = new Float64Array(N);
+    const laborWeights = new Float64Array(N);
+    const capitalWeights = new Float64Array(N);
     let totalSpendPool = 0;
     let totalLaborWeight = 0;
     let totalCapitalWeight = 0;
 
-    for (let i = 0; i < HOUSEHOLD_COUNT; i += 1) {
+    for (let i = 0; i < N; i += 1) {
       const emergencyExpense =
         expenseTriggers[i] < 0.08
           ? (1.4 + 2.4 * expenseMagnitudes[i]) * baseExpense
@@ -469,7 +476,7 @@ export function runCreditMoneySim(
     let totalBankInterestCollected = 0;
     let defaultsThisMonth = 0;
 
-    for (let i = 0; i < HOUSEHOLD_COUNT; i += 1) {
+    for (let i = 0; i < N; i += 1) {
       const a = fiatAgents[i];
 
       const wage = wagePool * (laborWeights[i] / totalLaborWeight);
@@ -539,7 +546,7 @@ export function runCreditMoneySim(
     // compounding STILL push 60%+ of households into net debt.
     const bankerSpendBackPool = totalBankInterestCollected * spendBackFrac;
     if (bankerSpendBackPool > 0 && totalCapitalWeight > 0) {
-      for (let i = 0; i < HOUSEHOLD_COUNT; i += 1) {
+      for (let i = 0; i < N; i += 1) {
         const share = capitalWeights[i] / totalCapitalWeight;
         fiatAgents[i].cash += bankerSpendBackPool * share;
         fiatAgents[i].assets = fiatAgents[i].cash;
@@ -553,7 +560,7 @@ export function runCreditMoneySim(
     const lotusWageMult = lotusWageIndex / 100;
     const lotusBaseExpense = BASE_MONTHLY_EXPENSE * lotusCostMult;
 
-    for (let i = 0; i < HOUSEHOLD_COUNT; i += 1) {
+    for (let i = 0; i < N; i += 1) {
       const a = lotusAgents[i];
 
       // Exact same idiosyncratic shocks, damped cycle, 0% interest on base money,
@@ -593,47 +600,66 @@ export function runCreditMoneySim(
     history.push(recordTick(m, annualizedInflation));
   }
 
-  const finalCostMult = realCostIndex / 100;
-  const tightThreshold = 3.0 * BASE_MONTHLY_EXPENSE * finalCostMult;
-  const creditorThreshold = 1.8 * INITIAL_CASH * finalCostMult;
+  const classifyAgents = (
+    internalAgents: InternalAgent[],
+    costIndex: number,
+  ): { classified: CitizenAgent[]; tightThreshold: number } => {
+    const costMult = costIndex / 100;
+    const tightThreshold = 3.0 * BASE_MONTHLY_EXPENSE * costMult;
+    const creditorThreshold = 1.8 * INITIAL_CASH * costMult;
 
-  const agents: CitizenAgent[] = fiatAgents.map((a, id) => {
-    const netWorth = a.cash - a.debt;
-    let status: AgentStatus;
-    if (netWorth < 0 || a.debt > a.cash) {
-      status = 'underwater';
-    } else if (a.cash < tightThreshold) {
-      status = 'tight';
-    } else if (a.debt === 0 && netWorth >= creditorThreshold) {
-      status = 'creditor';
-    } else {
-      status = 'solvent';
-    }
-    return {
-      id,
-      status,
-      netWorth: round2(netWorth),
-      debt: round2(a.debt),
-      cash: round2(a.cash),
-    };
-  });
+    const classified: CitizenAgent[] = internalAgents.map((a, id) => {
+      const netWorth = a.cash - a.debt;
+      let status: AgentStatus;
+      if (netWorth < 0 || a.debt > a.cash) {
+        status = 'underwater';
+      } else if (a.cash < tightThreshold) {
+        status = 'tight';
+      } else if (a.debt === 0 && netWorth >= creditorThreshold) {
+        status = 'creditor';
+      } else {
+        status = 'solvent';
+      }
+      return {
+        id,
+        status,
+        netWorth: round2(netWorth),
+        debt: round2(a.debt),
+        cash: round2(a.cash),
+      };
+    });
 
-  const mayaAgent = fiatAgents[0];
-  const mayaNetWorth = mayaAgent.cash - mayaAgent.debt;
-  const mayaStatus: MayaStatus =
-    mayaNetWorth < 0 || mayaAgent.debt > mayaAgent.cash
-      ? 'underwater'
-      : mayaAgent.cash < tightThreshold
-        ? 'tight'
-        : 'solvent';
-
-  const maya: MayaLedger = {
-    cash: round2(mayaAgent.cash),
-    debt: round2(mayaAgent.debt),
-    monthlyInterest: round2(mayaMonthlyInterest),
-    netWorth: round2(mayaNetWorth),
-    status: mayaStatus,
+    return { classified, tightThreshold };
   };
+
+  const { classified: agents, tightThreshold } = classifyAgents(fiatAgents, realCostIndex);
+  const { classified: classifiedLotusAgents, tightThreshold: lotusTightThreshold } =
+    classifyAgents(lotusAgents, lotusCostIndex);
+
+  const buildMayaLedger = (
+    agent: InternalAgent,
+    monthlyInterest: number,
+    tightLimit: number,
+  ): MayaLedger => {
+    const netWorth = agent.cash - agent.debt;
+    const status: MayaStatus =
+      netWorth < 0 || agent.debt > agent.cash
+        ? 'underwater'
+        : agent.cash < tightLimit
+          ? 'tight'
+          : 'solvent';
+
+    return {
+      cash: round2(agent.cash),
+      debt: round2(agent.debt),
+      monthlyInterest: round2(monthlyInterest),
+      netWorth: round2(netWorth),
+      status,
+    };
+  };
+
+  const maya = buildMayaLedger(fiatAgents[0], mayaMonthlyInterest, tightThreshold);
+  const lotusMaya = buildMayaLedger(lotusAgents[0], 0, lotusTightThreshold);
 
   const fiatNetWorths = fiatAgents.map((a) => a.cash - a.debt);
   const lotusNetWorths = lotusAgents.map((a) => a.cash - a.debt);
@@ -644,7 +670,9 @@ export function runCreditMoneySim(
     history,
     latest: history[history.length - 1],
     maya,
+    lotusMaya,
     agents,
+    lotusAgents: classifiedLotusAgents,
     lorenz: lorenzCurve(fiatNetWorths, 20),
     lotusLorenz: lorenzCurve(lotusNetWorths, 20),
   };

@@ -94,6 +94,7 @@ useHead({
         <li><NuxtLink :to="lp('/why-lotus/')">{{ t('learnPage.furtherReading.whyLotus') }}</NuxtLink></li>
         <li><NuxtLink :to="lp('/credit-money/')">{{ t('creditMoney.hero.title') }}</NuxtLink></li>
         <li><NuxtLink :to="lp('/bitcoin-economics/')">{{ t('bitcoinEconomics.hero.title') }}</NuxtLink></li>
+        <li><NuxtLink :to="lp('/currency-competition/')">{{ t('currencyComp.hero.title') }}</NuxtLink></li>
         <li><NuxtLink :to="lp('/economic-rapture/')">{{ t('raptureInfographic.title') }}</NuxtLink></li>
         <li><NuxtLink to="/writing/bitcoins-real-breakthrough/">{{ t('learnPage.furtherReading.essay') }}</NuxtLink></li>
         <li><NuxtLink :to="lp('/research/')">{{ t('learnPage.furtherReading.research') }}</NuxtLink></li>

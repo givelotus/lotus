@@ -551,6 +551,7 @@ useHead({
         <LotusButton to="/get-started/" variant="secondary">{{ t('whyLotus.closingCta.getStarted') }}</LotusButton>
         <NuxtLink class="text-link" :to="lp('/credit-money/')">{{ t('creditMoney.hero.title') }}</NuxtLink>
         <NuxtLink class="text-link" :to="lp('/bitcoin-economics/')">{{ t('bitcoinEconomics.hero.title') }}</NuxtLink>
+        <NuxtLink class="text-link" :to="lp('/currency-competition/')">{{ t('currencyComp.hero.title') }}</NuxtLink>
         <a class="text-link" href="/developers/specs/">{{ t('whyLotus.closingCta.readSpecs') }}</a>
       </div>
     </LotusCard>

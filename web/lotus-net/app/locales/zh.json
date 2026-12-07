@@ -2044,7 +2044,9 @@
       "bankerSpendBackHint": "银行将利息收入直接花回流通领域的比例。经济学视角：即使拉满到 100%，复利机制与随机冲击仍会将 60% 以上的家庭推入净负债。",
       "policyLagLabel": "央行政策滞后期",
       "policyLagUnit": " 个月",
-      "policyLagHint": "经济冲击发生到利率调整真正传导生效之间的延迟。经济学视角：Friedman 所指出的“漫长且多变的滞后期”会把逆周期政策变成顺周期震荡，并扩大 CPI 漂移。"
+      "policyLagHint": "经济冲击发生到利率调整真正传导生效之间的延迟。经济学视角：Friedman 所指出的“漫长且多变的滞后期”会把逆周期政策变成顺周期震荡，并扩大 CPI 漂移。",
+      "householdsLabel": "模拟家庭数量",
+      "householdsHint": "将经济规模从 50 户小村庄调整至 1,000 户城镇。"
     },
     "presets": {
       "current_2026": "2026 年现状",
@@ -2167,6 +2169,27 @@
       "ref4": "Friedman, M. (1961). The Lag in Effect of Monetary Policy. Journal of Political Economy, 69(5), 447–466.",
       "ref5": "Kydland, F. E., & Prescott, E. C. (1977). Rules Rather than Discretion: The Inconsistency of Optimal Plans. Journal of Political Economy, 85(3), 473–492.",
       "ref6": "Hayek, F. A. (1974). The Pretence of Knowledge (Nobel Memorial Lecture)；及 Boskin, M. J., Dulberger, E. R., Gordon, R. J., Griliches, Z., & Jorgenson, D. W. (1996). Toward a More Accurate Measure of the Cost of Living (Final Report to the Senate Finance Committee)."
+    },
+    "dual": {
+      "creditGridHeading": "信用货币 · {count} 户家庭",
+      "lotusGridHeading": "相同的 {count} 户家庭 · Lotus",
+      "lotusGridAriaLabel": "对应 Lotus 经济体中按资产负债表偿付能力着色的 {count} 户模拟家庭",
+      "underwaterBadge": "{pct}% 资不抵债",
+      "lotusCellLabel": "Lotus 中的第 {id} 号家庭（{status}）：现金 {cash}，债务 {debt}，净资产 {netWorth}",
+      "lotusMayaCellLabel": "Lotus 中的护士 Maya（已固定，{status}）：现金 {cash}，债务 {debt}，月息 $0.00，净资产 {netWorth}",
+      "mayaCompareTitle": "固定观察家庭：护士 Maya —— 平行宇宙",
+      "mayaCompareSubtitle": "同样的工作，同样的突发状况，同样的初始 100 现金与 0 债务——唯一改变的是货币体系。",
+      "mayaCreditHeading": "信用货币下的 Maya",
+      "mayaLotusHeading": "Lotus 下的同一个 Maya",
+      "zeroInterest": "$0.00"
+    },
+    "social": {
+      "heading": "下游社会指标（实证弹性估算）",
+      "intro": "基期指数为 100。发表于 Science、QJE、JLE 和 JPubE 的实证研究表明，财务匮乏、不平等与短视偏好直接影响犯罪率、家庭组建、婴儿存活率与生态保护（Mani 等 2013；Haushofer & Fehr 2014；Axelrod 1984）。",
+      "crimeLabel": "犯罪压力指数（越低越安全）",
+      "familyLabel": "家庭组建指数（结婚与生育）",
+      "infantLabel": "婴儿存活与健康指数",
+      "ecologyLabel": "清洁空气、水源与生态守护"
     }
   },
   "bitcoinEconomics": {
@@ -2349,6 +2372,202 @@
       "ref4Note": "分析了在区块奖励递减的情况下，工作量证明安全性的持续流量成本与受保护存量价值之间的经济约束。",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
       "ref5Note": "实测了 Lightning 网络中的极端枢纽中心化现象（通道容量基尼系数 ≈ 0.88），揭示出结构性的中心化压力。"
+    },
+    "dual": {
+      "btcPanelTitle": "Bitcoin（2100 万枚上限）· 40 家商铺",
+      "btcPanelCount": "{open}/40 家营业中",
+      "lotusPanelTitle": "相同的 40 家商铺 · Lotus",
+      "lotusPanelCount": "{open}/40 家营业中",
+      "lotusGridAriaLabel": "在对应 Lotus 经济体中营业的相同 40 家主街商铺",
+      "lotusLegendOpen": "营业中并以 XPI 标价",
+      "lotusStatusOpen": "营业中并以 XPI 标价",
+      "samDualTitle": "Sam 的咖啡店 —— 平行宇宙",
+      "samBtcHeading": "在 Bitcoin（2100 万枚上限）下",
+      "samLotusHeading": "在 Lotus 下的同一个 Sam",
+      "samLotusBody": "与挖矿难度挂钩的弹性发行使 XPI 稳定在 100 附近，且 L1 手续费保持低位。Sam 继续营业，直接以 XPI 为拿铁标价，月度销售指数增长至 {sales}。"
+    }
+  },
+  "currencyComp": {
+    "meta": {
+      "title": "货币竞争与蒂尔斯定律实验室 — Lotus (XPI)",
+      "description": "包含 400 个主体的交互式模拟：USD、Bitcoin (BTC) 与 Lotus (XPI) 在同一经济体中正面竞争。测试网络效应何时锁定法币，以及蒂尔斯定律何时推动日常商业发生转向。"
+    },
+    "hero": {
+      "eyebrow": "交互式货币实验室 · 蒂尔斯定律",
+      "title": "USD vs. Bitcoin vs. Lotus：货币何时会发生转换？",
+      "lead": "四百户家庭和商户初始持有 0% Lotus (XPI)、95% USD 和 5% BTC。调节通胀率、银行摩擦、草根挖矿与赠予以及网络粘性，观察既有法币何时占优——以及日常商业何时会发生翻转。"
+    },
+    "challenge": {
+      "title": "30 秒挑战",
+      "body": "每个人初始都持有 0% XPI。先试试“平稳 USD”预设，看看 XPI 如何失败——然后找出在现实通胀或草根赠予下，蒂尔斯定律推动日常商业发生转向的临界阈值。"
+    },
+    "controls": {
+      "play": "播放",
+      "pause": "暂停",
+      "step": "步进 +6 月",
+      "reset": "重置（第 0 月）",
+      "monthLabel": "第 {year} 年 · 第 {month} 月",
+      "compareLabel": "正面竞争进行中",
+      "slidersHeading": "经济参数",
+      "presetNote": "当前情景：{label}",
+      "customPreset": "自定义参数",
+      "usdInflationLabel": "USD 通胀率",
+      "usdInflationHint": "法币购买力的年均侵蚀速度（0–30%/年）。",
+      "capitalControlsLabel": "资本管制与银行摩擦",
+      "capitalControlsHint": "电汇冻结、汇款收费以及商户结算拖累（0–100%）。",
+      "seedMiningLabel": "零资本挖矿与赠予推广",
+      "seedMiningHint": "草根空闲算力挖矿与点对点 XPI 新手引导（0–100%）。",
+      "btcVolatilityLabel": "BTC 波动率与手续费摩擦",
+      "btcVolatilityHint": "剧烈的价格暴涨暴跌与基础层结账手续费（20–100%）。",
+      "networkStickinessLabel": "USD 网络粘性",
+      "networkStickinessHint": "工资、房租、税收和消费习惯将商业留在法币轨道上的惯性（0–100%）。",
+      "socialStubbornnessLabel": "社会惯性阈值（Granovetter θ）",
+      "socialStubbornnessHint": "在从众者转向之前，需要多少比例的直接交易伙伴先使用 XPI（Granovetter 1978）。",
+      "externalOnboardingLabel": "外部网络增长",
+      "externalOnboardingHint": "全球新参与者加入 XPI 的速度，在弹性 PoW 供应下推动内生购买力变化。"
+    },
+    "presets": {
+      "emergingCrisis": "新兴市场危机",
+      "statusQuoFail": "平稳 USD（XPI 未能突破引爆点）",
+      "usdCollapse": "USD 崩溃与储备外逃",
+      "grassrootsWave": "草根挖矿与赠予浪潮"
+    },
+    "kpis": {
+      "xpiCheckoutLabel": "XPI 结账份额",
+      "tippedDelta": "第 {month} 月突破引爆点",
+      "notTippedDelta": "低于 25% 引爆点阈值",
+      "usdCheckoutLabel": "USD 结账份额",
+      "debtTrappedDelta": "{pct}% 陷入债务锁定",
+      "btcSavingsLabel": "BTC 储蓄份额",
+      "btcCheckoutDelta": "{pct}% 日常结账",
+      "merchantsLabel": "XPI 商户采纳率",
+      "merchantsDelta": "{count}/{total} 家商户"
+    },
+    "tabs": {
+      "ariaLabel": "货币竞争模拟视图",
+      "map": "居民分布图",
+      "share": "支付 vs. 储蓄",
+      "forces": "人们为何切换",
+      "neighbors": "三位邻居"
+    },
+    "currencies": {
+      "usd": "USD",
+      "usdDebt": "USD（债务锁定）",
+      "btc": "BTC",
+      "xpi": "Lotus XPI"
+    },
+    "map": {
+      "intro": "每个方格代表分布在 20 个本地贸易集群中的 360 户家庭或 40 家商户之一，按其日常结账使用的货币着色。",
+      "gridAriaLabel": "按主要日常使用货币着色的 400 位居民货币分布图",
+      "roleHousehold": "家庭",
+      "roleMerchant": "商户",
+      "switchedNote": "在第 {month} 月切换至 XPI。",
+      "notSwitchedNote": "尚未采纳 XPI 进行结账。",
+      "cellLabel": "{role} #{id} · {currency} · 实际财富指数 {wealth} · {switched}",
+      "legendUsd": "USD",
+      "legendUsdDebt": "USD 债务锁定",
+      "legendBtc": "BTC",
+      "legendXpi": "Lotus XPI",
+      "tippingStart": "第 0 月基准 · 0.0% XPI",
+      "tippingCrossed": "蒂尔斯定律触发引爆点 · 第 {month} 月（第 {year} 年）",
+      "tippingFailed": "未达到引爆点 · XPI 占比 {share}%",
+      "explainer": "点击任意方格或使用方向键查看该居民的角色、主要结账货币、实际财富指数及切换月份。注意观察 Lotus XPI 如何先在密集的本地贸易集群中扩散，再蔓延至整个经济体——或在 USD 保持平稳时完全停滞。",
+      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+    },
+    "share": {
+      "intro": "家庭会分别做出两项选择：在收银台花什么，以及把长期储蓄存在哪里。观察 BTC 与 Lotus XPI 如何分道扬镳。",
+      "seriesUsd": "USD",
+      "seriesBtc": "BTC",
+      "seriesXpi": "Lotus XPI",
+      "tippingMarker": "蒂尔斯定律引爆点（第 {month} 月）",
+      "checkoutTitle": "日常结账份额 (%)",
+      "checkoutAriaLabel": "USD、BTC 与 Lotus XPI 日常结账份额百分比的时间序列图",
+      "checkoutCaption": "在 400 位居民中，将各货币作为主要日常支付轨道的人数占比。",
+      "savingsTitle": "家庭储蓄份额 (%)",
+      "savingsAriaLabel": "USD、BTC 与 Lotus XPI 家庭储蓄份额百分比的时间序列图",
+      "savingsCaption": "将长期储蓄存放在 USD、BTC 或 Lotus XPI 中的居民占比。高信念储蓄者即使拒绝在结账时花掉 BTC，也往往把财富存放在 BTC 中。",
+      "explainer": "在法币承压时，储蓄者会逃向 BTC 作为投机性价值存储，同时因波动率和 L1 手续费而避免在收银台使用 BTC。一旦草根集群达到临界规模，Lotus XPI 便会占领日常结账场景。"
+    },
+    "forces": {
+      "intro": "每个月，居民在决定继续留在 USD 轨道、使用 BTC 支付还是切换到 Lotus XPI 之前，都会权衡四种相互竞争的压力。",
+      "usdNetworkLabel": "USD 网络效应",
+      "usdNetworkDesc": "雇主、房东和邻居仍然以 USD 报价所带来的既有便利性。",
+      "inflationPainLabel": "通胀与管制痛感",
+      "inflationPainDesc": "购买力侵蚀叠加银行冻结、电汇延迟与资本管制收费。",
+      "btcFrictionLabel": "BTC 结账摩擦",
+      "btcFrictionDesc": "价格剧烈波动与基础层手续费飙升，让人不愿用 BTC 买菜或买咖啡。",
+      "xpiPullLabel": "XPI 零资本拉力",
+      "xpiPullDesc": "空闲算力挖矿、点对点赠予以及不断壮大的本地商户集群降低了试用 XPI 的门槛。",
+      "chartTitle": "随时间变化的竞争力量（0–100）",
+      "chartAriaLabel": "四种相互竞争的货币力量从 0 到 100 的时间序列图",
+      "chartCaption": "当 USD 网络效应持续高于通胀痛感与 XPI 拉力之和时，法币锁定胜出，XPI 无法突破引爆点。"
+    },
+    "neighbors": {
+      "intro": "三位邻居生活在你当前滑块设定的同一个经济体中。对比他们的实际购买力（起始为 100）与日常可用性。",
+      "powerLabel": "实际购买力",
+      "baselineLabel": "第 0 月起始值为 {start}",
+      "usabilityLabel": "日常可用性",
+      "mayaName": "Maya",
+      "mayaStrategy": "早期 XPI 采纳者",
+      "davidName": "David",
+      "davidStrategy": "USD 坚守者",
+      "alexName": "Alex",
+      "alexStrategy": "纯 BTC 囤币者",
+      "mayaMonthZero": "第 0 月以 USD 起步，此时草根挖矿与赠予尚未引入 Lotus XPI。",
+      "mayaTipped": "在第 {month} 月切换至 XPI。随着本地 {merchants}% 的商户接受 XPI，Maya 避开了法币贬值与银行管制。",
+      "mayaNotTipped": "早期试用了 XPI，但 XPI 的结账份额停留在 {share}%——本地商户接受度过低，使 Maya 面临流动性摩擦。",
+      "davidMonthZero": "第 0 月起步时，100% 的工资与储蓄均为 USD。",
+      "davidNote": "经历了 {inflation}%/年的通胀与 {controls}% 的资本管制摩擦，仍留在 USD 轨道上。",
+      "alexMonthZero": "第 0 月起步时，只持有并使用 BTC 进行消费。",
+      "alexNote": "通过 BTC 储蓄对冲了法币通胀，但在日常消费中承受了 {volatility}% 的波动率与基础层手续费摩擦。",
+      "usabilityHighXpi": "高 —— {pct}% 的本地商户直接接受 XPI，并享有亚秒级最终性。",
+      "usabilityGrowingXpi": "增长中 —— {pct}% 的本地商户接受 XPI；在种子集群内顺畅可用，其他区域仍不连贯。",
+      "usabilityThinXpi": "薄弱 —— 仅 {pct}% 的商户接受 XPI；在小众圈层之外很难花出去。",
+      "usabilityUsdRestricted": "受限 —— 到处都接受，但电汇冻结与银行收费不断侵蚀日常使用体验。",
+      "usabilityUsdBroad": "通用 —— 几乎所有商户、房东与薪资发放系统都接受。",
+      "usabilityBtcFrictionHigh": "结账可用性低 —— 剧烈的价格波动与 L1 手续费让日常消费代价高昂。",
+      "usabilityBtcFrictionModerate": "结账仅限小众场景 —— 大额采购尚可，日常小额消费依然不便。",
+      "takeaway": "注意 Maya 并不会自动胜出：在“平稳 USD”情景下，过早采纳 XPI 反而表现不佳，因为商户接受度不足会损害流动性。只有当真实的法币痛感或密集的草根集群引爆本地经济时，蒂尔斯定律才会奖励早期切换者。"
+    },
+    "equations": {
+      "title": "模型方程与源代码",
+      "intro": "这个确定性基于主体的模型模拟了分布在 20 个本地贸易集群中的 360 户家庭与 40 家商户。每次运行均从 0% XPI、5% BTC 和 95% USD 开始，并分别评估日常结账效用与长期储蓄效用。",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nX -> Y bilateral trade settles in XPI iff both peers accept XPI (Kiyotaki-Wright)\nGranovetter flip: conformists switch once peerXpiFrac >= theta_i (socialStubbornness)\nP_XPI(t) = 100 * (N_active(t)/1000)^0.42 * (1 + 0.35*bilateral) / (1 + 0.42*log2(demand))\nPrice-watchers follow 6m dP_XPI; fundamentalists weigh work-backed supply & inflation pain",
+      "sourceLabel": "在 GitHub 上查看 currencyCompetitionAbm.ts"
+    },
+    "after": {
+      "thiersHeading": "蒂尔斯定律 vs. 网络效应锁定",
+      "thiersP1": "当人们可以自由选择如何结算交易时，劣币只有在既有网络效应仍大于持有它的痛苦时才能存活。这一动态被称为蒂尔斯定律（Thiers' Law）：一旦通胀、资本管制或银行摩擦越过本地临界阈值，商户和家庭就会抛弃不断贬值的法币，转而使用更稳健的货币。",
+      "thiersP2": "同样重要的是，当法币保持平稳时，网络效应会反向发挥作用。在“平稳 USD”预设下（2% 通胀、极低管制、薄弱的草根推广），Lotus XPI 永远无法突破临界规模。冷启动摩擦与薪资锁定让几乎所有人都留在 USD 轨道上。一个严肃的货币模型必须展示正反两面：稳健货币不会靠一厢情愿胜出。",
+      "thiersP3": "跨越引爆点需要两个要素协同作用：既有货币中的现实摩擦，以及一种零资本入门通道——例如空闲算力挖矿和点对点赠予——它能够培育出密集的本地商户集群，而不是把零散持有者分散在地图各处。",
+      "splitHeading": "为什么 Bitcoin 与 Lotus 会在储蓄与结账上分化",
+      "splitLead": "现实经济体很少在所有货币职能上收敛到单一工具。将结账效用与储蓄效用分开来看，就能明白为什么三种货币可以在各自的生态位中共存：",
+      "pillarUsdTitle": "USD：既有支付轨道与债务锁定",
+      "pillarUsdBody": "税收、按揭贷款和机构薪资发放即使在高通胀下也会制造对法币的刚性需求。背负沉重法币债务的家庭，在储蓄者早已撤离之后仍可能长期被债务锁定在 USD 轨道上。",
+      "pillarBtcTitle": "Bitcoin (BTC)：投机性储蓄",
+      "pillarBtcBody": "高信念储蓄者将 BTC 视为对冲法币贬值的数字黄金，但暴涨暴跌的波动率与基础层手续费摩擦使 BTC 的结账采纳率保持在低位——这正呼应了格雷欣式的对高波动储备资产的囤积行为。",
+      "pillarXpiTitle": "Lotus (XPI)：日常点对点商业",
+      "pillarXpiBody": "凭借低手续费、Snowstorm 亚秒级最终性以及零资本草根引导，只要有足够多的邻里既能赚取又能花出 XPI，Lotus XPI 就会专门竞逐本地商户集群与日常结账场景。",
+      "limitsHeading": "坦诚的模型局限性",
+      "limitsBody": "这是一个用于教学的基于代理的模型，而非价格预测。现实中的货币转换还取决于税收制度、法币规定、跨境流动性和地缘政治冲击，这些因素在上方七个滑块中做了简化。",
+      "ctaHeading": "继续探索 Lotus 经济学",
+      "ctaCreditMoney": "信用货币实验室",
+      "ctaBitcoin": "Bitcoin 经济学实验室",
+      "ctaRapture": "Rapture 经济",
+      "ctaGetStarted": "开始使用 Lotus"
+    },
+    "beliefs": {
+      "fundamentalist": "基本面派",
+      "priceWatcher": "价格趋势派",
+      "conformist": "社会从众派"
+    },
+    "mechanics": {
+      "bilateralLabel": "双边 X → Y 的 XPI 结算率",
+      "bilateralHint": "直接双边交易中以 XPI 结算的比例（Kiyotaki-Wright）。",
+      "participantsLabel": "全球活跃 XPI 网络",
+      "participantsHint": "从 1,000 名早期先锋不断扩张的参与者规模。",
+      "priceLabel": "内生 XPI 价值指数",
+      "priceHint": "第 0 月为 100；随真实需求上升，并由弹性 PoW 供应平缓调节。"
     }
   }
 }

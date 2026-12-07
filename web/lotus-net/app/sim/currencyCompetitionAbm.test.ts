@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import {
+  CURRENCY_COMP_PRESETS,
+  DEFAULT_CURRENCY_COMP_PARAMS,
+  runCurrencyCompSim,
+} from './currencyCompetitionAbm.ts';
+import type { CurrencyCompSnapshot } from './currencyCompetitionAbm.ts';
+
+describe('currencyCompetitionAbm', () => {
+  it('is bit-identical and deterministic at t = 120 for the same parameters', () => {
+    const runA: CurrencyCompSnapshot = runCurrencyCompSim(DEFAULT_CURRENCY_COMP_PARAMS, 120);
+    const runB: CurrencyCompSnapshot = runCurrencyCompSim(DEFAULT_CURRENCY_COMP_PARAMS, 120);
+
+    assert.equal(runA.history.length, 121);
+    assert.deepEqual(runA, runB);
+  });
+
+  it('starts at t = 0 with 0% XPI holders (95% USD, 5% BTC, 0% XPI)', () => {
+    const sim = runCurrencyCompSim(DEFAULT_CURRENCY_COMP_PARAMS, 120);
+    const t0 = sim.history[0]!;
+
+    assert.equal(t0.month, 0);
+    assert.equal(t0.usdPaymentSharePct, 95);
+    assert.equal(t0.btcPaymentSharePct, 5);
+    assert.equal(t0.xpiPaymentSharePct, 0);
+    assert.equal(t0.xpiSavingsSharePct, 0);
+    assert.equal(t0.merchantXpiPct, 0);
+  });
+
+  it('honestly fails to tip under status_quo_fail (xpiPaymentSharePct < 10 and tippingMonth === null)', () => {
+    const sim = runCurrencyCompSim(CURRENCY_COMP_PRESETS.status_quo_fail.params, 120);
+
+    assert.ok(
+      sim.latest.xpiPaymentSharePct < 10,
+      `expected XPI payment share < 10% under status_quo_fail, got ${sim.latest.xpiPaymentSharePct}%`,
+    );
+    assert.equal(
+      sim.tippingMonth,
+      null,
+      `expected tippingMonth === null under status_quo_fail, got ${sim.tippingMonth}`,
+    );
+  });
+
+  it('tips under emerging_crisis and usd_collapse (xpiPaymentSharePct >= 40) while BTC stays savings-heavy', () => {
+    const emerging = runCurrencyCompSim(CURRENCY_COMP_PRESETS.emerging_crisis.params, 120);
+    const collapse = runCurrencyCompSim(CURRENCY_COMP_PRESETS.usd_collapse.params, 120);
+
+    assert.ok(
+      emerging.latest.xpiPaymentSharePct >= 40,
+      `expected emerging_crisis xpiPaymentSharePct >= 40, got ${emerging.latest.xpiPaymentSharePct}%`,
+    );
+    assert.notEqual(emerging.tippingMonth, null);
+    assert.ok(
+      emerging.latest.btcSavingsSharePct > emerging.latest.btcPaymentSharePct,
+      `expected emerging_crisis btcSavingsSharePct (${emerging.latest.btcSavingsSharePct}%) > btcPaymentSharePct (${emerging.latest.btcPaymentSharePct}%)`,
+    );
+
+    assert.ok(
+      collapse.latest.xpiPaymentSharePct >= 40,
+      `expected usd_collapse xpiPaymentSharePct >= 40, got ${collapse.latest.xpiPaymentSharePct}%`,
+    );
+    assert.notEqual(collapse.tippingMonth, null);
+    assert.ok(
+      collapse.latest.btcSavingsSharePct > collapse.latest.btcPaymentSharePct,
+      `expected usd_collapse btcSavingsSharePct (${collapse.latest.btcSavingsSharePct}%) > btcPaymentSharePct (${collapse.latest.btcPaymentSharePct}%)`,
+    );
+  });
+
+  it('tracks exactly 400 agents (360 households + 40 merchants) and 3 named neighbors', () => {
+    const sim = runCurrencyCompSim(DEFAULT_CURRENCY_COMP_PARAMS, 120);
+
+    assert.equal(sim.agents.length, 400);
+    const households = sim.agents.filter((a) => a.role === 'household').length;
+    const merchants = sim.agents.filter((a) => a.role === 'merchant').length;
+    assert.equal(households, 360);
+    assert.equal(merchants, 40);
+
+    assert.ok(sim.neighbors.earlyXpi.name.length > 0);
+    assert.ok(sim.neighbors.usdHoldout.name.length > 0);
+    assert.ok(sim.neighbors.btcOnly.name.length > 0);
+  });
+
+  it('models Granovetter thresholds, belief types, pairwise X -> Y settlement, and expanding participants', () => {
+    const emerging = runCurrencyCompSim(CURRENCY_COMP_PRESETS.emerging_crisis.params, 120);
+    const fail = runCurrencyCompSim(CURRENCY_COMP_PRESETS.status_quo_fail.params, 120);
+
+    // All three heterogeneous belief types are present with valid Granovetter thresholds
+    const beliefs = new Set(emerging.agents.map((a) => a.beliefType));
+    assert.ok(beliefs.has('fundamentalist'));
+    assert.ok(beliefs.has('price_watcher'));
+    assert.ok(beliefs.has('conformist'));
+    for (const a of emerging.agents) {
+      assert.ok(a.activationThreshold >= 0 && a.activationThreshold <= 1);
+    }
+
+    // Expanding participant pool drives endogenous XPI purchasing power & bilateral X -> Y settlement
+    assert.ok(
+      emerging.latest.activeNetworkParticipants > fail.latest.activeNetworkParticipants,
+      `expected expanding participants (${emerging.latest.activeNetworkParticipants}) > stalled (${fail.latest.activeNetworkParticipants})`,
+    );
+    assert.ok(
+      emerging.latest.xpiPriceIndex > fail.latest.xpiPriceIndex,
+      `expected endogenous xpiPriceIndex (${emerging.latest.xpiPriceIndex}) > stalled (${fail.latest.xpiPriceIndex})`,
+    );
+    assert.ok(
+      emerging.latest.bilateralXpiSettlementPct > 40,
+      `expected bilateral X -> Y XPI settlement > 40% under emerging_crisis, got ${emerging.latest.bilateralXpiSettlementPct}%`,
+    );
+    assert.ok(
+      fail.latest.bilateralXpiSettlementPct < 10,
+      `expected bilateral X -> Y XPI settlement < 10% under status_quo_fail, got ${fail.latest.bilateralXpiSettlementPct}%`,
+    );
+  });
+});

@@ -2044,7 +2044,9 @@
       "bankerSpendBackHint": "銀行の利子収入のうち、そのまま循環へ再支出される割合。経済学メモ：100%まで引き上げても、複利とショックにより60%以上の世帯が純負債に陥ります。",
       "policyLagLabel": "中央銀行の政策遅延",
       "policyLagUnit": " か月",
-      "policyLagHint": "経済ショックの発生から金利変更の効果が現れるまでの遅れ。経済学メモ：ミルトン・フリードマンが指摘した「長く可変的なラグ」は、反循環政策を景気増幅的な振動へと変え、CPI の乖離を広げます。"
+      "policyLagHint": "経済ショックの発生から金利変更の効果が現れるまでの遅れ。経済学メモ：ミルトン・フリードマンが指摘した「長く可変的なラグ」は、反循環政策を景気増幅的な振動へと変え、CPI の乖離を広げます。",
+      "householdsLabel": "シミュレーション世帯数",
+      "householdsHint": "50世帯の小さな集落から1,000世帯の町まで規模を調整できます。"
     },
     "presets": {
       "current_2026": "2026年 現状",
@@ -2167,6 +2169,27 @@
       "ref4": "Friedman, M. (1961). The Lag in Effect of Monetary Policy. Journal of Political Economy, 69(5), 447–466.",
       "ref5": "Kydland, F. E., & Prescott, E. C. (1977). Rules Rather than Discretion: The Inconsistency of Optimal Plans. Journal of Political Economy, 85(3), 473–492.",
       "ref6": "Hayek, F. A. (1974). The Pretence of Knowledge (Nobel Memorial Lecture); and Boskin, M. J., Dulberger, E. R., Gordon, R. J., Griliches, Z., & Jorgenson, D. W. (1996). Toward a More Accurate Measure of the Cost of Living (Final Report to the Senate Finance Committee)."
+    },
+    "dual": {
+      "creditGridHeading": "信用貨幣 · {count}世帯",
+      "lotusGridHeading": "同じ{count}世帯 · Lotus",
+      "lotusGridAriaLabel": "バランスシートの支払能力で色分けされた、ペアとなる Lotus 経済内の{count}のシミュレーション世帯",
+      "underwaterBadge": "{pct}% が債務超過",
+      "lotusCellLabel": "Lotus 内の世帯 #{id}（{status}）：現金 {cash}、負債 {debt}、純資産 {netWorth}",
+      "lotusMayaCellLabel": "Lotus 内の看護師マヤ（固定表示、{status}）：現金 {cash}、負債 {debt}、月間利息 $0.00、純資産 {netWorth}",
+      "mayaCompareTitle": "注目世帯：看護師マヤ — パラレルワールド比較",
+      "mayaCompareSubtitle": "同じ仕事、同じ緊急事態、同じ初期状態（現金100・負債0）— 変わったのは通貨制度だけです。",
+      "mayaCreditHeading": "信用貨幣のマヤ",
+      "mayaLotusHeading": "Lotus のマヤ",
+      "zeroInterest": "$0.00"
+    },
+    "social": {
+      "heading": "波及する社会指標（実証弾力性に基づく推計）",
+      "intro": "基準値を100として指数化。Science・QJE・JLE・JPubEの査読論文は、経済的窮迫・格差・高い時間選好が犯罪・家族形成・乳児生存率・環境保全に直結することを示しています（Mani et al. 2013; Haushofer & Fehr 2014; Axelrod 1984）。",
+      "crimeLabel": "犯罪圧力指数（低いほど安全）",
+      "familyLabel": "家族形成指数（婚姻・出生）",
+      "infantLabel": "乳児生存・健康指数",
+      "ecologyLabel": "清浄な大気・水・共有資源の保全"
     }
   },
   "bitcoinEconomics": {
@@ -2349,6 +2372,202 @@
       "ref4Note": "ブロック報酬が逓減する中で保護されるストック価値に対する、プルーフ・オブ・ワーク・セキュリティの継続的フローコストを分析しています。",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
       "ref5Note": "Lightning Network における極端なハブ集中（チャネル容量ジニ係数 ≈ 0.88）を測定し、構造的な中央集権化圧力を示しています。"
+    },
+    "dual": {
+      "btcPanelTitle": "Bitcoin（上限2,100万枚）· 40店舗",
+      "btcPanelCount": "{open}/40 店舗営業中",
+      "lotusPanelTitle": "同じ40店舗 · Lotus",
+      "lotusPanelCount": "{open}/40 店舗営業中",
+      "lotusGridAriaLabel": "ペアとなる Lotus 経済で営業している同じ40の街の店舗",
+      "lotusLegendOpen": "営業中・XPI 建て価格表示",
+      "lotusStatusOpen": "営業中・XPI 建て価格表示",
+      "samDualTitle": "サムのコーヒーショップ — パラレルワールド比較",
+      "samBtcHeading": "Bitcoin（上限2,100万枚）の場合",
+      "samLotusHeading": "Lotus のサム",
+      "samLotusBody": "難易度連動の弾力的発行により、XPI は 100 付近で安定し、L1 手数料も低く保たれます。サムは店を続け、ラテを直接 XPI 建てで値付けし、月間売上指数 {sales} へと成長します。"
+    }
+  },
+  "currencyComp": {
+    "meta": {
+      "title": "通貨競争＆ティアスの法則ラボ — Lotus (XPI)",
+      "description": "USD、Bitcoin (BTC)、Lotus (XPI) が同一経済内で直接競合するインタラクティブな400エージェント・シミュレーション。ネットワーク効果が法定通貨を固定する条件と、ティアスの法則が日常商取引を転換させる条件を検証します。"
+    },
+    "hero": {
+      "eyebrow": "インタラクティブ通貨ラボ · ティアスの法則",
+      "title": "USD vs. Bitcoin vs. Lotus：通貨はいつ転換するのか？",
+      "lead": "400の世帯と店舗が Lotus (XPI) 0%、USD 95%、BTC 5% の状態からスタートします。インフレ率、銀行摩擦、草の根のマイニングと贈与、ネットワークの粘着性を調整し、既存の法定通貨が持ちこたえる条件と日常の商取引が反転する条件を確かめてみましょう。"
+    },
+    "challenge": {
+      "title": "30秒チャレンジ",
+      "body": "最初は全員 XPI 保有率 0% です。まず「平穏な USD」プリセットで XPI が普及しないケースを確認し、次にティアスの法則によって日常決済が転換する現実的なインフレ率や草の根贈与のしきい値を見つけてみてください。"
+    },
+    "controls": {
+      "play": "再生",
+      "pause": "一時停止",
+      "step": "+6か月進める",
+      "reset": "リセット（0か月目）",
+      "monthLabel": "{year}年目 · {month}か月目",
+      "compareLabel": "直接競合シミュレーション稼働中",
+      "slidersHeading": "経済パラメータ",
+      "presetNote": "現在のシナリオ：{label}",
+      "customPreset": "カスタムパラメータ",
+      "usdInflationLabel": "USD インフレ率",
+      "usdInflationHint": "法定通貨の年間購買力低下率（年率 0〜30%）。",
+      "capitalControlsLabel": "資本規制と銀行摩擦",
+      "capitalControlsHint": "送金凍結、海外送金手数料、加盟店決済の遅延コスト（0〜100%）。",
+      "seedMiningLabel": "ゼロ資本マイニング＆贈与アウトリーチ",
+      "seedMiningHint": "余剰計算資源を使った草の根マイニングとピアツーピアの XPI 導入支援（0〜100%）。",
+      "btcVolatilityLabel": "BTC 価格変動と手数料摩擦",
+      "btcVolatilityHint": "急騰・急落の価格変動とベースレイヤーの決済手数料（20〜100%）。",
+      "networkStickinessLabel": "USD ネットワークの粘着性",
+      "networkStickinessHint": "給与、家賃、税金、習慣の慣性により商取引を法定通貨レールに留める力（0〜100%）。",
+      "socialStubbornnessLabel": "社会的頑固さ（Granovetter θ）",
+      "socialStubbornnessHint": "同調層が切り替えるまでにXPIを採用すべき直接取引相手の割合（Granovetter 1978）。",
+      "externalOnboardingLabel": "外部ネットワーク成長率",
+      "externalOnboardingHint": "新規グローバル参加者のXPI参入ペース。弾力的PoW供給のもとで内生的な購買力を動かします。"
+    },
+    "presets": {
+      "emergingCrisis": "新興国通貨危機",
+      "statusQuoFail": "平穏な USD（XPI が転換点に達しない）",
+      "usdCollapse": "USD 崩壊と準備資産逃避",
+      "grassrootsWave": "草の根マイニング＆贈与の波"
+    },
+    "kpis": {
+      "xpiCheckoutLabel": "XPI 決済シェア",
+      "tippedDelta": "{month}か月目に転換",
+      "notTippedDelta": "転換しきい値 25% 未満",
+      "usdCheckoutLabel": "USD 決済シェア",
+      "debtTrappedDelta": "{pct}% が債務拘束状態",
+      "btcSavingsLabel": "BTC 貯蓄シェア",
+      "btcCheckoutDelta": "日常決済 {pct}%",
+      "merchantsLabel": "XPI 加盟店導入率",
+      "merchantsDelta": "{count}/{total} 店舗"
+    },
+    "tabs": {
+      "ariaLabel": "通貨競争シミュレーション表示切替",
+      "map": "市民マップ",
+      "share": "決済 vs. 貯蓄",
+      "forces": "切り替えの要因",
+      "neighbors": "3人の隣人"
+    },
+    "currencies": {
+      "usd": "USD",
+      "usdDebt": "USD（債務拘束）",
+      "btc": "BTC",
+      "xpi": "Lotus XPI"
+    },
+    "map": {
+      "intro": "各タイルは20の地域取引クラスターに属する360世帯または40店舗のいずれかを表し、日常決済に使う通貨で色分けされています。",
+      "gridAriaLabel": "主な日常決済通貨で色分けされた400人の市民通貨マップ",
+      "roleHousehold": "世帯",
+      "roleMerchant": "店舗",
+      "switchedNote": "{month}か月目に XPI へ切り替え済み。",
+      "notSwitchedNote": "まだ決済に XPI を導入していません。",
+      "cellLabel": "{role} #{id} · {currency} · 実質資産指数 {wealth} · {switched}",
+      "legendUsd": "USD",
+      "legendUsdDebt": "USD 債務拘束",
+      "legendBtc": "BTC",
+      "legendXpi": "Lotus XPI",
+      "tippingStart": "0か月目ベースライン · XPI 0.0%",
+      "tippingCrossed": "ティアスの法則により転換 · {month}か月目（{year}年目）",
+      "tippingFailed": "転換点未到達 · XPI {share}%",
+      "explainer": "任意のタイルをクリックするか矢印キーで選択すると、市民の役割、主な決済通貨、実質資産指数、切り替え月を確認できます。Lotus XPI が経済全体へ広がる前に密集した地域取引クラスター内で普及する様子や、USD が安定しているときは完全に停滞する様子に注目してください。",
+      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+    },
+    "share": {
+      "intro": "世帯は「レジで何を使って支払うか」と「長期貯蓄をどこに置くか」の2つを別々に選びます。BTC と Lotus XPI がどう分岐するかを見てみましょう。",
+      "seriesUsd": "USD",
+      "seriesBtc": "BTC",
+      "seriesXpi": "Lotus XPI",
+      "tippingMarker": "ティアスの法則の転換点（{month}か月目）",
+      "checkoutTitle": "日常決済シェア（%）",
+      "checkoutAriaLabel": "USD、BTC、Lotus XPI の日常決済シェア推移グラフ",
+      "checkoutCaption": "400人の市民のうち、各通貨を主な日常決済手段として使用している割合。",
+      "savingsTitle": "世帯貯蓄シェア（%）",
+      "savingsAriaLabel": "USD、BTC、Lotus XPI の世帯貯蓄シェア推移グラフ",
+      "savingsCaption": "USD、BTC、または Lotus XPI で長期貯蓄を保有する市民の割合。強い信念を持つ貯蓄者は、レジでの支払いに BTC を使いたがらない場合でも資産を BTC に退避させることがよくあります。",
+      "explainer": "法定通貨へのストレスが高まると、貯蓄者は投機的な価値保存手段として BTC に逃避する一方、価格変動と L1 手数料のためレジでの BTC 決済は避けます。草の根クラスターが臨界質量に達すると、Lotus XPI が日常決済を獲得します。"
+    },
+    "forces": {
+      "intro": "市民は毎月、USD レールに留まるか、BTC で支払うか、Lotus XPI に切り替えるかを決める前に、競合する4つの圧力を天秤にかけます。",
+      "usdNetworkLabel": "USD ネットワーク効果",
+      "usdNetworkDesc": "雇用主、家主、隣人が依然として USD 建てで価格を提示していることによる既存通貨の利便性。",
+      "inflationPainLabel": "インフレと規制の痛み",
+      "inflationPainDesc": "購買力の侵食に加え、口座凍結、送金遅延、資本規制による手数料負担。",
+      "btcFrictionLabel": "BTC 決済の摩擦",
+      "btcFrictionDesc": "食料品やコーヒーの支払いに BTC を使うのをためらわせる価格変動とベースレイヤー手数料の高騰。",
+      "xpiPullLabel": "XPI ゼロ資本の吸引力",
+      "xpiPullDesc": "余剰計算資源マイニング、個人間贈与、拡大する地域加盟店クラスターが XPI を試すハードルを下げる効果。",
+      "chartTitle": "競合する4つの力の推移（0〜100）",
+      "chartAriaLabel": "0から100までの4つの競合する通貨的圧力の時系列グラフ",
+      "chartCaption": "USD ネットワーク効果が「インフレの痛み + XPI の吸引力」を上回り続けると、法定通貨ロックインが勝ち、XPI は転換点を超えられません。"
+    },
+    "neighbors": {
+      "intro": "現在のスライダー設定のもとで、3人の隣人がまったく同じ経済に暮らしています。実質購買力（開始時100）と日常の使いやすさを比較しましょう。",
+      "powerLabel": "実質購買力",
+      "baselineLabel": "0か月目に {start} から開始",
+      "usabilityLabel": "日常での使いやすさ",
+      "mayaName": "マヤ",
+      "mayaStrategy": "早期 XPI 採用者",
+      "davidName": "デビッド",
+      "davidStrategy": "USD 継続派",
+      "alexName": "アレックス",
+      "alexStrategy": "BTC 専業ホドラー",
+      "mayaMonthZero": "草の根のマイニングと贈与によって Lotus XPI が広まる前の0か月目は、USD でスタートします。",
+      "mayaTipped": "{month}か月目に XPI へ切り替えました。地域店舗の {merchants}% が XPI を受け入れているため、マヤは法定通貨の目減りと銀行規制を回避できました。",
+      "mayaNotTipped": "早い段階で XPI を試しましたが、XPI の決済シェアは {share}% にとどまり、地域の加盟店受け入れが乏しいためマヤは流動性の摩擦に直面しました。",
+      "davidMonthZero": "0か月目に賃金と貯蓄の100%を USD で保有してスタートします。",
+      "davidNote": "年率 {inflation}% のインフレと {controls}% の資本規制摩擦の中でも USD レールに留まりました。",
+      "alexMonthZero": "0か月目から BTC のみを保有・支出する形でスタートします。",
+      "alexNote": "法定通貨インフレを BTC 貯蓄でヘッジしつつ、日常支出では {volatility}% の価格変動とベースレイヤー手数料の摩擦を受け入れました。",
+      "usabilityHighXpi": "高い — 地域店舗の {pct}% が1秒未満のファイナリティで XPI を直接受け入れています。",
+      "usabilityGrowingXpi": "拡大中 — 地域店舗の {pct}% が XPI を受け入れています。初期クラスターでは使えますが、他の地域ではまばらです。",
+      "usabilityThinXpi": "限定的 — XPI を受け入れる店舗は {pct}% のみで、小さなニッチ以外では使いにくい状態です。",
+      "usabilityUsdRestricted": "制約あり — どこでも使えますが、送金凍結と銀行手数料が日常利用を損ねています。",
+      "usabilityUsdBroad": "汎用的 — ほぼすべての店舗、家主、給与システムで受け入れられています。",
+      "usabilityBtcFrictionHigh": "決済では低い — 激しい価格変動と L1 手数料により日常の支払いが困難です。",
+      "usabilityBtcFrictionModerate": "決済ではニッチ — 高額購入には使えますが、少額の日常品にはまだ不向きです。",
+      "takeaway": "マヤが自動的に勝つわけではない点に注目してください。「平穏な USD」では加盟店受け入れが乏しく流動性が損なわれるため、早期の XPI 採用は不利になります。ティアスの法則が早期切り替え者に報いるのは、現実の法定通貨の痛みや密集した草の根クラスターが地域経済を転換させたときだけです。"
+    },
+    "equations": {
+      "title": "モデル方程式とソースコード",
+      "intro": "この決定論的エージェントベース・モデルは、20の地域取引クラスターにまたがる360世帯と40店舗をシミュレートします。すべての実行は XPI 0%、BTC 5%、USD 95% から始まり、日常決済の効用と長期貯蓄の効用を別々に評価します。",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nX -> Y bilateral trade settles in XPI iff both peers accept XPI (Kiyotaki-Wright)\nGranovetter flip: conformists switch once peerXpiFrac >= theta_i (socialStubbornness)\nP_XPI(t) = 100 * (N_active(t)/1000)^0.42 * (1 + 0.35*bilateral) / (1 + 0.42*log2(demand))\nPrice-watchers follow 6m dP_XPI; fundamentalists weigh work-backed supply & inflation pain",
+      "sourceLabel": "GitHub で currencyCompetitionAbm.ts を確認"
+    },
+    "after": {
+      "thiersHeading": "ティアスの法則 vs. ネットワーク効果によるロックイン",
+      "thiersP1": "人々が取引の決済手段を自由に選べる場合、悪貨が生き残れるのは既存のネットワーク効果がそれを保有する苦痛を上回っている間だけです。この力学は「ティアスの法則」として知られ、インフレ、資本規制、銀行摩擦が地域のしきい値を超えると、店舗や世帯は価値が下がり続ける法定通貨を捨ててより健全な通貨へと移ります。",
+      "thiersP2": "同様に重要なのは、法定通貨が安定しているときにはネットワーク効果が逆方向に働く点です。「平穏な USD」プリセット（年率2%のインフレ、最小限の規制、弱い草の根活動）では、Lotus XPI は決して臨界質量を超えません。コールドスタート摩擦と給与支払いのロックインにより、ほぼ全員が USD レールに留まります。真剣な通貨モデルは両面を示さなければなりません。健全な通貨は願望だけでは勝てないのです。",
+      "thiersP3": "転換点を超えるには2つの要素の連動が必要です。すなわち、既存通貨における現実の摩擦と、余剰計算資源マイニングや個人間贈与のようなゼロ資本の導入経路——孤立した保有者を地図上に点在させるのではなく、密集した地域加盟店クラスターを育てる仕組み——です。",
+      "splitHeading": "なぜ Bitcoin と Lotus は「貯蓄」と「決済」で役割が分かれるのか",
+      "splitLead": "現実の経済が、通貨のあらゆる役割を単一のツールに収斂させることは稀です。決済の効用と貯蓄の効用を分けて考えることで、3つの通貨がそれぞれ異なるニッチで共存できる理由が見えてきます。",
+      "pillarUsdTitle": "USD：既存レールと債務によるロックイン",
+      "pillarUsdBody": "税金、住宅ローン、企業の給与支払いは、高インフレ下でも法定通貨への根強い需要を生み出します。多額の法定通貨建て債務を抱える世帯は、貯蓄者が抜けたあとも長く USD レール上の債務の罠に縛られ続けることがあります。",
+      "pillarBtcTitle": "Bitcoin (BTC)：投機的な貯蓄資産",
+      "pillarBtcBody": "強い信念を持つ貯蓄者は、法定通貨の価値希薄化に対するヘッジとして BTC をデジタルゴールドのように扱いますが、急騰・急落のボラティリティとベースレイヤー手数料の摩擦により BTC の決済利用は小規模にとどまります。これはボラティリティの高い準備資産をめぐるグレシャムの法則的な退蔵を映し出しています。",
+      "pillarXpiTitle": "Lotus (XPI)：日常のピアツーピア商取引",
+      "pillarXpiBody": "低い手数料、Snowstorm による1秒未満のファイナリティ、そしてゼロ資本の草の根オンボーディングを備えた Lotus XPI は、地域の隣人たちが稼ぐことも使うこともできる環境が整ったとき、地域加盟店クラスターと日常決済の座を的確に狙います。",
+      "limitsHeading": "モデルの率直な限界",
+      "limitsBody": "これは教育用のエージェントベース・モデルであり、価格予測ではありません。現実の通貨移行は税制、法定通貨規定、国境を越えた流動性、地政学的ショックにも左右され、それらは上の7つのスライダーに簡略化されています。",
+      "ctaHeading": "Lotus の経済学をさらに探る",
+      "ctaCreditMoney": "信用貨幣ラボ",
+      "ctaBitcoin": "Bitcoin 経済ラボ",
+      "ctaRapture": "経済的 Rapture",
+      "ctaGetStarted": "Lotus をはじめる"
+    },
+    "beliefs": {
+      "fundamentalist": "ファンダメンタル派",
+      "priceWatcher": "価格トレンド派",
+      "conformist": "社会同調派"
+    },
+    "mechanics": {
+      "bilateralLabel": "二者間 X → Y のXPI決済率",
+      "bilateralHint": "直接取引のうちXPIで決済された割合（Kiyotaki-Wright）。",
+      "participantsLabel": "世界のアクティブXPIネットワーク",
+      "participantsHint": "初期パイオニア1,000人から拡大する参加者数。",
+      "priceLabel": "内生XPI価値指数",
+      "priceHint": "0か月目＝100。実需で上昇し、弾力的PoWで過熱を抑制。"
     }
   }
 }

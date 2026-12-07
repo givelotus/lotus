@@ -2044,7 +2044,9 @@
       "bankerSpendBackHint": "Phần thu nhập lãi của ngân hàng được chi tiêu ngược trở lại lưu thông. Góc độ kinh tế học: kéo lên 100% đi nữa thì lãi kép và các cú sốc vẫn đẩy hơn 60% hộ gia đình vào nợ ròng.",
       "policyLagLabel": "Độ trễ Chính sách Ngân hàng Trung ương",
       "policyLagUnit": " tháng",
-      "policyLagHint": "Khoảng trễ từ lúc xảy ra cú sốc kinh tế đến khi thay đổi lãi suất phát huy tác dụng. Góc độ kinh tế học: độ trễ dài và biến thiên của Friedman biến chính sách nghịch chu kỳ thành dao động thuận chu kỳ và làm nới rộng độ lệch CPI."
+      "policyLagHint": "Khoảng trễ từ lúc xảy ra cú sốc kinh tế đến khi thay đổi lãi suất phát huy tác dụng. Góc độ kinh tế học: độ trễ dài và biến thiên của Friedman biến chính sách nghịch chu kỳ thành dao động thuận chu kỳ và làm nới rộng độ lệch CPI.",
+      "householdsLabel": "Số hộ gia đình mô phỏng",
+      "householdsHint": "Điều chỉnh quy mô từ ngôi làng 50 hộ đến thị trấn 1.000 hộ."
     },
     "presets": {
       "current_2026": "Hiện tại 2026",
@@ -2167,6 +2169,27 @@
       "ref4": "Friedman, M. (1961). The Lag in Effect of Monetary Policy. Journal of Political Economy, 69(5), 447–466.",
       "ref5": "Kydland, F. E., & Prescott, E. C. (1977). Rules Rather than Discretion: The Inconsistency of Optimal Plans. Journal of Political Economy, 85(3), 473–492.",
       "ref6": "Hayek, F. A. (1974). The Pretence of Knowledge (Nobel Memorial Lecture); và Boskin, M. J., Dulberger, E. R., Gordon, R. J., Griliches, Z., & Jorgenson, D. W. (1996). Toward a More Accurate Measure of the Cost of Living (Final Report to the Senate Finance Committee)."
+    },
+    "dual": {
+      "creditGridHeading": "Tiền tín dụng · {count} hộ gia đình",
+      "lotusGridHeading": "Cùng {count} hộ gia đình · Lotus",
+      "lotusGridAriaLabel": "{count} hộ gia đình mô phỏng trong nền kinh tế Lotus song song được tô màu theo khả năng thanh toán bảng cân đối kế toán",
+      "underwaterBadge": "{pct}% âm vốn ròng",
+      "lotusCellLabel": "Hộ gia đình #{id} trong Lotus ({status}): Tiền mặt {cash}, Nợ {debt}, Tài sản ròng {netWorth}",
+      "lotusMayaCellLabel": "Maya, Y tá trong Lotus (Đã ghim, {status}): Tiền mặt {cash}, Nợ {debt}, Lãi suất hằng tháng $0.00, Tài sản ròng {netWorth}",
+      "mayaCompareTitle": "Hộ gia đình được ghim: Maya, Y tá — Vũ trụ song song",
+      "mayaCompareSubtitle": "Cùng công việc, cùng những biến cố khẩn cấp, cùng mức khởi đầu 100 tiền mặt và 0 nợ—chỉ có hệ thống tiền tệ thay đổi.",
+      "mayaCreditHeading": "Maya trong Tiền tín dụng",
+      "mayaLotusHeading": "Cùng Maya trong Lotus",
+      "zeroInterest": "$0.00"
+    },
+    "social": {
+      "heading": "Chỉ số xã hội hệ quả (ước lượng thực nghiệm)",
+      "intro": "Lấy mốc 100 ban đầu. Các nghiên cứu trên Science, QJE, JLE và JPubE cho thấy áp lực tài chính, bất bình đẳng và tầm nhìn ngắn hạn tác động trực tiếp đến tội phạm, lập gia đình, tỷ lệ sống sót trẻ sơ sinh và môi trường (Mani et al. 2013; Haushofer & Fehr 2014; Axelrod 1984).",
+      "crimeLabel": "Chỉ số áp lực tội phạm (thấp hơn là an toàn hơn)",
+      "familyLabel": "Chỉ số lập gia đình (kết hôn & sinh con)",
+      "infantLabel": "Chỉ số sức khỏe & sống sót trẻ sơ sinh",
+      "ecologyLabel": "Không khí sạch, nước sạch & bảo vệ môi trường"
     }
   },
   "bitcoinEconomics": {
@@ -2349,6 +2372,202 @@
       "ref4Note": "Phân tích chi phí dòng chảy định kỳ của bảo mật Proof-of-Work tương quan với giá trị khối tài sản được bảo vệ khi phần thưởng khối suy giảm.",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
       "ref5Note": "Đo lường mức độ tập trung cực đoan vào các hub trong mạng Lightning (hệ số Gini của công suất kênh ≈ 0.88), cho thấy các áp lực tập trung hóa mang tính cấu trúc."
+    },
+    "dual": {
+      "btcPanelTitle": "Bitcoin (Giới hạn 21 triệu) · 40 cửa hàng",
+      "btcPanelCount": "{open}/40 đang mở",
+      "lotusPanelTitle": "Cùng 40 cửa hàng · Lotus",
+      "lotusPanelCount": "{open}/40 đang mở",
+      "lotusGridAriaLabel": "Cùng 40 cửa hàng phố chính hoạt động trong nền kinh tế Lotus song song",
+      "lotusLegendOpen": "Đang mở & Niêm yết bằng XPI",
+      "lotusStatusOpen": "Đang mở & Niêm yết bằng XPI",
+      "samDualTitle": "Quán cà phê của Sam — Vũ trụ song song",
+      "samBtcHeading": "Trong Bitcoin (Giới hạn 21 triệu)",
+      "samLotusHeading": "Cùng Sam trong Lotus",
+      "samLotusBody": "Cơ chế phát hành co giãn gắn với độ khó giữ XPI ổn định quanh mức 100 và phí lớp L1 luôn thấp. Sam tiếp tục mở cửa, niêm yết giá latte trực tiếp bằng XPI và tăng trưởng lên chỉ số doanh số hằng tháng đạt {sales}."
+    }
+  },
+  "currencyComp": {
+    "meta": {
+      "title": "Cạnh tranh tiền tệ & Phòng thí nghiệm Định luật Thiers — Lotus (XPI)",
+      "description": "Mô phỏng tương tác 400 tác nhân nơi USD, Bitcoin (BTC) và Lotus (XPI) cạnh tranh trực diện trong cùng một nền kinh tế. Kiểm nghiệm khi nào hiệu ứng mạng lưới khóa chặt tiền pháp định và khi nào Định luật Thiers làm đảo chiều thương mại hằng ngày."
+    },
+    "hero": {
+      "eyebrow": "Phòng thí nghiệm tiền tệ tương tác · Định luật Thiers",
+      "title": "USD đấu Bitcoin đấu Lotus: Khi nào tiền tệ đảo chiều?",
+      "lead": "Bốn trăm hộ gia đình và thương nhân bắt đầu với 0% Lotus (XPI), 95% USD và 5% BTC. Hãy điều chỉnh lạm phát, ma sát ngân hàng, khai thác và tặng thưởng cộng đồng, cùng độ bám mạng lưới để xem khi nào tiền pháp định hiện hữu giữ vững vị thế—và khi nào thương mại hằng ngày chuyển dịch."
+    },
+    "challenge": {
+      "title": "Thử thách 30 giây",
+      "body": "Mọi người bắt đầu với 0% XPI. Hãy thử cấu hình sẵn 'USD ổn định' để thấy XPI thất bại—sau đó tìm ngưỡng lạm phát thực tế hoặc ngưỡng tặng thưởng cộng đồng nơi Định luật Thiers làm đảo chiều thương mại hằng ngày."
+    },
+    "controls": {
+      "play": "Chạy",
+      "pause": "Tạm dừng",
+      "step": "Tiến +6 tháng",
+      "reset": "Đặt lại (Tháng 0)",
+      "monthLabel": "Năm {year} · Tháng {month}",
+      "compareLabel": "Đang cạnh tranh trực diện",
+      "slidersHeading": "Tham số nền kinh tế",
+      "presetNote": "Kịch bản đang chạy: {label}",
+      "customPreset": "Tham số tùy chỉnh",
+      "usdInflationLabel": "Lạm phát USD",
+      "usdInflationHint": "Tốc độ xói mòn sức mua tiền pháp định hằng năm (0–30%/năm).",
+      "capitalControlsLabel": "Kiểm soát vốn & Ma sát ngân hàng",
+      "capitalControlsHint": "Phong tỏa chuyển khoản, phí kiều hối và độ trễ tất toán của thương nhân (0–100%).",
+      "seedMiningLabel": "Khai thác không cần vốn & Lan tỏa tặng thưởng",
+      "seedMiningHint": "Khai thác bằng năng lực tính toán dư thừa từ cộng đồng và tiếp nhận XPI ngang hàng (0–100%).",
+      "btcVolatilityLabel": "Biến động BTC & Ma sát phí",
+      "btcVolatilityHint": "Dao động giá bùng nổ–sụp đổ và phí thanh toán tầng cơ sở (20–100%).",
+      "networkStickinessLabel": "Độ bám mạng lưới USD",
+      "networkStickinessHint": "Trả lương, tiền thuê nhà, thuế và quán tính thói quen giữ thương mại trên hạ tầng tiền pháp định (0–100%).",
+      "socialStubbornnessLabel": "Độ bảo thủ xã hội (Granovetter θ)",
+      "socialStubbornnessHint": "Tỷ lệ đối tác giao dịch trực tiếp cần dùng XPI trước khi nhóm theo đám đông chuyển đổi (Granovetter 1978).",
+      "externalOnboardingLabel": "Tăng trưởng mạng lưới bên ngoài",
+      "externalOnboardingHint": "Tốc độ người tham gia toàn cầu mới gia nhập XPI, thúc đẩy sức mua nội sinh trước nguồn cung PoW đàn hồi."
+    },
+    "presets": {
+      "emergingCrisis": "Khủng hoảng thị trường mới nổi",
+      "statusQuoFail": "USD ổn định (XPI không thể đảo chiều)",
+      "usdCollapse": "USD sụp đổ & Tháo chạy dự trữ",
+      "grassrootsWave": "Làn sóng khai thác & tặng thưởng cộng đồng"
+    },
+    "kpis": {
+      "xpiCheckoutLabel": "Thị phần thanh toán XPI",
+      "tippedDelta": "Đảo chiều vào Tháng {month}",
+      "notTippedDelta": "Dưới ngưỡng đảo chiều 25%",
+      "usdCheckoutLabel": "Thị phần thanh toán USD",
+      "debtTrappedDelta": "{pct}% mắc bẫy nợ",
+      "btcSavingsLabel": "Thị phần tiết kiệm BTC",
+      "btcCheckoutDelta": "{pct}% thanh toán hằng ngày",
+      "merchantsLabel": "Mức độ chấp nhận XPI của thương nhân",
+      "merchantsDelta": "{count}/{total} thương nhân"
+    },
+    "tabs": {
+      "ariaLabel": "Các chế độ xem mô phỏng cạnh tranh tiền tệ",
+      "map": "Bản đồ công dân",
+      "share": "Thanh toán vs. Tiết kiệm",
+      "forces": "Vì sao mọi người chuyển đổi",
+      "neighbors": "3 người hàng xóm"
+    },
+    "currencies": {
+      "usd": "USD",
+      "usdDebt": "USD (Mắc bẫy nợ)",
+      "btc": "BTC",
+      "xpi": "Lotus XPI"
+    },
+    "map": {
+      "intro": "Mỗi ô đại diện cho một trong 360 hộ gia đình hoặc 40 thương nhân trải trên 20 cụm giao thương địa phương, được tô màu theo loại tiền tệ họ dùng cho thanh toán hằng ngày.",
+      "gridAriaLabel": "Bản đồ tiền tệ 400 công dân được tô màu theo đồng tiền sử dụng chính hằng ngày",
+      "roleHousehold": "Hộ gia đình",
+      "roleMerchant": "Thương nhân",
+      "switchedNote": "Đã chuyển sang XPI vào Tháng {month}.",
+      "notSwitchedNote": "Chưa chấp nhận XPI để thanh toán.",
+      "cellLabel": "{role} #{id} · {currency} · Chỉ số tài sản thực {wealth} · {switched}",
+      "legendUsd": "USD",
+      "legendUsdDebt": "USD Mắc bẫy nợ",
+      "legendBtc": "BTC",
+      "legendXpi": "Lotus XPI",
+      "tippingStart": "Mốc cơ sở Tháng 0 · 0.0% XPI",
+      "tippingCrossed": "Định luật Thiers đã đảo chiều · Tháng {month} (Năm {year})",
+      "tippingFailed": "Chưa đạt điểm bùng phát · XPI ở mức {share}%",
+      "explainer": "Nhấp hoặc dùng các phím mũi tên trên bất kỳ ô nào để xem vai trò của công dân đó, đồng tiền thanh toán chính, chỉ số tài sản thực và tháng chuyển đổi. Hãy quan sát cách Lotus XPI lan tỏa trong các cụm giao thương địa phương dày đặc trước khi phủ rộng toàn nền kinh tế—hoặc chững lại hoàn toàn khi USD giữ ổn định.",
+      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+    },
+    "share": {
+      "intro": "Các hộ gia đình đưa ra hai lựa chọn riêng biệt: họ chi tiêu bằng gì tại quầy thu ngân và họ cất giữ tiết kiệm dài hạn ở đâu. Hãy theo dõi sự phân tách giữa BTC và Lotus XPI.",
+      "seriesUsd": "USD",
+      "seriesBtc": "BTC",
+      "seriesXpi": "Lotus XPI",
+      "tippingMarker": "Điểm bùng phát Định luật Thiers (Tháng {month})",
+      "checkoutTitle": "Thị phần thanh toán hằng ngày (%)",
+      "checkoutAriaLabel": "Chuỗi thời gian tỷ lệ phần trăm thanh toán hằng ngày của USD, BTC và Lotus XPI",
+      "checkoutCaption": "Tỷ lệ trong số 400 công dân sử dụng từng loại tiền tệ làm kênh thanh toán hằng ngày chính.",
+      "savingsTitle": "Thị phần tiết kiệm hộ gia đình (%)",
+      "savingsAriaLabel": "Chuỗi thời gian tỷ lệ phần trăm tiết kiệm hộ gia đình bằng USD, BTC và Lotus XPI",
+      "savingsCaption": "Tỷ lệ công dân nắm giữ tiết kiệm dài hạn bằng USD, BTC hoặc Lotus XPI. Những người tiết kiệm có niềm tin cao thường cất giữ tài sản bằng BTC ngay cả khi họ từ chối chi tiêu nó tại quầy thanh toán.",
+      "explainer": "Dưới áp lực tiền pháp định, người tiết kiệm trú ẩn vào BTC như một tài sản tích trữ đầu cơ trong khi tránh dùng BTC tại quầy vì biến động giá và phí L1. Khi các cụm cộng đồng đạt tới khối lượng tới hạn, Lotus XPI chiếm lĩnh thanh toán hằng ngày."
+    },
+    "forces": {
+      "intro": "Mỗi tháng, công dân cân nhắc bốn áp lực cạnh tranh trước khi quyết định tiếp tục dùng hạ tầng USD, thanh toán bằng BTC hay chuyển sang Lotus XPI.",
+      "usdNetworkLabel": "Hiệu ứng mạng lưới USD",
+      "usdNetworkDesc": "Sự tiện lợi sẵn có khi chủ lao động, chủ nhà và hàng xóm vẫn niêm yết giá bằng USD.",
+      "inflationPainLabel": "Nỗi đau lạm phát & kiểm soát",
+      "inflationPainDesc": "Sức mua bị bào mòn cùng với việc phong tỏa ngân hàng, chậm trễ chuyển khoản và phí kiểm soát vốn.",
+      "btcFrictionLabel": "Ma sát thanh toán BTC",
+      "btcFrictionDesc": "Biến động giá và các đợt tăng vọt phí tầng cơ sở khiến người dùng ngại chi tiêu BTC cho thực phẩm hay cà phê.",
+      "xpiPullLabel": "Lực hút không cần vốn của XPI",
+      "xpiPullDesc": "Khai thác bằng năng lực tính toán dư thừa, tặng thưởng ngang hàng và các cụm thương nhân địa phương ngày càng mở rộng giúp hạ thấp rào cản dùng thử XPI.",
+      "chartTitle": "Các lực cạnh tranh theo thời gian (0–100)",
+      "chartAriaLabel": "Chuỗi thời gian của bốn lực tiền tệ cạnh tranh trên thang điểm từ 0 đến 100",
+      "chartCaption": "Khi Hiệu ứng mạng lưới USD vẫn cao hơn tổng Nỗi đau lạm phát và Lực hút XPI, sự khóa chặt tiền pháp định thắng thế và XPI không thể tạo điểm bùng phát."
+    },
+    "neighbors": {
+      "intro": "Ba người hàng xóm sống trong cùng một nền kinh tế dưới các thanh trượt hiện tại của bạn. Hãy so sánh sức mua thực tế (khởi đầu ở mức 100) và mức độ khả dụng hằng ngày của họ.",
+      "powerLabel": "Sức mua thực tế",
+      "baselineLabel": "Bắt đầu ở mức {start} tại Tháng 0",
+      "usabilityLabel": "Khả năng sử dụng hằng ngày",
+      "mayaName": "Maya",
+      "mayaStrategy": "Người tiên phong dùng XPI",
+      "davidName": "David",
+      "davidStrategy": "Người bám trụ USD",
+      "alexName": "Alex",
+      "alexStrategy": "Người chỉ nắm giữ BTC",
+      "mayaMonthZero": "Bắt đầu ở Tháng 0 bằng USD trước khi hoạt động khai thác và tặng thưởng cộng đồng giới thiệu Lotus XPI.",
+      "mayaTipped": "Đã chuyển sang XPI vào Tháng {month}. Với {merchants}% thương nhân địa phương chấp nhận XPI, Maya tránh được sự xói mòn tiền pháp định và các biện pháp kiểm soát ngân hàng.",
+      "mayaNotTipped": "Đã thử nghiệm XPI sớm, nhưng XPI chỉ dừng ở {share}% thị phần thanh toán—sự chấp nhận mỏng của thương nhân địa phương khiến Maya gặp ma sát thanh khoản.",
+      "davidMonthZero": "Bắt đầu ở Tháng 0 với 100% tiền lương và tiền tiết kiệm bằng USD.",
+      "davidNote": "Tiếp tục bám trụ trên hạ tầng USD qua mức lạm phát {inflation}%/năm và ma sát kiểm soát vốn {controls}%.",
+      "alexMonthZero": "Bắt đầu ở Tháng 0 chỉ nắm giữ và chi tiêu hoàn toàn bằng BTC.",
+      "alexNote": "Phòng ngừa lạm phát tiền pháp định bằng tiết kiệm BTC, đồng thời phải gánh chịu mức biến động {volatility}% và ma sát phí tầng cơ sở trong chi tiêu hằng ngày.",
+      "usabilityHighXpi": "Cao — {pct}% thương nhân địa phương chấp nhận trực tiếp XPI với tính tất toán dưới một giây.",
+      "usabilityGrowingXpi": "Đang tăng — {pct}% thương nhân địa phương chấp nhận XPI; dùng tốt trong các cụm khởi phát nhưng còn thưa ở nơi khác.",
+      "usabilityThinXpi": "Mỏng — chỉ {pct}% thương nhân chấp nhận XPI; khó chi tiêu bên ngoài một nhóm nhỏ.",
+      "usabilityUsdRestricted": "Bị hạn chế — được chấp nhận ở mọi nơi, nhưng phong tỏa chuyển khoản và phí ngân hàng bào mòn việc sử dụng hằng ngày.",
+      "usabilityUsdBroad": "Phổ quát — được hầu hết mọi thương nhân, chủ nhà và hệ thống trả lương chấp nhận.",
+      "usabilityBtcFrictionHigh": "Thấp khi thanh toán — biến động giá mạnh và phí L1 khiến việc chi tiêu hằng ngày trở nên khó khăn.",
+      "usabilityBtcFrictionModerate": "Thu hẹp khi thanh toán — khả thi cho các giao dịch lớn, vẫn bất tiện cho những món đồ nhỏ hằng ngày.",
+      "takeaway": "Lưu ý rằng Maya không thắng một cách mặc định: trong kịch bản USD ổn định, việc sớm chấp nhận XPI lại kém hiệu quả vì mức chấp nhận của thương nhân còn mỏng làm tổn hại thanh khoản. Định luật Thiers chỉ thưởng cho người chuyển đổi sớm một khi nỗi đau tiền pháp định thực sự hoặc các cụm cộng đồng dày đặc làm đảo chiều nền kinh tế địa phương."
+    },
+    "equations": {
+      "title": "Phương trình mô hình & Mã nguồn",
+      "intro": "Mô hình dựa trên tác nhân mang tính tất định này mô phỏng 360 hộ gia đình và 40 thương nhân trên 20 cụm giao thương địa phương. Mọi lượt chạy đều bắt đầu với 0% XPI, 5% BTC và 95% USD, đồng thời đánh giá hữu dụng thanh toán hằng ngày tách biệt khỏi hữu dụng tiết kiệm dài hạn.",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nX -> Y bilateral trade settles in XPI iff both peers accept XPI (Kiyotaki-Wright)\nGranovetter flip: conformists switch once peerXpiFrac >= theta_i (socialStubbornness)\nP_XPI(t) = 100 * (N_active(t)/1000)^0.42 * (1 + 0.35*bilateral) / (1 + 0.42*log2(demand))\nPrice-watchers follow 6m dP_XPI; fundamentalists weigh work-backed supply & inflation pain",
+      "sourceLabel": "Xem currencyCompetitionAbm.ts trên GitHub"
+    },
+    "after": {
+      "thiersHeading": "Định luật Thiers vs. Khóa chặt hiệu ứng mạng lưới",
+      "thiersP1": "Khi con người được tự do lựa chọn cách tất toán giao dịch, tiền xấu chỉ tồn tại chừng nào hiệu ứng mạng lưới sẵn có còn lớn hơn nỗi đau khi nắm giữ nó. Động lực đó được gọi là Định luật Thiers: một khi lạm phát, kiểm soát vốn hoặc ma sát ngân hàng vượt qua ngưỡng địa phương, thương nhân và hộ gia đình sẽ rời bỏ đồng tiền pháp định mất giá để chuyển sang đồng tiền lành mạnh hơn.",
+      "thiersP2": "Điều quan trọng không kém là hiệu ứng mạng lưới vận hành theo chiều ngược lại khi tiền pháp định giữ được sự bình ổn. Dưới cấu hình sẵn USD ổn định (lạm phát 2%, kiểm soát tối thiểu, lan tỏa cộng đồng yếu), Lotus XPI không bao giờ vượt qua khối lượng tới hạn. Ma sát khởi đầu nguội và sự khóa chặt từ hệ thống trả lương giữ hầu như tất cả mọi người trên hạ tầng USD. Một mô hình tiền tệ nghiêm túc phải cho thấy cả hai mặt: tiền tệ lành mạnh không thể chiến thắng chỉ bằng mong muốn chủ quan.",
+      "thiersP3": "Để vượt qua điểm bùng phát đòi hỏi hai yếu tố phối hợp với nhau: ma sát thực tế ở đồng tiền hiện hữu và một lối vào không cần vốn—như khai thác bằng năng lực tính toán dư thừa và tặng thưởng ngang hàng—giúp gieo mầm các cụm thương nhân địa phương dày đặc thay vì rải rác những người nắm giữ đơn lẻ khắp bản đồ.",
+      "splitHeading": "Vì sao Bitcoin và Lotus phân tách giữa Tiết kiệm và Thanh toán",
+      "splitLead": "Các nền kinh tế thực hiếm khi hội tụ về một công cụ duy nhất cho mọi chức năng tiền tệ. Việc tách biệt hữu dụng thanh toán khỏi hữu dụng tiết kiệm lý giải vì sao ba đồng tiền có thể cùng tồn tại ở các phân khúc riêng biệt:",
+      "pillarUsdTitle": "USD: Hạ tầng hiện hữu & Khóa chặt nợ",
+      "pillarUsdBody": "Thuế, khoản vay thế chấp và hệ thống trả lương tổ chức tạo ra nhu cầu bám chặt đối với tiền pháp định ngay cả khi lạm phát cao. Các hộ gia đình mang nghĩa vụ nợ lớn bằng tiền pháp định có thể bị mắc bẫy nợ trên hạ tầng USD rất lâu sau khi người tiết kiệm đã rút lui.",
+      "pillarBtcTitle": "Bitcoin (BTC): Tiết kiệm đầu cơ",
+      "pillarBtcBody": "Những người tiết kiệm có niềm tin cao coi BTC như vàng kỹ thuật số để phòng ngừa sự phá giá tiền pháp định, tuy nhiên biến động bùng nổ–sụp đổ và ma sát phí tầng cơ sở khiến tỷ lệ chấp nhận thanh toán bằng BTC vẫn nhỏ—phản ánh hành vi tích trữ kiểu Gresham đối với một tài sản dự trữ biến động.",
+      "pillarXpiTitle": "Lotus (XPI): Thương mại ngang hàng hằng ngày",
+      "pillarXpiBody": "Với mức phí thấp, tính tất toán dưới một giây của Snowstorm và phương thức tiếp cận cộng đồng không cần vốn, Lotus XPI cạnh tranh trực tiếp cho các cụm thương nhân địa phương và thanh toán hằng ngày một khi đủ số hàng xóm có thể vừa kiếm vừa tiêu đồng tiền này.",
+      "limitsHeading": "Giới hạn trung thực của mô hình",
+      "limitsBody": "Đây là mô hình tác tử phục vụ giáo dục, không phải dự báo giá. Chuyển đổi tiền tệ thực tế còn phụ thuộc vào thuế, quy định tiền pháp định, thanh khoản xuyên biên giới và cú sốc địa chính trị được đơn giản hóa trong bảy thanh trượt ở trên.",
+      "ctaHeading": "Tiếp tục khám phá Kinh tế học Lotus",
+      "ctaCreditMoney": "Phòng thí nghiệm Tiền tín dụng",
+      "ctaBitcoin": "Phòng thí nghiệm Kinh tế Bitcoin",
+      "ctaRapture": "Rapture Kinh tế",
+      "ctaGetStarted": "Bắt đầu với Lotus"
+    },
+    "beliefs": {
+      "fundamentalist": "Theo nền tảng",
+      "priceWatcher": "Theo dõi giá",
+      "conformist": "Theo đám đông"
+    },
+    "mechanics": {
+      "bilateralLabel": "Giao dịch song phương X → Y bằng XPI",
+      "bilateralHint": "Tỷ lệ giao dịch trực tiếp thanh toán bằng XPI (Kiyotaki-Wright).",
+      "participantsLabel": "Mạng lưới XPI toàn cầu hoạt động",
+      "participantsHint": "Quy mô người tham gia mở rộng từ 1.000 người tiên phong.",
+      "priceLabel": "Chỉ số giá trị XPI nội sinh",
+      "priceHint": "100 ở tháng 0; tăng theo nhu cầu thực, điều tiết bởi PoW đàn hồi."
     }
   }
 }

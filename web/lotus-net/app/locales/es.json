@@ -2044,7 +2044,9 @@
       "bankerSpendBackHint": "Proporción de los ingresos por intereses bancarios que se gasta de nuevo directamente en circulación. Para apasionados de la economía: súbelo al 100 %; el interés compuesto y los imprevistos siguen empujando a más del 60 % de los hogares a una deuda neta.",
       "policyLagLabel": "Retardo de la política del banco central",
       "policyLagUnit": " meses",
-      "policyLagHint": "Demora entre un choque económico y el momento en que surten efecto los cambios de tipos. Para apasionados de la economía: el retardo largo y variable de Friedman convierte la política contracíclica en una oscilación procíclica y amplía la brecha del IPC."
+      "policyLagHint": "Demora entre un choque económico y el momento en que surten efecto los cambios de tipos. Para apasionados de la economía: el retardo largo y variable de Friedman convierte la política contracíclica en una oscilación procíclica y amplía la brecha del IPC.",
+      "householdsLabel": "Hogares simulados",
+      "householdsHint": "Escala la economía desde un pueblo de 50 hogares hasta una ciudad de 1.000 hogares."
     },
     "presets": {
       "current_2026": "Situación actual 2026",
@@ -2167,6 +2169,27 @@
       "ref4": "Friedman, M. (1961). The Lag in Effect of Monetary Policy. Journal of Political Economy, 69(5), 447–466.",
       "ref5": "Kydland, F. E., & Prescott, E. C. (1977). Rules Rather than Discretion: The Inconsistency of Optimal Plans. Journal of Political Economy, 85(3), 473–492.",
       "ref6": "Hayek, F. A. (1974). The Pretence of Knowledge (Nobel Memorial Lecture); y Boskin, M. J., Dulberger, E. R., Gordon, R. J., Griliches, Z., & Jorgenson, D. W. (1996). Toward a More Accurate Measure of the Cost of Living (Final Report to the Senate Finance Committee)."
+    },
+    "dual": {
+      "creditGridHeading": "Dinero de crédito · {count} hogares",
+      "lotusGridHeading": "Los mismos {count} hogares · Lotus",
+      "lotusGridAriaLabel": "{count} hogares simulados en la economía paralela de Lotus coloreados según su solvencia de balance",
+      "underwaterBadge": "{pct}% en patrimonio negativo",
+      "lotusCellLabel": "Hogar #{id} en Lotus ({status}): Efectivo {cash}, Deuda {debt}, Patrimonio neto {netWorth}",
+      "lotusMayaCellLabel": "Maya, enfermera en Lotus (fijada, {status}): Efectivo {cash}, Deuda {debt}, Interés mensual $0.00, Patrimonio neto {netWorth}",
+      "mayaCompareTitle": "Hogar fijado: Maya, enfermera — Universos paralelos",
+      "mayaCompareSubtitle": "El mismo trabajo, las mismas emergencias, el mismo punto de partida con 100 de efectivo y 0 de deuda: solo cambió el sistema monetario.",
+      "mayaCreditHeading": "Maya en dinero de crédito",
+      "mayaLotusHeading": "La misma Maya en Lotus",
+      "zeroInterest": "$0.00"
+    },
+    "social": {
+      "heading": "Indicadores sociales derivados (estimaciones empíricas)",
+      "intro": "Indexado a 100 al inicio. Estudios en Science, QJE, JLE y JPubE vinculan la escasez financiera, la desigualdad y el corto plazo con criminalidad, formación familiar, supervivencia infantil y cuidado ecológico (Mani et al. 2013; Haushofer y Fehr 2014; Axelrod 1984).",
+      "crimeLabel": "Índice de presión delictiva (menor es más seguro)",
+      "familyLabel": "Índice de formación familiar (matrimonios y nacimientos)",
+      "infantLabel": "Índice de supervivencia y salud infantil",
+      "ecologyLabel": "Aire limpio, agua y cuidado ambiental"
     }
   },
   "bitcoinEconomics": {
@@ -2349,6 +2372,202 @@
       "ref4Note": "Analiza el coste recurrente de flujo de la seguridad Proof-of-Work en relación con el valor acumulado protegido bajo recompensas de bloque decrecientes.",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
       "ref5Note": "Mide la concentración extrema en nodos de la Lightning Network (Gini de capacidad de canal ≈ 0.88), mostrando presiones estructurales hacia la centralización."
+    },
+    "dual": {
+      "btcPanelTitle": "Bitcoin (límite de 21M) · 40 comercios",
+      "btcPanelCount": "{open}/40 abiertos",
+      "lotusPanelTitle": "Los mismos 40 comercios · Lotus",
+      "lotusPanelCount": "{open}/40 abiertos",
+      "lotusGridAriaLabel": "Los mismos 40 comercios de calle principal operando en la economía paralela de Lotus",
+      "lotusLegendOpen": "Abierto y fijando precios en XPI",
+      "lotusStatusOpen": "Abierto y fijando precios en XPI",
+      "samDualTitle": "La cafetería de Sam — Universos paralelos",
+      "samBtcHeading": "En Bitcoin (límite de 21M)",
+      "samLotusHeading": "El mismo Sam en Lotus",
+      "samLotusBody": "La emisión elástica vinculada a la dificultad mantiene XPI estable cerca de 100 y bajas las comisiones en L1. Sam sigue abierto, fija el precio de los cafés directamente en XPI y crece hasta un índice de ventas mensuales de {sales}."
+    }
+  },
+  "currencyComp": {
+    "meta": {
+      "title": "Competencia monetaria y laboratorio de la Ley de Thiers — Lotus (XPI)",
+      "description": "Simulación interactiva de 400 agentes donde USD, Bitcoin (BTC) y Lotus (XPI) compiten cara a cara dentro de la misma economía. Pon a prueba cuándo los efectos de red afianzan el dinero fiduciario y cuándo la Ley de Thiers inclina el comercio cotidiano."
+    },
+    "hero": {
+      "eyebrow": "Laboratorio monetario interactivo · Ley de Thiers",
+      "title": "USD vs. Bitcoin vs. Lotus: ¿cuándo cambia el dinero dominante?",
+      "lead": "Cuatrocientos hogares y comercios empiezan con 0% en Lotus (XPI), 95% en USD y 5% en BTC. Ajusta la inflación, la fricción bancaria, la minería y regalos comunitarios, y la inercia de red para ver cuándo resiste el dinero fiduciario y cuándo gira el comercio diario."
+    },
+    "challenge": {
+      "title": "Reto de 30 segundos",
+      "body": "Todos empiezan con 0% de XPI. Prueba el escenario «USD en calma» para ver fallar a XPI; luego encuentra el umbral real de inflación o de regalos comunitarios donde la Ley de Thiers inclina el comercio cotidiano."
+    },
+    "controls": {
+      "play": "Reproducir",
+      "pause": "Pausar",
+      "step": "Avanzar +6m",
+      "reset": "Reiniciar (Mes 0)",
+      "monthLabel": "Año {year} · Mes {month}",
+      "compareLabel": "Competencia directa activa",
+      "slidersHeading": "Parámetros de la economía",
+      "presetNote": "Escenario activo: {label}",
+      "customPreset": "Parámetros personalizados",
+      "usdInflationLabel": "Inflación del USD",
+      "usdInflationHint": "Erosión anual del poder adquisitivo fiduciario (0–30%/año).",
+      "capitalControlsLabel": "Controles de capital y fricción bancaria",
+      "capitalControlsHint": "Congelación de transferencias, peajes de remesas y lastre en la liquidación comercial (0–100%).",
+      "seedMiningLabel": "Minería sin capital y difusión con regalos",
+      "seedMiningHint": "Minería comunitaria con cómputo sobrante e incorporación de XPI persona a persona (0–100%).",
+      "btcVolatilityLabel": "Volatilidad y fricción de comisiones en BTC",
+      "btcVolatilityHint": "Vaivenes de precio en ciclos de auge y caída y comisiones de capa base en caja (20–100%).",
+      "networkStickinessLabel": "Inercia de red del USD",
+      "networkStickinessHint": "Nóminas, alquileres, impuestos y costumbre que mantienen el comercio sobre rieles fiduciarios (0–100%).",
+      "socialStubbornnessLabel": "Terquedad social (Granovetter θ)",
+      "socialStubbornnessHint": "Cuántos socios comerciales directos deben adoptar XPI antes de que cambien los conformistas (Granovetter 1978).",
+      "externalOnboardingLabel": "Crecimiento externo de la red",
+      "externalOnboardingHint": "Ritmo de nuevos participantes globales que se unen a XPI, impulsando el poder adquisitivo endógeno frente a la emisión PoW elástica."
+    },
+    "presets": {
+      "emergingCrisis": "Crisis en mercado emergente",
+      "statusQuoFail": "USD en calma (XPI no logra imponerse)",
+      "usdCollapse": "Colapso del USD y fuga de reservas",
+      "grassrootsWave": "Ola de minería y regalos comunitarios"
+    },
+    "kpis": {
+      "xpiCheckoutLabel": "Cuota de XPI en caja",
+      "tippedDelta": "Despegó en el Mes {month}",
+      "notTippedDelta": "Por debajo del umbral del 25%",
+      "usdCheckoutLabel": "Cuota de USD en caja",
+      "debtTrappedDelta": "{pct}% atrapados en deuda",
+      "btcSavingsLabel": "Cuota de BTC en ahorro",
+      "btcCheckoutDelta": "{pct}% en compras cotidianas",
+      "merchantsLabel": "Adopción comercial de XPI",
+      "merchantsDelta": "{count}/{total} comercios"
+    },
+    "tabs": {
+      "ariaLabel": "Vistas de la simulación de competencia monetaria",
+      "map": "Mapa ciudadano",
+      "share": "Pagos vs. ahorro",
+      "forces": "Por qué cambia la gente",
+      "neighbors": "3 vecinos"
+    },
+    "currencies": {
+      "usd": "USD",
+      "usdDebt": "USD (atrapado en deuda)",
+      "btc": "BTC",
+      "xpi": "Lotus XPI"
+    },
+    "map": {
+      "intro": "Cada casilla representa a uno de 360 hogares o 40 comercios repartidos en 20 clústeres comerciales locales, coloreados según la moneda que usan para pagar en el día a día.",
+      "gridAriaLabel": "Mapa monetario de 400 ciudadanos coloreado según su moneda cotidiana principal",
+      "roleHousehold": "Hogar",
+      "roleMerchant": "Comercio",
+      "switchedNote": "Cambió a XPI en el Mes {month}.",
+      "notSwitchedNote": "Aún no ha adoptado XPI para pagos.",
+      "cellLabel": "{role} #{id} · {currency} · Índice de riqueza real {wealth} · {switched}",
+      "legendUsd": "USD",
+      "legendUsdDebt": "USD atrapado en deuda",
+      "legendBtc": "BTC",
+      "legendXpi": "Lotus XPI",
+      "tippingStart": "Línea base del Mes 0 · 0.0% XPI",
+      "tippingCrossed": "Ley de Thiers alcanzada · Mes {month} (Año {year})",
+      "tippingFailed": "Sin punto de inflexión · XPI en {share}%",
+      "explainer": "Haz clic o usa las teclas de flecha sobre cualquier casilla para inspeccionar el rol de ese ciudadano, su moneda principal de pago, su índice de riqueza real y su mes de cambio. Observa cómo Lotus XPI se expande en clústeres locales densos antes de saltar a toda la economía, o cómo se estanca si el USD permanece estable.",
+      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+    },
+    "share": {
+      "intro": "Los hogares deciden dos cosas por separado: qué gastan al pasar por caja y dónde guardan sus ahorros a largo plazo. Observa cómo divergen BTC y Lotus XPI.",
+      "seriesUsd": "USD",
+      "seriesBtc": "BTC",
+      "seriesXpi": "Lotus XPI",
+      "tippingMarker": "Punto de inflexión de la Ley de Thiers (Mes {month})",
+      "checkoutTitle": "Cuota en pagos cotidianos (%)",
+      "checkoutAriaLabel": "Serie temporal del porcentaje de cuota en pagos cotidianos para USD, BTC y Lotus XPI",
+      "checkoutCaption": "Proporción de los 400 ciudadanos que usan cada moneda como su medio de pago diario principal.",
+      "savingsTitle": "Cuota en ahorro de los hogares (%)",
+      "savingsAriaLabel": "Serie temporal del porcentaje de cuota de ahorro de los hogares para USD, BTC y Lotus XPI",
+      "savingsCaption": "Proporción de ciudadanos que mantienen ahorros a largo plazo en USD, BTC o Lotus XPI. Los ahorradores de alta convicción suelen resguardar riqueza en BTC incluso cuando evitan gastarlo en caja.",
+      "explainer": "Bajo presión fiduciaria, los ahorradores huyen hacia BTC como reserva de valor especulativa mientras lo evitan en caja por su volatilidad y las comisiones en L1. Cuando los clústeres comunitarios alcanzan masa crítica, Lotus XPI captura los pagos cotidianos."
+    },
+    "forces": {
+      "intro": "Cada mes, los ciudadanos sopesan cuatro presiones contrapuestas antes de decidir si siguen en los rieles del USD, pagan con BTC o cambian a Lotus XPI.",
+      "usdNetworkLabel": "Efecto de red del USD",
+      "usdNetworkDesc": "Comodidad incumbente cuando empleadores, arrendadores y vecinos siguen fijando precios en USD.",
+      "inflationPainLabel": "Dolor por inflación y controles",
+      "inflationPainDesc": "Erosión del poder adquisitivo sumada a bloqueos bancarios, demoras en transferencias y peajes por control de capitales.",
+      "btcFrictionLabel": "Fricción de BTC en caja",
+      "btcFrictionDesc": "Oscilaciones de precio y picos de comisiones en capa base que desalientan gastar BTC en comida o café.",
+      "xpiPullLabel": "Atracción sin capital de XPI",
+      "xpiPullDesc": "Minería con cómputo sobrante, regalos entre pares y clústeres crecientes de comercios locales que reducen la barrera para probar XPI.",
+      "chartTitle": "Fuerzas en competencia a lo largo del tiempo (0–100)",
+      "chartAriaLabel": "Serie temporal de las cuatro fuerzas monetarias en competencia de 0 a 100",
+      "chartCaption": "Cuando el efecto de red del USD supera al dolor por inflación más el empuje de XPI, el bloqueo fiduciario gana y XPI no alcanza el punto de inflexión."
+    },
+    "neighbors": {
+      "intro": "Tres vecinos viven exactamente en la misma economía bajo tus controles actuales. Compara su poder adquisitivo real (empezando en 100) y su usabilidad diaria.",
+      "powerLabel": "Poder adquisitivo real",
+      "baselineLabel": "Comenzó en {start} en el Mes 0",
+      "usabilityLabel": "Usabilidad cotidiana",
+      "mayaName": "Maya",
+      "mayaStrategy": "Adoptante temprana de XPI",
+      "davidName": "David",
+      "davidStrategy": "Residente fiel al USD",
+      "alexName": "Alex",
+      "alexStrategy": "Tenedor exclusivo de BTC",
+      "mayaMonthZero": "Comienza en el Mes 0 con USD antes de que la minería y los regalos comunitarios introduzcan Lotus XPI.",
+      "mayaTipped": "Cambió a XPI en el Mes {month}. Con {merchants}% de los comercios locales aceptando XPI, Maya evitó la erosión fiduciaria y los controles bancarios.",
+      "mayaNotTipped": "Probó XPI al principio, pero XPI se quedó en {share}% de cuota en caja: la escasa aceptación local dejó a Maya expuesta a fricción de liquidez.",
+      "davidMonthZero": "Comienza en el Mes 0 con el 100% de sus salarios y ahorros en USD.",
+      "davidNote": "Permaneció en rieles del USD soportando una inflación de {inflation}%/año y {controls}% de fricción por controles de capital.",
+      "alexMonthZero": "Comienza en el Mes 0 ahorrando y gastando exclusivamente en BTC.",
+      "alexNote": "Se cubrió de la inflación fiduciaria ahorrando en BTC, pero absorbió {volatility}% de volatilidad y fricción de comisiones de capa base en sus gastos diarios.",
+      "usabilityHighXpi": "Alta — {pct}% de los comercios locales aceptan XPI directamente con finalidad inferior al segundo.",
+      "usabilityGrowingXpi": "En crecimiento — {pct}% de los comercios locales aceptan XPI; útil en clústeres iniciales, irregular fuera de ellos.",
+      "usabilityThinXpi": "Escasa — solo {pct}% de los comercios aceptan XPI; difícil de gastar fuera de un pequeño nicho.",
+      "usabilityUsdRestricted": "Restringida — se acepta en todas partes, pero las congelaciones y peajes bancarios desgastan el uso diario.",
+      "usabilityUsdBroad": "Universal — aceptado por casi todos los comercios, arrendadores y sistemas de nómina.",
+      "usabilityBtcFrictionHigh": "Baja en caja — los fuertes vaivenes de precio y las comisiones en L1 vuelven costoso el gasto diario.",
+      "usabilityBtcFrictionModerate": "De nicho en caja — viable para compras grandes, aún incómodo para gastos cotidianos pequeños.",
+      "takeaway": "Fíjate en que Maya no gana automáticamente: con un USD en calma, adoptar XPI demasiado pronto rinde menos porque la baja aceptación comercial reduce la liquidez. La Ley de Thiers solo premia a quien cambia primero cuando el deterioro fiduciario o clústeres comunitarios densos inclinan la economía local."
+    },
+    "equations": {
+      "title": "Ecuaciones del modelo y código fuente",
+      "intro": "Este modelo determinista basado en agentes simula 360 hogares y 40 comercios en 20 clústeres locales de intercambio. Cada ejecución parte con 0% de XPI, 5% de BTC y 95% de USD, y evalúa la utilidad de pago cotidiano por separado de la utilidad de ahorro a largo plazo.",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nX -> Y bilateral trade settles in XPI iff both peers accept XPI (Kiyotaki-Wright)\nGranovetter flip: conformists switch once peerXpiFrac >= theta_i (socialStubbornness)\nP_XPI(t) = 100 * (N_active(t)/1000)^0.42 * (1 + 0.35*bilateral) / (1 + 0.42*log2(demand))\nPrice-watchers follow 6m dP_XPI; fundamentalists weigh work-backed supply & inflation pain",
+      "sourceLabel": "Inspeccionar currencyCompetitionAbm.ts en GitHub"
+    },
+    "after": {
+      "thiersHeading": "Ley de Thiers frente al bloqueo por efecto de red",
+      "thiersP1": "Cuando las personas son libres de elegir cómo liquidan su comercio, el dinero malo solo sobrevive mientras el efecto de red incumbente pesa más que el dolor de conservarlo. Esa dinámica se conoce como la Ley de Thiers: una vez que la inflación, los controles de capital o la fricción bancaria superan un umbral local, comercios y hogares abandonan el dinero fiduciario en depreciación por una moneda más sólida.",
+      "thiersP2": "Igual de importante, los efectos de red operan a la inversa cuando el dinero fiduciario se mantiene en calma. Bajo el escenario USD en calma (2% de inflación, controles mínimos y escasa difusión comunitaria), Lotus XPI nunca alcanza masa crítica. La fricción de arranque en frío y el anclaje de las nóminas mantienen a casi todos en rieles del USD. Un modelo monetario serio debe mostrar ambas caras: el dinero sólido no triunfa solo por buenos deseos.",
+      "thiersP3": "Cruzar el punto de inflexión exige dos ingredientes actuando juntos: fricción real en la moneda incumbente y una vía de entrada sin capital —como la minería con cómputo sobrante y los regalos persona a persona— que siembre clústeres densos de comercios locales en lugar de dispersar tenedores aislados por el mapa.",
+      "splitHeading": "Por qué Bitcoin y Lotus se reparten el ahorro frente al pago en caja",
+      "splitLead": "Las economías reales rara vez convergen en una sola herramienta para toda función monetaria. Separar la utilidad de pago diario de la utilidad de ahorro revela por qué tres monedas pueden coexistir en nichos distintos:",
+      "pillarUsdTitle": "USD: rieles incumbentes y atadura de deuda",
+      "pillarUsdBody": "Los impuestos, las hipotecas y las nóminas institucionales generan una demanda rígida de dinero fiduciario incluso con inflación alta. Los hogares con fuertes obligaciones en moneda fiduciaria pueden quedar atrapados en deuda sobre los rieles del USD mucho después de que los ahorradores hayan salido.",
+      "pillarBtcTitle": "Bitcoin (BTC): ahorro especulativo",
+      "pillarBtcBody": "Los ahorradores de alta convicción tratan a BTC como oro digital para cubrirse de la degradación fiduciaria, pero la volatilidad cíclica y las comisiones en capa base mantienen baja su adopción en caja, reflejando el atesoramiento tipo Gresham de un activo de reserva volátil.",
+      "pillarXpiTitle": "Lotus (XPI): comercio cotidiano persona a persona",
+      "pillarXpiBody": "Con comisiones bajas, finalidad inferior al segundo mediante Snowstorm e incorporación comunitaria sin capital, Lotus XPI compite específicamente por los clústeres de comercios locales y los pagos cotidianos en cuanto suficientes vecinos pueden ganarlo y gastarlo.",
+      "limitsHeading": "Limitaciones honestas del modelo",
+      "limitsBody": "Este es un modelo educativo basado en agentes, no un pronóstico de precios. Las transiciones monetarias reales también dependen de impuestos, leyes de curso legal, liquidez transfronteriza y choques geopolíticos simplificados en los siete controles anteriores.",
+      "ctaHeading": "Sigue explorando la economía de Lotus",
+      "ctaCreditMoney": "Laboratorio de dinero de crédito",
+      "ctaBitcoin": "Laboratorio de economía de Bitcoin",
+      "ctaRapture": "Rapture económico",
+      "ctaGetStarted": "Primeros pasos con Lotus"
+    },
+    "beliefs": {
+      "fundamentalist": "Fundamentalista",
+      "priceWatcher": "Seguidor de precios",
+      "conformist": "Conformista social"
+    },
+    "mechanics": {
+      "bilateralLabel": "Pagos bilaterales X → Y en XPI",
+      "bilateralHint": "Proporción de intercambios directos liquidados en XPI (Kiyotaki-Wright).",
+      "participantsLabel": "Red global activa de XPI",
+      "participantsHint": "Base creciente de participantes desde 1.000 pioneros.",
+      "priceLabel": "Índice endógeno de valor XPI",
+      "priceHint": "100 en el mes 0; sube con la demanda real, amortiguado por PoW elástico."
     }
   }
 }

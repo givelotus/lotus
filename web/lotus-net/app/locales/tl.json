@@ -2044,7 +2044,9 @@
       "bankerSpendBackHint": "Bahagi ng kita mula sa interes ng bangko na ginagastos agad pabalik sa sirkulasyon. Para sa mahilig sa ekonomiks: itaas ito sa 100%—ang compounding at mga dagok ay magtutulak pa rin sa 60%+ ng mga kabahayan sa netong pagkakautang.",
       "policyLagLabel": "Pagkaantala ng Polisiya ng Bangko Sentral",
       "policyLagUnit": " buwan",
-      "policyLagHint": "Pagkaantala sa pagitan ng isang dagok sa ekonomiya at ng pagkakaroon ng bisa ng mga pagbabago sa rate. Para sa mahilig sa ekonomiks: ginagawa ng mahaba at pabago-bagong lag ni Friedman ang counter-cyclical na polisiya bilang pro-cyclical na pag-ugoy at pinalalawak ang paglihis ng CPI."
+      "policyLagHint": "Pagkaantala sa pagitan ng isang dagok sa ekonomiya at ng pagkakaroon ng bisa ng mga pagbabago sa rate. Para sa mahilig sa ekonomiks: ginagawa ng mahaba at pabago-bagong lag ni Friedman ang counter-cyclical na polisiya bilang pro-cyclical na pag-ugoy at pinalalawak ang paglihis ng CPI.",
+      "householdsLabel": "Mga sambahayang sinimula",
+      "householdsHint": "Palakihin mula 50 sambahayan hanggang 1,000 sambahayan."
     },
     "presets": {
       "current_2026": "Kasalukuyan ng 2026",
@@ -2167,6 +2169,27 @@
       "ref4": "Friedman, M. (1961). The Lag in Effect of Monetary Policy. Journal of Political Economy, 69(5), 447–466.",
       "ref5": "Kydland, F. E., & Prescott, E. C. (1977). Rules Rather than Discretion: The Inconsistency of Optimal Plans. Journal of Political Economy, 85(3), 473–492.",
       "ref6": "Hayek, F. A. (1974). The Pretence of Knowledge (Nobel Memorial Lecture); at Boskin, M. J., Dulberger, E. R., Gordon, R. J., Griliches, Z., & Jorgenson, D. W. (1996). Toward a More Accurate Measure of the Cost of Living (Final Report to the Senate Finance Committee)."
+    },
+    "dual": {
+      "creditGridHeading": "Credit-Money · {count} Sambahayan",
+      "lotusGridHeading": "Parehong {count} Sambahayan · Lotus",
+      "lotusGridAriaLabel": "{count} kunwang sambahayan sa magkatambal na ekonomiyang Lotus na nakakulay ayon sa katatagan ng balance sheet",
+      "underwaterBadge": "{pct}% lubog sa utang",
+      "lotusCellLabel": "Sambahayan #{id} sa Lotus ({status}): Cash {cash}, Utang {debt}, Net Worth {netWorth}",
+      "lotusMayaCellLabel": "Maya, Nars sa Lotus (Naka-pin, {status}): Cash {cash}, Utang {debt}, Buwanang Interes $0.00, Net Worth {netWorth}",
+      "mayaCompareTitle": "Naka-pin na Sambahayan: Maya, Nars — Magkatulad na Mundo",
+      "mayaCompareSubtitle": "Parehong trabaho, parehong mga emerhensiya, parehong panimulang 100 cash at 0 utang—ang sistemang pananalapi lang ang nagbago.",
+      "mayaCreditHeading": "Si Maya sa Credit-Money",
+      "mayaLotusHeading": "Parehong Maya sa Lotus",
+      "zeroInterest": "$0.00"
+    },
+    "social": {
+      "heading": "Mga Panlipunang Indikador (Empirikal na Tantiya)",
+      "intro": "Naka-index sa 100 sa simula. Ipinapakita ng mga pag-aaral sa Science, QJE, JLE, at JPubE ang ugnayan ng kakapusan, hindi pagkakapantay-pantay, at maikling pananaw sa krimen, pagpapamilya, kaligtasan ng sanggol, at kalikasan (Mani et al. 2013; Haushofer & Fehr 2014; Axelrod 1984).",
+      "crimeLabel": "Indise ng Presyon ng Krimen (mas mababa, mas ligtas)",
+      "familyLabel": "Indise ng Pagbuo ng Pamilya (kasal at panganganak)",
+      "infantLabel": "Indise ng Kaligtasan at Kalusugan ng Sanggol",
+      "ecologyLabel": "Malinis na Hangin, Tubig at Pangangalaga sa Kalikasan"
     }
   },
   "bitcoinEconomics": {
@@ -2349,6 +2372,202 @@
       "ref4Note": "Sinusuri ang paulit-ulit na gastos sa daloy ng seguridad ng Proof-of-Work kaugnay ng halaga ng stock na pinoprotektahan sa ilalim ng lumiliit na mga block reward.",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
       "ref5Note": "Sinusukat ang matinding konsentrasyon ng hub sa Lightning Network (Gini ng kapasidad ng channel ≈ 0.88), na nagpapakita ng mga istruktural na presyur ng sentralisasyon."
+    },
+    "dual": {
+      "btcPanelTitle": "Bitcoin (21M Cap) · 40 Tindahan",
+      "btcPanelCount": "{open}/40 bukas",
+      "lotusPanelTitle": "Parehong 40 Tindahan · Lotus",
+      "lotusPanelCount": "{open}/40 bukas",
+      "lotusGridAriaLabel": "Parehong 40 tindahan sa Main Street na tumatakbo sa magkatambal na ekonomiyang Lotus",
+      "lotusLegendOpen": "Bukas at Nagpepresyo sa XPI",
+      "lotusStatusOpen": "Bukas at Nagpepresyo sa XPI",
+      "samDualTitle": "Tindahan ng Kape ni Sam — Magkatulad na Mundo",
+      "samBtcHeading": "Sa Bitcoin (21M Cap)",
+      "samLotusHeading": "Parehong Sam sa Lotus",
+      "samLotusBody": "Pinapanatili ng nababagay na paglalabas ng coin na nakaugnay sa difficulty na matatag ang XPI malapit sa 100 at mababa ang mga bayarin sa L1. Nananatiling bukas si Sam, direktang nagpepresyo ng mga latte sa XPI, at lumalago sa buwanang index ng benta na {sales}."
+    }
+  },
+  "currencyComp": {
+    "meta": {
+      "title": "Kumpetisyon ng Salapi at Lab ng Batas ni Thiers — Lotus (XPI)",
+      "description": "Interaktibong 400-agent na simulation kung saan nagpapaligsahan nang harapan ang USD, Bitcoin (BTC), at Lotus (XPI) sa iisang ekonomiya. Subukan kung kailan ikinukulong ng mga network effect ang fiat at kung kailan ibinabaling ng Batas ni Thiers ang pang-araw-araw na kalakalan."
+    },
+    "hero": {
+      "eyebrow": "Interaktibong Lab ng Pananalapi · Batas ni Thiers",
+      "title": "USD vs. Bitcoin vs. Lotus: Kailan Bumabaliktad ang Pera?",
+      "lead": "Apat na raang sambahayan at mangangalakal ang nagsisimula na may 0% Lotus (XPI), 95% USD, at 5% BTC. Ibagay ang implasyon, hadlang sa pagbabangko, pagmimina at pamimigay mula sa komunidad, at kapit ng network upang makita kung kailan nananaig ang nakasanayang fiat—at kung kailan bumabaliktad ang pang-araw-araw na kalakalan."
+    },
+    "challenge": {
+      "title": "30-Segundong Hamon",
+      "body": "Nagsisimula ang lahat sa 0% XPI. Subukan ang preset na 'Kalmadong USD' para makitang mabigo ang XPI—pagkatapos ay hanapin ang totoong hangganan ng implasyon o pamimigay sa komunidad kung saan ibinabaling ng Batas ni Thiers ang pang-araw-araw na kalakalan."
+    },
+    "controls": {
+      "play": "I-play",
+      "pause": "I-pause",
+      "step": "Hakbang +6 buwan",
+      "reset": "I-reset (Buwan 0)",
+      "monthLabel": "Taon {year} · Buwan {month}",
+      "compareLabel": "Aktibo ang harapang kumpetisyon",
+      "slidersHeading": "Mga Parameter ng Ekonomiya",
+      "presetNote": "Aktibong senaryo: {label}",
+      "customPreset": "Pasadyang mga parameter",
+      "usdInflationLabel": "Implasyon ng USD",
+      "usdInflationHint": "Taunang pagkabawas ng kakayahang bumili ng fiat (0–30%/taon).",
+      "capitalControlsLabel": "Mga Kontrol sa Kapital at Hadlang sa Bangko",
+      "capitalControlsHint": "Mga pag-freeze ng wire transfer, singil sa padala, at pagbagal ng settlement ng mangangalakal (0–100%).",
+      "seedMiningLabel": "Zero-Capital na Pagmimina at Pamimigay",
+      "seedMiningHint": "Pagmimina gamit ang sobrang kakayahan ng kompyuter sa komunidad at peer-to-peer na pagpapakilala ng XPI (0–100%).",
+      "btcVolatilityLabel": "Pagbabago-bago ng BTC at Hadlang sa Bayarin",
+      "btcVolatilityHint": "Biglaang pagtaas-baba ng presyo at mga bayarin sa pagbabayad sa base-layer (20–100%).",
+      "networkStickinessLabel": "Kapit ng Network ng USD",
+      "networkStickinessHint": "Pasahod, upa, buwis, at nakasanayang gawi na nagpapanatili ng kalakalan sa sistema ng fiat (0–100%).",
+      "socialStubbornnessLabel": "Katigasan ng loob sa lipunan (Granovetter θ)",
+      "socialStubbornnessHint": "Ilang direktang ka-transaksyon ang kailangang gumamit ng XPI bago lumipat ang mga sumusunod sa nakararami (Granovetter 1978).",
+      "externalOnboardingLabel": "Paglago ng panlabas na network",
+      "externalOnboardingHint": "Bilis ng bagong pandaigdigang kalahok na sumasali sa XPI, na nagpapataas ng purchasing power laban sa elastic na PoW supply."
+    },
+    "presets": {
+      "emergingCrisis": "Krisis sa Umuusbong na Merkado",
+      "statusQuoFail": "Kalmadong USD (Hindi Bumabaliktad sa XPI)",
+      "usdCollapse": "Pagbagsak ng USD at Paglikas ng Reserba",
+      "grassrootsWave": "Alon ng Pagmimina at Pamimigay sa Komunidad"
+    },
+    "kpis": {
+      "xpiCheckoutLabel": "Bahagi ng XPI sa Pagbabayad",
+      "tippedDelta": "Bumaling noong Buwan {month}",
+      "notTippedDelta": "Mas mababa sa 25% na hangganan ng pagbaling",
+      "usdCheckoutLabel": "Bahagi ng USD sa Pagbabayad",
+      "debtTrappedDelta": "{pct}% nakakulong sa utang",
+      "btcSavingsLabel": "Bahagi ng BTC sa Pag-iimpok",
+      "btcCheckoutDelta": "{pct}% pang-araw-araw na pagbabayad",
+      "merchantsLabel": "Pagtanggap ng mga Mangangalakal sa XPI",
+      "merchantsDelta": "{count}/{total} mangangalakal"
+    },
+    "tabs": {
+      "ariaLabel": "Mga view ng simulation ng kumpetisyon ng salapi",
+      "map": "Mapa ng Mamamayan",
+      "share": "Pagbabayad vs. Pag-iimpok",
+      "forces": "Bakit Lumilipat ang mga Tao",
+      "neighbors": "3 Magkapitbahay"
+    },
+    "currencies": {
+      "usd": "USD",
+      "usdDebt": "USD (Nakakulong sa Utang)",
+      "btc": "BTC",
+      "xpi": "Lotus XPI"
+    },
+    "map": {
+      "intro": "Bawat tile ay isa sa 360 sambahayan o 40 mangangalakal sa 20 lokal na kumpol ng kalakalan, nakakulay ayon sa salaping ginagamit nila sa pang-araw-araw na pagbabayad.",
+      "gridAriaLabel": "Mapa ng salapi ng 400 mamamayan na nakakulay ayon sa pangunahing pang-araw-araw na salapi",
+      "roleHousehold": "Sambahayan",
+      "roleMerchant": "Mangangalakal",
+      "switchedNote": "Lumipat sa XPI noong Buwan {month}.",
+      "notSwitchedNote": "Hindi pa gumagamit ng XPI para sa pagbabayad.",
+      "cellLabel": "{role} #{id} · {currency} · Index ng tunay na yaman {wealth} · {switched}",
+      "legendUsd": "USD",
+      "legendUsdDebt": "USD Nakakulong sa Utang",
+      "legendBtc": "BTC",
+      "legendXpi": "Lotus XPI",
+      "tippingStart": "Batayan sa Buwan 0 · 0.0% XPI",
+      "tippingCrossed": "Bumaling ang Batas ni Thiers · Buwan {month} (Taon {year})",
+      "tippingFailed": "Walang Tipping Point · XPI nasa {share}%",
+      "explainer": "I-click o gamitin ang mga arrow key sa anumang tile upang suriin ang papel ng mamamayang iyon, pangunahing salapi sa pagbabayad, index ng tunay na yaman, at buwan ng paglipat. Pansinin kung paano kumakalat ang Lotus XPI sa masisinsing lokal na kumpol ng kalakalan bago kumalat sa buong ekonomiya—o tuluyang humihinto kapag nananatiling kalmado ang USD.",
+      "cellMeta": "{belief} · θ={threshold}% · {switched}"
+    },
+    "share": {
+      "intro": "Magkahiwalay na pumipili ang mga sambahayan ng dalawang bagay: kung ano ang ginagastos nila sa kahera at kung saan nila inilalagay ang pangmatagalang ipon. Panoorin ang paghihiwalay ng BTC at Lotus XPI.",
+      "seriesUsd": "USD",
+      "seriesBtc": "BTC",
+      "seriesXpi": "Lotus XPI",
+      "tippingMarker": "Tipping point ng Batas ni Thiers (Buwan {month})",
+      "checkoutTitle": "Bahagi sa Pang-araw-araw na Pagbabayad (%)",
+      "checkoutAriaLabel": "Time series ng porsyento ng bahagi sa pang-araw-araw na pagbabayad para sa USD, BTC, at Lotus XPI",
+      "checkoutCaption": "Bahagi ng 400 mamamayan na gumagamit ng bawat salapi bilang pangunahing daluyan ng pang-araw-araw na pagbabayad.",
+      "savingsTitle": "Bahagi sa Pag-iimpok ng Sambahayan (%)",
+      "savingsAriaLabel": "Time series ng porsyento ng bahagi sa pag-iimpok ng sambahayan para sa USD, BTC, at Lotus XPI",
+      "savingsCaption": "Bahagi ng mga mamamayan na nagtatago ng pangmatagalang ipon sa USD, BTC, o Lotus XPI. Kadalasang inilalagay ng mga determinadong nag-iimpok ang yaman sa BTC kahit ayaw nila itong gastusin sa kahera.",
+      "explainer": "Sa ilalim ng gipit sa fiat, tumatakas ang mga nag-iimpok papunta sa BTC bilang espekulatibong imbakan ng halaga habang iniiwasan ang BTC sa kahera dahil sa pagbabago-bago ng presyo at bayarin sa L1. Kapag umabot sa kritikal na dami ang mga kumpol sa komunidad, nasasakop ng Lotus XPI ang pang-araw-araw na pagbabayad."
+    },
+    "forces": {
+      "intro": "Bawat buwan, tinitimbang ng mga mamamayan ang apat na nagtutunggaliang pwersa bago magpasyang manatili sa sistema ng USD, magbayad gamit ang BTC, o lumipat sa Lotus XPI.",
+      "usdNetworkLabel": "Epekto ng Network ng USD",
+      "usdNetworkDesc": "Nakasanayang ginhawa mula sa mga employer, nagpapaupa, at kapitbahay na nagpepresyo pa rin sa USD.",
+      "inflationPainLabel": "Pasakit ng Implasyon at Kontrol",
+      "inflationPainDesc": "Pagkabawas ng kakayahang bumili kasama ang pag-freeze ng bangko, pagkaantala ng wire transfer, at singil sa kontrol ng kapital.",
+      "btcFrictionLabel": "Hadlang ng BTC sa Pagbabayad",
+      "btcFrictionDesc": "Matinding paggalaw ng presyo at biglaang pagtaas ng bayarin sa base-layer na nakapagpapahina ng loob sa paggastos ng BTC para sa groseri o kape.",
+      "xpiPullLabel": "Zero-Capital na Hila ng XPI",
+      "xpiPullDesc": "Pagmimina gamit ang sobrang kakayahan ng kompyuter, pamimigay ng kapwa, at lumalagong mga lokal na kumpol ng mangangalakal na nagpapababa sa hadlang upang subukan ang XPI.",
+      "chartTitle": "Mga Nagtutunggaliang Pwersa sa Paglipas ng Panahon (0–100)",
+      "chartAriaLabel": "Time series ng apat na nagtutunggaliang pwersang pananalapi mula 0 hanggang 100",
+      "chartCaption": "Kapag nananatiling mas mataas ang Epekto ng Network ng USD kaysa sa Pasakit ng Implasyon kasama ang Hila ng XPI, nananaig ang pagkakakulong sa fiat at hindi bumabaling ang XPI."
+    },
+    "neighbors": {
+      "intro": "Tatlong magkapitbahay ang nakatira sa parehong-parehong ekonomiya sa ilalim ng iyong kasalukuyang mga slider. Ihambing ang kanilang tunay na kakayahang bumili (nagsisimula sa 100) at pang-araw-araw na gamit.",
+      "powerLabel": "Tunay na Kakayahang Bumili",
+      "baselineLabel": "Nagsimula sa {start} noong Buwan 0",
+      "usabilityLabel": "Pang-araw-araw na Gamit",
+      "mayaName": "Maya",
+      "mayaStrategy": "Maagang Gumamit ng XPI",
+      "davidName": "David",
+      "davidStrategy": "Nanatili sa USD",
+      "alexName": "Alex",
+      "alexStrategy": "Nagtatago ng BTC Lamang",
+      "mayaMonthZero": "Nagsisimula sa Buwan 0 gamit ang USD bago ipakilala ng pagmimina at pamimigay sa komunidad ang Lotus XPI.",
+      "mayaTipped": "Lumipat sa XPI noong Buwan {month}. Dahil {merchants}% ng mga lokal na mangangalakal ang tumatanggap ng XPI, naiwasan ni Maya ang pagkabawas ng halaga ng fiat at mga kontrol sa bangko.",
+      "mayaNotTipped": "Maagang sinubukan ang XPI, ngunit nanatili ang XPI sa {share}% bahagi ng pagbabayad—iniwan ng kakaunting pagtanggap ng lokal na mangangalakal si Maya na may hadlang sa likididad.",
+      "davidMonthZero": "Nagsisimula sa Buwan 0 na ang 100% ng sahod at ipon ay nasa USD.",
+      "davidNote": "Nanatili sa sistema ng USD sa kabila ng {inflation}%/taon na implasyon at {controls}% na hadlang ng kontrol sa kapital.",
+      "alexMonthZero": "Nagsisimula sa Buwan 0 na puro BTC lamang ang hawak at ginagastos.",
+      "alexNote": "Nagsangga laban sa implasyon ng fiat sa pamamagitan ng ipon sa BTC, habang sinasalo ang {volatility}% na pagbabago-bago ng presyo at hadlang sa bayarin sa base-layer sa pang-araw-araw na paggastos.",
+      "usabilityHighXpi": "Mataas — {pct}% ng mga lokal na mangangalakal ang direktang tumatanggap ng XPI nang may finality sa loob ng wala pang isang segundo.",
+      "usabilityGrowingXpi": "Lumalago — {pct}% ng mga lokal na mangangalakal ang tumatanggap ng XPI; magagamit sa mga panimulang kumpol, pabago-bago sa iba pang lugar.",
+      "usabilityThinXpi": "Manipis — {pct}% lamang ng mga mangangalakal ang tumatanggap ng XPI; mahirap gastusin sa labas ng maliit na grupo.",
+      "usabilityUsdRestricted": "Limitado — tinatanggap kahit saan, ngunit sinisira ng mga pag-freeze ng wire transfer at singil ng bangko ang pang-araw-araw na paggamit.",
+      "usabilityUsdBroad": "Pangkalahatan — tinatanggap ng halos lahat ng mangangalakal, nagpapaupa, at sistema ng pasahod.",
+      "usabilityBtcFrictionHigh": "Mababa sa kahera — ginagawang masakit ng matataas na paggalaw ng presyo at bayarin sa L1 ang araw-araw na paggastos.",
+      "usabilityBtcFrictionModerate": "Niche sa kahera — maaaring gamitin para sa mas malalaking bilihin, ngunit mahirap pa rin para sa maliliit na pang-araw-araw na bagay.",
+      "takeaway": "Pansinin na hindi awtomatikong nananalo si Maya: sa Kalmadong USD, mas mahina ang maagang paglipat sa XPI dahil nakakasama sa likididad ang kakaunting mangangalakal na tumatanggap nito. Ginagantimpalaan lamang ng Batas ni Thiers ang maagang lumipat kapag ibinaling na ng totoong pasakit ng fiat o masisinsing kumpol sa komunidad ang lokal na ekonomiya."
+    },
+    "equations": {
+      "title": "Mga Ekwasyon ng Modelo at Source Code",
+      "intro": "Ginagaya ng deterministikong agent-based model na ito ang 360 sambahayan at 40 mangangalakal sa 20 lokal na kumpol ng kalakalan. Bawat pagtakbo ay nagsisimula sa 0% XPI, 5% BTC, at 95% USD, at sinusuri nang hiwalay ang pakinabang sa pang-araw-araw na pagbabayad mula sa pakinabang sa pangmatagalang pag-iimpok.",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nX -> Y bilateral trade settles in XPI iff both peers accept XPI (Kiyotaki-Wright)\nGranovetter flip: conformists switch once peerXpiFrac >= theta_i (socialStubbornness)\nP_XPI(t) = 100 * (N_active(t)/1000)^0.42 * (1 + 0.35*bilateral) / (1 + 0.42*log2(demand))\nPrice-watchers follow 6m dP_XPI; fundamentalists weigh work-backed supply & inflation pain",
+      "sourceLabel": "Suriin ang currencyCompetitionAbm.ts sa GitHub"
+    },
+    "after": {
+      "thiersHeading": "Batas ni Thiers vs. Pagkakakulong sa Network Effect",
+      "thiersP1": "Kapag malayang nakakapili ang mga tao kung paano nila isasara ang kalakalan, nagtatagal lamang ang masamang pera hangga't mas matimbang ang nakasanayang network effect kaysa sa pasakit ng paghawak nito. Kilala ang dinamikang iyon bilang Batas ni Thiers: kapag lumampas sa isang lokal na hangganan ang implasyon, kontrol sa kapital, o hadlang sa pagbabangko, iniiwan ng mga mangangalakal at sambahayan ang bumababang fiat para sa mas matatag na pera.",
+      "thiersP2": "Gayundin kahalaga, gumagana nang pabaliktad ang mga network effect kapag nananatiling kalmado ang fiat. Sa ilalim ng preset na Kalmadong USD (2% implasyon, kaunting kontrol, mahinang ugnayan sa komunidad), hindi kailanman nakakaabot ang Lotus XPI sa kritikal na dami. Pinapanatili ng hirap sa pagsisimula at pagkakakulong sa pasahod ang halos lahat sa sistema ng USD. Dapat ipakita ng isang seryosong modelong pananalapi ang parehong panig: hindi nananalo ang matatag na pera sa pamamagitan ng pag-asa lamang.",
+      "thiersP3": "Ang pagtawid sa tipping point ay nangangailangan ng dalawang sangkap na nagtutulungan: totoong hadlang sa nakasanayang salapi at isang zero-capital na daan papasok—gaya ng pagmimina gamit ang sobrang kakayahan ng kompyuter at peer-to-peer na pamimigay—na nagtatanim ng masisinsing lokal na kumpol ng mangangalakal sa halip na magkalat ng mga nag-iisang may hawak sa mapa.",
+      "splitHeading": "Bakit Hinahati ng Bitcoin at Lotus ang Pag-iimpok vs. Pagbabayad",
+      "splitLead": "Bihirang magtagpo ang mga totoong ekonomiya sa iisang kasangkapan para sa bawat tungkulin ng pera. Ipinapakita ng paghihiwalay ng pakinabang sa pagbabayad mula sa pakinabang sa pag-iimpok kung bakit maaaring magkasabay na umiral ang tatlong salapi sa magkakaibang espasyo:",
+      "pillarUsdTitle": "USD: Nakasanayang Sistema at Pagkakakulong sa Utang",
+      "pillarUsdBody": "Lumilikha ang mga buwis, sangla, at pasahod ng mga institusyon ng matinding pangangailangan para sa fiat kahit sa gitna ng mataas na implasyon. Ang mga sambahayang may mabibigat na obligasyon sa fiat ay maaaring makulong sa utang sa sistema ng USD nang matagal pagkatapos umalis ng mga nag-iimpok.",
+      "pillarBtcTitle": "Bitcoin (BTC): Espekulatibong Pag-iimpok",
+      "pillarBtcBody": "Tinatrato ng mga determinadong nag-iimpok ang BTC bilang digital na ginto upang sanggahan ang pagbaba ng halaga ng fiat, ngunit pinapanatiling maliit ng biglaang paggalaw ng presyo at hadlang sa bayarin sa base-layer ang paggamit ng BTC sa pagbabayad—katulad ng pag-iimbak sa estilong Gresham ng isang pabago-bagong reserbang ari-arian.",
+      "pillarXpiTitle": "Lotus (XPI): Pang-araw-araw na Peer-to-Peer na Kalakalan",
+      "pillarXpiBody": "Sa pamamagitan ng mabababang bayarin, Snowstorm finality sa loob ng wala pang isang segundo, at zero-capital na pagpapakilala sa komunidad, nakikipagpaligsahan ang Lotus XPI partikular para sa mga lokal na kumpol ng mangangalakal at pang-araw-araw na pagbabayad kapag sapat na ang mga kapitbahay na parehong nakakakuha at nakakagastos nito.",
+      "limitsHeading": "Mga Matapat na Limitasyon ng Modelo",
+      "limitsBody": "Isa itong pang-edukasyong agent-based model, hindi hula ng presyo. Ang totoong paglipat ng pera ay nakasalalay din sa buwis, batas ng legal tender, cross-border liquidity, at geopolitical shocks na pinasimple sa pitong slider sa itaas.",
+      "ctaHeading": "Magpatuloy sa Pagtuklas ng Ekonomiya ng Lotus",
+      "ctaCreditMoney": "Lab ng Credit-Money",
+      "ctaBitcoin": "Lab ng Ekonomiya ng Bitcoin",
+      "ctaRapture": "Pang-ekonomiyang Rapture",
+      "ctaGetStarted": "Magsimula sa Lotus"
+    },
+    "beliefs": {
+      "fundamentalist": "Fundamentalist",
+      "priceWatcher": "Tagasubaybay ng presyo",
+      "conformist": "Sumusunod sa nakararami"
+    },
+    "mechanics": {
+      "bilateralLabel": "Direktang X → Y na bayad sa XPI",
+      "bilateralHint": "Bahagi ng direktang palitan na binayaran sa XPI (Kiyotaki-Wright).",
+      "participantsLabel": "Aktibong global na XPI network",
+      "participantsHint": "Lumalawak na bilang ng kalahok mula sa 1,000 pioneer.",
+      "priceLabel": "Endogenous na XPI Value Index",
+      "priceHint": "100 sa Buwan 0; tumataas sa totoong demand, pinapahinahon ng elastic PoW."
     }
   }
 }

@@ -16,6 +16,9 @@ describe('bitcoinEconomicsAbm', () => {
     assert.equal(runA.history.length, 121);
     assert.equal(runA.shops.length, 40);
     assert.equal(runA.shops[0]?.name, "Sam's Coffee Shop");
+    assert.equal(runA.lotusShops.length, 40);
+    assert.equal(runA.lotusShops[0]?.name, "Sam's Coffee Shop");
+    assert.equal(runA.lotusShops[0]?.status, 'open');
     assert.equal(runA.consumers.length, 100);
     assert.deepEqual(runA, runB);
   });
@@ -55,6 +58,19 @@ describe('bitcoinEconomicsAbm', () => {
     assert.ok(
       disruptedShopsPct > 50,
       `expected shopsClosedHodlPct + shopsUsdOnlyPct > 50, got ${disruptedShopsPct}`,
+    );
+
+    // Parallel Lotus universe keeps the same 40 shops healthy and Sam open
+    assert.equal(sim.lotusShops.length, 40);
+    assert.equal(sim.lotusShops[0]?.status, 'open');
+    assert.ok(
+      sim.lotusShops[0]!.monthlySales >= 100,
+      `expected Sam's Lotus monthlySales >= 100, got ${sim.lotusShops[0]!.monthlySales}`,
+    );
+    const lotusOpenCount = sim.lotusShops.filter((s) => s.status === 'open').length;
+    assert.ok(
+      lotusOpenCount >= 36,
+      `expected >= 36 of 40 Lotus shops open, got ${lotusOpenCount}`,
     );
   });
 
