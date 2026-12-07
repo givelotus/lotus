@@ -530,7 +530,10 @@
       "free": "Lotus sigue siendo prácticamente gratis: sin banco, sin permiso, sin capital inicial.",
       "act": "Mina temprano. Paga a tus vecinos. Trae a todos los que conozcas.",
       "body": "Sin preminado, sin fondos de capital riesgo, sin intermediarios: cualquier persona en cualquier lugar con un teléfono o portátil puede minar temprano con cómputo sobrante, con un riesgo limitado a un poco de electricidad y un enorme potencial asimétrico cuando la adopción global alcance el punto de inflexión. Las familias, barrios y naciones que adoptan primero el dinero sólido se quedan con el suministro inicial, construyendo un poder adquisitivo real que ningún banco central puede diluir imprimiendo.",
-      "disclaimer": "Estas son simulaciones, no asesoramiento financiero ni garantía de rendimientos."
+      "disclaimer": "Estas son simulaciones, no asesoramiento financiero ni garantía de rendimientos.",
+      "startCta": "Empieza gratis (sin capital) →",
+      "shareCta": "Compartir con un amigo",
+      "shared": "¡Enlace copiado — envíalo!"
     },
     "units": {
       "cents": "{n}¢",
@@ -668,6 +671,10 @@
         "cagan": "50 %/mes (colapso Cagan)"
       },
       "caganValue": "añade ceros cada mes"
+    },
+    "safetyNet": {
+      "title": "Una red de seguridad monetaria global:",
+      "body": "Cuando el dólar estadounidense se debilita, las monedas de reserva ligadas a deuda (euro, yuan, rublo) tambalean con él. Lotus está diseñado como un respaldo independiente, anclado a la energía, que cualquiera puede guardar y gastar sin permiso."
     }
   },
   "wallets": {

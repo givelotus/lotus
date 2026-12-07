@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import { localizeHref, type LocaleCode } from '../../utils/locales'
+
 const props = withDefaults(defineProps<{
   variant?: 'primary' | 'secondary' | 'ghost'
   to?: string
@@ -9,12 +12,18 @@ const props = withDefaults(defineProps<{
   variant: 'primary',
   type: 'button',
 })
+
+const { locale } = useI18n({ useScope: 'global' })
+const resolvedTo = computed(() => {
+  if (!props.to || props.external) return props.to
+  return localizeHref(props.to, locale.value as LocaleCode)
+})
 </script>
 
 <template>
   <NuxtLink
-    v-if="props.to"
-    :to="props.to"
+    v-if="resolvedTo"
+    :to="resolvedTo"
     :external="props.external"
     class="lotus-btn"
     :class="`variant-${props.variant}`"

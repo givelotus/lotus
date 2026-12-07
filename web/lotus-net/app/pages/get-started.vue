@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 import LotusAccordion from '../components/ui/LotusAccordion.vue'
 import LotusButton from '../components/ui/LotusButton.vue'
@@ -85,7 +86,7 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
               <strong>{{ t('getStarted.step2.friendLabel') }}</strong> {{ t('getStarted.step2.friendBody') }}
             </li>
             <li>
-              <strong>{{ t('getStarted.step2.nodeLabel') }}</strong> <NuxtLink to="/downloads/#linux-testnet">{{ t('getStarted.step2.nodeLink') }}</NuxtLink>.
+              <strong>{{ t('getStarted.step2.nodeLabel') }}</strong> <NuxtLink :to="lp('/downloads/#linux-testnet')">{{ t('getStarted.step2.nodeLink') }}</NuxtLink>.
             </li>
           </ul>
           <p v-if="canTryPayment">
@@ -137,7 +138,7 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
         <template #try-with-someone>
           <i18n-t keypath="getStarted.faq.tryWithSomeone.body" tag="p" scope="global">
             <template #gameplanLink>
-              <NuxtLink to="/gameplan/">{{ t('getStarted.faq.tryWithSomeone.gameplanLink') }}</NuxtLink>
+              <NuxtLink :to="lp('/gameplan/')">{{ t('getStarted.faq.tryWithSomeone.gameplanLink') }}</NuxtLink>
             </template>
           </i18n-t>
         </template>
@@ -145,10 +146,10 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
         <template #community-help>
           <i18n-t keypath="getStarted.faq.communityHelp.body" tag="p" scope="global">
             <template #communityLink>
-              <NuxtLink to="/community/">{{ t('getStarted.faq.communityHelp.communityLink') }}</NuxtLink>
+              <NuxtLink :to="lp('/community/')">{{ t('getStarted.faq.communityHelp.communityLink') }}</NuxtLink>
             </template>
             <template #updatesLink>
-              <NuxtLink to="/updates/">{{ t('getStarted.faq.communityHelp.updatesLink') }}</NuxtLink>
+              <NuxtLink :to="lp('/updates/')">{{ t('getStarted.faq.communityHelp.updatesLink') }}</NuxtLink>
             </template>
           </i18n-t>
         </template>

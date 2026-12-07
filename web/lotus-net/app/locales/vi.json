@@ -530,7 +530,10 @@
       "free": "Lotus vẫn gần như miễn phí — không cần ngân hàng, không cần xin phép, không cần vốn.",
       "act": "Đào sớm. Thanh toán với hàng xóm. Kéo mọi người bạn biết cùng tham gia.",
       "body": "Không đào trước, không quỹ VC, không người gác cổng: bất kỳ ai ở bất cứ đâu chỉ với điện thoại hay laptop đều có thể đào sớm bằng năng lực tính toán nhàn rỗi — rủi ro giới hạn ở chút tiền điện, nhưng lợi thế bất đối xứng khổng lồ khi mức độ phổ cập toàn cầu chạm điểm bùng phát. Những gia đình, khu phố và quốc gia đón nhận đồng tiền vững chắc sớm nhất sẽ nắm giữ nguồn cung khởi đầu — xây dựng sức mua thực sự mà không ngân hàng trung ương nào có thể in thêm để làm mất giá.",
-      "disclaimer": "Đây là các mô phỏng, không phải lời khuyên tài chính hay cam kết lợi nhuận."
+      "disclaimer": "Đây là các mô phỏng, không phải lời khuyên tài chính hay cam kết lợi nhuận.",
+      "startCta": "Bắt đầu miễn phí (0 vốn) →",
+      "shareCta": "Chia sẻ với bạn bè",
+      "shared": "Đã sao chép liên kết — gửi ngay!"
     },
     "units": {
       "cents": "{n}¢",
@@ -668,6 +671,10 @@
         "cagan": "50%/tháng (sụp đổ Cagan)"
       },
       "caganValue": "thêm số 0 mỗi tháng"
+    },
+    "safetyNet": {
+      "title": "Mạng lưới an toàn tiền tệ toàn cầu:",
+      "body": "Khi đồng đô la Mỹ suy yếu, các đồng tiền dự trữ gắn với nợ (euro, nhân dân tệ, rúp) cũng chao đảo theo. Lotus được thiết kế như một giải pháp dự phòng độc lập, neo vào năng lượng, mà bất kỳ ai cũng có thể nắm giữ và chi tiêu không cần xin phép."
     }
   },
   "wallets": {

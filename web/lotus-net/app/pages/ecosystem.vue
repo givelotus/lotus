@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from "vue-i18n"
 import LotusButton from '../components/ui/LotusButton.vue'
 import LotusCard from '../components/ui/LotusCard.vue'
@@ -35,7 +36,7 @@ useHead({
           </p>
           <div class="card-links">
             <a href="https://wallet.lotus.net/live.html" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.vase.primaryLink") }}</a>
-            <NuxtLink class="secondary-link" to="/wallets/">{{ t("ecosystemPage.cards.vase.secondaryLink") }}</NuxtLink>
+            <NuxtLink class="secondary-link" :to="lp('/wallets/')">{{ t("ecosystemPage.cards.vase.secondaryLink") }}</NuxtLink>
           </div>
         </LotusCard>
         <LotusCard class="eco-card">
@@ -139,7 +140,7 @@ useHead({
           </p>
           <div class="card-links">
             <a href="https://rapture.im/" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.rapture.primaryLink") }}</a>
-            <NuxtLink class="secondary-link" to="/rapture/">{{ t("ecosystemPage.cards.rapture.secondaryLink") }}</NuxtLink>
+            <NuxtLink class="secondary-link" :to="lp('/rapture/')">{{ t("ecosystemPage.cards.rapture.secondaryLink") }}</NuxtLink>
           </div>
         </LotusCard>
       </div>

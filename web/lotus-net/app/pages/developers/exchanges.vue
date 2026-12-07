@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -53,7 +54,7 @@ const networkPins = computed(() => [
 
 <template>
   <main id="content" tabindex="-1" class="article">
-    <p><NuxtLink to="/developers/">&larr; {{ t('exchangesPage.backToDevelopers') }}</NuxtLink></p>
+    <p><NuxtLink :to="lp('/developers/')">&larr; {{ t('exchangesPage.backToDevelopers') }}</NuxtLink></p>
     <h1>{{ t('exchangesPage.heading') }}</h1>
     <p class="lead">
       {{ t('exchangesPage.leadBefore') }} <code>lotusd</code> {{ t('exchangesPage.leadAfter') }}
@@ -114,8 +115,8 @@ const networkPins = computed(() => [
     <section class="callout">
       <h3>{{ t('exchangesPage.callout.heading') }}</h3>
       <p>
-        <NuxtLink to="/downloads/#linux-testnet">{{ t('exchangesPage.callout.downloadLink') }}</NuxtLink>{{ t('exchangesPage.callout.then') }}
-        <NuxtLink to="/developers/#testnet-api">{{ t('exchangesPage.callout.rpcLink') }}</NuxtLink>{{ t('exchangesPage.callout.after') }}
+        <NuxtLink :to="lp('/downloads/#linux-testnet')">{{ t('exchangesPage.callout.downloadLink') }}</NuxtLink>{{ t('exchangesPage.callout.then') }}
+        <NuxtLink :to="lp('/developers/#testnet-api')">{{ t('exchangesPage.callout.rpcLink') }}</NuxtLink>{{ t('exchangesPage.callout.after') }}
       </p>
       <p class="callout-links">
         <a href="/developers/specs/addresses/#test-vectors">{{ t('exchangesPage.callout.addressVectors') }}</a> ·
@@ -126,7 +127,7 @@ const networkPins = computed(() => [
 
     <h2 id="readiness">{{ t('exchangesPage.readiness.heading') }}</h2>
     <ul>
-      <li>{{ t('exchangesPage.readiness.item1Before') }} <NuxtLink to="/legacy/">{{ t('exchangesPage.readiness.item1Link') }}</NuxtLink> {{ t('exchangesPage.readiness.item1After') }}</li>
+      <li>{{ t('exchangesPage.readiness.item1Before') }} <NuxtLink :to="lp('/legacy/')">{{ t('exchangesPage.readiness.item1Link') }}</NuxtLink> {{ t('exchangesPage.readiness.item1After') }}</li>
       <li>{{ t('exchangesPage.readiness.item2') }}</li>
       <li>{{ t('exchangesPage.readiness.item3') }}</li>
       <li>{{ t('exchangesPage.readiness.item4') }}</li>

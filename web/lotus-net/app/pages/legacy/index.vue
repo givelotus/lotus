@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -15,8 +16,8 @@ useHead({
 <template>
   <main id="content" tabindex="-1" class="article">
     <aside class="archive-banner" role="note" :aria-label="t('legacyPage.banner.aria')">
-      <strong>{{ t('legacyPage.banner.strong') }}</strong> {{ t('legacyPage.banner.text') }} <NuxtLink to="/developers/">/developers/</NuxtLink> {{ t('legacyPage.banner.or') }}
-      <NuxtLink to="/downloads/">/downloads/</NuxtLink>.
+      <strong>{{ t('legacyPage.banner.strong') }}</strong> {{ t('legacyPage.banner.text') }} <NuxtLink :to="lp('/developers/')">/developers/</NuxtLink> {{ t('legacyPage.banner.or') }}
+      <NuxtLink :to="lp('/downloads/')">/downloads/</NuxtLink>.
     </aside>
 
     <h1>{{ t('legacyPage.heading') }}</h1>
@@ -71,7 +72,7 @@ useHead({
         >{{ t('legacyPage.specs.browseAll', { rev: '00505898' }) }}</a
       >
     </p>
-    <p><NuxtLink to="/legacy/sdk/">{{ t('legacyPage.specs.sdkLink') }} &rarr;</NuxtLink></p>
+    <p><NuxtLink :to="lp('/legacy/sdk/')">{{ t('legacyPage.specs.sdkLink') }} &rarr;</NuxtLink></p>
 
     <section class="market-note" aria-labelledby="legacy-market-status">
       <h2 id="legacy-market-status">{{ t('legacyPage.marketNote.heading') }}</h2>

@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -82,18 +83,18 @@ useHead({
         {{ t('learnPage.step4.body') }}
       </p>
       <div class="hero-actions">
-        <NuxtLink class="btn-primary" to="/learn/payment/">{{ t('learnPage.step4.inspectCta') }}</NuxtLink>
-        <NuxtLink class="btn-secondary" to="/get-started/">{{ t('learnPage.step4.vaseCta') }}</NuxtLink>
+        <NuxtLink class="btn-primary" :to="lp('/learn/payment/')">{{ t('learnPage.step4.inspectCta') }}</NuxtLink>
+        <NuxtLink class="btn-secondary" :to="lp('/get-started/')">{{ t('learnPage.step4.vaseCta') }}</NuxtLink>
       </div>
     </section>
 
     <section aria-labelledby="keep-reading" class="further-reading">
       <h2 id="keep-reading">{{ t('learnPage.furtherReading.heading') }}</h2>
       <ul>
-        <li><NuxtLink to="/why-lotus/">{{ t('learnPage.furtherReading.whyLotus') }}</NuxtLink></li>
+        <li><NuxtLink :to="lp('/why-lotus/')">{{ t('learnPage.furtherReading.whyLotus') }}</NuxtLink></li>
         <li><NuxtLink to="/writing/bitcoins-real-breakthrough/">{{ t('learnPage.furtherReading.essay') }}</NuxtLink></li>
-        <li><NuxtLink to="/research/">{{ t('learnPage.furtherReading.research') }}</NuxtLink></li>
-        <li><NuxtLink to="/developers/">{{ t('learnPage.furtherReading.developers') }}</NuxtLink></li>
+        <li><NuxtLink :to="lp('/research/')">{{ t('learnPage.furtherReading.research') }}</NuxtLink></li>
+        <li><NuxtLink :to="lp('/developers/')">{{ t('learnPage.furtherReading.developers') }}</NuxtLink></li>
       </ul>
     </section>
   </main>

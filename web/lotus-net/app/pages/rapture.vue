@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from "vue-i18n"
 
 const { t } = useI18n({ useScope: "global" })
@@ -23,7 +24,7 @@ useHead({
 
     <div class="hero-actions">
       <a class="btn-primary" href="https://rapture.im/">{{ t("rapturePage.heroVisit") }}</a>
-      <NuxtLink class="btn-secondary" to="/learn/payment/">{{ t("rapturePage.heroPayment") }}</NuxtLink>
+      <NuxtLink class="btn-secondary" :to="lp('/learn/payment/')">{{ t("rapturePage.heroPayment") }}</NuxtLink>
     </div>
 
     <figure class="message-preview" :aria-label="t('rapturePage.preview.ariaLabel')">
@@ -87,10 +88,10 @@ useHead({
           {{ t("rapturePage.history.p2") }}
         </p>
         <ul class="history-links">
-          <li><NuxtLink to="/history/#stamp">{{ t("rapturePage.history.linkStamp") }}</NuxtLink></li>
+          <li><NuxtLink :to="lp('/history/#stamp')">{{ t("rapturePage.history.linkStamp") }}</NuxtLink></li>
           <li><NuxtLink to="/writing/taking-back-our-identities/">{{ t("rapturePage.history.linkIdentities") }}</NuxtLink></li>
-          <li><NuxtLink to="/research/#applications">{{ t("rapturePage.history.linkResearch") }}</NuxtLink></li>
-          <li><NuxtLink to="/developers/">{{ t("rapturePage.history.linkDevelopers") }}</NuxtLink></li>
+          <li><NuxtLink :to="lp('/research/#applications')">{{ t("rapturePage.history.linkResearch") }}</NuxtLink></li>
+          <li><NuxtLink :to="lp('/developers/')">{{ t("rapturePage.history.linkDevelopers") }}</NuxtLink></li>
         </ul>
       </div>
     </details>
@@ -101,7 +102,7 @@ useHead({
         {{ t("rapturePage.cta.body") }}
       </p>
       <div class="hero-actions">
-        <NuxtLink class="btn-primary" to="/learn/payment/">{{ t("rapturePage.cta.followPayment") }}</NuxtLink>
+        <NuxtLink class="btn-primary" :to="lp('/learn/payment/')">{{ t("rapturePage.cta.followPayment") }}</NuxtLink>
         <a class="btn-secondary" href="https://rapture.im/">{{ t("rapturePage.cta.openRapture") }}</a>
       </div>
     </section>

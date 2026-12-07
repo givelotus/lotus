@@ -530,7 +530,10 @@
       "free": "Halos libre pa rin ang Lotus—walang bangko, walang pahintulot, walang kapital na kailangan.",
       "act": "Mag-mine nang maaga. Magbayaran sa kapitbahayan. Isama ang lahat ng kakilala mo.",
       "body": "Walang pre-mine, walang VC, walang tagapagbantay: kahit sino saanman na may telepono o laptop ay makakapag-mine nang maaga gamit ang sobrang compute—limitado lang ang panganib sa kaunting kuryente, pero may napakalaking asymmetric na potensyal kapag umabot sa tipping point ang pandaigdigang paggamit. Ang mga pamilya, komunidad, at bansang unang gumamit ng matatag na salapi ang makakakuha ng paunang supply—bumubuo ng tunay na kapangyarihang bumili na hindi kayang pahinain ng alinmang bangko sentral.",
-      "disclaimer": "Mga simulasyon ito, hindi payong pinansyal o garantiya ng kita."
+      "disclaimer": "Mga simulasyon ito, hindi payong pinansyal o garantiya ng kita.",
+      "startCta": "Magsimula nang libre (walang puhunan) →",
+      "shareCta": "Ibahagi sa kaibigan",
+      "shared": "Nakopya ang link — ipadala na!"
     },
     "units": {
       "cents": "{n}¢",
@@ -668,6 +671,10 @@
         "cagan": "50%/buwan (pagbagsak na Cagan)"
       },
       "caganValue": "nagdadagdag ng sero buwan-buwan"
+    },
+    "safetyNet": {
+      "title": "Pandaigdigang monetary safety net:",
+      "body": "Kapag humihina ang dolyar ng US, sumasabay sa pag-uga ang mga reserve currency na nakatali sa utang (euro, yuan, ruble). Dinisenyo ang Lotus bilang malayang backup na naka-angkla sa enerhiya na maaaring hawakan at gastusin ng kahit sino nang walang pahintulot."
     }
   },
   "wallets": {

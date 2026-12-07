@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -57,8 +58,8 @@ useHead({
       </p>
       <div class="hero-actions">
         <a class="btn-primary" :href="walletUrl" target="_blank" rel="noopener noreferrer">{{ t('wallets.vase.ctaOpen') }}</a>
-        <NuxtLink class="btn-secondary" to="/get-started/#get-xpi">{{ t('wallets.vase.ctaGetXpi') }}</NuxtLink>
-        <NuxtLink class="text-link" to="/learn/payment/">{{ t('wallets.vase.ctaRecorded') }}</NuxtLink>
+        <NuxtLink class="btn-secondary" :to="lp('/get-started/#get-xpi')">{{ t('wallets.vase.ctaGetXpi') }}</NuxtLink>
+        <NuxtLink class="text-link" :to="lp('/learn/payment/')">{{ t('wallets.vase.ctaRecorded') }}</NuxtLink>
       </div>
       <div class="pwa-tip">
         <p class="pwa-tip-title">{{ t('wallets.vase.pwaTitle') }}</p>
@@ -92,7 +93,7 @@ useHead({
         <h2>{{ t('wallets.rapture.heading') }}</h2>
         <p>{{ t('wallets.rapture.body') }}</p>
         <p class="card-links">
-          <NuxtLink to="/rapture/">{{ t('wallets.rapture.explore') }}</NuxtLink> ·
+          <NuxtLink :to="lp('/rapture/')">{{ t('wallets.rapture.explore') }}</NuxtLink> ·
           <a href="https://rapture.im/" target="_blank" rel="noopener noreferrer">{{ t('wallets.rapture.visit') }}</a>
         </p>
       </article>

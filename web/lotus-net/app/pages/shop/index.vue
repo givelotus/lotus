@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from "vue-i18n"
 import { merch } from '~/data/merch.js'
 
@@ -52,9 +53,9 @@ useSeoMeta({
         {{ t("shopPage.notify.body") }}
       </p>
       <div class="shop-actions">
-        <NuxtLink class="btn-primary" to="/updates/">{{ t("shopPage.notify.followUpdates") }}</NuxtLink>
-        <NuxtLink class="btn-secondary" to="/community/">{{ t("shopPage.notify.joinCommunity") }}</NuxtLink>
-        <NuxtLink class="text-link" to="/community/stickers/">{{ t("shopPage.notify.printStickers") }}</NuxtLink>
+        <NuxtLink class="btn-primary" :to="lp('/updates/')">{{ t("shopPage.notify.followUpdates") }}</NuxtLink>
+        <NuxtLink class="btn-secondary" :to="lp('/community/')">{{ t("shopPage.notify.joinCommunity") }}</NuxtLink>
+        <NuxtLink class="text-link" :to="lp('/community/stickers/')">{{ t("shopPage.notify.printStickers") }}</NuxtLink>
       </div>
     </section>
   </main>
