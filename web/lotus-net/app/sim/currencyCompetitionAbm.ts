@@ -1213,20 +1213,23 @@ export function runCurrencyCompSim(
       // harder assets (XPI / BTC) in savings, reducing USD savings utility when inflation bites.
       const greshamSavingsShift = fixedRateEnforcement * (0.4 + 0.6 * inf);
       const uSaveUsd =
-        0.48 +
+        0.55 +
         (0.38 + 0.5 * stick) * effUsd +
-        0.55 * a.usdInstitutionalLock -
-        2.1 * inf -
-        0.62 * ctrl -
-        0.28 * fixedRateEnforcement * inf;
+        0.65 * a.usdInstitutionalLock +
+        1.45 * a.debtRatio +
+        (a.primaryCurrency === 'usd_debt' ? 1.15 : 0) -
+        1.75 * inf -
+        0.55 * ctrl -
+        0.25 * fixedRateEnforcement * inf;
 
       const uSaveBtc =
-        0.22 +
-        1.15 * inf +
-        0.42 * ctrl +
+        0.15 +
+        1.05 * inf +
+        0.38 * ctrl +
         0.32 * greshamSavingsShift +
-        1.35 * a.btcConviction -
-        0.52 * btcVol * (1.15 - 0.65 * a.riskTolerance);
+        1.25 * a.btcConviction -
+        1.35 * btcVol * (1.25 - 0.85 * a.riskTolerance) -
+        0.55 * (1 - a.techOpenness);
 
       let uSaveXpi = -20;
       const xpiSaveAvailable = lotusActive && (a.xpiExposed || gXpi >= 0.08);

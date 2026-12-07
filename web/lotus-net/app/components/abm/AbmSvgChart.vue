@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 
 export interface AbmChartSeries {
   id: string;
@@ -180,20 +180,56 @@ function buildDrawing(width: number, height: number, narrow: boolean) {
   };
 }
 
+const hoverIndex = ref<number | null>(null);
+
+function onPointerMove(
+  ev: PointerEvent,
+  d: { width: number; left: number; right: number },
+) {
+  const el = ev.currentTarget as SVGSVGElement | null;
+  if (!el) return;
+  const count = maxPoints.value;
+  if (count <= 0) return;
+  const rect = el.getBoundingClientRect();
+  if (rect.width <= 0) return;
+  const svgX = ((ev.clientX - rect.left) / rect.width) * d.width;
+  const plotW = Math.max(1, d.right - d.left);
+  const frac = Math.min(1, Math.max(0, (svgX - d.left) / plotW));
+  hoverIndex.value = count <= 1 ? 0 : Math.round(frac * (count - 1));
+}
+
+function onPointerLeave() {
+  hoverIndex.value = null;
+}
+
 const drawings = computed(() => [
   { name: "wide", ...buildDrawing(640, 290, false) },
   { name: "narrow", ...buildDrawing(360, 235, true) },
 ]);
 
+const hoveredXLabel = computed(() => {
+  const idx = hoverIndex.value;
+  if (idx === null) return null;
+  return props.xLabels[idx] ?? `M${idx}`;
+});
+
 const legendItems = computed(() => {
   const span = bounds.value.max - bounds.value.min;
+  const idx = hoverIndex.value;
   return props.series.map((item) => {
-    let latest: number | null = null;
-    for (let i = item.values.length - 1; i >= 0; i--) {
-      const v = item.values[i];
-      if (typeof v === "number" && Number.isFinite(v)) {
-        latest = v;
-        break;
+    let val: number | null = null;
+    if (idx !== null) {
+      const hv = item.values[idx];
+      if (typeof hv === "number" && Number.isFinite(hv)) {
+        val = hv;
+      }
+    } else {
+      for (let i = item.values.length - 1; i >= 0; i--) {
+        const v = item.values[i];
+        if (typeof v === "number" && Number.isFinite(v)) {
+          val = v;
+          break;
+        }
       }
     }
     return {
@@ -201,15 +237,54 @@ const legendItems = computed(() => {
       label: item.label,
       color: item.color,
       dashed: Boolean(item.dashed),
-      latest: latest !== null ? `${formatNumber(latest, span)}${props.ySuffix}` : "—",
+      latest: val !== null ? `${formatNumber(val, span)}${props.ySuffix}` : "—",
     };
   });
 });
+
+function hoverPointFor(
+  d: ReturnType<typeof buildDrawing>,
+  seriesIdx: number,
+): { x: number; y: number; color: string } | null {
+  const idx = hoverIndex.value;
+  if (idx === null) return null;
+  const item = props.series[seriesIdx];
+  if (!item) return null;
+  const v = item.values[idx];
+  if (typeof v !== "number" || !Number.isFinite(v)) return null;
+  const count = maxPoints.value;
+  const xDenom = Math.max(1, count - 1);
+  const plotWidth = d.right - d.left;
+  const plotHeight = d.bottom - d.top;
+  const { min: yLow, max: yHigh } = bounds.value;
+  const ySpan = yHigh - yLow || 1;
+  const x =
+    count <= 1
+      ? round1(d.left + plotWidth / 2)
+      : round1(d.left + (idx / xDenom) * plotWidth);
+  const clamped = Math.min(Math.max(v, yLow), yHigh);
+  const y = round1(d.top + plotHeight - ((clamped - yLow) / ySpan) * plotHeight);
+  return { x, y, color: item.color };
+}
+
+function hoverXFor(d: ReturnType<typeof buildDrawing>): number | null {
+  const idx = hoverIndex.value;
+  if (idx === null) return null;
+  const count = maxPoints.value;
+  const xDenom = Math.max(1, count - 1);
+  const plotWidth = d.right - d.left;
+  return count <= 1
+    ? round1(d.left + plotWidth / 2)
+    : round1(d.left + (idx / xDenom) * plotWidth);
+}
 </script>
 
 <template>
   <figure class="abm-chart">
     <div v-if="legendItems.length > 0" class="abm-chart__legend" role="list">
+      <span v-if="hoveredXLabel" class="abm-chart__hover-pill">
+        {{ hoveredXLabel }}
+      </span>
       <div
         v-for="item in legendItems"
         :key="item.id"
@@ -236,6 +311,8 @@ const legendItems = computed(() => {
         role="img"
         :aria-label="ariaLabel"
         focusable="false"
+        @pointermove="onPointerMove($event, d)"
+        @pointerleave="onPointerLeave"
       >
         <g class="abm-chart__grid">
           <line
@@ -292,6 +369,26 @@ const legendItems = computed(() => {
           r="4"
           :fill="line.color"
         />
+
+        <g v-if="hoverXFor(d) !== null" class="abm-chart__crosshair" aria-hidden="true">
+          <line
+            class="abm-chart__cursor-line"
+            :x1="hoverXFor(d)!"
+            :x2="hoverXFor(d)!"
+            :y1="d.top"
+            :y2="d.bottom"
+          />
+          <template v-for="(line, sIdx) in d.lines" :key="`hp-${line.id}`">
+            <circle
+              v-if="hoverPointFor(d, sIdx)"
+              class="abm-chart__hover-dot"
+              :cx="hoverPointFor(d, sIdx)!.x"
+              :cy="hoverPointFor(d, sIdx)!.y"
+              r="5"
+              :fill="hoverPointFor(d, sIdx)!.color"
+            />
+          </template>
+        </g>
 
         <line
           class="abm-chart__axis"
@@ -350,8 +447,35 @@ const legendItems = computed(() => {
 .abm-chart__legend {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--lotus-space-2, 0.5rem) var(--lotus-space-4, 1rem);
   min-width: 0;
+}
+
+.abm-chart__hover-pill {
+  font-family: var(--lotus-font-mono, ui-monospace, monospace);
+  font-size: var(--lotus-text-xs, 0.75rem);
+  font-weight: 700;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--lotus-accent-bg, #f7eefa);
+  color: var(--lotus-accent-text, #6b0080);
+  border: 1px solid var(--lotus-accent-border, #d9b3e3);
+  font-variant-numeric: tabular-nums;
+}
+
+.abm-chart__cursor-line {
+  stroke: var(--lotus-accent, #6b0080);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.abm-chart__hover-dot {
+  stroke: #ffffff;
+  stroke-width: 2;
+  pointer-events: none;
 }
 
 .abm-chart__legend-item {
