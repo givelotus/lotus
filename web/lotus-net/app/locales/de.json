@@ -519,66 +519,38 @@
     "sub": "Ein Kreis von Menschen, die einander in Lotus bezahlen, wächst erst langsam, dann schlagartig.",
     "open": "Im Vollbild ansehen",
     "highlight": {
-      "free": "Jedes Geldnetzwerk beginnt bei null –",
-      "act": "und kippt auf einmal, sobald genug Nachbarn es annehmen.",
-      "body": "Bei Lotus gibt es weder ein Venture-Premine noch eine Zentralbank: Die ersten Gemeinschaften, die echte Handelskreise aufbauen, verteilen das Angebot vor dem Kipppunkt.",
-      "disclaimer": "Eine Simulation unter genannten Annahmen, keine Prognose. Keine Finanzberatung."
+      "free": "Lotus ist noch so gut wie kostenlos.",
+      "act": "Hol dir früh etwas. Bring alle mit, die du kannst.",
+      "body": "Nach den Daten, die wir haben, erhalten diejenigen, die vor dem Kipppunkt dazukommen, den Großteil des Angebots, und jeder Mensch, den du dazuholst, rückt diesen Punkt näher.",
+      "disclaimer": "Dies sind Simulationen. Dies ist keine Finanzberatung."
     },
     "units": {
       "cents": "{n} ¢",
       "under": "< {value}",
-      "about": "≈ {value}"
+      "about": "≈ {value}",
+      "avu": "{n} AVU"
     },
     "stats": {
       "reserve": "XPI für frühe Teilnehmer. Die Hälfte wird in den ersten elf Jahren ausgezahlt.",
       "window": "der Zeitraum, in dem der Kipppunkt in den Simulationen am häufigsten eintritt.",
-      "before": "so viel ist ein XPI wert, wenn die erste Million Menschen dabei ist.",
-      "after": "der simulierte Preis vierzig Jahre nach dem Start, unter den genannten Annahmen."
+      "before": "was ein XPI vor der ersten Million Nutzer wert ist (< {usd} in 2026-USD).",
+      "after": "wo sich der reale Wert einpendelt (≈ {usd} in 2026-USD; nominaler USD steigt mit der Inflation)."
     },
     "adoption": {
       "title": "Erst langsam, dann schlagartig",
       "early": "Früh (kippt {year})",
       "typical": "Typisch (kippt {year})",
       "late": "Spät (kippt {year})",
-      "ceiling": "Menschen, die Lotus nutzen könnten",
-      "note": "Menschen, die du bezahlen kannst oder die dich bezahlen können. Punkt: der Kipppunkt. Gestrichelt: die Menschen, die Lotus nutzen könnten; angenommen wird ein Wachstum von {growth} pro Jahr ab {start} zum Start.",
-      "alt": "Liniendiagramm der Menschen, die Lotus nutzen, in drei simulierten Szenarien. Jede Linie bleibt jahrelang nahe null, steigt binnen weniger Jahre steil an und wächst dann mit der Zahl der Menschen, die Lotus nutzen könnten, auf etwa {users} Menschen. Der Kipppunkt liegt in {early}, {typical} oder {late}."
+      "note": "Menschen, die du bezahlen kannst oder die dich bezahlen können. Punkt: der Kipppunkt.",
+      "alt": "Liniendiagramm der Menschen, die Lotus nutzen, in drei simulierten Szenarien. Jede Linie bleibt jahrelang nahe null und steigt dann binnen weniger Jahre auf etwa {users} Menschen. Der Kipppunkt fällt auf {early}, {typical} oder {late}."
     },
     "price": {
-      "title": "Was ein XPI unterwegs wert ist",
+      "title": "Realer Wert eines XPI entlang des Weges",
       "early": "Früh",
       "typical": "Typisch",
       "late": "Spät",
-      "noBurn": "Ohne Ausgaben für Aufmerksamkeit",
-      "note": "US-Cent pro XPI. Jede Stufe ist das Zehnfache der vorigen. Gestrichelt: dieselben Pfade ohne Ausgaben für Aufmerksamkeit.",
-      "alt": "Liniendiagramm des simulierten Preises eines XPI in US-Cent, auf einer Skala, bei der jede Stufe das Zehnfache der vorigen ist. Er beginnt weit unter {start}, erreicht am typischen Kipppunkt etwa {tip}, gipfelt im Anstieg nahe {peak} und liegt vierzig Jahre nach dem Start nahe {settle}. Gestrichelte Linien zeigen dieselben Pfade ohne Ausgaben für Aufmerksamkeit; sie enden tiefer."
-    },
-    "balance": {
-      "title": "Warum der Preis ein Niveau findet",
-      "lead": "Auf Lotus kauft man Aufmerksamkeit, indem man XPI verbrennt, und das Budget dafür wird in Dollar geplant. Das zieht den Preis zu einem Niveau hin.",
-      "high": {
-        "title": "Wenn der Preis hoch ist",
-        "body": "Dieselben Dollar verbrennen weniger Coins, als die Miner ausgeben. Die Menge wächst und der Preis gibt langsam nach."
-      },
-      "low": {
-        "title": "Wenn der Preis niedrig ist",
-        "body": "Dieselben Dollar verbrennen mehr Coins, als die Miner ausgeben. Die Menge schrumpft und der Preis zieht langsam an."
-      },
-      "level": {
-        "title": "Wo er sich einpendelt",
-        "body": "Die in einem Jahr verbrannten Dollar entsprechen den ausgegebenen Dollar. Halter werden nicht verwässert, und der Preis steigt danach nur so schnell, wie die Ausgaben für Aufmerksamkeit wachsen."
-      },
-      "assumption": "Hinter diesen Pfaden stehen drei Annahmen. An seinem Kipppunkt gibt in jedem simulierten Pfad jede Person so viel für Aufmerksamkeit aus, dass so viele Coins verbrannt werden, wie die Dauerbelohnung ausgibt (der Anschub wird dann noch zusätzlich ausgezahlt): im Median {usd} pro Jahr, von etwa {late} auf den späten Pfaden bis {early} auf den frühen. Diese Ausgaben wachsen ab dem Start um {growth} pro Jahr über der Inflation. Und die {start} Menschen, die Lotus zum Start nutzen könnten, werden jedes Jahr um {ceilingGrowth} mehr.",
-      "size": "Pro Person und Jahr liegen diese Ausgaben im Median bei {y20} zwanzig Jahre nach dem Start, {y40} nach vierzig und {y60} nach sechzig. Nach vierzig Jahren verbrennen sie jedes Jahr etwa {share} des Marktwerts aller XPI.",
-      "after": {
-        "title": "Nach dem Kipppunkt",
-        "with": "Mit Ausgaben für Aufmerksamkeit",
-        "without": "Ohne Ausgaben für Aufmerksamkeit",
-        "note": "US-Cent pro XPI in den {years} Jahren nach dem Kipppunkt jedes Pfads: der Median aller simulierten Pfade, die kippen; die mittlere Hälfte ist schattiert. Die Zahl am Ende jeder Linie ist ihr letzter Wert.",
-        "alt": "Liniendiagramm des Medians des simulierten Preises in den {years} Jahren nach dem Kipppunkt. Mit Ausgaben für Aufmerksamkeit gipfelt er im Anstieg nahe {peak}, liegt dreizehn Jahre später nahe {mid} und endet nahe {end}. Ohne Ausgaben für Aufmerksamkeit endet er nahe {none}."
-      },
-      "result": "Unter diesen Annahmen steigt der simulierte Preis im Median um {first} pro Jahr vom dritten bis zum dreizehnten Jahr nach dem Kipppunkt und um {second} pro Jahr in den zehn Jahren danach. Ohne Ausgaben für Aufmerksamkeit fällt er um {noneFirst} und {noneSecond} pro Jahr. Der Anstieg schießt trotzdem über: Dreizehn Jahre nach dem Kipppunkt liegt der Preis der typischen Gruppe {pullback} unter seinem Gipfel, und {share} der Pfade fallen über dieses erste Jahrzehnt.",
-      "caveat": "Eine Simulation unter einer genannten Annahme, keine Prognose."
+      "note": "Gemessen in AVU (1 AVU = 1 kWh ≈ {rate} in 2026-USD). Enthält Gebühren-Burns plus konservative 0–0,5 %/Jahr freiwillige Burns und pendelt sich nahe {avu} ein ({usd} in 2026-USD); bei 1–2 %/Jahr freiwilligen Burns nähert sich die Nettoinflation null oder wird deflationär. Jeder Schritt nach oben ist zehnmal so groß.",
+      "alt": "Liniendiagramm des simulierten realen Werts eines XPI in AVU auf einer zehnfach gestuften Skala. Es beginnt weit unter {start}, erreicht am typischen Kipppunkt etwa {tip}, steigt bis nahe {peak} und pendelt sich nahe {settle} ein."
     },
     "issuance": {
       "title": "Wer bezahlt wird, und wann",
@@ -589,12 +561,12 @@
       "alt": "Flächendiagramm der pro Block ausgezahlten XPI. Der Anschub beginnt bei etwa {first} XPI pro Block und halbiert sich ungefähr alle elf Jahre. Die Dauerbelohnung bleibt bei {tail} XPI pro Block."
     },
     "leap": {
-      "title": "ASIC-robust: Schnellere Chips verwässern Halter nicht",
-      "moving": "Lotus",
-      "fixed": "Belohnung an die Hardware vom Start gebunden",
+      "title": "Ein Chip-Durchbruch kann Halter nicht verwässern",
+      "moving": "Gleitende Referenz (angenommen)",
+      "fixed": "Feste Referenz (ersetzt)",
       "event": "Chips werden 100× effizienter",
-      "note": "Bessere Mining-Chips leisten mehr Arbeit zu gleichen Kosten. Lotus vergleicht das Mining mit seinem eigenen jüngsten Durchschnitt, daher schaltet eine neue Chip-Generation keine zusätzlichen Coins frei. Die Linien zeigen den Preis nach einem 100×-Chipsprung als Anteil des Preises ohne ihn.",
-      "alt": "Liniendiagramm des simulierten Preises, nachdem Chips 100-mal effizienter geworden sind, als Anteil des Preises ohne diesen Sprung. Mit Lotus bleibt er nahe {moving}. Mit einer an die Start-Hardware gebundenen Belohnung fällt er auf etwa {fixed}."
+      "note": "Preis nach einem 100×-Chip-Sprung, als Anteil am Preis ohne ihn.",
+      "alt": "Liniendiagramm des simulierten Preises, nachdem Chips 100-mal effizienter geworden sind, als Anteil am Preis ohne diesen Sprung. Mit der gleitenden Referenz bleibt er nahe {moving}. Mit der festen Referenz fällt er auf etwa {fixed}."
     },
     "loop": {
       "label": "Der Kreislauf, der sich selbst antreibt",
@@ -633,18 +605,18 @@
         "name": "Funke",
         "when": "{from} bis {to}",
         "point1": "Eine Million Menschen, dann zehn, dann hundert",
-        "point2": "Preis übersteigt {first}, dann {second}"
+        "point2": "Realer Wert überschreitet {first} ({firstUsd}), dann {second} ({secondUsd}) in 2026-USD"
       },
       "rapture": {
         "name": "Abheben",
         "when": "um {year}",
         "point1": "{users} Menschen am Kipppunkt",
-        "point2": "Preis {price} und steigend; Gipfel nahe {peak} etwa {years} Jahre später"
+        "point2": "Wert {price} und steigend; Hoch nahe {peak} etwa {years} Jahre später"
       },
       "settle": {
         "name": "Einpendeln",
         "when": "Die Jahrzehnte danach",
-        "point1": "Preis nahe {price} nach vierzig Jahren, {later} nach sechzig",
+        "point1": "Realer Wert hält sich nahe {price} ({usd} in 2026-USD)",
         "point2": "Der Anschub ist ausgelaufen; die Dauerbelohnung bezahlt die Sicherheit"
       }
     },
@@ -659,6 +631,33 @@
       "enterFullscreen": "Vollbild starten",
       "exitFullscreen": "Vollbild beenden",
       "paper": "Lies das Paper hinter diesen Diagrammen"
+    },
+    "inflation": {
+      "title": "Nominaler USD-Preis bei Dollar-Inflation & Hyperinflation",
+      "real": "0 %/Jahr (2026-USD = AVU)",
+      "moderate": "3 %/Jahr (historischer USD)",
+      "high": "8 %/Jahr (hohe Inflation)",
+      "hyper": "50 %/Jahr (Hyperinflation)",
+      "note": "Typischer Pfad in nominalen US-Dollar. Der reale Wert bleibt nahe {avu} verankert, während Fiat-Inflation den Dollarpreis hochtreibt – und Hyperinflation ihn aus dem Diagramm schießt.",
+      "alt": "Liniendiagramm des typischen XPI-Preises in nominalen US-Dollar unter vier Dollar-Inflationspfaden. Im Jahr 40 liegt er bei etwa {real} bei 0 %, {moderate} bei 3 %, {high} bei 8 % und {hyper} bei 50 % pro Jahr, während die reale Kaufkraft nahe {avu} bleibt."
+    },
+    "avu": {
+      "title": "Was ist ein AVU?",
+      "eq": "1 AVU = 1 kWh Strom.",
+      "def": "Eine Arbitrary Value Unit (≈ {rate} in 2026-USD) ist die fundamentale Werteinheit in der Wirtschaft, die allen anderen Produkten zugrunde liegt, und misst Geld an physischer Energie statt an einer inflationären Fiat-Währung.",
+      "why": "Zentralbanken können Dollar drucken, aber keine Kilowattstunden. Die adaptive PoW-Politik von Lotus verankert die reale Kaufkraft in AVU – selbst bei starker Inflation oder Hyperinflation behält XPI seinen Energiewert, während der nominale USD-Preis steigt.",
+      "tableCaption": "Eingependelter Preis pro XPI im Jahr 40 (2067)",
+      "colScenario": "USD-Inflation",
+      "colAvu": "Real (AVU)",
+      "colUsd": "Nominal-USD",
+      "rows": {
+        "real": "0 %/Jahr (2026-USD)",
+        "moderate": "3 %/Jahr (historisch)",
+        "high": "8 %/Jahr (hoch)",
+        "hyper": "50 %/Jahr (Hyperinflation)",
+        "cagan": "50 %/Monat (Cagan-Kollaps)"
+      },
+      "caganValue": "monatlich neue Nullen"
     }
   },
   "wallets": {

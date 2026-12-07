@@ -519,66 +519,38 @@
     "sub": "Một vòng tròn những người trả tiền cho nhau bằng Lotus lớn lên chậm rãi, rồi bùng lên cùng lúc.",
     "open": "Xem toàn màn hình",
     "highlight": {
-      "free": "Mọi mạng lưới tiền tệ đều bắt đầu từ con số không—",
-      "act": "và bùng nổ đồng loạt khi đủ nhiều người xung quanh chấp nhận nó.",
-      "body": "Trong Lotus, không có lượng đào trước cho quỹ đầu tư và không có ngân hàng trung ương: những cộng đồng đầu tiên xây dựng vòng tròn giao thương thực sự sẽ phân phối nguồn cung trước điểm bùng phát.",
-      "disclaimer": "Mô phỏng theo các giả định đã nêu, không phải dự báo. Không phải lời khuyên tài chính."
+      "free": "Lotus hiện vẫn gần như miễn phí.",
+      "act": "Hãy nhận sớm. Rủ thêm càng nhiều người càng tốt.",
+      "body": "Theo dữ liệu hiện có, những người đến trước điểm bùng phát nhận phần lớn nguồn cung, và mỗi người bạn đưa vào mạng lưới kéo điểm ấy đến gần hơn.",
+      "disclaimer": "Đây là các mô phỏng. Đây không phải là lời khuyên tài chính."
     },
     "units": {
       "cents": "{n}¢",
       "under": "< {value}",
-      "about": "≈ {value}"
+      "about": "≈ {value}",
+      "avu": "{n} AVU"
     },
     "stats": {
       "reserve": "XPI dành cho người tham gia sớm. Một nửa được trả trong mười một năm đầu.",
       "window": "là khoảng thời gian điểm bùng phát thường đến nhất trong các mô phỏng.",
-      "before": "là giá trị của một XPI khi một triệu người đầu tiên đã tham gia.",
-      "after": "là giá mô phỏng bốn mươi năm sau khi ra mắt, theo các giả định đã nêu."
+      "before": "giá trị một XPI trước khi đạt một triệu người dùng đầu tiên (< {usd} theo USD năm 2026).",
+      "after": "mức giá trị thực ổn định (≈ {usd} theo USD năm 2026; giá USD danh nghĩa tăng theo lạm phát)."
     },
     "adoption": {
       "title": "Chậm rãi, rồi cùng lúc",
       "early": "Sớm (bùng phát năm {year})",
       "typical": "Điển hình (bùng phát năm {year})",
       "late": "Muộn (bùng phát năm {year})",
-      "ceiling": "Số người có thể dùng Lotus",
-      "note": "Số người bạn có thể trả tiền hoặc nhận tiền. Chấm tròn: điểm bùng phát. Nét đứt: số người có thể dùng Lotus, giả định tăng {growth} mỗi năm từ {start} lúc ra mắt.",
-      "alt": "Biểu đồ đường về số người dùng Lotus trong ba kịch bản mô phỏng. Mỗi đường nằm gần mức không trong nhiều năm, tăng vọt trong vài năm, rồi tăng theo số người có thể dùng Lotus, lên khoảng {users} người. Điểm bùng phát rơi vào {early}, {typical} hoặc {late}."
+      "note": "Số người bạn có thể trả tiền hoặc nhận tiền. Chấm tròn: điểm bùng phát.",
+      "alt": "Biểu đồ đường về số người dùng Lotus trong ba kịch bản mô phỏng. Mỗi đường nằm gần mức không trong nhiều năm, rồi chỉ trong vài năm tăng lên khoảng {users} người. Điểm bùng phát rơi vào năm {early}, {typical} hoặc {late}."
     },
     "price": {
-      "title": "Giá trị của một XPI trên chặng đường",
+      "title": "Giá trị thực của một XPI theo thời gian",
       "early": "Sớm",
       "typical": "Điển hình",
       "late": "Muộn",
-      "noBurn": "Không có chi tiêu cho sự chú ý",
-      "note": "Xu Mỹ cho mỗi XPI. Mỗi nấc cao gấp mười lần nấc trước. Đường nét đứt: cùng các kịch bản đó khi không có chi tiêu cho sự chú ý.",
-      "alt": "Biểu đồ đường về giá mô phỏng của một XPI tính bằng xu Mỹ, trên thang đo mà mỗi nấc gấp mười lần nấc trước. Giá khởi đầu thấp hơn nhiều so với {start}, đạt khoảng {tip} tại điểm bùng phát điển hình, lên đỉnh gần {peak} trong đợt tăng vọt và ở quanh {settle} bốn mươi năm sau khi ra mắt. Các đường nét đứt là cùng các kịch bản đó khi không có chi tiêu cho sự chú ý; chúng kết thúc ở mức thấp hơn."
-    },
-    "balance": {
-      "title": "Vì sao giá tìm được một mức",
-      "lead": "Trên Lotus, người ta mua sự chú ý bằng cách đốt XPI và lập ngân sách cho việc đó bằng đô la. Điều này kéo giá về một mức.",
-      "high": {
-        "title": "Khi giá cao",
-        "body": "Cùng số đô la đó đốt ít coin hơn số thợ đào phát hành. Nguồn cung tăng và giá trôi dần xuống."
-      },
-      "low": {
-        "title": "Khi giá thấp",
-        "body": "Cùng số đô la đó đốt nhiều coin hơn số thợ đào phát hành. Nguồn cung giảm và giá trôi dần lên."
-      },
-      "level": {
-        "title": "Nơi giá dừng lại",
-        "body": "Số đô la bị đốt trong một năm bằng số đô la được phát hành. Người nắm giữ không bị pha loãng, và từ đó giá chỉ tăng nhanh bằng mức tăng của chi tiêu cho sự chú ý."
-      },
-      "assumption": "Các kịch bản này dựa trên ba giả định. Tại điểm bùng phát của mỗi kịch bản mô phỏng, mỗi người chi cho sự chú ý vừa đủ để đốt số coin bằng số phần thưởng đuôi phát hành (phần thưởng khởi đầu vẫn đang được trả thêm): trung vị {usd} mỗi năm, từ khoảng {late} ở các kịch bản muộn đến {early} ở các kịch bản sớm. Khoản chi đó tăng {growth} mỗi năm sau lạm phát, kể từ lúc ra mắt. Và {start} người có thể dùng Lotus lúc ra mắt tăng {ceilingGrowth} mỗi năm.",
-      "size": "Tính theo mỗi người mỗi năm, khoản chi đó có trung vị {y20} sau hai mươi năm kể từ khi ra mắt, {y40} sau bốn mươi năm và {y60} sau sáu mươi năm. Ở năm thứ bốn mươi, nó đốt khoảng {share} giá trị thị trường của toàn bộ XPI mỗi năm.",
-      "after": {
-        "title": "Sau điểm bùng phát",
-        "with": "Có chi tiêu cho sự chú ý",
-        "without": "Không có chi tiêu cho sự chú ý",
-        "note": "Xu Mỹ cho mỗi XPI trong {years} năm sau điểm bùng phát của từng kịch bản: trung vị của mọi kịch bản mô phỏng có bùng phát, với nửa giữa được tô mờ. Con số ở cuối mỗi đường là giá trị cuối cùng.",
-        "alt": "Biểu đồ đường về trung vị giá mô phỏng trong {years} năm sau điểm bùng phát. Có chi tiêu cho sự chú ý, giá lên đỉnh gần {peak} trong đợt tăng vọt, ở quanh {mid} sau mười ba năm và kết thúc gần {end}. Không có chi tiêu cho sự chú ý, giá kết thúc gần {none}."
-      },
-      "result": "Với các giả định này, trung vị giá mô phỏng tăng {first} mỗi năm từ năm thứ ba đến năm thứ mười ba sau điểm bùng phát, và {second} mỗi năm trong mười năm tiếp theo. Không có chi tiêu cho sự chú ý, giá giảm {noneFirst} và {noneSecond} mỗi năm. Đợt tăng vọt vẫn đi quá đà: mười ba năm sau điểm bùng phát, giá của nhóm điển hình thấp hơn đỉnh {pullback}, và {share} số kịch bản giảm giá trong thập kỷ đầu đó.",
-      "caveat": "Đây là mô phỏng theo một giả định đã nêu, không phải dự báo."
+      "note": "Đo bằng AVU (1 AVU = 1 kWh ≈ {rate} theo USD năm 2026). Bao gồm đốt phí và mức đốt tự nguyện thận trọng 0–0,5%/năm, ổn định quanh {avu} ({usd} theo USD 2026); ở mức đốt tự nguyện 1–2%/năm, lạm phát ròng tiến gần 0 hoặc chuyển sang giảm phát. Mỗi nấc cao hơn gấp mười lần nấc trước.",
+      "alt": "Biểu đồ đường thể hiện giá trị thực mô phỏng của một XPI tính bằng AVU, theo thang mà mỗi bậc gấp mười lần bậc trước. Bắt đầu rất thấp dưới {start}, đạt khoảng {tip} tại điểm bùng phát điển hình, đạt đỉnh gần {peak} và ổn định quanh {settle}."
     },
     "issuance": {
       "title": "Ai được trả, và khi nào",
@@ -589,12 +561,12 @@
       "alt": "Biểu đồ vùng về lượng XPI trả cho mỗi khối. Phần thưởng khởi đầu bắt đầu ở khoảng {first} XPI mỗi khối và giảm một nửa sau khoảng mỗi mười một năm. Phần thưởng đuôi giữ ở mức {tail} XPI mỗi khối."
     },
     "leap": {
-      "title": "Vững trước ASIC: chip nhanh hơn không pha loãng người nắm giữ",
-      "moving": "Lotus",
-      "fixed": "Phần thưởng gắn với phần cứng lúc ra mắt",
+      "title": "Đột phá về chip không thể pha loãng người nắm giữ",
+      "moving": "Mốc tham chiếu động (được chấp nhận)",
+      "fixed": "Mốc tham chiếu cố định (đã thay thế)",
       "event": "Chip hiệu quả hơn 100 lần",
-      "note": "Chip đào tốt hơn làm được nhiều việc hơn với cùng chi phí. Lotus so việc đào với mức trung bình gần đây của chính nó, nên một thế hệ chip mới không mở khóa thêm coin. Các đường cho thấy giá sau khi chip hiệu quả hơn 100×, tính theo tỷ lệ so với giá khi không có bước nhảy đó.",
-      "alt": "Biểu đồ đường về giá mô phỏng sau khi chip hiệu quả hơn 100 lần, tính theo tỷ lệ so với giá khi không có bước nhảy đó. Với Lotus, giá giữ gần {moving}. Với phần thưởng gắn với phần cứng lúc ra mắt, giá rơi xuống khoảng {fixed}."
+      "note": "Giá sau khi chip nhảy vọt 100 lần, tính theo tỷ lệ so với giá khi không có bước nhảy đó.",
+      "alt": "Biểu đồ đường về giá mô phỏng sau khi chip hiệu quả hơn 100 lần, tính theo tỷ lệ so với giá khi không có bước nhảy vọt đó. Với mốc tham chiếu động, giá giữ quanh {moving}. Với mốc tham chiếu cố định, giá giảm còn khoảng {fixed}."
     },
     "loop": {
       "label": "Vòng lặp tự nuôi chính nó",
@@ -633,18 +605,18 @@
         "name": "Nhen lửa",
         "when": "{from} đến {to}",
         "point1": "Một triệu người, rồi mười triệu, rồi một trăm triệu",
-        "point2": "Giá vượt {first}, rồi {second}"
+        "point2": "Giá trị thực vượt {first} ({firstUsd}), rồi {second} ({secondUsd}) theo USD 2026"
       },
       "rapture": {
         "name": "Cất cánh",
         "when": "khoảng năm {year}",
         "point1": "{users} người tại điểm bùng phát",
-        "point2": "Giá {price} và đang tăng; đỉnh gần {peak} khoảng {years} năm sau"
+        "point2": "Giá trị {price} và tiếp tục tăng; đỉnh gần {peak} khoảng {years} năm sau đó"
       },
       "settle": {
         "name": "Ổn định",
         "when": "Những thập kỷ sau đó",
-        "point1": "Giá quanh {price} sau bốn mươi năm, {later} sau sáu mươi năm",
+        "point1": "Giá trị thực giữ quanh {price} ({usd} theo USD năm 2026)",
         "point2": "Phần thưởng khởi đầu đã tắt dần; phần thưởng đuôi trả cho an ninh"
       }
     },
@@ -659,6 +631,33 @@
       "enterFullscreen": "Vào chế độ toàn màn hình",
       "exitFullscreen": "Thoát chế độ toàn màn hình",
       "paper": "Đọc bài nghiên cứu đằng sau các biểu đồ này"
+    },
+    "inflation": {
+      "title": "Giá USD danh nghĩa dưới lạm phát & siêu lạm phát",
+      "real": "0%/năm (USD 2026 = AVU)",
+      "moderate": "3%/năm (USD lịch sử)",
+      "high": "8%/năm (lạm phát cao)",
+      "hyper": "50%/năm (siêu lạm phát)",
+      "note": "Quỹ đạo điển hình theo USD danh nghĩa. Giá trị thực vẫn neo quanh {avu}, trong khi lạm phát đẩy giá USD lên cao—và siêu lạm phát đẩy giá vượt khỏi biểu đồ.",
+      "alt": "Biểu đồ đường giá XPI điển hình theo USD danh nghĩa dưới bốn kịch bản lạm phát USD. Ở năm thứ 40, giá khoảng {real} ở mức 0%, {moderate} ở mức 3%, {high} ở mức 8%, và {hyper} ở mức 50%/năm, trong khi sức mua thực vẫn gần {avu}."
+    },
+    "avu": {
+      "title": "AVU là gì?",
+      "eq": "1 AVU = 1 kWh điện năng.",
+      "def": "Đơn vị Giá trị Tùy ý (≈ {rate} theo USD năm 2026) là đơn vị giá trị nền tảng trong nền kinh tế nằm dưới mọi sản phẩm khác, định giá tiền tệ theo năng lượng vật lý thay vì tiền pháp định mất giá.",
+      "why": "Ngân hàng trung ương có thể in đô la, nhưng không thể in kilowatt-giờ. Chính sách PoW thích ứng của Lotus neo sức mua thực theo AVU—vì vậy ngay cả khi lạm phát nặng hay siêu lạm phát xảy ra, XPI vẫn giữ giá trị năng lượng trong khi giá USD danh nghĩa tăng lên.",
+      "tableCaption": "Giá ổn định mỗi XPI ở năm thứ 40 (2067)",
+      "colScenario": "Lạm phát USD",
+      "colAvu": "Thực (AVU)",
+      "colUsd": "USD danh nghĩa",
+      "rows": {
+        "real": "0%/năm (USD 2026)",
+        "moderate": "3%/năm (lịch sử)",
+        "high": "8%/năm (cao)",
+        "hyper": "50%/năm (siêu lạm phát)",
+        "cagan": "50%/tháng (sụp đổ Cagan)"
+      },
+      "caganValue": "thêm số 0 mỗi tháng"
     }
   },
   "wallets": {

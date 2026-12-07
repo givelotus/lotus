@@ -127,12 +127,13 @@ export default defineNuxtConfig({
     devProxy: localMemberPilot ? {
       "/api/auth": { target: memberBackend + "/api/auth" },
       "/api/member": { target: memberBackend + "/api/member" },
+      "/api/citizens": { target: memberBackend + "/api/citizens" },
     } : {},
     prerender: {
       routes: [
         ...(publicCitizens
-          ? ["/citizens/", "/citizens/reset-password/", "/review/account/", "/review/reset-password/"]
-          : hostedReview ? ["/citizens/", "/review/", "/review/reset-password/"] : []),
+          ? ["/citizens/", "/citizens/profile/", "/citizens/reset-password/", "/review/account/", "/review/reset-password/"]
+          : hostedReview ? ["/citizens/", "/citizens/profile/", "/review/", "/review/reset-password/"] : []),
         ...localizedPrerenderRoutes,
       ],
       ignore: [/^\/(developers|legacy)\/specs\//, /^\/developers\/docs\//, /^\/vase\//],

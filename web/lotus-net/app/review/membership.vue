@@ -1,10 +1,9 @@
 <script setup>
-import LotusiaCard from './LotusiaCard.vue'
+import CitizenTierGallery from './CitizenTierGallery.vue'
 
 useHead({ title: 'Lotusia membership preview' })
 
 const { localMemberPilot } = useRuntimeConfig().public
-const title = ref('')
 </script>
 
 <template>
@@ -15,15 +14,7 @@ const title = ref('')
     <p v-if="localMemberPilot"><NuxtLink to="/review/account/">Open your member account</NuxtLink>
       to see the card you get after verifying your email.</p>
 
-    <LotusiaCard specimen :recognition="title" />
-
-    <label class="title">Recognition
-      <select v-model="title">
-        <option value="">Membership only</option>
-        <option value="Sponsor">Sponsor</option>
-        <option value="Patron">Patron</option>
-      </select>
-    </label>
+    <CitizenTierGallery initial-tier="benefactor" />
 
     <details class="event-pass">
       <summary>Preview event check-in</summary>

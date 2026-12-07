@@ -609,3 +609,250 @@ test('forwards /api/member/patreon/callback with OAuth params and rejects unknow
     assert.equal(badRes.status, 404)
   })
 })
+
+test('rewrites /citizens/@handle to /citizens/profile/ and forwards valid /api/citizens/profile lookups', async () => {
+  let assetPath = null
+  const env = enabledEnv({
+    ASSETS: {
+      async fetch(req) {
+        assetPath = new URL(req.url).pathname
+        return new Response('<html><body>profile</body></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        })
+      },
+    },
+  })
+
+  const pageRes = await worker.fetch(new Request(`${SITE_ORIGIN}/citizens/@shammah`), env)
+  assert.equal(pageRes.status, 200)
+  assert.equal(assetPath, '/citizens/profile/')
+
+  const badHandleRes = await worker.fetch(
+    new Request(`${SITE_ORIGIN}/api/citizens/profile?handle=../etc`, {
+      headers: { 'cf-connecting-ip': '203.0.113.25' },
+    }),
+    env,
+  )
+  assert.equal(badHandleRes.status, 404)
+
+  await withMockFetch(async (url) => {
+    assert.equal(url.pathname, '/api/citizens/profile')
+    assert.equal(url.search, '?handle=shammah')
+    return Response.json({ handle: 'shammah', displayName: 'Shammah', links: [] })
+  }, async () => {
+    const okRes = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/api/citizens/profile?handle=shammah`, {
+        headers: { 'cf-connecting-ip': '203.0.113.25' },
+      }),
+      env,
+    )
+    assert.equal(okRes.status, 200)
+    const body = await okRes.json()
+    assert.equal(body.handle, 'shammah')
+  })
+})
+
+test('allows GET /api/citizens/profile with optional og=1 and rejects unknown or invalid params', async () => {
+  const env = enabledEnv()
+  let capturedUrl = null
+
+  await withMockFetch(async (url) => {
+    capturedUrl = String(url)
+    return Response.json({ handle: 'shammah', displayName: 'Shammah' })
+  }, async () => {
+    const okOgRes = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/api/citizens/profile?handle=shammah&og=1`, {
+        headers: { 'cf-connecting-ip': '203.0.113.25' },
+      }),
+      env,
+    )
+    assert.equal(okOgRes.status, 200)
+    assert.equal(capturedUrl, `${CITIZENS_ORIGIN}/api/citizens/profile?handle=shammah&og=1`)
+
+    const rejectedUrls = [
+      `${SITE_ORIGIN}/api/citizens/profile?og=1`,
+      `${SITE_ORIGIN}/api/citizens/profile?handle=shammah&og=0`,
+      `${SITE_ORIGIN}/api/citizens/profile?handle=shammah&og=2`,
+      `${SITE_ORIGIN}/api/citizens/profile?handle=shammah&foo=bar`,
+      `${SITE_ORIGIN}/api/citizens/profile?handle=shammah&og=1&foo=bar`,
+      `${SITE_ORIGIN}/api/citizens/profile?handle=shammah&handle=other`,
+    ]
+    for (const url of rejectedUrls) {
+      const res = await worker.fetch(
+        new Request(url, { headers: { 'cf-connecting-ip': '203.0.113.25' } }),
+        env,
+      )
+      assert.equal(res.status, 404, `expected 404 for ${url}`)
+      assert.equal(res.headers.get('cache-control'), 'no-store')
+    }
+  })
+})
+
+test('/citizens/@handle injects escaped OG tags, replaces title without duplication, and strips cookies/origin on sub-request', async () => {
+  const profileShell = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Citizen Profile · Lotus</title></head><body>Profile</body></html>'
+  const env = enabledEnv({
+    CF_ACCESS_CLIENT_ID: 'og-access-id',
+    CF_ACCESS_CLIENT_SECRET: 'og-access-secret',
+    ASSETS: {
+      async fetch(req) {
+        assert.equal(new URL(req.url).pathname, '/citizens/profile/')
+        return new Response(profileShell, {
+          status: 200,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'public, max-age=300',
+            etag: '"abc123"',
+            'content-length': String(profileShell.length),
+          },
+        })
+      },
+    },
+  })
+
+  let capturedUrl = null
+  let capturedInit = null
+  await withMockFetch(async (url, init) => {
+    capturedUrl = String(url)
+    capturedInit = init
+    return Response.json({
+      handle: 'shammah',
+      displayName: '<script>A & "B" \'C\' $& $\'</script>\r\n\0',
+      bio: 'Builder & <dev> "quotes" \'single\' $& $\'\nline2',
+      city: 'Austin',
+    })
+  }, async () => {
+    const res = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/citizens/@shammah`, {
+        headers: {
+          'cf-connecting-ip': '203.0.113.30',
+          cookie: '__Host-lotus.citizens_session=secret_session',
+          origin: SITE_ORIGIN,
+        },
+      }),
+      env,
+    )
+
+    assert.equal(capturedUrl, `${CITIZENS_ORIGIN}/api/citizens/profile?handle=shammah&og=1`)
+    assert.equal(capturedInit.method, 'GET')
+    assert.equal(capturedInit.redirect, 'manual')
+    assert.ok(capturedInit.signal)
+    assert.equal(capturedInit.headers.get('x-lotus-citizens-edge'), VALID_SECRET)
+    assert.equal(capturedInit.headers.get('x-lotus-client-ip'), '203.0.113.30')
+    assert.equal(capturedInit.headers.get('accept'), 'application/json')
+    assert.equal(capturedInit.headers.get('cf-access-client-id'), 'og-access-id')
+    assert.equal(capturedInit.headers.get('cf-access-client-secret'), 'og-access-secret')
+    assert.equal(capturedInit.headers.get('cookie'), null)
+    assert.equal(capturedInit.headers.get('origin'), null)
+
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('cache-control'), 'no-store')
+    assert.equal(res.headers.get('etag'), null)
+    assert.equal(res.headers.get('content-length'), null)
+
+    const html = await res.text()
+    const expectedTitle = '&lt;script&gt;A &amp; &quot;B&quot; &#39;C&#39; $&amp; $&#39;&lt;/script&gt; · Lotusia Citizen'
+    const expectedDesc = 'Builder &amp; &lt;dev&gt; &quot;quotes&quot; &#39;single&#39; $&amp; $&#39;line2'
+
+    assert.equal((html.match(/<title>/g) ?? []).length, 1, 'should not duplicate <title>')
+    assert.equal(html.includes(`<title>${expectedTitle}</title>`), true)
+    assert.equal(html.includes('<meta name="robots" content="noindex">'), false)
+    assert.equal(html.includes('<meta property="og:type" content="profile">'), true)
+    assert.equal(html.includes(`<meta property="og:title" content="${expectedTitle}">`), true)
+    assert.equal(html.includes(`<meta property="og:description" content="${expectedDesc}">`), true)
+    assert.equal(html.includes(`<meta property="og:url" content="${SITE_ORIGIN}/citizens/@shammah">`), true)
+    assert.equal(html.includes('<meta name="twitter:card" content="summary">'), true)
+    assert.equal(html.includes(`<meta name="twitter:title" content="${expectedTitle}">`), true)
+    assert.equal(html.includes(`<meta name="twitter:description" content="${expectedDesc}">`), true)
+    assert.equal(html.includes('<script>'), false)
+  })
+})
+
+test('/citizens/@handle fails open with no-store on 404 or upstream error/timeout', async () => {
+  const profileShell = '<!DOCTYPE html><html lang="en"><head><title>Citizen Profile</title></head><body>Static Profile</body></html>'
+  const env = enabledEnv({
+    ASSETS: {
+      async fetch() {
+        return new Response(profileShell, {
+          status: 200,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'public, max-age=300',
+            etag: '"static-etag"',
+            'content-length': String(profileShell.length),
+          },
+        })
+      },
+    },
+  })
+
+  await withMockFetch(async () => Response.json({ error: 'Not found' }, { status: 404 }), async () => {
+    const res = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/citizens/@nobody`, {
+        headers: { 'cf-connecting-ip': '203.0.113.31' },
+      }),
+      env,
+    )
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('cache-control'), 'no-store')
+    assert.equal(res.headers.get('etag'), null)
+    assert.equal(res.headers.get('content-length'), null)
+    assert.equal(await res.text(), profileShell)
+  })
+
+  await withMockFetch(async () => {
+    throw new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+  }, async () => {
+    const res = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/citizens/@shammah`, {
+        headers: { 'cf-connecting-ip': '203.0.113.31' },
+      }),
+      env,
+    )
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('cache-control'), 'no-store')
+    assert.equal(res.headers.get('etag'), null)
+    assert.equal(res.headers.get('content-length'), null)
+    assert.equal(await res.text(), profileShell)
+  })
+})
+
+test('HEAD /citizens/@handle returns empty body with no-store and no etag/content-length', async () => {
+  let upstreamCalled = false
+  const env = enabledEnv({
+    ASSETS: {
+      async fetch(req) {
+        assert.equal(req.method, 'HEAD')
+        assert.equal(new URL(req.url).pathname, '/citizens/profile/')
+        return new Response(null, {
+          status: 200,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'public, max-age=300',
+            etag: '"head-etag"',
+            'content-length': '1234',
+          },
+        })
+      },
+    },
+  })
+
+  await withMockFetch(async () => {
+    upstreamCalled = true
+    return Response.json({ handle: 'shammah' })
+  }, async () => {
+    const res = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/citizens/@shammah`, {
+        method: 'HEAD',
+        headers: { 'cf-connecting-ip': '203.0.113.32' },
+      }),
+      env,
+    )
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('cache-control'), 'no-store')
+    assert.equal(res.headers.get('etag'), null)
+    assert.equal(res.headers.get('content-length'), null)
+    assert.equal(await res.text(), '')
+    assert.equal(upstreamCalled, false)
+  })
+})

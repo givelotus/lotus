@@ -1,0 +1,557 @@
+<script setup>
+import { encode as encodeQr } from 'uqr'
+import LotusiaCard from '../../review/LotusiaCard.vue'
+
+definePageMeta({
+  alias: ['/citizens/@:handle'],
+})
+
+const route = useRoute()
+
+const loading = ref(true)
+const notFound = ref(false)
+const profile = ref(null)
+const copied = ref(false)
+const showPayQr = ref(false)
+
+const tipMode = ref('') // '' | '100' | '1000' | '5000' | 'custom'
+const customTip = ref('')
+const TIP_PRESETS = [
+  { value: '100', label: '100' },
+  { value: '1000', label: '1,000' },
+  { value: '5000', label: '5,000' },
+]
+const TIP_AMOUNT_RE = /^\d+(?:\.\d{1,6})?$/
+
+useHead({
+  title: () => profile.value ? `${profile.value.displayName || '@' + profile.value.handle} · Lotusia Citizen` : 'Lotusia Citizen Profile · Lotus',
+  meta: [{ name: 'robots', content: 'noindex' }],
+})
+
+const handle = ref('')
+const profileUrl = computed(() => handle.value ? `https://lotus.net/citizens/@${handle.value}` : 'https://lotus.net/citizens/')
+
+const xpiUnit = computed(() => {
+  const addr = String(profile.value?.receiveAddress || '')
+  return addr.startsWith('txpi1') ? 'test XPI' : 'XPI'
+})
+
+const rawTipInput = computed(() => (tipMode.value === 'custom' ? customTip.value.trim() : tipMode.value))
+const validTipAmount = computed(() => {
+  const raw = rawTipInput.value
+  if (!raw || !TIP_AMOUNT_RE.test(raw)) return ''
+  return Number(raw) > 0 ? raw : ''
+})
+const customTipInvalid = computed(() => tipMode.value === 'custom' && Boolean(customTip.value.trim()) && !validTipAmount.value)
+
+const vasePayUrl = computed(() => {
+  const addr = profile.value?.receiveAddress
+  if (!addr) return 'https://wallet.lotus.net/live.html'
+  const base = `https://wallet.lotus.net/live.html#pay=${encodeURIComponent(addr)}`
+  return validTipAmount.value ? `${base}&amount=${encodeURIComponent(validTipAmount.value)}` : base
+})
+
+// Keep lotus: URI without ?amount= to avoid Vase mobile atom-unit mismatch.
+const lotusUri = computed(() => profile.value?.receiveAddress ? `lotus:${profile.value.receiveAddress}` : '')
+
+const payQrPayload = computed(() => {
+  if (!profile.value?.receiveAddress) return ''
+  return validTipAmount.value ? vasePayUrl.value : profile.value.receiveAddress
+})
+
+const payQr = computed(() => {
+  if (!payQrPayload.value) return null
+  const { size, data } = encodeQr(payQrPayload.value, { ecc: 'M' })
+  let d = ''
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (data[y][x]) d += `M${x} ${y}h1v1h-1z`
+    }
+  }
+  return { size, d }
+})
+
+const earnedStamps = computed(() =>
+  (Array.isArray(profile.value?.stamps) ? profile.value.stamps : [])
+    .map((s, idx) => {
+      if (typeof s === 'string') return { key: `${s}-${idx}`, label: s.trim(), icon: '' }
+      return {
+        key: s?.id || `${s?.label || s?.name || idx}`,
+        label: String(s?.label || s?.name || '').trim(),
+        icon: String(s?.icon || '').trim(),
+      }
+    })
+    .filter(s => s.label),
+)
+
+function selectTip(mode) {
+  if (tipMode.value === mode && mode !== 'custom') {
+    tipMode.value = ''
+    return
+  }
+  tipMode.value = mode
+}
+
+function extractHandle() {
+  const param = Array.isArray(route.params?.handle) ? route.params.handle[0] : route.params?.handle
+  if (param) {
+    const clean = String(param).trim().replace(/^@/, '').toLowerCase()
+    if (/^[a-z0-9][a-z0-9_-]{1,22}[a-z0-9]$/.test(clean)) return clean
+  }
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : route.path
+  const match = String(pathname || '').match(/^\/citizens\/@([a-z0-9][a-z0-9_-]{1,22}[a-z0-9])\/?$/i)
+  if (match) return match[1].toLowerCase()
+  const qParam = Array.isArray(route.query?.handle) ? route.query.handle[0] : route.query?.handle
+  if (qParam) return String(qParam).trim().replace(/^@/, '').toLowerCase()
+  if (typeof window !== 'undefined') {
+    const q = new URLSearchParams(window.location.search).get('handle') || ''
+    return q.trim().replace(/^@/, '').toLowerCase()
+  }
+  return ''
+}
+
+function escapeVcardText(value) {
+  return String(value || '')
+    .replace(/\r\n|\r/g, '\n')
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\n/g, '\\n')
+}
+
+function downloadVcard() {
+  if (!profile.value || typeof document === 'undefined') return
+  const fnRaw = profile.value.displayName?.trim() || `@${profile.value.handle}`
+  const fn = escapeVcardText(fnRaw)
+  const lines = [
+    'BEGIN:VCARD',
+    'VERSION:3.0',
+    `N:;${fn};;;`,
+    `FN:${fn}`,
+    `NICKNAME:${escapeVcardText('@' + profile.value.handle)}`,
+  ]
+  if (profile.value.city?.trim()) {
+    lines.push(`ADR:;;;${escapeVcardText(profile.value.city.trim())};;;`)
+  }
+  lines.push(`URL:${profileUrl.value}`)
+  if (profile.value.bio?.trim()) {
+    lines.push(`NOTE:${escapeVcardText(profile.value.bio.trim())}`)
+  }
+  lines.push('END:VCARD', '')
+
+  const vcf = lines.join('\r\n')
+  const blob = new Blob([vcf], { type: 'text/vcard;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${profile.value.handle || 'lotusia-citizen'}.vcf`
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+async function copyAddress() {
+  if (!profile.value?.receiveAddress || typeof navigator === 'undefined') return
+  try {
+    await navigator.clipboard.writeText(profile.value.receiveAddress)
+    copied.value = true
+    setTimeout(() => { copied.value = false }, 2200)
+  } catch {
+    // Clipboard unavailable
+  }
+}
+
+let loadSeq = 0
+async function loadProfile() {
+  const seq = ++loadSeq
+  loading.value = true
+  notFound.value = false
+  profile.value = null
+  copied.value = false
+  showPayQr.value = false
+  tipMode.value = ''
+  customTip.value = ''
+
+  handle.value = extractHandle()
+  if (!handle.value) {
+    notFound.value = true
+    loading.value = false
+    return
+  }
+  try {
+    const res = await $fetch(`/api/citizens/profile?handle=${encodeURIComponent(handle.value)}`, { retry: 0 })
+    if (seq !== loadSeq) return
+    profile.value = res
+  } catch {
+    if (seq !== loadSeq) return
+    notFound.value = true
+  } finally {
+    if (seq === loadSeq) loading.value = false
+  }
+}
+
+onMounted(loadProfile)
+watch(() => route.fullPath, () => {
+  loadProfile()
+})
+</script>
+
+<template>
+  <main id="content" tabindex="-1" class="cp-page">
+    <div v-if="loading" class="cp-state">
+      <p>Loading Citizen profile…</p>
+    </div>
+
+    <div v-else-if="notFound || !profile" class="cp-state">
+      <h1>Citizen profile not found</h1>
+      <p>This handle either does not exist or has not published a public Citizen link page.</p>
+      <NuxtLink class="cp-cta" to="/citizens/">Open Lotusia Citizens</NuxtLink>
+    </div>
+
+    <div v-else class="cp-wrap">
+      <div class="cp-card-host">
+        <LotusiaCard
+          :recognition="profile.cardTitle || ''"
+          :entitled-cents="profile.entitledCents || 0"
+          :show-title="Boolean(profile.showTitle)"
+          :tier="profile.showTitle ? (profile.preferredEdition || '') : 'citizen'"
+          :display-name="profile.displayName || `@${profile.handle}`"
+          :city="profile.city || ''"
+          :member-label="`@${profile.handle}`"
+          :cohort-year="profile.cohortYear || '2026'"
+          :qr-url="profileUrl"
+          :qr-caption="`@${profile.handle}`"
+          :avatar-url="profile.avatarUrl || ''"
+          :back-mode="profile.backMode || 'standard'"
+          :card-tagline="profile.cardTagline || ''"
+          :accepts-xpi="Boolean(profile.acceptsXpi)"
+          :stamps="profile.stamps || []"
+        />
+      </div>
+
+      <p v-if="profile.bio" class="cp-bio">{{ profile.bio }}</p>
+
+      <div v-if="profile.acceptsXpi || earnedStamps.length" class="cp-badges" aria-label="Citizen badges and earned stamps">
+        <span v-if="profile.acceptsXpi" class="cp-accepts-badge">Accepts Lotus (XPI)</span>
+        <span v-for="stamp in earnedStamps" :key="stamp.key" class="cp-stamp-pill">
+          <span v-if="stamp.icon" aria-hidden="true">{{ stamp.icon }}</span>
+          {{ stamp.label }}
+        </span>
+      </div>
+
+      <div class="cp-contact-row">
+        <button type="button" class="cp-btn" @click="downloadVcard">Save Contact (.vcf)</button>
+      </div>
+
+      <section v-if="profile.receiveAddress" class="cp-pay" aria-label="Pay in Lotus">
+        <h2>Pay or connect in Lotus</h2>
+
+        <div class="cp-tip-row" role="group" :aria-label="`Quick tip amount in ${xpiUnit}`">
+          <button
+            v-for="preset in TIP_PRESETS"
+            :key="preset.value"
+            type="button"
+            class="cp-tip-pill"
+            :class="{ active: tipMode === preset.value }"
+            :aria-pressed="tipMode === preset.value"
+            @click="selectTip(preset.value)"
+          >{{ preset.label }} {{ xpiUnit }}</button>
+          <button
+            type="button"
+            class="cp-tip-pill"
+            :class="{ active: tipMode === 'custom' }"
+            :aria-pressed="tipMode === 'custom'"
+            @click="selectTip('custom')"
+          >Custom</button>
+        </div>
+
+        <div v-if="tipMode === 'custom'" class="cp-custom-tip">
+          <label>
+            <span>Amount ({{ xpiUnit }})</span>
+            <input
+              v-model="customTip"
+              type="text"
+              inputmode="decimal"
+              placeholder="e.g. 250"
+              maxlength="16"
+            >
+          </label>
+          <p v-if="customTipInvalid" class="cp-tip-err" role="alert">
+            Enter a positive amount with up to 6 decimal places.
+          </p>
+        </div>
+
+        <div class="cp-pay-actions">
+          <a class="cp-btn-primary" :href="vasePayUrl" target="_blank" rel="noopener noreferrer">
+            {{ validTipAmount ? `Open in Vase (${validTipAmount} ${xpiUnit}) ↗` : 'Open in Vase ↗' }}
+          </a>
+          <a class="cp-btn" :href="lotusUri">Pay with wallet app</a>
+          <button type="button" class="cp-btn" @click="copyAddress">
+            {{ copied ? 'Address copied' : 'Copy XPI address' }}
+          </button>
+          <button type="button" class="cp-btn" :aria-expanded="showPayQr" @click="showPayQr = !showPayQr">
+            {{ showPayQr ? 'Hide pay QR' : 'Show pay QR' }}
+          </button>
+        </div>
+        <p class="cp-addr">{{ profile.receiveAddress }}</p>
+        <div v-if="showPayQr && payQr" class="cp-pay-qr">
+          <svg :viewBox="`-4 -4 ${payQr.size + 8} ${payQr.size + 8}`" role="img" :aria-label="validTipAmount ? `Vase payment QR code for ${validTipAmount} ${xpiUnit}` : 'Lotus payment address QR code'">
+            <rect :x="-4" :y="-4" :width="payQr.size + 8" :height="payQr.size + 8" fill="#fff" rx="2" />
+            <path :d="payQr.d" fill="#1b1122" />
+          </svg>
+          <p class="cp-qr-note">
+            {{ validTipAmount ? `Vase Web payment · ${validTipAmount} ${xpiUnit}` : `Scan to pay (${xpiUnit})` }}
+          </p>
+        </div>
+      </section>
+
+      <section v-if="profile.links?.length" class="cp-links" aria-label="Citizen links">
+        <a
+          v-for="(item, i) in profile.links"
+          :key="`${item.url}-${i}`"
+          class="cp-link-pill"
+          :href="item.url"
+          target="_blank"
+          rel="noopener noreferrer ugc"
+        >
+          <span>{{ item.label }}</span>
+          <span class="cp-arrow" aria-hidden="true">↗</span>
+        </a>
+      </section>
+
+      <div class="cp-foot">
+        <p>Want your own Lotusia Citizen card &amp; links page?</p>
+        <NuxtLink to="/citizens/">Claim yours free →</NuxtLink>
+      </div>
+    </div>
+  </main>
+</template>
+
+<style scoped>
+.cp-page {
+  max-width: 38rem;
+  margin: 0 auto;
+  padding: clamp(1.5rem, 4vw, 2.8rem) 1.1rem 4rem;
+}
+.cp-state {
+  text-align: center;
+  padding: 3rem 1rem;
+}
+.cp-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+}
+.cp-card-host {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.cp-bio {
+  margin: 0;
+  text-align: center;
+  max-width: 32rem;
+  font-size: 1.02rem;
+  line-height: 1.5;
+  color: #362940;
+}
+.cp-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+  max-width: 31.5rem;
+}
+.cp-accepts-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.28rem 0.78rem;
+  border-radius: 999px;
+  background: #ede0f5;
+  border: 1px solid #b68bd1;
+  color: #4a0e68;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.cp-stamp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.72rem;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #d9cbe0;
+  color: #3f2f4d;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.cp-contact-row {
+  display: flex;
+  justify-content: center;
+}
+.cp-pay {
+  width: 100%;
+  max-width: 31.5rem;
+  padding: 1.05rem 1.15rem;
+  border: 1px solid #d9cbe0;
+  border-radius: 1rem;
+  background: #faf6fc;
+}
+.cp-pay h2 {
+  margin: 0 0 0.7rem;
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--purple, #6b0080);
+}
+.cp-tip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.7rem;
+}
+.cp-tip-pill {
+  padding: 0.34rem 0.78rem;
+  border-radius: 999px;
+  border: 1.5px solid #cbbad4;
+  background: #fff;
+  color: #362242;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cp-tip-pill.active {
+  background: var(--purple, #6b0080);
+  border-color: var(--purple, #6b0080);
+  color: #fff;
+}
+.cp-custom-tip {
+  margin-bottom: 0.7rem;
+}
+.cp-custom-tip label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #3a2a44;
+}
+.cp-custom-tip input {
+  width: 9rem;
+  padding: 0.38rem 0.6rem;
+  border: 1px solid #cbbad4;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #201428;
+  font: inherit;
+  font-weight: 500;
+}
+.cp-tip-err {
+  margin: 0.35rem 0 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #8f162c;
+}
+.cp-pay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.48rem;
+}
+.cp-btn-primary,
+.cp-btn,
+.cp-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0.95rem;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.cp-btn-primary,
+.cp-cta {
+  background: var(--purple, #6b0080);
+  border: 1.5px solid var(--purple, #6b0080);
+  color: #fff;
+}
+.cp-btn {
+  background: #fff;
+  border: 1.5px solid #cbbad4;
+  color: #2f1f3a;
+}
+.cp-btn:hover {
+  border-color: var(--purple, #6b0080);
+}
+.cp-addr {
+  margin: 0.65rem 0 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  color: #5c4d66;
+  word-break: break-all;
+}
+.cp-pay-qr {
+  margin-top: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+.cp-pay-qr svg {
+  width: 11.5rem;
+  height: 11.5rem;
+  border: 1px solid #dfd2e6;
+  border-radius: 0.6rem;
+}
+.cp-qr-note {
+  margin: 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #5c4d66;
+}
+.cp-links {
+  width: 100%;
+  max-width: 31.5rem;
+  display: grid;
+  gap: 0.6rem;
+}
+.cp-link-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.85rem 1.15rem;
+  border: 1.5px solid #d5c5de;
+  border-radius: 0.85rem;
+  background: #fff;
+  color: #24162c;
+  font-weight: 700;
+  text-decoration: none;
+  transition: border-color 0.15s, transform 0.12s;
+}
+.cp-link-pill:hover {
+  border-color: var(--purple, #6b0080);
+  transform: translateY(-1px);
+}
+.cp-arrow {
+  color: var(--purple, #6b0080);
+}
+.cp-foot {
+  margin-top: 1rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: #5c4d66;
+}
+.cp-foot p {
+  margin: 0 0 0.25rem;
+}
+.cp-foot a {
+  color: var(--purple, #6b0080);
+  font-weight: 800;
+}
+</style>

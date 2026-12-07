@@ -24,6 +24,26 @@ function draw(width, height, narrow) {
   const Y = value => round(margin.top + plotHeight
     - (scale(Math.min(Math.max(value, props.y.min), props.y.max)) - yLow) / ySpan * plotHeight)
   const line = (xs, ys) => xs.map((x, i) => `${i ? 'L' : 'M'}${X(x)} ${Y(ys[i])}`).join('')
+  const clipSeries = (item) => {
+    if (!item.clipMax) return { xs: item.x, ys: item.y, clipped: false }
+    const xs = [], ys = []
+    for (let i = 0; i < item.x.length; i++) {
+      const x = item.x[i], y = item.y[i]
+      if (y <= props.y.max) {
+        xs.push(x)
+        ys.push(y)
+      } else {
+        if (i > 0 && item.y[i - 1] < props.y.max) {
+          const prevY = Math.max(item.y[i - 1], props.y.min)
+          const frac = (scale(props.y.max) - scale(prevY)) / (scale(y) - scale(prevY))
+          xs.push(item.x[i - 1] + frac * (x - item.x[i - 1]))
+          ys.push(props.y.max)
+        }
+        return { xs, ys, clipped: true }
+      }
+    }
+    return { xs, ys, clipped: false }
+  }
   const valueAt = (item, x) => {
     const index = item.x.findIndex(value => value >= x)
     return item.y[index < 0 ? item.y.length - 1 : index]
@@ -44,23 +64,29 @@ function draw(width, height, narrow) {
       color: area.color,
       opacity: area.opacity ?? 0.14,
     })),
-    lines: props.series.map(item => ({
-      d: line(item.x, item.y),
-      color: item.color,
-      width: item.width ?? 2.6,
-      dash: item.dash,
-      mark: item.mark && {
-        x: X(item.mark.x),
-        y: Y(valueAt(item, item.mark.x)),
-        label: narrow ? '' : item.mark.label,
-        side: item.mark.side ?? 'right',
-      },
-      end: item.end && {
-        x: X(item.x[item.x.length - 1]),
-        y: Y(item.y[item.y.length - 1]) - 9,
-        label: item.end,
-      },
-    })),
+    lines: props.series.map(item => {
+      const { xs, ys, clipped } = clipSeries(item)
+      const lastX = xs[xs.length - 1]
+      const lastY = ys[ys.length - 1]
+      return {
+        d: line(xs, ys),
+        color: item.color,
+        width: item.width ?? 2.6,
+        dash: item.dash,
+        mark: item.mark && {
+          x: X(item.mark.x),
+          y: Y(valueAt(item, item.mark.x)),
+          label: narrow ? '' : item.mark.label,
+          side: item.mark.side ?? 'right',
+        },
+        end: item.end && {
+          x: X(lastX) + (clipped ? 8 : 0),
+          y: clipped ? Y(lastY) + 14 : Y(lastY) - 9,
+          anchor: clipped ? 'start' : 'end',
+          label: item.end,
+        },
+      }
+    }),
     vlines: props.vlines.map(item => X(item.x)),
   }
 }
@@ -114,7 +140,7 @@ const drawings = computed(() => [
             :text-anchor="item.mark.side === 'left' ? 'end' : 'start'"
           >{{ item.mark.label }}</text>
         </g>
-        <text v-if="item.end" class="rc-mark" :x="item.end.x" :y="item.end.y" text-anchor="end" :style="{ fill: item.color }">{{ item.end.label }}</text>
+        <text v-if="item.end" class="rc-mark" :x="item.end.x" :y="item.end.y" :text-anchor="item.end.anchor || 'end'" :style="{ fill: item.color }">{{ item.end.label }}</text>
       </template>
     </svg>
   </div>

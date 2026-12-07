@@ -4,9 +4,7 @@ import data from "../data/economic-rapture.json"
 
 // The economic-rapture infographic. Every figure comes from the monetary simulation
 // (scripts/economic-rapture-data.mjs); nothing here is a forecast, and the disclaimer
-// stays beside the highlight wherever the component is used. The paths rest on the
-// assumptions in data.assumptions (attention spending burned in XPI, a growing reachable
-// population); the dashed price lines are the same paths with no attention spending.
+// stays beside the highlight wherever the component is used.
 const props = defineProps({
   // Inside an article the figure links to its own full-viewport page.
   embedded: { type: Boolean, default: false },
@@ -16,8 +14,15 @@ const props = defineProps({
 const { t, locale } = useI18n({ useScope: "global" })
 const k = key => t(`raptureInfographic.${key}`)
 
-const COLORS = { early: "#00a383", typical: "#6b0080", late: "#e0621f", fixed: "#8a8390", purple: "#6b0080" }
+const COLORS = { early: "#00a383", typical: "#6b0080", late: "#e0621f", hyper: "#b81d3a", fixed: "#8a8390", purple: "#6b0080" }
 const ORDER = ["early", "typical", "late"]
+const USD_PER_AVU = data.usdPerAvu ?? 0.1
+const INFLATION_SCENARIOS = [
+  { key: "real", rate: 0, color: COLORS.purple, dash: "5 5" },
+  { key: "moderate", rate: 0.03, color: COLORS.early },
+  { key: "high", rate: 0.08, color: COLORS.late },
+  { key: "hyper", rate: 0.50, color: COLORS.hyper, clipMax: true },
+]
 
 const titleTag = computed(() => `h${props.headingLevel}`)
 const sectionTag = computed(() => `h${props.headingLevel + 1}`)
@@ -28,11 +33,14 @@ const year = value => String(Math.floor(value))
 const compactLong = value => number({ notation: "compact", compactDisplay: "long", maximumSignificantDigits: 3 }).format(value)
 const compactShort = value => number({ notation: "compact", maximumSignificantDigits: 3 }).format(value)
 const percent = value => number({ style: "percent", maximumFractionDigits: 0 }).format(value / 100)
-const rate = value => number({ style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Math.abs(value))
-const dollars = value => number({ style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value)
+const dollars = (value, compact = false) => number({
+  style: "currency",
+  currency: "USD",
+  ...(compact ? { notation: "compact", maximumSignificantDigits: 3 } : { maximumFractionDigits: value < 10 ? 2 : 0 }),
+}).format(value)
 function cents(usd, tick = false) {
   const c = usd * 100
-  if (c >= 100) return dollars(usd)
+  if (c >= 100) return dollars(usd, tick || usd >= 1000)
   const options = tick ? { maximumSignificantDigits: 1 }
     : c >= 10 ? { maximumFractionDigits: 0 }
     : c >= 1 ? { minimumFractionDigits: 1, maximumFractionDigits: 1 }
@@ -40,6 +48,23 @@ function cents(usd, tick = false) {
     : { maximumSignificantDigits: 1 }
   return t("raptureInfographic.units.cents", { n: number(options).format(c) })
 }
+function avu(usd, tick = false) {
+  const val = usd / USD_PER_AVU
+  if (tick) {
+    if (val >= 1) return t("raptureInfographic.units.avu", { n: number({ maximumSignificantDigits: 1 }).format(val) })
+    if (val >= 0.001) return number({ maximumSignificantDigits: 1 }).format(val)
+    const exp = Math.round(Math.log10(val))
+    const sup = String(exp).replace("-", "−").replace(/\d/g, d => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d])
+    return `10${sup}`
+  }
+  const options = val >= 10 ? { maximumFractionDigits: 0 }
+    : val >= 1 ? { minimumFractionDigits: 1, maximumFractionDigits: 1 }
+    : val >= 0.01 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+    : val >= 0.001 ? { minimumFractionDigits: 3, maximumFractionDigits: 3 }
+    : { maximumSignificantDigits: 1 }
+  return t("raptureInfographic.units.avu", { n: number(options).format(val) })
+}
+const nominalAtYear = (realUsd, rate, years) => realUsd * Math.pow(1 + rate, years)
 
 const curves = data.curves
 const typical = curves.typical
@@ -54,50 +79,15 @@ const milestones = data.milestones
 const stats = computed(() => [
   { value: compactLong(data.reserve), label: k("stats.reserve") },
   { value: `${tipYears.early}–${year(typical.tip + 2)}`, label: k("stats.window") },
-  { value: t("raptureInfographic.units.about", { value: cents(milestones.million.price) }), label: k("stats.before") },
-  { value: t("raptureInfographic.units.about", { value: cents(milestones.year40Price) }), label: k("stats.after") },
-])
-
-const assumed = data.assumptions
-const after = data.afterTipping
-const reachable = year => assumed.reachableAtLaunch * Math.exp(assumed.reachableGrowth * (year - data.launch))
-const balance = computed(() => ({
-  steps: ["high", "low", "level"].map(name => ({ name, title: k(`balance.${name}.title`), body: k(`balance.${name}.body`) })),
-  assumption: t("raptureInfographic.balance.assumption", {
-    usd: dollars(assumed.attentionUsdAtTipping.median), early: dollars(assumed.attentionUsdAtTipping.early),
-    late: dollars(assumed.attentionUsdAtTipping.late), growth: percent(100 * assumed.attentionGrowth),
-    start: compactLong(assumed.reachableAtLaunch), ceilingGrowth: percent(100 * assumed.reachableGrowth),
-  }),
-  size: t("raptureInfographic.balance.size", {
-    y20: dollars(assumed.attentionUsdAtYear[20]), y40: dollars(assumed.attentionUsdAtYear[40]),
-    y60: dollars(assumed.attentionUsdAtYear[60]), share: percent(100 * assumed.attentionShareOfValueAtYear40),
-  }),
-  result: t("raptureInfographic.balance.result", {
-    first: rate(after.pricePerYear[0]), second: rate(after.pricePerYear[1]),
-    noneFirst: rate(after.pricePerYearNoBurn[0]), noneSecond: rate(after.pricePerYearNoBurn[1]),
-    pullback: percent(-100 * after.typicalFromSurgePeak), share: percent(100 * after.shareFalling),
-  }),
-  // Price from each path's tipping point on: all paths that tip, with and without attention spending.
-  chart: {
-    title: k("balance.after.title"),
-    note: t("raptureInfographic.balance.after.note", { years: number().format(Math.round(after.t.at(-1))) }),
-    label: t("raptureInfographic.balance.after.alt", {
-      years: number().format(Math.round(after.t.at(-1))), peak: cents(after.surgePeak), mid: cents(after.decadeLater),
-      end: cents(after.median.at(-1)), none: cents(after.noBurn.at(-1)),
-    }),
-    legend: [
-      { color: COLORS.purple, text: k("balance.after.with") },
-      { dashed: true, color: "#6a6170", text: k("balance.after.without") },
-    ],
-    x: { min: 0, max: after.t.at(-1), ticks: [0, 5, 10, 15, 20].map(v => ({ v, label: number().format(v) })), narrowEvery: 1 },
-    y: { min: 0, max: 0.5, ticks: [0, 0.1, 0.2, 0.3, 0.4, 0.5].map(v => ({ v, label: v ? cents(v) : "0" })) },
-    areas: [{ x: after.t, low: after.low, high: after.high, color: COLORS.purple, opacity: 0.12 }],
-    series: [
-      { x: after.t, y: after.noBurn, color: "#6a6170", width: 2, dash: "6 5", end: cents(after.noBurn.at(-1)) },
-      { x: after.t, y: after.median, color: COLORS.purple, width: 3, end: cents(after.median.at(-1)) },
-    ],
+  {
+    value: t("raptureInfographic.units.under", { value: avu(0.0001) }),
+    label: t("raptureInfographic.stats.before", { usd: cents(0.0001) }),
   },
-}))
+  {
+    value: t("raptureInfographic.units.about", { value: avu(milestones.year40Price) }),
+    label: t("raptureInfographic.stats.after", { usd: cents(milestones.year40Price) }),
+  },
+])
 
 const bootstrap = (() => {
   const years = [], tail = [], total = []
@@ -111,56 +101,110 @@ const bootstrap = (() => {
 const leapYears = data.leap.fixed.map((_, i) => data.launch + i + 1)
 const leapEnd = { moving: data.leap.moving.at(-1), fixed: data.leap.fixed.at(-1) }
 
+const inflationSeries = computed(() => INFLATION_SCENARIOS.map(scenario => {
+  const y = typical.price.map((p, i) => nominalAtYear(p, scenario.rate, Math.max(0, typical.t[i] - data.launch)))
+  const endVal = y.at(-1)
+  return {
+    x: typical.t,
+    y,
+    color: scenario.color,
+    dash: scenario.dash,
+    width: scenario.key === "hyper" ? 3 : 2.6,
+    clipMax: scenario.clipMax,
+    end: scenario.clipMax ? `${dollars(1e6, true)}+` : cents(endVal),
+  }
+}))
+
+const inflationTable = computed(() => [
+  ...INFLATION_SCENARIOS.map(scenario => ({
+    key: scenario.key,
+    color: scenario.color,
+    label: k(`avu.rows.${scenario.key}`),
+    avu: avu(milestones.year40Price),
+    usd: cents(nominalAtYear(milestones.year40Price, scenario.rate, 40)),
+  })),
+  {
+    key: "cagan",
+    color: COLORS.hyper,
+    label: k("avu.rows.cagan"),
+    avu: avu(milestones.year40Price),
+    usd: k("avu.caganValue"),
+  },
+])
+
 const charts = computed(() => [
   {
     id: "adoption",
+    num: 1,
     title: k("adoption.title"),
-    note: t("raptureInfographic.adoption.note", {
-      growth: percent(100 * assumed.reachableGrowth), start: compactLong(assumed.reachableAtLaunch),
-    }),
+    note: k("adoption.note"),
     label: t("raptureInfographic.adoption.alt", {
       users: compactLong(Number(typical.users.median.at(-1).toPrecision(2))),
       early: tipYears.early, typical: tipYears.typical, late: tipYears.late,
     }),
-    legend: [
-      ...ORDER.map(name => ({ color: COLORS[name], text: t(`raptureInfographic.adoption.${name}`, { year: tipYears[name] }) })),
-      { dashed: true, color: "#6a6170", text: k("adoption.ceiling") },
-    ],
+    legend: ORDER.map(name => ({ color: COLORS[name], text: t(`raptureInfographic.adoption.${name}`, { year: tipYears[name] }) })),
     x: xAxis,
-    y: { min: 0, max: 2e9, ticks: [0, 5e8, 1e9, 1.5e9, 2e9].map(v => ({ v, label: compactShort(v) })) },
+    y: { min: 0, max: 1e9, ticks: [0, 2.5e8, 5e8, 7.5e8, 1e9].map(v => ({ v, label: compactShort(v) })) },
     areas: ORDER.map(name => ({ x: curves[name].t, low: curves[name].users.low, high: curves[name].users.high, color: COLORS[name] })),
-    series: [
-      { x: typical.t, y: typical.t.map(reachable), color: "#6a6170", width: 1.6, dash: "5 4" },
-      ...ORDER.map(name => ({
-        x: curves[name].t, y: curves[name].users.median, color: COLORS[name],
-        mark: { x: curves[name].tip, label: tipYears[name], side: name === "late" ? "left" : "right" },
-      })),
-    ],
+    series: ORDER.map(name => ({
+      x: curves[name].t, y: curves[name].users.median, color: COLORS[name],
+      mark: { x: curves[name].tip, label: tipYears[name], side: name === "late" ? "left" : "right" },
+    })),
   },
   {
     id: "price",
+    num: 2,
     title: k("price.title"),
-    note: k("price.note"),
-    label: t("raptureInfographic.price.alt", {
-      start: cents(0.0001), tip: cents(typical.price[tipIndex]),
-      peak: cents(milestones.peak.price), settle: cents(milestones.year40Price),
+    note: t("raptureInfographic.price.note", {
+      avu: avu(milestones.year40Price),
+      usd: cents(milestones.year40Price),
+      rate: cents(USD_PER_AVU),
     }),
-    legend: [
-      ...ORDER.map(name => ({ color: COLORS[name], text: k(`price.${name}`) })),
-      { dashed: true, color: "#6a6170", text: k("price.noBurn") },
-    ],
+    label: t("raptureInfographic.price.alt", {
+      start: avu(0.0001), tip: avu(typical.price[tipIndex]),
+      peak: avu(milestones.peak.price), settle: avu(milestones.year40Price),
+    }),
+    legend: ORDER.map(name => ({ color: COLORS[name], text: k(`price.${name}`) })),
     x: xAxis,
     y: {
-      min: 1e-6, max: 10, log: true,
-      ticks: [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1, 10].map(v => ({ v, label: cents(v, true) })),
+      min: 1e-5, max: 10, log: true,
+      ticks: [1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1, 10].map(v => ({ v, label: avu(v * USD_PER_AVU, true) })),
     },
-    series: [
-      ...ORDER.map(name => ({ x: curves[name].t, y: curves[name].priceNoBurn, color: COLORS[name], width: 1.6, dash: "5 4" })),
-      ...ORDER.map(name => ({ x: curves[name].t, y: curves[name].price, color: COLORS[name], mark: { x: curves[name].tip } })),
-    ],
+    series: ORDER.map(name => ({
+      x: curves[name].t,
+      y: curves[name].price.map(p => p / USD_PER_AVU),
+      color: COLORS[name],
+      mark: { x: curves[name].tip },
+    })),
+  },
+  {
+    id: "inflation",
+    num: 3,
+    title: k("inflation.title"),
+    note: t("raptureInfographic.inflation.note", { avu: avu(milestones.year40Price) }),
+    label: t("raptureInfographic.inflation.alt", {
+      real: cents(nominalAtYear(milestones.year40Price, 0, 40)),
+      moderate: cents(nominalAtYear(milestones.year40Price, 0.03, 40)),
+      high: cents(nominalAtYear(milestones.year40Price, 0.08, 40)),
+      hyper: cents(nominalAtYear(milestones.year40Price, 0.50, 40)),
+      avu: avu(milestones.year40Price),
+    }),
+    legend: INFLATION_SCENARIOS.map(s => ({ color: s.color, dashed: Boolean(s.dash), text: k(`inflation.${s.key}`) })),
+    x: xAxis,
+    y: {
+      min: 1e-4, max: 1e6, log: true,
+      ticks: [1e-4, 1e-2, 1, 1e2, 1e4, 1e6].map(v => ({ v, label: cents(v, true) })),
+    },
+    series: inflationSeries.value,
+  },
+  {
+    id: "avu",
+    isAvuCard: true,
+    title: k("avu.title"),
   },
   {
     id: "issuance",
+    num: 4,
     title: k("issuance.title"),
     note: t("raptureInfographic.issuance.note", { reserve: compactLong(data.reserve) }),
     label: t("raptureInfographic.issuance.alt", {
@@ -181,6 +225,7 @@ const charts = computed(() => [
   },
   {
     id: "leap",
+    num: 5,
     title: k("leap.title"),
     note: k("leap.note"),
     label: t("raptureInfographic.leap.alt", { moving: percent(leapEnd.moving), fixed: percent(leapEnd.fixed) }),
@@ -199,25 +244,22 @@ const charts = computed(() => [
   },
 ])
 
-// The loop: five cards on an ellipse. The ring is drawn whole behind the cards,
-// which cover it where they sit, with one arrowhead midway between each pair.
-const RING = { cx: 50, cy: 57.5, rx: 33, ry: 44.85 }
-const ringAngle = i => -Math.PI / 2 + i * 2 * Math.PI / 5
 const loop = computed(() => [1, 2, 3, 4, 5].map((step, i) => {
-  const angle = ringAngle(i)
+  const angle = -Math.PI / 2 + i * 2 * Math.PI / 5
   return {
     step,
     title: k(`loop.step${step}.title`),
     body: k(`loop.step${step}.body`),
-    style: { left: `${RING.cx + RING.rx * Math.cos(angle)}%`, top: `${50 + 39 * Math.sin(angle)}%` },
+    style: { left: `${50 + 34 * Math.cos(angle)}%`, top: `${50 + 38 * Math.sin(angle)}%` },
   }
 }))
-const loopArrows = [0, 1, 2, 3, 4].map(i => {
-  const angle = ringAngle(i + 0.5)
-  const x = RING.cx + RING.rx * Math.cos(angle)
-  const y = RING.cy + RING.ry * Math.sin(angle)
-  const turn = Math.atan2(RING.ry * Math.cos(angle), -RING.rx * Math.sin(angle)) * 180 / Math.PI
-  return `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${turn.toFixed(1)})`
+// Arcs between the five loop cards, in a 100 x 115 box matching the ring's aspect ratio.
+const loopArcs = [0, 1, 2, 3, 4].map(i => {
+  const rx = 34, ry = 43.7
+  const point = angle => `${(50 + rx * Math.cos(angle)).toFixed(2)} ${(57.5 + ry * Math.sin(angle)).toFixed(2)}`
+  const from = -Math.PI / 2 + i * 2 * Math.PI / 5 + 0.36
+  const to = -Math.PI / 2 + (i + 1) * 2 * Math.PI / 5 - 0.36
+  return `M${point(from)}A${rx} ${ry} 0 0 1 ${point(to)}`
 })
 
 const phases = computed(() => [
@@ -231,7 +273,12 @@ const phases = computed(() => [
     when: t("raptureInfographic.phases.spark.when", { from: year(milestones.million.year), to: year(milestones.hundredMillion.year) }),
     points: [
       k("phases.spark.point1"),
-      t("raptureInfographic.phases.spark.point2", { first: cents(milestones.tenMillion.price), second: cents(milestones.hundredMillion.price) }),
+      t("raptureInfographic.phases.spark.point2", {
+        first: avu(milestones.tenMillion.price),
+        second: avu(milestones.hundredMillion.price),
+        firstUsd: cents(milestones.tenMillion.price),
+        secondUsd: cents(milestones.hundredMillion.price),
+      }),
     ],
   },
   {
@@ -241,7 +288,8 @@ const phases = computed(() => [
     points: [
       t("raptureInfographic.phases.rapture.point1", { users: compactLong(typical.users.median[tipIndex]) }),
       t("raptureInfographic.phases.rapture.point2", {
-        price: cents(typical.price[tipIndex]), peak: cents(milestones.peak.price),
+        price: avu(typical.price[tipIndex]),
+        peak: avu(milestones.peak.price),
         years: number().format(Math.round(milestones.peak.yearsAfterTipping)),
       }),
     ],
@@ -250,7 +298,10 @@ const phases = computed(() => [
     name: k("phases.settle.name"),
     when: k("phases.settle.when"),
     points: [
-      t("raptureInfographic.phases.settle.point1", { price: cents(milestones.year40Price), later: cents(milestones.year60Price) }),
+      t("raptureInfographic.phases.settle.point1", {
+        price: avu(milestones.year40Price),
+        usd: cents(milestones.year40Price),
+      }),
       k("phases.settle.point2"),
     ],
   },
@@ -282,9 +333,13 @@ const phases = computed(() => [
         <section class="ri-loop" :aria-label="k('loop.label')">
           <div class="ri-ring">
             <svg viewBox="0 0 100 115" aria-hidden="true" focusable="false">
-              <ellipse class="ri-ring-centre-wash" cx="50" cy="57.5" rx="17" ry="9" />
-              <ellipse class="ri-ring-track" cx="50" cy="57.5" rx="33" ry="44.85" />
-              <path v-for="arrow in loopArrows" :key="arrow" class="ri-ring-arrow" d="M-2.6 -2.4L2.6 0L-2.6 2.4z" :transform="arrow" />
+              <defs>
+                <marker id="ri-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                  <path d="M0 0L10 5L0 10z" />
+                </marker>
+              </defs>
+              <ellipse cx="50" cy="57.5" rx="18" ry="15" />
+              <path v-for="arc in loopArcs" :key="arc" :d="arc" marker-end="url(#ri-arrow)" />
             </svg>
             <ol>
               <li v-for="item in loop" :key="item.step" :style="item.style">
@@ -292,11 +347,11 @@ const phases = computed(() => [
                 <span>{{ item.body }}</span>
               </li>
             </ol>
-            <p class="ri-ring-centre">
+            <div class="ri-ring-centre">
               <strong>{{ k("loop.centre") }}</strong>
-            </p>
+              <span>{{ k("loop.centreBody") }}</span>
+            </div>
           </div>
-          <p class="ri-loop-note">{{ k("loop.centreBody") }}</p>
         </section>
 
         <p class="ri-foot"><strong>{{ k("foot.lead") }}</strong> {{ k("foot.body") }}</p>
@@ -311,9 +366,37 @@ const phases = computed(() => [
         </ul>
 
         <div class="ri-charts">
-          <section v-for="(chart, i) in charts" :key="chart.id" class="ri-chart">
-            <component :is="sectionTag" class="ri-chart-title"><span aria-hidden="true">{{ i + 1 }}</span>{{ chart.title }}</component>
-            <figure>
+          <section v-for="chart in charts" :key="chart.id" class="ri-chart" :class="{ 'ri-avu-section': chart.isAvuCard }">
+            <component :is="sectionTag" class="ri-chart-title">
+              <span v-if="chart.num" aria-hidden="true">{{ chart.num }}</span>
+              <span v-else class="ri-badge" aria-hidden="true">AVU</span>
+              {{ chart.title }}
+            </component>
+            <div v-if="chart.isAvuCard" class="ri-avu-card">
+              <p class="ri-avu-def">
+                <strong>{{ k("avu.eq") }}</strong>
+                {{ t("raptureInfographic.avu.def", { rate: cents(USD_PER_AVU) }) }}
+              </p>
+              <p class="ri-avu-why">{{ k("avu.why") }}</p>
+              <table class="ri-avu-table">
+                <caption>{{ k("avu.tableCaption") }}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{{ k("avu.colScenario") }}</th>
+                    <th scope="col">{{ k("avu.colAvu") }}</th>
+                    <th scope="col">{{ k("avu.colUsd") }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in inflationTable" :key="row.key">
+                    <td><i class="ri-swatch" :style="{ background: row.color }" aria-hidden="true"></i>{{ row.label }}</td>
+                    <td class="ri-num">{{ row.avu }}</td>
+                    <td class="ri-num"><strong>{{ row.usd }}</strong></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <figure v-else>
               <ul class="ri-legend">
                 <li v-for="item in chart.legend" :key="item.text">
                   <i :class="{ dashed: item.dashed }" :style="{ color: item.color }" aria-hidden="true"></i>{{ item.text }}
@@ -324,30 +407,6 @@ const phases = computed(() => [
             </figure>
           </section>
         </div>
-
-        <section class="ri-balance">
-          <component :is="sectionTag" class="ri-balance-title">{{ k("balance.title") }}</component>
-          <p class="ri-balance-lead">{{ k("balance.lead") }}</p>
-          <ol class="ri-balance-steps">
-            <li v-for="step in balance.steps" :key="step.name" :class="`ri-balance-${step.name}`">
-              <strong>{{ step.title }}</strong>
-              <span>{{ step.body }}</span>
-            </li>
-          </ol>
-          <p class="ri-balance-note">{{ balance.assumption }}</p>
-          <p class="ri-balance-note">{{ balance.size }}</p>
-          <figure class="ri-balance-chart">
-            <component :is="phaseTag" class="ri-balance-chart-title">{{ balance.chart.title }}</component>
-            <ul class="ri-legend">
-              <li v-for="item in balance.chart.legend" :key="item.text">
-                <i :class="{ dashed: item.dashed }" :style="{ color: item.color }" aria-hidden="true"></i>{{ item.text }}
-              </li>
-            </ul>
-            <RaptureChart :label="balance.chart.label" :x="balance.chart.x" :y="balance.chart.y" :areas="balance.chart.areas" :series="balance.chart.series" />
-            <figcaption>{{ balance.chart.note }}</figcaption>
-          </figure>
-          <p class="ri-balance-note">{{ balance.result }} <strong>{{ k("balance.caveat") }}</strong></p>
-        </section>
 
         <ol class="ri-phases">
           <li v-for="(phase, i) in phases" :key="phase.name" :class="{ hot: phase.hot }">
@@ -387,10 +446,9 @@ const phases = computed(() => [
 .ri-intro { order: 1; }
 .ri-stats { order: 2; }
 .ri-charts { order: 3; }
-.ri-balance { order: 4; }
-.ri-loop { order: 5; }
-.ri-phases { order: 6; }
-.ri-foot { order: 7; }
+.ri-loop { order: 4; }
+.ri-phases { order: 5; }
+.ri-foot { order: 6; }
 
 .ri p,
 .ri ul,
@@ -453,8 +511,7 @@ const phases = computed(() => [
   text-transform: uppercase;
 }
 
-/* Rendered only when embedded (e.g., on /why-lotus/). */
-.ri-embedded .ri-open {
+.ri-open {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -467,7 +524,7 @@ const phases = computed(() => [
   font-weight: 800;
   text-decoration: none;
 }
-.ri-embedded .ri-open svg {
+.ri-open svg {
   width: 1.05rem;
   height: 1.05rem;
   fill: none;
@@ -477,23 +534,23 @@ const phases = computed(() => [
   stroke-linejoin: round;
 }
 /* The whole embedded figure is the link's hit area. */
-.ri-embedded .ri-open::after {
+.ri-open::after {
   content: "";
   position: absolute;
   inset: -0.6rem;
   border-radius: 1.2rem;
 }
-.ri-embedded .ri-open:hover::after {
+.ri-open:hover::after {
   box-shadow: 0 0 0 2px #c9a8d6;
 }
-.ri-embedded .ri-open:hover {
+.ri-open:hover {
   background: var(--purple);
   color: #fff;
 }
-.ri-embedded .ri-open:focus-visible {
+.ri-open:focus-visible {
   outline: none;
 }
-.ri-embedded .ri-open:focus-visible::after {
+.ri-open:focus-visible::after {
   outline: 3px solid #1768a1;
   outline-offset: 2px;
 }
@@ -592,75 +649,78 @@ const phases = computed(() => [
   color: var(--ri-soft);
   font-size: 0.86rem;
 }
-
-/* The balance: how dollar-budgeted burning pulls the price towards a level. */
-.ri-balance {
-  padding: 1rem;
+.ri-chart-title span.ri-badge {
+  width: auto;
+  padding: 0 0.48em;
+  border-radius: 999px;
+  font-size: 0.68em;
+  letter-spacing: 0.04em;
+}
+.ri-avu-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.95rem 1rem 0.9rem;
   border: 1px solid var(--ri-line);
   border-radius: 0.9rem;
-  background: var(--ri-panel);
-}
-.ri .ri-balance-title {
-  margin: 0 0 0.35rem;
-  font-size: 1.25rem;
-  line-height: 1.15;
-  letter-spacing: -0.015em;
-}
-.ri-balance-lead {
-  color: var(--ri-soft);
-}
-.ri .ri-balance-steps {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.55rem;
-  margin: 0.8rem 0;
-}
-.ri-balance-steps li {
-  padding: 0.6rem 0.8rem 0.7rem;
-  border: 1.5px solid var(--purple);
-  border-radius: 0.8rem;
-  background: #fff;
-}
-.ri-balance-steps li.ri-balance-level {
   background: var(--ri-wash);
-}
-.ri-balance-steps strong {
-  display: block;
-  color: var(--purple);
-  font-size: 0.98rem;
-  line-height: 1.2;
-}
-.ri-balance-steps span {
-  display: block;
-  margin-top: 0.2rem;
   font-size: 0.9rem;
-  line-height: 1.3;
 }
-.ri .ri-balance-note {
-  margin-top: 0.5rem;
+.ri-avu-def strong {
+  color: var(--purple);
+}
+.ri-avu-why {
   color: var(--ri-soft);
   font-size: 0.86rem;
 }
-.ri-balance-note strong {
-  color: var(--ink);
-}
-.ri .ri-balance-chart {
-  max-width: 44rem;
-  margin: 0.9rem auto 0.3rem;
-  padding: 0.8rem 0.9rem;
-  border: 1px solid var(--ri-line);
-  border-radius: 0.8rem;
+.ri-avu-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: auto;
+  font-size: 0.82rem;
   background: #fff;
+  border-radius: 0.6rem;
+  border: 1px solid var(--ri-line);
 }
-.ri .ri-balance-chart-title {
-  margin: 0 0 0.4rem;
-  font-size: 1.05rem;
-  line-height: 1.2;
-}
-.ri-balance-chart figcaption {
-  margin-top: 0.4rem;
+.ri-avu-table caption {
+  caption-side: top;
+  text-align: start;
+  font-weight: 700;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--ri-soft);
-  font-size: 0.86rem;
+  padding: 0 0 0.35rem;
+}
+.ri-avu-table th,
+.ri-avu-table td {
+  padding: 0.36rem 0.55rem;
+  border-bottom: 1px solid var(--ri-line);
+  text-align: start;
+}
+.ri-avu-table thead th {
+  background: var(--ri-panel);
+  color: var(--ri-soft);
+  font-weight: 700;
+  font-size: 0.76rem;
+}
+.ri-avu-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.ri-avu-table td.ri-num,
+.ri-avu-table th:not(:first-child) {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ri-swatch {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  margin-inline-end: 0.4rem;
+  vertical-align: -0.05em;
 }
 
 /* The loop: a plain numbered list on small screens, a ring where there is room. */
@@ -725,41 +785,48 @@ const phases = computed(() => [
     width: 100%;
     height: 100%;
   }
-  .ri-ring svg .ri-ring-centre-wash {
+  .ri-ring svg ellipse {
     fill: var(--ri-wash);
   }
-  .ri-ring svg .ri-ring-track {
+  .ri-ring svg path {
     fill: none;
     stroke: var(--purple);
-    stroke-width: 0.7;
+    stroke-width: 0.9;
+    stroke-linecap: round;
   }
-  .ri-ring svg .ri-ring-arrow {
+  .ri-ring svg marker path {
     fill: var(--purple);
+    stroke: none;
   }
   .ri-ring ol {
     display: block;
   }
   .ri-ring li {
     position: absolute !important;
-    width: 33%;
-    padding: 0.4rem 0.3rem;
+    width: 31%;
+    padding: 0.42rem 0.35rem;
     transform: translate(-50%, -50%);
     text-align: center;
   }
   .ri-ring li strong,
   .ri-ring-centre strong {
-    font-size: clamp(0.72rem, 3.3cqi, 0.95rem);
+    font-size: clamp(0.72rem, 3.1cqi, 0.92rem);
   }
-  .ri-ring li span {
-    font-size: clamp(0.66rem, 2.9cqi, 0.84rem);
+  .ri-ring li span,
+  .ri-ring-centre span {
+    display: block;
+    color: var(--ri-soft);
+    font-size: clamp(0.64rem, 2.7cqi, 0.8rem);
+    line-height: 1.25;
   }
   .ri .ri-ring-centre {
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 30%;
+    width: 32%;
     margin: 0;
     transform: translate(-50%, -50%);
+    text-align: center;
   }
 }
 
@@ -830,9 +897,6 @@ const phases = computed(() => [
 @container ri (min-width: 44rem) {
   .ri-charts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .ri .ri-balance-steps {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 /* The one-screen widescreen arrangement: story on the left, evidence on the right. */

@@ -34,10 +34,14 @@ func main() {
 		err = runTestFundsMigration(ctx)
 	case len(os.Args) == 2 && os.Args[1] == "migrate-patreon":
 		err = runPatreonMigration(ctx)
+	case len(os.Args) == 2 && os.Args[1] == "migrate-profile":
+		err = runProfileMigration(ctx)
+	case len(os.Args) == 2 && os.Args[1] == "migrate-card-orders":
+		err = runCardOrdersMigration(ctx)
 	case len(os.Args) == 2 && os.Args[1] == "reconcile-newsletter":
 		err = runNewsletterWorker(ctx)
 	default:
-		err = errors.New("usage: citizens [migrate|migrate-test-funds|migrate-patreon|reconcile-newsletter|generate-opaque-setup <new-file>]")
+		err = errors.New("usage: citizens [migrate|migrate-test-funds|migrate-patreon|migrate-profile|migrate-card-orders|reconcile-newsletter|generate-opaque-setup <new-file>]")
 	}
 	if err != nil {
 		log.Print(err)
@@ -71,6 +75,19 @@ func runMigrations(ctx context.Context) error {
 	defer pool.Close()
 	if err := migrateSignupWithRole(ctx, pool, os.Getenv("LOTUS_CITIZENS_AUTH_RUNTIME_ROLE")); err != nil {
 		return errors.New("Citizens schema migration failed")
+	}
+	for _, step := range []struct {
+		name string
+		sql  string
+	}{
+		{"Patreon", patreonLinkMigration},
+		{"profile", citizenProfileMigration},
+		{"card orders", cardOrdersMigration},
+		{"profile v2", citizenProfileV2Migration},
+	} {
+		if _, err := pool.Exec(ctx, step.sql); err != nil {
+			return errors.New("Citizens " + step.name + " schema migration failed")
+		}
 	}
 	return nil
 }

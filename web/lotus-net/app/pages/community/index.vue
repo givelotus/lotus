@@ -1,6 +1,7 @@
 <script setup>
 import LotusButton from '../../components/ui/LotusButton.vue'
 import LotusCard from '../../components/ui/LotusCard.vue'
+import CitizenTierGallery from '../../review/CitizenTierGallery.vue'
 
 const config = useRuntimeConfig().public
 const localReview = useLocalReview()
@@ -111,7 +112,7 @@ useHead({
           <h3>Support Lotus on Patreon</h3>
           <p>
             Back independent, open-source Lotus engineering, testnet infrastructure, and
-            documentation—with Patron dev notes and automatic Lotusia Discord tier roles.
+            documentation—with Patron dev notes, engraved Citizen card editions, and optional Lotusia Discord role sync.
           </p>
           <p class="hub-links">
             <a href="https://www.patreon.com/c/lotusnet" target="_blank" rel="noopener noreferrer">Support on Patreon ↗</a>
@@ -119,6 +120,8 @@ useHead({
         </LotusCard>
       </div>
     </section>
+
+    <CitizenTierGallery initial-tier="patron" />
 
     <p v-if="localReview && config.integratedReview">
       <NuxtLink to="/review/merch/">Preview Lotus merchandise</NuxtLink>

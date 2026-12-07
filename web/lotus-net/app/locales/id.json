@@ -519,66 +519,38 @@
     "sub": "Lingkaran orang yang saling membayar dengan Lotus tumbuh perlahan, lalu sekaligus.",
     "open": "Lihat layar penuh",
     "highlight": {
-      "free": "Setiap jaringan moneter dimulai dari nol—",
-      "act": "dan berbalik seketika saat cukup banyak tetangga menerimanya.",
-      "body": "Di Lotus, tidak ada premine modal ventura dan tidak ada bank sentral: komunitas paling awal yang membangun lingkaran perdagangan nyata mendistribusikan pasokan sebelum titik balik.",
-      "disclaimer": "Simulasi dengan asumsi yang dinyatakan, bukan prakiraan. Bukan nasihat keuangan."
+      "free": "Lotus pada dasarnya masih gratis.",
+      "act": "Dapatkan lebih awal. Ajak sebanyak mungkin orang.",
+      "body": "Berdasarkan data yang kami miliki, orang yang datang sebelum titik balik menerima sebagian besar suplai, dan setiap orang yang Anda ajak bergabung mendekatkan titik itu.",
+      "disclaimer": "Ini adalah simulasi. Ini bukan nasihat keuangan."
     },
     "units": {
       "cents": "{n}¢",
       "under": "< {value}",
-      "about": "≈ {value}"
+      "about": "≈ {value}",
+      "avu": "{n} AVU"
     },
     "stats": {
       "reserve": "XPI untuk peserta awal. Separuhnya dibayarkan dalam sebelas tahun pertama.",
       "window": "saat titik balik paling sering terjadi dalam simulasi.",
-      "before": "nilai satu XPI ketika satu juta orang pertama telah bergabung.",
-      "after": "harga simulasi empat puluh tahun setelah peluncuran, dengan asumsi yang dinyatakan."
+      "before": "nilai satu XPI sebelum satu juta pengguna pertama (< {usd} dalam USD 2026).",
+      "after": "titik stabil nilai riil (≈ {usd} dalam USD 2026; USD nominal naik seiring inflasi)."
     },
     "adoption": {
       "title": "Perlahan, lalu sekaligus",
       "early": "Awal (titik balik {year})",
       "typical": "Tipikal (titik balik {year})",
       "late": "Lambat (titik balik {year})",
-      "ceiling": "Orang yang bisa memakai Lotus",
-      "note": "Orang yang bisa Anda bayar atau yang bisa membayar Anda. Titik: titik balik. Garis putus-putus: orang yang bisa memakai Lotus, diasumsikan tumbuh {growth} per tahun dari {start} saat peluncuran.",
-      "alt": "Diagram garis jumlah orang yang memakai Lotus dalam tiga skenario simulasi. Setiap garis berada di dekat nol selama bertahun-tahun, menanjak dalam beberapa tahun, lalu tumbuh bersama jumlah orang yang bisa memakai Lotus, hingga sekitar {users} orang. Titik balik jatuh pada {early}, {typical}, atau {late}."
+      "note": "Orang yang dapat Anda bayar atau yang dapat membayar Anda. Titik: titik balik.",
+      "alt": "Diagram garis jumlah orang yang menggunakan Lotus dalam tiga skenario simulasi. Setiap garis bertahan di dekat nol selama bertahun-tahun, lalu dalam beberapa tahun naik ke sekitar {users} orang. Titik balik jatuh pada {early}, {typical}, atau {late}."
     },
     "price": {
-      "title": "Nilai satu XPI di sepanjang jalan",
+      "title": "Nilai riil satu XPI sepanjang perjalanan",
       "early": "Awal",
       "typical": "Tipikal",
       "late": "Lambat",
-      "noBurn": "Tanpa belanja atensi",
-      "note": "Sen AS per XPI. Setiap langkah naik bernilai sepuluh kali langkah sebelumnya. Garis putus-putus: jalur yang sama tanpa belanja atensi.",
-      "alt": "Diagram garis harga simulasi satu XPI dalam sen AS, pada skala yang setiap langkahnya bernilai sepuluh kali langkah sebelumnya. Harga bermula jauh di bawah {start}, mencapai sekitar {tip} pada titik balik tipikal, memuncak di dekat {peak} saat lonjakan, dan berada di dekat {settle} empat puluh tahun setelah peluncuran. Garis putus-putus menunjukkan jalur yang sama tanpa belanja atensi; ujungnya lebih rendah."
-    },
-    "balance": {
-      "title": "Mengapa harga menemukan tingkatnya",
-      "lead": "Di Lotus, orang membeli atensi dengan membakar XPI, dan anggarannya dihitung dalam dolar. Itu menarik harga menuju satu tingkat.",
-      "high": {
-        "title": "Saat harga tinggi",
-        "body": "Dolar yang sama membakar lebih sedikit koin daripada yang diterbitkan penambang. Pasokan bertambah dan harga perlahan turun."
-      },
-      "low": {
-        "title": "Saat harga rendah",
-        "body": "Dolar yang sama membakar lebih banyak koin daripada yang diterbitkan penambang. Pasokan menyusut dan harga perlahan naik."
-      },
-      "level": {
-        "title": "Tempat harga menetap",
-        "body": "Nilai dolar yang dibakar dalam setahun sama dengan nilai dolar yang diterbitkan. Pemegang tidak terdilusi, dan sejak itu harga hanya naik secepat pertumbuhan belanja atensi."
-      },
-      "assumption": "Tiga asumsi mendasari jalur-jalur ini. Pada titik balik setiap jalur simulasi, setiap orang membelanjakan cukup banyak untuk atensi sehingga membakar koin sebanyak yang diterbitkan imbalan ekor (imbalan awal masih dibayarkan di luar itu): median {usd} per tahun, dari sekitar {late} pada jalur lambat hingga {early} pada jalur cepat. Belanja itu tumbuh {growth} per tahun di atas inflasi, sejak peluncuran. Dan {start} orang yang bisa memakai Lotus saat peluncuran bertambah {ceilingGrowth} per tahun.",
-      "size": "Per orang per tahun, median belanja itu {y20} dua puluh tahun setelah peluncuran, {y40} pada tahun keempat puluh, dan {y60} pada tahun keenam puluh. Pada tahun keempat puluh, belanja itu membakar sekitar {share} dari nilai pasar seluruh XPI setiap tahun.",
-      "after": {
-        "title": "Setelah titik balik",
-        "with": "Dengan belanja atensi",
-        "without": "Tanpa belanja atensi",
-        "note": "Sen AS per XPI dalam {years} tahun setelah titik balik setiap jalur: median semua jalur simulasi yang mencapai titik balik, dengan separuh tengah diarsir. Angka di ujung setiap garis adalah nilai terakhirnya.",
-        "alt": "Diagram garis median harga simulasi dalam {years} tahun setelah titik balik. Dengan belanja atensi, harga memuncak di dekat {peak} saat lonjakan, berada di dekat {mid} tiga belas tahun kemudian, dan berakhir di dekat {end}. Tanpa belanja atensi, harga berakhir di dekat {none}."
-      },
-      "result": "Dengan asumsi-asumsi ini, median harga simulasi naik {first} per tahun dari tiga hingga tiga belas tahun setelah titik balik, dan {second} per tahun dalam sepuluh tahun berikutnya. Tanpa belanja atensi, harga turun {noneFirst} dan {noneSecond} per tahun. Lonjakan tetap kebablasan: tiga belas tahun setelah titik balik, harga kelompok tipikal {pullback} di bawah puncaknya, dan {share} jalur turun sepanjang dekade pertama itu.",
-      "caveat": "Ini simulasi dengan asumsi yang dinyatakan, bukan prakiraan."
+      "note": "Diukur dalam AVU (1 AVU = 1 kWh ≈ {rate} dalam USD 2026). Mencakup pembakaran biaya plus pembakaran sukarela konservatif 0–0,5%/thn, stabil di sekitar {avu} ({usd} USD 2026); pada pembakaran sukarela 1–2%/thn, inflasi bersih mendekati nol atau menjadi deflasi. Setiap tingkat naik sepuluh kali lipat.",
+      "alt": "Grafik garis nilai riil simulasi satu XPI dalam AVU pada skala sepuluh kali lipat per langkah. Dimulai jauh di bawah {start}, mencapai sekitar {tip} pada titik balik tipikal, memuncak dekat {peak}, lalu stabil di sekitar {settle}."
     },
     "issuance": {
       "title": "Siapa yang dibayar, dan kapan",
@@ -589,12 +561,12 @@
       "alt": "Diagram area XPI yang dibayarkan per blok. Imbalan awal bermula di sekitar {first} XPI per blok dan berkurang separuh kira-kira setiap sebelas tahun. Imbalan ekor bertahan di {tail} XPI per blok."
     },
     "leap": {
-      "title": "Tahan ASIC: chip yang lebih cepat tidak mengencerkan pemegang",
-      "moving": "Lotus",
-      "fixed": "Imbalan yang terikat pada perangkat keras saat peluncuran",
+      "title": "Terobosan cip tidak dapat mendilusi pemegang",
+      "moving": "Acuan bergerak (diterima)",
+      "fixed": "Acuan tetap (digantikan)",
       "event": "Cip menjadi 100× lebih efisien",
-      "note": "Chip penambangan yang lebih baik mengerjakan lebih banyak dengan biaya yang sama. Lotus membandingkan penambangan dengan rata-rata terbarunya sendiri, sehingga generasi chip baru tidak membuka koin tambahan. Garis menunjukkan harga setelah lompatan chip 100×, sebagai bagian dari harga tanpa lompatan itu.",
-      "alt": "Grafik garis harga simulasi setelah chip menjadi 100 kali lebih efisien, sebagai bagian dari harga tanpa lompatan itu. Dengan Lotus harga bertahan di dekat {moving}. Dengan imbalan yang terikat pada perangkat keras saat peluncuran, harga turun ke sekitar {fixed}."
+      "note": "Harga setelah lompatan cip 100×, sebagai bagian dari harga tanpa lompatan itu.",
+      "alt": "Diagram garis harga simulasi setelah cip menjadi 100 kali lebih efisien, sebagai bagian dari harga tanpa lompatan itu. Dengan acuan bergerak, harga bertahan di dekat {moving}. Dengan acuan tetap, harga turun ke sekitar {fixed}."
     },
     "loop": {
       "label": "Lingkaran yang menghidupi dirinya sendiri",
@@ -633,18 +605,18 @@
         "name": "Percikan",
         "when": "{from} hingga {to}",
         "point1": "Satu juta orang, lalu sepuluh juta, lalu seratus juta",
-        "point2": "Harga melewati {first}, lalu {second}"
+        "point2": "Nilai riil melewati {first} ({firstUsd}), lalu {second} ({secondUsd}) dalam USD 2026"
       },
       "rapture": {
         "name": "Lepas landas",
         "when": "sekitar {year}",
         "point1": "{users} orang pada titik balik",
-        "point2": "Harga {price} dan terus naik; puncak di dekat {peak} sekitar {years} tahun kemudian"
+        "point2": "Nilai {price} dan terus naik; puncak dekat {peak} sekitar {years} tahun kemudian"
       },
       "settle": {
         "name": "Stabil",
         "when": "Dekade-dekade sesudahnya",
-        "point1": "Harga di dekat {price} setelah empat puluh tahun, {later} setelah enam puluh tahun",
+        "point1": "Nilai riil bertahan dekat {price} ({usd} dalam USD 2026)",
         "point2": "Imbalan awal telah memudar; imbalan ekor membayar keamanan"
       }
     },
@@ -659,6 +631,33 @@
       "enterFullscreen": "Masuk layar penuh",
       "exitFullscreen": "Keluar dari layar penuh",
       "paper": "Baca makalah di balik diagram ini"
+    },
+    "inflation": {
+      "title": "Harga USD nominal saat inflasi & hiperinflasi dolar",
+      "real": "0%/thn (USD 2026 = AVU)",
+      "moderate": "3%/thn (USD historis)",
+      "high": "8%/thn (inflasi tinggi)",
+      "hyper": "50%/thn (hiperinflasi)",
+      "note": "Jalur tipikal dalam dolar AS nominal. Nilai riil tetap tertambat dekat {avu}, sementara inflasi fiat mendorong harga dolar naik—dan hiperinflasi melejitkannya keluar grafik.",
+      "alt": "Grafik garis harga XPI tipikal dalam dolar AS nominal pada empat skenario inflasi dolar. Pada tahun ke-40 sekitar {real} pada 0%, {moderate} pada 3%, {high} pada 8%, dan {hyper} pada 50% per tahun, sementara daya beli riil tetap dekat {avu}."
+    },
+    "avu": {
+      "title": "Apa itu AVU?",
+      "eq": "1 AVU = 1 kWh listrik.",
+      "def": "Arbitrary Value Unit (≈ {rate} dalam USD 2026) adalah satuan nilai fundamental dalam ekonomi yang mendasari semua produk lain, mengukur uang terhadap energi fisik alih-alih mata uang fiat yang tergerus inflasi.",
+      "why": "Bank sentral bisa mencetak dolar, bukan kilowatt-jam. Kebijakan PoW adaptif Lotus menambatkan daya beli riil pada AVU—sehingga bahkan saat inflasi berat atau hiperinflasi, XPI menjaga nilai energinya sementara harga USD nominalnya naik.",
+      "tableCaption": "Harga stabil per XPI di Tahun 40 (2067)",
+      "colScenario": "Inflasi USD",
+      "colAvu": "Riil (AVU)",
+      "colUsd": "USD nominal",
+      "rows": {
+        "real": "0%/thn (USD 2026)",
+        "moderate": "3%/thn (historis)",
+        "high": "8%/thn (tinggi)",
+        "hyper": "50%/thn (hiperinflasi)",
+        "cagan": "50%/bln (kolaps Cagan)"
+      },
+      "caganValue": "bertambah nol tiap bulan"
     }
   },
   "wallets": {

@@ -104,6 +104,8 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpo
 		service.registerAuthorityEmail(mux, c.sharedAuth, c.queue.Enqueue)
 	}
 	service.registerPatreon(mux, c.patreon)
+	service.registerProfile(mux)
+	service.registerCardOrders(mux)
 	if c.walletProfile != nil {
 		service.registerWalletLink(mux, *c.walletProfile, c.payoutIndex != nil, c.miningWorker)
 		if c.testFundsEnabled {

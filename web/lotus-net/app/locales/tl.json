@@ -519,66 +519,38 @@
     "sub": "Ang bilog ng mga taong nagbabayaran gamit ang Lotus ay dahan-dahang lumalaki, tapos biglaan.",
     "open": "Tingnan nang full screen",
     "highlight": {
-      "free": "Ang bawat network ng pera ay nagsisimula sa zero—",
-      "act": "at sabay-sabay na bumabaliktad kapag sapat na ang mga kapitbahay na tumatanggap nito.",
-      "body": "Sa Lotus, walang venture premine at walang bangko sentral: ang mga pinakaunang komunidad na bumubuo ng totoong ikot ng kalakalan ang nagpapakalat ng suplay bago ang tipping point.",
-      "disclaimer": "Simulasyon batay sa mga nakasaad na palagay, hindi pagtataya. Hindi payong pinansyal."
+      "free": "Halos libre pa rin ang Lotus.",
+      "act": "Kumuha nang maaga. Isama ang lahat ng kaya mo.",
+      "body": "Batay sa datos na mayroon kami, ang mga dumarating bago ang tipping point ang tumatanggap ng karamihan ng supply, at bawat taong naisasali mo ay naglalapit sa puntong iyon.",
+      "disclaimer": "Mga simulation ang mga ito. Hindi ito payong pampinansyal."
     },
     "units": {
       "cents": "{n}¢",
       "under": "< {value}",
-      "about": "≈ {value}"
+      "about": "≈ {value}",
+      "avu": "{n} AVU"
     },
     "stats": {
       "reserve": "XPI para sa mga maagang kalahok. Kalahati ang naibibigay sa unang labing-isang taon.",
       "window": "kung kailan pinakamadalas dumating ang tipping point sa mga simulation.",
-      "before": "ang halaga ng isang XPI kapag nakasali na ang unang isang milyong tao.",
-      "after": "ang presyo sa simulation apatnapung taon matapos ang launch, sa ilalim ng mga nakasaad na palagay."
+      "before": "halaga ng isang XPI bago umabot sa unang isang milyong tao (< {usd} sa 2026 USD).",
+      "after": "kung saan pumapanatag ang tunay na halaga (≈ {usd} sa 2026 USD; tumataas ang nominal na USD habang may implasyon)."
     },
     "adoption": {
       "title": "Dahan-dahan, tapos biglaan",
       "early": "Maaga (tipping point: {year})",
       "typical": "Karaniwan (tipping point: {year})",
       "late": "Huli (tipping point: {year})",
-      "ceiling": "Mga taong maaaring gumamit ng Lotus",
-      "note": "Mga taong mababayaran mo o makakapagbayad sa iyo. Tuldok: ang tipping point. Putol-putol na linya: ang mga taong maaaring gumamit ng Lotus, na ipinapalagay na lumalaki nang {growth} kada taon mula {start} sa launch.",
-      "alt": "Line chart ng mga taong gumagamit ng Lotus sa tatlong simulated na senaryo. Bawat linya ay nananatiling malapit sa zero nang ilang taon, umaakyat sa loob ng ilang taon, saka lumalaki kasabay ng bilang ng mga taong maaaring gumamit ng Lotus, hanggang mga {users} katao. Ang tipping point ay nasa {early}, {typical} o {late}."
+      "note": "Mga taong mababayaran mo o makakapagbayad sa iyo. Tuldok: ang tipping point.",
+      "alt": "Line chart ng mga taong gumagamit ng Lotus sa tatlong simulated na senaryo. Bawat linya ay nananatiling malapit sa zero nang ilang taon, tapos umaakyat sa loob ng ilang taon hanggang humigit-kumulang {users} katao. Ang tipping point ay tumatama sa {early}, {typical} o {late}."
     },
     "price": {
-      "title": "Ang halaga ng isang XPI habang tumatagal",
+      "title": "Tunay na halaga ng isang XPI sa paglipas ng panahon",
       "early": "Maaga",
       "typical": "Karaniwan",
       "late": "Huli",
-      "noBurn": "Walang gastos sa atensyon",
-      "note": "US cents bawat XPI. Bawat hakbang pataas ay sampung beses ng nauna. Putol-putol na linya: ang parehong mga landas kung walang gastos sa atensyon.",
-      "alt": "Line chart ng simulated na presyo ng isang XPI sa US cents, sa iskalang bawat hakbang ay sampung beses ng nauna. Nagsisimula ito nang malayong mas mababa sa {start}, umaabot sa mga {tip} sa karaniwang tipping point, umaabot sa rurok malapit sa {peak} sa pagsirit at nasa mga {settle} apatnapung taon matapos ang launch. Ipinapakita ng mga putol-putol na linya ang parehong mga landas kung walang gastos sa atensyon; mas mababa ang kinahihinatnan ng mga ito."
-    },
-    "balance": {
-      "title": "Bakit nakakahanap ng antas ang presyo",
-      "lead": "Sa Lotus, bumibili ang mga tao ng atensyon sa pagsunog ng XPI, at dolyar ang badyet nila para rito. Hinihila nito ang presyo patungo sa isang antas.",
-      "high": {
-        "title": "Kapag mataas ang presyo",
-        "body": "Mas kaunting coin ang nasusunog ng parehong dolyar kaysa sa inilalabas ng mga minero. Lumalaki ang supply at dahan-dahang bumababa ang presyo."
-      },
-      "low": {
-        "title": "Kapag mababa ang presyo",
-        "body": "Mas maraming coin ang nasusunog ng parehong dolyar kaysa sa inilalabas ng mga minero. Lumiliit ang supply at dahan-dahang tumataas ang presyo."
-      },
-      "level": {
-        "title": "Kung saan ito pumipirmi",
-        "body": "Pantay ang dolyar na nasusunog sa isang taon at ang dolyar na inilalabas. Hindi nababawasan ang halaga ng hawak ng mga may XPI, at mula roon, tumataas lang ang presyo kasimbilis ng paglaki ng gastos sa atensyon."
-      },
-      "assumption": "Tatlong palagay ang nasa likod ng mga landas na ito. Sa tipping point ng bawat simulated na landas, gumagastos ang bawat tao sa atensyon nang sapat para masunog ang kasindaming coin na inilalabas ng tail (binabayaran pa rin ang bootstrap bukod dito): median na {usd} kada taon, mula mga {late} sa mga huling landas hanggang {early} sa mga maagang landas. Lumalaki ang gastos na iyon nang {growth} kada taon lampas sa inflation, mula sa launch. At ang {start} taong maaaring gumamit ng Lotus sa launch ay lumalaki nang {ceilingGrowth} kada taon.",
-      "size": "Kada tao kada taon, ang gastos na iyon ay may median na {y20} dalawampung taon matapos ang launch, {y40} sa apatnapu at {y60} sa animnapu. Sa ikaapatnapung taon, sinusunog nito ang mga {share} ng market value ng lahat ng XPI bawat taon.",
-      "after": {
-        "title": "Pagkatapos ng tipping point",
-        "with": "May gastos sa atensyon",
-        "without": "Walang gastos sa atensyon",
-        "note": "US cents bawat XPI sa {years} taon matapos ang tipping point ng bawat landas: ang median ng lahat ng simulated na landas na umabot dito, na may lilim ang gitnang kalahati. Ang numero sa dulo ng bawat linya ang huling halaga nito.",
-        "alt": "Line chart ng median na presyo sa simulation sa {years} taon matapos ang tipping point. Kapag may gastos sa atensyon, umaabot ito sa rurok malapit sa {peak} sa pagsirit, nasa mga {mid} pagkaraan ng labintatlong taon at nagtatapos malapit sa {end}. Kung walang gastos sa atensyon, nagtatapos ito malapit sa {none}."
-      },
-      "result": "Sa mga palagay na ito, tumataas ang median na presyo sa simulation nang {first} kada taon mula tatlo hanggang labintatlong taon matapos ang tipping point, at {second} kada taon sa sumunod na sampung taon. Kung walang gastos sa atensyon, bumababa ito nang {noneFirst} at {noneSecond} kada taon. Lumalampas pa rin ang pagsirit: labintatlong taon matapos ang tipping point, ang presyo ng karaniwang grupo ay {pullback} na mas mababa kaysa sa rurok nito, at {share} ng mga landas ang bumababa sa unang dekadang iyon.",
-      "caveat": "Simulation ito sa ilalim ng isang nakasaad na palagay, hindi forecast."
+      "note": "Sinusukat sa AVU (1 AVU = 1 kWh ≈ {rate} sa 2026 USD). Kasama ang fee burns at konserbatibong 0–0.5%/taon na boluntaryong burn, pumapanatag malapit sa {avu} ({usd} sa 2026 USD); sa 1–2%/taon na boluntaryong burn, lumalapit sa zero o nagiging deflationary ang net inflation. Bawat hakbang pataas ay sampung beses ng nauna.",
+      "alt": "Line chart ng kunwang tunay na halaga ng isang XPI sa AVU, sa eskalang sampung beses ang bawat hakbang. Nagsisimula itong mas mababa sa {start}, umaabot sa humigit-kumulang {tip} sa karaniwang tipping point, tumataas malapit sa {peak}, at pumapanatag malapit sa {settle}."
     },
     "issuance": {
       "title": "Sino ang binabayaran, at kailan",
@@ -589,12 +561,12 @@
       "alt": "Area chart ng XPI na ibinabayad bawat block. Nagsisimula ang bootstrap sa mga {first} XPI bawat block at nangangalahati halos tuwing labing-isang taon. Nananatili ang tail sa {tail} XPI bawat block."
     },
     "leap": {
-      "title": "Matibay laban sa ASIC: hindi nadi-dilute ng mas mabilis na chip ang mga may hawak",
-      "moving": "Lotus",
-      "fixed": "Reward na nakatali sa hardware noong launch",
+      "title": "Hindi kayang palabnawin ng chip breakthrough ang hawak ng mga may-ari",
+      "moving": "Gumagalaw na batayan (tinanggap)",
+      "fixed": "Nakapirming batayan (pinalitan)",
       "event": "Nagiging 100× na mas mahusay ang mga chip",
-      "note": "Mas maraming trabaho ang nagagawa ng mas mahusay na mining chip sa parehong gastos. Ikinukumpara ng Lotus ang pagmimina sa sarili nitong kamakailang average, kaya walang dagdag na coin na nabubuksan ang bagong henerasyon ng chip. Ipinapakita ng mga linya ang presyo pagkatapos ng 100× na talon sa chip, bilang bahagi ng presyo kung wala ito.",
-      "alt": "Line chart ng simulated na presyo pagkatapos maging 100 beses na mas mahusay ang mga chip, bilang bahagi ng presyo kung wala ang talong iyon. Sa Lotus, nananatili ito malapit sa {moving}. Sa reward na nakatali sa hardware noong launch, bumabagsak ito sa humigit-kumulang {fixed}."
+      "note": "Presyo pagkatapos ng 100× na lukso ng chip, bilang bahagi ng presyo kung wala ito.",
+      "alt": "Line chart ng simulated na presyo matapos maging 100 beses na mas mahusay ang mga chip, bilang bahagi ng presyo kung wala ang luksong iyon. Sa gumagalaw na batayan, nananatili ito malapit sa {moving}. Sa nakapirming batayan, bumabagsak ito sa mga {fixed}."
     },
     "loop": {
       "label": "Ang ikot na nagpapakain sa sarili",
@@ -633,18 +605,18 @@
         "name": "Siklab",
         "when": "{from} hanggang {to}",
         "point1": "Isang milyong tao, tapos sampu, tapos isandaan",
-        "point2": "Lumalampas ang presyo sa {first}, tapos sa {second}"
+        "point2": "Lumalampas ang tunay na halaga sa {first} ({firstUsd}), pagkatapos ay {second} ({secondUsd}) sa 2026 USD"
       },
       "rapture": {
         "name": "Arangkada",
         "when": "bandang {year}",
         "point1": "{users} katao sa tipping point",
-        "point2": "Presyong {price} at tumataas pa; rurok malapit sa {peak} mga {years} taon pagkaraan"
+        "point2": "Halaga na {price} at umaakyat; tuktok malapit sa {peak} makalipas ang humigit-kumulang {years} taon"
       },
       "settle": {
         "name": "Pagpirmi",
         "when": "Ang mga sumunod na dekada",
-        "point1": "Presyong malapit sa {price} pagkaraan ng apatnapung taon, {later} pagkaraan ng animnapu",
+        "point1": "Nananatili ang tunay na halaga malapit sa {price} ({usd} sa 2026 USD)",
         "point2": "Naglaho na ang bootstrap; ang tail ang nagbabayad sa seguridad"
       }
     },
@@ -659,6 +631,33 @@
       "enterFullscreen": "Pumasok sa full screen",
       "exitFullscreen": "Lumabas sa full screen",
       "paper": "Basahin ang papel sa likod ng mga chart na ito"
+    },
+    "inflation": {
+      "title": "Nominal na presyo sa USD sa implasyon at hyperinflation",
+      "real": "0%/taon (2026 USD = AVU)",
+      "moderate": "3%/taon (makasaysayang USD)",
+      "high": "8%/taon (mataas na implasyon)",
+      "hyper": "50%/taon (hyperinflation)",
+      "note": "Karaniwang landas sa nominal na US dollars. Nananatiling nakaangkla ang tunay na halaga malapit sa {avu}, habang itinataas ng implasyon ang presyo sa dolyar—at lampas sa tsart sa hyperinflation.",
+      "alt": "Line chart ng karaniwang presyo ng XPI sa nominal na US dollars sa apat na senaryo ng implasyon. Sa ika-40 taon ito ay humigit-kumulang {real} sa 0%, {moderate} sa 3%, {high} sa 8%, at {hyper} sa 50% bawat taon, habang nananatiling malapit sa {avu} ang tunay na halaga."
+    },
+    "avu": {
+      "title": "Ano ang AVU?",
+      "eq": "1 AVU = 1 kWh ng kuryente.",
+      "def": "Ang Arbitrary Value Unit (≈ {rate} sa 2026 USD) ay ang pangunahing yunit ng halaga sa ekonomiya sa ilalim ng lahat ng iba pang produkto, na nagtatakda ng halaga ng pera batay sa pisikal na enerhiya sa halip na lumulobong fiat currency.",
+      "why": "Kayang mag-imprenta ng dolyar ang mga bangko sentral, pero hindi ng kilowatt-hours. Inaangkla ng adaptive PoW policy ng Lotus ang tunay na purchasing power sa AVU—kaya kahit sa matinding implasyon o hyperinflation, nananatili ang halagang pang-enerhiya ng XPI habang tumataas ang nominal na presyo nito sa USD.",
+      "tableCaption": "Pumapanatag na presyo bawat XPI sa Taon 40 (2067)",
+      "colScenario": "Implasyon ng USD",
+      "colAvu": "Tunay (AVU)",
+      "colUsd": "Nominal na USD",
+      "rows": {
+        "real": "0%/taon (2026 USD)",
+        "moderate": "3%/taon (makasaysayan)",
+        "high": "8%/taon (mataas)",
+        "hyper": "50%/taon (hyperinflation)",
+        "cagan": "50%/buwan (pagbagsak na Cagan)"
+      },
+      "caganValue": "nagdadagdag ng sero buwan-buwan"
     }
   },
   "wallets": {
