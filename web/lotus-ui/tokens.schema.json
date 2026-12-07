@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lotus.net/schemas/lotus-ui-tokens.schema.json",
+  "title": "Lotus Design Tokens",
+  "description": "Canonical cross-platform design tokens for Lotus web apps (@lotus/ui) and Flutter/Vase.",
+  "type": "object",
+  "required": ["version", "brand", "currency", "themes", "typography", "spacing", "radii", "zIndex"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "brand": { "type": "string", "const": "Lotus" },
+    "currency": { "type": "string", "const": "XPI" },
+    "themes": {
+      "type": "object",
+      "required": ["light", "dark"],
+      "properties": {
+        "light": { "$ref": "#/$defs/theme" },
+        "dark": { "$ref": "#/$defs/theme" }
+      },
+      "additionalProperties": false
+    },
+    "typography": {
+      "type": "object",
+      "required": ["fontFamily", "scale", "lineHeight", "weight"],
+      "properties": {
+        "fontFamily": {
+          "type": "object",
+          "required": ["sans", "display", "mono"],
+          "additionalProperties": { "type": "string" }
+        },
+        "scale": {
+          "type": "object",
+          "required": ["xs", "sm", "base", "lg", "xl", "2xl", "3xl", "4xl"],
+          "additionalProperties": { "type": "string" }
+        },
+        "lineHeight": {
+          "type": "object",
+          "required": ["tight", "snug", "normal", "relaxed"],
+          "additionalProperties": { "type": "string" }
+        },
+        "weight": {
+          "type": "object",
+          "required": ["regular", "medium", "semibold", "bold", "black"],
+          "additionalProperties": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "spacing": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "radii": {
+      "type": "object",
+      "required": ["sm", "md", "lg", "xl", "pill"],
+      "additionalProperties": { "type": "string" }
+    },
+    "zIndex": {
+      "type": "object",
+      "required": ["header", "dropdown", "modal", "toast", "tooltip"],
+      "additionalProperties": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "theme": {
+      "type": "object",
+      "required": ["surface", "ink", "border", "accent", "semantic", "focus", "shadow"],
+      "properties": {
+        "surface": {
+          "type": "object",
+          "required": ["bg", "paper", "subtle", "muted", "elevated", "overlay"],
+          "additionalProperties": { "type": "string" }
+        },
+        "ink": {
+          "type": "object",
+          "required": ["primary", "secondary", "muted", "onAccent"],
+          "additionalProperties": { "type": "string" }
+        },
+        "border": {
+          "type": "object",
+          "required": ["default", "strong", "subtle"],
+          "additionalProperties": { "type": "string" }
+        },
+        "accent": {
+          "type": "object",
+          "required": ["primary", "hover", "text", "bg", "border"],
+          "additionalProperties": { "type": "string" }
+        },
+        "semantic": {
+          "type": "object",
+          "required": [
+            "success", "successText", "successBg", "successBorder",
+            "warning", "warningText", "warningBg", "warningBorder",
+            "danger", "dangerText", "dangerBg", "dangerBorder",
+            "info", "infoText", "infoBg", "infoBorder",
+            "rose", "roseText", "roseBg", "roseBorder"
+          ],
+          "additionalProperties": { "type": "string" }
+        },
+        "focus": {
+          "type": "object",
+          "required": ["color", "ring", "offset"],
+          "additionalProperties": { "type": "string" }
+        },
+        "shadow": {
+          "type": "object",
+          "required": ["sm", "md", "lg"],
+          "additionalProperties": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

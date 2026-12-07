@@ -169,8 +169,13 @@ const SWATCHES = {
 }
 @container (max-width: 46rem) {
   .ctg-stage {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
+}
+.ctg-card-col,
+.ctg-info-col {
+  min-width: 0;
+  width: 100%;
 }
 .ctg-edition-label {
   margin: 0;

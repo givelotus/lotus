@@ -1,9 +1,9 @@
 :root {
-  --paper: #fff;
-  --ink: #221c25;
-  --purple: #6b0080;
-  --line: #d2c8c8;
-  --sans: "Brandon Grotesque", Arial, sans-serif;
+  --paper: var(--lotus-surface-paper, #fff);
+  --ink: var(--lotus-ink, #221c25);
+  --purple: var(--lotus-accent, #6b0080);
+  --line: var(--lotus-border, #d2c8c8);
+  --sans: var(--lotus-font-display, "Brandon Grotesque", Arial, sans-serif);
   font: 100%/1.56 var(--sans);
   color: var(--ink);
   background: var(--paper);
