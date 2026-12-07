@@ -159,21 +159,25 @@ async function copyAddress() {
 
 <style scoped>
 .receive-address, .address-details { min-inline-size: 0; max-inline-size: 100%; }
-.receive-code { display: grid; justify-items: center; }
+.receive-code { display: grid; justify-items: center; margin-top: 1.25rem; padding-bottom: 1rem; }
 .address-value {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
   min-inline-size: 0;
   max-inline-size: 100%;
-  min-block-size: 5rem;
+  min-block-size: 2.75rem;
+  padding: .6rem .8rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
 }
-.address-label { margin: .5rem 0 .2rem; }
+.address-label { margin: .25rem 0 .45rem; }
 .receive-address textarea { resize: none; block-size: 4.7rem; }
 .receive-status, .request-feedback { min-block-size: 1.45rem; margin: .25rem 0 0; }
 .request-feedback:empty, .receive-status:empty { visibility: hidden; }
-.request-amount { display: grid; gap: .45rem; margin-top: 1rem; padding: .8rem; border: 1px solid var(--border-subtle); border-radius: 1rem; }
-.request-toggle { display: flex; align-items: center; gap: .5rem; }
+.request-amount { display: grid; gap: .6rem; margin-top: .85rem; padding: .95rem; border: 1px solid var(--border-subtle); border-radius: 1rem; }
+.request-toggle { display: inline-flex; align-items: center; gap: .6rem; margin: 0; cursor: pointer; font-weight: 500; }
 .split-helper { display: flex; align-items: end; flex-wrap: wrap; gap: .45rem; }
 .split-helper label { width: 100%; }
 .split-helper input { max-width: 7rem; }
@@ -199,6 +203,7 @@ async function copyAddress() {
   :global(.live-wallet .receive-address) {
     display: grid; grid-template-columns: minmax(0, 1fr) 12rem; gap: 1.35rem; align-items: start;
   }
+  :global(.live-wallet .receive-code) { margin-top: 0; padding-bottom: 0; }
   :global(.live-wallet .qr-frame) { inline-size: 12rem; }
   :global(.live-wallet .address-label) { margin-top: 0; }
   :global(.live-wallet .receive-address .actions) { display: flex; flex-wrap: wrap; }

@@ -25,6 +25,7 @@ import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.
 import { HISTORY_PAGE_SIZE, nextHistoryLimit, paginatePayments } from './history-pagination.js';
 import { subscribeChronikBlocks } from './chronik-ws.js';
 import { attachImmatureBalanceTracker } from './immature-balance.js';
+import lotusIconUrl from '../public/lotus-icon.png';
 
 const props = defineProps({
   seed: { type: Uint8Array, required: true },
@@ -838,6 +839,11 @@ function formatBalanceParts(atoms) {
   return { whole: formattedWhole, frac: frac ? `.${frac}` : '', unit };
 }
 
+function formatGroupedXpi(atoms) {
+  const { whole, frac, unit } = formatBalanceParts(atoms);
+  return `${whole}${frac} ${unit}`;
+}
+
 onMounted(() => {
   didMount=true;
   refreshContacts();
@@ -862,7 +868,7 @@ onBeforeUnmount(() => {
     <aside class="vase-rail" aria-label="Wallet navigation">
       <div class="vase-rail-brand">
         <button type="button" class="rail-logo-btn" aria-label="Vase Home" @click="home">
-          <img src="/lotus-icon.png" alt="Lotus" width="32" height="32">
+          <img :src="lotusIconUrl" alt="Lotus" width="32" height="32">
         </button>
       </div>
       <nav class="vase-nav" aria-label="Primary">
@@ -901,7 +907,7 @@ onBeforeUnmount(() => {
 
     <div class="vase-workspace">
     <header class="desktop-wallet-header">
-      <p class="wallet-brand"><img src="/lotus-icon.png" alt="" width="24" height="24"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><span class="brand-sub">Lotus</span></p>
+      <p class="wallet-brand"><img :src="lotusIconUrl" alt="" width="24" height="24" class="wallet-brand-icon"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><span class="brand-sub">Lotus</span></p>
       <div class="header-right">
         <button type="button" class="icon-action-btn" aria-label="Refresh balance" title="Refresh balance" :disabled="chainBusy" @click="sync">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ spinning: syncing }" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
@@ -919,7 +925,7 @@ onBeforeUnmount(() => {
             <span class="balance-unit">{{ formatBalanceParts(balance).unit }}</span>
           </p>
           <p v-if="immatureBalance > 0n" id="live-immature-balance" class="small balance-immature">
-            + {{ formatXpi(immatureBalance) }} maturing (coinbase, 100 confirmations)
+            + {{ formatGroupedXpi(immatureBalance) }} maturing (coinbase, 100 confirmations)
           </p>
           <p v-if="balance !== undefined && priceReference" class="small muted balance-fiat" aria-label="Estimated balance in US dollars">
             ≈ {{ formatXpiUsdEstimate(balance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference
@@ -991,7 +997,7 @@ onBeforeUnmount(() => {
         <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="scanned => { composeScanned(scanned); scannedContactHint = !getContactLabel(props.checkpoint, scanned.recipient); }" />
         <p v-if="scannedContactHint" role="status" class="small handle-verified">Scanned QR — enter a nickname below to save them to Contacts.</p>
         <p v-if="syncing" role="status" class="small muted">Checking balance and payments…</p>
-        <p v-if="balance !== undefined" class="send-balance">{{ balanceFresh ? 'Spendable balance:' : 'Last known balance:' }} <strong>{{ formatXpi(balance) }}</strong></p>
+        <p v-if="balance !== undefined" class="send-balance">{{ balanceFresh ? 'Spendable balance:' : 'Last known balance:' }} <strong>{{ formatGroupedXpi(balance) }}</strong></p>
         <p v-if="insufficientBalanceHint" role="status" class="insufficient-callout">
           Insufficient balance.
           <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
@@ -1504,6 +1510,7 @@ onBeforeUnmount(() => {
     box-shadow: none;
   }
   .rail-logo-btn:hover { background: rgba(255, 255, 255, 0.06); }
+  .wallet-brand-icon { display: none; }
   .vase-nav {
     display: flex;
     flex-direction: column;
