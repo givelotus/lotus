@@ -2186,7 +2186,7 @@
       "pause": "Tạm dừng",
       "step": "Tiến +1 tháng",
       "reset": "Đặt lại",
-      "monthLabel": "Tháng {month} / {total} (Năm {year})",
+      "monthLabel": "Năm {year} · Tháng {month}",
       "compareLotus": "So sánh với Lotus"
     },
     "presets": {

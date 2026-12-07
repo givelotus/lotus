@@ -38,11 +38,11 @@ useHead({
   ],
 });
 
-const MAX_MONTHS = 120;
+const INITIAL_MONTHS = 120;
 
 const params = ref<BitcoinEconParams>({ ...DEFAULT_BITCOIN_ECON_PARAMS });
 const activePreset = ref<string>("halving_cycle");
-const currentMonth = ref<number>(MAX_MONTHS);
+const currentMonth = ref<number>(INITIAL_MONTHS);
 const playing = ref<boolean>(false);
 const compareLotus = ref<boolean>(true);
 const activeTab = ref<string>("grid");
@@ -71,30 +71,20 @@ function togglePlay() {
     stopPlayback();
     return;
   }
-  if (currentMonth.value >= MAX_MONTHS) {
-    currentMonth.value = 0;
-  }
   playing.value = true;
   playbackTimer = setInterval(() => {
-    if (currentMonth.value >= MAX_MONTHS) {
-      stopPlayback();
-      return;
-    }
     currentMonth.value += 1;
   }, 160);
 }
 
 function stepOnce() {
   stopPlayback();
-  currentMonth.value =
-    currentMonth.value >= MAX_MONTHS ? 1 : currentMonth.value + 1;
+  currentMonth.value += 1;
 }
 
 function resetSim() {
   stopPlayback();
-  params.value = { ...DEFAULT_BITCOIN_ECON_PARAMS };
-  activePreset.value = "halving_cycle";
-  currentMonth.value = MAX_MONTHS;
+  currentMonth.value = 0;
   selectedShopId.value = 0;
 }
 
@@ -123,7 +113,6 @@ onBeforeUnmount(stopPlayback);
 const monthLabel = computed(() =>
   t("bitcoinEconomics.toolbar.monthLabel", {
     month: String(latest.value.month),
-    total: String(MAX_MONTHS),
     year: (latest.value.month / 12).toFixed(1),
   }),
 );
@@ -1080,12 +1069,18 @@ const references = computed(() => [
   gap: 0.45rem;
 }
 
+.btc-mode__buttons :deep(.btc-mode__btn),
 .btc-mode__btn {
   width: 100%;
+  height: auto;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 0.75rem;
   justify-content: flex-start;
   text-align: left;
   white-space: normal;
-  min-height: 2.5rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .btc-mode__note {

@@ -2186,7 +2186,7 @@
       "pause": "Pausar",
       "step": "Avanzar +1 m",
       "reset": "Reiniciar",
-      "monthLabel": "Mes {month} / {total} (Año {year})",
+      "monthLabel": "Año {year} · Mes {month}",
       "compareLotus": "Comparar con Lotus"
     },
     "presets": {

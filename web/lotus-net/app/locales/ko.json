@@ -2186,7 +2186,7 @@
       "pause": "일시정지",
       "step": "+1개월 진행",
       "reset": "초기화",
-      "monthLabel": "{month} / {total}개월 ({year}년 차)",
+      "monthLabel": "{year}년차 · {month}개월차",
       "compareLotus": "Lotus와 비교"
     },
     "presets": {

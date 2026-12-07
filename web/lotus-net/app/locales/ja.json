@@ -2186,7 +2186,7 @@
       "pause": "一時停止",
       "step": "+1か月進める",
       "reset": "リセット",
-      "monthLabel": "{month} / {total} か月（{year}年目）",
+      "monthLabel": "{year}年目 · {month}か月目",
       "compareLotus": "Lotus と比較"
     },
     "presets": {
