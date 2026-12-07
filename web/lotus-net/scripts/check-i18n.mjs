@@ -1,10 +1,75 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { baseCompile } from "@intlify/message-compiler"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const localesDir = path.resolve(__dirname, "../app/locales")
+const appDir = path.resolve(__dirname, "../app")
+const pagesDir = path.join(appDir, "pages")
+const localesDir = path.join(appDir, "locales")
+const localesUtilPath = path.join(appDir, "utils/locales.ts")
 const canonicalFile = "en.json"
+
+function walkVueFiles(dir, out = []) {
+  if (!fs.existsSync(dir)) return out
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) walkVueFiles(full, out)
+    else if (entry.isFile() && entry.name.endsWith(".vue")) out.push(full)
+  }
+  return out
+}
+
+function pageFileToPublicPath(filePath) {
+  const rel = path.relative(pagesDir, filePath).split(path.sep).join("/")
+  if (rel.includes("[") || rel.startsWith("citizens/")) return null
+  if (rel === "index.vue") return "/"
+  if (rel.endsWith("/index.vue")) return `/${rel.slice(0, -"/index.vue".length)}/`
+  return `/${rel.slice(0, -".vue".length)}/`
+}
+
+function lintVueI18n(canonicalMap, errors) {
+  const pageFiles = walkVueFiles(pagesDir)
+  let registeredPaths = null
+  if (fs.existsSync(localesUtilPath)) {
+    const src = fs.readFileSync(localesUtilPath, "utf8")
+    const block = src.match(/LOCALIZED_PATHS[^=]*=\s*\[([\s\S]*?)\]/)
+    if (block) {
+      registeredPaths = new Set([...block[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]))
+    }
+  }
+
+  for (const file of pageFiles) {
+    const rel = path.relative(appDir, file)
+    const src = fs.readFileSync(file, "utf8")
+    if (!/\buseI18n\b|\$t\s*\(/.test(src)) {
+      errors.push(`${rel}: page does not use vue-i18n (add useI18n({ useScope: "global" }) and localize user-facing copy)`)
+    }
+    if (registeredPaths) {
+      const pubPath = pageFileToPublicPath(file)
+      if (pubPath && !registeredPaths.has(pubPath)) {
+        errors.push(`${rel}: static public route "${pubPath}" is missing from LOCALIZED_PATHS in app/utils/locales.ts`)
+      }
+    }
+  }
+
+  const scanDirs = [pagesDir, path.join(appDir, "components"), path.join(appDir, "review")]
+  const vueFiles = scanDirs.flatMap((d) => walkVueFiles(d))
+  const keyCallRe = /(?:^|[^\w$])(?:\$?t)\(\s*["']([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+)["']\s*(?:,|\))/g
+  for (const file of vueFiles) {
+    const rel = path.relative(appDir, file)
+    const src = fs.readFileSync(file, "utf8")
+    let m
+    while ((m = keyCallRe.exec(src)) !== null) {
+      const key = m[1]
+      if (!canonicalMap.has(key)) {
+        errors.push(`${rel}: references unknown i18n key "${key}" (not found in ${canonicalFile})`)
+      }
+    }
+  }
+
+  return { pageCount: pageFiles.length, scannedVueCount: vueFiles.length }
+}
 
 function flattenMessages(obj, prefix = "", out = new Map(), errors = [], fileLabel = "") {
   if (obj === null || typeof obj !== "object" || Array.isArray(obj)) {
@@ -21,6 +86,19 @@ function flattenMessages(obj, prefix = "", out = new Map(), errors = [], fileLab
     } else if (value.trim().length === 0) {
       errors.push(`${fileLabel}: key "${fullKey}" must not be empty`)
     } else {
+      let compileErr = null
+      try {
+        baseCompile(value, {
+          onError(err) {
+            compileErr = err
+          },
+        })
+      } catch (err) {
+        compileErr = err
+      }
+      if (compileErr) {
+        errors.push(`${fileLabel}: key "${fullKey}" has invalid vue-i18n syntax (${compileErr.message || compileErr.code}); escape literal @ as {'@'}`)
+      }
       out.set(fullKey, value)
     }
   }
@@ -103,6 +181,8 @@ function main() {
     }
   }
 
+  const lintStats = lintVueI18n(canonicalMap, errors)
+
   if (errors.length > 0) {
     console.error(`i18n check failed with ${errors.length} error(s):`)
     for (const err of errors) {
@@ -112,7 +192,7 @@ function main() {
   }
 
   const counts = summary.map(({ file, keys }) => `${file.replace(/\.json$/, "")}=${keys}`).join(", ")
-  console.log(`i18n check passed (${files.length} locales, ${canonicalMap.size} keys each: ${counts})`)
+  console.log(`i18n check passed (${files.length} locales, ${canonicalMap.size} keys each, ${lintStats.pageCount} pages + ${lintStats.scannedVueCount} Vue files linted: ${counts})`)
 }
 
 main()

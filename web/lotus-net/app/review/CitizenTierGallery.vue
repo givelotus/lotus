@@ -1,6 +1,9 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
 import LotusiaCard from './LotusiaCard.vue'
 import { CITIZEN_TIERS, TIER_BY_ID } from './citizen-tiers.js'
+
+const { t } = useI18n({ useScope: 'global' })
 
 const props = defineProps({
   initialTier: { type: String, default: 'patron' },
@@ -10,6 +13,11 @@ const props = defineProps({
 
 const selectedId = ref(TIER_BY_ID[props.initialTier] ? props.initialTier : 'citizen')
 const selectedTier = computed(() => TIER_BY_ID[selectedId.value] || CITIZEN_TIERS[0])
+const selectedPerks = computed(() => [
+  t(`citizenTiers.tiers.${selectedTier.value.id}.perk1`),
+  t(`citizenTiers.tiers.${selectedTier.value.id}.perk2`),
+  t(`citizenTiers.tiers.${selectedTier.value.id}.perk3`),
+])
 
 const SWATCHES = {
   citizen: 'linear-gradient(135deg, #4b2d5e, #c59b6d)',
@@ -23,20 +31,17 @@ const SWATCHES = {
 <template>
   <section class="ctg" :class="{ 'ctg-compact': compact }" aria-labelledby="ctg-heading">
     <div class="ctg-head">
-      <p class="ctg-eyebrow">Lotusia Citizens · Card Editions</p>
-      <h3 id="ctg-heading">Everyone in Lotusia is a Citizen</h3>
+      <p class="ctg-eyebrow">{{ t('citizenTiers.eyebrow') }}</p>
+      <h3 id="ctg-heading">{{ t('citizenTiers.heading') }}</h3>
       <p class="ctg-lead">
-        Membership is free—your Citizen card, browser mining, and local groups never require a payment,
-        and every Citizen has the same voice. Optional monthly patronage on Patreon funds open-source
-        development (<code>lotusd</code>, Vase, Explorer, and the compiler), includes engineering build
-        notes (never early market alpha), and unlocks distinct engraved editions of your Citizen ID card.
+        {{ t('citizenTiers.leadBefore') }}<code>lotusd</code>{{ t('citizenTiers.leadAfter') }}
       </p>
     </div>
 
     <div class="ctg-stage" role="tabpanel">
       <div class="ctg-card-col">
         <LotusiaCard :tier="selectedTier.id" :specimen="activeTierId !== selectedTier.id" />
-        <div class="ctg-tabs" role="tablist" aria-label="Citizen card tiers">
+        <div class="ctg-tabs" role="tablist" :aria-label="t('citizenTiers.tabsAria')">
           <button
             v-for="tier in CITIZEN_TIERS"
             :key="tier.id"
@@ -48,25 +53,24 @@ const SWATCHES = {
             @click="selectedId = tier.id"
           >
             <i class="ctg-swatch" :style="{ background: SWATCHES[tier.id] }" aria-hidden="true"></i>
-            <span class="ctg-tab-name">{{ tier.name }}</span>
-            <span class="ctg-tab-price">{{ tier.priceLabel }}</span>
+            <span class="ctg-tab-name">{{ t(`citizenTiers.tiers.${tier.id}.name`) }}</span>
+            <span class="ctg-tab-price">{{ t(`citizenTiers.tiers.${tier.id}.priceLabel`) }}</span>
           </button>
         </div>
       </div>
       <div class="ctg-info-col">
-        <p class="ctg-edition-label">{{ selectedTier.edition }} Edition</p>
+        <p class="ctg-edition-label">{{ t('citizenTiers.editionHeading', { edition: t(`citizenTiers.tiers.${selectedTier.id}.edition`) }) }}</p>
         <h4>
-          {{ selectedTier.name }}
-          <span class="ctg-price-pill">{{ selectedTier.priceLabel }}</span>
-          <span v-if="activeTierId === selectedTier.id" class="ctg-current-pill">Your tier</span>
+          {{ t(`citizenTiers.tiers.${selectedTier.id}.name`) }}
+          <span class="ctg-price-pill">{{ t(`citizenTiers.tiers.${selectedTier.id}.priceLabel`) }}</span>
+          <span v-if="activeTierId === selectedTier.id" class="ctg-current-pill">{{ t('citizenTiers.yourTier') }}</span>
         </h4>
-        <p class="ctg-summary">{{ selectedTier.summary }}</p>
+        <p class="ctg-summary">{{ t(`citizenTiers.tiers.${selectedTier.id}.summary`) }}</p>
         <ul class="ctg-perks">
-          <li v-for="perk in selectedTier.perks" :key="perk">{{ perk }}</li>
+          <li v-for="(perk, idx) in selectedPerks" :key="idx">{{ perk }}</li>
         </ul>
         <p class="ctg-privacy-note">
-          Paid tiers can wear any unlocked edition or hide patronage completely so your card looks
-          identical to every other Citizen’s.
+          {{ t('citizenTiers.privacyNote') }}
         </p>
         <div class="ctg-cta-row">
           <a
@@ -76,9 +80,9 @@ const SWATCHES = {
             target="_blank"
             rel="noopener noreferrer"
           >
-            Join {{ selectedTier.name }} on Patreon ({{ selectedTier.priceLabel }}) ↗
+            {{ t('citizenTiers.joinPatreon', { tier: t(`citizenTiers.tiers.${selectedTier.id}.name`), price: t(`citizenTiers.tiers.${selectedTier.id}.priceLabel`) }) }}
           </a>
-          <span v-else class="ctg-free-note">Included free with every Citizens account.</span>
+          <span v-else class="ctg-free-note">{{ t('citizenTiers.freeNote') }}</span>
         </div>
       </div>
     </div>

@@ -1,18 +1,20 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
 import { chapterArtwork } from '../data/history-chapter-art.js'
 import { chapters, chapterVisuals, historyStops, illustrations, junctions, moneyHistory, origins } from '../data/history.js'
 
+const { t } = useI18n({ useScope: 'global' })
 const story = ref(null)
 const active = ref(-1)
 const stageEnabled = ref(false)
 const stagePosition = ref(0)
-const stageEntries = [
+const stageEntries = computed(() => [
   ...moneyHistory,
   { id: 'money-transition' },
   ...origins.map((idea, index) => ({ ...idea, id: 'origin-idea-' + index })),
-  { id: 'money-before-bitcoin', title: 'What makes something money?' },
+  { id: 'money-before-bitcoin', title: t('historyPage.moneyBeforeBitcoin.heading') },
   ...chapters,
-]
+])
 const stageTarget = id => '#stage-body-' + id
 const chapterMenu = ref(null)
 const chapterSearch = ref(null)
@@ -71,9 +73,9 @@ function toggleBookmark(id) {
     if (removing) localStorage.removeItem(bookmarkKey)
     else localStorage.setItem(bookmarkKey, id)
     savedChapterId.value = removing ? '' : id
-    bookmarkFeedback.value = { id, message: removing ? 'Saved place cleared.' : 'Place saved in this browser.' }
+    bookmarkFeedback.value = { id, message: removing ? t('historyPage.bookmark.cleared') : t('historyPage.bookmark.saved') }
   } catch {
-    bookmarkFeedback.value = { id, message: 'This browser could not save your place.' }
+    bookmarkFeedback.value = { id, message: t('historyPage.bookmark.error') }
   }
 }
 
@@ -91,29 +93,29 @@ function openOnlyMatch(event) {
 }
 
 useHead({
-  title: 'From Bitcoin to Lotus',
+  title: () => t('historyPage.meta.title'),
   link: [{ rel: 'canonical', href: 'https://lotus.net/history/' }],
-  meta: [{ name: 'description', content: 'Follow the people, forks and funding fights behind Lotus, from the Bitcoin whitepaper to GiveLotus.' }],
+  meta: [{ name: 'description', content: () => t('historyPage.meta.description') }],
 })
 useSeoMeta({
-  ogTitle: 'From Bitcoin to Lotus',
-  ogDescription: 'Follow the people, forks and funding fights behind Lotus, from the Bitcoin whitepaper to GiveLotus.',
+  ogTitle: () => t('historyPage.meta.title'),
+  ogDescription: () => t('historyPage.meta.description'),
   ogUrl: 'https://lotus.net/history/',
-  twitterTitle: 'From Bitcoin to Lotus',
-  twitterDescription: 'Follow the people, forks and funding fights behind Lotus, from the Bitcoin whitepaper to GiveLotus.',
+  twitterTitle: () => t('historyPage.meta.title'),
+  twitterDescription: () => t('historyPage.meta.description'),
 })
 
 const shareFeedback = ref(null)
 
 function copyChapter(event, id) {
-  const fallback = { id, message: 'Copy the link from the address bar' }
+  const fallback = { id, message: t('historyPage.share.fallback') }
   if (!navigator.clipboard) {
     shareFeedback.value = fallback
     return
   }
   // Keep the native permalink even if the browser denies clipboard access.
   navigator.clipboard.writeText(event.currentTarget.href).then(
-    () => { shareFeedback.value = { id, message: 'Link copied' } },
+    () => { shareFeedback.value = { id, message: t('historyPage.share.copied') } },
     () => { shareFeedback.value = fallback },
   )
 }
@@ -129,7 +131,7 @@ onMounted(() => {
   const clamp = progress => Math.max(0, Math.min(1, progress))
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const stageViewport = window.matchMedia('(min-width: 66rem) and (min-height: 40rem) and (prefers-reduced-motion: no-preference)')
-  const stageStops = stageEntries.map(({ id }) => document.getElementById(id))
+  const stageStops = stageEntries.value.map(({ id }) => document.getElementById(id))
   function syncStage() {
     const fontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
     const enabled = stageViewport.matches && fontSize <= 20
@@ -227,16 +229,16 @@ onBeforeUnmount(() => stopTracking?.())
   <main id="content" tabindex="-1" class="history">
     <header id="history-opening" class="history-opening" aria-labelledby="history-title">
       <div class="opening-copy">
-        <h1 id="history-title">From Bitcoin<br />to <em>Lotus.</em></h1>
-        <p>Someone marks a debt on clay. Thousands of years later, a stranger sends money across the internet. The fight over who gets to write the rules follows them both.</p>
-        <nav class="opening-links" aria-label="Start reading">
-          <a href="#before-bitcoin">Before Bitcoin <span aria-hidden="true">↓</span></a>
-          <a href="#lotus" class="lotus-jump">Jump to Lotus (2021–Today) <span aria-hidden="true">↓</span></a>
-          <a href="#chapter-menu" @click="openChapterFinder">Find a chapter</a>
+        <h1 id="history-title">{{ t('historyPage.hero.titleBefore') }}<br />{{ t('historyPage.hero.titleTo') }} <em>{{ t('historyPage.hero.titleEmphasis') }}</em></h1>
+        <p>{{ t('historyPage.hero.lead') }}</p>
+        <nav class="opening-links" :aria-label="t('historyPage.hero.navLabel')">
+          <a href="#before-bitcoin">{{ t('historyPage.hero.beforeBitcoin') }} <span aria-hidden="true">↓</span></a>
+          <a href="#lotus" class="lotus-jump">{{ t('historyPage.hero.jumpToLotus') }} <span aria-hidden="true">↓</span></a>
+          <a href="#chapter-menu" @click="openChapterFinder">{{ t('historyPage.hero.findChapter') }}</a>
         </nav>
         <p v-if="showSavedPlace && savedChapter" class="saved-place">
           <a :href="'#' + savedChapter.id" @click="chooseChapter($event, savedChapter)">
-            <strong>Continue reading</strong> {{ savedChapter.title }}
+            <strong>{{ t('historyPage.hero.continueReading') }}</strong> {{ savedChapter.title }}
           </a>
         </p>
         <HistoryPlayer :active="active" />
@@ -245,28 +247,28 @@ onBeforeUnmount(() => stopTracking?.())
 
     <div ref="story" class="history-body">
       <details id="chapter-menu" ref="chapterMenu" class="chapter-menu">
-        <summary>Jump to a chapter</summary>
+        <summary>{{ t('historyPage.chapterMenu.summary') }}</summary>
         <div class="chapter-filter">
-          <label for="chapter-filter">Filter by title or date</label>
+          <label for="chapter-filter">{{ t('historyPage.chapterMenu.filterLabel') }}</label>
           <input id="chapter-filter" ref="chapterSearch" v-model="chapterQuery" type="search" autocomplete="off" @keydown.enter="openOnlyMatch">
         </div>
-        <p v-if="chapterQuery.trim()" class="chapter-count" role="status">{{ chapterMatches.length === 1 ? '1 matching chapter'
-          : chapterMatches.length ? chapterMatches.length + ' matching chapters' : 'No matching chapters. Try a year or another word.' }}</p>
-        <nav class="chapter-nav" aria-label="History chapters">
+        <p v-if="chapterQuery.trim()" class="chapter-count" role="status">{{ chapterMatches.length === 1 ? t('historyPage.chapterMenu.matchOne')
+          : chapterMatches.length ? t('historyPage.chapterMenu.matchMany', { count: chapterMatches.length }) : t('historyPage.chapterMenu.matchNone') }}</p>
+        <nav class="chapter-nav" :aria-label="t('historyPage.chapterMenu.navLabel')">
           <a v-for="{ chapter } in chapterMatches" :key="chapter.id" :href="'#' + chapter.id"
             :aria-current="historyStops[active]?.id === chapter.id ? 'location' : undefined"
             @click="chooseChapter($event, chapter)">{{ chapter.label || chapter.title }}</a>
         </nav>
       </details>
       <section id="before-bitcoin" class="history-origins" tabindex="-1" aria-labelledby="origin-title">
-          <h2 id="origin-title">Before Bitcoin</h2>
-          <p>Nobody knows when or where money began. The familiar story starts with people bartering, then inventing money to make trades easier. The earliest records we have already show people keeping accounts.</p>
-          <p>Here’s one way money might have grown out of returning favors. In a village, if you help fix a neighbor’s roof, you can trust them to help you later. In a town full of strangers, you need a way to carry that favor with you. An account, a note or a coin can help carry it.</p>
+          <h2 id="origin-title">{{ t('historyPage.beforeBitcoin.heading') }}</h2>
+          <p>{{ t('historyPage.beforeBitcoin.p1') }}</p>
+          <p>{{ t('historyPage.beforeBitcoin.p2') }}</p>
       </section>
       <div class="history-timeline" :class="{ 'stage-enabled': stageEnabled }">
         <HistoryStage :entries="stageEntries" :position="stagePosition" :enabled="stageEnabled" />
-        <section class="history-origins history-prologue" aria-label="From early money to Bitcoin">
-          <ol class="money-scenes" aria-label="A short history of money">
+        <section class="history-origins history-prologue" :aria-label="t('historyPage.prologue.sectionLabel')">
+          <ol class="money-scenes" :aria-label="t('historyPage.prologue.listLabel')">
             <li v-for="(scene, index) in moneyHistory" :id="scene.id" :key="scene.id" tabindex="-1"
               :class="{ 'money-current': active === index + 1 }" :aria-current="active === index + 1 ? 'step' : undefined">
               <div class="chapter-marker"><span>{{ scene.date }}</span></div>
@@ -278,14 +280,14 @@ onBeforeUnmount(() => stopTracking?.())
                   <HistoryChapterArtwork v-if="chapterArtwork[scene.id]" :artwork="chapterArtwork[scene.id]" />
                   <HistoryIllustration v-else :scene="scene.art" />
                   <details>
-                    <summary>Sources</summary>
+                    <summary>{{ t('historyPage.chapter.sources') }}</summary>
                     <ul>
                       <li v-for="[label, href] in scene.sources" :key="href"><a :href="href">{{ label }}</a></li>
                     </ul>
                   </details>
                   <button type="button" class="bookmark" :disabled="!bookmarkReady" @click="toggleBookmark(scene.id)"
-                    :aria-label="(savedChapterId === scene.id ? 'Clear saved place at ' : 'Save my place at ') + scene.title">
-                    {{ savedChapterId === scene.id ? 'Clear saved place' : 'Save my place' }}
+                    :aria-label="savedChapterId === scene.id ? t('historyPage.bookmark.clearAria', { title: scene.title }) : t('historyPage.bookmark.saveAria', { title: scene.title })">
+                    {{ savedChapterId === scene.id ? t('historyPage.bookmark.clear') : t('historyPage.bookmark.save') }}
                   </button>
                   <span class="bookmark-feedback" role="status">{{ bookmarkFeedback?.id === scene.id ? bookmarkFeedback.message : '' }}</span>
                 </div>
@@ -295,9 +297,9 @@ onBeforeUnmount(() => stopTracking?.())
           <section id="money-transition" class="stage-stop">
             <Teleport :to="stageTarget('money-transition')" :disabled="!stageEnabled">
               <div class="story-bridge stage-content">
-            <p class="origin-takeaway">Money can carry the value of work you’ve already done. A bank deposit is a claim on a bank. A paper note might promise coin. The claim can fail even while the number on the account stays the same. With money people hold directly, purchasing power can still fall. The next chapters follow who can issue new units, what people can verify for themselves, and where the losses land.</p>
-            <h3 class="origin-transition">How do you send money through a computer?</h3>
-            <p>Some people worked on privacy, others on scarcity or a record nobody could quietly rewrite. Their ideas help explain what Satoshi put together.</p>
+            <p class="origin-takeaway">{{ t('historyPage.transition.takeaway') }}</p>
+            <h3 class="origin-transition">{{ t('historyPage.transition.heading') }}</h3>
+            <p>{{ t('historyPage.transition.body') }}</p>
               </div>
             </Teleport>
           </section>
@@ -319,16 +321,16 @@ onBeforeUnmount(() => stopTracking?.())
             <Teleport :to="stageTarget('money-before-bitcoin')" :disabled="!stageEnabled">
               <div class="story-bridge stage-content">
             <div class="money-prelude">
-              <h3 id="money-prelude-title" tabindex="-1">What makes something money?</h3>
-              <p>Money lets you fix one person’s roof and buy bread from someone you’ve never met. It works when the baker expects someone else will accept it, too.</p>
-              <p>Bitcoin made it possible to send scarce digital money directly. Lotus takes up two questions that leaves open. Who gets the new money? What gives people a reason to earn it and spend it?</p>
+              <h3 id="money-prelude-title" tabindex="-1">{{ t('historyPage.moneyBeforeBitcoin.heading') }}</h3>
+              <p>{{ t('historyPage.moneyBeforeBitcoin.p1') }}</p>
+              <p>{{ t('historyPage.moneyBeforeBitcoin.p2') }}</p>
               <details>
-                <summary>Read more about money and incentives</summary>
+                <summary>{{ t('historyPage.moneyBeforeBitcoin.readMore') }}</summary>
                 <ul>
-                  <li><strong>Debt and favors.</strong> <a href="https://davidgraeber.org/books/debt-the-first-5000-years/">David Graeber</a> challenged the story that money began with barter. <a href="https://www.psy.ox.ac.uk/publication/945607">Robin Dunbar</a> studied how many relationships people can keep up. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8103230/">Later researchers questioned</a> whether there’s a single limit.</li>
-                  <li><strong>What prices tell us.</strong> <a href="https://mises.org/library/book/economic-calculation-socialist-commonwealth">Ludwig von Mises argued</a> that without market prices for things like tools and machinery, planners lose a way to compare the costs of different projects.</li>
-                  <li><strong>Who can make more money?</strong> Commercial banks <a href="https://www.bankofengland.co.uk/quarterly-bulletin/2014/q1/money-creation-in-the-modern-economy">create deposits when they lend</a>. <a href="https://doi.org/10.1057%2F9781137265142">L. Randall Wray argues</a> that governments issuing their own currency face a different limit. They can issue more money, while the supply of workers, food and fuel takes time to grow.</li>
-                  <li><strong>What makes it harder to wait?</strong> <a href="https://openaccess.city.ac.uk/id/eprint/19828/">An experiment</a> and a <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9584811/">study of 61 countries</a> linked higher inflation to preferring money sooner. Whether that preference lasts after inflation falls is an open question.</li>
+                  <li><strong>{{ t('historyPage.moneyBeforeBitcoin.reading.debtTitle') }}</strong> <a href="https://davidgraeber.org/books/debt-the-first-5000-years/">David Graeber</a> {{ t('historyPage.moneyBeforeBitcoin.reading.debtAfterGraeber') }} <a href="https://www.psy.ox.ac.uk/publication/945607">Robin Dunbar</a> {{ t('historyPage.moneyBeforeBitcoin.reading.debtAfterDunbar') }} <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8103230/">{{ t('historyPage.moneyBeforeBitcoin.reading.debtResearchersLink') }}</a> {{ t('historyPage.moneyBeforeBitcoin.reading.debtAfterResearchers') }}</li>
+                  <li><strong>{{ t('historyPage.moneyBeforeBitcoin.reading.pricesTitle') }}</strong> <a href="https://mises.org/library/book/economic-calculation-socialist-commonwealth">{{ t('historyPage.moneyBeforeBitcoin.reading.pricesLink') }}</a> {{ t('historyPage.moneyBeforeBitcoin.reading.pricesAfter') }}</li>
+                  <li><strong>{{ t('historyPage.moneyBeforeBitcoin.reading.creationTitle') }}</strong> {{ t('historyPage.moneyBeforeBitcoin.reading.creationBeforeLink1') }} <a href="https://www.bankofengland.co.uk/quarterly-bulletin/2014/q1/money-creation-in-the-modern-economy">{{ t('historyPage.moneyBeforeBitcoin.reading.creationLink1') }}</a>. <a href="https://doi.org/10.1057%2F9781137265142">{{ t('historyPage.moneyBeforeBitcoin.reading.creationLink2') }}</a> {{ t('historyPage.moneyBeforeBitcoin.reading.creationAfterLink2') }}</li>
+                  <li><strong>{{ t('historyPage.moneyBeforeBitcoin.reading.inflationTitle') }}</strong> <a href="https://openaccess.city.ac.uk/id/eprint/19828/">{{ t('historyPage.moneyBeforeBitcoin.reading.inflationLink1') }}</a> {{ t('historyPage.moneyBeforeBitcoin.reading.inflationBetweenLinks') }} <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9584811/">{{ t('historyPage.moneyBeforeBitcoin.reading.inflationLink2') }}</a> {{ t('historyPage.moneyBeforeBitcoin.reading.inflationAfterLinks') }}</li>
                 </ul>
               </details>
             </div>
@@ -366,17 +368,17 @@ onBeforeUnmount(() => stopTracking?.())
                 <HistoryChapterArtwork v-if="chapterArtwork[chapter.id]" :artwork="chapterArtwork[chapter.id]" />
                 <HistoryIllustration v-else-if="chapterVisuals[chapter.id] && chapterVisuals[chapter.id].kind !== 'city'" :scene="chapterVisuals[chapter.id]" />
                 <figure v-if="junctions[chapter.id]?.genesis" class="history-junction history-genesis">
-                  <figcaption>Software and ledger</figcaption>
+                  <figcaption>{{ t('historyPage.junction.softwareAndLedger') }}</figcaption>
                   <dl>
                     <div>
-                      <dt>Code inheritance</dt>
+                      <dt>{{ t('historyPage.junction.codeInheritance') }}</dt>
                       <dd class="code-inheritance">
                         <span>{{ junctions[chapter.id].code[0] }}</span>
                         <span>{{ junctions[chapter.id].code[1] }}</span>
                       </dd>
                     </div>
                     <div>
-                      <dt>Independent ledger</dt>
+                      <dt>{{ t('historyPage.junction.independentLedger') }}</dt>
                       <dd class="ledger-genesis">{{ junctions[chapter.id].genesis }}</dd>
                     </div>
                   </dl>
@@ -402,15 +404,15 @@ onBeforeUnmount(() => stopTracking?.())
                 </div>
                 <div class="chapter-actions">
                   <details class="chapter-sources">
-                    <summary>Sources and recordings</summary>
+                    <summary>{{ t('historyPage.chapter.sourcesAndRecordings') }}</summary>
                     <ul>
                       <li v-for="[label, href] in chapter.sources" :key="href"><a :href="href">{{ label }}</a></li>
                     </ul>
                   </details>
-                  <a :href="'#' + chapter.id" @click="copyChapter($event, chapter.id)">Share chapter</a>
+                  <a :href="'#' + chapter.id" @click="copyChapter($event, chapter.id)">{{ t('historyPage.chapter.shareChapter') }}</a>
                   <button type="button" class="bookmark" :disabled="!bookmarkReady" @click="toggleBookmark(chapter.id)"
-                    :aria-label="(savedChapterId === chapter.id ? 'Clear saved place at ' : 'Save my place at ') + chapter.title">
-                    {{ savedChapterId === chapter.id ? 'Clear saved place' : 'Save my place' }}
+                    :aria-label="savedChapterId === chapter.id ? t('historyPage.bookmark.clearAria', { title: chapter.title }) : t('historyPage.bookmark.saveAria', { title: chapter.title })">
+                    {{ savedChapterId === chapter.id ? t('historyPage.bookmark.clear') : t('historyPage.bookmark.save') }}
                   </button>
                   <span v-if="shareFeedback?.id === chapter.id" role="status">{{ shareFeedback.message }}</span>
                   <span class="bookmark-feedback" role="status">{{ bookmarkFeedback?.id === chapter.id ? bookmarkFeedback.message : '' }}</span>
@@ -420,7 +422,7 @@ onBeforeUnmount(() => stopTracking?.())
           </section>
         </div>
       </div>
-      <p id="history-end" class="chapter-end"><NuxtLink class="button" to="/gameplan/">Read the Lotus Gameplan</NuxtLink></p>
+      <p id="history-end" class="chapter-end"><NuxtLink class="button" to="/gameplan/">{{ t('historyPage.footer.readGameplan') }}</NuxtLink></p>
     </div>
 
   </main>

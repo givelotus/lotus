@@ -1,6 +1,9 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
 import { encode as encodeQr } from 'uqr'
 import { resolveTier, TIER_BY_ID } from './citizen-tiers.js'
+
+const { t } = useI18n({ useScope: 'global' })
 
 const props = defineProps({
   specimen: Boolean,
@@ -46,8 +49,8 @@ const effectiveAvatar = computed(() => {
 
 const isHandout = computed(() => props.backMode === 'handout')
 
-const standardTagline = computed(() => String(props.cardTagline || '').trim() || 'We decide what counts.')
-const handoutTagline = computed(() => String(props.cardTagline || '').trim() || 'Peer-to-peer digital cash')
+const standardTagline = computed(() => String(props.cardTagline || '').trim() || t('citizenCard.defaultStandardTagline'))
+const handoutTagline = computed(() => String(props.cardTagline || '').trim() || t('citizenCard.defaultHandoutTagline'))
 
 const visibleStamps = computed(() =>
   (Array.isArray(props.stamps) ? props.stamps : [])
@@ -81,11 +84,16 @@ const activeTier = computed(() => {
   })
 })
 
+const tierName = computed(() => t(`citizenTiers.tiers.${activeTier.value.id}.name`))
+const tierEdition = computed(() => t(`citizenTiers.tiers.${activeTier.value.id}.edition`))
+const tierSealLabel = computed(() => t(`citizenTiers.tiers.${activeTier.value.id}.sealLabel`))
+const tierAltMaterial = computed(() => t(`citizenTiers.tiers.${activeTier.value.id}.altMaterial`))
+
 const endorsementLabel = computed(() => {
   if (!props.showTitle && !props.tier) return ''
   if (activeTier.value.id === 'citizen') return ''
   if (props.recognition && !props.tier) return props.recognition
-  return activeTier.value.name
+  return tierName.value
 })
 
 const mrzLine = computed(() => {
@@ -374,18 +382,18 @@ async function renderFaceBlob(side, { mooBleed = false } = {}) {
     const copyMaxW = Math.max(240, boxX - left - 36)
     ctx.fillStyle = pal.accent
     ctx.font = '800 20px "Avenir Next", "Segoe UI", system-ui, sans-serif'
-    ctx.fillText('KINGDOM OF LOTUS', left, Math.max(safe + 24, 92))
+    ctx.fillText(t('citizenCard.kingdomOfLotus').toUpperCase(), left, Math.max(safe + 24, 92))
 
     ctx.fillStyle = pal.text
     ctx.font = '800 36px "Avenir Next", "Segoe UI", system-ui, sans-serif'
-    let cursorY = wrapCanvasText(ctx, 'Scan to connect or try Lotus', left, 168, copyMaxW, 46, 3)
+    let cursorY = wrapCanvasText(ctx, t('citizenCard.handoutHeadline'), left, 168, copyMaxW, 46, 3)
 
     ctx.fillStyle = pal.muted
     ctx.font = '500 24px "Avenir Next", "Segoe UI", system-ui, sans-serif'
     cursorY = wrapCanvasText(ctx, handoutTagline.value, left, cursorY + 14, copyMaxW, 34, 3)
 
     if (props.acceptsXpi) {
-      drawPill(ctx, 'Accepts XPI', left, Math.min(H - safe - 44, cursorY + 18), {
+      drawPill(ctx, t('citizenCard.acceptsXpi'), left, Math.min(H - safe - 44, cursorY + 18), {
         fill: 'rgba(255, 255, 255, 0.14)',
         stroke: pal.accent,
         ink: pal.text,
@@ -399,7 +407,7 @@ async function renderFaceBlob(side, { mooBleed = false } = {}) {
     const topY = Math.max(safe + 24, 86)
     ctx.fillStyle = pal.accent
     ctx.font = '800 22px "Avenir Next", "Segoe UI", system-ui, sans-serif'
-    ctx.fillText(`KINGDOM OF LOTUS · ${activeTier.value.edition.toUpperCase()} EDITION`, left, topY)
+    ctx.fillText(t('citizenCard.backEyebrow', { edition: tierEdition.value }).toUpperCase(), left, topY)
 
     ctx.strokeStyle = pal.border
     ctx.globalAlpha = 0.45
@@ -422,7 +430,7 @@ async function renderFaceBlob(side, { mooBleed = false } = {}) {
 
     let pillY = cursorY + 10
     if (props.acceptsXpi) {
-      drawPill(ctx, 'Accepts XPI', left, pillY, {
+      drawPill(ctx, t('citizenCard.acceptsXpi'), left, pillY, {
         fill: 'rgba(255, 255, 255, 0.14)',
         stroke: pal.accent,
         ink: pal.text,
@@ -436,10 +444,10 @@ async function renderFaceBlob(side, { mooBleed = false } = {}) {
     const statusY = Math.max(pillY + 22, 336)
     ctx.fillStyle = pal.accent
     ctx.font = '700 21px "Avenir Next", "Segoe UI", system-ui, sans-serif'
-    ctx.fillText(endorsementLabel.value ? `STATUS: CITIZEN · ${endorsementLabel.value.toUpperCase()}` : 'STATUS: LOTUSIA CITIZEN', left, statusY)
+    ctx.fillText(endorsementLabel.value ? t('citizenCard.canvasStatusEndorsed', { endorsement: endorsementLabel.value.toUpperCase() }) : t('citizenCard.canvasStatusCitizen'), left, statusY)
     ctx.fillStyle = pal.muted
     ctx.font = '600 20px ui-monospace, SFMono-Regular, Menlo, monospace'
-    ctx.fillText(`COHORT ${props.cohortYear}`, left, statusY + 36)
+    ctx.fillText(t('citizenCard.canvasCohort', { year: props.cohortYear }), left, statusY + 36)
 
     if (visibleStamps.value.length) {
       ctx.fillStyle = pal.muted
@@ -455,11 +463,11 @@ async function renderFaceBlob(side, { mooBleed = false } = {}) {
     const topY = Math.max(safe + 24, 86)
     ctx.fillStyle = pal.accent
     ctx.font = '700 26px "Avenir Next", "Segoe UI", system-ui, sans-serif'
-    ctx.fillText('KINGDOM OF LOTUS', left, topY)
+    ctx.fillText(t('citizenCard.kingdomOfLotus').toUpperCase(), left, topY)
     ctx.textAlign = 'right'
     ctx.font = '700 20px "Avenir Next", "Segoe UI", system-ui, sans-serif'
     ctx.fillStyle = pal.muted
-    const badgeText = props.specimen ? `${activeTier.value.edition.toUpperCase()} · SPECIMEN` : activeTier.value.edition.toUpperCase()
+    const badgeText = props.specimen ? t('citizenCard.specimenBadge', { edition: tierEdition.value }).toUpperCase() : tierEdition.value.toUpperCase()
     ctx.fillText(badgeText, W - rightPad, topY - 2)
     ctx.textAlign = 'left'
 
@@ -514,17 +522,18 @@ async function renderFaceBlob(side, { mooBleed = false } = {}) {
 
     // Main title & endorsement
     const tx = left + 172
+    const citizenLabel = t('citizenCard.defaultDisplayName')
     ctx.fillStyle = pal.text
     ctx.font = '800 52px "Avenir Next", "Segoe UI", system-ui, sans-serif'
-    ctx.fillText(props.displayName || 'Lotusia Citizen', tx, sy - 10)
+    ctx.fillText(props.displayName || citizenLabel, tx, sy - 10)
     if (endorsementLabel.value) {
       ctx.fillStyle = pal.accent
       ctx.font = '700 27px "Avenir Next", "Segoe UI", system-ui, sans-serif'
-      ctx.fillText(`${endorsementLabel.value} · ${props.displayName ? 'Lotusia Citizen' : activeTier.value.edition}`, tx, sy + 36)
+      ctx.fillText(`${endorsementLabel.value} · ${props.displayName ? citizenLabel : tierEdition.value}`, tx, sy + 36)
     } else {
       ctx.fillStyle = pal.muted
       ctx.font = '600 24px "Avenir Next", "Segoe UI", system-ui, sans-serif'
-      ctx.fillText(props.displayName ? `Lotusia Citizen · ${activeTier.value.sealLabel}` : activeTier.value.sealLabel, tx, sy + 34)
+      ctx.fillText(props.displayName ? `${citizenLabel} · ${tierSealLabel.value}` : tierSealLabel.value, tx, sy + 34)
     }
     const subMeta = [props.city, props.memberLabel].filter(Boolean).join(' · ')
     if (subMeta) {
@@ -541,7 +550,7 @@ async function renderFaceBlob(side, { mooBleed = false } = {}) {
 
     ctx.fillStyle = pal.text
     ctx.font = '600 24px "Avenir Next", "Segoe UI", system-ui, sans-serif'
-    ctx.fillText('We decide what counts.', left, H - safe - 46)
+    ctx.fillText(t('citizenCard.motto'), left, H - safe - 46)
     ctx.fillStyle = pal.muted
     ctx.font = '500 18px ui-monospace, SFMono-Regular, Menlo, monospace'
     ctx.fillText(mrzLine.value, left, H - safe - 6)
@@ -602,7 +611,7 @@ async function downloadMooPack() {
         <section
           class="lc-face lc-front"
           :aria-labelledby="titleId"
-          :aria-label="`Lotusia Citizen card, ${activeTier.edition} edition. ${activeTier.altMaterial}`"
+          :aria-label="t('citizenCard.frontAria', { edition: tierEdition, material: tierAltMaterial })"
         >
           <svg class="lc-guilloche" viewBox="0 0 506 319" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
             <path v-for="(d, i) in activeGuilloche" :key="i" :d="d" />
@@ -611,9 +620,9 @@ async function downloadMooPack() {
           <div class="lc-sheen" aria-hidden="true"></div>
 
           <div class="lc-top">
-            <span class="lc-kingdom">Kingdom of Lotus</span>
+            <span class="lc-kingdom">{{ t('citizenCard.kingdomOfLotus') }}</span>
             <span class="lc-edition">
-              {{ activeTier.edition }}<template v-if="specimen"> · Specimen</template>
+              {{ specimen ? t('citizenCard.specimenBadge', { edition: tierEdition }) : tierEdition }}
             </span>
           </div>
 
@@ -633,12 +642,12 @@ async function downloadMooPack() {
               <img v-else src="/assets/lotus-icon.png" alt="" width="48" height="48" />
             </div>
             <div class="lc-identity">
-              <h2 :id="titleId">{{ displayName || 'Lotusia Citizen' }}</h2>
+              <h2 :id="titleId">{{ displayName || t('citizenCard.defaultDisplayName') }}</h2>
               <p v-if="endorsementLabel" class="lc-tier-badge">
                 <strong>{{ endorsementLabel }}</strong>
-                <span> · {{ displayName ? 'Lotusia Citizen' : activeTier.edition }}</span>
+                <span> · {{ displayName ? t('citizenCard.defaultDisplayName') : tierEdition }}</span>
               </p>
-              <p v-else class="lc-seal-sub">{{ displayName ? 'Lotusia Citizen · ' + activeTier.sealLabel : activeTier.sealLabel }}</p>
+              <p v-else class="lc-seal-sub">{{ displayName ? `${t('citizenCard.defaultDisplayName')} · ${tierSealLabel}` : tierSealLabel }}</p>
               <p v-if="city || memberLabel" class="lc-member">
                 {{ [city, memberLabel].filter(Boolean).join(' · ') }}
               </p>
@@ -646,30 +655,30 @@ async function downloadMooPack() {
           </div>
 
           <div class="lc-foot">
-            <p class="lc-motto">We decide what counts.</p>
+            <p class="lc-motto">{{ t('citizenCard.motto') }}</p>
             <p class="lc-mrz" aria-hidden="true">{{ mrzLine }}</p>
           </div>
         </section>
 
         <!-- BACK FACE -->
-        <section class="lc-face lc-back" :class="{ 'lc-back-handout': isHandout }" aria-label="Reverse side of Lotusia Citizen card">
+        <section class="lc-face lc-back" :class="{ 'lc-back-handout': isHandout }" :aria-label="t('citizenCard.backAria')">
           <svg class="lc-guilloche lc-guilloche-back" viewBox="0 0 506 319" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
             <path v-for="(d, i) in activeGuilloche" :key="`b${i}`" :d="d" />
           </svg>
           <div v-if="isHandout" class="lc-back-inner lc-handout-inner">
             <div class="lc-handout-grid">
               <div class="lc-handout-copy">
-                <p class="lc-handout-eyebrow">Kingdom of Lotus</p>
-                <p class="lc-handout-headline">Scan to connect or try Lotus</p>
+                <p class="lc-handout-eyebrow">{{ t('citizenCard.kingdomOfLotus') }}</p>
+                <p class="lc-handout-headline">{{ t('citizenCard.handoutHeadline') }}</p>
                 <p class="lc-handout-tagline">{{ handoutTagline }}</p>
-                <span v-if="acceptsXpi" class="lc-accepts-pill">Accepts XPI</span>
+                <span v-if="acceptsXpi" class="lc-accepts-pill">{{ t('citizenCard.acceptsXpi') }}</span>
               </div>
-              <div class="lc-qr-box lc-qr-box-handout" :title="`Scan: ${qrTarget}`">
+              <div class="lc-qr-box lc-qr-box-handout" :title="t('citizenCard.qrScanTitle', { target: qrTarget })">
                 <svg
                   class="lc-qr lc-qr-handout"
                   :viewBox="`-4 -4 ${qrMatrix.size + 8} ${qrMatrix.size + 8}`"
                   role="img"
-                  :aria-label="`QR code linking to ${qrLabel}`"
+                  :aria-label="t('citizenCard.qrAria', { label: qrLabel })"
                 >
                   <rect :x="-4" :y="-4" :width="qrMatrix.size + 8" :height="qrMatrix.size + 8" fill="#ffffff" rx="2" />
                   <path :d="qrMatrix.d" fill="#1b1122" />
@@ -679,31 +688,31 @@ async function downloadMooPack() {
             </div>
           </div>
           <div v-else class="lc-back-inner">
-            <p class="lc-back-eyebrow">Kingdom of Lotus · {{ activeTier.edition }} Edition</p>
+            <p class="lc-back-eyebrow">{{ t('citizenCard.backEyebrow', { edition: tierEdition }) }}</p>
             <div class="lc-back-grid">
               <div class="lc-back-copy">
                 <p class="lc-back-tagline">{{ standardTagline }}</p>
                 <div v-if="acceptsXpi || visibleStamps.length" class="lc-back-badges">
-                  <span v-if="acceptsXpi" class="lc-accepts-pill">Accepts XPI</span>
+                  <span v-if="acceptsXpi" class="lc-accepts-pill">{{ t('citizenCard.acceptsXpi') }}</span>
                   <span v-for="(stamp, idx) in visibleStamps" :key="`${stamp}-${idx}`" class="lc-stamp-chip">{{ stamp }}</span>
                 </div>
                 <dl class="lc-back-meta">
                   <div>
-                    <dt>Status</dt>
-                    <dd>{{ endorsementLabel ? `Citizen · ${endorsementLabel}` : 'Lotusia Citizen' }}</dd>
+                    <dt>{{ t('citizenCard.statusLabel') }}</dt>
+                    <dd>{{ endorsementLabel ? t('citizenCard.statusEndorsed', { endorsement: endorsementLabel }) : t('citizenCard.defaultDisplayName') }}</dd>
                   </div>
                   <div>
-                    <dt>Cohort</dt>
+                    <dt>{{ t('citizenCard.cohortLabel') }}</dt>
                     <dd>{{ cohortYear }}</dd>
                   </div>
                 </dl>
               </div>
-              <div class="lc-qr-box" :title="`Scan: ${qrTarget}`">
+              <div class="lc-qr-box" :title="t('citizenCard.qrScanTitle', { target: qrTarget })">
                 <svg
                   class="lc-qr"
                   :viewBox="`-4 -4 ${qrMatrix.size + 8} ${qrMatrix.size + 8}`"
                   role="img"
-                  :aria-label="`QR code linking to ${qrLabel}`"
+                  :aria-label="t('citizenCard.qrAria', { label: qrLabel })"
                 >
                   <rect :x="-4" :y="-4" :width="qrMatrix.size + 8" :height="qrMatrix.size + 8" fill="#ffffff" rx="2" />
                   <path :d="qrMatrix.d" fill="#1b1122" />
@@ -719,14 +728,14 @@ async function downloadMooPack() {
 
     <div v-if="!compact" class="lc-actions">
       <button type="button" class="lc-btn" :aria-pressed="flipped" @click="flipped = !flipped">
-        {{ flipped ? 'Show front' : 'Flip card' }}
+        {{ flipped ? t('citizenCard.showFront') : t('citizenCard.flipCard') }}
       </button>
       <template v-if="showExports">
         <button type="button" class="lc-btn" :disabled="downloading" @click="downloadPng">
-          {{ downloading ? 'Saving…' : 'Download PNG' }}
+          {{ downloading ? t('citizenCard.saving') : t('citizenCard.downloadPng') }}
         </button>
-        <button type="button" class="lc-btn" :disabled="downloading" title="Downloads 300-DPI full-bleed Front & Back PNGs sized for MOO US Business Cards" @click="downloadMooPack">
-          {{ downloading ? 'Exporting…' : 'MOO 300-DPI Print Pack' }}
+        <button type="button" class="lc-btn" :disabled="downloading" :title="t('citizenCard.mooTitle')" @click="downloadMooPack">
+          {{ downloading ? t('citizenCard.exporting') : t('citizenCard.mooPrintPack') }}
         </button>
       </template>
     </div>

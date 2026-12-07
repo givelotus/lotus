@@ -1,9 +1,13 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n({ useScope: 'global' })
+
 useHead({
-  title: 'Lotus explorer',
+  title: () => t('explorerPage.metaTitle'),
   meta: [{
     name: 'description',
-    content: 'Inspect Lotus transactions, MAST spending paths, native asset conservation, static cu budgets, and Snowstorm finality via Chronik.',
+    content: () => t('explorerPage.metaDescription'),
   }],
 })
 const localReview = useLocalReview()
@@ -17,109 +21,107 @@ node server.mjs --port 32181 --api http://127.0.0.1:18331`
 
 <template>
   <main id="content" tabindex="-1" class="article">
-    <p><NuxtLink to="/developers/">&larr; Developers</NuxtLink></p>
-    <h1>Lotus explorer</h1>
+    <p><NuxtLink to="/developers/">&larr; {{ t('explorerPage.backToDevelopers') }}</NuxtLink></p>
+    <h1>{{ t('explorerPage.heading') }}</h1>
     <p class="lead">
-      Every Lotus transaction is self-describing: inputs expose their selected MAST spending path,
-      outputs separate native assets from XPI, and execution costs are statically bounded in
-      <code>cu</code>—all indexed directly by Chronik inside the node.
+      {{ t('explorerPage.leadBefore') }}
+      <code>cu</code>{{ t('explorerPage.leadAfter') }}
     </p>
 
     <div class="review-links">
-      <a class="button" :href="config.publicExplorer || 'https://explorer.lotus.net/'" target="_blank" rel="noopener">Open Lotus Explorer (explorer.lotus.net) ↗</a>
-      <a class="button-secondary" href="#run-locally">Run locally against Chronik</a>
-      <a v-if="localReview && config.reviewGcpExplorer" class="button-secondary" :href="config.reviewGcpExplorer">Open GCP regtest explorer</a>
-      <a v-if="localReview && config.reviewExplorer" class="button-secondary" :href="config.reviewExplorer">Open local regtest explorer</a>
+      <a class="button" :href="config.publicExplorer || 'https://explorer.lotus.net/'" target="_blank" rel="noopener">{{ t('explorerPage.actions.openPublic') }}</a>
+      <a class="button-secondary" href="#run-locally">{{ t('explorerPage.actions.runLocally') }}</a>
+      <a v-if="localReview && config.reviewGcpExplorer" class="button-secondary" :href="config.reviewGcpExplorer">{{ t('explorerPage.actions.openGcpRegtest') }}</a>
+      <a v-if="localReview && config.reviewExplorer" class="button-secondary" :href="config.reviewExplorer">{{ t('explorerPage.actions.openLocalRegtest') }}</a>
     </div>
     <PrivateTestnetLinks />
 
-    <section class="tx-preview" aria-label="Annotated Lotus transaction breakdown">
+    <section class="tx-preview" :aria-label="t('explorerPage.preview.aria')">
       <div class="tx-header">
         <div>
-          <p class="tx-eyebrow">Annotated transaction preview</p>
+          <p class="tx-eyebrow">{{ t('explorerPage.preview.eyebrow') }}</p>
           <p class="tx-id"><code>1dbb9f9d3616b4eb25a0721fc969618289f6898974e432888ba9dfd9d1e151fc</code></p>
         </div>
         <div class="tx-badges">
-          <span class="badge-final">Snowstorm Finalized</span>
-          <span class="badge-meta">Block #103</span>
+          <span class="badge-final">{{ t('explorerPage.preview.badgeFinal') }}</span>
+          <span class="badge-meta">{{ t('explorerPage.preview.badgeBlock', { height: 103 }) }}</span>
         </div>
       </div>
 
       <div class="tx-grid">
         <div class="tx-col">
-          <h3>Inputs (1)</h3>
+          <h3>{{ t('explorerPage.preview.inputsHeading', { count: 1 }) }}</h3>
           <div class="tx-row">
-            <span class="row-tag">UTXO Spend</span>
+            <span class="row-tag">{{ t('explorerPage.preview.utxoSpendTag') }}</span>
             <p class="row-main"><code>a84c…91e2 : 0</code> · <code>1.250000 XPI</code></p>
             <p class="row-detail">
-              <strong>MAST path:</strong> <code>path[0]</code> &rarr; <code>spend(sig)</code>
-              (1 of 2 branches revealed; recovery branch stays hashed)
+              <strong>{{ t('explorerPage.preview.mastPathLabel') }}</strong> <code>path[0]</code> &rarr; <code>spend(sig)</code>
+              {{ t('explorerPage.preview.mastPathDetail') }}
             </p>
           </div>
         </div>
 
         <div class="tx-col">
-          <h3>Outputs (2)</h3>
+          <h3>{{ t('explorerPage.preview.outputsHeading', { count: 2 }) }}</h3>
           <div class="tx-row">
-            <span class="row-tag">Output #0 · Payment</span>
+            <span class="row-tag">{{ t('explorerPage.preview.output0Tag') }}</span>
             <p class="row-main"><code>txpi1q…9v4k</code> · <strong>1.000000 XPI</strong></p>
-            <p class="row-detail">Native asset: none · State root: none</p>
+            <p class="row-detail">{{ t('explorerPage.preview.output0Detail') }}</p>
           </div>
           <div class="tx-row">
-            <span class="row-tag">Output #1 · Change</span>
+            <span class="row-tag">{{ t('explorerPage.preview.output1Tag') }}</span>
             <p class="row-main"><code>txpi1q…3m8c</code> · <strong>0.249713 XPI</strong></p>
-            <p class="row-detail">Continues vault branch · Unspent</p>
+            <p class="row-detail">{{ t('explorerPage.preview.output1Detail') }}</p>
           </div>
         </div>
       </div>
 
       <div class="tx-footer">
         <div>
-          <span class="foot-label">Native asset conservation</span>
-          <strong>Verified (&Sigma; in = &Sigma; out + 287 atoms fee)</strong>
+          <span class="foot-label">{{ t('explorerPage.preview.conservationLabel') }}</span>
+          <strong>{{ t('explorerPage.preview.conservationValue') }}</strong>
         </div>
         <div>
-          <span class="foot-label">Execution &amp; wire budget</span>
-          <strong>410 cu · 287 bytes</strong>
+          <span class="foot-label">{{ t('explorerPage.preview.budgetLabel') }}</span>
+          <strong>{{ t('explorerPage.preview.budgetValue') }}</strong>
         </div>
         <div>
-          <span class="foot-label">Settlement</span>
-          <strong>Snowstorm pre-consensus + PoW block</strong>
+          <span class="foot-label">{{ t('explorerPage.preview.settlementLabel') }}</span>
+          <strong>{{ t('explorerPage.preview.settlementValue') }}</strong>
         </div>
       </div>
     </section>
 
     <p>
-      Want a full walkthrough of a live payment record?
-      <NuxtLink to="/learn/payment/">See how Explorer records a Vase test payment</NuxtLink>.
+      {{ t('explorerPage.walkthrough.prompt') }}
+      <NuxtLink to="/learn/payment/">{{ t('explorerPage.walkthrough.link') }}</NuxtLink>.
     </p>
 
-    <h2>What every transaction exposes</h2>
+    <h2>{{ t('explorerPage.exposes.heading') }}</h2>
     <dl class="transaction-fields">
       <div>
-        <dt>Inputs &amp; MAST paths</dt>
-        <dd>Each spend links to its parent UTXO and identifies the exact MAST spending path executed—keeping unexecuted branches private while distinguishing spends, coinbase rewards, and native asset mints.</dd>
+        <dt>{{ t('explorerPage.exposes.inputsTerm') }}</dt>
+        <dd>{{ t('explorerPage.exposes.inputsDesc') }}</dd>
       </div>
       <div>
-        <dt>Outputs &amp; assets</dt>
-        <dd>Inspect XPI value, spending branches, native <code>TokenId</code> quantities, and declarative state commitments, with forward links once an output is spent.</dd>
+        <dt>{{ t('explorerPage.exposes.outputsTerm') }}</dt>
+        <dd>{{ t('explorerPage.exposes.outputsDescBefore') }} <code>TokenId</code> {{ t('explorerPage.exposes.outputsDescAfter') }}</dd>
       </div>
       <div>
-        <dt>Public witnesses &amp; <code>cu</code></dt>
-        <dd>Review the witness data satisfying each branch alongside deterministic compute-unit (<code>cu</code>) usage and block finality status.</dd>
+        <dt>{{ t('explorerPage.exposes.witnessesTermBefore') }} <code>cu</code></dt>
+        <dd>{{ t('explorerPage.exposes.witnessesDescBefore') }}<code>cu</code>{{ t('explorerPage.exposes.witnessesDescAfter') }}</dd>
       </div>
     </dl>
 
-    <h2 id="run-locally">Run Explorer locally against Chronik</h2>
+    <h2 id="run-locally">{{ t('explorerPage.runLocally.heading') }}</h2>
     <p>
-      Point the explorer frontend at any <code>lotusd</code> node running with the embedded Chronik
-      schema 3 index enabled (<NuxtLink to="/developers/#testnet-api">start a local Chronik node</NuxtLink>).
+      {{ t('explorerPage.runLocally.p1Before') }} <code>lotusd</code> {{ t('explorerPage.runLocally.p1Mid') }}<NuxtLink to="/developers/#testnet-api">{{ t('explorerPage.runLocally.startNodeLink') }}</NuxtLink>).
     </p>
-    <pre tabindex="0" aria-label="Run the Lotus Explorer locally against Chronik"><code>{{ localExplorerCommands }}</code></pre>
+    <pre tabindex="0" :aria-label="t('explorerPage.runLocally.preAria')"><code>{{ localExplorerCommands }}</code></pre>
     <p>
-      Explore the live public testnet right now at
-      <a :href="config.publicExplorer || 'https://explorer.lotus.net/'" target="_blank" rel="noopener">explorer.lotus.net ↗</a>,
-      or <a href="https://github.com/givelotus/lotus/tree/main/explorer" target="_blank" rel="noopener">browse the Explorer source and Chronik API contract &rarr;</a>
+      {{ t('explorerPage.runLocally.p2Before') }}
+      <a :href="config.publicExplorer || 'https://explorer.lotus.net/'" target="_blank" rel="noopener">explorer.lotus.net ↗</a>{{ t('explorerPage.runLocally.p2Or') }}
+      <a href="https://github.com/givelotus/lotus/tree/main/explorer" target="_blank" rel="noopener">{{ t('explorerPage.runLocally.sourceLink') }} &rarr;</a>
     </p>
   </main>
 </template>

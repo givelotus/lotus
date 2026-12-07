@@ -1,11 +1,14 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
 import receipt from '../../../public/receipts/vase-public-312.json'
 
+const { t } = useI18n({ useScope: 'global' })
+
 useHead({
-  title: 'Follow a Vase payment',
+  title: () => t('learnPaymentPage.metaTitle'),
   meta: [{
     name: 'description',
-    content: 'Inspect a real confirmed Vase Web payment on the Lotus public testnet—amount sent, tiny network fee, block confirmation, and change output.',
+    content: () => t('learnPaymentPage.metaDescription'),
   }],
 })
 
@@ -17,99 +20,96 @@ const paymentUrl = 'https://explorer.lotus.net/#/transactions/by-id/' + txid
 
 <template>
   <main id="content" tabindex="-1" class="article payment-page">
-    <p class="eyebrow">Public testnet · Confirmed payment</p>
-    <h1>Follow a Vase payment</h1>
+    <p class="eyebrow">{{ t('learnPaymentPage.eyebrow') }}</p>
+    <h1>{{ t('learnPaymentPage.heading') }}</h1>
     <p class="lead">
-      Here is what a real Lotus payment looks like from the moment you hit Send in Vase Web to
-      confirmation on the public testnet—with every coin accounted for.
+      {{ t('learnPaymentPage.lead') }}
     </p>
 
     <section class="receipt-card" aria-labelledby="receipt-heading">
       <div class="receipt-header">
         <div>
-          <p class="receipt-label" id="receipt-heading">Confirmed Vase payment</p>
-          <p class="receipt-amount">{{ amount(amountAtoms) }} <span>test XPI</span></p>
+          <p class="receipt-label" id="receipt-heading">{{ t('learnPaymentPage.receipt.heading') }}</p>
+          <p class="receipt-amount">{{ amount(amountAtoms) }} <span>{{ t('learnPaymentPage.receipt.testXpiUnit') }}</span></p>
         </div>
-        <span class="status-pill">Confirmed · Block #{{ blockHeight }}</span>
+        <span class="status-pill">{{ t('learnPaymentPage.receipt.statusPill', { blockHeight }) }}</span>
       </div>
 
       <dl class="receipt-grid">
         <div class="receipt-row">
-          <dt>Amount sent</dt>
-          <dd>{{ amount(amountAtoms) }} test XPI <span class="detail-note">(Output {{ recipientOutput }})</span></dd>
+          <dt>{{ t('learnPaymentPage.receipt.amountSentLabel') }}</dt>
+          <dd>{{ t('learnPaymentPage.receipt.amountSentValue', { amount: amount(amountAtoms) }) }} <span class="detail-note">{{ t('learnPaymentPage.receipt.outputNote', { output: recipientOutput }) }}</span></dd>
         </div>
         <div class="receipt-row">
-          <dt>Tiny network fee</dt>
-          <dd>{{ amount(feeAtoms) }} test XPI</dd>
+          <dt>{{ t('learnPaymentPage.receipt.feeLabel') }}</dt>
+          <dd>{{ t('learnPaymentPage.receipt.feeValue', { amount: amount(feeAtoms) }) }}</dd>
         </div>
         <div class="receipt-row">
-          <dt>Total spent by sender</dt>
-          <dd><strong>{{ amount(amountAtoms + feeAtoms) }} test XPI</strong></dd>
+          <dt>{{ t('learnPaymentPage.receipt.totalLabel') }}</dt>
+          <dd><strong>{{ t('learnPaymentPage.receipt.totalValue', { amount: amount(amountAtoms + feeAtoms) }) }}</strong></dd>
         </div>
         <div class="receipt-row">
-          <dt>Confirmed block</dt>
-          <dd>Block {{ blockHeight }} on Lotus public testnet</dd>
+          <dt>{{ t('learnPaymentPage.receipt.blockLabel') }}</dt>
+          <dd>{{ t('learnPaymentPage.receipt.blockValue', { blockHeight }) }}</dd>
         </div>
         <div class="receipt-row">
-          <dt>Change returned cleanly</dt>
-          <dd>Output 1 returned the remaining balance straight back to the sender’s wallet</dd>
+          <dt>{{ t('learnPaymentPage.receipt.changeLabel') }}</dt>
+          <dd>{{ t('learnPaymentPage.receipt.changeValue') }}</dd>
         </div>
       </dl>
 
       <div class="receipt-actions">
-        <a class="btn-primary" :href="paymentUrl">Open confirmed payment in Explorer</a>
-        <NuxtLink class="btn-secondary" to="/learn/">Back to Lotus in 3 Minutes</NuxtLink>
+        <a class="btn-primary" :href="paymentUrl">{{ t('learnPaymentPage.receipt.openExplorer') }}</a>
+        <NuxtLink class="btn-secondary" to="/learn/">{{ t('learnPaymentPage.receipt.backToLearn') }}</NuxtLink>
       </div>
     </section>
 
     <section aria-labelledby="check-the-receipt">
-      <h2 id="check-the-receipt">How to read this in Explorer</h2>
+      <h2 id="check-the-receipt">{{ t('learnPaymentPage.howToRead.heading') }}</h2>
       <p>
-        Open the payment in Explorer and look at the two outputs: <strong>Output {{ recipientOutput }}</strong>
-        is the exact amount delivered to the recipient, and <strong>Output 1</strong> is the sender’s
-        change—just like handing over a larger bill at a coffee shop and getting exact change back
-        automatically. The difference between what went in and what came out is the tiny
-        {{ amount(feeAtoms) }} test XPI network fee.
+        {{ t('learnPaymentPage.howToRead.beforeOutputRecipient') }}
+        <strong>{{ t('learnPaymentPage.howToRead.outputRecipient', { output: recipientOutput }) }}</strong>
+        {{ t('learnPaymentPage.howToRead.betweenOutputs') }}
+        <strong>{{ t('learnPaymentPage.howToRead.outputChange') }}</strong>
+        {{ t('learnPaymentPage.howToRead.afterOutputChange', { fee: amount(feeAtoms) }) }}
       </p>
     </section>
 
     <details class="proof-details">
-      <summary>Inspect the raw cryptographic proof</summary>
+      <summary>{{ t('learnPaymentPage.proof.summary') }}</summary>
       <div class="proof-body">
         <dl class="proof-list">
           <div>
-            <dt>Transaction ID</dt>
+            <dt>{{ t('learnPaymentPage.proof.txidLabel') }}</dt>
             <dd><code class="txid">{{ txid }}</code></dd>
           </div>
           <div v-if="blockId">
-            <dt>Block hash (#{{ blockHeight }})</dt>
+            <dt>{{ t('learnPaymentPage.proof.blockHashLabel', { blockHeight }) }}</dt>
             <dd><code class="txid">{{ blockId }}</code></dd>
           </div>
           <div>
-            <dt>Exact amounts (atoms)</dt>
-            <dd><code>{{ amountAtoms }}</code> sent · <code>{{ feeAtoms }}</code> fee · <code>{{ atomsPerXpi }}</code> atoms / XPI</dd>
+            <dt>{{ t('learnPaymentPage.proof.exactAmountsLabel') }}</dt>
+            <dd><code>{{ amountAtoms }}</code> {{ t('learnPaymentPage.proof.sentUnit') }} · <code>{{ feeAtoms }}</code> {{ t('learnPaymentPage.proof.feeUnit') }} · <code>{{ atomsPerXpi }}</code> {{ t('learnPaymentPage.proof.atomsPerXpiUnit') }}</dd>
           </div>
         </dl>
         <p class="proof-download">
-          <a href="/receipts/vase-public-312.json">Download the public payment receipt (JSON)</a>
+          <a href="/receipts/vase-public-312.json">{{ t('learnPaymentPage.proof.downloadJson') }}</a>
         </p>
       </div>
     </details>
 
     <section aria-labelledby="try-yourself" class="cta-band">
-      <h2 id="try-yourself">Send one yourself</h2>
+      <h2 id="try-yourself">{{ t('learnPaymentPage.cta.heading') }}</h2>
       <p v-if="config.publicWallet">
-        Open Vase Web, share your testnet receiving address with a friend, and watch your own
-        payment confirm in Explorer in seconds. Test XPI has no cash value.
+        {{ t('learnPaymentPage.cta.bodyPublicWallet') }}
       </p>
       <p v-else>
-        Ready to try a payment on the public testnet? Grab free test XPI or dive into the protocol
-        documentation and SDKs.
+        {{ t('learnPaymentPage.cta.bodyDefault') }}
       </p>
       <div class="receipt-actions">
-        <NuxtLink class="btn-primary" to="/get-started/#get-xpi">Get free test XPI</NuxtLink>
-        <a class="btn-secondary" href="/developers/docs/">Protocol documentation</a>
-        <NuxtLink class="text-link" to="/developers/#tools">Indexer &amp; SDK source</NuxtLink>
+        <NuxtLink class="btn-primary" to="/get-started/#get-xpi">{{ t('learnPaymentPage.cta.getTestXpi') }}</NuxtLink>
+        <a class="btn-secondary" href="/developers/docs/">{{ t('learnPaymentPage.cta.protocolDocs') }}</a>
+        <NuxtLink class="text-link" to="/developers/#tools">{{ t('learnPaymentPage.cta.indexerSdk') }}</NuxtLink>
       </div>
     </section>
   </main>

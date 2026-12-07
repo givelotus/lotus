@@ -1,121 +1,115 @@
 <script setup>
+import { useI18n } from 'vue-i18n'
 import LotusButton from '../../components/ui/LotusButton.vue'
 import LotusCard from '../../components/ui/LotusCard.vue'
 import CitizenTierGallery from '../../review/CitizenTierGallery.vue'
 
+const { t } = useI18n({ useScope: 'global' })
 const config = useRuntimeConfig().public
 const localReview = useLocalReview()
 const canJoin = computed(() => config.publicCitizens || (localReview.value && config.memberPilot))
 
 useHead({
-  title: 'Community',
+  title: () => t('communityPage.metaTitle'),
   meta: [{
     name: 'description',
-    content: 'Meet Lotusia—the open community building and using Lotus. Join Rapture chat, print stickers, follow updates, or contribute on GitHub.',
+    content: () => t('communityPage.metaDescription'),
   }],
 })
 </script>
 
 <template>
   <main id="content" tabindex="-1" class="article community">
-    <p class="eyebrow">Lotusia · Open to everyone</p>
-    <h1>{{ canJoin ? 'Join Lotusia' : 'Welcome to the Lotus community' }}</h1>
+    <p class="eyebrow">{{ t('communityPage.eyebrow') }}</p>
+    <h1>{{ canJoin ? t('communityPage.headingJoin') : t('communityPage.headingWelcome') }}</h1>
     <p class="community-lead">
-      Honest money starts with people who choose to build, give, and trade together.
+      {{ t('communityPage.communityLead') }}
     </p>
     <p class="lead">
-      Whether you’re here to try your first test XPI payment, talk with neighbors on Rapture, print
-      stickers for a local meetup, or write smart contracts, there’s a place for you in Lotusia.
+      {{ t('communityPage.lead') }}
     </p>
 
     <div v-if="canJoin" class="hero-actions">
-      <LotusButton to="/citizens/" variant="primary">Create a Citizens account</LotusButton>
-      <LotusButton to="/citizens/?signin=1" variant="secondary">Sign in</LotusButton>
-      <NuxtLink class="text-link" to="/rapture/">Explore Rapture</NuxtLink>
+      <LotusButton to="/citizens/" variant="primary">{{ t('communityPage.actions.createCitizens') }}</LotusButton>
+      <LotusButton to="/citizens/?signin=1" variant="secondary">{{ t('communityPage.actions.signIn') }}</LotusButton>
+      <NuxtLink class="text-link" to="/rapture/">{{ t('communityPage.actions.exploreRapture') }}</NuxtLink>
     </div>
     <div v-else class="hero-actions">
-      <LotusButton to="/rapture/" variant="primary">Join the conversation on Rapture</LotusButton>
-      <LotusButton to="/updates/" variant="secondary">Follow Lotus Updates</LotusButton>
-      <a class="text-link" href="/updates/feed.xml">Subscribe via RSS</a>
+      <LotusButton to="/rapture/" variant="primary">{{ t('communityPage.actions.joinRapture') }}</LotusButton>
+      <LotusButton to="/updates/" variant="secondary">{{ t('communityPage.actions.followUpdates') }}</LotusButton>
+      <a class="text-link" href="/updates/feed.xml">{{ t('communityPage.actions.subscribeRss') }}</a>
     </div>
 
     <LotusCard v-if="canJoin" as="div" tone="tinted" padding="compact" class="citizens-note">
       <p>
-        Citizens membership is free—manage your newsletter preferences, link a Vase receiving address
-        when you’re ready, and take part in upcoming community proposals.
+        {{ t('communityPage.citizensNote') }}
       </p>
     </LotusCard>
 
     <section aria-labelledby="get-involved">
-      <h2 id="get-involved">Ways to get involved</h2>
+      <h2 id="get-involved">{{ t('communityPage.getInvolved.heading') }}</h2>
       <div class="hub-grid">
         <LotusCard class="hub-card">
-          <h3>Chat &amp; forums on Rapture</h3>
+          <h3>{{ t('communityPage.getInvolved.rapture.title') }}</h3>
           <p>
-            Meet the people building and testing Lotus in encrypted direct messages and open forums—with
-            a built-in wallet and spam-free XPI stamps.
+            {{ t('communityPage.getInvolved.rapture.body') }}
           </p>
-          <p class="hub-links"><NuxtLink to="/rapture/">Visit Rapture</NuxtLink></p>
+          <p class="hub-links"><NuxtLink to="/rapture/">{{ t('communityPage.getInvolved.rapture.link') }}</NuxtLink></p>
         </LotusCard>
 
         <LotusCard class="hub-card">
-          <h3>Discover Lotusia &amp; the Gameplan</h3>
+          <h3>{{ t('communityPage.getInvolved.gameplan.title') }}</h3>
           <p>
-            Read the vision behind Lotusia and how local circles of trade grow from a first gift into
-            everyday digital cash.
+            {{ t('communityPage.getInvolved.gameplan.body') }}
           </p>
           <p class="hub-links">
-            <NuxtLink to="/gameplan/#lotusia">What is Lotusia?</NuxtLink> ·
-            <NuxtLink to="/gameplan/">Read the Gameplan</NuxtLink>
-          </p>
-        </LotusCard>
-
-        <LotusCard class="hub-card">
-          <h3>Try a payment in 30 seconds</h3>
-          <p>
-            Follow a real confirmed testnet payment step by step, or open Vase Web and send free test
-            XPI with a friend.
-          </p>
-          <p class="hub-links">
-            <NuxtLink to="/learn/payment/">Inspect a payment</NuxtLink> ·
-            <NuxtLink to="/wallets/#vase">Open Vase Web</NuxtLink>
+            <NuxtLink to="/gameplan/#lotusia">{{ t('communityPage.getInvolved.gameplan.whatIsLotusia') }}</NuxtLink> ·
+            <NuxtLink to="/gameplan/">{{ t('communityPage.getInvolved.gameplan.readGameplan') }}</NuxtLink>
           </p>
         </LotusCard>
 
         <LotusCard class="hub-card">
-          <h3>Print &amp; share Lotus</h3>
+          <h3>{{ t('communityPage.getInvolved.payment.title') }}</h3>
           <p>
-            Bring Lotus into the real world with a ready-to-print sheet of 24 stickers, or grab the
-            official wordmark and icon for your meetup or storefront.
+            {{ t('communityPage.getInvolved.payment.body') }}
           </p>
           <p class="hub-links">
-            <NuxtLink to="/community/stickers/">Printable sticker sheet</NuxtLink> ·
-            <a href="/assets/lotus-primary.png" download>Wordmark PNG</a> ·
-            <a href="/assets/lotus-icon.png" download>Icon PNG</a>
+            <NuxtLink to="/learn/payment/">{{ t('communityPage.getInvolved.payment.inspect') }}</NuxtLink> ·
+            <NuxtLink to="/wallets/#vase">{{ t('communityPage.getInvolved.payment.openVase') }}</NuxtLink>
           </p>
         </LotusCard>
 
         <LotusCard class="hub-card">
-          <h3>Join our social channels</h3>
+          <h3>{{ t('communityPage.getInvolved.stickers.title') }}</h3>
           <p>
-            Connect with Lotusia across Discord, Telegram, and Reddit for announcements, testnet
-            help, and community discussion.
+            {{ t('communityPage.getInvolved.stickers.body') }}
           </p>
           <p class="hub-links">
-            <a href="https://discord.gg/KECbh3JEmm" target="_blank" rel="noopener noreferrer">Discord (Lotusia) ↗</a> ·
-            <a href="https://t.me/TheLotusNetwork" target="_blank" rel="noopener noreferrer">Telegram (@TheLotusNetwork) ↗</a> ·
-            <a href="https://www.reddit.com/r/lotusproject/" target="_blank" rel="noopener noreferrer">Reddit (r/lotusproject) ↗</a>
+            <NuxtLink to="/community/stickers/">{{ t('communityPage.getInvolved.stickers.sheet') }}</NuxtLink> ·
+            <a href="/assets/lotus-primary.png" download>{{ t('communityPage.getInvolved.stickers.wordmark') }}</a> ·
+            <a href="/assets/lotus-icon.png" download>{{ t('communityPage.getInvolved.stickers.icon') }}</a>
           </p>
         </LotusCard>
 
         <LotusCard class="hub-card">
-          <h3>Support Lotus on Patreon</h3>
+          <h3>{{ t('communityPage.getInvolved.social.title') }}</h3>
           <p>
-            Back independent, open-source Lotus engineering, testnet infrastructure, and
-            documentation—with Patron dev notes, engraved Citizen card editions, and optional Lotusia Discord role sync.
+            {{ t('communityPage.getInvolved.social.body') }}
           </p>
           <p class="hub-links">
-            <a href="https://www.patreon.com/c/lotusnet" target="_blank" rel="noopener noreferrer">Support on Patreon ↗</a>
+            <a href="https://discord.gg/KECbh3JEmm" target="_blank" rel="noopener noreferrer">{{ t('communityPage.getInvolved.social.discord') }}</a> ·
+            <a href="https://t.me/TheLotusNetwork" target="_blank" rel="noopener noreferrer">{{ t('communityPage.getInvolved.social.telegram') }}</a> ·
+            <a href="https://www.reddit.com/r/lotusproject/" target="_blank" rel="noopener noreferrer">{{ t('communityPage.getInvolved.social.reddit') }}</a>
+          </p>
+        </LotusCard>
+
+        <LotusCard class="hub-card">
+          <h3>{{ t('communityPage.getInvolved.patreon.title') }}</h3>
+          <p>
+            {{ t('communityPage.getInvolved.patreon.body') }}
+          </p>
+          <p class="hub-links">
+            <a href="https://www.patreon.com/c/lotusnet" target="_blank" rel="noopener noreferrer">{{ t('communityPage.getInvolved.patreon.link') }}</a>
           </p>
         </LotusCard>
       </div>
@@ -124,18 +118,17 @@ useHead({
     <CitizenTierGallery initial-tier="patron" />
 
     <p v-if="localReview && config.integratedReview">
-      <NuxtLink to="/review/merch/">Preview Lotus merchandise</NuxtLink>
+      <NuxtLink to="/review/merch/">{{ t('communityPage.previewMerch') }}</NuxtLink>
     </p>
 
     <LotusCard as="section" tone="tinted" padding="spacious" aria-labelledby="for-developers" class="dev-band">
-      <h2 id="for-developers">For builders &amp; developers</h2>
+      <h2 id="for-developers">{{ t('communityPage.developers.heading') }}</h2>
       <p>
-        Writing a contract, running a node, integrating Chronik, or reporting a bug? Browse the
-        protocol documentation and SDKs, or open a thread on the public GitHub repository.
+        {{ t('communityPage.developers.body') }}
       </p>
       <div class="dev-links">
-        <NuxtLink to="/developers/">Developer portal &amp; specs</NuxtLink>
-        <a href="https://github.com/givelotus/lotus/issues">GitHub issue tracker</a>
+        <NuxtLink to="/developers/">{{ t('communityPage.developers.portal') }}</NuxtLink>
+        <a href="https://github.com/givelotus/lotus/issues">{{ t('communityPage.developers.issues') }}</a>
       </div>
     </LotusCard>
   </main>
