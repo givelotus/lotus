@@ -15,6 +15,7 @@ import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
 import { parseLotusPaymentUri, rememberSubmittedReceipt } from './payment-intent.js';
 import { formatXpi } from './profile.js';
+import { formatGroupedExactXpi, formatWholeXpi, formatWholeXpiParts } from './display-xpi.js';
 import { getPaymentNote, savePaymentNote, NOTE_MAX_LENGTH } from './notes.js';
 import { normalizeVaseHandle, resolveVaseHandle } from './handle-resolution.js';
 import { formatAtomsInput, parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
@@ -831,19 +832,6 @@ function payContact(contact) {
   compose({ recipient: contact.address });
 }
 
-function formatBalanceParts(atoms) {
-  const raw = formatXpi(atoms);
-  const [num, unit = 'XPI'] = raw.split(' ');
-  const [whole, frac] = num.split('.');
-  const formattedWhole = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return { whole: formattedWhole, frac: frac ? `.${frac}` : '', unit };
-}
-
-function formatGroupedXpi(atoms) {
-  const { whole, frac, unit } = formatBalanceParts(atoms);
-  return `${whole}${frac} ${unit}`;
-}
-
 onMounted(() => {
   didMount=true;
   refreshContacts();
@@ -920,12 +908,11 @@ onBeforeUnmount(() => {
       <div class="overview-card">
         <div class="balance-bar">
           <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
-          <p v-if="balance !== undefined" id="live-balance" class="balance">
-            <span class="balance-whole">{{ formatBalanceParts(balance).whole }}</span><span class="balance-frac">{{ formatBalanceParts(balance).frac }}</span>
-            <span class="balance-unit">{{ formatBalanceParts(balance).unit }}</span>
+          <p v-if="balance !== undefined" id="live-balance" class="balance" :title="`Exact on-chain balance: ${formatGroupedExactXpi(balance)}`">
+            <span class="balance-whole">{{ formatWholeXpiParts(balance).amount }}</span>{{ ' ' }}<span class="balance-unit">{{ formatWholeXpiParts(balance).unit }}</span>
           </p>
-          <p v-if="immatureBalance > 0n" id="live-immature-balance" class="small balance-immature">
-            + {{ formatGroupedXpi(immatureBalance) }} maturing (coinbase, 100 confirmations)
+          <p v-if="immatureBalance > 0n" id="live-immature-balance" class="small balance-immature" :title="`Exact maturing: ${formatGroupedExactXpi(immatureBalance)}`">
+            + {{ formatWholeXpi(immatureBalance) }} maturing (coinbase, 100 confirmations)
           </p>
           <p v-if="balance !== undefined && priceReference" class="small muted balance-fiat" aria-label="Estimated balance in US dollars">
             ≈ {{ formatXpiUsdEstimate(balance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference
@@ -997,7 +984,7 @@ onBeforeUnmount(() => {
         <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="scanned => { composeScanned(scanned); scannedContactHint = !getContactLabel(props.checkpoint, scanned.recipient); }" />
         <p v-if="scannedContactHint" role="status" class="small handle-verified">Scanned QR — enter a nickname below to save them to Contacts.</p>
         <p v-if="syncing" role="status" class="small muted">Checking balance and payments…</p>
-        <p v-if="balance !== undefined" class="send-balance">{{ balanceFresh ? 'Spendable balance:' : 'Last known balance:' }} <strong>{{ formatGroupedXpi(balance) }}</strong></p>
+        <p v-if="balance !== undefined" class="send-balance" :title="`Exact on-chain balance: ${formatGroupedExactXpi(balance)}`">{{ balanceFresh ? 'Spendable balance:' : 'Last known balance:' }} <strong>{{ formatWholeXpi(balance) }}</strong></p>
         <p v-if="insufficientBalanceHint" role="status" class="insufficient-callout">
           Insufficient balance.
           <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
@@ -1125,7 +1112,14 @@ onBeforeUnmount(() => {
         </div>
       </template>
 
-      <slot v-else-if="screen === 'settings'" name="settings" />
+      <template v-else-if="screen === 'settings'">
+        <section v-if="balance !== undefined" class="exact-balance-card" aria-label="Exact on-chain balance">
+          <p class="small muted">Exact on-chain accounting</p>
+          <p class="exact-balance-value"><strong>{{ formatGroupedExactXpi(balance) }}</strong> spendable</p>
+          <p v-if="immatureBalance > 0n" class="small muted">+ {{ formatGroupedExactXpi(immatureBalance) }} maturing (coinbase)</p>
+        </section>
+        <slot name="settings" />
+      </template>
 
       <template v-else-if="screen === 'receipt'">
         <p role="status" class="receipt-status" :class="`receipt-status--${receipt.status}`">
@@ -1368,6 +1362,17 @@ onBeforeUnmount(() => {
   color: var(--text-secondary);
   vertical-align: baseline;
 }
+.exact-balance-card {
+  display: grid;
+  gap: .25rem;
+  margin-bottom: 1rem;
+  padding: .85rem 1rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: .9rem;
+  background: rgba(255, 255, 255, 0.025);
+}
+.exact-balance-card p { margin: 0; }
+.exact-balance-value { font-variant-numeric: tabular-nums; font-size: .95rem; }
 .balance-immature {
   margin: 0 0 .25rem;
   color: #fde68a;

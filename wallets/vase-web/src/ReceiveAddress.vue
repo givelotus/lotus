@@ -29,17 +29,22 @@ const paymentHash = ref('');
 const qrValue = ref(props.address);
 const paymentUri = ref(props.address);
 
-function updatePaymentRequest() {
+function updatePaymentRequest({ requireAmount = false } = {}) {
   requestError.value = '';
   shareStatus.value = '';
   try {
     const cleanAmount = amountEnabled.value ? requestedAmount.value.trim() : '';
-    if (amountEnabled.value && !cleanAmount) throw new Error('Enter the amount you want to request.');
+    if (amountEnabled.value && !cleanAmount) {
+      if (requireAmount) throw new Error('Enter the amount you want to request.');
+      paymentHash.value = createPaymentRequestLink(props.address, '');
+      paymentUri.value = `${location.origin}/live.html${paymentHash.value}`;
+      qrValue.value = props.address;
+      return;
+    }
     const formattedAmount = cleanAmount ? formatAtomsInput(parseLiveAmount(cleanAmount)) : '';
     paymentHash.value = createPaymentRequestLink(props.address, formattedAmount);
     paymentUri.value = `${location.origin}/live.html${paymentHash.value}`;
     qrValue.value = formattedAmount ? `lotus:${props.address}?amount=${formattedAmount}` : props.address;
-    qr.value = '';
   } catch (error) {
     requestError.value = error.message;
     paymentHash.value = '';
@@ -62,7 +67,7 @@ function divideBill() {
 }
 
 async function shareRequest() {
-  updatePaymentRequest();
+  updatePaymentRequest({ requireAmount: amountEnabled.value });
   if (requestError.value) return;
   try {
     if (navigator.share) await navigator.share({ title: 'Pay me with Vase', text: 'Payment request', url: paymentUri.value });
@@ -85,14 +90,19 @@ watch(() => props.address, () => {
 watch([qrValue, showQr], async ([address, visible], _, onCleanup) => {
   let current = true;
   onCleanup(() => { current = false; });
-  qr.value = '';
   qrStatus.value = '';
-  if (!visible) return;
+  if (!visible) {
+    qr.value = '';
+    return;
+  }
   try {
     const rendered = await QRCode.toDataURL(address, { errorCorrectionLevel: 'M', width: 256 });
     if (current) qr.value = rendered;
   } catch {
-    if (current) qrStatus.value = `QR code unavailable. You can still copy the ${props.itemName}.`;
+    if (current) {
+      qr.value = '';
+      qrStatus.value = `QR code unavailable. You can still copy the ${props.itemName}.`;
+    }
   }
 }, { immediate: true });
 
