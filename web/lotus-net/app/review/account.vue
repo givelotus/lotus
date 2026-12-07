@@ -14,7 +14,7 @@ import MemberDistributionAddress from './MemberDistributionAddress.vue'
 import MemberWalletAddress from './MemberWalletAddress.vue'
 import { pendingTradeInvitationKey, tradeInvitationFromHash } from './trade-invitation.js'
 
-useHead({ title: 'Lotusia Citizens' })
+useHead({ title: 'Citizens' })
 const route = useRoute()
 const router = useRouter()
 // Mailbox proof is transient: never retain it in browser storage or show it in markup.
@@ -50,13 +50,17 @@ const activePanel = computed(() => {
 const showPanel = panel => !publicCitizens || activePanel.value === panel
 const { t } = useI18n({ useScope: 'global' })
 const sections = computed(() => [
-  ['overview', '#overview', 'Overview'],
-  ['wallet', walletAddressHash, 'Receiving address'],
-  ['mining', miningHash, 'Mining Pool'],
-  ['email', '#email-preferences', 'Email'],
-  ['membership', '#membership', 'Membership'],
-  ...(sharedAccountAuth ? [['security', '#account-security', t('accountSecurity.heading')]] : []),
+  ['overview', '#overview', 'Overview', 'Overview'],
+  ['wallet', walletAddressHash, 'Receiving address', 'Address'],
+  ['mining', miningHash, 'Mining Pool', 'Mining'],
+  ['email', '#email-preferences', 'Email', 'Email'],
+  ['membership', '#membership', 'Membership', 'Membership'],
+  ...(sharedAccountAuth ? [['security', '#account-security', t('accountSecurity.heading'), 'Security']] : []),
 ])
+const primarySectionIds = new Set(['overview', 'wallet', 'mining', 'security'])
+const primarySections = computed(() => sections.value.filter(([panel]) => primarySectionIds.has(panel)))
+const secondarySections = computed(() => sections.value.filter(([panel]) => !primarySectionIds.has(panel)))
+const secondaryActive = computed(() => secondarySections.value.some(([panel]) => panel === activePanel.value))
 const sectionLabel = computed(() => sections.value.find(([panel]) => panel === activePanel.value)?.[2])
 
 const accountClient = createSharedAccountClient()
@@ -895,7 +899,7 @@ async function changeSponsorRecognition(event) {
 
 <template>
   <main id="content" tabindex="-1" class="article" :class="{ 'citizens-console': publicCitizens, 'citizens-auth-screen': publicCitizens && !member }">
-    <h1 v-if="!publicCitizens || member">{{ publicCitizens ? 'Lotusia Citizens' : 'Your Lotus account' }}</h1>
+    <h1 v-if="!publicCitizens || member">{{ publicCitizens ? 'Citizens' : 'Your Lotus account' }}</h1>
     <p v-if="!publicCitizens && hostedReview">Use this account to take part in Lotus and manage your email preferences.</p>
     <p v-else-if="!publicCitizens">Private pilot. Use a test email and a password you haven’t used anywhere else.</p>
     <p v-if="message && (!publicCitizens || member)" role="status">{{ message }}</p>
@@ -905,15 +909,56 @@ async function changeSponsorRecognition(event) {
       <div v-if="publicCitizens" ref="citizensRail" class="citizens-rail" @keydown.esc="closeDrawerFromKeyboard">
       <div class="citizens-drawer-summary">
         <span>{{ sectionLabel }}</span>
-        <button ref="drawerButton" class="citizens-drawer-toggle" type="button" aria-controls="citizens-sections"
+        <button class="citizens-drawer-toggle" type="button" aria-controls="citizens-sections"
           :aria-expanded="drawerOpen" @click="drawerOpen = !drawerOpen">{{ drawerOpen ? 'Close sections' : 'Sections' }}</button>
       </div>
       <nav id="citizens-sections" class="citizens-sections" :class="{ 'drawer-open': drawerOpen }" aria-label="Citizens sections">
-        <NuxtLink v-for="[panel, target, label] in sections"
-          :key="panel" :to="target" :aria-current="activePanel === panel ? 'page' : undefined"
-          @click="focusAccountLink($event, target)">{{ label }}</NuxtLink>
-        <a :href="explorerUrl" target="_blank" rel="noopener noreferrer" aria-label="Explorer (opens in a new tab)">Explorer</a>
-        <button class="rail-action" type="button" :disabled="busy" @click="signOut">Sign out</button>
+        <div class="citizens-primary-tabs" :class="{ 'four-tabs': primarySections.length === 3 }">
+          <NuxtLink v-for="[panel, target, label, shortLabel] in primarySections"
+            :key="panel" :to="target" :aria-label="label" :aria-current="activePanel === panel ? 'page' : undefined"
+            @click="focusAccountLink($event, target)">
+            <span class="nav-icon" aria-hidden="true">
+              <svg v-if="panel === 'overview'" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
+              <svg v-else-if="panel === 'wallet'" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M16 12h2"/></svg>
+              <svg v-else-if="panel === 'mining'" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <svg v-else-if="panel === 'security'" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </span>
+            <span class="nav-label-full">{{ label }}</span>
+            <span class="nav-label-short">{{ shortLabel }}</span>
+          </NuxtLink>
+          <button ref="drawerButton" type="button" class="citizens-more-tab"
+            :class="{ active: drawerOpen || secondaryActive }"
+            aria-controls="citizens-more-sheet" :aria-expanded="drawerOpen"
+            @click="drawerOpen = !drawerOpen">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>
+            </span>
+            <span class="nav-label-short">More</span>
+          </button>
+        </div>
+        <div id="citizens-more-sheet" class="citizens-secondary-sheet" :class="{ open: drawerOpen }">
+          <NuxtLink v-for="[panel, target, label] in secondarySections"
+            :key="panel" :to="target" :aria-current="activePanel === panel ? 'page' : undefined"
+            @click="focusAccountLink($event, target)">
+            <span class="nav-icon" aria-hidden="true">
+              <svg v-if="panel === 'email'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></svg>
+              <svg v-else-if="panel === 'membership'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </span>
+            <span class="nav-label-full">{{ label }}</span>
+          </NuxtLink>
+          <a :href="explorerUrl" target="_blank" rel="noopener noreferrer" aria-label="Explorer (opens in a new tab)">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a14.5 14.5 0 0 0 0 18 14.5 14.5 0 0 0 0-18"/><path d="M3 12h18"/></svg>
+            </span>
+            <span class="nav-label-full">Explorer</span>
+          </a>
+          <button class="rail-action" type="button" :disabled="busy" @click="signOut">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            </span>
+            <span class="nav-label-full">Sign out</span>
+          </button>
+        </div>
       </nav>
       <div v-if="!showPanel('mining') && (miningActive || stoppedFromShell)" class="citizens-mining-status">
         <p ref="shellMiningStatus" role="status" tabindex="-1">{{ miningActive ? 'Mining active' : 'Mining stopped.' }}</p>
@@ -1649,9 +1694,25 @@ async function changeSponsorRecognition(event) {
   padding-block-start: 0;
   border-block-start: 0;
 }
+.citizens-primary-tabs,
+.citizens-secondary-sheet {
+  display: contents;
+}
+.citizens-more-tab,
+.nav-label-short {
+  display: none;
+}
+.nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: .86;
+}
 .citizens-sections :is(a, .rail-action) {
   display: flex;
   align-items: center;
+  gap: .65rem;
   min-block-size: 44px;
   padding: .35rem .65rem;
   border: 0;
@@ -1750,33 +1811,87 @@ async function changeSponsorRecognition(event) {
   .citizens-drawer-summary { display: none; }
   .citizens-sections,
   .citizens-sections:not(.drawer-open) {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: .25rem;
+    display: block;
+    position: relative;
     max-block-size: none;
-    padding: .4rem .6rem;
-    overflow-x: auto;
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+    padding: 0;
+    overflow: visible;
   }
-  .citizens-sections::-webkit-scrollbar { display: none; }
-  .citizens-sections :is(a, .rail-action) {
-    flex: 0 0 auto;
+  .citizens-primary-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: stretch;
+    gap: .15rem;
+    padding: .3rem .35rem;
+  }
+  .citizens-primary-tabs.four-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .citizens-primary-tabs .nav-label-full { display: none; }
+  .citizens-primary-tabs .nav-label-short {
+    display: block;
+    font-size: .72rem;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: .01em;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-inline-size: 100%;
+  }
+  .citizens-primary-tabs :is(a, .citizens-more-tab) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .22rem;
+    min-block-size: 52px;
+    padding: .35rem .2rem;
+    border: 0;
+    border-radius: .65rem;
+    background: transparent;
+    color: var(--rail-muted);
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .citizens-primary-tabs :is(a[aria-current], .citizens-more-tab.active) {
+    background: var(--rail-active);
+    color: #fff;
+    box-shadow: inset 0 .18em 0 var(--rail-focus);
+  }
+  .citizens-primary-tabs :is(a[aria-current], .citizens-more-tab.active) .nav-icon {
+    opacity: 1;
+  }
+  .citizens-secondary-sheet {
+    display: none;
+    position: absolute;
+    inset-inline: .6rem;
+    inset-block-end: calc(100% + .45rem);
+    flex-direction: column;
+    gap: .2rem;
+    padding: .5rem;
+    border: 1px solid var(--rail-line);
+    border-radius: .95rem;
+    background: #25152e;
+    box-shadow: 0 -.5rem 1.8rem rgba(18, 9, 24, .55);
+  }
+  .citizens-secondary-sheet.open {
+    display: flex;
+  }
+  .citizens-secondary-sheet :is(a, .rail-action) {
+    inline-size: 100%;
     min-block-size: 44px;
-    padding: .4rem .75rem;
-    font-size: .88rem;
+    padding: .5rem .8rem;
+    font-size: .92rem;
   }
-  .citizens-sections .rail-action {
-    margin-block-start: 0;
-    margin-inline-start: .25rem;
-    border-block-start: 0;
-    border-inline-start: 1px solid var(--rail-line);
-  }
-  .citizens-sections [aria-current] {
-    box-shadow: inset 0 .2em 0 var(--rail-focus);
+  .citizens-secondary-sheet .rail-action {
+    margin-block-start: .25rem;
+    margin-inline-start: 0;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--rail-line);
+    padding-block-start: .65rem;
+    border-radius: .35rem .35rem .5rem .5rem;
   }
   .citizens-mining-status {
     display: flex;
