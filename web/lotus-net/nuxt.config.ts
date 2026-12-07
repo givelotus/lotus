@@ -96,6 +96,7 @@ const localizedPrerenderRoutes = publicBuild
   : []
 
 export default defineNuxtConfig({
+  extends: ["../lotus-ui"],
   compatibilityDate: "2026-11-26",
   hooks: {
     "pages:extend"(pages) {
@@ -168,7 +169,12 @@ export default defineNuxtConfig({
           : hostedReview ? ["/citizens/", "/citizens/profile/", "/review/", "/review/reset-password/"] : []),
         ...localizedPrerenderRoutes,
       ],
-      ignore: [/^\/(developers|legacy)\/specs\//, /^\/developers\/docs\//, /^\/vase\//],
+      ignore: [
+        /^\/(developers|legacy)\/specs\//,
+        /^\/developers\/docs\//,
+        /^\/vase\//,
+        ...(!memberPilot ? [/^\/citizens\/?$/] : []),
+      ],
     },
     publicAssets: [{
       dir: "./hosting/vase-migration",

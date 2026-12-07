@@ -44,6 +44,12 @@ how `-s ours` bridges work.
 - Always run `npm --prefix web/lotus-net run test:i18n` before committing (also enforced automatically during `npm run generate` / `npm run build` via `prepare:site`).
 - Keep protocol and product brand names (`Lotus`, `XPI`, `Vase`, `Rapture`, `Explorer`, `Snowstorm`, `Lotusia`) untranslated, write natural idiomatic copy, and never introduce `V2` / `v2` prefixes in localized text. See `web/lotus-net/AGENTS.md` for details.
 
+## Frontend Standardization Policy (`web/lotus-ui` / `@lotus/ui`)
+
+- All Lotus web applications MUST use **Nuxt 4 + Vue 3.5 + Reka UI (`@lotus/ui`)**, extending the canonical Nuxt 4 layer at `web/lotus-ui/` (or importing `@lotus/ui`) and consuming its shared design tokens (`tokens.css` / `tokens.json`).
+- Do **not** build user-facing web UIs with raw HTML template strings or unstyled custom DOM widgets (custom modals, dropdowns, tabs, switches, selects, accordions, tooltips, toasts) where Reka UI / `@lotus/ui` primitives belong.
+- Flutter/Vase theme constants should stay aligned with `web/lotus-ui/tokens.json` so mobile and web surfaces share the same Lotus palette and typography.
+
 ## What is Lotus?
 
 Lotus (`XPI`) is a clean-slate, trust-minimized peer-to-peer Proof-of-Work monetary protocol whose issuance is governed by mining difficulty as an adversarially-revealed signal. The current protocol features:

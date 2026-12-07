@@ -1,0 +1,302 @@
+/**
+ * @lotus/ui — Canonical Lotus Design Tokens (v1.0.0)
+ *
+ * AUTO-GENERATED from tokens.json via scripts/generate-tokens.mjs.
+ * Do not edit tokens.css directly; update tokens.json and run `npm run tokens:generate`.
+ *
+ * Supports light mode by default, dark mode via `[data-theme="dark"]` or `.lotus-dark`,
+ * and automatic system dark mode via `[data-theme="auto"]`.
+ */
+
+:root {
+  color-scheme: light;
+  /* Surfaces */
+  --lotus-surface-bg: #FAF9F6;
+  --lotus-surface-paper: #FFFFFF;
+  --lotus-surface-subtle: #F6F3F8;
+  --lotus-surface-muted: #EFEBF2;
+  --lotus-surface-elevated: #FFFFFF;
+  --lotus-surface-overlay: rgba(24, 20, 29, 0.56);
+  --lotus-bg: var(--lotus-surface-bg);
+  --lotus-surface: var(--lotus-surface-paper);
+
+  /* Ink & Text */
+  --lotus-ink-primary: #221C25;
+  --lotus-ink-secondary: #4B4252;
+  --lotus-ink-muted: #62586A;
+  --lotus-ink-on-accent: #FFFFFF;
+  --lotus-ink: var(--lotus-ink-primary);
+  --lotus-on-accent: var(--lotus-ink-on-accent);
+
+  /* Borders */
+  --lotus-border-default: #DDD5E0;
+  --lotus-border-strong: #BEB2C4;
+  --lotus-border-subtle: #EAE4ED;
+  --lotus-border: var(--lotus-border-default);
+
+  /* Brand Accent (Lotus Purple) */
+  --lotus-accent-primary: #6B0080;
+  --lotus-accent-hover: #510063;
+  --lotus-accent-text: #6B0080;
+  --lotus-accent-bg: #F7EEFA;
+  --lotus-accent-border: #D9B3E3;
+  --lotus-accent: var(--lotus-accent-primary);
+
+  /* Semantic Accents */
+  --lotus-success: #2D6A4F;
+  --lotus-success-text: #1F513B;
+  --lotus-success-bg: #EAF4EF;
+  --lotus-success-border: #B7DBC9;
+  --lotus-warning: #B45309;
+  --lotus-warning-text: #92400E;
+  --lotus-warning-bg: #FEF3C7;
+  --lotus-warning-border: #F59E0B;
+  --lotus-danger: #B91C1C;
+  --lotus-danger-text: #991B1B;
+  --lotus-danger-bg: #FEE2E2;
+  --lotus-danger-border: #FCA5A5;
+  --lotus-info: #1768A1;
+  --lotus-info-text: #114F7C;
+  --lotus-info-bg: #EBF5FC;
+  --lotus-info-border: #A6D1F0;
+  --lotus-rose: #B85D6E;
+  --lotus-rose-text: #8F3D4D;
+  --lotus-rose-bg: #F9EFF1;
+  --lotus-rose-border: #E5C2C9;
+
+  /* Focus Ring */
+  --lotus-focus-color: #1768A1;
+  --lotus-focus-ring: 2px solid #1768A1;
+  --lotus-focus-offset: 2px;
+
+  /* Elevation Shadows */
+  --lotus-shadow-sm: 0 1px 2px rgba(34, 28, 37, 0.06);
+  --lotus-shadow-md: 0 6px 20px rgba(34, 28, 37, 0.10);
+  --lotus-shadow-lg: 0 16px 40px rgba(34, 28, 37, 0.16);
+
+  /* Typography */
+  --lotus-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --lotus-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  --lotus-font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --lotus-text-xs: 0.75rem;
+  --lotus-text-sm: 0.875rem;
+  --lotus-text-base: 1rem;
+  --lotus-text-lg: 1.125rem;
+  --lotus-text-xl: 1.25rem;
+  --lotus-text-2xl: 1.5rem;
+  --lotus-text-3xl: 1.875rem;
+  --lotus-text-4xl: 2.25rem;
+  --lotus-leading-tight: 1.15;
+  --lotus-leading-snug: 1.35;
+  --lotus-leading-normal: 1.55;
+  --lotus-leading-relaxed: 1.65;
+  --lotus-weight-regular: 400;
+  --lotus-weight-medium: 500;
+  --lotus-weight-semibold: 600;
+  --lotus-weight-bold: 700;
+  --lotus-weight-black: 900;
+
+  /* Spacing */
+  --lotus-space-1: 0.25rem;
+  --lotus-space-2: 0.5rem;
+  --lotus-space-3: 0.75rem;
+  --lotus-space-4: 1rem;
+  --lotus-space-5: 1.25rem;
+  --lotus-space-6: 1.5rem;
+  --lotus-space-8: 2rem;
+  --lotus-space-10: 2.5rem;
+  --lotus-space-12: 3rem;
+
+  /* Radii */
+  --lotus-radius-sm: 0.375rem;
+  --lotus-radius-md: 0.625rem;
+  --lotus-radius-lg: 0.875rem;
+  --lotus-radius-xl: 1.25rem;
+  --lotus-radius-pill: 9999px;
+
+  /* Z-Index */
+  --lotus-z-header: 40;
+  --lotus-z-dropdown: 50;
+  --lotus-z-modal: 60;
+  --lotus-z-toast: 70;
+  --lotus-z-tooltip: 80;
+}
+
+[data-theme="dark"],
+.lotus-dark {
+  color-scheme: dark;
+  /* Surfaces */
+  --lotus-surface-bg: #0F1115;
+  --lotus-surface-paper: #171A21;
+  --lotus-surface-subtle: #1C2029;
+  --lotus-surface-muted: #232834;
+  --lotus-surface-elevated: #1F2430;
+  --lotus-surface-overlay: rgba(5, 7, 10, 0.72);
+  --lotus-bg: var(--lotus-surface-bg);
+  --lotus-surface: var(--lotus-surface-paper);
+
+  /* Ink & Text */
+  --lotus-ink-primary: #F4F4F5;
+  --lotus-ink-secondary: #D4D4D8;
+  --lotus-ink-muted: #A1A1AA;
+  --lotus-ink-on-accent: #0F1115;
+  --lotus-ink: var(--lotus-ink-primary);
+  --lotus-on-accent: var(--lotus-ink-on-accent);
+
+  /* Borders */
+  --lotus-border-default: #2A2F3D;
+  --lotus-border-strong: #41485C;
+  --lotus-border-subtle: #1E222D;
+  --lotus-border: var(--lotus-border-default);
+
+  /* Brand Accent (Lotus Purple) */
+  --lotus-accent-primary: #C084FC;
+  --lotus-accent-hover: #D8B4FE;
+  --lotus-accent-text: #D8B4FE;
+  --lotus-accent-bg: #2B193D;
+  --lotus-accent-border: #6B3899;
+  --lotus-accent: var(--lotus-accent-primary);
+
+  /* Semantic Accents */
+  --lotus-success: #34D399;
+  --lotus-success-text: #6EE7B7;
+  --lotus-success-bg: #112A22;
+  --lotus-success-border: #1E4D3D;
+  --lotus-warning: #F59E0B;
+  --lotus-warning-text: #FBBF24;
+  --lotus-warning-bg: #2B2111;
+  --lotus-warning-border: #664912;
+  --lotus-danger: #F87171;
+  --lotus-danger-text: #FCA5A5;
+  --lotus-danger-bg: #2E1518;
+  --lotus-danger-border: #7F2930;
+  --lotus-info: #38BDF8;
+  --lotus-info-text: #7DD3FC;
+  --lotus-info-bg: #0F2433;
+  --lotus-info-border: #1E4D6B;
+  --lotus-rose: #FB7185;
+  --lotus-rose-text: #FDA4AF;
+  --lotus-rose-bg: #2C181E;
+  --lotus-rose-border: #632A39;
+
+  /* Focus Ring */
+  --lotus-focus-color: #38BDF8;
+  --lotus-focus-ring: 2px solid #38BDF8;
+  --lotus-focus-offset: 2px;
+
+  /* Elevation Shadows */
+  --lotus-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --lotus-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --lotus-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-theme="auto"] {
+    color-scheme: dark;
+    /* Surfaces */
+    --lotus-surface-bg: #0F1115;
+    --lotus-surface-paper: #171A21;
+    --lotus-surface-subtle: #1C2029;
+    --lotus-surface-muted: #232834;
+    --lotus-surface-elevated: #1F2430;
+    --lotus-surface-overlay: rgba(5, 7, 10, 0.72);
+    --lotus-bg: var(--lotus-surface-bg);
+    --lotus-surface: var(--lotus-surface-paper);
+
+    /* Ink & Text */
+    --lotus-ink-primary: #F4F4F5;
+    --lotus-ink-secondary: #D4D4D8;
+    --lotus-ink-muted: #A1A1AA;
+    --lotus-ink-on-accent: #0F1115;
+    --lotus-ink: var(--lotus-ink-primary);
+    --lotus-on-accent: var(--lotus-ink-on-accent);
+
+    /* Borders */
+    --lotus-border-default: #2A2F3D;
+    --lotus-border-strong: #41485C;
+    --lotus-border-subtle: #1E222D;
+    --lotus-border: var(--lotus-border-default);
+
+    /* Brand Accent (Lotus Purple) */
+    --lotus-accent-primary: #C084FC;
+    --lotus-accent-hover: #D8B4FE;
+    --lotus-accent-text: #D8B4FE;
+    --lotus-accent-bg: #2B193D;
+    --lotus-accent-border: #6B3899;
+    --lotus-accent: var(--lotus-accent-primary);
+
+    /* Semantic Accents */
+    --lotus-success: #34D399;
+    --lotus-success-text: #6EE7B7;
+    --lotus-success-bg: #112A22;
+    --lotus-success-border: #1E4D3D;
+    --lotus-warning: #F59E0B;
+    --lotus-warning-text: #FBBF24;
+    --lotus-warning-bg: #2B2111;
+    --lotus-warning-border: #664912;
+    --lotus-danger: #F87171;
+    --lotus-danger-text: #FCA5A5;
+    --lotus-danger-bg: #2E1518;
+    --lotus-danger-border: #7F2930;
+    --lotus-info: #38BDF8;
+    --lotus-info-text: #7DD3FC;
+    --lotus-info-bg: #0F2433;
+    --lotus-info-border: #1E4D6B;
+    --lotus-rose: #FB7185;
+    --lotus-rose-text: #FDA4AF;
+    --lotus-rose-bg: #2C181E;
+    --lotus-rose-border: #632A39;
+
+    /* Focus Ring */
+    --lotus-focus-color: #38BDF8;
+    --lotus-focus-ring: 2px solid #38BDF8;
+    --lotus-focus-offset: 2px;
+
+    /* Elevation Shadows */
+    --lotus-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --lotus-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+    --lotus-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  }
+}
+
+/* Shared utility classes */
+.lotus-theme {
+  background-color: var(--lotus-bg);
+  color: var(--lotus-ink);
+  font-family: var(--lotus-font-sans);
+  line-height: var(--lotus-leading-normal);
+  -webkit-font-smoothing: antialiased;
+}
+
+.lotus-theme :focus-visible,
+.lotus-focus-ring:focus-visible {
+  outline: var(--lotus-focus-ring);
+  outline-offset: var(--lotus-focus-offset);
+}
+
+.lotus-tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.lotus-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lotus-theme *,
+  .lotus-theme *::before,
+  .lotus-theme *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
