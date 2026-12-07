@@ -13,7 +13,7 @@
       "application_status": "exact-source-pinned",
       "review_status": "published reviewed history; build gates PASS, complete tree identity preserved",
       "input_commit": "1fb7db17c176cdea8a2c60d887891589382ee4e3",
-      "reviewed_reference_tip": "48f3d682895763b6bda23b4d91a80a264c119e1c",
+      "reviewed_reference_tip": "2b3e1776038527a441eb1a79868465fbcc2e6899",
       "reviewed_reference_tree": "2c6b9bc763382dd3236952d5c8c66efe77f10241",
       "commits": [
         {
@@ -6345,12 +6345,19 @@
           "subject": "http: stop peeking buffered bytes after P2P port handshake deadline"
         },
         {
-          "commit": "48f3d682895763b6bda23b4d91a80a264c119e1c",
+          "commit": "946c275d6e86229334acca39a5d1bc83de122d57",
           "parents": [
-            "b93b834304f316a7f4ba136d91d21133042a4344",
-            "1053e9eba26ccab3b4bec096c045cb6b6fc2d286"
+            "b93b834304f316a7f4ba136d91d21133042a4344"
           ],
-          "subject": "chore(ecash): bridge historical pin 1053e9eba26c via -s ours",
+          "subject": "build(guix): skip lotus_v2 in native sub-build and pass pkg-config --static to ngtcp2"
+        },
+        {
+          "commit": "2b3e1776038527a441eb1a79868465fbcc2e6899",
+          "parents": [
+            "946c275d6e86229334acca39a5d1bc83de122d57",
+            "48f3d682895763b6bda23b4d91a80a264c119e1c"
+          ],
+          "subject": "chore(ecash): bridge historical pin 48f3d6828957 via -s ours",
           "bridge_ours": true
         }
       ],
@@ -6369,7 +6376,7 @@
       "application_status": "exact-source-pinned",
       "review_status": "published reviewed history; build gates PASS, complete tree identity preserved",
       "input_commit": "e0cbb80fe463e0bdfb4cb654afcdb07fab856f4e",
-      "reviewed_reference_tip": "38194f1c9f3618fe99a18dad942cb6a225fe93de",
+      "reviewed_reference_tip": "4871581a858150ae8ccb7e52eb31976f42b559cb",
       "reviewed_reference_tree": "a576cd04fc505e68069809d0bc00ec8ed96b4955",
       "commits": [
         {
@@ -7885,12 +7892,19 @@
           "subject": "http: stop peeking buffered bytes after P2P port handshake deadline"
         },
         {
-          "commit": "38194f1c9f3618fe99a18dad942cb6a225fe93de",
+          "commit": "c9890d29425fa1597dcf88d1c8983d7b503b6eed",
           "parents": [
-            "5e0d12e9f6fffb1084d9959fd5ec9fc633507211",
-            "5620548798fd610ea17b21bb131385e4157da418"
+            "5e0d12e9f6fffb1084d9959fd5ec9fc633507211"
           ],
-          "subject": "chore(lotusd): bridge historical pin 5620548798fd via -s ours",
+          "subject": "build(guix): skip lotus_v2 in native sub-build and pass pkg-config --static to ngtcp2"
+        },
+        {
+          "commit": "4871581a858150ae8ccb7e52eb31976f42b559cb",
+          "parents": [
+            "c9890d29425fa1597dcf88d1c8983d7b503b6eed",
+            "38194f1c9f3618fe99a18dad942cb6a225fe93de"
+          ],
+          "subject": "chore(lotusd): bridge historical pin 38194f1c9f36 via -s ours",
           "bridge_ours": true
         }
       ],
