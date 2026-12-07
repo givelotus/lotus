@@ -227,7 +227,7 @@ try {
     await form.getByLabel('Password', { exact: true }).fill(password);
     await paceOpaqueLogin();
     await form.locator('button[type="submit"]').click();
-    await site.page.getByText(email, { exact: true }).waitFor();
+    await site.page.locator('#overview').getByText(email, { exact: true }).waitFor();
     const account = await accountRequest(site.page, 'account');
     assert.equal(account.status, 200);
     assert.equal(account.data.accountId, accountId, 'Citizens and Vase must share immutable account identity.');
