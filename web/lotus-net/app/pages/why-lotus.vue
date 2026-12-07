@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from "vue-i18n"
 import LotusButton from "../components/ui/LotusButton.vue"
 import LotusCard from "../components/ui/LotusCard.vue"
@@ -29,7 +30,7 @@ useHead({
       <LotusButton :href="vaseUrl" external variant="primary">{{ t('whyLotus.cta.tryVase') }}</LotusButton>
       <LotusButton href="#why-not-bitcoin" variant="secondary">{{ t('whyLotus.cta.whyNotBitcoin') }}</LotusButton>
       <a class="text-link" href="#chain-matrix">{{ t('whyLotus.cta.compareChains') }}</a>
-      <NuxtLink class="text-link" to="/history/">{{ t('whyLotus.cta.history') }}</NuxtLink>
+      <NuxtLink class="text-link" :to="lp('/history/')">{{ t('whyLotus.cta.history') }}</NuxtLink>
     </div>
 
     <section aria-labelledby="four-promises" class="promises">
@@ -247,9 +248,9 @@ useHead({
 
       <h3>Wallets, language, and developer tools</h3>
       <p>
-        <NuxtLink to="/wallets/#vase">Vase Web</NuxtLink> is the official browser wallet, backed by
-        <NuxtLink to="/developers/#wallet-connection">multi-chain wallet connection</NuxtLink>, a
-        shared Chronik index, and the <NuxtLink to="/developers/#tools">SDK directory</NuxtLink>.
+        <NuxtLink :to="lp('/wallets/#vase')">Vase Web</NuxtLink> is the official browser wallet, backed by
+        <NuxtLink :to="lp('/developers/#wallet-connection')">multi-chain wallet connection</NuxtLink>, a
+        shared Chronik index, and the <NuxtLink :to="lp('/developers/#tools')">SDK directory</NuxtLink>.
         Developers writing vaults, tokens, escrows, or DeFi covenants can read the
         <a href="/developers/specs/lotus-language/">Lotus Language Reference</a>—complete with static
         <code>cu</code> analysis, nominal hash types, and compile-verified standard contracts.
@@ -257,7 +258,7 @@ useHead({
 
       <h3 id="research">Read the research behind every choice</h3>
       <p>
-        <NuxtLink to="/research/">Explore the Lotus research collection</NuxtLink> for papers on
+        <NuxtLink :to="lp('/research/')">Explore the Lotus research collection</NuxtLink> for papers on
         ethical money and mining energy, mempool reconciliation, and the CashWeb proposal for
         discouraging spam.
       </p>

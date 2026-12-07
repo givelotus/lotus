@@ -530,7 +530,10 @@
       "free": "Lotus ist noch nahezu kostenlos – keine Bank, keine Erlaubnis, kein Kapital nötig.",
       "act": "Früh minen. Nachbarn bezahlen. Alle mitbringen, die du kennst.",
       "body": "Kein Pre-Mine, keine VCs, keine Gatekeeper: Jeder Mensch weltweit kann mit einem Smartphone oder Laptop und freier Rechenleistung früh minen – das Risiko ist auf etwas Strom begrenzt, während gewaltiges asymmetrisches Potenzial entsteht, sobald die globale Adoption kippt. Die Familien, Viertel und Nationen, die zuerst solides Geld annehmen, behalten das Startangebot – und bauen echte Kaufkraft auf, die keine Zentralbank wegdrucken kann.",
-      "disclaimer": "Dies sind Simulationen, keine Finanzberatung und keine Renditegarantie."
+      "disclaimer": "Dies sind Simulationen, keine Finanzberatung und keine Renditegarantie.",
+      "startCta": "Kostenlos starten (ohne Kapital) →",
+      "shareCta": "Mit Freunden teilen",
+      "shared": "Link kopiert – jetzt senden!"
     },
     "units": {
       "cents": "{n} ¢",
@@ -668,6 +671,10 @@
         "cagan": "50 %/Monat (Cagan-Kollaps)"
       },
       "caganValue": "monatlich neue Nullen"
+    },
+    "safetyNet": {
+      "title": "Ein globales monetäres Sicherheitsnetz:",
+      "body": "Wenn der US-Dollar schwächelt, geraten schuldenverflochtene Reservewährungen (Euro, Yuan, Rubel) mit ins Wanken. Lotus ist als unabhängiges, energieverankertes Sicherheitsnetz konzipiert, das jeder ohne Erlaubnis halten und ausgeben kann."
     }
   },
   "wallets": {

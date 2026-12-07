@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 import essays from '../../data/writings.generated.json'
 
@@ -25,7 +26,7 @@ useHead({
 
 <template>
   <main id="content" tabindex="-1" class="article essay">
-    <NuxtLink to="/writing/">{{ t('writingPage.article.allWriting') }}</NuxtLink>
+    <NuxtLink :to="lp('/writing/')">{{ t('writingPage.article.allWriting') }}</NuxtLink>
     <article>
       <h1>{{ essay.title }}</h1>
       <p class="byline">{{ essay.author }} · <time :datetime="essay.published">{{ essay.publishedLabel }}</time></p>

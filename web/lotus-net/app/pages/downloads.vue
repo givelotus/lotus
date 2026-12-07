@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 import releaseData from '~/data/releases.json'
 import LotusButton from '../components/ui/LotusButton.vue'
@@ -125,7 +126,7 @@ const compilerBuild = [
         <div class="dl-actions">
           <LotusButton v-if="config.publicWallet" :href="config.publicWallet" variant="secondary">{{ t('downloads.wallet.ctaOpen') }}</LotusButton>
           <LotusButton v-else to="/wallets/#vase" variant="secondary">{{ t('downloads.wallet.ctaStatus') }}</LotusButton>
-          <NuxtLink to="/wallets/#vase-native">{{ t('downloads.wallet.ctaNative') }}</NuxtLink>
+          <NuxtLink :to="lp('/wallets/#vase-native')">{{ t('downloads.wallet.ctaNative') }}</NuxtLink>
         </div>
       </LotusCard>
 
@@ -154,7 +155,7 @@ const compilerBuild = [
     <pre class="testnet-command" tabindex="0" aria-label="Check the connected peer and block count"><code>{{ linuxCheck }}</code></pre>
     <p class="note">
       Use fresh test keys—the testnet chain can be reset. To query local JSON-RPC and Chronik,
-      see <NuxtLink to="/developers/#testnet-api">the developer API guide</NuxtLink>.
+      see <NuxtLink :to="lp('/developers/#testnet-api')">the developer API guide</NuxtLink>.
     </p>
 
     <h2 id="compiler" tabindex="-1">Install the Lotus Compiler (<code>@givelotus/compiler</code> v0.2.0)</h2>
@@ -231,9 +232,9 @@ const compilerBuild = [
     <section class="more-links">
       <h2>More resources</h2>
       <p>
-        Explore the <NuxtLink to="/developers/#tools">SDKs and protocol stack</NuxtLink>,
-        <NuxtLink to="/wallets/">choose a wallet</NuxtLink>, or visit the
-        <NuxtLink to="/legacy/#releases">Lotus Legacy (v1) release archive</NuxtLink> for earlier node binaries.
+        Explore the <NuxtLink :to="lp('/developers/#tools')">SDKs and protocol stack</NuxtLink>,
+        <NuxtLink :to="lp('/wallets/')">choose a wallet</NuxtLink>, or visit the
+        <NuxtLink :to="lp('/legacy/#releases')">Lotus Legacy (v1) release archive</NuxtLink> for earlier node binaries.
       </p>
     </section>
   </main>

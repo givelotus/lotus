@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -62,9 +63,9 @@ useSeoMeta({
           <p class="hero-promise">{{ t('home.hero.promise') }}</p>
           <div class="actions">
             <a v-if="config.publicWallet" class="button" :href="config.publicWallet">{{ t('home.hero.ctaWallet') }}</a>
-            <NuxtLink v-else class="button" to="/wallets/#vase">{{ t('home.hero.ctaWallet') }}</NuxtLink>
-            <NuxtLink class="secondary-cta" to="/why-lotus/">{{ t('home.hero.ctaWhy') }}</NuxtLink>
-            <NuxtLink class="text-cta" to="/developers/">{{ t('home.hero.ctaDevelopers') }}</NuxtLink>
+            <NuxtLink v-else class="button" :to="lp('/wallets/#vase')">{{ t('home.hero.ctaWallet') }}</NuxtLink>
+            <NuxtLink class="secondary-cta" :to="lp('/why-lotus/')">{{ t('home.hero.ctaWhy') }}</NuxtLink>
+            <NuxtLink class="text-cta" :to="lp('/developers/')">{{ t('home.hero.ctaDevelopers') }}</NuxtLink>
           </div>
         </div>
         <div class="hero-brand-art" aria-hidden="true">
@@ -87,7 +88,7 @@ useSeoMeta({
     <section class="next why-strip" aria-labelledby="why-lotus-heading">
       <div class="section-head">
         <h2 id="why-lotus-heading">{{ t('home.why.heading') }}</h2>
-        <NuxtLink class="section-more" to="/why-lotus/">{{ t('home.why.more') }}</NuxtLink>
+        <NuxtLink class="section-more" :to="lp('/why-lotus/')">{{ t('home.why.more') }}</NuxtLink>
       </div>
       <div class="why-grid">
         <article class="why-card">
@@ -117,7 +118,7 @@ useSeoMeta({
           </div>
           <p class="card-body">{{ t('home.products.vase.body') }}</p>
           <a v-if="config.publicWallet" :href="config.publicWallet">{{ t('home.products.vase.cta') }}</a>
-          <NuxtLink v-else to="/wallets/#vase">{{ t('home.products.vase.cta') }}</NuxtLink>
+          <NuxtLink v-else :to="lp('/wallets/#vase')">{{ t('home.products.vase.cta') }}</NuxtLink>
         </article>
         <article>
           <div class="card-head">
@@ -125,7 +126,7 @@ useSeoMeta({
             <p class="card-subtitle">{{ t('home.products.rapture.subtitle') }}</p>
           </div>
           <p class="card-body">{{ t('home.products.rapture.body') }}</p>
-          <NuxtLink to="/rapture/">{{ t('home.products.rapture.cta') }}</NuxtLink>
+          <NuxtLink :to="lp('/rapture/')">{{ t('home.products.rapture.cta') }}</NuxtLink>
         </article>
         <article>
           <div class="card-head">
@@ -134,7 +135,7 @@ useSeoMeta({
           </div>
           <p class="card-body">{{ t('home.products.explorer.body') }}</p>
           <a v-if="config.publicExplorer" :href="config.publicExplorer">{{ t('home.products.explorer.ctaPublic') }}</a>
-          <NuxtLink v-else to="/learn/payment/">{{ t('home.products.explorer.ctaRecorded') }}</NuxtLink>
+          <NuxtLink v-else :to="lp('/learn/payment/')">{{ t('home.products.explorer.ctaRecorded') }}</NuxtLink>
         </article>
       </div>
     </section>
@@ -142,7 +143,7 @@ useSeoMeta({
     <section class="next ecosystem-section" aria-labelledby="ecosystem-heading">
       <div class="section-head">
         <h2 id="ecosystem-heading">{{ t('home.ecosystem.heading') }}</h2>
-        <NuxtLink class="section-more" to="/ecosystem/">{{ t('home.ecosystem.more') }}</NuxtLink>
+        <NuxtLink class="section-more" :to="lp('/ecosystem/')">{{ t('home.ecosystem.more') }}</NuxtLink>
       </div>
       <p class="ecosystem-intro">{{ t('home.ecosystem.intro') }}</p>
       <div class="ecosystem-grid">
@@ -176,7 +177,7 @@ useSeoMeta({
             <p class="card-subtitle">{{ t('home.ecosystem.rapture.subtitle') }}</p>
           </div>
           <p class="card-body">{{ t('home.ecosystem.rapture.body') }}</p>
-          <NuxtLink to="/rapture/">{{ t('home.ecosystem.rapture.cta') }}</NuxtLink>
+          <NuxtLink :to="lp('/rapture/')">{{ t('home.ecosystem.rapture.cta') }}</NuxtLink>
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
@@ -197,10 +198,10 @@ useSeoMeta({
           <h3>{{ t('home.bridge.try.title') }}</h3>
           <p>{{ t('home.bridge.try.body') }}</p>
           <div class="bridge-links">
-            <NuxtLink class="button" to="/get-started/">{{ t('home.bridge.try.ctaStart') }}</NuxtLink>
+            <NuxtLink class="button" :to="lp('/get-started/')">{{ t('home.bridge.try.ctaStart') }}</NuxtLink>
             <NuxtLink v-if="canJoin" to="/citizens/">{{ t('home.bridge.try.ctaJoin') }}</NuxtLink>
-            <NuxtLink v-else-if="canTryPayment" to="/get-started/#get-xpi">{{ t('home.bridge.try.ctaClaim') }}</NuxtLink>
-            <NuxtLink v-else to="/learn/payment/">{{ t('home.bridge.try.ctaRecorded') }}</NuxtLink>
+            <NuxtLink v-else-if="canTryPayment" :to="lp('/get-started/#get-xpi')">{{ t('home.bridge.try.ctaClaim') }}</NuxtLink>
+            <NuxtLink v-else :to="lp('/learn/payment/')">{{ t('home.bridge.try.ctaRecorded') }}</NuxtLink>
           </div>
         </div>
         <div class="bridge-card">
@@ -208,17 +209,17 @@ useSeoMeta({
           <h3>{{ t('home.bridge.build.title') }}</h3>
           <p>{{ t('home.bridge.build.body') }}</p>
           <div class="bridge-links">
-            <NuxtLink class="secondary-cta" to="/developers/">{{ t('home.bridge.build.ctaPortal') }}</NuxtLink>
-            <NuxtLink to="/developers/#quickstart">{{ t('home.bridge.build.ctaQuickstart') }}</NuxtLink>
+            <NuxtLink class="secondary-cta" :to="lp('/developers/')">{{ t('home.bridge.build.ctaPortal') }}</NuxtLink>
+            <NuxtLink :to="lp('/developers/#quickstart')">{{ t('home.bridge.build.ctaQuickstart') }}</NuxtLink>
           </div>
         </div>
       </div>
       <div class="resources">
-        <NuxtLink to="/history/">{{ t('home.resources.history') }}</NuxtLink>
-        <NuxtLink to="/gameplan/">{{ t('home.resources.gameplan') }}</NuxtLink>
-        <NuxtLink to="/learn/">{{ t('home.resources.learn') }}</NuxtLink>
-        <NuxtLink to="/community/">{{ t('home.resources.community') }}</NuxtLink>
-        <NuxtLink to="/downloads/">{{ t('home.resources.downloads') }}</NuxtLink>
+        <NuxtLink :to="lp('/history/')">{{ t('home.resources.history') }}</NuxtLink>
+        <NuxtLink :to="lp('/gameplan/')">{{ t('home.resources.gameplan') }}</NuxtLink>
+        <NuxtLink :to="lp('/learn/')">{{ t('home.resources.learn') }}</NuxtLink>
+        <NuxtLink :to="lp('/community/')">{{ t('home.resources.community') }}</NuxtLink>
+        <NuxtLink :to="lp('/downloads/')">{{ t('home.resources.downloads') }}</NuxtLink>
       </div>
     </section>
   </main>

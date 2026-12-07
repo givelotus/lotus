@@ -118,3 +118,16 @@ export function localizePath(path: string, locale: LocaleCode): string {
   }
   return basePath === "/" ? `/${locale}/` : `/${locale}${basePath}`
 }
+
+export function localizeHref(href: string, locale: LocaleCode): string {
+  if (!href || !href.startsWith("/") || href.startsWith("//")) return href
+  const hashIdx = href.indexOf("#")
+  const hash = hashIdx >= 0 ? href.slice(hashIdx) : ""
+  const beforeHash = hashIdx >= 0 ? href.slice(0, hashIdx) : href
+  const queryIdx = beforeHash.indexOf("?")
+  const query = queryIdx >= 0 ? beforeHash.slice(queryIdx) : ""
+  const pathname = queryIdx >= 0 ? beforeHash.slice(0, queryIdx) : beforeHash
+  const { basePath } = extractLocaleFromPath(pathname)
+  if (!LOCALIZED_PATH_SET.has(basePath)) return href
+  return `${localizePath(basePath, locale)}${query}${hash}`
+}

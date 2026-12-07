@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 import { chapterArtwork } from '../data/history-chapter-art.js'
 import { chapters, chapterVisuals, historyStops, illustrations, junctions, moneyHistory, origins } from '../data/history.js'
@@ -422,7 +423,7 @@ onBeforeUnmount(() => stopTracking?.())
           </section>
         </div>
       </div>
-      <p id="history-end" class="chapter-end"><NuxtLink class="button" to="/gameplan/">{{ t('historyPage.footer.readGameplan') }}</NuxtLink></p>
+      <p id="history-end" class="chapter-end"><NuxtLink class="button" :to="lp('/gameplan/')">{{ t('historyPage.footer.readGameplan') }}</NuxtLink></p>
     </div>
 
   </main>

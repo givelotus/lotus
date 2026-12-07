@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 import essays from '../../data/writings.generated.json'
 
@@ -65,9 +66,9 @@ useHead({
       <h2 id="where-next">{{ t('writingPage.bridge.heading') }}</h2>
       <p>{{ t('writingPage.bridge.body') }}</p>
       <div class="bridge-links">
-        <NuxtLink class="button" to="/developers/">{{ t('writingPage.bridge.buildOnLotus') }}</NuxtLink>
-        <NuxtLink class="button-secondary" to="/research/">{{ t('writingPage.bridge.readResearch') }}</NuxtLink>
-        <NuxtLink class="button-secondary" to="/wallets/">{{ t('writingPage.bridge.getWallet') }}</NuxtLink>
+        <NuxtLink class="button" :to="lp('/developers/')">{{ t('writingPage.bridge.buildOnLotus') }}</NuxtLink>
+        <NuxtLink class="button-secondary" :to="lp('/research/')">{{ t('writingPage.bridge.readResearch') }}</NuxtLink>
+        <NuxtLink class="button-secondary" :to="lp('/wallets/')">{{ t('writingPage.bridge.getWallet') }}</NuxtLink>
       </div>
     </section>
   </main>

@@ -530,7 +530,10 @@
       "free": "Lotus masih hampir gratis—tanpa bank, tanpa izin, tanpa modal.",
       "act": "Tambang sejak dini. Bayar tetanggamu. Ajak semua orang yang kamu kenal.",
       "body": "Tanpa pre-mine, tanpa VC, tanpa penjaga gerbang: siapa pun di mana pun dengan ponsel atau laptop bisa menambang sejak awal memakai daya komputasi menganggur—risiko terbatas pada sedikit listrik, dengan potensi asimetris luar biasa saat adopsi global mencapai titik balik. Keluarga, lingkungan, dan bangsa yang lebih dulu memakai uang sehat akan memegang pasokan awal—membangun daya beli nyata yang tak bisa dicetak dan digerus bank sentral mana pun.",
-      "disclaimer": "Ini adalah simulasi, bukan nasihat keuangan atau jaminan keuntungan."
+      "disclaimer": "Ini adalah simulasi, bukan nasihat keuangan atau jaminan keuntungan.",
+      "startCta": "Mulai gratis (tanpa modal) →",
+      "shareCta": "Bagikan ke teman",
+      "shared": "Tautan disalin — kirim sekarang!"
     },
     "units": {
       "cents": "{n}¢",
@@ -668,6 +671,10 @@
         "cagan": "50%/bln (kolaps Cagan)"
       },
       "caganValue": "bertambah nol tiap bulan"
+    },
+    "safetyNet": {
+      "title": "Jaring pengaman moneter global:",
+      "body": "Saat dolar AS melemah, mata uang cadangan yang terikat utang (euro, yuan, rubel) ikut goyah. Lotus dirancang sebagai cadangan independen berbasis energi yang dapat disimpan dan dibelanjakan siapa saja tanpa izin."
     }
   },
   "wallets": {

@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 import LotusButton from '../../components/ui/LotusButton.vue'
 import LotusCard from '../../components/ui/LotusCard.vue'
@@ -32,7 +33,7 @@ useHead({
     <div v-if="canJoin" class="hero-actions">
       <LotusButton to="/citizens/" variant="primary">{{ t('communityPage.actions.createCitizens') }}</LotusButton>
       <LotusButton to="/citizens/?signin=1" variant="secondary">{{ t('communityPage.actions.signIn') }}</LotusButton>
-      <NuxtLink class="text-link" to="/rapture/">{{ t('communityPage.actions.exploreRapture') }}</NuxtLink>
+      <NuxtLink class="text-link" :to="lp('/rapture/')">{{ t('communityPage.actions.exploreRapture') }}</NuxtLink>
     </div>
     <div v-else class="hero-actions">
       <LotusButton to="/rapture/" variant="primary">{{ t('communityPage.actions.joinRapture') }}</LotusButton>
@@ -54,7 +55,7 @@ useHead({
           <p>
             {{ t('communityPage.getInvolved.rapture.body') }}
           </p>
-          <p class="hub-links"><NuxtLink to="/rapture/">{{ t('communityPage.getInvolved.rapture.link') }}</NuxtLink></p>
+          <p class="hub-links"><NuxtLink :to="lp('/rapture/')">{{ t('communityPage.getInvolved.rapture.link') }}</NuxtLink></p>
         </LotusCard>
 
         <LotusCard class="hub-card">
@@ -63,8 +64,8 @@ useHead({
             {{ t('communityPage.getInvolved.gameplan.body') }}
           </p>
           <p class="hub-links">
-            <NuxtLink to="/gameplan/#lotusia">{{ t('communityPage.getInvolved.gameplan.whatIsLotusia') }}</NuxtLink> ·
-            <NuxtLink to="/gameplan/">{{ t('communityPage.getInvolved.gameplan.readGameplan') }}</NuxtLink>
+            <NuxtLink :to="lp('/gameplan/#lotusia')">{{ t('communityPage.getInvolved.gameplan.whatIsLotusia') }}</NuxtLink> ·
+            <NuxtLink :to="lp('/gameplan/')">{{ t('communityPage.getInvolved.gameplan.readGameplan') }}</NuxtLink>
           </p>
         </LotusCard>
 
@@ -74,8 +75,8 @@ useHead({
             {{ t('communityPage.getInvolved.payment.body') }}
           </p>
           <p class="hub-links">
-            <NuxtLink to="/learn/payment/">{{ t('communityPage.getInvolved.payment.inspect') }}</NuxtLink> ·
-            <NuxtLink to="/wallets/#vase">{{ t('communityPage.getInvolved.payment.openVase') }}</NuxtLink>
+            <NuxtLink :to="lp('/learn/payment/')">{{ t('communityPage.getInvolved.payment.inspect') }}</NuxtLink> ·
+            <NuxtLink :to="lp('/wallets/#vase')">{{ t('communityPage.getInvolved.payment.openVase') }}</NuxtLink>
           </p>
         </LotusCard>
 
@@ -85,7 +86,7 @@ useHead({
             {{ t('communityPage.getInvolved.stickers.body') }}
           </p>
           <p class="hub-links">
-            <NuxtLink to="/community/stickers/">{{ t('communityPage.getInvolved.stickers.sheet') }}</NuxtLink> ·
+            <NuxtLink :to="lp('/community/stickers/')">{{ t('communityPage.getInvolved.stickers.sheet') }}</NuxtLink> ·
             <a href="/assets/lotus-primary.png" download>{{ t('communityPage.getInvolved.stickers.wordmark') }}</a> ·
             <a href="/assets/lotus-icon.png" download>{{ t('communityPage.getInvolved.stickers.icon') }}</a>
           </p>
@@ -127,7 +128,7 @@ useHead({
         {{ t('communityPage.developers.body') }}
       </p>
       <div class="dev-links">
-        <NuxtLink to="/developers/">{{ t('communityPage.developers.portal') }}</NuxtLink>
+        <NuxtLink :to="lp('/developers/')">{{ t('communityPage.developers.portal') }}</NuxtLink>
         <a href="https://github.com/givelotus/lotus/issues">{{ t('communityPage.developers.issues') }}</a>
       </div>
     </LotusCard>

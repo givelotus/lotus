@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 import developerSections from '../../data/developer-sections.json'
 import catalog from '../../data/tooling.json'
@@ -135,7 +136,7 @@ const stack = computed(() => [
     <div class="hero-actions">
       <a class="button" :href="specs + 'lotus-language/'">{{ t('developersPage.hero.languageRef') }}</a>
       <a class="button-secondary" :href="specs + 'lotus-vm/'">{{ t('developersPage.hero.vmSpec') }}</a>
-      <NuxtLink class="text-link" to="/developers/exchanges/">{{ t('developersPage.hero.exchangeIntegration') }} &rarr;</NuxtLink>
+      <NuxtLink class="text-link" :to="lp('/developers/exchanges/')">{{ t('developersPage.hero.exchangeIntegration') }} &rarr;</NuxtLink>
     </div>
 
     <section class="code-showcase" :aria-label="t('developersPage.showcase.aria')">
@@ -165,7 +166,7 @@ const stack = computed(() => [
       <code>lotus-contract-compile</code>{{ t('developersPage.quickstart.step1.p4') }} <code>lotus-token</code> {{ t('developersPage.quickstart.step1.p5') }} <code>lotus-token init</code>{{ t('developersPage.quickstart.step1.p6') }}
       <code>std@0.2.0</code> {{ t('developersPage.quickstart.step1.p7') }}
       <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener noreferrer">{{ t('developersPage.quickstart.step1.galleryLink') }}</a>
-      {{ t('developersPage.quickstart.step1.p8') }} <NuxtLink to="/downloads/#compiler">{{ t('developersPage.quickstart.step1.downloadsLink') }}</NuxtLink>.
+      {{ t('developersPage.quickstart.step1.p8') }} <NuxtLink :to="lp('/downloads/#compiler')">{{ t('developersPage.quickstart.step1.downloadsLink') }}</NuxtLink>.
     </p>
     <pre tabindex="0" :aria-label="t('developersPage.quickstart.step1.preAria')"><code>npm install -g @givelotus/compiler
 lotus-contract-compile --explain W0701
@@ -187,7 +188,7 @@ ls std/</code></pre>
     <h3 id="testnet-api" tabindex="-1">{{ t('developersPage.quickstart.step3.heading') }}</h3>
     <p>
       {{ t('developersPage.quickstart.step3.p1') }} <code>0.34.1-testnet.1</code>
-      {{ t('developersPage.quickstart.step3.p2') }}<NuxtLink to="/downloads/#linux-testnet">{{ t('developersPage.quickstart.step3.downloadVerifyLink') }}</NuxtLink>{{ t('developersPage.quickstart.step3.p3') }}
+      {{ t('developersPage.quickstart.step3.p2') }}<NuxtLink :to="lp('/downloads/#linux-testnet')">{{ t('developersPage.quickstart.step3.downloadVerifyLink') }}</NuxtLink>{{ t('developersPage.quickstart.step3.p3') }}
     </p>
     <pre tabindex="0" :aria-label="t('developersPage.quickstart.step3.preAria1')"><code>mkdir -p api-testnet-data
 ./lotusd -testnet -datadir="$PWD/api-testnet-data" -listen=0 -networkactive=0 \
@@ -200,7 +201,7 @@ curl -fsS http://127.0.0.1:18331/blockchain-info -o chain-tip.pb
 curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
     <p class="note">
       {{ t('developersPage.quickstart.step3.noteBefore') }}<code>chain: test</code>{{ t('developersPage.quickstart.step3.noteMid') }}
-      <NuxtLink to="/downloads/#linux-testnet">{{ t('developersPage.quickstart.step3.peeringLink') }}</NuxtLink>.
+      <NuxtLink :to="lp('/downloads/#linux-testnet')">{{ t('developersPage.quickstart.step3.peeringLink') }}</NuxtLink>.
     </p>
 
     <h2 id="stack">{{ t('developersPage.stack.heading') }}</h2>
@@ -221,9 +222,9 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
       <code>lotus-connect/1</code>{{ t('developersPage.walletConnection.p1After') }}
     </p>
     <p>
-      {{ t('developersPage.walletConnection.p2Before') }} <NuxtLink to="/wallets/#vase">{{ t('developersPage.walletConnection.vaseWeb') }}</NuxtLink>
+      {{ t('developersPage.walletConnection.p2Before') }} <NuxtLink :to="lp('/wallets/#vase')">{{ t('developersPage.walletConnection.vaseWeb') }}</NuxtLink>
       <template v-if="config.publicWallet"> {{ t('developersPage.walletConnection.onPublicTestnet') }}</template>{{ t('developersPage.walletConnection.p2Or') }}
-      <NuxtLink to="/learn/payment/#check-the-receipt" no-prefetch>{{ t('developersPage.walletConnection.receiptLink') }}</NuxtLink>.
+      <NuxtLink :to="lp('/learn/payment/#check-the-receipt')" no-prefetch>{{ t('developersPage.walletConnection.receiptLink') }}</NuxtLink>.
     </p>
 
     <h2 id="tools">{{ t('developersPage.tools.heading') }}</h2>
@@ -264,8 +265,8 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
         <h2>{{ t('developersPage.explore.heading') }}</h2>
         <p>
           {{ t('developersPage.explore.p1') }} <a href="https://explorer.lotus.net/" target="_blank" rel="noopener noreferrer">{{ t('developersPage.explore.explorerLink') }}</a>{{ t('developersPage.explore.p2') }}
-          <NuxtLink to="/developers/exchanges/">{{ t('developersPage.explore.exchangesLink') }}</NuxtLink>{{ t('developersPage.explore.p3') }}
-          <NuxtLink to="/downloads/">{{ t('developersPage.explore.downloadsLink') }}</NuxtLink>.
+          <NuxtLink :to="lp('/developers/exchanges/')">{{ t('developersPage.explore.exchangesLink') }}</NuxtLink>{{ t('developersPage.explore.p3') }}
+          <NuxtLink :to="lp('/downloads/')">{{ t('developersPage.explore.downloadsLink') }}</NuxtLink>.
         </p>
       </div>
       <p class="source-rev">{{ t('developersPage.explore.sourceRev') }} <code>8d4359de</code>.</p>

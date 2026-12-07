@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -21,7 +22,7 @@ node server.mjs --port 32181 --api http://127.0.0.1:18331`
 
 <template>
   <main id="content" tabindex="-1" class="article">
-    <p><NuxtLink to="/developers/">&larr; {{ t('explorerPage.backToDevelopers') }}</NuxtLink></p>
+    <p><NuxtLink :to="lp('/developers/')">&larr; {{ t('explorerPage.backToDevelopers') }}</NuxtLink></p>
     <h1>{{ t('explorerPage.heading') }}</h1>
     <p class="lead">
       {{ t('explorerPage.leadBefore') }}
@@ -94,7 +95,7 @@ node server.mjs --port 32181 --api http://127.0.0.1:18331`
 
     <p>
       {{ t('explorerPage.walkthrough.prompt') }}
-      <NuxtLink to="/learn/payment/">{{ t('explorerPage.walkthrough.link') }}</NuxtLink>.
+      <NuxtLink :to="lp('/learn/payment/')">{{ t('explorerPage.walkthrough.link') }}</NuxtLink>.
     </p>
 
     <h2>{{ t('explorerPage.exposes.heading') }}</h2>
@@ -115,7 +116,7 @@ node server.mjs --port 32181 --api http://127.0.0.1:18331`
 
     <h2 id="run-locally">{{ t('explorerPage.runLocally.heading') }}</h2>
     <p>
-      {{ t('explorerPage.runLocally.p1Before') }} <code>lotusd</code> {{ t('explorerPage.runLocally.p1Mid') }}<NuxtLink to="/developers/#testnet-api">{{ t('explorerPage.runLocally.startNodeLink') }}</NuxtLink>).
+      {{ t('explorerPage.runLocally.p1Before') }} <code>lotusd</code> {{ t('explorerPage.runLocally.p1Mid') }}<NuxtLink :to="lp('/developers/#testnet-api')">{{ t('explorerPage.runLocally.startNodeLink') }}</NuxtLink>).
     </p>
     <pre tabindex="0" :aria-label="t('explorerPage.runLocally.preAria')"><code>{{ localExplorerCommands }}</code></pre>
     <p>

@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 import LotusButton from '../../components/ui/LotusButton.vue'
 import LotusCard from '../../components/ui/LotusCard.vue'
@@ -87,7 +88,7 @@ function printSheet() {
 <template>
   <main id="content" tabindex="-1" class="article sticker-page">
     <div class="instructions">
-      <NuxtLink to="/community/">{{ t('stickersPage.backToCommunity') }}</NuxtLink>
+      <NuxtLink :to="lp('/community/')">{{ t('stickersPage.backToCommunity') }}</NuxtLink>
       <h1>{{ t('stickersPage.heading') }}</h1>
       <p class="sticker-lead">
         {{ t('stickersPage.lead') }}

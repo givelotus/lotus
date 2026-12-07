@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 import LotusButton from '../components/ui/LotusButton.vue'
 import LotusCard from '../components/ui/LotusCard.vue'
@@ -29,7 +30,7 @@ useHead({
       <NuxtLink class="btn-primary" :to="canJoin ? '/citizens/' : '/community/'">
         {{ canJoin ? t('gameplanPage.hero.joinLotusia') : t('gameplanPage.hero.meetCommunity') }}
       </NuxtLink>
-      <NuxtLink class="btn-secondary" to="/why-lotus/">{{ t('gameplanPage.hero.whyLotus') }}</NuxtLink>
+      <NuxtLink class="btn-secondary" :to="lp('/why-lotus/')">{{ t('gameplanPage.hero.whyLotus') }}</NuxtLink>
     </div>
 
     <section aria-labelledby="lotusia" class="lotusia-card">
@@ -56,24 +57,24 @@ useHead({
         <li>
           <h3>{{ t('gameplanPage.tryToday.follow.title') }}</h3>
           <p>{{ t('gameplanPage.tryToday.follow.body') }}</p>
-          <NuxtLink to="/updates/">{{ t('gameplanPage.tryToday.follow.updatesLink') }}</NuxtLink> · <NuxtLink to="/rapture/">{{ t('gameplanPage.tryToday.follow.raptureLink') }}</NuxtLink>
+          <NuxtLink :to="lp('/updates/')">{{ t('gameplanPage.tryToday.follow.updatesLink') }}</NuxtLink> · <NuxtLink :to="lp('/rapture/')">{{ t('gameplanPage.tryToday.follow.raptureLink') }}</NuxtLink>
         </li>
         <li>
           <h3>{{ t('gameplanPage.tryToday.payment.title') }}</h3>
           <p>{{ t('gameplanPage.tryToday.payment.body') }}</p>
-          <NuxtLink to="/learn/payment/">{{ t('gameplanPage.tryToday.payment.link') }}</NuxtLink>
+          <NuxtLink :to="lp('/learn/payment/')">{{ t('gameplanPage.tryToday.payment.link') }}</NuxtLink>
         </li>
         <li v-if="config.publicWallet">
           <h3>{{ t('gameplanPage.tryToday.testXpi.title') }}</h3>
           <p>
             {{ t('gameplanPage.tryToday.testXpi.body') }}
           </p>
-          <NuxtLink to="/get-started/#get-xpi">{{ t('gameplanPage.tryToday.testXpi.link') }}</NuxtLink>
+          <NuxtLink :to="lp('/get-started/#get-xpi')">{{ t('gameplanPage.tryToday.testXpi.link') }}</NuxtLink>
         </li>
         <li>
           <h3>{{ t('gameplanPage.tryToday.neighborhood.title') }}</h3>
           <p>{{ t('gameplanPage.tryToday.neighborhood.body') }}</p>
-          <NuxtLink to="/community/">{{ t('gameplanPage.tryToday.neighborhood.link') }}</NuxtLink>
+          <NuxtLink :to="lp('/community/')">{{ t('gameplanPage.tryToday.neighborhood.link') }}</NuxtLink>
         </li>
       </ul>
     </section>
@@ -137,7 +138,7 @@ useHead({
             <span class="status-pill status-live">{{ t('gameplanPage.flywheel.status.live') }}</span>
           </div>
           <p>
-            <strong>Lotus Vase</strong> {{ t('gameplanPage.flywheel.cards.hold.betweenVaseAndRapture') }} <NuxtLink to="/rapture/">Rapture</NuxtLink> {{ t('gameplanPage.flywheel.cards.hold.betweenRaptureAndExplorer') }} <a href="https://explorer.lotus.net/" target="_blank" rel="noopener noreferrer">Explorer</a> {{ t('gameplanPage.flywheel.cards.hold.afterExplorer') }}
+            <strong>Lotus Vase</strong> {{ t('gameplanPage.flywheel.cards.hold.betweenVaseAndRapture') }} <NuxtLink :to="lp('/rapture/')">Rapture</NuxtLink> {{ t('gameplanPage.flywheel.cards.hold.betweenRaptureAndExplorer') }} <a href="https://explorer.lotus.net/" target="_blank" rel="noopener noreferrer">Explorer</a> {{ t('gameplanPage.flywheel.cards.hold.afterExplorer') }}
           </p>
         </li>
         <li>
@@ -227,7 +228,7 @@ useHead({
       <p>
         {{ t('gameplanPage.browserConnect.body') }}
       </p>
-      <p><NuxtLink to="/developers/#wallet-connection">{{ t('gameplanPage.browserConnect.link') }}</NuxtLink></p>
+      <p><NuxtLink :to="lp('/developers/#wallet-connection')">{{ t('gameplanPage.browserConnect.link') }}</NuxtLink></p>
     </section>
 
     <hr class="section-divider" />

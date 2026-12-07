@@ -530,7 +530,10 @@
       "free": "Lotus is still essentially free—no bank, no permission, no capital needed.",
       "act": "Mine early. Pay your neighbors. Bring everyone you know.",
       "body": "No pre-mine, no VCs, no gatekeepers: anyone anywhere with a phone or laptop can mine early with spare compute—downside capped at a little electricity, with massive asymmetric upside when global adoption tips. The families, neighborhoods, and nations that adopt sound money first keep the bootstrap supply—building real purchasing power no central bank can print away.",
-      "disclaimer": "These are simulations, not financial advice or a guarantee of returns."
+      "disclaimer": "These are simulations, not financial advice or a guarantee of returns.",
+      "startCta": "Start free (no capital) →",
+      "shareCta": "Share with a friend",
+      "shared": "Link copied — send it!"
     },
     "units": {
       "cents": "{n}¢",
@@ -668,6 +671,10 @@
       "paper": "Read the paper behind these charts",
       "openVase": "Open Vase Web ↗",
       "getStarted": "Get started"
+    },
+    "safetyNet": {
+      "title": "A global monetary safety net:",
+      "body": "When the US dollar weakens, debt-linked reserve currencies (euro, yuan, ruble) wobble with it. Lotus is engineered as an independent, energy-anchored backup anyone can hold and spend without permission."
     }
   },
   "wallets": {

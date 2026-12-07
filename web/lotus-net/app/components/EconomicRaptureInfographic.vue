@@ -12,7 +12,37 @@ const props = defineProps({
 })
 
 const { t, locale } = useI18n({ useScope: "global" })
+const lp = useLocalizedHref()
 const k = key => t(`raptureInfographic.${key}`)
+
+const shareCopied = ref(false)
+let shareResetTimer = null
+onBeforeUnmount(() => {
+  if (shareResetTimer) clearTimeout(shareResetTimer)
+})
+async function sharePage() {
+  if (typeof window === "undefined") return
+  const url = window.location.href
+  const title = k("title")
+  const text = `${k("highlight.free")} ${k("highlight.act")}`
+  if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+    try {
+      await navigator.share({ title, text, url })
+      return
+    } catch (err) {
+      if (err?.name === "AbortError") return
+      // Share unavailable; fall back to clipboard copy.
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url)
+    shareCopied.value = true
+    clearTimeout(shareResetTimer)
+    shareResetTimer = setTimeout(() => { shareCopied.value = false }, 2600)
+  } catch {
+    // Ignore clipboard failure in restricted contexts.
+  }
+}
 
 const COLORS = { early: "#00a383", typical: "#6b0080", late: "#e0621f", hyper: "#b81d3a", fixed: "#8a8390", purple: "#6b0080" }
 const ORDER = ["early", "typical", "late"]
@@ -322,9 +352,15 @@ const phases = computed(() => [
               <span>{{ k("highlight.act") }}</span>
             </p>
             <p class="ri-highlight-body">{{ k("highlight.body") }}</p>
+            <div v-if="!embedded" class="ri-highlight-actions">
+              <NuxtLink class="ri-cta-primary" :to="lp('/get-started/')">{{ k("highlight.startCta") }}</NuxtLink>
+              <button type="button" class="ri-cta-share" aria-live="polite" @click="sharePage">
+                {{ shareCopied ? k("highlight.shared") : k("highlight.shareCta") }}
+              </button>
+            </div>
             <p class="ri-highlight-disclaimer">{{ k("highlight.disclaimer") }}</p>
           </div>
-          <NuxtLink v-if="embedded" class="ri-open" to="/economic-rapture/">
+          <NuxtLink v-if="embedded" class="ri-open" :to="lp('/economic-rapture/')">
             <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5" /></svg>
             {{ k("open") }}
           </NuxtLink>
@@ -378,6 +414,11 @@ const phases = computed(() => [
                 {{ t("raptureInfographic.avu.def", { rate: cents(USD_PER_AVU) }) }}
               </p>
               <p class="ri-avu-why">{{ k("avu.why") }}</p>
+              <p class="ri-safety-net">
+                <strong>{{ k("safetyNet.title") }}</strong>
+                {{ k("safetyNet.body") }}
+              </p>
+              <div class="ri-avu-table-wrap">
               <table class="ri-avu-table">
                 <caption>{{ k("avu.tableCaption") }}</caption>
                 <thead>
@@ -395,6 +436,7 @@ const phases = computed(() => [
                   </tr>
                 </tbody>
               </table>
+              </div>
             </div>
             <figure v-else>
               <ul class="ri-legend">
@@ -673,6 +715,66 @@ const phases = computed(() => [
 .ri-avu-why {
   color: var(--ri-soft);
   font-size: 0.86rem;
+}
+.ri-safety-net {
+  padding: 0.65rem 0.8rem;
+  border-inline-start: 3px solid var(--purple);
+  border-radius: 0.45rem;
+  background: #fff;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.ri-safety-net strong {
+  color: var(--purple);
+}
+.ri-avu-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin-top: auto;
+}
+.ri-highlight-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.9rem;
+}
+.ri-cta-primary,
+.ri-cta-share {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 1.05rem;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+.ri-cta-primary {
+  background: #fff;
+  color: var(--purple);
+  border: 1.5px solid #fff;
+}
+.ri-cta-primary:hover {
+  background: #f5ebf7;
+}
+.ri-cta-share {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  border: 1.5px solid rgba(255, 255, 255, 0.62);
+}
+.ri-cta-share:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+.ri-cta-primary:focus-visible,
+.ri-cta-share:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
 }
 .ri-avu-table {
   width: 100%;

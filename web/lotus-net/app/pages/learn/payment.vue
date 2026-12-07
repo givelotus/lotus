@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 import receipt from '../../../public/receipts/vase-public-312.json'
 
@@ -60,7 +61,7 @@ const paymentUrl = 'https://explorer.lotus.net/#/transactions/by-id/' + txid
 
       <div class="receipt-actions">
         <a class="btn-primary" :href="paymentUrl">{{ t('learnPaymentPage.receipt.openExplorer') }}</a>
-        <NuxtLink class="btn-secondary" to="/learn/">{{ t('learnPaymentPage.receipt.backToLearn') }}</NuxtLink>
+        <NuxtLink class="btn-secondary" :to="lp('/learn/')">{{ t('learnPaymentPage.receipt.backToLearn') }}</NuxtLink>
       </div>
     </section>
 
@@ -107,9 +108,9 @@ const paymentUrl = 'https://explorer.lotus.net/#/transactions/by-id/' + txid
         {{ t('learnPaymentPage.cta.bodyDefault') }}
       </p>
       <div class="receipt-actions">
-        <NuxtLink class="btn-primary" to="/get-started/#get-xpi">{{ t('learnPaymentPage.cta.getTestXpi') }}</NuxtLink>
+        <NuxtLink class="btn-primary" :to="lp('/get-started/#get-xpi')">{{ t('learnPaymentPage.cta.getTestXpi') }}</NuxtLink>
         <a class="btn-secondary" href="/developers/docs/">{{ t('learnPaymentPage.cta.protocolDocs') }}</a>
-        <NuxtLink class="text-link" to="/developers/#tools">{{ t('learnPaymentPage.cta.indexerSdk') }}</NuxtLink>
+        <NuxtLink class="text-link" :to="lp('/developers/#tools')">{{ t('learnPaymentPage.cta.indexerSdk') }}</NuxtLink>
       </div>
     </section>
   </main>

@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 import updates from '../data/updates.json'
 import LotusButton from '../components/ui/LotusButton.vue'
@@ -59,7 +60,7 @@ useHead({
         <LotusCard as="li" padding="compact" class="milestone-item">
           <strong>{{ t('updatesPage.milestone.vase.title') }}</strong>
           <span>{{ t('updatesPage.milestone.vase.body') }}</span>
-          <NuxtLink to="/wallets/#vase">{{ t('updatesPage.milestone.vase.link') }}</NuxtLink>
+          <NuxtLink :to="lp('/wallets/#vase')">{{ t('updatesPage.milestone.vase.link') }}</NuxtLink>
         </LotusCard>
         <LotusCard as="li" padding="compact" class="milestone-item">
           <strong>{{ t('updatesPage.milestone.compiler.titlePrefix') }} <code>edition 2026.2</code></strong>
@@ -69,12 +70,12 @@ useHead({
         <LotusCard as="li" padding="compact" class="milestone-item">
           <strong>{{ t('updatesPage.milestone.contracts.title') }}</strong>
           <span>{{ t('updatesPage.milestone.contracts.body') }}</span>
-          <NuxtLink to="/developers/">{{ t('updatesPage.milestone.contracts.link') }}</NuxtLink>
+          <NuxtLink :to="lp('/developers/')">{{ t('updatesPage.milestone.contracts.link') }}</NuxtLink>
         </LotusCard>
         <LotusCard as="li" padding="compact" class="milestone-item">
           <strong>{{ t('updatesPage.milestone.chronik.title') }}</strong>
           <span>{{ t('updatesPage.milestone.chronik.body') }}</span>
-          <NuxtLink to="/developers/#tools">{{ t('updatesPage.milestone.chronik.link') }}</NuxtLink>
+          <NuxtLink :to="lp('/developers/#tools')">{{ t('updatesPage.milestone.chronik.link') }}</NuxtLink>
         </LotusCard>
       </ul>
     </LotusCard>

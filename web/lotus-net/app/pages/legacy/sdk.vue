@@ -1,4 +1,5 @@
 <script setup>
+const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -26,11 +27,11 @@ cargo test -p bitcoinsuite-core --test test_lotus_mainnet --locked`
 <template>
   <main id="content" tabindex="-1" class="article">
     <aside class="archive-banner" role="note" :aria-label="t('legacySdkPage.banner.aria')">
-      <strong>{{ t('legacySdkPage.banner.strong') }}</strong> {{ t('legacySdkPage.banner.text') }} <NuxtLink to="/developers/">/developers/</NuxtLink> {{ t('legacySdkPage.banner.or') }}
-      <NuxtLink to="/downloads/">/downloads/</NuxtLink>.
+      <strong>{{ t('legacySdkPage.banner.strong') }}</strong> {{ t('legacySdkPage.banner.text') }} <NuxtLink :to="lp('/developers/')">/developers/</NuxtLink> {{ t('legacySdkPage.banner.or') }}
+      <NuxtLink :to="lp('/downloads/')">/downloads/</NuxtLink>.
     </aside>
 
-    <p><NuxtLink to="/legacy/">&larr; {{ t('legacySdkPage.backToLegacy') }}</NuxtLink></p>
+    <p><NuxtLink :to="lp('/legacy/')">&larr; {{ t('legacySdkPage.backToLegacy') }}</NuxtLink></p>
     <h1>{{ t('legacySdkPage.heading') }}</h1>
     <p>
       {{ t('legacySdkPage.intro') }}

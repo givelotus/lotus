@@ -13,6 +13,7 @@ import LotusSelect from "../components/ui/LotusSelect.vue"
 // route, not an overlay: the site masthead and footer step aside and the bar
 // below carries the way back.
 const { locale, t } = useI18n({ useScope: "global" })
+const lp = useLocalizedHref()
 const localeOptions = SUPPORTED_LOCALES.map((item) => ({
   value: item.code,
   label: item.label,
@@ -92,7 +93,7 @@ async function toggleFullscreen() {
 <template>
   <main id="content" ref="stage" tabindex="-1" class="rapture-stage" :class="{ 'rapture-stage-expanded': isExpanded }">
     <div class="rapture-bar">
-      <NuxtLink class="rapture-back" to="/why-lotus/#how-lotus-grows">
+      <NuxtLink class="rapture-back" :to="lp('/why-lotus/#how-lotus-grows')">
         <span aria-hidden="true">←</span> {{ t("raptureInfographic.page.back") }}
       </NuxtLink>
       <div class="rapture-bar-controls">
@@ -114,7 +115,7 @@ async function toggleFullscreen() {
         <LotusButton :href="vaseUrl" external variant="primary">{{ t("raptureInfographic.page.openVase") }}</LotusButton>
         <LotusButton to="/get-started/" variant="secondary">{{ t("raptureInfographic.page.getStarted") }}</LotusButton>
       </div>
-      <NuxtLink class="rapture-paper-link" to="/research/#money">{{ t("raptureInfographic.page.paper") }}</NuxtLink>
+      <NuxtLink class="rapture-paper-link" :to="lp('/research/#money')">{{ t("raptureInfographic.page.paper") }}</NuxtLink>
     </div>
   </main>
 </template>
@@ -207,5 +208,18 @@ body.rapture-fullview .site-footer {
 }
 .rapture-paper-link {
   font-weight: 700;
+}
+@media (max-width: 40rem) {
+  .rapture-bar {
+    gap: 0.5rem;
+    margin-bottom: 0.85rem;
+  }
+  .rapture-back {
+    padding: 0.4rem 0.85rem;
+    font-size: 0.88rem;
+  }
+  .rapture-toggle {
+    display: none;
+  }
 }
 </style>
