@@ -2270,7 +2270,7 @@
       "agentCountHint": "Ajuste le total d’agents (50–500) : {consumers} consommateurs, {shops} commerces et mineurs."
     },
     "kpis": {
-      "shopsOpenLabel": "Boutiques ouvertes en BTC",
+      "shopsOpenLabel": "Commerces L1 auto-gardés",
       "custodialLabel": "Utilisateurs L2 dépositaires",
       "realCommerceLabel": "Indice du commerce réel",
       "securityRiskLabel": "Risque de sécurité post-subvention",
@@ -2285,7 +2285,7 @@
       "commerce": "Commerce réel & Lightning"
     },
     "grid": {
-      "title": "Grille des commerces : fermer pour hodl",
+      "title": "Commerces : auto-garde vs stagnation dépositaire",
       "subtitle": "Les petits commerces simulés décident chaque mois d’opérer en BTC auto-gardé sur L1, de rester ouverts via des hubs L2 dépositaires / IOU pour vivre, ou de parquer leur capital en HODL dès ≥24 mois de réserve.",
       "ariaLabel": "Grille des commerces simulés",
       "legendOpen": "Ouvert · BTC Auto-garde",
@@ -2345,9 +2345,9 @@
       "subsidyChartCaption": "Volatilité annualisée des prix sur 12 mois (%) aux côtés de la subvention de bloc en paliers (multipliée par 20 pour l’alignement visuel).",
       "seriesVolatility": "Volatilité annualisée du BTC (%)",
       "seriesSubsidy": "Subvention de bloc (x20 BTC)",
-      "markerHalving1": "Halving 1 (3,125 -> 1,56 BTC)",
-      "markerHalving2": "Halving 2 (1,56 -> 0,78 BTC)",
-      "markerHalving3": "Halving 3 (0.78 -> 0.39 BTC)"
+      "markerHalving1": "Halving 2028 (3,125 → 1,56 BTC)",
+      "markerHalving2": "Halving 2032 (1,56 → 0,78 BTC)",
+      "markerHalving3": "Halving 2036 (0,78 → 0,39 BTC)"
     },
     "commerce": {
       "title": "Commerce réel & bascule dépositaire de Lightning",

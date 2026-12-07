@@ -2270,7 +2270,7 @@
       "agentCountHint": "전체 에이전트 규모(50–500): 소비자 {consumers}, 상점 {shops}, 채굴자."
     },
     "kpis": {
-      "shopsOpenLabel": "BTC 결제 영업 상점",
+      "shopsOpenLabel": "L1 자체보관 상점",
       "custodialLabel": "수탁형 L2 사용자",
       "realCommerceLabel": "실물 상거래 지수",
       "securityRiskLabel": "보상 감소 후 보안 위험",
@@ -2285,7 +2285,7 @@
       "commerce": "실물 상거래와 Lightning"
     },
     "grid": {
-      "title": "상점가 현황판: 호들링(Hodl)을 위해 문을 닫는 가게들",
+      "title": "골목상권 그리드: 자체보관 vs 수탁형 정체",
       "subtitle": "시뮬레이션 소상공인들은 매달 L1 자가수탁 BTC 영업, 생계비를 위한 수탁형 L2/IOU 영업 유지, 또는 24개월 이상 여유자금 확보 시 HODL 전환을 결정합니다.",
       "ariaLabel": "시뮬레이션 상점 그리드",
       "legendOpen": "영업 · 자가수탁 BTC",
@@ -2345,9 +2345,9 @@
       "subsidyChartCaption": "계단식으로 하락하는 블록 보조금(시각적 정렬을 위해 20배 스케일 적용)과 함께 나타낸 12개월 연율화 가격 변동성(%)입니다.",
       "seriesVolatility": "BTC 연율화 변동성 (%)",
       "seriesSubsidy": "블록 보조금 (x20 BTC)",
-      "markerHalving1": "반감기 1 (3.125 -> 1.56 BTC)",
-      "markerHalving2": "반감기 2 (1.56 -> 0.78 BTC)",
-      "markerHalving3": "반감기 3 (0.78 -> 0.39 BTC)"
+      "markerHalving1": "2028 반감기 (3.125 → 1.56 BTC)",
+      "markerHalving2": "2032 반감기 (1.56 → 0.78 BTC)",
+      "markerHalving3": "2036 반감기 (0.78 → 0.39 BTC)"
     },
     "commerce": {
       "title": "실물 상거래와 Lightning 수탁형 전환",

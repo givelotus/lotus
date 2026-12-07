@@ -2270,7 +2270,7 @@
       "agentCountHint": "调整总主体规模（50–500）：{consumers} 位消费者、{shops} 家商户及矿工。"
     },
     "kpis": {
-      "shopsOpenLabel": "以 BTC 营业的商铺",
+      "shopsOpenLabel": "L1 自托管商户",
       "custodialLabel": "L2 托管用户比例",
       "realCommerceLabel": "真实商业指数",
       "securityRiskLabel": "后补贴时代安全风险",
@@ -2285,7 +2285,7 @@
       "commerce": "真实商业与 Lightning"
     },
     "grid": {
-      "title": "商业街商铺网格：为囤币而停业的商铺",
+      "title": "街头商业：自托管与托管化停滞对比",
       "subtitle": "模拟小商户每月决定：使用基层自托管 BTC 营业、通过托管 L2 / 欠条枢纽维持生计，或在拥有 ≥24 个月生活储备后歇业囤币 HODL。点击方格查看。",
       "ariaLabel": "模拟商户网格",
       "legendOpen": "营业 · 自托管 BTC",
@@ -2345,9 +2345,9 @@
       "subsidyChartCaption": "12 个月年化价格波动率（%）与阶梯式下降的区块补贴（为对齐视觉比例放大 20 倍）。",
       "seriesVolatility": "BTC 年化波动率（%）",
       "seriesSubsidy": "区块补贴（x20 BTC）",
-      "markerHalving1": "第 1 次减半（3.125 -> 1.56 BTC）",
-      "markerHalving2": "第 2 次减半（1.56 -> 0.78 BTC）",
-      "markerHalving3": "第 3 次减半 (0.78 -> 0.39 BTC)"
+      "markerHalving1": "2028 减半（3.125 → 1.56 BTC）",
+      "markerHalving2": "2032 减半（1.56 → 0.78 BTC）",
+      "markerHalving3": "2036 减半（0.78 → 0.39 BTC）"
     },
     "commerce": {
       "title": "真实商业与 Lightning 托管化转向",

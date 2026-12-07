@@ -2270,7 +2270,7 @@
       "agentCountHint": "Điều chỉnh tổng tác nhân (50–500): {consumers} người tiêu dùng, {shops} cửa hàng và thợ đào."
     },
     "kpis": {
-      "shopsOpenLabel": "Cửa hàng Mở bằng BTC",
+      "shopsOpenLabel": "Cửa hàng tự quản lý L1",
       "custodialLabel": "Người dùng L2 Lưu ký",
       "realCommerceLabel": "Chỉ số Thương mại Thực",
       "securityRiskLabel": "Rủi ro Bảo mật Hậu Trợ cấp",
@@ -2285,7 +2285,7 @@
       "commerce": "Thương mại Thực & Lightning"
     },
     "grid": {
-      "title": "Lưới Cửa hàng Địa phương: Đóng cửa để Hodl",
+      "title": "Thương mại: Tự quản lý so với trì trệ lưu ký",
       "subtitle": "Các cửa hàng nhỏ mô phỏng mỗi tháng quyết định hoạt động bằng BTC tự lưu ký trên L1, duy trì mở cửa qua L2 lưu ký / IOU để trang trải sinh hoạt, hoặc đóng cửa giữ HODL khi có ≥24 tháng dự phòng.",
       "ariaLabel": "Lưới mô phỏng các cửa hàng",
       "legendOpen": "Mở · BTC Tự Lưu Ký",
@@ -2345,9 +2345,9 @@
       "subsidyChartCaption": "Biến động giá 12 tháng quy năm (%) song hành cùng phần thưởng khối giảm theo bậc thang (nhân 20 lần để khớp tỷ lệ hiển thị).",
       "seriesVolatility": "Biến động Quy năm của BTC (%)",
       "seriesSubsidy": "Phần thưởng Khối (x20 BTC)",
-      "markerHalving1": "Halving 1 (3.125 -> 1.56 BTC)",
-      "markerHalving2": "Halving 2 (1.56 -> 0.78 BTC)",
-      "markerHalving3": "Halving 3 (0.78 -> 0.39 BTC)"
+      "markerHalving1": "Halving 2028 (3.125 → 1.56 BTC)",
+      "markerHalving2": "Halving 2032 (1.56 → 0.78 BTC)",
+      "markerHalving3": "Halving 2036 (0.78 → 0.39 BTC)"
     },
     "commerce": {
       "title": "Thương mại Thực & Dịch chuyển Lưu ký trên Lightning",

@@ -749,7 +749,9 @@ export function runBitcoinEconSim(
   let btcPriceIndex = 100;
   let lotusDemandIndex = 100;
   let lotusPriceIndex = 100;
+  let btcCommerceIndex = 100;
   let lotusCommerceIndex = 100;
+  let macroSentiment = 0;
   let prevHoardingRatio = 0.05;
   let prevLotusHoardingRatio = 0.05;
   let prevLotusSpendingRatio = 0.95;
@@ -783,7 +785,11 @@ export function runBitcoinEconSim(
 
     const halvingShock = Math.sin(cyclePhase - 0.35);
     const noise = (rng() - 0.5) * 2;
-    const specShock = sharedSpeculativeShock(waveIntensity, cyclePhase, noise);
+    // Shared exogenous AR(1) macro sentiment shock applied identically to both chains;
+    // the 48-month halving hype wave applies only to Bitcoin, which has 4-year halvings.
+    macroSentiment = 0.72 * macroSentiment + 0.055 * waveIntensity * noise;
+    const sharedNoiseShock = macroSentiment;
+    const btcHalvingWave = waveIntensity * 0.04 * Math.sin(cyclePhase);
 
     if (month > 0) {
       // --- Bitcoin supply & emergent price (demand / fixed-cap supply) ---
@@ -795,10 +801,13 @@ export function runBitcoinEconSim(
         ((btcIssuedThisMonth * 12) / Math.max(1, prevBtcSupply)) * 100;
 
       if (isMonetary) {
+        // Stagnating real commerce slows real demand growth (price plateaus with economic activity).
+        const btcActivityFactor = 0.45 + 0.55 * clamp(btcCommerceIndex / 100, 0.1, 1.2);
         // Fixed 21M cap: hoarding shrinks active float and amplifies demand/speculative swings.
         const floatAmplifier = 1 + prevHoardingRatio * 0.35;
         const btcDemandReturn = clamp(
-          (baseMonthlyDemandGrowth + specShock) * floatAmplifier,
+          (baseMonthlyDemandGrowth * btcActivityFactor + sharedNoiseShock + btcHalvingWave) *
+            floatAmplifier,
           -0.28,
           0.34,
         );
@@ -839,10 +848,15 @@ export function runBitcoinEconSim(
       lastLotusAnnualizedNetIssuancePct = lotusStep.annualizedNetIssuancePct;
       lastLotusFeeBurnXpi = lotusStep.feeBurnXpi;
 
-      // --- Lotus money demand & emergent price (identical demand growth & shock, bootstrap + moving-reference tail) ---
+      // --- Lotus money demand & emergent price (identical activity feedback & market noise, no 4-yr halving wave) ---
       const prevLotusPrice = lotusPriceIndex;
       if (isMonetary) {
-        const lotusDemandReturn = clamp(baseMonthlyDemandGrowth + specShock, -0.28, 0.34);
+        const lotusActivityFactor = 0.45 + 0.55 * clamp(lotusCommerceIndex / 100, 0.1, 1.2);
+        const lotusDemandReturn = clamp(
+          baseMonthlyDemandGrowth * lotusActivityFactor + sharedNoiseShock,
+          -0.28,
+          0.34,
+        );
         lotusDemandIndex = Math.max(10, lotusDemandIndex * (1 + lotusDemandReturn));
       } else {
         const supplyRatioNow = lotusMonetary.supplyXpi / initialLotusSupplyXpi;
@@ -979,6 +993,7 @@ export function runBitcoinEconSim(
     const shopsClosedHodlPct = (btcShopRes.hodlShops / shopCount) * 100;
     const realCommerceIndex =
       month === 0 ? 100 : round2((btcShopRes.totalMonthlySales / (shopCount * 100)) * 100);
+    btcCommerceIndex = realCommerceIndex;
 
     const lotusShopRes = stepShops(
       lotusShops,

@@ -2270,7 +2270,7 @@
       "agentCountHint": "Menskalakan total agen (50–500): {consumers} konsumen, {shops} toko, plus penambang."
     },
     "kpis": {
-      "shopsOpenLabel": "Toko Buka dalam BTC",
+      "shopsOpenLabel": "Toko L1 Kustodi Mandiri",
       "custodialLabel": "Pengguna L2 Kustodial",
       "realCommerceLabel": "Indeks Perdagangan Riil",
       "securityRiskLabel": "Risiko Keamanan Pasca-Subsidi",
@@ -2285,7 +2285,7 @@
       "commerce": "Perdagangan Riil & Lightning"
     },
     "grid": {
-      "title": "Kisi Usaha Lokal: Toko Tutup untuk Hodl",
+      "title": "Perdagangan Lokal: Kustodi Mandiri vs. Stagnasi Kustodian",
       "subtitle": "Usaha kecil simulasi memutuskan setiap bulan untuk beroperasi dengan BTC kustodi mandiri di L1, tetap buka lewat L2 kustodial / IOU untuk biaya hidup, atau memarkir modal di HODL saat punya cadangan ≥24 bulan.",
       "ariaLabel": "Grid simulasi toko",
       "legendOpen": "Buka · BTC Kustodi Mandiri",
@@ -2345,9 +2345,9 @@
       "subsidyChartCaption": "Volatilitas harga 12 bulan yang disetahunkan (%) di samping penurunan bertahap subsidi blok (diskalakan x20 untuk keselarasan visual).",
       "seriesVolatility": "Volatilitas Tahunan BTC (%)",
       "seriesSubsidy": "Subsidi Blok (x20 BTC)",
-      "markerHalving1": "Halving 1 (3.125 -> 1.56 BTC)",
-      "markerHalving2": "Halving 2 (1.56 -> 0.78 BTC)",
-      "markerHalving3": "Halving 3 (0.78 -> 0.39 BTC)"
+      "markerHalving1": "Halving 2028 (3,125 → 1,56 BTC)",
+      "markerHalving2": "Halving 2032 (1,56 → 0,78 BTC)",
+      "markerHalving3": "Halving 2036 (0,78 → 0,39 BTC)"
     },
     "commerce": {
       "title": "Perdagangan Riil & Pergeseran Kustodial Lightning",

@@ -2270,7 +2270,7 @@
       "agentCountHint": "Scales total agents (50–500): {consumers} consumers, {shops} shops, plus miners."
     },
     "kpis": {
-      "shopsOpenLabel": "Shops Open in BTC",
+      "shopsOpenLabel": "Self-Custodial L1 Shops",
       "custodialLabel": "Custodial L2 Users",
       "realCommerceLabel": "Real Commerce Index",
       "securityRiskLabel": "Post-Subsidy Security Risk",
@@ -2285,7 +2285,7 @@
       "commerce": "Real Commerce & Lightning"
     },
     "grid": {
-      "title": "Main Street Grid: Shops Closing to Hodl",
+      "title": "Main Street Grid: Self-Custody vs. Custodial Stagnation",
       "subtitle": "Simulated small businesses decide each month whether to operate in self-custodial base-layer BTC, stay open via custodial L2 / IOU hubs to cover living expenses, or park capital in HODL once they have ≥24 months of runway. Click any tile to inspect.",
       "ariaLabel": "Simulated Main Street shops grid",
       "legendOpen": "Open · Self-Custodial BTC",
@@ -2345,9 +2345,9 @@
       "subsidyChartCaption": "Annualized 12-month price volatility (%) alongside the step-down block subsidy (scaled x20 for visual alignment).",
       "seriesVolatility": "BTC Annualized Volatility (%)",
       "seriesSubsidy": "Block Subsidy (x20 BTC)",
-      "markerHalving1": "Halving 1 (3.125 -> 1.56 BTC)",
-      "markerHalving2": "Halving 2 (1.56 -> 0.78 BTC)",
-      "markerHalving3": "Halving 3 (0.78 -> 0.39 BTC)"
+      "markerHalving1": "2028 Halving (3.125 → 1.56 BTC)",
+      "markerHalving2": "2032 Halving (1.56 → 0.78 BTC)",
+      "markerHalving3": "2036 Halving (0.78 → 0.39 BTC)"
     },
     "commerce": {
       "title": "Real Commerce & Lightning Custodial Shift",
