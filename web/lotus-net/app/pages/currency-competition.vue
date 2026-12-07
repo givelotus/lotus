@@ -924,6 +924,11 @@ const neighborCards = computed<NeighborCardView[]>(() => {
                   <strong class="cc-mech-val">{{ latest.xpiPriceIndex.toFixed(0) }}</strong>
                   <span class="cc-mech-hint">{{ t("currencyComp.mechanics.priceHint") }}</span>
                 </div>
+                <div class="cc-mech-card">
+                  <span class="cc-mech-label">{{ t("currencyComp.mechanics.issuanceLabel") }}</span>
+                  <strong class="cc-mech-val">{{ formatSignedPct(latest.xpiNetIssuancePct) }}/yr</strong>
+                  <span class="cc-mech-hint">{{ t("currencyComp.mechanics.issuanceHint", { btc: latest.btcIssuancePct.toFixed(2) }) }}</span>
+                </div>
               </div>
 
               <div class="cc-forces-list">
@@ -1509,11 +1514,11 @@ const neighborCards = computed<NeighborCardView[]>(() => {
 
 .cc-mech-strip {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.65rem;
 }
 
-@media (max-width: 44rem) {
+@media (max-width: 40rem) {
   .cc-mech-strip {
     grid-template-columns: 1fr;
   }

@@ -2607,7 +2607,9 @@
       "participantsLabel": "Active Global XPI Network",
       "participantsHint": "Expanding participant pool from 1,000 early pioneers.",
       "priceLabel": "Endogenous XPI Value Index",
-      "priceHint": "100 at Month 0; rises with real demand, damped by elastic PoW."
+      "priceHint": "100 at Month 0; rises with real demand, damped by elastic PoW.",
+      "issuanceLabel": "Net XPI Issuance (Bootstrap + √Work − Burn)",
+      "issuanceHint": "High early bootstrap encourages spending & gifting; BTC halving rate: {btc}%/yr."
     }
   }
 }

@@ -2607,7 +2607,9 @@
       "participantsLabel": "Jaringan XPI global aktif",
       "participantsHint": "Jumlah peserta yang meluas dari 1.000 perintis awal.",
       "priceLabel": "Indeks Nilai XPI Endogen",
-      "priceHint": "100 pada Bulan 0; naik seiring permintaan riil, diredam PoW elastis."
+      "priceHint": "100 pada Bulan 0; naik seiring permintaan riil, diredam PoW elastis.",
+      "issuanceLabel": "Emisi Bersih XPI (Bootstrap + √Kerja − Burn)",
+      "issuanceHint": "Emisi awal mendorong belanja & hadiah; laju halving BTC: {btc}%/thn."
     }
   }
 }

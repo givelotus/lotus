@@ -2607,7 +2607,9 @@
       "participantsLabel": "全球活跃 XPI 网络",
       "participantsHint": "从 1,000 名早期先锋不断扩张的参与者规模。",
       "priceLabel": "内生 XPI 价值指数",
-      "priceHint": "第 0 月为 100；随真实需求上升，并由弹性 PoW 供应平缓调节。"
+      "priceHint": "第 0 月为 100；随真实需求上升，并由弹性 PoW 供应平缓调节。",
+      "issuanceLabel": "XPI 净发行率（启动衰减 + √算力 − 燃烧）",
+      "issuanceHint": "早期较高发行鼓励消费与赠予；BTC 减半发行率：{btc}%/年。"
     }
   }
 }

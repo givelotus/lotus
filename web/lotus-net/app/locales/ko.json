@@ -2607,7 +2607,9 @@
       "participantsLabel": "글로벌 활성 XPI 네트워크",
       "participantsHint": "초기 개척자 1,000명에서 확장되는 참여자 수.",
       "priceLabel": "내생적 XPI 가치 지수",
-      "priceHint": "0개월=100; 실수요로 상승하며 탄력적 PoW가 과열을 완화."
+      "priceHint": "0개월=100; 실수요로 상승하며 탄력적 PoW가 과열을 완화.",
+      "issuanceLabel": "XPI 순발행률 (초기 체감 + √작업량 − 소각)",
+      "issuanceHint": "초기 발행이 소비와 선물을 촉진; BTC 반감기 발행률: {btc}%/년."
     }
   }
 }

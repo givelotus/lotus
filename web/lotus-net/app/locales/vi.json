@@ -2607,7 +2607,9 @@
       "participantsLabel": "Mạng lưới XPI toàn cầu hoạt động",
       "participantsHint": "Quy mô người tham gia mở rộng từ 1.000 người tiên phong.",
       "priceLabel": "Chỉ số giá trị XPI nội sinh",
-      "priceHint": "100 ở tháng 0; tăng theo nhu cầu thực, điều tiết bởi PoW đàn hồi."
+      "priceHint": "100 ở tháng 0; tăng theo nhu cầu thực, điều tiết bởi PoW đàn hồi.",
+      "issuanceLabel": "Phát hành ròng XPI (Khởi tạo + √Work − Đốt phí)",
+      "issuanceHint": "Phát hành sớm khuyến khích chi tiêu & tặng; tỷ lệ halving BTC: {btc}%/năm."
     }
   }
 }
