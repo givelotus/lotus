@@ -2459,7 +2459,9 @@
       "externalOnboardingLabel": "Outside Network Growth",
       "externalOnboardingHint": "Pace of new global participants joining XPI, driving endogenous purchasing power against elastic PoW supply.",
       "agentCountLabel": "Households & Shops Simulated",
-      "agentCountHint": "Scale the town from 50 to 1,000 citizens & merchants (90% households, 10% shops)."
+      "agentCountHint": "Scale the town from 50 to 1,000 citizens & merchants (90% households, 10% shops).",
+      "legalTenderLabel": "Legal Tender & Tax Friction (Gresham’s Law)",
+      "legalTenderHint": "High enforcement forces shops to accept USD and triggers Gresham’s Law—people spend USD first and hoard XPI/BTC in savings."
     },
     "presets": {
       "emergingCrisis": "Emerging Market Crisis",

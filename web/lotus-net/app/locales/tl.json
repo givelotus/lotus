@@ -2459,7 +2459,9 @@
       "externalOnboardingLabel": "Paglago ng panlabas na network",
       "externalOnboardingHint": "Bilis ng bagong pandaigdigang kalahok na sumasali sa XPI, na nagpapataas ng purchasing power laban sa elastic na PoW supply.",
       "agentCountLabel": "Bilang ng pamilya at tindahan",
-      "agentCountHint": "Baguhin ang laki ng bayan mula 50 hanggang 1,000 (90% pamilya, 10% tindahan)."
+      "agentCountHint": "Baguhin ang laki ng bayan mula 50 hanggang 1,000 (90% pamilya, 10% tindahan).",
+      "legalTenderLabel": "Legal tender at buwis (Batas ni Gresham)",
+      "legalTenderHint": "Ang mahigpit na pagpapatupad ay nagpapagana sa Batas ni Gresham: inuubos muna ang USD habang iniipon ang XPI/BTC."
     },
     "presets": {
       "emergingCrisis": "Krisis sa Umuusbong na Merkado",

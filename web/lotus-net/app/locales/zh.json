@@ -2459,7 +2459,9 @@
       "externalOnboardingLabel": "外部网络增长",
       "externalOnboardingHint": "全球新参与者加入 XPI 的速度，在弹性 PoW 供应下推动内生购买力变化。",
       "agentCountLabel": "模拟家庭与商户数量",
-      "agentCountHint": "将城镇规模从 50 调整至 1,000（90% 家庭，10% 商户）。"
+      "agentCountHint": "将城镇规模从 50 调整至 1,000（90% 家庭，10% 商户）。",
+      "legalTenderLabel": "法币强制与税务摩擦（格雷欣法则）",
+      "legalTenderHint": "强力法币管制迫使商户接受 USD 并触发格雷欣法则：人们优先花掉 USD，把 XPI/BTC 留作储蓄。"
     },
     "presets": {
       "emergingCrisis": "新兴市场危机",

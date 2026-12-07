@@ -134,4 +134,23 @@ describe('currencyCompetitionAbm', () => {
       assert.ok(Number.isFinite(sim.latest.bilateralXpiSettlementPct));
     }
   });
+
+  it('exhibits Gresham Law under high legalTenderEnforcement (lowers bilateral XPI checkout while preserving savings)', () => {
+    const floating = runCurrencyCompSim(
+      { ...CURRENCY_COMP_PRESETS.grassroots_wave.params, legalTenderEnforcement: 0 },
+      120,
+    );
+    const enforced = runCurrencyCompSim(
+      { ...CURRENCY_COMP_PRESETS.grassroots_wave.params, legalTenderEnforcement: 95 },
+      120,
+    );
+    assert.ok(
+      enforced.latest.bilateralXpiSettlementPct < floating.latest.bilateralXpiSettlementPct,
+      `expected enforced legal tender bilateral XPI (${enforced.latest.bilateralXpiSettlementPct}%) < floating (${floating.latest.bilateralXpiSettlementPct}%)`,
+    );
+    assert.ok(
+      enforced.latest.xpiSavingsSharePct > 15,
+      `expected agents to still hold diversified XPI savings under Gresham Law, got ${enforced.latest.xpiSavingsSharePct}%`,
+    );
+  });
 });

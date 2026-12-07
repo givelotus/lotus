@@ -2459,7 +2459,9 @@
       "externalOnboardingLabel": "Externes Netzwerkwachstum",
       "externalOnboardingHint": "Tempo neuer globaler Teilnehmer bei XPI, das die endogene Kaufkraft gegenüber elastischer PoW-Ausgabe antreibt.",
       "agentCountLabel": "Simulierte Haushalte & Läden",
-      "agentCountHint": "Skaliere die Stadt von 50 bis 1.000 Bürger und Läden (90% Haushalte, 10% Geschäfte)."
+      "agentCountHint": "Skaliere die Stadt von 50 bis 1.000 Bürger und Läden (90% Haushalte, 10% Geschäfte).",
+      "legalTenderLabel": "Gesetzliches Zahlungsmittel & Steuerreibung (Gresham)",
+      "legalTenderHint": "Starke Durchsetzung zwingt Läden zur USD-Annahme und löst Greshams Gesetz aus: USD wird ausgegeben, XPI/BTC gespart."
     },
     "presets": {
       "emergingCrisis": "Schwellenländer-Krise",

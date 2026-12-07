@@ -815,6 +815,19 @@ const neighborCards = computed<NeighborCardView[]>(() => {
           :hint="t('currencyComp.controls.externalOnboardingHint')"
           @update:model-value="updateParam('externalOnboarding', $event)"
         />
+
+        <AbmSlider
+          id="cc-legal-tender"
+          :model-value="params.legalTenderEnforcement ?? 35"
+          :min="0"
+          :max="100"
+          :step="5"
+          :label="t('currencyComp.controls.legalTenderLabel')"
+          :display-value="String(params.legalTenderEnforcement ?? 35)"
+          unit="%"
+          :hint="t('currencyComp.controls.legalTenderHint')"
+          @update:model-value="updateParam('legalTenderEnforcement', $event)"
+        />
       </template>
 
       <template #views>
@@ -1380,6 +1393,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
   gap: var(--lotus-space-4, 1rem);
+  margin-top: 0.75rem;
 }
 
 .cc-pillar-card {
@@ -1406,13 +1420,15 @@ const neighborCards = computed<NeighborCardView[]>(() => {
 }
 
 .cc-limits-box {
+  margin-top: 1.5rem;
+  margin-bottom: 1.5rem;
   padding: var(--lotus-space-4, 1rem);
   border-radius: var(--lotus-radius-md, 0.625rem);
   border: 1px solid var(--lotus-warning-border, #f59e0b);
   background-color: var(--lotus-warning-bg, #fef3c7);
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.4rem;
 }
 
 .cc-limits-box h3 {
@@ -1433,7 +1449,8 @@ const neighborCards = computed<NeighborCardView[]>(() => {
   display: flex;
   flex-direction: column;
   gap: var(--lotus-space-3, 0.75rem);
-  padding-top: var(--lotus-space-4, 1rem);
+  margin-top: 1.75rem;
+  padding-top: var(--lotus-space-5, 1.25rem);
   border-top: 1px solid var(--lotus-border, #ddd5e0);
 }
 

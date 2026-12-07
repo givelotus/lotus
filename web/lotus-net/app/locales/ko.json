@@ -2459,7 +2459,9 @@
       "externalOnboardingLabel": "외부 네트워크 성장",
       "externalOnboardingHint": "새로운 글로벌 참여자가 XPI에 합류하는 속도로, 탄력적 PoW 공급 속에서 내생적 구매력을 이끕니다.",
       "agentCountLabel": "시뮬레이션 가구 및 상점 수",
-      "agentCountHint": "마을 규모를 50~1,000으로 조절합니다(90% 가구, 10% 상점)."
+      "agentCountHint": "마을 규모를 50~1,000으로 조절합니다(90% 가구, 10% 상점).",
+      "legalTenderLabel": "법정화폐 강제 및 세금 마찰 (그레셤의 법칙)",
+      "legalTenderHint": "강한 법화 강제는 상점의 USD 수락을 강제하고 그레셤의 법칙(USD 먼저 소비, XPI/BTC 저축)을 유발합니다."
     },
     "presets": {
       "emergingCrisis": "신흥국 통화 위기",
