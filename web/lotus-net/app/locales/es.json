@@ -524,13 +524,13 @@
   "raptureInfographic": {
     "eyebrow": "Lotus · el diseño monetario en imágenes",
     "title": "Cómo funciona el despegue económico",
-    "sub": "Un círculo de personas que se pagan entre sí en Lotus crece despacio y, luego, de golpe.",
+    "sub": "Dinero sólido y sin permisos que cualquiera puede ganar antes de que el mundo despierte: creciendo despacio, y luego de golpe.",
     "open": "Ver en pantalla completa",
     "highlight": {
-      "free": "Lotus todavía es prácticamente gratis.",
-      "act": "Consigue algunos pronto. Trae a todos los que puedas.",
-      "body": "Con los datos que tenemos, quienes llegan antes del punto de inflexión reciben la mayor parte de la oferta, y cada persona que sumas acerca ese punto.",
-      "disclaimer": "Son simulaciones. Esto no constituye asesoramiento financiero."
+      "free": "Lotus sigue siendo prácticamente gratis: sin banco, sin permiso, sin capital inicial.",
+      "act": "Mina temprano. Paga a tus vecinos. Trae a todos los que conozcas.",
+      "body": "Sin preminado, sin fondos de capital riesgo, sin intermediarios: cualquier persona en cualquier lugar con un teléfono o portátil puede minar temprano con cómputo sobrante, con un riesgo limitado a un poco de electricidad y un enorme potencial asimétrico cuando la adopción global alcance el punto de inflexión. Las familias, barrios y naciones que adoptan primero el dinero sólido se quedan con el suministro inicial, construyendo un poder adquisitivo real que ningún banco central puede diluir imprimiendo.",
+      "disclaimer": "Estas son simulaciones, no asesoramiento financiero ni garantía de rendimientos."
     },
     "units": {
       "cents": "{n}¢",
@@ -545,7 +545,7 @@
       "after": "donde se estabiliza el valor real (≈ {usd} en USD de 2026; el USD nominal sube con la inflación)."
     },
     "adoption": {
-      "title": "Despacio y, luego, de golpe",
+      "title": "Adopción: despacio, y luego de golpe",
       "early": "Temprano (inflexión en {year})",
       "typical": "Típico (inflexión en {year})",
       "late": "Tardío (inflexión en {year})",
@@ -553,7 +553,7 @@
       "alt": "Gráfico de líneas de las personas que usan Lotus en tres escenarios simulados. Cada línea permanece cerca de cero durante años y luego sube en pocos años hasta unos {users} de personas. El punto de inflexión cae en {early}, {typical} o {late}."
     },
     "price": {
-      "title": "Valor real de un XPI en el camino",
+      "title": "Valor de un XPI cuando despega la adopción",
       "early": "Temprano",
       "typical": "Típico",
       "late": "Tardío",

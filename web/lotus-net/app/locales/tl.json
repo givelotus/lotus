@@ -524,13 +524,13 @@
   "raptureInfographic": {
     "eyebrow": "Lotus · ang disenyo ng pananalapi sa mga larawan",
     "title": "Paano nangyayari ang arangkada ng ekonomiya",
-    "sub": "Ang bilog ng mga taong nagbabayaran gamit ang Lotus ay dahan-dahang lumalaki, tapos biglaan.",
+    "sub": "Matatag at walang-pahintulot na salapi na maaaring kitain ng kahit sino bago pa magising ang mundo—dahan-dahang lumalago, saka sabay-sabay na sumasabog.",
     "open": "Tingnan nang full screen",
     "highlight": {
-      "free": "Halos libre pa rin ang Lotus.",
-      "act": "Kumuha nang maaga. Isama ang lahat ng kaya mo.",
-      "body": "Batay sa datos na mayroon kami, ang mga dumarating bago ang tipping point ang tumatanggap ng karamihan ng supply, at bawat taong naisasali mo ay naglalapit sa puntong iyon.",
-      "disclaimer": "Mga simulation ang mga ito. Hindi ito payong pampinansyal."
+      "free": "Halos libre pa rin ang Lotus—walang bangko, walang pahintulot, walang kapital na kailangan.",
+      "act": "Mag-mine nang maaga. Magbayaran sa kapitbahayan. Isama ang lahat ng kakilala mo.",
+      "body": "Walang pre-mine, walang VC, walang tagapagbantay: kahit sino saanman na may telepono o laptop ay makakapag-mine nang maaga gamit ang sobrang compute—limitado lang ang panganib sa kaunting kuryente, pero may napakalaking asymmetric na potensyal kapag umabot sa tipping point ang pandaigdigang paggamit. Ang mga pamilya, komunidad, at bansang unang gumamit ng matatag na salapi ang makakakuha ng paunang supply—bumubuo ng tunay na kapangyarihang bumili na hindi kayang pahinain ng alinmang bangko sentral.",
+      "disclaimer": "Mga simulasyon ito, hindi payong pinansyal o garantiya ng kita."
     },
     "units": {
       "cents": "{n}¢",
@@ -545,7 +545,7 @@
       "after": "kung saan pumapanatag ang tunay na halaga (≈ {usd} sa 2026 USD; tumataas ang nominal na USD habang may implasyon)."
     },
     "adoption": {
-      "title": "Dahan-dahan, tapos biglaan",
+      "title": "Paggamit: dahan-dahan, saka sabay-sabay",
       "early": "Maaga (tipping point: {year})",
       "typical": "Karaniwan (tipping point: {year})",
       "late": "Huli (tipping point: {year})",
@@ -553,7 +553,7 @@
       "alt": "Line chart ng mga taong gumagamit ng Lotus sa tatlong simulated na senaryo. Bawat linya ay nananatiling malapit sa zero nang ilang taon, tapos umaakyat sa loob ng ilang taon hanggang humigit-kumulang {users} katao. Ang tipping point ay tumatama sa {early}, {typical} o {late}."
     },
     "price": {
-      "title": "Tunay na halaga ng isang XPI sa paglipas ng panahon",
+      "title": "Halaga ng isang XPI habang lumilipad ang paggamit",
       "early": "Maaga",
       "typical": "Karaniwan",
       "late": "Huli",

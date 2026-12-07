@@ -524,13 +524,13 @@
   "raptureInfographic": {
     "eyebrow": "Lotus · la conception monétaire en images",
     "title": "Comment fonctionne le décollage économique",
-    "sub": "Un cercle de personnes qui se paient en Lotus grandit lentement, puis d’un seul coup.",
+    "sub": "Une monnaie saine et sans permission que chacun peut gagner avant que le monde ne s’en aperçoive — lentement d’abord, puis d’un seul coup.",
     "open": "Afficher en plein écran",
     "highlight": {
-      "free": "Lotus est encore pratiquement gratuit.",
-      "act": "Procurez-vous-en tôt. Amenez tous ceux que vous pouvez.",
-      "body": "D’après les données dont nous disposons, ceux qui arrivent avant le point de bascule reçoivent l’essentiel de l’offre, et chaque personne que vous amenez rapproche ce point.",
-      "disclaimer": "Ce sont des simulations. Ceci ne constitue pas un conseil financier."
+      "free": "Lotus est encore presque gratuit — sans banque, sans permission, sans capital.",
+      "act": "Minez tôt. Payez vos voisins. Faites venir tout votre entourage.",
+      "body": "Sans pré-minage, sans fonds de capital-risque, sans intermédiaires : n’importe qui, n’importe où, avec un téléphone ou un ordinateur portable peut miner tôt grâce à sa puissance de calcul inutilisée — un risque limité à un peu d’électricité, pour un potentiel asymétrique massif lorsque l’adoption mondiale franchira le point de bascule. Les familles, les quartiers et les nations qui adoptent la monnaie saine en premier conservent l’offre initiale — bâtissant un vrai pouvoir d’achat qu’aucune banque centrale ne peut diluer.",
+      "disclaimer": "Il s’agit de simulations, et non de conseils financiers ni d’une garantie de rendement."
     },
     "units": {
       "cents": "{n} ¢",
@@ -545,7 +545,7 @@
       "after": "où la valeur réelle se stabilise (≈ {usd} en USD 2026 ; le USD nominal monte avec l’inflation)."
     },
     "adoption": {
-      "title": "Lentement, puis d’un seul coup",
+      "title": "Adoption : lentement, puis d’un seul coup",
       "early": "Précoce (bascule en {year})",
       "typical": "Typique (bascule en {year})",
       "late": "Tardif (bascule en {year})",
@@ -553,7 +553,7 @@
       "alt": "Graphique en courbes du nombre de personnes utilisant Lotus dans trois scénarios simulés. Chaque courbe reste proche de zéro pendant des années, puis grimpe en quelques années jusqu’à environ {users} de personnes. Le point de bascule tombe en {early}, {typical} ou {late}."
     },
     "price": {
-      "title": "Valeur réelle d’un XPI au fil du temps",
+      "title": "Valeur d’un XPI quand l’adoption décolle",
       "early": "Précoce",
       "typical": "Typique",
       "late": "Tardif",
