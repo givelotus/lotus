@@ -221,8 +221,8 @@ function shopStatusText(status: ShopStatus): string {
 
 function lotusShopStatusText(status: ShopStatus): string {
   if (status === "open") return t("bitcoinEconomics.dual.lotusStatusOpen");
-  if (status === "usd_only") return t("bitcoinEconomics.grid.statusUsd");
-  return t("bitcoinEconomics.grid.statusHodl");
+  if (status === "usd_only") return t("bitcoinEconomics.dual.lotusStatusFallback");
+  return t("bitcoinEconomics.dual.lotusStatusHodl");
 }
 
 function shopBadgeVariant(status: ShopStatus) {
@@ -309,12 +309,12 @@ const lotusShopLegend = computed<AbmAgentLegendItem[]>(() => [
   },
   {
     color: SHOP_COLORS.usd_only,
-    label: t("bitcoinEconomics.grid.legendUsd"),
+    label: t("bitcoinEconomics.dual.lotusLegendFallback"),
     count: String(lotusShopCounts.value.usd),
   },
   {
     color: SHOP_COLORS.hodling,
-    label: t("bitcoinEconomics.grid.legendHodl"),
+    label: t("bitcoinEconomics.dual.lotusLegendHodl"),
     count: String(lotusShopCounts.value.hodl),
   },
 ]);
@@ -345,11 +345,19 @@ const samLiveBody = computed(() => {
   return t("bitcoinEconomics.grid.samCardBodyHodl", { loss });
 });
 
-const samLotusBody = computed(() =>
-  t("bitcoinEconomics.dual.samLotusBody", {
-    sales: samLotusShop.value.monthlySales.toFixed(0),
-  }),
-);
+const samLotusBody = computed(() => {
+  if (samLotusShop.value.status === "open") {
+    return t("bitcoinEconomics.dual.samLotusBody", {
+      sales: samLotusShop.value.monthlySales.toFixed(0),
+    });
+  }
+  if (samLotusShop.value.status === "usd_only") {
+    return t("bitcoinEconomics.dual.samLotusBodyFallback", {
+      sales: samLotusShop.value.monthlySales.toFixed(0),
+    });
+  }
+  return t("bitcoinEconomics.dual.samLotusBodyHodl");
+});
 
 const ledgerVerdict = computed(() => {
   const v = coffeeLedger.value.verdict;
@@ -388,16 +396,22 @@ const xLabels = computed(() =>
 
 const halvingMarkers = computed<AbmChartMarker[]>(() => {
   const markers: AbmChartMarker[] = [];
-  if (currentMonth.value >= 48) {
+  if (currentMonth.value >= 16) {
     markers.push({
-      index: 48,
+      index: 16,
       label: t("bitcoinEconomics.halving.markerHalving1"),
     });
   }
-  if (currentMonth.value >= 96) {
+  if (currentMonth.value >= 64) {
     markers.push({
-      index: 96,
+      index: 64,
       label: t("bitcoinEconomics.halving.markerHalving2"),
+    });
+  }
+  if (currentMonth.value >= 112) {
+    markers.push({
+      index: 112,
+      label: t("bitcoinEconomics.halving.markerHalving3"),
     });
   }
   return markers;
@@ -505,6 +519,18 @@ const custodialSecuritySeries = computed<AbmChartSeries[]>(() => {
   return items;
 });
 
+const shopGridColumns = computed(() => {
+  const n = snapshot.value.shops.length;
+  if (n <= 15) return 5;
+  if (n <= 24) return 6;
+  if (n <= 40) return 8;
+  if (n <= 64) return 8;
+  return 10;
+});
+
+const totalShopCount = computed(() => snapshot.value.shops.length);
+const totalConsumerCount = computed(() => snapshot.value.consumers.length);
+
 const consumerCounts = computed(() => {
   let spending = 0;
   let custodial = 0;
@@ -514,7 +540,37 @@ const consumerCounts = computed(() => {
     else if (c.status === "custodial") custodial += 1;
     else hoarding += 1;
   }
-  return { spending, custodial, hoarding };
+  const total = Math.max(1, snapshot.value.consumers.length);
+  return {
+    spending,
+    custodial,
+    hoarding,
+    total,
+    spendingPct: Math.round((spending / total) * 100),
+    custodialPct: Math.round((custodial / total) * 100),
+    hoardingPct: Math.round((hoarding / total) * 100),
+  };
+});
+
+const lotusConsumerCounts = computed(() => {
+  let spending = 0;
+  let custodial = 0;
+  let hoarding = 0;
+  for (const c of snapshot.value.lotusConsumers) {
+    if (c.status === "spending") spending += 1;
+    else if (c.status === "custodial") custodial += 1;
+    else hoarding += 1;
+  }
+  const total = Math.max(1, snapshot.value.lotusConsumers.length);
+  return {
+    spending,
+    custodial,
+    hoarding,
+    total,
+    spendingPct: Math.round((spending / total) * 100),
+    custodialPct: Math.round((custodial / total) * 100),
+    hoardingPct: Math.round((hoarding / total) * 100),
+  };
 });
 
 const references = computed(() => [
@@ -657,6 +713,22 @@ const references = computed(() => [
         :hint="t('bitcoinEconomics.controls.l2ScalingHint')"
         @update:model-value="updateParam('l2Scaling', $event)"
       />
+
+      <AbmSlider
+        :model-value="params.agentCount ?? 200"
+        :min="50"
+        :max="500"
+        :step="25"
+        :label="t('bitcoinEconomics.controls.agentCountLabel')"
+        :display-value="String(params.agentCount ?? 200)"
+        :hint="
+          t('bitcoinEconomics.controls.agentCountHint', {
+            consumers: String(totalConsumerCount),
+            shops: String(totalShopCount),
+          })
+        "
+        @update:model-value="updateParam('agentCount', $event)"
+      />
     </template>
 
     <template #views>
@@ -684,9 +756,9 @@ const references = computed(() => [
                   </h3>
                   <LotusBadge
                     :variant="
-                      shopCounts.open >= 30
+                      shopCounts.open / totalShopCount >= 0.75
                         ? 'success'
-                        : shopCounts.open >= 16
+                        : shopCounts.open / totalShopCount >= 0.4
                           ? 'warning'
                           : 'danger'
                     "
@@ -695,6 +767,7 @@ const references = computed(() => [
                     {{
                       t("bitcoinEconomics.dual.btcPanelCount", {
                         open: String(shopCounts.open),
+                        total: String(totalShopCount),
                       })
                     }}
                   </LotusBadge>
@@ -702,7 +775,7 @@ const references = computed(() => [
 
                 <AbmAgentGrid
                   :cells="shopCells"
-                  :columns="8"
+                  :columns="shopGridColumns"
                   :aria-label="t('bitcoinEconomics.grid.ariaLabel')"
                   :legend="shopLegend"
                   @select="selectedShopId = $event"
@@ -740,6 +813,22 @@ const references = computed(() => [
                     </div>
                   </template>
                 </AbmAgentGrid>
+
+                <div class="btc-consumer-strip">
+                  <div class="btc-consumer-strip__head">
+                    <span>{{ t("bitcoinEconomics.grid.consumersStripTitle", { count: String(totalConsumerCount) }) }}</span>
+                  </div>
+                  <div class="btc-consumer-strip__bar" role="img" :aria-label="t('bitcoinEconomics.grid.consumersStripTitle', { count: String(totalConsumerCount) })">
+                    <span class="btc-consumer-strip__seg btc-consumer-strip__seg--spend" :style="{ width: `${(consumerCounts.spending / consumerCounts.total) * 100}%` }" />
+                    <span class="btc-consumer-strip__seg btc-consumer-strip__seg--cust" :style="{ width: `${(consumerCounts.custodial / consumerCounts.total) * 100}%` }" />
+                    <span class="btc-consumer-strip__seg btc-consumer-strip__seg--hoard" :style="{ width: `${(consumerCounts.hoarding / consumerCounts.total) * 100}%` }" />
+                  </div>
+                  <div class="btc-consumer-strip__legend">
+                    <span><i class="btc-dot btc-dot--spend" />{{ t("bitcoinEconomics.grid.consumersSpending", { count: String(consumerCounts.spending) }) }}</span>
+                    <span><i class="btc-dot btc-dot--cust" />{{ t("bitcoinEconomics.grid.consumersCustodial", { count: String(consumerCounts.custodial) }) }}</span>
+                    <span><i class="btc-dot btc-dot--hoard" />{{ t("bitcoinEconomics.grid.consumersHoarding", { count: String(consumerCounts.hoarding) }) }}</span>
+                  </div>
+                </div>
               </section>
 
               <section class="btc-dual-panel btc-dual-panel--lotus">
@@ -747,10 +836,20 @@ const references = computed(() => [
                   <h3 class="btc-dual-panel__title">
                     {{ t("bitcoinEconomics.dual.lotusPanelTitle") }}
                   </h3>
-                  <LotusBadge variant="success" size="sm">
+                  <LotusBadge
+                    :variant="
+                      lotusShopCounts.open / totalShopCount >= 0.75
+                        ? 'success'
+                        : lotusShopCounts.open / totalShopCount >= 0.4
+                          ? 'warning'
+                          : 'danger'
+                    "
+                    size="sm"
+                  >
                     {{
                       t("bitcoinEconomics.dual.lotusPanelCount", {
                         open: String(lotusShopCounts.open),
+                        total: String(totalShopCount),
                       })
                     }}
                   </LotusBadge>
@@ -758,7 +857,7 @@ const references = computed(() => [
 
                 <AbmAgentGrid
                   :cells="lotusShopCells"
-                  :columns="8"
+                  :columns="shopGridColumns"
                   :aria-label="t('bitcoinEconomics.dual.lotusGridAriaLabel')"
                   :legend="lotusShopLegend"
                   @select="selectedShopId = $event"
@@ -800,13 +899,29 @@ const references = computed(() => [
                     </div>
                   </template>
                 </AbmAgentGrid>
+
+                <div class="btc-consumer-strip">
+                  <div class="btc-consumer-strip__head">
+                    <span>{{ t("bitcoinEconomics.grid.consumersStripTitle", { count: String(totalConsumerCount) }) }}</span>
+                  </div>
+                  <div class="btc-consumer-strip__bar" role="img" :aria-label="t('bitcoinEconomics.grid.consumersStripTitle', { count: String(totalConsumerCount) })">
+                    <span class="btc-consumer-strip__seg btc-consumer-strip__seg--spend" :style="{ width: `${(lotusConsumerCounts.spending / lotusConsumerCounts.total) * 100}%` }" />
+                    <span class="btc-consumer-strip__seg btc-consumer-strip__seg--cust" :style="{ width: `${(lotusConsumerCounts.custodial / lotusConsumerCounts.total) * 100}%` }" />
+                    <span class="btc-consumer-strip__seg btc-consumer-strip__seg--hoard" :style="{ width: `${(lotusConsumerCounts.hoarding / lotusConsumerCounts.total) * 100}%` }" />
+                  </div>
+                  <div class="btc-consumer-strip__legend">
+                    <span><i class="btc-dot btc-dot--spend" />{{ t("bitcoinEconomics.grid.consumersSpending", { count: String(lotusConsumerCounts.spending) }) }}</span>
+                    <span><i class="btc-dot btc-dot--cust" />{{ t("bitcoinEconomics.grid.consumersCustodial", { count: String(lotusConsumerCounts.custodial) }) }}</span>
+                    <span><i class="btc-dot btc-dot--hoard" />{{ t("bitcoinEconomics.grid.consumersHoarding", { count: String(lotusConsumerCounts.hoarding) }) }}</span>
+                  </div>
+                </div>
               </section>
             </div>
 
             <AbmAgentGrid
               v-else
               :cells="shopCells"
-              :columns="8"
+              :columns="shopGridColumns"
               :aria-label="t('bitcoinEconomics.grid.ariaLabel')"
               :legend="shopLegend"
               @select="selectedShopId = $event"
@@ -1033,9 +1148,13 @@ const references = computed(() => [
                   </h4>
                   <p class="btc-contrast__body">
                     {{
-                      t("bitcoinEconomics.ledger.contrastLotusBody", {
-                        shopsOpen: latest.lotus.shopsOpenPct.toFixed(0),
-                      })
+                      latest.lotus.shopsOpenPct >= 60
+                        ? t("bitcoinEconomics.ledger.contrastLotusBody", {
+                            shopsOpen: latest.lotus.shopsOpenPct.toFixed(0),
+                          })
+                        : t("bitcoinEconomics.ledger.contrastLotusBodyStressed", {
+                            shopsOpen: latest.lotus.shopsOpenPct.toFixed(0),
+                          })
                     }}
                   </p>
                 </LotusCard>
@@ -1107,7 +1226,7 @@ const references = computed(() => [
                   {{ t("bitcoinEconomics.commerce.statSpending") }}
                 </span>
                 <strong class="btc-stat-pill__val">
-                  {{ consumerCounts.spending }}%
+                  {{ consumerCounts.spendingPct }}%
                 </strong>
               </div>
               <div class="btc-stat-pill">
@@ -1115,7 +1234,7 @@ const references = computed(() => [
                   {{ t("bitcoinEconomics.commerce.statCustodial") }}
                 </span>
                 <strong class="btc-stat-pill__val">
-                  {{ consumerCounts.custodial }}%
+                  {{ consumerCounts.custodialPct }}%
                 </strong>
               </div>
               <div class="btc-stat-pill">
@@ -1123,7 +1242,7 @@ const references = computed(() => [
                   {{ t("bitcoinEconomics.commerce.statHoarding") }}
                 </span>
                 <strong class="btc-stat-pill__val">
-                  {{ consumerCounts.hoarding }}%
+                  {{ consumerCounts.hoardingPct }}%
                 </strong>
               </div>
             </div>
@@ -1404,6 +1523,81 @@ const references = computed(() => [
   font-size: var(--lotus-text-sm, 0.875rem);
   font-weight: var(--lotus-weight-bold, 700);
   color: var(--lotus-ink, #221c25);
+}
+
+.btc-consumer-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: var(--lotus-space-3, 0.75rem);
+  padding-top: var(--lotus-space-3, 0.75rem);
+  border-top: 1px solid var(--lotus-border, #ddd5e0);
+}
+
+.btc-consumer-strip__head {
+  font-size: var(--lotus-text-xs, 0.75rem);
+  font-weight: var(--lotus-weight-semibold, 600);
+  color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.btc-consumer-strip__bar {
+  display: flex;
+  height: 0.55rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background-color: var(--lotus-surface-subtle, #f6f3f8);
+}
+
+.btc-consumer-strip__seg {
+  height: 100%;
+  transition: width 0.18s ease;
+}
+
+.btc-consumer-strip__seg--spend {
+  background-color: #15803d;
+}
+
+.btc-consumer-strip__seg--cust {
+  background-color: #d97706;
+}
+
+.btc-consumer-strip__seg--hoard {
+  background-color: #b91c1c;
+}
+
+.btc-consumer-strip__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.72rem;
+  color: var(--lotus-ink-muted, #62586a);
+  font-variant-numeric: tabular-nums;
+}
+
+.btc-consumer-strip__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.btc-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.btc-dot--spend {
+  background-color: #15803d;
+}
+
+.btc-dot--cust {
+  background-color: #d97706;
+}
+
+.btc-dot--hoard {
+  background-color: #b91c1c;
 }
 
 .btc-shop-detail {

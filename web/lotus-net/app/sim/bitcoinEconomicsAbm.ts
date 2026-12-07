@@ -1,3 +1,12 @@
+import { mulberry32 } from './prng.ts';
+import {
+  LOTUS_CONSENSUS,
+  createLotusMonetaryState,
+  stepLotusMonetaryMonth,
+  type LotusMonetaryState,
+  type PriorDoc,
+} from './lotusMonetary.ts';
+
 export type BitcoinDeflationMode = 'monetary' | 'productivity';
 
 export type BitcoinPresetId =
@@ -12,6 +21,7 @@ export interface BitcoinEconParams {
   merchantMarginPct: number;
   l2Scaling: number;
   deflationMode: BitcoinDeflationMode;
+  agentCount?: number;
   seed: number;
 }
 
@@ -82,6 +92,7 @@ export interface BitcoinEconSnapshot {
   shops: ShopAgent[];
   lotusShops: ShopAgent[];
   consumers: ConsumerAgent[];
+  lotusConsumers: ConsumerAgent[];
 }
 
 export const DEFAULT_BITCOIN_ECON_PARAMS: BitcoinEconParams = {
@@ -90,6 +101,7 @@ export const DEFAULT_BITCOIN_ECON_PARAMS: BitcoinEconParams = {
   merchantMarginPct: 21,
   l2Scaling: 40,
   deflationMode: 'monetary',
+  agentCount: 200,
   seed: 2026,
 };
 
@@ -133,7 +145,7 @@ export const BITCOIN_ECON_PRESETS: Record<BitcoinPresetId, BitcoinEconPreset> = 
     id: 'productivity_control',
     label: 'Productivity Deflation Control',
     description:
-      'Control mode: goods like TVs and tech get cheaper through real efficiency gains while elastic money preserves healthy merchant margins.',
+      'Control mode: goods like TVs and tech get cheaper through real efficiency gains while adaptive money preserves healthy merchant margins.',
     params: {
       demandGrowth: 28,
       speculativeWave: 65,
@@ -145,11 +157,104 @@ export const BITCOIN_ECON_PRESETS: Record<BitcoinPresetId, BitcoinEconPreset> = 
   },
 };
 
-const CONSUMER_COUNT = 100;
-const SHOP_COUNT = 40;
-const MINER_COUNT = 24;
+const DEFAULT_AGENT_COUNT = 200;
+const MIN_AGENT_COUNT = 50;
+const MAX_AGENT_COUNT = 500;
 const INITIAL_BLOCK_SUBSIDY = 3.125;
+const BTC_INITIAL_SUPPLY = 19_560_000; // Dec 2026 circulating supply (~0.84%/yr initial issuance)
+const BTC_BLOCKS_PER_MONTH = 4_383; // 52,596 blocks/yr / 12
+const FIRST_HALVING_MONTH = 16; // April 2028 relative to Dec 2026 start (then months 64, 112)
 const HALVING_INTERVAL_MONTHS = 48;
+const LOTUS_INITIAL_CHAIN_MONTHS = 36; // 3-year adoption-phase chain age (bootstrap + moving-reference tail)
+const LOTUS_WORK_EMA_ALPHA = 0.18;
+const DEMAND_GROWTH_SCALE = 0.45;
+const CHANNEL_LIFECYCLE_FEE_MULT = 2.5;
+const SELF_CUSTODY_BALANCE_THRESHOLD = 0.05;
+const HOARD_HURDLE_BASE_PCT = 15;
+const SHOP_VOLATILITY_BASE_PCT = 24;
+const SHOP_FEE_TOLERANCE_USD = 14;
+const HODL_RUNWAY_MIN_MONTHS = 24;
+
+export const BITCOIN_ECON_PRIORS: readonly PriorDoc[] = [
+  {
+    name: 'INITIAL_BLOCK_SUBSIDY',
+    value: '3.125 BTC',
+    source: 'consensus',
+    note: 'Bitcoin post-4th-halving block subsidy (April 2024 epoch).',
+  },
+  {
+    name: 'FIRST_HALVING_MONTH',
+    value: 'Month 16 (Apr 2028)',
+    source: 'consensus',
+    note: 'First post-Dec-2026 Bitcoin halving (months 16, 64, 112); subsequent halvings every 48 months.',
+  },
+  {
+    name: 'HALVING_INTERVAL_MONTHS',
+    value: '48 months',
+    source: 'consensus',
+    note: 'Bitcoin 210,000-block subsidy halving interval (~4 years).',
+  },
+  {
+    name: 'LOTUS_CONSENSUS',
+    value: 'R_0=42T, k_boot=22, T_g=2.4M, k_ref=19, T_index=7,000',
+    source: 'consensus',
+    note: 'Accepted Lotus consensus schedule via lotusMonetary.ts (bootstrap + moving-reference tail + 50% fee burn).',
+  },
+  {
+    name: 'CONSUMER_BALANCE_DISTRIBUTION',
+    value: '70% < $500, 22% $500-$3k, 8% $3k-$21k',
+    source: 'literature',
+    note: 'Skewed retail balance distribution consistent with Lightning Network custodial studies (Lin et al. 2020).',
+  },
+  {
+    name: 'SECURITY_INSTABILITY_WEIGHTS',
+    value: 'feeShare*52, subsidyCompression*14, stressedHash*24, vol*12',
+    source: 'literature',
+    note: 'Fee-cliff miner instability risk model grounded in Carlsten et al. (2016).',
+  },
+  {
+    name: 'LOTUS_INITIAL_CHAIN_MONTHS',
+    value: '36 months (3 years)',
+    source: 'judgement',
+    note: 'Early-to-mid adoption Lotus chain age at t=0 so bootstrap + tail issuance tracks 10-year adoption without genesis division artifacts.',
+  },
+  {
+    name: 'HODL_RUNWAY_MIN_MONTHS',
+    value: '24 months living-expense runway',
+    source: 'judgement',
+    note: 'Minimum liquid reserve runway required for a business owner to close operations and park capital in HODL; working owners below this stay open in USD-only.',
+  },
+  {
+    name: 'CHANNEL_LIFECYCLE_FEE_MULT',
+    value: '2.5x L1 fee > 5% balance',
+    source: 'judgement',
+    note: 'Effective L1 open/rebalance/close lifecycle cost threshold that pushes small retail users to custodial L2.',
+  },
+  {
+    name: 'HOARD_HURDLE_BASE_PCT',
+    value: '15% * hoardSensitivity',
+    source: 'judgement',
+    note: 'Consumer annual monetary hurdle rate above which hoarding displaces everyday spending.',
+  },
+  {
+    name: 'SHOP_VOLATILITY_BASE_PCT',
+    value: '24% * riskTolerance',
+    source: 'judgement',
+    note: 'Annualized price volatility threshold above which merchants fall back to USD-denominated pricing.',
+  },
+  {
+    name: 'LOTUS_WORK_EMA_ALPHA',
+    value: '0.18 / month',
+    source: 'judgement',
+    note: 'Monthly hashpower adjustment speed toward miner revenue parity (reflecting ASIC/rig deployment lag).',
+  },
+  {
+    name: 'DEMAND_GROWTH_SCALE',
+    value: '0.45 * demandGrowth',
+    source: 'judgement',
+    note: 'Maps slider demand-growth percentage into secular annual real money-demand growth for both chains.',
+  },
+];
 
 const SHOP_NAMES: readonly string[] = [
   "Sam's Coffee Shop",
@@ -199,6 +304,7 @@ interface InternalShop {
   name: string;
   marginPct: number;
   riskTolerance: number;
+  capitalReserveMonths: number;
   status: ShopStatus;
   monthlySales: number;
 }
@@ -215,16 +321,6 @@ interface InternalMiner {
   id: number;
   hashShare: number;
   costFactor: number;
-}
-
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -252,24 +348,62 @@ function normalizeParams(input?: Partial<BitcoinEconParams>): BitcoinEconParams 
     merchantMarginPct: clamp(merged.merchantMarginPct, 5, 40),
     l2Scaling: clamp(merged.l2Scaling, 0, 100),
     deflationMode: merged.deflationMode === 'productivity' ? 'productivity' : 'monetary',
+    agentCount: Math.round(
+      clamp(
+        Number.isFinite(merged.agentCount) ? merged.agentCount! : DEFAULT_AGENT_COUNT,
+        MIN_AGENT_COUNT,
+        MAX_AGENT_COUNT,
+      ),
+    ),
     seed: Math.trunc(Number.isFinite(merged.seed) ? merged.seed : DEFAULT_BITCOIN_ECON_PARAMS.seed),
   };
 }
 
-function createShops(params: BitcoinEconParams, rng: () => number): InternalShop[] {
+function resolveAgentCounts(agentCount: number): {
+  consumerCount: number;
+  shopCount: number;
+  minerCount: number;
+} {
+  const shopCount = Math.max(10, Math.round(agentCount * 0.2));
+  const minerCount = Math.max(5, Math.round(agentCount * 0.1));
+  const consumerCount = Math.max(20, agentCount - shopCount - minerCount);
+  return { consumerCount, shopCount, minerCount };
+}
+
+function createShops(
+  params: BitcoinEconParams,
+  shopCount: number,
+  rng: () => number,
+): InternalShop[] {
   const shops: InternalShop[] = [];
-  for (let i = 0; i < SHOP_COUNT; i++) {
+  for (let i = 0; i < shopCount; i++) {
     const name = SHOP_NAMES[i] ?? `Local Merchant #${i + 1}`;
     const marginPct =
       i === 0
         ? params.merchantMarginPct
         : round2(clamp(params.merchantMarginPct + (rng() - 0.5) * 14, 5, 42));
     const riskTolerance = i === 0 ? 1.0 : 0.72 + rng() * 0.56;
+    // Skewed owner living-expense runway: most small-business owners need monthly income (2-12 mo runway);
+    // only well-capitalized owners (>= 24 mo effective runway) can close and live off parked capital.
+    let capitalReserveMonths: number;
+    if (i === 0) {
+      capitalReserveMonths = 18;
+    } else {
+      const u = rng();
+      if (u < 0.65) {
+        capitalReserveMonths = 2 + rng() * 10;
+      } else if (u < 0.9) {
+        capitalReserveMonths = 12 + rng() * 12;
+      } else {
+        capitalReserveMonths = 24 + rng() * 36;
+      }
+    }
     shops.push({
       id: i,
       name,
       marginPct,
       riskTolerance,
+      capitalReserveMonths,
       status: 'open',
       monthlySales: 100,
     });
@@ -277,9 +411,9 @@ function createShops(params: BitcoinEconParams, rng: () => number): InternalShop
   return shops;
 }
 
-function createConsumers(rng: () => number): InternalConsumer[] {
+function createConsumers(consumerCount: number, rng: () => number): InternalConsumer[] {
   const consumers: InternalConsumer[] = [];
-  for (let i = 0; i < CONSUMER_COUNT; i++) {
+  for (let i = 0; i < consumerCount; i++) {
     // Skewed retail balance distribution: ~70% of users hold under $500, matching LN custodial studies (Lin et al. 2020).
     const u = rng();
     let balanceUsd: number;
@@ -301,17 +435,17 @@ function createConsumers(rng: () => number): InternalConsumer[] {
   return consumers;
 }
 
-function createMiners(rng: () => number): InternalMiner[] {
+function createMiners(minerCount: number, rng: () => number): InternalMiner[] {
   const rawWeights: number[] = [];
   let sumWeights = 0;
-  for (let i = 0; i < MINER_COUNT; i++) {
+  for (let i = 0; i < minerCount; i++) {
     // Power-law pool/miner distribution
     const w = 1 / Math.pow(i + 1.5, 0.85) + rng() * 0.12;
     rawWeights.push(w);
     sumWeights += w;
   }
   const miners: InternalMiner[] = [];
-  for (let i = 0; i < MINER_COUNT; i++) {
+  for (let i = 0; i < minerCount; i++) {
     miners.push({
       id: i,
       hashShare: rawWeights[i]! / sumWeights,
@@ -319,6 +453,206 @@ function createMiners(rng: () => number): InternalMiner[] {
     });
   }
   return miners;
+}
+
+function stepConsumers(
+  consumers: InternalConsumer[],
+  isMonetary: boolean,
+  l2Ratio: number,
+  l1FeeUsd: number,
+  hurdleRatePct: number,
+): { spendingCount: number; custodialCount: number; hoardingCount: number } {
+  let spendingCount = 0;
+  let custodialCount = 0;
+  let hoardingCount = 0;
+
+  for (let i = 0; i < consumers.length; i++) {
+    const c = consumers[i]!;
+    const wantsL2 = c.l2Preference < l2Ratio;
+    const channelLifecycleCost = CHANNEL_LIFECYCLE_FEE_MULT * l1FeeUsd;
+    const pricedOutOfSelfCustody =
+      channelLifecycleCost > SELF_CUSTODY_BALANCE_THRESHOLD * c.balanceUsd;
+
+    if (wantsL2 && pricedOutOfSelfCustody) {
+      c.status = 'custodial';
+      custodialCount++;
+    } else if (
+      isMonetary &&
+      (hurdleRatePct > HOARD_HURDLE_BASE_PCT * c.hoardSensitivity ||
+        l1FeeUsd > 0.045 * c.balanceUsd)
+    ) {
+      c.status = 'hoarding';
+      hoardingCount++;
+    } else {
+      c.status = 'spending';
+      spendingCount++;
+    }
+  }
+
+  return { spendingCount, custodialCount, hoardingCount };
+}
+
+function stepShops(
+  shops: InternalShop[],
+  isMonetary: boolean,
+  spendingRatio: number,
+  hurdleRatePct: number,
+  volatilityPct: number,
+  l1FeeUsd: number,
+  priceIndex: number,
+  productivityFactor: number,
+): {
+  openShops: number;
+  usdOnlyShops: number;
+  hodlShops: number;
+  totalMonthlySales: number;
+} {
+  let openShops = 0;
+  let usdOnlyShops = 0;
+  let hodlShops = 0;
+  let totalMonthlySales = 0;
+
+  // Native-asset appreciation expands real living-expense runway for owners holding working-capital reserves.
+  const reserveWealthFactor = Math.pow(Math.max(0.2, priceIndex / 100), 0.35);
+
+  for (let i = 0; i < shops.length; i++) {
+    const shop = shops[i]!;
+    if (isMonetary) {
+      const expectedRevenue = 1 + shop.marginPct / 100;
+      const demandFriction = clamp(0.84 + 0.18 * spendingRatio, 0.78, 1.02);
+      // Symmetric monetary-drift cost:
+      // - When hurdleRatePct > 0 (rapid appreciation), sitting in cash beats operating a shop (hoarding trap).
+      // - When hurdleRatePct < 0 (rapid depreciation / debasement), working-capital purchasing power erodes
+      //   symmetrically during the inventory cycle, compressing real operating margin.
+      const effectiveRevenue =
+        (expectedRevenue / (1 + Math.abs(hurdleRatePct) / 100)) * demandFriction;
+      const effectiveRunwayMonths = shop.capitalReserveMonths * reserveWealthFactor;
+
+      // - Green ('open'): Self-custodial base-layer commerce.
+      // - Amber ('usd_only' key retained for API compat): Fallback / margin-compressed / hedged mode —
+      //   working owners stay open under fee friction, volatility, or depreciation erosion.
+      // - Red ('hodling'): Capital parked in HODL — only when the asset is appreciating (hurdleRatePct > 0)
+      //   and the owner has >= 24 months living-expense runway to shut down marginal operations.
+      if (effectiveRevenue < 1.0) {
+        if (hurdleRatePct > 0 && effectiveRunwayMonths >= HODL_RUNWAY_MIN_MONTHS) {
+          shop.status = 'hodling';
+          shop.monthlySales = 0;
+          shop.capitalReserveMonths = Math.max(0, shop.capitalReserveMonths - 0.35);
+          hodlShops++;
+        } else {
+          shop.status = 'usd_only';
+          shop.monthlySales = round2(74 * (0.5 + 0.5 * spendingRatio));
+          usdOnlyShops++;
+        }
+      } else if (
+        volatilityPct > SHOP_VOLATILITY_BASE_PCT * shop.riskTolerance ||
+        l1FeeUsd > SHOP_FEE_TOLERANCE_USD * shop.riskTolerance ||
+        effectiveRevenue < 1.05
+      ) {
+        shop.status = 'usd_only';
+        shop.monthlySales = round2(74 * (0.5 + 0.5 * spendingRatio));
+        usdOnlyShops++;
+      } else {
+        shop.status = 'open';
+        shop.monthlySales = round2(100 * (0.55 + 0.45 * spendingRatio));
+        shop.capitalReserveMonths = Math.min(72, shop.capitalReserveMonths + 0.08);
+        openShops++;
+      }
+    } else {
+      // Productivity deflation control: goods get cheaper via efficiency, expanding real sales volume.
+      shop.status = 'open';
+      shop.monthlySales = round2(100 * productivityFactor * (0.85 + 0.2 * spendingRatio));
+      openShops++;
+    }
+    totalMonthlySales += shop.monthlySales;
+  }
+
+  return { openShops, usdOnlyShops, hodlShops, totalMonthlySales };
+}
+
+function stepMinersSecurity(
+  miners: InternalMiner[],
+  isMonetary: boolean,
+  rewardRatio: number,
+  costScale: number,
+  feeShareOfReward: number,
+  subsidyCompression: number,
+  volatilityPct: number,
+): number {
+  let stressedHashShare = 0;
+  for (let m = 0; m < miners.length; m++) {
+    const miner = miners[m]!;
+    const effectiveMargin = rewardRatio - miner.costFactor * costScale;
+    if (effectiveMargin < 0.15) {
+      stressedHashShare += miner.hashShare;
+    }
+  }
+
+  return isMonetary
+    ? clamp(
+        10 +
+          feeShareOfReward * 52 +
+          Math.log2(Math.max(1, subsidyCompression)) * 9.5 +
+          stressedHashShare * 24 +
+          (volatilityPct / 100) * 12,
+        0,
+        100,
+      )
+    : clamp(8 + stressedHashShare * 6 + (volatilityPct / 100) * 4, 0, 100);
+}
+
+function rollingAnnualizedVolatilityPct(returns: number[]): number {
+  const volWindow = returns.slice(-12);
+  if (volWindow.length < 2) {
+    return 0;
+  }
+  const mean = volWindow.reduce((acc, v) => acc + v, 0) / volWindow.length;
+  const variance =
+    volWindow.reduce((acc, v) => acc + (v - mean) * (v - mean), 0) / volWindow.length;
+  return Math.sqrt(variance) * Math.sqrt(12) * 100;
+}
+
+/**
+ * Shared exogenous speculative demand shock applied identically to both BTC and Lotus.
+ */
+function sharedSpeculativeShock(waveIntensity: number, cyclePhase: number, noise: number): number {
+  return waveIntensity * (0.04 * Math.sin(cyclePhase) + 0.065 * noise);
+}
+
+/**
+ * Shared rolling annualized volatility formula applied identically to both BTC and Lotus.
+ */
+function computeAnnualizedVolatilityPct(
+  returns: number[],
+  isMonetary: boolean,
+  waveIntensity: number,
+): number {
+  if (returns.length < 2) {
+    return isMonetary ? waveIntensity * 13 : 2.5;
+  }
+  return rollingAnnualizedVolatilityPct(returns);
+}
+
+/**
+ * Shared signed monetary hurdle rate formula applied identically to both BTC and Lotus:
+ *   hurdle = 0.45 * trailing12mAppreciation + 0.55 * (secularDemandGrowth - chainNetIssuancePct)
+ * Positive values represent an appreciation/hoarding hurdle; negative values represent
+ * depreciation/working-capital erosion.
+ */
+function computeHurdleRatePct(
+  isMonetary: boolean,
+  trailingAppreciationPct: number,
+  secularDemandGrowthPct: number,
+  chainNetIssuancePct: number,
+): number {
+  if (!isMonetary) {
+    return 1.2;
+  }
+  return clamp(
+    0.45 * trailingAppreciationPct + 0.55 * (secularDemandGrowthPct - chainNetIssuancePct),
+    -75,
+    75,
+  );
 }
 
 function computeCoffeeLedger(
@@ -331,7 +665,7 @@ function computeCoffeeLedger(
   const expectedRevenueBtc = round4(1 + params.merchantMarginPct / 100);
 
   if (params.deflationMode === 'productivity') {
-    // Productivity deflation: goods/inputs get cheaper while elastic money keeps margins intact.
+    // Productivity deflation: goods/inputs get cheaper via efficiency while unit-of-account stability preserves margins.
     const productivityBoost = 1 + 0.03 * Math.max(0.5, spendingRatio);
     const actualRevenueBtc = round4(expectedRevenueBtc * productivityBoost);
     const profitOrLossBtc = round4(actualRevenueBtc - beansCostBtc);
@@ -346,18 +680,18 @@ function computeCoffeeLedger(
   }
 
   // Monetary deflation (fixed 21M cap, PES <= 0):
-  // BTC appreciates during the business inventory cycle and customers hoard rather than spend.
-  const clampedAppreciation = Math.max(-15, appreciationDuringCyclePct);
+  // Rapid appreciation creates a hoarding hurdle; rapid depreciation erodes working capital symmetrically.
+  const clampedAppreciation = clamp(appreciationDuringCyclePct, -75, 75);
   const demandFriction = clamp(0.84 + 0.18 * spendingRatio, 0.78, 1.02);
   const actualRevenueBtc = round4(
-    (expectedRevenueBtc / (1 + Math.max(0, clampedAppreciation) / 100)) * demandFriction,
+    (expectedRevenueBtc / (1 + Math.abs(clampedAppreciation) / 100)) * demandFriction,
   );
   const profitOrLossBtc = round4(actualRevenueBtc - beansCostBtc);
 
   let verdict: CoffeeLedgerVerdict;
-  if (actualRevenueBtc < beansCostBtc) {
+  if (clampedAppreciation > 0 && actualRevenueBtc < beansCostBtc) {
     verdict = 'hodl_beats_work';
-  } else if (volatilityPct > 28 || profitOrLossBtc < 0.05) {
+  } else if (actualRevenueBtc < beansCostBtc || volatilityPct > 28 || profitOrLossBtc < 0.05) {
     verdict = 'usd_fallback';
   } else {
     verdict = 'profitable';
@@ -381,18 +715,50 @@ export function runBitcoinEconSim(
   const totalSteps = Math.max(0, Math.trunc(steps));
   const rng = mulberry32(params.seed);
 
-  const shops = createShops(params, rng);
-  const consumers = createConsumers(rng);
-  const miners = createMiners(rng);
+  // Instantiate identical agent populations for both BTC and Lotus parallel economies.
+  const { consumerCount, shopCount, minerCount } = resolveAgentCounts(
+    params.agentCount ?? DEFAULT_AGENT_COUNT,
+  );
+  const shops = createShops(params, shopCount, rng);
+  const consumers = createConsumers(consumerCount, rng);
+  const miners = createMiners(minerCount, rng);
+
+  const lotusShops: InternalShop[] = shops.map((s) => ({ ...s }));
+  const lotusConsumers: InternalConsumer[] = consumers.map((c) => ({ ...c }));
+  const lotusMiners: InternalMiner[] = miners.map((m) => ({ ...m }));
+
+  // Initialize real Lotus consensus monetary schedule (bootstrap + moving-reference tail + 50% fee burn).
+  let lotusMonetary: LotusMonetaryState = createLotusMonetaryState({
+    initialChainMonths: LOTUS_INITIAL_CHAIN_MONTHS,
+    initialWorkMultiple: 1.0,
+  });
+  const initialLotusSupplyXpi = lotusMonetary.supplyXpi;
+  const initialLotusSubsidyPerBlock =
+    lotusMonetary.bootstrapPerBlockXpi + lotusMonetary.tailPerBlockXpi;
+  let lotusWorkMultiple = 1.0;
+  let btcWorkMultiple = 1.0;
 
   const history: BitcoinEconTick[] = [];
   const priceSeries: number[] = [];
   const monthlyReturns: number[] = [];
+  const lotusPriceSeries: number[] = [];
+  const lotusMonthlyReturns: number[] = [];
 
+  let btcSupply = BTC_INITIAL_SUPPLY;
+  let btcDemandIndex = 100;
   let btcPriceIndex = 100;
+  let lotusDemandIndex = 100;
   let lotusPriceIndex = 100;
   let lotusCommerceIndex = 100;
   let prevHoardingRatio = 0.05;
+  let prevLotusHoardingRatio = 0.05;
+  let prevLotusSpendingRatio = 0.95;
+  let lastBtcAnnualizedNetIssuancePct =
+    ((INITIAL_BLOCK_SUBSIDY * BTC_BLOCKS_PER_MONTH * 12) / BTC_INITIAL_SUPPLY) * 100;
+  let lastLotusAnnualizedNetIssuancePct =
+    ((initialLotusSubsidyPerBlock * LOTUS_CONSENSUS.BLOCKS_PER_YEAR) / initialLotusSupplyXpi) * 100;
+  let lastLotusFeeBurnXpi = 0;
+  let lastLotusTxPerDay = 250_000;
   let lastAppreciationDuringCyclePct = 0;
   let lastVolatilityPct = 6;
   let lastSpendingRatio = 1;
@@ -400,92 +766,150 @@ export function runBitcoinEconSim(
   const isMonetary = params.deflationMode === 'monetary';
   const waveIntensity = params.speculativeWave / 100;
   const l2Ratio = params.l2Scaling / 100;
+  const secularDemandGrowthPct = params.demandGrowth * DEMAND_GROWTH_SCALE;
+  const baseMonthlyDemandGrowth = Math.pow(1 + secularDemandGrowthPct / 100, 1 / 12) - 1;
 
   for (let month = 0; month <= totalSteps; month++) {
-    const halvings = Math.floor(month / HALVING_INTERVAL_MONTHS);
+    // Bitcoin halvings aligned to Dec 2026 start: first halving at month 16 (Apr 2028), then 64, 112.
+    const halvings =
+      month < FIRST_HALVING_MONTH
+        ? 0
+        : 1 + Math.floor((month - FIRST_HALVING_MONTH) / HALVING_INTERVAL_MONTHS);
     const blockSubsidy = INITIAL_BLOCK_SUBSIDY / Math.pow(2, halvings);
-    const cycleMonth = month % HALVING_INTERVAL_MONTHS;
+    const cycleMonth =
+      (((month - FIRST_HALVING_MONTH) % HALVING_INTERVAL_MONTHS) + HALVING_INTERVAL_MONTHS) %
+      HALVING_INTERVAL_MONTHS;
     const cyclePhase = (cycleMonth / HALVING_INTERVAL_MONTHS) * 2 * Math.PI;
 
-    // Post-halving boom-bust impulse: peaks ~12-24 months after each halving cliff.
     const halvingShock = Math.sin(cyclePhase - 0.35);
-    const postHalvingBoost = cycleMonth >= 2 && cycleMonth <= 26 ? 0.55 : -0.25;
     const noise = (rng() - 0.5) * 2;
+    const specShock = sharedSpeculativeShock(waveIntensity, cyclePhase, noise);
 
     if (month > 0) {
+      // --- Bitcoin supply & emergent price (demand / fixed-cap supply) ---
+      const prevBtcSupply = btcSupply;
+      const prevBtcPrice = btcPriceIndex;
+      const btcIssuedThisMonth = blockSubsidy * BTC_BLOCKS_PER_MONTH;
+      btcSupply = Math.min(21_000_000, btcSupply + btcIssuedThisMonth);
+      lastBtcAnnualizedNetIssuancePct =
+        ((btcIssuedThisMonth * 12) / Math.max(1, prevBtcSupply)) * 100;
+
       if (isMonetary) {
-        // Secular demand growth scaled into a realistic 10-yr adoption curve + strong halving boom-bust waves
-        const baseMonthlyGrowth = Math.pow(1 + (params.demandGrowth * 0.45) / 100, 1 / 12) - 1;
-        // Negative/zero PES: hoarding reduces active float and amplifies price swings.
+        // Fixed 21M cap: hoarding shrinks active float and amplifies demand/speculative swings.
         const floatAmplifier = 1 + prevHoardingRatio * 0.35;
-        const specComponent =
-          waveIntensity * (0.095 * halvingShock + 0.028 * postHalvingBoost + 0.085 * noise);
-        const monthlyReturn = clamp(
-          baseMonthlyGrowth * floatAmplifier + specComponent,
+        const btcDemandReturn = clamp(
+          (baseMonthlyDemandGrowth + specShock) * floatAmplifier,
           -0.28,
           0.34,
         );
-        btcPriceIndex = Math.max(20, btcPriceIndex * (1 + monthlyReturn));
-        monthlyReturns.push(monthlyReturn);
+        btcDemandIndex = Math.max(10, btcDemandIndex * (1 + btcDemandReturn));
       } else {
-        // Productivity control: elastic monetary supply absorbs demand waves;
-        // real goods become cheaper via efficiency, while the unit of account stays steady around 100.
-        const gentleDrift =
-          ((100 - btcPriceIndex) / 100) * 0.18 +
-          0.004 * Math.sin(cyclePhase) +
-          0.006 * noise;
-        btcPriceIndex = clamp(btcPriceIndex * (1 + gentleDrift), 95, 105);
-        monthlyReturns.push(gentleDrift);
+        const btcSupplyRatioNow = btcSupply / BTC_INITIAL_SUPPLY;
+        const targetBtcDemand = 100 * btcSupplyRatioNow;
+        const gentlePull =
+          ((targetBtcDemand - btcDemandIndex) / Math.max(1, btcDemandIndex)) * 0.25;
+        const prodReturn = gentlePull + 0.004 * Math.sin(cyclePhase) + 0.006 * noise;
+        btcDemandIndex = Math.max(10, btcDemandIndex * (1 + prodReturn));
       }
 
-      // Paired Lotus price stability (difficulty-linked elastic issuance absorbs demand surges).
-      const lotusReturn =
-        ((100 - lotusPriceIndex) / 100) * 0.28 +
-        0.005 * Math.sin(cyclePhase) +
-        0.006 * (rng() - 0.5);
-      lotusPriceIndex = clamp(lotusPriceIndex * (1 + lotusReturn), 96, 104);
+      const btcSupplyIndex = btcSupply / BTC_INITIAL_SUPPLY;
+      btcPriceIndex = Math.max(5, btcDemandIndex / btcSupplyIndex);
+      monthlyReturns.push((btcPriceIndex - prevBtcPrice) / Math.max(1e-6, prevBtcPrice));
+
+      // --- Lotus PoW work & consensus monetary step (lotusMonetary.ts) ---
+      const prevLotusSubsidy =
+        lotusMonetary.bootstrapPerBlockXpi + lotusMonetary.tailPerBlockXpi;
+      const prevRewardRatio =
+        (prevLotusSubsidy / initialLotusSubsidyPerBlock) * (lotusPriceIndex / 100);
+      const targetWork = Math.max(0.15, prevRewardRatio);
+      lotusWorkMultiple = Math.max(
+        0.15,
+        lotusWorkMultiple * (1 - LOTUS_WORK_EMA_ALPHA) + targetWork * LOTUS_WORK_EMA_ALPHA,
+      );
+
+      lastLotusTxPerDay = Math.max(
+        20_000,
+        250_000 * (0.35 + 0.65 * prevLotusSpendingRatio) * (lotusCommerceIndex / 100),
+      );
+      const lotusStep = stepLotusMonetaryMonth(lotusMonetary, {
+        workMultiple: lotusWorkMultiple,
+        txPerDay: lastLotusTxPerDay,
+      });
+      lotusMonetary = lotusStep.state;
+      lastLotusAnnualizedNetIssuancePct = lotusStep.annualizedNetIssuancePct;
+      lastLotusFeeBurnXpi = lotusStep.feeBurnXpi;
+
+      // --- Lotus money demand & emergent price (identical demand growth & shock, bootstrap + moving-reference tail) ---
+      const prevLotusPrice = lotusPriceIndex;
+      if (isMonetary) {
+        const lotusDemandReturn = clamp(baseMonthlyDemandGrowth + specShock, -0.28, 0.34);
+        lotusDemandIndex = Math.max(10, lotusDemandIndex * (1 + lotusDemandReturn));
+      } else {
+        const supplyRatioNow = lotusMonetary.supplyXpi / initialLotusSupplyXpi;
+        const targetDemand = 100 * supplyRatioNow;
+        const gentlePull =
+          ((targetDemand - lotusDemandIndex) / Math.max(1, lotusDemandIndex)) * 0.25;
+        const prodReturn = gentlePull + 0.004 * Math.sin(cyclePhase) + 0.006 * noise;
+        lotusDemandIndex = Math.max(10, lotusDemandIndex * (1 + prodReturn));
+      }
+
+      const lotusSupplyIndex = lotusMonetary.supplyXpi / initialLotusSupplyXpi;
+      lotusPriceIndex = Math.max(5, lotusDemandIndex / lotusSupplyIndex);
+      lotusMonthlyReturns.push(
+        (lotusPriceIndex - prevLotusPrice) / Math.max(1e-6, prevLotusPrice),
+      );
     }
 
     priceSeries.push(btcPriceIndex);
+    lotusPriceSeries.push(lotusPriceIndex);
 
-    // Rolling annualized volatility from trailing 12 months of returns
-    const volWindow = monthlyReturns.slice(-12);
-    let volatilityPct: number;
-    if (volWindow.length < 2) {
-      volatilityPct = isMonetary ? 18 + waveIntensity * 22 : 5;
-    } else {
-      const mean = volWindow.reduce((acc, v) => acc + v, 0) / volWindow.length;
-      const variance =
-        volWindow.reduce((acc, v) => acc + (v - mean) * (v - mean), 0) / volWindow.length;
-      const annualized = Math.sqrt(variance) * Math.sqrt(12) * 100;
-      volatilityPct = isMonetary
-        ? clamp(annualized + waveIntensity * 14, 12, 130)
-        : clamp(annualized + 2.5, 3, 12);
-    }
+    // --- Rolling annualized volatility (identical formula for BTC and Lotus) ---
+    const volatilityPct = computeAnnualizedVolatilityPct(
+      monthlyReturns,
+      isMonetary,
+      waveIntensity,
+    );
+    const lotusVolatilityPct = computeAnnualizedVolatilityPct(
+      lotusMonthlyReturns,
+      isMonetary,
+      waveIntensity,
+    );
 
-    // Trailing 12-month price appreciation (or projected from demandGrowth at t=0)
+    // --- Trailing 12-month price appreciation (identical formula for BTC and Lotus) ---
     let trailingAppreciationPct: number;
+    let lotusTrailingAppreciationPct: number;
     if (month === 0) {
-      trailingAppreciationPct = isMonetary ? params.demandGrowth * 0.65 : 1.0;
+      trailingAppreciationPct = isMonetary
+        ? secularDemandGrowthPct - lastBtcAnnualizedNetIssuancePct
+        : 0;
+      lotusTrailingAppreciationPct = isMonetary
+        ? secularDemandGrowthPct - lastLotusAnnualizedNetIssuancePct
+        : 0;
     } else {
       const lookback = Math.min(month, 12);
       const prevPrice = priceSeries[month - lookback]!;
-      const rawGrowth = ((btcPriceIndex - prevPrice) / prevPrice) * (12 / lookback) * 100;
-      trailingAppreciationPct = isMonetary ? rawGrowth : clamp(rawGrowth, -2, 4);
+      trailingAppreciationPct = ((btcPriceIndex - prevPrice) / prevPrice) * (12 / lookback) * 100;
+
+      const prevLotusP = lotusPriceSeries[month - lookback]!;
+      lotusTrailingAppreciationPct =
+        ((lotusPriceIndex - prevLotusP) / prevLotusP) * (12 / lookback) * 100;
     }
 
-    // Effective monetary hurdle rate facing businesses & consumers (capped to realistic cycle range)
-    const hurdleRatePct = isMonetary
-      ? clamp(
-          0.35 * Math.max(0, trailingAppreciationPct) +
-            0.55 * params.demandGrowth * (0.65 + 0.45 * waveIntensity),
-          0,
-          75,
-        )
-      : 1.2;
+    // --- Effective monetary hurdle rates (identical formula for BTC and Lotus) ---
+    const hurdleRatePct = computeHurdleRatePct(
+      isMonetary,
+      trailingAppreciationPct,
+      secularDemandGrowthPct,
+      lastBtcAnnualizedNetIssuancePct,
+    );
+    const lotusHurdleRatePct = computeHurdleRatePct(
+      isMonetary,
+      lotusTrailingAppreciationPct,
+      secularDemandGrowthPct,
+      lastLotusAnnualizedNetIssuancePct,
+    );
 
-    // L1 fee wall dynamics (in USD)
-    // Demand waves + speculative spikes + L2 channel open/rebalance contention create L1 fee walls.
+    // --- L1 fees (USD) ---
     let l1FeeUsd: number;
     if (isMonetary) {
       const demandPressure = Math.pow(params.demandGrowth / 20, 1.35);
@@ -496,147 +920,124 @@ export function runBitcoinEconSim(
       const halvingFeePressure = 1 + halvings * 0.35;
       l1FeeUsd = clamp(feeWallBase * halvingFeePressure + Math.abs(noise) * 3.5, 1.5, 145);
     } else {
-      l1FeeUsd = clamp(0.18 + 0.12 * (params.demandGrowth / 30) + Math.abs(noise) * 0.08, 0.08, 0.65);
+      l1FeeUsd = clamp(
+        0.18 + 0.12 * (params.demandGrowth / 30) + Math.abs(noise) * 0.08,
+        0.08,
+        0.65,
+      );
     }
 
-    // Update 100 consumers
-    let spendingCount = 0;
-    let custodialCount = 0;
-    let hoardingCount = 0;
+    // Lotus L1 fee derived from 50% fee burn (at relay minimum) + minimal relay tip under abundant E_MIN = 2^34 cu capacity.
+    const lotusTxPerMonth = lastLotusTxPerDay * (LOTUS_CONSENSUS.DAYS_PER_YEAR / 12);
+    const lotusBurnPerTxXpi = lotusTxPerMonth > 0 ? lastLotusFeeBurnXpi / lotusTxPerMonth : 0;
+    const xpiUsdProxy = 0.0001 * (lotusPriceIndex / 100);
+    const lotusL1FeeUsd = Math.max(
+      0.001,
+      lotusBurnPerTxXpi * xpiUsdProxy * 2 +
+        0.005 * (lotusPriceIndex / 100) * (1 + 0.35 * waveIntensity),
+    );
 
-    for (let i = 0; i < CONSUMER_COUNT; i++) {
-      const c = consumers[i]!;
-      const wantsL2 = c.l2Preference < l2Ratio;
-      // Opening + closing/rebalancing a self-custodial LN channel costs ~2.5x L1 fee.
-      const channelLifecycleCost = 2.5 * l1FeeUsd;
-      const pricedOutOfSelfCustody = channelLifecycleCost > 0.05 * c.balanceUsd;
+    // --- Step consumers (identical rules for BTC and Lotus) ---
+    const btcConsumerRes = stepConsumers(
+      consumers,
+      isMonetary,
+      l2Ratio,
+      l1FeeUsd,
+      hurdleRatePct,
+    );
+    const spendingRatio = btcConsumerRes.spendingCount / consumerCount;
+    const custodialSharePct = (btcConsumerRes.custodialCount / consumerCount) * 100;
+    prevHoardingRatio = btcConsumerRes.hoardingCount / consumerCount;
 
-      if (wantsL2 && pricedOutOfSelfCustody) {
-        c.status = 'custodial';
-        custodialCount++;
-      } else if (
-        isMonetary &&
-        (hurdleRatePct > 15 * c.hoardSensitivity || l1FeeUsd > 0.045 * c.balanceUsd)
-      ) {
-        c.status = 'hoarding';
-        hoardingCount++;
-      } else {
-        c.status = 'spending';
-        spendingCount++;
-      }
-    }
+    const lotusConsumerRes = stepConsumers(
+      lotusConsumers,
+      isMonetary,
+      l2Ratio,
+      lotusL1FeeUsd,
+      lotusHurdleRatePct,
+    );
+    const lotusSpendingRatio = lotusConsumerRes.spendingCount / consumerCount;
+    const lotusCustodialSharePct = (lotusConsumerRes.custodialCount / consumerCount) * 100;
+    prevLotusHoardingRatio = lotusConsumerRes.hoardingCount / consumerCount;
+    prevLotusSpendingRatio = lotusSpendingRatio;
 
-    const spendingRatio = spendingCount / CONSUMER_COUNT;
-    const custodialSharePct = (custodialCount / CONSUMER_COUNT) * 100;
-    prevHoardingRatio = hoardingCount / CONSUMER_COUNT;
-
-    // Update 40 small businesses (index 0 is Sam's Coffee Shop)
-    let openShops = 0;
-    let usdOnlyShops = 0;
-    let hodlShops = 0;
-    let totalMonthlySales = 0;
-
+    // --- Step small businesses (identical rules for BTC and Lotus) ---
     const productivityFactor = isMonetary ? 1 : Math.pow(1.036, month / 12);
 
-    for (let i = 0; i < SHOP_COUNT; i++) {
-      const shop = shops[i]!;
-      if (isMonetary) {
-        const expectedBtc = 1 + shop.marginPct / 100;
-        const demandFriction = clamp(0.84 + 0.18 * spendingRatio, 0.78, 1.02);
-        const effectiveRevenueBtc = (expectedBtc / (1 + hurdleRatePct / 100)) * demandFriction;
-
-        // Businesses priced out of BTC returns either stop taking risk to HODL or fall back to USD pricing.
-        if (effectiveRevenueBtc < 1.0) {
-          if (i === 0 || shop.riskTolerance < 1.04) {
-            shop.status = 'hodling';
-            shop.monthlySales = 0;
-            hodlShops++;
-          } else {
-            shop.status = 'usd_only';
-            shop.monthlySales = round2(68 * (0.45 + 0.55 * spendingRatio));
-            usdOnlyShops++;
-          }
-        } else if (
-          volatilityPct > 24 * shop.riskTolerance ||
-          l1FeeUsd > 14 * shop.riskTolerance ||
-          effectiveRevenueBtc < 1.05
-        ) {
-          shop.status = 'usd_only';
-          shop.monthlySales = round2(74 * (0.5 + 0.5 * spendingRatio));
-          usdOnlyShops++;
-        } else {
-          shop.status = 'open';
-          shop.monthlySales = round2(100 * (0.55 + 0.45 * spendingRatio));
-          openShops++;
-        }
-      } else {
-        // Productivity deflation control: elastic money keeps margins profitable;
-        // goods get cheaper via efficiency, expanding real sales volume.
-        shop.status = 'open';
-        shop.monthlySales = round2(100 * productivityFactor * (0.85 + 0.2 * spendingRatio));
-        openShops++;
-      }
-      totalMonthlySales += shop.monthlySales;
-    }
-
-    const shopsOpenBtcPct = (openShops / SHOP_COUNT) * 100;
-    const shopsUsdOnlyPct = (usdOnlyShops / SHOP_COUNT) * 100;
-    const shopsClosedHodlPct = (hodlShops / SHOP_COUNT) * 100;
-
+    const btcShopRes = stepShops(
+      shops,
+      isMonetary,
+      spendingRatio,
+      hurdleRatePct,
+      volatilityPct,
+      l1FeeUsd,
+      btcPriceIndex,
+      productivityFactor,
+    );
+    const shopsOpenBtcPct = (btcShopRes.openShops / shopCount) * 100;
+    const shopsUsdOnlyPct = (btcShopRes.usdOnlyShops / shopCount) * 100;
+    const shopsClosedHodlPct = (btcShopRes.hodlShops / shopCount) * 100;
     const realCommerceIndex =
-      month === 0 ? 100 : round2((totalMonthlySales / (SHOP_COUNT * 100)) * 100);
+      month === 0 ? 100 : round2((btcShopRes.totalMonthlySales / (shopCount * 100)) * 100);
 
-    // Update 24 miners -> Carlsten et al. (2016) fee-cliff security instability
+    const lotusShopRes = stepShops(
+      lotusShops,
+      isMonetary,
+      lotusSpendingRatio,
+      lotusHurdleRatePct,
+      lotusVolatilityPct,
+      lotusL1FeeUsd,
+      lotusPriceIndex,
+      productivityFactor,
+    );
+    const lotusShopsOpenPct = (lotusShopRes.openShops / shopCount) * 100;
+    lotusCommerceIndex =
+      month === 0 ? 100 : round2((lotusShopRes.totalMonthlySales / (shopCount * 100)) * 100);
+
+    // --- Step miners -> Carlsten et al. (2016) security instability (identical rules for BTC and Lotus) ---
     const btcPriceUsdProxy = 60000 * (btcPriceIndex / 100);
     const txsPerBlock = isMonetary ? 2800 : 12000;
     const feeBtcPerBlock = (l1FeeUsd * txsPerBlock) / Math.max(1000, btcPriceUsdProxy);
     const totalBlockRewardBtc = blockSubsidy + feeBtcPerBlock;
     const feeShareOfReward = feeBtcPerBlock / totalBlockRewardBtc;
+    const subsidyCompression = INITIAL_BLOCK_SUBSIDY / blockSubsidy; // 1, 2, 4, 8...
+    const btcRewardRatio = (totalBlockRewardBtc / INITIAL_BLOCK_SUBSIDY) * (btcPriceIndex / 100);
+    // Endogenous BTC hashpower/cost adjusts toward miner revenue with the exact same EMA alpha as Lotus.
+    const btcTargetWork = clamp(btcRewardRatio, 0.2, 500);
+    btcWorkMultiple += (btcTargetWork - btcWorkMultiple) * LOTUS_WORK_EMA_ALPHA;
 
-    let stressedHashShare = 0;
-    const subsidyCompression = INITIAL_BLOCK_SUBSIDY / blockSubsidy; // 1, 2, 4...
-    for (let m = 0; m < MINER_COUNT; m++) {
-      const miner = miners[m]!;
-      const effectiveMargin =
-        (totalBlockRewardBtc / INITIAL_BLOCK_SUBSIDY) * (btcPriceIndex / 100) -
-        miner.costFactor * (0.55 + 0.12 * halvings);
-      if (effectiveMargin < 0.15) {
-        stressedHashShare += miner.hashShare;
-      }
-    }
-
-    const securityInstability = isMonetary
-      ? clamp(
-          10 +
-            feeShareOfReward * 52 +
-            (subsidyCompression - 1) * 14 +
-            stressedHashShare * 24 +
-            (volatilityPct / 100) * 12,
-          5,
-          98,
-        )
-      : clamp(8 + stressedHashShare * 6 + (volatilityPct / 100) * 4, 4, 20);
-
-    // Paired Lotus metrics:
-    // Elastic difficulty-linked issuance avoids halving cliffs and hoarding deflation;
-    // abundant L1 capacity prevents channel-open fee walls.
-    const lotusShopsOpenPct = clamp(
-      94.5 - Math.abs(lotusPriceIndex - 100) * 0.45 + (params.merchantMarginPct - 20) * 0.12,
-      88,
-      98.5,
+    const securityInstability = stepMinersSecurity(
+      miners,
+      isMonetary,
+      btcRewardRatio,
+      0.55 * Math.pow(btcWorkMultiple, 0.55),
+      feeShareOfReward,
+      subsidyCompression,
+      volatilityPct,
     );
-    if (month > 0) {
-      const lotusMonthlyRealGrowth =
-        Math.pow(1 + (params.demandGrowth * 0.18) / 100, 1 / 12) - 1;
-      lotusCommerceIndex = round2(
-        lotusCommerceIndex * (1 + lotusMonthlyRealGrowth + 0.0012 * (lotusShopsOpenPct / 100)),
-      );
-    }
-    const lotusCustodialSharePct = clamp(1.8 + l2Ratio * 2.4 + Math.abs(noise) * 0.4, 1.0, 6.5);
-    const lotusSecurityInstability = clamp(
-      7.5 + Math.abs(lotusPriceIndex - 100) * 0.55 + Math.abs(noise) * 0.9,
-      5,
-      15,
+
+    const lotusSubsidyPerBlock =
+      lotusMonetary.bootstrapPerBlockXpi + lotusMonetary.tailPerBlockXpi;
+    // Lotus burns 50% of transaction fees (`lastLotusFeeBurnXpi`); miners receive the
+    // unburned 50% half, which is equal in magnitude to the burned half.
+    const minerUnburnedFeePerBlockXpi =
+      lastLotusFeeBurnXpi / LOTUS_CONSENSUS.BLOCKS_PER_MONTH;
+    const lotusTotalRewardXpi = lotusSubsidyPerBlock + minerUnburnedFeePerBlockXpi;
+    const lotusFeeShareOfReward =
+      minerUnburnedFeePerBlockXpi / Math.max(1e-9, lotusTotalRewardXpi);
+    const lotusSubsidyCompression = Math.max(
+      1,
+      initialLotusSubsidyPerBlock / Math.max(1e-9, lotusSubsidyPerBlock),
+    );
+
+    const lotusSecurityInstability = stepMinersSecurity(
+      lotusMiners,
+      isMonetary,
+      (lotusTotalRewardXpi / initialLotusSubsidyPerBlock) * (lotusPriceIndex / 100),
+      0.55 * Math.pow(lotusWorkMultiple, 0.55),
+      lotusFeeShareOfReward,
+      lotusSubsidyCompression,
+      lotusVolatilityPct,
     );
 
     history.push({
@@ -681,42 +1082,21 @@ export function runBitcoinEconSim(
     marginPct: s.marginPct,
   }));
 
-  // Paired Lotus parallel universe: exact same 40 shops (Sam's Coffee Shop at index 0 always stays open).
-  // Match latest.lotus.shopsOpenPct deterministically without perturbing the primary RNG stream.
-  const targetLotusOpen = clamp(
-    Math.round((latest.lotus.shopsOpenPct / 100) * SHOP_COUNT),
-    1,
-    SHOP_COUNT,
-  );
-  const lotusUsdFallbackCount = Math.max(0, SHOP_COUNT - targetLotusOpen);
-  const nonSamRanked = shops
-    .slice(1)
-    .map((s) => ({ id: s.id, resilience: s.marginPct * s.riskTolerance }))
-    .sort((a, b) => a.resilience - b.resilience || a.id - b.id);
-  const lotusUsdOnlyIds = new Set<number>(
-    nonSamRanked.slice(0, lotusUsdFallbackCount).map((entry) => entry.id),
-  );
-
-  const exportedLotusShops: ShopAgent[] = shops.map((s) => {
-    const isSam = s.id === 0;
-    const status: ShopStatus = !isSam && lotusUsdOnlyIds.has(s.id) ? 'usd_only' : 'open';
-    const monthlySales =
-      status === 'open'
-        ? round2(
-            latest.lotus.realCommerceIndex *
-              (isSam ? 1.02 : 0.94 + 0.12 * clamp(s.riskTolerance / 1.28, 0, 1)),
-          )
-        : round2(latest.lotus.realCommerceIndex * 0.78);
-    return {
-      id: s.id,
-      name: s.name,
-      status,
-      monthlySales,
-      marginPct: s.marginPct,
-    };
-  });
+  // Populated directly from the actual simulated Lotus shop agents (no post-hoc grid painting).
+  const exportedLotusShops: ShopAgent[] = lotusShops.map((s) => ({
+    id: s.id,
+    name: s.name,
+    status: s.status,
+    monthlySales: s.monthlySales,
+    marginPct: s.marginPct,
+  }));
 
   const exportedConsumers: ConsumerAgent[] = consumers.map((c) => ({
+    id: c.id,
+    status: c.status,
+  }));
+
+  const exportedLotusConsumers: ConsumerAgent[] = lotusConsumers.map((c) => ({
     id: c.id,
     status: c.status,
   }));
@@ -730,5 +1110,6 @@ export function runBitcoinEconSim(
     shops: exportedShops,
     lotusShops: exportedLotusShops,
     consumers: exportedConsumers,
+    lotusConsumers: exportedLotusConsumers,
   };
 }

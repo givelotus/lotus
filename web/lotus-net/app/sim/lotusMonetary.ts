@@ -15,11 +15,11 @@
  *      A_n a carried exponential moving average of per-block work over 2^k_ref
  *      blocks (k_ref = 19 -> 524,288 blocks ≈ 1.994 years).
  *      Under steady work (W = A), the tail pays T_g at any work level.
- *   3. P05 fee burn floor:
- *      R = L_tx + Q, indexed by sqrt(I_sub) where I_sub = subsidy * W_g / (T_index * W)
- *      and T_index = 7,000 XPI (no linear charge on coinbase/header).
- *      Empirical/modelled burns stay <5% of gross issuance near tipping and <1% of
- *      the tail at maturity.
+ *   3. Fee burn (50% of fees burned, fees priced at P05 relay minimum):
+ *      Half of ordinary transaction fees are burned (owner decision 2026-12-06;
+ *      the block-level Q burn floor was retired on launch profiles). At the P05
+ *      sqrt(I_sub)-indexed relay minimum, burns stay <5% of gross issuance near
+ *      tipping and <1% of the tail at maturity.
  */
 
 export const LOTUS_CONSENSUS = {
@@ -177,11 +177,14 @@ export function exactBootstrapAdvance(
 }
 
 /**
- * P05 fee burn floor per block in XPI for `txPerBlock` standard payments.
- * Matches lotus_v2_reference.monetary.required_block_burn (with index_tail set,
- * so own_cost carries no linear charge).
+ * Burned half of transaction fees per block in XPI (50% of fees burned, with
+ * fees at the P05 sqrt(I_sub)-indexed relay minimum).
+ *
+ * Owner decision 2026-12-06 retired the block-level quadratic floor Q on launch
+ * profiles; consensus burns half of ordinary fees (and the other unburned half
+ * goes to the miner coinbase).
  */
-export function p05FeeBurnPerBlockXpi(
+export function feeBurnPerBlockXpi(
   txPerBlock: number,
   subsidyPerBlockXpi: number,
   workMultiple: number,
@@ -194,12 +197,13 @@ export function p05FeeBurnPerBlockXpi(
   const safeWork = Math.max(1e-6, workMultiple);
   const index = Math.max(0, (subsidyPerBlockXpi / LOTUS_CONSENSUS.T_INDEX_XPI) / safeWork);
   const sqrtI = Math.sqrt(index);
-  // E_MIN / 2^32 = 2^34 / 2^32 = 4 atoms per cu before sqrt(I_sub) indexing.
-  const linearAtoms = LOTUS_CONSENSUS.PAYMENT_CU * 4 * tx * sqrtI;
-  const blockCost = LOTUS_CONSENSUS.COINBASE_ONLY_CU + LOTUS_CONSENSUS.PAYMENT_CU * tx;
-  const quadAtoms = (blockCost * blockCost) / 2 ** 32;
-  return (linearAtoms + quadAtoms) / LOTUS_CONSENSUS.ATOMS_PER_XPI;
+  // 50% burned share of the P05 sqrt(I_sub)-indexed relay minimum (4 atoms/cu at I_sub = 1).
+  const burnedAtoms = LOTUS_CONSENSUS.PAYMENT_CU * 4 * tx * sqrtI;
+  return burnedAtoms / LOTUS_CONSENSUS.ATOMS_PER_XPI;
 }
+
+/** @deprecated Alias kept for backward compatibility; use feeBurnPerBlockXpi. */
+export const p05FeeBurnPerBlockXpi = feeBurnPerBlockXpi;
 
 /**
  * Create an initial Lotus monetary state.
@@ -218,7 +222,7 @@ export function createLotusMonetaryState(options?: {
   const initialDaySupply = LOTUS_CONSENSUS.B_0_XPI * LOTUS_CONSENSUS.BLOCKS_PER_DAY;
   let state: LotusMonetaryState = {
     month: 0,
-    reserveXpi: LOTUS_CONSENSUS.RESERVE_0_XPI,
+    reserveXpi: LOTUS_CONSENSUS.RESERVE_0_XPI - initialDaySupply,
     supplyXpi: initialDaySupply,
     cumulativeBootstrapXpi: initialDaySupply,
     cumulativeTailXpi: 0,
@@ -272,9 +276,9 @@ export function stepLotusMonetaryMonth(
   const grossIssuedXpi = bootstrapIssuedXpi + tailIssuedXpi;
   const subsidyPerBlockXpi = bootstrapPerBlockXpi + tailPerBlockXpi;
 
-  // 3. P05 fee burn floor + optional explicit burn
+  // 3. 50% fee burn (fees at P05 relay minimum) + optional explicit burn
   const txPerBlock = Math.max(0, (input.txPerDay ?? 0) / LOTUS_CONSENSUS.BLOCKS_PER_DAY);
-  const burnPerBlockXpi = p05FeeBurnPerBlockXpi(txPerBlock, subsidyPerBlockXpi, work);
+  const burnPerBlockXpi = feeBurnPerBlockXpi(txPerBlock, subsidyPerBlockXpi, work);
   const rawFeeBurnXpi = burnPerBlockXpi * blocks;
   const explicitRate = Math.max(0, Math.min(0.005, input.explicitBurnAnnualRate ?? 0));
   const rawExplicitBurnXpi = (explicitRate / 12) * prev.supplyXpi;

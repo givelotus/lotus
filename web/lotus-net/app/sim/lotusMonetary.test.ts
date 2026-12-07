@@ -28,8 +28,14 @@ describe('lotusMonetary (accepted P05/P06 consensus schedule)', () => {
 
   it('float64 monthly bootstrap matches exact BigInt per-block recurrence within 1e-6 over 1 year', () => {
     const reserveAtoms = BigInt(LOTUS_CONSENSUS.RESERVE_0_XPI) * BigInt(LOTUS_CONSENSUS.ATOMS_PER_XPI);
-    const exact1Yr = exactBootstrapAdvance(
+    // Account for the initial day-0 bootstrap float already drawn from the reserve in createLotusMonetaryState.
+    const day0 = exactBootstrapAdvance(
       reserveAtoms,
+      LOTUS_CONSENSUS.K_BOOT,
+      LOTUS_CONSENSUS.BLOCKS_PER_DAY,
+    );
+    const exact1Yr = exactBootstrapAdvance(
+      day0.reserveAtoms,
       LOTUS_CONSENSUS.K_BOOT,
       LOTUS_CONSENSUS.BLOCKS_PER_YEAR,
     );
@@ -106,12 +112,11 @@ describe('lotusMonetary (accepted P05/P06 consensus schedule)', () => {
     for (let m = 0; m < 12 * 100; m += 1) {
       state = stepLotusMonetaryMonth(state, { workMultiple: 1 }).state;
     }
-    // After 100 years (~9 half-lives), >99.5% of R_0 issued, and reserve + cumulativeBootstrap ≈ R_0 + day0
-    const initialDaySupply = LOTUS_CONSENSUS.B_0_XPI * LOTUS_CONSENSUS.BLOCKS_PER_DAY;
-    const conserved = state.reserveXpi + (state.cumulativeBootstrapXpi - initialDaySupply);
+    // After 100 years (~9 half-lives), >99.5% of R_0 issued, and reserve + cumulativeBootstrap === R_0 exactly
+    const conserved = state.reserveXpi + state.cumulativeBootstrapXpi;
     assert.ok(
       Math.abs(conserved - LOTUS_CONSENSUS.RESERVE_0_XPI) / LOTUS_CONSENSUS.RESERVE_0_XPI < 1e-9,
-      'bootstrap reserve + issued must conserve R_0',
+      'bootstrap reserve + cumulativeBootstrap must conserve R_0 exactly',
     );
     assert.ok(state.reserveXpi < LOTUS_CONSENSUS.RESERVE_0_XPI * 0.005);
   });

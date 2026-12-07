@@ -1,4 +1,12 @@
 import { mulberry32, randNormal } from './prng.ts';
+import {
+  LOTUS_CONSENSUS,
+  LOTUS_MONETARY_PRIORS,
+  createLotusMonetaryState,
+  stepLotusMonetaryMonth,
+  type LotusMonetaryState,
+  type PriorDoc,
+} from './lotusMonetary.ts';
 
 export type CurrencyChoice = 'usd' | 'usd_debt' | 'btc' | 'dual_xpi_usd' | 'xpi';
 
@@ -8,7 +16,64 @@ export type CurrencyCompPresetId =
   | 'emerging_crisis'
   | 'status_quo_fail'
   | 'usd_collapse'
-  | 'grassroots_wave';
+  | 'grassroots_wave'
+  | 'no_lotus';
+
+/**
+ * Documented priors and structural parameters for the currency-competition ABM.
+ * Monetary-schedule constants come directly from `lotusMonetary.ts` (accepted P05/P06 consensus).
+ */
+export const CURRENCY_COMP_PRIORS: readonly PriorDoc[] = [
+  ...LOTUS_MONETARY_PRIORS,
+  {
+    name: 'INITIAL_CHAIN_AGE_MONTHS',
+    value: '12 months',
+    source: 'judgement',
+    note: 'Pioneer phase prior to local-town encounter (1,000 global pioneers; 0% local adoption at t=0).',
+  },
+  {
+    name: 'BTC_INITIAL_ISSUANCE_PCT',
+    value: '0.84%/yr, halving at month 16 from Dec 2026 then every 48 months (months 16, 64, 112)',
+    source: 'consensus',
+    note: 'Post-2024 Bitcoin epoch subsidy rate (3.125 BTC/block) stepping down 50% at the ~April 2028 halving and every 4 years thereafter.',
+  },
+  {
+    name: 'GRANOVETTER_THRESHOLDS',
+    value: 'Fundamentalists ~0.01-0.28, Price-Watchers ~0.12-0.85, Conformists ~0.20-0.96',
+    source: 'literature',
+    note: 'Granovetter (1978) heterogeneous activation threshold distribution across belief archetypes.',
+  },
+  {
+    name: 'COMPLEX_CONTAGION_GRAPH',
+    value: '4 local cluster peers + local merchant + 1 adjacent-cluster weak tie',
+    source: 'literature',
+    note: 'Centola & Macy (2007) clustered neighborhood graph with bridging weak ties.',
+  },
+  {
+    name: 'BILATERAL_TRADE_MATCHING',
+    value: '3 pairwise X -> Y encounters per household per month',
+    source: 'literature',
+    note: 'Kiyotaki & Wright (1989) search-theoretic bilateral settlement matching.',
+  },
+  {
+    name: 'GRESHAM_VS_THIERS_REGIME',
+    value: 'Fixed-rate legal tender -> Gresham hoarding; floating exchange rate -> Thiers adoption',
+    source: 'literature',
+    note: 'Rolnick & Weber (1986) / Bernholz (1989): Gresham requires legal par enforcement; Thiers holds under floating rates.',
+  },
+  {
+    name: 'SEED_UNCERTAINTY_LOGNORMAL',
+    value: 'onboarding sigma=0.50, coldStart sigma=0.58, giftingConv sigma=0.48, regimeShift sigma=0.58, AR(1) sentiment phi=0.86, sigma=0.14',
+    source: 'judgement',
+    note: 'Per-seed structural uncertainty and monthly sentiment shock process so outcomes show realistic spread across seeds.',
+  },
+  {
+    name: 'PORTFOLIO_REBALANCE_RATE',
+    value: '10%/month toward softmax target (temp=0.65)',
+    source: 'judgement',
+    note: 'Gradual monthly savings reallocation across USD, BTC, and XPI.',
+  },
+];
 
 export interface CurrencyCompParams {
   /** Annual USD & debt-linked fiat inflation rate (0..30 %/yr). */
@@ -25,8 +90,10 @@ export interface CurrencyCompParams {
   socialStubbornness: number;
   /** Outside network onboarding & participant expansion pace (0..100), driving endogenous XPI valuation. */
   externalOnboarding: number;
-  /** Enforced legal-tender laws & spending tax friction (0..100). High values trigger Gresham's Law (spend USD, hoard XPI/BTC). */
+  /** Enforced fixed-rate legal-tender laws & spending tax friction (0..100). High values trigger Gresham's Law (spend USD at par, hoard XPI/BTC); low values allow floating-rate Thiers' Law. */
   legalTenderEnforcement?: number;
+  /** Whether Lotus (XPI) exists in this simulation (false for the No Lotus USD-vs-BTC baseline). */
+  lotusEnabled?: boolean;
   /** Number of simulated citizens & merchants (50..1000, default 400). */
   agentCount?: number;
   /** Deterministic PRNG seed. */
@@ -63,6 +130,8 @@ export interface NeighborComparison {
   finalPurchasingPower: number;
   purchasingPowerChangePct: number;
   switchedMonth: number | null;
+  /** Real simulated agent ID when backed directly by an individual agent in the economy. */
+  agentId?: number | null;
   notes: string;
 }
 
@@ -91,14 +160,16 @@ export interface CurrencyCompTick {
   usdDebtTrappedPct: number;
   /** % of pairwise X -> Y bilateral trades settled in XPI this month (Kiyotaki-Wright). */
   bilateralXpiSettlementPct: number;
-  /** Expanding global active XPI participant count (starts at 1,000 pioneers; 0% in local town). */
+  /** Expanding global active XPI participant count (starts at 1,000 pioneers; 0% in local town; 0 when Lotus disabled). */
   activeNetworkParticipants: number;
-  /** Endogenous XPI real purchasing power index (100 at month 0), damped by elastic PoW issuance. */
+  /** Endogenous XPI real purchasing power index (100 at month 0; 0 when Lotus disabled). */
   xpiPriceIndex: number;
-  /** Live annualized net XPI issuance rate (%/yr) = bootstrap decay + sqrt(work) tail - fee burn. */
+  /** Live annualized net XPI issuance rate (%/yr) from the accepted Lotus consensus schedule (bootstrap + moving-reference tail - 50% fee burn). */
   xpiNetIssuancePct: number;
-  /** Endogenous XPI mining difficulty index (1.0 at month 0). */
+  /** Endogenous XPI mining work/difficulty index (1.0 at month 0; 0 when Lotus disabled). */
   xpiDifficultyIndex: number;
+  /** Cumulative circulating XPI supply index relative to month 0 (1.0 at month 0; 0 when Lotus disabled). */
+  xpiSupplyIndex: number;
   /** Live annualized BTC issuance rate (%/yr) stepping down 50% every 48-month halving. */
   btcIssuancePct: number;
   forces: CurrencyCompForces;
@@ -118,6 +189,24 @@ export interface CurrencyCompSnapshot {
   };
 }
 
+export interface CurrencyCompEnsembleBandPoint {
+  month: number;
+  xpiAcceptanceP10: number;
+  xpiAcceptanceP50: number;
+  xpiAcceptanceP90: number;
+  xpiPaymentP10: number;
+  xpiPaymentP50: number;
+  xpiPaymentP90: number;
+}
+
+export interface CurrencyCompEnsembleResult {
+  seeds: number[];
+  tippingRatePct: number;
+  medianFinalXpiAcceptancePct: number;
+  medianFinalXpiPaymentPct: number;
+  bands: CurrencyCompEnsembleBandPoint[];
+}
+
 export const DEFAULT_CURRENCY_COMP_PARAMS: CurrencyCompParams = {
   usdInflationRate: 14,
   capitalControls: 50,
@@ -127,6 +216,7 @@ export const DEFAULT_CURRENCY_COMP_PARAMS: CurrencyCompParams = {
   socialStubbornness: 48,
   externalOnboarding: 45,
   legalTenderEnforcement: 35,
+  lotusEnabled: true,
   agentCount: 400,
   seed: 2026,
 };
@@ -136,14 +226,14 @@ export const CURRENCY_COMP_PRESETS: Record<CurrencyCompPresetId, CurrencyCompPre
     id: 'emerging_crisis',
     label: 'High Inflation & Capital Controls',
     description:
-      '14%/yr fiat erosion and banking friction push households to save in BTC while grassroots mining, rising outside adoption, and local merchant clusters cross Granovetter thresholds.',
+      '14%/yr fiat erosion and banking friction push households to save in BTC while grassroots mining, rising outside adoption, and local merchant clusters test Granovetter thresholds.',
     params: { ...DEFAULT_CURRENCY_COMP_PARAMS },
   },
   status_quo_fail: {
     id: 'status_quo_fail',
     label: 'Calm USD (Slow Build)',
     description:
-      'Even with ideologically possessed Lotusians relentlessly gifting & mining (65% outreach), low 2%/yr USD inflation, 80% payroll lock-in, and high social stubbornness cap XPI as a ~14% grassroots enclave that never tips the mainstream.',
+      'Even with dedicated Lotusians relentlessly gifting & mining (65% outreach), low 2%/yr USD inflation, 80% payroll lock-in, and high social stubbornness keep XPI a small enclave in most worlds.',
     params: {
       usdInflationRate: 2,
       capitalControls: 5,
@@ -153,6 +243,7 @@ export const CURRENCY_COMP_PRESETS: Record<CurrencyCompPresetId, CurrencyCompPre
       socialStubbornness: 78,
       externalOnboarding: 15,
       legalTenderEnforcement: 80,
+      lotusEnabled: true,
       seed: 2026,
     },
   },
@@ -170,6 +261,7 @@ export const CURRENCY_COMP_PRESETS: Record<CurrencyCompPresetId, CurrencyCompPre
       socialStubbornness: 38,
       externalOnboarding: 68,
       legalTenderEnforcement: 20,
+      lotusEnabled: true,
       seed: 2026,
     },
   },
@@ -177,7 +269,7 @@ export const CURRENCY_COMP_PRESETS: Record<CurrencyCompPresetId, CurrencyCompPre
     id: 'grassroots_wave',
     label: 'Moderate Inflation + Grassroots Wave',
     description:
-      'Moderate 7%/yr inflation paired with strong zero-capital spare-compute mining, peer gifting, and expanding outside users builds dense complex-contagion clusters organically.',
+      'Moderate 7%/yr inflation paired with strong zero-capital spare-compute mining, peer gifting, and expanding outside users builds dense complex-contagion clusters organically—with genuine uncertainty over whether it tips.',
     params: {
       usdInflationRate: 7,
       capitalControls: 25,
@@ -187,12 +279,29 @@ export const CURRENCY_COMP_PRESETS: Record<CurrencyCompPresetId, CurrencyCompPre
       socialStubbornness: 42,
       externalOnboarding: 62,
       legalTenderEnforcement: 35,
+      lotusEnabled: true,
+      seed: 2026,
+    },
+  },
+  no_lotus: {
+    id: 'no_lotus',
+    label: 'No Lotus (USD vs. BTC Only)',
+    description:
+      'Counterfactual baseline where Lotus (XPI) is never born. Under 14%/yr inflation and 50% capital controls, savers flee USD into BTC, while everyday retail checkout remains trapped in USD because BTC volatility and L1 fees block daily commerce.',
+    params: {
+      usdInflationRate: 14,
+      capitalControls: 50,
+      seedMiningGifting: 0,
+      btcVolatility: 70,
+      networkStickiness: 55,
+      socialStubbornness: 48,
+      externalOnboarding: 0,
+      legalTenderEnforcement: 35,
+      lotusEnabled: false,
       seed: 2026,
     },
   },
 };
-
-type SavingsCurrency = 'usd' | 'btc' | 'xpi';
 
 interface InternalAgent {
   id: number;
@@ -211,6 +320,7 @@ interface InternalAgent {
   saveWUsd: number;
   saveWBtc: number;
   saveWXpi: number;
+  initialWealth: number;
   realWealth: number;
   debtRatio: number;
   usdInstitutionalLock: number;
@@ -221,10 +331,12 @@ interface InternalAgent {
   /** Accumulated bilateral XPI trade familiarity (0..1) from pairwise X -> Y encounters. */
   xpiFamiliarity: number;
   switchedMonth: number | null;
+  firstSwitchedMonth: number | null;
 }
 
 const DEFAULT_AGENT_COUNT = 400;
 const INITIAL_NETWORK_PARTICIPANTS = 1000;
+const INITIAL_CHAIN_AGE_MONTHS = 12;
 
 interface PopConfig {
   totalAgents: number;
@@ -264,6 +376,16 @@ function round2(value: number): number {
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
   return t * t * (3 - 2 * t);
+}
+
+function quantile(sorted: number[], q: number): number {
+  if (sorted.length === 0) return 0;
+  if (sorted.length === 1) return sorted[0]!;
+  const pos = clamp(q, 0, 1) * (sorted.length - 1);
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  if (lo === hi) return sorted[lo]!;
+  return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (pos - lo);
 }
 
 function normalizeParams(input?: Partial<CurrencyCompParams>): CurrencyCompParams {
@@ -308,6 +430,7 @@ function normalizeParams(input?: Partial<CurrencyCompParams>): CurrencyCompParam
       0,
       100,
     ),
+    lotusEnabled: input?.lotusEnabled ?? DEFAULT_CURRENCY_COMP_PARAMS.lotusEnabled ?? true,
     agentCount: Math.round(clamp(input?.agentCount ?? DEFAULT_AGENT_COUNT, 50, 1000)),
     seed: Math.floor(input?.seed ?? DEFAULT_CURRENCY_COMP_PARAMS.seed),
   };
@@ -325,9 +448,6 @@ function drawGranovetterThreshold(
   stubbornnessNorm: number,
   rng: () => number,
 ): number {
-  // Granovetter (1978) heterogeneous activation thresholds:
-  // Fundamentalists act near 0% adoption; Price-Watchers sit in the lower-mid range;
-  // Social Conformists span the bulk of the ladder and shift up with socialStubbornness.
   if (beliefType === 'fundamentalist') {
     return clamp(0.01 + 0.12 * stubbornnessNorm + randNormal(rng, 0, 0.04), 0, 0.28);
   }
@@ -381,6 +501,7 @@ function createInitialAgents(
       saveWUsd,
       saveWBtc,
       saveWXpi: 0,
+      initialWealth: realWealth,
       realWealth,
       debtRatio,
       usdInstitutionalLock,
@@ -390,6 +511,7 @@ function createInitialAgents(
       xpiExposed: false,
       xpiFamiliarity: 0,
       switchedMonth: null,
+      firstSwitchedMonth: null,
     });
   }
 
@@ -422,6 +544,7 @@ function createInitialAgents(
       saveWUsd: isInitialBtc ? 0.25 : 1,
       saveWBtc: isInitialBtc ? 0.75 : 0,
       saveWXpi: 0,
+      initialWealth: realWealth,
       realWealth,
       debtRatio,
       usdInstitutionalLock,
@@ -431,6 +554,7 @@ function createInitialAgents(
       xpiExposed: false,
       xpiFamiliarity: 0,
       switchedMonth: null,
+      firstSwitchedMonth: null,
     });
   }
 
@@ -452,12 +576,10 @@ function createInitialAgents(
     const local = clusterMembers[a.clusterId]!;
     const merch = clusterMerchants[a.clusterId]!;
 
-    // Always connect to at least one local merchant (if household) or local customers (if merchant)
     for (let k = 0; k < merch.length; k += 1) {
       if (merch[k] !== a.id) peers.add(merch[k]!);
     }
 
-    // Add 4 local-cluster peers for dense complex-contagion reinforcement
     let guard = 0;
     while (peers.size < 5 && guard < 24) {
       const candidate = local[Math.floor(rng() * local.length)]!;
@@ -465,7 +587,6 @@ function createInitialAgents(
       guard += 1;
     }
 
-    // Add 1 weak tie in an adjacent cluster so cascades can bridge neighborhoods
     const adjCluster = (a.clusterId + (rng() < 0.5 ? 1 : pop.clusterCount - 1)) % pop.clusterCount;
     const adjList = clusterMembers[adjCluster]!;
     peers.add(adjList[Math.floor(rng() * adjList.length)]!);
@@ -481,11 +602,13 @@ function buildTick(
   agents: InternalAgent[],
   params: CurrencyCompParams,
   pop: PopConfig,
+  lotusActive: boolean,
   bilateralXpiSettlementPct: number,
   activeNetworkParticipants: number,
   xpiPriceIndex: number,
   xpiNetIssuancePct: number,
   xpiDifficultyIndex: number,
+  xpiSupplyIndex: number,
   btcIssuancePct: number,
 ): CurrencyCompTick {
   let usdPay = 0;
@@ -516,7 +639,6 @@ function buildTick(
     } else if (agent.primaryCurrency === 'btc') {
       btcPay += 1;
     } else {
-      // Both 'dual_xpi_usd' and 'xpi' prefer XPI when paying peers who accept XPI.
       xpiPay += 1;
       if (agent.role === 'merchant') {
         merchantXpi += 1;
@@ -551,16 +673,18 @@ function buildTick(
     btcFriction: round2(
       clamp(params.btcVolatility * 0.85 + 15 * (1 - btcPaymentSharePct / 100), 0, 100),
     ),
-    xpiGrassrootsPull: round2(
-      clamp(
-        params.seedMiningGifting * 0.35 +
-          bilateralXpiSettlementPct * 0.35 +
-          merchantXpiPct * 0.15 +
-          params.externalOnboarding * 0.15,
-        0,
-        100,
-      ),
-    ),
+    xpiGrassrootsPull: lotusActive
+      ? round2(
+          clamp(
+            params.seedMiningGifting * 0.35 +
+              bilateralXpiSettlementPct * 0.35 +
+              merchantXpiPct * 0.15 +
+              params.externalOnboarding * 0.15,
+            0,
+            100,
+          ),
+        )
+      : 0,
   };
 
   return {
@@ -582,9 +706,51 @@ function buildTick(
     xpiPriceIndex: round2(xpiPriceIndex),
     xpiNetIssuancePct: round2(xpiNetIssuancePct),
     xpiDifficultyIndex: round2(xpiDifficultyIndex),
+    xpiSupplyIndex: round2(xpiSupplyIndex),
     btcIssuancePct: round2(btcIssuancePct),
     forces,
   };
+}
+
+interface MonthlyWealthMarket {
+  monthlyInflationRate: number;
+  monthlyControlDrag: number;
+  btcMonthlyRealReturn: number;
+  btcL1SpendDrag: number;
+  xpiMonthlyRealReturn: number;
+  gMerchXpi: number;
+}
+
+/**
+ * Shared monthly real-wealth update rule used identically by every simulated agent
+ * and by the pinned reference neighbors (David: 100% USD, Alex: 100% BTC).
+ */
+function stepAgentMonthlyWealth(
+  realWealth: number,
+  saveWUsd: number,
+  saveWBtc: number,
+  saveWXpi: number,
+  chosenPay: CurrencyChoice,
+  market: MonthlyWealthMarket,
+): number {
+  const usdRet = -(market.monthlyInflationRate + market.monthlyControlDrag);
+  const portfolioReturn =
+    saveWUsd * usdRet +
+    saveWBtc * market.btcMonthlyRealReturn +
+    saveWXpi * market.xpiMonthlyRealReturn;
+  let wealthMult = 1 + portfolioReturn;
+
+  if (chosenPay === 'btc') {
+    wealthMult *= 1 - market.btcL1SpendDrag * 0.4;
+  } else if (chosenPay === 'usd' || chosenPay === 'usd_debt') {
+    wealthMult *= 1 - market.monthlyControlDrag * 0.5;
+  } else if (chosenPay === 'xpi' || chosenPay === 'dual_xpi_usd') {
+    // Real checkout liquidity benefit/friction depends on local merchant XPI acceptance.
+    const localLiquidity = smoothstep(0.08, 0.5, market.gMerchXpi);
+    wealthMult *= 1 + 0.0012 * localLiquidity - 0.0016 * (1 - localLiquidity);
+  }
+
+  return clamp(realWealth * wealthMult, 5, 2500);
 }
 
 export function runCurrencyCompSim(
@@ -596,29 +762,53 @@ export function runCurrencyCompSim(
   const totalSteps = Math.max(0, Math.floor(steps));
   const rng = mulberry32(params.seed);
 
+  // Explicit counterfactual switch: only `lotusEnabled === false` disables Lotus.
+  // When enabled, all seeding/discovery/onboarding forces scale smoothly to 0 as sliders -> 0.
+  const lotusActive = params.lotusEnabled !== false;
+
+  // Per-seed structural uncertainty draws (100% deterministic for any given seed).
+  const onboardingMult = clamp(Math.exp(randNormal(rng, 0, 0.5)), 0.3, 2.8);
+  const coldStartUncertMult = clamp(Math.exp(randNormal(rng, 0, 0.58)), 0.28, 3.6);
+  const giftingConvMult = clamp(Math.exp(randNormal(rng, 0, 0.48)), 0.3, 2.6);
+  const seedRegimeShift = randNormal(rng, 0, 0.58);
+
   const agents = createInitialAgents(rng, params, pop);
   const history: CurrencyCompTick[] = [];
 
-  let activeNetworkParticipants = INITIAL_NETWORK_PARTICIPANTS;
-  let xpiPriceIndex = 100;
-  let xpiSupplyIndex = 1.0;
-  let xpiDifficultyIndex = 1.0;
-  // Early decaying bootstrap issuance (~22%/yr at t=0) encourages early spending & gifting
-  let xpiNetIssuancePct = 22.8;
+  // Initialize accepted Lotus consensus monetary state (R_0=42T, k_boot=22, T_g=2.4M, k_ref=19, 50% fee burn).
+  let monetaryState: LotusMonetaryState = createLotusMonetaryState({
+    initialChainMonths: INITIAL_CHAIN_AGE_MONTHS,
+    initialWorkMultiple: 1,
+  });
+  const initialSupplyXpi = monetaryState.supplyXpi;
+  // Derive month-0 annualized rate directly from the consensus schedule (no invented constant).
+  const initialGrossPerYearXpi =
+    (monetaryState.bootstrapPerBlockXpi + monetaryState.tailPerBlockXpi) *
+    LOTUS_CONSENSUS.BLOCKS_PER_YEAR;
+  const initialAnnualizedIssuancePct = (initialGrossPerYearXpi / initialSupplyXpi) * 100;
+
+  let activeNetworkParticipants = lotusActive ? INITIAL_NETWORK_PARTICIPANTS : 0;
+  let xpiPriceIndex = lotusActive ? 100 : 0;
+  let xpiSupplyIndex = lotusActive ? 1.0 : 0;
+  let xpiDifficultyIndex = lotusActive ? 1.0 : 0;
+  let xpiNetIssuancePct = lotusActive ? initialAnnualizedIssuancePct : 0;
   // Post-2024 BTC epoch (~0.84%/yr, halving 50% every 48 months)
   let btcIssuancePct = 0.84;
-  const xpiPriceHistory: number[] = [100];
+  const xpiPriceHistory: number[] = [xpiPriceIndex];
+  let sentimentShock = 0;
 
   const tick0 = buildTick(
     0,
     agents,
     params,
     pop,
+    lotusActive,
     0,
     activeNetworkParticipants,
     xpiPriceIndex,
     xpiNetIssuancePct,
     xpiDifficultyIndex,
+    xpiSupplyIndex,
     btcIssuancePct,
   );
   history.push(tick0);
@@ -634,20 +824,24 @@ export function runCurrencyCompSim(
   const extGrowth = params.externalOnboarding / 100; // 0..1
   const legalNorm = (params.legalTenderEnforcement ?? 35) / 100; // 0..1
 
+  // Fixed-rate legal-tender enforcement regime vs. floating-rate regime:
+  // High legal-tender enforcement + capital controls compel par USD acceptance (Gresham's Law).
+  // Low enforcement allows floating exchange rates where sound money drives out bad (Thiers' Law).
+  const fixedRateEnforcement = clamp(legalNorm * (0.6 + 0.4 * ctrl), 0, 1);
+  const floatingFreedom = 1 - 0.65 * fixedRateEnforcement;
+
   const monthlyInflationRate = params.usdInflationRate / 100 / 12;
   const monthlyControlDrag = (ctrl * 0.045) / 12;
 
-  // Named neighbors tracked in the same economy (indexed to 100 purchasing power at t = 0).
-  let mayaPower = 100;
+  // Pinned reference shadow agents for USD-holdout (David) and BTC-only (Alex),
+  // updated each month through the exact same `stepAgentMonthlyWealth` rule as all households.
   let davidPower = 100;
   let alexPower = 100;
-  let mayaSwitchedMonth: number | null = null;
-
-  // Determine how many initial seed clusters grassroots mining/gifting can realistically form.
-  const activeSeedClusters =
-    params.seedMiningGifting <= 10 ? 1 : clamp(Math.round(1 + seedNorm * 5), 2, 6);
 
   for (let m = 1; m <= totalSteps; m += 1) {
+    // Monthly AR(1) sentiment & price-shock process (deterministic from seeded rng).
+    sentimentShock = clamp(0.86 * sentimentShock + randNormal(rng, 0, 0.14), -0.75, 0.75);
+
     // 1. Compute global and per-cluster shares from start of month m.
     const clusterTotal = new Array<number>(pop.clusterCount).fill(0);
     const clusterUsd = new Array<number>(pop.clusterCount).fill(0);
@@ -691,66 +885,66 @@ export function runCurrencyCompSim(
     const gMerchXpi = globalMerchXpiCount / pop.merchantCount;
 
     // 2. Pairwise X -> Y bilateral trade negotiation (Kiyotaki-Wright, 1989)
-    //    modulated by Gresham's Law under enforced legal-tender / tax friction.
+    //    modulated by Gresham's Law under fixed-rate legal-tender enforcement.
     let pairTotalTrades = 0;
     let pairXpiTrades = 0;
     const agentPairXpiSuccess = new Array<number>(pop.totalAgents).fill(0);
     const agentPairAttempts = new Array<number>(pop.totalAgents).fill(0);
     const prev6mPrice = xpiPriceHistory[Math.max(0, xpiPriceHistory.length - 7)]!;
-    const prev6mMomentum = clamp((xpiPriceIndex - prev6mPrice) / Math.max(1, prev6mPrice), 0, 0.8);
-    // High legal-tender enforcement + appreciating XPI triggers Gresham's Law,
-    // EXCEPT high early bootstrap issuance makes early holders willing to spend/gift XPI!
-    const earlySpendPressure = clamp((xpiNetIssuancePct - 4) / 20, 0, 0.7);
+    const prev6mMomentum =
+      lotusActive && prev6mPrice > 0
+        ? clamp((xpiPriceIndex - prev6mPrice) / prev6mPrice, -0.5, 1.5)
+        : 0;
+
+    // Under fixed-rate legal-tender enforcement, dual-currency counterparties spend
+    // depreciating USD at par at the register and hoard XPI in savings (Gresham's Law).
+    // Diverted trades settle in USD and do NOT build XPI checkout familiarity.
     const greshamHoardProb = clamp(
-      legalNorm *
-        (1 - 0.55 * inf) *
-        (0.45 + 0.55 * clamp(prev6mMomentum * 3, 0, 1)) *
-        (1 - earlySpendPressure),
+      fixedRateEnforcement * (0.35 + 0.55 * clamp(prev6mMomentum * 2.5 + 0.35 * inf, 0, 1)),
       0,
-      0.82,
+      0.85,
     );
 
-    for (let i = 0; i < pop.householdCount; i += 1) {
-      const buyer = agents[i]!;
-      const tradesThisMonth = Math.min(3, buyer.peers.length);
-      for (let t = 0; t < tradesThisMonth; t += 1) {
-        const partnerId = buyer.peers[(m + t) % buyer.peers.length]!;
-        const seller = agents[partnerId]!;
-        pairTotalTrades += 1;
-        agentPairAttempts[buyer.id]! += 1;
-        agentPairAttempts[seller.id]! += 1;
+    if (lotusActive) {
+      for (let i = 0; i < pop.householdCount; i += 1) {
+        const buyer = agents[i]!;
+        const tradesThisMonth = Math.min(3, buyer.peers.length);
+        for (let t = 0; t < tradesThisMonth; t += 1) {
+          const partnerId = buyer.peers[(m + t) % buyer.peers.length]!;
+          const seller = agents[partnerId]!;
+          pairTotalTrades += 1;
+          agentPairAttempts[buyer.id]! += 1;
+          agentPairAttempts[seller.id]! += 1;
 
-        const buyerWantsXpi =
-          buyer.acceptsXpi ||
-          (buyer.xpiExposed && buyer.beliefType === 'fundamentalist' && buyer.xpiFamiliarity > 0.25);
-        const sellerAcceptsXpi =
-          seller.acceptsXpi ||
-          (seller.xpiExposed && seller.xpiFamiliarity > 0.45);
-        const bothAcceptUsd = buyer.acceptsUsd && seller.acceptsUsd;
+          const buyerWantsXpi =
+            buyer.acceptsXpi ||
+            (buyer.xpiExposed && buyer.beliefType === 'fundamentalist' && buyer.xpiFamiliarity > 0.25);
+          const sellerAcceptsXpi =
+            seller.acceptsXpi ||
+            (seller.xpiExposed && seller.xpiFamiliarity > 0.45);
+          const bothAcceptUsd = buyer.acceptsUsd && seller.acceptsUsd;
 
-        if (buyerWantsXpi && sellerAcceptsXpi) {
-          // Under Gresham's Law (enforced legal tender), dual-currency pairs often
-          // spend USD at checkout and hoard XPI as savings instead.
-          if (bothAcceptUsd && rng() < greshamHoardProb) {
-            buyer.xpiFamiliarity = clamp(buyer.xpiFamiliarity + 0.03, 0, 1);
-            seller.xpiFamiliarity = clamp(seller.xpiFamiliarity + 0.03, 0, 1);
-          } else {
-            pairXpiTrades += 1;
-            agentPairXpiSuccess[buyer.id]! += 1;
-            agentPairXpiSuccess[seller.id]! += 1;
-            buyer.xpiFamiliarity = clamp(buyer.xpiFamiliarity + 0.08, 0, 1);
-            seller.xpiFamiliarity = clamp(seller.xpiFamiliarity + 0.08, 0, 1);
-          }
-        } else if (buyerWantsXpi || sellerAcceptsXpi) {
-          // One side prefers XPI, the other falls back to USD:
-          // Grassroots pioneer gifting nudges the counterparty's familiarity up.
-          const nudge = 0.02 + 0.05 * seedNorm;
-          if (!buyerWantsXpi) {
-            buyer.xpiExposed = true;
-            buyer.xpiFamiliarity = clamp(buyer.xpiFamiliarity + nudge, 0, 1);
-          } else {
-            seller.xpiExposed = true;
-            seller.xpiFamiliarity = clamp(seller.xpiFamiliarity + nudge, 0, 1);
+          if (buyerWantsXpi && sellerAcceptsXpi) {
+            if (bothAcceptUsd && rng() < greshamHoardProb) {
+              // Gresham's Law: settled in legally enforced USD at par; XPI is hoarded, no XPI checkout familiarity gained.
+            } else {
+              pairXpiTrades += 1;
+              agentPairXpiSuccess[buyer.id]! += 1;
+              agentPairXpiSuccess[seller.id]! += 1;
+              buyer.xpiFamiliarity = clamp(buyer.xpiFamiliarity + 0.08, 0, 1);
+              seller.xpiFamiliarity = clamp(seller.xpiFamiliarity + 0.08, 0, 1);
+            }
+          } else if (buyerWantsXpi || sellerAcceptsXpi) {
+            // One side prefers XPI, the other falls back to USD:
+            // Grassroots pioneer gifting nudges the counterparty's familiarity up.
+            const nudge = (0.018 + 0.045 * seedNorm) * giftingConvMult;
+            if (!buyerWantsXpi) {
+              buyer.xpiExposed = true;
+              buyer.xpiFamiliarity = clamp(buyer.xpiFamiliarity + nudge, 0, 1);
+            } else {
+              seller.xpiExposed = true;
+              seller.xpiFamiliarity = clamp(seller.xpiFamiliarity + nudge, 0, 1);
+            }
           }
         }
       }
@@ -760,101 +954,126 @@ export function runCurrencyCompSim(
       pairTotalTrades > 0 ? (pairXpiTrades / pairTotalTrades) * 100 : 0;
     const bilateralFrac = bilateralXpiSettlementPct / 100;
 
-    // 3. Expanding participant pool, 3-part Lotus issuance (bootstrap decay + sqrt(work) tail - fee burn),
-    //    and endogenous XPI purchasing power (P_XPI).
-    const logisticCap = 25_000_000;
-    const saturation = 1 - activeNetworkParticipants / logisticCap;
-    const monthlyParticipantGrowth =
-      saturation *
-      (0.004 * extGrowth +
-        0.075 * extGrowth * (0.25 + 0.75 * smoothstep(0.02, 0.35, gXpi + bilateralFrac * 0.5)) +
-        0.045 * inf * smoothstep(0.05, 0.4, gXpi));
-    activeNetworkParticipants = clamp(
-      activeNetworkParticipants * (1 + monthlyParticipantGrowth),
-      INITIAL_NETWORK_PARTICIPANTS,
-      logisticCap,
-    );
+    // 3. Expanding participant pool, accepted Lotus consensus issuance (lotusMonetary.ts),
+    //    and endogenous XPI real purchasing power (no artificial 650 saturation cap).
+    let trailing6mXpiMomentum = 0;
+    let xpiMonthlyRealReturn = 0;
 
-    const rawNetworkDemand =
-      Math.pow(activeNetworkParticipants / INITIAL_NETWORK_PARTICIPANTS, 0.42) *
-      (1 + 0.35 * bilateralFrac);
+    if (lotusActive) {
+      const logisticCap = 25_000_000;
+      const saturation = 1 - activeNetworkParticipants / logisticCap;
+      const shockGrowthMult = Math.exp(sentimentShock * 0.35);
+      const monthlyParticipantGrowth =
+        saturation *
+        onboardingMult *
+        shockGrowthMult *
+        (0.004 * extGrowth +
+          0.072 * extGrowth * (0.22 + 0.78 * smoothstep(0.02, 0.35, gXpi + bilateralFrac * 0.5)) +
+          0.042 * inf * smoothstep(0.05, 0.4, gXpi));
+      activeNetworkParticipants = clamp(
+        activeNetworkParticipants * (1 + monthlyParticipantGrowth),
+        INITIAL_NETWORK_PARTICIPANTS,
+        logisticCap,
+      );
 
-    // Endogenous PoW difficulty follows price & network demand with realistic hardware/deployment lag.
-    const targetDifficulty = clamp((xpiPriceIndex / 100) * Math.pow(rawNetworkDemand, 0.65), 0.5, 500);
-    xpiDifficultyIndex += (targetDifficulty - xpiDifficultyIndex) * 0.14;
+      const rawNetworkDemand =
+        Math.pow(activeNetworkParticipants / INITIAL_NETWORK_PARTICIPANTS, 0.48) *
+        (1 + 0.35 * bilateralFrac);
 
-    // Lotus 3-part issuance equation:
-    // (a) Decaying bootstrap issuance (~22%/yr -> tapers exponentially with 30-month half-life)
-    const annualBootstrapPct = 22.0 * Math.pow(0.5, m / 30);
-    // (b) Adaptive sqrt(work) tail issuance (scales sublinearly with PoW difficulty to fund security & damp spikes)
-    const annualTailPct = clamp(0.8 * Math.sqrt(xpiDifficultyIndex) / Math.max(1, Math.pow(xpiSupplyIndex, 0.35)), 0.4, 8.5);
-    // (c) On-chain base/cu fee burn scaling with bilateral X -> Y checkout volume
-    const annualFeeBurnPct = clamp(2.4 * bilateralFrac * Math.pow(activeNetworkParticipants / INITIAL_NETWORK_PARTICIPANTS, 0.12), 0, 5.5);
+      // Endogenous PoW work multiple follows real price & network demand with hardware deployment lag.
+      const targetWorkMultiple = Math.max(
+        0.25,
+        (xpiPriceIndex / 100) * Math.pow(rawNetworkDemand, 0.65),
+      );
+      xpiDifficultyIndex += (targetWorkMultiple - xpiDifficultyIndex) * 0.14;
 
-    xpiNetIssuancePct = clamp(annualBootstrapPct + annualTailPct - annualFeeBurnPct, -1.5, 25);
-    xpiSupplyIndex = clamp(xpiSupplyIndex * (1 + xpiNetIssuancePct / 100 / 12), 0.5, 12);
+      // Step the accepted Lotus consensus monetary schedule (R_0=42T, k_boot=22, T_g=2.4M, k_ref=19, 50% fee burn).
+      const txPerDay = activeNetworkParticipants * (0.25 + 1.75 * bilateralFrac);
+      const stepRes = stepLotusMonetaryMonth(monetaryState, {
+        workMultiple: xpiDifficultyIndex,
+        txPerDay,
+      });
+      monetaryState = stepRes.state;
+      xpiNetIssuancePct = stepRes.annualizedNetIssuancePct;
+      xpiSupplyIndex = monetaryState.supplyXpi / initialSupplyXpi;
 
-    const prevXpiPrice = xpiPriceIndex;
-    const targetPriceIndex = clamp(
-      100 * (rawNetworkDemand / Math.max(1, Math.pow(xpiSupplyIndex, 0.78))),
-      78,
-      650,
-    );
-    xpiPriceIndex = prevXpiPrice + (targetPriceIndex - prevXpiPrice) * 0.18;
-    xpiPriceHistory.push(xpiPriceIndex);
+      const prevXpiPrice = xpiPriceIndex;
+      const shockPriceMult = Math.exp(sentimentShock * 0.55);
+      // Free-floating real price index from demand / circulating supply (no artificial 650 cap).
+      const targetPriceIndex = Math.max(
+        5,
+        100 * (rawNetworkDemand / Math.max(0.25, Math.pow(xpiSupplyIndex, 0.78))) * shockPriceMult,
+      );
+      xpiPriceIndex = Math.max(5, prevXpiPrice + (targetPriceIndex - prevXpiPrice) * 0.18);
+      xpiPriceHistory.push(xpiPriceIndex);
 
-    const price6mAgo = xpiPriceHistory[Math.max(0, xpiPriceHistory.length - 7)]!;
-    const trailing6mXpiMomentum = clamp((xpiPriceIndex - price6mAgo) / Math.max(1, price6mAgo), -0.35, 0.8);
-    const xpiMonthlyRealReturn = clamp((xpiPriceIndex - prevXpiPrice) / Math.max(1, prevXpiPrice), -0.02, 0.035);
+      const price6mAgo = xpiPriceHistory[Math.max(0, xpiPriceHistory.length - 7)]!;
+      trailing6mXpiMomentum = clamp(
+        (xpiPriceIndex - price6mAgo) / Math.max(1, price6mAgo),
+        -0.45,
+        1.2,
+      );
+      xpiMonthlyRealReturn = clamp(
+        (xpiPriceIndex - prevXpiPrice) / Math.max(1, prevXpiPrice),
+        -0.08,
+        0.08,
+      );
+    } else {
+      xpiPriceHistory.push(0);
+    }
 
-    // 4. BTC 4-year halving issuance schedule + boom-bust cycle return for month m.
-    const btcHalvings = Math.floor(m / 48);
+    // 4. BTC 4-year halving issuance schedule (aligned to ~April 2028 = month 16 from Dec 2026:
+    //    halvings at months 16, 64, 112) + boom-bust cycle return for month m.
+    const btcHalvings = m < 16 ? 0 : 1 + Math.floor((m - 16) / 48);
     btcIssuancePct = 0.84 * Math.pow(0.5, btcHalvings);
     const btcCycleWave =
       Math.sin((2 * Math.PI * m) / 48) * 0.045 * btcVol +
       Math.cos((2 * Math.PI * m) / 17) * 0.02 * btcVol;
     const btcMonthlyRealReturn = 0.002 + 0.005 * inf + 0.0008 * btcHalvings + btcCycleWave;
-    // Post-halving subsidy cliffs shift more security burden onto L1 checkout fees.
     const btcL1SpendDrag = 0.003 + 0.006 * btcVol + 0.0012 * btcHalvings;
+    const wealthMarket: MonthlyWealthMarket = {
+      monthlyInflationRate,
+      monthlyControlDrag,
+      btcMonthlyRealReturn,
+      btcL1SpendDrag,
+      xpiMonthlyRealReturn,
+      gMerchXpi,
+    };
 
-    // 5. Grassroots seeding & peer-to-peer gifting exposure.
-    for (let i = 0; i < agents.length; i += 1) {
-      const a = agents[i]!;
-      if (a.xpiExposed) {
-        continue;
-      }
+    // 5. Grassroots seeding & peer-to-peer gifting exposure (only when Lotus is active).
+    //    Scales smoothly and continuously to 0 as seedMiningGifting -> 0 and externalOnboarding -> 0.
+    if (lotusActive) {
+      for (let i = 0; i < agents.length; i += 1) {
+        const a = agents[i]!;
+        if (a.xpiExposed) {
+          continue;
+        }
 
-      const c = a.clusterId;
-      let peerXpiCount = 0;
-      for (let p = 0; p < a.peers.length; p += 1) {
-        if (agents[a.peers[p]!]!.primaryCurrency === 'xpi') peerXpiCount += 1;
-      }
-      const peerXpiFrac = a.peers.length > 0 ? peerXpiCount / a.peers.length : 0;
-      const isSeedCluster = c < activeSeedClusters;
-      let exposeProb = 0;
-
-      if (params.seedMiningGifting <= 10) {
-        // Even with minimal outreach, fundamentalists still discover XPI organically online
-        // from its monetary prospects, forming a small niche (~1–5%) even if it never tips.
-        const fundamentalistDiscovery = a.beliefType === 'fundamentalist' ? 0.012 : 0;
-        exposeProb =
-          fundamentalistDiscovery +
-          (isSeedCluster ? 0.004 : 0.0005) * (params.seedMiningGifting / 10) +
-          peerXpiFrac * 0.08 +
-          gXpi * 0.04;
-      } else {
-        const seedClusterBoost = isSeedCluster ? 0.065 * seedNorm : 0.006 * seedNorm;
-        const wordOfMouth = peerXpiFrac * (0.34 + 0.18 * seedNorm);
-        const globalMedia = gXpi * 0.1 + extGrowth * 0.025;
-        exposeProb = clamp(
+        const c = a.clusterId;
+        let peerXpiCount = 0;
+        for (let p = 0; p < a.peers.length; p += 1) {
+          if (agents[a.peers[p]!]!.acceptsXpi) peerXpiCount += 1;
+        }
+        const peerXpiFrac = a.peers.length > 0 ? peerXpiCount / a.peers.length : 0;
+        const clusterSeedFrac = clamp(seedNorm * 6 - c, 0, 1);
+        const seedClusterBoost =
+          (0.05 * clusterSeedFrac + 0.005) * seedNorm * giftingConvMult;
+        const wordOfMouth = peerXpiFrac * (0.18 + 0.3 * seedNorm);
+        const extSignal =
+          extGrowth *
+          0.022 *
+          onboardingMult *
+          (a.beliefType === 'fundamentalist' ? 1.5 : 1.0);
+        const globalMedia = gXpi * 0.1 + extSignal;
+        const exposeProb = clamp(
           (seedClusterBoost + wordOfMouth + globalMedia) * (0.45 + 0.75 * a.techOpenness),
           0,
           0.58,
         );
-      }
 
-      if (rng() < exposeProb) {
-        a.xpiExposed = true;
+        if (rng() < exposeProb) {
+          a.xpiExposed = true;
+        }
       }
     }
 
@@ -872,7 +1091,7 @@ export function runCurrencyCompSim(
       // Direct social-graph peer share (Centola complex contagion)
       let peerXpiCount = 0;
       for (let p = 0; p < a.peers.length; p += 1) {
-        if (agents[a.peers[p]!]!.primaryCurrency === 'xpi') peerXpiCount += 1;
+        if (agents[a.peers[p]!]!.acceptsXpi) peerXpiCount += 1;
       }
       const peerXpiFrac = a.peers.length > 0 ? peerXpiCount / a.peers.length : cXpi;
 
@@ -884,60 +1103,69 @@ export function runCurrencyCompSim(
         agentPairAttempts[a.id]! > 0 ? agentPairXpiSuccess[a.id]! / agentPairAttempts[a.id]! : 0;
 
       const noisePay = randNormal(rng, 0, 0.11);
-      const noiseSave = randNormal(rng, 0, 0.11);
 
       // --- Everyday Checkout Utility ---
-      const debtTrapLock = a.primaryCurrency === 'usd_debt' ? 1.55 + 0.65 * a.debtRatio : 0;
+      const debtTrapLock = a.primaryCurrency === 'usd_debt' ? 1.75 + 0.75 * a.debtRatio : 0;
       const institutionalBonus =
-        (a.usdInstitutionalLock > 0.72 ? 1.45 : 0.75) *
+        (a.usdInstitutionalLock > 0.72 ? 1.85 : 0.85) *
           a.usdInstitutionalLock *
           (0.45 + 0.55 * stick) +
         debtTrapLock;
       const merchantFeePain = a.role === 'merchant' ? 0.18 * ctrl : 0;
+      // Fixed-rate legal-tender enforcement compels par USD acceptance at the register.
+      const legalTenderCheckoutPull =
+        0.32 * fixedRateEnforcement * (a.role === 'merchant' ? 1.35 : 0.85);
       const uPayUsd =
         (0.42 + 0.72 * stick) * effUsd +
-        institutionalBonus -
+        institutionalBonus +
+        legalTenderCheckoutPull -
         1.15 * inf -
         0.58 * ctrl -
         merchantFeePain +
         (a.primaryCurrency === 'usd' || a.primaryCurrency === 'usd_debt' ? 0.12 * stick : 0);
 
+      const btcMaxiStickiness =
+        a.btcConviction > 0.82
+          ? 2.2 +
+            (2.4 * (a.btcConviction - 0.82)) / 0.18 +
+            (a.primaryCurrency === 'btc' ? 0.55 : 0)
+          : 0.75 * a.btcConviction;
       const uPayBtc =
         0.42 * effBtc +
         0.28 * inf +
         0.24 * ctrl +
-        (a.btcConviction > 0.86 ? 2.15 : 0.75) * a.btcConviction -
+        btcMaxiStickiness -
         (0.55 + 0.85 * btcVol);
 
       let uPayXpi = -999;
-      if (a.xpiExposed || peerXpiFrac >= 0.15 || effXpi >= 0.12) {
-        // Belief-type specific conviction driver:
-        // - Fundamentalists respond to monetary soundness & inflation pain even at 0% adoption.
-        // - Price-Watchers respond strongly to trailing 6-month XPI purchasing power appreciation.
-        // - Social Conformists respond sharply once direct peer XPI share crosses their Granovetter threshold.
+      if (lotusActive && (a.xpiExposed || peerXpiFrac >= 0.15 || effXpi >= 0.12)) {
         let beliefBoost = 0;
-        let coldStartMult = 1;
+        let coldStartRoleMult = 1;
         if (a.beliefType === 'fundamentalist') {
-          // Fundamentalists value sound work-backed money on its own merits & long-term prospect
-          // even before mainstream adoption or price surges, forming an honest niche floor (~2–6%).
-          beliefBoost = 0.88 + 0.55 * a.techOpenness + 0.35 * inf + 0.25 * ctrl;
-          coldStartMult = 0.65;
+          beliefBoost = 0.84 + 0.48 * a.techOpenness + 0.35 * inf + 0.25 * ctrl;
+          coldStartRoleMult = 0.65;
         } else if (a.beliefType === 'price_watcher') {
-          beliefBoost = clamp(trailing6mXpiMomentum * 3.8, -0.35, 1.15) + 0.2 * extGrowth;
+          beliefBoost =
+            clamp(trailing6mXpiMomentum * 3.0, -0.45, 1.05) + 0.16 * extGrowth * onboardingMult;
         } else {
-          // Kuran / Granovetter threshold flip: below threshold = reluctance; above threshold = strong herd pull
           const margin = peerXpiFrac - a.activationThreshold;
-          beliefBoost = margin >= 0 ? 0.55 + 0.9 * margin : -0.45 * stubborn + 0.4 * margin;
+          beliefBoost = margin >= 0 ? 0.35 + 0.65 * margin : -0.58 * stubborn + 0.45 * margin;
         }
 
         const coldStartPenalty =
-          coldStartMult * (0.48 + 0.24 * stubborn) * (1 - smoothstep(0.0, 0.24, effXpi));
-        const pressure = clamp(inf * 0.65 + ctrl * 0.45 + seedNorm * 0.4 + extGrowth * 0.25, 0, 1.45);
-        const thiersBoost = 0.5 * smoothstep(0.1, 0.42, effXpi) * pressure;
+          coldStartRoleMult *
+          coldStartUncertMult *
+          (0.95 + 0.48 * stubborn) *
+          (1 - smoothstep(0.0, 0.32, effXpi));
+        const pressure = clamp(
+          inf * 0.65 + ctrl * 0.45 + seedNorm * 0.32 + extGrowth * 0.22,
+          0,
+          1.45,
+        );
+        // Thiers' Law (good money drives out bad at checkout) strengthens under floating exchange rates.
+        const thiersBoost = 0.48 * floatingFreedom * smoothstep(0.1, 0.45, effXpi) * pressure;
         const grassrootsOnboarding =
-          params.seedMiningGifting <= 10
-            ? 0.04 * (params.seedMiningGifting / 10)
-            : 0.68 * seedNorm * (0.42 + 0.58 * a.techOpenness);
+          0.42 * seedNorm * giftingConvMult * (0.42 + 0.58 * a.techOpenness);
         const merchantSignal =
           a.role === 'household'
             ? 0.36 * effMerchXpi + 0.28 * localPairSuccess
@@ -950,9 +1178,10 @@ export function runCurrencyCompSim(
           beliefBoost +
           0.26 * inf +
           0.26 * ctrl +
-          grassrootsOnboarding -
+          grassrootsOnboarding +
+          seedRegimeShift -
           coldStartPenalty +
-          (a.primaryCurrency === 'xpi' ? 0.08 : 0);
+          (a.acceptsXpi ? 0.08 : 0);
       }
 
       const evalChance =
@@ -964,13 +1193,13 @@ export function runCurrencyCompSim(
       if (rng() < evalChance) {
         const scoreUsd = uPayUsd + noisePay;
         const scoreBtc = uPayBtc + randNormal(rng, 0, 0.11);
-        const scoreXpi = uPayXpi + randNormal(rng, 0, 0.11);
+        const scoreXpi = lotusActive ? uPayXpi + randNormal(rng, 0, 0.11) : -999;
 
-        if (scoreXpi > scoreUsd && scoreXpi > scoreBtc) {
-          // Real-world dual-currency transition: citizens & shops keep accepting USD
-          // alongside XPI until fiat pain overcomes legal-tender enforcement.
-          const fiatToxic = inf * 0.65 + ctrl * 0.35 - 0.35 * legalNorm >= 0.4 && effXpi >= 0.45;
-          const usdObsoleteLocally = effUsd < 0.18 && effXpi >= 0.72 && legalNorm < 0.55;
+        if (lotusActive && scoreXpi > scoreUsd && scoreXpi > scoreBtc) {
+          const fiatToxic =
+            inf * 0.65 + ctrl * 0.35 - 0.4 * fixedRateEnforcement >= 0.4 && effXpi >= 0.45;
+          const usdObsoleteLocally =
+            effUsd < 0.18 && effXpi >= 0.72 && fixedRateEnforcement < 0.55;
           chosenPay = fiatToxic || usdObsoleteLocally ? 'xpi' : 'dual_xpi_usd';
         } else if (scoreBtc > scoreUsd && scoreBtc > scoreXpi) {
           chosenPay = 'btc';
@@ -980,42 +1209,49 @@ export function runCurrencyCompSim(
       }
 
       // --- Continuous Diversified Savings Portfolio (wUsd + wBtc + wXpi = 1) ---
-      // Households diversify smoothly across USD, BTC, and XPI rather than flipping 100% all-or-nothing.
+      // Gresham's Law under fixed-rate legal tender: people spend USD at checkout and hoard
+      // harder assets (XPI / BTC) in savings, reducing USD savings utility when inflation bites.
+      const greshamSavingsShift = fixedRateEnforcement * (0.4 + 0.6 * inf);
       const uSaveUsd =
         0.48 +
         (0.38 + 0.5 * stick) * effUsd +
         0.55 * a.usdInstitutionalLock -
         2.1 * inf -
-        0.62 * ctrl;
+        0.62 * ctrl -
+        0.28 * fixedRateEnforcement * inf;
 
       const uSaveBtc =
         0.22 +
         1.15 * inf +
         0.42 * ctrl +
+        0.32 * greshamSavingsShift +
         1.35 * a.btcConviction -
         0.52 * btcVol * (1.15 - 0.65 * a.riskTolerance);
 
       let uSaveXpi = -20;
-      if (a.xpiExposed || gXpi >= 0.08) {
+      const xpiSaveAvailable = lotusActive && (a.xpiExposed || gXpi >= 0.08);
+      if (xpiSaveAvailable) {
         const xpiTrustPenalty = 0.62 * (1 - smoothstep(0.02, 0.28, gXpi));
-        // Long-run sound-money conviction + mild momentum (prevents abrupt cliff when growth matures)
-        const pricePull = clamp(trailing6mXpiMomentum * 1.1, -0.1, 0.45);
+        const pricePull = clamp(trailing6mXpiMomentum * 1.0, -0.25, 0.55);
         uSaveXpi =
           0.34 +
           0.62 * effXpi +
           0.32 * gXpi +
           0.78 * inf +
           0.42 * ctrl +
+          0.38 * greshamSavingsShift +
           0.28 * a.techOpenness +
           pricePull -
           xpiTrustPenalty;
       }
 
       const temp = 0.65;
-      const maxU = Math.max(uSaveUsd, uSaveBtc, uSaveXpi);
+      const maxU = xpiSaveAvailable
+        ? Math.max(uSaveUsd, uSaveBtc, uSaveXpi)
+        : Math.max(uSaveUsd, uSaveBtc);
       const eUsd = Math.exp((uSaveUsd - maxU) / temp);
       const eBtc = Math.exp((uSaveBtc - maxU) / temp);
-      const eXpi = a.xpiExposed || gXpi >= 0.08 ? Math.exp((uSaveXpi - maxU) / temp) : 0;
+      const eXpi = xpiSaveAvailable ? Math.exp((uSaveXpi - maxU) / temp) : 0;
       const sumE = Math.max(1e-9, eUsd + eBtc + eXpi);
       const twUsd = eUsd / sumE;
       const twBtc = eBtc / sumE;
@@ -1025,30 +1261,23 @@ export function runCurrencyCompSim(
       const rebal = 0.1;
       a.saveWUsd = clamp(a.saveWUsd + rebal * (twUsd - a.saveWUsd), 0, 1);
       a.saveWBtc = clamp(a.saveWBtc + rebal * (twBtc - a.saveWBtc), 0, 1);
-      a.saveWXpi = clamp(a.saveWXpi + rebal * (twXpi - a.saveWXpi), 0, 1);
+      a.saveWXpi = lotusActive ? clamp(a.saveWXpi + rebal * (twXpi - a.saveWXpi), 0, 1) : 0;
       const wSum = Math.max(1e-9, a.saveWUsd + a.saveWBtc + a.saveWXpi);
       a.saveWUsd /= wSum;
       a.saveWBtc /= wSum;
-      a.saveWXpi /= wSum;
+      a.saveWXpi = lotusActive ? a.saveWXpi / wSum : 0;
 
       // 7. Update agent real wealth using diversified portfolio return & check USD debt trap.
-      const usdRet = -(monthlyInflationRate + monthlyControlDrag);
-      const portfolioReturn =
-        a.saveWUsd * usdRet + a.saveWBtc * btcMonthlyRealReturn + a.saveWXpi * xpiMonthlyRealReturn;
-      let wealthMult = 1 + portfolioReturn;
+      a.realWealth = stepAgentMonthlyWealth(
+        a.realWealth,
+        a.saveWUsd,
+        a.saveWBtc,
+        a.saveWXpi,
+        chosenPay,
+        wealthMarket,
+      );
 
-      if (chosenPay === 'btc') {
-        wealthMult *= 1 - btcL1SpendDrag * 0.4;
-      } else if (chosenPay === 'usd' || chosenPay === 'usd_debt') {
-        wealthMult *= 1 - monthlyControlDrag * 0.5;
-      }
-
-      a.realWealth = clamp(a.realWealth * wealthMult, 5, 1000);
-
-      if (
-        a.role === 'household' &&
-        (chosenPay === 'usd' || chosenPay === 'usd_debt')
-      ) {
+      if (a.role === 'household' && (chosenPay === 'usd' || chosenPay === 'usd_debt')) {
         const stressScore =
           inf * 0.65 + ctrl * 0.35 + a.debtRatio * 0.75 + (a.realWealth < 75 ? 0.35 : 0);
         if (stressScore > 0.82 && (a.realWealth < 82 || monthlyInflationRate > 0.008)) {
@@ -1061,8 +1290,9 @@ export function runCurrencyCompSim(
       const isXpiNow = chosenPay === 'xpi' || chosenPay === 'dual_xpi_usd';
       const wasXpi = a.primaryCurrency === 'xpi' || a.primaryCurrency === 'dual_xpi_usd';
       if (chosenPay !== a.primaryCurrency) {
-        if (isXpiNow && a.switchedMonth === null) {
-          a.switchedMonth = m;
+        if (isXpiNow) {
+          if (a.switchedMonth === null) a.switchedMonth = m;
+          if (a.firstSwitchedMonth === null) a.firstSwitchedMonth = m;
         } else if (!isXpiNow && wasXpi) {
           a.switchedMonth = null;
         }
@@ -1074,48 +1304,28 @@ export function runCurrencyCompSim(
     for (let i = 0; i < agents.length; i += 1) {
       const p = nextPrimary[i]!;
       agents[i]!.primaryCurrency = p;
-      agents[i]!.acceptsXpi = p === 'xpi' || p === 'dual_xpi_usd';
+      agents[i]!.acceptsXpi = lotusActive && (p === 'xpi' || p === 'dual_xpi_usd');
       agents[i]!.acceptsUsd = p !== 'xpi';
       agents[i]!.acceptsBtc = p === 'btc';
     }
 
-    // 8. Update the 3 named neighbors in the same economy.
-    davidPower = clamp(
-      davidPower * (1 - monthlyInflationRate - monthlyControlDrag * 1.1),
-      5,
-      500,
-    );
-
-    alexPower = clamp(
-      alexPower * (1 + btcMonthlyRealReturn - btcL1SpendDrag * 0.65),
-      5,
-      500,
-    );
-
-    if (mayaSwitchedMonth === null && (params.seedMiningGifting > 10 ? m >= 4 : m >= 12)) {
-      mayaSwitchedMonth = m;
-    }
-    if (mayaSwitchedMonth !== null) {
-      const localMerchantBenefit = smoothstep(0.08, 0.5, gMerchXpi);
-      const mayaReturn =
-        xpiMonthlyRealReturn +
-        0.0018 * localMerchantBenefit -
-        0.0022 * (1 - localMerchantBenefit);
-      mayaPower = clamp(mayaPower * (1 + mayaReturn), 5, 500);
-    } else {
-      mayaPower = clamp(mayaPower * (1 - monthlyInflationRate - monthlyControlDrag), 5, 500);
-    }
+    // 8. Update pinned reference USD-holdout (David) and BTC-only (Alex) shadow households
+    //    through the exact same monthly wealth update function as all simulated agents.
+    davidPower = stepAgentMonthlyWealth(davidPower, 1, 0, 0, 'usd', wealthMarket);
+    alexPower = stepAgentMonthlyWealth(alexPower, 0, 1, 0, 'btc', wealthMarket);
 
     const tick = buildTick(
       m,
       agents,
       params,
       pop,
+      lotusActive,
       bilateralXpiSettlementPct,
       activeNetworkParticipants,
       xpiPriceIndex,
       xpiNetIssuancePct,
       xpiDifficultyIndex,
+      xpiSupplyIndex,
       btcIssuancePct,
     );
     history.push(tick);
@@ -1140,25 +1350,62 @@ export function runCurrencyCompSim(
     switchedMonth: a.switchedMonth,
   }));
 
-  const earlyXpiFinal = round2(mayaPower);
+  // Select a real early-switching household agent for Maya (no scripted Month-4 formula).
+  let mayaAgent: InternalAgent | null = null;
+  for (let i = 0; i < pop.householdCount; i += 1) {
+    const a = agents[i]!;
+    if (a.firstSwitchedMonth !== null) {
+      if (
+        mayaAgent === null ||
+        a.firstSwitchedMonth < mayaAgent.firstSwitchedMonth! ||
+        (a.firstSwitchedMonth === mayaAgent.firstSwitchedMonth! && a.id < mayaAgent.id)
+      ) {
+        mayaAgent = a;
+      }
+    }
+  }
+
   const usdHoldoutFinal = round2(davidPower);
   const btcOnlyFinal = round2(alexPower);
 
-  const neighbors: CurrencyCompSnapshot['neighbors'] = {
-    earlyXpi: {
+  let earlyXpiNeighbor: NeighborComparison;
+  if (mayaAgent !== null) {
+    const mayaFinalPower = round2((mayaAgent.realWealth / Math.max(1, mayaAgent.initialWealth)) * 100);
+    const swMonth = mayaAgent.firstSwitchedMonth!;
+    earlyXpiNeighbor = {
       id: 'earlyXpi',
       name: 'Maya',
-      strategy: 'Early XPI Earner & Spender',
-      primaryCurrency: tippingMonth !== null ? 'xpi' : 'usd',
+      strategy: `Early XPI Adopter (Household #${mayaAgent.id + 1})`,
+      primaryCurrency: mayaAgent.primaryCurrency,
       startingPurchasingPower: 100,
-      finalPurchasingPower: earlyXpiFinal,
-      purchasingPowerChangePct: round2(earlyXpiFinal - 100),
-      switchedMonth: mayaSwitchedMonth,
+      finalPurchasingPower: mayaFinalPower,
+      purchasingPowerChangePct: round2(mayaFinalPower - 100),
+      switchedMonth: swMonth,
+      agentId: mayaAgent.id,
       notes:
         tippingMonth !== null
-          ? `Adopted XPI in month ${mayaSwitchedMonth}; bilateral XPI checkout reached ${latest.bilateralXpiSettlementPct}% and local merchants reached ${latest.merchantXpiPct}%.`
-          : `Tested XPI in month ${mayaSwitchedMonth}, but XPI never tipped (${latest.xpiPaymentSharePct}% share), leaving thin local merchant acceptance.`,
-    },
+          ? `Real simulated household #${mayaAgent.id + 1} switched to XPI in month ${swMonth}; bilateral XPI checkout reached ${latest.bilateralXpiSettlementPct}% and local merchants reached ${latest.merchantXpiPct}%.`
+          : `Real simulated household #${mayaAgent.id + 1} adopted XPI in month ${swMonth}, but XPI never tipped (${latest.xpiPaymentSharePct}% share), leaving thin local merchant acceptance.`,
+    };
+  } else {
+    earlyXpiNeighbor = {
+      id: 'earlyXpi',
+      name: 'Maya',
+      strategy: 'No XPI Adopter in This Run',
+      primaryCurrency: 'usd',
+      startingPurchasingPower: 100,
+      finalPurchasingPower: usdHoldoutFinal,
+      purchasingPowerChangePct: round2(usdHoldoutFinal - 100),
+      switchedMonth: null,
+      agentId: null,
+      notes: lotusActive
+        ? 'No household adopted XPI for checkout during this run, so Maya stayed on USD rails.'
+        : 'Lotus (XPI) is disabled in this baseline (USD vs. BTC only), so no household adopted XPI.',
+    };
+  }
+
+  const neighbors: CurrencyCompSnapshot['neighbors'] = {
+    earlyXpi: earlyXpiNeighbor,
     usdHoldout: {
       id: 'usdHoldout',
       name: 'David',
@@ -1191,5 +1438,50 @@ export function runCurrencyCompSim(
     agents: exportedAgents,
     tippingMonth,
     neighbors,
+  };
+}
+
+const DEFAULT_ENSEMBLE_SEEDS = [
+  2026, 101, 202, 303, 404, 505, 606, 707, 808, 909, 1010,
+];
+
+/**
+ * Run a lightweight multi-seed ensemble to compute p10 / p50 / p90 adoption uncertainty bands
+ * and tipping-rate statistics across plausible parameter/shock draws.
+ */
+export function runCurrencyCompEnsemble(
+  paramsInput?: Partial<CurrencyCompParams>,
+  steps = 120,
+  seeds: number[] = DEFAULT_ENSEMBLE_SEEDS,
+): CurrencyCompEnsembleResult {
+  const base = normalizeParams(paramsInput);
+  const usedSeeds = seeds.length > 0 ? seeds : [base.seed];
+  const runs = usedSeeds.map((seed) => runCurrencyCompSim({ ...base, seed }, steps));
+  const length = Math.max(0, Math.floor(steps)) + 1;
+
+  const bands: CurrencyCompEnsembleBandPoint[] = [];
+  for (let m = 0; m < length; m += 1) {
+    const acc = runs.map((r) => r.history[m]!.xpiAcceptancePct).sort((a, b) => a - b);
+    const pay = runs.map((r) => r.history[m]!.xpiPaymentSharePct).sort((a, b) => a - b);
+    bands.push({
+      month: m,
+      xpiAcceptanceP10: round2(quantile(acc, 0.1)),
+      xpiAcceptanceP50: round2(quantile(acc, 0.5)),
+      xpiAcceptanceP90: round2(quantile(acc, 0.9)),
+      xpiPaymentP10: round2(quantile(pay, 0.1)),
+      xpiPaymentP50: round2(quantile(pay, 0.5)),
+      xpiPaymentP90: round2(quantile(pay, 0.9)),
+    });
+  }
+
+  const tippedCount = runs.filter((r) => r.tippingMonth !== null).length;
+  const lastBand = bands[bands.length - 1];
+
+  return {
+    seeds: [...usedSeeds],
+    tippingRatePct: round2((tippedCount / runs.length) * 100),
+    medianFinalXpiAcceptancePct: lastBand?.xpiAcceptanceP50 ?? 0,
+    medianFinalXpiPaymentPct: lastBand?.xpiPaymentP50 ?? 0,
+    bands,
   };
 }

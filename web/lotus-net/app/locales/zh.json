@@ -236,13 +236,13 @@
       "credit": {
         "eyebrow": "400 户家庭实验室",
         "title": "为什么信用货币把人困在债务里",
-        "body": "调节利率、赤字与政策滞后，并排对比 400 户家庭在信用货币与 Lotus 下的命运——即使银行把 100% 利润重新花回社会。",
+        "body": "调整利率、赤字与政策滞后，观察模拟家庭与 Lotus 并排交易——即便银行把 100% 利润重新花回经济中。",
         "cta": "运行信用货币实验室 →"
       },
       "bitcoin": {
         "eyebrow": "日常商业实验室",
         "title": "为什么固定上限会冻结日常店铺",
-        "body": "把刚性 2100 万上限、四年减半断崖和 L1 手续费墙，与生产力通缩及 Lotus 弹性工作量供给直接对比。",
+        "body": "将刚性 2100 万上限、四年减半断崖与 L1 手续费墙，与生产率通缩及 Lotus 的启动储备＋移动参考 √算力尾发行进行对比。",
         "cta": "运行 Bitcoin 经济学实验室 →"
       },
       "competition": {
@@ -476,7 +476,7 @@
       },
       "vsBitcoin": {
         "question": "Lotus 与 Bitcoin 有什么不同？",
-        "body": "Lotus 保留了 Bitcoin 的 Proof-of-Work UTXO 基础，同时解决了其在支付、安全预算和可编程性上的局限：以亚秒级 Snowstorm 最终确认取代 10 分钟等待，以随难度自适应的发行机制取代固定减半断崖，并提供原生 UTXO 代币与费用可预测的可组合 MAST 智能合约。"
+        "body": "Lotus 保留比特币的 Proof-of-Work UTXO 基础，同时解决支付、安全预算与可编程性瓶颈：亚秒级 Snowstorm 最终性、衰减启动储备加移动参考 √算力尾发行（无骤降减半断崖）、原生 UTXO 代币及可组合 MAST 合约。"
       },
       "howToGetXpi": {
         "question": "如何获取或挖矿 XPI？",
@@ -707,7 +707,7 @@
     },
     "safetyNet": {
       "title": "全球货币安全网：",
-      "body": "当美元走弱时，与债务深度捆绑的储备货币（欧元、人民币、卢布）也会随之动荡。Lotus 被设计为独立、锚定能源的备用货币，任何人都无需许可即可持有与支付。"
+      "body": "当美元走弱时，与债务挂钩的储备货币也随之摇晃。Lotus 被设计为独立、无需许可的 Proof-of-Work 备选货币。"
     }
   },
   "wallets": {
@@ -2046,12 +2046,12 @@
   "creditMoney": {
     "meta": {
       "title": "为什么信用货币会将人困入债务之中",
-      "description": "基于 200 户家庭的交互式主体建模（ABM）模拟，揭示为何以债务为基础的货币会迫使社会在家庭普遍负债与食品杂货通胀之间两难抉择，以及滞后的央行政策如何放大经济周期波动。"
+      "description": "交互式多主体模拟，展示债务货币为何迫使社会在家庭负债与通胀间两难，以及滞后货币政策如何放大周期。"
     },
     "hero": {
-      "eyebrow": "交互式经济学实验室 · 400 户家庭",
+      "eyebrow": "交互式经济学实验室 · 信用货币",
       "title": "为什么信用货币会将人困入债务之中",
-      "lead": "现代货币大多以计息银行贷款的形式进入流通。调整利率、财政赤字、银行家回流消费率与央行政策滞后期，观察 400 户家庭在 10 年间的交易演化——并亲眼见证为何即便银行将 100% 利润花回经济体，债务陷阱依然无法消除。"
+      "lead": "现代货币大多以计息银行贷款形式进入流通。调整利率、赤字、银行回流率与政策滞后，观察模拟家庭 10 年间的交易演变。"
     },
     "challenge": {
       "title": "30 秒挑战",
@@ -2074,7 +2074,7 @@
       "govDeficitLabel": "政府赤字支出",
       "govDeficitHint": "占总收入比例的净财政注入。经济学视角：唯一的外部名义流动性来源；以直接侵蚀购买力为代价来缓冲违约。",
       "bankerSpendBackLabel": "银行利润回流消费率",
-      "bankerSpendBackHint": "银行将利息收入直接花回流通领域的比例。经济学视角：即使拉满到 100%，复利机制与随机冲击仍会将 60% 以上的家庭推入净负债。",
+      "bankerSpendBackHint": "银行利息收入重新花回经济的比例。即便达到 100%，复利债务与冲击仍会把相当比例的家庭推入净负债。",
       "policyLagLabel": "央行政策滞后期",
       "policyLagUnit": " 个月",
       "policyLagHint": "经济冲击发生到利率调整真正传导生效之间的延迟。经济学视角：Friedman 所指出的“漫长且多变的滞后期”会把逆周期政策变成顺周期震荡，并扩大 CPI 漂移。",
@@ -2103,8 +2103,8 @@
       "horizon": "七代人视野"
     },
     "grid": {
-      "ariaLabel": "按资产负债表偿付能力着色的 400 户模拟家庭",
-      "intro": "每个方格代表 400 户家庭之一，所有家庭面对完全相同的现实收入与突发事件冲击。点击或使用方向键查看任一家庭的资产负债表；护士 Maya 固定在 1 号方格。",
+      "ariaLabel": "按资产负债偿付能力着色的模拟家庭",
+      "intro": "每个方格代表一个面临相同收入与突发冲击的模拟家庭。点击任意方格查看资产负债表；Maya（护士）固定在第 1 格。",
       "legendCreditor": "净债权人",
       "legendSolvent": "有偿付能力",
       "legendTight": "手头吃紧 / 月光族",
@@ -2171,15 +2171,15 @@
     },
     "equations": {
       "title": "模型方程与开源代码",
-      "intro": "本模拟采用确定性 200 户家庭主体建模（ABM），使用固定种子的 mulberry32 伪随机数生成器，在客户端与服务端渲染（SSR）中结果完全一致。每户家庭初始均为 100 现金与 0 债务，信用货币与 Lotus 均运行在完全相同的月度收入与突发事件冲击序列之上。",
-      "code": "N = 200 户家庭; Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed)\nCycle[t] = 0.24 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.055*lag)) / 0.24)\nLotusCycle[t] = 0.12 * tanh((0.48*LotusCycle[t-1] + 0.55*shock[t]) / 0.12)\nRealCost[t] = RealCost[t-1] * (1 + max(0, deficit*0.17/12 + debtPressure - growth/12*0.35 + max(0, Cycle[t])*0.004))\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\n闭环支出池: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
+      "intro": "本模拟采用 mulberry32 PRNG 的确定性多主体模型（可调 50–1,000 户家庭），信用货币与 Lotus 运行在完全相同的闭环工资池与冲击之上。",
+      "code": "N = 50..1,000 households (default 400); Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed)\nCycle[t] = 0.24 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.055*lag)) / 0.24)  // g(0) = 0\nPrice[t] = Price[t-1] * (1 + broadMoneyGrowth - realOutputGrowth + cyclePressure)  // identical rule for both sides\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\nClosed-loop spend pool: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
       "sourceLabel": "在 GitHub 上查看 creditMoneyAbm.ts 源码"
     },
     "after": {
       "cyclesHeading": "为什么相机抉择的降息与 CPI 调整会加剧周期波动",
       "cyclesP1": "央行委员会无法实时洞察经济全局。等到经济放缓反映在滞后的统计数据中，委员会开会、投票决定利率调整，再等上 9 到 18 个月让信贷条件通过房贷与薪资传导下去时，经济早已转向。正如 Milton Friedman 所论证的那样，具有漫长且多变滞后期的相机抉择政策，往往会在经济复苏时注入刺激、在经济下滑时收紧银根——反而放大了它本想平滑的繁荣-萧条周期。",
       "cyclesP2": "与此同时，总体 CPI 并不是一条不可改变的物理常数，而是由委员会编制的指数，会受一篮子商品替代、权重修订与享乐质量调整的影响。当公布的通胀率低估了家庭真实生活成本时，工资调整就会落后于现实，政策也会维持得比储蓄者预期的更加宽松，从而悄然把购买力从工薪家庭手中抽走。",
-      "cyclesP3": "Lotus 采取了截然相反的架构路径：没有货币委员会，没有相机抉择的利率设定，也没有可被改写的物价指数。发行量完全由锚定现实能源消耗的公开、可验证工作量证明（Proof-of-Work）难度规则支配。由于该规则能够持续、透明地响应而无政治滞后，它能抑制货币震荡，让普通人安心规划多年未来。",
+      "cyclesP3": "Lotus 采取相反的架构路径：没有货币委员会、没有自由裁量利率，也没有可被改写的物价指数。发行完全遵循公开可验证的 Proof-of-Work 规则——衰减的启动储备加上移动参考 √算力尾发行——没有政治滞后，让普通人能够安心做长期规划。",
       "healthyHeading": "健康货币需要什么",
       "healthyLead": "在提及任何协议或代币之前，有三条结构性特征区分了“让社区蓬勃发展的货币”与“把人困在债务跑步机上的货币”：",
       "rule1Title": "1. 无债的基础发行",
@@ -2190,7 +2190,7 @@
       "rule3Body": "普通储蓄者应当能够跨年持有现金，而不必眼睁睁看着食品杂货价格翻倍，也不必为了原地踏步而被迫背上金融化杠杆。",
       "lotusNote": "Lotus（XPI）正是围绕这三条规则直接设计的：以挖矿难度作为对抗性揭示信号的无债工作量证明发行机制、亚秒级 Snowstorm 最终性，以及不存在任何能够稀释储蓄者的中央委员会。",
       "limitsHeading": "本模型的诚实局限性",
-      "limitsBody": "没有任何 200 户家庭的模拟能够穷尽全球经济的全部细节。本模型抽象掉了国际贸易、外汇储备、银行资本充足率与财政税收归宿，并且将 Lotus 设定为一个成熟、流动性充足的货币网络，而非仍处于早期采用波动阶段的资产。它的目的是提供结构性清晰度：把复利债务货币、回流消费守恒与政策滞后背后的数学机制独立呈现出来。",
+      "limitsBody": "任何小规模模拟都无法涵盖全球经济的全部细节。本模型旨在隔离复利债务货币、回流守恒与政策滞后的核心数学机制。",
       "ctaHeading": "继续探索",
       "ctaBitcoin": "等等——难道 Bitcoin 没有解决这个问题吗？",
       "ctaRapture": "查看经济狂喜（Economic Rapture）信息图",
@@ -2233,7 +2233,7 @@
     "hero": {
       "eyebrow": "交互式主体建模实验室",
       "title": "为什么固定上限代币会破坏日常商业",
-      "lead": "探索刚性的 2100 万枚供应上限、4 年减半悬崖与 L1 通道开启手续费高墙如何将货币变成囤积资产——并将货币通缩直接对比生产率通缩以及 Lotus 基于真实做功的弹性供应。",
+      "lead": "探索 2100 万硬顶、四年减半断崖与 L1 手续费墙如何把货币变成囤积资产——并与生产率通缩及 Lotus 的启动储备＋移动参考 √算力尾发行直接对比。",
       "challengeTitle": "30 秒微挑战",
       "challengeBody": "减半刚刚将矿工收入腰斩，而 BTC 正在暴涨。尝试让 75% 的商铺保持营业并以 BTC 定价——哪怕把 Lightning 普及度调到最高。"
     },
@@ -2257,7 +2257,7 @@
       "modeMonetary": "货币囤积通缩（2100 万枚上限）",
       "modeProductivity": "生产率通缩（更便宜的电视对照组）",
       "modeMonetaryNote": "固定供应迫使增长的需求全部转化为币价上涨。囤币收益超过生产性劳动，冻结零售商业。",
-      "modeProductivityNote": "对照实验：电视等商品因真实效率提升而降价，同时弹性货币使商户利润率保持健康。",
+      "modeProductivityNote": "对照实验：电视等商品因真实效率提升而变便宜，同时可预期的货币让商户利润保持健康。",
       "demandGrowthLabel": "采用率 / 需求增长",
       "demandGrowthHint": "冲击固定供应时间表的年化需求增长率（5% 至 60%）。",
       "speculativeWaveLabel": "投机浪潮强度",
@@ -2265,7 +2265,9 @@
       "merchantMarginLabel": "咖啡店目标利润率",
       "merchantMarginHint": "Sam 咖啡店及商业街同行设定的目标营业利润率（默认 21%）。",
       "l2ScalingLabel": "Lightning / L2 扩容程度",
-      "l2ScalingHint": "即便 L2 使用率很高，L1 通道开启手续费高墙仍会将小额用户推入托管中心，而货币门槛收益率陷阱也依然存在。"
+      "l2ScalingHint": "即便 L2 使用率很高，L1 通道开启手续费高墙仍会将小额用户推入托管中心，而货币门槛收益率陷阱也依然存在。",
+      "agentCountLabel": "模拟家庭与商户总数",
+      "agentCountHint": "调整总主体规模（50–500）：{consumers} 位消费者、{shops} 家商户及矿工。"
     },
     "kpis": {
       "shopsOpenLabel": "以 BTC 营业的商铺",
@@ -2284,22 +2286,26 @@
     },
     "grid": {
       "title": "商业街商铺网格：为囤币而停业的商铺",
-      "subtitle": "40 家小商户每月都要决定：继续以 BTC 定价、退回美元计价，还是干脆歇业直接囤币。点击任意方格查看详情。",
-      "ariaLabel": "40 家商业街商铺模拟网格",
-      "legendOpen": "营业并以 BTC 定价",
-      "legendUsd": "仅以美元定价",
-      "legendHodl": "歇业囤币",
-      "statusOpen": "营业并以 BTC 定价",
-      "statusUsd": "仅以美元定价",
-      "statusHodl": "歇业囤币",
+      "subtitle": "模拟小商户每月决定：使用基层自托管 BTC 营业、通过托管 L2 / 欠条枢纽维持生计，或在拥有 ≥24 个月生活储备后歇业囤币 HODL。点击方格查看。",
+      "ariaLabel": "模拟商户网格",
+      "legendOpen": "营业 · 自托管 BTC",
+      "legendUsd": "营业 · 托管 L2 / 欠条",
+      "legendHodl": "歇业 · 资金囤币 Hodl",
+      "statusOpen": "营业 · 自托管 BTC",
+      "statusUsd": "营业 · 托管 L2 / 欠条",
+      "statusHodl": "歇业 · 资金囤币 Hodl",
       "shopCellLabel": "{name} — {status}（利润率 {margin}%，销售指数 {sales}）",
       "pinnedBadge": "固定案例研究",
       "selectedMargin": "目标利润率",
       "selectedSales": "月度销售指数",
       "samCardTitle": "Sam 咖啡店（实时状态）",
       "samCardBodyOpen": "Sam 仍在营业并直接以 BTC 为拿铁定价，因为预期营业利润率高于货币门槛收益率。",
-      "samCardBodyUsd": "剧烈波动与 L1 手续费摩擦迫使 Sam 改用美元报价并立即兑换，放弃了将 BTC 作为记账单位。",
-      "samCardBodyHodl": "本周期持有 1.00 BTC 静止不动比烘焙咖啡豆多赚 {loss} BTC。Sam 关掉了烘焙机选择囤币，不再拿营运资金冒险。"
+      "samCardBodyUsd": "剧烈波动与 L1 手续费摩擦迫使 Sam 放弃基层自托管，转入托管 L2 / 欠条枢纽以继续支付生活开支。",
+      "samCardBodyHodl": "本周期持有 1.00 BTC 静止不动比烘焙咖啡豆多赚 {loss} BTC。Sam 关掉了烘焙机选择囤币，不再拿营运资金冒险。",
+      "consumersStripTitle": "家庭 / 消费者分布（{count}）",
+      "consumersSpending": "消费：{count}",
+      "consumersCustodial": "托管 L2：{count}",
+      "consumersHoarding": "囤币：{count}"
     },
     "ledger": {
       "title": "Sam 咖啡店账本",
@@ -2315,8 +2321,8 @@
       "netResultLabel": "净经营结果",
       "verdictHodlTitle": "结论：囤币胜过生产性劳动",
       "verdictHodlBody": "周期结束时，Sam 手里的币比出发时更少（{actual} BTC 对 1.00 BTC）。相比什么都不干，辛勤经营反而亏掉了 BTC 本金。",
-      "verdictUsdTitle": "结论：被迫退回美元计价",
-      "verdictUsdBody": "利润空间被压缩且波动率过高，无法承受 BTC 库存风险。Sam 退回以美元定价。",
+      "verdictUsdTitle": "结论：被迫转入托管 L2 / 欠条",
+      "verdictUsdBody": "利润被压缩，且 L1 手续费与波动率过高，难以承担自托管 BTC 库存风险。Sam 只能通过托管 L2 / 欠条枢纽继续营业维持生计。",
       "verdictProfitableTitle": "结论：生产性劳动保持盈利",
       "verdictProfitableBody": "在稳定的记账单位下，Sam {margin}% 的手艺经营赚取了真实盈余（{actual} BTC），店铺得以继续营业。",
       "contrastHeading": "为什么“人们照样会买电视！”救不了固定上限货币",
@@ -2324,12 +2330,13 @@
       "contrastMonetaryBody": "2100 万枚固定上限造成负的供应价格弹性。货币自身升值快于企业利润率，让每一次消费都变成懊悔。",
       "contrastProductivityTitle": "生产率通缩（更便宜的电视）",
       "contrastProductivityBody": "电视变便宜是因为工厂效率提高——而不是因为货币稀缺。商户成本随售价同步下降，因此利润率与产出双双扩张。",
-      "contrastLotusTitle": "Lotus（真实做功支撑的弹性供应）",
-      "contrastLotusBody": "由难度支配的工作量证明发行机制会随真实需求平滑扩张，保持记账单位稳定，让商铺维持营业（{shopsOpen}% 营业中）。"
+      "contrastLotusTitle": "Lotus（启动储备＋移动参考尾发行）",
+      "contrastLotusBody": "启动储备衰减、移动参考 √算力尾发行与 50% 手续费销毁使发行可预期且无减半断崖（{shopsOpen}% 自托管）。",
+      "contrastLotusBodyStressed": "在极端需求浪潮或早期供应稀释下，即便 Lotus 的发行计划也会面临利润压缩（{shopsOpen}% 自托管），但避免了 L1 手续费墙与托管化。"
     },
     "halving": {
       "title": "减半悬崖与负供应价格弹性（PES）波动率",
-      "subtitle": "每过 48 个月，区块补贴就会在一夜之间骤降 50%，制造出放大投机繁荣-萧条周期的供应冲击；而 Lotus 与难度挂钩的发行量则始终平滑。",
+      "subtitle": "每 48 个月区块补贴骤降 50%，制造放大投机周期的供给冲击；而 Lotus 的启动储备衰减与移动参考 √算力尾发行保持平滑。",
       "priceChartAria": "跨越 4 年减半悬崖的 BTC 价格指数与 Lotus 价格指数对比",
       "priceChartCaption": "第 0 个月基准指数为 100。垂直标记表示每 4 年一次的 50% 减半悬崖。在货币通缩下，囤积会收缩活跃流通盘并放大需求浪潮。",
       "seriesBtcPrice": "BTC 价格指数",
@@ -2339,13 +2346,14 @@
       "seriesVolatility": "BTC 年化波动率（%）",
       "seriesSubsidy": "区块补贴（x20 BTC）",
       "markerHalving1": "第 1 次减半（3.125 -> 1.56 BTC）",
-      "markerHalving2": "第 2 次减半（1.56 -> 0.78 BTC）"
+      "markerHalving2": "第 2 次减半（1.56 -> 0.78 BTC）",
+      "markerHalving3": "第 3 次减半 (0.78 -> 0.39 BTC)"
     },
     "commerce": {
       "title": "真实商业与 Lightning 托管化转向",
       "subtitle": "Lightning 降低了链下支付摩擦，但开启、再平衡与关闭通道依然需要 L1 区块空间。飙升的 L1 手续费将小额余额用户挤入托管中心，而萎缩的区块补贴则推高了后补贴时代的安全风险。",
       "commerceChartAria": "真实商业指数随时间的变化",
-      "commerceChartCaption": "40 家商铺实际生产与交易的真实商品总量（第 0 个月基准指数为 100）。",
+      "commerceChartCaption": "所有模拟商户生产与交易的真实商品总量（第 0 月指数为 100）。",
       "seriesBtcCommerce": "真实商业指数",
       "seriesLotusCommerce": "Lotus 真实商业指数",
       "riskChartAria": "Lightning 托管比例与后补贴时代安全不稳定性",
@@ -2362,8 +2370,8 @@
     },
     "equations": {
       "title": "底层机制：方程与主体规则",
-      "intro": "本模拟在 TypeScript 中以确定性方式运行，使用固定种子的 Mulberry32 伪随机数生成器，覆盖 40 家商铺、100 名消费者与 24 名矿工共 120 个月度时间步。",
-      "code": "halvings = floor(month / 48); blockSubsidy = 3.125 / 2^halvings\nhurdleRatePct = 0.35 * max(0, trailing12mAppreciation) + 0.55 * demandGrowth * (0.65 + 0.45 * wave)\nactualRevenueBtc = ((1 + marginPct/100) / (1 + hurdleRatePct/100)) * demandFriction\nchannelLifecycleCost = 2.5 * l1FeeUsd  // 若 > 余额的 5% -> 进入托管中心\nsecurityInstability = f(feeShareOfReward, subsidyCompression, stressedHashShare, volatility)",
+      "intro": "本模拟在 TypeScript 中确定性运行，支持可调家庭、商户与矿工数量（默认 140 位消费者、40 家商户、20 名矿工），共 120 个月度步长。",
+      "code": "halvings = month < 16 ? 0 : 1 + floor((month - 16) / 48); blockSubsidy = 3.125 / 2^halvings\nhurdleRatePct = 0.45 * trailing12mAppreciation + 0.55 * (secularDemandGrowth - chainNetIssuancePct)  // identical for BTC & Lotus\nactualRevenueBtc = ((1 + marginPct/100) / (1 + abs(hurdleRatePct)/100)) * demandFriction\nchannelLifecycleCost = 2.5 * l1FeeUsd  // if > 5% of balance -> custodial hub\nsecurityInstability = f(feeShareOfReward, log2(subsidyCompression), stressedHashShare, volatility)",
       "sourceLabel": "查看完整模拟源码（bitcoinEconomicsAbm.ts）"
     },
     "after": {
@@ -2378,13 +2386,13 @@
       "lotusCardFiatTitle": "法币与信用货币印钞",
       "lotusCardFiatBody": "由商业银行与央行以接近零的边际成本凭空创造，最先流向受政治青睐的借款人（坎蒂隆效应），没有任何物理锚定。",
       "lotusCardWorkTitle": "Lotus：1 AVU = 1 kWh 真实做功",
-      "lotusCardWorkBody": "每一枚新增 XPI 都需要真实的工作量证明能源消耗。发行量随挖矿难度呈对数级缩放——没有任何人能免费印币，且供应仅在全球需求足以支撑真实能源做功时才扩张。",
+      "lotusCardWorkBody": "每一枚新增 XPI 都需要真实的 Proof-of-Work 能源投入。发行遵循 42T 衰减启动储备（半衰期约 11 年）与移动参考 √算力尾发行（2 年算力均值）——无人能免费印钞。",
       "lotusCardBurnTitle": "50% 手续费销毁与平滑稳定性",
-      "lotusCardBurnBody": "每笔交易手续费的一半会被永久销毁，在商业活跃期对冲新增发行。没有 4 年减半悬崖，矿工得以保持可预期的安全收益，商户也得以保有稳定的记账单位。",
+      "lotusCardBurnBody": "每笔交易手续费的一半将被永久销毁。没有四年一次的减半断崖，矿工得以获得更可预期的安全收益。",
       "healthyEyebrow": "设计原则",
       "healthyTitle": "健康货币需要什么",
-      "healthyRule1Title": "1. 真实做功支撑的弹性供应",
-      "healthyRule1Body": "供应应当通过开放的工作量证明竞争平滑响应真实需求——同时消除零成本的法币贬值与刚性上限引发的囤积螺旋。",
+      "healthyRule1Title": "1. 可预期的 Proof-of-Work 发行",
+      "healthyRule1Body": "供应应遵循公开可验证的 Proof-of-Work 规则——既消除零成本法币贬值，也消除剧烈的减半断崖。",
       "healthyRule2Title": "2. 面向商业的可靠记账单位",
       "healthyRule2Body": "像 Sam 咖啡店这样的实体企业，需要营业利润率能够跑赢资金闲置。货币必须奖励创造真实商品，而不是惩罚消费。",
       "healthyRule3Title": "3. 非托管的 L1 扩展能力与持久安全性",
@@ -2407,23 +2415,29 @@
       "ref5Note": "实测了 Lightning 网络中的极端枢纽中心化现象（通道容量基尼系数 ≈ 0.88），揭示出结构性的中心化压力。"
     },
     "dual": {
-      "btcPanelTitle": "Bitcoin（2100 万枚上限）· 40 家商铺",
-      "btcPanelCount": "{open}/40 家营业中",
-      "lotusPanelTitle": "相同的 40 家商铺 · Lotus",
-      "lotusPanelCount": "{open}/40 家营业中",
-      "lotusGridAriaLabel": "在对应 Lotus 经济体中营业的相同 40 家主街商铺",
-      "lotusLegendOpen": "营业中并以 XPI 标价",
-      "lotusStatusOpen": "营业中并以 XPI 标价",
+      "btcPanelTitle": "Bitcoin（2100 万上限）· 商户",
+      "btcPanelCount": "{open}/{total} L1 BTC",
+      "lotusPanelTitle": "同一批商户 · Lotus",
+      "lotusPanelCount": "{open}/{total} L1 XPI",
+      "lotusGridAriaLabel": "在配对 Lotus 经济中运营的同一批模拟商户",
+      "lotusLegendOpen": "营业 · 自托管 XPI",
+      "lotusStatusOpen": "营业 · 自托管 XPI",
       "samDualTitle": "Sam 的咖啡店 —— 平行宇宙",
       "samBtcHeading": "在 Bitcoin（2100 万枚上限）下",
       "samLotusHeading": "在 Lotus 下的同一个 Sam",
-      "samLotusBody": "与挖矿难度挂钩的弹性发行使 XPI 稳定在 100 附近，且 L1 手续费保持低位。Sam 继续营业，直接以 XPI 为拿铁标价，月度销售指数增长至 {sales}。"
+      "samLotusBody": "启动储备衰减、Lotus 移动参考 √算力尾发行以及充裕的 L1 容量将手续费压至极低。Sam 继续以自托管 XPI 营业，月度销售指数达 {sales}。",
+      "lotusStatusFallback": "营业 · 利润承压 / 对冲",
+      "lotusLegendFallback": "营业 · 利润承压 / 对冲",
+      "lotusStatusHodl": "歇业 · 资金囤持 XPI",
+      "lotusLegendHodl": "歇业 · 资金囤持 XPI",
+      "samLotusBodyFallback": "价格波动或早期供应稀释压缩了 Sam 的 XPI 利润率；Sam 继续营业并对冲营运资金（月销售指数 {sales}）。",
+      "samLotusBodyHodl": "XPI 快速升值超过了 Sam 的经营利润率；在具备充足储备后，Sam 暂停烘焙以持有 XPI。"
     }
   },
   "currencyComp": {
     "meta": {
       "title": "货币竞争与蒂尔斯定律实验室 — Lotus (XPI)",
-      "description": "包含 400 个主体的交互式模拟：USD、Bitcoin (BTC) 与 Lotus (XPI) 在同一经济体中正面竞争。测试网络效应何时锁定法币，以及蒂尔斯定律何时推动日常商业发生转向。"
+      "description": "交互式多主体模拟：USD、Bitcoin (BTC) 与 Lotus (XPI) 在同一经济体内正面竞争。"
     },
     "hero": {
       "eyebrow": "交互式货币实验室 · 蒂尔斯定律",
@@ -2457,17 +2471,18 @@
       "socialStubbornnessLabel": "社会惯性阈值（Granovetter θ）",
       "socialStubbornnessHint": "在从众者转向之前，需要多少比例的直接交易伙伴先使用 XPI（Granovetter 1978）。",
       "externalOnboardingLabel": "外部网络增长",
-      "externalOnboardingHint": "全球新参与者加入 XPI 的速度，在弹性 PoW 供应下推动内生购买力变化。",
+      "externalOnboardingHint": "全球新参与者加入 XPI 的速度，在 Lotus 共识发行曲线下驱动内生购买力。",
       "agentCountLabel": "模拟家庭与商户数量",
       "agentCountHint": "将城镇规模从 50 调整至 1,000（90% 家庭，10% 商户）。",
       "legalTenderLabel": "法币强制与税务摩擦（格雷欣法则）",
-      "legalTenderHint": "强力法币管制迫使商户接受 USD 并触发格雷欣法则：人们优先花掉 USD，把 XPI/BTC 留作储蓄。"
+      "legalTenderHint": "固定汇率法币强制会触发格雷欣法则（支付用 USD、储蓄囤 XPI/BTC）；低强制下的浮动汇率则触发蒂埃尔法则（良币驱逐劣币）。"
     },
     "presets": {
       "emergingCrisis": "新兴市场危机",
       "statusQuoFail": "平稳美元（缓慢积累）",
       "usdCollapse": "USD 崩溃与储备外逃",
-      "grassrootsWave": "草根挖矿与赠予浪潮"
+      "grassrootsWave": "草根挖矿与赠予浪潮",
+      "noLotus": "无 Lotus（仅 USD 与 BTC）"
     },
     "kpis": {
       "xpiCheckoutLabel": "接受 XPI",
@@ -2496,8 +2511,8 @@
       "dualXpiUsd": "USD + XPI（双币）"
     },
     "map": {
-      "intro": "每个方格代表分布在 20 个本地贸易集群中的 360 户家庭或 40 家商户之一，按其日常结账使用的货币着色。",
-      "gridAriaLabel": "按主要日常使用货币着色的 400 位居民货币分布图",
+      "intro": "每个方格代表本地交易集群中的模拟家庭（90%）或商户（10%），按日常结账货币着色。",
+      "gridAriaLabel": "按日常主要货币着色的模拟居民货币地图",
       "roleHousehold": "家庭",
       "roleMerchant": "商户",
       "switchedNote": "在第 {month} 月切换至 XPI。",
@@ -2522,11 +2537,13 @@
       "tippingMarker": "蒂尔斯定律引爆点（第 {month} 月）",
       "checkoutTitle": "货币接受率（合计可超过 100%）",
       "checkoutAriaLabel": "USD、BTC 与 Lotus XPI 日常结账份额百分比的时间序列图",
-      "checkoutCaption": "在 400 位居民中，将各货币作为主要日常支付轨道的人数占比。",
+      "checkoutCaption": "将各货币作为日常主要支付工具的模拟居民占比。",
       "savingsTitle": "家庭储蓄份额 (%)",
       "savingsAriaLabel": "USD、BTC 与 Lotus XPI 家庭储蓄份额百分比的时间序列图",
       "savingsCaption": "将长期储蓄存放在 USD、BTC 或 Lotus XPI 中的居民占比。高信念储蓄者即使拒绝在结账时花掉 BTC，也往往把财富存放在 BTC 中。",
-      "explainer": "在法币承压时，储蓄者会逃向 BTC 作为投机性价值存储，同时因波动率和 L1 手续费而避免在收银台使用 BTC。一旦草根集群达到临界规模，Lotus XPI 便会占领日常结账场景。"
+      "explainer": "在法币承压时，储蓄者会逃向 BTC 作为投机性价值存储，同时因波动率和 L1 手续费而避免在收银台使用 BTC。一旦草根集群达到临界规模，Lotus XPI 便会占领日常结账场景。",
+      "bandLegend": "XPI p10–p90 区间（11 种子）",
+      "bandSummary": "多种子区间：11 个种子中 {rate}% 突破临界点 · 第 {month} 月 XPI 范围 {p10}%–{p90}%"
     },
     "forces": {
       "intro": "每个月，居民在决定继续留在 USD 轨道、使用 BTC 支付还是切换到 Lotus XPI 之前，都会权衡四种相互竞争的压力。",
@@ -2567,25 +2584,29 @@
       "usabilityUsdBroad": "通用 —— 几乎所有商户、房东与薪资发放系统都接受。",
       "usabilityBtcFrictionHigh": "结账可用性低 —— 剧烈的价格波动与 L1 手续费让日常消费代价高昂。",
       "usabilityBtcFrictionModerate": "结账仅限小众场景 —— 大额采购尚可，日常小额消费依然不便。",
-      "takeaway": "注意 Maya 并不会自动胜出：在“平稳 USD”情景下，过早采纳 XPI 反而表现不佳，因为商户接受度不足会损害流动性。只有当真实的法币痛感或密集的草根集群引爆本地经济时，蒂尔斯定律才会奖励早期切换者。"
+      "takeaway": "注意 Maya 并不会自动胜出：在“平稳 USD”情景下，过早采纳 XPI 反而表现不佳，因为商户接受度不足会损害流动性。只有当真实的法币痛感或密集的草根集群引爆本地经济时，蒂尔斯定律才会奖励早期切换者。",
+      "mayaRealStrategy": "真实早期采用者（家庭 #{id}）",
+      "mayaNoAdopterStrategy": "本次运行无 XPI 采用者",
+      "mayaNoAdopter": "本情景中没有家庭在支付中采用 XPI，因此 Maya 继续留在 USD 体系。",
+      "usabilityNoXpi": "无 — 此基准情景未启用 Lotus XPI，日常支付仍停留在 USD。"
     },
     "equations": {
       "title": "模型方程与源代码",
-      "intro": "这个确定性基于主体的模型模拟了分布在 20 个本地贸易集群中的 360 户家庭与 40 家商户。每次运行均从 0% XPI、5% BTC 和 95% USD 开始，并分别评估日常结账效用与长期储蓄效用。",
-      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nX -> Y bilateral trade settles in XPI iff both peers accept XPI (Kiyotaki-Wright)\nGranovetter flip: conformists switch once peerXpiFrac >= theta_i (socialStubbornness)\nP_XPI(t) = 100 * (N_active(t)/1000)^0.42 * (1 + 0.35*bilateral) / (1 + 0.42*log2(demand))\nPrice-watchers follow 6m dP_XPI; fundamentalists weigh work-backed supply & inflation pain",
+      "intro": "本确定性多主体模型模拟可调规模的家庭（90%）与商户（10%）（50–1,000 主体），起始为 0% XPI、5% BTC 与 95% USD。",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\n双边交易 X -> Y 在双方均接受 XPI 时以 XPI 结算 (Kiyotaki-Wright)\n固定汇率法币 -> 格雷欣法则（花 USD、存 XPI/BTC）；浮动汇率 -> 蒂埃尔法则\nLotus 共识: R_0 = 42T (k_boot=22, ~11.1yr) + T = T_g*sqrt(W/A) (k_ref=19, ~2yr EMA) - 50% fee burn\n多种子不确定性: 对数正态参数抽样 + AR(1) 情绪冲击",
       "sourceLabel": "在 GitHub 上查看 currencyCompetitionAbm.ts"
     },
     "after": {
       "thiersHeading": "蒂尔斯定律 vs. 网络效应锁定",
-      "thiersP1": "当人们可以自由选择如何结算交易时，劣币只有在既有网络效应仍大于持有它的痛苦时才能存活。这一动态被称为蒂尔斯定律（Thiers' Law）：一旦通胀、资本管制或银行摩擦越过本地临界阈值，商户和家庭就会抛弃不断贬值的法币，转而使用更稳健的货币。",
-      "thiersP2": "同样重要的是，当法币保持平稳时，网络效应会反向发挥作用。在“平稳 USD”预设下（2% 通胀、极低管制、薄弱的草根推广），Lotus XPI 永远无法突破临界规模。冷启动摩擦与薪资锁定让几乎所有人都留在 USD 轨道上。一个严肃的货币模型必须展示正反两面：稳健货币不会靠一厢情愿胜出。",
+      "thiersP1": "格雷欣法则（劣币驱逐良币）适用于法律强制固定汇率按面值接受的情境。在浮动汇率下则恰恰相反——蒂埃尔法则（良币驱逐劣币）：一旦通胀、资本管制或银行摩擦超过局部阈值，商户和家庭会放弃贬值法币。",
+      "thiersP2": "同样重要的是，当法币保持平稳时网络效应会反向作用。在 Calm USD 预设（2% 通胀、极低管制）下，Lotus XPI 在大多数随机种子中都很少跨越临界点。",
       "thiersP3": "跨越引爆点需要两个要素协同作用：既有货币中的现实摩擦，以及一种零资本入门通道——例如空闲算力挖矿和点对点赠予——它能够培育出密集的本地商户集群，而不是把零散持有者分散在地图各处。",
       "splitHeading": "为什么 Bitcoin 与 Lotus 会在储蓄与结账上分化",
       "splitLead": "现实经济体很少在所有货币职能上收敛到单一工具。将结账效用与储蓄效用分开来看，就能明白为什么三种货币可以在各自的生态位中共存：",
       "pillarUsdTitle": "USD：既有支付轨道与债务锁定",
       "pillarUsdBody": "税收、按揭贷款和机构薪资发放即使在高通胀下也会制造对法币的刚性需求。背负沉重法币债务的家庭，在储蓄者早已撤离之后仍可能长期被债务锁定在 USD 轨道上。",
       "pillarBtcTitle": "Bitcoin (BTC)：投机性储蓄",
-      "pillarBtcBody": "高信念储蓄者将 BTC 视为对冲法币贬值的数字黄金，但暴涨暴跌的波动率与基础层手续费摩擦使 BTC 的结账采纳率保持在低位——这正呼应了格雷欣式的对高波动储备资产的囤积行为。",
+      "pillarBtcBody": "高信念储户将 BTC 视为对冲法币贬值的数字黄金，但剧烈波动和底层手续费使 BTC 主要停留在储蓄而非日常零售支付。",
       "pillarXpiTitle": "Lotus (XPI)：日常点对点商业",
       "pillarXpiBody": "凭借低手续费、Snowstorm 亚秒级最终性以及零资本草根引导，只要有足够多的邻里既能赚取又能花出 XPI，Lotus XPI 就会专门竞逐本地商户集群与日常结账场景。",
       "limitsHeading": "坦诚的模型局限性",
@@ -2607,9 +2628,18 @@
       "participantsLabel": "全球活跃 XPI 网络",
       "participantsHint": "从 1,000 名早期先锋不断扩张的参与者规模。",
       "priceLabel": "内生 XPI 价值指数",
-      "priceHint": "第 0 月为 100；随真实需求上升，并由弹性 PoW 供应平缓调节。",
-      "issuanceLabel": "XPI 净发行率（启动衰减 + √算力 − 燃烧）",
-      "issuanceHint": "早期较高发行鼓励消费与赠予；BTC 减半发行率：{btc}%/年。"
+      "priceHint": "第 0 月为 100；根据真实需求与 Lotus 共识供给自由浮动。",
+      "issuanceLabel": "XPI 净发行率（启动储备 + 移动尾部 − 销毁）",
+      "issuanceHint": "42T 启动储备（半衰期 ~11.1 年）+ 2 年移动参考尾发行 − 50% 手续费销毁；BTC 减半速率：{btc}%/年。"
     }
+  },
+  "abmSwitcher": {
+    "ariaLabel": "经济学模拟实验室",
+    "creditTitle": "信用货币",
+    "creditDesc": "法币债务与通胀对比 Lotus",
+    "bitcoinTitle": "比特币本位",
+    "bitcoinDesc": "无美元 2100 万上限对比 Lotus",
+    "competitionTitle": "货币竞争",
+    "competitionDesc": "当下 USD、BTC 与 XPI 竞争"
   }
 }

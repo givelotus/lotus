@@ -236,13 +236,13 @@
       "credit": {
         "eyebrow": "Mô phỏng 400 hộ gia đình",
         "title": "Vì sao tiền tín dụng tạo bẫy nợ",
-        "body": "Điều chỉnh lãi suất, thâm hụt và độ trễ chính sách để so sánh 400 hộ gia đình trực tiếp với Lotus—ngay cả khi ngân hàng chi lại 100% lợi nhuận.",
+        "body": "Điều chỉnh lãi suất, thâm hụt và độ trễ chính sách để quan sát các hộ gia đình mô phỏng giao dịch song song với Lotus—ngay cả khi ngân hàng chi tiêu lại 100% lợi nhuận.",
         "cta": "Mở phòng thí nghiệm tín dụng →"
       },
       "bitcoin": {
         "eyebrow": "Mô phỏng cửa hàng",
         "title": "Vì sao giới hạn cứng đóng băng thương mại hằng ngày",
-        "body": "So sánh trần cứng 21M, halving 4 năm và tường phí L1 với giảm phát năng suất và nguồn cung đàn hồi của Lotus.",
+        "body": "So sánh trần cứng 21M, cú sốc halving 4 năm và tường phí L1 với giảm phát năng suất cùng quỹ khởi tạo + đuôi √công tham chiếu trượt của Lotus.",
         "cta": "Mở phòng thí nghiệm Bitcoin →"
       },
       "competition": {
@@ -476,7 +476,7 @@
       },
       "vsBitcoin": {
         "question": "Lotus khác gì so với Bitcoin?",
-        "body": "Lotus giữ nền tảng Proof-of-Work UTXO của Bitcoin nhưng khắc phục các giới hạn về thanh toán, ngân sách bảo mật và khả năng lập trình: tính chung cuộc dưới một giây với Snowstorm thay vì chờ 10 phút, phát hành thích ứng theo độ khó thay vì cú giảm đột ngột halving, token UTXO gốc và hợp đồng thông minh MAST có thể ghép nối với phí tính theo đơn vị tính toán xác định."
+        "body": "Lotus giữ nền tảng UTXO Proof-of-Work của Bitcoin đồng thời giải quyết giới hạn thanh toán và ngân sách bảo mật: hoàn tất Snowstorm dưới 1 giây, quỹ khởi tạo giảm dần cộng đuôi √công tham chiếu trượt thay vì cú sốc halving, token UTXO gốc và hợp đồng MAST."
       },
       "howToGetXpi": {
         "question": "Làm sao để nhận hoặc khai thác XPI?",
@@ -707,7 +707,7 @@
     },
     "safetyNet": {
       "title": "Mạng lưới an toàn tiền tệ toàn cầu:",
-      "body": "Khi đồng đô la Mỹ suy yếu, các đồng tiền dự trữ gắn với nợ (euro, nhân dân tệ, rúp) cũng chao đảo theo. Lotus được thiết kế như một giải pháp dự phòng độc lập, neo vào năng lượng, mà bất kỳ ai cũng có thể nắm giữ và chi tiêu không cần xin phép."
+      "body": "Khi đồng USD suy yếu, các đồng dự trữ gắn nợ cũng lung lay theo. Lotus được thiết kế như một phương án dự phòng Proof-of-Work độc lập mà ai cũng có thể nắm giữ và chi tiêu tự do."
     }
   },
   "wallets": {
@@ -2046,12 +2046,12 @@
   "creditMoney": {
     "meta": {
       "title": "Vì sao tiền tín dụng bẫy con người vào vòng xoáy nợ nần",
-      "description": "Mô hình dựa trên tác nhân tương tác với 200 hộ gia đình minh họa lý do tiền dựa trên nợ buộc nền kinh tế phải đánh đổi giữa nợ hộ gia đình đại trà và lạm phát thực phẩm thiết yếu, cũng như cách độ trễ chính sách của ngân hàng trung ương khuếch đại chu kỳ."
+      "description": "Mô hình tương tác theo tác nhân cho thấy vì sao tiền tín dụng tạo ra sự đánh đổi giữa nợ hộ gia đình và lạm phát, cùng cách độ trễ chính sách khuếch đại chu kỳ."
     },
     "hero": {
-      "eyebrow": "Phòng thí nghiệm Kinh tế Tương tác · 400 Hộ gia đình",
+      "eyebrow": "Phòng Thí Nghiệm Kinh Tế · Tiền Tín Dụng",
       "title": "Vì sao tiền tín dụng bẫy con người vào vòng xoáy nợ nần",
-      "lead": "Phần lớn tiền tệ hiện đại đi vào lưu thông dưới dạng khoản vay ngân hàng có lãi suất. Hãy điều chỉnh lãi suất, thâm hụt ngân sách, tỷ lệ ngân hàng chi lại lợi nhuận và độ trễ chính sách của ngân hàng trung ương để theo dõi 400 hộ gia đình giao dịch trong 10 năm — và xem vì sao cái bẫy vẫn tồn tại ngay cả khi ngân hàng chi trả lại 100% lợi nhuận."
+      "lead": "Phần lớn tiền hiện đại đi vào lưu thông qua khoản vay ngân hàng có lãi suất. Điều chỉnh lãi suất, thâm hụt và độ trễ để xem các hộ gia đình mô phỏng giao dịch trong 10 năm."
     },
     "challenge": {
       "title": "Thử thách 30 giây",
@@ -2074,7 +2074,7 @@
       "govDeficitLabel": "Chi tiêu Thâm hụt của Chính phủ",
       "govDeficitHint": "Bơm thanh khoản tài khóa ròng tính theo tỷ lệ thu nhập. Góc độ kinh tế học: nguồn thanh khoản danh nghĩa bên ngoài duy nhất; giúp giảm vỡ nợ nhưng trực tiếp bào mòn sức mua.",
       "bankerSpendBackLabel": "Tỷ lệ Ngân hàng Chi lại Lợi nhuận",
-      "bankerSpendBackHint": "Phần thu nhập lãi của ngân hàng được chi tiêu ngược trở lại lưu thông. Góc độ kinh tế học: kéo lên 100% đi nữa thì lãi kép và các cú sốc vẫn đẩy hơn 60% hộ gia đình vào nợ ròng.",
+      "bankerSpendBackHint": "Tỷ lệ thu nhập lãi ngân hàng được chi tiêu trở lại lưu thông. Ngay cả ở mức 100%, lãi kép và cú sốc vẫn đẩy tỷ lệ lớn hộ gia đình vào nợ ròng.",
       "policyLagLabel": "Độ trễ Chính sách Ngân hàng Trung ương",
       "policyLagUnit": " tháng",
       "policyLagHint": "Khoảng trễ từ lúc xảy ra cú sốc kinh tế đến khi thay đổi lãi suất phát huy tác dụng. Góc độ kinh tế học: độ trễ dài và biến thiên của Friedman biến chính sách nghịch chu kỳ thành dao động thuận chu kỳ và làm nới rộng độ lệch CPI.",
@@ -2103,8 +2103,8 @@
       "horizon": "Tầm nhìn 7 thế hệ"
     },
     "grid": {
-      "ariaLabel": "400 hộ gia đình mô phỏng được tô màu theo khả năng thanh toán trên bảng cân đối",
-      "intro": "Mỗi ô là một trong 400 hộ gia đình đối mặt với cùng chuỗi thu nhập thực tế và cú sốc khẩn cấp như nhau. Nhấp hoặc dùng phím mũi tên vào bất kỳ ô nào để xem bảng cân đối; Maya (Y tá) được ghim ở ô 1.",
+      "ariaLabel": "Các hộ gia đình mô phỏng được tô màu theo khả năng thanh toán",
+      "intro": "Mỗi ô là một hộ gia đình mô phỏng đối mặt thu nhập và cú sốc khẩn cấp giống hệt nhau. Nhấp vào ô bất kỳ để xem bảng cân đối; Maya (y tá) được ghim ở ô 1.",
       "legendCreditor": "Chủ nợ ròng",
       "legendSolvent": "Đủ khả năng chi trả",
       "legendTight": "Căng thẳng / Sống qua kỳ lương",
@@ -2171,15 +2171,15 @@
     },
     "equations": {
       "title": "Phương trình Mô hình & Mã nguồn Mở",
-      "intro": "Mô phỏng này là một mô hình dựa trên tác nhân 200 hộ gia đình tất định, cho kết quả giống hệt nhau giữa trình duyệt và SSR nhờ bộ sinh số giả ngẫu nhiên mulberry32 có seed cố định. Mọi hộ gia đình bắt đầu với lượng tiền mặt giống hệt nhau (100) và nợ bằng 0, và cả Tiền tín dụng lẫn Lotus đều chạy trên cùng một chuỗi thu nhập hằng tháng và cú sốc khẩn cấp.",
-      "code": "N = 200 hộ gia đình; Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed)\nCycle[t] = 0.24 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.055*lag)) / 0.24)\nLotusCycle[t] = 0.12 * tanh((0.48*LotusCycle[t-1] + 0.55*shock[t]) / 0.12)\nRealCost[t] = RealCost[t-1] * (1 + max(0, deficit*0.17/12 + debtPressure - growth/12*0.35 + max(0, Cycle[t])*0.004))\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\nQuỹ chi tiêu khép kín: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
+      "intro": "Mô phỏng tất định dựa trên tác nhân (tùy chỉnh 50–1.000 hộ gia đình) dùng PRNG mulberry32. Cả Tiền Tín Dụng và Lotus chạy trên cùng một quỹ lương khép kín.",
+      "code": "N = 50..1,000 households (default 400); Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed)\nCycle[t] = 0.24 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.055*lag)) / 0.24)  // g(0) = 0\nPrice[t] = Price[t-1] * (1 + broadMoneyGrowth - realOutputGrowth + cyclePressure)  // identical rule for both sides\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\nClosed-loop spend pool: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
       "sourceLabel": "Xem tệp creditMoneyAbm.ts trên GitHub"
     },
     "after": {
       "cyclesHeading": "Vì sao Cắt giảm Lãi suất Tùy nghi & Điều chỉnh CPI làm Chu kỳ Tệ hơn",
       "cyclesP1": "Các ủy ban ngân hàng trung ương không nhìn thấy nền kinh tế theo thời gian thực. Đến khi đà suy giảm lộ diện trong các số liệu nhìn lại quá khứ, ủy ban nhóm họp, bỏ phiếu thay đổi lãi suất, rồi chờ 9 đến 18 tháng để điều kiện tín dụng truyền dẫn qua khoản vay thế chấp và bảng lương thì nền kinh tế đã xoay chiều rồi. Như Milton Friedman đã chứng minh, chính sách tùy nghi với độ trễ dài và biến thiên thường xuyên bơm kích thích vào lúc đang phục hồi và siết chặt đúng lúc suy thoái — khuếch đại chính những chu kỳ bùng nổ - sụp đổ mà nó muốn làm phẳng.",
       "cyclesP2": "Trong khi đó, chỉ số CPI danh nghĩa không phải là một hằng số vật lý bất biến; đó là một chỉ số do ủy ban biên soạn, chịu sự thay thế rổ hàng hóa, hiệu chỉnh trọng số và điều chỉnh chất lượng (hedonic). Khi lạm phát công bố đánh giá thấp chi phí sinh hoạt thực của hộ gia đình, việc điều chỉnh lương bị chậm so với thực tế và chính sách được giữ nới lỏng hơn kỳ vọng của người tiết kiệm, âm thầm chuyển dịch sức mua khỏi các hộ gia đình lao động.",
-      "cyclesP3": "Lotus đi theo hướng kiến trúc ngược lại: không ủy ban tiền tệ, không ấn định lãi suất tùy nghi và không có chỉ số nào để viết lại. Việc phát hành chỉ được điều phối bởi quy tắc độ khó Proof-of-Work công khai, có thể kiểm chứng và neo vào mức tiêu hao năng lượng thực tế. Nhờ phản ứng liên tục và minh bạch không có độ trễ chính trị, quy tắc này làm dịu dao động tiền tệ và giúp người dân bình thường tự tin lên kế hoạch nhiều năm tới.",
+      "cyclesP3": "Lotus đi theo hướng kiến trúc ngược lại: không ủy ban tiền tệ, không điều chỉnh lãi suất tùy tiện và không chỉ số bị viết lại. Phát hành tuân theo lịch Proof-of-Work công khai, có thể kiểm chứng—quỹ khởi tạo giảm dần cộng phần đuôi √công theo tham chiếu trượt—không có độ trễ chính trị, giúp người dân tự tin lên kế hoạch nhiều năm.",
       "healthyHeading": "Tiền tệ Lành mạnh Cần Gì",
       "healthyLead": "Trước khi gọi tên bất kỳ giao thức hay đồng tiền nào, có ba đặc tính cấu trúc tách biệt thứ tiền tệ giúp cộng đồng thịnh vượng khỏi thứ tiền tệ trói họ trên guồng quay nợ nần:",
       "rule1Title": "1. Phát hành Tiền gốc Không Nợ",
@@ -2190,7 +2190,7 @@
       "rule3Body": "Người tiết kiệm bình thường phải có thể giữ tiền mặt qua nhiều năm mà không chứng kiến giá nhu yếu phẩm tăng gấp đôi hay phải dùng đòn bẩy tài chính hóa chỉ để đứng yên tại chỗ.",
       "lotusNote": "Lotus (XPI) được thiết kế trực tiếp xoay quanh ba quy tắc này: phát hành Proof-of-Work không nợ được điều phối bởi độ khó khai thác như một tín hiệu bộc lộ qua cạnh tranh đối kháng, tính chung quyết Snowstorm dưới một giây, và không có ủy ban trung ương nào có thể pha loãng người tiết kiệm.",
       "limitsHeading": "Giới hạn Trung thực của Mô hình Này",
-      "limitsBody": "Không một mô phỏng 200 hộ gia đình nào có thể nắm bắt mọi chi tiết của kinh tế toàn cầu. Mô hình này lược bỏ thương mại quốc tế, dự trữ ngoại hối, tỷ lệ an toàn vốn ngân hàng và tác động phân bổ thuế tài khóa, đồng thời biểu diễn Lotus như một mạng lưới tiền tệ trưởng thành, thanh khoản cao thay vì một tài sản giai đoạn đầu vẫn đang trải qua biến động chấp nhận. Mục đích của nó là làm rõ cấu trúc: cô lập cơ chế toán học của tiền nợ lãi kép, bảo toàn dòng chi tiêu lại và độ trễ chính sách.",
+      "limitsBody": "Không mô phỏng quy mô nhỏ nào bao quát hết kinh tế toàn cầu. Mô hình này tập trung làm rõ cơ chế toán học của lãi kép trên nợ, vòng tuần hoàn tiền và độ trễ chính sách.",
       "ctaHeading": "Tiếp tục Khám phá",
       "ctaBitcoin": "Khoan — chẳng phải Bitcoin giải quyết vấn đề này sao?",
       "ctaRapture": "Xem Đồ họa Thông tin Economic Rapture",
@@ -2233,7 +2233,7 @@
     "hero": {
       "eyebrow": "Phòng thí nghiệm Tương tác Dựa trên Tác nhân",
       "title": "Vì sao Đồng tiền Trần Cố định Phá vỡ Thương mại Hằng ngày",
-      "lead": "Khám phá cách giới hạn nguồn cung cứng 21 triệu, các vực thẳm halving mỗi 4 năm và rào cản phí mở kênh L1 biến tiền tệ thành tài sản tích trữ — đồng thời so sánh trực tiếp giảm phát tiền tệ với giảm phát năng suất và nguồn cung co giãn gắn với công sức của Lotus.",
+      "lead": "Khám phá cách trần cứng 21M, halving 4 năm và tường phí L1 biến tiền thành tài sản tích trữ—so với giảm phát năng suất và quỹ khởi tạo + đuôi √công của Lotus.",
       "challengeTitle": "Thử thách Nhỏ 30 Giây",
       "challengeBody": "Một đợt halving vừa cắt đôi phần thưởng thợ đào và giá BTC đang tăng vọt. Hãy thử giữ 75% cửa hàng tiếp tục mở cửa và niêm yết giá bằng BTC — ngay cả khi đã bật tối đa Lightning."
     },
@@ -2257,7 +2257,7 @@
       "modeMonetary": "Giảm phát Tích trữ Tiền tệ (Trần 21M)",
       "modeProductivity": "Giảm phát Năng suất (Đối chứng TV Rẻ hơn)",
       "modeMonetaryNote": "Nguồn cung cố định ép nhu cầu tăng lên phải dồn hết vào tăng giá. Việc tích trữ sinh lời cao hơn lao động sản xuất, làm đóng băng thương mại bán lẻ.",
-      "modeProductivityNote": "Thí nghiệm đối chứng: hàng hóa như TV rẻ đi nhờ cải thiện hiệu suất thực tế trong khi tiền tệ co giãn giữ biên lợi nhuận của thương nhân luôn lành mạnh.",
+      "modeProductivityNote": "Thí nghiệm đối chứng: hàng hóa như TV rẻ hơn nhờ hiệu quả thực trong khi tiền tệ dự đoán được giữ biên lợi nhuận lành mạnh.",
       "demandGrowthLabel": "Tăng trưởng Chấp nhận / Nhu cầu",
       "demandGrowthHint": "Tốc độ tăng trưởng nhu cầu quy năm tác động lên lịch trình nguồn cung cố định (5% đến 60%).",
       "speculativeWaveLabel": "Sóng Đầu cơ",
@@ -2265,7 +2265,9 @@
       "merchantMarginLabel": "Biên lợi nhuận Tiệm Cà phê",
       "merchantMarginHint": "Biên lợi nhuận hoạt động mục tiêu của Tiệm Cà phê Sam và các tiệm địa phương tương tự (mặc định 21%).",
       "l2ScalingLabel": "Mở rộng Lightning / L2",
-      "l2ScalingHint": "Ngay cả ở mức sử dụng L2 cao, bức tường phí mở kênh L1 vẫn đẩy người dùng nhỏ lẻ vào các hub lưu ký trong khi bẫy ngưỡng sinh lời tiền tệ vẫn tồn tại."
+      "l2ScalingHint": "Ngay cả ở mức sử dụng L2 cao, bức tường phí mở kênh L1 vẫn đẩy người dùng nhỏ lẻ vào các hub lưu ký trong khi bẫy ngưỡng sinh lời tiền tệ vẫn tồn tại.",
+      "agentCountLabel": "Hộ Gia Đình & Cửa Hàng Mô Phỏng",
+      "agentCountHint": "Điều chỉnh tổng tác nhân (50–500): {consumers} người tiêu dùng, {shops} cửa hàng và thợ đào."
     },
     "kpis": {
       "shopsOpenLabel": "Cửa hàng Mở bằng BTC",
@@ -2284,22 +2286,26 @@
     },
     "grid": {
       "title": "Lưới Cửa hàng Địa phương: Đóng cửa để Hodl",
-      "subtitle": "40 doanh nghiệp nhỏ mỗi tháng quyết định liệu có niêm yết giá bằng BTC, chuyển về xuất hóa đơn bằng USD, hay đóng cửa hoạt động để chỉ giữ coin. Nhấp vào bất kỳ ô nào để kiểm tra.",
-      "ariaLabel": "Lưới mô phỏng 40 cửa hàng địa phương",
-      "legendOpen": "Mở cửa & Niêm yết bằng BTC",
-      "legendUsd": "Chỉ Niêm yết bằng USD",
-      "legendHodl": "Đóng cửa & Hodl",
-      "statusOpen": "Mở cửa & Niêm yết bằng BTC",
-      "statusUsd": "Chỉ Niêm yết bằng USD",
-      "statusHodl": "Đóng cửa & Hodl",
+      "subtitle": "Các cửa hàng nhỏ mô phỏng mỗi tháng quyết định hoạt động bằng BTC tự lưu ký trên L1, duy trì mở cửa qua L2 lưu ký / IOU để trang trải sinh hoạt, hoặc đóng cửa giữ HODL khi có ≥24 tháng dự phòng.",
+      "ariaLabel": "Lưới mô phỏng các cửa hàng",
+      "legendOpen": "Mở · BTC Tự Lưu Ký",
+      "legendUsd": "Mở · L2 Lưu Ký / IOU",
+      "legendHodl": "Đóng · Giữ Vốn Hodl",
+      "statusOpen": "Mở · BTC Tự Lưu Ký",
+      "statusUsd": "Mở · L2 Lưu Ký / IOU",
+      "statusHodl": "Đóng · Giữ Vốn Hodl",
       "shopCellLabel": "{name} — {status} (Biên lợi nhuận {margin}%, Chỉ số Doanh số {sales})",
       "pinnedBadge": "Nghiên cứu Điển hình Được ghim",
       "selectedMargin": "Biên lợi nhuận Mục tiêu",
       "selectedSales": "Chỉ số Doanh số Hằng tháng",
       "samCardTitle": "Tiệm Cà phê của Sam (Trạng thái Trực tiếp)",
       "samCardBodyOpen": "Sam đang mở cửa và niêm yết giá latte trực tiếp bằng BTC vì biên lợi nhuận hoạt động kỳ vọng vượt qua ngưỡng sinh lời tiền tệ tối thiểu.",
-      "samCardBodyUsd": "Biến động giá và ma sát phí L1 buộc Sam phải báo giá bằng USD và quy đổi ngay lập tức, từ bỏ BTC với tư cách đơn vị hạch toán.",
-      "samCardBodyHodl": "Giữ nguyên 1.00 BTC mang lại lợi suất cao hơn việc rang xay cà phê tới {loss} BTC trong chu kỳ này. Sam đóng lò rang để hodl thay vì mạo hiểm vốn lưu động."
+      "samCardBodyUsd": "Biến động giá và phí L1 đẩy Sam rời khỏi tự lưu ký tầng gốc sang các trung tâm L2 lưu ký / IOU để tiếp tục trang trải chi phí sinh hoạt.",
+      "samCardBodyHodl": "Giữ nguyên 1.00 BTC mang lại lợi suất cao hơn việc rang xay cà phê tới {loss} BTC trong chu kỳ này. Sam đóng lò rang để hodl thay vì mạo hiểm vốn lưu động.",
+      "consumersStripTitle": "Hộ Gia Đình / Người Tiêu Dùng ({count})",
+      "consumersSpending": "Chi tiêu: {count}",
+      "consumersCustodial": "L2 Lưu ký: {count}",
+      "consumersHoarding": "Tích trữ: {count}"
     },
     "ledger": {
       "title": "Sổ cái Tiệm Cà phê của Sam",
@@ -2315,8 +2321,8 @@
       "netResultLabel": "Kết quả Hoạt động Ròng",
       "verdictHodlTitle": "Kết luận: Hodl Thắng Lao động Sản xuất",
       "verdictHodlBody": "Sam kết thúc chu kỳ với ít coin hơn lúc khởi đầu ({actual} BTC so với 1.00 BTC). Làm việc cật lực lại làm hao hụt vốn BTC so với việc không làm gì cả.",
-      "verdictUsdTitle": "Kết luận: Bị Ép Sang Định giá Bằng USD",
-      "verdictUsdBody": "Biên lợi nhuận bị nén và biến động quá cao để gánh rủi ro tồn kho bằng BTC. Sam phải quay về niêm yết giá bằng đồng đô la.",
+      "verdictUsdTitle": "Kết luận: Buộc Sang L2 Lưu Ký / IOU",
+      "verdictUsdBody": "Biên lợi nhuận bị ép và phí L1 cùng biến động quá cao để giữ hàng tồn kho bằng BTC tự lưu ký. Sam mở cửa qua L2 lưu ký / IOU để trang trải chi phí.",
       "verdictProfitableTitle": "Kết luận: Lao động Sản xuất Vẫn Có Lãi",
       "verdictProfitableBody": "Với một đơn vị hạch toán ổn định, tay nghề tạo biên {margin}% của Sam mang lại thặng dư thực ({actual} BTC) và giữ cửa hàng tiếp tục mở.",
       "contrastHeading": "Vì sao \"Người ta Vẫn Mua TV Mà!\" Không Cứu Được Tiền tệ Trần Cố định",
@@ -2324,12 +2330,13 @@
       "contrastMonetaryBody": "Trần cố định 21M tạo ra độ co giãn cung theo giá mang dấu âm. Bản thân tiền tệ tăng giá nhanh hơn biên lợi nhuận kinh doanh, biến mọi giao dịch mua sắm thành sự hối tiếc.",
       "contrastProductivityTitle": "Giảm phát Năng suất (TV Rẻ hơn)",
       "contrastProductivityBody": "TV rẻ đi vì nhà máy cải tiến hiệu quả — chứ không phải vì tiền khan hiếm. Chi phí của thương nhân giảm song hành cùng giá bán, nên biên lợi nhuận và sản lượng cùng mở rộng.",
-      "contrastLotusTitle": "Lotus (Nguồn cung Co giãn Bảo chứng Bằng Công sức)",
-      "contrastLotusBody": "Phát hành Proof-of-Work điều phối theo độ khó mở rộng mượt mà cùng nhu cầu thực, giữ ổn định đơn vị hạch toán để các cửa hàng tiếp tục mở ({shopsOpen}% đang mở)."
+      "contrastLotusTitle": "Lotus (Quỹ Khởi Tạo + Đuôi Tham Chiếu Trượt)",
+      "contrastLotusBody": "Quỹ khởi tạo giảm dần, đuôi √công tham chiếu trượt và cơ chế đốt 50% phí giữ phát hành ổn định không cú sốc halving ({shopsOpen}% tự lưu ký).",
+      "contrastLotusBodyStressed": "Dưới sóng cầu cực đoan hoặc pha loãng sớm, ngay cả lịch phát hành của Lotus cũng chịu nén biên lợi nhuận ({shopsOpen}% tự lưu ký) nhưng tránh được tường phí L1 và tập trung lưu ký."
     },
     "halving": {
       "title": "Vực Halving & Biến động PES Âm",
-      "subtitle": "Mỗi 48 tháng, phần thưởng khối giảm 50% chỉ sau một đêm, tạo ra các cú sốc nguồn cung khuếch đại chu kỳ bùng nổ - sụp đổ đầu cơ trong khi cơ chế phát hành gắn độ khó của Lotus vẫn êm mượt.",
+      "subtitle": "Mỗi 48 tháng phần thưởng khối giảm đột ngột 50%, tạo cú sốc nguồn cung khuếch đại chu kỳ đầu cơ trong khi quỹ khởi tạo giảm dần và đuôi √công của Lotus luôn mượt mà.",
       "priceChartAria": "Chỉ số Giá BTC so với Chỉ số Giá Lotus qua các vực halving 4 năm",
       "priceChartCaption": "Quy về mốc 100 tại Tháng 0. Các vạch dọc đánh dấu vực halving 50% mỗi 4 năm. Dưới giảm phát tiền tệ, hành vi tích trữ thu hẹp lượng cung lưu thông thực tế và phóng đại các đợt sóng cầu.",
       "seriesBtcPrice": "Chỉ số Giá BTC",
@@ -2339,13 +2346,14 @@
       "seriesVolatility": "Biến động Quy năm của BTC (%)",
       "seriesSubsidy": "Phần thưởng Khối (x20 BTC)",
       "markerHalving1": "Halving 1 (3.125 -> 1.56 BTC)",
-      "markerHalving2": "Halving 2 (1.56 -> 0.78 BTC)"
+      "markerHalving2": "Halving 2 (1.56 -> 0.78 BTC)",
+      "markerHalving3": "Halving 3 (0.78 -> 0.39 BTC)"
     },
     "commerce": {
       "title": "Thương mại Thực & Dịch chuyển Lưu ký trên Lightning",
       "subtitle": "Lightning giảm ma sát thanh toán ngoài chuỗi, nhưng việc mở, tái cân bằng và đóng kênh vẫn cần không gian khối L1. Phí L1 tăng cao đẩy các số dư nhỏ vào hub lưu ký trong khi phần thưởng khối thu hẹp làm tăng rủi ro bảo mật hậu trợ cấp.",
       "commerceChartAria": "Chỉ số thương mại thực theo thời gian",
-      "commerceChartCaption": "Hàng hóa thực được sản xuất và trao đổi trên toàn bộ 40 cửa hàng (quy về 100 tại Tháng 0).",
+      "commerceChartCaption": "Hàng hóa thực được sản xuất và giao dịch tại tất cả cửa hàng mô phỏng (chỉ số 100 tại Tháng 0).",
       "seriesBtcCommerce": "Chỉ số Thương mại Thực",
       "seriesLotusCommerce": "Chỉ số Thương mại Thực của Lotus",
       "riskChartAria": "Tỷ trọng lưu ký Lightning và bất ổn bảo mật hậu trợ cấp",
@@ -2362,8 +2370,8 @@
     },
     "equations": {
       "title": "Bên trong Mô hình: Phương trình & Quy tắc Tác nhân",
-      "intro": "Mô phỏng này chạy tất định bằng TypeScript với 40 cửa hàng, 100 người tiêu dùng và 24 thợ đào qua 120 nhịp tháng sử dụng bộ sinh số giả ngẫu nhiên Mulberry32 có seed cố định.",
-      "code": "halvings = floor(month / 48); blockSubsidy = 3.125 / 2^halvings\nhurdleRatePct = 0.35 * max(0, trailing12mAppreciation) + 0.55 * demandGrowth * (0.65 + 0.45 * wave)\nactualRevenueBtc = ((1 + marginPct/100) / (1 + hurdleRatePct/100)) * demandFriction\nchannelLifecycleCost = 2.5 * l1FeeUsd  // nếu > 5% số dư -> hub lưu ký\nsecurityInstability = f(feeShareOfReward, subsidyCompression, stressedHashShare, volatility)",
+      "intro": "Mô phỏng tất định bằng TypeScript với số hộ gia đình, cửa hàng và thợ đào tùy chỉnh (mặc định 140 người tiêu dùng, 40 cửa hàng, 20 thợ đào) qua 120 tháng.",
+      "code": "halvings = month < 16 ? 0 : 1 + floor((month - 16) / 48); blockSubsidy = 3.125 / 2^halvings\nhurdleRatePct = 0.45 * trailing12mAppreciation + 0.55 * (secularDemandGrowth - chainNetIssuancePct)  // identical for BTC & Lotus\nactualRevenueBtc = ((1 + marginPct/100) / (1 + abs(hurdleRatePct)/100)) * demandFriction\nchannelLifecycleCost = 2.5 * l1FeeUsd  // if > 5% of balance -> custodial hub\nsecurityInstability = f(feeShareOfReward, log2(subsidyCompression), stressedHashShare, volatility)",
       "sourceLabel": "Xem toàn bộ mã nguồn mô phỏng (bitcoinEconomicsAbm.ts)"
     },
     "after": {
@@ -2378,13 +2386,13 @@
       "lotusCardFiatTitle": "In Tiền Pháp định & Tiền Tín dụng",
       "lotusCardFiatBody": "Được tạo ra với chi phí biên gần như bằng 0 bởi ngân hàng thương mại và ngân hàng trung ương, trao trước tiên cho những người đi vay được ưu ái về chính trị (hiệu ứng Cantillon), không có neo vật lý nào.",
       "lotusCardWorkTitle": "Lotus: 1 AVU = 1 kWh Công sức Thực",
-      "lotusCardWorkBody": "Mỗi XPI mới đều đòi hỏi mức tiêu hao năng lượng Proof-of-Work thực sự. Tốc độ phát hành tỷ lệ theo logarit với độ khó khai thác — không ai có thể in coin miễn phí, và nguồn cung chỉ mở rộng khi nhu cầu toàn cầu biện minh cho công sức năng lượng thực.",
+      "lotusCardWorkBody": "Mỗi XPI mới đều đòi hỏi năng lượng Proof-of-Work thực. Phát hành tuân theo quỹ khởi tạo 42T giảm dần (chu kỳ bán rã ~11 năm) cộng đuôi √công tham chiếu trượt (trung bình 2 năm)—không ai có thể in tiền miễn phí.",
       "lotusCardBurnTitle": "Đốt 50% Phí & Ổn định Mượt mà",
-      "lotusCardBurnBody": "Một nửa mọi khoản phí giao dịch bị đốt vĩnh viễn, bù trừ cho phần phát hành trong giai đoạn thương mại sôi động. Không có các vực thẳm halving 4 năm, thợ đào duy trì thu nhập bảo mật dễ dự đoán và thương nhân giữ được đơn vị hạch toán ổn định.",
+      "lotusCardBurnBody": "Một nửa mỗi khoản phí giao dịch bị đốt vĩnh viễn. Không có cú sốc halving 4 năm, thợ đào duy trì nguồn thu bảo mật ổn định hơn.",
       "healthyEyebrow": "Nguyên tắc Thiết kế",
       "healthyTitle": "Tiền tệ Lành mạnh Cần Gì",
-      "healthyRule1Title": "1. Nguồn cung Co giãn Bảo chứng Bằng Công sức",
-      "healthyRule1Body": "Nguồn cung phải phản ứng mượt mà trước nhu cầu thực thông qua cạnh tranh Proof-of-Work mở — loại bỏ cả việc phá giá tiền pháp định với chi phí bằng 0 lẫn vòng xoáy tích trữ của trần cung cứng.",
+      "healthyRule1Title": "1. Phát Hành Proof-of-Work Dự Đoán Được",
+      "healthyRule1Body": "Nguồn cung nên tuân theo lịch Proof-of-Work công khai, có thể kiểm chứng—loại bỏ cả việc in tiền pháp định miễn phí lẫn các cú sốc halving đột ngột.",
       "healthyRule2Title": "2. Đơn vị Hạch toán Đáng tin cậy cho Thương mại",
       "healthyRule2Body": "Các doanh nghiệp như Tiệm Cà phê của Sam cần biên lợi nhuận hoạt động vượt trội so với việc ngồi yên. Tiền tệ phải thưởng cho việc tạo ra hàng hóa thực, chứ không trừng phạt việc chi tiêu.",
       "healthyRule3Title": "3. Mở rộng L1 Phi Lưu ký & Bảo mật Vĩnh viễn",
@@ -2407,23 +2415,29 @@
       "ref5Note": "Đo lường mức độ tập trung cực đoan vào các hub trong mạng Lightning (hệ số Gini của công suất kênh ≈ 0.88), cho thấy các áp lực tập trung hóa mang tính cấu trúc."
     },
     "dual": {
-      "btcPanelTitle": "Bitcoin (Giới hạn 21 triệu) · 40 cửa hàng",
-      "btcPanelCount": "{open}/40 đang mở",
-      "lotusPanelTitle": "Cùng 40 cửa hàng · Lotus",
-      "lotusPanelCount": "{open}/40 đang mở",
-      "lotusGridAriaLabel": "Cùng 40 cửa hàng phố chính hoạt động trong nền kinh tế Lotus song song",
-      "lotusLegendOpen": "Đang mở & Niêm yết bằng XPI",
-      "lotusStatusOpen": "Đang mở & Niêm yết bằng XPI",
+      "btcPanelTitle": "Bitcoin (Trần 21M) · Cửa Hàng",
+      "btcPanelCount": "{open}/{total} L1 BTC",
+      "lotusPanelTitle": "Cùng Cửa Hàng · Lotus",
+      "lotusPanelCount": "{open}/{total} L1 XPI",
+      "lotusGridAriaLabel": "Cùng các cửa hàng mô phỏng hoạt động trong nền kinh tế Lotus song song",
+      "lotusLegendOpen": "Mở · XPI Tự Lưu Ký",
+      "lotusStatusOpen": "Mở · XPI Tự Lưu Ký",
       "samDualTitle": "Quán cà phê của Sam — Vũ trụ song song",
       "samBtcHeading": "Trong Bitcoin (Giới hạn 21 triệu)",
       "samLotusHeading": "Cùng Sam trong Lotus",
-      "samLotusBody": "Cơ chế phát hành co giãn gắn với độ khó giữ XPI ổn định quanh mức 100 và phí lớp L1 luôn thấp. Sam tiếp tục mở cửa, niêm yết giá latte trực tiếp bằng XPI và tăng trưởng lên chỉ số doanh số hằng tháng đạt {sales}."
+      "samLotusBody": "Quỹ khởi tạo giảm dần cùng phần đuôi √công tham chiếu trượt và dung lượng L1 dồi dào giữ phí ở mức tối thiểu. Sam tiếp tục mở cửa bằng XPI tự lưu ký với chỉ số doanh số tháng {sales}.",
+      "lotusStatusFallback": "Mở · Biên Lợi Nhuận Hẹp / Phòng Hộ",
+      "lotusLegendFallback": "Mở · Biên Lợi Nhuận Hẹp / Phòng Hộ",
+      "lotusStatusHodl": "Đóng · Giữ Vốn Trong XPI",
+      "lotusLegendHodl": "Đóng · Giữ Vốn Trong XPI",
+      "samLotusBodyFallback": "Biến động giá hoặc pha loãng nguồn cung làm hẹp biên XPI của Sam; Sam vẫn mở cửa và phòng hộ vốn lưu động (chỉ số doanh số {sales}).",
+      "samLotusBodyHodl": "Đà tăng giá XPI vượt biên lợi nhuận kinh doanh của Sam; với đủ dự phòng, Sam tạm dừng rang cà phê để nắm giữ XPI."
     }
   },
   "currencyComp": {
     "meta": {
       "title": "Cạnh tranh tiền tệ & Phòng thí nghiệm Định luật Thiers — Lotus (XPI)",
-      "description": "Mô phỏng tương tác 400 tác nhân nơi USD, Bitcoin (BTC) và Lotus (XPI) cạnh tranh trực diện trong cùng một nền kinh tế. Kiểm nghiệm khi nào hiệu ứng mạng lưới khóa chặt tiền pháp định và khi nào Định luật Thiers làm đảo chiều thương mại hằng ngày."
+      "description": "Mô phỏng dựa trên tác nhân tương tác nơi USD, Bitcoin (BTC) và Lotus (XPI) cạnh tranh trực tiếp trong cùng nền kinh tế."
     },
     "hero": {
       "eyebrow": "Phòng thí nghiệm tiền tệ tương tác · Định luật Thiers",
@@ -2457,17 +2471,18 @@
       "socialStubbornnessLabel": "Độ bảo thủ xã hội (Granovetter θ)",
       "socialStubbornnessHint": "Tỷ lệ đối tác giao dịch trực tiếp cần dùng XPI trước khi nhóm theo đám đông chuyển đổi (Granovetter 1978).",
       "externalOnboardingLabel": "Tăng trưởng mạng lưới bên ngoài",
-      "externalOnboardingHint": "Tốc độ người tham gia toàn cầu mới gia nhập XPI, thúc đẩy sức mua nội sinh trước nguồn cung PoW đàn hồi.",
+      "externalOnboardingHint": "Tốc độ người tham gia toàn cầu mới vào XPI, tạo sức mua nội sinh theo lịch phát hành đồng thuận của Lotus.",
       "agentCountLabel": "Số hộ gia đình & cửa hàng",
       "agentCountHint": "Điều chỉnh quy mô thị trấn từ 50 đến 1.000 người (90% hộ gia đình, 10% cửa hàng).",
       "legalTenderLabel": "Tiền pháp định & ma sát thuế (Định luật Gresham)",
-      "legalTenderHint": "Cưỡng chế mạnh buộc cửa hàng nhận USD và kích hoạt Định luật Gresham: tiêu USD trước, giữ XPI/BTC để tiết kiệm."
+      "legalTenderHint": "Ép tỷ giá cố định theo luật đồng tiền pháp định kích hoạt Quy luật Gresham (tiêu USD, tích trữ XPI/BTC); thả nổi tỷ giá cho phép Quy luật Thiers (tiền tốt thay tiền xấu)."
     },
     "presets": {
       "emergingCrisis": "Khủng hoảng thị trường mới nổi",
       "statusQuoFail": "USD ổn định (tăng chậm)",
       "usdCollapse": "USD sụp đổ & Tháo chạy dự trữ",
-      "grassrootsWave": "Làn sóng khai thác & tặng thưởng cộng đồng"
+      "grassrootsWave": "Làn sóng khai thác & tặng thưởng cộng đồng",
+      "noLotus": "Không có Lotus (chỉ USD vs. BTC)"
     },
     "kpis": {
       "xpiCheckoutLabel": "Chấp nhận XPI",
@@ -2496,8 +2511,8 @@
       "dualXpiUsd": "USD + XPI (Song song)"
     },
     "map": {
-      "intro": "Mỗi ô đại diện cho một trong 360 hộ gia đình hoặc 40 thương nhân trải trên 20 cụm giao thương địa phương, được tô màu theo loại tiền tệ họ dùng cho thanh toán hằng ngày.",
-      "gridAriaLabel": "Bản đồ tiền tệ 400 công dân được tô màu theo đồng tiền sử dụng chính hằng ngày",
+      "intro": "Mỗi ô là một hộ gia đình (90%) hoặc thương nhân (10%) mô phỏng trong các cụm giao dịch địa phương, tô màu theo đồng tiền thanh toán hàng ngày.",
+      "gridAriaLabel": "Bản đồ tiền tệ của công dân mô phỏng theo đồng tiền thanh toán chính",
       "roleHousehold": "Hộ gia đình",
       "roleMerchant": "Thương nhân",
       "switchedNote": "Đã chuyển sang XPI vào Tháng {month}.",
@@ -2522,11 +2537,13 @@
       "tippingMarker": "Điểm bùng phát Định luật Thiers (Tháng {month})",
       "checkoutTitle": "Tỷ lệ chấp nhận tiền tệ (có thể cộng >100%)",
       "checkoutAriaLabel": "Chuỗi thời gian tỷ lệ phần trăm thanh toán hằng ngày của USD, BTC và Lotus XPI",
-      "checkoutCaption": "Tỷ lệ trong số 400 công dân sử dụng từng loại tiền tệ làm kênh thanh toán hằng ngày chính.",
+      "checkoutCaption": "Tỷ lệ công dân mô phỏng sử dụng từng đồng tiền làm phương tiện thanh toán hàng ngày chính.",
       "savingsTitle": "Thị phần tiết kiệm hộ gia đình (%)",
       "savingsAriaLabel": "Chuỗi thời gian tỷ lệ phần trăm tiết kiệm hộ gia đình bằng USD, BTC và Lotus XPI",
       "savingsCaption": "Tỷ lệ công dân nắm giữ tiết kiệm dài hạn bằng USD, BTC hoặc Lotus XPI. Những người tiết kiệm có niềm tin cao thường cất giữ tài sản bằng BTC ngay cả khi họ từ chối chi tiêu nó tại quầy thanh toán.",
-      "explainer": "Dưới áp lực tiền pháp định, người tiết kiệm trú ẩn vào BTC như một tài sản tích trữ đầu cơ trong khi tránh dùng BTC tại quầy vì biến động giá và phí L1. Khi các cụm cộng đồng đạt tới khối lượng tới hạn, Lotus XPI chiếm lĩnh thanh toán hằng ngày."
+      "explainer": "Dưới áp lực tiền pháp định, người tiết kiệm trú ẩn vào BTC như một tài sản tích trữ đầu cơ trong khi tránh dùng BTC tại quầy vì biến động giá và phí L1. Khi các cụm cộng đồng đạt tới khối lượng tới hạn, Lotus XPI chiếm lĩnh thanh toán hằng ngày.",
+      "bandLegend": "Dải XPI p10–p90 (11 hạt giống)",
+      "bandSummary": "Dải đa hạt giống: {rate}% trong 11 kịch bản đạt ngưỡng · Tháng {month} XPI {p10}%–{p90}%"
     },
     "forces": {
       "intro": "Mỗi tháng, công dân cân nhắc bốn áp lực cạnh tranh trước khi quyết định tiếp tục dùng hạ tầng USD, thanh toán bằng BTC hay chuyển sang Lotus XPI.",
@@ -2567,25 +2584,29 @@
       "usabilityUsdBroad": "Phổ quát — được hầu hết mọi thương nhân, chủ nhà và hệ thống trả lương chấp nhận.",
       "usabilityBtcFrictionHigh": "Thấp khi thanh toán — biến động giá mạnh và phí L1 khiến việc chi tiêu hằng ngày trở nên khó khăn.",
       "usabilityBtcFrictionModerate": "Thu hẹp khi thanh toán — khả thi cho các giao dịch lớn, vẫn bất tiện cho những món đồ nhỏ hằng ngày.",
-      "takeaway": "Lưu ý rằng Maya không thắng một cách mặc định: trong kịch bản USD ổn định, việc sớm chấp nhận XPI lại kém hiệu quả vì mức chấp nhận của thương nhân còn mỏng làm tổn hại thanh khoản. Định luật Thiers chỉ thưởng cho người chuyển đổi sớm một khi nỗi đau tiền pháp định thực sự hoặc các cụm cộng đồng dày đặc làm đảo chiều nền kinh tế địa phương."
+      "takeaway": "Lưu ý rằng Maya không thắng một cách mặc định: trong kịch bản USD ổn định, việc sớm chấp nhận XPI lại kém hiệu quả vì mức chấp nhận của thương nhân còn mỏng làm tổn hại thanh khoản. Định luật Thiers chỉ thưởng cho người chuyển đổi sớm một khi nỗi đau tiền pháp định thực sự hoặc các cụm cộng đồng dày đặc làm đảo chiều nền kinh tế địa phương.",
+      "mayaRealStrategy": "Người dùng sớm thực tế (Hộ #{id})",
+      "mayaNoAdopterStrategy": "Không có hộ nào dùng XPI",
+      "mayaNoAdopter": "Không có hộ gia đình nào chấp nhận thanh toán XPI trong kịch bản này, nên Maya vẫn dùng USD.",
+      "usabilityNoXpi": "Không có — Lotus XPI không được sử dụng trong kịch bản nền này; thanh toán hàng ngày vẫn bằng USD."
     },
     "equations": {
       "title": "Phương trình mô hình & Mã nguồn",
-      "intro": "Mô hình dựa trên tác nhân mang tính tất định này mô phỏng 360 hộ gia đình và 40 thương nhân trên 20 cụm giao thương địa phương. Mọi lượt chạy đều bắt đầu với 0% XPI, 5% BTC và 95% USD, đồng thời đánh giá hữu dụng thanh toán hằng ngày tách biệt khỏi hữu dụng tiết kiệm dài hạn.",
-      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nX -> Y bilateral trade settles in XPI iff both peers accept XPI (Kiyotaki-Wright)\nGranovetter flip: conformists switch once peerXpiFrac >= theta_i (socialStubbornness)\nP_XPI(t) = 100 * (N_active(t)/1000)^0.42 * (1 + 0.35*bilateral) / (1 + 0.42*log2(demand))\nPrice-watchers follow 6m dP_XPI; fundamentalists weigh work-backed supply & inflation pain",
+      "intro": "Mô hình tất định này mô phỏng số hộ gia đình (90%) và thương nhân (10%) tùy chỉnh (50–1.000 tác nhân) trong các cụm giao dịch, bắt đầu từ 0% XPI, 5% BTC và 95% USD.",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nGiao dịch song phương X -> Y bằng XPI khi cả hai chấp nhận XPI (Kiyotaki-Wright)\nTỷ giá cố định -> Quy luật Gresham (tiêu USD, giữ XPI/BTC); tỷ giá thả nổi -> Quy luật Thiers\nĐồng thuận Lotus: R_0 = 42T (k_boot=22, ~11,1 năm) + T = T_g*sqrt(W/A) (k_ref=19, ~2 năm) - đốt P05\nBất định đa hạt giống: phân phối log-normal + cú sốc tâm lý AR(1)",
       "sourceLabel": "Xem currencyCompetitionAbm.ts trên GitHub"
     },
     "after": {
       "thiersHeading": "Định luật Thiers vs. Khóa chặt hiệu ứng mạng lưới",
-      "thiersP1": "Khi con người được tự do lựa chọn cách tất toán giao dịch, tiền xấu chỉ tồn tại chừng nào hiệu ứng mạng lưới sẵn có còn lớn hơn nỗi đau khi nắm giữ nó. Động lực đó được gọi là Định luật Thiers: một khi lạm phát, kiểm soát vốn hoặc ma sát ngân hàng vượt qua ngưỡng địa phương, thương nhân và hộ gia đình sẽ rời bỏ đồng tiền pháp định mất giá để chuyển sang đồng tiền lành mạnh hơn.",
-      "thiersP2": "Điều quan trọng không kém là hiệu ứng mạng lưới vận hành theo chiều ngược lại khi tiền pháp định giữ được sự bình ổn. Dưới cấu hình sẵn USD ổn định (lạm phát 2%, kiểm soát tối thiểu, lan tỏa cộng đồng yếu), Lotus XPI không bao giờ vượt qua khối lượng tới hạn. Ma sát khởi đầu nguội và sự khóa chặt từ hệ thống trả lương giữ hầu như tất cả mọi người trên hạ tầng USD. Một mô hình tiền tệ nghiêm túc phải cho thấy cả hai mặt: tiền tệ lành mạnh không thể chiến thắng chỉ bằng mong muốn chủ quan.",
+      "thiersP1": "Quy luật Gresham (tiền xấu đuổi tiền tốt khỏi thanh toán) chỉ xảy ra khi luật pháp định ép tỷ giá cố định. Khi tỷ giá thả nổi, điều ngược lại xảy ra—Quy luật Thiers (tiền tốt thay tiền xấu): khi lạm phát và kiểm soát vốn vượt ngưỡng, cửa hàng và hộ gia đình rời bỏ tiền pháp định.",
+      "thiersP2": "Quan trọng không kém, hiệu ứng mạng hoạt động ngược lại khi tiền pháp định ổn định. Trong kịch bản Calm USD (lạm phát 2%, kiểm soát tối thiểu), Lotus XPI hiếm khi vượt qua ngưỡng tới hạn ở hầu hết các hạt giống.",
       "thiersP3": "Để vượt qua điểm bùng phát đòi hỏi hai yếu tố phối hợp với nhau: ma sát thực tế ở đồng tiền hiện hữu và một lối vào không cần vốn—như khai thác bằng năng lực tính toán dư thừa và tặng thưởng ngang hàng—giúp gieo mầm các cụm thương nhân địa phương dày đặc thay vì rải rác những người nắm giữ đơn lẻ khắp bản đồ.",
       "splitHeading": "Vì sao Bitcoin và Lotus phân tách giữa Tiết kiệm và Thanh toán",
       "splitLead": "Các nền kinh tế thực hiếm khi hội tụ về một công cụ duy nhất cho mọi chức năng tiền tệ. Việc tách biệt hữu dụng thanh toán khỏi hữu dụng tiết kiệm lý giải vì sao ba đồng tiền có thể cùng tồn tại ở các phân khúc riêng biệt:",
       "pillarUsdTitle": "USD: Hạ tầng hiện hữu & Khóa chặt nợ",
       "pillarUsdBody": "Thuế, khoản vay thế chấp và hệ thống trả lương tổ chức tạo ra nhu cầu bám chặt đối với tiền pháp định ngay cả khi lạm phát cao. Các hộ gia đình mang nghĩa vụ nợ lớn bằng tiền pháp định có thể bị mắc bẫy nợ trên hạ tầng USD rất lâu sau khi người tiết kiệm đã rút lui.",
       "pillarBtcTitle": "Bitcoin (BTC): Tiết kiệm đầu cơ",
-      "pillarBtcBody": "Những người tiết kiệm có niềm tin cao coi BTC như vàng kỹ thuật số để phòng ngừa sự phá giá tiền pháp định, tuy nhiên biến động bùng nổ–sụp đổ và ma sát phí tầng cơ sở khiến tỷ lệ chấp nhận thanh toán bằng BTC vẫn nhỏ—phản ánh hành vi tích trữ kiểu Gresham đối với một tài sản dự trữ biến động.",
+      "pillarBtcBody": "Người tiết kiệm coi BTC là vàng số để tránh lạm phát, nhưng biến động giá và phí tầng cơ sở khiến BTC chủ yếu nằm ở tiết kiệm thay vì thanh toán bán lẻ.",
       "pillarXpiTitle": "Lotus (XPI): Thương mại ngang hàng hằng ngày",
       "pillarXpiBody": "Với mức phí thấp, tính tất toán dưới một giây của Snowstorm và phương thức tiếp cận cộng đồng không cần vốn, Lotus XPI cạnh tranh trực tiếp cho các cụm thương nhân địa phương và thanh toán hằng ngày một khi đủ số hàng xóm có thể vừa kiếm vừa tiêu đồng tiền này.",
       "limitsHeading": "Giới hạn trung thực của mô hình",
@@ -2607,9 +2628,18 @@
       "participantsLabel": "Mạng lưới XPI toàn cầu hoạt động",
       "participantsHint": "Quy mô người tham gia mở rộng từ 1.000 người tiên phong.",
       "priceLabel": "Chỉ số giá trị XPI nội sinh",
-      "priceHint": "100 ở tháng 0; tăng theo nhu cầu thực, điều tiết bởi PoW đàn hồi.",
-      "issuanceLabel": "Phát hành ròng XPI (Khởi tạo + √Work − Đốt phí)",
-      "issuanceHint": "Phát hành sớm khuyến khích chi tiêu & tặng; tỷ lệ halving BTC: {btc}%/năm."
+      "priceHint": "100 tại Tháng 0; thả nổi tự do theo cầu thực so với nguồn cung đồng thuận Lotus.",
+      "issuanceLabel": "Phát hành ròng XPI (Khởi tạo + Đuôi trượt − Đốt phí)",
+      "issuanceHint": "Quỹ khởi tạo 42T (bán rã ~11.1 năm) + đuôi tham chiếu trượt 2 năm − 50% đốt phí; tốc độ BTC: {btc}%/năm."
     }
+  },
+  "abmSwitcher": {
+    "ariaLabel": "Phòng thí nghiệm mô phỏng kinh tế",
+    "creditTitle": "Tiền Tín Dụng",
+    "creditDesc": "Nợ fiat & lạm phát vs. Lotus",
+    "bitcoinTitle": "Chuẩn Bitcoin",
+    "bitcoinDesc": "Trần 21M không USD vs. Lotus",
+    "competitionTitle": "Cạnh Tranh Tiền Tệ",
+    "competitionDesc": "USD vs. BTC vs. XPI hôm nay"
   }
 }

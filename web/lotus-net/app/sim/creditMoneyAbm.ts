@@ -1,4 +1,9 @@
 import { giniCoefficient, lorenzCurve, mulberry32, randNormal } from './prng.ts';
+import {
+  createLotusMonetaryState,
+  stepLotusMonetaryMonth,
+  type PriorDoc,
+} from './lotusMonetary.ts';
 
 export type CreditMoneyPresetId =
   | 'current_2026'
@@ -66,6 +71,16 @@ export interface CreditMoneyTick {
   lotus: LotusBaselineTick;
 }
 
+export interface EconomyAccounting {
+  initialNetMoney: number;
+  finalNetMoney: number;
+  externalInjections: number;
+  bankRetainedInterest: number;
+  capitalizedInterest: number;
+  defaultNetAdjustment: number;
+  residual: number;
+}
+
 export interface CreditMoneySnapshot {
   params: CreditMoneyParams;
   steps: number;
@@ -77,7 +92,79 @@ export interface CreditMoneySnapshot {
   lotusAgents: CitizenAgent[];
   lorenz: Array<{ p: number; w: number }>;
   lotusLorenz: Array<{ p: number; w: number }>;
+  accounting: {
+    fiat: EconomyAccounting;
+    lotus: EconomyAccounting;
+  };
 }
+
+/**
+ * Parameter priors and provenance for the Credit-Money vs. Lotus paired ABM.
+ * Both economies execute the identical closed-loop household/firm economy step
+ * and identical PRNG shock stream; they differ only in monetary rules.
+ */
+export const CREDIT_MONEY_PRIORS: readonly PriorDoc[] = [
+  {
+    name: 'LOTUS_MATURE_AGE_MONTHS',
+    value: '300 months (25 yr)',
+    source: 'consensus',
+    note: 'Mature chain starting point on the accepted Lotus bootstrap + moving-reference tail schedule (lotusMonetary.ts); ~1.9%/yr average net issuance over the 10-year window.',
+  },
+  {
+    name: 'MPC_EXCESS_WEALTH_MONTHLY',
+    value: '0.016 / month',
+    source: 'literature',
+    note: 'Buffer-stock marginal propensity to consume out of liquid cash above the 4-month precautionary target (Carroll 1997; Carroll et al. 2017).',
+  },
+  {
+    name: 'EMERGENCY_SHOCK_PROB',
+    value: '0.08 / month',
+    source: 'literature',
+    note: 'Monthly probability of an uninsured household expense shock of 1.4x–3.8x monthly base expenses (Federal Reserve SHED liquidity shock incidence).',
+  },
+  {
+    name: 'INCOME_SHOCK_STD',
+    value: '0.22',
+    source: 'literature',
+    note: 'Monthly idiosyncratic labor-income dispersion across households, widening during downturns.',
+  },
+  {
+    name: 'BASE_CAPITAL_RENT_SHARE',
+    value: '0.04 (baseline) + 1.6 * r',
+    source: 'judgement',
+    note: 'Identical 4% baseline capital share at r = 0 on both sides; rises with positive policy interest rates on the credit-money side.',
+  },
+  {
+    name: 'LOAN_SPREAD_MULTIPLIER',
+    value: 'Fiat: 1.45 * r; Lotus P2P: min(r, 2.5%) (0 when r <= 0)',
+    source: 'literature',
+    note: 'Fiat household borrowing spread over policy rate vs. neutral Lotus peer-to-peer private credit rate (recycled 100% to household savers, zero bank retention); both strictly 0 when policy rate <= 0.',
+  },
+  {
+    name: 'DEFICIT_INFLATION_PASS_THROUGH',
+    value: '0.17 / yr per 100% deficit ratio',
+    source: 'judgement',
+    note: 'Annualized price-level pass-through from fiscal deficit monetization into real living costs.',
+  },
+  {
+    name: 'GOV_TRANSFER_COEFF',
+    value: '0.08 * deficitFrac * baseIncome',
+    source: 'judgement',
+    note: 'Direct fiscal transfer cushion per household per month from deficit spending (creates the Two Bad Choices default-vs-inflation tradeoff).',
+  },
+  {
+    name: 'POLICY_LAG_OSCILLATION',
+    value: 'lagGain = lag > 0 ? 0.24 + 0.018 * lag : 0',
+    source: 'literature',
+    note: 'Delayed feedback in discretionary rate-setting (Friedman long-and-variable lags); when lag = 0 (Lotus and 0-lag Fiat), lagGain = 0 so both follow the identical exogenous AR(1) real-economy cycle without any countercyclical stabilizer.',
+  },
+  {
+    name: 'BANKER_SPEND_BACK_SPLIT',
+    value: '50% wages / 50% capital',
+    source: 'judgement',
+    note: 'Re-injected bank interest income splits evenly between bank operating wages (labor weights) and equity/creditor payouts (capital weights).',
+  },
+];
 
 export const DEFAULT_CREDIT_MONEY_PARAMS: CreditMoneyParams = {
   interestRate: 5.5,
@@ -106,7 +193,7 @@ export const CREDIT_MONEY_PRESETS: Record<CreditMoneyPresetId, CreditMoneyPreset
   banker_100: {
     id: 'banker_100',
     label: '100% Banker Spend-Back Stress Test',
-    description: 'Even when banks spend 100% of interest income back into circulation, compounding and shocks still push a majority into net debt.',
+    description: 'Even when banks spend 100% of interest income back into circulation, compounding debt service and shocks still push a large share of households into net debt.',
     params: {
       interestRate: 6.0,
       growthRate: 2.0,
@@ -163,6 +250,24 @@ const INITIAL_DEBT = 0;
 const INITIAL_ASSETS = 100;
 const BASE_MONTHLY_INCOME = 20;
 const BASE_MONTHLY_EXPENSE = 16.5;
+
+const LOTUS_MATURE_AGE_MONTHS = 300;
+const LOTUS_BASELINE_TX_PER_DAY = 500_000;
+const MPC_EXCESS_WEALTH_MONTHLY = 0.016;
+const TARGET_BUFFER_MONTHS = 4.0;
+const EMERGENCY_SHOCK_PROB = 0.08;
+const EMERGENCY_MIN_MULT = 1.4;
+const EMERGENCY_SPAN_MULT = 2.4;
+const INCOME_SHOCK_STD = 0.22;
+const BASE_CAPITAL_RENT_SHARE = 0.04;
+const RATE_RENT_SENSITIVITY = 1.6;
+const MAX_CAPITAL_RENT_SHARE = 0.28;
+const LOAN_SPREAD_MULTIPLIER = 1.45;
+const LOTUS_PRIVATE_RATE_CAP = 0.025;
+const DEFICIT_INFLATION_PASS_THROUGH = 0.17;
+const GOV_TRANSFER_COEFF = 0.08;
+const CYCLE_PRICE_COEFF = 0.003;
+const BANKER_SPEND_BACK_LABOR_SHARE = 0.5;
 
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
@@ -238,10 +343,231 @@ function rollingCycleAmplitude(gaps: number[], window = 24): number {
   return (maxVal - minVal) * 100;
 }
 
+function stepCycleGap(
+  prevGap: number,
+  gapHistory: number[],
+  macroShock: number,
+  lag: number,
+  month: number,
+): number {
+  const laggedIdx = Math.max(0, gapHistory.length - 1 - lag);
+  const laggedGap = gapHistory[laggedIdx];
+  const lagGain = lag > 0 ? 0.24 + 0.018 * lag : 0;
+  const rawGap =
+    0.86 * prevGap -
+    lagGain * laggedGap +
+    macroShock * (1 + 0.055 * lag) +
+    (lag > 0 ? 0.0022 * lag * Math.sin((2 * Math.PI * month) / (18 + lag * 1.4)) : 0);
+  return 0.24 * Math.tanh(rawGap / 0.24);
+}
+
+function stepPriceLevel(
+  costIndex: number,
+  monthlyMoneyGrowth: number,
+  monthlyRealGrowth: number,
+  cycleGap: number,
+): { nextCostIndex: number; monthlyInflation: number } {
+  const monthlyInflation =
+    monthlyMoneyGrowth - monthlyRealGrowth + cycleGap * CYCLE_PRICE_COEFF;
+  const nextCostIndex = Math.max(50, costIndex * (1 + monthlyInflation));
+  return { nextCostIndex, monthlyInflation };
+}
+
 interface InternalAgent {
   cash: number;
   debt: number;
   assets: number;
+}
+
+interface MonthShocks {
+  incomeShocks: Float64Array;
+  expenseTriggers: Float64Array;
+  expenseMagnitudes: Float64Array;
+  tradePartners: Int32Array;
+}
+
+interface MonetaryRuleStep {
+  monthlyLoanRate: number;
+  monthlyDepositFeeRate: number;
+  rentShare: number;
+  spendBackFrac: number;
+  spendBackLaborShare: number;
+  govTransferPerHousehold: number;
+  totalNewMoney: number;
+}
+
+interface EconomyStepResult {
+  defaults: number;
+  mayaMonthlyInterest: number;
+  externalInjections: number;
+  bankRetainedInterest: number;
+  capitalizedInterest: number;
+  defaultNetAdjustment: number;
+}
+
+/**
+ * Shared closed-loop household/firm economy step.
+ * Every unit spent by households becomes revenue distributed back to households
+ * via labor wages and capital returns. Monetary differences enter exclusively
+ * through `monetary`.
+ */
+function stepClosedLoopEconomy(
+  agents: InternalAgent[],
+  costIndex: number,
+  cycleGap: number,
+  shocks: MonthShocks,
+  monetary: MonetaryRuleStep,
+): EconomyStepResult {
+  const N = agents.length;
+  const costMult = costIndex / 100;
+  const baseExpense = BASE_MONTHLY_EXPENSE * costMult;
+  const targetBuffer = TARGET_BUFFER_MONTHS * baseExpense;
+  const shockScale = 1 + Math.max(0, -cycleGap) * 2.5;
+
+  const householdSpend = new Float64Array(N);
+  const laborWeights = new Float64Array(N);
+  const capitalWeights = new Float64Array(N);
+  let totalSpendPool = 0;
+  let totalLaborWeight = 0;
+  let totalCapitalWeight = 0;
+
+  for (let i = 0; i < N; i += 1) {
+    const a = agents[i];
+    const emergencyExpense =
+      shocks.expenseTriggers[i] < EMERGENCY_SHOCK_PROB
+        ? (EMERGENCY_MIN_MULT + EMERGENCY_SPAN_MULT * shocks.expenseMagnitudes[i]) * baseExpense
+        : 0;
+    const wealthSpend =
+      a.cash > targetBuffer ? (a.cash - targetBuffer) * MPC_EXCESS_WEALTH_MONTHLY : 0;
+    const spend = baseExpense + emergencyExpense + wealthSpend;
+    householdSpend[i] = spend;
+    totalSpendPool += spend;
+
+    const lw = clamp(1 + shocks.incomeShocks[i] * shockScale, 0.3, 1.9);
+    laborWeights[i] = lw;
+    totalLaborWeight += lw;
+
+    const nw = a.cash - a.debt;
+    const cw = 0.05 + Math.pow(Math.max(0, nw) / (INITIAL_CASH * costMult) + 0.05, 2.0);
+    capitalWeights[i] = cw;
+    totalCapitalWeight += cw;
+  }
+
+  // Strict closed-loop conservation: wagePool + capitalPool === totalSpendPool
+  const wagePool = totalSpendPool * (1 - monetary.rentShare);
+  const capitalPool = totalSpendPool * monetary.rentShare;
+
+  let totalBankInterestCollected = 0;
+  let capitalizedInterest = 0;
+  let defaultNetAdjustment = 0;
+  let defaults = 0;
+  let mayaMonthlyInterest = 0;
+
+  for (let i = 0; i < N; i += 1) {
+    const a = agents[i];
+    const wage = wagePool * (laborWeights[i] / totalLaborWeight);
+    const capitalIncome = capitalPool * (capitalWeights[i] / totalCapitalWeight);
+    const newMoneyShare = monetary.totalNewMoney * (laborWeights[i] / totalLaborWeight);
+
+    // Under negative policy rates (NIRP), cash savers pay a carrying drag
+    if (monetary.monthlyDepositFeeRate > 0 && a.cash > 0) {
+      const carryDrag = a.cash * monetary.monthlyDepositFeeRate;
+      a.cash -= carryDrag;
+      totalBankInterestCollected += carryDrag;
+    }
+
+    // Debt interest (strictly 0 when monthlyLoanRate === 0)
+    const interestDue = a.debt * monetary.monthlyLoanRate;
+    if (i === 0) {
+      mayaMonthlyInterest = interestDue;
+    }
+
+    // Peer-to-peer discretionary trade (strictly conserved across pairs)
+    const discretionary = Math.min(a.cash * 0.03, baseExpense * 0.15);
+
+    a.cash +=
+      wage +
+      capitalIncome +
+      monetary.govTransferPerHousehold +
+      newMoneyShare -
+      householdSpend[i] -
+      discretionary;
+    agents[shocks.tradePartners[i]].cash += discretionary;
+
+    // Interest service
+    if (interestDue > 0) {
+      if (a.cash >= interestDue) {
+        a.cash -= interestDue;
+        totalBankInterestCollected += interestDue;
+      } else {
+        const paid = Math.max(0, a.cash);
+        const capitalized = interestDue - paid;
+        a.cash -= paid;
+        a.debt += capitalized;
+        totalBankInterestCollected += paid;
+        capitalizedInterest += capitalized;
+      }
+    }
+
+    // Shortfall borrowing (inside credit creation; net worth cash - debt unchanged)
+    if (a.cash < 0) {
+      a.debt += -a.cash;
+      a.cash = 0;
+    }
+
+    // Pay down principal out of cash above precautionary liquidity buffer
+    const liquidityBuffer = 2.0 * baseExpense;
+    if (a.debt > 0 && a.cash > liquidityBuffer) {
+      const paydown = Math.min(a.debt, (a.cash - liquidityBuffer) * 0.45);
+      a.cash -= paydown;
+      a.debt -= paydown;
+    }
+
+    // Solvency / default restructuring threshold (scales with nominal cost level)
+    const defaultThreshold = 9.0 * BASE_MONTHLY_INCOME * costMult;
+    if (a.debt > defaultThreshold) {
+      defaults += 1;
+      const debtWriteOff = a.debt * 0.3;
+      const newCash = Math.min(a.cash, baseExpense * 0.5);
+      const cashSeized = a.cash - newCash;
+      a.debt -= debtWriteOff;
+      a.cash = newCash;
+      defaultNetAdjustment += debtWriteOff - cashSeized;
+    }
+
+    a.assets = a.cash;
+  }
+
+  // Banker spend-back: spendBackFrac of bank interest income re-enters household circulation
+  const bankerSpendBackPool = totalBankInterestCollected * monetary.spendBackFrac;
+  const bankRetainedInterest = totalBankInterestCollected - bankerSpendBackPool;
+  if (bankerSpendBackPool > 0 && totalLaborWeight > 0 && totalCapitalWeight > 0) {
+    const sbLabor = bankerSpendBackPool * monetary.spendBackLaborShare;
+    const sbCapital = bankerSpendBackPool * (1 - monetary.spendBackLaborShare);
+    for (let i = 0; i < N; i += 1) {
+      agents[i].cash +=
+        sbLabor * (laborWeights[i] / totalLaborWeight) +
+        sbCapital * (capitalWeights[i] / totalCapitalWeight);
+      agents[i].assets = agents[i].cash;
+    }
+  }
+
+  return {
+    defaults,
+    mayaMonthlyInterest,
+    externalInjections: N * monetary.govTransferPerHousehold + monetary.totalNewMoney,
+    bankRetainedInterest,
+    capitalizedInterest,
+    defaultNetAdjustment,
+  };
+}
+
+function sumNetMoney(agents: InternalAgent[]): number {
+  let total = 0;
+  for (let i = 0; i < agents.length; i += 1) {
+    total += agents[i].cash - agents[i].debt;
+  }
+  return total;
 }
 
 export function runCreditMoneySim(
@@ -260,7 +586,7 @@ export function runCreditMoneySim(
     assets: INITIAL_ASSETS,
   }));
 
-  // Paired Lotus debt-free energy-anchored cash households
+  // Paired Lotus households running the identical closed-loop economy under Lotus monetary rules
   const lotusAgents: InternalAgent[] = Array.from({ length: N }, () => ({
     cash: INITIAL_CASH,
     debt: INITIAL_DEBT,
@@ -270,19 +596,43 @@ export function runCreditMoneySim(
   let realCostIndex = 100;
   let cpiReported = 100;
   let lotusCostIndex = 100;
-  let lotusWageIndex = 100;
 
   let fiatCycleGap = 0;
   let lotusCycleGap = 0;
   const fiatGapHistory: number[] = [0];
   const lotusGapHistory: number[] = [0];
 
+  // Mature Lotus consensus monetary state (bootstrap decay + moving-reference PoW tail - 50% fee burn)
+  let lotusMonetaryState = createLotusMonetaryState({
+    initialChainMonths: LOTUS_MATURE_AGE_MONTHS,
+    initialWorkMultiple: 1,
+  });
+
   const monthlyDefaultCounts: number[] = [];
   let mayaMonthlyInterest = 0;
+  let lotusMayaMonthlyInterest = 0;
+
+  const initialNetMoney = N * INITIAL_CASH;
+  const fiatAcc = {
+    externalInjections: 0,
+    bankRetainedInterest: 0,
+    capitalizedInterest: 0,
+    defaultNetAdjustment: 0,
+  };
+  const lotusAcc = {
+    externalInjections: 0,
+    bankRetainedInterest: 0,
+    capitalizedInterest: 0,
+    defaultNetAdjustment: 0,
+  };
 
   const history: CreditMoneyTick[] = [];
 
-  const recordTick = (month: number, annualizedInflation: number): CreditMoneyTick => {
+  const recordTick = (
+    month: number,
+    fiatAnnualizedInflation: number,
+    lotusAnnualizedInflation: number,
+  ): CreditMoneyTick => {
     const fiatNetWorths = new Array<number>(N);
     const lotusNetWorths = new Array<number>(N);
 
@@ -296,10 +646,17 @@ export function runCreditMoneySim(
     const fiatAmp = rollingCycleAmplitude(fiatGapHistory, 24);
     const lotusAmp = rollingCycleAmplitude(lotusGapHistory, 24);
 
-    // Planning 7+ years ahead requires a solid liquid buffer and low monetary/cycle uncertainty.
+    // Identical planning-horizon rule on both sides: liquid buffer + monetary/cycle stability
     const fiatBufferReq =
-      4.5 * BASE_MONTHLY_EXPENSE * fiatCostMult * (1 + 4.5 * annualizedInflation + 0.025 * fiatAmp);
-    const lotusBufferReq = 4.5 * BASE_MONTHLY_EXPENSE * lotusCostMult * (1 + 0.025 * lotusAmp);
+      4.5 *
+      BASE_MONTHLY_EXPENSE *
+      fiatCostMult *
+      (1 + 4.5 * Math.max(0, fiatAnnualizedInflation) + 0.025 * fiatAmp);
+    const lotusBufferReq =
+      4.5 *
+      BASE_MONTHLY_EXPENSE *
+      lotusCostMult *
+      (1 + 4.5 * Math.max(0, lotusAnnualizedInflation) + 0.025 * lotusAmp);
 
     for (let i = 0; i < N; i += 1) {
       const fa = fiatAgents[i];
@@ -326,15 +683,17 @@ export function runCreditMoneySim(
     const shares = computeWealthShares(fiatNetWorths);
     const recentWindow = Math.min(12, monthlyDefaultCounts.length);
     let recentDefaults = 0;
-    for (let k = monthlyDefaultCounts.length - recentWindow; k < monthlyDefaultCounts.length; k += 1) {
+    for (
+      let k = monthlyDefaultCounts.length - recentWindow;
+      k < monthlyDefaultCounts.length;
+      k += 1
+    ) {
       recentDefaults += monthlyDefaultCounts[k];
     }
     const defaultRatePct =
-      recentWindow > 0
-        ? (recentDefaults / (N * recentWindow)) * 12 * 100
-        : 0;
+      recentWindow > 0 ? (recentDefaults / (N * recentWindow)) * 12 * 100 : 0;
 
-    const tick: CreditMoneyTick = {
+    return {
       month,
       underwaterPct: round2((fiatUnderwater / N) * 100),
       top10SharePct: round2(shares.top10SharePct),
@@ -354,10 +713,9 @@ export function runCreditMoneySim(
         cycleAmplitude: round2(lotusAmp),
       },
     };
-    return tick;
   };
 
-  history.push(recordTick(0, 0));
+  history.push(recordTick(0, 0, 0));
 
   const monthlyGrowth = params.growthRate / 100 / 12;
   const baseAnnualRate = params.interestRate / 100;
@@ -374,230 +732,140 @@ export function runCreditMoneySim(
     const tradePartners = new Int32Array(N);
 
     for (let i = 0; i < N; i += 1) {
-      incomeShocks[i] = randNormal(rng, 0, 0.22);
+      incomeShocks[i] = randNormal(rng, 0, INCOME_SHOCK_STD);
       expenseTriggers[i] = rng();
       expenseMagnitudes[i] = rng();
       tradePartners[i] = Math.floor(rng() * N);
     }
+    const shocks: MonthShocks = {
+      incomeShocks,
+      expenseTriggers,
+      expenseMagnitudes,
+      tradePartners,
+    };
 
-    // 2. Business cycle with discretionary central-bank policy lag vs. Lotus automatic damping
-    const laggedIdx = Math.max(0, fiatGapHistory.length - 1 - lag);
-    const laggedGap = fiatGapHistory[laggedIdx];
-    const lagGain = lag === 0 ? 0.24 : 0.24 + 0.018 * lag;
-    const rawFiatGap =
-      0.86 * fiatCycleGap -
-      lagGain * laggedGap +
-      macroShock * (1 + 0.055 * lag) +
-      (lag > 0 ? 0.0022 * lag * Math.sin((2 * Math.PI * m) / (18 + lag * 1.4)) : 0);
-    fiatCycleGap = 0.24 * Math.tanh(rawFiatGap / 0.24);
+    // 2. Identical business-cycle rule: Fiat with policyLagMonths vs. Lotus with 0 lag
+    fiatCycleGap = stepCycleGap(fiatCycleGap, fiatGapHistory, macroShock, lag, m);
     fiatGapHistory.push(fiatCycleGap);
 
-    // Lotus: 0 policy lag + smooth energy-anchored difficulty damping
-    const rawLotusGap = 0.48 * lotusCycleGap + 0.55 * macroShock;
-    lotusCycleGap = 0.12 * Math.tanh(rawLotusGap / 0.12);
+    lotusCycleGap = stepCycleGap(lotusCycleGap, lotusGapHistory, macroShock, 0, m);
     lotusGapHistory.push(lotusCycleGap);
 
-    // 3. Monetary expansion, purchasing power erosion, and CPI basket drift
+    // 3. Monetary supply & price-level evolution
+    // Lotus uses the accepted consensus schedule (bootstrap decay + moving-reference tail - 50% fee burn)
+    const lotusWorkMultiple = Math.max(0.5, 1 + 0.5 * lotusCycleGap);
+    const lotusStep = stepLotusMonetaryMonth(lotusMonetaryState, {
+      workMultiple: lotusWorkMultiple,
+      txPerDay: LOTUS_BASELINE_TX_PER_DAY,
+    });
+    lotusMonetaryState = lotusStep.state;
+
     let totalFiatDebt = 0;
+    let totalLotusDebt = 0;
+    let totalFiatCash = 0;
+    let totalLotusCash = 0;
     for (let i = 0; i < N; i += 1) {
       totalFiatDebt += fiatAgents[i].debt;
+      totalLotusDebt += lotusAgents[i].debt;
+      totalFiatCash += fiatAgents[i].cash;
+      totalLotusCash += lotusAgents[i].cash;
     }
-    const debtToMoneyPressure = clamp(totalFiatDebt / (N * INITIAL_CASH * 50), 0, 0.002);
-    const deficitInflationMonthly = Math.max(
-      0,
-      (deficitFrac * 0.17) / 12 + debtToMoneyPressure - Math.max(0, monthlyGrowth) * 0.35,
-    );
-    const nirpInflationBoost = baseAnnualRate < 0 ? (-baseAnnualRate * 0.45) / 12 : 0;
-    const effectiveMonthlyInflation = Math.max(
-      0,
-      deficitInflationMonthly + nirpInflationBoost + Math.max(0, fiatCycleGap) * 0.004,
-    );
 
-    realCostIndex *= 1 + effectiveMonthlyInflation;
+    const lotusMonthlySupplyGrowth = lotusStep.supplyGrowthFactor - 1;
+
+    // Shared Equation-of-Exchange price-formation rule for BOTH sides:
+    // monthlyInflation = broadMoneyGrowth - realOutputGrowth + cyclePressure.
+    // Both sides use the exact same continuous credit-overhang pressure based on
+    // actual household debt outstanding (no discontinuous on/off gate).
+    const fiatDebtPressure = clamp(totalFiatDebt / (N * INITIAL_CASH * 50), 0, 0.002);
+    const lotusDebtPressure = clamp(totalLotusDebt / (N * INITIAL_CASH * 50), 0, 0.002);
+    const deficitInflationMonthly =
+      (deficitFrac * DEFICIT_INFLATION_PASS_THROUGH) / 12 + fiatDebtPressure;
+    const nirpInflationBoost = baseAnnualRate < 0 ? (-baseAnnualRate * 0.45) / 12 : 0;
+    const fiatMonthlyMoneyGrowth =
+      lotusMonthlySupplyGrowth + deficitInflationMonthly + nirpInflationBoost;
+
+    const fiatPrice = stepPriceLevel(
+      realCostIndex,
+      fiatMonthlyMoneyGrowth,
+      monthlyGrowth,
+      fiatCycleGap,
+    );
+    realCostIndex = fiatPrice.nextCostIndex;
+    const fiatMonthlyInflation = fiatPrice.monthlyInflation;
+
     // CPI basket drift: reported CPI understates true living-cost inflation, worsening with policy lag
     const cpiCaptureRatio = clamp(0.76 - 0.007 * lag - 0.12 * deficitFrac, 0.54, 0.8);
-    cpiReported *= 1 + effectiveMonthlyInflation * cpiCaptureRatio;
+    cpiReported = Math.max(50, cpiReported * (1 + fiatMonthlyInflation * cpiCaptureRatio));
 
-    // Lotus cost index: debt-free energy-anchored supply keeps purchasing power stable,
-    // gently appreciating with real productivity growth (and steady if growth <= 0).
-    const lotusMonthlyCostChange = -Math.max(0, monthlyGrowth) * 0.35 + lotusCycleGap * 0.003;
-    lotusCostIndex = Math.max(82, lotusCostIndex * (1 + lotusMonthlyCostChange));
-    lotusWageIndex *= 1 + monthlyGrowth * 0.65;
-
-    // 4. Credit-Money closed-loop household, banking, and government sector step
-    const fiatCostMult = realCostIndex / 100;
-    const effectiveAnnualRate = clamp(
-      Math.max(0, baseAnnualRate) * 1.45 + 0.02 + Math.max(0, -laggedGap) * 0.03 + effectiveMonthlyInflation * 12 * 0.2,
-      0.015,
-      0.28,
+    const lotusPrice = stepPriceLevel(
+      lotusCostIndex,
+      lotusMonthlySupplyGrowth + lotusDebtPressure,
+      monthlyGrowth,
+      lotusCycleGap,
     );
-    const monthlyDepositFeeRate = baseAnnualRate < 0 ? (-baseAnnualRate) / 12 : 0;
-    const monthlyLoanRate = effectiveAnnualRate / 12;
+    lotusCostIndex = lotusPrice.nextCostIndex;
+    const lotusMonthlyInflation = lotusPrice.monthlyInflation;
 
-    // Government deficit transfer (the only external net nominal liquidity injection;
-    // cushions household defaults at the direct cost of purchasing-power erosion)
-    const govTransferPerHousehold = deficitFrac * BASE_MONTHLY_INCOME * fiatCostMult * 0.14;
+    // 4. Credit-Money closed-loop household/firm step
+    const laggedGap = fiatGapHistory[Math.max(0, fiatGapHistory.length - 1 - lag)];
+    const effectiveAnnualRate =
+      baseAnnualRate > 0
+        ? clamp(
+            baseAnnualRate * LOAN_SPREAD_MULTIPLIER +
+              Math.max(0, -laggedGap) * 0.03 +
+              Math.max(0, fiatMonthlyInflation) * 12 * 0.2,
+            0,
+            0.28,
+          )
+        : 0;
+    const fiatRentShare = clamp(
+      BASE_CAPITAL_RENT_SHARE + Math.max(0, baseAnnualRate) * RATE_RENT_SENSITIVITY,
+      BASE_CAPITAL_RENT_SHARE,
+      MAX_CAPITAL_RENT_SHARE,
+    );
 
-    // Closed-loop spending pool: every dollar spent by households becomes economy revenue,
-    // split between labor wages and capital/creditor returns (strict money=debt conservation).
-    const baseExpense = BASE_MONTHLY_EXPENSE * fiatCostMult;
-    const householdSpend = new Float64Array(N);
-    const laborWeights = new Float64Array(N);
-    const capitalWeights = new Float64Array(N);
-    let totalSpendPool = 0;
-    let totalLaborWeight = 0;
-    let totalCapitalWeight = 0;
+    const fiatStep = stepClosedLoopEconomy(fiatAgents, realCostIndex, fiatCycleGap, shocks, {
+      monthlyLoanRate: effectiveAnnualRate / 12,
+      monthlyDepositFeeRate: baseAnnualRate < 0 ? -baseAnnualRate / 12 : 0,
+      rentShare: fiatRentShare,
+      spendBackFrac,
+      spendBackLaborShare: BANKER_SPEND_BACK_LABOR_SHARE,
+      govTransferPerHousehold:
+        deficitFrac * BASE_MONTHLY_INCOME * (realCostIndex / 100) * GOV_TRANSFER_COEFF,
+      totalNewMoney: totalFiatCash * Math.max(0, lotusMonthlySupplyGrowth),
+    });
 
-    for (let i = 0; i < N; i += 1) {
-      const emergencyExpense =
-        expenseTriggers[i] < 0.08
-          ? (1.4 + 2.4 * expenseMagnitudes[i]) * baseExpense
-          : 0;
-      const spend = baseExpense + emergencyExpense;
-      householdSpend[i] = spend;
-      totalSpendPool += spend;
+    mayaMonthlyInterest = fiatStep.mayaMonthlyInterest;
+    monthlyDefaultCounts.push(fiatStep.defaults);
+    fiatAcc.externalInjections += fiatStep.externalInjections;
+    fiatAcc.bankRetainedInterest += fiatStep.bankRetainedInterest;
+    fiatAcc.capitalizedInterest += fiatStep.capitalizedInterest;
+    fiatAcc.defaultNetAdjustment += fiatStep.defaultNetAdjustment;
 
-      const lw = clamp(1 + incomeShocks[i], 0.3, 1.9);
-      laborWeights[i] = lw;
-      totalLaborWeight += lw;
+    // 5. Paired Lotus closed-loop household/firm step (identical economy, Lotus monetary rules)
+    // Private peer-to-peer emergency borrowing carries a neutral market rate (capped at 2.5%),
+    // recycled 100% directly to household savers (zero commercial bank retention); 0 when r <= 0.
+    const lotusPrivateAnnualRate =
+      baseAnnualRate > 0 ? Math.min(baseAnnualRate, LOTUS_PRIVATE_RATE_CAP) : 0;
+    const lotusStepRes = stepClosedLoopEconomy(lotusAgents, lotusCostIndex, lotusCycleGap, shocks, {
+      monthlyLoanRate: lotusPrivateAnnualRate / 12,
+      monthlyDepositFeeRate: 0,
+      rentShare: BASE_CAPITAL_RENT_SHARE,
+      spendBackFrac: 1.0,
+      spendBackLaborShare: 0,
+      govTransferPerHousehold: 0,
+      totalNewMoney: totalLotusCash * Math.max(0, lotusMonthlySupplyGrowth),
+    });
 
-      const nw = fiatAgents[i].cash - fiatAgents[i].debt;
-      const cw = 0.05 + Math.pow(Math.max(0, nw) / (INITIAL_CASH * fiatCostMult) + 0.05, 2.0);
-      capitalWeights[i] = cw;
-      totalCapitalWeight += cw;
-    }
+    lotusMayaMonthlyInterest = lotusStepRes.mayaMonthlyInterest;
 
-    // Capital/creditor rent share rises with interest rate and real-vs-nominal squeeze;
-    // boom-bust cycle modulates total payroll around the closed-loop pool.
-    const rentShare = clamp(0.08 + baseAnnualRate * 0.85, 0.08, 0.24);
-    const wagePool = totalSpendPool * (1 - rentShare) * (1 + fiatCycleGap * 0.35);
-    const capitalPool = totalSpendPool * rentShare;
+    lotusAcc.externalInjections += lotusStepRes.externalInjections;
+    lotusAcc.bankRetainedInterest += lotusStepRes.bankRetainedInterest;
+    lotusAcc.capitalizedInterest += lotusStepRes.capitalizedInterest;
+    lotusAcc.defaultNetAdjustment += lotusStepRes.defaultNetAdjustment;
 
-    let totalBankInterestCollected = 0;
-    let defaultsThisMonth = 0;
-
-    for (let i = 0; i < N; i += 1) {
-      const a = fiatAgents[i];
-
-      const wage = wagePool * (laborWeights[i] / totalLaborWeight);
-      const capitalIncome = capitalPool * (capitalWeights[i] / totalCapitalWeight);
-
-      // Under negative policy rates (NIRP), cash savers pay a carrying drag
-      if (monthlyDepositFeeRate > 0 && a.cash > 0) {
-        const carryDrag = a.cash * monthlyDepositFeeRate;
-        a.cash -= carryDrag;
-        totalBankInterestCollected += carryDrag;
-      }
-
-      // Debt interest (compounding)
-      const interestDue = a.debt * monthlyLoanRate;
-      if (i === 0) {
-        mayaMonthlyInterest = interestDue;
-      }
-
-      // Peer-to-peer discretionary trade
-      const discretionary = Math.min(a.cash * 0.03, baseExpense * 0.15);
-
-      a.cash += wage + capitalIncome + govTransferPerHousehold - householdSpend[i] - discretionary;
-      fiatAgents[tradePartners[i]].cash += discretionary;
-
-      // Bank interest service
-      if (interestDue > 0) {
-        if (a.cash >= interestDue) {
-          a.cash -= interestDue;
-          totalBankInterestCollected += interestDue;
-        } else {
-          const paid = Math.max(0, a.cash);
-          const capitalized = interestDue - paid;
-          a.cash -= paid;
-          a.debt += capitalized;
-          totalBankInterestCollected += paid;
-        }
-      }
-
-      // If cash is negative, borrow from the banking sector (money = debt creation)
-      if (a.cash < 0) {
-        a.debt += -a.cash;
-        a.cash = 0;
-      }
-
-      // Pay down principal when holding excess cash above precautionary buffer
-      const liquidityBuffer = 2.0 * baseExpense;
-      if (a.debt > 0 && a.cash > liquidityBuffer) {
-        const paydown = Math.min(a.debt, (a.cash - liquidityBuffer) * 0.45);
-        a.cash -= paydown;
-        a.debt -= paydown;
-      }
-
-      // Solvency / default threshold (scales with nominal cost level)
-      const defaultThreshold = 9.0 * BASE_MONTHLY_INCOME * fiatCostMult;
-      if (a.debt > defaultThreshold) {
-        defaultsThisMonth += 1;
-        // Restructuring writes off 30% of unpayable debt; household remains distressed
-        a.debt *= 0.7;
-        a.cash = Math.min(a.cash, baseExpense * 0.5);
-      }
-
-      a.assets = a.cash;
-    }
-
-    // Banker spend-back: spendBackFrac of bank interest income re-enters household circulation
-    // Even at 100% spend-back, closed-loop money=debt symmetry + shocks + collateralized
-    // compounding STILL push 60%+ of households into net debt.
-    const bankerSpendBackPool = totalBankInterestCollected * spendBackFrac;
-    if (bankerSpendBackPool > 0 && totalCapitalWeight > 0) {
-      for (let i = 0; i < N; i += 1) {
-        const share = capitalWeights[i] / totalCapitalWeight;
-        fiatAgents[i].cash += bankerSpendBackPool * share;
-        fiatAgents[i].assets = fiatAgents[i].cash;
-      }
-    }
-
-    monthlyDefaultCounts.push(defaultsThisMonth);
-
-    // 5. Paired Lotus Debt-Free Energy-Anchored Cash household step
-    const lotusCostMult = lotusCostIndex / 100;
-    const lotusWageMult = lotusWageIndex / 100;
-    const lotusBaseExpense = BASE_MONTHLY_EXPENSE * lotusCostMult;
-
-    for (let i = 0; i < N; i += 1) {
-      const a = lotusAgents[i];
-
-      // Exact same idiosyncratic shocks, damped cycle, 0% interest on base money,
-      // productivity gains flow directly to households via stable purchasing power.
-      const incomeFactor = clamp(1 + incomeShocks[i] * 0.85 + lotusCycleGap * 0.5, 0.35, 1.9);
-      const wage = BASE_MONTHLY_INCOME * lotusWageMult * incomeFactor;
-
-      const emergencyExpense =
-        expenseTriggers[i] < 0.08
-          ? (1.4 + 2.4 * expenseMagnitudes[i]) * lotusBaseExpense
-          : 0;
-
-      const discretionary = Math.min(a.cash * 0.03, lotusBaseExpense * 0.15);
-
-      // 0% base monetary interest, no deficit dilution, no Cantillon extraction
-      a.cash += wage - lotusBaseExpense - emergencyExpense - discretionary;
-      lotusAgents[tradePartners[i]].cash += discretionary;
-
-      // 0%-interest peer/mutual advance if emergency exceeds cash on hand
-      if (a.cash < 0) {
-        a.debt += -a.cash;
-        a.cash = 0;
-      }
-
-      // Repay 0%-interest advance smoothly out of surplus without compounding trap
-      const liquidityBuffer = 1.5 * lotusBaseExpense;
-      if (a.debt > 0 && a.cash > liquidityBuffer) {
-        const paydown = Math.min(a.debt, (a.cash - liquidityBuffer) * 0.65);
-        a.cash -= paydown;
-        a.debt -= paydown;
-      }
-
-      a.assets = a.cash;
-    }
-
-    const annualizedInflation = effectiveMonthlyInflation * 12;
-    history.push(recordTick(m, annualizedInflation));
+    history.push(recordTick(m, fiatMonthlyInflation * 12, lotusMonthlyInflation * 12));
   }
 
   const classifyAgents = (
@@ -659,10 +927,25 @@ export function runCreditMoneySim(
   };
 
   const maya = buildMayaLedger(fiatAgents[0], mayaMonthlyInterest, tightThreshold);
-  const lotusMaya = buildMayaLedger(lotusAgents[0], 0, lotusTightThreshold);
+  const lotusMaya = buildMayaLedger(lotusAgents[0], lotusMayaMonthlyInterest, lotusTightThreshold);
 
   const fiatNetWorths = fiatAgents.map((a) => a.cash - a.debt);
   const lotusNetWorths = lotusAgents.map((a) => a.cash - a.debt);
+
+  const finalFiatNet = sumNetMoney(fiatAgents);
+  const finalLotusNet = sumNetMoney(lotusAgents);
+  const expectedFiatNet =
+    initialNetMoney +
+    fiatAcc.externalInjections -
+    fiatAcc.bankRetainedInterest -
+    fiatAcc.capitalizedInterest +
+    fiatAcc.defaultNetAdjustment;
+  const expectedLotusNet =
+    initialNetMoney +
+    lotusAcc.externalInjections -
+    lotusAcc.bankRetainedInterest -
+    lotusAcc.capitalizedInterest +
+    lotusAcc.defaultNetAdjustment;
 
   return {
     params,
@@ -675,5 +958,25 @@ export function runCreditMoneySim(
     lotusAgents: classifiedLotusAgents,
     lorenz: lorenzCurve(fiatNetWorths, 20),
     lotusLorenz: lorenzCurve(lotusNetWorths, 20),
+    accounting: {
+      fiat: {
+        initialNetMoney,
+        finalNetMoney: finalFiatNet,
+        externalInjections: fiatAcc.externalInjections,
+        bankRetainedInterest: fiatAcc.bankRetainedInterest,
+        capitalizedInterest: fiatAcc.capitalizedInterest,
+        defaultNetAdjustment: fiatAcc.defaultNetAdjustment,
+        residual: finalFiatNet - expectedFiatNet,
+      },
+      lotus: {
+        initialNetMoney,
+        finalNetMoney: finalLotusNet,
+        externalInjections: lotusAcc.externalInjections,
+        bankRetainedInterest: lotusAcc.bankRetainedInterest,
+        capitalizedInterest: lotusAcc.capitalizedInterest,
+        defaultNetAdjustment: lotusAcc.defaultNetAdjustment,
+        residual: finalLotusNet - expectedLotusNet,
+      },
+    },
   };
 }

@@ -236,13 +236,13 @@
       "credit": {
         "eyebrow": "Lab 400 Rumah Tangga",
         "title": "Mengapa Uang Kredit Menjebak dalam Utang",
-        "body": "Atur suku bunga, defisit, dan jeda kebijakan untuk melihat 400 rumah tangga berdampingan dengan Lotus—bahkan saat bank membelanjakan kembali 100% labanya.",
+        "body": "Atur suku bunga, defisit, dan jeda kebijakan untuk melihat rumah tangga simulasi bertransaksi berdampingan dengan Lotus—bahkan saat bank membelanjakan kembali 100% laba.",
         "cta": "Jalankan Lab Uang Kredit →"
       },
       "bitcoin": {
         "eyebrow": "Lab Perdagangan Harian",
         "title": "Mengapa Batas Tetap Membekukan Toko Sehari-hari",
-        "body": "Bandingkan batas kaku 21M, halving 4 tahun, dan biaya L1 terhadap deflasi produktivitas serta suplai elastis Lotus.",
+        "body": "Bandingkan batas kaku 21M, jurang halving 4 tahun, dan tembok biaya L1 dengan deflasi produktivitas serta cadangan bootstrap + ekor √kerja Lotus.",
         "cta": "Jalankan Lab Ekonomi Bitcoin →"
       },
       "competition": {
@@ -476,7 +476,7 @@
       },
       "vsBitcoin": {
         "question": "Apa perbedaan Lotus dengan Bitcoin?",
-        "body": "Lotus mempertahankan fondasi Proof-of-Work UTXO milik Bitcoin sambil mengatasi batasannya dalam pembayaran, anggaran keamanan, dan pemrograman: finalitas Snowstorm di bawah satu detik alih-alih menunggu 10 menit, penerbitan adaptif berbasis kesulitan alih-alih pemotongan halving mendadak, token UTXO asli, serta kontrak pintar MAST yang dapat dikomposisikan dengan biaya unit komputasi deterministik."
+        "body": "Lotus mempertahankan fondasi UTXO Proof-of-Work Bitcoin sekaligus mengatasi batas pembayaran dan anggaran keamanan: finalitas Snowstorm sub-detik, cadangan bootstrap meluruh plus ekor √kerja referensi bergerak tanpa jurang halving, token UTXO asli, dan kontrak MAST."
       },
       "howToGetXpi": {
         "question": "Bagaimana cara mendapatkan atau menambang XPI?",
@@ -707,7 +707,7 @@
     },
     "safetyNet": {
       "title": "Jaring pengaman moneter global:",
-      "body": "Saat dolar AS melemah, mata uang cadangan yang terikat utang (euro, yuan, rubel) ikut goyah. Lotus dirancang sebagai cadangan independen berbasis energi yang dapat disimpan dan dibelanjakan siapa saja tanpa izin."
+      "body": "Saat dolar AS melemah, mata uang cadangan berbasis utang ikut goyah. Lotus dirancang sebagai cadangan Proof-of-Work independen yang dapat dimiliki dan dibelanjakan tanpa izin."
     }
   },
   "wallets": {
@@ -2046,12 +2046,12 @@
   "creditMoney": {
     "meta": {
       "title": "Mengapa Uang Kredit Menjebak Orang dalam Utang",
-      "description": "Model berbasis agen interaktif dengan 200 rumah tangga yang menunjukkan mengapa uang berbasis utang memaksa pertukaran antara utang rumah tangga massal dan inflasi bahan pangan, serta bagaimana keterlambatan kebijakan bank sentral memperkuat siklus."
+      "description": "Model berbasis agen interaktif yang menunjukkan mengapa uang berbasis utang memaksa dilema antara utang rumah tangga dan inflasi, serta bagaimana jeda kebijakan memperbesar siklus."
     },
     "hero": {
-      "eyebrow": "Lab Ekonomi Interaktif · 400 Rumah Tangga",
+      "eyebrow": "Lab Ekonomi Interaktif · Uang Kredit",
       "title": "Mengapa Uang Kredit Menjebak Orang dalam Utang",
-      "lead": "Sebagian besar uang modern masuk ke peredaran sebagai pinjaman bank berbunga. Sesuaikan suku bunga, defisit, pembelanjaan kembali laba bankir, dan keterlambatan kebijakan bank sentral untuk mengamati 400 rumah tangga bertransaksi selama 10 tahun—dan lihat mengapa jebakan ini tetap bertahan bahkan ketika bank membelanjakan kembali 100% labanya."
+      "lead": "Sebagian besar uang modern masuk melalui pinjaman bank berbunga. Atur bunga, defisit, pembelanjaan ulang bank, dan jeda kebijakan selama 10 tahun."
     },
     "challenge": {
       "title": "Tantangan 30 Detik",
@@ -2074,7 +2074,7 @@
       "govDeficitLabel": "Belanja Defisit Pemerintah",
       "govDeficitHint": "Injeksi fiskal neto sebagai porsi pendapatan. Catatan ekonom: satu-satunya sumber likuiditas nominal dari luar; meredam gagal bayar dengan biaya langsung berupa tergerusnya daya beli.",
       "bankerSpendBackLabel": "Rasio Belanja Kembali Laba Bank",
-      "bankerSpendBackHint": "Porsi pendapatan bunga bank yang langsung dibelanjakan kembali ke peredaran. Catatan ekonom: naikkan hingga 100%—bunga majemuk dan guncangan tetap mendorong 60%+ rumah tangga ke utang neto.",
+      "bankerSpendBackHint": "Porsi pendapatan bunga bank yang dibelanjakan kembali ke sirkulasi. Bahkan pada 100%, bunga majemuk dan guncangan tetap mendorong sebagian besar rumah tangga ke utang bersih.",
       "policyLagLabel": "Keterlambatan Kebijakan Bank Sentral",
       "policyLagUnit": " bln",
       "policyLagHint": "Jeda antara guncangan ekonomi dan perubahan suku bunga yang mulai berdampak. Catatan ekonom: jeda panjang dan bervariasi ala Friedman mengubah kebijakan kontra-siklus menjadi osilasi pro-siklus dan memperlebar penyimpangan IHK.",
@@ -2103,8 +2103,8 @@
       "horizon": "Horison 7 Generasi"
     },
     "grid": {
-      "ariaLabel": "400 rumah tangga simulasi yang diwarnai berdasarkan solvabilitas neraca",
-      "intro": "Setiap kotak adalah satu dari 400 rumah tangga yang menghadapi pendapatan dunia nyata dan guncangan darurat yang identik. Klik atau gunakan tombol panah pada kotak mana pun untuk memeriksa neracanya; Maya (Perawat) disematkan di kotak 1.",
+      "ariaLabel": "Rumah tangga simulasi diwarnai menurut solvabilitas neraca",
+      "intro": "Setiap ubin adalah rumah tangga simulasi dengan pendapatan dan guncangan darurat identik. Klik ubin mana saja untuk memeriksa neracanya; Maya (Perawat) disematkan di ubin 1.",
       "legendCreditor": "Kreditur Neto",
       "legendSolvent": "Solven",
       "legendTight": "Ketat / Pas-pasan",
@@ -2171,15 +2171,15 @@
     },
     "equations": {
       "title": "Persamaan Model & Kode Sumber Terbuka",
-      "intro": "Simulasi ini adalah model berbasis agen 200 rumah tangga yang deterministik serta identik di klien dan SSR menggunakan PRNG mulberry32 berbenih. Setiap rumah tangga memulai dengan uang tunai yang sama (100) dan nol utang, dan baik Uang Kredit maupun Lotus berjalan di atas guncangan pendapatan dan keadaan darurat bulanan yang persis sama.",
-      "code": "N = 200 rumah tangga; Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed)\nCycle[t] = 0.24 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.055*lag)) / 0.24)\nLotusCycle[t] = 0.12 * tanh((0.48*LotusCycle[t-1] + 0.55*shock[t]) / 0.12)\nRealCost[t] = RealCost[t-1] * (1 + max(0, deficit*0.17/12 + debtPressure - growth/12*0.35 + max(0, Cycle[t])*0.004))\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\nKolam belanja siklus tertutup: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
+      "intro": "Simulasi berbasis agen deterministik (dapat diatur 50–1.000 rumah tangga) dengan mulberry32 PRNG. Uang Kredit dan Lotus memakai kolam upah tertutup yang persis sama.",
+      "code": "N = 50..1,000 households (default 400); Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed)\nCycle[t] = 0.24 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.055*lag)) / 0.24)  // g(0) = 0\nPrice[t] = Price[t-1] * (1 + broadMoneyGrowth - realOutputGrowth + cyclePressure)  // identical rule for both sides\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\nClosed-loop spend pool: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
       "sourceLabel": "Periksa creditMoneyAbm.ts di GitHub"
     },
     "after": {
       "cyclesHeading": "Mengapa Pemangkasan Suku Bunga Diskresioner & Penyesuaian IHK Memperburuk Siklus",
       "cyclesP1": "Komite bank sentral tidak melihat perekonomian secara waktu nyata. Pada saat perlambatan muncul dalam statistik yang melihat ke belakang, komite berkumpul, memungut suara untuk mengubah suku bunga, dan menunggu 9 hingga 18 bulan agar kondisi kredit merambat melalui hipotek dan daftar gaji—sementara perekonomian sudah bergeser. Sebagaimana ditunjukkan Milton Friedman, kebijakan diskresioner dengan jeda yang panjang dan bervariasi secara rutin menyuntikkan stimulus saat pemulihan dan mengetatkan saat lesu—memperbesar siklus ledakan-resesi yang justru hendak diredam.",
       "cyclesP2": "Sementara itu, IHK utama bukanlah konstanta fisika yang kekal; ia adalah indeks kurasi komite yang tunduk pada substitusi keranjang, revisi bobot, dan penyesuaian hedonik. Ketika inflasi yang dilaporkan mengecilkan biaya hidup rumah tangga yang sebenarnya, penyesuaian upah tertinggal dari kenyataan dan kebijakan tetap lebih longgar daripada yang diharapkan penabung, diam-diam mengalihkan daya beli menjauh dari rumah tangga pekerja.",
-      "cyclesP3": "Lotus mengambil jalur arsitektur yang berlawanan: tanpa komite moneter, tanpa penetapan suku bunga diskresioner, dan tanpa indeks untuk ditulis ulang. Penerbitan diatur sepenuhnya oleh aturan tingkat kesulitan Proof-of-Work yang terbuka dan dapat diverifikasi serta berlabuh pada pengeluaran energi dunia nyata. Karena aturan tersebut merespons secara terus-menerus dan transparan tanpa jeda politik, ia meredam osilasi moneter dan memungkinkan masyarakat biasa merencanakan bertahun-tahun ke depan dengan percaya diri.",
+      "cyclesP3": "Lotus mengambil jalur arsitektur sebaliknya: tanpa komite moneter, tanpa suku bunga diskresioner, dan tanpa indeks yang ditulis ulang. Penerbitan diatur jadwal Proof-of-Work yang terbuka dan dapat diverifikasi—cadangan bootstrap yang meluruh ditambah ekor √kerja referensi bergerak—tanpa jeda politik.",
       "healthyHeading": "Apa yang Dibutuhkan Uang yang Sehat",
       "healthyLead": "Sebelum menyebut protokol atau koin apa pun, tiga sifat struktural memisahkan uang yang memungkinkan komunitas berkembang dari uang yang menjebak mereka di treadmill utang:",
       "rule1Title": "1. Penerbitan Dasar Bebas Utang",
@@ -2190,7 +2190,7 @@
       "rule3Body": "Penabung biasa harus dapat memegang uang tunai lintas tahun tanpa menyaksikan harga bahan pangan berlipat ganda atau mengambil leverage finansial hanya agar tidak tertinggal.",
       "lotusNote": "Lotus (XPI) dirancang langsung di sekitar ketiga aturan ini: penerbitan Proof-of-Work bebas utang yang diatur oleh tingkat kesulitan penambangan sebagai sinyal yang terungkap secara adversarial, finalitas Snowstorm sub-detik, dan tanpa komite pusat yang mampu mendilusi penabung.",
       "limitsHeading": "Batasan Jujur dari Model Ini",
-      "limitsBody": "Tidak ada simulasi 200 rumah tangga yang mampu menangkap setiap detail perekonomian global. Model ini mengabstraksikan perdagangan internasional, cadangan devisa, rasio permodalan perbankan, dan insidensi pajak fiskal, serta merepresentasikan Lotus sebagai jaringan moneter yang matang dan likuid alih-alih aset tahap awal yang masih mengalami volatilitas adopsi. Tujuannya adalah kejelasan struktural: mengisolasi mekanika matematis dari uang utang berbunga majemuk, konservasi pembelanjaan kembali, dan keterlambatan kebijakan.",
+      "limitsBody": "Tidak ada simulasi skala kecil yang menangkap setiap detail ekonomi global. Tujuannya mengisolasi mekanika matematis utang berbunga majemuk dan jeda kebijakan.",
       "ctaHeading": "Lanjutkan Menjelajah",
       "ctaBitcoin": "Tunggu — bukankah Bitcoin menyelesaikan masalah ini?",
       "ctaRapture": "Lihat Infografik Economic Rapture",
@@ -2233,7 +2233,7 @@
     "hero": {
       "eyebrow": "Lab Interaktif Berbasis Agen",
       "title": "Mengapa Koin Berbatas Tetap Merusak Perdagangan Sehari-hari",
-      "lead": "Jelajahi bagaimana batas pasokan kaku 21 juta, jurang halving 4 tahunan, dan tembok biaya pembukaan saluran L1 mengubah uang menjadi aset timbunan—serta bandingkan deflasi moneter secara langsung melawan deflasi produktivitas dan pasokan elastis berbasis kerja milik Lotus.",
+      "lead": "Jelajahi bagaimana batas 21M, jurang halving 4 tahun, dan tembok biaya L1 mengubah uang menjadi aset timbunan—dibandingkan deflasi produktivitas dan bootstrap + ekor √kerja Lotus.",
       "challengeTitle": "Tantangan Mikro 30 Detik",
       "challengeBody": "Halving baru saja memangkas bayaran penambang hingga setengahnya dan BTC sedang melonjak. Cobalah menjaga 75% toko tetap buka dan menetapkan harga dalam BTC—bahkan dengan Lightning dinaikkan."
     },
@@ -2257,7 +2257,7 @@
       "modeMonetary": "Deflasi Penimbunan Moneter (Batas 21 Juta)",
       "modeProductivity": "Deflasi Produktivitas (Kontrol TV Lebih Murah)",
       "modeMonetaryNote": "Pasokan tetap memaksa kenaikan permintaan menjadi apresiasi harga. Menimbun menghasilkan lebih besar daripada kerja produktif, membekukan perdagangan ritel.",
-      "modeProductivityNote": "Eksperimen kontrol: barang seperti TV menjadi lebih murah akibat peningkatan efisiensi nyata sementara uang yang elastis menjaga margin pedagang tetap sehat.",
+      "modeProductivityNote": "Eksperimen kontrol: barang seperti TV makin murah berkat efisiensi nyata sementara uang yang terprediksi menjaga margin pedagang tetap sehat.",
       "demandGrowthLabel": "Pertumbuhan Adopsi / Permintaan",
       "demandGrowthHint": "Pertumbuhan permintaan tahunan yang menghantam jadwal pasokan tetap (5% hingga 60%).",
       "speculativeWaveLabel": "Gelombang Spekulatif",
@@ -2265,7 +2265,9 @@
       "merchantMarginLabel": "Margin Kedai Kopi",
       "merchantMarginHint": "Target margin operasi untuk Kedai Kopi Sam dan sesama pelaku usaha lokal (bawaan 21%).",
       "l2ScalingLabel": "Penskalaan Lightning / L2",
-      "l2ScalingHint": "Bahkan pada penggunaan L2 tinggi, tembok biaya pembukaan saluran L1 mendorong pengguna kecil ke hub kustodial sementara jebakan tingkat rintangan moneter tetap bertahan."
+      "l2ScalingHint": "Bahkan pada penggunaan L2 tinggi, tembok biaya pembukaan saluran L1 mendorong pengguna kecil ke hub kustodial sementara jebakan tingkat rintangan moneter tetap bertahan.",
+      "agentCountLabel": "Rumah Tangga & Toko Disimulasikan",
+      "agentCountHint": "Menskalakan total agen (50–500): {consumers} konsumen, {shops} toko, plus penambang."
     },
     "kpis": {
       "shopsOpenLabel": "Toko Buka dalam BTC",
@@ -2284,22 +2286,26 @@
     },
     "grid": {
       "title": "Kisi Usaha Lokal: Toko Tutup untuk Hodl",
-      "subtitle": "40 usaha kecil memutuskan setiap bulan apakah akan menetapkan harga dalam BTC, beralih ke penagihan USD, atau menutup operasi dan sekadar menahan koin. Klik kotak mana pun untuk memeriksa.",
-      "ariaLabel": "Kisi simulasi 40 toko usaha lokal",
-      "legendOpen": "Buka & Harga dalam BTC",
-      "legendUsd": "Harga dalam USD Saja",
-      "legendHodl": "Tutup & Menimbun (Hodl)",
-      "statusOpen": "Buka & Harga dalam BTC",
-      "statusUsd": "Harga dalam USD Saja",
-      "statusHodl": "Tutup & Menimbun (Hodl)",
+      "subtitle": "Usaha kecil simulasi memutuskan setiap bulan untuk beroperasi dengan BTC kustodi mandiri di L1, tetap buka lewat L2 kustodial / IOU untuk biaya hidup, atau memarkir modal di HODL saat punya cadangan ≥24 bulan.",
+      "ariaLabel": "Grid simulasi toko",
+      "legendOpen": "Buka · BTC Kustodi Mandiri",
+      "legendUsd": "Buka · L2 Kustodial / IOU",
+      "legendHodl": "Tutup · Modal Parkir Hodl",
+      "statusOpen": "Buka · BTC Kustodi Mandiri",
+      "statusUsd": "Buka · L2 Kustodial / IOU",
+      "statusHodl": "Tutup · Modal Parkir Hodl",
       "shopCellLabel": "{name} — {status} (Margin {margin}%, Indeks Penjualan {sales})",
       "pinnedBadge": "Studi Kasus Disematkan",
       "selectedMargin": "Target Margin",
       "selectedSales": "Indeks Penjualan Bulanan",
       "samCardTitle": "Kedai Kopi Sam (Status Langsung)",
       "samCardBodyOpen": "Sam buka dan menetapkan harga latte langsung dalam BTC karena margin operasi yang diharapkan mengalahkan tingkat rintangan moneter.",
-      "samCardBodyUsd": "Volatilitas dan gesekan biaya L1 mendorong Sam mencantumkan harga dalam USD lalu langsung mengonversinya, meninggalkan BTC sebagai satuan hitung.",
-      "samCardBodyHodl": "Menahan 1.00 BTC mengalahkan memanggang biji kopi sebesar {loss} BTC pada siklus ini. Sam menutup mesin sangrainya untuk hodl daripada mempertaruhkan modal kerja."
+      "samCardBodyUsd": "Volatilitas dan gesekan biaya L1 mendorong Sam keluar dari kustodi mandiri lapisan dasar ke hub L2 kustodial / IOU demi terus membayar biaya hidup.",
+      "samCardBodyHodl": "Menahan 1.00 BTC mengalahkan memanggang biji kopi sebesar {loss} BTC pada siklus ini. Sam menutup mesin sangrainya untuk hodl daripada mempertaruhkan modal kerja.",
+      "consumersStripTitle": "Rumah Tangga / Konsumen ({count})",
+      "consumersSpending": "Belanja: {count}",
+      "consumersCustodial": "L2 Kustodial: {count}",
+      "consumersHoarding": "Menimbun: {count}"
     },
     "ledger": {
       "title": "Buku Besar Kedai Kopi Sam",
@@ -2315,8 +2321,8 @@
       "netResultLabel": "Hasil Operasi Neto",
       "verdictHodlTitle": "Vonis: Menimbun (Hodl) Mengalahkan Kerja Produktif",
       "verdictHodlBody": "Sam mengakhiri siklus dengan jumlah koin lebih sedikit daripada saat memulai ({actual} BTC vs. 1.00 BTC). Bekerja keras justru menghancurkan modal BTC dibandingkan tidak melakukan apa-apa.",
-      "verdictUsdTitle": "Vonis: Terpaksa Menetapkan Harga dalam USD",
-      "verdictUsdBody": "Margin tertekan dan volatilitas terlalu tinggi untuk menanggung risiko persediaan BTC. Sam kembali menetapkan harga dalam dolar.",
+      "verdictUsdTitle": "Putusan: Terpaksa Masuk L2 Kustodial / IOU",
+      "verdictUsdBody": "Margin tertekan serta biaya L1 dan volatilitas terlalu tinggi untuk risiko inventaris BTC kustodi mandiri. Sam tetap buka lewat hub L2 kustodial / IOU untuk biaya hidup.",
       "verdictProfitableTitle": "Vonis: Kerja Produktif Tetap Menguntungkan",
       "verdictProfitableBody": "Dengan satuan hitung yang stabil, keahlian Sam sebesar {margin}% menghasilkan surplus nyata ({actual} BTC) dan membuat kedai tetap buka.",
       "contrastHeading": "Mengapa \"Orang Tetap Membeli TV!\" Tidak Menyelamatkan Mata Uang Berbatas Tetap",
@@ -2324,12 +2330,13 @@
       "contrastMonetaryBody": "Batas tetap 21 juta menciptakan elastisitas harga pasokan yang negatif. Uang itu sendiri terapresiasi lebih cepat daripada margin usaha, mengubah setiap pembelian menjadi penyesalan.",
       "contrastProductivityTitle": "Deflasi Produktivitas (TV Lebih Murah)",
       "contrastProductivityBody": "TV menjadi lebih murah karena pabrik membaik—bukan karena uang langka. Biaya pedagang turun seiring harga, sehingga margin dan output meluas.",
-      "contrastLotusTitle": "Lotus (Pasokan Elastis Berbasis Kerja)",
-      "contrastLotusBody": "Penerbitan Proof-of-Work yang diatur tingkat kesulitan berkembang mulus mengikuti permintaan nyata, menjaga satuan hitung tetap stabil agar toko tetap buka ({shopsOpen}% buka)."
+      "contrastLotusTitle": "Lotus (Bootstrap + Ekor Referensi Bergerak)",
+      "contrastLotusBody": "Peluruhan bootstrap, ekor √kerja referensi bergerak, dan pembakaran 50% biaya menjaga penerbitan terprediksi tanpa jurang halving ({shopsOpen}% kustodi mandiri).",
+      "contrastLotusBodyStressed": "Di bawah gelombang permintaan ekstrem atau dilusi awal, jadwal Lotus pun menghadapi tekanan margin ({shopsOpen}% kustodi mandiri) sambil menghindari tembok biaya L1 dan penguasaan kustodial."
     },
     "halving": {
       "title": "Jurang Halving & Volatilitas PES Negatif",
-      "subtitle": "Setiap 48 bulan subsidi blok turun 50% dalam semalam, menciptakan guncangan pasokan yang memperbesar siklus ledakan-resesi spekulatif sementara penerbitan Lotus yang terkait tingkat kesulitan tetap mulus.",
+      "subtitle": "Setiap 48 bulan subsidi blok turun 50% seketika, menciptakan guncangan pasokan yang memperbesar siklus spekulatif sementara peluruhan bootstrap dan ekor √kerja Lotus tetap mulus.",
       "priceChartAria": "Indeks Harga BTC versus Indeks Harga Lotus melintasi jurang halving 4 tahunan",
       "priceChartCaption": "Diindeks ke 100 pada Bulan 0. Penanda vertikal menunjukkan jurang halving 50% setiap 4 tahun. Di bawah deflasi moneter, penimbunan menyusutkan pasokan beredar aktif dan memperbesar gelombang permintaan.",
       "seriesBtcPrice": "Indeks Harga BTC",
@@ -2339,13 +2346,14 @@
       "seriesVolatility": "Volatilitas Tahunan BTC (%)",
       "seriesSubsidy": "Subsidi Blok (x20 BTC)",
       "markerHalving1": "Halving 1 (3.125 -> 1.56 BTC)",
-      "markerHalving2": "Halving 2 (1.56 -> 0.78 BTC)"
+      "markerHalving2": "Halving 2 (1.56 -> 0.78 BTC)",
+      "markerHalving3": "Halving 3 (0.78 -> 0.39 BTC)"
     },
     "commerce": {
       "title": "Perdagangan Riil & Pergeseran Kustodial Lightning",
       "subtitle": "Lightning mengurangi gesekan pembayaran di luar rantai, tetapi membuka, menyeimbangkan ulang, dan menutup saluran tetap membutuhkan ruang blok L1. Biaya L1 yang naik memaksa saldo kecil masuk ke hub kustodial sementara subsidi yang menyusut meningkatkan risiko keamanan pasca-subsidi.",
       "commerceChartAria": "Indeks perdagangan riil dari waktu ke waktu",
-      "commerceChartCaption": "Barang nyata yang diproduksi dan diperdagangkan di seluruh 40 toko (diindeks ke 100 pada Bulan 0).",
+      "commerceChartCaption": "Barang nyata yang diproduksi dan diperdagangkan di semua toko simulasi (indeks 100 pada Bulan 0).",
       "seriesBtcCommerce": "Indeks Perdagangan Riil",
       "seriesLotusCommerce": "Indeks Perdagangan Riil Lotus",
       "riskChartAria": "Porsi kustodial Lightning dan ketidakstabilan keamanan pasca-subsidi",
@@ -2362,8 +2370,8 @@
     },
     "equations": {
       "title": "Di Balik Layar: Persamaan & Aturan Agen",
-      "intro": "Simulasi ini berjalan secara deterministik dalam TypeScript dengan 40 toko, 100 konsumen, dan 24 penambang selama 120 ketukan bulanan menggunakan PRNG Mulberry32 berbenih.",
-      "code": "halvings = floor(month / 48); blockSubsidy = 3.125 / 2^halvings\nhurdleRatePct = 0.35 * max(0, trailing12mAppreciation) + 0.55 * demandGrowth * (0.65 + 0.45 * wave)\nactualRevenueBtc = ((1 + marginPct/100) / (1 + hurdleRatePct/100)) * demandFriction\nchannelLifecycleCost = 2.5 * l1FeeUsd  // jika > 5% dari saldo -> hub kustodial\nsecurityInstability = f(feeShareOfReward, subsidyCompression, stressedHashShare, volatility)",
+      "intro": "Simulasi deterministik dalam TypeScript dengan jumlah rumah tangga, toko, dan penambang yang dapat disesuaikan (bawaan 140 konsumen, 40 toko, 20 penambang) selama 120 bulan.",
+      "code": "halvings = month < 16 ? 0 : 1 + floor((month - 16) / 48); blockSubsidy = 3.125 / 2^halvings\nhurdleRatePct = 0.45 * trailing12mAppreciation + 0.55 * (secularDemandGrowth - chainNetIssuancePct)  // identical for BTC & Lotus\nactualRevenueBtc = ((1 + marginPct/100) / (1 + abs(hurdleRatePct)/100)) * demandFriction\nchannelLifecycleCost = 2.5 * l1FeeUsd  // if > 5% of balance -> custodial hub\nsecurityInstability = f(feeShareOfReward, log2(subsidyCompression), stressedHashShare, volatility)",
       "sourceLabel": "Periksa kode sumber simulasi lengkap (bitcoinEconomicsAbm.ts)"
     },
     "after": {
@@ -2378,13 +2386,13 @@
       "lotusCardFiatTitle": "Pencetakan Fiat & Uang Kredit",
       "lotusCardFiatBody": "Diciptakan dengan biaya marjinal mendekati nol oleh bank komersial dan bank sentral, diserahkan pertama kali kepada peminjam yang diuntungkan secara politis (efek Cantillon), tanpa jangkar fisik.",
       "lotusCardWorkTitle": "Lotus: 1 AVU = 1 kWh Kerja Nyata",
-      "lotusCardWorkBody": "Setiap XPI baru menuntut pengeluaran energi Proof-of-Work yang nyata. Penerbitan berskala logaritmik mengikuti tingkat kesulitan penambangan—tidak seorang pun dapat mencetak koin secara gratis, dan pasokan hanya meluas ketika permintaan global membenarkan kerja energi nyata.",
+      "lotusCardWorkBody": "Setiap XPI baru membutuhkan pengeluaran energi Proof-of-Work nyata. Penerbitan mengikuti cadangan bootstrap 42T (~waktu paruh 11 tahun) ditambah ekor √kerja referensi bergerak (rata-rata 2 tahun)—tidak ada yang bisa mencetak koin gratis.",
       "lotusCardBurnTitle": "Pembakaran Biaya 50% & Stabilitas Mulus",
-      "lotusCardBurnBody": "Separuh dari setiap biaya transaksi dibakar secara permanen, mengimbangi penerbitan saat perdagangan tinggi. Tanpa jurang halving 4 tahunan, penambang mempertahankan bayaran keamanan yang terprediksi dan pedagang mempertahankan satuan hitung yang stabil.",
+      "lotusCardBurnBody": "Setengah dari setiap biaya transaksi dibakar permanen. Tanpa jurang halving 4 tahun, penambang mempertahankan imbalan keamanan yang terprediksi.",
       "healthyEyebrow": "Prinsip Desain",
       "healthyTitle": "Apa yang Dibutuhkan Uang yang Sehat",
-      "healthyRule1Title": "1. Pasokan Elastis Berbasis Kerja",
-      "healthyRule1Body": "Pasokan harus merespons secara mulus terhadap permintaan nyata melalui persaingan Proof-of-Work terbuka—menyingkirkan baik pelemahan nilai fiat berbiaya nol maupun spiral penimbunan batas kaku.",
+      "healthyRule1Title": "1. Penerbitan Proof-of-Work Terprediksi",
+      "healthyRule1Body": "Pasokan harus mengikuti jadwal Proof-of-Work terbuka dan terverifikasi—menghilangkan pencetakan fiat tanpa biaya maupun jurang halving mendadak.",
       "healthyRule2Title": "2. Satuan Hitung Andal untuk Perdagangan",
       "healthyRule2Body": "Usaha seperti Kedai Kopi Sam membutuhkan margin operasi yang mengalahkan berdiam diri. Uang harus menghargai pembangunan barang nyata, bukan menghukum pengeluaran.",
       "healthyRule3Title": "3. Skala L1 Non-Kustodial & Keamanan Abadi",
@@ -2407,23 +2415,29 @@
       "ref5Note": "Mengukur konsentrasi hub yang ekstrem di Lightning Network (Gini kapasitas saluran ≈ 0.88), yang menunjukkan tekanan sentralisasi struktural."
     },
     "dual": {
-      "btcPanelTitle": "Bitcoin (Batas 21 Juta) · 40 Toko",
-      "btcPanelCount": "{open}/40 buka",
-      "lotusPanelTitle": "40 Toko yang Sama · Lotus",
-      "lotusPanelCount": "{open}/40 buka",
-      "lotusGridAriaLabel": "40 toko jalan utama yang sama beroperasi dalam ekonomi Lotus pasangan",
-      "lotusLegendOpen": "Buka & Menetapkan Harga dalam XPI",
-      "lotusStatusOpen": "Buka & Menetapkan Harga dalam XPI",
+      "btcPanelTitle": "Bitcoin (Batas 21M) · Toko",
+      "btcPanelCount": "{open}/{total} L1 BTC",
+      "lotusPanelTitle": "Toko yang Sama · Lotus",
+      "lotusPanelCount": "{open}/{total} L1 XPI",
+      "lotusGridAriaLabel": "Toko simulasi yang sama beroperasi di ekonomi Lotus berpasangan",
+      "lotusLegendOpen": "Buka · XPI Kustodi Mandiri",
+      "lotusStatusOpen": "Buka · XPI Kustodi Mandiri",
       "samDualTitle": "Kedai Kopi Sam — Semesta Paralel",
       "samBtcHeading": "Dalam Bitcoin (Batas 21 Juta)",
       "samLotusHeading": "Sam yang Sama di Lotus",
-      "samLotusBody": "Penerbitan elastis berbasis tingkat kesulitan menjaga XPI tetap stabil di kisaran 100 dan biaya L1 tetap rendah. Sam tetap buka, menetapkan harga latte langsung dalam XPI, dan tumbuh hingga indeks penjualan bulanan {sales}."
+      "samLotusBody": "Peluruhan bootstrap, ekor √kerja referensi bergerak Lotus, dan kapasitas L1 yang lapang menjaga biaya tetap minimal. Sam tetap buka dalam XPI kustodi mandiri dengan indeks penjualan bulanan {sales}.",
+      "lotusStatusFallback": "Buka · Margin Tertekan / Lindung Nilai",
+      "lotusLegendFallback": "Buka · Margin Tertekan / Lindung Nilai",
+      "lotusStatusHodl": "Tutup · Modal Parkir di XPI",
+      "lotusLegendHodl": "Tutup · Modal Parkir di XPI",
+      "samLotusBodyFallback": "Volatilitas harga atau dilusi pasokan menekan margin XPI Sam; Sam tetap buka sambil melindung nilai modal kerja (indeks penjualan {sales}).",
+      "samLotusBodyHodl": "Kenaikan cepat XPI melampaui margin operasi Sam; dengan cadangan cukup, Sam menunda pemanggangan untuk memegang XPI."
     }
   },
   "currencyComp": {
     "meta": {
       "title": "Lab Persaingan Mata Uang & Hukum Thiers — Lotus (XPI)",
-      "description": "Simulasi interaktif 400 agen tempat USD, Bitcoin (BTC), dan Lotus (XPI) bersaing langsung dalam ekonomi yang sama. Uji kapan efek jaringan mengunci fiat dan kapan Hukum Thiers membalikkan perdagangan sehari-hari."
+      "description": "Simulasi berbasis agen interaktif di mana USD, Bitcoin (BTC), dan Lotus (XPI) bersaing langsung di ekonomi yang sama."
     },
     "hero": {
       "eyebrow": "Lab Moneter Interaktif · Hukum Thiers",
@@ -2457,17 +2471,18 @@
       "socialStubbornnessLabel": "Kekakuan sosial (Granovetter θ)",
       "socialStubbornnessHint": "Berapa banyak mitra dagang langsung yang harus memakai XPI sebelum kelompok konformis beralih (Granovetter 1978).",
       "externalOnboardingLabel": "Pertumbuhan jaringan eksternal",
-      "externalOnboardingHint": "Laju peserta global baru yang bergabung ke XPI, mendorong daya beli endogen terhadap suplai PoW elastis.",
+      "externalOnboardingHint": "Laju peserta global baru yang bergabung ke XPI, menggerakkan daya beli terhadap jadwal penerbitan konsensus Lotus.",
       "agentCountLabel": "Jumlah rumah tangga & toko",
       "agentCountHint": "Skalakan kota dari 50 hingga 1.000 peserta (90% rumah tangga, 10% toko).",
       "legalTenderLabel": "Alat pembayaran sah & pajak (Hukum Gresham)",
-      "legalTenderHint": "Penegakan ketat memaksa toko menerima USD dan memicu Hukum Gresham: membelanjakan USD dulu sambil menabung XPI/BTC."
+      "legalTenderHint": "Pemaksaan alat pembayaran sah ber-kurs tetap memicu Hukum Gresham (belanjakan USD, simpan XPI/BTC); kurs mengambang memungkinkan Hukum Thiers (uang baik menggusur uang buruk)."
     },
     "presets": {
       "emergingCrisis": "Krisis Pasar Berkembang",
       "statusQuoFail": "USD tenang (tumbuh lambat)",
       "usdCollapse": "Kejatuhan USD & Pelarian Cadangan",
-      "grassrootsWave": "Gelombang Penambangan & Pemberian Akar Rumput"
+      "grassrootsWave": "Gelombang Penambangan & Pemberian Akar Rumput",
+      "noLotus": "Tanpa Lotus (Hanya USD vs. BTC)"
     },
     "kpis": {
       "xpiCheckoutLabel": "Menerima XPI",
@@ -2496,8 +2511,8 @@
       "dualXpiUsd": "USD + XPI (Ganda)"
     },
     "map": {
-      "intro": "Setiap kotak mewakili satu dari 360 rumah tangga atau 40 pedagang di 20 klaster perdagangan lokal, diwarnai berdasarkan mata uang yang digunakan untuk pembayaran harian.",
-      "gridAriaLabel": "Peta mata uang 400 warga yang diwarnai berdasarkan mata uang utama harian",
+      "intro": "Setiap ubin adalah rumah tangga (90%) atau pedagang (10%) simulasi dalam klaster lokal, diwarnai menurut mata uang pembayaran harian.",
+      "gridAriaLabel": "Peta mata uang warga simulasi berdasarkan mata uang harian utama",
       "roleHousehold": "Rumah Tangga",
       "roleMerchant": "Pedagang",
       "switchedNote": "Beralih ke XPI pada Bulan {month}.",
@@ -2522,11 +2537,13 @@
       "tippingMarker": "Titik balik Hukum Thiers (Bulan {month})",
       "checkoutTitle": "Tingkat Penerimaan Mata Uang (bisa melebihi 100%)",
       "checkoutAriaLabel": "Deret waktu persentase pangsa pembayaran harian untuk USD, BTC, dan Lotus XPI",
-      "checkoutCaption": "Pangsa dari 400 warga yang menggunakan setiap mata uang sebagai jalur pembayaran harian utama mereka.",
+      "checkoutCaption": "Porsi warga simulasi yang menggunakan tiap mata uang sebagai alat pembayaran harian utama.",
       "savingsTitle": "Pangsa Tabungan Rumah Tangga (%)",
       "savingsAriaLabel": "Deret waktu persentase pangsa tabungan rumah tangga untuk USD, BTC, dan Lotus XPI",
       "savingsCaption": "Pangsa warga yang menyimpan tabungan jangka panjang dalam USD, BTC, atau Lotus XPI. Penabung berkeyakinan tinggi sering memarkir kekayaan di BTC meski mereka enggan membelanjakannya di kasir.",
-      "explainer": "Di bawah tekanan fiat, penabung melarikan diri ke BTC sebagai penyimpan nilai spekulatif sambil menghindari BTC di kasir karena volatilitas dan biaya L1. Ketika klaster akar rumput mencapai massa kritis, Lotus XPI merebut pembayaran harian."
+      "explainer": "Di bawah tekanan fiat, penabung melarikan diri ke BTC sebagai penyimpan nilai spekulatif sambil menghindari BTC di kasir karena volatilitas dan biaya L1. Ketika klaster akar rumput mencapai massa kritis, Lotus XPI merebut pembayaran harian.",
+      "bandLegend": "Pita XPI p10–p90 (11 seed)",
+      "bandSummary": "Pita multi-seed: {rate}% dari 11 seed berbalik · Bulan {month} XPI {p10}%–{p90}%"
     },
     "forces": {
       "intro": "Setiap bulan, warga menimbang empat tekanan yang saling bersaing sebelum memutuskan tetap di jalur USD, membayar dengan BTC, atau beralih ke Lotus XPI.",
@@ -2567,25 +2584,29 @@
       "usabilityUsdBroad": "Universal — diterima oleh hampir setiap pedagang, pemilik properti, dan sistem penggajian.",
       "usabilityBtcFrictionHigh": "Rendah di kasir — gejolak harga yang tinggi dan biaya L1 membuat belanja harian terasa berat.",
       "usabilityBtcFrictionModerate": "Terbatas di kasir — layak untuk pembelian besar, masih canggung untuk barang harian bernilai kecil.",
-      "takeaway": "Perhatikan bahwa Maya tidak menang secara otomatis: dalam kondisi USD Tenang, adopsi awal XPI berkinerja lebih rendah karena penerimaan pedagang yang tipis merugikan likuiditas. Hukum Thiers baru menguntungkan pengadopsi awal setelah tekanan fiat nyata atau klaster akar rumput yang padat membalikkan ekonomi lokal."
+      "takeaway": "Perhatikan bahwa Maya tidak menang secara otomatis: dalam kondisi USD Tenang, adopsi awal XPI berkinerja lebih rendah karena penerimaan pedagang yang tipis merugikan likuiditas. Hukum Thiers baru menguntungkan pengadopsi awal setelah tekanan fiat nyata atau klaster akar rumput yang padat membalikkan ekonomi lokal.",
+      "mayaRealStrategy": "Pengadopsi Awal Nyata (Rumah Tangga #{id})",
+      "mayaNoAdopterStrategy": "Tidak Ada Pengadopsi XPI",
+      "mayaNoAdopter": "Tidak ada rumah tangga yang mengadopsi XPI untuk pembayaran di skenario ini, sehingga Maya tetap memakai USD.",
+      "usabilityNoXpi": "Tidak ada — Lotus XPI tidak diadopsi di baseline ini; pembayaran harian tetap memakai USD."
     },
     "equations": {
       "title": "Persamaan Model & Kode Sumber",
-      "intro": "Model berbasis agen deterministik ini menyimulasikan 360 rumah tangga dan 40 pedagang di 20 klaster perdagangan lokal. Setiap simulasi dimulai dengan 0% XPI, 5% BTC, dan 95% USD, serta mengevaluasi utilitas pembayaran harian secara terpisah dari utilitas tabungan jangka panjang.",
-      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nX -> Y bilateral trade settles in XPI iff both peers accept XPI (Kiyotaki-Wright)\nGranovetter flip: conformists switch once peerXpiFrac >= theta_i (socialStubbornness)\nP_XPI(t) = 100 * (N_active(t)/1000)^0.42 * (1 + 0.35*bilateral) / (1 + 0.42*log2(demand))\nPrice-watchers follow 6m dP_XPI; fundamentalists weigh work-backed supply & inflation pain",
+      "intro": "Model deterministik ini mensimulasikan rumah tangga (90%) dan pedagang (10%) yang dapat diatur (50–1.000 agen), dimulai dari 0% XPI, 5% BTC, dan 95% USD.",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nPerdagangan bilateral X -> Y pakai XPI jika keduanya menerima XPI (Kiyotaki-Wright)\nKurs tetap legal tender -> Gresham (belanjakan USD, simpan XPI/BTC); kurs mengambang -> Thiers\nKonsensus Lotus: R_0 = 42T (k_boot=22, ~11,1 thn) + T = T_g*sqrt(W/A) (k_ref=19, ~2 thn) - bakar P05\nKetidakpastian multi-seed: penarikan log-normal + guncangan sentimen AR(1)",
       "sourceLabel": "Periksa currencyCompetitionAbm.ts di GitHub"
     },
     "after": {
       "thiersHeading": "Hukum Thiers vs. Kuncian Efek Jaringan",
-      "thiersP1": "Ketika masyarakat bebas memilih cara menyelesaikan perdagangan, uang buruk hanya bertahan selama efek jaringan petahana lebih besar daripada beban menyimpannya. Dinamika ini dikenal sebagai Hukum Thiers: begitu inflasi, kontrol modal, atau friksi perbankan melewati ambang batas lokal, pedagang dan rumah tangga meninggalkan fiat yang terdepresiasi demi uang yang lebih sehat.",
-      "thiersP2": "Yang tak kalah penting, efek jaringan bekerja sebaliknya ketika fiat tetap tenang. Dalam prasetel USD Tenang (inflasi 2%, kontrol minimal, jangkauan akar rumput lemah), Lotus XPI tidak pernah melampaui massa kritis. Friksi awal dan kuncian penggajian membuat hampir semua orang tetap di jalur USD. Model moneter yang serius harus menunjukkan kedua sisi: uang yang sehat tidak menang hanya karena angan-angan.",
+      "thiersP1": "Hukum Gresham (uang buruk mengusir uang baik dari pembayaran) berlaku saat hukum alat pembayaran sah memaksa kurs tetap. Di bawah kurs mengambang, kebalikannya berlaku—Hukum Thiers (uang baik menggusur uang buruk): saat inflasi dan kontrol modal melewati ambang lokal, toko dan keluarga meninggalkan fiat.",
+      "thiersP2": "Sama pentingnya, efek jaringan bekerja terbalik saat fiat tenang. Pada preset Calm USD (inflasi 2%, kontrol minimal), Lotus XPI jarang melampaui massa kritis di sebagian besar seed.",
       "thiersP3": "Melampaui titik balik membutuhkan dua unsur yang bekerja bersama: friksi dunia nyata pada mata uang petahana dan jalur masuk tanpa modal—seperti penambangan komputasi cadangan dan pemberian peer-to-peer—yang menumbuhkan klaster pedagang lokal yang padat alih-alih menyebarkan pemegang terisolasi di seluruh peta.",
       "splitHeading": "Mengapa Bitcoin dan Lotus Memisahkan Tabungan vs. Pembayaran",
       "splitLead": "Ekonomi nyata jarang berkonvergensi pada satu alat untuk setiap fungsi moneter. Memisahkan utilitas pembayaran dari utilitas tabungan mengungkap mengapa tiga mata uang dapat hidup berdampingan di ceruk yang berbeda:",
       "pillarUsdTitle": "USD: Jalur Petahana & Kuncian Utang",
       "pillarUsdBody": "Pajak, hipotek, dan penggajian institusional menciptakan permintaan yang melekat terhadap fiat bahkan di tengah inflasi tinggi. Rumah tangga yang menanggung kewajiban fiat besar dapat terjebak utang di jalur USD jauh setelah para penabung keluar.",
       "pillarBtcTitle": "Bitcoin (BTC): Tabungan Spekulatif",
-      "pillarBtcBody": "Penabung berkeyakinan tinggi memperlakukan BTC sebagai emas digital untuk lindung nilai terhadap pelemahan fiat, tetapi volatilitas naik-turun dan friksi biaya lapisan dasar membuat adopsi pembayaran BTC tetap kecil—mencerminkan penimbunan ala Gresham atas aset cadangan yang volatil.",
+      "pillarBtcBody": "Penabung memegang BTC sebagai lindung nilai inflasi, tetapi volatilitas tinggi dan biaya L1 menahan BTC di tabungan ketimbang pembayaran ritel harian.",
       "pillarXpiTitle": "Lotus (XPI): Perdagangan Peer-to-Peer Sehari-hari",
       "pillarXpiBody": "Dengan biaya rendah, finalitas di bawah satu detik Snowstorm, dan orientasi akar rumput tanpa modal, Lotus XPI bersaing secara khusus untuk klaster pedagang lokal dan pembayaran harian begitu cukup banyak tetangga dapat memperoleh sekaligus membelanjakannya.",
       "limitsHeading": "Keterbatasan Model yang Jujur",
@@ -2607,9 +2628,18 @@
       "participantsLabel": "Jaringan XPI global aktif",
       "participantsHint": "Jumlah peserta yang meluas dari 1.000 perintis awal.",
       "priceLabel": "Indeks Nilai XPI Endogen",
-      "priceHint": "100 pada Bulan 0; naik seiring permintaan riil, diredam PoW elastis.",
-      "issuanceLabel": "Emisi Bersih XPI (Bootstrap + √Kerja − Burn)",
-      "issuanceHint": "Emisi awal mendorong belanja & hadiah; laju halving BTC: {btc}%/thn."
+      "priceHint": "100 di Bulan 0; mengambang bebas dari permintaan terhadap suplai konsensus Lotus.",
+      "issuanceLabel": "Penerbitan Bersih XPI (Bootstrap + Ekor Bergerak − Bakar)",
+      "issuanceHint": "Bootstrap 42T (waktu paruh ~11.1 thn) + ekor referensi bergerak 2 thn − 50% bakar biaya; laju BTC: {btc}%/thn."
     }
+  },
+  "abmSwitcher": {
+    "ariaLabel": "Lab simulasi ekonomi",
+    "creditTitle": "Uang Kredit",
+    "creditDesc": "Utang fiat & inflasi vs. Lotus",
+    "bitcoinTitle": "Standar Bitcoin",
+    "bitcoinDesc": "Batas 21M tanpa USD vs. Lotus",
+    "competitionTitle": "Kompetisi Mata Uang",
+    "competitionDesc": "USD vs. BTC vs. XPI hari ini"
   }
 }
