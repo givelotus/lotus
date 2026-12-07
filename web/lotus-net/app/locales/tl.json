@@ -2457,7 +2457,9 @@
       "socialStubbornnessLabel": "Katigasan ng loob sa lipunan (Granovetter θ)",
       "socialStubbornnessHint": "Ilang direktang ka-transaksyon ang kailangang gumamit ng XPI bago lumipat ang mga sumusunod sa nakararami (Granovetter 1978).",
       "externalOnboardingLabel": "Paglago ng panlabas na network",
-      "externalOnboardingHint": "Bilis ng bagong pandaigdigang kalahok na sumasali sa XPI, na nagpapataas ng purchasing power laban sa elastic na PoW supply."
+      "externalOnboardingHint": "Bilis ng bagong pandaigdigang kalahok na sumasali sa XPI, na nagpapataas ng purchasing power laban sa elastic na PoW supply.",
+      "agentCountLabel": "Bilang ng pamilya at tindahan",
+      "agentCountHint": "Baguhin ang laki ng bayan mula 50 hanggang 1,000 (90% pamilya, 10% tindahan)."
     },
     "presets": {
       "emergingCrisis": "Krisis sa Umuusbong na Merkado",

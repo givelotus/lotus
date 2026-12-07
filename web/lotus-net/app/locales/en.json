@@ -2457,7 +2457,9 @@
       "socialStubbornnessLabel": "Social Stubbornness (Granovetter θ)",
       "socialStubbornnessHint": "How many direct trading partners must adopt XPI before conformists flip (Granovetter 1978).",
       "externalOnboardingLabel": "Outside Network Growth",
-      "externalOnboardingHint": "Pace of new global participants joining XPI, driving endogenous purchasing power against elastic PoW supply."
+      "externalOnboardingHint": "Pace of new global participants joining XPI, driving endogenous purchasing power against elastic PoW supply.",
+      "agentCountLabel": "Households & Shops Simulated",
+      "agentCountHint": "Scale the town from 50 to 1,000 citizens & merchants (90% households, 10% shops)."
     },
     "presets": {
       "emergingCrisis": "Emerging Market Crisis",

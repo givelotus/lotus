@@ -207,8 +207,18 @@ const monthLabel = computed(() =>
   }),
 );
 
+const totalAgents = computed(() => params.value.agentCount ?? 400);
+const totalMerchants = computed(() => Math.max(5, Math.round(totalAgents.value * 0.1)));
+const gridColumns = computed(() => {
+  const n = totalAgents.value;
+  if (n <= 100) return 10;
+  if (n <= 250) return 16;
+  if (n <= 500) return 25;
+  return 32;
+});
+
 const merchantXpiCount = computed(() =>
-  Math.round((latest.value.merchantXpiPct / 100) * TOTAL_MERCHANTS),
+  Math.round((latest.value.merchantXpiPct / 100) * totalMerchants.value),
 );
 
 const kpis = computed<AbmKpi[]>(() => {
@@ -263,7 +273,7 @@ const kpis = computed<AbmKpi[]>(() => {
       value: `${cur.merchantXpiPct.toFixed(1)}%`,
       delta: t("currencyComp.kpis.merchantsDelta", {
         count: String(merchantXpiCount.value),
-        total: String(TOTAL_MERCHANTS),
+        total: String(totalMerchants.value),
       }),
       tone:
         cur.merchantXpiPct >= 30
@@ -703,6 +713,19 @@ const neighborCards = computed<NeighborCardView[]>(() => {
         </div>
 
         <AbmSlider
+          id="cc-agent-count"
+          :model-value="params.agentCount ?? 400"
+          :min="50"
+          :max="1000"
+          :step="50"
+          :label="t('currencyComp.controls.agentCountLabel')"
+          :display-value="String(params.agentCount ?? 400)"
+          unit=""
+          :hint="t('currencyComp.controls.agentCountHint')"
+          @update:model-value="updateParam('agentCount', $event)"
+        />
+
+        <AbmSlider
           id="cc-usd-inflation"
           :model-value="params.usdInflationRate"
           :min="0"
@@ -817,7 +840,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
 
               <AbmAgentGrid
                 :cells="agentCells"
-                :columns="25"
+                :columns="gridColumns"
                 :aria-label="t('currencyComp.map.gridAriaLabel')"
                 :legend="agentLegend"
               />

@@ -2457,7 +2457,9 @@
       "socialStubbornnessLabel": "Resistência social (Granovetter θ)",
       "socialStubbornnessHint": "Quantos parceiros diretos precisam adotar XPI antes que os conformistas mudem (Granovetter 1978).",
       "externalOnboardingLabel": "Crescimento externo da rede",
-      "externalOnboardingHint": "Ritmo de novos participantes globais entrando em XPI, impulsionando o poder de compra endógeno contra a emissão PoW elástica."
+      "externalOnboardingHint": "Ritmo de novos participantes globais entrando em XPI, impulsionando o poder de compra endógeno contra a emissão PoW elástica.",
+      "agentCountLabel": "Famílias e lojas simuladas",
+      "agentCountHint": "Escale a cidade de 50 a 1.000 cidadãos e comércios (90% famílias, 10% lojas)."
     },
     "presets": {
       "emergingCrisis": "Crise em mercado emergente",
