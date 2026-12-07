@@ -121,10 +121,10 @@
     "metaTitle": "Lotus (XPI) · Geld ist, was wir daraus machen.",
     "metaDescription": "Digitales Bargeld in deiner eigenen Hand – sofortig, sicher beim Klicken, unmöglich still zu verwässern und gestartet durch Verschenken.",
     "hero": {
-      "eyebrow": "Solides Geld für jeden Menschen auf der Erde",
+      "eyebrow": "Arbeitsgedecktes Geld, das Sparen nicht bestraft",
       "headingPrefix": "Geld ist, was ",
       "headingEmphasis": "wir daraus machen.",
-      "promise": "Kaputtes Geld besteuert still jede einzelne Stunde menschlicher Arbeit. Lotus (XPI) ist offenes digitales Bargeld, von Grund auf neu entwickelt, um es zu ersetzen – sofortig, unmöglich heimlich aufzublähen, sicher zu signieren und gestartet, indem man es verschenkt.",
+      "promise": "Kreditgeld fängt arbeitende Haushalte in Zinseszins-Schulden und stiller Inflation; feste Obergrenzen machen Alltagsausgaben zum Horten. Lotus (XPI) ist offenes digitales Bargeld, verankert in realer Arbeit—damit Geduld und ehrlicher Handel sich wieder lohnen.",
       "ctaWallet": "Vase Web öffnen",
       "ctaWhy": "Warum Lotus?",
       "ctaDevelopers": "Für Entwickler"
@@ -228,6 +228,29 @@
       "learn": "Erfahre, wie Lotus funktioniert",
       "community": "Die Community kennenlernen",
       "downloads": "Downloads & Releases"
+    },
+    "labs": {
+      "heading": "Prüfe die Mathematik selbst",
+      "more": "3-Wege-Wettbewerbslabor öffnen →",
+      "intro": "Verlass dich nicht auf Versprechen. Starte drei offene agentenbasierte Wirtschaftslabore im Browser—inklusive ehrlicher Szenarien, in denen Lotus nicht kippt.",
+      "credit": {
+        "eyebrow": "400-Haushalte-Labor",
+        "title": "Warum Kreditgeld Menschen in Schulden fängt",
+        "body": "Verändere Zinsen, Defizite und Verzögerungen und vergleiche 400 Haushalte direkt mit Lotus—selbst bei 100% Bank-Rückausgabe.",
+        "cta": "Kreditgeld-Labor starten →"
+      },
+      "bitcoin": {
+        "eyebrow": "Einzelhandels-Labor",
+        "title": "Warum ein festes Limit den Alltagshandel einfriert",
+        "body": "Vergleiche ein starres 21M-Limit, 4-Jahres-Halvings und L1-Gebührenmauern mit Produktivitätsdeflation und Lotus’ elastischer Ausgabe.",
+        "cta": "Bitcoin-Ökonomie-Labor starten →"
+      },
+      "competition": {
+        "eyebrow": "USD vs. BTC vs. XPI",
+        "title": "Wann kippt Alltags-Geld wirklich?",
+        "body": "Starte heute bei 0% XPI. Stelle Inflation, Granovetter-Beharrlichkeit und externes Wachstum ein—und sieh, wann der Handel kippt oder Fiat hält.",
+        "cta": "Wettbewerbslabor starten →"
+      }
     }
   },
   "whyLotus": {
@@ -235,9 +258,9 @@
     "metaDescription": "Warum Lotus (XPI) eine Proof-of-Work-Kryptowährung und digitales Bargeld ist, das Menschen wirklich wählen können: sofortig, sicher beim Klicken, nicht heimlich inflationierbar und durch Verschenken gestartet.",
     "status": "Öffentliches Testnet · Test-XPI haben keinen Geldwert",
     "heading": "Warum Lotus?",
-    "lead1": "Geld ist das Betriebssystem menschlicher Zusammenarbeit – und kaum jemand auf der Welt darf die Regeln des Geldes wählen, für das er arbeitet. Traditionelles Geld schrumpft leise in deiner Tasche, während jemand anderes die Druckerpresse kontrolliert. Die meisten Kryptowährungen versprachen einen Ausweg und wurden dann zu einem langsamen, von Betrug geplagten Casino, in dem ein falscher Klick deine Ersparnisse leerräumen kann.",
-    "lead2Strong": "Lotus (XPI)",
-    "lead2After": " ist digitales Bargeld, von Grund auf für den gesamten Planeten entwickelt: schnell genug für den täglichen Einkauf, ehrlich genug, dass niemand die Ausgabe kontrolliert, sicher genug, dass deine Wallet dir vor dem Signieren die exakte Wahrheit zeigt – und gestartet, indem es verschenkt wird.",
+    "lead1": "Das meiste heutige Geld entsteht als verzinster Bankkredit und zwingt arbeitende Haushalte, von Woche zu Woche zu überleben. Feste Obergrenzen verhindern Zentralbankdruck, schaffen aber Horten und Gebührenmauern im Alltag.",
+    "lead2Strong": "Lotus (XPI) ist für sieben Generationen gebaut, nicht für den nächsten Zyklus",
+    "lead2After": "—mit überprüfbarer Proof-of-Work-Ausgabe, sekundenschneller Snowstorm-Finalität und voller Wallet-Gewissheit vor dem Signieren.",
     "cta": {
       "tryVase": "Vase Web öffnen ↗",
       "whyNotBitcoin": "Warum nicht Bitcoin?",
@@ -318,6 +341,16 @@
       "openVase": "Vase Web öffnen ↗",
       "getStarted": "Erste Schritte",
       "readSpecs": "Spezifikationen lesen"
+    },
+    "stakes": {
+      "eyebrow": "Warum kaputtes Geld mehr als dein Konto schädigt",
+      "heading": "Knappheit verkürzt menschliche Horizonte",
+      "body1": "Begutachtete Studien in Science (Mani et al. 2013; Haushofer & Fehr 2014) und dem Quarterly Journal of Economics (Becker & Mulligan 1997; Falk et al. 2018) zeigen, dass chronischer Geldstress und Inflation die Zeitpräferenz verkürzen.",
+      "body2": "Wenn ein Geldsystem Haushalte in dauerhafte Unsicherheit drängt, reichen die Folgen weit über Kontostände hinaus: geringeres Vertrauen, spätere Familiengründung, höherer Kriminalitätsdruck, schlechtere Säuglingsgesundheit und kurzfristiger Raubbau.",
+      "honest": "Ehrliche Grenze: Gutes Geld löst nicht jedes menschliche Problem allein—aber es beseitigt einen stillen Gegenwind gegen alle, die von ehrlicher Arbeit leben.",
+      "ctaCredit": "Kreditgeld-Labor öffnen",
+      "ctaBitcoin": "Bitcoin-Labor öffnen",
+      "ctaCompetition": "USD vs. BTC vs. XPI öffnen"
     }
   },
   "downloads": {
@@ -396,7 +429,7 @@
     "metaDescription": "Öffne Vase Web in deinem Browser, melde dich bei Citizens an, um Test-XPI zu minen, und sende deine erste Lotus-Zahlung.",
     "status": "Öffentliches Testnet · Test-XPI haben keinen Geldwert",
     "heading": "Mit Lotus loslegen",
-    "lead": "Öffne Vase Web direkt in deinem Browser – ganz ohne Installation –, melde dich bei Citizens an, um Test-XPI zu minen, und sende deine erste Zahlung in Sekunden.",
+    "lead": "Du brauchst weder Ersparnisse noch ein Bankkonto oder Erlaubnis. Öffne Vase im Browser, erhalte ein erstes Geschenk oder mine mit freier Rechenleistung und teste eine Zahlung in Sekunden.",
     "step1": {
       "title": "Vase Web im Browser öffnen",
       "bodyStrong": "Vase Web",

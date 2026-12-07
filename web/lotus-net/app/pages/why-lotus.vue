@@ -65,6 +65,19 @@ useHead({
       </div>
     </section>
 
+    <LotusCard as="section" tone="tinted" padding="spacious" aria-labelledby="human-stakes-heading" class="stakes-band">
+      <p class="eyebrow">{{ t('whyLotus.stakes.eyebrow') }}</p>
+      <h2 id="human-stakes-heading">{{ t('whyLotus.stakes.heading') }}</h2>
+      <p>{{ t('whyLotus.stakes.body1') }}</p>
+      <p>{{ t('whyLotus.stakes.body2') }}</p>
+      <p class="stakes-honest">{{ t('whyLotus.stakes.honest') }}</p>
+      <div class="hero-actions">
+        <LotusButton to="/credit-money/" variant="primary">{{ t('whyLotus.stakes.ctaCredit') }}</LotusButton>
+        <LotusButton to="/bitcoin-economics/" variant="secondary">{{ t('whyLotus.stakes.ctaBitcoin') }}</LotusButton>
+        <LotusButton to="/currency-competition/" variant="secondary">{{ t('whyLotus.stakes.ctaCompetition') }}</LotusButton>
+      </div>
+    </LotusCard>
+
     <section aria-labelledby="how-lotus-grows">
       <h2 id="how-lotus-grows">Money works when people agree to take it</h2>
       <p>

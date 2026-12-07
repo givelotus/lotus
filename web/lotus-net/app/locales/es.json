@@ -121,10 +121,10 @@
     "metaTitle": "Lotus (XPI) · El dinero es lo que hacemos de él.",
     "metaDescription": "Efectivo digital bajo tu control: instantáneo, seguro al hacer clic, imposible de inflar en secreto y lanzado regalándolo.",
     "hero": {
-      "eyebrow": "Dinero sólido para todas las personas de la Tierra",
+      "eyebrow": "Dinero respaldado por trabajo que no castiga el ahorro",
       "headingPrefix": "El dinero es lo que ",
       "headingEmphasis": "hacemos de él.",
-      "promise": "El dinero roto grava en silencio cada hora de trabajo humano. Lotus (XPI) es efectivo digital abierto construido desde cero para reemplazarlo: instantáneo, imposible de inflar en secreto, seguro al firmar y distribuido empezando por regalarlo.",
+      "promise": "El dinero-crédito atrapa a los hogares trabajadores en deuda compuesta e inflación silenciosa; las monedas de límite fijo convierten el gasto diario en acaparamiento. Lotus (XPI) es efectivo digital abierto anclado al trabajo real, para que la paciencia y el comercio honesto vuelvan a valer la pena.",
       "ctaWallet": "Abrir Vase Web",
       "ctaWhy": "¿Por qué Lotus?",
       "ctaDevelopers": "Para desarrolladores"
@@ -228,6 +228,29 @@
       "learn": "Cómo funciona Lotus",
       "community": "Conoce la comunidad",
       "downloads": "Descargas y versiones"
+    },
+    "labs": {
+      "heading": "Pon a prueba las matemáticas tú mismo",
+      "more": "Abrir laboratorio de competencia →",
+      "intro": "No confíes solo en nuestra palabra. Ejecuta tres laboratorios económicos basados en agentes de código abierto en tu navegador—incluyendo escenarios honestos donde Lotus no despega.",
+      "credit": {
+        "eyebrow": "Laboratorio de 400 hogares",
+        "title": "Por qué el dinero-crédito atrapa en deuda",
+        "body": "Ajusta tasas de interés, déficits y rezago de política para ver a 400 hogares frente a Lotus—incluso si los bancos gastan el 100% de sus ganancias.",
+        "cta": "Abrir laboratorio de crédito →"
+      },
+      "bitcoin": {
+        "eyebrow": "Laboratorio comercial",
+        "title": "Por qué un límite fijo congela el comercio diario",
+        "body": "Compara un tope rígido de 21M, halvings cada 4 años y tarifas L1 frente a la deflación por productividad y la oferta elástica de Lotus.",
+        "cta": "Abrir laboratorio de Bitcoin →"
+      },
+      "competition": {
+        "eyebrow": "USD vs. BTC vs. XPI",
+        "title": "¿Cuándo cambia realmente el dinero cotidiano?",
+        "body": "Empieza hoy con 0% XPI. Ajusta inflación, terquedad social de Granovetter y crecimiento externo para ver cuándo cambia el comercio—y cuándo resiste el fiat.",
+        "cta": "Abrir laboratorio de competencia →"
+      }
     }
   },
   "whyLotus": {
@@ -235,9 +258,9 @@
     "metaDescription": "Por qué Lotus (XPI) es una criptomoneda Proof-of-Work y efectivo digital que la gente puede elegir: instantáneo, seguro al hacer clic, imposible de inflar en silencio y nacido para regalarse.",
     "status": "Red de pruebas pública · el XPI de prueba no tiene valor monetario",
     "heading": "¿Por qué Lotus?",
-    "lead1": "El dinero es el sistema operativo de la cooperación humana, y casi nadie en el mundo puede elegir las reglas del dinero por el que trabaja. El dinero tradicional se encoge en silencio en tu bolsillo mientras otros controlan la impresora. La mayoría de las criptomonedas prometieron una salida y terminaron convertidas en un casino lento y lleno de estafas donde un mal clic puede vaciar tus ahorros.",
-    "lead2Strong": "Lotus (XPI)",
-    "lead2After": " es efectivo digital diseñado desde primeros principios para todo el planeta: lo bastante rápido para los pagos diarios, lo bastante honesto para que nadie controle la emisión, lo bastante seguro para que tu cartera te muestre la verdad exacta antes de firmar, y puesto en marcha regalándolo.",
+    "lead1": "Casi todo el dinero actual nace como préstamo bancario con interés, empujando a las familias trabajadoras a sobrevivir hasta el viernes. Las monedas de tope fijo evitan la imprenta central, pero crean acaparamiento y muros de tarifas en el pago diario.",
+    "lead2Strong": "Lotus (XPI) está diseñado para siete generaciones, no solo para el próximo ciclo",
+    "lead2After": "—combinando emisión verificable por Proof-of-Work, finalidad sub-segundo Snowstorm y certeza determinista en la cartera.",
     "cta": {
       "tryVase": "Abrir Vase Web ↗",
       "whyNotBitcoin": "¿Por qué no Bitcoin?",
@@ -318,6 +341,16 @@
       "openVase": "Abrir Vase Web ↗",
       "getStarted": "Guía de inicio",
       "readSpecs": "Leer las especificaciones"
+    },
+    "stakes": {
+      "eyebrow": "Por qué el dinero roto daña más que tu bolsillo",
+      "heading": "La escasez acorta el horizonte humano",
+      "body1": "Estudios revisados por pares en Science (Mani et al. 2013; Haushofer & Fehr 2014) y el Quarterly Journal of Economics (Becker & Mulligan 1997; Falk et al. 2018) muestran que el estrés financiero crónico y la inflación acortan la preferencia temporal.",
+      "body2": "Cuando el sistema monetario empuja a las familias a la precariedad permanente, el impacto trasciende las cuentas bancarias: menor confianza cívica, menor formación familiar, mayor presión delictiva, peor supervivencia infantil y extracción ecológica a corto plazo.",
+      "honest": "Límite honesto: el dinero sano no resuelve todos los problemas humanos por sí solo, pero elimina un viento en contra silencioso que perjudica a quienes viven de su trabajo.",
+      "ctaCredit": "Explorar laboratorio de crédito",
+      "ctaBitcoin": "Explorar laboratorio de Bitcoin",
+      "ctaCompetition": "Explorar USD vs. BTC vs. XPI"
     }
   },
   "downloads": {
@@ -396,7 +429,7 @@
     "metaDescription": "Abre Vase Web en tu navegador, regístrate en Citizens para minar XPI de prueba y envía tu primer pago con Lotus.",
     "status": "Red de pruebas pública · el XPI de prueba no tiene valor monetario",
     "heading": "Empieza con Lotus",
-    "lead": "Abre Vase Web directamente en tu navegador —sin instalar nada—, regístrate en Citizens para minar XPI de prueba y envía tu primer pago en segundos.",
+    "lead": "No necesitas ahorros, cuenta bancaria ni permiso para empezar. Abre Vase en cualquier navegador, recibe un primer regalo o mina con cómputo libre y prueba un pago en segundos.",
     "step1": {
       "title": "Abre Vase Web en tu navegador",
       "bodyStrong": "Vase Web",

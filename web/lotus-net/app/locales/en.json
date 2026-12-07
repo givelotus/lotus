@@ -121,10 +121,10 @@
     "metaTitle": "Lotus (XPI) · Money is what we make it.",
     "metaDescription": "Digital cash you hold yourself—instant, safe to click, impossible to silently inflate, and started by giving it away.",
     "hero": {
-      "eyebrow": "Sound money for everyone on Earth",
+      "eyebrow": "Work-backed money that doesn’t punish saving",
       "headingPrefix": "Money is what ",
       "headingEmphasis": "we make it.",
-      "promise": "Broken money quietly taxes every hour of human work. Lotus (XPI) is open digital cash built from first principles to replace it—instant, impossible to silently inflate, safe to sign, and started by giving it away.",
+      "promise": "Credit-money traps working households in compounding debt and quiet inflation; fixed-cap coins turn everyday spending into hoarding. Lotus (XPI) is open digital cash anchored to real work—so patience, honest trade, and long-term planning pay off again.",
       "ctaWallet": "Open Vase Web",
       "ctaWhy": "Why Lotus?",
       "ctaDevelopers": "For Developers"
@@ -228,6 +228,29 @@
       "learn": "Learn how Lotus works",
       "community": "Meet the community",
       "downloads": "Downloads & releases"
+    },
+    "labs": {
+      "heading": "Test the math yourself",
+      "more": "Open 3-way competition lab →",
+      "intro": "Don’t take our word for it. Run three open-source agent-based economics labs in your browser—including honest presets where Lotus fails to tip.",
+      "credit": {
+        "eyebrow": "400-Household Lab",
+        "title": "Why Credit-Money Traps People in Debt",
+        "body": "Adjust interest rates, deficits, and policy lag to watch 400 households trade side-by-side against Lotus—even when banks spend back 100% of their profits.",
+        "cta": "Run Credit-Money Lab →"
+      },
+      "bitcoin": {
+        "eyebrow": "Main Street Lab",
+        "title": "Why a Fixed-Cap Coin Freezes Everyday Shops",
+        "body": "Compare a rigid 21M cap, 4-year halving cliffs, and L1 fee walls against productivity deflation and Lotus’s elastic work-backed supply.",
+        "cta": "Run Bitcoin Economics Lab →"
+      },
+      "competition": {
+        "eyebrow": "USD vs. BTC vs. XPI",
+        "title": "When Does Everyday Money Actually Tip?",
+        "body": "Start today at 0% XPI. Adjust inflation, Granovetter social stubbornness, and outside onboarding to see when pairwise trade flips—and when fiat holds.",
+        "cta": "Run Currency Competition Lab →"
+      }
     }
   },
   "whyLotus": {
@@ -235,9 +258,9 @@
     "metaDescription": "Why Lotus (XPI) is a Proof-of-Work cryptocurrency and digital cash people can actually choose: instant, safe to click, impossible to silently inflate, and started by giving it away.",
     "status": "Public testnet · test XPI has no cash value",
     "heading": "Why Lotus?",
-    "lead1": "Money is the operating system of human cooperation—and almost nobody alive gets to choose the rules of the money they work for. Traditional money quietly shrinks in your pocket while someone else controls the printer. Most crypto promised an exit, then turned into a slow, scam-ridden casino where one bad click can drain your savings.",
-    "lead2Strong": "Lotus (XPI)",
-    "lead2After": " is digital cash built from first principles for the whole planet: fast enough for everyday checkout, honest enough that nobody controls issuance, safe enough that your wallet tells you the exact truth before you sign—and started by giving it away.",
+    "lead1": "Most money today enters circulation as an interest-bearing bank loan, quietly taxing working households into surviving until Friday. Fixed-cap coins avoid central-bank printing, but create a hoarding trap and fee wall that freeze everyday checkout.",
+    "lead2Strong": "Lotus (XPI) is built for seven generations, not just the next cycle",
+    "lead2After": "—combining verifiable Proof-of-Work issuance, sub-second Snowstorm finality, and deterministic wallet certainty so honest work and patient saving keep their value.",
     "cta": {
       "tryVase": "Open Vase Web ↗",
       "whyNotBitcoin": "Why not Bitcoin?",
@@ -318,6 +341,16 @@
       "openVase": "Open Vase Web ↗",
       "getStarted": "Get started guide",
       "readSpecs": "Read the specs"
+    },
+    "stakes": {
+      "eyebrow": "Why broken money hurts more than your wallet",
+      "heading": "Scarcity shrinks human horizons",
+      "body1": "Peer-reviewed research in Science (Mani et al. 2013; Haushofer & Fehr 2014) and the Quarterly Journal of Economics (Becker & Mulligan 1997; Falk et al. 2018) shows that chronic financial stress and inflation directly shorten time preference—forcing families to trade away tomorrow just to survive this week.",
+      "body2": "When a monetary system pushes working households into permanent precarity, the damage ripples far beyond bank balances: lower civic trust, delayed marriage and family formation, higher crime pressure, worse infant survival, and short-term ecological extraction.",
+      "honest": "Honest boundary: sound money cannot fix every human problem on its own. What an open, work-backed monetary rule can do is stop silently working against the people who earn their living by work.",
+      "ctaCredit": "Explore Credit-Money Lab",
+      "ctaBitcoin": "Explore Bitcoin Economics Lab",
+      "ctaCompetition": "Explore USD vs. BTC vs. XPI"
     }
   },
   "downloads": {
@@ -396,7 +429,7 @@
     "metaDescription": "Open Vase Web in your browser, sign up for Citizens to mine test XPI, and send your first Lotus payment.",
     "status": "Public testnet · test XPI has no cash value",
     "heading": "Get started with Lotus",
-    "lead": "Open Vase Web right in your browser—nothing to install—sign up for Citizens to mine test XPI, and send your first payment in seconds.",
+    "lead": "You don’t need savings, a bank account, or permission to start. Open Vase in any browser, receive a first gift or mine with spare compute, and test a payment in seconds.",
     "step1": {
       "title": "Open Vase Web in your browser",
       "bodyStrong": "Vase Web",
