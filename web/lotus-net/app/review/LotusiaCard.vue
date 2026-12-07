@@ -786,8 +786,31 @@ async function downloadMooPack() {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+.lc-front {
+  transform: rotateY(0deg) translateZ(1px);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.12s ease 0.14s, visibility 0s linear 0s;
+}
 .lc-back {
-  transform: rotateY(180deg);
+  transform: rotateY(180deg) translateZ(1px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease, visibility 0s linear 0.14s;
+}
+.lc-stage.lc-flipped .lc-front {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease, visibility 0s linear 0.14s;
+}
+.lc-stage.lc-flipped .lc-back {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.12s ease 0.14s, visibility 0s linear 0s;
 }
 
 /* Tier Material Palettes */
