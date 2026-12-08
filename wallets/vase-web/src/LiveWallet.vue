@@ -52,6 +52,7 @@ const immatureBalance = ref(0n);
 const balanceFresh = ref(false);
 const priceReference = ref(null);
 const receiveAddress = ref('');
+const miningAddress = ref('');
 const paymentCodeAddress = ref('');
 const receiveMode = ref('standard');
 const recipient = ref('');
@@ -371,6 +372,7 @@ async function sync() {
     if (!mounted) return;
     wallet = client;
     immatureTracker = attachImmatureBalanceTracker(client);
+    miningAddress.value = wallet.localReceiveAddress().raw;
     walletReady.value = true;
     startBlockSubscription();
     const codeAddress = typeof client.getPaymentCodeAddress === 'function'
@@ -1283,7 +1285,7 @@ onBeforeUnmount(() => {
       </header>
       <component
         :is="WalletMining"
-        :address="receiveAddress"
+        :address="miningAddress"
         :checkpoint="props.checkpoint"
         :network-name="networkName"
         :explorer-origin="explorerOrigin"
