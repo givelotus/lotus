@@ -111,7 +111,14 @@
     "faq": "FAQ",
     "support": "Support",
     "socialLinks": "Social & Support",
-    "supportPatreon": "Support on Patreon"
+    "supportPatreon": "Support on Patreon",
+    "tour": "Tour",
+    "useGroup": "Use",
+    "buildGroup": "Build",
+    "creditMoneyLab": "Credit-Money Lab",
+    "bitcoinEconLab": "Bitcoin Economics Lab",
+    "currencyCompLab": "Currency Competition Lab",
+    "economicRapture": "Economic Rapture"
   },
   "language": {
     "label": "Language",
@@ -128,7 +135,8 @@
       "promise": "Credit-money traps working households in compounding debt and quiet inflation; fixed-cap coins turn everyday spending into hoarding. Lotus (XPI) is open digital cash anchored to real work—so patience, honest trade, and long-term planning pay off again.",
       "ctaWallet": "Open Vase Web",
       "ctaWhy": "Why Lotus?",
-      "ctaDevelopers": "For Developers"
+      "ctaDevelopers": "For Developers",
+      "ctaTour": "Take the 3-Minute Tour →"
     },
     "founder": {
       "role": "Founder of Lotus",
@@ -2831,6 +2839,124 @@
       "creditMoney": "Credit-Money Lab",
       "bitcoinEconomics": "Bitcoin Economics Lab",
       "currencyCompetition": "Currency Competition Lab"
+    }
+  },
+  "tourPage": {
+    "meta": {
+      "title": "Interactive Tour · Lotus",
+      "description": "A 6-step interactive walkthrough of why modern money breaks working households, why Bitcoin stalled at checkout, and how Lotus (XPI) fixes it."
+    },
+    "chrome": {
+      "stepOf": "Step {current} of {total}",
+      "progressAria": "Interactive tour steps",
+      "jumpToStep": "Jump to step {step}",
+      "copySlide": "Copy slide link",
+      "copied": "Copied!",
+      "back": "Back",
+      "next": "Next",
+      "keyHint": "Use ← / → arrow keys or swipe"
+    },
+    "s1": {
+      "eyebrow": "1 · The Diagnosis",
+      "title": "You Did Everything Right. The Money Didn't.",
+      "lead": "You worked full-time, avoided reckless debt, and saved cash—yet groceries and rent kept pulling away. Drag the slider to see what actually happened to a 1995 U.S. dollar.",
+      "prompt": "Drag to 2025 (actual U.S. data)",
+      "dollarLabel": "Value of $1.00 from 1995",
+      "dollarSub": "{pct}% of original grocery buying power",
+      "top10Label": "Top 10% Wealth Share",
+      "top10Sub": "Richest 1 in 10 households",
+      "bottom50Label": "Bottom 50% Wealth Share",
+      "bottom50Sub": "Half of all households combined",
+      "citation": "Sources: FRED CPIAUCSL (BLS CPI-U, 1995–2025) & Federal Reserve Distributional Financial Accounts (DFA).",
+      "takeaway": "Saving plain cash shouldn't require a casino ticket in stocks or leveraged real estate just to stand still.",
+      "deepLink": "Read the full vision essay →"
+    },
+    "s2": {
+      "eyebrow": "2 · Why Debt-Money Concentrates Wealth",
+      "title": "When Money Is Created as Debt, Savers Lose Twice",
+      "lead": "In a credit-money system, new money enters through bank loans and asset markets first. Tap below to run our open-source 30-year simulation on identical households.",
+      "prompt": "Tap to compare Year 0 vs. Year 30",
+      "btnStart": "Year 0 (1995)",
+      "btnEnd": "Year 30 (2025)",
+      "fiatTitle": "Credit-Money (Actual U.S. Rates & M2)",
+      "lotusTitle": "Lotus (Debt-Free Digital Cash)",
+      "metricPp": "Grocery Purchasing Power",
+      "metricTop10": "Top 10% Wealth Share",
+      "metricPlanners": "7+ Year Planners",
+      "citation": "Live simulation running app/sim/creditMoneyAbm.ts against official FRED FEDFUNDS, M2SL, GDP & Fed DFA brackets.",
+      "takeaway": "Same workers, same shocks—only the monetary rule changed. Removing subsidized credit-rent flattens concentration without central planning.",
+      "deepLink": "Explore all 4 countries (U.S., Japan, Turkey) in the Credit-Money Lab →"
+    },
+    "s3": {
+      "eyebrow": "3 · Why Bitcoin Stalled at the Coffee Shop",
+      "title": "Digital Gold Isn't Everyday Cash",
+      "lead": "Bitcoin proved permissionless money works—and El Salvador proved a fixed-cap, volatile asset won't be spent at the register even when the law mandates it.",
+      "prompt": "El Salvador (2021–2025) & global Bitcoin retail reality",
+      "barTrial": "Initial merchant trial (Chivo launch)",
+      "barActive": "Active everyday retail checkout",
+      "barHoard": "Held as speculative / long-term store of value",
+      "citation": "Sources: NBER Working Paper 29968 (Alvarez, Argente & Van Patten) & Federal Reserve SHED / River (2024).",
+      "takeaway": "When a coin is designed to swing wildly and charge high L1 fees after halvings, rational people hoard it and fall back to banks for groceries.",
+      "deepLink": "Test the Coffee-Shop Trap & El Salvador replay in the Bitcoin Lab →"
+    },
+    "s4": {
+      "eyebrow": "4 · The Architecture",
+      "title": "How Lotus Fixes Everyday Digital Cash",
+      "lead": "Lotus uses an open, algorithmic supply rule governed by real-world mining work plus sub-second Snowstorm finality—so it stays spendable without a central-bank committee.",
+      "prompt": "Tap to compare the three monetary rules",
+      "tabFiat": "Central Bank Guesswork",
+      "tabBtc": "Fixed 21M Cap",
+      "tabLotus": "Lotus Auto-Adjusting Supply",
+      "verdictLabel": "Result",
+      "rules": {
+        "fiat": {
+          "title": "Discretionary Credit-Money",
+          "body": "Committees set rates with 9–18 month lags while commercial banks and deficits dilute cash holders and inflate asset prices.",
+          "verdict": "Steady purchasing-power erosion and boom-bust cycles."
+        },
+        "btc": {
+          "title": "Fixed Supply Cap + Halving Cliffs",
+          "body": "Hard cap rewards early hoarders, creates violent 4-year cycles, and eventually starves base-layer security unless fees price out normal payments.",
+          "verdict": "Great digital gold, trapped in ETFs and custodial L2s."
+        },
+        "lotus": {
+          "title": "Decaying Bootstrap + Moving-Reference √Work Tail − 50% Fee Burn",
+          "body": "Issuance adapts smoothly to real mining work with zero human discretion, funding network security permanently while Snowstorm confirms L1 payments in under a second.",
+          "verdict": "Predictable, low-fee cash ordinary people can both save and spend."
+        }
+      },
+      "caveatTitle": "Honest Trade-Offs & Where Lotus Can Still Fail",
+      "caveatBody": "No protocol guarantees adoption. Lotus still faces a brutal cold-start liquidity chasm against USD stablecoins, potential ASIC/hashrate shocks during early growth, and fiat on-ramp friction if states push back. Sound money also does not replace democratic public goods—it only stops stealth dilution.",
+      "deepLink": "Read the full Economic Rapture architecture →"
+    },
+    "s5": {
+      "eyebrow": "5 · Can Honest Money Actually Win?",
+      "title": "You Don't Need Everyone to Switch at Once",
+      "lead": "In high-inflation economies, ordinary people already flee broken currencies. Slide the committed-minority share below to see when local circular trade crosses the tipping point.",
+      "prompt": "Slide committed XPI minority (0% → 15%)",
+      "xpiAcceptLabel": "Town Accepting XPI (Year 10)",
+      "xpiAcceptSub": "Households & local shops",
+      "bilateralLabel": "Direct XPI-to-XPI Trades",
+      "bilateralSub": "Circular earn-and-spend loop",
+      "argLabel": "Argentina ARS (2015–2025)",
+      "argSub": "Real-world fiat purchasing power lost",
+      "citation": "Live simulation running app/sim/currencyCompetitionAbm.ts (Kiyotaki-Wright & Taleb minority rule) + INDEC / World Bank Argentina CPI.",
+      "takeaway": "Once a small committed circle earns and spends directly in XPI, merchants have a real reason to accept it—and the loop sustains itself.",
+      "deepLink": "Run Argentina 2015–2025 & tipping-point scenarios in the Currency Lab →"
+    },
+    "s6": {
+      "eyebrow": "6 · Where We Start",
+      "title": "Start Small. Close the Loop. Grow Together.",
+      "lead": "Adoption starts where the pain is sharpest—high-inflation corridors, local mutual-aid & co-op circles, and fee-squeezed independent shops. Pick how you want to take part:",
+      "citizensTitle": "Join Citizens",
+      "citizensSub": "Free Lotusia community hub & updates",
+      "vaseTitle": "Get Vase Wallet",
+      "vaseSub": "Simple phone & web wallet for XPI",
+      "gameplanTitle": "Read the Full Gameplan",
+      "gameplanSub": "Step-by-step local & global roadmap",
+      "devsTitle": "Audit the Open Code",
+      "devsSub": "Inspect lotusd, specs & simulation source",
+      "takeaway": "Better monetary rules don't create a utopia—they just give ordinary people an honest measuring stick so hard work can build a life again."
     }
   }
 }

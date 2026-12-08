@@ -1,0 +1,1066 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import {
+  US_ACTUAL_PURCHASING_POWER_1995_2025,
+  US_DFA_LORENZ_QUARTERLY_1995_2025,
+} from "../data/empiricalBenchmarks";
+import {
+  CREDIT_MONEY_PRESETS,
+  runCreditMoneySim,
+} from "../sim/creditMoneyAbm";
+import {
+  CURRENCY_COMP_PRESETS,
+  runCurrencyCompSim,
+} from "../sim/currencyCompetitionAbm";
+
+const lp = useLocalizedHref();
+const { t } = useI18n({ useScope: "global" });
+const config = useRuntimeConfig().public;
+const localReview = useLocalReview();
+const canJoin = computed(
+  () => config.publicCitizens || (localReview.value && config.memberPilot),
+);
+
+useHead({
+  title: () => t("tourPage.meta.title"),
+  meta: [
+    {
+      name: "description",
+      content: () => t("tourPage.meta.description"),
+    },
+  ],
+});
+
+const SLIDE_IDS = [
+  "diagnosis",
+  "credit-money",
+  "bitcoin",
+  "lotus",
+  "tipping-point",
+  "join",
+] as const;
+
+type SlideId = (typeof SLIDE_IDS)[number];
+
+const currentSlide = ref<number>(0);
+const copiedSlideLink = ref<boolean>(false);
+let copyTimer: ReturnType<typeof setTimeout> | null = null;
+let touchStartX: number | null = null;
+
+function syncSlideFromHash() {
+  if (typeof window === "undefined") return;
+  const raw = window.location.hash.replace(/^#/, "").trim();
+  const idx = SLIDE_IDS.indexOf(raw as SlideId);
+  if (idx >= 0) {
+    currentSlide.value = idx;
+  }
+}
+
+function goToSlide(idx: number) {
+  const clamped = Math.max(0, Math.min(SLIDE_IDS.length - 1, idx));
+  currentSlide.value = clamped;
+  if (typeof window !== "undefined") {
+    const hash = `#${SLIDE_IDS[clamped]}`;
+    if (window.location.hash !== hash) {
+      window.history.replaceState(null, "", hash);
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
+
+function nextSlide() {
+  if (currentSlide.value < SLIDE_IDS.length - 1) {
+    goToSlide(currentSlide.value + 1);
+  }
+}
+
+function prevSlide() {
+  if (currentSlide.value > 0) {
+    goToSlide(currentSlide.value - 1);
+  }
+}
+
+async function copySlideLink() {
+  if (typeof window === "undefined") return;
+  const url = `${window.location.origin}${window.location.pathname}#${SLIDE_IDS[currentSlide.value]}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    copiedSlideLink.value = true;
+    if (copyTimer) clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      copiedSlideLink.value = false;
+    }, 2200);
+  } catch {
+    copiedSlideLink.value = false;
+  }
+}
+
+function onKeyDown(ev: KeyboardEvent) {
+  const tag = (ev.target as HTMLElement | null)?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (ev.key === "ArrowRight") nextSlide();
+  else if (ev.key === "ArrowLeft") prevSlide();
+}
+
+function onTouchStart(ev: TouchEvent) {
+  touchStartX = ev.touches[0]?.clientX ?? null;
+}
+
+function onTouchEnd(ev: TouchEvent) {
+  if (touchStartX === null) return;
+  const endX = ev.changedTouches[0]?.clientX ?? touchStartX;
+  const dx = endX - touchStartX;
+  touchStartX = null;
+  if (Math.abs(dx) > 64) {
+    if (dx < 0) nextSlide();
+    else prevSlide();
+  }
+}
+
+onMounted(() => {
+  syncSlideFromHash();
+  window.addEventListener("hashchange", syncSlideFromHash);
+  window.addEventListener("keydown", onKeyDown);
+});
+
+onBeforeUnmount(() => {
+  if (typeof window !== "undefined") {
+    window.removeEventListener("hashchange", syncSlideFromHash);
+    window.removeEventListener("keydown", onKeyDown);
+  }
+  if (copyTimer) clearTimeout(copyTimer);
+});
+
+// Slide 1 interactive state: 1995..2025 FRED & Fed DFA scrubber
+const slide1Year = ref<number>(2025);
+const slide1Data = computed(() => {
+  const yrOffset = Math.max(0, Math.min(30, slide1Year.value - 1995));
+  const mIdx = Math.min(
+    US_ACTUAL_PURCHASING_POWER_1995_2025.length - 1,
+    yrOffset * 12,
+  );
+  const qIdx = Math.min(
+    US_DFA_LORENZ_QUARTERLY_1995_2025.length - 1,
+    yrOffset * 4,
+  );
+  const pp = US_ACTUAL_PURCHASING_POWER_1995_2025[mIdx] ?? 47.2;
+  const lorenz = US_DFA_LORENZ_QUARTERLY_1995_2025[qIdx] ?? [2.4, 32.7, 69.2, 86];
+  return {
+    year: slide1Year.value,
+    dollarValue: (pp / 100).toFixed(2),
+    ppPct: Math.round(pp),
+    top10Pct: (100 - lorenz[1]).toFixed(1),
+    bottom50Pct: lorenz[0].toFixed(1),
+  };
+});
+
+// Slide 2 interactive state: real 30-year Credit-Money vs Lotus simulation (lazy on mount/toggle)
+const slide2Mode = ref<"start" | "run">("run");
+const slide2Sim = computed(() => {
+  const months = slide2Mode.value === "run" ? 360 : 0;
+  const res = runCreditMoneySim(
+    { ...CREDIT_MONEY_PRESETS.us_1995_2025.params, householdCount: 200 },
+    months,
+  );
+  return res.latest;
+});
+
+// Slide 4 interactive state: 3-way monetary rule comparison
+const slide4Rule = ref<"fiat" | "btc" | "lotus">("lotus");
+
+// Slide 5 interactive state: live Kiyotaki-Wright / Taleb committed-minority slider (0..15%)
+const slide5MinorityPct = ref<number>(8);
+const slide5Result = computed(() => {
+  const res = runCurrencyCompSim(
+    {
+      ...CURRENCY_COMP_PRESETS.emerging_crisis.params,
+      agentCount: 150,
+      intransigentMinorityPct: slide5MinorityPct.value,
+      seedMiningGifting: Math.min(90, 25 + slide5MinorityPct.value * 4),
+    },
+    120,
+  );
+  return res.latest;
+});
+
+watch(currentSlide, () => {
+  copiedSlideLink.value = false;
+});
+</script>
+
+<template>
+  <main
+    id="content"
+    tabindex="-1"
+    class="tour-shell"
+    @touchstart.passive="onTouchStart"
+    @touchend.passive="onTouchEnd"
+  >
+    <!-- Pinned Progress & Quick-Exit Bar -->
+    <div class="tour-topbar">
+      <div class="tour-progress-meta">
+        <span class="tour-step-badge">
+          {{
+            t("tourPage.chrome.stepOf", {
+              current: String(currentSlide + 1),
+              total: String(SLIDE_IDS.length),
+            })
+          }}
+        </span>
+        <nav class="tour-dots" :aria-label="t('tourPage.chrome.progressAria')">
+          <button
+            v-for="(sid, idx) in SLIDE_IDS"
+            :key="sid"
+            type="button"
+            class="tour-dot"
+            :class="{
+              'tour-dot--active': idx === currentSlide,
+              'tour-dot--done': idx < currentSlide,
+            }"
+            :aria-current="idx === currentSlide ? 'step' : undefined"
+            :aria-label="
+              t('tourPage.chrome.jumpToStep', {
+                step: String(idx + 1),
+              })
+            "
+            @click="goToSlide(idx)"
+          >
+            {{ idx + 1 }}
+          </button>
+        </nav>
+      </div>
+
+      <div class="tour-quick-actions">
+        <button type="button" class="tour-ghost-btn" @click="copySlideLink">
+          {{
+            copiedSlideLink
+              ? t("tourPage.chrome.copied")
+              : t("tourPage.chrome.copySlide")
+          }}
+        </button>
+        <NuxtLink
+          v-if="canJoin"
+          to="/citizens/"
+          class="tour-ghost-btn tour-ghost-btn--accent"
+        >
+          {{ t("navigation.citizens") }}
+        </NuxtLink>
+      </div>
+    </div>
+
+    <!-- SLIDE 1: The Diagnosis (FRED 1995-2025 Scrubber) -->
+    <section v-if="currentSlide === 0" class="tour-slide">
+      <p class="tour-eyebrow">{{ t("tourPage.s1.eyebrow") }}</p>
+      <h1 class="tour-h1">{{ t("tourPage.s1.title") }}</h1>
+      <p class="tour-lead">{{ t("tourPage.s1.lead") }}</p>
+
+      <div class="tour-widget">
+        <div class="tour-widget-head">
+          <label for="tour-s1-year" class="tour-widget-prompt">
+            {{ t("tourPage.s1.prompt") }}
+          </label>
+          <span class="tour-year-pill">{{ slide1Data.year }}</span>
+        </div>
+        <input
+          id="tour-s1-year"
+          v-model.number="slide1Year"
+          type="range"
+          min="1995"
+          max="2025"
+          step="1"
+          class="tour-range"
+        />
+        <div class="tour-range-ends">
+          <span>1995</span>
+          <span>2010</span>
+          <span>2025</span>
+        </div>
+
+        <div class="tour-metrics">
+          <div class="tour-metric tour-metric--warn">
+            <span class="tour-metric-label">{{ t("tourPage.s1.dollarLabel") }}</span>
+            <strong class="tour-metric-val">${{ slide1Data.dollarValue }}</strong>
+            <span class="tour-metric-sub">{{ t("tourPage.s1.dollarSub", { pct: String(slide1Data.ppPct) }) }}</span>
+          </div>
+          <div class="tour-metric">
+            <span class="tour-metric-label">{{ t("tourPage.s1.top10Label") }}</span>
+            <strong class="tour-metric-val">{{ slide1Data.top10Pct }}%</strong>
+            <span class="tour-metric-sub">{{ t("tourPage.s1.top10Sub") }}</span>
+          </div>
+          <div class="tour-metric">
+            <span class="tour-metric-label">{{ t("tourPage.s1.bottom50Label") }}</span>
+            <strong class="tour-metric-val">{{ slide1Data.bottom50Pct }}%</strong>
+            <span class="tour-metric-sub">{{ t("tourPage.s1.bottom50Sub") }}</span>
+          </div>
+        </div>
+        <p class="tour-citation">{{ t("tourPage.s1.citation") }}</p>
+      </div>
+
+      <p class="tour-takeaway">{{ t("tourPage.s1.takeaway") }}</p>
+      <p class="tour-deep-link">
+        <NuxtLink :to="lp('/vision/')">{{ t("tourPage.s1.deepLink") }}</NuxtLink>
+      </p>
+    </section>
+
+    <!-- SLIDE 2: Why Debt-Money Concentrates Wealth (Live Mini-Sim) -->
+    <section v-else-if="currentSlide === 1" class="tour-slide">
+      <p class="tour-eyebrow">{{ t("tourPage.s2.eyebrow") }}</p>
+      <h1 class="tour-h1">{{ t("tourPage.s2.title") }}</h1>
+      <p class="tour-lead">{{ t("tourPage.s2.lead") }}</p>
+
+      <div class="tour-widget">
+        <div class="tour-widget-head">
+          <span class="tour-widget-prompt">{{ t("tourPage.s2.prompt") }}</span>
+          <div class="tour-toggle-group" role="group">
+            <button
+              type="button"
+              class="tour-seg-btn"
+              :class="{ 'tour-seg-btn--active': slide2Mode === 'start' }"
+              @click="slide2Mode = 'start'"
+            >
+              {{ t("tourPage.s2.btnStart") }}
+            </button>
+            <button
+              type="button"
+              class="tour-seg-btn"
+              :class="{ 'tour-seg-btn--active': slide2Mode === 'run' }"
+              @click="slide2Mode = 'run'"
+            >
+              {{ t("tourPage.s2.btnEnd") }}
+            </button>
+          </div>
+        </div>
+
+        <div class="tour-compare-grid">
+          <div class="tour-compare-card tour-compare-card--fiat">
+            <h3>{{ t("tourPage.s2.fiatTitle") }}</h3>
+            <ul>
+              <li>
+                <span>{{ t("tourPage.s2.metricPp") }}</span>
+                <strong>{{ slide2Sim.purchasingPower.toFixed(0) }}%</strong>
+              </li>
+              <li>
+                <span>{{ t("tourPage.s2.metricTop10") }}</span>
+                <strong>{{ slide2Sim.top10SharePct.toFixed(1) }}%</strong>
+              </li>
+              <li>
+                <span>{{ t("tourPage.s2.metricPlanners") }}</span>
+                <strong>{{ slide2Sim.longHorizonPct.toFixed(0) }}%</strong>
+              </li>
+            </ul>
+          </div>
+
+          <div class="tour-compare-card tour-compare-card--lotus">
+            <h3>{{ t("tourPage.s2.lotusTitle") }}</h3>
+            <ul>
+              <li>
+                <span>{{ t("tourPage.s2.metricPp") }}</span>
+                <strong>{{ slide2Sim.lotus.purchasingPower.toFixed(0) }}%</strong>
+              </li>
+              <li>
+                <span>{{ t("tourPage.s2.metricTop10") }}</span>
+                <strong>{{ slide2Sim.lotus.top10SharePct.toFixed(1) }}%</strong>
+              </li>
+              <li>
+                <span>{{ t("tourPage.s2.metricPlanners") }}</span>
+                <strong>{{ slide2Sim.lotus.longHorizonPct.toFixed(0) }}%</strong>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <p class="tour-citation">{{ t("tourPage.s2.citation") }}</p>
+      </div>
+
+      <p class="tour-takeaway">{{ t("tourPage.s2.takeaway") }}</p>
+      <p class="tour-deep-link">
+        <NuxtLink :to="lp('/credit-money/')">{{ t("tourPage.s2.deepLink") }}</NuxtLink>
+      </p>
+    </section>
+
+    <!-- SLIDE 3: Why Bitcoin Stalled at the Coffee Shop -->
+    <section v-else-if="currentSlide === 2" class="tour-slide">
+      <p class="tour-eyebrow">{{ t("tourPage.s3.eyebrow") }}</p>
+      <h1 class="tour-h1">{{ t("tourPage.s3.title") }}</h1>
+      <p class="tour-lead">{{ t("tourPage.s3.lead") }}</p>
+
+      <div class="tour-widget">
+        <p class="tour-widget-prompt">{{ t("tourPage.s3.prompt") }}</p>
+        <div class="tour-bar-list">
+          <div class="tour-bar-row">
+            <div class="tour-bar-meta">
+              <span>{{ t("tourPage.s3.barTrial") }}</span>
+              <strong>~20%</strong>
+            </div>
+            <div class="tour-bar-track">
+              <div class="tour-bar-fill tour-bar-fill--muted" style="width: 20%" />
+            </div>
+          </div>
+          <div class="tour-bar-row">
+            <div class="tour-bar-meta">
+              <span>{{ t("tourPage.s3.barActive") }}</span>
+              <strong>~1.5%</strong>
+            </div>
+            <div class="tour-bar-track">
+              <div class="tour-bar-fill tour-bar-fill--warn" style="width: 3%" />
+            </div>
+          </div>
+          <div class="tour-bar-row">
+            <div class="tour-bar-meta">
+              <span>{{ t("tourPage.s3.barHoard") }}</span>
+              <strong>~98%</strong>
+            </div>
+            <div class="tour-bar-track">
+              <div class="tour-bar-fill tour-bar-fill--blue" style="width: 98%" />
+            </div>
+          </div>
+        </div>
+        <p class="tour-citation">{{ t("tourPage.s3.citation") }}</p>
+      </div>
+
+      <p class="tour-takeaway">{{ t("tourPage.s3.takeaway") }}</p>
+      <p class="tour-deep-link">
+        <NuxtLink :to="lp('/bitcoin-economics/')">{{ t("tourPage.s3.deepLink") }}</NuxtLink>
+      </p>
+    </section>
+
+    <!-- SLIDE 4: How Lotus Fixes It + Honest Trade-offs -->
+    <section v-else-if="currentSlide === 3" class="tour-slide">
+      <p class="tour-eyebrow">{{ t("tourPage.s4.eyebrow") }}</p>
+      <h1 class="tour-h1">{{ t("tourPage.s4.title") }}</h1>
+      <p class="tour-lead">{{ t("tourPage.s4.lead") }}</p>
+
+      <div class="tour-widget">
+        <div class="tour-widget-head">
+          <span class="tour-widget-prompt">{{ t("tourPage.s4.prompt") }}</span>
+          <div class="tour-toggle-group" role="group">
+            <button
+              type="button"
+              class="tour-seg-btn"
+              :class="{ 'tour-seg-btn--active': slide4Rule === 'fiat' }"
+              @click="slide4Rule = 'fiat'"
+            >
+              {{ t("tourPage.s4.tabFiat") }}
+            </button>
+            <button
+              type="button"
+              class="tour-seg-btn"
+              :class="{ 'tour-seg-btn--active': slide4Rule === 'btc' }"
+              @click="slide4Rule = 'btc'"
+            >
+              {{ t("tourPage.s4.tabBtc") }}
+            </button>
+            <button
+              type="button"
+              class="tour-seg-btn"
+              :class="{ 'tour-seg-btn--active': slide4Rule === 'lotus' }"
+              @click="slide4Rule = 'lotus'"
+            >
+              {{ t("tourPage.s4.tabLotus") }}
+            </button>
+          </div>
+        </div>
+
+        <div class="tour-rule-panel">
+          <h3>{{ t(`tourPage.s4.rules.${slide4Rule}.title`) }}</h3>
+          <p>{{ t(`tourPage.s4.rules.${slide4Rule}.body`) }}</p>
+          <p class="tour-rule-verdict">
+            <strong>{{ t("tourPage.s4.verdictLabel") }}:</strong>
+            {{ t(`tourPage.s4.rules.${slide4Rule}.verdict`) }}
+          </p>
+        </div>
+
+        <div class="tour-caveat-box">
+          <h4>{{ t("tourPage.s4.caveatTitle") }}</h4>
+          <p>{{ t("tourPage.s4.caveatBody") }}</p>
+        </div>
+      </div>
+
+      <p class="tour-deep-link">
+        <NuxtLink :to="lp('/economic-rapture/')">{{ t("tourPage.s4.deepLink") }}</NuxtLink>
+      </p>
+    </section>
+
+    <!-- SLIDE 5: Can Honest Money Actually Win? (Live Tipping-Point Slider) -->
+    <section v-else-if="currentSlide === 4" class="tour-slide">
+      <p class="tour-eyebrow">{{ t("tourPage.s5.eyebrow") }}</p>
+      <h1 class="tour-h1">{{ t("tourPage.s5.title") }}</h1>
+      <p class="tour-lead">{{ t("tourPage.s5.lead") }}</p>
+
+      <div class="tour-widget">
+        <div class="tour-widget-head">
+          <label for="tour-s5-minority" class="tour-widget-prompt">
+            {{ t("tourPage.s5.prompt") }}
+          </label>
+          <span class="tour-year-pill">{{ slide5MinorityPct }}%</span>
+        </div>
+        <input
+          id="tour-s5-minority"
+          v-model.number="slide5MinorityPct"
+          type="range"
+          min="0"
+          max="15"
+          step="1"
+          class="tour-range"
+        />
+        <div class="tour-range-ends">
+          <span>0%</span>
+          <span>5%</span>
+          <span>15%</span>
+        </div>
+
+        <div class="tour-metrics">
+          <div class="tour-metric tour-metric--lotus">
+            <span class="tour-metric-label">{{ t("tourPage.s5.xpiAcceptLabel") }}</span>
+            <strong class="tour-metric-val">{{ slide5Result.xpiAcceptancePct.toFixed(0) }}%</strong>
+            <span class="tour-metric-sub">{{ t("tourPage.s5.xpiAcceptSub") }}</span>
+          </div>
+          <div class="tour-metric">
+            <span class="tour-metric-label">{{ t("tourPage.s5.bilateralLabel") }}</span>
+            <strong class="tour-metric-val">{{ slide5Result.bilateralXpiSettlementPct.toFixed(0) }}%</strong>
+            <span class="tour-metric-sub">{{ t("tourPage.s5.bilateralSub") }}</span>
+          </div>
+          <div class="tour-metric">
+            <span class="tour-metric-label">{{ t("tourPage.s5.argLabel") }}</span>
+            <strong class="tour-metric-val">-99.2%</strong>
+            <span class="tour-metric-sub">{{ t("tourPage.s5.argSub") }}</span>
+          </div>
+        </div>
+        <p class="tour-citation">{{ t("tourPage.s5.citation") }}</p>
+      </div>
+
+      <p class="tour-takeaway">{{ t("tourPage.s5.takeaway") }}</p>
+      <p class="tour-deep-link">
+        <NuxtLink :to="lp('/currency-competition/')">{{ t("tourPage.s5.deepLink") }}</NuxtLink>
+      </p>
+    </section>
+
+    <!-- SLIDE 6: Where We Start & How You Join -->
+    <section v-else class="tour-slide">
+      <p class="tour-eyebrow">{{ t("tourPage.s6.eyebrow") }}</p>
+      <h1 class="tour-h1">{{ t("tourPage.s6.title") }}</h1>
+      <p class="tour-lead">{{ t("tourPage.s6.lead") }}</p>
+
+      <div class="tour-action-grid">
+        <NuxtLink v-if="canJoin" to="/citizens/" class="tour-action-card tour-action-card--primary">
+          <h3>{{ t("tourPage.s6.citizensTitle") }}</h3>
+          <p>{{ t("tourPage.s6.citizensSub") }}</p>
+        </NuxtLink>
+        <NuxtLink :to="lp('/wallets/')" class="tour-action-card">
+          <h3>{{ t("tourPage.s6.vaseTitle") }}</h3>
+          <p>{{ t("tourPage.s6.vaseSub") }}</p>
+        </NuxtLink>
+        <NuxtLink :to="lp('/gameplan/')" class="tour-action-card">
+          <h3>{{ t("tourPage.s6.gameplanTitle") }}</h3>
+          <p>{{ t("tourPage.s6.gameplanSub") }}</p>
+        </NuxtLink>
+        <NuxtLink :to="lp('/developers/')" class="tour-action-card">
+          <h3>{{ t("tourPage.s6.devsTitle") }}</h3>
+          <p>{{ t("tourPage.s6.devsSub") }}</p>
+        </NuxtLink>
+      </div>
+
+      <p class="tour-takeaway">{{ t("tourPage.s6.takeaway") }}</p>
+    </section>
+
+    <!-- Bottom Slide Navigation -->
+    <footer class="tour-footer-nav">
+      <button
+        type="button"
+        class="tour-nav-btn tour-nav-btn--back"
+        :disabled="currentSlide === 0"
+        @click="prevSlide"
+      >
+        ← {{ t("tourPage.chrome.back") }}
+      </button>
+
+      <span class="tour-key-hint">{{ t("tourPage.chrome.keyHint") }}</span>
+
+      <button
+        v-if="currentSlide < SLIDE_IDS.length - 1"
+        type="button"
+        class="tour-nav-btn tour-nav-btn--next"
+        @click="nextSlide"
+      >
+        {{ t("tourPage.chrome.next") }} →
+      </button>
+      <NuxtLink
+        v-else
+        :to="canJoin ? '/citizens/' : lp('/gameplan/')"
+        class="tour-nav-btn tour-nav-btn--next"
+      >
+        {{ canJoin ? t("navigation.citizens") : t("navigation.gameplan") }} →
+      </NuxtLink>
+    </footer>
+  </main>
+</template>
+
+<style scoped>
+.tour-shell {
+  width: min(92%, 52rem);
+  margin-inline: auto;
+  padding-block: clamp(1.25rem, 3vw, 2.25rem) clamp(3rem, 6vw, 4.5rem);
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.tour-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.9rem;
+  border: 1px solid #dfd5e4;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  position: sticky;
+  top: 0.5rem;
+  z-index: 30;
+}
+
+.tour-progress-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.tour-step-badge {
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--purple);
+}
+
+.tour-dots {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.tour-dot {
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 999px;
+  border: 1px solid #cfc2d6;
+  background: #fff;
+  color: #5b4f64;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tour-dot--done {
+  background: #f5ebf8;
+  border-color: #b78cc7;
+  color: var(--purple);
+}
+
+.tour-dot--active {
+  background: var(--purple);
+  border-color: var(--purple);
+  color: #fff;
+}
+
+.tour-quick-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tour-ghost-btn {
+  padding: 0.4rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid #d7c9de;
+  background: #fff;
+  color: #42374a;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tour-ghost-btn--accent {
+  background: var(--purple);
+  border-color: var(--purple);
+  color: #fff;
+}
+
+.tour-slide {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.tour-eyebrow {
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--purple);
+}
+
+.tour-h1 {
+  margin: 0;
+  font-size: clamp(1.85rem, 4.2vw, 2.75rem);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}
+
+.tour-lead {
+  margin: 0;
+  font-size: clamp(1.04rem, 1.5vw, 1.18rem);
+  line-height: 1.6;
+  color: #3f3547;
+  max-width: 62ch;
+}
+
+.tour-widget {
+  padding: clamp(1.1rem, 2.8vw, 1.65rem);
+  border-radius: 1rem;
+  border: 1px solid #dccfe3;
+  background: #fbf8fc;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.tour-widget-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.tour-widget-prompt {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #2f2437;
+  margin: 0;
+}
+
+.tour-year-pill {
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  background: var(--purple);
+  color: #fff;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.tour-range {
+  width: 100%;
+  accent-color: var(--purple);
+  cursor: pointer;
+}
+
+.tour-range-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: #6a5f74;
+  margin-top: -0.55rem;
+}
+
+.tour-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+}
+
+.tour-metric {
+  padding: 0.9rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid #e2d8e8;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.tour-metric--warn {
+  border-color: #f0c2b8;
+  background: #fff8f6;
+}
+
+.tour-metric--lotus {
+  border-color: #c5e6d8;
+  background: #f4fcf8;
+}
+
+.tour-metric-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #5f5369;
+}
+
+.tour-metric-val {
+  font-size: 1.75rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: #1f1726;
+}
+
+.tour-metric-sub {
+  font-size: 0.8rem;
+  color: #5b5064;
+}
+
+.tour-toggle-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.tour-seg-btn {
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid #ccb9d6;
+  background: #fff;
+  color: #453750;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tour-seg-btn--active {
+  background: var(--purple);
+  border-color: var(--purple);
+  color: #fff;
+}
+
+.tour-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.9rem;
+}
+
+.tour-compare-card {
+  padding: 1rem 1.15rem;
+  border-radius: 0.85rem;
+  border: 1px solid #e2d8e8;
+  background: #fff;
+}
+
+.tour-compare-card--fiat {
+  border-color: #efc4bc;
+  background: #fff9f7;
+}
+
+.tour-compare-card--lotus {
+  border-color: #bee2d3;
+  background: #f4fcf8;
+}
+
+.tour-compare-card h3 {
+  margin: 0 0 0.7rem;
+  font-size: 1rem;
+}
+
+.tour-compare-card ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.tour-compare-card li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.92rem;
+}
+
+.tour-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.tour-bar-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.9rem;
+  margin-bottom: 0.25rem;
+}
+
+.tour-bar-track {
+  height: 0.7rem;
+  border-radius: 999px;
+  background: #e9e2ee;
+  overflow: hidden;
+}
+
+.tour-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.tour-bar-fill--muted {
+  background: #6c6278;
+}
+
+.tour-bar-fill--warn {
+  background: #d55e00;
+}
+
+.tour-bar-fill--blue {
+  background: #0072b2;
+}
+
+.tour-rule-panel {
+  padding: 1rem 1.15rem;
+  border-radius: 0.8rem;
+  border: 1px solid #dfd3e6;
+  background: #fff;
+}
+
+.tour-rule-panel h3 {
+  margin: 0 0 0.4rem;
+}
+
+.tour-rule-panel p {
+  margin: 0 0 0.55rem;
+  line-height: 1.55;
+}
+
+.tour-rule-verdict {
+  margin-bottom: 0 !important;
+  color: #362940;
+}
+
+.tour-caveat-box {
+  padding: 0.9rem 1.1rem;
+  border-radius: 0.75rem;
+  border-left: 3px solid #d55e00;
+  background: #fff8f3;
+}
+
+.tour-caveat-box h4 {
+  margin: 0 0 0.25rem;
+  font-size: 0.92rem;
+  color: #9a3412;
+}
+
+.tour-caveat-box p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: #4f3a30;
+}
+
+.tour-action-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  gap: 0.9rem;
+}
+
+.tour-action-card {
+  padding: 1.15rem 1.2rem;
+  border-radius: 0.9rem;
+  border: 1px solid #d8c8e2;
+  background: #fff;
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.tour-action-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--purple);
+}
+
+.tour-action-card--primary {
+  background: var(--purple);
+  border-color: var(--purple);
+  color: #fff;
+}
+
+.tour-action-card h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1.05rem;
+}
+
+.tour-action-card p {
+  margin: 0;
+  font-size: 0.88rem;
+  opacity: 0.88;
+}
+
+.tour-citation {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #6b5f75;
+}
+
+.tour-takeaway {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 600;
+  line-height: 1.55;
+  color: #241b2b;
+}
+
+.tour-deep-link {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.tour-footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid #e4dbe9;
+}
+
+.tour-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.7rem 1.35rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tour-nav-btn--back {
+  border: 1px solid #cfc1d8;
+  background: #fff;
+  color: #3f3349;
+}
+
+.tour-nav-btn--back:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.tour-nav-btn--next {
+  border: 1px solid var(--purple);
+  background: var(--purple);
+  color: #fff;
+}
+
+.tour-key-hint {
+  font-size: 0.8rem;
+  color: #70647a;
+}
+
+@media (max-width: 640px) {
+  .tour-key-hint {
+    display: none;
+  }
+}
+</style>

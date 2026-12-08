@@ -111,7 +111,14 @@
     "faq": "FAQ",
     "support": "Unterstützen",
     "socialLinks": "Socials & Unterstützung",
-    "supportPatreon": "Auf Patreon unterstützen"
+    "supportPatreon": "Auf Patreon unterstützen",
+    "tour": "Tour",
+    "useGroup": "Nutzen",
+    "buildGroup": "Entwickeln",
+    "creditMoneyLab": "Kreditgeld-Labor",
+    "bitcoinEconLab": "Bitcoin-Ökonomie-Labor",
+    "currencyCompLab": "Währungswettbewerb-Labor",
+    "economicRapture": "Wirtschaftliches Rapture"
   },
   "language": {
     "label": "Sprache",
@@ -128,7 +135,8 @@
       "promise": "Kreditgeld fängt arbeitende Haushalte in Zinseszins-Schulden und stiller Inflation; feste Obergrenzen machen Alltagsausgaben zum Horten. Lotus (XPI) ist offenes digitales Bargeld, verankert in realer Arbeit—damit Geduld und ehrlicher Handel sich wieder lohnen.",
       "ctaWallet": "Vase Web öffnen",
       "ctaWhy": "Warum Lotus?",
-      "ctaDevelopers": "Für Entwickler"
+      "ctaDevelopers": "Für Entwickler",
+      "ctaTour": "3-Minuten-Tour starten →"
     },
     "founder": {
       "role": "Gründer von Lotus",
@@ -2831,6 +2839,124 @@
       "creditMoney": "Kreditgeld-Labor",
       "bitcoinEconomics": "Bitcoin-Ökonomie-Labor",
       "currencyCompetition": "Währungs-Wettbewerbslabor"
+    }
+  },
+  "tourPage": {
+    "meta": {
+      "title": "Interaktive Tour · Lotus",
+      "description": "Ein 6-stufiger interaktiver Rundgang: Warum modernes Geld arbeitende Haushalte benachteiligt, warum Bitcoin an der Ladenkasse ins Stocken geriet und wie Lotus (XPI) das Problem löst."
+    },
+    "chrome": {
+      "stepOf": "Schritt {current} von {total}",
+      "progressAria": "Schritte der interaktiven Tour",
+      "jumpToStep": "Zu Schritt {step} springen",
+      "copySlide": "Folien-Link kopieren",
+      "copied": "Kopiert!",
+      "back": "Zurück",
+      "next": "Weiter",
+      "keyHint": "Mit den Pfeiltasten ← / → oder per Wischgeste navigieren"
+    },
+    "s1": {
+      "eyebrow": "1 · Die Diagnose",
+      "title": "Du hast alles richtig gemacht. Das Geld nicht.",
+      "lead": "Du hast Vollzeit gearbeitet, leichtsinnige Schulden gemieden und Bargeld gespart — doch Lebensmittel und Mieten wurden immer teurer. Ziehe den Regler, um zu sehen, was mit einem US-Dollar von 1995 tatsächlich geschah.",
+      "prompt": "Auf 2025 ziehen (reale US-Daten)",
+      "dollarLabel": "Wert von $1,00 aus 1995",
+      "dollarSub": "{pct}% der ursprünglichen Kaufkraft für Lebensmittel",
+      "top10Label": "Vermögensanteil Top 10 %",
+      "top10Sub": "Der reichste 1 von 10 Haushalten",
+      "bottom50Label": "Vermögensanteil untere 50 %",
+      "bottom50Sub": "Die ärmere Hälfte aller Haushalte zusammen",
+      "citation": "Quellen: FRED CPIAUCSL (BLS CPI-U, 1995–2025) & Federal Reserve Distributional Financial Accounts (DFA).",
+      "takeaway": "Einfaches Bargeldsparen sollte kein Casinoticket für Aktien oder gehebelte Immobilien erfordern, nur um auf der Stelle zu treten.",
+      "deepLink": "Den vollständigen Visions-Essay lesen →"
+    },
+    "s2": {
+      "eyebrow": "2 · Warum Schuldgeld Vermögen konzentriert",
+      "title": "Wenn Geld als Schuld entsteht, verlieren Sparer doppelt",
+      "lead": "In einem Kreditgeldsystem fließt neues Geld zuerst über Bankkredite und Vermögensmärkte ins System. Tippe unten, um unsere Open-Source-30-Jahres-Simulation mit identischen Haushalten zu starten.",
+      "prompt": "Tippen zum Vergleich Jahr 0 vs. Jahr 30",
+      "btnStart": "Jahr 0 (1995)",
+      "btnEnd": "Jahr 30 (2025)",
+      "fiatTitle": "Kreditgeld (Reale US-Zinsen & M2)",
+      "lotusTitle": "Lotus (Schuldenfreies digitales Bargeld)",
+      "metricPp": "Lebensmittel-Kaufkraft",
+      "metricTop10": "Vermögensanteil Top 10 %",
+      "metricPlanners": "7+ Jahre Planende",
+      "citation": "Live-Simulation von app/sim/creditMoneyAbm.ts gegen offizielle FRED FEDFUNDS, M2SL, GDP & Fed-DFA-Gruppen.",
+      "takeaway": "Gleiche Arbeiter, gleiche Schocks — nur die Geldregel wurde geändert. Das Abschaffen subventionierter Kreditrenten flacht Vermögenskonzentration ohne zentrale Planung ab.",
+      "deepLink": "Alle 4 Länder (USA, Japan, Türkei) im Kreditgeld-Labor erkunden →"
+    },
+    "s3": {
+      "eyebrow": "3 · Warum Bitcoin im Café scheiterte",
+      "title": "Digitales Gold ist kein Alltagsbargeld",
+      "lead": "Bitcoin bewies, dass erlaubnisfreies Geld funktioniert — und El Salvador bewies, dass ein stark schwankender Vermögenswert mit fester Obergrenze selbst per Gesetz nicht an der Kasse ausgegeben wird.",
+      "prompt": "El Salvador (2021–2025) & globale Bitcoin-Einzelhandelsrealität",
+      "barTrial": "Erster Händler-Test (Chivo-Start)",
+      "barActive": "Aktives Bezahlen im täglichen Einzelhandel",
+      "barHoard": "Gehalten als spekulative / langfristige Wertanlage",
+      "citation": "Quellen: NBER Working Paper 29968 (Alvarez, Argente & Van Patten) & Federal Reserve SHED / River (2024).",
+      "takeaway": "Wenn ein Coin stark schwankt und nach Halvings hohe L1-Gebühren verlangt, horten ihn rationale Menschen und greifen für Lebensmittel wieder auf Banken zurück.",
+      "deepLink": "Die Café-Falle & El-Salvador-Wiederholung im Bitcoin-Labor testen →"
+    },
+    "s4": {
+      "eyebrow": "4 · Die Architektur",
+      "title": "Wie Lotus digitales Alltagsbargeld repariert",
+      "lead": "Lotus nutzt eine offene, algorithmische Angebotsregel, gesteuert durch reale Mining-Arbeit, plus sekundenschnelle Snowstorm-Finalität — so bleibt es ohne Zentralbank-Komitee ausgabefähig.",
+      "prompt": "Tippen zum Vergleich der drei Geldregeln",
+      "tabFiat": "Zentralbank-Raten",
+      "tabBtc": "Feste 21M-Obergrenze",
+      "tabLotus": "Lotus Selbstanpassendes Angebot",
+      "verdictLabel": "Ergebnis",
+      "rules": {
+        "fiat": {
+          "title": "Diskretionäres Kreditgeld",
+          "body": "Komitees setzen Zinsen mit 9–18 Monaten Verzögerung, während Geschäftsbanken und Staatsdefizite Bargeldsparer verwässern und Vermögenspreise aufblähen.",
+          "verdict": "Stetige Kaufkrafterosion und Boom-Bust-Zyklen."
+        },
+        "btc": {
+          "title": "Feste Angebotsobergrenze + Halving-Klippen",
+          "body": "Die harte Obergrenze belohnt frühe Horter, erzeugt heftige 4-Jahres-Zyklen und hungert langfristig die Basisschicht-Sicherheit aus, sofern Gebühren normale Zahlungen nicht verdrängen.",
+          "verdict": "Starkes digitales Gold, gefangen in ETFs und verwahrten L2s."
+        },
+        "lotus": {
+          "title": "Abklingender Bootstrap + gleitender √Work-Tail − 50 % Gebühren-Burn",
+          "body": "Die Ausgabe passt sich stufenlos ohne menschliches Ermessen an reale Mining-Arbeit an, finanziert Netzwerksicherheit dauerhaft und Snowstorm bestätigt L1-Zahlungen unter einer Sekunde.",
+          "verdict": "Berechenbares, gebührenarmes Bargeld zum Sparen und Ausgeben."
+        }
+      },
+      "caveatTitle": "Ehrliche Zielkonflikte & wo Lotus noch scheitern kann",
+      "caveatBody": "Kein Protokoll garantiert Akzeptanz. Lotus steht weiterhin vor einer harten Kaltstart-Liquiditätskluft gegenüber USD-Stablecoins, möglichen ASIC-/Hashrate-Schocks in der Frühphase und Reibung bei Fiat-Schnittstellen bei staatlichem Gegenwind. Gutes Geld ersetzt auch keine demokratischen öffentlichen Güter — es beendet nur heimliche Verwässerung.",
+      "deepLink": "Die vollständige Architektur von Wirtschaftliches Rapture lesen →"
+    },
+    "s5": {
+      "eyebrow": "5 · Kann ehrliches Geld wirklich gewinnen?",
+      "title": "Es müssen nicht alle gleichzeitig wechseln",
+      "lead": "In Hochinflationsländern fliehen normale Menschen bereits aus kaputten Währungen. Verschiebe den Anteil der überzeugten Minderheit, um zu sehen, wann lokaler Kreislaufhandel den Kipppunkt erreicht.",
+      "prompt": "Überzeugte XPI-Minderheit verschieben (0% → 15%)",
+      "xpiAcceptLabel": "Stadt akzeptiert XPI (Jahr 10)",
+      "xpiAcceptSub": "Haushalte & lokale Geschäfte",
+      "bilateralLabel": "Direkte XPI-zu-XPI-Käufe",
+      "bilateralSub": "Geschlossener Verdienen-und-Ausgeben-Kreislauf",
+      "argLabel": "Argentinien ARS (2015–2025)",
+      "argSub": "Realer Kaufkraftverlust der Fiat-Währung",
+      "citation": "Live-Simulation von app/sim/currencyCompetitionAbm.ts (Kiyotaki-Wright & Taleb-Minderheitsregel) + INDEC / Weltbank Argentinien CPI.",
+      "takeaway": "Sobald ein kleiner überzeugter Kreis direkt in XPI verdient und ausgibt, haben Händler einen echten Grund, es zu akzeptieren — und der Kreislauf trägt sich selbst.",
+      "deepLink": "Argentinien 2015–2025 & Kipppunkt-Szenarien im Währungslabor testen →"
+    },
+    "s6": {
+      "eyebrow": "6 · Wo wir anfangen",
+      "title": "Klein anfangen. Kreislauf schließen. Gemeinsam wachsen.",
+      "lead": "Akzeptanz beginnt dort, wo der Schmerz am größten ist — in Hochinflationskorridoren, lokalen Genossenschaften und unter Gebührendruck stehenden unabhängigen Läden. Wähle deinen Einstieg:",
+      "citizensTitle": "Citizens beitreten",
+      "citizensSub": "Kostenloser Lotusia-Community-Hub & Updates",
+      "vaseTitle": "Vase Wallet holen",
+      "vaseSub": "Einfache Mobil- & Web-Wallet für XPI",
+      "gameplanTitle": "Vollständigen Fahrplan lesen",
+      "gameplanSub": "Schritt-für-Schritt-Roadmap lokal & global",
+      "devsTitle": "Offenen Code prüfen",
+      "devsSub": "lotusd, Spezifikationen & Simulations-Quellcode ansehen",
+      "takeaway": "Bessere Geldregeln erschaffen kein Paradies — sie geben normalen Menschen lediglich einen ehrlichen Maßstab zurück, damit harte Arbeit wieder ein Leben aufbauen kann."
     }
   }
 }

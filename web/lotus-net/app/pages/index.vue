@@ -62,9 +62,10 @@ useSeoMeta({
           <h1>{{ t('home.hero.headingPrefix') }}<em>{{ t('home.hero.headingEmphasis') }}</em></h1>
           <p class="hero-promise">{{ t('home.hero.promise') }}</p>
           <div class="actions">
-            <a v-if="config.publicWallet" class="button" :href="config.publicWallet">{{ t('home.hero.ctaWallet') }}</a>
-            <NuxtLink v-else class="button" :to="lp('/wallets/#vase')">{{ t('home.hero.ctaWallet') }}</NuxtLink>
-            <NuxtLink class="secondary-cta" :to="lp('/why-lotus/')">{{ t('home.hero.ctaWhy') }}</NuxtLink>
+            <NuxtLink class="button" :to="lp('/tour/')">{{ t('home.hero.ctaTour') }}</NuxtLink>
+            <a v-if="config.publicWallet" class="secondary-cta" :href="config.publicWallet">{{ t('home.hero.ctaWallet') }}</a>
+            <NuxtLink v-else class="secondary-cta" :to="lp('/wallets/#vase')">{{ t('home.hero.ctaWallet') }}</NuxtLink>
+            <NuxtLink v-if="canJoin" class="text-cta" to="/citizens/">{{ t('navigation.citizens') }}</NuxtLink>
             <NuxtLink class="text-cta" :to="lp('/developers/')">{{ t('home.hero.ctaDevelopers') }}</NuxtLink>
           </div>
         </div>

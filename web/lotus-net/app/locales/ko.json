@@ -111,7 +111,14 @@
     "faq": "자주 묻는 질문",
     "support": "후원하기",
     "socialLinks": "소셜 및 후원",
-    "supportPatreon": "Patreon에서 후원"
+    "supportPatreon": "Patreon에서 후원",
+    "tour": "투어",
+    "useGroup": "사용하기",
+    "buildGroup": "개발하기",
+    "creditMoneyLab": "신용화폐 실험실",
+    "bitcoinEconLab": "Bitcoin 경제학 실험실",
+    "currencyCompLab": "통화 경쟁 실험실",
+    "economicRapture": "경제적 Rapture"
   },
   "language": {
     "label": "언어",
@@ -128,7 +135,8 @@
       "promise": "신용화폐는 일하는 가정을 복리 부채와 조용한 인플레이션에 가두고, 고정 상한 코인은 일상 소비를 사재기로 바꿉니다. Lotus (XPI)는 실제 작업량에 뿌리를 둔 개방형 디지털 현금입니다.",
       "ctaWallet": "Vase Web 열기",
       "ctaWhy": "왜 Lotus인가요?",
-      "ctaDevelopers": "개발자용"
+      "ctaDevelopers": "개발자용",
+      "ctaTour": "3분 투어 시작하기 →"
     },
     "founder": {
       "role": "Lotus 창립자",
@@ -2831,6 +2839,124 @@
       "creditMoney": "신용 화폐 실험실",
       "bitcoinEconomics": "Bitcoin 경제학 실험실",
       "currencyCompetition": "통화 경쟁 실험실"
+    }
+  },
+  "tourPage": {
+    "meta": {
+      "title": "인터랙티브 투어 · Lotus",
+      "description": "현대 화폐가 왜 일하는 가정을 무너뜨리는지, 왜 Bitcoin이 계산대 앞에서 멈췄는지, 그리고 Lotus (XPI)가 이를 어떻게 해결하는지 6단계로 살펴보는 인터랙티브 가이드입니다."
+    },
+    "chrome": {
+      "stepOf": "{total}단계 중 {current}단계",
+      "progressAria": "인터랙티브 투어 단계",
+      "jumpToStep": "{step}단계로 이동",
+      "copySlide": "슬라이드 링크 복사",
+      "copied": "복사됨!",
+      "back": "이전",
+      "next": "다음",
+      "keyHint": "← / → 방향키를 누르거나 스와이프하세요"
+    },
+    "s1": {
+      "eyebrow": "1 · 진단",
+      "title": "당신은 모든 걸 제대로 했습니다. 돈이 그러지 않았을 뿐.",
+      "lead": "성실히 일하고, 무리한 빚을 피하고, 현금을 모았는데도 식료품값과 월세는 계속 멀어져 갔습니다. 슬라이더를 움직여 1995년 1달러에 실제로 무슨 일이 일어났는지 확인해 보세요.",
+      "prompt": "2025년까지 드래그하세요 (실제 미국 데이터)",
+      "dollarLabel": "1995년 $1.00의 가치",
+      "dollarSub": "원래 식료품 구매력의 {pct}%",
+      "top10Label": "상위 10% 자산 비중",
+      "top10Sub": "가장 부유한 상위 1/10 가구",
+      "bottom50Label": "하위 50% 자산 비중",
+      "bottom50Sub": "전체 가구 절반의 합계",
+      "citation": "출처: FRED CPIAUCSL (BLS CPI-U, 1995–2025) 및 Federal Reserve Distributional Financial Accounts (DFA).",
+      "takeaway": "평범하게 현금을 모은다고 해서 제자리걸음만 하려고 주식이나 레버리지 부동산이라는 카지노 티켓을 사야 해서는 안 됩니다.",
+      "deepLink": "비전 전문 에세이 읽기 →"
+    },
+    "s2": {
+      "eyebrow": "2 · 부채 화폐가 부를 집중시키는 이유",
+      "title": "돈이 빚으로 만들어지면, 저축하는 사람은 두 번 잃습니다",
+      "lead": "신용화폐 체제에서는 새 돈이 은행 대출과 자산 시장을 먼저 통과해 들어옵니다. 아래를 눌러 동일한 가구들을 대상으로 한 오픈소스 30년 시뮬레이션을 실행해 보세요.",
+      "prompt": "눌러서 0년 차와 30년 차 비교하기",
+      "btnStart": "0년 차 (1995)",
+      "btnEnd": "30년 차 (2025)",
+      "fiatTitle": "신용화폐 (실제 미국 금리 및 M2)",
+      "lotusTitle": "Lotus (부채 없는 디지털 현금)",
+      "metricPp": "식료품 구매력",
+      "metricTop10": "상위 10% 자산 비중",
+      "metricPlanners": "7년 이상 장기 계획자",
+      "citation": "공식 FRED FEDFUNDS, M2SL, GDP 및 Fed DFA 구간 데이터를 바탕으로 app/sim/creditMoneyAbm.ts를 실행하는 실시간 시뮬레이션입니다.",
+      "takeaway": "같은 노동자, 같은 충격—바뀐 것은 오직 화폐 규칙뿐입니다. 보조금 받는 신용 지대를 제거하면 중앙 계획 없이도 부의 집중이 완화됩니다.",
+      "deepLink": "신용화폐 실험실에서 4개국(미국, 일본, 튀르키예) 모두 탐색하기 →"
+    },
+    "s3": {
+      "eyebrow": "3 · 왜 Bitcoin은 커피숍에서 멈췄는가",
+      "title": "디지털 금은 일상 현금이 아닙니다",
+      "lead": "Bitcoin은 허가 없는 화폐가 작동함을 증명했고, 엘살바도르는 법으로 강제해도 고정 상한과 큰 변동성을 지닌 자산은 계산대에서 쓰이지 않는다는 것을 증명했습니다.",
+      "prompt": "엘살바도르 (2021–2025) 및 전 세계 Bitcoin 소매 결제 현실",
+      "barTrial": "초기 가맹점 시범 도입 (Chivo 출시)",
+      "barActive": "일상적인 소매 현장 결제 지속 사용",
+      "barHoard": "투기 및 장기 가치 저장 수단으로 보유",
+      "citation": "출처: NBER Working Paper 29968 (Alvarez, Argente & Van Patten) 및 Federal Reserve SHED / River (2024).",
+      "takeaway": "코인이 크게 요동치고 반감기마다 높은 L1 수수료를 부과하도록 설계되면, 합리적인 사람들은 이를 쌓아 두고 장을 볼 때는 다시 은행으로 돌아갑니다.",
+      "deepLink": "Bitcoin 실험실에서 커피숍 함정과 엘살바도르 재현 실험하기 →"
+    },
+    "s4": {
+      "eyebrow": "4 · 아키텍처",
+      "title": "Lotus는 일상 디지털 현금을 어떻게 고치는가",
+      "lead": "Lotus는 실제 채굴 작업량에 의해 조절되는 개방형 알고리즘 공급 규칙과 1초 미만의 Snowstorm 최종성을 결합해, 중앙은행 위원회 없이도 쓸 수 있는 돈을 유지합니다.",
+      "prompt": "눌러서 세 가지 화폐 규칙 비교하기",
+      "tabFiat": "중앙은행의 추측",
+      "tabBtc": "2,100만 개 고정 상한",
+      "tabLotus": "Lotus 자동 조정 공급",
+      "verdictLabel": "결과",
+      "rules": {
+        "fiat": {
+          "title": "재량적 신용화폐",
+          "body": "위원회가 9~18개월의 시차를 두고 금리를 결정하는 동안, 시중 은행과 재정 적자가 현금 보유자의 가치를 희석하고 자산 가격을 부풀립니다.",
+          "verdict": "지속적인 구매력 침식과 호황·불황의 반복."
+        },
+        "btc": {
+          "title": "고정 공급 상한 + 반감기 절벽",
+          "body": "엄격한 상한은 초기 보유자에게 유리하고 격렬한 4년 주기를 만들며, 수수료가 일반 결제를 밀어낼 정도로 높아지지 않는 한 결국 기반 계층 보안을 메마르게 합니다.",
+          "verdict": "훌륭한 디지털 금이지만 ETF와 수탁형 L2에 갇힘."
+        },
+        "lotus": {
+          "title": "감쇠 부트스트랩 + 이동 기준 √작업량 테일 − 수수료 50% 소각",
+          "body": "발행량이 인간의 재량 없이 실제 채굴 작업량에 맞춰 매끄럽게 적응해 네트워크 보안을 영구적으로 뒷받침하며, Snowstorm이 1초 미만으로 L1 결제를 확정합니다.",
+          "verdict": "평범한 사람들이 저축도 하고 소비도 할 수 있는 예측 가능하고 수수료가 낮은 현금."
+        }
+      },
+      "caveatTitle": "솔직한 트레이드오프와 Lotus가 실패할 수 있는 지점",
+      "caveatBody": "어떤 프로토콜도 채택을 보장하지 않습니다. Lotus 역시 USD 스테이블코인에 맞선 가혹한 초기 유동성 격차, 초기 성장기의 ASIC/해시레이트 충격 가능성, 국가가 반발할 경우의 법정화폐 온램프 마찰에 직면해 있습니다. 건전한 화폐가 민주적 공공재를 대체하는 것도 아닙니다—단지 은밀한 가치 희석을 멈출 뿐입니다.",
+      "deepLink": "경제적 Rapture 아키텍처 전문 읽기 →"
+    },
+    "s5": {
+      "eyebrow": "5 · 정직한 화폐가 실제로 이길 수 있을까?",
+      "title": "모두가 한꺼번에 바꿀 필요는 없습니다",
+      "lead": "고인플레이션 경제에서는 평범한 사람들이 이미 망가진 통화를 떠나고 있습니다. 아래의 헌신적 소수 비율을 밀어 지역 순환 거래가 언제 임계점을 넘는지 확인해 보세요.",
+      "prompt": "헌신적 XPI 소수 비율 조절 (0% → 15%)",
+      "xpiAcceptLabel": "XPI를 받는 마을 (10년 차)",
+      "xpiAcceptSub": "가계 및 지역 상점",
+      "bilateralLabel": "직접 XPI-대-XPI 거래",
+      "bilateralSub": "벌고 쓰는 순환 고리",
+      "argLabel": "아르헨티나 ARS (2015–2025)",
+      "argSub": "실제로 상실된 법정화폐 구매력",
+      "citation": "app/sim/currencyCompetitionAbm.ts (키요타키-라이트 & 탈레브 소수 지배 규칙) + INDEC / 세계은행 아르헨티나 CPI를 구동하는 실시간 시뮬레이션입니다.",
+      "takeaway": "작은 헌신적 공동체가 XPI로 직접 벌고 쓰기 시작하면, 상인들에게도 이를 받을 실질적인 이유가 생기며 순환 고리가 스스로 유지됩니다.",
+      "deepLink": "통화 경쟁 실험실에서 아르헨티나 2015–2025 및 임계점 시나리오 실행하기 →"
+    },
+    "s6": {
+      "eyebrow": "6 · 어디서부터 시작할까",
+      "title": "작게 시작하세요. 순환을 닫으세요. 함께 성장하세요.",
+      "lead": "채택은 고통이 가장 날카로운 곳—고인플레이션 통로, 지역 상호부조 및 협동조합 모임, 수수료에 짓눌린 독립 상점—에서 시작됩니다. 참여 방식을 선택하세요:",
+      "citizensTitle": "Citizens 참여하기",
+      "citizensSub": "무료 Lotusia 커뮤니티 허브 및 소식",
+      "vaseTitle": "Vase 지갑 받기",
+      "vaseSub": "XPI용 간편 모바일 및 웹 지갑",
+      "gameplanTitle": "전체 로드맵 읽기",
+      "gameplanSub": "단계별 지역 및 글로벌 실행 계획",
+      "devsTitle": "오픈 코드 감사하기",
+      "devsSub": "lotusd, 사양 및 시뮬레이션 소스 점검",
+      "takeaway": "더 나은 화폐 규칙이 유토피아를 만들어 주지는 않습니다—다만 성실한 노동이 다시 삶을 일굴 수 있도록 평범한 사람들에게 정직한 잣대를 돌려줄 뿐입니다."
     }
   }
 }

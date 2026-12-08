@@ -111,7 +111,14 @@
     "faq": "Câu hỏi thường gặp",
     "support": "Ủng hộ",
     "socialLinks": "Mạng xã hội & Ủng hộ",
-    "supportPatreon": "Ủng hộ trên Patreon"
+    "supportPatreon": "Ủng hộ trên Patreon",
+    "tour": "Tham quan",
+    "useGroup": "Sử dụng",
+    "buildGroup": "Xây dựng",
+    "creditMoneyLab": "Phòng thí nghiệm Tiền Tín Dụng",
+    "bitcoinEconLab": "Phòng thí nghiệm Kinh tế Bitcoin",
+    "currencyCompLab": "Phòng thí nghiệm Cạnh tranh Tiền tệ",
+    "economicRapture": "Rapture Kinh tế"
   },
   "language": {
     "label": "Ngôn ngữ",
@@ -128,7 +135,8 @@
       "promise": "Tiền tín dụng đẩy các gia đình lao động vào nợ kép và lạm phát âm thầm; tiền giới hạn cứng lại biến chi tiêu hằng ngày thành tích trữ. Lotus (XPI) là tiền mặt số mở gắn với công sức thực.",
       "ctaWallet": "Mở Vase Web",
       "ctaWhy": "Vì sao chọn Lotus?",
-      "ctaDevelopers": "Dành cho nhà phát triển"
+      "ctaDevelopers": "Dành cho nhà phát triển",
+      "ctaTour": "Xem tour 3 phút →"
     },
     "founder": {
       "role": "Nhà sáng lập Lotus",
@@ -2831,6 +2839,124 @@
       "creditMoney": "Phòng thí nghiệm Tiền tín dụng",
       "bitcoinEconomics": "Phòng thí nghiệm Kinh tế Bitcoin",
       "currencyCompetition": "Phòng thí nghiệm Cạnh tranh tiền tệ"
+    }
+  },
+  "tourPage": {
+    "meta": {
+      "title": "Tour Tương tác · Lotus",
+      "description": "Hành trình tương tác 6 bước lý giải vì sao tiền tệ hiện đại làm kiệt quệ các gia đình lao động, vì sao Bitcoin chững lại tại quầy thu ngân và cách Lotus (XPI) khắc phục điều đó."
+    },
+    "chrome": {
+      "stepOf": "Bước {current} / {total}",
+      "progressAria": "Các bước tour tương tác",
+      "jumpToStep": "Chuyển đến bước {step}",
+      "copySlide": "Sao chép liên kết trang chiếu",
+      "copied": "Đã sao chép!",
+      "back": "Quay lại",
+      "next": "Tiếp theo",
+      "keyHint": "Dùng phím mũi tên ← / → hoặc vuốt"
+    },
+    "s1": {
+      "eyebrow": "1 · Chẩn đoán",
+      "title": "Bạn Đã Làm Đúng Mọi Thứ. Đồng Tiền Thì Không.",
+      "lead": "Bạn làm việc toàn thời gian, tránh vay nợ liều lĩnh và tiết kiệm tiền mặt—nhưng tiền chợ và tiền thuê nhà vẫn cứ trôi xa dần. Kéo thanh trượt để xem điều gì thực sự đã xảy ra với 1 đô la Mỹ từ năm 1995.",
+      "prompt": "Kéo đến năm 2025 (dữ liệu thực tế tại Mỹ)",
+      "dollarLabel": "Giá trị của $1.00 từ năm 1995",
+      "dollarSub": "{pct}% sức mua nhu yếu phẩm ban đầu",
+      "top10Label": "Thị phần Tài sản Top 10%",
+      "top10Sub": "1 trên 10 hộ gia đình giàu nhất",
+      "bottom50Label": "Thị phần Tài sản Nhóm 50% Dưới",
+      "bottom50Sub": "Một nửa tổng số hộ gia đình cộng lại",
+      "citation": "Nguồn: FRED CPIAUCSL (BLS CPI-U, 1995–2025) & Federal Reserve Distributional Financial Accounts (DFA).",
+      "takeaway": "Tiết kiệm tiền mặt bình thường không nên bắt bạn phải mua vé vào sòng bạc chứng khoán hay bất động sản đòn bẩy chỉ để đứng yên tại chỗ.",
+      "deepLink": "Đọc trọn vẹn bài luận tầm nhìn →"
+    },
+    "s2": {
+      "eyebrow": "2 · Vì sao tiền nợ làm tập trung hóa của cải",
+      "title": "Khi Tiền Được Tạo Ra Như Khoản Nợ, Người Tiết Kiệm Thua Hai Lần",
+      "lead": "Trong hệ thống tiền tín dụng, tiền mới đi qua các khoản vay ngân hàng và thị trường tài sản trước tiên. Nhấn bên dưới để chạy mô phỏng mã nguồn mở 30 năm trên những hộ gia đình giống hệt nhau.",
+      "prompt": "Nhấn để so sánh Năm 0 và Năm 30",
+      "btnStart": "Năm 0 (1995)",
+      "btnEnd": "Năm 30 (2025)",
+      "fiatTitle": "Tiền Tín Dụng (Lãi suất & M2 thực tế tại Mỹ)",
+      "lotusTitle": "Lotus (Tiền Mặt Số Không Nợ)",
+      "metricPp": "Sức Mua Nhu Yếu Phẩm",
+      "metricTop10": "Thị phần Tài sản Top 10%",
+      "metricPlanners": "Người Lập Kế Hoạch 7+ Năm",
+      "citation": "Mô phỏng trực tiếp chạy app/sim/creditMoneyAbm.ts đối chiếu với dữ liệu chính thức FRED FEDFUNDS, M2SL, GDP & các nhóm Fed DFA.",
+      "takeaway": "Cùng những người lao động ấy, cùng những cú sốc ấy—chỉ thay đổi quy tắc tiền tệ. Loại bỏ đặc quyền tín dụng được trợ cấp giúp làm phẳng sự tập trung của cải mà không cần kế hoạch hóa tập trung.",
+      "deepLink": "Khám phá cả 4 quốc gia (Mỹ, Nhật Bản, Thổ Nhĩ Kỳ) trong Phòng thí nghiệm Tiền Tín Dụng →"
+    },
+    "s3": {
+      "eyebrow": "3 · Vì sao Bitcoin chững lại ở tiệm cà phê",
+      "title": "Vàng Số Không Phải Tiền Mặt Hằng Ngày",
+      "lead": "Bitcoin đã chứng minh tiền không cần xin phép có thể vận hành—và El Salvador đã chứng minh một tài sản giới hạn cứng, biến động mạnh sẽ không được đem ra chi tiêu tại quầy ngay cả khi luật pháp bắt buộc.",
+      "prompt": "El Salvador (2021–2025) & thực tế thanh toán bán lẻ Bitcoin toàn cầu",
+      "barTrial": "Thử nghiệm thương nhân ban đầu (ra mắt Chivo)",
+      "barActive": "Thanh toán bán lẻ hằng ngày thực sự",
+      "barHoard": "Nắm giữ đầu cơ / tích trữ giá trị dài hạn",
+      "citation": "Nguồn: NBER Working Paper 29968 (Alvarez, Argente & Van Patten) & Federal Reserve SHED / River (2024).",
+      "takeaway": "Khi một đồng tiền được thiết kế để dao động dữ dội và thu phí L1 cao sau mỗi lần halving, người lý trí sẽ tích trữ nó và quay lại dùng ngân hàng để đi chợ.",
+      "deepLink": "Thử nghiệm Bẫy Tiệm Cà Phê & tái hiện El Salvador trong Phòng thí nghiệm Bitcoin →"
+    },
+    "s4": {
+      "eyebrow": "4 · Kiến trúc",
+      "title": "Cách Lotus Khắc Phục Tiền Mặt Số Hằng Ngày",
+      "lead": "Lotus sử dụng quy tắc cung ứng thuật toán mở được điều tiết bởi công sức khai thác thực tế kết hợp tính tất định dưới một giây của Snowstorm—nhờ đó luôn sẵn sàng chi tiêu mà không cần ủy ban ngân hàng trung ương.",
+      "prompt": "Nhấn để so sánh ba quy tắc tiền tệ",
+      "tabFiat": "Đoán mò của Ngân hàng Trung ương",
+      "tabBtc": "Trần Cố Định 21M",
+      "tabLotus": "Cung Tự Điều Chỉnh Lotus",
+      "verdictLabel": "Kết quả",
+      "rules": {
+        "fiat": {
+          "title": "Tiền Tín Dụng Tùy Nghi",
+          "body": "Các ủy ban ấn định lãi suất với độ trễ 9–18 tháng trong khi ngân hàng thương mại và thâm hụt ngân sách làm pha loãng người giữ tiền mặt và thổi phồng giá tài sản.",
+          "verdict": "Sức mua bị bào mòn đều đặn và các chu kỳ bùng nổ – sụp đổ."
+        },
+        "btc": {
+          "title": "Trần Cung Cố Định + Vực Thẳm Halving",
+          "body": "Giới hạn cứng thưởng cho người tích trữ sớm, tạo ra chu kỳ 4 năm khốc liệt và cuối cùng làm cạn kiệt bảo mật lớp nền trừ khi phí giao dịch đẩy các khoản thanh toán thông thường ra ngoài.",
+          "verdict": "Vàng số tuyệt vời, nhưng bị kẹt trong các quỹ ETF và L2 lưu ký."
+        },
+        "lotus": {
+          "title": "Khởi Tạo Suy Giảm + Đuôi √Công Sức Tham Chiếu Động − Đốt 50% Phí",
+          "body": "Lượng phát hành thích ứng mượt mà theo công sức khai thác thực tế mà không có sự can thiệp tùy nghi của con người, tài trợ bền vững cho bảo mật mạng lưới trong khi Snowstorm xác nhận thanh toán L1 dưới một giây.",
+          "verdict": "Tiền mặt dễ dự đoán, phí thấp mà người bình thường vừa có thể tiết kiệm vừa có thể chi tiêu."
+        }
+      },
+      "caveatTitle": "Những Đánh Đổi Thẳng Thắn & Nơi Lotus Vẫn Có Thể Thất Bại",
+      "caveatBody": "Không giao thức nào bảo đảm được sự đón nhận. Lotus vẫn đối mặt với khoảng trống thanh khoản khởi đầu khốc liệt trước các stablecoin USD, nguy cơ sốc ASIC/tốc độ băm trong giai đoạn tăng trưởng đầu, và ma sát chuyển đổi tiền pháp định nếu nhà nước phản ứng. Tiền tệ lành mạnh cũng không thay thế các dịch vụ công dân chủ—nó chỉ chặn đứng sự pha loãng ngầm.",
+      "deepLink": "Đọc toàn bộ kiến trúc Rapture Kinh tế →"
+    },
+    "s5": {
+      "eyebrow": "5 · Tiền Trung Thực Có Thực Sự Thắng Được Không?",
+      "title": "Bạn Không Cần Mọi Người Phải Đổi Cùng Một Lúc",
+      "lead": "Ở các nền kinh tế lạm phát cao, người dân bình thường vốn đã rời bỏ những đồng tiền đổ vỡ. Trượt tỷ lệ thiểu số cam kết bên dưới để xem khi nào thương mại tuần hoàn địa phương vượt qua điểm bùng phát.",
+      "prompt": "Trượt tỷ lệ thiểu số cam kết dùng XPI (0% → 15%)",
+      "xpiAcceptLabel": "Thị trấn Chấp nhận XPI (Năm 10)",
+      "xpiAcceptSub": "Hộ gia đình & cửa hàng địa phương",
+      "bilateralLabel": "Giao dịch Trực tiếp XPI-sang-XPI",
+      "bilateralSub": "Vòng lặp kiếm và tiêu tuần hoàn",
+      "argLabel": "Argentina ARS (2015–2025)",
+      "argSub": "Sức mua tiền pháp định thực tế đã mất",
+      "citation": "Mô phỏng trực tiếp chạy app/sim/currencyCompetitionAbm.ts (quy tắc thiểu số Kiyotaki-Wright & Taleb) + CPI Argentina từ INDEC / Ngân hàng Thế giới.",
+      "takeaway": "Một khi một nhóm nhỏ cam kết kiếm và chi tiêu trực tiếp bằng XPI, các cửa hàng sẽ có lý do thực tế để chấp nhận nó—và vòng tuần hoàn tự duy trì chính mình.",
+      "deepLink": "Chạy kịch bản Argentina 2015–2025 & điểm bùng phát trong Phòng thí nghiệm Tiền tệ →"
+    },
+    "s6": {
+      "eyebrow": "6 · Chúng Ta Bắt Đầu Từ Đâu",
+      "title": "Bắt Đầu Nhỏ. Khép Kín Vòng Lặp. Cùng Nhau Lớn Mạnh.",
+      "lead": "Sự đón nhận bắt đầu ở nơi nỗi đau sắc bén nhất—các hành lang lạm phát cao, các nhóm tương trợ & hợp tác xã địa phương, và các cửa hàng độc lập bị bóp nghẹt bởi phí thanh toán. Hãy chọn cách bạn muốn tham gia:",
+      "citizensTitle": "Tham gia Citizens",
+      "citizensSub": "Trung tâm cộng đồng Lotusia miễn phí & cập nhật",
+      "vaseTitle": "Tải Ví Vase",
+      "vaseSub": "Ví điện thoại & web đơn giản cho XPI",
+      "gameplanTitle": "Đọc Toàn Bộ Lộ Trình",
+      "gameplanSub": "Lộ trình từng bước ở cấp địa phương & toàn cầu",
+      "devsTitle": "Kiểm Toán Mã Nguồn Mở",
+      "devsSub": "Kiểm tra lotusd, đặc tả & mã nguồn mô phỏng",
+      "takeaway": "Quy tắc tiền tệ tốt hơn không tạo ra thiên đường không tưởng—chúng chỉ trả lại cho người bình thường một thước đo trung thực để lao động chăm chỉ có thể gây dựng cuộc sống trở lại."
     }
   }
 }

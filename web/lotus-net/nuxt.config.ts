@@ -39,6 +39,7 @@ const memberBackend = `http://127.0.0.1:${Number(process.env.LOTUS_MEMBER_API_PO
 const nonDefaultLocales = ["es", "vi", "th", "tl", "zh", "ja", "ko", "id", "pt", "ru", "fr", "de", "hi"] as const
 const localizedPublicPaths = [
   "/",
+  "/tour/",
   "/why-lotus/",
   "/vision/",
   "/economic-rapture/",
@@ -69,6 +70,7 @@ const localizedPublicPaths = [
 ] as const
 const localizedPageNames = new Set([
   "index",
+  "tour",
   "why-lotus",
   "vision",
   "economic-rapture",
