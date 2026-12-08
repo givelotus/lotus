@@ -2086,7 +2086,8 @@
       "banker_100": "100% Muling Paggastos ng Bangko",
       "volcker_1980": "1980 Paghigpit sa Rate",
       "stimulus_2020": "2020 Stimulus / Implasyon",
-      "debt_spiral": "Spiral ng Utang at Implasyon"
+      "debt_spiral": "Spiral ng Utang at Implasyon",
+      "us_1995_2025": "U.S. 1995–2025 (Tunay na Data ng FRED)"
     },
     "kpis": {
       "underwaterLabel": "Mga Taong Lubog sa Utang",
@@ -2140,7 +2141,8 @@
       "lotusGiniLabel": "Gini ng Lotus",
       "explainer": "Kahit na gastusin pabalik ng mga bangko ang 100% ng kanilang kita mula sa interes sa ekonomiya, ang mga kabahayang tinamaan ng mga karaniwang emerhensiya ay kailangang manghiram sa lumalagong interes habang kinukuha ng mga kabahayang may labis na pondo ang kita sa kapital—na lumilikha ng matagalang Boltzmann-Pareto na buntot ng yaman.",
       "top1Label": "Hawak ng Top 1%",
-      "top01Label": "Hawak ng Top 0.1%"
+      "top01Label": "Hawak ng Top 0.1%",
+      "usActualBenchmark": "Tunay na benchmark sa U.S. (Fed DFA 2024): Top 10% ay {top10}%, Top 1% ay {top1}%, Top 0.1% ay {top01}%, Wealth Gini {gini}."
     },
     "choices": {
       "intro": "Sa isang sistemang pananalapi na nakabatay sa utang, ang mga gumagawa ng polisiya ay nakukulong sa pagitan ng dalawang masamang pagpipilian: higpitan ang mga depisit at panoorin ang paglubog ng mga kabahayan sa utang, o magpatakbo ng malalaking depisit upang mabayaran ang mga utang at panoorin ang pagbagsak ng kakayahang bumili ng bilihin.",
@@ -2158,7 +2160,9 @@
       "seriesReportedCpi": "Iniulat na CPI",
       "cycleAmpLabel": "Pag-ugoy ng Siklo ng Credit-Money",
       "lotusCycleAmpLabel": "Pag-ugoy ng Siklo ng Lotus",
-      "cpiGapLabel": "Hindi Iniulat na Agwat sa Gastos sa Pamumuhay"
+      "cpiGapLabel": "Hindi Iniulat na Agwat sa Gastos sa Pamumuhay",
+      "seriesUsActualPp": "Tunay na Purchasing Power ng U.S. (FRED CPI-U)",
+      "seriesUsActualCpi": "Tunay na U.S. CPI-U (FRED, 1995=100)"
     },
     "horizon": {
       "intro": "Ang matatag na pera ay isang teknolohiya ng kagustuhan sa oras. Upang makapagplano ng 7+ taon pasulong—pagpapalaki ng pamilya, pag-aaral ng isang kasanayan, o pangangalaga sa lupa—kailangan ng mga kabahayan ng likidong reserba na hindi palaging kinakain ng lumalagong interes, pagkatanggal sa trabaho mula sa boom-bust, o pagguho ng kakayahang bumili.",
@@ -2358,7 +2362,8 @@
       "markerHalving1": "2012 Halving (50 → 25 BTC)",
       "markerHalving2": "2016 Halving (25 → 12.5 BTC)",
       "markerHalving3": "2020 Halving (12.5 → 6.25 BTC)",
-      "markerHalvingN": "{year} Halving ({from} → {to} BTC)"
+      "markerHalvingN": "{year} Halving ({from} → {to} BTC)",
+      "seriesActualVolatility": "Tunay na 12-Buwang Volatility ng BTC (2009–2026)"
     },
     "commerce": {
       "title": "Tunay na Komersyo at Paglipat sa Custodial ng Lightning",
@@ -2563,7 +2568,8 @@
       "savingsCaption": "Bahagi ng mga mamamayan na nagtatago ng pangmatagalang ipon sa USD, BTC, o Lotus XPI. Kadalasang inilalagay ng mga determinadong nag-iimpok ang yaman sa BTC kahit ayaw nila itong gastusin sa kahera.",
       "explainer": "Sa ilalim ng gipit sa fiat, tumatakas ang mga nag-iimpok papunta sa BTC bilang espekulatibong imbakan ng halaga habang iniiwasan ang BTC sa kahera dahil sa pagbabago-bago ng presyo at bayarin sa L1. Kapag umabot sa kritikal na dami ang mga kumpol sa komunidad, nasasakop ng Lotus XPI ang pang-araw-araw na pagbabayad.",
       "bandLegend": "XPI p10–p90 Band (11 seeds)",
-      "bandSummary": "Multi-seed band: {rate}% ng 11 seeds ang nag-tip · Buwan {month} XPI {p10}%–{p90}%"
+      "bandSummary": "Multi-seed band: {rate}% ng 11 seeds ang nag-tip · Buwan {month} XPI {p10}%–{p90}%",
+      "empiricalBenchmark": "Tunay na benchmark: Nawala ng Argentina (2015–2025, INDEC/IMF) ang {arsLoss}% ng halaga sa loob ng 10 taon, habang ~{btcCheckout}% lamang ang araw-araw na retail checkout sa BTC (Fed SHED / River 2024)."
     },
     "forces": {
       "intro": "Bawat buwan, tinitimbang ng mga mamamayan ang apat na nagtutunggaliang pwersa bago magpasyang manatili sa sistema ng USD, magbayad gamit ang BTC, o lumipat sa Lotus XPI.",

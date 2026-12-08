@@ -2086,7 +2086,8 @@
       "banker_100": "100% 银行家回流消费",
       "volcker_1980": "1980 年高利率紧缩",
       "stimulus_2020": "2020 年刺激 / 通胀",
-      "debt_spiral": "债务-通胀螺旋"
+      "debt_spiral": "债务-通胀螺旋",
+      "us_1995_2025": "美国 1995–2025（FRED 真实数据）"
     },
     "kpis": {
       "underwaterLabel": "资不抵债人群",
@@ -2140,7 +2141,8 @@
       "lotusGiniLabel": "Lotus 基尼系数",
       "explainer": "即便银行将 100% 的利息利润花回经济体，遭遇日常突发状况的家庭仍不得不以复利借贷，而盈余家庭则不断攫取资本回报——最终形成持久的玻尔兹曼-帕累托（Boltzmann-Pareto）财富长尾分布。",
       "top1Label": "前 1% 持有",
-      "top01Label": "前 0.1% 持有"
+      "top01Label": "前 0.1% 持有",
+      "usActualBenchmark": "美国真实基准（美联储 DFA 2024）：前 10% 持有 {top10}%，前 1% 持有 {top1}%，前 0.1% 持有 {top01}%，财富基尼系数 {gini}。"
     },
     "choices": {
       "intro": "在以债务为根基的货币体系中，决策者被困在两个糟糕选项之间：要么压低赤字、眼睁睁看着家庭陷入资不抵债，要么大举扩大赤字来维持债务偿付、看着食品杂货购买力崩塌。",
@@ -2158,7 +2160,9 @@
       "seriesReportedCpi": "公布 CPI",
       "cycleAmpLabel": "信用货币周期振幅",
       "lotusCycleAmpLabel": "Lotus 周期振幅",
-      "cpiGapLabel": "未统计生活成本缺口"
+      "cpiGapLabel": "未统计生活成本缺口",
+      "seriesUsActualPp": "美国实际购买力（FRED CPI-U）",
+      "seriesUsActualCpi": "美国实际 CPI-U（FRED，1995=100）"
     },
     "horizon": {
       "intro": "健全货币是一种时间偏好技术。为了能做 7 年以上的长期规划——养育家庭、精进手艺或守护土地——家庭需要一份不会被复利、繁荣-萧条式裁员或购买力侵蚀不断蚕食的流动性缓冲。",
@@ -2358,7 +2362,8 @@
       "markerHalving1": "2012 减半（50 → 25 BTC）",
       "markerHalving2": "2016 减半（25 → 12.5 BTC）",
       "markerHalving3": "2020 减半（12.5 → 6.25 BTC）",
-      "markerHalvingN": "{year} 减半（{from} → {to} BTC）"
+      "markerHalvingN": "{year} 减半（{from} → {to} BTC）",
+      "seriesActualVolatility": "BTC 实际 12 个月已实现波动率（2009–2026）"
     },
     "commerce": {
       "title": "真实商业与 Lightning 托管化转向",
@@ -2563,7 +2568,8 @@
       "savingsCaption": "将长期储蓄存放在 USD、BTC 或 Lotus XPI 中的居民占比。高信念储蓄者即使拒绝在结账时花掉 BTC，也往往把财富存放在 BTC 中。",
       "explainer": "在法币承压时，储蓄者会逃向 BTC 作为投机性价值存储，同时因波动率和 L1 手续费而避免在收银台使用 BTC。一旦草根集群达到临界规模，Lotus XPI 便会占领日常结账场景。",
       "bandLegend": "XPI p10–p90 区间（11 种子）",
-      "bandSummary": "多种子区间：11 个种子中 {rate}% 突破临界点 · 第 {month} 月 XPI 范围 {p10}%–{p90}%"
+      "bandSummary": "多种子区间：11 个种子中 {rate}% 突破临界点 · 第 {month} 月 XPI 范围 {p10}%–{p90}%",
+      "empiricalBenchmark": "现实基准：阿根廷（2015–2025，INDEC/IMF）十年法币购买力损失 {arsLoss}%，而全球 BTC 日常零售支付占比仅约 {btcCheckout}%（Fed SHED / River 2024）。"
     },
     "forces": {
       "intro": "每个月，居民在决定继续留在 USD 轨道、使用 BTC 支付还是切换到 Lotus XPI 之前，都会权衡四种相互竞争的压力。",

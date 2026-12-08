@@ -2086,7 +2086,8 @@
       "banker_100": "100 % Bankgewinn-Rückausgabe",
       "volcker_1980": "Zinsschock 1980",
       "stimulus_2020": "Konjunkturprogramm / Inflation 2020",
-      "debt_spiral": "Schulden-Inflations-Spirale"
+      "debt_spiral": "Schulden-Inflations-Spirale",
+      "us_1995_2025": "USA 1995–2025 (Echte FRED-Daten)"
     },
     "kpis": {
       "underwaterLabel": "Menschen unter Wasser",
@@ -2140,7 +2141,8 @@
       "lotusGiniLabel": "Lotus-Gini",
       "explainer": "Selbst wenn Banken 100 % ihrer Zinsgewinne wieder in die Wirtschaft ausgeben, müssen von gewöhnlichen Notfällen getroffene Haushalte zu Zinseszinsen leihen, während Überschusshaushalte Kapitalrenditen abschöpfen – das erzeugt einen anhaltenden Boltzmann-Pareto-Vermögensüberhang.",
       "top1Label": "Top 1 % besitzen",
-      "top01Label": "Top 0,1 % besitzen"
+      "top01Label": "Top 0,1 % besitzen",
+      "usActualBenchmark": "Echter US-Vergleichswert (Fed DFA 2024): Top 10 % halten {top10} %, Top 1 % {top1} %, Top 0,1 % {top01} %, Vermögens-Gini {gini}."
     },
     "choices": {
       "intro": "In einem schuldbasierten Geldsystem stecken Entscheidungsträger zwischen zwei schlechten Optionen fest: Defizite bremsen und zusehen, wie Haushalte unter Wasser geraten – oder hohe Defizite fahren, damit Schulden bedient werden können, und zusehen, wie die Lebensmittelkaufkraft einbricht.",
@@ -2158,7 +2160,9 @@
       "seriesReportedCpi": "Gemeldeter VPI",
       "cycleAmpLabel": "Zyklusausschlag (Kreditgeld)",
       "lotusCycleAmpLabel": "Zyklusausschlag (Lotus)",
-      "cpiGapLabel": "Nicht erfasste Lebenshaltungs-Lücke"
+      "cpiGapLabel": "Nicht erfasste Lebenshaltungs-Lücke",
+      "seriesUsActualPp": "Echte US-Kaufkraft (FRED CPI-U)",
+      "seriesUsActualCpi": "Echter US-CPI-U (FRED, 1995=100)"
     },
     "horizon": {
       "intro": "Gesundes Geld ist eine Technologie für niedrige Zeitpräferenz. Um 7+ Jahre vorauszuplanen – eine Familie zu gründen, ein Handwerk zu erlernen oder Land zu pflegen – brauchen Haushalte ein liquides Polster, das nicht ständig von Zinseszinsen, Boom-Bust-Entlassungen oder schwindender Kaufkraft aufgezehrt wird.",
@@ -2358,7 +2362,8 @@
       "markerHalving1": "Halving 2012 (3,125 → 1,56 BTC)",
       "markerHalving2": "Halving 2016 (1,56 → 0,78 BTC)",
       "markerHalving3": "Halving 2020 (0,78 → 0,39 BTC)",
-      "markerHalvingN": "Halving {year} ({from} → {to} BTC)"
+      "markerHalvingN": "Halving {year} ({from} → {to} BTC)",
+      "seriesActualVolatility": "Echte 12-Monats-Volatilität von BTC (2009–2026)"
     },
     "commerce": {
       "title": "Realer Handel & Verschiebung in Lightning-Verwahrung",
@@ -2563,7 +2568,8 @@
       "savingsCaption": "Anteil der Bürger, die langfristige Ersparnisse in USD, BTC oder Lotus XPI halten. Überzeugte Sparer parken ihr Vermögen oft in BTC, selbst wenn sie es an der Kasse nicht ausgeben wollen.",
       "explainer": "Unter Fiat-Stress flüchten Sparer in BTC als spekulativen Wertspeicher, meiden BTC an der Kasse jedoch wegen der Volatilität und der L1-Gebühren. Erreichen Grassroots-Cluster eine kritische Masse, erobert Lotus XPI den Alltagshandel.",
       "bandLegend": "XPI p10–p90 Band (11 Seeds)",
-      "bandSummary": "Multi-Seed-Band: {rate}% von 11 Seeds kippen · Monat {month} XPI {p10}%–{p90}%"
+      "bandSummary": "Multi-Seed-Band: {rate}% von 11 Seeds kippen · Monat {month} XPI {p10}%–{p90}%",
+      "empiricalBenchmark": "Echter Vergleichswert: Argentinien (2015–2025, INDEC/IWF) verlor {arsLoss} % Kaufkraft in 10 Jahren, während BTC im Alltagshandel bei ~{btcCheckout} % liegt (Fed SHED / River 2024)."
     },
     "forces": {
       "intro": "Jeden Monat wägen die Bürger vier konkurrierende Kräfte gegeneinander ab, bevor sie entscheiden, ob sie auf USD-Schienen bleiben, mit BTC zahlen oder zu Lotus XPI wechseln.",

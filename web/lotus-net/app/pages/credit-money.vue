@@ -23,6 +23,11 @@ import {
   type CreditMoneySnapshot,
   type MayaStatus,
 } from "../sim/creditMoneyAbm";
+import {
+  US_1995_2025_META,
+  US_ACTUAL_CPI_1995_2025,
+  US_ACTUAL_PURCHASING_POWER_1995_2025,
+} from "../data/empiricalBenchmarks";
 
 const { t } = useI18n({ useScope: "global" });
 const lp = useLocalizedHref();
@@ -176,6 +181,7 @@ onBeforeUnmount(() => {
 
 const presets = computed<AbmPreset[]>(() => [
   { id: "current_2026", label: t("creditMoney.presets.current_2026") },
+  { id: "us_1995_2025", label: t("creditMoney.presets.us_1995_2025") },
   { id: "banker_100", label: t("creditMoney.presets.banker_100") },
   { id: "volcker_1980", label: t("creditMoney.presets.volcker_1980") },
   { id: "stimulus_2020", label: t("creditMoney.presets.stimulus_2020") },
@@ -641,6 +647,15 @@ const twoBadChoicesSeries = computed<AbmChartSeries[]>(() => {
       },
     );
   }
+  if (activePreset.value === "us_1995_2025") {
+    base.push({
+      id: "us-actual-pp",
+      label: t("creditMoney.choices.seriesUsActualPp"),
+      color: "#0f766e",
+      dashed: true,
+      values: US_ACTUAL_PURCHASING_POWER_1995_2025.slice(0, hist.length),
+    });
+  }
   return base;
 });
 
@@ -656,7 +671,7 @@ const twoBadChoicesYMax = computed(() => {
 
 const cpiDriftSeries = computed<AbmChartSeries[]>(() => {
   const hist = snapshot.value.history;
-  return [
+  const items: AbmChartSeries[] = [
     {
       id: "real-cost",
       label: t("creditMoney.choices.seriesRealCost"),
@@ -671,6 +686,16 @@ const cpiDriftSeries = computed<AbmChartSeries[]>(() => {
       values: hist.map((tick) => tick.cpiReported),
     },
   ];
+  if (activePreset.value === "us_1995_2025") {
+    items.push({
+      id: "us-actual-cpi",
+      label: t("creditMoney.choices.seriesUsActualCpi"),
+      color: "#0f766e",
+      dashed: true,
+      values: US_ACTUAL_CPI_1995_2025.slice(0, hist.length),
+    });
+  }
+  return items;
 });
 
 const cpiDriftYMin = computed(() => {
@@ -1353,6 +1378,17 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                 </div>
               </div>
 
+              <p v-if="activePreset === 'us_1995_2025'" class="cm-empirical-note">
+                {{
+                  t("creditMoney.pie.usActualBenchmark", {
+                    top10: String(US_1995_2025_META.dfaTop10Pct),
+                    top1: String(US_1995_2025_META.dfaTop1Pct),
+                    top01: String(US_1995_2025_META.dfaTop01Pct),
+                    gini: US_1995_2025_META.dfaGini.toFixed(2),
+                  })
+                }}
+              </p>
+
               <p class="cm-view-note">{{ t("creditMoney.pie.explainer") }}</p>
             </div>
           </template>
@@ -1626,6 +1662,18 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
   border-radius: var(--lotus-radius-md, 0.625rem);
   background-color: var(--lotus-surface-subtle, #f6f3f8);
   border: 1px solid var(--lotus-border-subtle, #eae4ed);
+}
+
+.cm-empirical-note {
+  margin: 0;
+  padding: 0.65rem 0.9rem;
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid #99f6e4;
+  background: #f0fdfa;
+  color: #115e59;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .cm-dual-grids {

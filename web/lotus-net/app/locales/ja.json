@@ -2086,7 +2086,8 @@
       "banker_100": "銀行利益 100% 還流",
       "volcker_1980": "1980年 金利引き締め",
       "stimulus_2020": "2020年 景気刺激・インフレ",
-      "debt_spiral": "負債・インフレの悪循環"
+      "debt_spiral": "負債・インフレの悪循環",
+      "us_1995_2025": "米国 1995–2025（FRED 実データ）"
     },
     "kpis": {
       "underwaterLabel": "債務超過の人々",
@@ -2140,7 +2141,8 @@
       "lotusGiniLabel": "Lotus のジニ係数",
       "explainer": "たとえ銀行が利子利益の100%を経済に再支出しても、日常的な緊急事態に見舞われた世帯は複利の借入を強いられる一方、余剰のある世帯は資本収益を吸収するため、永続的なボルツマン＝パレート型の富の分布の裾（テール）が生じます。",
       "top1Label": "上位1%の保有率",
-      "top01Label": "上位0.1%の保有率"
+      "top01Label": "上位0.1%の保有率",
+      "usActualBenchmark": "米国の実データ基準（FRB DFA 2024）：上位10%が {top10}%、上位1%が {top1}%、上位0.1%が {top01}%、資産ジニ係数 {gini}。"
     },
     "choices": {
       "intro": "負債を基盤とする通貨制度では、政策当局は2つの悪い選択肢の間に閉じ込められます。財政赤字を抑えれば世帯が債務超過に沈み、債務返済を支えるために巨額の赤字を出せば食料品の購買力が崩壊します。",
@@ -2158,7 +2160,9 @@
       "seriesReportedCpi": "公表 CPI",
       "cycleAmpLabel": "信用貨幣の景気振幅",
       "lotusCycleAmpLabel": "Lotus の景気振幅",
-      "cpiGapLabel": "未計上の生活費ギャップ"
+      "cpiGapLabel": "未計上の生活費ギャップ",
+      "seriesUsActualPp": "米国の実際の購買力（FRED CPI-U）",
+      "seriesUsActualCpi": "米国の実際の CPI-U（FRED、1995=100）"
     },
     "horizon": {
       "intro": "健全なお金は時間選好の技術です。家族を育て、技術を学び、土地を守るといった7年以上先を見据えた計画を立てるには、複利の利子や好不況の解雇、購買力の目減りに絶えず蝕まれない流動性の備えが世帯に必要です。",
@@ -2358,7 +2362,8 @@
       "markerHalving1": "2012年半減期 (50 → 25 BTC)",
       "markerHalving2": "2016年半減期 (25 → 12.5 BTC)",
       "markerHalving3": "2020年半減期 (12.5 → 6.25 BTC)",
-      "markerHalvingN": "{year}年半減期 ({from} → {to} BTC)"
+      "markerHalvingN": "{year}年半減期 ({from} → {to} BTC)",
+      "seriesActualVolatility": "BTC 実際の12か月実現ボラティリティ（2009–2026）"
     },
     "commerce": {
       "title": "実質商取引と Lightning のカストディアル化",
@@ -2563,7 +2568,8 @@
       "savingsCaption": "USD、BTC、または Lotus XPI で長期貯蓄を保有する市民の割合。強い信念を持つ貯蓄者は、レジでの支払いに BTC を使いたがらない場合でも資産を BTC に退避させることがよくあります。",
       "explainer": "法定通貨へのストレスが高まると、貯蓄者は投機的な価値保存手段として BTC に逃避する一方、価格変動と L1 手数料のためレジでの BTC 決済は避けます。草の根クラスターが臨界質量に達すると、Lotus XPI が日常決済を獲得します。",
       "bandLegend": "XPI p10–p90 バンド（11シード）",
-      "bandSummary": "マルチシード: 11シード中 {rate}% が転換 · {month}ヶ月目 XPI {p10}%–{p90}%"
+      "bandSummary": "マルチシード: 11シード中 {rate}% が転換 · {month}ヶ月目 XPI {p10}%–{p90}%",
+      "empiricalBenchmark": "実データ基準：アルゼンチン（2015–2025、INDEC/IMF）は10年で法定通貨の購買力を {arsLoss}% 失った一方、BTCの日常決済比率は約 {btcCheckout}% に留まります（Fed SHED / River 2024）。"
     },
     "forces": {
       "intro": "市民は毎月、USD レールに留まるか、BTC で支払うか、Lotus XPI に切り替えるかを決める前に、競合する4つの圧力を天秤にかけます。",

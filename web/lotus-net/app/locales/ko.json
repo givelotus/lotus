@@ -2086,7 +2086,8 @@
       "banker_100": "은행 수익 100% 재지출",
       "volcker_1980": "1980년 고금리 긴축",
       "stimulus_2020": "2020년 경기 부양 / 인플레이션",
-      "debt_spiral": "부채-인플레이션 악순환"
+      "debt_spiral": "부채-인플레이션 악순환",
+      "us_1995_2025": "미국 1995–2025 (FRED 실제 데이터)"
     },
     "kpis": {
       "underwaterLabel": "부채 초과 가구",
@@ -2140,7 +2141,8 @@
       "lotusGiniLabel": "Lotus 지니 계수",
       "explainer": "은행이 이자 수익의 100%를 경제에 다시 지출하더라도, 일상적인 위기를 맞은 가구는 복리 이자를 물며 빌려야 하는 반면 잉여 자산을 가진 가구는 자본 수익을 흡수하면서 지속적인 볼츠만-파레토(Boltzmann-Pareto) 부의 쏠림이 나타납니다.",
       "top1Label": "상위 1% 보유",
-      "top01Label": "상위 0.1% 보유"
+      "top01Label": "상위 0.1% 보유",
+      "usActualBenchmark": "미국 실제 벤치마크(연준 DFA 2024): 상위 10% {top10}%, 상위 1% {top1}%, 상위 0.1% {top01}%, 자산 지니계수 {gini}."
     },
     "choices": {
       "intro": "부채 기반 통화 체제에서 정책 입안자들은 두 가지 나쁜 선택지 사이에 갇힙니다. 재정 적자를 억제하면 가계가 빚더미에 가라앉는 모습을 지켜봐야 하고, 부채 상환을 유지하려고 대규모 적자를 내면 식료품 구매력이 무너지는 모습을 지켜봐야 합니다.",
@@ -2158,7 +2160,9 @@
       "seriesReportedCpi": "공식 발표 CPI",
       "cycleAmpLabel": "신용 화폐 경기 진폭",
       "lotusCycleAmpLabel": "Lotus 경기 진폭",
-      "cpiGapLabel": "미반영 생계비 격차"
+      "cpiGapLabel": "미반영 생계비 격차",
+      "seriesUsActualPp": "미국 실제 구매력 (FRED CPI-U)",
+      "seriesUsActualCpi": "미국 실제 CPI-U (FRED, 1995=100)"
     },
     "horizon": {
       "intro": "건전한 화폐는 시간 선호(time preference) 기술입니다. 가정을 꾸리고, 기술을 연마하며, 땅을 가꾸는 등 7년 이상 앞을 내다보고 계획하려면, 복리 이자나 호황-불황의 실직, 구매력 하락에 끊임없이 갉아먹히지 않는 유동성 완충 자산이 필요합니다.",
@@ -2358,7 +2362,8 @@
       "markerHalving1": "2012 반감기 (50 → 25 BTC)",
       "markerHalving2": "2016 반감기 (25 → 12.5 BTC)",
       "markerHalving3": "2020 반감기 (12.5 → 6.25 BTC)",
-      "markerHalvingN": "{year} 반감기 ({from} → {to} BTC)"
+      "markerHalvingN": "{year} 반감기 ({from} → {to} BTC)",
+      "seriesActualVolatility": "BTC 실제 12개월 실현 변동성 (2009–2026)"
     },
     "commerce": {
       "title": "실물 상거래와 Lightning 수탁형 전환",
@@ -2563,7 +2568,8 @@
       "savingsCaption": "장기 저축을 USD, BTC 또는 Lotus XPI로 보유하는 시민의 비율입니다. 확신이 강한 저축가는 계산대에서 쓰기를 꺼리면서도 자산을 BTC에 보관하는 경우가 많습니다.",
       "explainer": "법정화폐가 흔들릴 때 저축가들은 투기적 가치 저장 수단으로 BTC에 몰리지만, 변동성과 L1 수수료 때문에 계산대에서의 BTC 결제는 피합니다. 반면 풀뿌리 클러스터가 임계 규모에 도달하면 Lotus XPI가 일상 결제를 차지합니다.",
       "bandLegend": "XPI p10–p90 구간 (11 시드)",
-      "bandSummary": "다중 시드: 11개 중 {rate}% 전환 · {month}개월 XPI {p10}%–{p90}%"
+      "bandSummary": "다중 시드: 11개 중 {rate}% 전환 · {month}개월 XPI {p10}%–{p90}%",
+      "empiricalBenchmark": "실제 벤치마크: 아르헨티나(2015–2025, INDEC/IMF)는 10년간 법정화폐 구매력의 {arsLoss}%를 잃었으며, 글로벌 BTC 일상 소매 결제 비중은 약 {btcCheckout}%에 불과합니다(Fed SHED / River 2024)."
     },
     "forces": {
       "intro": "매달 시민들은 USD 결제망에 남을지, BTC로 결제할지, 아니면 Lotus XPI로 갈아탈지 결정하기 전에 네 가지 상충하는 압력을 저울질합니다.",
