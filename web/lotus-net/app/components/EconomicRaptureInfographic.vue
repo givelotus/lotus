@@ -1016,13 +1016,10 @@ const phases = computed(() => [
     min-width: 0;
   }
   .ri-col:first-child {
-    position: sticky;
-    top: 1rem;
-    max-block-size: calc(100vh - 2rem);
-    max-block-size: calc(100dvh - 2rem);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding-inline-end: 0.25rem;
+    /* Let the full story column (intro + tipping-point flywheel + footnote)
+       scroll naturally with the page instead of clipping inside a viewport-tall
+       nested scroll container with hidden macOS scrollbars. */
+    align-self: start;
   }
   .ri .ri-title {
     font-size: clamp(2.6rem, 4.1cqi, 4.6rem);
