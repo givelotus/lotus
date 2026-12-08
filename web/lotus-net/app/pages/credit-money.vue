@@ -1018,20 +1018,22 @@ const xLabels = computed(() => {
   });
 });
 
-// View 3: The Two Bad Choices + Policy Lag & CPI Drift
+// View 3: The Two Bad Choices + Policy Lag & CPI Drift (Okabe-Ito colorblind-safe palette + distinct shapes & dash patterns)
 const twoBadChoicesSeries = computed<AbmChartSeries[]>(() => {
   const hist = snapshot.value.history;
   const base: AbmChartSeries[] = [
     {
       id: "underwater",
       label: t("creditMoney.choices.seriesUnderwater"),
-      color: "#b91c1c",
+      color: "#d55e00",
+      marker: "square",
       values: hist.map((tick) => tick.underwaterPct),
     },
     {
       id: "purchasing-power",
       label: t("creditMoney.choices.seriesPurchasingPower"),
-      color: "#d97706",
+      color: "#0072b2",
+      marker: "circle",
       values: hist.map((tick) => tick.purchasingPower),
     },
   ];
@@ -1040,8 +1042,10 @@ const twoBadChoicesSeries = computed<AbmChartSeries[]>(() => {
       {
         id: "lotus-underwater",
         label: t("creditMoney.choices.seriesLotusUnderwater"),
-        color: "#1f7a56",
+        color: "#009e73",
         dashed: true,
+        dashArray: "4 3",
+        marker: "triangle",
         values: hist.map((tick) => tick.lotus.underwaterPct),
       },
       {
@@ -1049,6 +1053,8 @@ const twoBadChoicesSeries = computed<AbmChartSeries[]>(() => {
         label: t("creditMoney.choices.seriesLotusPurchasingPower"),
         color: "#6b0080",
         dashed: true,
+        dashArray: "9 4",
+        marker: "diamond",
         values: hist.map((tick) => tick.lotus.purchasingPower),
       },
     );
@@ -1061,8 +1067,10 @@ const twoBadChoicesSeries = computed<AbmChartSeries[]>(() => {
         ds.id === "us_1995_2025"
           ? t("creditMoney.choices.seriesUsActualPp")
           : `${ds.countryName} Actual (${ds.sourceLabel})`,
-      color: "#0f766e",
+      color: "#111827",
       dashed: true,
+      dashArray: "2 3.5",
+      marker: "ring",
       values: ds.actualPurchasingPowerMonthly.slice(0, hist.length),
     });
   }
@@ -1085,14 +1093,17 @@ const cpiDriftSeries = computed<AbmChartSeries[]>(() => {
     {
       id: "real-cost",
       label: t("creditMoney.choices.seriesRealCost"),
-      color: "#b91c1c",
+      color: "#d55e00",
+      marker: "square",
       values: hist.map((tick) => tick.realCostIndex),
     },
     {
       id: "reported-cpi",
       label: t("creditMoney.choices.seriesReportedCpi"),
-      color: "#1768a1",
+      color: "#0072b2",
       dashed: true,
+      dashArray: "8 4",
+      marker: "triangle",
       values: hist.map((tick) => tick.cpiReported),
     },
   ];
@@ -1104,8 +1115,10 @@ const cpiDriftSeries = computed<AbmChartSeries[]>(() => {
         ds.id === "us_1995_2025"
           ? t("creditMoney.choices.seriesUsActualCpi")
           : `${ds.countryName} Actual CPI (${ds.sourceLabel}, ${ds.startYear}=100)`,
-      color: "#0f766e",
+      color: "#111827",
       dashed: true,
+      dashArray: "2 3.5",
+      marker: "ring",
       values: ds.actualCpiMonthly.slice(0, hist.length),
     });
   }
