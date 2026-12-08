@@ -1386,7 +1386,8 @@
           "title": "Von Gebühren belastete & de-bankte unabhängige Händler",
           "body": "Kleine Läden und Online-Händler, die 2–3 % Kartengebühren, Sicherheitsrückbehalte und betrügerische Rückbuchungen satt haben, können selbst gehostete Snowstorm-Abwicklung mit Finalität unter einer Sekunde und Gebühren unter einem Cent betreiben."
         }
-      }
+      },
+      "honestLimitsBody": "Die Kaufkraft von XPI schwankt, Test-XPI hat keinen Geldwert, und Lernpools richten sich nach tatsächlicher Forschungs- oder Sponsorenfinanzierung statt nach einem festen Lohnversprechen. Die oben genannten Apps sind unabhängige Ökosystem-Anwendungen – teils Open Source, teils proprietär; Lotus.net verwahrt niemals deine Schlüssel und gibt keine Preisprognosen ab."
     }
   },
   "historyPage": {
@@ -2942,7 +2943,10 @@
       "argSub": "Realer Kaufkraftverlust der Fiat-Währung",
       "citation": "Live-Simulation von app/sim/currencyCompetitionAbm.ts (Kiyotaki-Wright & Taleb-Minderheitsregel) + INDEC / Weltbank Argentinien CPI.",
       "takeaway": "Sobald ein kleiner überzeugter Kreis direkt in XPI verdient und ausgibt, haben Händler einen echten Grund, es zu akzeptieren — und der Kreislauf trägt sich selbst.",
-      "deepLink": "Argentinien 2015–2025 & Kipppunkt-Szenarien im Währungslabor testen →"
+      "deepLink": "Argentinien 2015–2025 & Kipppunkt-Szenarien im Währungslabor testen →",
+      "chenowethTitle": "Historischer Beleg — die 3,5-%-Regel:",
+      "chenowethBody": "Die Harvard-Politikwissenschaftlerin Erica Chenoweth zeigte, dass gewaltfreie Bewegungen ab 3,5 % aktiver Beteiligung historisch tiefgreifenden Wandel erzwangen – von den Philippinen (1986) und der Tschechoslowakei (1989) bis Georgien (2003).",
+      "chenowethLink": "Harvard Kennedy School →"
     },
     "s6": {
       "eyebrow": "6 · Wo wir anfangen",

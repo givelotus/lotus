@@ -1386,7 +1386,8 @@
           "title": "Comercios independientes asfixiados por comisiones o desbancarizados",
           "body": "Las pequeñas tiendas y vendedores en línea cansados de comisiones de tarjeta del 2–3 %, reservas retenidas y contracargos fraudulentos pueden operar liquidación Snowstorm autoalojada con finalidad en menos de un segundo y comisiones menores a un centavo."
         }
-      }
+      },
+      "honestLimitsBody": "El poder adquisitivo de XPI varía, el XPI de prueba no tiene valor en efectivo y los fondos de aprendizaje fluctúan según el financiamiento real de investigación o patrocinadores en lugar de prometer un salario fijo. Las aplicaciones listadas son independientes dentro del ecosistema —algunas de código abierto y otras propietarias—; Lotus.net nunca custodia tus claves ni hace pronósticos de precio."
     }
   },
   "historyPage": {
@@ -2942,7 +2943,10 @@
       "argSub": "Poder adquisitivo fiat perdido en el mundo real",
       "citation": "Simulación en vivo de app/sim/currencyCompetitionAbm.ts (Kiyotaki-Wright y regla de minoría de Taleb) + IPC de INDEC / Banco Mundial para Argentina.",
       "takeaway": "En cuanto un pequeño círculo comprometido gana y gasta directamente en XPI, los comercios tienen un motivo real para aceptarlo y el circuito se sostiene solo.",
-      "deepLink": "Ejecuta Argentina 2015–2025 y escenarios de punto de inflexión en el Lab. Monetario →"
+      "deepLink": "Ejecuta Argentina 2015–2025 y escenarios de punto de inflexión en el Lab. Monetario →",
+      "chenowethTitle": "Precedente histórico — la regla del 3,5 %:",
+      "chenowethBody": "La politóloga de Harvard Erica Chenoweth demostró que los movimientos pacíficos que movilizan al menos al 3,5 % de la población han logrado cambios sistémicos profundos, desde Filipinas (1986) y Checoslovaquia (1989) hasta Georgia (2003).",
+      "chenowethLink": "Harvard Kennedy School →"
     },
     "s6": {
       "eyebrow": "6 · Por dónde empezamos",

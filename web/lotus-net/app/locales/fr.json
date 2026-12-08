@@ -1386,7 +1386,8 @@
           "title": "Commerçants indépendants étranglés par les frais ou débancarisés",
           "body": "Les petites boutiques et vendeurs en ligne lassés des frais de carte de 2 à 3 %, des réserves bloquées et des rétrofacturations frauduleuses peuvent opérer un règlement Snowstorm auto-hébergé avec finalité sous la seconde et frais inférieurs au centime."
         }
-      }
+      },
+      "honestLimitsBody": "Le pouvoir d’achat de XPI varie, le XPI de test n’a aucune valeur monétaire et les cagnottes d’apprentissage dépendent du financement réel de la recherche ou des sponsors plutôt que d’un salaire fixe. Les applications ci-dessus sont des applications indépendantes de l’écosystème — certaines open source, d’autres propriétaires ; Lotus.net ne détient jamais vos clés et ne fait aucune prévision de prix."
     }
   },
   "historyPage": {
@@ -2942,7 +2943,10 @@
       "argSub": "Pouvoir d’achat fiat réel perdu",
       "citation": "Simulation en direct de app/sim/currencyCompetitionAbm.ts (Kiyotaki-Wright & règle de la minorité de Taleb) + IPC Argentine INDEC / Banque mondiale.",
       "takeaway": "Dès qu’un petit cercle engagé gagne et dépense directement en XPI, les commerçants ont une vraie raison de l’accepter — et la boucle s’auto-entretient.",
-      "deepLink": "Lancer Argentine 2015–2025 & les scénarios de bascule dans le Labo Monnaie →"
+      "deepLink": "Lancer Argentine 2015–2025 & les scénarios de bascule dans le Labo Monnaie →",
+      "chenowethTitle": "Précédent historique — la règle des 3,5 % :",
+      "chenowethBody": "La politologue de Harvard Erica Chenoweth a montré que les mouvements non violents mobilisant au moins 3,5 % de la population ont historiquement provoqué des changements systémiques majeurs, des Philippines (1986) et de la Tchécoslovaquie (1989) à la Géorgie (2003).",
+      "chenowethLink": "Harvard Kennedy School →"
     },
     "s6": {
       "eyebrow": "6 · Par où commencer",

@@ -29,9 +29,9 @@ useHead({
     <div class="hero-actions">
       <LotusButton :href="vaseUrl" external variant="primary">{{ t('whyLotus.cta.tryVase') }}</LotusButton>
       <LotusButton href="#why-not-bitcoin" variant="secondary">{{ t('whyLotus.cta.whyNotBitcoin') }}</LotusButton>
-      <a class="text-link" href="#chain-matrix">{{ t('whyLotus.cta.compareChains') }}</a>
-      <NuxtLink class="text-link" :to="lp('/vision/')">{{ t('whyLotus.cta.vision') }}</NuxtLink>
-      <NuxtLink class="text-link" :to="lp('/history/')">{{ t('whyLotus.cta.history') }}</NuxtLink>
+      <LotusButton href="#chain-matrix" variant="secondary">{{ t('whyLotus.cta.compareChains') }}</LotusButton>
+      <LotusButton :to="lp('/vision/')" variant="secondary">{{ t('whyLotus.cta.vision') }}</LotusButton>
+      <LotusButton :to="lp('/history/')" variant="secondary">{{ t('whyLotus.cta.history') }}</LotusButton>
     </div>
 
     <section aria-labelledby="four-promises" class="promises">
