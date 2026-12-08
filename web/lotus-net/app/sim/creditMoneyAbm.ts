@@ -508,6 +508,7 @@ interface MonetaryRuleStep {
   spendBackLaborShare: number;
   govTransferPerHousehold: number;
   totalNewMoney: number;
+  newMoneyCapitalShare?: number;
 }
 
 interface EconomyStepResult {
@@ -593,7 +594,11 @@ function stepClosedLoopEconomy(
     const govTransfer =
       govLaborPool * (laborWeights[i] / totalLaborWeight) +
       govCapitalPool * (capitalWeights[i] / totalCapitalWeight);
-    const newMoneyShare = monetary.totalNewMoney * (laborWeights[i] / totalLaborWeight);
+    const newMoneyCapFrac = monetary.newMoneyCapitalShare ?? 0;
+    const newMoneyShare =
+      monetary.totalNewMoney *
+      ((1 - newMoneyCapFrac) * (laborWeights[i] / totalLaborWeight) +
+        newMoneyCapFrac * (capitalWeights[i] / totalCapitalWeight));
 
     // Under negative policy rates (NIRP), cash savers pay a carrying drag
     if (monetary.monthlyDepositFeeRate > 0 && a.cash > 0) {
@@ -1072,25 +1077,33 @@ export function runCreditMoneySim(
 
     // 4. Credit-Money closed-loop household/firm step
     const laggedGap = fiatGapHistory[Math.max(0, fiatGapHistory.length - 1 - lag)];
+    // Fisher real-rate adjustment for high-inflation regimes (>5%/yr):
+    // In stagflation / hyperinflation (e.g. U.S. 1971-85, Turkey 2015-25), high nominal policy rates
+    // largely compensate for currency debasement rather than delivering 15-50% real creditor rent,
+    // and existing fixed-rate mortgages do not reprice overnight to peak short-term rates.
+    const annualizedFiatInflation = fiatMonthlyInflation * 12;
+    const excessInflation = Math.max(0, annualizedFiatInflation - 0.05);
+    const rentPolicyRate = Math.max(0, baseAnnualRate - excessInflation);
+    const blendedLoanPolicyRate =
+      baseAnnualRate > 0.08
+        ? 0.08 + (baseAnnualRate - 0.08) * 0.35
+        : baseAnnualRate;
     const effectiveAnnualRate =
       baseAnnualRate > 0
         ? clamp(
-            baseAnnualRate * LOAN_SPREAD_MULTIPLIER +
+            blendedLoanPolicyRate * LOAN_SPREAD_MULTIPLIER +
               Math.max(0, -laggedGap) * 0.03 +
-              Math.max(0, fiatMonthlyInflation) * 12 * 0.2,
+              Math.min(0.06, Math.max(0, fiatMonthlyInflation) * 12) * 0.2,
             0,
-            0.28,
+            0.22,
           )
         : 0;
-    // In an active credit-money system, high rates channel income via creditor interest rent,
-    // while artificially low rates (ZIRP/QE) channel income via leveraged asset-price inflation.
-    // Strictly 0 in the 0/0/0/100 fair-control baseline (isCreditMoneyActive === false).
     const zirpAssetRent = isCreditMoneyActive
       ? Math.max(0, 0.055 - Math.max(0, baseAnnualRate)) * 1.18
       : 0;
     const fiatRentShare = clamp(
       BASE_CAPITAL_RENT_SHARE +
-        Math.max(0, baseAnnualRate) * RATE_RENT_SENSITIVITY +
+        rentPolicyRate * RATE_RENT_SENSITIVITY +
         zirpAssetRent +
         Math.max(0, deficitFrac) * DEFICIT_RENT_SENSITIVITY,
       BASE_CAPITAL_RENT_SHARE,
@@ -1105,7 +1118,19 @@ export function runCreditMoneySim(
       spendBackLaborShare: BANKER_SPEND_BACK_LABOR_SHARE,
       govTransferPerHousehold:
         Math.max(0, deficitFrac) * BASE_MONTHLY_INCOME * (realCostIndex / 100) * GOV_TRANSFER_COEFF,
-      totalNewMoney: totalFiatCash * Math.max(0, lotusMonthlySupplyGrowth),
+      // When driven by observed M2/M3 broad-money expansion, commercial-bank credit creates
+      // nominal liquidity (net of fiscal transfers already injected above) via collateralized
+      // lending (100% Cantillon capital channel), preventing artificial liquidity starvation
+      // during 2x-11x inflation (U.S. 1971-85, Turkey 2015-25) without double-counting deficits.
+      totalNewMoney:
+        totalFiatCash *
+        Math.max(
+          0,
+          useEmpiricalBroadMoney
+            ? Math.max(lotusMonthlySupplyGrowth, fiatMonthlyMoneyGrowth * 0.45)
+            : lotusMonthlySupplyGrowth,
+        ),
+      newMoneyCapitalShare: useEmpiricalBroadMoney ? 1.0 : 0,
     });
 
     mayaMonthlyInterest = fiatStep.mayaMonthlyInterest;

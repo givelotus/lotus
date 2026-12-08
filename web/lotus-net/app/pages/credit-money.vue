@@ -414,8 +414,8 @@ const kpis = computed<AbmKpi[]>(() => {
             ];
           if (actPp !== undefined) {
             const label = pastHistorical
-              ? `${ds.sourceLabel} (${ds.endYear})`
-              : ds.sourceLabel;
+              ? `Actual (${ds.endYear})`
+              : "Actual";
             parts.push(`${label}: ${actPp.toFixed(0)}%`);
           }
         }

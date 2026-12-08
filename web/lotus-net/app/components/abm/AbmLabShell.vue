@@ -691,7 +691,9 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
   overflow-wrap: anywhere;
   text-align: left;
   height: auto;
-  line-height: 1.3;
+  line-height: 1.35;
+  border-radius: 0.65rem !important;
+  padding: 0.25rem 0.65rem !important;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
 }
