@@ -52,31 +52,6 @@ header {
   width: 7rem;
   height: auto;
 }
-nav {
-  margin-left: auto;
-  display: flex;
-  flex-wrap: wrap;
-  max-width: 100%;
-  align-items: center;
-  gap: clamp(1rem, 2.5vw, 2.4rem);
-}
-.menu-toggle {
-  display: none;
-}
-nav a {
-  color: var(--ink);
-  text-decoration: none;
-  font-weight: 550;
-}
-nav a:hover,
-nav a[aria-current] {
-  text-decoration: underline;
-}
-nav a:last-child {
-  border: 1px solid var(--purple);
-  padding: 0.45rem 1rem;
-  border-radius: 2rem;
-}
 h1,
 h2,
 h3 {
