@@ -24,6 +24,7 @@ test('hosted inspection selects the qualified signing domain and native hash ord
   const proposed = review.profiles[id]
   const checkpoint = 'a1'.repeat(32)
   const profile = { ...proposed, status: 'implemented-testnet', owner_approved: true, release_eligible: true,
+    extension_signing_enabled: true,
     source_commit: '11'.repeat(20), source_tree: '22'.repeat(20), daemon_sha256: '33'.repeat(32),
     block_1_rpc_hex: checkpoint }
   const registry = { schema: 'lotus-v2/network-profiles/1', active_profiles: { testnet: id }, profiles: { [id]: profile } }

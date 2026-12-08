@@ -45,7 +45,7 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   const profiles = {
     schema: 'lotus-v2/network-profiles/1', active_profiles: { testnet: id }, profiles: {
       [id]: { status: 'implemented-testnet', owner_approved: true, release_eligible: true,
-        rpc_network: 'test', native_address_hrp: 'txpi', extension_signing_enabled: false,
+        rpc_network: 'test', native_address_hrp: 'txpi', extension_signing_enabled: true,
         native_transaction_version: 7, rpc_genesis_byte_order: 'native', genesis_rpc_hex: genesis,
         genesis_chronik_hex: genesis, signing_chain_id_hex: chainId, chronik_index_profile_id: indexId,
         block_1_rpc_hex: checkpoint, daemon_sha256: 'a9'.repeat(32), source_commit: 'b8'.repeat(20),

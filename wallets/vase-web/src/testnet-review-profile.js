@@ -25,7 +25,7 @@ export function qualifiedHostedVaseProfile(registry, id, checkpoint) {
       || profile?.status !== 'implemented-testnet'
       || profile.owner_approved !== true || profile.release_eligible !== true
       || profile.rpc_network !== 'test' || profile.native_address_hrp !== 'txpi'
-      || profile.native_transaction_version !== 7 || profile.extension_signing_enabled !== false
+      || profile.native_transaction_version !== 7 || profile.extension_signing_enabled !== true
       || profile.rpc_genesis_byte_order !== 'native' || profile.genesis_rpc_hex !== profile.genesis_chronik_hex
       || ![profile.genesis_rpc_hex, profile.signing_chain_id_hex, profile.chronik_index_profile_id,
         profile.block_1_rpc_hex, profile.daemon_sha256]

@@ -62,7 +62,7 @@ func qualifiedWalletLinkProfile(data []byte, digest, checkpoint string) (*wallet
 	id := registry.Active["testnet"]
 	entry, found := registry.Profiles[id]
 	if !found || id == "" || entry.Status != "implemented-testnet" || !entry.OwnerApproved || !entry.ReleaseEnabled ||
-		entry.ExtSigning == nil || *entry.ExtSigning || entry.Network != "test" || entry.AddressHRP != "txpi" ||
+		entry.ExtSigning == nil || !*entry.ExtSigning || entry.Network != "test" || entry.AddressHRP != "txpi" ||
 		entry.Version != 7 || entry.HashOrder != "native" || entry.Genesis != entry.ChronikGenesis ||
 		entry.Checkpoint != checkpoint || !walletLinkRevision.MatchString(entry.Commit) || !walletLinkRevision.MatchString(entry.Tree) {
 		return nil, failure
