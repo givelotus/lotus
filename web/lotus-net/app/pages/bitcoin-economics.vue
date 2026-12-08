@@ -161,12 +161,18 @@ function setDeflationMode(mode: BitcoinDeflationMode) {
 
 onBeforeUnmount(stopPlayback);
 
-const monthLabel = computed(() =>
-  t("bitcoinEconomics.toolbar.monthLabel", {
+const monthLabel = computed(() => {
+  const base = t("bitcoinEconomics.toolbar.monthLabel", {
     month: String(latest.value.month),
     year: (latest.value.month / 12).toFixed(1),
-  }),
-);
+  });
+  if (activePreset.value === "halving_cycle") {
+    const calYear = 2009 + Math.floor(latest.value.month / 12);
+    const calMonth = String((latest.value.month % 12) + 1).padStart(2, "0");
+    return `${calYear}-${calMonth} · ${base}`;
+  }
+  return base;
+});
 
 const presets = computed<AbmPreset[]>(() => [
   { id: "coffee_trap", label: t("bitcoinEconomics.presets.coffeeTrap") },
@@ -445,7 +451,14 @@ const formattedLedgerProfit = computed(() => {
 });
 
 const xLabels = computed(() =>
-  snapshot.value.history.map((tick) => `M${tick.month}`),
+  snapshot.value.history.map((tick) => {
+    if (activePreset.value === "halving_cycle") {
+      const y = 2009 + Math.floor(tick.month / 12);
+      const m = (tick.month % 12) + 1;
+      return m === 1 ? String(y) : `${y}-${String(m).padStart(2, "0")}`;
+    }
+    return `M${tick.month}`;
+  }),
 );
 
 const halvingMarkers = computed<AbmChartMarker[]>(() => {
