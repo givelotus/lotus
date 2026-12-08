@@ -2665,7 +2665,15 @@
       "priceLabel": "Chỉ số giá trị XPI nội sinh",
       "priceHint": "100 tại Tháng 0; thả nổi tự do theo cầu thực so với nguồn cung đồng thuận Lotus.",
       "issuanceLabel": "Phát hành ròng XPI (Khởi tạo + Đuôi trượt − Đốt phí)",
-      "issuanceHint": "Bắt đầu ở độ tuổi chuỗi 12 tháng; bootstrap 42T (chu kỳ bán rã ~11,1 năm) + đuôi tham chiếu động 2 năm − đốt 50% phí; phát hành BTC: {btc}%/năm."
+      "issuanceHint": "Bắt đầu ở độ tuổi chuỗi 12 tháng; bootstrap 42T (chu kỳ bán rã ~11,1 năm) + đuôi tham chiếu động 2 năm − đốt 50% phí; phát hành BTC: {btc}%/năm.",
+      "btcBilateralLabel": "Giao dịch song phương X → Y bằng BTC",
+      "btcBilateralHint": "Tỷ lệ giao dịch trực tiếp thanh toán bằng BTC (Kiyotaki-Wright); Lotus đang tắt.",
+      "btcCheckoutSavingsLabel": "Thanh toán vs. Tiết kiệm BTC",
+      "btcCheckoutSavingsHint": "Tỷ lệ thanh toán hàng ngày so với tỷ lệ tích trữ giá trị.",
+      "btcPriceLabel": "Chỉ số giá trị thực BTC",
+      "btcPriceHint": "100 ở tháng 0; theo dõi sức mua thực của BTC qua các kỳ halving và biến động.",
+      "btcIssuanceLabel": "Phát hành BTC hàng năm",
+      "btcIssuanceHint": "Trợ cấp khối cố định giảm một nửa mỗi 4 năm; XPI đang tắt trong lượt chạy này."
     }
   },
   "abmSwitcher": {

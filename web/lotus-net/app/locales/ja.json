@@ -2665,7 +2665,15 @@
       "priceLabel": "内生XPI価値指数",
       "priceHint": "0ヶ月目=100。実需と Lotus コンセンサス供給により自由に変動します。",
       "issuanceLabel": "XPI 純発行率（ブートストラップ + 移動テール − バーン）",
-      "issuanceHint": "チェーン稼働12か月時点から開始；42T ブートストラップ（半減期 約11.1年）＋ 2年移動参照テール − 手数料50%バーン；BTC 発行率：{btc}%/年。"
+      "issuanceHint": "チェーン稼働12か月時点から開始；42T ブートストラップ（半減期 約11.1年）＋ 2年移動参照テール − 手数料50%バーン；BTC 発行率：{btc}%/年。",
+      "btcBilateralLabel": "二者間 X → Y の BTC 取引",
+      "btcBilateralHint": "直接の二者間取引のうち BTC で決済された割合（Kiyotaki-Wright）。Lotus は無効です。",
+      "btcCheckoutSavingsLabel": "BTC 決済 vs. 貯蓄シェア",
+      "btcCheckoutSavingsHint": "日常決済の割合と価値保存（退蔵）の割合の比較。",
+      "btcPriceLabel": "BTC 実質価値指数",
+      "btcPriceHint": "0か月目を 100 とし、半減期と価格変動を通じた BTC の実質購買力を追跡します。",
+      "btcIssuanceLabel": "BTC 年率発行量",
+      "btcIssuanceHint": "4年ごとに半減する上限付きブロック報酬。この実行では XPI は無効です。"
     }
   },
   "abmSwitcher": {

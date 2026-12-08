@@ -2665,7 +2665,15 @@
       "priceLabel": "Indeks Nilai XPI Endogen",
       "priceHint": "100 di Bulan 0; mengambang bebas dari permintaan terhadap suplai konsensus Lotus.",
       "issuanceLabel": "Penerbitan Bersih XPI (Bootstrap + Ekor Bergerak − Bakar)",
-      "issuanceHint": "Mulai pada usia rantai 12 bulan; bootstrap 42T (waktu paruh ~11,1 thn) + ekor referensi bergerak 2 thn − 50% pembakaran biaya; penerbitan BTC: {btc}%/thn."
+      "issuanceHint": "Mulai pada usia rantai 12 bulan; bootstrap 42T (waktu paruh ~11,1 thn) + ekor referensi bergerak 2 thn − 50% pembakaran biaya; penerbitan BTC: {btc}%/thn.",
+      "btcBilateralLabel": "Perdagangan Bilateral X → Y BTC",
+      "btcBilateralHint": "Porsi perdagangan bilateral langsung yang diselesaikan dalam BTC (Kiyotaki-Wright); Lotus dimatikan.",
+      "btcCheckoutSavingsLabel": "Belanja vs. Tabungan BTC",
+      "btcCheckoutSavingsHint": "Porsi pembayaran harian dibandingkan porsi penyimpanan nilai.",
+      "btcPriceLabel": "Indeks Nilai Riil BTC",
+      "btcPriceHint": "100 pada Bulan 0; melacak daya beli riil BTC melalui halving dan volatilitas.",
+      "btcIssuanceLabel": "Penerbitan Tahunan BTC",
+      "btcIssuanceHint": "Subsidi blok batas tetap yang berkurang setengah setiap 4 tahun; XPI dimatikan pada simulasi ini."
     }
   },
   "abmSwitcher": {

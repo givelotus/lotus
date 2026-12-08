@@ -2665,7 +2665,15 @@
       "priceLabel": "Endogenous na XPI Value Index",
       "priceHint": "100 sa Buwan 0; malayang gumagalaw batay sa demand laban sa consensus supply ng Lotus.",
       "issuanceLabel": "Net XPI Issuance (Bootstrap + Moving Tail − Burn)",
-      "issuanceHint": "Nagsisimula sa 12-buwang edad ng chain; 42T bootstrap (~11.1 taong half-life) + 2-taong moving-reference tail − 50% fee burn; BTC issuance: {btc}%/taon."
+      "issuanceHint": "Nagsisimula sa 12-buwang edad ng chain; 42T bootstrap (~11.1 taong half-life) + 2-taong moving-reference tail − 50% fee burn; BTC issuance: {btc}%/taon.",
+      "btcBilateralLabel": "Pairwise X → Y na Kalakalan sa BTC",
+      "btcBilateralHint": "Bahagi ng direktang bilateral na kalakalan na binayaran sa BTC (Kiyotaki-Wright); naka-off ang Lotus.",
+      "btcCheckoutSavingsLabel": "BTC Checkout vs. Ipon",
+      "btcCheckoutSavingsHint": "Bahagi ng pang-araw-araw na pagbabayad kumpara sa pag-iimpok.",
+      "btcPriceLabel": "BTC Real Value Index",
+      "btcPriceHint": "100 sa Buwan 0; sinusubaybayan ang tunay na purchasing power ng BTC sa halvings at volatility.",
+      "btcIssuanceLabel": "Taunang Issuance ng BTC",
+      "btcIssuanceHint": "Fixed-cap block subsidy na nahahati tuwing 4 na taon; naka-off ang XPI sa run na ito."
     }
   },
   "abmSwitcher": {

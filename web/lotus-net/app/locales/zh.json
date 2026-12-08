@@ -2665,7 +2665,15 @@
       "priceLabel": "内生 XPI 价值指数",
       "priceHint": "第 0 月为 100；根据真实需求与 Lotus 共识供给自由浮动。",
       "issuanceLabel": "XPI 净发行率（启动储备 + 移动尾部 − 销毁）",
-      "issuanceHint": "从 12 个月链龄起步；42T 启动储备（约 11.1 年半衰期）+ 2 年移动参考尾发行 − 50% 手续费销毁；BTC 发行率：{btc}%/年。"
+      "issuanceHint": "从 12 个月链龄起步；42T 启动储备（约 11.1 年半衰期）+ 2 年移动参考尾发行 − 50% 手续费销毁；BTC 发行率：{btc}%/年。",
+      "btcBilateralLabel": "双边 X → Y 的 BTC 交易",
+      "btcBilateralHint": "直接双边交易中以 BTC 结算的比例（Kiyotaki-Wright）；本轮已关闭 Lotus。",
+      "btcCheckoutSavingsLabel": "BTC 支付与储蓄占比",
+      "btcCheckoutSavingsHint": "日常结账占比与价值储藏囤积占比对比。",
+      "btcPriceLabel": "BTC 实际价值指数",
+      "btcPriceHint": "第 0 月为 100；追踪 BTC 历经减半与波动后的实际购买力。",
+      "btcIssuanceLabel": "BTC 年化发行率",
+      "btcIssuanceHint": "固定上限区块补贴每 4 年减半；本轮已关闭 XPI。"
     }
   },
   "abmSwitcher": {
