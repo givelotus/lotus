@@ -564,7 +564,7 @@ watch(currentSlide, () => {
     </section>
 
     <!-- Bottom Slide Navigation -->
-    <footer class="tour-footer-nav">
+    <nav class="tour-footer-nav" :aria-label="t('tourPage.chrome.progressAria')">
       <button
         type="button"
         class="tour-nav-btn tour-nav-btn--back"
@@ -591,7 +591,7 @@ watch(currentSlide, () => {
       >
         {{ canJoin ? t("navigation.citizens") : t("navigation.gameplan") }} →
       </NuxtLink>
-    </footer>
+    </nav>
   </main>
 </template>
 
