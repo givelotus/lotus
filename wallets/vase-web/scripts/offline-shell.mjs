@@ -30,7 +30,7 @@ async function findLegacyShell(previous) {
 }
 
 self.addEventListener('message', (event) => {
-  if (event.source?.type !== 'window' || event.source.url.split('#', 1)[0] !== shell[0]) return;
+  if (event.source?.type !== 'window' || !walletPaths.includes(event.source.url.split('#', 1)[0])) return;
   if (event.data === 'VASE_STATUS_RELEASE') event.ports[0]?.postMessage(release);
   if (event.data === 'VASE_APPLY_STATUS_UPDATE') event.waitUntil(self.skipWaiting());
 });

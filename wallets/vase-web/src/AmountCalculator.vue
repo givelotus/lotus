@@ -3,9 +3,9 @@ import { computed, ref, watch } from 'vue';
 import {
   createRpnState,
   formatCalcAtoms,
+  formatRpnTape,
   rpnApplyOp,
   rpnBackspace,
-  rpnClear,
   rpnDigit,
   rpnEnter,
   rpnSwap,
@@ -25,10 +25,14 @@ watch(amount, (val) => {
   if (internalSync) return;
   const trimmed = String(val ?? '').trim();
   if (trimmed !== rpn.value.entry) {
+    const nextTape = rpn.value.replaceOnDigit
+      ? rpn.value.stack.map(formatCalcAtoms)
+      : rpn.value.tape;
     rpn.value = {
       ...rpn.value,
       entry: trimmed,
       replaceOnDigit: false,
+      tape: nextTape,
       error: '',
     };
   }
@@ -61,37 +65,28 @@ function onSwap() {
   commit(rpnSwap(rpn.value));
 }
 
-function onClear() {
-  if (props.disabled) return;
-  commit(rpnClear());
-}
-
 function onOp(op) {
   if (props.disabled) return;
   commit(rpnApplyOp(rpn.value, op));
 }
 
-const stackPreview = computed(() =>
-  rpn.value.stack.slice(-3).map((atoms, idx, arr) => ({
-    label: arr.length - idx === 1 ? 'Y' : arr.length - idx === 2 ? 'Z' : 'T',
-    value: formatCalcAtoms(atoms),
-  })),
-);
+const tapeText = computed(() => formatRpnTape(rpn.value));
 </script>
 
 <template>
   <section class="rpn-keypad" aria-label="RPN amount calculator">
-    <div v-if="stackPreview.length" class="rpn-stack" aria-label="Calculator stack" aria-live="polite">
-      <div v-for="item in stackPreview" :key="item.label" class="rpn-stack-row">
-        <span class="rpn-stack-reg">{{ item.label }}</span>
-        <span class="rpn-stack-val">{{ item.value }}</span>
-      </div>
+    <div
+      class="rpn-tape"
+      :class="{ 'rpn-tape--error': Boolean(rpn.error), 'rpn-tape--empty': !rpn.error && !tapeText }"
+      :role="rpn.error ? 'alert' : 'status'"
+      aria-label="Calculator expression"
+      aria-live="polite"
+    >
+      <span class="rpn-tape-text">{{ rpn.error || tapeText || '\u00A0' }}</span>
     </div>
-    <p v-if="rpn.error" role="alert" class="rpn-error">{{ rpn.error }}</p>
     <div class="rpn-util-row">
       <button type="button" class="rpn-util-btn rpn-enter-btn" :disabled="disabled" @click="onEnter">Enter ↵</button>
       <button type="button" class="rpn-util-btn" :disabled="disabled || !rpn.stack.length" aria-label="Swap X and Y" @click="onSwap">Swap ⇅</button>
-      <button type="button" class="rpn-util-btn" :disabled="disabled" aria-label="Clear amount and stack" @click="onClear">AC</button>
       <button type="button" class="rpn-util-btn rpn-max-btn" :disabled="disabled || !canMax" @click="emit('max')">Max</button>
     </div>
     <div class="rpn-grid">
@@ -124,41 +119,46 @@ const stackPreview = computed(() =>
   gap: .45rem;
   margin-top: .25rem;
 }
-.rpn-stack {
-  display: grid;
-  gap: .15rem;
-  padding: .45rem .75rem;
+.rpn-tape {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 .75rem;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border-subtle);
-  font-variant-numeric: tabular-nums;
-}
-.rpn-stack-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  font-size: .82rem;
-  color: var(--text-secondary);
-}
-.rpn-stack-reg {
-  font-size: .72rem;
-  font-weight: 700;
-  letter-spacing: .06em;
-  opacity: .7;
-}
-.rpn-stack-val {
+  font-size: .84rem;
   font-weight: 600;
-  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  scrollbar-width: none;
 }
-.rpn-error {
-  margin: 0;
-  font-size: .82rem;
+.rpn-tape::-webkit-scrollbar {
+  display: none;
+}
+.rpn-tape--error {
+  justify-content: center;
   color: #fca5a5;
-  text-align: center;
+  border-color: rgba(252, 165, 165, 0.3);
+  background: rgba(252, 165, 165, 0.06);
+}
+.rpn-tape--empty {
+  background: rgba(255, 255, 255, 0.015);
+}
+.rpn-tape-text {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.rpn-tape--error .rpn-tape-text {
+  margin-left: 0;
 }
 .rpn-util-row {
   display: grid;
-  grid-template-columns: 1.35fr 1fr .85fr .85fr;
+  grid-template-columns: 1.35fr 1fr .85fr;
   gap: .4rem;
 }
 .rpn-util-btn {

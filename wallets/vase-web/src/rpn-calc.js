@@ -3,6 +3,58 @@ const MAX_DIGITS = 14;
 const MAX_DECIMALS = 6;
 const MAX_STACK = 8;
 
+const ARITHMETIC_OPS = new Set(['+', '−', '×', '÷']);
+
+function normalizeOp(op) {
+  if (op === '+') return '+';
+  if (op === '-' || op === '−') return '−';
+  if (op === '*' || op === '×') return '×';
+  if (op === '/' || op === '÷') return '÷';
+  return null;
+}
+
+function isOpOrSwap(token) {
+  return ARITHMETIC_OPS.has(token) || token === '⇅';
+}
+
+function getTape(state) {
+  return Array.isArray(state?.tape) ? state.tape : [];
+}
+
+function evaluateRpnTape(tape) {
+  const stack = [];
+  for (const token of tape) {
+    if (ARITHMETIC_OPS.has(token)) {
+      if (stack.length < 2) return null;
+      const x = stack.pop();
+      const y = stack.pop();
+      let result;
+      if (token === '+') {
+        result = y + x;
+      } else if (token === '−') {
+        result = y - x;
+        if (result < 0n) return null;
+      } else if (token === '×') {
+        result = (y * x) / SCALE;
+      } else {
+        if (x === 0n) return null;
+        result = (y * SCALE) / x;
+      }
+      stack.push(result);
+    } else if (token === '⇅') {
+      if (stack.length < 2) return null;
+      const x = stack.pop();
+      const y = stack.pop();
+      stack.push(x, y);
+    } else {
+      const atoms = parseCalcAtoms(token);
+      if (atoms === null) return null;
+      stack.push(atoms);
+    }
+  }
+  return stack;
+}
+
 export function parseCalcAtoms(text) {
   const clean = String(text ?? '').trim();
   if (!clean || clean === '.') return 0n;
@@ -18,50 +70,150 @@ export function formatCalcAtoms(atoms) {
   return frac ? `${whole}.${frac}` : whole.toString();
 }
 
+export function formatRpnTape(state) {
+  const tape = getTape(state);
+  if (tape.length === 0) return '';
+  if (state.replaceOnDigit) {
+    const last = tape[tape.length - 1];
+    const evalStack = evaluateRpnTape(tape);
+    if (
+      ARITHMETIC_OPS.has(last)
+      && state.entry
+      && evalStack !== null
+      && evalStack.length > (state.stack?.length ?? 0)
+    ) {
+      return `${tape.join(' ')} = ${state.entry}`;
+    }
+    return tape.join(' ');
+  }
+  return state.entry ? `${tape.join(' ')} ${state.entry}` : tape.join(' ');
+}
+
 export function createRpnState(initial = '') {
   return {
     stack: [],
     entry: initial && parseCalcAtoms(initial) !== null ? String(initial).trim() : '',
     replaceOnDigit: false,
+    tape: [],
     error: '',
   };
 }
 
 export function rpnDigit(state, key) {
   let entry = state.replaceOnDigit ? '' : state.entry;
+  let tape = getTape(state);
+  if (state.replaceOnDigit) {
+    const evalStack = evaluateRpnTape(tape);
+    if (evalStack === null || evalStack.length !== state.stack.length) {
+      tape = state.stack.map(formatCalcAtoms);
+    }
+  }
   if (key === '.') {
-    if (entry.includes('.')) return { ...state, error: '' };
+    if (entry.includes('.')) return { ...state, tape, error: '' };
     entry = entry ? `${entry}.` : '0.';
-    return { ...state, entry, replaceOnDigit: false, error: '' };
+    return { ...state, entry, replaceOnDigit: false, tape, error: '' };
   }
   if (!/^[0-9]$/.test(key)) return state;
   if (entry.includes('.')) {
     const [, frac] = entry.split('.');
-    if (frac.length >= MAX_DECIMALS) return { ...state, error: '' };
+    if (frac.length >= MAX_DECIMALS) return { ...state, tape, error: '' };
   } else {
     if (entry === '0') entry = '';
-    if (entry.length >= MAX_DIGITS) return { ...state, error: '' };
+    if (entry.length >= MAX_DIGITS) return { ...state, tape, error: '' };
   }
-  return { ...state, entry: entry + key, replaceOnDigit: false, error: '' };
+  return { ...state, entry: entry + key, replaceOnDigit: false, tape, error: '' };
 }
 
 export function rpnBackspace(state) {
+  const tape = getTape(state);
+  if (!state.replaceOnDigit && state.entry.length > 0) {
+    return { ...state, entry: state.entry.slice(0, -1), tape, error: '' };
+  }
+
+  const evalStack = evaluateRpnTape(tape);
+
   if (state.replaceOnDigit) {
-    return { ...state, entry: '', replaceOnDigit: false, error: '' };
+    if (tape.length > 0 && evalStack !== null && evalStack.length === state.stack.length + 1) {
+      const remaining = tape.slice(0, -1);
+      const remEval = evaluateRpnTape(remaining);
+      if (remaining.length === 0 || remEval === null || remEval.length === 0) {
+        return { stack: [], entry: '', replaceOnDigit: false, tape: [], error: '' };
+      }
+      const last = remaining[remaining.length - 1];
+      if (isOpOrSwap(last)) {
+        return {
+          stack: remEval.slice(0, -1),
+          entry: formatCalcAtoms(remEval[remEval.length - 1]),
+          replaceOnDigit: true,
+          tape: remaining,
+          error: '',
+        };
+      }
+      return {
+        stack: remEval.slice(0, -1),
+        entry: last,
+        replaceOnDigit: false,
+        tape: remaining.slice(0, -1),
+        error: '',
+      };
+    }
+
+    if (tape.length > 0 && evalStack !== null && evalStack.length === state.stack.length && evalStack.length > 0) {
+      const last = tape[tape.length - 1];
+      if (isOpOrSwap(last)) {
+        return {
+          stack: evalStack.slice(0, -1),
+          entry: formatCalcAtoms(evalStack[evalStack.length - 1]),
+          replaceOnDigit: true,
+          tape,
+          error: '',
+        };
+      }
+      return {
+        stack: evalStack.slice(0, -1),
+        entry: last,
+        replaceOnDigit: false,
+        tape: tape.slice(0, -1),
+        error: '',
+      };
+    }
+
+    return { ...state, entry: '', replaceOnDigit: false, tape, error: '' };
   }
-  if (state.entry.length > 0) {
-    return { ...state, entry: state.entry.slice(0, -1), error: '' };
-  }
-  if (state.stack.length > 0) {
-    const top = state.stack[state.stack.length - 1];
+
+  if (tape.length > 0 && evalStack !== null && evalStack.length === state.stack.length && evalStack.length > 0) {
+    const last = tape[tape.length - 1];
+    if (isOpOrSwap(last)) {
+      return {
+        stack: evalStack.slice(0, -1),
+        entry: formatCalcAtoms(evalStack[evalStack.length - 1]),
+        replaceOnDigit: true,
+        tape,
+        error: '',
+      };
+    }
     return {
-      stack: state.stack.slice(0, -1),
-      entry: formatCalcAtoms(top),
+      stack: evalStack.slice(0, -1),
+      entry: last,
       replaceOnDigit: false,
+      tape: tape.slice(0, -1),
       error: '',
     };
   }
-  return { ...state, error: '' };
+
+  if (state.stack.length > 0) {
+    const top = state.stack[state.stack.length - 1];
+    const nextStack = state.stack.slice(0, -1);
+    return {
+      stack: nextStack,
+      entry: formatCalcAtoms(top),
+      replaceOnDigit: false,
+      tape: nextStack.map(formatCalcAtoms),
+      error: '',
+    };
+  }
+
+  return { ...state, tape, error: '' };
 }
 
 export function rpnEnter(state) {
@@ -69,11 +221,32 @@ export function rpnEnter(state) {
   if (atoms === null) {
     return { ...state, error: 'Enter a valid amount.' };
   }
-  const nextStack = [...state.stack, atoms].slice(-MAX_STACK);
+  const formatted = formatCalcAtoms(atoms);
+  const tape = getTape(state);
+  const evalStack = evaluateRpnTape(tape);
+  const alreadyOnTape = state.replaceOnDigit
+    && evalStack !== null
+    && evalStack.length === state.stack.length + 1
+    && evalStack[evalStack.length - 1] === atoms;
+  const rawStack = [...state.stack, atoms];
+  const overflowed = rawStack.length > MAX_STACK;
+  const nextStack = rawStack.slice(-MAX_STACK);
+  let nextTape;
+  if (overflowed) {
+    nextTape = nextStack.map(formatCalcAtoms);
+  } else if (alreadyOnTape) {
+    nextTape = tape;
+  } else {
+    const baseTape = evalStack !== null && evalStack.length === state.stack.length
+      ? tape
+      : state.stack.map(formatCalcAtoms);
+    nextTape = [...baseTape, formatted];
+  }
   return {
     stack: nextStack,
-    entry: formatCalcAtoms(atoms),
+    entry: formatted,
     replaceOnDigit: true,
+    tape: nextTape,
     error: '',
   };
 }
@@ -83,10 +256,23 @@ export function rpnSwap(state) {
   const x = parseCalcAtoms(state.entry);
   if (x === null) return { ...state, error: 'Enter a valid amount.' };
   const y = state.stack[state.stack.length - 1];
+  const tape = getTape(state);
+  const evalStack = evaluateRpnTape(tape);
+  const alreadyOnTape = state.replaceOnDigit
+    && evalStack !== null
+    && evalStack.length === state.stack.length + 1
+    && evalStack[evalStack.length - 1] === x;
+  const baseTape = evalStack !== null && (evalStack.length === state.stack.length || alreadyOnTape)
+    ? tape
+    : state.stack.map(formatCalcAtoms);
+  const nextTape = alreadyOnTape
+    ? [...baseTape, '⇅']
+    : [...baseTape, formatCalcAtoms(x), '⇅'];
   return {
     stack: [...state.stack.slice(0, -1), x],
     entry: formatCalcAtoms(y),
     replaceOnDigit: true,
+    tape: nextTape,
     error: '',
   };
 }
@@ -96,6 +282,9 @@ export function rpnClear() {
 }
 
 export function rpnApplyOp(state, op) {
+  const symbol = normalizeOp(op);
+  if (!symbol) return state;
+
   if (state.stack.length === 0) {
     // Classic RPN convenience: pressing an operator with an empty stack pushes X first
     // so the user can enter Y and tap the operator, or shows a subtle hint.
@@ -103,12 +292,7 @@ export function rpnApplyOp(state, op) {
     if (x === null || x === 0n) {
       return { ...state, error: 'Push a number with Enter first.' };
     }
-    return {
-      stack: [x],
-      entry: formatCalcAtoms(x),
-      replaceOnDigit: true,
-      error: '',
-    };
+    return rpnEnter(state);
   }
   const x = parseCalcAtoms(state.entry);
   if (x === null) return { ...state, error: 'Enter a valid amount.' };
@@ -116,28 +300,40 @@ export function rpnApplyOp(state, op) {
   const rest = state.stack.slice(0, -1);
 
   let result;
-  if (op === '+') {
+  if (symbol === '+') {
     result = y + x;
-  } else if (op === '-' || op === '−') {
+  } else if (symbol === '−') {
     result = y - x;
     if (result < 0n) {
       return { ...state, error: 'Amount cannot be negative.' };
     }
-  } else if (op === '*' || op === '×') {
+  } else if (symbol === '×') {
     result = (y * x) / SCALE;
-  } else if (op === '/' || op === '÷') {
+  } else {
     if (x === 0n) {
       return { ...state, error: 'Cannot divide by zero.' };
     }
     result = (y * SCALE) / x;
-  } else {
-    return state;
   }
+
+  const tape = getTape(state);
+  const evalStack = evaluateRpnTape(tape);
+  const alreadyOnTape = state.replaceOnDigit
+    && evalStack !== null
+    && evalStack.length === state.stack.length + 1
+    && evalStack[evalStack.length - 1] === x;
+  const baseTape = evalStack !== null && (evalStack.length === state.stack.length || alreadyOnTape)
+    ? tape
+    : state.stack.map(formatCalcAtoms);
+  const nextTape = alreadyOnTape
+    ? [...baseTape, symbol]
+    : [...baseTape, formatCalcAtoms(x), symbol];
 
   return {
     stack: rest,
     entry: formatCalcAtoms(result),
     replaceOnDigit: true,
+    tape: nextTape,
     error: '',
   };
 }

@@ -16,6 +16,10 @@ function readRelease(worker) {
   });
 }
 
+export function isUpdatableWalletPath(pathname) {
+  return pathname === '/' || pathname === '/live.html';
+}
+
 export function useTestnetAppUpdate(registrationReady, origin) {
   const updateReady = ref(false);
   const applying = ref(false);
@@ -136,7 +140,7 @@ export function useTestnetAppUpdate(registrationReady, origin) {
   }
 
   onMounted(async () => {
-    if (!registrationReady || location.origin !== origin || location.pathname !== '/live.html' || location.search) return;
+    if (!registrationReady || location.origin !== origin || !isUpdatableWalletPath(location.pathname) || location.search) return;
     registration = await registrationReady;
     if (!registration || signal.aborted) return;
     registration.addEventListener('updatefound', watchInstallation, { signal });
