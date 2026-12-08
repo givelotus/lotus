@@ -1774,6 +1774,40 @@ const neighborCards = computed<NeighborCardView[]>(() => {
             </div>
           </div>
         </LotusCard>
+
+        <LotusCard variant="subtle" padding="lg" as="section" class="cc-prose">
+          <h2>{{ t("currencyComp.after.refsHeading") }}</h2>
+          <ol class="cc-refs-list">
+            <li>
+              <a
+                href="https://doi.org/10.1086/261634"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ t("currencyComp.after.ref1") }}</a>
+            </li>
+            <li>
+              <a
+                href="https://www.jstor.org/stable/40751223"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ t("currencyComp.after.ref2") }}</a>
+            </li>
+            <li>
+              <a
+                href="https://medium.com/incerto/the-most-intolerant-wins-the-dominance-of-the-stubborn-minority-31f79199a499"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ t("currencyComp.after.ref3") }}</a>
+            </li>
+            <li>
+              <a
+                href="https://www.hks.harvard.edu/centers/carr/publications/35-rule-how-small-minority-can-change-world"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ t("currencyComp.after.ref4") }}</a>
+            </li>
+          </ol>
+        </LotusCard>
       </template>
     </AbmLabShell>
   </main>
@@ -1782,6 +1816,16 @@ const neighborCards = computed<NeighborCardView[]>(() => {
 <style scoped>
 .cc-page {
   outline: none;
+}
+
+.cc-refs-list {
+  margin: 0.75rem 0 0;
+  padding-left: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  font-size: 0.92rem;
+  line-height: 1.55;
 }
 
 .cc-controls-head {

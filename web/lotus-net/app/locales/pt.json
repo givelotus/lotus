@@ -2694,7 +2694,12 @@
       "ctaCreditMoney": "Laboratório do dinheiro de crédito",
       "ctaBitcoin": "Laboratório da economia do Bitcoin",
       "ctaRapture": "Rapture econômico",
-      "ctaGetStarted": "Começar com o Lotus"
+      "ctaGetStarted": "Começar com o Lotus",
+      "refsHeading": "Referências Verificadas e Revisadas por Pares",
+      "ref1": "Kiyotaki, N., & Wright, R. (1989). On Money as a Medium of Exchange. Journal of Political Economy, 97(4), 927–954.",
+      "ref2": "Bernholz, P. (1989). Currency Competition, Inflation, Gresham’s Law and Exchange Rate. Journal of Institutional and Theoretical Economics, 145(3), 465–488.",
+      "ref3": "Taleb, N. N. (2016). The Most Intolerant Wins: The Dictatorship of the Small Minority (in Skin in the Game, 2018).",
+      "ref4": "Chenoweth, E., & Stephan, M. J. (2011). Why Civil Resistance Works: The Strategic Logic of Nonviolent Conflict. Columbia University Press (3.5% Rule, Harvard Kennedy School)."
     },
     "beliefs": {
       "fundamentalist": "Fundamentalista",

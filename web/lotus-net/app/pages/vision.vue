@@ -13,6 +13,18 @@ useHead({
     content: () => t('visionPage.meta.description'),
   }],
 })
+useSeoMeta({
+  ogTitle: () => t('visionPage.meta.title'),
+  ogDescription: () => t('visionPage.meta.description'),
+  ogImage: 'https://lotus.net/assets/tour-share-card.png',
+  ogImageWidth: 1200,
+  ogImageHeight: 630,
+  ogImageAlt: "You Did Everything Right. The Money Didn't. — Lotus (XPI) Vision",
+  twitterTitle: () => t('visionPage.meta.title'),
+  twitterDescription: () => t('visionPage.meta.description'),
+  twitterImage: 'https://lotus.net/assets/tour-share-card.png',
+  twitterImageAlt: "You Did Everything Right. The Money Didn't. — Lotus (XPI) Vision",
+})
 </script>
 
 <template>

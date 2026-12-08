@@ -32,6 +32,18 @@ useHead({
     },
   ],
 });
+useSeoMeta({
+  ogTitle: () => t("tourPage.meta.title"),
+  ogDescription: () => t("tourPage.meta.description"),
+  ogImage: "https://lotus.net/assets/tour-share-card.png",
+  ogImageWidth: 1200,
+  ogImageHeight: 630,
+  ogImageAlt: "You Did Everything Right. The Money Didn't. — Interactive 2-Minute Tour on lotus.net/tour",
+  twitterTitle: () => t("tourPage.meta.title"),
+  twitterDescription: () => t("tourPage.meta.description"),
+  twitterImage: "https://lotus.net/assets/tour-share-card.png",
+  twitterImageAlt: "You Did Everything Right. The Money Didn't. — Interactive 2-Minute Tour on lotus.net/tour",
+});
 
 const SLIDE_IDS = [
   "diagnosis",
@@ -129,6 +141,8 @@ onMounted(() => {
     scheduleSlide2Autoplay();
   } else if (currentSlide.value === 3) {
     scheduleSlide4Autoplay();
+  } else if (currentSlide.value === 4) {
+    scheduleSlide5Autoplay();
   }
 });
 
@@ -141,6 +155,7 @@ onBeforeUnmount(() => {
   stopSlide1Play();
   stopSlide2Play();
   stopSlide4Play();
+  stopSlide5Play();
 });
 
 // Slide 1 interactive state: 1971..2025 FRED CPIAUCSL & WID.world scrubber (starts at 1971 and autoplays)
@@ -359,8 +374,56 @@ const slide4Chart = computed(() => {
   };
 });
 
-// Slide 5 interactive state: live Kiyotaki-Wright / Taleb committed-minority slider (0..15%)
-const slide5MinorityPct = ref<number>(8);
+// Slide 5 interactive state: live Kiyotaki-Wright / Taleb committed-minority slider (0..15%, starts at 0% and autoplays to 8%)
+const slide5MinorityPct = ref<number>(0);
+const slide5Playing = ref<boolean>(false);
+let slide5Timer: ReturnType<typeof setInterval> | null = null;
+let slide5StartDelay: ReturnType<typeof setTimeout> | null = null;
+
+function stopSlide5Play() {
+  slide5Playing.value = false;
+  if (slide5StartDelay) {
+    clearTimeout(slide5StartDelay);
+    slide5StartDelay = null;
+  }
+  if (slide5Timer) {
+    clearInterval(slide5Timer);
+    slide5Timer = null;
+  }
+}
+
+function startSlide5Play() {
+  stopSlide5Play();
+  if (slide5MinorityPct.value >= 8) {
+    slide5MinorityPct.value = 0;
+  }
+  slide5Playing.value = true;
+  slide5Timer = setInterval(() => {
+    if (slide5MinorityPct.value >= 8) {
+      stopSlide5Play();
+      return;
+    }
+    slide5MinorityPct.value = Math.min(8, Number((slide5MinorityPct.value + 0.5).toFixed(1)));
+  }, 140);
+}
+
+function scheduleSlide5Autoplay() {
+  stopSlide5Play();
+  slide5StartDelay = setTimeout(() => {
+    slide5StartDelay = null;
+    if (currentSlide.value === 4 && slide5MinorityPct.value < 8) {
+      startSlide5Play();
+    }
+  }, 450);
+}
+
+function toggleSlide5Play() {
+  if (slide5Playing.value) {
+    stopSlide5Play();
+    return;
+  }
+  startSlide5Play();
+}
 const slide5Result = computed(() => {
   const res = runCurrencyCompSim(
     {
@@ -379,12 +442,15 @@ watch(currentSlide, (idx) => {
   stopSlide1Play();
   stopSlide2Play();
   stopSlide4Play();
+  stopSlide5Play();
   if (idx === 0 && slide1Year.value < 2025) {
     scheduleSlide1Autoplay();
   } else if (idx === 1 && slide2Year.value < 2025) {
     scheduleSlide2Autoplay();
   } else if (idx === 3 && slide4Year.value < 10) {
     scheduleSlide4Autoplay();
+  } else if (idx === 4 && slide5MinorityPct.value < 8) {
+    scheduleSlide5Autoplay();
   }
 });
 </script>
@@ -857,7 +923,17 @@ watch(currentSlide, (idx) => {
           <label for="tour-s5-minority" class="tour-widget-prompt">
             {{ t("tourPage.s5.prompt") }}
           </label>
-          <span class="tour-year-pill">{{ slide5MinorityPct }}%</span>
+          <div class="tour-s2-controls">
+            <button
+              type="button"
+              class="tour-seg-btn"
+              :class="{ 'tour-seg-btn--active': slide5Playing }"
+              @click="toggleSlide5Play"
+            >
+              {{ slide5Playing ? "❚❚" : "▶" }}
+            </button>
+            <span class="tour-year-pill">{{ slide5MinorityPct }}%</span>
+          </div>
         </div>
         <input
           id="tour-s5-minority"
@@ -867,6 +943,7 @@ watch(currentSlide, (idx) => {
           max="15"
           step="0.5"
           class="tour-range"
+          @input="stopSlide5Play"
         />
         <div class="tour-range-ends">
           <span>0%</span>
