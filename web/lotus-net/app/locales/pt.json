@@ -723,14 +723,14 @@
       "body": "Quando o dólar enfraquece, moedas de reserva ligadas a dívida oscilam junto. Lotus foi projetado como um backup Proof-of-Work independente que qualquer pessoa pode manter e gastar sem permissão."
     },
     "live": {
-      "title": "Reprodução ABM ao vivo e Economic Rapture",
+      "title": "Simulação monetária reflexiva ao vivo de 21 trajetórias (passe o mouse para ver valores)",
       "play": "Reproduzir",
       "pause": "Pausar",
       "minorityLabel": "Minoria comprometida com XPI",
       "scrubAria": "Ajustar ano da simulação",
       "kpiUsers": "Usuários globais",
       "kpiPrice": "Preço XPI (AVU)",
-      "kpiTown": "Cidade ABM aceitando XPI",
+      "kpiTown": "Parcela do teto de 1B",
       "townAria": "Grade ao vivo de 150 agentes"
     }
   },

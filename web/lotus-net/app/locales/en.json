@@ -723,14 +723,14 @@
       "body": "When the US dollar weakens, debt-linked reserve currencies (euro, yuan, ruble) wobble with it. Lotus is engineered as an independent, Proof-of-Work backup anyone can hold and spend without permission."
     },
     "live": {
-      "title": "Live ABM & Economic Rapture Playback",
+      "title": "Live 21-path reflexive monetary simulation (hover any chart for values)",
       "play": "Play",
       "pause": "Pause",
       "minorityLabel": "Committed XPI Minority",
       "scrubAria": "Scrub simulation year",
       "kpiUsers": "Global Users",
       "kpiPrice": "XPI Price (AVU)",
-      "kpiTown": "ABM Town Accepting XPI",
+      "kpiTown": "Share of 1B Target Ceiling",
       "townAria": "Live 150-agent neighborhood adoption grid"
     }
   },

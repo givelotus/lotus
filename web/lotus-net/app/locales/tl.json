@@ -723,14 +723,14 @@
       "body": "Kapag humina ang dolyar ng US, gumagalaw din ang mga salaping nakatali sa utang. Dinisenyo ang Lotus bilang malayang Proof-of-Work backup na maaaring hawakan at gastusin nang walang pahintulot."
     },
     "live": {
-      "title": "Live ABM at Economic Rapture Playback",
+      "title": "Live 21-path reflexive monetary simulation (i-hover ang chart para sa mga halaga)",
       "play": "I-play",
       "pause": "I-pause",
       "minorityLabel": "Nakatuong XPI Minority",
       "scrubAria": "Pumili ng taon ng simulasyon",
       "kpiUsers": "Pandaigdigang Gumagamit",
       "kpiPrice": "Presyo ng XPI (AVU)",
-      "kpiTown": "Bayang ABM na Tumatanggap ng XPI",
+      "kpiTown": "Bahagi ng 1B Target",
       "townAria": "Live na 150-agent adoption grid"
     }
   },
