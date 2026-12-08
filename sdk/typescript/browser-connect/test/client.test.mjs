@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  BROWSER_CONNECT_AUTH_TAG,
+  BROWSER_CONNECT_PROTOCOL,
+  BrowserConnectError,
+  CAIP2_CHAINS,
+  authenticate,
+  connectWallet,
+  pay,
+} from '../dist/index.js';
+
+function createMockWalletWindow(handler, origin = 'https://lotus.net') {
+  const posted = [];
+  const targetWindow = {
+    location: { origin },
+    postMessage(message, targetOrigin, transfer) {
+      posted.push({ message, targetOrigin, transfer });
+      const port2 = transfer?.[0];
+      if (port2 && handler) {
+        handler(message, targetOrigin, port2);
+      }
+    },
+  };
+  return { targetWindow, posted };
+}
+
+describe('browser-connect/1 client', () => {
+  it('completes stealth MessageChannel handshake-init / handshake-ack and supports authenticate + pay', async () => {
+    const receivedRequests = [];
+    const { targetWindow, posted } = createMockWalletWindow((msg, _origin, port2) => {
+      assert.equal(msg.protocol, BROWSER_CONNECT_PROTOCOL);
+      assert.equal(msg.type, 'handshake-init');
+      port2.onmessage = ({ data }) => {
+        receivedRequests.push(data);
+        if (data.method === 'wallet_authenticate') {
+          port2.postMessage({
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: data.id,
+            result: {
+              scheme: BROWSER_CONNECT_AUTH_TAG,
+              pubkey: '879b1e70626977cf301ad180701d88b6a93e6bc23ba9ee3cb578b262fb5a931a',
+              signature:
+                'c065e3f7d2b1dda7d0fa10f6f6d4a877610dd25233b9e6303ac8e89af660b5c86b1f691b14be533f029bd184cea9cc661cf927fc0626d799aa5cf9f59eab5d2f',
+              origin: 'https://lotus.net',
+              nonce: data.nonce,
+              issuedAt: data.issuedAt,
+              expiresAt: data.expiresAt,
+              action: data.action,
+            },
+          });
+        } else if (data.method === 'wallet_fulfillIntent') {
+          port2.postMessage({
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: data.id,
+            result: {
+              txid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+              rawTx: new Uint8Array([1, 2, 3, 4]),
+              broadcast: data.broadcast ?? true,
+              customerInfo: { name: 'Ada Lovelace', email: 'ada@example.com' },
+            },
+          });
+        }
+      };
+      port2.start();
+      port2.postMessage({
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        type: 'handshake-ack',
+        supportedChains: [CAIP2_CHAINS.LOTUS_MAINNET],
+      });
+    });
+
+    const session = await connectWallet({
+      targetWindow,
+      requestedChains: [CAIP2_CHAINS.LOTUS_MAINNET],
+    });
+
+    assert.equal(posted.length, 1);
+    assert.equal(posted[0].targetOrigin, 'https://lotus.net');
+    assert.equal(session.protocol, BROWSER_CONNECT_PROTOCOL);
+    assert.deepEqual(session.metadata.supportedChains, [CAIP2_CHAINS.LOTUS_MAINNET]);
+    assert.equal(session.closed, false);
+
+    const auth = await session.authenticate({
+      nonce: '0123456789abcdef0123456789abcdef',
+      issuedAt: '2026-12-08T00:00:00Z',
+      expiresAt: '2026-12-08T00:05:00Z',
+      action: 'login',
+      statement: 'Sign in to lotus.net',
+    });
+    assert.equal(auth.scheme, BROWSER_CONNECT_AUTH_TAG);
+    assert.equal(auth.origin, 'https://lotus.net');
+    assert.equal(auth.action, 'login');
+
+    const receipt = await session.pay({
+      caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+      to: 'xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4m3x8h',
+      amount: 1_000_000n,
+      memo: 'Order #1001',
+      broadcast: false,
+      requestedCustomerInfo: { fields: ['name', 'email'], required: ['name'] },
+    });
+    assert.equal(receipt.txid, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+    assert.equal(receipt.broadcast, false);
+    assert.ok(receipt.rawTx instanceof Uint8Array);
+    assert.equal(receipt.customerInfo?.name, 'Ada Lovelace');
+
+    assert.equal(receivedRequests.length, 2);
+    assert.equal(receivedRequests[1].intent.kind, 'payment');
+    assert.equal(receivedRequests[1].intent.amountAtoms, 1_000_000n);
+    assert.equal(
+      receivedRequests[1].intent.recipient,
+      'xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4m3x8h',
+    );
+
+    let closedReason = null;
+    session.onClose((reason) => {
+      closedReason = reason;
+    });
+    session.close();
+    assert.equal(session.closed, true);
+    assert.equal(typeof closedReason, 'string');
+  });
+
+  it('supports one-shot authenticate() and pay() helpers and closes the session automatically', async () => {
+    let portCount = 0;
+    const { targetWindow } = createMockWalletWindow((_msg, _origin, port2) => {
+      portCount += 1;
+      port2.onmessage = ({ data }) => {
+        if (data.method === 'wallet_authenticate') {
+          port2.postMessage({
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: data.id,
+            result: {
+              scheme: BROWSER_CONNECT_AUTH_TAG,
+              pubkey: '879b1e70626977cf301ad180701d88b6a93e6bc23ba9ee3cb578b262fb5a931a',
+              signature: '00'.repeat(64),
+              origin: 'https://lotus.net',
+              nonce: data.nonce,
+              issuedAt: data.issuedAt,
+              expiresAt: data.expiresAt,
+              action: data.action,
+            },
+          });
+        } else if (data.method === 'wallet_fulfillIntent') {
+          port2.postMessage({
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: data.id,
+            result: { txid: 'bb'.repeat(32), broadcast: true },
+          });
+        }
+      };
+      port2.start();
+      port2.postMessage({ protocol: BROWSER_CONNECT_PROTOCOL, type: 'handshake-ack' });
+    });
+
+    const auth = await authenticate({
+      targetWindow,
+      nonce: '0123456789abcdef0123456789abcdef',
+    });
+    assert.equal(auth.action, 'login');
+
+    const payment = await pay({
+      targetWindow,
+      caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+      to: 'xpi1example',
+      amount: '2500000',
+    });
+    assert.equal(payment.txid, 'bb'.repeat(32));
+    assert.equal(portCount, 2);
+  });
+
+  it('rejects with HANDSHAKE_TIMEOUT when no wallet replies', async () => {
+    const { targetWindow } = createMockWalletWindow(null);
+    await assert.rejects(
+      () => connectWallet({ targetWindow, timeoutMs: 30 }),
+      (err) => err instanceof BrowserConnectError && err.code === 'HANDSHAKE_TIMEOUT',
+    );
+  });
+
+  it('rejects with HANDSHAKE_REJECTED when wallet returns handshake-error', async () => {
+    const { targetWindow } = createMockWalletWindow((_msg, _origin, port2) => {
+      port2.postMessage({
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        type: 'handshake-error',
+        error: 'Extension locked.',
+      });
+    });
+
+    await assert.rejects(
+      () => connectWallet({ targetWindow }),
+      (err) =>
+        err instanceof BrowserConnectError &&
+        err.code === 'HANDSHAKE_REJECTED' &&
+        err.message === 'Extension locked.',
+    );
+  });
+
+  it('propagates wallet errors and connection-closed events to pending requests', async () => {
+    let remotePort = null;
+    const { targetWindow } = createMockWalletWindow((_msg, _origin, port2) => {
+      remotePort = port2;
+      port2.onmessage = ({ data }) => {
+        if (data.method === 'wallet_fail') {
+          port2.postMessage({
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: data.id,
+            error: 'User rejected request.',
+          });
+        }
+      };
+      port2.start();
+      port2.postMessage({ protocol: BROWSER_CONNECT_PROTOCOL, type: 'handshake-ack' });
+    });
+
+    const session = await connectWallet({ targetWindow });
+
+    await assert.rejects(
+      () => session.request({ method: 'wallet_fail' }),
+      (err) =>
+        err instanceof BrowserConnectError &&
+        err.code === 'WALLET_ERROR' &&
+        err.message === 'User rejected request.',
+    );
+
+    const pendingPromise = session.request({ method: 'wallet_pending' });
+    let closeCount = 0;
+    session.onClose(() => {
+      closeCount += 1;
+    });
+    remotePort.postMessage({
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      type: 'connection-closed',
+    });
+
+    await assert.rejects(
+      () => pendingPromise,
+      (err) => err instanceof BrowserConnectError && err.code === 'CONNECTION_CLOSED',
+    );
+    assert.equal(session.closed, true);
+    assert.equal(closeCount, 1);
+  });
+});
