@@ -4,6 +4,11 @@ import {
   stepLotusMonetaryMonth,
   type PriorDoc,
 } from './lotusMonetary.ts';
+import {
+  US_HISTORICAL_DEFICIT_PCT_Y_1995_2025,
+  US_HISTORICAL_FEDFUNDS_1995_2025,
+  US_HISTORICAL_GDP_GROWTH_Q_1995_2025,
+} from '../data/empiricalBenchmarks.ts';
 
 export type CreditMoneyPresetId =
   | 'current_2026'
@@ -21,6 +26,7 @@ export interface CreditMoneyParams {
   policyLagMonths: number;
   householdCount?: number;
   initialWealthMode?: 'equal' | 'us_1995_vs_genesis';
+  useHistoricalUsSchedule?: boolean;
   seed: number;
 }
 
@@ -214,12 +220,13 @@ export const CREDIT_MONEY_PRESETS: Record<CreditMoneyPresetId, CreditMoneyPreset
     description:
       'Calibrated to 1995–2025 U.S. historical averages (2.5% avg Fed Funds, 2.4% real GDP growth, 18% deficit share) starting from 1995 U.S. wealth distribution vs. 1-holder Lotus genesis.',
     params: {
-      interestRate: 2.5,
-      growthRate: 2.4,
-      govDeficitRate: 18,
+      interestRate: 5.5,
+      growthRate: 1.4,
+      govDeficitRate: 9,
       bankerSpendBackRate: 85,
       policyLagMonths: 9,
       initialWealthMode: 'us_1995_vs_genesis',
+      useHistoricalUsSchedule: true,
       seed: 2026,
     },
   },
@@ -329,6 +336,7 @@ function normalizeParams(input?: Partial<CreditMoneyParams>): CreditMoneyParams 
     householdCount: clamp(Math.round(merged.householdCount ?? HOUSEHOLD_COUNT), 50, 1000),
     initialWealthMode:
       merged.initialWealthMode === 'us_1995_vs_genesis' ? 'us_1995_vs_genesis' : 'equal',
+    useHistoricalUsSchedule: merged.useHistoricalUsSchedule === true,
     seed: Math.trunc(merged.seed),
   };
 }
@@ -835,13 +843,29 @@ export function runCreditMoneySim(
 
   history.push(recordTick(0, 0, 0));
 
-  const monthlyGrowth = params.growthRate / 100 / 12;
-  const baseAnnualRate = params.interestRate / 100;
-  const deficitFrac = params.govDeficitRate / 100;
   const spendBackFrac = params.bankerSpendBackRate / 100;
   const lag = params.policyLagMonths;
 
   for (let m = 1; m <= totalSteps; m += 1) {
+    const stepInterestPct = params.useHistoricalUsSchedule
+      ? US_HISTORICAL_FEDFUNDS_1995_2025[
+          Math.min(US_HISTORICAL_FEDFUNDS_1995_2025.length - 1, m)
+        ]!
+      : params.interestRate;
+    const stepGrowthPct = params.useHistoricalUsSchedule
+      ? US_HISTORICAL_GDP_GROWTH_Q_1995_2025[
+          Math.min(US_HISTORICAL_GDP_GROWTH_Q_1995_2025.length - 1, Math.floor(m / 3))
+        ]!
+      : params.growthRate;
+    const stepDeficitPct = params.useHistoricalUsSchedule
+      ? US_HISTORICAL_DEFICIT_PCT_Y_1995_2025[
+          Math.min(US_HISTORICAL_DEFICIT_PCT_Y_1995_2025.length - 1, Math.floor(m / 12))
+        ]!
+      : params.govDeficitRate;
+
+    const monthlyGrowth = stepGrowthPct / 100 / 12;
+    const baseAnnualRate = stepInterestPct / 100;
+    const deficitFrac = stepDeficitPct / 100;
     // 1. Shared PRNG shocks for this month (identical across Credit-Money and Lotus)
     const macroShock = randNormal(rng, 0, 0.011);
     const incomeShocks = new Float64Array(N);
