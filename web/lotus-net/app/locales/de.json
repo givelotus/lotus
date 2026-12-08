@@ -676,7 +676,10 @@
       "exitFullscreen": "Vollbild beenden",
       "paper": "Lies das Paper hinter diesen Diagrammen",
       "openVase": "Vase Web öffnen ↗",
-      "getStarted": "Loslegen"
+      "getStarted": "Loslegen",
+      "labsEyebrow": "Interaktive Simulationen",
+      "labsHeading": "Teste die Ökonomie selbst",
+      "labsCta": "Simulation öffnen"
     },
     "inflation": {
       "title": "Nominaler USD-Preis bei Dollar-Inflation & Hyperinflation",

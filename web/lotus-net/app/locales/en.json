@@ -703,7 +703,10 @@
       "exitFullscreen": "Exit full screen",
       "paper": "Read the paper behind these charts",
       "openVase": "Open Vase Web ↗",
-      "getStarted": "Get started"
+      "getStarted": "Get started",
+      "labsEyebrow": "Interactive Simulations",
+      "labsHeading": "Test the economics yourself",
+      "labsCta": "Open Simulation"
     },
     "safetyNet": {
       "title": "A global monetary safety net:",
