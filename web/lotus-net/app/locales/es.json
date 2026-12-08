@@ -2932,7 +2932,7 @@
     "s5": {
       "eyebrow": "5 · ¿Puede ganar realmente el dinero honesto?",
       "title": "No hace falta que todos cambien a la vez",
-      "lead": "En economías de alta inflación, la gente común ya huye de monedas rotas. Desliza abajo la cuota de minoría comprometida para ver cuándo el comercio circular local cruza el punto de inflexión.",
+      "lead": "Una minoría comprometida es un pequeño grupo de vecinos que insiste en pagar y cobrar en XPI siempre que puede, eligiendo comercios que aceptan XPI y regalando un saldo inicial a sus amigos. Los negocios flexibles no quieren perder clientes habituales, así que cuando solo el 5–10 % del pueblo pide XPI, los comercios lo añaden y el resto los sigue.",
       "prompt": "Deslizar minoría comprometida con XPI (0% → 15%)",
       "xpiAcceptLabel": "Ciudad que acepta XPI (Año 10)",
       "xpiAcceptSub": "Hogares y comercios locales",
