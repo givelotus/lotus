@@ -2928,7 +2928,9 @@
       },
       "caveatTitle": "Compromisos honestos y dónde aún puede fallar Lotus",
       "caveatBody": "Ningún protocolo garantiza la adopción. Lotus sigue enfrentando una dura brecha de liquidez inicial frente a las stablecoins en USD, posibles choques de ASIC/hashrate en el crecimiento temprano y fricción en las pasarelas fiat si los Estados presionan. El dinero sólido tampoco reemplaza los bienes públicos democráticos: solo detiene la dilución sigilosa.",
-      "deepLink": "Leer la arquitectura completa de Rapture Económico →"
+      "deepLink": "Leer la arquitectura completa de Rapture Económico →",
+      "chartPrompt": "Precio de un café de $5 ante una ola de adopción 5× (simulación 10 años)",
+      "yearLabel": "Año {n}"
     },
     "s5": {
       "eyebrow": "5 · ¿Puede ganar realmente el dinero honesto?",

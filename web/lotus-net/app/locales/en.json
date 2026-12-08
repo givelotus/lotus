@@ -2928,7 +2928,9 @@
       },
       "caveatTitle": "Honest Trade-Offs & Where Lotus Can Still Fail",
       "caveatBody": "No protocol guarantees adoption. Lotus still faces a brutal cold-start liquidity chasm against USD stablecoins, potential ASIC/hashrate shocks during early growth, and fiat on-ramp friction if states push back. Sound money also does not replace democratic public goods—it only stops stealth dilution.",
-      "deepLink": "Read the full Economic Rapture architecture →"
+      "deepLink": "Read the full Economic Rapture architecture →",
+      "chartPrompt": "Price of a $5 coffee during a 5× adoption surge (10-year sim)",
+      "yearLabel": "Year {n}"
     },
     "s5": {
       "eyebrow": "5 · Can Honest Money Actually Win?",

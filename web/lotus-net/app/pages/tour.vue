@@ -127,6 +127,8 @@ onMounted(() => {
     scheduleSlide1Autoplay();
   } else if (currentSlide.value === 1) {
     scheduleSlide2Autoplay();
+  } else if (currentSlide.value === 3) {
+    scheduleSlide4Autoplay();
   }
 });
 
@@ -138,6 +140,7 @@ onBeforeUnmount(() => {
   if (copyTimer) clearTimeout(copyTimer);
   stopSlide1Play();
   stopSlide2Play();
+  stopSlide4Play();
 });
 
 // Slide 1 interactive state: 1971..2025 FRED CPIAUCSL & WID.world scrubber (starts at 1971 and autoplays)
@@ -268,8 +271,93 @@ const slide2Sim = computed(() => {
   return slide2History[mIdx] ?? slide2History[slide2History.length - 1]!;
 });
 
-// Slide 4 interactive state: 3-way monetary rule comparison
+// Slide 4 interactive state: 3-way monetary rule comparison + autoplaying 10-year demand-surge coffee-price chart
 const slide4Rule = ref<"fiat" | "btc" | "lotus">("lotus");
+const SLIDE4_COFFEE = {
+  fiat: [5.0, 5.2, 5.45, 5.8, 6.2, 6.6, 6.95, 7.25, 7.55, 7.85, 8.15],
+  btc: [5.0, 3.8, 1.45, 2.95, 4.4, 1.15, 2.6, 0.95, 3.4, 1.75, 2.85],
+  lotus: [5.0, 4.82, 4.42, 4.68, 4.92, 4.58, 4.85, 4.78, 4.96, 4.9, 4.95],
+} as const;
+const slide4Year = ref<number>(0);
+const slide4Playing = ref<boolean>(false);
+let slide4Timer: ReturnType<typeof setInterval> | null = null;
+let slide4StartDelay: ReturnType<typeof setTimeout> | null = null;
+
+function stopSlide4Play() {
+  slide4Playing.value = false;
+  if (slide4StartDelay) {
+    clearTimeout(slide4StartDelay);
+    slide4StartDelay = null;
+  }
+  if (slide4Timer) {
+    clearInterval(slide4Timer);
+    slide4Timer = null;
+  }
+}
+
+function startSlide4Play() {
+  stopSlide4Play();
+  if (slide4Year.value >= 10) {
+    slide4Year.value = 0;
+  }
+  slide4Playing.value = true;
+  slide4Timer = setInterval(() => {
+    if (slide4Year.value >= 10) {
+      stopSlide4Play();
+      return;
+    }
+    slide4Year.value += 1;
+  }, 240);
+}
+
+function scheduleSlide4Autoplay() {
+  stopSlide4Play();
+  slide4StartDelay = setTimeout(() => {
+    slide4StartDelay = null;
+    if (currentSlide.value === 3 && slide4Year.value < 10) {
+      startSlide4Play();
+    }
+  }, 450);
+}
+
+function toggleSlide4Play() {
+  if (slide4Playing.value) {
+    stopSlide4Play();
+    return;
+  }
+  startSlide4Play();
+}
+
+function s4X(yr: number): number {
+  return 44 + (yr / 10) * 516;
+}
+function s4Y(price: number): number {
+  // $0..$9 -> y=148..14
+  return 148 - (Math.max(0, Math.min(9, price)) / 9) * 134;
+}
+function s4Path(series: readonly number[], maxYr: number): string {
+  const pts: string[] = [];
+  for (let i = 0; i <= maxYr; i += 1) {
+    pts.push(`${i === 0 ? "M" : "L"}${s4X(i).toFixed(1)},${s4Y(series[i]!).toFixed(1)}`);
+  }
+  return pts.join(" ");
+}
+const slide4Chart = computed(() => {
+  const yr = slide4Year.value;
+  return {
+    yr,
+    fiatPath: s4Path(SLIDE4_COFFEE.fiat, yr),
+    btcPath: s4Path(SLIDE4_COFFEE.btc, yr),
+    lotusPath: s4Path(SLIDE4_COFFEE.lotus, yr),
+    fiatVal: SLIDE4_COFFEE.fiat[yr]!.toFixed(2),
+    btcVal: SLIDE4_COFFEE.btc[yr]!.toFixed(2),
+    lotusVal: SLIDE4_COFFEE.lotus[yr]!.toFixed(2),
+    xEnd: s4X(yr),
+    fiatY: s4Y(SLIDE4_COFFEE.fiat[yr]!),
+    btcY: s4Y(SLIDE4_COFFEE.btc[yr]!),
+    lotusY: s4Y(SLIDE4_COFFEE.lotus[yr]!),
+  };
+});
 
 // Slide 5 interactive state: live Kiyotaki-Wright / Taleb committed-minority slider (0..15%)
 const slide5MinorityPct = ref<number>(8);
@@ -290,10 +378,13 @@ watch(currentSlide, (idx) => {
   copiedSlideLink.value = false;
   stopSlide1Play();
   stopSlide2Play();
+  stopSlide4Play();
   if (idx === 0 && slide1Year.value < 2025) {
     scheduleSlide1Autoplay();
   } else if (idx === 1 && slide2Year.value < 2025) {
     scheduleSlide2Autoplay();
+  } else if (idx === 3 && slide4Year.value < 10) {
+    scheduleSlide4Autoplay();
   }
 });
 </script>
@@ -608,7 +699,7 @@ watch(currentSlide, (idx) => {
       </p>
     </section>
 
-    <!-- SLIDE 4: How Lotus Fixes It + Honest Trade-offs -->
+    <!-- SLIDE 4: How Lotus Fixes It (Live Demand-Surge Coffee-Price Chart + 3 Rules) -->
     <section v-else-if="currentSlide === 3" class="tour-slide">
       <p class="tour-eyebrow">{{ t("tourPage.s4.eyebrow") }}</p>
       <h1 class="tour-h1">{{ t("tourPage.s4.title") }}</h1>
@@ -616,38 +707,133 @@ watch(currentSlide, (idx) => {
 
       <div class="tour-widget">
         <div class="tour-widget-head">
-          <span class="tour-widget-prompt">{{ t("tourPage.s4.prompt") }}</span>
-          <div class="tour-toggle-group" role="group">
+          <label for="tour-s4-year" class="tour-widget-prompt">{{ t("tourPage.s4.chartPrompt") }}</label>
+          <div class="tour-s2-controls">
             <button
               type="button"
               class="tour-seg-btn"
-              :class="{ 'tour-seg-btn--active': slide4Rule === 'fiat' }"
-              @click="slide4Rule = 'fiat'"
+              :class="{ 'tour-seg-btn--active': slide4Playing }"
+              @click="toggleSlide4Play"
             >
-              {{ t("tourPage.s4.tabFiat") }}
+              {{ slide4Playing ? "❚❚" : "▶" }}
             </button>
-            <button
-              type="button"
-              class="tour-seg-btn"
-              :class="{ 'tour-seg-btn--active': slide4Rule === 'btc' }"
-              @click="slide4Rule = 'btc'"
-            >
-              {{ t("tourPage.s4.tabBtc") }}
-            </button>
-            <button
-              type="button"
-              class="tour-seg-btn"
-              :class="{ 'tour-seg-btn--active': slide4Rule === 'lotus' }"
-              @click="slide4Rule = 'lotus'"
-            >
-              {{ t("tourPage.s4.tabLotus") }}
-            </button>
+            <span class="tour-year-pill">{{ t("tourPage.s4.yearLabel", { n: String(slide4Chart.yr) }) }}</span>
           </div>
         </div>
 
+        <svg
+          class="tour-s4-svg"
+          viewBox="0 0 580 166"
+          role="img"
+          :aria-label="t('tourPage.s4.chartPrompt')"
+        >
+          <!-- Grid lines ($0, $3, $5 baseline, $6, $9) -->
+          <line x1="44" y1="14" x2="560" y2="14" stroke="#e9e2ee" stroke-width="1" />
+          <line x1="44" y1="58.7" x2="560" y2="58.7" stroke="#e9e2ee" stroke-width="1" />
+          <line x1="44" y1="73.6" x2="560" y2="73.6" stroke="#c8b8d4" stroke-width="1" stroke-dasharray="4 4" />
+          <line x1="44" y1="103.3" x2="560" y2="103.3" stroke="#e9e2ee" stroke-width="1" />
+          <line x1="44" y1="148" x2="560" y2="148" stroke="#d9cfe0" stroke-width="1" />
+          <text x="38" y="18" text-anchor="end" class="tour-svg-tick">$9</text>
+          <text x="38" y="77" text-anchor="end" class="tour-svg-tick tour-svg-tick--bold">$5</text>
+          <text x="38" y="151" text-anchor="end" class="tour-svg-tick">$0</text>
+          <text x="44" y="162" text-anchor="start" class="tour-svg-tick">Y0</text>
+          <text x="302" y="162" text-anchor="middle" class="tour-svg-tick">Y5</text>
+          <text x="560" y="162" text-anchor="end" class="tour-svg-tick">Y10</text>
+
+          <!-- USD (dashed burnt-orange + square) -->
+          <path
+            :d="slide4Chart.fiatPath"
+            fill="none"
+            stroke="#d55e00"
+            stroke-dasharray="7 4"
+            :stroke-width="slide4Rule === 'fiat' ? 3.2 : 2"
+            :opacity="slide4Rule === 'fiat' ? 1 : 0.42"
+          />
+          <rect
+            :x="slide4Chart.xEnd - 4"
+            :y="slide4Chart.fiatY - 4"
+            width="8"
+            height="8"
+            fill="#d55e00"
+            :opacity="slide4Rule === 'fiat' ? 1 : 0.55"
+          />
+
+          <!-- Bitcoin (dotted blue + triangle) -->
+          <path
+            :d="slide4Chart.btcPath"
+            fill="none"
+            stroke="#0072b2"
+            stroke-dasharray="2 4"
+            stroke-linecap="round"
+            :stroke-width="slide4Rule === 'btc' ? 3.4 : 2.2"
+            :opacity="slide4Rule === 'btc' ? 1 : 0.42"
+          />
+          <polygon
+            :points="`${slide4Chart.xEnd},${slide4Chart.btcY - 5} ${slide4Chart.xEnd - 4.5},${slide4Chart.btcY + 4} ${slide4Chart.xEnd + 4.5},${slide4Chart.btcY + 4}`"
+            fill="#0072b2"
+            :opacity="slide4Rule === 'btc' ? 1 : 0.55"
+          />
+
+          <!-- Lotus (solid teal + circle) -->
+          <path
+            :d="slide4Chart.lotusPath"
+            fill="none"
+            stroke="#009e73"
+            :stroke-width="slide4Rule === 'lotus' ? 3.4 : 2.2"
+            :opacity="slide4Rule === 'lotus' ? 1 : 0.42"
+          />
+          <circle
+            :cx="slide4Chart.xEnd"
+            :cy="slide4Chart.lotusY"
+            r="4.5"
+            fill="#009e73"
+            :opacity="slide4Rule === 'lotus' ? 1 : 0.55"
+          />
+        </svg>
+
+        <input
+          id="tour-s4-year"
+          v-model.number="slide4Year"
+          type="range"
+          min="0"
+          max="10"
+          step="1"
+          class="tour-range"
+          @input="stopSlide4Play"
+        />
+
+        <div class="tour-toggle-group" role="group">
+          <button
+            type="button"
+            class="tour-seg-btn tour-seg-btn--legend"
+            :class="{ 'tour-seg-btn--active': slide4Rule === 'fiat' }"
+            @click="slide4Rule = 'fiat'"
+          >
+            <span class="tour-swatch tour-swatch--fiat" aria-hidden="true">■</span>
+            {{ t("tourPage.s4.tabFiat") }} · <strong>${{ slide4Chart.fiatVal }}</strong>
+          </button>
+          <button
+            type="button"
+            class="tour-seg-btn tour-seg-btn--legend"
+            :class="{ 'tour-seg-btn--active': slide4Rule === 'btc' }"
+            @click="slide4Rule = 'btc'"
+          >
+            <span class="tour-swatch tour-swatch--btc" aria-hidden="true">▲</span>
+            {{ t("tourPage.s4.tabBtc") }} · <strong>${{ slide4Chart.btcVal }}</strong>
+          </button>
+          <button
+            type="button"
+            class="tour-seg-btn tour-seg-btn--legend"
+            :class="{ 'tour-seg-btn--active': slide4Rule === 'lotus' }"
+            @click="slide4Rule = 'lotus'"
+          >
+            <span class="tour-swatch tour-swatch--lotus" aria-hidden="true">●</span>
+            {{ t("tourPage.s4.tabLotus") }} · <strong>${{ slide4Chart.lotusVal }}</strong>
+          </button>
+        </div>
+
         <div class="tour-rule-panel">
-          <h3>{{ t(`tourPage.s4.rules.${slide4Rule}.title`) }}</h3>
-          <p>{{ t(`tourPage.s4.rules.${slide4Rule}.body`) }}</p>
+          <p class="tour-rule-body">{{ t(`tourPage.s4.rules.${slide4Rule}.body`) }}</p>
           <p class="tour-rule-verdict">
             <strong>{{ t("tourPage.s4.verdictLabel") }}:</strong>
             {{ t(`tourPage.s4.rules.${slide4Rule}.verdict`) }}
@@ -1152,11 +1338,58 @@ watch(currentSlide, (idx) => {
   transition: width 0.14s ease;
 }
 
+.tour-s4-svg {
+  width: 100%;
+  height: auto;
+  max-height: 11rem;
+  display: block;
+}
+
+.tour-svg-tick {
+  font-size: 11px;
+  fill: #6a5f74;
+  font-variant-numeric: tabular-nums;
+}
+
+.tour-svg-tick--bold {
+  font-weight: 700;
+  fill: #3d3147;
+}
+
+.tour-seg-btn--legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.tour-swatch--fiat {
+  color: #d55e00;
+}
+
+.tour-swatch--btc {
+  color: #0072b2;
+}
+
+.tour-swatch--lotus {
+  color: #009e73;
+}
+
+.tour-seg-btn--active .tour-swatch {
+  color: #fff;
+}
+
 .tour-rule-panel {
-  padding: 1rem 1.15rem;
+  padding: 0.75rem 1rem;
   border-radius: 0.8rem;
   border: 1px solid #dfd3e6;
   background: #fff;
+}
+
+.tour-rule-body {
+  margin: 0 0 0.4rem;
+  font-size: 0.92rem;
+  line-height: 1.5;
 }
 
 .tour-rule-panel h3 {

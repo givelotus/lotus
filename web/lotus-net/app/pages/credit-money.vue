@@ -2154,12 +2154,53 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
         <LotusCard variant="subtle" padding="lg" as="section" class="cm-prose">
           <h2>{{ t("creditMoney.after.refsHeading") }}</h2>
           <ol class="cm-refs-list">
-            <li>{{ t("creditMoney.after.ref1") }}</li>
-            <li>{{ t("creditMoney.after.ref2") }}</li>
-            <li>{{ t("creditMoney.after.ref3") }}</li>
-            <li>{{ t("creditMoney.after.ref4") }}</li>
-            <li>{{ t("creditMoney.after.ref5") }}</li>
-            <li>{{ t("creditMoney.after.ref6") }}</li>
+            <li>
+              <a
+                href="https://www.bankofengland.co.uk/quarterly-bulletin/2014/q1/money-creation-in-the-modern-economy"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ t("creditMoney.after.ref1") }}</a>
+            </li>
+            <li>
+              <a
+                href="https://doi.org/10.1103/RevModPhys.81.1703"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ t("creditMoney.after.ref2") }}</a>
+            </li>
+            <li>
+              <a
+                href="https://www.levyinstitute.org/pubs/wp74.pdf"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ t("creditMoney.after.ref3") }}</a>
+            </li>
+            <li>
+              <a
+                href="https://doi.org/10.1086/258537"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ t("creditMoney.after.ref4") }}</a>
+            </li>
+            <li>
+              <a
+                href="https://doi.org/10.1086/260580"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ t("creditMoney.after.ref5") }}</a>
+            </li>
+            <li>
+              <a
+                href="https://www.nobelprize.org/prizes/economic-sciences/1974/hayek/lecture/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ t("creditMoney.after.ref6") }}</a>
+              (<a
+                href="https://www.ssa.gov/history/reports/boskinrpt.html"
+                target="_blank"
+                rel="noopener noreferrer"
+              >SSA</a>)
+            </li>
           </ol>
         </LotusCard>
       </template>

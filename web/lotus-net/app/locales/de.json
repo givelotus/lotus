@@ -2928,7 +2928,9 @@
       },
       "caveatTitle": "Ehrliche Zielkonflikte & wo Lotus noch scheitern kann",
       "caveatBody": "Kein Protokoll garantiert Akzeptanz. Lotus steht weiterhin vor einer harten Kaltstart-Liquiditätskluft gegenüber USD-Stablecoins, möglichen ASIC-/Hashrate-Schocks in der Frühphase und Reibung bei Fiat-Schnittstellen bei staatlichem Gegenwind. Gutes Geld ersetzt auch keine demokratischen öffentlichen Güter — es beendet nur heimliche Verwässerung.",
-      "deepLink": "Die vollständige Architektur von Wirtschaftliches Rapture lesen →"
+      "deepLink": "Die vollständige Architektur von Wirtschaftliches Rapture lesen →",
+      "chartPrompt": "Preis eines $5-Kaffees bei 5×-Nachfrageschub (10-Jahres-Sim)",
+      "yearLabel": "Jahr {n}"
     },
     "s5": {
       "eyebrow": "5 · Kann ehrliches Geld wirklich gewinnen?",

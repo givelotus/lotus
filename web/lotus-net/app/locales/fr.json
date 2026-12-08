@@ -2928,7 +2928,9 @@
       },
       "caveatTitle": "Compromis honnêtes & risques d’échec pour Lotus",
       "caveatBody": "Aucun protocole ne garantit l’adoption. Lotus reste confronté à un fossé brutal de liquidité au démarrage face aux stablecoins USD, à de possibles chocs ASIC/hashrate au début, et aux frictions d’accès fiat si les États résistent. Une monnaie saine ne remplace pas non plus les biens publics démocratiques : elle met simplement fin à la dilution furtive.",
-      "deepLink": "Lire toute l’architecture Rapture Économique →"
+      "deepLink": "Lire toute l’architecture Rapture Économique →",
+      "chartPrompt": "Prix d’un café à 5 $ lors d’une vague d’adoption 5× (sim. 10 ans)",
+      "yearLabel": "An {n}"
     },
     "s5": {
       "eyebrow": "5 · Une monnaie honnête peut-elle vraiment gagner ?",

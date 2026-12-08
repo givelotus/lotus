@@ -2928,7 +2928,9 @@
       },
       "caveatTitle": "Trade-offs honestos e onde o Lotus ainda pode falhar",
       "caveatBody": "Nenhum protocolo garante adoção. O Lotus ainda enfrenta um abismo severo de liquidez inicial contra stablecoins em USD, possíveis choques de ASIC/hashrate no crescimento inicial e atrito nas rampas fiat caso Estados reajam. Dinheiro sólido também não substitui bens públicos democráticos — apenas interrompe a diluição oculta.",
-      "deepLink": "Ler toda a arquitetura Rapture Econômico →"
+      "deepLink": "Ler toda a arquitetura Rapture Econômico →",
+      "chartPrompt": "Preço de um café de $5 durante uma onda de adoção 5× (sim. 10 anos)",
+      "yearLabel": "Ano {n}"
     },
     "s5": {
       "eyebrow": "5 · Dinheiro honesto pode mesmo vencer?",
