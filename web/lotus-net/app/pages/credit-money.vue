@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import AbmLabShell, {
   type AbmKpi,
@@ -39,8 +39,8 @@ useHead({
 
 const INITIAL_MONTHS = 0;
 const MAX_MONTHS = 360;
-const PLAY_STEP_MONTHS = 2;
-const PLAY_INTERVAL_MS = 110;
+const PLAY_STEP_MONTHS = 1;
+const PLAY_BASE_INTERVAL_MS = 420;
 const MANUAL_STEP_MONTHS = 6;
 
 const SOURCE_HREF =
@@ -58,6 +58,7 @@ const activePreset = ref<CreditMoneyPresetId | "custom">("current_2026");
 const currentStep = ref<number>(INITIAL_MONTHS);
 const compareLotus = ref<boolean>(true);
 const playing = ref<boolean>(false);
+const playSpeed = ref<number>(1);
 const activeTab = ref<string>("grid");
 
 // Deterministic synchronous SSR & initial hydration snapshot.
@@ -107,6 +108,7 @@ function selectPreset(id: string) {
 
 function scheduleNextTick() {
   if (!playing.value) return;
+  const delay = Math.max(60, Math.round(PLAY_BASE_INTERVAL_MS / playSpeed.value));
   playTimer = setTimeout(() => {
     playTimer = null;
     if (!playing.value) return;
@@ -121,7 +123,16 @@ function scheduleNextTick() {
       return;
     }
     scheduleNextTick();
-  }, PLAY_INTERVAL_MS);
+  }, delay);
+}
+
+function setPlaySpeed(next: number) {
+  playSpeed.value = next;
+  if (playing.value && playTimer !== null) {
+    clearTimeout(playTimer);
+    playTimer = null;
+    scheduleNextTick();
+  }
 }
 
 function togglePlay() {
@@ -148,6 +159,16 @@ function resetSim() {
   currentStep.value = 0;
   recompute();
 }
+
+onMounted(() => {
+  if (
+    typeof window !== "undefined" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    playing.value = true;
+    scheduleNextTick();
+  }
+});
 
 onBeforeUnmount(() => {
   stopPlayback();
@@ -722,10 +743,12 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
       :equations-code="t('creditMoney.equations.code')"
       :source-href="SOURCE_HREF"
       :source-label="t('creditMoney.equations.sourceLabel')"
+      :speed="playSpeed"
       @select-preset="selectPreset"
       @toggle-play="togglePlay"
       @step="stepForward"
       @reset="resetSim"
+      @update:speed="setPlaySpeed"
       @update:compare-lotus="compareLotus = $event"
     >
       <template #controls>

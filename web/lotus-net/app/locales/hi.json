@@ -2423,7 +2423,14 @@
       "ref4Citation": "Budish, E. (2018). \"The Economic Limits of Bitcoin and the Blockchain.\" NBER Working Paper 24717.",
       "ref4Note": "घटते ब्लॉक पुरस्कारों के तहत संरक्षित स्टॉक मूल्य के सापेक्ष Proof-of-Work सुरक्षा की आवर्ती प्रवाह-लागत का विश्लेषण करता है।",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
-      "ref5Note": "Lightning Network में अत्यधिक हब संकेंद्रण (चैनल-क्षमता Gini ≈ 0.88) को मापता है, जो संरचनात्मक केंद्रीकरण दबावों को दर्शाता है।"
+      "ref5Note": "Lightning Network में अत्यधिक हब संकेंद्रण (चैनल-क्षमता Gini ≈ 0.88) को मापता है, जो संरचनात्मक केंद्रीकरण दबावों को दर्शाता है।",
+      "notInfiniteEyebrow": "सबसे कठिन तर्क का उत्तर",
+      "notInfiniteTitle": "Lotus “अनंत मुद्रास्फीति” क्यों नहीं है — और लाइव कैसे जांचें",
+      "notInfiniteBody1": "बिटकॉइन समर्थक पूछते हैं: मंदी में बाजार बिना सीमा वाली आपूर्ति को क्यों नहीं गिराएगा? Lotus उत्सर्जन को 11.1-वर्ष की अर्ध-आयु वाले सीमित 42T बूटस्ट्रैप रिजर्व और 2-वर्ष के मूविंग-रेफरेंस PoW टेल में बांटता है, और 50% लेनदेन शुल्क स्थायी रूप से बर्न करता है।",
+      "notInfiniteBody2": "सिमुलेशन केवल विचार के लिए हैं; वास्तविक प्रमाण भरोसा दिलाते हैं। Explorer पर लाइव ब्लॉक, उत्सर्जन और शुल्क बर्न देखें या Vase आजमाएं।",
+      "ctaExplorer": "Explorer पर लाइव चेन देखें",
+      "ctaVase": "Vase आजमाएं",
+      "ctaCurrencyComp": "मुद्रा प्रतिस्पर्धा जांचें"
     },
     "dual": {
       "btcPanelTitle": "Bitcoin (21M सीमा) · दुकानें",
@@ -2486,7 +2493,9 @@
       "agentCountLabel": "सिम्युलेटेड परिवार और दुकानें",
       "agentCountHint": "शहर का आकार 50 से 1,000 तक बदलें (90% परिवार, 10% दुकानें)।",
       "legalTenderLabel": "कानूनी निविदा और कर घर्षण (ग्रेशम का नियम)",
-      "legalTenderHint": "निश्चित-दर कानूनी मुद्रा लागू करने से ग्रेशम का नियम (USD खर्च करें, XPI/BTC बचाएं) चलता है; फ्लोटिंग दर पर थियर्स का नियम (अच्छा पैसा खराब को बाहर करता है) लागू होता है।"
+      "legalTenderHint": "निश्चित-दर कानूनी मुद्रा लागू करने से ग्रेशम का नियम (USD खर्च करें, XPI/BTC बचाएं) चलता है; फ्लोटिंग दर पर थियर्स का नियम (अच्छा पैसा खराब को बाहर करता है) लागू होता है।",
+      "minorityLabel": "प्रतिबद्ध XPI अल्पसंख्यक (तालेब नियम)",
+      "minorityHint": "Lotus उपयोगकर्ताओं का हिस्सा जो XPI को प्राथमिकता देते हैं और संभव होने पर USD/BTC अस्वीकार करते हैं, जिससे लचीले व्यापारी XPI स्वीकार करने लगते हैं।"
     },
     "presets": {
       "emergingCrisis": "उभरते बाज़ार का संकट",
@@ -2652,6 +2661,7 @@
     "bitcoinTitle": "Bitcoin मानक",
     "bitcoinDesc": "बिना USD 21M सीमा बनाम Lotus",
     "competitionTitle": "मुद्रा प्रतिस्पर्धा",
-    "competitionDesc": "आज USD, BTC और XPI"
+    "competitionDesc": "आज USD, BTC और XPI",
+    "speedAriaLabel": "प्लेबैक गति"
   }
 }

@@ -2423,7 +2423,14 @@
       "ref4Citation": "Budish, E. (2018). \"The Economic Limits of Bitcoin and the Blockchain.\" NBER Working Paper 24717.",
       "ref4Note": "Analyse le coût de flux récurrent de la sécurité en preuve de travail par rapport à la valeur de stock protégée lorsque les récompenses de bloc diminuent.",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
-      "ref5Note": "Mesure l’extrême concentration des nœuds sur le Lightning Network (Gini de capacité des canaux ≈ 0,88), mettant en évidence des pressions structurelles vers la centralisation."
+      "ref5Note": "Mesure l’extrême concentration des nœuds sur le Lightning Network (Gini de capacité des canaux ≈ 0,88), mettant en évidence des pressions structurelles vers la centralisation.",
+      "notInfiniteEyebrow": "Répondre à l’objection la plus forte",
+      "notInfiniteTitle": "Pourquoi Lotus n’est pas une « inflation infinie » — et comment vérifier en direct",
+      "notInfiniteBody1": "Un bitcoiner demandera : qu’est-ce qui empêche le marché de pénaliser une offre non plafonnée en marché baissier ? Lotus combine une réserve finie de 42T à demi-vie de 11,1 ans avec une queue PoW à référence glissante sur 2 ans qui se contracte automatiquement, tout en brûlant 50 % des frais.",
+      "notInfiniteBody2": "Les simulations ouvrent la réflexion ; les preuves réelles concluent. Vérifiez blocs, émission et frais brûlés en direct sur Explorer ou essayez Vase.",
+      "ctaExplorer": "Voir la chaîne en direct sur Explorer",
+      "ctaVase": "Essayer Vase",
+      "ctaCurrencyComp": "Tester la concurrence monétaire"
     },
     "dual": {
       "btcPanelTitle": "Bitcoin (Plafond 21M) · Commerces",
@@ -2486,7 +2493,9 @@
       "agentCountLabel": "Ménages et commerces simulés",
       "agentCountHint": "Ajustez la taille de la ville de 50 à 1 000 citoyens et commerces (90% ménages, 10% boutiques).",
       "legalTenderLabel": "Cours légal et friction fiscale (Loi de Gresham)",
-      "legalTenderHint": "Le cours légal à taux fixe active la loi de Gresham (dépenser l’USD au pair, thésauriser XPI/BTC) ; un taux flottant active la loi de Thiers (la bonne monnaie chasse la mauvaise)."
+      "legalTenderHint": "Le cours légal à taux fixe active la loi de Gresham (dépenser l’USD au pair, thésauriser XPI/BTC) ; un taux flottant active la loi de Thiers (la bonne monnaie chasse la mauvaise).",
+      "minorityLabel": "Minorité engagée XPI (Règle de Taleb)",
+      "minorityHint": "Part d’utilisateurs Lotus préférant XPI et refusant USD/BTC dès que possible, incitant les commerçants flexibles à accepter XPI."
     },
     "presets": {
       "emergingCrisis": "Crise des marchés émergents",
@@ -2652,6 +2661,7 @@
     "bitcoinTitle": "Étalon Bitcoin",
     "bitcoinDesc": "Plafond 21M sans USD vs. Lotus",
     "competitionTitle": "Concurrence Monétaire",
-    "competitionDesc": "USD vs. BTC vs. XPI aujourd’hui"
+    "competitionDesc": "USD vs. BTC vs. XPI aujourd’hui",
+    "speedAriaLabel": "Vitesse de lecture"
   }
 }

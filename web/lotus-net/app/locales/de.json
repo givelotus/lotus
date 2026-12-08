@@ -2423,7 +2423,14 @@
       "ref4Citation": "Budish, E. (2018). \"The Economic Limits of Bitcoin and the Blockchain.\" NBER Working Paper 24717.",
       "ref4Note": "Analysiert die laufenden Flusskosten der Proof-of-Work-Sicherheit im Verhältnis zum geschützten Bestandswert bei sinkenden Blockbelohnungen.",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
-      "ref5Note": "Misst extreme Hub-Konzentration im Lightning Network (Kanalkapazitäts-Gini ≈ 0,88) und zeigt strukturelle Zentralisierungszwänge."
+      "ref5Note": "Misst extreme Hub-Konzentration im Lightning Network (Kanalkapazitäts-Gini ≈ 0,88) und zeigt strukturelle Zentralisierungszwänge.",
+      "notInfiniteEyebrow": "Antwort auf das stärkste Gegenargument",
+      "notInfiniteTitle": "Warum Lotus keine „endlose Inflation“ ist — und wie man es live prüft",
+      "notInfiniteBody1": "Ein Bitcoiner fragt: Was hindert den Markt daran, ein ungedeckeltes Angebot im Bärenmarkt abzustrafen? Lotus trennt die Emission in eine endliche 42T-Bootstrap-Reserve mit 11,1 Jahren Halbwertszeit plus einen gleitenden 2-Jahres-PoW-Tail, der bei sinkender Hashrate schrumpft, und verbrennt 50 % aller Gebühren dauerhaft.",
+      "notInfiniteBody2": "Simulationen schaffen Glaubwürdigkeit; echte Daten überzeugen. Prüfe Blöcke, Emission und Gebühren-Burn live im Explorer oder teste Vase.",
+      "ctaExplorer": "Live-Chain im Explorer prüfen",
+      "ctaVase": "Vase testen",
+      "ctaCurrencyComp": "Währungswettbewerb testen"
     },
     "dual": {
       "btcPanelTitle": "Bitcoin (21M-Limit) · Läden",
@@ -2486,7 +2493,9 @@
       "agentCountLabel": "Simulierte Haushalte & Läden",
       "agentCountHint": "Skaliere die Stadt von 50 bis 1.000 Bürger und Läden (90% Haushalte, 10% Geschäfte).",
       "legalTenderLabel": "Gesetzliches Zahlungsmittel & Steuerreibung (Gresham)",
-      "legalTenderHint": "Gesetzlicher Annahmezwang zu festem Kurs löst das Greshamsche Gesetz aus (USD ausgeben, XPI/BTC sparen); freie Kurse ermöglichen das Thierssche Gesetz (gutes Geld verdrängt schlechtes)."
+      "legalTenderHint": "Gesetzlicher Annahmezwang zu festem Kurs löst das Greshamsche Gesetz aus (USD ausgeben, XPI/BTC sparen); freie Kurse ermöglichen das Thierssche Gesetz (gutes Geld verdrängt schlechtes).",
+      "minorityLabel": "Überzeugte XPI-Minderheit (Taleb-Regel)",
+      "minorityHint": "Anteil der Lotus-Nutzer, die XPI bevorzugen und USD/BTC möglichst ablehnen, sodass flexible Händler XPI hinzufügen, um diese Kunden zu halten."
     },
     "presets": {
       "emergingCrisis": "Schwellenländer-Krise",
@@ -2652,6 +2661,7 @@
     "bitcoinTitle": "Bitcoin-Standard",
     "bitcoinDesc": "21M-Limit ohne USD vs. Lotus",
     "competitionTitle": "Währungswettbewerb",
-    "competitionDesc": "USD vs. BTC vs. XPI heute"
+    "competitionDesc": "USD vs. BTC vs. XPI heute",
+    "speedAriaLabel": "Wiedergabegeschwindigkeit"
   }
 }

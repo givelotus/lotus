@@ -2423,7 +2423,14 @@
       "ref4Citation": "Budish, E. (2018). \"The Economic Limits of Bitcoin and the Blockchain.\" NBER Working Paper 24717.",
       "ref4Note": "ブロック報酬が逓減する中で保護されるストック価値に対する、プルーフ・オブ・ワーク・セキュリティの継続的フローコストを分析しています。",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
-      "ref5Note": "Lightning Network における極端なハブ集中（チャネル容量ジニ係数 ≈ 0.88）を測定し、構造的な中央集権化圧力を示しています。"
+      "ref5Note": "Lightning Network における極端なハブ集中（チャネル容量ジニ係数 ≈ 0.88）を測定し、構造的な中央集権化圧力を示しています。",
+      "notInfiniteEyebrow": "最も厳しい反論への回答",
+      "notInfiniteTitle": "Lotus が「無限インフレ」ではない理由 — そしてライブ検証の方法",
+      "notInfiniteBody1": "ビットコイン支持者は「上限のない供給は弱気相場で無限インフレとみなされないか」と問います。Lotus は半減期 11.1 年の有限 42T ブートストラップ準備金と、ハッシュレート低下時に自動縮小する 2 年移動参照 PoW テール発行を組み合わせ、手数料の 50% を永久バーンします。",
+      "notInfiniteBody2": "シミュレーションは議論の出発点にすぎません。Explorer で実際のブロック・発行・バーンをリアルタイム確認するか、Vase を試してください。",
+      "ctaExplorer": "Explorer でライブチェーンを確認",
+      "ctaVase": "Vase ウォレットを試す",
+      "ctaCurrencyComp": "通貨競争ラボを試す"
     },
     "dual": {
       "btcPanelTitle": "Bitcoin（2100万上限）· 店舗",
@@ -2486,7 +2493,9 @@
       "agentCountLabel": "シミュレーション世帯・店舗数",
       "agentCountHint": "町の規模を50〜1,000に調整（90%世帯・10%店舗）。",
       "legalTenderLabel": "法定通貨強制・税摩擦（グレシャムの法則）",
-      "legalTenderHint": "固定相場の法定通貨強制はグレシャムの法則（USDを使いXPI/BTCを貯蓄）を引き起こし、変動相場ではティエールの法則（良貨が悪貨を駆逐）が働きます。"
+      "legalTenderHint": "固定相場の法定通貨強制はグレシャムの法則（USDを使いXPI/BTCを貯蓄）を引き起こし、変動相場ではティエールの法則（良貨が悪貨を駆逐）が働きます。",
+      "minorityLabel": "XPI 強硬少数派（タレブの法則）",
+      "minorityHint": "可能な限り XPI を優先し USD/BTC を拒否する Lotus 支持者の割合。柔軟な店舗が顧客獲得のため XPI 決済を導入する契機になります。"
     },
     "presets": {
       "emergingCrisis": "新興国通貨危機",
@@ -2652,6 +2661,7 @@
     "bitcoinTitle": "ビットコイン本位制",
     "bitcoinDesc": "非USD 2100万上限 対 Lotus",
     "competitionTitle": "通貨競争",
-    "competitionDesc": "今日の USD・BTC・XPI"
+    "competitionDesc": "今日の USD・BTC・XPI",
+    "speedAriaLabel": "再生速度"
   }
 }

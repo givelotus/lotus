@@ -2423,7 +2423,14 @@
       "ref4Citation": "Budish, E. (2018). \"The Economic Limits of Bitcoin and the Blockchain.\" NBER Working Paper 24717.",
       "ref4Note": "Sinusuri ang paulit-ulit na gastos sa daloy ng seguridad ng Proof-of-Work kaugnay ng halaga ng stock na pinoprotektahan sa ilalim ng lumiliit na mga block reward.",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
-      "ref5Note": "Sinusukat ang matinding konsentrasyon ng hub sa Lightning Network (Gini ng kapasidad ng channel ≈ 0.88), na nagpapakita ng mga istruktural na presyur ng sentralisasyon."
+      "ref5Note": "Sinusukat ang matinding konsentrasyon ng hub sa Lightning Network (Gini ng kapasidad ng channel ≈ 0.88), na nagpapakita ng mga istruktural na presyur ng sentralisasyon.",
+      "notInfiniteEyebrow": "Pagsagot sa Pinakamabigat na Kontra-Argumento",
+      "notInfiniteTitle": "Bakit hindi “walang hanggang implasyon” ang Lotus — at paano ito i-verify nang live",
+      "notInfiniteBody1": "Tanong ng mga Bitcoiner: ano ang pipigil sa merkado na ibaba ang halaga ng walang cap na supply sa bear market? Hinahati ng Lotus ang issuance sa limitadong 42T bootstrap reserve na may 11.1-taong half-life at 2-taong moving-reference PoW tail na awtomatikong lumiliit, habang sinusunog ang 50% ng lahat ng bayarin.",
+      "notInfiniteBody2": "Ang mga simulation ay panimula lamang; ang totoong patunay ang nagpapasya. Suriin ang live na mga block at burn sa Explorer o subukan ang Vase.",
+      "ctaExplorer": "Suriin ang Live Chain sa Explorer",
+      "ctaVase": "Subukan ang Vase",
+      "ctaCurrencyComp": "Subukan ang Currency Competition"
     },
     "dual": {
       "btcPanelTitle": "Bitcoin (21M Cap) · Mga Tindahan",
@@ -2486,7 +2493,9 @@
       "agentCountLabel": "Bilang ng pamilya at tindahan",
       "agentCountHint": "Baguhin ang laki ng bayan mula 50 hanggang 1,000 (90% pamilya, 10% tindahan).",
       "legalTenderLabel": "Legal tender at buwis (Batas ni Gresham)",
-      "legalTenderHint": "Ang fixed-rate legal-tender enforcement ay nagpapairal ng Batas ni Gresham (gastusin ang USD, itabi ang XPI/BTC); ang floating exchange rate ay nagpapairal ng Batas ni Thiers (pinapalitan ng mabuting pera ang masama)."
+      "legalTenderHint": "Ang fixed-rate legal-tender enforcement ay nagpapairal ng Batas ni Gresham (gastusin ang USD, itabi ang XPI/BTC); ang floating exchange rate ay nagpapairal ng Batas ni Thiers (pinapalitan ng mabuting pera ang masama).",
+      "minorityLabel": "Nakatuong Minorya sa XPI (Taleb Rule)",
+      "minorityHint": "Bahagi ng mga gumagamit ng Lotus na mas pinipili ang XPI at tumatanggi sa USD/BTC hangga’t maaari, kaya nagdaragdag ng XPI ang mga tindahan."
     },
     "presets": {
       "emergingCrisis": "Krisis sa Umuusbong na Merkado",
@@ -2652,6 +2661,7 @@
     "bitcoinTitle": "Bitcoin Standard",
     "bitcoinDesc": "21M cap walang USD vs. Lotus",
     "competitionTitle": "Kompetisyon ng Salapi",
-    "competitionDesc": "USD vs. BTC vs. XPI ngayon"
+    "competitionDesc": "USD vs. BTC vs. XPI ngayon",
+    "speedAriaLabel": "Bilis ng pag-play"
   }
 }

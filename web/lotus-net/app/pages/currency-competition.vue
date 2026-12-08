@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import AbmLabShell, {
   type AbmKpi,
@@ -45,8 +45,8 @@ useHead({
 
 const INITIAL_MONTHS = 0;
 const MAX_MONTHS = 360;
-const PLAY_STEP_MONTHS = 2;
-const PLAY_INTERVAL_MS = 120;
+const PLAY_STEP_MONTHS = 1;
+const PLAY_BASE_INTERVAL_MS = 420;
 const MANUAL_STEP_MONTHS = 6;
 const ENSEMBLE_SEEDS = [2026, 101, 202, 303, 404, 505, 606, 707, 808, 909, 1010];
 
@@ -65,6 +65,7 @@ const params = ref<CurrencyCompParams>({ ...DEFAULT_CURRENCY_COMP_PARAMS });
 const activePreset = ref<CurrencyCompPresetId | "custom">("emerging_crisis");
 const currentStep = ref<number>(INITIAL_MONTHS);
 const playing = ref<boolean>(false);
+const playSpeed = ref<number>(1);
 const activeTab = ref<string>("map");
 
 // Deterministic synchronous SSR & initial hydration snapshot at Month 120.
@@ -120,7 +121,9 @@ function updateParam<K extends keyof CurrencyCompParams>(
     [key]: value,
   };
   if (
-    (key === "seedMiningGifting" || key === "externalOnboarding") &&
+    (key === "seedMiningGifting" ||
+      key === "externalOnboarding" ||
+      key === "intransigentMinorityPct") &&
     typeof value === "number" &&
     value > 0 &&
     next.lotusEnabled === false
@@ -150,6 +153,7 @@ function selectPreset(id: string) {
 
 function scheduleNextPlayTick() {
   if (!playing.value) return;
+  const delay = Math.max(60, Math.round(PLAY_BASE_INTERVAL_MS / playSpeed.value));
   playTimer = setTimeout(() => {
     playTimer = null;
     if (!playing.value) return;
@@ -164,7 +168,16 @@ function scheduleNextPlayTick() {
       return;
     }
     scheduleNextPlayTick();
-  }, PLAY_INTERVAL_MS);
+  }, delay);
+}
+
+function setPlaySpeed(next: number) {
+  playSpeed.value = next;
+  if (playing.value && playTimer !== null) {
+    clearTimeout(playTimer);
+    playTimer = null;
+    scheduleNextPlayTick();
+  }
 }
 
 function togglePlay() {
@@ -192,6 +205,16 @@ function resetSim() {
   currentStep.value = 0;
   recompute(false);
 }
+
+onMounted(() => {
+  if (
+    typeof window !== "undefined" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    playing.value = true;
+    scheduleNextPlayTick();
+  }
+});
 
 onBeforeUnmount(() => {
   stopPlayback();
@@ -927,10 +950,12 @@ const neighborCards = computed<NeighborCardView[]>(() => {
       :equations-code="t('currencyComp.equations.code')"
       :source-href="SOURCE_HREF"
       :source-label="t('currencyComp.equations.sourceLabel')"
+      :speed="playSpeed"
       @select-preset="selectPreset"
       @toggle-play="togglePlay"
       @step="stepForward"
       @reset="resetSim"
+      @update:speed="setPlaySpeed"
     >
       <template #controls>
         <div class="cc-controls-head">
@@ -1061,6 +1086,19 @@ const neighborCards = computed<NeighborCardView[]>(() => {
           unit="%"
           :hint="t('currencyComp.controls.legalTenderHint')"
           @update:model-value="updateParam('legalTenderEnforcement', $event)"
+        />
+
+        <AbmSlider
+          id="cc-taleb-minority"
+          :model-value="params.intransigentMinorityPct ?? 0"
+          :min="0"
+          :max="25"
+          :step="1"
+          :label="t('currencyComp.controls.minorityLabel')"
+          :display-value="String(params.intransigentMinorityPct ?? 0)"
+          unit="%"
+          :hint="t('currencyComp.controls.minorityHint')"
+          @update:model-value="updateParam('intransigentMinorityPct', $event)"
         />
       </template>
 

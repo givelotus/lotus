@@ -60,6 +60,7 @@ const props = defineProps<{
   pauseLabel: string;
   stepLabel: string;
   resetLabel: string;
+  speed?: number;
   equationsTitle: string;
   equationsIntro: string;
   equationsCode: string;
@@ -72,8 +73,11 @@ const emit = defineEmits<{
   "toggle-play": [];
   step: [];
   reset: [];
+  "update:speed": [value: number];
   "update:compareLotus": [value: boolean];
 }>();
+
+const SPEED_OPTIONS = [1, 2, 4] as const;
 
 const equationsAccordionItems = computed(() => [
   {
@@ -175,6 +179,25 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
         >
           {{ resetLabel }}
         </LotusButton>
+
+        <div
+          v-if="speed !== undefined"
+          class="abm-shell__speed"
+          role="group"
+          :aria-label="t('abmSwitcher.speedAriaLabel')"
+        >
+          <LotusButton
+            v-for="opt in SPEED_OPTIONS"
+            :key="opt"
+            :variant="speed === opt ? 'primary' : 'secondary'"
+            size="sm"
+            :aria-pressed="speed === opt"
+            class="abm-shell__speed-btn"
+            @click="emit('update:speed', opt)"
+          >
+            {{ opt }}×
+          </LotusButton>
+        </div>
 
         <LotusBadge variant="accent" size="md" dot class="abm-shell__month">
           {{ monthLabel }}
@@ -418,6 +441,20 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
 
 .abm-shell__btn {
   min-height: 2.75rem;
+}
+
+.abm-shell__speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.abm-shell__speed-btn {
+  min-width: 2.5rem;
+  min-height: 2.35rem;
+  padding-inline: 0.55rem;
+  font-family: var(--lotus-font-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
 }
 
 .abm-shell__icon {

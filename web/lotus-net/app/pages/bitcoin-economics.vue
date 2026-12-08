@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import AbmLabShell, {
   type AbmKpi,
@@ -40,6 +40,7 @@ useHead({
 
 const INITIAL_MONTHS = 0;
 const MAX_MONTHS = 360;
+const PLAY_BASE_INTERVAL_MS = 420;
 const FIRST_HALVING_MONTH = 48;
 const HALVING_INTERVAL_MONTHS = 48;
 const INITIAL_BLOCK_SUBSIDY = 50;
@@ -48,6 +49,7 @@ const params = ref<BitcoinEconParams>({ ...DEFAULT_BITCOIN_ECON_PARAMS });
 const activePreset = ref<string>("halving_cycle");
 const currentMonth = ref<number>(INITIAL_MONTHS);
 const playing = ref<boolean>(false);
+const playSpeed = ref<number>(1);
 const compareLotus = ref<boolean>(true);
 const activeTab = ref<string>("grid");
 const selectedShopId = ref<number>(0);
@@ -60,14 +62,42 @@ const snapshot = computed(() =>
 const latest = computed(() => snapshot.value.latest);
 const coffeeLedger = computed(() => snapshot.value.coffeeLedger);
 
-let playbackTimer: ReturnType<typeof setInterval> | null = null;
+let playbackTimer: ReturnType<typeof setTimeout> | null = null;
 
 function stopPlayback() {
   if (playbackTimer !== null) {
-    clearInterval(playbackTimer);
+    clearTimeout(playbackTimer);
     playbackTimer = null;
   }
   playing.value = false;
+}
+
+function scheduleNextTick() {
+  if (!playing.value) return;
+  const delay = Math.max(60, Math.round(PLAY_BASE_INTERVAL_MS / playSpeed.value));
+  playbackTimer = setTimeout(() => {
+    playbackTimer = null;
+    if (!playing.value) return;
+    if (currentMonth.value >= MAX_MONTHS) {
+      stopPlayback();
+      return;
+    }
+    currentMonth.value = Math.min(MAX_MONTHS, currentMonth.value + 1);
+    if (currentMonth.value >= MAX_MONTHS) {
+      stopPlayback();
+      return;
+    }
+    scheduleNextTick();
+  }, delay);
+}
+
+function setPlaySpeed(next: number) {
+  playSpeed.value = next;
+  if (playing.value && playbackTimer !== null) {
+    clearTimeout(playbackTimer);
+    playbackTimer = null;
+    scheduleNextTick();
+  }
 }
 
 function togglePlay() {
@@ -79,17 +109,18 @@ function togglePlay() {
     currentMonth.value = 0;
   }
   playing.value = true;
-  playbackTimer = setInterval(() => {
-    if (currentMonth.value >= MAX_MONTHS) {
-      stopPlayback();
-      return;
-    }
-    currentMonth.value = Math.min(MAX_MONTHS, currentMonth.value + 1);
-    if (currentMonth.value >= MAX_MONTHS) {
-      stopPlayback();
-    }
-  }, 160);
+  scheduleNextTick();
 }
+
+onMounted(() => {
+  if (
+    typeof window !== "undefined" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    playing.value = true;
+    scheduleNextTick();
+  }
+});
 
 function stepOnce() {
   stopPlayback();
@@ -654,10 +685,12 @@ const references = computed(() => [
     :equations-code="t('bitcoinEconomics.equations.code')"
     source-href="https://github.com/givelotus/lotus/blob/main/web/lotus-net/app/sim/bitcoinEconomicsAbm.ts"
     :source-label="t('bitcoinEconomics.equations.sourceLabel')"
+    :speed="playSpeed"
     @select-preset="selectPreset"
     @toggle-play="togglePlay"
     @step="stepOnce"
     @reset="resetSim"
+    @update:speed="setPlaySpeed"
     @update:compare-lotus="compareLotus = $event"
   >
     <template #controls>
@@ -1411,6 +1444,37 @@ const references = computed(() => [
           </NuxtLink>
           <NuxtLink :to="lp('/credit-money/')" class="btc-link-btn">
             {{ t("bitcoinEconomics.after.ctaCreditMoney") }}
+          </NuxtLink>
+        </div>
+      </LotusCard>
+
+      <LotusCard variant="subtle" padding="lg" as="section" class="btc-section">
+        <LotusBadge variant="accent" size="sm">
+          {{ t("bitcoinEconomics.after.notInfiniteEyebrow") }}
+        </LotusBadge>
+        <h2 class="btc-section__title">
+          {{ t("bitcoinEconomics.after.notInfiniteTitle") }}
+        </h2>
+        <p class="btc-section__body">
+          {{ t("bitcoinEconomics.after.notInfiniteBody1") }}
+        </p>
+        <p class="btc-section__body">
+          {{ t("bitcoinEconomics.after.notInfiniteBody2") }}
+        </p>
+        <div class="btc-section__actions">
+          <a
+            href="https://explorer.lotus.net/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btc-link-btn btc-link-btn--primary"
+          >
+            {{ t("bitcoinEconomics.after.ctaExplorer") }}
+          </a>
+          <NuxtLink :to="lp('/wallets/')" class="btc-link-btn">
+            {{ t("bitcoinEconomics.after.ctaVase") }}
+          </NuxtLink>
+          <NuxtLink :to="lp('/currency-competition/')" class="btc-link-btn">
+            {{ t("bitcoinEconomics.after.ctaCurrencyComp") }}
           </NuxtLink>
         </div>
       </LotusCard>
