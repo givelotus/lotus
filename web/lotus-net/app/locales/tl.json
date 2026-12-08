@@ -2932,7 +2932,7 @@
     "s5": {
       "eyebrow": "5 · Kaya Ba Talagang Manalo ng Tapat na Pera?",
       "title": "Hindi Kailangang Lumipat ang Lahat nang Sabay-Sabay",
-      "lead": "Sa mga ekonomiyang may mataas na implasyon, tumatakas na ang karaniwang tao sa sirang pera. I-slide sa ibaba ang bahagi ng tapat na minorya para makita kung kailan tatawid sa tipping point ang lokal na paikot na kalakalan.",
+      "lead": "Ang committed minority ay maliit na grupo ng magkakapitbahay na nagpipilit magbayad at tumanggap ng bayad sa XPI hangga’t maaari—pinipili ang mga tindahang tumatanggap ng XPI at nagbibigay ng panimulang balanse sa mga kaibigan. Ayaw tanggihan ng mga tindahan ang mga suki, kaya kapag 5–10% pa lang ng bayan ang humingi ng XPI, idinadagdag ito ng mga negosyo at sumusunod na ang lahat.",
       "prompt": "I-slide ang tapat na minorya sa XPI (0% → 15%)",
       "xpiAcceptLabel": "Bayang Tumatanggap ng XPI (Taon 10)",
       "xpiAcceptSub": "Mga sambahayan & lokal na tindahan",

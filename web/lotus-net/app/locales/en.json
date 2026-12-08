@@ -2932,7 +2932,7 @@
     "s5": {
       "eyebrow": "5 · Can Honest Money Actually Win?",
       "title": "You Don't Need Everyone to Switch at Once",
-      "lead": "In high-inflation economies, ordinary people already flee broken currencies. Slide the committed-minority share below to see when local circular trade crosses the tipping point.",
+      "lead": "A committed minority is a small group of neighbors who insist on paying and getting paid in XPI whenever they can—preferring XPI merchants and gifting a starter balance to friends. Flexible shops do not want to turn away steady customers, so once even 5–10% of a town asks for XPI, merchants add it and the rest of the town follows.",
       "prompt": "Slide committed XPI minority (0% → 15%)",
       "xpiAcceptLabel": "Town Accepting XPI (Year 10)",
       "xpiAcceptSub": "Households & local shops",
