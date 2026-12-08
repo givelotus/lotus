@@ -7,11 +7,14 @@ export interface ChainAddress {
   readonly raw: string;
 }
 
-/** A submitted native-chain transaction, with any prerequisite transactions it depended on. */
+/** A submitted (or signed-for-merchant-broadcast) native-chain transaction. */
 export interface ChainTransaction {
   readonly txHash: string;
+  readonly txid?: string;
   readonly relatedTxHashes?: ReadonlyArray<string>;
   readonly rawTransactions?: ReadonlyArray<string>;
+  readonly rawTx?: Uint8Array;
+  readonly broadcast?: boolean;
 }
 
 export interface NativeTransferRecord {

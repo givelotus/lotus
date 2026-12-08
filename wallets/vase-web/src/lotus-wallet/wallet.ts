@@ -27,7 +27,7 @@ import {
   type LotusPaymentCode,
   type LotusV2ChainDescriptor,
 } from "#lotus-sdk/lotus-v2.ts";
-import { randomBytes } from "@noble/hashes/utils";
+import { hexToBytes, randomBytes } from "@noble/hashes/utils";
 
 import {
   type ChainAddress,
@@ -740,6 +740,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
     maxFee?: bigint;
     expectedFee?: bigint;
     minimumRemainingBalance?: bigint;
+    broadcast?: boolean;
     onSigned?: (signed: ChainTransaction) => Promise<void>;
   }): Promise<ChainTransaction> {
     if (params.minimumRemainingBalance !== undefined)
@@ -752,6 +753,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
         value: params.value,
         maxFee: params.maxFee,
         expectedFee: params.expectedFee,
+        broadcast: params.broadcast,
         onSigned: params.onSigned,
       });
     }
@@ -797,6 +799,9 @@ export class LotusV2Wallet implements NativeWalletHandle {
       this.markClaims();
       return tx;
     });
+    if (params.broadcast === false) {
+      return this.finalizeUnbroadcastSigned(signed, params.onSigned);
+    }
     return this.broadcastSigned(signed, params.onSigned);
   }
 
@@ -806,6 +811,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
     readonly value: bigint;
     readonly maxFee?: bigint;
     readonly expectedFee?: bigint;
+    readonly broadcast?: boolean;
     readonly onSigned?: (signed: ChainTransaction) => Promise<void>;
   }): Promise<ChainTransaction> {
     if (params.value <= 0n) throw new RangeError("Transfer value must be greater than zero");
@@ -860,14 +866,42 @@ export class LotusV2Wallet implements NativeWalletHandle {
       this.markClaims();
       return tx;
     });
+    if (params.broadcast === false) {
+      return this.finalizeUnbroadcastSigned(signed, params.onSigned);
+    }
     return this.broadcastSigned(signed, params.onSigned);
+  }
+
+  private async finalizeUnbroadcastSigned(
+    signed: { readonly txid: string; readonly raw: string },
+    onSigned?: (signed: ChainTransaction) => Promise<void>
+  ): Promise<ChainTransaction> {
+    const transaction: ChainTransaction = {
+      txHash: signed.txid,
+      txid: signed.txid,
+      rawTransactions: [signed.raw],
+      rawTx: hexToBytes(signed.raw),
+      broadcast: false,
+    };
+    try {
+      await onSigned?.(transaction);
+    } finally {
+      this.inFlight.delete(signed.txid);
+    }
+    return transaction;
   }
 
   private async broadcastSigned(
     signed: { readonly txid: string; readonly raw: string },
     onSigned?: (signed: ChainTransaction) => Promise<void>
   ): Promise<ChainTransaction> {
-    const transaction: ChainTransaction = { txHash: signed.txid, rawTransactions: [signed.raw] };
+    const transaction: ChainTransaction = {
+      txHash: signed.txid,
+      txid: signed.txid,
+      rawTransactions: [signed.raw],
+      rawTx: hexToBytes(signed.raw),
+      broadcast: true,
+    };
     try {
       await onSigned?.(transaction);
       await this.indexer.broadcast(signed.raw);

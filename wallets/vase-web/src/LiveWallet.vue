@@ -27,6 +27,12 @@ import { HISTORY_PAGE_SIZE, nextHistoryLimit, paginatePayments } from './history
 import { subscribeChronikBlocks } from './chronik-ws.js';
 import { attachImmatureBalanceTracker } from './immature-balance.js';
 import { usePwaInstall } from './pwa-install.js';
+import {
+  clearCustomerProfile,
+  loadCustomerProfile,
+  saveCustomerProfile,
+  validateCustomerInfo,
+} from './customer-profile.js';
 import lotusIconUrl from '../public/lotus-icon.png';
 
 const props = defineProps({
@@ -43,6 +49,86 @@ const miningActive = ref(false);
 const citizensTestXpiUrl = 'https://lotus.net/citizens/#member-mining-heading';
 const handleApiUrl = import.meta.env.VITE_VASE_HANDLE_API ?? '';
 const title = ref(null);
+const shippingName = ref('');
+const shippingEmail = ref('');
+const shippingPhone = ref('');
+const shippingLine1 = ref('');
+const shippingLine2 = ref('');
+const shippingCity = ref('');
+const shippingRegion = ref('');
+const shippingPostalCode = ref('');
+const shippingCountry = ref('');
+const shippingStatus = ref('');
+const shippingError = ref('');
+const shippingBusy = ref(false);
+
+async function refreshCustomerProfile() {
+  if (!props.checkpoint || !(props.seed instanceof Uint8Array)) return;
+  try {
+    const profile = await loadCustomerProfile(props.seed, props.checkpoint);
+    shippingName.value = profile?.name ?? '';
+    shippingEmail.value = profile?.email ?? '';
+    shippingPhone.value = profile?.phone ?? '';
+    shippingLine1.value = profile?.shippingAddress?.line1 ?? '';
+    shippingLine2.value = profile?.shippingAddress?.line2 ?? '';
+    shippingCity.value = profile?.shippingAddress?.city ?? '';
+    shippingRegion.value = profile?.shippingAddress?.region ?? '';
+    shippingPostalCode.value = profile?.shippingAddress?.postalCode ?? '';
+    shippingCountry.value = profile?.shippingAddress?.country ?? '';
+  } catch {
+    shippingError.value = 'Could not unlock saved shipping details.';
+  }
+}
+
+async function saveShippingProfile() {
+  shippingError.value = '';
+  shippingStatus.value = '';
+  const candidate = {
+    name: shippingName.value,
+    email: shippingEmail.value,
+    phone: shippingPhone.value,
+    shippingAddress: {
+      line1: shippingLine1.value,
+      line2: shippingLine2.value,
+      city: shippingCity.value,
+      region: shippingRegion.value,
+      postalCode: shippingPostalCode.value,
+      country: shippingCountry.value,
+    },
+  };
+  const check = validateCustomerInfo(candidate);
+  if (!check.valid) {
+    shippingError.value = Object.values(check.errors)[0] ?? 'Check your shipping and contact details.';
+    return;
+  }
+  shippingBusy.value = true;
+  try {
+    await saveCustomerProfile(props.seed, props.checkpoint, check.normalized);
+    shippingStatus.value = 'Saved encrypted in this browser vault.';
+  } catch (error) {
+    shippingError.value = error?.message ?? 'Could not save shipping details.';
+  } finally {
+    shippingBusy.value = false;
+  }
+}
+
+function clearShippingProfile() {
+  shippingError.value = '';
+  shippingStatus.value = '';
+  if (props.checkpoint) clearCustomerProfile(props.checkpoint);
+  shippingName.value = '';
+  shippingEmail.value = '';
+  shippingPhone.value = '';
+  shippingLine1.value = '';
+  shippingLine2.value = '';
+  shippingCity.value = '';
+  shippingRegion.value = '';
+  shippingPostalCode.value = '';
+  shippingCountry.value = '';
+  shippingStatus.value = 'Cleared local shipping and contact details.';
+}
+
+watch(() => props.checkpoint, () => { void refreshCustomerProfile(); }, { immediate: true });
 const entry = window.location.hash;
 const reportedPaymentId = /^#payments=([0-9a-f]{64})$/i.exec(entry)?.[1].toLowerCase() ?? '';
 const screen = ref(entry === '#payments' || reportedPaymentId ? 'history' : 'home');
@@ -1223,6 +1309,36 @@ onBeforeUnmount(() => {
             <button type="button" class="secondary" :aria-expanded="pwaInstall.showInstructions.value ? 'true' : 'false'" @click="pwaInstall.promptInstall()">Install app</button>
           </div>
           <p v-if="pwaInstall.showInstructions.value" role="status" class="small install-instructions-inline">{{ pwaInstall.instructions }}</p>
+        </section>
+        <section class="exact-balance-card shipping-profile-card" aria-label="Shipping and contact details">
+          <p class="small muted">Shipping &amp; Contact</p>
+          <p class="small">Stored encrypted in your local Vase vault. Shared only off-chain when you approve a checkout.</p>
+          <form class="shipping-profile-form" @submit.prevent="saveShippingProfile">
+            <label for="settings-shipping-name">Full name</label>
+            <input id="settings-shipping-name" v-model="shippingName" type="text" autocomplete="name" :disabled="shippingBusy">
+            <label for="settings-shipping-email">Email</label>
+            <input id="settings-shipping-email" v-model="shippingEmail" type="email" autocomplete="email" :disabled="shippingBusy">
+            <label for="settings-shipping-phone">Phone</label>
+            <input id="settings-shipping-phone" v-model="shippingPhone" type="tel" autocomplete="tel" :disabled="shippingBusy">
+            <label for="settings-shipping-line1">Street address</label>
+            <input id="settings-shipping-line1" v-model="shippingLine1" type="text" autocomplete="address-line1" :disabled="shippingBusy">
+            <label for="settings-shipping-line2">Apt, suite (optional)</label>
+            <input id="settings-shipping-line2" v-model="shippingLine2" type="text" autocomplete="address-line2" :disabled="shippingBusy">
+            <label for="settings-shipping-city">City</label>
+            <input id="settings-shipping-city" v-model="shippingCity" type="text" autocomplete="address-level2" :disabled="shippingBusy">
+            <label for="settings-shipping-region">State / Region</label>
+            <input id="settings-shipping-region" v-model="shippingRegion" type="text" autocomplete="address-level1" :disabled="shippingBusy">
+            <label for="settings-shipping-postal">Postal code</label>
+            <input id="settings-shipping-postal" v-model="shippingPostalCode" type="text" autocomplete="postal-code" :disabled="shippingBusy">
+            <label for="settings-shipping-country">Country (2-letter code, e.g. US)</label>
+            <input id="settings-shipping-country" v-model="shippingCountry" type="text" maxlength="2" autocomplete="country" :disabled="shippingBusy">
+            <p v-if="shippingError" role="alert" class="error small">{{ shippingError }}</p>
+            <p v-if="shippingStatus" role="status" class="small muted">{{ shippingStatus }}</p>
+            <div class="actions">
+              <button type="submit" class="secondary" :disabled="shippingBusy">Save details</button>
+              <button type="button" class="text-button" :disabled="shippingBusy" @click="clearShippingProfile">Clear</button>
+            </div>
+          </form>
         </section>
         <slot name="settings" />
       </template>
