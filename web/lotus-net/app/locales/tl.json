@@ -2133,8 +2133,8 @@
       "axisX": "Pinagsama-samang % ng mga Kabahayan (Pinakamahirap hanggang Pinakamayaman)",
       "axisY": "Pinagsama-samang % ng Netong Yaman",
       "legendEquality": "Perpektong Pagkakapantay-pantay",
-      "legendCredit": "Credit-Money",
-      "legendLotus": "Lotus (Perang Walang Utang)",
+      "legendCredit": "Credit-Money (Sim)",
+      "legendLotus": "Lotus (Perang Walang Utang) (Sim)",
       "top10Label": "Hawak ng Pinakamataas na 10%",
       "bottom60Label": "Hawak ng Pinakamababang 60%",
       "giniLabel": "Koepisyenteng Gini",
@@ -2142,7 +2142,8 @@
       "explainer": "Kahit na gastusin pabalik ng mga bangko ang 100% ng kanilang kita mula sa interes sa ekonomiya, ang mga kabahayang tinamaan ng mga karaniwang emerhensiya ay kailangang manghiram sa lumalagong interes habang kinukuha ng mga kabahayang may labis na pondo ang kita sa kapital—na lumilikha ng matagalang Boltzmann-Pareto na buntot ng yaman.",
       "top1Label": "Hawak ng Top 1%",
       "top01Label": "Hawak ng Top 0.1%",
-      "usActualBenchmark": "Tunay na benchmark sa U.S. (Fed DFA 2024): Top 10% ay {top10}%, Top 1% ay {top1}%, Top 0.1% ay {top01}%, Wealth Gini {gini}."
+      "usActualBenchmark": "Tunay na benchmark sa U.S. (Fed DFA 2024): Top 10% ay {top10}%, Top 1% ay {top1}%, Top 0.1% ay {top01}%, Wealth Gini {gini}.",
+      "legendUsActual": "Tunay na U.S. (Fed DFA 2024)"
     },
     "choices": {
       "intro": "Sa isang sistemang pananalapi na nakabatay sa utang, ang mga gumagawa ng polisiya ay nakukulong sa pagitan ng dalawang masamang pagpipilian: higpitan ang mga depisit at panoorin ang paglubog ng mga kabahayan sa utang, o magpatakbo ng malalaking depisit upang mabayaran ang mga utang at panoorin ang pagbagsak ng kakayahang bumili ng bilihin.",

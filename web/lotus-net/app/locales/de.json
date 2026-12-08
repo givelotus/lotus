@@ -2133,8 +2133,8 @@
       "axisX": "Kumulierter Anteil der Haushalte (Ärmste bis Reichste, %)",
       "axisY": "Kumulierter Anteil am Nettovermögen (%)",
       "legendEquality": "Vollkommene Gleichheit",
-      "legendCredit": "Kreditgeld",
-      "legendLotus": "Lotus (Schuldenfreies Geld)",
+      "legendCredit": "Kreditgeld (Sim)",
+      "legendLotus": "Lotus (Schuldenfreies Geld) (Sim)",
       "top10Label": "Reichste 10 % halten",
       "bottom60Label": "Untere 60 % halten",
       "giniLabel": "Gini-Koeffizient",
@@ -2142,7 +2142,8 @@
       "explainer": "Selbst wenn Banken 100 % ihrer Zinsgewinne wieder in die Wirtschaft ausgeben, müssen von gewöhnlichen Notfällen getroffene Haushalte zu Zinseszinsen leihen, während Überschusshaushalte Kapitalrenditen abschöpfen – das erzeugt einen anhaltenden Boltzmann-Pareto-Vermögensüberhang.",
       "top1Label": "Top 1 % besitzen",
       "top01Label": "Top 0,1 % besitzen",
-      "usActualBenchmark": "Echter US-Vergleichswert (Fed DFA 2024): Top 10 % halten {top10} %, Top 1 % {top1} %, Top 0,1 % {top01} %, Vermögens-Gini {gini}."
+      "usActualBenchmark": "Echter US-Vergleichswert (Fed DFA 2024): Top 10 % halten {top10} %, Top 1 % {top1} %, Top 0,1 % {top01} %, Vermögens-Gini {gini}.",
+      "legendUsActual": "Echte USA (Fed DFA 2024)"
     },
     "choices": {
       "intro": "In einem schuldbasierten Geldsystem stecken Entscheidungsträger zwischen zwei schlechten Optionen fest: Defizite bremsen und zusehen, wie Haushalte unter Wasser geraten – oder hohe Defizite fahren, damit Schulden bedient werden können, und zusehen, wie die Lebensmittelkaufkraft einbricht.",

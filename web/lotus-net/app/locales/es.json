@@ -2133,8 +2133,8 @@
       "axisX": "% acumulado de hogares (del más pobre al más rico)",
       "axisY": "% acumulado de riqueza neta",
       "legendEquality": "Igualdad perfecta",
-      "legendCredit": "Dinero a crédito",
-      "legendLotus": "Lotus (Efectivo libre de deuda)",
+      "legendCredit": "Dinero a crédito (Sim)",
+      "legendLotus": "Lotus (Efectivo libre de deuda) (Sim)",
       "top10Label": "El 10 % superior posee",
       "bottom60Label": "El 60 % inferior posee",
       "giniLabel": "Coeficiente de Gini",
@@ -2142,7 +2142,8 @@
       "explainer": "Incluso cuando los bancos gastan el 100 % de sus beneficios por intereses de vuelta en la economía, los hogares golpeados por imprevistos ordinarios deben pedir prestado a interés compuesto mientras los hogares con superávit capturan rentas del capital, generando una cola persistente de riqueza tipo Boltzmann-Pareto.",
       "top1Label": "El 1% superior posee",
       "top01Label": "El 0,1% superior posee",
-      "usActualBenchmark": "Referencia real de EE. UU. (Fed DFA 2024): Top 10% posee {top10}%, Top 1% {top1}%, Top 0,1% {top01}%, Gini {gini}."
+      "usActualBenchmark": "Referencia real de EE. UU. (Fed DFA 2024): Top 10% posee {top10}%, Top 1% {top1}%, Top 0,1% {top01}%, Gini {gini}.",
+      "legendUsActual": "EE. UU. real (Fed DFA 2024)"
     },
     "choices": {
       "intro": "En un sistema monetario basado en deuda, los responsables de políticas quedan atrapados entre dos malas opciones: contener los déficits y ver cómo los hogares se hunden bajo el agua, o mantener grandes déficits para seguir pagando las deudas y ver cómo se desploma el poder adquisitivo de los alimentos.",

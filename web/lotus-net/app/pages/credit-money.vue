@@ -598,6 +598,14 @@ const creditLorenzPath = computed(() => buildLorenzPath(snapshot.value.lorenz));
 const lotusLorenzPath = computed(() =>
   buildLorenzPath(snapshot.value.lotusLorenz),
 );
+const usActualLorenzPath = buildLorenzPath([
+  { p: 0, w: 0 },
+  { p: 0.5, w: US_1995_2025_META.dfaBottom50Pct / 100 },
+  { p: 0.9, w: (100 - US_1995_2025_META.dfaTop10Pct) / 100 },
+  { p: 0.99, w: (100 - US_1995_2025_META.dfaTop1Pct) / 100 },
+  { p: 0.999, w: (100 - US_1995_2025_META.dfaTop01Pct) / 100 },
+  { p: 1, w: 1 },
+]);
 const creditLorenzArea = computed(() => {
   const pts = snapshot.value.lorenz;
   if (pts.length === 0) return "";
@@ -1209,6 +1217,18 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                       />
                       {{ t("creditMoney.pie.legendLotus") }}
                     </span>
+                    <span
+                      v-if="activePreset === 'us_1995_2025'"
+                      class="cm-lorenz-leg-item"
+                      role="listitem"
+                    >
+                      <span
+                        class="cm-line-swatch cm-line-swatch--dashed"
+                        style="--sw: #0f766e"
+                        aria-hidden="true"
+                      />
+                      {{ t("creditMoney.pie.legendUsActual") }}
+                    </span>
                   </div>
 
                   <svg
@@ -1272,6 +1292,17 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                       fill="none"
                       stroke="#b91c1c"
                       stroke-width="2.75"
+                      stroke-linejoin="round"
+                    />
+
+                    <!-- Actual U.S. (Fed DFA 2024) Lorenz curve overlay -->
+                    <path
+                      v-if="activePreset === 'us_1995_2025'"
+                      :d="usActualLorenzPath"
+                      fill="none"
+                      stroke="#0f766e"
+                      stroke-width="2.5"
+                      stroke-dasharray="6 4"
                       stroke-linejoin="round"
                     />
 

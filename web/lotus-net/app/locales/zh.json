@@ -2133,8 +2133,8 @@
       "axisX": "家庭累计百分比（从最贫困到最富裕）",
       "axisY": "净财富累计百分比",
       "legendEquality": "完全均等",
-      "legendCredit": "信用货币",
-      "legendLotus": "Lotus（无债现金）",
+      "legendCredit": "信用货币 （模拟）",
+      "legendLotus": "Lotus（无债现金） （模拟）",
       "top10Label": "前 10% 持有",
       "bottom60Label": "后 60% 持有",
       "giniLabel": "基尼系数",
@@ -2142,7 +2142,8 @@
       "explainer": "即便银行将 100% 的利息利润花回经济体，遭遇日常突发状况的家庭仍不得不以复利借贷，而盈余家庭则不断攫取资本回报——最终形成持久的玻尔兹曼-帕累托（Boltzmann-Pareto）财富长尾分布。",
       "top1Label": "前 1% 持有",
       "top01Label": "前 0.1% 持有",
-      "usActualBenchmark": "美国真实基准（美联储 DFA 2024）：前 10% 持有 {top10}%，前 1% 持有 {top1}%，前 0.1% 持有 {top01}%，财富基尼系数 {gini}。"
+      "usActualBenchmark": "美国真实基准（美联储 DFA 2024）：前 10% 持有 {top10}%，前 1% 持有 {top1}%，前 0.1% 持有 {top01}%，财富基尼系数 {gini}。",
+      "legendUsActual": "美国实际数据（Fed DFA 2024）"
     },
     "choices": {
       "intro": "在以债务为根基的货币体系中，决策者被困在两个糟糕选项之间：要么压低赤字、眼睁睁看着家庭陷入资不抵债，要么大举扩大赤字来维持债务偿付、看着食品杂货购买力崩塌。",
