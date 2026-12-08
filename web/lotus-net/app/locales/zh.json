@@ -595,9 +595,9 @@
     },
     "adoption": {
       "title": "普及曲线：起初缓慢，随后瞬间爆发",
-      "early": "较早（{year} 年引爆）",
-      "typical": "典型（{year} 年引爆）",
-      "late": "较晚（{year} 年引爆）",
+      "early": "较早（{year}年）",
+      "typical": "典型（{year}年）",
+      "late": "较晚（{year}年）",
       "note": "可以与你相互收付款的人数。圆点：引爆点。",
       "alt": "折线图：三种模拟情景下使用 Lotus 的人数。每条线多年贴近零，随后在几年内攀升到约 {users} 人。引爆点分别出现在 {early} 年、{typical} 年或 {late} 年。"
     },

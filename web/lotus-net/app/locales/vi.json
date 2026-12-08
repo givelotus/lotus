@@ -595,9 +595,9 @@
     },
     "adoption": {
       "title": "Phổ cập: chậm rãi, rồi bùng nổ ngay lập tức",
-      "early": "Sớm (bùng phát năm {year})",
-      "typical": "Điển hình (bùng phát năm {year})",
-      "late": "Muộn (bùng phát năm {year})",
+      "early": "Sớm ({year})",
+      "typical": "Điển hình ({year})",
+      "late": "Muộn ({year})",
       "note": "Số người bạn có thể trả tiền hoặc nhận tiền. Chấm tròn: điểm bùng phát.",
       "alt": "Biểu đồ đường về số người dùng Lotus trong ba kịch bản mô phỏng. Mỗi đường nằm gần mức không trong nhiều năm, rồi chỉ trong vài năm tăng lên khoảng {users} người. Điểm bùng phát rơi vào năm {early}, {typical} hoặc {late}."
     },

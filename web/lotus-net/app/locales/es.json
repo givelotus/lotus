@@ -595,9 +595,9 @@
     },
     "adoption": {
       "title": "Adopción: despacio, y luego de golpe",
-      "early": "Temprano (inflexión en {year})",
-      "typical": "Típico (inflexión en {year})",
-      "late": "Tardío (inflexión en {year})",
+      "early": "Temprano ({year})",
+      "typical": "Típico ({year})",
+      "late": "Tardío ({year})",
       "note": "Personas a las que puedes pagar o que pueden pagarte. Punto: la inflexión.",
       "alt": "Gráfico de líneas de las personas que usan Lotus en tres escenarios simulados. Cada línea permanece cerca de cero durante años y luego sube en pocos años hasta unos {users} de personas. El punto de inflexión cae en {early}, {typical} o {late}."
     },

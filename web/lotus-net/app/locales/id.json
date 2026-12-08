@@ -595,9 +595,9 @@
     },
     "adoption": {
       "title": "Adopsi: perlahan, lalu serentak sekaligus",
-      "early": "Awal (titik balik {year})",
-      "typical": "Tipikal (titik balik {year})",
-      "late": "Lambat (titik balik {year})",
+      "early": "Awal ({year})",
+      "typical": "Tipikal ({year})",
+      "late": "Lambat ({year})",
       "note": "Orang yang dapat Anda bayar atau yang dapat membayar Anda. Titik: titik balik.",
       "alt": "Diagram garis jumlah orang yang menggunakan Lotus dalam tiga skenario simulasi. Setiap garis bertahan di dekat nol selama bertahun-tahun, lalu dalam beberapa tahun naik ke sekitar {users} orang. Titik balik jatuh pada {early}, {typical}, atau {late}."
     },

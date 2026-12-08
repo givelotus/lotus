@@ -595,9 +595,9 @@
     },
     "adoption": {
       "title": "Adoção: devagar, e depois de uma vez",
-      "early": "Cedo (virada em {year})",
-      "typical": "Típico (virada em {year})",
-      "late": "Tarde (virada em {year})",
+      "early": "Cedo ({year})",
+      "typical": "Típico ({year})",
+      "late": "Tarde ({year})",
       "note": "Pessoas a quem você pode pagar ou que podem pagar você. Ponto: a virada.",
       "alt": "Gráfico de linhas das pessoas que usam Lotus em três cenários simulados. Cada linha fica perto de zero por anos e depois sobe, em poucos anos, até cerca de {users} de pessoas. O ponto de virada cai em {early}, {typical} ou {late}."
     },
