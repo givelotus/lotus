@@ -2677,6 +2677,8 @@
     "competitionTitle": "Kompetisyon ng Salapi",
     "competitionDesc": "USD vs. BTC vs. XPI ngayon",
     "speedAriaLabel": "Bilis ng pag-play",
-    "empiricalRowLabel": "Sim vs. Tunay na Data:"
+    "empiricalRowLabel": "Sim vs. Tunay na Data:",
+    "shareLink": "Ibahagi ang Link",
+    "shareCopied": "Nakopya ang Link!"
   }
 }

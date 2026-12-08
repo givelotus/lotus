@@ -30,6 +30,13 @@ import {
   type NeighborComparison,
 } from "../sim/currencyCompetitionAbm";
 import { REAL_WORLD_CURRENCY_BENCHMARKS } from "../data/empiricalBenchmarks";
+import {
+  copyAbmShareUrl,
+  parseQueryNumber,
+  readAbmQueryParams,
+  syncAbmUrlBar,
+  type AbmShareQuery,
+} from "../utils/abmShareUrl";
 
 const { t } = useI18n({ useScope: "global" });
 const lp = useLocalizedHref();
@@ -68,6 +75,45 @@ const currentStep = ref<number>(INITIAL_MONTHS);
 const playing = ref<boolean>(false);
 const playSpeed = ref<number>(1);
 const activeTab = ref<string>("map");
+const shareCopied = ref<boolean>(false);
+let shareTimer: ReturnType<typeof setTimeout> | null = null;
+
+function buildShareState(includeMonth = false): AbmShareQuery {
+  const isCustom = activePreset.value === "custom";
+  return {
+    preset: activePreset.value,
+    tab: activeTab.value !== "map" ? activeTab.value : undefined,
+    compareLotus: params.value.lotusEnabled,
+    month: includeMonth && currentStep.value > 0 ? currentStep.value : undefined,
+    overrides: isCustom
+      ? {
+          inf: params.value.usdInflationRate,
+          cc: params.value.capitalControls,
+          seed: params.value.seedMiningGifting,
+          vol: params.value.btcVolatility,
+          stk: params.value.networkStickiness,
+          stb: params.value.socialStubbornness,
+          ...(params.value.committedMinorityPct
+            ? { min: params.value.committedMinorityPct }
+            : {}),
+          ...(params.value.agentCount && params.value.agentCount !== 200
+            ? { n: params.value.agentCount }
+            : {}),
+        }
+      : undefined,
+  };
+}
+
+async function handleShare() {
+  const ok = await copyAbmShareUrl(buildShareState(true));
+  if (ok) {
+    shareCopied.value = true;
+    if (shareTimer) clearTimeout(shareTimer);
+    shareTimer = setTimeout(() => {
+      shareCopied.value = false;
+    }, 2000);
+  }
+}
 
 // Deterministic synchronous SSR & initial hydration snapshot at Month 120.
 // Precompute the 11-seed ensemble ONCE through MAX_MONTHS (360) so playback ticks never freeze.
@@ -208,7 +254,73 @@ function resetSim() {
 }
 
 onMounted(() => {
+  let startPaused = false;
+  const sp = readAbmQueryParams();
+  if (sp) {
+    const presetParam = sp.get("preset");
+    if (presetParam && presetParam in CURRENCY_COMP_PRESETS) {
+      const pid = presetParam as CurrencyCompPresetId;
+      activePreset.value = pid;
+      params.value = { ...CURRENCY_COMP_PRESETS[pid].params };
+    }
+    const inf = parseQueryNumber(sp, "inf", 0, 100);
+    const cc = parseQueryNumber(sp, "cc", 0, 100);
+    const seed = parseQueryNumber(sp, "seed", 0, 100);
+    const vol = parseQueryNumber(sp, "vol", 20, 100);
+    const stk = parseQueryNumber(sp, "stk", 0, 100);
+    const stb = parseQueryNumber(sp, "stb", 0, 100);
+    const min = parseQueryNumber(sp, "min", 0, 25);
+    const n = parseQueryNumber(sp, "n", 50, 1000);
+    if (
+      inf !== null ||
+      cc !== null ||
+      seed !== null ||
+      vol !== null ||
+      stk !== null ||
+      stb !== null ||
+      min !== null ||
+      n !== null
+    ) {
+      params.value = {
+        ...params.value,
+        ...(inf !== null ? { usdInflationRate: inf } : {}),
+        ...(cc !== null ? { capitalControls: cc } : {}),
+        ...(seed !== null ? { seedMiningGifting: seed } : {}),
+        ...(vol !== null ? { btcVolatility: vol } : {}),
+        ...(stk !== null ? { networkStickiness: stk } : {}),
+        ...(stb !== null ? { socialStubbornness: stb } : {}),
+        ...(min !== null ? { committedMinorityPct: min } : {}),
+        ...(n !== null ? { agentCount: Math.round(n) } : {}),
+      };
+      if (
+        inf !== null ||
+        cc !== null ||
+        seed !== null ||
+        vol !== null ||
+        stk !== null ||
+        stb !== null ||
+        min !== null
+      ) {
+        activePreset.value = "custom";
+      }
+    }
+    if (sp.get("compare") === "0") {
+      params.value = { ...params.value, lotusEnabled: false };
+    }
+    const tabParam = sp.get("tab");
+    if (tabParam && ["map", "adoption", "profiles", "gresham"].includes(tabParam)) {
+      activeTab.value = tabParam;
+    }
+    const m = parseQueryNumber(sp, "m", 0, MAX_MONTHS);
+    if (m !== null && m > 0) {
+      currentStep.value = Math.round(m);
+      startPaused = true;
+    }
+    recompute();
+  }
+
   if (
+    !startPaused &&
     typeof window !== "undefined" &&
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches
   ) {
@@ -969,11 +1081,13 @@ const neighborCards = computed<NeighborCardView[]>(() => {
       :source-href="SOURCE_HREF"
       :source-label="t('currencyComp.equations.sourceLabel')"
       :speed="playSpeed"
+      :share-copied="shareCopied"
       @select-preset="selectPreset"
       @toggle-play="togglePlay"
       @step="stepForward"
       @reset="resetSim"
       @update:speed="setPlaySpeed"
+      @share="handleShare"
     >
       <template #controls>
         <div class="cc-controls-head">

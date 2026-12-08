@@ -2677,6 +2677,8 @@
     "competitionTitle": "मुद्रा प्रतिस्पर्धा",
     "competitionDesc": "आज USD, BTC और XPI",
     "speedAriaLabel": "प्लेबैक गति",
-    "empiricalRowLabel": "सिम बनाम वास्तविक डेटा:"
+    "empiricalRowLabel": "सिम बनाम वास्तविक डेटा:",
+    "shareLink": "लिंक साझा करें",
+    "shareCopied": "लिंक कॉपी हुआ!"
   }
 }

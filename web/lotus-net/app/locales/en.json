@@ -2677,6 +2677,8 @@
     "competitionTitle": "Currency Competition",
     "competitionDesc": "USD vs. BTC vs. XPI today",
     "speedAriaLabel": "Playback speed",
-    "empiricalRowLabel": "Sim vs. Real Data:"
+    "empiricalRowLabel": "Sim vs. Real Data:",
+    "shareLink": "Share Link",
+    "shareCopied": "Link Copied!"
   }
 }

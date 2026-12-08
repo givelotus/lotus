@@ -2677,6 +2677,8 @@
     "competitionTitle": "通貨競争",
     "competitionDesc": "今日の USD・BTC・XPI",
     "speedAriaLabel": "再生速度",
-    "empiricalRowLabel": "シミュ対実データ："
+    "empiricalRowLabel": "シミュ対実データ：",
+    "shareLink": "リンクを共有",
+    "shareCopied": "コピーしました！"
   }
 }

@@ -25,6 +25,12 @@ import {
   type ShopStatus,
 } from "../sim/bitcoinEconomicsAbm";
 import { BTC_ACTUAL_VOLATILITY_2009_2026 } from "../data/empiricalBenchmarks";
+import {
+  copyAbmShareUrl,
+  parseQueryNumber,
+  readAbmQueryParams,
+  type AbmShareQuery,
+} from "../utils/abmShareUrl";
 
 const { t } = useI18n({ useScope: "global" });
 const lp = useLocalizedHref();
@@ -54,6 +60,40 @@ const playSpeed = ref<number>(1);
 const compareLotus = ref<boolean>(true);
 const activeTab = ref<string>("grid");
 const selectedShopId = ref<number>(0);
+const shareCopied = ref<boolean>(false);
+let shareTimer: ReturnType<typeof setTimeout> | null = null;
+
+function buildShareState(includeMonth = false): AbmShareQuery {
+  const isCustom = activePreset.value === "custom";
+  return {
+    preset: activePreset.value,
+    tab: activeTab.value !== "grid" ? activeTab.value : undefined,
+    compareLotus: compareLotus.value,
+    month: includeMonth && currentMonth.value > 0 ? currentMonth.value : undefined,
+    overrides: isCustom
+      ? {
+          dg: params.value.demandGrowth,
+          sw: params.value.speculativeWave,
+          mgn: params.value.merchantMarginPct,
+          l2: params.value.l2Scaling,
+          ...(params.value.agentCount && params.value.agentCount !== 100
+            ? { n: params.value.agentCount }
+            : {}),
+        }
+      : undefined,
+  };
+}
+
+async function handleShare() {
+  const ok = await copyAbmShareUrl(buildShareState(true));
+  if (ok) {
+    shareCopied.value = true;
+    if (shareTimer) clearTimeout(shareTimer);
+    shareTimer = setTimeout(() => {
+      shareCopied.value = false;
+    }, 2000);
+  }
+}
 
 // Deterministic synchronous SSR + initial hydration snapshot
 const snapshot = computed(() =>
@@ -114,7 +154,49 @@ function togglePlay() {
 }
 
 onMounted(() => {
+  let startPaused = false;
+  const sp = readAbmQueryParams();
+  if (sp) {
+    const presetParam = sp.get("preset");
+    if (presetParam && presetParam in BITCOIN_ECON_PRESETS) {
+      const pid = presetParam as BitcoinPresetId;
+      activePreset.value = pid;
+      params.value = { ...BITCOIN_ECON_PRESETS[pid].params };
+    }
+    const dg = parseQueryNumber(sp, "dg", 0, 100);
+    const sw = parseQueryNumber(sp, "sw", 0, 100);
+    const mgn = parseQueryNumber(sp, "mgn", 2, 40);
+    const l2 = parseQueryNumber(sp, "l2", 0, 100);
+    const n = parseQueryNumber(sp, "n", 50, 500);
+    if (dg !== null || sw !== null || mgn !== null || l2 !== null || n !== null) {
+      params.value = {
+        ...params.value,
+        ...(dg !== null ? { demandGrowth: dg } : {}),
+        ...(sw !== null ? { speculativeWave: sw } : {}),
+        ...(mgn !== null ? { merchantMarginPct: mgn } : {}),
+        ...(l2 !== null ? { l2Scaling: l2 } : {}),
+        ...(n !== null ? { agentCount: Math.round(n) } : {}),
+      };
+      if (dg !== null || sw !== null || mgn !== null || l2 !== null) {
+        activePreset.value = "custom";
+      }
+    }
+    const tabParam = sp.get("tab");
+    if (tabParam && ["grid", "halving", "treasury", "volatility"].includes(tabParam)) {
+      activeTab.value = tabParam;
+    }
+    if (sp.get("compare") === "0") {
+      compareLotus.value = false;
+    }
+    const m = parseQueryNumber(sp, "m", 0, MAX_MONTHS);
+    if (m !== null && m > 0) {
+      currentMonth.value = Math.round(m);
+      startPaused = true;
+    }
+  }
+
   if (
+    !startPaused &&
     typeof window !== "undefined" &&
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches
   ) {
@@ -720,12 +802,14 @@ const references = computed(() => [
     source-href="https://github.com/givelotus/lotus/blob/main/web/lotus-net/app/sim/bitcoinEconomicsAbm.ts"
     :source-label="t('bitcoinEconomics.equations.sourceLabel')"
     :speed="playSpeed"
+    :share-copied="shareCopied"
     @select-preset="selectPreset"
     @toggle-play="togglePlay"
     @step="stepOnce"
     @reset="resetSim"
     @update:speed="setPlaySpeed"
     @update:compare-lotus="compareLotus = $event"
+    @share="handleShare"
   >
     <template #controls>
       <div class="btc-mode">

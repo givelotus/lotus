@@ -2677,6 +2677,8 @@
     "competitionTitle": "통화 경쟁",
     "competitionDesc": "오늘의 USD·BTC·XPI",
     "speedAriaLabel": "재생 속도",
-    "empiricalRowLabel": "시뮬 vs 실제 데이터:"
+    "empiricalRowLabel": "시뮬 vs 실제 데이터:",
+    "shareLink": "링크 공유",
+    "shareCopied": "링크 복사됨!"
   }
 }

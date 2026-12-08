@@ -2677,6 +2677,8 @@
     "competitionTitle": "Конкуренция валют",
     "competitionDesc": "USD vs. BTC vs. XPI сегодня",
     "speedAriaLabel": "Скорость воспроизведения",
-    "empiricalRowLabel": "Сим. vs. Реальные данные:"
+    "empiricalRowLabel": "Сим. vs. Реальные данные:",
+    "shareLink": "Поделиться ссылкой",
+    "shareCopied": "Ссылка скопирована!"
   }
 }
