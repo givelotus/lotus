@@ -83,28 +83,36 @@ async function stageExtensionDownloads(outputDir, targetUrl) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vase</title>
 <style>
+  html, body {
+    width: 288px;
+    min-width: 288px;
+    margin: 0;
+    background: #0d1017;
+    color: #f8fafc;
+    color-scheme: dark;
+  }
   body {
     box-sizing: border-box;
-    inline-size: min(18rem, 100vw);
-    margin: 0;
     padding: 1rem;
-    font: 1rem/1.4 system-ui;
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   }
-  h1 { margin: 0; font-size: 1.5rem; }
-  p { margin: .5rem 0 1rem; }
+  h1 { margin: 0; font-size: 1.25rem; font-weight: 700; }
+  p { margin: .45rem 0 .9rem; color: #cbd5e1; }
   a {
     box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: center;
-    min-block-size: 44px;
-    padding: .5em .75em;
-    border-radius: .5rem;
-    background: #6b0080;
-    color: white;
-    font-weight: 600;
+    min-height: 40px;
+    padding: .5rem .85rem;
+    border-radius: .6rem;
+    background: #e85d99;
+    color: #0b0e14;
+    font-weight: 700;
+    text-decoration: none;
     text-align: center;
   }
+  a:hover { background: #f472b6; }
   a:focus-visible { outline: 2px solid currentColor; outline-offset: -5px; }
 </style>
 <h1>Vase</h1><p>Opens the official Vase Lotus wallet in a new tab.</p>
