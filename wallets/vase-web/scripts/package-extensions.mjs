@@ -439,7 +439,7 @@ export async function packageExtensions({
     }));
     const safariIcons = SAFARI_ICON_SIZES.map((size) => ({
       name: `icons/extension-safari-${size}x${size}.png`,
-      data: tintPng(icon192, SAFARI_TOOLBAR_COLOR, size),
+      data: encodeRgbaPng(resizeRgbaImage(decodedIcon, size)),
     }));
 
     const extScripts = [

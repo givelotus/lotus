@@ -26,6 +26,10 @@ export interface NativeTransferRecord {
   readonly state: "pending" | "confirmed";
   readonly height?: number;
   readonly recordedAt?: number;
+  /** Unix timestamp in seconds (from Chronik block header or timeFirstSeen). */
+  readonly timestamp?: number;
+  /** True when a confirmed coinbase receipt is still within the 100-block maturity window. */
+  readonly maturing?: boolean;
   readonly valueKind?: "net-wallet-debit";
 }
 

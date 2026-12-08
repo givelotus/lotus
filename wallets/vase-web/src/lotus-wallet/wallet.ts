@@ -70,8 +70,10 @@ export const LOTUS_V2_FEE_PER_BYTE = 1n;
 export const LOTUS_V2_DUST_ATOMS = 546n;
 const ADDRESS_GAP = 20;
 const DISCOVERY_BATCH_SIZE = 6;
-const SNAPSHOT_READ_ATTEMPTS = 3;
+const SNAPSHOT_READ_ATTEMPTS = 4;
+const SNAPSHOT_RETRY_DELAYS_MS = [250, 375, 500] as const;
 const SNAPSHOT_RETRY_BUDGET_MS = 12_000;
+const TIMESTAMP_FETCH_CONCURRENCY = 8;
 /** A coinbase output may be spent by a block this many above its own (`nSpendHeight - height >= 100`). */
 export const LOTUS_V2_COINBASE_MATURITY = 100;
 
@@ -619,15 +621,18 @@ export class LotusV2Wallet implements NativeWalletHandle {
         accumulate(output);
         if (own.has(output.txid)) sentHeight.set(output.txid, output.height);
       }
-    const received = new Map<string, { value: bigint; height: number }>();
+    const received = new Map<string, { value: bigint; height: number; maturing: boolean }>();
     for (let index = 0; index <= receiveIndex; index++)
       for (const output of await listOutputs(this.rootAt(0, index))) {
         accumulate(output);
         if (own.has(output.txid)) continue;
         const row = received.get(output.txid);
+        const isMaturing =
+          output.coinbase && tip + 1 - output.height < LOTUS_V2_COINBASE_MATURITY;
         received.set(output.txid, {
           value: (row?.value ?? 0n) + output.value,
           height: output.height,
+          maturing: Boolean(row?.maturing || isMaturing),
         });
       }
     for (const root of new Set((paymentCodeTargets ?? []).map((target) => target.destinationRoot)))
@@ -635,9 +640,12 @@ export class LotusV2Wallet implements NativeWalletHandle {
         accumulate(output);
         if (own.has(output.txid)) continue;
         const row = received.get(output.txid);
+        const isMaturing =
+          output.coinbase && tip + 1 - output.height < LOTUS_V2_COINBASE_MATURITY;
         received.set(output.txid, {
           value: (row?.value ?? 0n) + output.value,
           height: output.height,
+          maturing: Boolean(row?.maturing || isMaturing),
         });
       }
     const recovered: NativeTransferRecord[] = [];
@@ -653,31 +661,64 @@ export class LotusV2Wallet implements NativeWalletHandle {
           state: "confirmed",
           valueKind: "net-wallet-debit",
         });
-      if (debit < 0n) received.set(txid, { value: -debit, height });
+      if (debit < 0n) received.set(txid, { value: -debit, height, maturing: false });
+    }
+    const blockTimeByHeight = new Map<number, number>();
+    if (typeof reader.blockTimestamp === "function") {
+      const heights = new Set<number>();
+      for (const height of sentHeight.values()) heights.add(height);
+      for (const row of recovered) if (row.height !== undefined) heights.add(row.height);
+      for (const row of received.values()) heights.add(row.height);
+      const heightList = [...heights].sort((a, b) => b - a);
+      for (let i = 0; i < heightList.length; i += TIMESTAMP_FETCH_CONCURRENCY) {
+        signal?.throwIfAborted();
+        const batch = heightList.slice(i, i + TIMESTAMP_FETCH_CONCURRENCY);
+        const results = await Promise.all(
+          batch.map(async (height) => [height, await reader.blockTimestamp!(height)] as const)
+        );
+        for (const [height, ts] of results) {
+          if (ts !== undefined) blockTimeByHeight.set(height, ts);
+        }
+      }
     }
     return [
-      ...sends.map(
-        (send): NativeTransferRecord => ({
+      ...sends.map((send): NativeTransferRecord => {
+        const height = sentHeight.get(send.txid);
+        const timestamp =
+          (height !== undefined ? blockTimeByHeight.get(height) : undefined) ??
+          (send.recordedAt >= 1_000_000_000_000
+            ? Math.floor(send.recordedAt / 1000)
+            : send.recordedAt >= 1_000_000_000
+              ? send.recordedAt
+              : undefined);
+        return {
           direction: "sent",
           txid: send.txid,
           value: BigInt(send.value),
           fee: BigInt(send.fee),
           recipient: send.recipient,
           state: unmined.has(send.txid) ? "pending" : "confirmed",
-          ...(sentHeight.has(send.txid) ? { height: sentHeight.get(send.txid) } : {}),
+          ...(height !== undefined ? { height } : {}),
           recordedAt: send.recordedAt,
-        })
-      ),
-      ...recovered,
-      ...[...received].map(
-        ([txid, row]): NativeTransferRecord => ({
+          ...(timestamp !== undefined ? { timestamp } : {}),
+        };
+      }),
+      ...recovered.map((row): NativeTransferRecord => {
+        const timestamp = row.height !== undefined ? blockTimeByHeight.get(row.height) : undefined;
+        return timestamp !== undefined ? { ...row, timestamp } : row;
+      }),
+      ...[...received].map(([txid, row]): NativeTransferRecord => {
+        const timestamp = blockTimeByHeight.get(row.height);
+        return {
           direction: "received",
           txid,
           value: row.value,
           state: "confirmed",
           height: row.height,
-        })
-      ),
+          ...(row.maturing ? { maturing: true } : {}),
+          ...(timestamp !== undefined ? { timestamp } : {}),
+        };
+      }),
     ];
   }
 
@@ -1313,6 +1354,20 @@ export class LotusV2Wallet implements NativeWalletHandle {
           const deadline = AbortSignal.timeout(SNAPSHOT_RETRY_BUDGET_MS);
           readSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
         }
+        const delayMs =
+          SNAPSHOT_RETRY_DELAYS_MS[Math.min(attempt - 1, SNAPSHOT_RETRY_DELAYS_MS.length - 1)];
+        await new Promise<void>((resolve, reject) => {
+          readSignal?.throwIfAborted();
+          const onAbort = () => {
+            clearTimeout(timer);
+            reject(readSignal?.reason);
+          };
+          const timer = setTimeout(() => {
+            readSignal?.removeEventListener("abort", onAbort);
+            resolve();
+          }, delayMs);
+          readSignal?.addEventListener("abort", onAbort, { once: true });
+        });
       }
     }
   }

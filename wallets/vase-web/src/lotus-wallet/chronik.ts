@@ -38,8 +38,8 @@ export class LotusV2BroadcastRefused extends Error {
 
 /** A confirmed read must restart from a new index snapshot. */
 export class LotusV2SnapshotExpired extends Error {
-  constructor() {
-    super("The confirmed index snapshot expired");
+  constructor(message = "The confirmed index snapshot expired") {
+    super(message);
     this.name = "LotusV2SnapshotExpired";
   }
 }
@@ -55,6 +55,8 @@ export interface LotusV2CoinReader {
   listOutputs(root: string): Promise<readonly LotusV2IndexedCoin[]>;
   /** Height of the confirmed index tip used for these reads. */
   tipHeight(): Promise<number>;
+  /** Unix timestamp (seconds) of the confirmed block at `height`, if available. */
+  blockTimestamp?(height: number): Promise<number | undefined>;
 }
 
 export interface LotusV2Indexer extends LotusV2CoinReader {
@@ -402,6 +404,50 @@ export function chronikLotusV2Indexer(params: {
     }
     throw new Error("Lotus Chronik returned too many pages of outputs for one address");
   };
+  const blockTimestamps = new Map<number, number>();
+  const parseUnixSeconds = (value: unknown): number | undefined => {
+    if (typeof value === "number") {
+      return Number.isSafeInteger(value) && value > 0 ? value : undefined;
+    }
+    if (typeof value === "string" && decimalString(value)) {
+      const parsed = Number(value);
+      return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+    }
+    return undefined;
+  };
+  const cacheBlockTimestamp = (height: number, ts: number | undefined): number | undefined => {
+    if (ts === undefined) return undefined;
+    if (blockTimestamps.size >= 2000) {
+      const oldest = blockTimestamps.keys().next().value;
+      if (oldest !== undefined) blockTimestamps.delete(oldest);
+    }
+    blockTimestamps.set(height, ts);
+    return ts;
+  };
+  const readBlockTimestamp = async (
+    height: number,
+    snapshot?: Snapshot
+  ): Promise<number | undefined> => {
+    if (!Number.isSafeInteger(height) || height < 0) return undefined;
+    if (blockTimestamps.has(height)) return blockTimestamps.get(height);
+    try {
+      if (profile) {
+        const result = await nativeData<{
+          height: string;
+          block_id: string;
+          status: string;
+          time?: string;
+          timestamp?: string | number;
+        }>("/blocks/by-height/" + height, undefined, snapshot?.token, snapshot?.signal);
+        return cacheBlockTimestamp(height, parseUnixSeconds(result.data.time ?? result.data.timestamp));
+      }
+      const block = await chronik.block(height);
+      return cacheBlockTimestamp(height, parseUnixSeconds(block?.blockInfo?.timestamp));
+    } catch (error) {
+      if (error instanceof LotusV2SnapshotExpired) throw error;
+      return undefined;
+    }
+  };
   const nativeCoins = (snapshot?: Snapshot): Omit<LotusV2CoinReader, "tipHeight"> => ({
     listUnspent: (root) => listNative("/branches/utxos", root, true, snapshot),
     listOutputs: (root) => listNative("/branches/outputs", root, false, snapshot),
@@ -411,9 +457,16 @@ export function chronikLotusV2Indexer(params: {
       }
       return false;
     },
+    blockTimestamp: (height) => readBlockTimestamp(height, snapshot),
   });
   const nativeBlock = async (height: number, signal?: AbortSignal) => {
-    const result = await nativeData<{ height: string; block_id: string; status: string }>(
+    const result = await nativeData<{
+      height: string;
+      block_id: string;
+      status: string;
+      time?: string;
+      timestamp?: string | number;
+    }>(
       "/blocks/by-height/" + height,
       undefined,
       undefined,
@@ -429,6 +482,7 @@ export function chronikLotusV2Indexer(params: {
       (tipHeight === height && view.tip !== data.block_id)
     )
       throw new Error("Lotus Chronik returned the wrong checkpoint block");
+    cacheBlockTimestamp(height, parseUnixSeconds(data.time ?? data.timestamp));
     return result;
   };
   const rpcBlockHash = (id: string) =>
@@ -485,6 +539,7 @@ export function chronikLotusV2Indexer(params: {
       const result = await post("/v2/branches/outputs", { any_branch: [root], page_size: 1 });
       return result.outputs.length > 0;
     },
+    blockTimestamp: (height) => readBlockTimestamp(height),
   };
   const paymentCodeFetcher: typeof doFetch = async (input, init) => {
     const response = await doFetch(input, init);
