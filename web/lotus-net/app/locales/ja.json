@@ -1583,7 +1583,7 @@
       },
       "walletConnect": {
         "title": "マルチチェーン Wallet Connect",
-        "meta": "lotus-connect/1",
+        "meta": "browser-connect/1",
         "body": "ユーザー起点のプライベートチャネル上で Lotus、Bitcoin 系、Ethereum、Solana の署名フローを横断する統合ブラウザ接続エンベロープ。",
         "linkLabel": "接続仕様"
       },

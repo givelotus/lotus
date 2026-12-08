@@ -6,7 +6,7 @@ A person receiving their first payment should see a balance, Receive and Send. U
 
 Build one Vue application under wallets/vase-web with an installable manifest, offline shell and a separately packaged browser-extension surface. Both use one set of wallet components and one profile adapter. Use the pinned regtest-v1.json, a reproducible disposable payment and explicit preview status. Show the network, recipient, amount, fee, total and receipt. Support pasting and copying an address, returning home, cancelling without mutation and handling invalid amounts. Keep secrets out of URLs, logs and the service worker. If using fixture funds, label them on every payment screen and never accept real recovery words. The fixture must never broadcast.
 
-The extension starts with a user gesture, a dedicated MessagePort, an explicit origin and a constrained profile. Implement and document a small tested subset of lotus-connect/1. Deny unsupported methods, untrusted origins and networks. Show what a site requests before granting access. Target unpacked Chromium first and qualify Firefox separately. Test the extension in a real browser. Mobile browsers get the PWA.
+The extension starts with a user gesture, a dedicated MessagePort, an explicit origin and a constrained profile. Implement and document a small tested subset of browser-connect/1. Deny unsupported methods, untrusted origins and networks. Show what a site requests before granting access. Target unpacked Chromium first and qualify Firefox separately. Test the extension in a real browser. Mobile browsers get the PWA.
 
 ## From preview to self-custody
 

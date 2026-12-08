@@ -219,7 +219,7 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
     <h2 id="wallet-connection">{{ t('developersPage.walletConnection.heading') }}</h2>
     <p>
       {{ t('developersPage.walletConnection.p1Before') }} <a :href="specs + 'browser-connect/'">{{ t('developersPage.walletConnection.specLink') }}</a> {{ t('developersPage.walletConnection.p1Mid') }}
-      <code>lotus-connect/1</code>{{ t('developersPage.walletConnection.p1After') }}
+      <code>browser-connect/1</code>{{ t('developersPage.walletConnection.p1After') }}
     </p>
     <p>
       {{ t('developersPage.walletConnection.p2Before') }} <NuxtLink :to="lp('/wallets/#vase')">{{ t('developersPage.walletConnection.vaseWeb') }}</NuxtLink>

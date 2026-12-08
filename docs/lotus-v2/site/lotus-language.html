@@ -268,7 +268,7 @@
 <a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
 <a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
 <a class="nav-link" href="psbt.html">Native PSBT Profile</a>
-<a class="nav-link" href="browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
@@ -310,7 +310,7 @@
 
     <article>
       <h1 id="lotus-language-reference">Lotus Language Reference</h1>
-<p>Status: active development specification, tracking <code>tools/lotus-compiler</code> and targeting the <a href="lotus-vm.html">Lotus VM</a> (P03 bytecode) and <a href="script-abi.html">Script and wallet ABI</a>. Every complete <code>lotus</code> contract and token listing in this document is compile-checked in CI against <code>@lotus/compiler</code>.</p>
+<p>Status: active development specification, tracking <code>tools/lotus-compiler</code> and targeting the <a href="lotus-vm.html">Lotus VM</a> (P03 bytecode) and <a href="script-abi.html">Script and wallet ABI</a>. Every complete <code>lotus</code> contract and token listing in this document is compile-checked in CI against <code>@givelotus/compiler</code>.</p>
 <hr/>
 <h2 id="1-overview-amp-architecture">1. Overview &amp; Architecture</h2>
 <p>The Lotus contract language is a statically typed, deterministic smart-contract language that compiles directly to <a href="lotus-vm.html">Lotus VM</a> (P03) bytecode and MAST policy trees.</p>
@@ -379,7 +379,7 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <p>A <code>.lotus</code> module is parsed top-to-bottom in strict order (<code>E0135</code> / <code>E0113</code> if out of order):</p>
 <ol>
 <li><strong>Optional version pragmas</strong> (must precede imports and declarations; duplicates rejected with <code>E0136</code>):</li>
-<li><code>pragma edition &quot;2026.1&quot;;</code> (default) or <code>pragma edition &quot;2026.2&quot;;</code> (strict nominal 32-byte hash typing).</li>
+<li><code>pragma edition &quot;2026.2&quot;;</code> (default, strict nominal 32-byte hash typing).</li>
 <li><code>pragma optimizer &quot;v1&quot;;</code> (default, frozen), <code>pragma optimizer &quot;v2&quot;;</code>, or <code>pragma optimizer &quot;none&quot;;</code>.</li>
 <li>Because MAST roots commit to exact script bytes, pinning both pragmas guarantees identical roots across compiler upgrades. Any conflict with <code>CompileOptions</code> or <code>lotus.toml</code> fails closed (<code>E0133</code> / <code>E0134</code>).</li>
 <li><strong>Optional <code>import</code> declarations</strong> (package builds via <code>compilePackage</code> only; single-file <code>compileContract</code> rejects <code>import</code> with <code>E0121</code>):</li>
@@ -583,25 +583,25 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <td>Tagged Hash</td>
 <td><code>TxId</code></td>
 <td>Exact 32-byte transaction ID</td>
-<td>Produced by <code>tx.id</code>, <code>this.coin.txid</code>, <code>inp.txid</code> (in <code>&quot;2026.2&quot;</code>).</td>
+<td>Produced by <code>tx.id</code>, <code>this.coin.txid</code>, <code>inp.txid</code>.</td>
 </tr>
 <tr>
 <td>Tagged Hash</td>
 <td><code>StateRoot</code></td>
 <td>Exact 32-byte canonical state commitment</td>
-<td>Produced by <code>inp.state_root</code>, <code>out.state_root</code>, <code>state_hash(...)</code>, <code>StateName.hash(...)</code> (in <code>&quot;2026.2&quot;</code>).</td>
+<td>Produced by <code>inp.state_root</code>, <code>out.state_root</code>, <code>state_hash(...)</code>, <code>StateName.hash(...)</code>.</td>
 </tr>
 <tr>
 <td>Tagged Hash</td>
 <td><code>ChainId</code></td>
 <td>Exact 32-byte chain identifier</td>
-<td>Produced by <code>tx.chain_id</code> (in <code>&quot;2026.2&quot;</code>).</td>
+<td>Produced by <code>tx.chain_id</code>.</td>
 </tr>
 <tr>
 <td>Tagged Hash</td>
 <td><code>SigHash</code></td>
 <td>Exact 32-byte transaction sighash digest</td>
-<td>Produced by <code>sighash(mode)</code> (in <code>&quot;2026.2&quot;</code>).</td>
+<td>Produced by <code>sighash(mode)</code>.</td>
 </tr>
 <tr>
 <td>Tagged Hash</td>
@@ -628,11 +628,8 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <td>Produced by <code>leaf_hash(Contract.method)</code>.</td>
 </tr>
 </tbody></table></div>
-<h3 id="3-2-edition-quot-2026-1-quot-vs-quot-2026-2-quot-amp-zero-cost-conversions">3.2 Edition <code>&quot;2026.1&quot;</code> vs <code>&quot;2026.2&quot;</code> &amp; zero-cost conversions</h3>
-<ul>
-<li><strong>Edition <code>&quot;2026.1&quot;</code> (default):</strong> Preserves backwards compatibility and frozen <code>BranchRoot</code>s. <code>tx.id</code>, <code>tx.chain_id</code>, <code>*.state_root</code>, <code>state_hash(...)</code>, and <code>sighash(...)</code> infer as <code>Bytes32</code>. Raw <code>Bytes32</code> compares directly with any tagged hash type via <code>==</code> / <code>!=</code>, and is accepted wherever <code>BranchRoot</code>, <code>TokenId</code>, <code>StateRoot</code>, or raw bytes are expected. Distinct tagged hash types (e.g. <code>TokenId</code> vs <code>BranchRoot</code>) are still incomparable.</li>
-<li><strong>Edition <code>&quot;2026.2&quot;</code> (strict nominal hashing):</strong> Enables strict nominal separation across all 32-byte consensus hash domains. Raw <code>Bytes32</code> and tagged hash types <strong>cannot</strong> be implicitly compared or passed across domain boundaries—preventing accidental substitution of a <code>TxId</code> for a <code>StateRoot</code> or a <code>BranchRoot</code> for a <code>TokenId</code>.</li>
-</ul>
+<h3 id="3-2-strict-nominal-hash-typing-edition-quot-2026-2-quot-amp-zero-cost-conversions">3.2 Strict nominal hash typing (Edition <code>&quot;2026.2&quot;</code>) &amp; zero-cost conversions</h3>
+<p>Lotus enforces strict nominal separation across all 32-byte consensus hash domains (<code>TxId</code>, <code>StateRoot</code>, <code>ChainId</code>, <code>SigHash</code>, <code>TokenId</code>, <code>BranchRoot</code>). Raw <code>Bytes32</code> and tagged hash types <strong>cannot</strong> be implicitly compared or passed across domain boundaries—preventing accidental substitution of a <code>TxId</code> for a <code>StateRoot</code> or a <code>BranchRoot</code> for a <code>TokenId</code>.</p>
 <p>All conversions between tagged hash types and <code>Bytes32</code> are purely compile-time type checks that emit <strong>0 VM instructions</strong> and consume <strong>0 <code>cu</code></strong>:</p>
 <ul>
 <li><strong>Downcast to raw bytes:</strong> <code>bytes32(x)</code> converts any tagged hash (or <code>Bytes32</code>) into <code>Bytes32</code> for byte-level builtins (<code>cat</code>, <code>sha256</code>, <code>blake3</code>, <code>checkdatasig</code>, <code>state_hash</code>, <code>node_hash</code>).</li>
@@ -697,7 +694,7 @@ contract OutpointVoucher&lt;
 <tr>
 <td>Early loop exit</td>
 <td><code>break;</code></td>
-<td>Allowed only inside a <code>for</code> loop (<code>E0124</code>) as the final statement of its block. Drops block-local stack items and emits <code>N(1) N(1) BREAK</code>.</td>
+<td>Allowed only inside a <code>for</code> loop (<code>E0124</code>) as the final statement of its block. Drops block-local stack items and emits <code>N(1) BREAK</code> (depth 1; <code>BREAK</code> pops the depth only).</td>
 </tr>
 <tr>
 <td>Multi-return binding</td>
@@ -734,14 +731,14 @@ contract OutpointVoucher&lt;
 <tr>
 <td><code>tx.id</code></td>
 <td>—</td>
-<td><code>TxId</code> (<code>Bytes32</code> in <code>2026.1</code>)</td>
+<td><code>TxId</code></td>
 <td><code>TXID</code> (<code>0xce</code>)</td>
 <td>Current transaction ID.</td>
 </tr>
 <tr>
 <td><code>tx.chain_id</code></td>
 <td>—</td>
-<td><code>ChainId</code> (<code>Bytes32</code> in <code>2026.1</code>)</td>
+<td><code>ChainId</code></td>
 <td><code>CHAINID</code> (<code>0xcf</code>)</td>
 <td>32-byte network/chain domain separator; bind in off-chain vouchers to block cross-network replay.</td>
 </tr>
@@ -825,7 +822,7 @@ contract OutpointVoucher&lt;
 <tr>
 <td><code>this.coin.txid</code></td>
 <td>spend only</td>
-<td><code>TxId</code> (<code>Bytes32</code> in <code>2026.1</code>)</td>
+<td><code>TxId</code></td>
 <td><code>INPUTINDEX; OUTPOINTTXID</code> (<code>0xd2</code>)</td>
 <td>Outpoint transaction ID of the coin being spent.</td>
 </tr>
@@ -853,7 +850,7 @@ contract OutpointVoucher&lt;
 <tr>
 <td><code>this.coin.state_root</code></td>
 <td>spend only</td>
-<td><code>StateRoot</code> (<code>Bytes32</code> in <code>2026.1</code>)</td>
+<td><code>StateRoot</code></td>
 <td><code>INPUTINDEX; UTXOSTATEROOT</code> (<code>0xee</code>)</td>
 <td>Inline <code>HAS_STATE</code> 32-byte commitment on the spent coin.</td>
 </tr>
@@ -1168,7 +1165,7 @@ contract OutpointVoucher&lt;
 <tr>
 <td><code>sighash(mode)</code></td>
 <td><code>(Int)</code></td>
-<td><code>SigHash</code> (<code>Bytes32</code> in <code>2026.1</code>)</td>
+<td><code>SigHash</code></td>
 <td><code>SIGHASH</code> (<code>0xc2</code>)</td>
 <td>Computes the active input's transaction sighash digest for <code>mode</code> (<code>0</code> = <code>FULL</code>, <code>1</code> = <code>OWN_INPUT_ALL_OUTPUTS</code>, <code>2</code> = <code>OWN_INPUT_ONE_OUTPUT</code>).</td>
 </tr>
@@ -1256,7 +1253,7 @@ contract OutpointVoucher&lt;
 <tr>
 <td><code>state_hash(b1, ..., bk)</code></td>
 <td><code>0..64</code> <code>Bytes</code> args</td>
-<td><code>StateRoot</code> (<code>Bytes32</code> in <code>2026.1</code>)</td>
+<td><code>StateRoot</code></td>
 <td><code>N(k); STATEHASH</code> (<code>0xc3</code>)</td>
 <td>Canonical tagged BLAKE3 state commitment over <code>k</code> byte items.</td>
 </tr>
@@ -1277,7 +1274,7 @@ contract OutpointVoucher&lt;
 <tr>
 <td><code>S.hash(v1, ..., vk)</code></td>
 <td>Typed fields of <code>state S</code></td>
-<td><code>StateRoot</code> (<code>Bytes32</code> in <code>2026.1</code>)</td>
+<td><code>StateRoot</code></td>
 <td><code>NUM2BIN 16</code> (for <code>Int</code>/<code>Amount</code>/<code>Bool</code>) + <code>N(k); STATEHASH</code></td>
 <td>Declarative <code>state</code> sugar: automatically encodes scalar fields as 16-byte canonical LE integers.</td>
 </tr>
@@ -1366,7 +1363,7 @@ state inline VaultState {
 </tr>
 </tbody></table></div>
 <h3 id="6-4-compiler-cli-amp-javascript-typescript-api">6.4 Compiler CLI &amp; JavaScript / TypeScript API</h3>
-<p>Package: <code>@lotus/compiler</code> (<code>tools/lotus-compiler/</code>).</p>
+<p>Package: <code>@givelotus/compiler</code> (<code>tools/lotus-compiler/</code>).</p>
 <div class="table-wrap"><table><thead><tr>
 <th>CLI Command</th>
 <th>Purpose</th>
@@ -1413,28 +1410,28 @@ state inline VaultState {
 <th>Key Exports</th>
 </tr></thead><tbody>
 <tr>
-<td><code>@lotus/compiler/generic</code></td>
+<td><code>@givelotus/compiler/generic</code></td>
 <td><code>compileContract</code>, <code>compileContractAsync</code>, <code>compileContractWithTrace</code>, <code>verifyArtifactSource</code>, <code>lintContract</code>, <code>generateContractTypeScript</code>, <code>generateContractPython</code></td>
 </tr>
 <tr>
-<td><code>@lotus/compiler/std</code></td>
+<td><code>@givelotus/compiler/std</code></td>
 <td><code>STANDARD_CONTRACTS</code>, <code>UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT</code>, <code>compileStandardContract</code>, <code>identifyStandardTemplate</code>, <code>readStandardContractSource</code></td>
 </tr>
 <tr>
-<td><code>@lotus/compiler/packages</code></td>
+<td><code>@givelotus/compiler/packages</code></td>
 <td><code>compilePackage</code>, <code>generateLock</code>, <code>updateLock</code>, <code>resolveWorkspace</code>, <code>createSpendBundle</code>, <code>verifySpendBundleReproducibility</code></td>
 </tr>
 <tr>
-<td><code>@lotus/compiler/transaction-runtime</code></td>
+<td><code>@givelotus/compiler/transaction-runtime</code></td>
 <td><code>prepareTransactionCall</code>, <code>finalizeTransactionCall</code>, <code>estimateTransactionCuAndFee</code>, <code>simulateFeeAndAdjustChange</code>, <code>contractSpendIntent</code>, <code>contractMintIntent</code>, <code>planInvokes</code>, <code>encodeAssetOutput</code></td>
 </tr>
 <tr>
-<td><code>@lotus/compiler/target-compiler</code></td>
+<td><code>@givelotus/compiler/target-compiler</code></td>
 <td><code>compileTargetContract</code> (explicit target selection beyond default <code>&quot;lotus-v2&quot;</code>)</td>
 </tr>
 </tbody></table></div>
 <h3 id="6-5-transaction-runtime-signing-modes-amp-fees">6.5 Transaction runtime, signing modes &amp; fees</h3>
-<p><code>@lotus/compiler/transaction-runtime</code> (and its Python peer <code>python/lotus_v2_transaction_runtime.py</code>) plans multi-input spend and mint transactions without performing RPC, signing, or VM execution:</p>
+<p><code>@givelotus/compiler/transaction-runtime</code> (and its Python peer <code>python/lotus_v2_transaction_runtime.py</code>) plans multi-input spend and mint transactions without performing RPC, signing, or VM execution:</p>
 <ol>
 <li><strong><code>prepareTransactionCall(intent)</code></strong> verifies artifact provenance (recompiling <code>source</code>), validates canonical framing, proof roots, asset accounting (<code>MoneyRange</code> <code>0 .. 2^62</code>), stateful outputs (<code>flags</code> <code>4</code> native+state or <code>5</code> token+state with 32-byte <code>stateRoot</code>), and fee floors, returning a <code>TransactionPlan</code> with <code>signatureRequests</code> keyed by <code>inputIndex:witnessIndex:argumentName</code>.</li>
 <li><strong>Signing modes:</strong> Each <code>Signature</code> argument specifies <code>null</code>/<code>&quot;FULL&quot;</code> (mode <code>00</code>, 64B), <code>&quot;OWN_INPUT_ALL_OUTPUTS&quot;</code> (mode <code>01</code>, 65B, spend-only), <code>&quot;OWN_INPUT_ONE_OUTPUT&quot;</code> (mode <code>02</code>, 65B, spend-only), or <code>&quot;ABSTAIN&quot;</code> (64 zero bytes, no signature request, for <span class="math-inline">$k$</span>-of-<span class="math-inline">$n$</span> counting).</li>
@@ -1575,7 +1572,7 @@ function payout(num: Amount, den: Int) {
 }</code></pre>
 <hr/>
 <h2 id="8-standard-contracts">8. Standard Contracts</h2>
-<p>The Lotus Standard Library (<code>tools/lotus-compiler/std/</code>, exported via <code>@lotus/compiler/std</code>) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical <code>BranchRoot</code>s and <code>TokenId</code>s, users see human-readable signing intent and verification badges instead of opaque hex.</p>
+<p>The Lotus Standard Library (<code>tools/lotus-compiler/std/</code>, exported via <code>@givelotus/compiler/std</code>) provides audited, pragma-pinned templates for common custody, token, NFT, and DeFi patterns. Because wallets recognize their canonical <code>BranchRoot</code>s and <code>TokenId</code>s, users see human-readable signing intent and verification badges instead of opaque hex.</p>
 <p>Every listing below is complete, annotated with the rationale behind each security invariant, and compile-verified in CI.</p>
 <h3 id="8-1-core-custody-amp-escrow">8.1 Core Custody &amp; Escrow</h3>
 <h4 id="1-singleownerwallet">1. <code>SingleOwnerWallet</code></h4>
@@ -2217,6 +2214,267 @@ contract AmmPoolV2&lt;
         require(continued == 1 &amp;&amp; r0_out == 1 &amp;&amp; r1_out == 1);
     }
 }</code></pre>
+<h3 id="8-5-stateful-token-merges-amp-in-place-contract-upgrades">8.5 Stateful Token Merges &amp; In-Place Contract Upgrades</h3>
+<h4 id="16-statefultokenrules-stateful-token-with-split-amp-merge">16. <code>StatefulTokenRules</code> — Stateful Token with Split &amp; Merge</h4>
+<p>Each token UTXO carries both a fungible token <code>value</code> and an inline state commitment <code>TokenState { weight, min_lock_height }</code>. On <code>split</code>, both <code>value</code> and <code>weight</code> are conserved across the two outputs while inheriting <code>min_lock_height</code>. On <code>merge</code>, two stateful token UTXOs of the same <code>token_id</code> combine into one output whose additive <code>weight</code> is summed (<code>weight_a + weight_b</code>) and whose monotonic <code>min_lock_height</code> takes <code>max(lock_a, lock_b)</code>—so merging an unlocked UTXO with a locked UTXO cannot bypass the stricter lock.</p>
+<p><em>(Compile-verified source: <code>tools/lotus-compiler/examples/gallery/stateful-token-merge.lotus</code>.)</em></p>
+<pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
+pragma optimizer &quot;v2&quot;;
+
+state inline TokenState {
+    weight: Int,
+    min_lock_height: Int,
+}
+
+contract StatefulTokenWallet&lt;owner: PublicKey&gt; {
+    function spend(signature: Signature) {
+        require(checksig(signature, owner));
+    }
+}
+
+contract StatefulTokenRules {
+    function transfer(weight: Int, lock_h: Int) {
+        require(weight &gt;= 0);
+        require(lock_h &gt;= 0);
+        require(TokenState.verify(weight, lock_h));
+
+        in_count = 0;
+        for input in tx.inputs {
+            if input.is_spend &amp;&amp; input.coin.token_id == this.coin.token_id {
+                in_count += 1;
+            }
+        }
+        require(in_count == 1);
+
+        out_count = 0;
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                out_count += 1;
+                require(output.value == this.coin.value);
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+                require(TokenState.matches(output, weight, lock_h));
+            }
+        }
+        require(out_count == 1);
+    }
+
+    function split(weight_in: Int, weight_0: Int, weight_1: Int, lock_h: Int) {
+        require(weight_0 &gt;= 0);
+        require(weight_1 &gt;= 0);
+        require(weight_0 + weight_1 == weight_in);
+        require(lock_h &gt;= 0);
+        require(TokenState.verify(weight_in, lock_h));
+
+        in_count = 0;
+        for input in tx.inputs {
+            if input.is_spend &amp;&amp; input.coin.token_id == this.coin.token_id {
+                in_count += 1;
+            }
+        }
+        require(in_count == 1);
+
+        out_count = 0;
+        out_value = 0;
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+                out_value += output.value;
+                if out_count == 0 {
+                    require(TokenState.matches(output, weight_0, lock_h));
+                } else {
+                    require(TokenState.matches(output, weight_1, lock_h));
+                }
+                out_count += 1;
+            }
+        }
+        require(out_count == 2);
+        require(out_value == this.coin.value);
+    }
+
+    function merge(weight_a: Int, lock_a: Int, weight_b: Int, lock_b: Int) {
+        require(weight_a &gt;= 0);
+        require(weight_b &gt;= 0);
+        require(lock_a &gt;= 0);
+        require(lock_b &gt;= 0);
+
+        in_count = 0;
+        total_value = 0;
+        for input in tx.inputs {
+            if input.is_spend &amp;&amp; input.coin.token_id == this.coin.token_id {
+                require(input.coin.requires_branch(this.root));
+                if in_count == 0 {
+                    require(input.coin.state_root == TokenState.hash(weight_a, lock_a));
+                } else {
+                    require(input.coin.state_root == TokenState.hash(weight_b, lock_b));
+                }
+                total_value += input.coin.value;
+                in_count += 1;
+            }
+        }
+        require(in_count == 2);
+
+        merged_lock = lock_a;
+        if lock_b &gt; lock_a {
+            merged_lock = lock_b;
+        }
+
+        out_count = 0;
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                out_count += 1;
+                require(output.value == total_value);
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+                require(TokenState.matches(output, weight_a + weight_b, merged_lock));
+            }
+        }
+        require(out_count == 1);
+    }
+}
+
+token StatefulToken&lt;issuer: PublicKey&gt; {
+    function issue(amount: Amount, init_weight: Int, init_lock: Int, signature: Signature) {
+        require(checksig(signature, issuer));
+        require(init_weight &gt;= 0);
+        require(init_lock &gt;= 0);
+
+        out_count = 0;
+        for output in tx.outputs {
+            if output.token_id == this.root {
+                out_count += 1;
+                require(output.value == amount);
+                require(output.requires_branch(contract_root(StatefulTokenRules)));
+                require(!output.exclusive_branch(contract_root(StatefulTokenRules)));
+                require(TokenState.matches(output, init_weight, init_lock));
+            }
+        }
+        require(out_count == 1);
+    }
+}</code></pre>
+<h4 id="17-upgradablerules-in-place-token-contract-upgrade-same-token-id">17. <code>UpgradableRules</code> — In-Place Token Contract Upgrade (Same <code>token_id</code>)</h4>
+<p>Instead of burning an old token ID to mint a replacement asset, a token can keep its exact <code>token_id</code> and upgrade its governing rules covenant in place. Governance signs <strong>one</strong> reusable off-chain <code>checkdatasig</code> attestation over <code>blake3(token_id || new_rules || upgrade_version)</code>, and any holder can asynchronously migrate their UTXOs to <code>new_rules</code> alongside their wallet signature while conserving supply and wallet ownership.</p>
+<p><em>(Compile-verified source: <code>tools/lotus-compiler/examples/gallery/upgradable-token-rules.lotus</code>.)</em></p>
+<pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
+pragma optimizer &quot;v2&quot;;
+
+contract UpgradableTokenWallet&lt;owner: PublicKey&gt; {
+    function spend(signature: Signature) {
+        require(checksig(signature, owner));
+    }
+}
+
+contract UpgradableRules&lt;governance: PublicKey&gt; {
+    function transfer() {
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+            }
+        }
+    }
+
+    function upgrade_contract(
+        new_rules: ContractRootHash,
+        upgrade_version: Int,
+        gov_sig: Signature
+    ) {
+        require(upgrade_version &gt; 0);
+        require(new_rules != this.root);
+
+        require(
+            checkdatasig(
+                gov_sig,
+                blake3(
+                    cat(
+                        bytes32(this.coin.token_id),
+                        cat(bytes32(new_rules), num2bin(upgrade_version, 8))
+                    )
+                ),
+                governance,
+                0
+            )
+        );
+
+        in_total = 0;
+        for input in tx.inputs {
+            if input.is_spend &amp;&amp; input.coin.token_id == this.coin.token_id {
+                require(input.coin.requires_branch(this.root));
+                in_total += input.coin.value;
+            }
+        }
+
+        out_total = 0;
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                require(output.requires_branch(new_rules));
+                require(!output.exclusive_branch(new_rules));
+                out_total += output.value;
+            }
+        }
+        require(out_total == in_total);
+    }
+}
+
+token UpgradableToken&lt;issuer: PublicKey, initial_rules: ContractRootHash&gt; {
+    function issue(amount: Amount, signature: Signature) {
+        require(checksig(signature, issuer));
+        for output in tx.outputs {
+            if output.token_id == this.root {
+                require(output.requires_branch(initial_rules));
+                require(!output.exclusive_branch(initial_rules));
+            }
+        }
+    }
+}</code></pre>
+<h3 id="8-6-built-in-std-0-2-0-package-amp-lrc-20-token-metadata-lotus-token">8.6 Built-in <code>std@0.2.0</code> Package &amp; LRC-20 Token Metadata (<code>lotus-token</code>)</h3>
+<p>Starting with <code>@givelotus/compiler@0.2.0</code>, the compiler bundles an importable <strong><code>std@0.2.0</code></strong> library package (<code>lrc20</code>, <code>stateful_token</code>, <code>upgradable</code>) that resolves offline with <strong>zero <code>[sources]</code> boilerplate</strong> while remaining pinned by exact content digests in <code>lotus.lock</code>:</p>
+<p><strong><code>lotus.toml</code></strong></p>
+<pre><code class="language-toml">[package]
+name = &quot;my_token_app&quot;
+version = &quot;0.1.0&quot;
+kind = &quot;contract&quot;
+source = &quot;src&quot;
+entry = &quot;main&quot;
+edition = &quot;2026.2&quot;
+optimizer = &quot;v2&quot;
+modules = [&quot;main&quot;]
+
+[dependencies]
+std = &quot;std@0.2.0&quot;</code></pre>
+<p><strong><code>src/main.lotus</code></strong></p>
+<pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
+pragma optimizer &quot;v2&quot;;
+
+import std::lrc20::{StandardTransferRules};
+
+token MyToken&lt;issuer: PublicKey&gt; {
+    function issue(amount: Amount, signature: Signature) {
+        require(checksig(signature, issuer));
+        for output in tx.outputs {
+            if output.token_id == this.root {
+                require(output.requires_branch(contract_root(StandardTransferRules)));
+                require(!output.exclusive_branch(contract_root(StandardTransferRules)));
+            }
+        }
+    }
+}</code></pre>
+<h4 id="canonical-lrc-20-metadata-commitment-lotus-token-metadata-1">Canonical LRC-20 Metadata Commitment (<code>lotus/token-metadata/1</code>)</h4>
+<p>To bind human-readable token metadata (<code>name</code>, <code>symbol</code>, <code>decimals</code>, optional <code>description</code>, <code>website</code>, <code>iconUri</code>, <code>iconBlake3</code>) cryptographically into <code>token_id</code>, use <code>MetadataFungibleToken</code> (<code>std/tokens/lrc20.lotus</code>) via the <strong><code>lotus-token</code></strong> CLI or <code>@givelotus/compiler/token-metadata</code>:</p>
+<pre><code class="language-sh">npm install -g @givelotus/compiler
+
+# Instantiate an LRC-20 token bundle (defaults to UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT):
+lotus-token init \
+  --name &quot;Acme Dollar&quot; \
+  --symbol ACME \
+  --decimals 6 \
+  --issuer &lt;64-hex-x-only-pubkey&gt; \
+  --out acme-token.json
+
+# Trustlessly verify any published token bundle offline (BLAKE3 manifest hash + MAST root + bindings):
+lotus-token verify acme-token.json</code></pre>
+<p>Wallets (Vase) and Explorer (<code>GET /assets/:token_id</code>) verify <code>blake3(canonicalMetadataJson) == metadataHash</code>, check that <code>mintArtifact</code> binds <code>metadata_hash</code> and <code>transfer_rules</code>, and confirm <code>mintArtifact.methods[0].root == tokenId</code>—requiring zero trust in any central token registry.</p>
     </article>
   </main>
   <script>

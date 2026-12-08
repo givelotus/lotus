@@ -25,7 +25,7 @@ changed and a link to the governing text.
 | 2026-10-20 | Addresses | Type 1 x-only keyhash template added as candidate. | [addresses](../addresses.md) |
 | 2026-10-20 | Message signing | Compact recoverable ECDSA over a chain-bound Lotus digest selected as candidate; provisional through testnet. | [message signing](../message-signing.md) |
 | 2026-10-20 | PSBT | Lotus PSBT profile `0x4c560001` adopted as candidate; provisional through testnet. | [PSBT](../psbt.md) |
-| 2026-10-20 | Browser connect | `lotus-connect/1` adopted as candidate; provisional through testnet. | [browser connect](../browser-connect.md) |
+| 2026-10-20 | Browser connect | `browser-connect/1` adopted as candidate; provisional through testnet. | [browser connect](../browser-connect.md) |
 | 2026-10-20 | N06a | Forward catch-up requirement adopted (“possibly never reaching genesis is reasonable, but never being able to catch up is not”); optional bounded history; filesystem-first archive. | [peering N06a](../peering.md), [decision register](../decisions.md) |
 | 2026-10-20 | N06a | Historical verification policy: authenticated root-transition checks by default, full historical replay opt-in. Provisional. | [peering N06a](../peering.md) |
 | 2026-10-21 | D11 | Epoch reconciliation core lifecycle approved after two independent review rounds; recovered members join the revisable epoch, superseding the older pre-voting admission cutoff. | [mempool reconciliation](../mempool-reconciliation.md) |

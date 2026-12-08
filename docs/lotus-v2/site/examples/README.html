@@ -268,7 +268,7 @@
 <a class="nav-link" href="../addresses.html">Native Addresses (xpi1...)</a>
 <a class="nav-link" href="../message-signing.html">Message Signing &amp; Proofs</a>
 <a class="nav-link" href="../psbt.html">Native PSBT Profile</a>
-<a class="nav-link" href="../browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link" href="../browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link active" href="../examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
@@ -318,7 +318,7 @@
     }
 }</code></pre>
 <p>Symbolic assembly: <code>&lt;owner&gt; CHECKSIG</code>. Arguments bottom-to-top: <code>[signature]</code>; pushing owner leaves signature below the key. CHECKSIG pops key then signature and pushes an int128 Boolean. Selected policy: one branch <code>Leaf(script)</code>, <code>paths=[[0]]</code>; path index zero, exactly one witness, empty membership proof.</p>
-<p>Pre-state: one mature native coin with value 100000 and the payment policy. Transaction: consume it and create native outputs of 60000 and 39000 to two fully specified recipient policies, with no mint input. Expected native fee: 1000 atoms; the complete transaction must be at most 1000 bytes to meet C14b, and P05's block burn floor must also hold. At most half of net fees enters the coinbase entitlement before its resource deduction (C16). With valid authorization, the final stack is <code>[true]</code>, the input is removed and both outputs are inserted. Changing a committed output changes core identity and the signing message.</p>
+<p>Pre-state: one mature native coin with value 100000 and the payment policy. Transaction: consume it and create native outputs of 60000 and 39000 to two fully specified recipient policies, with no mint input. Expected native fee: 1000 atoms. That is a relay matter: a node asks C14b's byte fee and P05's cost price before it relays the transaction, and a block containing it is valid whatever it paid. Half of the fee enters the coinbase entitlement and half is burned (C16). With valid authorization, the final stack is <code>[true]</code>, the input is removed and both outputs are inserted. Changing a committed output changes core identity and the signing message.</p>
 <p>Cost report must include parsing, coin resolution, root verification, push/CHECKSIG and accounting; it cannot assume a signature-cache hit.</p>
 <h2 id="2-wallet-with-recovery">2. Wallet with recovery</h2>
 <pre><code class="language-text">contract MyWallet&lt;owner: PublicKey, guardian: PublicKey, delay: Blocks&gt; {

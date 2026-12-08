@@ -59,7 +59,7 @@ The subset follows the candidate [Browser Connect transport](../../docs/lotus-v2
 
 ```js
 {
-  protocol: 'lotus-connect/1',
+  protocol: 'browser-connect/1',
   id: 'merchant-request-1',
   method: 'wallet_fulfillIntent',
   caip2: 'bip122:1974af31d01f0a6fdc73ce1d3cd26074',

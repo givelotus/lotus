@@ -1583,7 +1583,7 @@
       },
       "walletConnect": {
         "title": "Multi-Chain Wallet Connect",
-        "meta": "lotus-connect/1",
+        "meta": "browser-connect/1",
         "body": "Unified browser connection envelope spanning Lotus, Bitcoin-family, Ethereum, and Solana signing flows over a user-initiated private channel.",
         "linkLabel": "Connection spec"
       },

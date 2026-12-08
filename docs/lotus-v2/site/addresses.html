@@ -268,7 +268,7 @@
 <a class="nav-link active" href="addresses.html">Native Addresses (xpi1...)</a>
 <a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
 <a class="nav-link" href="psbt.html">Native PSBT Profile</a>
-<a class="nav-link" href="browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
@@ -330,7 +330,14 @@
 <td>Public-key hash</td>
 </tr>
 <tr>
-<td>2–30</td>
+<td>2</td>
+<td>Payment-code descriptor (experimental)</td>
+<td>64 bytes: scan x-only key</td>
+<td></td>
+<td>spend x-only key</td>
+</tr>
+<tr>
+<td>3–30</td>
 <td>Reserved for future standardized templates</td>
 <td>Defined by each template</td>
 </tr>
@@ -349,7 +356,11 @@
 <pre><code>7a ba 20 &lt;keyhash:32&gt; 92 bb
 DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG</code></pre>
 <p>The argument stack is <code>[signature, xonly_public_key]</code>, with the public key on top. The signature is the existing native transaction BIP340 signature (64 bytes in default sighash mode, or the existing explicit-mode encoding). No new opcode, transaction signature algorithm or consensus exception is introduced. <code>CHECKSIG</code> enforces a valid 32-byte x-only point. The ordinary payment output is <code>flags=0, branches=[BranchLeaf(program)], paths=[[0]]</code>, with its value supplied by the payer. The recipient reconstructs this exact program to spend the output. Native ownership detection must not mutate canonical transaction output bytes into scripts.</p>
-<p>Type 1 uses the same 52-symbol payload, four zero padding bits, eight-symbol checksum, 61-symbol body and network constants as type 0; only the first selector changes from 0 (<code>q</code>) to 1 (<code>p</code>). Therefore the existing fixed-length checksum substitution/length analysis applies without a new shorter body. Types 2–31 remain rejected by the candidate codec until separately defined.</p>
+<p>Type 1 uses the same 52-symbol payload, four zero padding bits, eight-symbol checksum, 61-symbol body and network constants as type 0; only the first selector changes from 0 (<code>q</code>) to 1 (<code>p</code>). Therefore the existing fixed-length checksum substitution/length analysis applies without a new shorter body. Type 2 is an experimental, non-spendable descriptor defined below. Its longer body has not inherited the type-0/type-1 error-detection guarantees; those must be independently measured before this allocation is frozen. Types 3–31 remain rejected until separately defined.</p>
+<h3 id="type-2-payment-code-descriptor-experimental">Type 2: payment-code descriptor (experimental)</h3>
+<p>The payload is exactly 64 bytes: <code>scan_xonly || spend_xonly</code>, each a 32-byte big-endian x-coordinate of a valid secp256k1 point. The encoded payload is the 515-bit integer <code>P = (int(payload, big-endian) &lt;&lt; 3)</code>, rendered as 103 five-bit symbols (515 bits); decoding requires the low three padding bits to be zero. The body is selector + payload + checksum = 112 symbols, making a 116-character mainnet address and 117-character testnet/regtest address. The existing network checksum constant and generator are applied over all 112 body symbols, including the selector and full payload. Type 2 is an identity descriptor only: it is never a payment output or spend template. A wallet must resolve it to a fresh type-1 one-time destination before constructing a payment.</p>
+<p>Both keys are deterministically recoverable from the wallet's BIP39 seed via BIP32 using coin type 10605. For account <code>a</code>, the exact paths are <code>m/44&#x27;/10605&#x27;/a&#x27;/2&#x27;/0&#x27;</code> (scan private key) and <code>m/44&#x27;/10605&#x27;/a&#x27;/2&#x27;/1&#x27;</code> (spend private key). The <code>2&#x27;</code> branch is reserved for this payment-code purpose. Normalize each private scalar to the even-Y representative before exposing its x-only public key. The account number, path, key normalization, and payload order are protocol data. Web and Dart Vase must implement identical vectors; losing either branch means the code cannot scan and spend recovered payments.</p>
+<p>For a notification, the sender chooses a fresh ephemeral scalar <code>e</code> and publishes its even-Y x-only public key <code>E</code>. The zero-value burn has no paths and three ordered branches: the generic protocol marker <code>BLAKE3(&quot;Lotus/payment-code/notify/1\0&quot; || context)</code>, <code>E</code>, and the recognition tag <code>BLAKE3(&quot;Lotus/payment-code/recognize/1\0&quot; || context || compressed(S))</code>, where <code>context = &quot;Lotus/payment-code/network/1\0&quot; || chain_id || genesis</code>. The sender and receiver compute the same ECDH point (<code>S = e * scan_pub</code> or <code>S = scan_priv * E</code>), then derive a nonzero scalar tweak from BLAKE3 over the domain <code>Lotus/payment-code/tweak/1\0</code>, context, the compressed shared point, and a four-byte big-endian retry counter; interpret the 32-byte digest as a big-endian integer, reduce modulo the secp256k1 order and retry zero. The spend key plus tweak gives the one-time type-1 key. Only consensus network identity (<code>chain_id</code> and <code>genesis</code>) is bound; an indexer's service/profile identity must not affect address derivation. See <a href="../payment-codes.html">payment-codes.md</a> for full protocol details and privacy caveats.</p>
 <p>Independent Python <code>blake3</code> reference vector (public scalar 1):</p>
 <pre><code>xonly = 79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798
 keyhash = f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7
@@ -376,7 +387,7 @@ regtest = rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u</co
 <h2 id="alphabet-and-symbols">Alphabet and symbols</h2>
 <pre><code>CHARSET = &quot;qpzry9x8gf2tvdw0s3jn54khce6mua7l&quot;      (symbol value = index, 0..31)</code></pre>
 <p>A symbol's uppercase form is accepted on input only (see Case).</p>
-<h2 id="string-layout-version-0">String layout (version 0)</h2>
+<h2 id="string-layout-versions-0-and-1-type-2-experimental">String layout (versions 0 and 1; type 2 experimental)</h2>
 <pre><code>&lt;hrp&gt; &quot;1&quot; &lt;version&gt; &lt;payload: 52 symbols&gt; &lt;checksum: 8 symbols&gt;</code></pre>
 <div class="table-wrap"><table><thead><tr>
 <th>field</th>
@@ -409,7 +420,11 @@ regtest = rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u</co
 <td>makes <code>PolyMod(body) == K[hrp]</code> where body = the 61 symbols after <code>1</code></td>
 </tr>
 </tbody></table></div>
-<p>Total length: 65 characters (<code>xpi</code>), 66 (<code>txpi</code>, <code>rxpi</code>). Version 0 bodies are exactly 61 symbols; type 1 uses the same layout with selector 1; unsupported types MUST be rejected. Each future template must specify its exact payload length; the extension envelope is described above.</p>
+<p>Total length: 65 characters (<code>xpi</code>), 66 (<code>txpi</code>, <code>rxpi</code>) for type 0 and 1. Their bodies are exactly 61 symbols; type 1 uses the same layout with selector</p>
+<ol>
+<li>Type 2 has its separate 112-symbol layout described above. Unsupported</li>
+</ol>
+<p>types MUST be rejected. Each future template must specify its exact payload length; the extension envelope is described above.</p>
 <p>Payload as an integer: <code>P = (int(root, big-endian) &lt;&lt; 4)</code>; payload symbol <code>i</code> (0-based) is <code>(P &gt;&gt; (5 * (51 - i))) &amp; 31</code>. Decoding: <code>P = fold(acc = acc*32 + s)</code> over the 52 symbols; require <code>P &amp; 15 == 0</code>; root = <code>P &gt;&gt; 4</code> as 32 big-endian bytes.</p>
 <h2 id="checksum">Checksum</h2>
 <pre><code>GEN = [0x98f2bc8e61, 0x79b76d99e2, 0xf33e5fb3c4, 0xae2eabe2a8, 0x1e4f43e470]
@@ -436,14 +451,16 @@ K[&quot;rxpi&quot;] = 0x8172b45d63</code></pre>
 <ol>
 <li><code>mixed case</code>: reject if <code>s != lower(s) and s != upper(s)</code>; then <code>s = lower(s)</code>.</li>
 <li><code>unknown prefix</code>: split at the <strong>last</strong> <code>1</code>; the part before it must be one of <code>xpi</code>, <code>txpi</code>, <code>rxpi</code>. (If the application knows which network it is on and the hrp differs: <code>wrong network</code>.)</li>
-<li><code>bad length</code>: the body (after the <code>1</code>) must be exactly 61 characters.</li>
+<li><code>bad length</code>: the body (after the <code>1</code>) must be exactly 61 characters (or 112 for experimental selector 2).</li>
 <li><code>bad character</code>: every body character must be in CHARSET.</li>
 <li><code>bad checksum</code>: <code>polymod(body symbols) != K[hrp]</code>.</li>
-<li><code>unknown version</code>: body symbol 0 must be 0, or 1 with the type-1 candidate.</li>
-<li><code>nonzero padding</code>: the low 4 bits of the 260-bit payload integer must be zero.</li>
+<li><code>unknown version</code>: body symbol 0 must be 0, 1, or experimental 2.</li>
+<li><code>bad length</code>: selector 2 requires 112 symbols; selectors 0 and 1 require 61 symbols.</li>
+<li><code>nonzero padding</code>: the low 4 bits for selector 0/1, or low 3 bits for selector 2, must be zero.</li>
+<li><code>invalid payment-code key</code>: for selector 2, each decoded x-coordinate must lift to a secp256k1 point using even Y.</li>
 </ol>
-<p>The step-2 <code>wrong network</code> check is a caller-side check. The decoder resolves the network from the string's own prefix and completes steps 1–7 against it. Only after a successful decode does a caller that knows its network compare the result and report <code>wrong network</code>. Implementations MUST report the decoder's reason strings in the order of steps 1–7: a string that fails several checks reports the first one it fails. <code>wrong network</code> comes only after all of them pass.</p>
-<p>Output: (network, 32-byte root). Decoders MUST NOT attempt error correction or suggest corrected strings. Callers strip whitespace and URI framing before decoding.</p>
+<p>The step-2 <code>wrong network</code> check is a caller-side check. The decoder resolves the network from the string's own prefix and completes all applicable format checks against it. Only after a successful decode does a caller that knows its network compare the result and report <code>wrong network</code>. Implementations MUST report the decoder's reason strings in the order listed: a string that fails several checks reports the first one it fails. <code>wrong network</code> comes only after all format checks pass.</p>
+<p>Output: (network, type-0 32-byte root; type-1 keyhash and derived program/root; or type-2 scan/spend x-only keys). Decoders MUST NOT attempt error correction or suggest corrected strings. Callers strip whitespace and URI framing before decoding.</p>
 <h2 id="uri-and-qr">URI and QR</h2>
 <p>Payment request: <code>xpi:&lt;address&gt;[?amount=&lt;decimal XPI&gt;...]</code>, BIP21 style; scheme matching is case-insensitive, parameter names are case-sensitive. QR encoders SHOULD emit <code>XPI:</code> + the uppercase address when there are no parameters (fits QR alphanumeric mode) and the lowercase URI otherwise.</p>
 <h2 id="adding-a-network-provenance-of-k">Adding a network (provenance of K)</h2>
@@ -453,7 +470,7 @@ testnet chain_id 5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851
 regtest chain_id 00..00                                                            -&gt; 0x8172b45d63</code></pre>
 <p>Implementations hardcode the literals; they never run this derivation.</p>
 <h2 id="current-rejection-and-future-allocation">Current rejection and future allocation</h2>
-<p>The original type-0 decoder rejects selectors 1–31. The type-1 candidate accepts 0 and 1, and retains rejection of 2–31, including the selector-31 negative vector. Selector 31 is reserved for the provisional extension escape; it is not permanently invalid by design.</p>
+<p>The type-0 decoder rejects selectors 1–31. The type-1 implementation accepts 0 and 1. The experimental payment-code implementation additionally accepts selector 2 and retains rejection of 3–31, including the selector-31 negative vector. Selector 31 is reserved for the provisional extension escape; it is not permanently invalid by design.</p>
 <p>Future types retain the first symbol as selector and use checksum-covered, strictly specified parameters. Extended IDs must be canonical and bounded, not arbitrary variable-length fields. Any decision to retain the current checksum/constants for new body lengths requires the checks described above.</p>
 <hr/>
 <h2 id="references">References</h2>

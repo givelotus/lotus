@@ -1,7 +1,7 @@
 import { preparePayment, profile } from './profile.js';
 import { regtestProfile } from './connect-check.js';
 
-export const protocol = 'lotus-connect/1';
+export const protocol = 'browser-connect/1';
 export const origin = 'http://127.0.0.1:4180';
 export const merchantUrl = `${origin}/merchant.html`;
 export const caip2 = regtestProfile.caip2;

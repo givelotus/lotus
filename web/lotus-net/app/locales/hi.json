@@ -1583,7 +1583,7 @@
       },
       "walletConnect": {
         "title": "मल्टी-चेन वॉलेट कनेक्ट",
-        "meta": "lotus-connect/1",
+        "meta": "browser-connect/1",
         "body": "उपयोगकर्ता द्वारा शुरू किए गए निजी चैनल पर Lotus, Bitcoin-फ़ैमिली, Ethereum और Solana साइनिंग फ़्लो को कवर करने वाला एकीकृत ब्राउज़र कनेक्शन एनवेलप।",
         "linkLabel": "कनेक्शन स्पेसिफिकेशन"
       },

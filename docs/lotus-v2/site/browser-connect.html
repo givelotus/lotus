@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Lotus and multi-chain browser connect protocol (`lotus-connect/1`) — Lotus Specification</title>
+  <title>Multi-chain Browser Connect protocol (`browser-connect/1`) — Lotus Specification</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
@@ -268,7 +268,7 @@
 <a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
 <a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
 <a class="nav-link" href="psbt.html">Native PSBT Profile</a>
-<a class="nav-link active" href="browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link active" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
@@ -303,13 +303,13 @@
           <p>In Practice: Websites can&#x27;t secretly fingerprint your wallet or balances until you click Connect, and you see clear human-readable intent before signing.</p>
         </div>
         <div class="lens-card lens-engineer">
-          <p>Under the Hood: Capability-scoped W3C MessageChannel (lotus-connect/1) transport with native Lotus contract/branch invocation descriptors.</p>
+          <p>Under the Hood: Capability-scoped W3C MessageChannel (browser-connect/1) transport with native Lotus contract/branch invocation descriptors.</p>
         </div>
       </div>
     </div>
 
     <article>
-      <h1 id="lotus-and-multi-chain-browser-connect-protocol-lotus-connect-1">Lotus and multi-chain browser connect protocol (<code>lotus-connect/1</code>)</h1>
+      <h1 id="multi-chain-browser-connect-protocol-browser-connect-1">Multi-chain Browser Connect protocol (<code>browser-connect/1</code>)</h1>
 <p>Status: candidate browser and multi-chain wallet connection specification, provisional through pre-launch testnet. This is an application and wallet-bridge protocol, not a consensus change. It defines how web applications discover and communicate with a user's browser extension or companion wallet over a dedicated W3C <code>MessageChannel</code> (<code>MessagePort</code>), how intent-first native Lotus transactions and contract calls integrate with <a href="../../tools/lotus-compiler/TRANSACTION-RUNTIME.html"><code>@lotus/compiler/transaction-runtime</code></a> (<code>prepareTransactionCall</code> / <code>finalizeTransactionCall</code>, <code>lotus/contract-artifact/2</code>, <code>lotus/policy-artifact/1</code>) and <a href="psbt.html">Lotus PSBT profile 1 (<code>0x4c560001</code>)</a>, how origin-bound personas and <a href="message-signing.html">application message signatures (<code>lotus-chain-bound-compact-ecdsa-v1</code>)</a> prevent cross-site tracking, and how the same envelope dispatches across multi-chain CAIP-2 namespaces (<code>bip122:*</code>, <code>eip155:*</code>, <code>solana:*</code>).</p>
 <h2 id="why-legacy-web3-attachment-protocols-fail">Why legacy Web3 attachment protocols fail</h2>
 <p>Existing browser wallet injection standards (<code>window.ethereum</code> / EIP-1193, EIP-6963, Solana <code>@wallet-standard</code>, Bitcoin WBIP004 / <code>window.unisat</code>, and eCash Cashtab <code>window.postMessage</code> broadcasts) share four structural flaws:</p>
@@ -319,7 +319,7 @@
 <li><strong>UTXO inventory leakage and Common-Input-Ownership Heuristic (CIOH)</strong>: On UTXO chains (Lotus, Bitcoin, Bitcoin Cash, eCash, Dogecoin, Litecoin), legacy dApps query the user's wallet UTXO set to build unsigned transactions in page JavaScript. Exposing the wallet's UTXO inventory reveals the user's total balance to the webpage, and co-spending multiple wallet UTXOs in an application-constructed transaction permanently links those addresses on chain under CIOH.</li>
 <li><strong>Cross-world DOM event cloning hazards and shared-bus eavesdropping</strong>: In WebKit/Safari Web Extensions, dispatching a <code>CustomEvent</code> whose <code>detail</code> contains functions (such as an EIP-1193 or Wallet Standard provider) from an <code>ISOLATED</code> content script to the <code>MAIN</code> page world causes structured cloning to strip <code>event.detail</code> to <code>null</code>. Conversely, broadcasting RPC payloads over <code>window.postMessage(..., &#x27;*&#x27;)</code> exposes every request and response to any third-party script running in the same document and requires hex/Base64 stringification of binary transaction templates, Merkle proofs, and signatures.</li>
 </ol>
-<p><code>lotus-connect/1</code> replaces ambient globals and shared-bus broadcasts with a capability-scoped W3C <code>MessageChannel</code> (<code>MessagePort</code>), connectless transaction intent fulfillment (<code>wallet_fulfillIntent</code>), and per-origin cryptographic persona isolation (<code>account = 1&#x27;</code>).</p>
+<p><code>browser-connect/1</code> replaces ambient globals and shared-bus broadcasts with a capability-scoped W3C <code>MessageChannel</code> (<code>MessagePort</code>), connectless transaction intent fulfillment (<code>wallet_fulfillIntent</code>), and per-origin cryptographic persona isolation (<code>account = 1&#x27;</code>).</p>
 <h2 id="transport-layer-w3c-messagechannel-messageport-handshake">Transport layer: W3C <code>MessageChannel</code> (<code>MessagePort</code>) handshake</h2>
 <h3 id="stealth-discovery-and-explicit-port-transfer">Stealth discovery and explicit port transfer</h3>
 <p>A compliant wallet MUST NOT mutate <code>window</code> or emit unsolicited provider announcements on arbitrary origins when configured in <code>stealth</code> or <code>connected-only</code> mode. Instead, a dedicated point-to-point <code>MessagePort</code> is established only when:</p>
@@ -334,7 +334,7 @@ clientPort.start();
 
 window.postMessage(
   {
-    protocol: &quot;lotus-connect/1&quot;,
+    protocol: &quot;browser-connect/1&quot;,
     type: &quot;handshake-init&quot;,
     requestedChains: [
       &quot;bip122:000000000abc0cde58ee7e919d3d4de1&quot;, // Lotus mainnet
@@ -350,10 +350,10 @@ window.postMessage(
 <li><strong>Private point-to-point pipe</strong>: Once <code>channel.port2</code> is transferred in the <code>MessageEvent.ports</code> array to the extension's <code>ISOLATED</code> content script, all subsequent requests, responses, and lifecycle events flow exclusively across <code>port1 &lt;-&gt; port2</code>. Third-party scripts injected into the page after the handshake cannot eavesdrop on or spoof messages on the port.</li>
 <li><strong>Native W3C Structured Clone payloads</strong>: Messages over <code>MessagePort</code> use the browser's native Structured Clone algorithm (<code>Uint8Array</code>, <code>bigint</code>, <code>Map</code>, <code>Set</code>, and nested typed records), eliminating hex/Base64 serialization overhead and <code>JSON.stringify</code> <code>BigInt</code> exceptions when transporting Lotus transaction wire bytes, sparse-state <code>CoinProof</code>s, or <code>lotus/contract-artifact/2</code> bundles.</li>
 <li><strong>Unspoofable origin and frame binding</strong>: The <code>ISOLATED</code> content script MUST ignore any origin claim inside the page's payload and attach the browser-verified <code>origin: window.location.origin</code>, <code>href: window.location.href</code>, and <code>isTopFrame: window.top === window</code> to every envelope forwarded to the wallet background enclave. Cross-origin <code>&lt;iframe&gt;</code> contexts without explicit user activation MUST be rejected before reaching the signing engine.</li>
-<li><strong>Handshake response (<code>handshake-ack</code>)</strong>: The wallet replies on <code>port2</code> with <code>handshake-ack</code> containing only non-identifying protocol support metadata (<code>protocol: &quot;lotus-connect/1&quot;</code>, supported CAIP-2 chain IDs, and Lotus compiler/ABI profile <code>&#x27;P01-P02-P03-candidate-2026-10-14&#x27;</code>). No account address, public key, UTXO, or persistent wallet UUID is returned during <code>handshake-init</code> / <code>handshake-ack</code>.</li>
+<li><strong>Handshake response (<code>handshake-ack</code>)</strong>: The wallet replies on <code>port2</code> with <code>handshake-ack</code> containing only non-identifying protocol support metadata (<code>protocol: &quot;browser-connect/1&quot;</code>, supported CAIP-2 chain IDs, and Lotus compiler/ABI profile <code>&#x27;P01-P02-P03-candidate-2026-10-14&#x27;</code>). No account address, public key, UTXO, or persistent wallet UUID is returned during <code>handshake-init</code> / <code>handshake-ack</code>.</li>
 </ol>
 <h2 id="caip-2-chain-identification">CAIP-2 chain identification</h2>
-<p>Every <code>lotus-connect/1</code> request carries an explicit, non-null <a href="https://chainagnostic.org/CAIPs/caip-2">CAIP-2</a> chain identifier (<code>caip2</code>). Wallets MUST validate both the CAIP-2 identifier and the underlying consensus chain parameters (<code>ChainID[32]</code> on Lotus, <code>eth_chainId</code> + block checkpoint on EVM, <code>genesisHash</code> on Solana, and fork/genesis block checkpoint on Bitcoin-family chains).</p>
+<p>Every <code>browser-connect/1</code> request carries an explicit, non-null <a href="https://chainagnostic.org/CAIPs/caip-2">CAIP-2</a> chain identifier (<code>caip2</code>). Wallets MUST validate both the CAIP-2 identifier and the underlying consensus chain parameters (<code>ChainID[32]</code> on Lotus, <code>eth_chainId</code> + block checkpoint on EVM, <code>genesisHash</code> on Solana, and fork/genesis block checkpoint on Bitcoin-family chains).</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Chain family</th>
 <th>Network</th>
@@ -422,10 +422,10 @@ window.postMessage(
 </tr>
 </tbody></table></div>
 <h2 id="core-primitive-1-wallet-fulfillintent-connectless-transaction-and-contract-call-fulfillment">Core primitive 1: <code>wallet_fulfillIntent</code> (connectless transaction and contract-call fulfillment)</h2>
-<p>The primary operation in <code>lotus-connect/1</code> is <code>wallet_fulfillIntent</code>. A web application submits a declarative payment, token transfer, or covenant interaction <strong>without first calling <code>connect()</code> or learning the user's persistent address or UTXO inventory</strong>. The wallet enclave privately selects funding inputs, derives fresh receive/change policies, verifies contract artifacts and state proofs, presents the exact net balance deltas to the user, signs, and broadcasts or returns the finalized transaction.</p>
+<p>The primary operation in <code>browser-connect/1</code> is <code>wallet_fulfillIntent</code>. A web application submits a declarative payment, token transfer, or covenant interaction <strong>without first calling <code>connect()</code> or learning the user's persistent address or UTXO inventory</strong>. The wallet enclave privately selects funding inputs, derives fresh receive/change policies, verifies contract artifacts and state proofs, presents the exact net balance deltas to the user, signs, and broadcasts or returns the finalized transaction.</p>
 <h3 id="request-envelope">Request envelope</h3>
 <pre><code class="language-ts">export type WalletFulfillIntentRequest = {
-  protocol: &quot;lotus-connect/1&quot;;
+  protocol: &quot;browser-connect/1&quot;;
   id: string;
   method: &quot;wallet_fulfillIntent&quot;;
   caip2: string;
@@ -582,11 +582,11 @@ export type LotusV2TransactionIntentPayload = {
 <li>If the web page is compromised, the maximum value at risk is strictly bounded by the session UTXO's <code>maxSpendAtoms</code> (e.g., <code>5.00 XPI</code>), while the user's primary <code>account = 0&#x27;</code> vault and other origin personas remain unreachable.</li>
 </ol>
 <h2 id="legacy-compatibility-shims">Legacy compatibility shims</h2>
-<p>While native Lotus and privacy-first multi-chain applications communicate directly over <code>lotus-connect/1</code> <code>MessagePort</code> channels, browser wallets MUST remain compatible with existing EVM, Solana, Bitcoin, and eCash websites. A compliant wallet architecture layers thin in-page compatibility shims on top of the exact same internal router and per-origin persona engine:</p>
+<p>While native Lotus and privacy-first multi-chain applications communicate directly over <code>browser-connect/1</code> <code>MessagePort</code> channels, browser wallets MUST remain compatible with existing EVM, Solana, Bitcoin, and eCash websites. A compliant wallet architecture layers thin in-page compatibility shims on top of the exact same internal router and per-origin persona engine:</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Legacy ecosystem surface</th>
 <th>In-page shim behavior</th>
-<th>Internal mapping to <code>lotus-connect/1</code> enclave</th>
+<th>Internal mapping to <code>browser-connect/1</code> enclave</th>
 </tr></thead><tbody>
 <tr>
 <td><strong>EVM (<code>EIP-6963</code> + <code>EIP-1193</code>)</strong></td>

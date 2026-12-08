@@ -268,7 +268,7 @@
 <a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
 <a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
 <a class="nav-link" href="psbt.html">Native PSBT Profile</a>
-<a class="nav-link" href="browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
@@ -401,15 +401,15 @@
 <h4 id="in-practice">In Practice</h4>
 <ul>
 <li><strong>No Abrupt Halving Cliffs:</strong> Instead of jarring 4-year supply shocks, Lotus releases its bootstrap reserve smoothly block-by-block alongside a work-responsive tail subsidy that scales with real mining security.</li>
-<li><strong>Automatic Fee Burn:</strong> At least <strong>50% of every transaction's base fee</strong> (plus 100% of token-creation burn floors and congestion surcharges) is permanently burned, making XPI deflationary under high usage.</li>
+<li><strong>Automatic Fee Burn:</strong> <strong>Half of the transaction fees in every block</strong> (after 100% of token-output burns) is permanently burned, making XPI deflationary under high usage.</li>
 </ul>
 </div>
 <div class="lens-card lens-engineer">
 <h4 id="under-the-hood">Under the Hood</h4>
 <ul>
 <li><strong>Exact Integer Recurrences (<a href="decisions/resources-and-parameters.html"><code>P05</code></a>, <a href="decisions/issuance-and-time.html"><code>P06</code></a>, <a href="consensus.html"><code>C16</code>/<code>C25</code></a>):</strong></li>
-<li>Step <span class="math-inline">$n$</span> subsidy is <span class="math-inline">$S_n = B_n + T_n$</span>, where <span class="math-inline">$B_n = \max(1, R_n \gg 20)$</span> telescopes <span class="math-inline">$\sum_{n=0}^{\infty} B_n = R_0$</span> to the exact atom, and <span class="math-inline">$T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / W_g \rfloor)$</span>, with no floor or ceiling.</li>
-<li>Replaces rigid <code>MAX_TX_BYTES</code> / <code>MAX_BLOCK_BYTES</code> walls with parabolic cost curves <span class="math-inline">$C_{\text{tx}} = L + (L^2 \gg S_{\text{tx\_knee}})$</span> and a mandatory fee-burn floor anchored to the rolling integer EMA <span class="math-inline">$E_n$</span> (<code>ema_block_cost:u64</code> in <code>MonetaryState</code>).</li>
+<li>Step <span class="math-inline">$n$</span> subsidy is <span class="math-inline">$S_n = B_n + T_n$</span>, where <span class="math-inline">$B_n = \max(1, R_n \gg 22)$</span> telescopes <span class="math-inline">$\sum_{n=0}^{\infty} B_n = R_0$</span> to the exact atom, and <span class="math-inline">$T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / A_n \rfloor)$</span> against the carried two-year average of work <span class="math-inline">$A_n$</span> (P06), with no floor or clip and a built-in ceiling of <span class="math-inline">$724\,T_g$</span>.</li>
+<li>Prices a transaction for relay by a parabolic cost curve <span class="math-inline">$C_{\text{tx}} = L + (L^2 \gg S_{\text{tx\_knee}})$</span> and the rolling integer EMA <span class="math-inline">$E_n$</span> (<code>ema_block_cost:u64</code> in <code>MonetaryState</code>). Fees are a mempool matter: consensus burns half of them and sets no fee floor, and a block is bounded by the maximum block size.</li>
 </ul>
 </div>
 </div>
@@ -466,7 +466,7 @@
 </tr>
 <tr>
 <td><strong><a href="decisions/resources-and-parameters.html">P05: Resources &amp; Parameters (<code>decisions/resources-and-parameters.md</code>)</a></strong></td>
-<td>Unified Cost Units (<code>cu</code>), linear static upper-bound pass, parabolic transaction cost <span class="math-inline">$C_{\text{tx}}$</span>, rolling <code>ema_block_cost</code> <span class="math-inline">$E_n$</span>, and mandatory block fee-burn floor.</td>
+<td>Unified Cost Units (<code>cu</code>), linear static upper-bound pass, parabolic transaction cost <span class="math-inline">$C_{\text{tx}}$</span>, rolling <code>ema_block_cost</code> <span class="math-inline">$E_n$</span>, the fee burn and the relay fee policy.</td>
 </tr>
 <tr>
 <td><strong><a href="decisions/issuance-and-time.html">P06: Issuance &amp; Time (<code>decisions/issuance-and-time.md</code>)</a></strong></td>
@@ -504,7 +504,7 @@
 </tr>
 <tr>
 <td><strong><a href="browser-connect.html">Browser Connect (<code>browser-connect.md</code>)</a></strong></td>
-<td>Privacy-preserving W3C <code>MessageChannel</code> (<code>lotus-connect/1</code>) dApp-to-wallet capability protocol with zero supercookie tracking.</td>
+<td>Privacy-preserving W3C <code>MessageChannel</code> (<code>browser-connect/1</code>) dApp-to-wallet capability protocol with zero supercookie tracking.</td>
 </tr>
 <tr>
 <td><strong><a href="examples/README.html">Worked Smart Contract Examples (<code>examples/README.md</code>)</a></strong></td>
