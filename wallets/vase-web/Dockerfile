@@ -7,6 +7,7 @@ RUN npm ci --include=dev --ignore-scripts
 COPY --chmod=0644 wallets/vase-web/scripts/live-server.mjs wallets/vase-web/scripts/lab-node.mjs wallets/vase-web/scripts/loopback-node-fetch.mjs wallets/vase-web/scripts/private-node-relay.mjs wallets/vase-web/scripts/shared-account-proxy.mjs wallets/vase-web/scripts/branch-query.mjs wallets/vase-web/scripts/chronik-ws-proxy.mjs wallets/vase-web/scripts/mining-proxy.mjs ./scripts/
 COPY --chmod=0644 wallets/vase-web/src/connect-check.js wallets/vase-web/src/testnet-review-profile.js wallets/vase-web/src/payment-intent.js wallets/vase-web/src/live-amount.js ./src/
 COPY --chmod=0644 wallets/vase-web/vite.live.config.js ./
+COPY --chmod=0644 wallets/node-pwa/src/lib/xpiaddr.js /app/wallets/node-pwa/src/lib/xpiaddr.js
 COPY --chmod=0644 docs/lotus-v2/network-profiles/v1.json /app/docs/lotus-v2/network-profiles/v1.json
 COPY --chmod=0644 docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json /app/docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json
 COPY --from=vase_bundle --chown=node:node . ./dist-live/
@@ -14,10 +15,11 @@ COPY --from=vase_bundle --chown=node:node . ./dist-live/
 ENV VASE_BIND_HOST=0.0.0.0 VITE_VASE_LIVE_PORT=8080
 RUN chmod 0755 /app /app/wallets /app/wallets/vase-web scripts src \
     /app/docs /app/docs/lotus-v2 /app/docs/lotus-v2/network-profiles \
-    /app/docs/lotus-v2/network-profiles/release-testnet-review
+    /app/docs/lotus-v2/network-profiles/release-testnet-review \
+    /app/wallets/node-pwa /app/wallets/node-pwa/src /app/wallets/node-pwa/src/lib
 USER node
 RUN node --check scripts/live-server.mjs && node --check scripts/lab-node.mjs \
-    && node --check scripts/shared-account-proxy.mjs && node --check scripts/branch-query.mjs && node --check scripts/private-node-relay.mjs && node --check scripts/chronik-ws-proxy.mjs && node --check scripts/mining-proxy.mjs && test -r dist-live/live.html
+    && node --check scripts/shared-account-proxy.mjs && node --check scripts/branch-query.mjs && node --check scripts/private-node-relay.mjs && node --check scripts/chronik-ws-proxy.mjs && node --check scripts/mining-proxy.mjs && node -e "import('./scripts/mining-proxy.mjs')" && test -r dist-live/live.html
 EXPOSE 8080
 CMD ["node", "scripts/live-server.mjs"]
 
