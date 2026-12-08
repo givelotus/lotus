@@ -269,4 +269,84 @@ describe('Credit-Money ABM', () => {
       assert.ok(Math.abs(snap.accounting.lotus.residual) < 1e-6);
     }
   });
+
+  it('7. P0-1 & P1-1 regressions: Lotus has no debt-pressure drag, and higher rates cool fiat inflation', () => {
+    // P0-1: Lotus PP rises over 30yr at 2% real growth and stays well above 65 at 0% growth
+    const base360 = runCreditMoneySim(CREDIT_MONEY_PRESETS.current_2026.params, 360).latest;
+    assert.ok(
+      base360.lotus.purchasingPower > 120,
+      `Expected Lotus M360 PP > 120 at 2% growth, got ${base360.lotus.purchasingPower}`,
+    );
+    const zeroGrowth360 = runCreditMoneySim(
+      { ...CREDIT_MONEY_PRESETS.current_2026.params, growthRate: 0 },
+      360,
+    ).latest;
+    assert.ok(
+      zeroGrowth360.lotus.purchasingPower > 65,
+      `Expected Lotus M360 PP > 65 at 0% growth (no phantom debt pressure), got ${zeroGrowth360.lotus.purchasingPower}`,
+    );
+
+    // P1-1: Raising positive interestRate cools inflation and preserves Fiat PP at equal deficit
+    const coolingRates = [0, 5.5, 10, 14];
+    const coolingRuns120 = coolingRates.map((interestRate) =>
+      runCreditMoneySim({ ...DEFAULT_CREDIT_MONEY_PARAMS, interestRate }, 120).latest,
+    );
+    for (let i = 1; i < coolingRuns120.length; i += 1) {
+      assert.ok(
+        coolingRuns120[i].purchasingPower > coolingRuns120[i - 1].purchasingPower,
+        `Expected higher interestRate (${coolingRates[i - 1]}% -> ${coolingRates[i]}%) to cool inflation and raise Fiat PP: ${coolingRuns120[i - 1].purchasingPower} -> ${coolingRuns120[i].purchasingPower}`,
+      );
+      assert.equal(
+        coolingRuns120[i].lotus.purchasingPower,
+        coolingRuns120[0].lotus.purchasingPower,
+        'Expected Lotus purchasingPower to remain invariant to fiat interestRate slider',
+      );
+    }
+
+    // P2-1: High productivity growth does not pin PP at 200%
+    const highGrowth360 = runCreditMoneySim(
+      { ...FAIR_CONTROL_BASE, growthRate: 6 },
+      360,
+    ).latest;
+    assert.ok(
+      highGrowth360.lotus.purchasingPower > 250,
+      `Expected high-growth M360 PP > 250 (no artificial 50 costIndex floor), got ${highGrowth360.lotus.purchasingPower}`,
+    );
+    assert.equal(highGrowth360.defaultRatePct, highGrowth360.lotus.defaultRatePct);
+    assert.equal(highGrowth360.realCostIndex, highGrowth360.lotus.realCostIndex);
+  });
+
+  it('8. P2-4 regression: Maya tracks a representative median household across householdCount (50..1,000)', () => {
+    for (const count of [50, 400, 1000]) {
+      const snap = runCreditMoneySim(
+        { ...DEFAULT_CREDIT_MONEY_PARAMS, householdCount: count },
+        120,
+      );
+      const fiatRank = snap.agents.filter((a) => a.netWorth > snap.maya.netWorth).length + 1;
+      const lotusRank =
+        snap.lotusAgents.filter((a) => a.netWorth > snap.lotusMaya.netWorth).length + 1;
+      const fiatPctile = fiatRank / count;
+      const lotusPctile = lotusRank / count;
+      assert.ok(
+        fiatPctile >= 0.25 && fiatPctile <= 0.85,
+        `[N=${count}] Expected Fiat Maya rank percentile in [0.25, 0.85], got ${fiatPctile.toFixed(2)} (nw=${snap.maya.netWorth})`,
+      );
+      assert.ok(
+        lotusPctile >= 0.25 && lotusPctile <= 0.85,
+        `[N=${count}] Expected Lotus Maya rank percentile in [0.25, 0.85], got ${lotusPctile.toFixed(2)} (nw=${snap.lotusMaya.netWorth})`,
+      );
+      assert.ok(
+        snap.lotusMaya.netWorth > snap.maya.netWorth,
+        `[N=${count}] Expected Lotus Maya (${snap.lotusMaya.netWorth}) > Fiat Maya (${snap.maya.netWorth}) in current_2026`,
+      );
+      assert.ok(Math.abs(snap.accounting.fiat.residual) < 1e-6);
+      assert.ok(Math.abs(snap.accounting.lotus.residual) < 1e-6);
+    }
+
+    // Fair-control parity still holds for Maya at 0/0/0/100
+    const fair = runCreditMoneySim(FAIR_CONTROL_BASE, 120);
+    assert.equal(fair.maya.netWorth, fair.lotusMaya.netWorth);
+    assert.equal(fair.maya.cash, fair.lotusMaya.cash);
+    assert.equal(fair.maya.debt, fair.lotusMaya.debt);
+  });
 });

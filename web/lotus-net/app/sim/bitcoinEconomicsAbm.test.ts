@@ -280,4 +280,142 @@ describe('bitcoinEconomicsAbm', () => {
       }
     }
   });
+
+  it('prevents Lotus coffee-shop trap and lockstep swings across M0-M360 (P0-2)', () => {
+    for (const presetId of ['halving_cycle', 'lightning_wall'] as const) {
+      const snap = runBitcoinEconSim(BITCOIN_ECON_PRESETS[presetId].params, 360);
+      const lotusOpen = snap.history.map((t) => t.lotus.shopsOpenPct);
+      const zeroMonths = lotusOpen.filter((v) => v === 0).length;
+      let bigSwings = 0;
+      for (let i = 1; i < lotusOpen.length; i++) {
+        if (Math.abs(lotusOpen[i]! - lotusOpen[i - 1]!) > 40) bigSwings += 1;
+      }
+      assert.equal(zeroMonths, 0, `${presetId}: expected 0 zero-open Lotus months, got ${zeroMonths}`);
+      assert.equal(bigSwings, 0, `${presetId}: expected 0 >40pp Lotus open swings, got ${bigSwings}`);
+    }
+
+    const base21 = runBitcoinEconSim(BITCOIN_ECON_PRESETS.halving_cycle.params, 360);
+    const wide40 = runBitcoinEconSim(
+      { ...BITCOIN_ECON_PRESETS.halving_cycle.params, merchantMarginPct: 40 },
+      360,
+    );
+    const minBase = Math.min(...base21.history.map((t) => t.lotus.realCommerceIndex));
+    const minWide = Math.min(...wide40.history.map((t) => t.lotus.realCommerceIndex));
+    assert.ok(minBase >= 90, `expected halving_cycle min Lotus commerce >= 90, got ${minBase}`);
+    assert.ok(
+      minWide >= minBase,
+      `expected higher merchantMarginPct (40%) not to worsen min Lotus commerce (${minWide} vs ${minBase})`,
+    );
+    assert.ok(
+      base21.latest.securityInstability < 99,
+      `expected BTC security risk at M360 not to peg flat at 100, got ${base21.latest.securityInstability}`,
+    );
+  });
+
+  it('has zero 48-month halving sine leak into Lotus in productivity mode (P1-4)', () => {
+    const pc = runBitcoinEconSim(BITCOIN_ECON_PRESETS.productivity_control.params, 360);
+    const rets: number[] = [];
+    const sines: number[] = [];
+    for (let m = 1; m <= 360; m++) {
+      const prev = pc.history[m - 1]!.lotus.priceIndex;
+      const cur = pc.history[m]!.lotus.priceIndex;
+      rets.push((cur - prev) / prev);
+      const cm = (((m - 16) % 48) + 48) % 48;
+      sines.push(Math.sin((cm / 48) * 2 * Math.PI));
+    }
+    const corr = (a: number[], b: number[]) => {
+      const ma = a.reduce((x, y) => x + y, 0) / a.length;
+      const mb = b.reduce((x, y) => x + y, 0) / b.length;
+      let num = 0;
+      let da = 0;
+      let db = 0;
+      for (let i = 0; i < a.length; i++) {
+        num += (a[i]! - ma) * (b[i]! - mb);
+        da += (a[i]! - ma) ** 2;
+        db += (b[i]! - mb) ** 2;
+      }
+      return num / Math.sqrt(da * db);
+    };
+    const r0 = Math.abs(corr(rets, sines));
+    const r8 = Math.abs(corr(rets.slice(8), sines.slice(0, -8)));
+    assert.ok(r0 < 0.15, `expected |r(lag 0)| < 0.15, got ${r0.toFixed(4)}`);
+    assert.ok(r8 < 0.15, `expected |r(lag 8)| < 0.15, got ${r8.toFixed(4)}`);
+  });
+
+  it('keeps M0 consistent, eliminates M1-M3 whiplash, and aligns Sam ledger with Sam status (P1-5, P2-6, P2-7)', () => {
+    for (const presetId of Object.keys(BITCOIN_ECON_PRESETS) as Array<keyof typeof BITCOIN_ECON_PRESETS>) {
+      const p = BITCOIN_ECON_PRESETS[presetId].params;
+      const m0 = runBitcoinEconSim(p, 0);
+      assert.equal(m0.latest.shopsOpenBtcPct, 100, `${presetId} M0 BTC open`);
+      assert.equal(m0.latest.lotus.shopsOpenPct, 100, `${presetId} M0 Lotus open`);
+      assert.equal(m0.latest.realCommerceIndex, 100, `${presetId} M0 BTC commerce`);
+      assert.equal(m0.latest.lotus.realCommerceIndex, 100, `${presetId} M0 Lotus commerce`);
+
+      for (const horizon of [0, 6, 12, 48, 60, 120, 240, 360]) {
+        const snap = runBitcoinEconSim(p, horizon);
+        const samStatus = snap.shops[0]!.status;
+        const expectedVerdict =
+          samStatus === 'hodling'
+            ? 'hodl_beats_work'
+            : samStatus === 'usd_only'
+              ? 'usd_fallback'
+              : 'profitable';
+        assert.equal(
+          snap.coffeeLedger.verdict,
+          expectedVerdict,
+          `${presetId} M${horizon}: ledger verdict ${snap.coffeeLedger.verdict} must match Sam status ${samStatus}`,
+        );
+        if (snap.coffeeLedger.verdict === 'profitable') {
+          assert.ok(
+            snap.coffeeLedger.profitOrLossBtc >= 0,
+            `${presetId} M${horizon}: profitable verdict must not have negative profit (${snap.coffeeLedger.profitOrLossBtc})`,
+          );
+        }
+        if (snap.coffeeLedger.verdict === 'hodl_beats_work') {
+          assert.ok(
+            snap.coffeeLedger.profitOrLossBtc < 0,
+            `${presetId} M${horizon}: hodl_beats_work verdict must have negative profit (${snap.coffeeLedger.profitOrLossBtc})`,
+          );
+        }
+      }
+    }
+
+    // Productivity M0 -> M1 has no artificial 5-point jump and responds to all sliders
+    const pc = runBitcoinEconSim(BITCOIN_ECON_PRESETS.productivity_control.params, 120);
+    assert.ok(
+      pc.history[1]!.realCommerceIndex < 101,
+      `expected smooth productivity M0->M1 commerce, got ${pc.history[1]!.realCommerceIndex}`,
+    );
+    assert.notEqual(pc.coffeeLedger.appreciationDuringCyclePct, 1.2);
+
+    const pcLowMargin = runBitcoinEconSim(
+      { ...BITCOIN_ECON_PRESETS.productivity_control.params, merchantMarginPct: 5 },
+      120,
+    );
+    const pcHighMargin = runBitcoinEconSim(
+      { ...BITCOIN_ECON_PRESETS.productivity_control.params, merchantMarginPct: 40 },
+      120,
+    );
+    assert.ok(pcHighMargin.latest.realCommerceIndex > pcLowMargin.latest.realCommerceIndex);
+
+    const pcLowL2 = runBitcoinEconSim(
+      { ...BITCOIN_ECON_PRESETS.productivity_control.params, l2Scaling: 0 },
+      120,
+    );
+    const pcHighL2 = runBitcoinEconSim(
+      { ...BITCOIN_ECON_PRESETS.productivity_control.params, l2Scaling: 100 },
+      120,
+    );
+    assert.ok(pcHighL2.latest.realCommerceIndex > pcLowL2.latest.realCommerceIndex);
+
+    const pcLowWave = runBitcoinEconSim(
+      { ...BITCOIN_ECON_PRESETS.productivity_control.params, speculativeWave: 0 },
+      120,
+    );
+    const pcHighWave = runBitcoinEconSim(
+      { ...BITCOIN_ECON_PRESETS.productivity_control.params, speculativeWave: 100 },
+      120,
+    );
+    assert.ok(pcHighWave.latest.volatilityPct > pcLowWave.latest.volatilityPct);
+  });
 });

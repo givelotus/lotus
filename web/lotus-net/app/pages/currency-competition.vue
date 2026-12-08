@@ -44,6 +44,7 @@ useHead({
 });
 
 const INITIAL_MONTHS = 120;
+const MAX_MONTHS = 360;
 const PLAY_STEP_MONTHS = 2;
 const PLAY_INTERVAL_MS = 120;
 const MANUAL_STEP_MONTHS = 6;
@@ -67,19 +68,36 @@ const playing = ref<boolean>(false);
 const activeTab = ref<string>("map");
 
 // Deterministic synchronous SSR & initial hydration snapshot at Month 120.
+// Precompute the 11-seed ensemble ONCE through MAX_MONTHS (360) so playback ticks never freeze.
 const rawSnapshot = ref<CurrencyCompSnapshot>(
   runCurrencyCompSim(DEFAULT_CURRENCY_COMP_PARAMS, INITIAL_MONTHS),
 );
 const ensembleResult = ref<CurrencyCompEnsembleResult>(
-  runCurrencyCompEnsemble(DEFAULT_CURRENCY_COMP_PARAMS, INITIAL_MONTHS, ENSEMBLE_SEEDS),
+  runCurrencyCompEnsemble(DEFAULT_CURRENCY_COMP_PARAMS, MAX_MONTHS, ENSEMBLE_SEEDS),
 );
-const ensembleMaxSteps = ref<number>(INITIAL_MONTHS);
 
-let playTimer: ReturnType<typeof setInterval> | null = null;
+const ENSEMBLE_DEBOUNCE_MS = 180;
+let playTimer: ReturnType<typeof setTimeout> | null = null;
+let ensembleDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearEnsembleDebounce() {
+  if (ensembleDebounceTimer !== null) {
+    clearTimeout(ensembleDebounceTimer);
+    ensembleDebounceTimer = null;
+  }
+}
+
+function scheduleEnsembleRefresh(delayMs = ENSEMBLE_DEBOUNCE_MS) {
+  clearEnsembleDebounce();
+  ensembleDebounceTimer = setTimeout(() => {
+    ensembleDebounceTimer = null;
+    ensembleResult.value = runCurrencyCompEnsemble(params.value, MAX_MONTHS, ENSEMBLE_SEEDS);
+  }, delayMs);
+}
 
 function stopPlayback() {
   if (playTimer !== null) {
-    clearInterval(playTimer);
+    clearTimeout(playTimer);
     playTimer = null;
   }
   playing.value = false;
@@ -87,10 +105,9 @@ function stopPlayback() {
 
 function recompute(refreshEnsemble = false) {
   rawSnapshot.value = runCurrencyCompSim(params.value, currentStep.value);
-  if (refreshEnsemble || currentStep.value > ensembleMaxSteps.value) {
-    const horizon = Math.max(INITIAL_MONTHS, currentStep.value);
-    ensembleMaxSteps.value = horizon;
-    ensembleResult.value = runCurrencyCompEnsemble(params.value, horizon, ENSEMBLE_SEEDS);
+  if (refreshEnsemble) {
+    clearEnsembleDebounce();
+    ensembleResult.value = runCurrencyCompEnsemble(params.value, MAX_MONTHS, ENSEMBLE_SEEDS);
   }
 }
 
@@ -112,17 +129,42 @@ function updateParam<K extends keyof CurrencyCompParams>(
   }
   params.value = next;
   activePreset.value = "custom";
-  recompute(true);
+  recompute(false);
+  scheduleEnsembleRefresh();
 }
 
 function selectPreset(id: string) {
   if (!(id in CURRENCY_COMP_PRESETS)) return;
   const presetId = id as CurrencyCompPresetId;
   stopPlayback();
+  clearEnsembleDebounce();
   activePreset.value = presetId;
-  params.value = { ...CURRENCY_COMP_PRESETS[presetId].params };
-  currentStep.value = INITIAL_MONTHS;
+  const preservedAgentCount = params.value.agentCount ?? DEFAULT_CURRENCY_COMP_PARAMS.agentCount;
+  params.value = {
+    ...CURRENCY_COMP_PRESETS[presetId].params,
+    agentCount: preservedAgentCount,
+  };
+  currentStep.value = 0;
   recompute(true);
+}
+
+function scheduleNextPlayTick() {
+  if (!playing.value) return;
+  playTimer = setTimeout(() => {
+    playTimer = null;
+    if (!playing.value) return;
+    if (currentStep.value >= MAX_MONTHS) {
+      stopPlayback();
+      return;
+    }
+    currentStep.value = Math.min(MAX_MONTHS, currentStep.value + PLAY_STEP_MONTHS);
+    recompute(false);
+    if (currentStep.value >= MAX_MONTHS) {
+      stopPlayback();
+      return;
+    }
+    scheduleNextPlayTick();
+  }, PLAY_INTERVAL_MS);
 }
 
 function togglePlay() {
@@ -130,27 +172,30 @@ function togglePlay() {
     stopPlayback();
     return;
   }
+  if (currentStep.value >= MAX_MONTHS) {
+    currentStep.value = 0;
+    recompute(false);
+  }
   playing.value = true;
-  playTimer = setInterval(() => {
-    currentStep.value += PLAY_STEP_MONTHS;
-    recompute();
-  }, PLAY_INTERVAL_MS);
+  scheduleNextPlayTick();
 }
 
 function stepForward() {
   stopPlayback();
-  currentStep.value += MANUAL_STEP_MONTHS;
-  recompute();
+  if (currentStep.value >= MAX_MONTHS) return;
+  currentStep.value = Math.min(MAX_MONTHS, currentStep.value + MANUAL_STEP_MONTHS);
+  recompute(false);
 }
 
 function resetSim() {
   stopPlayback();
   currentStep.value = 0;
-  recompute();
+  recompute(false);
 }
 
 onBeforeUnmount(() => {
   stopPlayback();
+  clearEnsembleDebounce();
 });
 
 const isMonthZero = computed(() => currentStep.value === 0);
@@ -325,9 +370,17 @@ function beliefLabel(belief: BeliefType): string {
 }
 
 function formatParticipants(n: number): string {
+  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
   return String(Math.round(n));
+}
+
+function formatBtcIssuance(val: number): string {
+  if (val <= 0) return "0.00";
+  if (val < 0.01) return "<0.01";
+  if (val < 0.05) return val.toFixed(3);
+  return val.toFixed(2);
 }
 
 function currencyBadgeVariant(choice: CurrencyChoice) {
@@ -503,9 +556,18 @@ const latestBand = computed(() => {
   };
 });
 
+const ensembleTippingRateAtStep = computed(() => {
+  const months = ensembleResult.value.tippingMonths;
+  if (!months || months.length === 0 || currentStep.value === 0) return 0;
+  const tippedByStep = months.filter(
+    (tm) => tm !== null && tm <= currentStep.value,
+  ).length;
+  return (tippedByStep / months.length) * 100;
+});
+
 const ensembleBandSummary = computed(() =>
   t("currencyComp.share.bandSummary", {
-    rate: ensembleResult.value.tippingRatePct.toFixed(0),
+    rate: ensembleTippingRateAtStep.value.toFixed(0),
     month: String(latest.value.month),
     p10: latestBand.value.xpiAcceptanceP10.toFixed(0),
     p90: latestBand.value.xpiAcceptanceP90.toFixed(0),
@@ -742,18 +804,26 @@ const neighborCards = computed<NeighborCardView[]>(() => {
         })
       : t("currencyComp.neighbors.mayaNoAdopterStrategy");
 
+  const mayaBeatDavid =
+    n.earlyXpi.finalPurchasingPower > n.usdHoldout.finalPurchasingPower;
+
   const mayaOutcome = isMonthZero.value
     ? t("currencyComp.neighbors.mayaMonthZero")
     : !mayaAdopted
       ? t("currencyComp.neighbors.mayaNoAdopter")
-      : tip !== null
+      : tip !== null && mayaBeatDavid
         ? t("currencyComp.neighbors.mayaTipped", {
             month: String(n.earlyXpi.switchedMonth),
             merchants: cur.merchantXpiPct.toFixed(1),
           })
-        : t("currencyComp.neighbors.mayaNotTipped", {
-            share: cur.xpiPaymentSharePct.toFixed(1),
-          });
+        : tip !== null
+          ? t("currencyComp.neighbors.mayaTippedLagged", {
+              month: String(n.earlyXpi.switchedMonth),
+              merchants: cur.merchantXpiPct.toFixed(1),
+            })
+          : t("currencyComp.neighbors.mayaNotTipped", {
+              share: cur.xpiPaymentSharePct.toFixed(1),
+            });
 
   const mayaUsability = !mayaAdopted && !isMonthZero.value
     ? t("currencyComp.neighbors.usabilityNoXpi")
@@ -838,7 +908,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
     <AbmLabShell
       :eyebrow="t('currencyComp.hero.eyebrow')"
       :title="t('currencyComp.hero.title')"
-      :lead="t('currencyComp.hero.lead')"
+      :lead="t('currencyComp.hero.lead', { count: String(totalAgents) })"
       :challenge-title="t('currencyComp.challenge.title')"
       :challenge-body="t('currencyComp.challenge.body')"
       :month-label="monthLabel"
@@ -1216,7 +1286,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
                 <div class="cc-mech-card">
                   <span class="cc-mech-label">{{ t("currencyComp.mechanics.issuanceLabel") }}</span>
                   <strong class="cc-mech-val">{{ formatSignedPct(latest.xpiNetIssuancePct) }}/yr</strong>
-                  <span class="cc-mech-hint">{{ t("currencyComp.mechanics.issuanceHint", { btc: latest.btcIssuancePct.toFixed(2) }) }}</span>
+                  <span class="cc-mech-hint">{{ t("currencyComp.mechanics.issuanceHint", { btc: formatBtcIssuance(latest.btcIssuancePct) }) }}</span>
                 </div>
               </div>
 

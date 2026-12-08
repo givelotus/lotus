@@ -168,7 +168,7 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
         </LotusButton>
 
         <LotusButton
-          variant="ghost"
+          variant="secondary"
           size="md"
           class="abm-shell__btn"
           @click="emit('reset')"

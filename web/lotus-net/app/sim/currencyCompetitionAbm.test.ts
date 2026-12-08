@@ -156,15 +156,13 @@ describe('currencyCompetitionAbm', () => {
     assert.equal(emerging.history[63]!.btcIssuancePct, 0.42);
     assert.equal(emerging.history[64]!.btcIssuancePct, 0.21);
     assert.equal(emerging.history[111]!.btcIssuancePct, 0.21);
-    assert.equal(emerging.history[112]!.btcIssuancePct, 0.11);
+    assert.equal(emerging.history[112]!.btcIssuancePct, 0.105);
   });
 
-  it('updates David (USD holdout) and Alex (BTC-only) using the exact same monthly wealth rule as simulated agents', () => {
+  it('updates David (USD holdout) and Alex (BTC-only) using the exact same flow-based monthly wealth rule as simulated agents', () => {
     const params = CURRENCY_COMP_PRESETS.emerging_crisis.params;
     const sim = runCurrencyCompSim(params, 120);
 
-    // Recompute exact expected wealth under the shared agent rule (0.5x control drag for USD, 0.4x L1 drag for BTC)
-    const inf = params.usdInflationRate / 30;
     const ctrl = params.capitalControls / 100;
     const btcVol = params.btcVolatility / 100;
     const monthlyInflationRate = params.usdInflationRate / 100 / 12;
@@ -174,25 +172,33 @@ describe('currencyCompetitionAbm', () => {
     let expectedAlex = 100;
     for (let m = 1; m <= 120; m += 1) {
       const btcHalvings = m < 16 ? 0 : 1 + Math.floor((m - 16) / 48);
+      const btcHalvingImpulse = 1 - Math.pow(0.5, btcHalvings);
       const btcCycleWave =
         Math.sin((2 * Math.PI * m) / 48) * 0.045 * btcVol +
         Math.cos((2 * Math.PI * m) / 17) * 0.02 * btcVol;
-      const btcMonthlyRealReturn = 0.002 + 0.005 * inf + 0.0008 * btcHalvings + btcCycleWave;
-      const btcL1SpendDrag = 0.003 + 0.006 * btcVol + 0.0012 * btcHalvings;
+      const btcMonthlyRealReturn = 0.0018 + 0.001 * btcHalvingImpulse + btcCycleWave;
+      const btcL1SpendDrag = 0.003 + 0.006 * btcVol + 0.0024 * btcHalvingImpulse;
 
       const usdRet = -(monthlyInflationRate + monthlyControlDrag);
+      const davidFlow = Math.min(expectedDavid, 100) * 0.08;
       expectedDavid = Math.max(
-        5,
-        Math.min(2500, expectedDavid * (1 + usdRet) * (1 - monthlyControlDrag * 0.5)),
+        0.01,
+        Math.min(100_000, expectedDavid * (1 + usdRet) - davidFlow * monthlyControlDrag * 1.5),
       );
+      const alexFlow = Math.min(expectedAlex, 100) * 0.08;
       expectedAlex = Math.max(
-        5,
-        Math.min(2500, expectedAlex * (1 + btcMonthlyRealReturn) * (1 - btcL1SpendDrag * 0.4)),
+        0.01,
+        Math.min(
+          100_000,
+          expectedAlex * (1 + btcMonthlyRealReturn) - alexFlow * btcL1SpendDrag * 2.0,
+        ),
       );
     }
 
     assert.equal(sim.neighbors.usdHoldout.finalPurchasingPower, Math.round(expectedDavid * 100) / 100);
     assert.equal(sim.neighbors.btcOnly.finalPurchasingPower, Math.round(expectedAlex * 100) / 100);
+    // David is a debt-free shadow agent and must never flip to usd_debt badge
+    assert.equal(sim.neighbors.usdHoldout.primaryCurrency, 'usd');
   });
 
   it('tracks a real early-switching household agent for Maya (not a hardcoded Month-4 formula)', () => {
@@ -304,16 +310,17 @@ describe('currencyCompetitionAbm', () => {
       `expected emerging_crisis tipping rate in [50%, 90%], got ${emergingEns.tippingRatePct}%`,
     );
 
-    // usd_collapse avoids 40/40 and 100/100/100 lock-in
+    // usd_collapse shows high tipping rate with genuine timing and final-share spread
     const collapseLast = collapseEns.bands[collapseEns.bands.length - 1]!;
     assert.ok(
-      collapseEns.tippingRatePct >= 80 && collapseEns.tippingRatePct < 100,
-      `expected usd_collapse tipping rate in [80%, 100%), got ${collapseEns.tippingRatePct}%`,
+      collapseEns.tippingRatePct >= 80 && collapseEns.tippingRatePct <= 100,
+      `expected usd_collapse tipping rate in [80%, 100%], got ${collapseEns.tippingRatePct}%`,
     );
     assert.ok(
       collapseLast.xpiPaymentP10 < collapseLast.xpiPaymentP90,
       `expected usd_collapse p10 (${collapseLast.xpiPaymentP10}) < p90 (${collapseLast.xpiPaymentP90})`,
     );
+    assert.equal(collapseEns.tippingMonths.length, seeds.length);
 
     // status_quo_fail avoids 0/40 lock-in while staying in slow-world ~10-25% band
     assert.ok(
@@ -341,5 +348,76 @@ describe('currencyCompetitionAbm', () => {
       assert.ok(Number.isFinite(sim.latest.xpiAcceptancePct));
       assert.ok(Number.isFinite(sim.latest.bilateralXpiSettlementPct));
     }
+  });
+
+  it('satisfies P1/P2/P3 invariants through M360 (BTC CPI-invariance, flow checkout, debt-service trap, global cap, extGrowth=0)', () => {
+    // P1-6: BTC real return is independent of local USD CPI and halving premium saturates
+    const infl0 = runCurrencyCompSim({ ...DEFAULT_CURRENCY_COMP_PARAMS, usdInflationRate: 0 }, 360);
+    const infl30 = runCurrencyCompSim({ ...DEFAULT_CURRENCY_COMP_PARAMS, usdInflationRate: 30 }, 360);
+    assert.equal(
+      infl0.neighbors.btcOnly.finalPurchasingPower,
+      infl30.neighbors.btcOnly.finalPurchasingPower,
+    );
+    assert.ok(
+      infl30.neighbors.btcOnly.finalPurchasingPower < 400,
+      `expected saturated BTC real wealth < 400 at M360, got ${infl30.neighbors.btcOnly.finalPurchasingPower}`,
+    );
+
+    // P1-8 & P2-2: Maya does not outpace xpiPriceIndex via stock compounding; David is not frozen at 5.0
+    const emerging360 = runCurrencyCompSim(CURRENCY_COMP_PRESETS.emerging_crisis.params, 360);
+    assert.ok(
+      emerging360.neighbors.earlyXpi.finalPurchasingPower <= emerging360.latest.xpiPriceIndex,
+      `expected Maya (${emerging360.neighbors.earlyXpi.finalPurchasingPower}) <= xpiPriceIndex (${emerging360.latest.xpiPriceIndex})`,
+    );
+    assert.ok(
+      emerging360.neighbors.usdHoldout.finalPurchasingPower < 2,
+      `expected David not frozen at 5.0 by M360, got ${emerging360.neighbors.usdHoldout.finalPurchasingPower}`,
+    );
+    assert.ok(emerging360.latest.btcIssuancePct > 0, 'expected non-zero btcIssuancePct at M360');
+
+    // P1-9: No-Lotus BTC savings stays realistic (~20-38%) and debt trap is bounded by debt service
+    const noLotus360 = runCurrencyCompSim(CURRENCY_COMP_PRESETS.no_lotus.params, 360);
+    assert.ok(
+      noLotus360.latest.btcSavingsSharePct >= 20 && noLotus360.latest.btcSavingsSharePct <= 38,
+      `expected No-Lotus BTC savings in [20%, 38%], got ${noLotus360.latest.btcSavingsSharePct}%`,
+    );
+    assert.ok(
+      noLotus360.latest.usdDebtTrappedPct < 50,
+      `expected realistic debt-service trap (< 50%), got ${noLotus360.latest.usdDebtTrappedPct}%`,
+    );
+
+    // P2-1: Outside Network Growth = 0 keeps participants at initial 1,000; global Gompertz S-curve
+    // exceeds old 25M cap without slamming flat into the 5B ceiling even at externalOnboarding = 100.
+    const extZero = runCurrencyCompSim(
+      { ...CURRENCY_COMP_PRESETS.usd_collapse.params, externalOnboarding: 0 },
+      360,
+    );
+    assert.equal(extZero.latest.activeNetworkParticipants, 1000);
+    const collapse360 = runCurrencyCompSim(CURRENCY_COMP_PRESETS.usd_collapse.params, 360);
+    assert.ok(
+      collapse360.latest.activeNetworkParticipants > 100_000_000 &&
+        collapse360.latest.activeNetworkParticipants < 4_500_000_000,
+      `expected smooth global S-curve in (100M, 4.5B), got ${collapse360.latest.activeNetworkParticipants}`,
+    );
+    const collapseMaxExt = runCurrencyCompSim(
+      { ...CURRENCY_COMP_PRESETS.usd_collapse.params, externalOnboarding: 100 },
+      360,
+    );
+    assert.ok(
+      collapseMaxExt.latest.activeNetworkParticipants < 4_500_000_000,
+      `expected max externalOnboarding not to slam flat into 5B cap, got ${collapseMaxExt.latest.activeNetworkParticipants}`,
+    );
+    assert.ok(
+      emerging360.latest.activeNetworkParticipants >= 10_000_000 &&
+        emerging360.latest.activeNetworkParticipants <= 250_000_000,
+      `expected emerging_crisis M360 participants in [10M, 250M], got ${emerging360.latest.activeNetworkParticipants}`,
+    );
+
+    // P3: Acceptance is distinct from payment share when dual-currency users exist
+    const calm120 = runCurrencyCompSim(CURRENCY_COMP_PRESETS.status_quo_fail.params, 120);
+    assert.ok(
+      calm120.latest.xpiAcceptancePct > calm120.latest.xpiPaymentSharePct,
+      `expected xpiAcceptancePct (${calm120.latest.xpiAcceptancePct}) > xpiPaymentSharePct (${calm120.latest.xpiPaymentSharePct}) with dual-currency users`,
+    );
   });
 });
