@@ -9,6 +9,19 @@ const config = useRuntimeConfig().public
 const localReview = useLocalReview()
 const canJoin = computed(() => config.publicCitizens || (localReview.value && config.memberPilot))
 
+const giftingScenario = ref('monthly')
+const giftingTabItems = computed(() => [
+  { value: 'hoard', label: t('gameplanPage.giftingRule.tabs.hoard') },
+  { value: 'quarterly', label: t('gameplanPage.giftingRule.tabs.quarterly') },
+  {
+    value: 'monthly',
+    label: t('gameplanPage.giftingRule.tabs.monthly'),
+    badge: t('gameplanPage.giftingRule.recommendedBadge'),
+  },
+  { value: 'heavy', label: t('gameplanPage.giftingRule.tabs.heavy') },
+])
+const giftingScenarios = ['hoard', 'quarterly', 'monthly', 'heavy']
+
 useHead({
   title: () => t('gameplanPage.meta.title'),
   meta: [{
@@ -78,6 +91,46 @@ useHead({
           <NuxtLink :to="lp('/community/')">{{ t('gameplanPage.tryToday.neighborhood.link') }}</NuxtLink>
         </li>
       </ul>
+    </section>
+
+    <section aria-labelledby="gifting-rule-heading" id="gifting-rule" class="gifting-rule-section">
+      <p class="eyebrow">{{ t('gameplanPage.giftingRule.eyebrow') }}</p>
+      <h2 id="gifting-rule-heading">{{ t('gameplanPage.giftingRule.heading') }}</h2>
+      <p>{{ t('gameplanPage.giftingRule.intro') }}</p>
+      <p>{{ t('gameplanPage.giftingRule.whyItWorks') }}</p>
+
+      <LotusTabs
+        v-model="giftingScenario"
+        :items="giftingTabItems"
+        :aria-label="t('gameplanPage.giftingRule.tabsAria')"
+        class="gifting-tabs"
+      >
+        <template v-for="sc in giftingScenarios" :key="sc" #[`tab-${sc}`]>
+          <LotusCard as="div" padding="compact" class="gifting-panel">
+            <div class="gifting-kpis">
+              <div class="gifting-kpi">
+                <span class="gifting-kpi-label">{{ t('gameplanPage.giftingRule.kpi.tipping') }}</span>
+                <strong class="gifting-kpi-val">{{ t(`gameplanPage.giftingRule.scenarios.${sc}.tipping`) }}</strong>
+              </div>
+              <div class="gifting-kpi">
+                <span class="gifting-kpi-label">{{ t('gameplanPage.giftingRule.kpi.saved') }}</span>
+                <strong class="gifting-kpi-val">{{ t(`gameplanPage.giftingRule.scenarios.${sc}.saved`) }}</strong>
+              </div>
+              <div class="gifting-kpi">
+                <span class="gifting-kpi-label">{{ t('gameplanPage.giftingRule.kpi.yr10') }}</span>
+                <strong class="gifting-kpi-val">{{ t(`gameplanPage.giftingRule.scenarios.${sc}.yr10`) }}</strong>
+              </div>
+            </div>
+            <p class="gifting-panel-title">{{ t(`gameplanPage.giftingRule.scenarios.${sc}.title`) }}</p>
+            <p class="gifting-panel-body">{{ t(`gameplanPage.giftingRule.scenarios.${sc}.body`) }}</p>
+          </LotusCard>
+        </template>
+      </LotusTabs>
+
+      <p class="gifting-footnote">
+        {{ t('gameplanPage.giftingRule.footnote') }}
+        <NuxtLink :to="lp('/economic-rapture/')">{{ t('gameplanPage.giftingRule.simLink') }} →</NuxtLink>
+      </p>
     </section>
 
     <section aria-labelledby="real-world-flywheel" class="flywheel-section">
@@ -595,5 +648,66 @@ useHead({
   margin-top: 0.5rem;
   font-size: 0.93rem;
   color: #5b4660;
+}
+.gifting-rule-section {
+  margin: 2.2rem 0 2.5rem;
+}
+.gifting-rule-section h2 {
+  margin-top: 0;
+}
+.gifting-tabs {
+  margin-top: 1.15rem;
+}
+.gifting-panel {
+  display: grid;
+  gap: 0.85rem;
+}
+.gifting-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.gifting-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 0.65rem;
+  background: #f8f2fa;
+  border: 1px solid #e7d8ec;
+}
+.gifting-kpi-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #5b4660;
+}
+.gifting-kpi-val {
+  font-size: 1.15rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--purple);
+  white-space: nowrap;
+}
+.gifting-panel-title {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1.02rem;
+  color: var(--purple);
+}
+.gifting-panel-body {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+.gifting-footnote {
+  margin-top: 0.9rem;
+  font-size: 0.89rem;
+  line-height: 1.5;
+  color: #5b4660;
+}
+@media (max-width: 640px) {
+  .gifting-kpis {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

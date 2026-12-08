@@ -1414,6 +1414,57 @@
         }
       },
       "honestLimitsBody": "El poder adquisitivo de XPI varía, el XPI de prueba no tiene valor en efectivo y los fondos de aprendizaje fluctúan según el financiamiento real de investigación o patrocinadores en lugar de prometer un salario fijo. Las aplicaciones listadas son independientes dentro del ecosistema —algunas de código abierto y otras propietarias—; Lotus.net nunca custodia tus claves ni hace pronósticos de precio."
+    },
+    "giftingRule": {
+      "eyebrow": "Haz crecer la red",
+      "heading": "La regla de regalar el 1% al mes",
+      "intro": "Lotus es inusual: regalar una pequeña fracción de tus XPI a amigos y vecinos aumenta el valor de tus monedas restantes, porque cada nueva billetera amplía el número de personas con las que puedes pagar y cobrar.",
+      "whyItWorks": "En nuestra simulación global de 1,024 cohortes, incorporar a 1–2 personas nuevas al mes con ~1% de tu saldo (~10–20% en total durante el arranque) alcanza el punto óptimo: conservas el 80–90% de tus monedas y adelantas el punto de inflexión global más de dos décadas.",
+      "tabsAria": "Escenarios de ritmo de regalos",
+      "recommendedBadge": "Punto óptimo",
+      "tabs": {
+        "hoard": "Acaparar (0/mes)",
+        "quarterly": "Trimestral (~1/3 meses)",
+        "monthly": "1%/mes (1–2 amigos)",
+        "heavy": "Intenso (4/mes)"
+      },
+      "kpi": {
+        "tipping": "Inflexión típica",
+        "saved": "Antes que acaparar",
+        "yr10": "Valor año 10 (AVU)"
+      },
+      "scenarios": {
+        "hoard": {
+          "tipping": "~2056",
+          "saved": "0 años",
+          "yr10": "< 0.001 AVU",
+          "title": "Conserva el 100% de tus monedas y espera tres décadas",
+          "body": "Si los primeros tenedores acaparan cada moneda esperando a que otros la descubran, la adopción avanza muy lento. Conservas el 100%, pero en el año 10 cada XPI sigue valiendo una fracción mínima de un AVU."
+        },
+        "quarterly": {
+          "tipping": "~2043",
+          "saved": "13 años antes",
+          "yr10": "~0.005 AVU",
+          "title": "Regalos ocasionales (~3–4 personas/año)",
+          "body": "Incorporar a un amigo cada pocos meses recorta más de una década de espera. La red llega a la inflexión a inicios de los años 2040, aunque casi toda la primera década sigue por debajo de 0.01 AVU."
+        },
+        "monthly": {
+          "tipping": "~2031–2034",
+          "saved": "22–25 años antes",
+          "yr10": "~3.4 AVU",
+          "title": "Regala ~1% de tu saldo al mes a 1–2 personas nuevas",
+          "body": "Importa mucho más a cuántas personas ayudas a empezar que el tamaño de cada regalo. Destinar ~1% mensual (10–20% en total antes de la inflexión) te deja con el 80–90% de tus monedas y adelanta el despegue a principios de los 2030."
+        },
+        "heavy": {
+          "tipping": "~2030",
+          "saved": "26 años antes",
+          "yr10": "~3.3 AVU",
+          "title": "Rendimientos decrecientes pasados 2 amigos/mes",
+          "body": "Duplicar el esfuerzo de 2 a 4 personas nuevas al mes solo adelanta la inflexión ~1.5 años adicionales. Un ritmo constante de 1–2 amigos al mes captura casi todo el beneficio sin agotar tu saldo."
+        }
+      },
+      "footnote": "Simulaciones, no asesoramiento financiero. Una sola persona no puede inclinar a 7 mil millones: funciona cuando los primeros usuarios lo adoptan como hábito compartido.",
+      "simLink": "Explora la simulación global en vivo"
     }
   },
   "historyPage": {

@@ -1414,6 +1414,57 @@
         }
       },
       "honestLimitsBody": "Die Kaufkraft von XPI schwankt, Test-XPI hat keinen Geldwert, und Lernpools richten sich nach tatsächlicher Forschungs- oder Sponsorenfinanzierung statt nach einem festen Lohnversprechen. Die oben genannten Apps sind unabhängige Ökosystem-Anwendungen – teils Open Source, teils proprietär; Lotus.net verwahrt niemals deine Schlüssel und gibt keine Preisprognosen ab."
+    },
+    "giftingRule": {
+      "eyebrow": "Das Netzwerk wachsen lassen",
+      "heading": "Die 1-%-Regel fürs monatliche Verschenken",
+      "intro": "Lotus ist ungewöhnlich: Wer einen kleinen Teil seiner XPI an Freunde und Nachbarn verschenkt, steigert den Wert der eigenen verbleibenden Coins – denn jede neue Wallet vergrößert die Zahl der Menschen, mit denen man tatsächlich bezahlen kann.",
+      "whyItWorks": "In unserer globalen Simulation mit 1.024 Kohorten trifft das Onboarding von 1–2 neuen Personen pro Monat mit ~1% des Bestands (~10–20% insgesamt in der Startphase) den optimalen Punkt: Du behältst 80–90% deiner Coins und ziehst den globalen Kipppunkt um mehr als zwei Jahrzehnte vor.",
+      "tabsAria": "Szenarien für das Verschenk-Tempo",
+      "recommendedBadge": "Optimal",
+      "tabs": {
+        "hoard": "Horten (0/Mon.)",
+        "quarterly": "Quartalsweise (~1/3 Mon.)",
+        "monthly": "1%/Mon. (1–2 Freunde)",
+        "heavy": "Intensiv (4/Mon.)"
+      },
+      "kpi": {
+        "tipping": "Typischer Kipppunkt",
+        "saved": "Früher als Horten",
+        "yr10": "Wert Jahr 10 (AVU)"
+      },
+      "scenarios": {
+        "hoard": {
+          "tipping": "~2056",
+          "saved": "0 Jahre",
+          "yr10": "< 0,001 AVU",
+          "title": "100% behalten – drei Jahrzehnte warten",
+          "body": "Wenn frühe Nutzer jeden Coin horten und auf Fremde warten, kriecht die Verbreitung nur voran. Du behältst 100%, aber nach 10 Jahren ist ein XPI noch immer nur einen winzigen Bruchteil eines AVU wert."
+        },
+        "quarterly": {
+          "tipping": "~2043",
+          "saved": "13 Jahre früher",
+          "yr10": "~0,005 AVU",
+          "title": "Gelegentliches Verschenken (~3–4 Personen/Jahr)",
+          "body": "Alle paar Monate einen Freund an Bord zu holen verkürzt die Wartezeit um über ein Jahrzehnt. Das Netzwerk kippt Anfang der 2040er, bleibt aber im ersten Jahrzehnt meist unter 0,01 AVU."
+        },
+        "monthly": {
+          "tipping": "~2031–2034",
+          "saved": "22–25 Jahre früher",
+          "yr10": "~3,4 AVU",
+          "title": "~1% deines Bestands pro Monat an 1–2 neue Personen",
+          "body": "Wen du an Bord holst zählt weit mehr als die Größe des Geschenks. Mit ~1% pro Monat (10–20% insgesamt vor dem Kipppunkt) behältst du 80–90% deiner Coins und ziehst den Durchbruch in die frühen 2030er vor."
+        },
+        "heavy": {
+          "tipping": "~2030",
+          "saved": "26 Jahre früher",
+          "yr10": "~3,3 AVU",
+          "title": "Stark abnehmender Nutzen ab 2 Freunden/Monat",
+          "body": "Den Aufwand von 2 auf 4 neue Personen pro Monat zu verdoppeln bringt nur ~1,5 zusätzliche Jahre. Stetige 1–2 Freunde pro Monat sichern fast den gesamten Effekt ohne deinen Kernbestand anzugreifen."
+        }
+      },
+      "footnote": "Simulationen, keine Finanzberatung. Eine einzelne Person kann 7 Milliarden Menschen nicht allein bewegen – es wirkt als gemeinsame Gewohnheit früher Halter.",
+      "simLink": "Live-Simulation erkunden"
     }
   },
   "historyPage": {

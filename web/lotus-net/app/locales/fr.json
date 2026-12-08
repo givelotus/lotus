@@ -1414,6 +1414,57 @@
         }
       },
       "honestLimitsBody": "Le pouvoir d’achat de XPI varie, le XPI de test n’a aucune valeur monétaire et les cagnottes d’apprentissage dépendent du financement réel de la recherche ou des sponsors plutôt que d’un salaire fixe. Les applications ci-dessus sont des applications indépendantes de l’écosystème — certaines open source, d’autres propriétaires ; Lotus.net ne détient jamais vos clés et ne fait aucune prévision de prix."
+    },
+    "giftingRule": {
+      "eyebrow": "Faire grandir le réseau",
+      "heading": "La règle du don mensuel de 1 %",
+      "intro": "Lotus est singulier : offrir une petite part de vos XPI à vos proches augmente la valeur des pièces que vous conservez, car chaque nouveau portefeuille élargit le nombre de personnes avec qui vous pouvez réellement payer et être payé.",
+      "whyItWorks": "Dans notre simulation mondiale de 1 024 cohortes, initier 1 à 2 nouvelles personnes par mois avec ~1 % de votre solde (~10–20 % au total durant l’amorçage) atteint le point optimal : vous gardez 80–90 % de vos pièces tout en avançant le point de bascule de plus de vingt ans.",
+      "tabsAria": "Scénarios de rythme de don",
+      "recommendedBadge": "Optimal",
+      "tabs": {
+        "hoard": "Thésauriser (0/mois)",
+        "quarterly": "Trimestriel (~1/3 mois)",
+        "monthly": "1 %/mois (1–2 amis)",
+        "heavy": "Intensif (4/mois)"
+      },
+      "kpi": {
+        "tipping": "Bascule typique",
+        "saved": "Gain vs thésauriser",
+        "yr10": "Valeur an 10 (AVU)"
+      },
+      "scenarios": {
+        "hoard": {
+          "tipping": "~2056",
+          "saved": "0 an",
+          "yr10": "< 0,001 AVU",
+          "title": "Garder 100 % de vos pièces et attendre trente ans",
+          "body": "Si les premiers détenteurs gardent chaque pièce en attendant que d’autres agissent, l’adoption rampe. Vous conservez 100 %, mais à l’an 10 chaque XPI ne vaut encore qu’une infime fraction d’AVU."
+        },
+        "quarterly": {
+          "tipping": "~2043",
+          "saved": "13 ans plus tôt",
+          "yr10": "~0,005 AVU",
+          "title": "Dons occasionnels (~3–4 personnes/an)",
+          "body": "Initier un ami tous les quelques mois réduit l’attente de plus d’une décennie. Le réseau bascule au début des années 2040, tout en restant sous 0,01 AVU presque toute la première décennie."
+        },
+        "monthly": {
+          "tipping": "~2031–2034",
+          "saved": "22–25 ans plus tôt",
+          "yr10": "~3,4 AVU",
+          "title": "Offrir ~1 % de votre solde par mois à 1–2 nouveaux proches",
+          "body": "Le nombre de personnes initiées compte bien plus que la taille de chaque don. Consacrer ~1 % par mois (10–20 % au total avant la bascule) vous laisse 80–90 % de vos pièces et avance le décollage au début des années 2030."
+        },
+        "heavy": {
+          "tipping": "~2030",
+          "saved": "26 ans plus tôt",
+          "yr10": "~3,3 AVU",
+          "title": "Rendements décroissants au-delà de 2 amis/mois",
+          "body": "Doubler l’effort de 2 à 4 personnes par mois n’avance la bascule que de ~1,5 an de plus. Un rythme régulier de 1–2 amis par mois capture presque tout l’avantage sans entamer votre réserve."
+        }
+      },
+      "footnote": "Simulations, pas un conseil financier. Une personne seule ne fait pas basculer 7 milliards d’humains : cela fonctionne quand les premiers détenteurs en font une habitude commune.",
+      "simLink": "Explorer la simulation mondiale en direct"
     }
   },
   "historyPage": {

@@ -1414,6 +1414,57 @@
         }
       },
       "honestLimitsBody": "XPI’s buying power varies, test XPI has no cash value, and learning pools float with actual research or sponsor funding rather than promising a fixed wage. The apps listed above are independent ecosystem apps—some open-source, some proprietary; Lotus.net never holds your keys and makes no price forecasts."
+    },
+    "giftingRule": {
+      "eyebrow": "Grow the Network",
+      "heading": "The 1% monthly gifting rule",
+      "intro": "Lotus is unusual: giving a small slice of your XPI away to friends and neighbors makes your remaining coins worth more, because every new wallet expands the number of people you can actually pay and be paid by.",
+      "whyItWorks": "In our 1,024-cohort global simulation, onboarding 1–2 new people a month with ~1% of your stack (~10–20% total over the bootstrap) hits the sweet spot: you keep 80–90% of your coins while pulling the global tipping point forward by more than two decades.",
+      "tabsAria": "Gifting pace scenarios",
+      "recommendedBadge": "Sweet spot",
+      "tabs": {
+        "hoard": "Hoard (0/mo)",
+        "quarterly": "Quarterly (~1/3 mo)",
+        "monthly": "1%/mo (1–2 friends)",
+        "heavy": "Heavy (4/mo)"
+      },
+      "kpi": {
+        "tipping": "Typical tipping",
+        "saved": "Earlier vs. hoarding",
+        "yr10": "Year-10 value (AVU)"
+      },
+      "scenarios": {
+        "hoard": {
+          "tipping": "~2056",
+          "saved": "0 years",
+          "yr10": "< 0.001 AVU",
+          "title": "Keep 100% of your coins — wait three decades",
+          "body": "If early holders hoard every coin and wait for strangers to figure it out, adoption crawls. You keep 100% of your stack, but in Year 10 each XPI is still worth a tiny fraction of an AVU."
+        },
+        "quarterly": {
+          "tipping": "~2043",
+          "saved": "13 years earlier",
+          "yr10": "~0.005 AVU",
+          "title": "Baseline casual gifting (~3–4 people/year)",
+          "body": "Onboarding one friend every few months cuts more than a decade off the wait. The network reaches tipping in the early 2040s, though early holders still spend most of the first decade below 0.01 AVU."
+        },
+        "monthly": {
+          "tipping": "~2031–2034",
+          "saved": "22–25 years earlier",
+          "yr10": "~3.4 AVU",
+          "title": "Give ~1% of your stack/month to 1–2 new people",
+          "body": "Who you onboard matters far more than how huge each gift is. Setting aside ~1% a month (10–20% total before tipping) leaves you with 80–90% of your coins while pulling global tipping into the early 2030s—leaving you dramatically wealthier decades sooner."
+        },
+        "heavy": {
+          "tipping": "~2030",
+          "saved": "26 years earlier",
+          "yr10": "~3.3 AVU",
+          "title": "Steep diminishing returns past 2 friends/month",
+          "body": "Doubling effort from 2 to 4 new people a month only pulls tipping forward by ~1.5 extra years. A steady 1–2 friends a month captures almost all of the upside without burning out or giving away your core stack."
+        }
+      },
+      "footnote": "Simulations, not financial advice. One person gifting alone cannot tip 7 billion people—this works when early holders adopt it as a shared habit.",
+      "simLink": "Explore the live global simulation"
     }
   },
   "historyPage": {
