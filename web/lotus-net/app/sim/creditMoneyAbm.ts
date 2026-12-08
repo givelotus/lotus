@@ -1137,8 +1137,13 @@ export function runCreditMoneySim(
             0.22,
           )
         : 0;
+    // ZIRP only inflates an asset-price Cantillon boom when broad money / QE is actively expanding
+    // (e.g. U.S. 2008-2022 QE), not during a low-M3 balance-sheet recession (Japan 1990-2012).
+    const qeAssetThrottle = useEmpiricalBroadMoney
+      ? clamp((empiricalBroadMoneyAnnualPct - 0.5) / 4.5, 0.66, 1.0)
+      : 1.0;
     const zirpAssetRent = isCreditMoneyActive
-      ? Math.max(0, 0.055 - Math.max(0, baseAnnualRate)) * 1.18
+      ? Math.max(0, 0.055 - Math.max(0, baseAnnualRate)) * 1.18 * qeAssetThrottle
       : 0;
     // High-inflation real-asset / FX hedge channel (>10%/yr CPI):
     // when currency debasement outpaces wages (e.g. Turkey 2015-2025 lira collapse),
