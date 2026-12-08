@@ -288,7 +288,7 @@ function symbolicRegion(entries: readonly Instruction[], state: State, budget: {
  */
 export const SUPPORTED_COMPILER_EDITIONS = ['2026.1', '2026.2'] as const;
 export type CompilerEdition = (typeof SUPPORTED_COMPILER_EDITIONS)[number];
-export const DEFAULT_COMPILER_EDITION: CompilerEdition = '2026.1';
+export const DEFAULT_COMPILER_EDITION: CompilerEdition = '2026.2';
 
 export const SUPPORTED_OPTIMIZER_VERSIONS = ['none', 'v1', 'v2'] as const;
 export type OptimizerVersion = (typeof SUPPORTED_OPTIMIZER_VERSIONS)[number];

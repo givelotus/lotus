@@ -17,7 +17,7 @@ const bindings = { Htlc: { recipient: key(1), sender: key(2), digest: "11".repea
 const htlc = compileContract(source, { contract: "Htlc", bindings });
 
 test("artifacts record the compiler, its version, edition and optimizer", () => {
-  assert.deepEqual(htlc.compiler, { name: pkg.name, version: pkg.version, edition: "2026.1", optimizerVersion: "v1" });
+  assert.deepEqual(htlc.compiler, { name: pkg.name, version: pkg.version, edition: "2026.2", optimizerVersion: "v1" });
   const plain = compileContract(source, { contract: "Htlc", bindings, optimize: false });
   assert.equal(plain.compiler.optimizerVersion, "none");
   assert.notEqual(plain.policy.root, htlc.policy.root);

@@ -5,7 +5,7 @@ contract Counter {
         count = 0;
         require(counter >= 0);
         require(this.coin.branch_count() == 2);
-        require(this.coin.branch(0) == this.root);
+        require(this.coin.branch(0) == bytes32(this.root));
         require(this.coin.branch(1) == sha256(num_bytes(counter)));
         // One counter coin per transaction: two coins at the same count would
         // otherwise share the single successor and lose one value to the fee.
@@ -21,7 +21,7 @@ contract Counter {
             require(output.token_id == this.coin.token_id);
             require(output.value == this.coin.value);
             require(output.branch_count() == 2);
-            require(output.branch(0) == this.root);
+            require(output.branch(0) == bytes32(this.root));
             require(output.branch(1) == sha256(num_bytes(counter + 1)));
             require(output.exclusive_branch(this.root));
         }
