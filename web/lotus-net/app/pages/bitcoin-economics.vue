@@ -115,7 +115,11 @@ function stopPlayback() {
 
 function scheduleNextTick() {
   if (!playing.value) return;
-  const delay = Math.max(60, Math.round(PLAY_BASE_INTERVAL_MS / playSpeed.value));
+  const stepMonths = playSpeed.value >= 10 ? 3 : 1;
+  const delay = Math.max(
+    40,
+    Math.round((PLAY_BASE_INTERVAL_MS * stepMonths) / playSpeed.value),
+  );
   playbackTimer = setTimeout(() => {
     playbackTimer = null;
     if (!playing.value) return;
@@ -123,7 +127,7 @@ function scheduleNextTick() {
       stopPlayback();
       return;
     }
-    currentMonth.value = Math.min(MAX_MONTHS, currentMonth.value + 1);
+    currentMonth.value = Math.min(MAX_MONTHS, currentMonth.value + stepMonths);
     if (currentMonth.value >= MAX_MONTHS) {
       stopPlayback();
       return;

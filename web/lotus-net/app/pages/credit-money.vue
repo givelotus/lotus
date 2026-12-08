@@ -189,13 +189,29 @@ function selectPreset(id: string) {
       params.value.householdCount ?? DEFAULT_CREDIT_MONEY_PARAMS.householdCount,
   };
   currentStep.value = 0;
+  const empiricalDs = EMPIRICAL_CREDIT_MONEY_DATASETS[presetId];
+  if (empiricalDs && activeTab.value === "pie" && !empiricalDs.actualLorenzQuarterly) {
+    activeTab.value = "choices";
+  }
   recompute();
   syncAbmUrlBar(buildShareState(false));
+  if (
+    empiricalDs &&
+    typeof window !== "undefined" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    playing.value = true;
+    scheduleNextTick();
+  }
 }
 
 function scheduleNextTick() {
   if (!playing.value) return;
-  const delay = Math.max(60, Math.round(PLAY_BASE_INTERVAL_MS / playSpeed.value));
+  const stepMonths = playSpeed.value >= 10 ? 3 : PLAY_STEP_MONTHS;
+  const delay = Math.max(
+    40,
+    Math.round((PLAY_BASE_INTERVAL_MS * stepMonths) / playSpeed.value),
+  );
   playTimer = setTimeout(() => {
     playTimer = null;
     if (!playing.value) return;
@@ -203,7 +219,7 @@ function scheduleNextTick() {
       stopPlayback();
       return;
     }
-    currentStep.value = Math.min(MAX_MONTHS, currentStep.value + PLAY_STEP_MONTHS);
+    currentStep.value = Math.min(MAX_MONTHS, currentStep.value + stepMonths);
     recompute();
     if (currentStep.value >= MAX_MONTHS) {
       stopPlayback();
@@ -390,11 +406,30 @@ const kpis = computed<AbmKpi[]>(() => {
     {
       label: t("creditMoney.kpis.purchasingPowerLabel"),
       value: `${cur.purchasingPower.toFixed(0)}%`,
-      delta: cmp
-        ? `${infRate} · ${t("creditMoney.kpis.lotusDelta", {
-            value: `${cur.lotus.purchasingPower.toFixed(0)}%`,
-          })}`
-        : infRate,
+      delta: (() => {
+        const parts: string[] = [infRate];
+        const ds = activeEmpiricalDataset.value;
+        if (
+          ds?.actualPurchasingPowerMonthly?.length &&
+          currentStep.value <= ds.dataMonths
+        ) {
+          const actPp =
+            ds.actualPurchasingPowerMonthly[
+              Math.min(currentStep.value, ds.actualPurchasingPowerMonthly.length - 1)
+            ];
+          if (actPp !== undefined) {
+            parts.push(`${ds.sourceLabel}: ${actPp.toFixed(0)}%`);
+          }
+        }
+        if (cmp) {
+          parts.push(
+            t("creditMoney.kpis.lotusDelta", {
+              value: `${cur.lotus.purchasingPower.toFixed(0)}%`,
+            }),
+          );
+        }
+        return parts.join(" · ");
+      })(),
       tone:
         cur.purchasingPower <= 55
           ? "danger"

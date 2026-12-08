@@ -200,7 +200,11 @@ function selectPreset(id: string) {
 
 function scheduleNextPlayTick() {
   if (!playing.value) return;
-  const delay = Math.max(60, Math.round(PLAY_BASE_INTERVAL_MS / playSpeed.value));
+  const stepMonths = playSpeed.value >= 10 ? 3 : PLAY_STEP_MONTHS;
+  const delay = Math.max(
+    40,
+    Math.round((PLAY_BASE_INTERVAL_MS * stepMonths) / playSpeed.value),
+  );
   playTimer = setTimeout(() => {
     playTimer = null;
     if (!playing.value) return;
@@ -208,7 +212,7 @@ function scheduleNextPlayTick() {
       stopPlayback();
       return;
     }
-    currentStep.value = Math.min(MAX_MONTHS, currentStep.value + PLAY_STEP_MONTHS);
+    currentStep.value = Math.min(MAX_MONTHS, currentStep.value + stepMonths);
     recompute(false);
     if (currentStep.value >= MAX_MONTHS) {
       stopPlayback();
