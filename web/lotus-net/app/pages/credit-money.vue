@@ -1986,6 +1986,41 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
           <p>{{ t("creditMoney.after.cyclesP1") }}</p>
           <p>{{ t("creditMoney.after.cyclesP2") }}</p>
           <p>{{ t("creditMoney.after.cyclesP3") }}</p>
+
+          <aside class="cm-citations" :aria-label="t('creditMoney.after.cyclesSourcesLabel')">
+            <p class="cm-citations-title">{{ t("creditMoney.after.cyclesSourcesLabel") }}</p>
+            <ol class="cm-citations-list">
+              <li>
+                <a href="https://www.jstor.org/stable/1828534" target="_blank" rel="noopener noreferrer">
+                  Friedman, M. (1961), "The Lag in Effect of Monetary Policy," <em>Journal of Political Economy</em>, 69(5), 447–466
+                </a>;
+                <a href="https://www.jstor.org/stable/1831652" target="_blank" rel="noopener noreferrer">
+                  Friedman, M. (1968), "The Role of Monetary Policy," <em>American Economic Review</em>, 58(1), 1–17
+                </a>.
+              </li>
+              <li>
+                <a href="https://www.ijcb.org/journal/ijcb13q4a2.htm" target="_blank" rel="noopener noreferrer">
+                  Havránek, T. &amp; Rusnák, M. (2013), "Transmission Lags of Monetary Policy: A Meta-Analysis," <em>International Journal of Central Banking</em>, 9(4), 39–75
+                </a>.
+              </li>
+              <li>
+                <a href="https://www.bls.gov/opub/hom/cpi/" target="_blank" rel="noopener noreferrer">
+                  U.S. Bureau of Labor Statistics, <em>Consumer Price Index: Handbook of Methods</em>
+                </a>
+                (geometric-mean substitution, expenditure weight updates, and hedonic quality adjustments).
+              </li>
+              <li>
+                <a href="https://www.ssa.gov/history/reports/boskinrpt.html" target="_blank" rel="noopener noreferrer">
+                  Boskin Commission (1996), <em>Toward a More Accurate Measure of the Cost of Living</em>, Final Report to the U.S. Senate Finance Committee
+                </a>.
+              </li>
+              <li>
+                <a href="https://www.nber.org/papers/w32163" target="_blank" rel="noopener noreferrer">
+                  Bolhuis, M., Cramer, J. N. L., &amp; Summers, L. H. (2024), "The Cost of Money is Part of the Cost of Living: New Evidence on the Consumer Sentiment Anomaly," NBER Working Paper 32163
+                </a>.
+              </li>
+            </ol>
+          </aside>
         </LotusCard>
 
         <!-- Narrative 2: What Healthy Money Needs + Honest Limitations + Cross-links -->
@@ -2526,6 +2561,42 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
 
 .cm-prose p:last-child {
   margin-bottom: 0;
+}
+
+.cm-citations {
+  margin-top: var(--lotus-space-5, 1.25rem);
+  padding-top: var(--lotus-space-4, 1rem);
+  border-top: 1px solid var(--lotus-border-subtle, #e2dce8);
+}
+
+.cm-citations-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--lotus-text-muted, #5f566b);
+}
+
+.cm-citations-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--lotus-text-muted, #5f566b);
+}
+
+.cm-citations-list a {
+  color: var(--lotus-accent, #6b0080);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cm-citations-list a:hover {
+  opacity: 0.85;
 }
 
 .cm-rules-grid {
