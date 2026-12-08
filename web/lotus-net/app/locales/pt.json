@@ -87,6 +87,7 @@
     "menu": "Menu",
     "closeMenu": "Fechar menu",
     "whyLotus": "Por que Lotus",
+    "vision": "Visão",
     "wallets": "Carteiras",
     "learn": "Aprender",
     "developers": "Desenvolvedores",
@@ -265,7 +266,8 @@
       "tryVase": "Abrir Vase Web ↗",
       "whyNotBitcoin": "Por que não o Bitcoin?",
       "compareChains": "Comparar redes",
-      "history": "Ler a história do Bitcoin ao Lotus"
+      "history": "Ler a história do Bitcoin ao Lotus",
+      "vision": "Ler a Visão"
     },
     "promises": {
       "heading": "O que torna o Lotus diferente em português claro",
@@ -1205,7 +1207,8 @@
       "lead": "O dinheiro não se torna real porque alguém lançou um token. Ele se torna real quando vizinhos, criadores e lojas locais têm um motivo para aceitá-lo — e algum lugar significativo para gastar o que acabaram de ganhar. Veja como o Lotus cresce de um primeiro presente até uma economia autossustentável.",
       "joinLotusia": "Entrar na Lotusia",
       "meetCommunity": "Conheça a comunidade Lotus",
-      "whyLotus": "Por que Lotus?"
+      "whyLotus": "Por que Lotus?",
+      "readVision": "Ler a Visão"
     },
     "lotusia": {
       "eyebrow": "A comunidade por trás da moeda",
@@ -1312,7 +1315,12 @@
       },
       "stage5": {
         "title": "Feche o ciclo: ganhe XPI, gaste XPI",
-        "body": "O dinheiro digital ganha vida na segunda transação. Um vizinho vende uma bicicleta por XPI, usa parte disso para uma revisão, e o mecânico gasta esse XPI para divulgar sua próxima oficina de fim de semana ou comprar peças de outro vendedor local. Cada novo lugar para gastar XPI torna mais fácil para a próxima pessoa aceitá-lo com confiança."
+        "body": "O dinheiro digital ganha vida na segunda transação. Um vizinho vende uma bicicleta por XPI, usa parte disso para uma revisão, e o mecânico gasta esse XPI para divulgar sua próxima oficina de fim de semana ou comprar peças de outro vendedor local. Cada novo lugar para gastar XPI torna mais fácil para a próxima pessoa aceitá-lo com confiança.",
+        "labBefore": "Veja por que o gasto circular é o ponto de virada decisivo no ",
+        "currencyCompLink": "Laboratório de Competição Monetária (ponto de virada de Kiyotaki–Wright)",
+        "labBetween": " e por que moedas de teto rígido estagnaram no caixa do dia a dia no ",
+        "bitcoinEconLink": "Laboratório de Economia do Bitcoin (lição da cafeteria de El Salvador)",
+        "labAfter": "."
       },
       "stage6": {
         "title": "Replique entre cidades e depois conecte-as",
@@ -1340,16 +1348,37 @@
         "businessLabel": "Apoiador empresarial.",
         "businessBody": "Anúncios agendados, métricas de consultas e ferramentas para comerciantes locais (cada anúncio ainda paga sua taxa transparente em XPI)."
       },
-      "blockReward": "O desenvolvimento inicial do protocolo conta com uma parcela da recompensa de bloco, com o objetivo de longo prazo de eliminar gradualmente essa alocação à medida que os serviços comunitários e o patrocínio público sustentem o trabalho. O Lotus é totalmente aberto: qualquer pessoa pode criar seus próprios aplicativos, mercados ou serviços na rede e definir suas próprias regras.",
+      "blockReward": "O desenvolvimento inicial do protocolo é apoiado por uma parcela transparente e auditável da recompensa de bloco, com um plano explícito de redução gradual à medida que serviços comunitários e patrocínio público assumam o trabalho contínuo. Sem pré-mineração oculta, sem trava para internos e sem taxa permanente sobre os usuários.",
       "governance": "Patrocínio público e votação de propostas pelos cidadãos estão no roteiro para que quem usa o Lotus ajude a orientar o que será construído em seguida.",
       "previewSponsorship": "Prévia do patrocínio no Citizens",
-      "previewMembership": "Prévia de um cartão de membro da Lotusia"
+      "previewMembership": "Prévia de um cartão de membro da Lotusia",
+      "resilience": "Cada ferramenta da pilha Lotus é de código aberto e auto-hospedável — carteiras, pagamento para comerciantes, classificados e exploradores podem ser operados de forma independente por qualquer comunidade. Não existe um único domínio, loja de aplicativos ou processadora de cartões como gargalo para capturar ou desligar."
     },
     "cta": {
       "heading": "Comece o primeiro círculo onde você mora",
       "body": "Abra a Vase Web na testnet pública para testar seu primeiro pagamento, ou imprima gratuitamente uma folha de adesivos do Lotus para seu próximo encontro local ou balcão de loja.",
       "getStarted": "Começar",
-      "printStickers": "Imprimir a folha de adesivos"
+      "printStickers": "Imprimir a folha de adesivos",
+      "readVision": "Ler a Visão"
+    },
+    "wedges": {
+      "eyebrow": "Pontos de entrada reais",
+      "heading": "Onde a adoção circular começa mais rápido",
+      "intro": "Dinheiro honesto não espera um bairro inteiro virar a chave da noite para o dia. O comércio circular cria raízes mais rápido onde os trilhos de pagamento atuais já estão quebrados, caros ou excludentes:",
+      "cards": {
+        "corridors": {
+          "title": "Corredores de alta inflação e remessas",
+          "body": "Na Argentina, Turquia, Nigéria e em corredores de trabalho autônomo internacional, a erosão da moeda local e taxas de transferência pesadas tornam o dinheiro gastável e incongelável uma necessidade diária urgente — não teoria."
+        },
+        "mutualAid": {
+          "title": "Fundos de apoio mútuo, cooperativas e círculos locais",
+          "body": "Tesourarias comunitárias, cooperativas de alimentos e trocas de bairro precisam de contabilidade compartilhada transparente, sem taxas corporativas nem bloqueios repentinos de conta."
+        },
+        "merchants": {
+          "title": "Comerciantes independentes sufocados por taxas ou desbancarizados",
+          "body": "Pequenas lojas e vendedores on-line cansados de taxas de cartão de 2–3%, reservas retidas e estornos fraudulentos podem operar liquidação Snowstorm auto-hospedada com finalidade abaixo de um segundo e taxas menores que um centavo."
+        }
+      }
     }
   },
   "historyPage": {
@@ -2694,5 +2723,114 @@
     "empiricalRowLabel": "Sim. vs. Dados Reais:",
     "shareLink": "Compartilhar Link",
     "shareCopied": "Link Copiado!"
+  },
+  "visionPage": {
+    "meta": {
+      "title": "Você Fez Tudo Certo. O Dinheiro Não.",
+      "description": "O que pode se tornar possível quando o dinheiro comum para de derreter, poupar deixa de exigir um bilhete de cassino e ninguém pode imprimir o valor do seu trabalho."
+    },
+    "hero": {
+      "eyebrow": "Se o dinheiro honesto funcionar",
+      "title": "Você Fez Tudo Certo. O Dinheiro Não.",
+      "epigraph": "Que sonhos podem se realizar — quando o dinheiro comum para de derreter, poupar deixa de exigir um bilhete de cassino e ninguém pode imprimir o valor do seu trabalho.",
+      "opening": "Você trabalhou em tempo integral, evitou dívidas imprudentes e guardou dinheiro — e a régua continuou encolhendo. Você não falhou em matemática. A unidade em que você foi pago foi construída para perder terreno para o crédito bancário recém-criado."
+    },
+    "fredCallout": {
+      "eyebrow": "Base empírica · Simulação FRED EUA 1995–2025",
+      "heading": "Maya, a enfermeira, contra o duto do dinheiro de crédito",
+      "intro": "Considere uma enfermeira que trabalhou de forma constante de 1995 a 2025, viveu dentro de suas possibilidades e manteve reservas prudentes em dinheiro. Nos dados oficiais do Federal Reserve (FRED), o próprio dinheiro moveu silenciosamente a linha de chegada:",
+      "stats": {
+        "lossLabel": "Poder de compra do dinheiro",
+        "lossValue": "−53%",
+        "lossNote": "Perdidos da poupança em dinheiro de Maya ao longo de 30 anos de expansão monetária ampla.",
+        "top10Label": "Fatia de riqueza dos 10% mais ricos",
+        "top10Value": "67%+",
+        "top10Note": "Parcela da riqueza das famílias dos EUA concentrada no decil superior enquanto preços de ativos superaram salários.",
+        "giniLabel": "Comparação do Gini de riqueza",
+        "giniValue": "~0,85 vs. ~0,36",
+        "giniNote": "Concentração observada no dinheiro de crédito versus simulações de dinheiro sólido com famílias idênticas."
+      },
+      "link": "Inspecionar a simulação FRED EUA 1995–2025 no Laboratório de Dinheiro de Crédito →"
+    },
+    "machine": {
+      "eyebrow": "Mesma engrenagem, ângulos diferentes",
+      "heading": "Por que cada pessoa vê uma face diferente da mesma máquina",
+      "intro": "Pessoas em todo o mapa político discutem rótulos enquanto são espremidas exatamente pelo mesmo mecanismo: criação privada de crédito bancário, inflação de ativos e resgates para os maiores balanços.",
+      "cards": {
+        "families": {
+          "title": "Famílias trabalhadoras",
+          "body": "Veem moradia, alimentação e creche se distanciarem cada vez mais de salários honestos — forçando poupadores comuns a entrar em mercados voláteis apenas para ficar no mesmo lugar. Poupar não deveria exigir um bilhete de cassino."
+        },
+        "antiRentier": {
+          "title": "Críticos antirrentistas",
+          "body": "Veem bancos comerciais conjurando crédito para inflar ativos existentes, prendendo famílias no serviço composto da dívida enquanto socializam perdas institucionais. Interromper a transferência silenciosa dos salários para detentores de ativos começa com o fim do privilégio privado de crédito."
+        },
+        "soundMoney": {
+          "title": "Defensores do dinheiro sólido",
+          "body": "Veem discricionariedade de bancos centrais, privilégio Cantillon para quem toca o novo crédito primeiro e o Bitcoin puxado para ETFs de Wall Street e a Armadilha da Cafeteria (El Salvador 2021–2025), onde o pagamento cotidiano no varejo estagnou em 1–2%."
+        }
+      },
+      "receipt": {
+        "leadStrong": "Não acredite apenas na nossa palavra.",
+        "leadAfter": " Rode você mesmo os dados históricos nos três laboratórios interativos:",
+        "creditMoney": "Laboratório de Dinheiro de Crédito (FRED)",
+        "bitcoinEconomics": "Laboratório de Economia do Bitcoin",
+        "currencyCompetition": "Laboratório de Competição Monetária"
+      }
+    },
+    "outcomes": {
+      "eyebrow": "Resultados pé no chão",
+      "heading": "O que realmente muda se o Lotus funcionar",
+      "intro": "O Lotus (XPI) é a terceira opção: dinheiro digital ponto a ponto com emissão verificável por Prova de Trabalho, finalidade Snowstorm abaixo de um segundo e zero comitês ou mesas de resgate. Sem utopia — apenas contabilidade honesta:",
+      "cards": {
+        "plainCash": {
+          "title": "O dinheiro comum volta a funcionar",
+          "body": "Guarde uma reserva de emergência de seis meses ou a entrada de uma casa em dinheiro comum, sem conferir gráficos de mercado à meia-noite nem comprar um bilhete de cassino apenas para acompanhar."
+        },
+        "firstRelief": {
+          "title": "Primeiro alívio onde o dinheiro está quebrado",
+          "body": "Uma tábua de salvação gastável e incongelável para o um a dois bilhões de pessoas em economias de alta inflação — como Turquia, Argentina e Nigéria — que não podem depender de bancos locais nem de stablecoins corporativas congeláveis."
+        },
+        "earnedWealth": {
+          "title": "Riqueza conquistada, não privilégio impresso",
+          "body": "Sem máquina de resgates de Wall Street. Sem cartel privado de crédito bancário. Sem alavancagem subsidiada, a distribuição de riqueza permanece drasticamente mais plana (~0,36 de Gini contra ~0,80+ em simulações com famílias idênticas) como consequência natural de encerrar regras viciadas — não por planejamento central."
+        },
+        "peacefulDiscipline": {
+          "title": "Disciplina pacífica sobre governos",
+          "body": "Mesmo 5–15% de uso circular global restaura uma saída monetária real e pacífica — tornando difícil sustentar a monetização crônica de déficits sem colapso violento."
+        }
+      }
+    },
+    "objections": {
+      "eyebrow": "Compromissos honestos",
+      "heading": "Três objeções difíceis — respondidas com honestidade",
+      "intro": "O ceticismo é merecido. Todo desenho monetário carrega compromissos reais, e nenhum deles deve ser escondido atrás de slogans.",
+      "items": {
+        "bitcoiners": {
+          "audience": "Aos bitcoiners",
+          "question": "“Uma oferta sem teto não é apenas outra impressora?”",
+          "answer": "Olhe para a realidade de 1–2% no varejo em El Salvador: um teto rígido de 21 milhões somado a uma camada base de 7 TPS transformou o Bitcoin em um ativo de cofre que as pessoas hesitam em gastar, enquanto halvings quadrienais levam a segurança dos mineradores rumo a zero. O Lotus separa uma reserva inicial decrescente de uma cauda sublinear √work medida contra sua própria média móvel de dois anos, menos uma queima permanente de 50% das taxas — dinheiro forte 100% algorítmico e sem comitês, sem abismo de segurança e sem armadilha de entesouramento."
+        },
+        "socialists": {
+          "audience": "Aos socialistas e defensores de bens públicos",
+          "question": "“Quem financia os bens públicos? A Prova de Trabalho não consome energia?”",
+          "answer": "O desenho monetário não substitui a tributação democrática nem a provisão pública — e não deve fingir que o faz. Dinheiro honesto interrompe a transferência silenciosa dos salários para detentores de ativos alavancados para que as comunidades decidam abertamente como financiar escolas, clínicas e bens comuns. E sim, a Prova de Trabalho consome energia física real: esse custo visível e infalsificável é a âncora que impede o crédito falsificado, muito menor do que a vasta drenagem de recursos do aparato de extração de dívida de Wall Street."
+        },
+        "skeptics": {
+          "audience": "Aos céticos",
+          "question": "“O dinheiro honesto criará uma utopia?”",
+          "answer": "Não. “Regras melhores servem à comunidade; elas não criam corações fiéis.” Crédito privado, más decisões e diferenças de habilidade continuarão existindo — eles simplesmente deixam de ser subsidiados diluindo silenciosamente cada poupador na Terra."
+        }
+      }
+    },
+    "cta": {
+      "eyebrow": "Que sonhos podem se realizar",
+      "heading": "Do diagnóstico à ação",
+      "body": "Teste você mesmo a prova histórica nos laboratórios interativos ou leia o plano de ação passo a passo para construir economias locais circulares onde as pessoas ganham e gastam XPI.",
+      "gameplan": "Veja como chegamos lá — O Plano de ação",
+      "creditMoney": "Laboratório de Dinheiro de Crédito",
+      "bitcoinEconomics": "Laboratório de Economia do Bitcoin",
+      "currencyCompetition": "Laboratório de Competição Monetária"
+    }
   }
 }

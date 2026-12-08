@@ -87,6 +87,7 @@
     "menu": "Menu",
     "closeMenu": "Fermer le menu",
     "whyLotus": "Pourquoi Lotus",
+    "vision": "Vision",
     "wallets": "Portefeuilles",
     "learn": "Apprendre",
     "developers": "Développeurs",
@@ -265,7 +266,8 @@
       "tryVase": "Ouvrir Vase Web ↗",
       "whyNotBitcoin": "Pourquoi pas Bitcoin ?",
       "compareChains": "Comparer les blockchains",
-      "history": "Lire l’histoire de Bitcoin à Lotus"
+      "history": "Lire l’histoire de Bitcoin à Lotus",
+      "vision": "Lire la Vision"
     },
     "promises": {
       "heading": "Ce qui distingue Lotus, en termes simples",
@@ -1205,7 +1207,8 @@
       "lead": "Une monnaie ne devient pas réelle parce que quelqu’un lance un jeton. Elle devient réelle lorsque voisins, créateurs et commerces de proximité ont une bonne raison de l’accepter — puis un endroit concret où dépenser ce qu’ils viennent de gagner. Voici comment Lotus passe d’un premier don à une économie autonome.",
       "joinLotusia": "Rejoindre Lotusia",
       "meetCommunity": "Rencontrer la communauté Lotus",
-      "whyLotus": "Pourquoi Lotus ?"
+      "whyLotus": "Pourquoi Lotus ?",
+      "readVision": "Lire la Vision"
     },
     "lotusia": {
       "eyebrow": "La communauté derrière la monnaie",
@@ -1312,7 +1315,12 @@
       },
       "stage5": {
         "title": "Boucler la boucle : gagner des XPI, dépenser des XPI",
-        "body": "L’argent liquide numérique prend vie dès la deuxième transaction. Un voisin vend un vélo en XPI, en utilise une partie pour une révision, et le mécanicien dépense ces XPI pour promouvoir son prochain atelier du week-end ou acheter des pièces à un autre vendeur local. Chaque nouvel endroit où dépenser des XPI encourage la personne suivante à les accepter avec confiance."
+        "body": "L’argent liquide numérique prend vie dès la deuxième transaction. Un voisin vend un vélo en XPI, en utilise une partie pour une révision, et le mécanicien dépense ces XPI pour promouvoir son prochain atelier du week-end ou acheter des pièces à un autre vendeur local. Chaque nouvel endroit où dépenser des XPI encourage la personne suivante à les accepter avec confiance.",
+        "labBefore": "Découvrez pourquoi la dépense circulaire est le point de bascule décisif dans le ",
+        "currencyCompLink": "Laboratoire de concurrence monétaire (point de bascule de Kiyotaki–Wright)",
+        "labBetween": " et pourquoi les monnaies à plafond rigide ont stagné en caisse au quotidien dans le ",
+        "bitcoinEconLink": "Laboratoire d’économie Bitcoin (leçon du café au Salvador)",
+        "labAfter": "."
       },
       "stage6": {
         "title": "Reproduire de ville en ville, puis les relier",
@@ -1340,16 +1348,37 @@
         "businessLabel": "Soutien entreprise.",
         "businessBody": "Publication programmée d’annonces, statistiques de demandes et outils pour commerces locaux (chaque annonce reste soumise à ses frais transparents en XPI)."
       },
-      "blockReward": "Le développement initial du protocole est soutenu par une fraction de la récompense de bloc, avec l’objectif à long terme de réduire progressivement cette part à mesure que les services communautaires et le soutien public prennent le relais. Lotus est entièrement ouvert : chacun peut créer ses propres applications, marchés ou services sur le réseau et fixer ses propres conditions.",
+      "blockReward": "Le développement initial du protocole est financé par une part transparente et vérifiable de la récompense de bloc, avec un plan explicite de retrait progressif à mesure que les services communautaires et le soutien public prennent le relais. Aucun pré-minage caché, aucun blocage d’initiés et aucune taxe permanente sur les utilisateurs.",
       "governance": "Le mécénat public et le vote des citoyens sur les propositions figurent sur la feuille de route afin que les utilisateurs de Lotus participent aux orientations futures.",
       "previewSponsorship": "Découvrir le mécénat dans Citizens",
-      "previewMembership": "Aperçu d’une carte de membre Lotusia"
+      "previewMembership": "Aperçu d’une carte de membre Lotusia",
+      "resilience": "Chaque outil de l’écosystème Lotus est open source et auto-hébergeable : portefeuilles, encaissement marchand, petites annonces et explorateurs peuvent être opérés indépendamment par n’importe quelle communauté. Il n’existe aucun domaine unique, aucun magasin d’applications ni aucun processeur de cartes servant de goulot d’étranglement à capturer ou fermer."
     },
     "cta": {
       "heading": "Lancez le premier cercle là où vous vivez",
       "body": "Ouvrez Vase Web sur le testnet public pour essayer votre premier paiement, ou imprimez gratuitement une planche d’autocollants Lotus pour votre prochaine rencontre locale ou votre comptoir.",
       "getStarted": "Démarrer",
-      "printStickers": "Imprimer la planche d’autocollants"
+      "printStickers": "Imprimer la planche d’autocollants",
+      "readVision": "Lire la Vision"
+    },
+    "wedges": {
+      "eyebrow": "Points d’entrée concrets",
+      "heading": "Où l’adoption circulaire démarre le plus vite",
+      "intro": "Une monnaie honnête n’attend pas qu’un quartier entier bascule du jour au lendemain. L’échange circulaire prend racine le plus vite là où les rails de paiement existants sont déjà défaillants, coûteux ou excluants :",
+      "cards": {
+        "corridors": {
+          "title": "Corridors d’inflation élevée et de transferts",
+          "body": "En Argentine, en Turquie, au Nigeria et dans les corridors de travail indépendant transfrontalier, l’érosion de la monnaie locale et les frais élevés font d’un espèces numérique dépensable et impossible à geler un besoin quotidien urgent — pas une théorie."
+        },
+        "mutualAid": {
+          "title": "Caisses d’entraide, coopératives et cercles locaux",
+          "body": "Les trésoreries communautaires, coopératives alimentaires et échanges de quartier ont besoin d’une comptabilité partagée transparente, sans ponction de frais corporatifs ni gels de compte soudains."
+        },
+        "merchants": {
+          "title": "Commerçants indépendants étranglés par les frais ou débancarisés",
+          "body": "Les petites boutiques et vendeurs en ligne lassés des frais de carte de 2 à 3 %, des réserves bloquées et des rétrofacturations frauduleuses peuvent opérer un règlement Snowstorm auto-hébergé avec finalité sous la seconde et frais inférieurs au centime."
+        }
+      }
     }
   },
   "historyPage": {
@@ -2694,5 +2723,114 @@
     "empiricalRowLabel": "Sim. vs. Données réelles :",
     "shareLink": "Partager le lien",
     "shareCopied": "Lien copié !"
+  },
+  "visionPage": {
+    "meta": {
+      "title": "Vous avez tout fait correctement. Pas la monnaie.",
+      "description": "Ce qui devient possible quand la monnaie ordinaire cesse de fondre, qu’épargner n’exige plus un billet de casino et que personne ne peut imprimer la valeur de votre travail."
+    },
+    "hero": {
+      "eyebrow": "Si une monnaie honnête fonctionne",
+      "title": "Vous avez tout fait correctement. Pas la monnaie.",
+      "epigraph": "Quels rêves peuvent naître — quand la monnaie ordinaire cesse de fondre, qu’épargner n’exige plus un billet de casino et que personne ne peut imprimer la valeur de votre travail.",
+      "opening": "Vous avez travaillé à temps plein, évité l’endettement imprudent et épargné en espèces — et l’étalon de mesure n’a cessé de rétrécir. Vous n’avez pas échoué en calcul. L’unité dans laquelle vous étiez payé a été conçue pour perdre du terrain face au crédit bancaire nouvellement créé."
+    },
+    "fredCallout": {
+      "eyebrow": "Base empirique · Rejeu FRED États-Unis 1995–2025",
+      "heading": "Maya l’infirmière face au pipeline de la monnaie-crédit",
+      "intro": "Prenez une infirmière qui a travaillé régulièrement de 1995 à 2025, vécu selon ses moyens et gardé une épargne prudente en espèces. Dans les données officielles de la Réserve fédérale (FRED), la monnaie elle-même a discrètement déplacé la ligne d’arrivée :",
+      "stats": {
+        "lossLabel": "Pouvoir d’achat des espèces",
+        "lossValue": "−53%",
+        "lossNote": "Perdus sur l’épargne en espèces de Maya après 30 ans d’expansion monétaire large.",
+        "top10Label": "Part de richesse des 10 % supérieurs",
+        "top10Value": "67%+",
+        "top10Note": "Part du patrimoine des ménages américains concentrée dans le décile supérieur tandis que les actifs dépassaient les salaires.",
+        "giniLabel": "Comparaison du Gini patrimonial",
+        "giniValue": "~0,85 contre ~0,36",
+        "giniNote": "Concentration observée en monnaie-crédit face aux rejeux en monnaie saine à ménages identiques."
+      },
+      "link": "Examiner le rejeu FRED 1995–2025 dans le Laboratoire monnaie-crédit →"
+    },
+    "machine": {
+      "eyebrow": "Même plomberie, angles différents",
+      "heading": "Pourquoi chacun voit un visage différent de la même machine",
+      "intro": "Des citoyens de tout l’échiquier politique se disputent sur des étiquettes tout en étant pressés par exactement le même mécanisme : création privée de crédit bancaire, inflation des actifs et renflouements des plus gros bilans.",
+      "cards": {
+        "families": {
+          "title": "Familles qui travaillent",
+          "body": "Voient le logement, l’alimentation et la garde d’enfants s’éloigner toujours plus des salaires honnêtes — forçant les épargnants ordinaires vers des marchés volatils juste pour faire du surplace. Épargner ne devrait pas exiger un billet de casino."
+        },
+        "antiRentier": {
+          "title": "Critiques anti-rentiers",
+          "body": "Voient les banques commerciales créer du crédit ex nihilo pour faire monter les actifs existants, piégeant les ménages dans le service composé de la dette tout en socialisant les pertes institutionnelles. Mettre fin au transfert silencieux des salaires vers les détenteurs d’actifs commence par la fin du privilège privé de création de crédit."
+        },
+        "soundMoney": {
+          "title": "Défenseurs de la monnaie saine",
+          "body": "Voient le pouvoir discrétionnaire des banques centrales, le privilège Cantillon pour ceux qui touchent le nouveau crédit en premier, et Bitcoin happé par les ETF de Wall Street et le Piège du Café (Salvador 2021–2025), où le paiement quotidien en magasin a stagné à 1–2 %."
+        }
+      },
+      "receipt": {
+        "leadStrong": "Ne nous croyez pas sur parole.",
+        "leadAfter": " Testez vous-même les données historiques dans les trois laboratoires interactifs :",
+        "creditMoney": "Laboratoire monnaie-crédit (FRED)",
+        "bitcoinEconomics": "Laboratoire d’économie Bitcoin",
+        "currencyCompetition": "Laboratoire de concurrence monétaire"
+      }
+    },
+    "outcomes": {
+      "eyebrow": "Résultats concrets",
+      "heading": "Ce qui change réellement si Lotus réussit",
+      "intro": "Lotus (XPI) est la troisième voie : de l’argent liquide numérique pair-à-pair avec émission vérifiable par Preuve de Travail, finalité Snowstorm sous la seconde et zéro comité ni guichet de renflouement. Pas d’utopie — juste une comptabilité honnête :",
+      "cards": {
+        "plainCash": {
+          "title": "L’argent liquide ordinaire fonctionne à nouveau",
+          "body": "Conservez un fonds d’urgence de six mois ou un apport immobilier en espèces ordinaires sans scruter les cours à minuit ni acheter un billet de casino juste pour suivre le rythme."
+        },
+        "firstRelief": {
+          "title": "Premier secours là où la monnaie est brisée",
+          "body": "Une bouée de sauvetage dépensable et impossible à geler pour le milliard à deux milliards de personnes vivant dans des économies à forte inflation — comme la Turquie, l’Argentine et le Nigeria — qui ne peuvent compter ni sur les banques locales ni sur des stablecoins privés gelables."
+        },
+        "earnedWealth": {
+          "title": "Richesse gagnée, pas privilège imprimé",
+          "body": "Pas de machine à renflouements de Wall Street. Pas de cartel privé du crédit bancaire. Sans levier subventionné, la répartition des patrimoines reste nettement plus équilibrée (~0,36 de Gini contre ~0,80+ dans les rejeux à ménages identiques) comme effet naturel de la fin de règles truquées — pas par planification centrale."
+        },
+        "peacefulDiscipline": {
+          "title": "Discipline pacifique sur les États",
+          "body": "Même 5 à 15 % d’usage circulaire mondial restaure une véritable porte de sortie monétaire pacifique — rendant difficile de prolonger la monétisation chronique des déficits sans effondrement violent."
+        }
+      }
+    },
+    "objections": {
+      "eyebrow": "Compromis honnêtes",
+      "heading": "Trois objections difficiles — des réponses franches",
+      "intro": "Le scepticisme est légitime. Chaque architecture monétaire comporte de vrais compromis, et aucun ne devrait être dissimulé derrière des slogans.",
+      "items": {
+        "bitcoiners": {
+          "audience": "Aux bitcoiners",
+          "question": "« Une offre non plafonnée n’est-elle pas juste une autre planche à billets ? »",
+          "answer": "Regardez la réalité des 1–2 % d’achats quotidiens au Salvador : un plafond rigide de 21 millions couplé à une couche de base à 7 TPS a transformé Bitcoin en actif de coffre-fort que l’on hésite à dépenser, tandis que les halvings tous les quatre ans ramènent la sécurité minière vers zéro. Lotus sépare une réserve initiale décroissante d’une émission sublinéaire √work mesurée par rapport à sa propre moyenne mobile sur deux ans, moins une destruction permanente de 50 % des frais — une monnaie dure 100 % algorithmique, sans comité, sans falaise de sécurité et sans piège de thésaurisation."
+        },
+        "socialists": {
+          "audience": "Aux socialistes et défenseurs des biens publics",
+          "question": "« Qui finance les biens publics ? La Preuve de Travail ne consomme-t-elle pas de l’énergie ? »",
+          "answer": "La conception monétaire ne remplace ni l’impôt démocratique ni les services publics — et ne doit pas le prétendre. Une monnaie honnête stoppe le transfert furtif des salaires vers les détenteurs d’actifs à effet de levier afin que les communautés décident ouvertement comment financer écoles, cliniques et biens communs. Et oui, la Preuve de Travail consomme une énergie physique réelle : ce coût visible et infalsifiable est l’ancre qui empêche le crédit contrefait, bien moindre que l’immense ponction de ressources de l’appareil d’extraction de dette de Wall Street."
+        },
+        "skeptics": {
+          "audience": "Aux sceptiques",
+          "question": "« Une monnaie honnête créera-t-elle une utopie ? »",
+          "answer": "Non. « De meilleures règles servent la communauté ; elles ne créent pas des cœurs fidèles. » Le crédit privé, les mauvaises décisions et les écarts de compétence existeront toujours — ils cesseront simplement d’être subventionnés en diluant silencieusement chaque épargnant sur Terre."
+        }
+      }
+    },
+    "cta": {
+      "eyebrow": "Quels rêves peuvent naître",
+      "heading": "Du diagnostic à l’action",
+      "body": "Vérifiez vous-même les preuves historiques dans les laboratoires interactifs, ou lisez la feuille de route étape par étape pour bâtir des économies locales circulaires où l’on gagne et dépense des XPI.",
+      "gameplan": "Comment y arriver — La feuille de route",
+      "creditMoney": "Laboratoire monnaie-crédit",
+      "bitcoinEconomics": "Laboratoire d’économie Bitcoin",
+      "currencyCompetition": "Laboratoire de concurrence monétaire"
+    }
   }
 }

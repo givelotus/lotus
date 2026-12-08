@@ -87,6 +87,7 @@
     "menu": "Menu",
     "closeMenu": "Close menu",
     "whyLotus": "Why Lotus",
+    "vision": "Vision",
     "wallets": "Wallets",
     "learn": "Learn",
     "developers": "Developers",
@@ -265,7 +266,8 @@
       "tryVase": "Open Vase Web ↗",
       "whyNotBitcoin": "Why not Bitcoin?",
       "compareChains": "Compare chains",
-      "history": "Read the story from Bitcoin to Lotus"
+      "history": "Read the story from Bitcoin to Lotus",
+      "vision": "Read the Vision"
     },
     "promises": {
       "heading": "What makes Lotus different in plain English",
@@ -1205,7 +1207,8 @@
       "lead": "Money doesn’t become real because someone launches a token. It becomes real when neighbors, creators, and local shops have a reason to accept it—and somewhere meaningful to spend what they earn next. Here is how Lotus grows from a first gift into a self-sustaining economy.",
       "joinLotusia": "Join Lotusia",
       "meetCommunity": "Meet the Lotus community",
-      "whyLotus": "Why Lotus?"
+      "whyLotus": "Why Lotus?",
+      "readVision": "Read the Vision"
     },
     "lotusia": {
       "eyebrow": "The community behind the currency",
@@ -1312,7 +1315,12 @@
       },
       "stage5": {
         "title": "Close the loop: earn XPI, spend XPI",
-        "body": "Digital cash comes alive on the second transaction. A neighbor sells a bike for XPI, uses part of it for a tune-up, and the mechanic spends that XPI to promote their next weekend clinic or buy parts from another local seller. Every new place to spend XPI makes it easier for the next person to accept it with confidence."
+        "body": "Digital cash comes alive on the second transaction. A neighbor sells a bike for XPI, uses part of it for a tune-up, and the mechanic spends that XPI to promote their next weekend clinic or buy parts from another local seller. Every new place to spend XPI makes it easier for the next person to accept it with confidence.",
+        "labBefore": "See why circular spending is the decisive tipping point in the ",
+        "currencyCompLink": "Currency Competition Lab (Kiyotaki–Wright tipping point)",
+        "labBetween": " and why rigid-cap coins stalled at everyday checkout in the ",
+        "bitcoinEconLink": "Bitcoin Economics Lab (El Salvador coffee-shop lesson)",
+        "labAfter": "."
       },
       "stage6": {
         "title": "Replicate across towns, then connect them",
@@ -1340,16 +1348,37 @@
         "businessLabel": "Business supporter.",
         "businessBody": "Scheduled listings, inquiry insights, and tools for local merchants (each ad still carries its transparent XPI posting fee)."
       },
-      "blockReward": "Early protocol development is supported by a portion of the block reward, with the long-term goal of phasing out that allocation as community services and public sponsorship carry the work. Lotus is completely open: anyone can build their own apps, markets, or services on the network and set their own terms.",
+      "blockReward": "Early protocol development is supported by a transparent, auditable portion of the block reward, with an explicit phase-out plan as community services and public sponsorship carry the ongoing work. No hidden pre-mine, no insider lockup, and no permanent tax on users.",
       "governance": "Public sponsorship and citizen proposal voting are on the roadmap so the people using Lotus help steer what gets built next.",
       "previewSponsorship": "Preview sponsorship in Citizens",
-      "previewMembership": "Preview a Lotusia membership card"
+      "previewMembership": "Preview a Lotusia membership card",
+      "resilience": "Every tool in the Lotus stack is open source and self-hostable—wallets, merchant checkout, classifieds, and explorers can be run independently by any community. There is no single domain, app store, or card processor chokepoint to capture or shut down."
     },
     "cta": {
       "heading": "Start the first circle where you live",
       "body": "Open Vase Web on the public testnet to try your first payment, or print a free sheet of Lotus stickers for your next local meetup or shop counter.",
       "getStarted": "Get started",
-      "printStickers": "Print the sticker sheet"
+      "printStickers": "Print the sticker sheet",
+      "readVision": "Read the Vision"
+    },
+    "wedges": {
+      "eyebrow": "Real-world entry points",
+      "heading": "Where circular adoption starts fastest",
+      "intro": "Honest money does not wait for a single neighborhood to flip overnight. Circular trade takes root fastest wherever existing payment rails are already broken, expensive, or exclusionary:",
+      "cards": {
+        "corridors": {
+          "title": "High-inflation & remittance corridors",
+          "body": "Across Argentina, Turkey, Nigeria, and cross-border freelance corridors, local currency erosion and steep transfer fees make spendable, unfreezeable cash an urgent daily need—not a theory."
+        },
+        "mutualAid": {
+          "title": "Mutual-aid funds, worker co-ops & local circles",
+          "body": "Community treasuries, food co-ops, and neighborhood exchanges need transparent shared accounting without corporate payment skimming or sudden account freezes."
+        },
+        "merchants": {
+          "title": "Fee-squeezed & de-banked independent merchants",
+          "body": "Small shops and online sellers tired of 2–3% card fees, rolling reserves, and fraudulent chargebacks can run self-hosted Snowstorm settlement with sub-second finality and sub-cent fees."
+        }
+      }
     }
   },
   "historyPage": {
@@ -2694,5 +2723,114 @@
     "empiricalRowLabel": "Sim vs. Real Data:",
     "shareLink": "Share Link",
     "shareCopied": "Link Copied!"
+  },
+  "visionPage": {
+    "meta": {
+      "title": "You Did Everything Right. The Money Didn’t.",
+      "description": "What dreams may come when ordinary cash stops melting, saving stops requiring a casino ticket, and nobody can print away your work."
+    },
+    "hero": {
+      "eyebrow": "If honest money works",
+      "title": "You Did Everything Right. The Money Didn’t.",
+      "epigraph": "What dreams may come—when ordinary cash stops melting, saving stops requiring a casino ticket, and nobody can print away your work.",
+      "opening": "You worked full-time, avoided reckless debt, and saved cash—and the measuring stick kept shrinking. You did not fail at math. The unit you were paid in was built to lose ground to newly created bank credit."
+    },
+    "fredCallout": {
+      "eyebrow": "Empirical baseline · U.S. 1995–2025 FRED replay",
+      "heading": "Maya the Nurse vs. the credit-money pipeline",
+      "intro": "Take a nurse who worked steadily from 1995 to 2025, lived within her means, and kept prudent cash savings. In official Federal Reserve (FRED) data, the money itself quietly moved the finish line:",
+      "stats": {
+        "lossLabel": "Cash purchasing power",
+        "lossValue": "−53%",
+        "lossNote": "Lost from Maya’s cash savings over 30 years of broad-money expansion.",
+        "top10Label": "Top 10% wealth share",
+        "top10Value": "67%+",
+        "top10Note": "Share of U.S. household wealth concentrated in the top decile as asset prices outran wages.",
+        "giniLabel": "Wealth Gini comparison",
+        "giniValue": "~0.85 vs. ~0.36",
+        "giniNote": "Observed credit-money concentration versus identical-household sound-money replays."
+      },
+      "link": "Inspect the U.S. 1995–2025 FRED replay in the Credit-Money Lab →"
+    },
+    "machine": {
+      "eyebrow": "Same plumbing, different vantage points",
+      "heading": "Why everyone sees a different face of the same machine",
+      "intro": "People across the political map argue over labels while getting squeezed by the exact same mechanism: private-bank credit creation, asset inflation, and bailouts for the largest balance sheets.",
+      "cards": {
+        "families": {
+          "title": "Working families",
+          "body": "See housing, groceries, and childcare pulling further away from honest wages—forcing ordinary savers into volatile markets just to stand still. Saving shouldn’t require a casino ticket."
+        },
+        "antiRentier": {
+          "title": "Anti-rentier critics",
+          "body": "See commercial banks conjuring credit to bid up existing assets, trapping households in compound debt service while socializing institutional losses. Stopping the silent upward transfer from wages to asset-holders starts with ending private credit privilege."
+        },
+        "soundMoney": {
+          "title": "Sound-money advocates",
+          "body": "See central-bank discretion, Cantillon privilege for whoever touches new credit first, and Bitcoin pulled into Wall Street ETFs and the Coffee-Shop Trap (El Salvador 2021–2025), where everyday retail checkout stalled at 1–2%."
+        }
+      },
+      "receipt": {
+        "leadStrong": "Don’t take our word for it.",
+        "leadAfter": " Run the historical data yourself across all three interactive labs:",
+        "creditMoney": "Credit-Money Lab (FRED)",
+        "bitcoinEconomics": "Bitcoin Economics Lab",
+        "currencyCompetition": "Currency Competition Lab"
+      }
+    },
+    "outcomes": {
+      "eyebrow": "Grounded outcomes",
+      "heading": "What actually changes if Lotus works",
+      "intro": "Lotus (XPI) is the third option: peer-to-peer digital cash with verifiable Proof-of-Work issuance, sub-second Snowstorm finality, and zero committees or bailout desks. No utopia—just honest accounting:",
+      "cards": {
+        "plainCash": {
+          "title": "Plain cash works again",
+          "body": "Hold a six-month emergency fund or a house down payment in ordinary cash without checking market charts at midnight or buying a casino ticket just to keep up."
+        },
+        "firstRelief": {
+          "title": "First relief where money is broken",
+          "body": "A spendable, unfreezeable lifeline for the one to two billion people in high-inflation economies—such as Turkey, Argentina, and Nigeria—who cannot rely on local banks or freezeable corporate stablecoins."
+        },
+        "earnedWealth": {
+          "title": "Earned wealth, not printed privilege",
+          "body": "No Wall Street bailout machine. No private-bank credit cartel. Without subsidized leverage, wealth distribution stays dramatically flatter (~0.36 Gini versus ~0.80+ in identical-household replays) as a natural byproduct of ending rigged rules—not central planning."
+        },
+        "peacefulDiscipline": {
+          "title": "Peaceful discipline on governments",
+          "body": "Even 5–15% global circular usage restores a real, peaceful monetary exit—making chronic deficit monetization hard to sustain without violent collapse."
+        }
+      }
+    },
+    "objections": {
+      "eyebrow": "Honest tradeoffs",
+      "heading": "Three hard objections—answered honestly",
+      "intro": "Skepticism is earned. Every monetary design carries real tradeoffs, and none of them should be hidden behind slogans.",
+      "items": {
+        "bitcoiners": {
+          "audience": "To Bitcoiners",
+          "question": "“Isn’t an uncapped supply just another printer?”",
+          "answer": "Look at El Salvador’s 1–2% retail checkout reality: a rigid 21-million cap paired with a 7 TPS base layer turned Bitcoin into a vault asset people hesitate to spend, while four-year halvings drive miner security toward zero. Lotus separates a decaying early reserve from a sub-linear √work tail measured against its own two-year moving average, minus a permanent 50% fee burn—100% algorithmic, zero-committee hard money with no security cliff and no hoarding trap."
+        },
+        "socialists": {
+          "audience": "To Socialists & public-goods advocates",
+          "question": "“Who funds public goods? Doesn’t Proof-of-Work burn energy?”",
+          "answer": "Money design does not replace democratic taxation or public provisioning—and it should not pretend to. Honest money stops the stealth upward transfer from wages to leveraged asset-holders so communities can decide openly how to fund schools, clinics, and the commons. And yes, Proof-of-Work spends real physical energy: that visible, unforgeable cost is the anchor that prevents counterfeit credit, far smaller than the vast resource drain of Wall Street’s debt-extraction apparatus."
+        },
+        "skeptics": {
+          "audience": "To Skeptics",
+          "question": "“Will honest money create a utopia?”",
+          "answer": "No. “Better rules serve community; they don’t create faithful hearts.” Private credit, bad decisions, and differences in skill will still exist—they simply stop being subsidized by quietly diluting every saver on Earth."
+        }
+      }
+    },
+    "cta": {
+      "eyebrow": "What dreams may come",
+      "heading": "From diagnosis to action",
+      "body": "Test the historical proof yourself in the interactive labs, or read the step-by-step gameplan for building circular local economies where people earn and spend XPI.",
+      "gameplan": "See how we get there — The Gameplan",
+      "creditMoney": "Credit-Money Lab",
+      "bitcoinEconomics": "Bitcoin Economics Lab",
+      "currencyCompetition": "Currency Competition Lab"
+    }
   }
 }

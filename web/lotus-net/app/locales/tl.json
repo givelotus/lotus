@@ -87,6 +87,7 @@
     "menu": "Menu",
     "closeMenu": "Isara ang menu",
     "whyLotus": "Bakit Lotus",
+    "vision": "Bisyon",
     "wallets": "Mga Wallet",
     "learn": "Matuto",
     "developers": "Mga Developer",
@@ -265,7 +266,8 @@
       "tryVase": "Buksan ang Vase Web ↗",
       "whyNotBitcoin": "Bakit hindi Bitcoin?",
       "compareChains": "Ihambing ang mga chain",
-      "history": "Basahin ang kwento mula Bitcoin hanggang Lotus"
+      "history": "Basahin ang kwento mula Bitcoin hanggang Lotus",
+      "vision": "Basahin ang Bisyon"
     },
     "promises": {
       "heading": "Ano ang nagpapaiba sa Lotus sa simpleng salita",
@@ -1205,7 +1207,8 @@
       "lead": "Hindi nagiging totoo ang pera dahil lang may naglunsad ng token. Nagiging totoo ito kapag may dahilan ang mga kapitbahay, creator, at lokal na tindahan upang tanggapin ito—at may makabuluhang mapaggagastusan ng kanilang kinita. Narito kung paano lumalago ang Lotus mula sa unang regalo tungo sa isang ekonomiyang kayang tumayo sa sarili.",
       "joinLotusia": "Sumali sa Lotusia",
       "meetCommunity": "Kilalanin ang komunidad ng Lotus",
-      "whyLotus": "Bakit Lotus?"
+      "whyLotus": "Bakit Lotus?",
+      "readVision": "Basahin ang Bisyon"
     },
     "lotusia": {
       "eyebrow": "Ang komunidad sa likod ng pera",
@@ -1312,7 +1315,12 @@
       },
       "stage5": {
         "title": "Isara ang ikot: kumita ng XPI, gumastos ng XPI",
-        "body": "Nabubuhay ang digital na pera sa pangalawang transaksyon. Nagbebenta ng bisikleta ang isang kapitbahay kapalit ng XPI, ginagamit ang bahagi nito para sa pagpapaayos, at ginagastos ng mekaniko ang XPI na iyon upang i-promote ang susunod niyang weekend clinic o bumili ng piyesa mula sa isa pang lokal na nagbebenta. Bawat bagong lugar na mapaggagastusan ng XPI ay mas nagpapadali para sa susunod na tao na tanggapin ito nang may kumpiyansa."
+        "body": "Nabubuhay ang digital na pera sa pangalawang transaksyon. Nagbebenta ng bisikleta ang isang kapitbahay kapalit ng XPI, ginagamit ang bahagi nito para sa pagpapaayos, at ginagastos ng mekaniko ang XPI na iyon upang i-promote ang susunod niyang weekend clinic o bumili ng piyesa mula sa isa pang lokal na nagbebenta. Bawat bagong lugar na mapaggagastusan ng XPI ay mas nagpapadali para sa susunod na tao na tanggapin ito nang may kumpiyansa.",
+        "labBefore": "Tingnan kung bakit ang paikot na paggastos ang mapagpasyang tipping point sa ",
+        "currencyCompLink": "Currency Competition Lab (Kiyotaki–Wright tipping point)",
+        "labBetween": " at kung bakit natigil sa pang-araw-araw na bayaran ang mga coin na may matigas na cap sa ",
+        "bitcoinEconLink": "Bitcoin Economics Lab (aral sa coffee-shop ng El Salvador)",
+        "labAfter": "."
       },
       "stage6": {
         "title": "Ulitin sa iba't ibang bayan, pagkatapos ay pagdugtungin sila",
@@ -1340,16 +1348,37 @@
         "businessLabel": "Negosyong tagasuporta.",
         "businessBody": "Mga naka-iskedyul na listing, impormasyon sa mga nagtatanong, at mga tool para sa mga lokal na merchant (mayroon pa ring malinaw na bayarin sa pag-post sa XPI ang bawat ad)."
       },
-      "blockReward": "Sinusuportahan ang maagang pagbuo ng protocol ng bahagi ng block reward, na may pangmatagalang layuning unti-unting alisin ang alokasyong iyon habang sinasalo na ng mga serbisyo sa komunidad at pampublikong sponsorship ang gawain. Ganap na bukas ang Lotus: maaaring gumawa ang sinuman ng sarili nilang mga app, pamilihan, o serbisyo sa network at magtakda ng sarili nilang mga tuntunin.",
+      "blockReward": "Sinusuportahan ang maagang pagbuo ng protocol ng malinaw at masusuring bahagi ng block reward, na may hayagang plano ng unti-unting pag-alis habang sinasalo ng mga serbisyo sa komunidad at pampublikong sponsorship ang tuloy-tuloy na gawain. Walang nakatagong pre-mine, walang insider lockup, at walang permanenteng buwis sa mga gumagamit.",
       "governance": "Nasa roadmap ang pampublikong sponsorship at pagboto sa mga panukala ng citizen upang ang mga taong gumagamit ng Lotus ay makatulong sa paghubog ng susunod na itatayo.",
       "previewSponsorship": "Silipin ang sponsorship sa Citizens",
-      "previewMembership": "Silipin ang isang Lotusia membership card"
+      "previewMembership": "Silipin ang isang Lotusia membership card",
+      "resilience": "Bawat kasangkapan sa stack ng Lotus ay open source at maaaring i-self-host—ang mga wallet, bayaran ng tindahan, classifieds, at explorer ay maaaring patakbuhin nang malaya ng sinumang komunidad. Walang iisang domain, app store, o card processor na maaaring sakupin o isara."
     },
     "cta": {
       "heading": "Simulan ang unang bilog sa lugar ninyo",
       "body": "Buksan ang Vase Web sa pampublikong testnet upang subukan ang una mong pagbabayad, o mag-print ng libreng papel ng mga Lotus sticker para sa susunod mong lokal na pagtitipon o counter ng tindahan.",
       "getStarted": "Magsimula",
-      "printStickers": "I-print ang sticker sheet"
+      "printStickers": "I-print ang sticker sheet",
+      "readVision": "Basahin ang Bisyon"
+    },
+    "wedges": {
+      "eyebrow": "Mga tunay na panimula",
+      "heading": "Saan pinakamabilis nagsisimula ang paikot na paggamit",
+      "intro": "Hindi naghihintay ang tapat na pera na magbago ang isang buong barangay nang magdamag. Pinakamabilis nag-uugat ang paikot na kalakalan saanman sira na, mahal, o mapang-eksklusibo ang kasalukuyang mga sistema ng bayaran:",
+      "cards": {
+        "corridors": {
+          "title": "Mga koridor ng mataas na implasyon at padala",
+          "body": "Sa Argentina, Turkey, Nigeria, at mga cross-border na freelance corridor, ginagawang agarang pang-araw-araw na pangangailangan—hindi teorya—ng pagbagsak ng lokal na pera at mabibigat na singil sa padala ang nagagastos at hindi ma-freeze na cash."
+        },
+        "mutualAid": {
+          "title": "Mga pondo ng bayanihan, kooperatiba at lokal na grupo",
+          "body": "Kailangan ng mga pondo ng komunidad, food co-op, at palitan sa kapitbahayan ang malinaw na pinagsasaluhang talaan nang walang kaltas ng korporasyon sa bayaran o biglaang pag-freeze ng account."
+        },
+        "merchants": {
+          "title": "Mga independiyenteng tindahang gipit sa singil o na-debank",
+          "body": "Ang maliliit na tindahan at online seller na pagod na sa 2–3% na singil ng card, nakabinbing pondo, at mapanlinlang na chargeback ay makakapagpatakbo ng self-hosted na Snowstorm settlement na wala pang isang segundo ang pinalidad at wala pang isang sentimo ang bayad."
+        }
+      }
     }
   },
   "historyPage": {
@@ -2694,5 +2723,114 @@
     "empiricalRowLabel": "Sim vs. Tunay na Data:",
     "shareLink": "Ibahagi ang Link",
     "shareCopied": "Nakopya ang Link!"
+  },
+  "visionPage": {
+    "meta": {
+      "title": "Tama ang Lahat ng Ginawa Mo. Ang Pera ang Mali.",
+      "description": "Ano ang posibleng mangyari kapag tumigil nang matunaw ang karaniwang pera, hindi na kailangan ng tiket sa casino para mag-ipon, at walang sinumang makakapag-imprenta palayo sa pinagpaguran mo."
+    },
+    "hero": {
+      "eyebrow": "Kung gagana ang tapat na pera",
+      "title": "Tama ang Lahat ng Ginawa Mo. Ang Pera ang Mali.",
+      "epigraph": "Anong mga pangarap ang maaaring matupad—kapag tumigil nang matunaw ang karaniwang pera, hindi na kailangan ng tiket sa casino para mag-ipon, at walang sinumang makakapag-imprenta palayo sa pinagpaguran mo.",
+      "opening": "Nagtrabaho ka nang full-time, umiwas sa pabayang utang, at nag-ipon ng cash—pero patuloy na lumiit ang panukat. Hindi ka bumagsak sa matematika. Ang yunit na ibinayad sa iyo ay itinayo upang matalo laban sa bagong likhang kredito ng bangko."
+    },
+    "fredCallout": {
+      "eyebrow": "Empirikal na batayan · U.S. 1995–2025 FRED replay",
+      "heading": "Si Maya na Nars laban sa tubo ng credit-money",
+      "intro": "Isipin ang isang nars na tuloy-tuloy na nagtrabaho mula 1995 hanggang 2025, namuhay nang naaayon sa kita, at maingat na nagtabi ng cash. Sa opisyal na datos ng Federal Reserve (FRED), ang pera mismo ang tahimik na nag-usog ng finish line:",
+      "stats": {
+        "lossLabel": "Kapangyarihang bumili ng cash",
+        "lossValue": "−53%",
+        "lossNote": "Nawala mula sa ipong cash ni Maya sa loob ng 30 taon ng malawakang paglawak ng suplay ng pera.",
+        "top10Label": "Bahagi ng yaman ng nangungunang 10%",
+        "top10Value": "67%+",
+        "top10Note": "Bahagi ng yaman ng mga sambahayan sa U.S. na naipon sa nangungunang decile habang naungusan ng presyo ng asset ang sahod.",
+        "giniLabel": "Paghahambing ng Wealth Gini",
+        "giniValue": "~0.85 laban sa ~0.36",
+        "giniNote": "Naobserbahang konsentrasyon sa credit-money kumpara sa mga sound-money replay ng magkatulad na sambahayan."
+      },
+      "link": "Suriin ang U.S. 1995–2025 FRED replay sa Credit-Money Lab →"
+    },
+    "machine": {
+      "eyebrow": "Parehong tubo, magkaibang pananaw",
+      "heading": "Bakit magkaibang mukha ng iisang makina ang nakikita ng lahat",
+      "intro": "Nagtatalo sa mga etiketa ang mga tao sa buong politikal na espektro habang parehong mekanismo ang pumipiga sa kanila: pribadong paglikha ng kredito ng bangko, implasyon ng asset, at mga bailout para sa pinakamalalaking balanse.",
+      "cards": {
+        "families": {
+          "title": "Mga pamilyang nagtatrabaho",
+          "body": "Nakikita nilang lalong lumalayo ang pabahay, pagkain, at pag-aalaga ng bata mula sa tapat na sahod—kaya napipilitang pumasok ang karaniwang nag-iipon sa pabagu-bagong merkado para lang hindi mapag-iwanan. Hindi dapat mangailangan ng tiket sa casino ang pag-iipon."
+        },
+        "antiRentier": {
+          "title": "Mga kritikong kontra-rentier",
+          "body": "Nakikita nila ang mga komersyal na bangko na lumilikha ng kredito para itaas ang presyo ng mga umiiral na asset, ikinukulong ang mga sambahayan sa patong-patong na bayad sa utang habang ipinapasa sa publiko ang lugi ng mga institusyon. Ang pagtigil sa tahimik na paglipat ng yaman mula sa sahod patungo sa mga may-ari ng asset ay nagsisimula sa pagwakas ng pribadong pribilehiyo sa kredito."
+        },
+        "soundMoney": {
+          "title": "Mga tagapagtaguyod ng matatag na pera",
+          "body": "Nakikita nila ang pagpapasya ng bangko sentral, ang pribilehiyong Cantillon para sa unang nakakahawak ng bagong kredito, at ang Bitcoin na nahila sa mga ETF ng Wall Street at sa Coffee-Shop Trap (El Salvador 2021–2025), kung saan natigil sa 1–2% ang pang-araw-araw na bayaran sa tindahan."
+        }
+      },
+      "receipt": {
+        "leadStrong": "Huwag basta maniwala sa aming salita.",
+        "leadAfter": " Patakbuhin mismo ang historikal na datos sa lahat ng tatlong interactive lab:",
+        "creditMoney": "Credit-Money Lab (FRED)",
+        "bitcoinEconomics": "Bitcoin Economics Lab",
+        "currencyCompetition": "Currency Competition Lab"
+      }
+    },
+    "outcomes": {
+      "eyebrow": "Makatotohanang bunga",
+      "heading": "Ano talaga ang magbabago kung gagana ang Lotus",
+      "intro": "Ang Lotus (XPI) ang ikatlong opsyon: peer-to-peer na digital cash na may nasusuring Proof-of-Work na paglabas, Snowstorm finality na wala pang isang segundo, at walang komite o bailout desk. Walang utopya—tapat na pagtutuos lang:",
+      "cards": {
+        "plainCash": {
+          "title": "Gumagana ulit ang simpleng cash",
+          "body": "Magtabi ng anim-na-buwang emergency fund o pang-down payment sa bahay sa karaniwang cash nang hindi nagbabantay ng tsart ng merkado sa hatinggabi o bumibili ng tiket sa casino para lang makasabay."
+        },
+        "firstRelief": {
+          "title": "Unang ginhawa kung saan sira ang pera",
+          "body": "Nagagastos at hindi ma-freeze na tulong para sa isa hanggang dalawang bilyong tao sa mga ekonomiyang may mataas na implasyon—tulad ng Turkey, Argentina, at Nigeria—na hindi makakaasa sa mga lokal na bangko o sa mga corporate stablecoin na maaaring i-freeze."
+        },
+        "earnedWealth": {
+          "title": "Pinaghirapang yaman, hindi inimprentang pribilehiyo",
+          "body": "Walang makinang pang-bailout ng Wall Street. Walang pribadong kartel ng kredito ng bangko. Kung walang subsidiyadong leverage, nananatiling mas pantay ang pamamahagi ng yaman (~0.36 Gini kumpara sa ~0.80+ sa mga replay ng magkatulad na sambahayan) bilang natural na bunga ng pagtigil sa dinayang patakaran—hindi sentral na pagpaplano."
+        },
+        "peacefulDiscipline": {
+          "title": "Mapayapang disiplina sa mga pamahalaan",
+          "body": "Kahit 5–15% lamang na pandaigdigang paikot na paggamit ay nagbabalik ng tunay at mapayapang labasan sa pera—kaya nagiging mahirap ipagpatuloy ang talamak na pag-imprenta para sa depisit nang walang marahas na pagguho."
+        }
+      }
+    },
+    "objections": {
+      "eyebrow": "Tapat na pagtimbang",
+      "heading": "Tatlong mabibigat na pagtutol—tapat na sinagot",
+      "intro": "Karapat-dapat ang pag-aalinlangan. Bawat disenyo ng pera ay may tunay na kapalit, at wala sa mga ito ang dapat itago sa likod ng mga islogan.",
+      "items": {
+        "bitcoiners": {
+          "audience": "Para sa mga Bitcoiner",
+          "question": "“Hindi ba isa ring printer ang suplay na walang cap?”",
+          "answer": "Tingnan ang 1–2% na realidad sa tindahan sa El Salvador: ang matigas na 21-milyong cap kasabay ng 7 TPS na base layer ay ginawang vault asset ang Bitcoin na nag-aalangan ang mga taong gastusin, habang itinutulak ng halving tuwing apat na taon ang seguridad ng miner patungong zero. Pinaghihiwalay ng Lotus ang humihinang maagang reserba mula sa sub-linear na √work tail na sinusukat laban sa sarili nitong dalawang-taong moving average, bawas ang permanenteng 50% fee burn—100% algorithmic at walang-komiteng matatag na pera na walang security cliff at walang hoarding trap."
+        },
+        "socialists": {
+          "audience": "Para sa mga sosyalista at tagapagtaguyod ng pampublikong serbisyo",
+          "question": "“Sino ang popondo sa mga pampublikong serbisyo? Hindi ba nagsusunog ng enerhiya ang Proof-of-Work?”",
+          "answer": "Hindi pinapalitan ng disenyo ng pera ang demokratikong pagbubuwis o pampublikong serbisyo—at hindi ito dapat magpanggap. Pinipigilan ng tapat na pera ang palihim na paglipat paakyat mula sa sahod patungo sa mga may-ari ng asset na gumagamit ng utang upang hayagang makapagpasya ang mga komunidad kung paano popondohan ang mga paaralan, klinika, at pampublikong yaman. At oo, gumagamit ng tunay na pisikal na enerhiya ang Proof-of-Work: ang nakikita at hindi madadayang gastos na iyon ang angklang pumipigil sa pekeng kredito, mas maliit kaysa sa napakalaking pag-ubos ng yaman ng sistema ng paghuthot ng utang sa Wall Street."
+        },
+        "skeptics": {
+          "audience": "Para sa mga nagdududa",
+          "question": "“Lilikha ba ng utopya ang tapat na pera?”",
+          "answer": "Hindi. “Ang mas mabuting patakaran ay nagsisilbi sa komunidad; hindi ito lumilikha ng tapat na puso.” Mananatili pa rin ang pribadong kredito, maling desisyon, at pagkakaiba sa kakayahan—titigil lang silang bigyan ng subsidyo sa pamamagitan ng tahimik na pagbabawas ng halaga ng bawat nag-iipon sa mundo."
+        }
+      }
+    },
+    "cta": {
+      "eyebrow": "Anong mga pangarap ang maaaring matupad",
+      "heading": "Mula sa pagsusuri tungo sa pagkilos",
+      "body": "Subukan mismo ang historikal na patunay sa mga interactive lab, o basahin ang sunud-sunod na plano para sa pagbuo ng mga paikot na lokal na ekonomiya kung saan kumikita at gumagastos ng XPI ang mga tao.",
+      "gameplan": "Tingnan kung paano tayo makakarating doon — Ang Plano",
+      "creditMoney": "Credit-Money Lab",
+      "bitcoinEconomics": "Bitcoin Economics Lab",
+      "currencyCompetition": "Currency Competition Lab"
+    }
   }
 }

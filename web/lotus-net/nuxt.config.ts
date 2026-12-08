@@ -40,6 +40,7 @@ const nonDefaultLocales = ["es", "vi", "th", "tl", "zh", "ja", "ko", "id", "pt",
 const localizedPublicPaths = [
   "/",
   "/why-lotus/",
+  "/vision/",
   "/economic-rapture/",
   "/credit-money/",
   "/bitcoin-economics/",
@@ -69,6 +70,7 @@ const localizedPublicPaths = [
 const localizedPageNames = new Set([
   "index",
   "why-lotus",
+  "vision",
   "economic-rapture",
   "credit-money",
   "bitcoin-economics",

@@ -30,6 +30,7 @@ useHead({
       <LotusButton :href="vaseUrl" external variant="primary">{{ t('whyLotus.cta.tryVase') }}</LotusButton>
       <LotusButton href="#why-not-bitcoin" variant="secondary">{{ t('whyLotus.cta.whyNotBitcoin') }}</LotusButton>
       <a class="text-link" href="#chain-matrix">{{ t('whyLotus.cta.compareChains') }}</a>
+      <NuxtLink class="text-link" :to="lp('/vision/')">{{ t('whyLotus.cta.vision') }}</NuxtLink>
       <NuxtLink class="text-link" :to="lp('/history/')">{{ t('whyLotus.cta.history') }}</NuxtLink>
     </div>
 
@@ -562,6 +563,7 @@ useHead({
       <div class="hero-actions">
         <LotusButton :href="vaseUrl" external variant="primary">{{ t('whyLotus.closingCta.openVase') }}</LotusButton>
         <LotusButton to="/get-started/" variant="secondary">{{ t('whyLotus.closingCta.getStarted') }}</LotusButton>
+        <NuxtLink class="text-link" :to="lp('/vision/')">{{ t('whyLotus.cta.vision') }}</NuxtLink>
         <NuxtLink class="text-link" :to="lp('/credit-money/')">{{ t('creditMoney.hero.title') }}</NuxtLink>
         <NuxtLink class="text-link" :to="lp('/bitcoin-economics/')">{{ t('bitcoinEconomics.hero.title') }}</NuxtLink>
         <NuxtLink class="text-link" :to="lp('/currency-competition/')">{{ t('currencyComp.hero.title') }}</NuxtLink>
