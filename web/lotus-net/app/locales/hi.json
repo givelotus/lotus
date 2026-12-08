@@ -2272,7 +2272,8 @@
       "halvingCycle": "20-वर्षीय हाल्विंग चक्र",
       "coffeeTrap": "बुल-रन कॉफ़ी-शॉप जाल",
       "lightningWall": "Lightning L2 + L1 शुल्क दीवार",
-      "productivityControl": "उत्पादकता अपस्फीति (टीवी नियंत्रण)"
+      "productivityControl": "उत्पादकता अपस्फीति (टीवी नियंत्रण)",
+      "btcActual": "Bitcoin 2009–2026 (वास्तविक डेटा)"
     },
     "controls": {
       "modeHeading": "अपस्फीति व्यवस्था",

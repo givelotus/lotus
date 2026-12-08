@@ -2272,7 +2272,8 @@
       "halvingCycle": "Siklus Halving 20 Tahun",
       "coffeeTrap": "Jebakan Kedai Kopi Bull-Run",
       "lightningWall": "Tembok Biaya L2 Lightning + L1",
-      "productivityControl": "Deflasi Produktivitas (Kontrol TV)"
+      "productivityControl": "Deflasi Produktivitas (Kontrol TV)",
+      "btcActual": "Bitcoin 2009–2026 (Data Aktual)"
     },
     "controls": {
       "modeHeading": "Rezim Deflasi",

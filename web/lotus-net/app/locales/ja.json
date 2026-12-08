@@ -2272,7 +2272,8 @@
       "halvingCycle": "20年間の半減期サイクル",
       "coffeeTrap": "強気相場のコーヒーショップの罠",
       "lightningWall": "Lightning L2 + L1 手数料の壁",
-      "productivityControl": "生産性デフレ（テレビの対照実験）"
+      "productivityControl": "生産性デフレ（テレビの対照実験）",
+      "btcActual": "Bitcoin 2009–2026（実データ）"
     },
     "controls": {
       "modeHeading": "デフレ・レジーム",
