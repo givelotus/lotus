@@ -705,6 +705,89 @@ function buildLorenzPath(points: Array<{ p: number; w: number }>): string {
     .join("");
 }
 
+/**
+ * Monotone cubic Hermite (Fritsch-Carlson / PCHIP) SVG Bézier interpolation.
+ * Passes strictly through every empirical quantile knot while preserving the
+ * true convex bow of a Lorenz curve without overshooting [0, 1].
+ */
+function buildSmoothLorenzPath(points: Array<{ p: number; w: number }>): string {
+  const n = points.length;
+  if (n < 2) return buildLorenzPath(points);
+
+  const h: number[] = [];
+  const d: number[] = [];
+  for (let i = 0; i < n - 1; i += 1) {
+    const dx = Math.max(1e-6, points[i + 1]!.p - points[i]!.p);
+    h.push(dx);
+    d.push((points[i + 1]!.w - points[i]!.w) / dx);
+  }
+
+  const m = new Array<number>(n).fill(0);
+  // Endpoints (one-sided shape-preserving PCHIP slope, clamped to [0, 3*d])
+  m[0] =
+    n >= 3
+      ? Math.max(
+          0,
+          Math.min(
+            3 * d[0]!,
+            ((2 * h[0]! + h[1]!) * d[0]! - h[0]! * d[1]!) / (h[0]! + h[1]!),
+          ),
+        )
+      : Math.max(0, d[0]!);
+  m[n - 1] =
+    n >= 3
+      ? Math.max(
+          0,
+          Math.min(
+            3 * d[n - 2]!,
+            ((2 * h[n - 2]! + h[n - 3]!) * d[n - 2]! - h[n - 2]! * d[n - 3]!) /
+              (h[n - 2]! + h[n - 3]!),
+          ),
+        )
+      : Math.max(0, d[n - 2]!);
+
+  // Interior tangents via weighted harmonic mean (strictly monotone)
+  for (let i = 1; i < n - 1; i += 1) {
+    if (d[i - 1]! <= 0 || d[i]! <= 0) {
+      m[i] = 0;
+    } else {
+      const w1 = 2 * h[i]! + h[i - 1]!;
+      const w2 = h[i]! + 2 * h[i - 1]!;
+      m[i] = (w1 + w2) / (w1 / d[i - 1]! + w2 / d[i]!);
+    }
+  }
+
+  // Fritsch-Carlson monotonicity limiter
+  for (let i = 0; i < n - 1; i += 1) {
+    if (d[i]! <= 0) {
+      m[i] = 0;
+      m[i + 1] = 0;
+    } else {
+      const alpha = m[i]! / d[i]!;
+      const beta = m[i + 1]! / d[i]!;
+      const norm = Math.hypot(alpha, beta);
+      if (norm > 3) {
+        const tau = 3 / norm;
+        m[i] = tau * alpha * d[i]!;
+        m[i + 1] = tau * beta * d[i]!;
+      }
+    }
+  }
+
+  let path = `M${lorenzX(points[0]!.p)} ${lorenzY(points[0]!.w)}`;
+  for (let i = 0; i < n - 1; i += 1) {
+    const p0 = points[i]!;
+    const p1 = points[i + 1]!;
+    const dx = h[i]!;
+    const c1p = p0.p + dx / 3;
+    const c1w = Math.max(p0.w, Math.min(p1.w, p0.w + (m[i]! * dx) / 3));
+    const c2p = p1.p - dx / 3;
+    const c2w = Math.max(p0.w, Math.min(p1.w, p1.w - (m[i + 1]! * dx) / 3));
+    path += `C${lorenzX(c1p)} ${lorenzY(c1w)},${lorenzX(c2p)} ${lorenzY(c2w)},${lorenzX(p1.p)} ${lorenzY(p1.w)}`;
+  }
+  return path;
+}
+
 const creditLorenzPath = computed(() => buildLorenzPath(snapshot.value.lorenz));
 const lotusLorenzPath = computed(() =>
   buildLorenzPath(snapshot.value.lotusLorenz),
@@ -729,10 +812,20 @@ const empiricalLorenzAtStep = computed(() => {
   };
 });
 
+const empiricalLorenzKnots = computed(() => {
+  const d = empiricalLorenzAtStep.value;
+  if (!d) return [];
+  return [
+    { p: 0.5, w: d.b50 / 100 },
+    { p: 0.9, w: d.b90 / 100 },
+    { p: 0.99, w: d.b99 / 100 },
+  ];
+});
+
 const empiricalActualLorenzPath = computed(() => {
   const d = empiricalLorenzAtStep.value;
   if (!d) return "";
-  return buildLorenzPath([
+  return buildSmoothLorenzPath([
     { p: 0, w: 0 },
     { p: 0.5, w: d.b50 / 100 },
     { p: 0.9, w: d.b90 / 100 },
@@ -1489,7 +1582,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                       stroke-linejoin="round"
                     />
 
-                    <!-- Actual empirical Lorenz curve overlay -->
+                    <!-- Actual empirical Lorenz curve overlay (monotone cubic Bézier through published quantile knots) -->
                     <path
                       v-if="empiricalActualLorenzPath"
                       :d="empiricalActualLorenzPath"
@@ -1499,6 +1592,18 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                       stroke-dasharray="6 4"
                       stroke-linejoin="round"
                     />
+                    <g v-if="empiricalLorenzKnots.length > 0" aria-hidden="true">
+                      <circle
+                        v-for="knot in empiricalLorenzKnots"
+                        :key="`knot-${knot.p}`"
+                        :cx="lorenzX(knot.p)"
+                        :cy="lorenzY(knot.w)"
+                        r="3"
+                        fill="#ffffff"
+                        stroke="#0f766e"
+                        stroke-width="2"
+                      />
+                    </g>
 
                     <!-- Axes & Tick Labels -->
                     <g class="cm-lorenz-ticks">
