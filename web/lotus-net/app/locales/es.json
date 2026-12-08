@@ -721,6 +721,17 @@
     "safetyNet": {
       "title": "Una red de seguridad monetaria global:",
       "body": "Cuando el dólar se debilita, las monedas vinculadas a deuda tambalean con él. Lotus está diseñado como un respaldo Proof-of-Work independiente que cualquiera puede poseer y gastar sin permiso."
+    },
+    "live": {
+      "title": "Reproducción en vivo ABM y Economic Rapture",
+      "play": "Reproducir",
+      "pause": "Pausa",
+      "minorityLabel": "Minoría comprometida con XPI",
+      "scrubAria": "Ajustar año de simulación",
+      "kpiUsers": "Usuarios globales",
+      "kpiPrice": "Precio XPI (AVU)",
+      "kpiTown": "Ciudad ABM que acepta XPI",
+      "townAria": "Cuadrícula en vivo de 150 agentes"
     }
   },
   "wallets": {

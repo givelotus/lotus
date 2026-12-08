@@ -721,6 +721,17 @@
     "safetyNet": {
       "title": "世界規模の通貨セーフティネット：",
       "body": "米ドルが弱まると債務連動の準備通貨も揺らぎます。Lotus は誰でも許可なく保有・決済できる独立した Proof-of-Work の代替手段として設計されています。"
+    },
+    "live": {
+      "title": "ライブ ABM & Economic Rapture 再生",
+      "play": "再生",
+      "pause": "一時停止",
+      "minorityLabel": "XPI コミット少数派",
+      "scrubAria": "シミュレーション年を選択",
+      "kpiUsers": "世界ユーザー数",
+      "kpiPrice": "XPI 価格 (AVU)",
+      "kpiTown": "XPI 受入町率 (ABM)",
+      "townAria": "150エージェントのライブ普及グリッド"
     }
   },
   "wallets": {

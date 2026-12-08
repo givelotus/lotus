@@ -721,6 +721,17 @@
     "safetyNet": {
       "title": "Jaring pengaman moneter global:",
       "body": "Saat dolar AS melemah, mata uang cadangan berbasis utang ikut goyah. Lotus dirancang sebagai cadangan Proof-of-Work independen yang dapat dimiliki dan dibelanjakan tanpa izin."
+    },
+    "live": {
+      "title": "Pemutaran Langsung ABM & Economic Rapture",
+      "play": "Putar",
+      "pause": "Jeda",
+      "minorityLabel": "Minoritas Berkomitmen XPI",
+      "scrubAria": "Geser tahun simulasi",
+      "kpiUsers": "Pengguna Global",
+      "kpiPrice": "Harga XPI (AVU)",
+      "kpiTown": "Kota ABM Menerima XPI",
+      "townAria": "Grid adopsi langsung 150 agen"
     }
   },
   "wallets": {

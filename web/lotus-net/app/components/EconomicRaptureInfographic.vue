@@ -1,6 +1,10 @@
 <script setup>
 import { useI18n } from "vue-i18n"
 import data from "../data/economic-rapture.json"
+import {
+  CURRENCY_COMP_PRESETS,
+  runCurrencyCompSim,
+} from "../sim/currencyCompetitionAbm"
 
 // The economic-rapture infographic. Every figure comes from the monetary simulation
 // (scripts/economic-rapture-data.mjs); nothing here is a forecast, and the disclaimer
@@ -17,8 +21,120 @@ const k = key => t(`raptureInfographic.${key}`)
 
 const shareCopied = ref(false)
 let shareResetTimer = null
+
+// Live ABM + synchronized infographic playback (progressive enhancement: SSR/no-JS renders full static charts)
+const isHydrated = ref(false)
+const playing = ref(false)
+const speed = ref(2)
+const playheadYear = ref(null)
+const abmMinorityPct = ref(8)
+let playTimer = null
+let startDelayTimer = null
+
+const abmSim = computed(() =>
+  runCurrencyCompSim(
+    {
+      ...CURRENCY_COMP_PRESETS.emerging_crisis.params,
+      agentCount: 150,
+      intransigentMinorityPct: abmMinorityPct.value,
+      seedMiningGifting: Math.min(90, 25 + abmMinorityPct.value * 4),
+    },
+    120,
+  ),
+)
+
+const liveFraction = computed(() => {
+  if (playheadYear.value === null) return 1
+  return Math.max(0, Math.min(1, (playheadYear.value - xMin) / (xMax - xMin)))
+})
+
+const liveAbmStep = computed(() => {
+  const hist = abmSim.value.history
+  const idx = Math.min(hist.length - 1, Math.round(liveFraction.value * (hist.length - 1)))
+  return hist[idx] ?? abmSim.value.latest
+})
+
+const liveTownTiles = computed(() => {
+  const step = liveAbmStep.value
+  const total = 150
+  const xpiCount = Math.round((step.xpiAcceptancePct / 100) * total)
+  const btcCount = Math.min(total - xpiCount, Math.round((step.btcSavingsSharePct / 100) * total * 0.5))
+  const tiles = []
+  for (let i = 0; i < total; i += 1) {
+    // Deterministic spatial spread so adoption blooms organically across the grid
+    const hash = ((i * 73 + 19) % total)
+    if (hash < xpiCount) tiles.push("xpi")
+    else if (hash < xpiCount + btcCount) tiles.push("btc")
+    else tiles.push("usd")
+  }
+  return tiles
+})
+
+const liveMacroAtPlayhead = computed(() => {
+  const yr = playheadYear.value ?? xMax
+  const idx = typical.t.findIndex(v => v >= yr)
+  const i = idx < 0 ? typical.t.length - 1 : idx
+  return {
+    year: Math.floor(yr),
+    users: compactLong(Math.max(1000, Math.round(typical.users.median[i] ?? 0))),
+    priceAvu: avu(typical.price[i] ?? milestones.year40Price),
+    priceUsd: cents(typical.price[i] ?? milestones.year40Price),
+    townXpiPct: `${Math.round(liveAbmStep.value.xpiAcceptancePct)}%`,
+  }
+})
+
+function stopPlayback() {
+  playing.value = false
+  if (startDelayTimer) {
+    clearTimeout(startDelayTimer)
+    startDelayTimer = null
+  }
+  if (playTimer) {
+    clearInterval(playTimer)
+    playTimer = null
+  }
+}
+
+function startPlayback() {
+  stopPlayback()
+  if (playheadYear.value === null || playheadYear.value >= xMax) {
+    playheadYear.value = xMin
+  }
+  playing.value = true
+  playTimer = setInterval(() => {
+    const stepYr = 0.5 * speed.value
+    if ((playheadYear.value ?? xMin) + stepYr >= xMax) {
+      playheadYear.value = xMax
+      stopPlayback()
+      return
+    }
+    playheadYear.value = Number(((playheadYear.value ?? xMin) + stepYr).toFixed(1))
+  }, 90)
+}
+
+function togglePlayback() {
+  if (playing.value) stopPlayback()
+  else startPlayback()
+}
+
+function onScrubYear(ev) {
+  stopPlayback()
+  playheadYear.value = Number(ev.target.value)
+}
+
+onMounted(() => {
+  if (props.embedded) return
+  isHydrated.value = true
+  playheadYear.value = xMin
+  startDelayTimer = setTimeout(() => {
+    startDelayTimer = null
+    startPlayback()
+  }, 500)
+})
+
 onBeforeUnmount(() => {
   if (shareResetTimer) clearTimeout(shareResetTimer)
+  stopPlayback()
 })
 async function sharePage() {
   if (typeof window === "undefined") return
@@ -401,6 +517,92 @@ const phases = computed(() => [
           </li>
         </ul>
 
+        <!-- Progressive-enhanced Live ABM + Synchronized Playback Bar (SSR/no-JS hides cleanly) -->
+        <section v-if="!embedded && isHydrated" class="ri-live-abm" :aria-label="k('live.title')">
+          <div class="ri-live-head">
+            <div class="ri-live-controls">
+              <button
+                type="button"
+                class="ri-live-btn ri-live-btn--primary"
+                @click="togglePlayback"
+              >
+                {{ playing ? "❚❚" : "▶" }} {{ k(playing ? "live.pause" : "live.play") }}
+              </button>
+              <div class="ri-live-speeds" role="group">
+                <button
+                  v-for="s in [1, 2, 4]"
+                  :key="s"
+                  type="button"
+                  class="ri-live-btn"
+                  :class="{ 'ri-live-btn--active': speed === s }"
+                  @click="speed = s"
+                >
+                  {{ s }}×
+                </button>
+              </div>
+              <span class="ri-live-year">{{ liveMacroAtPlayhead.year }}</span>
+            </div>
+            <div class="ri-live-minority">
+              <label for="ri-abm-minority">
+                {{ k("live.minorityLabel") }}: <strong>{{ abmMinorityPct }}%</strong>
+              </label>
+              <input
+                id="ri-abm-minority"
+                v-model.number="abmMinorityPct"
+                type="range"
+                min="0"
+                max="15"
+                step="0.5"
+                class="ri-live-range ri-live-range--sm"
+              />
+            </div>
+          </div>
+
+          <input
+            type="range"
+            :min="xMin"
+            :max="xMax"
+            step="0.5"
+            :value="playheadYear ?? xMax"
+            class="ri-live-range"
+            :aria-label="k('live.scrubAria')"
+            @input="onScrubYear"
+          />
+
+          <div class="ri-live-body">
+            <div class="ri-live-kpis">
+              <div class="ri-live-kpi">
+                <span>{{ k("live.kpiUsers") }}</span>
+                <strong>{{ liveMacroAtPlayhead.users }}</strong>
+              </div>
+              <div class="ri-live-kpi">
+                <span>{{ k("live.kpiPrice") }}</span>
+                <strong>{{ liveMacroAtPlayhead.priceAvu }}</strong>
+                <small>{{ liveMacroAtPlayhead.priceUsd }}</small>
+              </div>
+              <div class="ri-live-kpi ri-live-kpi--lotus">
+                <span>{{ k("live.kpiTown") }}</span>
+                <strong>{{ liveMacroAtPlayhead.townXpiPct }}</strong>
+              </div>
+            </div>
+            <div class="ri-live-town" :aria-label="k('live.townAria')">
+              <div class="ri-town-grid">
+                <span
+                  v-for="(tile, idx) in liveTownTiles"
+                  :key="idx"
+                  class="ri-town-tile"
+                  :class="`ri-town-tile--${tile}`"
+                />
+              </div>
+              <div class="ri-town-legend">
+                <span><i class="ri-dot-sw ri-dot-sw--xpi" /> Lotus (XPI)</span>
+                <span><i class="ri-dot-sw ri-dot-sw--btc" /> BTC</span>
+                <span><i class="ri-dot-sw ri-dot-sw--usd" /> USD</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <div class="ri-charts">
           <section v-for="chart in charts" :key="chart.id" class="ri-chart" :class="{ 'ri-avu-section': chart.isAvuCard }">
             <component :is="sectionTag" class="ri-chart-title">
@@ -444,7 +646,7 @@ const phases = computed(() => [
                   <i :class="{ dashed: item.dashed }" :style="{ color: item.color }" aria-hidden="true"></i>{{ item.text }}
                 </li>
               </ul>
-              <RaptureChart :label="chart.label" :x="chart.x" :y="chart.y" :areas="chart.areas" :series="chart.series" :vlines="chart.vlines" />
+              <RaptureChart :label="chart.label" :x="chart.x" :y="chart.y" :areas="chart.areas" :series="chart.series" :vlines="chart.vlines" :playhead="!embedded && isHydrated ? playheadYear : null" />
               <figcaption>{{ chart.note }}</figcaption>
             </figure>
           </section>
@@ -487,7 +689,155 @@ const phases = computed(() => [
 }
 .ri-intro { order: 1; }
 .ri-stats { order: 2; }
+.ri-live-abm { order: 2; }
 .ri-charts { order: 3; }
+
+.ri-live-abm {
+  padding: 1rem 1.15rem;
+  border-radius: 1rem;
+  border: 1.5px solid #d7c0e2;
+  background: linear-gradient(180deg, #fcf9fd 0%, #f6eff9 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.ri-live-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+.ri-live-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.ri-live-speeds {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+.ri-live-btn {
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid #cdb8d8;
+  background: #fff;
+  color: #3d2f47;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ri-live-btn--primary,
+.ri-live-btn--active {
+  background: var(--purple);
+  border-color: var(--purple);
+  color: #fff;
+}
+.ri-live-year {
+  padding: 0.22rem 0.75rem;
+  border-radius: 999px;
+  background: #221c25;
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.ri-live-minority {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.84rem;
+  color: #42344c;
+}
+.ri-live-range {
+  width: 100%;
+  accent-color: var(--purple);
+  cursor: pointer;
+}
+.ri-live-range--sm {
+  width: 7.5rem;
+}
+.ri-live-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 0.9rem;
+  align-items: center;
+}
+@media (max-width: 700px) {
+  .ri-live-body {
+    grid-template-columns: 1fr;
+  }
+}
+.ri-live-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+.ri-live-kpi {
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.7rem;
+  border: 1px solid #e1d5e8;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.ri-live-kpi--lotus {
+  border-color: #bfe4d5;
+  background: #f2fbf7;
+}
+.ri-live-kpi span {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #5f5369;
+}
+.ri-live-kpi strong {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+  color: #1f1726;
+}
+.ri-live-kpi small {
+  font-size: 0.72rem;
+  color: #6a5f74;
+}
+.ri-live-town {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.ri-town-grid {
+  display: grid;
+  grid-template-columns: repeat(30, 1fr);
+  gap: 2px;
+}
+.ri-town-tile {
+  aspect-ratio: 1;
+  border-radius: 2px;
+  transition: background-color 140ms ease;
+}
+.ri-town-tile--xpi { background: #009e73; }
+.ri-town-tile--btc { background: #0072b2; }
+.ri-town-tile--usd { background: #e8b89a; }
+.ri-town-legend {
+  display: flex;
+  gap: 0.9rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #51445c;
+}
+.ri-dot-sw {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 2px;
+  margin-right: 0.25rem;
+  vertical-align: middle;
+}
+.ri-dot-sw--xpi { background: #009e73; }
+.ri-dot-sw--btc { background: #0072b2; }
+.ri-dot-sw--usd { background: #e8b89a; }
 .ri-loop { order: 4; }
 .ri-phases { order: 5; }
 .ri-foot { order: 6; }

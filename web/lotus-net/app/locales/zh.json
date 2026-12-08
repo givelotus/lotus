@@ -721,6 +721,17 @@
     "safetyNet": {
       "title": "全球货币安全网：",
       "body": "当美元走弱时，与债务挂钩的储备货币也随之摇晃。Lotus 被设计为独立、无需许可的 Proof-of-Work 备选货币。"
+    },
+    "live": {
+      "title": "实时 ABM 与 Economic Rapture 播放",
+      "play": "播放",
+      "pause": "暂停",
+      "minorityLabel": "坚定 XPI 少数派",
+      "scrubAria": "拖动模拟年份",
+      "kpiUsers": "全球用户数",
+      "kpiPrice": "XPI 价格 (AVU)",
+      "kpiTown": "ABM 城镇 XPI 接受率",
+      "townAria": "150 个代理人的实时采纳网格"
     }
   },
   "wallets": {
