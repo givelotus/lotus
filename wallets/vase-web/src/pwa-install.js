@@ -20,7 +20,7 @@ export function detectInstallPlatform(nav = globalThis.navigator) {
 
 export function installInstructionsFor(platform) {
   if (platform === 'safari-ios') {
-    return 'Tap Share, then choose Add to Home Screen.';
+    return 'Tap Share → Add to Home Screen to install Vase.';
   }
   if (platform === 'safari-macos') {
     return 'In Safari, choose File → Add to Dock… to install Vase.';

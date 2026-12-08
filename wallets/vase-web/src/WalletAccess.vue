@@ -305,9 +305,10 @@ onBeforeUnmount(() => {
   </main>
   <div v-else-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <p v-if="accountNotice" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
-    <LiveWallet :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :external-busy="accountBusy" @busy-change="walletBusy = $event"
-      @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null">
-      <template #settings>
+    <LiveWallet :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :external-busy="accountBusy"
+      :has-account-panel="Boolean(sharedAccountWallet && accountChain)" @busy-change="walletBusy = $event"
+      @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null" @lock-wallet="lock">
+      <template #settings-backup>
         <section class="wallet-setting" aria-labelledby="wallet-backup">
           <h2 id="wallet-backup">Back up this wallet</h2>
           <template v-if="!accountRecord">
@@ -348,8 +349,6 @@ onBeforeUnmount(() => {
           </details>
         </section>
 
-        <AccountWalletPanel v-if="sharedAccountWallet && accountChain" :record="accountRecord" :chain="accountChain" :unlocked="true"
-          :busy="walletBusy" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock" />
         <section class="wallet-setting" aria-labelledby="wallet-restore">
           <h2 id="wallet-restore">Restore a wallet</h2>
           <p v-if="accountRecord">On another device, open Vase and use your Lotus account to restore an encrypted server backup. You can also use your private Codex32 recovery code.</p>
@@ -357,11 +356,11 @@ onBeforeUnmount(() => {
             <strong>Use a backup</strong> or <strong>Use a recovery code</strong> before creating a wallet in that browser profile.</p>
           <p>A backup restores the key. Confirmed payments load from the network. Keep the original wallet until pending payments settle.</p>
         </section>
+      </template>
 
-        <section class="wallet-setting" aria-labelledby="wallet-lock">
-          <h2 id="wallet-lock">Lock this wallet</h2>
-          <button type="button" class="secondary" :disabled="walletBusy||accountBusy" @click="lock">Lock wallet</button>
-        </section>
+      <template #settings-account>
+        <AccountWalletPanel v-if="sharedAccountWallet && accountChain" :record="accountRecord" :chain="accountChain" :unlocked="true"
+          :busy="walletBusy" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock" />
       </template>
     </LiveWallet>
   </div>

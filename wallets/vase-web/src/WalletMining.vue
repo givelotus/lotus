@@ -9,7 +9,7 @@ const props = defineProps({
   explorerOrigin: { type: String, default: '' },
 });
 
-const emit = defineEmits(['mining-active', 'payout']);
+const emit = defineEmits(['mining-active', 'mining-status', 'payout']);
 
 const POOL_ENDPOINT = '/mining/pool';
 const SCOPE_HEADER = 'x-lotus-mining-session';
@@ -83,6 +83,13 @@ const compactAddress = computed(() => {
 });
 
 watch(canStop, (active) => emit('mining-active', Boolean(active)));
+watch([canStop, statusPhase, formattedHashRate], ([active, phase, rate]) => {
+  emit('mining-status', {
+    active: Boolean(active),
+    phase,
+    hashRate: active && hashRate.value > 0 ? rate : '',
+  });
+}, { immediate: true });
 
 function formatAmount(value) {
   const atoms = BigInt(value);

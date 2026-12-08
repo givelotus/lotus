@@ -123,6 +123,13 @@ async function copyAddress() {
 
 <template>
   <section class="receive-address" aria-label="Receiving address">
+    <div v-if="showQr" class="receive-code">
+      <div class="qr-frame">
+        <img v-if="qr" :src="qr" :alt="amountEnabled ? 'QR code for an XPI payment request' : qrLabel" class="qr" width="192" height="192">
+        <p v-else-if="qrStatus" role="status" class="small">{{ qrStatus }}</p>
+        <p v-else role="status" class="small muted">Preparing QR code…</p>
+      </div>
+    </div>
     <div class="address-details">
       <p class="address-label">{{ label }}</p>
       <div class="address-value">
@@ -130,7 +137,7 @@ async function copyAddress() {
         <textarea v-else id="receive-address" ref="fullAddress" :value="address" readonly rows="3"
           :aria-label="fullLabel" @focus="$event.target.select()"></textarea>
       </div>
-      <p role="status" aria-live="polite" class="small receive-status">{{ copyStatus }}</p>
+      <p v-if="copyStatus" role="status" aria-live="polite" class="small receive-status">{{ copyStatus }}</p>
       <div class="actions">
         <button type="button" @click="copyAddress">Copy {{ itemName }}</button>
         <button type="button" class="text-button" :aria-expanded="showFull" @click="showFull = !showFull">
@@ -140,80 +147,118 @@ async function copyAddress() {
           {{ showQr ? 'Hide QR code' : 'Show QR code' }}
         </button>
       </div>
-      <div class="request-amount">
-        <label class="request-toggle"><input v-model="amountEnabled" type="checkbox" @change="updatePaymentRequest"> Request a specific amount</label>
-        <template v-if="amountEnabled">
-          <label for="request-amount-xpi">Amount in XPI</label>
-          <input id="request-amount-xpi" v-model="requestedAmount" inputmode="decimal" autocomplete="off" placeholder="25" @input="updatePaymentRequest">
-          <div class="split-helper">
-            <label for="split-people">Split ÷ people</label>
-            <input id="split-people" v-model="splitPeople" type="number" min="1" max="1000" inputmode="numeric">
-            <button type="button" class="secondary" @click="divideBill">Calculate share</button>
-          </div>
-          <p class="small muted request-feedback" role="status">{{ splitStatus }}</p>
-          <p class="error request-feedback" role="alert">{{ requestError }}</p>
-        </template>
-        <button type="button" :disabled="!paymentHash" @click="shareRequest">Share Vase request</button>
-        <p class="small request-feedback" role="status">{{ shareStatus }}</p>
-      </div>
-    </div>
-    <div v-if="showQr" class="receive-code">
-      <div class="qr-frame">
-        <img v-if="qr" :src="qr" :alt="amountEnabled ? 'QR code for an XPI payment request' : qrLabel" class="qr" width="192" height="192">
-        <p v-else-if="qrStatus" role="status" class="small">{{ qrStatus }}</p>
-        <p v-else role="status" class="small muted">Preparing QR code…</p>
-      </div>
+      <details class="request-amount" :open="amountEnabled || Boolean(shareStatus) || Boolean(requestError)">
+        <summary class="request-summary">Request a specific amount or share link</summary>
+        <div class="request-amount-body">
+          <label class="request-toggle"><input v-model="amountEnabled" type="checkbox" @change="updatePaymentRequest"> Request a specific amount</label>
+          <template v-if="amountEnabled">
+            <label for="request-amount-xpi">Amount in XPI</label>
+            <input id="request-amount-xpi" v-model="requestedAmount" inputmode="decimal" autocomplete="off" placeholder="25" @input="updatePaymentRequest">
+            <div class="split-helper">
+              <label for="split-people">Split ÷ people</label>
+              <input id="split-people" v-model="splitPeople" type="number" min="1" max="1000" inputmode="numeric">
+              <button type="button" class="secondary" @click="divideBill">Calculate share</button>
+            </div>
+            <p v-if="splitStatus" class="small muted request-feedback" role="status">{{ splitStatus }}</p>
+            <p v-if="requestError" class="error request-feedback" role="alert">{{ requestError }}</p>
+          </template>
+          <button type="button" class="secondary" :disabled="!paymentHash" @click="shareRequest">Share Vase request</button>
+          <p v-if="shareStatus" class="small request-feedback" role="status">{{ shareStatus }}</p>
+        </div>
+      </details>
     </div>
   </section>
 </template>
 
 <style scoped>
-.receive-address, .address-details { min-inline-size: 0; max-inline-size: 100%; }
-.receive-code { display: grid; justify-items: center; margin-top: 1.25rem; padding-bottom: 1rem; }
+.receive-address {
+  display: grid;
+  gap: .95rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.address-details { min-inline-size: 0; max-inline-size: 100%; }
+.receive-code { display: grid; justify-items: center; margin: 0; padding: .1rem 0 0; }
 .address-value {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
   min-inline-size: 0;
   max-inline-size: 100%;
-  min-block-size: 2.75rem;
-  padding: .6rem .8rem;
+  min-block-size: 2.55rem;
+  padding: .5rem .75rem;
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.03);
 }
-.address-label { margin: .25rem 0 .45rem; }
-.receive-address textarea { resize: none; block-size: 4.7rem; }
-.receive-status, .request-feedback { min-block-size: 1.45rem; margin: .25rem 0 0; }
-.request-feedback:empty, .receive-status:empty { visibility: hidden; }
-.request-amount { display: grid; gap: .6rem; margin-top: .85rem; padding: .95rem; border: 1px solid var(--border-subtle); border-radius: 1rem; }
+.address-label { margin: 0 0 .35rem; font-size: .88rem; color: var(--text-secondary); }
+.receive-address textarea { resize: none; block-size: 4.5rem; }
+.receive-status, .request-feedback { margin: .35rem 0 0; }
+.request-amount {
+  margin-top: .75rem;
+  padding: .3rem .85rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.request-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: .25rem 0;
+  font-size: .88rem;
+  font-weight: 600;
+  color: var(--text-label);
+  list-style: none;
+}
+.request-summary::-webkit-details-marker { display: none; }
+.request-summary::after {
+  content: '›';
+  font-size: 1.15rem;
+  color: var(--text-secondary);
+  transition: transform 140ms ease;
+}
+.request-amount[open] .request-summary::after {
+  transform: rotate(90deg);
+}
+.request-amount-body {
+  display: grid;
+  gap: .55rem;
+  padding: .35rem 0 .6rem;
+  border-top: 1px solid var(--border-subtle);
+}
 .request-toggle { display: inline-flex; align-items: center; gap: .6rem; margin: 0; cursor: pointer; font-weight: 500; }
 .split-helper { display: flex; align-items: end; flex-wrap: wrap; gap: .45rem; }
 .split-helper label { width: 100%; }
 .split-helper input { max-width: 7rem; }
-.receive-address .actions { display: flex; flex-wrap: wrap; margin-top: .8rem; gap: .35rem; }
-.receive-address .actions button { min-block-size: 2.8rem; white-space: nowrap; }
+.receive-address .actions { display: flex; flex-wrap: wrap; margin-top: .65rem; gap: .4rem; }
+.receive-address .actions button { min-block-size: 2.65rem; white-space: nowrap; }
 .receive-address .actions .text-button { min-inline-size: 0; }
 .qr-frame {
   display: grid;
   place-items: center;
-  inline-size: min(12rem, 100%);
+  inline-size: min(11.5rem, 58vw);
   aspect-ratio: 1;
-  padding: .65rem;
+  padding: .6rem;
   box-sizing: border-box;
   overflow: hidden;
   border-radius: 1rem;
   background: #fff;
   color: #475569;
   text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 .qr-frame .qr { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; margin: 0; }
 .qr-frame p { margin: .5rem; }
 @media (min-width: 52rem) {
   :global(.live-wallet .receive-address) {
-    display: grid; grid-template-columns: minmax(0, 1fr) 12rem; gap: 1.35rem; align-items: start;
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr);
+    gap: 1.35rem;
+    align-items: start;
   }
-  :global(.live-wallet .receive-code) { margin-top: 0; padding-bottom: 0; }
+  :global(.live-wallet .receive-code) { margin-top: 0; padding: 0; }
   :global(.live-wallet .qr-frame) { inline-size: 12rem; }
   :global(.live-wallet .address-label) { margin-top: 0; }
   :global(.live-wallet .receive-address .actions) { display: flex; flex-wrap: wrap; }

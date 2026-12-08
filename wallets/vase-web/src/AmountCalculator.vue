@@ -116,19 +116,19 @@ const tapeText = computed(() => formatRpnTape(rpn.value));
 <style scoped>
 .rpn-keypad {
   display: grid;
-  gap: .45rem;
-  margin-top: .25rem;
+  gap: .35rem;
+  margin-top: .1rem;
 }
 .rpn-tape {
   display: flex;
   align-items: center;
-  height: 36px;
-  min-height: 36px;
-  padding: 0 .75rem;
-  border-radius: 10px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 .65rem;
+  border-radius: 9px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border-subtle);
-  font-size: .84rem;
+  font-size: .82rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
@@ -159,16 +159,16 @@ const tapeText = computed(() => formatRpnTape(rpn.value));
 .rpn-util-row {
   display: grid;
   grid-template-columns: 1.35fr 1fr .85fr;
-  gap: .4rem;
+  gap: .35rem;
 }
 .rpn-util-btn {
-  min-height: 38px;
-  padding: .35rem .5rem;
+  min-height: 36px;
+  padding: .25rem .45rem;
   border-radius: 10px;
   border: 1px solid var(--border-subtle);
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-secondary);
-  font-size: .82rem;
+  font-size: .8rem;
   font-weight: 650;
   box-shadow: none;
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
@@ -190,16 +190,16 @@ const tapeText = computed(() => formatRpnTape(rpn.value));
 .rpn-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: .45rem;
+  gap: .35rem;
 }
 .rpn-key {
-  min-height: 52px;
-  padding: .4rem;
-  border-radius: 14px;
+  min-height: 46px;
+  padding: .3rem;
+  border-radius: 12px;
   border: 1px solid transparent;
   background: rgba(255, 255, 255, 0.045);
   color: var(--text-primary);
-  font-size: 1.32rem;
+  font-size: 1.24rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   box-shadow: none;

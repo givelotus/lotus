@@ -16,6 +16,7 @@ export const FORBIDDEN_MINING_PATTERNS = [
   'BrowserPoolMiner',
   '/mining/pool',
   'blake3.wgsl',
+  'Direct browser mining',
 ];
 
 const EXTENSION_ICON_SIZES = [16, 32, 48, 64, 128];
