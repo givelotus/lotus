@@ -2921,7 +2921,7 @@
         },
         "lotus": {
           "title": "Arranque decreciente + cola móvil √Work − quema del 50 % de comisiones",
-          "body": "La emisión se adapta con suavidad al trabajo real de minería sin discreción humana, financiando permanentemente la seguridad de la red mientras Snowstorm confirma pagos L1 en menos de un segundo.",
+          "body": "La emisión se adapta suavemente a la demanda real de minería sin discreción humana, actuando como un bucle de retroalimentación abierto que estabiliza el precio de la moneda para el comercio diario, mientras la finalidad PoS de Snowstorm confirma pagos en L1 en menos de un segundo.",
           "verdict": "Efectivo predecible y de bajas comisiones que la gente común puede ahorrar y gastar."
         }
       },
