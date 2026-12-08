@@ -117,17 +117,6 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
       <LotusBadge variant="accent" size="md">{{ eyebrow }}</LotusBadge>
       <h1 class="abm-shell__title">{{ title }}</h1>
       <p class="abm-shell__lead">{{ lead }}</p>
-
-      <LotusCard
-        v-if="challengeTitle || challengeBody"
-        variant="subtle"
-        padding="md"
-        as="div"
-        class="abm-shell__challenge"
-      >
-        <p class="abm-shell__challenge-title">{{ challengeTitle }}</p>
-        <p class="abm-shell__challenge-body">{{ challengeBody }}</p>
-      </LotusCard>
     </header>
 
     <section class="abm-shell__toolbar" :aria-label="title">
