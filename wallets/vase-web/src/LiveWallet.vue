@@ -28,6 +28,15 @@ import { subscribeChronikBlocks } from './chronik-ws.js';
 import { attachImmatureBalanceTracker } from './immature-balance.js';
 import { usePwaInstall } from './pwa-install.js';
 import {
+  PRIMARY_NAV_TABS,
+  backAriaLabelForScreen,
+  backTargetForScreen,
+  detectExtensionRuntime,
+  isMoreTabScreen,
+  shouldShowAppInstallation,
+  shouldShowBrowserExtensions,
+} from './wallet-nav.js';
+import {
   clearCustomerProfile,
   loadCustomerProfile,
   saveCustomerProfile,
@@ -40,12 +49,27 @@ const props = defineProps({
   checkpoint: { type: String, default: '' },
   paymentRequest: { type: Object, default: null },
   externalBusy: { type: Boolean, default: false },
+  hasAccountPanel: { type: Boolean, default: false },
 });
-const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request']);
+const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'lock-wallet']);
 const miningEnabled = typeof __VASE_MINING_ENABLED__ !== 'undefined' && __VASE_MINING_ENABLED__;
 const WalletMining = miningEnabled ? defineAsyncComponent(() => import('./WalletMining.vue')) : null;
 const miningVisited = ref(false);
 const miningActive = ref(false);
+const miningPhase = ref('idle');
+const miningHashRate = ref('');
+const miningSubtitle = computed(() => {
+  if (!miningEnabled) return '';
+  if (miningActive.value) return miningPhase.value === 'starting' ? 'Starting…' : 'Running in background';
+  return 'Direct browser mining';
+});
+const isExtensionRuntime = detectExtensionRuntime();
+const showExtensionsEntry = shouldShowBrowserExtensions({ isExtension: isExtensionRuntime });
+function onMiningStatus(status) {
+  miningActive.value = Boolean(status?.active);
+  miningPhase.value = status?.phase ?? 'idle';
+  miningHashRate.value = status?.hashRate ?? '';
+}
 const citizensTestXpiUrl = 'https://lotus.net/citizens/#member-mining-heading';
 const handleApiUrl = import.meta.env.VITE_VASE_HANDLE_API ?? '';
 const title = ref(null);
@@ -307,9 +331,41 @@ function clearReceiptContact() {
 }
 
 const screenTitle = computed(() => ({
-  receive: 'Receive', send: 'Send', mine: 'Mine', contacts: 'Contacts', plugins: 'Browser plugins', intent: 'Checkout payment', review: 'Review payment', history: 'Payments', settings: 'Settings', receipt: 'Payment receipt',
+  receive: 'Receive',
+  send: 'Send',
+  ...(miningEnabled ? { mine: 'Mine' } : {}),
+  contacts: 'Contacts',
+  plugins: 'Browser extensions',
+  intent: 'Checkout payment',
+  review: 'Review payment',
+  history: 'Payments',
+  more: 'More',
+  'more-shipping': 'Shipping & Contact',
+  'more-account': 'Account & Security',
+  'more-backup': 'Recovery & Backup',
+  'more-install': 'App installation',
+  'more-network': 'Network & Status',
+  receipt: 'Payment receipt',
 })[screen.value]);
 const pwaInstall = usePwaInstall();
+const showAppInstallEntry = computed(() => shouldShowAppInstallation({
+  isExtension: isExtensionRuntime,
+  canInstall: pwaInstall.canInstall.value,
+}));
+const backAriaLabel = computed(() => backAriaLabelForScreen(screen.value, {
+  hasPaymentIntent: Boolean(paymentIntent.value),
+}));
+function goBack() {
+  if (busy.value || props.externalBusy) return;
+  const target = backTargetForScreen(screen.value, {
+    hasPaymentIntent: Boolean(paymentIntent.value),
+  });
+  if (target === 'home') {
+    home();
+    return;
+  }
+  void show(target);
+}
 const pluginPackages = [
   {
     id: 'chromium',
@@ -372,17 +428,18 @@ const statusText = {
 };
 
 async function show(next) {
-  if(props.externalBusy)return;
-  if (screen.value === 'settings') emit('leave-settings');
+  if (props.externalBusy) return;
+  const target = next === 'settings' ? 'more' : next;
+  if (screen.value === 'more-backup' || screen.value === 'more') emit('leave-settings');
   error.value = '';
   copyStatus.value = '';
   contactStatus.value = '';
-  if (next === 'history') historyLimit.value = HISTORY_PAGE_SIZE;
-  if (next === 'mine') {
+  if (target === 'history') historyLimit.value = HISTORY_PAGE_SIZE;
+  if (target === 'mine') {
     if (!miningEnabled) return;
     miningVisited.value = true;
   }
-  screen.value = next;
+  screen.value = target;
   await nextTick();
   title.value?.focus();
 }
@@ -894,9 +951,7 @@ const contactFormError = ref('');
 const contactFormStatus = ref('');
 const scannedContactHint = ref(false);
 
-const PRIMARY_TABS = miningEnabled
-  ? ['home', 'send', 'receive', 'mine', 'contacts', 'settings']
-  : ['home', 'send', 'receive', 'contacts', 'settings'];
+const PRIMARY_TABS = PRIMARY_NAV_TABS;
 let swipeStartX = 0;
 let swipeStartY = 0;
 let swipeTracking = false;
@@ -919,7 +974,7 @@ function onBodyTouchEnd(event) {
   const dx = event.changedTouches[0].clientX - swipeStartX;
   const dy = event.changedTouches[0].clientY - swipeStartY;
   if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
-  const currentTab = screen.value === 'history' ? 'home' : screen.value;
+  const currentTab = screen.value === 'history' ? 'home' : isMoreTabScreen(screen.value) ? 'more' : screen.value;
   const index = PRIMARY_TABS.indexOf(currentTab);
   if (index === -1) return;
   const nextTab = PRIMARY_TABS[index + (dx < 0 ? 1 : -1)];
@@ -931,9 +986,8 @@ function navigatePrimaryTab(tab) {
   if (tab === 'home') { home(); return; }
   if (tab === 'send') { if (walletReady.value && !busy.value && !unresolved.value) compose(); return; }
   if (tab === 'receive') { if (walletReady.value && !busy.value) receive(); return; }
-  if (tab === 'mine') { if (miningEnabled && walletReady.value && !busy.value) show('mine'); return; }
   if (tab === 'contacts') { contactFormError.value = ''; contactFormStatus.value = ''; show('contacts'); return; }
-  if (tab === 'settings') { show('settings'); }
+  if (tab === 'more' || tab === 'settings') { show('more'); }
 }
 
 function addContactFromTab() {
@@ -992,7 +1046,7 @@ onBeforeUnmount(() => {
           <img :src="lotusIconUrl" alt="Lotus" width="32" height="32">
         </button>
       </div>
-      <nav class="vase-nav" :class="{ 'vase-nav--with-mining': miningEnabled }" aria-label="Primary">
+      <nav class="vase-nav" aria-label="Primary">
         <button type="button" class="nav-item" :class="{ active: screen === 'home' || screen === 'history' || screen === 'receipt' }" :aria-current="screen === 'home' ? 'page' : undefined" @click="home">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
@@ -1011,34 +1065,22 @@ onBeforeUnmount(() => {
           </span>
           <span class="nav-label">Receive</span>
         </button>
-        <button v-if="miningEnabled" type="button" class="nav-item" :class="{ active: screen === 'mine', 'nav-item--mining-active': miningActive }" :aria-current="screen === 'mine' ? 'page' : undefined" :disabled="!walletReady || busy" @click="show('mine')">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 18.5 9.5"/><path d="M13 4a7 7 0 0 1 7 7"/><path d="m14.5 9.5-9 9"/><path d="M4 17l3 3"/></svg>
-            <span v-if="miningActive" class="nav-mining-dot"></span>
-          </span>
-          <span class="nav-label">Mine</span>
-        </button>
         <button type="button" class="nav-item" :class="{ active: screen === 'contacts' }" :aria-current="screen === 'contacts' ? 'page' : undefined" @click="navigatePrimaryTab('contacts')">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           </span>
           <span class="nav-label">Contacts</span>
         </button>
-        <button type="button" class="nav-item" :class="{ active: screen === 'settings' }" :aria-current="screen === 'settings' ? 'page' : undefined" @click="show('settings')">
+        <button type="button" class="nav-item" :class="{ active: isMoreTabScreen(screen), 'nav-item--mining-active': miningEnabled && miningActive }" :aria-current="screen === 'more' ? 'page' : undefined" @click="show('more')">
           <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></svg>
+            <span v-if="miningEnabled && miningActive" class="nav-mining-dot"></span>
           </span>
-          <span class="nav-label">Settings</span>
-        </button>
-        <button type="button" class="nav-item nav-item--desktop-only" :class="{ active: screen === 'plugins' }" :aria-current="screen === 'plugins' ? 'page' : undefined" @click="show('plugins')">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
-          </span>
-          <span class="nav-label">Plugins</span>
+          <span class="nav-label">More</span>
         </button>
       </nav>
-      <div v-if="pwaInstall.canInstall.value" class="vase-rail-footer">
-        <button type="button" class="nav-item rail-install-btn" :aria-expanded="pwaInstall.showInstructions.value ? 'true' : 'false'" @click="pwaInstall.promptInstall()">
+      <div v-if="!isExtensionRuntime && pwaInstall.canNativePrompt.value" class="vase-rail-footer">
+        <button type="button" class="nav-item rail-install-btn" @click="pwaInstall.promptInstall()">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
           </span>
@@ -1048,10 +1090,10 @@ onBeforeUnmount(() => {
     </aside>
 
     <div class="vase-workspace">
-    <header class="desktop-wallet-header">
+    <header class="desktop-wallet-header wallet-header">
       <p v-if="screen === 'home'" class="wallet-brand"><img :src="lotusIconUrl" alt="" width="24" height="24" class="wallet-brand-icon"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><span class="brand-sub">Lotus</span></p>
       <div v-else class="header-screen-nav">
-        <button type="button" class="header-back-btn" aria-label="Back to balance" :disabled="busy || externalBusy" @click="home">
+        <button type="button" class="header-back-btn" :aria-label="backAriaLabel" :disabled="busy || externalBusy" @click="goBack">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M15 18l-6-6 6-6" />
           </svg>
@@ -1066,10 +1108,6 @@ onBeforeUnmount(() => {
       </div>
     </header>
     <div class="vase-body" @touchstart.passive="onBodyTouchStart" @touchend.passive="onBodyTouchEnd">
-    <aside v-if="pwaInstall.canInstall.value && pwaInstall.showInstructions.value" class="desktop-install-banner" role="region" aria-label="Install Vase app instructions">
-      <p class="small"><strong>Install Vase:</strong> {{ pwaInstall.instructions }}</p>
-      <button type="button" class="text-button install-dismiss-btn" @click="pwaInstall.dismissInstructions()">Dismiss</button>
-    </aside>
     <section v-if="screen === 'home'" class="wallet-overview" aria-labelledby="live-heading">
       <div class="overview-card">
         <div class="balance-bar">
@@ -1123,7 +1161,7 @@ onBeforeUnmount(() => {
       <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="composeScanned" />
     </section>
 
-    <section v-else-if="screen !== 'mine'" class="panel" :class="{ 'receive-panel': screen === 'receive' }" aria-labelledby="live-heading">
+    <section v-else-if="screen !== 'mine'" class="panel" :class="{ 'receive-panel': screen === 'receive', 'send-panel': screen === 'send', 'more-panel': screen === 'more' }" aria-labelledby="live-heading">
       <p v-if="error || (screen === 'send' && syncError)" role="alert" class="error">
         {{ error || syncError }}
       </p>
@@ -1143,17 +1181,16 @@ onBeforeUnmount(() => {
       <form v-else-if="screen === 'send'" class="send-form venmo-send" @submit.prevent="review">
         <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="scanned => { composeScanned(scanned); scannedContactHint = !getContactLabel(props.checkpoint, scanned.recipient); }" />
         <p v-if="scannedContactHint" role="status" class="small handle-verified">Scanned QR — enter a nickname below to save them to Contacts.</p>
-        <div class="venmo-sync-slot">
-          <p v-if="syncing" role="status" class="small muted venmo-sync">Checking balance and payments…</p>
-        </div>
+        <p v-if="syncing" role="status" class="small muted venmo-sync">Checking balance and payments…</p>
         <div class="venmo-amount-stage">
           <label for="live-amount" class="sr-only">Amount in XPI</label>
           <div class="venmo-amount-row">
             <input id="live-amount" v-model="amount" type="text" inputmode="decimal" maxlength="20"
-              class="venmo-amount-input" autocomplete="off" placeholder="0" :disabled="busy" required @input="insufficientBalanceHint = false">
+              class="venmo-amount-input" :style="{ width: `${Math.max(2, (amount || '0').length + 1)}ch` }"
+              autocomplete="off" placeholder="0" :disabled="busy" required @input="insufficientBalanceHint = false">
             <span class="venmo-amount-unit" aria-hidden="true">XPI</span>
           </div>
-          <p v-if="balance !== undefined" class="venmo-spendable-pill" :title="`Exact on-chain balance: ${formatGroupedExactXpi(balance)}`">
+          <p v-if="balance !== undefined" class="venmo-spendable-pill send-balance" :title="`Exact on-chain balance: ${formatGroupedExactXpi(balance)}`">
             {{ balanceFresh ? 'Spendable:' : 'Last known:' }} <strong>{{ formatWholeXpi(balance) }}</strong>
           </p>
         </div>
@@ -1296,52 +1333,191 @@ onBeforeUnmount(() => {
         </ul>
       </section>
 
-      <template v-else-if="screen === 'settings'">
+      <section v-else-if="screen === 'more'" class="more-menu" aria-label="More options">
+        <div v-if="miningEnabled || showExtensionsEntry" class="more-group">
+          <button
+            v-if="miningEnabled"
+            type="button"
+            class="more-row"
+            :disabled="!walletReady || busy"
+            @click="show('mine')"
+          >
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 18.5 9.5"/><path d="M13 4a7 7 0 0 1 7 7"/><path d="m14.5 9.5-9 9"/><path d="M4 17l3 3"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Mine</span>
+              <span class="more-row-subtitle">{{ miningSubtitle }}</span>
+            </span>
+            <span v-if="miningActive" class="more-status-pill more-status-pill--active">
+              <span class="more-status-dot" aria-hidden="true"></span>
+              {{ miningHashRate || 'Active' }}
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+
+          <button
+            v-if="showExtensionsEntry"
+            type="button"
+            class="more-row"
+            @click="show('plugins')"
+          >
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Browser extensions</span>
+              <span class="more-row-subtitle">Chrome, Firefox &amp; Safari</span>
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+        </div>
+
+        <div class="more-group">
+          <button type="button" class="more-row" @click="show('more-shipping')">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Shipping &amp; Contact</span>
+              <span class="more-row-subtitle">{{ shippingName || 'Encrypted checkout details' }}</span>
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+        </div>
+
+        <div class="more-group">
+          <button v-if="hasAccountPanel" type="button" class="more-row" @click="show('more-account')">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Account &amp; Security</span>
+              <span class="more-row-subtitle">Lotus account, passkeys &amp; sessions</span>
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+
+          <button type="button" class="more-row" @click="show('more-backup')">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Recovery &amp; Backup</span>
+              <span class="more-row-subtitle">Encrypted backup &amp; Codex32 code</span>
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+
+          <button v-if="showAppInstallEntry" type="button" class="more-row" @click="show('more-install')">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">App installation</span>
+              <span class="more-row-subtitle">Add Vase to your device</span>
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+        </div>
+
+        <div class="more-group">
+          <button type="button" class="more-row" @click="show('more-network')">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Network &amp; Status</span>
+              <span class="more-row-subtitle">{{ networkLabel }}</span>
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+
+          <button type="button" class="more-row more-row--danger" :disabled="busy || externalBusy" @click="emit('lock-wallet')">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Lock wallet</span>
+              <span class="more-row-subtitle">Lock this wallet on this device</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <section v-else-if="screen === 'more-shipping'" class="exact-balance-card shipping-profile-card" aria-label="Shipping and contact details">
+        <p class="small">Stored encrypted in your local Vase vault. Shared only off-chain when you approve a checkout.</p>
+        <form class="shipping-profile-form" @submit.prevent="saveShippingProfile">
+          <label for="settings-shipping-name">Full name</label>
+          <input id="settings-shipping-name" v-model="shippingName" type="text" autocomplete="name" :disabled="shippingBusy">
+          <label for="settings-shipping-email">Email</label>
+          <input id="settings-shipping-email" v-model="shippingEmail" type="email" autocomplete="email" :disabled="shippingBusy">
+          <label for="settings-shipping-phone">Phone</label>
+          <input id="settings-shipping-phone" v-model="shippingPhone" type="tel" autocomplete="tel" :disabled="shippingBusy">
+          <label for="settings-shipping-line1">Street address</label>
+          <input id="settings-shipping-line1" v-model="shippingLine1" type="text" autocomplete="address-line1" :disabled="shippingBusy">
+          <label for="settings-shipping-line2">Apt, suite (optional)</label>
+          <input id="settings-shipping-line2" v-model="shippingLine2" type="text" autocomplete="address-line2" :disabled="shippingBusy">
+          <label for="settings-shipping-city">City</label>
+          <input id="settings-shipping-city" v-model="shippingCity" type="text" autocomplete="address-level2" :disabled="shippingBusy">
+          <label for="settings-shipping-region">State / Region</label>
+          <input id="settings-shipping-region" v-model="shippingRegion" type="text" autocomplete="address-level1" :disabled="shippingBusy">
+          <label for="settings-shipping-postal">Postal code</label>
+          <input id="settings-shipping-postal" v-model="shippingPostalCode" type="text" autocomplete="postal-code" :disabled="shippingBusy">
+          <label for="settings-shipping-country">Country (2-letter code, e.g. US)</label>
+          <input id="settings-shipping-country" v-model="shippingCountry" type="text" maxlength="2" autocomplete="country" :disabled="shippingBusy">
+          <p v-if="shippingError" role="alert" class="error small">{{ shippingError }}</p>
+          <p v-if="shippingStatus" role="status" class="small muted">{{ shippingStatus }}</p>
+          <div class="actions">
+            <button type="submit" class="secondary" :disabled="shippingBusy">Save details</button>
+            <button type="button" class="text-button" :disabled="shippingBusy" @click="clearShippingProfile">Clear</button>
+          </div>
+        </form>
+      </section>
+
+      <template v-else-if="screen === 'more-account'">
+        <slot name="settings-account" />
+      </template>
+
+      <template v-else-if="screen === 'more-backup'">
+        <slot name="settings-backup" />
+      </template>
+
+      <section v-else-if="screen === 'more-install'" class="exact-balance-card app-install-card" aria-label="Install Vase app">
+        <p class="small">Add Vase to your home screen or Dock for quick access to your Lotus (XPI) wallet.</p>
+        <div v-if="pwaInstall.canNativePrompt.value" class="mobile-install-actions">
+          <button type="button" @click="pwaInstall.promptInstall()">Install app</button>
+        </div>
+        <p v-else role="status" class="small install-instructions-inline">{{ pwaInstall.instructions }}</p>
+      </section>
+
+      <section v-else-if="screen === 'more-network'" class="network-status-screen" aria-label="Network and wallet status">
         <section v-if="balance !== undefined" class="exact-balance-card" aria-label="Exact on-chain balance">
           <p class="small muted">Exact on-chain accounting</p>
           <p class="exact-balance-value"><strong>{{ formatGroupedExactXpi(balance) }}</strong> spendable</p>
           <p v-if="immatureBalance > 0n" class="small muted">+ {{ formatGroupedExactXpi(immatureBalance) }} maturing (coinbase)</p>
         </section>
-        <section v-if="pwaInstall.canInstall.value" class="exact-balance-card mobile-install-card" aria-label="Install Vase app">
-          <p class="small muted">App installation</p>
-          <p class="small">Add Vase to your home screen for quick access to your Lotus (XPI) wallet.</p>
-          <div class="mobile-install-actions">
-            <button type="button" class="secondary" :aria-expanded="pwaInstall.showInstructions.value ? 'true' : 'false'" @click="pwaInstall.promptInstall()">Install app</button>
-          </div>
-          <p v-if="pwaInstall.showInstructions.value" role="status" class="small install-instructions-inline">{{ pwaInstall.instructions }}</p>
+        <section class="exact-balance-card" aria-label="Network details">
+          <p class="small muted">Connected network</p>
+          <p class="exact-balance-value"><strong>{{ networkName }}</strong></p>
+          <p class="small muted">{{ networkLabel }}</p>
+          <a v-if="explorerOrigin" class="explorer-link" :href="explorerOrigin" target="_blank" rel="noopener noreferrer">Open Lotus Explorer ↗</a>
         </section>
-        <section class="exact-balance-card shipping-profile-card" aria-label="Shipping and contact details">
-          <p class="small muted">Shipping &amp; Contact</p>
-          <p class="small">Stored encrypted in your local Vase vault. Shared only off-chain when you approve a checkout.</p>
-          <form class="shipping-profile-form" @submit.prevent="saveShippingProfile">
-            <label for="settings-shipping-name">Full name</label>
-            <input id="settings-shipping-name" v-model="shippingName" type="text" autocomplete="name" :disabled="shippingBusy">
-            <label for="settings-shipping-email">Email</label>
-            <input id="settings-shipping-email" v-model="shippingEmail" type="email" autocomplete="email" :disabled="shippingBusy">
-            <label for="settings-shipping-phone">Phone</label>
-            <input id="settings-shipping-phone" v-model="shippingPhone" type="tel" autocomplete="tel" :disabled="shippingBusy">
-            <label for="settings-shipping-line1">Street address</label>
-            <input id="settings-shipping-line1" v-model="shippingLine1" type="text" autocomplete="address-line1" :disabled="shippingBusy">
-            <label for="settings-shipping-line2">Apt, suite (optional)</label>
-            <input id="settings-shipping-line2" v-model="shippingLine2" type="text" autocomplete="address-line2" :disabled="shippingBusy">
-            <label for="settings-shipping-city">City</label>
-            <input id="settings-shipping-city" v-model="shippingCity" type="text" autocomplete="address-level2" :disabled="shippingBusy">
-            <label for="settings-shipping-region">State / Region</label>
-            <input id="settings-shipping-region" v-model="shippingRegion" type="text" autocomplete="address-level1" :disabled="shippingBusy">
-            <label for="settings-shipping-postal">Postal code</label>
-            <input id="settings-shipping-postal" v-model="shippingPostalCode" type="text" autocomplete="postal-code" :disabled="shippingBusy">
-            <label for="settings-shipping-country">Country (2-letter code, e.g. US)</label>
-            <input id="settings-shipping-country" v-model="shippingCountry" type="text" maxlength="2" autocomplete="country" :disabled="shippingBusy">
-            <p v-if="shippingError" role="alert" class="error small">{{ shippingError }}</p>
-            <p v-if="shippingStatus" role="status" class="small muted">{{ shippingStatus }}</p>
-            <div class="actions">
-              <button type="submit" class="secondary" :disabled="shippingBusy">Save details</button>
-              <button type="button" class="text-button" :disabled="shippingBusy" @click="clearShippingProfile">Clear</button>
-            </div>
-          </form>
-        </section>
-        <slot name="settings" />
-      </template>
+      </section>
 
       <template v-else-if="screen === 'receipt'">
         <p role="status" class="receipt-status" :class="`receipt-status--${receipt.status}`">
@@ -1397,6 +1573,7 @@ onBeforeUnmount(() => {
         :network-name="networkName"
         :explorer-origin="explorerOrigin"
         @mining-active="active => { miningActive = active; }"
+        @mining-status="onMiningStatus"
         @payout="() => void sync()"
       />
     </section>
@@ -1428,7 +1605,7 @@ onBeforeUnmount(() => {
   flex: 1 1 auto;
   min-inline-size: 0;
   min-block-size: 0;
-  padding-block-end: calc(4.75rem + env(safe-area-inset-bottom));
+  padding-block-end: calc(5.25rem + env(safe-area-inset-bottom));
 }
 
 /* Mobile fixed bottom tab bar (switches to left icon rail on desktop) */
@@ -1439,43 +1616,38 @@ onBeforeUnmount(() => {
   inset-block-end: 0;
   background: rgba(15, 20, 31, 0.96);
   backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--border-subtle);
-  padding: .25rem .35rem calc(.35rem + env(safe-area-inset-bottom));
+  padding: .3rem .4rem calc(.35rem + env(safe-area-inset-bottom));
 }
 .vase-rail-brand { display: none; }
 .vase-rail-footer { display: none; }
 .vase-nav {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: .15rem;
-}
-.vase-nav--with-mining {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: .1rem;
-}
-.vase-nav--with-mining .nav-item {
-  padding: .3rem .08rem;
-  font-size: .66rem;
+  justify-items: center;
+  align-items: center;
+  gap: .2rem;
+  max-width: 28rem;
+  margin: 0 auto;
 }
 .nav-item .nav-icon {
   position: relative;
 }
 .nav-mining-dot {
   position: absolute;
-  top: .15rem;
-  right: .25rem;
+  top: .12rem;
+  right: .22rem;
   width: .45rem;
   height: .45rem;
   border-radius: 50%;
   background: #34d399;
   box-shadow: 0 0 0 2px #0f141f;
 }
-.vase-nav .nav-item--desktop-only { display: none; }
-.desktop-install-banner { display: none; }
-.mobile-install-actions { margin-top: .35rem; }
+.mobile-install-actions { margin-top: .5rem; }
 .install-instructions-inline {
-  margin-top: .4rem;
-  padding: .55rem .75rem;
+  margin-top: .5rem;
+  padding: .65rem .85rem;
   border-radius: .65rem;
   background: rgba(232, 93, 153, 0.12);
   border: 1px solid rgba(244, 114, 182, 0.32);
@@ -1487,13 +1659,16 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   gap: .2rem;
-  min-block-size: 48px;
-  padding: .3rem .15rem;
+  width: min(100%, 58px);
+  height: 52px;
+  min-width: 44px;
+  min-block-size: 52px;
+  padding: .25rem .15rem;
   border: 0;
-  border-radius: .65rem;
+  border-radius: .75rem;
   background: transparent;
   color: var(--text-secondary);
-  font-size: .7rem;
+  font-size: .68rem;
   font-weight: 600;
   letter-spacing: .01em;
   box-shadow: none;
@@ -1502,11 +1677,13 @@ onBeforeUnmount(() => {
 .vase-nav .nav-item:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.05);
   color: var(--text-primary);
+  transform: none;
+  box-shadow: none;
 }
 .vase-nav .nav-item .nav-icon {
   display: inline-grid;
   place-items: center;
-  width: 2.25rem;
+  width: 2.15rem;
   height: 1.65rem;
   border-radius: 999px;
   transition: background-color 140ms ease;
@@ -1524,14 +1701,20 @@ onBeforeUnmount(() => {
 }
 
 .desktop-wallet-header {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  flex: 0 0 auto;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: .5rem .75rem;
   min-block-size: 3.35rem;
   padding: max(.6rem, env(safe-area-inset-top)) 1rem .6rem;
-  background: #101622;
+  background: rgba(16, 22, 34, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border-subtle);
 }
 .header-screen-nav {
@@ -1796,7 +1979,123 @@ onBeforeUnmount(() => {
 .live-wallet .panel {
   min-height: 0;
   background: transparent;
-  padding: 1.15rem clamp(1rem, 4vw, 1.75rem) 1.75rem;
+  padding: 1rem clamp(1rem, 4vw, 1.75rem) 1.5rem;
+}
+.live-wallet .panel.send-panel {
+  padding-top: .5rem;
+}
+.live-wallet .panel.receive-panel {
+  padding-top: .75rem;
+}
+.more-menu {
+  display: grid;
+  gap: .9rem;
+  min-inline-size: 0;
+}
+.more-group {
+  display: grid;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.more-row {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .75rem;
+  width: 100%;
+  min-height: 54px;
+  padding: .7rem .95rem;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  font-weight: 500;
+  box-shadow: none;
+  transition: background-color 140ms ease;
+}
+.more-row:last-child {
+  border-bottom: 0;
+}
+.more-row:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  transform: none;
+  box-shadow: none;
+}
+.more-row:active:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  transform: none;
+  box-shadow: none;
+}
+.more-row-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9px;
+  background: rgba(232, 93, 153, 0.12);
+  color: var(--accent-soft);
+}
+.more-row--danger .more-row-icon {
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+}
+.more-row-text {
+  display: grid;
+  gap: .1rem;
+  min-inline-size: 0;
+}
+.more-row-title {
+  font-size: .95rem;
+  font-weight: 650;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+.more-row-subtitle {
+  font-size: .78rem;
+  font-weight: 450;
+  line-height: 1.25;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.more-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .2rem .55rem;
+  border-radius: 999px;
+  font-size: .74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.more-status-pill--active {
+  background: rgba(52, 211, 153, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  color: #a7f3d0;
+}
+.more-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.75);
+}
+.more-row-chevron {
+  display: inline-grid;
+  place-items: center;
+  color: var(--text-secondary);
+  opacity: .72;
+}
+.network-status-screen {
+  display: grid;
+  gap: .75rem;
 }
 
 @media (min-width: 52rem) {
@@ -1841,10 +2140,8 @@ onBeforeUnmount(() => {
     display: flex;
     flex-direction: column;
     width: 100%;
+    max-width: none;
     gap: .35rem;
-  }
-  .vase-nav .nav-item--desktop-only {
-    display: flex;
   }
   .vase-rail-footer {
     display: flex;
@@ -1876,6 +2173,8 @@ onBeforeUnmount(() => {
   .vase-rail-footer .rail-install-btn:hover:not(:disabled) {
     background: rgba(255, 255, 255, 0.05);
     color: var(--text-primary);
+    transform: none;
+    box-shadow: none;
   }
   .vase-rail-footer .rail-install-btn .nav-icon {
     display: inline-grid;
@@ -1884,26 +2183,10 @@ onBeforeUnmount(() => {
     height: 1.65rem;
     border-radius: 999px;
   }
-  .desktop-install-banner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: .75rem;
-    padding: .65rem 1.25rem;
-    background: rgba(232, 93, 153, 0.12);
-    border-bottom: 1px solid rgba(244, 114, 182, 0.32);
-    color: #fbcfe8;
-  }
-  .desktop-install-banner p { margin: 0; }
-  .install-dismiss-btn {
-    min-height: 34px;
-    padding: .25rem .7rem;
-    font-size: .82rem;
-    flex: 0 0 auto;
-  }
-  .mobile-install-card { display: none; }
   .vase-nav .nav-item {
     width: 100%;
+    height: auto;
+    min-block-size: 50px;
     padding: .4rem .2rem;
     font-size: .72rem;
   }
@@ -2092,8 +2375,9 @@ onBeforeUnmount(() => {
 .receive-modes {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: .45rem;
-  margin-bottom: .75rem;
+  margin-bottom: .7rem;
 }
 .receive-modes button[aria-pressed="true"] {
   border-color: rgba(232, 93, 153, .55);
@@ -2227,69 +2511,65 @@ onBeforeUnmount(() => {
 }
 .venmo-send {
   display: grid;
-  gap: .75rem;
+  gap: .5rem;
   max-width: 28rem;
   margin: 0 auto;
 }
-.venmo-sync-slot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 1.35rem;
-  min-height: 1.35rem;
-}
 .venmo-sync {
   margin: 0;
-  line-height: 1.35rem;
+  line-height: 1.25rem;
   text-align: center;
 }
 .venmo-amount-stage {
   display: grid;
   justify-items: center;
-  gap: .35rem;
-  padding: .65rem 0 .25rem;
+  gap: .25rem;
+  padding: .15rem 0 0;
 }
 .venmo-amount-row {
   display: inline-flex;
   align-items: baseline;
   justify-content: center;
-  gap: .4rem;
+  gap: .35rem;
   max-width: 100%;
 }
-.venmo-amount-input {
+.venmo-send input.venmo-amount-input:not([type="checkbox"]):not([type="radio"]) {
   width: auto;
-  min-width: 3ch;
-  max-width: 14rem;
+  min-width: 2.5ch;
+  max-width: 13rem;
   min-height: 0;
-  padding: .15rem .25rem;
+  padding: .1rem .2rem;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--text-primary);
-  font-size: clamp(2.1rem, 8vw, 3rem);
+  font-size: clamp(2rem, 7.5vw, 2.85rem);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.03em;
+  line-height: 1.1;
   text-align: center;
+  box-shadow: none;
 }
-.venmo-amount-input:hover:not(:disabled),
-.venmo-amount-input:focus-visible {
+.venmo-send input.venmo-amount-input:not([type="checkbox"]):not([type="radio"]):hover:not(:disabled),
+.venmo-send input.venmo-amount-input:not([type="checkbox"]):not([type="radio"]):focus-visible {
   background: rgba(255, 255, 255, 0.04);
+  border-color: transparent;
   box-shadow: none;
 }
 .venmo-amount-unit {
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   font-weight: 700;
   color: var(--text-secondary);
   letter-spacing: .04em;
 }
 .venmo-spendable-pill {
   margin: 0;
-  padding: .25rem .75rem;
+  padding: .2rem .7rem;
   border-radius: 999px;
   border: 1px solid var(--border-subtle);
   background: rgba(255, 255, 255, 0.03);
-  font-size: .8rem;
+  font-size: .78rem;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -2298,36 +2578,43 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: .65rem;
-  padding: .45rem .8rem;
+  gap: .6rem;
+  padding: .35rem .75rem;
   border-radius: 12px;
   border: 1px solid var(--border-strong);
   background: var(--bg-input);
 }
 .venmo-to-label {
   margin: 0;
-  font-size: .88rem;
+  font-size: .86rem;
   font-weight: 700;
   color: var(--text-secondary);
 }
-.venmo-to-input {
-  min-height: 30px;
-  padding: .2rem 0;
+.venmo-send textarea.venmo-to-input {
+  min-height: 28px;
+  padding: .15rem 0;
   border: 0;
+  border-radius: 0;
   background: transparent;
-  font-size: .92rem;
+  font-size: .9rem;
   line-height: 1.35;
+  box-shadow: none;
 }
-.venmo-to-input:focus-visible { box-shadow: none; }
+.venmo-send textarea.venmo-to-input:focus-visible {
+  border-color: transparent;
+  box-shadow: none;
+}
 .send-optional {
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
-  padding: .55rem .8rem;
+  padding: .3rem .75rem;
   background: rgba(255, 255, 255, 0.02);
 }
 .send-optional summary {
   cursor: pointer;
-  font-size: .85rem;
+  min-height: 36px;
+  padding: .25rem 0;
+  font-size: .84rem;
   font-weight: 600;
   color: var(--text-secondary);
   list-style: none;
@@ -2336,23 +2623,24 @@ onBeforeUnmount(() => {
 .send-optional-fields {
   display: grid;
   gap: .25rem;
-  margin-top: .5rem;
+  margin-top: .4rem;
+  padding-bottom: .35rem;
 }
 .venmo-actions {
   display: grid;
-  gap: .4rem;
-  margin-top: .25rem;
+  gap: .3rem;
+  margin-top: .15rem;
 }
 .venmo-pay-btn {
   width: 100%;
-  min-height: 50px;
+  min-height: 46px;
   border-radius: 999px;
-  font-size: 1rem;
+  font-size: .98rem;
   font-weight: 750;
 }
 .venmo-cancel-btn {
   width: 100%;
-  min-height: 40px;
+  min-height: 36px;
   border: 0;
   color: var(--text-secondary);
 }

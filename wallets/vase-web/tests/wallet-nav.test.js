@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  MORE_SUB_SCREENS,
+  PRIMARY_NAV_TABS,
+  backAriaLabelForScreen,
+  backTargetForScreen,
+  detectExtensionRuntime,
+  isMoreTabScreen,
+  shouldShowAppInstallation,
+  shouldShowBrowserExtensions,
+} from '../src/wallet-nav.js';
+
+test('primary navigation stays a single 5-tab row with More replacing Settings', () => {
+  assert.deepEqual(PRIMARY_NAV_TABS, ['home', 'send', 'receive', 'contacts', 'more']);
+  assert.equal(PRIMARY_NAV_TABS.length, 5);
+});
+
+test('More menu recognizes all grouped sub-screens and routes Back to More', () => {
+  assert.equal(isMoreTabScreen('more'), true);
+  assert.equal(isMoreTabScreen('home'), false);
+  assert.equal(isMoreTabScreen('send'), false);
+  assert.equal(isMoreTabScreen('receive'), false);
+  assert.equal(isMoreTabScreen('contacts'), false);
+
+  for (const sub of [
+    'mine',
+    'plugins',
+    'more-shipping',
+    'more-account',
+    'more-backup',
+    'more-install',
+    'more-network',
+  ]) {
+    assert.equal(MORE_SUB_SCREENS.has(sub), true, `${sub} should be a More sub-screen`);
+    assert.equal(isMoreTabScreen(sub), true, `${sub} should highlight the More tab`);
+    assert.equal(backTargetForScreen(sub), 'more', `${sub} Back should return to More`);
+    assert.equal(backAriaLabelForScreen(sub), 'Back to More');
+  }
+
+  assert.equal(backTargetForScreen('more'), 'home');
+  assert.equal(backTargetForScreen('review'), 'send');
+  assert.equal(backTargetForScreen('review', { hasPaymentIntent: true }), 'home');
+  assert.equal(backTargetForScreen('receipt'), 'history');
+  assert.equal(backAriaLabelForScreen('review'), 'Back to Send');
+  assert.equal(backAriaLabelForScreen('receipt'), 'Back to payments');
+  assert.equal(backAriaLabelForScreen('more'), 'Back to balance');
+});
+
+test('detectExtensionRuntime identifies extension protocols and data-ext-mode attribute', () => {
+  assert.equal(detectExtensionRuntime({ protocol: 'https:' }, {}), false);
+  assert.equal(detectExtensionRuntime({ protocol: 'chrome-extension:' }, {}), true);
+  assert.equal(detectExtensionRuntime({ protocol: 'moz-extension:' }, {}), true);
+  assert.equal(detectExtensionRuntime({ protocol: 'safari-web-extension:' }, {}), true);
+  assert.equal(
+    detectExtensionRuntime(
+      { protocol: 'https:' },
+      { documentElement: { hasAttribute: (name) => name === 'data-ext-mode' } },
+    ),
+    true,
+  );
+});
+
+test('Browser extensions and App installation entries hide in extension runtime', () => {
+  assert.equal(shouldShowBrowserExtensions({ isExtension: false }), true);
+  assert.equal(shouldShowBrowserExtensions({ isExtension: true }), false);
+
+  assert.equal(shouldShowAppInstallation({ isExtension: false, canInstall: true }), true);
+  assert.equal(shouldShowAppInstallation({ isExtension: false, canInstall: false }), false);
+  assert.equal(shouldShowAppInstallation({ isExtension: true, canInstall: true }), false);
+});
