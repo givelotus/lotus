@@ -2090,7 +2090,10 @@
       "volcker_1980": "Serrage des taux de 1980",
       "stimulus_2020": "Relance / Inflation 2020",
       "debt_spiral": "Spirale dette-inflation",
-      "us_1995_2025": "États-Unis 1995–2025 (Données réelles FRED)"
+      "us_1995_2025": "États-Unis 1995–2025 (Données réelles FRED)",
+      "us_1971_1985": "États-Unis 1971–1985 (Choc Nixon & Volcker)",
+      "japan_1990_2020": "Japon 1990–2020 (Décennies perdues & ZIRP)",
+      "turkey_2015_2025": "Turquie 2015–2025 (Effondrement de la lire)"
     },
     "kpis": {
       "underwaterLabel": "Personnes sous l’eau",
@@ -2273,7 +2276,8 @@
       "coffeeTrap": "Piège du café en marché haussier",
       "lightningWall": "Lightning L2 + Mur de frais L1",
       "productivityControl": "Déflation de productivité (témoin téléviseurs)",
-      "btcActual": "Bitcoin 2009–2026 (Données réelles)"
+      "btcActual": "Bitcoin 2009–2026 (Données réelles)",
+      "elSalvador": "Salvador 2021–2025 (BTC cours légal)"
     },
     "controls": {
       "modeHeading": "Régime de déflation",

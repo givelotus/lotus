@@ -2090,7 +2090,10 @@
       "volcker_1980": "1980 Paghigpit sa Rate",
       "stimulus_2020": "2020 Stimulus / Implasyon",
       "debt_spiral": "Spiral ng Utang at Implasyon",
-      "us_1995_2025": "U.S. 1995–2025 (Tunay na Data ng FRED)"
+      "us_1995_2025": "U.S. 1995–2025 (Tunay na Data ng FRED)",
+      "us_1971_1985": "U.S. 1971–1985 (Nixon at Volcker)",
+      "japan_1990_2020": "Japan 1990–2020 (Lost Decades at ZIRP)",
+      "turkey_2015_2025": "Turkey 2015–2025 (Pagbagsak ng Lira)"
     },
     "kpis": {
       "underwaterLabel": "Mga Taong Lubog sa Utang",
@@ -2273,7 +2276,8 @@
       "coffeeTrap": "Bitag ng Kapehan sa Bull-Run",
       "lightningWall": "Lightning L2 + Pader ng Bayarin sa L1",
       "productivityControl": "Productivity Deflation (Kontrol sa mga TV)",
-      "btcActual": "Bitcoin 2009–2026 (Aktwal na Datos)"
+      "btcActual": "Bitcoin 2009–2026 (Aktwal na Datos)",
+      "elSalvador": "El Salvador 2021–2025 (Legal-Tender BTC)"
     },
     "controls": {
       "modeHeading": "Rehimen ng Deplasyon",

@@ -284,8 +284,12 @@ function hoverXFor(d: ReturnType<typeof buildDrawing>): number | null {
 <template>
   <figure class="abm-chart">
     <div v-if="legendItems.length > 0" class="abm-chart__legend" role="list">
-      <span v-if="hoveredXLabel" class="abm-chart__hover-pill">
-        {{ hoveredXLabel }}
+      <span
+        v-if="xLabels.length > 0"
+        class="abm-chart__hover-pill"
+        :class="{ 'abm-chart__hover-pill--active': Boolean(hoveredXLabel) }"
+      >
+        {{ hoveredXLabel || xLabels[xLabels.length - 1] }}
       </span>
       <div
         v-for="item in legendItems"
@@ -458,12 +462,22 @@ function hoverXFor(d: ReturnType<typeof buildDrawing>): number | null {
   font-family: var(--lotus-font-mono, ui-monospace, monospace);
   font-size: var(--lotus-text-xs, 0.75rem);
   font-weight: 700;
-  padding: 0.1rem 0.45rem;
+  padding: 0.1rem 0.5rem;
+  min-width: 4.5rem;
+  text-align: center;
   border-radius: 999px;
+  background: var(--lotus-surface-subtle, #f6f3f8);
+  color: var(--lotus-text-muted, #5f566b);
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.abm-chart__hover-pill--active {
   background: var(--lotus-accent-bg, #f7eefa);
   color: var(--lotus-accent-text, #6b0080);
-  border: 1px solid var(--lotus-accent-border, #d9b3e3);
-  font-variant-numeric: tabular-nums;
+  border-color: var(--lotus-accent-border, #d9b3e3);
 }
 
 .abm-chart__cursor-line {
