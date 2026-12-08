@@ -232,7 +232,7 @@ const pluginPackages = [
     filename: 'vase-chromium.zip',
     steps: [
       'Unzip vase-chromium.zip, open chrome://extensions (or brave://extensions), and turn on Developer mode.',
-      'Select Load unpacked and choose the extracted folder to pin Vase to your toolbar.',
+      'Select Load unpacked and choose the extracted folder to pin Vase to your toolbar. Signed store builds will be distributed via the Chrome Web Store.',
     ],
   },
   {
@@ -242,7 +242,7 @@ const pluginPackages = [
     filename: 'vase-firefox.zip',
     steps: [
       'Open about:debugging#/runtime/this-firefox in Firefox.',
-      'Select Load Temporary Add-on… and pick vase-firefox.zip (or the manifest.json inside it).',
+      'Select Load Temporary Add-on… and pick vase-firefox.zip (or the manifest.json inside it). Signed release builds will be distributed as AMO-signed .xpi packages.',
     ],
   },
   {
@@ -251,8 +251,8 @@ const pluginPackages = [
     href: './downloads/vase-safari.zip',
     filename: 'vase-safari.zip',
     steps: [
-      'Unzip vase-safari.zip and run xcrun safari-web-extension-converter on the folder, then build the app in Xcode.',
-      'Enable Develop → Allow Unsigned Extensions in Safari and turn on Vase in Settings → Extensions.',
+      'Unzip vase-safari.zip. In Safari 17+, enable the Develop menu (Settings → Advanced → Show features for web developers), then choose Develop → Add Temporary Extension… and select the extracted folder.',
+      'Turn on Vase in Safari Settings → Extensions. Signed release builds will be distributed via the Apple App Store and notarized macOS .dmg.',
     ],
   },
 ];
