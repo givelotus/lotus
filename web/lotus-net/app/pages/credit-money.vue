@@ -28,6 +28,9 @@ import {
   US_ACTUAL_CPI_1995_2025,
   US_ACTUAL_PURCHASING_POWER_1995_2025,
   US_DFA_LORENZ_QUARTERLY_1995_2025,
+  US_HISTORICAL_DEFICIT_PCT_Y_1995_2025,
+  US_HISTORICAL_FEDFUNDS_1995_2025,
+  US_HISTORICAL_GDP_GROWTH_Q_1995_2025,
 } from "../data/empiricalBenchmarks";
 
 const { t } = useI18n({ useScope: "global" });
@@ -86,12 +89,50 @@ function recompute() {
   snapshot.value = runCreditMoneySim(params.value, currentStep.value);
 }
 
+const displayedInterestRate = computed(() => {
+  if (!params.value.useHistoricalUsSchedule) return params.value.interestRate;
+  const idx = Math.min(
+    currentStep.value,
+    US_HISTORICAL_FEDFUNDS_1995_2025.length - 1,
+  );
+  return US_HISTORICAL_FEDFUNDS_1995_2025[idx] ?? params.value.interestRate;
+});
+
+const displayedGrowthRate = computed(() => {
+  if (!params.value.useHistoricalUsSchedule) return params.value.growthRate;
+  const qIdx = Math.min(
+    Math.floor(currentStep.value / 3),
+    US_HISTORICAL_GDP_GROWTH_Q_1995_2025.length - 1,
+  );
+  return US_HISTORICAL_GDP_GROWTH_Q_1995_2025[qIdx] ?? params.value.growthRate;
+});
+
+const displayedDeficitRate = computed(() => {
+  if (!params.value.useHistoricalUsSchedule) return params.value.govDeficitRate;
+  const yIdx = Math.min(
+    Math.floor(currentStep.value / 12),
+    US_HISTORICAL_DEFICIT_PCT_Y_1995_2025.length - 1,
+  );
+  return (
+    US_HISTORICAL_DEFICIT_PCT_Y_1995_2025[yIdx] ?? params.value.govDeficitRate
+  );
+});
+
 function updateParam<K extends keyof CreditMoneyParams>(
   key: K,
   value: CreditMoneyParams[K],
 ) {
+  const baseParams: CreditMoneyParams = params.value.useHistoricalUsSchedule
+    ? {
+        ...params.value,
+        interestRate: displayedInterestRate.value,
+        growthRate: displayedGrowthRate.value,
+        govDeficitRate: displayedDeficitRate.value,
+        useHistoricalUsSchedule: false,
+      }
+    : { ...params.value };
   params.value = {
-    ...params.value,
+    ...baseParams,
     [key]: value,
   };
   activePreset.value = "custom";
@@ -840,12 +881,12 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
 
         <AbmSlider
           id="cm-interest-rate"
-          :model-value="params.interestRate"
+          :model-value="displayedInterestRate"
           :min="-15"
           :max="15"
           :step="0.5"
           :label="t('creditMoney.controls.interestRateLabel')"
-          :display-value="params.interestRate.toFixed(1)"
+          :display-value="displayedInterestRate.toFixed(1)"
           unit="%"
           :hint="t('creditMoney.controls.interestRateHint')"
           @update:model-value="updateParam('interestRate', $event)"
@@ -853,12 +894,12 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
 
         <AbmSlider
           id="cm-growth-rate"
-          :model-value="params.growthRate"
+          :model-value="displayedGrowthRate"
           :min="-2"
           :max="6"
           :step="0.5"
           :label="t('creditMoney.controls.growthRateLabel')"
-          :display-value="params.growthRate.toFixed(1)"
+          :display-value="displayedGrowthRate.toFixed(1)"
           unit="%"
           :hint="t('creditMoney.controls.growthRateHint')"
           @update:model-value="updateParam('growthRate', $event)"
@@ -866,12 +907,12 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
 
         <AbmSlider
           id="cm-gov-deficit"
-          :model-value="params.govDeficitRate"
+          :model-value="displayedDeficitRate"
           :min="0"
           :max="45"
           :step="1"
           :label="t('creditMoney.controls.govDeficitLabel')"
-          :display-value="String(params.govDeficitRate)"
+          :display-value="String(displayedDeficitRate)"
           unit="%"
           :hint="t('creditMoney.controls.govDeficitHint')"
           @update:model-value="updateParam('govDeficitRate', $event)"
