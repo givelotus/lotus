@@ -2106,8 +2106,8 @@
     "grid": {
       "ariaLabel": "支払能力で色分けされたシミュレーション世帯",
       "intro": "各タイルは同一の所得と緊急ショックに直面するシミュレーション世帯です。クリックで貸借対照表を確認できます（タイル1は看護師の Maya）。",
-      "legendCreditor": "純債権者",
-      "legendSolvent": "健全（資産超過）",
+      "legendCreditor": "堅実な貯蓄層（1年以上の備え）",
+      "legendSolvent": "支払能力あり（適度な貯蓄）",
       "legendTight": "逼迫（その日暮らし）",
       "legendUnderwater": "債務超過（純負債）",
       "cellLabel": "世帯 #{id}（{status}）：現金 {cash}、負債 {debt}、純資産 {netWorth}（0年目実質）",

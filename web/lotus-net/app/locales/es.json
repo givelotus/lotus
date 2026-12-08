@@ -2106,8 +2106,8 @@
     "grid": {
       "ariaLabel": "Hogares simulados coloreados por solvencia de balance",
       "intro": "Cada casilla representa un hogar simulado ante los mismos ingresos y choques de emergencia. Haz clic en cualquier casilla para inspeccionar su balance; Maya (enfermera) está fijada en la casilla 1.",
-      "legendCreditor": "Acreedor neto",
-      "legendSolvent": "Solvente",
+      "legendCreditor": "Ahorrador sólido (reserva +1 año)",
+      "legendSolvent": "Solvente (ahorro moderado)",
       "legendTight": "Ajustado / Al día",
       "legendUnderwater": "Bajo el agua (Deuda neta)",
       "cellLabel": "Hogar #{id} ({status}): Efectivo {cash}, Deuda {debt}, Patrimonio neto {netWorth} (Año 0 real)",

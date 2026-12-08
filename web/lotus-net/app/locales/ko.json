@@ -2106,8 +2106,8 @@
     "grid": {
       "ariaLabel": "재무 건전성별로 색칠된 시뮬레이션 가계",
       "intro": "각 타일은 동일한 소득과 긴급 충격을 겪는 시뮬레이션 가계입니다. 타일을 클릭해 대차대조표를 확인하세요(1번 타일: 간호사 Maya).",
-      "legendCreditor": "순채권자",
-      "legendSolvent": "건전",
+      "legendCreditor": "탄탄한 저축층 (1년+ 비상금)",
+      "legendSolvent": "안정적 (적정 저축)",
       "legendTight": "빠듯함 / 하루살이",
       "legendUnderwater": "부채 초과 (순부채)",
       "cellLabel": "가구 #{id} ({status}): 현금 {cash}, 부채 {debt}, 순자산 {netWorth} (0년 차 실질)",

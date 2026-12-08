@@ -2106,8 +2106,8 @@
     "grid": {
       "ariaLabel": "Các hộ gia đình mô phỏng được tô màu theo khả năng thanh toán",
       "intro": "Mỗi ô là một hộ gia đình mô phỏng đối mặt thu nhập và cú sốc khẩn cấp giống hệt nhau. Nhấp vào ô bất kỳ để xem bảng cân đối; Maya (y tá) được ghim ở ô 1.",
-      "legendCreditor": "Chủ nợ ròng",
-      "legendSolvent": "Đủ khả năng chi trả",
+      "legendCreditor": "Tiết kiệm vững (dự phòng 1+ năm)",
+      "legendSolvent": "Ổn định (tiết kiệm vừa phải)",
       "legendTight": "Căng thẳng / Sống qua kỳ lương",
       "legendUnderwater": "Ngập nợ (Nợ ròng)",
       "cellLabel": "Hộ gia đình #{id} ({status}): Tiền mặt {cash}, Nợ {debt}, Tài sản ròng {netWorth} (thực Năm 0)",

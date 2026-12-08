@@ -2106,8 +2106,8 @@
     "grid": {
       "ariaLabel": "按资产负债偿付能力着色的模拟家庭",
       "intro": "每个方格代表一个面临相同收入与突发冲击的模拟家庭。点击任意方格查看资产负债表；Maya（护士）固定在第 1 格。",
-      "legendCreditor": "净债权人",
-      "legendSolvent": "有偿付能力",
+      "legendCreditor": "稳健储蓄者（1年以上储备）",
+      "legendSolvent": "有偿付能力（适度储蓄）",
       "legendTight": "手头吃紧 / 月光族",
       "legendUnderwater": "资不抵债（净负债）",
       "cellLabel": "家庭 #{id}（{status}）：现金 {cash}，债务 {debt}，净资产 {netWorth}（第 0 年实际值）",

@@ -2106,8 +2106,8 @@
     "grid": {
       "ariaLabel": "Mga sinimuladong sambahayan na may kulay ayon sa solvency",
       "intro": "Bawat tile ay isang sinimuladong sambahayan na may parehong kita at emergency shocks. I-click ang anumang tile upang suriin; naka-pin si Maya (Nars) sa tile 1.",
-      "legendCreditor": "Netong Nagpapautang",
-      "legendSolvent": "May Kakayahang Magbayad",
+      "legendCreditor": "Matatag ang Ipon (1+ taon reserba)",
+      "legendSolvent": "Solvent (Katamtamang Ipon)",
       "legendTight": "Gipit / Sakto sa Sahod",
       "legendUnderwater": "Lubog sa Utang (Netong Utang)",
       "cellLabel": "Kabahayan #{id} ({status}): Pera {cash}, Utang {debt}, Netong Yaman {netWorth} (Y0 real)",

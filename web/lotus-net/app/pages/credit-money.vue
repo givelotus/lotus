@@ -24,13 +24,8 @@ import {
   type MayaStatus,
 } from "../sim/creditMoneyAbm";
 import {
-  US_1995_2025_META,
-  US_ACTUAL_CPI_1995_2025,
-  US_ACTUAL_PURCHASING_POWER_1995_2025,
-  US_DFA_LORENZ_QUARTERLY_1995_2025,
-  US_HISTORICAL_DEFICIT_PCT_Y_1995_2025,
-  US_HISTORICAL_FEDFUNDS_1995_2025,
-  US_HISTORICAL_GDP_GROWTH_Q_1995_2025,
+  EMPIRICAL_CREDIT_MONEY_DATASETS,
+  type EmpiricalCreditMoneyDataset,
 } from "../data/empiricalBenchmarks";
 
 const { t } = useI18n({ useScope: "global" });
@@ -89,46 +84,46 @@ function recompute() {
   snapshot.value = runCreditMoneySim(params.value, currentStep.value);
 }
 
+const activeEmpiricalDataset = computed<EmpiricalCreditMoneyDataset | null>(
+  () => {
+    const id = params.value.empiricalDatasetId ?? activePreset.value;
+    return EMPIRICAL_CREDIT_MONEY_DATASETS[id] ?? null;
+  },
+);
+
 const displayedInterestRate = computed(() => {
-  if (!params.value.useHistoricalUsSchedule) return params.value.interestRate;
-  const idx = Math.min(
-    currentStep.value,
-    US_HISTORICAL_FEDFUNDS_1995_2025.length - 1,
-  );
-  return US_HISTORICAL_FEDFUNDS_1995_2025[idx] ?? params.value.interestRate;
+  const series = activeEmpiricalDataset.value?.interestRateMonthly;
+  if (!series?.length) return params.value.interestRate;
+  const idx = Math.min(currentStep.value, series.length - 1);
+  return series[idx] ?? params.value.interestRate;
 });
 
 const displayedGrowthRate = computed(() => {
-  if (!params.value.useHistoricalUsSchedule) return params.value.growthRate;
-  const qIdx = Math.min(
-    Math.floor(currentStep.value / 3),
-    US_HISTORICAL_GDP_GROWTH_Q_1995_2025.length - 1,
-  );
-  return US_HISTORICAL_GDP_GROWTH_Q_1995_2025[qIdx] ?? params.value.growthRate;
+  const series = activeEmpiricalDataset.value?.gdpGrowthQuarterly;
+  if (!series?.length) return params.value.growthRate;
+  const qIdx = Math.min(Math.floor(currentStep.value / 3), series.length - 1);
+  return series[qIdx] ?? params.value.growthRate;
 });
 
 const displayedDeficitRate = computed(() => {
-  if (!params.value.useHistoricalUsSchedule) return params.value.govDeficitRate;
-  const yIdx = Math.min(
-    Math.floor(currentStep.value / 12),
-    US_HISTORICAL_DEFICIT_PCT_Y_1995_2025.length - 1,
-  );
-  return (
-    US_HISTORICAL_DEFICIT_PCT_Y_1995_2025[yIdx] ?? params.value.govDeficitRate
-  );
+  const series = activeEmpiricalDataset.value?.deficitPctAnnual;
+  if (!series?.length) return params.value.govDeficitRate;
+  const yIdx = Math.min(Math.floor(currentStep.value / 12), series.length - 1);
+  return series[yIdx] ?? params.value.govDeficitRate;
 });
 
 function updateParam<K extends keyof CreditMoneyParams>(
   key: K,
   value: CreditMoneyParams[K],
 ) {
-  const baseParams: CreditMoneyParams = params.value.useHistoricalUsSchedule
+  const baseParams: CreditMoneyParams = activeEmpiricalDataset.value
     ? {
         ...params.value,
         interestRate: displayedInterestRate.value,
         growthRate: displayedGrowthRate.value,
         govDeficitRate: displayedDeficitRate.value,
         useHistoricalUsSchedule: false,
+        empiricalDatasetId: undefined,
       }
     : { ...params.value };
   params.value = {
@@ -229,9 +224,12 @@ const presets = computed<AbmPreset[]>(() => [
   { id: "debt_spiral", label: t("creditMoney.presets.debt_spiral") },
 ]);
 
-const empiricalPresets = computed<AbmPreset[]>(() => [
-  { id: "us_1995_2025", label: t("creditMoney.presets.us_1995_2025") },
-]);
+const empiricalPresets = computed<AbmPreset[]>(() =>
+  Object.values(EMPIRICAL_CREDIT_MONEY_DATASETS).map((ds) => ({
+    id: ds.id,
+    label: t(`creditMoney.presets.${ds.id}`),
+  })),
+);
 
 const activePresetLabel = computed(() => {
   const match =
@@ -245,8 +243,9 @@ const monthLabel = computed(() => {
     month: String(currentStep.value),
     year: (currentStep.value / 12).toFixed(1),
   });
-  if (activePreset.value === "us_1995_2025") {
-    const calYear = 1995 + Math.floor(currentStep.value / 12);
+  const ds = activeEmpiricalDataset.value;
+  if (ds) {
+    const calYear = ds.startYear + Math.floor(currentStep.value / 12);
     const calMonth = String((currentStep.value % 12) + 1).padStart(2, "0");
     return `${calYear}-${calMonth} · ${base}`;
   }
@@ -651,13 +650,13 @@ const creditLorenzPath = computed(() => buildLorenzPath(snapshot.value.lorenz));
 const lotusLorenzPath = computed(() =>
   buildLorenzPath(snapshot.value.lotusLorenz),
 );
-const usActualDfaAtStep = computed(() => {
-  const qIdx = Math.min(
-    US_DFA_LORENZ_QUARTERLY_1995_2025.length - 1,
-    Math.floor(currentStep.value / 3),
-  );
-  const [b50, b90, b99, b999] = US_DFA_LORENZ_QUARTERLY_1995_2025[qIdx]!;
-  const year = 1995 + Math.floor(qIdx / 4);
+const empiricalLorenzAtStep = computed(() => {
+  const ds = activeEmpiricalDataset.value;
+  const series = ds?.actualLorenzQuarterly;
+  if (!ds || !series?.length) return null;
+  const qIdx = Math.min(series.length - 1, Math.floor(currentStep.value / 3));
+  const [b50, b90, b99, b999] = series[qIdx]!;
+  const year = ds.startYear + Math.floor(qIdx / 4);
   return {
     year,
     b50,
@@ -667,11 +666,13 @@ const usActualDfaAtStep = computed(() => {
     top10: (100 - b90).toFixed(1),
     top1: (100 - b99).toFixed(1),
     top01: (100 - b999).toFixed(1),
+    gini: (ds.lorenzGiniEnd ?? 0.85).toFixed(2),
   };
 });
 
-const usActualLorenzPath = computed(() => {
-  const d = usActualDfaAtStep.value;
+const empiricalActualLorenzPath = computed(() => {
+  const d = empiricalLorenzAtStep.value;
+  if (!d) return "";
   return buildLorenzPath([
     { p: 0, w: 0 },
     { p: 0.5, w: d.b50 / 100 },
@@ -688,23 +689,24 @@ const creditLorenzArea = computed(() => {
   return `${curve}L${lorenzX(0)} ${lorenzY(0)}Z`;
 });
 
-const usProjectionMarkers = computed(() =>
-  activePreset.value === "us_1995_2025" && currentStep.value > 360
-    ? [{ index: 360, label: "2025 →", color: "#0f766e" }]
-    : [],
-);
+const empiricalProjectionMarkers = computed(() => {
+  const ds = activeEmpiricalDataset.value;
+  if (!ds || currentStep.value <= ds.dataMonths) return [];
+  return [{ index: ds.dataMonths, label: `${ds.endYear} →`, color: "#0f766e" }];
+});
 
 // Shared time-series X labels
-const xLabels = computed(() =>
-  snapshot.value.history.map((tick) => {
-    if (activePreset.value === "us_1995_2025") {
-      const y = 1995 + Math.floor(tick.month / 12);
+const xLabels = computed(() => {
+  const ds = activeEmpiricalDataset.value;
+  return snapshot.value.history.map((tick) => {
+    if (ds) {
+      const y = ds.startYear + Math.floor(tick.month / 12);
       const m = (tick.month % 12) + 1;
       return m === 1 ? String(y) : `${y}-${String(m).padStart(2, "0")}`;
     }
     return tick.month % 12 === 0 ? `Y${tick.month / 12}` : `M${tick.month}`;
-  }),
-);
+  });
+});
 
 // View 3: The Two Bad Choices + Policy Lag & CPI Drift
 const twoBadChoicesSeries = computed<AbmChartSeries[]>(() => {
@@ -741,13 +743,14 @@ const twoBadChoicesSeries = computed<AbmChartSeries[]>(() => {
       },
     );
   }
-  if (activePreset.value === "us_1995_2025") {
+  const ds = activeEmpiricalDataset.value;
+  if (ds?.actualPurchasingPowerMonthly?.length) {
     base.push({
-      id: "us-actual-pp",
+      id: "empirical-actual-pp",
       label: t("creditMoney.choices.seriesUsActualPp"),
       color: "#0f766e",
       dashed: true,
-      values: US_ACTUAL_PURCHASING_POWER_1995_2025.slice(0, hist.length),
+      values: ds.actualPurchasingPowerMonthly.slice(0, hist.length),
     });
   }
   return base;
@@ -780,13 +783,14 @@ const cpiDriftSeries = computed<AbmChartSeries[]>(() => {
       values: hist.map((tick) => tick.cpiReported),
     },
   ];
-  if (activePreset.value === "us_1995_2025") {
+  const ds = activeEmpiricalDataset.value;
+  if (ds?.actualCpiMonthly?.length) {
     items.push({
-      id: "us-actual-cpi",
+      id: "empirical-actual-cpi",
       label: t("creditMoney.choices.seriesUsActualCpi"),
       color: "#0f766e",
       dashed: true,
-      values: US_ACTUAL_CPI_1995_2025.slice(0, hist.length),
+      values: ds.actualCpiMonthly.slice(0, hist.length),
     });
   }
   return items;
@@ -1305,7 +1309,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                       {{ t("creditMoney.pie.legendLotus") }}
                     </span>
                     <span
-                      v-if="activePreset === 'us_1995_2025'"
+                      v-if="empiricalLorenzAtStep"
                       class="cm-lorenz-leg-item"
                       role="listitem"
                     >
@@ -1314,7 +1318,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                         style="--sw: #0f766e"
                         aria-hidden="true"
                       />
-                      {{ t("creditMoney.pie.legendUsActual", { year: String(usActualDfaAtStep.year) }) }}
+                      {{ t("creditMoney.pie.legendUsActual", { year: String(empiricalLorenzAtStep.year) }) }}
                     </span>
                   </div>
 
@@ -1382,10 +1386,10 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                       stroke-linejoin="round"
                     />
 
-                    <!-- Actual U.S. (Fed DFA 2024) Lorenz curve overlay -->
+                    <!-- Actual empirical Lorenz curve overlay -->
                     <path
-                      v-if="activePreset === 'us_1995_2025'"
-                      :d="usActualLorenzPath"
+                      v-if="empiricalActualLorenzPath"
+                      :d="empiricalActualLorenzPath"
                       fill="none"
                       stroke="#0f766e"
                       stroke-width="2.5"
@@ -1496,14 +1500,14 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                 </div>
               </div>
 
-              <p v-if="activePreset === 'us_1995_2025'" class="cm-empirical-note">
+              <p v-if="empiricalLorenzAtStep" class="cm-empirical-note">
                 {{
                   t("creditMoney.pie.usActualBenchmark", {
-                    year: String(usActualDfaAtStep.year),
-                    top10: usActualDfaAtStep.top10,
-                    top1: usActualDfaAtStep.top1,
-                    top01: usActualDfaAtStep.top01,
-                    gini: US_1995_2025_META.dfaGini.toFixed(2),
+                    year: String(empiricalLorenzAtStep.year),
+                    top10: empiricalLorenzAtStep.top10,
+                    top1: empiricalLorenzAtStep.top1,
+                    top01: empiricalLorenzAtStep.top01,
+                    gini: empiricalLorenzAtStep.gini,
                   })
                 }}
               </p>
@@ -1524,7 +1528,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                 <AbmSvgChart
                   :series="twoBadChoicesSeries"
                   :x-labels="xLabels"
-                  :v-markers="usProjectionMarkers"
+                  :v-markers="empiricalProjectionMarkers"
                   :y-min="0"
                   :y-max="twoBadChoicesYMax"
                   y-suffix="%"
@@ -1540,7 +1544,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                 <AbmSvgChart
                   :series="cpiDriftSeries"
                   :x-labels="xLabels"
-                  :v-markers="usProjectionMarkers"
+                  :v-markers="empiricalProjectionMarkers"
                   :y-min="cpiDriftYMin"
                   :aria-label="t('creditMoney.choices.lagAriaLabel')"
                   :caption="t('creditMoney.choices.lagCaption')"

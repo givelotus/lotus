@@ -5,9 +5,8 @@ import {
   type PriorDoc,
 } from './lotusMonetary.ts';
 import {
-  US_HISTORICAL_DEFICIT_PCT_Y_1995_2025,
-  US_HISTORICAL_FEDFUNDS_1995_2025,
-  US_HISTORICAL_GDP_GROWTH_Q_1995_2025,
+  EMPIRICAL_CREDIT_MONEY_DATASETS,
+  type EmpiricalCreditMoneyDataset,
 } from '../data/empiricalBenchmarks.ts';
 
 export type CreditMoneyPresetId =
@@ -27,6 +26,8 @@ export interface CreditMoneyParams {
   householdCount?: number;
   initialWealthMode?: 'equal' | 'us_1995_vs_genesis';
   useHistoricalUsSchedule?: boolean;
+  /** Optional key in EMPIRICAL_CREDIT_MONEY_DATASETS for generic historical replay (U.S., Argentina, Venezuela, Zimbabwe, etc.). */
+  empiricalDatasetId?: string;
   seed: number;
 }
 
@@ -227,6 +228,7 @@ export const CREDIT_MONEY_PRESETS: Record<CreditMoneyPresetId, CreditMoneyPreset
       policyLagMonths: 9,
       initialWealthMode: 'us_1995_vs_genesis',
       useHistoricalUsSchedule: true,
+      empiricalDatasetId: 'us_1995_2025',
       seed: 2026,
     },
   },
@@ -339,6 +341,13 @@ function normalizeParams(input?: Partial<CreditMoneyParams>): CreditMoneyParams 
     initialWealthMode:
       merged.initialWealthMode === 'us_1995_vs_genesis' ? 'us_1995_vs_genesis' : 'equal',
     useHistoricalUsSchedule: merged.useHistoricalUsSchedule === true,
+    empiricalDatasetId:
+      typeof merged.empiricalDatasetId === 'string' &&
+      merged.empiricalDatasetId in EMPIRICAL_CREDIT_MONEY_DATASETS
+        ? merged.empiricalDatasetId
+        : merged.useHistoricalUsSchedule === true
+          ? 'us_1995_2025'
+          : undefined,
     seed: Math.trunc(merged.seed),
   };
 }
@@ -666,9 +675,20 @@ export function runCreditMoneySim(
     assets: INITIAL_ASSETS,
   }));
 
-  if (params.initialWealthMode === 'us_1995_vs_genesis') {
-    // Initialize Fiat from actual 1995 Q1 Federal Reserve DFA wealth brackets:
-    // Bottom 50%: 3.5%, 50-90%: 35.5%, 90-99%: 34.6%, 99-99.9%: 15.4%, Top 0.1%: 11.0%
+  const empiricalDataset: EmpiricalCreditMoneyDataset | undefined = params.empiricalDatasetId
+    ? EMPIRICAL_CREDIT_MONEY_DATASETS[params.empiricalDatasetId]
+    : undefined;
+
+  const initialBrackets =
+    empiricalDataset?.initialWealthBrackets ??
+    (params.initialWealthMode === 'us_1995_vs_genesis'
+      ? ([0.035, 0.355, 0.346, 0.154, 0.11] as const)
+      : undefined);
+
+  if (initialBrackets) {
+    // Initialize Fiat from empirical wealth brackets [b50, b50_90, b90_99, b99_999, top01]
+    // vs. 1-holder Lotus genesis (perfect inequality -> organic redistribution).
+    const [b50Share, b50_90Share, b90_99Share, b99_999Share, top01Share] = initialBrackets;
     const b50End = Math.floor(N * 0.5);
     const b90End = Math.floor(N * 0.9);
     const b99End = Math.max(b90End + 1, N - Math.max(1, Math.round(N * 0.01)));
@@ -683,14 +703,14 @@ export function runCreditMoneySim(
         fiatAgents[i]!.assets = each;
       }
     };
-    assignBracket(0, b50End, 0.035);
-    assignBracket(b50End, b90End, 0.355);
-    assignBracket(b90End, b99End, 0.346);
+    assignBracket(0, b50End, b50Share);
+    assignBracket(b50End, b90End, b50_90Share);
+    assignBracket(b90End, b99End, b90_99Share);
     if (b999End > b99End) {
-      assignBracket(b99End, b999End, 0.154);
-      assignBracket(b999End, N, 0.11);
+      assignBracket(b99End, b999End, b99_999Share);
+      assignBracket(b999End, N, top01Share);
     } else {
-      assignBracket(b99End, N, 0.264);
+      assignBracket(b99End, N, b99_999Share + top01Share);
     }
     // Swap Maya (index 0) with the 50th-percentile median household so she starts as a median nurse
     const medianIdx = Math.min(N - 1, b50End);
@@ -851,20 +871,18 @@ export function runCreditMoneySim(
   const lag = params.policyLagMonths;
 
   for (let m = 1; m <= totalSteps; m += 1) {
-    const stepInterestPct = params.useHistoricalUsSchedule
-      ? US_HISTORICAL_FEDFUNDS_1995_2025[
-          Math.min(US_HISTORICAL_FEDFUNDS_1995_2025.length - 1, m)
-        ]!
+    const rateSeries = empiricalDataset?.interestRateMonthly;
+    const gdpSeries = empiricalDataset?.gdpGrowthQuarterly;
+    const deficitSeries = empiricalDataset?.deficitPctAnnual;
+
+    const stepInterestPct = rateSeries?.length
+      ? rateSeries[Math.min(rateSeries.length - 1, m)]!
       : params.interestRate;
-    const stepGrowthPct = params.useHistoricalUsSchedule
-      ? US_HISTORICAL_GDP_GROWTH_Q_1995_2025[
-          Math.min(US_HISTORICAL_GDP_GROWTH_Q_1995_2025.length - 1, Math.floor(m / 3))
-        ]!
+    const stepGrowthPct = gdpSeries?.length
+      ? gdpSeries[Math.min(gdpSeries.length - 1, Math.floor(m / 3))]!
       : params.growthRate;
-    const stepDeficitPct = params.useHistoricalUsSchedule
-      ? US_HISTORICAL_DEFICIT_PCT_Y_1995_2025[
-          Math.min(US_HISTORICAL_DEFICIT_PCT_Y_1995_2025.length - 1, Math.floor(m / 12))
-        ]!
+    const stepDeficitPct = deficitSeries?.length
+      ? deficitSeries[Math.min(deficitSeries.length - 1, Math.floor(m / 12))]!
       : params.govDeficitRate;
 
     const monthlyGrowth = stepGrowthPct / 100 / 12;
