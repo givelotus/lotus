@@ -4,8 +4,23 @@ import { fileURLToPath } from 'node:url';
 
 export const DOWNLOAD_FILENAME_PATTERN = /^vase-(?:chromium|firefox|safari)\.zip$/;
 
-function send(response, status, data) {
-  response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+export function isBrowserExtensionOrigin(value) {
+  return typeof value === 'string' && /^(?:chrome-extension|moz-extension|safari-web-extension):\/\/[a-zA-Z0-9._-]+$/.test(value);
+}
+
+function extensionCorsHeaders(request) {
+  const reqOrigin = request.headers?.origin;
+  if (!isBrowserExtensionOrigin(reqOrigin)) return {};
+  return {
+    'access-control-allow-origin': reqOrigin,
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'content-type',
+    vary: 'Origin',
+  };
+}
+
+function send(response, status, data, extraHeaders = {}) {
+  response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...extraHeaders });
   response.end(JSON.stringify(data));
 }
 
@@ -179,12 +194,18 @@ async function gateway(request, response, next, origin, account, handleMining) {
     }
     return;
   }
+  if (request.method === 'OPTIONS' && isBrowserExtensionOrigin(request.headers.origin)
+      && (request.url === '/node-profile' || request.url.startsWith('/chronik/'))) {
+    response.writeHead(204, { 'cache-control': 'no-store', ...extensionCorsHeaders(request) });
+    response.end();
+    return;
+  }
   if (request.method === 'GET' && request.url === '/node-profile') {
     try {
       const identity = await readIdentity();
-      send(response, 200, paymentMarker ? { ...identity, walletPayments: true } : identity);
+      send(response, 200, paymentMarker ? { ...identity, walletPayments: true } : identity, extensionCorsHeaders(request));
     } catch {
-      send(response, 503, { error: 'The pinned network checkpoint cannot be verified.' });
+      send(response, 503, { error: 'The pinned network checkpoint cannot be verified.' }, extensionCorsHeaders(request));
     }
     return;
   }
@@ -206,20 +227,22 @@ async function gateway(request, response, next, origin, account, handleMining) {
   const path = request.url.slice('/chronik'.length);
   const read = request.method === 'GET' &&
     ((!hosted && /^\/(?:block\/[01]|v2\/status)$/.test(path))
-      || /^\/(?:tx\/[0-9a-f]{64}|v2\/explorer\/v1\/(?:status|blocks\/by-height\/[01]))$/.test(path)
+      || /^\/(?:tx\/[0-9a-f]{64}|v2\/explorer\/v1\/(?:status|blocks\/by-height\/[0-9]{1,10}))$/.test(path)
       || /^\/v2\/explorer\/v1\/transactions\/by-id\/[0-9a-f]{64}\?snapshot_token=[0-9a-f]{1,2048}$/.test(path));
   const nativeBranch = /^\/v2\/explorer\/v1\/branches\/(?:outputs|utxos)(?:\?snapshot_token=[0-9a-f]{1,2048})?$/.test(path);
   const query = request.method === 'POST' && (nativeBranch || (!hosted && /^\/v2\/branches\/(?:outputs|utxos)$/.test(path)));
   const broadcast = request.method === 'POST' && path === '/broadcast-tx'
     && allowQualifiedBroadcast(accountRuntime);
+  const cors = extensionCorsHeaders(request);
   if (!read && !query && !broadcast) {
-    send(response, 404, { error: 'Chronik route unavailable in the lab.' });
+    send(response, 404, { error: 'Chronik route unavailable in the lab.' }, cors);
     return;
   }
   const contentType = request.headers['content-type']?.split(';')[0];
-  if (!read && (request.headers.origin !== origin
+  const allowedOrigin = request.headers.origin === origin || isBrowserExtensionOrigin(request.headers.origin);
+  if (!read && (!allowedOrigin
       || (query ? contentType !== 'application/json' : contentType !== 'application/x-protobuf'))) {
-    send(response, 403, { error: 'Invalid lab origin or content type.' });
+    send(response, 403, { error: 'Invalid lab origin or content type.' }, cors);
     return;
   }
   let body;
@@ -228,7 +251,7 @@ async function gateway(request, response, next, origin, account, handleMining) {
       body = await requestBody(request, query ? nativeBranch ? MAX_NATIVE_BRANCH_BODY_BYTES : 2_048 : 16_384);
       if (query && !validBranchQuery(body, nativeBranch)) throw new Error('Invalid branch query.');
     } catch {
-      send(response, 400, { error: 'Invalid lab request body.' });
+      send(response, 400, { error: 'Invalid lab request body.' }, cors);
       return;
     }
   }
@@ -248,10 +271,11 @@ async function gateway(request, response, next, origin, account, handleMining) {
     response.writeHead(upstream.status, {
       'content-type': upstream.headers.get('content-type') ?? 'application/octet-stream',
       'cache-control': 'no-store',
+      ...cors,
     });
     response.end(payload);
   } catch {
-    send(response, 502, { error: 'The isolated Chronik node is unavailable.' });
+    send(response, 502, { error: 'The isolated Chronik node is unavailable.' }, cors);
   }
 }
 

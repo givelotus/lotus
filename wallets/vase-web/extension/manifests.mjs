@@ -25,7 +25,7 @@ export const EXTENSION_POPUP_PATH = 'index.html';
 export const SAFARI_POPUP_PATH = 'popup.html';
 
 export const EXTENSION_CSP =
-  "script-src 'self'; style-src 'self'; object-src 'none'; connect-src 'self'; img-src 'self' data:";
+  "script-src 'self'; style-src 'self'; object-src 'none'; connect-src 'self' https://wallet.lotus.net wss://wallet.lotus.net http://127.0.0.1:* http://localhost:*; img-src 'self' data:";
 
 export function normalizeExtensionTarget(target) {
   if (target === 'chromium') return 'chrome';
