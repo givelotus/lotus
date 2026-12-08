@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { LotusV2SnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
 import { keyhashPaymentSize } from '#frank-lotus-wallet/network.ts';
 import { LOTUS_V2_DUST_ATOMS, LOTUS_V2_FEE_PER_BYTE, LotusV2FeeChangedError } from '#frank-lotus-wallet/wallet.ts';
@@ -36,6 +36,11 @@ const props = defineProps({
   externalBusy: { type: Boolean, default: false },
 });
 const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request']);
+const miningEnabled = typeof __VASE_MINING_ENABLED__ !== 'undefined' && __VASE_MINING_ENABLED__;
+const WalletMining = miningEnabled ? defineAsyncComponent(() => import('./WalletMining.vue')) : null;
+const miningVisited = ref(false);
+const miningActive = ref(false);
+const mineTitle = ref(null);
 const citizensTestXpiUrl = 'https://lotus.net/citizens/#member-mining-heading';
 const handleApiUrl = import.meta.env.VITE_VASE_HANDLE_API ?? '';
 const title = ref(null);
@@ -216,7 +221,7 @@ function clearReceiptContact() {
 }
 
 const screenTitle = computed(() => ({
-  receive: 'Receive', send: 'Send', contacts: 'Contacts', plugins: 'Browser plugins', intent: 'Checkout payment', review: 'Review payment', history: 'Payments', settings: 'Settings', receipt: 'Payment receipt',
+  receive: 'Receive', send: 'Send', mine: 'Mine', contacts: 'Contacts', plugins: 'Browser plugins', intent: 'Checkout payment', review: 'Review payment', history: 'Payments', settings: 'Settings', receipt: 'Payment receipt',
 })[screen.value]);
 const pwaInstall = usePwaInstall();
 const pluginPackages = [
@@ -287,9 +292,13 @@ async function show(next) {
   copyStatus.value = '';
   contactStatus.value = '';
   if (next === 'history') historyLimit.value = HISTORY_PAGE_SIZE;
+  if (next === 'mine') {
+    if (!miningEnabled) return;
+    miningVisited.value = true;
+  }
   screen.value = next;
   await nextTick();
-  title.value?.focus();
+  (next === 'mine' ? mineTitle.value : title.value)?.focus();
 }
 
 async function update(action) {
@@ -798,7 +807,9 @@ const contactFormError = ref('');
 const contactFormStatus = ref('');
 const scannedContactHint = ref(false);
 
-const PRIMARY_TABS = ['home', 'send', 'receive', 'contacts', 'settings'];
+const PRIMARY_TABS = miningEnabled
+  ? ['home', 'send', 'receive', 'mine', 'contacts', 'settings']
+  : ['home', 'send', 'receive', 'contacts', 'settings'];
 let swipeStartX = 0;
 let swipeStartY = 0;
 let swipeTracking = false;
@@ -833,6 +844,7 @@ function navigatePrimaryTab(tab) {
   if (tab === 'home') { home(); return; }
   if (tab === 'send') { if (walletReady.value && !busy.value && !unresolved.value) compose(); return; }
   if (tab === 'receive') { if (walletReady.value && !busy.value) receive(); return; }
+  if (tab === 'mine') { if (miningEnabled && walletReady.value && !busy.value) show('mine'); return; }
   if (tab === 'contacts') { contactFormError.value = ''; contactFormStatus.value = ''; show('contacts'); return; }
   if (tab === 'settings') { show('settings'); }
 }
@@ -893,7 +905,7 @@ onBeforeUnmount(() => {
           <img :src="lotusIconUrl" alt="Lotus" width="32" height="32">
         </button>
       </div>
-      <nav class="vase-nav" aria-label="Primary">
+      <nav class="vase-nav" :class="{ 'vase-nav--with-mining': miningEnabled }" aria-label="Primary">
         <button type="button" class="nav-item" :class="{ active: screen === 'home' || screen === 'history' || screen === 'receipt' }" :aria-current="screen === 'home' ? 'page' : undefined" @click="home">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
@@ -911,6 +923,13 @@ onBeforeUnmount(() => {
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
           </span>
           <span class="nav-label">Receive</span>
+        </button>
+        <button v-if="miningEnabled" type="button" class="nav-item" :class="{ active: screen === 'mine', 'nav-item--mining-active': miningActive }" :aria-current="screen === 'mine' ? 'page' : undefined" :disabled="!walletReady || busy" @click="show('mine')">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 18.5 9.5"/><path d="M13 4a7 7 0 0 1 7 7"/><path d="m14.5 9.5-9 9"/><path d="M4 17l3 3"/></svg>
+            <span v-if="miningActive" class="nav-mining-dot"></span>
+          </span>
+          <span class="nav-label">Mine</span>
         </button>
         <button type="button" class="nav-item" :class="{ active: screen === 'contacts' }" :aria-current="screen === 'contacts' ? 'page' : undefined" @click="navigatePrimaryTab('contacts')">
           <span class="nav-icon" aria-hidden="true">
@@ -985,9 +1004,11 @@ onBeforeUnmount(() => {
         </div>
         <aside v-if="balanceFresh && balance === 0n && immatureBalance === 0n" class="empty-onboarding" aria-labelledby="empty-onboarding-heading">
           <h2 id="empty-onboarding-heading">No XPI yet</h2>
-          <p class="small muted">Share your receiving address to get paid, or earn free practice coins with a Citizens account.</p>
+          <p v-if="miningEnabled" class="small muted">Share your receiving address to get paid, or mine Lotus (XPI) directly in your browser.</p>
+          <p v-else class="small muted">Share your receiving address to get paid, or earn free practice coins with a Citizens account.</p>
           <div class="empty-onboarding-actions">
-            <a class="citizens-cta" :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get test XPI in Citizens ↗</a>
+            <button v-if="miningEnabled" type="button" class="citizens-cta" :disabled="!walletReady || busy" @click="show('mine')">Mine XPI in browser</button>
+            <a v-else class="citizens-cta" :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get test XPI in Citizens ↗</a>
             <button type="button" class="secondary" :disabled="!walletReady || busy" @click="receive">Show receiving address</button>
           </div>
         </aside>
@@ -1007,7 +1028,7 @@ onBeforeUnmount(() => {
       <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="composeScanned" />
     </section>
 
-    <section v-else class="panel" :class="{ 'receive-panel': screen === 'receive' }" aria-labelledby="live-heading">
+    <section v-else-if="screen !== 'mine'" class="panel" :class="{ 'receive-panel': screen === 'receive' }" aria-labelledby="live-heading">
       <header class="toolbar">
         <button type="button" aria-label="Back to balance" :disabled="busy || externalBusy" @click="home">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1250,6 +1271,26 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </section>
+
+    <section v-if="miningEnabled && miningVisited && WalletMining" v-show="screen === 'mine'" class="panel mining-panel" aria-labelledby="mine-heading">
+      <header class="toolbar">
+        <button type="button" aria-label="Back to balance" :disabled="busy || externalBusy" @click="home">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+        </button>
+        <h1 id="mine-heading" ref="mineTitle" tabindex="-1">Mine</h1>
+      </header>
+      <component
+        :is="WalletMining"
+        :address="receiveAddress"
+        :checkpoint="props.checkpoint"
+        :network-name="networkName"
+        :explorer-origin="explorerOrigin"
+        @mining-active="active => { miningActive = active; }"
+        @payout="() => void sync()"
+      />
+    </section>
     </div>
     </div>
   </main>
@@ -1298,6 +1339,27 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: .15rem;
+}
+.vase-nav--with-mining {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: .1rem;
+}
+.vase-nav--with-mining .nav-item {
+  padding: .3rem .08rem;
+  font-size: .66rem;
+}
+.nav-item .nav-icon {
+  position: relative;
+}
+.nav-mining-dot {
+  position: absolute;
+  top: .15rem;
+  right: .25rem;
+  width: .45rem;
+  height: .45rem;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 0 2px #0f141f;
 }
 .vase-nav .nav-item--desktop-only { display: none; }
 .desktop-install-banner { display: none; }

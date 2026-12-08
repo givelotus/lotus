@@ -9,6 +9,7 @@ paymentReturnOrigins(process.env.VITE_VASE_PAYMENT_RETURN_ORIGINS);
 const profileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const testnetReview = Boolean(profileId);
 const hostedTestnet = process.env.VITE_VASE_HOSTED_TESTNET === '1';
+const miningEnabled = process.env.VITE_VASE_ENABLE_MINING !== '0';
 const paymentMarker = hostedPaymentBuildMarker(process.env);
 const accountMarker = sharedAccountBuildMarker(process.env);
 if (hostedTestnet || testnetReview) {
@@ -20,6 +21,12 @@ if (testnetReview && !/^[a-f0-9]{64}$/.test(process.env.VITE_VASE_TESTNET_REVIEW
 
 export default defineConfig({
   base: './',
+  define: {
+    __VASE_MINING_ENABLED__: JSON.stringify(miningEnabled),
+  },
+  worker: {
+    format: 'es',
+  },
   plugins: [vue(), ...(hostedTestnet ? [{
     name: 'vase-hosted-testnet-title',
     transformIndexHtml(html, { path }) {

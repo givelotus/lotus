@@ -58,6 +58,7 @@ const { preview } = await import('vite');
 const { checkIdentity, checkpoint, chronikWsUpstreamUrl, fetchChronik, testnetProfileId } = await import('./lab-node.mjs');
 const { attachChronikWsProxy } = await import('./chronik-ws-proxy.mjs');
 const { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost } = await import('./shared-account-proxy.mjs');
+const { createMiningProxyHandler, miningRuntime } = await import('./mining-proxy.mjs');
 const { retryNativeIndexRead } = await import('./loopback-node-fetch.mjs');
 const { MAX_NATIVE_BRANCH_BODY_BYTES, validBranchQuery } = await import('./branch-query.mjs');
 const { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } = await import('../src/testnet-review-profile.js');
@@ -101,7 +102,7 @@ async function requestBody(request, maxBytes) {
   return Buffer.concat(chunks, length);
 }
 
-async function gateway(request, response, next, origin, account) {
+async function gateway(request, response, next, origin, account, handleMining) {
   const originHost = new URL(origin).host;
   response.setHeader('content-security-policy',
     "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'" + (account ? " 'wasm-unsafe-eval'" : "") + "; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
@@ -185,6 +186,7 @@ async function gateway(request, response, next, origin, account) {
     send(response, 404, { error: 'This testnet preview serves network status only.' });
     return;
   }
+  if (handleMining && await handleMining(request, response)) return;
   if (request.url.startsWith('/api/')) {
     await proxySharedAccount(request, response, account);
     return;
@@ -258,7 +260,12 @@ if (hosted) {
     throw new Error('The Vase bundle and gateway disagree about shared account activation.');
   }
 }
-await checkIdentity();
+const initialIdentity = await checkIdentity();
+const miningConfig = await miningRuntime(process.env, {
+  profileId: testnetProfileId ?? 'regtest',
+  checkpoint,
+  addressHrp: initialIdentity.addressHrp ?? (testnetProfileId ? 'txpi' : 'rxpi'),
+});
 async function stageSiteGateway(request, response, next, account) {
   response.setHeader('x-content-type-options', 'nosniff');
   response.setHeader('cache-control', 'no-store');
@@ -268,6 +275,7 @@ async function stageSiteGateway(request, response, next, account) {
     send(response, 403, { error: 'Open the private Citizens qualification site at its configured origin.' });
     return;
   }
+  if (handleMining && await handleMining(request, response)) return;
   if (request.url.startsWith('/api/')) {
     // Exact stage-only member projection and account routes; no wallet backup
     // or introspection authority exposed from the Citizens qualification site.
@@ -286,6 +294,7 @@ async function stageSiteGateway(request, response, next, account) {
 }
 
 async function startPreview(origin, listenPort, tls, account, stageSite = false) {
+  const handleMining = stageSite ? null : createMiningProxyHandler(miningConfig, { origin });
   await preview({
     // Every live preview serves an existing bundle, including in a read-only image.
     configFile: false,
@@ -302,7 +311,7 @@ async function startPreview(origin, listenPort, tls, account, stageSite = false)
       configurePreviewServer(server) {
         server.middlewares.use((request, response, next) => {
           const handle = stageSite ? stageSiteGateway(request, response, next, account)
-            : gateway(request, response, next, origin, account);
+            : gateway(request, response, next, origin, account, handleMining);
           handle.catch(() => {
             if (!response.headersSent) send(response, 500, { error: 'The local lab failed.' });
           });
