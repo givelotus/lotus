@@ -595,9 +595,9 @@
     },
     "adoption": {
       "title": "Adoption: slowly, then all at once",
-      "early": "Early (tips {year})",
-      "typical": "Typical (tips {year})",
-      "late": "Late (tips {year})",
+      "early": "Early ({year})",
+      "typical": "Typical ({year})",
+      "late": "Late ({year})",
       "note": "People you can pay or be paid by. Dot: the tipping point.",
       "alt": "Line chart of people using Lotus in three simulated scenarios. Each line stays near zero for years, then climbs within a few years to about {users} people. The tipping point falls in {early}, {typical} or {late}."
     },

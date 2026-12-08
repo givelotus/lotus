@@ -595,9 +595,9 @@
     },
     "adoption": {
       "title": "Adoption : lentement, puis d’un seul coup",
-      "early": "Précoce (bascule en {year})",
-      "typical": "Typique (bascule en {year})",
-      "late": "Tardif (bascule en {year})",
+      "early": "Précoce ({year})",
+      "typical": "Typique ({year})",
+      "late": "Tardif ({year})",
       "note": "Personnes que vous pouvez payer ou qui peuvent vous payer. Point : la bascule.",
       "alt": "Graphique en courbes du nombre de personnes utilisant Lotus dans trois scénarios simulés. Chaque courbe reste proche de zéro pendant des années, puis grimpe en quelques années jusqu’à environ {users} de personnes. Le point de bascule tombe en {early}, {typical} ou {late}."
     },

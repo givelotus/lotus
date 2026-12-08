@@ -595,9 +595,9 @@
     },
     "adoption": {
       "title": "Adoption: erst langsam, dann auf einen Schlag",
-      "early": "Früh (kippt {year})",
-      "typical": "Typisch (kippt {year})",
-      "late": "Spät (kippt {year})",
+      "early": "Früh ({year})",
+      "typical": "Typisch ({year})",
+      "late": "Spät ({year})",
       "note": "Menschen, die du bezahlen kannst oder die dich bezahlen können. Punkt: der Kipppunkt.",
       "alt": "Liniendiagramm der Menschen, die Lotus nutzen, in drei simulierten Szenarien. Jede Linie bleibt jahrelang nahe null und steigt dann binnen weniger Jahre auf etwa {users} Menschen. Der Kipppunkt fällt auf {early}, {typical} oder {late}."
     },

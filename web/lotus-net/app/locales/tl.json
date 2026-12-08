@@ -595,9 +595,9 @@
     },
     "adoption": {
       "title": "Paggamit: dahan-dahan, saka sabay-sabay",
-      "early": "Maaga (tipping point: {year})",
-      "typical": "Karaniwan (tipping point: {year})",
-      "late": "Huli (tipping point: {year})",
+      "early": "Maaga ({year})",
+      "typical": "Karaniwan ({year})",
+      "late": "Huli ({year})",
       "note": "Mga taong mababayaran mo o makakapagbayad sa iyo. Tuldok: ang tipping point.",
       "alt": "Line chart ng mga taong gumagamit ng Lotus sa tatlong simulated na senaryo. Bawat linya ay nananatiling malapit sa zero nang ilang taon, tapos umaakyat sa loob ng ilang taon hanggang humigit-kumulang {users} katao. Ang tipping point ay tumatama sa {early}, {typical} o {late}."
     },
