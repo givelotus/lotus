@@ -217,7 +217,9 @@ async function performAccount(action,args) {
   });
 }
 function updateWhenLocked() {
-  if (!seed.value && !busy.value && !walletBusy.value && !accountBusy.value) return applyUpdate();
+  if (busy.value || walletBusy.value || accountBusy.value) return;
+  if (seed.value) lock();
+  return applyUpdate();
 }
 function clearSettings() {
   recoveryShares.value=[];
@@ -294,8 +296,8 @@ onBeforeUnmount(() => {
 
 <template>
   <aside v-if="hostedPayments && (updateReady || applying || updated || updateError)" class="update-notice">
-    <p role="status">{{ updateError || (applying ? 'Updating Vase…' : updateReady ? seed ? 'Lock your wallet to update Vase.' : 'A Vase update is ready.' : 'Vase is up to date.') }}</p>
-    <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || accountBusy || Boolean(seed)"
+    <p role="status">{{ updateError || (applying ? 'Updating Vase…' : updateReady ? 'A Vase update is ready.' : 'Vase is up to date.') }}</p>
+    <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || accountBusy"
       @click="updateWhenLocked">Update Vase</button>
   </aside>
   <main v-if="paymentLinkError" class="wallet panel wallet-access">

@@ -60,6 +60,17 @@ function normalizedIp(value) {
   return isIP(stripped) ? stripped : '';
 }
 
+function resolveClientIp(request) {
+  const cfIp = normalizedIp(request.headers?.['cf-connecting-ip']);
+  if (cfIp) return cfIp;
+  const xff = request.headers?.['x-forwarded-for'];
+  if (typeof xff === 'string') {
+    const first = normalizedIp(xff.split(',')[0]?.trim());
+    if (first) return first;
+  }
+  return normalizedIp(request.socket?.remoteAddress) || 'unknown';
+}
+
 function safeEqualString(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const bufA = Buffer.from(a, 'utf8');
@@ -411,7 +422,7 @@ export function createMiningProxyHandler(runtime, {
     }
 
     const currentTime = now();
-    const clientIp = normalizedIp(request.socket?.remoteAddress) || 'unknown';
+    const clientIp = resolveClientIp(request);
     const rate = checkRateLimit(clientIp, currentTime);
     if (!rate.allowed) {
       sendJson(
@@ -491,9 +502,9 @@ export function createMiningProxyHandler(runtime, {
       const bound = sessions.get(validated.sessionId);
       const suppliedScope = request.headers[MINING_SCOPE_HEADER];
       const expired = !bound || currentTime - bound.lastSeen > SESSION_TTL_MS;
-      const wrongIp = bound && bound.ip !== clientIp;
-      const wrongScope = bound && suppliedScope !== undefined && !safeEqualString(String(suppliedScope), bound.scope);
-      if (expired || wrongIp || wrongScope) {
+      const hasValidScope = bound && typeof suppliedScope === 'string' && safeEqualString(suppliedScope, bound.scope);
+      const wrongClient = bound && (suppliedScope !== undefined ? !hasValidScope : bound.ip !== clientIp);
+      if (expired || wrongClient) {
         if (bound && expired) sessions.delete(validated.sessionId);
         sendJson(response, 409, {
           code: 'mining-scope-changed',

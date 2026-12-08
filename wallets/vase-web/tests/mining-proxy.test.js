@@ -310,10 +310,15 @@ test('full mining lifecycle against mock /internal/mining/v1 worker with session
     assert.equal(issuedScope.length, 43);
     assert.equal(received[1].envelope.scope, issuedScope);
 
-    // 3. Different IP cannot hijack or stop the session
-    const hijackRes = await post({ action: 'stop', sessionId }, { ip: '198.51.100.99', scope: issuedScope });
+    // 3. Different IP without the issued session scope cannot hijack or stop the session
+    const hijackRes = await post({ action: 'stop', sessionId }, { ip: '198.51.100.99' });
     assert.equal(hijackRes.statusCode, 409);
     assert.equal(hijackRes.json.code, 'mining-scope-changed');
+
+    // 3b. Valid X-Lotus-Mining-Session scope succeeds even when reverse-proxy source IP rotates
+    const rotatedIpActivate = await post({ action: 'activate', sessionId }, { ip: '198.51.100.99', scope: issuedScope });
+    assert.equal(rotatedIpActivate.statusCode, 200);
+    assert.equal(received[2].envelope.scope, issuedScope);
 
     // 4. Wrong X-Lotus-Mining-Session scope header rejected
     const badScopeRes = await post(
@@ -326,7 +331,7 @@ test('full mining lifecycle against mock /internal/mining/v1 worker with session
     // 5. activate -> getminingjob -> submitminingshare -> stop
     const activateRes = await post({ action: 'activate', sessionId }, { scope: issuedScope });
     assert.equal(activateRes.statusCode, 200);
-    assert.equal(received[2].envelope.scope, issuedScope);
+    assert.equal(received[3].envelope.scope, issuedScope);
 
     const jobRes = await post({ action: 'getminingjob', sessionId }, { scope: issuedScope });
     assert.equal(jobRes.statusCode, 200);
