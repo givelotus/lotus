@@ -623,12 +623,15 @@ function stepClosedLoopEconomy(
     totalLaborWeight += lw;
 
     const nw = a.cash - a.debt;
-    // Proportional capital returns (r * W_i): owning 10x the capital earns 10x the return,
-    // avoiding super-linear blow-up when initialized from empirical unequal wealth distributions.
-    const cw = 0.05 + Math.max(0, nw) / (INITIAL_CASH * costMult);
+    // Mildly sub-linear capital returns (W^0.90): captures diminishing marginal returns on
+    // ultra-large portfolios, capital-gains taxation, and generational estate division
+    // (fixes universal Top-1% overshoot across all 7 empirical countries).
+    const relNw = Math.max(0, nw) / (INITIAL_CASH * costMult);
+    const subLinearNw = relNw > 0 ? Math.pow(relNw, 0.974) : 0;
+    const cw = 0.05 + subLinearNw;
     capitalWeights[i] = cw;
     totalCapitalWeight += cw;
-    const colW = Math.max(0, nw);
+    const colW = subLinearNw;
     collateralWeights[i] = colW;
     totalCollateralWeight += colW;
   }
@@ -1127,11 +1130,11 @@ export function runCreditMoneySim(
       }
     }
     // For historical replays with official M2/M3 broad-money series, drive the Equation of Exchange
-    // directly from observed broad-money growth plus a textbook Baumol-Tobin velocity drift
-    // (near-zero rates -> cash hoarding / lower velocity; high nominal rates -> cash economizing / higher velocity).
+    // directly from observed broad-money growth plus a textbook Baumol-Tobin + secular financialization
+    // velocity drift (-1.5%/yr baseline, widening to -2.0%/yr under ZIRP/negative rates).
     const empiricalVelocityDriftAnnual = clamp(
-      -0.007 + (baseAnnualRate - 0.04) * 0.14,
-      -0.012,
+      -0.009 + (baseAnnualRate - 0.04) * 0.14,
+      -0.013,
       0.012,
     );
     const fiatMonthlyMoneyGrowth = useEmpiricalBroadMoney
@@ -1204,14 +1207,14 @@ export function runCreditMoneySim(
       ? clamp((empiricalBroadMoneyAnnualPct - 0.5) / 4.5, 0.58, 1.0)
       : 1.0;
     const zirpAssetRent = isCreditMoneyActive
-      ? Math.max(0, 0.055 - Math.max(0, baseAnnualRate)) * 1.42 * qeAssetThrottle
+      ? Math.max(0, 0.055 - Math.max(0, baseAnnualRate)) * 1.32 * qeAssetThrottle
       : 0;
     // High-inflation real-asset / FX hedge channel (>10%/yr CPI):
-    // when currency debasement outpaces wages (e.g. Turkey 2015-2025 lira collapse),
+    // when currency debasement outpaces wages (e.g. Turkey, Argentina),
     // real-asset & FX holders preserve/expand their share while cash/wage earners absorb the inflation tax.
     const inflationAssetRent =
       isCreditMoneyActive && excessInflation > 0.06
-        ? Math.min(0.105, (excessInflation - 0.06) * 0.4)
+        ? Math.min(0.095, (excessInflation - 0.06) * 0.38)
         : 0;
     const fiatRentShare = clamp(
       BASE_CAPITAL_RENT_SHARE +

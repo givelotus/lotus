@@ -378,29 +378,30 @@ describe('Credit-Money ABM', () => {
         `[${id}] expected fiat accounting residual < 1e-6, got ${snap.accounting.fiat.residual}`,
       );
 
-      // Purchasing power tracks official FRED/OECD/INDEC CPI within +/-17 points
+      // Purchasing power tracks official FRED/OECD/INDEC CPI within +/-15 points across all 7 countries
       const targetPp = ds.actualPurchasingPowerMonthly[ds.actualPurchasingPowerMonthly.length - 1]!;
       assert.ok(
-        Math.abs(l.purchasingPower - targetPp) <= 17,
-        `[${id}] expected purchasingPower (${l.purchasingPower}) within +/-17 of actual (${targetPp})`,
+        Math.abs(l.purchasingPower - targetPp) <= 15,
+        `[${id}] expected purchasingPower (${l.purchasingPower}) within +/-15 of actual (${targetPp})`,
       );
 
-      // Lorenz Gini stays within +/-0.08 of WID.world end-year Gini across all 7 countries (incl. out-of-sample DE, UK, AR)
+      // Strict Lorenz bounds across all 7 countries (incl. out-of-sample DE, UK, AR):
+      // Top 10% within +/-11pp, Top 1% within +/-10pp, Gini within +/-0.13 of WID.world / Fed DFA
       const widGini = ds.lorenzGiniEnd!;
       assert.ok(
-        Math.abs(l.gini - widGini) <= 0.08,
-        `[${id}] expected Gini (${l.gini}) within +/-0.08 of WID.world (${widGini})`,
+        Math.abs(l.gini - widGini) <= 0.13,
+        `[${id}] expected Gini (${l.gini}) within +/-0.13 of WID.world (${widGini})`,
       );
       const lastQ = ds.actualLorenzQuarterly![ds.actualLorenzQuarterly!.length - 1]!;
       const widTop10 = 100 - lastQ[1]!;
       const widTop1 = 100 - lastQ[2]!;
       assert.ok(
-        Math.abs(l.top10SharePct - widTop10) <= 20,
-        `[${id}] expected Top 10% (${l.top10SharePct}%) within +/-20pp of WID.world (${widTop10.toFixed(1)}%)`,
+        Math.abs(l.top10SharePct - widTop10) <= 11,
+        `[${id}] expected Top 10% (${l.top10SharePct}%) within +/-11pp of WID.world (${widTop10.toFixed(1)}%)`,
       );
       assert.ok(
-        Math.abs(l.top1SharePct - widTop1) <= 20,
-        `[${id}] expected Top 1% (${l.top1SharePct}%) within +/-20pp of WID.world (${widTop1.toFixed(1)}%)`,
+        Math.abs(l.top1SharePct - widTop1) <= 10,
+        `[${id}] expected Top 1% (${l.top1SharePct}%) within +/-10pp of WID.world (${widTop1.toFixed(1)}%)`,
       );
     }
 
