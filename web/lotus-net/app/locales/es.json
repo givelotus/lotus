@@ -2371,7 +2371,7 @@
     },
     "equations": {
       "title": "Bajo el capó: ecuaciones y reglas de los agentes",
-      "intro": "Simulación determinista en TypeScript con hogares, comercios y mineros ajustables (por defecto 140 consumidores, 40 comercios, 20 mineros) comenzando en el Mes 120 (hasta 360 pasos mensuales) con PRNG Mulberry32.",
+      "intro": "Simulación determinista en TypeScript con hogares, comercios y mineros ajustables (por defecto 140 consumidores, 40 comercios, 20 mineros) comenzando en el Mes 0 (hasta 360 pasos mensuales) con PRNG Mulberry32.",
       "code": "halvings = floor(month / 48); blockSubsidy = 50 / 2^halvings\neffectiveDemandGrowth = logistic(secularDemandGrowth -> 3%/yr, midpoint M120)\nhurdleRatePct = ramp(m) * (0.40 * emaAnnualizedReturn + 0.60 * (effectiveDemandGrowth - chainNetIssuancePct))  // identical for BTC & Lotus\neffectiveRevenue = ((1 + marginPct/100) / (1 + abs(hurdleRatePct)/100 + 0.28*vol/100)) * demandFriction  // 2-mo hysteresis\nchannelLifecycleCost = 2.5 * l1FeeUsd  // if > 5% of balance -> custodial hub\nsecurityInstability = f(feeShareOfReward, subsidyCompression, stressedHashShare, volatility)  // Horizon <= 360 mo",
       "sourceLabel": "Inspeccionar el código fuente completo de la simulación (bitcoinEconomicsAbm.ts)"
     },

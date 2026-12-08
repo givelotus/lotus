@@ -38,7 +38,7 @@ useHead({
   ],
 });
 
-const INITIAL_MONTHS = 120;
+const INITIAL_MONTHS = 0;
 const MAX_MONTHS = 360;
 const FIRST_HALVING_MONTH = 48;
 const HALVING_INTERVAL_MONTHS = 48;

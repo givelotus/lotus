@@ -37,7 +37,7 @@ useHead({
   ],
 });
 
-const INITIAL_MONTHS = 120;
+const INITIAL_MONTHS = 0;
 const MAX_MONTHS = 360;
 const PLAY_STEP_MONTHS = 2;
 const PLAY_INTERVAL_MS = 110;
