@@ -1,12 +1,66 @@
 import { access, readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { preview } from 'vite';
-import { checkIdentity, checkpoint, chronikWsUpstreamUrl, fetchChronik, testnetProfileId } from './lab-node.mjs';
-import { attachChronikWsProxy } from './chronik-ws-proxy.mjs';
-import { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost } from './shared-account-proxy.mjs';
-import { retryNativeIndexRead } from './loopback-node-fetch.mjs';
-import { MAX_NATIVE_BRANCH_BODY_BYTES, validBranchQuery } from './branch-query.mjs';
-import { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } from '../src/testnet-review-profile.js';
+import { resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const DOWNLOAD_FILENAME_PATTERN = /^vase-(?:chromium|firefox|safari)\.zip$/;
+
+function send(response, status, data) {
+  response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  response.end(JSON.stringify(data));
+}
+
+export function parseDownloadFilename(requestUrl) {
+  const pathname = String(requestUrl ?? '').split('?', 1)[0];
+  if (!pathname.startsWith('/downloads/')) return null;
+  const filename = pathname.slice('/downloads/'.length);
+  return DOWNLOAD_FILENAME_PATTERN.test(filename) ? filename : null;
+}
+
+export async function handleDownloadRequest(request, response, outDir) {
+  const pathname = String(request.url ?? '').split('?', 1)[0];
+  if (pathname !== '/downloads' && !pathname.startsWith('/downloads/')) return false;
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    response.setHeader('allow', 'GET, HEAD');
+    send(response, 405, { error: 'Download method not allowed.' });
+    return true;
+  }
+  const filename = parseDownloadFilename(request.url);
+  if (!filename) {
+    send(response, 404, { error: 'Download not found.' });
+    return true;
+  }
+  const downloadsDir = resolve(outDir, 'downloads');
+  const filePath = resolve(downloadsDir, filename);
+  if (!filePath.startsWith(downloadsDir + sep)) {
+    send(response, 404, { error: 'Download not found.' });
+    return true;
+  }
+  let archive;
+  try {
+    archive = await readFile(filePath);
+  } catch {
+    send(response, 404, { error: 'Download not found.' });
+    return true;
+  }
+  response.writeHead(200, {
+    'content-type': 'application/zip',
+    'content-disposition': `attachment; filename="${filename}"`,
+    'x-content-type-options': 'nosniff',
+    'cache-control': 'no-cache',
+    'content-length': archive.length,
+  });
+  response.end(request.method === 'GET' ? archive : undefined);
+  return true;
+}
+
+async function startLiveServer() {
+const { preview } = await import('vite');
+const { checkIdentity, checkpoint, chronikWsUpstreamUrl, fetchChronik, testnetProfileId } = await import('./lab-node.mjs');
+const { attachChronikWsProxy } = await import('./chronik-ws-proxy.mjs');
+const { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost } = await import('./shared-account-proxy.mjs');
+const { retryNativeIndexRead } = await import('./loopback-node-fetch.mjs');
+const { MAX_NATIVE_BRANCH_BODY_BYTES, validBranchQuery } = await import('./branch-query.mjs');
+const { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } = await import('../src/testnet-review-profile.js');
 
 const host = '127.0.0.1';
 const bindHost = process.env.VASE_BIND_HOST ?? host;
@@ -30,11 +84,6 @@ function readIdentity() {
   if (!testnetProfileId) return checkIdentity();
   testnetIdentityCheck ??= checkIdentity().finally(() => { testnetIdentityCheck = undefined; });
   return testnetIdentityCheck;
-}
-
-function send(response, status, data) {
-  response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-  response.end(JSON.stringify(data));
 }
 
 async function requestBody(request, maxBytes) {
@@ -103,6 +152,7 @@ async function gateway(request, response, next, origin, account) {
     response.end(request.method === 'GET' ? script : undefined);
     return;
   }
+  if (await handleDownloadRequest(request, response, output)) return;
   if (request.url.split('?')[0] === testnetStatusPath) {
     if (request.method !== 'GET' || request.url !== launcherEntry) {
       send(response, 404, { error: 'The requested testnet profile and checkpoint are unavailable.' });
@@ -279,4 +329,9 @@ if (accountRuntime?.mode === 'stage') {
   await access(resolve('account-site', 'citizens', 'index.html'));
   await startPreview('https://localhost:18444', accountRuntime.stageSitePort, accountRuntime.tls,
     { ...accountRuntime, browserOrigin: 'https://localhost:18444', site: true }, true);
+}
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await startLiveServer();
 }
