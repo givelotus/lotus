@@ -2,9 +2,8 @@
 import { useI18n } from "vue-i18n"
 import data from "../data/economic-rapture.json"
 import {
-  CURRENCY_COMP_PRESETS,
-  runCurrencyCompSim,
-} from "../sim/currencyCompetitionAbm"
+  runEconomicRaptureEnsemble,
+} from "../sim/economicRaptureSim"
 
 // The economic-rapture infographic. Every figure comes from the monetary simulation
 // (scripts/economic-rapture-data.mjs); nothing here is a forecast, and the disclaimer
@@ -22,111 +21,48 @@ const k = key => t(`raptureInfographic.${key}`)
 const shareCopied = ref(false)
 let shareResetTimer = null
 
-// Live multi-seed ABM + synchronized infographic playback (progressive enhancement: SSR/no-JS renders full static charts)
+// Live coupled 60-year reflexive monetary simulation (TS port of lotus_monetary_sim.py)
+// Progressive enhancement: SSR/no-JS renders the full static SVG charts from economic-rapture.json.
 const isHydrated = ref(false)
 const playing = ref(false)
 const speed = ref(2)
 const playheadYear = ref(null)
 const abmMinorityPct = ref(6)
+const simRegime = ref("modest")
 let playTimer = null
 let startDelayTimer = null
 
-const ABM_SEEDS = [11, 23, 37, 53, 71, 89, 107, 131, 157]
-const ABM_HORIZON_YEARS = 30
-const ABM_STEPS = ABM_HORIZON_YEARS * 12 // 360 months (2026..2056)
-const ABM_LAUNCH_USD = 0.0001 // xpiPriceIndex = 100 corresponds to $0.0001 (0.001 AVU)
-
-const liveAbmEnsemble = computed(() => {
+const liveRaptureEnsemble = computed(() => {
   if (!isHydrated.value || props.embedded) return null
-  const runs = ABM_SEEDS.map(seed =>
-    runCurrencyCompSim(
-      {
-        ...CURRENCY_COMP_PRESETS.emerging_crisis.params,
-        agentCount: 100,
-        intransigentMinorityPct: abmMinorityPct.value,
-        seedMiningGifting: Math.min(90, 20 + abmMinorityPct.value * 4),
-        seed,
-      },
-      ABM_STEPS,
-    ),
-  )
-  // Sort runs by tipping speed (earliest tippingMonth first, then highest final users)
-  const sorted = [...runs].sort((a, b) => {
-    const ta = a.tippingMonth ?? 9999
-    const tb = b.tippingMonth ?? 9999
-    if (ta !== tb) return ta - tb
-    return b.latest.activeNetworkParticipants - a.latest.activeNetworkParticipants
+  return runEconomicRaptureEnsemble({
+    regime: simRegime.value,
+    committedMinorityPct: abmMinorityPct.value,
+    years: data.horizonYears,
+    paths: 21,
   })
-  const groups = {
-    early: sorted.slice(0, 3),
-    typical: sorted.slice(3, 6),
-    late: sorted.slice(6, 9),
-  }
-  const sampleMonths = []
-  for (let m = 0; m <= ABM_STEPS; m += 3) sampleMonths.push(m)
-  const tArr = sampleMonths.map(m => Number((data.launch + m / 12).toFixed(2)))
-
-  const buildCohort = (cohortRuns) => {
-    const usersMed = []
-    const usersLow = []
-    const usersHigh = []
-    const priceUsd = []
-    for (const m of sampleMonths) {
-      const us = cohortRuns.map(r => r.history[m]?.activeNetworkParticipants ?? 1000).sort((a, b) => a - b)
-      const ps = cohortRuns.map(r => ((r.history[m]?.xpiPriceIndex ?? 100) / 100) * ABM_LAUNCH_USD).sort((a, b) => a - b)
-      usersLow.push(us[0])
-      usersMed.push(us[Math.floor(us.length / 2)])
-      usersHigh.push(us[us.length - 1])
-      priceUsd.push(Math.max(1e-5, ps[Math.floor(ps.length / 2)]))
-    }
-    const tips = cohortRuns.map(r => r.tippingMonth).filter(x => x !== null).sort((a, b) => a - b)
-    const tipMonth = tips.length > 0 ? tips[Math.floor(tips.length / 2)] : null
-    return {
-      t: tArr,
-      tip: tipMonth !== null ? data.launch + tipMonth / 12 : null,
-      users: { low: usersLow, median: usersMed, high: usersHigh },
-      price: priceUsd,
-    }
-  }
-
-  const abmCurves = {
-    early: buildCohort(groups.early),
-    typical: buildCohort(groups.typical),
-    late: buildCohort(groups.late),
-  }
-  const medianRun = sorted[4] ?? sorted[0]
-  return { curves: abmCurves, medianRun, xMin: data.launch, xMax: data.launch + ABM_HORIZON_YEARS }
 })
 
-const activeXMin = computed(() => liveAbmEnsemble.value ? liveAbmEnsemble.value.xMin : xMin)
-const activeXMax = computed(() => liveAbmEnsemble.value ? liveAbmEnsemble.value.xMax : xMax)
-const activeXAxis = computed(() => {
-  if (!liveAbmEnsemble.value) return xAxis
-  const ticks = [2026, 2032, 2038, 2044, 2050, 2056].map(v => ({ v, label: String(v) }))
-  return { min: activeXMin.value, max: activeXMax.value, ticks, narrowEvery: 2 }
-})
+const activeXMin = computed(() => xMin)
+const activeXMax = computed(() => xMax)
+const activeXAxis = computed(() => xAxis)
 
 const liveFraction = computed(() => {
   if (playheadYear.value === null) return 1
   return Math.max(0, Math.min(1, (playheadYear.value - activeXMin.value) / (activeXMax.value - activeXMin.value)))
 })
 
-const liveAbmStep = computed(() => {
-  const hist = liveAbmEnsemble.value?.medianRun.history
-  if (!hist || hist.length === 0) return null
-  const idx = Math.min(hist.length - 1, Math.round(liveFraction.value * (hist.length - 1)))
-  return hist[idx] ?? hist[hist.length - 1]
-})
-
 const liveTownTiles = computed(() => {
-  const step = liveAbmStep.value
+  const c = activeTypical.value
+  const yr = playheadYear.value ?? activeXMax.value
+  const idx = c.t.findIndex(v => v >= yr)
+  const i = idx < 0 ? c.t.length - 1 : idx
+  const dens = Math.max(0, Math.min(1, (c.users.median[i] ?? 0) / 1e9))
   const total = 150
-  if (!step) return Array(total).fill("usd")
-  const xpiCount = Math.round((step.xpiAcceptancePct / 100) * total)
-  const btcCount = Math.min(total - xpiCount, Math.round((step.btcSavingsSharePct / 100) * total * 0.5))
+  const xpiCount = Math.round(dens * total)
+  const btcCount = Math.min(total - xpiCount, Math.round(total * 0.06))
   const tiles = []
-  for (let i = 0; i < total; i += 1) {
-    const hash = ((i * 73 + 19) % total)
+  for (let n = 0; n < total; n += 1) {
+    const hash = ((n * 73 + 19) % total)
     if (hash < xpiCount) tiles.push("xpi")
     else if (hash < xpiCount + btcCount) tiles.push("btc")
     else tiles.push("usd")
@@ -135,26 +71,19 @@ const liveTownTiles = computed(() => {
 })
 
 const liveMacroAtPlayhead = computed(() => {
-  const step = liveAbmStep.value
+  const typ = activeTypical.value
   const yr = playheadYear.value ?? activeXMax.value
-  if (step) {
-    const priceUsd = Math.max(1e-5, ((step.xpiPriceIndex ?? 100) / 100) * ABM_LAUNCH_USD)
-    return {
-      year: Math.floor(yr),
-      users: compactLong(Math.max(1000, Math.round(step.activeNetworkParticipants ?? 1000))),
-      priceAvu: avu(priceUsd),
-      priceUsd: cents(priceUsd),
-      townXpiPct: `${Math.round(step.xpiAcceptancePct)}%`,
-    }
-  }
-  const idx = typical.t.findIndex(v => v >= yr)
-  const i = idx < 0 ? typical.t.length - 1 : idx
+  const idx = typ.t.findIndex(v => v >= yr)
+  const i = idx < 0 ? typ.t.length - 1 : idx
+  const usersVal = Math.max(1000, Math.round(typ.users.median[i] ?? 1000))
+  const priceUsd = Math.max(1e-5, typ.price[i] ?? milestones.year40Price)
+  const adoptionPct = Math.min(100, Math.round((usersVal / 1e9) * 100))
   return {
     year: Math.floor(yr),
-    users: compactLong(Math.max(1000, Math.round(typical.users.median[i] ?? 0))),
-    priceAvu: avu(typical.price[i] ?? milestones.year40Price),
-    priceUsd: cents(typical.price[i] ?? milestones.year40Price),
-    townXpiPct: "0%",
+    users: compactLong(usersVal),
+    priceAvu: avu(priceUsd),
+    priceUsd: cents(priceUsd),
+    townXpiPct: `${adoptionPct}%`,
   }
 })
 
@@ -177,7 +106,7 @@ function startPlayback() {
   }
   playing.value = true
   playTimer = setInterval(() => {
-    const stepYr = 0.25 * speed.value
+    const stepYr = 0.5 * speed.value
     if ((playheadYear.value ?? activeXMin.value) + stepYr >= activeXMax.value) {
       playheadYear.value = activeXMax.value
       stopPlayback()
@@ -322,8 +251,9 @@ const bootstrap = (() => {
 const leapYears = data.leap.fixed.map((_, i) => data.launch + i + 1)
 const leapEnd = { moving: data.leap.moving.at(-1), fixed: data.leap.fixed.at(-1) }
 
-const activeCurves = computed(() => liveAbmEnsemble.value ? liveAbmEnsemble.value.curves : curves)
+const activeCurves = computed(() => liveRaptureEnsemble.value ? liveRaptureEnsemble.value.curves : curves)
 const activeTypical = computed(() => activeCurves.value.typical)
+const activeYear40Price = computed(() => liveRaptureEnsemble.value ? liveRaptureEnsemble.value.medianYear40PriceUsd : milestones.year40Price)
 const activeTipYears = computed(() =>
   Object.fromEntries(
     ORDER.map(name => [
@@ -340,6 +270,7 @@ const inflationSeries = computed(() => INFLATION_SCENARIOS.map(scenario => {
   return {
     x: typ.t,
     y,
+    name: k(`inflation.${scenario.key}`),
     color: scenario.color,
     dash: scenario.dash,
     width: scenario.key === "hyper" ? 3 : 2.6,
@@ -353,14 +284,14 @@ const inflationTable = computed(() => [
     key: scenario.key,
     color: scenario.color,
     label: k(`avu.rows.${scenario.key}`),
-    avu: avu(milestones.year40Price),
-    usd: cents(nominalAtYear(milestones.year40Price, scenario.rate, 40)),
+    avu: avu(activeYear40Price.value),
+    usd: cents(nominalAtYear(activeYear40Price.value, scenario.rate, 40)),
   })),
   {
     key: "cagan",
     color: COLORS.hyper,
     label: k("avu.rows.cagan"),
-    avu: avu(milestones.year40Price),
+    avu: avu(activeYear40Price.value),
     usd: k("avu.caganValue"),
   },
 ])
@@ -389,8 +320,9 @@ const charts = computed(() => {
     x: activeXAxis.value,
     y: { min: 0, max: yUsersMax, ticks: yUsersTicks },
     areas: ORDER.map(name => ({ x: c[name].t, low: c[name].users.low, high: c[name].users.high, color: COLORS[name] })),
+    formatY: v => compactShort(Math.round(v)),
     series: ORDER.map(name => ({
-      x: c[name].t, y: c[name].users.median, color: COLORS[name],
+      x: c[name].t, y: c[name].users.median, color: COLORS[name], name: k(`price.${name}`),
       mark: c[name].tip ? { x: c[name].tip, label: tYrs[name], side: name === "late" ? "left" : "right" } : undefined,
     })),
   },
@@ -399,13 +331,13 @@ const charts = computed(() => {
     num: 2,
     title: k("price.title"),
     note: t("raptureInfographic.price.note", {
-      avu: avu(endTypicalPrice),
-      usd: cents(endTypicalPrice),
+      avu: avu(activeYear40Price.value),
+      usd: cents(activeYear40Price.value),
       rate: cents(USD_PER_AVU),
     }),
     label: t("raptureInfographic.price.alt", {
       start: avu(0.0001), tip: avu(typ.price[Math.min(tipIndex, typ.price.length - 1)] ?? 0.001),
-      peak: avu(Math.max(...typ.price)), settle: avu(endTypicalPrice),
+      peak: avu(Math.max(...typ.price)), settle: avu(activeYear40Price.value),
     }),
     legend: ORDER.map(name => ({ color: COLORS[name], text: k(`price.${name}`) })),
     x: activeXAxis.value,
@@ -413,10 +345,12 @@ const charts = computed(() => {
       min: 1e-5, max: 10, log: true,
       ticks: [1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1, 10].map(v => ({ v, label: avu(v * USD_PER_AVU, true) })),
     },
+    formatY: v => avu(v * USD_PER_AVU),
     series: ORDER.map(name => ({
       x: c[name].t,
       y: c[name].price.map(p => p / USD_PER_AVU),
       color: COLORS[name],
+      name: k(`price.${name}`),
       mark: c[name].tip ? { x: c[name].tip } : undefined,
     })),
   },
@@ -424,13 +358,13 @@ const charts = computed(() => {
     id: "inflation",
     num: 3,
     title: k("inflation.title"),
-    note: t("raptureInfographic.inflation.note", { avu: avu(endTypicalPrice) }),
+    note: t("raptureInfographic.inflation.note", { avu: avu(activeYear40Price.value) }),
     label: t("raptureInfographic.inflation.alt", {
-      real: cents(nominalAtYear(endTypicalPrice, 0, 30)),
-      moderate: cents(nominalAtYear(endTypicalPrice, 0.03, 30)),
-      high: cents(nominalAtYear(endTypicalPrice, 0.08, 30)),
-      hyper: cents(nominalAtYear(endTypicalPrice, 0.50, 30)),
-      avu: avu(endTypicalPrice),
+      real: cents(nominalAtYear(activeYear40Price.value, 0, 40)),
+      moderate: cents(nominalAtYear(activeYear40Price.value, 0.03, 40)),
+      high: cents(nominalAtYear(activeYear40Price.value, 0.08, 40)),
+      hyper: cents(nominalAtYear(activeYear40Price.value, 0.50, 40)),
+      avu: avu(activeYear40Price.value),
     }),
     legend: INFLATION_SCENARIOS.map(s => ({ color: s.color, dashed: Boolean(s.dash), text: k(`inflation.${s.key}`) })),
     x: activeXAxis.value,
@@ -438,6 +372,7 @@ const charts = computed(() => {
       min: 1e-4, max: 1e6, log: true,
       ticks: [1e-4, 1e-2, 1, 1e2, 1e4, 1e6].map(v => ({ v, label: cents(v, true) })),
     },
+    formatY: v => cents(v),
     series: inflationSeries.value,
   },
   {
@@ -479,9 +414,10 @@ const charts = computed(() => {
     ],
     x: xAxis,
     y: { min: 0, max: 125, ticks: [0, 25, 50, 75, 100, 125].map(v => ({ v, label: percent(v) })) },
+    formatY: v => percent(v),
     series: [
-      { x: leapYears, y: data.leap.fixed, color: COLORS.fixed, dash: "7 6", end: percent(leapEnd.fixed) },
-      { x: leapYears, y: data.leap.moving, color: COLORS.purple, width: 3.4, end: percent(leapEnd.moving) },
+      { x: leapYears, y: data.leap.fixed, color: COLORS.fixed, dash: "7 6", name: k("leap.fixed"), end: percent(leapEnd.fixed) },
+      { x: leapYears, y: data.leap.moving, color: COLORS.purple, width: 3.4, name: k("leap.moving"), end: percent(leapEnd.moving) },
     ],
     vlines: [{ x: data.launch + data.leapYear }],
   },
@@ -744,7 +680,7 @@ const phases = computed(() => [
                   <i :class="{ dashed: item.dashed }" :style="{ color: item.color }" aria-hidden="true"></i>{{ item.text }}
                 </li>
               </ul>
-              <RaptureChart :label="chart.label" :x="chart.x" :y="chart.y" :areas="chart.areas" :series="chart.series" :vlines="chart.vlines" :playhead="!embedded && isHydrated ? playheadYear : null" />
+              <RaptureChart :label="chart.label" :x="chart.x" :y="chart.y" :areas="chart.areas" :series="chart.series" :vlines="chart.vlines" :playhead="!embedded && isHydrated ? playheadYear : null" :format-y="chart.formatY" />
               <figcaption>{{ chart.note }}</figcaption>
             </figure>
           </section>

@@ -2,20 +2,48 @@
 // A small SVG line/area chart. All wording stays outside the SVG (legend, caption,
 // accessible label) so translated copy can wrap; the SVG itself carries numbers only.
 // It renders a wide and a narrow drawing and shows the one that fits its container.
-import { useId } from 'vue'
+import { ref, computed, useId } from 'vue'
 
 const props = defineProps({
   label: { type: String, required: true },
   x: { type: Object, required: true }, // { min, max, ticks: [{ v, label }], narrowEvery }
   y: { type: Object, required: true }, // { min, max, log, ticks: [{ v, label }] }
   areas: { type: Array, default: () => [] }, // [{ x, low, high, color, opacity }]
-  series: { type: Array, default: () => [] }, // [{ x, y, color, width, dash, mark: { x, label, side }, end }]
+  series: { type: Array, default: () => [] }, // [{ x, y, color, width, dash, mark: { x, label, side }, end, name }]
   vlines: { type: Array, default: () => [] }, // [{ x }]
   playhead: { type: Number, default: null }, // Optional live playback x-value (null = full static SSR/no-JS view)
+  formatY: { type: Function, default: null }, // Optional value formatter for hover tooltip
 })
 
 const uid = useId()
 const round = value => Math.round(value * 10) / 10
+const hoverXVal = ref(null)
+const hoverClientPct = ref(50)
+
+function onPointerMove(ev, d) {
+  const svg = ev.currentTarget
+  if (!svg) return
+  const rect = svg.getBoundingClientRect()
+  if (rect.width <= 0) return
+  const svgX = ((ev.clientX - rect.left) / rect.width) * d.width
+  const frac = (svgX - d.left) / (d.right - d.left)
+  if (frac < 0 || frac > 1) {
+    hoverXVal.value = null
+    return
+  }
+  const rawX = props.x.min + frac * (props.x.max - props.x.min)
+  const maxAllowed = props.playhead !== null ? Math.min(props.playhead, props.x.max) : props.x.max
+  if (rawX > maxAllowed) {
+    hoverXVal.value = maxAllowed
+  } else {
+    hoverXVal.value = rawX
+  }
+  hoverClientPct.value = Math.max(8, Math.min(92, frac * 100))
+}
+
+function onPointerLeave() {
+  hoverXVal.value = null
+}
 
 function draw(width, height, narrow) {
   const margin = { left: narrow ? 58 : 66, right: 14, top: 14, bottom: 30 }
@@ -57,6 +85,8 @@ function draw(width, height, narrow) {
   const playheadClamped = hasPlayhead ? Math.min(Math.max(props.playhead, props.x.min), props.x.max) : null
   const playheadX = hasPlayhead ? X(playheadClamped) : null
   const clipW = hasPlayhead ? Math.max(0, playheadX - margin.left) : plotWidth
+  const hasHover = hoverXVal.value !== null && Number.isFinite(hoverXVal.value)
+  const hoverXCoord = hasHover ? X(hoverXVal.value) : null
   return {
     width,
     height,
@@ -68,6 +98,8 @@ function draw(width, height, narrow) {
     hasPlayhead,
     playheadX,
     clipW,
+    hasHover,
+    hoverXCoord,
     yTicks: props.y.ticks.map(tick => ({ y: Y(tick.v), label: tick.label })),
     xTicks: props.x.ticks.filter((_, i) => i % every === 0).map(tick => ({ x: X(tick.v), label: tick.label })),
     areas: props.areas.map(area => ({
@@ -81,12 +113,17 @@ function draw(width, height, narrow) {
       const lastX = xs[xs.length - 1]
       const lastY = ys[ys.length - 1]
       const curY = hasPlayhead ? Y(valueAt(item, playheadClamped)) : null
+      const hoverVal = hasHover ? valueAt(item, hoverXVal.value) : null
+      const hoverY = hasHover ? Y(hoverVal) : null
       return {
         d: line(xs, ys),
         color: item.color,
+        name: item.name || '',
         width: item.width ?? 2.6,
         dash: item.dash,
         curY,
+        hoverY,
+        hoverVal,
         mark: item.mark && (!hasPlayhead || playheadClamped >= item.mark.x) && {
           x: X(item.mark.x),
           y: Y(valueAt(item, item.mark.x)),
@@ -109,6 +146,21 @@ const drawings = computed(() => [
   { name: 'wide', ...draw(640, 320, false) },
   { name: 'narrow', ...draw(360, 270, true) },
 ])
+
+const hoverReadout = computed(() => {
+  if (hoverXVal.value === null) return null
+  const d = drawings.value[0]
+  if (!d || d.lines.length === 0) return null
+  const fmt = props.formatY ?? (v => Number(v).toPrecision(3))
+  return {
+    year: Math.floor(hoverXVal.value),
+    items: d.lines.map(item => ({
+      color: item.color,
+      name: item.name,
+      text: fmt(item.hoverVal),
+    })),
+  }
+})
 </script>
 
 <template>
@@ -121,6 +173,8 @@ const drawings = computed(() => [
       role="img"
       :aria-label="label"
       focusable="false"
+      @mousemove="onPointerMove($event, d)"
+      @mouseleave="onPointerLeave"
     >
       <defs v-if="d.hasPlayhead">
         <clipPath :id="`${uid}-${d.name}-clip`">
@@ -130,20 +184,6 @@ const drawings = computed(() => [
       <g class="rc-grid">
         <line v-for="tick in d.yTicks" :key="tick.y" :x1="d.left" :x2="d.right" :y1="tick.y" :y2="tick.y" />
       </g>
-      <template v-if="d.hasPlayhead">
-        <path
-          v-for="(item, i) in d.lines"
-          :key="`g${i}`"
-          :d="item.d"
-          fill="none"
-          :stroke="item.color"
-          :stroke-width="item.width"
-          :stroke-dasharray="item.dash"
-          stroke-opacity="0.16"
-          stroke-linejoin="round"
-          stroke-linecap="round"
-        />
-      </template>
       <g :clip-path="d.hasPlayhead ? `url(#${uid}-${d.name}-clip)` : undefined">
         <path v-for="(area, i) in d.areas" :key="`a${i}`" :d="area.d" :fill="area.color" :fill-opacity="area.opacity" />
         <line v-for="x in d.vlines" :key="`v${x}`" class="rc-vline" :x1="x" :x2="x" :y1="d.top" :y2="d.bottom" />
@@ -171,6 +211,18 @@ const drawings = computed(() => [
           :fill="item.color"
         />
       </template>
+      <template v-if="d.hasHover">
+        <line class="rc-hoverline" :x1="d.hoverXCoord" :x2="d.hoverXCoord" :y1="d.top" :y2="d.bottom" />
+        <circle
+          v-for="(item, i) in d.lines"
+          :key="`h${i}`"
+          class="rc-dot"
+          :cx="d.hoverXCoord"
+          :cy="item.hoverY"
+          r="4.8"
+          :fill="item.color"
+        />
+      </template>
       <line class="rc-axis" :x1="d.left" :x2="d.right" :y1="d.bottom" :y2="d.bottom" />
       <g class="rc-ticks">
         <text v-for="tick in d.yTicks" :key="`y${tick.y}`" :x="d.left - 8" :y="tick.y + 4" text-anchor="end">{{ tick.label }}</text>
@@ -190,11 +242,25 @@ const drawings = computed(() => [
         <text v-if="item.end" class="rc-mark" :x="item.end.x" :y="item.end.y" :text-anchor="item.end.anchor || 'end'" :style="{ fill: item.color }">{{ item.end.label }}</text>
       </template>
     </svg>
+    <div
+      v-if="hoverReadout"
+      class="rc-tooltip"
+      :style="{ left: `${hoverClientPct}%` }"
+      aria-live="polite"
+    >
+      <strong class="rc-tooltip-yr">{{ hoverReadout.year }}</strong>
+      <div v-for="(item, idx) in hoverReadout.items" :key="idx" class="rc-tooltip-row">
+        <i class="rc-tooltip-sw" :style="{ background: item.color }" />
+        <span v-if="item.name">{{ item.name }}:</span>
+        <strong>{{ item.text }}</strong>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .rc {
+  position: relative;
   container: rc / inline-size;
 }
 .rc svg {
@@ -202,6 +268,46 @@ const drawings = computed(() => [
   width: 100%;
   height: auto;
   overflow: visible;
+  cursor: crosshair;
+}
+.rc-hoverline {
+  stroke: #221c25;
+  stroke-width: 1.2;
+  stroke-dasharray: 3 3;
+  opacity: 0.6;
+}
+.rc-tooltip {
+  position: absolute;
+  top: 0.35rem;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 10;
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.55rem;
+  border: 1px solid #d5c5de;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 6px 18px rgba(34, 28, 37, 0.14);
+  font-size: 0.76rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.rc-tooltip-yr {
+  display: block;
+  margin-bottom: 0.15rem;
+  color: #6b0080;
+}
+.rc-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #221c25;
+}
+.rc-tooltip-sw {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  flex: none;
 }
 .rc-wide {
   display: none !important;
