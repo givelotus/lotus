@@ -169,13 +169,16 @@ const monthLabel = computed(() =>
 );
 
 const presets = computed<AbmPreset[]>(() => [
-  { id: "halving_cycle", label: t("bitcoinEconomics.presets.halvingCycle") },
   { id: "coffee_trap", label: t("bitcoinEconomics.presets.coffeeTrap") },
   { id: "lightning_wall", label: t("bitcoinEconomics.presets.lightningWall") },
   {
     id: "productivity_control",
     label: t("bitcoinEconomics.presets.productivityControl"),
   },
+]);
+
+const empiricalPresets = computed<AbmPreset[]>(() => [
+  { id: "halving_cycle", label: t("bitcoinEconomics.presets.halvingCycle") },
 ]);
 
 const kpis = computed<AbmKpi[]>(() => {
@@ -691,6 +694,7 @@ const references = computed(() => [
     :compare-lotus="compareLotus"
     :compare-label="t('bitcoinEconomics.toolbar.compareLotus')"
     :presets="presets"
+    :empirical-presets="empiricalPresets"
     :active-preset="activePreset"
     :kpis="kpis"
     :play-label="t('bitcoinEconomics.toolbar.play')"

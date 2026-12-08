@@ -2142,8 +2142,8 @@
       "explainer": "Mesmo quando os bancos gastam 100% de seus lucros com juros de volta na economia, as famílias atingidas por emergências comuns precisam tomar empréstimos a juros compostos enquanto as famílias superavitárias capturam retornos de capital — produzindo uma cauda persistente de riqueza Boltzmann-Pareto.",
       "top1Label": "Top 1% detém",
       "top01Label": "Top 0,1% detém",
-      "usActualBenchmark": "Referência real dos EUA (Fed DFA 2024): Top 10% detém {top10}%, Top 1% {top1}%, Top 0,1% {top01}%, Gini {gini}.",
-      "legendUsActual": "EUA real (Fed DFA 2024)"
+      "usActualBenchmark": "Referência real dos EUA (Fed DFA {year}): Top 10% detém {top10}%, Top 1% {top1}%, Top 0,1% {top01}%, Gini {gini}.",
+      "legendUsActual": "EUA real (Fed DFA {year})"
     },
     "choices": {
       "intro": "Em um sistema monetário baseado em dívida, os formuladores de políticas ficam presos entre duas más escolhas: conter déficits e assistir às famílias afundarem em dívidas, ou manter grandes déficits para sustentar o pagamento das dívidas e ver o poder de compra nos alimentos desabar.",
@@ -2669,6 +2669,7 @@
     "bitcoinDesc": "Limite 21M sem USD vs. Lotus",
     "competitionTitle": "Competição Monetária",
     "competitionDesc": "USD vs. BTC vs. XPI hoje",
-    "speedAriaLabel": "Velocidade de reprodução"
+    "speedAriaLabel": "Velocidade de reprodução",
+    "empiricalRowLabel": "Sim. vs. Dados Reais:"
   }
 }

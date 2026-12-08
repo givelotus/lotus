@@ -2142,8 +2142,8 @@
       "explainer": "Even when banks spend 100% of their interest profits back into the economy, households hit by ordinary emergencies must borrow at compounding interest while surplus households capture capital returns—producing a persistent Boltzmann-Pareto wealth tail.",
       "top1Label": "Top 1% Hold",
       "top01Label": "Top 0.1% Hold",
-      "usActualBenchmark": "Real-world U.S. benchmark (Federal Reserve DFA 2024): Top 10% hold {top10}%, Top 1% hold {top1}%, Top 0.1% hold {top01}%, Wealth Gini {gini}.",
-      "legendUsActual": "Actual U.S. (Fed DFA 2024)"
+      "usActualBenchmark": "Real-world U.S. benchmark (Federal Reserve DFA {year}): Top 10% hold {top10}%, Top 1% hold {top1}%, Top 0.1% hold {top01}%, Wealth Gini {gini}.",
+      "legendUsActual": "Actual U.S. (Fed DFA {year})"
     },
     "choices": {
       "intro": "In a debt-based monetary system, policymakers are trapped between two bad choices: restrain deficits and watch households sink underwater, or run large deficits to keep debts serviced and watch grocery purchasing power collapse.",
@@ -2669,6 +2669,7 @@
     "bitcoinDesc": "No-USD 21M cap vs. Lotus",
     "competitionTitle": "Currency Competition",
     "competitionDesc": "USD vs. BTC vs. XPI today",
-    "speedAriaLabel": "Playback speed"
+    "speedAriaLabel": "Playback speed",
+    "empiricalRowLabel": "Sim vs. Real Data:"
   }
 }

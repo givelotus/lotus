@@ -27,6 +27,7 @@ import {
   US_1995_2025_META,
   US_ACTUAL_CPI_1995_2025,
   US_ACTUAL_PURCHASING_POWER_1995_2025,
+  US_DFA_LORENZ_QUARTERLY_1995_2025,
 } from "../data/empiricalBenchmarks";
 
 const { t } = useI18n({ useScope: "global" });
@@ -181,15 +182,20 @@ onBeforeUnmount(() => {
 
 const presets = computed<AbmPreset[]>(() => [
   { id: "current_2026", label: t("creditMoney.presets.current_2026") },
-  { id: "us_1995_2025", label: t("creditMoney.presets.us_1995_2025") },
   { id: "banker_100", label: t("creditMoney.presets.banker_100") },
   { id: "volcker_1980", label: t("creditMoney.presets.volcker_1980") },
   { id: "stimulus_2020", label: t("creditMoney.presets.stimulus_2020") },
   { id: "debt_spiral", label: t("creditMoney.presets.debt_spiral") },
 ]);
 
+const empiricalPresets = computed<AbmPreset[]>(() => [
+  { id: "us_1995_2025", label: t("creditMoney.presets.us_1995_2025") },
+]);
+
 const activePresetLabel = computed(() => {
-  const match = presets.value.find((p) => p.id === activePreset.value);
+  const match =
+    presets.value.find((p) => p.id === activePreset.value) ??
+    empiricalPresets.value.find((p) => p.id === activePreset.value);
   return match ? match.label : t("creditMoney.controls.customPreset");
 });
 
@@ -240,7 +246,7 @@ const kpis = computed<AbmKpi[]>(() => {
       value: `${cur.purchasingPower.toFixed(0)}%`,
       delta: cmp
         ? `${infRate} · ${t("creditMoney.kpis.lotusDelta", {
-            value: `${cur.lotus.purchasingPower.toFixed(0)}% (${lotusInfRate})`,
+            value: `${cur.lotus.purchasingPower.toFixed(0)}%`,
           })}`
         : infRate,
       tone:
@@ -598,14 +604,36 @@ const creditLorenzPath = computed(() => buildLorenzPath(snapshot.value.lorenz));
 const lotusLorenzPath = computed(() =>
   buildLorenzPath(snapshot.value.lotusLorenz),
 );
-const usActualLorenzPath = buildLorenzPath([
-  { p: 0, w: 0 },
-  { p: 0.5, w: US_1995_2025_META.dfaBottom50Pct / 100 },
-  { p: 0.9, w: (100 - US_1995_2025_META.dfaTop10Pct) / 100 },
-  { p: 0.99, w: (100 - US_1995_2025_META.dfaTop1Pct) / 100 },
-  { p: 0.999, w: (100 - US_1995_2025_META.dfaTop01Pct) / 100 },
-  { p: 1, w: 1 },
-]);
+const usActualDfaAtStep = computed(() => {
+  const qIdx = Math.min(
+    US_DFA_LORENZ_QUARTERLY_1995_2025.length - 1,
+    Math.floor(currentStep.value / 3),
+  );
+  const [b50, b90, b99, b999] = US_DFA_LORENZ_QUARTERLY_1995_2025[qIdx]!;
+  const year = 1995 + Math.floor(qIdx / 4);
+  return {
+    year,
+    b50,
+    b90,
+    b99,
+    b999,
+    top10: (100 - b90).toFixed(1),
+    top1: (100 - b99).toFixed(1),
+    top01: (100 - b999).toFixed(1),
+  };
+});
+
+const usActualLorenzPath = computed(() => {
+  const d = usActualDfaAtStep.value;
+  return buildLorenzPath([
+    { p: 0, w: 0 },
+    { p: 0.5, w: d.b50 / 100 },
+    { p: 0.9, w: d.b90 / 100 },
+    { p: 0.99, w: d.b99 / 100 },
+    { p: 0.999, w: d.b999 / 100 },
+    { p: 1, w: 1 },
+  ]);
+});
 const creditLorenzArea = computed(() => {
   const pts = snapshot.value.lorenz;
   if (pts.length === 0) return "";
@@ -765,6 +793,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
       :compare-lotus="compareLotus"
       :compare-label="t('creditMoney.controls.compareLotus')"
       :presets="presets"
+      :empirical-presets="empiricalPresets"
       :active-preset="activePreset"
       :kpis="kpis"
       :play-label="t('creditMoney.controls.play')"
@@ -1227,7 +1256,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                         style="--sw: #0f766e"
                         aria-hidden="true"
                       />
-                      {{ t("creditMoney.pie.legendUsActual") }}
+                      {{ t("creditMoney.pie.legendUsActual", { year: String(usActualDfaAtStep.year) }) }}
                     </span>
                   </div>
 
@@ -1412,9 +1441,10 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
               <p v-if="activePreset === 'us_1995_2025'" class="cm-empirical-note">
                 {{
                   t("creditMoney.pie.usActualBenchmark", {
-                    top10: String(US_1995_2025_META.dfaTop10Pct),
-                    top1: String(US_1995_2025_META.dfaTop1Pct),
-                    top01: String(US_1995_2025_META.dfaTop01Pct),
+                    year: String(usActualDfaAtStep.year),
+                    top10: usActualDfaAtStep.top10,
+                    top1: usActualDfaAtStep.top1,
+                    top01: usActualDfaAtStep.top01,
                     gini: US_1995_2025_META.dfaGini.toFixed(2),
                   })
                 }}

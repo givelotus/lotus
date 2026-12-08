@@ -2142,8 +2142,8 @@
       "explainer": "Incluso cuando los bancos gastan el 100 % de sus beneficios por intereses de vuelta en la economía, los hogares golpeados por imprevistos ordinarios deben pedir prestado a interés compuesto mientras los hogares con superávit capturan rentas del capital, generando una cola persistente de riqueza tipo Boltzmann-Pareto.",
       "top1Label": "El 1% superior posee",
       "top01Label": "El 0,1% superior posee",
-      "usActualBenchmark": "Referencia real de EE. UU. (Fed DFA 2024): Top 10% posee {top10}%, Top 1% {top1}%, Top 0,1% {top01}%, Gini {gini}.",
-      "legendUsActual": "EE. UU. real (Fed DFA 2024)"
+      "usActualBenchmark": "Referencia real de EE. UU. (Fed DFA {year}): Top 10% posee {top10}%, Top 1% {top1}%, Top 0,1% {top01}%, Gini {gini}.",
+      "legendUsActual": "EE. UU. real (Fed DFA {year})"
     },
     "choices": {
       "intro": "En un sistema monetario basado en deuda, los responsables de políticas quedan atrapados entre dos malas opciones: contener los déficits y ver cómo los hogares se hunden bajo el agua, o mantener grandes déficits para seguir pagando las deudas y ver cómo se desploma el poder adquisitivo de los alimentos.",
@@ -2669,6 +2669,7 @@
     "bitcoinDesc": "Tope 21M sin USD vs. Lotus",
     "competitionTitle": "Competencia Monetaria",
     "competitionDesc": "USD vs. BTC vs. XPI hoy",
-    "speedAriaLabel": "Velocidad de reproducción"
+    "speedAriaLabel": "Velocidad de reproducción",
+    "empiricalRowLabel": "Sim. vs. Datos Reales:"
   }
 }

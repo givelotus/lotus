@@ -2142,8 +2142,8 @@
       "explainer": "Même lorsque les banques réinjectent 100 % de leurs profits d’intérêts dans l’économie, les ménages frappés par des imprévus ordinaires doivent emprunter à intérêts composés tandis que les ménages excédentaires captent les rendements du capital — produisant une traîne de patrimoine de Boltzmann-Pareto persistante.",
       "top1Label": "Top 1 % détient",
       "top01Label": "Top 0,1 % détient",
-      "usActualBenchmark": "Repère réel US (Fed DFA 2024) : Top 10 % détient {top10} %, Top 1 % {top1} %, Top 0,1 % {top01} %, Gini {gini}.",
-      "legendUsActual": "États-Unis réels (Fed DFA 2024)"
+      "usActualBenchmark": "Repère réel US (Fed DFA {year}) : Top 10 % détient {top10} %, Top 1 % {top1} %, Top 0,1 % {top01} %, Gini {gini}.",
+      "legendUsActual": "États-Unis réels (Fed DFA {year})"
     },
     "choices": {
       "intro": "Dans un système monétaire fondé sur la dette, les décideurs sont coincés entre deux mauvais choix : contenir les déficits et regarder les ménages couler sous l’eau, ou creuser de larges déficits pour maintenir le service de la dette et regarder s’effondrer le pouvoir d’achat alimentaire.",
@@ -2669,6 +2669,7 @@
     "bitcoinDesc": "Plafond 21M sans USD vs. Lotus",
     "competitionTitle": "Concurrence Monétaire",
     "competitionDesc": "USD vs. BTC vs. XPI aujourd’hui",
-    "speedAriaLabel": "Vitesse de lecture"
+    "speedAriaLabel": "Vitesse de lecture",
+    "empiricalRowLabel": "Sim. vs. Données réelles :"
   }
 }

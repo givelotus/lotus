@@ -275,15 +275,20 @@ const neighbors = computed<CurrencyCompSnapshot["neighbors"]>(() => {
 });
 
 const presets = computed<AbmPreset[]>(() => [
-  { id: "emerging_crisis", label: t("currencyComp.presets.emergingCrisis") },
   { id: "status_quo_fail", label: t("currencyComp.presets.statusQuoFail") },
   { id: "usd_collapse", label: t("currencyComp.presets.usdCollapse") },
   { id: "grassroots_wave", label: t("currencyComp.presets.grassrootsWave") },
   { id: "no_lotus", label: t("currencyComp.presets.noLotus") },
 ]);
 
+const empiricalPresets = computed<AbmPreset[]>(() => [
+  { id: "emerging_crisis", label: t("currencyComp.presets.emergingCrisis") },
+]);
+
 const activePresetLabel = computed(() => {
-  const match = presets.value.find((p) => p.id === activePreset.value);
+  const match =
+    presets.value.find((p) => p.id === activePreset.value) ??
+    empiricalPresets.value.find((p) => p.id === activePreset.value);
   return match ? match.label : t("currencyComp.controls.customPreset");
 });
 
@@ -940,6 +945,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
       :compare-lotus="false"
       :compare-label="t('currencyComp.controls.compareLabel')"
       :presets="presets"
+      :empirical-presets="empiricalPresets"
       :active-preset="activePreset"
       :kpis="kpis"
       :play-label="t('currencyComp.controls.play')"
