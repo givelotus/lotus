@@ -1033,8 +1033,25 @@ export function runCreditMoneySim(
       (deficitFrac * DEFICIT_INFLATION_PASS_THROUGH) / 12 + fiatDebtPressure;
     const nirpInflationBoost = baseAnnualRate < 0 ? (-baseAnnualRate * 0.45) / 12 : 0;
     const broadMoneySeries = empiricalDataset?.broadMoneyGrowthMonthly;
-    const useEmpiricalBroadMoney =
-      Boolean(broadMoneySeries?.length) && m <= (empiricalDataset?.dataMonths ?? 0);
+    const useEmpiricalBroadMoney = Boolean(broadMoneySeries?.length);
+    let empiricalBroadMoneyAnnualPct = 0;
+    if (useEmpiricalBroadMoney) {
+      const dataMonths = empiricalDataset?.dataMonths ?? broadMoneySeries!.length - 1;
+      if (m <= dataMonths) {
+        empiricalBroadMoneyAnnualPct =
+          broadMoneySeries![Math.min(broadMoneySeries!.length - 1, m)]!;
+      } else {
+        // Past the observed historical window, project smoothly from the trailing 12-month
+        // average broad-money growth rather than abruptly switching to a different formula
+        // (which would otherwise flip high-rate regimes like Turkey 2025 into artificial deflation).
+        const tailStart = Math.max(0, broadMoneySeries!.length - 12);
+        let sum = 0;
+        for (let k = tailStart; k < broadMoneySeries!.length; k += 1) {
+          sum += broadMoneySeries![k]!;
+        }
+        empiricalBroadMoneyAnnualPct = sum / Math.max(1, broadMoneySeries!.length - tailStart);
+      }
+    }
     // For historical replays with official M2/M3 broad-money series, drive the Equation of Exchange
     // directly from observed broad-money growth plus a textbook Baumol-Tobin velocity drift
     // (near-zero rates -> cash hoarding / lower velocity; high nominal rates -> cash economizing / higher velocity).
@@ -1044,9 +1061,7 @@ export function runCreditMoneySim(
       0.012,
     );
     const fiatMonthlyMoneyGrowth = useEmpiricalBroadMoney
-      ? (broadMoneySeries![Math.min(broadMoneySeries!.length - 1, m)]! / 100 +
-          empiricalVelocityDriftAnnual) /
-        12
+      ? (empiricalBroadMoneyAnnualPct / 100 + empiricalVelocityDriftAnnual) / 12
       : lotusMonthlySupplyGrowth +
         bankCreditCreationMonthly +
         deficitInflationMonthly +
