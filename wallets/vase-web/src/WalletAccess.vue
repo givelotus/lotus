@@ -10,6 +10,14 @@ import { useTestnetAppUpdate } from './testnet-app-update.js';
 import { extractPaymentRequestHash } from './pay-request.js';
 import { submittedReceipt } from './payment-intent.js';
 import { archiveVault, backup, openVault, vaultIdentifier, vaultStatus } from './vault.js';
+import {
+  clearLocalPasskeys,
+  enrollLocalPasskey,
+  listLocalPasskeys,
+  removeLocalPasskey,
+  supportsPasskey,
+  unlockWithLocalPasskey,
+} from './local-passkey.js';
 import lotusIconUrl from '../public/lotus-icon.png';
 
 const loadWallet = () => import('./LiveWallet.vue');
@@ -57,6 +65,12 @@ const accountRecord = shallowRef(null);
 const accountNotice = ref('');
 const accountPrevious = ref(false);
 const accountChain = shallowRef(null);
+const canLocalPasskey = supportsPasskey();
+const localPasskeys = ref([]);
+const localPasskeyLabel = ref('');
+const localPasskeyBusy = ref(false);
+const localPasskeyError = ref('');
+const localPasskeyStatus = ref('');
 let accountTask;
 const seed = shallowRef();
 let release;
@@ -65,6 +79,11 @@ let generation = 0;
 let deadline = 0;
 const timeout = 5 * 60 * 1000;
 
+function refreshLocalPasskeys() {
+  localPasskeys.value = checkpoint.value && !accountRecord.value
+    ? listLocalPasskeys(checkpoint.value)
+    : [];
+}
 function inspectMode() {
   accountPrevious.value=false;
   try {accountRecord.value=inspectAccountWallet(checkpoint.value);}
@@ -80,6 +99,7 @@ function inspectMode() {
     if(previous){accountRecord.value=previous;accountPrevious.value=true;}
   }
   mode.value=accountRecord.value?(accountPrevious.value?'account-recover-previous':'account-unlock'):vaultStatus(checkpoint.value);
+  refreshLocalPasskeys();
   if (sharedAccountWallet) {
     accountChain.value=qualifiedAccountWalletChain(checkpoint.value);
     if(accountRecord.value&&!matchWalletChain(accountRecord.value.scope,accountChain.value))throw new Error('Account wallet network binding differs from this release.');
@@ -121,8 +141,66 @@ function resetTimer() {
   clearTimeout(timer);
   if (seed.value) {
     deadline = Date.now() + timeout;
-    timer = setTimeout(() => (walletBusy.value || accountBusy.value || miningBusy.value) ? resetTimer() : lock(), timeout);
+    timer = setTimeout(() => (walletBusy.value || accountBusy.value || miningBusy.value || localPasskeyBusy.value) ? resetTimer() : lock(), timeout);
   }
+}
+async function unlockWithPasskey() {
+  if (busy.value || localPasskeyBusy.value || accountBusy.value || applying.value || accountRecord.value || mode.value !== 'unlock') return;
+  error.value = '';
+  const opening = generation;
+  busy.value = true;
+  localPasskeyBusy.value = true;
+  void loadWallet().catch(() => {});
+  try {
+    if (!navigator.locks) throw new Error('Open Vase in a browser that supports secure wallet locking.');
+    await navigator.locks.request('vase-live-wallet-session', { ifAvailable: true }, async lease => {
+      if (!lease) throw new Error('Lock the wallet in the other tab first.');
+      if (inspectAccountWallet(checkpoint.value)) throw new Error('An account wallet exists. Reload Vase before continuing.');
+      if (vaultStatus(checkpoint.value) !== 'unlock') throw new Error('Wallet storage changed. Reload before continuing.');
+      const opened = await unlockWithLocalPasskey(checkpoint.value);
+      if (opening !== generation) { opened.fill(0); return; }
+      password.value = confirmation.value = '';
+      file.value = undefined;
+      recoveryCode.value = '';
+      seed.value = opened;
+      resetTimer();
+      busy.value = false;
+      localPasskeyBusy.value = false;
+      await new Promise(resolve => { release = resolve; });
+    });
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : 'Could not unlock wallet with passkey.';
+  } finally {
+    busy.value = false;
+    localPasskeyBusy.value = false;
+  }
+}
+async function setupLocalPasskey() {
+  if (!seed.value || accountRecord.value || walletBusy.value || accountBusy.value || localPasskeyBusy.value) return;
+  localPasskeyError.value = '';
+  localPasskeyStatus.value = '';
+  localPasskeyBusy.value = true;
+  try {
+    const enrolled = await enrollLocalPasskey(checkpoint.value, seed.value, {
+      label: localPasskeyLabel.value,
+      walletName: walletIdentifier.value || 'Vase local wallet',
+    });
+    localPasskeyLabel.value = '';
+    refreshLocalPasskeys();
+    localPasskeyStatus.value = `Passkey “${enrolled.label}” is ready for one-tap unlock on this device.`;
+  } catch (failure) {
+    localPasskeyError.value = failure instanceof Error ? failure.message : 'Could not set up passkey unlock.';
+  } finally {
+    localPasskeyBusy.value = false;
+  }
+}
+function deleteLocalPasskey(credentialId) {
+  if (localPasskeyBusy.value || walletBusy.value || accountBusy.value) return;
+  localPasskeyError.value = '';
+  localPasskeyStatus.value = '';
+  removeLocalPasskey(checkpoint.value, credentialId);
+  refreshLocalPasskeys();
+  localPasskeyStatus.value = 'Local passkey removed. Your wallet password still unlocks this wallet.';
 }
 async function submit() {
   if (busy.value || accountBusy.value || applying.value || accountRecord.value) return;
@@ -226,6 +304,9 @@ function clearSettings() {
   recoveryShares.value=[];
   recoveryCode.value = '';
   backupError.value = '';
+  localPasskeyLabel.value = '';
+  localPasskeyError.value = '';
+  localPasskeyStatus.value = '';
 }
 function toggleRecoveryCode() {
   recoveryCode.value = recoveryCode.value ? '' : encodeRecoveryCode(seed.value, checkpoint.value);
@@ -256,6 +337,7 @@ async function resetActiveWallet() {
     await navigator.locks.request('vase-live-wallet-session',{ifAvailable:true},async lease=>{
       if(!lease||inspectAccountWallet(checkpoint.value))throw new Error('Wallet storage changed. Lock other devices and reload.');
       archiveVault(checkpoint.value);
+      clearLocalPasskeys(checkpoint.value);
     });
     inspectMode();
     password.value = confirmation.value = '';
@@ -267,7 +349,7 @@ async function resetActiveWallet() {
   }
 }
 function onVisible() {
-  if (!document.hidden && seed.value && Date.now() >= deadline && !walletBusy.value && !accountBusy.value && !miningBusy.value) lock();
+  if (!document.hidden && seed.value && Date.now() >= deadline && !walletBusy.value && !accountBusy.value && !miningBusy.value && !localPasskeyBusy.value) lock();
 }
 function onPageHide() {
   submittedId.value = submittedReceipt(location.hash);
@@ -313,6 +395,34 @@ onBeforeUnmount(() => {
       @mining-active="miningBusy = $event"
       @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null" @lock-wallet="lock">
       <template #settings-backup>
+        <section v-if="!accountRecord && canLocalPasskey" class="wallet-setting local-passkey-section" aria-labelledby="wallet-local-passkey">
+          <h2 id="wallet-local-passkey">Passkey unlock</h2>
+          <p>Unlock this wallet on this device with Touch ID, Face ID, or a security key. Your wallet password stays active as a fallback.</p>
+          <ul v-if="localPasskeys.length" class="local-passkey-list" data-testid="local-passkey-list">
+            <li v-for="item in localPasskeys" :key="item.credentialId" class="local-passkey-item">
+              <div class="local-passkey-meta">
+                <strong>{{ item.label }}</strong>
+                <span class="small muted">Added {{ new Date(item.createdAt).toLocaleDateString() }}</span>
+              </div>
+              <button type="button" class="secondary local-passkey-remove" data-testid="local-passkey-remove"
+                :disabled="walletBusy || accountBusy || localPasskeyBusy"
+                @click="deleteLocalPasskey(item.credentialId)">Remove</button>
+            </li>
+          </ul>
+          <div class="local-passkey-enroll">
+            <label for="vase-local-passkey-label">Passkey label (optional)</label>
+            <input id="vase-local-passkey-label" v-model="localPasskeyLabel" type="text" maxlength="60"
+              autocomplete="off" placeholder="e.g. MacBook Touch ID"
+              :disabled="walletBusy || accountBusy || localPasskeyBusy">
+            <button type="button" class="secondary" data-testid="local-passkey-enroll"
+              :disabled="walletBusy || accountBusy || localPasskeyBusy" @click="setupLocalPasskey">
+              {{ localPasskeyBusy ? 'Setting up passkey…' : 'Set up passkey unlock' }}
+            </button>
+          </div>
+          <p v-if="localPasskeyStatus" role="status" class="small muted" data-testid="local-passkey-status">{{ localPasskeyStatus }}</p>
+          <p v-if="localPasskeyError" role="alert" class="error" data-testid="local-passkey-error">{{ localPasskeyError }}</p>
+        </section>
+
         <section class="wallet-setting" aria-labelledby="wallet-backup">
           <h2 id="wallet-backup">Back up this wallet</h2>
           <template v-if="!accountRecord">
@@ -381,6 +491,13 @@ onBeforeUnmount(() => {
     </header>
     <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code', 'account-unlock': 'Unlock your account wallet', 'account-recover-previous': 'Recover your encrypted wallet' }[mode] || 'Opening wallet' }}</h1>
     <p v-if="pendingPaymentRequest?.source === 'intent'" class="muted">Open your wallet to review this payment.</p>
+    <div v-if="mode === 'unlock' && canLocalPasskey && localPasskeys.length" class="local-passkey-unlock">
+      <button type="button" class="passkey-unlock-btn" data-testid="local-passkey-unlock"
+        :disabled="busy || applying || accountBusy" @click="unlockWithPasskey">
+        {{ localPasskeyBusy ? 'Waiting for passkey…' : 'Unlock with passkey' }}
+      </button>
+      <p class="passkey-divider" aria-hidden="true"><span>or use your password</span></p>
+    </div>
     <form v-if="mode && !mode.startsWith('account-')" method="post" autocomplete="on" @submit.prevent="submit">
       <p v-if="mode === 'restore'" class="muted">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
       <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code or the required number of shares for this network, then choose a new password to protect the wallet on this device.</p>
@@ -461,6 +578,46 @@ onBeforeUnmount(() => {
 .wallet-setting { padding: 1rem 0; overflow-wrap: anywhere; }
 .wallet-setting + .wallet-setting { border-top: 1px solid var(--border-subtle); }
 .wallet-setting h2 { margin: 0 0 .55rem; font-size: 1.12rem; }
+.local-passkey-unlock { display: grid; gap: .75rem; margin-bottom: .75rem; }
+.passkey-unlock-btn { width: 100%; }
+.passkey-divider {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  margin: 0;
+  font-size: .82rem;
+  color: var(--text-secondary);
+}
+.passkey-divider::before,
+.passkey-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+.local-passkey-section { display: grid; gap: .65rem; }
+.local-passkey-section p { margin: 0; }
+.local-passkey-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: .5rem;
+}
+.local-passkey-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .65rem .75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: .65rem;
+  background: var(--bg-surface-elevated);
+}
+.local-passkey-meta { display: grid; gap: .15rem; min-width: 0; }
+.local-passkey-remove { flex: none; width: auto; }
+.local-passkey-enroll { display: grid; gap: .5rem; }
+.local-passkey-enroll label { margin: 0; }
 .recovery-options { margin-top: .75rem; }
 .recovery-code textarea { resize: none; }
 .unlock-help {
