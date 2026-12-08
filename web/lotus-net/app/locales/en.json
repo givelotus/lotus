@@ -2423,7 +2423,14 @@
       "ref4Citation": "Budish, E. (2018). \"The Economic Limits of Bitcoin and the Blockchain.\" NBER Working Paper 24717.",
       "ref4Note": "Analyzes the recurring flow-cost of Proof-of-Work security relative to the stock value protected under diminishing block rewards.",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
-      "ref5Note": "Measures extreme hub concentration in the Lightning Network (channel-capacity Gini ≈ 0.88), showing structural centralization pressures."
+      "ref5Note": "Measures extreme hub concentration in the Lightning Network (channel-capacity Gini ≈ 0.88), showing structural centralization pressures.",
+      "notInfiniteEyebrow": "Addressing the Hardest Counter-Argument",
+      "notInfiniteTitle": "Why Lotus isn’t “infinite inflation” — and how to verify live",
+      "notInfiniteBody1": "A sharp Bitcoiner asks: what stops the market from discounting an uncapped supply in a bear market? Lotus splits issuance into a finite 42T bootstrap reserve with an 11.1-year half-life plus a 2-year moving-reference PoW tail that contracts automatically when hashpower drops—and permanently burns 50% of all transaction fees.",
+      "notInfiniteBody2": "Simulations only earn permission to be taken seriously; real-world proof closes the case. Inspect live Lotus blocks, issuance, and fee burns on Explorer, or try Vase yourself.",
+      "ctaExplorer": "Inspect Live Chain on Explorer",
+      "ctaVase": "Try Vase Wallet",
+      "ctaCurrencyComp": "Test Currency Competition"
     },
     "dual": {
       "btcPanelTitle": "Bitcoin (21M Cap) · Shops",
@@ -2486,7 +2493,9 @@
       "agentCountLabel": "Households & Shops Simulated",
       "agentCountHint": "Scale the town from 50 to 1,000 citizens & merchants (90% households, 10% shops).",
       "legalTenderLabel": "Legal Tender & Tax Friction (Gresham’s Law)",
-      "legalTenderHint": "Fixed-rate legal-tender enforcement triggers Gresham’s Law (spend USD at par at checkout, hoard XPI/BTC in savings); low enforcement allows floating-rate Thiers’ Law (good money drives out bad)."
+      "legalTenderHint": "Fixed-rate legal-tender enforcement triggers Gresham’s Law (spend USD at par at checkout, hoard XPI/BTC in savings); low enforcement allows floating-rate Thiers’ Law (good money drives out bad).",
+      "minorityLabel": "Committed XPI Minority (Taleb Rule)",
+      "minorityHint": "Share of Lotusians who strictly prefer XPI and reject USD/BTC whenever possible, prompting flexible merchants to add XPI to capture their business."
     },
     "presets": {
       "emergingCrisis": "Emerging Market Crisis",
@@ -2652,6 +2661,7 @@
     "bitcoinTitle": "Bitcoin Standard",
     "bitcoinDesc": "No-USD 21M cap vs. Lotus",
     "competitionTitle": "Currency Competition",
-    "competitionDesc": "USD vs. BTC vs. XPI today"
+    "competitionDesc": "USD vs. BTC vs. XPI today",
+    "speedAriaLabel": "Playback speed"
   }
 }

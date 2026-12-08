@@ -2423,7 +2423,14 @@
       "ref4Citation": "Budish, E. (2018). \"The Economic Limits of Bitcoin and the Blockchain.\" NBER Working Paper 24717.",
       "ref4Note": "分析了在区块奖励递减的情况下，工作量证明安全性的持续流量成本与受保护存量价值之间的经济约束。",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
-      "ref5Note": "实测了 Lightning 网络中的极端枢纽中心化现象（通道容量基尼系数 ≈ 0.88），揭示出结构性的中心化压力。"
+      "ref5Note": "实测了 Lightning 网络中的极端枢纽中心化现象（通道容量基尼系数 ≈ 0.88），揭示出结构性的中心化压力。",
+      "notInfiniteEyebrow": "回应最有力的质疑",
+      "notInfiniteTitle": "为什么 Lotus 不是“无限通胀”——以及如何链上实时验证",
+      "notInfiniteBody1": "敏锐的比特币支持者会问：熊市里市场凭什么不把无上限供应当作无限通胀？Lotus 将发行拆分为半衰期 11.1 年的有限 42T 引导储备，加上随算力自动收敛的 2 年滑动参考 PoW 尾部发行，并永久销毁 50% 交易手续费。",
+      "notInfiniteBody2": "模拟只是让逻辑经得起推敲，真实数据才最具说服力。可在 Explorer 实时查看出块、发行与销毁，或亲自体验 Vase。",
+      "ctaExplorer": "在 Explorer 查看实时链上数据",
+      "ctaVase": "体验 Vase 钱包",
+      "ctaCurrencyComp": "测试货币竞争实验"
     },
     "dual": {
       "btcPanelTitle": "Bitcoin（2100 万上限）· 商户",
@@ -2486,7 +2493,9 @@
       "agentCountLabel": "模拟家庭与商户数量",
       "agentCountHint": "将城镇规模从 50 调整至 1,000（90% 家庭，10% 商户）。",
       "legalTenderLabel": "法币强制与税务摩擦（格雷欣法则）",
-      "legalTenderHint": "固定汇率法币强制会触发格雷欣法则（支付用 USD、储蓄囤 XPI/BTC）；低强制下的浮动汇率则触发蒂埃尔法则（良币驱逐劣币）。"
+      "legalTenderHint": "固定汇率法币强制会触发格雷欣法则（支付用 USD、储蓄囤 XPI/BTC）；低强制下的浮动汇率则触发蒂埃尔法则（良币驱逐劣币）。",
+      "minorityLabel": "坚定 XPI 少数派（塔勒布法则）",
+      "minorityHint": "尽可能坚持使用 XPI、拒绝 USD/BTC 的 Lotus 支持者比例，促使灵活商家接入 XPI 以留住这部分客户。"
     },
     "presets": {
       "emergingCrisis": "新兴市场危机",
@@ -2652,6 +2661,7 @@
     "bitcoinTitle": "比特币本位",
     "bitcoinDesc": "无美元 2100 万上限对比 Lotus",
     "competitionTitle": "货币竞争",
-    "competitionDesc": "当下 USD、BTC 与 XPI 竞争"
+    "competitionDesc": "当下 USD、BTC 与 XPI 竞争",
+    "speedAriaLabel": "播放速度"
   }
 }

@@ -2423,7 +2423,14 @@
       "ref4Citation": "Budish, E. (2018). \"The Economic Limits of Bitcoin and the Blockchain.\" NBER Working Paper 24717.",
       "ref4Note": "Analisa o custo recorrente de fluxo da segurança em Proof-of-Work em relação ao valor em estoque protegido sob recompensas de bloco decrescentes.",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
-      "ref5Note": "Mede a concentração extrema de hubs na Lightning Network (Gini de capacidade de canal ≈ 0,88), demonstrando pressões estruturais de centralização."
+      "ref5Note": "Mede a concentração extrema de hubs na Lightning Network (Gini de capacidade de canal ≈ 0,88), demonstrando pressões estruturais de centralização.",
+      "notInfiniteEyebrow": "Respondendo ao contra-argumento mais forte",
+      "notInfiniteTitle": "Por que Lotus não é “inflação infinita” — e como verificar ao vivo",
+      "notInfiniteBody1": "Um bitcoiner pergunta: o que impede o mercado de descontar uma oferta sem teto em baixa? Lotus divide a emissão em uma reserva finita de 42T com meia-vida de 11,1 anos mais uma cauda PoW de referência móvel de 2 anos que se contrai com o hashrate, queimando 50% das taxas.",
+      "notInfiniteBody2": "Simulações abrem o debate; provas reais convencem. Inspecione blocos, emissão e queima ao vivo no Explorer ou experimente a Vase.",
+      "ctaExplorer": "Ver rede ao vivo no Explorer",
+      "ctaVase": "Experimentar a Vase",
+      "ctaCurrencyComp": "Testar competição de moedas"
     },
     "dual": {
       "btcPanelTitle": "Bitcoin (Limite 21M) · Lojas",
@@ -2486,7 +2493,9 @@
       "agentCountLabel": "Famílias e lojas simuladas",
       "agentCountHint": "Escale a cidade de 50 a 1.000 cidadãos e comércios (90% famílias, 10% lojas).",
       "legalTenderLabel": "Curso legal e fricção fiscal (Lei de Gresham)",
-      "legalTenderHint": "Curso forçado com câmbio fixo ativa a Lei de Gresham (gastar USD ao par e poupar XPI/BTC); baixa imposição permite câmbio flutuante e a Lei de Thiers (dinheiro bom expulsa o ruim)."
+      "legalTenderHint": "Curso forçado com câmbio fixo ativa a Lei de Gresham (gastar USD ao par e poupar XPI/BTC); baixa imposição permite câmbio flutuante e a Lei de Thiers (dinheiro bom expulsa o ruim).",
+      "minorityLabel": "Minoria comprometida com XPI (Regra de Taleb)",
+      "minorityHint": "Parcela de usuários Lotus que preferem XPI e recusam USD/BTC sempre que possível, levando comerciantes flexíveis a aceitar XPI."
     },
     "presets": {
       "emergingCrisis": "Crise em mercado emergente",
@@ -2652,6 +2661,7 @@
     "bitcoinTitle": "Padrão Bitcoin",
     "bitcoinDesc": "Limite 21M sem USD vs. Lotus",
     "competitionTitle": "Competição Monetária",
-    "competitionDesc": "USD vs. BTC vs. XPI hoje"
+    "competitionDesc": "USD vs. BTC vs. XPI hoje",
+    "speedAriaLabel": "Velocidade de reprodução"
   }
 }

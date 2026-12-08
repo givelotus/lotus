@@ -79,6 +79,12 @@ export const CURRENCY_COMP_PRIORS: readonly PriorDoc[] = [
     source: 'judgement',
     note: 'Gradual monthly savings reallocation across USD, BTC, and XPI.',
   },
+  {
+    name: 'TALEB_INTRANSIGENT_MINORITY',
+    value: '0-25% committed XPI minority (default 5%)',
+    source: 'literature',
+    note: 'Taleb (2016) minority rule: a small committed minority preferring XPI and rejecting USD/BTC when possible induces flexible merchants and peers to add XPI acceptance.',
+  },
 ];
 
 export interface CurrencyCompParams {
@@ -102,6 +108,8 @@ export interface CurrencyCompParams {
   lotusEnabled?: boolean;
   /** Number of simulated citizens & merchants (50..1000, default 400). */
   agentCount?: number;
+  /** % of population acting as a committed Taleb (2016) intransigent XPI minority (0..25). */
+  intransigentMinorityPct?: number;
   /** Deterministic PRNG seed. */
   seed: number;
 }
@@ -224,6 +232,7 @@ export const DEFAULT_CURRENCY_COMP_PARAMS: CurrencyCompParams = {
   socialStubbornness: 48,
   externalOnboarding: 45,
   legalTenderEnforcement: 35,
+  intransigentMinorityPct: 2,
   lotusEnabled: true,
   agentCount: 400,
   seed: 2026,
@@ -251,6 +260,7 @@ export const CURRENCY_COMP_PRESETS: Record<CurrencyCompPresetId, CurrencyCompPre
       socialStubbornness: 78,
       externalOnboarding: 15,
       legalTenderEnforcement: 80,
+      intransigentMinorityPct: 5,
       lotusEnabled: true,
       seed: 2026,
     },
@@ -269,6 +279,7 @@ export const CURRENCY_COMP_PRESETS: Record<CurrencyCompPresetId, CurrencyCompPre
       socialStubbornness: 38,
       externalOnboarding: 68,
       legalTenderEnforcement: 20,
+      intransigentMinorityPct: 2,
       lotusEnabled: true,
       seed: 2026,
     },
@@ -287,6 +298,7 @@ export const CURRENCY_COMP_PRESETS: Record<CurrencyCompPresetId, CurrencyCompPre
       socialStubbornness: 42,
       externalOnboarding: 62,
       legalTenderEnforcement: 35,
+      intransigentMinorityPct: 4,
       lotusEnabled: true,
       seed: 2026,
     },
@@ -305,6 +317,7 @@ export const CURRENCY_COMP_PRESETS: Record<CurrencyCompPresetId, CurrencyCompPre
       socialStubbornness: 48,
       externalOnboarding: 0,
       legalTenderEnforcement: 35,
+      intransigentMinorityPct: 0,
       lotusEnabled: false,
       seed: 2026,
     },
@@ -335,6 +348,8 @@ interface InternalAgent {
   btcConviction: number;
   techOpenness: number;
   riskTolerance: number;
+  /** True if this agent is part of the committed Taleb intransigent XPI minority. */
+  intransigentXpi: boolean;
   xpiExposed: boolean;
   /** Accumulated bilateral XPI trade familiarity (0..1) from pairwise X -> Y encounters. */
   xpiFamiliarity: number;
@@ -442,6 +457,11 @@ function normalizeParams(input?: Partial<CurrencyCompParams>): CurrencyCompParam
       0,
       100,
     ),
+    intransigentMinorityPct: clamp(
+      input?.intransigentMinorityPct ?? DEFAULT_CURRENCY_COMP_PARAMS.intransigentMinorityPct ?? 5,
+      0,
+      25,
+    ),
     lotusEnabled: input?.lotusEnabled ?? DEFAULT_CURRENCY_COMP_PARAMS.lotusEnabled ?? true,
     agentCount: Math.round(clamp(input?.agentCount ?? DEFAULT_AGENT_COUNT, 50, 1000)),
     seed: Math.floor(input?.seed ?? DEFAULT_CURRENCY_COMP_PARAMS.seed),
@@ -520,6 +540,7 @@ function createInitialAgents(
       btcConviction,
       techOpenness,
       riskTolerance,
+      intransigentXpi: false,
       xpiExposed: false,
       xpiFamiliarity: 0,
       switchedMonth: null,
@@ -563,11 +584,29 @@ function createInitialAgents(
       btcConviction,
       techOpenness,
       riskTolerance,
+      intransigentXpi: false,
       xpiExposed: false,
       xpiFamiliarity: 0,
       switchedMonth: null,
       firstSwitchedMonth: null,
     });
+  }
+
+  // Assign committed Taleb (2016) intransigent XPI minority from lowest-threshold, highest-tech-openness
+  // non-BTC-maxi agents when Lotus is enabled (0% when lotusEnabled === false or slider === 0).
+  const minorityPct = params.lotusEnabled !== false ? (params.intransigentMinorityPct ?? 0) : 0;
+  const minorityTarget = Math.round((agents.length * minorityPct) / 100);
+  if (minorityTarget > 0) {
+    const candidates = agents
+      .filter((a) => a.primaryCurrency !== 'btc')
+      .sort((a, b) => {
+        const scoreA = (a.beliefType === 'fundamentalist' ? 1 : 0) + a.techOpenness - a.activationThreshold;
+        const scoreB = (b.beliefType === 'fundamentalist' ? 1 : 0) + b.techOpenness - b.activationThreshold;
+        return scoreB - scoreA;
+      });
+    for (let k = 0; k < Math.min(minorityTarget, candidates.length); k += 1) {
+      candidates[k]!.intransigentXpi = true;
+    }
   }
 
   // Wire Centola-style complex-contagion social & trade graph:
@@ -1125,12 +1164,19 @@ export function runCurrencyCompSim(
       const cXpi = clusterXpi[c]! / Math.max(1, clusterTotal[c]!);
       const cMerchXpi = clusterMerchXpi[c]! / Math.max(1, clusterMerchTotal[c]!);
 
-      // Direct social-graph peer share (Centola complex contagion)
+      // Direct social-graph peer share (Centola complex contagion + Taleb intransigent minority)
       let peerXpiCount = 0;
+      let peerIntransigentXpiCount = 0;
       for (let p = 0; p < a.peers.length; p += 1) {
-        if (agents[a.peers[p]!]!.acceptsXpi) peerXpiCount += 1;
+        const peer = agents[a.peers[p]!]!;
+        if (peer.acceptsXpi) {
+          peerXpiCount += 1;
+          if (peer.intransigentXpi) peerIntransigentXpiCount += 1;
+        }
       }
       const peerXpiFrac = a.peers.length > 0 ? peerXpiCount / a.peers.length : cXpi;
+      const peerIntransigentXpiFrac =
+        a.peers.length > 0 ? peerIntransigentXpiCount / a.peers.length : 0;
 
       const effUsd = 0.45 * gUsd + 0.55 * cUsd;
       const effBtc = 0.5 * gBtc + 0.5 * cBtc;
@@ -1152,13 +1198,17 @@ export function runCurrencyCompSim(
       // Fixed-rate legal-tender enforcement compels par USD acceptance at the register.
       const legalTenderCheckoutPull =
         0.32 * fixedRateEnforcement * (a.role === 'merchant' ? 1.35 : 0.85);
+      // Committed Taleb minority actively rejects USD/BTC whenever local XPI commerce exists.
+      const intransigentRejectPenalty =
+        lotusActive && a.intransigentXpi && a.xpiExposed && effXpi >= 0.04 ? 0.65 : 0;
       const uPayUsd =
         (0.42 + 0.72 * stick) * effUsd +
         institutionalBonus +
         legalTenderCheckoutPull -
         1.15 * inf -
         0.58 * ctrl -
-        merchantFeePain +
+        merchantFeePain -
+        intransigentRejectPenalty +
         (a.primaryCurrency === 'usd' || a.primaryCurrency === 'usd_debt' ? 0.12 * stick : 0);
 
       const btcMaxiStickiness =
@@ -1172,6 +1222,7 @@ export function runCurrencyCompSim(
         0.28 * inf +
         0.24 * ctrl +
         btcMaxiStickiness -
+        intransigentRejectPenalty -
         (0.55 + 0.85 * btcVol);
 
       let uPayXpi = -999;
@@ -1208,11 +1259,20 @@ export function runCurrencyCompSim(
             ? 0.36 * effMerchXpi + 0.28 * localPairSuccess
             : 0.44 * effXpi + 0.22 * ctrl + 0.24 * localPairSuccess;
 
+        // Taleb (2016) minority rule: committed Lotusians strongly prefer XPI, and flexible
+        // merchants/peers add XPI acceptance to capture trades from intransigent XPI peers.
+        const intransigentSelfBoost = a.intransigentXpi ? 0.85 : 0;
+        const talebMinorityPull = !a.intransigentXpi
+          ? (a.role === 'merchant' ? 1.35 : 0.65) * smoothstep(0.04, 0.2, peerIntransigentXpiFrac)
+          : 0;
+
         uPayXpi =
           (0.32 + 0.44 * stick) * effXpi +
           merchantSignal +
           thiersBoost +
           beliefBoost +
+          intransigentSelfBoost +
+          talebMinorityPull +
           0.26 * inf +
           0.26 * ctrl +
           grassrootsOnboarding +
@@ -1237,7 +1297,8 @@ export function runCurrencyCompSim(
             inf * 0.65 + ctrl * 0.35 - 0.4 * fixedRateEnforcement >= 0.4 && effXpi >= 0.45;
           const usdObsoleteLocally =
             effUsd < 0.18 && effXpi >= 0.72 && fixedRateEnforcement < 0.55;
-          chosenPay = fiatToxic || usdObsoleteLocally ? 'xpi' : 'dual_xpi_usd';
+          chosenPay =
+            fiatToxic || usdObsoleteLocally || a.intransigentXpi ? 'xpi' : 'dual_xpi_usd';
         } else if (scoreBtc > scoreUsd && scoreBtc > scoreXpi) {
           chosenPay = 'btc';
         } else {

@@ -2423,7 +2423,14 @@
       "ref4Citation": "Budish, E. (2018). \"The Economic Limits of Bitcoin and the Blockchain.\" NBER Working Paper 24717.",
       "ref4Note": "Menganalisis biaya aliran berulang keamanan Proof-of-Work relatif terhadap nilai stok yang dilindungi di bawah imbalan blok yang terus menyusut.",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
-      "ref5Note": "Mengukur konsentrasi hub yang ekstrem di Lightning Network (Gini kapasitas saluran ≈ 0.88), yang menunjukkan tekanan sentralisasi struktural."
+      "ref5Note": "Mengukur konsentrasi hub yang ekstrem di Lightning Network (Gini kapasitas saluran ≈ 0.88), yang menunjukkan tekanan sentralisasi struktural.",
+      "notInfiniteEyebrow": "Menjawab Argumen Terkuat",
+      "notInfiniteTitle": "Mengapa Lotus bukan “inflasi tak terbatas” — dan cara memverifikasi langsung",
+      "notInfiniteBody1": "Pendukung Bitcoin bertanya: apa yang mencegah pasar mendiskon pasokan tanpa batas saat pasar turun? Lotus membagi penerbitan menjadi cadangan bootstrap terbatas 42T berparuh-waktu 11,1 tahun ditambah ekor PoW referensi-bergerak 2 tahun yang menyusut otomatis, serta membakar 50% biaya transaksi secara permanen.",
+      "notInfiniteBody2": "Simulasi hanya membuka ruang diskusi; bukti nyata menutup argumen. Periksa blok, penerbitan, dan pembakaran biaya langsung di Explorer atau coba Vase.",
+      "ctaExplorer": "Periksa Rantai Langsung di Explorer",
+      "ctaVase": "Coba Dompet Vase",
+      "ctaCurrencyComp": "Uji Kompetisi Mata Uang"
     },
     "dual": {
       "btcPanelTitle": "Bitcoin (Batas 21M) · Toko",
@@ -2486,7 +2493,9 @@
       "agentCountLabel": "Jumlah rumah tangga & toko",
       "agentCountHint": "Skalakan kota dari 50 hingga 1.000 peserta (90% rumah tangga, 10% toko).",
       "legalTenderLabel": "Alat pembayaran sah & pajak (Hukum Gresham)",
-      "legalTenderHint": "Pemaksaan alat pembayaran sah ber-kurs tetap memicu Hukum Gresham (belanjakan USD, simpan XPI/BTC); kurs mengambang memungkinkan Hukum Thiers (uang baik menggusur uang buruk)."
+      "legalTenderHint": "Pemaksaan alat pembayaran sah ber-kurs tetap memicu Hukum Gresham (belanjakan USD, simpan XPI/BTC); kurs mengambang memungkinkan Hukum Thiers (uang baik menggusur uang buruk).",
+      "minorityLabel": "Minoritas Komitmen XPI (Aturan Taleb)",
+      "minorityHint": "Persentase pendukung Lotus yang memilih XPI dan menolak USD/BTC bila memungkinkan, mendorong toko fleksibel menambahkan XPI."
     },
     "presets": {
       "emergingCrisis": "Krisis Pasar Berkembang",
@@ -2652,6 +2661,7 @@
     "bitcoinTitle": "Standar Bitcoin",
     "bitcoinDesc": "Batas 21M tanpa USD vs. Lotus",
     "competitionTitle": "Kompetisi Mata Uang",
-    "competitionDesc": "USD vs. BTC vs. XPI hari ini"
+    "competitionDesc": "USD vs. BTC vs. XPI hari ini",
+    "speedAriaLabel": "Kecepatan putar"
   }
 }

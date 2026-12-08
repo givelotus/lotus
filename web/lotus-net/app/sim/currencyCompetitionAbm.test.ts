@@ -120,7 +120,7 @@ describe('currencyCompetitionAbm', () => {
 
   it('uses accepted Lotus consensus schedule (lotusMonetary.ts) without artificial 650 price cap, and models BTC halvings', () => {
     const emerging = runCurrencyCompSim(CURRENCY_COMP_PRESETS.emerging_crisis.params, 120);
-    const collapse = runCurrencyCompSim(CURRENCY_COMP_PRESETS.usd_collapse.params, 120);
+    const collapse = runCurrencyCompSim(CURRENCY_COMP_PRESETS.usd_collapse.params, 180);
 
     // Supply index grows monotonically from 1.0 under R_0=42T, k_boot=22 + moving-reference tail
     assert.equal(emerging.history[0]!.xpiSupplyIndex, 1);
@@ -418,6 +418,24 @@ describe('currencyCompetitionAbm', () => {
     assert.ok(
       calm120.latest.xpiAcceptancePct > calm120.latest.xpiPaymentSharePct,
       `expected xpiAcceptancePct (${calm120.latest.xpiAcceptancePct}) > xpiPaymentSharePct (${calm120.latest.xpiPaymentSharePct}) with dual-currency users`,
+    );
+
+    // Taleb (2016) minority rule: raising committed XPI minority in Calm USD increases merchant & peer XPI adoption
+    const calm0 = runCurrencyCompSim(
+      { ...CURRENCY_COMP_PRESETS.status_quo_fail.params, intransigentMinorityPct: 0 },
+      240,
+    );
+    const calm12 = runCurrencyCompSim(
+      { ...CURRENCY_COMP_PRESETS.status_quo_fail.params, intransigentMinorityPct: 12 },
+      240,
+    );
+    assert.ok(
+      calm12.latest.xpiAcceptancePct > calm0.latest.xpiAcceptancePct + 20,
+      `expected Taleb 12% intransigent minority to lift Calm USD XPI adoption (${calm12.latest.xpiAcceptancePct}% vs ${calm0.latest.xpiAcceptancePct}%)`,
+    );
+    assert.ok(
+      calm12.latest.merchantXpiPct > calm0.latest.merchantXpiPct + 20,
+      `expected Taleb 12% intransigent minority to lift Calm USD merchant XPI adoption (${calm12.latest.merchantXpiPct}% vs ${calm0.latest.merchantXpiPct}%)`,
     );
   });
 });

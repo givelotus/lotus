@@ -2423,7 +2423,14 @@
       "ref4Citation": "Budish, E. (2018). \"The Economic Limits of Bitcoin and the Blockchain.\" NBER Working Paper 24717.",
       "ref4Note": "블록 보상이 줄어드는 상황에서 보호 대상 자산 가치 대비 작업증명 보안에 필요한 지속적 유량 비용(flow-cost)의 한계를 분석했습니다.",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
-      "ref5Note": "Lightning 네트워크의 극단적인 허브 집중도(채널 용량 지니 계수 ≈ 0.88)를 측정해 구조적인 중앙화 압력을 입증했습니다."
+      "ref5Note": "Lightning 네트워크의 극단적인 허브 집중도(채널 용량 지니 계수 ≈ 0.88)를 측정해 구조적인 중앙화 압력을 입증했습니다.",
+      "notInfiniteEyebrow": "가장 날카로운 반론에 대한 답",
+      "notInfiniteTitle": "Lotus가 ‘무한 인플레이션’이 아닌 이유 — 그리고 실시간 검증 방법",
+      "notInfiniteBody1": "비트코이너는 약세장에서 상한 없는 공급이 무한 인플레이션으로 할인되지 않겠냐고 묻습니다. Lotus는 11.1년 반감기의 유한 42T 부트스트랩 준비금과 해시파워 감소 시 자동 축소되는 2년 이동참조 PoW 테일을 결합하고 모든 수수료의 50%를 영구 소각합니다.",
+      "notInfiniteBody2": "시뮬레이션은 검토할 자격을 줄 뿐, 실제 증거가 설득을 완성합니다. Explorer에서 실시간 블록·발행·소각을 확인하거나 Vase를 직접 사용해 보세요.",
+      "ctaExplorer": "Explorer에서 실시간 체인 확인",
+      "ctaVase": "Vase 지갑 체험",
+      "ctaCurrencyComp": "통화 경쟁 실험 보기"
     },
     "dual": {
       "btcPanelTitle": "Bitcoin (2100만 상한) · 상점",
@@ -2486,7 +2493,9 @@
       "agentCountLabel": "시뮬레이션 가구 및 상점 수",
       "agentCountHint": "마을 규모를 50~1,000으로 조절합니다(90% 가구, 10% 상점).",
       "legalTenderLabel": "법정화폐 강제 및 세금 마찰 (그레셤의 법칙)",
-      "legalTenderHint": "고정 환율 법정화폐 강제는 그레션의 법칙(USD 결제, XPI/BTC 저축)을 유발하고, 변동 환율에서는 티에르의 법칙(양화가 악화를 구축)이 작동합니다."
+      "legalTenderHint": "고정 환율 법정화폐 강제는 그레션의 법칙(USD 결제, XPI/BTC 저축)을 유발하고, 변동 환율에서는 티에르의 법칙(양화가 악화를 구축)이 작동합니다.",
+      "minorityLabel": "확고한 XPI 소수파 (탈레브 법칙)",
+      "minorityHint": "가능하면 XPI를 선호하고 USD/BTC를 거부하는 Lotus 지지자 비율로, 유연한 상점이 고객 유치를 위해 XPI를 도입하게 만듭니다."
     },
     "presets": {
       "emergingCrisis": "신흥국 통화 위기",
@@ -2652,6 +2661,7 @@
     "bitcoinTitle": "비트코인 표준",
     "bitcoinDesc": "비USD 2100만 상한 대 Lotus",
     "competitionTitle": "통화 경쟁",
-    "competitionDesc": "오늘의 USD·BTC·XPI"
+    "competitionDesc": "오늘의 USD·BTC·XPI",
+    "speedAriaLabel": "재생 속도"
   }
 }

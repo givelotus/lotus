@@ -2423,7 +2423,14 @@
       "ref4Citation": "Budish, E. (2018). \"The Economic Limits of Bitcoin and the Blockchain.\" NBER Working Paper 24717.",
       "ref4Note": "วิเคราะห์ต้นทุนกระแสต่อเนื่องของความปลอดภัยแบบ Proof-of-Work เทียบกับมูลค่าสะสมที่ได้รับความคุ้มครองภายใต้รางวัลบล็อกที่ลดน้อยลง",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
-      "ref5Note": "วัดระดับการกระจุกตัวของฮับอย่างรุนแรงใน Lightning Network (ค่า Gini ของความจุช่องทาง ≈ 0.88) ซึ่งชี้ให้เห็นแรงกดดันเชิงโครงสร้างที่นำไปสู่การรวมศูนย์"
+      "ref5Note": "วัดระดับการกระจุกตัวของฮับอย่างรุนแรงใน Lightning Network (ค่า Gini ของความจุช่องทาง ≈ 0.88) ซึ่งชี้ให้เห็นแรงกดดันเชิงโครงสร้างที่นำไปสู่การรวมศูนย์",
+      "notInfiniteEyebrow": "ตอบข้อโต้แย้งที่หนักแน่นที่สุด",
+      "notInfiniteTitle": "ทำไม Lotus จึงไม่ใช่ “เงินเฟ้อไม่สิ้นสุด” — และวิธีตรวจสอบแบบสด",
+      "notInfiniteBody1": "ผู้สนับสนุน Bitcoin มักถามว่าอะไรจะป้องกันตลาดจากการกดราคาหากไม่มีเพดานอุปทาน Lotus แยกการออกเหรียญเป็นทุนสำรองเริ่มต้นจำกัด 42T ที่มีครึ่งชีวิต 11.1 ปี บวกหาง PoW อ้างอิงเคลื่อนที่ 2 ปีที่หดตัวอัตโนมัติเมื่อแรงขุดลดลง และเผาค่าธรรมเนียม 50% ถาวร",
+      "notInfiniteBody2": "แบบจำลองช่วยให้ทฤษฎีน่าเชื่อถือ แต่หลักฐานจริงคือคำตอบ ตรวจสอบบล็อก การออกเหรียญ และการเผาค่าธรรมเนียมสดบน Explorer หรือทดลองใช้ Vase",
+      "ctaExplorer": "ดูเชนสดบน Explorer",
+      "ctaVase": "ลองใช้ Vase",
+      "ctaCurrencyComp": "ทดสอบการแข่งขันสกุลเงิน"
     },
     "dual": {
       "btcPanelTitle": "Bitcoin (เพดาน 21M) · ร้านค้า",
@@ -2486,7 +2493,9 @@
       "agentCountLabel": "จำนวนครัวเรือนและร้านค้า",
       "agentCountHint": "ปรับขนาดเมืองจำลองตั้งแต่ 50 ถึง 1,000 ราย (90% ครัวเรือน, 10% ร้านค้า)",
       "legalTenderLabel": "กฎหมายเงินตราและภาษี (กฎของเกรแชม)",
-      "legalTenderHint": "การบังคับใช้เงินตามกฎหมายในอัตราคงที่ทำให้เกิดกฎของ Gresham (จ่าย USD เก็บ XPI/BTC) ส่วนอัตราลอยตัวทำให้เกิดกฎของ Thiers (เงินดีไล่เงินเลว)"
+      "legalTenderHint": "การบังคับใช้เงินตามกฎหมายในอัตราคงที่ทำให้เกิดกฎของ Gresham (จ่าย USD เก็บ XPI/BTC) ส่วนอัตราลอยตัวทำให้เกิดกฎของ Thiers (เงินดีไล่เงินเลว)",
+      "minorityLabel": "ชนกลุ่มน้อยที่ยึดมั่น XPI (กฎของ Taleb)",
+      "minorityHint": "สัดส่วนผู้ใช้ Lotus ที่เลือก XPI และปฏิเสธ USD/BTC เมื่อเป็นไปได้ ทำให้ร้านค้าที่ยืดหยุ่นเพิ่มการรับ XPI เพื่อไม่เสียลูกค้า"
     },
     "presets": {
       "emergingCrisis": "วิกฤตตลาดเกิดใหม่",
@@ -2652,6 +2661,7 @@
     "bitcoinTitle": "มาตรฐาน Bitcoin",
     "bitcoinDesc": "เพดาน 21M ไร้ USD เทียบ Lotus",
     "competitionTitle": "การแข่งขันสกุลเงิน",
-    "competitionDesc": "USD vs. BTC vs. XPI วันนี้"
+    "competitionDesc": "USD vs. BTC vs. XPI วันนี้",
+    "speedAriaLabel": "ความเร็วในการเล่น"
   }
 }

@@ -2423,7 +2423,14 @@
       "ref4Citation": "Budish, E. (2018). \"The Economic Limits of Bitcoin and the Blockchain.\" NBER Working Paper 24717.",
       "ref4Note": "Phân tích chi phí dòng chảy định kỳ của bảo mật Proof-of-Work tương quan với giá trị khối tài sản được bảo vệ khi phần thưởng khối suy giảm.",
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
-      "ref5Note": "Đo lường mức độ tập trung cực đoan vào các hub trong mạng Lightning (hệ số Gini của công suất kênh ≈ 0.88), cho thấy các áp lực tập trung hóa mang tính cấu trúc."
+      "ref5Note": "Đo lường mức độ tập trung cực đoan vào các hub trong mạng Lightning (hệ số Gini của công suất kênh ≈ 0.88), cho thấy các áp lực tập trung hóa mang tính cấu trúc.",
+      "notInfiniteEyebrow": "Giải đáp phản biện mạnh nhất",
+      "notInfiniteTitle": "Vì sao Lotus không phải “lạm phát vô hạn” — và cách kiểm chứng trực tiếp",
+      "notInfiniteBody1": "Người ủng hộ Bitcoin sẽ hỏi: điều gì ngăn thị trường định giá thấp nguồn cung không giới hạn khi thị trường giảm? Lotus tách phát hành thành quỹ khởi động hữu hạn 42T có chu kỳ bán rã 11,1 năm cộng đuôi PoW tham chiếu trượt 2 năm tự co lại khi hashrate giảm, đồng thời đốt vĩnh viễn 50% phí giao dịch.",
+      "notInfiniteBody2": "Mô phỏng chỉ giúp lý thuyết đáng xem xét; bằng chứng thực tế mới thuyết phục. Xem khối, phát hành và đốt phí trực tiếp trên Explorer hoặc thử Vase.",
+      "ctaExplorer": "Xem chuỗi trực tiếp trên Explorer",
+      "ctaVase": "Dùng thử Vase",
+      "ctaCurrencyComp": "Thử cạnh tranh tiền tệ"
     },
     "dual": {
       "btcPanelTitle": "Bitcoin (Trần 21M) · Cửa Hàng",
@@ -2486,7 +2493,9 @@
       "agentCountLabel": "Số hộ gia đình & cửa hàng",
       "agentCountHint": "Điều chỉnh quy mô thị trấn từ 50 đến 1.000 người (90% hộ gia đình, 10% cửa hàng).",
       "legalTenderLabel": "Tiền pháp định & ma sát thuế (Định luật Gresham)",
-      "legalTenderHint": "Ép tỷ giá cố định theo luật đồng tiền pháp định kích hoạt Quy luật Gresham (tiêu USD, tích trữ XPI/BTC); thả nổi tỷ giá cho phép Quy luật Thiers (tiền tốt thay tiền xấu)."
+      "legalTenderHint": "Ép tỷ giá cố định theo luật đồng tiền pháp định kích hoạt Quy luật Gresham (tiêu USD, tích trữ XPI/BTC); thả nổi tỷ giá cho phép Quy luật Thiers (tiền tốt thay tiền xấu).",
+      "minorityLabel": "Thiểu số kiên định XPI (Quy tắc Taleb)",
+      "minorityHint": "Tỷ lệ người dùng Lotus kiên quyết ưu tiên XPI và từ chối USD/BTC khi có thể, khiến cửa hàng linh hoạt chấp nhận XPI để giữ khách."
     },
     "presets": {
       "emergingCrisis": "Khủng hoảng thị trường mới nổi",
@@ -2652,6 +2661,7 @@
     "bitcoinTitle": "Chuẩn Bitcoin",
     "bitcoinDesc": "Trần 21M không USD vs. Lotus",
     "competitionTitle": "Cạnh Tranh Tiền Tệ",
-    "competitionDesc": "USD vs. BTC vs. XPI hôm nay"
+    "competitionDesc": "USD vs. BTC vs. XPI hôm nay",
+    "speedAriaLabel": "Tốc độ phát"
   }
 }
