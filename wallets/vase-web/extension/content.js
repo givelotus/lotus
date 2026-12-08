@@ -1,50 +1,78 @@
-import { merchantUrl, origin, protocol, supportedHandshake } from '../src/protocol.js';
-import { liveConnectOrigin, liveConnectUrl } from '../src/connect-check.js';
+(() => {
+  const PROTOCOL = 'browser-connect/1';
+  const PORT_NAME = 'vase-browser-connect';
 
-const liveCheck = location.href === liveConnectUrl;
-const expectedOrigin = liveCheck ? liveConnectOrigin : origin;
+  if (typeof window === 'undefined' || window.top !== window) return;
 
-async function readIdentity() {
-  try {
-    const options = { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5_000) };
-    const response = await fetch(`${liveConnectOrigin}/node-profile`, options);
-    return response.ok ? await response.json() : undefined;
-  } catch {
-    return undefined;
-  }
-}
+  const api =
+    typeof globalThis.browser !== 'undefined' && globalThis.browser?.runtime?.connect
+      ? globalThis.browser
+      : typeof globalThis.chrome !== 'undefined' && globalThis.chrome?.runtime?.connect
+        ? globalThis.chrome
+        : null;
 
-if ((liveCheck || location.href === merchantUrl) && window.top === window) {
-  window.addEventListener('message', async (event) => {
-    const message = event.data;
-    if (event.source !== window || event.origin !== expectedOrigin || event.ports.length !== 1
-        || message?.protocol !== protocol || message.type !== 'handshake-init'
-        || !navigator.userActivation.isActive) return;
+  if (!api) return;
+
+  window.addEventListener('message', (event) => {
+    const message = event?.data;
+    if (
+      event.source !== window ||
+      event.origin !== window.location.origin ||
+      !Array.isArray(event.ports) ||
+      event.ports.length !== 1 ||
+      message?.protocol !== PROTOCOL ||
+      message.type !== 'handshake-init' ||
+      !navigator.userActivation?.isActive
+    ) {
+      return;
+    }
 
     const pagePort = event.ports[0];
-    if (!supportedHandshake(message)) {
-      pagePort.postMessage({ protocol, type: 'handshake-error', error: 'Unsupported network.' });
+    let background;
+    try {
+      background = api.runtime.connect({ name: PORT_NAME });
+    } catch {
+      pagePort.postMessage({
+        protocol: PROTOCOL,
+        type: 'handshake-error',
+        error: 'Vase extension background is unavailable.',
+      });
       pagePort.close();
       return;
     }
 
-    // The background also verifies the independent Chrome-supplied connection sender.
-    const background = chrome.runtime.connect({ name: liveCheck ? 'vase-identity-check' : 'vase-merchant' });
     let disconnected = false;
-    background.onMessage.addListener((response) => pagePort.postMessage(response));
+    background.onMessage.addListener((response) => {
+      if (!disconnected) {
+        pagePort.postMessage(response);
+      }
+    });
     background.onDisconnect.addListener(() => {
+      if (disconnected) return;
       disconnected = true;
-      pagePort.postMessage({ protocol, type: 'connection-closed' });
+      try {
+        pagePort.postMessage({ protocol: PROTOCOL, type: 'connection-closed' });
+      } catch {
+        // Port already closed by page.
+      }
       pagePort.close();
     });
 
-    if (!liveCheck) {
-      pagePort.onmessage = ({ data }) => background.postMessage({ type: 'request', request: data });
-      pagePort.onmessageerror = () => background.disconnect();
-    }
-    const identity = liveCheck ? await readIdentity() : undefined;
-    if (!disconnected) {
-      background.postMessage({ type: 'handshake', origin: location.origin, href: location.href, isTopFrame: true, requestedChains: message.requestedChains, identity });
-    }
+    pagePort.onmessage = ({ data }) => {
+      if (disconnected) return;
+      background.postMessage({ type: 'request', request: data });
+    };
+    pagePort.onmessageerror = () => {
+      if (!disconnected) background.disconnect();
+    };
+
+    background.postMessage({
+      type: 'handshake-init',
+      protocol: PROTOCOL,
+      origin: window.location.origin,
+      href: window.location.href,
+      isTopFrame: window.top === window,
+      requestedChains: Array.isArray(message.requestedChains) ? message.requestedChains : [],
+    });
   });
-}
+})();

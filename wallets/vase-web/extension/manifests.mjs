@@ -1,0 +1,135 @@
+export const EXTENSION_TARGETS = ['chrome', 'firefox', 'safari'];
+
+export const EXTENSION_CONTENT_MATCHES = [
+  'https://*/*',
+  'http://localhost/*',
+  'http://127.0.0.1/*',
+];
+
+export const EXTENSION_ICONS = {
+  16: 'icons/extension-16x16.png',
+  32: 'icons/extension-32x32.png',
+  48: 'icons/extension-48x48.png',
+  64: 'icons/extension-64x64.png',
+  128: 'icons/extension-128x128.png',
+};
+
+export const SAFARI_EXTENSION_ICONS = {
+  16: 'icons/extension-safari-16x16.png',
+  32: 'icons/extension-safari-32x32.png',
+  64: 'icons/extension-safari-64x64.png',
+  128: 'icons/extension-safari-128x128.png',
+};
+
+export const EXTENSION_POPUP_PATH = 'index.html';
+export const SAFARI_POPUP_PATH = 'popup.html';
+
+export const EXTENSION_CSP =
+  "script-src 'self'; style-src 'self'; object-src 'none'; connect-src 'self'; img-src 'self' data:";
+
+export function normalizeExtensionTarget(target) {
+  if (target === 'chromium') return 'chrome';
+  if (EXTENSION_TARGETS.includes(target)) return target;
+  throw new Error(`Unsupported extension target: ${String(target)}`);
+}
+
+/**
+ * Stealth browser-connect/1 content scripts:
+ * Only injects an ISOLATED-world MessageChannel bridge (`content.js`).
+ * Never injects a MAIN-world script or ambient `window.lotus` globals.
+ */
+export function buildContentScripts(target = 'chrome') {
+  const normalized = normalizeExtensionTarget(target);
+  const entry = {
+    matches: [...EXTENSION_CONTENT_MATCHES],
+    js: ['content.js'],
+    run_at: 'document_start',
+    all_frames: false,
+  };
+  if (normalized !== 'safari') {
+    entry.world = 'ISOLATED';
+  }
+  return [entry];
+}
+
+export function buildExtensionManifest(target, options = {}) {
+  const normalized = normalizeExtensionTarget(target);
+  const version = options.version ?? '0.1.0';
+  const name = options.name ?? 'Vase';
+  const description =
+    options.description ?? 'Vase Lotus (XPI) wallet and browser-connect/1 companion.';
+  const geckoId = options.geckoId ?? 'vase-web@lotus.net';
+
+  const baseManifest = {
+    manifest_version: 3,
+    name,
+    version,
+    description,
+    icons: { ...EXTENSION_ICONS },
+    action: {
+      default_popup: EXTENSION_POPUP_PATH,
+      default_title: name,
+      default_icon: { ...EXTENSION_ICONS },
+    },
+    content_security_policy: {
+      extension_pages: EXTENSION_CSP,
+    },
+    host_permissions: [...EXTENSION_CONTENT_MATCHES],
+    content_scripts: buildContentScripts(normalized),
+  };
+
+  if (normalized === 'chrome') {
+    return {
+      ...baseManifest,
+      permissions: ['storage', 'sidePanel', 'activeTab', 'scripting', 'offscreen', 'alarms'],
+      background: {
+        service_worker: 'background.js',
+        type: 'module',
+      },
+      side_panel: {
+        default_path: 'index.html?extMode=sidepanel',
+      },
+    };
+  }
+
+  if (normalized === 'firefox') {
+    return {
+      ...baseManifest,
+      browser_specific_settings: {
+        gecko: {
+          id: geckoId,
+          strict_min_version: '140.0',
+          data_collection_permissions: {
+            required: ['none'],
+          },
+        },
+      },
+      permissions: ['storage', 'activeTab', 'scripting', 'alarms'],
+      background: {
+        scripts: ['background.js'],
+        type: 'module',
+      },
+      sidebar_action: {
+        default_panel: 'index.html?extMode=sidebar',
+        default_title: name,
+        default_icon: { ...EXTENSION_ICONS },
+      },
+    };
+  }
+
+  // safari
+  return {
+    ...baseManifest,
+    icons: { ...SAFARI_EXTENSION_ICONS },
+    action: {
+      ...baseManifest.action,
+      default_popup: SAFARI_POPUP_PATH,
+      default_icon: { ...SAFARI_EXTENSION_ICONS },
+    },
+    permissions: ['storage', 'activeTab', 'scripting', 'alarms'],
+    background: {
+      service_worker: 'background.js',
+      type: 'module',
+    },
+  };
+}

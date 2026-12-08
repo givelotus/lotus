@@ -1,137 +1,436 @@
-import { caip2, chainId, lifetimeMs, merchantUrl, method, origin, protocol, supportedHandshake, validateRequest } from '../src/protocol.js';
-import { makeReceipt, profile } from '../src/profile.js';
-import { checkConnectIdentity, liveConnectOrigin, liveConnectUrl } from '../src/connect-check.js';
+import { createApprovalWindow } from './approval-window.js';
+import { getRawExtensionApi } from './runtime-adapter.js';
 
-const approvalUrl = chrome.runtime.getURL('index.html#approval');
-const active = new Map();
-const approvals = new Map();
+export const PROTOCOL = 'browser-connect/1';
+export const AUTH_TAG = 'browser-connect-auth/1';
+export const SUPPORTED_METHODS = Object.freeze([
+  'wallet_fulfillIntent',
+  'wallet_authenticate',
+]);
+export const CUSTOMER_INFO_FIELDS = Object.freeze([
+  'name',
+  'email',
+  'phone',
+  'shippingAddress',
+]);
+export const SESSION_STORAGE_KEY = 'vase.browserConnect.pendingSessions.v1';
+export const SWEEP_ALARM_NAME = 'vase-session-sweep';
+export const OFFSCREEN_DOCUMENT_PATH = 'offscreen.html';
+export const DEFAULT_LIFETIME_MS = 90_000;
 
-function finish(session, error, result) {
-  if (session.finished) return;
-  session.finished = true;
-  active.delete(session.tabId);
-  clearTimeout(session.timer);
-
-  if (session.popup) {
-    approvals.delete(session.popup.tabId);
-    chrome.windows.remove(session.popup.windowId).catch(() => {});
+export function isAllowedOrigin(origin) {
+  if (typeof origin !== 'string' || !origin) return false;
+  try {
+    const parsed = new URL(origin);
+    if (parsed.origin !== origin) return false;
+    if (parsed.protocol === 'https:') return true;
+    if (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
   }
-  if (!session.disconnected && session.id) {
-    session.port.postMessage({ protocol, id: session.id, error, result });
-  }
-  if (!session.disconnected) session.port.disconnect();
 }
 
-async function openApproval(session) {
-  const popup = await chrome.windows.create({ url: 'about:blank', type: 'popup', width: 435, height: 730 });
-  if (session.finished) {
-    await chrome.windows.remove(popup.id);
-    return;
+function validateRequestedCustomerInfo(requested) {
+  if (requested === undefined) return undefined;
+  if (!requested || typeof requested !== 'object' || !Array.isArray(requested.fields)) {
+    throw new Error('Invalid requestedCustomerInfo.');
   }
-  const [tab] = popup.tabs;
-  session.popup = { windowId: popup.id, tabId: tab.id };
-  approvals.set(tab.id, session);
-  await chrome.tabs.update(tab.id, { url: approvalUrl });
+  for (const field of requested.fields) {
+    if (!CUSTOMER_INFO_FIELDS.includes(field)) {
+      throw new Error(`Unsupported customer info field: ${String(field)}`);
+    }
+  }
+  if (requested.required !== undefined) {
+    if (!Array.isArray(requested.required)) {
+      throw new Error('Invalid requestedCustomerInfo.required.');
+    }
+    for (const field of requested.required) {
+      if (!requested.fields.includes(field)) {
+        throw new Error(`Required field not in requested fields: ${String(field)}`);
+      }
+    }
+  }
+  return {
+    fields: [...requested.fields],
+    ...(requested.required ? { required: [...requested.required] } : {}),
+  };
 }
 
-function bindMerchant(port) {
-  const { sender } = port;
-  if (sender.origin !== origin || sender.url !== merchantUrl || sender.frameId !== 0
-      || !sender.tab || active.has(sender.tab.id)) {
-    port.disconnect();
-    return;
+export function validateBrowserConnectRequest(request, now = Date.now()) {
+  if (
+    !request ||
+    request.protocol !== PROTOCOL ||
+    typeof request.id !== 'string' ||
+    !/^[A-Za-z0-9_-]{1,80}$/.test(request.id)
+  ) {
+    throw new Error('Invalid request envelope.');
   }
-  const session = { port, tabId: sender.tab.id, created: Date.now() };
-  session.timer = setTimeout(() => finish(session, 'Request expired.'), lifetimeMs);
-  active.set(session.tabId, session);
 
-  port.onDisconnect.addListener(() => {
-    session.disconnected = true;
-    finish(session);
+  if (request.method === 'wallet_fulfillIntent') {
+    if (typeof request.caip2 !== 'string' || !request.caip2.trim()) {
+      throw new Error('Missing caip2 chain identifier.');
+    }
+    const intent = request.intent;
+    if (!intent || typeof intent !== 'object') {
+      throw new Error('Missing intent payload.');
+    }
+    if (intent.kind === 'payment') {
+      if (typeof intent.recipient !== 'string' || !intent.recipient.trim()) {
+        throw new Error('Missing payment recipient.');
+      }
+      const atoms =
+        typeof intent.amountAtoms === 'bigint'
+          ? intent.amountAtoms
+          : typeof intent.amountAtoms === 'number' && Number.isSafeInteger(intent.amountAtoms)
+            ? BigInt(intent.amountAtoms)
+            : typeof intent.amountAtoms === 'string' && /^\d+$/.test(intent.amountAtoms)
+              ? BigInt(intent.amountAtoms)
+              : null;
+      if (atoms === null || atoms <= 0n) {
+        throw new Error('Invalid payment amountAtoms.');
+      }
+      if (intent.memo !== undefined && (typeof intent.memo !== 'string' || intent.memo.length > 140)) {
+        throw new Error('Payment memo must be a string of at most 140 characters.');
+      }
+      if (intent.expiresAt !== undefined) {
+        if (typeof intent.expiresAt !== 'number' || !Number.isFinite(intent.expiresAt)) {
+          throw new Error('Invalid payment expiresAt.');
+        }
+        if (intent.expiresAt <= now) {
+          throw new Error('Payment quote has expired.');
+        }
+      }
+    }
+    const requestedCustomerInfo = validateRequestedCustomerInfo(request.requestedCustomerInfo);
+    return {
+      protocol: PROTOCOL,
+      id: request.id,
+      method: 'wallet_fulfillIntent',
+      caip2: request.caip2,
+      broadcast: request.broadcast !== false,
+      intent,
+      ...(requestedCustomerInfo ? { requestedCustomerInfo } : {}),
+    };
+  }
+
+  if (request.method === 'wallet_authenticate') {
+    if (typeof request.nonce !== 'string' || request.nonce.length < 16 || request.nonce.length > 256) {
+      throw new Error('Invalid authentication nonce.');
+    }
+    const issuedMs = Date.parse(request.issuedAt);
+    const expiresMs = Date.parse(request.expiresAt);
+    if (!Number.isFinite(issuedMs) || !Number.isFinite(expiresMs)) {
+      throw new Error('Invalid authentication timestamps.');
+    }
+    if (expiresMs <= now) {
+      throw new Error('Authentication challenge has expired.');
+    }
+    if (expiresMs <= issuedMs) {
+      throw new Error('Authentication expiresAt must be after issuedAt.');
+    }
+    if (request.action !== undefined && !['login', 'signup', 'link'].includes(request.action)) {
+      throw new Error('Invalid authentication action.');
+    }
+    const requestedCustomerInfo = validateRequestedCustomerInfo(request.requestedCustomerInfo);
+    return {
+      protocol: PROTOCOL,
+      id: request.id,
+      method: 'wallet_authenticate',
+      nonce: request.nonce,
+      issuedAt: request.issuedAt,
+      expiresAt: request.expiresAt,
+      ...(request.action ? { action: request.action } : {}),
+      ...(typeof request.statement === 'string' ? { statement: request.statement.slice(0, 280) } : {}),
+      ...(Array.isArray(request.requestedChains) ? { requestedChains: request.requestedChains } : {}),
+      ...(requestedCustomerInfo ? { requestedCustomerInfo } : {}),
+    };
+  }
+
+  throw new Error('Unsupported method.');
+}
+
+export function createBackgroundController(api, options = {}) {
+  const lifetimeMs = options.lifetimeMs ?? DEFAULT_LIFETIME_MS;
+  const now = options.now ?? (() => Date.now());
+  const activeByTab = new Map();
+  const pendingById = new Map();
+  let approvalPort = null;
+  let offscreenPromise = null;
+
+  async function persistPending() {
+    if (!api?.storage?.session?.set) return;
+    const summary = [...pendingById.values()].map((item) => ({
+      id: item.id,
+      origin: item.origin,
+      method: item.request.method,
+      createdAt: item.createdAt,
+    }));
+    try {
+      await api.storage.session.set({ [SESSION_STORAGE_KEY]: summary });
+    } catch {
+      // Ignore storage quota or transient SW errors.
+    }
+  }
+
+  const restored = (async () => {
+    if (!api?.storage?.session?.get) return;
+    try {
+      const stored = await api.storage.session.get(SESSION_STORAGE_KEY);
+      const list = Array.isArray(stored?.[SESSION_STORAGE_KEY]) ? stored[SESSION_STORAGE_KEY] : [];
+      const cutoff = now() - lifetimeMs;
+      const fresh = list.filter((entry) => typeof entry?.createdAt === 'number' && entry.createdAt > cutoff);
+      if (fresh.length !== list.length && api.storage.session.set) {
+        await api.storage.session.set({ [SESSION_STORAGE_KEY]: fresh });
+      }
+    } catch {
+      // Ignore restore errors on fresh install.
+    }
+  })();
+
+  async function ensureOffscreenWarmup() {
+    if (typeof api?.offscreen?.createDocument !== 'function') return false;
+    if (offscreenPromise) return offscreenPromise;
+    offscreenPromise = (async () => {
+      try {
+        if (typeof api.offscreen.hasDocument === 'function') {
+          const exists = await api.offscreen.hasDocument();
+          if (exists) return true;
+        }
+        await api.offscreen.createDocument({
+          url: OFFSCREEN_DOCUMENT_PATH,
+          reasons: ['BLOBS'],
+          justification: 'Warm up Vase wallet assets and V8 bytecode for fast popup boot.',
+        });
+        return true;
+      } catch {
+        return false;
+      } finally {
+        offscreenPromise = null;
+      }
+    })();
+    return offscreenPromise;
+  }
+
+  function finishSession(session, error, result) {
+    if (session.finished) return;
+    session.finished = true;
+    activeByTab.delete(session.tabId);
+    if (session.id) {
+      pendingById.delete(session.id);
+    }
+    if (session.timer) clearTimeout(session.timer);
+    if (!session.disconnected && session.id) {
+      try {
+        session.port.postMessage({
+          protocol: PROTOCOL,
+          id: session.id,
+          ...(error ? { error } : { result }),
+        });
+      } catch {
+        // Port already closed.
+      }
+    }
+    if (!session.disconnected) {
+      try {
+        session.port.disconnect();
+      } catch {
+        // Ignore.
+      }
+    }
+    void persistPending();
+    if (pendingById.size === 0) {
+      void approvalWindow.close();
+    }
+  }
+
+  function rejectAllPending(reason) {
+    for (const item of [...pendingById.values()]) {
+      finishSession(item.session, reason);
+    }
+  }
+
+  const approvalWindow = createApprovalWindow({
+    api,
+    onClosedByUser: () => rejectAllPending('Request cancelled.'),
   });
-  port.onMessage.addListener((message) => {
-    if (!session.ready) {
-      if (message?.type !== 'handshake' || message.origin !== sender.origin
-          || message.href !== sender.url || message.isTopFrame !== true || !supportedHandshake(message)) {
-        finish(session);
+
+  function sweepExpired() {
+    const current = now();
+    for (const item of [...pendingById.values()]) {
+      if (current - item.createdAt >= lifetimeMs) {
+        finishSession(item.session, 'Request expired.');
+      }
+    }
+  }
+
+  function notifyApprovalPort() {
+    if (!approvalPort) return;
+    const requests = [...pendingById.values()].map((item) => ({
+      id: item.id,
+      origin: item.origin,
+      request: item.request,
+      createdAt: item.createdAt,
+    }));
+    try {
+      approvalPort.postMessage({ type: 'pending-requests', requests });
+    } catch {
+      approvalPort = null;
+    }
+  }
+
+  async function bindPagePort(port) {
+    await restored;
+    const sender = port?.sender;
+    if (
+      !sender ||
+      !isAllowedOrigin(sender.origin) ||
+      sender.frameId !== 0 ||
+      typeof sender.tab?.id !== 'number' ||
+      activeByTab.has(sender.tab.id)
+    ) {
+      port.disconnect();
+      return;
+    }
+
+    const session = {
+      port,
+      tabId: sender.tab.id,
+      origin: sender.origin,
+      createdAt: now(),
+      ready: false,
+      finished: false,
+      disconnected: false,
+    };
+    session.timer = setTimeout(() => finishSession(session, 'Request expired.'), lifetimeMs);
+    activeByTab.set(session.tabId, session);
+
+    port.onDisconnect.addListener(() => {
+      session.disconnected = true;
+      finishSession(session);
+    });
+
+    port.onMessage.addListener((message) => {
+      if (session.finished) return;
+      if (!session.ready) {
+        if (
+          message?.type !== 'handshake-init' ||
+          message.protocol !== PROTOCOL ||
+          message.origin !== sender.origin ||
+          message.isTopFrame !== true
+        ) {
+          finishSession(session);
+          return;
+        }
+        session.ready = true;
+        port.postMessage({
+          protocol: PROTOCOL,
+          type: 'handshake-ack',
+          methods: [...SUPPORTED_METHODS],
+          authTag: AUTH_TAG,
+        });
         return;
       }
-      session.ready = true;
-      port.postMessage({
-        protocol, type: 'handshake-ack', supportedChains: [caip2],
-        chainId, profile: profile.profile, methods: [method], fixtureOnly: true,
+
+      if (message?.type !== 'request' || session.id) return;
+      let validated;
+      try {
+        if (now() - session.createdAt >= lifetimeMs) {
+          throw new Error('Request expired.');
+        }
+        validated = validateBrowserConnectRequest(message.request, now());
+      } catch (err) {
+        session.id = typeof message.request?.id === 'string' ? message.request.id.slice(0, 80) : '';
+        finishSession(session, err instanceof Error ? err.message : 'Invalid request.');
+        return;
+      }
+
+      session.id = validated.id;
+      pendingById.set(validated.id, {
+        id: validated.id,
+        origin: sender.origin,
+        request: validated,
+        createdAt: now(),
+        session,
       });
-      return;
-    }
-    if (message.type !== 'request' || session.id || session.finished) return;
-    session.id = typeof message.request?.id === 'string' ? message.request.id.slice(0, 80) : '';
-    try {
-      if (Date.now() - session.created >= lifetimeMs) throw new Error('Request expired.');
-      session.payment = validateRequest(message.request);
-    } catch (failure) {
-      finish(session, failure.message);
-      return;
-    }
-    openApproval(session).catch(() => finish(session, 'Could not open the approval window.'));
-  });
-}
-
-function bindApproval(port) {
-  const { sender } = port;
-  const session = approvals.get(sender.tab?.id);
-  if (!session || session.approval || sender.url !== approvalUrl || sender.frameId !== 0) {
-    port.disconnect();
-    return;
-  }
-  session.approval = port;
-  port.postMessage({ type: 'review', origin, payment: session.payment });
-  port.onDisconnect.addListener(() => finish(session, 'Request cancelled.'));
-  port.onMessage.addListener((decision) => {
-    if (session.finished) return;
-    if (Date.now() - session.created >= lifetimeMs) {
-      finish(session, 'Request expired.');
-      return;
-    }
-    if (decision.approved !== true) {
-      finish(session, 'Request declined.');
-      return;
-    }
-    finish(session, undefined, makeReceipt(session.payment, 1));
-  });
-}
-
-function bindIdentityCheck(port) {
-  const { sender } = port;
-  if (sender.origin !== liveConnectOrigin || sender.url !== liveConnectUrl
-      || sender.frameId !== 0 || !sender.tab || active.has(sender.tab.id)) {
-    port.disconnect();
-    return;
+      void persistPending();
+      notifyApprovalPort();
+      approvalWindow.show().catch(() => finishSession(session, 'Could not open the approval window.'));
+    });
   }
 
-  const tabId = sender.tab.id;
-  const session = { port, tabId };
-  session.timer = setTimeout(() => finish(session), lifetimeMs);
-  active.set(tabId, session);
-  port.onDisconnect.addListener(() => {
-    session.disconnected = true;
-    finish(session);
-  });
-  port.onMessage.addListener((message) => {
-    if (session.finished) return;
-    if (message?.type === 'handshake' && message.origin === sender.origin
-        && message.href === sender.url && message.isTopFrame === true && supportedHandshake(message)) {
-      // A rejected local connection check exposes neither a chain grant nor wallet capabilities.
-      port.postMessage({
-        protocol, type: 'handshake-error', localDiagnostic: true, ...checkConnectIdentity(message.identity),
-      });
+  async function bindApprovalPort(port) {
+    await restored;
+    const sender = port?.sender;
+    if (!sender || sender.frameId !== 0 || !approvalWindow.owns(sender.tab)) {
+      port.disconnect();
+      return;
     }
-    finish(session);
+    approvalPort = port;
+    notifyApprovalPort();
+
+    port.onDisconnect.addListener(() => {
+      if (approvalPort === port) approvalPort = null;
+    });
+
+    port.onMessage.addListener((decision) => {
+      const item = pendingById.get(decision?.id);
+      if (!item || item.session.finished) return;
+      if (now() - item.createdAt >= lifetimeMs) {
+        finishSession(item.session, 'Request expired.');
+        return;
+      }
+      if (decision.approved !== true) {
+        finishSession(item.session, decision.error || 'Request declined.');
+        return;
+      }
+      finishSession(item.session, undefined, decision.result);
+    });
+  }
+
+  api?.runtime?.onConnect?.addListener?.((port) => {
+    if (port.name === 'vase-browser-connect') {
+      void bindPagePort(port);
+    } else if (port.name === 'vase-approval') {
+      void bindApprovalPort(port);
+    } else {
+      port.disconnect();
+    }
   });
+
+  api?.alarms?.create?.(SWEEP_ALARM_NAME, { periodInMinutes: 1 });
+  api?.alarms?.onAlarm?.addListener?.((alarm) => {
+    if (alarm?.name === SWEEP_ALARM_NAME) {
+      void restored.then(() => sweepExpired());
+    }
+  });
+
+  api?.runtime?.onInstalled?.addListener?.(() => {
+    void ensureOffscreenWarmup();
+  });
+  api?.runtime?.onStartup?.addListener?.(() => {
+    void ensureOffscreenWarmup();
+  });
+
+  return {
+    restored,
+    ensureOffscreenWarmup,
+    sweepExpired,
+    getPendingRequests: () => [...pendingById.values()].map(({ id, origin, request, createdAt }) => ({
+      id,
+      origin,
+      request,
+      createdAt,
+    })),
+  };
 }
 
-chrome.runtime.onConnect.addListener((port) => {
-  if (port.name === 'vase-merchant') bindMerchant(port);
-  else if (port.name === 'vase-identity-check') bindIdentityCheck(port);
-  else if (port.name === 'vase-approval') bindApproval(port);
-  else port.disconnect();
-});
+const runtimeApi = getRawExtensionApi();
+if (runtimeApi) {
+  createBackgroundController(runtimeApi);
+}
