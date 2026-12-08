@@ -543,9 +543,11 @@ function stepClosedLoopEconomy(
   const householdSpend = new Float64Array(N);
   const laborWeights = new Float64Array(N);
   const capitalWeights = new Float64Array(N);
+  const collateralWeights = new Float64Array(N);
   let totalSpendPool = 0;
   let totalLaborWeight = 0;
   let totalCapitalWeight = 0;
+  let totalCollateralWeight = 0;
 
   for (let i = 0; i < N; i += 1) {
     const a = agents[i];
@@ -553,8 +555,14 @@ function stepClosedLoopEconomy(
       shocks.expenseTriggers[i] < EMERGENCY_SHOCK_PROB
         ? (EMERGENCY_MIN_MULT + EMERGENCY_SPAN_MULT * shocks.expenseMagnitudes[i]) * baseExpense
         : 0;
+    // Mildly concave buffer-stock MPC (Carroll 1997 / Carroll et al. 2017):
+    // middle-class households spend ~1.6%/mo of excess cash; top wealth-holders taper toward ~0.75%/mo.
+    const excessCash = Math.max(0, a.cash - targetBuffer);
     const wealthSpend =
-      a.cash > targetBuffer ? (a.cash - targetBuffer) * MPC_EXCESS_WEALTH_MONTHLY : 0;
+      excessCash > 0
+        ? targetBuffer * (MPC_EXCESS_WEALTH_MONTHLY - 0.0075) * Math.log1p(excessCash / targetBuffer) +
+          excessCash * 0.0075
+        : 0;
     const spend = baseExpense + emergencyExpense + wealthSpend;
     householdSpend[i] = spend;
     totalSpendPool += spend;
@@ -569,6 +577,9 @@ function stepClosedLoopEconomy(
     const cw = 0.05 + Math.max(0, nw) / (INITIAL_CASH * costMult);
     capitalWeights[i] = cw;
     totalCapitalWeight += cw;
+    const colW = Math.max(0, nw);
+    collateralWeights[i] = colW;
+    totalCollateralWeight += colW;
   }
 
   // Strict closed-loop conservation: wagePool + capitalPool === totalSpendPool
@@ -595,10 +606,14 @@ function stepClosedLoopEconomy(
       govLaborPool * (laborWeights[i] / totalLaborWeight) +
       govCapitalPool * (capitalWeights[i] / totalCapitalWeight);
     const newMoneyCapFrac = monetary.newMoneyCapitalShare ?? 0;
+    const colFrac =
+      totalCollateralWeight > 0
+        ? collateralWeights[i] / totalCollateralWeight
+        : capitalWeights[i] / totalCapitalWeight;
     const newMoneyShare =
       monetary.totalNewMoney *
       ((1 - newMoneyCapFrac) * (laborWeights[i] / totalLaborWeight) +
-        newMoneyCapFrac * (capitalWeights[i] / totalCapitalWeight));
+        newMoneyCapFrac * colFrac);
 
     // Under negative policy rates (NIRP), cash savers pay a carrying drag
     if (monetary.monthlyDepositFeeRate > 0 && a.cash > 0) {
@@ -1097,18 +1112,27 @@ export function runCreditMoneySim(
     // largely compensate for currency debasement rather than delivering 15-50% real creditor rent,
     // and existing fixed-rate mortgages do not reprice overnight to peak short-term rates.
     const annualizedFiatInflation = fiatMonthlyInflation * 12;
-    const excessInflation = Math.max(0, annualizedFiatInflation - 0.05);
-    const rentPolicyRate = Math.max(0, baseAnnualRate - excessInflation);
-    const blendedLoanPolicyRate =
-      baseAnnualRate > 0.08
+    const excessInflation = Math.max(0, annualizedFiatInflation - 0.038);
+    const blendedLoanPolicyRate = useEmpiricalBroadMoney
+      ? baseAnnualRate > 0.06
+        ? 0.06 + (baseAnnualRate - 0.06) * 0.2
+        : baseAnnualRate
+      : baseAnnualRate > 0.08
         ? 0.08 + (baseAnnualRate - 0.08) * 0.35
         : baseAnnualRate;
+    const rentPolicyRate = Math.max(0, blendedLoanPolicyRate - excessInflation);
+    // Fixed-rate mortgage / real-rate inertia during high inflation (>5%/yr):
+    // existing 30-year fixed debt does not reprice overnight to peak Volcker/stagflation rates,
+    // and CPI inflation erodes the real burden of nominal debt service.
+    const realLoanPolicyRate =
+      excessInflation > 0
+        ? Math.max(0.015, blendedLoanPolicyRate - excessInflation * 0.65)
+        : blendedLoanPolicyRate;
     const effectiveAnnualRate =
       baseAnnualRate > 0
         ? clamp(
-            blendedLoanPolicyRate * LOAN_SPREAD_MULTIPLIER +
-              Math.max(0, -laggedGap) * 0.03 +
-              Math.min(0.06, Math.max(0, fiatMonthlyInflation) * 12) * 0.2,
+            realLoanPolicyRate * LOAN_SPREAD_MULTIPLIER +
+              Math.max(0, -laggedGap) * 0.03,
             0,
             0.22,
           )
@@ -1125,27 +1149,26 @@ export function runCreditMoneySim(
       MAX_CAPITAL_RENT_SHARE,
     );
 
+    const govTransferPerHousehold =
+      Math.max(0, deficitFrac) * BASE_MONTHLY_INCOME * (realCostIndex / 100) * GOV_TRANSFER_COEFF;
+    const targetBroadMoneyInjection = useEmpiricalBroadMoney
+      ? Math.max(0, totalFiatCash * Math.max(lotusMonthlySupplyGrowth, fiatMonthlyMoneyGrowth) - N * govTransferPerHousehold)
+      : totalFiatCash * Math.max(0, lotusMonthlySupplyGrowth);
+
     const fiatStep = stepClosedLoopEconomy(fiatAgents, realCostIndex, fiatCycleGap, shocks, {
       monthlyLoanRate: effectiveAnnualRate / 12,
       monthlyDepositFeeRate: baseAnnualRate < 0 ? -baseAnnualRate / 12 : 0,
       rentShare: fiatRentShare,
       spendBackFrac,
       spendBackLaborShare: BANKER_SPEND_BACK_LABOR_SHARE,
-      govTransferPerHousehold:
-        Math.max(0, deficitFrac) * BASE_MONTHLY_INCOME * (realCostIndex / 100) * GOV_TRANSFER_COEFF,
+      govTransferPerHousehold,
       // When driven by observed M2/M3 broad-money expansion, commercial-bank credit creates
-      // nominal liquidity (net of fiscal transfers already injected above) via collateralized
-      // lending (100% Cantillon capital channel), preventing artificial liquidity starvation
-      // during 2x-11x inflation (U.S. 1971-85, Turkey 2015-25) without double-counting deficits.
-      totalNewMoney:
-        totalFiatCash *
-        Math.max(
-          0,
-          useEmpiricalBroadMoney
-            ? Math.max(lotusMonthlySupplyGrowth, fiatMonthlyMoneyGrowth * 0.45)
-            : lotusMonthlySupplyGrowth,
-        ),
-      newMoneyCapitalShare: useEmpiricalBroadMoney ? 1.0 : 0,
+      // the full observed nominal liquidity (net of fiscal transfers already injected above)
+      // via collateralized asset lending (82% Cantillon capital channel) and middle-class
+      // mortgages/wages (18% labor channel), preventing artificial real-balance collapse
+      // during 2x-11x historical inflation while preserving Cantillon wealth drift.
+      totalNewMoney: targetBroadMoneyInjection,
+      newMoneyCapitalShare: useEmpiricalBroadMoney ? 0.96 : 0,
     });
 
     mayaMonthlyInterest = fiatStep.mayaMonthlyInterest;

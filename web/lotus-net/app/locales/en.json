@@ -701,7 +701,7 @@
         "name": "Settle",
         "when": "The decades after",
         "point1": "Real value holds near {price} ({usd} in 2026 USD)",
-        "point2": "The bootstrap has faded; the tail pays for security"
+        "point2": "The bootstrap has faded; the tail anchors a stable AVU value while helping fund security"
       }
     },
     "foot": {

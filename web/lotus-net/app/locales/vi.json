@@ -674,7 +674,7 @@
         "name": "Ổn định",
         "when": "Những thập kỷ sau đó",
         "point1": "Giá trị thực giữ quanh {price} ({usd} theo USD năm 2026)",
-        "point2": "Phần thưởng khởi đầu đã tắt dần; phần thưởng đuôi trả cho an ninh"
+        "point2": "Giai đoạn khởi tạo đã qua; phần phát hành đuôi neo giữ giá trị AVU ổn định đồng thời hỗ trợ chi phí bảo mật"
       }
     },
     "foot": {

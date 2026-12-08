@@ -674,7 +674,7 @@
         "name": "Einpendeln",
         "when": "Die Jahrzehnte danach",
         "point1": "Realer Wert hält sich nahe {price} ({usd} in 2026-USD)",
-        "point2": "Der Anschub ist ausgelaufen; die Dauerbelohnung bezahlt die Sicherheit"
+        "point2": "Der Bootstrap ist abgeklungen; die Tail-Emission verankert einen stabilen AVU-Wert und hilft bei der Finanzierung der Sicherheit"
       }
     },
     "foot": {

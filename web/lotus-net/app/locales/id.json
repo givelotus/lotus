@@ -674,7 +674,7 @@
         "name": "Stabil",
         "when": "Dekade-dekade sesudahnya",
         "point1": "Nilai riil bertahan dekat {price} ({usd} dalam USD 2026)",
-        "point2": "Imbalan awal telah memudar; imbalan ekor membayar keamanan"
+        "point2": "Bootstrap telah memudar; emisi ekor menjaga nilai AVU tetap stabil sekaligus membantu mendanai keamanan"
       }
     },
     "foot": {
