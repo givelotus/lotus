@@ -87,6 +87,7 @@
     "menu": "Menu",
     "closeMenu": "Tutup menu",
     "whyLotus": "Mengapa Lotus",
+    "vision": "Visi",
     "wallets": "Dompet",
     "learn": "Pelajari",
     "developers": "Pengembang",
@@ -265,7 +266,8 @@
       "tryVase": "Buka Vase Web ↗",
       "whyNotBitcoin": "Mengapa bukan Bitcoin?",
       "compareChains": "Bandingkan chain",
-      "history": "Baca kisah dari Bitcoin ke Lotus"
+      "history": "Baca kisah dari Bitcoin ke Lotus",
+      "vision": "Baca Visinya"
     },
     "promises": {
       "heading": "Apa yang membuat Lotus berbeda dalam bahasa sederhana",
@@ -1205,7 +1207,8 @@
       "lead": "Uang tidak menjadi nyata hanya karena seseorang meluncurkan token. Uang menjadi nyata ketika tetangga, kreator, dan toko lokal memiliki alasan untuk menerimanya—dan tempat yang bermakna untuk membelanjakan apa yang baru mereka hasilkan. Beginilah Lotus tumbuh dari hadiah pertama menjadi ekonomi yang mandiri.",
       "joinLotusia": "Gabung Lotusia",
       "meetCommunity": "Kenali komunitas Lotus",
-      "whyLotus": "Mengapa Lotus?"
+      "whyLotus": "Mengapa Lotus?",
+      "readVision": "Baca Visinya"
     },
     "lotusia": {
       "eyebrow": "Komunitas di balik mata uangnya",
@@ -1312,7 +1315,12 @@
       },
       "stage5": {
         "title": "Tutup lingkarannya: hasilkan XPI, belanjakan XPI",
-        "body": "Uang tunai digital menjadi hidup pada transaksi kedua. Seorang tetangga menjual sepeda untuk XPI, menggunakan sebagian untuk servis, dan mekanik itu membelanjakan XPI tersebut untuk mempromosikan kelas akhir pekan berikutnya atau membeli suku cadang dari penjual lokal lain. Setiap tempat baru untuk membelanjakan XPI memudahkan orang berikutnya menerimanya dengan percaya diri."
+        "body": "Uang tunai digital menjadi hidup pada transaksi kedua. Seorang tetangga menjual sepeda untuk XPI, menggunakan sebagian untuk servis, dan mekanik itu membelanjakan XPI tersebut untuk mempromosikan kelas akhir pekan berikutnya atau membeli suku cadang dari penjual lokal lain. Setiap tempat baru untuk membelanjakan XPI memudahkan orang berikutnya menerimanya dengan percaya diri.",
+        "labBefore": "Lihat mengapa belanja sirkular adalah titik balik yang menentukan di ",
+        "currencyCompLink": "Lab Kompetisi Mata Uang (titik balik Kiyotaki–Wright)",
+        "labBetween": " dan mengapa koin berbatas kaku tersendat di kasir sehari-hari di ",
+        "bitcoinEconLink": "Lab Ekonomi Bitcoin (pelajaran kedai kopi El Salvador)",
+        "labAfter": "."
       },
       "stage6": {
         "title": "Replikasi lintas kota, lalu hubungkan semuanya",
@@ -1340,16 +1348,37 @@
         "businessLabel": "Pendukung bisnis.",
         "businessBody": "Penayangan iklan terjadwal, wawasan pertanyaan pembeli, dan alat untuk pedagang lokal (setiap iklan tetap mengenakan biaya pemasangan XPI yang transparan)."
       },
-      "blockReward": "Pengembangan protokol awal didukung oleh sebagian dari imbalan blok, dengan tujuan jangka panjang menghapus alokasi tersebut secara bertahap seiring layanan komunitas dan sponsor publik menopang pekerjaan ini. Lotus sepenuhnya terbuka: siapa pun dapat membangun aplikasi, pasar, atau layanannya sendiri di jaringan dan menetapkan ketentuannya sendiri.",
+      "blockReward": "Pengembangan protokol awal didukung oleh porsi imbalan blok yang transparan dan dapat diaudit, dengan rencana penghapusan bertahap yang jelas saat layanan komunitas dan sponsor publik menopang pekerjaan berkelanjutan. Tanpa pre-mine tersembunyi, tanpa lockup orang dalam, dan tanpa pajak permanen bagi pengguna.",
       "governance": "Sponsor publik dan pemungutan suara proposal warga masuk dalam peta jalan sehingga orang-orang yang menggunakan Lotus ikut mengarahkan apa yang dibangun berikutnya.",
       "previewSponsorship": "Pratinjau sponsor di Citizens",
-      "previewMembership": "Pratinjau kartu keanggotaan Lotusia"
+      "previewMembership": "Pratinjau kartu keanggotaan Lotusia",
+      "resilience": "Setiap alat dalam tumpukan Lotus bersifat sumber terbuka dan dapat di-hosting sendiri—dompet, kasir pedagang, iklan baris, dan penjelajah blok dapat dijalankan secara mandiri oleh komunitas mana pun. Tidak ada satu domain, toko aplikasi, atau pemroses kartu tunggal yang menjadi titik cekik untuk direbut atau dimatikan."
     },
     "cta": {
       "heading": "Mulai lingkaran pertama di tempat Anda tinggal",
       "body": "Buka Vase Web di testnet publik untuk mencoba pembayaran pertama Anda, atau cetak lembar gratis stiker Lotus untuk pertemuan lokal atau meja kasir toko Anda berikutnya.",
       "getStarted": "Mulai",
-      "printStickers": "Cetak lembar stiker"
+      "printStickers": "Cetak lembar stiker",
+      "readVision": "Baca Visinya"
+    },
+    "wedges": {
+      "eyebrow": "Titik masuk di dunia nyata",
+      "heading": "Di mana adopsi sirkular dimulai paling cepat",
+      "intro": "Uang yang jujur tidak menunggu satu lingkungan berubah dalam semalam. Perdagangan sirkular berakar paling cepat di mana jalur pembayaran yang ada sudah rusak, mahal, atau eksklusif:",
+      "cards": {
+        "corridors": {
+          "title": "Koridor inflasi tinggi & remitansi",
+          "body": "Di Argentina, Turki, Nigeria, dan koridor pekerja lepas lintas batas, erosi mata uang lokal dan biaya transfer yang tinggi menjadikan uang tunai yang dapat dibelanjakan dan tak bisa dibekukan sebagai kebutuhan harian yang mendesak—bukan sekadar teori."
+        },
+        "mutualAid": {
+          "title": "Dana gotong royong, koperasi pekerja & lingkaran lokal",
+          "body": "Kas komunitas, koperasi pangan, dan pertukaran lingkungan membutuhkan pembukuan bersama yang transparan tanpa potongan biaya pembayaran korporat atau pembekuan rekening mendadak."
+        },
+        "merchants": {
+          "title": "Pedagang independen yang tercekik biaya & diputus akses bank",
+          "body": "Toko kecil dan penjual daring yang lelah dengan biaya kartu 2–3%, dana cadangan tertahan, dan chargeback palsu dapat menjalankan penyelesaian Snowstorm yang di-hosting sendiri dengan finalitas di bawah satu detik dan biaya di bawah satu sen."
+        }
+      }
     }
   },
   "historyPage": {
@@ -2694,5 +2723,114 @@
     "empiricalRowLabel": "Sim vs. Data Aktual:",
     "shareLink": "Bagikan Tautan",
     "shareCopied": "Tautan Disalin!"
+  },
+  "visionPage": {
+    "meta": {
+      "title": "Anda Sudah Melakukan Semuanya dengan Benar. Uangnya yang Tidak.",
+      "description": "Apa yang mungkin terwujud ketika uang tunai biasa berhenti meleleh, menabung tidak lagi memerlukan tiket kasino, dan tak seorang pun bisa mencetak habis hasil kerja Anda."
+    },
+    "hero": {
+      "eyebrow": "Jika uang yang jujur bekerja",
+      "title": "Anda Sudah Melakukan Semuanya dengan Benar. Uangnya yang Tidak.",
+      "epigraph": "Mimpi apa yang mungkin terwujud—ketika uang tunai biasa berhenti meleleh, menabung tidak lagi memerlukan tiket kasino, dan tak seorang pun bisa mencetak habis hasil kerja Anda.",
+      "opening": "Anda bekerja penuh waktu, menghindari utang sembrono, dan menabung uang tunai—namun alat ukurnya terus menyusut. Anda tidak gagal berhitung. Satuan tempat Anda dibayar memang dirancang untuk kalah terhadap kredit bank yang baru diciptakan."
+    },
+    "fredCallout": {
+      "eyebrow": "Dasar empiris · Pemutaran ulang FRED AS 1995–2025",
+      "heading": "Maya si Perawat vs. jalur uang kredit",
+      "intro": "Bayangkan seorang perawat yang bekerja stabil dari 1995 hingga 2025, hidup sesuai kemampuan, dan menyimpan tabungan tunai dengan bijak. Dalam data resmi Federal Reserve (FRED), uang itu sendiri diam-diam menggeser garis finis:",
+      "stats": {
+        "lossLabel": "Daya beli uang tunai",
+        "lossValue": "−53%",
+        "lossNote": "Hilang dari tabungan tunai Maya selama 30 tahun ekspansi uang beredar luas.",
+        "top10Label": "Porsi kekayaan 10% teratas",
+        "top10Value": "67%+",
+        "top10Note": "Porsi kekayaan rumah tangga AS yang terkonsentrasi di desil teratas saat harga aset melampaui upah.",
+        "giniLabel": "Perbandingan Gini kekayaan",
+        "giniValue": "~0,85 vs. ~0,36",
+        "giniNote": "Konsentrasi uang kredit yang teramati dibandingkan simulasi uang sehat pada rumah tangga identik."
+      },
+      "link": "Periksa pemutaran ulang FRED AS 1995–2025 di Lab Uang Kredit →"
+    },
+    "machine": {
+      "eyebrow": "Saluran yang sama, sudut pandang berbeda",
+      "heading": "Mengapa semua orang melihat wajah berbeda dari mesin yang sama",
+      "intro": "Orang-orang dari berbagai spektrum politik berdebat soal label sambil terjepit oleh mekanisme yang persis sama: penciptaan kredit bank swasta, inflasi aset, dan dana talangan bagi neraca terbesar.",
+      "cards": {
+        "families": {
+          "title": "Keluarga pekerja",
+          "body": "Melihat perumahan, bahan pangan, dan pengasuhan anak makin menjauh dari upah yang jujur—memaksa penabung biasa masuk ke pasar yang bergejolak hanya untuk bertahan di tempat. Menabung seharusnya tidak membutuhkan tiket kasino."
+        },
+        "antiRentier": {
+          "title": "Pengkritik anti-rente",
+          "body": "Melihat bank komersial menciptakan kredit untuk menawar naik aset yang sudah ada, menjebak rumah tangga dalam cicilan utang berbunga majemuk sambil mensosialisasikan kerugian institusi. Menghentikan transfer diam-diam dari upah ke pemilik aset dimulai dengan mengakhiri hak istimewa kredit swasta."
+        },
+        "soundMoney": {
+          "title": "Pendukung uang sehat",
+          "body": "Melihat diskresi bank sentral, hak istimewa Cantillon bagi siapa pun yang menyentuh kredit baru lebih dulu, serta Bitcoin yang ditarik ke ETF Wall Street dan Jebakan Kedai Kopi (El Salvador 2021–2025), di mana pembayaran ritel harian macet di 1–2%."
+        }
+      },
+      "receipt": {
+        "leadStrong": "Jangan hanya percaya kata kami.",
+        "leadAfter": " Jalankan sendiri data historisnya di ketiga lab interaktif:",
+        "creditMoney": "Lab Uang Kredit (FRED)",
+        "bitcoinEconomics": "Lab Ekonomi Bitcoin",
+        "currencyCompetition": "Lab Kompetisi Mata Uang"
+      }
+    },
+    "outcomes": {
+      "eyebrow": "Hasil yang membumi",
+      "heading": "Apa yang benar-benar berubah jika Lotus berhasil",
+      "intro": "Lotus (XPI) adalah opsi ketiga: uang tunai digital peer-to-peer dengan penerbitan Proof-of-Work yang dapat diverifikasi, finalitas Snowstorm di bawah satu detik, dan nol komite atau meja dana talangan. Bukan utopia—sekadar pembukuan yang jujur:",
+      "cards": {
+        "plainCash": {
+          "title": "Uang tunai biasa kembali berfungsi",
+          "body": "Simpan dana darurat enam bulan atau uang muka rumah dalam uang tunai biasa tanpa memantau grafik pasar tengah malam atau membeli tiket kasino hanya untuk mengejar ketertinggalan."
+        },
+        "firstRelief": {
+          "title": "Pertolongan pertama di tempat uang rusak",
+          "body": "Jalur penyelamat yang dapat dibelanjakan dan tak bisa dibekukan bagi satu hingga dua miliar orang di ekonomi berinflasi tinggi—seperti Turki, Argentina, dan Nigeria—yang tidak dapat mengandalkan bank lokal atau stablecoin korporat yang bisa dibekukan."
+        },
+        "earnedWealth": {
+          "title": "Kekayaan hasil kerja, bukan hak istimewa cetakan",
+          "body": "Tanpa mesin dana talangan Wall Street. Tanpa kartel kredit bank swasta. Tanpa leverage bersubsidi, distribusi kekayaan tetap jauh lebih merata (~0,36 Gini dibandingkan ~0,80+ dalam simulasi rumah tangga identik) sebagai akibat alami dari mengakhiri aturan yang curang—bukan perencanaan terpusat."
+        },
+        "peacefulDiscipline": {
+          "title": "Disiplin damai bagi pemerintah",
+          "body": "Bahkan 5–15% penggunaan sirkular global sudah memulihkan jalan keluar moneter yang nyata dan damai—membuat monetisasi defisit kronis sulit dipertahankan tanpa keruntuhan yang keras."
+        }
+      }
+    },
+    "objections": {
+      "eyebrow": "Kompromi yang jujur",
+      "heading": "Tiga keberatan berat—dijawab dengan jujur",
+      "intro": "Skeptisisme itu wajar. Setiap desain moneter membawa kompromi nyata, dan tak satu pun seharusnya disembunyikan di balik slogan.",
+      "items": {
+        "bitcoiners": {
+          "audience": "Kepada para Bitcoiner",
+          "question": "“Bukankah pasokan tanpa batas hanyalah mesin cetak lain?”",
+          "answer": "Lihat kenyataan pembayaran ritel 1–2% di El Salvador: batas kaku 21 juta yang dipadukan dengan lapisan dasar 7 TPS mengubah Bitcoin menjadi aset brankas yang orang enggan belanjakan, sementara halving empat tahunan mendorong keamanan penambang menuju nol. Lotus memisahkan cadangan awal yang meluruh dari ekor sub-linear √work yang diukur terhadap rata-rata bergerak dua tahunnya sendiri, dikurangi pembakaran biaya permanen 50%—uang keras 100% algoritmik tanpa komite, tanpa jurang keamanan, dan tanpa jebakan penimbunan."
+        },
+        "socialists": {
+          "audience": "Kepada kaum sosialis & pendukung barang publik",
+          "question": "“Siapa yang mendanai barang publik? Bukankah Proof-of-Work membakar energi?”",
+          "answer": "Desain uang tidak menggantikan perpajakan demokratis atau penyediaan layanan publik—dan tidak seharusnya berpura-pura demikian. Uang yang jujur menghentikan transfer diam-diam ke atas dari upah ke pemilik aset berutang agar komunitas dapat memutuskan secara terbuka cara mendanai sekolah, klinik, dan fasilitas bersama. Dan ya, Proof-of-Work menggunakan energi fisik nyata: biaya yang terlihat dan tak bisa dipalsukan itulah jangkar yang mencegah kredit palsu, jauh lebih kecil dibandingkan pengurasan sumber daya besar-besaran oleh aparat ekstraksi utang Wall Street."
+        },
+        "skeptics": {
+          "audience": "Kepada para skeptis",
+          "question": "“Apakah uang yang jujur akan menciptakan utopia?”",
+          "answer": "Tidak. “Aturan yang lebih baik melayani komunitas; ia tidak menciptakan hati yang setia.” Kredit swasta, keputusan buruk, dan perbedaan keterampilan akan tetap ada—hanya saja tidak lagi disubsidi dengan secara diam-diam mengencerkan setiap penabung di Bumi."
+        }
+      }
+    },
+    "cta": {
+      "eyebrow": "Mimpi apa yang mungkin terwujud",
+      "heading": "Dari diagnosis menuju tindakan",
+      "body": "Uji sendiri bukti historisnya di lab interaktif, atau baca rencana aksi langkah demi langkah untuk membangun ekonomi lokal sirkular tempat orang menghasilkan dan membelanjakan XPI.",
+      "gameplan": "Cara mencapainya — Rencana Aksi",
+      "creditMoney": "Lab Uang Kredit",
+      "bitcoinEconomics": "Lab Ekonomi Bitcoin",
+      "currencyCompetition": "Lab Kompetisi Mata Uang"
+    }
   }
 }

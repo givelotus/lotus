@@ -87,6 +87,7 @@
     "menu": "Menü",
     "closeMenu": "Menü schließen",
     "whyLotus": "Warum Lotus",
+    "vision": "Vision",
     "wallets": "Wallets",
     "learn": "Lernen",
     "developers": "Entwickler",
@@ -265,7 +266,8 @@
       "tryVase": "Vase Web öffnen ↗",
       "whyNotBitcoin": "Warum nicht Bitcoin?",
       "compareChains": "Chains vergleichen",
-      "history": "Die Geschichte von Bitcoin zu Lotus lesen"
+      "history": "Die Geschichte von Bitcoin zu Lotus lesen",
+      "vision": "Vision lesen"
     },
     "promises": {
       "heading": "Was Lotus im Klartext anders macht",
@@ -1205,7 +1207,8 @@
       "lead": "Geld wird nicht real, weil jemand einen Token startet. Es wird real, wenn Nachbarn, Kreative und lokale Läden einen Grund haben, es anzunehmen – und einen sinnvollen Ort, an dem sie das Verdiente als Nächstes ausgeben können. So wächst Lotus von einem ersten Geschenk zu einer sich selbst tragenden Wirtschaft.",
       "joinLotusia": "Lotusia beitreten",
       "meetCommunity": "Die Lotus-Community kennenlernen",
-      "whyLotus": "Warum Lotus?"
+      "whyLotus": "Warum Lotus?",
+      "readVision": "Vision lesen"
     },
     "lotusia": {
       "eyebrow": "Die Community hinter der Währung",
@@ -1312,7 +1315,12 @@
       },
       "stage5": {
         "title": "Den Kreis schließen: XPI verdienen, XPI ausgeben",
-        "body": "Digitales Bargeld wird bei der zweiten Transaktion lebendig. Ein Nachbar verkauft ein Fahrrad für XPI, nutzt einen Teil davon für eine Wartung, und der Mechaniker gibt diese XPI aus, um seinen nächsten Wochenend-Workshop zu bewerben oder Teile von einem anderen lokalen Anbieter zu kaufen. Jeder neue Ort, an dem man XPI ausgeben kann, macht es für den Nächsten leichter, sie mit Zuversicht anzunehmen."
+        "body": "Digitales Bargeld wird bei der zweiten Transaktion lebendig. Ein Nachbar verkauft ein Fahrrad für XPI, nutzt einen Teil davon für eine Wartung, und der Mechaniker gibt diese XPI aus, um seinen nächsten Wochenend-Workshop zu bewerben oder Teile von einem anderen lokalen Anbieter zu kaufen. Jeder neue Ort, an dem man XPI ausgeben kann, macht es für den Nächsten leichter, sie mit Zuversicht anzunehmen.",
+        "labBefore": "Sehen Sie im ",
+        "currencyCompLink": "Währungs-Wettbewerbslabor (Kiyotaki–Wright-Kipppunkt)",
+        "labBetween": ", warum zirkuläres Ausgeben der entscheidende Wendepunkt ist, und im ",
+        "bitcoinEconLink": "Bitcoin-Ökonomie-Labor (El-Salvador-Café-Lektion)",
+        "labAfter": ", warum Coins mit starrer Obergrenze im Alltag an der Kasse stecken blieben."
       },
       "stage6": {
         "title": "Über Städte hinweg replizieren und dann verbinden",
@@ -1340,16 +1348,37 @@
         "businessLabel": "Unternehmensunterstützer.",
         "businessBody": "Geplante Inserate, Anfragen-Auswertungen und Werkzeuge für lokale Händler (jede Anzeige trägt weiterhin ihre transparente XPI-Einstellgebühr)."
       },
-      "blockReward": "Die frühe Protokollentwicklung wird durch einen Teil der Blockbelohnung unterstützt, mit dem langfristigen Ziel, diese Zuteilung schrittweise auslaufen zu lassen, sobald Community-Dienste und öffentliches Sponsoring die Arbeit tragen. Lotus ist vollständig offen: Jeder kann eigene Apps, Märkte oder Dienste im Netzwerk bauen und eigene Bedingungen festlegen.",
+      "blockReward": "Die frühe Protokollentwicklung wird durch einen transparenten, überprüfbaren Anteil der Blockbelohnung unterstützt – mit einem klaren Ausstiegsplan, sobald Community-Dienste und öffentliches Sponsoring die laufende Arbeit tragen. Kein verstecktes Pre-Mine, kein Insider-Lockup und keine dauerhafte Abgabe für Nutzer.",
       "governance": "Öffentliches Sponsoring und Bürger-Abstimmungen über Vorschläge stehen auf der Roadmap, damit die Menschen, die Lotus nutzen, mitsteuern können, was als Nächstes gebaut wird.",
       "previewSponsorship": "Sponsoring in Citizens ansehen",
-      "previewMembership": "Lotusia-Mitgliedskarte ansehen"
+      "previewMembership": "Lotusia-Mitgliedskarte ansehen",
+      "resilience": "Jedes Werkzeug im Lotus-Stack ist Open Source und selbst hostbar – Wallets, Händler-Checkout, Kleinanzeigen und Explorer können von jeder Gemeinschaft unabhängig betrieben werden. Es gibt keine einzelne Domain, keinen App-Store und keinen Kartenabwickler als Engpass, der vereinnahmt oder abgeschaltet werden könnte."
     },
     "cta": {
       "heading": "Starte den ersten Kreis dort, wo du lebst",
       "body": "Öffne Vase Web im öffentlichen Testnet, um deine erste Zahlung auszuprobieren, oder drucke einen kostenlosen Bogen Lotus-Sticker für dein nächstes lokales Treffen oder deine Ladentheke.",
       "getStarted": "Loslegen",
-      "printStickers": "Stickerbogen drucken"
+      "printStickers": "Stickerbogen drucken",
+      "readVision": "Vision lesen"
+    },
+    "wedges": {
+      "eyebrow": "Einstiegspunkte aus der Praxis",
+      "heading": "Wo zirkuläre Nutzung am schnellsten startet",
+      "intro": "Ehrliches Geld wartet nicht darauf, dass ein ganzes Viertel über Nacht umstellt. Zirkulärer Handel fasst dort am schnellsten Fuß, wo bestehende Zahlungsschienen bereits kaputt, teuer oder ausschließend sind:",
+      "cards": {
+        "corridors": {
+          "title": "Hochinflations- & Überweisungskorridore",
+          "body": "In Argentinien, der Türkei, Nigeria und grenzüberschreitenden Freelance-Korridoren machen Kaufkraftverlust und hohe Überweisungsgebühren ausgabefähiges, nicht einfrierbares Bargeld zu einem dringenden Alltagsbedürfnis – nicht zu bloßer Theorie."
+        },
+        "mutualAid": {
+          "title": "Solidaritätskassen, Genossenschaften & lokale Kreise",
+          "body": "Gemeinschaftskassen, Lebensmittelkooperativen und Nachbarschaftsnetzwerke brauchen transparente, gemeinsame Buchführung ohne Gebührenabschöpfung durch Konzerne oder plötzliche Kontosperrungen."
+        },
+        "merchants": {
+          "title": "Von Gebühren belastete & de-bankte unabhängige Händler",
+          "body": "Kleine Läden und Online-Händler, die 2–3 % Kartengebühren, Sicherheitsrückbehalte und betrügerische Rückbuchungen satt haben, können selbst gehostete Snowstorm-Abwicklung mit Finalität unter einer Sekunde und Gebühren unter einem Cent betreiben."
+        }
+      }
     }
   },
   "historyPage": {
@@ -2694,5 +2723,114 @@
     "empiricalRowLabel": "Sim. vs. Echte Daten:",
     "shareLink": "Link teilen",
     "shareCopied": "Link kopiert!"
+  },
+  "visionPage": {
+    "meta": {
+      "title": "Du hast alles richtig gemacht. Das Geld nicht.",
+      "description": "Was möglich wird, wenn normales Bargeld nicht mehr dahinschmilzt, Sparen kein Casino-Ticket mehr erfordert und niemand deine Arbeit wegdrucken kann."
+    },
+    "hero": {
+      "eyebrow": "Wenn ehrliches Geld funktioniert",
+      "title": "Du hast alles richtig gemacht. Das Geld nicht.",
+      "epigraph": "Was möglich wird – wenn normales Bargeld nicht mehr dahinschmilzt, Sparen kein Casino-Ticket mehr erfordert und niemand deine Arbeit wegdrucken kann.",
+      "opening": "Du hast Vollzeit gearbeitet, leichtsinnige Schulden vermieden und Bargeld gespart – und der Maßstab schrumpfte trotzdem immer weiter. Du bist nicht an Mathematik gescheitert. Die Einheit, in der du bezahlt wurdest, war darauf ausgelegt, gegenüber neu geschöpftem Bankkredit an Boden zu verlieren."
+    },
+    "fredCallout": {
+      "eyebrow": "Empirische Grundlage · US-FRED-Replay 1995–2025",
+      "heading": "Maya die Krankenschwester vs. die Kreditgeld-Pipeline",
+      "intro": "Nehmen wir eine Krankenschwester, die von 1995 bis 2025 stetig gearbeitet, im Rahmen ihrer Möglichkeiten gelebt und umsichtig Bargeld gespart hat. In offiziellen Daten der Federal Reserve (FRED) hat das Geld selbst stillschweigend die Ziellinie verschoben:",
+      "stats": {
+        "lossLabel": "Kaufkraft von Bargeld",
+        "lossValue": "−53%",
+        "lossNote": "Verlust von Mayas Barersparnissen über 30 Jahre breiter Geldmengenausweitung.",
+        "top10Label": "Vermögensanteil der oberen 10 %",
+        "top10Value": "67%+",
+        "top10Note": "Anteil des US-Haushaltsvermögens im obersten Dezil, während Vermögenspreise den Löhnen davonliefen.",
+        "giniLabel": "Vermögens-Gini im Vergleich",
+        "giniValue": "~0,85 vs. ~0,36",
+        "giniNote": "Beobachtete Kreditgeld-Konzentration gegenüber Replays mit gesundem Geld bei identischen Haushalten."
+      },
+      "link": "Das US-FRED-Replay 1995–2025 im Kreditgeld-Labor prüfen →"
+    },
+    "machine": {
+      "eyebrow": "Gleiche Mechanik, verschiedene Blickwinkel",
+      "heading": "Warum alle ein anderes Gesicht derselben Maschine sehen",
+      "intro": "Menschen quer durch das politische Spektrum streiten über Begriffe, während sie von genau demselben Mechanismus in die Zange genommen werden: privater Bankkreditschöpfung, Vermögenspreisinflation und Rettungsaktionen für die größten Bilanzen.",
+      "cards": {
+        "families": {
+          "title": "Arbeitende Familien",
+          "body": "Sehen, wie Wohnen, Lebensmittel und Kinderbetreuung ehrlichen Löhnen immer weiter enteilen – und normale Sparer in volatile Märkte zwingen, nur um auf der Stelle zu treten. Sparen sollte kein Casino-Ticket erfordern."
+        },
+        "antiRentier": {
+          "title": "Anti-Rentier-Kritiker",
+          "body": "Sehen Geschäftsbanken, die Kredit aus dem Nichts schaffen, um bestehende Vermögenswerte hochzubieten, Haushalte in Zinseszins-Schuldendienst festzuhalten und institutionelle Verluste zu vergesellschaften. Den stillen Transfer von Löhnen zu Vermögenseigentümern zu stoppen beginnt mit dem Ende privater Kreditprivilegien."
+        },
+        "soundMoney": {
+          "title": "Befürworter gesunden Geldes",
+          "body": "Sehen Zentralbank-Ermessen, das Cantillon-Privileg für jene, die neuen Kredit zuerst berühren, sowie Bitcoin, der in Wall-Street-ETFs und die Café-Falle (El Salvador 2021–2025) gezogen wurde, wo alltägliche Zahlungen im Einzelhandel bei 1–2 % stecken blieben."
+        }
+      },
+      "receipt": {
+        "leadStrong": "Glauben Sie uns nicht einfach.",
+        "leadAfter": " Prüfen Sie die historischen Daten selbst in allen drei interaktiven Laboren:",
+        "creditMoney": "Kreditgeld-Labor (FRED)",
+        "bitcoinEconomics": "Bitcoin-Ökonomie-Labor",
+        "currencyCompetition": "Währungs-Wettbewerbslabor"
+      }
+    },
+    "outcomes": {
+      "eyebrow": "Realistische Ergebnisse",
+      "heading": "Was sich tatsächlich ändert, wenn Lotus funktioniert",
+      "intro": "Lotus (XPI) ist die dritte Option: Peer-to-Peer-Digitalbargeld mit überprüfbarer Proof-of-Work-Ausgabe, Snowstorm-Finalität unter einer Sekunde und null Komitees oder Rettungstischen. Keine Utopie – einfach ehrliche Buchführung:",
+      "cards": {
+        "plainCash": {
+          "title": "Einfaches Bargeld funktioniert wieder",
+          "body": "Halte einen Notgroschen für sechs Monate oder eine Anzahlung fürs Eigenheim in normalem Geld, ohne um Mitternacht Börsenkurse zu prüfen oder ein Casino-Ticket zu kaufen, nur um mitzuhalten."
+        },
+        "firstRelief": {
+          "title": "Erste Entlastung dort, wo Geld kaputt ist",
+          "body": "Eine ausgabefähige, nicht einfrierbare Lebensader für ein bis zwei Milliarden Menschen in Hochinflationsländern – wie der Türkei, Argentinien und Nigeria –, die sich weder auf lokale Banken noch auf einfrierbare Firmen-Stablecoins verlassen können."
+        },
+        "earnedWealth": {
+          "title": "Verdienter Wohlstand statt gedruckter Privilegien",
+          "body": "Keine Wall-Street-Rettungsmaschine. Kein privates Bankkredit-Kartell. Ohne subventionierten Hebel bleibt die Vermögensverteilung deutlich flacher (~0,36 Gini gegenüber ~0,80+ in Replays mit identischen Haushalten) – als natürliches Ergebnis fairer Regeln, nicht zentraler Planung."
+        },
+        "peacefulDiscipline": {
+          "title": "Friedliche Disziplin für Regierungen",
+          "body": "Schon 5–15 % weltweite zirkuläre Nutzung stellen einen echten, friedlichen monetären Ausweg wieder her – sodass chronische Defizitmonetarisierung ohne gewaltsamen Zusammenbruch kaum noch aufrechtzuerhalten ist."
+        }
+      }
+    },
+    "objections": {
+      "eyebrow": "Ehrliche Zielkonflikte",
+      "heading": "Drei harte Einwände – ehrlich beantwortet",
+      "intro": "Skepsis ist berechtigt. Jedes Gelddesign bringt echte Zielkonflikte mit sich, und keiner davon sollte hinter Parolen versteckt werden.",
+      "items": {
+        "bitcoiners": {
+          "audience": "An Bitcoiner",
+          "question": "„Ist eine unbegrenzte Geldmenge nicht bloß eine weitere Druckerpresse?“",
+          "answer": "Schauen wir auf die 1–2 % Einzelhandels-Realität in El Salvador: Eine starre 21-Millionen-Obergrenze gepaart mit einer 7-TPS-Basisschicht hat Bitcoin in ein Tresor-Asset verwandelt, das Menschen nur ungern ausgeben, während vierjährige Halvings die Miner-Sicherheit gegen null drücken. Lotus trennt eine abklingende Anfangsreserve von einer sublinearen √work-Fortsetzung gemessen am eigenen gleitenden Zweijahresdurchschnitt, abzüglich einer dauerhaften 50-%-Gebührenverbrennung – 100 % algorithmisches, komiteefreies hartes Geld ohne Sicherheitsklippe und ohne Hortungsfalle."
+        },
+        "socialists": {
+          "audience": "An Sozialisten & Befürworter öffentlicher Güter",
+          "question": "„Wer finanziert öffentliche Güter? Verbraucht Proof-of-Work nicht Energie?“",
+          "answer": "Gelddesign ersetzt keine demokratische Besteuerung oder öffentliche Daseinsvorsorge – und sollte das auch nicht vorgeben. Ehrliches Geld stoppt den schleichenden Aufwärtstransfer von Löhnen zu gehebelten Vermögenseigentümern, damit Gemeinschaften offen entscheiden können, wie sie Schulen, Kliniken und Gemeingüter finanzieren. Und ja, Proof-of-Work verbraucht reale physische Energie: Diese sichtbare, unfälschbare Kostenbasis ist der Anker, der Falschkredit verhindert – weit geringer als der gewaltige Ressourcenverbrauch des Schuldenextraktions-Apparats der Wall Street."
+        },
+        "skeptics": {
+          "audience": "An Skeptiker",
+          "question": "„Schafft ehrliches Geld eine Utopie?“",
+          "answer": "Nein. „Bessere Regeln dienen der Gemeinschaft; sie erschaffen keine treuen Herzen.“ Privater Kredit, Fehlentscheidungen und Unterschiede im Können wird es weiterhin geben – sie werden nur nicht mehr dadurch subventioniert, dass stillschweigend jeder Sparer auf der Erde verwässert wird."
+        }
+      }
+    },
+    "cta": {
+      "eyebrow": "Was möglich wird",
+      "heading": "Von der Diagnose ins Handeln",
+      "body": "Prüfen Sie die historischen Belege selbst in den interaktiven Laboren oder lesen Sie den schrittweisen Fahrplan zum Aufbau zirkulärer lokaler Ökonomien, in denen Menschen XPI verdienen und ausgeben.",
+      "gameplan": "Wie wir dorthin kommen — Der Fahrplan",
+      "creditMoney": "Kreditgeld-Labor",
+      "bitcoinEconomics": "Bitcoin-Ökonomie-Labor",
+      "currencyCompetition": "Währungs-Wettbewerbslabor"
+    }
   }
 }

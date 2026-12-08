@@ -31,6 +31,7 @@ useHead({
         {{ canJoin ? t('gameplanPage.hero.joinLotusia') : t('gameplanPage.hero.meetCommunity') }}
       </NuxtLink>
       <NuxtLink class="btn-secondary" :to="lp('/why-lotus/')">{{ t('gameplanPage.hero.whyLotus') }}</NuxtLink>
+      <NuxtLink class="btn-secondary" :to="lp('/vision/')">{{ t('gameplanPage.hero.readVision') }}</NuxtLink>
     </div>
 
     <section aria-labelledby="lotusia" class="lotusia-card">
@@ -174,6 +175,26 @@ useHead({
       </p>
     </section>
 
+    <section aria-labelledby="adoption-wedges" class="wedges-section">
+      <p class="eyebrow">{{ t('gameplanPage.wedges.eyebrow') }}</p>
+      <h2 id="adoption-wedges">{{ t('gameplanPage.wedges.heading') }}</h2>
+      <p>{{ t('gameplanPage.wedges.intro') }}</p>
+      <div class="wedge-grid">
+        <LotusCard as="article" padding="compact" class="wedge-card">
+          <h3>{{ t('gameplanPage.wedges.cards.corridors.title') }}</h3>
+          <p>{{ t('gameplanPage.wedges.cards.corridors.body') }}</p>
+        </LotusCard>
+        <LotusCard as="article" padding="compact" class="wedge-card">
+          <h3>{{ t('gameplanPage.wedges.cards.mutualAid.title') }}</h3>
+          <p>{{ t('gameplanPage.wedges.cards.mutualAid.body') }}</p>
+        </LotusCard>
+        <LotusCard as="article" padding="compact" class="wedge-card">
+          <h3>{{ t('gameplanPage.wedges.cards.merchants.title') }}</h3>
+          <p>{{ t('gameplanPage.wedges.cards.merchants.body') }}</p>
+        </LotusCard>
+      </div>
+    </section>
+
     <section aria-labelledby="help-more-people-join">
       <h2 id="help-more-people-join">{{ t('gameplanPage.stages.heading') }}</h2>
       <ol class="stages">
@@ -205,6 +226,11 @@ useHead({
           <h3>{{ t('gameplanPage.stages.stage5.title') }}</h3>
           <p>
             {{ t('gameplanPage.stages.stage5.body') }}
+          </p>
+          <p class="stage-lab-note">
+            {{ t('gameplanPage.stages.stage5.labBefore') }}
+            <NuxtLink :to="lp('/currency-competition/')">{{ t('gameplanPage.stages.stage5.currencyCompLink') }}</NuxtLink>{{ t('gameplanPage.stages.stage5.labBetween') }}
+            <NuxtLink :to="lp('/bitcoin-economics/')">{{ t('gameplanPage.stages.stage5.bitcoinEconLink') }}</NuxtLink>{{ t('gameplanPage.stages.stage5.labAfter') }}
           </p>
         </li>
         <li>
@@ -248,6 +274,9 @@ useHead({
         {{ t('gameplanPage.sustainability.blockReward') }}
       </p>
       <p>
+        {{ t('gameplanPage.sustainability.resilience') }}
+      </p>
+      <p>
         {{ t('gameplanPage.sustainability.governance') }}
       </p>
       <p v-if="localReview && config.memberPilot"><NuxtLink to="/review/account/#support-title">{{ t('gameplanPage.sustainability.previewSponsorship') }}</NuxtLink></p>
@@ -262,6 +291,7 @@ useHead({
       <div class="gameplan-cta-actions">
         <LotusButton to="/get-started/" variant="primary">{{ t('gameplanPage.cta.getStarted') }}</LotusButton>
         <LotusButton to="/community/stickers/" variant="secondary">{{ t('gameplanPage.cta.printStickers') }}</LotusButton>
+        <LotusButton to="/vision/" variant="secondary">{{ t('gameplanPage.cta.readVision') }}</LotusButton>
       </div>
     </LotusCard>
   </main>
@@ -537,5 +567,33 @@ useHead({
   flex-wrap: wrap;
   gap: 0.75rem;
   margin-top: 0.35rem;
+}
+.wedges-section {
+  margin: 2.2rem 0 2.5rem;
+}
+.wedges-section h2 {
+  margin-top: 0;
+}
+.wedge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  margin-top: 1.15rem;
+}
+.wedge-card h3 {
+  margin: 0 0 0.45rem;
+  font-size: 1.05rem;
+  line-height: 1.3;
+  color: var(--purple);
+}
+.wedge-card p {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.52;
+}
+.stage-lab-note {
+  margin-top: 0.5rem;
+  font-size: 0.93rem;
+  color: #5b4660;
 }
 </style>

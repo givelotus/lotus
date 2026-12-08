@@ -242,6 +242,7 @@ function currentDestination(link) {
 }
 
 const moreLinks = [
+  { to: "/vision/", label: "vision" },
   { to: "/rapture/", label: "rapture" },
   { to: "/gameplan/", label: "gameplan" },
   { to: "/community/", label: "community" },

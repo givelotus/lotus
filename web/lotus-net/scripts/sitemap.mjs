@@ -10,6 +10,7 @@ if (process.env.LOTUS_PUBLIC_BUILD === '1') {
   const localizedPaths = new Set([
     '/',
     '/why-lotus/',
+    '/vision/',
     '/economic-rapture/',
     '/credit-money/',
     '/bitcoin-economics/',
@@ -23,7 +24,7 @@ if (process.env.LOTUS_PUBLIC_BUILD === '1') {
   const publicSections = new Set([
     'bitcoin-economics', 'community', 'credit-money', 'currency-competition', 'developers', 'downloads', 'economic-rapture', 'ecosystem', 'faq', 'gameplan', 'get-started',
     'history', 'learn', 'legacy', 'rapture', 'research', 'shop', 'updates',
-    'wallets', 'why-lotus', 'writing',
+    'wallets', 'vision', 'why-lotus', 'writing',
   ]);
   const lastmod = new Date().toISOString().slice(0, 10);
   const urls = [];

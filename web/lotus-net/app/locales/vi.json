@@ -87,6 +87,7 @@
     "menu": "Menu",
     "closeMenu": "Đóng menu",
     "whyLotus": "Vì sao chọn Lotus",
+    "vision": "Tầm nhìn",
     "wallets": "Ví",
     "learn": "Tìm hiểu",
     "developers": "Nhà phát triển",
@@ -265,7 +266,8 @@
       "tryVase": "Mở Vase Web ↗",
       "whyNotBitcoin": "Vì sao không phải Bitcoin?",
       "compareChains": "So sánh các chuỗi",
-      "history": "Đọc câu chuyện từ Bitcoin đến Lotus"
+      "history": "Đọc câu chuyện từ Bitcoin đến Lotus",
+      "vision": "Đọc Tầm nhìn"
     },
     "promises": {
       "heading": "Điều làm Lotus khác biệt bằng ngôn ngữ dễ hiểu",
@@ -1205,7 +1207,8 @@
       "lead": "Tiền tệ không trở nên có thật chỉ vì ai đó tung ra một token. Nó trở nên có thật khi hàng xóm, người sáng tạo và các cửa hàng địa phương có lý do để chấp nhận nó—và có nơi ý nghĩa để tiêu tiếp số tiền họ vừa kiếm được. Đây là cách Lotus lớn lên từ một món quà đầu tiên thành một nền kinh tế tự vận hành.",
       "joinLotusia": "Tham gia Lotusia",
       "meetCommunity": "Gặp gỡ cộng đồng Lotus",
-      "whyLotus": "Vì sao chọn Lotus?"
+      "whyLotus": "Vì sao chọn Lotus?",
+      "readVision": "Đọc Tầm nhìn"
     },
     "lotusia": {
       "eyebrow": "Cộng đồng đằng sau đồng tiền",
@@ -1312,7 +1315,12 @@
       },
       "stage5": {
         "title": "Khép kín vòng tuần hoàn: kiếm XPI, tiêu XPI",
-        "body": "Tiền mặt kỹ thuật số thực sự sống dậy ở giao dịch thứ hai. Một người hàng xóm bán chiếc xe đạp lấy XPI, dùng một phần số đó để bảo dưỡng xe, và người thợ sửa xe lại tiêu số XPI ấy để quảng bá buổi hướng dẫn cuối tuần hoặc mua phụ tùng từ một người bán khác gần đó. Mỗi điểm chấp nhận chi tiêu XPI mới lại giúp người tiếp theo yên tâm chấp nhận nó hơn."
+        "body": "Tiền mặt kỹ thuật số thực sự sống dậy ở giao dịch thứ hai. Một người hàng xóm bán chiếc xe đạp lấy XPI, dùng một phần số đó để bảo dưỡng xe, và người thợ sửa xe lại tiêu số XPI ấy để quảng bá buổi hướng dẫn cuối tuần hoặc mua phụ tùng từ một người bán khác gần đó. Mỗi điểm chấp nhận chi tiêu XPI mới lại giúp người tiếp theo yên tâm chấp nhận nó hơn.",
+        "labBefore": "Xem vì sao chi tiêu tuần hoàn là bước ngoặt quyết định trong ",
+        "currencyCompLink": "Phòng thí nghiệm Cạnh tranh tiền tệ (điểm bùng phát Kiyotaki–Wright)",
+        "labBetween": " và vì sao các đồng tiền trần cố định bị chững lại ở thanh toán hằng ngày trong ",
+        "bitcoinEconLink": "Phòng thí nghiệm Kinh tế Bitcoin (bài học quán cà phê El Salvador)",
+        "labAfter": "."
       },
       "stage6": {
         "title": "Nhân rộng qua các thị trấn, rồi kết nối chúng lại",
@@ -1340,16 +1348,37 @@
         "businessLabel": "Doanh nghiệp ủng hộ.",
         "businessBody": "Lên lịch đăng tin, thống kê lượt hỏi mua và công cụ cho tiểu thương địa phương (mỗi tin quảng cáo vẫn giữ nguyên mức phí đăng XPI minh bạch)."
       },
-      "blockReward": "Quá trình phát triển giao thức giai đoạn đầu được hỗ trợ bởi một phần phần thưởng khối, với mục tiêu dài hạn là giảm dần khoản phân bổ đó khi dịch vụ cộng đồng và tài trợ công khai gánh vác được công việc. Lotus hoàn toàn mở: bất kỳ ai cũng có thể xây dựng ứng dụng, chợ hoặc dịch vụ riêng trên mạng lưới và tự đặt điều khoản của mình.",
+      "blockReward": "Quá trình phát triển giao thức giai đoạn đầu được hỗ trợ bởi một phần phần thưởng khối minh bạch và có thể kiểm toán, đi kèm kế hoạch giảm dần rõ ràng khi dịch vụ cộng đồng và tài trợ công khai đảm nhận công việc dài hạn. Không khai thác trước ẩn giấu, không khóa token nội bộ và không áp thuế vĩnh viễn lên người dùng.",
       "governance": "Tài trợ công khai và bỏ phiếu đề xuất của công dân đã nằm trên lộ trình để chính những người đang sử dụng Lotus góp phần định hướng điều gì sẽ được xây dựng tiếp theo.",
       "previewSponsorship": "Xem trước chương trình tài trợ trong Citizens",
-      "previewMembership": "Xem trước thẻ thành viên Lotusia"
+      "previewMembership": "Xem trước thẻ thành viên Lotusia",
+      "resilience": "Mọi công cụ trong hệ sinh thái Lotus đều là mã nguồn mở và có thể tự lưu trữ—ví, cổng thanh toán cho cửa hàng, trang rao vặt và trình khám phá đều có thể do bất kỳ cộng đồng nào tự vận hành độc lập. Không có tên miền duy nhất, kho ứng dụng hay đơn vị xử lý thẻ nào làm điểm nghẽn để bị thâu tóm hay đóng cửa."
     },
     "cta": {
       "heading": "Khởi tạo vòng tròn đầu tiên ngay nơi bạn sống",
       "body": "Mở Vase Web trên testnet công khai để thử giao dịch đầu tiên, hoặc in miễn phí một tờ nhãn dán Lotus cho buổi gặp mặt địa phương hay quầy hàng tiếp theo của bạn.",
       "getStarted": "Bắt đầu",
-      "printStickers": "In tờ nhãn dán"
+      "printStickers": "In tờ nhãn dán",
+      "readVision": "Đọc Tầm nhìn"
+    },
+    "wedges": {
+      "eyebrow": "Điểm khởi đầu thực tế",
+      "heading": "Nơi lưu thông tuần hoàn bắt đầu nhanh nhất",
+      "intro": "Tiền trung thực không chờ một khu phố thay đổi chỉ sau một đêm. Giao dịch tuần hoàn bén rễ nhanh nhất ở những nơi hạ tầng thanh toán hiện tại đã hỏng hóc, đắt đỏ hoặc loại trừ người dùng:",
+      "cards": {
+        "corridors": {
+          "title": "Hành lang lạm phát cao & kiều hối",
+          "body": "Tại Argentina, Thổ Nhĩ Kỳ, Nigeria và các hành lang làm việc tự do xuyên biên giới, đồng nội tệ mất giá cùng phí chuyển tiền đắt đỏ khiến tiền mặt tiêu được và không thể bị đóng băng trở thành nhu cầu cấp thiết hằng ngày—chứ không phải lý thuyết."
+        },
+        "mutualAid": {
+          "title": "Quỹ tương trợ, hợp tác xã lao động & vòng trao đổi địa phương",
+          "body": "Ngân quỹ cộng đồng, hợp tác xã thực phẩm và nhóm trao đổi khu dân cư cần sổ sách chung minh bạch mà không bị doanh nghiệp thanh toán cắt phế hay đột ngột đóng băng tài khoản."
+        },
+        "merchants": {
+          "title": "Tiểu thương độc lập bị ép phí hoặc bị cắt dịch vụ ngân hàng",
+          "body": "Các cửa hàng nhỏ và người bán trực tuyến mệt mỏi với phí thẻ 2–3%, tiền giữ lại định kỳ và gian lận hoàn tiền có thể tự chạy thanh toán Snowstorm với độ hoàn tất dưới một giây và mức phí dưới một xu."
+        }
+      }
     }
   },
   "historyPage": {
@@ -2694,5 +2723,114 @@
     "empiricalRowLabel": "Mô phỏng vs. Thực tế:",
     "shareLink": "Chia sẻ liên kết",
     "shareCopied": "Đã sao chép!"
+  },
+  "visionPage": {
+    "meta": {
+      "title": "Bạn đã làm đúng mọi thứ. Đồng tiền thì không.",
+      "description": "Những ước mơ nào có thể thành hiện thực khi tiền mặt bình thường ngừng mất giá, tiết kiệm không cần vé sòng bạc và không ai có thể in tiền để pha loãng công sức của bạn."
+    },
+    "hero": {
+      "eyebrow": "Nếu tiền trung thực hoạt động",
+      "title": "Bạn đã làm đúng mọi thứ. Đồng tiền thì không.",
+      "epigraph": "Những ước mơ nào có thể thành hiện thực—khi tiền mặt bình thường ngừng mất giá, tiết kiệm không cần vé sòng bạc và không ai có thể in tiền để pha loãng công sức của bạn.",
+      "opening": "Bạn làm việc toàn thời gian, tránh nợ nần liều lĩnh và tiết kiệm tiền mặt—nhưng thước đo giá trị cứ liên tục co lại. Bạn không tính sai. Chính đơn vị tiền tệ trả công cho bạn đã được thiết kế để mất giá trước dòng tín dụng ngân hàng mới tạo ra."
+    },
+    "fredCallout": {
+      "eyebrow": "Cơ sở thực nghiệm · Mô phỏng FRED Hoa Kỳ 1995–2025",
+      "heading": "Y tá Maya đối mặt với đường ống tiền tín dụng",
+      "intro": "Hãy xét một nữ y tá làm việc đều đặn từ năm 1995 đến 2025, sống trong khả năng thu nhập và giữ khoản tiết kiệm tiền mặt thận trọng. Trong dữ liệu chính thức của Cục Dự trữ Liên bang Mỹ (FRED), chính đồng tiền đã âm thầm dời vạch đích ra xa:",
+      "stats": {
+        "lossLabel": "Sức mua của tiền mặt",
+        "lossValue": "−53%",
+        "lossNote": "Bị bào mòn khỏi khoản tiết kiệm tiền mặt của Maya sau 30 năm mở rộng cung tiền rộng.",
+        "top10Label": "Thị phần tài sản của nhóm 10% giàu nhất",
+        "top10Value": "67%+",
+        "top10Note": "Tỷ trọng tài sản hộ gia đình Mỹ tập trung vào nhóm 10% cao nhất khi giá tài sản bỏ xa tiền lương.",
+        "giniLabel": "So sánh hệ số Gini tài sản",
+        "giniValue": "~0,85 so với ~0,36",
+        "giniNote": "Mức độ tập trung quan sát được của tiền tín dụng so với mô phỏng tiền lành mạnh trên cùng nhóm hộ gia đình."
+      },
+      "link": "Xem mô phỏng FRED Hoa Kỳ 1995–2025 trong Phòng thí nghiệm Tiền tín dụng →"
+    },
+    "machine": {
+      "eyebrow": "Cùng một hệ thống ống dẫn, khác góc nhìn",
+      "heading": "Vì sao mỗi người nhìn thấy một bộ mặt khác của cùng một cỗ máy",
+      "intro": "Người ở các phía khác nhau trên bản đồ chính trị tranh cãi về nhãn mác trong khi đều bị siết chặt bởi đúng một cơ chế: ngân hàng tư nhân tạo tín dụng, lạm phát giá tài sản và các gói cứu trợ cho những bảng cân đối kế toán lớn nhất.",
+      "cards": {
+        "families": {
+          "title": "Các gia đình lao động",
+          "body": "Thấy nhà ở, thực phẩm và chi phí chăm sóc con cái ngày càng vượt xa đồng lương chân chính—buộc người tiết kiệm bình thường phải lao vào thị trường biến động chỉ để đứng yên tại chỗ. Tiết kiệm không nên cần đến một tấm vé sòng bạc."
+        },
+        "antiRentier": {
+          "title": "Người phê phán chủ nghĩa trục lợi địa tô",
+          "body": "Thấy ngân hàng thương mại tạo ra tín dụng từ không khí để đẩy giá tài sản sẵn có, nhốt các hộ gia đình vào vòng trả nợ lãi kép trong khi đẩy thua lỗ của định chế sang toàn xã hội. Chấm dứt dòng chuyển dịch âm thầm từ tiền lương sang chủ sở hữu tài sản bắt đầu từ việc xóa bỏ đặc quyền tạo tín dụng tư nhân."
+        },
+        "soundMoney": {
+          "title": "Người ủng hộ tiền tệ lành mạnh",
+          "body": "Thấy sự tùy nghi của ngân hàng trung ương, đặc quyền Cantillon dành cho ai chạm vào tín dụng mới đầu tiên, và Bitcoin bị kéo vào các quỹ ETF Phố Wall cùng Cái bẫy Quán cà phê (El Salvador 2021–2025), nơi thanh toán bán lẻ hằng ngày chững lại ở mức 1–2%."
+        }
+      },
+      "receipt": {
+        "leadStrong": "Đừng chỉ nghe lời chúng tôi.",
+        "leadAfter": " Hãy tự chạy dữ liệu lịch sử trên cả ba phòng thí nghiệm tương tác:",
+        "creditMoney": "Phòng thí nghiệm Tiền tín dụng (FRED)",
+        "bitcoinEconomics": "Phòng thí nghiệm Kinh tế Bitcoin",
+        "currencyCompetition": "Phòng thí nghiệm Cạnh tranh tiền tệ"
+      }
+    },
+    "outcomes": {
+      "eyebrow": "Kết quả thực tế",
+      "heading": "Điều gì thực sự thay đổi nếu Lotus thành công",
+      "intro": "Lotus (XPI) là lựa chọn thứ ba: tiền mặt kỹ thuật số ngang hàng với cơ chế phát hành Proof-of-Work có thể kiểm chứng, độ hoàn tất Snowstorm dưới một giây, và không có ủy ban hay bàn cứu trợ. Không phải không tưởng—chỉ là hạch toán trung thực:",
+      "cards": {
+        "plainCash": {
+          "title": "Tiền mặt bình thường lại phát huy tác dụng",
+          "body": "Giữ quỹ khẩn cấp sáu tháng hay khoản trả trước mua nhà bằng tiền mặt thông thường mà không cần thức nửa đêm xem biểu đồ thị trường hay mua vé sòng bạc chỉ để theo kịp giá cả."
+        },
+        "firstRelief": {
+          "title": "Lối thoát đầu tiên ở nơi đồng tiền đổ vỡ",
+          "body": "Phao cứu sinh có thể chi tiêu và không thể bị đóng băng cho một đến hai tỷ người tại các nền kinh tế lạm phát cao—như Thổ Nhĩ Kỳ, Argentina và Nigeria—những người không thể dựa vào ngân hàng địa phương hay stablecoin doanh nghiệp có thể bị phong tỏa."
+        },
+        "earnedWealth": {
+          "title": "Tài sản từ lao động, không phải đặc quyền in tiền",
+          "body": "Không có cỗ máy cứu trợ Phố Wall. Không có liên minh độc quyền tín dụng ngân hàng tư nhân. Khi không còn đòn bẩy được trợ cấp, phân bổ tài sản tự nhiên phẳng hơn rất nhiều (Gini ~0,36 so với ~0,80+ trong mô phỏng cùng hộ gia đình)—như hệ quả tự nhiên của việc bỏ luật chơi thiên vị, không phải kế hoạch hóa tập trung."
+        },
+        "peacefulDiscipline": {
+          "title": "Kỷ luật ôn hòa đối với chính phủ",
+          "body": "Chỉ cần 5–15% mức sử dụng tuần hoàn toàn cầu cũng đủ khôi phục một lối thoát tiền tệ thực sự và ôn hòa—khiến việc tiền tệ hóa thâm hụt triền miên khó có thể duy trì mà không dẫn đến sụp đổ dữ dội."
+        }
+      }
+    },
+    "objections": {
+      "eyebrow": "Đánh đổi thẳng thắn",
+      "heading": "Ba phản biện hóc búa—trả lời thẳng thắn",
+      "intro": "Sự hoài nghi là hoàn toàn xác đáng. Mọi thiết kế tiền tệ đều có những đánh đổi thực sự, và không điều nào nên bị che giấu sau khẩu hiệu.",
+      "items": {
+        "bitcoiners": {
+          "audience": "Gửi cộng đồng Bitcoin",
+          "question": "“Nguồn cung không giới hạn trần chẳng phải chỉ là một máy in tiền khác sao?”",
+          "answer": "Hãy nhìn thực tế thanh toán bán lẻ 1–2% ở El Salvador: trần cứng 21 triệu kết hợp lớp nền 7 TPS đã biến Bitcoin thành tài sản cất két mà mọi người ngại chi tiêu, trong khi chu kỳ halving mỗi bốn năm đẩy ngân sách bảo mật của thợ đào về gần số 0. Lotus tách phần dự trữ ban đầu giảm dần khỏi phần đuôi dưới tuyến tính √work được đo theo trung bình động hai năm của chính nó, trừ đi cơ chế đốt 50% phí vĩnh viễn—tiền cứng 100% theo thuật toán, không ủy ban, không vực thẳm bảo mật và không bẫy tích trữ."
+        },
+        "socialists": {
+          "audience": "Gửi những người theo chủ nghĩa xã hội & ủng hộ hàng hóa công",
+          "question": "“Ai sẽ tài trợ cho hàng hóa công? Và Proof-of-Work chẳng phải đốt năng lượng sao?”",
+          "answer": "Thiết kế tiền tệ không thay thế thuế dân chủ hay cung ứng dịch vụ công—và không nên giả vờ làm điều đó. Tiền trung thực chặn đứng dòng chuyển dịch ngầm từ tiền lương sang những người nắm giữ tài sản dùng đòn bẩy, để cộng đồng tự quyết định công khai cách tài trợ cho trường học, phòng khám và tài nguyên chung. Và đúng vậy, Proof-of-Work tiêu thụ năng lượng vật lý thực: chi phí hữu hình, không thể làm giả đó chính là mỏ neo ngăn chặn tín dụng giả mạo, nhỏ hơn rất nhiều so với sự tiêu hao tài nguyên khổng lồ của bộ máy rút trích nợ ở Phố Wall."
+        },
+        "skeptics": {
+          "audience": "Gửi những người hoài nghi",
+          "question": "“Tiền trung thực có tạo ra một xã hội không tưởng không?”",
+          "answer": "Không. “Luật chơi tốt hơn phục vụ cộng đồng; chúng không tạo ra những tấm lòng trung tín.” Tín dụng tư nhân, quyết định sai lầm và sự khác biệt về năng lực vẫn sẽ tồn tại—chúng chỉ đơn giản là không còn được trợ cấp bằng cách âm thầm pha loãng mọi người tiết kiệm trên Trái đất."
+        }
+      }
+    },
+    "cta": {
+      "eyebrow": "Những ước mơ nào có thể thành hiện thực",
+      "heading": "Từ chẩn đoán đến hành động",
+      "body": "Tự kiểm chứng bằng chứng lịch sử trong các phòng thí nghiệm tương tác, hoặc đọc lộ trình từng bước để xây dựng các nền kinh tế địa phương tuần hoàn nơi mọi người kiếm và chi tiêu XPI.",
+      "gameplan": "Xem cách chúng ta đi tới đó — Lộ trình",
+      "creditMoney": "Phòng thí nghiệm Tiền tín dụng",
+      "bitcoinEconomics": "Phòng thí nghiệm Kinh tế Bitcoin",
+      "currencyCompetition": "Phòng thí nghiệm Cạnh tranh tiền tệ"
+    }
   }
 }
