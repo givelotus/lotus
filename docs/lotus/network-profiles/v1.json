@@ -4,7 +4,7 @@
   "active_profiles": {
     "regtest": "lotus-v2-regtest-0464de78",
     "devnet": "lotus-v2-devnet-20261015-absolute1",
-    "testnet": "lotus-v2-public-testnet-2"
+    "testnet": "lotus-public-testnet-2"
   },
   "profiles": {
     "lotus-v2-regtest-0464de78": {
@@ -36,7 +36,7 @@
       "development_profile_digest_hex": "d90a3df83a680f2f9446439cc63108222da6a96ed63fe65041746a62af316de9",
       "native_transaction_version": 7
     },
-    "lotus-v2-public-testnet-2": {
+    "lotus-public-testnet-2": {
       "status": "implemented-testnet",
       "owner_approved": true,
       "release_eligible": true,

@@ -2,7 +2,7 @@
 
 Vase is the Lotus (`XPI`) web wallet and browser extension suite.
 
-- **Hosted Lotus testnet wallet (`https://wallet.lotus.net/`):** Serves the live Lotus testnet wallet directly at `/`. `GET /node-profile` advertises `"walletPayments": true`, CAIP-2 `bip122:73385671f9a3af0b0f7d2d31b8756ab5`, and `txpi1…` addresses under the active canonical profile `lotus-v2-public-testnet-2` (`extension_signing_enabled: true`).
+- **Hosted Lotus testnet wallet (`https://wallet.lotus.net/`):** Serves the live Lotus testnet wallet directly at `/`. `GET /node-profile` advertises `"walletPayments": true`, CAIP-2 `bip122:73385671f9a3af0b0f7d2d31b8756ab5`, and `txpi1…` addresses under the active canonical profile `lotus-public-testnet-2` (`extension_signing_enabled: true`).
 - **Browser extensions (`/downloads/vase-{chromium,firefox,safari}.zip`):** The Chrome, Firefox, and Safari Manifest V3 extensions implement the [`browser-connect/1`](../../docs/lotus/browser-connect.md) `MessageChannel` bridge — including SLIP-0013 sign-in (`wallet_authenticate` / `browser-connect-auth/1`) and payment intents (`wallet_fulfillIntent` with `kind: "payment"` and `broadcast: true` or `broadcast: false`). See the interactive demo at [`merchant.html`](merchant.html).
 - **Local fixture preview and regtest lab:** Running `npm run preview` serves an offline-capable practice fixture (25 XPI disposable balance, 1 XPI simulated send with 0.287 XPI fee and 1.287 XPI total, fresh session on reload) for local UI review, while `npm run preview:live` connects to an isolated local regtest node.
 
@@ -82,7 +82,7 @@ Both the fixture transport and the live check use the canonical regtest identity
 
 ### Live extension identity check (regtest) and public testnet `browser-connect/1`
 
-On the public Lotus testnet (`lotus-v2-public-testnet-2`, `extension_signing_enabled: true`, CAIP-2 `bip122:73385671f9a3af0b0f7d2d31b8756ab5`), the Chrome, Firefox, and Safari MV3 extensions (`/downloads/vase-chromium.zip`, `/downloads/vase-firefox.zip`, `/downloads/vase-safari.zip`) implement the [`browser-connect/1`](../../docs/lotus/browser-connect.md) protocol over a dedicated `MessageChannel`:
+On the public Lotus testnet (`lotus-public-testnet-2`, `extension_signing_enabled: true`, CAIP-2 `bip122:73385671f9a3af0b0f7d2d31b8756ab5`), the Chrome, Firefox, and Safari MV3 extensions (`/downloads/vase-chromium.zip`, `/downloads/vase-firefox.zip`, `/downloads/vase-safari.zip`) implement the [`browser-connect/1`](../../docs/lotus/browser-connect.md) protocol over a dedicated `MessageChannel`:
 
 - `wallet_authenticate` (`browser-connect-auth/1`) for origin-bound SLIP-0013 sign-in
 - `wallet_fulfillIntent` (`kind: "payment"`) with `broadcast: true` (sign and broadcast) or `broadcast: false` (off-chain checkout returning signed transaction bytes)
@@ -97,9 +97,9 @@ On regtest, when identity matches, the extension returns the local diagnostic `N
 
 ### Hosted Lotus testnet wallet and extension packaging
 
-`https://wallet.lotus.net/` serves the live Lotus testnet wallet directly at `/`. Its `GET /node-profile` endpoint advertises `"walletPayments": true`, CAIP-2 `bip122:73385671f9a3af0b0f7d2d31b8756ab5`, and `txpi1…` addresses bound to the active canonical testnet profile (`lotus-v2-public-testnet-2`).
+`https://wallet.lotus.net/` serves the live Lotus testnet wallet directly at `/`. Its `GET /node-profile` endpoint advertises `"walletPayments": true`, CAIP-2 `bip122:73385671f9a3af0b0f7d2d31b8756ab5`, and `txpi1…` addresses bound to the active canonical testnet profile (`lotus-public-testnet-2`).
 
-With `VITE_VASE_HOSTED_TESTNET=1` and `VITE_VASE_HOSTED_PAYMENTS=1`, set `VITE_VASE_TESTNET_REVIEW_PROFILE` to the active, owner-approved and release-eligible testnet entry in `docs/lotus/network-profiles/v1.json` (`lotus-v2-public-testnet-2`) and supply the matching block-one RPC hash through `VITE_VASE_TESTNET_REVIEW_CHECKPOINT`. Both the build and the gateway reject the provisional review registry in hosted mode. The hosted build includes full wallet setup, encrypted vault backup/recovery, signing, and broadcast, and serves the downloadable Chrome, Firefox, and Safari MV3 `browser-connect/1` extensions at `/downloads/vase-{chromium,firefox,safari}.zip`.
+With `VITE_VASE_HOSTED_TESTNET=1` and `VITE_VASE_HOSTED_PAYMENTS=1`, set `VITE_VASE_TESTNET_REVIEW_PROFILE` to the active, owner-approved and release-eligible testnet entry in `docs/lotus/network-profiles/v1.json` (`lotus-public-testnet-2`) and supply the matching block-one RPC hash through `VITE_VASE_TESTNET_REVIEW_CHECKPOINT`. Both the build and the gateway reject the provisional review registry in hosted mode. The hosted build includes full wallet setup, encrypted vault backup/recovery, signing, and broadcast, and serves the downloadable Chrome, Firefox, and Safari MV3 `browser-connect/1` extensions at `/downloads/vase-{chromium,firefox,safari}.zip`.
 
 The peer-testnet gateway uses the native Chronik explorer API. It reads block zero and block one in a single indexed snapshot and compares both with the pinned daemon identity and current RPC tip. The private regtest wallet reads its balance and history through the native API. Pending transaction lookup and broadcast still use the qualified compatibility routes.
 
