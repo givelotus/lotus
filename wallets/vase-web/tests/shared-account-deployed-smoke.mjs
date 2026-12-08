@@ -93,12 +93,27 @@ async function go(page) {
   await page.getByRole('heading', { name: 'Lotus account and wallet backups' }).waitFor();
 }
 async function home(page) {
+  const backMore = exact(page, 'Back to More'); if (await backMore.isVisible()) await backMore.click();
   const back = exact(page, 'Back to balance'); if (await back.isVisible()) await back.click();
+}
+async function openMore(page) {
+  await exact(page, 'More').click();
 }
 async function settings(page) {
   const panel = page.getByRole('heading', { name: 'Lotus account and wallet backups' });
-  if (!(await panel.isVisible())) await exact(page, 'Settings').click();
+  if (!(await panel.isVisible())) {
+    await openMore(page);
+    await page.getByRole('button', { name: /Account & Security/i }).click();
+  }
   await panel.waitFor();
+}
+async function backupSettings(page) {
+  const heading = page.getByRole('heading', { name: 'Back up this wallet' });
+  if (!(await heading.isVisible())) {
+    await openMore(page);
+    await page.getByRole('button', { name: /Recovery & Backup/i }).click();
+  }
+  await heading.waitFor();
 }
 async function receive(page) {
   await home(page);
@@ -126,7 +141,7 @@ async function passkey(page, device) {
   await page.getByLabel('Lotus account password').waitFor();
 }
 async function lock(page) {
-  await home(page); await settings(page); await exact(page, 'Lock wallet').click();
+  await home(page); await openMore(page); await page.getByRole('button', { name: /Lock wallet/i }).click();
   await page.getByRole('heading', { name: 'Lotus account and wallet backups' }).waitFor();
 }
 async function openAccountWalletReady(page, testid) {
@@ -166,7 +181,7 @@ try {
   assert.ok(accountId);
   await openAccountWalletReady(a.page, 'lotus-wallet-create');
   const identity = await receive(a.page);
-  await settings(a.page);
+  await backupSettings(a.page);
   await a.page.getByText('Recovery code', { exact: true }).click();
   await exact(a.page, 'Show recovery code').click();
   const recovery = await a.page.getByLabel('Vase recovery code').inputValue();
