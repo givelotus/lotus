@@ -61,3 +61,56 @@ export const US_HISTORICAL_GDP_GROWTH_Q_1995_2025: readonly number[] = [3.5,2.4,
 
 /** Actual annual U.S. Federal Deficit as % of federal outlays (-FYFSGDA188S / FYONGDA188S * 100, uncapped [-13% surplus to +48% deficit], 31 years). */
 export const US_HISTORICAL_DEFICIT_PCT_Y_1995_2025: readonly number[] = [11,7,1,-4,-7,-13,-7,8,17,18,13,9,6,15,40,37,36,31,20,14,12,15,17,19,22,48,41,22,28,27,25];
+
+/**
+ * Generic schema for real-world historical Credit-Money benchmarks (U.S., Argentina, Venezuela, Zimbabwe, etc.).
+ * Adding a new country dataset here + a matching preset in `CREDIT_MONEY_PRESETS` automatically wires:
+ * - calendar-year X-axes & toolbar labels (`startYear` -> `endYear` + post-data projection)
+ * - live animated macro sliders (`interestRateMonthly`, `gdpGrowthQuarterly`, `deficitPctAnnual`)
+ * - actual vs. simulated Purchasing Power, CPI, and optional Lorenz curve overlays
+ * - initial empirical wealth brackets vs. 1-holder Lotus genesis.
+ */
+export interface EmpiricalCreditMoneyDataset {
+  id: string;
+  countryName: string;
+  currencyCode: string;
+  startYear: number;
+  endYear: number;
+  /** Number of months of real historical observations (simulation projects hypothetically past this). */
+  dataMonths: number;
+  sourceLabel: string;
+  /** Optional time-varying macro inputs fed into the ABM each month. */
+  interestRateMonthly?: readonly number[];
+  gdpGrowthQuarterly?: readonly number[];
+  deficitPctAnnual?: readonly number[];
+  /** Observed purchasing power (% of startYear = 100) and CPI (startYear = 100). */
+  actualPurchasingPowerMonthly?: readonly number[];
+  actualCpiMonthly?: readonly number[];
+  /** Optional quarterly Lorenz cumulative shares: [bottom50%, bottom90%, bottom99%, bottom99.9%]. */
+  actualLorenzQuarterly?: readonly (readonly [number, number, number, number])[];
+  lorenzSourceLabel?: string;
+  lorenzGiniEnd?: number;
+  /** Optional starting wealth shares [b50, b50_90, b90_99, b99_999, top01] summing to 1.0. */
+  initialWealthBrackets?: readonly [number, number, number, number, number];
+}
+
+export const EMPIRICAL_CREDIT_MONEY_DATASETS: Record<string, EmpiricalCreditMoneyDataset> = {
+  us_1995_2025: {
+    id: "us_1995_2025",
+    countryName: "U.S.",
+    currencyCode: "USD",
+    startYear: 1995,
+    endYear: 2025,
+    dataMonths: 360,
+    sourceLabel: "FRED CPI-U",
+    interestRateMonthly: US_HISTORICAL_FEDFUNDS_1995_2025,
+    gdpGrowthQuarterly: US_HISTORICAL_GDP_GROWTH_Q_1995_2025,
+    deficitPctAnnual: US_HISTORICAL_DEFICIT_PCT_Y_1995_2025,
+    actualPurchasingPowerMonthly: US_ACTUAL_PURCHASING_POWER_1995_2025,
+    actualCpiMonthly: US_ACTUAL_CPI_1995_2025,
+    actualLorenzQuarterly: US_DFA_LORENZ_QUARTERLY_1995_2025,
+    lorenzSourceLabel: "Fed DFA",
+    lorenzGiniEnd: US_1995_2025_META.dfaGini,
+    initialWealthBrackets: [0.035, 0.355, 0.346, 0.154, 0.11],
+  },
+};

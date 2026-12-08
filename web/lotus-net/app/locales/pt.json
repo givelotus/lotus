@@ -2106,8 +2106,8 @@
     "grid": {
       "ariaLabel": "Famílias simuladas coloridas por solvência patrimonial",
       "intro": "Cada bloco representa uma família simulada diante da mesma renda e emergências. Clique em qualquer bloco para inspecionar seu balanço; Maya (Enfermeira) está fixada no bloco 1.",
-      "legendCreditor": "Credor Líquido",
-      "legendSolvent": "Solvente",
+      "legendCreditor": "Poupador Sólido (reserva 1+ ano)",
+      "legendSolvent": "Solvente (Poupança Moderada)",
       "legendTight": "Apertado / Vivendo de Salário em Salário",
       "legendUnderwater": "No Vermelho (Dívida Líquida)",
       "cellLabel": "Família #{id} ({status}): Caixa {cash}, Dívida {debt}, Patrimônio Líquido {netWorth} (Ano 0 real)",

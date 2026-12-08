@@ -2106,8 +2106,8 @@
     "grid": {
       "ariaLabel": "Ménages simulés colorés selon leur solvabilité",
       "intro": "Chaque tuile représente un ménage simulé soumis aux mêmes revenus et chocs. Cliquez pour inspecter son bilan ; Maya (infirmière) est épinglée en tuile 1.",
-      "legendCreditor": "Créancier net",
-      "legendSolvent": "Solvable",
+      "legendCreditor": "Épargnant solide (réserve 1+ an)",
+      "legendSolvent": "Solvable (épargne modérée)",
       "legendTight": "Serré / De paie en paie",
       "legendUnderwater": "Sous l’eau (dette nette)",
       "cellLabel": "Ménage #{id} ({status}) : Liquidités {cash}, Dette {debt}, Valeur nette {netWorth} (An 0 réel)",

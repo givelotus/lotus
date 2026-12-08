@@ -2106,8 +2106,8 @@
     "grid": {
       "ariaLabel": "Simulierte Haushalte, eingefärbt nach Solvenz",
       "intro": "Jede Kachel ist ein simulierter Haushalt mit identischen Einkommens- und Notfallschocks. Klicken Sie für die Bilanz; Maya (Pflegerin) ist auf Kachel 1 fixiert.",
-      "legendCreditor": "Nettogläubiger",
-      "legendSolvent": "Solvent",
+      "legendCreditor": "Starke Rücklagen (1+ Jahr)",
+      "legendSolvent": "Solvent (moderate Ersparnisse)",
       "legendTight": "Knapp / Von Gehaltsscheck zu Gehaltsscheck",
       "legendUnderwater": "Unter Wasser (Nettoschulden)",
       "cellLabel": "Haushalt #{id} ({status}): Bargeld {cash}, Schulden {debt}, Nettovermögen {netWorth} (J0 real)",

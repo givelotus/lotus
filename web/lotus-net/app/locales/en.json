@@ -2106,8 +2106,8 @@
     "grid": {
       "ariaLabel": "Simulated households colored by balance-sheet solvency",
       "intro": "Each tile is a simulated household facing identical real-world income and emergency shocks. Click or arrow-key any tile to inspect its balance sheet; Maya (Nurse) is pinned at tile 1.",
-      "legendCreditor": "Net Creditor",
-      "legendSolvent": "Solvent",
+      "legendCreditor": "Strong Saver (1yr+ reserve)",
+      "legendSolvent": "Solvent (Moderate Savings)",
       "legendTight": "Tight / Paycheck-to-Paycheck",
       "legendUnderwater": "Underwater (Net Debt)",
       "cellLabel": "Household #{id} ({status}): Cash {cash}, Debt {debt}, Net Worth {netWorth} (Y0 real)",

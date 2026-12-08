@@ -2106,8 +2106,8 @@
     "grid": {
       "ariaLabel": "Rumah tangga simulasi diwarnai menurut solvabilitas neraca",
       "intro": "Setiap ubin adalah rumah tangga simulasi dengan pendapatan dan guncangan darurat identik. Klik ubin mana saja untuk memeriksa neracanya; Maya (Perawat) disematkan di ubin 1.",
-      "legendCreditor": "Kreditur Neto",
-      "legendSolvent": "Solven",
+      "legendCreditor": "Penabung Kuat (cadangan 1+ thn)",
+      "legendSolvent": "Solven (Tabungan Sedang)",
       "legendTight": "Ketat / Pas-pasan",
       "legendUnderwater": "Terlilit Utang (Utang Neto)",
       "cellLabel": "Rumah Tangga #{id} ({status}): Tunai {cash}, Utang {debt}, Kekayaan Bersih {netWorth} (Thn 0 riil)",
