@@ -734,7 +734,19 @@
       "kpiUsers": "世界ユーザー数",
       "kpiPrice": "XPI 価格 (AVU)",
       "kpiTown": "10億人上限に対する普及率",
-      "townAria": "150エージェントのライブ普及グリッド"
+      "townAria": "150エージェントのライブ普及グリッド",
+      "kpiGlobalShare": "世界人口70億人に対する比率",
+      "noTipShort": "転換なし",
+      "noTipBadge": "60年以内に世界的転換なし",
+      "regime_slow": "緩やか",
+      "regime_modest": "中程度",
+      "regime_fast": "急速",
+      "stratumEmerging": "新興国",
+      "stratumDeveloping": "途上国",
+      "stratumDeveloped": "先進国",
+      "pioneerZoom": "先駆層 (~25万人 · 10,000倍拡大)",
+      "minerFleet": "独立マイナー群",
+      "provenance": "層化グローバル代理ABM · {cohorts}コホート + 32マイナー → 70億人 · {done}/{total} LHSシード · 予測ではなくモデルです。"
     }
   },
   "wallets": {

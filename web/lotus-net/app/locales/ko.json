@@ -734,7 +734,19 @@
       "kpiUsers": "글로벌 사용자",
       "kpiPrice": "XPI 가격 (AVU)",
       "kpiTown": "10억 목표 대비 채택률",
-      "townAria": "150개 에이전트 실시간 채택 그리드"
+      "townAria": "150개 에이전트 실시간 채택 그리드",
+      "kpiGlobalShare": "세계 인구 70억 대비 비율",
+      "noTipShort": "전환 없음",
+      "noTipBadge": "60년 내 글로벌 전환 없음",
+      "regime_slow": "느림",
+      "regime_modest": "보통",
+      "regime_fast": "빠름",
+      "stratumEmerging": "신흥국",
+      "stratumDeveloping": "개발도상국",
+      "stratumDeveloped": "선진국",
+      "pioneerZoom": "선구자 (~25만 · 10,000배 확대)",
+      "minerFleet": "개별 채굴자 군",
+      "provenance": "계층화 글로벌 대리 ABM · {cohorts} 코호트 + 32 채굴자 → 70억 명 · {done}/{total} LHS 시드 · 예측이 아닌 시뮬레이션 모델."
     }
   },
   "wallets": {

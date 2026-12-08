@@ -734,7 +734,19 @@
       "kpiUsers": "Global Users",
       "kpiPrice": "XPI Price (AVU)",
       "kpiTown": "Share of 1B Target Ceiling",
-      "townAria": "Live 150-agent neighborhood adoption grid"
+      "townAria": "Live 150-agent neighborhood adoption grid",
+      "kpiGlobalShare": "Share of 7B Global Pop",
+      "noTipShort": "No tipping",
+      "noTipBadge": "No global tipping in 60y",
+      "regime_slow": "Slow",
+      "regime_modest": "Modest",
+      "regime_fast": "Fast",
+      "stratumEmerging": "Emerging",
+      "stratumDeveloping": "Developing",
+      "stratumDeveloped": "Developed",
+      "pioneerZoom": "Pioneers (~250K · 10,000× zoom)",
+      "minerFleet": "Discrete Miner Fleet",
+      "provenance": "Stratified global proxy ABM · {cohorts} weighted cohorts + 32 discrete miners → 7.0B pop · {done}/{total} LHS seeds · Illustrative model, not a forecast."
     }
   },
   "wallets": {

@@ -734,7 +734,19 @@
       "kpiUsers": "वैश्विक उपयोगकर्ता",
       "kpiPrice": "XPI मूल्य (AVU)",
       "kpiTown": "1 अरब लक्ष्य का हिस्सा",
-      "townAria": "लाइव 150-एजेंट पड़ोस ग्रिड"
+      "townAria": "लाइव 150-एजेंट पड़ोस ग्रिड",
+      "kpiGlobalShare": "7 अरब वैश्विक आबादी का हिस्सा",
+      "noTipShort": "कोई टिपिंग नहीं",
+      "noTipBadge": "60 वर्षों में वैश्विक टिपिंग नहीं",
+      "regime_slow": "धीमा",
+      "regime_modest": "मध्यम",
+      "regime_fast": "तेज़",
+      "stratumEmerging": "उभरते बाजार",
+      "stratumDeveloping": "विकासशील",
+      "stratumDeveloped": "विकसित",
+      "pioneerZoom": "पायनियर्स (~250K · 10,000× ज़ूम)",
+      "minerFleet": "माइनर फ्लीट",
+      "provenance": "स्तरीकृत वैश्विक प्रॉक्सी ABM · {cohorts} समूह + 32 माइनर → 7.0B आबादी · {done}/{total} LHS सीड्स · केवल मॉडल, पूर्वानुमान नहीं।"
     }
   },
   "wallets": {

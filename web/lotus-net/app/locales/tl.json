@@ -734,7 +734,19 @@
       "kpiUsers": "Pandaigdigang Gumagamit",
       "kpiPrice": "Presyo ng XPI (AVU)",
       "kpiTown": "Bahagi ng 1B Target",
-      "townAria": "Live na 150-agent adoption grid"
+      "townAria": "Live na 150-agent adoption grid",
+      "kpiGlobalShare": "Bahagi ng 7B Populasyon",
+      "noTipShort": "Walang tipping",
+      "noTipBadge": "Walang global tipping sa 60 taon",
+      "regime_slow": "Mabagal",
+      "regime_modest": "Katamtaman",
+      "regime_fast": "Mabilis",
+      "stratumEmerging": "Emerging",
+      "stratumDeveloping": "Developing",
+      "stratumDeveloped": "Developed",
+      "pioneerZoom": "Pioneers (~250K · 10,000× zoom)",
+      "minerFleet": "Discrete Miner Fleet",
+      "provenance": "Stratified global proxy ABM · {cohorts} cohort + 32 miner → 7.0B pop · {done}/{total} LHS seeds · Modelo lamang, hindi hula."
     }
   },
   "wallets": {

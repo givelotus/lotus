@@ -734,7 +734,19 @@
       "kpiUsers": "Utilisateurs mondiaux",
       "kpiPrice": "Prix XPI (AVU)",
       "kpiTown": "Part du plafond de 1 Md",
-      "townAria": "Grille d’adoption en direct de 150 agents"
+      "townAria": "Grille d’adoption en direct de 150 agents",
+      "kpiGlobalShare": "Part des 7 Md mondiaux",
+      "noTipShort": "Pas de bascule",
+      "noTipBadge": "Pas de bascule globale en 60 ans",
+      "regime_slow": "Lent",
+      "regime_modest": "Modéré",
+      "regime_fast": "Rapide",
+      "stratumEmerging": "Émergents",
+      "stratumDeveloping": "En développement",
+      "stratumDeveloped": "Développés",
+      "pioneerZoom": "Pionniers (~250K · zoom 10 000×)",
+      "minerFleet": "Flotte de mineurs discrets",
+      "provenance": "ABM proxy mondial stratifié · {cohorts} cohortes + 32 mineurs → 7,0 Md · {done}/{total} graines LHS · Modèle illustratif, pas une prévision."
     }
   },
   "wallets": {

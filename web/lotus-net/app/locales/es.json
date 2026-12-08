@@ -734,7 +734,19 @@
       "kpiUsers": "Usuarios globales",
       "kpiPrice": "Precio XPI (AVU)",
       "kpiTown": "Cuota del techo de 1B",
-      "townAria": "Cuadrícula en vivo de 150 agentes"
+      "townAria": "Cuadrícula en vivo de 150 agentes",
+      "kpiGlobalShare": "Cuota de 7B pob. mundial",
+      "noTipShort": "Sin vuelco",
+      "noTipBadge": "Sin vuelco global en 60 años",
+      "regime_slow": "Lento",
+      "regime_modest": "Moderado",
+      "regime_fast": "Rápido",
+      "stratumEmerging": "Emergentes",
+      "stratumDeveloping": "En desarrollo",
+      "stratumDeveloped": "Desarrollados",
+      "pioneerZoom": "Pioneros (~250K · zoom 10.000×)",
+      "minerFleet": "Flota minera discreta",
+      "provenance": "ABM proxy global estratificado · {cohorts} cohortes + 32 mineros → 7,0B · {done}/{total} semillas LHS · Modelo ilustrativo, no pronóstico."
     }
   },
   "wallets": {
