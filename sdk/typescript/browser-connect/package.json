@@ -1,0 +1,60 @@
+{
+  "name": "@browser-connect/client",
+  "version": "0.1.0",
+  "description": "Zero-dependency browser-connect/1 client for stealth MessageChannel wallet sessions, Sign in with Vase (browser-connect-auth/1), and Buy with Vase payments.",
+  "license": "MIT",
+  "homepage": "https://lotus.net/developers/",
+  "bugs": {
+    "url": "https://github.com/givelotus/lotus/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/givelotus/lotus.git",
+    "directory": "sdk/typescript/browser-connect"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./verify": {
+      "types": "./dist/verify.d.ts",
+      "import": "./dist/verify.js",
+      "default": "./dist/verify.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "peerDependencies": {
+    "@noble/curves": "^1.9.1",
+    "@noble/hashes": "^1.8.0"
+  },
+  "peerDependenciesMeta": {
+    "@noble/curves": {
+      "optional": true
+    },
+    "@noble/hashes": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@noble/curves": "1.9.1",
+    "@noble/hashes": "1.8.0",
+    "typescript": "^5.9.3"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --pretty false",
+    "typecheck": "tsc -p tsconfig.json --noEmit --pretty false",
+    "test": "npm run build && node --test test/*.test.mjs"
+  }
+}
