@@ -48,7 +48,7 @@
       "signing_chain_id_hex": "5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b",
       "caip2": "bip122:73385671f9a3af0b0f7d2d31b8756ab5",
       "rpc_genesis_byte_order": "native",
-      "extension_signing_enabled": false,
+      "extension_signing_enabled": true,
       "source_commit": "81854d7c802842f165da86273480f8d73f8021cd",
       "source_tree": "eba045e638193568d440d5645696b4254cf35d59",
       "daemon_sha256": "85249eb722540ca518b9663ceb96253a86f41c2a70949d7f9cfe8097896849e5",

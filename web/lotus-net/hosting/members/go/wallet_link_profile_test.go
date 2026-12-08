@@ -17,7 +17,7 @@ func testWalletRegistry() map[string]any {
 		"active_profiles": map[string]string{"testnet": "wallet-fixture"},
 		"profiles": map[string]map[string]any{"wallet-fixture": {
 			"status": "implemented-testnet", "owner_approved": true, "release_eligible": true,
-			"extension_signing_enabled": false, "rpc_network": "test", "native_address_hrp": "txpi",
+			"extension_signing_enabled": true, "rpc_network": "test", "native_address_hrp": "txpi",
 			"native_transaction_version": 7, "rpc_genesis_byte_order": "native", "genesis_rpc_hex": genesis,
 			"genesis_chronik_hex": genesis, "signing_chain_id_hex": strings.Repeat("b", 64),
 			"chronik_index_profile_id": strings.Repeat("c", 64), "block_1_rpc_hex": strings.Repeat("d", 64),
@@ -55,7 +55,7 @@ func TestQualifiedWalletLinkProfile(t *testing.T) {
 	bad(raw, strings.Repeat("0", 64), checkpoint)
 	bad(raw, digest, strings.Repeat("f", 64))
 	for field, invalid := range map[string]any{"owner_approved": false, "release_eligible": false,
-		"status": "provisional-daemon", "extension_signing_enabled": true, "rpc_genesis_byte_order": "reverse-native"} {
+		"status": "provisional-daemon", "extension_signing_enabled": false, "rpc_genesis_byte_order": "reverse-native"} {
 		formal := entry[field]
 		entry[field] = invalid
 		raw, digest = encodeWalletRegistry(t, registry)

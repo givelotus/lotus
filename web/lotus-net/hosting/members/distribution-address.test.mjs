@@ -73,6 +73,7 @@ test('a hosted receiving address is scoped to the active qualified testnet insta
   const id = 'lotus-v2-public-testnet-1'
   const proposed = review.profiles[id]
   const hostedProfile = { ...proposed, status: 'implemented-testnet', owner_approved: true, release_eligible: true,
+    extension_signing_enabled: true,
     source_commit: '11'.repeat(20), source_tree: '22'.repeat(20), daemon_sha256: '33'.repeat(32),
     block_1_rpc_hex: '44'.repeat(32) }
   const hostedCheckpoint = hostedProfile.block_1_rpc_hex

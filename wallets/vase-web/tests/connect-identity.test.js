@@ -97,6 +97,7 @@ test('Vase hosted builds use the canonical admitted profile and cannot select a 
   // consumes this fixture as a trusted registry.
   const profile = {
     ...testnetRegistry.profiles[id], status: 'implemented-testnet', owner_approved: true, release_eligible: true,
+    extension_signing_enabled: true,
     source_commit: 'c'.repeat(40), source_tree: 'e'.repeat(40), daemon_sha256: 'a'.repeat(64),
     block_1_rpc_hex: 'bc'.repeat(32),
   };
@@ -105,7 +106,7 @@ test('Vase hosted builds use the canonical admitted profile and cannot select a 
   assert.deepEqual(qualifiedHostedVaseProfile(registry, id, checkpoint), profile);
   assert.throws(() => qualifiedHostedVaseProfile(registry, id, 'ab'.repeat(32)), /checkpoint differs/);
   for (const change of [
-    { owner_approved: false }, { release_eligible: false }, { extension_signing_enabled: true },
+    { owner_approved: false }, { release_eligible: false }, { extension_signing_enabled: false },
     { rpc_genesis_byte_order: 'reverse-native' }, { genesis_chronik_hex: 'a'.repeat(64) },
     { signing_chain_id_hex: '0'.repeat(64) }, { chronik_index_profile_id: 'wrong' },
     { source_tree: null }, { daemon_sha256: null }, { block_1_rpc_hex: null },
