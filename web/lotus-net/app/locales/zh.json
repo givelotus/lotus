@@ -2221,7 +2221,11 @@
       "mayaCompareSubtitle": "同样的工作，同样的突发状况，同样的初始 100 现金与 0 债务——唯一改变的是货币体系。 所有数值均按第 0 年实际购买力折算。",
       "mayaCreditHeading": "信用货币下的 Maya",
       "mayaLotusHeading": "Lotus 下的同一个 Maya",
-      "mayaLotusCapital": "月度资本回报"
+      "mayaLotusCapital": "月度资本回报",
+      "householdCompareTitle": "已选家庭 #{id} — 平行宇宙对比",
+      "householdCreditHeading": "信用货币中的家庭 #{id}",
+      "householdLotusHeading": "Lotus 中的同一家庭 #{id}",
+      "resetToMaya": "← 返回 Maya (#1)"
     },
     "social": {
       "heading": "下游社会指标（实证弹性估算）",

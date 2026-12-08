@@ -2221,7 +2221,11 @@
       "mayaCompareSubtitle": "Cùng công việc, cùng những biến cố khẩn cấp, cùng mức khởi đầu 100 tiền mặt và 0 nợ—chỉ có hệ thống tiền tệ thay đổi. Mọi số liệu tính theo sức mua thực Năm 0.",
       "mayaCreditHeading": "Maya trong Tiền tín dụng",
       "mayaLotusHeading": "Cùng Maya trong Lotus",
-      "mayaLotusCapital": "Lợi Nhuận Vốn Hằng Tháng"
+      "mayaLotusCapital": "Lợi Nhuận Vốn Hằng Tháng",
+      "householdCompareTitle": "Hộ gia đình đã chọn #{id} — Hai vũ trụ song song",
+      "householdCreditHeading": "Hộ #{id} trong tiền tín dụng",
+      "householdLotusHeading": "Cùng hộ #{id} trong Lotus",
+      "resetToMaya": "← Quay lại Maya (#1)"
     },
     "social": {
       "heading": "Chỉ số xã hội hệ quả (ước lượng thực nghiệm)",

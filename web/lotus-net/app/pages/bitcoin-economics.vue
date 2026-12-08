@@ -877,6 +877,7 @@ const references = computed(() => [
                 <AbmAgentGrid
                   :cells="shopCells"
                   :columns="shopGridColumns"
+                  :selected-id="selectedShopId"
                   :aria-label="t('bitcoinEconomics.grid.ariaLabel')"
                   :legend="shopLegend"
                   @select="selectedShopId = $event"
@@ -959,6 +960,7 @@ const references = computed(() => [
                 <AbmAgentGrid
                   :cells="lotusShopCells"
                   :columns="shopGridColumns"
+                  :selected-id="selectedShopId"
                   :aria-label="t('bitcoinEconomics.dual.lotusGridAriaLabel')"
                   :legend="lotusShopLegend"
                   @select="selectedShopId = $event"

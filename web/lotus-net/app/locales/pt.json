@@ -2221,7 +2221,11 @@
       "mayaCompareSubtitle": "Mesmo trabalho, mesmas emergências, mesmo ponto de partida com 100 em caixa e 0 em dívida — apenas o sistema monetário mudou. Valores em poder de compra real do Ano 0.",
       "mayaCreditHeading": "Maya no dinheiro de crédito",
       "mayaLotusHeading": "Mesma Maya no Lotus",
-      "mayaLotusCapital": "Retorno Mensal de Capital"
+      "mayaLotusCapital": "Retorno Mensal de Capital",
+      "householdCompareTitle": "Família selecionada #{id} — Universos Paralelos",
+      "householdCreditHeading": "Família #{id} em Dinheiro-Crédito",
+      "householdLotusHeading": "Mesma Família #{id} em Lotus",
+      "resetToMaya": "← Voltar para Maya (#1)"
     },
     "social": {
       "heading": "Indicadores sociais derivados (estimativas empíricas)",

@@ -2221,7 +2221,11 @@
       "mayaCompareSubtitle": "Same job, same emergencies, same starting 100 cash and 0 debt—only the monetary system changed. All figures in Year-0 real purchasing power.",
       "mayaCreditHeading": "Credit-Money Maya",
       "mayaLotusHeading": "Same Maya in Lotus",
-      "mayaLotusCapital": "Monthly Capital Return"
+      "mayaLotusCapital": "Monthly Capital Return",
+      "householdCompareTitle": "Selected Household #{id} — Parallel Universes",
+      "householdCreditHeading": "Credit-Money Household #{id}",
+      "householdLotusHeading": "Same Household #{id} in Lotus",
+      "resetToMaya": "← Back to Maya (#1)"
     },
     "social": {
       "heading": "Downstream Social Indicators (Empirical Elasticity Estimates)",

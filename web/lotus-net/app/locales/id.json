@@ -2221,7 +2221,11 @@
       "mayaCompareSubtitle": "Pekerjaan sama, keadaan darurat sama, modal awal 100 kas dan 0 utang yang sama—hanya sistem moneternya yang berubah. Semua angka dalam daya beli riil Tahun ke-0.",
       "mayaCreditHeading": "Maya di Uang Kredit",
       "mayaLotusHeading": "Maya yang Sama di Lotus",
-      "mayaLotusCapital": "Imbal Hasil Modal Bulanan"
+      "mayaLotusCapital": "Imbal Hasil Modal Bulanan",
+      "householdCompareTitle": "Rumah Tangga Terpilih #{id} — Alam Semesta Paralel",
+      "householdCreditHeading": "Rumah Tangga #{id} di Uang Kredit",
+      "householdLotusHeading": "Rumah Tangga #{id} yang Sama di Lotus",
+      "resetToMaya": "← Kembali ke Maya (#1)"
     },
     "social": {
       "heading": "Indikator Sosial Hilir (Estimasi Elastisitas Empiris)",
