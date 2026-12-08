@@ -676,7 +676,10 @@
       "exitFullscreen": "Thoát chế độ toàn màn hình",
       "paper": "Đọc bài nghiên cứu đằng sau các biểu đồ này",
       "openVase": "Mở Vase Web ↗",
-      "getStarted": "Bắt đầu"
+      "getStarted": "Bắt đầu",
+      "labsEyebrow": "Mô phỏng tương tác",
+      "labsHeading": "Tự mình kiểm chứng kinh tế học",
+      "labsCta": "Mở mô phỏng"
     },
     "inflation": {
       "title": "Giá USD danh nghĩa dưới lạm phát & siêu lạm phát",

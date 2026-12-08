@@ -676,7 +676,10 @@
       "exitFullscreen": "Keluar dari layar penuh",
       "paper": "Baca makalah di balik diagram ini",
       "openVase": "Buka Vase Web ↗",
-      "getStarted": "Mulai"
+      "getStarted": "Mulai",
+      "labsEyebrow": "Simulasi Interaktif",
+      "labsHeading": "Uji sendiri ekonominya",
+      "labsCta": "Buka Simulasi"
     },
     "inflation": {
       "title": "Harga USD nominal saat inflasi & hiperinflasi dolar",

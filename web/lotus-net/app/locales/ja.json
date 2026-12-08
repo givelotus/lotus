@@ -676,7 +676,10 @@
       "exitFullscreen": "全画面表示を終了",
       "paper": "これらの図のもとになった論文を読む",
       "openVase": "Vase Web を開く ↗",
-      "getStarted": "はじめる"
+      "getStarted": "はじめる",
+      "labsEyebrow": "インタラクティブ・シミュレーション",
+      "labsHeading": "経済モデルを自分で検証する",
+      "labsCta": "シミュレーションを開く"
     },
     "inflation": {
       "title": "米ドルインフレ・ハイパーインフレ下の名目USD価格",

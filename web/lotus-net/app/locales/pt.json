@@ -676,7 +676,10 @@
       "exitFullscreen": "Sair da tela cheia",
       "paper": "Leia o artigo por trás destes gráficos",
       "openVase": "Abrir Vase Web ↗",
-      "getStarted": "Começar"
+      "getStarted": "Começar",
+      "labsEyebrow": "Simulações Interativas",
+      "labsHeading": "Teste a economia você mesmo",
+      "labsCta": "Abrir Simulação"
     },
     "inflation": {
       "title": "Preço nominal em USD sob inflação e hiperinflação",

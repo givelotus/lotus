@@ -676,7 +676,10 @@
       "exitFullscreen": "Lumabas sa full screen",
       "paper": "Basahin ang papel sa likod ng mga chart na ito",
       "openVase": "Buksan ang Vase Web ↗",
-      "getStarted": "Magsimula"
+      "getStarted": "Magsimula",
+      "labsEyebrow": "Mga Interactive na Simulasyon",
+      "labsHeading": "Subukan ang ekonomiya nang mag-isa",
+      "labsCta": "Buksan ang Simulasyon"
     },
     "inflation": {
       "title": "Nominal na presyo sa USD sa implasyon at hyperinflation",

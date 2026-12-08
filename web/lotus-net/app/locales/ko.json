@@ -676,7 +676,10 @@
       "exitFullscreen": "전체 화면 종료",
       "paper": "이 그래프의 바탕이 된 논문 읽기",
       "openVase": "Vase Web 열기 ↗",
-      "getStarted": "시작하기"
+      "getStarted": "시작하기",
+      "labsEyebrow": "인터랙티브 시뮬레이션",
+      "labsHeading": "경제 모델을 직접 실험해 보세요",
+      "labsCta": "시뮬레이션 열기"
     },
     "inflation": {
       "title": "달러 인플레이션 및 하이퍼인플레이션 시 명목 USD 가격",

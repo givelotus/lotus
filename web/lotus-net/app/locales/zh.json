@@ -676,7 +676,10 @@
       "exitFullscreen": "退出全屏",
       "paper": "阅读这些图表背后的论文",
       "openVase": "打开 Vase Web ↗",
-      "getStarted": "快速开始"
+      "getStarted": "快速开始",
+      "labsEyebrow": "交互式模拟",
+      "labsHeading": "亲自验证这些经济学模型",
+      "labsCta": "打开模拟器"
     },
     "inflation": {
       "title": "美元通胀与恶性通胀下的名义美元价格",

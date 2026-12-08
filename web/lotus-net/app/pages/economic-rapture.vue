@@ -97,6 +97,9 @@ async function toggleFullscreen() {
         <span aria-hidden="true">←</span> {{ t("raptureInfographic.page.back") }}
       </NuxtLink>
       <div class="rapture-bar-controls">
+        <a href="#interactive-simulations" class="rapture-labs-jump">
+          {{ t("raptureInfographic.page.labsEyebrow") }} ↓
+        </a>
         <LotusSelect
           :model-value="locale"
           :options="localeOptions"
@@ -110,15 +113,39 @@ async function toggleFullscreen() {
       </div>
     </div>
     <EconomicRaptureInfographic />
+
+    <section id="interactive-simulations" class="rapture-labs" aria-labelledby="rapture-labs-heading">
+      <div class="rapture-labs-head">
+        <p class="rapture-labs-eyebrow">{{ t("raptureInfographic.page.labsEyebrow") }}</p>
+        <h2 id="rapture-labs-heading" class="rapture-labs-heading">
+          {{ t("raptureInfographic.page.labsHeading") }}
+        </h2>
+      </div>
+      <div class="rapture-labs-grid">
+        <NuxtLink class="rapture-lab-card" :to="lp('/credit-money/')">
+          <span class="rapture-lab-title">{{ t("creditMoney.hero.title") }}</span>
+          <span class="rapture-lab-desc">{{ t("creditMoney.hero.lead") }}</span>
+          <span class="rapture-lab-cta">{{ t("raptureInfographic.page.labsCta") }} →</span>
+        </NuxtLink>
+        <NuxtLink class="rapture-lab-card" :to="lp('/bitcoin-economics/')">
+          <span class="rapture-lab-title">{{ t("bitcoinEconomics.hero.title") }}</span>
+          <span class="rapture-lab-desc">{{ t("bitcoinEconomics.hero.lead") }}</span>
+          <span class="rapture-lab-cta">{{ t("raptureInfographic.page.labsCta") }} →</span>
+        </NuxtLink>
+        <NuxtLink class="rapture-lab-card" :to="lp('/currency-competition/')">
+          <span class="rapture-lab-title">{{ t("currencyComp.hero.title") }}</span>
+          <span class="rapture-lab-desc">{{ t("currencyComp.hero.lead") }}</span>
+          <span class="rapture-lab-cta">{{ t("raptureInfographic.page.labsCta") }} →</span>
+        </NuxtLink>
+      </div>
+    </section>
+
     <div class="rapture-more">
       <div class="rapture-more-actions">
         <LotusButton :href="vaseUrl" external variant="primary">{{ t("raptureInfographic.page.openVase") }}</LotusButton>
         <LotusButton to="/get-started/" variant="secondary">{{ t("raptureInfographic.page.getStarted") }}</LotusButton>
       </div>
       <div class="rapture-more-links">
-        <NuxtLink class="rapture-paper-link" :to="lp('/credit-money/')">{{ t("creditMoney.hero.title") }}</NuxtLink>
-        <NuxtLink class="rapture-paper-link" :to="lp('/bitcoin-economics/')">{{ t("bitcoinEconomics.hero.title") }}</NuxtLink>
-        <NuxtLink class="rapture-paper-link" :to="lp('/currency-competition/')">{{ t("currencyComp.hero.title") }}</NuxtLink>
         <NuxtLink class="rapture-paper-link" :to="lp('/research/#money')">{{ t("raptureInfographic.page.paper") }}</NuxtLink>
       </div>
     </div>
@@ -219,6 +246,90 @@ body.rapture-fullview .site-footer {
 }
 .rapture-paper-link {
   font-weight: 700;
+}
+.rapture-labs-jump {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.45rem 1rem;
+  border-radius: 2rem;
+  border: 1.5px solid rgba(107, 0, 128, 0.35);
+  background: rgba(107, 0, 128, 0.06);
+  color: var(--purple);
+  font-weight: 800;
+  font-size: 0.92rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.rapture-labs-jump:hover {
+  background: rgba(107, 0, 128, 0.12);
+}
+.rapture-labs {
+  max-width: 118rem;
+  margin: 2.2rem auto 0;
+  padding-top: 1.6rem;
+  border-top: 1px solid #e3dae6;
+}
+.rapture-labs-head {
+  margin-bottom: 1rem;
+}
+.rapture-labs-eyebrow {
+  margin: 0 0 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--purple);
+}
+.rapture-labs-heading {
+  margin: 0;
+  font-size: clamp(1.3rem, 2vw, 1.75rem);
+  font-weight: 800;
+  color: var(--ink, #1c1026);
+}
+.rapture-labs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+.rapture-lab-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1.25rem;
+  border-radius: 1rem;
+  border: 1.5px solid #e3dae6;
+  background: #fff;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+.rapture-lab-card:hover {
+  border-color: var(--purple);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(107, 0, 128, 0.09);
+}
+.rapture-lab-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--ink, #1c1026);
+}
+.rapture-lab-desc {
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--muted, #5c4e68);
+  flex: 1;
+}
+.rapture-lab-cta {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--purple);
+  margin-top: 0.25rem;
+}
+@media (max-width: 56rem) {
+  .rapture-labs-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 40rem) {
   .rapture-bar {
