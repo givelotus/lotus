@@ -40,6 +40,9 @@ export const BTC_ACTUAL_PRICE_USD_2009_2026: readonly number[] = [0,0,0,0,0,0,0,
  * - Official BCRA / INDEC / World Bank annual inflation & real ARS purchasing power (~100 -> <1 over 10 yrs)
  * - Chainalysis / River / Fed SHED empirical BTC split: ~15-25% store-of-value holding vs ~1-2% retail checkout.
  */
+/** Official Argentina ARS Purchasing Power (% of Jan 2015 = 100 -> ~0.5% in Jan 2025, 121 months; INDEC/IMF & World Bank FP.CPI.TOTL.ZG). */
+export const ARGENTINA_2015_2025_PP_M: readonly number[] = [100.0,98.06,96.16,94.29,92.46,90.67,88.91,87.19,85.49,83.84,82.21,80.62,79.05,76.82,74.66,72.56,70.51,68.53,66.6,64.72,62.9,61.13,59.4,57.73,56.1,55.05,54.01,52.99,51.99,51.0,50.04,49.1,48.17,47.26,46.37,45.49,44.63,43.55,42.49,41.46,40.45,39.47,38.51,37.58,36.67,35.78,34.91,34.06,33.23,32.07,30.94,29.86,28.81,27.8,26.82,25.88,24.98,24.1,23.25,22.44,21.65,21.03,20.42,19.83,19.26,18.71,18.17,17.65,17.14,16.64,16.16,15.7,15.25,14.75,14.28,13.81,13.37,12.93,12.52,12.11,11.72,11.34,10.97,10.62,10.27,9.82,9.38,8.97,8.57,8.19,7.83,7.48,7.15,6.83,6.53,6.24,5.96,5.55,5.17,4.82,4.49,4.19,3.9,3.63,3.39,3.16,2.94,2.74,2.55,2.32,2.1,1.91,1.73,1.57,1.43,1.3,1.18,1.07,0.97,0.88,0.8];
+
 export const REAL_WORLD_CURRENCY_BENCHMARKS = {
   source: "IMF / World Bank / INDEC (Argentina 2015-2025) & Federal Reserve SHED / River (2024)",
   argentina10YrFiatLossPct: 99.4,

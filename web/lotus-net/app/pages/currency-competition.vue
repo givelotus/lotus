@@ -29,7 +29,10 @@ import {
   type CurrencyCompTick,
   type NeighborComparison,
 } from "../sim/currencyCompetitionAbm";
-import { REAL_WORLD_CURRENCY_BENCHMARKS } from "../data/empiricalBenchmarks";
+import {
+  ARGENTINA_2015_2025_PP_M,
+  REAL_WORLD_CURRENCY_BENCHMARKS,
+} from "../data/empiricalBenchmarks";
 import {
   copyAbmShareUrl,
   parseQueryNumber,
@@ -693,6 +696,19 @@ const checkoutShareSeries = computed<AbmChartSeries[]>(() => [
     dashed: true,
     values: history.value.map((tick) => tick.bilateralXpiSettlementPct),
   },
+  ...(activePreset.value === "emerging_crisis"
+    ? [
+        {
+          id: "btc-retail-benchmark",
+          label: `Global BTC Retail (~${REAL_WORLD_CURRENCY_BENCHMARKS.btcGlobalRetailCheckoutPct}%, Fed SHED/River)`,
+          color: "#111827",
+          dashed: true,
+          values: history.value.map(
+            () => REAL_WORLD_CURRENCY_BENCHMARKS.btcGlobalRetailCheckoutPct,
+          ),
+        },
+      ]
+    : []),
 ]);
 
 const activeBands = computed(() =>
@@ -842,20 +858,36 @@ const savingsShareSeries = computed<AbmChartSeries[]>(() => [
     id: "usd-save",
     label: t("currencyComp.share.seriesUsd"),
     color: CURRENCY_COLORS.usd,
+    marker: "square",
     values: history.value.map((tick) => tick.usdSavingsSharePct),
   },
   {
     id: "btc-save",
     label: t("currencyComp.share.seriesBtc"),
     color: CURRENCY_COLORS.btc,
+    marker: "triangle",
     values: history.value.map((tick) => tick.btcSavingsSharePct),
   },
   {
     id: "xpi-save",
     label: t("currencyComp.share.seriesXpi"),
     color: CURRENCY_COLORS.xpi,
+    marker: "diamond",
     values: history.value.map((tick) => tick.xpiSavingsSharePct),
   },
+  ...(activePreset.value === "emerging_crisis"
+    ? [
+        {
+          id: "argentina-ars-pp",
+          label: "Argentina Actual ARS Power (INDEC/WB, 2015=100%)",
+          color: "#111827",
+          dashed: true,
+          dashArray: "2 3.5",
+          marker: "ring" as const,
+          values: ARGENTINA_2015_2025_PP_M.slice(0, history.value.length),
+        },
+      ]
+    : []),
 ]);
 
 // View 3: Why People Switch (4 forces bars + time series)
