@@ -46,7 +46,7 @@ const browser = await chromium.launch({ executablePath: process.env.VASE_CHROMIU
 async function newWallet() {
   const context = await browser.newContext(devices['iPhone SE']);
   const page = await context.newPage();
-  await page.goto(`${vaseOrigin}/live.html`);
+  await page.goto(`${vaseOrigin}/`);
   await page.getByLabel('Wallet password', { exact: true }).fill(password);
   await page.getByLabel('Confirm password', { exact: true }).fill(password);
   await button(page, 'Create wallet').click();

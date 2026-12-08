@@ -37,13 +37,13 @@ function updatePaymentRequest({ requireAmount = false } = {}) {
     if (amountEnabled.value && !cleanAmount) {
       if (requireAmount) throw new Error('Enter the amount you want to request.');
       paymentHash.value = createPaymentRequestLink(props.address, '');
-      paymentUri.value = `${location.origin}/live.html${paymentHash.value}`;
+      paymentUri.value = `${location.origin}/${paymentHash.value}`;
       qrValue.value = props.address;
       return;
     }
     const formattedAmount = cleanAmount ? formatAtomsInput(parseLiveAmount(cleanAmount)) : '';
     paymentHash.value = createPaymentRequestLink(props.address, formattedAmount);
-    paymentUri.value = `${location.origin}/live.html${paymentHash.value}`;
+    paymentUri.value = `${location.origin}/${paymentHash.value}`;
     qrValue.value = formattedAmount ? `lotus:${props.address}?amount=${formattedAmount}` : props.address;
   } catch (error) {
     requestError.value = error.message;

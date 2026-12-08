@@ -97,7 +97,7 @@ try {
     }, uri);
   }
 
-  await page.goto(new URL('/live.html', vase).href);
+  await page.goto(new URL('/', vase).href);
   await passwordField().fill(password);
   await page.getByLabel('Confirm password', { exact: true }).fill(password);
   await button('Create wallet').click();
@@ -189,7 +189,7 @@ try {
   const txid = Buffer.from(afterFailure[0], 'hex').reverse().toString('hex');
 
   await page.goBack();
-  assert.equal(page.url(), new URL(`/live.html#payments=${txid}`, vase).href);
+  assert.equal(page.url(), new URL(`/#payments=${txid}`, vase).href);
   await page.route('**/node-profile', route => route.abort());
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: 'Payment submitted' }).waitFor();

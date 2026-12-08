@@ -303,7 +303,7 @@ onBeforeUnmount(() => {
   <main v-if="paymentLinkError" class="wallet panel wallet-access">
     <h1>Payment link unavailable</h1>
     <p role="alert" class="error">{{ paymentLinkError }}</p>
-    <a href="/live.html">Open Vase wallet</a>
+    <a href="/">Open Vase wallet</a>
   </main>
   <div v-else-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <p v-if="accountNotice" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>

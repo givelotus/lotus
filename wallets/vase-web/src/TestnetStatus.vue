@@ -148,7 +148,7 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <div v-if="connected" ref="verifiedPanel">
-      <a v-if="connected.walletPayments" class="explorer-link" href="/live.html">Open Vase wallet</a>
+      <a v-if="connected.walletPayments" class="explorer-link" href="/">Open Vase wallet</a>
       <dl>
         <dt>{{ busy ? 'Last verified block' : 'Latest block' }}</dt><dd>{{ connected.rpcAfter.blocks }}</dd>
         <dt>Connected peers</dt><dd>{{ connected.peerCount }}</dd>

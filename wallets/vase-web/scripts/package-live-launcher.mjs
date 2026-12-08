@@ -26,13 +26,13 @@ if (regtestWallet && (testnetReview || !process.env.VITE_VASE_LIVE_PORT)) {
 if (privateArchive && !regtestWallet && (!testnetReview || !process.env.VITE_VASE_LIVE_PORT)) {
   throw new Error('Select the private testnet profile and its loopback wallet port.');
 }
-let target = 'https://wallet.lotus.net/live.html';
+let target = 'https://wallet.lotus.net/';
 let packageName = browser + '-hosted-launcher';
 let name = 'Vase';
 let description = 'Open the official Vase web wallet in a new tab.';
 let label = 'Open Vase';
 if (!hosted) {
-  let entry = '/live.html';
+  let entry = '/';
   if (privateArchive && !regtestWallet) {
     const { VITE_VASE_TESTNET_REVIEW_PROFILE: profile, VITE_VASE_TESTNET_REVIEW_CHECKPOINT: checkpoint } = process.env;
     selectTestnetReviewProfile(profile);

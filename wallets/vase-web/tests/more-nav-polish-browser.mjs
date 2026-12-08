@@ -39,7 +39,11 @@ const json = (response, value) =>
 
 const server = createServer(async (request, response) => {
   const { pathname } = new URL(request.url, origin);
-  if (/^\/(?:live\.html|sw\.js|lotus-icon\.png|(?:assets|icons)\/[\w.-]+|[\w-]+\.webmanifest)$/.test(pathname)) {
+  if (pathname === '/' || pathname === '/live.html') {
+    const shell = await readFile(resolve(output, 'index.html'));
+    return response.writeHead(200, { 'content-type': 'text/html' }).end(shell);
+  }
+  if (/^\/(?:index\.html|sw\.js|lotus-icon\.png|(?:assets|icons)\/[\w.-]+|[\w-]+\.webmanifest)$/.test(pathname)) {
     const file = await readFile(resolve(output, '.' + pathname)).catch(() => null);
     if (!file) return response.writeHead(404).end();
     return response.writeHead(200, { 'content-type': types[extname(pathname)] ?? 'application/octet-stream' }).end(file);
@@ -89,7 +93,7 @@ try {
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
 
-  await page.goto(`${origin}/live.html`);
+  await page.goto(`${origin}/`);
   await page.getByLabel('Wallet password', { exact: true }).fill('Vase nav polish test pass');
   await page.getByLabel('Confirm password', { exact: true }).fill('Vase nav polish test pass');
   await page.getByRole('button', { name: 'Create wallet', exact: true }).click();

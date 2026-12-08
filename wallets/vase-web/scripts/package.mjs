@@ -1,7 +1,7 @@
 import { writeShell } from './offline-shell.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmod, copyFile, cp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, cp, readdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { build } from 'vite';
 import { profile } from '../src/profile.js';
@@ -13,6 +13,7 @@ if (createHash('sha256').update(vectors).digest('hex') !== addresses.sha256) {
 }
 const siteDemo = process.argv.includes('--site-demo');
 const output = siteDemo ? 'dist-practice' : 'dist';
+await rename(join(output, 'preview.html'), join(output, 'index.html'));
 await writeShell(output, 'index.html', siteDemo ? './' : 'index.html');
 
 const licenses = [

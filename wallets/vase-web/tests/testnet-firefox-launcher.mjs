@@ -14,8 +14,8 @@ if (regtestWallet) {
   assert.ok(!expectedProfile && Number.isInteger(regtestPort) && regtestPort >= 1024 && regtestPort <= 65535);
 }
 const vase = hosted
-  ? new URL('https://wallet.lotus.net/live.html')
-  : regtestWallet ? new URL('http://127.0.0.1:' + regtestPort + '/live.html')
+  ? new URL('https://wallet.lotus.net/')
+  : regtestWallet ? new URL('http://127.0.0.1:' + regtestPort + '/')
     : new URL(testnetStatusEntry(expectedProfile, checkpoint),
     process.env.VASE_TESTNET_STATUS_ORIGIN ?? 'http://127.0.0.1:5091');
 const explorer = new URL(process.env.VASE_TESTNET_EXPLORER_ORIGIN ?? 'http://127.0.0.1:5092');

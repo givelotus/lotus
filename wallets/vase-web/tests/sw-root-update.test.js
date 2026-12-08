@@ -19,13 +19,13 @@ test('offline shell service worker accepts status release and update messages fr
   const dir = await mkdtemp(join(tmpdir(), 'vase-sw-root-'));
   try {
     await mkdir(join(dir, 'assets'), { recursive: true });
-    await writeFile(join(dir, 'live.html'), '<!doctype html><script type="module" src="./assets/live-main-abc.js"></script>');
+    await writeFile(join(dir, 'index.html'), '<!doctype html><script type="module" src="./assets/live-main-abc.js"></script>');
     await writeFile(join(dir, 'wallet.webmanifest'), '{}');
     await writeFile(join(dir, 'icon-192.png'), 'png192');
     await writeFile(join(dir, 'icon-512.png'), 'png512');
     await writeFile(join(dir, 'assets', 'live-main-abc.js'), 'console.log("ok");');
 
-    await writeShell(dir, 'live.html', 'live.html', { statusUpdates: true });
+    await writeShell(dir, 'index.html', './', { statusUpdates: true, aliases: ['live.html'] });
     const swSource = await readFile(join(dir, 'sw.js'), 'utf8');
 
     const listeners = new Map();
@@ -86,6 +86,41 @@ test('offline shell service worker accepts status release and update messages fr
     assert.equal(sendRelease('https://wallet.lotus.net/', 'worker'), null);
     assert.equal(sendApply('https://wallet.lotus.net/testnet-status.html'), 0);
     assert.equal(skipWaitingCalls, 2);
+
+    // Fetch handler serves the cached root shell for both / and /live.html navigations
+    const onFetch = listeners.get('fetch');
+    assert.equal(typeof onFetch, 'function');
+    const cacheHits = [];
+    const cachesMock = {
+      async open() {
+        return {
+          async match(key) {
+            cacheHits.push(key);
+            return `cached:${key}`;
+          },
+        };
+      },
+    };
+    const fetchListeners = new Map();
+    vm.runInNewContext(swSource, {
+      self: {
+        registration: { scope: 'https://wallet.lotus.net/' },
+        addEventListener: (name, handler) => fetchListeners.set(name, handler),
+      },
+      URL,
+      caches: cachesMock,
+    });
+    const fetchHandler = fetchListeners.get('fetch');
+    for (const url of ['https://wallet.lotus.net/', 'https://wallet.lotus.net/live.html']) {
+      let responsePromise = null;
+      fetchHandler({
+        request: { method: 'GET', mode: 'navigate', url },
+        respondWith: (p) => { responsePromise = p; },
+      });
+      assert.ok(responsePromise, `expected navigate fetch to ${url} to be handled`);
+      assert.equal(await responsePromise, 'cached:https://wallet.lotus.net/');
+    }
+    assert.deepEqual(cacheHits, ['https://wallet.lotus.net/', 'https://wallet.lotus.net/']);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

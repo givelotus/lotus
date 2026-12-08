@@ -89,7 +89,7 @@ async function signIn(page) {
   await finished;
 }
 async function go(page) {
-  await page.goto(origin + '/live.html');
+  await page.goto(origin + '/');
   await page.getByRole('heading', { name: 'Lotus account and wallet backups' }).waitFor();
 }
 async function home(page) {

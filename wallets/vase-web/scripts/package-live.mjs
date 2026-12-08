@@ -5,7 +5,7 @@ import { hostedPaymentBuildMarker, selectVaseTestnetProfile } from '../src/testn
 
 const output = process.env.VASE_LIVE_OUT_DIR ?? 'dist-live';
 const manifest = JSON.parse(await readFile('public/wallet.webmanifest', 'utf8'));
-manifest.id = manifest.start_url = './live.html';
+manifest.id = manifest.start_url = '/';
 const profileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const testnetReview = Boolean(profileId);
 const hosted = process.env.VITE_VASE_HOSTED_TESTNET === '1';
@@ -16,5 +16,5 @@ manifest.name = hostedPaymentBuildMarker(process.env) ? 'Vase · Testnet wallet'
 manifest.short_name = testnetReview ? 'Vase testnet' : 'Vase regtest';
 await writeFile(`${output}/wallet.webmanifest`, JSON.stringify(manifest, null, 2));
 for (const icon of manifest.icons) await copyFile('public/' + icon.src, output + '/' + icon.src);
-await writeShell(output, 'live.html', 'live.html', { statusUpdates: testnetReview });
+await writeShell(output, 'index.html', './', { statusUpdates: testnetReview, aliases: ['live.html'] });
 await packageExtensions({ outputDir: output });

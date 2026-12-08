@@ -6,6 +6,7 @@ import test from 'node:test';
 import {
   DOWNLOAD_FILENAME_PATTERN,
   handleDownloadRequest,
+  handleWalletEntryRequest,
   parseDownloadFilename,
 } from '../scripts/live-server.mjs';
 
@@ -102,6 +103,35 @@ test('handleDownloadRequest serves allowlisted ZIPs with security headers and re
     const missingRes = createMockResponse();
     assert.equal(await handleDownloadRequest({ method: 'GET', url: '/downloads/vase-safari.zip' }, missingRes, dir), true);
     assert.equal(missingRes.statusCode, 404);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('handleWalletEntryRequest serves index.html with 200 OK for / and /live.html without redirecting', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vase-entry-'));
+  try {
+    const html = Buffer.from('<!doctype html><title>Vase · Lotus Wallet</title>');
+    await writeFile(join(dir, 'index.html'), html);
+
+    for (const url of ['/', '/live.html']) {
+      const getRes = createMockResponse();
+      assert.equal(await handleWalletEntryRequest({ method: 'GET', url }, getRes, dir), true);
+      assert.equal(getRes.statusCode, 200);
+      assert.equal(getRes.headers['content-type'], 'text/html; charset=utf-8');
+      assert.equal(getRes.headers['content-length'], html.length);
+      assert.deepEqual(getRes.body, html);
+
+      const headRes = createMockResponse();
+      assert.equal(await handleWalletEntryRequest({ method: 'HEAD', url }, headRes, dir), true);
+      assert.equal(headRes.statusCode, 200);
+      assert.equal(headRes.body, undefined);
+    }
+
+    const postRes = createMockResponse();
+    assert.equal(await handleWalletEntryRequest({ method: 'POST', url: '/' }, postRes, dir), false);
+    const otherRes = createMockResponse();
+    assert.equal(await handleWalletEntryRequest({ method: 'GET', url: '/other' }, otherRes, dir), false);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

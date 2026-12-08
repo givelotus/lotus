@@ -30,7 +30,7 @@ export default defineConfig({
   plugins: [vue(), ...(hostedTestnet ? [{
     name: 'vase-hosted-testnet-title',
     transformIndexHtml(html, { path }) {
-      const payments = paymentMarker && path === '/live.html';
+      const payments = paymentMarker && path === '/index.html';
       const title = payments ? 'Vase · Testnet wallet' : 'Vase · Testnet status';
       const output = html.replace(/<title>Vase · Private (?:review|testnet status)<\/title>/, `<title>${title}</title>`);
       return payments ? output.replace('</head>', paymentMarker + (accountMarker ?? '') + '</head>') : output;
@@ -46,6 +46,6 @@ export default defineConfig({
     },
   },
   build: { outDir: process.env.VASE_LIVE_OUT_DIR ?? 'dist-live', copyPublicDir: false,
-    rollupOptions: { input: { wallet: 'live.html',
+    rollupOptions: { input: { wallet: 'index.html',
       ...(testnetReview ? { status: 'testnet-status.html' } : { connect: 'connect.html' }) } } },
 });

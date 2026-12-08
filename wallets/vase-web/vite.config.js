@@ -5,6 +5,6 @@ export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [vue()],
   build: {
-    rollupOptions: { input: mode === 'site-demo' ? 'index.html' : { wallet: 'index.html', merchant: 'merchant.html' } },
+    rollupOptions: { input: mode === 'site-demo' ? 'preview.html' : { wallet: 'preview.html', merchant: 'merchant.html' } },
   },
 }));

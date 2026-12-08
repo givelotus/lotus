@@ -29,7 +29,7 @@ export async function openTradePaymentProof() {
   const { checkIdentity, chronikUrl, rpc } = await import('../scripts/lab-node.mjs');
   const { Client } = await import('../../../explorer/dist/client.js');
   const [, , vasePort, explorerPort] = ports;
-  const vase = `http://127.0.0.1:${vasePort}/live.html`;
+  const vase = `http://127.0.0.1:${vasePort}/`;
   const explorerOrigin = `http://127.0.0.1:${explorerPort}`;
   const explorer = new Client(explorerOrigin);
   const chronik = new ChronikClient([chronikUrl]);
