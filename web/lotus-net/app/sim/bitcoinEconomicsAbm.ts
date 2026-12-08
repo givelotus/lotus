@@ -160,10 +160,10 @@ export const BITCOIN_ECON_PRESETS: Record<BitcoinPresetId, BitcoinEconPreset> = 
 const DEFAULT_AGENT_COUNT = 200;
 const MIN_AGENT_COUNT = 50;
 const MAX_AGENT_COUNT = 500;
-const INITIAL_BLOCK_SUBSIDY = 3.125;
-const BTC_INITIAL_SUPPLY = 19_560_000; // Dec 2026 circulating supply (~0.84%/yr initial issuance)
-const BTC_BLOCKS_PER_MONTH = 4_383; // 52,596 blocks/yr / 12
-const FIRST_HALVING_MONTH = 16; // April 2028 relative to Dec 2026 start (then months 64, 112)
+const INITIAL_BLOCK_SUBSIDY = 50;
+const BTC_INITIAL_SUPPLY = 218_750; // Month-1 genesis supply (4,375 blocks * 50 BTC)
+const BTC_BLOCKS_PER_MONTH = 4_375; // Exact 210,000 blocks / 48 months
+const FIRST_HALVING_MONTH = 48; // Year 4: 50 -> 25 BTC (then M96, M144, M192, M240, M288, M336)
 const HALVING_INTERVAL_MONTHS = 48;
 const LOTUS_INITIAL_CHAIN_MONTHS = 36; // 3-year adoption-phase chain age (bootstrap + moving-reference tail)
 const LOTUS_WORK_EMA_ALPHA = 0.18;
@@ -183,15 +183,15 @@ const HODL_RUNWAY_MIN_MONTHS = 24;
 export const BITCOIN_ECON_PRIORS: readonly PriorDoc[] = [
   {
     name: 'INITIAL_BLOCK_SUBSIDY',
-    value: '3.125 BTC',
+    value: '50 BTC',
     source: 'consensus',
-    note: 'Bitcoin post-4th-halving block subsidy (April 2024 epoch).',
+    note: 'Bitcoin genesis epoch block subsidy (50 -> 25 -> 12.5 -> 6.25 -> 3.125 -> 1.5625 BTC).',
   },
   {
     name: 'FIRST_HALVING_MONTH',
-    value: 'Month 16 (Apr 2028)',
+    value: 'Month 48 (Year 4)',
     source: 'consensus',
-    note: 'First post-Dec-2026 Bitcoin halving (months 16, 64, 112); subsequent halvings every 48 months.',
+    note: 'First Bitcoin halving at 210,000 blocks (months 48, 96, 144, 192, 240, 288, 336).',
   },
   {
     name: 'HALVING_INTERVAL_MONTHS',
@@ -857,7 +857,7 @@ export function runBitcoinEconSim(
   let prevLotusHoardingRatio = 0.05;
   let prevLotusSpendingRatio = 0.95;
   let lastBtcAnnualizedNetIssuancePct =
-    ((INITIAL_BLOCK_SUBSIDY * BTC_BLOCKS_PER_MONTH * 12) / BTC_INITIAL_SUPPLY) * 100;
+    ((INITIAL_BLOCK_SUBSIDY * BTC_BLOCKS_PER_MONTH * 12) / 21_000_000) * 100;
   let lastLotusAnnualizedNetIssuancePct =
     ((initialLotusSubsidyPerBlock * LOTUS_CONSENSUS.BLOCKS_PER_YEAR) / initialLotusSupplyXpi) * 100;
   let lastLotusFeeBurnXpi = 0;
@@ -887,7 +887,7 @@ export function runBitcoinEconSim(
       matureDemandGrowthPct * adoptionMaturity;
     const baseMonthlyDemandGrowth = Math.pow(1 + effectiveDemandGrowthPct / 100, 1 / 12) - 1;
 
-    // Bitcoin halvings aligned to Dec 2026 start: first halving at month 16 (Apr 2028), then 64, 112, 160...
+    // Bitcoin halvings from genesis 50 BTC: M48 (50->25), M96 (25->12.5), M144 (12.5->6.25), M192 (6.25->3.125)...
     const halvings =
       month < FIRST_HALVING_MONTH
         ? 0
@@ -907,13 +907,15 @@ export function runBitcoinEconSim(
     const btcHalvingWave = waveIntensity * 0.048 * Math.sin(cyclePhase);
 
     if (month > 0) {
-      // --- Bitcoin supply & emergent price (demand / fixed-cap supply) ---
+      // --- Bitcoin supply & emergent price (demand / fixed 21M-cap supply) ---
       const prevBtcSupply = btcSupply;
       const prevBtcPrice = btcPriceIndex;
       const btcIssuedThisMonth = blockSubsidy * BTC_BLOCKS_PER_MONTH;
       btcSupply = Math.min(21_000_000, btcSupply + btcIssuedThisMonth);
+      // Annualized supply dilution against the known 21M cap (12.5%/yr in 50-BTC epoch, halving each 4 yrs)
+      const effectiveSupplyDenom = Math.max(prevBtcSupply, 21_000_000);
       lastBtcAnnualizedNetIssuancePct =
-        ((btcIssuedThisMonth * 12) / Math.max(1, prevBtcSupply)) * 100;
+        ((btcIssuedThisMonth * 12) / effectiveSupplyDenom) * 100;
 
       if (isMonetary) {
         // Stagnating real commerce slows real demand growth (price plateaus with economic activity).
@@ -927,17 +929,14 @@ export function runBitcoinEconSim(
           0.34,
         );
         btcDemandIndex = Math.max(10, btcDemandIndex * (1 + btcDemandReturn));
+        const monthlySupplyDilution = btcIssuedThisMonth / effectiveSupplyDenom;
+        btcPriceIndex = Math.max(5, prevBtcPrice * ((1 + btcDemandReturn) / (1 + monthlySupplyDilution)));
       } else {
-        const btcSupplyRatioNow = btcSupply / BTC_INITIAL_SUPPLY;
-        const targetBtcDemand = 100 * btcSupplyRatioNow;
-        const gentlePull =
-          ((targetBtcDemand - btcDemandIndex) / Math.max(1, btcDemandIndex)) * 0.25;
+        const gentlePull = ((100 - btcPriceIndex) / Math.max(1, btcPriceIndex)) * 0.25;
         const prodReturn = gentlePull + prodNoiseScale * noise;
-        btcDemandIndex = Math.max(10, btcDemandIndex * (1 + prodReturn));
+        btcPriceIndex = Math.max(5, prevBtcPrice * (1 + prodReturn));
       }
 
-      const btcSupplyIndex = btcSupply / BTC_INITIAL_SUPPLY;
-      btcPriceIndex = Math.max(5, btcDemandIndex / btcSupplyIndex);
       const btcMonthlyReturn = (btcPriceIndex - prevBtcPrice) / Math.max(1e-6, prevBtcPrice);
       monthlyReturns.push(btcMonthlyReturn);
       btcEmaReturnPct =
@@ -1114,9 +1113,9 @@ export function runBitcoinEconSim(
     lotusCommerceIndex = round2((lotusShopRes.totalMonthlySales / (shopCount * 100)) * 100);
 
     // --- Step miners -> Carlsten et al. (2016) security instability (identical rules for BTC and Lotus) ---
-    const btcPriceUsdProxy = 60000 * (btcPriceIndex / 100);
+    const btcPriceUsdProxy = 3750 * (btcPriceIndex / 100);
     const txsPerBlock = isMonetary ? 2800 : 12000;
-    const feeBtcPerBlock = (l1FeeUsd * txsPerBlock) / Math.max(1000, btcPriceUsdProxy);
+    const feeBtcPerBlock = (l1FeeUsd * txsPerBlock) / Math.max(100, btcPriceUsdProxy);
     const totalBlockRewardBtc = blockSubsidy + feeBtcPerBlock;
     const feeShareOfReward = feeBtcPerBlock / totalBlockRewardBtc;
     const subsidyCompression = INITIAL_BLOCK_SUBSIDY / blockSubsidy; // 1, 2, 4, 8...
