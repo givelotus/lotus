@@ -10,6 +10,7 @@
 !wallets/vase-web/scripts/branch-query.mjs
 !wallets/vase-web/scripts/chronik-ws-proxy.mjs
 !wallets/vase-web/scripts/mining-proxy.mjs
+!wallets/node-pwa/src/lib/xpiaddr.js
 !wallets/vase-web/src/connect-check.js
 !wallets/vase-web/src/testnet-review-profile.js
 !wallets/vase-web/src/payment-intent.js
