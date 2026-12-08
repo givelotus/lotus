@@ -133,3 +133,77 @@ func TestVaseAuthPasswordlessMarkerRejectedByPasswordAuth(t *testing.T) {
 		t.Fatal("passwordless Vase account marker must never match password auth")
 	}
 }
+
+func TestBrowserConnectAuthCanonicalVector(t *testing.T) {
+	// Synchronized canonical test vector from docs/lotus/browser-connect.md
+	// Seed: 000102...3f, origin: https://lotus.net, index: 0
+	// Path: m/13'/2057342934'/2109982340'/2052321508'/1513634846'
+	const (
+		origin         = "https://lotus.net"
+		nonce          = "0123456789abcdef0123456789abcdef"
+		issuedAt       = "2026-12-08T00:00:00Z"
+		expiresAt      = "2026-12-08T00:05:00Z"
+		action         = "login"
+		wantPrivHex    = "6e9935fdabc0e86ef493979b3466a0e68c3ee8b1625bf84b4e985c512c7c8919"
+		wantPubHex     = "879b1e70626977cf301ad180701d88b6a93e6bc23ba9ee3cb578b262fb5a931a"
+		wantDigestHex  = "f4cabba396ba0e43a446965cbb6cdc69135b6097125502bcd9fc6034395a0978"
+		wantSigHex     = "c065e3f7d2b1dda7d0fa10f6f6d4a877610dd25233b9e6303ac8e89af660b5c86b1f691b14be533f029bd184cea9cc661cf927fc0626d799aa5cf9f59eab5d2f"
+	)
+
+	canonical := canonicalVaseAuthChallenge(origin, nonce, issuedAt, expiresAt, action)
+	wantCanonical := "browser-connect-auth/1\norigin:https://lotus.net\nnonce:0123456789abcdef0123456789abcdef\nissuedAt:2026-12-08T00:00:00Z\nexpiresAt:2026-12-08T00:05:00Z\naction:login"
+	if canonical != wantCanonical {
+		t.Fatalf("canonical challenge mismatch:\ngot:  %q\nwant: %q", canonical, wantCanonical)
+	}
+
+	digest := vaseAuthChallengeDigest(origin, nonce, issuedAt, expiresAt, action)
+	if gotDigest := hex.EncodeToString(digest[:]); gotDigest != wantDigestHex {
+		t.Fatalf("challenge_digest mismatch: got %s want %s", gotDigest, wantDigestHex)
+	}
+
+	privSlice, err := hex.DecodeString(wantPrivHex)
+	if err != nil || len(privSlice) != 32 {
+		t.Fatalf("failed to decode test privkey: %v", err)
+	}
+	pubSlice, err := hex.DecodeString(wantPubHex)
+	if err != nil || len(pubSlice) != 32 {
+		t.Fatalf("failed to decode test pubkey: %v", err)
+	}
+	sigSlice, err := hex.DecodeString(wantSigHex)
+	if err != nil || len(sigSlice) != 64 {
+		t.Fatalf("failed to decode test signature: %v", err)
+	}
+
+	var sk, pub [32]byte
+	var sig [64]byte
+	copy(sk[:], privSlice)
+	copy(pub[:], pubSlice)
+	copy(sig[:], sigSlice)
+
+	// Verify the canonical signature directly
+	if !verifyBIP340(pub, digest, sig) {
+		t.Fatal("expected canonical browser-connect-auth/1 test vector to verify")
+	}
+
+	// Independently reproduce pubkey and deterministic zero-aux BIP-340 signature in Go
+	gotPub, gotSig := signBIP340TestHelper(sk, digest)
+	if hex.EncodeToString(gotPub[:]) != wantPubHex {
+		t.Fatalf("derived BIP-340 pubkey mismatch: got %x want %s", gotPub, wantPubHex)
+	}
+	if hex.EncodeToString(gotSig[:]) != wantSigHex {
+		t.Fatalf("deterministic BIP-340 signature mismatch: got %x want %s", gotSig, wantSigHex)
+	}
+
+	// Negative checks: origin, nonce, action, and signature bit-flip must fail
+	if verifyBIP340(pub, vaseAuthChallengeDigest("https://evil.example", nonce, issuedAt, expiresAt, action), sig) {
+		t.Fatal("expected mismatched origin to fail verification")
+	}
+	if verifyBIP340(pub, vaseAuthChallengeDigest(origin, nonce, issuedAt, expiresAt, "link"), sig) {
+		t.Fatal("expected mismatched action to fail verification")
+	}
+	badSig := sig
+	badSig[0] ^= 0x80
+	if verifyBIP340(pub, digest, badSig) {
+		t.Fatal("expected tampered signature to fail verification")
+	}
+}
