@@ -423,20 +423,87 @@ window.postMessage(
 </tbody></table></div>
 <h2 id="core-primitive-1-wallet-fulfillintent-connectless-transaction-and-contract-call-fulfillment">Core primitive 1: <code>wallet_fulfillIntent</code> (connectless transaction and contract-call fulfillment)</h2>
 <p>The primary operation in <code>browser-connect/1</code> is <code>wallet_fulfillIntent</code>. A web application submits a declarative payment, token transfer, or covenant interaction <strong>without first calling <code>connect()</code> or learning the user's persistent address or UTXO inventory</strong>. The wallet enclave privately selects funding inputs, derives fresh receive/change policies, verifies contract artifacts and state proofs, presents the exact net balance deltas to the user, signs, and broadcasts or returns the finalized transaction.</p>
-<h3 id="request-envelope">Request envelope</h3>
-<pre><code class="language-ts">export type WalletFulfillIntentRequest = {
+<h3 id="request-and-response-envelopes">Request and response envelopes</h3>
+<pre><code class="language-ts">export type CustomerInfoField = &quot;name&quot; | &quot;email&quot; | &quot;phone&quot; | &quot;shippingAddress&quot;;
+
+export type CustomerShippingAddress = {
+  line1: string;
+  line2?: string;
+  city: string;
+  region?: string;
+  postalCode: string;
+  country: string;        // ISO 3166-1 alpha-2 (e.g. &quot;US&quot;)
+};
+
+export type CustomerInfoPayload = {
+  name?: string;
+  email?: string;
+  phone?: string;
+  shippingAddress?: CustomerShippingAddress;
+};
+
+export type RequestedCustomerInfo = {
+  fields: CustomerInfoField[];    // fields the merchant asks to receive off-chain
+  required?: CustomerInfoField[]; // subset of `fields` that MUST be non-empty on approval
+};
+
+export type WalletFulfillIntentRequest = {
   protocol: &quot;browser-connect/1&quot;;
   id: string;
   method: &quot;wallet_fulfillIntent&quot;;
   caip2: string;
-  broadcast?: boolean; // default true
+  broadcast?: boolean; // default true; false = merchant-broadcast mode
+  requestedCustomerInfo?: RequestedCustomerInfo; // optional off-chain checkout profile
   intent:
+    | PaymentIntentPayload
     | LotusV2TransactionIntentPayload
     | LotusV2PsbtIntentPayload
     | EvmCallBundleIntentPayload
     | SolanaInstructionIntentPayload
     | BitcoinUtxoIntentPayload;
+};
+
+export type WalletFulfillIntentResponse = {
+  protocol: &quot;browser-connect/1&quot;;
+  id: string;
+  result: {
+    txid: string;
+    txhash?: string;                    // Lotus witness-inclusive TxHash when applicable
+    rawTx: Uint8Array;                  // finalized wire transaction bytes
+    broadcast: boolean;                 // true if wallet broadcast; false if merchant-broadcast
+    customerInfo?: CustomerInfoPayload; // present iff requestedCustomerInfo was requested &amp; approved
+  };
 };</code></pre>
+<h3 id="chain-agnostic-paymentintentpayload-kind-quot-payment-quot">Chain-agnostic <code>PaymentIntentPayload</code> (<code>kind: &quot;payment&quot;</code>)</h3>
+<p>Ordinary storefronts and checkout flows do not need to construct chain-specific transaction templates, UTXO coin proofs, or MAST covenant structures. They submit a chain-agnostic <code>PaymentIntentPayload</code> paired with <code>request.caip2</code>:</p>
+<pre><code class="language-ts">export type PaymentIntentPayload = {
+  kind: &quot;payment&quot;;
+  recipient: string;      // chain-native address or payment code for request.caip2
+  amountAtoms: bigint;    // base units for request.caip2 (e.g. 1 XPI = 10^6 atoms, satoshis, wei, lamports)
+  asset?: string;         // optional CAIP-19 / token ID; omit for native chain currency
+  memo?: string;          // optional human-readable order summary (max 140 chars, off-chain)
+  orderId?: string;       // optional merchant order reference (off-chain)
+  expiresAt?: number;     // optional unix ms deadline; wallet rejects expired quotes
+};</code></pre>
+<p>Wallet requirements for <code>PaymentIntentPayload</code>:</p>
+<ol>
+<li><strong>Quote expiry</strong>: If <code>expiresAt</code> is present and <code>Date.now() &gt; expiresAt</code>, the wallet MUST reject the request before prompting the user.</li>
+<li><strong>Recipient &amp; amount validation</strong>: Validate <code>recipient</code> against <code>request.caip2</code> (e.g., <code>xpi1...</code> / <code>txpi1...</code> / <code>rxpi1...</code> on Lotus, EIP-55 on EVM, base58 on Solana, Bech32/CashAddr on Bitcoin-family chains) and require <code>amountAtoms &gt; 0n</code>.</li>
+<li><strong>Off-chain metadata</strong>: <code>memo</code> (truncated/rejected above 140 UTF-8 characters) and <code>orderId</code> are displayed in the wallet confirmation sheet and stored in the user's local receipt history; they MUST NOT be embedded on-chain by default.</li>
+</ol>
+<h3 id="off-chain-customer-information-requestedcustomerinfo-amp-customerinfo">Off-chain customer information (<code>requestedCustomerInfo</code> &amp; <code>customerInfo</code>)</h3>
+<p>Storefronts shipping physical goods or issuing receipts may include <code>requestedCustomerInfo</code> on <code>WalletFulfillIntentRequest</code> so the user can approve payment and release shipping/contact details in a single confirmation prompt:</p>
+<ol>
+<li><strong>Strict non-on-chain invariant (zero PII on-chain)</strong>: <code>customerInfo</code> is strictly off-chain and returned directly to the merchant over the private <code>MessagePort</code>. Wallets MUST NEVER write any <code>customerInfo</code> field into an <code>OP_RETURN</code>, memo output, witness, state root, or any other on-chain transaction field.</li>
+<li><strong>Explicit single-prompt origin &amp; field-list consent</strong>: Wallets MUST NEVER release <code>customerInfo</code> silently or under a prior session grant. The confirmation UI MUST clearly frame the exact browser-verified merchant <code>origin</code> and the exact requested field list as <em>"Shared with this merchant only (off-chain)"</em>, allow inline editing before approval, and reject requests where <code>required</code> contains any field not listed in <code>fields</code> or any unknown field name.</li>
+<li><strong>Encrypted local storage</strong>: Any locally saved customer profile MUST be stored encrypted at rest under the wallet's vault encryption key (never plaintext in <code>localStorage</code> or unencrypted extension storage).</li>
+</ol>
+<h3 id="merchant-broadcast-mode-broadcast-false-and-local-utxo-nonce-reservation">Merchant-broadcast mode (<code>broadcast: false</code>) and local UTXO/nonce reservation</h3>
+<p>When <code>broadcast: false</code> (BIP-70 / x402 merchant-broadcast mode), the wallet signs and locally verifies the finalized transaction, then returns <code>{ txid, txhash?, rawTx: Uint8Array, broadcast: false, customerInfo? }</code> directly to the merchant over <code>MessagePort</code> without broadcasting to the P2P network:</p>
+<ol>
+<li><strong>Mandatory local input/nonce reservation</strong>: Immediately upon signing and <strong>before</strong> returning <code>rawTx</code> to the page, the wallet MUST persist a local pending-spend reservation covering every spent input outpoint (on UTXO chains: Lotus, Bitcoin, BCH, eCash, Dogecoin, Litecoin) or account nonce (on EVM). Concurrent tabs or subsequent requests MUST NOT select reserved inputs or reuse reserved nonces while the reservation is active.</li>
+<li><strong>Reservation lifecycle</strong>: A reservation clears automatically once the transaction is observed in the mempool or a confirmed block, when the user explicitly cancels/replaces it, or after a bounded local TTL if the merchant never broadcasts <code>rawTx</code>.</li>
+</ol>
 <h3 id="lotus-native-integration-with-lotus-compiler-transaction-runtime-and-psbt-md">Lotus native integration with <code>@lotus/compiler/transaction-runtime</code> and <code>psbt.md</code></h3>
 <p>On Lotus (<code>bip122:000000000abc0cde58ee7e919d3d4de1</code>, <code>bip122:00000000080a6c9633aae9d24b9acda1</code>, <code>bip122:b585aa892e1c53863bcb5810074a187f</code>), a dApp submits either a structured <strong>Partial <code>TransactionIntent</code></strong> compatible with <code>@lotus/compiler/transaction-runtime</code> (<code>prepareTransactionCall</code> / <code>finalizeTransactionCall</code>) or a binary <strong><a href="psbt.html">Lotus PSBT Profile 1 (<code>0x4c560001</code>)</a></strong> document (<code>Uint8Array</code>).</p>
 <h4 id="mode-a-partial-transactionintent-with-symbolic-wallet-slots">Mode A: Partial <code>TransactionIntent</code> with symbolic wallet slots</h4>
@@ -581,6 +648,78 @@ export type LotusV2TransactionIntentPayload = {
 <li>Enforces the <code>maxSpendAtoms</code> and <code>expiresAtUnix</code> allowance inside the background enclave for silent <code>wallet_fulfillIntent</code> calls authenticated by <code>sessionPublicKey</code>.</li>
 <li>If the web page is compromised, the maximum value at risk is strictly bounded by the session UTXO's <code>maxSpendAtoms</code> (e.g., <code>5.00 XPI</code>), while the user's primary <code>account = 0&#x27;</code> vault and other origin personas remain unreachable.</li>
 </ol>
+<h2 id="core-primitive-3-wallet-authenticate-browser-connect-auth-1">Core primitive 3: <code>wallet_authenticate</code> (<code>browser-connect-auth/1</code>)</h2>
+<p><code>wallet_authenticate</code> provides chain-agnostic, zero-email, passwordless authentication across websites and mobile wallets. Unlike <code>wallet_signMessage</code> (which binds to a specific CAIP-2 chain and address), <code>wallet_authenticate</code> derives an unlinkable per-origin BIP-340 Schnorr identity directly from the user's master seed using <strong>SLIP-0013</strong> and signs a <strong>CashID-style domain-separated tagged hash challenge</strong>.</p>
+<h3 id="slip-0013-deterministic-per-origin-bip-340-key-derivation">SLIP-0013 deterministic per-origin BIP-340 key derivation</h3>
+<p>For a canonical browser origin <code>origin</code> (UTF-8 <code>scheme &quot;://&quot; host [&quot;:&quot; port]</code>, lowercase scheme and host, no trailing slash, no path/query/fragment, e.g. <code>&quot;https://lotus.net&quot;</code>) and unsigned 32-bit identity index <code>index</code> (default <code>0</code>):</p>
+<ol>
+<li>Compute the 32-byte digest: ``<code>text digest = SHA256(uint32_le(index) || UTF8(origin)) </code>``</li>
+<li>Split the first 16 bytes of <code>digest</code> into four 32-bit little-endian unsigned integers and mask the high bit to 31 bits: ``<code>text a = uint32_le(digest[0..4])   &amp; 0x7fffffff b = uint32_le(digest[4..8])   &amp; 0x7fffffff c = uint32_le(digest[8..12])  &amp; 0x7fffffff d = uint32_le(digest[12..16]) &amp; 0x7fffffff </code>``</li>
+<li>Derive the hardened BIP-32 secp256k1 private key at: ``<code>text m / 13&#x27; / a&#x27; / b&#x27; / c&#x27; / d&#x27; </code>``</li>
+<li>Extract the 32-byte <strong>BIP-340 x-only public key</strong> (<code>pubkey</code>).</li>
+</ol>
+<p>Properties:</p>
+<ul>
+<li><strong>Chain-agnostic &amp; recoverable</strong>: Identical keypair regardless of which chain or currency is active in the wallet, and deterministically recoverable from a single Codex32 or BIP-39 recovery seed.</li>
+<li><strong>Unlinkable across origins</strong>: Distinct origins yield cryptographically independent public keys with zero cross-site correlation.</li>
+</ul>
+<h3 id="request-and-response-envelopes">Request and response envelopes</h3>
+<pre><code class="language-ts">export type WalletAuthenticateAction = &quot;login&quot; | &quot;signup&quot; | &quot;link&quot;;
+
+export type WalletAuthenticateRequest = {
+  protocol: &quot;browser-connect/1&quot;;
+  id: string;
+  method: &quot;wallet_authenticate&quot;;
+  nonce: string;              // single-use server challenge (&gt;= 128 bits entropy)
+  issuedAt: string;           // RFC 3339 UTC timestamp
+  expiresAt: string;          // RFC 3339 UTC timestamp (short-lived, recommended &lt;= 5 min)
+  action?: WalletAuthenticateAction; // default &quot;login&quot;
+  statement?: string;         // optional human-readable prompt (max 280 chars)
+  requestedChains?: string[]; // optional CAIP-2 chains if site also wants linked payout/persona address(es)
+  requestedCustomerInfo?: RequestedCustomerInfo; // optional off-chain profile fields
+};
+
+export type WalletAuthenticateResponse = {
+  protocol: &quot;browser-connect/1&quot;;
+  id: string;
+  result: {
+    scheme: &quot;browser-connect-auth/1&quot;;
+    pubkey: string;           // 32-byte BIP-340 x-only public key (64 lowercase hex chars)
+    signature: string;        // 64-byte BIP-340 Schnorr signature (128 lowercase hex chars)
+    origin: string;           // browser-verified canonical origin (e.g. &quot;https://lotus.net&quot;)
+    nonce: string;            // echoed server challenge
+    issuedAt: string;         // echoed RFC 3339 timestamp
+    expiresAt: string;        // echoed RFC 3339 timestamp
+    action: WalletAuthenticateAction; // resolved action (default &quot;login&quot;)
+    chainAddresses?: Record&lt;string, string&gt;; // caip2 -&gt; origin-isolated persona address, iff requestedChains approved
+    customerInfo?: CustomerInfoPayload;      // iff requestedCustomerInfo approved
+  };
+};</code></pre>
+<h3 id="domain-separated-tagged-hash-challenge-browser-connect-auth-1">Domain-separated tagged hash challenge (<code>browser-connect-auth/1</code>)</h3>
+<p>Both the wallet (signer) and relying party (verifier) construct the exact UTF-8 canonical challenge string (<code>\n</code>-delimited, no trailing newline) using the resolved <code>action</code> (defaulting to <code>&quot;login&quot;</code>):</p>
+<pre><code class="language-text">browser-connect-auth/1
+origin:&lt;origin&gt;
+nonce:&lt;nonce&gt;
+issuedAt:&lt;issuedAt&gt;
+expiresAt:&lt;expiresAt&gt;
+action:&lt;action&gt;</code></pre>
+<p>The 32-byte signing digest is the BIP-340 tagged hash with tag <code>&quot;browser-connect-auth/1&quot;</code>:</p>
+<pre><code class="language-text">tag_hash         = SHA256(UTF8(&quot;browser-connect-auth/1&quot;))
+challenge_digest = SHA256(tag_hash || tag_hash || UTF8(canonicalChallenge))</code></pre>
+<p>The wallet signs <code>challenge_digest</code> with the origin's SLIP-0013 BIP-340 keypair and returns <code>pubkey</code> and <code>signature</code> as lowercase hex strings.</p>
+<h3 id="verification-and-anti-phishing-invariants">Verification and anti-phishing invariants</h3>
+<ol>
+<li><strong>Unspoofable origin binding</strong>: Over <code>MessagePort</code>, the wallet MUST use the browser-verified <code>window.location.origin</code> attached by the <code>ISOLATED</code> content script and ignore any origin claim from page JavaScript.</li>
+<li><strong>Freshness and entropy</strong>: Wallets MUST reject requests where <code>nonce</code> has fewer than 128 bits of entropy, <code>expiresAt &lt;= issuedAt</code>, or <code>now &gt; expiresAt</code>. Relying parties MUST generate single-use nonces, consume them on verification, and verify <code>origin</code>, <code>expiresAt</code>, and <code>bip340_verify(pubkey, challenge_digest, signature)</code>.</li>
+<li><strong>Optional chain addresses and customer info</strong>: If <code>requestedChains</code> or <code>requestedCustomerInfo</code> are present, the wallet MUST display them in the same approval prompt; <code>chainAddresses</code> MUST use <code>account = 1&#x27;</code> origin-isolated personas, and <code>customerInfo</code> follows the same off-chain privacy invariants as <code>wallet_fulfillIntent</code>.</li>
+</ol>
+<h3 id="mobile-qr-and-deep-link-transport">Mobile QR and deep-link transport</h3>
+<p><code>wallet_authenticate</code> also supports mobile wallets without a browser extension via a CashID-style QR code or deep link:</p>
+<pre><code class="language-text">lotus-auth://auth/v1?origin=&lt;urlenc&gt;&amp;nonce=&lt;urlenc&gt;&amp;issuedAt=&lt;urlenc&gt;&amp;expiresAt=&lt;urlenc&gt;&amp;action=&lt;action&gt;&amp;callback=&lt;https-urlenc&gt;[&amp;statement=&lt;urlenc&gt;][&amp;requestedChains=&lt;csv&gt;][&amp;requestedFields=&lt;csv&gt;][&amp;requiredFields=&lt;csv&gt;]</code></pre>
+<ol>
+<li><strong>Same-origin HTTPS callback enforcement</strong>: The mobile wallet MUST verify that <code>callback</code> uses <code>https://</code> and that <code>new URL(callback).origin === origin</code>. Mismatched or non-HTTPS callbacks MUST be rejected before prompting the user.</li>
+<li><strong>Response delivery</strong>: Upon user approval, the mobile wallet derives the SLIP-0013 key for <code>origin</code>, signs <code>challenge_digest</code>, and sends an HTTPS <code>POST</code> to <code>callback</code> with <code>Content-Type: application/json</code> containing the <code>WalletAuthenticateResponse.result</code> JSON object.</li>
+</ol>
 <h2 id="legacy-compatibility-shims">Legacy compatibility shims</h2>
 <p>While native Lotus and privacy-first multi-chain applications communicate directly over <code>browser-connect/1</code> <code>MessagePort</code> channels, browser wallets MUST remain compatible with existing EVM, Solana, Bitcoin, and eCash websites. A compliant wallet architecture layers thin in-page compatibility shims on top of the exact same internal router and per-origin persona engine:</p>
 <div class="table-wrap"><table><thead><tr>
@@ -621,6 +760,9 @@ export type LotusV2TransactionIntentPayload = {
 <li><strong>[agnusdei et al. 2018]</strong> Ryan Ghods, Fabian Vogelsteller, et al., <em>"EIP-1193: Ethereum Provider JavaScript API"</em>, Ethereum Improvement Proposals, June 2018.</li>
 <li><strong>[Chow 2017]</strong> Andrew Chow, <em>"BIP 174: Partially Signed Bitcoin Transaction Format"</em>, Bitcoin Improvement Proposals, July 2017.</li>
 <li><strong>[Wuille, Nick, &amp; Ruffing 2020]</strong> Pieter Wuille, Jonas Nick, and Tim Ruffing, <em>"BIP 340: Schnorr Signatures for secp256k1"</em>, Bitcoin Improvement Proposals, January 2020.</li>
+<li><strong>[SLIP-0013]</strong> SatoshiLabs, <em>"SLIP-0013: Authentication using deterministic hierarchy"</em>, SatoshiLabs Improvement Proposals, <code>https://github.com/satoshilabs/slips/blob/master/slip-0013.md</code>.</li>
+<li><strong>[CashID]</strong> Jonathan Silverblood, <em>"CashID: Authentication protocol for Bitcoin Cash"</em>, <code>https://gitlab.com/cashid/protocol-specification</code>.</li>
+<li><strong>[RFC 3339]</strong> G. Klyne and C. Newman, <em>"Date and Time on the Internet: Timestamps"</em>, IETF RFC 3339, July 2002.</li>
 </ol>
     </article>
   </main>
