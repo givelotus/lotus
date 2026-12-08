@@ -221,8 +221,8 @@ export const CREDIT_MONEY_PRESETS: Record<CreditMoneyPresetId, CreditMoneyPreset
       'Calibrated to 1995–2025 U.S. historical averages (2.5% avg Fed Funds, 2.4% real GDP growth, 18% deficit share) starting from 1995 U.S. wealth distribution vs. 1-holder Lotus genesis.',
     params: {
       interestRate: 5.5,
-      growthRate: 1.4,
-      govDeficitRate: 9,
+      growthRate: 3.5,
+      govDeficitRate: 11,
       bankerSpendBackRate: 85,
       policyLagMonths: 9,
       initialWealthMode: 'us_1995_vs_genesis',
@@ -293,18 +293,20 @@ const BASE_MONTHLY_EXPENSE = 16.5;
 
 const LOTUS_MATURE_AGE_MONTHS = 480;
 const LOTUS_BASELINE_TX_PER_DAY = 500_000;
-const MPC_EXCESS_WEALTH_MONTHLY = 0.016;
+const MPC_EXCESS_WEALTH_MONTHLY = 0.010;
 const TARGET_BUFFER_MONTHS = 4.0;
 const EMERGENCY_SHOCK_PROB = 0.08;
 const EMERGENCY_MIN_MULT = 1.4;
 const EMERGENCY_SPAN_MULT = 2.4;
 const INCOME_SHOCK_STD = 0.22;
 const BASE_CAPITAL_RENT_SHARE = 0.04;
-const RATE_RENT_SENSITIVITY = 1.85;
-const MAX_CAPITAL_RENT_SHARE = 0.28;
+const RATE_RENT_SENSITIVITY = 1.55;
+const DEFICIT_RENT_SENSITIVITY = 0.04;
+const MAX_CAPITAL_RENT_SHARE = 0.30;
 const LOAN_SPREAD_MULTIPLIER = 1.45;
-const DEFICIT_INFLATION_PASS_THROUGH = 0.24;
-const RATE_INFLATION_COOLING = 0.22;
+const BANK_CREDIT_GROWTH_ANNUAL = 0.016;
+const DEFICIT_INFLATION_PASS_THROUGH = 0.15;
+const RATE_INFLATION_COOLING = 0.14;
 const GOV_TRANSFER_COEFF = 0.11;
 const CYCLE_PRICE_COEFF = 0.003;
 const BANKER_SPEND_BACK_LABOR_SHARE = 0.5;
@@ -329,8 +331,8 @@ function normalizeParams(input?: Partial<CreditMoneyParams>): CreditMoneyParams 
   };
   return {
     interestRate: clamp(merged.interestRate, -15, 15),
-    growthRate: clamp(merged.growthRate, -2, 6),
-    govDeficitRate: clamp(merged.govDeficitRate, 0, 45),
+    growthRate: clamp(merged.growthRate, -10, 14),
+    govDeficitRate: clamp(merged.govDeficitRate, -15, 50),
     bankerSpendBackRate: clamp(merged.bankerSpendBackRate, 0, 100),
     policyLagMonths: clamp(Math.round(merged.policyLagMonths), 0, 18),
     householdCount: clamp(Math.round(merged.householdCount ?? HOUSEHOLD_COUNT), 50, 1000),
@@ -501,7 +503,9 @@ function stepClosedLoopEconomy(
     totalLaborWeight += lw;
 
     const nw = a.cash - a.debt;
-    const cw = 0.05 + Math.pow(Math.max(0, nw) / (INITIAL_CASH * costMult) + 0.05, 1.45);
+    // Proportional capital returns (r * W_i): owning 10x the capital earns 10x the return,
+    // avoiding super-linear blow-up when initialized from empirical unequal wealth distributions.
+    const cw = 0.05 + Math.max(0, nw) / (INITIAL_CASH * costMult);
     capitalWeights[i] = cw;
     totalCapitalWeight += cw;
   }
@@ -517,10 +521,10 @@ function stepClosedLoopEconomy(
   let mayaMonthlyInterest = 0;
   let mayaMonthlyInterestEarned = 0;
 
-  // Cantillon distribution of fiscal deficit injections: 50% to capital/bondholders, 50% to labor/transfers.
+  // Cantillon distribution of fiscal deficit / QE injections: 60% to asset/bond holders, 40% to labor/transfers.
   const totalGovTransfer = N * monetary.govTransferPerHousehold;
-  const govCapitalPool = totalGovTransfer * 0.5;
-  const govLaborPool = totalGovTransfer * 0.5;
+  const govCapitalPool = totalGovTransfer * 0.6;
+  const govLaborPool = totalGovTransfer * 0.4;
 
   for (let i = 0; i < N; i += 1) {
     const a = agents[i];
@@ -937,11 +941,17 @@ export function runCreditMoneySim(
     const rateTransmission = lag > 0 ? clamp((m - lag * 0.5) / Math.max(6, lag), 0, 1) : 1;
     const rateInflationCooling =
       baseAnnualRate > 0 ? (baseAnnualRate * RATE_INFLATION_COOLING * rateTransmission) / 12 : 0;
+    const isCreditMoneyActive =
+      baseAnnualRate !== 0 || deficitFrac !== 0 || lag > 0 || spendBackFrac < 1;
+    const bankCreditCreationMonthly = isCreditMoneyActive
+      ? BANK_CREDIT_GROWTH_ANNUAL / 12
+      : 0;
     const deficitInflationMonthly =
       (deficitFrac * DEFICIT_INFLATION_PASS_THROUGH) / 12 + fiatDebtPressure;
     const nirpInflationBoost = baseAnnualRate < 0 ? (-baseAnnualRate * 0.45) / 12 : 0;
     const fiatMonthlyMoneyGrowth =
       lotusMonthlySupplyGrowth +
+      bankCreditCreationMonthly +
       deficitInflationMonthly +
       nirpInflationBoost -
       rateInflationCooling;
@@ -980,8 +990,17 @@ export function runCreditMoneySim(
             0.28,
           )
         : 0;
+    // In an active credit-money system, high rates channel income via creditor interest rent,
+    // while artificially low rates (ZIRP/QE) channel income via leveraged asset-price inflation.
+    // Strictly 0 in the 0/0/0/100 fair-control baseline (isCreditMoneyActive === false).
+    const zirpAssetRent = isCreditMoneyActive
+      ? Math.max(0, 0.055 - Math.max(0, baseAnnualRate)) * 1.18
+      : 0;
     const fiatRentShare = clamp(
-      BASE_CAPITAL_RENT_SHARE + Math.max(0, baseAnnualRate) * RATE_RENT_SENSITIVITY,
+      BASE_CAPITAL_RENT_SHARE +
+        Math.max(0, baseAnnualRate) * RATE_RENT_SENSITIVITY +
+        zirpAssetRent +
+        Math.max(0, deficitFrac) * DEFICIT_RENT_SENSITIVITY,
       BASE_CAPITAL_RENT_SHARE,
       MAX_CAPITAL_RENT_SHARE,
     );
@@ -993,7 +1012,7 @@ export function runCreditMoneySim(
       spendBackFrac,
       spendBackLaborShare: BANKER_SPEND_BACK_LABOR_SHARE,
       govTransferPerHousehold:
-        deficitFrac * BASE_MONTHLY_INCOME * (realCostIndex / 100) * GOV_TRANSFER_COEFF,
+        Math.max(0, deficitFrac) * BASE_MONTHLY_INCOME * (realCostIndex / 100) * GOV_TRANSFER_COEFF,
       totalNewMoney: totalFiatCash * Math.max(0, lotusMonthlySupplyGrowth),
     });
 

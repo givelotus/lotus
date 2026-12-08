@@ -895,8 +895,8 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
         <AbmSlider
           id="cm-growth-rate"
           :model-value="displayedGrowthRate"
-          :min="-2"
-          :max="6"
+          :min="-10"
+          :max="14"
           :step="0.5"
           :label="t('creditMoney.controls.growthRateLabel')"
           :display-value="displayedGrowthRate.toFixed(1)"
@@ -908,8 +908,8 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
         <AbmSlider
           id="cm-gov-deficit"
           :model-value="displayedDeficitRate"
-          :min="0"
-          :max="45"
+          :min="-15"
+          :max="50"
           :step="1"
           :label="t('creditMoney.controls.govDeficitLabel')"
           :display-value="String(displayedDeficitRate)"
