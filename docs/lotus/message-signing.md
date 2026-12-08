@@ -108,6 +108,15 @@ Origin-bound web session challenges (`wallet_signMessage`) and per-origin
 persona isolation over W3C `MessagePort` channels are specified in
 [browser-connect.md](browser-connect.md).
 
+**When to use `message-signing.md` vs `browser-connect.md` (`browser-connect-auth/1`):**
+Use `lotus-chain-bound-compact-ecdsa-v1` (this document) when you need a
+chain- and address-bound proof of control over a specific Lotus Type-1 address
+on a specific `ChainID` (e.g., RPC `signmessage`/`verifymessage` or
+`wallet_signMessage`). Use `wallet_authenticate` (`browser-connect-auth/1`) in
+[browser-connect.md](browser-connect.md)
+for chain-agnostic, origin-bound website login and passwordless identity
+authentication that does not disclose any on-chain address or balance.
+
 ## Independent digest vector and validation gates
 
 ```

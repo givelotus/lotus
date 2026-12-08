@@ -546,16 +546,40 @@ To eliminate repetitive popup fatigue for high-frequency dApp actions (such as
 
 `wallet_authenticate` provides chain-agnostic, zero-email, passwordless
 authentication across websites and mobile wallets. Unlike `wallet_signMessage`
-(which binds to a specific CAIP-2 chain and address), `wallet_authenticate`
-derives an unlinkable per-origin BIP-340 Schnorr identity directly from the
-user's master seed using **SLIP-0013** and signs a **CashID-style
-domain-separated tagged hash challenge**.
+(which binds to a specific CAIP-2 chain and address via
+[`message-signing.md`](message-signing.md)), `wallet_authenticate` derives an
+unlinkable per-origin BIP-340 Schnorr identity directly from the user's master
+seed and signs a domain-separated tagged hash challenge.
 
-### SLIP-0013 deterministic per-origin BIP-340 key derivation
+### Identity-only permissions (least privilege)
+
+`browser-connect/1` separates wallet capabilities into three strict permission
+boundaries:
+
+| Capability tier | Method(s) | Scope granted to origin |
+| --- | --- | --- |
+| **`identity`** | `wallet_authenticate` | Proves control of an unlinkable per-origin BIP-340 `pubkey` for authentication only. **Zero** balance/UTXO visibility, **zero** address disclosure, and **zero** spending authority. |
+| **`session`** | `wallet_requestSession`, `wallet_signMessage` | Grants an origin-isolated `account = 1'` persona address (and optional bounded micro-budget session key) for a specific CAIP-2 chain. |
+| **`payment`** | `wallet_fulfillIntent` | Executes a single user-approved payment, token transfer, or contract call without revealing unrelated addresses or UTXO inventory. |
+
+Normative least-privilege rules for `wallet_authenticate`:
+1. **Identity-only by default**: `wallet_authenticate` MUST succeed as a pure
+   identity flow without requiring a prior `wallet_requestSession`, without
+   disclosing any on-chain address, balance, or UTXO inventory, and without
+   granting any signing or spending authority.
+2. **Strict opt-in scope expansion**: `requestedChains` and
+   `requestedCustomerInfo` are strictly optional and MUST be omitted by relying
+   parties that only need authentication. When either field is present, the
+   wallet MUST clearly display the expanded scope in the same approval sheet
+   and require explicit per-request user consent.
+
+### Deterministic per-origin BIP-340 key derivation
 
 For a canonical browser origin `origin` (UTF-8 `scheme "://" host [":" port]`,
 lowercase scheme and host, no trailing slash, no path/query/fragment, e.g.
-`"https://lotus.net"`) and unsigned 32-bit identity index `index` (default `0`):
+`"https://lotus.net"`) and unsigned 32-bit identity index `index` (default `0`),
+the wallet derives a hardened BIP-32 secp256k1 keypair (using the deterministic
+hardened path construction of [SLIP-0013](#references)):
 
 1. Compute the 32-byte digest:
    ```text
@@ -641,7 +665,7 @@ tag_hash         = SHA256(UTF8("browser-connect-auth/1"))
 challenge_digest = SHA256(tag_hash || tag_hash || UTF8(canonicalChallenge))
 ```
 
-The wallet signs `challenge_digest` with the origin's SLIP-0013 BIP-340 keypair
+The wallet signs `challenge_digest` with the origin's derived BIP-340 keypair
 and returns `pubkey` and `signature` as lowercase hex strings.
 
 ### Verification and anti-phishing invariants
@@ -659,10 +683,142 @@ and returns `pubkey` and `signature` as lowercase hex strings.
    personas, and `customerInfo` follows the same off-chain privacy invariants as
    `wallet_fulfillIntent`.
 
+### Authentication session lifecycle
+
+Relying parties (RPs) and wallets follow a deterministic state machine that
+decouples server-side authentication sessions from wallet availability:
+
+1. **Challenge issuance**:
+   When a user initiates sign-in, the RP generates a fresh single-use `nonce`
+   from a CSPRNG with at least `128` bits of entropy (`256` bits recommended),
+   binds it to the RP's canonical `origin`, `action`, `issuedAt`, and a short
+   `expiresAt` TTL (`<= 5 minutes` recommended), and persists the challenge
+   server-side as unconsumed.
+2. **Atomic single-use nonce consumption**:
+   On `verify`, the RP MUST atomically mark the challenge consumed (e.g., an
+   atomic `UPDATE ... WHERE nonce = $1 AND origin = $2 AND consumed_at IS NULL AND expires_at > now() RETURNING ...`)
+   **before** evaluating the BIP-340 signature. This prevents replay attacks,
+   concurrent race conditions, and oracle retries against a single nonce.
+3. **Decoupled RP session issuance**:
+   Upon successful verification, the RP issues its own application session
+   (e.g., an `HttpOnly`, `Secure`, `SameSite=Lax` or `Strict` session cookie,
+   or a short-lived bearer token). Once issued, the RP session is completely
+   decoupled from the wallet's lock state, browser extension lifecycle, or
+   `MessagePort` connection.
+4. **Action semantics (`login`, `signup`, `link`)**:
+   - `"login"`: Authenticate an existing `(origin, pubkey)` identity, or
+     auto-provision a passwordless account if permitted by RP policy.
+   - `"signup"`: Explicitly create a new account bound to `(origin, pubkey)`.
+     RPs SHOULD reject `"signup"` if `(origin, pubkey)` is already bound to an
+     existing account rather than silently merging accounts.
+   - `"link"`: Attach `(origin, pubkey)` to an **already-authenticated** RP
+     account. The RP MUST require an active authenticated RP session (or
+     equivalent step-up proof) when processing `action: "link"`, and MUST
+     reject unauthenticated `"link"` requests to prevent account takeover.
+5. **Expiry and `401 Unauthorized` handling**:
+   When an RP session expires or an API call returns `401 Unauthorized`, the RP
+   MUST issue a fresh server challenge for re-authentication. A wallet MUST
+   NEVER sign or replay an expired or previously signed nonce.
+
+### Identity persistence, multi-identity, and recovery
+
+- **Canonical RP subject**: The RP's canonical subject identifier for a user is
+  the tuple `(origin, pubkey)`, derived deterministically from the user's master
+  seed and `(origin, index)`.
+- **Cross-device and recovery stability**: Because key derivation is purely
+  deterministic from the master seed and `(origin, index)`, the user's `pubkey`
+  for a given origin is identical across browser reloads, browsers, mobile and
+  desktop devices, and full wallet recovery from a Codex32 or BIP-39 seed.
+- **Multi-identity (`index > 0`) and wallet switching**: Incrementing `index`
+  (or switching to a different master seed/wallet) produces a cryptographically
+  distinct `pubkey`. RPs MUST treat each distinct `pubkey` as a separate account
+  unless the user explicitly associates multiple keys with one account via
+  `action: "link"`.
+
+### Revocation
+
+1. **RP session logout / revocation**:
+   Logging out or revoking a session on the RP invalidates the server-side
+   session token/cookie. It does **not** alter, rotate, or revoke the user's
+   underlying deterministic BIP-340 keypair.
+2. **Wallet-side origin revocation**:
+   When the user revokes an origin inside the wallet, the wallet MUST clear any
+   remembered origin consent for `wallet_authenticate` and revoke any active
+   scoped `wallet_requestSession` keys or grants for that origin. The next
+   `wallet_authenticate` request from that origin MUST require explicit user
+   approval.
+3. **Account unlink and key rotation**:
+   To rotate an origin identity to a new `index` (e.g., `index + 1`) without
+   losing access to an RP account, the user first authenticates with the active
+   session, binds the new `pubkey` using `action: "link"`, verifies the new
+   binding, and only then unlinks the old `pubkey` in RP account settings. RPs
+   SHOULD refuse to unlink the last remaining authentication credential unless
+   the user explicitly confirms account deletion.
+
+### Reconnection and session resumption
+
+1. **No background wallet polling**:
+   On page load or navigation while a valid RP session exists, the web
+   application MUST NOT poll the wallet or invoke `wallet_authenticate`.
+2. **Fresh challenge on explicit re-authentication**:
+   Re-authentication after session expiry or explicit user sign-in requires a
+   fresh server challenge and an explicit user gesture.
+3. **Guardrails for opt-in remembered origin approval**:
+   A wallet MAY offer an opt-in "remember this origin" setting to streamline
+   repeat logins, subject to strict guardrails:
+   - Permitted **ONLY** for identity-only `action: "login"` requests.
+   - **NEVER** permitted for `action: "signup"` or `action: "link"`.
+   - **NEVER** permitted when `requestedChains` or `requestedCustomerInfo` is
+     present (any scope expansion MUST trigger an explicit approval sheet).
+   - MUST be inspectable and independently revocable per origin in wallet
+     settings.
+4. **Locked wallet and account mismatch handling**:
+   - **Locked wallet**: If the wallet vault is locked when `wallet_authenticate`
+     arrives, the wallet prompts the user to unlock before displaying the
+     approval sheet. If `now > expiresAt` after unlock, the wallet MUST reject
+     the expired challenge cleanly so the RP can issue a fresh one.
+   - **Account mismatch**: If the active wallet seed or selected `index`
+     produces a `pubkey` that differs from an active RP session's bound identity,
+     the RP MUST treat it as a distinct account (or prompt explicit sign-out
+     before switching) and MUST NOT silently overwrite an existing session.
+
+### Canonical test vectors
+
+Implementations of `browser-connect-auth/1` (both wallet signers and relying
+party verifiers) MUST reproduce the following deterministic end-to-end test
+vector. Signing uses BIP-340 with 32 zero bytes of auxiliary randomness
+(`aux_rand = 00..00`) so the signature is 100% reproducible across languages:
+
+```text
+seed (64 bytes hex)   = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f
+origin                = https://lotus.net
+index                 = 0
+derivation_path       = m/13'/2057342934'/2109982340'/2052321508'/1513634846'
+privkey (test only)   = 6e9935fdabc0e86ef493979b3466a0e68c3ee8b1625bf84b4e985c512c7c8919
+pubkey (BIP-340 x)    = 879b1e70626977cf301ad180701d88b6a93e6bc23ba9ee3cb578b262fb5a931a
+
+nonce                 = 0123456789abcdef0123456789abcdef
+issuedAt              = 2026-12-08T00:00:00Z
+expiresAt             = 2026-12-08T00:05:00Z
+action                = login
+
+canonical_challenge   =
+browser-connect-auth/1
+origin:https://lotus.net
+nonce:0123456789abcdef0123456789abcdef
+issuedAt:2026-12-08T00:00:00Z
+expiresAt:2026-12-08T00:05:00Z
+action:login
+
+challenge_digest      = f4cabba396ba0e43a446965cbb6cdc69135b6097125502bcd9fc6034395a0978
+aux_rand (32 bytes)   = 0000000000000000000000000000000000000000000000000000000000000000
+signature (64 bytes)  = c065e3f7d2b1dda7d0fa10f6f6d4a877610dd25233b9e6303ac8e89af660b5c86b1f691b14be533f029bd184cea9cc661cf927fc0626d799aa5cf9f59eab5d2f
+```
+
 ### Mobile QR and deep-link transport
 
 `wallet_authenticate` also supports mobile wallets without a browser extension
-via a CashID-style QR code or deep link:
+via a QR code or deep link:
 
 ```text
 lotus-auth://auth/v1?origin=<urlenc>&nonce=<urlenc>&issuedAt=<urlenc>&expiresAt=<urlenc>&action=<action>&callback=<https-urlenc>[&statement=<urlenc>][&requestedChains=<csv>][&requestedFields=<csv>][&requiredFields=<csv>]
@@ -672,7 +828,7 @@ lotus-auth://auth/v1?origin=<urlenc>&nonce=<urlenc>&issuedAt=<urlenc>&expiresAt=
    that `callback` uses `https://` and that `new URL(callback).origin === origin`.
    Mismatched or non-HTTPS callbacks MUST be rejected before prompting the user.
 2. **Response delivery**: Upon user approval, the mobile wallet derives the
-   SLIP-0013 key for `origin`, signs `challenge_digest`, and sends an HTTPS
+   origin's BIP-340 keypair, signs `challenge_digest`, and sends an HTTPS
    `POST` to `callback` with `Content-Type: application/json` containing the
    `WalletAuthenticateResponse.result` JSON object.
 
@@ -680,8 +836,8 @@ lotus-auth://auth/v1?origin=<urlenc>&nonce=<urlenc>&issuedAt=<urlenc>&expiresAt=
 
 While native Lotus and privacy-first multi-chain applications communicate
 directly over `browser-connect/1` `MessagePort` channels, browser wallets MUST
-remain compatible with existing EVM, Solana, Bitcoin, and eCash websites. A
-compliant wallet architecture layers thin in-page compatibility shims on top of
+remain compatible with existing EVM, Solana, Bitcoin, eCash, and Nostr websites.
+A compliant wallet architecture layers thin in-page compatibility shims on top of
 the exact same internal router and per-origin persona engine:
 
 | Legacy ecosystem surface | In-page shim behavior | Internal mapping to `browser-connect/1` enclave |
@@ -691,6 +847,41 @@ the exact same internal router and per-origin persona engine:
 | **Bitcoin (`WBIP004` / `sats-connect` + `window.unisat`)** | Exposes `BitcoinProvider` and `window.unisat` shims for `getAccounts`, `signMessage` (ECDSA & BIP-322), and `signPsbt` / `signPsbts`. | Maps each origin to isolated `m/84'/0'/1'/0/k` (`p2wpkh`) and `m/86'/0'/1'/0/k` (`p2tr`) personas, using `planUtxoPersonaJitInputSelection` and `@frank/nakamoto` BIP-174 PSBT signing. |
 | **eCash (`Cashtab` `FROM_PAGE` / `FROM_CASHTAB`)** | Listens for `window.postMessage` `{ type: 'FROM_PAGE', text: 'Cashtab' }` requests. | Maps `addressRequest` and `txInfo` to `account = 1'` `ecash:q...` per-origin personas (`m/44'/899'/1'/0/k`) and uncorrelated UTXO selection. |
 | **BCH / Doge / Litecoin (`bch_*`, `doge_*`, `ltc_*`)** | Exposes per-family RPC methods over the in-page bridge. | Maps to `m/44'/145'/1'/0/k`, `m/44'/3'/1'/0/k`, and `m/84'/2'/1'/0/k` per-origin personas with anti-cluster UTXO selection. |
+| **Nostr (`NIP-07` `window.nostr` + `NIP-05` / `NIP-98`)** | Opt-in `window.nostr` shim (`getPublicKey`, `signEvent`) for NIP-98 HTTP Auth and NIP-42 relay auth; disabled by default in stealth mode. | Defaults to the origin-isolated BIP-340 keypair (`m / 13' / a' / b' / c' / d'`); shared portable Nostr keypair is strictly opt-in. |
+
+### Backwards-compatible Nostr identity & login interoperability (NIP-05, NIP-07, NIP-98)
+
+Because `wallet_authenticate` uses 32-byte BIP-340 x-only secp256k1 public keys
+and BIP-340 Schnorr signatures, wallets can interoperate cleanly with existing
+Nostr identity and HTTP authentication ecosystems without weakening
+`browser-connect/1`'s anti-tracking guarantees:
+
+1. **NIP-05 identifier resolution (`/.well-known/nostr.json`)**:
+   [NIP-05](#references) maps human-readable internet identifiers
+   (`name@domain`) to a 32-byte hex BIP-340 `pubkey` and optional relay URLs
+   via a read-only HTTPS `GET` to `https://<domain>/.well-known/nostr.json?name=<name>`.
+   NIP-05 resolution is strictly read-only and out-of-band: it does **not**
+   inject any global into web pages and does **not** expose any wallet address,
+   UTXO, or key material to visited origins.
+2. **NIP-07 browser signer shim (`window.nostr`) for NIP-98 HTTP Auth and NIP-42 relay auth**:
+   Existing web apps that authenticate users with [NIP-07](#references)
+   (`window.nostr.getPublicKey()` and `window.nostr.signEvent()` — e.g., to sign
+   [NIP-98](#references) `kind: 27235` HTTP Auth headers or NIP-42 relay
+   challenges) MAY be supported via a thin compatibility shim subject to four
+   mandatory privacy invariants:
+   - **Opt-in only**: `window.nostr` MUST be an opt-in compatibility shim and
+     MUST NOT be injected on arbitrary origins when the wallet is in `stealth`
+     or `connected-only` mode.
+   - **Zero passive disclosure**: The shim MUST NOT silently expose any public
+     key or wallet address on page load.
+   - **Explicit per-origin permission**: Both `getPublicKey()` and
+     `signEvent()` MUST be gated behind explicit per-origin user permission
+     (displaying the exact event `kind`, target URL/relay, and origin).
+   - **Origin-isolated keypair by default**: The shim SHOULD default to the
+     origin-isolated BIP-340 keypair (`m / 13' / a' / b' / c' / d'`) so
+     unrelated Nostr-login websites cannot correlate the user across origins. A
+     shared portable Nostr keypair (for cross-client Nostr social portability)
+     MUST ONLY be exposed when the user explicitly opts in for that origin.
 
 ---
 
@@ -700,6 +891,9 @@ the exact same internal router and per-origin persona engine:
 2. **[agnusdei et al. 2018]** Ryan Ghods, Fabian Vogelsteller, et al., *"EIP-1193: Ethereum Provider JavaScript API"*, Ethereum Improvement Proposals, June 2018.
 3. **[Chow 2017]** Andrew Chow, *"BIP 174: Partially Signed Bitcoin Transaction Format"*, Bitcoin Improvement Proposals, July 2017.
 4. **[Wuille, Nick, & Ruffing 2020]** Pieter Wuille, Jonas Nick, and Tim Ruffing, *"BIP 340: Schnorr Signatures for secp256k1"*, Bitcoin Improvement Proposals, January 2020.
-5. **[SLIP-0013]** SatoshiLabs, *"SLIP-0013: Authentication using deterministic hierarchy"*, SatoshiLabs Improvement Proposals, `https://github.com/satoshilabs/slips/blob/master/slip-0013.md`.
+5. **[SLIP-0013]** SatoshiLabs, *"SLIP-0013: Authentication using deterministic hierarchy"*, SatoshiLabs Improvement Proposals, `https://github.com/satoshilabs/slips/blob/master/slip-0013.md` *(informative reference for the deterministic hardened origin derivation path)*.
 6. **[CashID]** Jonathan Silverblood, *"CashID: Authentication protocol for Bitcoin Cash"*, `https://gitlab.com/cashid/protocol-specification`.
 7. **[RFC 3339]** G. Klyne and C. Newman, *"Date and Time on the Internet: Timestamps"*, IETF RFC 3339, July 2002.
+8. **[NIP-05]** Nostr Protocol, *"NIP-05: Mapping Nostr keys to DNS-based internet identifiers"*, `https://github.com/nostr-protocol/nips/blob/master/05.md`.
+9. **[NIP-07]** Nostr Protocol, *"NIP-07: `window.nostr` capability for web browsers"*, `https://github.com/nostr-protocol/nips/blob/master/07.md`.
+10. **[NIP-98]** Nostr Protocol, *"NIP-98: HTTP Auth"*, `https://github.com/nostr-protocol/nips/blob/master/98.md`.
