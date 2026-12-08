@@ -8,14 +8,19 @@ export const profileId = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 export const expectedCheckpoint = import.meta.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
 const profile = hostedPayments ? selectVaseTestnetProfile(profileId, true, expectedCheckpoint) : null;
 
-export const walletOrigin = resolveWalletOrigin({
-  hosted:hostedPayments,
-  sharedAccounts:sharedAccountWallet,
-  realmConfig:import.meta.env.VITE_LOTUS_ACCOUNT_REALMS,
-  currentOrigin:globalThis.location?.origin,
-  legacyHostedOrigin:import.meta.env.VITE_VASE_WALLET_ORIGIN,
-  localOrigin:liveConnectOrigin,
-});
+export const isExtensionOrigin = /^(chrome-extension|moz-extension|safari-web-extension):$/i.test(
+  globalThis.location?.protocol ?? '',
+);
+export const walletOrigin = isExtensionOrigin
+  ? (hostedPayments ? (import.meta.env.VITE_VASE_WALLET_ORIGIN || 'https://wallet.lotus.net') : liveConnectOrigin)
+  : resolveWalletOrigin({
+    hosted:hostedPayments,
+    sharedAccounts:sharedAccountWallet,
+    realmConfig:import.meta.env.VITE_LOTUS_ACCOUNT_REALMS,
+    currentOrigin:globalThis.location?.origin,
+    legacyHostedOrigin:import.meta.env.VITE_VASE_WALLET_ORIGIN,
+    localOrigin:liveConnectOrigin,
+  });
 export const explorerOrigin = hostedPayments
   ? (import.meta.env.VITE_VASE_EXPLORER_ORIGIN || 'https://explorer.lotus.net')
   : `http://127.0.0.1:${Number(import.meta.env.VITE_VASE_EXPLORER_PORT ?? 4182)}`;
@@ -23,8 +28,11 @@ export const networkName = profile ? 'Lotus testnet' : 'Local Lotus network';
 export const networkLabel = networkName + ' · Test funds only';
 
 export async function walletCheckpoint() {
-  if (!walletOrigin || location.origin !== walletOrigin) throw new Error('Open Vase at its configured address.');
-  const response = await fetch('/node-profile', { cache: 'no-store' });
+  if (!walletOrigin || (!isExtensionOrigin && location.origin !== walletOrigin)) {
+    throw new Error('Open Vase at its configured address.');
+  }
+  const profileUrl = isExtensionOrigin ? `${walletOrigin}/node-profile` : '/node-profile';
+  const response = await fetch(profileUrl, { cache: 'no-store' });
   if (!response.ok) throw new Error('Vase could not verify the network.');
   const identity = await response.json();
   if (profile ? identity.walletPayments !== true || identity.profileId !== profileId
