@@ -2221,7 +2221,11 @@
       "mayaCompareSubtitle": "Parehong trabaho, parehong mga emerhensiya, parehong panimulang 100 cash at 0 utang—ang sistemang pananalapi lang ang nagbago. Lahat ng halaga ay nasa tunay na kapangyarihang bumili ng Taon 0.",
       "mayaCreditHeading": "Si Maya sa Credit-Money",
       "mayaLotusHeading": "Parehong Maya sa Lotus",
-      "mayaLotusCapital": "Buwanang Kita sa Kapital"
+      "mayaLotusCapital": "Buwanang Kita sa Kapital",
+      "householdCompareTitle": "Napiling Sambahayan #{id} — Magkatulad na Uniberso",
+      "householdCreditHeading": "Sambahayan #{id} sa Credit-Money",
+      "householdLotusHeading": "Parehong Sambahayan #{id} sa Lotus",
+      "resetToMaya": "← Bumalik kay Maya (#1)"
     },
     "social": {
       "heading": "Mga Panlipunang Indikador (Empirikal na Tantiya)",

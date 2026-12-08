@@ -2221,7 +2221,11 @@
       "mayaCompareSubtitle": "वही नौकरी, वही आपात स्थितियाँ, शुरुआत में वही 100 नकदी और 0 कर्ज़—बस मौद्रिक प्रणाली बदल गई। सभी आंकड़े वर्ष-0 की वास्तविक क्रय शक्ति में हैं।",
       "mayaCreditHeading": "क्रेडिट-मुद्रा में माया",
       "mayaLotusHeading": "Lotus में वही माया",
-      "mayaLotusCapital": "मासिक पूंजी प्रतिफल"
+      "mayaLotusCapital": "मासिक पूंजी प्रतिफल",
+      "householdCompareTitle": "चयनित परिवार #{id} — समानांतर ब्रह्मांड",
+      "householdCreditHeading": "क्रेडिट-मनी में परिवार #{id}",
+      "householdLotusHeading": "Lotus में वही परिवार #{id}",
+      "resetToMaya": "← Maya (#1) पर वापस जाएं"
     },
     "social": {
       "heading": "सामाजिक परिणाम संकेतक (अनुभवजन्य अनुमान)",

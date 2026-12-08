@@ -2221,7 +2221,11 @@
       "mayaCompareSubtitle": "Gleicher Beruf, gleiche Notfälle, gleiches Startkapital von 100 Bargeld und 0 Schulden – nur das Geldsystem hat sich geändert. Alle Werte in realer Kaufkraft von Jahr 0.",
       "mayaCreditHeading": "Kreditgeld-Maya",
       "mayaLotusHeading": "Dieselbe Maya in Lotus",
-      "mayaLotusCapital": "Monatlicher Kapitalertrag"
+      "mayaLotusCapital": "Monatlicher Kapitalertrag",
+      "householdCompareTitle": "Ausgewählter Haushalt #{id} — Paralleluniversen",
+      "householdCreditHeading": "Haushalt #{id} im Kreditgeld",
+      "householdLotusHeading": "Derselbe Haushalt #{id} in Lotus",
+      "resetToMaya": "← Zurück zu Maya (#1)"
     },
     "social": {
       "heading": "Gesellschaftliche Folgeindikatoren (empirische Schätzungen)",

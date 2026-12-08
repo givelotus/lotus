@@ -47,6 +47,7 @@ export interface CitizenAgent {
   netWorth: number;
   debt: number;
   cash: number;
+  netMonthlyInterest: number;
 }
 
 export interface MayaLedger {
@@ -440,6 +441,8 @@ interface InternalAgent {
   cash: number;
   debt: number;
   assets: number;
+  lastMonthlyInterestPaid: number;
+  lastMonthlyInterestEarned: number;
 }
 
 interface MonthShocks {
@@ -553,9 +556,11 @@ function stepClosedLoopEconomy(
 
     // Debt interest (strictly 0 when monthlyLoanRate === 0)
     const interestDue = a.debt * monetary.monthlyLoanRate;
+    a.lastMonthlyInterestPaid = interestDue;
+    a.lastMonthlyInterestEarned = a.cash > a.debt ? capitalIncome : 0;
     if (i === 0) {
       mayaMonthlyInterest = interestDue;
-      mayaMonthlyInterestEarned = a.cash > a.debt ? capitalIncome : 0;
+      mayaMonthlyInterestEarned = a.lastMonthlyInterestEarned;
     }
 
     // Peer-to-peer discretionary trade (strictly conserved across pairs)
@@ -622,6 +627,9 @@ function stepClosedLoopEconomy(
     const sbCapital = bankerSpendBackPool * (1 - monetary.spendBackLaborShare);
     for (let i = 0; i < N; i += 1) {
       const capitalPayout = sbCapital * (capitalWeights[i] / totalCapitalWeight);
+      if (agents[i].cash > agents[i].debt) {
+        agents[i].lastMonthlyInterestEarned += capitalPayout;
+      }
       if (i === 0 && agents[0].cash > agents[0].debt) {
         mayaMonthlyInterestEarned += capitalPayout;
       }
@@ -666,6 +674,8 @@ export function runCreditMoneySim(
     cash: INITIAL_CASH,
     debt: INITIAL_DEBT,
     assets: INITIAL_ASSETS,
+    lastMonthlyInterestPaid: 0,
+    lastMonthlyInterestEarned: 0,
   }));
 
   // Paired Lotus households running the identical closed-loop economy under Lotus monetary rules
@@ -673,6 +683,8 @@ export function runCreditMoneySim(
     cash: INITIAL_CASH,
     debt: INITIAL_DEBT,
     assets: INITIAL_ASSETS,
+    lastMonthlyInterestPaid: 0,
+    lastMonthlyInterestEarned: 0,
   }));
 
   const empiricalDataset: EmpiricalCreditMoneyDataset | undefined = params.empiricalDatasetId
@@ -1093,6 +1105,9 @@ export function runCreditMoneySim(
         netWorth: round2(netWorth / costMult),
         debt: round2(a.debt / costMult),
         cash: round2(a.cash / costMult),
+        netMonthlyInterest: round2(
+          (a.lastMonthlyInterestEarned - a.lastMonthlyInterestPaid) / costMult,
+        ),
       };
     });
 

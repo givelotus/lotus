@@ -2221,7 +2221,11 @@
       "mayaCompareSubtitle": "Même emploi, mêmes imprévus, mêmes 100 de trésorerie initiale et 0 dette — seul le système monétaire a changé. Montants en pouvoir d’achat réel de l’Année 0.",
       "mayaCreditHeading": "Maya en monnaie-crédit",
       "mayaLotusHeading": "La même Maya sous Lotus",
-      "mayaLotusCapital": "Rendement Mensuel du Capital"
+      "mayaLotusCapital": "Rendement Mensuel du Capital",
+      "householdCompareTitle": "Ménage sélectionné #{id} — Univers parallèles",
+      "householdCreditHeading": "Ménage #{id} en monnaie-crédit",
+      "householdLotusHeading": "Même ménage #{id} en Lotus",
+      "resetToMaya": "← Retour à Maya (#1)"
     },
     "social": {
       "heading": "Indicateurs sociaux induits (estimations empiriques)",

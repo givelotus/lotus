@@ -2221,7 +2221,11 @@
       "mayaCompareSubtitle": "同じ仕事、同じ緊急事態、同じ初期状態（現金100・負債0）— 変わったのは通貨制度だけです。 すべて0年目の実質購買力換算。",
       "mayaCreditHeading": "信用貨幣のマヤ",
       "mayaLotusHeading": "Lotus のマヤ",
-      "mayaLotusCapital": "月次資本収益"
+      "mayaLotusCapital": "月次資本収益",
+      "householdCompareTitle": "選択中の世帯 #{id} — パラレルワールド比較",
+      "householdCreditHeading": "信用貨幣の世帯 #{id}",
+      "householdLotusHeading": "Lotus の同一世帯 #{id}",
+      "resetToMaya": "← Maya (#1) に戻る"
     },
     "social": {
       "heading": "波及する社会指標（実証弾力性に基づく推計）",

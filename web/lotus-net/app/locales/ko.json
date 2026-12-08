@@ -2221,7 +2221,11 @@
       "mayaCompareSubtitle": "같은 직업, 같은 돌발 상황, 동일한 초기 현금 100과 부채 0—바뀐 것은 오직 통화 시스템뿐입니다. 모든 수치는 0년차 실질 구매력 기준입니다.",
       "mayaCreditHeading": "신용화폐 체제의 마야",
       "mayaLotusHeading": "Lotus 체제의 같은 마야",
-      "mayaLotusCapital": "월간 자본 수익"
+      "mayaLotusCapital": "월간 자본 수익",
+      "householdCompareTitle": "선택한 가구 #{id} — 평행 우주 비교",
+      "householdCreditHeading": "신용화폐 가구 #{id}",
+      "householdLotusHeading": "Lotus의 동일 가구 #{id}",
+      "resetToMaya": "← Maya(#1)로 돌아가기"
     },
     "social": {
       "heading": "파급 사회 지표 (실증 탄력성 추정)",

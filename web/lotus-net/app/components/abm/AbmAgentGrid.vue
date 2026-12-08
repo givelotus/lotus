@@ -19,13 +19,18 @@ const props = defineProps<{
   columns: number;
   ariaLabel: string;
   legend: AbmAgentLegendItem[];
+  selectedId?: number | null;
 }>();
 
 const emit = defineEmits<{
   select: [id: number];
+  "update:selectedId": [id: number];
 }>();
 
-const selectedId = ref<number | null>(null);
+const internalSelectedId = ref<number | null>(null);
+const effectiveSelectedId = computed(() =>
+  props.selectedId !== undefined ? props.selectedId : internalSelectedId.value,
+);
 
 const safeColumns = computed(() => Math.max(1, Math.floor(props.columns || 1)));
 const rows = computed(() =>
@@ -66,16 +71,17 @@ const pinnedCell = computed(
 );
 
 const activeCell = computed(() => {
-  if (selectedId.value !== null) {
-    const found = props.cells.find((cell) => cell.id === selectedId.value);
+  if (effectiveSelectedId.value !== null) {
+    const found = props.cells.find((cell) => cell.id === effectiveSelectedId.value);
     if (found) return found;
   }
   return pinnedCell.value ?? props.cells[0] ?? null;
 });
 
 function selectCell(id: number) {
-  selectedId.value = id;
+  internalSelectedId.value = id;
   emit("select", id);
+  emit("update:selectedId", id);
 }
 
 function handleKeydown(event: KeyboardEvent, index: number) {

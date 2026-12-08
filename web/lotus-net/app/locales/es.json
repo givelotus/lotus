@@ -2221,7 +2221,11 @@
       "mayaCompareSubtitle": "El mismo trabajo, las mismas emergencias, el mismo punto de partida con 100 de efectivo y 0 de deuda: solo cambió el sistema monetario. Cifras en poder adquisitivo real del Año 0.",
       "mayaCreditHeading": "Maya en dinero de crédito",
       "mayaLotusHeading": "La misma Maya en Lotus",
-      "mayaLotusCapital": "Rendimiento Mensual de Capital"
+      "mayaLotusCapital": "Rendimiento Mensual de Capital",
+      "householdCompareTitle": "Hogar seleccionado #{id} — Universos paralelos",
+      "householdCreditHeading": "Hogar #{id} en dinero-crédito",
+      "householdLotusHeading": "Mismo hogar #{id} en Lotus",
+      "resetToMaya": "← Volver a Maya (#1)"
     },
     "social": {
       "heading": "Indicadores sociales derivados (estimaciones empíricas)",

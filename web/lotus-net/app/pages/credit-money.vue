@@ -64,6 +64,7 @@ const compareLotus = ref<boolean>(true);
 const playing = ref<boolean>(false);
 const playSpeed = ref<number>(1);
 const activeTab = ref<string>("grid");
+const selectedAgentId = ref<number>(0);
 
 // Deterministic synchronous SSR & initial hydration snapshot.
 const snapshot = ref<CreditMoneySnapshot>(
@@ -345,11 +346,69 @@ function statusLabel(status: AgentStatus | MayaStatus): string {
   return t("creditMoney.grid.statusUnderwater");
 }
 
-function mayaBadgeVariant(status: MayaStatus) {
+function mayaBadgeVariant(status: AgentStatus | MayaStatus) {
   if (status === "underwater") return "danger" as const;
   if (status === "tight") return "warning" as const;
   return "success" as const;
 }
+
+const selectedFiatLedger = computed(() => {
+  const agents = snapshot.value.agents;
+  const idx =
+    selectedAgentId.value >= 0 && selectedAgentId.value < agents.length
+      ? selectedAgentId.value
+      : 0;
+  if (idx === 0) {
+    return {
+      id: 0,
+      isMaya: true,
+      cash: snapshot.value.maya.cash,
+      debt: snapshot.value.maya.debt,
+      netMonthlyInterest: snapshot.value.maya.netMonthlyInterest,
+      netWorth: snapshot.value.maya.netWorth,
+      status: snapshot.value.maya.status as AgentStatus | MayaStatus,
+    };
+  }
+  const a = agents[idx]!;
+  return {
+    id: a.id,
+    isMaya: false,
+    cash: a.cash,
+    debt: a.debt,
+    netMonthlyInterest: a.netMonthlyInterest,
+    netWorth: a.netWorth,
+    status: a.status as AgentStatus | MayaStatus,
+  };
+});
+
+const selectedLotusLedger = computed(() => {
+  const agents = snapshot.value.lotusAgents;
+  const idx =
+    selectedAgentId.value >= 0 && selectedAgentId.value < agents.length
+      ? selectedAgentId.value
+      : 0;
+  if (idx === 0) {
+    return {
+      id: 0,
+      isMaya: true,
+      cash: snapshot.value.lotusMaya.cash,
+      debt: snapshot.value.lotusMaya.debt,
+      netMonthlyInterest: snapshot.value.lotusMaya.netMonthlyInterest,
+      netWorth: snapshot.value.lotusMaya.netWorth,
+      status: snapshot.value.lotusMaya.status as AgentStatus | MayaStatus,
+    };
+  }
+  const a = agents[idx]!;
+  return {
+    id: a.id,
+    isMaya: false,
+    cash: a.cash,
+    debt: a.debt,
+    netMonthlyInterest: a.netMonthlyInterest,
+    netWorth: a.netWorth,
+    status: a.status as AgentStatus | MayaStatus,
+  };
+});
 
 function formatSigned(value: number): string {
   return value >= 0 ? `+${value.toFixed(1)}` : value.toFixed(1);
@@ -1004,8 +1063,10 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                   <AbmAgentGrid
                     :cells="agentCells"
                     :columns="gridColumns"
+                    :selected-id="selectedAgentId"
                     :aria-label="t('creditMoney.grid.ariaLabel')"
                     :legend="agentLegend"
+                    @select="selectedAgentId = $event"
                   />
                 </section>
 
@@ -1025,8 +1086,10 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                   <AbmAgentGrid
                     :cells="lotusAgentCells"
                     :columns="gridColumns"
+                    :selected-id="selectedAgentId"
                     :aria-label="t('creditMoney.dual.lotusGridAriaLabel', { count: String(params.householdCount ?? 400) })"
                     :legend="lotusAgentLegend"
+                    @select="selectedAgentId = $event"
                   />
                 </section>
               </div>
@@ -1035,8 +1098,10 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                 v-else
                 :cells="agentCells"
                 :columns="gridColumns"
+                :selected-id="selectedAgentId"
                 :aria-label="t('creditMoney.grid.ariaLabel')"
                 :legend="agentLegend"
+                @select="selectedAgentId = $event"
               />
 
               <LotusCard
@@ -1049,66 +1114,86 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                   <div class="cm-maya-head">
                     <div>
                       <h3 class="cm-maya-title">
-                        {{ t("creditMoney.dual.mayaCompareTitle") }}
+                        {{
+                          selectedFiatLedger.isMaya
+                            ? t("creditMoney.dual.mayaCompareTitle")
+                            : t("creditMoney.dual.householdCompareTitle", {
+                                id: String(selectedFiatLedger.id + 1),
+                              })
+                        }}
                       </h3>
                       <p class="cm-maya-sub">
                         {{ t("creditMoney.dual.mayaCompareSubtitle") }}
                       </p>
                     </div>
+                    <button
+                      v-if="!selectedFiatLedger.isMaya"
+                      type="button"
+                      class="cm-reset-maya-btn"
+                      @click="selectedAgentId = 0"
+                    >
+                      {{ t("creditMoney.dual.resetToMaya") }}
+                    </button>
                   </div>
 
                   <div class="cm-maya-compare">
                     <div class="cm-maya-col cm-maya-col--credit">
                       <div class="cm-maya-col-head">
                         <h4 class="cm-maya-col-title">
-                          {{ t("creditMoney.dual.mayaCreditHeading") }}
+                          {{
+                            selectedFiatLedger.isMaya
+                              ? t("creditMoney.dual.mayaCreditHeading")
+                              : t("creditMoney.dual.householdCreditHeading", {
+                                  id: String(selectedFiatLedger.id + 1),
+                                })
+                          }}
                         </h4>
                         <LotusBadge
-                          :variant="mayaBadgeVariant(snapshot.maya.status)"
+                          :variant="mayaBadgeVariant(selectedFiatLedger.status)"
                           size="sm"
                         >
-                          {{ statusLabel(snapshot.maya.status) }}
+                          {{ statusLabel(selectedFiatLedger.status) }}
                         </LotusBadge>
                       </div>
                       <dl class="cm-maya-grid cm-maya-grid--dual">
                         <div class="cm-maya-stat">
                           <dt>{{ t("creditMoney.grid.mayaCash") }}</dt>
-                          <dd>{{ snapshot.maya.cash.toFixed(1) }}</dd>
+                          <dd>{{ selectedFiatLedger.cash.toFixed(1) }}</dd>
                         </div>
                         <div class="cm-maya-stat">
                           <dt>{{ t("creditMoney.grid.mayaDebt") }}</dt>
                           <dd
                             :class="
-                              snapshot.maya.debt > 0
+                              selectedFiatLedger.debt > 0
                                 ? 'cm-val-danger'
                                 : 'cm-val-success'
                             "
                           >
-                            {{ snapshot.maya.debt.toFixed(1) }}
+                            {{ selectedFiatLedger.debt.toFixed(1) }}
                           </dd>
                         </div>
                         <div class="cm-maya-stat">
                           <dt>{{ t("creditMoney.grid.mayaInterest") }}</dt>
                           <dd
                             :class="
-                              snapshot.maya.netMonthlyInterest < 0
+                              selectedFiatLedger.netMonthlyInterest < 0
                                 ? 'cm-val-warning'
                                 : 'cm-val-success'
                             "
                           >
-                            {{ formatSigned2(snapshot.maya.netMonthlyInterest) }}
+                            {{ formatSigned2(selectedFiatLedger.netMonthlyInterest) }}
                           </dd>
                         </div>
                         <div class="cm-maya-stat">
                           <dt>{{ t("creditMoney.grid.mayaNetWorth") }}</dt>
                           <dd
                             :class="
-                              snapshot.maya.netWorth < 0
+                              selectedFiatLedger.netWorth < 0
                                 ? 'cm-val-danger'
                                 : 'cm-val-success'
                             "
                           >
-                            {{ formatSigned(snapshot.maya.netWorth) }}
+                            {{ formatSigned(selectedFiatLedger.netWorth) }}
                           </dd>
                         </div>
                       </dl>
@@ -1117,56 +1202,62 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                     <div class="cm-maya-col cm-maya-col--lotus">
                       <div class="cm-maya-col-head">
                         <h4 class="cm-maya-col-title">
-                          {{ t("creditMoney.dual.mayaLotusHeading") }}
+                          {{
+                            selectedLotusLedger.isMaya
+                              ? t("creditMoney.dual.mayaLotusHeading")
+                              : t("creditMoney.dual.householdLotusHeading", {
+                                  id: String(selectedLotusLedger.id + 1),
+                                })
+                          }}
                         </h4>
                         <LotusBadge
-                          :variant="mayaBadgeVariant(snapshot.lotusMaya.status)"
+                          :variant="mayaBadgeVariant(selectedLotusLedger.status)"
                           size="sm"
                         >
-                          {{ statusLabel(snapshot.lotusMaya.status) }}
+                          {{ statusLabel(selectedLotusLedger.status) }}
                         </LotusBadge>
                       </div>
                       <dl class="cm-maya-grid cm-maya-grid--dual">
                         <div class="cm-maya-stat">
                           <dt>{{ t("creditMoney.grid.mayaCash") }}</dt>
                           <dd class="cm-val-success">
-                            {{ snapshot.lotusMaya.cash.toFixed(1) }}
+                            {{ selectedLotusLedger.cash.toFixed(1) }}
                           </dd>
                         </div>
                         <div class="cm-maya-stat">
                           <dt>{{ t("creditMoney.grid.mayaDebt") }}</dt>
                           <dd
                             :class="
-                              snapshot.lotusMaya.debt > 0
+                              selectedLotusLedger.debt > 0
                                 ? 'cm-val-danger'
                                 : 'cm-val-success'
                             "
                           >
-                            {{ snapshot.lotusMaya.debt.toFixed(1) }}
+                            {{ selectedLotusLedger.debt.toFixed(1) }}
                           </dd>
                         </div>
                         <div class="cm-maya-stat">
                           <dt>{{ t("creditMoney.dual.mayaLotusCapital") }}</dt>
                           <dd
                             :class="
-                              snapshot.lotusMaya.netMonthlyInterest < 0
+                              selectedLotusLedger.netMonthlyInterest < 0
                                 ? 'cm-val-warning'
                                 : 'cm-val-success'
                             "
                           >
-                            {{ formatSigned2(snapshot.lotusMaya.netMonthlyInterest) }}
+                            {{ formatSigned2(selectedLotusLedger.netMonthlyInterest) }}
                           </dd>
                         </div>
                         <div class="cm-maya-stat">
                           <dt>{{ t("creditMoney.grid.mayaNetWorth") }}</dt>
                           <dd
                             :class="
-                              snapshot.lotusMaya.netWorth < 0
+                              selectedLotusLedger.netWorth < 0
                                 ? 'cm-val-danger'
                                 : 'cm-val-success'
                             "
                           >
-                            {{ formatSigned(snapshot.lotusMaya.netWorth) }}
+                            {{ formatSigned(selectedLotusLedger.netWorth) }}
                           </dd>
                         </div>
                       </dl>
@@ -1178,53 +1269,65 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                   <div class="cm-maya-head">
                     <div>
                       <h3 class="cm-maya-title">
-                        {{ t("creditMoney.grid.mayaTitle") }}
+                        {{
+                          selectedFiatLedger.isMaya
+                            ? t("creditMoney.grid.mayaTitle")
+                            : t("creditMoney.dual.householdCreditHeading", {
+                                id: String(selectedFiatLedger.id + 1),
+                              })
+                        }}
                       </h3>
                       <p class="cm-maya-sub">
                         {{ t("creditMoney.grid.mayaSubtitle") }}
                       </p>
                     </div>
                     <LotusBadge
-                      :variant="mayaBadgeVariant(snapshot.maya.status)"
+                      :variant="mayaBadgeVariant(selectedFiatLedger.status)"
                       size="md"
                     >
-                      {{ statusLabel(snapshot.maya.status) }}
+                      {{ statusLabel(selectedFiatLedger.status) }}
                     </LotusBadge>
                   </div>
 
                   <dl class="cm-maya-grid">
                     <div class="cm-maya-stat">
                       <dt>{{ t("creditMoney.grid.mayaCash") }}</dt>
-                      <dd>{{ snapshot.maya.cash.toFixed(1) }}</dd>
+                      <dd>{{ selectedFiatLedger.cash.toFixed(1) }}</dd>
                     </div>
                     <div class="cm-maya-stat">
                       <dt>{{ t("creditMoney.grid.mayaDebt") }}</dt>
-                      <dd class="cm-val-danger">
-                        {{ snapshot.maya.debt.toFixed(1) }}
+                      <dd
+                        :class="
+                          selectedFiatLedger.debt > 0
+                            ? 'cm-val-danger'
+                            : 'cm-val-success'
+                        "
+                      >
+                        {{ selectedFiatLedger.debt.toFixed(1) }}
                       </dd>
                     </div>
                     <div class="cm-maya-stat">
                       <dt>{{ t("creditMoney.grid.mayaInterest") }}</dt>
                       <dd
                         :class="
-                          snapshot.maya.netMonthlyInterest < 0
+                          selectedFiatLedger.netMonthlyInterest < 0
                             ? 'cm-val-warning'
                             : 'cm-val-success'
                         "
                       >
-                        {{ formatSigned2(snapshot.maya.netMonthlyInterest) }}
+                        {{ formatSigned2(selectedFiatLedger.netMonthlyInterest) }}
                       </dd>
                     </div>
                     <div class="cm-maya-stat">
                       <dt>{{ t("creditMoney.grid.mayaNetWorth") }}</dt>
                       <dd
                         :class="
-                          snapshot.maya.netWorth < 0
+                          selectedFiatLedger.netWorth < 0
                             ? 'cm-val-danger'
                             : 'cm-val-success'
                         "
                       >
-                        {{ formatSigned(snapshot.maya.netWorth) }}
+                        {{ formatSigned(selectedFiatLedger.netWorth) }}
                       </dd>
                     </div>
                   </dl>
@@ -1911,6 +2014,22 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
   justify-content: space-between;
   gap: var(--lotus-space-2, 0.5rem);
   margin-bottom: var(--lotus-space-3, 0.75rem);
+}
+
+.cm-reset-maya-btn {
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--lotus-border-subtle, #e2dce8);
+  background: var(--lotus-surface-elevated, #fff);
+  color: var(--lotus-accent, #6b0080);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cm-reset-maya-btn:hover {
+  background: rgba(107, 0, 128, 0.06);
 }
 
 .cm-maya-title {
