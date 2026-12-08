@@ -2,12 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CONTACT_LABEL_MAX_LENGTH,
+  contactInitials,
   contactsStorageKey,
+  filterContacts,
   getContactLabel,
   getContactsMap,
+  isPaymentCodeAddress,
   listContacts,
   removeContact,
   saveContact,
+  suggestContactsForRecipient,
+  truncateContactAddress,
+  updateContact,
 } from '../src/contacts.js';
 
 function createMemoryStorage() {
@@ -121,4 +127,66 @@ test('handles restricted or throwing localStorage without crashing', () => {
   assert.equal(getContactLabel(CP_A, ADDR_1, brokenStorage), '');
   assert.equal(saveContact(CP_A, ADDR_1, 'Mom', brokenStorage), 'Mom');
   assert.equal(removeContact(CP_A, ADDR_1, brokenStorage), false);
+});
+
+test('updateContact renames or moves a contact address atomically', () => {
+  const storage = createMemoryStorage();
+  saveContact(CP_A, ADDR_1, 'Alice', storage);
+
+  const renamed = updateContact(CP_A, ADDR_1, ADDR_1, '  Alice Smith  ', storage);
+  assert.deepEqual(renamed, { address: ADDR_1, label: 'Alice Smith' });
+  assert.equal(getContactLabel(CP_A, ADDR_1, storage), 'Alice Smith');
+
+  const moved = updateContact(CP_A, ADDR_1, ADDR_2, 'Alice New', storage);
+  assert.deepEqual(moved, { address: ADDR_2, label: 'Alice New' });
+  assert.equal(getContactLabel(CP_A, ADDR_1, storage), '');
+  assert.equal(getContactLabel(CP_A, ADDR_2, storage), 'Alice New');
+
+  assert.equal(updateContact(CP_A, ADDR_2, ADDR_2, '   ', storage), null);
+  assert.equal(getContactLabel(CP_A, ADDR_2, storage), 'Alice New');
+});
+
+test('filterContacts filters by nickname or address case-insensitively', () => {
+  const contacts = [
+    { address: ADDR_1, label: 'Alice' },
+    { address: ADDR_2, label: 'Coffee Shop' },
+  ];
+
+  assert.deepEqual(filterContacts(contacts, ''), contacts);
+  assert.deepEqual(filterContacts(contacts, '  '), contacts);
+  assert.deepEqual(filterContacts(contacts, 'cof'), [contacts[1]]);
+  assert.deepEqual(filterContacts(contacts, 'ALICE'), [contacts[0]]);
+  assert.deepEqual(filterContacts(contacts, 'TEST2'), [contacts[1]]);
+  assert.deepEqual(filterContacts(contacts, 'nonexistent'), []);
+});
+
+test('suggestContactsForRecipient ranks prefix matches and hides on empty or exact address', () => {
+  const contacts = [
+    { address: ADDR_1, label: 'Coffee Shop' },
+    { address: ADDR_2, label: 'Alice Coffee' },
+  ];
+
+  assert.deepEqual(suggestContactsForRecipient(contacts, ''), []);
+  assert.deepEqual(suggestContactsForRecipient(contacts, '   '), []);
+  assert.deepEqual(suggestContactsForRecipient(contacts, ADDR_1), []);
+  assert.deepEqual(suggestContactsForRecipient(contacts, ADDR_1.toUpperCase()), []);
+
+  // Prefix label match ('Coffee Shop') ranks ahead of substring match ('Alice Coffee')
+  assert.deepEqual(suggestContactsForRecipient(contacts, 'coffee'), [contacts[0], contacts[1]]);
+  assert.deepEqual(suggestContactsForRecipient(contacts, 'test2'), [contacts[1]]);
+  assert.deepEqual(suggestContactsForRecipient(contacts, 'txpi1p', 1), [contacts[1]]);
+});
+
+test('identifies payment codes, generates initials, and truncates long addresses', () => {
+  const fakePaymentCode = `txpi1z${'q'.repeat(111)}`;
+  assert.equal(isPaymentCodeAddress(fakePaymentCode), true);
+  assert.equal(isPaymentCodeAddress(ADDR_1), false);
+  assert.equal(isPaymentCodeAddress('not-an-address'), false);
+
+  assert.equal(contactInitials('Coffee Shop'), 'CS');
+  assert.equal(contactInitials('Alice'), 'AL');
+  assert.equal(contactInitials('   '), '?');
+
+  assert.equal(truncateContactAddress('shortaddr'), 'shortaddr');
+  assert.equal(truncateContactAddress(ADDR_1, 10, 8), `${ADDR_1.slice(0, 10)}…${ADDR_1.slice(-8)}`);
 });
