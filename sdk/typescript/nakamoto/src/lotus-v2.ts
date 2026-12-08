@@ -44,6 +44,22 @@ export {
 } from './lotus-v2/template.js'
 export type { LotusV2SignatureTemplate } from './lotus-v2/template.js'
 export {
+  LOTUS_MESSAGE_SIGNING_SCHEME,
+  lotusKeyhashAddressOfSecret,
+  lotusMessageBytes,
+  lotusMessageDigest,
+  lotusMessagePreimage,
+  lotusXOnlyPublicKey,
+  recoverLotusMessageKeyhash,
+  signLotusMessage,
+  verifyLotusMessage,
+} from './lotus-v2/message.js'
+export type {
+  LotusMessageSignature,
+  LotusMessageVerifyCode,
+  LotusMessageVerifyResult,
+} from './lotus-v2/message.js'
+export {
   LOTUS_PAYMENT_CODE_ROOT_PATH,
   createLotusPaymentCodeOutputs,
   createLotusPaymentCodePayment,
