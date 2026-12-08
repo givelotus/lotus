@@ -27,6 +27,13 @@ import {
   EMPIRICAL_CREDIT_MONEY_DATASETS,
   type EmpiricalCreditMoneyDataset,
 } from "../data/empiricalBenchmarks";
+import {
+  copyAbmShareUrl,
+  parseQueryNumber,
+  readAbmQueryParams,
+  syncAbmUrlBar,
+  type AbmShareQuery,
+} from "../utils/abmShareUrl";
 
 const { t } = useI18n({ useScope: "global" });
 const lp = useLocalizedHref();
@@ -65,6 +72,41 @@ const playing = ref<boolean>(false);
 const playSpeed = ref<number>(1);
 const activeTab = ref<string>("grid");
 const selectedAgentId = ref<number>(0);
+const shareCopied = ref<boolean>(false);
+let shareTimer: ReturnType<typeof setTimeout> | null = null;
+
+function buildShareState(includeMonth = false): AbmShareQuery {
+  const isCustom = activePreset.value === "custom";
+  return {
+    preset: activePreset.value,
+    tab: activeTab.value !== "grid" ? activeTab.value : undefined,
+    compareLotus: compareLotus.value,
+    month: includeMonth && currentStep.value > 0 ? currentStep.value : undefined,
+    overrides: isCustom
+      ? {
+          r: params.value.interestRate,
+          g: params.value.growthRate,
+          d: params.value.govDeficitRate,
+          sb: params.value.bankerSpendBackRate,
+          lag: params.value.policyLagMonths,
+          ...(params.value.householdCount && params.value.householdCount !== 400
+            ? { n: params.value.householdCount }
+            : {}),
+        }
+      : undefined,
+  };
+}
+
+async function handleShare() {
+  const ok = await copyAbmShareUrl(buildShareState(true));
+  if (ok) {
+    shareCopied.value = true;
+    if (shareTimer) clearTimeout(shareTimer);
+    shareTimer = setTimeout(() => {
+      shareCopied.value = false;
+    }, 2000);
+  }
+}
 
 // Deterministic synchronous SSR & initial hydration snapshot.
 const snapshot = ref<CreditMoneySnapshot>(
@@ -133,6 +175,7 @@ function updateParam<K extends keyof CreditMoneyParams>(
   };
   activePreset.value = "custom";
   recompute();
+  syncAbmUrlBar(buildShareState(false));
 }
 
 function selectPreset(id: string) {
@@ -147,6 +190,7 @@ function selectPreset(id: string) {
   };
   currentStep.value = 0;
   recompute();
+  syncAbmUrlBar(buildShareState(false));
 }
 
 function scheduleNextTick() {
@@ -204,7 +248,62 @@ function resetSim() {
 }
 
 onMounted(() => {
+  let startPaused = false;
+  const sp = readAbmQueryParams();
+  if (sp) {
+    const presetParam = sp.get("preset");
+    if (presetParam && presetParam in CREDIT_MONEY_PRESETS) {
+      const pid = presetParam as CreditMoneyPresetId;
+      activePreset.value = pid;
+      params.value = { ...CREDIT_MONEY_PRESETS[pid].params };
+    }
+    const r = parseQueryNumber(sp, "r", -15, 15);
+    const g = parseQueryNumber(sp, "g", -10, 14);
+    const d = parseQueryNumber(sp, "d", -15, 50);
+    const sb = parseQueryNumber(sp, "sb", 0, 100);
+    const lag = parseQueryNumber(sp, "lag", 0, 18);
+    const n = parseQueryNumber(sp, "n", 50, 1000);
+    if (
+      r !== null ||
+      g !== null ||
+      d !== null ||
+      sb !== null ||
+      lag !== null ||
+      n !== null
+    ) {
+      params.value = {
+        ...params.value,
+        ...(r !== null ? { interestRate: r } : {}),
+        ...(g !== null ? { growthRate: g } : {}),
+        ...(d !== null ? { govDeficitRate: d } : {}),
+        ...(sb !== null ? { bankerSpendBackRate: sb } : {}),
+        ...(lag !== null ? { policyLagMonths: Math.round(lag) } : {}),
+        ...(n !== null ? { householdCount: Math.round(n) } : {}),
+        ...(r !== null || g !== null || d !== null || sb !== null || lag !== null
+          ? { useHistoricalUsSchedule: false, empiricalDatasetId: undefined }
+          : {}),
+      };
+      if (r !== null || g !== null || d !== null || sb !== null || lag !== null) {
+        activePreset.value = "custom";
+      }
+    }
+    const tabParam = sp.get("tab");
+    if (tabParam && ["grid", "pie", "choices", "horizon"].includes(tabParam)) {
+      activeTab.value = tabParam;
+    }
+    if (sp.get("compare") === "0") {
+      compareLotus.value = false;
+    }
+    const m = parseQueryNumber(sp, "m", 0, MAX_MONTHS);
+    if (m !== null && m > 0) {
+      currentStep.value = Math.round(m);
+      startPaused = true;
+    }
+    recompute();
+  }
+
   if (
+    !startPaused &&
     typeof window !== "undefined" &&
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches
   ) {
@@ -1020,12 +1119,14 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
       :source-href="SOURCE_HREF"
       :source-label="t('creditMoney.equations.sourceLabel')"
       :speed="playSpeed"
+      :share-copied="shareCopied"
       @select-preset="selectPreset"
       @toggle-play="togglePlay"
       @step="stepForward"
       @reset="resetSim"
       @update:speed="setPlaySpeed"
       @update:compare-lotus="compareLotus = $event"
+      @share="handleShare"
     >
       <template #controls>
         <div class="cm-controls-head">

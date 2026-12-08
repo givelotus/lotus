@@ -2677,6 +2677,8 @@
     "competitionTitle": "Kompetisi Mata Uang",
     "competitionDesc": "USD vs. BTC vs. XPI hari ini",
     "speedAriaLabel": "Kecepatan putar",
-    "empiricalRowLabel": "Sim vs. Data Aktual:"
+    "empiricalRowLabel": "Sim vs. Data Aktual:",
+    "shareLink": "Bagikan Tautan",
+    "shareCopied": "Tautan Disalin!"
   }
 }

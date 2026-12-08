@@ -62,6 +62,7 @@ const props = defineProps<{
   stepLabel: string;
   resetLabel: string;
   speed?: number;
+  shareCopied?: boolean;
   equationsTitle: string;
   equationsIntro: string;
   equationsCode: string;
@@ -76,6 +77,7 @@ const emit = defineEmits<{
   reset: [];
   "update:speed": [value: number];
   "update:compareLotus": [value: boolean];
+  share: [];
 }>();
 
 const SPEED_OPTIONS = [1, 2, 4] as const;
@@ -211,6 +213,31 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
           :label="compareLabel"
           @update:model-value="emit('update:compareLotus', $event)"
         />
+        <LotusButton
+          variant="outline"
+          size="sm"
+          class="abm-shell__share-btn"
+          aria-live="polite"
+          @click="emit('share')"
+        >
+          <svg
+            class="abm-shell__icon"
+            viewBox="0 0 16 16"
+            width="13"
+            height="13"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6.5 9.5l3-3" />
+            <path d="M8.5 5l1.2-1.2a2.5 2.5 0 0 1 3.5 3.5L12 8.5" />
+            <path d="M7.5 11l-1.2 1.2a2.5 2.5 0 0 1-3.5-3.5L4 7.5" />
+          </svg>
+          <span>{{ shareCopied ? t("abmSwitcher.shareCopied") : t("abmSwitcher.shareLink") }}</span>
+        </LotusButton>
       </div>
     </section>
 
@@ -442,6 +469,9 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
 }
 
 .abm-shell__toolbar {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 25;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -450,7 +480,10 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
   padding: var(--lotus-space-3, 0.75rem) var(--lotus-space-4, 1rem);
   border-radius: var(--lotus-radius-lg, 0.875rem);
   border: 1px solid var(--lotus-border, #ddd5e0);
-  background-color: var(--lotus-surface-subtle, #f6f3f8);
+  background-color: rgba(246, 243, 248, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 4px 16px rgba(28, 16, 38, 0.06);
   min-width: 0;
 }
 
@@ -492,8 +525,17 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
 
 .abm-shell__compare {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: var(--lotus-space-3, 0.75rem);
   min-width: 0;
+}
+
+.abm-shell__share-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
 }
 
 .abm-shell__presets {

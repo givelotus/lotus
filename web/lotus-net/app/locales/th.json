@@ -2677,6 +2677,8 @@
     "competitionTitle": "การแข่งขันสกุลเงิน",
     "competitionDesc": "USD vs. BTC vs. XPI วันนี้",
     "speedAriaLabel": "ความเร็วในการเล่น",
-    "empiricalRowLabel": "จำลองเทียบข้อมูลจริง:"
+    "empiricalRowLabel": "จำลองเทียบข้อมูลจริง:",
+    "shareLink": "แชร์ลิงก์",
+    "shareCopied": "คัดลอกลิงก์แล้ว!"
   }
 }

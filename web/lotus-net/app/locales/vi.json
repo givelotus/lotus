@@ -2677,6 +2677,8 @@
     "competitionTitle": "Cạnh Tranh Tiền Tệ",
     "competitionDesc": "USD vs. BTC vs. XPI hôm nay",
     "speedAriaLabel": "Tốc độ phát",
-    "empiricalRowLabel": "Mô phỏng vs. Thực tế:"
+    "empiricalRowLabel": "Mô phỏng vs. Thực tế:",
+    "shareLink": "Chia sẻ liên kết",
+    "shareCopied": "Đã sao chép!"
   }
 }

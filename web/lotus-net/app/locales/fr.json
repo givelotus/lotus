@@ -2677,6 +2677,8 @@
     "competitionTitle": "Concurrence Monétaire",
     "competitionDesc": "USD vs. BTC vs. XPI aujourd’hui",
     "speedAriaLabel": "Vitesse de lecture",
-    "empiricalRowLabel": "Sim. vs. Données réelles :"
+    "empiricalRowLabel": "Sim. vs. Données réelles :",
+    "shareLink": "Partager le lien",
+    "shareCopied": "Lien copié !"
   }
 }
