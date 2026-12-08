@@ -20,6 +20,7 @@ export interface CreditMoneyParams {
   bankerSpendBackRate: number;
   policyLagMonths: number;
   householdCount?: number;
+  initialWealthMode?: 'equal' | 'us_1995_vs_genesis';
   seed: number;
 }
 
@@ -211,13 +212,14 @@ export const CREDIT_MONEY_PRESETS: Record<CreditMoneyPresetId, CreditMoneyPreset
     id: 'us_1995_2025',
     label: 'U.S. 1995–2025 (Actual FRED Data)',
     description:
-      'Calibrated to 1995–2025 U.S. historical averages (2.5% avg Fed Funds, 2.4% real GDP growth, 18% deficit share) with actual FRED CPI-U & Federal Reserve DFA wealth overlays.',
+      'Calibrated to 1995–2025 U.S. historical averages (2.5% avg Fed Funds, 2.4% real GDP growth, 18% deficit share) starting from 1995 U.S. wealth distribution vs. 1-holder Lotus genesis.',
     params: {
       interestRate: 2.5,
       growthRate: 2.4,
       govDeficitRate: 18,
       bankerSpendBackRate: 85,
       policyLagMonths: 9,
+      initialWealthMode: 'us_1995_vs_genesis',
       seed: 2026,
     },
   },
@@ -325,6 +327,8 @@ function normalizeParams(input?: Partial<CreditMoneyParams>): CreditMoneyParams 
     bankerSpendBackRate: clamp(merged.bankerSpendBackRate, 0, 100),
     policyLagMonths: clamp(Math.round(merged.policyLagMonths), 0, 18),
     householdCount: clamp(Math.round(merged.householdCount ?? HOUSEHOLD_COUNT), 50, 1000),
+    initialWealthMode:
+      merged.initialWealthMode === 'us_1995_vs_genesis' ? 'us_1995_vs_genesis' : 'equal',
     seed: Math.trunc(merged.seed),
   };
 }
@@ -636,6 +640,7 @@ export function runCreditMoneySim(
   const rng = mulberry32(params.seed);
 
   // Credit-money households (index 0 = Maya, a nurse)
+  const totalInitialCash = N * INITIAL_CASH;
   const fiatAgents: InternalAgent[] = Array.from({ length: N }, () => ({
     cash: INITIAL_CASH,
     debt: INITIAL_DEBT,
@@ -648,6 +653,48 @@ export function runCreditMoneySim(
     debt: INITIAL_DEBT,
     assets: INITIAL_ASSETS,
   }));
+
+  if (params.initialWealthMode === 'us_1995_vs_genesis') {
+    // Initialize Fiat from actual 1995 Q1 Federal Reserve DFA wealth brackets:
+    // Bottom 50%: 3.5%, 50-90%: 35.5%, 90-99%: 34.6%, 99-99.9%: 15.4%, Top 0.1%: 11.0%
+    const b50End = Math.floor(N * 0.5);
+    const b90End = Math.floor(N * 0.9);
+    const b99End = Math.max(b90End + 1, N - Math.max(1, Math.round(N * 0.01)));
+    const b999End = Math.max(b99End, N - Math.max(1, Math.round(N * 0.001)));
+
+    const assignBracket = (start: number, end: number, share: number) => {
+      const count = Math.max(0, end - start);
+      if (count <= 0) return;
+      const each = (totalInitialCash * share) / count;
+      for (let i = start; i < end; i += 1) {
+        fiatAgents[i]!.cash = each;
+        fiatAgents[i]!.assets = each;
+      }
+    };
+    assignBracket(0, b50End, 0.035);
+    assignBracket(b50End, b90End, 0.355);
+    assignBracket(b90End, b99End, 0.346);
+    if (b999End > b99End) {
+      assignBracket(b99End, b999End, 0.154);
+      assignBracket(b999End, N, 0.11);
+    } else {
+      assignBracket(b99End, N, 0.264);
+    }
+    // Swap Maya (index 0) with the 50th-percentile median household so she starts as a median nurse
+    const medianIdx = Math.min(N - 1, b50End);
+    const tmpCash = fiatAgents[0]!.cash;
+    fiatAgents[0]!.cash = fiatAgents[medianIdx]!.cash;
+    fiatAgents[0]!.assets = fiatAgents[0]!.cash;
+    fiatAgents[medianIdx]!.cash = tmpCash;
+    fiatAgents[medianIdx]!.assets = tmpCash;
+
+    // Initialize Lotus at perfect inequality (1 single genesis holder owns 100% of initial supply)
+    for (let i = 0; i < N; i += 1) {
+      const c = i === N - 1 ? totalInitialCash : 0;
+      lotusAgents[i]!.cash = c;
+      lotusAgents[i]!.assets = c;
+    }
+  }
 
   let realCostIndex = 100;
   let cpiReported = 100;

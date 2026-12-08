@@ -54,6 +54,7 @@ const props = defineProps<{
   compareLotus: boolean;
   compareLabel: string;
   presets: AbmPreset[];
+  empiricalPresets?: AbmPreset[];
   activePreset: string;
   kpis: AbmKpi[];
   playLabel: string;
@@ -221,6 +222,28 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
         size="sm"
         :aria-pressed="activePreset === preset.id"
         class="abm-shell__preset-btn"
+        @click="emit('select-preset', preset.id)"
+      >
+        {{ preset.label }}
+      </LotusButton>
+    </div>
+
+    <div
+      v-if="empiricalPresets && empiricalPresets.length > 0"
+      class="abm-shell__empirical-row"
+      role="group"
+      :aria-label="t('abmSwitcher.empiricalRowLabel')"
+    >
+      <span class="abm-shell__empirical-label">{{
+        t("abmSwitcher.empiricalRowLabel")
+      }}</span>
+      <LotusButton
+        v-for="preset in empiricalPresets"
+        :key="preset.id"
+        :variant="activePreset === preset.id ? 'primary' : 'outline'"
+        size="sm"
+        :aria-pressed="activePreset === preset.id"
+        class="abm-shell__preset-btn abm-shell__empirical-btn"
         @click="emit('select-preset', preset.id)"
       >
         {{ preset.label }}
@@ -486,6 +509,31 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
   text-align: center;
 }
 
+.abm-shell__empirical-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lotus-space-2, 0.5rem);
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid #99f6e4;
+  background-color: #f0fdfa;
+  min-width: 0;
+}
+
+.abm-shell__empirical-label {
+  font-size: var(--lotus-text-xs, 0.75rem);
+  font-weight: var(--lotus-weight-bold, 700);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #0f766e;
+  margin-right: 0.25rem;
+}
+
+.abm-shell__empirical-btn {
+  border-color: #0f766e !important;
+}
+
 .abm-shell__workbench {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -597,7 +645,10 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
 .abm-shell__kpi-delta {
   margin-top: 0.1rem;
   max-width: 100%;
-  white-space: normal;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  text-align: left;
+  height: auto;
   line-height: 1.3;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
