@@ -251,6 +251,14 @@ useHead({
   gap: 1rem;
   margin: 1.3rem 0 1.6rem;
 }
+.outcomes-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 640px) {
+  .outcomes-grid {
+    grid-template-columns: 1fr;
+  }
+}
 .tribe-card h3,
 .outcome-card h3,
 .objection-card h3 {

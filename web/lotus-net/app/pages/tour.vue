@@ -125,6 +125,8 @@ onMounted(() => {
   window.addEventListener("keydown", onKeyDown);
   if (currentSlide.value === 0) {
     scheduleSlide1Autoplay();
+  } else if (currentSlide.value === 1) {
+    scheduleSlide2Autoplay();
   }
 });
 
@@ -208,23 +210,25 @@ const slide2History = runCreditMoneySim(
   { ...CREDIT_MONEY_PRESETS.us_1995_2025.params, householdCount: 200 },
   360,
 ).history;
-const slide2Year = ref<number>(2025);
+const slide2Year = ref<number>(1995);
 const slide2Playing = ref<boolean>(false);
 let slide2Timer: ReturnType<typeof setInterval> | null = null;
+let slide2StartDelay: ReturnType<typeof setTimeout> | null = null;
 
 function stopSlide2Play() {
   slide2Playing.value = false;
+  if (slide2StartDelay) {
+    clearTimeout(slide2StartDelay);
+    slide2StartDelay = null;
+  }
   if (slide2Timer) {
     clearInterval(slide2Timer);
     slide2Timer = null;
   }
 }
 
-function toggleSlide2Play() {
-  if (slide2Playing.value) {
-    stopSlide2Play();
-    return;
-  }
+function startSlide2Play() {
+  stopSlide2Play();
   if (slide2Year.value >= 2025) {
     slide2Year.value = 1995;
   }
@@ -235,7 +239,25 @@ function toggleSlide2Play() {
       return;
     }
     slide2Year.value += 1;
-  }, 110);
+  }, 130);
+}
+
+function scheduleSlide2Autoplay() {
+  stopSlide2Play();
+  slide2StartDelay = setTimeout(() => {
+    slide2StartDelay = null;
+    if (currentSlide.value === 1 && slide2Year.value < 2025) {
+      startSlide2Play();
+    }
+  }, 450);
+}
+
+function toggleSlide2Play() {
+  if (slide2Playing.value) {
+    stopSlide2Play();
+    return;
+  }
+  startSlide2Play();
 }
 
 const slide2Sim = computed(() => {
@@ -270,6 +292,8 @@ watch(currentSlide, (idx) => {
   stopSlide2Play();
   if (idx === 0 && slide1Year.value < 2025) {
     scheduleSlide1Autoplay();
+  } else if (idx === 1 && slide2Year.value < 2025) {
+    scheduleSlide2Autoplay();
   }
 });
 </script>
@@ -655,12 +679,12 @@ watch(currentSlide, (idx) => {
           type="range"
           min="0"
           max="15"
-          step="1"
+          step="0.5"
           class="tour-range"
         />
         <div class="tour-range-ends">
           <span>0%</span>
-          <span>5%</span>
+          <span>3.5%</span>
           <span>15%</span>
         </div>
 
@@ -682,6 +706,18 @@ watch(currentSlide, (idx) => {
           </div>
         </div>
         <p class="tour-citation">{{ t("tourPage.s5.citation") }}</p>
+      </div>
+
+      <div class="tour-precedent-box">
+        <p>
+          <strong>{{ t("tourPage.s5.chenowethTitle") }}</strong>
+          {{ t("tourPage.s5.chenowethBody") }}
+          <a
+            href="https://www.hks.harvard.edu/centers/carr/publications/35-rule-how-small-minority-can-change-world"
+            target="_blank"
+            rel="noopener noreferrer"
+          >{{ t("tourPage.s5.chenowethLink") }}</a>
+        </p>
       </div>
 
       <p class="tour-takeaway">{{ t("tourPage.s5.takeaway") }}</p>
@@ -1193,6 +1229,25 @@ watch(currentSlide, (idx) => {
   margin: 0;
   font-size: 0.88rem;
   opacity: 0.88;
+}
+
+.tour-precedent-box {
+  padding: 0.7rem 1rem;
+  border-radius: 0.75rem;
+  border-left: 3px solid var(--purple);
+  background: #f8f2fa;
+}
+
+.tour-precedent-box p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: #362940;
+}
+
+.tour-precedent-box a {
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .tour-citation {

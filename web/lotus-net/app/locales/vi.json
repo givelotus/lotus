@@ -1386,7 +1386,8 @@
           "title": "Tiểu thương độc lập bị ép phí hoặc bị cắt dịch vụ ngân hàng",
           "body": "Các cửa hàng nhỏ và người bán trực tuyến mệt mỏi với phí thẻ 2–3%, tiền giữ lại định kỳ và gian lận hoàn tiền có thể tự chạy thanh toán Snowstorm với độ hoàn tất dưới một giây và mức phí dưới một xu."
         }
-      }
+      },
+      "honestLimitsBody": "Sức mua của XPI có thể biến động, XPI thử nghiệm không có giá trị tiền mặt, và quỹ học tập thay đổi theo nguồn tài trợ nghiên cứu hoặc nhà tài trợ thực tế thay vì hứa hẹn mức lương cố định. Các ứng dụng trên là ứng dụng độc lập trong hệ sinh thái—một số mã nguồn mở, một số độc quyền; Lotus.net không bao giờ giữ khóa của bạn và không đưa ra dự báo giá."
     }
   },
   "historyPage": {
@@ -2942,7 +2943,10 @@
       "argSub": "Sức mua tiền pháp định thực tế đã mất",
       "citation": "Mô phỏng trực tiếp chạy app/sim/currencyCompetitionAbm.ts (quy tắc thiểu số Kiyotaki-Wright & Taleb) + CPI Argentina từ INDEC / Ngân hàng Thế giới.",
       "takeaway": "Một khi một nhóm nhỏ cam kết kiếm và chi tiêu trực tiếp bằng XPI, các cửa hàng sẽ có lý do thực tế để chấp nhận nó—và vòng tuần hoàn tự duy trì chính mình.",
-      "deepLink": "Chạy kịch bản Argentina 2015–2025 & điểm bùng phát trong Phòng thí nghiệm Tiền tệ →"
+      "deepLink": "Chạy kịch bản Argentina 2015–2025 & điểm bùng phát trong Phòng thí nghiệm Tiền tệ →",
+      "chenowethTitle": "Tiền lệ lịch sử — quy tắc 3,5%:",
+      "chenowethBody": "Nhà khoa học chính trị Erica Chenoweth (Harvard) chỉ ra rằng các phong trào bất bạo động huy động tối thiểu 3,5% dân số trong lịch sử đã tạo ra thay đổi hệ thống sâu rộng—từ Philippines (1986), Tiệp Khắc (1989) đến Gruzia (2003).",
+      "chenowethLink": "Harvard Kennedy School →"
     },
     "s6": {
       "eyebrow": "6 · Chúng Ta Bắt Đầu Từ Đâu",

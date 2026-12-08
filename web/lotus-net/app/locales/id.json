@@ -1386,7 +1386,8 @@
           "title": "Pedagang independen yang tercekik biaya & diputus akses bank",
           "body": "Toko kecil dan penjual daring yang lelah dengan biaya kartu 2–3%, dana cadangan tertahan, dan chargeback palsu dapat menjalankan penyelesaian Snowstorm yang di-hosting sendiri dengan finalitas di bawah satu detik dan biaya di bawah satu sen."
         }
-      }
+      },
+      "honestLimitsBody": "Daya beli XPI dapat berubah, XPI uji tidak memiliki nilai tunai, dan dana belajar mengikuti pendanaan riset atau sponsor yang sebenarnya alih-alih menjanjikan upah tetap. Aplikasi di atas adalah aplikasi ekosistem independen—sebagian sumber terbuka, sebagian berpemilik; Lotus.net tidak pernah menyimpan kunci Anda dan tidak membuat ramalan harga."
     }
   },
   "historyPage": {
@@ -2942,7 +2943,10 @@
       "argSub": "Daya beli fiat dunia nyata yang hilang",
       "citation": "Simulasi langsung menjalankan app/sim/currencyCompetitionAbm.ts (Kiyotaki-Wright & aturan minoritas Taleb) + CPI Argentina INDEC / Bank Dunia.",
       "takeaway": "Begitu lingkaran kecil yang berkomitmen menerima dan membelanjakan langsung dalam XPI, pedagang punya alasan nyata untuk menerimanya—dan putarannya bertahan sendiri.",
-      "deepLink": "Jalankan skenario Argentina 2015–2025 & titik balik di Lab Mata Uang →"
+      "deepLink": "Jalankan skenario Argentina 2015–2025 & titik balik di Lab Mata Uang →",
+      "chenowethTitle": "Preseden nyata — aturan 3,5%:",
+      "chenowethBody": "Ilmuwan politik Harvard Erica Chenoweth menemukan bahwa gerakan damai yang memobilisasi setidaknya 3,5% populasi secara historis berhasil mendorong perubahan sistemik besar—dari Filipina (1986) dan Cekoslowakia (1989) hingga Georgia (2003).",
+      "chenowethLink": "Harvard Kennedy School →"
     },
     "s6": {
       "eyebrow": "6 · Tempat Kami Memulai",

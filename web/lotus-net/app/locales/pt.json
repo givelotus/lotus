@@ -1386,7 +1386,8 @@
           "title": "Comerciantes independentes sufocados por taxas ou desbancarizados",
           "body": "Pequenas lojas e vendedores on-line cansados de taxas de cartão de 2–3%, reservas retidas e estornos fraudulentos podem operar liquidação Snowstorm auto-hospedada com finalidade abaixo de um segundo e taxas menores que um centavo."
         }
-      }
+      },
+      "honestLimitsBody": "O poder de compra do XPI varia, XPI de teste não tem valor em dinheiro e os fundos de aprendizado acompanham o financiamento real de pesquisa ou patrocinadores em vez de prometer um salário fixo. Os aplicativos listados são independentes no ecossistema — alguns de código aberto, outros proprietários; o Lotus.net nunca guarda suas chaves nem faz previsões de preço."
     }
   },
   "historyPage": {
@@ -2942,7 +2943,10 @@
       "argSub": "Poder de compra fiat perdido no mundo real",
       "citation": "Simulação ao vivo rodando app/sim/currencyCompetitionAbm.ts (Kiyotaki-Wright e regra da minoria de Taleb) + IPC Argentina INDEC / Banco Mundial.",
       "takeaway": "Assim que um pequeno círculo comprometido ganha e gasta diretamente em XPI, os comerciantes têm um motivo real para aceitá-lo — e o ciclo se sustenta sozinho.",
-      "deepLink": "Rode Argentina 2015–2025 e cenários de virada no Lab. de Moedas →"
+      "deepLink": "Rode Argentina 2015–2025 e cenários de virada no Lab. de Moedas →",
+      "chenowethTitle": "Precedente real — a regra dos 3,5%:",
+      "chenowethBody": "A cientista política de Harvard Erica Chenoweth mostrou que movimentos pacíficos que mobilizam ao menos 3,5% da população historicamente produziram mudanças sistêmicas profundas — das Filipinas (1986) e Tchecoslováquia (1989) à Geórgia (2003).",
+      "chenowethLink": "Harvard Kennedy School →"
     },
     "s6": {
       "eyebrow": "6 · Por onde começamos",

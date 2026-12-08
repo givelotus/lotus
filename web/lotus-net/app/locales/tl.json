@@ -1386,7 +1386,8 @@
           "title": "Mga independiyenteng tindahang gipit sa singil o na-debank",
           "body": "Ang maliliit na tindahan at online seller na pagod na sa 2–3% na singil ng card, nakabinbing pondo, at mapanlinlang na chargeback ay makakapagpatakbo ng self-hosted na Snowstorm settlement na wala pang isang segundo ang pinalidad at wala pang isang sentimo ang bayad."
         }
-      }
+      },
+      "honestLimitsBody": "Nagbabago ang purchasing power ng XPI, walang halagang pera ang test XPI, at nakabatay ang learning pools sa aktwal na pondo ng pananaliksik o sponsor sa halip na garantisadong sahod. Ang mga app sa itaas ay mga independent ecosystem app—ang ilan ay open-source at ang ilan ay proprietary; hindi kailanman hinahawakan ng Lotus.net ang iyong mga susi at hindi ito gumagawa ng price forecast."
     }
   },
   "historyPage": {
@@ -2942,7 +2943,10 @@
       "argSub": "Totoong nawalang kakayahang bumili ng fiat",
       "citation": "Live na simulasyon na pinapatakbo ang app/sim/currencyCompetitionAbm.ts (Kiyotaki-Wright & tuntunin ng minorya ni Taleb) + INDEC / World Bank Argentina CPI.",
       "takeaway": "Kapag ang isang maliit na tapat na grupo ay kumikita at gumagastos nang direkta sa XPI, nagkakaroon ng totoong dahilan ang mga tindahan para tanggapin ito—at kusang tumutuloy ang ikot.",
-      "deepLink": "Patakbuhin ang Argentina 2015–2025 & mga senaryo ng tipping point sa Lab ng Salapi →"
+      "deepLink": "Patakbuhin ang Argentina 2015–2025 & mga senaryo ng tipping point sa Lab ng Salapi →",
+      "chenowethTitle": "Tunay na halimbawa sa kasaysayan — ang 3.5% rule:",
+      "chenowethBody": "Natuklasan ng political scientist ng Harvard na si Erica Chenoweth na ang mapayapang kilusang may hindi bababa sa 3.5% ng populasyon ay nagbunsod ng malalaking pagbabago—mula Pilipinas (1986) at Czechoslovakia (1989) hanggang Georgia (2003).",
+      "chenowethLink": "Harvard Kennedy School →"
     },
     "s6": {
       "eyebrow": "6 · Kung Saan Tayo Magsisimula",

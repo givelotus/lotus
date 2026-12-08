@@ -1386,7 +1386,8 @@
           "title": "Fee-squeezed & de-banked independent merchants",
           "body": "Small shops and online sellers tired of 2–3% card fees, rolling reserves, and fraudulent chargebacks can run self-hosted Snowstorm settlement with sub-second finality and sub-cent fees."
         }
-      }
+      },
+      "honestLimitsBody": "XPI’s buying power varies, test XPI has no cash value, and learning pools float with actual research or sponsor funding rather than promising a fixed wage. The apps listed above are independent ecosystem apps—some open-source, some proprietary; Lotus.net never holds your keys and makes no price forecasts."
     }
   },
   "historyPage": {
@@ -2942,7 +2943,10 @@
       "argSub": "Real-world fiat purchasing power lost",
       "citation": "Live simulation running app/sim/currencyCompetitionAbm.ts (Kiyotaki-Wright & Taleb minority rule) + INDEC / World Bank Argentina CPI.",
       "takeaway": "Once a small committed circle earns and spends directly in XPI, merchants have a real reason to accept it—and the loop sustains itself.",
-      "deepLink": "Run Argentina 2015–2025 & tipping-point scenarios in the Currency Lab →"
+      "deepLink": "Run Argentina 2015–2025 & tipping-point scenarios in the Currency Lab →",
+      "chenowethTitle": "Real-world precedent — the 3.5% rule:",
+      "chenowethBody": "Harvard political scientist Erica Chenoweth found that nonviolent movements mobilizing at least 3.5% of a population have historically forced sweeping systemic change—from the Philippines (1986) and Czechoslovakia (1989) to Georgia (2003).",
+      "chenowethLink": "Harvard Kennedy School →"
     },
     "s6": {
       "eyebrow": "6 · Where We Start",
