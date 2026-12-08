@@ -1,13 +1,52 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 
+export type AbmMarkerShape = "circle" | "square" | "diamond" | "triangle" | "ring";
+
 export interface AbmChartSeries {
   id: string;
   label: string;
   color: string;
   dashed?: boolean;
+  dashArray?: string;
+  marker?: AbmMarkerShape;
   suffix?: string;
   values: number[];
+}
+
+const DEFAULT_MARKERS: readonly AbmMarkerShape[] = [
+  "square",
+  "circle",
+  "triangle",
+  "diamond",
+  "ring",
+];
+
+function resolveMarker(item: AbmChartSeries, index: number): AbmMarkerShape {
+  return item.marker ?? DEFAULT_MARKERS[index % DEFAULT_MARKERS.length]!;
+}
+
+function resolveDashArray(item: AbmChartSeries): string | undefined {
+  if (item.dashArray !== undefined) return item.dashArray || undefined;
+  return item.dashed ? "6 5" : undefined;
+}
+
+function markerShapePath(shape: AbmMarkerShape, cx: number, cy: number, r: number): string {
+  if (shape === "square") {
+    const s = round1(r * 0.85);
+    return `M${round1(cx - s)} ${round1(cy - s)}H${round1(cx + s)}V${round1(cy + s)}H${round1(cx - s)}Z`;
+  }
+  if (shape === "diamond") {
+    const d = round1(r * 1.15);
+    return `M${round1(cx)} ${round1(cy - d)}L${round1(cx + d)} ${round1(cy)}L${round1(cx)} ${round1(cy + d)}L${round1(cx - d)} ${round1(cy)}Z`;
+  }
+  if (shape === "triangle") {
+    const h = round1(r * 1.15);
+    const w = round1(r * 1.1);
+    return `M${round1(cx)} ${round1(cy - h)}L${round1(cx + w)} ${round1(cy + h * 0.75)}H${round1(cx - w)}Z`;
+  }
+  // circle or ring
+  return `M${round1(cx - r)} ${round1(cy)}a${r} ${r} 0 1 0 ${round1(r * 2)} 0a${r} ${r} 0 1 0 ${round1(-r * 2)} 0`;
 }
 
 export interface AbmChartMarker {
@@ -134,8 +173,9 @@ function buildDrawing(width: number, height: number, narrow: boolean) {
       label: props.xLabels[index] ?? String(index),
     }));
 
-  const lines = props.series.map((item) => {
+  const lines = props.series.map((item, sIdx) => {
     const segments: string[] = [];
+    const validPoints: { x: number; y: number }[] = [];
     let lastPoint: { x: number; y: number } | null = null;
     let penDown = false;
     for (let i = 0; i < item.values.length; i++) {
@@ -145,9 +185,18 @@ function buildDrawing(width: number, height: number, narrow: boolean) {
         const py = Y(v);
         segments.push(`${penDown ? "L" : "M"}${px} ${py}`);
         lastPoint = { x: px, y: py };
+        validPoints.push(lastPoint);
         penDown = true;
       } else {
         penDown = false;
+      }
+    }
+    const shape = resolveMarker(item, sIdx);
+    const samplePoints: { x: number; y: number }[] = [];
+    if (validPoints.length >= 6) {
+      for (const frac of [0.22, 0.48, 0.74]) {
+        const pt = validPoints[Math.round(frac * (validPoints.length - 1))];
+        if (pt) samplePoints.push(pt);
       }
     }
     return {
@@ -155,6 +204,9 @@ function buildDrawing(width: number, height: number, narrow: boolean) {
       d: segments.join(""),
       color: item.color,
       dashed: Boolean(item.dashed),
+      dashArray: resolveDashArray(item),
+      marker: shape,
+      samplePoints,
       lastPoint,
     };
   });
@@ -182,6 +234,7 @@ function buildDrawing(width: number, height: number, narrow: boolean) {
 }
 
 const hoverIndex = ref<number | null>(null);
+const highlightedSeriesId = ref<string | null>(null);
 
 function onPointerMove(
   ev: PointerEvent,
@@ -217,7 +270,7 @@ const hoveredXLabel = computed(() => {
 const legendItems = computed(() => {
   const span = bounds.value.max - bounds.value.min;
   const idx = hoverIndex.value;
-  return props.series.map((item) => {
+  return props.series.map((item, sIdx) => {
     let val: number | null = null;
     if (idx !== null) {
       const hv = item.values[idx];
@@ -239,6 +292,8 @@ const legendItems = computed(() => {
       label: item.label,
       color: item.color,
       dashed: Boolean(item.dashed),
+      dashArray: resolveDashArray(item),
+      marker: resolveMarker(item, sIdx),
       latest: val !== null ? `${formatNumber(val, span)}${suffix}` : "—",
     };
   });
@@ -295,14 +350,42 @@ function hoverXFor(d: ReturnType<typeof buildDrawing>): number | null {
         v-for="item in legendItems"
         :key="item.id"
         class="abm-chart__legend-item"
+        :class="{
+          'abm-chart__legend-item--dim':
+            highlightedSeriesId !== null && highlightedSeriesId !== item.id,
+          'abm-chart__legend-item--active': highlightedSeriesId === item.id,
+        }"
         role="listitem"
+        tabindex="0"
+        @mouseenter="highlightedSeriesId = item.id"
+        @mouseleave="highlightedSeriesId = null"
+        @focus="highlightedSeriesId = item.id"
+        @blur="highlightedSeriesId = null"
       >
-        <span
-          class="abm-chart__line-sample"
-          :class="{ 'abm-chart__line-sample--dashed': item.dashed }"
-          :style="{ '--sample-color': item.color }"
+        <svg
+          class="abm-chart__swatch-svg"
+          viewBox="0 0 28 14"
+          width="28"
+          height="14"
           aria-hidden="true"
-        />
+        >
+          <line
+            x1="1"
+            y1="7"
+            x2="27"
+            y2="7"
+            :stroke="item.color"
+            stroke-width="2.4"
+            :stroke-dasharray="item.dashArray"
+            stroke-linecap="round"
+          />
+          <path
+            :d="markerShapePath(item.marker, 14, 7, 3.6)"
+            :fill="item.marker === 'ring' ? '#ffffff' : item.color"
+            :stroke="item.marker === 'ring' ? item.color : '#ffffff'"
+            :stroke-width="item.marker === 'ring' ? 2 : 1.1"
+          />
+        </svg>
         <span class="abm-chart__legend-label">{{ item.label }}</span>
         <span class="abm-chart__legend-value">{{ item.latest }}</span>
       </div>
@@ -353,28 +436,45 @@ function hoverXFor(d: ReturnType<typeof buildDrawing>): number | null {
           >{{ marker.num }}</text>
         </g>
 
-        <path
+        <g
           v-for="line in d.lines"
           :key="line.id"
-          :d="line.d"
-          fill="none"
-          :stroke="line.color"
-          stroke-width="2.5"
-          :stroke-dasharray="line.dashed ? '6 5' : undefined"
-          stroke-linejoin="round"
-          stroke-linecap="round"
-        />
+          class="abm-chart__series-group"
+          :style="{
+            opacity:
+              highlightedSeriesId !== null && highlightedSeriesId !== line.id
+                ? 0.18
+                : 1,
+          }"
+        >
+          <path
+            :d="line.d"
+            fill="none"
+            :stroke="line.color"
+            :stroke-width="highlightedSeriesId === line.id ? 3.4 : 2.5"
+            :stroke-dasharray="line.dashArray"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          />
 
-        <circle
-          v-for="line in d.lines"
-          v-show="line.lastPoint"
-          :key="`pt-${line.id}`"
-          class="abm-chart__dot"
-          :cx="line.lastPoint?.x ?? 0"
-          :cy="line.lastPoint?.y ?? 0"
-          r="4"
-          :fill="line.color"
-        />
+          <path
+            v-for="(pt, pIdx) in line.samplePoints"
+            :key="`sp-${line.id}-${pIdx}`"
+            :d="markerShapePath(line.marker, pt.x, pt.y, 3.8)"
+            :fill="line.marker === 'ring' ? '#ffffff' : line.color"
+            :stroke="line.marker === 'ring' ? line.color : '#ffffff'"
+            :stroke-width="line.marker === 'ring' ? 2 : 1.2"
+          />
+
+          <path
+            v-if="line.lastPoint"
+            class="abm-chart__dot"
+            :d="markerShapePath(line.marker, line.lastPoint.x, line.lastPoint.y, 4.4)"
+            :fill="line.marker === 'ring' ? '#ffffff' : line.color"
+            :stroke="line.marker === 'ring' ? line.color : '#ffffff'"
+            :stroke-width="line.marker === 'ring' ? 2.2 : 1.4"
+          />
+        </g>
 
         <g v-if="hoverXFor(d) !== null" class="abm-chart__crosshair" aria-hidden="true">
           <line
@@ -385,13 +485,13 @@ function hoverXFor(d: ReturnType<typeof buildDrawing>): number | null {
             :y2="d.bottom"
           />
           <template v-for="(line, sIdx) in d.lines" :key="`hp-${line.id}`">
-            <circle
+            <path
               v-if="hoverPointFor(d, sIdx)"
               class="abm-chart__hover-dot"
-              :cx="hoverPointFor(d, sIdx)!.x"
-              :cy="hoverPointFor(d, sIdx)!.y"
-              r="5"
-              :fill="hoverPointFor(d, sIdx)!.color"
+              :d="markerShapePath(line.marker, hoverPointFor(d, sIdx)!.x, hoverPointFor(d, sIdx)!.y, 5.4)"
+              :fill="line.marker === 'ring' ? '#ffffff' : hoverPointFor(d, sIdx)!.color"
+              :stroke="line.marker === 'ring' ? hoverPointFor(d, sIdx)!.color : '#ffffff'"
+              :stroke-width="line.marker === 'ring' ? 2.5 : 1.8"
             />
           </template>
         </g>
@@ -478,6 +578,31 @@ function hoverXFor(d: ReturnType<typeof buildDrawing>): number | null {
   background: var(--lotus-accent-bg, #f7eefa);
   color: var(--lotus-accent-text, #6b0080);
   border-color: var(--lotus-accent-border, #d9b3e3);
+}
+
+.abm-chart__swatch-svg {
+  flex: 0 0 auto;
+  display: block;
+}
+
+.abm-chart__legend-item {
+  cursor: pointer;
+  padding: 0.1rem 0.35rem;
+  margin: -0.1rem -0.35rem;
+  border-radius: 0.4rem;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.abm-chart__legend-item--dim {
+  opacity: 0.38;
+}
+
+.abm-chart__legend-item--active {
+  background: var(--lotus-surface-subtle, #f6f3f8);
+}
+
+.abm-chart__series-group {
+  transition: opacity 0.15s ease;
 }
 
 .abm-chart__cursor-line {
