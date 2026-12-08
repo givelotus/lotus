@@ -26,6 +26,7 @@ import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.
 import { HISTORY_PAGE_SIZE, nextHistoryLimit, paginatePayments } from './history-pagination.js';
 import { subscribeChronikBlocks } from './chronik-ws.js';
 import { attachImmatureBalanceTracker } from './immature-balance.js';
+import { usePwaInstall } from './pwa-install.js';
 import lotusIconUrl from '../public/lotus-icon.png';
 
 const props = defineProps({
@@ -215,8 +216,41 @@ function clearReceiptContact() {
 }
 
 const screenTitle = computed(() => ({
-  receive: 'Receive', send: 'Send', contacts: 'Contacts', intent: 'Checkout payment', review: 'Review payment', history: 'Payments', settings: 'Settings', receipt: 'Payment receipt',
+  receive: 'Receive', send: 'Send', contacts: 'Contacts', plugins: 'Browser plugins', intent: 'Checkout payment', review: 'Review payment', history: 'Payments', settings: 'Settings', receipt: 'Payment receipt',
 })[screen.value]);
+const pwaInstall = usePwaInstall();
+const pluginPackages = [
+  {
+    id: 'chromium',
+    name: 'Chromium (Chrome, Brave, Edge)',
+    href: './downloads/vase-chromium.zip',
+    filename: 'vase-chromium.zip',
+    steps: [
+      'Unzip vase-chromium.zip, open chrome://extensions (or brave://extensions), and turn on Developer mode.',
+      'Select Load unpacked and choose the extracted folder to pin Vase to your toolbar.',
+    ],
+  },
+  {
+    id: 'firefox',
+    name: 'Firefox',
+    href: './downloads/vase-firefox.zip',
+    filename: 'vase-firefox.zip',
+    steps: [
+      'Open about:debugging#/runtime/this-firefox in Firefox.',
+      'Select Load Temporary Add-on… and pick vase-firefox.zip (or the manifest.json inside it).',
+    ],
+  },
+  {
+    id: 'safari',
+    name: 'Safari (macOS)',
+    href: './downloads/vase-safari.zip',
+    filename: 'vase-safari.zip',
+    steps: [
+      'Unzip vase-safari.zip and run xcrun safari-web-extension-converter on the folder, then build the app in Xcode.',
+      'Enable Develop → Allow Unsigned Extensions in Safari and turn on Vase in Settings → Extensions.',
+    ],
+  },
+];
 const normalizedPaymentId = computed(() => paymentId.value.trim().toLowerCase());
 const validPaymentId = computed(() => /^[0-9a-f]{64}$/.test(normalizedPaymentId.value));
 const visiblePayments = computed(() => {
@@ -890,7 +924,21 @@ onBeforeUnmount(() => {
           </span>
           <span class="nav-label">Settings</span>
         </button>
+        <button type="button" class="nav-item nav-item--desktop-only" :class="{ active: screen === 'plugins' }" :aria-current="screen === 'plugins' ? 'page' : undefined" @click="show('plugins')">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+          </span>
+          <span class="nav-label">Plugins</span>
+        </button>
       </nav>
+      <div v-if="pwaInstall.canInstall.value" class="vase-rail-footer">
+        <button type="button" class="nav-item rail-install-btn" :aria-expanded="pwaInstall.showInstructions.value ? 'true' : 'false'" @click="pwaInstall.promptInstall()">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+          </span>
+          <span class="nav-label">Install app</span>
+        </button>
+      </div>
     </aside>
 
     <div class="vase-workspace">
@@ -904,6 +952,10 @@ onBeforeUnmount(() => {
       </div>
     </header>
     <div class="vase-body" @touchstart.passive="onBodyTouchStart" @touchend.passive="onBodyTouchEnd">
+    <aside v-if="pwaInstall.canInstall.value && pwaInstall.showInstructions.value" class="desktop-install-banner" role="region" aria-label="Install Vase app instructions">
+      <p class="small"><strong>Install Vase:</strong> {{ pwaInstall.instructions }}</p>
+      <button type="button" class="text-button install-dismiss-btn" @click="pwaInstall.dismissInstructions()">Dismiss</button>
+    </aside>
     <section v-if="screen === 'home'" class="wallet-overview" aria-labelledby="live-heading">
       <div class="overview-card">
         <div class="balance-bar">
@@ -1121,11 +1173,34 @@ onBeforeUnmount(() => {
         </div>
       </template>
 
+      <section v-else-if="screen === 'plugins'" class="plugins-screen" aria-label="Browser plugins">
+        <p class="small muted">Install a lightweight Vase launcher plugin in your desktop browser for one-click access to your Lotus (XPI) wallet.</p>
+        <ul class="plugin-cards">
+          <li v-for="pkg in pluginPackages" :key="pkg.id" class="plugin-card">
+            <div class="plugin-card-header">
+              <h2>{{ pkg.name }}</h2>
+              <a class="plugin-download-btn" :href="pkg.href" :download="pkg.filename">Download {{ pkg.filename }}</a>
+            </div>
+            <ol class="plugin-steps">
+              <li v-for="(step, idx) in pkg.steps" :key="idx" class="small muted">{{ step }}</li>
+            </ol>
+          </li>
+        </ul>
+      </section>
+
       <template v-else-if="screen === 'settings'">
         <section v-if="balance !== undefined" class="exact-balance-card" aria-label="Exact on-chain balance">
           <p class="small muted">Exact on-chain accounting</p>
           <p class="exact-balance-value"><strong>{{ formatGroupedExactXpi(balance) }}</strong> spendable</p>
           <p v-if="immatureBalance > 0n" class="small muted">+ {{ formatGroupedExactXpi(immatureBalance) }} maturing (coinbase)</p>
+        </section>
+        <section v-if="pwaInstall.canInstall.value" class="exact-balance-card mobile-install-card" aria-label="Install Vase app">
+          <p class="small muted">App installation</p>
+          <p class="small">Add Vase to your home screen for quick access to your Lotus (XPI) wallet.</p>
+          <div class="mobile-install-actions">
+            <button type="button" class="secondary" :aria-expanded="pwaInstall.showInstructions.value ? 'true' : 'false'" @click="pwaInstall.promptInstall()">Install app</button>
+          </div>
+          <p v-if="pwaInstall.showInstructions.value" role="status" class="small install-instructions-inline">{{ pwaInstall.instructions }}</p>
         </section>
         <slot name="settings" />
       </template>
@@ -1218,10 +1293,22 @@ onBeforeUnmount(() => {
   padding: .25rem .35rem calc(.35rem + env(safe-area-inset-bottom));
 }
 .vase-rail-brand { display: none; }
+.vase-rail-footer { display: none; }
 .vase-nav {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: .15rem;
+}
+.vase-nav .nav-item--desktop-only { display: none; }
+.desktop-install-banner { display: none; }
+.mobile-install-actions { margin-top: .35rem; }
+.install-instructions-inline {
+  margin-top: .4rem;
+  padding: .55rem .75rem;
+  border-radius: .65rem;
+  background: rgba(232, 93, 153, 0.12);
+  border: 1px solid rgba(244, 114, 182, 0.32);
+  color: #fbcfe8;
 }
 .vase-nav .nav-item {
   display: flex;
@@ -1531,6 +1618,65 @@ onBeforeUnmount(() => {
     width: 100%;
     gap: .35rem;
   }
+  .vase-nav .nav-item--desktop-only {
+    display: flex;
+  }
+  .vase-rail-footer {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    margin-top: auto;
+    padding-top: .65rem;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .vase-rail-footer .rail-install-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .2rem;
+    width: 100%;
+    min-block-size: 48px;
+    padding: .4rem .2rem;
+    border: 0;
+    border-radius: .65rem;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: .72rem;
+    font-weight: 600;
+    letter-spacing: .01em;
+    box-shadow: none;
+    transition: color 140ms ease, background-color 140ms ease;
+  }
+  .vase-rail-footer .rail-install-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary);
+  }
+  .vase-rail-footer .rail-install-btn .nav-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 1.65rem;
+    border-radius: 999px;
+  }
+  .desktop-install-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .65rem 1.25rem;
+    background: rgba(232, 93, 153, 0.12);
+    border-bottom: 1px solid rgba(244, 114, 182, 0.32);
+    color: #fbcfe8;
+  }
+  .desktop-install-banner p { margin: 0; }
+  .install-dismiss-btn {
+    min-height: 34px;
+    padding: .25rem .7rem;
+    font-size: .82rem;
+    flex: 0 0 auto;
+  }
+  .mobile-install-card { display: none; }
   .vase-nav .nav-item {
     width: 100%;
     padding: .4rem .2rem;
@@ -1576,6 +1722,62 @@ onBeforeUnmount(() => {
   .live-wallet .panel .actions { display: flex; flex-wrap: wrap; }
 }
 .contacts-screen { display: grid; gap: 1.25rem; min-inline-size: 0; }
+.plugins-screen { display: grid; gap: 1rem; min-inline-size: 0; }
+.plugins-screen > p { margin: 0; }
+.plugin-cards {
+  display: grid;
+  gap: .85rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plugin-card {
+  display: grid;
+  gap: .65rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: .9rem;
+  background: rgba(255, 255, 255, 0.025);
+}
+.plugin-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+}
+.plugin-card-header h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.plugin-download-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: .4rem .9rem;
+  border-radius: 10px;
+  background: rgba(232, 93, 153, 0.16);
+  border: 1px solid rgba(244, 114, 182, 0.36);
+  color: #fbcfe8;
+  font-size: .86rem;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.plugin-download-btn:hover {
+  background: rgba(232, 93, 153, 0.25);
+  border-color: rgba(244, 114, 182, 0.55);
+  color: #ffffff;
+}
+.plugin-steps {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: .3rem;
+}
 .contact-add-form {
   display: grid;
   gap: .5rem;
