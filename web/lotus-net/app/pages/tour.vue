@@ -562,11 +562,6 @@ watch(currentSlide, () => {
             {{ t(`tourPage.s4.rules.${slide4Rule}.verdict`) }}
           </p>
         </div>
-
-        <div class="tour-caveat-box">
-          <h4>{{ t("tourPage.s4.caveatTitle") }}</h4>
-          <p>{{ t("tourPage.s4.caveatBody") }}</p>
-        </div>
       </div>
 
       <p class="tour-deep-link">
