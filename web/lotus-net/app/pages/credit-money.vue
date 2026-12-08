@@ -47,7 +47,7 @@ useHead({
 });
 
 const INITIAL_MONTHS = 0;
-const MAX_MONTHS = 360;
+const MAX_MONTHS = 600;
 const PLAY_STEP_MONTHS = 1;
 const PLAY_BASE_INTERVAL_MS = 420;
 const MANUAL_STEP_MONTHS = 6;
@@ -687,6 +687,12 @@ const creditLorenzArea = computed(() => {
   const curve = buildLorenzPath(pts);
   return `${curve}L${lorenzX(0)} ${lorenzY(0)}Z`;
 });
+
+const usProjectionMarkers = computed(() =>
+  activePreset.value === "us_1995_2025" && currentStep.value > 360
+    ? [{ index: 360, label: "2025 →", color: "#0f766e" }]
+    : [],
+);
 
 // Shared time-series X labels
 const xLabels = computed(() =>
@@ -1518,6 +1524,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                 <AbmSvgChart
                   :series="twoBadChoicesSeries"
                   :x-labels="xLabels"
+                  :v-markers="usProjectionMarkers"
                   :y-min="0"
                   :y-max="twoBadChoicesYMax"
                   y-suffix="%"
@@ -1533,6 +1540,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                 <AbmSvgChart
                   :series="cpiDriftSeries"
                   :x-labels="xLabels"
+                  :v-markers="usProjectionMarkers"
                   :y-min="cpiDriftYMin"
                   :aria-label="t('creditMoney.choices.lagAriaLabel')"
                   :caption="t('creditMoney.choices.lagCaption')"
