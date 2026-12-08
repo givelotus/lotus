@@ -2136,7 +2136,7 @@
       "underwaterLabel": "債務超過の人々",
       "purchasingPowerLabel": "食料品購買力",
       "giniLabel": "資産格差（ジニ係数）",
-      "longHorizonLabel": "7年以上先を計画できる層",
+      "longHorizonLabel": "長期計画層",
       "lotusDelta": "Lotus: {value}"
     },
     "tabs": {
@@ -2211,12 +2211,12 @@
     "horizon": {
       "intro": "健全なお金は時間選好の技術です。家族を育て、技術を学び、土地を守るといった7年以上先を見据えた計画を立てるには、複利の利子や好不況の解雇、購買力の目減りに絶えず蝕まれない流動性の備えが世帯に必要です。",
       "ariaLabel": "7年以上先の計画が可能な世帯と、その日暮らしに閉じ込められた世帯の割合の時系列グラフ",
-      "caption": "「7年以上先を計画できる層」は、負債負担が低く、生活費や景気変動の不確実性に対して十分な流動性バッファを保有しています。",
-      "seriesLongHorizon": "7年以上先を計画できる層（%）",
+      "caption": "長期計画層は、生活費や景気変動の不確実性に対して十分な流動性バッファを保ち、負債負担が低い世帯を指します。",
+      "seriesLongHorizon": "長期計画層 (%)",
       "seriesShortHorizon": "金曜日まで生き延びる層（%）",
-      "seriesLotusLongHorizon": "Lotus で7年以上先を計画できる層（%）",
-      "creditShareLabel": "信用貨幣：7年以上先を計画できる層",
-      "lotusShareLabel": "Lotus：7年以上先を計画できる層",
+      "seriesLotusLongHorizon": "Lotus 長期計画層 (%)",
+      "creditShareLabel": "信用通貨 長期計画層",
+      "lotusShareLabel": "Lotus 長期計画層",
       "takeaway": "大多数の世帯が「次の金曜日まで生き延びる」ことに追われているとき、社会は堅実な職人技や予防医療、7世代先を見据えた環境保全への投資を構造的に怠るようになります。人々が近視眼的だからではなく、お金そのものが忍耐を罰するからです。"
     },
     "equations": {
@@ -2882,7 +2882,7 @@
       "lotusTitle": "Lotus（無負債のデジタル現金）",
       "metricPp": "食料品の購買力",
       "metricTop10": "上位10%の資産シェア",
-      "metricPlanners": "7年以上の長期計画者",
+      "metricPlanners": "長期計画層",
       "citation": "公式データ FRED FEDFUNDS・M2SL・GDP・Fed DFA 区分に対して app/sim/creditMoneyAbm.ts を動かすライブシミュレーション。",
       "takeaway": "同じ労働者、同じショック——変わったのは貨幣ルールだけ。補助金付きの信用レントを取り除けば、中央計画なしでも富の集中は和らぎます。",
       "deepLink": "信用貨幣ラボで全4か国（米国・日本・トルコ）を見る →"

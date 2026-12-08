@@ -2136,7 +2136,7 @@
       "underwaterLabel": "People Underwater",
       "purchasingPowerLabel": "Grocery Purchasing Power",
       "giniLabel": "Wealth Inequality (Gini)",
-      "longHorizonLabel": "7+ Year Planners",
+      "longHorizonLabel": "Long-Term Planners",
       "lotusDelta": "Lotus: {value}"
     },
     "tabs": {
@@ -2211,12 +2211,12 @@
     "horizon": {
       "intro": "Sound money is a time-preference technology. To plan 7+ years ahead—raising a family, learning a craft, or stewarding land—households need a liquid buffer that is not constantly eaten by compounding interest, boom-bust layoffs, or eroding purchasing power.",
       "ariaLabel": "Time series of households able to plan 7+ years ahead versus trapped paycheck-to-paycheck",
-      "caption": "7+ Year Planners hold an adequate liquid buffer relative to living costs and cycle uncertainty with low debt burden.",
-      "seriesLongHorizon": "7+ Year Planners (%)",
+      "caption": "Long-Term Planners hold an adequate liquid buffer relative to living costs and cycle uncertainty with low debt burden.",
+      "seriesLongHorizon": "Long-Term Planners (%)",
       "seriesShortHorizon": "Surviving Until Friday (%)",
-      "seriesLotusLongHorizon": "Lotus 7+ Year Planners (%)",
-      "creditShareLabel": "Credit-Money 7+ Year Planners",
-      "lotusShareLabel": "Lotus 7+ Year Planners",
+      "seriesLotusLongHorizon": "Lotus Long-Term Planners (%)",
+      "creditShareLabel": "Credit-Money Long-Term Planners",
+      "lotusShareLabel": "Lotus Long-Term Planners",
       "takeaway": "When a majority of households are trapped surviving until Friday, society systematically under-invests in durable craft, preventive health, and 7th-generation ecological stewardship—not because people are short-sighted, but because their money punishes patience."
     },
     "equations": {
@@ -2882,7 +2882,7 @@
       "lotusTitle": "Lotus (Debt-Free Digital Cash)",
       "metricPp": "Grocery Purchasing Power",
       "metricTop10": "Top 10% Wealth Share",
-      "metricPlanners": "7+ Year Planners",
+      "metricPlanners": "Long-Term Planners",
       "citation": "Live simulation running app/sim/creditMoneyAbm.ts against official FRED FEDFUNDS, M2SL, GDP & Fed DFA brackets.",
       "takeaway": "Same workers, same shocks—only the monetary rule changed. Removing subsidized credit-rent flattens concentration without central planning.",
       "deepLink": "Explore all 4 countries (U.S., Japan, Turkey) in the Credit-Money Lab →"

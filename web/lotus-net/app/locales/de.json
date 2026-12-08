@@ -2136,7 +2136,7 @@
       "underwaterLabel": "Menschen unter Wasser",
       "purchasingPowerLabel": "Kaufkraft für Lebensmittel",
       "giniLabel": "Vermögensungleichheit (Gini)",
-      "longHorizonLabel": "7+-Jahres-Planer",
+      "longHorizonLabel": "Langfristig Planende",
       "lotusDelta": "Lotus: {value}"
     },
     "tabs": {
@@ -2211,12 +2211,12 @@
     "horizon": {
       "intro": "Gesundes Geld ist eine Technologie für niedrige Zeitpräferenz. Um 7+ Jahre vorauszuplanen – eine Familie zu gründen, ein Handwerk zu erlernen oder Land zu pflegen – brauchen Haushalte ein liquides Polster, das nicht ständig von Zinseszinsen, Boom-Bust-Entlassungen oder schwindender Kaufkraft aufgezehrt wird.",
       "ariaLabel": "Zeitreihe der Haushalte, die 7+ Jahre vorausplanen können, gegenüber jenen im Überlebensmodus von Gehaltsscheck zu Gehaltsscheck",
-      "caption": "7+-Jahres-Planer verfügen über ein ausreichendes liquides Polster im Verhältnis zu Lebenshaltungskosten und Zyklusunsicherheit bei geringer Schuldenlast.",
-      "seriesLongHorizon": "7+-Jahres-Planer (%)",
+      "caption": "Langfristig Planende verfügen über ein ausreichendes Liquiditätspolster gemessen an Lebenshaltungskosten und Konjunkturunsicherheit bei geringer Schuldenlast.",
+      "seriesLongHorizon": "Langfristig Planende (%)",
       "seriesShortHorizon": "Überleben bis Freitag (%)",
-      "seriesLotusLongHorizon": "Lotus 7+-Jahres-Planer (%)",
-      "creditShareLabel": "Kreditgeld 7+-Jahres-Planer",
-      "lotusShareLabel": "Lotus 7+-Jahres-Planer",
+      "seriesLotusLongHorizon": "Lotus Langfristig Planende (%)",
+      "creditShareLabel": "Kreditgeld Langfristig Planende",
+      "lotusShareLabel": "Lotus Langfristig Planende",
       "takeaway": "Wenn eine Mehrheit der Haushalte damit gefangen ist, bis Freitag zu überleben, investiert die Gesellschaft systematisch zu wenig in langlebiges Handwerk, Gesundheitsvorsorge und ökologische Verantwortung für die 7. Generation – nicht weil Menschen kurzsichtig wären, sondern weil ihr Geld Geduld bestraft."
     },
     "equations": {
@@ -2882,7 +2882,7 @@
       "lotusTitle": "Lotus (Schuldenfreies digitales Bargeld)",
       "metricPp": "Lebensmittel-Kaufkraft",
       "metricTop10": "Vermögensanteil Top 10 %",
-      "metricPlanners": "7+ Jahre Planende",
+      "metricPlanners": "Langfristig Planende",
       "citation": "Live-Simulation von app/sim/creditMoneyAbm.ts gegen offizielle FRED FEDFUNDS, M2SL, GDP & Fed-DFA-Gruppen.",
       "takeaway": "Gleiche Arbeiter, gleiche Schocks — nur die Geldregel wurde geändert. Das Abschaffen subventionierter Kreditrenten flacht Vermögenskonzentration ohne zentrale Planung ab.",
       "deepLink": "Alle 4 Länder (USA, Japan, Türkei) im Kreditgeld-Labor erkunden →"

@@ -2136,7 +2136,7 @@
       "underwaterLabel": "Pessoas no Vermelho",
       "purchasingPowerLabel": "Poder de Compra nos Alimentos",
       "giniLabel": "Desigualdade de Riqueza (Gini)",
-      "longHorizonLabel": "Planejadores de 7+ Anos",
+      "longHorizonLabel": "Planejadores de Longo Prazo",
       "lotusDelta": "Lotus: {value}"
     },
     "tabs": {
@@ -2211,12 +2211,12 @@
     "horizon": {
       "intro": "Dinheiro sólido é uma tecnologia de preferência temporal. Para planejar 7 anos ou mais à frente — criar uma família, dominar um ofício ou cuidar da terra — as famílias precisam de uma reserva líquida que não seja constantemente corroída por juros compostos, demissões de ciclos de expansão e queda ou erosão do poder de compra.",
       "ariaLabel": "Série temporal de famílias capazes de planejar 7+ anos à frente versus presas de salário em salário",
-      "caption": "Planejadores de 7+ Anos mantêm uma reserva líquida adequada em relação ao custo de vida e à incerteza cíclica, com baixo endividamento.",
-      "seriesLongHorizon": "Planejadores de 7+ Anos (%)",
+      "caption": "Planejadores de Longo Prazo mantêm uma reserva líquida adequada em relação ao custo de vida e à incerteza dos ciclos, com baixa carga de dívida.",
+      "seriesLongHorizon": "Planejadores de Longo Prazo (%)",
       "seriesShortHorizon": "Sobrevivendo até Sexta (%)",
-      "seriesLotusLongHorizon": "Planejadores de 7+ Anos no Lotus (%)",
-      "creditShareLabel": "Planejadores de 7+ Anos no Dinheiro de Crédito",
-      "lotusShareLabel": "Planejadores de 7+ Anos no Lotus",
+      "seriesLotusLongHorizon": "Lotus Planejadores de Longo Prazo (%)",
+      "creditShareLabel": "Moeda-Crédito Planejadores de Longo Prazo",
+      "lotusShareLabel": "Lotus Planejadores de Longo Prazo",
       "takeaway": "Quando a maioria das famílias fica presa tentando sobreviver até sexta-feira, a sociedade subinveste sistematicamente em ofícios duradouros, saúde preventiva e cuidado ecológico de sétima geração — não porque as pessoas tenham visão curta, mas porque o seu dinheiro pune a paciência."
     },
     "equations": {
@@ -2882,7 +2882,7 @@
       "lotusTitle": "Lotus (Dinheiro digital livre de dívida)",
       "metricPp": "Poder de compra em alimentos",
       "metricTop10": "Fatia de riqueza dos 10% mais ricos",
-      "metricPlanners": "Planejadores de 7+ anos",
+      "metricPlanners": "Planejadores de Longo Prazo",
       "citation": "Simulação ao vivo rodando app/sim/creditMoneyAbm.ts contra séries oficiais FRED FEDFUNDS, M2SL, GDP e faixas DFA do Fed.",
       "takeaway": "Mesmos trabalhadores, mesmos choques — apenas a regra monetária mudou. Remover a renda de crédito subsidiada achata a concentração sem planejamento central.",
       "deepLink": "Explore todos os 4 países (EUA, Japão, Turquia) no Lab. Dinheiro-Crédito →"
