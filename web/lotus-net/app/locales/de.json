@@ -76,7 +76,10 @@
     "orContinueWith": "oder fortfahren mit",
     "continueWithPasskey": "Mit Passkey fortfahren",
     "helpDisclosure": "Hilfe bei der Anmeldung oder ein älteres Konto?",
-    "trustFootnote": "Deine Schlüssel bleiben in Vase auf deinem Gerät. Citizens verwahrt niemals deine Mittel, und Test-XPI haben keinen Geldwert."
+    "trustFootnote": "Deine Schlüssel bleiben in Vase auf deinem Gerät. Citizens verwahrt niemals deine Mittel, und Test-XPI haben keinen Geldwert.",
+    "signInWithVase": "Mit Vase anmelden",
+    "vaseNotInstalled": "Die Vase-Browsererweiterung wurde nicht erkannt. Installiere die Vase-Erweiterung oder melde dich mit E-Mail oder Passkey an.",
+    "vaseAuthFailed": "Die Anmeldung mit Vase konnte nicht abgeschlossen werden. Versuche es erneut."
   },
   "navigation": {
     "skip": "Zum Inhalt springen",

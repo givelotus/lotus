@@ -76,7 +76,10 @@
     "orContinueWith": "atau lanjutkan dengan",
     "continueWithPasskey": "Lanjutkan dengan Passkey",
     "helpDisclosure": "Perlu bantuan masuk atau punya akun lama?",
-    "trustFootnote": "Kunci Anda tetap berada di Vase pada perangkat Anda. Citizens tidak pernah menyimpan dana Anda, dan test XPI tidak memiliki nilai tunai."
+    "trustFootnote": "Kunci Anda tetap berada di Vase pada perangkat Anda. Citizens tidak pernah menyimpan dana Anda, dan test XPI tidak memiliki nilai tunai.",
+    "signInWithVase": "Masuk dengan Vase",
+    "vaseNotInstalled": "Ekstensi browser Vase tidak terdeteksi. Pasang ekstensi Vase atau masuk dengan email atau passkey.",
+    "vaseAuthFailed": "Proses masuk dengan Vase tidak dapat diselesaikan. Coba lagi."
   },
   "navigation": {
     "skip": "Langsung ke konten",

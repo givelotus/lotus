@@ -76,7 +76,10 @@
     "orContinueWith": "o continúa con",
     "continueWithPasskey": "Continuar con llave de acceso",
     "helpDisclosure": "¿Necesitas ayuda para iniciar sesión o tienes una cuenta anterior?",
-    "trustFootnote": "Tus claves permanecen en Vase en tu dispositivo. Citizens nunca guarda tus fondos y el XPI de prueba no tiene valor en efectivo."
+    "trustFootnote": "Tus claves permanecen en Vase en tu dispositivo. Citizens nunca guarda tus fondos y el XPI de prueba no tiene valor en efectivo.",
+    "signInWithVase": "Iniciar sesión con Vase",
+    "vaseNotInstalled": "No se detectó la extensión Vase en el navegador. Instala la extensión Vase o inicia sesión con tu correo electrónico o llave de acceso.",
+    "vaseAuthFailed": "No se pudo completar el inicio de sesión con Vase. Inténtalo de nuevo."
   },
   "navigation": {
     "skip": "Ir al contenido",

@@ -76,7 +76,10 @@
     "orContinueWith": "or continue with",
     "continueWithPasskey": "Continue with Passkey",
     "helpDisclosure": "Need help signing in or have an older account?",
-    "trustFootnote": "Your keys stay in Vase on your device. Citizens never holds your funds, and test XPI has no cash value."
+    "trustFootnote": "Your keys stay in Vase on your device. Citizens never holds your funds, and test XPI has no cash value.",
+    "signInWithVase": "Sign in with Vase",
+    "vaseNotInstalled": "Vase browser extension was not detected. Install the Vase extension or sign in with email or a passkey.",
+    "vaseAuthFailed": "Vase sign-in could not be completed. Try again."
   },
   "navigation": {
     "skip": "Skip to content",

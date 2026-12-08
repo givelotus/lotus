@@ -76,7 +76,10 @@
     "orContinueWith": "o magpatuloy gamit ang",
     "continueWithPasskey": "Magpatuloy gamit ang Passkey",
     "helpDisclosure": "Kailangan ng tulong sa pag-sign in o may lumang account?",
-    "trustFootnote": "Nananatili ang iyong mga susi sa Vase sa iyong device. Hindi kailanman hinahawakan ng Citizens ang iyong pondo, at walang halagang cash ang test XPI."
+    "trustFootnote": "Nananatili ang iyong mga susi sa Vase sa iyong device. Hindi kailanman hinahawakan ng Citizens ang iyong pondo, at walang halagang cash ang test XPI.",
+    "signInWithVase": "Mag-sign in gamit ang Vase",
+    "vaseNotInstalled": "Hindi na-detect ang Vase browser extension. I-install ang Vase extension o mag-sign in gamit ang email o passkey.",
+    "vaseAuthFailed": "Hindi nakumpleto ang pag-sign in gamit ang Vase. Subukan muli."
   },
   "navigation": {
     "skip": "Lumaktaw sa nilalaman",

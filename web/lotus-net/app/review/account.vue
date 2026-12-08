@@ -745,6 +745,120 @@ async function signInPasskey() {
   }
 }
 
+function connectVaseExtensionPort(timeoutMs = 1500) {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || typeof MessageChannel === 'undefined') {
+      reject(new Error('VASE_NOT_INSTALLED'))
+      return
+    }
+    const channel = new MessageChannel()
+    const requestId = typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+    let settled = false
+    const timer = window.setTimeout(() => {
+      if (settled) return
+      settled = true
+      channel.port1.close()
+      reject(new Error('VASE_NOT_INSTALLED'))
+    }, timeoutMs)
+
+    channel.port1.onmessage = (event) => {
+      const msg = event?.data
+      if (!msg || msg.protocol !== 'browser-connect/1' || msg.type !== 'handshake-ack') return
+      if (settled) return
+      settled = true
+      window.clearTimeout(timer)
+      resolve(channel.port1)
+    }
+    channel.port1.start()
+    window.postMessage(
+      { protocol: 'browser-connect/1', type: 'handshake-init', id: requestId },
+      window.location.origin,
+      [channel.port2],
+    )
+  })
+}
+
+function sendVaseAuthenticate(port, challenge, timeoutMs = 60000) {
+  return new Promise((resolve, reject) => {
+    const id = typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+    let settled = false
+    const timer = window.setTimeout(() => {
+      if (settled) return
+      settled = true
+      port.close()
+      reject(new Error('VASE_AUTH_TIMEOUT'))
+    }, timeoutMs)
+
+    port.onmessage = (event) => {
+      const msg = event?.data
+      if (!msg || msg.protocol !== 'browser-connect/1' || msg.id !== id) return
+      if (settled) return
+      settled = true
+      window.clearTimeout(timer)
+      port.close()
+      if (msg.error) {
+        reject(new Error(msg.error.message || 'VASE_AUTH_REJECTED'))
+        return
+      }
+      resolve(msg.result || msg)
+    }
+
+    port.postMessage({
+      protocol: 'browser-connect/1',
+      id,
+      method: 'wallet_authenticate',
+      nonce: challenge.nonce,
+      issuedAt: challenge.issuedAt,
+      expiresAt: challenge.expiresAt,
+      action: challenge.action || 'login',
+      statement: 'Sign in to Lotusia Citizens',
+      requestedChains: ['bip122:lotus'],
+    })
+  })
+}
+
+async function signInWithVase() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const challenge = await $fetch('/api/member/vase-auth/challenge', {
+      method: 'POST',
+      body: { action: 'login' },
+      retry: 0,
+    })
+    const port = await connectVaseExtensionPort()
+    const authResult = await sendVaseAuthenticate(port, challenge)
+    await $fetch('/api/member/vase-auth/verify', {
+      method: 'POST',
+      body: {
+        pubkey: authResult.pubkey,
+        signature: authResult.signature,
+        origin: authResult.origin || challenge.origin,
+        nonce: authResult.nonce || challenge.nonce,
+        chainAddresses: authResult.chainAddresses,
+      },
+      retry: 0,
+    })
+    password.value = ''
+    showMember(await $fetch('/api/member'))
+    await nextTick()
+    if (accountDestination.value) focusAccountDestination()
+  } catch (err) {
+    if (err instanceof Error && err.message === 'VASE_NOT_INSTALLED') {
+      error.value = t('citizensAuth.vaseNotInstalled')
+    } else {
+      error.value = t('citizensAuth.vaseAuthFailed')
+    }
+  } finally {
+    busy.value = false
+  }
+}
+
 async function retryService() {
   if (busy.value) return
   busy.value = true
@@ -1397,10 +1511,19 @@ async function changeSponsorRecognition(event) {
           enroll: 'Create account',
         })[mode] }}</button>
 
-        <template v-if="mode === 'signin' && sharedAccountAuth && passkeyAvailable">
+        <template v-if="mode === 'signin'">
           <div class="auth-divider" aria-hidden="true"><span>{{ t('citizensAuth.orContinueWith') }}</span></div>
           <div class="auth-provider-grid">
-            <button class="auth-secondary-btn" type="button" :disabled="busy" @click="signInPasskey">
+            <button class="auth-secondary-btn" type="button" :disabled="busy" @click="signInWithVase">
+              {{ t('citizensAuth.signInWithVase') }}
+            </button>
+            <button
+              v-if="sharedAccountAuth && passkeyAvailable"
+              class="auth-secondary-btn"
+              type="button"
+              :disabled="busy"
+              @click="signInPasskey"
+            >
               {{ t('citizensAuth.continueWithPasskey') }}
             </button>
           </div>

@@ -76,7 +76,10 @@
     "orContinueWith": "または以下で続行",
     "continueWithPasskey": "パスキーで続行",
     "helpDisclosure": "サインインでお困りですか？または旧アカウントをお持ちですか？",
-    "trustFootnote": "秘密鍵はあなたの端末内の Vase に保持されます。Citizens が資金を預かることはなく、テスト XPI に現金価値はありません。"
+    "trustFootnote": "秘密鍵はあなたの端末内の Vase に保持されます。Citizens が資金を預かることはなく、テスト XPI に現金価値はありません。",
+    "signInWithVase": "Vase でサインイン",
+    "vaseNotInstalled": "Vase ブラウザー拡張機能が見つかりませんでした。Vase 拡張機能をインストールするか、メールアドレスまたはパスキーでサインインしてください。",
+    "vaseAuthFailed": "Vase でのサインインを完了できませんでした。もう一度お試しください。"
   },
   "navigation": {
     "skip": "本文へスキップ",

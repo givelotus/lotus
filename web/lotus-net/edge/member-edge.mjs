@@ -37,6 +37,8 @@ const ALLOWED_NO_QUERY_ROUTES = new Set([
   'GET /api/auth/passkey/list',
   'POST /api/auth/passkey/remove',
   'POST /api/auth/vase-assertion',
+  'POST /api/member/vase-auth/challenge',
+  'POST /api/member/vase-auth/verify',
 
   // Member profile, wallet link, test funds & distribution
   'GET /api/member',
