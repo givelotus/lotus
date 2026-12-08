@@ -1414,6 +1414,57 @@
         }
       },
       "honestLimitsBody": "Sức mua của XPI có thể biến động, XPI thử nghiệm không có giá trị tiền mặt, và quỹ học tập thay đổi theo nguồn tài trợ nghiên cứu hoặc nhà tài trợ thực tế thay vì hứa hẹn mức lương cố định. Các ứng dụng trên là ứng dụng độc lập trong hệ sinh thái—một số mã nguồn mở, một số độc quyền; Lotus.net không bao giờ giữ khóa của bạn và không đưa ra dự báo giá."
+    },
+    "giftingRule": {
+      "eyebrow": "Mở rộng mạng lưới",
+      "heading": "Quy tắc tặng 1% mỗi tháng",
+      "intro": "Lotus rất đặc biệt: tặng một phần nhỏ XPI cho bạn bè và hàng xóm lại làm số coin còn lại của bạn giá trị hơn, vì mỗi ví mới đều mở rộng số người bạn có thể thực sự thanh toán và nhận tiền.",
+      "whyItWorks": "Trong mô phỏng toàn cầu 1.024 nhóm của chúng tôi, giới thiệu 1–2 người mới mỗi tháng với ~1% số dư (~10–20% tổng cộng trong giai đoạn khởi động) đạt điểm tối ưu: bạn giữ lại 80–90% số coin trong khi kéo điểm bùng phát toàn cầu sớm hơn hơn hai thập kỷ.",
+      "tabsAria": "Các kịch bản tốc độ tặng",
+      "recommendedBadge": "Tối ưu",
+      "tabs": {
+        "hoard": "Giữ 100% (0/tháng)",
+        "quarterly": "Hàng quý (~1/3 tháng)",
+        "monthly": "1%/tháng (1–2 bạn)",
+        "heavy": "Mạnh (4/tháng)"
+      },
+      "kpi": {
+        "tipping": "Bùng phát điển hình",
+        "saved": "Sớm hơn giữ 100%",
+        "yr10": "Giá trị năm 10 (AVU)"
+      },
+      "scenarios": {
+        "hoard": {
+          "tipping": "~2056",
+          "saved": "0 năm",
+          "yr10": "< 0,001 AVU",
+          "title": "Giữ 100% coin — chờ ba thập kỷ",
+          "body": "Nếu người nắm giữ sớm giữ chặt từng coin và chờ người lạ tự tìm hiểu, tốc độ lan tỏa rất chậm. Bạn giữ 100% số dư, nhưng đến năm thứ 10 mỗi XPI vẫn chưa tới 0,001 AVU."
+        },
+        "quarterly": {
+          "tipping": "~2043",
+          "saved": "Sớm hơn 13 năm",
+          "yr10": "~0,005 AVU",
+          "title": "Tặng thong thả (~3–4 người/năm)",
+          "body": "Mời một người bạn sau mỗi vài tháng đã rút ngắn hơn một thập kỷ chờ đợi. Mạng lưới bùng phát vào đầu thập niên 2040, dù phần lớn thập kỷ đầu vẫn dưới 0,01 AVU."
+        },
+        "monthly": {
+          "tipping": "~2031–2034",
+          "saved": "Sớm hơn 22–25 năm",
+          "yr10": "~3,4 AVU",
+          "title": "Tặng ~1% số dư mỗi tháng cho 1–2 người mới",
+          "body": "Số người mới tham gia quan trọng hơn nhiều so với kích thước mỗi món quà. Dành ~1%/tháng (tổng 10–20% trước khi bùng phát) giúp bạn giữ 80–90% coin và kéo điểm bùng phát về đầu thập niên 2030."
+        },
+        "heavy": {
+          "tipping": "~2030",
+          "saved": "Sớm hơn 26 năm",
+          "yr10": "~3,3 AVU",
+          "title": "Lợi ích giảm dần mạnh khi vượt 2 bạn/tháng",
+          "body": "Tăng gấp đôi từ 2 lên 4 người mới mỗi tháng chỉ kéo sớm thêm ~1,5 năm. Nhịp đều 1–2 người bạn mỗi tháng thu gần trọn lợi ích mà không làm hao hụt kho coin chính."
+        }
+      },
+      "footnote": "Đây là mô phỏng, không phải lời khuyên tài chính. Một người tặng đơn lẻ không thể xoay chuyển 7 tỷ người—nó hiệu quả khi cộng đồng sớm coi đây là thói quen chung.",
+      "simLink": "Khám phá mô phỏng toàn cầu trực tiếp"
     }
   },
   "historyPage": {

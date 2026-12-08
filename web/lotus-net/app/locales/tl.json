@@ -1414,6 +1414,57 @@
         }
       },
       "honestLimitsBody": "Nagbabago ang purchasing power ng XPI, walang halagang pera ang test XPI, at nakabatay ang learning pools sa aktwal na pondo ng pananaliksik o sponsor sa halip na garantisadong sahod. Ang mga app sa itaas ay mga independent ecosystem app—ang ilan ay open-source at ang ilan ay proprietary; hindi kailanman hinahawakan ng Lotus.net ang iyong mga susi at hindi ito gumagawa ng price forecast."
+    },
+    "giftingRule": {
+      "eyebrow": "Palaguin ang Network",
+      "heading": "Ang 1% buwanang patakaran sa pagbibigay",
+      "intro": "Kakaiba ang Lotus: ang pagbibigay ng maliit na bahagi ng iyong XPI sa mga kaibigan at kapitbahay ay nagpapataas ng halaga ng natitira mong barya, dahil bawat bagong wallet ay nagpaparami ng taong puwede mong bayaran at makabayad sa iyo.",
+      "whyItWorks": "Sa aming 1,024-cohort na pandaigdigang simulasyon, ang pag-onboard ng 1–2 bagong tao bawat buwan gamit ang ~1% ng iyong hawak (~10–20% kabuuan sa simula) ang pinakamainam na punto: mananatili sa iyo ang 80–90% ng iyong barya habang napapaaga ang global tipping point nang mahigit dalawang dekada.",
+      "tabsAria": "Mga senaryo ng bilis ng pagbibigay",
+      "recommendedBadge": "Pinakamainam",
+      "tabs": {
+        "hoard": "Itago 100% (0/buwan)",
+        "quarterly": "Quarterly (~1/3 buwan)",
+        "monthly": "1%/buwan (1–2 kaibigan)",
+        "heavy": "Mabigat (4/buwan)"
+      },
+      "kpi": {
+        "tipping": "Karaniwang tipping",
+        "saved": "Mas maaga vs pagtatago",
+        "yr10": "Halaga sa Taon 10 (AVU)"
+      },
+      "scenarios": {
+        "hoard": {
+          "tipping": "~2056",
+          "saved": "0 taon",
+          "yr10": "< 0.001 AVU",
+          "title": "Itago ang 100% ng barya — maghintay ng tatlong dekada",
+          "body": "Kung itatago ng mga naunang may hawak ang bawat barya, mabagal ang pagkalat. Hawak mo pa rin ang 100%, ngunit sa ika-10 taon ay maliit na bahagi pa rin ng isang AVU ang bawat XPI."
+        },
+        "quarterly": {
+          "tipping": "~2043",
+          "saved": "13 taon mas maaga",
+          "yr10": "~0.005 AVU",
+          "title": "Kaswal na pagbibigay (~3–4 tao/taon)",
+          "body": "Ang pagpapakilala sa isang kaibigan bawat ilang buwan ay nagbabawas ng mahigit isang dekada sa paghihintay. Aabot sa tipping point sa unang bahagi ng 2040s."
+        },
+        "monthly": {
+          "tipping": "~2031–2034",
+          "saved": "22–25 taon mas maaga",
+          "yr10": "~3.4 AVU",
+          "title": "Magbigay ng ~1% ng iyong hawak/buwan sa 1–2 bagong tao",
+          "body": "Mas mahalaga kung ilan ang natutulungan mong magsimula kaysa sa laki ng regalo. Sa ~1% kada buwan (10–20% kabuuan bago mag-tip), hawak mo pa rin ang 80–90% habang naaagapan ang tipping point sa unang bahagi ng 2030s."
+        },
+        "heavy": {
+          "tipping": "~2030",
+          "saved": "26 taon mas maaga",
+          "yr10": "~3.3 AVU",
+          "title": "Mabilis na pagbaba ng dagdag na balik lampas 2 kaibigan/buwan",
+          "body": "Ang pagdoble mula 2 hanggang 4 na bagong tao bawat buwan ay ~1.5 taon lang ang idinaragdag na bilis. Ang tuloy-tuloy na 1–2 kaibigan kada buwan ang nakakakuha ng halos buong pakinabang."
+        }
+      },
+      "footnote": "Mga simulasyon, hindi payong pinansyal. Hindi kaya ng isang tao lang na ilipat ang 7 bilyong tao—gumagana ito kapag naging sama-samang ugali ng mga naunang may hawak.",
+      "simLink": "Tuklasin ang live na pandaigdigang simulasyon"
     }
   },
   "historyPage": {

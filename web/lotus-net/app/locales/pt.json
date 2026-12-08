@@ -1414,6 +1414,57 @@
         }
       },
       "honestLimitsBody": "O poder de compra do XPI varia, XPI de teste não tem valor em dinheiro e os fundos de aprendizado acompanham o financiamento real de pesquisa ou patrocinadores em vez de prometer um salário fixo. Os aplicativos listados são independentes no ecossistema — alguns de código aberto, outros proprietários; o Lotus.net nunca guarda suas chaves nem faz previsões de preço."
+    },
+    "giftingRule": {
+      "eyebrow": "Expanda a rede",
+      "heading": "A regra de doar 1% ao mês",
+      "intro": "O Lotus é incomum: dar uma pequena fração dos seus XPI a amigos e vizinhos faz as moedas restantes valerem mais, porque cada nova carteira amplia o número de pessoas com quem você pode pagar e receber.",
+      "whyItWorks": "Na nossa simulação global de 1.024 coortes, trazer 1–2 pessoas novas por mês com ~1% do seu saldo (~10–20% no total durante a fase inicial) atinge o ponto ideal: você mantém 80–90% das suas moedas e antecipa o ponto de virada global em mais de duas décadas.",
+      "tabsAria": "Cenários de ritmo de doação",
+      "recommendedBadge": "Ponto ideal",
+      "tabs": {
+        "hoard": "Guardar tudo (0/mês)",
+        "quarterly": "Trimestral (~1/3 meses)",
+        "monthly": "1%/mês (1–2 amigos)",
+        "heavy": "Intenso (4/mês)"
+      },
+      "kpi": {
+        "tipping": "Virada típica",
+        "saved": "Antes que guardar",
+        "yr10": "Valor ano 10 (AVU)"
+      },
+      "scenarios": {
+        "hoard": {
+          "tipping": "~2056",
+          "saved": "0 anos",
+          "yr10": "< 0,001 AVU",
+          "title": "Mantenha 100% das moedas e espere três décadas",
+          "body": "Se os primeiros detentores guardarem cada moeda esperando que desconhecidos façam o trabalho, a adoção se arrasta. Você fica com 100%, mas no ano 10 cada XPI ainda vale uma fração mínima de 1 AVU."
+        },
+        "quarterly": {
+          "tipping": "~2043",
+          "saved": "13 anos antes",
+          "yr10": "~0,005 AVU",
+          "title": "Doação casual (~3–4 pessoas/ano)",
+          "body": "Trazer um amigo a cada poucos meses corta mais de uma década de espera. A rede vira no início dos anos 2040, embora a primeira década continue abaixo de 0,01 AVU."
+        },
+        "monthly": {
+          "tipping": "~2031–2034",
+          "saved": "22–25 anos antes",
+          "yr10": "~3,4 AVU",
+          "title": "Doe ~1% do seu saldo por mês para 1–2 pessoas novas",
+          "body": "Quantas pessoas você inicia importa muito mais do que o tamanho de cada presente. Separar ~1% ao mês (10–20% no total antes da virada) preserva 80–90% das suas moedas e traz o ponto de virada para o início dos anos 2030."
+        },
+        "heavy": {
+          "tipping": "~2030",
+          "saved": "26 anos antes",
+          "yr10": "~3,3 AVU",
+          "title": "Retornos decrescentes acima de 2 amigos/mês",
+          "body": "Dobrar o esforço de 2 para 4 pessoas novas por mês antecipa a virada em apenas ~1,5 ano extra. Um ritmo constante de 1–2 amigos por mês captura quase todo o ganho sem reduzir seu saldo principal."
+        }
+      },
+      "footnote": "Simulações, não é aconselhamento financeiro. Uma pessoa sozinha não move 7 bilhões de pessoas—funciona quando os primeiros detentores adotam isso como hábito coletivo.",
+      "simLink": "Explorar a simulação global ao vivo"
     }
   },
   "historyPage": {
