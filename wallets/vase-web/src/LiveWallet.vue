@@ -9,8 +9,28 @@ import AmountCalculator from './AmountCalculator.vue';
 import ActivityList from './ActivityList.vue';
 import { readActivity } from './activity.js';
 import {
-  CONTACT_LABEL_MAX_LENGTH, getContactLabel, getContactsMap, listContacts, removeContact, saveContact,
+  CONTACT_LABEL_MAX_LENGTH,
+  contactInitials,
+  filterContacts,
+  getContactLabel,
+  getContactsMap,
+  isPaymentCodeAddress,
+  listContacts,
+  removeContact,
+  saveContact,
+  suggestContactsForRecipient,
+  truncateContactAddress,
+  updateContact,
 } from './contacts.js';
+import {
+  SIDEBAR_DEFAULT_WIDTH,
+  SIDEBAR_MAX_WIDTH,
+  SIDEBAR_MIN_WIDTH,
+  clampSidebarWidth,
+  nextSidebarWidthForKey,
+  readStoredSidebarWidth,
+  writeStoredSidebarWidth,
+} from './sidebar-resize.js';
 import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
 import { parseLotusPaymentUri, rememberSubmittedReceipt } from './payment-intent.js';
@@ -185,6 +205,8 @@ const contactNickname = ref('');
 const handleStatus = ref('');
 const verifiedHandle = ref('');
 const receiptNickname = ref('');
+const showReceiptContactForm = ref(false);
+const receiptContactInputRef = ref(null);
 const paymentNote = ref('');
 const receiptNote = ref('');
 const noteStatus = ref('');
@@ -318,7 +340,17 @@ function saveReceiptContact() {
   const saved = saveContact(props.checkpoint, address, receiptNickname.value);
   refreshContacts();
   receiptNickname.value = saved;
-  contactStatus.value = saved ? 'Contact nickname saved in this browser.' : 'Contact nickname removed.';
+  showReceiptContactForm.value = false;
+  contactStatus.value = saved ? 'Contact saved in this browser.' : 'Contact removed.';
+}
+
+function openReceiptContactForm() {
+  receiptNickname.value = receiptContactLabel.value;
+  contactStatus.value = '';
+  showReceiptContactForm.value = true;
+  void nextTick(() => {
+    receiptContactInputRef.value?.focus();
+  });
 }
 
 function clearReceiptContact() {
@@ -327,7 +359,8 @@ function clearReceiptContact() {
   removeContact(props.checkpoint, address);
   refreshContacts();
   receiptNickname.value = '';
-  contactStatus.value = 'Contact nickname removed.';
+  showReceiptContactForm.value = false;
+  contactStatus.value = 'Contact removed.';
 }
 
 const screenTitle = computed(() => ({
@@ -335,6 +368,7 @@ const screenTitle = computed(() => ({
   send: 'Send',
   ...(miningEnabled ? { mine: 'Mine' } : {}),
   contacts: 'Contacts',
+  'contact-detail': 'Contact',
   plugins: 'Browser extensions',
   intent: 'Checkout payment',
   review: 'Review payment',
@@ -816,6 +850,7 @@ async function openReceipt(txid) {
   receiptNote.value = getPaymentNote(props.checkpoint, txid);
   noteStatus.value = '';
   receiptNickname.value = details?.recipient ? getContactLabel(props.checkpoint, details.recipient) : '';
+  showReceiptContactForm.value = false;
   await show('receipt');
   if (syncing.value) return;
   await update(() => readReceipt(txid));
@@ -945,11 +980,103 @@ async function refreshPriceReference() {
     if (mounted) priceReference.value = null;
   }
 }
+const homeScreenRef = ref(null);
+const sidebarWidth = ref(readStoredSidebarWidth());
+const isResizingSidebar = ref(false);
+let sidebarDragStartX = 0;
+let sidebarDragStartWidth = SIDEBAR_DEFAULT_WIDTH;
+let homeResizeObserver;
+
+function currentHomeContainerWidth() {
+  return homeScreenRef.value?.getBoundingClientRect().width ?? 0;
+}
+
+function syncSidebarClamp() {
+  const containerWidth = currentHomeContainerWidth();
+  if (containerWidth > 0) {
+    sidebarWidth.value = clampSidebarWidth(sidebarWidth.value, containerWidth);
+  }
+}
+
+watch(homeScreenRef, (el) => {
+  homeResizeObserver?.disconnect();
+  homeResizeObserver = undefined;
+  if (!el) return;
+  syncSidebarClamp();
+  if (typeof ResizeObserver !== 'undefined') {
+    homeResizeObserver = new ResizeObserver(() => {
+      syncSidebarClamp();
+    });
+    homeResizeObserver.observe(el);
+  }
+});
+
+function onSidebarResizeStart(event) {
+  if (event.button !== 0 && event.pointerType === 'mouse') return;
+  event.preventDefault();
+  event.currentTarget?.setPointerCapture?.(event.pointerId);
+  sidebarDragStartX = event.clientX;
+  sidebarDragStartWidth = sidebarWidth.value;
+  isResizingSidebar.value = true;
+}
+
+function onSidebarResizeMove(event) {
+  if (!isResizingSidebar.value) return;
+  const delta = event.clientX - sidebarDragStartX;
+  sidebarWidth.value = clampSidebarWidth(sidebarDragStartWidth + delta, currentHomeContainerWidth());
+}
+
+function onSidebarResizeEnd(event) {
+  if (!isResizingSidebar.value) return;
+  isResizingSidebar.value = false;
+  if (event?.currentTarget?.hasPointerCapture?.(event.pointerId)) {
+    event.currentTarget.releasePointerCapture(event.pointerId);
+  }
+  writeStoredSidebarWidth(sidebarWidth.value);
+}
+
+function onSidebarResizeKeydown(event) {
+  const next = nextSidebarWidthForKey(sidebarWidth.value, event.key, currentHomeContainerWidth());
+  if (next === null) return;
+  event.preventDefault();
+  sidebarWidth.value = next;
+  writeStoredSidebarWidth(next);
+}
+
+function resetSidebarWidth() {
+  const next = clampSidebarWidth(SIDEBAR_DEFAULT_WIDTH, currentHomeContainerWidth());
+  sidebarWidth.value = next;
+  writeStoredSidebarWidth(next);
+}
+
 const newContactLabel = ref('');
 const newContactAddress = ref('');
 const contactFormError = ref('');
 const contactFormStatus = ref('');
+const contactSearch = ref('');
+const showAddContactForm = ref(false);
+const selectedContactAddress = ref('');
+const editingContact = ref(false);
+const editContactLabel = ref('');
+const editContactAddress = ref('');
+const editContactError = ref('');
+const contactDetailStatus = ref('');
+const contactAddressCopied = ref(false);
+const confirmRemoveContact = ref(false);
+let contactCopyTimer;
 const scannedContactHint = ref(false);
+
+const filteredContacts = computed(() => filterContacts(savedContacts.value, contactSearch.value));
+const recipientSuggestions = computed(() => suggestContactsForRecipient(savedContacts.value, recipient.value));
+const selectedContact = computed(
+  () => savedContacts.value.find((contact) => contact.address === selectedContactAddress.value) ?? null,
+);
+const selectedContactPayments = computed(() => {
+  if (!selectedContactAddress.value) return [];
+  return (history.value ?? []).filter(
+    (record) => record.recipient?.toLowerCase() === selectedContactAddress.value,
+  );
+});
 
 const PRIMARY_TABS = PRIMARY_NAV_TABS;
 let swipeStartX = 0;
@@ -974,7 +1101,13 @@ function onBodyTouchEnd(event) {
   const dx = event.changedTouches[0].clientX - swipeStartX;
   const dy = event.changedTouches[0].clientY - swipeStartY;
   if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
-  const currentTab = screen.value === 'history' ? 'home' : isMoreTabScreen(screen.value) ? 'more' : screen.value;
+  const currentTab = screen.value === 'history'
+    ? 'home'
+    : screen.value === 'contact-detail'
+      ? 'contacts'
+      : isMoreTabScreen(screen.value)
+        ? 'more'
+        : screen.value;
   const index = PRIMARY_TABS.indexOf(currentTab);
   if (index === -1) return;
   const nextTab = PRIMARY_TABS[index + (dx < 0 ? 1 : -1)];
@@ -986,8 +1119,20 @@ function navigatePrimaryTab(tab) {
   if (tab === 'home') { home(); return; }
   if (tab === 'send') { if (walletReady.value && !busy.value && !unresolved.value) compose(); return; }
   if (tab === 'receive') { if (walletReady.value && !busy.value) receive(); return; }
-  if (tab === 'contacts') { contactFormError.value = ''; contactFormStatus.value = ''; show('contacts'); return; }
+  if (tab === 'contacts') {
+    contactFormError.value = '';
+    contactFormStatus.value = '';
+    showAddContactForm.value = false;
+    show('contacts');
+    return;
+  }
   if (tab === 'more' || tab === 'settings') { show('more'); }
+}
+
+function toggleAddContactForm() {
+  showAddContactForm.value = !showAddContactForm.value;
+  contactFormError.value = '';
+  if (showAddContactForm.value) contactFormStatus.value = '';
 }
 
 function addContactFromTab() {
@@ -1003,20 +1148,96 @@ function addContactFromTab() {
     refreshContacts();
     newContactLabel.value = '';
     newContactAddress.value = '';
+    showAddContactForm.value = false;
     contactFormStatus.value = `Saved ${saved}.`;
   } catch (failure) {
     contactFormError.value = failure.message;
   }
 }
 
-function deleteContactFromTab(contact) {
-  removeContact(props.checkpoint, contact.address);
+function openContactDetail(contact) {
+  if (!contact?.address) return;
+  selectedContactAddress.value = contact.address;
+  editingContact.value = false;
+  editContactLabel.value = contact.label;
+  editContactAddress.value = contact.address;
+  editContactError.value = '';
+  contactDetailStatus.value = '';
+  contactAddressCopied.value = false;
+  confirmRemoveContact.value = false;
+  void show('contact-detail');
+}
+
+function startEditContact() {
+  if (!selectedContact.value) return;
+  editContactLabel.value = selectedContact.value.label;
+  editContactAddress.value = selectedContact.value.address;
+  editContactError.value = '';
+  contactDetailStatus.value = '';
+  confirmRemoveContact.value = false;
+  editingContact.value = true;
+}
+
+function cancelEditContact() {
+  editingContact.value = false;
+  editContactError.value = '';
+}
+
+function saveEditedContact() {
+  if (!selectedContact.value) return;
+  editContactError.value = '';
+  contactDetailStatus.value = '';
+  try {
+    const cleanAddr = checkRecipient(editContactAddress.value);
+    const updated = updateContact(
+      props.checkpoint,
+      selectedContact.value.address,
+      cleanAddr,
+      editContactLabel.value,
+    );
+    if (!updated) {
+      editContactError.value = 'Enter a nickname for this contact.';
+      return;
+    }
+    refreshContacts();
+    selectedContactAddress.value = updated.address;
+    editingContact.value = false;
+    contactDetailStatus.value = 'Contact updated.';
+  } catch (failure) {
+    editContactError.value = failure.message;
+  }
+}
+
+async function copyContactAddress() {
+  const addr = selectedContact.value?.address;
+  if (!addr) return;
+  try {
+    await navigator.clipboard.writeText(addr);
+    contactAddressCopied.value = true;
+    clearTimeout(contactCopyTimer);
+    contactCopyTimer = setTimeout(() => {
+      contactAddressCopied.value = false;
+    }, 2000);
+  } catch {
+    contactDetailStatus.value = 'Select and copy the address above.';
+  }
+}
+
+function confirmDeleteSelectedContact() {
+  const target = selectedContact.value;
+  if (!target) return;
+  removeContact(props.checkpoint, target.address);
   refreshContacts();
-  contactFormStatus.value = `Removed ${contact.label}.`;
+  selectedContactAddress.value = '';
+  confirmRemoveContact.value = false;
+  editingContact.value = false;
+  contactFormStatus.value = `Removed ${target.label}.`;
+  void show('contacts');
 }
 
 function payContact(contact) {
-  compose({ recipient: contact.address });
+  if (!contact?.address) return;
+  compose(contact.address);
 }
 
 onMounted(() => {
@@ -1028,6 +1249,9 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   mounted = false;
+  homeResizeObserver?.disconnect();
+  homeResizeObserver = undefined;
+  clearTimeout(contactCopyTimer);
   stopBlockSubscription();
   cancelHandleLookup();
   wallet = undefined;
@@ -1065,7 +1289,7 @@ onBeforeUnmount(() => {
           </span>
           <span class="nav-label">Receive</span>
         </button>
-        <button type="button" class="nav-item" :class="{ active: screen === 'contacts' }" :aria-current="screen === 'contacts' ? 'page' : undefined" @click="navigatePrimaryTab('contacts')">
+        <button type="button" class="nav-item" :class="{ active: screen === 'contacts' || screen === 'contact-detail' }" :aria-current="screen === 'contacts' ? 'page' : undefined" @click="navigatePrimaryTab('contacts')">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           </span>
@@ -1108,7 +1332,14 @@ onBeforeUnmount(() => {
       </div>
     </header>
     <div class="vase-body" @touchstart.passive="onBodyTouchStart" @touchend.passive="onBodyTouchEnd">
-    <section v-if="screen === 'home'" class="wallet-overview" aria-labelledby="live-heading">
+    <section
+      v-if="screen === 'home'"
+      ref="homeScreenRef"
+      class="wallet-overview home-screen"
+      :class="{ 'is-resizing-sidebar': isResizingSidebar }"
+      :style="{ '--home-sidebar-width': `${sidebarWidth}px` }"
+      aria-labelledby="live-heading"
+    >
       <div class="overview-card">
         <div class="balance-bar">
           <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
@@ -1146,6 +1377,23 @@ onBeforeUnmount(() => {
           </div>
         </aside>
       </div>
+      <div
+        class="sidebar-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize balance sidebar"
+        :aria-valuemin="SIDEBAR_MIN_WIDTH"
+        :aria-valuemax="SIDEBAR_MAX_WIDTH"
+        :aria-valuenow="sidebarWidth"
+        tabindex="0"
+        title="Drag to resize · Double-click to reset"
+        @pointerdown="onSidebarResizeStart"
+        @pointermove="onSidebarResizeMove"
+        @pointerup="onSidebarResizeEnd"
+        @pointercancel="onSidebarResizeEnd"
+        @keydown="onSidebarResizeKeydown"
+        @dblclick="resetSidebarWidth"
+      ></div>
       <section class="recent-payments" aria-labelledby="recent-payments">
         <header>
           <h2 id="recent-payments">Recent payments</h2>
@@ -1198,7 +1446,7 @@ onBeforeUnmount(() => {
           Insufficient balance.
           <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
         </p>
-        <div v-if="savedContacts.length" class="saved-contacts" role="region" aria-label="Saved contacts">
+        <div v-if="savedContacts.length && !recipient.trim()" class="saved-contacts" role="region" aria-label="Saved contacts">
           <div class="contact-chips">
             <button v-for="contact in savedContacts" :key="contact.address" type="button"
               class="contact-chip" :class="{ 'contact-chip--active': normalizedRecipient === contact.address }"
@@ -1214,6 +1462,20 @@ onBeforeUnmount(() => {
             :placeholder="hostedPayments ? 'txpi1…, payment code, or @handle' : 'rxpi1…, payment code, or @handle'"
             :disabled="busy" required @input="onRecipientInput" @paste="pastePaymentUri"></textarea>
         </div>
+        <ul v-if="recipientSuggestions.length" class="recipient-suggestions" role="listbox" aria-label="Matching saved contacts">
+          <li v-for="contact in recipientSuggestions" :key="contact.address" role="option" aria-selected="false">
+            <button type="button" class="recipient-suggestion-btn" :disabled="busy" @click="selectContact(contact)">
+              <span class="contact-row-avatar recipient-suggestion-avatar" aria-hidden="true">{{ contactInitials(contact.label) }}</span>
+              <span class="recipient-suggestion-info">
+                <strong>{{ contact.label }}</strong>
+                <span class="recipient-suggestion-meta">
+                  <span class="contact-type-pill" :class="{ 'contact-type-pill--code': isPaymentCodeAddress(contact.address) }">{{ isPaymentCodeAddress(contact.address) ? 'Payment code' : 'Address' }}</span>
+                  <code class="contact-row-addr">{{ truncateContactAddress(contact.address) }}</code>
+                </span>
+              </span>
+            </button>
+          </li>
+        </ul>
         <p v-if="handleStatus" role="status" :class="verifiedHandle ? 'handle-verified' : 'error small'">{{ handleStatus }}</p>
         <AmountCalculator v-model="amount" :disabled="busy" :can-max="balance !== undefined && balance > 0n && !chainBusy && balanceFresh" @max="fillMaxAmount" />
         <details class="send-optional" :open="scannedContactHint || Boolean(contactNickname || paymentNote)">
@@ -1235,29 +1497,160 @@ onBeforeUnmount(() => {
       </form>
 
       <section v-else-if="screen === 'contacts'" class="contacts-screen" aria-label="Contacts">
-        <form class="contact-add-form" @submit.prevent="addContactFromTab">
+        <div class="contacts-toolbar">
+          <label for="contacts-search-input" class="sr-only">Search contacts</label>
+          <input
+            id="contacts-search-input"
+            v-model="contactSearch"
+            type="search"
+            class="contacts-search-input"
+            autocomplete="off"
+            placeholder="Search contacts…"
+          >
+          <button
+            type="button"
+            class="contacts-add-toggle"
+            :class="{ secondary: showAddContactForm }"
+            :aria-expanded="showAddContactForm"
+            @click="toggleAddContactForm"
+          >
+            {{ showAddContactForm ? 'Cancel' : '+ Add contact' }}
+          </button>
+        </div>
+
+        <form v-if="showAddContactForm" class="contact-add-form" @submit.prevent="addContactFromTab">
           <label for="new-contact-name">Contact nickname</label>
           <input id="new-contact-name" v-model="newContactLabel" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH" placeholder="e.g. Alex, Coffee Shop" required>
           <label for="new-contact-addr">Lotus address or payment code</label>
           <input id="new-contact-addr" v-model="newContactAddress" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" :placeholder="hostedPayments ? 'txpi1… or payment code' : 'rxpi1… or payment code'" required>
           <p v-if="contactFormError" role="alert" class="error small">{{ contactFormError }}</p>
-          <p v-if="contactFormStatus" role="status" class="small handle-verified">{{ contactFormStatus }}</p>
-          <button type="submit">Add contact</button>
+          <div class="contact-add-form-actions">
+            <button type="submit">Save contact</button>
+            <button type="button" class="secondary" @click="toggleAddContactForm">Cancel</button>
+          </div>
         </form>
-        <ul v-if="savedContacts.length" class="contacts-list">
-          <li v-for="contact in savedContacts" :key="contact.address" class="contact-row">
-            <span class="contact-row-avatar" aria-hidden="true">{{ contact.label.slice(0, 2).toUpperCase() }}</span>
-            <span class="contact-row-info">
-              <strong>{{ contact.label }}</strong>
-              <code class="contact-row-addr">{{ contact.address }}</code>
-            </span>
-            <span class="contact-row-actions">
-              <button type="button" :disabled="!walletReady || busy || !!unresolved" @click="payContact(contact)">Pay</button>
-              <button type="button" class="text-button" @click="deleteContactFromTab(contact)">Remove</button>
-            </span>
+
+        <p v-if="contactFormStatus" role="status" class="small handle-verified contacts-status-msg">{{ contactFormStatus }}</p>
+
+        <ul v-if="filteredContacts.length" class="contacts-list">
+          <li v-for="contact in filteredContacts" :key="contact.address" class="contact-card">
+            <button type="button" class="contact-card-main" @click="openContactDetail(contact)">
+              <span class="contact-row-avatar" aria-hidden="true">{{ contactInitials(contact.label) }}</span>
+              <span class="contact-row-info">
+                <strong class="contact-row-name">{{ contact.label }}</strong>
+                <span class="contact-row-meta">
+                  <span class="contact-type-pill" :class="{ 'contact-type-pill--code': isPaymentCodeAddress(contact.address) }">{{ isPaymentCodeAddress(contact.address) ? 'Payment code' : 'Address' }}</span>
+                  <code class="contact-row-addr">{{ truncateContactAddress(contact.address) }}</code>
+                </span>
+              </span>
+            </button>
+            <button
+              type="button"
+              class="contact-quick-pay"
+              :disabled="!walletReady || busy || !!unresolved"
+              @click.stop="payContact(contact)"
+            >Pay</button>
+            <button
+              type="button"
+              class="contact-card-chevron"
+              :aria-label="`Open ${contact.label}`"
+              @click="openContactDetail(contact)"
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
           </li>
         </ul>
-        <p v-else class="muted small">No saved contacts yet. Add one above or scan someone’s QR code on Send.</p>
+        <div v-else-if="savedContacts.length" class="contacts-empty">
+          <p class="muted small">No contacts match “{{ contactSearch }}”.</p>
+          <button type="button" class="text-button" @click="contactSearch = ''">Clear search</button>
+        </div>
+        <p v-else class="muted small contacts-empty">No saved contacts yet. Select + Add contact or scan someone’s QR code on Send.</p>
+      </section>
+
+      <section v-else-if="screen === 'contact-detail'" class="contact-detail-screen" aria-label="Contact details">
+        <template v-if="selectedContact">
+          <div class="contact-detail-hero">
+            <span class="contact-detail-avatar" aria-hidden="true">{{ contactInitials(selectedContact.label) }}</span>
+            <div class="contact-detail-identity">
+              <h2 class="contact-detail-name">{{ selectedContact.label }}</h2>
+              <span class="contact-type-pill contact-type-pill--lg" :class="{ 'contact-type-pill--code': isPaymentCodeAddress(selectedContact.address) }">
+                {{ isPaymentCodeAddress(selectedContact.address) ? 'Payment code' : 'Standard address' }}
+              </span>
+            </div>
+          </div>
+
+          <div class="contact-detail-address-card">
+            <div class="contact-detail-address-header">
+              <span class="small muted">{{ isPaymentCodeAddress(selectedContact.address) ? 'Payment code' : 'Lotus address' }}</span>
+              <button type="button" class="text-button contact-copy-btn" @click="copyContactAddress">
+                {{ contactAddressCopied ? 'Copied ✓' : 'Copy' }}
+              </button>
+            </div>
+            <code class="contact-detail-full-addr">{{ selectedContact.address }}</code>
+          </div>
+
+          <p v-if="contactDetailStatus" role="status" class="small handle-verified contacts-status-msg">{{ contactDetailStatus }}</p>
+
+          <div class="contact-detail-primary-actions">
+            <button
+              type="button"
+              class="contact-detail-pay-cta"
+              :disabled="!walletReady || busy || !!unresolved"
+              @click="payContact(selectedContact)"
+            >Pay {{ selectedContact.label }}</button>
+            <button
+              v-if="!editingContact"
+              type="button"
+              class="secondary"
+              @click="startEditContact"
+            >Edit</button>
+          </div>
+
+          <form v-if="editingContact" class="contact-edit-form" @submit.prevent="saveEditedContact">
+            <h3>Edit contact</h3>
+            <label for="edit-contact-name">Nickname</label>
+            <input id="edit-contact-name" v-model="editContactLabel" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH" required>
+            <label for="edit-contact-addr">Lotus address or payment code</label>
+            <input id="edit-contact-addr" v-model="editContactAddress" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" required>
+            <p v-if="editContactError" role="alert" class="error small">{{ editContactError }}</p>
+            <div class="contact-add-form-actions">
+              <button type="submit">Save changes</button>
+              <button type="button" class="secondary" @click="cancelEditContact">Cancel</button>
+            </div>
+          </form>
+
+          <section class="contact-detail-history" aria-labelledby="contact-history-heading">
+            <h3 id="contact-history-heading">
+              Recent payments
+              <span v-if="selectedContactPayments.length" class="muted small">({{ selectedContactPayments.length }})</span>
+            </h3>
+            <ActivityList
+              v-if="selectedContactPayments.length"
+              :records="selectedContactPayments"
+              :unresolved-payment="unresolved"
+              :contacts="contactsByAddress"
+              :notes="notesByTxid"
+              @open="openReceipt"
+              @pay-again="payAgain"
+            />
+            <p v-else class="small muted contact-history-empty">No payments with {{ selectedContact.label }} yet.</p>
+          </section>
+
+          <div class="contact-detail-danger">
+            <div v-if="confirmRemoveContact" class="contact-remove-confirm" role="alertdialog" aria-label="Confirm contact removal">
+              <p class="small">Remove <strong>{{ selectedContact.label }}</strong> from Contacts?</p>
+              <div class="contact-remove-confirm-actions">
+                <button type="button" class="danger-btn" @click="confirmDeleteSelectedContact">Confirm remove</button>
+                <button type="button" class="secondary" @click="confirmRemoveContact = false">Cancel</button>
+              </div>
+            </div>
+            <button v-else type="button" class="text-button danger-text-btn" @click="confirmRemoveContact = true">Remove contact</button>
+          </div>
+        </template>
+        <div v-else class="contacts-empty">
+          <p class="muted small">Contact not found.</p>
+          <button type="button" class="secondary" @click="show('contacts')">Back to Contacts</button>
+        </div>
       </section>
 
       <template v-else-if="screen === 'intent'">
@@ -1536,16 +1929,31 @@ onBeforeUnmount(() => {
             <button type="submit" class="secondary" :disabled="busy">Save note</button></div>
           <p v-if="noteStatus" class="small muted" role="status">{{ noteStatus }}</p>
         </form>
-        <form v-if="receipt.payment?.recipient" class="receipt-contact-form" @submit.prevent="saveReceiptContact">
-          <label for="receipt-contact-nickname">Save contact nickname <span class="muted">(private to this browser)</span></label>
-          <div class="receipt-contact-row">
-            <input id="receipt-contact-nickname" v-model="receiptNickname" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH"
-              autocomplete="off" placeholder="e.g. Mom, Coffee Shop" :disabled="busy">
-            <button type="submit" class="secondary" :disabled="busy">{{ receiptContactLabel ? 'Update' : 'Save' }}</button>
-            <button v-if="receiptContactLabel" type="button" class="text-button" :disabled="busy" @click="clearReceiptContact">Remove</button>
+        <div v-if="receipt.payment?.recipient" class="receipt-contact-section">
+          <div v-if="!showReceiptContactForm && !receiptContactLabel" class="receipt-save-contact-banner">
+            <span class="small muted">Recipient not in Contacts</span>
+            <button type="button" class="secondary receipt-save-contact-btn" :disabled="busy" @click="openReceiptContactForm">
+              Save as contact
+            </button>
           </div>
+          <div v-else-if="!showReceiptContactForm && receiptContactLabel" class="receipt-save-contact-banner">
+            <span class="small">Saved contact: <strong>{{ receiptContactLabel }}</strong></span>
+            <span class="receipt-saved-contact-actions">
+              <button type="button" class="text-button" :disabled="busy" @click="openReceiptContactForm">Edit</button>
+              <button type="button" class="text-button" :disabled="busy" @click="clearReceiptContact">Remove</button>
+            </span>
+          </div>
+          <form v-else class="receipt-contact-form" @submit.prevent="saveReceiptContact">
+            <label for="receipt-contact-nickname">Save as contact <span class="muted">(private to this browser)</span></label>
+            <div class="receipt-contact-row">
+              <input id="receipt-contact-nickname" ref="receiptContactInputRef" v-model="receiptNickname" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH"
+                autocomplete="off" placeholder="e.g. Mom, Coffee Shop" :disabled="busy">
+              <button type="submit" class="secondary" :disabled="busy || !receiptNickname.trim()">{{ receiptContactLabel ? 'Update' : 'Save' }}</button>
+              <button type="button" class="text-button" :disabled="busy" @click="showReceiptContactForm = false">Cancel</button>
+            </div>
+          </form>
           <p v-if="contactStatus" role="status" class="inline-status small muted">{{ contactStatus }}</p>
-        </form>
+        </div>
         <template v-else-if="receipt.record?.valueKind === 'net-wallet-debit'">
           <p>Left this wallet {{ formatXpi(receipt.record.value) }}</p>
           <p class="small muted">This amount includes any network fee. The original payment details were stored in the sender’s browser.</p>
@@ -1809,6 +2217,9 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
   padding: 0;
+}
+.sidebar-resizer {
+  display: none;
 }
 .overview-card, .recent-payments {
   min-width: 0;
@@ -2203,20 +2614,64 @@ onBeforeUnmount(() => {
     padding-block-end: 0;
   }
   .wallet-overview {
-    grid-template-columns: minmax(20rem, 25rem) minmax(0, 1fr);
+    grid-template-columns: var(--home-sidebar-width, 360px) 8px minmax(0, 1fr);
     min-block-size: 100%;
     align-items: stretch;
   }
+  .wallet-overview.is-resizing-sidebar {
+    user-select: none;
+    cursor: col-resize;
+  }
   .overview-card {
-    padding: 1.75rem 1.6rem;
+    padding: 1.65rem clamp(1rem, 2vw, 1.55rem);
     border-bottom: 0;
-    border-right: 1px solid var(--border-subtle);
+    border-right: 0;
+  }
+  .sidebar-resizer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    cursor: col-resize;
+    touch-action: none;
+    outline: none;
+    background: transparent;
+  }
+  .sidebar-resizer::before {
+    content: '';
+    width: 1px;
+    height: 100%;
+    background: var(--border-subtle);
+    transition: width 120ms ease, background-color 120ms ease;
+  }
+  .sidebar-resizer::after {
+    content: '';
+    position: absolute;
+    width: 4px;
+    height: 36px;
+    border-radius: 999px;
+    background: rgba(244, 114, 182, 0);
+    transition: background-color 120ms ease;
+  }
+  .sidebar-resizer:hover::before,
+  .sidebar-resizer:focus-visible::before,
+  .wallet-overview.is-resizing-sidebar .sidebar-resizer::before {
+    width: 2px;
+    background: rgba(232, 93, 153, 0.72);
+  }
+  .sidebar-resizer:hover::after,
+  .sidebar-resizer:focus-visible::after,
+  .wallet-overview.is-resizing-sidebar .sidebar-resizer::after {
+    background: rgba(244, 114, 182, 0.85);
+  }
+  .sidebar-resizer:focus-visible {
+    background: rgba(232, 93, 153, 0.08);
   }
   .recent-payments {
-    padding: 1.5rem 1.75rem;
+    padding: 1.5rem clamp(1.15rem, 2.5vw, 1.75rem);
   }
   .live-wallet .balance {
-    font-size: clamp(1.85rem, 2.5vw, 2.35rem);
+    font-size: clamp(1.55rem, 2.3vw, 2.3rem);
   }
   .live-wallet .panel {
     max-width: 44rem;
@@ -2227,7 +2682,7 @@ onBeforeUnmount(() => {
   .live-wallet .send-form { max-width: 34rem; }
   .live-wallet .panel .actions { display: flex; flex-wrap: wrap; }
 }
-.contacts-screen { display: grid; gap: 1.25rem; min-inline-size: 0; }
+.contacts-screen { display: grid; gap: .9rem; min-inline-size: 0; }
 .plugins-screen { display: grid; gap: 1rem; min-inline-size: 0; }
 .plugins-screen > p { margin: 0; }
 .plugin-cards {
@@ -2284,49 +2739,409 @@ onBeforeUnmount(() => {
   display: grid;
   gap: .3rem;
 }
+.contacts-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem;
+}
+.contacts-search-input {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  min-height: 42px;
+}
+.contacts-add-toggle {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: .45rem .95rem;
+  border-radius: 10px;
+  font-size: .88rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.contacts-status-msg { margin: 0; }
+.contacts-empty {
+  display: grid;
+  justify-items: start;
+  gap: .35rem;
+  padding: 1rem .25rem;
+  margin: 0;
+}
+.contacts-empty p { margin: 0; }
 .contact-add-form {
   display: grid;
   gap: .5rem;
-  padding-bottom: 1.15rem;
-  border-bottom: 1px solid var(--border-subtle);
+  padding: 1rem;
+  border-radius: 14px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+.contact-add-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: .25rem;
 }
 .contacts-list {
   display: grid;
-  gap: 0;
+  gap: .5rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.contact-row {
+.contact-card {
   display: grid;
-  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .35rem;
+  padding: .25rem .45rem .25rem .25rem;
+  border-radius: 14px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.contact-card:hover {
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.045);
+}
+.contact-card-main {
+  display: grid;
+  grid-template-columns: 2.35rem minmax(0, 1fr);
   align-items: center;
   gap: .75rem;
-  padding: .8rem .25rem;
-  border-bottom: 1px solid var(--border-subtle);
+  width: 100%;
+  min-inline-size: 0;
+  padding: .55rem .45rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  box-shadow: none;
 }
-.contact-row:last-child { border-bottom: 0; }
+.contact-card-main:hover:not(:disabled) {
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
 .contact-row-avatar {
   display: grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 2.35rem;
+  height: 2.35rem;
   border-radius: 50%;
   background: rgba(232, 93, 153, 0.2);
   color: #f9a8d4;
-  font-size: .8rem;
+  font-size: .82rem;
   font-weight: 750;
+  flex: none;
 }
-.contact-row-info { display: grid; min-inline-size: 0; gap: .15rem; }
-.contact-row-addr {
-  font: .78rem/1.4 ui-monospace, monospace;
-  color: var(--text-secondary);
+.contact-row-info { display: grid; min-inline-size: 0; gap: .2rem; }
+.contact-row-name {
+  font-size: .95rem;
+  font-weight: 680;
+  color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.contact-row-actions { display: inline-flex; align-items: center; gap: .35rem; }
-.contact-row-actions button { min-height: 36px; padding: .35rem .75rem; font-size: .84rem; }
+.contact-row-meta {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-inline-size: 0;
+}
+.contact-type-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: .08rem .45rem;
+  border-radius: 999px;
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .01em;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-secondary);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  white-space: nowrap;
+}
+.contact-type-pill--code {
+  background: rgba(232, 93, 153, 0.15);
+  color: #fbcfe8;
+  border-color: rgba(244, 114, 182, 0.34);
+}
+.contact-type-pill--lg {
+  padding: .18rem .6rem;
+  font-size: .74rem;
+}
+.contact-row-addr {
+  font: .76rem/1.4 ui-monospace, monospace;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-inline-size: 0;
+}
+.contact-quick-pay {
+  min-height: 36px;
+  padding: .35rem .8rem;
+  border-radius: 999px;
+  font-size: .82rem;
+  font-weight: 680;
+}
+.contact-card-chevron {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 36px;
+  min-width: 32px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  box-shadow: none;
+}
+.contact-card-chevron:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+  box-shadow: none;
+  transform: none;
+}
+
+/* Contact Detail sub-screen */
+.contact-detail-screen {
+  display: grid;
+  gap: 1rem;
+  min-inline-size: 0;
+}
+.contact-detail-hero {
+  display: flex;
+  align-items: center;
+  gap: .95rem;
+  padding: 1rem 1.1rem;
+  border-radius: 14px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+.contact-detail-avatar {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+  background: rgba(232, 93, 153, 0.22);
+  color: #f9a8d4;
+  font-size: 1.1rem;
+  font-weight: 800;
+  flex: none;
+}
+.contact-detail-identity {
+  display: grid;
+  justify-items: start;
+  gap: .3rem;
+  min-inline-size: 0;
+}
+.contact-detail-name {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 780;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.contact-detail-address-card {
+  display: grid;
+  gap: .45rem;
+  padding: .85rem 1rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle);
+}
+.contact-detail-address-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.contact-copy-btn {
+  min-height: 34px;
+  padding: .2rem .65rem;
+  font-size: .82rem;
+  font-weight: 650;
+}
+.contact-detail-full-addr {
+  display: block;
+  direction: ltr;
+  font: .8rem/1.55 ui-monospace, monospace;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  user-select: all;
+}
+.contact-detail-primary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+.contact-detail-pay-cta {
+  flex: 1 1 12rem;
+  min-height: 44px;
+  border-radius: 999px;
+  font-weight: 750;
+}
+.contact-edit-form {
+  display: grid;
+  gap: .5rem;
+  padding: 1rem;
+  border-radius: 14px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+.contact-edit-form h3 {
+  margin: 0 0 .2rem;
+  font-size: .95rem;
+  font-weight: 700;
+}
+.contact-detail-history {
+  display: grid;
+  gap: .45rem;
+  padding-top: .4rem;
+  border-top: 1px solid var(--border-subtle);
+}
+.contact-detail-history h3 {
+  margin: 0;
+  font-size: .94rem;
+  font-weight: 700;
+}
+.contact-history-empty { margin: .35rem 0; }
+.contact-detail-danger {
+  padding-top: .75rem;
+  border-top: 1px solid var(--border-subtle);
+}
+.contact-remove-confirm {
+  display: grid;
+  gap: .6rem;
+  padding: .85rem 1rem;
+  border-radius: 12px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.32);
+}
+.contact-remove-confirm p { margin: 0; color: #fecaca; }
+.contact-remove-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.danger-btn {
+  background: #dc2626;
+  color: #ffffff;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  min-height: 40px;
+  padding: .4rem .9rem;
+  border-radius: 10px;
+  font-weight: 650;
+}
+.danger-btn:hover:not(:disabled) {
+  background: #ef4444;
+  color: #ffffff;
+}
+.danger-text-btn {
+  color: #fca5a5;
+}
+.danger-text-btn:hover:not(:disabled) {
+  color: #fecaca;
+}
+
+/* Inline Send recipient contact suggestions */
+.recipient-suggestions {
+  display: grid;
+  gap: 0;
+  margin: -.15rem 0 .2rem;
+  padding: .2rem;
+  list-style: none;
+  border-radius: 12px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+.recipient-suggestion-btn {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: center;
+  gap: .65rem;
+  width: 100%;
+  padding: .5rem .6rem;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  box-shadow: none;
+}
+.recipient-suggestion-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+  transform: none;
+}
+.recipient-suggestion-avatar {
+  width: 2rem;
+  height: 2rem;
+  font-size: .74rem;
+}
+.recipient-suggestion-info {
+  display: grid;
+  gap: .1rem;
+  min-inline-size: 0;
+}
+.recipient-suggestion-info strong {
+  font-size: .9rem;
+  font-weight: 680;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recipient-suggestion-meta {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  min-inline-size: 0;
+}
+
+/* Receipt inline Save as contact */
+.receipt-contact-section {
+  display: grid;
+  gap: .4rem;
+  margin-top: .75rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--border-subtle);
+}
+.receipt-contact-section .receipt-contact-form {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.receipt-save-contact-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .65rem .85rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+}
+.receipt-save-contact-btn {
+  min-height: 36px;
+  padding: .35rem .85rem;
+  font-size: .85rem;
+}
+.receipt-saved-contact-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+}
 
 .send-balance {
   margin: 0 0 .35rem;

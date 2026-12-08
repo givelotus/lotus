@@ -39,9 +39,11 @@ test('More menu recognizes all grouped sub-screens and routes Back to More', () 
   }
 
   assert.equal(backTargetForScreen('more'), 'home');
+  assert.equal(backTargetForScreen('contact-detail'), 'contacts');
   assert.equal(backTargetForScreen('review'), 'send');
   assert.equal(backTargetForScreen('review', { hasPaymentIntent: true }), 'home');
   assert.equal(backTargetForScreen('receipt'), 'history');
+  assert.equal(backAriaLabelForScreen('contact-detail'), 'Back to Contacts');
   assert.equal(backAriaLabelForScreen('review'), 'Back to Send');
   assert.equal(backAriaLabelForScreen('receipt'), 'Back to payments');
   assert.equal(backAriaLabelForScreen('more'), 'Back to balance');
