@@ -51,7 +51,7 @@ const oldCache = await cacheName(previous);
 const newCache = await cacheName(current);
 assert.notEqual(oldCache, newCache, 'Choose two different releases');
 async function readStatusBuild(directory) {
-  const html = await readFile(join(directory, 'live.html'), 'utf8');
+  const html = await readFile(join(directory, 'index.html'), 'utf8');
   const entry = html.match(/<script type="module"[^>]+src="\.\/(assets\/live-main-[^"]+\.js)"/)?.[1];
   const status = (await readdir(join(directory, 'assets'))).filter(name => /^TestnetStatus-.*\.js$/.test(name));
   assert.ok(entry && status.length === 1, 'Expected a sealed testnet status build with an entry and one status module');
@@ -148,7 +148,7 @@ const server = createServer(async (request, response) => {
 });
 server.listen(statusGateway || walletUpstream ? port : 0, '127.0.0.1');
 await once(server, 'listening');
-const app = `http://127.0.0.1:${server.address().port}/live.html`;
+const app = `http://127.0.0.1:${server.address().port}/`;
 const profile = await mkdtemp(join(tmpdir(), 'vase-pwa-install-'));
 
 async function assertPeerView(page, build, explorer = explorerOrigin) {
@@ -175,7 +175,7 @@ async function assertNewCache(page) {
   assert.equal(await page.evaluate(() => localStorage.getItem('vase-upgrade-probe')), 'retained');
   const paths = await page.evaluate(async name =>
     (await (await caches.open(name)).keys()).map(request => new URL(request.url).pathname), newCache);
-  assert.ok(paths.includes('/live.html'));
+  assert.ok(paths.includes('/'));
   assert.ok(paths.every(path => !path.startsWith('/chronik') && path !== '/node-profile'));
   return paths;
 }

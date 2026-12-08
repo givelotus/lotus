@@ -859,7 +859,7 @@ async function openReceipt(txid) {
 async function hasOfflineReceiptShell() {
   if (!navigator.serviceWorker) return false;
   try {
-    const walletEntry = new URL('/live.html', location.origin).href;
+    const walletEntry = new URL('/', location.origin).href;
     const registration = await navigator.serviceWorker.getRegistration(walletEntry);
     if (registration?.active?.state !== 'activated') return false;
     const module = document.querySelector('script[type="module"][src]');
@@ -908,7 +908,7 @@ async function send(event) {
         if (rememberSubmittedReceipt(result.txHash) && await hasOfflineReceiptShell()) {
           if (!mounted) return;
           try {
-            window.history.replaceState(null, '', `/live.html#payments=${result.txHash}`);
+            window.history.replaceState(null, '', `/#payments=${result.txHash}`);
             location.assign(returnTo.href);
             return;
           } catch { /* The local receipt remains available. */ }

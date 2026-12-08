@@ -24,7 +24,7 @@ function rememberResponse(response) {
   // Only known route classes and HTTP status; no headers, payload, query,
   // wallet ID or credential ID from the response may appear in diagnostics.
   const fixed = [
-    '/live.html', '/node-profile', '/api/member', '/api/auth/account', '/api/auth/sign-in/email',
+    '/', '/live.html', '/node-profile', '/api/member', '/api/auth/account', '/api/auth/sign-in/email',
     '/api/auth/opaque/login/start', '/api/auth/opaque/login/finish',
     '/api/auth/opaque/register/start', '/api/auth/opaque/register/finish',
     '/api/auth/vase-assertion', '/api/auth/passkey/register/begin', '/api/auth/passkey/register/finish',
@@ -127,7 +127,7 @@ async function signOutCitizens(device) {
 }
 async function openWallet(page) {
   step('open qualified Vase account UI', page);
-  await page.goto(wallet + '/live.html');
+  await page.goto(wallet + '/');
   await page.getByRole('heading', { name: 'Lotus account and wallet backups' }).waitFor();
 }
 async function walletPassword(page, identity) {

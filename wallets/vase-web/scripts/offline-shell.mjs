@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 
-export async function writeShell(directory, entry, startUrl = entry, { statusUpdates = false } = {}) {
+export async function writeShell(directory, entry, startUrl = entry, { statusUpdates = false, aliases = [] } = {}) {
   const shellFiles = [entry, 'wallet.webmanifest', 'icon-192.png', 'icon-512.png'];
   for (const asset of (await readdir(`${directory}/assets`)).sort()) {
     if (!asset.startsWith('merchant-')) shellFiles.push(`assets/${asset}`);
@@ -11,7 +11,7 @@ export async function writeShell(directory, entry, startUrl = entry, { statusUpd
 
   const script = `const cacheName = ${JSON.stringify(`vase-shell-${hash.digest('hex').slice(0, 16)}`)};
 const shell = ${JSON.stringify([startUrl, ...shellFiles.slice(1)])}.map((file) => new URL(file, self.registration.scope).href);
-const walletPaths = [self.registration.scope, shell[0]];
+const walletPaths = [...new Set([self.registration.scope, shell[0], ...${JSON.stringify(aliases)}.map((file) => new URL(file, self.registration.scope).href)])];
 ${statusUpdates ? `
 const activationCache = 'vase-status-activation';
 const activationRecord = new URL('.vase-active-shell', self.registration.scope).href;
@@ -24,7 +24,10 @@ async function readActivation(metadata) {
 async function findLegacyShell(previous) {
   // A legacy worker retains only its active shell when it activates.
   for (const key of previous) {
-    if (await (await caches.open(key)).match(shell[0])) return key;
+    const cache = await caches.open(key);
+    for (const path of walletPaths) {
+      if (await cache.match(path)) return key;
+    }
   }
   return '';
 }

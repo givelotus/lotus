@@ -16,6 +16,16 @@ export function parseDownloadFilename(requestUrl) {
   return DOWNLOAD_FILENAME_PATTERN.test(filename) ? filename : null;
 }
 
+export async function handleWalletEntryRequest(request, response, outDir) {
+  if (!['GET', 'HEAD'].includes(request.method) || (request.url !== '/' && request.url !== '/live.html')) {
+    return false;
+  }
+  const html = await readFile(resolve(outDir, 'index.html'));
+  response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': html.length });
+  response.end(request.method === 'GET' ? html : undefined);
+  return true;
+}
+
 export async function handleDownloadRequest(request, response, outDir) {
   const pathname = String(request.url ?? '').split('?', 1)[0];
   if (pathname !== '/downloads' && !pathname.startsWith('/downloads/')) return false;
@@ -123,10 +133,7 @@ async function gateway(request, response, next, origin, account, handleMining) {
     send(response, 403, { error: 'Open Vase at its configured origin.' });
     return;
   }
-  if (request.method === 'GET' && request.url === '/') {
-    response.writeHead(302, { location: '/live.html' }).end();
-    return;
-  }
+  if (await handleWalletEntryRequest(request, response, output)) return;
   if (paymentEntry) {
     if (testnetProfileId && !paymentMarker) {
       send(response, 404, { error: 'This testnet preview serves network status only.' });
@@ -138,7 +145,7 @@ async function gateway(request, response, next, origin, account, handleMining) {
       return;
     }
     // Serve the live shell directly. The handoff query is never reflected or forwarded.
-    const html = await readFile(resolve(output, 'live.html'));
+    const html = await readFile(resolve(output, 'index.html'));
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': html.length });
     response.end(request.method === 'GET' ? html : undefined);
     return;
@@ -252,7 +259,7 @@ if (launcherEntry) {
   await access(resolve(output, testnetStatusPath.slice(1)));
 }
 if (hosted) {
-  const html = await readFile(resolve(output, 'live.html'), 'utf8');
+  const html = await readFile(resolve(output, 'index.html'), 'utf8');
   if (paymentMarker ? !html.includes(paymentMarker) : html.includes('name="vase-testnet-payments"')) {
     throw new Error('The Vase bundle and gateway disagree about direct testnet payments.');
   }
@@ -324,7 +331,7 @@ async function startPreview(origin, listenPort, tls, account, stageSite = false)
       },
     }],
   });
-  console.log(`Vase ${testnetProfileId ? 'testnet status' : 'live regtest lab'} on ${origin}/live.html`);
+  console.log(`Vase ${testnetProfileId ? 'testnet status' : 'live regtest lab'} on ${origin}/`);
 }
 await startPreview(primaryOrigin, port, accountRuntime?.mode === 'local' ? accountRuntime.tls : undefined,
   accountRuntime?.mode === 'stage' ? null : accountRuntime);

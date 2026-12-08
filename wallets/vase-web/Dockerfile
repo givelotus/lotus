@@ -19,7 +19,7 @@ RUN chmod 0755 /app /app/wallets /app/wallets/vase-web scripts src \
     /app/wallets/node-pwa /app/wallets/node-pwa/src /app/wallets/node-pwa/src/lib
 USER node
 RUN node --check scripts/live-server.mjs && node --check scripts/lab-node.mjs \
-    && node --check scripts/shared-account-proxy.mjs && node --check scripts/branch-query.mjs && node --check scripts/private-node-relay.mjs && node --check scripts/chronik-ws-proxy.mjs && node --check scripts/mining-proxy.mjs && node -e "import('./scripts/mining-proxy.mjs')" && test -r dist-live/live.html
+    && node --check scripts/shared-account-proxy.mjs && node --check scripts/branch-query.mjs && node --check scripts/private-node-relay.mjs && node --check scripts/chronik-ws-proxy.mjs && node --check scripts/mining-proxy.mjs && node -e "import('./scripts/mining-proxy.mjs')" && test -r dist-live/index.html
 EXPOSE 8080
 CMD ["node", "scripts/live-server.mjs"]
 

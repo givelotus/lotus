@@ -420,16 +420,16 @@ export async function packageExtensions({
     const builtFiles = await collectFiles(sourceBuildDir);
     assertNoMiningCode(builtFiles);
 
-    const liveHtmlEntry = builtFiles.find((f) => f.name === 'live.html');
-    if (!liveHtmlEntry) {
-      throw new Error(`Expected live.html in ${sourceBuildDir}`);
+    const indexHtmlEntry = builtFiles.find((f) => f.name === 'index.html');
+    if (!indexHtmlEntry) {
+      throw new Error(`Expected index.html in ${sourceBuildDir}`);
     }
 
     const { html: indexHtml, bootScript, popupCss, entrySrc } =
-      transformExtensionIndexHtml(liveHtmlEntry.data.toString('utf8'));
+      transformExtensionIndexHtml(indexHtmlEntry.data.toString('utf8'));
     const offscreen = renderOffscreenAssets(entrySrc);
 
-    const baseAppEntries = builtFiles.filter((f) => f.name !== 'live.html');
+    const baseAppEntries = builtFiles.filter((f) => f.name !== 'index.html');
     const icon192 = await readFile(resolve(APP_DIR, 'public/icon-192.png'));
     const decodedIcon = decodeRgbaPng(icon192);
 

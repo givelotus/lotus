@@ -30,11 +30,15 @@ const json = (response, value) =>
 const server = createServer(async (request, response) => {
   const { pathname } = new URL(request.url, origin);
   if (pathname === '/send') {
-    const shell = await readFile(resolve(output, 'live.html'));
+    const shell = await readFile(resolve(output, 'index.html'));
     return response.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store',
       'referrer-policy': 'no-referrer' }).end(shell);
   }
-  if (/^\/(?:live\.html|sw\.js|lotus-icon\.png|(?:assets|icons)\/[\w.-]+|[\w-]+\.webmanifest)$/.test(pathname)) {
+  if (pathname === '/' || pathname === '/live.html') {
+    const shell = await readFile(resolve(output, 'index.html'));
+    return response.writeHead(200, { 'content-type': 'text/html' }).end(shell);
+  }
+  if (/^\/(?:index\.html|sw\.js|lotus-icon\.png|(?:assets|icons)\/[\w.-]+|[\w-]+\.webmanifest)$/.test(pathname)) {
     const file = await readFile(resolve(output, '.' + pathname)).catch(() => null);
     if (!file) return response.writeHead(404).end();
     return response.writeHead(200, { 'content-type': types[extname(pathname)] ?? 'application/octet-stream' }).end(file);
@@ -150,7 +154,7 @@ try {
       assert.deepEqual(Object.keys(persisted.rows[0]).sort(), ['outIdx', 'txid', 'value']);
       fixture = { coins: phase(), history: phase(), discovery: phase(), nextPage: phase(),
         broadcasts: 0, unexpected: [], coinValue: '2000000' };
-      await page.goto(origin + '/live.html');
+      await page.goto(origin + '/');
       await page.getByLabel('Wallet password', { exact: true }).fill(password);
       await button('Unlock wallet').click();
       await fixture.discovery.started.promise;
@@ -201,7 +205,7 @@ try {
 
       // The same storage profile can switch to another vault. Never show the
       // previous wallet's balance before unlock or during the new wallet's sync.
-      await page.goto(origin + '/live.html');
+      await page.goto(origin + '/');
       await heading('Unlock your wallet').waitFor();
       assert.equal(await page.locator('#live-balance').count(), 0);
       await page.getByText('Switch or reset wallet in this browser', { exact: true }).click();

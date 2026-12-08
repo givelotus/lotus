@@ -90,7 +90,7 @@ From this directory, run `node scripts/package-live-launcher.mjs --hosted-launch
 with `--chromium` (Chrome and Brave), `--firefox`, or `--safari`. Each run
 generates an unpacked extension and a reproducible
 `artifacts/vase-<browser>-hosted-launcher.zip`. Each popup opens
-`https://wallet.lotus.net/live.html` in a new tab and requires no extension
+`https://wallet.lotus.net/` in a new tab and requires no extension
 permissions. Wallet setup and payments take place in Vase Web when the hosted
 wallet is ready. The launcher has no Browser Connect signing.
 
@@ -182,7 +182,7 @@ Its expected values are for the private fixture on ports 6891 and 5092.
 
 ## Live regtest lab
 
-The separate [Vase live lab](http://127.0.0.1:4181/live.html) runs the pinned Frank `LotusV2Wallet`, its Chronik adapter and Nakamoto signing in the browser. It uses a fresh disposable browser-generated seed and a confirmed-coin wallet. The live fee is 1 atom per byte under the Frank regtest policy. The ordinary fixture uses the Dart wallet's separate 1,000-atoms-per-byte policy.
+The separate [Vase live lab](http://127.0.0.1:4181/) runs the pinned Frank `LotusV2Wallet`, its Chronik adapter and Nakamoto signing in the browser. It uses a fresh disposable browser-generated seed and a confirmed-coin wallet. The live fee is 1 atom per byte under the Frank regtest policy. The ordinary fixture uses the Dart wallet's separate 1,000-atoms-per-byte policy.
 
 Use a disposable Lotus V2 node with peer networking disabled, RPC bound to loopback port 42457 and Chronik to loopback port 42458. Mine one block locally if the node is at genesis, and obtain the hash of block 1 with `lotus-cli` against that isolated datadir. Run the following from this directory with the node's own RPC cookie file and that expected block hash.
 

@@ -35,7 +35,7 @@ async function openWallet() {
     context.waitForEvent('page'),
     popup.getByRole('link', { name: 'Open Vase network wallet' }).click(),
   ]);
-  await tab.waitForURL(new URL('/live.html', site).href);
+  await tab.waitForURL(new URL('/', site).href);
   await popup.close();
   return tab;
 }
