@@ -292,12 +292,18 @@ const activePresetLabel = computed(() => {
   return match ? match.label : t("currencyComp.controls.customPreset");
 });
 
-const monthLabel = computed(() =>
-  t("currencyComp.controls.monthLabel", {
+const monthLabel = computed(() => {
+  const base = t("currencyComp.controls.monthLabel", {
     year: (currentStep.value / 12).toFixed(1),
     month: String(currentStep.value),
-  }),
-);
+  });
+  if (activePreset.value === "emerging_crisis") {
+    const calYear = 2015 + Math.floor(currentStep.value / 12);
+    const calMonth = String((currentStep.value % 12) + 1).padStart(2, "0");
+    return `${calYear}-${calMonth} · ${base}`;
+  }
+  return base;
+});
 
 const totalAgents = computed(() => params.value.agentCount ?? 400);
 const totalMerchants = computed(() => Math.max(5, Math.round(totalAgents.value * 0.1)));
@@ -519,9 +525,14 @@ const tippingStatusText = computed(() => {
 
 // Shared chart X labels & Tipping Point vertical marker
 const xLabels = computed(() =>
-  history.value.map((tick) =>
-    tick.month % 12 === 0 ? `Y${tick.month / 12}` : `M${tick.month}`,
-  ),
+  history.value.map((tick) => {
+    if (activePreset.value === "emerging_crisis") {
+      const y = 2015 + Math.floor(tick.month / 12);
+      const m = (tick.month % 12) + 1;
+      return m === 1 ? String(y) : `${y}-${String(m).padStart(2, "0")}`;
+    }
+    return tick.month % 12 === 0 ? `Y${tick.month / 12}` : `M${tick.month}`;
+  }),
 );
 
 const tippingMarkers = computed<AbmChartMarker[]>(() => {

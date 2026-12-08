@@ -199,12 +199,18 @@ const activePresetLabel = computed(() => {
   return match ? match.label : t("creditMoney.controls.customPreset");
 });
 
-const monthLabel = computed(() =>
-  t("creditMoney.controls.monthLabel", {
+const monthLabel = computed(() => {
+  const base = t("creditMoney.controls.monthLabel", {
     month: String(currentStep.value),
     year: (currentStep.value / 12).toFixed(1),
-  }),
-);
+  });
+  if (activePreset.value === "us_1995_2025") {
+    const calYear = 1995 + Math.floor(currentStep.value / 12);
+    const calMonth = String((currentStep.value % 12) + 1).padStart(2, "0");
+    return `${calYear}-${calMonth} · ${base}`;
+  }
+  return base;
+});
 
 const latest = computed(() => snapshot.value.latest);
 
@@ -643,9 +649,14 @@ const creditLorenzArea = computed(() => {
 
 // Shared time-series X labels
 const xLabels = computed(() =>
-  snapshot.value.history.map((tick) =>
-    tick.month % 12 === 0 ? `Y${tick.month / 12}` : `M${tick.month}`,
-  ),
+  snapshot.value.history.map((tick) => {
+    if (activePreset.value === "us_1995_2025") {
+      const y = 1995 + Math.floor(tick.month / 12);
+      const m = (tick.month % 12) + 1;
+      return m === 1 ? String(y) : `${y}-${String(m).padStart(2, "0")}`;
+    }
+    return tick.month % 12 === 0 ? `Y${tick.month / 12}` : `M${tick.month}`;
+  }),
 );
 
 // View 3: The Two Bad Choices + Policy Lag & CPI Drift
