@@ -384,17 +384,22 @@ describe('Credit-Money ABM', () => {
         `[${id}] expected purchasingPower (${l.purchasingPower}) within +/-12 of actual (${targetPp})`,
       );
 
-      // Lorenz Gini stays within +/-0.10 of WID.world end-year Gini, and Top 10% within +/-18pp
+      // Lorenz Gini stays within +/-0.08 of WID.world end-year Gini, Top 10% within +/-14pp, and Top 1% within +/-12pp
       const widGini = ds.lorenzGiniEnd!;
       assert.ok(
-        Math.abs(l.gini - widGini) <= 0.10,
-        `[${id}] expected Gini (${l.gini}) within +/-0.10 of WID.world (${widGini})`,
+        Math.abs(l.gini - widGini) <= 0.08,
+        `[${id}] expected Gini (${l.gini}) within +/-0.08 of WID.world (${widGini})`,
       );
       const lastQ = ds.actualLorenzQuarterly![ds.actualLorenzQuarterly!.length - 1]!;
       const widTop10 = 100 - lastQ[1]!;
+      const widTop1 = 100 - lastQ[2]!;
       assert.ok(
-        Math.abs(l.top10SharePct - widTop10) <= 18,
-        `[${id}] expected Top 10% (${l.top10SharePct}%) within +/-18pp of WID.world (${widTop10.toFixed(1)}%)`,
+        Math.abs(l.top10SharePct - widTop10) <= 14,
+        `[${id}] expected Top 10% (${l.top10SharePct}%) within +/-14pp of WID.world (${widTop10.toFixed(1)}%)`,
+      );
+      assert.ok(
+        Math.abs(l.top1SharePct - widTop1) <= 12,
+        `[${id}] expected Top 1% (${l.top1SharePct}%) within +/-12pp of WID.world (${widTop1.toFixed(1)}%)`,
       );
     }
   });
