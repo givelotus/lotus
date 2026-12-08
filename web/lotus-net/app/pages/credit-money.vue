@@ -409,16 +409,17 @@ const kpis = computed<AbmKpi[]>(() => {
       delta: (() => {
         const parts: string[] = [infRate];
         const ds = activeEmpiricalDataset.value;
-        if (
-          ds?.actualPurchasingPowerMonthly?.length &&
-          currentStep.value <= ds.dataMonths
-        ) {
+        if (ds?.actualPurchasingPowerMonthly?.length) {
+          const pastHistorical = currentStep.value > ds.dataMonths;
           const actPp =
             ds.actualPurchasingPowerMonthly[
               Math.min(currentStep.value, ds.actualPurchasingPowerMonthly.length - 1)
             ];
           if (actPp !== undefined) {
-            parts.push(`${ds.sourceLabel}: ${actPp.toFixed(0)}%`);
+            const label = pastHistorical
+              ? `${ds.sourceLabel} (${ds.endYear})`
+              : ds.sourceLabel;
+            parts.push(`${label}: ${actPp.toFixed(0)}%`);
           }
         }
         if (cmp) {
