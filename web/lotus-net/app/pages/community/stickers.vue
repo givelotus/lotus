@@ -98,7 +98,7 @@ function printSheet() {
 
       <div class="sticker-controls">
         <div class="pack-picker">
-          <label for="sticker-pack-select" class="pack-label">{{ t('stickersPage.packLabel') }}</label>
+          <span class="pack-label">{{ t('stickersPage.packLabel') }}</span>
           <LotusSelect
             v-model="selectedPack"
             :options="packOptions"
@@ -169,6 +169,11 @@ function printSheet() {
 </template>
 
 <style scoped>
+.pack-picker :deep(.lotus-select__trigger) {
+  inline-size: 100%;
+}
+
+
 .sticker-lead {
   font-size: clamp(1.08rem, 1.5vw, 1.24rem);
   font-weight: 600;

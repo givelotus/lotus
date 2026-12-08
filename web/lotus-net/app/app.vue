@@ -224,6 +224,20 @@ const socialLinks = [
 ]
 const footerMoreLinks = computed(() => moreLinks.filter(link =>
   !siteLinks.value.some(siteLink => siteLink.to === link.to)))
+function onShellClick(event) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null
+  if (!anchor || !anchor.closest('.lotus-header, .lotus-mobile-drawer__content, .lotus-footer')) return
+  if ((anchor.target && anchor.target !== '_self') || anchor.hasAttribute('download')) return
+  const url = new URL(anchor.href, window.location.href)
+  if (url.origin !== window.location.origin) return
+  const resolved = router.resolve(url.pathname + url.search + url.hash)
+  if (!resolved.matched.length) return
+  event.preventDefault()
+  router.push(resolved.fullPath)
+}
+onMounted(() => document.addEventListener('click', onShellClick))
+onBeforeUnmount(() => document.removeEventListener('click', onShellClick))
 const navHref = (link) => link.external ? link.to : toLocale(link.to)
 const navGroups = computed(() => destinationLinks.value.map(link => ({
   label: t('navigation.' + link.label),
@@ -284,6 +298,18 @@ const footerColumns = computed(() => [
             <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
           </NuxtLink>
         </template>
+        <template #mobile-actions="{ close }">
+          <div class="account-links account-links--drawer">
+            <NuxtLink v-if="canJoin" :to="citizensLink.to" class="citizens-link" @click="close">{{ t('navigation.citizens') }}</NuxtLink>
+            <a :href="patreonUrl" class="support-link" target="_blank" rel="noopener noreferrer" @click="close">{{ t('navigation.support') }}</a>
+          </div>
+          <LotusSelect
+            :model-value="locale"
+            :options="localeOptions"
+            :aria-label="t('language.select')"
+            @update:model-value="onSelectLocale"
+          />
+        </template>
         <template #actions>
           <div class="account-links">
             <NuxtLink v-if="canJoin" :to="citizensLink.to" class="citizens-link">{{ t('navigation.citizens') }}</NuxtLink>
@@ -332,14 +358,19 @@ const footerColumns = computed(() => [
   min-block-size: 44px;
 }
 
-.public-masthead .account-links {
+.account-links {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: .5rem;
 }
 
-.public-masthead .account-links a {
+.account-links--drawer {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.account-links a {
   min-block-size: 44px;
   display: inline-flex;
   align-items: center;
