@@ -186,6 +186,17 @@ function updateParam<K extends keyof CurrencyCompParams>(
   scheduleEnsembleRefresh();
 }
 
+function setLotusEnabled(enabled: boolean) {
+  stopPlayback();
+  clearEnsembleDebounce();
+  params.value = {
+    ...params.value,
+    lotusEnabled: enabled,
+  };
+  recompute(true);
+  syncAbmUrlBar(buildShareState(false));
+}
+
 function selectPreset(id: string) {
   if (!(id in CURRENCY_COMP_PRESETS)) return;
   const presetId = id as CurrencyCompPresetId;
@@ -193,9 +204,11 @@ function selectPreset(id: string) {
   clearEnsembleDebounce();
   activePreset.value = presetId;
   const preservedAgentCount = params.value.agentCount ?? DEFAULT_CURRENCY_COMP_PARAMS.agentCount;
+  const preservedLotusEnabled = presetId === "no_lotus" ? false : params.value.lotusEnabled;
   params.value = {
     ...CURRENCY_COMP_PRESETS[presetId].params,
     agentCount: preservedAgentCount,
+    lotusEnabled: preservedLotusEnabled,
   };
   currentStep.value = 0;
   recompute(true);
@@ -397,7 +410,6 @@ const presets = computed<AbmPreset[]>(() => [
   { id: "status_quo_fail", label: t("currencyComp.presets.statusQuoFail") },
   { id: "usd_collapse", label: t("currencyComp.presets.usdCollapse") },
   { id: "grassroots_wave", label: t("currencyComp.presets.grassrootsWave") },
-  { id: "no_lotus", label: t("currencyComp.presets.noLotus") },
 ]);
 
 const empiricalPresets = computed<AbmPreset[]>(() => [
@@ -442,20 +454,23 @@ const kpis = computed<AbmKpi[]>(() => {
   const cur = latest.value;
   const tip = tippingMonth.value;
   return [
-    {
-      label: t("currencyComp.kpis.xpiCheckoutLabel"),
-      value: `${cur.xpiAcceptancePct.toFixed(1)}%`,
-      delta:
-        tip !== null
-          ? t("currencyComp.kpis.tippedDelta", { month: String(tip) })
-          : t("currencyComp.kpis.notTippedDelta"),
-      tone:
-        cur.xpiAcceptancePct >= 25
-          ? "success"
-          : cur.xpiAcceptancePct >= 10
-            ? "warning"
-            : "neutral",
-    },
+    ...(params.value.lotusEnabled
+      ? [
+          {
+            label: t("currencyComp.kpis.xpiCheckoutLabel"),
+            value: `${cur.xpiAcceptancePct.toFixed(1)}%`,
+            delta:
+              tip !== null
+                ? t("currencyComp.kpis.tippedDelta", { month: String(tip) })
+                : t("currencyComp.kpis.notTippedDelta"),
+            tone: (cur.xpiAcceptancePct >= 25
+              ? "success"
+              : cur.xpiAcceptancePct >= 10
+                ? "warning"
+                : "neutral") as AbmKpi["tone"],
+          },
+        ]
+      : []),
     {
       label: t("currencyComp.kpis.usdCheckoutLabel"),
       value: `${cur.usdAcceptancePct.toFixed(1)}%`,
@@ -608,16 +623,20 @@ const agentLegend = computed<AbmAgentLegendItem[]>(() => {
       label: t("currencyComp.map.legendBtc"),
       count: String(counts.btc),
     },
-    {
-      color: CURRENCY_COLORS.dual_xpi_usd,
-      label: t("currencyComp.map.legendDual"),
-      count: String(counts.dual_xpi_usd),
-    },
-    {
-      color: CURRENCY_COLORS.xpi,
-      label: t("currencyComp.map.legendXpi"),
-      count: String(counts.xpi),
-    },
+    ...(params.value.lotusEnabled
+      ? [
+          {
+            color: CURRENCY_COLORS.dual_xpi_usd,
+            label: t("currencyComp.map.legendDual"),
+            count: String(counts.dual_xpi_usd),
+          },
+          {
+            color: CURRENCY_COLORS.xpi,
+            label: t("currencyComp.map.legendXpi"),
+            count: String(counts.xpi),
+          },
+        ]
+      : []),
   ];
 });
 
@@ -683,19 +702,31 @@ const checkoutShareSeries = computed<AbmChartSeries[]>(() => [
     color: CURRENCY_COLORS.btc,
     values: history.value.map((tick) => tick.btcAcceptancePct),
   },
-  {
-    id: "xpi-accept",
-    label: t("currencyComp.share.seriesXpi"),
-    color: CURRENCY_COLORS.xpi,
-    values: history.value.map((tick) => tick.xpiAcceptancePct),
-  },
-  {
-    id: "xpi-bilateral",
-    label: t("currencyComp.mechanics.bilateralLabel"),
-    color: CURRENCY_COLORS.dual_xpi_usd,
-    dashed: true,
-    values: history.value.map((tick) => tick.bilateralXpiSettlementPct),
-  },
+  ...(params.value.lotusEnabled
+    ? [
+        {
+          id: "xpi-accept",
+          label: t("currencyComp.share.seriesXpi"),
+          color: CURRENCY_COLORS.xpi,
+          values: history.value.map((tick) => tick.xpiAcceptancePct),
+        },
+        {
+          id: "xpi-bilateral",
+          label: t("currencyComp.mechanics.bilateralLabel"),
+          color: CURRENCY_COLORS.dual_xpi_usd,
+          dashed: true,
+          values: history.value.map((tick) => tick.bilateralXpiSettlementPct),
+        },
+      ]
+    : [
+        {
+          id: "btc-bilateral",
+          label: t("currencyComp.mechanics.btcBilateralLabel"),
+          color: CURRENCY_COLORS.btc,
+          dashed: true,
+          values: history.value.map((tick) => tick.bilateralBtcSettlementPct),
+        },
+      ]),
   ...(activePreset.value === "emerging_crisis"
     ? [
         {
@@ -868,13 +899,17 @@ const savingsShareSeries = computed<AbmChartSeries[]>(() => [
     marker: "triangle",
     values: history.value.map((tick) => tick.btcSavingsSharePct),
   },
-  {
-    id: "xpi-save",
-    label: t("currencyComp.share.seriesXpi"),
-    color: CURRENCY_COLORS.xpi,
-    marker: "diamond",
-    values: history.value.map((tick) => tick.xpiSavingsSharePct),
-  },
+  ...(params.value.lotusEnabled
+    ? [
+        {
+          id: "xpi-save",
+          label: t("currencyComp.share.seriesXpi"),
+          color: CURRENCY_COLORS.xpi,
+          marker: "diamond" as const,
+          values: history.value.map((tick) => tick.xpiSavingsSharePct),
+        },
+      ]
+    : []),
   ...(activePreset.value === "emerging_crisis"
     ? [
         {
@@ -915,13 +950,17 @@ const forceRows = computed(() => {
       value: f.btcFriction,
       color: CURRENCY_COLORS.btc,
     },
-    {
-      id: "xpi-pull",
-      label: t("currencyComp.forces.xpiPullLabel"),
-      desc: t("currencyComp.forces.xpiPullDesc"),
-      value: f.xpiGrassrootsPull,
-      color: CURRENCY_COLORS.xpi,
-    },
+    ...(params.value.lotusEnabled
+      ? [
+          {
+            id: "xpi-pull",
+            label: t("currencyComp.forces.xpiPullLabel"),
+            desc: t("currencyComp.forces.xpiPullDesc"),
+            value: f.xpiGrassrootsPull,
+            color: CURRENCY_COLORS.xpi,
+          },
+        ]
+      : []),
   ];
 });
 
@@ -945,12 +984,16 @@ const forcesSeries = computed<AbmChartSeries[]>(() => [
     dashed: true,
     values: history.value.map((tick) => tick.forces.btcFriction),
   },
-  {
-    id: "f-xpi",
-    label: t("currencyComp.forces.xpiPullLabel"),
-    color: CURRENCY_COLORS.xpi,
-    values: history.value.map((tick) => tick.forces.xpiGrassrootsPull),
-  },
+  ...(params.value.lotusEnabled
+    ? [
+        {
+          id: "f-xpi",
+          label: t("currencyComp.forces.xpiPullLabel"),
+          color: CURRENCY_COLORS.xpi,
+          values: history.value.map((tick) => tick.forces.xpiGrassrootsPull),
+        },
+      ]
+    : []),
 ]);
 
 // View 4: 3 Neighbors Side-by-Side
@@ -1050,19 +1093,26 @@ const neighborCards = computed<NeighborCardView[]>(() => {
       ? t("currencyComp.neighbors.usabilityBtcFrictionHigh")
       : t("currencyComp.neighbors.usabilityBtcFrictionModerate");
 
-  return [
-    {
-      id: "earlyXpi",
-      name: t("currencyComp.neighbors.mayaName"),
-      strategy: mayaStrategy,
-      primaryCurrency: n.earlyXpi.primaryCurrency,
-      startingPower: n.earlyXpi.startingPurchasingPower,
-      finalPower: n.earlyXpi.finalPurchasingPower,
-      changePct: n.earlyXpi.purchasingPowerChangePct,
-      usability: mayaUsability,
-      outcome: mayaOutcome,
-      accentColor: mayaAdopted || isMonthZero.value ? CURRENCY_COLORS.xpi : CURRENCY_COLORS.usd,
-    },
+  const cards: NeighborCardView[] = [
+    ...(params.value.lotusEnabled
+      ? [
+          {
+            id: "earlyXpi" as const,
+            name: t("currencyComp.neighbors.mayaName"),
+            strategy: mayaStrategy,
+            primaryCurrency: n.earlyXpi.primaryCurrency,
+            startingPower: n.earlyXpi.startingPurchasingPower,
+            finalPower: n.earlyXpi.finalPurchasingPower,
+            changePct: n.earlyXpi.purchasingPowerChangePct,
+            usability: mayaUsability,
+            outcome: mayaOutcome,
+            accentColor:
+              mayaAdopted || isMonthZero.value
+                ? CURRENCY_COLORS.xpi
+                : CURRENCY_COLORS.usd,
+          },
+        ]
+      : []),
     {
       id: "usdHoldout",
       name: t("currencyComp.neighbors.davidName"),
@@ -1088,6 +1138,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
       accentColor: CURRENCY_COLORS.btc,
     },
   ];
+  return cards;
 });
 </script>
 
@@ -1101,7 +1152,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
       :challenge-body="t('currencyComp.challenge.body')"
       :month-label="monthLabel"
       :playing="playing"
-      :compare-lotus="false"
+      :compare-lotus="params.lotusEnabled"
       :compare-label="t('currencyComp.controls.compareLabel')"
       :presets="presets"
       :empirical-presets="empiricalPresets"
@@ -1123,6 +1174,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
       @step="stepForward"
       @reset="resetSim"
       @update:speed="setPlaySpeed"
+      @update:compare-lotus="setLotusEnabled"
       @share="handleShare"
     >
       <template #controls>
@@ -1179,6 +1231,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
         />
 
         <AbmSlider
+          v-if="params.lotusEnabled"
           id="cc-seed-mining"
           :model-value="params.seedMiningGifting"
           :min="0"
@@ -1231,6 +1284,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
         />
 
         <AbmSlider
+          v-if="params.lotusEnabled"
           id="cc-external-onboarding"
           :model-value="params.externalOnboarding"
           :min="0"
@@ -1257,6 +1311,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
         />
 
         <AbmSlider
+          v-if="params.lotusEnabled"
           id="cc-taleb-minority"
           :model-value="params.intransigentMinorityPct ?? 0"
           :min="0"
@@ -1328,7 +1383,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
                   <h3 class="cc-chart-title">
                     {{ t("currencyComp.share.checkoutTitle") }}
                   </h3>
-                  <span class="cc-band-pill">{{ ensembleBandSummary }}</span>
+                  <span v-if="params.lotusEnabled" class="cc-band-pill">{{ ensembleBandSummary }}</span>
                 </div>
 
                 <figure class="cc-band-chart">
@@ -1350,7 +1405,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
                         {{ (item.values[item.values.length - 1] ?? 0).toFixed(0) }}%
                       </strong>
                     </div>
-                    <div class="cc-band-legend-item" role="listitem">
+                    <div v-if="params.lotusEnabled" class="cc-band-legend-item" role="listitem">
                       <span class="cc-band-swatch" aria-hidden="true" />
                       <span>{{ t("currencyComp.share.bandLegend") }}</span>
                       <strong class="cc-band-legend-val">
@@ -1381,7 +1436,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
                       </g>
 
                       <path
-                        v-if="d.bandPath"
+                        v-if="params.lotusEnabled && d.bandPath"
                         :d="d.bandPath"
                         class="cc-band-area"
                       />
