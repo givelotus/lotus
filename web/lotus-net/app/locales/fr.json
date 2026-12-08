@@ -2136,7 +2136,7 @@
       "underwaterLabel": "Personnes sous l’eau",
       "purchasingPowerLabel": "Pouvoir d’achat alimentaire",
       "giniLabel": "Inégalité de patrimoine (Gini)",
-      "longHorizonLabel": "Planificateurs à 7+ ans",
+      "longHorizonLabel": "Planificateurs à long terme",
       "lotusDelta": "Lotus : {value}"
     },
     "tabs": {
@@ -2211,12 +2211,12 @@
     "horizon": {
       "intro": "Une monnaie saine est une technologie de préférence temporelle. Pour planifier à 7 ans ou plus — fonder une famille, maîtriser un métier ou prendre soin d’une terre — les ménages ont besoin d’un coussin de liquidités qui ne soit pas sans cesse rongé par les intérêts composés, les licenciements cycliques ou l’érosion du pouvoir d’achat.",
       "ariaLabel": "Série chronologique des ménages capables de planifier à 7+ ans face à ceux piégés de paie en paie",
-      "caption": "Les planificateurs à 7+ ans disposent d’une réserve de liquidités adéquate par rapport au coût de la vie et à l’incertitude des cycles, avec un faible niveau d’endettement.",
-      "seriesLongHorizon": "Planificateurs à 7+ ans (%)",
+      "caption": "Les planificateurs à long terme disposent d’une réserve liquide suffisante face au coût de la vie et aux cycles économiques, avec un faible endettement.",
+      "seriesLongHorizon": "Planificateurs à long terme (%)",
       "seriesShortHorizon": "Survivre jusqu’à vendredi (%)",
-      "seriesLotusLongHorizon": "Planificateurs Lotus à 7+ ans (%)",
-      "creditShareLabel": "Planificateurs à 7+ ans (monnaie-crédit)",
-      "lotusShareLabel": "Planificateurs à 7+ ans (Lotus)",
+      "seriesLotusLongHorizon": "Lotus Planificateurs à long terme (%)",
+      "creditShareLabel": "Monnaie-crédit Planificateurs à long terme",
+      "lotusShareLabel": "Lotus Planificateurs à long terme",
       "takeaway": "Lorsqu’une majorité de ménages est piégée à survivre jusqu’à vendredi, la société sous-investit systématiquement dans les savoir-faire durables, la santé préventive et la préservation écologique sur sept générations — non parce que les gens sont myopes, mais parce que leur monnaie punit la patience."
     },
     "equations": {
@@ -2882,7 +2882,7 @@
       "lotusTitle": "Lotus (Cash numérique sans dette)",
       "metricPp": "Pouvoir d’achat alimentaire",
       "metricTop10": "Part de richesse du top 10 %",
-      "metricPlanners": "Planificateurs à 7+ ans",
+      "metricPlanners": "Planificateurs à long terme",
       "citation": "Simulation en direct exécutant app/sim/creditMoneyAbm.ts face aux séries officielles FRED FEDFUNDS, M2SL, GDP & tranches DFA de la Fed.",
       "takeaway": "Mêmes travailleurs, mêmes chocs — seule la règle monétaire a changé. Supprimer la rente de crédit subventionnée aplanit la concentration sans planification centrale.",
       "deepLink": "Explorer les 4 pays (É.-U., Japon, Turquie) dans le Labo Monnaie-Crédit →"

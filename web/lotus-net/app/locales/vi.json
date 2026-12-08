@@ -2136,7 +2136,7 @@
       "underwaterLabel": "Người ngập nợ",
       "purchasingPowerLabel": "Sức mua Thực phẩm",
       "giniLabel": "Bất bình đẳng Tài sản (Gini)",
-      "longHorizonLabel": "Người hoạch định 7+ năm",
+      "longHorizonLabel": "Người Hoạch Định Dài Hạn",
       "lotusDelta": "Lotus: {value}"
     },
     "tabs": {
@@ -2211,12 +2211,12 @@
     "horizon": {
       "intro": "Tiền tệ lành mạnh là một công nghệ điều chỉnh ưa thích thời gian. Để hoạch định trước 7+ năm — nuôi dạy con cái, rèn giũa một nghề thủ công hay gìn giữ đất đai — các hộ gia đình cần một lớp đệm thanh khoản không bị lãi kép, sa thải theo chu kỳ bùng nổ - sụp đổ hay sức mua xói mòn gặm nhấm liên tục.",
       "ariaLabel": "Chuỗi thời gian các hộ gia đình có khả năng hoạch định 7+ năm so với nhóm mắc kẹt sống qua kỳ lương",
-      "caption": "Người hoạch định 7+ năm nắm giữ lớp đệm thanh khoản đủ lớn so với chi phí sinh hoạt và bất định chu kỳ, cùng gánh nặng nợ thấp.",
-      "seriesLongHorizon": "Người hoạch định 7+ năm (%)",
+      "caption": "Người Hoạch Định Dài Hạn nắm giữ quỹ dự phòng thanh khoản đủ lớn so với chi phí sinh hoạt và biến động chu kỳ với gánh nặng nợ thấp.",
+      "seriesLongHorizon": "Người Hoạch Định Dài Hạn (%)",
       "seriesShortHorizon": "Cầm cự đến thứ Sáu (%)",
-      "seriesLotusLongHorizon": "Người hoạch định 7+ năm với Lotus (%)",
-      "creditShareLabel": "Tiền tín dụng: Hoạch định 7+ năm",
-      "lotusShareLabel": "Lotus: Hoạch định 7+ năm",
+      "seriesLotusLongHorizon": "Lotus Người Hoạch Định Dài Hạn (%)",
+      "creditShareLabel": "Tiền tín dụng Người Hoạch Định Dài Hạn",
+      "lotusShareLabel": "Lotus Người Hoạch Định Dài Hạn",
       "takeaway": "Khi đa số hộ gia đình mắc kẹt trong cảnh cầm cự đến thứ Sáu, xã hội sẽ đầu tư dưới mức có hệ thống vào nghề nghiệp bền vững, y tế dự phòng và quản lý sinh thái cho thế hệ thứ 7 — không phải vì con người thiển cận, mà vì đồng tiền của họ trừng phạt sự kiên nhẫn."
     },
     "equations": {
@@ -2882,7 +2882,7 @@
       "lotusTitle": "Lotus (Tiền Mặt Số Không Nợ)",
       "metricPp": "Sức Mua Nhu Yếu Phẩm",
       "metricTop10": "Thị phần Tài sản Top 10%",
-      "metricPlanners": "Người Lập Kế Hoạch 7+ Năm",
+      "metricPlanners": "Người Hoạch Định Dài Hạn",
       "citation": "Mô phỏng trực tiếp chạy app/sim/creditMoneyAbm.ts đối chiếu với dữ liệu chính thức FRED FEDFUNDS, M2SL, GDP & các nhóm Fed DFA.",
       "takeaway": "Cùng những người lao động ấy, cùng những cú sốc ấy—chỉ thay đổi quy tắc tiền tệ. Loại bỏ đặc quyền tín dụng được trợ cấp giúp làm phẳng sự tập trung của cải mà không cần kế hoạch hóa tập trung.",
       "deepLink": "Khám phá cả 4 quốc gia (Mỹ, Nhật Bản, Thổ Nhĩ Kỳ) trong Phòng thí nghiệm Tiền Tín Dụng →"

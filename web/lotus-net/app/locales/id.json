@@ -2136,7 +2136,7 @@
       "underwaterLabel": "Warga Terlilit Utang",
       "purchasingPowerLabel": "Daya Beli Bahan Pangan",
       "giniLabel": "Ketimpangan Kekayaan (Gini)",
-      "longHorizonLabel": "Perencana 7+ Tahun",
+      "longHorizonLabel": "Perencana Jangka Panjang",
       "lotusDelta": "Lotus: {value}"
     },
     "tabs": {
@@ -2211,12 +2211,12 @@
     "horizon": {
       "intro": "Uang yang sehat adalah teknologi preferensi waktu. Untuk merencanakan 7+ tahun ke depan—membesarkan keluarga, menekuni keahlian, atau menjaga kelestarian lahan—rumah tangga membutuhkan penyangga likuid yang tidak terus-menerus digerogoti bunga majemuk, PHK siklus ledakan-resesi, atau daya beli yang merosot.",
       "ariaLabel": "Deret waktu rumah tangga yang mampu merencanakan 7+ tahun ke depan dibandingkan yang terjebak hidup pas-pasan dari gajian ke gajian",
-      "caption": "Perencana 7+ Tahun memegang penyangga likuid yang memadai terhadap biaya hidup dan ketidakpastian siklus dengan beban utang rendah.",
-      "seriesLongHorizon": "Perencana 7+ Tahun (%)",
+      "caption": "Perencana Jangka Panjang memiliki cadangan likuid yang memadai terhadap biaya hidup dan ketidakpastian siklus dengan beban utang rendah.",
+      "seriesLongHorizon": "Perencana Jangka Panjang (%)",
       "seriesShortHorizon": "Bertahan Sampai Jumat (%)",
-      "seriesLotusLongHorizon": "Perencana 7+ Tahun Lotus (%)",
-      "creditShareLabel": "Perencana 7+ Tahun Uang Kredit",
-      "lotusShareLabel": "Perencana 7+ Tahun Lotus",
+      "seriesLotusLongHorizon": "Lotus Perencana Jangka Panjang (%)",
+      "creditShareLabel": "Uang Kredit Perencana Jangka Panjang",
+      "lotusShareLabel": "Lotus Perencana Jangka Panjang",
       "takeaway": "Ketika mayoritas rumah tangga terjebak sekadar bertahan hidup sampai hari Jumat, masyarakat secara sistematis kurang berinvestasi pada keahlian tahan lama, kesehatan preventif, dan penatalayanan ekologis generasi ke-7—bukan karena orang berpandangan pendek, melainkan karena uang mereka menghukum kesabaran."
     },
     "equations": {
@@ -2882,7 +2882,7 @@
       "lotusTitle": "Lotus (Uang Tunai Digital Bebas Utang)",
       "metricPp": "Daya Beli Belanja Harian",
       "metricTop10": "Porsi Kekayaan 10% Teratas",
-      "metricPlanners": "Perencana 7+ Tahun",
+      "metricPlanners": "Perencana Jangka Panjang",
       "citation": "Simulasi langsung menjalankan app/sim/creditMoneyAbm.ts terhadap FRED FEDFUNDS, M2SL, GDP & kelompok DFA resmi Fed.",
       "takeaway": "Pekerja sama, guncangan sama—hanya aturan moneternya yang berubah. Menghapus rente kredit bersubsidi meratakan konsentrasi kekayaan tanpa perencanaan terpusat.",
       "deepLink": "Jelajahi 4 negara (AS, Jepang, Turki) di Lab Uang Kredit →"

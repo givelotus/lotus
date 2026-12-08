@@ -2136,7 +2136,7 @@
       "underwaterLabel": "부채 초과 가구",
       "purchasingPowerLabel": "식료품 구매력",
       "giniLabel": "자산 불평등 (지니 계수)",
-      "longHorizonLabel": "7년 이상 장기 계획 가능 가구",
+      "longHorizonLabel": "장기 계획 가구",
       "lotusDelta": "Lotus: {value}"
     },
     "tabs": {
@@ -2211,12 +2211,12 @@
     "horizon": {
       "intro": "건전한 화폐는 시간 선호(time preference) 기술입니다. 가정을 꾸리고, 기술을 연마하며, 땅을 가꾸는 등 7년 이상 앞을 내다보고 계획하려면, 복리 이자나 호황-불황의 실직, 구매력 하락에 끊임없이 갉아먹히지 않는 유동성 완충 자산이 필요합니다.",
       "ariaLabel": "7년 이상 장기 계획이 가능한 가구와 월급날까지 간신히 버티는 가구 비율의 시계열 그래프",
-      "caption": "7년 이상 장기 계획 가능 가구는 부채 부담이 적고 생계비 및 경기 불확실성에 대비한 충분한 유동성 완충 자금을 보유하고 있습니다.",
-      "seriesLongHorizon": "7년 이상 장기 계획 가능 (%)",
+      "caption": "장기 계획 가구는 생활비와 경기 변동 불확실성에 대비한 충분한 유동성 완충 자산과 낮은 부채 부담을 유지하는 가구입니다.",
+      "seriesLongHorizon": "장기 계획 가구 (%)",
       "seriesShortHorizon": "금요일까지 버티기 (%)",
-      "seriesLotusLongHorizon": "Lotus 7년 이상 장기 계획 가능 (%)",
-      "creditShareLabel": "신용 화폐 7년 이상 장기 계획 가구",
-      "lotusShareLabel": "Lotus 7년 이상 장기 계획 가구",
+      "seriesLotusLongHorizon": "Lotus 장기 계획 가구 (%)",
+      "creditShareLabel": "신용화폐 장기 계획 가구",
+      "lotusShareLabel": "Lotus 장기 계획 가구",
       "takeaway": "대다수 가구가 당장 이번 주 금요일까지 버티는 데 갇혀 있으면 사회는 튼튼한 기술, 예방 의료, 그리고 7세대를 내다보는 생태계 보전에 구조적으로 과소 투자하게 됩니다. 사람들이 근시안적이어서가 아니라, 화폐 구조 자체가 인내심에 벌금을 매기기 때문입니다."
     },
     "equations": {
@@ -2882,7 +2882,7 @@
       "lotusTitle": "Lotus (부채 없는 디지털 현금)",
       "metricPp": "식료품 구매력",
       "metricTop10": "상위 10% 자산 비중",
-      "metricPlanners": "7년 이상 장기 계획자",
+      "metricPlanners": "장기 계획 가구",
       "citation": "공식 FRED FEDFUNDS, M2SL, GDP 및 Fed DFA 구간 데이터를 바탕으로 app/sim/creditMoneyAbm.ts를 실행하는 실시간 시뮬레이션입니다.",
       "takeaway": "같은 노동자, 같은 충격—바뀐 것은 오직 화폐 규칙뿐입니다. 보조금 받는 신용 지대를 제거하면 중앙 계획 없이도 부의 집중이 완화됩니다.",
       "deepLink": "신용화폐 실험실에서 4개국(미국, 일본, 튀르키예) 모두 탐색하기 →"

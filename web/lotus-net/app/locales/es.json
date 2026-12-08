@@ -2136,7 +2136,7 @@
       "underwaterLabel": "Personas bajo el agua",
       "purchasingPowerLabel": "Poder adquisitivo en alimentos",
       "giniLabel": "Desigualdad de riqueza (Gini)",
-      "longHorizonLabel": "Planificadores a 7+ años",
+      "longHorizonLabel": "Planificadores a Largo Plazo",
       "lotusDelta": "Lotus: {value}"
     },
     "tabs": {
@@ -2211,12 +2211,12 @@
     "horizon": {
       "intro": "El dinero sano es una tecnología de preferencia temporal. Para planificar a 7 o más años vista —formar una familia, aprender un oficio o cuidar la tierra—, los hogares necesitan un colchón líquido que no sea devorado constantemente por el interés compuesto, los despidos de los ciclos de auge y caída o la pérdida de poder adquisitivo.",
       "ariaLabel": "Serie temporal de hogares capaces de planificar a 7 o más años frente a los atrapados viviendo al día",
-      "caption": "Los planificadores a 7+ años mantienen un colchón líquido adecuado frente al coste de vida y la incertidumbre del ciclo, con baja carga de deuda.",
-      "seriesLongHorizon": "Planificadores a 7+ años (%)",
+      "caption": "Los Planificadores a Largo Plazo mantienen un colchón líquido adecuado frente al costo de vida y la incertidumbre del ciclo, con baja carga de deuda.",
+      "seriesLongHorizon": "Planificadores a Largo Plazo (%)",
       "seriesShortHorizon": "Sobreviviendo hasta el viernes (%)",
-      "seriesLotusLongHorizon": "Planificadores a 7+ años en Lotus (%)",
-      "creditShareLabel": "Planificadores a 7+ años (Dinero a crédito)",
-      "lotusShareLabel": "Planificadores a 7+ años (Lotus)",
+      "seriesLotusLongHorizon": "Lotus Planificadores a Largo Plazo (%)",
+      "creditShareLabel": "Dinero-Crédito Planificadores a Largo Plazo",
+      "lotusShareLabel": "Lotus Planificadores a Largo Plazo",
       "takeaway": "Cuando la mayoría de los hogares está atrapada sobreviviendo hasta el viernes, la sociedad invierte sistemáticamente de menos en oficios duraderos, salud preventiva y cuidado ecológico a 7.ª generación: no porque la gente sea cortoplacista, sino porque su dinero castiga la paciencia."
     },
     "equations": {
@@ -2882,7 +2882,7 @@
       "lotusTitle": "Lotus (Efectivo digital libre de deuda)",
       "metricPp": "Poder adquisitivo en alimentos",
       "metricTop10": "Cuota de riqueza del 10 % superior",
-      "metricPlanners": "Planificadores a 7+ años",
+      "metricPlanners": "Planificadores a Largo Plazo",
       "citation": "Simulación en vivo ejecutando app/sim/creditMoneyAbm.ts contra FRED FEDFUNDS, M2SL, GDP y tramos DFA oficiales de la Fed.",
       "takeaway": "Mismos trabajadores, mismos choques; solo cambió la regla monetaria. Eliminar la renta crediticia subsidiada aplana la concentración sin planificación central.",
       "deepLink": "Explora los 4 países (EE. UU., Japón, Turquía) en el Lab. Dinero-Crédito →"

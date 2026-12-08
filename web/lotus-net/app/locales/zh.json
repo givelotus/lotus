@@ -2136,7 +2136,7 @@
       "underwaterLabel": "资不抵债人群",
       "purchasingPowerLabel": "食品杂货购买力",
       "giniLabel": "财富不平等（基尼系数）",
-      "longHorizonLabel": "7 年以上长期规划者",
+      "longHorizonLabel": "长期规划者",
       "lotusDelta": "Lotus：{value}"
     },
     "tabs": {
@@ -2211,12 +2211,12 @@
     "horizon": {
       "intro": "健全货币是一种时间偏好技术。为了能做 7 年以上的长期规划——养育家庭、精进手艺或守护土地——家庭需要一份不会被复利、繁荣-萧条式裁员或购买力侵蚀不断蚕食的流动性缓冲。",
       "ariaLabel": "具备 7 年以上长期规划能力的家庭与陷入月光求生状态的家庭比例时间序列",
-      "caption": "7 年以上长期规划者拥有相对于生活成本与周期不确定性的充足流动性缓冲，且债务负担较低。",
-      "seriesLongHorizon": "7 年以上长期规划者（%）",
+      "caption": "长期规划者是指在低债务负担下，相对生活成本和经济周期波动拥有充足流动性缓冲的家庭。",
+      "seriesLongHorizon": "长期规划者 (%)",
       "seriesShortHorizon": "勉强撑到周五者（%）",
-      "seriesLotusLongHorizon": "Lotus 7 年以上长期规划者（%）",
-      "creditShareLabel": "信用货币 7 年以上长期规划者",
-      "lotusShareLabel": "Lotus 7 年以上长期规划者",
+      "seriesLotusLongHorizon": "Lotus 长期规划者 (%)",
+      "creditShareLabel": "信用货币 长期规划者",
+      "lotusShareLabel": "Lotus 长期规划者",
       "takeaway": "当大多数家庭都被困在“勉强撑到周五”的生存模式中时，社会就会系统性地减少对耐久工艺、预防性医疗以及七代人尺度生态守护的投入——并非因为人们目光短浅，而是因为他们的货币在惩罚耐心。"
     },
     "equations": {
@@ -2882,7 +2882,7 @@
       "lotusTitle": "Lotus（无债务数字现金）",
       "metricPp": "日用购买力",
       "metricTop10": "前 10% 财富占比",
-      "metricPlanners": "7 年以上长期规划者",
+      "metricPlanners": "长期规划者",
       "citation": "实时模拟：基于官方 FRED FEDFUNDS、M2SL、GDP 及美联储 DFA 分层数据运行 app/sim/creditMoneyAbm.ts。",
       "takeaway": "同一批劳动者，同一批经济冲击——唯一改变的只有货币规则。拿掉受补贴的信贷租金后，无需中央计划，财富集中度也会自然趋平。",
       "deepLink": "在信用货币实验室中查看全部 4 个国家（美国、日本、土耳其）→"

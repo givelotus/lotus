@@ -2136,7 +2136,7 @@
       "underwaterLabel": "Mga Taong Lubog sa Utang",
       "purchasingPowerLabel": "Kakayahang Bumili ng Bilihin",
       "giniLabel": "Hindi Pagkakapantay-pantay sa Yaman (Gini)",
-      "longHorizonLabel": "Mga Nagpaplano ng 7+ Taon",
+      "longHorizonLabel": "Pangmatagalang Tagaplano",
       "lotusDelta": "Lotus: {value}"
     },
     "tabs": {
@@ -2211,12 +2211,12 @@
     "horizon": {
       "intro": "Ang matatag na pera ay isang teknolohiya ng kagustuhan sa oras. Upang makapagplano ng 7+ taon pasulong—pagpapalaki ng pamilya, pag-aaral ng isang kasanayan, o pangangalaga sa lupa—kailangan ng mga kabahayan ng likidong reserba na hindi palaging kinakain ng lumalagong interes, pagkatanggal sa trabaho mula sa boom-bust, o pagguho ng kakayahang bumili.",
       "ariaLabel": "Time series ng mga kabahayang nakakapagplano ng 7+ taon pasulong kumpara sa mga nakukulong sa sahod hanggang Biyernes",
-      "caption": "Ang mga Nagpaplano ng 7+ Taon ay may sapat na likidong reserba kumpara sa gastos sa pamumuhay at kawalang-katiyakan ng siklo na may mababang pasanin sa utang.",
-      "seriesLongHorizon": "Mga Nagpaplano ng 7+ Taon (%)",
+      "caption": "Ang mga Pangmatagalang Tagaplano ay may sapat na liquid na ipon laban sa gastusin at pabago-bagong ekonomiya na may mababang utang.",
+      "seriesLongHorizon": "Pangmatagalang Tagaplano (%)",
       "seriesShortHorizon": "Pagsisikap Hanggang Biyernes (%)",
-      "seriesLotusLongHorizon": "Mga Nagpaplano ng 7+ Taon sa Lotus (%)",
-      "creditShareLabel": "Mga Nagpaplano ng 7+ Taon sa Credit-Money",
-      "lotusShareLabel": "Mga Nagpaplano ng 7+ Taon sa Lotus",
+      "seriesLotusLongHorizon": "Lotus Pangmatagalang Tagaplano (%)",
+      "creditShareLabel": "Credit-Money Pangmatagalang Tagaplano",
+      "lotusShareLabel": "Lotus Pangmatagalang Tagaplano",
       "takeaway": "Kapag ang nakararaming kabahayan ay nakakulong sa pagsisikap na makaraos hanggang Biyernes, sistematikong kulang ang pamumuhunan ng lipunan sa matibay na sining, pang-iwas na kalusugan, at pangangalagang ekolohikal para sa ika-7 henerasyon—hindi dahil makitid ang pananaw ng mga tao, kundi dahil pinaparusahan ng kanilang pera ang pagtitiyaga."
     },
     "equations": {
@@ -2882,7 +2882,7 @@
       "lotusTitle": "Lotus (Digital Cash na Walang Utang)",
       "metricPp": "Kakayahang Bumili ng Groseri",
       "metricTop10": "Bahagi sa Yaman ng Top 10%",
-      "metricPlanners": "Mga Nagpaplano ng 7+ Taon",
+      "metricPlanners": "Pangmatagalang Tagaplano",
       "citation": "Live na simulasyon na pinapatakbo ang app/sim/creditMoneyAbm.ts laban sa opisyal na FRED FEDFUNDS, M2SL, GDP & Fed DFA brackets.",
       "takeaway": "Parehong manggagawa, parehong pagyanig—ang tuntunin lang sa pera ang nagbago. Ang pagtanggal sa pinondohang upa sa utang ay nagpapapantay sa konsentrasyon nang walang sentral na pagpaplano.",
       "deepLink": "Tuklasin ang lahat ng 4 bansa (U.S., Japan, Turkey) sa Lab ng Credit-Money →"
