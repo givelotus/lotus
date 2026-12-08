@@ -246,8 +246,9 @@ function updateParam<K extends keyof BitcoinEconParams>(
 
 const displayedSpeculativeWave = computed(() => {
   if (!params.value.useHistoricalBtcPrices) return params.value.speculativeWave;
+  const offset = params.value.historicalStartMonthOffset ?? 0;
   const idx = Math.min(
-    currentMonth.value,
+    offset + currentMonth.value,
     BTC_ACTUAL_VOLATILITY_2009_2026.length - 1,
   );
   const vol = BTC_ACTUAL_VOLATILITY_2009_2026[idx] ?? 0;
@@ -266,6 +267,12 @@ const monthLabel = computed(() => {
     month: String(latest.value.month),
     year: (latest.value.month / 12).toFixed(1),
   });
+  if (activePreset.value === "el_salvador_2021") {
+    const totalMonths = 8 + latest.value.month; // Sep 2021 = month index 8
+    const calYear = 2021 + Math.floor(totalMonths / 12);
+    const calMonth = String((totalMonths % 12) + 1).padStart(2, "0");
+    return `${calYear}-${calMonth} · ${base}`;
+  }
   if (activePreset.value === "btc_2009_2026" || activePreset.value === "halving_cycle") {
     const calYear = 2009 + Math.floor(latest.value.month / 12);
     const calMonth = String((latest.value.month % 12) + 1).padStart(2, "0");
@@ -286,6 +293,7 @@ const presets = computed<AbmPreset[]>(() => [
 
 const empiricalPresets = computed<AbmPreset[]>(() => [
   { id: "btc_2009_2026", label: t("bitcoinEconomics.presets.btcActual") },
+  { id: "el_salvador_2021", label: t("bitcoinEconomics.presets.elSalvador") },
 ]);
 
 const kpis = computed<AbmKpi[]>(() => {
@@ -553,6 +561,12 @@ const formattedLedgerProfit = computed(() => {
 
 const xLabels = computed(() =>
   snapshot.value.history.map((tick) => {
+    if (activePreset.value === "el_salvador_2021") {
+      const totalMonths = 8 + tick.month;
+      const y = 2021 + Math.floor(totalMonths / 12);
+      const m = (totalMonths % 12) + 1;
+      return m === 1 ? String(y) : `${y}-${String(m).padStart(2, "0")}`;
+    }
     if (activePreset.value === "btc_2009_2026" || activePreset.value === "halving_cycle") {
       const y = 2009 + Math.floor(tick.month / 12);
       const m = (tick.month % 12) + 1;
@@ -635,7 +649,12 @@ const subsidyVolSeries = computed<AbmChartSeries[]>(() => {
       values: snapshot.value.history.map((tick) => tick.blockSubsidy),
     },
   ];
-  if (activePreset.value === "btc_2009_2026" || activePreset.value === "halving_cycle") {
+  if (
+    activePreset.value === "btc_2009_2026" ||
+    activePreset.value === "el_salvador_2021" ||
+    activePreset.value === "halving_cycle"
+  ) {
+    const offset = activePreset.value === "el_salvador_2021" ? 152 : 0;
     items.push({
       id: "btc-actual-volatility",
       label: t("bitcoinEconomics.halving.seriesActualVolatility"),
@@ -643,8 +662,8 @@ const subsidyVolSeries = computed<AbmChartSeries[]>(() => {
       dashed: true,
       suffix: "%",
       values: BTC_ACTUAL_VOLATILITY_2009_2026.slice(
-        0,
-        snapshot.value.history.length,
+        offset,
+        offset + snapshot.value.history.length,
       ),
     });
   }

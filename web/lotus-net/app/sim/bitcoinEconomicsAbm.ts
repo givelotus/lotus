@@ -13,6 +13,7 @@ export type BitcoinDeflationMode = 'monetary' | 'productivity';
 export type BitcoinPresetId =
   | 'halving_cycle'
   | 'btc_2009_2026'
+  | 'el_salvador_2021'
   | 'coffee_trap'
   | 'lightning_wall'
   | 'productivity_control';
@@ -24,8 +25,10 @@ export interface BitcoinEconParams {
   l2Scaling: number;
   deflationMode: BitcoinDeflationMode;
   agentCount?: number;
-  /** When true, replays actual Blockchain.com monthly BTC/USD price returns (2009-01..2026-12) before projecting forward. */
+  /** When true, replays actual Blockchain.com monthly BTC/USD price returns before projecting forward. */
   useHistoricalBtcPrices?: boolean;
+  /** Optional starting month offset into BTC_ACTUAL_PRICE_USD_2009_2026 (0 = Jan 2009, 152 = Sep 2021 El Salvador). */
+  historicalStartMonthOffset?: number;
   seed: number;
 }
 
@@ -122,7 +125,23 @@ export const BITCOIN_ECON_PRESETS: Record<BitcoinPresetId, BitcoinEconPreset> = 
     label: 'Bitcoin 2009–2026 (Actual Data)',
     description:
       'Replays actual 2009–2026 Blockchain.com BTC/USD monthly price cycles and exact 50 BTC halvings, then projects forward.',
-    params: { ...DEFAULT_BITCOIN_ECON_PARAMS, useHistoricalBtcPrices: true },
+    params: { ...DEFAULT_BITCOIN_ECON_PARAMS, useHistoricalBtcPrices: true, historicalStartMonthOffset: 0 },
+  },
+  el_salvador_2021: {
+    id: 'el_salvador_2021',
+    label: 'El Salvador 2021–2025 (Legal-Tender BTC)',
+    description:
+      'Replays actual Sep 2021–2025 BTC/USD price swings with high custodial L2 (Chivo) and thin retail margins (Alvarez, Argente & Van Patten, NBER 2022).',
+    params: {
+      demandGrowth: 24,
+      speculativeWave: 72,
+      merchantMarginPct: 10,
+      l2Scaling: 75,
+      deflationMode: 'monetary',
+      useHistoricalBtcPrices: true,
+      historicalStartMonthOffset: 152,
+      seed: 42,
+    },
   },
   coffee_trap: {
     id: 'coffee_trap',
@@ -381,6 +400,10 @@ function normalizeParams(input?: Partial<BitcoinEconParams>): BitcoinEconParams 
       ),
     ),
     useHistoricalBtcPrices: merged.useHistoricalBtcPrices === true,
+    historicalStartMonthOffset: Math.max(
+      0,
+      Math.trunc(merged.historicalStartMonthOffset ?? 0),
+    ),
     seed: Math.trunc(Number.isFinite(merged.seed) ? merged.seed : DEFAULT_BITCOIN_ECON_PARAMS.seed),
   };
 }
@@ -929,13 +952,15 @@ export function runBitcoinEconSim(
       lastBtcAnnualizedNetIssuancePct =
         ((btcIssuedThisMonth * 12) / effectiveSupplyDenom) * 100;
 
+      const histOffset = params.historicalStartMonthOffset ?? 0;
+      const histIdx = histOffset + month;
       const histPrev =
-        params.useHistoricalBtcPrices && month < BTC_ACTUAL_PRICE_USD_2009_2026.length
-          ? BTC_ACTUAL_PRICE_USD_2009_2026[month - 1]!
+        params.useHistoricalBtcPrices && histIdx > 0 && histIdx < BTC_ACTUAL_PRICE_USD_2009_2026.length
+          ? BTC_ACTUAL_PRICE_USD_2009_2026[histIdx - 1]!
           : 0;
       const histCurr =
-        params.useHistoricalBtcPrices && month < BTC_ACTUAL_PRICE_USD_2009_2026.length
-          ? BTC_ACTUAL_PRICE_USD_2009_2026[month]!
+        params.useHistoricalBtcPrices && histIdx < BTC_ACTUAL_PRICE_USD_2009_2026.length
+          ? BTC_ACTUAL_PRICE_USD_2009_2026[histIdx]!
           : 0;
 
       if (isMonetary && histPrev > 0 && histCurr > 0) {

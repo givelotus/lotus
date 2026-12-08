@@ -2090,7 +2090,10 @@
       "volcker_1980": "Pengetatan Bunga 1980",
       "stimulus_2020": "Stimulus / Inflasi 2020",
       "debt_spiral": "Spiral Utang-Inflasi",
-      "us_1995_2025": "AS 1995–2025 (Data Aktual FRED)"
+      "us_1995_2025": "AS 1995–2025 (Data Aktual FRED)",
+      "us_1971_1985": "AS 1971–1985 (Guncangan Nixon & Volcker)",
+      "japan_1990_2020": "Jepang 1990–2020 (Dekade Hilang & ZIRP)",
+      "turkey_2015_2025": "Turki 2015–2025 (Kejatuhan Lira)"
     },
     "kpis": {
       "underwaterLabel": "Warga Terlilit Utang",
@@ -2273,7 +2276,8 @@
       "coffeeTrap": "Jebakan Kedai Kopi Bull-Run",
       "lightningWall": "Tembok Biaya L2 Lightning + L1",
       "productivityControl": "Deflasi Produktivitas (Kontrol TV)",
-      "btcActual": "Bitcoin 2009–2026 (Data Aktual)"
+      "btcActual": "Bitcoin 2009–2026 (Data Aktual)",
+      "elSalvador": "El Salvador 2021–2025 (BTC Alat Bayar Sah)"
     },
     "controls": {
       "modeHeading": "Rezim Deflasi",

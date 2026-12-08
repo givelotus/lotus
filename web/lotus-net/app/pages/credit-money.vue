@@ -257,7 +257,7 @@ onMounted(() => {
       activePreset.value = pid;
       params.value = { ...CREDIT_MONEY_PRESETS[pid].params };
     }
-    const r = parseQueryNumber(sp, "r", -15, 15);
+    const r = parseQueryNumber(sp, "r", -15, 50);
     const g = parseQueryNumber(sp, "g", -10, 14);
     const d = parseQueryNumber(sp, "d", -15, 50);
     const sb = parseQueryNumber(sp, "sb", 0, 100);
@@ -998,7 +998,10 @@ const twoBadChoicesSeries = computed<AbmChartSeries[]>(() => {
   if (ds?.actualPurchasingPowerMonthly?.length) {
     base.push({
       id: "empirical-actual-pp",
-      label: t("creditMoney.choices.seriesUsActualPp"),
+      label:
+        ds.id === "us_1995_2025"
+          ? t("creditMoney.choices.seriesUsActualPp")
+          : `${ds.countryName} Actual (${ds.sourceLabel})`,
       color: "#0f766e",
       dashed: true,
       values: ds.actualPurchasingPowerMonthly.slice(0, hist.length),
@@ -1038,7 +1041,10 @@ const cpiDriftSeries = computed<AbmChartSeries[]>(() => {
   if (ds?.actualCpiMonthly?.length) {
     items.push({
       id: "empirical-actual-cpi",
-      label: t("creditMoney.choices.seriesUsActualCpi"),
+      label:
+        ds.id === "us_1995_2025"
+          ? t("creditMoney.choices.seriesUsActualCpi")
+          : `${ds.countryName} Actual CPI (${ds.sourceLabel}, ${ds.startYear}=100)`,
       color: "#0f766e",
       dashed: true,
       values: ds.actualCpiMonthly.slice(0, hist.length),
@@ -1146,7 +1152,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
           id="cm-interest-rate"
           :model-value="displayedInterestRate"
           :min="-15"
-          :max="15"
+          :max="50"
           :step="0.5"
           :label="t('creditMoney.controls.interestRateLabel')"
           :display-value="displayedInterestRate.toFixed(1)"

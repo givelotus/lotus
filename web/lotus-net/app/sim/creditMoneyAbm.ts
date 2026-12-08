@@ -12,6 +12,9 @@ import {
 export type CreditMoneyPresetId =
   | 'current_2026'
   | 'us_1995_2025'
+  | 'us_1971_1985'
+  | 'japan_1990_2020'
+  | 'turkey_2015_2025'
   | 'banker_100'
   | 'volcker_1980'
   | 'stimulus_2020'
@@ -220,7 +223,7 @@ export const CREDIT_MONEY_PRESETS: Record<CreditMoneyPresetId, CreditMoneyPreset
     id: 'us_1995_2025',
     label: 'U.S. 1995–2025 (Actual FRED Data)',
     description:
-      'Calibrated to 1995–2025 U.S. historical averages (2.5% avg Fed Funds, 2.4% real GDP growth, 18% deficit share) starting from 1995 U.S. wealth distribution vs. 1-holder Lotus genesis.',
+      'Replays actual 1995–2025 FRED Fed Funds, real GDP growth, and federal deficit/surplus share starting from 1995 U.S. wealth distribution vs. 1-holder Lotus genesis.',
     params: {
       interestRate: 5.5,
       growthRate: 3.5,
@@ -230,6 +233,51 @@ export const CREDIT_MONEY_PRESETS: Record<CreditMoneyPresetId, CreditMoneyPreset
       initialWealthMode: 'us_1995_vs_genesis',
       useHistoricalUsSchedule: true,
       empiricalDatasetId: 'us_1995_2025',
+      seed: 2026,
+    },
+  },
+  us_1971_1985: {
+    id: 'us_1971_1985',
+    label: 'U.S. 1971–1985 (Nixon & Volcker)',
+    description:
+      'Post-gold-standard stagflation followed by Volcker tightening to 19.1% Fed Funds (actual FRED monthly series).',
+    params: {
+      interestRate: 4.1,
+      growthRate: 2.7,
+      govDeficitRate: 11,
+      bankerSpendBackRate: 85,
+      policyLagMonths: 12,
+      empiricalDatasetId: 'us_1971_1985',
+      seed: 2026,
+    },
+  },
+  japan_1990_2020: {
+    id: 'japan_1990_2020',
+    label: 'Japan 1990–2020 (Lost Decades & ZIRP)',
+    description:
+      'Three decades of near-zero/negative rates, sluggish growth, and persistent deficits (actual FRED/OECD Japan series).',
+    params: {
+      interestRate: 6.6,
+      growthRate: 4.9,
+      govDeficitRate: 0,
+      bankerSpendBackRate: 85,
+      policyLagMonths: 9,
+      empiricalDatasetId: 'japan_1990_2020',
+      seed: 2026,
+    },
+  },
+  turkey_2015_2025: {
+    id: 'turkey_2015_2025',
+    label: 'Turkey 2015–2025 (Lira Collapse)',
+    description:
+      'Unorthodox rate cuts into high inflation followed by 50% tightening as Turkish Lira lost >91% of purchasing power (FRED/OECD).',
+    params: {
+      interestRate: 7.5,
+      growthRate: 6.1,
+      govDeficitRate: 10,
+      bankerSpendBackRate: 85,
+      policyLagMonths: 15,
+      empiricalDatasetId: 'turkey_2015_2025',
       seed: 2026,
     },
   },
@@ -333,7 +381,7 @@ function normalizeParams(input?: Partial<CreditMoneyParams>): CreditMoneyParams 
     ...input,
   };
   return {
-    interestRate: clamp(merged.interestRate, -15, 15),
+    interestRate: clamp(merged.interestRate, -15, 50),
     growthRate: clamp(merged.growthRate, -10, 14),
     govDeficitRate: clamp(merged.govDeficitRate, -15, 50),
     bankerSpendBackRate: clamp(merged.bankerSpendBackRate, 0, 100),

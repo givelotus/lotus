@@ -2090,7 +2090,10 @@
       "volcker_1980": "1980 年高利率紧缩",
       "stimulus_2020": "2020 年刺激 / 通胀",
       "debt_spiral": "债务-通胀螺旋",
-      "us_1995_2025": "美国 1995–2025（FRED 真实数据）"
+      "us_1995_2025": "美国 1995–2025（FRED 真实数据）",
+      "us_1971_1985": "美国 1971–1985（尼克松冲击与沃尔克紧缩）",
+      "japan_1990_2020": "日本 1990–2020（失落的几十年与零利率）",
+      "turkey_2015_2025": "土耳其 2015–2025（里拉崩盘）"
     },
     "kpis": {
       "underwaterLabel": "资不抵债人群",
@@ -2273,7 +2276,8 @@
       "coffeeTrap": "牛市咖啡店陷阱",
       "lightningWall": "Lightning L2 + L1 手续费高墙",
       "productivityControl": "生产率通缩（电视降价对照组）",
-      "btcActual": "Bitcoin 2009–2026（真实数据）"
+      "btcActual": "Bitcoin 2009–2026（真实数据）",
+      "elSalvador": "萨尔瓦多 2021–2025（BTC 法定货币实验）"
     },
     "controls": {
       "modeHeading": "通缩机制",

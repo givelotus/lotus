@@ -2090,7 +2090,10 @@
       "volcker_1980": "Siết lãi suất 1980",
       "stimulus_2020": "Kích thích / Lạm phát 2020",
       "debt_spiral": "Vòng xoáy Nợ - Lạm phát",
-      "us_1995_2025": "Hoa Kỳ 1995–2025 (Dữ liệu thực FRED)"
+      "us_1995_2025": "Hoa Kỳ 1995–2025 (Dữ liệu thực FRED)",
+      "us_1971_1985": "Mỹ 1971–1985 (Cú sốc Nixon & Volcker)",
+      "japan_1990_2020": "Nhật Bản 1990–2020 (Thập kỷ mất mát & ZIRP)",
+      "turkey_2015_2025": "Thổ Nhĩ Kỳ 2015–2025 (Lira sụp đổ)"
     },
     "kpis": {
       "underwaterLabel": "Người ngập nợ",
@@ -2273,7 +2276,8 @@
       "coffeeTrap": "Bẫy Tiệm Cà phê trong Sóng Tăng",
       "lightningWall": "Lightning L2 + Bức tường Phí L1",
       "productivityControl": "Giảm phát Năng suất (Đối chứng TV)",
-      "btcActual": "Bitcoin 2009–2026 (Dữ liệu thực)"
+      "btcActual": "Bitcoin 2009–2026 (Dữ liệu thực)",
+      "elSalvador": "El Salvador 2021–2025 (BTC tiền tệ hợp pháp)"
     },
     "controls": {
       "modeHeading": "Chế độ Giảm phát",
