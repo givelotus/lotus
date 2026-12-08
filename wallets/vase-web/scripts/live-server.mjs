@@ -275,7 +275,6 @@ async function stageSiteGateway(request, response, next, account) {
     send(response, 403, { error: 'Open the private Citizens qualification site at its configured origin.' });
     return;
   }
-  if (handleMining && await handleMining(request, response)) return;
   if (request.url.startsWith('/api/')) {
     // Exact stage-only member projection and account routes; no wallet backup
     // or introspection authority exposed from the Citizens qualification site.
