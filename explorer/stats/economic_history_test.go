@@ -232,7 +232,7 @@ func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
 	if err != nil || json.Unmarshal(data, &fixture) != nil {
 		t.Fatalf("fixture unreadable: %v", err)
 	}
-	id := identity{"lotus-v2-public-testnet-2", fixture.Seed.Snapshot.binding, "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"}
+	id := identity{"lotus-public-testnet-2", fixture.Seed.Snapshot.binding, "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"}
 	obs := observation{snapshot: fixture.Seed.Snapshot, token: fixture.Seed.Token, economic: true}
 	obs.height, _ = strconv.ParseInt(obs.snapshot.Height, 10, 64)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

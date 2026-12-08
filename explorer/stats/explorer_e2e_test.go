@@ -106,7 +106,7 @@ func TestCapturedTestnetExplorerE2E(t *testing.T) {
 	if err != nil || json.Unmarshal(raw, &captured) != nil {
 		t.Fatalf("unreadable testnet capture: %v", err)
 	}
-	id := identity{"lotus-v2-public-testnet-2", captured.Seed.Snapshot.binding, "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"}
+	id := identity{"lotus-public-testnet-2", captured.Seed.Snapshot.binding, "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"}
 	snap := snapshot{id.Binding, id.BlockOne, "1", "captured-testnet-fixture", "1"}
 	cover := coverage{"0", "1", true, "canonical_confirmed"}
 	tip := anchor{id.BlockOne, "1"}
