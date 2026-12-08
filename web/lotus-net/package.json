@@ -9,7 +9,7 @@
     "pregenerate": "npm run prepare:site",
     "postgenerate": "node scripts/sitemap.mjs && node scripts/install-citizens-edge.mjs",
     "stage:citizens-edge": "node scripts/install-citizens-edge.mjs --force",
-    "test:citizens-edge": "node --test edge/member-edge.test.mjs",
+    "test:citizens-edge": "node --test edge/member-edge.test.mjs scripts/install-citizens-edge.test.mjs",
     "predev": "npm run prepare:site",
     "prebuild": "npm run prepare:site",
     "prepare:site": "node scripts/check-i18n.mjs && node scripts/specs.mjs && node scripts/writing.mjs && node scripts/releases.mjs && node scripts/updates.mjs --feed",
