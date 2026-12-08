@@ -1,0 +1,48 @@
+{
+  "name": "@lotus/codex32",
+  "version": "0.1.0",
+  "description": "Zero-dependency browser-safe BIP-93 Codex32 codec and GF(32) threshold recovery-share library.",
+  "license": "MIT",
+  "homepage": "https://lotus.net/developers/",
+  "bugs": {
+    "url": "https://github.com/givelotus/lotus/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/givelotus/lotus.git",
+    "directory": "sdk/typescript/codex32"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./bip93-codex32": {
+      "types": "./dist/bip93-codex32.d.ts",
+      "default": "./dist/bip93-codex32.js"
+    },
+    "./gf32-recovery-shares": {
+      "types": "./dist/gf32-recovery-shares.d.ts",
+      "default": "./dist/gf32-recovery-shares.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}
