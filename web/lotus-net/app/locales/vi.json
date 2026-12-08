@@ -2133,8 +2133,8 @@
       "axisX": "% Tích lũy Hộ gia đình (Nghèo nhất đến Giàu nhất)",
       "axisY": "% Tích lũy Tài sản ròng",
       "legendEquality": "Bình đẳng tuyệt đối",
-      "legendCredit": "Tiền tín dụng",
-      "legendLotus": "Lotus (Tiền mặt không nợ)",
+      "legendCredit": "Tiền tín dụng (Mô phỏng)",
+      "legendLotus": "Lotus (Tiền mặt không nợ) (Mô phỏng)",
       "top10Label": "Top 10% nắm giữ",
       "bottom60Label": "60% dưới cùng nắm giữ",
       "giniLabel": "Hệ số Gini",
@@ -2142,7 +2142,8 @@
       "explainer": "Ngay cả khi ngân hàng chi tiêu toàn bộ 100% lợi nhuận lãi suất trở lại nền kinh tế, những hộ gia đình gặp biến cố thông thường vẫn phải vay với lãi suất kép trong khi các hộ có thặng dư thu lợi tức vốn — tạo ra phần đuôi phân phối tài sản Boltzmann-Pareto dai dẳng.",
       "top1Label": "Top 1% nắm giữ",
       "top01Label": "Top 0,1% nắm giữ",
-      "usActualBenchmark": "Chuẩn thực tế Hoa Kỳ (Fed DFA 2024): Top 10% giữ {top10}%, Top 1% giữ {top1}%, Top 0,1% giữ {top01}%, Gini {gini}."
+      "usActualBenchmark": "Chuẩn thực tế Hoa Kỳ (Fed DFA 2024): Top 10% giữ {top10}%, Top 1% giữ {top1}%, Top 0,1% giữ {top01}%, Gini {gini}.",
+      "legendUsActual": "Hoa Kỳ thực tế (Fed DFA 2024)"
     },
     "choices": {
       "intro": "Trong hệ thống tiền tệ dựa trên nợ, các nhà hoạch định chính sách bị kẹt giữa hai lựa chọn tồi: thắt chặt thâm hụt và chứng kiến các hộ gia đình chìm trong nợ, hoặc chạy thâm hụt lớn để duy trì trả nợ và chứng kiến sức mua thực phẩm sụp đổ.",

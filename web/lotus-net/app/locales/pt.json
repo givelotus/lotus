@@ -2133,8 +2133,8 @@
       "axisX": "% Acumulado de Famílias (Das Mais Pobres às Mais Ricas)",
       "axisY": "% Acumulado de Riqueza Líquida",
       "legendEquality": "Igualdade Perfeita",
-      "legendCredit": "Dinheiro de Crédito",
-      "legendLotus": "Lotus (Dinheiro Livre de Dívida)",
+      "legendCredit": "Dinheiro de Crédito (Sim)",
+      "legendLotus": "Lotus (Dinheiro Livre de Dívida) (Sim)",
       "top10Label": "10% Mais Ricos Detêm",
       "bottom60Label": "60% Mais Pobres Detêm",
       "giniLabel": "Coeficiente de Gini",
@@ -2142,7 +2142,8 @@
       "explainer": "Mesmo quando os bancos gastam 100% de seus lucros com juros de volta na economia, as famílias atingidas por emergências comuns precisam tomar empréstimos a juros compostos enquanto as famílias superavitárias capturam retornos de capital — produzindo uma cauda persistente de riqueza Boltzmann-Pareto.",
       "top1Label": "Top 1% detém",
       "top01Label": "Top 0,1% detém",
-      "usActualBenchmark": "Referência real dos EUA (Fed DFA 2024): Top 10% detém {top10}%, Top 1% {top1}%, Top 0,1% {top01}%, Gini {gini}."
+      "usActualBenchmark": "Referência real dos EUA (Fed DFA 2024): Top 10% detém {top10}%, Top 1% {top1}%, Top 0,1% {top01}%, Gini {gini}.",
+      "legendUsActual": "EUA real (Fed DFA 2024)"
     },
     "choices": {
       "intro": "Em um sistema monetário baseado em dívida, os formuladores de políticas ficam presos entre duas más escolhas: conter déficits e assistir às famílias afundarem em dívidas, ou manter grandes déficits para sustentar o pagamento das dívidas e ver o poder de compra nos alimentos desabar.",

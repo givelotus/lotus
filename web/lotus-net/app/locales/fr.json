@@ -2133,8 +2133,8 @@
       "axisX": "% cumulé des ménages (des plus modestes aux plus riches)",
       "axisY": "% cumulé du patrimoine net",
       "legendEquality": "Égalité parfaite",
-      "legendCredit": "Monnaie-crédit",
-      "legendLotus": "Lotus (monnaie sans dette)",
+      "legendCredit": "Monnaie-crédit (Sim)",
+      "legendLotus": "Lotus (monnaie sans dette) (Sim)",
       "top10Label": "Les 10 % du haut détiennent",
       "bottom60Label": "Les 60 % du bas détiennent",
       "giniLabel": "Coefficient de Gini",
@@ -2142,7 +2142,8 @@
       "explainer": "Même lorsque les banques réinjectent 100 % de leurs profits d’intérêts dans l’économie, les ménages frappés par des imprévus ordinaires doivent emprunter à intérêts composés tandis que les ménages excédentaires captent les rendements du capital — produisant une traîne de patrimoine de Boltzmann-Pareto persistante.",
       "top1Label": "Top 1 % détient",
       "top01Label": "Top 0,1 % détient",
-      "usActualBenchmark": "Repère réel US (Fed DFA 2024) : Top 10 % détient {top10} %, Top 1 % {top1} %, Top 0,1 % {top01} %, Gini {gini}."
+      "usActualBenchmark": "Repère réel US (Fed DFA 2024) : Top 10 % détient {top10} %, Top 1 % {top1} %, Top 0,1 % {top01} %, Gini {gini}.",
+      "legendUsActual": "États-Unis réels (Fed DFA 2024)"
     },
     "choices": {
       "intro": "Dans un système monétaire fondé sur la dette, les décideurs sont coincés entre deux mauvais choix : contenir les déficits et regarder les ménages couler sous l’eau, ou creuser de larges déficits pour maintenir le service de la dette et regarder s’effondrer le pouvoir d’achat alimentaire.",

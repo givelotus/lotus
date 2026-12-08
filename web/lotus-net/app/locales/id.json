@@ -2133,8 +2133,8 @@
       "axisX": "% Kumulatif Rumah Tangga (Termiskin ke Terkaya)",
       "axisY": "% Kumulatif Kekayaan Bersih",
       "legendEquality": "Kesetaraan Sempurna",
-      "legendCredit": "Uang Kredit",
-      "legendLotus": "Lotus (Tunai Bebas Utang)",
+      "legendCredit": "Uang Kredit (Sim)",
+      "legendLotus": "Lotus (Tunai Bebas Utang) (Sim)",
       "top10Label": "10% Teratas Menguasai",
       "bottom60Label": "60% Terbawah Menguasai",
       "giniLabel": "Koefisien Gini",
@@ -2142,7 +2142,8 @@
       "explainer": "Bahkan ketika bank membelanjakan kembali 100% laba bunganya ke perekonomian, rumah tangga yang terkena keadaan darurat biasa harus meminjam dengan bunga majemuk sementara rumah tangga surplus menangkap imbal hasil modal—menghasilkan ekor distribusi kekayaan Boltzmann-Pareto yang persisten.",
       "top1Label": "Top 1% Menguasai",
       "top01Label": "Top 0,1% Menguasai",
-      "usActualBenchmark": "Tolok ukur aktual AS (Fed DFA 2024): Top 10% menguasai {top10}%, Top 1% {top1}%, Top 0,1% {top01}%, Gini Kekayaan {gini}."
+      "usActualBenchmark": "Tolok ukur aktual AS (Fed DFA 2024): Top 10% menguasai {top10}%, Top 1% {top1}%, Top 0,1% {top01}%, Gini Kekayaan {gini}.",
+      "legendUsActual": "AS Aktual (Fed DFA 2024)"
     },
     "choices": {
       "intro": "Dalam sistem moneter berbasis utang, pembuat kebijakan terjebak di antara dua pilihan buruk: menahan defisit dan melihat rumah tangga tenggelam dalam utang, atau menjalankan defisit besar agar utang tetap terbayar dan melihat daya beli bahan pangan runtuh.",

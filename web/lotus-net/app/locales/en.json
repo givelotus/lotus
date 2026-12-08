@@ -2133,8 +2133,8 @@
       "axisX": "Cumulative % of Households (Poorest to Richest)",
       "axisY": "Cumulative % of Net Wealth",
       "legendEquality": "Perfect Equality",
-      "legendCredit": "Credit-Money",
-      "legendLotus": "Lotus (Debt-Free Cash)",
+      "legendCredit": "Credit-Money (Sim)",
+      "legendLotus": "Lotus (Debt-Free Cash) (Sim)",
       "top10Label": "Top 10% Hold",
       "bottom60Label": "Bottom 60% Hold",
       "giniLabel": "Gini Coefficient",
@@ -2142,7 +2142,8 @@
       "explainer": "Even when banks spend 100% of their interest profits back into the economy, households hit by ordinary emergencies must borrow at compounding interest while surplus households capture capital returns—producing a persistent Boltzmann-Pareto wealth tail.",
       "top1Label": "Top 1% Hold",
       "top01Label": "Top 0.1% Hold",
-      "usActualBenchmark": "Real-world U.S. benchmark (Federal Reserve DFA 2024): Top 10% hold {top10}%, Top 1% hold {top1}%, Top 0.1% hold {top01}%, Wealth Gini {gini}."
+      "usActualBenchmark": "Real-world U.S. benchmark (Federal Reserve DFA 2024): Top 10% hold {top10}%, Top 1% hold {top1}%, Top 0.1% hold {top01}%, Wealth Gini {gini}.",
+      "legendUsActual": "Actual U.S. (Fed DFA 2024)"
     },
     "choices": {
       "intro": "In a debt-based monetary system, policymakers are trapped between two bad choices: restrain deficits and watch households sink underwater, or run large deficits to keep debts serviced and watch grocery purchasing power collapse.",
