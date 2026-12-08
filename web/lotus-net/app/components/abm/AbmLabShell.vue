@@ -345,7 +345,6 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
   flex-direction: column;
   gap: clamp(1.25rem, 2.5vw, 1.85rem);
   min-width: 0;
-  overflow-x: clip;
   font-family: var(--lotus-font-sans, sans-serif);
 }
 
@@ -469,9 +468,10 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
 }
 
 .abm-shell__toolbar {
+  position: -webkit-sticky;
   position: sticky;
   top: 0.5rem;
-  z-index: 25;
+  z-index: 40;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
