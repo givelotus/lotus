@@ -84,6 +84,7 @@ func runMigrations(ctx context.Context) error {
 		{"profile", citizenProfileMigration},
 		{"card orders", cardOrdersMigration},
 		{"profile v2", citizenProfileV2Migration},
+		{"vase auth", vaseAuthMigration},
 	} {
 		if _, err := pool.Exec(ctx, step.sql); err != nil {
 			return errors.New("Citizens " + step.name + " schema migration failed")
