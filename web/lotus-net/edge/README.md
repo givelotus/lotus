@@ -12,7 +12,9 @@ the Worker completely and are served directly by Cloudflare Pages.
 
 ## Bundling into `.output/public/`
 
-- Automatically runs during `npm run generate` when `LOTUS_PUBLIC_CITIZENS=1`.
+- Automatically runs during `npm run generate` when `LOTUS_PUBLIC_BUILD=1`
+  (unless opted out with `LOTUS_PUBLIC_CITIZENS=0`) or whenever
+  `LOTUS_PUBLIC_CITIZENS=1`.
 - Can also be staged explicitly after a build with:
   ```bash
   npm run stage:citizens-edge
