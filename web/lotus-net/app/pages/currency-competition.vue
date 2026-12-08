@@ -500,20 +500,23 @@ const kpis = computed<AbmKpi[]>(() => {
           ? "warning"
           : "neutral",
     },
-    {
-      label: t("currencyComp.kpis.merchantsLabel"),
-      value: `${cur.merchantXpiPct.toFixed(1)}%`,
-      delta: t("currencyComp.kpis.merchantsDelta", {
-        count: String(merchantXpiCount.value),
-        total: String(totalMerchants.value),
-      }),
-      tone:
-        cur.merchantXpiPct >= 30
-          ? "success"
-          : cur.merchantXpiPct >= 10
-            ? "warning"
-            : "neutral",
-    },
+    ...(params.value.lotusEnabled
+      ? [
+          {
+            label: t("currencyComp.kpis.merchantsLabel"),
+            value: `${cur.merchantXpiPct.toFixed(1)}%`,
+            delta: t("currencyComp.kpis.merchantsDelta", {
+              count: String(merchantXpiCount.value),
+              total: String(totalMerchants.value),
+            }),
+            tone: (cur.merchantXpiPct >= 30
+              ? "success"
+              : cur.merchantXpiPct >= 10
+                ? "warning"
+                : "neutral") as AbmKpi["tone"],
+          },
+        ]
+      : []),
   ];
 });
 
@@ -1779,10 +1782,6 @@ const neighborCards = computed<NeighborCardView[]>(() => {
 <style scoped>
 .cc-page {
   outline: none;
-}
-
-.cc-page :deep(.abm-shell__compare) {
-  display: none;
 }
 
 .cc-controls-head {
