@@ -11,6 +11,13 @@ let running = false;
 let intensity = 100;
 const isIntensity = value => Number.isInteger(value) && value > 0 && value <= 100;
 const sha256dMidstate = createSha256dMidstateCache();
+const hex8 = bytes => Array.from(bytes.subarray(0, 8), b => b.toString(16).padStart(2, '0')).join('');
+function mismatchError(gpu, cpu, gpuError) {
+  if (gpuError) return new Error(`GPU WebGPU error: ${gpuError}`);
+  const zero = gpu.every(b => b === 0);
+  const detail = zero ? 'all-zero readback' : `gpu=${hex8(gpu)} cpu=${hex8(cpu)}`;
+  return new Error(`GPU result disagrees with CPU hash verification (${detail}).`);
+}
 function waitForIntensity(batchStarted) {
   if (intensity === 100) return;
   const activeMs = performance.now() - batchStarted;
@@ -32,6 +39,10 @@ self.onmessage = async ({ data }) => {
     if (!adapter) throw new Error('No WebGPU adapter is available.');
     device = await adapter.requestDevice();
     let lost = false;
+    let gpuError = '';
+    device.addEventListener?.('uncapturederror', (event) => {
+      if (!gpuError) gpuError = event.error?.message || String(event.error || 'unknown WebGPU error');
+    });
     device.lost.then((info) => { if (info.reason === 'destroyed') return; lost = true; self.postMessage({ type: 'error', message: `GPU device lost: ${info.message || info.reason}` }); });
     const { header, target, chainid } = data.work;
     const descriptor = validateMiningDescriptor(data.work.descriptor);
@@ -76,9 +87,10 @@ self.onmessage = async ({ data }) => {
       device.queue.submit([encoder.finish()]);
       await readback.mapAsync(GPUMapMode.READ, 0, count * STRIDE);
       const digests = new Uint8Array(readback.getMappedRange(0, count * STRIDE)).slice(); readback.unmap();
+      if (lost) break;
       const firstHeader = setHeaderNonce(header, nonce);
       const firstCpu = descriptor.algorithm === 'sha256d' ? sha256d(firstHeader) : v2BlockHash(firstHeader, chainid);
-      if (firstCpu.some((byte, j) => byte !== digests[j])) throw new Error('GPU result disagrees with CPU hash verification.');
+      if (firstCpu.some((byte, j) => byte !== digests[j])) throw mismatchError(digests.subarray(0, STRIDE), firstCpu, gpuError);
       hashes += count;
       for (let i = 0; i < count; ++i) {
         const digest = digests.subarray(i * STRIDE, (i + 1) * STRIDE);
@@ -86,7 +98,7 @@ self.onmessage = async ({ data }) => {
         const solvedNonce = nonce + BigInt(i);
         const candidate = setHeaderNonce(header, solvedNonce);
         const cpu = descriptor.algorithm === 'sha256d' ? sha256d(candidate) : v2BlockHash(candidate, chainid);
-        if (cpu.some((byte, j) => byte !== digest[j])) throw new Error('GPU result disagrees with CPU hash verification.');
+        if (cpu.some((byte, j) => byte !== digest[j])) throw mismatchError(digest, cpu, gpuError);
         await waitForIntensity(batchStarted);
         self.postMessage({ type: 'candidate', nonce: solvedNonce.toString(), hashes, elapsedMs: performance.now() - start });
         return;
