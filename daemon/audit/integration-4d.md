@@ -11,7 +11,7 @@ Integration of the seven audited commits into Lotus V2, following [header-histor
 
 The topic is seven contiguous commits on top of `4a1f9a8e10`. Backups are under `refs/backups/4d/` in `daemon/lotusd`; `main-before` is the starting tip.
 
-`make -C daemon sync SERIES=v2` recorded these tips in the working tree of the parent repository: `daemon/sources.json`, `daemon/stack-review.json` and the staged `daemon/lotusd` gitlink. `docs/lotus-v2/header-history-tree.md` and this report are also uncommitted. The ledger (`stack-ledger.json`) and topics file (`stack-topics.json`) were not updated.
+`make -C daemon sync SERIES=v2` recorded these tips in the working tree of the parent repository: `daemon/sources.json`, `daemon/stack-review.json` and the staged `daemon/lotusd` gitlink. `docs/lotus/header-history-tree.md` and this report are also uncommitted. The ledger (`stack-ledger.json`) and topics file (`stack-topics.json`) were not updated.
 
 ## Source commits
 
@@ -94,4 +94,4 @@ Known-answer vectors were computed with a Python script from the spec's formulas
 2. **Should the tree stay on `Chainstate`?** With the RPC out, its only consumer is the fast-sync peel, which could rehash instead. It costs about 96 bytes per block in memory. I kept it because the proof work will need it. Remove it if proofs aren't coming soon.
 3. **Should the library engine implement the commitment (M6)?** Until it does, its roots above genesis don't match real headers, and `StateRoot` can't require a non-null root above genesis.
 4. **Does V2 still need `importprunedfunds`?** It no longer works for the pruned case it was written for.
-5. **P02 needs the count binding.** `docs/lotus-v2/decisions/commitments-and-state.md` describes the history root, and I was only permitted to edit `header-history-tree.md`, so P02 doesn't mention the binding yet.
+5. **P02 needs the count binding.** `docs/lotus/decisions/commitments-and-state.md` describes the history root, and I was only permitted to edit `header-history-tree.md`, so P02 doesn't mention the binding yet.

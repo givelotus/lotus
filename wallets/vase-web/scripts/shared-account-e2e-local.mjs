@@ -134,7 +134,7 @@ function staticSite(root, backend, tlsOptions) {
 async function main() {
   pgBin = process.env.VASE_TEST_POSTGRES_BIN || dirname(run('which', ['initdb']).trim());
   await access(join(pgBin, 'initdb'));
-  const profileRegistry = JSON.parse(await readFile(join(repo, 'docs/lotus-v2/network-profiles/v1.json'), 'utf8'));
+  const profileRegistry = JSON.parse(await readFile(join(repo, 'docs/lotus/network-profiles/v1.json'), 'utf8'));
   const id = profileRegistry.active_profiles.testnet;
   const profile = profileRegistry.profiles[id];
   if (!profile?.owner_approved || !profile?.release_eligible || !profile?.block_1_rpc_hex) throw Error('No qualified testnet profile.');

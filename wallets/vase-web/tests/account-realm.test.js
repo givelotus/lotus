@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {resolve} from 'node:path';
 import {build} from 'vite';
-import registry from '../../../docs/lotus-v2/network-profiles/v1.json' with {type:'json'};
+import registry from '../../../docs/lotus/network-profiles/v1.json' with {type:'json'};
 import {selectWalletAccountRealm,resolveWalletOrigin} from '../src/account-realm.js';
 
 const stage='https://localhost:18443';

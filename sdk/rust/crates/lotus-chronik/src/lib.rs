@@ -1,6 +1,6 @@
 //! Async HTTP client for the Lotus Explorer (`/v1/explorer/*`) API.
 //!
-//! Specification: `docs/lotus-v2/explorer-api.md`.
+//! Specification: `docs/lotus/explorer-api.md`.
 
 use reqwest::{Client, StatusCode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};

@@ -693,7 +693,7 @@ def build() -> dict:
         "status": "Relay and wallet fee policy (mempool admission). NOT consensus: a block may "
                   "hold a transaction paying any fee from its token burn up, zero included. "
                   "Only token_burn_atoms (C14a) and consensus_block_alone (C16) are consensus.",
-        "rules": "docs/lotus-v2 decisions/resources-and-parameters.md (P05, relay and wallet "
+        "rules": "docs/lotus decisions/resources-and-parameters.md (P05, relay and wallet "
                  "fee policy); consensus.md C14a, C14b, C16, C24",
         "conventions": [
             "Amounts, costs above 2^53, E, work and index terms are decimal strings; "

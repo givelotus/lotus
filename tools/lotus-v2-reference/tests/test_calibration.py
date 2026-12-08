@@ -1,7 +1,7 @@
 """Pins the D10 working-default calibration and its work-dependent issuance bound.
 
 The values are those reported in
-docs/lotus-v2/research/plans/lotus-v2-issuance-calibration.md.
+docs/lotus/research/plans/lotus-v2-issuance-calibration.md.
 """
 import unittest
 

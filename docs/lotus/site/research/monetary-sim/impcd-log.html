@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>IMPCD convergence log: Lotus monetary simulation — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="../../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="../../index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="../../header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="../../rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="../../consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="../../decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="../../decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="../../decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="../../decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="../../decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="../../decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="../../deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="../../lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="../../lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="../../script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="../../addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="../../message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="../../psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="../../browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="../../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="../../examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="../../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="../../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="../../examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="../../examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="../../snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="../../peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="../../mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="../../validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="../../decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="../../decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/research/monetary-sim/impcd-log.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner research-banner">
+      <div class="exec-why"><strong>Research — non-normative.</strong> This page records an investigation. It defines no rule; a research result enters the specification only through a decision recorded in <a href="../../decisions/history.html">decision history</a>.</div>
+    </div>
+
+    <article>
+      <h1 id="impcd-convergence-log-lotus-monetary-simulation">IMPCD convergence log: Lotus monetary simulation</h1>
+<p>Method: IMPCD v3.0.0. The concept under review is the simulation model in <a href="../../tools/lotus_monetary_sim.py"><code>lotus_monetary_sim.py</code></a>, held as a ledger of 26 claims. Each round, two revisers worked independently from the same ledger and code, on different models (Claude Opus and Claude Sonnet), each applying the anchor, adversary and minimalist perspectives and the seven domain perspectives asked for (monetary economist, empirical crypto researcher, microstructure trader, PoW miner and hardware engineer, behavioural economist, protocol security analyst, numerical modeller). The operator (Claude Fable) wrote the ledger, took the consensus step and edited the code. A change was applied when both revisers made it, or when one backed it with a counterexample produced by running the code (evidence order).</p>
+<p>Limits. Both revisers and the operator are Claude models, so agreement between them can reflect a shared prior. No outside expert, market data set or live chain contributed. Convergence shows the model is stable under this critique, not that it is right. The intent and completion criteria were taken from the owner's brief; the pass/fail thresholds (0.1%/yr security ratio, 25% work cliff, 3% inflation spike, 25% of ceiling for ignition) are the operator's proposals and still need the owner's acceptance.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Round</th>
+<th>Scope</th>
+<th>Reviser A (Opus)</th>
+<th>Reviser B (Sonnet)</th>
+<th>Consensus step</th>
+<th>Also applied on a counterexample</th>
+</tr></thead><tbody>
+<tr>
+<td>0</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>Operator's own fixes before review: explicit burns bounded by balances; drawdown measured from a one-year reference price instead of a two-year peak; onboarding boost capped at 1 + elast and gross adoption at 1.5–3 per year; gifting channel only partly price-driven</td>
+<td>—</td>
+</tr>
+<tr>
+<td>1</td>
+<td>all 24 claims</td>
+<td>6 findings (severity 9, 6, 6, 5, 4, 4)</td>
+<td>7 findings (9, 6, 5, 4, 3, 3, 2)</td>
+<td>4 changes: mature inflation does not depend on <code>T_g</code>, <code>B_0</code> or scale (new C25); fee throttle deleted; <code>secure</code> demoted to a reported metric; one time step and shared random numbers with standard errors</td>
+<td>post-ASIC hardware gain bounded (C17); crossing years of 2^62 and 2^64 recorded (C26); bubble threshold corrected (C9)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>all, weight on early years, adoption, price, miners</td>
+<td>2 findings (7, 5)</td>
+<td>2 findings (7, 3)</td>
+<td>empty: no finding in common</td>
+<td>ignition defined on users, price test kept beside it (C22); ignition removed from the ranking of constants (C21); work cliff measured net of price (C21); initial float and price made consistent (C23); security ratio tested to the end of the run (operator)</td>
+</tr>
+<tr>
+<td>3</td>
+<td>C21–C23 (narrowed: the revisions disagreed everywhere)</td>
+<td>2 findings (4, 3), neither moving a verdict</td>
+<td>none</td>
+<td>empty</td>
+<td>horizon-censored peaks marked (C22); initial price at its own target (C23); GPU trend bounded at 30 years (operator, from the 500-year run)</td>
+</tr>
+<tr>
+<td>4</td>
+<td>C17, C22, C23 (confirmation)</td>
+<td>1 finding (4), no verdict moved</td>
+<td>none</td>
+<td>empty</td>
+<td>initial price includes the first step's sales (two lines)</td>
+</tr>
+</tbody></table></div>
+<p>Stop rule: <strong>converged</strong>. The consensus step changed no claim in rounds 3 and 4, no finding of severity 8 or more is open, and every completion criterion has an answer. The one change made after round 4 (two lines of initial-price arithmetic) has not been reviewed by a further round.</p>
+<p>Disputed and not applied: measuring policy inflation before explicit burns (B, round 1, argument); sweeping <code>k_boot</code> only and dropping the tail coefficient (B, round 1). Minority report (severity 8 or more, unresolved): none. The two severity-9 findings of round 1 were the same finding and became claim C25.</p>
+<p>The final ledger is below.</p>
+<h2 id="intent-author-owned-do-not-change">Intent (author-owned; do not change)</h2>
+<p>A simulation that tunes the pre-launch monetary constants (k_boot, tail-to-bootstrap ratio rho, absolute scale lambda) of Lotus against what real people, real markets, real miners and the real chain would do. It must not prescribe N(t): adoption has to emerge from dN/dt driven by d(ln P)/dt, gifting and payment utility. It must use the exact integer consensus rules. Uncertain behavioural parameters must stay prior ranges with several functional forms, never one magic number. It must not change consensus rules; it judges constants.</p>
+<h2 id="completion-criteria-author-owned">Completion criteria (author-owned)</h2>
+<p>K1 ignition probability per regime; K2 smoothness of the B-&gt;T handoff (no security cliff); K3 mature net inflation vs a 0.2-1.0%/yr band and damping under shocks; K4 mature security budget; K5 ignition timeline / pre-rapture window / leading on-chain observables; K6 cumulative supply vs 2^62 and 2^64 over 100 and 500 years; K7 behaves sensibly at plateaus of 10M, 100M, 1B, 8B users.</p>
+<h2 id="claims-all-open">Claims (all open)</h2>
+<ul>
+<li><strong>C1.</strong> Time step 1 day in every run (reports and sweeps share dt and seeds), 720 blocks/day scaled by an ASERT lag factor exp(g_W * 2.885 d), clipped to [e^-0.5, e^0.5].</li>
+<li><strong>C2.</strong> Bootstrap: R -= max(1, R &gt;&gt; k) per block; float path uses R*(1-2^-k)^blocks; selfcheck bounds the gap.</li>
+<li><strong>C3.</strong> Tail: T = isqrt(T_g^2 W // W_g) on the step's work; first block of a step pays the previous tail.</li>
+<li><strong>C4.</strong> Burn per block = P05 floor for a block of standard 1,537-cu payments at E = E_min: L_own + 6,148<em>n</em>sqrt(I) + C^2&gt;&gt;32 (+ subsidy branch above E_min); wallets pay twice their share so the burned half meets the floor; the other half goes to the coinbase. At maturity this burn is well under 1% of the tail, so no damping of inflation is credited to it.</li>
+<li><strong>C5.</strong> Payments per block = tx_per_day <em> util </em> N / 720, capped at the design load E_min/1537 (11.2M). No fee throttle.</li>
+<li><strong>C6.</strong> Explicit burns = burn_frac (0-0.5%/yr) of the float.</li>
+<li><strong>C7.</strong> Coinbase split 50% miner / 50% staker+treasury. Miners sell miner_sell (70-98%) at once, stakers/treasury stake_sell (20-70%); unsold coins sit in treasuries released at 50%/yr (miners, faster when work is shrinking) and 10%/yr (stakers).</li>
+<li><strong>C8.</strong> Money demand V<em> = N </em> h(N) <em> spec </em> cagan <em> sentiment </em> macro, with h(N) = min(h_cap, h0 (N/1e4)^(gamma-1)), gamma in [1.0,1.7], h0 in [<span class="math-inline">$20,$</span>500], h_cap in [<span class="math-inline">$1k,$</span>15k].</li>
+<li><strong>C9.</strong> spec = exp(kappa * 3 tanh(r_s/3)), r_s the 7d-vs-97d EMA log-return, annualised; kappa 0.05-0.3 (0.4-1.0 in boom-bust, above the loop's stability threshold of about tau_p + 104 days, i.e. 0.30-0.37 yr, so bubbles arise endogenously).</li>
+<li><strong>C10.</strong> cagan = exp(-alpha * pi), pi current annualised net issuance / supply clipped to [-1,5], alpha 0.1-1.0 yr.</li>
+<li><strong>C11.</strong> Sentiment is an OU process, 1-year mean reversion, vol 0.3-0.8 (annualised), seeded.</li>
+<li><strong>C12.</strong> Price: ln P relaxes with time constant tau_p (5-30 d) toward ln(V<em>/float) - sigma_d</em>sqrt(q), q = coins sold per day / (turnover * float), clipped at 25 (square-root impact law).</li>
+<li><strong>C13.</strong> Adoption inflow = [(seed + N<em>gifts)</em>gift_conv<em>A_gift + N</em>wom<em>util</em>A] <em> susceptible share, capped at r_cap</em>N (1.5-3/yr); util = 0.2 + 0.8*(N/ceiling)^0.3.</li>
+<li><strong>C14.</strong> A = f(r_a): three shapes (tanh, kinked linear, exponential), all capped at 1+elast (elast 1-5) and floored at 0.05; losses weigh loss_aversion (1.5-2.5) x gains; r_a is a 14d-vs-(14+2<em>lag)d EMA return, lag 30-90 d. A_gift = 1 + gift_price</em>(A-1).</li>
+<li><strong>C15.</strong> Churn = [churn0<em>(1-0.8</em>dens^0.5) + churn_dd<em>LA</em>dd^2<em>(1-pay_stick</em>util)] * N, dd = drawdown from a 1-year EMA of price; churned users wait hangover_yr (1-4) before they can return.</li>
+<li><strong>C16.</strong> Miners: revenue/block = 0.5<em>(subsidy + fee share)</em>P. Work rises toward revenue/all-in-cost with tau_up (60-180 d) when below it, falls toward revenue/opex-cost with tau_down (14-60 d) when above it, else holds (shutdown hysteresis).</li>
+<li><strong>C17.</strong> Cost per hash = launch cost (1.6-13 USD per 1e15) / eff. eff = GPU trend (10-25%/yr until ASICs arrive, and for at most 30 years) x step. FPGA (3-10x) triggers when trailing miner revenue passes <span class="math-inline">$3-20M/yr; a first-generation ASIC (30-300x vs GPU) at $</span>30-300M/yr after a 1-2.5 yr lag, ramping over a year; then a bounded further gain of 30-1000x with a 6-year time constant (SHA-256 history: about 500x from 2013 to 2024), plus a residual decline of 0-5%/yr.</li>
+<li><strong>C18.</strong> Opex share 30-60% (GPU), 60-85% (ASIC).</li>
+<li><strong>C19.</strong> Shocks: ASIC (extra 10-100x over 6 months), energy (power price x2 for 2 years), bear (demand x0.4 for 12 months, recovering over 12), landing in year 6-15.</li>
+<li><strong>C20.</strong> Regimes shift priors: slow (seed 1-5k/yr, gifts 1-3, wom .10-.25), modest, fast (seed 50-500k, gifts 4-10, wom .3-.7), boom-bust (kappa .4-1, elast 3-8, vol .6-1.2). Ceilings 1e7,1e8,1e9,8e9.</li>
+<li><strong>C21.</strong> Criteria over 40 years. ignite = N_end &gt;= 25% of ceiling and &gt;= 50% of its max. handoff = miner revenue/market cap &gt;= 0.1%/yr in every year from 2 to the end, and work never below 25% of a year earlier (years 3-25) after dividing out the fall in price over those two years, (W_y/W_{y-1}) / min(1, P_y/P_{y-1}, P_{y-1}/P_{y-2}). policy = mean net inflation of the last decade in [0.2%,1.0%] and no year after 15 above 3%. Ignition does not depend on the constants (it follows the sign of gifts*gift_conv - churn0 on 84-92% of paths and does not move with k_boot), so it is reported per regime and never used to rank constants; cells are ranked on handoff and policy among the paths that ignite. Mature security and the smallest absolute miner revenue in USD/yr are reported.</li>
+<li><strong>C22.</strong> Ignition (t_ign) = first month from which the 12-month log growth of users stays positive 12 more months; its floor of 1.07 years means growth from launch. t_price = the same test on price (d ln P/dt sustainably positive); rapture (t_peak) = peak of 12-month mean dN/dt, NaN when the peak falls in the last half-year of the run (still rising: censored); window = t_peak - t_ign. All are NaN on paths that never reach 10% of the ceiling. Leading observables are read 2 years before the peak.</li>
+<li><strong>C23.</strong> Initial state: N = n0 (2k-20k), work = launch_w (0.3-5x) <em> W_g, float = one day of issuance, price = the first step's own target (V</em>/float with the dilution discount at its cap and the sell-pressure impact).</li>
+<li><strong>C24.</strong> Sweep axes: k_boot at fixed R_0 (B_0 = R_0 &gt;&gt; k), and tail multiplier m with T_g = m*378 XPI at fixed W_g. Cells share draws and noise (common random numbers); a cell is compared with the current constants by the paired difference across scenarios with its standard error, and is preferred only beyond 2 SE.</li>
+<li><strong>C25.</strong> Result the model must reproduce, and the reason policy cannot rank rho or lambda once the tail dominates supply: zero-profit miners give T proportional to P/c (c = cost per hash), so tail inflation i = kappa<em>V/(c</em>M^2) and supply follows M^2 ~ 2<em>kappa</em>Integral(V/c dt). Mature net inflation therefore tends to 1/(2t) + (g_V + g_c)/2 (g_c the rate of decline of hash cost), independent of T_g, B_0 and lambda. The constants only set the market cap at which the tail first exceeds the band (about $50B for the current set at launch-era GPU cost) and the level supply reaches.</li>
+<li><strong>C26.</strong> Every run records cumulative minted XPI by year; the long-horizon runs report the first year minted supply reaches 2^62 and 2^64 - 1 atoms. Reported, never a pass/fail input to the constant sweep.</li>
+</ul>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

@@ -12,7 +12,7 @@ import {
 import { UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT } from '../dist/std.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DOC_PATH = path.resolve(__dirname, '../../../docs/lotus-v2/lotus-language.md');
+const DOC_PATH = path.resolve(__dirname, '../../../docs/lotus/lotus-language.md');
 
 // secp256k1 generator G (valid BIP-340 x-only public key).
 const SECP256K1_G = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
@@ -62,7 +62,7 @@ function extractLotusFencedBlocks(markdown) {
   return blocks;
 }
 
-test('every complete ```lotus contract/token block in docs/lotus-v2/lotus-language.md compiles cleanly', () => {
+test('every complete ```lotus contract/token block in docs/lotus/lotus-language.md compiles cleanly', () => {
   const markdown = fs.readFileSync(DOC_PATH, 'utf8');
   const blocks = extractLotusFencedBlocks(markdown);
 
@@ -77,7 +77,7 @@ test('every complete ```lotus contract/token block in docs/lotus-v2/lotus-langua
       `Block #${block.index} at lotus-language.md:${block.line} uses \`\`\`lotus without a contract/token declaration (use \`\`\`lotus-fragment for partial snippets)`,
     );
 
-    const fileLabel = `docs/lotus-v2/lotus-language.md:${block.line}`;
+    const fileLabel = `docs/lotus/lotus-language.md:${block.line}`;
     const program = parseModuleSource(block.code, true, fileLabel);
 
     const bindings = {};

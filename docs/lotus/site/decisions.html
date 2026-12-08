@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>V2 decision register — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link active" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/decisions.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <article>
+      <h1 id="v2-decision-register">V2 decision register</h1>
+<p>Status: review draft. A recommendation is not a frozen decision. Dated changes to these states are recorded in <a href="decisions/history.html">decision history</a>. Every row below blocks genesis until accepted and validated or the feature is removed through an explicit design decision.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>ID</th>
+<th>State</th>
+<th>Recommendation or unresolved question</th>
+<th>Evidence required for closure</th>
+</tr></thead><tbody>
+<tr>
+<td>D01 Encoding and limits</td>
+<td>CANDIDATE / calibration OPEN</td>
+<td><a href="decisions/encoding-and-signatures.html">P01</a>: exact grammar, 16-byte prefix, packed lock word, flag-selected input kinds, output flags (<code>0x01</code> <code>HAS_TOKEN</code>, <code>0x02</code> <code>IS_BURN</code>, <code>0x04</code> <code>HAS_STATE</code>), <code>MAX_OUTPUT_BRANCHES = 16</code>, <code>MAX_OUTPUT_PATHS = 16</code>, canonical framing</td>
+<td>Independent parser vectors; <a href="decisions/resources-and-parameters.html">P05</a> numerical limits</td>
+</tr>
+<tr>
+<td>D02 Hash domains and trees</td>
+<td>CANDIDATE</td>
+<td><a href="decisions/commitments-and-state.html">P02</a>: sorted branch membership, bottom-up indexed binary Merkle tree (<code>IndexedTreeRoot</code> for <code>InputsRoot</code>, <code>FullInputsRoot</code>, <code>OutputsRoot</code>, <code>CoinsRoot</code>), top-level coinbase split <code>TxRoot = H_txroot(0x03 || CoinbaseLeaf || SubtreeA)</code> with <code>TxID</code>-keyed single-leaf-collapsed Merklix <code>SubtreeA</code> (with branch counts), prefix-compressed UTXO map (<code>UtxoNode(d, P, l, r)</code>, presence-3 divergence absence proofs) with <code>OutpointKey = txid || vout</code> prefix preservation and delayed coinbase UTXO insertion (<code>h -&gt; h+1</code> for <span class="math-inline">$h \ge 1$</span>), canonical <code>MonetaryState</code> (<code>56B</code> at <span class="math-inline">$h=0$</span>, <code>132B</code> with 32B <code>history_root</code> at <span class="math-inline">$h \ge 1$</span>) in <code>StateRoot</code></td>
+<td>Independent vectors, measured state cost, initial genesis <code>MonetaryState</code> values</td>
+</tr>
+<tr>
+<td>D03 Paths and witnesses</td>
+<td>CANDIDATE</td>
+<td>C09–C11/P01: nonempty sorted paths (<code>1..16</code> for spendable outputs, <code>0</code> iff <code>IS_BURN</code>), exact positional witnesses, committed branch order (<code>1..16</code> distinct entries)</td>
+<td>Independent authorization/path vectors</td>
+</tr>
+<tr>
+<td>D04 Identities and signatures</td>
+<td>CANDIDATE</td>
+<td>P01: ChainID-bound Merkleized <code>TxID</code> and <code>TxHash</code> (112B header+roots preimage with witnesses minus arguments in <code>InputsRoot</code>), exact FULL message (<code>TxID</code>, <code>CoinsRoot</code>) plus two own-input partial modes (<code>OwnInputHash(i)</code> and <code>OutputsRoot</code>/<code>OutputLeaf(i)</code>), input/branch-bound spend selector</td>
+<td>Independent signing vectors; explicit acceptance of the three-mode set</td>
+</tr>
+<tr>
+<td>D05 Token identity</td>
+<td>CANDIDATE; mint-policy identity selected</td>
+<td><a href="decisions/issuance-and-time.html">P06</a>: mint-program identity and explicit unique-issuance/revocation obligations</td>
+<td>Accepted asset lifecycle; disposition of historical outpoint-identity patches</td>
+</tr>
+<tr>
+<td>D06 Reference inputs</td>
+<td>REMOVED</td>
+<td>No read-only input kind exists (C13): every inspected coin is consumed</td>
+<td>Vectors showing unassigned input flags reject</td>
+</tr>
+<tr>
+<td>D07 VM and crypto ABI</td>
+<td>CANDIDATE</td>
+<td><a href="decisions/vm-semantics.html">P03</a>: 226 assigned instructions (including <code>EMITLOG</code>, <code>ENFORCEOUTPUT</code>, <code>STATEVERIFY</code>, <code>STATEHASH</code>, <code>ENUMERATE</code>, <code>OUTPUTCONTINUESBRANCH</code>, <code>MERKLEROOT_SORTED</code>, <code>MERKLEROOT_INDEXED</code>; <code>OP_UTXOPROOFVERIFY</code> rejected) plus 30 generic success bytes, exact arithmetic/control, spend/mint contexts and four crypto profiles</td>
+<td>Independent opcode/crypto vectors, review and costs</td>
+</tr>
+<tr>
+<td>D08 Resources</td>
+<td>CANDIDATE / prices approved; state-key price OPEN</td>
+<td>P05: unified Cost Units (1 <code>cu</code> = one two-compression tagged BLAKE3 hash, each weight <span class="math-inline">$\lceil 1.5 \times$</span> worst measured ratio<span class="math-inline">$\rceil$</span>, 2 <code>cu</code> per wire byte), parabolic tx cost <span class="math-inline">$C_{\text{tx}} = L + ((L^2) \gg S_{\text{tx\_knee}})$</span>, rolling integer <code>ema_block_cost</code> <span class="math-inline">$E_n$</span> (<code>w = 10</code>, <span class="math-inline">$E_0 = E_{\min} = 2^{34}$</span>), knee 18, <span class="math-inline">$S_{\text{linear}} = S_{\text{quad}} = 32$</span>, no envelope or coinbase charge (owner decision 2026-12-05), fees a mempool matter (owner decision 2026-12-06): consensus burns half of a block's fees and enforces the token burn, with no block burn floor and no byte-fee floor in a block, while relay policy asks <span class="math-inline">$\max(\text{byte fee},\ T_{\text{tok}} + 2\lceil X\sqrt{I_{\text{sub}}}\rceil)$</span>, with <span class="math-inline">$I_{\text{sub}} = S W_g / (T_{\text{idx}} W)$</span> the subsidy per unit of work (no fee EMA, no clamp) and the 1000 atoms/kB byte fee indexed by <span class="math-inline">$\sqrt{I_{\text{sub}}}$</span> <code>COINBASE_MATURITY</code> blocks back; a block is bounded by the node's maximum block size (no <code>MAX_TX_BYTES</code>), bounded <code>Coin</code> size (<span class="math-inline">$\le 917\text{ B}$</span> with <code>HAS_STATE</code>, 885 B without), <span class="math-inline">$O(1)$</span> sighash preimages</td>
+<td>State-key price measured on the node's tree (151 <code>cu</code> placeholder); weight-ratio cross-check on a second machine; the 100k tx/s validation benchmark; whether ordinary dust, the token burn and rent follow <span class="math-inline">$\sqrt{I_{\text{sub}}}$</span> (stage two); a V2 <code>COINBASE_MATURITY</code>, which sets the byte-fee lag; the maximum block size frozen as a consensus constant</td>
+</tr>
+<tr>
+<td>D09 Optimizations</td>
+<td>CANDIDATE</td>
+<td>C20–C21: scalar authority, context-complete equivalence, no unproven Master/Companion shortcut</td>
+<td>Differential evidence before each optimization is enabled</td>
+</tr>
+<tr>
+<td>D10 Monetary policy</td>
+<td>CANDIDATE / constant calibration OPEN</td>
+<td>P06: <code>1 XPI = 10^6 atoms</code> (2-decimal UI display, 4 hidden sub-cent decimals); additive block subsidy <span class="math-inline">$S_n = B_n + T_n$</span> from Block 1; telescoping bootstrap reserve <span class="math-inline">$B_n = \max(1, R_n \gg 22), R_{n+1} = R_n - B_n$</span> (<span class="math-inline">$\sum B_n = R_0$</span> exact; approved starting values (owner decision 2026-12-05 after the <a href="research/plans/lotus-monetary-simulation.html">monetary simulation</a>, section 4c; <a href="../../daemon/audit/launch-plan.html">launch plan</a>; may change): <span class="math-inline">$k_{\text{boot}} = 22$</span>, <span class="math-inline">$R_0 = 42{,}000{,}000{,}000{,}000\text{ XPI}$</span> (first payment 10,013,580.322265 XPI a block, about 11.8 trillion XPI after 4 years), base tail <span class="math-inline">$T_g = 2{,}400{,}000\text{ XPI}$</span>, averaging shift <span class="math-inline">$k_{\text{ref}} = 19$</span>, replacing the fixed-reference values of the same day (1,000,000 XPI and 700 XPI) and the 2026-11-18 values; per-amount limit <code>MAX_MONEY = 2^62</code> atoms and no supply cap (C16a); integer work-responsive tail <span class="math-inline">$T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / A_n \rfloor)$</span> against the carried two-year average of work <span class="math-inline">$A_n$</span>, no floor or clip, built-in ceiling <span class="math-inline">$724\,T_g$</span></td>
+<td>Owner sign-off of the genesis work <span class="math-inline">$W_g$</span> (target <code>0x1a280830</code>) and of C16a; the choice of index anchor (P05); the <code>lotusd</code> implementation of tail formula version 2 and the 100-byte record; a measured discrete-GPU hash rate; economic/integer simulation confirming them</td>
+</tr>
+<tr>
+<td>D11 Avalanche payouts and Snowstorm pre-consensus</td>
+<td>SELECTED DIRECTION; implemented &amp; verified at &gt;100k TPS</td>
+<td><a href="decisions/issuance-and-time.html">P06</a> &amp; <a href="snowstorm.html">Snowstorm Specification</a>: soft <code>ConnectTip</code> block-parking policies (<code>StakingRewardsPolicy</code> <code>~25%</code> via <code>MSG_AVA_STAKE_CONTENDER</code>, staker-voted <code>TreasuryPolicy</code> <code>~25%</code> via <code>MSG_AVA_TREASURY_CONTENDER</code>, where each staker's proof carries its treasury vote, the slate with the most eligible stake is the local winner, and an empty vote is for the network's default slate (none yet on mainnet and testnet, so such a vote counts for nothing), leaving <code>~50%</code> to Miner) plus <strong>Snowstorm</strong> multi-peer rateless <span class="math-inline">$\text{GF}(2^{64})$</span> BCH fountain miniblocks (<code>RatelessMiniblock</code>), coupled peeling decoder, Type 1/2/3 algebraic fraud proofs, self-clocking <code>parent_base_root</code> layer promotion, hypergeometric peer sampling with sequential confidence accumulation, two-phase anti-drip union + Phase 2 majority boundary filtering and minority demotion, symmetric transitive conflict quarantine (<code>BatchId(E)</code> tiebreaking + sticky winner promotion), Avalanche batch finalization (<code>MSG_AVA_MEMPOOL_BATCH</code>), and 0-RTT <code>SnapBlock</code> (<code>SEALEDHEADER</code>) propagation; no hard-consensus treasury state</td>
+<td>Implemented on <code>main</code> (<code>c4b33c6d0d..98b7dcf4b5</code>), verified at <code>102,482.82 tx/s</code> 3-peer convergence (<code>29.47 ms</code> lag, <code>100%</code> <code>SnapBlock</code> fast-path hits)</td>
+</tr>
+<tr>
+<td>D12 Header, PoW and time</td>
+<td>CANDIDATE / eligibility and values OPEN</td>
+<td><a href="decisions/header-and-mining.html">P04</a>: 134-byte recursive header, pure tagged BLAKE3 (<code>H_headerbody</code>, <code>H_headerwork</code>, <code>H_blockid</code>) for header hashing and PoW (<code>BlockID</code>) (memory-hard/GPU-specific PoW rejected), state commitment, v1's 64-bit nonce and 48-bit timestamp, median-time-past timestamp rule, two-day ASERT half-life as working value</td>
+<td>Independent target/ASERT vectors, time-eligibility semantics, header/mining measurements</td>
+</tr>
+<tr>
+<td>D13 State and coinbase</td>
+<td>CANDIDATE / initial values OPEN</td>
+<td>P01/P02: parent/height coinbase identity, pipelined coinbase UTXO insertion (<code>h -&gt; h+1</code> for <span class="math-inline">$h \ge 1$</span>), <code>IS_BURN</code> outputs pruned from <code>UtxoRoot</code>, full <code>StateRoot</code> envelope with canonical <code>MonetaryState</code> (<code>100B</code> core <code>bootstrap_reserve:u128 || tail_subsidy:u64 || prev_work:u256 || ref_work_acc:u288 || ema_block_cost:u64</code> at <span class="math-inline">$h=0$</span>, <code>132B</code> with 32B <code>history_root</code> at <span class="math-inline">$h \ge 1$</span>)</td>
+<td>Genesis/undo vectors, snapshot trust contract, initial <code>MonetaryState</code> values</td>
+</tr>
+<tr>
+<td>D14 Genesis/network identity</td>
+<td>PARTIAL CANDIDATE / values OPEN</td>
+<td>P01: independently selected ChainID; P04: explicit header/genesis framing</td>
+<td>Parameter/launch manifest, addresses, magic, ports, seeds and source/build reproduction</td>
+</tr>
+<tr>
+<td>D15 Extension policy</td>
+<td>CANDIDATE; all unassigned opcode bytes are generic success points</td>
+<td>Every unassigned opcode is OP_SUCCESS_N and unconditionally succeeds for its script invocation; future assignments may only restrict validity while preserving frozen monetary accounting and identical state roots; CHECKDATASIG selectors are closed at 0..3; NOP is permanently a NOP; hard forks are to be made unnecessary where practical, not declared impossible</td>
+<td>Review capacity, crypto longevity and all post-genesis claims</td>
+</tr>
+</tbody></table></div>
+<h2 id="decisions-that-can-proceed-now">Decisions that can proceed now</h2>
+<p>“CANDIDATE” means an implementable proposed rule, not approved mainnet consensus or independent verification. The six packets provide precise proposed encodings, integer algorithms and tradeoffs. <a href="../plans/implementation-entry.html">Implementation entry contracts</a> identify work that can start without guessing production constants. No decision is FROZEN.</p>
+<p>P01–P06 can now drive a complete parameterized reference implementation and local vectors, including the 134-byte pure BLAKE3 recursive header (P04), the canonical 100-byte <code>MonetaryState</code> record (P02), the additive bootstrap recurrence + absolute tail issuance <span class="math-inline">$S_n = B_n + T_n$</span> (P06), and the unified <code>cu</code> parabolic transaction cost, the fee burn and the relay fee policy (P05). The resource prices and shifts (<span class="math-inline">$S_{\text{tx\_knee}} = 18, w = 10, E_0 = E_{\min} = 2^{34}, S_{\text{linear}} = S_{\text{quad}} = 32$</span> and the primitive <code>cu</code> weights) are approved, except the state-key price, which is a placeholder until it is measured. The bootstrap shift <span class="math-inline">$k_{\text{boot}}$</span> and initial monetary constants (<span class="math-inline">$R_0, T_g, W_g$</span>) remain to be confirmed by simulation before genesis freeze; the <a href="research/plans/lotus-v2-issuance-calibration.html">issuance calibration</a> recommends values for them, awaiting owner sign-off. The tail has no <span class="math-inline">$T_{\min}$</span> or <span class="math-inline">$T_{\max}$</span>. The monetary analysis must choose an objective before optimizing it: expected discounted miner profit, reward per hash, or total network issuance are different quantities. Evaluate fixed-share and mobile miners, changing share, discovery randomness, allowed timestamp histories, transaction fees, clipping, and rounding. A reward formula involving difficulty is not by itself a proof of timestamp honesty. Record any impossibility result or tradeoff rather than claiming a “sweet spot” without a feasible-history model.</p>
+<h2 id="closure-record">Closure record</h2>
+<p>For each closed decision record: accepted rule and rejected alternatives; a dated acceptance entry in <a href="decisions/history.html">decision history</a>; spec revision and requirement IDs; exact parameter/vector digests; independent reviewer; remaining limitations; affected patches and examples. Reopening before genesis invalidates dependent vectors and measurements. After genesis, a changed validity rule is not an ordinary implementation update.</p>
+<p>D10 tail formula (owner decision 2026-12-05): the tail against a moving reference, <code>T = isqrt(T_g²*work // A)</code> with <code>A</code> the carried two-year average of work, is the candidate, with no clip and a built-in ceiling of 724 <code>T_g</code>, retaining one-block lag. It replaces the fixed genesis reference <code>W_g</code> of formula version 1. Immutable anchors, <code>k_ref</code> and formula version 2 are bound to profile identity; the 100-byte state record carries the average, a 128-bit reserve (<code>R_0</code> = 42 trillion XPI) and checked caches. Constant calibration and economic/runtime acceptance remain open.</p>
+<h2 id="typed-addresses">Typed addresses</h2>
+<p><a href="addresses.html">Address specification</a>: type 0 carries an explicit MAST root; type 1 is the candidate BLAKE3(x-only secp256k1 public key) program defined there, with a full 32-byte payload and exact 37-byte native VM template. IDs 2–30 remain reserved and 31 is an extension escape whose encoding is still open. <a href="message-signing.html">Message signing</a> specifies the candidate compact recoverable ECDSA scheme, chain-bound Lotus digest, canonical keyhash binding, eCash compatibility and validation gates. Native transaction signatures remain BIP340. Both address and application-proof choices remain provisional through testnet. Type-1/message implementation is a separate candidate; native wallet receive/spend is a distinct dependency, not implied by codec acceptance.</p>
+<h2 id="partially-signed-transactions">Partially signed transactions</h2>
+<p>The <a href="psbt.html">Lotus PSBT profile</a> retains BIP174's container and key/value map conventions wherever possible. Native v7 transaction structure does not fit Bitcoin PSBTv2 output semantics, so the candidate uses the distinct profile version <code>0x4c560001</code> rather than claiming Bitcoin PSBTv2 compatibility. The initial profile covers ordinary native spends; specialized invocation construction is outside that initial scope. Its executable <a href="tools/psbt_profile_checks.py">profile checks</a> and <a href="examples/psbt-profile-vectors.json">conformance vectors</a> bind the proposed encoding. The profile remains provisional through testnet. Specification checks do not imply completed daemon implementation or interoperability; implementation must preserve the specified transaction identity and witness separation and provide matching signing/finalization tests.</p>
+<h2 id="forward-catch-up-and-optional-history">Forward catch-up and optional history</h2>
+<p>Design goal: a node may never reach genesis, but it must always be able to catch up. <a href="peering.html#snapshot-catch-up-and-optional-history-n06a">N06a</a> requires authenticated bootstrap followed by forward validation to reach and follow the moving live tip under explicitly supported workload, hardware, storage, network and data-availability assumptions, with measured positive catch-up headroom. Genesis backfill is optional, bounded and lower priority; it may remain incomplete indefinitely without starving forward validation. Restart/downtime recovery must preserve separate durable active and historical progress. Historical archive retrieval is not reverse-peel state verification, and neither permits concurrent rollback of the active forward state.</p>
+<p>The optional archive direction is filesystem-first, separate from active validation state; no S3 commitment is selected. Trust, finality, consensus and monetary rules are unchanged. Closure requires moving-tip catch-up measurements, bounded historical backlog/outage tests, same-node forward/historical isolation and restart/downtime evidence described in N06a. This direction remains provisional through testnet; it does not assert these operational properties are already implemented or tested.</p>
+<h2 id="historical-root-verification-provisional">Historical root verification — provisional</h2>
+<p><a href="peering.html#historical-verification-policy-root-checks-by-default-full-replay-opt-in">N06a historical verification policy</a> records the proposed default: authenticated backwards root-transition checks, with full historical transaction/script/signature execution on a separate opt-in track. Neither full historical replay nor reaching genesis is required for catch-up. Every newly connected forward block still requires the existing full consensus validation. This is a pre-testnet/provisional synchronization policy, not a consensus relaxation or an implemented proof protocol.</p>
+<p>Archive commitment checks, block-derived root-transition checks and full historical execution carry distinct assurance and durable provenance. Arbitrary root-changing updates do not prove transaction authorization or monetary validity; full <code>StateRoot</code> components, spent/creation proofs, block binding and expiry-sweep completeness need a precise reviewed proof contract. Authenticated snapshot/header/PoW and any required finalization anchors remain explicit. Peer-count majorities are not trust proofs; Avalanche reliance is conditional on its defined quorum/bootstrap evidence, not a generic historical-validity claim. Root checking must never mark scripts executed. Proof encoding, completeness, status reporting, invalid-history handling and independent tests remain open; no new trust or activation mechanism is adopted here.</p>
+<hr/>
+<h2 id="references">References</h2>
+<ol>
+<li><strong>[Nakamoto 2008]</strong> Satoshi Nakamoto, <em>"Bitcoin: A Peer-to-Peer Electronic Cash System"</em>, October 2008 (<code>https://bitcoin.org/bitcoin.pdf</code>).</li>
+<li><strong>[Chancellor 2026]</strong> Shammah Chancellor, <em>"Adaptive PoW Monetary Policy Without Oracles: A Constructive Mechanism for Pseudo-Stability via Work-Coupled Tail Emission and Burn"</em>, Lotus Network Technical Paper, 2026.</li>
+<li><strong>[O'Connor, Aumasson, Neves, &amp; Wilcox-O'Hearn 2020]</strong> Jack O'Connor, Jean-Philippe Aumasson, Samuel Neves, and Zooko Wilcox-O'Hearn, <em>"BLAKE3: One Function, Fast Everywhere"</em>, January 2020 (<code>https://github.com/BLAKE3-team/BLAKE3-specs</code>).</li>
+<li><strong>[Wuille, Nick, &amp; Ruffing 2020]</strong> Pieter Wuille, Jonas Nick, and Tim Ruffing, <em>"BIP 340: Schnorr Signatures for secp256k1"</em>, Bitcoin Improvement Proposals, January 2020.</li>
+<li><strong>[Wuille, Nick, &amp; Towns 2020a]</strong> Pieter Wuille, Jonas Nick, and Anthony Towns, <em>"BIP 341: Taproot: SegWit version 1 spending rules"</em>, Bitcoin Improvement Proposals, January 2020.</li>
+<li><strong>[Vermorel, Séchet, Chancellor, &amp; van der Wansem 2018]</strong> Joannes Vermorel, Amaury Séchet, Shammah Chancellor, and Tomas van der Wansem, <em>"Canonical Transaction Ordering for Bitcoin"</em>, June 12, 2018.</li>
+<li><strong>[Vermorel, Séchet, Chancellor, &amp; Cox 2018]</strong> Joannes Vermorel, Amaury Séchet, Shammah Chancellor, and Jason Cox, <em>"Merklix Tree for Bitcoin"</em>, July 2018.</li>
+<li><strong>[Lundeberg 2020]</strong> Mark B. Lundeberg, <em>"ASERT (<code>aserti3-2d</code>): Absolutely Scheduled Exponentially Rising Targets"</em>, Bitcoin Cash Specification, July 2020.</li>
+<li><strong>[Roughgarden 2020]</strong> Tim Roughgarden, <em>"Transaction Fee Mechanism Design for the Ethereum Blockchain: An Economic Analysis of EIP-1559"</em>, <code>arXiv:2012.00854</code>, December 2020.</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

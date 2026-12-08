@@ -1,7 +1,7 @@
 //! BLAKE3 domain-tagged hashing, branch MAST commitments, and indexed Merkle trees.
 //!
-//! Specification: `docs/lotus-v2/decisions/commitments-and-state.md` (P02) and
-//! `docs/lotus-v2/addresses.md`.
+//! Specification: `docs/lotus/decisions/commitments-and-state.md` (P02) and
+//! `docs/lotus/addresses.md`.
 
 use std::cmp::Ordering;
 
@@ -221,7 +221,7 @@ mod tests {
 
     #[test]
     fn keyhash_and_branch_leaf_scalar_1_vector() {
-        // docs/lotus-v2/addresses.md lines 77-79
+        // docs/lotus/addresses.md lines 77-79
         let xonly: [u8; 32] =
             hex::decode("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
                 .unwrap()

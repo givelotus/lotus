@@ -47,11 +47,11 @@ Rounds 2 and 3 converge for editorial use. Round 1 audits found that two readers
 
 ## Mining log and a public mark
 
-The checked Lotus daemon source at 666033be0e includes a built-in PPLNS pool. It weights accepted work and constructs positive worker payouts directly as coinbase outputs, rounded in atomic units. The spendable result waits for coinbase maturity. Avoid a hosted balance or separate payout threshold in the UI unless we actually introduce a settlement layer. Small devices can still earn zero in a payout window. [Lotus mining guide](../../../docs/lotus-v2/guides/mining.md) · [Rosenfeld on PPLNS and PPS](https://arxiv.org/abs/1112.4980)
+The checked Lotus daemon source at 666033be0e includes a built-in PPLNS pool. It weights accepted work and constructs positive worker payouts directly as coinbase outputs, rounded in atomic units. The spendable result waits for coinbase maturity. Avoid a hosted balance or separate payout threshold in the UI unless we actually introduce a settlement layer. Small devices can still earn zero in a payout window. [Lotus mining guide](../../../docs/lotus/guides/mining.md) · [Rosenfeld on PPLNS and PPS](https://arxiv.org/abs/1112.4980)
 
 Give miners a log of session start and stop, accepted shares, eligible work at a found block, any on-chain amount, and whether that amount is spendable. Show the block and output in the explorer. A miner eligible for a payout may have contributed without finding the block. Keep the two facts distinct.
 
-For an optional mark, the V2 specification already defines opaque CoinbaseData. The pool builds the block template and has to place the approved bytes before anyone hashes it. Inserting text changes both transaction and state commitments. A browser cannot attach it after finding a share or block. A private proof is one approved neutral message in a fresh mined block, retrieved from raw block data and independently decoded after a restart. Then check reorg handling in the log. [Coinbase encoding](../../../docs/lotus-v2/consensus.md) · [Template construction](../../../docs/lotus-v2/guides/mining-stratum.md)
+For an optional mark, the V2 specification already defines opaque CoinbaseData. The pool builds the block template and has to place the approved bytes before anyone hashes it. Inserting text changes both transaction and state commitments. A browser cannot attach it after finding a share or block. A private proof is one approved neutral message in a fresh mined block, retrieved from raw block data and independently decoded after a restart. Then check reorg handling in the log. [Coinbase encoding](../../../docs/lotus/consensus.md) · [Template construction](../../../docs/lotus/guides/mining-stratum.md)
 
 Pilot a short, opt-in message with visible states such as queued, included, and confirmed. Keep email, account IDs and private text out of chain data. Choose whether to record readable text or a commitment to privately retained text. A commitment can prove the text existed once someone supplies it, but does not preserve the text itself. Recorded text is public and can outlive the website; future chain and archival availability determine whether people can still retrieve it. A mark is independent of sponsorship and has its own actual inclusion receipt.
 
@@ -354,7 +354,7 @@ before selecting stock.
 [be.cash card use](https://be.cash/) ·
 [Satochip applet](https://github.com/Toporin/SatoChipApplet) ·
 [Keycard signing command](https://docs.keycard.tech/en/developers/apdu/sign) ·
-[Lotus V2 signing rules](../../../docs/lotus-v2/decisions/encoding-and-signatures.md).
+[Lotus V2 signing rules](../../../docs/lotus/decisions/encoding-and-signatures.md).
 
 For the first later test, a local reader or native Vase app prepares a
 disposable transaction and lets the member confirm amount, fee and

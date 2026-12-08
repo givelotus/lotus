@@ -33,11 +33,11 @@ The subsequent 29-patch source is `33563a7341b6393bf50246c25ab7acb18c31da5c`, tr
 
 The 31-patch source adds 029 (monetary arithmetic) and 030 (VM context/Merkle proofs), final tree `c3925f143830827a7289bf6dead09811983fbaa6`; exact replay from the ABC base reproduces every recorded tree. Root Debug (ASan/UBSan) and Release runs pass all VM differentials (363/900/2,117/494/684), monetary CTest plus 300 packet and 20,000 root differential vectors, and combined vm/ordinary/monetary/signing/output CTests. The compiler native token checker verifies signed mint, transfer and two-input merge fixtures on this tree. No block is parsed, connected or accepted; see the [review record](../candidates/v2-native-reviewed-20261014/README.md#root-review-and-integration-of-029030-october-14-2026) for open cost-model findings. Root follow-up 031 (tree `04b5d3c167ead1b0a1d8187821f72333ac6bded9`) rejects P05 field-size hints below authenticated fields; the same VM, ordinary and token-fixture checks pass on it. Root follow-up 032 (tree `507c91e64c205df7b38e77abff6ebe02fb99bffe`) applies the signed compiler mint, transfer and two-input merge in the native ordinary validator (Debug ASan/UBSan and Release).
 
-The October 9 MODEL-01 hashes below identify that historical run. Current saved fixture digests are maintained in `docs/lotus-v2/examples/candidate-smoke-vectors.json`; do not use the historical hashes as current-file checksums.
+The October 9 MODEL-01 hashes below identify that historical run. Current saved fixture digests are maintained in `docs/lotus/examples/candidate-smoke-vectors.json`; do not use the historical hashes as current-file checksums.
 
 ## MODEL-01 reproduction
 
-Run the default command in [the model instructions](../../docs/lotus-v2/tools/README.md). Executed locally with `blake3==1.0.11` against the candidate documents. The saved fixture manifest records each of the six packet digests and the generator digest; these content identities identify this run independently of a later commit.
+Run the default command in [the model instructions](../../docs/lotus/tools/README.md). Executed locally with `blake3==1.0.11` against the candidate documents. The saved fixture manifest records each of the six packet digests and the generator digest; these content identities identify this run independently of a later commit.
 
 - Generator SHA256: `ef3146d4eb2e98bcfbe043174885d8e93eb3cd4d1a4404f505a63f949c152155`.
 - Fixture SHA256: `defad0b014f6dc5438c33985b2cb8f9875c8649e165587e23f15e0d3593756cd`.

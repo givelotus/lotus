@@ -100,7 +100,7 @@ The manifest uses schema 2 and `tail_formula_version=1`. Its monetary array
 retains the original ten fields, then appends genesis tail `1000000` and work `2`
 as 32 little-endian bytes. These are the actual local fixture anchors; the
 reference toy profile uses `200`/`9`, and the proposed development profile in
-`docs/lotus-v2/development-profile.md` is a separate artifact.
+`docs/lotus/development-profile.md` is a separate artifact.
 
 The chain ID is `6ff87f5f041a6e4e16018ac58b33f7397d956da5712642015edf5fc560deb9c9`,
 genesis ID `673696c416c1fa28bd543f7b490551a61f8858888f719b6868a7ba145ed3fc2d`,

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import registry from '../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' };
+import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 import { startSyntheticWalletReads } from './shared-account-node-fixture.mjs';
 
 test('synthetic wallet fixture returns only bounded empty network reads and never supports mutation', async () => {

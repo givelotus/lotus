@@ -1,5 +1,5 @@
 """D08 resource calibration: the tables in
-docs/lotus-v2/research/plans/lotus-v2-resource-calibration.md.
+docs/lotus/research/plans/lotus-v2-resource-calibration.md.
 
 Run from the monorepo root (standard library only, a few seconds):
 

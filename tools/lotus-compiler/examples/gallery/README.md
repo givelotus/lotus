@@ -143,7 +143,7 @@ results are invocation-level checks with caller-supplied digests and
 illustrative opcode costs; no block has been connected. The current
 compiler/runtime does not implement a stateful counter, allowance state or
 relative recovery delay. Those examples remain in the
-semantic specification at `docs/lotus-v2/examples/README.md`. No node,
+semantic specification at `docs/lotus/examples/README.md`. No node,
 network, wallet or private key is needed to run this gallery.
 
 The source syntax and artifact are candidate tooling, not a deployed contract

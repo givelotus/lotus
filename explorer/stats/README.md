@@ -223,7 +223,7 @@ before starting anything from the archive.
 The archive contains daemon source revision
 `0464de78596d78db30c769b09f7241ad15a99eb5`, tree
 `a304ef76fb0082c41de5e3339a88879aa14f823e`. It runs against the
-[registered regtest identity](../../docs/lotus-v2/network-profiles/v1.json)
+[registered regtest identity](../../docs/lotus/network-profiles/v1.json)
 with a fresh data directory, empty config, cookie authentication, loopback
 RPC and Chronik listeners, `-chronikpubliconrpcport=0`, and peer networking
 disabled with `-networkactive=0 -listen=0 -connect=0 -dnsseed=0 -discover=0`.

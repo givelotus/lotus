@@ -1,6 +1,6 @@
 //! Lotus v7 transaction wire codec, `TxId`, `TxHash`, and `SigMessage`.
 //!
-//! Specification: `docs/lotus-v2/decisions/encoding-and-signatures.md` (P01).
+//! Specification: `docs/lotus/decisions/encoding-and-signatures.md` (P01).
 
 use std::collections::HashSet;
 
@@ -982,7 +982,7 @@ mod tests {
 
     #[test]
     fn p01_worked_example_exact_digests() {
-        // docs/lotus-v2/decisions/encoding-and-signatures.md lines 210-221
+        // docs/lotus/decisions/encoding-and-signatures.md lines 210-221
         let tx_hex = concat!(
             "07000000",
             "0000000000000000",

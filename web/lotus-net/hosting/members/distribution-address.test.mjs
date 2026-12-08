@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { distributionProfile, hostedDistributionWallet, openDistributionAddress, readHostedWalletIdentity } from './distribution-address.mjs'
-import review from '../../../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
+import review from '../../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
 import { encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const checkpoint = '12'.repeat(32)

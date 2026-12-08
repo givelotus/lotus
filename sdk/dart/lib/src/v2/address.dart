@@ -1,4 +1,4 @@
-/// Lotus V2 `xpi1...` addresses (`docs/lotus-v2/addresses.md`), matching the
+/// Lotus V2 `xpi1...` addresses (`docs/lotus/addresses.md`), matching the
 /// daemon's `src/lotus_v2/address.cpp`.
 ///
 /// Type 0 carries a 32-byte branch root. Type 1 carries BLAKE3 of a 32-byte

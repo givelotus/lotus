@@ -1,7 +1,7 @@
 # Lotus V2 explorer
 
 This browser client implements the private `/v1/explorer` contract in
-[the explorer API specification](../docs/lotus-v2/research/plans/lotus-v2-explorer-api.md). It browses canonical blocks, both native
+[the explorer API specification](../docs/lotus/research/plans/lotus-v2-explorer-api.md). It browses canonical blocks, both native
 transaction identities, paged inputs/outputs/witnesses, bounded wire chunks,
 assets/events/history/unspent outputs and branch/path predicates. Native amounts
 are exact integer strings. Pending membership is unsupported; finality,
@@ -162,7 +162,7 @@ probes and the HTTPS frontend health check to send `Host: explorer.lotus.net`.
    platform supported by your node pool. Run this from `explorer`.
 
    ```sh
-   docker buildx build --build-context profiles=../docs/lotus-v2/network-profiles \
+   docker buildx build --build-context profiles=../docs/lotus/network-profiles \
      --build-context address-codec=../wallets/node-pwa/src/lib --platform linux/amd64 --push \
      -t "$EXPLORER_IMAGE:$EXPLORER_RELEASE" .
    ```

@@ -4,7 +4,7 @@
  * Source of truth:
  *   - tools/lotus-v2-reference/lotus_v2_reference/monetary.py (P05 / P06)
  *   - tools/lotus-v2-reference/lotus_v2_reference/calibration.py (RECOMMENDED)
- *   - docs/lotus-v2/tools/lotus_monetary_sim.py (PROPOSED, 2026-12-05 owner decision §4c)
+ *   - docs/lotus/tools/lotus_monetary_sim.py (PROPOSED, 2026-12-05 owner decision §4c)
  *
  * Consensus rules implemented:
  *   1. Bootstrap reserve: R_0 = 42,000,000,000,000 XPI, k_boot = 22.

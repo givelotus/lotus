@@ -15,7 +15,7 @@
   "derivation": "reproduce_absolute_fixture.py; Python reference; tagged development-chain/name and development-genesis-note/name, lowest valid nonce from zero",
   "preserved": "Original timestamp, first ten monetary fields, initial monetary envelope, limits, cost schedules, maturity, difficulty and loopback network bytes unchanged",
   "identity_change": "New chain identity, genesis note, transaction root, state root, mined header and schema-2 validator digest. Existing homes must never be reused or reset.",
-  "profile_document": "docs/lotus-v2/development-profile.md describes a separate proposed profile; it does not identify this actual local fixture",
+  "profile_document": "docs/lotus/development-profile.md describes a separate proposed profile; it does not identify this actual local fixture",
   "network_origin": "Exact a.network.json bytes from lotus-v2-two-real-nodes-quiescent-20261015; dispatcher test fixture magic 31435769, loopback ephemeral port, no seed peers",
   "runtime_dependency": "Checked-in fixtures only; derivation requires tools/lotus-v2-reference and its dependencies"
 }

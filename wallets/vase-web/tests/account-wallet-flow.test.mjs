@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createServer} from 'vite';
-import registry from '../../../docs/lotus-v2/network-profiles/v1.json' with {type:'json'};
+import registry from '../../../docs/lotus/network-profiles/v1.json' with {type:'json'};
 const profileId=registry.active_profiles.testnet;
 const profile=registry.profiles[profileId];
 const chain={ProfileID:profileId,ChainID:profile.signing_chain_id_hex,Genesis:profile.genesis_chronik_hex,Checkpoint:profile.block_1_rpc_hex};

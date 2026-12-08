@@ -1,5 +1,5 @@
 // Lotus v2 native (version 7) transactions: the complete P01 grammar
-// (Lotus repository docs/lotus-v2/decisions/encoding-and-signatures.md,
+// (Lotus repository docs/lotus/decisions/encoding-and-signatures.md,
 // "Complete transaction grammar", "Core and complete identities").
 //
 //   Tx = version:u32(7) || lock:u64 || input_count:u16 || output_count:u16

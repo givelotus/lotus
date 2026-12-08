@@ -1,6 +1,6 @@
 """Removal deposit for Lotus V2 coins: numbers for the UTXO-shrink pricing note.
 
-docs/lotus-v2/research/plans/lotus-v2-utxo-shrink-pricing.md cites this script.
+docs/lotus/research/plans/lotus-v2-utxo-shrink-pricing.md cites this script.
 It changes no rule. It takes the approved P05 schedule, profile and wallet fee
 formula from the reference unchanged, and prices one candidate rule beside it:
 

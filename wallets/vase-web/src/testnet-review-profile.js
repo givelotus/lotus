@@ -1,5 +1,5 @@
-import canonicalRegistry from '../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' };
-import reviewRegistry from '../../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
+import canonicalRegistry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
+import reviewRegistry from '../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
 
 export const testnetStatusPath = '/testnet-status.html';
 

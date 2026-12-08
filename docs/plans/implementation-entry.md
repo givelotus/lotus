@@ -8,7 +8,7 @@ The first two units can start independently. The third is an evidence investigat
 
 **Outcome:** a developer can prepare separate reference-v1, candidate-v1, candidate-v2 and upstream workspaces with explicit source pins, without overwriting existing work or suppressing patch failures.
 
-**Historical evidence:** the original October 9 investigation reported ambiguous pins/shared workspaces and suppressed failures. Recheck each condition against current tooling before treating it as an open bug. The dedicated V2 pin and six-patch manifest now exist; the [current implementation plan](../lotus-v2/research/implementation-notes/lotus-v2-implementation-plan.md) owns source routing and acceptance.
+**Historical evidence:** the original October 9 investigation reported ambiguous pins/shared workspaces and suppressed failures. Recheck each condition against current tooling before treating it as an open bug. The dedicated V2 pin and six-patch manifest now exist; the [current implementation plan](../lotus/research/implementation-notes/lotus-v2-implementation-plan.md) owns source routing and acceptance.
 
 **Boundary:** `daemon/scripts`, Makefile, pin-role metadata, patch-series validation and their disposable-repository tests. Preserve existing workspaces and all data directories. Do not apply the full history, change network consensus or launch a node.
 
@@ -22,9 +22,9 @@ The first two units can start independently. The third is an evidence investigat
 
 **Outcome:** turn P01–P03 into typed parsing/serialization, commitments and execution modules, with exact generated ordinary-payment data. Mainnet monetary rules and resource calibration are explicitly outside this first unit.
 
-**Inputs:** six [decision packets](../lotus-v2/decisions.md); structural fixtures identify proposed hashes but are not an oracle. Parameters are an explicit immutable configuration passed to the evaluator, including fixture-only ChainID/limits. No production defaults or ad hoc globals. P04 header work is a subsequent bounded integration unit once its fields/hash choice is accepted.
+**Inputs:** six [decision packets](../lotus/decisions.md); structural fixtures identify proposed hashes but are not an oracle. Parameters are an explicit immutable configuration passed to the evaluator, including fixture-only ChainID/limits. No production defaults or ad hoc globals. P04 header work is a subsequent bounded integration unit once its fields/hash choice is accepted.
 
-**Boundary:** a new isolated reference-tool directory (recommended `tools/lotus-v2-reference/`), its vector schema, tests and generated examples under `docs/lotus-v2/examples/`. Keep it independent of daemon serialization/sighash/state code. Do not alter v1 or build a network service/general-purpose compiler.
+**Boundary:** a new isolated reference-tool directory (recommended `tools/lotus-v2-reference/`), its vector schema, tests and generated examples under `docs/lotus/examples/`. Keep it independent of daemon serialization/sighash/state code. Do not alter v1 or build a network service/general-purpose compiler.
 
 **Stage A:** implement canonical primitive/output/ordinary/coinbase grammars, core/full projections, Coins/selector messages, branch/ordered/sparse commitments and a versioned vector schema. Use bounded parsers with explicit limits; no allocation from unchecked counts. Prove round-trip uniqueness for valid objects and strict boundary rejection. Independently compare the structural fixtures; investigate disagreements instead of regenerating expected data.
 

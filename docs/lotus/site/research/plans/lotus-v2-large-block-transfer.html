@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Lotus V2 large-block transfer — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="../../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="../../index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="../../header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="../../rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="../../consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="../../decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="../../decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="../../decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="../../decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="../../decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="../../decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="../../deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="../../lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="../../lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="../../script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="../../addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="../../message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="../../psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="../../browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="../../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="../../examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="../../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="../../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="../../examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="../../examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="../../snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="../../peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="../../mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="../../validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="../../decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="../../decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/research/plans/lotus-v2-large-block-transfer.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner research-banner">
+      <div class="exec-why"><strong>Research — non-normative.</strong> This page records an investigation. It defines no rule; a research result enters the specification only through a decision recorded in <a href="../../decisions/history.html">decision history</a>.</div>
+    </div>
+
+    <article>
+      <h1 id="lotus-v2-large-block-transfer">Lotus V2 large-block transfer</h1>
+<p>Status: <strong>research for owner decisions</strong> (2026-11-18). This note changes no normative file and no code. Nothing was built, run or checked out. Code references are to lotusd <code>fd10cf77a7</code>, read with <code>git show</code> from <code>.git/modules/daemon/lotusd</code>. The draft spec text in section 12 is a proposal for <code>peering.md</code>, not an edit to it.</p>
+<p>It answers constants-audit item X3: the transport must stop acting as a block-size cap, before launch.</p>
+<h2 id="1-summary">1. Summary</h2>
+<p><strong>The problem.</strong> A design block (100k tx/s for 120 s) is about 3.0 GB, about 12 million transactions. The worst block one launch subsidy of burn can buy is about 8.3 GB of 8 KiB witness arguments (pricing note). Today every block travels as one P2P message. That message is bounded by a node-local setting (32 MB by default, up to about 1 GB with <code>-adaptiveblocksize</code>), by a u32 length field (4 GiB), and by a 2 MiB / 16 MiB ceiling in the <code>peering.md</code> draft. Storage is worse: <code>BlockManager::WriteBlock</code> asserts that a block is under 128 MiB (<code>blockstorage.cpp:815</code>), so a valid block of 129 MiB would <strong>crash every node that accepts it</strong>. Compact blocks also stop scaling: 12 million six-byte short IDs make a 72 MB <code>cmpctblock</code>, which no message limit admits.</p>
+<p><strong>The fix in one sentence.</strong> Never send a block as one message. Send it as pieces cut along the transaction tree the header already commits to, each piece carrying a short proof against the header's <code>tx_root</code>, so every piece verifies alone, can come from any peer, and the block's size limits nothing but the time to fetch it.</p>
+<p><strong>Recommended design.</strong></p>
+<ol>
+<li><strong>Cut along the tree, not along bytes.</strong> The block's ordinary transactions sit in a 256-bit Merklix tree keyed by TxID (<code>Subtree A</code>). A <em>slot</em> is the subtree under a TxID prefix. A piece is "all transactions of this block whose TxID starts with prefix P", plus the sibling hashes from P up to the root. The receiver rebuilds the slot's subtree hash from the transactions, folds it up with the siblings, and compares with <code>header.tx_root</code>. No consensus change is needed. The fast-sync UTXO shards (<code>getutxoshard</code>) already work this way.</li>
+<li><strong>Four new messages, mandatory in V2:</strong> <code>getblkskel</code>/<code>blkskel</code> (the slot hashes under a prefix, with size hints, so a receiver can plan) and <code>getblkrange</code>/<code>blkrange</code> (one slot's transactions with its proof, or an explicit "unavailable" or "too large, split me"). The requester picks the prefix depth from its own buffer size, so pieces fit buffers whatever the block size. A hot slot (for example from TxID grinding) is split by asking for a deeper prefix. The only unit that cannot be split is a single transaction.</li>
+<li><strong>Relay first, transfer second.</strong> Most blocks never need transfer. Stage 1 is Snowstorm's <code>sealedheader</code> (header plus coinbase, rebuilt from a frozen overlay). Stage 1.5 is Snowstorm's one-frame miniblock delta. This note adds <strong><code>blkdelta</code></strong>: the block stated as a named base set (a frozen overlay's <code>Subtree A</code> root) minus some TxIDs plus some TxHashes, cut by prefix like everything else. It costs about 64 bytes per differing transaction instead of 6 bytes per <em>every</em> transaction. Then a <strong>tree diff</strong>: fetch the block's skeleton, compare slot hashes with the local candidate tree, and fetch only the slots that differ. Full piece-by-piece transfer is the last stage, and the IBD path.</li>
+<li><strong>Buffers are bounded; the block is not.</strong> Every message is a reply to a request that states its byte budget, except small control messages. Per-peer in-flight bytes follow measured bandwidth times round-trip time. A node-wide budget limits concurrency only. The single floor is derived: a node must be able to take one transaction of the largest size the structural rules allow, and segmenting a transaction by input (its inputs are Merkleized into <code>TxHash</code>) removes even that.</li>
+<li><strong>Pieces go to disk as they verify.</strong> Memory is in-flight pieces, not the block. A partial block is a spool on disk, and its size is checked against <code>header.size</code> as it grows.</li>
+<li><strong>Framing barely changes.</strong> The u32 length field stays, because it now bounds a message, not a block. The block-size coupling goes: no message gets a limit derived from <code>excessiveblocksize</code> or the adaptive size. WebSocket, QUIC and WebTransport carry the same messages on the existing block stream class.</li>
+<li><strong>Validation streams.</strong> Context-free checks, signature checks for transactions already validated in the mempool, and lookups of confirmed coins run per piece as it arrives. Spends that may refer to another piece's outputs wait for the end, because the block's outputs are applied before its inputs. A node may <strong>serve</strong> verified pieces before it has validated the block (cut-through, like BIP152's high-bandwidth mode), but announces the block as valid only after connecting it.</li>
+<li><strong>DoS is bounded by proof of work.</strong> No piece is requested before its header passes PoW, context and the existing anti-DoS work threshold. A wrong piece is the sender's provable fault. An attacker with a PoW-valid header can make a node fetch at most <code>header.size</code> bytes of committed data, and less if an invalid transaction or a size overshoot shows up early.</li>
+</ol>
+<p><strong>Launch scope.</strong> Needed before launch, because they are what makes a large valid block reachable: removing the 128 MiB storage assert and the u32 storage positions, decoupling message limits from block size (and X1), the four piece messages, the proof library with reference vectors, the multi-peer fetcher with its disk spool, and reassembly into the existing validation path. That is an estimated <strong>23–29 engineer-days</strong> including tests, or about 12–16 calendar days in two lanes before review (section 13). After launch, with no wire change needed for the first item: streaming validation (validation memory currently grows with block size), <code>blkdelta</code>, transaction segmentation, and availability bitmaps. The constants audit already marks the solstice <strong>at risk</strong>. This work adds to the daemon's critical path.</p>
+<p><strong>Owner decisions</strong> (section 11): order the block body by tree order instead of byte order, so that every slot is one contiguous byte range (a one-rule change before genesis, no commitment changes); keep or retire <code>cmpctblock</code>; local budget defaults; launch scope.</p>
+<h2 id="2-what-the-code-does-today">2. What the code does today</h2>
+<p>All references are to <code>fd10cf77a7</code>.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>#</th>
+<th>Finding</th>
+<th>Where</th>
+<th>Effect</th>
+</tr></thead><tbody>
+<tr>
+<td>F1</td>
+<td>Non-block messages: 2 MiB</td>
+<td><code>protocol.h:27</code></td>
+<td>Fine for control traffic. A valid transaction over 2 MiB cannot be relayed with <code>tx</code> (X2 removes <code>MAX_TX_SIZE</code>, so such transactions become valid).</td>
+</tr>
+<tr>
+<td>F2</td>
+<td>"Block-like" messages (<code>block</code>, <code>cmpctblock</code>, <code>blocktxn</code>, <code>sealedheader</code>, <code>utxoshard</code>, <code>blockundo</code> and aliases) get <code>GetBlockPayloadLimit</code>: the node's <code>excessiveblocksize</code> or adaptive maximum, plus 256 KiB</td>
+<td><code>protocol.cpp:82-91</code>, <code>:193-209</code></td>
+<td>Transport inherits the node-local block cap (X1). Two honest nodes with different settings disagree on which blocks they can receive.</td>
+</tr>
+<tr>
+<td>F3</td>
+<td>The same limit sizes the WebSocket read limit (<code>read_message_max</code>) and QUIC receive limit, clamped to u32</td>
+<td><code>net.cpp:1510-1519</code>, <code>net_websocket_bridge.h:133,226</code>, <code>net_quic/quic_peer_sock.cpp:22,86,112,428</code></td>
+<td>Up to about 1 GB per message per connection, unsolicited. With 500 peers this is a memory-exhaustion vector today, bounded only by the bytes an attacker sends.</td>
+</tr>
+<tr>
+<td>F4</td>
+<td>p2p-v2 framing: u32 length, then a 1-byte id (or a name). The deserializer grows its buffer 256 KiB ahead of the data</td>
+<td><code>net.cpp:1004-1110</code></td>
+<td>Progressive allocation is good and is kept. The u32 tops out at 4 GiB, below the 8.3 GB worst block.</td>
+</tr>
+<tr>
+<td>F5</td>
+<td><strong><code>WriteBlock</code> asserts <code>nAddSize &lt; 128 MiB</code></strong>; it casts the block size to <code>unsigned int</code>; <code>FlatFilePos::nPos</code> is u32; the on-disk record has a u32 length</td>
+<td><code>blockstorage.cpp:815</code>, <code>:1147</code>, <code>flatfile.h:16</code>, <code>blockstorage.h:58</code></td>
+<td>A PoW-valid block of 128 MiB or more aborts the node in <code>AcceptBlock</code> (<code>validation.cpp:9881</code>). With the adaptive limit already allowing 1 GB, this is a chain-halt bug <strong>today</strong>, and removing X1 makes it reachable by any block. The comment at <code>:812</code> says "TODO".</td>
+</tr>
+<tr>
+<td>F6</td>
+<td><code>block</code> is deserialized whole into a <code>CBlock</code> (<code>vRecv &gt;&gt; *pblock</code>)</td>
+<td><code>net_processing.cpp:8770</code></td>
+<td>Validation memory grows with block size: the block plus per-transaction object overhead.</td>
+</tr>
+<tr>
+<td>F7</td>
+<td>Compact blocks: six-byte SipHash short IDs over TxHash, BIP152 choreography</td>
+<td><code>blockencodings.h:127,143</code></td>
+<td>6 bytes × 12M transactions = 72 MB. At that mempool size, about 0.5 short-ID collisions per block are expected (12M × 12M / 2^48). Works for small blocks only.</td>
+</tr>
+<tr>
+<td>F8</td>
+<td>Block download: 16 blocks in flight per peer, 1,024-block window</td>
+<td><code>net_processing.cpp:255,283</code></td>
+<td>Counted in blocks, not bytes. One peer per block.</td>
+</tr>
+<tr>
+<td>F9</td>
+<td><code>sealedheader</code> (header plus coinbase) rebuilt from frozen overlays; miss falls back to <code>getdata(MSG_CMPCT_BLOCK)</code></td>
+<td><code>blockencodings.h:52-81</code>; netmsg-overlap audit §2</td>
+<td>The Snowstorm fast path is already O(1). Its fallback is the part that does not scale.</td>
+</tr>
+<tr>
+<td>F10</td>
+<td>Fast sync splits the UTXO tree by key prefix: <code>utxoroots</code> lists 256 slot hashes with a cardinality tag; <code>utxoshard</code> carries one slot's coins with boundary siblings; slots split adaptively down to depth 16</td>
+<td><code>lotus_v2/fast_sync.h:21-70</code></td>
+<td>The same pattern, already in the tree, for the other Merklix tree.</td>
+</tr>
+<tr>
+<td>F11</td>
+<td>The transaction Merklix tree routes TxID bits low bit first (<code>bit d = (id[d/8] &gt;&gt; (d%8)) &amp; 1</code>)</td>
+<td><code>lotus_v2/tx_merklix.h:20-30</code>, P02</td>
+<td>Slot membership is well defined. At depths that are not multiples of 8, a slot's transactions are <strong>not</strong> contiguous in the byte-ordered (CTOR) body (section 5.7).</td>
+</tr>
+<tr>
+<td>F12</td>
+<td>The mempool's tree has <code>kMaxSlots = 2^26</code> per store</td>
+<td><code>lotus_v2/tx_merklix.h:57</code></td>
+<td>An implementation limit of about 33M to 67M entries, near the count of a count-heavy worst block. To check; not a transport issue.</td>
+</tr>
+<tr>
+<td>F13</td>
+<td><code>MAX_SIZE = 32 MiB</code> range check on CompactSize vectors</td>
+<td><code>serialize.h:34</code></td>
+<td>Any V2 decoder that uses the inherited vector code for transaction lists or byte frames inherits a 32 MiB / 32M-item limit. The V2 block codec (<code>block_wire.h</code>) has its own bounded parser. Check the <code>CBlock</code> path.</td>
+</tr>
+</tbody></table></div>
+<p>Two corrections to the brief:</p>
+<ul>
+<li><code>peering.md</code> describes QUIC (section 8) but not the WebSocket and WebTransport transports, sealed headers, fast sync or <code>utxoroots</code> shards. Those are in the code (<code>net_websocket*.{h,cpp}</code>, <code>net_webtransport.h</code>, <code>doc/p2p-webtransport.md</code>, <code>lotus_v2/fast_sync.h</code>), the netmsg-overlap audit and the launch plan ("Fix <code>peering.md</code>: WebSocket p2p-v2, with magic <code>ce ae de 98</code>"). The <code>v2hello</code> with its 1..16 MiB <code>receive_limit</code> exists in the draft only; the code has no <code>v2hello</code>.</li>
+<li>lotusd has <strong>no minisketch or Erlay code</strong>. Its reconciliation is the Merklix bucket scheme with GF(2^64) power sums <code>(s1, s3, s5)</code> (<code>merklixsync</code>, <code>getmerklixbuck</code>, <code>lotus_v2/set_reconciliation.cpp</code>) and, on the Snowstorm host branches (not in <code>fd10cf77a7</code>), Snowstorm's BCH cells. Both are PinSketch-family codes, like minisketch.</li>
+</ul>
+<h2 id="3-requirements">3. Requirements</h2>
+<ul>
+<li><strong>No block cap.</strong> No transport, storage or memory rule may make a block that consensus accepts unreachable. The block is limited by the fee floor only.</li>
+<li><strong>Bounded buffers.</strong> Every buffer a peer can make a node fill has a bound the node chose, and that bound never depends on the block's size.</li>
+<li><strong>Derived, not picked.</strong> Where a bound must exist, it comes from something measured (bandwidth, round-trip time, memory) or from a structural rule (the largest valid transaction). Local resource budgets are operator settings that limit concurrency, never which blocks can be fetched.</li>
+<li><strong>Every piece verifies alone,</strong> against the PoW-authenticated header, before it is stored, used or served.</li>
+<li><strong>Several sources.</strong> Pieces of one block can come from many peers at once.</li>
+<li><strong>Transport is not consensus.</strong> Transport may refuse resources or blame a peer. It never makes a block invalid, except where the committed data itself proves it (an overshoot of <code>header.size</code>, an invalid transaction).</li>
+<li><strong>One validation interface.</strong> Relay, transfer and import all end in the same V2 block validation.</li>
+</ul>
+<h2 id="4-relay-when-nearly-every-transaction-is-already-known">4. Relay: when nearly every transaction is already known</h2>
+<p>Snowstorm's design premise (snowstorm.md §2) is that miners mine a frozen epoch overlay <code>L_k</code>, and that the unfrozen tail is under 1% of a block. Relay tiers, cheapest first:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Stage</th>
+<th>What travels</th>
+<th>Bytes for a 12M-tx block</th>
+<th>Round trips</th>
+<th>Status</th>
+</tr></thead><tbody>
+<tr>
+<td>1. <code>sealedheader</code> matches a local overlay</td>
+<td>header + coinbase</td>
+<td>about 300 B</td>
+<td>0</td>
+<td>in code</td>
+</tr>
+<tr>
+<td>1.5 Snowstorm miniblock delta</td>
+<td>one 913 B frame, up to 44 differences</td>
+<td>about 1 KB</td>
+<td>1</td>
+<td>Snowstorm contract</td>
+</tr>
+<tr>
+<td>2. <strong><code>blkdelta</code></strong> against a named base</td>
+<td>removed TxIDs, added (TxID, TxHash), bodies of added transactions the receiver lacks</td>
+<td>about 64 B per difference, plus missing bodies</td>
+<td>0.5 to 1</td>
+<td>proposed, after launch</td>
+</tr>
+<tr>
+<td>3. <strong>Tree diff</strong>: skeleton, then only differing slots</td>
+<td>skeleton (about 41 B per slot), differing slots' leaf lists or bodies</td>
+<td>depends on the number of differences D: for D = 1,000, a few MB</td>
+<td>2 to 4</td>
+<td>proposed, uses the transfer messages</td>
+</tr>
+<tr>
+<td>4. Full piece transfer</td>
+<td>every slot</td>
+<td>the whole block</td>
+<td>pipelined</td>
+<td>proposed, launch-critical</td>
+</tr>
+<tr>
+<td>(<code>cmpctblock</code>)</td>
+<td>6 B per transaction</td>
+<td>72 MB</td>
+<td>1 to 1.5</td>
+<td>in code; only while it fits a message</td>
+</tr>
+</tbody></table></div>
+<h3 id="4-1-blkdelta">4.1 <code>blkdelta</code></h3>
+<p>The announcer knows which base its block came from: the miner built it, and a relaying node reconstructed it. It states:</p>
+<pre><code class="language-text">blkdelta = BlockID:h32 || base_root:h32 || Prefix || PathProof
+           || CS(nr) || TxID[nr]                 # removed from the base, ascending
+           || CS(na) || (TxID || TxHash)[na]     # added, ascending by TxID</code></pre>
+<p><code>base_root</code> is the <code>Subtree A</code> root of a set every Snowstorm node can name: a frozen overlay <code>L_k</code> (or its predecessor). A receiver that holds a tree with that root applies the delta restricted to <code>Prefix</code>, rebuilds the slot hash, and checks it with <code>PathProof</code> against <code>header.tx_root</code> (section 5.3). Missing added bodies come by TxHash through the existing body fetch (<code>getshorttx</code>, or <code>getdata(MSG_TX)</code>). A delta is cut by prefix like everything else, so a large delta is several messages, each verifiable alone. For a small delta the prefix is the root and the proof is just the coinbase leaf.</p>
+<p>Why it fits: this is Graphene's and Xthin's idea with the base agreed in advance. Graphene needs a Bloom filter and an IBLT because sender and receiver do not know each other's mempools; Snowstorm already makes them agree on <code>L_k</code>, so the delta can be stated exactly. It has no decoding cliff and no false positives. A bogus delta fails the root check and is the sender's provable fault, provided the receiver really holds the named base.</p>
+<p>It is post-launch because Stage 4 already guarantees delivery; <code>blkdelta</code> only cuts latency for blocks that miss Stages 1 and 1.5. It needs a negotiation flag once V2 is released.</p>
+<h3 id="4-2-tree-diff">4.2 Tree diff</h3>
+<p>When the receiver has no tree with the stated base, or no <code>blkdelta</code> arrives, it compares trees directly. The receiver's best candidate (the overlay nearest the block) is a <code>txmerklix</code> tree, which can give its slot hashes at any depth cheaply. Steps:</p>
+<ol>
+<li>Ask the announcer for the skeleton at depth <code>k</code> (section 5.4).</li>
+<li>Slots whose hash equals the local slot hash are complete: the receiver holds exactly those transactions, because the hash commits to every (TxID, TxHash) in the slot.</li>
+<li>For a differing slot: if its hinted count is small, fetch it whole (<code>getblkrange</code>), taking bodies from the mempool where the TxHash matches. Otherwise ask for the skeleton under it and repeat.</li>
+</ol>
+<p>With 16-way descent this is the "Merklix prefix walk" Snowstorm already falls back to (about 5 round trips and about 120 B per difference, snowstorm.md §1). It is deterministic and uses only the transfer messages, so it costs nothing extra to implement.</p>
+<h3 id="4-3-cmpctblock">4.3 <code>cmpctblock</code></h3>
+<p>Keep it for blocks whose compact form fits the requester's message budget; it is existing, tested code. Above that, a node answers <code>getdata(MSG_CMPCT_BLOCK)</code> with <code>notfound</code>, and the requester goes to Stage 3 or 4. Retiring it is an owner decision (section 11).</p>
+<h3 id="4-4-when-a-node-may-relay">4.4 When a node may relay</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Action</th>
+<th>Allowed after</th>
+</tr></thead><tbody>
+<tr>
+<td>Forward <code>sealedheader</code> to high-bandwidth peers</td>
+<td>header PoW and context checks, as today</td>
+</tr>
+<tr>
+<td>Forward <code>blkdelta</code></td>
+<td>the reconstructed slot hashes match <code>tx_root</code> (the body is authenticated, not yet validated)</td>
+</tr>
+<tr>
+<td>Serve verified pieces to peers that ask</td>
+<td>that piece has verified against <code>tx_root</code></td>
+</tr>
+<tr>
+<td>Announce with <code>inv</code> / <code>headers</code> to other peers; count the block as served history; Avalanche-poll it</td>
+<td>the block is connected (fully validated)</td>
+</tr>
+</tbody></table></div>
+<p>A peer that forwarded or served authenticated data of a block that later fails validation is <strong>not</strong> penalized; the PoW spent on the header bounds the abuse. Only a piece that fails its proof is the peer's fault. This is BIP152's rule for high-bandwidth compact blocks, applied to pieces.</p>
+<h2 id="5-full-transfer">5. Full transfer</h2>
+<h3 id="5-1-tree-geometry">5.1 Tree geometry</h3>
+<p>P02 defines, over the block's ordinary transactions:</p>
+<pre><code class="language-text">TxLeaf(id, hash) = H_txroot(00 || id || hash)
+TxNode(d, l, r)  = H_txroot(01 || u16(d) || l || r)
+Empty            = H_txroot(02)
+tx_smt(E, d) = Empty if |E| = 0; TxLeaf if |E| = 1 (any depth); else TxNode(d, tx_smt(E0, d+1), tx_smt(E1, d+1))
+TxRoot = H_txroot(03 || CoinbaseLeaf || tx_smt(all ordinary, 0))</code></pre>
+<p>A <strong>prefix</strong> <code>P</code> at depth <code>k</code> (0..256) fixes TxID bits <code>0..k-1</code> (low bit first within each byte). The <strong>slot</strong> <code>S(P)</code> is the set of the block's ordinary transactions whose TxID has that prefix. Its value is <code>(tag, h)</code> with <code>tag = min(|S(P)|, 2)</code> and <code>h = tx_smt(S(P), k)</code>.</p>
+<h3 id="5-2-the-fold-and-why-the-tag-matters">5.2 The fold, and why the tag matters</h3>
+<p>To fold two children at depth <code>d</code> into their parent:</p>
+<pre><code class="language-text">fold(d, a, b):
+  if a.tag = 0 and b.tag = 0:          (0, Empty)
+  if {a.tag, b.tag} = {0, 1}:          (1, the non-empty side&#x27;s h)     # single leaf collapses upward
+  otherwise:                            (2, TxNode(d, a.h, b.h))        # an empty side contributes Empty</code></pre>
+<p>This reproduces <code>tx_smt</code> exactly. Unlike the UTXO tree's fold in fast sync (where tags 1 and 2 are unauthenticated hints, <code>fast_sync.h:29-33</code>), here <strong>tags 1 and 2 are authenticated</strong>: a single leaf next to an empty sibling collapses, two or more entries do not, and the leaf/node domain bytes (00/01) differ. A wrong tag gives a different root.</p>
+<h3 id="5-3-path-proof">5.3 Path proof</h3>
+<pre><code class="language-text">Prefix    = depth:u16 || bits[ceil(depth/8)]          # bits at and above depth are zero
+Node      = tag:u8 || h:h32 if tag != 0
+PathProof = CoinbaseLeaf:h32 || Node[depth]           # sibling at depth-1 first, down to depth 0</code></pre>
+<p>Verify a slot value <code>v</code> for <code>P</code>: for <code>d = depth-1</code> down to <code>0</code>, take the sibling, put <code>v</code> left if <code>bit(P, d) = 0</code> and right otherwise, <code>v = fold(d, left, right)</code>. Then require <code>H_txroot(03 || CoinbaseLeaf || v.h) == header.tx_root</code>. Size: 32 + 33·k bytes at most, about 430 B at depth 12, 0.06% of a 732 KB piece.</p>
+<p>A prefix under a collapsed single leaf, or in an empty region, needs no special case: its slot is that one transaction or empty, the siblings below the collapse point are empty, and the fold passes the leaf upward.</p>
+<h3 id="5-4-skeleton-getblkskel-blkskel">5.4 Skeleton: <code>getblkskel</code> / <code>blkskel</code></h3>
+<pre><code class="language-text">getblkskel = BlockID:h32 || Prefix || rel:u8
+blkskel    = BlockID:h32 || Prefix || rel:u8 || PathProof_or_Coinbase
+             || Entry[2^rel]                         # child slots of P at depth+rel, index bit j = key bit depth+j
+Entry      = tag:u8 || [h:h32 || count:CS || bytes:CS if tag != 0]</code></pre>
+<p>For <code>Prefix</code> at depth 0, <code>PathProof_or_Coinbase</code> is <code>Bytes(CoinbaseTx)</code> instead of a hash, so one request at the root gives the receiver the coinbase and the top of the tree. The receiver folds the <code>2^rel</code> entries up to <code>P</code>, then checks <code>P</code> with the proof. The hashes and tags are authenticated. <code>count</code> and <code>bytes</code> are <strong>hints</strong>: they are checked when that slot's data arrives, and a mismatch is the responder's fault. At the root, the byte hints plus the envelope must equal <code>header.size</code>; an honest server always passes.</p>
+<p>Sizes: depth 12 is 4,096 entries, about 168 KB; depth 16 is about 2.7 MB. A requester wanting more slots asks for skeletons under sub-prefixes, so skeleton messages stay as small as the requester wants. The requester chooses <code>rel</code>; a server may answer <code>notfound</code> for any <code>rel</code> it will not compute and should keep the top levels of each recent block's tree (for depth 16, about 2.7 MB per block) to answer cheaply.</p>
+<h3 id="5-5-pieces-getblkrange-blkrange">5.5 Pieces: <code>getblkrange</code> / <code>blkrange</code></h3>
+<pre><code class="language-text">getblkrange = BlockID:h32 || Prefix || max_bytes:u64
+blkrange    = BlockID:h32 || Prefix || status:u8 || body
+  status 0 DATA:        PathProof || CS(count) || Bytes(Tx)[count]     # every TxID has the prefix; ascending TxID
+  status 1 UNAVAILABLE: (empty)                                          # not held now; try elsewhere or later
+  status 2 TOO_LARGE:   count:CS || bytes:u64                            # slot exceeds max_bytes: split it, or raise the budget if count = 1</code></pre>
+<p>The receiver checks, before storing anything: every TxID has the prefix, TxIDs are strictly ascending, the frames parse with exact consumption, <code>tag</code>/<code>tx_smt</code> of the set folds through <code>PathProof</code> to <code>tx_root</code>, and the running total of verified bytes stays within <code>header.size</code> minus the envelope. Any failure except the size check is the sender's fault (misbehaviour, disconnect from block download). An overshoot of <code>header.size</code> by authenticated data proves the block invalid, since the committed set determines the size.</p>
+<p>The response to a DATA request must not exceed <code>max_bytes</code>, except that it never splits a transaction: a slot holding one transaction larger than <code>max_bytes</code> is answered TOO_LARGE with its size, and the requester re-asks with a budget that covers it when it can allocate one (section 6.3).</p>
+<p>There are no request ids and no cancel message. <code>(BlockID, Prefix)</code> names a request, and a peer has at most one outstanding request per name. A response to a request that the requester already completed elsewhere (endgame, section 5.8) is discarded without penalty.</p>
+<h3 id="5-6-choosing-depth">5.6 Choosing depth</h3>
+<p>The requester picks a target piece size <code>T</code> (section 6) and the depth <code>k = ceil(log2(body_bytes / T))</code>, clamped at 0, where <code>body_bytes = header.size − 138</code>. Worked examples with <code>T</code> = 1 MiB:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Block</th>
+<th>k</th>
+<th>Slots</th>
+<th>Mean slot</th>
+</tr></thead><tbody>
+<tr>
+<td>2 MB</td>
+<td>1</td>
+<td>2</td>
+<td>1 MB</td>
+</tr>
+<tr>
+<td>3.0 GB design (12M tx)</td>
+<td>12</td>
+<td>4,096</td>
+<td>732 KB, about 2,930 tx</td>
+</tr>
+<tr>
+<td>8.3 GB worst bytes (about 1M tx of 8 KiB)</td>
+<td>13</td>
+<td>8,192</td>
+<td>1.0 MB, about 124 tx</td>
+</tr>
+</tbody></table></div>
+<p>Honest TxIDs are uniform, so slots at one depth differ by sampling noise only. A ground TxID set can overfill a slot (about 2^k hash attempts per transaction to land k bits deep); the skeleton's byte hint shows it and the requester asks for deeper prefixes under that slot, down to single transactions if need be. No depth limit is needed below 256.</p>
+<p>A depth-0 request is the whole block in one message. For small blocks, the common case at launch, the transfer is one request, much like <code>getdata(MSG_BLOCK)</code> today.</p>
+<h3 id="5-7-body-order-and-storage">5.7 Body order and storage</h3>
+<p>Consensus requires the serialized body in ascending byte order of TxID (CTOR, C07). Because the tree routes bits low bit first, a slot at a depth that is a multiple of 8 is a contiguous run of that order, but a slot at depth 12, say, is 16 strided runs. P02's sentence "Subtree A is naturally ordered by ascending TxID (matching CTOR)" holds only at byte-aligned depths.</p>
+<p>The design does not depend on contiguity. Nothing hashes the raw body: the size check is order-free, and BlockID covers the header. A receiver stores pieces as they arrive and produces canonical bytes only when someone needs them.</p>
+<p><strong>Option (owner decision D1): make the body order the tree order.</strong> Sorting ordinary transactions by the tree's key order (each TxID byte read low bit first) instead of <code>memcmp</code> order changes one consensus rule and no commitment, and is free before genesis. Then every slot at every depth is one contiguous byte range of the body: serving a piece is one <code>pread</code>, reassembly is concatenation, and the stored block is the canonical block. The cost is regenerating vectors that fix body order and changing the block assembler's and the reference model's sort. Two-phase validation (outputs before inputs, C12) already makes in-block order irrelevant to validity. Recommended.</p>
+<p>Storage at launch:</p>
+<ul>
+<li>Partial blocks live in a spool, <code>blocks/partial/&lt;BlockID&gt;/</code>: one file of verified pieces in arrival order, plus an index of <code>(Prefix, offset, length, count)</code>. The spool's growth is checked against <code>header.size</code>, and free disk for the remainder is checked before each new piece is requested. Short of disk is a capacity refusal, reported as such, never an invalid block.</li>
+<li>On completion the body is written to block storage as one record, either in canonical order (a sequential rewrite, a few seconds per GB) or, with D1, by concatenation. Block storage needs u64 sizes and positions, and a block above the file-size target gets its own file. This replaces the 128 MiB assert (F5).</li>
+<li>Each stored block keeps a slot index at byte-aligned depths 8 and 16 (with D1, any depth is one range lookup), so serving a piece reads one or a few ranges.</li>
+<li>On restart, the spool's index is re-verified against the header (each piece's proof is cheap to recheck) and the download resumes. A partial spool for a header that left the candidate set is deleted.</li>
+</ul>
+<h3 id="5-8-fetching-from-many-peers">5.8 Fetching from many peers</h3>
+<p>The fetcher keeps per block: the slot plan (from the skeleton), the state of each slot (wanted, in flight to which peer and since when, verified), and per peer: measured throughput <code>r_p</code>, round-trip time <code>RTT_p</code>, bytes in flight.</p>
+<ul>
+<li><strong>Sources.</strong> Any peer that announced the block (<code>sealedheader</code>, <code>headers</code>, <code>inv</code>, <code>blkdelta</code>) is a candidate. UNAVAILABLE costs one small round trip and moves the slot elsewhere.</li>
+<li><strong>Assignment.</strong> Hand out slots to peers in proportion to <code>r_p</code>, keeping each peer's window full (section 6.1). Prefer peers that have served this block.</li>
+<li><strong>Deadline.</strong> A request is late after <code>RTT_p + 3 · bytes_hint / r_p + slack</code>. A late slot is also asked of another peer; repeated lateness drops the peer from this block's sources and feeds the existing stall logic.</li>
+<li><strong>Endgame.</strong> When the remaining wanted slots are fewer than twice the number of active sources, ask each remaining slot of two peers (BitTorrent's endgame). The wasted bytes are bounded by the endgame size.</li>
+<li><strong>IBD.</strong> Headers-first stays. The look-ahead window becomes <strong>bytes</strong>, not 1,024 blocks: blocks fetched but not yet connected may use up to the spool budget. Several small blocks can be in flight to one peer, and one large block can be spread over many.</li>
+</ul>
+<h2 id="6-flow-control-and-memory-bounds">6. Flow control and memory bounds</h2>
+<h3 id="6-1-per-peer">6.1 Per peer</h3>
+<p>A peer's in-flight window is its bandwidth-delay product with a factor of two, the standard way to keep a link full:</p>
+<pre><code class="language-text">W_p = max(T, 2 · r_p · RTT_p)        # bytes requested from p and not yet received</code></pre>
+<p><code>r_p</code> and <code>RTT_p</code> are measured (ping/pong, completed requests). A new peer starts at one piece and grows as a TCP window does. Example: 1 Gbit/s at 100 ms gives <code>W_p</code> ≈ 25 MB, about 24 pieces of 1 MiB.</p>
+<h3 id="6-2-per-node">6.2 Per node</h3>
+<p><code>M_in</code>, the node-wide in-flight budget, is the sum over all block downloads. It is a local resource setting with a default derived from physical memory (proposal: 1/16 of RAM). When the sum of <code>W_p</code> would exceed it, windows shrink proportionally. <code>M_in</code> limits speed only: any <code>M_in</code> of at least one piece plus the largest transaction frame (6.3) still completes every block.</p>
+<p>The disk spool needs free space for <code>header.size</code> per block in progress, which the node checks as it goes.</p>
+<h3 id="6-3-per-message">6.3 Per message</h3>
+<ul>
+<li><strong>Unsolicited messages</strong> (announcements, <code>sealedheader</code>, <code>blkdelta</code>'s first part, pings) keep a small fixed bound, 2 MiB as today. These are all small by design, and a too-large announcement is cut by prefix.</li>
+<li><strong>Solicited responses</strong> may be as large as the request's stated <code>max_bytes</code>. The net layer knows what it asked for, so the deserializer checks the incoming length against the outstanding requests from that peer (F4's progressive allocation stays).</li>
+<li><strong>The floor.</strong> One transaction cannot be split by <code>blkrange</code>. A node must therefore be able to accept one solicited response of <code>MaxTxFrame</code> bytes, the largest transaction the structural rules allow plus its frame and proof. Under the development profile's VM bounds (<code>MAX_ARGUMENTS</code> 64 × <code>MAX_ELEMENT_BYTES</code> 8,192 per input, 256 inputs, X25), that is about 136 MB. That is large but finite, and it is derived from the structural rules, not picked. It is allocated progressively and only when actually requested, so a node holds at most a few such buffers.</li>
+<li><strong>Removing the floor (post-launch).</strong> <code>TxHash</code> commits to <code>FullInputsRoot</code>, an indexed Merkle root over each input's full bytes, and to <code>OutputsRoot</code>. A transaction can therefore travel as its 112-byte identity preimage plus one input or output at a time, each with an indexed Merkle path. The atomic unit becomes one input, about 530 KB under the same bounds. This is <code>gettxpart</code>/<code>txpart</code>, which also fixes <code>tx</code> relay for transactions above 2 MiB (F1).</li>
+</ul>
+<p>Is the floor a cap? No. It is a buffer size that every valid transaction fits by construction. If X25's final values move it, it moves with them.</p>
+<h2 id="7-dos-resistance">7. DoS resistance</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Attack</th>
+<th>Bound</th>
+</tr></thead><tbody>
+<tr>
+<td>A header claiming a huge <code>size</code> with no real body</td>
+<td>No piece is requested before the header passes PoW, context checks and the existing anti-DoS work threshold. Nothing is allocated in proportion to <code>header.size</code>; the spool grows only by verified pieces. A PoW-valid header costs the attacker a block reward.</td>
+</tr>
+<tr>
+<td>A real but invalid block with a valid PoW header</td>
+<td>At most <code>header.size</code> bytes are fetched, and less if an invalid transaction or an overshoot appears early; the header is then marked invalid and downloads stop. Peers that served authenticated pieces are not penalized.</td>
+</tr>
+<tr>
+<td>Garbage pieces</td>
+<td>The proof fails; the sender is at fault (misbehaviour, dropped as a source). The cost is one piece.</td>
+</tr>
+<tr>
+<td>False skeleton hints</td>
+<td>Scheduling only. The hint is checked when the slot arrives; a mismatch is the responder's fault.</td>
+</tr>
+<tr>
+<td>Slow peers (slowloris)</td>
+<td>Per-request deadlines from measured rate; reassignment; endgame.</td>
+</tr>
+<tr>
+<td>Request floods (amplification)</td>
+<td>Serving is requester-paid: one request, one bounded response. A serve budget per peer (token bucket sharing the upload capacity fairly among requesters), as Snowstorm's serve allowance does for bodies. Serve only blocks on the active chain or recent PoW-valid candidates; keep upstream's limits for old blocks. Skeletons come from the cached tree top.</td>
+</tr>
+<tr>
+<td>Many competing PoW-valid headers at one height</td>
+<td>Fetch bodies only for the most-work candidates, as upstream; delete spools of headers that leave the candidate set.</td>
+</tr>
+<tr>
+<td>TxID grinding to unbalance slots</td>
+<td>Split by deeper prefix. The grinder pays about 2^k hashes per transaction.</td>
+</tr>
+<tr>
+<td>Compression bombs on WebSocket, QUIC and WebTransport</td>
+<td>The existing decompressed-size checks, now against the solicited budget instead of the block size.</td>
+</tr>
+<tr>
+<td>Unsolicited large messages (F3 today)</td>
+<td>Eliminated: only solicited responses can be large, up to what was asked.</td>
+</tr>
+</tbody></table></div>
+<h2 id="8-message-framing">8. Message framing</h2>
+<ul>
+<li><strong>Keep the u32 length.</strong> It now bounds one message, and every message is bounded by its requester's budget or the 2 MiB control bound, so 4 GiB is far away. Block-level sizes are u64 (<code>header.size</code>, <code>bytes</code> hints, <code>max_bytes</code>). Nothing anywhere encodes a block's length in 32 bits.</li>
+<li><strong>Remove the block coupling.</strong> <code>IsBlockLike</code> and <code>GetBlockPayloadLimit</code> go. No message's limit derives from <code>excessiveblocksize</code>, the adaptive size or any block property. <code>block</code> stays only for blocks whose serialization fits the requester's budget; otherwise <code>notfound</code> and the piece path.</li>
+<li><strong>WebSocket</strong> (<code>p2p-v2</code>, one P2P message per WebSocket message): <code>read_message_max</code> becomes the node's largest acceptable solicited response, not the block limit. Beast grows its buffer as bytes arrive. A future refinement checks the inner length against outstanding requests before reading the body.</li>
+<li><strong>QUIC and WebTransport:</strong> the piece messages belong to the existing BLOCK stream class (tag 5). Per-stream flow-control windows follow <code>W_p</code>. Several BLOCK streams per connection would avoid head-of-line blocking between pieces; that is a measured optimization, not a requirement.</li>
+<li><strong>New p2p-v2 ids</strong> are appended to <code>g_p2p_v2_message_types</code> (append-only). V2 is unreleased, so the four transfer messages are mandatory with no feature flag, per the no-compat rule for unreleased tiers. <code>blkdelta</code> and <code>txpart</code>, if they land after launch, need a negotiated flag in <code>sendinvshort</code>.</li>
+</ul>
+<h2 id="9-interaction-with-validation">9. Interaction with validation</h2>
+<h3 id="9-1-at-launch-assemble-then-validate">9.1 At launch: assemble, then validate</h3>
+<p>On completion the verified pieces are assembled into the block and handed to the existing V2 validation, exactly as an imported block. This is correct and needs no validation change. Its cost is memory: the block plus per-transaction object overhead, which grows with block size. Two to three times the block's bytes is a reasonable guess to measure, so about 6–9 GB for a design block and about 17–25 GB for the worst bytes block. That is a validator hardware requirement in the sense of N06a, not a protocol cap, but it should be measured and published, and it is the main reason to do 9.2 soon.</p>
+<h3 id="9-2-after-launch-streaming-validation">9.2 After launch: streaming validation</h3>
+<p>Work per piece as it arrives, in parallel across pieces:</p>
+<ol>
+<li>Parse, compute TxID and TxHash, verify the proof (already required).</li>
+<li>Context-free checks and cost <code>L(tx)</code>; keep running totals of bytes, count and cost.</li>
+<li>For a transaction whose TxHash is in a validated overlay built on the same parent, reuse the validation result as C20 allows (same leaf, arguments, resolved coins and rule set). This is most transactions when Snowstorm works.</li>
+<li>Resolve inputs against the parent state. Found: check signatures and scripts now. Already spent by an earlier piece: the block is invalid. Not found: <strong>defer</strong>. Because the block applies all outputs before all inputs (C12), the coin may be created by a piece that has not arrived yet.</li>
+<li>Insert the piece's outputs into a block-local output map, sharded by outpoint key.</li>
+</ol>
+<p>At completion: resolve the deferred inputs against the block-local outputs (missing now means invalid), run the deferred checks (C12a), the coinbase bound, total cost and the burn floor, the UTXO tree update (sharded, as <code>SmtBatchUpdateParallel</code> already does), <code>MonetaryState</code> and <code>state_root</code>. Commit atomically. Memory becomes the in-flight pieces plus the block-local outputs and spent set, which are proportional to the block's outputs, not its bytes; a witness-heavy worst block has few outputs per byte.</p>
+<p>A piece may reject the block early only for failures that no later piece can change: a context-free failure, a signature failing on a resolved coin, a double spend, an overshoot of size or cost. "Coin not found" never rejects early.</p>
+<h3 id="9-3-relay-and-validation">9.3 Relay and validation</h3>
+<p>See 4.4. In short: authenticated data may be served at once; a block is announced as valid only after it connects; nobody is penalized for passing on authenticated data of a block that later fails.</p>
+<h2 id="10-prior-art">10. Prior art</h2>
+<p>These summaries are from memory and were not rechecked for this note; figures are approximate.</p>
+<ul>
+<li><strong>Bitcoin compact blocks (BIP152, 2016).</strong> Six-byte SipHash short IDs keyed per block, a prefilled coinbase, <code>getblocktxn</code> for misses. High-bandwidth mode sends the compact block after checking only the header, which is where the "relay before validation, don't penalize" rule comes from. Lotusd's <code>cmpctblock</code> is this, over TxHash. Its cost is linear in the transaction count, so it does not reach multi-GB blocks.</li>
+<li><strong>Xthin (Bitcoin Unlimited, 2016).</strong> The receiver sends a Bloom filter of its mempool with its request, so the sender can include the bodies it lacks and save a round trip; 8-byte short hashes.</li>
+<li><strong>Graphene (Ozisik et al., SIGCOMM 2019).</strong> A Bloom filter plus an IBLT, a fraction of compact-block size; relies on canonical transaction order so no order needs sending. Like any fixed-capacity sketch, it fails when the difference is larger than expected. <code>blkdelta</code> keeps the small size without the cliff by naming an agreed base, which Snowstorm provides.</li>
+<li><strong>Xthinner (Toomim, 2019).</strong> About 12–16 bits per transaction by encoding sorted TxID prefixes; again depends on canonical order.</li>
+<li><strong>Gigablock Testnet (Bitcoin Unlimited, nChain and UBC, 2017–2018).</strong> Produced blocks around 1 GB. The first bottleneck reported was mempool admission (single-threaded transaction acceptance), not block propagation, once Xthin relay was in use. The lesson for Lotus: transaction relay and admission at 100k tx/s (Snowstorm's job) matter more than block bytes. Block transfer must still exist for cold nodes.</li>
+<li><strong>Solana Turbine.</strong> The leader splits block data into packet-sized shreds, erasure-codes them in batches and sends them down a stake-weighted tree with large fanout. "Merkle shreds" carry a Merkle path to a root the leader signs, so each shred verifies alone and is forwarded before the block completes. The same two ideas are here: per-piece verification against a commitment, and forwarding before completion. Erasure coding is not proposed; it pays when packets are lost on a fixed tree, while TCP, QUIC and multiple sources already handle loss here.</li>
+<li><strong>Ethereum.</strong> EIP-4844 blob sidecars (128 KiB each) gossip separately from the block, each with a Merkle inclusion proof of its commitment into the block body, so each verifies alone and arrives in parallel. PeerDAS (EIP-7594) adds erasure-coded columns so nodes can sample. Also <strong>snap sync (snap/1)</strong>: state is fetched in key ranges with boundary Merkle proofs against the state root, and each request states a soft byte limit for its response. That is very close to <code>getblkrange</code> with <code>max_bytes</code>.</li>
+<li><strong>BitTorrent.</strong> Pieces verified by hash, endgame mode, rarest-first. BitTorrent v2 (BEP 52) uses per-file Merkle trees and lets a peer request proof layers for a range, as <code>getblkskel</code> does.</li>
+<li><strong>Erlay and minisketch (Naumenko et al., CCS 2019).</strong> PinSketch set reconciliation for transaction relay. Lotusd has no minisketch, but its Merklix bucket power sums and Snowstorm's BCH cells are the same family. They serve transaction relay and Stage 1.5; block transfer does not need a sketch.</li>
+<li><strong>In-tree: fast sync shards (<code>utxoroots</code>/<code>utxoshard</code>).</strong> The same prefix cut, with boundary siblings and cardinality tags, applied to the UTXO tree. The piece code should share its prefix and fold helpers.</li>
+</ul>
+<h2 id="11-owner-decisions">11. Owner decisions</h2>
+<ol>
+<li><strong>D1. Body order equals tree order</strong> (section 5.7). Recommended: it costs one rule and some vector regeneration before genesis, and makes serving and storage simpler permanently. If declined, the design still works with an offset index.</li>
+<li><strong>D2. <code>cmpctblock</code>.</strong> Keep it for small blocks at launch (recommended, as it is working code), or retire it in V2 in favour of <code>sealedheader</code>, <code>blkdelta</code> and pieces. Retiring it before <code>blkdelta</code> exists would make Stage 3 (tree diff) the first fallback.</li>
+<li><strong>D3. Local budget defaults.</strong> <code>M_in</code> (proposal: 1/16 of RAM) and the spool's disk allowance. These limit concurrency only.</li>
+<li><strong>D4. Launch scope.</strong> Section 13's launch-critical set, or less. Launching without piece transfer leaves the u32 field and buffer sizes as a real block cap (4 GiB at most, the configured block limit in practice) and the 128 MiB crash in place, contrary to the no-caps principle. If time runs out, the minimum is: fix the storage assert and u32 positions, decouple message limits from the block limit, and remove X1.</li>
+<li><strong>D5. Transaction segmentation timing.</strong> Launch with the derived <code>MaxTxFrame</code> floor (recommended), or add <code>txpart</code> before launch.</li>
+</ol>
+<h2 id="12-draft-normative-text-for-peering-md-proposal-only">12. Draft normative text for <code>peering.md</code> (proposal only)</h2>
+<p><em>To replace section 6 (N05) and amend sections 3, 5 and 8. Not applied.</em></p>
+<blockquote><h3 id="6-block-transfer-by-transaction-tree-slot-n05">6. Block transfer by transaction-tree slot (N05)</h3>
+<p>No message carries a complete block except <code>block</code>, which a node sends only when the block's serialization does not exceed the requester's stated budget. A node MUST be able to obtain every block that is valid under the consensus rules, of any size, through the messages in this section.</p>
+<p><strong>Slots.</strong> A prefix is <code>depth:u16 || bits[ceil(depth/8)]</code> with <code>depth</code> in 0..256 and all bits at positions <code>depth</code> and above zero; a non-canonical prefix rejects the message. The slot of a prefix is the set of the block's non-coinbase transactions whose TxID has those bits, under P02's bit order. A slot's value is <code>(tag, h)</code>, where <code>tag</code> is 0 for an empty slot, 1 for one transaction and 2 for more, and <code>h</code> is P02's <code>tx_smt</code> of the slot at that depth. Values fold as: two empty children give <code>(0, EmptyTxRoot)</code>; one empty and one single child give the single child's value; otherwise <code>(2, TxNode(d, l, r))</code>, an empty child contributing <code>EmptyTxRoot</code>.</p>
+<p><strong>Path proof.</strong> <code>CoinbaseLeaf:h32</code> followed by one <code>tag:u8 || h:h32 if tag != 0</code> per depth from <code>depth-1</code> down to 0. A slot value is proved when folding it with the siblings and hashing <code>03 || CoinbaseLeaf || result</code> gives the header's <code>tx_root</code>.</p>
+<p><strong>Messages.</strong> <code>getblkskel(BlockID, Prefix, rel:u8)</code> asks for the values of the <code>2^rel</code> slots under a prefix. <code>blkskel</code> answers with those values, each nonempty one followed by <code>count:CS || bytes:CS</code> hints, and with the prefix's path proof, or with <code>Bytes(CoinbaseTx)</code> when the prefix is the root. <code>getblkrange(BlockID, Prefix, max_bytes:u64)</code> asks for one slot. <code>blkrange</code> answers with status 0 and the path proof, <code>CS(count)</code> and the slot's framed transactions in ascending TxID order; with status 1 when the responder does not hold the slot now; or with status 2, <code>count:CS</code> and <code>bytes:u64</code>, when the slot's framed size exceeds <code>max_bytes</code>. A responder MUST NOT exceed <code>max_bytes</code> and MUST NOT split a transaction. Unknown status values reject.</p>
+<p><strong>Verification.</strong> A receiver MUST verify a <code>blkskel</code> or <code>blkrange</code> against the header before storing, using or serving any of it. It MUST check that every transaction has the prefix, that TxIDs strictly ascend, that frames parse with exact consumption, and that the slot value folds to <code>tx_root</code>. A failure is the sender's fault and MUST NOT be recorded against the block. Hints are checked when the slot arrives; a wrong hint is the sender's fault. If authenticated slots' bytes plus the block envelope exceed the header's <code>size</code>, or differ from it once every slot is held, the block is invalid.</p>
+<p><strong>Requests and resources.</strong> A node MUST NOT request slots of a block before its header has passed proof-of-work, context and anti-DoS work checks. It keeps at most one outstanding request per peer, block and prefix. It MUST NOT allocate memory or disk in proportion to a header's claimed size before receiving authenticated data. A node MUST accept a solicited response up to the <code>max_bytes</code> it stated and MUST be able to state, for a single-transaction slot, a <code>max_bytes</code> covering the largest transaction the structural rules allow. Unsolicited messages keep the fixed control-message bound. Local budgets for in-flight bytes and disk limit concurrency only; refusing for want of local resources is reported as a capacity refusal, never as invalidity.</p>
+<p><strong>Relay.</strong> A node MAY serve authenticated slots of a block it has not yet validated. It MUST NOT announce a block with <code>inv</code> or <code>headers</code>, or count it as served history, before validating it. A node MUST NOT penalize a peer for serving authenticated data of a block that later fails validation.</p>
+<p>The u32 message length bounds one message. It does not bound a block, and no message limit depends on block size or on any node-local block-size setting.</p></blockquote>
+<p>Amendments:</p>
+<ul>
+<li>Section 3: delete "<code>receive_limit</code> must be in 1..16 MiB inclusive" and the 16 MiB ceiling. Replace with "Unsolicited messages are bounded by 2 MiB; solicited responses by the requester's stated budget (section 6)." (The <code>v2hello</code> text itself is pending the launch-plan item to document the code's actual p2p-v2 handshake.)</li>
+<li>Section 5.2: "If compact encoding itself would exceed the requester's budget, answer <code>notfound(MSG_CMPCT_BLOCK)</code>; the requester fetches the block by slot (section 6), first comparing the block's skeleton against its candidate tree and fetching only the slots that differ."</li>
+<li>Section 8 (QUIC): replace "larger-object streaming remains N05 follow-up" with "slot messages travel on bulk streams under the same budgets".</li>
+</ul>
+<h2 id="13-implementation-plan-for-lotusd">13. Implementation plan for lotusd</h2>
+<h3 id="13-1-launch-critical">13.1 Launch-critical</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>#</th>
+<th>Work</th>
+<th>Files (new ones marked new)</th>
+<th>Size</th>
+<th>Days</th>
+</tr></thead><tbody>
+<tr>
+<td>L1</td>
+<td>Block storage above 128 MiB: u64 sizes and positions, a dedicated file for large blocks, no assert; the same for undo records and <code>ReadBlock</code></td>
+<td><code>node/blockstorage.{h,cpp}</code>, <code>flatfile.h</code></td>
+<td>about 300 LOC</td>
+<td>2–3</td>
+</tr>
+<tr>
+<td>L2</td>
+<td>Remove the block coupling from transport: drop <code>IsBlockLike</code>/<code>GetBlockPayloadLimit</code>; solicited-budget check in both deserializers; WebSocket and QUIC read limits from the largest solicited budget; remove the header size check against <code>excessiveblocksize</code> (X1)</td>
+<td><code>protocol.{h,cpp}</code>, <code>net.{h,cpp}</code>, <code>net_websocket_bridge.h</code>, <code>net_websocket_codec.cpp</code>, <code>net_quic/quic_peer_sock.cpp</code>, <code>validation.cpp:9102</code></td>
+<td>about 250 LOC</td>
+<td>2</td>
+</tr>
+<tr>
+<td>L3</td>
+<td>Slot library: prefix, fold, path proof, skeleton build and verify, slot verify; shared prefix helpers with fast sync</td>
+<td><code>lotus_v2/tx_slots.{h,cpp}</code> (new), <code>lotus_v2/tx_merklix.{h,cpp}</code> (slot values at a depth), <code>lotus_v2/fast_sync.cpp</code></td>
+<td>about 700 LOC + 500 test</td>
+<td>3–4</td>
+</tr>
+<tr>
+<td>L4</td>
+<td>Reference model and vectors: the same in Python, vectors shared with C++</td>
+<td><code>tools/lotus-v2-reference/lotus_v2_reference/tx_slots.py</code> (new), <code>tests/test_tx_slots.py</code> (new), <code>src/lotus_v2/testdata/</code></td>
+<td>about 300 LOC</td>
+<td>1–2</td>
+</tr>
+<tr>
+<td>L5</td>
+<td>Wire: four messages, p2p-v2 ids, codecs, fuzz targets</td>
+<td><code>protocol.{h,cpp}</code>, <code>lotus_v2/tx_slots_wire.{h,cpp}</code> (new), <code>test/fuzz/v2_block_slots.cpp</code> (new)</td>
+<td>about 400 LOC</td>
+<td>2</td>
+</tr>
+<tr>
+<td>L6</td>
+<td>Fetcher: per-block slot plan, per-peer windows, deadlines, endgame, byte-based IBD window; serving with per-peer budget</td>
+<td><code>node/block_slot_fetcher.{h,cpp}</code> (new), <code>net_processing.cpp</code> (handlers, <code>FindNextBlocksToDownload</code>, the <code>sealedheader</code> miss path, serving)</td>
+<td>about 1,500 LOC</td>
+<td>6–8</td>
+</tr>
+<tr>
+<td>L7</td>
+<td>Spool: partial-block store, restart recovery, cleanup; reassembly into the V2 validation entry</td>
+<td><code>node/block_spool.{h,cpp}</code> (new), <code>validation.cpp</code></td>
+<td>about 500 LOC</td>
+<td>3</td>
+</tr>
+<tr>
+<td>L8</td>
+<td>Tests, review fixes, bench</td>
+<td>below</td>
+<td></td>
+<td>4–5</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>Total</strong></td>
+<td></td>
+<td>about 4,000 LOC + tests</td>
+<td><strong>23–29</strong> (19–24 before L8)</td>
+</tr>
+</tbody></table></div>
+<p>Two lanes can run in parallel: L1+L2+L7 (storage and transport) and L3+L4+L5 (slot library and wire), joining at L6. Per the project's commit rules each item is several commits that compile and work alone, every new test is shown failing first, and the work gets independent review. If D1 is accepted, its consensus change (sort order, block assembler, reference, vectors) is about 1–2 more days in the V2 restack and should go first.</p>
+<h3 id="13-2-after-launch">13.2 After launch</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>#</th>
+<th>Work</th>
+<th>Days</th>
+</tr></thead><tbody>
+<tr>
+<td>P1</td>
+<td>Streaming validation (section 9.2): piece-wise checks, deferred inputs, sharded block-local outputs</td>
+<td>8–12</td>
+</tr>
+<tr>
+<td>P2</td>
+<td><code>blkdelta</code> and its negotiation flag; relaying the delta onward</td>
+<td>3–4</td>
+</tr>
+<tr>
+<td>P3</td>
+<td><code>gettxpart</code>/<code>txpart</code>: transaction segmentation by input; also for <code>tx</code> relay above 2 MiB</td>
+<td>3–4</td>
+</tr>
+<tr>
+<td>P4</td>
+<td>Availability bitmaps (<code>blkhave</code>) for cut-through swarms; several BLOCK streams on QUIC</td>
+<td>2–3</td>
+</tr>
+<tr>
+<td>P5</td>
+<td>Decide <code>cmpctblock</code> (D2) from measurements</td>
+<td>—</td>
+</tr>
+</tbody></table></div>
+<h3 id="13-3-tests">13.3 Tests</h3>
+<p>Unit (C++ and Python against the same vectors):</p>
+<ul>
+<li>Fold and proof: empty, single and multi slots; prefixes under a collapsed leaf and in empty regions; depths 0, 1, 7, 8, 12, 16, 255 and 256; every tag change (0↔1, 1↔2) rejected; siblings swapped or truncated; non-canonical prefix bits; trailing bytes.</li>
+<li>Slot content: a transaction outside the prefix; descending or duplicate TxIDs; a missing or extra transaction; exact-consumption failures.</li>
+<li>Skeleton: its fold equals <code>tx_smt</code> for random sets; hint mismatch detection; root byte hints equal <code>header.size</code>.</li>
+<li>Grinding: 64 TxIDs sharing 40 bits split down to single slots.</li>
+<li>Size accounting: overshoot detected on the first piece that crosses <code>header.size</code>.</li>
+<li>Storage: write and read a 5 GiB block record through the new positions (sparse file); the old assert is gone.</li>
+</ul>
+<p>Fuzz: <code>blkskel</code>, <code>blkrange</code>, path proofs; the fetcher state machine against random peer behaviour (silent, slow, lying hints, garbage, duplicates, late answers).</p>
+<p>Functional (all new; regtest; dynamic loopback ports):</p>
+<ul>
+<li><code>p2p_v2_block_slots.py</code>: two nodes; a 20 MB block fetched with a 64 KiB budget, so it goes by slots; restart halfway and resume from the spool; UNAVAILABLE and TOO_LARGE paths; a single 3 MB transaction (above the 2 MiB control bound).</li>
+<li><code>p2p_v2_block_slots_multipeer.py</code>: one receiver, five servers: one silent, one slow, one sending a bad proof (disconnected), one with wrong hints. The block completes; no honest server is penalized; per-peer shares follow throughput.</li>
+<li><code>p2p_v2_block_slots_adversarial.py</code>: a PoW-valid header with a false <code>size</code> (download stops at the overshoot); an invalid transaction in one slot (block invalid, servers not penalized); a ground-TxID hot slot.</li>
+<li><code>p2p_v2_sealedheader_miss.py</code>: the miner includes transactions outside the frozen overlay, so the <code>sealedheader</code> misses; receivers recover by tree diff and fetch only the differing slots (assert bytes received ≪ block size).</li>
+<li><code>feature_v2_block_over_u32.py</code> (extended, memory-guarded): a block above 4 GiB, about 4.5 GiB of 8 KiB witness transactions (about 590,000 transactions; cheap to sign), mined and transferred between two nodes. Needs about 15 GB of disk. Under 9.1 the receiver needs roughly 10–14 GB of RAM to validate; record peak RSS.</li>
+</ul>
+<p>The 38-node harness (the Snowstorm shared mesh used for voting tests):</p>
+<ul>
+<li><code>p2p_v2_large_block_mesh.py</code>, <strong>512 MiB</strong> bytes-heavy block, about 19 GB of disk across 38 nodes, within the "30 GB free, one run at a time" rule. The block's transactions are pre-relayed, then the block is mined (a) on the frozen overlay (expect Stage 1 everywhere) and (b) with 5% of its transactions outside it (expect tree diff and slot fetch), and (c) delivered to a cold node joining late (full multi-peer transfer while other nodes serve cut-through). Record, per node, time to connect, bytes received, peak RSS and spool peak.</li>
+<li><strong>A multi-GB block over 38 nodes does not fit the current machine.</strong> A 3 GB block needs about 114 GB of disk for the bodies alone, and under 9.1 about 38 × 6–9 GB of RAM, against a 48 GB Mac. It needs P1 (streaming validation) and either a host with about 150 GB of free disk or several hosts. It is specified here (the same scenarios as above at 3 GB, plus a count-heavy variant of about 12M small transactions from a cached fixture) and should be scheduled when that capacity exists, with owner approval for any outside host.</li>
+</ul>
+<p>Benchmarks (in-tree, with reproduction steps in each commit, per the benchmark rule):</p>
+<ul>
+<li><code>src/bench/tx_slots.cpp</code>: slot verification and skeleton build per GB and per million transactions, at 12M × 250 B and 1M × 8 KiB; proof overhead in bytes.</li>
+<li><code>src/bench/block_slot_fetch.cpp</code>: an in-process fetcher against simulated peers with set bandwidth and RTT; time to complete against the number of peers and the endgame waste.</li>
+<li><code>contrib/bench/large-block-transfer/</code>: scripts and a README for the functional runs above, reporting time to connect, bytes, peak RSS, spool peak and CPU per GB.</li>
+</ul>
+<h2 id="14-risks">14. Risks</h2>
+<ul>
+<li><strong>Schedule.</strong> 23–29 engineer-days on a critical path the constants audit already calls at risk. Mitigation: two lanes; the minimum in D4 if time runs out; P1–P4 after launch.</li>
+<li><strong>Inherited single-block assumptions.</strong> ABC code assumes a block is one in-memory <code>CBlock</code> and one contiguous file record: storage, undo, pruning, <code>getblock</code> RPC, Chronik and ZMQ notifications, <code>PrefetchBlockCoinsLocked</code>. L1 covers storage; the rest must be audited for u32 sizes and whole-block copies. Chronik indexing a multi-GB block in one pass is an unmeasured cost.</li>
+<li><strong>Validation memory until P1.</strong> Assembled validation grows with block size (section 9.1). A worst bytes block may need about 17–25 GB of RAM, which is above a small validator. This is not a protocol cap, but it can stall weak nodes.</li>
+<li><strong>The fallback cliff in relay.</strong> Until <code>blkdelta</code> lands, a <code>sealedheader</code> miss on a large block goes to tree diff (several round trips) or to full transfer (tens of seconds per GB per Gbit/s). That raises miners' orphan risk for blocks off the frozen overlay, the incentive Snowstorm already relies on, but harsher. Measure miss rates on the 38-node mesh.</li>
+<li><strong>Bandwidth is the real ceiling.</strong> A design block averages 25 MB/s (200 Mbit/s) of bodies, before relay overhead. A cold node at 1 Gbit/s needs about 24 s for a design block and 66 s for the worst bytes block, against a 120 s interval; catch-up headroom (N06a) is thin. This is the pricing note's byte ratio question, not a transport question, but transfer tests will be the first to show it.</li>
+<li><strong>Unverified hints and serving cost.</strong> A server must cache tree tops per recent block; without D1, serving slots means an index lookup per piece and strided reads.</li>
+<li><strong>The development profile's <code>MaxTxFrame</code></strong> (about 136 MB) makes the floor large; if X25 settles there, P3 should come earlier.</li>
+<li><strong>Spec drift.</strong> <code>peering.md</code> does not describe the code's p2p-v2 and WebSocket framing. Adding section 6 on top of an outdated section 3 invites confusion; the launch-plan fix to <code>peering.md</code> should land first or together.</li>
+<li><strong>Open implementation limits</strong> found on the way: <code>kMaxSlots = 2^26</code> in the mempool tree, <code>MAX_SIZE = 32 MiB</code> in inherited vector decoding, and the u32 transaction count in the block body. None is a transport issue; each should be checked against a count-heavy worst block.</li>
+</ul>
+<h2 id="15-open-questions">15. Open questions</h2>
+<ol>
+<li>Should <code>blkskel</code> hints be committed? A soft-fork-free alternative is to put per-slot counts in the tree (P02's text mentions "branch subtree counts" but its definition has none). Committed counts would make hints trustworthy and enable index-range requests. It would be a consensus change; this design does not need it.</li>
+<li>Should the first <code>blkdelta</code> part ride with <code>sealedheader</code> as a push to high-bandwidth peers (0.5 round trip), as BIP152's high-bandwidth mode does?</li>
+<li>Should Snowstorm's optional coinbase tag (a Merkle root of miniblock frames, snowstorm.md §2.3) also name the block's base overlay, so that <code>blkdelta</code>'s base is PoW-authenticated? Lying would only slow the miner's own block.</li>
+<li>Does the u32 block transaction count (P04) ever bind under the fee floor? It needs about 4.3 billion transactions, so probably not, but the supply bound should be stated.</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

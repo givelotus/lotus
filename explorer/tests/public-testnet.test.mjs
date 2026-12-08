@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 
-const proposalPath = '../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json';
+const proposalPath = '../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json';
 const id = 'lotus-v2-public-testnet-1';
 const api = '/v1/explorer';
 const checkpoint = '12' + 'ab'.repeat(31);

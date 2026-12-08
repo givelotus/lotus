@@ -1,17 +1,17 @@
 // Builds app/data/economic-rapture.json, the data behind the economic-rapture
 // infographic (app/components/EconomicRaptureInfographic.vue).
 //
-// Inputs are the monetary-simulation outputs in docs/lotus-v2/research/monetary-sim:
+// Inputs are the monetary-simulation outputs in docs/lotus/research/monetary-sim:
 //   rapture-paths.json    adoption and price paths on the accepted issuance rules
 //   reference-paths.json  fixed against moving reference under a forced 100x hardware leap
-// The issuance constants are the accepted set in docs/lotus-v2/decisions/issuance-and-time.md.
+// The issuance constants are the accepted set in docs/lotus/decisions/issuance-and-time.md.
 //
 // Run from web/lotus-net after the simulation outputs change:
 //   node scripts/economic-rapture-data.mjs
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const sim = new URL('../../../docs/lotus-v2/research/monetary-sim/', import.meta.url)
+const sim = new URL('../../../docs/lotus/research/monetary-sim/', import.meta.url)
 const read = name => JSON.parse(readFileSync(new URL(name, sim), 'utf8'))
 const paths = read('rapture-paths.json')
 const reference = read('reference-paths.json')

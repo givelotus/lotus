@@ -1,9 +1,9 @@
 # Lotus V2 SDK profile review
 
-The [network registry](../../../docs/lotus-v2/network-profiles/v1.json) defines network identity. The daemon address corpus supplies the checksum for each prefix. Browser packages and mobile builds need package-local bindings at compile time. Regenerate them from the repository root after updating the registry.
+The [network registry](../../../docs/lotus/network-profiles/v1.json) defines network identity. The daemon address corpus supplies the checksum for each prefix. Browser packages and mobile builds need package-local bindings at compile time. Regenerate them from the repository root after updating the registry.
 
 ```sh
-python3 docs/lotus-v2/tools/generate_network_profiles.py --check
+python3 docs/lotus/tools/generate_network_profiles.py --check
 python3 sdk/tools/generate_profile_bindings.py --frank /path/to/frank
 python3 sdk/tools/generate_profile_bindings.py --check --frank /path/to/frank
 ```

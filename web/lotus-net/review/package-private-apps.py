@@ -32,7 +32,7 @@ shell = wallet / 'dist-live'
 (shell / 'sw.js').stat()
 package('vase-private-live-shell.tar.gz', [
     (path.relative_to(shell), path) for path in shell.rglob('*') if path.is_file()])
-registry = Path('docs/lotus-v2/network-profiles/v1.json')
+registry = Path('docs/lotus/network-profiles/v1.json')
 # Match the server's runtime import and static asset closure; the archive
 # must boot independently of the source checkout.
 runtime = [explorer / file for file in [

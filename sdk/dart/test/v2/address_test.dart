@@ -64,7 +64,7 @@ void main() {
     }
   });
 
-  test('type-1 keyhash vector from docs/lotus-v2/addresses.md', () {
+  test('type-1 keyhash vector from docs/lotus/addresses.md', () {
     final xonly = _hex(
       '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
     );

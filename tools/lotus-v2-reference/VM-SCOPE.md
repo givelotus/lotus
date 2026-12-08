@@ -4,7 +4,7 @@ This review candidate implements the P03 instruction-boundary success scan,
 canonical fixed and `PUSHDATA` framing, complete structured decoding of
 success-free scripts, and a bounded interpreter for common literals, control,
 stack, bytes, arithmetic, SHA256 and HASH256 operations. The allocation is
-`docs/lotus-v2/tools/opcodes.json`. Its 226 assigned bytes are represented by
+`docs/lotus/tools/opcodes.json`. Its 226 assigned bytes are represented by
 exact intervals in `vm.py`; the other 30 bytes invoke P03 automatic success at
 an instruction boundary.
 

@@ -55,7 +55,7 @@ The wallet imports [the shared regtest profile](../../sdk/fixtures/vase-v2-regte
 | Consent | One pending request per tab, one decision on the extension approval surface and a 90-second lifetime. Decline, closing the window, navigating away or expiry ends the request. |
 | Scope | The only response capability is a simulated receipt. Session requests, message signing, transaction intents, PSBTs and other chains are unsupported. |
 
-The subset follows the candidate [Browser Connect transport](../../docs/lotus-v2/browser-connect.md), with a fixture-specific intent. The merchant sends:
+The subset follows the candidate [Browser Connect transport](../../docs/lotus/browser-connect.md), with a fixture-specific intent. The merchant sends:
 
 ```js
 {
@@ -78,7 +78,7 @@ Both the fixture transport and the live check use the canonical regtest identity
 
 ### Live extension identity check
 
-With the live lab running, open the [Browser Connect check](http://127.0.0.1:4181/connect.html) and select **Check wallet connection**. The unpacked extension verifies the exact loopback URL, top frame and click, then checks the handshake through the extension background. It reads the generated [versioned network profile](../../docs/lotus-v2/network-profiles/v1.json). Its identity is `bip122:1974af31d01f0a6fdc73ce1d3cd26074` with the all-zero signing ChainID.
+With the live lab running, open the [Browser Connect check](http://127.0.0.1:4181/connect.html) and select **Check wallet connection**. The unpacked extension verifies the exact loopback URL, top frame and click, then checks the handshake through the extension background. It reads the generated [versioned network profile](../../docs/lotus/network-profiles/v1.json). Its identity is `bip122:1974af31d01f0a6fdc73ce1d3cd26074` with the all-zero signing ChainID.
 
 The content script reads the revalidated loopback gateway profile. RPC configuration and display-order genesis must match, with peer networking disabled. Both Chronik block lookups must match RPC heights 0 and 1. The operator supplies the expected block-1 checkpoint. The V2 and explorer status endpoints must both be ready on the same stable RPC tip and declare the pinned signing domain and index profile. Explorer genesis is verified in wire order. A stale index, wrong byte order or different checkpoint prevents any approval.
 
@@ -110,7 +110,7 @@ compatibility routes.
 
 With `VITE_VASE_HOSTED_TESTNET=1`, set `VITE_VASE_TESTNET_REVIEW_PROFILE`
 to the active, owner-approved and release-eligible testnet entry in
-`docs/lotus-v2/network-profiles/v1.json`. Both the build and the gateway
+`docs/lotus/network-profiles/v1.json`. Both the build and the gateway
 reject the provisional review registry in hosted mode. Supply the matching
 block-one RPC hash for the instance through the existing checkpoint settings.
 This hosted build serves network status. It has no wallet setup, signing, or
