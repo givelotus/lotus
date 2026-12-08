@@ -386,6 +386,99 @@ function computeSocialScores(m: {
   };
 }
 
+const socialHistory = computed(() =>
+  snapshot.value.history.map((tick) => ({
+    fiat: computeSocialScores({
+      gini: tick.gini,
+      underwaterPct: tick.underwaterPct,
+      purchasingPower: tick.purchasingPower,
+      longHorizonPct: tick.longHorizonPct,
+      defaultRatePct: tick.defaultRatePct,
+    }),
+    lotus: computeSocialScores({
+      gini: tick.lotus.gini,
+      underwaterPct: tick.lotus.underwaterPct,
+      purchasingPower: tick.lotus.purchasingPower,
+      longHorizonPct: tick.lotus.longHorizonPct,
+      defaultRatePct: tick.lotus.defaultRatePct,
+    }),
+  })),
+);
+
+const socialCrimeFamilySeries = computed<AbmChartSeries[]>(() => {
+  const rows = socialHistory.value;
+  const items: AbmChartSeries[] = [
+    {
+      id: "social-crime-fiat",
+      label: t("creditMoney.social.crimeLabel"),
+      color: "#b91c1c",
+      values: rows.map((r) => r.fiat.crime),
+    },
+    {
+      id: "social-family-fiat",
+      label: t("creditMoney.social.familyLabel"),
+      color: "#b45309",
+      values: rows.map((r) => r.fiat.family),
+    },
+  ];
+  if (compareLotus.value) {
+    items.push(
+      {
+        id: "social-crime-lotus",
+        label: t("creditMoney.social.crimeLotusSeries"),
+        color: "#6b0080",
+        dashed: true,
+        values: rows.map((r) => r.lotus.crime),
+      },
+      {
+        id: "social-family-lotus",
+        label: t("creditMoney.social.familyLotusSeries"),
+        color: "#1f7a56",
+        dashed: true,
+        values: rows.map((r) => r.lotus.family),
+      },
+    );
+  }
+  return items;
+});
+
+const socialHealthEcologySeries = computed<AbmChartSeries[]>(() => {
+  const rows = socialHistory.value;
+  const items: AbmChartSeries[] = [
+    {
+      id: "social-infant-fiat",
+      label: t("creditMoney.social.infantLabel"),
+      color: "#b91c1c",
+      values: rows.map((r) => r.fiat.infant),
+    },
+    {
+      id: "social-ecology-fiat",
+      label: t("creditMoney.social.ecologyLabel"),
+      color: "#475569",
+      values: rows.map((r) => r.fiat.ecology),
+    },
+  ];
+  if (compareLotus.value) {
+    items.push(
+      {
+        id: "social-infant-lotus",
+        label: t("creditMoney.social.infantLotusSeries"),
+        color: "#6b0080",
+        dashed: true,
+        values: rows.map((r) => r.lotus.infant),
+      },
+      {
+        id: "social-ecology-lotus",
+        label: t("creditMoney.social.ecologyLotusSeries"),
+        color: "#1f7a56",
+        dashed: true,
+        values: rows.map((r) => r.lotus.ecology),
+      },
+    );
+  }
+  return items;
+});
+
 const socialIndicators = computed(() => {
   const cur = latest.value;
   const fiat = computeSocialScores({
@@ -1183,6 +1276,31 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                     <span class="cm-stat-val"
                       >{{ latest.top10SharePct.toFixed(1) }}%</span
                     >
+                    <span v-if="compareLotus" class="cm-stat-sub">
+                      {{ t("creditMoney.kpis.lotusDelta", { value: `${latest.lotus.top10SharePct.toFixed(1)}%` }) }}
+                    </span>
+                  </div>
+                  <div class="cm-stat-box cm-stat-box--danger">
+                    <span class="cm-stat-label">{{
+                      t("creditMoney.pie.top1Label")
+                    }}</span>
+                    <span class="cm-stat-val"
+                      >{{ latest.top1SharePct.toFixed(1) }}%</span
+                    >
+                    <span v-if="compareLotus" class="cm-stat-sub">
+                      {{ t("creditMoney.kpis.lotusDelta", { value: `${latest.lotus.top1SharePct.toFixed(1)}%` }) }}
+                    </span>
+                  </div>
+                  <div class="cm-stat-box cm-stat-box--danger">
+                    <span class="cm-stat-label">{{
+                      t("creditMoney.pie.top01Label")
+                    }}</span>
+                    <span class="cm-stat-val"
+                      >{{ latest.top01SharePct.toFixed(1) }}%</span
+                    >
+                    <span v-if="compareLotus" class="cm-stat-sub">
+                      {{ t("creditMoney.kpis.lotusDelta", { value: `${latest.lotus.top01SharePct.toFixed(1)}%` }) }}
+                    </span>
                   </div>
                   <div class="cm-stat-box">
                     <span class="cm-stat-label">{{
@@ -1343,6 +1461,22 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                     </div>
                     <span class="cm-social-cite">{{ item.cite }}</span>
                   </div>
+                </div>
+                <div class="cm-social-charts">
+                  <AbmSvgChart
+                    :series="socialCrimeFamilySeries"
+                    :x-labels="xLabels"
+                    :y-min="30"
+                    :aria-label="t('creditMoney.social.crimeFamilyAria')"
+                    :caption="t('creditMoney.social.crimeFamilyCaption')"
+                  />
+                  <AbmSvgChart
+                    :series="socialHealthEcologySeries"
+                    :x-labels="xLabels"
+                    :y-min="25"
+                    :aria-label="t('creditMoney.social.healthEcologyAria')"
+                    :caption="t('creditMoney.social.healthEcologyCaption')"
+                  />
                 </div>
               </section>
 
@@ -1826,6 +1960,14 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
   color: var(--lotus-ink, #221c25);
 }
 
+.cm-stat-sub {
+  font-family: var(--lotus-font-mono, ui-monospace, monospace);
+  font-size: var(--lotus-text-xs, 0.72rem);
+  font-weight: var(--lotus-weight-semibold, 600);
+  color: var(--lotus-success-text, #166534);
+  font-variant-numeric: tabular-nums;
+}
+
 .cm-chart-block {
   display: flex;
   flex-direction: column;
@@ -1996,6 +2138,19 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.65rem;
+}
+
+.cm-social-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 56rem) {
+  .cm-social-charts {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 40rem) {

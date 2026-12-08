@@ -2138,7 +2138,9 @@
       "bottom60Label": "后 60% 持有",
       "giniLabel": "基尼系数",
       "lotusGiniLabel": "Lotus 基尼系数",
-      "explainer": "即便银行将 100% 的利息利润花回经济体，遭遇日常突发状况的家庭仍不得不以复利借贷，而盈余家庭则不断攫取资本回报——最终形成持久的玻尔兹曼-帕累托（Boltzmann-Pareto）财富长尾分布。"
+      "explainer": "即便银行将 100% 的利息利润花回经济体，遭遇日常突发状况的家庭仍不得不以复利借贷，而盈余家庭则不断攫取资本回报——最终形成持久的玻尔兹曼-帕累托（Boltzmann-Pareto）财富长尾分布。",
+      "top1Label": "前 1% 持有",
+      "top01Label": "前 0.1% 持有"
     },
     "choices": {
       "intro": "在以债务为根基的货币体系中，决策者被困在两个糟糕选项之间：要么压低赤字、眼睁睁看着家庭陷入资不抵债，要么大举扩大赤字来维持债务偿付、看着食品杂货购买力崩塌。",
@@ -2222,7 +2224,15 @@
       "crimeLabel": "犯罪压力指数（越低越安全）",
       "familyLabel": "家庭组建指数（结婚与生育）",
       "infantLabel": "婴儿存活与健康指数",
-      "ecologyLabel": "清洁空气、水源与生态守护"
+      "ecologyLabel": "清洁空气、水源与生态守护",
+      "crimeLotusSeries": "犯罪压力指数（越低越安全） (Lotus)",
+      "familyLotusSeries": "家庭组建指数（结婚与生育） (Lotus)",
+      "infantLotusSeries": "婴儿存活与健康指数 (Lotus)",
+      "ecologyLotusSeries": "清洁空气、水源与生态守护 (Lotus)",
+      "crimeFamilyAria": "暴力犯罪压力与家庭组建随时间变化",
+      "crimeFamilyCaption": "下游犯罪压力（越低越好）与家庭组建指数（越高越好），第 0 月为 100。",
+      "healthEcologyAria": "婴幼儿健康与生态守护随时间变化",
+      "healthEcologyCaption": "下游婴幼儿健康与生态守护指数（越高越好），第 0 月为 100。"
     }
   },
   "bitcoinEconomics": {

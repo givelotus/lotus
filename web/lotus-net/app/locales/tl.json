@@ -2138,7 +2138,9 @@
       "bottom60Label": "Hawak ng Pinakamababang 60%",
       "giniLabel": "Koepisyenteng Gini",
       "lotusGiniLabel": "Gini ng Lotus",
-      "explainer": "Kahit na gastusin pabalik ng mga bangko ang 100% ng kanilang kita mula sa interes sa ekonomiya, ang mga kabahayang tinamaan ng mga karaniwang emerhensiya ay kailangang manghiram sa lumalagong interes habang kinukuha ng mga kabahayang may labis na pondo ang kita sa kapital—na lumilikha ng matagalang Boltzmann-Pareto na buntot ng yaman."
+      "explainer": "Kahit na gastusin pabalik ng mga bangko ang 100% ng kanilang kita mula sa interes sa ekonomiya, ang mga kabahayang tinamaan ng mga karaniwang emerhensiya ay kailangang manghiram sa lumalagong interes habang kinukuha ng mga kabahayang may labis na pondo ang kita sa kapital—na lumilikha ng matagalang Boltzmann-Pareto na buntot ng yaman.",
+      "top1Label": "Hawak ng Top 1%",
+      "top01Label": "Hawak ng Top 0.1%"
     },
     "choices": {
       "intro": "Sa isang sistemang pananalapi na nakabatay sa utang, ang mga gumagawa ng polisiya ay nakukulong sa pagitan ng dalawang masamang pagpipilian: higpitan ang mga depisit at panoorin ang paglubog ng mga kabahayan sa utang, o magpatakbo ng malalaking depisit upang mabayaran ang mga utang at panoorin ang pagbagsak ng kakayahang bumili ng bilihin.",
@@ -2222,7 +2224,15 @@
       "crimeLabel": "Indise ng Presyon ng Krimen (mas mababa, mas ligtas)",
       "familyLabel": "Indise ng Pagbuo ng Pamilya (kasal at panganganak)",
       "infantLabel": "Indise ng Kaligtasan at Kalusugan ng Sanggol",
-      "ecologyLabel": "Malinis na Hangin, Tubig at Pangangalaga sa Kalikasan"
+      "ecologyLabel": "Malinis na Hangin, Tubig at Pangangalaga sa Kalikasan",
+      "crimeLotusSeries": "Indise ng Presyon ng Krimen (mas mababa, mas ligtas) (Lotus)",
+      "familyLotusSeries": "Indise ng Pagbuo ng Pamilya (kasal at panganganak) (Lotus)",
+      "infantLotusSeries": "Indise ng Kaligtasan at Kalusugan ng Sanggol (Lotus)",
+      "ecologyLotusSeries": "Malinis na Hangin, Tubig at Pangangalaga sa Kalikasan (Lotus)",
+      "crimeFamilyAria": "Presyon ng krimen at pagbuo ng pamilya sa paglipas ng panahon",
+      "crimeFamilyCaption": "Presyon ng krimen (mas mababa mas mabuti) at pagbuo ng pamilya (mas mataas mas mabuti), base 100 sa Buwan 0.",
+      "healthEcologyAria": "Kalusugan ng sanggol at pangangalaga sa ekolohiya sa paglipas ng panahon",
+      "healthEcologyCaption": "Mga indeks ng kalusugan ng sanggol at ekolohiya (mas mataas mas mabuti), base 100 sa Buwan 0."
     }
   },
   "bitcoinEconomics": {
