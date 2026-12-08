@@ -130,6 +130,7 @@ onBeforeUnmount(() => {
     window.removeEventListener("keydown", onKeyDown);
   }
   if (copyTimer) clearTimeout(copyTimer);
+  stopSlide2Play();
 });
 
 // Slide 1 interactive state: 1995..2025 FRED & Fed DFA scrubber
@@ -155,15 +156,47 @@ const slide1Data = computed(() => {
   };
 });
 
-// Slide 2 interactive state: real 30-year Credit-Money vs Lotus simulation (lazy on mount/toggle)
-const slide2Mode = ref<"start" | "run">("run");
+// Slide 2 interactive state: precomputed 30-year Credit-Money vs Lotus history for instant zero-lag scrubbing & playback
+const slide2History = runCreditMoneySim(
+  { ...CREDIT_MONEY_PRESETS.us_1995_2025.params, householdCount: 200 },
+  360,
+).history;
+const slide2Year = ref<number>(2025);
+const slide2Playing = ref<boolean>(false);
+let slide2Timer: ReturnType<typeof setInterval> | null = null;
+
+function stopSlide2Play() {
+  slide2Playing.value = false;
+  if (slide2Timer) {
+    clearInterval(slide2Timer);
+    slide2Timer = null;
+  }
+}
+
+function toggleSlide2Play() {
+  if (slide2Playing.value) {
+    stopSlide2Play();
+    return;
+  }
+  if (slide2Year.value >= 2025) {
+    slide2Year.value = 1995;
+  }
+  slide2Playing.value = true;
+  slide2Timer = setInterval(() => {
+    if (slide2Year.value >= 2025) {
+      stopSlide2Play();
+      return;
+    }
+    slide2Year.value += 1;
+  }, 110);
+}
+
 const slide2Sim = computed(() => {
-  const months = slide2Mode.value === "run" ? 360 : 0;
-  const res = runCreditMoneySim(
-    { ...CREDIT_MONEY_PRESETS.us_1995_2025.params, householdCount: 200 },
-    months,
+  const mIdx = Math.min(
+    slide2History.length - 1,
+    Math.max(0, (slide2Year.value - 1995) * 12),
   );
-  return res.latest;
+  return slide2History[mIdx] ?? slide2History[slide2History.length - 1]!;
 });
 
 // Slide 4 interactive state: 3-way monetary rule comparison
@@ -186,6 +219,7 @@ const slide5Result = computed(() => {
 
 watch(currentSlide, () => {
   copiedSlideLink.value = false;
+  stopSlide2Play();
 });
 </script>
 
@@ -311,62 +345,121 @@ watch(currentSlide, () => {
 
       <div class="tour-widget">
         <div class="tour-widget-head">
-          <span class="tour-widget-prompt">{{ t("tourPage.s2.prompt") }}</span>
-          <div class="tour-toggle-group" role="group">
+          <label for="tour-s2-year" class="tour-widget-prompt">
+            {{ t("tourPage.s2.prompt") }}
+          </label>
+          <div class="tour-s2-controls">
             <button
               type="button"
-              class="tour-seg-btn"
-              :class="{ 'tour-seg-btn--active': slide2Mode === 'start' }"
-              @click="slide2Mode = 'start'"
+              class="tour-seg-btn tour-seg-btn--active"
+              :aria-label="slide2Playing ? t('creditMoney.controls.pause') : t('creditMoney.controls.play')"
+              @click="toggleSlide2Play"
             >
-              {{ t("tourPage.s2.btnStart") }}
+              {{ slide2Playing ? "❚❚" : "▶" }}
             </button>
-            <button
-              type="button"
-              class="tour-seg-btn"
-              :class="{ 'tour-seg-btn--active': slide2Mode === 'run' }"
-              @click="slide2Mode = 'run'"
-            >
-              {{ t("tourPage.s2.btnEnd") }}
-            </button>
+            <span class="tour-year-pill">{{ slide2Year }}</span>
           </div>
+        </div>
+
+        <input
+          id="tour-s2-year"
+          v-model.number="slide2Year"
+          type="range"
+          min="1995"
+          max="2025"
+          step="1"
+          class="tour-range"
+          @input="stopSlide2Play"
+        />
+        <div class="tour-range-ends">
+          <span>{{ t("tourPage.s2.btnStart") }}</span>
+          <span>2010</span>
+          <span>{{ t("tourPage.s2.btnEnd") }}</span>
         </div>
 
         <div class="tour-compare-grid">
           <div class="tour-compare-card tour-compare-card--fiat">
             <h3>{{ t("tourPage.s2.fiatTitle") }}</h3>
-            <ul>
-              <li>
-                <span>{{ t("tourPage.s2.metricPp") }}</span>
-                <strong>{{ slide2Sim.purchasingPower.toFixed(0) }}%</strong>
-              </li>
-              <li>
-                <span>{{ t("tourPage.s2.metricTop10") }}</span>
-                <strong>{{ slide2Sim.top10SharePct.toFixed(1) }}%</strong>
-              </li>
-              <li>
-                <span>{{ t("tourPage.s2.metricPlanners") }}</span>
-                <strong>{{ slide2Sim.longHorizonPct.toFixed(0) }}%</strong>
-              </li>
-            </ul>
+            <div class="tour-compare-bars">
+              <div class="tour-cbar">
+                <div class="tour-cbar-head">
+                  <span>{{ t("tourPage.s2.metricPp") }}</span>
+                  <strong>{{ slide2Sim.purchasingPower.toFixed(0) }}%</strong>
+                </div>
+                <div class="tour-bar-track">
+                  <div
+                    class="tour-bar-fill tour-bar-fill--warn"
+                    :style="{ width: `${Math.min(100, slide2Sim.purchasingPower)}%` }"
+                  />
+                </div>
+              </div>
+              <div class="tour-cbar">
+                <div class="tour-cbar-head">
+                  <span>{{ t("tourPage.s2.metricTop10") }}</span>
+                  <strong>{{ slide2Sim.top10SharePct.toFixed(1) }}%</strong>
+                </div>
+                <div class="tour-bar-track">
+                  <div
+                    class="tour-bar-fill tour-bar-fill--warn"
+                    :style="{ width: `${Math.min(100, slide2Sim.top10SharePct)}%` }"
+                  />
+                </div>
+              </div>
+              <div class="tour-cbar">
+                <div class="tour-cbar-head">
+                  <span>{{ t("tourPage.s2.metricPlanners") }}</span>
+                  <strong>{{ slide2Sim.longHorizonPct.toFixed(0) }}%</strong>
+                </div>
+                <div class="tour-bar-track">
+                  <div
+                    class="tour-bar-fill tour-bar-fill--blue"
+                    :style="{ width: `${Math.min(100, slide2Sim.longHorizonPct)}%` }"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="tour-compare-card tour-compare-card--lotus">
             <h3>{{ t("tourPage.s2.lotusTitle") }}</h3>
-            <ul>
-              <li>
-                <span>{{ t("tourPage.s2.metricPp") }}</span>
-                <strong>{{ slide2Sim.lotus.purchasingPower.toFixed(0) }}%</strong>
-              </li>
-              <li>
-                <span>{{ t("tourPage.s2.metricTop10") }}</span>
-                <strong>{{ slide2Sim.lotus.top10SharePct.toFixed(1) }}%</strong>
-              </li>
-              <li>
-                <span>{{ t("tourPage.s2.metricPlanners") }}</span>
-                <strong>{{ slide2Sim.lotus.longHorizonPct.toFixed(0) }}%</strong>
-              </li>
-            </ul>
+            <div class="tour-compare-bars">
+              <div class="tour-cbar">
+                <div class="tour-cbar-head">
+                  <span>{{ t("tourPage.s2.metricPp") }}</span>
+                  <strong>{{ slide2Sim.lotus.purchasingPower.toFixed(0) }}%</strong>
+                </div>
+                <div class="tour-bar-track">
+                  <div
+                    class="tour-bar-fill tour-bar-fill--lotus"
+                    :style="{ width: `${Math.min(100, slide2Sim.lotus.purchasingPower)}%` }"
+                  />
+                </div>
+              </div>
+              <div class="tour-cbar">
+                <div class="tour-cbar-head">
+                  <span>{{ t("tourPage.s2.metricTop10") }}</span>
+                  <strong>{{ slide2Sim.lotus.top10SharePct.toFixed(1) }}%</strong>
+                </div>
+                <div class="tour-bar-track">
+                  <div
+                    class="tour-bar-fill tour-bar-fill--lotus"
+                    :style="{ width: `${Math.min(100, slide2Sim.lotus.top10SharePct)}%` }"
+                  />
+                </div>
+              </div>
+              <div class="tour-cbar">
+                <div class="tour-cbar-head">
+                  <span>{{ t("tourPage.s2.metricPlanners") }}</span>
+                  <strong>{{ slide2Sim.lotus.longHorizonPct.toFixed(0) }}%</strong>
+                </div>
+                <div class="tour-bar-track">
+                  <div
+                    class="tour-bar-fill tour-bar-fill--lotus"
+                    :style="{ width: `${Math.min(100, slide2Sim.lotus.longHorizonPct)}%` }"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         </div>
         <p class="tour-citation">{{ t("tourPage.s2.citation") }}</p>
@@ -913,6 +1006,34 @@ watch(currentSlide, () => {
 
 .tour-bar-fill--blue {
   background: #0072b2;
+}
+
+.tour-bar-fill--lotus {
+  background: #009e73;
+}
+
+.tour-s2-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tour-compare-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.tour-cbar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.88rem;
+  margin-bottom: 0.2rem;
+}
+
+.tour-bar-fill {
+  transition: width 0.14s ease;
 }
 
 .tour-rule-panel {
