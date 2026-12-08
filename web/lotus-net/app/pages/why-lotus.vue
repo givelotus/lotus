@@ -71,7 +71,7 @@ useHead({
       <p>{{ t('whyLotus.stakes.body1') }}</p>
       <p>{{ t('whyLotus.stakes.body2') }}</p>
       <p class="stakes-honest">{{ t('whyLotus.stakes.honest') }}</p>
-      <div class="hero-actions">
+      <div class="stakes-actions">
         <LotusButton to="/credit-money/" variant="primary">{{ t('whyLotus.stakes.ctaCredit') }}</LotusButton>
         <LotusButton to="/bitcoin-economics/" variant="secondary">{{ t('whyLotus.stakes.ctaBitcoin') }}</LotusButton>
         <LotusButton to="/currency-competition/" variant="secondary">{{ t('whyLotus.stakes.ctaCompetition') }}</LotusButton>
@@ -728,6 +728,27 @@ useHead({
 }
 .cta-band .hero-actions {
   margin: 1.2rem 0 0;
+}
+.stakes-band {
+  margin: 2.5rem 0;
+}
+.stakes-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1.2rem 0 0;
+}
+.stakes-actions :deep(.lotus-btn) {
+  width: 100%;
+  text-align: center;
+  padding: 0.6rem 0.9rem;
+  font-size: 0.9rem;
+  line-height: 1.25;
+}
+@media (max-width: 48rem) {
+  .stakes-actions {
+    grid-template-columns: 1fr;
+  }
 }
 .section-divider {
   border: 0;

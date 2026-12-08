@@ -2061,7 +2061,7 @@
       "play": "재생",
       "pause": "일시정지",
       "step": "+6개월 진행",
-      "reset": "초기화",
+      "reset": "시뮬레이션 초기화",
       "monthLabel": "{year}년차 · {month}개월차",
       "compareLotus": "Lotus와 비교",
       "slidersHeading": "경제 변수 조절",
@@ -2109,13 +2109,13 @@
       "legendSolvent": "건전",
       "legendTight": "빠듯함 / 하루살이",
       "legendUnderwater": "부채 초과 (순부채)",
-      "cellLabel": "가구 #{id} ({status}): 현금 {cash}, 부채 {debt}, 순자산 {netWorth}",
-      "mayaCellLabel": "Maya, 간호사 (고정, {status}): 현금 {cash}, 부채 {debt}, 월 이자 {interest}, 순자산 {netWorth}",
+      "cellLabel": "가구 #{id} ({status}): 현금 {cash}, 부채 {debt}, 순자산 {netWorth} (0년 차 실질)",
+      "mayaCellLabel": "마야, 간호사 (고정됨, {status}): 현금 {cash}, 부채 {debt}, 자본/이자 순액 {interest}, 순자산 {netWorth} (0년 차 실질)",
       "mayaTitle": "고정 가구: Maya, 간호사",
-      "mayaSubtitle": "다른 모든 가구와 마찬가지로 현금 100, 부채 0에서 출발합니다.",
+      "mayaSubtitle": "다른 모든 가구와 마찬가지로 현금 100, 부채 0에서 출발합니다. 모든 수치는 0년 차 실질 구매력 기준입니다.",
       "mayaCash": "보유 현금",
       "mayaDebt": "총부채",
-      "mayaInterest": "월간 순이자",
+      "mayaInterest": "월간 자본 / 이자 순액",
       "mayaNetWorth": "순자산",
       "statusCreditor": "순채권자",
       "statusSolvent": "건전",
@@ -2148,7 +2148,7 @@
       "seriesUnderwater": "부채 초과 가구 (%)",
       "seriesPurchasingPower": "식료품 구매력 (100 = 시작)",
       "seriesLotusUnderwater": "Lotus 부채 초과 (%)",
-      "seriesLotusPurchasingPower": "Lotus 구매력",
+      "seriesLotusPurchasingPower": "Lotus 구매력 (100 = 시작)",
       "lagTitle": "중앙은행 정책 시차 및 공식 CPI 괴리 vs. 실질 생계비 지수",
       "lagAriaLabel": "시뮬레이션 경과 개월 수에 따른 실질 생계비 지수와 공식 발표 CPI를 비교한 시계열 그래프",
       "lagCaption": "품목 대체와 정책 시차가 누적되면서 공식 CPI는 실제 생계비 인플레이션을 구조적으로 뒤따라가게 됩니다.",
@@ -2172,7 +2172,7 @@
     "equations": {
       "title": "모형 방정식 및 오픈소스 코드",
       "intro": "mulberry32 PRNG 기반 결정론적 에이전트 모델(50–1,000가구 조절 가능). 신용화폐와 Lotus는 완전히 동일한 폐쇄형 임금 풀에서 실행됩니다.",
-      "code": "N = 50..1,000 households (default 400); Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed)\nCycle[t] = 0.24 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.055*lag)) / 0.24)  // g(0) = 0\nPrice[t] = Price[t-1] * (1 + broadMoneyGrowth - realOutputGrowth + cyclePressure)  // identical rule for both sides\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\nClosed-loop spend pool: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
+      "code": "N = 50..1,000 households (default 400); Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed); Horizon <= 360 mo\nCycle[t] = 0.12 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.03*lag) + 0.0008*lag*sin(2*pi*t/(18+1.4*lag))) / 0.12)  // g(0) = 0\nPrice[t] = Price[t-1] * (1 + broadMoneyGrowth - rateCooling(r, lag) - realOutputGrowth + cyclePressure)  // Lotus: rateCooling = 0, no credit overhang\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\nClosed-loop spend pool: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
       "sourceLabel": "GitHub에서 creditMoneyAbm.ts 확인하기"
     },
     "after": {
@@ -2208,13 +2208,13 @@
       "lotusGridHeading": "동일한 {count}가구 · Lotus",
       "lotusGridAriaLabel": "대응되는 Lotus 경제에서 재무상태표 지급여력에 따라 색상으로 구분된 {count}개 시뮬레이션 가구",
       "underwaterBadge": "{pct}% 부채 초과",
-      "lotusCellLabel": "Lotus 내 가구 #{id} ({status}): 현금 {cash}, 부채 {debt}, 순자산 {netWorth}",
-      "lotusMayaCellLabel": "Lotus 내 간호사 마야 (고정 추적, {status}): 현금 {cash}, 부채 {debt}, 월 이자 {interest}, 순자산 {netWorth}",
+      "lotusCellLabel": "Lotus 내 가구 #{id} ({status}): 현금 {cash}, 부채 {debt}, 순자산 {netWorth} (0년 차 실질)",
+      "lotusMayaCellLabel": "Lotus의 마야, 간호사 (고정됨, {status}): 현금 {cash}, 부채 {debt}, 자본 수익 {interest}, 순자산 {netWorth} (0년 차 실질)",
       "mayaCompareTitle": "고정 추적 가구: 간호사 마야 — 평행 우주 비교",
       "mayaCompareSubtitle": "같은 직업, 같은 돌발 상황, 동일한 초기 현금 100과 부채 0—바뀐 것은 오직 통화 시스템뿐입니다. 모든 수치는 0년차 실질 구매력 기준입니다.",
       "mayaCreditHeading": "신용화폐 체제의 마야",
       "mayaLotusHeading": "Lotus 체제의 같은 마야",
-      "zeroInterest": "$0.00"
+      "mayaLotusCapital": "월간 자본 수익"
     },
     "social": {
       "heading": "파급 사회 지표 (실증 탄력성 추정)",
@@ -2241,7 +2241,7 @@
       "play": "재생",
       "pause": "일시정지",
       "step": "+1개월 진행",
-      "reset": "초기화",
+      "reset": "시뮬레이션 초기화",
       "monthLabel": "{year}년차 · {month}개월차",
       "compareLotus": "Lotus와 비교"
     },
@@ -2347,7 +2347,8 @@
       "seriesSubsidy": "블록 보조금 (x20 BTC)",
       "markerHalving1": "2028 반감기 (3.125 → 1.56 BTC)",
       "markerHalving2": "2032 반감기 (1.56 → 0.78 BTC)",
-      "markerHalving3": "2036 반감기 (0.78 → 0.39 BTC)"
+      "markerHalving3": "2036 반감기 (0.78 → 0.39 BTC)",
+      "markerHalvingN": "{year} 반감기 ({from} → {to} BTC)"
     },
     "commerce": {
       "title": "실물 상거래와 Lightning 수탁형 전환",
@@ -2370,8 +2371,8 @@
     },
     "equations": {
       "title": "내부 구조: 방정식과 행위자 규칙",
-      "intro": "TypeScript 결정론적 시뮬레이션(가계·상점·채굴자 조절 가능, 기본 소비자 140·상점 40·채굴자 20, 120개월).",
-      "code": "halvings = month < 16 ? 0 : 1 + floor((month - 16) / 48); blockSubsidy = 3.125 / 2^halvings\nhurdleRatePct = 0.45 * trailing12mAppreciation + 0.55 * (secularDemandGrowth - chainNetIssuancePct)  // identical for BTC & Lotus\nactualRevenueBtc = ((1 + marginPct/100) / (1 + abs(hurdleRatePct)/100)) * demandFriction\nchannelLifecycleCost = 2.5 * l1FeeUsd  // if > 5% of balance -> custodial hub\nsecurityInstability = f(feeShareOfReward, log2(subsidyCompression), stressedHashShare, volatility)",
+      "intro": "TypeScript 결정론적 시뮬레이션(가계·상점·채굴자 조절 가능, 기본 소비자 140·상점 40·채굴자 20, 120개월 기준 시작·최대 360개월).",
+      "code": "halvings = month < 16 ? 0 : 1 + floor((month - 16) / 48); blockSubsidy = 3.125 / 2^halvings\neffectiveDemandGrowth = logistic(secularDemandGrowth -> 3%/yr, midpoint M120)\nhurdleRatePct = ramp(m) * (0.40 * emaAnnualizedReturn + 0.60 * (effectiveDemandGrowth - chainNetIssuancePct))  // identical for BTC & Lotus\neffectiveRevenue = ((1 + marginPct/100) / (1 + abs(hurdleRatePct)/100 + 0.28*vol/100)) * demandFriction  // 2-mo hysteresis\nchannelLifecycleCost = 2.5 * l1FeeUsd  // if > 5% of balance -> custodial hub\nsecurityInstability = f(feeShareOfReward, subsidyCompression, stressedHashShare, volatility)  // Horizon <= 360 mo",
       "sourceLabel": "전체 시뮬레이션 소스 보기 (bitcoinEconomicsAbm.ts)"
     },
     "after": {
@@ -2442,7 +2443,7 @@
     "hero": {
       "eyebrow": "인터랙티브 통화 실험실 · 티어스의 법칙",
       "title": "USD vs. Bitcoin vs. Lotus: 돈의 주도권은 언제 넘어갈까요?",
-      "lead": "400개의 가구와 상점이 Lotus (XPI) 0%, USD 95%, BTC 5%로 시작합니다. 인플레이션, 은행 마찰, 풀뿌리 채굴 및 선물하기, 네트워크 고착도를 조절해 기존 법정화폐가 언제 버티고, 일상 상거래가 언제 전환되는지 확인해 보세요."
+      "lead": "{count}개의 가구와 상점이 Lotus (XPI) 0%, USD 95%, BTC 5%로 시작합니다. 인플레이션, 은행 마찰, 풀뿌리 채굴·선물, 네트워크 고착성을 조절해 기존 법정화폐가 버티는 조건과 일상 상거래가 전환되는 지점을 확인하세요."
     },
     "challenge": {
       "title": "30초 챌린지",
@@ -2452,7 +2453,7 @@
       "play": "재생",
       "pause": "일시정지",
       "step": "+6개월 진행",
-      "reset": "초기화 (0개월)",
+      "reset": "시뮬레이션 초기화",
       "monthLabel": "{year}년 차 · {month}개월",
       "compareLabel": "정면 경쟁 시뮬레이션 활성화",
       "slidersHeading": "경제 변수",
@@ -2536,8 +2537,8 @@
       "seriesXpi": "Lotus XPI",
       "tippingMarker": "티어스의 법칙 임계점 ({month}개월 차)",
       "checkoutTitle": "통화 수락률 (합산 100% 초과 가능)",
-      "checkoutAriaLabel": "USD, BTC, Lotus XPI의 일상 결제 점유율 시계열 그래프",
-      "checkoutCaption": "각 통화를 일상 주 결제 수단으로 사용하는 시뮬레이션 시민 비율.",
+      "checkoutAriaLabel": "USD, BTC, Lotus XPI의 일상 결제 수용률 시계열",
+      "checkoutCaption": "일상 결제에서 각 통화를 수용하는 시뮬레이션 시민 비율입니다. 이중 통화 사용자는 USD와 XPI를 모두 수용하므로 합계가 100%를 넘을 수 있습니다.",
       "savingsTitle": "가구 저축 점유율 (%)",
       "savingsAriaLabel": "USD, BTC, Lotus XPI의 가구 저축 점유율 시계열 그래프",
       "savingsCaption": "장기 저축을 USD, BTC 또는 Lotus XPI로 보유하는 시민의 비율입니다. 확신이 강한 저축가는 계산대에서 쓰기를 꺼리면서도 자산을 BTC에 보관하는 경우가 많습니다.",
@@ -2557,7 +2558,7 @@
       "xpiPullDesc": "유휴 연산 채굴, 개인 간 선물, 커지는 지역 상점 클러스터가 XPI 시도의 진입 장벽을 낮춥니다.",
       "chartTitle": "시간에 따른 경쟁 요인 추이 (0–100)",
       "chartAriaLabel": "네 가지 경쟁 통화 압력의 0~100 시계열 그래프",
-      "chartCaption": "USD 네트워크 효과가 인플레이션 고통과 XPI 유인력의 합보다 크게 유지되면 법정화폐 고착이 승리하고 XPI는 임계점을 넘지 못합니다."
+      "chartCaption": "0–100 척도로 네 가지 경쟁 힘을 추적합니다. 이중 사용으로 USD가 계속 널리 수용되더라도 인플레이션 고통과 지역 XPI 견인력이 커지면 일상 상거래가 XPI로 기울 수 있습니다."
     },
     "neighbors": {
       "intro": "세 명의 이웃이 현재 슬라이더 조건과 완전히 같은 경제 속에서 살아갑니다. 이들의 실질 구매력(초기값 100)과 일상 활용도를 비교해 보세요.",
@@ -2571,7 +2572,7 @@
       "alexName": "알렉스",
       "alexStrategy": "BTC 단독 장기 보유자",
       "mayaMonthZero": "풀뿌리 채굴과 선물하기로 Lotus XPI가 들어오기 전, 0개월 차에 USD로 시작했습니다.",
-      "mayaTipped": "{month}개월 차에 XPI로 전환했습니다. 지역 가맹점의 {merchants}%가 XPI를 받게 되면서 마야는 법정화폐 가치 하락과 은행 통제를 피했습니다.",
+      "mayaTipped": "{month}개월 차에 XPI로 전환했습니다. 지역 상점의 {merchants}%가 XPI를 수용하면서 마야는 USD 고수자를 앞섰습니다.",
       "mayaNotTipped": "일찍 XPI를 시험해 보았지만 결제 점유율이 {share}%에 머물렀습니다. 지역 가맹점 수용률이 낮아 마야는 유동성 마찰을 겪었습니다.",
       "davidMonthZero": "0개월 차에 급여와 저축 100%를 USD로 보유하며 시작했습니다.",
       "davidNote": "연 {inflation}%의 인플레이션과 {controls}% 수준의 자본 통제 마찰을 겪으면서도 USD 결제망에 남았습니다.",
@@ -2588,7 +2589,8 @@
       "mayaRealStrategy": "실제 초기 채택자 (가구 #{id})",
       "mayaNoAdopterStrategy": "이 실행에서 XPI 채택자 없음",
       "mayaNoAdopter": "이 시나리오에서 결제에 XPI를 채택한 가구가 없어 Maya는 USD에 머물렀습니다.",
-      "usabilityNoXpi": "없음 — 이 기준선에서는 Lotus XPI가 채택되지 않아 일상 결제가 USD에 머물렀습니다."
+      "usabilityNoXpi": "없음 — 이 기준선에서는 Lotus XPI가 채택되지 않아 일상 결제가 USD에 머물렀습니다.",
+      "mayaTippedLagged": "{month}개월 차에 XPI로 전환했습니다. XPI가 지역 상점의 {merchants}%에 도달했지만 초기 가격 변동성과 일부 USD 보유분 때문에 마야는 데이비드보다 뒤처졌습니다."
     },
     "equations": {
       "title": "모델 방정식 및 소스 코드",
@@ -2610,7 +2612,7 @@
       "pillarXpiTitle": "Lotus (XPI): 일상의 개인 간 상거래",
       "pillarXpiBody": "낮은 수수료, Snowstorm의 1초 미만 최종성, 무자본 풀뿌리 온보딩을 갖춘 Lotus XPI는 충분한 이웃이 XPI를 벌고 쓸 수 있게 되는 순간 지역 상점 클러스터와 일상 결제 시장을 정면으로 겨냥합니다.",
       "limitsHeading": "모델의 정직한 한계",
-      "limitsBody": "이 시뮬레이션은 교육용 에이전트 기반 모델이며 가격 예측이 아닙니다. 실제 화폐 전환은 세제, 법정화폐 규정, 국경 간 유동성, 지정학적 충격에도 좌우되며 위 7개 슬라이더로 단순화되었습니다.",
+      "limitsBody": "이 모델은 가격 예측이 아닌 교육용 에이전트 기반 시뮬레이션입니다. 실제 통화 전환은 세제, 국경 간 유동성, 지정학적 충격에도 영향을 받으며 위 아홉 개 슬라이더로 단순화되었습니다.",
       "ctaHeading": "Lotus 경제학 더 살펴보기",
       "ctaCreditMoney": "신용화폐 실험실",
       "ctaBitcoin": "Bitcoin 경제학 실험실",
@@ -2630,7 +2632,7 @@
       "priceLabel": "내생적 XPI 가치 지수",
       "priceHint": "0개월=100; 실수요와 Lotus 합의 공급에 따라 자유롭게 변동합니다.",
       "issuanceLabel": "순 XPI 발행률 (부트스트랩 + 이동 테일 − 소각)",
-      "issuanceHint": "42T 부트스트랩(반감기 ~11.1년) + 2년 이동 기준 테일 − 50% 수수료 소각; BTC 발행률: {btc}%/년."
+      "issuanceHint": "체인 연령 12개월에서 시작; 42T 부트스트랩(반감기 약 11.1년) + 2년 이동 참조 테일 − 수수료 50% 소각; BTC 발행률: 연 {btc}%."
     }
   },
   "abmSwitcher": {

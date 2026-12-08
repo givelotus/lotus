@@ -6,6 +6,7 @@ export interface AbmChartSeries {
   label: string;
   color: string;
   dashed?: boolean;
+  suffix?: string;
   values: number[];
 }
 
@@ -232,12 +233,13 @@ const legendItems = computed(() => {
         }
       }
     }
+    const suffix = item.suffix ?? props.ySuffix;
     return {
       id: item.id,
       label: item.label,
       color: item.color,
       dashed: Boolean(item.dashed),
-      latest: val !== null ? `${formatNumber(val, span)}${props.ySuffix}` : "—",
+      latest: val !== null ? `${formatNumber(val, span)}${suffix}` : "—",
     };
   });
 });

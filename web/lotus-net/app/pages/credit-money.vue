@@ -38,6 +38,7 @@ useHead({
 });
 
 const INITIAL_MONTHS = 120;
+const MAX_MONTHS = 360;
 const PLAY_STEP_MONTHS = 2;
 const PLAY_INTERVAL_MS = 110;
 const MANUAL_STEP_MONTHS = 6;
@@ -64,11 +65,11 @@ const snapshot = ref<CreditMoneySnapshot>(
   runCreditMoneySim(DEFAULT_CREDIT_MONEY_PARAMS, INITIAL_MONTHS),
 );
 
-let playTimer: ReturnType<typeof setInterval> | null = null;
+let playTimer: ReturnType<typeof setTimeout> | null = null;
 
 function stopPlayback() {
   if (playTimer !== null) {
-    clearInterval(playTimer);
+    clearTimeout(playTimer);
     playTimer = null;
   }
   playing.value = false;
@@ -95,9 +96,32 @@ function selectPreset(id: string) {
   const presetId = id as CreditMoneyPresetId;
   stopPlayback();
   activePreset.value = presetId;
-  params.value = { ...CREDIT_MONEY_PRESETS[presetId].params };
-  currentStep.value = INITIAL_MONTHS;
+  params.value = {
+    ...CREDIT_MONEY_PRESETS[presetId].params,
+    householdCount:
+      params.value.householdCount ?? DEFAULT_CREDIT_MONEY_PARAMS.householdCount,
+  };
+  currentStep.value = 0;
   recompute();
+}
+
+function scheduleNextTick() {
+  if (!playing.value) return;
+  playTimer = setTimeout(() => {
+    playTimer = null;
+    if (!playing.value) return;
+    if (currentStep.value >= MAX_MONTHS) {
+      stopPlayback();
+      return;
+    }
+    currentStep.value = Math.min(MAX_MONTHS, currentStep.value + PLAY_STEP_MONTHS);
+    recompute();
+    if (currentStep.value >= MAX_MONTHS) {
+      stopPlayback();
+      return;
+    }
+    scheduleNextTick();
+  }, PLAY_INTERVAL_MS);
 }
 
 function togglePlay() {
@@ -105,16 +129,17 @@ function togglePlay() {
     stopPlayback();
     return;
   }
-  playing.value = true;
-  playTimer = setInterval(() => {
-    currentStep.value += PLAY_STEP_MONTHS;
+  if (currentStep.value >= MAX_MONTHS) {
+    currentStep.value = 0;
     recompute();
-  }, PLAY_INTERVAL_MS);
+  }
+  playing.value = true;
+  scheduleNextTick();
 }
 
 function stepForward() {
   stopPlayback();
-  currentStep.value += MANUAL_STEP_MONTHS;
+  currentStep.value = Math.min(MAX_MONTHS, currentStep.value + MANUAL_STEP_MONTHS);
   recompute();
 }
 
@@ -156,10 +181,17 @@ const annualizedInflationPct = computed(() => {
   return (Math.pow(latest.value.realCostIndex / 100, 12 / m) - 1) * 100;
 });
 
+const lotusAnnualizedInflationPct = computed(() => {
+  const m = latest.value.month;
+  if (m <= 0 || latest.value.lotus.realCostIndex <= 0) return 0;
+  return (Math.pow(latest.value.lotus.realCostIndex / 100, 12 / m) - 1) * 100;
+});
+
 const kpis = computed<AbmKpi[]>(() => {
   const cur = latest.value;
   const cmp = compareLotus.value;
   const infRate = `${annualizedInflationPct.value.toFixed(1)}%/yr`;
+  const lotusInfRate = `${lotusAnnualizedInflationPct.value.toFixed(1)}%/yr`;
   return [
     {
       label: t("creditMoney.kpis.underwaterLabel"),
@@ -181,7 +213,7 @@ const kpis = computed<AbmKpi[]>(() => {
       value: `${cur.purchasingPower.toFixed(0)}%`,
       delta: cmp
         ? `${infRate} · ${t("creditMoney.kpis.lotusDelta", {
-            value: `${cur.lotus.purchasingPower.toFixed(0)}%`,
+            value: `${cur.lotus.purchasingPower.toFixed(0)}% (${lotusInfRate})`,
           })}`
         : infRate,
       tone:
@@ -318,21 +350,63 @@ const gridColumns = computed(() => {
   return Math.max(10, Math.min(40, Math.round(Math.sqrt(n * 1.56))));
 });
 
+function clampSocial(value: number, min: number, max: number): number {
+  return Math.round(Math.max(min, Math.min(max, value)));
+}
+
+function computeSocialScores(m: {
+  gini: number;
+  underwaterPct: number;
+  purchasingPower: number;
+  longHorizonPct: number;
+  defaultRatePct: number;
+}) {
+  // Identical formula and identical clamps for both Fiat and Lotus; normalized to 100 at M0
+  // (where gini=0, underwaterPct=0, purchasingPower=100, longHorizonPct=100, defaultRatePct=0).
+  return {
+    crime: clampSocial(100 + m.gini * 45 + m.underwaterPct * 0.55, 50, 200),
+    family: clampSocial(
+      100 + (m.purchasingPower - 100) * 0.35 - m.underwaterPct * 0.3,
+      30,
+      130,
+    ),
+    infant: clampSocial(
+      100 +
+        (m.purchasingPower - 100) * 0.25 -
+        m.defaultRatePct * 0.4 -
+        m.underwaterPct * 0.1,
+      40,
+      125,
+    ),
+    ecology: clampSocial(
+      100 + (m.longHorizonPct - 100) * 0.65 + (m.purchasingPower - 100) * 0.2,
+      25,
+      130,
+    ),
+  };
+}
+
 const socialIndicators = computed(() => {
   const cur = latest.value;
-  const fiatCrime = Math.round(100 + cur.gini * 45 + cur.underwaterPct * 0.55);
-  const lotusCrime = Math.round(100 + cur.lotus.gini * 45 + cur.lotus.underwaterPct * 0.55);
-  const fiatFamily = Math.round(Math.max(35, 100 - (100 - cur.purchasingPower) * 0.45 - cur.underwaterPct * 0.35));
-  const lotusFamily = Math.round(Math.min(118, 100 + (cur.lotus.purchasingPower - 100) * 0.25 - cur.lotus.underwaterPct * 0.2));
-  const fiatInfant = Math.round(Math.max(55, 100 - (100 - cur.purchasingPower) * 0.32 - cur.defaultRatePct * 0.4));
-  const lotusInfant = Math.round(Math.min(115, 100 + (cur.lotus.purchasingPower - 100) * 0.3));
-  const fiatEcology = Math.round(Math.max(30, cur.longHorizonPct * 0.85 + cur.purchasingPower * 0.2));
-  const lotusEcology = Math.round(Math.min(100, cur.lotus.longHorizonPct * 0.85 + Math.min(100, cur.lotus.purchasingPower) * 0.15));
+  const fiat = computeSocialScores({
+    gini: cur.gini,
+    underwaterPct: cur.underwaterPct,
+    purchasingPower: cur.purchasingPower,
+    longHorizonPct: cur.longHorizonPct,
+    defaultRatePct: cur.defaultRatePct,
+  });
+  const lotus = computeSocialScores({
+    gini: cur.lotus.gini,
+    underwaterPct: cur.lotus.underwaterPct,
+    purchasingPower: cur.lotus.purchasingPower,
+    longHorizonPct: cur.lotus.longHorizonPct,
+    defaultRatePct: cur.lotus.defaultRatePct,
+  });
   return [
-    { key: "crime", fiat: `${fiatCrime}`, lotus: `${lotusCrime}`, cite: "Fajnzylber et al. (2002, JLE); Kelly (2000, REStat)" },
-    { key: "family", fiat: `${fiatFamily}`, lotus: `${lotusFamily}`, cite: "Dettling & Kearney (2014, JPubE); Schneider (2011, ASR)" },
-    { key: "infant", fiat: `${fiatInfant}`, lotus: `${lotusInfant}`, cite: "Pritchett & Summers (1996, JHR); Baird et al. (2011, REStat)" },
-    { key: "ecology", fiat: `${fiatEcology}`, lotus: `${lotusEcology}`, cite: "Grossman & Krueger (1995, QJE); Fehr & Leibbrandt (2011, JPubE)" },
+    { key: "crime", fiat: `${fiat.crime}`, lotus: `${lotus.crime}`, cite: "Fajnzylber et al. (2002, JLE); Kelly (2000, REStat)" },
+    { key: "family", fiat: `${fiat.family}`, lotus: `${lotus.family}`, cite: "Dettling & Kearney (2014, JPubE); Schneider (2011, ASR)" },
+    { key: "infant", fiat: `${fiat.infant}`, lotus: `${lotus.infant}`, cite: "Pritchett & Summers (1996, JHR); Baird et al. (2011, REStat)" },
+    { key: "ecology", fiat: `${fiat.ecology}`, lotus: `${lotus.ecology}`, cite: "Grossman & Krueger (1995, QJE); Fehr & Leibbrandt (2011, JPubE)" },
   ];
 });
 
@@ -456,6 +530,16 @@ const twoBadChoicesSeries = computed<AbmChartSeries[]>(() => {
   return base;
 });
 
+const twoBadChoicesYMax = computed(() => {
+  let maxVal = 120;
+  for (const s of twoBadChoicesSeries.value) {
+    for (const v of s.values) {
+      if (Number.isFinite(v) && v > maxVal) maxVal = v;
+    }
+  }
+  return Math.ceil(maxVal / 20) * 20;
+});
+
 const cpiDriftSeries = computed<AbmChartSeries[]>(() => {
   const hist = snapshot.value.history;
   return [
@@ -473,6 +557,16 @@ const cpiDriftSeries = computed<AbmChartSeries[]>(() => {
       values: hist.map((tick) => tick.cpiReported),
     },
   ];
+});
+
+const cpiDriftYMin = computed(() => {
+  let minVal = 90;
+  for (const s of cpiDriftSeries.value) {
+    for (const v of s.values) {
+      if (Number.isFinite(v) && v < minVal) minVal = v;
+    }
+  }
+  return Math.max(0, Math.floor(minVal / 10) * 10);
 });
 
 const cpiGapPct = computed(() => {
@@ -812,7 +906,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                           </dd>
                         </div>
                         <div class="cm-maya-stat">
-                          <dt>{{ t("creditMoney.grid.mayaInterest") }}</dt>
+                          <dt>{{ t("creditMoney.dual.mayaLotusCapital") }}</dt>
                           <dd
                             :class="
                               snapshot.lotusMaya.netMonthlyInterest < 0
@@ -1135,7 +1229,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                   :series="twoBadChoicesSeries"
                   :x-labels="xLabels"
                   :y-min="0"
-                  :y-max="120"
+                  :y-max="twoBadChoicesYMax"
                   y-suffix="%"
                   :aria-label="t('creditMoney.choices.primaryAriaLabel')"
                   :caption="t('creditMoney.choices.primaryCaption')"
@@ -1149,7 +1243,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                 <AbmSvgChart
                   :series="cpiDriftSeries"
                   :x-labels="xLabels"
-                  :y-min="90"
+                  :y-min="cpiDriftYMin"
                   :aria-label="t('creditMoney.choices.lagAriaLabel')"
                   :caption="t('creditMoney.choices.lagCaption')"
                 />

@@ -39,6 +39,10 @@ useHead({
 });
 
 const INITIAL_MONTHS = 120;
+const MAX_MONTHS = 360;
+const FIRST_HALVING_MONTH = 16;
+const HALVING_INTERVAL_MONTHS = 48;
+const INITIAL_BLOCK_SUBSIDY = 3.125;
 
 const params = ref<BitcoinEconParams>({ ...DEFAULT_BITCOIN_ECON_PARAMS });
 const activePreset = ref<string>("halving_cycle");
@@ -71,15 +75,25 @@ function togglePlay() {
     stopPlayback();
     return;
   }
+  if (currentMonth.value >= MAX_MONTHS) {
+    currentMonth.value = 0;
+  }
   playing.value = true;
   playbackTimer = setInterval(() => {
-    currentMonth.value += 1;
+    if (currentMonth.value >= MAX_MONTHS) {
+      stopPlayback();
+      return;
+    }
+    currentMonth.value = Math.min(MAX_MONTHS, currentMonth.value + 1);
+    if (currentMonth.value >= MAX_MONTHS) {
+      stopPlayback();
+    }
   }, 160);
 }
 
 function stepOnce() {
   stopPlayback();
-  currentMonth.value += 1;
+  currentMonth.value = Math.min(MAX_MONTHS, currentMonth.value + 1);
 }
 
 function resetSim() {
@@ -92,8 +106,13 @@ function selectPreset(id: string) {
   stopPlayback();
   const preset = BITCOIN_ECON_PRESETS[id as BitcoinPresetId];
   if (!preset) return;
-  params.value = { ...preset.params };
+  params.value = {
+    ...preset.params,
+    agentCount: params.value.agentCount ?? DEFAULT_BITCOIN_ECON_PARAMS.agentCount,
+  };
   activePreset.value = preset.id;
+  currentMonth.value = 0;
+  selectedShopId.value = 0;
 }
 
 function updateParam<K extends keyof BitcoinEconParams>(
@@ -396,23 +415,35 @@ const xLabels = computed(() =>
 
 const halvingMarkers = computed<AbmChartMarker[]>(() => {
   const markers: AbmChartMarker[] = [];
-  if (currentMonth.value >= 16) {
-    markers.push({
-      index: 16,
-      label: t("bitcoinEconomics.halving.markerHalving1"),
-    });
-  }
-  if (currentMonth.value >= 64) {
-    markers.push({
-      index: 64,
-      label: t("bitcoinEconomics.halving.markerHalving2"),
-    });
-  }
-  if (currentMonth.value >= 112) {
-    markers.push({
-      index: 112,
-      label: t("bitcoinEconomics.halving.markerHalving3"),
-    });
+  const legacyKeys = [
+    "bitcoinEconomics.halving.markerHalving1",
+    "bitcoinEconomics.halving.markerHalving2",
+    "bitcoinEconomics.halving.markerHalving3",
+  ] as const;
+  for (
+    let k = 0, month = FIRST_HALVING_MONTH;
+    month <= currentMonth.value;
+    k += 1, month += HALVING_INTERVAL_MONTHS
+  ) {
+    if (k < legacyKeys.length) {
+      markers.push({
+        index: month,
+        label: t(legacyKeys[k]!),
+      });
+    } else {
+      const year = 2028 + k * 4;
+      const fromSub = INITIAL_BLOCK_SUBSIDY / Math.pow(2, k);
+      const toSub = fromSub / 2;
+      const fmt = (v: number) => (v >= 0.1 ? v.toFixed(2) : v.toFixed(3));
+      markers.push({
+        index: month,
+        label: t("bitcoinEconomics.halving.markerHalvingN", {
+          year: String(year),
+          from: fmt(fromSub),
+          to: fmt(toSub),
+        }),
+      });
+    }
   }
   return markers;
 });
@@ -443,6 +474,7 @@ const subsidyVolSeries = computed<AbmChartSeries[]>(() => [
     id: "btc-volatility",
     label: t("bitcoinEconomics.halving.seriesVolatility"),
     color: "#b91c1c",
+    suffix: "%",
     values: snapshot.value.history.map((tick) => tick.volatilityPct),
   },
   {
@@ -450,6 +482,7 @@ const subsidyVolSeries = computed<AbmChartSeries[]>(() => [
     label: t("bitcoinEconomics.halving.seriesSubsidy"),
     color: "#1768a1",
     dashed: true,
+    suffix: " (×20 BTC)",
     values: snapshot.value.history.map((tick) =>
       Math.round(tick.blockSubsidy * 20 * 100) / 100,
     ),
@@ -485,12 +518,14 @@ const custodialSecuritySeries = computed<AbmChartSeries[]>(() => {
       id: "custodial-share",
       label: t("bitcoinEconomics.commerce.seriesCustodial"),
       color: "#d97706",
+      suffix: "%",
       values: snapshot.value.history.map((tick) => tick.custodialSharePct),
     },
     {
       id: "security-risk",
       label: t("bitcoinEconomics.commerce.seriesSecurity"),
       color: "#b91c1c",
+      suffix: "/100",
       values: snapshot.value.history.map((tick) => tick.securityInstability),
     },
   ];
@@ -501,6 +536,7 @@ const custodialSecuritySeries = computed<AbmChartSeries[]>(() => {
         label: t("bitcoinEconomics.commerce.seriesLotusCustodial"),
         color: "#6b0080",
         dashed: true,
+        suffix: "%",
         values: snapshot.value.history.map(
           (tick) => tick.lotus.custodialSharePct,
         ),
@@ -510,6 +546,7 @@ const custodialSecuritySeries = computed<AbmChartSeries[]>(() => {
         label: t("bitcoinEconomics.commerce.seriesLotusSecurity"),
         color: "#15803d",
         dashed: true,
+        suffix: "/100",
         values: snapshot.value.history.map(
           (tick) => tick.lotus.securityInstability,
         ),
@@ -1261,7 +1298,6 @@ const references = computed(() => [
               :x-labels="xLabels"
               :y-min="0"
               :y-max="100"
-              y-suffix="%"
               :v-markers="halvingMarkers"
               :aria-label="t('bitcoinEconomics.commerce.riskChartAria')"
               :caption="t('bitcoinEconomics.commerce.riskChartCaption')"

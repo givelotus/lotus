@@ -2061,7 +2061,7 @@
       "play": "เล่น",
       "pause": "หยุดชั่วคราว",
       "step": "เดินหน้า +6 เดือน",
-      "reset": "รีเซ็ต",
+      "reset": "รีเซ็ตการจำลอง",
       "monthLabel": "ปีที่ {year} · เดือนที่ {month}",
       "compareLotus": "เปรียบเทียบกับ Lotus",
       "slidersHeading": "ตัวควบคุมเศรษฐกิจ",
@@ -2109,13 +2109,13 @@
       "legendSolvent": "สถานะคล่องตัว",
       "legendTight": "ตึงมือ / เดือนชนเดือน",
       "legendUnderwater": "หนี้ท่วมตัว (หนี้สุทธิ)",
-      "cellLabel": "ครัวเรือน #{id} ({status}): เงินสด {cash}, หนี้สิน {debt}, ความมั่งคั่งสุทธิ {netWorth}",
-      "mayaCellLabel": "Maya พยาบาล (ปักหมุด, {status}): เงินสด {cash}, หนี้สิน {debt}, ดอกเบี้ยรายเดือน {interest}, ความมั่งคั่งสุทธิ {netWorth}",
+      "cellLabel": "ครัวเรือน #{id} ({status}): เงินสด {cash}, หนี้สิน {debt}, ความมั่งคั่งสุทธิ {netWorth} (มูลค่าจริงปี 0)",
+      "mayaCellLabel": "มายา พยาบาล (ปักหมุด, {status}): เงินสด {cash}, หนี้ {debt}, ทุน/ดอกเบี้ยสุทธิ {interest}, ความมั่งคั่งสุทธิ {netWorth} (มูลค่าจริงปี 0)",
       "mayaTitle": "ครัวเรือนที่ปักหมุด: Maya พยาบาล",
-      "mayaSubtitle": "เริ่มต้นด้วยเงินสด 100 และหนี้สิน 0—เช่นเดียวกับทุกครัวเรือน",
+      "mayaSubtitle": "เริ่มต้นด้วยเงินสด 100 และหนี้สิน 0—เช่นเดียวกับทุกครัวเรือน ตัวเลขทั้งหมดแสดงในหน่วยกำลังซื้อจริงของปีที่ 0",
       "mayaCash": "เงินสดในมือ",
       "mayaDebt": "หนี้สินรวม",
-      "mayaInterest": "ดอกเบี้ยสุทธิรายเดือน",
+      "mayaInterest": "ผลตอบแทนทุน / ดอกเบี้ยสุทธิรายเดือน",
       "mayaNetWorth": "ความมั่งคั่งสุทธิ",
       "statusCreditor": "เจ้าหนี้สุทธิ",
       "statusSolvent": "คล่องตัว",
@@ -2148,7 +2148,7 @@
       "seriesUnderwater": "ผู้ที่มีหนี้สุทธิท่วมตัว (%)",
       "seriesPurchasingPower": "อำนาจซื้อสินค้าอุปโภคบริโภค (100 = เริ่มต้น)",
       "seriesLotusUnderwater": "หนี้ท่วมตัวใน Lotus (%)",
-      "seriesLotusPurchasingPower": "อำนาจซื้อของ Lotus",
+      "seriesLotusPurchasingPower": "กำลังซื้อ Lotus (100 = เริ่มต้น)",
       "lagTitle": "ความล่าช้าของนโยบายธนาคารกลางและการคลาดเคลื่อนของ CPI vs. ดัชนีค่าครองชีพจริง",
       "lagAriaLabel": "อนุกรมเวลาเปรียบเทียบดัชนีค่าครองชีพจริงกับดัชนี CPI ที่รายงานอย่างเป็นทางการตลอดเดือนที่จำลอง",
       "lagCaption": "CPI อย่างเป็นทางการมักตามหลังเงินเฟ้อค่าครองชีพที่แท้จริงอย่างเป็นระบบ เมื่อการปรับเปลี่ยนตะกร้าสินค้าและความล่าช้าของนโยบายสะสมตัวขึ้น",
@@ -2172,7 +2172,7 @@
     "equations": {
       "title": "สมการแบบจำลองและซอร์สโค้ดโอเพนซอร์ส",
       "intro": "การจำลองแบบกำหนดแน่นอนด้วยตัวแทน (ปรับได้ 50–1,000 ครัวเรือน) ใช้ mulberry32 PRNG ทั้งสองระบบใช้กองทุนค่าจ้างวงปิดเดียวกัน",
-      "code": "N = 50..1,000 households (default 400); Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed)\nCycle[t] = 0.24 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.055*lag)) / 0.24)  // g(0) = 0\nPrice[t] = Price[t-1] * (1 + broadMoneyGrowth - realOutputGrowth + cyclePressure)  // identical rule for both sides\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\nClosed-loop spend pool: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
+      "code": "N = 50..1,000 households (default 400); Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed); Horizon <= 360 mo\nCycle[t] = 0.12 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.03*lag) + 0.0008*lag*sin(2*pi*t/(18+1.4*lag))) / 0.12)  // g(0) = 0\nPrice[t] = Price[t-1] * (1 + broadMoneyGrowth - rateCooling(r, lag) - realOutputGrowth + cyclePressure)  // Lotus: rateCooling = 0, no credit overhang\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\nClosed-loop spend pool: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
       "sourceLabel": "ตรวจสอบ creditMoneyAbm.ts บน GitHub"
     },
     "after": {
@@ -2208,13 +2208,13 @@
       "lotusGridHeading": "{count} ครัวเรือนเดียวกัน · Lotus",
       "lotusGridAriaLabel": "{count} ครัวเรือนจำลองในระบบเศรษฐกิจ Lotus คู่ขนาน จำแนกสีตามความสามารถในการชำระหนี้ในงบดุล",
       "underwaterBadge": "หนี้ท่วมสินทรัพย์ {pct}%",
-      "lotusCellLabel": "ครัวเรือน #{id} ใน Lotus ({status}): เงินสด {cash}, หนี้สิน {debt}, มูลค่าสุทธิ {netWorth}",
-      "lotusMayaCellLabel": "มายา พยาบาลใน Lotus (ปักหมุด, {status}): เงินสด {cash}, หนี้สิน {debt}, ดอกเบี้ยรายเดือน {interest}, มูลค่าสุทธิ {netWorth}",
+      "lotusCellLabel": "ครัวเรือน #{id} ใน Lotus ({status}): เงินสด {cash}, หนี้สิน {debt}, มูลค่าสุทธิ {netWorth} (มูลค่าจริงปี 0)",
+      "lotusMayaCellLabel": "มายา พยาบาลใน Lotus (ปักหมุด, {status}): เงินสด {cash}, หนี้ {debt}, ผลตอบแทนทุน {interest}, ความมั่งคั่งสุทธิ {netWorth} (มูลค่าจริงปี 0)",
       "mayaCompareTitle": "ครัวเรือนที่ปักหมุด: มายา พยาบาล — จักรวาลคู่ขนาน",
       "mayaCompareSubtitle": "งานเดียวกัน เหตุฉุกเฉินเดียวกัน เงินสดเริ่มต้น 100 และหนี้สิน 0 เท่ากัน—มีเพียงระบบการเงินเท่านั้นที่เปลี่ยนไป ตัวเลขทั้งหมดแสดงตามกำลังซื้อจริงปีที่ 0",
       "mayaCreditHeading": "มายาในระบบเงินสินเชื่อ",
       "mayaLotusHeading": "มายาคนเดียวกันใน Lotus",
-      "zeroInterest": "$0.00"
+      "mayaLotusCapital": "ผลตอบแทนทุนรายเดือน"
     },
     "social": {
       "heading": "ตัวชี้วัดทางสังคมต่อเนื่อง (ประมาณการเชิงประจักษ์)",
@@ -2241,7 +2241,7 @@
       "play": "เล่น",
       "pause": "หยุดชั่วคราว",
       "step": "เดินหน้า +1 เดือน",
-      "reset": "รีเซ็ต",
+      "reset": "รีเซ็ตการจำลอง",
       "monthLabel": "ปีที่ {year} · เดือนที่ {month}",
       "compareLotus": "เปรียบเทียบกับ Lotus"
     },
@@ -2347,7 +2347,8 @@
       "seriesSubsidy": "เงินอุดหนุนบล็อก (x20 BTC)",
       "markerHalving1": "Halving 2028 (3.125 → 1.56 BTC)",
       "markerHalving2": "Halving 2032 (1.56 → 0.78 BTC)",
-      "markerHalving3": "Halving 2036 (0.78 → 0.39 BTC)"
+      "markerHalving3": "Halving 2036 (0.78 → 0.39 BTC)",
+      "markerHalvingN": "Halving {year} ({from} → {to} BTC)"
     },
     "commerce": {
       "title": "การค้าจริงและการย้ายสู่ผู้รับฝากบน Lightning",
@@ -2370,8 +2371,8 @@
     },
     "equations": {
       "title": "เบื้องหลังการทำงาน: สมการและกฎของตัวแทน",
-      "intro": "การจำลองแบบกำหนดแน่นอนใน TypeScript ปรับจำนวนครัวเรือน ร้านค้า และนักขุดได้ (ค่าเริ่มต้น ผู้บริโภค 140 ร้านค้า 40 นักขุด 20) ตลอด 120 เดือน",
-      "code": "halvings = month < 16 ? 0 : 1 + floor((month - 16) / 48); blockSubsidy = 3.125 / 2^halvings\nhurdleRatePct = 0.45 * trailing12mAppreciation + 0.55 * (secularDemandGrowth - chainNetIssuancePct)  // identical for BTC & Lotus\nactualRevenueBtc = ((1 + marginPct/100) / (1 + abs(hurdleRatePct)/100)) * demandFriction\nchannelLifecycleCost = 2.5 * l1FeeUsd  // if > 5% of balance -> custodial hub\nsecurityInstability = f(feeShareOfReward, log2(subsidyCompression), stressedHashShare, volatility)",
+      "intro": "การจำลองแบบกำหนดแน่นอนใน TypeScript ปรับจำนวนครัวเรือน ร้านค้า และนักขุดได้ (ค่าเริ่มต้น ผู้บริโภค 140 ร้านค้า 40 นักขุด 20) เริ่มแสดงผลที่เดือนที่ 120 (สูงสุด 360 เดือน)",
+      "code": "halvings = month < 16 ? 0 : 1 + floor((month - 16) / 48); blockSubsidy = 3.125 / 2^halvings\neffectiveDemandGrowth = logistic(secularDemandGrowth -> 3%/yr, midpoint M120)\nhurdleRatePct = ramp(m) * (0.40 * emaAnnualizedReturn + 0.60 * (effectiveDemandGrowth - chainNetIssuancePct))  // identical for BTC & Lotus\neffectiveRevenue = ((1 + marginPct/100) / (1 + abs(hurdleRatePct)/100 + 0.28*vol/100)) * demandFriction  // 2-mo hysteresis\nchannelLifecycleCost = 2.5 * l1FeeUsd  // if > 5% of balance -> custodial hub\nsecurityInstability = f(feeShareOfReward, subsidyCompression, stressedHashShare, volatility)  // Horizon <= 360 mo",
       "sourceLabel": "ตรวจสอบซอร์สโค้ดการจำลองฉบับเต็ม (bitcoinEconomicsAbm.ts)"
     },
     "after": {
@@ -2442,7 +2443,7 @@
     "hero": {
       "eyebrow": "ห้องทดลองการเงินเชิงโต้ตอบ · กฎของเทียร์ส",
       "title": "USD vs. Bitcoin vs. Lotus: เมื่อใดเงินจึงจะเปลี่ยนผ่าน?",
-      "lead": "ครัวเรือนและร้านค้า 400 รายเริ่มต้นด้วย Lotus (XPI) 0%, USD 95% และ BTC 5% ปรับค่าเงินเฟ้อ แรงเสียดทานทางธนาคาร การขุดและการแจกจ่ายระดับรากหญ้า และความยึดติดเครือข่าย เพื่อดูว่าเมื่อใดเงินเฟียตเดิมยังคงครองตลาด—และเมื่อใดการค้าในชีวิตประจำวันจะพลิกโฉม"
+      "lead": "{count} ครัวเรือนและร้านค้าเริ่มต้นด้วย Lotus (XPI) 0%, USD 95% และ BTC 5% ปรับอัตราเงินเฟ้อ แรงเสียดทานธนาคาร การขุดและให้กันระดับชุมชน และความหนืดของเครือข่าย เพื่อดูว่าเมื่อใดเงินเฟียตยังครองตลาด และเมื่อใดการค้าประจำวันจะพลิกเปลี่ยน"
     },
     "challenge": {
       "title": "ความท้าทาย 30 วินาที",
@@ -2452,7 +2453,7 @@
       "play": "เล่น",
       "pause": "หยุดชั่วคราว",
       "step": "ข้าม +6 เดือน",
-      "reset": "รีเซ็ต (เดือนที่ 0)",
+      "reset": "รีเซ็ตการจำลอง",
       "monthLabel": "ปีที่ {year} · เดือนที่ {month}",
       "compareLabel": "กำลังจำลองการแข่งขันโดยตรง",
       "slidersHeading": "พารามิเตอร์เศรษฐกิจ",
@@ -2536,8 +2537,8 @@
       "seriesXpi": "Lotus XPI",
       "tippingMarker": "จุดเปลี่ยนตามกฎของเทียร์ส (เดือนที่ {month})",
       "checkoutTitle": "อัตราการยอมรับสกุลเงิน (รวมกันได้เกิน 100%)",
-      "checkoutAriaLabel": "อนุกรมเวลาของสัดส่วนร้อยละการชำระเงินประจำวันสำหรับ USD, BTC และ Lotus XPI",
-      "checkoutCaption": "สัดส่วนพลเมืองจำลองที่ใช้แต่ละสกุลเงินเป็นช่องทางชำระเงินหลักในชีวิตประจำวัน",
+      "checkoutAriaLabel": "อนุกรมเวลาอัตราการรับชำระประจำวันสำหรับ USD, BTC และ Lotus XPI",
+      "checkoutCaption": "สัดส่วนพลเมืองจำลองที่รับแต่ละสกุลเงินในการจ่ายประจำวัน ผู้ใช้สองสกุลเงินรับทั้ง USD และ XPI ดังนั้นผลรวมอาจเกิน 100%",
       "savingsTitle": "สัดส่วนการออมของครัวเรือน (%)",
       "savingsAriaLabel": "อนุกรมเวลาของสัดส่วนร้อยละการออมของครัวเรือนสำหรับ USD, BTC และ Lotus XPI",
       "savingsCaption": "สัดส่วนของพลเมืองที่ถือครองเงินออมระยะยาวในรูป USD, BTC หรือ Lotus XPI ผู้ออมที่มีความเชื่อมั่นสูงมักเก็บความมั่งคั่งไว้ใน BTC แม้จะไม่ยอมนำมาใช้จ่ายหน้าเคาน์เตอร์ก็ตาม",
@@ -2557,7 +2558,7 @@
       "xpiPullDesc": "การขุดด้วยกำลังประมวลผลที่เหลือใช้ การมอบเหรียญให้กัน และกลุ่มร้านค้าท้องถิ่นที่เติบโตขึ้นช่วยลดอุปสรรคในการทดลองใช้ XPI",
       "chartTitle": "แรงขับเคลื่อนที่แข่งขันกันตามเวลา (0–100)",
       "chartAriaLabel": "อนุกรมเวลาของแรงผลักดันทางการเงินสี่ประการที่แข่งขันกันตั้งแต่ 0 ถึง 100",
-      "chartCaption": "เมื่อผลกระทบเครือข่าย USD ยังคงสูงกว่าผลรวมของความเจ็บปวดจากเงินเฟ้อและแรงดึงดูด XPI การยึดติดเงินเฟียตจะชนะและ XPI จะไม่ถึงจุดเปลี่ยน"
+      "chartCaption": "ติดตามแรงแข่งขันทั้งสี่ในสเกล 0–100 แม้ USD จะยังเป็นที่ยอมรับกว้างขวางผ่านการใช้ควบคู่ แต่แรงกดดันเงินเฟ้อที่สูงขึ้นและแรงดึงดูด XPI ในท้องถิ่นสามารถพลิกการค้าประจำวันสู่ XPI ได้"
     },
     "neighbors": {
       "intro": "เพื่อนบ้านสามคนอาศัยอยู่ในระบบเศรษฐกิจเดียวกันทุกประการภายใต้แถบเลื่อนปัจจุบันของคุณ เปรียบเทียบกำลังซื้อที่แท้จริง (เริ่มต้นที่ 100) และความสะดวกในการใช้งานจริงในชีวิตประจำวัน",
@@ -2571,7 +2572,7 @@
       "alexName": "อเล็กซ์",
       "alexStrategy": "สายถือ BTC อย่างเดียว",
       "mayaMonthZero": "เริ่มต้นที่เดือนที่ 0 บนระบบ USD ก่อนที่การขุดและแจกจ่ายระดับรากหญ้าจะนำพา Lotus XPI เข้ามา",
-      "mayaTipped": "เปลี่ยนมาใช้ XPI ในเดือนที่ {month} เมื่อมีร้านค้าท้องถิ่นถึง {merchants}% ยอมรับ XPI มายาจึงหลีกเลี่ยงการเสื่อมค่าของเงินเฟียตและการควบคุมของธนาคารได้",
+      "mayaTipped": "เปลี่ยนมาใช้ XPI ในเดือนที่ {month} เมื่อร้านค้าท้องถิ่น {merchants}% รับ XPI มายาจึงทำผลงานได้ดีกว่าผู้ถือครอง USD",
       "mayaNotTipped": "ทดลองใช้ XPI ตั้งแต่เนิ่นๆ แต่ XPI มีสัดส่วนการจ่ายอยู่ที่ {share}% เท่านั้น—การยอมรับของร้านค้าท้องถิ่นที่เบาบางทำให้มายาเผชิญแรงเสียดทานด้านสภาพคล่อง",
       "davidMonthZero": "เริ่มต้นที่เดือนที่ 0 ด้วยค่าจ้างและเงินออม 100% เป็นสกุลเงิน USD",
       "davidNote": "ยังคงใช้ระบบ USD ต่อไปท่ามกลางเงินเฟ้อ {inflation}%/ปี และแรงเสียดทานจากการควบคุมเงินทุน {controls}%",
@@ -2588,7 +2589,8 @@
       "mayaRealStrategy": "ผู้ใช้รายแรกจริง (ครัวเรือน #{id})",
       "mayaNoAdopterStrategy": "ไม่มีผู้ใช้ XPI ในรอบนี้",
       "mayaNoAdopter": "ไม่มีครัวเรือนใดใช้ XPI จ่ายเงินในสถานการณ์นี้ Maya จึงยังอยู่บน USD",
-      "usabilityNoXpi": "ไม่มี — ไม่มีการใช้ Lotus XPI ในกรณีฐานนี้ การจ่ายเงินยังอยู่ที่ USD"
+      "usabilityNoXpi": "ไม่มี — ไม่มีการใช้ Lotus XPI ในกรณีฐานนี้ การจ่ายเงินยังอยู่ที่ USD",
+      "mayaTippedLagged": "เปลี่ยนมาใช้ XPI ในเดือนที่ {month} แม้ XPI จะเข้าถึงร้านค้าท้องถิ่น {merchants}% แต่ความผันผวนของราคาช่วงแรกและการถือ USD บางส่วนทำให้มายาตามหลังเดวิด"
     },
     "equations": {
       "title": "สมการแบบจำลองและซอร์สโค้ด",
@@ -2610,7 +2612,7 @@
       "pillarXpiTitle": "Lotus (XPI): การค้าแบบเพียร์ทูเพียร์ในชีวิตประจำวัน",
       "pillarXpiBody": "ด้วยค่าธรรมเนียมต่ำ ความสมบูรณ์ของธุรกรรมภายในเสี้ยววินาทีจาก Snowstorm และการเข้าถึงระดับรากหญ้าแบบไร้ทุนเริ่มต้น Lotus XPI จึงแข่งขันโดยตรงเพื่อชิงกลุ่มร้านค้าท้องถิ่นและการชำระเงินประจำวันทันทีที่เพื่อนบ้านจำนวนมากพอสามารถทั้งหาและใช้จ่ายเหรียญนี้ได้",
       "limitsHeading": "ข้อจำกัดของแบบจำลองอย่างตรงไปตรงมา",
-      "limitsBody": "นี่คือแบบจำลองเชิงตัวแทนเพื่อการศึกษา ไม่ใช่การพยากรณ์ราคา การเปลี่ยนผ่านสกุลเงินจริงยังขึ้นอยู่กับภาษี กฎหมายเงินตรา สภาพคล่องข้ามพรมแดน และเหตุการณ์ภูมิรัฐศาสตร์ที่ย่อไว้ในตัวเลื่อนทั้งเจ็ดด้านบน",
+      "limitsBody": "นี่คือแบบจำลองอิงตัวแทนเพื่อการศึกษา ไม่ใช่การคาดการณ์ราคา การเปลี่ยนผ่านสกุลเงินจริงยังขึ้นอยู่กับกฎภาษี สภาพคล่องข้ามพรมแดน และแรงกระแทกทางภูมิรัฐศาสตร์ ซึ่งถูกย่อลงในแถบเลื่อนทั้งเก้าด้านบน",
       "ctaHeading": "สำรวจเศรษฐศาสตร์ของ Lotus ต่อ",
       "ctaCreditMoney": "ห้องทดลองเงินสินเชื่อ",
       "ctaBitcoin": "ห้องทดลองเศรษฐศาสตร์ Bitcoin",
@@ -2630,7 +2632,7 @@
       "priceLabel": "ดัชนีมูลค่า XPI ภายในระบบ",
       "priceHint": "100 ที่เดือน 0 ลอยตัวอิสระตามอุปสงค์เทียบกับอุปทานฉันทามติ Lotus",
       "issuanceLabel": "การออก XPI สุทธิ (Bootstrap + Tail อ้างอิงเคลื่อนที่ − เผาค่าธรรมเนียม)",
-      "issuanceHint": "ทุนสำรอง 42T (ครึ่งชีวิต ~11.1 ปี) + หางอ้างอิงเคลื่อนที่ 2 ปี − เผาค่าธรรมเนียม 50%; อัตรา BTC: {btc}%/ปี"
+      "issuanceHint": "เริ่มที่อายุเชน 12 เดือน; บูตสแตรป 42T (ครึ่งชีวิต ~11.1 ปี) + ส่วนหางอ้างอิงเคลื่อนที่ 2 ปี − เผาค่าธรรมเนียม 50%; การออกเหรียญ BTC: {btc}%/ปี"
     }
   },
   "abmSwitcher": {

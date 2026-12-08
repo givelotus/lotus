@@ -33,9 +33,15 @@ export const CURRENCY_COMP_PRIORS: readonly PriorDoc[] = [
   },
   {
     name: 'BTC_INITIAL_ISSUANCE_PCT',
-    value: '0.84%/yr, halving at month 16 from Dec 2026 then every 48 months (months 16, 64, 112)',
+    value: '0.84%/yr, halving at month 16 from Dec 2026 then every 48 months (months 16, 64, 112, ...)',
     source: 'consensus',
-    note: 'Post-2024 Bitcoin epoch subsidy rate (3.125 BTC/block) stepping down 50% at the ~April 2028 halving and every 4 years thereafter.',
+    note: 'Post-2024 Bitcoin epoch subsidy rate (3.125 BTC/block) stepping down 50% at the ~April 2028 halving and every 4 years thereafter, with diminishing marginal halving impulse (1 - 0.5^h) for real return and L1 fee pressure.',
+  },
+  {
+    name: 'BTC_CYCLE_HARMONICS',
+    value: '48-month halving sine (amp 4.5%*btcVol) + 17-month liquidity cosine (amp 2.0%*btcVol)',
+    source: 'judgement',
+    note: 'Stylized medium-term BTC boom-bust and macro-liquidity oscillation; independent of local fiat CPI.',
   },
   {
     name: 'GRANOVETTER_THRESHOLDS',
@@ -201,6 +207,8 @@ export interface CurrencyCompEnsembleBandPoint {
 
 export interface CurrencyCompEnsembleResult {
   seeds: number[];
+  /** Per-seed tipping month (null if that seed never tipped within the simulated horizon). */
+  tippingMonths: (number | null)[];
   tippingRatePct: number;
   medianFinalXpiAcceptancePct: number;
   medianFinalXpiPaymentPct: number;
@@ -371,6 +379,10 @@ function clamp(value: number, min: number, max: number): number {
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function round4(value: number): number {
+  return Math.round(value * 10000) / 10000;
 }
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
@@ -638,6 +650,13 @@ function buildTick(
       }
     } else if (agent.primaryCurrency === 'btc') {
       btcPay += 1;
+    } else if (agent.primaryCurrency === 'dual_xpi_usd') {
+      // Dual-currency agents accept both USD and XPI, splitting everyday checkout across both rails.
+      usdPay += 0.5;
+      xpiPay += 0.5;
+      if (agent.role === 'merchant') {
+        merchantXpi += 1;
+      }
     } else {
       xpiPay += 1;
       if (agent.role === 'merchant') {
@@ -668,7 +687,7 @@ function buildTick(
   const ctrl = params.capitalControls / 100;
 
   const forces: CurrencyCompForces = {
-    networkEffectUsd: round2(clamp(usdAcceptancePct * (0.4 + 0.6 * stick), 0, 100)),
+    networkEffectUsd: round2(clamp(usdPaymentSharePct * (0.4 + 0.6 * stick), 0, 100)),
     inflationPain: round2(clamp(inf * 65 + ctrl * 35, 0, 100)),
     btcFriction: round2(
       clamp(params.btcVolatility * 0.85 + 15 * (1 - btcPaymentSharePct / 100), 0, 100),
@@ -707,7 +726,7 @@ function buildTick(
     xpiNetIssuancePct: round2(xpiNetIssuancePct),
     xpiDifficultyIndex: round2(xpiDifficultyIndex),
     xpiSupplyIndex: round2(xpiSupplyIndex),
-    btcIssuancePct: round2(btcIssuancePct),
+    btcIssuancePct: round4(btcIssuancePct),
     forces,
   };
 }
@@ -727,6 +746,7 @@ interface MonthlyWealthMarket {
  */
 function stepAgentMonthlyWealth(
   realWealth: number,
+  initialWealth: number,
   saveWUsd: number,
   saveWBtc: number,
   saveWXpi: number,
@@ -738,19 +758,26 @@ function stepAgentMonthlyWealth(
     saveWUsd * usdRet +
     saveWBtc * market.btcMonthlyRealReturn +
     saveWXpi * market.xpiMonthlyRealReturn;
-  let wealthMult = 1 + portfolioReturn;
+  const stockWealth = realWealth * (1 + portfolioReturn);
 
+  // Checkout friction is a flow cost on monthly spending (~8% of starting real wealth,
+  // capped by current wealth), never a compounding multiplier on total wealth stock.
+  const monthlySpendFlow = Math.min(realWealth, initialWealth) * 0.08;
+  let checkoutFlowDelta = 0;
   if (chosenPay === 'btc') {
-    wealthMult *= 1 - market.btcL1SpendDrag * 0.4;
+    checkoutFlowDelta = -monthlySpendFlow * market.btcL1SpendDrag * 2.0;
   } else if (chosenPay === 'usd' || chosenPay === 'usd_debt') {
-    wealthMult *= 1 - market.monthlyControlDrag * 0.5;
+    checkoutFlowDelta = -monthlySpendFlow * market.monthlyControlDrag * 1.5;
   } else if (chosenPay === 'xpi' || chosenPay === 'dual_xpi_usd') {
-    // Real checkout liquidity benefit/friction depends on local merchant XPI acceptance.
+    // Thin local merchant acceptance imposes search/conversion friction on spending;
+    // liquid XPI checkout has zero friction (it does not mint extra wealth above XPI return).
     const localLiquidity = smoothstep(0.08, 0.5, market.gMerchXpi);
-    wealthMult *= 1 + 0.0012 * localLiquidity - 0.0016 * (1 - localLiquidity);
+    checkoutFlowDelta = -monthlySpendFlow * 0.008 * (1 - localLiquidity);
   }
 
-  return clamp(realWealth * wealthMult, 5, 2500);
+  const minWealth = Math.max(1e-4, initialWealth * 1e-4);
+  const maxWealth = initialWealth * 1000;
+  return clamp(stockWealth + checkoutFlowDelta, minWealth, maxWealth);
 }
 
 export function runCurrencyCompSim(
@@ -960,16 +987,24 @@ export function runCurrencyCompSim(
     let xpiMonthlyRealReturn = 0;
 
     if (lotusActive) {
-      const logisticCap = 25_000_000;
-      const saturation = 1 - activeNetworkParticipants / logisticCap;
+      const logisticCap = 5_000_000_000;
+      // Gompertz log-space saturation: fast early pioneer growth that smoothly decelerates
+      // as global scale approaches 5B without slamming flat into the cap.
+      const logProgress =
+        Math.log(Math.max(INITIAL_NETWORK_PARTICIPANTS, activeNetworkParticipants) / INITIAL_NETWORK_PARTICIPANTS) /
+        Math.log(logisticCap / INITIAL_NETWORK_PARTICIPANTS);
+      const saturation = Math.max(0, 1 - logProgress);
       const shockGrowthMult = Math.exp(sentimentShock * 0.35);
+      // Gate all outside participant expansion by extGrowth so Outside Network Growth = 0
+      // keeps global participants strictly at the initial pioneer pool.
       const monthlyParticipantGrowth =
         saturation *
         onboardingMult *
         shockGrowthMult *
-        (0.004 * extGrowth +
-          0.072 * extGrowth * (0.22 + 0.78 * smoothstep(0.02, 0.35, gXpi + bilateralFrac * 0.5)) +
-          0.042 * inf * smoothstep(0.05, 0.4, gXpi));
+        extGrowth *
+        (0.006 +
+          0.098 * (0.2 + 0.8 * smoothstep(0.02, 0.35, gXpi + bilateralFrac * 0.5)) +
+          0.082 * inf * smoothstep(0.05, 0.4, gXpi));
       activeNetworkParticipants = clamp(
         activeNetworkParticipants * (1 + monthlyParticipantGrowth),
         INITIAL_NETWORK_PARTICIPANTS,
@@ -977,7 +1012,7 @@ export function runCurrencyCompSim(
       );
 
       const rawNetworkDemand =
-        Math.pow(activeNetworkParticipants / INITIAL_NETWORK_PARTICIPANTS, 0.48) *
+        Math.pow(activeNetworkParticipants / INITIAL_NETWORK_PARTICIPANTS, 0.44) *
         (1 + 0.35 * bilateralFrac);
 
       // Endogenous PoW work multiple follows real price & network demand with hardware deployment lag.
@@ -1015,22 +1050,24 @@ export function runCurrencyCompSim(
       );
       xpiMonthlyRealReturn = clamp(
         (xpiPriceIndex - prevXpiPrice) / Math.max(1, prevXpiPrice),
-        -0.08,
-        0.08,
+        -0.15,
+        0.15,
       );
     } else {
       xpiPriceHistory.push(0);
     }
 
     // 4. BTC 4-year halving issuance schedule (aligned to ~April 2028 = month 16 from Dec 2026:
-    //    halvings at months 16, 64, 112) + boom-bust cycle return for month m.
+    //    halvings at months 16, 64, 112, ...) + saturated halving impulse & boom-bust cycle.
+    //    BTC real return is independent of local fiat CPI.
     const btcHalvings = m < 16 ? 0 : 1 + Math.floor((m - 16) / 48);
     btcIssuancePct = 0.84 * Math.pow(0.5, btcHalvings);
+    const btcHalvingImpulse = 1 - Math.pow(0.5, btcHalvings);
     const btcCycleWave =
       Math.sin((2 * Math.PI * m) / 48) * 0.045 * btcVol +
       Math.cos((2 * Math.PI * m) / 17) * 0.02 * btcVol;
-    const btcMonthlyRealReturn = 0.002 + 0.005 * inf + 0.0008 * btcHalvings + btcCycleWave;
-    const btcL1SpendDrag = 0.003 + 0.006 * btcVol + 0.0012 * btcHalvings;
+    const btcMonthlyRealReturn = 0.0018 + 0.001 * btcHalvingImpulse + btcCycleWave;
+    const btcL1SpendDrag = 0.003 + 0.006 * btcVol + 0.0024 * btcHalvingImpulse;
     const wealthMarket: MonthlyWealthMarket = {
       monthlyInflationRate,
       monthlyControlDrag,
@@ -1155,7 +1192,7 @@ export function runCurrencyCompSim(
         const coldStartPenalty =
           coldStartRoleMult *
           coldStartUncertMult *
-          (0.95 + 0.48 * stubborn) *
+          (1.02 + 0.48 * stubborn) *
           (1 - smoothstep(0.0, 0.32, effXpi));
         const pressure = clamp(
           inf * 0.65 + ctrl * 0.45 + seedNorm * 0.32 + extGrowth * 0.22,
@@ -1212,13 +1249,14 @@ export function runCurrencyCompSim(
       // Gresham's Law under fixed-rate legal tender: people spend USD at checkout and hoard
       // harder assets (XPI / BTC) in savings, reducing USD savings utility when inflation bites.
       const greshamSavingsShift = fixedRateEnforcement * (0.4 + 0.6 * inf);
+      // Net USD position: debt obligations keep households on USD checkout rails, but
+      // higher debt reduces rather than inflates desired USD cash savings.
       const uSaveUsd =
-        0.55 +
-        (0.38 + 0.5 * stick) * effUsd +
-        0.65 * a.usdInstitutionalLock +
-        1.45 * a.debtRatio +
-        (a.primaryCurrency === 'usd_debt' ? 1.15 : 0) -
-        1.75 * inf -
+        1.3 +
+        (0.45 + 0.5 * stick) * effUsd +
+        0.75 * a.usdInstitutionalLock -
+        0.2 * a.debtRatio -
+        1.65 * inf -
         0.55 * ctrl -
         0.25 * fixedRateEnforcement * inf;
 
@@ -1273,6 +1311,7 @@ export function runCurrencyCompSim(
       // 7. Update agent real wealth using diversified portfolio return & check USD debt trap.
       a.realWealth = stepAgentMonthlyWealth(
         a.realWealth,
+        a.initialWealth,
         a.saveWUsd,
         a.saveWBtc,
         a.saveWXpi,
@@ -1280,12 +1319,16 @@ export function runCurrencyCompSim(
         wealthMarket,
       );
 
+      // Debt trap is defined by actual monthly debt-service burden relative to real wage flow,
+      // not by low accumulated savings alone.
       if (a.role === 'household' && (chosenPay === 'usd' || chosenPay === 'usd_debt')) {
-        const stressScore =
-          inf * 0.65 + ctrl * 0.35 + a.debtRatio * 0.75 + (a.realWealth < 75 ? 0.35 : 0);
-        if (stressScore > 0.82 && (a.realWealth < 82 || monthlyInflationRate > 0.008)) {
+        const baseIncome = a.initialWealth * 0.12;
+        const realIncome = baseIncome * (1 - 0.35 * inf - 0.15 * ctrl);
+        const debtService = baseIncome * a.debtRatio * (0.45 + 0.55 * inf + 0.25 * ctrl);
+        const dsr = debtService / Math.max(1e-6, realIncome);
+        if (a.debtRatio >= 0.28 && dsr > 0.36) {
           chosenPay = 'usd_debt';
-        } else if (stressScore < 0.6 && a.realWealth > 88) {
+        } else if (dsr < 0.28 || a.debtRatio < 0.22) {
           chosenPay = 'usd';
         }
       }
@@ -1314,8 +1357,8 @@ export function runCurrencyCompSim(
 
     // 8. Update pinned reference USD-holdout (David) and BTC-only (Alex) shadow households
     //    through the exact same monthly wealth update function as all simulated agents.
-    davidPower = stepAgentMonthlyWealth(davidPower, 1, 0, 0, 'usd', wealthMarket);
-    alexPower = stepAgentMonthlyWealth(alexPower, 0, 1, 0, 'btc', wealthMarket);
+    davidPower = stepAgentMonthlyWealth(davidPower, 100, 1, 0, 0, 'usd', wealthMarket);
+    alexPower = stepAgentMonthlyWealth(alexPower, 100, 0, 1, 0, 'btc', wealthMarket);
 
     const tick = buildTick(
       m,
@@ -1386,9 +1429,11 @@ export function runCurrencyCompSim(
       switchedMonth: swMonth,
       agentId: mayaAgent.id,
       notes:
-        tippingMonth !== null
-          ? `Real simulated household #${mayaAgent.id + 1} switched to XPI in month ${swMonth}; bilateral XPI checkout reached ${latest.bilateralXpiSettlementPct}% and local merchants reached ${latest.merchantXpiPct}%.`
-          : `Real simulated household #${mayaAgent.id + 1} adopted XPI in month ${swMonth}, but XPI never tipped (${latest.xpiPaymentSharePct}% share), leaving thin local merchant acceptance.`,
+        tippingMonth !== null && mayaFinalPower > usdHoldoutFinal
+          ? `Real simulated household #${mayaAgent.id + 1} switched to XPI in month ${swMonth} and outperformed David (${mayaFinalPower} vs ${usdHoldoutFinal}); bilateral XPI checkout reached ${latest.bilateralXpiSettlementPct}% and local merchants reached ${latest.merchantXpiPct}%.`
+          : tippingMonth !== null
+            ? `Real simulated household #${mayaAgent.id + 1} switched to XPI in month ${swMonth}; although XPI tipped (${latest.merchantXpiPct}% merchants), early price volatility and partial USD holdings left Maya behind David (${mayaFinalPower} vs ${usdHoldoutFinal}).`
+            : `Real simulated household #${mayaAgent.id + 1} adopted XPI in month ${swMonth}, but XPI never tipped (${latest.xpiPaymentSharePct}% share), leaving thin local merchant acceptance.`,
     };
   } else {
     earlyXpiNeighbor = {
@@ -1413,7 +1458,7 @@ export function runCurrencyCompSim(
       id: 'usdHoldout',
       name: 'David',
       strategy: 'USD Bank Holdout',
-      primaryCurrency: latest.usdDebtTrappedPct >= 15 ? 'usd_debt' : 'usd',
+      primaryCurrency: 'usd',
       startingPurchasingPower: 100,
       finalPurchasingPower: usdHoldoutFinal,
       purchasingPowerChangePct: round2(usdHoldoutFinal - 100),
@@ -1477,11 +1522,13 @@ export function runCurrencyCompEnsemble(
     });
   }
 
-  const tippedCount = runs.filter((r) => r.tippingMonth !== null).length;
+  const tippingMonths = runs.map((r) => r.tippingMonth);
+  const tippedCount = tippingMonths.filter((tm) => tm !== null).length;
   const lastBand = bands[bands.length - 1];
 
   return {
     seeds: [...usedSeeds],
+    tippingMonths,
     tippingRatePct: round2((tippedCount / runs.length) * 100),
     medianFinalXpiAcceptancePct: lastBand?.xpiAcceptanceP50 ?? 0,
     medianFinalXpiPaymentPct: lastBand?.xpiPaymentP50 ?? 0,

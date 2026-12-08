@@ -55,8 +55,10 @@ export interface LotusBaselineTick {
   underwaterPct: number;
   gini: number;
   purchasingPower: number;
+  defaultRatePct: number;
   longHorizonPct: number;
   cycleAmplitude: number;
+  realCostIndex: number;
 }
 
 export interface CreditMoneyTick {
@@ -133,7 +135,7 @@ export const CREDIT_MONEY_PRIORS: readonly PriorDoc[] = [
   },
   {
     name: 'BASE_CAPITAL_RENT_SHARE',
-    value: '0.04 (baseline) + 1.6 * r',
+    value: '0.04 (baseline) + 1.85 * r',
     source: 'judgement',
     note: 'Identical 4% baseline capital share at r = 0 on both sides; rises with positive policy interest rates on the credit-money side.',
   },
@@ -145,19 +147,25 @@ export const CREDIT_MONEY_PRIORS: readonly PriorDoc[] = [
   },
   {
     name: 'DEFICIT_INFLATION_PASS_THROUGH',
-    value: '0.17 / yr per 100% deficit ratio',
+    value: '0.24 / yr per 100% deficit ratio',
     source: 'judgement',
     note: 'Annualized price-level pass-through from fiscal deficit monetization into real living costs.',
   },
   {
+    name: 'RATE_INFLATION_COOLING',
+    value: '0.22 * max(0, r) after policy lag transmission',
+    source: 'literature',
+    note: 'Lagged disinflationary transmission of positive policy interest rates on aggregate demand and price growth (Volcker tightening channel).',
+  },
+  {
     name: 'GOV_TRANSFER_COEFF',
-    value: '0.08 * deficitFrac * baseIncome',
+    value: '0.11 * deficitFrac * baseIncome',
     source: 'judgement',
     note: 'Direct fiscal transfer cushion per household per month from deficit spending (creates the Two Bad Choices default-vs-inflation tradeoff).',
   },
   {
     name: 'POLICY_LAG_OSCILLATION',
-    value: 'lagGain = lag > 0 ? 0.24 + 0.018 * lag : 0',
+    value: 'lagGain = lag > 0 ? 0.14 + 0.010 * lag : 0',
     source: 'literature',
     note: 'Delayed feedback in discretionary rate-setting (Friedman long-and-variable lags); when lag = 0 (Lotus and 0-lag Fiat), lagGain = 0 so both follow the identical exogenous AR(1) real-economy cycle without any countercyclical stabilizer.',
   },
@@ -263,12 +271,12 @@ const EMERGENCY_MIN_MULT = 1.4;
 const EMERGENCY_SPAN_MULT = 2.4;
 const INCOME_SHOCK_STD = 0.22;
 const BASE_CAPITAL_RENT_SHARE = 0.04;
-const RATE_RENT_SENSITIVITY = 1.6;
+const RATE_RENT_SENSITIVITY = 1.85;
 const MAX_CAPITAL_RENT_SHARE = 0.28;
 const LOAN_SPREAD_MULTIPLIER = 1.45;
-const LOTUS_PRIVATE_RATE_CAP = 0.025;
-const DEFICIT_INFLATION_PASS_THROUGH = 0.17;
-const GOV_TRANSFER_COEFF = 0.08;
+const DEFICIT_INFLATION_PASS_THROUGH = 0.24;
+const RATE_INFLATION_COOLING = 0.22;
+const GOV_TRANSFER_COEFF = 0.11;
 const CYCLE_PRICE_COEFF = 0.003;
 const BANKER_SPEND_BACK_LABOR_SHARE = 0.5;
 
@@ -355,13 +363,13 @@ function stepCycleGap(
 ): number {
   const laggedIdx = Math.max(0, gapHistory.length - 1 - lag);
   const laggedGap = gapHistory[laggedIdx];
-  const lagGain = lag > 0 ? 0.24 + 0.018 * lag : 0;
+  const lagGain = lag > 0 ? 0.14 + 0.01 * lag : 0;
   const rawGap =
     0.86 * prevGap -
     lagGain * laggedGap +
-    macroShock * (1 + 0.055 * lag) +
-    (lag > 0 ? 0.0022 * lag * Math.sin((2 * Math.PI * month) / (18 + lag * 1.4)) : 0);
-  return 0.24 * Math.tanh(rawGap / 0.24);
+    macroShock * (1 + 0.03 * lag) +
+    (lag > 0 ? 0.0008 * lag * Math.sin((2 * Math.PI * month) / (18 + lag * 1.4)) : 0);
+  return 0.12 * Math.tanh(rawGap / 0.12);
 }
 
 function stepPriceLevel(
@@ -372,7 +380,7 @@ function stepPriceLevel(
 ): { nextCostIndex: number; monthlyInflation: number } {
   const monthlyInflation =
     monthlyMoneyGrowth - monthlyRealGrowth + cycleGap * CYCLE_PRICE_COEFF;
-  const nextCostIndex = Math.max(50, costIndex * (1 + monthlyInflation));
+  const nextCostIndex = Math.max(10, costIndex * (1 + monthlyInflation));
   return { nextCostIndex, monthlyInflation };
 }
 
@@ -452,7 +460,7 @@ function stepClosedLoopEconomy(
     totalLaborWeight += lw;
 
     const nw = a.cash - a.debt;
-    const cw = 0.05 + Math.pow(Math.max(0, nw) / (INITIAL_CASH * costMult) + 0.05, 2.0);
+    const cw = 0.05 + Math.pow(Math.max(0, nw) / (INITIAL_CASH * costMult) + 0.05, 1.45);
     capitalWeights[i] = cw;
     totalCapitalWeight += cw;
   }
@@ -628,6 +636,7 @@ export function runCreditMoneySim(
   });
 
   const monthlyDefaultCounts: number[] = [];
+  const lotusMonthlyDefaultCounts: number[] = [];
   let mayaMonthlyInterest = 0;
   let mayaMonthlyInterestEarned = 0;
   let lotusMayaMonthlyInterest = 0;
@@ -704,15 +713,19 @@ export function runCreditMoneySim(
     const shares = computeWealthShares(fiatNetWorths);
     const recentWindow = Math.min(12, monthlyDefaultCounts.length);
     let recentDefaults = 0;
+    let recentLotusDefaults = 0;
     for (
       let k = monthlyDefaultCounts.length - recentWindow;
       k < monthlyDefaultCounts.length;
       k += 1
     ) {
       recentDefaults += monthlyDefaultCounts[k];
+      recentLotusDefaults += lotusMonthlyDefaultCounts[k];
     }
     const defaultRatePct =
       recentWindow > 0 ? (recentDefaults / (N * recentWindow)) * 12 * 100 : 0;
+    const lotusDefaultRatePct =
+      recentWindow > 0 ? (recentLotusDefaults / (N * recentWindow)) * 12 * 100 : 0;
 
     return {
       month,
@@ -730,8 +743,10 @@ export function runCreditMoneySim(
         underwaterPct: round2((lotusUnderwater / N) * 100),
         gini: round4(giniCoefficient(lotusNetWorths)),
         purchasingPower: round2((100 / lotusCostIndex) * 100),
+        defaultRatePct: round2(lotusDefaultRatePct),
         longHorizonPct: round2((lotusLongHorizon / N) * 100),
         cycleAmplitude: round2(lotusAmp),
+        realCostIndex: round2(lotusCostIndex),
       },
     };
   };
@@ -758,6 +773,13 @@ export function runCreditMoneySim(
       expenseMagnitudes[i] = rng();
       tradePartners[i] = Math.floor(rng() * N);
     }
+    // Pinned household #0 (Maya, Nurse): give deterministic median-nurse shocks
+    // independent of N (population-mean emergency cadence ~1/12 mo vs 0.08/mo)
+    // so Maya tracks a representative household across all householdCount (50..1,000).
+    incomeShocks[0] = 0;
+    const isMayaEmergency = m % 12 === 6;
+    expenseTriggers[0] = isMayaEmergency ? 0 : 1;
+    expenseMagnitudes[0] = 0.5;
     const shocks: MonthShocks = {
       incomeShocks,
       expenseTriggers,
@@ -796,15 +818,27 @@ export function runCreditMoneySim(
 
     // Shared Equation-of-Exchange price-formation rule for BOTH sides:
     // monthlyInflation = broadMoneyGrowth - realOutputGrowth + cyclePressure.
-    // Both sides use the exact same continuous credit-overhang pressure based on
-    // actual household debt outstanding (no discontinuous on/off gate).
-    const fiatDebtPressure = clamp(totalFiatDebt / (N * INITIAL_CASH * 50), 0, 0.002);
-    const lotusDebtPressure = clamp(totalLotusDebt / (N * INITIAL_CASH * 50), 0, 0.002);
+    // Fiat credit-overhang pressure is normalized by nominal scale (costMult) so it
+    // never ratchets mechanically with the price level, and positive policy rates exert
+    // a lagged disinflationary cooling effect (Volcker tightening channel).
+    // Lotus has zero credit-money creation, so its broad money growth is strictly
+    // consensus PoW issuance minus fee burn.
+    const fiatNominalScale = Math.max(1, N * INITIAL_CASH * (realCostIndex / 100));
+    const fiatDebtPressure =
+      baseAnnualRate > 0 || deficitFrac > 0
+        ? clamp((totalFiatDebt / fiatNominalScale) * 0.0005, 0, 0.0006)
+        : 0;
+    const rateTransmission = lag > 0 ? clamp((m - lag * 0.5) / Math.max(6, lag), 0, 1) : 1;
+    const rateInflationCooling =
+      baseAnnualRate > 0 ? (baseAnnualRate * RATE_INFLATION_COOLING * rateTransmission) / 12 : 0;
     const deficitInflationMonthly =
       (deficitFrac * DEFICIT_INFLATION_PASS_THROUGH) / 12 + fiatDebtPressure;
     const nirpInflationBoost = baseAnnualRate < 0 ? (-baseAnnualRate * 0.45) / 12 : 0;
     const fiatMonthlyMoneyGrowth =
-      lotusMonthlySupplyGrowth + deficitInflationMonthly + nirpInflationBoost;
+      lotusMonthlySupplyGrowth +
+      deficitInflationMonthly +
+      nirpInflationBoost -
+      rateInflationCooling;
 
     const fiatPrice = stepPriceLevel(
       realCostIndex,
@@ -817,11 +851,11 @@ export function runCreditMoneySim(
 
     // CPI basket drift: reported CPI understates true living-cost inflation, worsening with policy lag
     const cpiCaptureRatio = clamp(0.76 - 0.007 * lag - 0.12 * deficitFrac, 0.54, 0.8);
-    cpiReported = Math.max(50, cpiReported * (1 + fiatMonthlyInflation * cpiCaptureRatio));
+    cpiReported = Math.max(10, cpiReported * (1 + fiatMonthlyInflation * cpiCaptureRatio));
 
     const lotusPrice = stepPriceLevel(
       lotusCostIndex,
-      lotusMonthlySupplyGrowth + lotusDebtPressure,
+      lotusMonthlySupplyGrowth,
       monthlyGrowth,
       lotusCycleGap,
     );
@@ -879,6 +913,7 @@ export function runCreditMoneySim(
 
     lotusMayaMonthlyInterest = lotusStepRes.mayaMonthlyInterest;
     lotusMayaMonthlyInterestEarned = lotusStepRes.mayaMonthlyInterestEarned;
+    lotusMonthlyDefaultCounts.push(lotusStepRes.defaults);
 
     lotusAcc.externalInjections += lotusStepRes.externalInjections;
     lotusAcc.bankRetainedInterest += lotusStepRes.bankRetainedInterest;
