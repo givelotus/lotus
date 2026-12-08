@@ -237,3 +237,65 @@ checks pass. Full/limited checks include address removal and deletion reflected
 by the production directory adapter. They do not establish Android behavior,
 cloud-provider synchronization, photo preservation, or an end-to-end native
 picker/confirmation-dialog round trip.
+
+## Sign in with Vase (`browser-connect/1` `wallet_authenticate`)
+
+Native Vase supports `browser-connect/1` Core primitive 3 (`wallet_authenticate`
+/ `browser-connect-auth/1`, `docs/lotus/browser-connect.md`) via the
+`lotus-auth://auth/v1?...` URL scheme (alongside existing `lotus:` payment
+links):
+
+1. A website opens or presents a QR/deep link:
+   `lotus-auth://auth/v1?origin=<urlenc>&nonce=<urlenc>&issuedAt=<urlenc>&expiresAt=<urlenc>&action=<login|signup|link>&callback=<https-urlenc>[&statement=<urlenc>]`.
+2. Vase validates the URI, strict same-origin `https://` callback (loopback
+   `http://127.0.0.1` / `localhost` is permitted only on regtest builds for
+   local QA), nonce entropy, and expiry. Malformed, cross-origin, expired, or
+   expanded-scope links are rejected without making any network request.
+3. For valid requests, Vase displays `SignInApprovalPage` with the website
+   origin prominently labelled as reported by the website, the requested action
+   in plain English (`Sign in`, `Create account`, or `Link to existing
+   account`), optional site message, plain-English identity-only notice, and
+   the deterministic per-site sign-in ID (SLIP-0013 `m/13'/a'/b'/c'/d'` BIP-340
+   x-only key).
+4. On **Approve**, Vase signs the `browser-connect-auth/1` tagged hash with the
+   SLIP-0013 BIP-340 key, wipes temporary secret copies, delivers the
+   `WalletAuthenticateResponse.result` JSON (`{ scheme, pubkey, signature,
+   origin, nonce, issuedAt, expiresAt, action }`) via HTTP(S) `POST` to
+   `callback`, and records `(origin, pubkey)` under a dedicated secure-storage
+   key (`vase_sign_in_grants_v1`).
+5. On **Decline** or Back, Vase does not send any signature. Saved sites can be
+   viewed and removed under **Settings → Signed-in sites**.
+
+### Testing Sign in with Vase
+
+```sh
+# Dart SDK canonical vector & negative tests
+cd sdk/dart
+dart test
+dart analyze --no-fatal-warnings
+
+# Vase Flutter unit & widget tests
+cd wallets/vase/vase-client
+flutter test --no-pub test/sign_in_with_vase_test.dart
+flutter test --no-pub
+
+# iOS simulator build (dedicated disposable regtest simulator only)
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
+  tool/with_xcode.sh flutter build ios --simulator --debug --no-pub
+```
+
+### Explicit limitations
+
+- **Origin is reported-only**: A native mobile wallet cannot cryptographically
+  verify which app opened a `lotus-auth://` deep link. Vase labels the origin
+  as reported by the website and only `POST`s the signed proof to a validated
+  same-origin `https://` callback URL.
+- **Identity-only scope**: Requests asking for `requestedChains`,
+  `requestedFields`, or `requiredFields` are currently rejected on native Vase.
+- **No app lock**: Native Vase currently relies on the operating system's
+  device lock; there is no separate in-app passcode/biometric lock screen.
+- **No Flutter web sign-in**: Browser sign-in is served by `wallets/vase-web`,
+  not the Flutter web build of Vase.
+- **Android not device-tested**: The `lotus-auth://auth/v1` intent filter is
+  declared in `AndroidManifest.xml`, but Android builds and devices were not
+  tested locally (no Android SDK installed).

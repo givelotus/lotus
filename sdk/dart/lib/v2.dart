@@ -15,3 +15,5 @@ export 'src/v2/sighash.dart';
 export 'src/v2/transaction.dart';
 export 'src/v2/wallet.dart';
 export 'src/v2/uri.dart';
+export 'src/v2/message_signing.dart';
+export 'src/v2/lotus_connect.dart';

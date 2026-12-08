@@ -9,6 +9,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:vase/config/constants.dart';
 import 'package:vase/config/theme.dart';
+import 'package:vase/features/connect/signed_in_sites_page.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/features/settings/recovery_page.dart';
 import 'package:lotus_dart/bip39/bip39.dart';
@@ -285,6 +286,16 @@ class SettingsPage extends HookWidget {
               trailing: const Icon(Icons.keyboard_arrow_right),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const RecoveryPage()),
+              ),
+            ),
+            ListTile(
+              title: const Text('Signed-in sites'),
+              leading: const Icon(Icons.language),
+              trailing: const Icon(Icons.keyboard_arrow_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const SignedInSitesPage(),
+                ),
               ),
             ),
             const Divider(),

@@ -5,9 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lotus_dart/v2.dart' show LotusAuthRequest, isLotusAuthLink;
 import 'package:provider/provider.dart';
 import 'package:vase/config/constants.dart';
 import 'package:vase/config/theme.dart';
+import 'package:vase/features/connect/sign_in_approval_page.dart';
+import 'package:vase/features/connect/sign_in_controller.dart';
 import 'package:vase/features/home/home_page.dart';
 import 'package:vase/features/home/wallet_pager.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
@@ -55,11 +58,13 @@ class VaseApp extends StatefulWidget {
     this.initialPaymentLink,
     this.paymentLinks,
     this.scannerBuilder,
+    this.signInController,
   });
 
   final String? initialPaymentLink;
   final Stream<String>? paymentLinks;
   final ScannerBuilder? scannerBuilder;
+  final SignInController? signInController;
 
   @override
   State<VaseApp> createState() => _VaseAppState();
@@ -68,30 +73,62 @@ class VaseApp extends StatefulWidget {
 class _VaseAppState extends State<VaseApp> {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   late final GoRouter _router;
+  late final SignInController _signInController;
   StreamSubscription<String>? _links;
   bool _openingSend = false;
+  LotusAuthRequest? _initialAuthRequest;
 
   @override
   void initState() {
     super.initState();
-    var opensPayment = false;
+    _signInController = widget.signInController ?? SignInController();
+    String? initialLocation;
     if (widget.initialPaymentLink case final link?) {
-      try {
-        final payment = parseLotusAppLink(link);
-        opensPayment = true;
-        _afterFrame(() {
-          context.read<SendModel>().setPayment(payment.address, payment.amount);
-        });
-      } on Exception {
-        _showInvalidLink();
+      if (isLotusAuthLink(link)) {
+        final activeNetwork = context.read<WalletModel>().network;
+        switch (_signInController.resolveLink(link, activeNetwork)) {
+          case AuthLinkReady(:final request):
+            _initialAuthRequest = request;
+            initialLocation = '/connect';
+          case AuthLinkRejected(:final error):
+            _showMessage(error.message);
+        }
+      } else {
+        try {
+          final payment = parseLotusAppLink(link);
+          initialLocation = '/send';
+          _afterFrame(() {
+            context.read<SendModel>().setPayment(
+              payment.address,
+              payment.amount,
+            );
+          });
+        } on Exception {
+          _showInvalidLink();
+        }
       }
     }
     _router = GoRouter(
-      initialLocation: opensPayment ? '/send' : null,
-      overridePlatformDefaultLocation: opensPayment,
+      initialLocation: initialLocation,
+      overridePlatformDefaultLocation: initialLocation != null,
       routes: [
         ...walletPageRoutes(scannerBuilder: widget.scannerBuilder),
         GoRoute(path: '/send', builder: (_, _) => const SendPage()),
+        GoRoute(
+          path: '/connect',
+          builder: (_, state) {
+            final request =
+                state.extra as LotusAuthRequest? ?? _initialAuthRequest;
+            if (request == null) {
+              return const Scaffold(body: SizedBox.shrink());
+            }
+            return SignInApprovalPage(
+              key: ValueKey('${request.origin}:${request.nonce}'),
+              request: request,
+              controller: _signInController,
+            );
+          },
+        ),
       ],
     );
     _links = widget.paymentLinks?.listen(
@@ -109,6 +146,10 @@ class _VaseAppState extends State<VaseApp> {
   }
 
   void _receiveLink(String link) {
+    if (isLotusAuthLink(link)) {
+      _receiveAuthLink(link);
+      return;
+    }
     final ParsedPayment payment;
     try {
       payment = parseLotusAppLink(link);
@@ -121,13 +162,7 @@ class _VaseAppState extends State<VaseApp> {
       if (draft.reviewOpen) {
         // A link cannot alter an in-progress confirmation. The user can open
         // the new link again after they finish or dismiss the review.
-        _messenger.currentState?.showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Close the payment review before opening another link.',
-            ),
-          ),
-        );
+        _showMessage('Close the payment review before opening another link.');
         return;
       }
       draft.setPayment(payment.address, payment.amount);
@@ -143,12 +178,31 @@ class _VaseAppState extends State<VaseApp> {
     });
   }
 
-  void _showInvalidLink() => _afterFrame(() {
-    _messenger.currentState?.showSnackBar(
-      const SnackBar(
-        content: Text('This Lotus link is invalid for this wallet.'),
-      ),
-    );
+  void _receiveAuthLink(String link) {
+    final activeNetwork = context.read<WalletModel>().network;
+    final resolution = _signInController.resolveLink(link, activeNetwork);
+    _afterFrame(() {
+      final draft = context.read<SendModel>();
+      if (draft.reviewOpen) {
+        _showMessage('Close the payment review before opening another link.');
+        return;
+      }
+      switch (resolution) {
+        case AuthLinkRejected(:final error):
+          _showMessage(error.message);
+        case AuthLinkReady(:final request):
+          _messenger.currentState?.clearSnackBars();
+          _initialAuthRequest = request;
+          unawaited(_router.push<void>('/connect', extra: request));
+      }
+    });
+  }
+
+  void _showInvalidLink() =>
+      _showMessage('This Lotus link is invalid for this wallet.');
+
+  void _showMessage(String text) => _afterFrame(() {
+    _messenger.currentState?.showSnackBar(SnackBar(content: Text(text)));
   });
 
   void _afterFrame(VoidCallback action) {
