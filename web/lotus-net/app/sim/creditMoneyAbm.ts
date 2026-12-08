@@ -53,6 +53,9 @@ export interface MayaLedger {
 
 export interface LotusBaselineTick {
   underwaterPct: number;
+  top10SharePct: number;
+  top1SharePct: number;
+  top01SharePct: number;
   gini: number;
   purchasingPower: number;
   defaultRatePct: number;
@@ -65,6 +68,8 @@ export interface CreditMoneyTick {
   month: number;
   underwaterPct: number;
   top10SharePct: number;
+  top1SharePct: number;
+  top01SharePct: number;
   bottom60SharePct: number;
   gini: number;
   purchasingPower: number;
@@ -311,6 +316,8 @@ function normalizeParams(input?: Partial<CreditMoneyParams>): CreditMoneyParams 
 
 function computeWealthShares(netWorths: number[]): {
   top10SharePct: number;
+  top1SharePct: number;
+  top01SharePct: number;
   bottom60SharePct: number;
 } {
   const n = netWorths.length;
@@ -320,24 +327,31 @@ function computeWealthShares(netWorths: number[]): {
     total += sorted[i];
   }
   if (total <= 0) {
-    return { top10SharePct: 0, bottom60SharePct: 0 };
+    return { top10SharePct: 0, top1SharePct: 0, top01SharePct: 0, bottom60SharePct: 0 };
   }
 
   const bottomCount = Math.floor(n * 0.6);
-  const topStart = Math.floor(n * 0.9);
+  const top10Count = Math.max(1, Math.round(n * 0.1));
+  const top1Count = Math.max(1, Math.round(n * 0.01));
+  const top01Count = Math.max(1, Math.round(n * 0.001));
 
   let bottomSum = 0;
   for (let i = 0; i < bottomCount; i += 1) {
     bottomSum += sorted[i];
   }
 
-  let topSum = 0;
-  for (let i = topStart; i < n; i += 1) {
-    topSum += sorted[i];
-  }
+  const sumTop = (count: number) => {
+    let acc = 0;
+    for (let i = n - count; i < n; i += 1) {
+      acc += sorted[i];
+    }
+    return acc;
+  };
 
   return {
-    top10SharePct: (topSum / total) * 100,
+    top10SharePct: (sumTop(top10Count) / total) * 100,
+    top1SharePct: (sumTop(top1Count) / total) * 100,
+    top01SharePct: (sumTop(top01Count) / total) * 100,
     bottom60SharePct: (bottomSum / total) * 100,
   };
 }
@@ -711,6 +725,7 @@ export function runCreditMoneySim(
     }
 
     const shares = computeWealthShares(fiatNetWorths);
+    const lotusShares = computeWealthShares(lotusNetWorths);
     const recentWindow = Math.min(12, monthlyDefaultCounts.length);
     let recentDefaults = 0;
     let recentLotusDefaults = 0;
@@ -731,6 +746,8 @@ export function runCreditMoneySim(
       month,
       underwaterPct: round2((fiatUnderwater / N) * 100),
       top10SharePct: round2(shares.top10SharePct),
+      top1SharePct: round2(shares.top1SharePct),
+      top01SharePct: round2(shares.top01SharePct),
       bottom60SharePct: round2(shares.bottom60SharePct),
       gini: round4(giniCoefficient(fiatNetWorths)),
       purchasingPower: round2((100 / realCostIndex) * 100),
@@ -741,6 +758,9 @@ export function runCreditMoneySim(
       realCostIndex: round2(realCostIndex),
       lotus: {
         underwaterPct: round2((lotusUnderwater / N) * 100),
+        top10SharePct: round2(lotusShares.top10SharePct),
+        top1SharePct: round2(lotusShares.top1SharePct),
+        top01SharePct: round2(lotusShares.top01SharePct),
         gini: round4(giniCoefficient(lotusNetWorths)),
         purchasingPower: round2((100 / lotusCostIndex) * 100),
         defaultRatePct: round2(lotusDefaultRatePct),

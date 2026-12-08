@@ -2138,7 +2138,9 @@
       "bottom60Label": "Bottom 60% Hold",
       "giniLabel": "Gini Coefficient",
       "lotusGiniLabel": "Lotus Gini",
-      "explainer": "Even when banks spend 100% of their interest profits back into the economy, households hit by ordinary emergencies must borrow at compounding interest while surplus households capture capital returns—producing a persistent Boltzmann-Pareto wealth tail."
+      "explainer": "Even when banks spend 100% of their interest profits back into the economy, households hit by ordinary emergencies must borrow at compounding interest while surplus households capture capital returns—producing a persistent Boltzmann-Pareto wealth tail.",
+      "top1Label": "Top 1% Hold",
+      "top01Label": "Top 0.1% Hold"
     },
     "choices": {
       "intro": "In a debt-based monetary system, policymakers are trapped between two bad choices: restrain deficits and watch households sink underwater, or run large deficits to keep debts serviced and watch grocery purchasing power collapse.",
@@ -2222,7 +2224,15 @@
       "crimeLabel": "Crime Pressure Index (lower is safer)",
       "familyLabel": "Family Formation Index (marriage & births)",
       "infantLabel": "Infant Survival & Health Index",
-      "ecologyLabel": "Clean Air, Water & Commons Stewardship"
+      "ecologyLabel": "Clean Air, Water & Commons Stewardship",
+      "crimeLotusSeries": "Crime Pressure Index (lower is safer) (Lotus)",
+      "familyLotusSeries": "Family Formation Index (marriage & births) (Lotus)",
+      "infantLotusSeries": "Infant Survival & Health Index (Lotus)",
+      "ecologyLotusSeries": "Clean Air, Water & Commons Stewardship (Lotus)",
+      "crimeFamilyAria": "Violent crime pressure and family formation over time",
+      "crimeFamilyCaption": "Downstream crime pressure (lower is better) and family formation (higher is better), indexed to 100 at Month 0.",
+      "healthEcologyAria": "Infant health and ecological stewardship over time",
+      "healthEcologyCaption": "Downstream infant health and ecological stewardship indices (higher is better), indexed to 100 at Month 0."
     }
   },
   "bitcoinEconomics": {

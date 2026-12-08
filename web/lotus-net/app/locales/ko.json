@@ -2138,7 +2138,9 @@
       "bottom60Label": "하위 60% 보유 비중",
       "giniLabel": "지니 계수",
       "lotusGiniLabel": "Lotus 지니 계수",
-      "explainer": "은행이 이자 수익의 100%를 경제에 다시 지출하더라도, 일상적인 위기를 맞은 가구는 복리 이자를 물며 빌려야 하는 반면 잉여 자산을 가진 가구는 자본 수익을 흡수하면서 지속적인 볼츠만-파레토(Boltzmann-Pareto) 부의 쏠림이 나타납니다."
+      "explainer": "은행이 이자 수익의 100%를 경제에 다시 지출하더라도, 일상적인 위기를 맞은 가구는 복리 이자를 물며 빌려야 하는 반면 잉여 자산을 가진 가구는 자본 수익을 흡수하면서 지속적인 볼츠만-파레토(Boltzmann-Pareto) 부의 쏠림이 나타납니다.",
+      "top1Label": "상위 1% 보유",
+      "top01Label": "상위 0.1% 보유"
     },
     "choices": {
       "intro": "부채 기반 통화 체제에서 정책 입안자들은 두 가지 나쁜 선택지 사이에 갇힙니다. 재정 적자를 억제하면 가계가 빚더미에 가라앉는 모습을 지켜봐야 하고, 부채 상환을 유지하려고 대규모 적자를 내면 식료품 구매력이 무너지는 모습을 지켜봐야 합니다.",
@@ -2222,7 +2224,15 @@
       "crimeLabel": "범죄 압력 지수 (낮을수록 안전)",
       "familyLabel": "가족 형성 지수 (결혼 및 출산)",
       "infantLabel": "영아 생존 및 건강 지수",
-      "ecologyLabel": "깨끗한 공기·물 및 생태 보전"
+      "ecologyLabel": "깨끗한 공기·물 및 생태 보전",
+      "crimeLotusSeries": "범죄 압력 지수 (낮을수록 안전) (Lotus)",
+      "familyLotusSeries": "가족 형성 지수 (결혼 및 출산) (Lotus)",
+      "infantLotusSeries": "영아 생존 및 건강 지수 (Lotus)",
+      "ecologyLotusSeries": "깨끗한 공기·물 및 생태 보전 (Lotus)",
+      "crimeFamilyAria": "시간에 따른 범죄 압력과 가족 형성 추이",
+      "crimeFamilyCaption": "범죄 압력(낮을수록 양호) 및 가족 형성 지수(높을수록 양호), 0개월차=100 기준.",
+      "healthEcologyAria": "시간에 따른 영아 건강과 생태 보전 추이",
+      "healthEcologyCaption": "영아 건강 및 생태 보전 지수(높을수록 양호), 0개월차=100 기준."
     }
   },
   "bitcoinEconomics": {

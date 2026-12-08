@@ -2138,7 +2138,9 @@
       "bottom60Label": "Untere 60 % halten",
       "giniLabel": "Gini-Koeffizient",
       "lotusGiniLabel": "Lotus-Gini",
-      "explainer": "Selbst wenn Banken 100 % ihrer Zinsgewinne wieder in die Wirtschaft ausgeben, müssen von gewöhnlichen Notfällen getroffene Haushalte zu Zinseszinsen leihen, während Überschusshaushalte Kapitalrenditen abschöpfen – das erzeugt einen anhaltenden Boltzmann-Pareto-Vermögensüberhang."
+      "explainer": "Selbst wenn Banken 100 % ihrer Zinsgewinne wieder in die Wirtschaft ausgeben, müssen von gewöhnlichen Notfällen getroffene Haushalte zu Zinseszinsen leihen, während Überschusshaushalte Kapitalrenditen abschöpfen – das erzeugt einen anhaltenden Boltzmann-Pareto-Vermögensüberhang.",
+      "top1Label": "Top 1 % besitzen",
+      "top01Label": "Top 0,1 % besitzen"
     },
     "choices": {
       "intro": "In einem schuldbasierten Geldsystem stecken Entscheidungsträger zwischen zwei schlechten Optionen fest: Defizite bremsen und zusehen, wie Haushalte unter Wasser geraten – oder hohe Defizite fahren, damit Schulden bedient werden können, und zusehen, wie die Lebensmittelkaufkraft einbricht.",
@@ -2222,7 +2224,15 @@
       "crimeLabel": "Kriminalitätsdruck-Index (niedriger = sicherer)",
       "familyLabel": "Familiengründungs-Index (Ehen & Geburten)",
       "infantLabel": "Säuglingsgesundheits- & Überlebens-Index",
-      "ecologyLabel": "Saubere Luft, Wasser & Gemeingutschutz"
+      "ecologyLabel": "Saubere Luft, Wasser & Gemeingutschutz",
+      "crimeLotusSeries": "Kriminalitätsdruck-Index (niedriger = sicherer) (Lotus)",
+      "familyLotusSeries": "Familiengründungs-Index (Ehen & Geburten) (Lotus)",
+      "infantLotusSeries": "Säuglingsgesundheits- & Überlebens-Index (Lotus)",
+      "ecologyLotusSeries": "Saubere Luft, Wasser & Gemeingutschutz (Lotus)",
+      "crimeFamilyAria": "Kriminalitätsdruck und Familiengründung im Zeitverlauf",
+      "crimeFamilyCaption": "Kriminalitätsdruck (niedriger ist besser) und Familiengründung (höher ist besser), Basis 100 in Monat 0.",
+      "healthEcologyAria": "Säuglingsgesundheit und ökologische Verantwortung im Zeitverlauf",
+      "healthEcologyCaption": "Indizes für Säuglingsgesundheit und ökologische Verantwortung (höher ist besser), Basis 100 in Monat 0."
     }
   },
   "bitcoinEconomics": {

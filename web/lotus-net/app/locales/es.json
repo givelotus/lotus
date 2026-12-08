@@ -2138,7 +2138,9 @@
       "bottom60Label": "El 60 % inferior posee",
       "giniLabel": "Coeficiente de Gini",
       "lotusGiniLabel": "Gini en Lotus",
-      "explainer": "Incluso cuando los bancos gastan el 100 % de sus beneficios por intereses de vuelta en la economía, los hogares golpeados por imprevistos ordinarios deben pedir prestado a interés compuesto mientras los hogares con superávit capturan rentas del capital, generando una cola persistente de riqueza tipo Boltzmann-Pareto."
+      "explainer": "Incluso cuando los bancos gastan el 100 % de sus beneficios por intereses de vuelta en la economía, los hogares golpeados por imprevistos ordinarios deben pedir prestado a interés compuesto mientras los hogares con superávit capturan rentas del capital, generando una cola persistente de riqueza tipo Boltzmann-Pareto.",
+      "top1Label": "El 1% superior posee",
+      "top01Label": "El 0,1% superior posee"
     },
     "choices": {
       "intro": "En un sistema monetario basado en deuda, los responsables de políticas quedan atrapados entre dos malas opciones: contener los déficits y ver cómo los hogares se hunden bajo el agua, o mantener grandes déficits para seguir pagando las deudas y ver cómo se desploma el poder adquisitivo de los alimentos.",
@@ -2222,7 +2224,15 @@
       "crimeLabel": "Índice de presión delictiva (menor es más seguro)",
       "familyLabel": "Índice de formación familiar (matrimonios y nacimientos)",
       "infantLabel": "Índice de supervivencia y salud infantil",
-      "ecologyLabel": "Aire limpio, agua y cuidado ambiental"
+      "ecologyLabel": "Aire limpio, agua y cuidado ambiental",
+      "crimeLotusSeries": "Índice de presión delictiva (menor es más seguro) (Lotus)",
+      "familyLotusSeries": "Índice de formación familiar (matrimonios y nacimientos) (Lotus)",
+      "infantLotusSeries": "Índice de supervivencia y salud infantil (Lotus)",
+      "ecologyLotusSeries": "Aire limpio, agua y cuidado ambiental (Lotus)",
+      "crimeFamilyAria": "Presión de criminalidad y formación familiar en el tiempo",
+      "crimeFamilyCaption": "Presión delictiva (menor es mejor) y formación familiar (mayor es mejor), base 100 en el Mes 0.",
+      "healthEcologyAria": "Salud infantil y cuidado ecológico en el tiempo",
+      "healthEcologyCaption": "Índices de salud infantil y cuidado ecológico (mayor es mejor), base 100 en el Mes 0."
     }
   },
   "bitcoinEconomics": {

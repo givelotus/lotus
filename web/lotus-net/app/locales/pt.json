@@ -2138,7 +2138,9 @@
       "bottom60Label": "60% Mais Pobres Detêm",
       "giniLabel": "Coeficiente de Gini",
       "lotusGiniLabel": "Gini no Lotus",
-      "explainer": "Mesmo quando os bancos gastam 100% de seus lucros com juros de volta na economia, as famílias atingidas por emergências comuns precisam tomar empréstimos a juros compostos enquanto as famílias superavitárias capturam retornos de capital — produzindo uma cauda persistente de riqueza Boltzmann-Pareto."
+      "explainer": "Mesmo quando os bancos gastam 100% de seus lucros com juros de volta na economia, as famílias atingidas por emergências comuns precisam tomar empréstimos a juros compostos enquanto as famílias superavitárias capturam retornos de capital — produzindo uma cauda persistente de riqueza Boltzmann-Pareto.",
+      "top1Label": "Top 1% detém",
+      "top01Label": "Top 0,1% detém"
     },
     "choices": {
       "intro": "Em um sistema monetário baseado em dívida, os formuladores de políticas ficam presos entre duas más escolhas: conter déficits e assistir às famílias afundarem em dívidas, ou manter grandes déficits para sustentar o pagamento das dívidas e ver o poder de compra nos alimentos desabar.",
@@ -2222,7 +2224,15 @@
       "crimeLabel": "Índice de pressão criminal (menor é mais seguro)",
       "familyLabel": "Índice de formação familiar (casamentos e nascimentos)",
       "infantLabel": "Índice de saúde e sobrevivência infantil",
-      "ecologyLabel": "Ar limpo, água e preservação ambiental"
+      "ecologyLabel": "Ar limpo, água e preservação ambiental",
+      "crimeLotusSeries": "Índice de pressão criminal (menor é mais seguro) (Lotus)",
+      "familyLotusSeries": "Índice de formação familiar (casamentos e nascimentos) (Lotus)",
+      "infantLotusSeries": "Índice de saúde e sobrevivência infantil (Lotus)",
+      "ecologyLotusSeries": "Ar limpo, água e preservação ambiental (Lotus)",
+      "crimeFamilyAria": "Pressão de criminalidade e formação familiar ao longo do tempo",
+      "crimeFamilyCaption": "Pressão criminal (menor é melhor) e formação familiar (maior é melhor), índice 100 no Mês 0.",
+      "healthEcologyAria": "Saúde infantil e cuidado ecológico ao longo do tempo",
+      "healthEcologyCaption": "Índices de saúde infantil e cuidado ecológico (maior é melhor), índice 100 no Mês 0."
     }
   },
   "bitcoinEconomics": {

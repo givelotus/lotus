@@ -2138,7 +2138,9 @@
       "bottom60Label": "60% dưới cùng nắm giữ",
       "giniLabel": "Hệ số Gini",
       "lotusGiniLabel": "Hệ số Gini của Lotus",
-      "explainer": "Ngay cả khi ngân hàng chi tiêu toàn bộ 100% lợi nhuận lãi suất trở lại nền kinh tế, những hộ gia đình gặp biến cố thông thường vẫn phải vay với lãi suất kép trong khi các hộ có thặng dư thu lợi tức vốn — tạo ra phần đuôi phân phối tài sản Boltzmann-Pareto dai dẳng."
+      "explainer": "Ngay cả khi ngân hàng chi tiêu toàn bộ 100% lợi nhuận lãi suất trở lại nền kinh tế, những hộ gia đình gặp biến cố thông thường vẫn phải vay với lãi suất kép trong khi các hộ có thặng dư thu lợi tức vốn — tạo ra phần đuôi phân phối tài sản Boltzmann-Pareto dai dẳng.",
+      "top1Label": "Top 1% nắm giữ",
+      "top01Label": "Top 0,1% nắm giữ"
     },
     "choices": {
       "intro": "Trong hệ thống tiền tệ dựa trên nợ, các nhà hoạch định chính sách bị kẹt giữa hai lựa chọn tồi: thắt chặt thâm hụt và chứng kiến các hộ gia đình chìm trong nợ, hoặc chạy thâm hụt lớn để duy trì trả nợ và chứng kiến sức mua thực phẩm sụp đổ.",
@@ -2222,7 +2224,15 @@
       "crimeLabel": "Chỉ số áp lực tội phạm (thấp hơn là an toàn hơn)",
       "familyLabel": "Chỉ số lập gia đình (kết hôn & sinh con)",
       "infantLabel": "Chỉ số sức khỏe & sống sót trẻ sơ sinh",
-      "ecologyLabel": "Không khí sạch, nước sạch & bảo vệ môi trường"
+      "ecologyLabel": "Không khí sạch, nước sạch & bảo vệ môi trường",
+      "crimeLotusSeries": "Chỉ số áp lực tội phạm (thấp hơn là an toàn hơn) (Lotus)",
+      "familyLotusSeries": "Chỉ số lập gia đình (kết hôn & sinh con) (Lotus)",
+      "infantLotusSeries": "Chỉ số sức khỏe & sống sót trẻ sơ sinh (Lotus)",
+      "ecologyLotusSeries": "Không khí sạch, nước sạch & bảo vệ môi trường (Lotus)",
+      "crimeFamilyAria": "Áp lực tội phạm và hình thành gia đình theo thời gian",
+      "crimeFamilyCaption": "Áp lực tội phạm (thấp hơn tốt hơn) và hình thành gia đình (cao hơn tốt hơn), chuẩn 100 ở Tháng 0.",
+      "healthEcologyAria": "Sức khỏe trẻ em và bảo vệ sinh thái theo thời gian",
+      "healthEcologyCaption": "Chỉ số sức khỏe trẻ em và bảo vệ sinh thái (cao hơn tốt hơn), chuẩn 100 ở Tháng 0."
     }
   },
   "bitcoinEconomics": {

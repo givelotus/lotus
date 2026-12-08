@@ -2138,7 +2138,9 @@
       "bottom60Label": "Les 60 % du bas détiennent",
       "giniLabel": "Coefficient de Gini",
       "lotusGiniLabel": "Gini Lotus",
-      "explainer": "Même lorsque les banques réinjectent 100 % de leurs profits d’intérêts dans l’économie, les ménages frappés par des imprévus ordinaires doivent emprunter à intérêts composés tandis que les ménages excédentaires captent les rendements du capital — produisant une traîne de patrimoine de Boltzmann-Pareto persistante."
+      "explainer": "Même lorsque les banques réinjectent 100 % de leurs profits d’intérêts dans l’économie, les ménages frappés par des imprévus ordinaires doivent emprunter à intérêts composés tandis que les ménages excédentaires captent les rendements du capital — produisant une traîne de patrimoine de Boltzmann-Pareto persistante.",
+      "top1Label": "Top 1 % détient",
+      "top01Label": "Top 0,1 % détient"
     },
     "choices": {
       "intro": "Dans un système monétaire fondé sur la dette, les décideurs sont coincés entre deux mauvais choix : contenir les déficits et regarder les ménages couler sous l’eau, ou creuser de larges déficits pour maintenir le service de la dette et regarder s’effondrer le pouvoir d’achat alimentaire.",
@@ -2222,7 +2224,15 @@
       "crimeLabel": "Indice de pression criminelle (plus bas = plus sûr)",
       "familyLabel": "Indice de formation familiale (mariages et naissances)",
       "infantLabel": "Indice de santé et survie infantile",
-      "ecologyLabel": "Air pur, eau et préservation écologique"
+      "ecologyLabel": "Air pur, eau et préservation écologique",
+      "crimeLotusSeries": "Indice de pression criminelle (plus bas = plus sûr) (Lotus)",
+      "familyLotusSeries": "Indice de formation familiale (mariages et naissances) (Lotus)",
+      "infantLotusSeries": "Indice de santé et survie infantile (Lotus)",
+      "ecologyLotusSeries": "Air pur, eau et préservation écologique (Lotus)",
+      "crimeFamilyAria": "Pression criminelle et formation familiale dans le temps",
+      "crimeFamilyCaption": "Pression criminelle (plus bas = mieux) et formation familiale (plus haut = mieux), base 100 au Mois 0.",
+      "healthEcologyAria": "Santé infantile et préservation écologique dans le temps",
+      "healthEcologyCaption": "Indices de santé infantile et de préservation écologique (plus haut = mieux), base 100 au Mois 0."
     }
   },
   "bitcoinEconomics": {
