@@ -530,29 +530,39 @@ export function runGlobalProxyAbm(options: GlobalProxyAbmOptions = {}): GlobalPr
         for (let e = 0; e < 6; e += 1) nbSum += fAdopt[neighbors[nbBase + e]!]!;
         const nbMean = nbSum / 6.0;
 
-        // Mass-conserving cross-stratum bridge pressure (Pioneer/EM -> Developing/Developed)
+        // Mass-conserving cross-stratum bridge pressure:
+        // Pioneers (src=0) seed concentrated early beachhead cohorts (first 8 EM / 4 Dev / 2 Developed)
+        // rather than diluting 250K pioneers uniformly across 7B strangers; macro strata bridge across all cohorts.
+        const localIdx = i - stratumStart[s]!;
+        const beachheadCounts = [0, 8, 4, 2];
+        const isBeachhead = s > 0 && localIdx < beachheadCounts[s]!;
         let bridgeInflow = 0;
         for (let src = 0; src < 4; src += 1) {
           const bRate = BRIDGE_MATRIX[src]![s]!;
-          if (bRate > 0) {
+          if (bRate <= 0) continue;
+          if (src === 0) {
+            if (!isBeachhead) continue;
+            const beachheadPop = weightPop[i]! * beachheadCounts[s]!;
+            bridgeInflow += bRate * (stratumActivePop[0]! / Math.max(1, beachheadPop));
+          } else {
             bridgeInflow += bRate * (stratumActivePop[src]! / Math.max(1, stratumTotalPop[s]!));
           }
         }
         // Small pioneer organic seeding baseline
-        const pioneerSeed = s === 0 ? 0.015 * minorityMult : 0;
+        const pioneerSeed = s === 0 ? 0.025 * minorityMult : 0;
 
         // Embedded local merchant acceptance flips smoothly once local demand > friction
         const localDemand = curF + 0.5 * nbMean + (committedLatent[i] ? 0.04 * (curF > 0.01 ? 1 : 0) : 0);
         const merchantTarget = clamp((localDemand - threshold[i]! * 0.45) / Math.max(0.08, 1.0 - threshold[i]! * 0.45), 0, 1);
         mAccept[i] = clamp(mAccept[i]! + (merchantTarget - mAccept[i]!) * 0.18, 0, 1);
 
-        // Adoption inflow (gifting + peer contagion + bridge seeding + inflation push)
+        // Adoption inflow (gifting matching lotus_monetary_sim.py gifts=3.46 + peer contagion + bridge seeding)
         const inflPush = clamp(localInfl[i]! / 0.15, 0.2, 2.8);
         const committedBoost = committedLatent[i] ? 1.45 : 1.0;
         const util = 0.15 + 0.85 * Math.pow(mAccept[i]!, 0.6);
         const susceptible = Math.max(0, 1.0 - curF - hangover[i]!);
 
-        const giftFlow = (pioneerSeed + curF * 1.4 * minorityMult) * prior.giftConv * (0.4 + 0.6 * attentionMult);
+        const giftFlow = (pioneerSeed + curF * 3.46 * minorityMult) * prior.giftConv * (0.4 + 0.6 * attentionMult);
         const peerFlow = (nbMean * prior.womRate * util * inflPush * attentionMult * committedBoost);
         const totalInflow = (giftFlow + peerFlow + bridgeInflow * 3.5 * inflPush * minorityMult) * susceptible;
 
