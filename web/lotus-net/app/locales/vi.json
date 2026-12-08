@@ -2197,7 +2197,9 @@
       "policyLagUnit": " tháng",
       "policyLagHint": "Khoảng trễ từ lúc xảy ra cú sốc kinh tế đến khi thay đổi lãi suất phát huy tác dụng. Góc độ kinh tế học: độ trễ dài và biến thiên của Friedman biến chính sách nghịch chu kỳ thành dao động thuận chu kỳ và làm nới rộng độ lệch CPI.",
       "householdsLabel": "Số hộ gia đình mô phỏng",
-      "householdsHint": "Điều chỉnh quy mô từ ngôi làng 50 hộ đến thị trấn 1.000 hộ."
+      "householdsHint": "Điều chỉnh quy mô từ ngôi làng 50 hộ đến thị trấn 1.000 hộ.",
+      "lotusMonopolyLabel": "Khởi chạy Lotus ở mức độc quyền 100%",
+      "lotusMonopolyHint": "Tắt (mặc định): Lotus bắt đầu từ cùng phân phối tài sản lịch sử như tiền pháp định. Bật: 1 người nắm 100% nguồn cung Lotus ban đầu để kiểm tra khả năng tự phân tán."
     },
     "presets": {
       "current_2026": "Hiện tại 2026",
@@ -2208,7 +2210,10 @@
       "us_1995_2025": "Hoa Kỳ 1995–2025 (Dữ liệu thực FRED)",
       "us_1971_1985": "Mỹ 1971–1985 (Cú sốc Nixon & Volcker)",
       "japan_1990_2020": "Nhật Bản 1990–2020 (Thập kỷ mất mát & ZIRP)",
-      "turkey_2015_2025": "Thổ Nhĩ Kỳ 2015–2025 (Lira sụp đổ)"
+      "turkey_2015_2025": "Thổ Nhĩ Kỳ 2015–2025 (Lira sụp đổ)",
+      "germany_1995_2025": "Đức 1995–2025 (Euro & lãi suất 0%)",
+      "uk_1990_2025": "Anh 1990–2025 (ERM, QE & lạm phát tăng vọt)",
+      "argentina_2015_2025": "Argentina 2015–2025 (Siêu lạm phát peso)"
     },
     "kpis": {
       "underwaterLabel": "Người ngập nợ",

@@ -2197,7 +2197,9 @@
       "policyLagUnit": " mo",
       "policyLagHint": "Delay between an economic shock and rate changes taking effect. Econ nerd: Friedman's long-and-variable lag turns counter-cyclical policy into pro-cyclical oscillation and widens CPI drift.",
       "householdsLabel": "Households Simulated",
-      "householdsHint": "Scale the economy from a small 50-household village up to a 1,000-household town."
+      "householdsHint": "Scale the economy from a small 50-household village up to a 1,000-household town.",
+      "lotusMonopolyLabel": "Start Lotus at 100% monopoly",
+      "lotusMonopolyHint": "Off (default): Lotus starts from the exact same historical wealth distribution as fiat. On: 1 holder starts with 100% of Lotus supply to stress-test organic decentralization."
     },
     "presets": {
       "current_2026": "2026 Current",
@@ -2208,7 +2210,10 @@
       "us_1995_2025": "U.S. 1995–2025 (Actual FRED Data)",
       "us_1971_1985": "U.S. 1971–1985 (Nixon & Volcker)",
       "japan_1990_2020": "Japan 1990–2020 (Lost Decades & ZIRP)",
-      "turkey_2015_2025": "Turkey 2015–2025 (Lira Collapse)"
+      "turkey_2015_2025": "Turkey 2015–2025 (Lira Collapse)",
+      "germany_1995_2025": "Germany 1995–2025 (Euro & ZIRP)",
+      "uk_1990_2025": "UK 1990–2025 (ERM, QE & CPI Spike)",
+      "argentina_2015_2025": "Argentina 2015–2025 (Peso Hyperinflation)"
     },
     "kpis": {
       "underwaterLabel": "People Underwater",

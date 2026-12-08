@@ -2197,7 +2197,9 @@
       "policyLagUnit": " Mon.",
       "policyLagHint": "Zeitspanne zwischen einem wirtschaftlichen Schock und dem Wirksamwerden von Zinsänderungen. Für Ökonomie-Nerds: Friedmans lange und variable Verzögerung verwandelt antizyklische Politik in prozyklische Schwankungen und vergrößert die VPI-Abweichung.",
       "householdsLabel": "Simulierte Haushalte",
-      "householdsHint": "Skaliere die Wirtschaft von einem Dorf mit 50 Haushalten bis zu einer Stadt mit 1.000 Haushalten."
+      "householdsHint": "Skaliere die Wirtschaft von einem Dorf mit 50 Haushalten bis zu einer Stadt mit 1.000 Haushalten.",
+      "lotusMonopolyLabel": "Lotus mit 100-%-Monopol starten",
+      "lotusMonopolyHint": "Aus (Standard): Lotus startet mit exakt derselben historischen Vermögensverteilung wie Fiat. Ein: 1 Halter beginnt mit 100 % des Lotus-Bestands als Stresstest."
     },
     "presets": {
       "current_2026": "Stand 2026",
@@ -2208,7 +2210,10 @@
       "us_1995_2025": "USA 1995–2025 (Echte FRED-Daten)",
       "us_1971_1985": "USA 1971–1985 (Nixon-Schock & Volcker)",
       "japan_1990_2020": "Japan 1990–2020 (Verlorene Jahrzehnte & ZIRP)",
-      "turkey_2015_2025": "Türkei 2015–2025 (Lira-Kollaps)"
+      "turkey_2015_2025": "Türkei 2015–2025 (Lira-Kollaps)",
+      "germany_1995_2025": "Deutschland 1995–2025 (Euro & Nullzins)",
+      "uk_1990_2025": "Großbritannien 1990–2025 (EWS, QE & Inflationsschub)",
+      "argentina_2015_2025": "Argentinien 2015–2025 (Peso-Hyperinflation)"
     },
     "kpis": {
       "underwaterLabel": "Menschen unter Wasser",

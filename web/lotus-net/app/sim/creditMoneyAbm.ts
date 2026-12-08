@@ -15,6 +15,9 @@ export type CreditMoneyPresetId =
   | 'us_1971_1985'
   | 'japan_1990_2020'
   | 'turkey_2015_2025'
+  | 'germany_1995_2025'
+  | 'uk_1990_2025'
+  | 'argentina_2015_2025'
   | 'banker_100'
   | 'volcker_1980'
   | 'stimulus_2020'
@@ -28,6 +31,8 @@ export interface CreditMoneyParams {
   policyLagMonths: number;
   householdCount?: number;
   initialWealthMode?: 'equal' | 'us_1995_vs_genesis';
+  /** When true on empirical historical replays, Lotus starts at 100% single-holder monopoly instead of matching Fiat's starting wealth brackets. */
+  lotusGenesisMonopoly?: boolean;
   useHistoricalUsSchedule?: boolean;
   /** Optional key in EMPIRICAL_CREDIT_MONEY_DATASETS for generic historical replay (U.S., Argentina, Venezuela, Zimbabwe, etc.). */
   empiricalDatasetId?: string;
@@ -281,6 +286,51 @@ export const CREDIT_MONEY_PRESETS: Record<CreditMoneyPresetId, CreditMoneyPreset
       seed: 2026,
     },
   },
+  germany_1995_2025: {
+    id: 'germany_1995_2025',
+    label: 'Germany 1995–2025 (Euro & ZIRP)',
+    description:
+      'Low-inflation Eurozone industrial benchmark from Bundesbank rates through ECB negative rates and the 2022–2023 energy inflation shock (FRED/OECD).',
+    params: {
+      interestRate: 1.9,
+      growthRate: 1.2,
+      govDeficitRate: 12,
+      bankerSpendBackRate: 85,
+      policyLagMonths: 9,
+      empiricalDatasetId: 'germany_1995_2025',
+      seed: 2026,
+    },
+  },
+  uk_1990_2025: {
+    id: 'uk_1990_2025',
+    label: 'UK 1990–2025 (ERM, QE & CPI Spike)',
+    description:
+      '35 years of UK monetary policy from 15% ERM rates through Bank of England QE and the 2022–2023 inflation surge (FRED/ONS).',
+    params: {
+      interestRate: 4.2,
+      growthRate: 1.9,
+      govDeficitRate: 18,
+      bankerSpendBackRate: 85,
+      policyLagMonths: 9,
+      empiricalDatasetId: 'uk_1990_2025',
+      seed: 2026,
+    },
+  },
+  argentina_2015_2025: {
+    id: 'argentina_2015_2025',
+    label: 'Argentina 2015–2025 (Peso Hyperinflation)',
+    description:
+      'Chronic deficit monetization and >100% money growth wiping out 99.2% of peso purchasing power in a single decade (INDEC/World Bank).',
+    params: {
+      interestRate: 49.4,
+      growthRate: 0.7,
+      govDeficitRate: 30,
+      bankerSpendBackRate: 85,
+      policyLagMonths: 15,
+      empiricalDatasetId: 'argentina_2015_2025',
+      seed: 2026,
+    },
+  },
   banker_100: {
     id: 'banker_100',
     label: '100% Banker Spend-Back Stress Test',
@@ -389,6 +439,7 @@ function normalizeParams(input?: Partial<CreditMoneyParams>): CreditMoneyParams 
     householdCount: clamp(Math.round(merged.householdCount ?? HOUSEHOLD_COUNT), 50, 1000),
     initialWealthMode:
       merged.initialWealthMode === 'us_1995_vs_genesis' ? 'us_1995_vs_genesis' : 'equal',
+    lotusGenesisMonopoly: Boolean(merged.lotusGenesisMonopoly),
     useHistoricalUsSchedule: merged.useHistoricalUsSchedule === true,
     empiricalDatasetId:
       typeof merged.empiricalDatasetId === 'string' &&
@@ -800,11 +851,19 @@ export function runCreditMoneySim(
     fiatAgents[medianIdx]!.cash = tmpCash;
     fiatAgents[medianIdx]!.assets = tmpCash;
 
-    // Initialize Lotus at perfect inequality (1 single genesis holder owns 100% of initial supply)
-    for (let i = 0; i < N; i += 1) {
-      const c = i === N - 1 ? totalInitialCash : 0;
-      lotusAgents[i]!.cash = c;
-      lotusAgents[i]!.assets = c;
+    if (params.lotusGenesisMonopoly) {
+      // Optional stress test: initialize Lotus at 100% single-holder genesis monopoly
+      for (let i = 0; i < N; i += 1) {
+        const c = i === N - 1 ? totalInitialCash : 0;
+        lotusAgents[i]!.cash = c;
+        lotusAgents[i]!.assets = c;
+      }
+    } else {
+      // Fair scientific A/B counterfactual: Lotus starts from the exact same empirical wealth brackets as Fiat
+      for (let i = 0; i < N; i += 1) {
+        lotusAgents[i]!.cash = fiatAgents[i]!.cash;
+        lotusAgents[i]!.assets = fiatAgents[i]!.assets;
+      }
     }
   }
 

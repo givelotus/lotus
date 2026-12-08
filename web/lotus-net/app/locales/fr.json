@@ -2197,7 +2197,9 @@
       "policyLagUnit": " mois",
       "policyLagHint": "Délai entre un choc économique et la prise d’effet des variations de taux. Note économique : le décalage long et variable de Friedman transforme une politique anticyclique en oscillation procyclique et creuse la dérive de l’IPC.",
       "householdsLabel": "Ménages simulés",
-      "householdsHint": "Ajustez l’échelle d’un village de 50 ménages à une ville de 1 000 ménages."
+      "householdsHint": "Ajustez l’échelle d’un village de 50 ménages à une ville de 1 000 ménages.",
+      "lotusMonopolyLabel": "Démarrer Lotus à 100 % monopole",
+      "lotusMonopolyHint": "Désactivé (par défaut) : Lotus part de la même répartition historique de richesse que la monnaie fiduciaire. Activé : 1 détenteur commence avec 100 % de l’offre de Lotus."
     },
     "presets": {
       "current_2026": "Situation actuelle 2026",
@@ -2208,7 +2210,10 @@
       "us_1995_2025": "États-Unis 1995–2025 (Données réelles FRED)",
       "us_1971_1985": "États-Unis 1971–1985 (Choc Nixon & Volcker)",
       "japan_1990_2020": "Japon 1990–2020 (Décennies perdues & ZIRP)",
-      "turkey_2015_2025": "Turquie 2015–2025 (Effondrement de la lire)"
+      "turkey_2015_2025": "Turquie 2015–2025 (Effondrement de la lire)",
+      "germany_1995_2025": "Allemagne 1995–2025 (Euro et taux zéro)",
+      "uk_1990_2025": "Royaume-Uni 1990–2025 (SME, QE et pic d’inflation)",
+      "argentina_2015_2025": "Argentine 2015–2025 (Hyperinflation du peso)"
     },
     "kpis": {
       "underwaterLabel": "Personnes sous l’eau",

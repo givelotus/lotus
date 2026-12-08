@@ -178,6 +178,14 @@ function updateParam<K extends keyof CreditMoneyParams>(
   syncAbmUrlBar(buildShareState(false));
 }
 
+function toggleLotusMonopoly(enabled: boolean) {
+  params.value = {
+    ...params.value,
+    lotusGenesisMonopoly: enabled,
+  };
+  recompute();
+}
+
 function selectPreset(id: string) {
   if (!(id in CREDIT_MONEY_PRESETS)) return;
   const presetId = id as CreditMoneyPresetId;
@@ -1308,6 +1316,16 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
           :hint="t('creditMoney.controls.householdsHint')"
           @update:model-value="updateParam('householdCount', $event)"
         />
+
+        <div v-if="activeEmpiricalDataset" class="cm-monopoly-toggle">
+          <LotusSwitch
+            id="cm-lotus-monopoly"
+            :model-value="Boolean(params.lotusGenesisMonopoly)"
+            :label="t('creditMoney.controls.lotusMonopolyLabel')"
+            @update:model-value="toggleLotusMonopoly($event)"
+          />
+          <span class="cm-monopoly-hint">{{ t('creditMoney.controls.lotusMonopolyHint') }}</span>
+        </div>
       </template>
 
       <template #views>
@@ -2912,6 +2930,21 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
   font-size: 0.72rem;
   color: var(--lotus-ink-muted, #62586a);
   line-height: 1.35;
+}
+
+.cm-monopoly-toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--lotus-border-subtle, #e7d8ec);
+}
+
+.cm-monopoly-hint {
+  font-size: 0.76rem;
+  color: var(--lotus-ink-muted, #62586a);
+  line-height: 1.4;
 }
 
 @media (max-width: 36rem) {
