@@ -723,14 +723,14 @@
       "body": "Quand le dollar faiblit, les monnaies de réserve adossées à la dette vacillent avec lui. Lotus est conçu comme une alternative Proof-of-Work indépendante et sans permission."
     },
     "live": {
-      "title": "Lecture ABM en direct & Economic Rapture",
+      "title": "Simulation monétaire réflexive en direct à 21 trajectoires (survolez pour voir les valeurs)",
       "play": "Lire",
       "pause": "Pause",
       "minorityLabel": "Minorité engagée XPI",
       "scrubAria": "Choisir l’année de simulation",
       "kpiUsers": "Utilisateurs mondiaux",
       "kpiPrice": "Prix XPI (AVU)",
-      "kpiTown": "Ville ABM acceptant XPI",
+      "kpiTown": "Part du plafond de 1 Md",
       "townAria": "Grille d’adoption en direct de 150 agents"
     }
   },

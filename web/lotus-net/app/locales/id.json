@@ -723,14 +723,14 @@
       "body": "Saat dolar AS melemah, mata uang cadangan berbasis utang ikut goyah. Lotus dirancang sebagai cadangan Proof-of-Work independen yang dapat dimiliki dan dibelanjakan tanpa izin."
     },
     "live": {
-      "title": "Pemutaran Langsung ABM & Economic Rapture",
+      "title": "Simulasi moneter refleksif langsung 21 jalur (arahkan kursor ke grafik)",
       "play": "Putar",
       "pause": "Jeda",
       "minorityLabel": "Minoritas Berkomitmen XPI",
       "scrubAria": "Geser tahun simulasi",
       "kpiUsers": "Pengguna Global",
       "kpiPrice": "Harga XPI (AVU)",
-      "kpiTown": "Kota ABM Menerima XPI",
+      "kpiTown": "Porsi Target 1 Miliar",
       "townAria": "Grid adopsi langsung 150 agen"
     }
   },

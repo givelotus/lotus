@@ -723,14 +723,14 @@
       "body": "Cuando el dólar se debilita, las monedas vinculadas a deuda tambalean con él. Lotus está diseñado como un respaldo Proof-of-Work independiente que cualquiera puede poseer y gastar sin permiso."
     },
     "live": {
-      "title": "Reproducción en vivo ABM y Economic Rapture",
+      "title": "Simulación monetaria reflexiva en vivo de 21 trayectorias (pasa el cursor para ver valores)",
       "play": "Reproducir",
       "pause": "Pausa",
       "minorityLabel": "Minoría comprometida con XPI",
       "scrubAria": "Ajustar año de simulación",
       "kpiUsers": "Usuarios globales",
       "kpiPrice": "Precio XPI (AVU)",
-      "kpiTown": "Ciudad ABM que acepta XPI",
+      "kpiTown": "Cuota del techo de 1B",
       "townAria": "Cuadrícula en vivo de 150 agentes"
     }
   },

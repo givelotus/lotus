@@ -723,14 +723,14 @@
       "body": "Wenn der US-Dollar schwächelt, geraten schuldengebundene Reservewährungen mit ins Wanken. Lotus ist als unabhängiges Proof-of-Work-Backup ohne Erlaubniszwang konzipiert."
     },
     "live": {
-      "title": "Live-ABM & Economic-Rapture-Wiedergabe",
+      "title": "Live-21-Pfad-Simulation der Geldpolitik (Hover für Werte)",
       "play": "Start",
       "pause": "Pause",
       "minorityLabel": "Engagierte XPI-Minderheit",
       "scrubAria": "Simulationsjahr wählen",
       "kpiUsers": "Globale Nutzer",
       "kpiPrice": "XPI-Preis (AVU)",
-      "kpiTown": "ABM-Stadt akzeptiert XPI",
+      "kpiTown": "Anteil am 1-Mrd.-Ziel",
       "townAria": "Live-Adoptionsraster mit 150 Agenten"
     }
   },

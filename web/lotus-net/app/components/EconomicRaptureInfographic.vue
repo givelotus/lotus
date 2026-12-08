@@ -51,25 +51,6 @@ const liveFraction = computed(() => {
   return Math.max(0, Math.min(1, (playheadYear.value - activeXMin.value) / (activeXMax.value - activeXMin.value)))
 })
 
-const liveTownTiles = computed(() => {
-  const c = activeTypical.value
-  const yr = playheadYear.value ?? activeXMax.value
-  const idx = c.t.findIndex(v => v >= yr)
-  const i = idx < 0 ? c.t.length - 1 : idx
-  const dens = Math.max(0, Math.min(1, (c.users.median[i] ?? 0) / 1e9))
-  const total = 150
-  const xpiCount = Math.round(dens * total)
-  const btcCount = Math.min(total - xpiCount, Math.round(total * 0.06))
-  const tiles = []
-  for (let n = 0; n < total; n += 1) {
-    const hash = ((n * 73 + 19) % total)
-    if (hash < xpiCount) tiles.push("xpi")
-    else if (hash < xpiCount + btcCount) tiles.push("btc")
-    else tiles.push("usd")
-  }
-  return tiles
-})
-
 const liveMacroAtPlayhead = computed(() => {
   const typ = activeTypical.value
   const yr = playheadYear.value ?? activeXMax.value
@@ -603,38 +584,22 @@ const phases = computed(() => [
             @input="onScrubYear"
           />
 
-          <div class="ri-live-body">
-            <div class="ri-live-kpis">
-              <div class="ri-live-kpi">
-                <span>{{ k("live.kpiUsers") }}</span>
-                <strong>{{ liveMacroAtPlayhead.users }}</strong>
-              </div>
-              <div class="ri-live-kpi">
-                <span>{{ k("live.kpiPrice") }}</span>
-                <strong>{{ liveMacroAtPlayhead.priceAvu }}</strong>
-                <small>{{ liveMacroAtPlayhead.priceUsd }}</small>
-              </div>
-              <div class="ri-live-kpi ri-live-kpi--lotus">
-                <span>{{ k("live.kpiTown") }}</span>
-                <strong>{{ liveMacroAtPlayhead.townXpiPct }}</strong>
-              </div>
+          <div class="ri-live-kpis">
+            <div class="ri-live-kpi">
+              <span>{{ k("live.kpiUsers") }}</span>
+              <strong>{{ liveMacroAtPlayhead.users }}</strong>
             </div>
-            <div class="ri-live-town" :aria-label="k('live.townAria')">
-              <div class="ri-town-grid">
-                <span
-                  v-for="(tile, idx) in liveTownTiles"
-                  :key="idx"
-                  class="ri-town-tile"
-                  :class="`ri-town-tile--${tile}`"
-                />
-              </div>
-              <div class="ri-town-legend">
-                <span><i class="ri-dot-sw ri-dot-sw--xpi" /> Lotus (XPI)</span>
-                <span><i class="ri-dot-sw ri-dot-sw--btc" /> BTC</span>
-                <span><i class="ri-dot-sw ri-dot-sw--usd" /> USD</span>
-              </div>
+            <div class="ri-live-kpi">
+              <span>{{ k("live.kpiPrice") }}</span>
+              <strong>{{ liveMacroAtPlayhead.priceAvu }}</strong>
+              <small>{{ liveMacroAtPlayhead.priceUsd }}</small>
+            </div>
+            <div class="ri-live-kpi ri-live-kpi--lotus">
+              <span>{{ k("live.kpiTown") }}</span>
+              <strong>{{ liveMacroAtPlayhead.townXpiPct }}</strong>
             </div>
           </div>
+          <p class="ri-live-note">{{ k("live.title") }}</p>
         </section>
 
         <div class="ri-charts">
@@ -793,24 +758,18 @@ const phases = computed(() => [
 .ri-live-range--sm {
   width: 7.5rem;
 }
-.ri-live-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
-  gap: 0.9rem;
-  align-items: center;
-}
-@media (max-width: 700px) {
-  .ri-live-body {
-    grid-template-columns: 1fr;
-  }
-}
 .ri-live-kpis {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.55rem;
+  gap: 0.65rem;
+}
+@media (max-width: 600px) {
+  .ri-live-kpis {
+    grid-template-columns: 1fr;
+  }
 }
 .ri-live-kpi {
-  padding: 0.6rem 0.75rem;
+  padding: 0.6rem 0.85rem;
   border-radius: 0.7rem;
   border: 1px solid #e1d5e8;
   background: #fff;
@@ -823,55 +782,23 @@ const phases = computed(() => [
   background: #f2fbf7;
 }
 .ri-live-kpi span {
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   font-weight: 700;
   color: #5f5369;
 }
 .ri-live-kpi strong {
-  font-size: 1.15rem;
+  font-size: 1.2rem;
   font-variant-numeric: tabular-nums;
   color: #1f1726;
 }
 .ri-live-kpi small {
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   color: #6a5f74;
 }
-.ri-live-town {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+.ri-live-note {
+  font-size: 0.76rem;
+  color: #6a5f74;
 }
-.ri-town-grid {
-  display: grid;
-  grid-template-columns: repeat(30, 1fr);
-  gap: 2px;
-}
-.ri-town-tile {
-  aspect-ratio: 1;
-  border-radius: 2px;
-  transition: background-color 140ms ease;
-}
-.ri-town-tile--xpi { background: #009e73; }
-.ri-town-tile--btc { background: #0072b2; }
-.ri-town-tile--usd { background: #e8b89a; }
-.ri-town-legend {
-  display: flex;
-  gap: 0.9rem;
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: #51445c;
-}
-.ri-dot-sw {
-  display: inline-block;
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 2px;
-  margin-right: 0.25rem;
-  vertical-align: middle;
-}
-.ri-dot-sw--xpi { background: #009e73; }
-.ri-dot-sw--btc { background: #0072b2; }
-.ri-dot-sw--usd { background: #e8b89a; }
 .ri-loop { order: 4; }
 .ri-phases { order: 5; }
 .ri-foot { order: 6; }
