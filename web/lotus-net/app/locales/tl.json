@@ -111,7 +111,14 @@
     "faq": "FAQ",
     "support": "Suportahan",
     "socialLinks": "Sosyal at Suporta",
-    "supportPatreon": "Suportahan sa Patreon"
+    "supportPatreon": "Suportahan sa Patreon",
+    "tour": "Tour",
+    "useGroup": "Gamitin",
+    "buildGroup": "Buuin",
+    "creditMoneyLab": "Lab ng Credit-Money",
+    "bitcoinEconLab": "Lab ng Ekonomiks ng Bitcoin",
+    "currencyCompLab": "Lab ng Kumpetisyon ng Salapi",
+    "economicRapture": "Pang-ekonomiyang Rapture"
   },
   "language": {
     "label": "Wika",
@@ -128,7 +135,8 @@
       "promise": "Ikinukulong ng credit-money ang mga pamilyang nagtatrabaho sa lumolobong utang at tahimik na inflation; ang fixed-cap na coin naman ay ginagawang pag-iimbak ang araw-araw na gastos. Ang Lotus (XPI) ay bukas na digital cash na naka-angkla sa totoong trabaho.",
       "ctaWallet": "Buksan ang Vase Web",
       "ctaWhy": "Bakit Lotus?",
-      "ctaDevelopers": "Para sa mga Developer"
+      "ctaDevelopers": "Para sa mga Developer",
+      "ctaTour": "Kunin ang 3-Minutong Tour →"
     },
     "founder": {
       "role": "Tagapagtatag ng Lotus",
@@ -2831,6 +2839,124 @@
       "creditMoney": "Credit-Money Lab",
       "bitcoinEconomics": "Bitcoin Economics Lab",
       "currencyCompetition": "Currency Competition Lab"
+    }
+  },
+  "tourPage": {
+    "meta": {
+      "title": "Interaktibong Tour · Lotus",
+      "description": "Isang 6-hakbang na interaktibong gabay kung bakit pinapahirapan ng makabagong pera ang mga pamilyang nagtatrabaho, bakit natigil ang Bitcoin sa kahera, at paano ito inaayos ng Lotus (XPI)."
+    },
+    "chrome": {
+      "stepOf": "Hakbang {current} ng {total}",
+      "progressAria": "Mga hakbang ng interaktibong tour",
+      "jumpToStep": "Tumalon sa hakbang {step}",
+      "copySlide": "Kopyahin ang link ng slide",
+      "copied": "Nakopya!",
+      "back": "Bumalik",
+      "next": "Susunod",
+      "keyHint": "Gamitin ang ← / → arrow keys o mag-swipe"
+    },
+    "s1": {
+      "eyebrow": "1 · Ang Diyagnosis",
+      "title": "Ginawa Mo ang Lahat nang Tama. Ang Pera Hindi.",
+      "lead": "Nagtrabaho ka nang full-time, umiwas sa pabayang utang, at nag-ipon ng cash—pero patuloy na lumayo ang presyo ng pagkain at upa. Hilahin ang slider para makita kung ano talaga ang nangyari sa isang U.S. dollar mula 1995.",
+      "prompt": "Hilahin hanggang 2025 (totoong data ng U.S.)",
+      "dollarLabel": "Halaga ng $1.00 mula 1995",
+      "dollarSub": "{pct}% ng orihinal na kakayahang bumili ng groseri",
+      "top10Label": "Bahagi sa Yaman ng Top 10%",
+      "top10Sub": "Pinakamayamang 1 sa bawat 10 sambahayan",
+      "bottom50Label": "Bahagi sa Yaman ng Bottom 50%",
+      "bottom50Sub": "Pinagsamang kalahati ng lahat ng sambahayan",
+      "citation": "Mga Pinagmulan: FRED CPIAUCSL (BLS CPI-U, 1995–2025) & Federal Reserve Distributional Financial Accounts (DFA).",
+      "takeaway": "Hindi dapat kailanganin ng simpleng pag-iipon ng cash ang tiket sa casino ng stocks o inutang na real estate para lang hindi mapag-iwanan.",
+      "deepLink": "Basahin ang buong sanaysay ng Bisyon →"
+    },
+    "s2": {
+      "eyebrow": "2 · Bakit Kinokonsentra ng Debt-Money ang Yaman",
+      "title": "Kapag Nilikha ang Pera Bilang Utang, Dalawang Beses Talo ang Nag-iipon",
+      "lead": "Sa sistemang credit-money, unang pumapasok ang bagong pera sa mga pautang ng bangko at merkado ng asset. I-tap sa ibaba para patakbuhin ang aming open-source na 30-taong simulasyon sa magkatulad na sambahayan.",
+      "prompt": "I-tap para ihambing ang Taon 0 vs. Taon 30",
+      "btnStart": "Taon 0 (1995)",
+      "btnEnd": "Taon 30 (2025)",
+      "fiatTitle": "Credit-Money (Totoong Rates & M2 ng U.S.)",
+      "lotusTitle": "Lotus (Digital Cash na Walang Utang)",
+      "metricPp": "Kakayahang Bumili ng Groseri",
+      "metricTop10": "Bahagi sa Yaman ng Top 10%",
+      "metricPlanners": "Mga Nagpaplano ng 7+ Taon",
+      "citation": "Live na simulasyon na pinapatakbo ang app/sim/creditMoneyAbm.ts laban sa opisyal na FRED FEDFUNDS, M2SL, GDP & Fed DFA brackets.",
+      "takeaway": "Parehong manggagawa, parehong pagyanig—ang tuntunin lang sa pera ang nagbago. Ang pagtanggal sa pinondohang upa sa utang ay nagpapapantay sa konsentrasyon nang walang sentral na pagpaplano.",
+      "deepLink": "Tuklasin ang lahat ng 4 bansa (U.S., Japan, Turkey) sa Lab ng Credit-Money →"
+    },
+    "s3": {
+      "eyebrow": "3 · Bakit Natigil ang Bitcoin sa Kapihan",
+      "title": "Ang Digital Gold ay Hindi Pang-araw-araw na Cash",
+      "lead": "Pinatunayan ng Bitcoin na gumagana ang perang walang pahintulot—at pinatunayan ng El Salvador na ang pabago-bagong asset na may nakapirming cap ay hindi gagastusin sa kahera kahit ipag-utos pa ng batas.",
+      "prompt": "El Salvador (2021–2025) & pandaigdigang realidad ng Bitcoin sa tingian",
+      "barTrial": "Paunang pagsubok ng mga tindahan (paglunsad ng Chivo)",
+      "barActive": "Aktibong pang-araw-araw na bayad sa tindahan",
+      "barHoard": "Itinago bilang espekulatibo / pangmatagalang imbakan ng halaga",
+      "citation": "Mga Pinagmulan: NBER Working Paper 29968 (Alvarez, Argente & Van Patten) & Federal Reserve SHED / River (2024).",
+      "takeaway": "Kapag ang isang barya ay dinisenyong umugoy nang malakas at maningil ng mataas na bayarin sa L1 pagkatapos ng mga halving, iniipon ito ng rasyonal na tao at bumabalik sa bangko para sa groseri.",
+      "deepLink": "Subukan ang Bitag ng Kapihan & replay ng El Salvador sa Lab ng Bitcoin →"
+    },
+    "s4": {
+      "eyebrow": "4 · Ang Arkitektura",
+      "title": "Paano Inaayos ng Lotus ang Pang-araw-araw na Digital Cash",
+      "lead": "Gumagamit ang Lotus ng bukas at algoritmikong tuntunin ng suplay na pinapatakbo ng totoong trabaho sa pagmimina at wala pang isang segundong pinalidad ng Snowstorm—kaya nananatiling nagagastos nang walang komite ng bangko sentral.",
+      "prompt": "I-tap para ihambing ang tatlong tuntunin ng salapi",
+      "tabFiat": "Hula ng Bangko Sentral",
+      "tabBtc": "Nakapirming 21M Cap",
+      "tabLotus": "Kusang-Nag-aayos na Suplay ng Lotus",
+      "verdictLabel": "Resulta",
+      "rules": {
+        "fiat": {
+          "title": "Diskresyonaryong Credit-Money",
+          "body": "Nagtatakda ng rates ang mga komite nang may 9–18 buwang pagkaantala habang pinapababa ng mga komersyal na bangko at depisit ang halaga ng cash at pinapataas ang presyo ng mga asset.",
+          "verdict": "Tuloy-tuloy na pagkaubos ng kakayahang bumili at mga siklo ng paglobo at pagbagsak."
+        },
+        "btc": {
+          "title": "Nakapirming Cap ng Suplay + Mga Halving Cliff",
+          "body": "Pinapaburan ng matigas na cap ang mga naunang nag-imbak, lumilikha ng marahas na 4-taong siklo, at kalauna’y pinapagutom ang seguridad ng base layer maliban na lang kung itaboy ng bayarin ang karaniwang bayad.",
+          "verdict": "Mahusay na digital gold, nakakulong sa mga ETF at kustodyal na L2."
+        },
+        "lotus": {
+          "title": "Humuhupang Bootstrap + Gumagalaw na √Work Tail − 50% Sunog sa Bayarin",
+          "body": "Maayos na umaangkop ang paglalabas sa totoong trabaho ng pagmimina nang walang pasyang tao, permanenteng pinopondohan ang seguridad ng network habang kinukumpirma ng Snowstorm ang mga bayad sa L1 sa wala pang isang segundo.",
+          "verdict": "Mahuhulaan, mababang-bayaring cash na puwedeng ipunin at gastusin ng karaniwang tao."
+        }
+      },
+      "caveatTitle": "Tapat na Trade-Offs & Kung Saan Puwede Pa Ring Mabigo ang Lotus",
+      "caveatBody": "Walang protokol na nakakagarantiya ng pagtanggap. Hinaharap pa rin ng Lotus ang matinding kakulangan sa paunang liquidity laban sa USD stablecoins, posibleng pagyanig ng ASIC/hashrate sa maagang paglago, at sagabal sa fiat on-ramp kung kumontra ang mga estado. Hindi rin pinapalitan ng matatag na pera ang demokratikong serbisyong pampubliko—pinapatigil lang nito ang palihim na pagpapalabnaw.",
+      "deepLink": "Basahin ang buong arkitektura ng Pang-ekonomiyang Rapture →"
+    },
+    "s5": {
+      "eyebrow": "5 · Kaya Ba Talagang Manalo ng Tapat na Pera?",
+      "title": "Hindi Kailangang Lumipat ang Lahat nang Sabay-Sabay",
+      "lead": "Sa mga ekonomiyang may mataas na implasyon, tumatakas na ang karaniwang tao sa sirang pera. I-slide sa ibaba ang bahagi ng tapat na minorya para makita kung kailan tatawid sa tipping point ang lokal na paikot na kalakalan.",
+      "prompt": "I-slide ang tapat na minorya sa XPI (0% → 15%)",
+      "xpiAcceptLabel": "Bayang Tumatanggap ng XPI (Taon 10)",
+      "xpiAcceptSub": "Mga sambahayan & lokal na tindahan",
+      "bilateralLabel": "Direktang Palitan ng XPI-sa-XPI",
+      "bilateralSub": "Paikot na siklong kita-at-gastos",
+      "argLabel": "Argentina ARS (2015–2025)",
+      "argSub": "Totoong nawalang kakayahang bumili ng fiat",
+      "citation": "Live na simulasyon na pinapatakbo ang app/sim/currencyCompetitionAbm.ts (Kiyotaki-Wright & tuntunin ng minorya ni Taleb) + INDEC / World Bank Argentina CPI.",
+      "takeaway": "Kapag ang isang maliit na tapat na grupo ay kumikita at gumagastos nang direkta sa XPI, nagkakaroon ng totoong dahilan ang mga tindahan para tanggapin ito—at kusang tumutuloy ang ikot.",
+      "deepLink": "Patakbuhin ang Argentina 2015–2025 & mga senaryo ng tipping point sa Lab ng Salapi →"
+    },
+    "s6": {
+      "eyebrow": "6 · Kung Saan Tayo Magsisimula",
+      "title": "Magsimula nang Maliit. Isara ang Ikot. Sabay-Sabay Lumago.",
+      "lead": "Nagsisimula ang pagtanggap kung saan pinakamasakit—mga koridor na may mataas na implasyon, lokal na samahang nagtutulungan & kooperatiba, at mga malayang tindahang iniipit ng bayarin. Piliin kung paano ka makikibahagi:",
+      "citizensTitle": "Sumali sa Citizens",
+      "citizensSub": "Libreng hub ng komunidad ng Lotusia & mga balita",
+      "vaseTitle": "Kunin ang Vase Wallet",
+      "vaseSub": "Simpleng wallet sa telepono & web para sa XPI",
+      "gameplanTitle": "Basahin ang Buong Plano",
+      "gameplanSub": "Hakbang-hakbang na lokal & pandaigdigang gabay",
+      "devsTitle": "Suriin ang Bukas na Code",
+      "devsSub": "Suriin ang lotusd, mga detalye & source ng simulasyon",
+      "takeaway": "Hindi lumilikha ng utopya ang mas maayos na tuntunin sa pera—binibigyan lang nito ang karaniwang tao ng tapat na panukat upang makabuo muli ng buhay ang sipag."
     }
   }
 }

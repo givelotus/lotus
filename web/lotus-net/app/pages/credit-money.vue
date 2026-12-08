@@ -216,7 +216,19 @@ function scheduleNextTick() {
       stopPlayback();
       return;
     }
-    currentStep.value = Math.min(MAX_MONTHS, currentStep.value + stepMonths);
+    const prevStep = currentStep.value;
+    const rawNext = Math.min(MAX_MONTHS, prevStep + stepMonths);
+    const ds = activeEmpiricalDataset.value;
+    // Auto-pause right on the historical endYear (e.g. 1985 / 2020 / 2025) so every
+    // real-world replay lands squarely on the exact Sim vs. Actual comparison;
+    // pressing Play again continues smoothly into the 50-year projection.
+    if (ds && prevStep < ds.dataMonths && rawNext >= ds.dataMonths) {
+      currentStep.value = ds.dataMonths;
+      recompute();
+      stopPlayback();
+      return;
+    }
+    currentStep.value = rawNext;
     recompute();
     if (currentStep.value >= MAX_MONTHS) {
       stopPlayback();

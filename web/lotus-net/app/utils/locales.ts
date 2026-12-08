@@ -46,6 +46,7 @@ export const NON_DEFAULT_LOCALES: readonly LocaleCode[] = SUPPORTED_LOCALES
 
 export const LOCALIZED_PATHS: readonly string[] = [
   "/",
+  "/tour/",
   "/why-lotus/",
   "/vision/",
   "/economic-rapture/",

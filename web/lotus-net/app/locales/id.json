@@ -111,7 +111,14 @@
     "faq": "FAQ",
     "support": "Dukung",
     "socialLinks": "Sosial & Dukungan",
-    "supportPatreon": "Dukung di Patreon"
+    "supportPatreon": "Dukung di Patreon",
+    "tour": "Tur",
+    "useGroup": "Pakai",
+    "buildGroup": "Bangun",
+    "creditMoneyLab": "Lab Uang Kredit",
+    "bitcoinEconLab": "Lab Ekonomi Bitcoin",
+    "currencyCompLab": "Lab Persaingan Mata Uang",
+    "economicRapture": "Rapture Ekonomi"
   },
   "language": {
     "label": "Bahasa",
@@ -128,7 +135,8 @@
       "promise": "Uang kredit menjebak rumah tangga pekerja dalam utang berbunga dan inflasi senyap; koin batas tetap mengubah belanja harian menjadi penimbunan. Lotus (XPI) adalah uang tunai digital terbuka yang bertumpu pada kerja nyata.",
       "ctaWallet": "Buka Vase Web",
       "ctaWhy": "Mengapa Lotus?",
-      "ctaDevelopers": "Untuk Pengembang"
+      "ctaDevelopers": "Untuk Pengembang",
+      "ctaTour": "Ikuti Tur 3 Menit →"
     },
     "founder": {
       "role": "Pendiri Lotus",
@@ -2831,6 +2839,124 @@
       "creditMoney": "Lab Uang Kredit",
       "bitcoinEconomics": "Lab Ekonomi Bitcoin",
       "currencyCompetition": "Lab Kompetisi Mata Uang"
+    }
+  },
+  "tourPage": {
+    "meta": {
+      "title": "Tur Interaktif · Lotus",
+      "description": "Panduan interaktif 6 langkah tentang mengapa uang modern merugikan rumah tangga pekerja, mengapa Bitcoin macet di kasir, dan bagaimana Lotus (XPI) memperbaikinya."
+    },
+    "chrome": {
+      "stepOf": "Langkah {current} dari {total}",
+      "progressAria": "Langkah tur interaktif",
+      "jumpToStep": "Lompat ke langkah {step}",
+      "copySlide": "Salin tautan slide",
+      "copied": "Tersalin!",
+      "back": "Kembali",
+      "next": "Lanjut",
+      "keyHint": "Gunakan tombol panah ← / → atau geser"
+    },
+    "s1": {
+      "eyebrow": "1 · Diagnosis",
+      "title": "Anda Sudah Melakukan Segalanya dengan Benar. Uangnya yang Tidak.",
+      "lead": "Anda bekerja penuh waktu, menghindari utang sembarangan, dan menabung uang tunai—namun belanja harian dan sewa rumah terus menjauh. Geser penggeser untuk melihat apa yang sebenarnya terjadi pada 1 dolar AS tahun 1995.",
+      "prompt": "Geser ke 2025 (data aktual AS)",
+      "dollarLabel": "Nilai $1,00 dari tahun 1995",
+      "dollarSub": "{pct}% dari daya beli belanja harian awal",
+      "top10Label": "Porsi Kekayaan 10% Teratas",
+      "top10Sub": "1 dari 10 rumah tangga terkaya",
+      "bottom50Label": "Porsi Kekayaan 50% Terbawah",
+      "bottom50Sub": "Gabungan separuh dari seluruh rumah tangga",
+      "citation": "Sumber: FRED CPIAUCSL (BLS CPI-U, 1995–2025) & Distributional Financial Accounts (DFA) Federal Reserve.",
+      "takeaway": "Menabung uang tunai biasa seharusnya tidak mewajibkan tiket kasino di saham atau properti berutang hanya agar tidak tertinggal.",
+      "deepLink": "Baca esai Visi selengkapnya →"
+    },
+    "s2": {
+      "eyebrow": "2 · Mengapa Uang Utang Memusatkan Kekayaan",
+      "title": "Saat Uang Diciptakan sebagai Utang, Penabung Rugi Dua Kali",
+      "lead": "Dalam sistem uang kredit, uang baru masuk lewat pinjaman bank dan pasar aset terlebih dahulu. Ketuk di bawah untuk menjalankan simulasi sumber terbuka 30 tahun kami pada rumah tangga yang identik.",
+      "prompt": "Ketuk untuk membandingkan Tahun 0 vs. Tahun 30",
+      "btnStart": "Tahun 0 (1995)",
+      "btnEnd": "Tahun 30 (2025)",
+      "fiatTitle": "Uang Kredit (Suku Bunga & M2 Aktual AS)",
+      "lotusTitle": "Lotus (Uang Tunai Digital Bebas Utang)",
+      "metricPp": "Daya Beli Belanja Harian",
+      "metricTop10": "Porsi Kekayaan 10% Teratas",
+      "metricPlanners": "Perencana 7+ Tahun",
+      "citation": "Simulasi langsung menjalankan app/sim/creditMoneyAbm.ts terhadap FRED FEDFUNDS, M2SL, GDP & kelompok DFA resmi Fed.",
+      "takeaway": "Pekerja sama, guncangan sama—hanya aturan moneternya yang berubah. Menghapus rente kredit bersubsidi meratakan konsentrasi kekayaan tanpa perencanaan terpusat.",
+      "deepLink": "Jelajahi 4 negara (AS, Jepang, Turki) di Lab Uang Kredit →"
+    },
+    "s3": {
+      "eyebrow": "3 · Mengapa Bitcoin Macet di Kedai Kopi",
+      "title": "Emas Digital Bukanlah Uang Tunai Harian",
+      "lead": "Bitcoin membuktikan uang tanpa izin bekerja—dan El Salvador membuktikan aset berbatas tetap yang bergejolak tidak akan dibelanjakan di kasir meski diwajibkan undang-undang.",
+      "prompt": "El Salvador (2021–2025) & realitas ritel Bitcoin global",
+      "barTrial": "Uji coba merchant awal (peluncuran Chivo)",
+      "barActive": "Transaksi ritel harian aktif di kasir",
+      "barHoard": "Disimpan sebagai penyimpan nilai spekulatif / jangka panjang",
+      "citation": "Sumber: NBER Working Paper 29968 (Alvarez, Argente & Van Patten) & Federal Reserve SHED / River (2024).",
+      "takeaway": "Ketika sebuah koin berfluktuasi liar dan mengenakan biaya L1 tinggi pasca-halving, orang rasional menimbunnya dan kembali ke bank untuk belanja harian.",
+      "deepLink": "Uji Jebakan Kedai Kopi & tayangan ulang El Salvador di Lab Bitcoin →"
+    },
+    "s4": {
+      "eyebrow": "4 · Arsitektur",
+      "title": "Bagaimana Lotus Memperbaiki Uang Tunai Digital Harian",
+      "lead": "Lotus memakai aturan suplai algoritmik terbuka yang diatur oleh kerja penambangan nyata ditambah finalitas Snowstorm di bawah satu detik—sehingga tetap bisa dibelanjakan tanpa komite bank sentral.",
+      "prompt": "Ketuk untuk membandingkan tiga aturan moneter",
+      "tabFiat": "Tebakan Bank Sentral",
+      "tabBtc": "Batas Tetap 21M",
+      "tabLotus": "Suplai Penyesuai Otomatis Lotus",
+      "verdictLabel": "Hasil",
+      "rules": {
+        "fiat": {
+          "title": "Uang Kredit Diskresioner",
+          "body": "Komite menetapkan suku bunga dengan jeda 9–18 bulan sementara bank komersial dan defisit menggerus pemegang uang tunai serta menggelembungkan harga aset.",
+          "verdict": "Erosi daya beli terus-menerus dan siklus boom-bust."
+        },
+        "btc": {
+          "title": "Batas Suplai Tetap + Jurang Halving",
+          "body": "Batas keras menguntungkan penimbun awal, memicu siklus 4 tahun yang keras, dan pada akhirnya melemahkan keamanan lapisan dasar kecuali biaya memaksa pembayaran biasa keluar.",
+          "verdict": "Emas digital hebat, terjebak di ETF dan L2 kustodian."
+        },
+        "lotus": {
+          "title": "Bootstrap Meluruh + Ekor Bergerak √Work − 50% Pembakaran Biaya",
+          "body": "Penerbitan menyesuaikan mulus terhadap kerja penambangan nyata tanpa campur tangan manusia, mendanai keamanan jaringan selamanya sementara Snowstorm mengonfirmasi pembayaran L1 di bawah satu detik.",
+          "verdict": "Uang tunai terprediksi berbiaya rendah yang bisa ditabung sekaligus dibelanjakan orang biasa."
+        }
+      },
+      "caveatTitle": "Trade-Off Jujur & Di Mana Lotus Masih Bisa Gagal",
+      "caveatBody": "Tidak ada protokol yang menjamin adopsi. Lotus masih menghadapi jurang likuiditas awal yang berat melawan stablecoin USD, potensi guncangan ASIC/hashrate pada pertumbuhan awal, dan hambatan jalur masuk fiat jika negara menekan. Uang sehat juga tidak menggantikan barang publik demokratis—ia hanya menghentikan penggerusan diam-diam.",
+      "deepLink": "Baca arsitektur lengkap Rapture Ekonomi →"
+    },
+    "s5": {
+      "eyebrow": "5 · Bisakah Uang Jujur Benar-Benar Menang?",
+      "title": "Tidak Perlu Semua Orang Beralih Sekaligus",
+      "lead": "Di ekonomi berinflasi tinggi, masyarakat biasa sudah lari dari mata uang yang rusak. Geser pangsa minoritas berkomitmen di bawah untuk melihat kapan perdagangan sirkular lokal melewati titik balik.",
+      "prompt": "Geser minoritas XPI berkomitmen (0% → 15%)",
+      "xpiAcceptLabel": "Kota Menerima XPI (Tahun 10)",
+      "xpiAcceptSub": "Rumah tangga & toko lokal",
+      "bilateralLabel": "Transaksi Langsung XPI-ke-XPI",
+      "bilateralSub": "Putaran sirkular hasilkan-dan-belanjakan",
+      "argLabel": "Argentina ARS (2015–2025)",
+      "argSub": "Daya beli fiat dunia nyata yang hilang",
+      "citation": "Simulasi langsung menjalankan app/sim/currencyCompetitionAbm.ts (Kiyotaki-Wright & aturan minoritas Taleb) + CPI Argentina INDEC / Bank Dunia.",
+      "takeaway": "Begitu lingkaran kecil yang berkomitmen menerima dan membelanjakan langsung dalam XPI, pedagang punya alasan nyata untuk menerimanya—dan putarannya bertahan sendiri.",
+      "deepLink": "Jalankan skenario Argentina 2015–2025 & titik balik di Lab Mata Uang →"
+    },
+    "s6": {
+      "eyebrow": "6 · Tempat Kami Memulai",
+      "title": "Mulai Kecil. Tutup Lingkaran. Tumbuh Bersama.",
+      "lead": "Adopsi dimulai di tempat rasa sakit paling tajam—koridor inflasi tinggi, lingkaran gotong royong & koperasi lokal, serta toko independen yang tertekan biaya. Pilih cara Anda berperan:",
+      "citizensTitle": "Gabung Citizens",
+      "citizensSub": "Pusat komunitas gratis Lotusia & pembaruan",
+      "vaseTitle": "Dapatkan Vase Wallet",
+      "vaseSub": "Dompet ponsel & web sederhana untuk XPI",
+      "gameplanTitle": "Baca Rencana Aksi Lengkap",
+      "gameplanSub": "Peta jalan langkah demi langkah lokal & global",
+      "devsTitle": "Audit Kode Terbuka",
+      "devsSub": "Periksa lotusd, spesifikasi & sumber simulasi",
+      "takeaway": "Aturan moneter yang lebih baik tidak menciptakan utopia—ia hanya memberi orang biasa tolok ukur yang jujur agar kerja keras bisa membangun hidup kembali."
     }
   }
 }

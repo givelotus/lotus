@@ -111,7 +111,14 @@
     "faq": "Preguntas frecuentes",
     "support": "Apoyar",
     "socialLinks": "Redes y apoyo",
-    "supportPatreon": "Apoyar en Patreon"
+    "supportPatreon": "Apoyar en Patreon",
+    "tour": "Recorrido",
+    "useGroup": "Usar",
+    "buildGroup": "Construir",
+    "creditMoneyLab": "Lab. Dinero-Crédito",
+    "bitcoinEconLab": "Lab. Economía Bitcoin",
+    "currencyCompLab": "Lab. Competencia Monetaria",
+    "economicRapture": "Rapture Económico"
   },
   "language": {
     "label": "Idioma",
@@ -128,7 +135,8 @@
       "promise": "El dinero-crédito atrapa a los hogares trabajadores en deuda compuesta e inflación silenciosa; las monedas de límite fijo convierten el gasto diario en acaparamiento. Lotus (XPI) es efectivo digital abierto anclado al trabajo real, para que la paciencia y el comercio honesto vuelvan a valer la pena.",
       "ctaWallet": "Abrir Vase Web",
       "ctaWhy": "¿Por qué Lotus?",
-      "ctaDevelopers": "Para desarrolladores"
+      "ctaDevelopers": "Para desarrolladores",
+      "ctaTour": "Haz el recorrido de 3 minutos →"
     },
     "founder": {
       "role": "Fundador de Lotus",
@@ -2831,6 +2839,124 @@
       "creditMoney": "Laboratorio de dinero-crédito",
       "bitcoinEconomics": "Laboratorio de economía de Bitcoin",
       "currencyCompetition": "Laboratorio de competencia monetaria"
+    }
+  },
+  "tourPage": {
+    "meta": {
+      "title": "Recorrido Interactivo · Lotus",
+      "description": "Un recorrido interactivo de 6 pasos sobre por qué el dinero actual perjudica a los hogares trabajadores, por qué Bitcoin se estancó en la caja registradora y cómo Lotus (XPI) lo soluciona."
+    },
+    "chrome": {
+      "stepOf": "Paso {current} de {total}",
+      "progressAria": "Pasos del recorrido interactivo",
+      "jumpToStep": "Ir al paso {step}",
+      "copySlide": "Copiar enlace de diapositiva",
+      "copied": "¡Copiado!",
+      "back": "Atrás",
+      "next": "Siguiente",
+      "keyHint": "Usa las flechas ← / → o desliza"
+    },
+    "s1": {
+      "eyebrow": "1 · El Diagnóstico",
+      "title": "Hiciste todo bien. El dinero, no.",
+      "lead": "Trabajaste a tiempo completo, evitaste deudas imprudentes y ahorraste efectivo; aun así, la comida y el alquiler siguieron alejándose. Arrastra el control para ver qué pasó realmente con un dólar estadounidense de 1995.",
+      "prompt": "Arrastra hasta 2025 (datos reales de EE. UU.)",
+      "dollarLabel": "Valor de $1.00 de 1995",
+      "dollarSub": "{pct}% del poder adquisitivo original en alimentos",
+      "top10Label": "Cuota de riqueza del 10 % superior",
+      "top10Sub": "El 1 de cada 10 hogares más ricos",
+      "bottom50Label": "Cuota de riqueza del 50 % inferior",
+      "bottom50Sub": "La mitad de todos los hogares combinados",
+      "citation": "Fuentes: FRED CPIAUCSL (BLS CPI-U, 1995–2025) y Cuentas Financieras Distributivas de la Reserva Federal (DFA).",
+      "takeaway": "Ahorrar efectivo simple no debería exigir un boleto de casino en acciones o bienes raíces apalancados solo para no quedarse atrás.",
+      "deepLink": "Leer el ensayo completo de Visión →"
+    },
+    "s2": {
+      "eyebrow": "2 · Por qué el dinero-deuda concentra la riqueza",
+      "title": "Cuando el dinero nace como deuda, los ahorradores pierden dos veces",
+      "lead": "En un sistema de dinero-crédito, el dinero nuevo entra primero por préstamos bancarios y mercados de activos. Toca abajo para ejecutar nuestra simulación abierta de 30 años con hogares idénticos.",
+      "prompt": "Toca para comparar Año 0 vs. Año 30",
+      "btnStart": "Año 0 (1995)",
+      "btnEnd": "Año 30 (2025)",
+      "fiatTitle": "Dinero-Crédito (Tasas y M2 reales de EE. UU.)",
+      "lotusTitle": "Lotus (Efectivo digital libre de deuda)",
+      "metricPp": "Poder adquisitivo en alimentos",
+      "metricTop10": "Cuota de riqueza del 10 % superior",
+      "metricPlanners": "Planificadores a 7+ años",
+      "citation": "Simulación en vivo ejecutando app/sim/creditMoneyAbm.ts contra FRED FEDFUNDS, M2SL, GDP y tramos DFA oficiales de la Fed.",
+      "takeaway": "Mismos trabajadores, mismos choques; solo cambió la regla monetaria. Eliminar la renta crediticia subsidiada aplana la concentración sin planificación central.",
+      "deepLink": "Explora los 4 países (EE. UU., Japón, Turquía) en el Lab. Dinero-Crédito →"
+    },
+    "s3": {
+      "eyebrow": "3 · Por qué Bitcoin se estancó en la cafetería",
+      "title": "El oro digital no es efectivo cotidiano",
+      "lead": "Bitcoin demostró que el dinero sin permisos funciona, y El Salvador demostró que un activo volátil de tope fijo no se gasta en caja ni siquiera cuando la ley lo ordena.",
+      "prompt": "El Salvador (2021–2025) y la realidad minorista global de Bitcoin",
+      "barTrial": "Prueba inicial de comercios (lanzamiento de Chivo)",
+      "barActive": "Pagos cotidianos activos en comercios",
+      "barHoard": "Guardado como reserva de valor especulativa / a largo plazo",
+      "citation": "Fuentes: Documento de trabajo NBER 29968 (Alvarez, Argente y Van Patten) y Reserva Federal SHED / River (2024).",
+      "takeaway": "Cuando una moneda está diseñada para oscilar con fuerza y cobrar comisiones L1 altas tras los halvings, la gente racional la acapara y vuelve a los bancos para hacer la compra.",
+      "deepLink": "Prueba la Trampa de la Cafetería y la recreación de El Salvador en el Lab. Bitcoin →"
+    },
+    "s4": {
+      "eyebrow": "4 · La Arquitectura",
+      "title": "Cómo Lotus repara el efectivo digital cotidiano",
+      "lead": "Lotus usa una regla de emisión abierta y algorítmica regida por trabajo real de minería más finalidad sub-segundo de Snowstorm, manteniéndose gastable sin un comité de banco central.",
+      "prompt": "Toca para comparar las tres reglas monetarias",
+      "tabFiat": "Adivinanza del Banco Central",
+      "tabBtc": "Tope Fijo de 21M",
+      "tabLotus": "Emisión Autoajustable de Lotus",
+      "verdictLabel": "Resultado",
+      "rules": {
+        "fiat": {
+          "title": "Dinero-Crédito Discrecional",
+          "body": "Los comités fijan tasas con rezagos de 9–18 meses mientras los bancos comerciales y los déficits diluyen a quienes ahorran efectivo e inflan los activos.",
+          "verdict": "Erosión constante del poder adquisitivo y ciclos de auge y caída."
+        },
+        "btc": {
+          "title": "Tope Fijo + Abismos de Halving",
+          "body": "El límite duro premia a quienes acaparan primero, genera ciclos violentos de 4 años y acaba debilitando la seguridad de la capa base salvo que las comisiones expulsen los pagos normales.",
+          "verdict": "Gran oro digital, atrapado en ETFs y L2 custodiales."
+        },
+        "lotus": {
+          "title": "Arranque decreciente + cola móvil √Work − quema del 50 % de comisiones",
+          "body": "La emisión se adapta con suavidad al trabajo real de minería sin discreción humana, financiando permanentemente la seguridad de la red mientras Snowstorm confirma pagos L1 en menos de un segundo.",
+          "verdict": "Efectivo predecible y de bajas comisiones que la gente común puede ahorrar y gastar."
+        }
+      },
+      "caveatTitle": "Compromisos honestos y dónde aún puede fallar Lotus",
+      "caveatBody": "Ningún protocolo garantiza la adopción. Lotus sigue enfrentando una dura brecha de liquidez inicial frente a las stablecoins en USD, posibles choques de ASIC/hashrate en el crecimiento temprano y fricción en las pasarelas fiat si los Estados presionan. El dinero sólido tampoco reemplaza los bienes públicos democráticos: solo detiene la dilución sigilosa.",
+      "deepLink": "Leer la arquitectura completa de Rapture Económico →"
+    },
+    "s5": {
+      "eyebrow": "5 · ¿Puede ganar realmente el dinero honesto?",
+      "title": "No hace falta que todos cambien a la vez",
+      "lead": "En economías de alta inflación, la gente común ya huye de monedas rotas. Desliza abajo la cuota de minoría comprometida para ver cuándo el comercio circular local cruza el punto de inflexión.",
+      "prompt": "Deslizar minoría comprometida con XPI (0% → 15%)",
+      "xpiAcceptLabel": "Ciudad que acepta XPI (Año 10)",
+      "xpiAcceptSub": "Hogares y comercios locales",
+      "bilateralLabel": "Intercambios directos XPI-a-XPI",
+      "bilateralSub": "Circuito circular de ganar y gastar",
+      "argLabel": "Argentina ARS (2015–2025)",
+      "argSub": "Poder adquisitivo fiat perdido en el mundo real",
+      "citation": "Simulación en vivo de app/sim/currencyCompetitionAbm.ts (Kiyotaki-Wright y regla de minoría de Taleb) + IPC de INDEC / Banco Mundial para Argentina.",
+      "takeaway": "En cuanto un pequeño círculo comprometido gana y gasta directamente en XPI, los comercios tienen un motivo real para aceptarlo y el circuito se sostiene solo.",
+      "deepLink": "Ejecuta Argentina 2015–2025 y escenarios de punto de inflexión en el Lab. Monetario →"
+    },
+    "s6": {
+      "eyebrow": "6 · Por dónde empezamos",
+      "title": "Empieza pequeño. Cierra el círculo. Crezcamos juntos.",
+      "lead": "La adopción empieza donde más duele: corredores de alta inflación, redes locales de apoyo mutuo y cooperativas, y tiendas independientes ahogadas por comisiones. Elige cómo participar:",
+      "citizensTitle": "Únete a Citizens",
+      "citizensSub": "Centro comunitario gratuito de Lotusia y novedades",
+      "vaseTitle": "Obtén Vase Wallet",
+      "vaseSub": "Cartera sencilla móvil y web para XPI",
+      "gameplanTitle": "Lee la Hoja de ruta completa",
+      "gameplanSub": "Plan paso a paso local y global",
+      "devsTitle": "Audita el código abierto",
+      "devsSub": "Inspecciona lotusd, especificaciones y código de simulación",
+      "takeaway": "Unas mejores reglas monetarias no crean una utopía; simplemente devuelven a la gente común una vara de medir honesta para que el esfuerzo vuelva a construir una vida."
     }
   }
 }

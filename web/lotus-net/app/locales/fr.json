@@ -111,7 +111,14 @@
     "faq": "FAQ",
     "support": "Soutenir",
     "socialLinks": "Réseaux et soutien",
-    "supportPatreon": "Soutenir sur Patreon"
+    "supportPatreon": "Soutenir sur Patreon",
+    "tour": "Visite guidée",
+    "useGroup": "Utiliser",
+    "buildGroup": "Construire",
+    "creditMoneyLab": "Labo Monnaie-Crédit",
+    "bitcoinEconLab": "Labo Économie Bitcoin",
+    "currencyCompLab": "Labo Concurrence Monétaire",
+    "economicRapture": "Rapture Économique"
   },
   "language": {
     "label": "Langue",
@@ -128,7 +135,8 @@
       "promise": "La monnaie-crédit enferme les ménages actifs dans la dette composée et l’inflation silencieuse ; les plafonds fixes transforment la dépense quotidienne en thésaurisation. Lotus (XPI) est du cash numérique ouvert ancré au travail réel.",
       "ctaWallet": "Ouvrir Vase Web",
       "ctaWhy": "Pourquoi Lotus ?",
-      "ctaDevelopers": "Pour les développeurs"
+      "ctaDevelopers": "Pour les développeurs",
+      "ctaTour": "Faire le tour en 3 minutes →"
     },
     "founder": {
       "role": "Fondateur de Lotus",
@@ -2831,6 +2839,124 @@
       "creditMoney": "Laboratoire monnaie-crédit",
       "bitcoinEconomics": "Laboratoire d’économie Bitcoin",
       "currencyCompetition": "Laboratoire de concurrence monétaire"
+    }
+  },
+  "tourPage": {
+    "meta": {
+      "title": "Visite interactive · Lotus",
+      "description": "Un parcours interactif en 6 étapes expliquant pourquoi la monnaie moderne pénalise les ménages actifs, pourquoi Bitcoin a calé en caisse et comment Lotus (XPI) y remédie."
+    },
+    "chrome": {
+      "stepOf": "Étape {current} sur {total}",
+      "progressAria": "Étapes de la visite interactive",
+      "jumpToStep": "Aller à l’étape {step}",
+      "copySlide": "Copier le lien de la diapo",
+      "copied": "Copié !",
+      "back": "Précédent",
+      "next": "Suivant",
+      "keyHint": "Utilisez les flèches ← / → ou faites glisser"
+    },
+    "s1": {
+      "eyebrow": "1 · Le Diagnostic",
+      "title": "Vous avez tout fait correctement. Pas la monnaie.",
+      "lead": "Vous avez travaillé à temps plein, évité les dettes imprudentes et épargné du liquide — pourtant les courses et le loyer n’ont cessé d’échapper. Faites glisser le curseur pour voir ce qu’est devenu 1 dollar américain de 1995.",
+      "prompt": "Glisser jusqu’en 2025 (données réelles U.S.)",
+      "dollarLabel": "Valeur de $1,00 de 1995",
+      "dollarSub": "{pct}% du pouvoir d’achat alimentaire initial",
+      "top10Label": "Part de richesse du top 10 %",
+      "top10Sub": "Le ménage le plus riche sur 10",
+      "bottom50Label": "Part de richesse des 50 % du bas",
+      "bottom50Sub": "La moitié des ménages réunis",
+      "citation": "Sources : FRED CPIAUCSL (BLS CPI-U, 1995–2025) & Distributional Financial Accounts (DFA) de la Réserve fédérale.",
+      "takeaway": "Épargner de la simple monnaie ne devrait pas exiger un ticket de casino en actions ou en immobilier à effet de levier juste pour faire du surplace.",
+      "deepLink": "Lire l’essai complet Vision →"
+    },
+    "s2": {
+      "eyebrow": "2 · Pourquoi la monnaie-dette concentre les richesses",
+      "title": "Quand la monnaie naît comme une dette, les épargnants perdent deux fois",
+      "lead": "Dans un système de monnaie-crédit, la monnaie neuve entre d’abord par les prêts bancaires et les marchés d’actifs. Appuyez ci-dessous pour lancer notre simulation open source sur 30 ans avec des ménages identiques.",
+      "prompt": "Appuyer pour comparer Année 0 et Année 30",
+      "btnStart": "Année 0 (1995)",
+      "btnEnd": "Année 30 (2025)",
+      "fiatTitle": "Monnaie-Crédit (Taux & M2 réels U.S.)",
+      "lotusTitle": "Lotus (Cash numérique sans dette)",
+      "metricPp": "Pouvoir d’achat alimentaire",
+      "metricTop10": "Part de richesse du top 10 %",
+      "metricPlanners": "Planificateurs à 7+ ans",
+      "citation": "Simulation en direct exécutant app/sim/creditMoneyAbm.ts face aux séries officielles FRED FEDFUNDS, M2SL, GDP & tranches DFA de la Fed.",
+      "takeaway": "Mêmes travailleurs, mêmes chocs — seule la règle monétaire a changé. Supprimer la rente de crédit subventionnée aplanit la concentration sans planification centrale.",
+      "deepLink": "Explorer les 4 pays (É.-U., Japon, Turquie) dans le Labo Monnaie-Crédit →"
+    },
+    "s3": {
+      "eyebrow": "3 · Pourquoi Bitcoin a calé au café du coin",
+      "title": "L’or numérique n’est pas du cash du quotidien",
+      "lead": "Bitcoin a prouvé que la monnaie sans permission fonctionne — et le Salvador a prouvé qu’un actif volatil à plafond fixe n’est pas dépensé en caisse même quand la loi l’impose.",
+      "prompt": "El Salvador (2021–2025) & réalité mondiale du Bitcoin en boutique",
+      "barTrial": "Essai initial des commerçants (lancement Chivo)",
+      "barActive": "Paiements quotidiens actifs en boutique",
+      "barHoard": "Détenu comme réserve de valeur spéculative / long terme",
+      "citation": "Sources : Document de travail NBER 29968 (Alvarez, Argente & Van Patten) & Réserve fédérale SHED / River (2024).",
+      "takeaway": "Quand une monnaie est conçue pour fluctuer fortement et facturer des frais L1 élevés après les halvings, les gens rationnels la thésaurisent et reviennent aux banques pour les courses.",
+      "deepLink": "Tester le Piège du Café & le replay du Salvador dans le Labo Bitcoin →"
+    },
+    "s4": {
+      "eyebrow": "4 · L’Architecture",
+      "title": "Comment Lotus répare le cash numérique du quotidien",
+      "lead": "Lotus utilise une règle d’offre ouverte et algorithmique gouvernée par le travail réel de minage ainsi que la finalité en moins d’une seconde de Snowstorm — restant ainsi dépensable sans comité de banque centrale.",
+      "prompt": "Appuyer pour comparer les trois règles monétaires",
+      "tabFiat": "Tâtonnement des banques centrales",
+      "tabBtc": "Plafond fixe 21M",
+      "tabLotus": "Offre auto-ajustable Lotus",
+      "verdictLabel": "Résultat",
+      "rules": {
+        "fiat": {
+          "title": "Monnaie-Crédit Discrétionnaire",
+          "body": "Les comités fixent les taux avec 9 à 18 mois de retard tandis que les banques commerciales et les déficits diluent les détenteurs de cash et gonflent les prix d’actifs.",
+          "verdict": "Érosion continue du pouvoir d’achat et cycles d’expansion et de crise."
+        },
+        "btc": {
+          "title": "Plafond fixe + falaises de halving",
+          "body": "Le plafond strict récompense les premiers thésauriseurs, crée de violents cycles de 4 ans et finit par affamer la sécurité de la couche de base sauf si les frais évincent les paiements ordinaires.",
+          "verdict": "Excellent or numérique, piégé dans les ETF et les L2 dépositaires."
+        },
+        "lotus": {
+          "title": "Bootstrap décroissant + queue mobile √Work − 50 % de brûlage des frais",
+          "body": "L’émission s’adapte sans à-coups au travail réel de minage sans aucune discrétion humaine, finançant durablement la sécurité réseau tandis que Snowstorm confirme les paiements L1 en moins d’une seconde.",
+          "verdict": "Un cash prévisible et peu coûteux que les gens ordinaires peuvent épargner et dépenser."
+        }
+      },
+      "caveatTitle": "Compromis honnêtes & risques d’échec pour Lotus",
+      "caveatBody": "Aucun protocole ne garantit l’adoption. Lotus reste confronté à un fossé brutal de liquidité au démarrage face aux stablecoins USD, à de possibles chocs ASIC/hashrate au début, et aux frictions d’accès fiat si les États résistent. Une monnaie saine ne remplace pas non plus les biens publics démocratiques : elle met simplement fin à la dilution furtive.",
+      "deepLink": "Lire toute l’architecture Rapture Économique →"
+    },
+    "s5": {
+      "eyebrow": "5 · Une monnaie honnête peut-elle vraiment gagner ?",
+      "title": "Pas besoin que tout le monde bascule d’un coup",
+      "lead": "Dans les économies à forte inflation, les citoyens fuient déjà les monnaies brisées. Faites glisser la part de minorité engagée ci-dessous pour voir quand le commerce circulaire local franchit le point de bascule.",
+      "prompt": "Ajuster la minorité engagée XPI (0% → 15%)",
+      "xpiAcceptLabel": "Ville acceptant XPI (Année 10)",
+      "xpiAcceptSub": "Ménages & commerces locaux",
+      "bilateralLabel": "Échanges directs XPI-à-XPI",
+      "bilateralSub": "Boucle circulaire gagner-et-dépenser",
+      "argLabel": "Argentine ARS (2015–2025)",
+      "argSub": "Pouvoir d’achat fiat réel perdu",
+      "citation": "Simulation en direct de app/sim/currencyCompetitionAbm.ts (Kiyotaki-Wright & règle de la minorité de Taleb) + IPC Argentine INDEC / Banque mondiale.",
+      "takeaway": "Dès qu’un petit cercle engagé gagne et dépense directement en XPI, les commerçants ont une vraie raison de l’accepter — et la boucle s’auto-entretient.",
+      "deepLink": "Lancer Argentine 2015–2025 & les scénarios de bascule dans le Labo Monnaie →"
+    },
+    "s6": {
+      "eyebrow": "6 · Par où commencer",
+      "title": "Commencer petit. Boucler le circuit. Grandir ensemble.",
+      "lead": "L’adoption commence là où la douleur est la plus vive — couloirs à forte inflation, cercles locaux d’entraide et coopératives, et boutiques indépendantes étranglées par les frais. Choisissez comment participer :",
+      "citizensTitle": "Rejoindre Citizens",
+      "citizensSub": "Espace communautaire gratuit Lotusia & actualités",
+      "vaseTitle": "Obtenir Vase Wallet",
+      "vaseSub": "Portefeuille mobile & web simple pour XPI",
+      "gameplanTitle": "Lire la Feuille de route complète",
+      "gameplanSub": "Plan étape par étape local & mondial",
+      "devsTitle": "Auditer le code ouvert",
+      "devsSub": "Inspecter lotusd, spécifications & code des simulations",
+      "takeaway": "De meilleures règles monétaires ne créent pas une utopie — elles redonnent simplement aux gens ordinaires un étalon honnête pour que le travail bâtisse à nouveau une vie."
     }
   }
 }

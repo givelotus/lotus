@@ -230,12 +230,55 @@ function onShellClick(event) {
 onMounted(() => document.addEventListener('click', onShellClick))
 onBeforeUnmount(() => document.removeEventListener('click', onShellClick))
 const navHref = (link) => link.external ? link.to : toLocale(link.to)
-const navGroups = computed(() => destinationLinks.value.map(link => ({
-  label: t('navigation.' + link.label),
-  href: navHref(link),
-  external: link.external,
-  active: !link.external && basePath.value === link.to,
-})))
+const explorerMenuItems = computed(() => {
+  const explorerUrl = config.publicExplorer ||
+    (localReview.value && !config.reviewPeerExplorer && (config.reviewGcpExplorer || config.reviewExplorer))
+  return explorerUrl
+    ? [{ label: t('navigation.explorer'), href: explorerUrl, external: true }]
+    : localReview.value
+      ? [{ label: t('navigation.explorerStatus'), href: toLocale('/developers/explorer/'), active: basePath.value === '/developers/explorer/' }]
+      : []
+})
+const navGroups = computed(() => [
+  {
+    label: t('navigation.tour'),
+    href: toLocale('/tour/'),
+    active: basePath.value === '/tour/',
+  },
+  {
+    label: t('navigation.learn'),
+    items: [
+      { label: t('navigation.vision'), href: toLocale('/vision/'), active: basePath.value === '/vision/' },
+      { label: t('navigation.whyLotus'), href: toLocale('/why-lotus/'), active: basePath.value === '/why-lotus/' },
+      { label: t('navigation.creditMoneyLab'), href: toLocale('/credit-money/'), active: basePath.value === '/credit-money/' },
+      { label: t('navigation.bitcoinEconLab'), href: toLocale('/bitcoin-economics/'), active: basePath.value === '/bitcoin-economics/' },
+      { label: t('navigation.currencyCompLab'), href: toLocale('/currency-competition/'), active: basePath.value === '/currency-competition/' },
+      { label: t('navigation.economicRapture'), href: toLocale('/economic-rapture/'), active: basePath.value === '/economic-rapture/' },
+      { label: t('navigation.research'), href: toLocale('/research/'), active: basePath.value === '/research/' },
+      { label: t('navigation.learn'), href: toLocale('/learn/'), active: basePath.value === '/learn/' },
+    ],
+  },
+  {
+    label: t('navigation.useGroup'),
+    items: [
+      { label: t('navigation.wallets'), href: toLocale('/wallets/'), active: basePath.value === '/wallets/' },
+      { label: t('navigation.getStarted'), href: toLocale('/get-started/'), active: basePath.value === '/get-started/' },
+      { label: t('navigation.rapture'), href: toLocale('/rapture/'), active: basePath.value === '/rapture/' },
+      { label: t('navigation.gameplan'), href: toLocale('/gameplan/'), active: basePath.value === '/gameplan/' },
+      { label: t('navigation.shop'), href: toLocale('/shop/'), active: basePath.value === '/shop/' },
+      { label: t('navigation.community'), href: toLocale('/community/'), active: basePath.value === '/community/' },
+    ],
+  },
+  {
+    label: t('navigation.buildGroup'),
+    items: [
+      { label: t('navigation.developers'), href: toLocale('/developers/'), active: basePath.value === '/developers/' },
+      { label: t('navigation.downloads'), href: toLocale('/downloads/'), active: basePath.value === '/downloads/' },
+      ...explorerMenuItems.value,
+      { label: t('navigation.updates'), href: toLocale('/updates/'), active: basePath.value === '/updates/' },
+    ],
+  },
+])
 const footerColumns = computed(() => [
   {
     title: t('navigation.siteLinks'),

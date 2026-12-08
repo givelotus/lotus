@@ -111,7 +111,14 @@
     "faq": "常见问题",
     "support": "支持我们",
     "socialLinks": "社交与支持",
-    "supportPatreon": "在 Patreon 支持"
+    "supportPatreon": "在 Patreon 支持",
+    "tour": "导览",
+    "useGroup": "使用",
+    "buildGroup": "构建",
+    "creditMoneyLab": "信用货币实验室",
+    "bitcoinEconLab": "Bitcoin 经济学实验室",
+    "currencyCompLab": "货币竞争实验室",
+    "economicRapture": "经济 Rapture"
   },
   "language": {
     "label": "语言",
@@ -128,7 +135,8 @@
       "promise": "信用货币把工薪家庭困在复利债务与隐性通胀之中；固定总量货币又把日常消费变成囤积。Lotus (XPI) 是锚定真实工作量的开放数字现金，让耐心、诚实交易与长期规划重新获得回报。",
       "ctaWallet": "打开 Vase Web",
       "ctaWhy": "为什么选择 Lotus？",
-      "ctaDevelopers": "开发者入口"
+      "ctaDevelopers": "开发者入口",
+      "ctaTour": "开启 3 分钟导览 →"
     },
     "founder": {
       "role": "Lotus 创始人",
@@ -2831,6 +2839,124 @@
       "creditMoney": "信用货币实验室",
       "bitcoinEconomics": "Bitcoin 经济学实验室",
       "currencyCompetition": "货币竞争实验室"
+    }
+  },
+  "tourPage": {
+    "meta": {
+      "title": "互动导览 · Lotus",
+      "description": "6 步互动式导览：看清现代货币为何让工薪家庭陷入困境，Bitcoin 为何在收银台前停滞不前，以及 Lotus (XPI) 如何真正解决这一问题。"
+    },
+    "chrome": {
+      "stepOf": "第 {current} / {total} 步",
+      "progressAria": "互动导览步骤",
+      "jumpToStep": "跳转到第 {step} 步",
+      "copySlide": "复制本页链接",
+      "copied": "已复制！",
+      "back": "上一步",
+      "next": "下一步",
+      "keyHint": "使用 ← / → 方向键或滑动切换"
+    },
+    "s1": {
+      "eyebrow": "1 · 诊断",
+      "title": "你做对了每一件事，唯独货币没有。",
+      "lead": "你全职工作、远离鲁莽借贷、坚持存下现金——可买菜和房租却依然越来越远。拖动滑块，看看 1995 年的 1 美元究竟经历了什么。",
+      "prompt": "拖动至 2025 年（美国真实历史数据）",
+      "dollarLabel": "1995 年 $1.00 的实际价值",
+      "dollarSub": "保留原有日用食品购买力的 {pct}%",
+      "top10Label": "前 10% 家庭财富占比",
+      "top10Sub": "最富裕的十分之一家庭",
+      "bottom50Label": "后 50% 家庭财富占比",
+      "bottom50Sub": "半数家庭财富总和",
+      "citation": "数据来源：FRED CPIAUCSL（BLS CPI-U，1995–2025）与美联储分配性金融账户（DFA）。",
+      "takeaway": "普通人存点现钱，不该被迫去股市或加杠杆买房的赌场里买门票，才勉强能站在原地。",
+      "deepLink": "阅读完整愿景长文 →"
+    },
+    "s2": {
+      "eyebrow": "2 · 为什么债务货币会集中财富",
+      "title": "当货币作为债务被创造出来，储蓄者会输掉两次",
+      "lead": "在信用货币体系中，新钱总是先流入银行信贷与资产市场。点击下方按钮，对完全相同的家庭运行我们开源的 30 年模拟。",
+      "prompt": "点击对比第 0 年与第 30 年",
+      "btnStart": "第 0 年 (1995)",
+      "btnEnd": "第 30 年 (2025)",
+      "fiatTitle": "信用货币（美国实际利率与 M2）",
+      "lotusTitle": "Lotus（无债务数字现金）",
+      "metricPp": "日用购买力",
+      "metricTop10": "前 10% 财富占比",
+      "metricPlanners": "7 年以上长期规划者",
+      "citation": "实时模拟：基于官方 FRED FEDFUNDS、M2SL、GDP 及美联储 DFA 分层数据运行 app/sim/creditMoneyAbm.ts。",
+      "takeaway": "同一批劳动者，同一批经济冲击——唯一改变的只有货币规则。拿掉受补贴的信贷租金后，无需中央计划，财富集中度也会自然趋平。",
+      "deepLink": "在信用货币实验室中查看全部 4 个国家（美国、日本、土耳其）→"
+    },
+    "s3": {
+      "eyebrow": "3 · 为什么 Bitcoin 停在了咖啡店门口",
+      "title": "数字黄金不是日常现金",
+      "lead": "Bitcoin 证明了无需许可的货币可以运转——而萨尔瓦多则证明，即便法律强制要求，一种总量固定、价格剧烈波动的资产也不会在收银台被日常花掉。",
+      "prompt": "萨尔瓦多（2021–2025）与全球 Bitcoin 零售现实",
+      "barTrial": "初期商户试用（Chivo 上线时）",
+      "barActive": "日常零售持续结账使用",
+      "barHoard": "作为投机或长期价值储藏持有",
+      "citation": "数据来源：NBER 工作论文 29968（Alvarez、Argente 与 Van Patten）及美联储 SHED / River（2024）。",
+      "takeaway": "当一种币被设计成剧烈波动、且每次减半后 L1 手续费高企时，理性的人都会选择囤积它，然后在买菜结账时退回银行体系。",
+      "deepLink": "在 Bitcoin 实验室中测试咖啡店陷阱与萨尔瓦多历史回放 →"
+    },
+    "s4": {
+      "eyebrow": "4 · 架构",
+      "title": "Lotus 如何修好日常数字现金",
+      "lead": "Lotus 采用由真实挖矿工作量调节的开放算法供给规则，并结合 Snowstorm 亚秒级最终确认——因此无需央行委员会，也能始终保持可消费性。",
+      "prompt": "点击对比三种货币规则",
+      "tabFiat": "央行拍脑袋调控",
+      "tabBtc": "固定 2100 万上限",
+      "tabLotus": "Lotus 自动调节供给",
+      "verdictLabel": "结果",
+      "rules": {
+        "fiat": {
+          "title": "相机抉择的信用货币",
+          "body": "委员会带着 9–18 个月的滞后设定利率，而商业银行扩表与财政赤字持续稀释现金持有者并推高资产价格。",
+          "verdict": "购买力持续遭到侵蚀，并伴随繁荣与萧条的剧烈循环。"
+        },
+        "btc": {
+          "title": "固定供给上限 + 减半悬崖",
+          "body": "硬上限奖励早期囤币者，制造剧烈的 4 年周期，并最终耗尽底层安全预算——除非手续费高到把普通支付挤出主链。",
+          "verdict": "出色的数字黄金，却被困在 ETF 与托管式 L2 之中。"
+        },
+        "lotus": {
+          "title": "衰减引导期 + 动态基准 √工作量尾部增发 − 50% 手续费销毁",
+          "body": "发行量在零人为干预下平滑适应真实挖矿工作量，永久资助网络安全；同时 Snowstorm 在不到一秒内完成 L1 支付最终确认。",
+          "verdict": "可预期、低手续费的现金，让普通人既能储蓄也能消费。"
+        }
+      },
+      "caveatTitle": "坦诚的权衡：Lotus 仍可能失败的地方",
+      "caveatBody": "没有任何协议能保证被广泛采用。Lotus 依然面临对抗美元稳定币的冷启动流动性鸿沟、早期成长阶段的 ASIC 与算力冲击风险，以及各国强力监管下的法币出入金摩擦。健全货币也无法替代民主公共服务——它只是制止了隐蔽的购买力稀释。",
+      "deepLink": "阅读完整的经济 Rapture 架构 →"
+    },
+    "s5": {
+      "eyebrow": "5 · 诚实的货币真的能赢吗？",
+      "title": "不需要所有人同一天一起切换",
+      "lead": "在高通胀经济体中，普通人本来就在逃离崩溃的本币。拖动下方坚定少数的比例，看看本地循环贸易何时跨过临界点。",
+      "prompt": "拖动坚定使用 XPI 的少数群体比例（0% → 15%）",
+      "xpiAcceptLabel": "接受 XPI 的城镇比例（第 10 年）",
+      "xpiAcceptSub": "家庭与本地商户",
+      "bilateralLabel": "XPI 对 XPI 直接交易",
+      "bilateralSub": "边赚边花的循环闭环",
+      "argLabel": "阿根廷比索 ARS（2015–2025）",
+      "argSub": "现实中法币已损失的购买力",
+      "citation": "实时模拟：运行 app/sim/currencyCompetitionAbm.ts（清泷-莱特模型与塔勒布少数派规则）+ INDEC / 世界银行阿根廷 CPI 数据。",
+      "takeaway": "一旦一个坚定的小圈子开始直接用 XPI 赚取和消费，商户就有了实实在在的理由去接受它——整个循环便会自我维持下去。",
+      "deepLink": "在货币竞争实验室运行阿根廷 2015–2025 与临界点情景 →"
+    },
+    "s6": {
+      "eyebrow": "6 · 我们从哪里开始",
+      "title": "从小处起步，把闭环闭合，一起成长。",
+      "lead": "真正的采用总是在痛感最强烈的地方起步——高通胀走廊、本地互助与合作社圈子，以及被手续费挤压的独立小店。选择你想参与的方式：",
+      "citizensTitle": "加入 Citizens",
+      "citizensSub": "免费的 Lotusia 社区中心与动态更新",
+      "vaseTitle": "获取 Vase 钱包",
+      "vaseSub": "简洁易用的 XPI 手机与网页钱包",
+      "gameplanTitle": "阅读完整路线图",
+      "gameplanSub": "循序渐进的本地与全球推进计划",
+      "devsTitle": "审计开源代码",
+      "devsSub": "查阅 lotusd、协议规范与模拟源码",
+      "takeaway": "更好的货币规则不会凭空造出乌托邦——它只是把一把诚实的尺子还给普通人，让辛勤劳动能重新安身立命。"
     }
   }
 }
