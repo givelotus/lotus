@@ -1,12 +1,14 @@
 import { mulberry32, randNormal } from './prng.ts';
 import {
-  LOTUS_CONSENSUS,
   LOTUS_MONETARY_PRIORS,
-  createLotusMonetaryState,
-  stepLotusMonetaryMonth,
-  type LotusMonetaryState,
   type PriorDoc,
 } from './lotusMonetary.ts';
+import {
+  USD_PER_AVU,
+  createAvuMiningMarket,
+  getAvuMarketCirculatingSupply,
+  stepAvuMiningMonth,
+} from './avuMiningEquilibrium.ts';
 
 export type CurrencyChoice = 'usd' | 'usd_debt' | 'btc' | 'dual_xpi_usd' | 'xpi';
 
@@ -180,6 +182,12 @@ export interface CurrencyCompTick {
   activeNetworkParticipants: number;
   /** Endogenous XPI real purchasing power index (100 at month 0; 0 when Lotus disabled). */
   xpiPriceIndex: number;
+  /** Endogenous XPI real value in AVU (1 AVU = 1 kWh ≈ $0.10 in 2026 USD) from the shared 32-miner equilibrium core. */
+  xpiPriceAvu: number;
+  /** Dominant active mining hardware tier in the 32-miner fleet (GPU / FPGA / ASIC). */
+  xpiMinerTier: 'GPU' | 'FPGA' | 'ASIC';
+  /** Relative 3-pool XPI conservation error (always < 1e-6). */
+  xpiConservationRelError: number;
   /** BTC real purchasing power index (100 at month 0). */
   btcPriceIndex: number;
   /** Live annualized net XPI issuance rate (%/yr) from the accepted Lotus consensus schedule (bootstrap + moving-reference tail - 50% fee burn). */
@@ -662,6 +670,9 @@ function buildTick(
   bilateralBtcSettlementPct: number,
   activeNetworkParticipants: number,
   xpiPriceIndex: number,
+  xpiPriceAvu: number,
+  xpiMinerTier: 'GPU' | 'FPGA' | 'ASIC',
+  xpiConservationRelError: number,
   btcPriceIndex: number,
   xpiNetIssuancePct: number,
   xpiDifficultyIndex: number,
@@ -769,6 +780,9 @@ function buildTick(
     bilateralBtcSettlementPct: round2(bilateralBtcSettlementPct),
     activeNetworkParticipants: Math.round(activeNetworkParticipants),
     xpiPriceIndex: round2(xpiPriceIndex),
+    xpiPriceAvu,
+    xpiMinerTier,
+    xpiConservationRelError,
     btcPriceIndex: round2(btcPriceIndex),
     xpiNetIssuancePct: round2(xpiNetIssuancePct),
     xpiDifficultyIndex: round2(xpiDifficultyIndex),
@@ -849,22 +863,50 @@ export function runCurrencyCompSim(
   const agents = createInitialAgents(rng, params, pop);
   const history: CurrencyCompTick[] = [];
 
-  // Initialize accepted Lotus consensus monetary state (R_0=42T, k_boot=22, T_g=2.4M, k_ref=19, 50% fee burn).
-  let monetaryState: LotusMonetaryState = createLotusMonetaryState({
-    initialChainMonths: INITIAL_CHAIN_AGE_MONTHS,
-    initialWorkMultiple: 1,
+  // Initialize shared 32-discrete-miner AVU equilibrium market (R_0=42T, k_boot=22, T_g=2.4M, k_ref=19, 50% fee burn).
+  // Uses an isolated deterministic PRNG so agent & structural-uncertainty draws remain invariant.
+  const minerRng = mulberry32((params.seed ^ 0x415655) >>> 0);
+  const avuMarket = createAvuMiningMarket({
+    enabled: lotusActive,
+    rand: minerRng,
+    initialPriceUsd: 0.0001,
   });
-  const initialSupplyXpi = monetaryState.supplyXpi;
-  // Derive month-0 annualized rate directly from the consensus schedule (no invented constant).
-  const initialGrossPerYearXpi =
-    (monetaryState.bootstrapPerBlockXpi + monetaryState.tailPerBlockXpi) *
-    LOTUS_CONSENSUS.BLOCKS_PER_YEAR;
-  const initialAnnualizedIssuancePct = (initialGrossPerYearXpi / initialSupplyXpi) * 100;
+  let xpiPriceAvu = 0;
+  let xpiMinerTier: 'GPU' | 'FPGA' | 'ASIC' = 'GPU';
+  let xpiConservationRelError = 0;
+  let initialSupplyXpi = 1;
+  let initialPriceAvu = 1;
+  let initialAnnualizedIssuancePct = 0;
+  let initialDifficultyIndex = 0;
+
+  if (lotusActive) {
+    // Warm up to 12-month chain age at the 1,000-pioneer baseline so month 0 starts with
+    // exact 3-pool conservation and consensus year-1 net issuance.
+    const pioneerTxDay = INITIAL_NETWORK_PARTICIPANTS * 0.25;
+    let warmRes = null;
+    for (let wm = 1; wm <= INITIAL_CHAIN_AGE_MONTHS; wm += 1) {
+      const warmInflPen = Math.exp(-0.42 * clamp(avuMarket.lastNetInflYr, -0.5, 4.0));
+      warmRes = stepAvuMiningMonth(avuMarket, {
+        month: wm,
+        vStarUsd: INITIAL_NETWORK_PARTICIPANTS * 130 * 0.55 * warmInflPen,
+        txPerDay: pioneerTxDay,
+        randn: () => 0,
+        disableInternalSentiment: true,
+      });
+    }
+    initialSupplyXpi = getAvuMarketCirculatingSupply(avuMarket);
+    initialPriceAvu = warmRes ? warmRes.priceAvu : Math.exp(avuMarket.lnP) / USD_PER_AVU;
+    initialAnnualizedIssuancePct = warmRes ? warmRes.netIssuancePctYr : 0;
+    initialDifficultyIndex = warmRes ? warmRes.workMultiple : 1.0;
+    xpiPriceAvu = initialPriceAvu;
+    xpiMinerTier = warmRes ? warmRes.dominantTier : 'GPU';
+    xpiConservationRelError = warmRes ? warmRes.conservationRelError : 0;
+  }
 
   let activeNetworkParticipants = lotusActive ? INITIAL_NETWORK_PARTICIPANTS : 0;
   let xpiPriceIndex = lotusActive ? 100 : 0;
   let xpiSupplyIndex = lotusActive ? 1.0 : 0;
-  let xpiDifficultyIndex = lotusActive ? 1.0 : 0;
+  let xpiDifficultyIndex = lotusActive ? initialDifficultyIndex : 0;
   let xpiNetIssuancePct = lotusActive ? initialAnnualizedIssuancePct : 0;
   // Post-2024 BTC epoch (~0.84%/yr, halving 50% every 48 months)
   let btcIssuancePct = 0.84;
@@ -881,6 +923,9 @@ export function runCurrencyCompSim(
     0,
     activeNetworkParticipants,
     xpiPriceIndex,
+    xpiPriceAvu,
+    xpiMinerTier,
+    xpiConservationRelError,
     100,
     xpiNetIssuancePct,
     xpiDifficultyIndex,
@@ -1068,35 +1113,33 @@ export function runCurrencyCompSim(
         logisticCap,
       );
 
-      const rawNetworkDemand =
-        Math.pow(activeNetworkParticipants / INITIAL_NETWORK_PARTICIPANTS, 0.44) *
-        (1 + 0.35 * bilateralFrac);
-
-      // Endogenous PoW work multiple follows real price & network demand with hardware deployment lag.
-      const targetWorkMultiple = Math.max(
-        0.25,
-        (xpiPriceIndex / 100) * Math.pow(rawNetworkDemand, 0.65),
-      );
-      xpiDifficultyIndex += (targetWorkMultiple - xpiDifficultyIndex) * 0.14;
-
-      // Step the accepted Lotus consensus monetary schedule (R_0=42T, k_boot=22, T_g=2.4M, k_ref=19, 50% fee burn).
+      // Step the shared 32-discrete-miner AVU mining-energy equilibrium core
+      // (exact 2026-12-06 P05/P06 consensus + ASERT + GPU -> FPGA -> ASIC + 3-pool conservation).
+      // Mirrors globalProxyAbm's Cagan net-issuance cash-demand elasticity.
+      const netInflPenalty = Math.exp(-0.42 * clamp(avuMarket.lastNetInflYr, -0.5, 4.0));
+      const networkScale = Math.pow(Math.max(1, activeNetworkParticipants / 1e4), 0.14);
+      const hEffUsd = Math.min(720, 130 * networkScale) * (0.55 + 0.45 * bilateralFrac) * netInflPenalty;
+      const vStarUsd = activeNetworkParticipants * hEffUsd;
       const txPerDay = activeNetworkParticipants * (0.25 + 1.75 * bilateralFrac);
-      const stepRes = stepLotusMonetaryMonth(monetaryState, {
-        workMultiple: xpiDifficultyIndex,
-        txPerDay,
-      });
-      monetaryState = stepRes.state;
-      xpiNetIssuancePct = stepRes.annualizedNetIssuancePct;
-      xpiSupplyIndex = monetaryState.supplyXpi / initialSupplyXpi;
+      const shockPriceMult = Math.exp(sentimentShock * 0.55);
 
       const prevXpiPrice = xpiPriceIndex;
-      const shockPriceMult = Math.exp(sentimentShock * 0.55);
-      // Free-floating real price index from demand / circulating supply (no artificial 650 cap).
-      const targetPriceIndex = Math.max(
-        5,
-        100 * (rawNetworkDemand / Math.max(0.25, Math.pow(xpiSupplyIndex, 0.78))) * shockPriceMult,
-      );
-      xpiPriceIndex = Math.max(5, prevXpiPrice + (targetPriceIndex - prevXpiPrice) * 0.18);
+      const avuRes = stepAvuMiningMonth(avuMarket, {
+        month: INITIAL_CHAIN_AGE_MONTHS + m,
+        vStarUsd,
+        txPerDay,
+        randn: () => 0,
+        externalMacroMult: shockPriceMult,
+        disableInternalSentiment: true,
+      });
+
+      xpiPriceAvu = avuRes.priceAvu;
+      xpiMinerTier = avuRes.dominantTier;
+      xpiConservationRelError = avuRes.conservationRelError;
+      xpiDifficultyIndex = avuRes.workMultiple;
+      xpiNetIssuancePct = avuRes.netIssuancePctYr;
+      xpiSupplyIndex = avuRes.circulatingSupplyXpi / initialSupplyXpi;
+      xpiPriceIndex = Math.max(5, 100 * (avuRes.priceAvu / Math.max(1e-9, initialPriceAvu)));
       xpiPriceHistory.push(xpiPriceIndex);
 
       const price6mAgo = xpiPriceHistory[Math.max(0, xpiPriceHistory.length - 7)]!;
@@ -1449,6 +1492,9 @@ export function runCurrencyCompSim(
       bilateralBtcSettlementPct,
       activeNetworkParticipants,
       xpiPriceIndex,
+      xpiPriceAvu,
+      xpiMinerTier,
+      xpiConservationRelError,
       alexPower,
       xpiNetIssuancePct,
       xpiDifficultyIndex,
