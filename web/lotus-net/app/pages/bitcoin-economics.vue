@@ -24,6 +24,7 @@ import {
   type ShopAgent,
   type ShopStatus,
 } from "../sim/bitcoinEconomicsAbm";
+import { BTC_ACTUAL_VOLATILITY_2009_2026 } from "../data/empiricalBenchmarks";
 
 const { t } = useI18n({ useScope: "global" });
 const lp = useLocalizedHref();
@@ -499,23 +500,39 @@ const priceSeries = computed<AbmChartSeries[]>(() => {
   return items;
 });
 
-const subsidyVolSeries = computed<AbmChartSeries[]>(() => [
-  {
-    id: "btc-volatility",
-    label: t("bitcoinEconomics.halving.seriesVolatility"),
-    color: "#b91c1c",
-    suffix: "%",
-    values: snapshot.value.history.map((tick) => tick.volatilityPct),
-  },
-  {
-    id: "block-subsidy",
-    label: t("bitcoinEconomics.halving.seriesSubsidy"),
-    color: "#1768a1",
-    dashed: true,
-    suffix: " BTC",
-    values: snapshot.value.history.map((tick) => tick.blockSubsidy),
-  },
-]);
+const subsidyVolSeries = computed<AbmChartSeries[]>(() => {
+  const items: AbmChartSeries[] = [
+    {
+      id: "btc-volatility",
+      label: t("bitcoinEconomics.halving.seriesVolatility"),
+      color: "#b91c1c",
+      suffix: "%",
+      values: snapshot.value.history.map((tick) => tick.volatilityPct),
+    },
+    {
+      id: "block-subsidy",
+      label: t("bitcoinEconomics.halving.seriesSubsidy"),
+      color: "#1768a1",
+      dashed: true,
+      suffix: " BTC",
+      values: snapshot.value.history.map((tick) => tick.blockSubsidy),
+    },
+  ];
+  if (activePreset.value === "halving_cycle") {
+    items.push({
+      id: "btc-actual-volatility",
+      label: t("bitcoinEconomics.halving.seriesActualVolatility"),
+      color: "#0f766e",
+      dashed: true,
+      suffix: "%",
+      values: BTC_ACTUAL_VOLATILITY_2009_2026.slice(
+        0,
+        snapshot.value.history.length,
+      ),
+    });
+  }
+  return items;
+});
 
 const commerceSeries = computed<AbmChartSeries[]>(() => {
   const items: AbmChartSeries[] = [

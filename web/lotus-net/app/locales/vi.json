@@ -2086,7 +2086,8 @@
       "banker_100": "Ngân hàng chi lại 100%",
       "volcker_1980": "Siết lãi suất 1980",
       "stimulus_2020": "Kích thích / Lạm phát 2020",
-      "debt_spiral": "Vòng xoáy Nợ - Lạm phát"
+      "debt_spiral": "Vòng xoáy Nợ - Lạm phát",
+      "us_1995_2025": "Hoa Kỳ 1995–2025 (Dữ liệu thực FRED)"
     },
     "kpis": {
       "underwaterLabel": "Người ngập nợ",
@@ -2140,7 +2141,8 @@
       "lotusGiniLabel": "Hệ số Gini của Lotus",
       "explainer": "Ngay cả khi ngân hàng chi tiêu toàn bộ 100% lợi nhuận lãi suất trở lại nền kinh tế, những hộ gia đình gặp biến cố thông thường vẫn phải vay với lãi suất kép trong khi các hộ có thặng dư thu lợi tức vốn — tạo ra phần đuôi phân phối tài sản Boltzmann-Pareto dai dẳng.",
       "top1Label": "Top 1% nắm giữ",
-      "top01Label": "Top 0,1% nắm giữ"
+      "top01Label": "Top 0,1% nắm giữ",
+      "usActualBenchmark": "Chuẩn thực tế Hoa Kỳ (Fed DFA 2024): Top 10% giữ {top10}%, Top 1% giữ {top1}%, Top 0,1% giữ {top01}%, Gini {gini}."
     },
     "choices": {
       "intro": "Trong hệ thống tiền tệ dựa trên nợ, các nhà hoạch định chính sách bị kẹt giữa hai lựa chọn tồi: thắt chặt thâm hụt và chứng kiến các hộ gia đình chìm trong nợ, hoặc chạy thâm hụt lớn để duy trì trả nợ và chứng kiến sức mua thực phẩm sụp đổ.",
@@ -2158,7 +2160,9 @@
       "seriesReportedCpi": "CPI được công bố",
       "cycleAmpLabel": "Biên độ Chu kỳ Tiền tín dụng",
       "lotusCycleAmpLabel": "Biên độ Chu kỳ Lotus",
-      "cpiGapLabel": "Khoảng chênh Chi phí Sinh hoạt chưa phản ánh"
+      "cpiGapLabel": "Khoảng chênh Chi phí Sinh hoạt chưa phản ánh",
+      "seriesUsActualPp": "Sức mua thực tế Hoa Kỳ (FRED CPI-U)",
+      "seriesUsActualCpi": "CPI-U thực tế Hoa Kỳ (FRED, 1995=100)"
     },
     "horizon": {
       "intro": "Tiền tệ lành mạnh là một công nghệ điều chỉnh ưa thích thời gian. Để hoạch định trước 7+ năm — nuôi dạy con cái, rèn giũa một nghề thủ công hay gìn giữ đất đai — các hộ gia đình cần một lớp đệm thanh khoản không bị lãi kép, sa thải theo chu kỳ bùng nổ - sụp đổ hay sức mua xói mòn gặm nhấm liên tục.",
@@ -2358,7 +2362,8 @@
       "markerHalving1": "Halving 2012 (50 → 25 BTC)",
       "markerHalving2": "Halving 2016 (25 → 12.5 BTC)",
       "markerHalving3": "Halving 2020 (12.5 → 6.25 BTC)",
-      "markerHalvingN": "Halving {year} ({from} → {to} BTC)"
+      "markerHalvingN": "Halving {year} ({from} → {to} BTC)",
+      "seriesActualVolatility": "Biến động thực tế BTC 12 tháng (2009–2026)"
     },
     "commerce": {
       "title": "Thương mại Thực & Dịch chuyển Lưu ký trên Lightning",
@@ -2563,7 +2568,8 @@
       "savingsCaption": "Tỷ lệ công dân nắm giữ tiết kiệm dài hạn bằng USD, BTC hoặc Lotus XPI. Những người tiết kiệm có niềm tin cao thường cất giữ tài sản bằng BTC ngay cả khi họ từ chối chi tiêu nó tại quầy thanh toán.",
       "explainer": "Dưới áp lực tiền pháp định, người tiết kiệm trú ẩn vào BTC như một tài sản tích trữ đầu cơ trong khi tránh dùng BTC tại quầy vì biến động giá và phí L1. Khi các cụm cộng đồng đạt tới khối lượng tới hạn, Lotus XPI chiếm lĩnh thanh toán hằng ngày.",
       "bandLegend": "Dải XPI p10–p90 (11 hạt giống)",
-      "bandSummary": "Dải đa hạt giống: {rate}% trong 11 kịch bản đạt ngưỡng · Tháng {month} XPI {p10}%–{p90}%"
+      "bandSummary": "Dải đa hạt giống: {rate}% trong 11 kịch bản đạt ngưỡng · Tháng {month} XPI {p10}%–{p90}%",
+      "empiricalBenchmark": "Chuẩn thực tế: Argentina (2015–2025, INDEC/IMF) mất {arsLoss}% sức mua tiền pháp định trong 10 năm, còn thanh toán bán lẻ BTC toàn cầu chỉ ~{btcCheckout}% (Fed SHED / River 2024)."
     },
     "forces": {
       "intro": "Mỗi tháng, công dân cân nhắc bốn áp lực cạnh tranh trước khi quyết định tiếp tục dùng hạ tầng USD, thanh toán bằng BTC hay chuyển sang Lotus XPI.",

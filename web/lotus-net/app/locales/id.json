@@ -2086,7 +2086,8 @@
       "banker_100": "100% Belanja Kembali Bankir",
       "volcker_1980": "Pengetatan Bunga 1980",
       "stimulus_2020": "Stimulus / Inflasi 2020",
-      "debt_spiral": "Spiral Utang-Inflasi"
+      "debt_spiral": "Spiral Utang-Inflasi",
+      "us_1995_2025": "AS 1995–2025 (Data Aktual FRED)"
     },
     "kpis": {
       "underwaterLabel": "Warga Terlilit Utang",
@@ -2140,7 +2141,8 @@
       "lotusGiniLabel": "Gini Lotus",
       "explainer": "Bahkan ketika bank membelanjakan kembali 100% laba bunganya ke perekonomian, rumah tangga yang terkena keadaan darurat biasa harus meminjam dengan bunga majemuk sementara rumah tangga surplus menangkap imbal hasil modal—menghasilkan ekor distribusi kekayaan Boltzmann-Pareto yang persisten.",
       "top1Label": "Top 1% Menguasai",
-      "top01Label": "Top 0,1% Menguasai"
+      "top01Label": "Top 0,1% Menguasai",
+      "usActualBenchmark": "Tolok ukur aktual AS (Fed DFA 2024): Top 10% menguasai {top10}%, Top 1% {top1}%, Top 0,1% {top01}%, Gini Kekayaan {gini}."
     },
     "choices": {
       "intro": "Dalam sistem moneter berbasis utang, pembuat kebijakan terjebak di antara dua pilihan buruk: menahan defisit dan melihat rumah tangga tenggelam dalam utang, atau menjalankan defisit besar agar utang tetap terbayar dan melihat daya beli bahan pangan runtuh.",
@@ -2158,7 +2160,9 @@
       "seriesReportedCpi": "IHK yang Dilaporkan",
       "cycleAmpLabel": "Ayunan Siklus Uang Kredit",
       "lotusCycleAmpLabel": "Ayunan Siklus Lotus",
-      "cpiGapLabel": "Kesenjangan Biaya Hidup Tak Terlaporkan"
+      "cpiGapLabel": "Kesenjangan Biaya Hidup Tak Terlaporkan",
+      "seriesUsActualPp": "Daya Beli Aktual AS (FRED CPI-U)",
+      "seriesUsActualCpi": "CPI-U Aktual AS (FRED, 1995=100)"
     },
     "horizon": {
       "intro": "Uang yang sehat adalah teknologi preferensi waktu. Untuk merencanakan 7+ tahun ke depan—membesarkan keluarga, menekuni keahlian, atau menjaga kelestarian lahan—rumah tangga membutuhkan penyangga likuid yang tidak terus-menerus digerogoti bunga majemuk, PHK siklus ledakan-resesi, atau daya beli yang merosot.",
@@ -2358,7 +2362,8 @@
       "markerHalving1": "Halving 2012 (3,125 → 1,56 BTC)",
       "markerHalving2": "Halving 2016 (1,56 → 0,78 BTC)",
       "markerHalving3": "Halving 2020 (0,78 → 0,39 BTC)",
-      "markerHalvingN": "Halving {year} ({from} → {to} BTC)"
+      "markerHalvingN": "Halving {year} ({from} → {to} BTC)",
+      "seriesActualVolatility": "Volatilitas Terealisasi Aktual BTC 12 Bln (2009–2026)"
     },
     "commerce": {
       "title": "Perdagangan Riil & Pergeseran Kustodial Lightning",
@@ -2563,7 +2568,8 @@
       "savingsCaption": "Pangsa warga yang menyimpan tabungan jangka panjang dalam USD, BTC, atau Lotus XPI. Penabung berkeyakinan tinggi sering memarkir kekayaan di BTC meski mereka enggan membelanjakannya di kasir.",
       "explainer": "Di bawah tekanan fiat, penabung melarikan diri ke BTC sebagai penyimpan nilai spekulatif sambil menghindari BTC di kasir karena volatilitas dan biaya L1. Ketika klaster akar rumput mencapai massa kritis, Lotus XPI merebut pembayaran harian.",
       "bandLegend": "Pita XPI p10–p90 (11 seed)",
-      "bandSummary": "Pita multi-seed: {rate}% dari 11 seed berbalik · Bulan {month} XPI {p10}%–{p90}%"
+      "bandSummary": "Pita multi-seed: {rate}% dari 11 seed berbalik · Bulan {month} XPI {p10}%–{p90}%",
+      "empiricalBenchmark": "Tolok ukur aktual: Argentina (2015–2025, INDEC/IMF) kehilangan {arsLoss}% daya beli fiat dalam 10 tahun, sementara pembayaran ritel harian BTC global hanya ~{btcCheckout}% (Fed SHED / River 2024)."
     },
     "forces": {
       "intro": "Setiap bulan, warga menimbang empat tekanan yang saling bersaing sebelum memutuskan tetap di jalur USD, membayar dengan BTC, atau beralih ke Lotus XPI.",

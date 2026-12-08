@@ -7,6 +7,7 @@ import {
 
 export type CreditMoneyPresetId =
   | 'current_2026'
+  | 'us_1995_2025'
   | 'banker_100'
   | 'volcker_1980'
   | 'stimulus_2020'
@@ -201,6 +202,20 @@ export const CREDIT_MONEY_PRESETS: Record<CreditMoneyPresetId, CreditMoneyPreset
       interestRate: 5.5,
       growthRate: 2.0,
       govDeficitRate: 24,
+      bankerSpendBackRate: 85,
+      policyLagMonths: 9,
+      seed: 2026,
+    },
+  },
+  us_1995_2025: {
+    id: 'us_1995_2025',
+    label: 'U.S. 1995–2025 (Actual FRED Data)',
+    description:
+      'Calibrated to 1995–2025 U.S. historical averages (2.5% avg Fed Funds, 2.4% real GDP growth, 18% deficit share) with actual FRED CPI-U & Federal Reserve DFA wealth overlays.',
+    params: {
+      interestRate: 2.5,
+      growthRate: 2.4,
+      govDeficitRate: 18,
       bankerSpendBackRate: 85,
       policyLagMonths: 9,
       seed: 2026,

@@ -2086,7 +2086,8 @@
       "banker_100": "100% Banker Spend-Back",
       "volcker_1980": "1980 Rate Squeeze",
       "stimulus_2020": "2020 Stimulus / Inflation",
-      "debt_spiral": "Debt-Inflation Spiral"
+      "debt_spiral": "Debt-Inflation Spiral",
+      "us_1995_2025": "U.S. 1995–2025 (Actual FRED Data)"
     },
     "kpis": {
       "underwaterLabel": "People Underwater",
@@ -2140,7 +2141,8 @@
       "lotusGiniLabel": "Lotus Gini",
       "explainer": "Even when banks spend 100% of their interest profits back into the economy, households hit by ordinary emergencies must borrow at compounding interest while surplus households capture capital returns—producing a persistent Boltzmann-Pareto wealth tail.",
       "top1Label": "Top 1% Hold",
-      "top01Label": "Top 0.1% Hold"
+      "top01Label": "Top 0.1% Hold",
+      "usActualBenchmark": "Real-world U.S. benchmark (Federal Reserve DFA 2024): Top 10% hold {top10}%, Top 1% hold {top1}%, Top 0.1% hold {top01}%, Wealth Gini {gini}."
     },
     "choices": {
       "intro": "In a debt-based monetary system, policymakers are trapped between two bad choices: restrain deficits and watch households sink underwater, or run large deficits to keep debts serviced and watch grocery purchasing power collapse.",
@@ -2158,7 +2160,9 @@
       "seriesReportedCpi": "Reported CPI",
       "cycleAmpLabel": "Credit-Money Cycle Swing",
       "lotusCycleAmpLabel": "Lotus Cycle Swing",
-      "cpiGapLabel": "Unreported Cost-of-Living Gap"
+      "cpiGapLabel": "Unreported Cost-of-Living Gap",
+      "seriesUsActualPp": "Actual U.S. Purchasing Power (FRED CPI-U)",
+      "seriesUsActualCpi": "Actual U.S. CPI-U (FRED, 1995=100)"
     },
     "horizon": {
       "intro": "Sound money is a time-preference technology. To plan 7+ years ahead—raising a family, learning a craft, or stewarding land—households need a liquid buffer that is not constantly eaten by compounding interest, boom-bust layoffs, or eroding purchasing power.",
@@ -2358,7 +2362,8 @@
       "markerHalving1": "2012 Halving (50 → 25 BTC)",
       "markerHalving2": "2016 Halving (25 → 12.5 BTC)",
       "markerHalving3": "2020 Halving (12.5 → 6.25 BTC)",
-      "markerHalvingN": "{year} Halving ({from} → {to} BTC)"
+      "markerHalvingN": "{year} Halving ({from} → {to} BTC)",
+      "seriesActualVolatility": "Actual BTC 12-Mo Realized Volatility (2009–2026)"
     },
     "commerce": {
       "title": "Real Commerce & Lightning Custodial Shift",
@@ -2563,7 +2568,8 @@
       "savingsCaption": "Share of citizens holding long-term savings in USD, BTC, or Lotus XPI. High-conviction savers often park wealth in BTC even when they refuse to spend it at checkout.",
       "explainer": "Under fiat stress, savers flee into BTC as a speculative store of value while avoiding BTC at the register due to volatility and L1 fees. When grassroots clusters reach critical mass, Lotus XPI captures everyday checkout.",
       "bandLegend": "XPI p10–p90 Band (11 seeds)",
-      "bandSummary": "Multi-seed band: {rate}% of 11 seeds tip · Month {month} XPI range {p10}%–{p90}%"
+      "bandSummary": "Multi-seed band: {rate}% of 11 seeds tip · Month {month} XPI range {p10}%–{p90}%",
+      "empiricalBenchmark": "Real-world benchmark: Argentina (2015–2025, INDEC/IMF) lost {arsLoss}% of fiat purchasing power over 10 years, while global BTC everyday retail checkout remains ~{btcCheckout}% (Fed SHED / River 2024) despite high store-of-value holding."
     },
     "forces": {
       "intro": "Every month, citizens weigh four competing pressures before deciding whether to stay on USD rails, pay with BTC, or switch to Lotus XPI.",

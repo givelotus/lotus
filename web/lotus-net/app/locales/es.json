@@ -2086,7 +2086,8 @@
       "banker_100": "100 % retorno de gasto bancario",
       "volcker_1980": "Apretón de tipos de 1980",
       "stimulus_2020": "Estímulo / Inflación 2020",
-      "debt_spiral": "Espiral deuda-inflación"
+      "debt_spiral": "Espiral deuda-inflación",
+      "us_1995_2025": "EE. UU. 1995–2025 (Datos reales FRED)"
     },
     "kpis": {
       "underwaterLabel": "Personas bajo el agua",
@@ -2140,7 +2141,8 @@
       "lotusGiniLabel": "Gini en Lotus",
       "explainer": "Incluso cuando los bancos gastan el 100 % de sus beneficios por intereses de vuelta en la economía, los hogares golpeados por imprevistos ordinarios deben pedir prestado a interés compuesto mientras los hogares con superávit capturan rentas del capital, generando una cola persistente de riqueza tipo Boltzmann-Pareto.",
       "top1Label": "El 1% superior posee",
-      "top01Label": "El 0,1% superior posee"
+      "top01Label": "El 0,1% superior posee",
+      "usActualBenchmark": "Referencia real de EE. UU. (Fed DFA 2024): Top 10% posee {top10}%, Top 1% {top1}%, Top 0,1% {top01}%, Gini {gini}."
     },
     "choices": {
       "intro": "En un sistema monetario basado en deuda, los responsables de políticas quedan atrapados entre dos malas opciones: contener los déficits y ver cómo los hogares se hunden bajo el agua, o mantener grandes déficits para seguir pagando las deudas y ver cómo se desploma el poder adquisitivo de los alimentos.",
@@ -2158,7 +2160,9 @@
       "seriesReportedCpi": "IPC publicado",
       "cycleAmpLabel": "Oscilación cíclica del dinero a crédito",
       "lotusCycleAmpLabel": "Oscilación cíclica de Lotus",
-      "cpiGapLabel": "Brecha de coste de vida no declarada"
+      "cpiGapLabel": "Brecha de coste de vida no declarada",
+      "seriesUsActualPp": "Poder adquisitivo real EE. UU. (FRED CPI-U)",
+      "seriesUsActualCpi": "CPI-U real de EE. UU. (FRED, 1995=100)"
     },
     "horizon": {
       "intro": "El dinero sano es una tecnología de preferencia temporal. Para planificar a 7 o más años vista —formar una familia, aprender un oficio o cuidar la tierra—, los hogares necesitan un colchón líquido que no sea devorado constantemente por el interés compuesto, los despidos de los ciclos de auge y caída o la pérdida de poder adquisitivo.",
@@ -2358,7 +2362,8 @@
       "markerHalving1": "Halving 2012 (50 → 25 BTC)",
       "markerHalving2": "Halving 2016 (25 → 12.5 BTC)",
       "markerHalving3": "Halving 2020 (12.5 → 6.25 BTC)",
-      "markerHalvingN": "Halving {year} ({from} → {to} BTC)"
+      "markerHalvingN": "Halving {year} ({from} → {to} BTC)",
+      "seriesActualVolatility": "Volatilidad realizada real de BTC 12m (2009–2026)"
     },
     "commerce": {
       "title": "Comercio real y desplazamiento hacia custodia en Lightning",
@@ -2563,7 +2568,8 @@
       "savingsCaption": "Proporción de ciudadanos que mantienen ahorros a largo plazo en USD, BTC o Lotus XPI. Los ahorradores de alta convicción suelen resguardar riqueza en BTC incluso cuando evitan gastarlo en caja.",
       "explainer": "Bajo presión fiduciaria, los ahorradores huyen hacia BTC como reserva de valor especulativa mientras lo evitan en caja por su volatilidad y las comisiones en L1. Cuando los clústeres comunitarios alcanzan masa crítica, Lotus XPI captura los pagos cotidianos.",
       "bandLegend": "Banda XPI p10–p90 (11 semillas)",
-      "bandSummary": "Banda multi-semilla: {rate}% de 11 semillas cruzan el umbral · Mes {month} XPI {p10}%–{p90}%"
+      "bandSummary": "Banda multi-semilla: {rate}% de 11 semillas cruzan el umbral · Mes {month} XPI {p10}%–{p90}%",
+      "empiricalBenchmark": "Referencia real: Argentina (2015–2025, INDEC/FMI) perdió el {arsLoss}% de poder adquisitivo en 10 años, mientras los pagos diarios con BTC siguen en ~{btcCheckout}% (Fed SHED / River 2024)."
     },
     "forces": {
       "intro": "Cada mes, los ciudadanos sopesan cuatro presiones contrapuestas antes de decidir si siguen en los rieles del USD, pagan con BTC o cambian a Lotus XPI.",

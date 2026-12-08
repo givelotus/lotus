@@ -2086,7 +2086,8 @@
       "banker_100": "100% de Reinvestimento Bancário",
       "volcker_1980": "Aperto de Juros de 1980",
       "stimulus_2020": "Estímulo / Inflação de 2020",
-      "debt_spiral": "Espiral Dívida-Inflação"
+      "debt_spiral": "Espiral Dívida-Inflação",
+      "us_1995_2025": "EUA 1995–2025 (Dados reais FRED)"
     },
     "kpis": {
       "underwaterLabel": "Pessoas no Vermelho",
@@ -2140,7 +2141,8 @@
       "lotusGiniLabel": "Gini no Lotus",
       "explainer": "Mesmo quando os bancos gastam 100% de seus lucros com juros de volta na economia, as famílias atingidas por emergências comuns precisam tomar empréstimos a juros compostos enquanto as famílias superavitárias capturam retornos de capital — produzindo uma cauda persistente de riqueza Boltzmann-Pareto.",
       "top1Label": "Top 1% detém",
-      "top01Label": "Top 0,1% detém"
+      "top01Label": "Top 0,1% detém",
+      "usActualBenchmark": "Referência real dos EUA (Fed DFA 2024): Top 10% detém {top10}%, Top 1% {top1}%, Top 0,1% {top01}%, Gini {gini}."
     },
     "choices": {
       "intro": "Em um sistema monetário baseado em dívida, os formuladores de políticas ficam presos entre duas más escolhas: conter déficits e assistir às famílias afundarem em dívidas, ou manter grandes déficits para sustentar o pagamento das dívidas e ver o poder de compra nos alimentos desabar.",
@@ -2158,7 +2160,9 @@
       "seriesReportedCpi": "IPC Divulgado",
       "cycleAmpLabel": "Oscilação de Ciclo no Dinheiro de Crédito",
       "lotusCycleAmpLabel": "Oscilação de Ciclo no Lotus",
-      "cpiGapLabel": "Lacuna Não Reportada no Custo de Vida"
+      "cpiGapLabel": "Lacuna Não Reportada no Custo de Vida",
+      "seriesUsActualPp": "Poder de compra real dos EUA (FRED CPI-U)",
+      "seriesUsActualCpi": "CPI-U real dos EUA (FRED, 1995=100)"
     },
     "horizon": {
       "intro": "Dinheiro sólido é uma tecnologia de preferência temporal. Para planejar 7 anos ou mais à frente — criar uma família, dominar um ofício ou cuidar da terra — as famílias precisam de uma reserva líquida que não seja constantemente corroída por juros compostos, demissões de ciclos de expansão e queda ou erosão do poder de compra.",
@@ -2358,7 +2362,8 @@
       "markerHalving1": "Halving 2012 (3,125 → 1,56 BTC)",
       "markerHalving2": "Halving 2016 (1,56 → 0,78 BTC)",
       "markerHalving3": "Halving 2020 (0,78 → 0,39 BTC)",
-      "markerHalvingN": "Halving {year} ({from} → {to} BTC)"
+      "markerHalvingN": "Halving {year} ({from} → {to} BTC)",
+      "seriesActualVolatility": "Volatilidade realizada real do BTC 12m (2009–2026)"
     },
     "commerce": {
       "title": "Comércio Real e Migração Custodial na Lightning",
@@ -2563,7 +2568,8 @@
       "savingsCaption": "Proporção dos cidadãos mantendo poupança de longo prazo em USD, BTC ou Lotus XPI. Poupadores convictos frequentemente guardam patrimônio em BTC mesmo quando se recusam a gastá-lo no caixa.",
       "explainer": "Sob estresse fiduciário, poupadores fogem para o BTC como reserva de valor especulativa enquanto evitam usar BTC no caixa devido à volatilidade e às taxas de L1. Quando polos comunitários atingem massa crítica, o Lotus XPI conquista os pagamentos cotidianos.",
       "bandLegend": "Faixa XPI p10–p90 (11 sementes)",
-      "bandSummary": "Faixa multi-semente: {rate}% de 11 sementes viram · Mês {month} XPI {p10}%–{p90}%"
+      "bandSummary": "Faixa multi-semente: {rate}% de 11 sementes viram · Mês {month} XPI {p10}%–{p90}%",
+      "empiricalBenchmark": "Referência real: a Argentina (2015–2025, INDEC/FMI) perdeu {arsLoss}% do poder de compra em 10 anos, enquanto o uso diário do BTC no varejo segue em ~{btcCheckout}% (Fed SHED / River 2024)."
     },
     "forces": {
       "intro": "A cada mês, os cidadãos pesam quatro pressões concorrentes antes de decidir se permanecem nos trilhos do USD, pagam com BTC ou migram para o Lotus XPI.",

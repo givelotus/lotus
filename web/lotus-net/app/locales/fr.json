@@ -2086,7 +2086,8 @@
       "banker_100": "Réinjection bancaire à 100 %",
       "volcker_1980": "Serrage des taux de 1980",
       "stimulus_2020": "Relance / Inflation 2020",
-      "debt_spiral": "Spirale dette-inflation"
+      "debt_spiral": "Spirale dette-inflation",
+      "us_1995_2025": "États-Unis 1995–2025 (Données réelles FRED)"
     },
     "kpis": {
       "underwaterLabel": "Personnes sous l’eau",
@@ -2140,7 +2141,8 @@
       "lotusGiniLabel": "Gini Lotus",
       "explainer": "Même lorsque les banques réinjectent 100 % de leurs profits d’intérêts dans l’économie, les ménages frappés par des imprévus ordinaires doivent emprunter à intérêts composés tandis que les ménages excédentaires captent les rendements du capital — produisant une traîne de patrimoine de Boltzmann-Pareto persistante.",
       "top1Label": "Top 1 % détient",
-      "top01Label": "Top 0,1 % détient"
+      "top01Label": "Top 0,1 % détient",
+      "usActualBenchmark": "Repère réel US (Fed DFA 2024) : Top 10 % détient {top10} %, Top 1 % {top1} %, Top 0,1 % {top01} %, Gini {gini}."
     },
     "choices": {
       "intro": "Dans un système monétaire fondé sur la dette, les décideurs sont coincés entre deux mauvais choix : contenir les déficits et regarder les ménages couler sous l’eau, ou creuser de larges déficits pour maintenir le service de la dette et regarder s’effondrer le pouvoir d’achat alimentaire.",
@@ -2158,7 +2160,9 @@
       "seriesReportedCpi": "IPC déclaré",
       "cycleAmpLabel": "Amplitude du cycle monnaie-crédit",
       "lotusCycleAmpLabel": "Amplitude du cycle Lotus",
-      "cpiGapLabel": "Écart de coût de la vie non déclaré"
+      "cpiGapLabel": "Écart de coût de la vie non déclaré",
+      "seriesUsActualPp": "Pouvoir d’achat réel US (FRED CPI-U)",
+      "seriesUsActualCpi": "CPI-U réel US (FRED, 1995=100)"
     },
     "horizon": {
       "intro": "Une monnaie saine est une technologie de préférence temporelle. Pour planifier à 7 ans ou plus — fonder une famille, maîtriser un métier ou prendre soin d’une terre — les ménages ont besoin d’un coussin de liquidités qui ne soit pas sans cesse rongé par les intérêts composés, les licenciements cycliques ou l’érosion du pouvoir d’achat.",
@@ -2358,7 +2362,8 @@
       "markerHalving1": "Halving 2012 (3,125 → 1,56 BTC)",
       "markerHalving2": "Halving 2016 (1,56 → 0,78 BTC)",
       "markerHalving3": "Halving 2020 (0,78 → 0,39 BTC)",
-      "markerHalvingN": "Halving {year} ({from} → {to} BTC)"
+      "markerHalvingN": "Halving {year} ({from} → {to} BTC)",
+      "seriesActualVolatility": "Volatilité réalisée réelle du BTC 12m (2009–2026)"
     },
     "commerce": {
       "title": "Commerce réel & bascule dépositaire de Lightning",
@@ -2563,7 +2568,8 @@
       "savingsCaption": "Part des citoyens détenant leur épargne à long terme en USD, en BTC ou en Lotus XPI. Les épargnants très convaincus placent souvent leur patrimoine en BTC même lorsqu’ils refusent de le dépenser en caisse.",
       "explainer": "Sous la pression exercée sur la monnaie fiduciaire, les épargnants se réfugient vers le BTC comme réserve de valeur spéculative tout en l’évitant en caisse à cause de sa volatilité et des frais L1. Lorsque les pôles citoyens atteignent une masse critique, le Lotus XPI capte les paiements du quotidien.",
       "bandLegend": "Bande XPI p10–p90 (11 graines)",
-      "bandSummary": "Bande multi-graines : {rate}% sur 11 basculent · Mois {month} XPI {p10}%–{p90}%"
+      "bandSummary": "Bande multi-graines : {rate}% sur 11 basculent · Mois {month} XPI {p10}%–{p90}%",
+      "empiricalBenchmark": "Repère réel : l’Argentine (2015–2025, INDEC/FMI) a perdu {arsLoss} % de pouvoir d’achat en 10 ans, tandis que les paiements quotidiens en BTC restent à ~{btcCheckout} % (Fed SHED / River 2024)."
     },
     "forces": {
       "intro": "Chaque mois, les citoyens soupèsent quatre pressions concurrentes avant de décider de rester sur les rails USD, de payer en BTC ou de basculer vers le Lotus XPI.",

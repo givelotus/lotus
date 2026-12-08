@@ -29,6 +29,7 @@ import {
   type CurrencyCompTick,
   type NeighborComparison,
 } from "../sim/currencyCompetitionAbm";
+import { REAL_WORLD_CURRENCY_BENCHMARKS } from "../data/empiricalBenchmarks";
 
 const { t } = useI18n({ useScope: "global" });
 const lp = useLocalizedHref();
@@ -1139,6 +1140,22 @@ const neighborCards = computed<NeighborCardView[]>(() => {
             <div class="cc-view">
               <p class="cc-view-intro">{{ t("currencyComp.share.intro") }}</p>
 
+              <p
+                v-if="
+                  activePreset === 'emerging_crisis' ||
+                  activePreset === 'usd_collapse' ||
+                  activePreset === 'no_lotus'
+                "
+                class="cc-empirical-note"
+              >
+                {{
+                  t("currencyComp.share.empiricalBenchmark", {
+                    arsLoss: String(REAL_WORLD_CURRENCY_BENCHMARKS.argentina10YrFiatLossPct),
+                    btcCheckout: String(REAL_WORLD_CURRENCY_BENCHMARKS.btcGlobalRetailCheckoutPct),
+                  })
+                }}
+              </p>
+
               <div class="cc-chart-block">
                 <div class="cc-chart-head">
                   <h3 class="cc-chart-title">
@@ -1558,6 +1575,18 @@ const neighborCards = computed<NeighborCardView[]>(() => {
   font-size: var(--lotus-text-sm, 0.875rem);
   line-height: 1.6;
   color: var(--lotus-ink-secondary, #4b4252);
+}
+
+.cc-empirical-note {
+  margin: 0;
+  padding: 0.65rem 0.9rem;
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  border: 1px solid #99f6e4;
+  background: #f0fdfa;
+  color: #115e59;
+  font-size: var(--lotus-text-sm, 0.875rem);
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .cc-map-header {
