@@ -190,9 +190,6 @@ function selectPreset(id: string) {
   };
   currentStep.value = 0;
   const empiricalDs = EMPIRICAL_CREDIT_MONEY_DATASETS[presetId];
-  if (empiricalDs && activeTab.value === "pie" && !empiricalDs.actualLorenzQuarterly) {
-    activeTab.value = "choices";
-  }
   recompute();
   syncAbmUrlBar(buildShareState(false));
   if (
@@ -947,6 +944,32 @@ const empiricalLorenzAtStep = computed(() => {
   };
 });
 
+const empiricalLorenzLegend = computed(() => {
+  const ds = activeEmpiricalDataset.value;
+  const d = empiricalLorenzAtStep.value;
+  if (!ds || !d) return "";
+  if (ds.id === "us_1995_2025") {
+    return t("creditMoney.pie.legendUsActual", { year: String(d.year) });
+  }
+  return `${ds.countryName} (${ds.lorenzSourceLabel ?? "WID.world"}, ${d.year})`;
+});
+
+const empiricalLorenzNote = computed(() => {
+  const ds = activeEmpiricalDataset.value;
+  const d = empiricalLorenzAtStep.value;
+  if (!ds || !d) return "";
+  if (ds.id === "us_1995_2025") {
+    return t("creditMoney.pie.usActualBenchmark", {
+      year: String(d.year),
+      top10: d.top10,
+      top1: d.top1,
+      top01: d.top01,
+      gini: d.gini,
+    });
+  }
+  return `${ds.countryName} (${ds.lorenzSourceLabel ?? "WID.world"} ${d.year}): Top 10% ${d.top10}% · Top 1% ${d.top1}% · Top 0.1% ${d.top01}% · Gini ${d.gini}`;
+});
+
 const empiricalLorenzKnots = computed(() => {
   const d = empiricalLorenzAtStep.value;
   if (!d) return [];
@@ -1657,7 +1680,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
                         style="--sw: #0f766e"
                         aria-hidden="true"
                       />
-                      {{ t("creditMoney.pie.legendUsActual", { year: String(empiricalLorenzAtStep.year) }) }}
+                      {{ empiricalLorenzLegend }}
                     </span>
                   </div>
 
@@ -1852,15 +1875,7 @@ const horizonSeries = computed<AbmChartSeries[]>(() => {
               </div>
 
               <p v-if="empiricalLorenzAtStep" class="cm-empirical-note">
-                {{
-                  t("creditMoney.pie.usActualBenchmark", {
-                    year: String(empiricalLorenzAtStep.year),
-                    top10: empiricalLorenzAtStep.top10,
-                    top1: empiricalLorenzAtStep.top1,
-                    top01: empiricalLorenzAtStep.top01,
-                    gini: empiricalLorenzAtStep.gini,
-                  })
-                }}
+                {{ empiricalLorenzNote }}
               </p>
 
               <p class="cm-view-note">{{ t("creditMoney.pie.explainer") }}</p>
