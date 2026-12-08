@@ -40,9 +40,9 @@ useHead({
 
 const INITIAL_MONTHS = 120;
 const MAX_MONTHS = 360;
-const FIRST_HALVING_MONTH = 16;
+const FIRST_HALVING_MONTH = 48;
 const HALVING_INTERVAL_MONTHS = 48;
-const INITIAL_BLOCK_SUBSIDY = 3.125;
+const INITIAL_BLOCK_SUBSIDY = 50;
 
 const params = ref<BitcoinEconParams>({ ...DEFAULT_BITCOIN_ECON_PARAMS });
 const activePreset = ref<string>("halving_cycle");
@@ -431,16 +431,15 @@ const halvingMarkers = computed<AbmChartMarker[]>(() => {
         label: t(legacyKeys[k]!),
       });
     } else {
-      const year = 2028 + k * 4;
+      const year = 2012 + k * 4;
       const fromSub = INITIAL_BLOCK_SUBSIDY / Math.pow(2, k);
       const toSub = fromSub / 2;
-      const fmt = (v: number) => (v >= 0.1 ? v.toFixed(2) : v.toFixed(3));
       markers.push({
         index: month,
         label: t("bitcoinEconomics.halving.markerHalvingN", {
           year: String(year),
-          from: fmt(fromSub),
-          to: fmt(toSub),
+          from: String(fromSub),
+          to: String(toSub),
         }),
       });
     }
@@ -482,10 +481,8 @@ const subsidyVolSeries = computed<AbmChartSeries[]>(() => [
     label: t("bitcoinEconomics.halving.seriesSubsidy"),
     color: "#1768a1",
     dashed: true,
-    suffix: " (×20 BTC)",
-    values: snapshot.value.history.map((tick) =>
-      Math.round(tick.blockSubsidy * 20 * 100) / 100,
-    ),
+    suffix: " BTC",
+    values: snapshot.value.history.map((tick) => tick.blockSubsidy),
   },
 ]);
 

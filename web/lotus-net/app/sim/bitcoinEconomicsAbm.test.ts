@@ -184,17 +184,18 @@ describe('bitcoinEconomicsAbm', () => {
       assert.notEqual(w0.latest.lotus.priceIndex, w65.latest.lotus.priceIndex);
     }
 
-    // 3. Strict 4-year BTC halving cliffs aligned to Dec 2026 start: months 16 (Apr 2028), 64, 112
-    const halving = runBitcoinEconSim(BITCOIN_ECON_PRESETS.halving_cycle.params, 120);
-    assert.equal(halving.history[15]!.blockSubsidy, halving.history[0]!.blockSubsidy);
-    assert.equal(halving.history[16]!.blockSubsidy, halving.history[15]!.blockSubsidy / 2);
-    assert.equal(halving.history[63]!.blockSubsidy, halving.history[16]!.blockSubsidy);
-    assert.equal(halving.history[64]!.blockSubsidy, halving.history[63]!.blockSubsidy / 2);
-    assert.equal(halving.history[111]!.blockSubsidy, halving.history[64]!.blockSubsidy);
-    assert.equal(halving.history[112]!.blockSubsidy, halving.history[111]!.blockSubsidy / 2);
-    assert.ok(halving.history[112]!.securityInstability > halving.history[0]!.securityInstability);
+    // 3. Strict 4-year BTC halving cliffs from genesis 50 BTC: months 48, 96, 144 (50 -> 25 -> 12.5 -> 6.25)
+    const halving = runBitcoinEconSim(BITCOIN_ECON_PRESETS.halving_cycle.params, 150);
+    assert.equal(halving.history[0]!.blockSubsidy, 50);
+    assert.equal(halving.history[47]!.blockSubsidy, 50);
+    assert.equal(halving.history[48]!.blockSubsidy, 25);
+    assert.equal(halving.history[95]!.blockSubsidy, 25);
+    assert.equal(halving.history[96]!.blockSubsidy, 12.5);
+    assert.equal(halving.history[143]!.blockSubsidy, 12.5);
+    assert.equal(halving.history[144]!.blockSubsidy, 6.25);
+    assert.ok(halving.history[144]!.securityInstability > halving.history[0]!.securityInstability);
     assert.ok(
-      halving.history[112]!.lotus.securityInstability < halving.history[112]!.securityInstability,
+      halving.history[144]!.lotus.securityInstability < halving.history[144]!.securityInstability,
     );
 
     // 4. Higher l2Scaling increases BTC custodial share under L1 fee walls while Lotus stays non-custodial
