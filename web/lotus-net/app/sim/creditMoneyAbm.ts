@@ -1112,7 +1112,7 @@ export function runCreditMoneySim(
     // largely compensate for currency debasement rather than delivering 15-50% real creditor rent,
     // and existing fixed-rate mortgages do not reprice overnight to peak short-term rates.
     const annualizedFiatInflation = fiatMonthlyInflation * 12;
-    const excessInflation = Math.max(0, annualizedFiatInflation - 0.038);
+    const excessInflation = Math.max(0, annualizedFiatInflation - 0.04);
     const blendedLoanPolicyRate = useEmpiricalBroadMoney
       ? baseAnnualRate > 0.06
         ? 0.06 + (baseAnnualRate - 0.06) * 0.2
@@ -1120,7 +1120,9 @@ export function runCreditMoneySim(
       : baseAnnualRate > 0.08
         ? 0.08 + (baseAnnualRate - 0.08) * 0.35
         : baseAnnualRate;
-    const rentPolicyRate = Math.max(0, blendedLoanPolicyRate - excessInflation);
+    // True Fisher real rate (r_real = i - max(0, pi - 1.5%)) for real capital rent:
+    // during 1970s stagflation when i ≈ pi, real bond/capital rent is near zero rather than +7% GDP.
+    const rentPolicyRate = Math.max(0, blendedLoanPolicyRate - Math.max(0, annualizedFiatInflation - 0.032));
     // Fixed-rate mortgage / real-rate inertia during high inflation (>5%/yr):
     // existing 30-year fixed debt does not reprice overnight to peak Volcker/stagflation rates,
     // and CPI inflation erodes the real burden of nominal debt service.
@@ -1140,10 +1142,10 @@ export function runCreditMoneySim(
     // ZIRP only inflates an asset-price Cantillon boom when broad money / QE is actively expanding
     // (e.g. U.S. 2008-2022 QE), not during a low-M3 balance-sheet recession (Japan 1990-2012).
     const qeAssetThrottle = useEmpiricalBroadMoney
-      ? clamp((empiricalBroadMoneyAnnualPct - 0.5) / 4.5, 0.66, 1.0)
+      ? clamp((empiricalBroadMoneyAnnualPct - 0.5) / 4.5, 0.58, 1.0)
       : 1.0;
     const zirpAssetRent = isCreditMoneyActive
-      ? Math.max(0, 0.055 - Math.max(0, baseAnnualRate)) * 1.18 * qeAssetThrottle
+      ? Math.max(0, 0.055 - Math.max(0, baseAnnualRate)) * 1.42 * qeAssetThrottle
       : 0;
     // High-inflation real-asset / FX hedge channel (>10%/yr CPI):
     // when currency debasement outpaces wages (e.g. Turkey 2015-2025 lira collapse),
