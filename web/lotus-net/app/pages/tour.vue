@@ -687,10 +687,10 @@ watch(currentSlide, () => {
 .tour-shell {
   width: min(92%, 52rem);
   margin-inline: auto;
-  padding-block: clamp(1.25rem, 3vw, 2.25rem) clamp(3rem, 6vw, 4.5rem);
+  padding-block: 0.9rem clamp(2rem, 4vw, 3rem);
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 1rem;
 }
 
 .tour-topbar {
@@ -698,14 +698,14 @@ watch(currentSlide, () => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem 1rem;
-  padding: 0.75rem 1rem;
-  border-radius: 0.9rem;
+  gap: 0.5rem 0.9rem;
+  padding: 0.5rem 0.85rem;
+  border-radius: 0.85rem;
   border: 1px solid #dfd5e4;
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(8px);
   position: sticky;
-  top: 0.5rem;
+  top: 4.65rem;
   z-index: 30;
 }
 
@@ -780,41 +780,41 @@ watch(currentSlide, () => {
 .tour-slide {
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
+  gap: 0.8rem;
 }
 
 .tour-eyebrow {
   margin: 0;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 800;
   color: var(--purple);
 }
 
 .tour-h1 {
   margin: 0;
-  font-size: clamp(1.85rem, 4.2vw, 2.75rem);
-  line-height: 1.12;
+  font-size: clamp(1.7rem, 3.4vw, 2.35rem);
+  line-height: 1.08;
   letter-spacing: -0.025em;
 }
 
 .tour-lead {
   margin: 0;
-  font-size: clamp(1.04rem, 1.5vw, 1.18rem);
-  line-height: 1.6;
+  font-size: clamp(0.98rem, 1.3vw, 1.08rem);
+  line-height: 1.48;
   color: #3f3547;
-  max-width: 62ch;
+  max-width: 72ch;
 }
 
 .tour-widget {
-  padding: clamp(1.1rem, 2.8vw, 1.65rem);
+  padding: clamp(0.95rem, 2vw, 1.25rem);
   border-radius: 1rem;
   border: 1px solid #dccfe3;
   background: #fbf8fc;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.75rem;
 }
 
 .tour-widget-head {
@@ -847,28 +847,38 @@ watch(currentSlide, () => {
   cursor: pointer;
 }
 
+.tour-range::-webkit-slider-thumb {
+  border: 2px solid var(--purple);
+  box-shadow: 0 1px 4px rgba(34, 28, 37, 0.24);
+}
+
+.tour-range::-moz-range-thumb {
+  border: 2px solid var(--purple);
+  box-shadow: 0 1px 4px rgba(34, 28, 37, 0.24);
+}
+
 .tour-range-ends {
   display: flex;
   justify-content: space-between;
   font-size: 0.8rem;
   color: #6a5f74;
-  margin-top: -0.55rem;
+  margin-top: -0.45rem;
 }
 
 .tour-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  gap: 0.75rem;
+  gap: 0.65rem;
 }
 
 .tour-metric {
-  padding: 0.9rem 1rem;
+  padding: 0.75rem 0.9rem;
   border-radius: 0.75rem;
   border: 1px solid #e2d8e8;
   background: #fff;
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: 0.15rem;
 }
 
 .tour-metric--warn {
@@ -888,7 +898,7 @@ watch(currentSlide, () => {
 }
 
 .tour-metric-val {
-  font-size: 1.75rem;
+  font-size: 1.55rem;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
   color: #1f1726;
@@ -1136,7 +1146,7 @@ watch(currentSlide, () => {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding-top: 1.1rem;
+  padding-top: 0.85rem;
   border-top: 1px solid #e4dbe9;
 }
 
@@ -1144,10 +1154,10 @@ watch(currentSlide, () => {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.7rem 1.35rem;
+  padding: 0.58rem 1.2rem;
   border-radius: 999px;
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   text-decoration: none;
   cursor: pointer;
 }
