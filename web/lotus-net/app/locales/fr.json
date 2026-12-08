@@ -674,7 +674,7 @@
         "name": "Stabilisation",
         "when": "Les décennies suivantes",
         "point1": "La valeur réelle se maintient près de {price} ({usd} en USD 2026)",
-        "point2": "L’amorçage s’est éteint ; la traîne paie la sécurité"
+        "point2": "L’amorçage s’est estompé ; l’émission résiduelle ancre une valeur AVU stable tout en contribuant à financer la sécurité"
       }
     },
     "foot": {

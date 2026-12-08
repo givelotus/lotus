@@ -674,7 +674,7 @@
         "name": "Asentamiento",
         "when": "Las décadas siguientes",
         "point1": "El valor real se mantiene cerca de {price} ({usd} en USD de 2026)",
-        "point2": "El arranque se ha agotado; la cola paga la seguridad"
+        "point2": "El arranque inicial se ha disipado; la emisión de cola ancla un valor AVU estable y ayuda a financiar la seguridad"
       }
     },
     "foot": {

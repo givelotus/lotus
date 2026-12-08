@@ -96,9 +96,6 @@ async function toggleFullscreen() {
         <span aria-hidden="true">←</span> {{ t("raptureInfographic.page.back") }}
       </NuxtLink>
       <div class="rapture-bar-controls">
-        <a href="#interactive-simulations" class="rapture-labs-jump">
-          {{ t("raptureInfographic.page.labsEyebrow") }} ↓
-        </a>
         <LotusSelect
           :model-value="locale"
           :options="localeOptions"

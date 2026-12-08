@@ -674,7 +674,7 @@
         "name": "Acomodação",
         "when": "As décadas seguintes",
         "point1": "Valor real se mantém perto de {price} ({usd} em USD de 2026)",
-        "point2": "O arranque se esgotou; a cauda paga pela segurança"
+        "point2": "O bootstrap desapareceu; a emissão de cauda ancora um valor AVU estável enquanto ajuda a financiar a segurança"
       }
     },
     "foot": {
