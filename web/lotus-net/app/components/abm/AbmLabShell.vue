@@ -80,7 +80,7 @@ const emit = defineEmits<{
   share: [];
 }>();
 
-const SPEED_OPTIONS = [1, 2, 4] as const;
+const SPEED_OPTIONS = [1, 2, 4, 10] as const;
 
 const equationsAccordionItems = computed(() => [
   {
