@@ -245,7 +245,7 @@ export function helperReturn(body: HelperStmt[]): Extract<HelperStmt, { kind: 'r
  * tagged hash types are distinct and require explicit bytes32(...) or constructor conversion.
  * Distinct tagged hash kinds always stay incomparable with each other.
  */
-export function comparable(a: ValueType, b: ValueType, edition: CompilerEdition = '2026.1'): boolean {
+export function comparable(a: ValueType, b: ValueType, edition: CompilerEdition = '2026.2'): boolean {
   if (a === b) return true;
   if (isBranchRootType(a) && isBranchRootType(b)) return true;
   if (edition === '2026.2') return false;

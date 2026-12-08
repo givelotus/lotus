@@ -68,7 +68,7 @@ const VAULT_BINDINGS = {
 
 test("immutable compiler editions and versioned optimizer pass table", () => {
   assert.deepEqual(SUPPORTED_COMPILER_EDITIONS, ["2026.1", "2026.2"]);
-  assert.equal(DEFAULT_COMPILER_EDITION, "2026.1");
+  assert.equal(DEFAULT_COMPILER_EDITION, "2026.2");
   assert.deepEqual(SUPPORTED_OPTIMIZER_VERSIONS, ["none", "v1", "v2"]);
   assert.equal(DEFAULT_OPTIMIZER_VERSION, "v1");
   assert.equal(typeof OPTIMIZER_PASSES_BY_VERSION.none, "function");
@@ -79,13 +79,13 @@ test("immutable compiler editions and versioned optimizer pass table", () => {
     contract: "Vault",
     bindings: VAULT_BINDINGS,
   });
-  const explicitV1Artifact = compileGenericContract(VAULT_SOURCE, {
+  const explicitDefaultArtifact = compileGenericContract(VAULT_SOURCE, {
     contract: "Vault",
     bindings: VAULT_BINDINGS,
-    edition: "2026.1",
+    edition: "2026.2",
     optimizerVersion: "v1",
   });
-  assert.deepEqual(explicitV1Artifact, defaultArtifact);
+  assert.deepEqual(explicitDefaultArtifact, defaultArtifact);
 
   const unoptimizedLegacy = compileContract(VAULT_SOURCE, {
     contract: "Vault",
@@ -95,14 +95,14 @@ test("immutable compiler editions and versioned optimizer pass table", () => {
   const explicitNoneArtifact = compileGenericContract(VAULT_SOURCE, {
     contract: "Vault",
     bindings: VAULT_BINDINGS,
-    edition: "2026.1",
+    edition: "2026.2",
     optimizerVersion: "none",
   });
   assert.deepEqual(explicitNoneArtifact, unoptimizedLegacy);
-  assert.notEqual(explicitNoneArtifact.policy.root, explicitV1Artifact.policy.root);
+  assert.notEqual(explicitNoneArtifact.policy.root, explicitDefaultArtifact.policy.root);
   assert.notEqual(
     explicitNoneArtifact.methods[0].scriptHex,
-    explicitV1Artifact.methods[0].scriptHex,
+    explicitDefaultArtifact.methods[0].scriptHex,
   );
 
   // Unknown edition or optimizerVersion must fail deterministically

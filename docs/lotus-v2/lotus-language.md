@@ -58,7 +58,7 @@ contract Vault<owner: PublicKey, target: Bytes32> {
 A `.lotus` module is parsed top-to-bottom in strict order (`E0135` / `E0113` if out of order):
 
 1. **Optional version pragmas** (must precede imports and declarations; duplicates rejected with `E0136`):
-   - `pragma edition "2026.1";` (default) or `pragma edition "2026.2";` (strict nominal 32-byte hash typing).
+   - `pragma edition "2026.2";` (default, strict nominal 32-byte hash typing) or `pragma edition "2026.1";` (legacy compatibility).
    - `pragma optimizer "v1";` (default, frozen), `pragma optimizer "v2";`, or `pragma optimizer "none";`.
    - Because MAST roots commit to exact script bytes, pinning both pragmas guarantees identical roots across compiler upgrades. Any conflict with `CompileOptions` or `lotus.toml` fails closed (`E0133` / `E0134`).
 2. **Optional `import` declarations** (package builds via `compilePackage` only; single-file `compileContract` rejects `import` with `E0121`):
@@ -120,19 +120,19 @@ Expressions are parsed by a Pratt (`nud` / `led`) parser (`src/parser.ts`). High
 | Crypto | `Signature` | 64-byte (`FULL` / `ABSTAIN`) or 65-byte (partial mode) BIP-340 signature | Witness argument; runtime supports `FULL`, `OWN_INPUT_ALL_OUTPUTS`, `OWN_INPUT_ONE_OUTPUT`, and `ABSTAIN` (64 zero bytes). |
 | Handle | `InputIndex` | Stack `Int` index into `tx.inputs` | Produced by `for inp in tx.inputs` or `tx.inputs[k]`. Cannot be a parameter type. |
 | Handle | `OutputIndex` | Stack `Int` index into `tx.outputs` | Produced by `for out in tx.outputs` or `tx.outputs[k]`. Cannot be a parameter type. |
-| Tagged Hash | `TxId` | Exact 32-byte transaction ID | Produced by `tx.id`, `this.coin.txid`, `inp.txid` (in `"2026.2"`). |
-| Tagged Hash | `StateRoot` | Exact 32-byte canonical state commitment | Produced by `inp.state_root`, `out.state_root`, `state_hash(...)`, `StateName.hash(...)` (in `"2026.2"`). |
-| Tagged Hash | `ChainId` | Exact 32-byte chain identifier | Produced by `tx.chain_id` (in `"2026.2"`). |
-| Tagged Hash | `SigHash` | Exact 32-byte transaction sighash digest | Produced by `sighash(mode)` (in `"2026.2"`). |
+| Tagged Hash | `TxId` | Exact 32-byte transaction ID | Produced by `tx.id`, `this.coin.txid`, `inp.txid` (`Bytes32` in `"2026.1"`). |
+| Tagged Hash | `StateRoot` | Exact 32-byte canonical state commitment | Produced by `inp.state_root`, `out.state_root`, `state_hash(...)`, `StateName.hash(...)` (`Bytes32` in `"2026.1"`). |
+| Tagged Hash | `ChainId` | Exact 32-byte chain identifier | Produced by `tx.chain_id` (`Bytes32` in `"2026.1"`). |
+| Tagged Hash | `SigHash` | Exact 32-byte transaction sighash digest | Produced by `sighash(mode)` (`Bytes32` in `"2026.1"`). |
 | Tagged Hash | `TokenId` | Exact 32-byte token MAST root | Produced by `this.root` (in a `token`), `contract_root(Tok)`, `*.token_id`. |
 | Tagged Hash | `BranchRoot` | Exact 32-byte MAST branch root | Nominal alias of `ContractRootHash`; produced by `contract_root(C)` and `this.root` (in a `contract`); accepted by `requires_branch`, `exclusive_branch`, `continues_branch`. |
 | Tagged Hash | `ContractRootHash` | Exact 32-byte MAST branch root | Interchangeable with `BranchRoot` in all editions. |
 | Tagged Hash | `MethodLeafHash` | Exact 32-byte P02 method leaf hash | Produced by `leaf_hash(Contract.method)`. |
 
-### 3.2 Edition `"2026.1"` vs `"2026.2"` & zero-cost conversions
+### 3.2 Edition `"2026.2"` (default) vs `"2026.1"` & zero-cost conversions
 
-- **Edition `"2026.1"` (default):** Preserves backwards compatibility and frozen `BranchRoot`s. `tx.id`, `tx.chain_id`, `*.state_root`, `state_hash(...)`, and `sighash(...)` infer as `Bytes32`. Raw `Bytes32` compares directly with any tagged hash type via `==` / `!=`, and is accepted wherever `BranchRoot`, `TokenId`, `StateRoot`, or raw bytes are expected. Distinct tagged hash types (e.g. `TokenId` vs `BranchRoot`) are still incomparable.
-- **Edition `"2026.2"` (strict nominal hashing):** Enables strict nominal separation across all 32-byte consensus hash domains. Raw `Bytes32` and tagged hash types **cannot** be implicitly compared or passed across domain boundaries—preventing accidental substitution of a `TxId` for a `StateRoot` or a `BranchRoot` for a `TokenId`.
+- **Edition `"2026.2"` (default — strict nominal hashing):** Enables strict nominal separation across all 32-byte consensus hash domains. Raw `Bytes32` and tagged hash types **cannot** be implicitly compared or passed across domain boundaries—preventing accidental substitution of a `TxId` for a `StateRoot` or a `BranchRoot` for a `TokenId`.
+- **Edition `"2026.1"` (legacy compatibility):** Preserves backwards compatibility and frozen `BranchRoot`s for older contracts via explicit `pragma edition "2026.1";`. `tx.id`, `tx.chain_id`, `*.state_root`, `state_hash(...)`, and `sighash(...)` infer as `Bytes32`. Raw `Bytes32` compares directly with any tagged hash type via `==` / `!=`, and is accepted wherever `BranchRoot`, `TokenId`, `StateRoot`, or raw bytes are expected. Distinct tagged hash types (e.g. `TokenId` vs `BranchRoot`) are still incomparable.
 
 All conversions between tagged hash types and `Bytes32` are purely compile-time type checks that emit **0 VM instructions** and consume **0 `cu`**:
 
