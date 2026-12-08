@@ -25,13 +25,14 @@ watch(amount, (val) => {
   if (internalSync) return;
   const trimmed = String(val ?? '').trim();
   if (trimmed !== rpn.value.entry) {
-    const nextTape = rpn.value.replaceOnDigit
+    const nextTape = (rpn.value.replaceOnDigit || rpn.value.liftOnDigit)
       ? rpn.value.stack.map(formatCalcAtoms)
       : rpn.value.tape;
     rpn.value = {
       ...rpn.value,
       entry: trimmed,
       replaceOnDigit: false,
+      liftOnDigit: false,
       tape: nextTape,
       error: '',
     };

@@ -73,17 +73,7 @@ export function formatCalcAtoms(atoms) {
 export function formatRpnTape(state) {
   const tape = getTape(state);
   if (tape.length === 0) return '';
-  if (state.replaceOnDigit) {
-    const last = tape[tape.length - 1];
-    const evalStack = evaluateRpnTape(tape);
-    if (
-      ARITHMETIC_OPS.has(last)
-      && state.entry
-      && evalStack !== null
-      && evalStack.length > (state.stack?.length ?? 0)
-    ) {
-      return `${tape.join(' ')} = ${state.entry}`;
-    }
+  if (state.replaceOnDigit || state.liftOnDigit) {
     return tape.join(' ');
   }
   return state.entry ? `${tape.join(' ')} ${state.entry}` : tape.join(' ');
@@ -94,57 +84,79 @@ export function createRpnState(initial = '') {
     stack: [],
     entry: initial && parseCalcAtoms(initial) !== null ? String(initial).trim() : '',
     replaceOnDigit: false,
+    liftOnDigit: false,
     tape: [],
     error: '',
   };
 }
 
 export function rpnDigit(state, key) {
-  let entry = state.replaceOnDigit ? '' : state.entry;
+  let stack = state.stack;
   let tape = getTape(state);
-  if (state.replaceOnDigit) {
+  let entry = state.entry;
+
+  if (state.liftOnDigit) {
+    const lifted = parseCalcAtoms(state.entry);
+    if (lifted !== null) {
+      const rawStack = [...stack, lifted];
+      const overflowed = rawStack.length > MAX_STACK;
+      stack = rawStack.slice(-MAX_STACK);
+      if (overflowed) {
+        tape = stack.map(formatCalcAtoms);
+      } else {
+        const evalStack = evaluateRpnTape(tape);
+        if (evalStack === null || evalStack.length !== stack.length) {
+          tape = stack.map(formatCalcAtoms);
+        }
+      }
+    }
+    entry = '';
+  } else if (state.replaceOnDigit) {
+    entry = '';
     const evalStack = evaluateRpnTape(tape);
-    if (evalStack === null || evalStack.length !== state.stack.length) {
-      tape = state.stack.map(formatCalcAtoms);
+    if (evalStack === null || evalStack.length !== stack.length) {
+      tape = stack.map(formatCalcAtoms);
     }
   }
+
   if (key === '.') {
-    if (entry.includes('.')) return { ...state, tape, error: '' };
+    if (entry.includes('.')) return { ...state, stack, tape, error: '' };
     entry = entry ? `${entry}.` : '0.';
-    return { ...state, entry, replaceOnDigit: false, tape, error: '' };
+    return { ...state, stack, entry, replaceOnDigit: false, liftOnDigit: false, tape, error: '' };
   }
   if (!/^[0-9]$/.test(key)) return state;
   if (entry.includes('.')) {
     const [, frac] = entry.split('.');
-    if (frac.length >= MAX_DECIMALS) return { ...state, tape, error: '' };
+    if (frac.length >= MAX_DECIMALS) return { ...state, stack, tape, error: '' };
   } else {
     if (entry === '0') entry = '';
-    if (entry.length >= MAX_DIGITS) return { ...state, tape, error: '' };
+    if (entry.length >= MAX_DIGITS) return { ...state, stack, tape, error: '' };
   }
-  return { ...state, entry: entry + key, replaceOnDigit: false, tape, error: '' };
+  return { ...state, stack, entry: entry + key, replaceOnDigit: false, liftOnDigit: false, tape, error: '' };
 }
 
 export function rpnBackspace(state) {
   const tape = getTape(state);
-  if (!state.replaceOnDigit && state.entry.length > 0) {
+  if (!state.replaceOnDigit && !state.liftOnDigit && state.entry.length > 0) {
     return { ...state, entry: state.entry.slice(0, -1), tape, error: '' };
   }
 
   const evalStack = evaluateRpnTape(tape);
 
-  if (state.replaceOnDigit) {
+  if (state.replaceOnDigit || state.liftOnDigit) {
     if (tape.length > 0 && evalStack !== null && evalStack.length === state.stack.length + 1) {
       const remaining = tape.slice(0, -1);
       const remEval = evaluateRpnTape(remaining);
       if (remaining.length === 0 || remEval === null || remEval.length === 0) {
-        return { stack: [], entry: '', replaceOnDigit: false, tape: [], error: '' };
+        return { stack: [], entry: '', replaceOnDigit: false, liftOnDigit: false, tape: [], error: '' };
       }
       const last = remaining[remaining.length - 1];
       if (isOpOrSwap(last)) {
         return {
           stack: remEval.slice(0, -1),
           entry: formatCalcAtoms(remEval[remEval.length - 1]),
-          replaceOnDigit: true,
+          replaceOnDigit: false,
+          liftOnDigit: true,
           tape: remaining,
           error: '',
         };
@@ -153,6 +165,7 @@ export function rpnBackspace(state) {
         stack: remEval.slice(0, -1),
         entry: last,
         replaceOnDigit: false,
+        liftOnDigit: false,
         tape: remaining.slice(0, -1),
         error: '',
       };
@@ -164,7 +177,8 @@ export function rpnBackspace(state) {
         return {
           stack: evalStack.slice(0, -1),
           entry: formatCalcAtoms(evalStack[evalStack.length - 1]),
-          replaceOnDigit: true,
+          replaceOnDigit: false,
+          liftOnDigit: true,
           tape,
           error: '',
         };
@@ -173,12 +187,13 @@ export function rpnBackspace(state) {
         stack: evalStack.slice(0, -1),
         entry: last,
         replaceOnDigit: false,
+        liftOnDigit: false,
         tape: tape.slice(0, -1),
         error: '',
       };
     }
 
-    return { ...state, entry: '', replaceOnDigit: false, tape, error: '' };
+    return { ...state, entry: '', replaceOnDigit: false, liftOnDigit: false, tape, error: '' };
   }
 
   if (tape.length > 0 && evalStack !== null && evalStack.length === state.stack.length && evalStack.length > 0) {
@@ -187,7 +202,8 @@ export function rpnBackspace(state) {
       return {
         stack: evalStack.slice(0, -1),
         entry: formatCalcAtoms(evalStack[evalStack.length - 1]),
-        replaceOnDigit: true,
+        replaceOnDigit: false,
+        liftOnDigit: true,
         tape,
         error: '',
       };
@@ -196,6 +212,7 @@ export function rpnBackspace(state) {
       stack: evalStack.slice(0, -1),
       entry: last,
       replaceOnDigit: false,
+      liftOnDigit: false,
       tape: tape.slice(0, -1),
       error: '',
     };
@@ -208,6 +225,7 @@ export function rpnBackspace(state) {
       stack: nextStack,
       entry: formatCalcAtoms(top),
       replaceOnDigit: false,
+      liftOnDigit: false,
       tape: nextStack.map(formatCalcAtoms),
       error: '',
     };
@@ -224,7 +242,7 @@ export function rpnEnter(state) {
   const formatted = formatCalcAtoms(atoms);
   const tape = getTape(state);
   const evalStack = evaluateRpnTape(tape);
-  const alreadyOnTape = state.replaceOnDigit
+  const alreadyOnTape = (state.replaceOnDigit || state.liftOnDigit)
     && evalStack !== null
     && evalStack.length === state.stack.length + 1
     && evalStack[evalStack.length - 1] === atoms;
@@ -246,6 +264,7 @@ export function rpnEnter(state) {
     stack: nextStack,
     entry: formatted,
     replaceOnDigit: true,
+    liftOnDigit: false,
     tape: nextTape,
     error: '',
   };
@@ -258,7 +277,7 @@ export function rpnSwap(state) {
   const y = state.stack[state.stack.length - 1];
   const tape = getTape(state);
   const evalStack = evaluateRpnTape(tape);
-  const alreadyOnTape = state.replaceOnDigit
+  const alreadyOnTape = (state.replaceOnDigit || state.liftOnDigit)
     && evalStack !== null
     && evalStack.length === state.stack.length + 1
     && evalStack[evalStack.length - 1] === x;
@@ -271,7 +290,8 @@ export function rpnSwap(state) {
   return {
     stack: [...state.stack.slice(0, -1), x],
     entry: formatCalcAtoms(y),
-    replaceOnDigit: true,
+    replaceOnDigit: false,
+    liftOnDigit: true,
     tape: nextTape,
     error: '',
   };
@@ -318,7 +338,7 @@ export function rpnApplyOp(state, op) {
 
   const tape = getTape(state);
   const evalStack = evaluateRpnTape(tape);
-  const alreadyOnTape = state.replaceOnDigit
+  const alreadyOnTape = (state.replaceOnDigit || state.liftOnDigit)
     && evalStack !== null
     && evalStack.length === state.stack.length + 1
     && evalStack[evalStack.length - 1] === x;
@@ -332,7 +352,8 @@ export function rpnApplyOp(state, op) {
   return {
     stack: rest,
     entry: formatCalcAtoms(result),
-    replaceOnDigit: true,
+    replaceOnDigit: false,
+    liftOnDigit: true,
     tape: nextTape,
     error: '',
   };
