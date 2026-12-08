@@ -2859,15 +2859,15 @@
     "s1": {
       "eyebrow": "1 · Die Diagnose",
       "title": "Du hast alles richtig gemacht. Das Geld nicht.",
-      "lead": "Du hast Vollzeit gearbeitet, leichtsinnige Schulden gemieden und Bargeld gespart — doch Lebensmittel und Mieten wurden immer teurer. Ziehe den Regler, um zu sehen, was mit einem US-Dollar von 1995 tatsächlich geschah.",
+      "lead": "Du hast Vollzeit gearbeitet, leichtsinnige Schulden gemieden und Bargeld gespart — doch Lebensmittel und Mieten wurden immer teurer. Ziehe den Regler, um zu sehen, was mit einem US-Dollar von 1971 tatsächlich geschah.",
       "prompt": "Auf 2025 ziehen (reale US-Daten)",
-      "dollarLabel": "Wert von $1,00 aus 1995",
+      "dollarLabel": "Wert von $1,00 aus 1971",
       "dollarSub": "{pct}% der ursprünglichen Kaufkraft für Lebensmittel",
       "top10Label": "Vermögensanteil Top 10 %",
       "top10Sub": "Der reichste 1 von 10 Haushalten",
       "bottom50Label": "Vermögensanteil untere 50 %",
       "bottom50Sub": "Die ärmere Hälfte aller Haushalte zusammen",
-      "citation": "Quellen: FRED CPIAUCSL (BLS CPI-U, 1995–2025) & Federal Reserve Distributional Financial Accounts (DFA).",
+      "citation": "Quellen: FRED CPIAUCSL (BLS CPI-U, 1971–2025) & World Inequality Database (WID.world).",
       "takeaway": "Einfaches Bargeldsparen sollte kein Casinoticket für Aktien oder gehebelte Immobilien erfordern, nur um auf der Stelle zu treten.",
       "deepLink": "Den vollständigen Visions-Essay lesen →"
     },

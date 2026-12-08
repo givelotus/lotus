@@ -2859,15 +2859,15 @@
     "s1": {
       "eyebrow": "1 · El Diagnóstico",
       "title": "Hiciste todo bien. El dinero, no.",
-      "lead": "Trabajaste a tiempo completo, evitaste deudas imprudentes y ahorraste efectivo; aun así, la comida y el alquiler siguieron alejándose. Arrastra el control para ver qué pasó realmente con un dólar estadounidense de 1995.",
+      "lead": "Trabajaste a tiempo completo, evitaste deudas imprudentes y ahorraste efectivo; aun así, la comida y el alquiler siguieron alejándose. Arrastra el control para ver qué pasó realmente con un dólar estadounidense de 1971.",
       "prompt": "Arrastra hasta 2025 (datos reales de EE. UU.)",
-      "dollarLabel": "Valor de $1.00 de 1995",
+      "dollarLabel": "Valor de $1.00 de 1971",
       "dollarSub": "{pct}% del poder adquisitivo original en alimentos",
       "top10Label": "Cuota de riqueza del 10 % superior",
       "top10Sub": "El 1 de cada 10 hogares más ricos",
       "bottom50Label": "Cuota de riqueza del 50 % inferior",
       "bottom50Sub": "La mitad de todos los hogares combinados",
-      "citation": "Fuentes: FRED CPIAUCSL (BLS CPI-U, 1995–2025) y Cuentas Financieras Distributivas de la Reserva Federal (DFA).",
+      "citation": "Fuentes: FRED CPIAUCSL (BLS CPI-U, 1971–2025) y World Inequality Database (WID.world).",
       "takeaway": "Ahorrar efectivo simple no debería exigir un boleto de casino en acciones o bienes raíces apalancados solo para no quedarse atrás.",
       "deepLink": "Leer el ensayo completo de Visión →"
     },
