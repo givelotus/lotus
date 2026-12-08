@@ -2928,7 +2928,9 @@
       },
       "caveatTitle": "Tapat na Trade-Offs & Kung Saan Puwede Pa Ring Mabigo ang Lotus",
       "caveatBody": "Walang protokol na nakakagarantiya ng pagtanggap. Hinaharap pa rin ng Lotus ang matinding kakulangan sa paunang liquidity laban sa USD stablecoins, posibleng pagyanig ng ASIC/hashrate sa maagang paglago, at sagabal sa fiat on-ramp kung kumontra ang mga estado. Hindi rin pinapalitan ng matatag na pera ang demokratikong serbisyong pampubliko—pinapatigil lang nito ang palihim na pagpapalabnaw.",
-      "deepLink": "Basahin ang buong arkitektura ng Pang-ekonomiyang Rapture →"
+      "deepLink": "Basahin ang buong arkitektura ng Pang-ekonomiyang Rapture →",
+      "chartPrompt": "Presyo ng $5 na kape sa 5× na pagdagsa ng demand (10-taong sim)",
+      "yearLabel": "Taon {n}"
     },
     "s5": {
       "eyebrow": "5 · Kaya Ba Talagang Manalo ng Tapat na Pera?",

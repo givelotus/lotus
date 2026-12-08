@@ -799,22 +799,27 @@ const references = computed(() => [
   {
     citation: t("bitcoinEconomics.after.ref1Citation"),
     note: t("bitcoinEconomics.after.ref1Note"),
+    href: "https://www.nber.org/papers/w19747",
   },
   {
     citation: t("bitcoinEconomics.after.ref2Citation"),
     note: t("bitcoinEconomics.after.ref2Note"),
+    href: "https://doi.org/10.1126/science.add2844",
   },
   {
     citation: t("bitcoinEconomics.after.ref3Citation"),
     note: t("bitcoinEconomics.after.ref3Note"),
+    href: "https://doi.org/10.1145/2976749.2978408",
   },
   {
     citation: t("bitcoinEconomics.after.ref4Citation"),
     note: t("bitcoinEconomics.after.ref4Note"),
+    href: "https://www.nber.org/papers/w24717",
   },
   {
     citation: t("bitcoinEconomics.after.ref5Citation"),
     note: t("bitcoinEconomics.after.ref5Note"),
+    href: "https://doi.org/10.1088/1367-2630/aba062",
   },
 ]);
 </script>
@@ -1654,7 +1659,13 @@ const references = computed(() => [
             :key="idx"
             class="btc-refs__item"
           >
-            <strong class="btc-refs__citation">{{ refItem.citation }}</strong>
+            <strong class="btc-refs__citation">
+              <a
+                :href="refItem.href"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ refItem.citation }}</a>
+            </strong>
             <span class="btc-refs__note">{{ refItem.note }}</span>
           </li>
         </ol>

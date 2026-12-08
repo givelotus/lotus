@@ -2928,7 +2928,9 @@
       },
       "caveatTitle": "Trade-Off Jujur & Di Mana Lotus Masih Bisa Gagal",
       "caveatBody": "Tidak ada protokol yang menjamin adopsi. Lotus masih menghadapi jurang likuiditas awal yang berat melawan stablecoin USD, potensi guncangan ASIC/hashrate pada pertumbuhan awal, dan hambatan jalur masuk fiat jika negara menekan. Uang sehat juga tidak menggantikan barang publik demokratis—ia hanya menghentikan penggerusan diam-diam.",
-      "deepLink": "Baca arsitektur lengkap Rapture Ekonomi →"
+      "deepLink": "Baca arsitektur lengkap Rapture Ekonomi →",
+      "chartPrompt": "Harga kopi $5 saat lonjakan adopsi 5× (simulasi 10 tahun)",
+      "yearLabel": "Tahun {n}"
     },
     "s5": {
       "eyebrow": "5 · Bisakah Uang Jujur Benar-Benar Menang?",

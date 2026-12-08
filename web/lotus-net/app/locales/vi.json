@@ -2928,7 +2928,9 @@
       },
       "caveatTitle": "Những Đánh Đổi Thẳng Thắn & Nơi Lotus Vẫn Có Thể Thất Bại",
       "caveatBody": "Không giao thức nào bảo đảm được sự đón nhận. Lotus vẫn đối mặt với khoảng trống thanh khoản khởi đầu khốc liệt trước các stablecoin USD, nguy cơ sốc ASIC/tốc độ băm trong giai đoạn tăng trưởng đầu, và ma sát chuyển đổi tiền pháp định nếu nhà nước phản ứng. Tiền tệ lành mạnh cũng không thay thế các dịch vụ công dân chủ—nó chỉ chặn đứng sự pha loãng ngầm.",
-      "deepLink": "Đọc toàn bộ kiến trúc Rapture Kinh tế →"
+      "deepLink": "Đọc toàn bộ kiến trúc Rapture Kinh tế →",
+      "chartPrompt": "Giá ly cà phê $5 trong làn sóng phổ cập gấp 5 lần (mô phỏng 10 năm)",
+      "yearLabel": "Năm {n}"
     },
     "s5": {
       "eyebrow": "5 · Tiền Trung Thực Có Thực Sự Thắng Được Không?",
