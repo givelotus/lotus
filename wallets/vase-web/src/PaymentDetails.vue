@@ -1,15 +1,21 @@
 <script setup>
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import CompactAddress from './CompactAddress.vue';
 import { formatXpi } from './profile.js';
+import { formatPaymentTimestamp } from './payment-time.js';
 
 const props = defineProps({
   payment: { type: Object, required: true },
   network: { type: String, required: true },
   contactLabel: { type: String, default: '' },
+  timestamp: { type: Number, default: undefined },
   allowFullAddress: { type: Boolean, default: false },
   alwaysShowAddress: { type: Boolean, default: false },
 });
+
+const formattedDate = computed(() =>
+  formatPaymentTimestamp(props.timestamp ?? props.payment?.timestamp ?? props.payment?.recordedAt),
+);
 
 const showFull = ref(false);
 watch(() => props.payment?.recipient, () => {
@@ -20,6 +26,7 @@ watch(() => props.payment?.recipient, () => {
 <template>
   <dl class="payment-details">
     <div><dt>Network</dt><dd>{{ network }}</dd></div>
+    <div v-if="formattedDate.full"><dt>Date</dt><dd><time :datetime="formattedDate.iso">{{ formattedDate.full }}</time></dd></div>
     <div class="recipient">
       <dt>Recipient</dt>
       <dd>

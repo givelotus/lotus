@@ -22,20 +22,13 @@ import {
   truncateContactAddress,
   updateContact,
 } from './contacts.js';
-import {
-  SIDEBAR_DEFAULT_WIDTH,
-  SIDEBAR_MAX_WIDTH,
-  SIDEBAR_MIN_WIDTH,
-  clampSidebarWidth,
-  nextSidebarWidthForKey,
-  readStoredSidebarWidth,
-  writeStoredSidebarWidth,
-} from './sidebar-resize.js';
 import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
 import { parseLotusPaymentUri, rememberSubmittedReceipt } from './payment-intent.js';
 import { formatXpi } from './profile.js';
 import { formatGroupedExactXpi, formatWholeXpi, formatWholeXpiParts } from './display-xpi.js';
+import { formatPaymentTimestamp, paymentTimestampMs } from './payment-time.js';
+import { isTransientSnapshotError, runWithSnapshotRetry } from './sync-retry.js';
 import { getPaymentNote, savePaymentNote, NOTE_MAX_LENGTH } from './notes.js';
 import { normalizeVaseHandle, resolveVaseHandle } from './handle-resolution.js';
 import { formatAtomsInput, parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
@@ -191,10 +184,12 @@ const amount = ref('');
 const payment = ref();
 const history = ref();
 const historyFresh = ref(false);
-const recentPayments = computed(() => history.value?.slice(0, 4));
+const directionFilter = ref('all');
 const paymentId = ref(reportedPaymentId);
 const contactFilter = ref('');
 const hasFilteredPayments = ref(Boolean(reportedPaymentId));
+const ledgerSentinelRef = ref(null);
+let ledgerObserver;
 const receipt = ref();
 const receiptIdField = ref(null);
 const receiptUrl = computed(() => receipt.value?.status === 'confirmed'
@@ -245,6 +240,8 @@ const receiptContactLabel = computed(() => {
   const address = receipt.value?.payment?.recipient?.toLowerCase();
   return address ? (contactsByAddress.value[address] ?? '') : '';
 });
+const receiptTimestamp = computed(() => paymentTimestampMs(receipt.value?.record));
+const receiptTime = computed(() => formatPaymentTimestamp(receiptTimestamp.value));
 
 function refreshContacts() {
   savedContacts.value = listContacts(props.checkpoint);
@@ -437,24 +434,51 @@ const pluginPackages = [
 const normalizedPaymentId = computed(() => paymentId.value.trim().toLowerCase());
 const validPaymentId = computed(() => /^[0-9a-f]{64}$/.test(normalizedPaymentId.value));
 const visiblePayments = computed(() => {
-  if (!validPaymentId.value && normalizedPaymentId.value) return [];
-  return history.value?.filter((record) => (!normalizedPaymentId.value || record.txid === normalizedPaymentId.value)
-    && (!contactFilter.value || record.recipient?.toLowerCase() === contactFilter.value));
+  if (!history.value) return undefined;
+  const query = normalizedPaymentId.value;
+  return history.value.filter((record) => {
+    if (directionFilter.value === 'sent' && record.direction !== 'sent') return false;
+    if (directionFilter.value === 'received' && record.direction !== 'received') return false;
+    if (contactFilter.value && record.recipient?.toLowerCase() !== contactFilter.value) return false;
+    if (!query) return true;
+    if (record.txid.toLowerCase().includes(query)) return true;
+    if (record.recipient?.toLowerCase().includes(query)) return true;
+    const contact = record.recipient ? contactsByAddress.value[record.recipient.toLowerCase()] : '';
+    if (contact && contact.toLowerCase().includes(query)) return true;
+    const note = notesByTxid.value[record.txid];
+    if (note && note.toLowerCase().includes(query)) return true;
+    return false;
+  });
 });
 const historyLimit = ref(HISTORY_PAGE_SIZE);
 const paginatedPayments = computed(() => paginatePayments(visiblePayments.value, historyLimit.value));
-watch([paymentId, contactFilter], () => {
+watch([paymentId, contactFilter, directionFilter], () => {
   historyLimit.value = HISTORY_PAGE_SIZE;
 });
 function showMorePayments() {
+  if (!paginatedPayments.value.hasMore) return;
   historyLimit.value = nextHistoryLimit(historyLimit.value);
 }
+function disconnectLedgerObserver() {
+  ledgerObserver?.disconnect();
+  ledgerObserver = undefined;
+}
+watch([ledgerSentinelRef, () => paginatedPayments.value.hasMore], ([el, hasMore]) => {
+  disconnectLedgerObserver();
+  if (!el || !hasMore || typeof IntersectionObserver === 'undefined') return;
+  ledgerObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        showMorePayments();
+      }
+    },
+    { rootMargin: '240px 0px' },
+  );
+  ledgerObserver.observe(el);
+});
 const historyStatus = computed(() => {
-  if (syncing.value && history.value) return 'Refreshing payments… Showing the last loaded history.';
-  if (chainBusy.value) return 'Checking for payments…';
-  if (!history.value) return 'Payment history is unavailable. Try refreshing.';
-  if (historyFresh.value) return '';
-  return history.value.length ? 'Showing the last loaded payments.' : 'Couldn’t refresh. The last check found no payments.';
+  if (!history.value && !syncing.value) return 'Payment history is unavailable. Try refreshing.';
+  return '';
 });
 const statusText = {
   pending: 'Sent · Waiting for confirmation',
@@ -489,9 +513,7 @@ async function update(action) {
     await action();
   } catch (failure) {
     if (mounted) {
-      error.value = failure instanceof LotusV2SnapshotExpired
-        ? 'The network changed while Vase was checking the wallet. Try again.'
-        : failure.message;
+      error.value = failure.message;
     }
   } finally {
     busy.value = false;
@@ -505,7 +527,7 @@ function scheduleBlockSync() {
   blockSyncTimer = setTimeout(() => {
     blockSyncTimer = undefined;
     if (!mounted || chainBusy.value || props.externalBusy) return;
-    void sync();
+    void sync({ background: true });
   }, BLOCK_SYNC_DEBOUNCE_MS);
 }
 
@@ -531,22 +553,20 @@ function stopBlockSubscription() {
   blockSubscription = undefined;
 }
 
-async function sync() {
+async function sync({ background = false } = {}) {
   if (chainBusy.value || props.externalBusy || !mounted) return;
   initialSyncStarted = true;
   syncing.value = true;
-  balanceFresh.value = false;
-  error.value = '';
+  if (!background) error.value = '';
   syncError.value = '';
-  historyFresh.value = false;
   let refreshed = false;
   try {
-    const client = wallet ?? await openVaseWallet(props.seed, identity => {
+    const client = wallet ?? await runWithSnapshotRetry(() => openVaseWallet(props.seed, identity => {
       if (!mounted) return;
       if (identity.checkpoint !== props.checkpoint) throw new Error('Reopen Vase on the verified network.');
       cacheIdentity = identity;
       balance.value = cachedBalance(identity);
-    });
+    }));
     if (!mounted) return;
     wallet = client;
     immatureTracker = attachImmatureBalanceTracker(client);
@@ -556,19 +576,25 @@ async function sync() {
     const codeAddress = typeof client.getPaymentCodeAddress === 'function'
       ? client.getPaymentCodeAddress() : undefined;
     paymentCodeAddress.value = typeof codeAddress === 'string' ? codeAddress : codeAddress?.raw ?? '';
-    const nextBalance = await client.getBalance();
+    await runWithSnapshotRetry(async () => {
+      const nextBalance = await client.getBalance();
+      if (!mounted) return;
+      balance.value = nextBalance;
+      immatureBalance.value = immatureTracker ? immatureTracker.getImmatureBalance() : 0n;
+      balanceFresh.value = true;
+      if (cacheIdentity) cacheConfirmedCoins(cacheIdentity, client.coins(), nextBalance);
+      await updateHistory();
+    });
     if (!mounted) return;
-    balance.value = nextBalance;
-    immatureBalance.value = immatureTracker ? immatureTracker.getImmatureBalance() : 0n;
-    balanceFresh.value = true;
-    if (cacheIdentity) cacheConfirmedCoins(cacheIdentity, client.coins(), nextBalance);
-    await updateHistory();
     refreshed = true;
   } catch (failure) {
     if (mounted) {
-      syncError.value = failure instanceof LotusV2SnapshotExpired
-        ? 'The network changed while Vase was checking the wallet. Try again.'
-        : failure.message;
+      if (isTransientSnapshotError(failure)) {
+        // Routine block advance mid-scan: never flash a red error banner; catch up quietly.
+        if (walletReady.value) scheduleBlockSync();
+      } else {
+        syncError.value = failure.message;
+      }
     }
   } finally {
     syncing.value = false;
@@ -656,7 +682,9 @@ async function preparePaymentIntent() {
   await show('intent');
   const destination = checkRecipient(address);
   const amountAtoms = checkIntentAmount(amount);
-  const fee = await wallet.estimateFee(requestFor({ recipient: destination, amountAtoms }));
+  const fee = await runWithSnapshotRetry(() =>
+    wallet.estimateFee(requestFor({ recipient: destination, amountAtoms })),
+  );
   if (!mounted) return;
   payment.value = paymentDetails(destination, amountAtoms, fee);
   await show('review');
@@ -669,7 +697,6 @@ function checkIntentAmount(raw) {
 }
 
 async function updateHistory() {
-  historyFresh.value = false;
   const transfers = await wallet.getNativeTransfers({ recoverConfirmedSends: true });
   if (!mounted) return;
   const activity = readActivity(transfers);
@@ -817,7 +844,9 @@ async function review() {
     if (unresolved.value) throw new Error('Check the previous payment before starting another.');
     const address = checkRecipient(recipient.value);
     const amountAtoms = parseLiveAmount(amount.value);
-    const fee = await wallet.estimateFee(requestFor({ recipient: address, amountAtoms }));
+    const fee = await runWithSnapshotRetry(() =>
+      wallet.estimateFee(requestFor({ recipient: address, amountAtoms })),
+    );
     if (!mounted) return;
     if (contactNickname.value.trim()) {
       contactNickname.value = saveContact(props.checkpoint, address, contactNickname.value);
@@ -829,19 +858,21 @@ async function review() {
 }
 
 async function readReceipt(txid) {
-  const status = await checkStatus(txid);
-  if (!mounted) return;
-  receipt.value = { ...receipt.value, txid, status };
-  if (status === 'unknown') unresolved.value = txid;
-  await updateHistory();
-  const record = history.value?.find((item) => item.txid === txid);
-  if (record) {
-    const details = record.direction === 'sent' ? receiptDetails(record) : undefined;
-    receipt.value = { ...receipt.value, record, payment: details };
-    if (details?.recipient && !receiptNickname.value) {
-      receiptNickname.value = getContactLabel(props.checkpoint, details.recipient);
+  await runWithSnapshotRetry(async () => {
+    const status = await checkStatus(txid);
+    if (!mounted) return;
+    receipt.value = { ...receipt.value, txid, status };
+    if (status === 'unknown') unresolved.value = txid;
+    await updateHistory();
+    const record = history.value?.find((item) => item.txid === txid);
+    if (record) {
+      const details = record.direction === 'sent' ? receiptDetails(record) : undefined;
+      receipt.value = { ...receipt.value, record, payment: details };
+      if (details?.recipient && !receiptNickname.value) {
+        receiptNickname.value = getContactLabel(props.checkpoint, details.recipient);
+      }
     }
-  }
+  });
 }
 
 async function openReceipt(txid) {
@@ -981,74 +1012,6 @@ async function refreshPriceReference() {
   } catch {
     if (mounted) priceReference.value = null;
   }
-}
-const homeScreenRef = ref(null);
-const sidebarWidth = ref(readStoredSidebarWidth());
-const isResizingSidebar = ref(false);
-let sidebarDragStartX = 0;
-let sidebarDragStartWidth = SIDEBAR_DEFAULT_WIDTH;
-let homeResizeObserver;
-
-function currentHomeContainerWidth() {
-  return homeScreenRef.value?.getBoundingClientRect().width ?? 0;
-}
-
-function syncSidebarClamp() {
-  const containerWidth = currentHomeContainerWidth();
-  if (containerWidth > 0) {
-    sidebarWidth.value = clampSidebarWidth(sidebarWidth.value, containerWidth);
-  }
-}
-
-watch(homeScreenRef, (el) => {
-  homeResizeObserver?.disconnect();
-  homeResizeObserver = undefined;
-  if (!el) return;
-  syncSidebarClamp();
-  if (typeof ResizeObserver !== 'undefined') {
-    homeResizeObserver = new ResizeObserver(() => {
-      syncSidebarClamp();
-    });
-    homeResizeObserver.observe(el);
-  }
-});
-
-function onSidebarResizeStart(event) {
-  if (event.button !== 0 && event.pointerType === 'mouse') return;
-  event.preventDefault();
-  event.currentTarget?.setPointerCapture?.(event.pointerId);
-  sidebarDragStartX = event.clientX;
-  sidebarDragStartWidth = sidebarWidth.value;
-  isResizingSidebar.value = true;
-}
-
-function onSidebarResizeMove(event) {
-  if (!isResizingSidebar.value) return;
-  const delta = event.clientX - sidebarDragStartX;
-  sidebarWidth.value = clampSidebarWidth(sidebarDragStartWidth + delta, currentHomeContainerWidth());
-}
-
-function onSidebarResizeEnd(event) {
-  if (!isResizingSidebar.value) return;
-  isResizingSidebar.value = false;
-  if (event?.currentTarget?.hasPointerCapture?.(event.pointerId)) {
-    event.currentTarget.releasePointerCapture(event.pointerId);
-  }
-  writeStoredSidebarWidth(sidebarWidth.value);
-}
-
-function onSidebarResizeKeydown(event) {
-  const next = nextSidebarWidthForKey(sidebarWidth.value, event.key, currentHomeContainerWidth());
-  if (next === null) return;
-  event.preventDefault();
-  sidebarWidth.value = next;
-  writeStoredSidebarWidth(next);
-}
-
-function resetSidebarWidth() {
-  const next = clampSidebarWidth(SIDEBAR_DEFAULT_WIDTH, currentHomeContainerWidth());
-  sidebarWidth.value = next;
-  writeStoredSidebarWidth(next);
 }
 
 const newContactLabel = ref('');
@@ -1251,8 +1214,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   mounted = false;
-  homeResizeObserver?.disconnect();
-  homeResizeObserver = undefined;
+  disconnectLedgerObserver();
   clearTimeout(contactCopyTimer);
   stopBlockSubscription();
   cancelHandleLookup();
@@ -1347,35 +1309,31 @@ onBeforeUnmount(() => {
     <div class="vase-body" @touchstart.passive="onBodyTouchStart" @touchend.passive="onBodyTouchEnd">
     <section
       v-if="screen === 'home'"
-      ref="homeScreenRef"
-      class="wallet-overview home-screen"
-      :class="{ 'is-resizing-sidebar': isResizingSidebar }"
-      :style="{ '--home-sidebar-width': `${sidebarWidth}px` }"
+      class="wallet-overview home-screen ledger-layout"
       aria-labelledby="live-heading"
     >
-      <div class="overview-card">
-        <div class="balance-bar">
-          <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
-          <p v-if="balance !== undefined" id="live-balance" class="balance" :title="`Exact on-chain balance: ${formatGroupedExactXpi(balance)}`">
-            <span class="balance-whole">{{ formatWholeXpiParts(balance).amount }}</span>{{ ' ' }}<span class="balance-unit">{{ formatWholeXpiParts(balance).unit }}</span>
-          </p>
-          <p v-if="immatureBalance > 0n" id="live-immature-balance" class="small balance-immature" :title="`Exact maturing: ${formatGroupedExactXpi(immatureBalance)}`">
-            + {{ formatWholeXpi(immatureBalance) }} maturing (coinbase, 100 confirmations)
-          </p>
-          <p v-if="balance !== undefined && priceReference" class="small muted balance-fiat" aria-label="Estimated balance in US dollars">
-            ≈ {{ formatXpiUsdEstimate(balance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference
-          </p>
-          <p v-if="balance !== undefined && (syncing || !balanceFresh)" role="status" class="small muted">
-            {{ syncing ? 'Syncing balance and payments…' : 'Last known balance — refresh to update.' }}
-          </p>
-          <p v-if="balance === undefined" role="status" class="muted">{{ chainBusy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
+      <div class="overview-card ledger-header-card">
+        <div class="ledger-header-top">
+          <div class="balance-bar">
+            <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
+            <p v-if="balance !== undefined" id="live-balance" class="balance" :title="`Exact on-chain balance: ${formatGroupedExactXpi(balance)}`">
+              <span class="balance-whole">{{ formatWholeXpiParts(balance).amount }}</span>{{ ' ' }}<span class="balance-unit">{{ formatWholeXpiParts(balance).unit }}</span>
+            </p>
+            <p v-if="immatureBalance > 0n" id="live-immature-balance" class="small balance-immature" :title="`Exact maturing: ${formatGroupedExactXpi(immatureBalance)}`">
+              + {{ formatWholeXpi(immatureBalance) }} maturing (coinbase, 100 confirmations)
+            </p>
+            <p v-if="balance !== undefined && priceReference" class="small muted balance-fiat" aria-label="Estimated balance in US dollars">
+              ≈ {{ formatXpiUsdEstimate(balance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference
+            </p>
+            <p v-if="balance === undefined" role="status" class="muted">{{ chainBusy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
+          </div>
+          <div class="wallet-actions ledger-header-actions">
+            <button type="button" :disabled="!walletReady || busy || !!unresolved" @click="compose()">Send XPI</button>
+            <button type="button" class="secondary" :disabled="!walletReady || busy" @click="receive">Receive XPI</button>
+          </div>
         </div>
         <p v-if="error || syncError" role="alert" class="error">{{ error || syncError }}</p>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
-        <div class="wallet-actions">
-          <button type="button" :disabled="!walletReady || busy || !!unresolved" @click="compose()">Send XPI</button>
-          <button type="button" class="secondary" :disabled="!walletReady || busy" @click="receive">Receive XPI</button>
-        </div>
         <div v-if="unresolved" class="home-links">
           <button type="button" class="text-button" :disabled="chainBusy" @click="openReceipt(unresolved)">Check payment</button>
         </div>
@@ -1390,34 +1348,67 @@ onBeforeUnmount(() => {
           </div>
         </aside>
       </div>
-      <div
-        class="sidebar-resizer"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize balance sidebar"
-        :aria-valuemin="SIDEBAR_MIN_WIDTH"
-        :aria-valuemax="SIDEBAR_MAX_WIDTH"
-        :aria-valuenow="sidebarWidth"
-        tabindex="0"
-        title="Drag to resize · Double-click to reset"
-        @pointerdown="onSidebarResizeStart"
-        @pointermove="onSidebarResizeMove"
-        @pointerup="onSidebarResizeEnd"
-        @pointercancel="onSidebarResizeEnd"
-        @keydown="onSidebarResizeKeydown"
-        @dblclick="resetSidebarWidth"
-      ></div>
-      <section class="recent-payments" aria-labelledby="recent-payments">
-        <header>
-          <h2 id="recent-payments">Recent payments</h2>
-          <button type="button" class="text-button" @click="show('history')">All payments</button>
+
+      <section class="recent-payments ledger-section" aria-labelledby="recent-payments">
+        <header class="ledger-toolbar">
+          <div class="ledger-toolbar-title">
+            <h2 id="recent-payments">Ledger</h2>
+            <span v-if="visiblePayments" class="ledger-count">{{ visiblePayments.length }}</span>
+          </div>
+          <div class="ledger-filters">
+            <div class="ledger-direction-pills" role="group" aria-label="Filter payments by direction">
+              <button type="button" class="ledger-pill" :class="{ active: directionFilter === 'all' }" :aria-pressed="directionFilter === 'all'" @click="directionFilter = 'all'">All</button>
+              <button type="button" class="ledger-pill" :class="{ active: directionFilter === 'received' }" :aria-pressed="directionFilter === 'received'" @click="directionFilter = 'received'">Received</button>
+              <button type="button" class="ledger-pill" :class="{ active: directionFilter === 'sent' }" :aria-pressed="directionFilter === 'sent'" @click="directionFilter = 'sent'">Sent</button>
+            </div>
+            <div class="ledger-search-wrap">
+              <label for="ledger-search" class="sr-only">Search payments</label>
+              <input
+                id="ledger-search"
+                v-model="paymentId"
+                type="search"
+                class="ledger-search-input"
+                spellcheck="false"
+                autocomplete="off"
+                autocapitalize="off"
+                placeholder="Search txid, contact, or note…"
+                @input="hasFilteredPayments = true"
+              >
+            </div>
+            <select
+              v-if="savedContacts.length"
+              v-model="contactFilter"
+              class="ledger-contact-select"
+              aria-label="Filter by contact"
+            >
+              <option value="">All contacts</option>
+              <option v-for="contact in savedContacts" :key="contact.address" :value="contact.address">{{ contact.label }}</option>
+            </select>
+          </div>
         </header>
-        <p v-if="historyStatus" role="status" class="small muted">{{ historyStatus }}</p>
-        <ActivityList v-if="recentPayments && (recentPayments.length || historyFresh)" :records="recentPayments"
-          :unresolved-payment="unresolved" :contacts="contactsByAddress" :notes="notesByTxid" @open="openReceipt" @pay-again="payAgain" />
-        <p v-if="history && history.length > recentPayments.length" class="small muted history-preview-hint">
-          Showing the {{ recentPayments.length }} most recent of {{ history.length }} payments. Select All payments to view your full private history.
-        </p>
+
+        <p v-if="historyStatus" role="status" class="small muted ledger-status-msg">{{ historyStatus }}</p>
+        <ActivityList
+          v-if="paginatedPayments.items && (paginatedPayments.items.length || historyFresh)"
+          :records="paginatedPayments.items"
+          :unresolved-payment="unresolved"
+          :contacts="contactsByAddress"
+          :notes="notesByTxid"
+          @open="openReceipt"
+          @pay-again="payAgain"
+        />
+        <div
+          v-if="paginatedPayments.hasMore"
+          ref="ledgerSentinelRef"
+          class="ledger-sentinel"
+          aria-hidden="true"
+        ></div>
+        <div v-if="paginatedPayments.items?.length" class="ledger-footer">
+          <p class="small muted">
+            Showing {{ paginatedPayments.items.length }} of {{ visiblePayments.length }} {{ visiblePayments.length === 1 ? 'payment' : 'payments' }}
+          </p>
+          <button v-if="paginatedPayments.hasMore" type="button" class="text-button" @click="showMorePayments">Load more</button>
+        </div>
       </section>
       <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="composeScanned" />
     </section>
@@ -1442,7 +1433,6 @@ onBeforeUnmount(() => {
       <form v-else-if="screen === 'send'" class="send-form venmo-send" @submit.prevent="review">
         <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="scanned => { composeScanned(scanned); scannedContactHint = !getContactLabel(props.checkpoint, scanned.recipient); }" />
         <p v-if="scannedContactHint" role="status" class="small handle-verified">Scanned QR — enter a nickname below to save them to Contacts.</p>
-        <p v-if="syncing" role="status" class="small muted venmo-sync">Checking balance and payments…</p>
         <div class="venmo-amount-stage">
           <label for="live-amount" class="sr-only">Amount in XPI</label>
           <div class="venmo-amount-row">
@@ -1698,8 +1688,7 @@ onBeforeUnmount(() => {
 
       <template v-else-if="screen === 'history'">
         <p class="small muted">Your sent and received payments appear here as the network indexes them. This history is private to this wallet.</p>
-        <button type="button" class="text-button" :disabled="syncing" @click="sync">Refresh payments</button>
-        <p role="status" class="small muted">{{ historyStatus || 'Payment history is up to date.' }}</p>
+        <p v-if="historyStatus" role="status" class="small muted">{{ historyStatus }}</p>
         <label for="payment-id-filter">Find by transaction ID</label>
         <input id="payment-id-filter" v-model="paymentId" type="search" spellcheck="false"
           autocomplete="off" autocapitalize="off" placeholder="Paste 64-character transaction ID…" @input="hasFilteredPayments = true">
@@ -1708,19 +1697,17 @@ onBeforeUnmount(() => {
           <option value="">All contacts</option>
           <option v-for="contact in savedContacts" :key="contact.address" :value="contact.address">{{ contact.label }}</option>
         </select>
-        <p role="status" class="inline-status small muted">
-          <template v-if="normalizedPaymentId">
-            <template v-if="!validPaymentId">Enter all 64 characters of the transaction ID.</template>
-            <template v-else-if="visiblePayments?.length">One matching payment.</template>
-            <template v-else-if="!chainBusy && history">{{ historyFresh ? 'No payment in this wallet matches that ID.' : 'No match in the last loaded history.' }}</template>
-          </template>
-          <template v-else-if="hasFilteredPayments && history">Showing all payments.</template>
-        </p>
         <ActivityList v-if="paginatedPayments.items && (paginatedPayments.items.length || (historyFresh && !normalizedPaymentId))"
           :records="paginatedPayments.items" :unresolved-payment="unresolved" :contacts="contactsByAddress" :notes="notesByTxid" @open="openReceipt" @pay-again="payAgain" />
-        <div v-if="paginatedPayments.hasMore" class="history-pagination">
+        <div
+          v-if="paginatedPayments.hasMore"
+          ref="ledgerSentinelRef"
+          class="ledger-sentinel"
+          aria-hidden="true"
+        ></div>
+        <div v-if="paginatedPayments.items?.length" class="ledger-footer">
           <p class="small muted">Showing {{ paginatedPayments.items.length }} of {{ visiblePayments.length }} payments.</p>
-          <button type="button" class="secondary" @click="showMorePayments">Show more</button>
+          <button v-if="paginatedPayments.hasMore" type="button" class="text-button" @click="showMorePayments">Load more</button>
         </div>
       </template>
 
@@ -1935,7 +1922,10 @@ onBeforeUnmount(() => {
         <textarea id="live-txid" ref="receiptIdField" readonly rows="2" :value="receipt.txid"></textarea>
         <button type="button" class="text-button copy-btn" @click="copyTransactionId">Copy transaction ID</button>
         <p role="status" class="inline-status small muted">{{ copyStatus }}</p>
-        <PaymentDetails v-if="receipt.payment" :payment="receipt.payment" :network="networkName" :contact-label="receiptContactLabel" allow-full-address />
+        <PaymentDetails v-if="receipt.payment" :payment="receipt.payment" :network="networkName" :contact-label="receiptContactLabel" :timestamp="receiptTimestamp ?? undefined" allow-full-address />
+        <p v-else-if="receiptTime.full" class="small muted receipt-time">
+          Date: <time :datetime="receiptTime.iso">{{ receiptTime.full }}</time>
+        </p>
         <form v-if="receipt.record?.direction === 'sent'" class="receipt-contact-form" @submit.prevent="saveReceiptNote">
           <label for="receipt-note">Private note <span class="muted">(only in this browser)</span></label>
           <div class="receipt-contact-row"><input id="receipt-note" v-model="receiptNote" type="text" :maxlength="NOTE_MAX_LENGTH" placeholder="Dinner" :disabled="busy">
@@ -1981,7 +1971,7 @@ onBeforeUnmount(() => {
           <button type="button" :disabled="busy" @click="refreshReceipt">Refresh receipt</button>
           <button v-if="receipt.record?.direction === 'sent' && receipt.record?.recipient && receipt.record?.valueKind !== 'net-wallet-debit'"
             type="button" class="secondary" :disabled="busy || !!unresolved" @click="payAgain(receipt.record)">Pay again</button>
-          <button type="button" class="secondary" :disabled="busy" @click="show('history')">Back to payments</button>
+          <button type="button" class="secondary" :disabled="busy" @click="home">Back to payments</button>
         </div>
       </template>
     </section>
@@ -2254,19 +2244,19 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) { .payment-check { animation: none; } }
 .handle-verified { margin: .35rem 0; color: #34d399; font-size: .88rem; font-weight: 650; }
 
-/* Home split layout: crisp hairline-divided panes instead of floating boxes */
+/* Unified Ledger layout: top balance+actions card followed by full-width infinite-scroll ledger */
 .wallet-overview {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 60rem;
+  margin: 0 auto;
   padding: 0;
-}
-.sidebar-resizer {
-  display: none;
+  gap: 0;
 }
 .overview-card, .recent-payments {
   min-width: 0;
-  padding: 1.35rem 1.1rem;
+  padding: 1.25rem 1.1rem;
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -2274,8 +2264,121 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 .overview-card {
-  background: linear-gradient(180deg, rgba(28, 36, 54, 0.55) 0%, rgba(12, 16, 24, 0) 100%);
+  background: linear-gradient(180deg, rgba(28, 36, 54, 0.52) 0%, rgba(12, 16, 24, 0) 100%);
   border-bottom: 1px solid var(--border-subtle);
+}
+.ledger-header-top {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.ledger-header-actions {
+  margin-top: 0;
+  flex-shrink: 0;
+}
+.ledger-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: .65rem;
+  padding-bottom: .75rem;
+  margin-bottom: .2rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.ledger-toolbar-title {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.ledger-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  padding: .08rem .45rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-subtle);
+  font-size: .74rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.ledger-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+.ledger-direction-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: .2rem;
+  padding: .18rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+}
+.ledger-pill {
+  min-height: 32px;
+  padding: .22rem .7rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: .8rem;
+  font-weight: 600;
+  box-shadow: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.ledger-pill:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+  transform: none;
+}
+.ledger-pill.active {
+  background: rgba(232, 93, 153, 0.22);
+  color: #fbcfe8;
+}
+.ledger-search-wrap {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+.ledger-search-input {
+  width: 100%;
+  min-height: 36px;
+  padding: .35rem .75rem;
+  border-radius: 999px;
+  font-size: .84rem;
+}
+.ledger-contact-select {
+  flex: 0 1 11rem;
+  min-height: 36px;
+  padding: .3rem .65rem;
+  border-radius: 999px;
+  font-size: .82rem;
+}
+.ledger-status-msg {
+  margin: .5rem 0;
+}
+.ledger-sentinel {
+  width: 100%;
+  height: 1px;
+}
+.ledger-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding: .85rem .5rem .25rem;
+  border-top: 1px solid var(--border-subtle);
+  margin-top: .25rem;
+}
+.ledger-footer p { margin: 0; }
+.receipt-time {
+  margin: .35rem 0 .25rem;
+  font-variant-numeric: tabular-nums;
 }
 .balance-bar {
   min-width: 0;
@@ -2657,64 +2760,39 @@ onBeforeUnmount(() => {
     padding-block-end: 0;
   }
   .wallet-overview {
-    grid-template-columns: var(--home-sidebar-width, 360px) 8px minmax(0, 1fr);
-    min-block-size: 100%;
-    align-items: stretch;
-  }
-  .wallet-overview.is-resizing-sidebar {
-    user-select: none;
-    cursor: col-resize;
+    padding: 1.25rem clamp(1.25rem, 3vw, 2rem) 2rem;
+    gap: 1.25rem;
   }
   .overview-card {
-    padding: 1.65rem clamp(1rem, 2vw, 1.55rem);
-    border-bottom: 0;
-    border-right: 0;
+    padding: 1.5rem 1.65rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
+    background: linear-gradient(180deg, rgba(28, 36, 54, 0.62) 0%, rgba(16, 22, 34, 0.45) 100%);
   }
-  .sidebar-resizer {
-    display: flex;
+  .ledger-header-top {
+    flex-direction: row;
     align-items: center;
-    justify-content: center;
-    position: relative;
-    cursor: col-resize;
-    touch-action: none;
-    outline: none;
-    background: transparent;
-  }
-  .sidebar-resizer::before {
-    content: '';
-    width: 1px;
-    height: 100%;
-    background: var(--border-subtle);
-    transition: width 120ms ease, background-color 120ms ease;
-  }
-  .sidebar-resizer::after {
-    content: '';
-    position: absolute;
-    width: 4px;
-    height: 36px;
-    border-radius: 999px;
-    background: rgba(244, 114, 182, 0);
-    transition: background-color 120ms ease;
-  }
-  .sidebar-resizer:hover::before,
-  .sidebar-resizer:focus-visible::before,
-  .wallet-overview.is-resizing-sidebar .sidebar-resizer::before {
-    width: 2px;
-    background: rgba(232, 93, 153, 0.72);
-  }
-  .sidebar-resizer:hover::after,
-  .sidebar-resizer:focus-visible::after,
-  .wallet-overview.is-resizing-sidebar .sidebar-resizer::after {
-    background: rgba(244, 114, 182, 0.85);
-  }
-  .sidebar-resizer:focus-visible {
-    background: rgba(232, 93, 153, 0.08);
+    justify-content: space-between;
+    gap: 1.5rem;
   }
   .recent-payments {
-    padding: 1.5rem clamp(1.15rem, 2.5vw, 1.75rem);
+    padding: 0;
+  }
+  .ledger-toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: .85rem;
+  }
+  .ledger-filters {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+  .ledger-search-wrap {
+    flex: 0 1 16rem;
   }
   .live-wallet .balance {
-    font-size: clamp(1.55rem, 2.3vw, 2.3rem);
+    font-size: clamp(1.85rem, 2.8vw, 2.5rem);
   }
   .live-wallet .panel {
     max-width: 44rem;
