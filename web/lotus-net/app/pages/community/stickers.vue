@@ -3,7 +3,6 @@ const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 import LotusButton from '../../components/ui/LotusButton.vue'
 import LotusCard from '../../components/ui/LotusCard.vue'
-import LotusSelect from '../../components/ui/LotusSelect.vue'
 import { STICKER_QRS } from '../../data/sticker-qrs.js'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -99,14 +98,11 @@ function printSheet() {
 
       <div class="sticker-controls">
         <div class="pack-picker">
-          <label for="sticker-pack-select" class="pack-label">{{ t('stickersPage.packLabel') }}</label>
+          <span class="pack-label">{{ t('stickersPage.packLabel') }}</span>
           <LotusSelect
-            id="sticker-pack-select"
             v-model="selectedPack"
             :options="packOptions"
             :aria-label="t('stickersPage.packAriaLabel')"
-            tone="light"
-            full-width
           />
         </div>
         <LotusButton variant="primary" @click="printSheet">{{ t('stickersPage.printButton') }}</LotusButton>
@@ -173,6 +169,11 @@ function printSheet() {
 </template>
 
 <style scoped>
+.pack-picker :deep(.lotus-select__trigger) {
+  inline-size: 100%;
+}
+
+
 .sticker-lead {
   font-size: clamp(1.08rem, 1.5vw, 1.24rem);
   font-weight: 600;

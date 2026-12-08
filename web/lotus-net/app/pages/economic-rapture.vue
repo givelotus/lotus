@@ -7,7 +7,6 @@ import {
   localizePath,
 } from "../utils/locales"
 import LotusButton from "../components/ui/LotusButton.vue"
-import LotusSelect from "../components/ui/LotusSelect.vue"
 
 // The full-viewport view of the economic-rapture infographic. It is an ordinary
 // route, not an overlay: the site masthead and footer step aside and the bar
@@ -104,7 +103,6 @@ async function toggleFullscreen() {
           :model-value="locale"
           :options="localeOptions"
           :aria-label="t('language.select')"
-          tone="light"
           @update:model-value="onSelectLocale"
         />
         <button type="button" class="rapture-toggle" :aria-pressed="isFullscreen ? 'true' : 'false'" @click="toggleFullscreen">
