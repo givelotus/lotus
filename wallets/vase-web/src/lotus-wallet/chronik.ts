@@ -486,8 +486,20 @@ export function chronikLotusV2Indexer(params: {
       return result.outputs.length > 0;
     },
   };
+  const paymentCodeFetcher: typeof doFetch = async (input, init) => {
+    const response = await doFetch(input, init);
+    if (response.status === 409) {
+      const body = (await response.json().catch(() => undefined)) as
+        | { error?: { code?: unknown }; code?: unknown }
+        | undefined;
+      if (body?.error?.code === "stale_snapshot" || body?.code === "stale_snapshot") {
+        throw new LotusV2SnapshotExpired("Lotus Chronik snapshot expired");
+      }
+    }
+    return response;
+  };
   return {
-    paymentCodeApi: { base, fetcher: doFetch },
+    paymentCodeApi: { base, fetcher: paymentCodeFetcher },
     ...(profile ? nativeCoins() : legacyCoins),
     ...(profile && {
       async readSnapshot(checkpoint, signal): Promise<LotusV2WalletSnapshot> {

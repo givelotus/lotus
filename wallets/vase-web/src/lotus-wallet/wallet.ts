@@ -22,6 +22,7 @@ import {
   deriveLotusPaymentCodeKeys,
   encodeLotusPaymentCodeAddress,
   fetchLotusPaymentCodeRecovery,
+  LOTUS_V2_MAX_MONEY,
   recoverLotusPaymentCodeSpendKey,
   type LotusPaymentCode,
   type LotusV2ChainDescriptor,
@@ -468,7 +469,7 @@ export class LotusV2Wallet implements NativeWalletHandle {
       )
     ) {
       throw new Error(
-        "Select the pinned genesis, index profile and block one for Lotus V2 testnet"
+        "Select the pinned genesis, index profile and block one for Lotus testnet"
       );
     }
     const chain = lotusV2TestnetDescriptor(params.profileId, params.chainId, genesis);
@@ -1032,18 +1033,28 @@ export class LotusV2Wallet implements NativeWalletHandle {
             value?: unknown;
             flags?: unknown;
             token_id?: unknown;
+            has_token?: unknown;
+            has_state?: unknown;
+            is_burn?: unknown;
             branches?: unknown;
             paths?: unknown;
             spend?: unknown;
             creation?: { height?: unknown; tx_index?: unknown };
           }
         | undefined;
-      const outIdx =
-        typeof record?.out_idx === "number"
-          ? record.out_idx
-          : typeof record?.out_idx === "string" && /^(0|[1-9]\d*)$/.test(record.out_idx)
-            ? Number(record.out_idx)
-            : Number.NaN;
+      const parseNonNegativeInt = (raw: unknown): number => {
+        if (typeof raw === "number") {
+          return Number.isSafeInteger(raw) && raw >= 0 ? raw : Number.NaN;
+        }
+        if (typeof raw === "string" && raw.length <= 20 && /^(0|[1-9]\d*)$/.test(raw)) {
+          const parsed = Number(raw);
+          return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : Number.NaN;
+        }
+        return Number.NaN;
+      };
+      const outIdx = parseNonNegativeInt(record?.out_idx);
+      const height = parseNonNegativeInt(record?.creation?.height);
+      const txIndex = parseNonNegativeInt(record?.creation?.tx_index);
       const isPlainFlags = record?.flags === 0 || record?.flags === "0";
       const isSingleKeyhashPath =
         Array.isArray(record?.paths) &&
@@ -1059,27 +1070,35 @@ export class LotusV2Wallet implements NativeWalletHandle {
         outIdx < 0 ||
         outIdx > 0xffffffff ||
         typeof record.value !== "string" ||
-        !/^\d+$/.test(record.value) ||
+        record.value.length > 20 ||
+        !/^(0|[1-9]\d*)$/.test(record.value) ||
         !isPlainFlags ||
         record.token_id !== "00".repeat(32) ||
+        record.has_token === true ||
+        record.has_state === true ||
+        record.is_burn === true ||
         record.spend !== null ||
         !Array.isArray(record.branches) ||
         record.branches.length !== 1 ||
         typeof record.branches[0] !== "string" ||
         !isSingleKeyhashPath ||
-        !record.creation ||
-        !Number.isSafeInteger(Number(record.creation.height))
+        !Number.isSafeInteger(height) ||
+        height < 0 ||
+        height > tip ||
+        !Number.isSafeInteger(txIndex) ||
+        txIndex < 0
       )
         continue;
+      const value = BigInt(record.value);
+      if (value <= 0n || value > LOTUS_V2_MAX_MONEY) continue;
       const target = targetsByRoot.get(record.branches[0]);
       if (!target) continue;
-      const height = Number(record.creation.height);
-      const coinbase = Number(record.creation.tx_index) === 0;
+      const coinbase = txIndex === 0;
       if (coinbase && tip + 1 - height < LOTUS_V2_COINBASE_MATURITY) continue;
       const coin: LotusV2Coin = {
         txid: record.txid,
         outIdx,
-        value: BigInt(record.value),
+        value,
         origin: "payment-code",
         state: "unspent",
         paymentCodeMeta: {
@@ -1374,7 +1393,13 @@ export class LotusV2Wallet implements NativeWalletHandle {
       if ((await read(0, index)) && index === receiveIndex) receiveIndex += 1;
     for (let index = 0; index < changeIndex; index++) await read(1, index);
     await this.recoverPaymentCodeOutputs(reader, tip);
-    coins.push(...this.recoveredPaymentCodeCoins);
+    const seenOutpoints = new Set(coins.map(outpointKey));
+    for (const recoveredCoin of this.recoveredPaymentCodeCoins) {
+      const key = outpointKey(recoveredCoin);
+      if (seenOutpoints.has(key)) continue;
+      seenOutpoints.add(key);
+      coins.push(recoveredCoin);
+    }
     await this.exclusive(async () => {
       signal?.throwIfAborted();
       if (receiveIndex > this.state.receiveIndex)
