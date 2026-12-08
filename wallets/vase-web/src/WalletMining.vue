@@ -318,8 +318,8 @@ async function startMining(event) {
       const replacementStarted = performance.now();
       const replacement = await reserveSession(attempt);
       if (!replacement || attempt !== epoch) return;
-      if (replacement.workerId !== session.workerId || replacement.atomicUnitsPerCoin !== session.atomicUnitsPerCoin) {
-        throw new Error('The pool worker changed. Review pool terms and start again.');
+      if (replacement.atomicUnitsPerCoin !== session.atomicUnitsPerCoin) {
+        throw new Error('The pool parameters changed. Review pool terms and start again.');
       }
       session = replacement;
       sessionStarted = replacementStarted;
@@ -387,13 +387,12 @@ async function startMining(event) {
       },
       async onBlock() {
         if (attempt !== epoch) return;
-        const status = payoutStatus.value;
-        if (status === 'confirmed' || status === 'none') {
-          poolStatus.value = 'Block found. Requesting fresh mining work…';
-          await renewSession(true);
+        if (payoutStatus.value === 'node-changed') {
+          stopMining('The mining node changed. Review pool terms before restarting.');
           return;
         }
-        stopMining('Mining stopped. Check History and review pool terms before restarting.');
+        poolStatus.value = 'Block found! Continuing with fresh mining work…';
+        await renewSession(true);
       },
     });
     miner.setIntensity(intensity.value);

@@ -71,7 +71,7 @@ const props = defineProps({
   externalBusy: { type: Boolean, default: false },
   hasAccountPanel: { type: Boolean, default: false },
 });
-const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'lock-wallet']);
+const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'lock-wallet', 'mining-active']);
 const miningEnabled = typeof __VASE_MINING_ENABLED__ !== 'undefined' && __VASE_MINING_ENABLED__;
 const WalletMining = miningEnabled ? defineAsyncComponent(() => import('./WalletMining.vue')) : null;
 const miningVisited = ref(false);
@@ -86,7 +86,9 @@ const miningSubtitle = computed(() => {
 const isExtensionRuntime = detectExtensionRuntime();
 const showExtensionsEntry = shouldShowBrowserExtensions({ isExtension: isExtensionRuntime });
 function onMiningStatus(status) {
-  miningActive.value = Boolean(status?.active);
+  const nextActive = Boolean(status?.active);
+  if (nextActive !== miningActive.value) emit('mining-active', nextActive);
+  miningActive.value = nextActive;
   miningPhase.value = status?.phase ?? 'idle';
   miningHashRate.value = status?.hashRate ?? '';
 }
@@ -1325,6 +1327,17 @@ onBeforeUnmount(() => {
         <h1 id="live-heading" ref="title" tabindex="-1" class="header-screen-title">{{ screenTitle }}</h1>
       </div>
       <div class="header-right">
+        <button
+          v-if="miningEnabled && miningActive"
+          type="button"
+          class="header-mining-chip"
+          :aria-label="miningHashRate ? `Mining active at ${miningHashRate} — open Mine` : 'Mining active — open Mine'"
+          :title="miningHashRate ? `Mining at ${miningHashRate}` : 'Mining active'"
+          @click="navigatePrimaryTab('mine')"
+        >
+          <span class="header-mining-dot" aria-hidden="true"></span>
+          <span class="header-mining-label">{{ miningHashRate || 'Mining' }}</span>
+        </button>
         <button type="button" class="icon-action-btn" aria-label="Refresh balance" title="Refresh balance" :disabled="chainBusy" @click="sync">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ spinning: syncing }" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
         </button>
@@ -2170,6 +2183,36 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: .5rem;
 }
+.header-mining-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .38rem;
+  min-height: 30px;
+  padding: .22rem .6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, .38);
+  background: rgba(16, 185, 129, .14);
+  color: #6ee7b7;
+  font-size: .78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.header-mining-chip:hover {
+  background: rgba(16, 185, 129, .24);
+  border-color: rgba(52, 211, 153, .62);
+}
+.header-mining-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, .22);
+  flex-shrink: 0;
+}
+.header-mining-label { line-height: 1; }
 .icon-action-btn {
   display: inline-grid;
   place-items: center;
