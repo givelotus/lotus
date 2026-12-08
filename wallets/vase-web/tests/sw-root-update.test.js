@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import vm from 'node:vm';
+import { writeShell } from '../scripts/offline-shell.mjs';
+import { isUpdatableWalletPath } from '../src/testnet-app-update.js';
+
+test('isUpdatableWalletPath accepts / and /live.html and rejects other paths', () => {
+  assert.equal(isUpdatableWalletPath('/'), true);
+  assert.equal(isUpdatableWalletPath('/live.html'), true);
+  assert.equal(isUpdatableWalletPath('/testnet-status.html'), false);
+  assert.equal(isUpdatableWalletPath('/connect.html'), false);
+  assert.equal(isUpdatableWalletPath('/live.html/'), false);
+});
+
+test('offline shell service worker accepts status release and update messages from / and /live.html', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vase-sw-root-'));
+  try {
+    await mkdir(join(dir, 'assets'), { recursive: true });
+    await writeFile(join(dir, 'live.html'), '<!doctype html><script type="module" src="./assets/live-main-abc.js"></script>');
+    await writeFile(join(dir, 'wallet.webmanifest'), '{}');
+    await writeFile(join(dir, 'icon-192.png'), 'png192');
+    await writeFile(join(dir, 'icon-512.png'), 'png512');
+    await writeFile(join(dir, 'assets', 'live-main-abc.js'), 'console.log("ok");');
+
+    await writeShell(dir, 'live.html', 'live.html', { statusUpdates: true });
+    const swSource = await readFile(join(dir, 'sw.js'), 'utf8');
+
+    const listeners = new Map();
+    let skipWaitingCalls = 0;
+    const selfMock = {
+      registration: { scope: 'https://wallet.lotus.net/' },
+      addEventListener(name, handler) {
+        listeners.set(name, handler);
+      },
+      skipWaiting() {
+        skipWaitingCalls += 1;
+        return Promise.resolve();
+      },
+    };
+
+    vm.runInNewContext(swSource, { self: selfMock, URL });
+    const onMessage = listeners.get('message');
+    assert.equal(typeof onMessage, 'function');
+
+    function sendRelease(url, type = 'window') {
+      const received = [];
+      onMessage({
+        source: { type, url },
+        data: 'VASE_STATUS_RELEASE',
+        ports: [{ postMessage: (msg) => received.push(msg) }],
+      });
+      return received[0] ?? null;
+    }
+
+    function sendApply(url, type = 'window') {
+      const promises = [];
+      onMessage({
+        source: { type, url },
+        data: 'VASE_APPLY_STATUS_UPDATE',
+        ports: [],
+        waitUntil: (p) => promises.push(p),
+      });
+      return promises.length;
+    }
+
+    const rootRelease = sendRelease('https://wallet.lotus.net/');
+    const rootHashRelease = sendRelease('https://wallet.lotus.net/#payments');
+    const liveRelease = sendRelease('https://wallet.lotus.net/live.html');
+    const liveHashRelease = sendRelease('https://wallet.lotus.net/live.html#payments=1234');
+
+    assert.match(rootRelease, /^[0-9a-f]{64}$/);
+    assert.equal(rootHashRelease, rootRelease);
+    assert.equal(liveRelease, rootRelease);
+    assert.equal(liveHashRelease, rootRelease);
+
+    assert.equal(sendApply('https://wallet.lotus.net/'), 1);
+    assert.equal(sendApply('https://wallet.lotus.net/live.html'), 1);
+    assert.equal(skipWaitingCalls, 2);
+
+    // Launcher or non-window documents must still be rejected
+    assert.equal(sendRelease('https://wallet.lotus.net/testnet-status.html?profile=test'), null);
+    assert.equal(sendRelease('https://wallet.lotus.net/live.html?foo=1'), null);
+    assert.equal(sendRelease('https://wallet.lotus.net/', 'worker'), null);
+    assert.equal(sendApply('https://wallet.lotus.net/testnet-status.html'), 0);
+    assert.equal(skipWaitingCalls, 2);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   createRpnState,
   formatCalcAtoms,
+  formatRpnTape,
   parseCalcAtoms,
   rpnApplyOp,
   rpnBackspace,
@@ -56,6 +57,8 @@ test('RPN swap, backspace, clear, and error guards work safely', () => {
   s = rpnSwap(s);
   assert.equal(s.entry, '10');
   assert.deepEqual(s.stack, [4_000_000n]);
+  assert.deepEqual(s.tape, ['10', '4', '⇅']);
+  assert.equal(formatRpnTape(s), '10 4 ⇅');
 
   // Negative subtraction blocked cleanly
   const neg = rpnApplyOp(s, '−');
@@ -75,4 +78,135 @@ test('RPN swap, backspace, clear, and error guards work safely', () => {
   assert.equal(parseCalcAtoms('1.000001'), 1_000_001n);
   assert.equal(formatCalcAtoms(1_000_001n), '1.000001');
   assert.deepEqual(rpnClear(), createRpnState(''));
+});
+
+test('RPN expression tape tracks full expression and resets cleanly on fresh entry', () => {
+  let s = createRpnState();
+  assert.equal(formatRpnTape(s), '');
+
+  s = rpnDigit(s, '5');
+  s = rpnDigit(s, '9');
+  assert.equal(formatRpnTape(s), '');
+
+  s = rpnEnter(s);
+  assert.deepEqual(s.stack, [59_000_000n]);
+  assert.deepEqual(s.tape, ['59']);
+  assert.equal(s.entry, '59');
+  assert.equal(s.replaceOnDigit, true);
+  assert.equal(formatRpnTape(s), '59');
+
+  s = rpnDigit(s, '2');
+  assert.equal(s.entry, '2');
+  assert.equal(s.replaceOnDigit, false);
+  assert.equal(formatRpnTape(s), '59 2');
+
+  s = rpnApplyOp(s, '+');
+  assert.deepEqual(s.stack, []);
+  assert.equal(s.entry, '61');
+  assert.deepEqual(s.tape, ['59', '2', '+']);
+  assert.equal(s.replaceOnDigit, true);
+  assert.equal(formatRpnTape(s), '59 2 + = 61');
+
+  // Pressing Enter after a result keeps the tape and lets the user chain another op
+  let chained = rpnEnter(s);
+  assert.deepEqual(chained.stack, [61_000_000n]);
+  assert.deepEqual(chained.tape, ['59', '2', '+']);
+  assert.equal(formatRpnTape(chained), '59 2 +');
+
+  chained = rpnDigit(chained, '3');
+  assert.equal(formatRpnTape(chained), '59 2 + 3');
+
+  chained = rpnApplyOp(chained, '×');
+  assert.equal(chained.entry, '183');
+  assert.deepEqual(chained.tape, ['59', '2', '+', '3', '×']);
+  assert.equal(formatRpnTape(chained), '59 2 + 3 × = 183');
+
+  // Typing a fresh digit right after a completed expression resets the old tape
+  const fresh = rpnDigit(s, '4');
+  assert.deepEqual(fresh.tape, []);
+  assert.deepEqual(fresh.stack, []);
+  assert.equal(fresh.entry, '4');
+  assert.equal(formatRpnTape(fresh), '');
+});
+
+test('RPN backspace deletes one symbol at a time across numbers, Enter, and operators', () => {
+  // Build: 59 Enter 2 + Enter 3 × => 59 2 + 3 × = 183
+  let s = createRpnState();
+  for (const ch of ['5', '9']) s = rpnDigit(s, ch);
+  s = rpnEnter(s);
+  s = rpnDigit(s, '2');
+  s = rpnApplyOp(s, '+');
+  s = rpnEnter(s);
+  s = rpnDigit(s, '3');
+  s = rpnApplyOp(s, '×');
+  assert.equal(formatRpnTape(s), '59 2 + 3 × = 183');
+  assert.equal(s.entry, '183');
+
+  // Delete × -> restores 59 2 + 3 with entry '3' and stack [61]
+  s = rpnBackspace(s);
+  assert.equal(s.entry, '3');
+  assert.deepEqual(s.stack, [61_000_000n]);
+  assert.equal(formatRpnTape(s), '59 2 + 3');
+
+  // Delete '3' -> entry '' with tape 59 2 +
+  s = rpnBackspace(s);
+  assert.equal(s.entry, '');
+  assert.deepEqual(s.stack, [61_000_000n]);
+  assert.equal(formatRpnTape(s), '59 2 +');
+
+  // Delete Enter after 59 2 + -> restores 59 2 + = 61
+  s = rpnBackspace(s);
+  assert.equal(s.entry, '61');
+  assert.deepEqual(s.stack, []);
+  assert.equal(formatRpnTape(s), '59 2 + = 61');
+
+  // Delete + -> restores 59 2 with entry '2' and stack [59]
+  s = rpnBackspace(s);
+  assert.equal(s.entry, '2');
+  assert.deepEqual(s.stack, [59_000_000n]);
+  assert.equal(formatRpnTape(s), '59 2');
+
+  // Delete '2' -> entry '' with tape 59
+  s = rpnBackspace(s);
+  assert.equal(s.entry, '');
+  assert.deepEqual(s.stack, [59_000_000n]);
+  assert.equal(formatRpnTape(s), '59');
+
+  // Delete Enter -> pops 59 into editable entry
+  s = rpnBackspace(s);
+  assert.equal(s.entry, '59');
+  assert.deepEqual(s.stack, []);
+  assert.equal(formatRpnTape(s), '');
+
+  // Delete '9', then '5' -> empty
+  s = rpnBackspace(s);
+  assert.equal(s.entry, '5');
+  s = rpnBackspace(s);
+  assert.equal(s.entry, '');
+  assert.deepEqual(s.tape, []);
+  assert.deepEqual(s.stack, []);
+
+  // Also verify single-symbol deletion through −, ÷, and ⇅
+  let ops = createRpnState('20');
+  ops = rpnEnter(ops);
+  ops = rpnDigit(ops, '5');
+  ops = rpnApplyOp(ops, '−');
+  assert.equal(formatRpnTape(ops), '20 5 − = 15');
+  ops = rpnBackspace(ops);
+  assert.equal(formatRpnTape(ops), '20 5');
+  assert.equal(ops.entry, '5');
+
+  ops = rpnApplyOp(ops, '÷');
+  assert.equal(formatRpnTape(ops), '20 5 ÷ = 4');
+  ops = rpnBackspace(ops);
+  assert.equal(formatRpnTape(ops), '20 5');
+  assert.equal(ops.entry, '5');
+
+  ops = rpnSwap(ops);
+  assert.equal(formatRpnTape(ops), '20 5 ⇅');
+  assert.equal(ops.entry, '20');
+  ops = rpnBackspace(ops);
+  assert.equal(formatRpnTape(ops), '20 5');
+  assert.equal(ops.entry, '5');
+  assert.deepEqual(ops.stack, [20_000_000n]);
 });

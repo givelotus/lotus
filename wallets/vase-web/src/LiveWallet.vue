@@ -983,7 +983,9 @@ onBeforeUnmount(() => {
       <form v-else-if="screen === 'send'" class="send-form venmo-send" @submit.prevent="review">
         <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="scanned => { composeScanned(scanned); scannedContactHint = !getContactLabel(props.checkpoint, scanned.recipient); }" />
         <p v-if="scannedContactHint" role="status" class="small handle-verified">Scanned QR — enter a nickname below to save them to Contacts.</p>
-        <p v-if="syncing" role="status" class="small muted venmo-sync">Checking balance and payments…</p>
+        <div class="venmo-sync-slot">
+          <p v-if="syncing" role="status" class="small muted venmo-sync">Checking balance and payments…</p>
+        </div>
         <div class="venmo-amount-stage">
           <label for="live-amount" class="sr-only">Amount in XPI</label>
           <div class="venmo-amount-row">
@@ -1815,8 +1817,16 @@ onBeforeUnmount(() => {
   max-width: 28rem;
   margin: 0 auto;
 }
+.venmo-sync-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.35rem;
+  min-height: 1.35rem;
+}
 .venmo-sync {
   margin: 0;
+  line-height: 1.35rem;
   text-align: center;
 }
 .venmo-amount-stage {
