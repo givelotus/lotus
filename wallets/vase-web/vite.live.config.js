@@ -32,7 +32,10 @@ export default defineConfig({
   resolve: {
     alias: {
       '#frank-codex32': resolve('node_modules/.vase-frank-lab/packages/codex32/src/bip93-codex32.ts'),
-      '#frank-lotus-wallet': resolve('node_modules/.vase-frank-lab/packages/wallet/lotus-v2'),
+      '#frank-lotus-wallet': resolve('src/lotus-wallet'),
+      '#lotus-sdk': resolve('../../sdk/typescript/nakamoto/src'),
+      '@noble/hashes': resolve('node_modules/@noble/hashes/esm'),
+      '@noble/curves': resolve('node_modules/@noble/curves/esm'),
     },
   },
   build: { outDir: process.env.VASE_LIVE_OUT_DIR ?? 'dist-live', copyPublicDir: false,

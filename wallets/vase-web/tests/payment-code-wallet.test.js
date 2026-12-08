@@ -1,0 +1,552 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createServer } from 'vite';
+import { parseLiveRecipient } from '../src/live-payment.js';
+
+const bytes = (fill) => new Uint8Array(32).fill(fill);
+
+async function withViteModules(fn) {
+  const server = await createServer({
+    configFile: 'vite.live.config.js',
+    server: { middlewareMode: true, watch: null, hmr: false },
+    appType: 'custom',
+  });
+  try {
+    const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');
+    const chronikMod = await server.ssrLoadModule('/src/lotus-wallet/chronik.ts');
+    const chainTypesMod = await server.ssrLoadModule('/src/lotus-wallet/chain-types.ts');
+    const networkMod = await server.ssrLoadModule('/src/lotus-wallet/network.ts');
+    const sdkMod = await server.ssrLoadModule('#lotus-sdk/lotus-v2.ts');
+    const immatureMod = await server.ssrLoadModule('/src/immature-balance.js');
+    await fn({ walletMod, chronikMod, chainTypesMod, networkMod, sdkMod, immatureMod });
+  } finally {
+    await server.close();
+  }
+}
+
+test('LotusV2Wallet derives type-2 payment codes, validates network boundaries, and rejects type-2 as a spend root', async () => {
+  await withViteModules(async ({ walletMod, networkMod, sdkMod }) => {
+    const { LotusV2Wallet, memoryLotusV2WalletStore } = walletMod;
+    const { lotusV2AddressRoot, parseLotusV2Recipient } = networkMod;
+    const { LOTUS_V2_REGTEST, LOTUS_V2_TESTNET, decodeLotusPaymentCodeAddress, deriveLotusPaymentCodeKeys, encodeLotusPaymentCodeAddress } = sdkMod;
+
+    const checkpoint = { height: 0, hash: '11'.repeat(32) };
+    const indexer = {
+      listUnspent: async () => [],
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      transactionState: async () => 'unknown',
+      broadcast: async () => undefined,
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => 200,
+    };
+
+    const regtestWallet = await LotusV2Wallet.create({
+      chainIdentifier: 'lotus-v2-regtest',
+      seed: bytes(41),
+      indexer,
+      checkpoint,
+      storeFor: () => memoryLotusV2WalletStore(),
+    });
+    const regtestCode = regtestWallet.getPaymentCodeAddress().raw;
+    assert.match(regtestCode, /^rxpi1/);
+    const decoded = decodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, regtestCode);
+    assert.equal(decoded.scanPublicKey.length, 32);
+    assert.equal(decoded.spendPublicKey.length, 32);
+
+    // parseRecipient accepts uppercase/lowercase current-network type-2 payment code
+    assert.deepEqual(regtestWallet.parseRecipient(regtestCode.toUpperCase()), { raw: regtestCode });
+    // Rejects corrupted checksum
+    assert.equal(regtestWallet.parseRecipient(`${regtestCode.slice(0, -1)}q`), undefined);
+
+    // Never treats a type-2 payment code as a spend root
+    assert.throws(() => lotusV2AddressRoot('regtest', regtestCode), /not a spend destination/);
+
+    // Rejects wrong-network payment code
+    const testnetKeys = deriveLotusPaymentCodeKeys(bytes(42));
+    const testnetCode = encodeLotusPaymentCodeAddress(LOTUS_V2_TESTNET, testnetKeys.code);
+    assert.match(testnetCode, /^txpi1/);
+    assert.equal(regtestWallet.parseRecipient(testnetCode), undefined);
+    assert.throws(() => parseLotusV2Recipient('testnet', regtestCode), /unavailable on/);
+    testnetKeys.scanSecret.fill(0);
+    testnetKeys.spendSecret.fill(0);
+  });
+});
+
+test('LotusV2Wallet estimates fee, enforces expectedFee, and sends 2-output (+ change) payment-code transactions', async () => {
+  await withViteModules(async ({ walletMod, networkMod, sdkMod }) => {
+    const { LotusV2Wallet, LotusV2FeeChangedError } = walletMod;
+    const { lotusV2AddressRoot } = networkMod;
+    const { LOTUS_V2_REGTEST, decodeLotusV2Transaction, deriveLotusPaymentCodeKeys, encodeLotusPaymentCodeAddress } = sdkMod;
+
+    const checkpoint = { height: 0, hash: '11'.repeat(32) };
+    let firstAddress = '';
+    let broadcasted = '';
+    let stored = '';
+    const indexer = {
+      listUnspent: async (root) =>
+        root === lotusV2AddressRoot('regtest', firstAddress)
+          ? [{ txid: '22'.repeat(32), outIdx: 0, value: 10_000_000n, height: 1, coinbase: false }]
+          : [],
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      transactionState: async () => 'unknown',
+      broadcast: async (raw) => { broadcasted = raw; },
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => 200,
+    };
+    const wallet = await LotusV2Wallet.create({
+      chainIdentifier: 'lotus-v2-regtest',
+      seed: bytes(17),
+      indexer,
+      checkpoint,
+      storeFor: (address) => {
+        firstAddress = address;
+        return {
+          load: () => stored || undefined,
+          save: (text) => { stored = text; },
+        };
+      },
+    });
+
+    const receiverKeys = deriveLotusPaymentCodeKeys(bytes(23));
+    const recipient = { raw: encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, receiverKeys.code) };
+    const value = 2_000_000n;
+    const quote = await wallet.estimateFee({ recipient, value });
+    assert.ok(quote > 0n);
+
+    // expectedFee mismatch throws LotusV2FeeChangedError before signing
+    await assert.rejects(
+      () => wallet.sendNative({ recipient, value, expectedFee: quote - 1n }),
+      (err) => err instanceof LotusV2FeeChangedError && err.actualFee === quote
+    );
+    assert.equal(broadcasted, '');
+
+    let wasDurableAtSigning = false;
+    const sent = await wallet.sendNative({
+      recipient,
+      value,
+      expectedFee: quote,
+      onSigned: async (transaction) => {
+        wasDurableAtSigning = JSON.parse(stored).pending.some((p) => p.txid === transaction.txHash);
+      },
+    });
+    assert.equal(wasDurableAtSigning, true);
+    assert.ok(broadcasted.length > 0);
+    assert.deepEqual(sent.rawTransactions, [broadcasted]);
+
+    const tx = decodeLotusV2Transaction(LOTUS_V2_REGTEST, Uint8Array.from(Buffer.from(broadcasted, 'hex')));
+    assert.equal(tx.outputs.length, 3); // notification burn, derived keyhash payment, change
+    assert.equal(tx.outputs[0].burn, true);
+    assert.equal(tx.outputs[0].value, 0n);
+    assert.deepEqual(tx.outputs[0].paths, []);
+    assert.equal(tx.outputs[0].branches.length, 3);
+    assert.equal(tx.outputs[1].value, value);
+    assert.deepEqual(tx.outputs[1].paths, [[0]]);
+    assert.equal(tx.outputs[1].branches.length, 1);
+
+    assert.ok(!stored.includes('scanSecret'));
+    assert.ok(!stored.includes('spendSecret'));
+    receiverKeys.scanSecret.fill(0);
+    receiverKeys.spendSecret.fill(0);
+  });
+});
+
+test('LotusV2Wallet recovers payment-code outputs, spends them, clears reorged targets, rejects spoofed multi-branch outputs, and works with attachImmatureBalanceTracker', async () => {
+  await withViteModules(async ({ walletMod, networkMod, sdkMod, immatureMod }) => {
+    const { LotusV2Wallet, lotusV2StoreKey } = walletMod;
+    const { lotusV2KeyhashDestination, lotusV2XOnlyKey, toHex } = networkMod;
+    const { LOTUS_V2_REGTEST, createLotusPaymentCodeOutputs, deriveLotusPaymentCodeKeys, lotusPaymentCodeNotificationTag } = sdkMod;
+    const { attachImmatureBalanceTracker } = immatureMod;
+
+    const checkpoint = { height: 0, hash: '33'.repeat(32) };
+    const walletSeed = bytes(63);
+    const keys = deriveLotusPaymentCodeKeys(walletSeed);
+    const binding = { chainId: LOTUS_V2_REGTEST.chainId, genesis: LOTUS_V2_REGTEST.genesisHash };
+    const oneTime = createLotusPaymentCodeOutputs(LOTUS_V2_REGTEST, binding, keys.code, bytes(7), 3_000_000n);
+    const burn = {
+      is_burn: true,
+      txid: '44'.repeat(32),
+      out_idx: '0',
+      branches: oneTime.notification.branches.map(toHex),
+    };
+    const validOutput = {
+      txid: '44'.repeat(32),
+      out_idx: '1',
+      value: '3000000',
+      flags: '0',
+      token_id: '00'.repeat(32),
+      branches: [toHex(oneTime.payment.branches[0])],
+      paths: [['0']],
+      spend: null,
+      creation: { height: '1', tx_index: '1' },
+    };
+    const spoofedMultiBranchOutput = {
+      txid: '45'.repeat(32),
+      out_idx: '1',
+      value: '9000000',
+      flags: '0',
+      token_id: '00'.repeat(32),
+      branches: ['aa'.repeat(32), toHex(oneTime.payment.branches[0])],
+      paths: [['0']],
+      spend: null,
+      creation: { height: '1', tx_index: '1' },
+    };
+
+    let notifications = [{ record: burn }];
+    let snapshotToken = 'snap-1';
+    let broadcast = '';
+    let transactionState = 'unknown';
+    let blockHashCalls = 0;
+
+    const fetcher = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/v2/explorer/v1/status')) {
+        return new Response(JSON.stringify({
+          ready: true,
+          capabilities: { branches: true, outputs: true },
+          binding: { chain_id: binding.chainId, genesis: binding.genesis },
+        }));
+      }
+      const query = JSON.parse(String(init?.body ?? '{}'));
+      const items =
+        query.any_branch?.[0] === toHex(lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding))
+          ? notifications
+          : notifications.length > 0 && query.any_branch?.includes(toHex(oneTime.payment.branches[0]))
+            ? [{ record: validOutput }, { record: spoofedMultiBranchOutput }]
+            : [];
+      return new Response(JSON.stringify({
+        snapshot_token: snapshotToken,
+        data: { items, next_cursor: null, exhausted: true },
+      }));
+    };
+
+    let firstAddressRoot = '';
+    const immatureCoin = { txid: '99'.repeat(32), outIdx: 0, value: 5_000_000n, height: 150, coinbase: true };
+    const makeReader = () => ({
+      snapshotIdentity: snapshotToken,
+      listUnspent: async (root) => (root === firstAddressRoot ? [immatureCoin] : []),
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      tipHeight: async () => 200,
+      transactionState: async () => transactionState,
+    });
+
+    const indexer = {
+      paymentCodeApi: { base: 'https://chronik.example', fetcher },
+      readSnapshot: async () => makeReader(),
+      listUnspent: async () => [],
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      transactionState: async () => transactionState,
+      broadcast: async (raw) => { broadcast = raw; },
+      blockHash: async () => { blockHashCalls += 1; return checkpoint.hash; },
+      tipHeight: async () => 200,
+    };
+
+    // Pre-seed a legacy v2 stored state without paymentCodeTargets to verify seamless migration
+    let stored = JSON.stringify({
+      version: 2,
+      chainIdentifier: 'lotus-v2-regtest',
+      checkpoint,
+      receiveIndex: 0,
+      changeIndex: 0,
+      pending: [],
+      consumedInputs: [],
+      sends: [],
+    });
+    let keyFormat = '';
+    const wallet = await LotusV2Wallet.create({
+      chainIdentifier: 'lotus-v2-regtest',
+      seed: walletSeed,
+      indexer,
+      checkpoint,
+      storeFor: (firstAddress) => {
+        firstAddressRoot = networkMod.lotusV2AddressRoot('regtest', firstAddress);
+        keyFormat = lotusV2StoreKey({
+          chainIdentifier: 'lotus-v2-regtest',
+          checkpointHash: checkpoint.hash,
+          firstAddress,
+        });
+        return {
+          load: () => stored || undefined,
+          save: (text) => { stored = text; },
+        };
+      },
+    });
+    assert.match(keyFormat, /^frank:lotus-v2-wallet:v2:lotus-v2-regtest:/);
+
+    const tracker = attachImmatureBalanceTracker(wallet);
+
+    // Only the valid 3_000_000n payment-code output is spendable; spoofed multi-branch is ignored;
+    // immature coinbase (5_000_000n at height 150, tip 200) is tracked separately.
+    assert.equal(await wallet.getBalance(), 3_000_000n);
+    assert.equal(tracker.getImmatureBalance(), 5_000_000n);
+    assert.deepEqual(wallet.coins().map((c) => c.origin), ['payment-code']);
+    // When readSnapshot provides snapshotIdentity, blockHash(tip) is never called!
+    assert.equal(blockHashCalls, 0);
+    assert.equal(JSON.parse(stored).paymentCodeSnapshot, 'snap-1');
+    assert.ok(!stored.includes('scanSecret'));
+    assert.ok(!stored.includes('spendSecret'));
+
+    // Spend the recovered payment-code coin to a standard address
+    const recipient = lotusV2KeyhashDestination('regtest', lotusV2XOnlyKey(bytes(9))).address;
+    await wallet.sendNative({ recipient: { raw: recipient }, value: 1_000_000n });
+    assert.ok(broadcast.length > 0);
+
+    // Simulate reorg where notification disappears at a new snapshot
+    transactionState = 'confirmed';
+    notifications = [];
+    snapshotToken = 'snap-2';
+    assert.equal(await wallet.getBalance(), 0n);
+    assert.deepEqual(JSON.parse(stored).paymentCodeTargets, []);
+
+    keys.scanSecret.fill(0);
+    keys.spendSecret.fill(0);
+  });
+});
+
+test('parseLiveRecipient accepts valid type-2 payment codes in Node and rejects malformed or wrong-network codes', async () => {
+  await withViteModules(async ({ sdkMod }) => {
+    const {
+      LOTUS_V2_REGTEST,
+      LOTUS_V2_TESTNET,
+      deriveLotusPaymentCodeKeys,
+      encodeLotusPaymentCodeAddress,
+    } = sdkMod;
+
+    const regtestKeys = deriveLotusPaymentCodeKeys(bytes(51));
+    const regtestCode = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, regtestKeys.code);
+    const testnetKeys = deriveLotusPaymentCodeKeys(bytes(52));
+    const testnetCode = encodeLotusPaymentCodeAddress(LOTUS_V2_TESTNET, testnetKeys.code);
+
+    // Valid lowercase and uppercase on matching networks
+    assert.equal(parseLiveRecipient(regtestCode, LOTUS_V2_REGTEST), regtestCode);
+    assert.equal(parseLiveRecipient(`  ${regtestCode.toUpperCase()}  `, LOTUS_V2_REGTEST), regtestCode);
+    assert.equal(parseLiveRecipient(testnetCode, LOTUS_V2_TESTNET), testnetCode);
+    assert.equal(parseLiveRecipient(testnetCode.toUpperCase(), LOTUS_V2_TESTNET), testnetCode);
+
+    // Rejects wrong-network, mixed-case, and corrupted checksum
+    assert.throws(() => parseLiveRecipient(testnetCode, LOTUS_V2_REGTEST), /Enter a valid Lotus regtest address/);
+    assert.throws(() => parseLiveRecipient(regtestCode, LOTUS_V2_TESTNET), /Enter a valid Lotus testnet address/);
+    assert.throws(
+      () => parseLiveRecipient(`${regtestCode.slice(0, 6).toUpperCase()}${regtestCode.slice(6)}`, LOTUS_V2_REGTEST),
+      /Enter a valid Lotus regtest address/
+    );
+    const corrupted = `${regtestCode.slice(0, -1)}${regtestCode.endsWith('q') ? 'p' : 'q'}`;
+    assert.throws(() => parseLiveRecipient(corrupted, LOTUS_V2_REGTEST), /Enter a valid Lotus regtest address/);
+
+    regtestKeys.scanSecret.fill(0);
+    regtestKeys.spendSecret.fill(0);
+    testnetKeys.scanSecret.fill(0);
+    testnetKeys.spendSecret.fill(0);
+  });
+});
+
+test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates records strictly, sync deduplicates outpoints, and chronik translates 409 stale_snapshot', async () => {
+  await withViteModules(async ({ walletMod, chronikMod, chainTypesMod, networkMod, sdkMod }) => {
+    const { LotusV2Wallet, memoryLotusV2WalletStore } = walletMod;
+    const { chronikLotusV2Indexer, LotusV2SnapshotExpired } = chronikMod;
+    const { NativeFeeExceededError } = chainTypesMod;
+    const { lotusV2AddressRoot } = networkMod;
+    const {
+      LOTUS_V2_REGTEST,
+      LOTUS_V2_MAX_MONEY,
+      createLotusPaymentCodeOutputs,
+      deriveLotusPaymentCodeKeys,
+      encodeLotusPaymentCodeAddress,
+    } = sdkMod;
+
+    // 1. Chronik paymentCodeApi.fetcher translates HTTP 409 stale_snapshot to LotusV2SnapshotExpired
+    const staleIndexer = chronikLotusV2Indexer({
+      url: 'https://chronik.example',
+      fetch: async () => new Response(JSON.stringify({ error: { code: 'stale_snapshot' } }), { status: 409 }),
+    });
+    await assert.rejects(
+      () => staleIndexer.paymentCodeApi.fetcher('https://chronik.example/v2/explorer/v1/branches/outputs'),
+      (err) => err instanceof LotusV2SnapshotExpired
+    );
+
+    // 2. maxFee enforcement on sendPaymentCode
+    const checkpoint = { height: 0, hash: '11'.repeat(32) };
+    let firstAddress = '';
+    let broadcastCalled = false;
+    const feeWallet = await LotusV2Wallet.create({
+      chainIdentifier: 'lotus-v2-regtest',
+      seed: bytes(61),
+      indexer: {
+        listUnspent: async (root) =>
+          root === lotusV2AddressRoot('regtest', firstAddress)
+            ? [{ txid: '22'.repeat(32), outIdx: 0, value: 10_000_000n, height: 1, coinbase: false }]
+            : [],
+        hasHistory: async () => false,
+        listOutputs: async () => [],
+        transactionState: async () => 'unknown',
+        broadcast: async () => { broadcastCalled = true; },
+        blockHash: async () => checkpoint.hash,
+        tipHeight: async () => 200,
+      },
+      checkpoint,
+      storeFor: (addr) => {
+        firstAddress = addr;
+        return memoryLotusV2WalletStore();
+      },
+    });
+    const receiverKeys = deriveLotusPaymentCodeKeys(bytes(62));
+    const recipient = { raw: encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, receiverKeys.code) };
+    await assert.rejects(
+      () => feeWallet.sendNative({ recipient, value: 2_000_000n, maxFee: 1n }),
+      (err) => err instanceof NativeFeeExceededError
+    );
+    assert.equal(broadcastCalled, false);
+    receiverKeys.scanSecret.fill(0);
+    receiverKeys.spendSecret.fill(0);
+
+    // 3. Strict validation & outpoint deduplication in recoverPaymentCodeOutputs / sync
+    const walletSeed = bytes(63);
+    const keys = deriveLotusPaymentCodeKeys(walletSeed);
+    const binding = { chainId: LOTUS_V2_REGTEST.chainId, genesis: LOTUS_V2_REGTEST.genesisHash };
+    const created = createLotusPaymentCodeOutputs(LOTUS_V2_REGTEST, binding, keys.code, bytes(64), 4_000_000n);
+    const burnRoot = Buffer.from(created.notification.branches[0]).toString('hex');
+    const payRoot = Buffer.from(created.payment.branches[0]).toString('hex');
+    const dupTxid = 'aa'.repeat(32);
+
+    const fetcher = async (url, init) => {
+      if (url.endsWith('/v2/explorer/v1/status')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ready: true,
+            capabilities: { branches: true, outputs: true },
+            binding: {
+              chain_id: LOTUS_V2_REGTEST.chainId,
+              genesis: LOTUS_V2_REGTEST.genesisHash,
+            },
+          }),
+        };
+      }
+      const body = JSON.parse(init?.body ?? '{}');
+      const branch = body.any_branch?.[0];
+      if (branch === burnRoot) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            snapshot_token: 'snap-strict',
+            data: {
+              items: [{
+                record: {
+                  txid: 'bb'.repeat(32),
+                  out_idx: '0',
+                  value: '0',
+                  flags: '0',
+                  is_burn: true,
+                  token_id: '00'.repeat(32),
+                  branches: created.notification.branches.map((b) => Buffer.from(b).toString('hex')),
+                  paths: [['0']],
+                  spend: null,
+                  creation: { height: '10', tx_index: '1' },
+                },
+              }],
+              next_cursor: null,
+              exhausted: true,
+            },
+          }),
+        };
+      }
+      if (branch === payRoot) {
+        const makeRecord = (txid, out_idx, overrides = {}) => ({
+          record: {
+            txid,
+            out_idx,
+            value: '4000000',
+            flags: '0',
+            token_id: '00'.repeat(32),
+            has_token: false,
+            has_state: false,
+            is_burn: false,
+            branches: [payRoot],
+            paths: [['0']],
+            spend: null,
+            creation: { height: '10', tx_index: '1' },
+            ...overrides,
+          },
+        });
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            snapshot_token: 'snap-strict',
+            data: {
+              items: [
+                // Valid output that ALSO appears in listUnspent (must be deduplicated)
+                makeRecord(dupTxid, '0'),
+                // Immature coinbase (height 150 at tip 200) -> rejected
+                makeRecord('c1'.repeat(32), '0', { creation: { height: '150', tx_index: '0' } }),
+                // Missing tx_index -> rejected (cannot bypass coinbase maturity)
+                makeRecord('c2'.repeat(32), '0', { creation: { height: '150', tx_index: '' } }),
+                // Height > tip -> rejected
+                makeRecord('c3'.repeat(32), '0', { creation: { height: '201', tx_index: '1' } }),
+                // Zero value -> rejected
+                makeRecord('c4'.repeat(32), '0', { value: '0' }),
+                // Value > LOTUS_V2_MAX_MONEY -> rejected
+                makeRecord('c5'.repeat(32), '0', { value: String(LOTUS_V2_MAX_MONEY + 1n) }),
+                // has_token / has_state / is_burn -> rejected
+                makeRecord('c6'.repeat(32), '0', { has_token: true }),
+                makeRecord('c7'.repeat(32), '0', { has_state: true }),
+                makeRecord('c8'.repeat(32), '0', { is_burn: true }),
+              ],
+              next_cursor: null,
+              exhausted: true,
+            },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ snapshot_token: 'snap-strict', data: { items: [], next_cursor: null, exhausted: true } }),
+      };
+    };
+
+    let dedupFirstRoot = '';
+    const dedupWallet = await LotusV2Wallet.create({
+      chainIdentifier: 'lotus-v2-regtest',
+      seed: walletSeed,
+      indexer: {
+        paymentCodeApi: { base: 'https://chronik.example', fetcher },
+        readSnapshot: async () => ({
+          snapshotIdentity: 'snap-strict',
+          listUnspent: async (root) =>
+            root === dedupFirstRoot
+              ? [{ txid: dupTxid, outIdx: 0, value: 4_000_000n, height: 10, coinbase: false }]
+              : [],
+          hasHistory: async () => false,
+          listOutputs: async () => [],
+          tipHeight: async () => 200,
+          transactionState: async () => 'unknown',
+        }),
+        listUnspent: async () => [],
+        hasHistory: async () => false,
+        listOutputs: async () => [],
+        transactionState: async () => 'unknown',
+        broadcast: async () => undefined,
+        blockHash: async () => checkpoint.hash,
+        tipHeight: async () => 200,
+      },
+      checkpoint,
+      storeFor: (addr) => {
+        dedupFirstRoot = lotusV2AddressRoot('regtest', addr);
+        return memoryLotusV2WalletStore();
+      },
+    });
+
+    // Only the single deduplicated 4_000_000n coin is counted; all 8 invalid/immature records are rejected
+    assert.equal(await dedupWallet.getBalance(), 4_000_000n);
+    assert.equal(dedupWallet.coins().length, 1);
+
+    keys.scanSecret.fill(0);
+    keys.spendSecret.fill(0);
+  });
+});
