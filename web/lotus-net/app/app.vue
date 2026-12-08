@@ -194,15 +194,6 @@ const destinationLinks = computed(() => {
 })
 const citizensLink = { to: "/citizens/", label: "citizens" }
 const siteLinks = computed(() => canJoin.value ? [...destinationLinks.value, citizensLink] : destinationLinks.value)
-const activeSection = computed(() => destinationLinks.value.reduce((active, link) => {
-  if (link.external || !basePath.value.startsWith(link.to)) return active
-  return !active || link.to.length > active.length ? link.to : active
-}, ""))
-
-function currentDestination(link) {
-  if (activeSection.value === link.to) return basePath.value === link.to ? "page" : "location"
-}
-
 const moreLinks = [
   { to: "/vision/", label: "vision" },
   { to: "/rapture/", label: "rapture" },
@@ -243,7 +234,7 @@ const navGroups = computed(() => destinationLinks.value.map(link => ({
   label: t('navigation.' + link.label),
   href: navHref(link),
   external: link.external,
-  active: activeSection.value === link.to,
+  active: !link.external && basePath.value === link.to,
 })))
 const footerColumns = computed(() => [
   {
