@@ -1,19 +1,84 @@
-import { execFileSync } from 'node:child_process';
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { crc32, deflateRawSync } from 'node:zlib';
 import { writeShell } from './offline-shell.mjs';
 import { hostedPaymentBuildMarker, selectVaseTestnetProfile } from '../src/testnet-review-profile.js';
 
 const EXTENSION_BROWSERS = ['chromium', 'firefox', 'safari'];
-const ZIP_EPOCH = new Date('2020-01-01T00:00:00Z');
+const DOS_TIME_ZERO = 0x0000; // 00:00:00
+const DOS_DATE_2020_01_01 = ((2020 - 1980) << 9) | (1 << 5) | 1;
+const UNIX_FILE_MODE_0644 = (0o100644 << 16) >>> 0;
+
+function createDeterministicZip(entries) {
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  for (const { name, data } of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
+    const nameBytes = Buffer.from(name, 'utf8');
+    const raw = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf8');
+    const deflated = deflateRawSync(raw, { level: 9 });
+    const useDeflate = deflated.length < raw.length;
+    const method = useDeflate ? 8 : 0;
+    const payload = useDeflate ? deflated : raw;
+    const checksum = crc32(raw) >>> 0;
+
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt16LE(DOS_TIME_ZERO, 10);
+    local.writeUInt16LE(DOS_DATE_2020_01_01, 12);
+    local.writeUInt32LE(checksum, 14);
+    local.writeUInt32LE(payload.length, 18);
+    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(nameBytes.length, 26);
+    local.writeUInt16LE(0, 28);
+    localParts.push(local, nameBytes, payload);
+
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(0x0314, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0x0800, 8);
+    central.writeUInt16LE(method, 10);
+    central.writeUInt16LE(DOS_TIME_ZERO, 12);
+    central.writeUInt16LE(DOS_DATE_2020_01_01, 14);
+    central.writeUInt32LE(checksum, 16);
+    central.writeUInt32LE(payload.length, 20);
+    central.writeUInt32LE(raw.length, 24);
+    central.writeUInt16LE(nameBytes.length, 28);
+    central.writeUInt16LE(0, 30);
+    central.writeUInt16LE(0, 32);
+    central.writeUInt16LE(0, 34);
+    central.writeUInt16LE(0, 36);
+    central.writeUInt32LE(UNIX_FILE_MODE_0644, 38);
+    central.writeUInt32LE(offset, 42);
+    centralParts.push(central, nameBytes);
+
+    offset += local.length + nameBytes.length + payload.length;
+  }
+
+  const centralDir = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(centralDir.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+
+  return Buffer.concat([...localParts, centralDir, eocd]);
+}
 
 async function stageExtensionDownloads(outputDir, targetUrl) {
   const downloadsDir = resolve(outputDir, 'downloads');
   await mkdir(downloadsDir, { recursive: true });
-  const stageRoot = await mkdtemp(join(tmpdir(), 'vase-ext-'));
-  try {
-    const popupHtml = `<!doctype html><html lang="en">
+  const iconPng = await readFile('public/icon-192.png');
+  const popupHtml = `<!doctype html><html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vase</title>
@@ -46,42 +111,30 @@ async function stageExtensionDownloads(outputDir, targetUrl) {
 <a href="${targetUrl.replaceAll('&', '&amp;')}" target="_blank" rel="noopener noreferrer">Open Vase</a>
 </html>\n`;
 
-    for (const browser of EXTENSION_BROWSERS) {
-      const browserDir = join(stageRoot, browser);
-      await mkdir(browserDir, { recursive: true });
-      await copyFile('public/icon-192.png', join(browserDir, 'icon.png'));
-      await writeFile(join(browserDir, 'index.html'), popupHtml);
-      await writeFile(join(browserDir, 'manifest.json'), JSON.stringify({
-        manifest_version: 3,
-        name: 'Vase',
-        description: 'Open the official Vase Lotus web wallet in a new tab.',
-        version: '0.1.0',
-        icons: { 192: 'icon.png' },
-        action: { default_title: 'Vase', default_popup: 'index.html' },
-        ...(browser === 'firefox' && {
-          browser_specific_settings: {
-            gecko: {
-              id: 'vase-web@lotus.net',
-              data_collection_permissions: { required: ['none'] },
-            },
+  for (const browser of EXTENSION_BROWSERS) {
+    const manifestJson = JSON.stringify({
+      manifest_version: 3,
+      name: 'Vase',
+      description: 'Open the official Vase Lotus web wallet in a new tab.',
+      version: '0.1.0',
+      icons: { 192: 'icon.png' },
+      action: { default_title: 'Vase', default_popup: 'index.html' },
+      ...(browser === 'firefox' && {
+        browser_specific_settings: {
+          gecko: {
+            id: 'vase-web@lotus.net',
+            data_collection_permissions: { required: ['none'] },
           },
-        }),
-      }, null, 2) + '\n');
+        },
+      }),
+    }, null, 2) + '\n';
 
-      const files = ['icon.png', 'index.html', 'manifest.json'];
-      for (const file of files) {
-        await chmod(join(browserDir, file), 0o644);
-        await utimes(join(browserDir, file), ZIP_EPOCH, ZIP_EPOCH);
-      }
-      const zipPath = join(downloadsDir, `vase-${browser}.zip`);
-      await rm(zipPath, { force: true });
-      execFileSync('zip', ['-qX', zipPath, ...files], {
-        cwd: browserDir,
-        env: { ...process.env, TZ: 'UTC' },
-      });
-    }
-  } finally {
-    await rm(stageRoot, { recursive: true, force: true });
+    const zipBytes = createDeterministicZip([
+      { name: 'icon.png', data: iconPng },
+      { name: 'index.html', data: popupHtml },
+      { name: 'manifest.json', data: manifestJson },
+    ]);
+    await writeFile(join(downloadsDir, `vase-${browser}.zip`), zipBytes);
   }
 }
 
