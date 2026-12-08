@@ -58,7 +58,7 @@ contract Vault<owner: PublicKey, target: Bytes32> {
 A `.lotus` module is parsed top-to-bottom in strict order (`E0135` / `E0113` if out of order):
 
 1. **Optional version pragmas** (must precede imports and declarations; duplicates rejected with `E0136`):
-   - `pragma edition "2026.2";` (default, strict nominal 32-byte hash typing) or `pragma edition "2026.1";` (legacy compatibility).
+   - `pragma edition "2026.2";` (default, strict nominal 32-byte hash typing).
    - `pragma optimizer "v1";` (default, frozen), `pragma optimizer "v2";`, or `pragma optimizer "none";`.
    - Because MAST roots commit to exact script bytes, pinning both pragmas guarantees identical roots across compiler upgrades. Any conflict with `CompileOptions` or `lotus.toml` fails closed (`E0133` / `E0134`).
 2. **Optional `import` declarations** (package builds via `compilePackage` only; single-file `compileContract` rejects `import` with `E0121`):
@@ -120,19 +120,18 @@ Expressions are parsed by a Pratt (`nud` / `led`) parser (`src/parser.ts`). High
 | Crypto | `Signature` | 64-byte (`FULL` / `ABSTAIN`) or 65-byte (partial mode) BIP-340 signature | Witness argument; runtime supports `FULL`, `OWN_INPUT_ALL_OUTPUTS`, `OWN_INPUT_ONE_OUTPUT`, and `ABSTAIN` (64 zero bytes). |
 | Handle | `InputIndex` | Stack `Int` index into `tx.inputs` | Produced by `for inp in tx.inputs` or `tx.inputs[k]`. Cannot be a parameter type. |
 | Handle | `OutputIndex` | Stack `Int` index into `tx.outputs` | Produced by `for out in tx.outputs` or `tx.outputs[k]`. Cannot be a parameter type. |
-| Tagged Hash | `TxId` | Exact 32-byte transaction ID | Produced by `tx.id`, `this.coin.txid`, `inp.txid` (`Bytes32` in `"2026.1"`). |
-| Tagged Hash | `StateRoot` | Exact 32-byte canonical state commitment | Produced by `inp.state_root`, `out.state_root`, `state_hash(...)`, `StateName.hash(...)` (`Bytes32` in `"2026.1"`). |
-| Tagged Hash | `ChainId` | Exact 32-byte chain identifier | Produced by `tx.chain_id` (`Bytes32` in `"2026.1"`). |
-| Tagged Hash | `SigHash` | Exact 32-byte transaction sighash digest | Produced by `sighash(mode)` (`Bytes32` in `"2026.1"`). |
+| Tagged Hash | `TxId` | Exact 32-byte transaction ID | Produced by `tx.id`, `this.coin.txid`, `inp.txid`. |
+| Tagged Hash | `StateRoot` | Exact 32-byte canonical state commitment | Produced by `inp.state_root`, `out.state_root`, `state_hash(...)`, `StateName.hash(...)`. |
+| Tagged Hash | `ChainId` | Exact 32-byte chain identifier | Produced by `tx.chain_id`. |
+| Tagged Hash | `SigHash` | Exact 32-byte transaction sighash digest | Produced by `sighash(mode)`. |
 | Tagged Hash | `TokenId` | Exact 32-byte token MAST root | Produced by `this.root` (in a `token`), `contract_root(Tok)`, `*.token_id`. |
 | Tagged Hash | `BranchRoot` | Exact 32-byte MAST branch root | Nominal alias of `ContractRootHash`; produced by `contract_root(C)` and `this.root` (in a `contract`); accepted by `requires_branch`, `exclusive_branch`, `continues_branch`. |
 | Tagged Hash | `ContractRootHash` | Exact 32-byte MAST branch root | Interchangeable with `BranchRoot` in all editions. |
 | Tagged Hash | `MethodLeafHash` | Exact 32-byte P02 method leaf hash | Produced by `leaf_hash(Contract.method)`. |
 
-### 3.2 Edition `"2026.2"` (default) vs `"2026.1"` & zero-cost conversions
+### 3.2 Strict nominal hash typing (Edition `"2026.2"`) & zero-cost conversions
 
-- **Edition `"2026.2"` (default — strict nominal hashing):** Enables strict nominal separation across all 32-byte consensus hash domains. Raw `Bytes32` and tagged hash types **cannot** be implicitly compared or passed across domain boundaries—preventing accidental substitution of a `TxId` for a `StateRoot` or a `BranchRoot` for a `TokenId`.
-- **Edition `"2026.1"` (legacy compatibility):** Preserves backwards compatibility and frozen `BranchRoot`s for older contracts via explicit `pragma edition "2026.1";`. `tx.id`, `tx.chain_id`, `*.state_root`, `state_hash(...)`, and `sighash(...)` infer as `Bytes32`. Raw `Bytes32` compares directly with any tagged hash type via `==` / `!=`, and is accepted wherever `BranchRoot`, `TokenId`, `StateRoot`, or raw bytes are expected. Distinct tagged hash types (e.g. `TokenId` vs `BranchRoot`) are still incomparable.
+Lotus enforces strict nominal separation across all 32-byte consensus hash domains (`TxId`, `StateRoot`, `ChainId`, `SigHash`, `TokenId`, `BranchRoot`). Raw `Bytes32` and tagged hash types **cannot** be implicitly compared or passed across domain boundaries—preventing accidental substitution of a `TxId` for a `StateRoot` or a `BranchRoot` for a `TokenId`.
 
 All conversions between tagged hash types and `Bytes32` are purely compile-time type checks that emit **0 VM instructions** and consume **0 `cu`**:
 
@@ -211,8 +210,8 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 
 | Builtin / Member | Receiver / Args | Return Type(s) | Emitted P03 Opcode(s) | Notes / Safety Guards |
 | --- | --- | --- | --- | --- |
-| `tx.id` | — | `TxId` (`Bytes32` in `2026.1`) | `TXID` (`0xce`) | Current transaction ID. |
-| `tx.chain_id` | — | `ChainId` (`Bytes32` in `2026.1`) | `CHAINID` (`0xcf`) | 32-byte network/chain domain separator; bind in off-chain vouchers to block cross-network replay. |
+| `tx.id` | — | `TxId` | `TXID` (`0xce`) | Current transaction ID. |
+| `tx.chain_id` | — | `ChainId` | `CHAINID` (`0xcf`) | 32-byte network/chain domain separator; bind in off-chain vouchers to block cross-network replay. |
 | `tx.mint_count` | — | `Int` | `TXMINTCOUNT` (`0xcb`) | Number of mint inputs in the transaction. |
 | `tx.inputs[k]` | `k: Int` | `InputIndex` | *(pushes index `k`)* | Pratt-indexed input handle; `k` checked against bounds by downstream opcodes. |
 | `tx.outputs[k]` | `k: Int` | `OutputIndex` | *(pushes index `k`)* | Pratt-indexed output handle; ideal for injective O(1) payout layouts (`tx.outputs[2 * this.input_index]`). |
@@ -224,11 +223,11 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `this.active_branch_index` | — | `Int` | `ACTIVEBRANCHINDEX` (`0xf5`) | 0-based index of the active branch within the spending coin's policy. |
 | `this.coin.value` | spend only | `Amount` | `INPUTINDEX; UTXOVALUE` (`0xd6`) | Rejected in `token` mint methods (`E0411`). |
 | `this.coin.token_id` | spend only | `TokenId` | `INPUTINDEX; UTXOTOKENID` (`0xd7`) | All-zero 32 bytes for native XPI. Rejected in mints (`E0411`). |
-| `this.coin.txid` | spend only | `TxId` (`Bytes32` in `2026.1`) | `INPUTINDEX; OUTPOINTTXID` (`0xd2`) | Outpoint transaction ID of the coin being spent. |
+| `this.coin.txid` | spend only | `TxId` | `INPUTINDEX; OUTPOINTTXID` (`0xd2`) | Outpoint transaction ID of the coin being spent. |
 | `this.coin.vout` | spend only | `Int` | `INPUTINDEX; OUTPOINTINDEX` (`0xd3`) | Outpoint output index of the coin being spent. |
 | `this.coin.path_index` | spend only | `Int` | `INPUTINDEX; INPUTPATHINDEX` (`0xd5`) | Chosen MAST path index for this input. |
 | `this.coin.flags` | spend only | `Int` | `INPUTINDEX; UTXOFLAGS` (`0xde`) | Spent coin output flags (`0` native, `1` token, `4` native+state, `5` token+state). |
-| `this.coin.state_root` | spend only | `StateRoot` (`Bytes32` in `2026.1`) | `INPUTINDEX; UTXOSTATEROOT` (`0xee`) | Inline `HAS_STATE` 32-byte commitment on the spent coin. |
+| `this.coin.state_root` | spend only | `StateRoot` | `INPUTINDEX; UTXOSTATEROOT` (`0xee`) | Inline `HAS_STATE` 32-byte commitment on the spent coin. |
 | `this.coin.branch(k)` / `branch_count()` | `k: Int` / — | `Bytes32` / `Int` | `INPUTINDEX; UTXOBRANCH` (`0xd9`) / `UTXOBRANCHCOUNT` (`0xd8`) | Reads branch root `k` or total branch count of the spent coin. |
 | `this.coin.path(k)` / `path_count()` | `k: Int` / — | `Bytes(8192)` / `Int` | `INPUTINDEX; UTXOPATH` (`0xdb`) / `UTXOPATHCOUNT` (`0xda`) | Reads path `k` or total path count of the spent coin. |
 | `inp.is_spend` | `inp: InputIndex` | `Bool` | `INPUTFLAGS; N(1); NUMEQUAL` | **Always guard `inp.coin.*`, `inp.txid`, `inp.vout`, `inp.requires_branch(...)` with `inp.is_spend`** because mint inputs have no spent UTXO. |
@@ -286,7 +285,7 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | --- | --- | --- | --- | --- |
 | `checksig(sig, pk)` | `(Signature, PublicKey)` | `Bool` | `CHECKSIG` (`0xbb`) | BIP-340 Schnorr transaction signature verification. Fuses with `VERIFY` → `CHECKSIGVERIFY` (`0xbc`). 64 zero bytes (`ABSTAIN`) returns `false` without aborting. |
 | `checkdatasig(sig, msg, pk, alg)` | `(Bytes, Bytes, Bytes, Int)` | `Bool` | `CHECKDATASIG` (`0xbd`) | Verifies signature over arbitrary data (`alg = 0` for BIP-340 Schnorr). Used for oracle attestations and off-chain mint vouchers. |
-| `sighash(mode)` | `(Int)` | `SigHash` (`Bytes32` in `2026.1`) | `SIGHASH` (`0xc2`) | Computes the active input's transaction sighash digest for `mode` (`0` = `FULL`, `1` = `OWN_INPUT_ALL_OUTPUTS`, `2` = `OWN_INPUT_ONE_OUTPUT`). |
+| `sighash(mode)` | `(Int)` | `SigHash` | `SIGHASH` (`0xc2`) | Computes the active input's transaction sighash digest for `mode` (`0` = `FULL`, `1` = `OWN_INPUT_ALL_OUTPUTS`, `2` = `OWN_INPUT_ONE_OUTPUT`). |
 | `sha256(b)` / `hash256(b)` / `blake3(b)` | `(Bytes)` | `Bytes32` | `SHA256` (`0xb8`) / `HASH256` (`0xb9`) / `BLAKE3` (`0xba`) | Standard cryptographic digests (`hash256` = double SHA-256). |
 | `leaf_hash(Contract.method)` | Compile-time symbol | `MethodLeafHash` | `PUSH_32 <hash>` | Compile-time P02 method leaf hash of `Contract.method`; schedules dependency compilation. |
 | `leaf_hash_bytes(script)` | `(Bytes)` | `Bytes32` | `LEAFHASH` (`0xbe`) | Runtime P02 tagged branch leaf hash over arbitrary script bytes. |
@@ -306,10 +305,10 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 
 | Builtin / Sugar | Signature | Return Type | Emitted P03 Opcode(s) | Notes |
 | --- | --- | --- | --- | --- |
-| `state_hash(b1, ..., bk)` | `0..64` `Bytes` args | `StateRoot` (`Bytes32` in `2026.1`) | `N(k); STATEHASH` (`0xc3`) | Canonical tagged BLAKE3 state commitment over `k` byte items. |
+| `state_hash(b1, ..., bk)` | `0..64` `Bytes` args | `StateRoot` | `N(k); STATEHASH` (`0xc3`) | Canonical tagged BLAKE3 state commitment over `k` byte items. |
 | `state_verify(root)` | `(StateRoot)` (spend only) | `Bool` | `STATEVERIFY; N(1)` (`0xed`) | Verifies `this.coin`'s inline `HAS_STATE` root equals `root` (aborts on mismatch; `E0411` in mints). |
 | `enforce_output(tpl, claim)` | `(Bytes, Int)` | `Bool` | `ENFORCEOUTPUT; N(1)` (`0xeb`) | Enforces an output matching serialized template `tpl` with claim mode `claim` (aborts if unsatisfied). |
-| `S.hash(v1, ..., vk)` | Typed fields of `state S` | `StateRoot` (`Bytes32` in `2026.1`) | `NUM2BIN 16` (for `Int`/`Amount`/`Bool`) + `N(k); STATEHASH` | Declarative `state` sugar: automatically encodes scalar fields as 16-byte canonical LE integers. |
+| `S.hash(v1, ..., vk)` | Typed fields of `state S` | `StateRoot` | `NUM2BIN 16` (for `Int`/`Amount`/`Bool`) + `N(k); STATEHASH` | Declarative `state` sugar: automatically encodes scalar fields as 16-byte canonical LE integers. |
 | `S.verify(v1, ..., vk)` | Typed fields of `state S` (spend only) | `Bool` | `inline`: `STATEHASH; STATEVERIFY; N(1)`<br>`separate`: `INPUTINDEX; UTXOBRANCHCOUNT; N(2); NUMEQUAL; IF INPUTINDEX; N(1); UTXOBRANCH; ...; EQUAL ELSE ZERO ENDIF` | Verifies `this.coin`'s current state matches `(v1, ..., vk)`. |
 | `S.matches(io, v1, ..., vk)` | `io: InputIndex \| OutputIndex` + fields | `Bool` | `inline`: `OUTPUTSTATEROOT`/`UTXOSTATEROOT` + `STATEHASH; EQUAL`<br>`separate`: short-circuit `branch_count() == 2 && branch(1) == S.hash(...)` | Verifies an input or output (including Pratt-indexed `tx.outputs[k]`) carries state `(v1, ..., vk)`. |
 

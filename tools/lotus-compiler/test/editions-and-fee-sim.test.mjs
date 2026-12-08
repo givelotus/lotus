@@ -67,7 +67,7 @@ const VAULT_BINDINGS = {
 };
 
 test("immutable compiler editions and versioned optimizer pass table", () => {
-  assert.deepEqual(SUPPORTED_COMPILER_EDITIONS, ["2026.1", "2026.2"]);
+  assert.deepEqual(SUPPORTED_COMPILER_EDITIONS, ["2026.2"]);
   assert.equal(DEFAULT_COMPILER_EDITION, "2026.2");
   assert.deepEqual(SUPPORTED_OPTIMIZER_VERSIONS, ["none", "v1", "v2"]);
   assert.equal(DEFAULT_OPTIMIZER_VERSION, "v1");
@@ -163,7 +163,7 @@ test("SpendBundle source & optimizer edition pinning reproduces exact BranchRoot
     {
       contract: "Vault",
       bindings: VAULT_BINDINGS,
-      edition: "2026.1",
+      edition: "2026.2",
       optimizerVersion: "v1",
     },
     "src/vault.lotus",
@@ -173,7 +173,7 @@ test("SpendBundle source & optimizer edition pinning reproduces exact BranchRoot
     {
       contract: "Vault",
       bindings: VAULT_BINDINGS,
-      edition: "2026.1",
+      edition: "2026.2",
       optimizerVersion: "none",
     },
     "src/vault.lotus",
@@ -182,10 +182,10 @@ test("SpendBundle source & optimizer edition pinning reproduces exact BranchRoot
   const bundleV1 = createSpendBundle(
     v1Artifact,
     { "src/vault.lotus": VAULT_SOURCE },
-    { edition: "2026.1", optimizerVersion: "v1", entryFile: "src/vault.lotus" },
+    { edition: "2026.2", optimizerVersion: "v1", entryFile: "src/vault.lotus" },
   );
   assert.equal(bundleV1.schema, SPEND_BUNDLE_SCHEMA);
-  assert.equal(bundleV1.edition, "2026.1");
+  assert.equal(bundleV1.edition, "2026.2");
   assert.equal(bundleV1.optimizerVersion, "v1");
   assert.equal(bundleV1.expectedRoot, v1Artifact.policy.root);
   assert.equal(bundleV1.sources.length, 1);
@@ -199,7 +199,7 @@ test("SpendBundle source & optimizer edition pinning reproduces exact BranchRoot
   assert.deepEqual(assertSpendBundleReproducibility(bundleV1), v1Artifact);
 
   const bundleNone = createSpendBundle(noneArtifact, VAULT_SOURCE, {
-    edition: "2026.1",
+    edition: "2026.2",
     optimizerVersion: "none",
     entryFile: "src/vault.lotus",
   });
@@ -218,7 +218,7 @@ test("SpendBundle source & optimizer edition pinning reproduces exact BranchRoot
 
   // Changing optimizerVersion without recomputing expectedRoot fails bundle digest or BranchRoot match
   const wrongOptimizerBundle = createSpendBundle(v1Artifact, VAULT_SOURCE, {
-    edition: "2026.1",
+    edition: "2026.2",
     optimizerVersion: "none",
     entryFile: "src/vault.lotus",
   });
@@ -240,7 +240,7 @@ test("lotus.toml and lotus.lock pin compiler edition and optimizer version for p
       'source = "src"',
       'entry = "main"',
       'modules = ["main"]',
-      'edition = "2026.1"',
+      'edition = "2026.2"',
       'optimizer = "v1"',
       "",
     ].join("\n");
@@ -248,19 +248,19 @@ test("lotus.toml and lotus.lock pin compiler edition and optimizer version for p
     writeFileSync(join(dir, "src", "main.lotus"), VAULT_SOURCE);
 
     const parsed = parseManifest(manifestV1, "lotus.toml");
-    assert.equal(parsed.edition, "2026.1");
+    assert.equal(parsed.edition, "2026.2");
     assert.equal(parsed.optimizer, "v1");
 
     const lockText = updateLock(dir);
     const lockJson = JSON.parse(lockText);
-    assert.equal(lockJson.root.edition, "2026.1");
+    assert.equal(lockJson.root.edition, "2026.2");
     assert.equal(lockJson.root.optimizer, "v1");
 
     const buildV1 = await compilePackage(dir, {
       contract: "Vault",
       bindings: VAULT_BINDINGS,
     });
-    assert.equal(buildV1.artifact.build?.compiler.edition, "2026.1");
+    assert.equal(buildV1.artifact.build?.compiler.edition, "2026.2");
     assert.equal(buildV1.artifact.build?.compiler.optimizerVersion, "v1");
     assert.equal(buildV1.artifact.build?.compiler.profile, "optimized");
 
@@ -293,7 +293,7 @@ test("lotus.toml and lotus.lock pin compiler edition and optimizer version for p
       contract: "Vault",
       bindings: VAULT_BINDINGS,
     });
-    assert.equal(buildNone.artifact.build?.compiler.edition, "2026.1");
+    assert.equal(buildNone.artifact.build?.compiler.edition, "2026.2");
     assert.equal(buildNone.artifact.build?.compiler.optimizerVersion, "none");
     assert.equal(buildNone.artifact.build?.compiler.profile, "unoptimized");
     assert.notEqual(buildNone.artifact.policy.root, buildV1.artifact.policy.root);
@@ -309,12 +309,12 @@ test("lotus.toml and lotus.lock pin compiler edition and optimizer version for p
       'modules = ["main"]',
       "",
       "[build]",
-      'edition = "2026.1"',
+      'edition = "2026.2"',
       'optimizer_version = "v1"',
       "",
     ].join("\n");
     const parsedBuild = parseManifest(manifestBuildTable, "lotus.toml");
-    assert.equal(parsedBuild.edition, "2026.1");
+    assert.equal(parsedBuild.edition, "2026.2");
     assert.equal(parsedBuild.optimizer, "v1");
 
     // Existing diamond fixture lockfile remains 100% byte-identical when edition/optimizer are omitted

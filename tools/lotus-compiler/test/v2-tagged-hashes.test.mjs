@@ -141,22 +141,22 @@ test('edition 2026.2 supports all 5 new nominal tagged hash types + TokenId + Me
   assertContractArtifact(art);
 });
 
-test('zero-cost verification: 2026.2 tagged hashes + conversions emit byte-for-byte identical bytecode and BranchRoot to 2026.1 raw Bytes32', () => {
-  const src2026_1 = `
-    pragma edition "2026.1";
+test('zero-cost verification: redundant round-trip tagged hash conversions emit byte-for-byte identical bytecode and BranchRoot', () => {
+  const srcDirect = `
+    pragma edition "2026.2";
     pragma optimizer "v2";
 
-    contract Covenant<owner: PublicKey, chain: Bytes32, target_branch: Bytes32, asset: Bytes32> {
-      function spend(sig: Signature, prev_tx: Bytes32, prev_state: Bytes32, raw_payload: Bytes32) {
+    contract Covenant<owner: PublicKey, chain: ChainId, target_branch: BranchRoot, asset: TokenId> {
+      function spend(sig: Signature, prev_tx: TxId, prev_state: StateRoot, raw_payload: Bytes32) {
         require(checksig(sig, owner));
         require(tx.chain_id == chain);
         require(this.coin.txid == prev_tx);
-        require(sighash(0) != tx.id);
+        require(bytes32(sighash(0)) != bytes32(tx.id));
         require(state_verify(prev_state));
-        require(state_hash(prev_tx, raw_payload) == this.coin.state_root);
+        require(state_hash(bytes32(prev_tx), raw_payload) == this.coin.state_root);
         let (tin, tout) = tx_token_balance(asset);
         require(tin == tout);
-        require(sha256(cat(prev_tx, prev_state)) != raw_payload);
+        require(sha256(cat(bytes32(prev_tx), bytes32(prev_state))) != raw_payload);
         for inp in tx.inputs {
           if inp.is_spend {
             require(inp.txid == prev_tx);
@@ -171,7 +171,7 @@ test('zero-cost verification: 2026.2 tagged hashes + conversions emit byte-for-b
     }
   `;
 
-  const src2026_2 = `
+  const srcRoundTrip = `
     pragma edition "2026.2";
     pragma optimizer "v2";
 
@@ -209,10 +209,10 @@ test('zero-cost verification: 2026.2 tagged hashes + conversions emit byte-for-b
     },
   };
 
-  const a1 = compileContract(src2026_1, { contract: 'Covenant', bindings });
-  const a2 = compileContract(src2026_2, { contract: 'Covenant', bindings });
+  const a1 = compileContract(srcDirect, { contract: 'Covenant', bindings });
+  const a2 = compileContract(srcRoundTrip, { contract: 'Covenant', bindings });
 
-  assert.equal(a1.compiler.edition, '2026.1');
+  assert.equal(a1.compiler.edition, '2026.2');
   assert.equal(a2.compiler.edition, '2026.2');
   assert.equal(a2.methods[0].scriptHex, a1.methods[0].scriptHex, 'bytecode must be identical (0 extra opcodes)');
   assert.equal(a2.methods[0].leaf, a1.methods[0].leaf, 'method leaf must be identical');
@@ -328,20 +328,13 @@ test('negative tests in 2026.2 reject cross-type mixing with actionable help: hi
       code: /E0412/,
       help: /help:.*wrap Bytes32 with BranchRoot\(\.\.\.\)/,
     },
-    {
-      name: '2026.1 still rejects mixing two distinct tagged hash types',
-      src: `
-        pragma edition "2026.1";
-        contract C {
-          function f(a: TxId, b: StateRoot) {
-            require(a == b);
-          }
-        }
-      `,
-      code: /E0401/,
-      help: /help:.*cannot compare TxId with StateRoot/,
-    },
   ];
+
+  // Retired edition 2026.1 is rejected cleanly with E0133.
+  assert.throws(
+    () => compileContract('pragma edition "2026.1"; contract C { function f() { require(true); } }', { contract: 'C', bindings: { C: {} } }),
+    /E0133.*unsupported compiler edition "2026\.1"/,
+  );
 
   for (const tc of cases) {
     let err;

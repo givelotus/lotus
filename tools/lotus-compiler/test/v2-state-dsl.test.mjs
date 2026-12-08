@@ -7,7 +7,7 @@ const TOKEN32 = '22'.repeat(32);
 
 test('state separate declaration compiles verify/matches/hash with exact STATEHASH + branch(1) semantics', () => {
   const src = `
-    pragma edition "2026.1";
+    pragma edition "2026.2";
     pragma optimizer "v2";
 
     state separate SupplyState {
@@ -55,7 +55,7 @@ test('state separate declaration compiles verify/matches/hash with exact STATEHA
 
 test('state inline declaration emits STATEVERIFY and OUTPUTSTATEROOT for HAS_STATE outputs', () => {
   const src = `
-    pragma edition "2026.1";
+    pragma edition "2026.2";
     pragma optimizer "v2";
 
     state inline VaultState {

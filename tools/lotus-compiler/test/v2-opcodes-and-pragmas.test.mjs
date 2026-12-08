@@ -10,7 +10,7 @@ const TOKEN32 = '22'.repeat(32);
 
 test('source-level pragmas pin edition and optimizerVersion and reproduce byte-for-byte', () => {
   const src = `
-    pragma edition "2026.1";
+    pragma edition "2026.2";
     pragma optimizer "v2";
     contract MathGate {
       function check(x: Int) {
@@ -19,7 +19,7 @@ test('source-level pragmas pin edition and optimizerVersion and reproduce byte-f
     }
   `;
   const art = compileContract(src, { contract: 'MathGate', bindings: {} });
-  assert.equal(art.compiler.edition, '2026.1');
+  assert.equal(art.compiler.edition, '2026.2');
   assert.equal(art.compiler.optimizerVersion, 'v2');
   // Constant expression 25 + 2 + 9 + 3 + 4 + 7 = 50 should fold completely under v2.
   const ops = art.methods[0].sourceMap.map(m => m.op);
@@ -39,7 +39,7 @@ test('source-level pragmas pin edition and optimizerVersion and reproduce byte-f
 
 test('pragma validation rejects duplicate, unknown, and misplaced pragmas', () => {
   assert.throws(
-    () => compileContract('pragma edition "2026.1"; pragma edition "2026.1"; contract A { function f() { require(true); } }', { contract: 'A', bindings: {} }),
+    () => compileContract('pragma edition "2026.2"; pragma edition "2026.2"; contract A { function f() { require(true); } }', { contract: 'A', bindings: {} }),
     /E0136/,
   );
   assert.throws(
@@ -47,14 +47,14 @@ test('pragma validation rejects duplicate, unknown, and misplaced pragmas', () =
     /E0135/,
   );
   assert.throws(
-    () => compileContract('contract A { function f() { require(true); } } pragma edition "2026.1";', { contract: 'A', bindings: {} }),
+    () => compileContract('contract A { function f() { require(true); } } pragma edition "2026.2";', { contract: 'A', bindings: {} }),
     /E0135/,
   );
 });
 
 test('arithmetic, byte, Merkle, crypto, outpoint, and LC-2 state opcodes emit assigned P03 bytes', () => {
   const src = `
-    pragma edition "2026.1";
+    pragma edition "2026.2";
     pragma optimizer "none";
     contract FullV2<issuer: PublicKey, asset: TokenId> {
       function spend(
@@ -71,21 +71,21 @@ test('arithmetic, byte, Merkle, crypto, outpoint, and LC-2 state opcodes emit as
         require(bin2num(raw) >= 0);
         require(node_hash(leaf_hash_bytes(raw), expected_root) == expected_root);
         require(checkdatasig(sig, msg, issuer, 0));
-        require(sighash(0) == tx.id);
-        require(tx.chain_id == expected_root);
+        require(bytes32(sighash(0)) == bytes32(tx.id));
+        require(tx.chain_id == ChainId(expected_root));
         require(tx.mint_count >= 0);
-        require(this.coin.txid == expected_root);
+        require(this.coin.txid == TxId(expected_root));
         require(this.coin.vout == 0);
         require(this.coin.flags == 4);
         require(this.coin.state_root == state_hash(raw, expected_root));
-        require(state_verify(expected_root));
+        require(state_verify(StateRoot(expected_root)));
         require(enforce_output(tpl, 0));
         require(tx_token_in(asset) >= tx_token_out(asset));
         for inp in tx.inputs {
-          require(inp.txid == expected_root || inp.vout >= 0 || inp.flags >= 0 || inp.state_root == expected_root);
+          require(inp.txid == TxId(expected_root) || inp.vout >= 0 || inp.flags >= 0 || inp.state_root == StateRoot(expected_root));
         }
         for out in tx.outputs {
-          require(out.flags >= 0 || out.state_root == expected_root);
+          require(out.flags >= 0 || out.state_root == StateRoot(expected_root));
         }
       }
     }
@@ -118,10 +118,10 @@ test('arithmetic, byte, Merkle, crypto, outpoint, and LC-2 state opcodes emit as
 
 test('outpoint-bound signed mint-code token compiles cleanly under v2', () => {
   const src = `
-    pragma edition "2026.1";
+    pragma edition "2026.2";
     pragma optimizer "v2";
     token VoucherStable<issuer: PublicKey> {
-      function mint(amount: Amount, sig: Signature, bound_txid: Bytes32, bound_vout: Int) {
+      function mint(amount: Amount, sig: Signature, bound_txid: TxId, bound_vout: Int) {
         found = 0;
         for inp in tx.inputs {
           if inp.txid == bound_txid && inp.vout == bound_vout {
@@ -129,7 +129,7 @@ test('outpoint-bound signed mint-code token compiles cleanly under v2', () => {
           }
         }
         require(found == 1);
-        require(checkdatasig(sig, blake3(cat(bound_txid, num2bin(amount, 16))), issuer, 0));
+        require(checkdatasig(sig, blake3(cat(bytes32(bound_txid), num2bin(amount, 16))), issuer, 0));
       }
     }
   `;
@@ -179,7 +179,7 @@ test('transaction-runtime encodes HAS_STATE outputs (flags 4 and 5) and rejects 
 
 test('v2 optimizer encodes >75-byte CAT folds as PUSHDATA (0x4c) and refuses to fold trapping DIV/MOD/SQRT', () => {
   const catSrc = `
-    pragma edition "2026.1";
+    pragma edition "2026.2";
     pragma optimizer "v2";
     contract BigCat {
       function check(expected: Bytes(8192)) {
@@ -196,7 +196,7 @@ test('v2 optimizer encodes >75-byte CAT folds as PUSHDATA (0x4c) and refuses to 
 
   // INT_MIN % -1, x / 0, and sqrt(-1) must NOT be folded away by v2.
   const trapSrc = `
-    pragma edition "2026.1";
+    pragma edition "2026.2";
     pragma optimizer "v2";
     contract TrapOps {
       function check() {
@@ -225,10 +225,10 @@ test('eCash target rejects source pragma optimizer != none', () => {
 
 test('Pratt parser supports indexed tx.inputs[k] and tx.outputs[k] member access and calls', () => {
   const src = `
-    pragma edition "2026.1";
+    pragma edition "2026.2";
     pragma optimizer "v2";
     contract IndexedPayout<maker: ContractRootHash> {
-      function fill(i: Int, expected_txid: Bytes32) {
+      function fill(i: Int, expected_txid: TxId) {
         require(tx.inputs[i].txid == expected_txid);
         require(tx.inputs[i].coin.value >= tx.outputs[2 * i].value);
         require(tx.outputs[2 * i].requires_branch(maker));
