@@ -2197,7 +2197,9 @@
       "policyLagUnit": " bln",
       "policyLagHint": "Jeda antara guncangan ekonomi dan perubahan suku bunga yang mulai berdampak. Catatan ekonom: jeda panjang dan bervariasi ala Friedman mengubah kebijakan kontra-siklus menjadi osilasi pro-siklus dan memperlebar penyimpangan IHK.",
       "householdsLabel": "Jumlah rumah tangga disimulasikan",
-      "householdsHint": "Atur skala ekonomi dari desa 50 rumah tangga hingga kota 1.000 rumah tangga."
+      "householdsHint": "Atur skala ekonomi dari desa 50 rumah tangga hingga kota 1.000 rumah tangga.",
+      "lotusMonopolyLabel": "Mulai Lotus dengan monopoli 100%",
+      "lotusMonopolyHint": "Mati (bawaan): Lotus mulai dari distribusi kekayaan historis yang persis sama dengan fiat. Nyala: 1 pemegang mulai dengan 100% suplai Lotus sebagai uji desentralisasi organik."
     },
     "presets": {
       "current_2026": "Kondisi 2026 Saat Ini",
@@ -2208,7 +2210,10 @@
       "us_1995_2025": "AS 1995–2025 (Data Aktual FRED)",
       "us_1971_1985": "AS 1971–1985 (Guncangan Nixon & Volcker)",
       "japan_1990_2020": "Jepang 1990–2020 (Dekade Hilang & ZIRP)",
-      "turkey_2015_2025": "Turki 2015–2025 (Kejatuhan Lira)"
+      "turkey_2015_2025": "Turki 2015–2025 (Kejatuhan Lira)",
+      "germany_1995_2025": "Jerman 1995–2025 (Euro & ZIRP)",
+      "uk_1990_2025": "Inggris 1990–2025 (ERM, QE & Lonjakan CPI)",
+      "argentina_2015_2025": "Argentina 2015–2025 (Hiperinflasi Peso)"
     },
     "kpis": {
       "underwaterLabel": "Warga Terlilit Utang",

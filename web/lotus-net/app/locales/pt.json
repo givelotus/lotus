@@ -2197,7 +2197,9 @@
       "policyLagUnit": " meses",
       "policyLagHint": "Atraso entre um choque econômico e a entrada em vigor das mudanças de juros. Para entusiastas de economia: a defasagem longa e variável de Friedman transforma políticas anticíclicas em oscilações pró-cíclicas e amplia o desvio do IPC.",
       "householdsLabel": "Famílias simuladas",
-      "householdsHint": "Escale a economia de uma vila de 50 famílias até uma cidade de 1.000 famílias."
+      "householdsHint": "Escale a economia de uma vila de 50 famílias até uma cidade de 1.000 famílias.",
+      "lotusMonopolyLabel": "Iniciar Lotus com 100% monopólio",
+      "lotusMonopolyHint": "Desligado (padrão): o Lotus parte exatamente da mesma distribuição histórica de riqueza que a moeda fiduciária. Ligado: 1 detentor começa com 100% da oferta de Lotus."
     },
     "presets": {
       "current_2026": "Cenário Atual 2026",
@@ -2208,7 +2210,10 @@
       "us_1995_2025": "EUA 1995–2025 (Dados reais FRED)",
       "us_1971_1985": "EUA 1971–1985 (Choque Nixon & Volcker)",
       "japan_1990_2020": "Japão 1990–2020 (Décadas Perdidas & ZIRP)",
-      "turkey_2015_2025": "Turquia 2015–2025 (Colapso da Lira)"
+      "turkey_2015_2025": "Turquia 2015–2025 (Colapso da Lira)",
+      "germany_1995_2025": "Alemanha 1995–2025 (Euro e ZIRP)",
+      "uk_1990_2025": "Reino Unido 1990–2025 (ERM, QE e pico do IPC)",
+      "argentina_2015_2025": "Argentina 2015–2025 (Hiperinflação do peso)"
     },
     "kpis": {
       "underwaterLabel": "Pessoas no Vermelho",
