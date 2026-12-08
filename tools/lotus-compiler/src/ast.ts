@@ -240,16 +240,12 @@ export function helperReturn(body: HelperStmt[]): Extract<HelperStmt, { kind: 'r
 
 /**
  * Equality operands: the same type, or compatible branch roots (BranchRoot / ContractRootHash).
- * Under edition 2026.1, a plain Bytes32 also compares with any 32-byte tagged hash type so
- * legacy contracts continue to typecheck identically. Under edition 2026.2, raw Bytes32 and
- * tagged hash types are distinct and require explicit bytes32(...) or constructor conversion.
- * Distinct tagged hash kinds always stay incomparable with each other.
+ * Raw Bytes32 and tagged hash types are distinct and require explicit bytes32(...) or constructor
+ * conversion. Distinct tagged hash kinds always stay incomparable with each other.
  */
-export function comparable(a: ValueType, b: ValueType, edition: CompilerEdition = '2026.2'): boolean {
+export function comparable(a: ValueType, b: ValueType, _edition?: CompilerEdition): boolean {
   if (a === b) return true;
-  if (isBranchRootType(a) && isBranchRootType(b)) return true;
-  if (edition === '2026.2') return false;
-  return (a === 'Bytes32' && isTaggedHashType(b)) || (b === 'Bytes32' && isTaggedHashType(a));
+  return isBranchRootType(a) && isBranchRootType(b);
 }
 
 export function decodedInt(data: Uint8Array): bigint {

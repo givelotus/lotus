@@ -89,7 +89,7 @@ test('CLI --explain, --check, --emit-ir, and --cost work cleanly', () => {
     const srcPath = join(dir, 'sample.lotus');
     const optPath = join(dir, 'opts.json');
     writeFileSync(srcPath, `
-      pragma edition "2026.1";
+      pragma edition "2026.2";
       pragma optimizer "v2";
       contract Sample {
         function spend(a: Int, b: Int) {

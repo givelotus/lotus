@@ -366,15 +366,14 @@ class Compiler {
       }
       const helperStack: string[] = [];
       let inferenceVisits = 0;
-      const strictHashes = this.resolvedEdition === '2026.2';
-      const acceptsBytes = (t: ValueType): boolean => strictHashes ? isRawBytes(t) : isBytesLike(t);
-      const acceptsBranchRoot = (t: ValueType): boolean => isBranchRootType(t) || (!strictHashes && t === 'Bytes32');
-      const acceptsTokenId = (t: ValueType): boolean => t === 'TokenId' || (!strictHashes && t === 'Bytes32');
-      const acceptsStateRoot = (t: ValueType): boolean => t === 'StateRoot' || (!strictHashes && comparable(t, 'Bytes32', this.resolvedEdition));
-      const txIdType: ValueType = strictHashes ? 'TxId' : 'Bytes32';
-      const stateRootType: ValueType = strictHashes ? 'StateRoot' : 'Bytes32';
-      const chainIdType: ValueType = strictHashes ? 'ChainId' : 'Bytes32';
-      const sigHashType: ValueType = strictHashes ? 'SigHash' : 'Bytes32';
+      const acceptsBytes = (t: ValueType): boolean => isRawBytes(t);
+      const acceptsBranchRoot = (t: ValueType): boolean => isBranchRootType(t);
+      const acceptsTokenId = (t: ValueType): boolean => t === 'TokenId';
+      const acceptsStateRoot = (t: ValueType): boolean => t === 'StateRoot';
+      const txIdType: ValueType = 'TxId';
+      const stateRootType: ValueType = 'StateRoot';
+      const chainIdType: ValueType = 'ChainId';
+      const sigHashType: ValueType = 'SigHash';
       const inferTupleCall = (expr: Expr, scope: Env, active: string[], frames: Frame[]): [ValueType, ValueType] | 'Error' => {
         if (expr.kind !== 'call') {
           this.problem('E0125', 'tuple destructuring requires a multi-return builtin call (mul128_wide, add_carry, sub_carry, split, less_swap, tx_token_balance)', expr.span, frames);
@@ -416,11 +415,11 @@ class Compiler {
           return [a === b ? a : 'Bytes(8192)', a === b ? b : 'Bytes(8192)'];
         }
         if (name === 'tx_token_balance') {
-          if (args.length !== 1) { this.problem('E0502', strictHashes ? 'tx_token_balance expects TokenId' : 'tx_token_balance expects TokenId or Bytes32', expr.span, frames); return 'Error'; }
+          if (args.length !== 1) { this.problem('E0502', 'tx_token_balance expects TokenId', expr.span, frames); return 'Error'; }
           const a = infer(args[0]!, scope, active, frames);
           if (a === 'Error') return 'Error';
           if (!acceptsTokenId(a)) {
-            this.problem('E0405', strictHashes ? `tx_token_balance expects TokenId, got ${a}` : `tx_token_balance expects TokenId or Bytes32, got ${a}`, args[0]!.span, frames, taggedHashHelp(a, 'TokenId'));
+            this.problem('E0405', `tx_token_balance expects TokenId, got ${a}`, args[0]!.span, frames, taggedHashHelp(a, 'TokenId'));
             return 'Error';
           }
           return ['Amount', 'Amount'];
@@ -583,9 +582,7 @@ class Compiler {
             const arg = infer(margs[0]!, scope, active, frames);
             if (arg === 'Error') return 'Error';
             if (!acceptsBranchRoot(arg)) {
-              return this.problem('E0412', strictHashes
-                ? `${mname} expects a BranchRoot or ContractRootHash, got ${arg}`
-                : `${mname} expects a BranchRoot, ContractRootHash, or Bytes32 root, got ${arg}`,
+              return this.problem('E0412', `${mname} expects a BranchRoot or ContractRootHash, got ${arg}`,
                 margs[0]!.span, frames, taggedHashHelp(arg, 'BranchRoot'));
             }
             return 'Bool';
@@ -660,9 +657,7 @@ class Compiler {
           if (inputPredicate ? !(parts.length === 2 || parts.length === 3 && parts[1] === 'coin') : parts.length !== 2 || receiver?.type !== 'OutputIndex') return this.problem('E0412', 'branch predicate requires an enumerated input/output receiver', expr.span, frames);
           if (args.length !== 1) return this.problem('E0412', 'requires_branch expects output and contract root', expr.span, frames);
           const arg = infer(args[0]!, scope, active, frames); if (arg === 'Error') return 'Error';
-          if (!acceptsBranchRoot(arg)) return this.problem('E0412', strictHashes
-            ? `requires_branch expects a BranchRoot or ContractRootHash, got ${arg}`
-            : `requires_branch expects a BranchRoot, ContractRootHash, or Bytes32 root, got ${arg}`,
+          if (!acceptsBranchRoot(arg)) return this.problem('E0412', `requires_branch expects a BranchRoot or ContractRootHash, got ${arg}`,
             args[0]!.span, frames, taggedHashHelp(arg, 'BranchRoot'));
           return 'Bool';
         }
@@ -776,11 +771,11 @@ class Compiler {
         }
         if (name === 'state_verify') {
           if (c.kind === 'token') return this.problem('E0411', 'state_verify requires a spend method', expr.span, frames);
-          if (args.length !== 1) return this.problem('E0502', strictHashes ? 'state_verify expects StateRoot' : 'state_verify expects Bytes32 root', expr.span, frames);
+          if (args.length !== 1) return this.problem('E0502', 'state_verify expects StateRoot', expr.span, frames);
           const t = infer(args[0]!, scope, active, frames);
           if (t === 'Error') return 'Error';
           if (!acceptsStateRoot(t)) {
-            return this.problem('E0405', strictHashes ? `state_verify expects StateRoot, got ${t}` : `state_verify expects Bytes32, got ${t}`, args[0]!.span, frames, taggedHashHelp(t, 'StateRoot'));
+            return this.problem('E0405', `state_verify expects StateRoot, got ${t}`, args[0]!.span, frames, taggedHashHelp(t, 'StateRoot'));
           }
           return 'Bool';
         }
@@ -792,11 +787,11 @@ class Compiler {
           return 'Bool';
         }
         if (name === 'tx_token_in' || name === 'tx_token_out') {
-          if (args.length !== 1) return this.problem('E0502', strictHashes ? `${name} expects TokenId` : `${name} expects TokenId or Bytes32`, expr.span, frames);
+          if (args.length !== 1) return this.problem('E0502', `${name} expects TokenId`, expr.span, frames);
           const t = infer(args[0]!, scope, active, frames);
           if (t === 'Error') return 'Error';
           if (!acceptsTokenId(t)) {
-            return this.problem('E0405', strictHashes ? `${name} expects TokenId, got ${t}` : `${name} expects TokenId or Bytes32, got ${t}`, args[0]!.span, frames, taggedHashHelp(t, 'TokenId'));
+            return this.problem('E0405', `${name} expects TokenId, got ${t}`, args[0]!.span, frames, taggedHashHelp(t, 'TokenId'));
           }
           return 'Amount';
         }
@@ -1117,9 +1112,7 @@ class Compiler {
             const t = expression(margs[0]!, scope, origin, frames);
             if (t === 'Error') return 'Error';
             if (!acceptsBranchRoot(t)) {
-              return this.problem('E0412', strictHashes
-                ? `${mname} expects a BranchRoot or ContractRootHash, got ${t}`
-                : `${mname} expects a BranchRoot, ContractRootHash, or Bytes32 root, got ${t}`,
+              return this.problem('E0412', `${mname} expects a BranchRoot or ContractRootHash, got ${t}`,
                 margs[0]!.span, frames, taggedHashHelp(t, 'BranchRoot'));
             }
             const op = base === 'InputIndex'
@@ -1249,9 +1242,7 @@ class Compiler {
           emitter.number(BigInt(emitter.height - 1 - v.index), expr.span, origin); emitter.op('PICK', expr.span, origin);
           const t = expression(args[0]!, scope, origin, frames);
           if (t === 'Error') return 'Error';
-          if (!acceptsBranchRoot(t)) return this.problem('E0412', strictHashes
-            ? `requires_branch expects a BranchRoot or ContractRootHash, got ${t}`
-            : `requires_branch expects a BranchRoot, ContractRootHash, or Bytes32 root, got ${t}`,
+          if (!acceptsBranchRoot(t)) return this.problem('E0412', `requires_branch expects a BranchRoot or ContractRootHash, got ${t}`,
             args[0]!.span, frames, taggedHashHelp(t, 'BranchRoot'));
           emitter.op(inputPredicate ? 'UTXOREQUIRESBRANCH' : name.endsWith('.exclusive_branch') ? 'OUTPUTEXCLUSIVEBRANCH' : name.endsWith('.continues_branch') ? 'OUTPUTCONTINUESBRANCH' : 'OUTPUTREQUIRESBRANCH', expr.span, origin, -1); return 'Bool';
         }
@@ -1395,11 +1386,11 @@ class Compiler {
         }
         if (name === 'state_verify') {
           if (c.kind === 'token') return this.problem('E0411', 'state_verify requires a spend method', expr.span, frames);
-          if (args.length !== 1) return this.problem('E0502', strictHashes ? 'state_verify expects StateRoot' : 'state_verify expects Bytes32 root', expr.span, frames);
+          if (args.length !== 1) return this.problem('E0502', 'state_verify expects StateRoot', expr.span, frames);
           const t = expression(args[0]!, scope, origin, frames);
           if (t === 'Error') return 'Error';
           if (!acceptsStateRoot(t)) {
-            return this.problem('E0405', strictHashes ? `state_verify expects StateRoot, got ${t}` : `state_verify expects Bytes32, got ${t}`, args[0]!.span, frames, taggedHashHelp(t, 'StateRoot'));
+            return this.problem('E0405', `state_verify expects StateRoot, got ${t}`, args[0]!.span, frames, taggedHashHelp(t, 'StateRoot'));
           }
           emitter.op('STATEVERIFY', expr.span, origin, -1);
           emitter.number(1n, expr.span, origin);
@@ -1415,11 +1406,11 @@ class Compiler {
           return 'Bool';
         }
         if (name === 'tx_token_in' || name === 'tx_token_out') {
-          if (args.length !== 1) return this.problem('E0502', strictHashes ? `${name} expects TokenId` : `${name} expects TokenId or Bytes32`, expr.span, frames);
+          if (args.length !== 1) return this.problem('E0502', `${name} expects TokenId`, expr.span, frames);
           const t = expression(args[0]!, scope, origin, frames);
           if (t === 'Error') return 'Error';
           if (!acceptsTokenId(t)) {
-            return this.problem('E0405', strictHashes ? `${name} expects TokenId, got ${t}` : `${name} expects TokenId or Bytes32, got ${t}`, args[0]!.span, frames, taggedHashHelp(t, 'TokenId'));
+            return this.problem('E0405', `${name} expects TokenId, got ${t}`, args[0]!.span, frames, taggedHashHelp(t, 'TokenId'));
           }
           // TXTOKENBALANCE pops asset, pushes N(in) then N(out) (delta +1).
           emitter.op('TXTOKENBALANCE', expr.span, origin, 1);
@@ -1690,11 +1681,11 @@ class Compiler {
           return [a === b ? a : 'Bytes(8192)', a === b ? b : 'Bytes(8192)'];
         }
         if (name === 'tx_token_balance') {
-          if (args.length !== 1) { this.problem('E0502', strictHashes ? 'tx_token_balance expects TokenId' : 'tx_token_balance expects TokenId or Bytes32', expr.span, frames); return unwind(); }
+          if (args.length !== 1) { this.problem('E0502', 'tx_token_balance expects TokenId', expr.span, frames); return unwind(); }
           const a = expression(args[0]!, scope, origin, frames);
           if (a === 'Error') return unwind();
           if (!acceptsTokenId(a)) {
-            this.problem('E0405', strictHashes ? `tx_token_balance expects TokenId, got ${a}` : `tx_token_balance expects TokenId or Bytes32, got ${a}`, args[0]!.span, frames, taggedHashHelp(a, 'TokenId'));
+            this.problem('E0405', `tx_token_balance expects TokenId, got ${a}`, args[0]!.span, frames, taggedHashHelp(a, 'TokenId'));
             return unwind();
           }
           // TXTOKENBALANCE pops asset -> pushes N(in), N(out) (delta +1).
