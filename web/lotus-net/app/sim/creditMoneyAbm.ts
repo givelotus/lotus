@@ -1027,12 +1027,26 @@ export function runCreditMoneySim(
     const deficitInflationMonthly =
       (deficitFrac * DEFICIT_INFLATION_PASS_THROUGH) / 12 + fiatDebtPressure;
     const nirpInflationBoost = baseAnnualRate < 0 ? (-baseAnnualRate * 0.45) / 12 : 0;
-    const fiatMonthlyMoneyGrowth =
-      lotusMonthlySupplyGrowth +
-      bankCreditCreationMonthly +
-      deficitInflationMonthly +
-      nirpInflationBoost -
-      rateInflationCooling;
+    const broadMoneySeries = empiricalDataset?.broadMoneyGrowthMonthly;
+    const useEmpiricalBroadMoney =
+      Boolean(broadMoneySeries?.length) && m <= (empiricalDataset?.dataMonths ?? 0);
+    // For historical replays with official M2/M3 broad-money series, drive the Equation of Exchange
+    // directly from observed broad-money growth plus a textbook Baumol-Tobin velocity drift
+    // (near-zero rates -> cash hoarding / lower velocity; high nominal rates -> cash economizing / higher velocity).
+    const empiricalVelocityDriftAnnual = clamp(
+      -0.007 + (baseAnnualRate - 0.04) * 0.14,
+      -0.012,
+      0.012,
+    );
+    const fiatMonthlyMoneyGrowth = useEmpiricalBroadMoney
+      ? (broadMoneySeries![Math.min(broadMoneySeries!.length - 1, m)]! / 100 +
+          empiricalVelocityDriftAnnual) /
+        12
+      : lotusMonthlySupplyGrowth +
+        bankCreditCreationMonthly +
+        deficitInflationMonthly +
+        nirpInflationBoost -
+        rateInflationCooling;
 
     const fiatPrice = stepPriceLevel(
       realCostIndex,
