@@ -45,6 +45,7 @@ const backupError = ref('');
 const error = ref('');
 const busy = ref(false);
 const walletBusy = ref(false);
+const miningBusy = ref(false);
 const accountBusyOwner = shallowRef(null);
 const accountBusy = computed(()=>accountBusyOwner.value!==null);
 function setAccountBusy({owner,busy}) {
@@ -120,7 +121,7 @@ function resetTimer() {
   clearTimeout(timer);
   if (seed.value) {
     deadline = Date.now() + timeout;
-    timer = setTimeout(() => (walletBusy.value||accountBusy.value) ? resetTimer() : lock(), timeout);
+    timer = setTimeout(() => (walletBusy.value || accountBusy.value || miningBusy.value) ? resetTimer() : lock(), timeout);
   }
 }
 async function submit() {
@@ -266,7 +267,7 @@ async function resetActiveWallet() {
   }
 }
 function onVisible() {
-  if (!document.hidden && seed.value && Date.now() >= deadline && !walletBusy.value && !accountBusy.value) lock();
+  if (!document.hidden && seed.value && Date.now() >= deadline && !walletBusy.value && !accountBusy.value && !miningBusy.value) lock();
 }
 function onPageHide() {
   submittedId.value = submittedReceipt(location.hash);
@@ -309,6 +310,7 @@ onBeforeUnmount(() => {
     <p v-if="accountNotice" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
     <LiveWallet :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :external-busy="accountBusy"
       :has-account-panel="Boolean(sharedAccountWallet && accountChain)" @busy-change="walletBusy = $event"
+      @mining-active="miningBusy = $event"
       @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null" @lock-wallet="lock">
       <template #settings-backup>
         <section class="wallet-setting" aria-labelledby="wallet-backup">
