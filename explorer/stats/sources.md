@@ -118,7 +118,7 @@ of the pinned scenario record here is the baseline retrieval date. Do not
 use it to certify measured hardware cost, a commercial reference, or fleet
 power efficiency.
 
-The repository's [mining guide](../../docs/lotus-v2/guides/mining.md) mentions
+The repository's [mining guide](../../docs/lotus/guides/mining.md) mentions
 approximately 2.2 GH/s on an Apple M5 Max GPU; its linked raw hashrate evidence
 is not present at the inspected source revision, and the calculator itself
 labels power as assumed. The full Lotus workload is a BLAKE3-based PoW nonce

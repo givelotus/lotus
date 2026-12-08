@@ -1,6 +1,6 @@
 /**
  * Canonical P03 VM opcode registry for Lotus V2, aligned with
- * `docs/lotus-v2/tools/opcodes.json` and `daemon/lotusd/src/lotus_v2/vm.cpp`.
+ * `docs/lotus/tools/opcodes.json` and `daemon/lotusd/src/lotus_v2/vm.cpp`.
  *
  * Single source of truth for bytecode values, static stack effects, and
  * symbolic-optimizer eligibility.

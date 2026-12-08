@@ -1,6 +1,6 @@
 // Spending-program templates whose exact bytes the spec fixes.
 //
-// Opcodes (Lotus repository docs/lotus-v2/tools/opcodes.json, P03): 0x20 is a
+// Opcodes (Lotus repository docs/lotus/tools/opcodes.json, P03): 0x20 is a
 // 32-byte push, 0x7a DUP, 0xba BLAKE3, 0x92 EQUALVERIFY, 0xbb CHECKSIG.
 
 import { blake3 } from '@noble/hashes/blake3.js'

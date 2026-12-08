@@ -190,7 +190,7 @@ export default defineNuxtConfig({
       dir: "./hosting/vase-migration",
       baseURL: "/vase",
     }, ...(integratedReview ? [{
-      dir: "../../docs/lotus-v2/network-profiles",
+      dir: "../../docs/lotus/network-profiles",
       baseURL: "/review/network-profiles",
     }, {
       dir: "./review/merch-art/downloads",

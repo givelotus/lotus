@@ -4,7 +4,7 @@ import type { LotusV2ChainDescriptor } from './types.js'
 // testnet profile. The address codec recognizes the unassigned mainnet HRP.
 
 const SPEC =
-  'Lotus repository docs/lotus-v2/ (read 2026-11-19): decisions/encoding-and-signatures.md (P01), decisions/commitments-and-state.md (P02), addresses.md'
+  'Lotus repository docs/lotus/ (read 2026-11-19): decisions/encoding-and-signatures.md (P01), decisions/commitments-and-state.md (P02), addresses.md'
 
 export const LOTUS_V2_REGTEST: LotusV2ChainDescriptor = Object.freeze({
   format: 'lotus-v2' as const,
@@ -50,7 +50,7 @@ export const LOTUS_V2_REGTEST: LotusV2ChainDescriptor = Object.freeze({
   sources: Object.freeze([
     SPEC,
     'Regtest ChainID is 32 zero bytes: addresses.md "Adding a network" (regtest chain_id 00..00) and lotusd kernel/chainparams.cpp V2_REGTEST_CHAIN_ID{}',
-    'Regtest genesis is pinned in docs/lotus-v2/network-profiles/v1.json as genesis_chronik_hex.',
+    'Regtest genesis is pinned in docs/lotus/network-profiles/v1.json as genesis_chronik_hex.',
     'Checksum constant K["rxpi"] = 0x8172b45d63: addresses.md "Checksum"',
   ]),
 })
@@ -83,7 +83,7 @@ export const LOTUS_V2_TESTNET: LotusV2ChainDescriptor = Object.freeze({
   sources: Object.freeze([
     SPEC,
     'Commissioned profile lotus-v2-commissioned-testnet-digest-v1, lotusd 81854d7c8028',
-    'Testnet genesis is pinned in docs/lotus-v2/network-profiles/v1.json as genesis_chronik_hex.',
+    'Testnet genesis is pinned in docs/lotus/network-profiles/v1.json as genesis_chronik_hex.',
     'Block one verified through the public WebSocket peer on 2026-11-30',
   ]),
 })

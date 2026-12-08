@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
+import registry from '../../../../docs/lotus/network-profiles/v1.json' with { type: 'json' }
 import { decodeTyped, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const MAX_CIRCLES = 10

@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Explorer economic reference delivery — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="../../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="../../index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="../../header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="../../rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="../../consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="../../decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="../../decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="../../decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="../../decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="../../decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="../../decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="../../deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="../../lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="../../lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="../../script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="../../addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="../../message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="../../psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="../../browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="../../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="../../examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="../../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="../../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="../../examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="../../examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="../../snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="../../peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="../../mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="../../validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="../../decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="../../decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/research/plans/explorer-economic-reference.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner research-banner">
+      <div class="exec-why"><strong>Research — non-normative.</strong> This page records an investigation. It defines no rule; a research result enters the specification only through a decision recorded in <a href="../../decisions/history.html">decision history</a>.</div>
+    </div>
+
+    <article>
+      <h1 id="explorer-economic-reference-delivery">Explorer economic reference delivery</h1>
+<p>Author intent: make Explorer the shared open and auditable neutral energy-spend reference for current Lotus and the network analytics service. No market-price claim, merchant policy, legacy-chain pricing or real-money testnet use. Acceptance is the full phase and exit criteria in the supplied initiative, including live reviewed immutable delivery, not merely local tests.</p>
+<h2 id="initial-evidence-2026-12-05">Initial evidence (2026-12-05)</h2>
+<p>Remote Lotus main <code>2368a42fbd</code>, isolated relocation candidate <code>ac73775ced</code>; canonical dirty checkout left intact. Remote CI main <code>fcadccf</code>; local relocation prerequisite <code>80c8d6a</code> requires integration review. Live <code>/v1/explorer/price</code> returned 200 on testnet at height 1056 with a 144-block window and gross coinbase payout basis, USD/XPI <code>0.00000000000002780315144328809483</code>; EIA September 2026 label and BLAKE3 assumed hardware profile are not proof of measurements. Existing Go/Postgres daily service supports transactional shallow fork replacement and staged two-slot deep rebuild, but persists only counts, timestamp and ancestry currently. No evidence of live history service provisioning yet.</p>
+<h2 id="impcd-v3-initial-ledger-and-settings">IMPCD v3 initial ledger and settings</h2>
+<p>All claims initially open. Author's prompt fixes intent and acceptance. Independent revisers receive the same initial ledger, independently critique and revise; compare changed-claim union, tolerance 25%, halve next scope on rejection, widen on acceptance, maximum eight iterations. Preserve disputed and severe unresolved findings. Evidence outranks preferences. Perspectives: anchor, adversary, minimalist, protocol/economics, persistence, API/consumer, accessibility and delivery. Fixed point is not proof of correctness; test gates remain mandatory.</p>
+<ol>
+<li>Neutral reference estimates work energy/XPI with dated BLAKE3 efficiency and USD/kWh; no market/merchant policy.</li>
+<li>Only qualified current Lotus chain, pinned canonical sources; no Legacy.</li>
+<li>Incomplete accounting returns null, genesis coverage required for cumulative.</li>
+<li>Persistent qualified per-block history with transactional reorg reconciliation, bounded queries.</li>
+<li>Durable versioned source observations with publication/retrieval/effective dates, provenance, freshness, validation, revision; bootstrap verified baseline; never guess.</li>
+<li>Current and historical APIs preserve existing envelope/paths and decimal strings, bind cursors to canonical snapshot.</li>
+<li>UI headline cards drill into accessible charts with gaps and uncertainty, low-bandwidth mobile, preserve nav.</li>
+<li>Deployment via reviewed exact heads and TeamCity staging/live smoke/exact digest prod; no unapproved production merge.</li>
+</ol>
+<h2 id="delivery-gates-and-ownership">Delivery gates and ownership</h2>
+<ul>
+<li>First integrate backward-compatible CI path and verify settings import before publishing relocation; independent exact-head review and explicit production authorization required for auto-promoting merges.</li>
+<li>Reuse Go persistent reconciliation; extend qualified per-block measurements and datasets without asserting unknown allocation, then API/UI, consumer docs and integration gates.</li>
+<li>Test exact decimal and date selection, canonical pin and reorg, missing data, bounded cursors, ingestion failure and source revisions; synthetic and pinned native fixtures, database restart and concurrency, Chromium/WebKit responsive and accessibility checks.</li>
+<li>Provision least-privilege separate history read and writer identities in staging and production only with required authorization; verify migration/backfill and source health before promotion.</li>
+<li>Verify TeamCity automatically builds only Explorer, stages the immutable digest, succeeds on positive qualified API and chart checks; prod promotion of that exact digest and read-only public proof. Do not accept a 503 as a smoke success.</li>
+</ul>
+<h2 id="primary-source-research">Primary source research</h2>
+<ul>
+<li><a href="https://www.eia.gov/electricity/monthly/epm_table_grapher.php?quot=&amp;t=table_5_06_a">EIA EPM Table 5.6.A</a> and <a href="https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_es1a">summary table</a>: September 2026 U.S. industrial retail price <strong>9.52 cents/kWh = 0.0952 USD/kWh</strong>, published November 24, 2026; next scheduled release December 23. The previous 0.0840 claim for September is contradicted. EIA monthly data are preliminary and revised; 50 states and DC, not a miner's contract. <a href="https://www.eia.gov/about/copyrights_reuse.php">EIA reuse policy</a> permits redistribution with attribution and publication date (except separately protected third-party materials).</li>
+<li><a href="https://www.eia.gov/opendata/documentation.php">EIA API v2</a>: retail-sales monthly price, sector IND, state US, requires an API key. Alternative machine-readable public-domain <a href="https://www.eia.gov/totalenergy/data/browser/csv.php?tbl=T09.08">MER Table 9.8 CSV</a> (series ESICUUS, monthly YYYYMM excluding annual month 13, cents/kWh including taxes). Actual retrieval by independent reviser ended August 2026, 9.64 cents; lag differs from EPM. Use explicit series metadata, do not silently mix or infer publication dates. Prefer EPM verified dated baseline and same EPM API source if key already available, otherwise choose and disclose MER source with its lag.</li>
+<li><a href="https://www.eia.gov/electricity/wholesale/index.php">EIA wholesale data</a> covers selected spot hubs and products; ICE third-party rights require separate verification. Wholesale is not interchangeable with industrial retail, so omit this source from the neutral reference. Regional retail alternatives can be distinct series, not substitution.</li>
+<li><a href="https://support.bitmain.com/hc/en-us/articles/35412695385881-ALPH-Miner-AL1-Specifications">BITMAIN AL1 specifications</a>, updated July 25, 2024: BLAKE3 ALPH 15.6 TH/s at 3510 W or 16.6 TH/s at 3730 W, 225 J/TH = 0.225 J/GH nominal wall power at 25°C. Vendor specification, not independently measured Lotus hashing. Lotus uses domain-tagged 134-byte header work; Alephium ASIC compatibility and equivalent compression workload are unproven. Do not substitute this directly as measured Lotus efficiency. A curated benchmark must record Lotus work implementation/revision, hardware, operating conditions, hash attempt count and measured wall energy with uncertainty; historical model assumptions can be explicitly labeled as such, not observations. <a href="https://github.com/BLAKE3-team/BLAKE3-specs/blob/master/blake3.tex">BLAKE3 specification</a> bulk byte throughput varies by input size/SIMD; not a mining power benchmark.</li>
+</ul>
+<h2 id="impcd-iteration-1-accepted">IMPCD iteration 1 (accepted)</h2>
+<p>Independent agent revisers A and B used inherited GPT-6.2 model (same model, independent contexts). Findings, severity/evidence class:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Claim</th>
+<th>A</th>
+<th>B</th>
+</tr></thead><tbody>
+<tr>
+<td>1</td>
+<td>9 counterexample: existing gross payout isn't miner reward; IEEE754 arithmetic and four-decimal displayed efficiency do not reproduce output</td>
+<td>9 counterexample: model wattage unmeasured; denominator and date policy implicit</td>
+</tr>
+<tr>
+<td>2</td>
+<td>8 argument: preserve native pinned status/ancestry and checkpoint checks</td>
+<td>8 argument: generic LOTUS label and positive-price Top-Up parser insufficient to establish network eligibility</td>
+</tr>
+<tr>
+<td>3</td>
+<td>9 counterexample: default missing reward/burn zero; cumulative starts at partial window; draft consensus cannot prove deployed monetary rules</td>
+<td>9 counterexample: source coverage != calculation coverage, unknown cumulative not zero</td>
+</tr>
+<tr>
+<td>4</td>
+<td>9 argument: current durable source counts only; extend qualified facts</td>
+<td>9 counterexample: CREATE IF NOT EXISTS doesn't migrate old rows, replay needed</td>
+</tr>
+<tr>
+<td>5</td>
+<td>9 counterexample: future schedule fallback; no credible auto hardware source</td>
+<td>10 counterexample: EIA September label contradicted by primary data; validate exact monthly series and preserve revisions/health</td>
+</tr>
+<tr>
+<td>6</td>
+<td>9 counterexample: cursor ignores independent assumption revisions</td>
+<td>9 counterexample: no date range, Top-Up 8 fractional digits rejects tiny values; strict compatibility and new qualification fields</td>
+</tr>
+<tr>
+<td>7</td>
+<td>8 argument: significant digits/accessible table and explicit gaps required</td>
+<td>8 counterexample: existing network cards and sequential raw lists do not meet analytics/mobile goals</td>
+</tr>
+<tr>
+<td>8</td>
+<td>9 argument: CI path transition/import must precede merge and actual positive smoke</td>
+<td>9 counterexample: no history provisioning in existing deployment, 100m CPU below floor; separate roles and rollback</td>
+</tr>
+</tbody></table></div>
+<p>Revisions A and B independently changed all eight claims in substantively equivalent directions. Both explicitly required qualification, dated exact assumptions, no unknown-as-zero, bounded transactionality, revision-aware cursors, explicit uncertainty, CI and staging evidence. A explicitly demanded no silently truncated bucket (existing history applies a 720-block cap within a bucket but reports whole bucket heights). B explicitly proposed additive schema migration/backfill and per-block assumption selection. These are compatible refinements rather than conflicting alternatives. Disagreement 0/8 on substance; all 8 changes accepted. No claims locked yet. Provider selection remains evidence-driven, not a vote. Date policy selected as per-block applicable observation, disclosed as methodology revision; history aggregation sums energy and matching denominator rather than averaging ratios. Pending real external tests and measured Lotus hardware input.</p>
+<h3 id="round-1-consensus-ledger-all-open">Round 1 consensus ledger (all open)</h3>
+<ol>
+<li>Exact work-energy sum over applicable dated assumptions divided by qualified matching reward, explicit gross coinbase proxy vs verified miner share, model vs measured; no market/merchant.</li>
+<li>Independently pinned current profile/signing chain/genesis/index/checkpoint, complete canonical status/ancestry, testnet noncommercial, no Legacy.</li>
+<li>Null reason and metric coverage, no implicit zero, cumulative genesis or verified opening, distinguish categories only where proven.</li>
+<li>Extend existing durable Go per-block source with bounded atomic fork/replay, schema-versioned migration/backfill, revision/read consistency and UTC bucket coverage; no truncated bucket presented as complete.</li>
+<li>Append-only idempotent transactional source revisions, exact units/dates/provenance/checksum/health, validated bounded poll cadence/backoff, no future fallback, stale/as-known/revised rules, curated hardware/verified baseline; separate optional BTC.</li>
+<li>Compatible paths/envelopes/decimal strings, range/interval/pagination bound chain+dataset+methodology+query, explicit failure/coverage; strict consumer qualification examples/tests.</li>
+<li>Accessible headline cards/charts/table, mobile bounded requests, shareable ranges, uncertainty, existing navigation.</li>
+<li>Exact-head independent review, CI transition/import first, least privilege staged history/backfill/source health and staging smoke then exact digest prod only authorized.</li>
+</ol>
+<h2 id="impcd-iteration-2-accepted-and-iteration-3-fixed-point">IMPCD iteration 2 (accepted) and iteration 3 (fixed point)</h2>
+<p>A: C1 severity 8 counterexample, Lotus complete PoW nonce trial evaluates tagged WorkHash then BlockID, not a generic BLAKE3 hash; benchmark complete trials and power boundary. C4/C6 severity 8 argument, independent data/chain revisions must be read consistently and current anchor rechecked. C5 severity 7 argument, monthly price only published after period; effective date alone does not establish as-known vintage. C6 severity 9 counterexample, Top-Up read_price checks positive string and max 8 decimals, not qualification; cannot round tiny reference up to please old parser.</p>
+<p>B: C1/C5 severity 8 argument, measured hashrate plus assumed power is not measured J/GH; explicit model-only scenario/strict verified-only rejection. C5 severity 8 counterexample, latest MER vintage is not history of what was known; first-observed and last-verified distinct from publication date, null if unknown. C4 severity 6 argument, raw block times may regress or be future-dated; UTC bucket coverage distinct from chain height. C6 severity 6 argument, distinguish chain/source/model status rather than ambiguous single freshness. Both revisions change claims 1,4,5,6; substantive disagreement 0/4; accepted, widened scope. Claims 2,3,7,8 have stayed unchanged for only one accepted iteration since their revision and are not locked yet.</p>
+<p>Final ledger is round 1 plus these agreed refinements:</p>
+<ul>
+<li>C1 energy efficiency in J per billion <strong>complete Lotus PoW nonce trials</strong>, record harness/software/operating conditions/wall power boundary; declared reproducible scenario separate from measured observation, strict verified-only mode rejects scenario; testnet noncommercial.</li>
+<li>C4 use one immutable transactional persisted read of canonical facts and dataset revisions, revalidate live anchor before current claim; otherwise explicit stale historical revision or unavailable. UTC buckets by native timestamp, not implied complete by height coverage.</li>
+<li>C5 selection cutoff based on recorded availability/publication or first verified retrieval when unknown, no retroactive knowledge; revised mode identified, distinct first-observed/last-verified/effective dates; latest prior observation labeled as such and stale where applicable.</li>
+<li>C6 independent chain/assumption/model status, strict consumer rejects missing/stale/unqualified/testnet, existing Top-Up parser is not production-safe and cannot accept current tiny decimal; preserve exact precision rather than inflating.</li>
+</ul>
+<p>Round 3 independent A and B both made no changes and no open concept-level severity ≥8 findings. Empty consensus accepted as termination, not an accepted lock-progress iteration. Stop rule: fixed point, all author's design criteria addressed. External evidence gates remain: independently measured hardware power &amp; complete-trial throughput, active deployed testnet consensus source or native qualified accounting evidence, durable production history and source provisioning, strict consumer qualification, review and live release. No claims that these gates have passed merely from simulation. Models same inherited GPT-6.2, independent contexts; no different-model sample was permitted by current harness. No human experts or actual users participated in this run.</p>
+<h2 id="imprd-v1-1-0-content-hierarchy-and-communication-acceptance">IMPRD v1.1.0: content, hierarchy and communication acceptance</h2>
+<p>Primary message: Explorer shows what current Lotus testnet has recorded and a model of energy spent per XPI, not a market or redemption price. Audience: holders/learners on constrained mobile connections, merchants, treasury, mining analysts and independent integrators. Intended action: understand the latest reference and its limits, drill into dated series and verify evidence; don't use testnet for real-money decisions. Informational, high stakes due to possible financial misreading, not persuasion/viral marketing. Voice: precise, plain and direct, with protocol-specific units preserved. Baseline is actual <code>/network</code> card grid and raw <code>/stats</code>, <code>/price</code> technical records; the current electricity claim is contradicted and must be removed/corrected before communication optimization. Manipulation audit of proposed rendering (not the old misleading assumption): no urgency, exploitation, claim of investment value, or fictitious observations; audit passes subject to implementation matching the ledger.</p>
+<p>Persona pool (18, derived from actual journeys): mobile learner enthusiast, mobile skeptic, wallet holder, Top-Up merchant, small shop bookkeeper, treasury distribution operator, miner, energy analyst, researcher, API integrator, non-native English learner, attention-limited mobile reader, screen-reader operator, low literacy learner, dyslexic reader, hostile market skeptic, hostile protocol auditor, machine-tell critic. Random sample with required accessibility/hostile/critic inclusion and target journey coverage; see iteration records below. These are simulated personas, not audience research; real reader testing required before commercial use. English/Western method scope, model predictions vary, stereotype risk, accessibility needs real disabled readers; not a guarantee of success or ethical communication. Source methodology IMPRD v1.1.0 (CC BY-SA 4.0).</p>
+<p>Initial proposed rendering A: "Network overview. XPI reference price. USD/XPI; AVU/XPI. Supply, burns, issuance, hashrate and transaction history. View history and assumptions." Candidate is informational, direct; avoid encouraging purchases. Review simulation uses scores U/S/H/V (understandability/style/human voice/voice fidelity); sharing and persuasion omitted because not goals. Audience weight multiplied by accessibility, engagement, confidence; V weighted 1.4. Machine critic 1.2.</p>
+<p>Iteration 1, random seed 1214 (five journey samples plus mandatory six). Scores U/S/H/V, confidence, weight (target 1.5, adjacent 1; accessibility 1.5; skimming 1.3, deep 1.2, critic 1.2):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Persona</th>
+<th>Scores</th>
+<th>Confidence/weight</th>
+<th>Highest impact feedback</th>
+</tr></thead><tbody>
+<tr>
+<td>Bookkeeper</td>
+<td>6/7/7/7</td>
+<td>8/12</td>
+<td>USD is internal accounting; label rate versus quote</td>
+</tr>
+<tr>
+<td>Mobile skeptic</td>
+<td>6/7/7/7</td>
+<td>9/17.55</td>
+<td>Testnet badge beside price, no suggestion of real value</td>
+</tr>
+<tr>
+<td>Researcher</td>
+<td>6/7/8/8</td>
+<td>9/16.2</td>
+<td>Specify dated assumptions, method and snapshot</td>
+</tr>
+<tr>
+<td>Merchant</td>
+<td>5/7/7/7</td>
+<td>9/13.5</td>
+<td>Reject commercial eligibility visibly, merchant policies elsewhere</td>
+</tr>
+<tr>
+<td>Treasury</td>
+<td>6/7/7/8</td>
+<td>8/12</td>
+<td>Distinguish gross issuance from circulating amount</td>
+</tr>
+<tr>
+<td>Non-native English learner</td>
+<td>5/6/7/7</td>
+<td>8/18</td>
+<td>Define AVU directly, avoid oracle jargon</td>
+</tr>
+<tr>
+<td>Attention-limited mobile</td>
+<td>5/6/7/7</td>
+<td>9/26.325</td>
+<td>One main value then optional details; reduce card clutter</td>
+</tr>
+<tr>
+<td>Screen-reader operator</td>
+<td>4/6/7/7</td>
+<td>9/20.25</td>
+<td>No chart-only data or unlabelled links</td>
+</tr>
+<tr>
+<td>Hostile market skeptic</td>
+<td>4/6/7/7</td>
+<td>9/10.8</td>
+<td>Screenshot 'reference price' could imply redemption; explicitly deny</td>
+</tr>
+<tr>
+<td>Hostile protocol auditor</td>
+<td>5/6/7/8</td>
+<td>9/10.8</td>
+<td>Screenshot supply and coinbase without coverage misstates issuance</td>
+</tr>
+<tr>
+<td>Machine-tell critic</td>
+<td>7/6/7/7</td>
+<td>7/8.4</td>
+<td>One redundant generic heading, no distinctive product explanation</td>
+</tr>
+</tbody></table></div>
+<p>Audit A fails (three access scores below 7 and chart interaction missing); B neutral but generic; C deficient testnet context, must not persuade; D N/A; E fails to distinguish assumption, current coverage and metrics. Weighted support &gt;70% for clear testnet/unknown wording and accessible drilldown; accuracy/accessibility mandatory regardless. Minority severe: merchant testnet eligibility, researcher reproducibility, screen-reader table. Revision B: "Network overview — Current Lotus testnet. XPI energy-spend reference (not a market price). 1 AVU = 1 kWh. Model estimate only; not for real-money transactions. Last verified … / Source date … . View price history and calculation. Network activity: estimated hashrate, difficulty, recent block interval, confirmed transactions, indexed height. Supply and issuance: Unknown where source cannot establish totals. Show coverage and definitions. View chart / Table." Price precision: three significant digits, scientific notation for tiny values with exact decimal in details and API. Price first, activity next, unknown supply/reward metrics separate and plainly labeled. Chart range selection is shareable via URL and text table is available.</p>
+<p>Iteration 2, random seed 1205 + required six. Scores as before:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Persona</th>
+<th>Scores</th>
+<th>Confidence/weight</th>
+<th>Finding</th>
+</tr></thead><tbody>
+<tr>
+<td>Miner</td>
+<td>8/8/8/8</td>
+<td>9/16.2</td>
+<td>Estimated hashrate label needed; exact native bits in details</td>
+</tr>
+<tr>
+<td>Integrator</td>
+<td>9/8/8/8</td>
+<td>9/16.2</td>
+<td>Method and application eligibility separate; decimal strings documented</td>
+</tr>
+<tr>
+<td>Energy analyst</td>
+<td>8/8/8/8</td>
+<td>9/16.2</td>
+<td>Show retail rate period and assumption status independently</td>
+</tr>
+<tr>
+<td>Wallet holder</td>
+<td>8/8/8/8</td>
+<td>8/12</td>
+<td>Readable tiny value; no fiat quote confusion</td>
+</tr>
+<tr>
+<td>Mobile learner</td>
+<td>8/8/8/8</td>
+<td>8/15.6</td>
+<td>Plain AVU definition; may hide exact details</td>
+</tr>
+<tr>
+<td>Non-native learner</td>
+<td>8/8/8/8</td>
+<td>8/18</td>
+<td>Testnet and kWh understandable</td>
+</tr>
+<tr>
+<td>Attention-limited</td>
+<td>8/8/8/8</td>
+<td>9/26.325</td>
+<td>Scan cards; avoid duplicated caveat between cards</td>
+</tr>
+<tr>
+<td>Screen-reader operator</td>
+<td>8/8/8/8</td>
+<td>9/20.25</td>
+<td>Table, keyboard range controls, labeled chart and focus order</td>
+</tr>
+<tr>
+<td>Hostile market skeptic</td>
+<td>8/8/8/8</td>
+<td>9/10.8</td>
+<td>Explicit no market/real-money interpretation</td>
+</tr>
+<tr>
+<td>Hostile protocol auditor</td>
+<td>8/8/8/8</td>
+<td>9/10.8</td>
+<td>Metric-specific coverage, no reward invention</td>
+</tr>
+<tr>
+<td>Machine-tell critic</td>
+<td>8/8/8/8</td>
+<td>7/8.4</td>
+<td>0 repetitive generic headings; self-score ceiling</td>
+</tr>
+</tbody></table></div>
+<p>A passes for proposed content, still requires browser/disabled-reader tests; B natural concise voice; C claims calibrated and non-persuasive; D N/A; E source dates, assumptions and unknowns distinct. Revision C clarifies freshness independent of data observation, adds chart gaps/partial coverage explanation and avoids repetitive labels. No major preference-driven revision.</p>
+<p>Iteration 3, seed 1206 + required six. Scores:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Persona</th>
+<th>Scores</th>
+<th>Confidence/weight</th>
+<th>Finding</th>
+</tr></thead><tbody>
+<tr>
+<td>Treasury</td>
+<td>8/8/8/8</td>
+<td>8/12</td>
+<td>Unknown categories explicitly separated</td>
+</tr>
+<tr>
+<td>Energy analyst</td>
+<td>8/8/8/8</td>
+<td>9/16.2</td>
+<td>Model label and publication lag clear</td>
+</tr>
+<tr>
+<td>Bookkeeper</td>
+<td>8/8/8/8</td>
+<td>8/12</td>
+<td>USD internal accounting reference not exchange quote</td>
+</tr>
+<tr>
+<td>Wallet holder</td>
+<td>8/8/8/8</td>
+<td>8/12</td>
+<td>Range links predictable</td>
+</tr>
+<tr>
+<td>Mobile learner</td>
+<td>8/8/8/8</td>
+<td>8/15.6</td>
+<td>Cards readable with narrow width</td>
+</tr>
+<tr>
+<td>Non-native learner</td>
+<td>8/8/8/8</td>
+<td>8/18</td>
+<td>Clear kWh and testnet</td>
+</tr>
+<tr>
+<td>Attention-limited</td>
+<td>8/8/8/8</td>
+<td>9/26.325</td>
+<td>Short headings and progressive detail</td>
+</tr>
+<tr>
+<td>Screen-reader operator</td>
+<td>8/8/8/8</td>
+<td>9/20.25</td>
+<td>No keyboard-only trap, table with units</td>
+</tr>
+<tr>
+<td>Hostile market skeptic</td>
+<td>8/8/8/8</td>
+<td>9/10.8</td>
+<td>No unsupported claim left in proposed copy</td>
+</tr>
+<tr>
+<td>Hostile protocol auditor</td>
+<td>8/8/8/8</td>
+<td>9/10.8</td>
+<td>Known/unknown/coverage separately labeled</td>
+</tr>
+<tr>
+<td>Machine-tell critic</td>
+<td>8/8/8/8</td>
+<td>7/8.4</td>
+<td>0 detected repetitive generic headings</td>
+</tr>
+</tbody></table></div>
+<p>A–E unchanged/pass for proposed communication (D N/A). Weighted mean trajectory computed below; no score decline beyond sampling noise; hard requirements met in rounds 2 and 3, convergence for communication design, not actual usability. Keep minority report: don't confuse testnet estimate with real-world entitlement or measurement; real source and disabled-reader testing remains mandatory.</p>
+<p>Implementation acceptance: 320/390px one-column cards, tablet two-column, desktop responsive grid, no horizontal overflow; touch controls &gt;=44px, keyboard focus, readable units/axis/time labels, semantic table alternative and data gaps not interpolated. Progressive chart requests bounded, loading status and retry with previous data explicitly stale, history date ranges 24h/7d/30d/90d/all available subject to explicit coverage/pagination. Preserve existing navigation and wallet/detail links. Validate 3G throttling and Chromium/WebKit with 1440x900,768x900,390x844,320x568. Public testnet label always visible near reference. Real-world user testing remains recommended before any commercial release; persona simulation cannot establish accessibility, ethics or accuracy alone.</p>
+<p>Weighted mean trajectory: 6.5725 → 8.0216 (one integrator U=9, all other scores 8) → 8.0000; stable within 0.3% across the final two sampled rounds. Human voice/fidelity both 8, accessibility all 8.</p>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

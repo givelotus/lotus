@@ -31,7 +31,7 @@ codec reports well-formed mainnet addresses as `network-not-defined`. Its
 optional `known` list defaults to the caller’s descriptor. Pass
 `LOTUS_V2_CHAINS` to distinguish a supported network from an undefined one
 when decoding an address for another network. The
-spec is the Lotus repository's `docs/lotus-v2/` (P01, P02, `addresses.md`);
+spec is the Lotus repository's `docs/lotus/` (P01, P02, `addresses.md`);
 the test vectors in `test/fixtures/lotus-v2/` come from lotusd and the Lotus
 reference tool. Legacy coins (P01 "Spending a legacy coin") are parsed and
 their P2PKH and P2SH bridge signing messages computed; P2PKH bridge spends are

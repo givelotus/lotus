@@ -22,7 +22,7 @@ test('the shared payment amount parser matches the Nakamoto per-amount limit', (
   assert.throws(() => parseLiveAmount('100000000000000.123456'), /up to six decimal places/);
 });
 
-const registry = JSON.parse(await readFile(new URL('../../../docs/lotus-v2/network-profiles/v1.json', import.meta.url)));
+const registry = JSON.parse(await readFile(new URL('../../../docs/lotus/network-profiles/v1.json', import.meta.url)));
 test('Nakamoto matches the selected Lotus registry byte-for-byte', () => {
   const profileId = registry.active_profiles.regtest;
   const p = registry.profiles[profileId];

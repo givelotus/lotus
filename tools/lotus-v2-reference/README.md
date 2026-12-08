@@ -96,10 +96,10 @@ Source snapshots consulted for this slice (SHA-256 of the working-tree draft):
 
 | Path | SHA-256 |
 | --- | --- |
-| `docs/lotus-v2/decisions/resources-and-parameters.md` | `ca120833322c78ffca2a43c04532a121d308dd33776fc394ee90082dc51582d7` |
-| `docs/lotus-v2/decisions/issuance-and-time.md` | `55fbd0197ed53a1511d4b8784edde10487de007cfd6035390857484448b9a489` |
-| `docs/lotus-v2/decisions/commitments-and-state.md` | `82510831cdba20e326105490935bf38843896f9eec4599a0ca440e8ed25e2b8f` |
-| `docs/lotus-v2/consensus.md` | `b69dd1374fcd8609fc50373e35dd9998f06bbbd0ae6aa280559bc39cb27b32aa` |
+| `docs/lotus/decisions/resources-and-parameters.md` | `ca120833322c78ffca2a43c04532a121d308dd33776fc394ee90082dc51582d7` |
+| `docs/lotus/decisions/issuance-and-time.md` | `55fbd0197ed53a1511d4b8784edde10487de007cfd6035390857484448b9a489` |
+| `docs/lotus/decisions/commitments-and-state.md` | `82510831cdba20e326105490935bf38843896f9eec4599a0ca440e8ed25e2b8f` |
+| `docs/lotus/consensus.md` | `b69dd1374fcd8609fc50373e35dd9998f06bbbd0ae6aa280559bc39cb27b32aa` |
 
 Open interface boundary: genesis is a fixed manifest block with zero native
 issuance and no monetary recurrence. Exact genesis resource-charge applicability
@@ -130,7 +130,7 @@ a signed 64-bit integer. The byte-fee check still pins the spec's
 ## D10 issuance calibration
 
 `lotus_v2_reference.calibration` computes every table in
-[the issuance calibration note](../../docs/lotus-v2/research/plans/lotus-v2-issuance-calibration.md)
+[the issuance calibration note](../../docs/lotus/research/plans/lotus-v2-issuance-calibration.md)
 with this package's exact bootstrap recurrence, absolute tail and compact-target
 codec. Its dollar inputs are labelled estimates. Run:
 
@@ -149,7 +149,7 @@ below 2^62 up to about 2,008 times the genesis work.
 ## D08 resource calibration
 
 `lotus_v2_reference.resources` computes every table in
-[the resource calibration note](../../docs/lotus-v2/research/plans/lotus-v2-resource-calibration.md):
+[the resource calibration note](../../docs/lotus/research/plans/lotus-v2-resource-calibration.md):
 the primitive `cu` schedule fitted to the measured timings in
 `daemon/docs/evidence/resource-calibration/`, `L(tx)` and `C_envelope` for
 typical transaction shapes, the burn floor under load, spikes and attacks, EMA

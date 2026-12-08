@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Review: Lotus V2 upgrade mechanisms (soft-fork activation and the epoch vote) — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="../../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="../../index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="../../header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="../../rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="../../consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="../../decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="../../decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="../../decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="../../decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="../../decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="../../decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="../../deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="../../lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="../../lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="../../script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="../../addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="../../message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="../../psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="../../browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="../../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="../../examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="../../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="../../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="../../examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="../../examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="../../snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="../../peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="../../mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="../../validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="../../decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="../../decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/research/plans/lotus-v2-upgrade-mechanisms-review.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner research-banner">
+      <div class="exec-why"><strong>Research — non-normative.</strong> This page records an investigation. It defines no rule; a research result enters the specification only through a decision recorded in <a href="../../decisions/history.html">decision history</a>.</div>
+    </div>
+
+    <article>
+      <h1 id="review-lotus-v2-upgrade-mechanisms-soft-fork-activation-and-the-epoch-vote">Review: Lotus V2 upgrade mechanisms (soft-fork activation and the epoch vote)</h1>
+<p>Status: <strong>independent adversarial review</strong> (2026-11-18) of <a href="lotus-v2-upgrade-mechanisms.html">lotus-v2-upgrade-mechanisms.md</a>, called "the note" below. Research only: no normative file, no code and no commit changed. Code was read at lotusd <code>fd10cf77a7</code> (the note cites <code>38cfb7d273</code>; same subject line, rebased) with <code>git show</code>. Two small simulations of <code>avalanche::VoteRecord</code> are in the session scratchpad (see <a href="#reproduce">Reproduce</a>).</p>
+<h2 id="verdict">Verdict</h2>
+<p><strong>Sound with fixes. Do not adopt it as written.</strong> The fixes are serious, and two of them change the genesis format.</p>
+<p><strong>What holds up:</strong></p>
+<ul>
+<li><strong>The layering.</strong> Stakers choose, the coinbase records the choice, and consensus checks only the bounds. The values take effect one epoch after the decision.</li>
+<li>Syncing and snapshot nodes rebuild <code>UpgradeState</code> from the chain alone and need no Avalanche history.</li>
+<li>Because the active values at height <code>h</code> were fixed at <code>h − P</code>, no reorg shallower than one epoch can change any transaction's validity.</li>
+<li>Both properties are real improvements over C14a's policy-only sketch.</li>
+<li><strong>The scalar rule.</strong> "More than half of <code>W</code> on one side, absent ballots counted at <code>v</code>" is the sign of the weighted median. It needs no sort, the two sums are disjoint so both cannot pass, and it is outlier-proof.</li>
+<li><strong>The signal word.</strong> All-ones means "hold", so a template builder that knows nothing of the vote stays valid. No other rule gives the coinbase <code>sequence</code> a meaning (checked below).</li>
+</ul>
+<p><strong>What does not hold up:</strong></p>
+<ol>
+<li><strong>The agreement layer can halt the chain at a boundary</strong> (U1). Lotusd's Avalanche polls each contender as an independent yes/no item. It is not a multi-value Snowball. When local tallies split three ways, every contender finalizes as <em>rejected</em> (simulated). "Park unless the signal matches my own preference" then parks every boundary block on most nodes, and Avalanche block polling invalidates them.</li>
+<li><strong>Deployment levels are numbers that carry no content</strong> (U2). A ballot of <code>level_target ≥ n</code> never says <em>which</em> rules it supports. It persists, and the note reuses numbers. So consent carries over to different code, and two releases that both define "deployment 5" split the chain at activation.</li>
+<li><strong>Without a quorum, a single miner can activate any deployment whose <code>start_n</code> has passed</strong> (U3). The 7/8 staker threshold exists only in policy, so a stake-free activation path exists.</li>
+<li><strong>"All eligible stake" is not all stake</strong> (U4). <code>W</code> sums only the proofs bound to <em>connected</em> peers whose <em>local</em> registration time is old enough. Offline stake drops out of <code>W</code>; it is not counted for the status quo. Quorum is latched, so after a mass staker loss the survivors keep tallying and parking. The note's claims about bribery cost and "no quorum constant" rest on the opposite.</li>
+<li><strong>The 7/8 lock-in is not Avalanche's threshold</strong> (U5). With 67% of upgraded stake rejecting a breaking block, rejection finalizes in about 780 votes. The 7-of-8 window does not translate into a 7/8 stake requirement. As chosen, 7/8 hands 12.5% of online stake a permanent veto with no timeout, and because levels are sequential that veto also blocks every later deployment. That is the SegWit pattern at a lower threshold.</li>
+<li><strong><code>G</code> does almost nothing</strong>, because the unvoted backstop <code>C²&gt;&gt;32</code> it leaves in place prices capacity (U8). <strong><code>A</code>'s bounds and <code>A_0</code> rest on a stale <code>MIN_FEE_PER_KB</code></strong> (U7).</li>
+</ol>
+<p>The smaller design is <strong>one voted scalar (<code>A</code>), binary agreement items, a deterministic tally input, and deployment IDs in place of bare numbers</strong> (<a href="#4-owner-goal-fit-and-the-smaller-design">section 4</a>).</p>
+<h2 id="findings-at-a-glance">Findings at a glance</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>#</th>
+<th>Severity</th>
+<th>Finding</th>
+</tr></thead><tbody>
+<tr>
+<td>U1</td>
+<td><strong>High</strong> (chain-halt class)</td>
+<td>With independent per-item contender polling, a three-way split of local preferences finalizes <em>no</em> outcome. Combined with "park unless the signal equals my own preference", every boundary block is parked by most nodes and then invalidated by block polling, and nothing re-polls. A fresh node also never polls the signal in a block it receives, because contenders come only from its own tally.</td>
+</tr>
+<tr>
+<td>U2</td>
+<td><strong>High</strong></td>
+<td><code>level_target</code> is a bare number. Persistent ballots plus number reuse carry consent over to different rules. Competing releases that define the same level split the chain at activation. "Who numbers deployments" becomes the political choke point.</td>
+</tr>
+<tr>
+<td>U3</td>
+<td><strong>High</strong></td>
+<td>Without a quorum (cold start, or any node whose Avalanche has not started), consensus accepts a lock-in written by any miner. After <code>start_n</code> that activates deployment <code>n</code> with no staker support. Before <code>start_n</code> it splits upgraded nodes from the rest. Pre-quorum scalar moves also drift one way, since honest miners write "hold" rather than reversing them.</td>
+</tr>
+<tr>
+<td>U4</td>
+<td><strong>High</strong></td>
+<td><code>W</code> covers only connected peers whose local <code>registration_time</code> is more than an hour old (<code>peermanager.cpp:1237-1262</code>). Offline or knocked-off stake leaves <code>W</code> instead of counting as the status quo, so DoS against status-quo stakers before a boundary shifts the vote. The quorum is latched (<code>processor.cpp:998-1058</code>) and set by local <code>-avaminquorum*</code> arguments. The note's §4.8 and its bribery row describe neither.</td>
+</tr>
+<tr>
+<td>U5</td>
+<td>Medium</td>
+<td>The 7/8 threshold is presented as derived from Avalanche's 7-of-8 window, but it is not. Rejection finalizes reliably from about 2/3 of stake. 7/8 is a free choice that grants a 12.5% veto, and with sequential levels the veto is head-of-line blocking.</td>
+</tr>
+<tr>
+<td>U6</td>
+<td>Medium</td>
+<td><code>lock = 1 if 8·Σ ≥ 7·W</code> locks in when <code>W = 0</code>, for example on a node whose proofs all re-registered within the last hour. It must also require <code>W &gt; 0</code>.</td>
+</tr>
+<tr>
+<td>U7</td>
+<td>Medium</td>
+<td><code>A_0 = 9</code> is justified as "<code>1000 &gt;&gt; 9 = 1</code> atom per kB" and by covering the review's 400× launch overpricing. The approved byte fee is 100,000 atoms per kB, and under the revised √I rule launch overpricing is 20×. The upper bound 62 confuses <code>A</code> with <code>A − A_0</code>. The headroom <code>A_0</code> is a magic number.</td>
+</tr>
+<tr>
+<td>U8</td>
+<td>Medium</td>
+<td><code>G</code> cannot do its job. The unvoted <code>C²&gt;&gt;32</code> backstop it deliberately leaves alone already makes a 2× design block cost about 2 subsidies at bootstrap and hundreds in the tail. Raising <code>G</code> cuts only the terms the backstop dominates. Either <code>G</code> is inert, or moving <code>S_quad</code> would make it an unguarded lever.</td>
+</tr>
+<tr>
+<td>U9</td>
+<td>Medium</td>
+<td>Capture is limited in rate, not in level. A simple majority, which is less than the roughly 2/3 that parking-halts need, can price out every ordinary payment in about 10 to 15 epochs. Because the result is consensus state, undoing it takes as long, even after the community acts. "Adds little to what capture already buys" is not accurate.</td>
+</tr>
+<tr>
+<td>U10</td>
+<td>Medium</td>
+<td>O9 freezes 50/25/25 "as permanent policy". The split is enforced only by the stakers' own parking (<code>TreasuryPolicy</code>, <code>StakingRewardsPolicy</code>), so stakers can change it whenever they like, and freezing it binds nobody. Either make it consensus or say plainly that it is staker policy.</td>
+</tr>
+<tr>
+<td>U11</td>
+<td>Medium</td>
+<td>Format collisions and stale sizes. <code>MSG_AVA_UPGRADE_CONTENDER = 0x20000006</code> is already <code>MSG_AVA_MEMPOOL_BATCH</code> (<code>protocol.h:716</code>, <code>peering.md</code> §4). The revised fee floor adds <code>ema_miner_fees:u64</code> to the same record, giving 76/108 bytes, not 68/100. The field order and alignment are unspecified.</td>
+</tr>
+<tr>
+<td>U12</td>
+<td>Medium</td>
+<td>The estimate is low. The 56-byte record is pinned in about 25 places: the fast-sync wire messages, <code>BLOCKUNDO</code>, the compiled-in snapshot anchor, the disk format, the reference and the tests. There are about 100 non-test call sites for the scaled quantities, plus a second proof adapter (<code>src/lotus_v2/avalanche_proof.*</code>), script-cache flags for level-dependent rules, and the functional test framework's proof codec. A realistic figure is 4,000 to 5,500 lines and 15 to 20 days.</td>
+</tr>
+<tr>
+<td>U13</td>
+<td>Low–Medium</td>
+<td>The ballot belongs to the proof's master key. Stake signatures commit only to <code>(expirationTime, master)</code> (<code>proof.cpp:30-37</code>), so pooled-staking operators vote their pool's coins without the coin owners' consent. That is a custody concentration beyond exchanges.</td>
+</tr>
+<tr>
+<td>U14</td>
+<td>Low</td>
+<td>Accuracy:&lt;br&gt;• <code>TreasuryPolicy</code> does not just "accept while not ready". It parks against its local tally winner before finalization, which is the same as the epoch vote's rule.&lt;br&gt;• BIP34 is listed as a flag day. It was the first IsSuperMajority deployment.&lt;br&gt;• The gas-limit history stops at 45M (it reached 60M in late 2025).&lt;br&gt;• Monero's long-term median is its defence against ratcheting, not a source of it.&lt;br&gt;• The size is given as about 3,000 lines in the summary and 2,550 in §10.&lt;br&gt;• The ASIC example still uses the full-<code>I</code> 200× rather than √I's 14×.</td>
+</tr>
+<tr>
+<td>U15</td>
+<td>Low</td>
+<td>Spec text owed:&lt;br&gt;• C22a's "a script's result depends only on the transaction, its coins and ChainID" now also depends on <code>level_active</code>. That is monotone, but it must be stated.&lt;br&gt;• The contender id needs a domain tag, as the treasury id has (<code>BLAKE3_keyed(&quot;lotus.v2.ava.treasury_contender&quot;, …)</code>).&lt;br&gt;• The coupling of the epoch to the stake-confirmation default (<code>-avastakeutxoconfirmations</code>, a local argument) is nominal.</td>
+</tr>
+</tbody></table></div>
+<hr/>
+<h2 id="1-safety-and-liveness-of-activation">1. Safety and liveness of activation</h2>
+<h3 id="1-1-contender-agreement-u1">1.1 Contender agreement (U1)</h3>
+<p>The note says that "Avalanche converges even from a near-tie, which is what Snowball is for". Lotusd does not run multi-value Snowball. <code>VoteRecord::registerVote</code> (<code>voterecord.cpp:14-58</code>) is a binary record per item. <code>TreasuryContenderCache</code> (<code>treasury.cpp:474-591</code>) gives each node a yes vote only for its own tally's winner, and nothing links contenders of the same <code>prevblockhash</code> as a conflict set. The treasury tolerates this because its policy accepts any slate in a <em>winner set</em> (<code>TreasuryPolicy</code>, <code>treasury.cpp:653-721</code>). The note's <code>UpgradePolicy</code> instead demands <em>the</em> finalized outcome, and in its absence the node's own preference.</p>
+<p>The simulation (<code>multi_contender_sim.py</code>) uses 60 nodes, each initially accepting only its preferred outcome and answering polls from its current state:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Local preferences</th>
+<th>Result (4 runs each)</th>
+</tr></thead><tbody>
+<tr>
+<td>50% / 50%</td>
+<td>Always converges on one outcome (the two items are complements)</td>
+</tr>
+<tr>
+<td>40% / 35% / 25%</td>
+<td><strong>Every contender finalized rejected on every node, in all 4 runs</strong></td>
+</tr>
+<tr>
+<td>50% / 30% / 20%</td>
+<td>Rejected everywhere in 3 runs; outcome 0 in 1 run</td>
+</tr>
+<tr>
+<td>34% / 33% / 33%</td>
+<td>Rejected everywhere</td>
+</tr>
+</tbody></table></div>
+<p>Three or more distinct preferences arise when two dimensions are close at once: a price share near 50% and a level share near 7/8. They also arise when nodes' <code>W</code> differ (U4), which is exactly when the vote is contested. The chain then fails like this:</p>
+<ol>
+<li>Nodes whose preference differs from the block's signal park it.</li>
+<li>They vote "parked" (<code>net_processing.cpp:6794</code>, error code 2, a no vote).</li>
+<li>Block polling finalizes it as <code>Invalid</code>, so it is parked and <code>BlockInvalidated</code> is signalled everywhere (<code>net_processing.cpp:9306-9328</code>).</li>
+<li>The next boundary block meets the same fate.</li>
+<li>Nothing re-tallies, because <code>hasTally</code> latches per <code>prevblockhash</code>.</li>
+</ol>
+<p>Separately, contenders are "derived locally … no announcement". A node whose tally yields only "hold", for example one with <code>W ≈ 0</code> after a restart, never polls the signal carried by the block it has just received. It can never finalize that outcome, so it never unparks.</p>
+<p><strong>Fix</strong>, all of it policy except the last item:</p>
+<ul>
+<li><strong>Decompose into binary items</strong>, which do converge:</li>
+<li><code>price-up?</code>, <code>price-down?</code>, <code>capacity-up?</code>, <code>capacity-down?</code> and <code>lock?</code>, each keyed by <code>(prevblockhash, item)</code>;</li>
+<li>if both directions of a scalar finalize as accepted, the outcome is "hold".</li>
+<li><strong>Always add the received block's signal</strong> to the pollable set.</li>
+<li><strong>Remove the "park unless my own preference" branch.</strong> Before finalization, park only a signal that is outside every <em>possible</em> outcome, that is, one that fails the bounds or locks in a level the release does not define. Let block polling decide the rest. Stakers' block votes already reflect their parking, and <code>Accepted</code> unparks (<code>net_processing.cpp:9331-9334</code>).</li>
+<li><strong>Make the tally's input deterministic</strong> (U4's fix), so that honest nodes rarely disagree in the first place.</li>
+<li><strong>Simulate it before genesis.</strong> The note already lists this gap (§11, "No simulation").</li>
+</ul>
+<h3 id="1-2-lock-in-one-epoch-later-and-no-timeout-u2-u3-u5">1.2 Lock-in, one epoch later, and no timeout (U2, U3, U5)</h3>
+<ul>
+<li><strong>One epoch of notice is adequate for soft forks.</strong> Old nodes follow the upgraded chain. Shallow reorgs cannot cross an activation, because <code>level_active</code> at <code>h</code> was fixed at <code>h − P</code>.</li>
+<li><strong>No timeout combined with sequential levels is head-of-line blocking.</strong> A contested deployment <code>n</code> stalls <code>n+1…</code> indefinitely. To unblock them, someone must decide to abandon <code>n</code> and reuse its number, and that decision is exactly the coordination fight the mechanism was meant to remove.</li>
+<li><strong>Number reuse is unsafe with persistent ballots</strong> (U2). A staker who set <code>level_target = 5</code> for release X's deployment 5 is counted for release Y's different deployment 5. The note's "since it never activated, nothing is ambiguous" overlooks the ballots.</li>
+<li><strong>Fix for U2</strong>, which changes the genesis format:</li>
+<li>Bind each level to a <strong>deployment ID</strong>, a 32-byte hash of the deployment's specification.</li>
+<li>The ballot carries <code>(level, deployment_id)</code>, and only matching ballots count.</li>
+<li>At a lock-in boundary, the coinbase carries the ID in a zero-value <code>IS_BURN</code> commitment output (<code>branches[0] = id</code>). P01's grammar already allows these outputs, so this adds no new grammar.</li>
+<li><code>UpgradeState</code> replaces <code>level_pending:u32</code> with <code>deployment_root = H(prev_root ‖ id)</code>, or carries the root as well as the level.</li>
+<li>A node whose release defines level <code>n</code> with a different ID treats the mismatch as an unknown deployment and warns or stops safely, instead of silently enforcing different rules.</li>
+<li>Numbers stay sequential, but they can no longer be ambiguous.</li>
+<li><strong>The stake-free route to activation</strong> (U3): see section 1.3.</li>
+<li><strong>The threshold</strong> (U5). Part 1 of <code>voterecord_sim.py</code> models one node polling stake in which a share <code>u</code> rejects a block:</li>
+</ul>
+<div class="table-wrap"><table><thead><tr>
+<th>Upgraded share <code>u</code></th>
+<th>P(rejection finalized)</th>
+<th>Median votes needed</th>
+</tr></thead><tbody>
+<tr>
+<td>0.55</td>
+<td>about 0.02 within 60k votes</td>
+<td>more than 60k</td>
+</tr>
+<tr>
+<td>0.60</td>
+<td>0.98</td>
+<td>about 13,000</td>
+</tr>
+<tr>
+<td>0.67</td>
+<td>1.00</td>
+<td>about 780</td>
+</tr>
+<tr>
+<td>0.80</td>
+<td>1.00</td>
+<td>about 264</td>
+</tr>
+<tr>
+<td>0.875</td>
+<td>1.00</td>
+<td>about 182</td>
+</tr>
+</tbody></table></div>
+<p>Safety against breaking blocks needs about 2/3, not 7/8. The threshold is a free choice. A lower one, such as 3/4 or 2/3, gives a smaller veto. Alternatively, keep 7/8 with a <strong>bounded signalling window</strong> after which the deployment is <em>withdrawn</em>, never forced. Withdrawal frees its level without reusing its ID, which removes the head-of-line block without BIP8's LOT fight, because the fallback is fixed in advance as "withdraw".</p>
+<h3 id="1-3-offline-stake-partitions-and-no-quorum-u3-u4">1.3 Offline stake, partitions and no quorum (U3, U4)</h3>
+<ul>
+<li><strong>The tally only sees connected stake.</strong> <code>getTreasuryVotes</code> iterates <code>peers</code>, which are proofs bound to connected nodes; dangling proofs leave after <code>DANGLING_TIMEOUT</code> = 15 min. Eligibility needs <code>registration_time &lt; min(parent time, now) − 1 h</code>. That time is <em>local</em>, and it resets whenever the proof re-registers, after a restart without persisted peers or after a reconnection.</li>
+<li>So stake that goes offline is <strong>subtracted from <code>W</code>, not counted as the status quo</strong>.</li>
+<li>An attacker who eclipses or DoSes status-quo stakers' nodes about an hour before a boundary lowers the share the movers need.</li>
+<li>The bribery row ("must pay more than half of all eligible stake") is accurate only for the connected, aged subset.</li>
+<li><strong>The quorum is latched.</strong> <code>isQuorumEstablished</code> latches after the first success, re-checking only the node count. So "mass staker loss: nothing is parked" (§4.8) is wrong for running nodes. They keep parking and tallying over whatever stake remains, and as few as 8 nodes keep it alive.</li>
+<li>Its thresholds (<code>-avaminquorumstake</code>, <code>-avaminquorumconnectedstakeratio</code>, the supply permille) are local arguments.</li>
+<li>The note's "no quorum constant" is true only of the rule. The gate is a set of configurable magic numbers (X23).</li>
+<li><strong>Fix for U4:</strong></li>
+<li>Tally over <em>finalized, non-conflicting proofs known to the node</em>, whether connected or dangling, with each proof's age measured in blocks from its finalization, not from local wall-clock registration.</li>
+<li>Better still, make the ballot set deterministic: count only proofs finalized before the parent of the <strong>previous</strong> boundary, and only ballots unchanged since then. Churn just before a boundary then counts for nothing, and every honest node computes the same <code>W</code>.</li>
+<li>Specify an unlatched gate for the vote: a minimum share of the <em>previous epoch's</em> <code>W</code>, derived, not a new constant.</li>
+<li><strong>The pre-quorum miner path</strong> (U3). Consensus accepts any in-bounds signal, so with no quorum one miner can:</li>
+<li>lock in level <code>l+1</code>, which activates a defined deployment after <code>start_n</code> with no staker vote;</li>
+<li>before <code>start_n</code>, write a lock-in that upgraded nodes reject and old nodes accept, splitting the chain on a single miner's whim;</li>
+<li>move scalars one way only, since honest software writes "hold" and never reverses. A miner group with hash share <code>h</code> drifts <code>A</code> by about <code>h</code> steps per epoch.</li>
+<li><strong>Fix for U3:</strong></li>
+<li>Require a <strong>stake certificate for a lock-in only</strong>, not for scalar steps. It is a rare event, once per deployment.</li>
+<li>The note dismisses a certificate as "tens of MB per epoch", but that figure is for every epoch and every step. Signatures from 7/8 of stake, once per deployment, are small enough to carry in the boundary block.</li>
+<li>Without one, at least make honest template software <em>revert</em> pre-quorum scalar moves toward the last staker-finalized value, and write U3 into the spec as a known activation path rather than as residual risk.</li>
+</ul>
+<h3 id="1-4-reorgs-ibd-and-parking">1.4 Reorgs, IBD and parking</h3>
+<ul>
+<li><strong>Reorgs.</strong> <code>UpgradeState</code> lives in <code>MonetaryState</code> and is undone with it. The tally is keyed by <code>prevblockhash</code>. Missing case: a reorg that connects a boundary block whose parent was never the active tip. <code>computeTreasuryWinner</code> runs only from <code>updatedBlockTip</code>, so the policy has no tally. The note must say what happens; the fix above (park only impossible signals) covers it. A reorg deeper than <code>P</code> re-tallies old boundaries from today's proof set, which is acceptable because finalization prevents it.</li>
+<li><strong>IBD.</strong> It rebuilds the state from the chain and needs no Avalanche history. Its exposure is the general one: a heavier chain whose signals stakers rejected. The note states this correctly.</li>
+<li><strong>Parking a boundary block can stall the chain.</strong> The mechanism is U1 above. With the fixes, a boundary block that is valid in consensus and inside the possible outcomes is decided by ordinary block polling, which already handles competing blocks.</li>
+</ul>
+<hr/>
+<h2 id="2-the-scalar-rule-under-manipulation">2. The scalar rule under manipulation</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Vector</th>
+<th>Assessment</th>
+</tr></thead><tbody>
+<tr>
+<td>Re-registering a proof</td>
+<td>It drops the staker from <code>W</code> for an hour. Under the current rule that <em>helps</em> the side the staker opposes (U4). With the deterministic ballot set, it simply defers the new ballot by one epoch.</td>
+</tr>
+<tr>
+<td>Stake churn before a boundary</td>
+<td>A proof is eligible an hour after registration. Stakes need 2,016 confirmations <em>at registration</em>, measured from the coin's height, not aligned to the epoch. Old coins can therefore be staked and counted within about an hour, and custodians and lenders hold old coins. The note's claim that a coin "cannot be counted until the next epoch" holds only for freshly moved coins.</td>
+</tr>
+<tr>
+<td>Stake reused across proofs</td>
+<td>Handled. Conflicting proofs go to the conflicting pool, and only finalized proofs count.</td>
+</tr>
+<tr>
+<td>Sybil splitting</td>
+<td>Weight is by amount, so splitting has no effect on the sums. It can help satisfy the 8-node quorum gate.</td>
+</tr>
+<tr>
+<td>Miner signal against the Avalanche outcome</td>
+<td>Parked with a quorum and accepted without one (U3). Under the current policy, a miner who races the poll causes U1-type parking churn rather than a wrong outcome.</td>
+</tr>
+<tr>
+<td>O10, miners steering with no quorum</td>
+<td>One direction only, at about the miner's hash share in steps per epoch, and lock-ins cannot be undone (U3).</td>
+</tr>
+<tr>
+<td>Pooled staking</td>
+<td>The ballot is the proof master's, and stake signatures do not commit to it (U13). Either accept this and document it, or add <code>H(ballot)</code> to the <code>StakeCommitment</code>. The second option costs a re-sign by the coin owners to change the ballot, which is defensible for a rarely changed ballot.</td>
+</tr>
+<tr>
+<td>How bounded is capture</td>
+<td>One factor of 2 per epoch, with one epoch's notice. The payment fee is 25,100 atoms at launch prices. <code>+10</code> steps make it 25.7 XPI (about $0.51 at 2 cents), and <code>+15</code> make it about 822 XPI. A majority prices out payments in 4 to 6 weeks. A majority is cheaper than the roughly 2/3 that a parking halt needs (part 1 of the simulation: 55% yields no finalization). The result is consensus state, so after the coalition loses, undoing it takes the same 10 to 15 epochs. The <em>lower</em> direction is a DoS lever: at <code>A = 0</code> byte and cu prices are 512× cheaper for state bloat, and the per-block backstop does not bind below <code>E_min</code> (U9).</td>
+</tr>
+</tbody></table></div>
+<hr/>
+<h2 id="3-format-and-consensus">3. Format and consensus</h2>
+<ul>
+<li><strong>The ballot and the ProofId.</strong> <code>computeProofId</code> hashes <code>sequence, expirationTime, payoutScript, treasuryPayouts, stakes</code> (<code>proof.cpp:81-95</code>), so appending the ballot is straightforward. It must also be added to:</li>
+<li>the V2 adapter <code>src/lotus_v2/avalanche_proof.*</code> (<code>ProofEnvelope</code>);</li>
+<li><code>test_framework/messages.py</code> and <code>avatools.py</code>;</li>
+<li>every hex-pinned proof in the tests.</li>
+<li><strong>The coinbase <code>sequence</code> has no existing meaning.</strong> For <em>consuming</em> inputs, <code>sequence</code> encodes the BIP68-like relative lock (P01, "Absolute and relative locks"). A coinbase input is not a consuming input, P01 fixes its <code>sequence</code> at <code>ffffffff</code>, and no other rule or note uses it. The mint input also fixes <code>sequence = ffffffff</code> and is unaffected. The signal word is mostly bit patterns that are invalid on consuming inputs, so explorers and PSBT tools must not decode it as a lock. That is a documentation point.</li>
+<li><strong>MonetaryState 56/88 → 68/100.</strong> Three problems:</li>
+<li><strong>Stale sizes.</strong> The revised fee floor adds <code>ema_miner_fees:u64</code>, so under both proposals the record is 76/108 bytes. The re-review's option (c) drops that field again, so the size depends on an open owner decision. Decide the two together.</li>
+<li><strong>Order and alignment are unspecified.</strong> Place the level and root fields before the <code>u8</code> fields, or widen the <code>u8</code> fields, so that the record stays naturally aligned.</li>
+<li><strong>The size is pinned widely</strong>: <code>block.h:55,70</code>, <code>disk_block.h:29</code>, <code>fast_sync.{h,cpp}</code> (wire messages, <code>protocol.h:390-396</code>), <code>BLOCKUNDO</code> (<code>validation.cpp:4818</code>), the compiled-in anchor (<code>validation.cpp:12192</code>), <code>sparse_state.cpp:437-493</code> (the CompactSize length bytes 56/88), <code>reorg_recovery.cpp:120</code> and six or more tests. The reference has <code>monetary.py:90</code> and <code>block_seal.py</code>. Every dev-genesis state root and pinned vector changes.</li>
+<li>Consider a separate <code>Bytes(UpgradeState)</code> element in the <code>StateRoot</code> envelope. It is the same cost, and it keeps governance out of the monetary record.</li>
+<li><strong>Integer bounds:</strong></li>
+<li><strong><code>A</code>.</strong> The scaling is <code>2^(A−A_0)</code>, so at <code>A = 62</code> a base of 1 atom costs 2^53 atoms, which is payable. The width bound is <code>A − A_0 ≤ 62</code>, so <code>A ≤ A_0 + 62</code>. As written, 62 is a cap that the note labels a width.</li>
+<li><strong><code>G</code>.</strong> <code>E_min = 2^(34+G) ≤ 2^63</code> is a true width. The F1 term's divisor <code>E_min²</code> reaches 2^126, so intermediates need u256.</li>
+<li><strong>Liveness.</strong> Coinbase-only blocks pay only <code>K</code>, <code>L_own</code> and the backstop. None of them is voted, so G3 holds for every reachable <code>(A, G)</code>. That claim is correct. The users' liveness is a separate matter (U9).</li>
+</ul>
+<hr/>
+<h2 id="4-owner-goal-fit-and-the-smaller-design">4. Owner-goal fit, and the smaller design</h2>
+<p><strong>Does the mechanism create politics?</strong></p>
+<ul>
+<li>It moves the fight to three places the note does not name:</li>
+<li><strong>who numbers and writes deployments</strong> (U2);</li>
+<li><strong>the 12.5% veto, with no exit</strong> (U5);</li>
+<li><strong>the local quorum flags</strong> that gate the vote (U4).</li>
+<li>The mechanism ratifies; it does not author. That is fine, but the spec should say so.</li>
+<li>O11 ("no soft fork shortens a lifespan without a rescue path designed first") is a social norm. A soft fork can drop it, and "designed first" is a judgement call. Keep it, but call it a norm.</li>
+</ul>
+<p><strong><code>A</code> and <code>G</code> against the fee floor.</strong></p>
+<ul>
+<li>The re-review recommends either (c), <code>√I_sub</code> plus <code>A</code> for ASIC steps, or (a), fixed atoms plus <code>A</code>. Either way, <strong><code>A</code> is the one scalar the fee design needs</strong>.</li>
+<li><code>A</code> stacks multiplicatively on <code>√I</code> over the same amounts: <code>x · √I · 2^(A−A_0)</code>. That is consistent, provided both apply to the same set (C14b, ordinary dust, the token burn, rent, the bounty, the transactions' linear term).</li>
+<li><code>G</code> does not conflict with the fee floor, but it is ineffective (U8). The fixed <code>C²&gt;&gt;32</code> backstop gives:</li>
+<li><code>E_min</code> = 2^34 cu → 2^36 atoms ≈ 68,700 XPI;</li>
+<li>2^35 cu → about 275k XPI (about 1.8 bootstrap subsidies);</li>
+<li>2^36 cu → about 1.1M XPI;</li>
+<li>in the tail era (378 XPI subsidy), the design block alone already costs about 180 subsidies.</li>
+</ul>
+<p>Raising <code>G</code> lowers only the linear and F1 terms, which this backstop dominates once a block passes <code>E_min</code>. Capacity politics lives in <code>S_quad</code>, which is unvoted. Drop <code>G</code>. The fee-floor note's usage-relative knee, or a later deployment, can address capacity.</p>
+<p><strong>Smallest sound design.</strong></p>
+<ul>
+<li><strong>One scalar, <code>A</code></strong>, signed and centred at <code>A_0 = 0</code>, so there is no headroom constant:</li>
+<li>every scaled amount is <code>max(1, …)</code> atoms;</li>
+<li>the range is the full width;</li>
+<li>whether <code>A</code> may go <em>below</em> 0 is the owner's choice between DoS safety (tightening only, C14a's original intent) and correcting launch overpricing. Under rule (a) launch is not overpriced. Under (c) it is about 20× (2^4.3).</li>
+<li><strong>Binary agreement items</strong> (U1).</li>
+<li><strong>A deterministic ballot set</strong> (U4).</li>
+<li><strong>Deployment IDs</strong> (U2).</li>
+<li><strong>A lock-in certificate, or a documented stake-free path</strong> (U3).</li>
+</ul>
+<p>"None" (no voted scalar) is viable only under (c), accepting the unanchored ASIC drift of about 14×. The re-review's reasons for keeping <code>A</code> stand.</p>
+<p><strong>O9 is not enforceable as stated</strong> (U10). The 25/25 split is enforced by <code>StakingRewardsPolicy</code> and <code>TreasuryPolicy</code>, which are the stakers' own parking. Stakers can raise their share by running different policy, and nothing in consensus stops them. Freezing the split protects against the self-dealing O9 worries about only if consensus enforces it: a coinbase rule with treasury and staker outputs whose script choice is policy and whose amounts are consensus. Otherwise O9 should say "the stakers' policy, not voted", and accept that it is staker-controlled.</p>
+<hr/>
+<h2 id="5-prior-art-accuracy">5. Prior art accuracy</h2>
+<p>Most of it is correct, checked against the cited sources and the record:</p>
+<ul>
+<li>BIP9: 95% over 2,016 blocks with a timeout; CSV in 2016; SegWit stalled at about 30%.</li>
+<li>BIP66: the July 2015 invalid-chain fork, six blocks.</li>
+<li>BIP91, BCH (1 August 2017), SegWit active at block 481,824 and SegWit2x cancelled in November 2017.</li>
+<li>The LOT dispute of 2021.</li>
+<li>Speedy Trial: 90%, lock-in in June 2021, active at block 709,632.</li>
+<li>The BCH/BSV split (November 2018) and ABC against BCHN (November 2020, over the coinbase rule).</li>
+<li>Decred: 75% of votes cast over 8,064 blocks, with a quorum.</li>
+<li>Tezos: 80% supermajority, adaptive quorum.</li>
+<li>XRPL: more than 80% for two weeks; reserves lowered in 2021 and 2024.</li>
+<li>The Yellow Paper's <code>parent/1024</code> gas-limit step.</li>
+<li>The Avalanche details: more than 6 of the last 8 votes, confidence 128, 2,016 stake confirmations, 8 quorum nodes, 4 × 15 min, 1‰ supply.</li>
+</ul>
+<p>Corrections:</p>
+<ul>
+<li>BIP34 belongs with IsSuperMajority (it introduced it), not with the flag days.</li>
+<li>The Ethereum gas limit went 36M → 45M → 60M (late 2025).</li>
+<li>eCash activation is by median-time-past, which the note does say. "Avalanche makes the result stick" applies to online nodes only.</li>
+<li>Monero: the fee is self-indexed to the base reward and the median block weight. The long-term median exists to stop ratcheting.</li>
+<li>"Speedy Trial (BIP341 deployment)" should cite the Speedy Trial deployment parameters (BIP9 with a minimum activation height), not BIP341's text.</li>
+<li>The note's own lesson, "fixed in advance", argues for a predeclared withdrawal fallback (U5's fix), not for no timeout at all.</li>
+</ul>
+<hr/>
+<h2 id="6-implementation-estimate">6. Implementation estimate</h2>
+<p>The note gives about 1,050 lines of code plus 1,500 of tests, in 8 to 10 days. For comparison, the treasury split commit <code>fcb7aeb8c4</code> touched 105 files (+2,295/−828), and the epoch vote is a treasury-sized policy <em>plus</em> a genesis-format consensus change. A realistic figure is <strong>4,000 to 5,500 lines including tests and the reference, and 15 to 20 days, plus review</strong>, more if U1 and U3 are fixed as proposed.</p>
+<p>The riskiest parts, in order:</p>
+<ol>
+<li><strong>Contender agreement and parking interplay</strong> (U1). It is new semantics, it has no simulation, and its failure halts the chain.</li>
+<li><strong>The MonetaryState layout change</strong>, coordinated with the fee-floor field, across the fast-sync wire format, undo, disk, the snapshot anchor, dev genesis and every pinned root.</li>
+<li><strong>Threading <code>A</code> (and <code>G</code>) through about 100 non-test call sites.</strong> The policy shadows (<code>fee_hysteresis.h</code>, X29), wallet fee estimation, mempool admission against <code>max(active, pending)</code> with eviction at boundaries, and Chronik/RPC are all included.</li>
+<li><strong>Level-dependent script rules.</strong> The script execution cache must key on the active level's flags, the classic source of soft-fork cache bugs.</li>
+<li><strong>The second proof codec</strong>, in <code>src/lotus_v2/avalanche_proof.*</code> and the Python test framework, and the hex proof fixtures.</li>
+<li><strong>Functional tests.</strong> They need short regtest epochs, mocktime for the one-hour registration delay, and multi-node quorum setups, as the existing treasury tests do.</li>
+</ol>
+<hr/>
+<h2 id="suggested-owner-questions">Suggested owner questions</h2>
+<ol>
+<li>Binary agreement items with a deterministic ballot set (U1, U4): yes?</li>
+<li>Deployment IDs in the ballot and in <code>UpgradeState</code> (U2), which is a genesis-format change: yes?</li>
+<li>A lock-in certificate (U3), or accept and document a stake-free activation path when there is no quorum?</li>
+<li>The lock-in threshold: 7/8 with a predeclared withdrawal window, or a lower threshold such as 3/4 (U5)?</li>
+<li>Drop <code>G</code> (U8): yes?</li>
+<li>May <code>A</code> go below its launch value at all? This trades launch correction against a DoS lever (U7, U9).</li>
+<li>O9: enforce the split in consensus, or label it staker policy (U10)?</li>
+</ol>
+<h2 id="reproduce">Reproduce</h2>
+<p>Scripts in <code>tools/lotus-v2-reference/research/upgrade/</code> (uncommitted), run from that directory:</p>
+<pre><code class="language-bash">python3 -I voterecord_sim.py 2      # threshold table (part 1); two-contender convergence (part 2)
+python3 -I multi_contender_sim.py   # three-way splits: all contenders finalize rejected
+python3 -I stale_items_sim.py       # addendum: items under inconclusive answers, with lotusd&#x27;s staleness rule</code></pre>
+<p>Both scripts model <code>avalanche::VoteRecord</code> as in <code>voterecord.cpp</code> at <code>fd10cf77a7</code>: 8-vote window, more than 6 to agree, finalization at 128. They use uniform stake per node and random pollees. They are qualitative models, not network simulations.</p>
+<hr/>
+<h2 id="addendum-re-review-of-the-revised-note-2026-11-18">Addendum: re-review of the revised note (2026-11-18)</h2>
+<p>This addendum re-reviews the revised <a href="lotus-v2-upgrade-mechanisms.html">upgrade-mechanisms note</a> (712 lines, findings mapped U1–U15). Code was re-read at lotusd <code>fd10cf77a7</code>. The new check script is <code>stale_items_sim.py</code>, and the scripts moved to <code>tools/lotus-v2-reference/research/upgrade/</code> (see <a href="#reproduce">Reproduce</a>).</p>
+<h3 id="verdict-on-the-revision">Verdict on the revision</h3>
+<p><strong>Sound with fixes.</strong> The revision answers U1–U6, U8, U11 and U13 in substance:</p>
+<ul>
+<li>the binary items converge where the old contenders rejected everything;</li>
+<li>deployments are named by content;</li>
+<li>every move needs a consensus-checked certificate, so a miner with no stake moves nothing;</li>
+<li><code>W = 0</code> moves nothing;</li>
+<li><code>G</code> is gone;</li>
+<li>the message type and the state layout are fixed.</li>
+</ul>
+<p><strong>Four problems remain, and one is new and serious:</strong></p>
+<ol>
+<li><strong>The new "inconclusive until the items finalize" block-poll rule can stop Avalanche finality for good</strong> (R1). An item that never finalizes goes stale under lotusd's rule. The boundary block, and every block after it, is then never finalized. The most likely trigger is launch itself: the gate <code>W ≥ q·Supply</code> fails, nobody polls the items, and no rule says what follows.</li>
+<li><strong>The miner's-half rule does not protect miners</strong> (R2). Consensus cannot tell whose script <code>vout[0]</code> pays, so stakers' policy can simply require <code>vout[0]</code> to be a staker or treasury payout.</li>
+<li><strong>The snapshot is less deterministic than claimed</strong> (R3). Dangling proofs are invalidated and not relayed in lotusd, so new and old nodes systematically disagree about offline stake. Proofs with <code>expirationTime = 0</code> never expire, so dormant stake becomes permanent veto weight against lock-ins.</li>
+<li><strong><code>A_0 = 4</code> is justified by a byte fee that is not the owner's</strong> (R4). The derivation happens to survive at 1,000 atoms/kB, but what it buys is a permanent 16× downward lever sized by a launch transient. <code>A_0 = 0</code>, tightening only, is the non-magic choice, and launch is exactly when the certificate floor will fail anyway.</li>
+</ol>
+<p><strong>On size</strong> (R10): the minimum genesis format is smaller than the note's phase 1. It needs <code>UpgradeState</code>, the signal word, a certificate signed by the coin keys rather than built from proofs, deployment-root hashing, and <code>A ≥ 0</code>. That is about 2,300–3,200 lines in 8–11 lane-days, which fits before the 2026-12-10 go/no-go with two lanes. Everything else, including the ballot in the proof, can ship in a later policy release.</p>
+<h3 id="findings-at-a-glance">Findings at a glance</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>#</th>
+<th>Severity</th>
+<th>Finding</th>
+</tr></thead><tbody>
+<tr>
+<td>R1</td>
+<td><strong>High</strong> (finality-halt class)</td>
+<td>"Until its items finalize, a node answers block polls for the boundary block and its descendants inconclusively." Items whose pollees are at least about 50% inconclusive go stale and never finalize (simulated with lotusd's staleness rule: at 60% inconclusive, 200 of 200 records went stale). Under the gate <code>W ≥ q·Supply</code>, which will likely fail at launch, no node polls the items at all. Every block from the first boundary on is then never finalized, and no rule maps "stale" or "not polled" to "hold".</td>
+</tr>
+<tr>
+<td>R2</td>
+<td>Medium</td>
+<td><code>2·value(vout[0]) ≥ Σ value(vout)</code> constrains only that some single output holds half. Staker policy can require <code>vout[0]</code> to pay the treasury or the stakers, so the rule does not cap staker self-dealing. It also breaks pools that pay several miners directly from the coinbase, and a burn-commitment output placed first.</td>
+</tr>
+<tr>
+<td>R3</td>
+<td>Medium–High</td>
+<td>The snapshot is "proofs seen finalized" with dangling proofs included. In lotusd a dangling proof is <code>rejectProof(INVALIDATE)</code>d into the dangling pool, losing <code>hasFinalized</code>, and is not shared by <code>avaproofs</code>. A node that joined after a staker went offline never learns that proof. Never-expiring proofs (<code>expirationTime = 0</code>, <code>proof.cpp:253</code>) of lost-key stakers count as "no" on every lock-in forever.</td>
+</tr>
+<tr>
+<td>R4</td>
+<td>Medium</td>
+<td><code>A_0 = ⌊log2 √(S_0/T_g)⌋ = 4</code> does not depend on <code>MIN_FEE_PER_KB</code> at all: <code>A</code> scales the cu term, which sets the fee at 1,000. The note's label ("down to the approved 100,000 atoms per kB") is wrong, and <code>scalar_bounds.py</code> hard-codes 100,000 and treats the byte fee as the payment fee, so its fee and capture tables are 2.16× high. The figure is derived, but its effect is a permanent 16× downward lever after the launch transient has gone.</td>
+</tr>
+<tr>
+<td>R5</td>
+<td>Medium</td>
+<td>Consensus checks only <code>q/2·Supply</code> (1/16 of coins) behind a scalar move and <code>3q/4·Supply</code> (3/32) behind a lock-in. It does not check the tally's "more than half of <code>W</code>" or "3/4 of <code>W</code>". When Avalanche is not parking for <em>any</em> reason (fewer than 8 nodes, a partition, IBD, a bug, a miner the network cannot see), 6.25% of coins plus one boundary block can move <code>A</code>, and 9.4% can lock in a deployment. The holder exception ("more than half of all stake") holds only when the cause is <code>W &lt; q·Supply</code>.</td>
+</tr>
+<tr>
+<td>R6</td>
+<td>Medium</td>
+<td><code>q = 1/8</code> (D1) is a magic number, as the note admits. It also gates the vote at exactly the time <code>A_0</code>'s headroom was meant for: at launch the staked share is likely below 1/8 of supply.</td>
+</tr>
+<tr>
+<td>R7</td>
+<td>Low–Medium</td>
+<td><code>Supply</code> is under-specified. The code (<code>SnapshotSupply</code>) is the UTXO tree's <code>total_value</code> <em>plus pending coinbase</em>, in u64. The note says "spendable coins". With no supply cap, u64 overflows within about a decade at Bitcoin-scale work. Whether expired, unswept coins count is not stated.</td>
+</tr>
+<tr>
+<td>R8</td>
+<td>Low–Medium</td>
+<td>The certificate has no size bound. A proof may hold 1,000 stakes (about 145 KB each). A move needing 1/16 of supply in small pooled stakes can run to MBs, which conflicts with the transaction-size limits (X2) unless the coinbase is exempt.</td>
+</tr>
+<tr>
+<td>R9</td>
+<td>Low</td>
+<td>"Lock X" is polled for every ID with nonzero snapshot support, so a Sybil naming many IDs from minimum-stake proofs inflates the item set. Poll only IDs at or above 3/4 of the local tally, plus the ID in the received block.</td>
+</tr>
+<tr>
+<td>R10</td>
+<td>—</td>
+<td>Size against benefit: see <a href="#size-against-benefit-and-the-minimum-genesis-format">below</a>.</td>
+</tr>
+</tbody></table></div>
+<h3 id="r1-inconclusive-block-answers-and-stale-items">R1: inconclusive block answers and stale items</h3>
+<p>The revision's agreement layer is right: binary items converge, and "every combination of finalized items is a valid outcome". But it assumes the items <em>finalize</em>. Lotusd has a third ending. <code>VoteRecord::isStale</code> (<code>voterecord.h:103-107</code>) drops an item once <code>successfulVotes &gt; 4096</code> and <code>successfulVotes &gt; confidence × 64</code>, and inconclusive answers count as votes. <code>stale_items_sim.py</code> adds that rule to the reviewer's <code>Record</code> model:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Inconclusive share of pollees</th>
+<th>Yes share among conclusive answers</th>
+<th>Finalized</th>
+<th>Stale</th>
+</tr></thead><tbody>
+<tr>
+<td>0.4</td>
+<td>1.0 / 0.9</td>
+<td>200 / 200</td>
+<td>0 / 0</td>
+</tr>
+<tr>
+<td>0.5</td>
+<td>1.0 / 0.9</td>
+<td>200 / 70</td>
+<td>0 / 130</td>
+</tr>
+<tr>
+<td>0.6</td>
+<td>1.0 / 0.9</td>
+<td>0 / 0</td>
+<td>200 / 200</td>
+</tr>
+</tbody></table></div>
+<p>Inconclusive answers come from nodes with no snapshot and from nodes whose gate fails. The gate is the main case: at launch, staked coins below 1/8 of supply means no node polls the items at all (section 4.7: "Nodes do not vote on the items"). Yet section 4.5 still answers block polls for the boundary block and its descendants inconclusively "until its items finalize". As written, Avalanche finality stops at height 2,016 if the gate fails then, and stays stopped. That in turn takes down staking rewards, treasury cleanup (both keyed on block finalization, <code>net_processing.cpp:9337-9340</code>) and the preconsensus code that tracks the finalized tip.</p>
+<p><strong>Fix</strong>, all policy:</p>
+<ul>
+<li>A <strong>hold</strong> block (<code>ffffffff</code>, empty certificate) is answered normally from the start. It is always a valid outcome, and the miner gains nothing by racing it.</li>
+<li>Only a <em>moving</em> boundary block is held inconclusive.</li>
+<li>When the gate fails, or an item goes stale, treat that item as finalized "no".</li>
+<li>A moving block whose items end up "no" is parked. A miner then re-mines with hold, at the cost of one block.</li>
+</ul>
+<h3 id="r2-the-miner-s-half">R2: the miner's half</h3>
+<p>Section 5 concedes that "consensus cannot tell a staker-reward output from a treasury output". It cannot tell the miner's output from either. <code>2·value(vout[0]) ≥ Σ vout</code> holds just as well when <code>vout[0]</code> is the treasury slate, and <code>TreasuryPolicy</code> and <code>StakingRewardsPolicy</code> are exactly where stakers would make that demand. The rule therefore caps nothing against stakers. Its only effect is to forbid coinbase layouts: pools that pay several participants directly from the coinbase (P2Pool style), or a burn-commitment output placed first.</p>
+<p><strong>Fix:</strong> drop it, and label the whole 50/25/25 split as staker policy, as U10's second option said. Its cost, 80–120 lines, buys nothing.</p>
+<h3 id="r3-the-snapshot-s-determinism">R3: the snapshot's determinism</h3>
+<p>The intended rule, finalized and non-conflicting proofs with dangling ones counted, is sound. Lotusd's state does not support it:</p>
+<ul>
+<li><code>cleanupDanglingProofs</code> (<code>peermanager.cpp:548-600</code>) calls <code>rejectProof(…, INVALIDATE)</code> and then moves the proof to <code>danglingProofPool</code>. The <code>Peer</code> entry, and with it <code>hasFinalized</code>, is gone.</li>
+<li>Dangling proofs are not offered in <code>avaproofs</code>. A node that starts after a staker went offline never sees that proof, so its snapshot lacks stake that long-running nodes count as status quo. Honest tallies then differ <em>systematically</em>, which is the condition under which the binary items pick either side (the note's own §4.5 caveat).</li>
+<li><code>expirationTime = 0</code> means the proof never expires (<code>proof.cpp:253</code>). Lost-key or abandoned stake stays in <code>W</code> indefinitely: for scalars it is status-quo weight, and for lock-ins it is veto weight. Once dormant stake reaches 25% of <code>W</code>, nothing can lock in.</li>
+</ul>
+<p><strong>Fix:</strong></p>
+<ul>
+<li>Keep a separate <em>snapshot registry</em> of once-finalized proofs. Proofs leave it only on spend, expiry or replacement, not on dangling.</li>
+<li>Relay registry membership with the snapshot block, as compact proof ids.</li>
+<li>Count a proof only if it is <strong>live within the window</strong>: it attested, or was re-registered, within the last 66 epochs, the note's own withdrawal window. Alternatively, require <code>expirationTime ≤ MTP + 66·P·τ</code> for a proof to be counted. Either way, dormant stake ages out with no new constant.</li>
+</ul>
+<h3 id="r4-what-a-0-should-be">R4: what <code>A_0</code> should be</h3>
+<p>Under fee rule (c) at the owner's <code>MIN_FEE_PER_KB = 1,000</code> (fee-floor note §9.1), the byte fee is <code>251·√I</code> for a payment and never binds. A payment pays its cu share: <code>11,633·√I + 12</code> atoms on a quiet chain, 11,645 at <code>I = 1</code>, for the bare-key payment (the standard keyhash payment: about <code>12,296·√I + 13</code>, 12,309 at <code>I = 1</code>).</p>
+<ul>
+<li><code>A</code> multiplies <code>L_tx</code>, so <code>A_0 = ⌊log2 √(S_0/T_g)⌋ = 4</code> gives, at <code>A = 0</code> and genesis work, <code>232k/16 ≈ 14.5k</code> atoms. That is 1.25× the approved cu price. <strong>The derivation is independent of <code>MIN_FEE_PER_KB</code>. Only the note's wording and <code>scalar_bounds.py</code>'s numbers are wrong.</strong></li>
+<li><code>scalar_bounds.py</code> hard-codes 100,000 and prices the payment by the byte fee.</li>
+<li>Corrected figures: 11,645 atoms at <code>I = 1</code> (not 25,100), and about 830 after a 200× ASIC step (not 1,793).</li>
+<li>Capture: 11 steps reach 23.8 XPI (about <span class="math-inline">$0.48), and $</span>1 takes 12 steps, about 36 days. The conclusions stand, shifted by one step.</li>
+<li><strong>Is <code>A_0 = 4</code> a magic number?</strong> Its <em>value</em> is derived. Its <em>use</em> is a choice. Once hash has arrived (<code>√I → 1</code>), it remains a permanent licence to price 16× below the approved cu price, sized by a transient that has gone. The note's own "lower direction is a bounded DoS lever" names the cost.</li>
+<li><strong>Non-magic alternatives:</strong></li>
+<li><strong>(i) <code>A_0 = 0</code>, <code>A ≥ 0</code>, tightening only. Recommended.</strong> The vote can only raise prices, which is what the ASIC case needs (4 steps). Launch overpricing is left to (c) itself, which removes it as hash arrives (2× at 100× the launch fleet). This is C14a's original "frozen minimum, the vote only tightens" principle. It removes the DoS lever, needs no headroom constant, and makes raising <code>A</code> a tightening, which matters for R10.</li>
+<li><strong>(ii) A signed <code>A</code> bounded by the index, not a constant.</strong> For <code>A &lt; 0</code>: <code>L_tx(A) = max(⌊L_tx·2^A⌋, min(L_tx, X))</code>, where <code>X</code> is the approved, unindexed price. The vote can then cancel launch overpricing but never price below the index or the approved calibration, whichever is lower. No headroom constant is needed, and it costs one <code>max</code>/<code>min</code>.</li>
+<li><strong>The launch use-case is moot in practice</strong> (R6). The certificate floor and the gate need a staked share that launch is unlikely to have, so the 16× headroom would be unusable when it is wanted. Choose (i).</li>
+</ul>
+<h3 id="r5-and-r6-what-consensus-actually-guarantees">R5 and R6: what consensus actually guarantees</h3>
+<ul>
+<li>The certificate is the only consensus guarantee, and it measures stake against <em>circulating supply</em> (<code>q/2</code>, <code>3q/4</code>), not against <code>W</code>.</li>
+<li>With Avalanche parking working, the tally's majority and 3/4 rules hold through <code>UpgradePolicy</code>.</li>
+<li>Without parking, for any reason, consensus alone admits:</li>
+<li>a <code>±1</code> step backed by 6.25% of coins;</li>
+<li>a lock-in backed by 9.4% of coins.</li>
+</ul>
+<p>A lock-in made that way can activate rules that well under 2/3 of the online stake enforces, which is the split condition of §1.2. The note's "the holder then has more than half of all the stake there is" is true only when the outage is <code>W &lt; q·Supply</code> on the honest nodes, and other outages (a partition, too few nodes, a bug) do not imply it.</p>
+<ul>
+<li><strong>Fix:</strong></li>
+<li>Write the bound down as the consensus guarantee: "without Avalanche, <code>q/2</code> of supply moves a step and <code>3q/4</code> locks in".</li>
+<li>Consider a higher floor for lock-ins only, for example <code>q·Supply</code> rather than <code>3q/4</code>. Lock-ins are rare, and they are the dangerous case.</li>
+<li><code>q</code> itself (D1) is a value judgement and a magic number. No on-chain fact fixes it. If the owner rejects that, the only alternative is a floor relative to the stake that actually exists, which consensus cannot see.</li>
+</ul>
+<h3 id="the-other-new-pieces">The other new pieces</h3>
+<ul>
+<li><strong>Deployment IDs, 3/4 and the 66-epoch window.</strong> Sound.</li>
+<li>Hashing the spec, including its <code>predecessor</code>, closes U2.</li>
+<li>The "unknown root → warn and keep enforcing" path is BIP9's.</li>
+<li>Two deployments with the same predecessor can run in parallel, and the loser must rebase under a new ID. That removes most of the head-of-line blocking.</li>
+<li>The window is <code>⌈131,400/2,016⌉ = 66</code> ✓. The tie to the coin lifespan is a rationalisation, but it reuses an existing constant.</li>
+<li>Withdrawal and <code>start</code> are enforced only by releases that know the deployment. That is acceptable, because an unknown ID has no rules.</li>
+<li><strong>Attestation replay.</strong> The attestation binds <code>ChainID ‖ BlockID(b−P) ‖ ProofId</code>, so it is valid at boundary <code>b</code> only, and on either side of a fork at <code>b</code>.</li>
+<li>A ballot changed after <code>b−P</code> is ignored by design, consistent with the snapshot.</li>
+<li>Consensus cannot know that a proof has been superseded, so a miner can certify with the snapshot ballot. That is the intended behaviour, not a replay.</li>
+<li>Earlier epochs' attestations name a different <code>b−P</code> and fail.</li>
+<li><strong>The 72-byte <code>UpgradeState</code> in the <code>StateRoot</code> preimage.</strong></li>
+<li>It is unambiguous: a fixed length after a length-prefixed <code>MonetaryState</code>.</li>
+<li>The preimage grows from 130/162 to 202/234 bytes, one more BLAKE3 block, which is negligible.</li>
+<li><code>deployment_count</code> is redundant with the root, but harmless.</li>
+<li>It is the right place, outside the monetary record.</li>
+<li>The pin list in §11 matches what I found.</li>
+<li><strong>Underclaim, coinbase dust and the cleaning bounty under R2's rule.</strong> The rule is relative to the coinbase's own outputs, so underclaim and the bounty are unaffected, and dust-dropped slate outputs go to the miner as now. The objections are R2's, not these.</li>
+</ul>
+<h3 id="size-against-benefit-and-the-minimum-genesis-format">Size against benefit, and the minimum genesis format</h3>
+<p><strong>What must be in the genesis format</strong> is what a later soft fork cannot add. A soft fork cannot add a <code>StateRoot</code> element, a coinbase grammar field, or a new meaning for a signal bit that old nodes reject. Each of those changes what old nodes compute or accept. So:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Must be in genesis</th>
+<th>Why</th>
+<th>Lines</th>
+</tr></thead><tbody>
+<tr>
+<td><code>UpgradeState</code> in the <code>StateRoot</code> preimage, including the <code>A</code> fields</td>
+<td>Old nodes must compute the same root</td>
+<td>900–1,200 (note item 1)</td>
+</tr>
+<tr>
+<td>The signal word with the price and lock bits, and the transition (apply pending, ±1 bounds, root hashing)</td>
+<td>Old nodes must accept moves</td>
+<td>part of the next row</td>
+</tr>
+<tr>
+<td>The <code>UpgradeCertificate</code> field in the coinbase grammar, <strong>verified at genesis</strong></td>
+<td>Without verification any miner moves and locks, and junk roots break <code>predecessor</code> targeting</td>
+<td>500–700 grammar plus 600–800 verification</td>
+</tr>
+<tr>
+<td><code>A</code> applied to <code>L_tx</code> and the byte fee, with <code>A_0 = 0</code>, <code>A ≥ 0</code> (R4 (i))</td>
+<td>Small. It could even be deferred, because with <code>A ≥ 0</code> enabling it is a tightening</td>
+<td>250–350</td>
+</tr>
+</tbody></table></div>
+<p><strong>A smaller certificate.</strong></p>
+<ul>
+<li>Sign the attestation with the <strong>stake coins' own keys</strong>, not as Avalanche proofs plus a master-key attestation: ``<code>text CertEntry = outpoint || pubkey:33 || ballot:33 || sig64 </code>`<code> The signature is over </code>H_tag(ChainID ‖ BlockID(b−P) ‖ ballot)`, and consensus checks that the coin is unspent, old enough and locked to that keyhash.</li>
+<li>This removes the Avalanche proof format from consensus, the second proof codec from phase 1, and D2. Coin owners sign by construction.</li>
+<li>The size is about the same as the proof route: roughly 166 bytes per coin, against 145 bytes per stake plus each proof's overhead.</li>
+<li>The ballot in the proof (note item 3) moves to the policy release.</li>
+</ul>
+<p><strong>Not needed at genesis:</strong></p>
+<ul>
+<li>item 3, the ballot in the proof;</li>
+<li>item 6, the miner's half (R2: drop it);</li>
+<li>item 7, the deployment-dependent script cache, needed only once a first deployment exists;</li>
+<li>all of phase 2.</li>
+</ul>
+<p>Until phase 2 ships, no attestations are relayed, so nothing moves and the certificate keeps it that way. That matches the note's D4.</p>
+<p><strong>Minimum: about 2,300–3,200 lines and 8–11 lane-days</strong>, against the note's phase 1 of 3,300–4,700 lines and 9–12 days, plus independent review. It fits before the 2026-12-10 go/no-go with two lanes, with little slack.</p>
+<p><strong>The even smaller option</strong>, which conflicts with the owner's decision:</p>
+<ul>
+<li>Drop the <code>A</code> fields and the price bits, and handle price raises as ordinary <strong>deployments</strong>. P05 already allows <code>C_enforce</code> raises as soft forks, and a deployment that says "multiply <code>L_tx</code> and the byte fee by 16" covers the ASIC case.</li>
+<li>That removes the scalar half of the certificate check, the <code>A</code> fields and item 5, about 400–600 lines.</li>
+<li>The cost: raises then need 3/4 rather than a simple majority, and there is no symmetric scalar protocol.</li>
+<li>Because <code>A</code> would only ever tighten under R4 (i), the two designs differ only in threshold and speed. That makes it a legitimate fallback if the go/no-go is at risk. It must be chosen before genesis, since adding <code>A</code> later would need the reserved fields.</li>
+</ul>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-// Lotus v2 typed addresses (Lotus repository docs/lotus-v2/addresses.md).
+// Lotus v2 typed addresses (Lotus repository docs/lotus/addresses.md).
 //
 // `<hrp> "1" <type> <payload: 52 symbols> <checksum: 8 symbols>`: the cashaddr
 // alphabet and 40-bit BCH generator, no prefix expansion, no final xor, and a

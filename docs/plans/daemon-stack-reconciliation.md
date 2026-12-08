@@ -221,7 +221,7 @@ c. **Lock removal:** split into shared and V2 commits, because some commits with
    gets the phase 6 audit before landing, along with the table above.
 d. **Header history:** V2 only, as its own topic, merged into `main` after audit.
    It changes what `MonetaryState` commits to, which is fine pre-release.
-   `docs/lotus-v2/header-history-tree.md` already says "implemented", which only
+   `docs/lotus/header-history-tree.md` already says "implemented", which only
    becomes true on the pins at this step.
 e. **Snowstorm, as draft PRs that aren't merged by this plan:**
    - `lotusd`: the 11 merklix-branch commits as `snowstorm/merklix-snowball`, and

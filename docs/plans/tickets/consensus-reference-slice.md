@@ -4,7 +4,7 @@ Status: unpublished proposal, CANDIDATE_SPECIFICATION_AVAILABLE; maintainer acce
 
 ## Outcome
 
-A reviewer can independently turn one signed payment into exact wire bytes, a block commitment and a reversible state transition. The [consensus draft](../../lotus-v2/consensus.md) and [ABI](../../lotus-v2/script-abi.md) now link six concrete decision packets covering opcode, signing and block/tree algorithms. Mainnet parameters and monetary/time-eligibility decisions remain open. [I02](../implementation-entry.md) scopes a parameterized reference tool that can start against those candidates without claiming production block validation.
+A reviewer can independently turn one signed payment into exact wire bytes, a block commitment and a reversible state transition. The [consensus draft](../../lotus/consensus.md) and [ABI](../../lotus/script-abi.md) now link six concrete decision packets covering opcode, signing and block/tree algorithms. Mainnet parameters and monetary/time-eligibility decisions remain open. [I02](../implementation-entry.md) scopes a parameterized reference tool that can start against those candidates without claiming production block validation.
 
 ## Bounded specification contract
 

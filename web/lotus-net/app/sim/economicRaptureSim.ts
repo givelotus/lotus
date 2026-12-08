@@ -1,5 +1,5 @@
 /**
- * Lotus Reflexive Monetary Simulation — TypeScript port of docs/lotus-v2/tools/lotus_monetary_sim.py.
+ * Lotus Reflexive Monetary Simulation — TypeScript port of docs/lotus/tools/lotus_monetary_sim.py.
  *
  * Coupled 60-year (2026 -> 2086) reflexive adoption + consensus issuance + GPU/FPGA/ASIC
  * mining-energy equilibrium model using the exact accepted P05/P06 constants:
@@ -43,7 +43,7 @@ const COINBASE_ONLY_CU = 1438;
 const ASERT_TAU_DAYS = 2.0 / Math.LN2;
 const GPU_TREND_YEARS = 30.0;
 
-// Accepted PROPOSED consensus constants (docs/lotus-v2/decisions/issuance-and-time.md)
+// Accepted PROPOSED consensus constants (docs/lotus/decisions/issuance-and-time.md)
 const K_BOOT = 22;
 const R0_XPI = 42_000_000_000_000;
 const B0_XPI = R0_XPI / 2 ** K_BOOT;

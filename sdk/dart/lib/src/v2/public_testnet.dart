@@ -1,4 +1,4 @@
-// The owner-approved public testnet from docs/lotus-v2/network-profiles/v1.json.
+// The owner-approved public testnet from docs/lotus/network-profiles/v1.json.
 // The SDK profile test checks these pins against the active registry entry.
 const publicTestnetGenesis =
     '73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000';

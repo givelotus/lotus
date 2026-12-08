@@ -3,7 +3,7 @@
  *
  * Implements the `/v1/explorer/stats`, `/v1/explorer/stats/history`,
  * `/v1/explorer/price`, and `/v1/explorer/price/history` calculations
- * specified in `docs/lotus-v2/explorer-api.md` (Issue #47 + PoW AVU oracle).
+ * specified in `docs/lotus/explorer-api.md` (Issue #47 + PoW AVU oracle).
  *
  * 1 AVU === 1 kWh === 3.6e6 Joules.
  * All returned numeric fields are canonical decimal or unsigned integer strings

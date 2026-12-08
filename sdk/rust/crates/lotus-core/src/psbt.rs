@@ -1,7 +1,7 @@
 //! Lotus Partially Signed Transaction Profile 1 (`0x4c560001`).
 //!
-//! Specification: `docs/lotus-v2/psbt.md`.
-//! Fixtures: `docs/lotus-v2/examples/psbt-profile-vectors.json`.
+//! Specification: `docs/lotus/psbt.md`.
+//! Fixtures: `docs/lotus/examples/psbt-profile-vectors.json`.
 
 use std::collections::BTreeMap;
 
@@ -22,7 +22,7 @@ pub const PSBT_VERSION_PROFILE_1: u32 = 0x4c56_0001;
 /// Wire-frozen proprietary identifier for Lotus native PSBT records.
 pub const LOTUS_V2_PROPRIETARY_ID: &[u8] = b"lotus-v2";
 
-/// Profile resource limits (`docs/lotus-v2/psbt.md`).
+/// Profile resource limits (`docs/lotus/psbt.md`).
 pub const MAX_PSBT_BYTES: usize = 16_777_216;
 pub const MAX_KEY_BYTES: usize = 1_024;
 pub const MAX_VALUE_BYTES: usize = 8_388_608;
@@ -121,7 +121,7 @@ pub fn proprietary_key(subtype: u64, keydata: &[u8]) -> Vec<u8> {
     k
 }
 
-/// Decoded Coin-v2 record (`docs/lotus-v2/psbt.md`).
+/// Decoded Coin-v2 record (`docs/lotus/psbt.md`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoinV2 {
     pub outpoint: OutPoint,
@@ -769,7 +769,7 @@ mod tests {
 
     #[test]
     fn psbt_profile_vectors_exact_conformance() {
-        let vectors_json = include_str!("../../../../../docs/lotus-v2/examples/psbt-profile-vectors.json");
+        let vectors_json = include_str!("../../../../../docs/lotus/examples/psbt-profile-vectors.json");
         let root: Value = serde_json::from_str(vectors_json).expect("valid vectors json");
 
         let positive = root["positive"].as_array().expect("positive array");

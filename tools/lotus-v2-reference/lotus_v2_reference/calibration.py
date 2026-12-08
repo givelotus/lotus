@@ -1,5 +1,5 @@
 """D10 issuance calibration: the tables in
-docs/lotus-v2/research/plans/lotus-v2-issuance-calibration.md.
+docs/lotus/research/plans/lotus-v2-issuance-calibration.md.
 
 Run from the monorepo root (standard library only, a few seconds):
 

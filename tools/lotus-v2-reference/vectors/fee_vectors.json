@@ -2,7 +2,7 @@
   "schema": "lotus-v2/fee-vectors/2",
   "generator": "tools/lotus-v2-reference/vectors/gen_fee_vectors.py",
   "status": "Relay and wallet fee policy (mempool admission). NOT consensus: a block may hold a transaction paying any fee from its token burn up, zero included. Only token_burn_atoms (C14a) and consensus_block_alone (C16) are consensus.",
-  "rules": "docs/lotus-v2 decisions/resources-and-parameters.md (P05, relay and wallet fee policy); consensus.md C14a, C14b, C16, C24",
+  "rules": "docs/lotus decisions/resources-and-parameters.md (P05, relay and wallet fee policy); consensus.md C14a, C14b, C16, C24",
   "conventions": [
     "Amounts, costs above 2^53, E, work and index terms are decimal strings; sizes, counts and per-transaction cu are JSON numbers.",
     "Every transaction pays exactly recommended_fee_atoms, so its change value and signatures differ per scenario. Signatures are BIP340 with zero auxiliary randomness by secret keys 1, 2, 3 and 4 (big-endian scalars).",

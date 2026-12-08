@@ -4,7 +4,7 @@ import {
   LOTUS_V2_REGTEST, LOTUS_V2_NO_LOCK, decodeLotusV2Address, encodeLotusV2Address,
   encodeLotusV2Transaction, lotusV2TransactionIdentities,
 } from '@frank/nakamoto/lotus-v2'
-import review from '../../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
+import review from '../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
 import vectors from '../../../sdk/fixtures/vase-v2-regtest/lotus_v2_address.json' with { type: 'json' }
 import { parseLiveRecipient } from '../src/live-payment.js'
 import { qualifiedHostedPaymentChain } from '../src/payment-chain.js'

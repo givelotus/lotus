@@ -14,8 +14,8 @@ COPY web/lotus-net/hosting/members/account-mail.mjs \
      web/lotus-net/hosting/members/server.mjs \
      web/lotus-net/hosting/members/sponsorship.mjs \
      web/lotus-net/hosting/members/trade-circles.mjs ./
-COPY docs/lotus-v2/network-profiles/v1.json /app/docs/lotus-v2/network-profiles/v1.json
-COPY docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json /app/docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json
+COPY docs/lotus/network-profiles/v1.json /app/docs/lotus/network-profiles/v1.json
+COPY docs/lotus/network-profiles/release-testnet-review/profiles-v1.json /app/docs/lotus/network-profiles/release-testnet-review/profiles-v1.json
 COPY sdk/fixtures/vase-v2-regtest/1.json /app/sdk/fixtures/vase-v2-regtest/1.json
 COPY wallets/node-pwa/package.json /app/wallets/node-pwa/package.json
 COPY wallets/node-pwa/src/lib/ /app/wallets/node-pwa/src/lib/

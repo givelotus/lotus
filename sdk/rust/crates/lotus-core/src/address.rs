@@ -1,6 +1,6 @@
 //! Canonical Lotus typed address encoder and decoder (`xpi1...`, `txpi1...`, `rxpi1...`).
 //!
-//! Specification: `docs/lotus-v2/addresses.md`.
+//! Specification: `docs/lotus/addresses.md`.
 //!
 //! Layout: `<hrp> "1" <type: 1 sym> <payload: 52 syms> <checksum: 8 syms>`
 //! - Type 0 (`q`): explicit 32-byte MAST branch root.
@@ -16,7 +16,7 @@ use crate::hash::{Hash32, branch_leaf, keyhash, keyhash_program};
 /// CashAddr / Lotus 32-symbol alphabet.
 pub const CHARSET: &[u8; 32] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 
-/// 40-bit BCH PolyMod constants (exact literals from `docs/lotus-v2/addresses.md`).
+/// 40-bit BCH PolyMod constants (exact literals from `docs/lotus/addresses.md`).
 pub const K_XPI: u64 = 0xb70061479e;
 pub const K_TXPI: u64 = 0xadda0f1635;
 pub const K_RXPI: u64 = 0x8172b45d63;
@@ -80,7 +80,7 @@ pub enum AddressType {
     KeyHash = 1,
 }
 
-/// Strict ordered decode errors matching `docs/lotus-v2/addresses.md`.
+/// Strict ordered decode errors matching `docs/lotus/addresses.md`.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum AddressError {
     #[error("mixed case")]
@@ -336,7 +336,7 @@ mod tests {
 
     #[test]
     fn scalar_1_regtest_type1_vector() {
-        // docs/lotus-v2/addresses.md lines 77-80
+        // docs/lotus/addresses.md lines 77-80
         let xonly: [u8; 32] =
             hex::decode("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
                 .unwrap()
@@ -355,7 +355,7 @@ mod tests {
 
     #[test]
     fn type0_example_branch_root_vector() {
-        // docs/lotus-v2/addresses.md line 169
+        // docs/lotus/addresses.md line 169
         let addr_str = "xpi1q80z6tf5zlwd794z4dpe28fehp3qdt2lg8q3jz3mzacmrqw20vseq37xlywnx";
         let decoded = Address::decode(addr_str).unwrap();
         assert_eq!(decoded.network, Network::Mainnet);

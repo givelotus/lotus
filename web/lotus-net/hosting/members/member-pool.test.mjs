@@ -11,7 +11,7 @@ import { decodePoolJob, validatePoolCandidate } from '../../../../wallets/node-p
 import { encode, encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 import { openMemberPool } from './member-pool.mjs'
 import { selectMiningProfile } from './mining-profile.mjs'
-import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
+import registry from '../../../../docs/lotus/network-profiles/v1.json' with { type: 'json' }
 import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 
 const binary = process.env.LOTUS_MEMBER_POOL_TEST_BINARY

@@ -1,5 +1,5 @@
-import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
-import reviewRegistry from '../../../../docs/lotus-v2/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
+import registry from '../../../../docs/lotus/network-profiles/v1.json' with { type: 'json' }
+import reviewRegistry from '../../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
 import { qualifiedHostedVaseProfile } from '../../../../wallets/vase-web/src/testnet-review-profile.js'
 import { decodeTyped, K, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 

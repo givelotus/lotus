@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
-import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
+import registry from '../../../../docs/lotus/network-profiles/v1.json' with { type: 'json' }
 import typeOneFixtures from '../../../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json' with { type: 'json' }
 import { createMiningProfileStore, InvalidMiningLink, selectMiningProfile } from './mining-profile.mjs'
 

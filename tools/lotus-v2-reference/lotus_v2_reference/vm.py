@@ -1,6 +1,6 @@
 """Bounded P03 VM reference slice; assigned unsupported operations fail closed.
 
-The opcode allocation is docs/lotus-v2/tools/opcodes.json: 226 assigned bytes.
+The opcode allocation is docs/lotus/tools/opcodes.json: 226 assigned bytes.
 EMITLOG (0x6c) is rejected by the scan on-chain, and the EXT2 prefix (0xff) has
 no assigned two-byte opcodes yet, so each is still OP_SUCCESS_EXT_N.
 ENFORCEOUTPUT (0xeb) leaves its claim and state authorization in

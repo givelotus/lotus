@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { get } from 'node:http'
-import registry from '../../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' }
+import registry from '../../../../docs/lotus/network-profiles/v1.json' with { type: 'json' }
 import { profileIdentityFailure, regtestIdentityFailure } from '../../../../wallets/vase-web/src/connect-check.js'
 import { qualifiedHostedVaseProfile } from '../../../../wallets/vase-web/src/testnet-review-profile.js'
 import { decodeTyped, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'

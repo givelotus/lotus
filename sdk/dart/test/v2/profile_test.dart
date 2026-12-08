@@ -8,7 +8,7 @@ import 'package:lotus_dart/src/v2/regtest.g.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final dir = '../../docs/lotus-v2/network-profiles';
+  final dir = '../../docs/lotus/network-profiles';
   final registry = jsonDecode(File('$dir/v1.json').readAsStringSync());
   final name = registry['active_profiles']['regtest'];
   final profile = registry['profiles'][name];

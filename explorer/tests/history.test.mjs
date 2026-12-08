@@ -7,7 +7,7 @@ import {connect} from 'node:net';
 import {test} from 'node:test';
 import {Window} from 'happy-dom';
 
-const registry = JSON.parse(await readFile('../docs/lotus-v2/network-profiles/v1.json', 'utf8'));
+const registry = JSON.parse(await readFile('../docs/lotus/network-profiles/v1.json', 'utf8'));
 const name = registry.active_profiles.regtest;
 const profile = registry.profiles[name];
 const checkpoint = '12' + 'ab'.repeat(31);

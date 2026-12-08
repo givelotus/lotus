@@ -1,4 +1,4 @@
-import profiles from '../../../docs/lotus-v2/network-profiles/v1.json' with { type: 'json' };
+import profiles from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 
 const livePort = import.meta.env ? import.meta.env.VITE_VASE_LIVE_PORT : process.env.VITE_VASE_LIVE_PORT;
 export const liveConnectOrigin = `http://127.0.0.1:${Number(livePort ?? 4181)}`;

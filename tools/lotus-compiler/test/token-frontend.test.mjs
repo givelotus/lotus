@@ -71,7 +71,7 @@ test('contract rules and token mint are separate typed trees with node supplied 
 });
 
 test('compiled loops use only bytes the P03 registry assigns', () => {
-  const registry = JSON.parse(readFileSync(new URL('../../../docs/lotus-v2/tools/opcodes.json', import.meta.url), 'utf8'));
+  const registry = JSON.parse(readFileSync(new URL('../../../docs/lotus/tools/opcodes.json', import.meta.url), 'utf8'));
   const assigned = new Set(registry.opcodes.map(o => parseInt(o.byte, 16)));
   for (const contract of ['Rules', 'Token']) {
     for (const method of compileContract(source, { contract, bindings }).methods) {

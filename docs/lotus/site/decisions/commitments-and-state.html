@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Hash commitments and authenticated state — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="../index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="../header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="../rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="../consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="../decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link active" href="../decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="../decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="../decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="../decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="../decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="../deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="../lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="../lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="../script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="../addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="../message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="../psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="../browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="../examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="../examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="../examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="../snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="../peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="../mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="../validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="../decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="../decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/decisions/commitments-and-state.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner">
+      <div class="exec-why"><strong>🎯 Why: Authenticate every transaction, unspent coin, monetary counter, and historical block header with one hash primitive (BLAKE3) designed for horizontal CPU sharding.</strong></div>
+      <div class="lens-grid">
+        <div class="lens-card lens-consumer">
+          <p>In Practice: Every 134-byte block header acts as a cryptographic vault receipt for the entire blockchain—letting mobile and browser wallets verify any coin balance or past block in ~1 KB.</p>
+        </div>
+        <div class="lens-card lens-engineer">
+          <p>Under the Hood: Prefix-sharded Subtree A transaction tree, single-leaf-collapsed 256-bit sparse UTXO tree (~27 hashes at 10^8 coins), 56-byte MonetaryState, and O(ctz(H)) binary carry-chain HeaderHistoryFrontier.</p>
+        </div>
+      </div>
+    </div>
+
+    <article>
+      <h1 id="hash-commitments-and-authenticated-state">Hash commitments and authenticated state</h1>
+<p>Decision packet P02. <strong>Recommended candidate</strong>, not frozen or implemented. Refines D02/D13 and the commitment part of D14. Defines separate branch, ordered-vector and keyed-map commitments rather than one ambiguous “Merklix” API.</p>
+<h2 id="hash-registry">Hash registry</h2>
+<p><code>B3</code> is unkeyed BLAKE3 with exactly 32 output bytes. <code>H_name(x)=B3(ASCII(tag) || 00 || x)</code>. All tags are case-sensitive ASCII strings below. Prefix bytes such as <code>00</code> in node encodings are bytes, not characters. Integer encodings are P01 little-endian; where two hashes are ordered they are read as unsigned little-endian integers. No hash function accepts arbitrary C++ struct memory.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>name</th>
+<th>Exact tag</th>
+</tr></thead><tbody>
+<tr>
+<td>branch</td>
+<td><code>Lotus/v2/branch</code></td>
+</tr>
+<tr>
+<td>txid</td>
+<td><code>Lotus/v2/txid</code></td>
+</tr>
+<tr>
+<td>txhash</td>
+<td><code>Lotus/v2/txhash</code></td>
+</tr>
+<tr>
+<td>sighash</td>
+<td><code>Lotus/v2/sighash</code></td>
+</tr>
+<tr>
+<td>inputcore</td>
+<td><code>Lotus/v2/inputcore</code></td>
+</tr>
+<tr>
+<td>inputfull</td>
+<td><code>Lotus/v2/inputfull</code></td>
+</tr>
+<tr>
+<td>coinentry</td>
+<td><code>Lotus/v2/coinentry</code></td>
+</tr>
+<tr>
+<td>owninput</td>
+<td><code>Lotus/v2/owninput</code></td>
+</tr>
+<tr>
+<td>output</td>
+<td><code>Lotus/v2/output</code></td>
+</tr>
+<tr>
+<td>txroot</td>
+<td><code>Lotus/v2/txroot</code></td>
+</tr>
+<tr>
+<td>utxo</td>
+<td><code>Lotus/v2/utxo</code></td>
+</tr>
+<tr>
+<td>state</td>
+<td><code>Lotus/v2/state</code></td>
+</tr>
+<tr>
+<td>contractstate</td>
+<td><code>Lotus/v2/contractstate</code></td>
+</tr>
+<tr>
+<td>headerbody</td>
+<td><code>Lotus/v2/header/body</code></td>
+</tr>
+<tr>
+<td>headerwork</td>
+<td><code>Lotus/v2/header/work</code></td>
+</tr>
+<tr>
+<td>header/history</td>
+<td><code>Lotus/v2/header/history</code></td>
+</tr>
+<tr>
+<td>blockid</td>
+<td><code>Lotus/v2/blockid</code></td>
+</tr>
+<tr>
+<td>merkleidx</td>
+<td><code>Lotus/v2/merkleidx</code></td>
+</tr>
+</tbody></table></div>
+<p>The BLAKE3 primitive follows its <a href="https://github.com/BLAKE3-team/BLAKE3-specs/blob/master/blake3.pdf">specification</a>; application tags and tree rules are Lotus choices. Because <code>H_name(x)</code> is ordinary unkeyed <code>BLAKE3</code> over the ASCII prefix <code>tag || 0x00 || x</code> (<code>C08</code>), any script can compute and verify any domain-tagged hash (<code>H_txid</code>, <code>H_inputcore</code>, <code>H_output</code>, <code>H_coinentry</code>, <code>H_merkleidx</code>, etc.) in three instructions (<code>&lt;&quot;Lotus/v2/...\x00&quot;&gt; SWAP CAT BLAKE3</code>) without needing a dedicated opcode per domain tag. <a href="header-and-mining.html">P04</a> specifies a recursive BlockID/PoW candidate and its additional headerbody/headerwork domains; final choice remains D12. Hash collision resistance is an assumption, not a theorem about these tags.</p>
+<h2 id="branch-mast-unordered-membership">Branch MAST: unordered membership</h2>
+<pre><code class="language-text">Leaf(script) = H_branch(00 || Bytes(script))
+BranchNode(a,b) = H_branch(01 || min(a,b) || max(a,b))
+LegacyBridgeLeaf(coin_script, witness_script)
+                = H_branch(03 || Bytes(coin_script) || Bytes(witness_script))</code></pre>
+<p><code>LegacyBridgeLeaf</code> is never a member of a branch tree. It is only the selector leaf of an input spending a legacy coin (<a href="encoding-and-signatures.html">P01</a> "Spending a legacy coin"), and its prefix <code>03</code> keeps it distinct from every leaf and node preimage.</p>
+<p><code>min</code> and <code>max</code> compare the two 32-byte hashes as unsigned little-endian 256-bit integers: the last byte is the most significant. This is the same reading of a hash that P04 uses to compare a BlockID with its target, and the byte order of every integer in the transaction format and the VM.</p>
+<p>Spend and mint invocations use the same leaf function. Consensus therefore does not distinguish a mint script from a spend script: any leaf of a tree can be proven in either kind of invocation. A design that needs both must keep them in <strong>separate trees</strong>. A token's mint scripts form the tree whose root is the token ID; rules that must run on every spend form a second tree that appears on outputs as a branch, and the mint scripts name that second root as a constant. A mint script placed in a tree that outputs use as a required branch could be offered to satisfy that branch. Consume siblings bottom-up, hashing once per sibling. Empty sibling vector means root=Leaf(script). A proof only asserts membership; it has no direction bits, method index, hidden leaf-count claim or hidden uniqueness claim. Consensus limits proof depth; no unverified tree metadata enlarges that bound.</p>
+<p>For reproducible wallet construction, recommend: sort distinct leaf hashes as unsigned little-endian integers, ascending; split a list of n&gt;1 at the greatest power of two less than n; recursively build and sort each child pair at hashing. This construction is a wallet convention, not a property enforceable from a single proof. An owner may commit another finite binary tree. Duplicated leaves or alternative shapes provide no independent authorization and receive no accounting discount.</p>
+<h3 id="storing-data-and-merkle-roots-in-branches-three-patterns">Storing data and Merkle roots in branches: three patterns</h3>
+<p>Apart from the optional 32-byte <code>state_root</code> of a <code>HAS_STATE</code> output (C05), contracts and protocols commit data or Merkle roots in <code>branches</code> and verify Merkle proofs against them (<code>MERKLEROOT_SORTED</code>, <code>MERKLEROOT_INDEXED</code>, <code>LEAFHASH</code>, <code>NODEHASH</code>) in three complementary ways:</p>
+<ol>
+<li><strong>On a pruneable burn / <code>OP_RETURN</code> output (<code>flags = 0x02</code> native or <code>0x03</code> token, <code>paths = []</code>):</strong></li>
+<li>Setting bit 1 (<code>0x02</code> <code>IS_BURN</code>) requires <code>path_count == 0</code> (<code>paths = []</code>) and <code>1 &lt;= branch_count &lt;= 16</code> pairwise distinct 32-byte entries in <code>branches</code> (up to 512 bytes of commitment hashes, Merkle roots, or topic/data words).</li>
+<li>100% of <code>value</code> on an <code>IS_BURN</code> output is permanently burned (included in <code>O_a</code>, never claimable by miners as fees; <code>value = 0</code> is also valid), and validators <strong>never insert <code>IS_BURN</code> outputs into <code>UtxoRoot</code></strong> (<code>C17</code>), so they consume zero UTXO memory forever.</li>
+<li>Scripts in the creating transaction can inspect an <code>IS_BURN</code> output <code>j</code> via <code>OUTPUTFLAGS(j)</code>, <code>OUTPUTVALUE(j)</code>, <code>OUTPUTTOKENID(j)</code>, <code>OUTPUTBRANCHCOUNT(j)</code>, and <code>OUTPUTBRANCH(j, k)</code>—and can verify Merkle proofs against <code>OUTPUTBRANCH(j, k)</code> using <code>MERKLEROOT_SORTED</code> or <code>MERKLEROOT_INDEXED</code>—making <code>IS_BURN</code> outputs ideal for Frank/Stamp topic broadcasts, burn-weighted votes, and verified on-chain data commitments.</li>
+<li><strong>As a dedicated unexecuted data branch on a spendable coin (<code>branches = [CodeRoot, StateMerkleRoot]</code>, <code>paths = [[0]]</code>):</strong></li>
+<li>Because <code>paths = [[0]]</code> requires only <code>branch[0]</code> (<code>CodeRoot</code>), <code>branch[1]</code> (<code>StateMerkleRoot</code>) is never executed as a script—it acts as a direct 32-byte state or Merkle-root register on the coin (or up to 15 registers <code>branch[1..15]</code>).</li>
+<li>Methods in <code>CodeRoot</code> read the current root in <span class="math-inline">$O(1)$</span> via <code>INPUTINDEX &lt;1&gt; UTXOBRANCH</code>, verify or update leaves using <code>MERKLEROOT_INDEXED</code> or <code>MERKLEROOT_SORTED</code>, and require the successor output <code>j</code> to carry the updated root at <code>OUTPUTBRANCH(j, 1)</code> while <code>branch[0]</code> (<code>CodeRoot</code>) never changes.</li>
+<li><strong>Inside the executing branch tree itself (<code>BranchNode(DataLeaf, M)</code>, the data-leaf convention):</strong></li>
+<li>For the most compact 1-branch coin (45 bytes native / 77 bytes token, <code>branches = [root]</code>, <code>paths = [[0]]</code>), a contract places its state as one leaf beside the subtree <code>M</code> of its methods: ``<code>text DataLeaf(values) = Leaf(data_script(values))      # pushes of the values, then RETURN root             = BranchNode(DataLeaf(values), M)   # M = root of the methods subtree </code>``</li>
+<li><code>M</code> never changes; <code>root</code> changes whenever <code>values</code> do. The data script ends in <code>RETURN</code> so that it can never be run as a method. The spender supplies the current <code>values</code> and <code>M</code> as witness arguments, and the method checks <code>BranchNode(Leaf(data_script(values)), M) == BRANCHROOT</code> using <code>LEAFHASH</code> and <code>NODEHASH</code>, then requires <code>BranchNode(Leaf(data_script(new_values)), M)</code> on the successor output with <code>OUTPUTCONTINUESBRANCH</code> or <code>OUTPUTEXCLUSIVEBRANCH</code>. The cost is two leaf hashes and two node hashes per spend, whatever the number of methods, and a method's membership proof is one sibling longer than it would be without state.</li>
+</ol>
+<p>Patterns 2 and 3 are compiler/application conventions recorded in the contract's ABI; pattern 1 (<code>IS_BURN</code> (<code>0x02</code>/<code>0x03</code>)) has consensus-enforced <code>path_count == 0</code> and UTXO pruning (<code>C05</code>, <code>C09</code>, <code>C17</code>).</p>
+<h2 id="indexed-binary-merkle-tree-transaction-inputs-outputs-and-coins-indexedtreeroot">Indexed binary Merkle tree: transaction inputs, outputs, and coins (<code>IndexedTreeRoot</code>)</h2>
+<p>Following Lotus v1's Malfix design (<code>101-implement-malfix.patch</code>), transaction inputs, outputs, and resolved coins are committed via a canonical bottom-up indexed binary Merkle tree (<code>IndexedTreeRoot</code>) so that smart contracts can prove any individual input or output of a parent/injected transaction (<code>OUTPOINTTXID(i)</code>) in <span class="math-inline">$O(\log N)$</span> space using <code>MERKLEROOT_INDEXED</code> (<code>0xc1</code>, <code>hash_alg = 0</code>) without pushing the entire parent transaction onto the stack.</p>
+<p>For a vector of <span class="math-inline">$n \ge 0$</span> 32-byte leaf hashes <code>L[0 .. n - 1]</code>:</p>
+<pre><code class="language-text">EmptyIndexedRoot         = H_merkleidx(02)
+IndexedNode(s, l, r)     = H_merkleidx(01 || u16(s) || l || r)
+Zero32                   = 00^32</code></pre>
+<ul>
+<li><strong>Empty vector (<span class="math-inline">$n == 0$</span>):</strong> <code>IndexedTreeRoot([]) = EmptyIndexedRoot</code>.</li>
+<li><strong>Single-element vector (<span class="math-inline">$n == 1$</span>):</strong> <code>IndexedTreeRoot([L[0]]) = L[0]</code> directly (depth <span class="math-inline">$k = 0$</span>, zero siblings; a 1-input or 1-output vector performs zero interior tree node hashes beyond the leaf hash itself).</li>
+<li><strong>Multi-element vector (<span class="math-inline">$n &gt; 1$</span>):</strong> Build bottom-up by layer <span class="math-inline">$s = 0, 1, \dots, \lceil \log_2(n) \rceil - 1$</span>, starting from <code>cur = L[0 .. n - 1]</code>:</li>
+<li>At layer <span class="math-inline">$s$</span>, let <span class="math-inline">$m = \text{len}(\text{cur})$</span>. If <span class="math-inline">$m$</span> is odd, append <code>Zero32 = 0x00^32</code> as the right sibling of the last element (<code>cur[m] = Zero32</code>, matching Lotus v1's CVE-2012-2459 mitigation rather than Bitcoin's vulnerable self-duplication).</li>
+<li>Set <code>next[j] = IndexedNode(s, cur[2j], cur[2j + 1])</code> for <span class="math-inline">$0 \le j &lt; \lceil m / 2 \rceil$</span>, and advance <code>cur = next</code>.</li>
+<li>After <span class="math-inline">$k = \lceil \log_2(n) \rceil$</span> layers, return the single remaining 32-byte root <code>cur[0]</code>.</li>
+</ul>
+<p>Because layer index <span class="math-inline">$s$</span> runs bottom-up from <span class="math-inline">$0$</span> (leaves) to <span class="math-inline">$k - 1$</span> (root), for any leaf index <code>idx in 0 .. n - 1</code>, at step <span class="math-inline">$s = 0 \dots k - 1$</span>, bit <span class="math-inline">$s$</span> of <code>idx</code> (<code>(idx &gt;&gt; s) &amp; 1</code>) is <code>0</code> when the node is the left child (<code>cur[2j]</code>) and <code>1</code> when the node is the right child (<code>cur[2j + 1]</code>). Consequently, <code>MERKLEROOT_INDEXED</code> (<code>0xc1</code>, <code>hash_alg = 0</code>) verifies any leaf <code>L[idx]</code> against <code>IndexedTreeRoot(L)</code> in a single instruction (<code>&lt;L[idx]&gt; &lt;u16(idx)&gt; &lt;proof_bytes&gt; &lt;0&gt; MERKLEROOT_INDEXED</code>), while the outer transaction header in <code>TxID</code> (<code>input_count:u16</code> and <code>output_count:u16</code> in <a href="encoding-and-signatures.html">P01</a>) binds the exact vector lengths.</p>
+<h2 id="block-transaction-commitment-prefix-sharded-merklix-subtree-a-and-top-level-coinbaseleaf">Block transaction commitment: prefix-sharded Merklix <code>Subtree A</code> and top-level <code>CoinbaseLeaf</code></h2>
+<p>Following the sharding architecture of <a href="https://www.bitcoinabc.org/2018-09-06-sharding-bitcoin-cash/"><em>Sharding Bitcoin Cash</em></a> (September 6, 2018), scaling block construction, mempool acceptance, and transaction commitment across horizontal CPU cores and processes requires <strong>consistent key-prefix range partitioning</strong> rather than positional array-index splitting.</p>
+<p>Let transaction <span class="math-inline">$i$</span> (<span class="math-inline">$0 \le i &lt; n$</span>) have identity pair <code>(TxID_i, TxHash_i)</code>, with <code>vtx[0]</code> as the block's coinbase transaction and <code>vtx[1 .. n - 1]</code> as the block's non-coinbase transactions. All <code>TxID_i</code> in a block (or commitment vector) MUST be pairwise distinct. Define:</p>
+<pre><code class="language-text">TxLeaf(TxID, TxHash) = H_txroot(00 || TxID || TxHash)
+TxNode(d, l, r)      = H_txroot(01 || u16(d) || l || r)       # d=0..255
+EmptyTxRoot          = H_txroot(02)</code></pre>
+<p>Key bit <code>d</code> of <code>TxID</code> is <code>bit(TxID, d) = (TxID[d//8] &gt;&gt; (d%8)) &amp; 1</code> (the exact same 256-bit little-endian bit order as <code>UtxoRoot</code>). For a set of distinct <code>(TxID, TxHash)</code> non-coinbase entries inside the subtree at depth <code>d</code> (<code>0 &lt;= d &lt;= 256</code>), the single-leaf-collapsed Merklix subtree root <code>tx_smt(entries, d)</code> is:</p>
+<ul>
+<li><strong>Empty subtree (<code>|entries| == 0</code>):</strong> <code>EmptyTxRoot</code>.</li>
+<li><strong>Single-leaf subtree (<code>|entries| == 1</code>):</strong> <code>TxLeaf(TxID, TxHash)</code> directly, regardless of depth <code>d</code> (all single-child levels from <code>d</code> to <code>256</code> are collapsed).</li>
+<li><strong>Multi-entry subtree (<code>|entries| &gt;= 2</code>, <code>0 &lt;= d &lt; 256</code>):</strong> Partition <code>entries</code> by <code>bit(TxID, d)</code> into <code>left</code> (bit <code>0</code>) and <code>right</code> (bit <code>1</code>), and return <code>TxNode(d, tx_smt(left, d + 1), tx_smt(right, d + 1))</code>.</li>
+</ul>
+<p>The top-level block transaction commitment <code>TxRoot(xs)</code> is:</p>
+<ul>
+<li><strong>Empty vector (<span class="math-inline">$n == 0$</span>, tool primitive only):</strong> <code>TxRoot([]) = EmptyTxRoot</code> (a block with no coinbase is invalid).</li>
+<li><strong>Non-empty vector (<span class="math-inline">$n \ge 1$</span>):</strong> Let <code>CoinbaseLeaf = TxLeaf(TxID_0, TxHash_0)</code> and <code>SubtreeA = tx_smt(xs[1 .. n - 1], 0)</code>. Then: ``<code>text TxRoot(xs) = H_txroot(03 || CoinbaseLeaf || SubtreeA) </code>`<code> </code>`<code>text [ header.tx_root ] /          \ [ CoinbaseLeaf ]        [ Subtree A ]   &lt;-- 256-bit Merklix tree of vtx[1..n-1] keyed by TxID /       \ [ Subtree B ]   [ Subtree C ] (prefix 0...)   (prefix 1...) </code>``</li>
+</ul>
+<p>Each leaf commits to both identities of its transaction (<code>TxID</code> first, then <code>TxHash</code>). <code>TxHash</code> fixes the complete witness bytes as the leaf value at key <code>TxID</code>, while <code>TxID</code> alone defines the 256-bit prefix path through <code>Subtree A</code>. Because <code>Subtree A</code> partitions strictly by the bits of <code>TxID</code>, any <span class="math-inline">$2^k$</span> mempool/validation shards (where Shard <span class="math-inline">$s \in [0, 2^k - 1]$</span> owns the <span class="math-inline">$k$</span>-bit <code>TxID</code> prefix <span class="math-inline">$s$</span>) can maintain their mempool subtrees and pre-compute <code>(TxSubtreeRoot[s], fee_sum[s], cost_sum[s])</code> <strong>100% independently with zero cross-shard count synchronization</strong>, and <code>Subtree A</code> is naturally ordered by ascending <code>TxID</code> (matching Canonical Transaction Ordering, CTOR, in block wire format <code>vtx[1 .. n - 1]</code> with two-phase outputs-then-inputs intra-block UTXO resolution per <code>C12</code>). On <code>getblocktemplate</code>, the coordinator aggregates the <span class="math-inline">$2^k$</span> shard roots into <code>Subtree A</code> (32 bytes), constructs <code>vtx[0]</code>, and combines <code>CoinbaseLeaf</code> with <code>Subtree A</code> in <strong>one single top-level hash (<span class="math-inline">$O(1)$</span>)</strong> without re-entering any shard.</p>
+<h3 id="canonical-transaction-membership-and-absence-proof">Canonical transaction membership and absence proof</h3>
+<p>A transaction proof against <code>TxRoot</code> begins with a 1-byte selector <code>is_coinbase:u8</code>:</p>
+<ul>
+<li><strong><code>is_coinbase = 1</code> (coinbase proof):</strong> <code>01 || TxID_0:h32 || TxHash_0:h32 || SubtreeA:h32</code> (97 bytes). The verifier computes <code>CoinbaseLeaf = TxLeaf(TxID_0, TxHash_0)</code> and checks <code>H_txroot(03 || CoinbaseLeaf || SubtreeA) == TxRoot</code>.</li>
+<li><strong><code>is_coinbase = 0</code> (non-coinbase Merklix proof in <code>Subtree A</code> for <code>query_txid:h32</code>):</strong> ``<code>text 00 || CoinbaseLeaf:h32 || presence:u8 || [TxID:h32 || TxHash:h32 if presence in (1, 2)] || bitmap:32bytes || siblings </code>`<code> where </code>presence<code> (</code>0<code> = empty branch absence, </code>1<code> = membership with </code>TxID == query_txid<code>, </code>2<code> = prefix-collision absence with a single leaf </code>TxID != query_txid<code> agreeing on bits </code>0 .. k - 1<code>), </code>bitmap<code> (32 bytes), and </code>siblings<code> (</code>popcount(bitmap)<code> 32-byte hashes ordered from depth </code>k - 1<code> down to </code>0<code>, none equal to </code>EmptyTxRoot<code>) reconstruct </code>SubtreeA<code>. The terminal depth is </code>k = max_set_bit(bitmap) + 1<code>, or </code>k = 0<code> for an all-zero bitmap; trailing or truncated bytes reject. </code>k<code> is recoverable from the bitmap because the deepest </code>TxNode<code> on the walk, at depth </code>k - 1<code>, has at least two entries below it, while the walk&#x27;s side holds at most one (a single leaf or nothing), so its sibling at depth </code>k - 1<code> is never </code>EmptyTxRoot<code> and bit </code>k - 1<code> is always set. Reconstruction uses </code>TxLeaf<code>, </code>TxNode<code>, and </code>EmptyTxRoot<code>: for each depth </code>d = k - 1<code> down to </code>0<code>, </code>sib = EmptyTxRoot<code> if bit </code>d<code> of </code>bitmap<code> is </code>0<code> or the next hash from </code>siblings<code> if it is </code>1<code>, and </code>acc = TxNode(d, acc, sib)<code> when </code>bit(query_txid, d) == 0<code> or </code>TxNode(d, sib, acc)<code> when it is </code>1<code>, starting from </code>acc = EmptyTxRoot<code> (</code>presence = 0<code>) or the proved leaf (</code>presence in (1, 2)<code>). </code>Subtree A<code> is not prefix-compressed: it keeps a </code>TxNode<code> at every depth from the root down to each leaf&#x27;s deepest split, with </code>EmptyTxRoot<code> siblings at depths where only one side is populated. Honest transaction IDs are uniformly random, so those runs are short (about $\log_2 n$ levels for $n$ transactions). A party can grind transaction IDs to share </code>k<code> leading bits with another, at about $2^k$ hash attempts per transaction; this lengthens only the paths of the transactions involved, and never beyond 256 levels. The verifier then checks </code>H_txroot(03 || CoinbaseLeaf || SubtreeA) == TxRoot`.</li>
+</ul>
+<h2 id="utxo-map-prefix-compressed-binary-tree">UTXO map: prefix-compressed binary tree</h2>
+<p>Use a 256-bit keyed binary tree with shared-prefix compression as the normative <code>UtxoRoot</code> algorithm: an interior node exists only where two non-empty subtrees split, a subtree of one entry is its leaf hash, and a node with one non-empty child is never formed. Updating or proving a key therefore hashes its leaf and one node per actual split on its path, about <span class="math-inline">$\log_2 n + 1.3$</span> hashes for <span class="math-inline">$n$</span> coins with random transaction IDs (about 23 at <span class="math-inline">$3 \times 10^6$</span> coins, 28 at <span class="math-inline">$10^8$</span>, 31 at <span class="math-inline">$10^9$</span>), however long the prefix a key shares with its neighbours. This commitment is strictly for block headers, RPC queries, snapshot verification, and optional transport-layer <code>ProvenTx</code> relay packages—never a VM opcode (<code>OP_UTXOPROOFVERIFY</code> is rejected; see <a href="../rationale.html#2-op_utxoproofverify-in-script-global-utxo-state-proofs">rationale</a>).</p>
+<pre><code class="language-text">Outpoint = txid:h32 || output_index:u32
+OutpointKey(txid, output_index) = txid[0..28] || u32_le(u32_le(txid[28..32]) ^ output_index)
+key = OutpointKey(txid, output_index)
+Coin = Outpoint || Bytes(Output) || creation_height:u64
+       || creation_parent_mtp:u64 || coinbase:u8
+       || encoding_version:u8 || fee_per_output:u64 || expiration_height:u64
+UtxoLeaf(key,coin) = H_utxo(00 || key || Bytes(Coin))
+UtxoNode(d,P,l,r)  = H_utxo(03 || u16(d) || P || l || r)   # d=0..255
+EmptyRoot = H_utxo(02)</code></pre>
+<p><code>Bytes(x)</code> is the shortest CompactSize of <code>len(x)</code> followed by <code>x</code>, so the leaf hashes the Coin record's own length prefix, and the record holds its Output's. There is one Coin encoding, and every field is always present: <code>encoding_version</code> is <code>2</code>; <code>fee_per_output</code> is the creating transaction's native fee (native inputs less native outputs, burns included) divided by its number of spendable outputs, rounded down, and <code>0</code> for a coinbase coin; <code>expiration_height</code> is <code>creation_height + lifespan</code>, saturating at <span class="math-inline">$2^{64} - 1$</span>, where <code>lifespan</code> is <code>UTXO_MAX_LIFESPAN_BLOCKS = 21,024,000</code> for a coinbase coin and otherwise <code>min(21,024,000, UTXO_MIN_LIFESPAN_BLOCKS + fee_per_output / UTXO_RENT_ATOMS_PER_BLOCK)</code> with <code>UTXO_MIN_LIFESPAN_BLOCKS = 131,400</code> and <code>UTXO_RENT_ATOMS_PER_BLOCK = 1</code>. Block connection computes <code>fee_per_output</code> and <code>expiration_height</code> when it creates the coin, and they never change. A record is canonical only if it decodes completely, <code>coinbase</code> is <code>0</code> or <code>1</code>, <code>encoding_version</code> is <code>2</code>, <code>expiration_height</code> is nonzero, and it re-encodes to the same bytes. A decoder does not recompute <code>expiration_height</code> (the minimum lifespan is a network parameter); a record received with a proof is authenticated by its leaf. This is the encoding <code>EncodeCoin</code> produces and <code>DecodeCoinBytes</code> accepts (<code>src/lotus_v2/sparse_state.cpp</code>), and the reference model's <code>coin.py</code>. The shared vector in both test suites is the 116-byte Coin for outpoint <code>00..1f:5</code>, value 1000 on one branch of <code>11</code> bytes, height 7, parent MTP 1234, not a coinbase, <code>fee_per_output = 250,000</code> (so <code>expiration_height = 381,407</code>):</p>
+<pre><code class="language-text">000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f 05000000
+2d 00e803000000000000 01 1111111111111111111111111111111111111111111111111111111111111111 01 01 00
+0700000000000000 d204000000000000 00 02 90d0030000000000 dfd1050000000000
+UtxoLeaf = 2fd68aeaeea74d4a0be91d2efc702dcf69e0a008e358c04a635ca19115f144b3</code></pre>
+<p>Preserving the first 28 bytes (224 bits) of <code>txid</code> and XORing the trailing 32-bit little-endian word <code>txid[28..32]</code> with <code>output_index</code> keeps all outputs of a single transaction co-located under the same 224-bit prefix in <code>UtxoRoot</code>, on the same horizontal shard as <code>txid</code> in <code>Subtree A</code>, and adjacent in B+Tree storage (<code>dbi_coins</code> and <code>dbi_smt_nodes</code>), while guaranteeing distinct 256-bit keys for distinct <code>output_index</code> values of the same <code>txid</code>. Under prefix compression this co-location costs nothing: the outputs of one transaction share their 224-bit prefix without a hashed node at each of its levels.</p>
+<p>Key bit <code>d</code> is <code>bit(key, d) = (key[d//8] &gt;&gt; (d%8)) &amp; 1</code>: bit <code>d</code> of the key read as an unsigned little-endian 256-bit integer, least significant bit first, in keeping with the byte-order convention used everywhere else. <code>prefix(key, d)</code> is the 32-byte value whose bits <code>0 .. d - 1</code> are those of <code>key</code> and whose bits <code>d .. 255</code> are zero. For a set of distinct <code>(key, coin)</code> entries, the subtree root <code>smt(entries)</code> is:</p>
+<ul>
+<li><strong>Empty set (<code>|entries| == 0</code>):</strong> <code>EmptyRoot</code>.</li>
+<li><strong>Single entry (<code>|entries| == 1</code>):</strong> <code>UtxoLeaf(key, coin)</code>.</li>
+<li><strong>Two or more entries:</strong> Let <code>d</code> be the lowest bit index at which the entries' keys are not all equal (<code>0 &lt;= d &lt; 256</code>), and <code>P = prefix(key, d)</code> for any of their keys (all agree on bits <code>0 .. d - 1</code>). Partition <code>entries</code> by <code>bit(key, d)</code> into <code>left</code> (bit <code>0</code>) and <code>right</code> (bit <code>1</code>), both non-empty, and return <code>UtxoNode(d, P, smt(left), smt(right))</code>.</li>
+</ul>
+<p><code>UtxoRoot</code> is <code>smt(all_entries)</code>. Its top node's <code>d</code> is greater than <code>0</code> when every key shares bit <code>0</code>. Domain byte <code>01</code> is not used by <code>UtxoRoot</code>. Only spendable outputs (<code>(flags &amp; 0x02) == 0</code>) are inserted into <code>UtxoRoot</code>; burn/commitment outputs (<code>(flags &amp; 0x02) != 0</code>, which have <code>path_count == 0</code>) are pruned at transaction application and never enter <code>UtxoRoot</code> (<code>C17</code>). Coin's outpoint must derive its key, coinbase must be <code>0</code> or <code>1</code>, flags must not include <code>IS_BURN</code> (so <code>0x00</code>, <code>0x01</code>, <code>0x04</code> or <code>0x05</code>), and its output must satisfy spendable output well-formedness (including <code>MAX_OUTPUT_BRANCHES = 16</code> and <code>MAX_OUTPUT_PATHS = 16</code>, which bounds every native <code>Coin</code> record to <span class="math-inline">$\le 885\text{ bytes}$</span>, or 917 with <code>HAS_STATE</code>). A coin carried over from a legacy output instead holds <code>Bytes(LegacyCoinOutput)</code> with <code>LegacyCoinOutput = 80 || value:u64 || Bytes(scriptPubKey)</code> and a script of at most 10,000 bytes: 1 + 8 + 3 + 10,000 = 10,012 output bytes, so <code>36 + 3 + 10,012 + 34 = 10,085</code> bytes, which is <code>MAX_COIN_BYTES</code>. A record is told apart by the first byte of its output: <code>80</code> is a <code>LegacyCoinOutput</code>, any other byte a V2 <code>Output</code>. <a href="encoding-and-signatures.html">P01</a> "Spending a legacy coin" gives that encoding's canonical form, its role in <code>CoinEntry</code> and <code>OwnInputHash</code>, and the only scripts and witnesses that spend it. Height/time and coinbase flag are consensus metadata, not database hints. Inserting a different outpoint at an occupied key rejects; never overwrite or merge such entries.</p>
+<p>The map root is independent of insertion order. Deleting an entry removes its leaf; a node left with one non-empty child is removed, and that child (a leaf, or a node with its own <code>d</code> and <code>P</code>) takes its place unchanged. Duplicate-key snapshot entries reject even when identical. Pre/post roots alone do not establish that the intervening transaction set was valid.</p>
+<h3 id="canonical-membership-and-absence-proof">Canonical membership and absence proof</h3>
+<p>For a queried <code>Outpoint = txid:h32 || output_index:u32</code> with <code>query_key = OutpointKey(txid, output_index)</code>, encode:</p>
+<pre><code class="language-text">presence:u8 || [Bytes(Coin) if presence in (1, 2)]
+            || [u16(d_t) || P_t:32bytes || l_t:h32 || r_t:h32 if presence == 3]
+            || bitmap:32bytes || siblings</code></pre>
+<p>Following <code>query_key</code> from the root visits nodes at strictly increasing split depths, taking the child selected by <code>bit(query_key, d)</code> at each, until it reaches a leaf, or a node whose prefix disagrees with <code>query_key</code> below its split depth, or (only for an empty map) <code>EmptyRoot</code>. Therefore:</p>
+<ul>
+<li>Bit <code>d</code> of <code>bitmap</code> (<code>0 &lt;= d &lt;= 255</code>, indexed least-significant-bit first within byte <code>d//8</code>) is <code>1</code> iff the walk passed through a node with split depth <code>d</code> and continued into one of its children. Only the nodes above the terminal are in the bitmap: the terminal leaf, or the terminal node of <code>presence = 3</code>, never sets a bit, so its depth <code>d_t</code> is not <code>k - 1</code>. Every node passed through has two non-empty children, so each contributes one sibling, never <code>EmptyRoot</code>.</li>
+<li><code>k = 0</code> if <code>bitmap</code> is all zeros, and <code>k = max_set_bit(bitmap) + 1</code> otherwise.</li>
+<li><code>siblings</code> contains exactly <code>popcount(bitmap)</code> 32-byte hashes, ordered from the highest set bit down to the lowest (bottom-up from the terminal to the root). An explicitly supplied <code>EmptyRoot</code> in <code>siblings</code>, or any trailing/truncated bytes, is noncanonical and rejects.</li>
+</ul>
+<p><code>presence</code> is <code>0</code>, <code>1</code>, <code>2</code>, or <code>3</code>, determining the terminal hash <code>acc</code>:</p>
+<ul>
+<li><strong><code>presence = 1</code> (membership):</strong> <code>Coin.Outpoint</code> MUST equal the queried <code>Outpoint</code>, and <code>acc = UtxoLeaf(query_key, Coin)</code>.</li>
+<li><strong><code>presence = 0</code> (empty map):</strong> <code>bitmap</code> MUST be all zeros, no <code>Coin</code> is serialized, and <code>acc = EmptyRoot</code>. A non-empty map has no empty subtree on any walk, so absence there is shown by <code>presence = 2</code> or <code>3</code>.</li>
+<li><strong><code>presence = 2</code> (absence by another single leaf):</strong> <code>Coin.Outpoint</code> MUST differ from the queried <code>Outpoint</code>, <code>other_key = OutpointKey(Coin.txid, Coin.output_index)</code> MUST agree with <code>query_key</code> on all bits <code>0 .. k - 1</code>, and <code>acc = UtxoLeaf(other_key, Coin)</code>.</li>
+<li><strong><code>presence = 3</code> (absence by a diverging node):</strong> The terminal node is given as <code>(d_t, P_t, l_t, r_t)</code>. It MUST satisfy <code>k &lt;= d_t &lt; 256</code>, <code>P_t</code> has every bit at or above <code>d_t</code> zero, <code>P_t</code> agrees with <code>query_key</code> on all bits <code>0 .. k - 1</code> and differs from it at some bit in <code>k .. d_t - 1</code>, and neither <code>l_t</code> nor <code>r_t</code> is <code>EmptyRoot</code>. Then <code>acc = UtxoNode(d_t, P_t, l_t, r_t)</code>.</li>
+</ul>
+<p>For each set bit <code>d</code> of <code>bitmap</code>, from the highest down to the lowest, consume the next hash <code>sib</code> from <code>siblings</code> and set <code>acc = UtxoNode(d, prefix(query_key, d), acc, sib)</code> when <code>bit(query_key, d) == 0</code>, or <code>UtxoNode(d, prefix(query_key, d), sib, acc)</code> when <code>bit(query_key, d) == 1</code>. Unset bits contribute no hash. Finally require <code>acc == UtxoRoot</code>. Every hash field (<code>P_t</code>, <code>l_t</code>, <code>r_t</code>, each sibling, and the expected root) is exactly 32 bytes; the node preimage is a fixed-width concatenation, so this is what prevents re-partitioning bytes between neighbouring fields.</p>
+<p>Two of these rules carry soundness. That a <code>presence = 3</code> node's prefix <code>P_t</code> differs from <code>query_key</code> somewhere in <code>k .. d_t - 1</code> is what makes it an absence proof: without it, a member's proof cut short after any split, ending at the real node below with its true <code>(d_t, P_t, l_t, r_t)</code>, folds to the true root and would show the member absent. That the <code>Coin.Outpoint</code> equals (<code>presence = 1</code>) or differs from (<code>presence = 2</code>) the queried outpoint is the other. The remaining rules enforce canonical form only: a proof that breaks them folds to a root of no well-formed tree, so the hash binding already rejects it against a real root, and the rule makes every accepted proof the unique canonical one. These are: no <code>EmptyRoot</code> sibling or terminal child; an all-zero bitmap for <code>presence = 0</code>; a terminal leaf or <code>P_t</code> agreeing with <code>query_key</code> below <code>k</code>; <code>P_t</code> having no bit at or above <code>d_t</code>; and <code>k &lt;= d_t</code>, which the divergence rule already implies.</p>
+<p>Verification performs one node hash per set bit of <code>bitmap</code>, plus one leaf hash (<code>presence in (1, 2)</code>) or node hash (<code>presence = 3</code>). For random transaction IDs that averages about <span class="math-inline">$\log_2 n + 1.3$</span>: about 28 hashes at <span class="math-inline">$10^8$</span> coins. A proof is then about 1 to 1.8 KB: 27 siblings (864 bytes), the bitmap (32 bytes), and the Coin (up to 885 bytes). Shape can raise it. The outputs a transaction keeps unspent split from one another below their shared 224-bit prefix, so clustered indices (for example a transaction's surviving outputs <code>0, 1, 2, 4, ..., 128</code>) add up to about <span class="math-inline">$\log_2(\text{outputs})$</span> splits to each of their paths, and transaction IDs ground to share leading bits add one split per shared bit. The bound is 256 splits on any path, so 257 hashes and 256 siblings. Fee and resource calibration must use the worst permitted shapes, not the average.</p>
+<p>Absence (<code>presence = 0</code>, <code>2</code> or <code>3</code>) proves that the queried outpoint has no coin at <code>UtxoRoot</code>, under the hash assumptions. It does not show that <code>query_key</code> is unused: another outpoint can have the same key, because <code>(T&#x27;, i&#x27;)</code>, with <code>T&#x27;</code> being <code>T</code> with its last 32-bit word XORed with <code>w</code> and <code>i&#x27; = i ^ w</code>, has the key of <code>(T, i)</code>. Such a proof ends at that coin's leaf with <code>presence = 2</code> and <code>k</code> up to 256. It also does not prove that an outpoint was never created, or spent, at another root. Multiproofs and snapshot range proofs may be designed later as transport/RPC encodings reproducing the same root.</p>
+<h3 id="candidate-input-proof-relay-package-not-consensus">Candidate input-proof relay package (not consensus)</h3>
+<p>A wallet may relay a transaction together with its coins and their membership proofs, so that a node holding recent headers and recent block deltas can validate it without a database lookup. The package is transport only: none of it enters TxID, TxHash, the signature message or a block, so it can change without a consensus change.</p>
+<pre><code class="language-text">ProvenTx  = Tx || anchor:h32 || UtxoRoot:h32 || Bytes(MonetaryState)
+            || Vec(CoinProof)
+CoinProof = Bytes(Coin) || bitmap:32bytes || siblings</code></pre>
+<p><code>CoinProof</code> is the membership proof above with presence fixed at 1 and its byte omitted. There is exactly one per spend input, in input order; mint and coinbase inputs have none. <code>anchor</code> is a BlockID. The envelope fields are those of the full state root below, with height taken from the anchor header.</p>
+<p>A node accepts the package only if: the anchor is on its best chain and at most <code>PROOF_WINDOW</code> blocks behind the tip (a node policy value, not chosen here); the envelope reproduces the anchor header's state_root; each Coin's Outpoint equals its input's outpoint and its proof reconstructs UtxoRoot; and no proved outpoint is spent by a block after the anchor or by a conflicting mempool transaction. The node must therefore retain, in memory, the outpoints spent and coins created by the last <code>PROOF_WINDOW</code> blocks. An input whose coin was created after the anchor, or by an unconfirmed transaction, is resolved from that retained data and its CoinProof slot is replaced by a zero-length marker to be specified with the encoding. Ordinary validation then runs on the supplied coins; <code>creation_height</code>, <code>creation_parent_mtp</code> and <code>coinbase</code> come from the proved Coin.</p>
+<p>A TxID-based proof is not a substitute: a TxID with its transaction-tree path and output-tree path shows only that an output was created in some block, not that it remains unspent at the current tip.</p>
+<p>Limits of this candidate. Proof size is about one sibling per doubling of the coin set (about 27 siblings at 10^8 coins, 1 to 1.8 KB per input with the Coin). A proof expires when its anchor leaves the window; any state-holding node can reissue it and need not be trusted. Checking a block's new state_root without state additionally needs the paths of every key the block inserts; these are absence proofs (presence 2 or 3) for each inserted key against the parent root, from which the verifier rebuilds the new root. All outputs of a transaction share a 224-bit <code>txid</code> prefix and are co-located on the shard owning that prefix; the levels of that prefix where no other coin's key splits off contain no node, so a transaction's outputs add hashed nodes only where they split from one another or from other coins. Block producers need the coin set or a complete set of proofs.</p>
+<h2 id="full-state-root-and-canonical-monetarystate-132b-at-every-height">Full state root and canonical <code>MonetaryState</code> (<code>132B</code> at every height)</h2>
+<p>A UTXO root alone omits the protocol's stateful issuance, dynamic fee-burn recurrences, and historical header accumulator (<a href="resources-and-parameters.html">P05</a>, <a href="issuance-and-time.html">P06</a>, <a href="../header-history-tree.html">Header History Tree</a>). Commit a versioned state envelope:</p>
+<pre><code class="language-text">CoreMonetaryState = bootstrap_reserve:u128    # R_n (remaining unissued bootstrap atoms, 16 bytes little-endian, P06)
+                    || tail_subsidy:u64       # T_n (current adaptive tail subsidy atoms, P06)
+                    || prev_work:u256         # W_{n-1} (32-byte little-endian unsigned per-block work, P04/P06)
+                    || ref_work_acc:u288      # acc_{n-1} (36-byte little-endian carried average of work &lt;&lt; k_ref, P06)
+                    || ema_block_cost:u64     # E_n (rolling integer EMA of block cost units, P05)
+
+MonetaryState(h)  = CoreMonetaryState || history_root:h32     (132 bytes at every height; history_root == 0x00^32 at Genesis h = 0 only)
+
+StateRoot         = H_state(00 || ChainID || height:u64
+                            || UtxoRoot:h32 || Bytes(MonetaryState(h)))</code></pre>
+<p><code>CoreMonetaryState</code> is a canonical fixed-width <strong>100-byte</strong> record (<code>16 + 8 + 32 + 36 + 8 = 100</code> bytes). <code>MonetaryState</code> is <strong>132 bytes</strong> at every height (<code>Bytes(MonetaryState) = 0x84 || CoreMonetaryState || history_root</code>, and the <code>StateRoot</code> preimage is <code>206</code> bytes after the domain tag): the 32-byte <code>history_root</code> always follows the core record. At Genesis (<span class="math-inline">$h = 0$</span>, <code>count == 0</code>) it is written explicitly as <code>0x00^32</code>; at every post-genesis block (<span class="math-inline">$h \ge 1$</span>, <code>count = h &gt;= 1</code>) it is the non-zero <code>HeaderHistoryRoot</code> over blocks <span class="math-inline">$0 \dots h - 1$</span>. A zero <code>history_root</code> is valid at height 0 only, and no encoding omits the field (owner decision 2026-12-05; the earlier encoding omitted a zero root, so Genesis was 100 bytes with a <code>174</code>-byte preimage). The development profile's version 1 record keeps its earlier encoding (56 bytes at Genesis, 88 after). It retains bootstrap/EMA continuation state, checked tail/work redundancy, and the authenticated header history root (D11 uses Avalanche coordination policy, so no faucet or treasury state exists):</p>
+<ol>
+<li><code>bootstrap_reserve:u128</code> (<span class="math-inline">$R_n$</span>): remaining unissued bootstrap reserve in native atoms (128 bits because <span class="math-inline">$R_0 = 4.2 \times 10^{19}$</span> atoms is past <code>u64</code>); issuance step <span class="math-inline">$n$</span> emits <span class="math-inline">$B_n = \max(1, R_n \gg k_{\text{boot}})$</span> when <span class="math-inline">$R_n &gt; 0$</span> (or <span class="math-inline">$0$</span> when <span class="math-inline">$R_n = 0$</span>) and updates <span class="math-inline">$R_{n+1} = R_n - B_n$</span> (<a href="issuance-and-time.html">P06</a>).</li>
+<li><code>tail_subsidy:u64</code> (<span class="math-inline">$T_n$</span>), checked cache of <code>isqrt(T_g^2 * prev_work // (ref_work_acc &gt;&gt; k_ref))</code>: issuance step <span class="math-inline">$n$</span>'s adaptive tail subsidy in native atoms (total issuance step <span class="math-inline">$n$</span> subsidy entitlement is <span class="math-inline">$S_n = B_n + T_n$</span>); after accepting issuance step <span class="math-inline">$n$</span> with per-block work <span class="math-inline">$W_n$</span>, updates to <span class="math-inline">$T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / A_n \rfloor)$</span>, which never exceeds <span class="math-inline">$724\,T_g$</span> and so always fits (<a href="issuance-and-time.html">P06</a>).</li>
+<li><code>prev_work:u256</code> (<span class="math-inline">$W_{n-1}$</span>), checked against the authenticated parent target: 32-byte unsigned little-endian per-block chainwork of the parent block (initialized at genesis to <span class="math-inline">$W_{-1} = W_g &gt; 0$</span> from the genesis target, updated to <span class="math-inline">$W_n$</span> after issuance step <span class="math-inline">$n$</span>).</li>
+<li><code>ref_work_acc:u288</code> (<span class="math-inline">$\text{acc}_{n-1}$</span>): the carried average of per-block work scaled by <span class="math-inline">$2^{k_{\text{ref}}}$</span>, 36 bytes little-endian, initialized at genesis to <span class="math-inline">$W_g \ll k_{\text{ref}}$</span> and updated after issuance step <span class="math-inline">$n$</span> to <span class="math-inline">$\text{acc}_n = \text{acc}_{n-1} + W_n - (\text{acc}_{n-1} \gg k_{\text{ref}})$</span>. It already includes <code>prev_work</code>. It is the reference the tail compares work with (<a href="issuance-and-time.html">P06</a>), and unlike the two fields above it cannot be recomputed from the parent header.</li>
+<li><code>ema_block_cost:u64</code> (<span class="math-inline">$E_n$</span>): rolling integer exponential moving average of whole-block frozen accounting cost units <span class="math-inline">$C_{\text{block}}$</span>, updated after issuance step <span class="math-inline">$n$</span> via <span class="math-inline">$E_{n+1} = E_n - (E_n \gg w) + (C_{\text{block}} \gg w)$</span> and read by relay policy to price a <code>cu</code> (<a href="resources-and-parameters.html">P05</a>); no consensus rule compares a block with it.</li>
+</ol>
+<p>The header's former <code>hashUtxoMerklixRoot</code> is therefore renamed <strong>state_root</strong>. RPCs must expose both the 100-byte <code>MonetaryState</code> envelope and UTXO proofs so clients can connect a coin proof to the header's <code>state_root</code>. <code>height</code> must match the validated block context.</p>
+<p>Header ancestry supplies validated time/target context; a standalone UTXO snapshot does not. Snapshot admission must check the envelope, unique entries, canonical <code>Coin</code> encodings, root reconstruction, the <code>MonetaryState</code> record and selected chain context, and clearly state which historical transitions were actually verified. Retained undo data must restore every field of the prior <code>MonetaryState</code> envelope on disconnect.</p>
+<h2 id="header-history-merkle-tree-headerhistoryfrontier-and-history-root">Header History Merkle Tree (<code>HeaderHistoryFrontier</code> and <code>history_root</code>)</h2>
+<p>So that light clients, bridges, and FastSync / Snapshot verifiers can authenticate any historical block header at height <span class="math-inline">$h &lt; H$</span> against the current block header at height <span class="math-inline">$H$</span> in <span class="math-inline">$O(\log H)$</span> space and time, every post-genesis block (<span class="math-inline">$H \ge 1$</span>) commits to <code>history_root</code> inside <code>MonetaryState</code>: the root of an append-only binary Merkle mountain / carry-chain frontier over all prior canonical block hashes <span class="math-inline">$(0, \text{BlockID}_0), (1, \text{BlockID}_1), \dots, (H-1, \text{BlockID}_{H-1})$</span>.</p>
+<p><a href="../header-history-tree.html">The header history tree specification</a> defines the leaf, internal-node and count-binding hashes, the frontier and its append, the root fold and the inclusion-proof check (its §3). It is the only definition; this section does not restate it. In particular, <code>history_root = HeaderCountBinding(ChainID, count, tree_root)</code> binds the leaf count, and genesis (<code>count == 0</code>) has the null root, which <code>MonetaryStateHash</code> omits.</p>
+<h2 id="genesis-and-monetary-indexing">Genesis and monetary indexing</h2>
+<p>Monetary equations use <strong>issuance-step index <code>n &gt;= 0</code></strong>, not header height: step <code>n</code> is block height <code>n + 1</code>. Genesis (height 0) initializes and commits <code>(R_0, T_0, W_-1, E_0)</code> unchanged. Here <code>W_-1</code> is genesis target work. Genesis does not run bootstrap decay, tail adjustment, EMA update or recurring fee deduction. Its coinbase has zero total native value; no genesis endowment or treasury allocation exists. Its exact output/commitment bytes remain a genesis-manifest input. Ordinary C17 output insertion/pruning still applies, including for zero-valued outputs.</p>
+<p>Height 1 executes step 0 using the genesis state: <code>B_0 = max(1, R_0 &gt;&gt; k_boot)</code> when <code>R_0 &gt; 0</code>, <code>S_0 = B_0 + T_0</code>, then commits <code>(R_1, T_1, W_0, acc_0, E_1)</code> with height 1 in <code>StateRoot</code>. Height 2 executes step 1. In general the header at height <code>h</code> commits <code>(R_h, T_h, W_(h-1), acc_(h-1), E_h)</code> after initialization/transition. Thus the bootstrap conservation identity sums over steps <code>n &gt;= 0</code> (heights 1 onward), and the recommended initial 12,413,580.322265 XPI (<a href="issuance-and-time.html">P06</a>) is height 1's gross entitlement, before coinbase resource deductions. Disconnecting height 1 restores the exact genesis state. All target/lock/header-height rules continue to use actual height; this notation changes none of those fields.</p>
+<h2 id="coinbase-and-root-dependency-order">Coinbase and root dependency order</h2>
+<p>For non-genesis blocks (<span class="math-inline">$h \ge 1$</span>): insert parent block <span class="math-inline">$h - 1$</span>'s spendable coinbase outputs into the UTXO tree and apply block <span class="math-inline">$h$</span>'s non-coinbase transactions <code>vtx[1 .. n - 1]</code> in two-phase outputs-then-inputs CTOR order (<code>C12</code>, <code>C17</code>) → calculate resource charges and the coinbase entitlement (<code>C16</code>, <code>C25</code>) → construct coinbase <code>vtx[0]</code> using parent ID/height and the parent's <code>MonetaryState</code> (<span class="math-inline">$S_n = B_n + T_n$</span>) → derive TxID/TxHash → evaluate transitions, total block cost <span class="math-inline">$C_{\text{block}} = C(vtx[1..n-1]) + C(vtx[0])$</span>, the mandatory burn of half the fees (<code>C16</code>), and the post-block 132-byte <code>MonetaryState</code> (<span class="math-inline">$R_{n+1}, T_{n+1}, W_n, E_{n+1}, \text{HistoryRoot}_h$</span>) → compute transaction/state roots → construct header → compute BlockID/PoW. Because block <span class="math-inline">$h$</span>'s own spendable coinbase outputs are inserted into <code>UtxoRoot</code> at height <span class="math-inline">$h + 1$</span> (<code>C17</code>, delayed 1-block pipelining), <code>UtxoRoot</code> at height <span class="math-inline">$h \ge 1$</span> is 100% invariant to block <span class="math-inline">$h$</span>'s coinbase transaction (enabling Snowstorm's <span class="math-inline">$O(1)$</span> <code>SnapBlock</code> fast path), while the containing header hash is never embedded in its own coin records. Genesis (<code>height = 0</code>) has no prior block (<span class="math-inline">$h - 1$</span>) to pipeline from, so it uses zero parent (<code>parent_id = 00^32</code>), an explicitly initialized 100-byte <code>MonetaryState</code> (<span class="math-inline">$R_0, T_0, W_{-1}, E_0$</span> with <code>history_root == 00^32</code> omitted), and an empty UTXO set: the Genesis <code>UtxoRoot</code> is the empty-tree root, and Block 0's coinbase outputs are never inserted, whatever their flags, because the genesis block's transactions are not connected (<code>C17</code>). Block 1 therefore has no parent coinbase outputs to insert.</p>
+<h2 id="acceptance-obligations">Acceptance obligations</h2>
+<p>Pin test vectors for empty/one/two/odd transaction trees, every proof direction, empty/single-leaf/multi-leaf/deleted prefix-compressed state maps (including a top node with <code>d &gt; 0</code>, outputs of one transaction splitting at depth 224 or deeper, and deletion leaving a node to replace its parent), all four proof presence modes (<code>0</code>, <code>1</code>, <code>2</code>, <code>3</code>) and their rejections (presence 0 with a non-zero bitmap, presence 3 with <code>d_t &lt; k</code>, a non-zero <code>P_t</code> bit at or above <code>d_t</code>, a <code>P_t</code> agreeing with <code>query_key</code> through <code>d_t - 1</code>, or an <code>EmptyRoot</code> child), same map built in different orders, coin metadata changes, 100-byte <code>MonetaryState</code> transitions and <code>StateRoot</code> envelope restoration. Check both scalar and incremental implementations against the same vectors. Initial genesis parameter values (<span class="math-inline">$R_0, T_0, W_{-1}, E_0$</span>) remain to be confirmed by simulation before genesis freeze.</p>
+<p>The moving-reference tail (formula version 2) uses these 100 serialized bytes and leaves the 134-byte header unchanged; the earlier fixed-reference record was 56 bytes, with a <code>u64</code> reserve and no <code>ref_work_acc</code>. Immutable genesis tail/work anchors, <code>ref_shift</code> and formula version 2 belong to the consensus profile identity; a snapshot cannot supply or reset them. Validate <code>prev_work</code> against authenticated header work and <code>tail_subsidy</code> against the profile formula before accepting continuation state; <code>ref_work_acc</code> is authenticated only by the <code>state_root</code> the header commits to. See P06 for exact rounding and migration.</p>
+<hr/>
+<h2 id="references">References</h2>
+<ol>
+<li><strong>[Merkle 1987]</strong> Ralph C. Merkle, <em>"A Digital Signature Based on a Conventional Encryption Function"</em>, in <em>Advances in Cryptology — CRYPTO '87</em>, Lecture Notes in Computer Science, vol. 293, pp. 369–378, Springer, 1988.</li>
+<li><strong>[Vermorel, Séchet, Chancellor, &amp; van der Wansem 2018]</strong> Joannes Vermorel, Amaury Séchet, Shammah Chancellor, and Tomas van der Wansem, <em>"Canonical Transaction Ordering for Bitcoin"</em>, June 12, 2018.</li>
+<li><strong>[Vermorel, Séchet, Chancellor, &amp; Cox 2018]</strong> Joannes Vermorel, Amaury Séchet, Shammah Chancellor, and Jason Cox, <em>"Merklix Tree for Bitcoin"</em>, July 2018.</li>
+<li><strong>[Dahlberg, Pulls, &amp; Peeters 2016]</strong> Rasmus Dahlberg, Tobias Pulls, and Roel Peeters, <em>"Efficient Sparse Merkle Trees: Caching Strategies and Secure (Non-)Membership Proofs"</em>, in <em>Proceedings of the 21st Nordic Conference on Secure IT Systems (NordSec 2016)</em>, LNCS vol. 10014, pp. 199–215, 2016 (<code>IACR ePrint 2016/683</code>).</li>
+<li><strong>[Crosby &amp; Wallach 2009]</strong> Scott A. Crosby and Dan S. Wallach, <em>"Efficient Data Structures for Tamper-Evident Logging"</em>, in <em>Proceedings of the 18th USENIX Security Symposium</em>, pp. 317–334, August 2009.</li>
+<li><strong>[Todd 2012/2016]</strong> Peter Todd, <em>"Merkle Mountain Ranges"</em>, OpenTimestamps / Bitcoin Core developer notes, 2012–2016.</li>
+<li><strong>[O'Connor, Aumasson, Neves, &amp; Wilcox-O'Hearn 2020]</strong> Jack O'Connor, Jean-Philippe Aumasson, Samuel Neves, and Zooko Wilcox-O'Hearn, <em>"BLAKE3: One Function, Fast Everywhere"</em>, January 2020 (<code>https://github.com/BLAKE3-team/BLAKE3-specs</code>).</li>
+<li><strong>[Nakamoto 2008]</strong> Satoshi Nakamoto, <em>"Bitcoin: A Peer-to-Peer Electronic Cash System"</em>, October 2008 (<code>https://bitcoin.org/bitcoin.pdf</code>).</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>
