@@ -734,7 +734,19 @@
       "kpiUsers": "Globale Nutzer",
       "kpiPrice": "XPI-Preis (AVU)",
       "kpiTown": "Anteil am 1-Mrd.-Ziel",
-      "townAria": "Live-Adoptionsraster mit 150 Agenten"
+      "townAria": "Live-Adoptionsraster mit 150 Agenten",
+      "kpiGlobalShare": "Anteil an 7 Mrd. Weltbev.",
+      "noTipShort": "Kein Kipppunkt",
+      "noTipBadge": "Kein globales Kippen in 60 J.",
+      "regime_slow": "Langsam",
+      "regime_modest": "Moderat",
+      "regime_fast": "Schnell",
+      "stratumEmerging": "Schwellenländer",
+      "stratumDeveloping": "Entwicklungsländer",
+      "stratumDeveloped": "Industrieländer",
+      "pioneerZoom": "Pioniere (~250 Tsd. · 10.000× Zoom)",
+      "minerFleet": "Diskrete Miner-Flotte",
+      "provenance": "Stratifiziertes globales Proxy-ABM · {cohorts} Kohorten + 32 Miner → 7,0 Mrd. · {done}/{total} LHS-Seeds · Modell, keine Prognose."
     }
   },
   "wallets": {

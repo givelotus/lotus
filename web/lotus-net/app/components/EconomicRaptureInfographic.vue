@@ -1,9 +1,6 @@
 <script setup>
 import { useI18n } from "vue-i18n"
 import data from "../data/economic-rapture.json"
-import {
-  runEconomicRaptureEnsemble,
-} from "../sim/economicRaptureSim"
 
 // The economic-rapture infographic. Every figure comes from the monetary simulation
 // (scripts/economic-rapture-data.mjs); nothing here is a forecast, and the disclaimer
@@ -21,26 +18,102 @@ const k = key => t(`raptureInfographic.${key}`)
 const shareCopied = ref(false)
 let shareResetTimer = null
 
-// Live coupled 60-year reflexive monetary simulation (TS port of lotus_monetary_sim.py)
-// Progressive enhancement: SSR/no-JS renders the full static SVG charts from economic-rapture.json.
+// Live Stratified Global Proxy ABM (1,024 / 4,096 cohorts + 32 discrete miners -> 7.00B pop)
+// Progressive enhancement: SSR/no-JS renders full static SVG charts from economic-rapture.json.
 const isHydrated = ref(false)
 const playing = ref(false)
 const speed = ref(2)
 const playheadYear = ref(null)
 const abmMinorityPct = ref(6)
 const simRegime = ref("modest")
+const highResCohorts = ref(false)
+const liveProxyEnsemble = ref(null)
+const workerBusy = ref(false)
 let playTimer = null
 let startDelayTimer = null
+let debounceTimer = null
+let simWorker = null
+let runSeq = 0
+let firstLoadDone = false
 
-const liveRaptureEnsemble = computed(() => {
-  if (!isHydrated.value || props.embedded) return null
-  return runEconomicRaptureEnsemble({
+const targetSeeds = computed(() => {
+  if (typeof navigator !== "undefined" && (navigator.hardwareConcurrency || 8) <= 4) return 7
+  return 15
+})
+
+async function runProxySimulation() {
+  if (typeof window === "undefined" || props.embedded) return
+  runSeq += 1
+  const myRunId = runSeq
+  const opts = {
     regime: simRegime.value,
     committedMinorityPct: abmMinorityPct.value,
+    cohortCount: highResCohorts.value ? 4096 : 1024,
     years: data.horizonYears,
-    paths: 21,
-  })
+    seeds: targetSeeds.value,
+  }
+  workerBusy.value = true
+
+  if (!simWorker && typeof Worker !== "undefined") {
+    try {
+      const mod = await import("../sim/globalProxyAbm.worker?worker")
+      simWorker = new mod.default()
+      simWorker.addEventListener("message", (ev) => {
+        const { runId, done, result } = ev.data || {}
+        if (runId !== runSeq) return
+        liveProxyEnsemble.value = result
+        if (done) workerBusy.value = false
+        if (!firstLoadDone) {
+          firstLoadDone = true
+          const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+          if (!reduceMotion) {
+            playheadYear.value = data.launch
+            startDelayTimer = setTimeout(() => {
+              startDelayTimer = null
+              startPlayback()
+            }, 350)
+          }
+        }
+      })
+    } catch {
+      simWorker = null
+    }
+  }
+
+  if (simWorker) {
+    simWorker.postMessage({ runId: myRunId, options: opts })
+    return
+  }
+
+  // Graceful main-thread fallback if Web Worker is unavailable
+  const { runGlobalProxyAbmEnsemble } = await import("../sim/globalProxyAbm")
+  if (myRunId !== runSeq) return
+  liveProxyEnsemble.value = runGlobalProxyAbmEnsemble({ ...opts, seeds: 3 })
+  workerBusy.value = false
+  if (!firstLoadDone) {
+    firstLoadDone = true
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+    if (!reduceMotion) {
+      playheadYear.value = data.launch
+      startPlayback()
+    }
+  }
+}
+
+function scheduleSimRun() {
+  if (!isHydrated.value || props.embedded) return
+  if (debounceTimer) clearTimeout(debounceTimer)
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null
+    runProxySimulation()
+  }, 120)
+}
+
+watch([abmMinorityPct, simRegime, highResCohorts], () => {
+  scheduleSimRun()
 })
+
+const liveRaptureEnsemble = computed(() => liveProxyEnsemble.value)
 
 const activeXMin = computed(() => xMin)
 const activeXMax = computed(() => xMax)
@@ -51,20 +124,70 @@ const liveFraction = computed(() => {
   return Math.max(0, Math.min(1, (playheadYear.value - activeXMin.value) / (activeXMax.value - activeXMin.value)))
 })
 
-const liveMacroAtPlayhead = computed(() => {
-  const typ = activeTypical.value
+const liveProxyFrame = computed(() => {
+  const frames = liveProxyEnsemble.value?.medianFrames
+  if (!frames || frames.length === 0) return null
   const yr = playheadYear.value ?? activeXMax.value
+  const idx = frames.findIndex(f => f.year >= yr)
+  return frames[idx < 0 ? frames.length - 1 : idx]
+})
+
+const liveMacroAtPlayhead = computed(() => {
+  const frame = liveProxyFrame.value
+  const yr = playheadYear.value ?? activeXMax.value
+  if (frame) {
+    return {
+      year: Math.floor(yr),
+      users: compactLong(Math.max(1000, Math.round(frame.activeUsers))),
+      priceAvu: avu(Math.max(1e-5, frame.priceUsd)),
+      priceUsd: cents(Math.max(1e-5, frame.priceUsd)),
+      globalPct: `${frame.globalAdoptionPct.toFixed(frame.globalAdoptionPct < 10 ? 1 : 0)}%`,
+    }
+  }
+  const typ = activeTypical.value
   const idx = typ.t.findIndex(v => v >= yr)
   const i = idx < 0 ? typ.t.length - 1 : idx
   const usersVal = Math.max(1000, Math.round(typ.users.median[i] ?? 1000))
   const priceUsd = Math.max(1e-5, typ.price[i] ?? milestones.year40Price)
-  const adoptionPct = Math.min(100, Math.round((usersVal / 1e9) * 100))
+  const adoptionPct = Math.min(100, (usersVal / 7e9) * 100)
   return {
     year: Math.floor(yr),
     users: compactLong(usersVal),
     priceAvu: avu(priceUsd),
     priceUsd: cents(priceUsd),
-    townXpiPct: `${adoptionPct}%`,
+    globalPct: `${adoptionPct.toFixed(1)}%`,
+  }
+})
+
+// Stratum-grouped proportional bars (strictly proportional to real population: 1.02B / 3.46B / 2.52B)
+const macroStrataBars = computed(() => {
+  const f = liveProxyFrame.value
+  if (!f) return []
+  const labels = [k("live.stratumEmerging"), k("live.stratumDeveloping"), k("live.stratumDeveloped")]
+  const totalMacroPop = f.strata[1].popTotal + f.strata[2].popTotal + f.strata[3].popTotal
+  return [1, 2, 3].map((sIdx, i) => {
+    const s = f.strata[sIdx]
+    const activePct = s.popTotal > 0 ? Math.min(100, (s.activePop / s.popTotal) * 100) : 0
+    return {
+      id: sIdx,
+      label: labels[i],
+      popLabel: compactShort(s.popTotal),
+      widthWeightPct: (s.popTotal / totalMacroPop) * 100,
+      activePct,
+      checkoutPct: s.checkoutSharePct,
+      merchantPct: s.merchantAcceptPct,
+    }
+  })
+})
+
+const pioneerMicroscope = computed(() => {
+  const f = liveProxyFrame.value
+  if (!f) return null
+  const p = f.strata[0]
+  return {
+    activePop: compactShort(Math.round(p.activePop)),
+    activePct: p.popTotal > 0 ? Math.min(100, (p.activePop / p.popTotal) * 100) : 0,
+    merchantPct: p.merchantAcceptPct,
   }
 })
 
@@ -110,16 +233,17 @@ function onScrubYear(ev) {
 onMounted(() => {
   if (props.embedded) return
   isHydrated.value = true
-  playheadYear.value = data.launch
-  startDelayTimer = setTimeout(() => {
-    startDelayTimer = null
-    startPlayback()
-  }, 450)
+  runProxySimulation()
 })
 
 onBeforeUnmount(() => {
   if (shareResetTimer) clearTimeout(shareResetTimer)
+  if (debounceTimer) clearTimeout(debounceTimer)
   stopPlayback()
+  if (simWorker) {
+    simWorker.terminate()
+    simWorker = null
+  }
 })
 async function sharePage() {
   if (typeof window === "undefined") return
@@ -207,18 +331,24 @@ const tipIndex = typical.t.findIndex(value => value >= typical.tip)
 const tipYears = Object.fromEntries(ORDER.map(name => [name, year(curves[name].tip)]))
 const milestones = data.milestones
 
-const stats = computed(() => [
-  { value: compactLong(data.reserve), label: k("stats.reserve") },
-  { value: `${tipYears.early}–${year(typical.tip + 2)}`, label: k("stats.window") },
-  {
-    value: t("raptureInfographic.units.under", { value: avu(0.0001) }),
-    label: t("raptureInfographic.stats.before", { usd: cents(0.0001) }),
-  },
-  {
-    value: t("raptureInfographic.units.about", { value: avu(milestones.year40Price) }),
-    label: t("raptureInfographic.stats.after", { usd: cents(milestones.year40Price) }),
-  },
-])
+const stats = computed(() => {
+  const tYrs = activeTipYears.value
+  const windowVal = activeCurves.value.early.tip && activeCurves.value.typical.tip
+    ? `${tYrs.early}–${year(activeCurves.value.typical.tip + 2)}`
+    : k("live.noTipShort")
+  return [
+    { value: compactLong(data.reserve), label: k("stats.reserve") },
+    { value: windowVal, label: k("stats.window") },
+    {
+      value: t("raptureInfographic.units.under", { value: avu(0.0001) }),
+      label: t("raptureInfographic.stats.before", { usd: cents(0.0001) }),
+    },
+    {
+      value: t("raptureInfographic.units.about", { value: avu(activeYear40Price.value) }),
+      label: t("raptureInfographic.stats.after", { usd: cents(activeYear40Price.value) }),
+    },
+  ]
+})
 
 const bootstrap = (() => {
   const years = [], tail = [], total = []
@@ -282,10 +412,14 @@ const charts = computed(() => {
   const typ = activeTypical.value
   const tYrs = activeTipYears.value
   const maxUsers = Math.max(1e9, ...ORDER.map(name => Math.max(...c[name].users.high)))
-  const yUsersMax = maxUsers > 1.1e9 ? 1.5e9 : 1e9
-  const yUsersTicks = yUsersMax > 1e9
-    ? [0, 3e8, 6e8, 9e8, 1.2e9, 1.5e9].map(v => ({ v, label: compactShort(v) }))
-    : [0, 2.5e8, 5e8, 7.5e8, 1e9].map(v => ({ v, label: compactShort(v) }))
+  const yUsersMax = maxUsers > 5e9 ? 7e9 : maxUsers > 2.5e9 ? 5e9 : maxUsers > 1.1e9 ? 2.5e9 : 1e9
+  const yUsersTicks = yUsersMax >= 7e9
+    ? [0, 1.75e9, 3.5e9, 5.25e9, 7e9].map(v => ({ v, label: compactShort(v) }))
+    : yUsersMax >= 5e9
+      ? [0, 1.25e9, 2.5e9, 3.75e9, 5e9].map(v => ({ v, label: compactShort(v) }))
+      : yUsersMax > 1e9
+        ? [0, 5e8, 1e9, 1.5e9, 2e9, 2.5e9].map(v => ({ v, label: compactShort(v) }))
+        : [0, 2.5e8, 5e8, 7.5e8, 1e9].map(v => ({ v, label: compactShort(v) }))
   const endTypicalPrice = typ.price.at(-1) ?? milestones.year40Price
   return [
   {
@@ -532,7 +666,7 @@ const phases = computed(() => [
           </li>
         </ul>
 
-        <!-- Progressive-enhanced Live ABM + Synchronized Playback Bar (SSR/no-JS hides cleanly) -->
+        <!-- Progressive-enhanced Live Stratified Proxy ABM Playback Bar (SSR/no-JS hides cleanly) -->
         <section v-if="!embedded && isHydrated" class="ri-live-abm" :aria-label="k('live.title')">
           <div class="ri-live-head">
             <div class="ri-live-controls">
@@ -556,6 +690,18 @@ const phases = computed(() => [
                 </button>
               </div>
               <span class="ri-live-year">{{ liveMacroAtPlayhead.year }}</span>
+              <div class="ri-live-speeds" role="group">
+                <button
+                  v-for="reg in ['slow', 'modest', 'fast']"
+                  :key="reg"
+                  type="button"
+                  class="ri-live-btn"
+                  :class="{ 'ri-live-btn--active': simRegime === reg }"
+                  @click="simRegime = reg"
+                >
+                  {{ k(`live.regime_${reg}`) }}
+                </button>
+              </div>
             </div>
             <div class="ri-live-minority">
               <label for="ri-abm-minority">
@@ -570,6 +716,14 @@ const phases = computed(() => [
                 step="0.5"
                 class="ri-live-range ri-live-range--sm"
               />
+              <button
+                type="button"
+                class="ri-live-btn"
+                :class="{ 'ri-live-btn--active': highResCohorts }"
+                @click="highResCohorts = !highResCohorts"
+              >
+                {{ highResCohorts ? "4,096" : "1,024" }}
+              </button>
             </div>
           </div>
 
@@ -577,10 +731,11 @@ const phases = computed(() => [
             type="range"
             :min="activeXMin"
             :max="activeXMax"
-            step="0.25"
+            step="0.5"
             :value="playheadYear ?? activeXMax"
             class="ri-live-range"
             :aria-label="k('live.scrubAria')"
+            :aria-valuetext="String(liveMacroAtPlayhead.year)"
             @input="onScrubYear"
           />
 
@@ -595,11 +750,53 @@ const phases = computed(() => [
               <small>{{ liveMacroAtPlayhead.priceUsd }}</small>
             </div>
             <div class="ri-live-kpi ri-live-kpi--lotus">
-              <span>{{ k("live.kpiTown") }}</span>
-              <strong>{{ liveMacroAtPlayhead.townXpiPct }}</strong>
+              <span>{{ k("live.kpiGlobalShare") }}</span>
+              <strong>{{ liveMacroAtPlayhead.globalPct }}</strong>
+              <small v-if="liveProxyEnsemble && liveProxyEnsemble.tippingRatePct === 0">{{ k("live.noTipBadge") }}</small>
             </div>
           </div>
-          <p class="ri-live-note">{{ k("live.title") }}</p>
+
+          <!-- Stratum-Grouped Proportional Bars + Pioneer Microscope + 32-Miner Fleet -->
+          <div v-if="liveProxyFrame" class="ri-strata-panel">
+            <div class="ri-strata-bars">
+              <div
+                v-for="bar in macroStrataBars"
+                :key="bar.id"
+                class="ri-stratum-col"
+                :style="{ flex: `${bar.widthWeightPct} 1 0` }"
+              >
+                <div class="ri-stratum-meta">
+                  <span>{{ bar.label }} ({{ bar.popLabel }})</span>
+                  <strong>{{ Math.round(bar.activePct) }}%</strong>
+                </div>
+                <div class="ri-stratum-track">
+                  <div class="ri-stratum-fill" :style="{ width: `${bar.activePct}%` }" />
+                </div>
+              </div>
+            </div>
+            <div class="ri-infra-strip">
+              <div v-if="pioneerMicroscope" class="ri-microscope">
+                <span>{{ k("live.pioneerZoom") }}:</span>
+                <strong>{{ pioneerMicroscope.activePop }} ({{ Math.round(pioneerMicroscope.activePct) }}%)</strong>
+              </div>
+              <div class="ri-miner-fleet">
+                <span>{{ k("live.minerFleet") }} ({{ liveProxyFrame.miners.activeOperators }}/32):</span>
+                <strong>
+                  GPU {{ Math.round(liveProxyFrame.miners.gpuWorkSharePct) }}% ·
+                  FPGA {{ Math.round(liveProxyFrame.miners.fpgaWorkSharePct) }}% ·
+                  ASIC {{ Math.round(liveProxyFrame.miners.asicWorkSharePct) }}%
+                </strong>
+              </div>
+            </div>
+          </div>
+
+          <p class="ri-live-note">
+            {{ t("raptureInfographic.live.provenance", {
+              cohorts: String(liveProxyEnsemble?.cohortCount ?? 1024),
+              done: String(liveProxyEnsemble?.seedsCompleted ?? 0),
+              total: String(liveProxyEnsemble?.seedsTarget ?? targetSeeds),
+            }) }}
+          </p>
         </section>
 
         <div class="ri-charts">
@@ -798,6 +995,61 @@ const phases = computed(() => [
 .ri-live-note {
   font-size: 0.76rem;
   color: #6a5f74;
+}
+.ri-strata-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.75rem;
+  border: 1px solid #e1d5e8;
+  background: #fff;
+}
+.ri-strata-bars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.ri-stratum-col {
+  min-width: 9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.ri-stratum-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  color: #463a4f;
+  font-variant-numeric: tabular-nums;
+}
+.ri-stratum-track {
+  height: 0.55rem;
+  border-radius: 999px;
+  background: #ede6f1;
+  overflow: hidden;
+}
+.ri-stratum-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #009e73;
+  transition: width 120ms ease;
+}
+.ri-infra-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid #efe8f3;
+  font-size: 0.76rem;
+  color: #51445c;
+  font-variant-numeric: tabular-nums;
+}
+.ri-microscope strong,
+.ri-miner-fleet strong {
+  color: #221c25;
+  margin-left: 0.25rem;
 }
 .ri-loop { order: 4; }
 .ri-phases { order: 5; }

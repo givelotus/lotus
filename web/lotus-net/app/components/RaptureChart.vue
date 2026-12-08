@@ -1,7 +1,7 @@
 <script setup>
 // A small SVG line/area chart. All wording stays outside the SVG (legend, caption,
 // accessible label) so translated copy can wrap; the SVG itself carries numbers only.
-// It renders a wide and a narrow drawing and shows the one that fits its container.
+// Static path geometry is memoized separately from playhead/hover overlays for 60fps scrubbing.
 import { ref, computed, useId } from 'vue'
 
 const props = defineProps({
@@ -33,11 +33,7 @@ function onPointerMove(ev, d) {
   }
   const rawX = props.x.min + frac * (props.x.max - props.x.min)
   const maxAllowed = props.playhead !== null ? Math.min(props.playhead, props.x.max) : props.x.max
-  if (rawX > maxAllowed) {
-    hoverXVal.value = maxAllowed
-  } else {
-    hoverXVal.value = rawX
-  }
+  hoverXVal.value = rawX > maxAllowed ? maxAllowed : rawX
   hoverClientPct.value = Math.max(8, Math.min(92, frac * 100))
 }
 
@@ -45,16 +41,21 @@ function onPointerLeave() {
   hoverXVal.value = null
 }
 
-function draw(width, height, narrow) {
+function valueAt(item, x) {
+  const index = item.x.findIndex(value => value >= x)
+  return item.y[index < 0 ? item.y.length - 1 : index]
+}
+
+function buildStatic(width, height, narrow) {
   const margin = { left: narrow ? 58 : 66, right: 14, top: 14, bottom: 30 }
   const plotWidth = width - margin.left - margin.right
   const plotHeight = height - margin.top - margin.bottom
   const scale = props.y.log ? Math.log10 : value => value
   const yLow = scale(props.y.min)
   const ySpan = scale(props.y.max) - yLow
-  const X = value => round(margin.left + (value - props.x.min) / (props.x.max - props.x.min) * plotWidth)
+  const X = value => round(margin.left + ((value - props.x.min) / (props.x.max - props.x.min)) * plotWidth)
   const Y = value => round(margin.top + plotHeight
-    - (scale(Math.min(Math.max(value, props.y.min), props.y.max)) - yLow) / ySpan * plotHeight)
+    - ((scale(Math.min(Math.max(value, props.y.min), props.y.max)) - yLow) / ySpan) * plotHeight)
   const line = (xs, ys) => xs.map((x, i) => `${i ? 'L' : 'M'}${X(x)} ${Y(ys[i])}`).join('')
   const clipSeries = (item) => {
     if (!item.clipMax) return { xs: item.x, ys: item.y, clipped: false }
@@ -76,17 +77,7 @@ function draw(width, height, narrow) {
     }
     return { xs, ys, clipped: false }
   }
-  const valueAt = (item, x) => {
-    const index = item.x.findIndex(value => value >= x)
-    return item.y[index < 0 ? item.y.length - 1 : index]
-  }
   const every = narrow ? (props.x.narrowEvery ?? 2) : 1
-  const hasPlayhead = props.playhead !== null && Number.isFinite(props.playhead)
-  const playheadClamped = hasPlayhead ? Math.min(Math.max(props.playhead, props.x.min), props.x.max) : null
-  const playheadX = hasPlayhead ? X(playheadClamped) : null
-  const clipW = hasPlayhead ? Math.max(0, playheadX - margin.left) : plotWidth
-  const hasHover = hoverXVal.value !== null && Number.isFinite(hoverXVal.value)
-  const hoverXCoord = hasHover ? X(hoverXVal.value) : null
   return {
     width,
     height,
@@ -94,12 +85,10 @@ function draw(width, height, narrow) {
     right: width - margin.right,
     top: margin.top,
     bottom: margin.top + plotHeight,
+    plotWidth,
     plotHeight,
-    hasPlayhead,
-    playheadX,
-    clipW,
-    hasHover,
-    hoverXCoord,
+    X,
+    Y,
     yTicks: props.y.ticks.map(tick => ({ y: Y(tick.v), label: tick.label })),
     xTicks: props.x.ticks.filter((_, i) => i % every === 0).map(tick => ({ x: X(tick.v), label: tick.label })),
     areas: props.areas.map(area => ({
@@ -112,25 +101,21 @@ function draw(width, height, narrow) {
       const { xs, ys, clipped } = clipSeries(item)
       const lastX = xs[xs.length - 1]
       const lastY = ys[ys.length - 1]
-      const curY = hasPlayhead ? Y(valueAt(item, playheadClamped)) : null
-      const hoverVal = hasHover ? valueAt(item, hoverXVal.value) : null
-      const hoverY = hasHover ? Y(hoverVal) : null
       return {
+        raw: item,
         d: line(xs, ys),
         color: item.color,
         name: item.name || '',
         width: item.width ?? 2.6,
         dash: item.dash,
-        curY,
-        hoverY,
-        hoverVal,
-        mark: item.mark && (!hasPlayhead || playheadClamped >= item.mark.x) && {
+        markXVal: item.mark?.x ?? null,
+        mark: item.mark && {
           x: X(item.mark.x),
           y: Y(valueAt(item, item.mark.x)),
           label: narrow ? '' : item.mark.label,
           side: item.mark.side ?? 'right',
         },
-        end: item.end && (!hasPlayhead || playheadClamped >= props.x.max - 0.5) && {
+        end: item.end && {
           x: X(lastX) + (clipped ? 8 : 0),
           y: clipped ? Y(lastY) + 14 : Y(lastY) - 9,
           anchor: clipped ? 'start' : 'end',
@@ -142,14 +127,37 @@ function draw(width, height, narrow) {
   }
 }
 
-const drawings = computed(() => [
-  { name: 'wide', ...draw(640, 320, false) },
-  { name: 'narrow', ...draw(360, 270, true) },
+// Memoized static geometry (recomputes ONLY when chart data changes, never on playhead/hover)
+const staticDrawings = computed(() => [
+  { name: 'wide', ...buildStatic(640, 320, false) },
+  { name: 'narrow', ...buildStatic(360, 270, true) },
 ])
+
+// Lightweight reactive overlay (playhead clip + hover crosshair)
+const overlays = computed(() => {
+  const hasPlayhead = props.playhead !== null && Number.isFinite(props.playhead)
+  const playheadClamped = hasPlayhead ? Math.min(Math.max(props.playhead, props.x.min), props.x.max) : null
+  const hasHover = hoverXVal.value !== null && Number.isFinite(hoverXVal.value)
+  return staticDrawings.value.map(d => {
+    const playheadX = hasPlayhead ? d.X(playheadClamped) : null
+    const clipW = hasPlayhead ? Math.max(0, playheadX - d.left) : d.plotWidth
+    const hoverXCoord = hasHover ? d.X(hoverXVal.value) : null
+    return {
+      hasPlayhead,
+      playheadClamped,
+      playheadX,
+      clipW,
+      hasHover,
+      hoverXCoord,
+      playYs: hasPlayhead ? d.lines.map(l => d.Y(valueAt(l.raw, playheadClamped))) : [],
+      hoverYs: hasHover ? d.lines.map(l => d.Y(valueAt(l.raw, hoverXVal.value))) : [],
+    }
+  })
+})
 
 const hoverReadout = computed(() => {
   if (hoverXVal.value === null) return null
-  const d = drawings.value[0]
+  const d = staticDrawings.value[0]
   if (!d || d.lines.length === 0) return null
   const fmt = props.formatY ?? (v => Number(v).toPrecision(3))
   return {
@@ -157,7 +165,7 @@ const hoverReadout = computed(() => {
     items: d.lines.map(item => ({
       color: item.color,
       name: item.name,
-      text: fmt(item.hoverVal),
+      text: fmt(valueAt(item.raw, hoverXVal.value)),
     })),
   }
 })
@@ -166,25 +174,26 @@ const hoverReadout = computed(() => {
 <template>
   <div class="rc">
     <svg
-      v-for="d in drawings"
+      v-for="(d, dIdx) in staticDrawings"
       :key="d.name"
       :class="`rc-${d.name}`"
       :viewBox="`0 0 ${d.width} ${d.height}`"
       role="img"
       :aria-label="label"
       focusable="false"
-      @mousemove="onPointerMove($event, d)"
-      @mouseleave="onPointerLeave"
+      @pointermove="onPointerMove($event, d)"
+      @pointerdown="onPointerMove($event, d)"
+      @pointerleave="onPointerLeave"
     >
-      <defs v-if="d.hasPlayhead">
+      <defs v-if="overlays[dIdx].hasPlayhead">
         <clipPath :id="`${uid}-${d.name}-clip`">
-          <rect :x="d.left" :y="d.top - 6" :width="d.clipW" :height="d.plotHeight + 12" />
+          <rect :x="d.left" :y="d.top - 6" :width="overlays[dIdx].clipW" :height="d.plotHeight + 12" />
         </clipPath>
       </defs>
       <g class="rc-grid">
         <line v-for="tick in d.yTicks" :key="tick.y" :x1="d.left" :x2="d.right" :y1="tick.y" :y2="tick.y" />
       </g>
-      <g :clip-path="d.hasPlayhead ? `url(#${uid}-${d.name}-clip)` : undefined">
+      <g :clip-path="overlays[dIdx].hasPlayhead ? `url(#${uid}-${d.name}-clip)` : undefined">
         <path v-for="(area, i) in d.areas" :key="`a${i}`" :d="area.d" :fill="area.color" :fill-opacity="area.opacity" />
         <line v-for="x in d.vlines" :key="`v${x}`" class="rc-vline" :x1="x" :x2="x" :y1="d.top" :y2="d.bottom" />
         <path
@@ -199,26 +208,26 @@ const hoverReadout = computed(() => {
           stroke-linecap="round"
         />
       </g>
-      <template v-if="d.hasPlayhead">
-        <line class="rc-playhead" :x1="d.playheadX" :x2="d.playheadX" :y1="d.top" :y2="d.bottom" />
+      <template v-if="overlays[dIdx].hasPlayhead">
+        <line class="rc-playhead" :x1="overlays[dIdx].playheadX" :x2="overlays[dIdx].playheadX" :y1="d.top" :y2="d.bottom" />
         <circle
           v-for="(item, i) in d.lines"
           :key="`p${i}`"
           class="rc-dot"
-          :cx="d.playheadX"
-          :cy="item.curY"
+          :cx="overlays[dIdx].playheadX"
+          :cy="overlays[dIdx].playYs[i]"
           r="4.2"
           :fill="item.color"
         />
       </template>
-      <template v-if="d.hasHover">
-        <line class="rc-hoverline" :x1="d.hoverXCoord" :x2="d.hoverXCoord" :y1="d.top" :y2="d.bottom" />
+      <template v-if="overlays[dIdx].hasHover">
+        <line class="rc-hoverline" :x1="overlays[dIdx].hoverXCoord" :x2="overlays[dIdx].hoverXCoord" :y1="d.top" :y2="d.bottom" />
         <circle
           v-for="(item, i) in d.lines"
           :key="`h${i}`"
           class="rc-dot"
-          :cx="d.hoverXCoord"
-          :cy="item.hoverY"
+          :cx="overlays[dIdx].hoverXCoord"
+          :cy="overlays[dIdx].hoverYs[i]"
           r="4.8"
           :fill="item.color"
         />
@@ -229,7 +238,7 @@ const hoverReadout = computed(() => {
         <text v-for="tick in d.xTicks" :key="`x${tick.x}`" :x="tick.x" :y="d.bottom + 20" text-anchor="middle">{{ tick.label }}</text>
       </g>
       <template v-for="(item, i) in d.lines" :key="`m${i}`">
-        <g v-if="item.mark">
+        <g v-if="item.mark && (!overlays[dIdx].hasPlayhead || overlays[dIdx].playheadClamped >= item.markXVal)">
           <circle class="rc-dot" :cx="item.mark.x" :cy="item.mark.y" r="5.5" :fill="item.color" />
           <text
             v-if="item.mark.label"
@@ -239,7 +248,14 @@ const hoverReadout = computed(() => {
             :text-anchor="item.mark.side === 'left' ? 'end' : 'start'"
           >{{ item.mark.label }}</text>
         </g>
-        <text v-if="item.end" class="rc-mark" :x="item.end.x" :y="item.end.y" :text-anchor="item.end.anchor || 'end'" :style="{ fill: item.color }">{{ item.end.label }}</text>
+        <text
+          v-if="item.end && (!overlays[dIdx].hasPlayhead || overlays[dIdx].playheadClamped >= props.x.max - 0.5)"
+          class="rc-mark"
+          :x="item.end.x"
+          :y="item.end.y"
+          :text-anchor="item.end.anchor || 'end'"
+          :style="{ fill: item.color }"
+        >{{ item.end.label }}</text>
       </template>
     </svg>
     <div
@@ -269,6 +285,7 @@ const hoverReadout = computed(() => {
   height: auto;
   overflow: visible;
   cursor: crosshair;
+  touch-action: pan-y;
 }
 .rc-hoverline {
   stroke: #221c25;

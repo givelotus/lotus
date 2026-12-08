@@ -734,7 +734,19 @@
       "kpiUsers": "全球用户数",
       "kpiPrice": "XPI 价格 (AVU)",
       "kpiTown": "10 亿目标上限占比",
-      "townAria": "150 个代理人的实时采纳网格"
+      "townAria": "150 个代理人的实时采纳网格",
+      "kpiGlobalShare": "占全球 70 亿人口比例",
+      "noTipShort": "未达拐点",
+      "noTipBadge": "60 年内未出现全球拐点",
+      "regime_slow": "缓慢",
+      "regime_modest": "温和",
+      "regime_fast": "快速",
+      "stratumEmerging": "新兴高通胀市场",
+      "stratumDeveloping": "发展中经济体",
+      "stratumDeveloped": "发达经济体",
+      "pioneerZoom": "先驱群体（~25 万 · 10,000× 缩放）",
+      "minerFleet": "独立矿工集群",
+      "provenance": "分层全球代理 ABM · {cohorts} 个加权群体 + 32 个独立矿工 → 70 亿人口 · {done}/{total} LHS 样本 · 演示模型，非预测。"
     }
   },
   "wallets": {

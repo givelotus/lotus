@@ -734,7 +734,19 @@
       "kpiUsers": "Người dùng toàn cầu",
       "kpiPrice": "Giá XPI (AVU)",
       "kpiTown": "Tỷ lệ mục tiêu 1 tỷ",
-      "townAria": "Lưới mô phỏng trực tiếp 150 tác nhân"
+      "townAria": "Lưới mô phỏng trực tiếp 150 tác nhân",
+      "kpiGlobalShare": "Tỷ lệ dân số 7 tỷ",
+      "noTipShort": "Chưa bùng phát",
+      "noTipBadge": "Chưa đạt điểm bùng phát trong 60 năm",
+      "regime_slow": "Chậm",
+      "regime_modest": "Trung bình",
+      "regime_fast": "Nhanh",
+      "stratumEmerging": "Mới nổi",
+      "stratumDeveloping": "Đang phát triển",
+      "stratumDeveloped": "Phát triển",
+      "pioneerZoom": "Tiên phong (~250K · phóng 10.000×)",
+      "minerFleet": "Đội thợ đào độc lập",
+      "provenance": "ABM đại diện toàn cầu phân tầng · {cohorts} nhóm + 32 thợ đào → 7,0 tỷ · {done}/{total} mẫu LHS · Mô hình minh họa, không phải dự báo."
     }
   },
   "wallets": {

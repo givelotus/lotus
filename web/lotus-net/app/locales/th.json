@@ -734,7 +734,19 @@
       "kpiUsers": "ผู้ใช้ทั่วโลก",
       "kpiPrice": "ราคา XPI (AVU)",
       "kpiTown": "สัดส่วนเป้าหมาย 1 พันล้าน",
-      "townAria": "ตารางการยอมรับสดของ 150 เอเจนต์"
+      "townAria": "ตารางการยอมรับสดของ 150 เอเจนต์",
+      "kpiGlobalShare": "สัดส่วนประชากรโลก 7 พันล้าน",
+      "noTipShort": "ไม่ถึงจุดเปลี่ยน",
+      "noTipBadge": "ไม่ถึงจุดเปลี่ยนใน 60 ปี",
+      "regime_slow": "ช้า",
+      "regime_modest": "ปานกลาง",
+      "regime_fast": "เร็ว",
+      "stratumEmerging": "ตลาดเกิดใหม่",
+      "stratumDeveloping": "กำลังพัฒนา",
+      "stratumDeveloped": "พัฒนาแล้ว",
+      "pioneerZoom": "กลุ่มบุกเบิก (~250K · ซูม 10,000×)",
+      "minerFleet": "กลุ่มนักขุดอิสระ",
+      "provenance": "ABM จำลองประชากรโลกแบบแบ่งชั้น · {cohorts} กลุ่ม + 32 นักขุด → 7.0 พันล้าน · {done}/{total} LHS · แบบจำลอง ไม่ใช่การพยากรณ์"
     }
   },
   "wallets": {

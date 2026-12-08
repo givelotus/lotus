@@ -734,7 +734,19 @@
       "kpiUsers": "Пользователи в мире",
       "kpiPrice": "Цена XPI (AVU)",
       "kpiTown": "Доля от потолка 1 млрд",
-      "townAria": "Живая сетка из 150 агентов"
+      "townAria": "Живая сетка из 150 агентов",
+      "kpiGlobalShare": "Доля от 7 млрд населения",
+      "noTipShort": "Без перелома",
+      "noTipBadge": "Нет глобального перелома за 60 лет",
+      "regime_slow": "Медленно",
+      "regime_modest": "Умеренно",
+      "regime_fast": "Быстро",
+      "stratumEmerging": "Развивающиеся (инфл.)",
+      "stratumDeveloping": "Развивающиеся",
+      "stratumDeveloped": "Развитые",
+      "pioneerZoom": "Пионеры (~250 тыс. · зум 10 000×)",
+      "minerFleet": "Парк майнеров",
+      "provenance": "Стратифицированная глобальная ABM · {cohorts} когорт + 32 майнера → 7,0 млрд · {done}/{total} прогонов LHS · Модель, не прогноз."
     }
   },
   "wallets": {
