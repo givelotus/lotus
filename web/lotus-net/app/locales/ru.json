@@ -2272,7 +2272,8 @@
       "halvingCycle": "20-летний цикл халвингов",
       "coffeeTrap": "Ловушка кофейни на бычьем рынке",
       "lightningWall": "Lightning L2 + стена комиссий L1",
-      "productivityControl": "Дефляция производительности (контроль: телевизоры)"
+      "productivityControl": "Дефляция производительности (контроль: телевизоры)",
+      "btcActual": "Bitcoin 2009–2026 (Реальные данные)"
     },
     "controls": {
       "modeHeading": "Режим дефляции",

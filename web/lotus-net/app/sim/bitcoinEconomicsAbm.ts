@@ -6,11 +6,13 @@ import {
   type LotusMonetaryState,
   type PriorDoc,
 } from './lotusMonetary.ts';
+import { BTC_ACTUAL_PRICE_USD_2009_2026 } from '../data/empiricalBenchmarks.ts';
 
 export type BitcoinDeflationMode = 'monetary' | 'productivity';
 
 export type BitcoinPresetId =
   | 'halving_cycle'
+  | 'btc_2009_2026'
   | 'coffee_trap'
   | 'lightning_wall'
   | 'productivity_control';
@@ -22,6 +24,8 @@ export interface BitcoinEconParams {
   l2Scaling: number;
   deflationMode: BitcoinDeflationMode;
   agentCount?: number;
+  /** When true, replays actual Blockchain.com monthly BTC/USD price returns (2009-01..2026-12) before projecting forward. */
+  useHistoricalBtcPrices?: boolean;
   seed: number;
 }
 
@@ -112,6 +116,13 @@ export const BITCOIN_ECON_PRESETS: Record<BitcoinPresetId, BitcoinEconPreset> = 
     description:
       'Baseline 10-year simulation across two 4-year halving cliffs with fixed 21M supply and speculative demand waves.',
     params: { ...DEFAULT_BITCOIN_ECON_PARAMS },
+  },
+  btc_2009_2026: {
+    id: 'btc_2009_2026',
+    label: 'Bitcoin 2009–2026 (Actual Data)',
+    description:
+      'Replays actual 2009–2026 Blockchain.com BTC/USD monthly price cycles and exact 50 BTC halvings, then projects forward.',
+    params: { ...DEFAULT_BITCOIN_ECON_PARAMS, useHistoricalBtcPrices: true },
   },
   coffee_trap: {
     id: 'coffee_trap',
@@ -369,6 +380,7 @@ function normalizeParams(input?: Partial<BitcoinEconParams>): BitcoinEconParams 
         MAX_AGENT_COUNT,
       ),
     ),
+    useHistoricalBtcPrices: merged.useHistoricalBtcPrices === true,
     seed: Math.trunc(Number.isFinite(merged.seed) ? merged.seed : DEFAULT_BITCOIN_ECON_PARAMS.seed),
   };
 }
@@ -917,7 +929,21 @@ export function runBitcoinEconSim(
       lastBtcAnnualizedNetIssuancePct =
         ((btcIssuedThisMonth * 12) / effectiveSupplyDenom) * 100;
 
-      if (isMonetary) {
+      const histPrev =
+        params.useHistoricalBtcPrices && month < BTC_ACTUAL_PRICE_USD_2009_2026.length
+          ? BTC_ACTUAL_PRICE_USD_2009_2026[month - 1]!
+          : 0;
+      const histCurr =
+        params.useHistoricalBtcPrices && month < BTC_ACTUAL_PRICE_USD_2009_2026.length
+          ? BTC_ACTUAL_PRICE_USD_2009_2026[month]!
+          : 0;
+
+      if (isMonetary && histPrev > 0 && histCurr > 0) {
+        // Real historical Blockchain.com BTC/USD monthly return (Aug 2010 -> Dec 2026)
+        const realMonthlyReturn = clamp((histCurr - histPrev) / histPrev, -0.55, 1.2);
+        btcDemandIndex = Math.max(10, btcDemandIndex * (1 + realMonthlyReturn));
+        btcPriceIndex = Math.max(5, prevBtcPrice * (1 + realMonthlyReturn));
+      } else if (isMonetary) {
         // Stagnating real commerce slows real demand growth (price plateaus with economic activity).
         const btcActivityFactor = 0.45 + 0.55 * clamp(btcCommerceIndex / 100, 0.1, 1.2);
         // Fixed 21M cap: hoarding shrinks active float and amplifies demand/speculative swings.

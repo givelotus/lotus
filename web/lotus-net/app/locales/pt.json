@@ -2272,7 +2272,8 @@
       "halvingCycle": "Ciclo de Halving de 20 Anos",
       "coffeeTrap": "Armadilha da Cafeteria na Alta",
       "lightningWall": "Lightning L2 + Barreira de Taxas L1",
-      "productivityControl": "Deflação de Produtividade (Controle de TVs)"
+      "productivityControl": "Deflação de Produtividade (Controle de TVs)",
+      "btcActual": "Bitcoin 2009–2026 (Dados Reais)"
     },
     "controls": {
       "modeHeading": "Regime de Deflação",

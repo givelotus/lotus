@@ -2272,7 +2272,8 @@
       "halvingCycle": "วัฏจักร Halving 20 ปี",
       "coffeeTrap": "กับดักร้านกาแฟช่วงตลาดกระทิง",
       "lightningWall": "Lightning L2 + กำแพงค่าธรรมเนียม L1",
-      "productivityControl": "เงินฝืดจากผลิตภาพ (ชุดควบคุม TV)"
+      "productivityControl": "เงินฝืดจากผลิตภาพ (ชุดควบคุม TV)",
+      "btcActual": "Bitcoin 2009–2026 (ข้อมูลจริง)"
     },
     "controls": {
       "modeHeading": "ระบอบภาวะเงินฝืด",

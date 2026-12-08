@@ -2272,7 +2272,8 @@
       "halvingCycle": "20 年减半周期",
       "coffeeTrap": "牛市咖啡店陷阱",
       "lightningWall": "Lightning L2 + L1 手续费高墙",
-      "productivityControl": "生产率通缩（电视降价对照组）"
+      "productivityControl": "生产率通缩（电视降价对照组）",
+      "btcActual": "Bitcoin 2009–2026（真实数据）"
     },
     "controls": {
       "modeHeading": "通缩机制",

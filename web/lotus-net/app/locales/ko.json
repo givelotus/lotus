@@ -2272,7 +2272,8 @@
       "halvingCycle": "20년 반감기 사이클",
       "coffeeTrap": "상승장 커피숍의 함정",
       "lightningWall": "Lightning L2 + L1 수수료 장벽",
-      "productivityControl": "생산성 디플레이션 (TV 대조군)"
+      "productivityControl": "생산성 디플레이션 (TV 대조군)",
+      "btcActual": "Bitcoin 2009–2026 (실제 데이터)"
     },
     "controls": {
       "modeHeading": "디플레이션 체제",

@@ -2272,7 +2272,8 @@
       "halvingCycle": "20-Taong Siklo ng Halving",
       "coffeeTrap": "Bitag ng Kapehan sa Bull-Run",
       "lightningWall": "Lightning L2 + Pader ng Bayarin sa L1",
-      "productivityControl": "Productivity Deflation (Kontrol sa mga TV)"
+      "productivityControl": "Productivity Deflation (Kontrol sa mga TV)",
+      "btcActual": "Bitcoin 2009–2026 (Aktwal na Datos)"
     },
     "controls": {
       "modeHeading": "Rehimen ng Deplasyon",

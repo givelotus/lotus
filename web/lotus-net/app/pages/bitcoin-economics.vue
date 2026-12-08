@@ -233,9 +233,27 @@ function updateParam<K extends keyof BitcoinEconParams>(
   key: K,
   value: BitcoinEconParams[K],
 ) {
-  params.value = { ...params.value, [key]: value };
+  const baseParams: BitcoinEconParams = params.value.useHistoricalBtcPrices
+    ? {
+        ...params.value,
+        speculativeWave: displayedSpeculativeWave.value,
+        useHistoricalBtcPrices: false,
+      }
+    : { ...params.value };
+  params.value = { ...baseParams, [key]: value };
   activePreset.value = "custom";
 }
+
+const displayedSpeculativeWave = computed(() => {
+  if (!params.value.useHistoricalBtcPrices) return params.value.speculativeWave;
+  const idx = Math.min(
+    currentMonth.value,
+    BTC_ACTUAL_VOLATILITY_2009_2026.length - 1,
+  );
+  const vol = BTC_ACTUAL_VOLATILITY_2009_2026[idx] ?? 0;
+  if (vol <= 0) return params.value.speculativeWave;
+  return Math.max(10, Math.min(100, Math.round(vol * 0.75)));
+});
 
 function setDeflationMode(mode: BitcoinDeflationMode) {
   updateParam("deflationMode", mode);
@@ -248,7 +266,7 @@ const monthLabel = computed(() => {
     month: String(latest.value.month),
     year: (latest.value.month / 12).toFixed(1),
   });
-  if (activePreset.value === "halving_cycle") {
+  if (activePreset.value === "btc_2009_2026" || activePreset.value === "halving_cycle") {
     const calYear = 2009 + Math.floor(latest.value.month / 12);
     const calMonth = String((latest.value.month % 12) + 1).padStart(2, "0");
     return `${calYear}-${calMonth} · ${base}`;
@@ -257,6 +275,7 @@ const monthLabel = computed(() => {
 });
 
 const presets = computed<AbmPreset[]>(() => [
+  { id: "halving_cycle", label: t("bitcoinEconomics.presets.halvingCycle") },
   { id: "coffee_trap", label: t("bitcoinEconomics.presets.coffeeTrap") },
   { id: "lightning_wall", label: t("bitcoinEconomics.presets.lightningWall") },
   {
@@ -266,7 +285,7 @@ const presets = computed<AbmPreset[]>(() => [
 ]);
 
 const empiricalPresets = computed<AbmPreset[]>(() => [
-  { id: "halving_cycle", label: t("bitcoinEconomics.presets.halvingCycle") },
+  { id: "btc_2009_2026", label: t("bitcoinEconomics.presets.btcActual") },
 ]);
 
 const kpis = computed<AbmKpi[]>(() => {
@@ -534,7 +553,7 @@ const formattedLedgerProfit = computed(() => {
 
 const xLabels = computed(() =>
   snapshot.value.history.map((tick) => {
-    if (activePreset.value === "halving_cycle") {
+    if (activePreset.value === "btc_2009_2026" || activePreset.value === "halving_cycle") {
       const y = 2009 + Math.floor(tick.month / 12);
       const m = (tick.month % 12) + 1;
       return m === 1 ? String(y) : `${y}-${String(m).padStart(2, "0")}`;
@@ -616,7 +635,7 @@ const subsidyVolSeries = computed<AbmChartSeries[]>(() => {
       values: snapshot.value.history.map((tick) => tick.blockSubsidy),
     },
   ];
-  if (activePreset.value === "halving_cycle") {
+  if (activePreset.value === "btc_2009_2026" || activePreset.value === "halving_cycle") {
     items.push({
       id: "btc-actual-volatility",
       label: t("bitcoinEconomics.halving.seriesActualVolatility"),
@@ -864,12 +883,12 @@ const references = computed(() => [
       />
 
       <AbmSlider
-        :model-value="params.speculativeWave"
+        :model-value="displayedSpeculativeWave"
         :min="0"
         :max="100"
         :step="1"
         :label="t('bitcoinEconomics.controls.speculativeWaveLabel')"
-        :display-value="String(params.speculativeWave)"
+        :display-value="String(displayedSpeculativeWave)"
         unit="%"
         :hint="t('bitcoinEconomics.controls.speculativeWaveHint')"
         @update:model-value="updateParam('speculativeWave', $event)"
