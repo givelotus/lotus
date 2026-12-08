@@ -438,4 +438,25 @@ describe('currencyCompetitionAbm', () => {
       `expected Taleb 12% intransigent minority to lift Calm USD merchant XPI adoption (${calm12.latest.merchantXpiPct}% vs ${calm0.latest.merchantXpiPct}%)`,
     );
   });
+
+  it('uses shared 32-miner AVU equilibrium with <1e-6 3-pool conservation and GPU -> FPGA -> ASIC progression', () => {
+    const collapse360 = runCurrencyCompSim(CURRENCY_COMP_PRESETS.usd_collapse.params, 360);
+    const noLotus = runCurrencyCompSim(CURRENCY_COMP_PRESETS.no_lotus.params, 120);
+
+    for (const tick of collapse360.history) {
+      assert.ok(
+        tick.xpiConservationRelError < 1e-6,
+        `expected 3-pool conservation error < 1e-6 at month ${tick.month}, got ${tick.xpiConservationRelError}`,
+      );
+      assert.ok(tick.xpiPriceAvu > 0, `expected positive xpiPriceAvu at month ${tick.month}`);
+    }
+    assert.equal(collapse360.history[0]!.xpiMinerTier, 'GPU');
+    assert.equal(collapse360.latest.xpiMinerTier, 'ASIC');
+    assert.ok(collapse360.latest.xpiPriceAvu > collapse360.history[0]!.xpiPriceAvu);
+
+    for (const tick of noLotus.history) {
+      assert.equal(tick.xpiPriceAvu, 0);
+      assert.equal(tick.xpiConservationRelError, 0);
+    }
+  });
 });

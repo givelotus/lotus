@@ -18,7 +18,13 @@
  * - Exact 3-pool conservation: flt + sum(mTre) + sTre === (R0 - R) + cumTail - cumBurn.
  */
 
-import { LOTUS_CONSENSUS, feeBurnPerBlockXpi } from "./lotusMonetary.ts";
+import {
+  USD_PER_AVU,
+  createAvuMiningMarket,
+  getAvuMarketCirculatingSupply,
+  getAvuMinerFleetSnapshot,
+  stepAvuMiningMonth,
+} from "./avuMiningEquilibrium.ts";
 
 export type ProxyAbmRegime = "slow" | "modest" | "fast" | "boom-bust";
 export type ProxyAbmShock = "none" | "asic" | "energy" | "bear";
@@ -132,17 +138,6 @@ export interface GlobalProxyEnsembleResult {
 }
 
 const LAUNCH_YEAR = 2026 + 355 / 365;
-const USD_PER_AVU = 0.10;
-const WG = 1_800_000_641_450_944;
-const W_FLOOR_MULT = 1e-3; // hobbyist/CPU baseline prevents W->0 singularity
-const MAX_TAIL_RATIO = Math.sqrt(LOTUS_CONSENSUS.REF_WINDOW_BLOCKS); // 724.077
-const ASERT_TAU_DAYS = 2.0 / Math.LN2;
-const BOOT_DECAY = 1.0 - 2 ** -LOTUS_CONSENSUS.K_BOOT;
-const NUM_MINERS = 32;
-const SUBSTEPS_PER_MONTH = 6;
-const DT_MONTH_DAYS = LOTUS_CONSENSUS.DAYS_PER_YEAR / 12;
-const DT_SUB_DAYS = DT_MONTH_DAYS / SUBSTEPS_PER_MONTH; // ~5.073 days
-const DT_SUB_YEARS = DT_SUB_DAYS / LOTUS_CONSENSUS.DAYS_PER_YEAR;
 const DT_MONTH_YEARS = 1 / 12;
 
 interface StratumConfig {
@@ -347,61 +342,14 @@ export function runGlobalProxyAbm(options: GlobalProxyAbmOptions = {}): GlobalPr
   }
 
   // --- Allocate 32 discrete mining operators with finite power-capacity supply curve ---
-  const mPowerCostKwh = new Float64Array(NUM_MINERS);
-  const mCapMult = new Float64Array(NUM_MINERS); // max W_m / WG cap (upward-sloping supply curve)
-  const mWork = new Float64Array(NUM_MINERS);    // current work in WG multiples
-  const mTre = new Float64Array(NUM_MINERS);     // miner treasury XPI
-  const mEff = new Float64Array(NUM_MINERS);     // hardware efficiency multiplier (1.0 = launch GPU)
-  const mTier = new Uint8Array(NUM_MINERS);      // 0=GPU, 1=FPGA, 2=ASIC
-  const mAdoptLag = new Float64Array(NUM_MINERS);// staggered upgrade lag (0..1.5 yr)
-  const mTauUp = new Float64Array(NUM_MINERS);
-  const mTauDown = new Float64Array(NUM_MINERS);
-
-  const launchCostOpex = prior.usdPer1e15 * 0.45; // GPU power share ~45%
-  const kwhPer1e15Launch = launchCostOpex / 0.07; // anchored to median $0.07/kWh
-
-  let wTotalMult = 0;
-  for (let m = 0; m < NUM_MINERS; m += 1) {
-    const frac = m / (NUM_MINERS - 1);
-    // Upward-sloping electricity supply curve: $0.03 (small stranded) -> $0.08-$0.10 (large industrial) -> $0.14 (elastic)
-    mPowerCostKwh[m] = 0.03 + 0.11 * frac;
-    // Stranded cheap power is capacity-limited; industrial grid ($0.07-$0.11) has deep capacity
-    const capShape = frac < 0.2 ? 0.4 + 2.0 * frac : frac < 0.75 ? 4.0 + 18.0 * (frac - 0.2) : 25.0 + 60.0 * (frac - 0.75);
-    mCapMult[m] = capShape * 1e6; // generous headroom in WG multiples as ASICs scale
-    mWork[m] = lotusEnabled ? (1.2 / NUM_MINERS) * (1.3 - 0.6 * frac) : W_FLOOR_MULT / NUM_MINERS;
-    mEff[m] = 1.0;
-    mTier[m] = 0;
-    mAdoptLag[m] = 0.15 + 1.35 * rand();
-    mTauUp[m] = 75 + 90 * rand();
-    mTauDown[m] = 18 + 38 * rand();
-    wTotalMult += mWork[m]!;
-  }
-
-  // --- Exact 3-pool consensus state (reconciled to LOTUS_CONSENSUS) ---
-  const initFloat = lotusEnabled ? LOTUS_CONSENSUS.B_0_XPI * LOTUS_CONSENSUS.BLOCKS_PER_DAY : 0;
-  let reserveR = lotusEnabled ? LOTUS_CONSENSUS.RESERVE_0_XPI - initFloat : LOTUS_CONSENSUS.RESERVE_0_XPI;
-  let flt = initFloat;
-  let sTre = 0;
-  let cumTail = 0;
-  let cumBurn = 0;
-  let refWorkMult = 1.0;
-  let prevWorkMult = Math.max(W_FLOOR_MULT, wTotalMult);
-  let tailPrev = LOTUS_CONSENSUS.T_G_XPI;
-
-  // Price & sentiment state
-  let zSent = 0;
-  let lnP = Math.log(0.0001); // launch ~$0.0001 (0.001 AVU)
-  let fFast = lnP;
-  let fSlow = lnP;
-  let peakLnP = lnP;
-  let revYrUsd = 0;
-  let tFpgaUnlock = Number.POSITIVE_INFINITY;
-  let tAsicUnlock = Number.POSITIVE_INFINITY;
+  // --- Shared 32-discrete-miner AVU equilibrium market ---
+  const market = createAvuMiningMarket({
+    enabled: lotusEnabled,
+    priors: prior,
+    rand,
+    initialPriceUsd: 0.0001,
+  });
   const shockYear = 8 + 7 * rand();
-  let lastNetInflYr = 0;
-  let lastTxBlk = 0;
-  let lastFeeBurnBlk = 0;
-  let maxConservationRelError = 0;
 
   const frames: GlobalProxyFrame[] = [];
   const monthlyUsers = new Float64Array(totalMonths + 1);
@@ -446,24 +394,9 @@ export function runGlobalProxyAbm(options: GlobalProxyAbmOptions = {}): GlobalPr
       });
     }
 
-    let gpuW = 0;
-    let fpgaW = 0;
-    let asicW = 0;
-    let activeOps = 0;
-    let maxOpW = 0;
-    const safeW = Math.max(W_FLOOR_MULT, wTotalMult);
-    for (let m = 0; m < NUM_MINERS; m += 1) {
-      const wm = mWork[m]!;
-      if (wm > safeW * 1e-4) activeOps += 1;
-      if (wm > maxOpW) maxOpW = wm;
-      if (mTier[m] === 0) gpuW += wm;
-      else if (mTier[m] === 1) fpgaW += wm;
-      else asicW += wm;
-    }
-    const priceUsd = lotusEnabled ? Math.exp(lnP) : 0;
-    let mTreSum = 0;
-    for (let m = 0; m < NUM_MINERS; m += 1) mTreSum += mTre[m]!;
-    const circ = flt + mTreSum + sTre;
+    const priceUsd = lotusEnabled ? Math.exp(market.lnP) : 0;
+    const circ = getAvuMarketCirculatingSupply(market);
+    const minerFleet = getAvuMinerFleetSnapshot(market);
 
     frames.push({
       year: Number((LAUNCH_YEAR + month / 12).toFixed(2)),
@@ -473,21 +406,12 @@ export function runGlobalProxyAbm(options: GlobalProxyAbmOptions = {}): GlobalPr
       priceUsd,
       priceAvu: priceUsd / USD_PER_AVU,
       circulatingSupplyXpi: circ,
-      netIssuancePctYr: lastNetInflYr * 100,
-      txPerBlock: lastTxBlk,
-      feeBurnPerBlockXpi: lastFeeBurnBlk,
+      netIssuancePctYr: market.lastNetInflYr * 100,
+      txPerBlock: market.lastTxBlk,
+      feeBurnPerBlockXpi: market.lastFeeBurnBlk,
       conservationRelError: consErr,
       strata: strataSnaps as [StratumSnapshot, StratumSnapshot, StratumSnapshot, StratumSnapshot],
-      miners: {
-        gpuWorkSharePct: (gpuW / safeW) * 100,
-        fpgaWorkSharePct: (fpgaW / safeW) * 100,
-        asicWorkSharePct: (asicW / safeW) * 100,
-        activeOperators: activeOps,
-        totalOperators: NUM_MINERS,
-        maxOperatorSharePct: (maxOpW / safeW) * 100,
-        workMultiple: safeW,
-        tailRatio: Math.min(MAX_TAIL_RATIO, Math.sqrt(safeW / Math.max(W_FLOOR_MULT, refWorkMult))),
-      },
+      miners: minerFleet,
     });
   };
 
@@ -510,8 +434,8 @@ export function runGlobalProxyAbm(options: GlobalProxyAbmOptions = {}): GlobalPr
       globalActivePrev += act;
     }
 
-    const rMomentum = clamp((fFast - fSlow) / 0.35, -3.0, 3.0);
-    const drawdown = Math.max(0, 1.0 - Math.exp(lnP - peakLnP));
+    const rMomentum = clamp((market.fFast - market.fSlow) / 0.35, -3.0, 3.0);
+    const drawdown = Math.max(0, 1.0 - Math.exp(market.lnP - market.peakLnP));
     const attentionMult = clamp(1.0 + 1.6 * Math.tanh(rMomentum >= 0 ? rMomentum : 1.8 * rMomentum), 0.15, 2.8);
     const minorityMult = 0.45 + (minorityPct / 6.0) * 0.55;
 
@@ -578,7 +502,7 @@ export function runGlobalProxyAbm(options: GlobalProxyAbmOptions = {}): GlobalPr
         hangover[i] = clamp(hangover[i]! + (churn - backFromHang) * DT_MONTH_YEARS, 0, 1 - fNew);
 
         // Separate Gresham savings share vs. Thiers checkout share
-        const netInflPenalty = Math.exp(-prior.cagan * clamp(lastNetInflYr, -0.5, 4.0));
+        const netInflPenalty = Math.exp(-prior.cagan * clamp(market.lastNetInflYr, -0.5, 4.0));
         const thiersFreedom = 1.0 - 0.65 * capControl[i]!;
         const greshamSavingsBoost = 1.0 + 0.35 * capControl[i]! * clamp(localInfl[i]! / 0.15, 0, 2);
 
@@ -611,13 +535,13 @@ export function runGlobalProxyAbm(options: GlobalProxyAbmOptions = {}): GlobalPr
     }
     monthlyUsers[month] = monthUsers;
 
-    // 2. Inner 6-substep consensus + 32-discrete-miner + AVU price loop (dt_sub ~ 5.07d)
-    let subConsErr = 0;
-    if (lotusEnabled) {
-      for (let sub = 0; sub < SUBSTEPS_PER_MONTH; sub += 1) {
-        const tYr = (month - 1 + (sub + 1) / SUBSTEPS_PER_MONTH) / 12;
-
-        // Exogenous shock multipliers
+    // 2. Inner 6-substep consensus + 32-discrete-miner + AVU price loop (shared core)
+    const stepRes = stepAvuMiningMonth(market, {
+      month,
+      vStarUsd,
+      txPerDay: totalTxPerDay,
+      randn,
+      getSubstepShocks: (tYr: number) => {
         const shOn = tYr >= shockYear;
         const energyMult = shock === "energy" && shOn && tYr < shockYear + 2.0 ? 2.0 : 1.0;
         const asicShockMult = shock === "asic" && shOn ? 1.0 + 99.0 * clamp((tYr - shockYear) / 0.5, 0, 1) : 1.0;
@@ -626,145 +550,13 @@ export function runGlobalProxyAbm(options: GlobalProxyAbmOptions = {}): GlobalPr
           const ts = tYr - shockYear;
           macroMult = ts < 0.25 ? 1.0 - (0.6 * ts) / 0.25 : ts < 1.25 ? 0.4 : Math.min(1.0, 0.4 + 0.6 * (ts - 1.25));
         }
-
-        // ASERT block-rate lag + exact P05/P06 bootstrap & moving-reference tail
-        const safeW = Math.max(W_FLOOR_MULT, wTotalMult);
-        const gW = Math.log(safeW / Math.max(W_FLOOR_MULT, prevWorkMult)) / DT_SUB_DAYS;
-        const rate = Math.exp(clamp(gW * ASERT_TAU_DAYS, -0.5, 0.5));
-        const blocks = LOTUS_CONSENSUS.BLOCKS_PER_DAY * DT_SUB_DAYS * rate;
-
-        const rNew = reserveR * Math.pow(BOOT_DECAY, blocks);
-        const bootIss = reserveR - rNew;
-        reserveR = rNew;
-
-        const refPrev = refWorkMult;
-        const refNew = safeW + (refPrev - safeW) * Math.exp(-blocks / LOTUS_CONSENSUS.REF_WINDOW_BLOCKS);
-        const tailRatioNow = Math.min(MAX_TAIL_RATIO, Math.sqrt(safeW / Math.max(W_FLOOR_MULT, refNew)));
-        const tailRatioMid = Math.min(MAX_TAIL_RATIO, Math.sqrt(safeW / Math.max(W_FLOOR_MULT, Math.sqrt(refPrev * refNew))));
-        const tailNow = LOTUS_CONSENSUS.T_G_XPI * tailRatioNow;
-        const tailIss = tailPrev + Math.max(0, blocks - 1.0) * LOTUS_CONSENSUS.T_G_XPI * tailRatioMid;
-        refWorkMult = refNew;
-        prevWorkMult = safeW;
-        tailPrev = tailNow;
-        cumTail += tailIss;
-
-        const bBlk = bootIss / blocks;
-        const subsidyBlk = bBlk + tailNow;
-
-        // Accepted 2026-12-06 P05 fee burn (no retired Q or L_own)
-        const txBlk = totalTxPerDay / LOTUS_CONSENSUS.BLOCKS_PER_DAY;
-        const rawBurnBlk = feeBurnPerBlockXpi(txBlk, subsidyBlk, safeW);
-        const rawFeeBurnTotal = rawBurnBlk * blocks;
-
-        // Compute feeScale BEFORE crediting minerFee so zero unbacked coins are ever minted
-        const subNewCoins = bootIss + tailIss;
-        const approxSubsidySold = subNewCoins * 0.5 * (prior.minerSell + prior.stakeSell);
-        const feeScale = rawFeeBurnTotal > 0 ? Math.min(1.0, (flt + approxSubsidySold) / (2.0 * rawFeeBurnTotal)) : 1.0;
-        const feeBurn = rawFeeBurnTotal * feeScale;
-        const minerFee = feeBurn; // 50% burned, 50% to coinbase
-        cumBurn += feeBurn;
-
-        // 50% miner / 50% staker coinbase split + endogenous opex-driven treasury selling
-        const coinbase = subNewCoins + minerFee;
-        const toMinersTotal = 0.5 * coinbase;
-        const toStakers = 0.5 * coinbase;
-
-        const P_cur = Math.exp(lnP);
-        let soldFromMiners = 0;
-        for (let m = 0; m < NUM_MINERS; m += 1) {
-          const shareM = mWork[m]! / safeW;
-          const inflowM = toMinersTotal * shareM;
-          const opexUsdSub = (mWork[m]! * WG / 1e15) * (kwhPer1e15Launch / mEff[m]!) * mPowerCostKwh[m]! * energyMult * blocks;
-          const opexXpiNeed = opexUsdSub / Math.max(P_cur, 1e-9);
-          const availM = mTre[m]! + inflowM;
-          const sellM = Math.min(availM, Math.max(prior.minerSell * inflowM, opexXpiNeed));
-          mTre[m] = availM - sellM;
-          soldFromMiners += sellM;
-        }
-
-        const relS = sTre * (1.0 - Math.exp(-0.12 * DT_SUB_YEARS));
-        const sellS = Math.min(sTre + toStakers, prior.stakeSell * toStakers + relS);
-        sTre = sTre + toStakers - sellS;
-
-        const totalSold = soldFromMiners + sellS;
-        flt = Math.max(1.0, flt + totalSold - 2.0 * feeBurn);
-
-        let mTreSum = 0;
-        for (let m = 0; m < NUM_MINERS; m += 1) mTreSum += mTre[m]!;
-        const M_pools = flt + mTreSum + sTre;
-        const M_ledger = (LOTUS_CONSENSUS.RESERVE_0_XPI - reserveR) + cumTail - cumBurn;
-        subConsErr = M_ledger > 0 ? Math.abs(M_pools - M_ledger) / M_ledger : 0;
-        if (subConsErr > maxConservationRelError) maxConservationRelError = subConsErr;
-
-        // Price clearing against circulating float
-        const netIss = subNewCoins - feeBurn;
-        lastNetInflYr = clamp(netIss / DT_SUB_YEARS / Math.max(M_pools, 1.0), -1.0, 5.0);
-        lastTxBlk = txBlk;
-        lastFeeBurnBlk = rawBurnBlk * feeScale;
-
-        zSent = zSent - zSent * DT_SUB_YEARS + prior.sentVol * Math.sqrt(DT_SUB_YEARS) * randn();
-        const vAdj = Math.max(100, vStarUsd) * Math.exp(zSent) * macroMult;
-        const qSell = clamp(totalSold / DT_SUB_DAYS / Math.max(0.012 * flt, 1e-6), 0, 25);
-        const lnTarget = Math.log(vAdj / Math.max(flt, 1.0)) - 0.065 * Math.sqrt(qSell);
-        lnP = lnP + (1.0 - Math.exp(-DT_SUB_DAYS / prior.tauP)) * (lnTarget - lnP);
-
-        fFast += (1.0 - Math.exp(-DT_SUB_DAYS / 14.0)) * (lnP - fFast);
-        fSlow += (1.0 - Math.exp(-DT_SUB_DAYS / 90.0)) * (lnP - fSlow);
-        peakLnP += (1.0 - Math.exp(-DT_SUB_YEARS)) * (lnP - peakLnP);
-
-        // Update 32 discrete mining operators (hysteresis replicator dynamics + industry R&D unlock)
-        const P_next = Math.exp(lnP);
-        const revBlkUsd = 0.5 * (subsidyBlk + minerFee / blocks) * P_next;
-        revYrUsd += (1.0 - Math.exp(-DT_SUB_YEARS)) * (revBlkUsd * LOTUS_CONSENSUS.BLOCKS_PER_YEAR - revYrUsd);
-        if (revYrUsd > prior.fpgaUsd && !Number.isFinite(tFpgaUnlock)) tFpgaUnlock = tYr + 0.75;
-        if (revYrUsd > prior.asicUsd && !Number.isFinite(tAsicUnlock)) tAsicUnlock = tYr + 1.5;
-
-        const revPerWgUsd = revBlkUsd / safeW; // USD revenue per WG of hashpower per block
-        let newWTotal = 0;
-        for (let m = 0; m < NUM_MINERS; m += 1) {
-          const gpuTrend = Math.exp(0.16 * Math.min(tYr, tAsicUnlock, 30.0));
-          const fpgaOn = tYr >= tFpgaUnlock + mAdoptLag[m]! * 0.5;
-          const asicOn = tYr >= tAsicUnlock + mAdoptLag[m]!;
-          let hwMult = gpuTrend * asicShockMult;
-          if (asicOn) {
-            const since = tYr - (tAsicUnlock + mAdoptLag[m]!);
-            const mat = Math.log(prior.postGain) * (1.0 - Math.exp(-since / 6.0));
-            hwMult = gpuTrend * prior.asicGain * Math.exp(mat) * asicShockMult;
-            mTier[m] = 2;
-          } else if (fpgaOn) {
-            hwMult = gpuTrend * 5.5 * asicShockMult;
-            mTier[m] = 1;
-          } else {
-            mTier[m] = 0;
-          }
-          mEff[m] = hwMult;
-
-          const opexShare = mTier[m] === 2 ? 0.72 : 0.45;
-          const opexPerWg = (WG / 1e15) * (kwhPer1e15Launch / hwMult) * mPowerCostKwh[m]! * energyMult;
-          const allInPerWg = opexPerWg / opexShare;
-
-          let wm = mWork[m]!;
-          if (revPerWgUsd > allInPerWg) {
-            const margin = clamp((revPerWgUsd - allInPerWg) / allInPerWg, 0, 2.0);
-            const targetW = Math.min(mCapMult[m]!, wm * (1.0 + 0.45 * margin) + 0.05);
-            wm = wm + (targetW - wm) * (1.0 - Math.exp(-DT_SUB_DAYS / mTauUp[m]!));
-          } else if (revPerWgUsd < opexPerWg) {
-            wm = wm * Math.exp(-DT_SUB_DAYS / mTauDown[m]!);
-          } else {
-            // Deadband between opex and all-in: gentle hardware depreciation (~18%/yr)
-            wm = wm * Math.exp(-0.18 * DT_SUB_YEARS);
-          }
-          wm = clamp(wm, W_FLOOR_MULT / NUM_MINERS, mCapMult[m]!);
-          mWork[m] = wm;
-          newWTotal += wm;
-        }
-        wTotalMult = Math.max(W_FLOOR_MULT, newWTotal);
-      }
-    }
+        return { energyMult, asicShockMult, macroMult };
+      },
+    });
 
     // Record half-yearly frames (121 frames over 60 years -> compact <30 KB payload)
     if (month % 6 === 0) {
-      recordFrame(month, subConsErr);
+      recordFrame(month, stepRes.conservationRelError);
     }
   }
 
@@ -802,7 +594,7 @@ export function runGlobalProxyAbm(options: GlobalProxyAbmOptions = {}): GlobalPr
     totalPopulation,
     tipYear,
     stratumTipYears,
-    maxConservationRelError,
+    maxConservationRelError: market.maxConservationRelError,
     frames,
   };
 }

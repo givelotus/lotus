@@ -548,6 +548,15 @@ function formatParticipants(n: number): string {
   return String(Math.round(n));
 }
 
+function formatAvuValue(val: number): string {
+  if (val <= 0) return "0 AVU";
+  if (val >= 1) return `${val.toFixed(2)} AVU`;
+  if (val >= 0.01) return `${val.toFixed(3)} AVU`;
+  if (val >= 0.001) return `${(val * 1000).toFixed(2)} mAVU`;
+  if (val >= 1e-6) return `${(val * 1e6).toFixed(1)} µAVU`;
+  return `${(val * 1e9).toFixed(0)} nAVU`;
+}
+
 function formatBtcIssuance(val: number): string {
   if (val <= 0) return "0.00";
   if (val < 0.01) return "<0.01";
@@ -1560,7 +1569,10 @@ const neighborCards = computed<NeighborCardView[]>(() => {
                 </div>
                 <div class="cc-mech-card">
                   <span class="cc-mech-label">{{ t("currencyComp.mechanics.priceLabel") }}</span>
-                  <strong class="cc-mech-val">{{ latest.xpiPriceIndex.toFixed(0) }}</strong>
+                  <strong class="cc-mech-val">
+                    {{ latest.xpiPriceIndex.toFixed(0) }}
+                    <span class="cc-mech-sub">{{ formatAvuValue(latest.xpiPriceAvu) }} · {{ latest.xpiMinerTier }}</span>
+                  </strong>
                   <span class="cc-mech-hint">{{ t("currencyComp.mechanics.priceHint") }}</span>
                 </div>
                 <div class="cc-mech-card">
@@ -2405,11 +2417,22 @@ const neighborCards = computed<NeighborCardView[]>(() => {
 }
 
 .cc-mech-val {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
   font-size: 1.35rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--lotus-accent-text, #6b0080);
   line-height: 1.15;
+}
+
+.cc-mech-sub {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--lotus-ink-secondary, #4b4252);
+  white-space: nowrap;
 }
 
 .cc-mech-hint {
