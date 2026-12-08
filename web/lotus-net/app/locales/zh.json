@@ -1583,7 +1583,7 @@
       },
       "walletConnect": {
         "title": "多链钱包连接",
-        "meta": "lotus-connect/1",
+        "meta": "browser-connect/1",
         "body": "统一的浏览器连接信封协议，通过用户主动触发的私密通道涵盖 Lotus、比特币系、Ethereum 与 Solana 的签名流程。",
         "linkLabel": "连接规范"
       },

@@ -268,7 +268,7 @@
 <a class="nav-link" href="../addresses.html">Native Addresses (xpi1...)</a>
 <a class="nav-link" href="../message-signing.html">Message Signing &amp; Proofs</a>
 <a class="nav-link" href="../psbt.html">Native PSBT Profile</a>
-<a class="nav-link" href="../browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link" href="../browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="../examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
@@ -303,6 +303,8 @@
 <li><a href="render_html.py"><code>render_html.py</code></a> renders these Markdown files into the HTML site in <code>../site/</code>: <code>python3 docs/lotus-v2/tools/render_html.py</code>.</li>
 <li><a href="asert_sim.py"><code>asert_sim.py</code></a> simulates ASERT difficulty adjustment (standard library only).</li>
 <li><a href="psbt_profile_checks.py"><code>psbt_profile_checks.py</code></a> builds and checks the PSBT profile's framing vectors in <a href="../examples/psbt-profile-vectors.json"><code>../examples/psbt-profile-vectors.json</code></a>.</li>
+<li><a href="lotus_monetary_sim.py"><code>lotus_monetary_sim.py</code></a>, <a href="lotus_monetary_sweep.py"><code>lotus_monetary_sweep.py</code></a>, <a href="lotus_monetary_scale.py"><code>lotus_monetary_scale.py</code></a>, <a href="lotus_monetary_rapture.py"><code>lotus_monetary_rapture.py</code></a> (tipping-point timing, and the published adoption and price paths under their recorded assumptions: a dollar-budgeted attention burn and a growing reachable population) and <a href="lotus_monetary_reference.py"><code>lotus_monetary_reference.py</code></a> and <a href="lotus_monetary_reference_charts.py"><code>lotus_monetary_reference_charts.py</code></a> (the moving reference for work, and its chart page) are the reflexive monetary simulation behind the <a href="../research/plans/lotus-monetary-simulation.html">monetary simulation note</a>: emergent adoption coupled to the P05/P06 integer rules, the robust sweep of <code>(k_boot, tail coefficient)</code>, and the 64-bit scale and overflow audit. They need numpy and write to <a href="../research/monetary-sim/"><code>../research/monetary-sim/</code></a>. <code>python3 docs/lotus-v2/tools/lotus_monetary_sim.py --selfcheck</code> checks the integer rules against the reference package.</li>
+<li><code>lotus_monetary_rapture_infographic.py</code> builds <code>research/monetary-sim/economic-rapture.html</code>, the page that explains economic rapture in pictures, from the forecast paths. <code>lotus_monetary_manipulation.py</code> is the on/off mining test behind section 4c.</li>
 </ul>
 <p>Executable checks of the consensus rules live in the reference package, <a href="../../../tools/lotus-v2-reference/README.html"><code>tools/lotus-v2-reference</code></a>, not here. Its <code>lotus_v2_reference.calibration</code> module computes the D10 issuance tables in the <a href="../research/plans/lotus-v2-issuance-calibration.html">calibration note</a>.</p>
     </article>

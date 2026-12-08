@@ -1583,7 +1583,7 @@
       },
       "walletConnect": {
         "title": "Conexão de carteira multicadeia",
-        "meta": "lotus-connect/1",
+        "meta": "browser-connect/1",
         "body": "Envelope unificado de conexão no navegador cobrindo fluxos de assinatura de Lotus, família Bitcoin, Ethereum e Solana por meio de um canal privado iniciado pelo usuário.",
         "linkLabel": "Especificação de conexão"
       },

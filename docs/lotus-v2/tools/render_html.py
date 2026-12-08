@@ -65,7 +65,7 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
     "browser-connect.md": (
         "Why: Connect web apps to wallets without leaking your identity across websites via injected window.* supercookies.",
         "In Practice: Websites can't secretly fingerprint your wallet or balances until you click Connect, and you see clear human-readable intent before signing.",
-        "Under the Hood: Capability-scoped W3C MessageChannel (lotus-connect/1) transport with native Lotus contract/branch invocation descriptors.",
+        "Under the Hood: Capability-scoped W3C MessageChannel (browser-connect/1) transport with native Lotus contract/branch invocation descriptors.",
     ),
     "peering.md": (
         "Why: Propagate blocks and reconcile high-throughput mempools in sub-second round trips.",
@@ -125,7 +125,7 @@ NAV_SECTIONS: List[Tuple[str, List[Tuple[str, str]]]] = [
             ("addresses.md", "Native Addresses (xpi1...)"),
             ("message-signing.md", "Message Signing & Proofs"),
             ("psbt.md", "Native PSBT Profile"),
-            ("browser-connect.md", "Browser Connect (lotus-connect/1)"),
+            ("browser-connect.md", "Browser Connect (browser-connect/1)"),
             ("explorer-api.md", "Explorer API, Stats & Price Oracle"),
             ("examples/README.md", "Smart Contract Examples"),
             ("examples/evm-porting/README.md", "EVM-to-Lotus Porting Guide"),

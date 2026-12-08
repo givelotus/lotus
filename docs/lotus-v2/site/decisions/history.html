@@ -268,7 +268,7 @@
 <a class="nav-link" href="../addresses.html">Native Addresses (xpi1...)</a>
 <a class="nav-link" href="../message-signing.html">Message Signing &amp; Proofs</a>
 <a class="nav-link" href="../psbt.html">Native PSBT Profile</a>
-<a class="nav-link" href="../browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link" href="../browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="../examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
@@ -416,7 +416,7 @@
 <tr>
 <td>2026-10-20</td>
 <td>Browser connect</td>
-<td><code>lotus-connect/1</code> adopted as candidate; provisional through testnet.</td>
+<td><code>browser-connect/1</code> adopted as candidate; provisional through testnet.</td>
 <td><a href="../browser-connect.html">browser connect</a></td>
 </tr>
 <tr>
@@ -501,6 +501,45 @@
 <td>2026-11-19</td>
 <td>C04, C16a</td>
 <td>Owner decision: every amount, native XPI or token, is limited to <code>MAX_MONEY = 2^62</code>, replacing the full <code>u64</code> range for tokens. 2^62 is enough for any token, and one limit keeps every amount inside a signed 64-bit integer. A token's total supply across mints stays uncapped. Native <code>IS_BURN</code> output values are also within <code>MoneyRange</code>.</td>
+</tr>
+<tr>
+<td>2026-12-05</td>
+<td>D10</td>
+<td>Tail against a moving reference for work (formula version 2): <span class="math-inline">$T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / A_n \rfloor)$</span> with <span class="math-inline">$A_n$</span> a carried two-year average (<span class="math-inline">$k_{\text{ref}} = 19$</span>), so a hardware efficiency gain no longer raises issuance permanently and the tail is bounded at <span class="math-inline">$724\,T_g$</span>. <span class="math-inline">$R_0$</span> = 42 trillion XPI (128-bit reserve field), <span class="math-inline">$T_g$</span> = 2,400,000 XPI; <code>MonetaryState</code> grows from 56 to 100 bytes. Owner decision.</td>
+<td><a href="issuance-and-time.html">P06</a>, <a href="commitments-and-state.html">P02</a>, <a href="../research/plans/lotus-monetary-simulation.html">simulation 4c</a></td>
+</tr>
+<tr>
+<td>2026-12-05</td>
+<td>D08</td>
+<td>The miner is not billed for header or block-envelope work (owner decision): <code>C_envelope</code> is removed, so <span class="math-inline">$C_{\text{block}} = \sum C_{\text{tx}}$</span>; the coinbase byte fee <code>K</code> and the linear share <span class="math-inline">$L_{\text{own}}$</span> are removed, so <span class="math-inline">$R_n = L_{\text{tx}} + Q$</span> and a coinbase-only block burns nothing. The coinbase's <span class="math-inline">$C_{\text{tx}}$</span> still counts in <span class="math-inline">$C_{\text{block}}$</span> for <span class="math-inline">$E_n$</span> and <span class="math-inline">$Q$</span>. The development profile is frozen with the earlier rule.</td>
+</tr>
+<tr>
+<td>2026-12-05</td>
+<td>D02</td>
+<td><code>MonetaryState</code> is 132 bytes at every height on formula version 2 profiles (owner decision): <code>history_root</code> is always encoded, 32 zero bytes at Genesis, so the <code>StateRoot</code> preimage is always 206 bytes. Testnet genesis and the mainnet placeholder were re-mined.</td>
+</tr>
+<tr>
+<td>2026-12-05</td>
+<td>D10</td>
+<td>C16a taken as signed off: <code>MAX_MONEY = 2^62</code> atoms per amount, no supply cap; totals are wider than 64 bits.</td>
+</tr>
+<tr>
+<td>2026-12-06</td>
+<td>D08</td>
+<td>Fees are a mempool matter; consensus only burns half the fees (owner decision: "the fees shouldn't be enforced at mine time like that. Only in the mempool. There shouldn't be any increasing fees for blocks above baseline"). On every profile that uses the subsidy index (mainnet, testnet, the launch rules on regtest) the block burn floor <span class="math-inline">$R_n = L_{\text{tx}} + Q$</span> is removed entirely, with its concentration term <span class="math-inline">$Q$</span>, the required underclaim and the "insufficient entitlement" failure, and the indexed byte fee is no longer a rule a block must meet, so block validation no longer reads the state <code>COINBASE_MATURITY</code> blocks back. Reason: block-level fee enforcement created template-construction failures and liveness problems. A set of transactions that had each paid the relay fee could together owe more burn than the block's entitlement, leaving no valid coinbase, so mining stopped. Consensus keeps the burn of half of each block's fees less the cleaning bounty (C16), the token burn (C14a), issuance, the structural limits and the maximum block size, which is now what bounds a block. The indexed byte fee and the cost-schedule price stay as relay policy: a node asks <span class="math-inline">$\max(\text{byte fee}, T_{\text{tok}} + 2 \cdot \text{linear})$</span>, with no share of <span class="math-inline">$Q$</span>. The <code>MonetaryState</code> layout, the <code>ema_block_cost</code> update and the testnet genesis are unchanged. The development profile is frozen with the earlier rule. Limitation recorded: a node that joined from a UTXO snapshot prices no relay fee, and accepts no transactions into its mempool, until it holds the monetary state <code>COINBASE_MATURITY</code> blocks below its tip; it validates and builds blocks regardless.</td>
+<td><a href="../consensus.html">C14b, C16, C25</a>, <a href="resources-and-parameters.html">P05</a>, <a href="../rationale.html">rationale</a></td>
+</tr>
+<tr>
+<td>2026-12-06</td>
+<td>C14, C16a</td>
+<td>Per-transaction, per-asset totals are capped at <code>MAX_MONEY = 2^62</code> (owner decision): a transaction's input values, and separately its output values, total at most <span class="math-inline">$2^{62}$</span> for native XPI and for each token ID, minted and burned amounts included. Reason: conservation is checked per asset by summing, and the cap keeps every sum inside a signed 64-bit integer, so the check cannot overflow or wrap. Block-level and chain-level totals (a block's fees, supply) are not limited and stay in wider integers.</td>
+<td><a href="../consensus.html">C14</a>, <a href="issuance-and-time.html#per-amount-limit-and-the-issuance-bound-c16a">P06</a></td>
+</tr>
+<tr>
+<td>2026-12-06</td>
+<td>C06, C17</td>
+<td>The specification follows the node in two places where they disagreed and nothing depended on the specification's version. A transaction has at least one output (zero outputs were permitted; the node rejects them, and a burn output of value zero serves the same purpose). The genesis UTXO set is empty and the genesis coinbase is unspendable (the text inserted spendable genesis outputs into the initial <code>UtxoRoot</code>; no network does).</td>
+<td><a href="../consensus.html">C06, C17</a>, <a href="encoding-and-signatures.html">P01</a>, <a href="commitments-and-state.html">P02</a></td>
 </tr>
 </tbody></table></div>
 <hr/>

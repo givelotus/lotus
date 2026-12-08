@@ -1583,7 +1583,7 @@
       },
       "walletConnect": {
         "title": "Kết nối ví đa chuỗi",
-        "meta": "lotus-connect/1",
+        "meta": "browser-connect/1",
         "body": "Khung kết nối trình duyệt thống nhất bao phủ luồng ký trên Lotus, họ Bitcoin, Ethereum và Solana qua một kênh riêng tư do người dùng chủ động mở.",
         "linkLabel": "Đặc tả kết nối"
       },

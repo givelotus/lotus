@@ -1,4 +1,4 @@
-# Lotus and multi-chain browser connect protocol (`lotus-connect/1`)
+# Multi-chain Browser Connect protocol (`browser-connect/1`)
 
 Status: candidate browser and multi-chain wallet connection specification,
 provisional through pre-launch testnet. This is an application and
@@ -49,7 +49,7 @@ eCash Cashtab `window.postMessage` broadcasts) share four structural flaws:
    stringification of binary transaction templates, Merkle proofs, and
    signatures.
 
-`lotus-connect/1` replaces ambient globals and shared-bus broadcasts with a
+`browser-connect/1` replaces ambient globals and shared-bus broadcasts with a
 capability-scoped W3C `MessageChannel` (`MessagePort`), connectless transaction
 intent fulfillment (`wallet_fulfillIntent`), and per-origin cryptographic
 persona isolation (`account = 1'`).
@@ -78,7 +78,7 @@ clientPort.start();
 
 window.postMessage(
   {
-    protocol: "lotus-connect/1",
+    protocol: "browser-connect/1",
     type: "handshake-init",
     requestedChains: [
       "bip122:000000000abc0cde58ee7e919d3d4de1", // Lotus mainnet
@@ -114,14 +114,14 @@ window.postMessage(
    reaching the signing engine.
 4. **Handshake response (`handshake-ack`)**:
    The wallet replies on `port2` with `handshake-ack` containing only non-identifying
-   protocol support metadata (`protocol: "lotus-connect/1"`, supported CAIP-2
+   protocol support metadata (`protocol: "browser-connect/1"`, supported CAIP-2
    chain IDs, and Lotus compiler/ABI profile `'P01-P02-P03-candidate-2026-10-14'`).
    No account address, public key, UTXO, or persistent wallet UUID is returned
    during `handshake-init` / `handshake-ack`.
 
 ## CAIP-2 chain identification
 
-Every `lotus-connect/1` request carries an explicit, non-null
+Every `browser-connect/1` request carries an explicit, non-null
 [CAIP-2](https://chainagnostic.org/CAIPs/caip-2) chain identifier (`caip2`).
 Wallets MUST validate both the CAIP-2 identifier and the underlying consensus
 chain parameters (`ChainID[32]` on Lotus, `eth_chainId` + block checkpoint on
@@ -143,7 +143,7 @@ chains).
 
 ## Core primitive 1: `wallet_fulfillIntent` (connectless transaction and contract-call fulfillment)
 
-The primary operation in `lotus-connect/1` is `wallet_fulfillIntent`. A web
+The primary operation in `browser-connect/1` is `wallet_fulfillIntent`. A web
 application submits a declarative payment, token transfer, or covenant
 interaction **without first calling `connect()` or learning the user's
 persistent address or UTXO inventory**. The wallet enclave privately selects
@@ -155,7 +155,7 @@ signs, and broadcasts or returns the finalized transaction.
 
 ```ts
 export type WalletFulfillIntentRequest = {
-  protocol: "lotus-connect/1";
+  protocol: "browser-connect/1";
   id: string;
   method: "wallet_fulfillIntent";
   caip2: string;
@@ -439,12 +439,12 @@ To eliminate repetitive popup fatigue for high-frequency dApp actions (such as
 ## Legacy compatibility shims
 
 While native Lotus and privacy-first multi-chain applications communicate
-directly over `lotus-connect/1` `MessagePort` channels, browser wallets MUST
+directly over `browser-connect/1` `MessagePort` channels, browser wallets MUST
 remain compatible with existing EVM, Solana, Bitcoin, and eCash websites. A
 compliant wallet architecture layers thin in-page compatibility shims on top of
 the exact same internal router and per-origin persona engine:
 
-| Legacy ecosystem surface | In-page shim behavior | Internal mapping to `lotus-connect/1` enclave |
+| Legacy ecosystem surface | In-page shim behavior | Internal mapping to `browser-connect/1` enclave |
 | --- | --- | --- |
 | **EVM (`EIP-6963` + `EIP-1193`)** | Announces `rdns: 'mx.signet.frank'` with a **per-page-load ephemeral `crypto.randomUUID()`** (never a static trackable UUID) when allowed by `DappTrackabilityPolicy`. | Maps `eth_requestAccounts` to `wallet_requestSession` (`account = 1'` per-origin burner EOA) and `eth_sendTransaction` to `wallet_fulfillIntent` with automatic JIT Stamp Pool sweeps (`executeDappJitSweepAndSignTx`). |
 | **Solana (`@wallet-standard`)** | Registers `standard:connect`, `standard:disconnect`, `solana:signIn` (SIWS), `solana:signMessage`, `solana:signTransaction`, and `solana:signAndSendTransaction`. | Maps `solana:signIn` and `standard:connect` to `account = 1'` per-origin SLIP-0010 Ed25519 personas (`m/44'/501'/1'/k'`). |

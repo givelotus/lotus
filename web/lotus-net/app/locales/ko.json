@@ -1583,7 +1583,7 @@
       },
       "walletConnect": {
         "title": "멀티체인 지갑 연결",
-        "meta": "lotus-connect/1",
+        "meta": "browser-connect/1",
         "body": "사용자가 시작한 프라이빗 채널을 통해 Lotus, Bitcoin 계열, Ethereum, Solana 서명 흐름을 아우르는 통합 브라우저 연결 엔벨로프입니다.",
         "linkLabel": "연결 명세"
       },

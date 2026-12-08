@@ -268,7 +268,7 @@
 <a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
 <a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
 <a class="nav-link" href="psbt.html">Native PSBT Profile</a>
-<a class="nav-link" href="browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
@@ -757,14 +757,14 @@ Path(&#x27;lotus-v2-devnet-20261015-absolute1.manifest.json&#x27;).write_text(js
 </tr>
 <tr>
 <td>Cost schedule</td>
-<td>The section 3 schedule is the target. Until the node computes it, regtest uses labelled stand-ins: <code>L = bytes + 64*(inputs + outputs)</code> and <code>C_envelope = 138 + 64*N</code></td>
+<td>The development profile uses labelled stand-ins: <code>L = bytes + 64*(inputs + outputs)</code> and <code>C_envelope = 138 + 64*N</code>, with every opcode charged 1 <code>cu</code>. The launch profiles (mainnet, testnet, and regtest with <code>-regtestlaunchissuance</code>) compute the <a href="decisions/resources-and-parameters.html#approved-cost-schedule">approved cost schedule</a></td>
 </tr>
 <tr>
 <td>Genesis native issuance</td>
 <td>Exactly zero</td>
 </tr>
 </tbody></table></div>
-<p>Mainnet and testnet use Set A (<a href="research/plans/lotus-v2-issuance-calibration.html">issuance calibration</a>), which the owner has approved. P06 has no tail floor or cap; the node's mainnet and testnet profiles still clamp the tail with <code>T_min</code> and <code>T_max</code> constants, which have to be removed (<a href="research/plans/lotus-v2-constants-audit.html">constants audit</a> X15). Their minimum byte fee is <code>1000 atoms / 1000 bytes</code> and their dust parameter is <code>546</code>, the same as regtest's, and their Avalanche stake dust and quorum are <code>10^11</code> / <code>10^13</code> atoms (100,000 / 10,000,000 XPI). Their initial and minimum EMA are <code>E0 = Emin = 2^34 cu</code> (17,179,869,184 cu), and their cleaning-crew reward is <code>2,000</code> atoms per swept expired coin, the same as regtest's. They leave <code>S_linear</code>, <code>S_quad</code>, the cu weights and <code>C_envelope</code> unset, and a node refuses to start on them until those are fixed. Only regtest may use the cost stand-ins.</p>
+<p>Mainnet and testnet use Set A (<a href="research/plans/lotus-v2-issuance-calibration.html">issuance calibration</a>), which the owner has approved. P06 has no tail floor or cap, and the node's mainnet and testnet profiles have none: they pay the tail under formula version 2 and carry the 132-byte <code>MonetaryState</code> (the 100-byte record followed by the 32-byte header history root, at every height) (<a href="research/plans/lotus-v2-constants-audit.html">constants audit</a> X15 is closed for them). Only the version 1 profiles (regtest and the development manifests) still clip the tail in <code>lotusd</code>, with <code>tail_min</code> and <code>tail_max</code> fields that version 2 profiles must leave zero. Their minimum byte fee is <code>1000 atoms / 1000 bytes</code> and their dust parameter is <code>546</code>, the same as regtest's, and their Avalanche stake dust and quorum are <code>10^11</code> / <code>10^13</code> atoms (100,000 / 10,000,000 XPI). Their initial and minimum EMA are <code>E0 = Emin = 2^34 cu</code> (17,179,869,184 cu), and their cleaning-crew reward is <code>2,000</code> atoms per swept expired coin, the same as regtest's. <code>S_linear</code>, <code>S_quad</code> and the cu weights are not final. The block envelope costs nothing on these profiles: a block's cost is the sum of its transactions' costs, the coinbase included, and the miner is not billed for header or coinbase bytes. <code>lotusd -testnet</code> computes the approved cost schedule: every transaction costs <code>L(tx)</code> as <a href="decisions/resources-and-parameters.html#how-lotusd-applies-the-schedule">P05 defines it</a>, with <code>S_linear = S_quad = 32</code>. The node and the Python reference (<code>lotus_v2_reference.approved_cost</code>) are compared on shared transaction vectors and block by block in <code>feature_launch_issuance.py</code>. Regtest's version 1 development profile keeps the earlier envelope stand-in (138 cu plus 64 cu per transaction) and the earlier miner-paid terms. <code>lotusd</code> refuses to start on mainnet, with a message that mainnet has not launched, until its genesis block and these parameters are final. Regtest keeps the version 1 development profile unless started with <code>-regtestlaunchissuance</code>, which gives it the launch profile with <code>W_g</code> set to the work of its own target (2).</p>
 <hr/>
 <h2 id="references">References</h2>
 <ol>

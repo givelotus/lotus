@@ -1583,7 +1583,7 @@
       },
       "walletConnect": {
         "title": "Multi-Chain Wallet Connect",
-        "meta": "lotus-connect/1",
+        "meta": "browser-connect/1",
         "body": "Amplop koneksi peramban terpadu yang mencakup alur penandatanganan Lotus, keluarga Bitcoin, Ethereum, dan Solana melalui saluran privat yang dimulai pengguna.",
         "linkLabel": "Spesifikasi koneksi"
       },

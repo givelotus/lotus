@@ -159,7 +159,7 @@ useHead({
           <p>
             {{ t('gameplanPage.flywheel.cards.commerce.beforeBidEnvelope') }}
             <a href="https://bidenvelope.com" rel="noopener noreferrer">BidEnvelope</a>
-            {{ t('gameplanPage.flywheel.cards.commerce.betweenBidEnvelopeAndCode') }} <code>lotus-connect/1</code>{{ t('gameplanPage.flywheel.cards.commerce.betweenCodeAndFairGazette') }}
+            {{ t('gameplanPage.flywheel.cards.commerce.betweenBidEnvelopeAndCode') }} <code>browser-connect/1</code>{{ t('gameplanPage.flywheel.cards.commerce.betweenCodeAndFairGazette') }}
             <a href="https://fairgazette.com" rel="noopener noreferrer">FairGazette</a>
             {{ t('gameplanPage.flywheel.cards.commerce.betweenFairGazetteAndClassifieds') }}
             <strong>FairClassifieds</strong>

@@ -1,0 +1,1554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Lotus monetary simulation: bootstrap shift, tail coefficient and scale — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="../../index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="../../index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="../../header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="../../rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="../../consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="../../decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="../../decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="../../decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="../../decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="../../decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="../../decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="../../deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="../../lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="../../lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="../../script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="../../addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="../../message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="../../psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="../../browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="../../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="../../examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="../../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="../../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="../../examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="../../examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="../../snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="../../peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="../../mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="../../validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="../../decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="../../decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus-v2/research/plans/lotus-monetary-simulation.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner research-banner">
+      <div class="exec-why"><strong>Research — non-normative.</strong> This page records an investigation. It defines no rule; a research result enters the specification only through a decision recorded in <a href="../../decisions/history.html">decision history</a>.</div>
+    </div>
+
+    <article>
+      <h1 id="lotus-monetary-simulation-bootstrap-shift-tail-coefficient-and-scale">Lotus monetary simulation: bootstrap shift, tail coefficient and scale</h1>
+<p>Status: <strong>research result for D10, awaiting owner decision</strong> (2026-12-05). This note reports the simulation that C27/C28 and P06 ask for before the monetary constants are frozen, and the 64-bit analysis for the open <code>u64</code> item (P06 "a tail above <code>u64</code>", constants audit X16). It changes no rule; the constants it recommends are proposals until the owner accepts them. Every number is reproduced by three scripts (see <a href="#reproducing">Reproducing</a>).</p>
+<h2 id="recommendation">Recommendation</h2>
+<p>Revised 2026-12-05 after the owner stated the aims: a hefty early distribution that later issuance does not swamp, everyday prices in whole XPI, and no 64-bit overflow of consensus fields. The first version of this note recommended the current constants at the current scale; sections 4 to 7 still report that analysis, and <a href="#4a-fine-sweep-and-the-recommended-set">section 4a</a> reports the sweep behind this revision.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Constant</th>
+<th>Current</th>
+<th>Recommended</th>
+<th>Why</th>
+</tr></thead><tbody>
+<tr>
+<td><code>k_boot</code></td>
+<td>20 (half-life 2.8 years)</td>
+<td><strong>22</strong> (half-life 11 years)</td>
+<td>the bootstrap pays miners until the tail can; past 22 nothing improves</td>
+</tr>
+<tr>
+<td><code>B_0</code></td>
+<td>150,000 XPI</td>
+<td><strong>1,000,000 XPI</strong> = <code>1,000,000,000,000</code> atoms</td>
+<td>the largest round first payment whose reserve fits under 2^62 atoms</td>
+</tr>
+<tr>
+<td><code>R_0 = B_0 &lt;&lt; k_boot</code></td>
+<td>157,286,400,000 XPI</td>
+<td><strong>4,194,304,000,000 XPI</strong> = <code>4,194,304,000,000,000,000</code> atoms (90.9% of 2^62, 22.7% of 2^64)</td>
+<td>follows from the two above</td>
+</tr>
+<tr>
+<td><code>T_g</code></td>
+<td>378 XPI</td>
+<td><strong>700 XPI</strong> = <code>700,000,000</code> atoms</td>
+<td>a tail 0.07 times the current one relative to the reserve</td>
+</tr>
+<tr>
+<td><code>W_g</code></td>
+<td><code>1,800,000,641,450,944</code></td>
+<td>unchanged</td>
+<td>still waits on a measured discrete-GPU hash rate</td>
+</tr>
+</tbody></table></div>
+<p>Only two of these are economic choices: how long the bootstrap lasts (<code>k_boot</code>) and how large the tail is relative to the reserve (<code>T_g / R_0</code>). Multiplying <code>B_0</code> and <code>T_g</code> together is a redenomination and changes nothing else (checked to 8 × 10^-5).</p>
+<ol>
+<li><strong><code>k_boot = 22</code>.</strong> The handoff pass rate rises with the bootstrap's length and levels off at 22: over 60 years it is 17–42% at 19, 33–68% at 20, 56–70% at 21, 73% at 22 and 73–76% at 23. At 22 the pass rate no longer depends on the tail, so the tail can be chosen for dilution alone.</li>
+<li><strong>Tail at 0.07 of the current ratio.</strong> In baseline fast-adoption paths the bootstrap is then 10.6%, 5.0% and 1.8% of all coins minted by year 40 at 100 million, 1 billion and 8 billion users, against 0.5%, 0.3% and 0.2% today. The worst year of inflation after year 4 falls from a median of 92% to 55%. Below about 0.05 the gain is paid for in small worlds: over 100 years the 10-million-user handoff rate falls from 51% at 0.1 to 41% at 0.05 and 33% at 0.01.</li>
+<li><strong>Scale: <code>B_0</code> = 1,000,000 XPI.</strong> A 2-dollar purchase costs about 2,500, 760 and 330 XPI at year 100 (100 million, 1 billion, 8 billion users), ten times that after a 100-fold hardware leap, and about 13, 3.5 and 1.1 XPI at the 90th-percentile price peak. It never costs a small fraction of an XPI. Supply is 255 billion XPI after year 1 and 930 billion after year 4.</li>
+<li><strong>64-bit fields.</strong> <code>R_0</code> fits <code>u64</code> and is under <code>MAX_MONEY</code>. The per-block tail stays under 3.5% of 2^62 atoms in every stress path with mature hardware, including a 1,000-fold leap. In the three paths that add 2%/yr of hardware gain for 500 years it reaches 8.5%, 45% and 93.6% of 2^62 (23% of 2^64 at worst). Total minted supply is not bounded at any scale: it passes 2^62 atoms in year 9–13 and 2^64 in year 11–30 of an ignited chain, so node-side supply totals must be 128-bit before launch.</li>
+<li><strong>Unchanged by any setting.</strong> Ignition is 55–60% across the whole grid. Inflation at year 100 is 0.55–0.66% with mature hardware and 1.05–1.22% with 2%/yr residual gain; the fourth decade stays above the 0.2–1.0% band. Only a different tail formula moves that; see <a href="#the-square-root-law">the square-root law</a>.</li>
+</ol>
+<p><strong>Owner decision, 2026-12-05:</strong> the recommended set is accepted as the new starting values. It is written into <code>consensus.md</code>, <code>decisions.md</code>, P02, P05, P06 and <code>rationale.md</code>, and into the reference model (<code>calibration.RECOMMENDED</code>, the pricing constants in <code>resources.py</code>, the regenerated <code>vectors/fee_vectors.json</code>); its 238 tests pass. Not changed: the development profile, which has its own constants, and the reviewed testnet profile <code>network-profiles/release-testnet-review/profiles-v1.json</code>, which still carries the 2026-11-18 values.</p>
+<p><strong>What the P05 re-check found.</strong> The burn floor's <code>cu</code> rules do not depend on scale, and ordinary fees stay a <code>cu</code> share of the floor. Two margins moved because they are stated against the subsidy or the reserve:</p>
+<ul>
+<li><strong>G2 (a large block costs more than it is worth).</strong> The fixed quadratic term is set in atoms. A block twice the design size burns 464,370 XPI on a quiet chain: 3.1 launch subsidies before, under half of one now. The subsidy branch still makes such a block burn a whole subsidy, so the rule holds with a margin of about one subsidy, not three. Whether to re-size <code>S_quad</code> is open and is the owner's.</li>
+<li><strong>G3 (a coinbase-only block stays affordable).</strong> The decayed burn that could break it falls from 4.5 <code>R_0</code> to 0.58 <code>R_0</code> (2.4 trillion XPI burned within about a day, with hash rate at the proof-of-work limit). Supply first exceeds that in about year 14, so the "holds at any hash rate" statement now covers about 14 years, not the whole bootstrap. The cheapest-attack figure there (1.8 <code>R_0</code>) is scaled from the old one, not re-searched.</li>
+</ul>
+<p><a href="#4b-when-the-tipping-point-could-come">When the tipping point could come</a> gives the timing forecast for a 21 December 2026 launch.</p>
+<p><strong>Superseded the same day (owner decision, 2026-12-05):</strong> <a href="#4c-a-moving-reference-for-work">a moving reference for work</a> replaces the fixed <code>W_g</code> in the tail, with <code>R_0</code> = 42 trillion XPI, <code>T_g</code> = 2,400,000 XPI and <code>k_ref</code> = 19. It removes the exposure to hardware leaps. That set, not the table above, is what the spec (P02, P05, P06), the reference model and the fee vectors now carry; the table above is the fixed-reference set it replaced.</p>
+<p>Two alternatives the owner may prefer:</p>
+<ul>
+<li><strong>A more front-loaded giveaway: <code>k_boot = 21</code>, <code>B_0</code> = 2,000,000 XPI, same <code>R_0</code> and <code>T_g</code>.</strong> Half the reserve is out in 5.5 years (39% by year 4, against 22%). Its handoff rate equals the current constants within error (−1.6 ± 1.3 points over 60 years) where <code>k_boot = 22</code> is 4.7 ± 1.1 points better, and it is weaker in 10-million-user worlds.</li>
+<li><strong>More headroom: <code>B_0</code> = 750,000 XPI, <code>T_g</code> = 525 XPI.</strong> Every amount and every margin above scales by 0.75; the worst-path tail is 70% of 2^62.</li>
+</ul>
+<h2 id="the-square-root-law">The square-root law</h2>
+<p>Miners add work until revenue equals cost, so with cost per hash <code>c</code>, miner share <code>s</code> and price <code>P</code>, the tail settles at</p>
+<pre><code class="language-text">T = T_g² · s · P / (c · W_g)        XPI per block</code></pre>
+<p>At launch-era GPU cost that is 18,900 XPI per block for each dollar of price (378 XPI at 2 cents, as calibrated). Two consequences follow, and the simulation reproduces both.</p>
+<ul>
+<li><strong>Tail inflation is <code>i = κ·V / M²</code></strong>, with <code>V</code> the market cap in dollars, <code>M</code> the supply and <code>κ = T_g² · s · 262,980 / (c · W_g)</code>, about 4.97 × 10^9 XPI²/USD/yr at launch cost. On a supply of <code>R_0</code> the tail alone passes 1%/yr once the market cap passes about 50 billion dollars. Above that, supply grows until <code>M² ≈ 2κ∫(V/c)dt</code>: supply follows the <strong>square root of market cap over hash cost</strong>.</li>
+<li><strong>Mature inflation tends to <code>1/(2t) + (g_V + g_c)/2</code></strong>, where <code>g_V</code> is the growth rate of dollar demand and <code>g_c</code> the rate at which hash cost falls. <code>T_g</code>, <code>B_0</code> and <code>λ</code> drop out. A 100-fold fall in hash cost multiplies the tail by 100 at an unchanged price, until supply has grown 10-fold and the price has fallen 10-fold.</li>
+</ul>
+<p>In ignited paths the model gives a peak year of about 100% net inflation (median; 72–153% for the 10th–90th percentile) while adoption takes off and ASICs arrive, 3–6% a year in the fourth decade, 0.6% at year 100 and 0.1% at year 500 if hardware stops improving. A residual 2%/yr fall in hash cost holds inflation at 1.0–1.2% for good. The indexed fee burn does not damp this: at maturity it is under 1% of the tail.</p>
+<p>So the tail does what the paper says, it ties XPI to the cost of work, and the price of that is that holders pay for every improvement in mining hardware. If the owner wants the 0.2–1.0% band, the lever is the tail formula (for example a smaller exponent on work), not these constants. That is a consensus change outside this note.</p>
+<h2 id="1-empirical-calibration">1. Empirical calibration</h2>
+<p>Ranges used by the ensemble (<code>PRIORS</code> in the script). "Measured" rows take their range from the cited work. "Lotus prior" rows have no measurement, because the gifting-first model has no precedent; they stay wide. Sources marked † were confirmed by search in this pass; the others are cited from the literature as the author recalls it and should be checked before publication.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Parameter</th>
+<th>Range</th>
+<th>Kind</th>
+<th>Source</th>
+</tr></thead><tbody>
+<tr>
+<td>Lag from price to new users</td>
+<td>30–90 days</td>
+<td>measured</td>
+<td>BIS Bulletin 69 (2023): users follow price by about two months †. Retail app adoption follows Bitcoin price: BIS Working Paper 1049, Auer, Cornelli, Doerr, Frost, Gambacorta (2022) †. The brief cites WP 1013; that number is a different paper</td>
+</tr>
+<tr>
+<td>Largest onboarding boost in a boom</td>
+<td>2–6 times the base rate; gross adoption at most 1.5–3 per year</td>
+<td>measured, loosely</td>
+<td>Crypto user counts grew about 4× in boom years against 30–50% in quiet ones; M-Pesa reached about 40% of Kenyan adults in three years</td>
+</tr>
+<tr>
+<td>Shape of <code>f(d ln P/dt)</code></td>
+<td>tanh, kinked linear, exponential; one drawn per path</td>
+<td>ensemble</td>
+<td>No study fixes the shape</td>
+</tr>
+<tr>
+<td>Momentum in demand</td>
+<td>0.05–0.3 yr (0.4–1.0 in boom-bust)</td>
+<td>measured</td>
+<td>Liu &amp; Tsyvinski, <em>Risks and Returns of Cryptocurrency</em> (RFS 2021): one s.d. of weekly return adds about 3% the next week †</td>
+</tr>
+<tr>
+<td>Loss aversion</td>
+<td>1.5–2.5</td>
+<td>measured</td>
+<td>Odean (1998), gains realised about 1.5 times as readily as losses; Tversky &amp; Kahneman (1992), 2.25</td>
+</tr>
+<tr>
+<td>Post-bubble hangover</td>
+<td>1–4 years</td>
+<td>measured</td>
+<td>Crypto winters of 2014–16, 2018–20, 2022–23</td>
+</tr>
+<tr>
+<td>Users to value, <code>M ∝ N^γ</code></td>
+<td>γ 1.0–1.7</td>
+<td>measured</td>
+<td>Wheatley et al. (2019), γ = 1.69 †; γ = 1 is the equation of exchange</td>
+</tr>
+<tr>
+<td>Balance per user</td>
+<td>20–500 USD at 10,000 users, ceiling 1,000–15,000 USD</td>
+<td>Lotus prior</td>
+<td>Ceiling from world money per head, 6,000–19,000 USD</td>
+</tr>
+<tr>
+<td>Money demand against inflation</td>
+<td>semi-elasticity 0.1–1.0 yr</td>
+<td>measured</td>
+<td>Cagan (1956)</td>
+</tr>
+<tr>
+<td>Gifts per user per year; gift to active user</td>
+<td>1–12; 2–25%</td>
+<td>Lotus prior</td>
+<td>Chivo: about a fifth of downloaders kept using it after the bonus (Alvarez, Argente, Van Patten 2023)</td>
+</tr>
+<tr>
+<td>Seeding, word of mouth, baseline churn, payments per day</td>
+<td>1,000–500,000 people/yr; 0.1–1.0/yr; 10–40%/yr; 0.05–1</td>
+<td>Lotus prior</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Miner selling</td>
+<td>70–98% at once</td>
+<td>measured</td>
+<td>Public miners sold about 100% of 2022 production, over 70% in mid-2023, over 40% in March 2025 †</td>
+</tr>
+<tr>
+<td>Staker and treasury selling</td>
+<td>20–70%</td>
+<td>Lotus prior</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Daily turnover; daily volatility; impact</td>
+<td>0.2–5% of cap; 4–10%; square-root law</td>
+<td>measured</td>
+<td>Tóth et al. (2011) for the impact law</td>
+</tr>
+<tr>
+<td>Launch hash cost</td>
+<td>1.6–13 USD per 10^15 hashes</td>
+<td>estimate</td>
+<td><a href="lotus-v2-issuance-calibration.html">Issuance calibration</a>; only the M5 Max rate is measured</td>
+</tr>
+<tr>
+<td>GPU → FPGA → ASIC</td>
+<td>FPGA 3–10×; first ASIC 30–300×; a further 30–1,000× over about six years; then 0–5%/yr</td>
+<td>estimate</td>
+<td>SHA-256: GPU about 2.5 MH/J (2010), first ASIC about 107 MH/J (2013), about 57 GH/J (2024). BLAKE2b ASICs reached 300–1,000× GPUs</td>
+</tr>
+<tr>
+<td>Power share of mining cost</td>
+<td>30–60% GPU, 60–85% ASIC</td>
+<td>estimate</td>
+<td>Sets the shutdown hysteresis</td>
+</tr>
+</tbody></table></div>
+<h2 id="2-impcd-convergence">2. IMPCD convergence</h2>
+<p>Four rounds, two independent revisers a round (Claude Opus and Claude Sonnet), ten perspectives each. The loop stopped on the <strong>converged</strong> rule: rounds 3 and 4 produced no change that both revisers made, and nothing of severity 8 or more is open. The full log and the final 26-claim ledger are in <a href="../monetary-sim/impcd-log.html"><code>impcd-log.md</code></a>.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Round</th>
+<th>Findings (A / B)</th>
+<th>What changed</th>
+</tr></thead><tbody>
+<tr>
+<td>1</td>
+<td>6 / 7</td>
+<td>Both found that mature inflation ignores the constants (now the square-root law). Fee throttle removed. "Mature security" shown to repeat the inflation band's lower edge. Post-ASIC gains bounded. Crossing years recorded</td>
+</tr>
+<tr>
+<td>2</td>
+<td>2 / 2</td>
+<td>Ignition measured on users as well as price. Ignition found not to depend on the constants and dropped from the ranking. Work cliff measured net of price crashes. Initial price made consistent</td>
+</tr>
+<tr>
+<td>3</td>
+<td>2 / 0</td>
+<td>Peaks cut off by the horizon marked. GPU trend bounded at 30 years</td>
+</tr>
+<tr>
+<td>4</td>
+<td>1 / 0</td>
+<td>Two lines of initial-price arithmetic; no verdict moved. Not re-reviewed</td>
+</tr>
+</tbody></table></div>
+<p>Limits: all three models are Claude models, so their agreement may be a shared prior. No outside expert or data set took part. The pass thresholds below are proposals and need the owner's acceptance.</p>
+<h2 id="3-model-in-brief">3. Model in brief</h2>
+<p>Daily steps for 40 years. Users change by gifting, seeding and word of mouth, each multiplied by <code>f(d ln P/dt)</code>, less baseline churn and drawdown churn weighted by loss aversion. Money demand is users times balance per user, times momentum, sentiment noise and a discount for expected dilution. Price relaxes toward demand over the float, less a square-root impact from the coins miners and stakers sell that day. Work rises toward revenue over all-in cost and falls only when revenue drops below power cost. Issuance, the tail, the <code>√I_sub</code> burn floor and <code>Q</code> are the P05/P06 rules: integer block by block in <code>exact</code> mode, float64 in the ensemble, within 0.01% of each other over six years, and equal to <code>tools/lotus-v2-reference</code> on the tail and the burn floor.</p>
+<p>Left out: lost coins, the legacy-chain migration, staking yield as a reason to hold, and any second-layer payment volume.</p>
+<h2 id="4-robust-sweep">4. Robust sweep</h2>
+<p>45 cells: <code>k_boot</code> 18–22 at fixed <code>R_0</code>, tail coefficient 0.001–10 times the current one. Each cell runs 4 regimes × 4 ceilings (10M, 100M, 1B, 8B users) × 4 shocks (none, a 10–100× ASIC jump, power price doubled for two years, a 12-month bear market) × 24 Latin-hypercube draws, with the same draws and noise in every cell.</p>
+<p>Criteria (proposed thresholds): <strong>ignition</strong>, users end at 25% of the ceiling or more; <strong>handoff</strong>, miner revenue stays at 0.1% of market cap a year or more and work never falls below a quarter of its level a year earlier, price falls divided out; <strong>policy</strong>, net inflation of years 30–40 inside 0.2–1.0% and no year after 15 above 3%. Handoff and policy are scored on ignited paths.</p>
+<p>!<a href="../monetary-sim/heatmap.svg">Robustness heatmap</a></p>
+<div class="table-wrap"><table><thead><tr>
+<th>Cell (<code>k_boot</code>, tail ×)</th>
+<th>Ignition</th>
+<th>Handoff</th>
+<th>Policy</th>
+<th>Mean of handoff and policy</th>
+<th>Worst scenario</th>
+<th>Against current (s.e.)</th>
+</tr></thead><tbody>
+<tr>
+<td>18, 1</td>
+<td>51%</td>
+<td>29%</td>
+<td>0%</td>
+<td>15%</td>
+<td>0%</td>
+<td>−28.4 (1.9)</td>
+</tr>
+<tr>
+<td>19, 1</td>
+<td>51%</td>
+<td>56%</td>
+<td>1%</td>
+<td>29%</td>
+<td>0%</td>
+<td>−14.5 (2.3)</td>
+</tr>
+<tr>
+<td><strong>20, 1 (current)</strong></td>
+<td><strong>50%</strong></td>
+<td><strong>86%</strong></td>
+<td><strong>0%</strong></td>
+<td><strong>43%</strong></td>
+<td><strong>19%</strong></td>
+<td>—</td>
+</tr>
+<tr>
+<td>21, 1</td>
+<td>50%</td>
+<td>86%</td>
+<td>0%</td>
+<td>43%</td>
+<td>19%</td>
+<td>+0.3 (0.3)</td>
+</tr>
+<tr>
+<td>22, 1</td>
+<td>49%</td>
+<td>86%</td>
+<td>0%</td>
+<td>43%</td>
+<td>14%</td>
+<td>0.0 (0.4)</td>
+</tr>
+<tr>
+<td>20, 0.01</td>
+<td>54%</td>
+<td>47%</td>
+<td>3%</td>
+<td>25%</td>
+<td>0%</td>
+<td>−18.3 (2.2)</td>
+</tr>
+<tr>
+<td>20, 0.1</td>
+<td>52%</td>
+<td>67%</td>
+<td>3%</td>
+<td>35%</td>
+<td>15%</td>
+<td>−8.0 (1.3)</td>
+</tr>
+<tr>
+<td>20, 0.3</td>
+<td>51%</td>
+<td>82%</td>
+<td>3%</td>
+<td>42%</td>
+<td>19%</td>
+<td>−0.9 (0.5)</td>
+</tr>
+<tr>
+<td>20, 10</td>
+<td>48%</td>
+<td>84%</td>
+<td>0%</td>
+<td>42%</td>
+<td>14%</td>
+<td>−0.5 (0.5)</td>
+</tr>
+<tr>
+<td>21, 0.1</td>
+<td>52%</td>
+<td>87%</td>
+<td>3%</td>
+<td>45%</td>
+<td>20%</td>
+<td>+1.9 (0.6)</td>
+</tr>
+<tr>
+<td>22, 0.001</td>
+<td>54%</td>
+<td>95%</td>
+<td>0%</td>
+<td>47%</td>
+<td>23%</td>
+<td>+4.2 (0.8)</td>
+</tr>
+</tbody></table></div>
+<p>What the sweep says:</p>
+<ul>
+<li><strong>Ignition does not depend on the constants</strong> (47–55% everywhere). It follows whether gifting outruns baseline churn. Bootstrap dilution delays the turn in price by one to three years but does not stop adoption, because gifts for payment follow price only partly. Ignition by regime at 1 billion: slow 15%, modest 39%, fast 79%.</li>
+<li><strong>Handoff is where <code>k_boot</code> matters.</strong> With <code>k_boot</code> 18 or 19 the bootstrap is gone before the tail can carry security in slower worlds. From 20 upward the gain is flat.</li>
+<li><strong>The current tail sits at the knee.</strong> Below about 0.3 times the current coefficient, security between bootstrap and tail thins out. Above it, nothing improves.</li>
+<li><strong>Policy fails everywhere</strong> (0–16%) for the reason in <a href="#the-square-root-law">the square-root law</a>. The cells that score a few points do so by making the tail too small to matter within 40 years.</li>
+<li><strong>Shocks barely move the ranking.</strong> For the current constants handoff is 85% with no shock, 83% after an ASIC jump, 88% after a power spike and 87% after a bear market.</li>
+<li><strong><code>(22, 0.001)</code> is not a better design.</strong> Its half-life is 11 years, so its handoff falls outside the window and its inflation is above the band for the whole run.</li>
+<li><strong>Failure mode of the current constants: stalled worlds.</strong> Where adoption does not ignite, the tail pays almost nothing once the bootstrap is spent. In stalled modest paths year-40 miner revenue is a median of 200 dollars a year on a 20,000-user chain. Proof of work alone does not secure such a chain; Snowstorm finality has to.</li>
+<li><strong>Boom-bust worlds</strong> pass handoff only 40–58% of the time; no cell fixes that.</li>
+</ul>
+<h2 id="4a-fine-sweep-and-the-recommended-set">4a. Fine sweep and the recommended set</h2>
+<p>A second grid covers <code>k_boot</code> 19–23 and tail multiples 0.01–1 (55 cells, the same 384 scenario-draws each, 84,480 paths) over 60 years, so that a long bootstrap's handoff falls inside the run; the work-cliff test covers the whole horizon. <code>R_0</code> is held at the current value, so the tail multiple is the ratio <code>T_g / R_0</code> relative to today's. Each cell shows the handoff pass rate among ignited paths and, in brackets, the paired difference from the current constants in points (standard errors 1–4 points; <code>sweep-fine.json</code> has them).</p>
+<div class="table-wrap"><table><thead><tr>
+<th><code>k_boot</code> (half-life)</th>
+<th>tail ×0.01</th>
+<th>tail ×0.03</th>
+<th>tail ×0.05</th>
+<th>tail ×0.07</th>
+<th>tail ×0.1</th>
+<th>tail ×0.3</th>
+<th>tail ×1</th>
+</tr></thead><tbody>
+<tr>
+<td>19 (1.4 y)</td>
+<td>17% (-52)</td>
+<td>22% (-46)</td>
+<td>24% (-44)</td>
+<td>26% (-43)</td>
+<td>27% (-41)</td>
+<td>35% (-34)</td>
+<td>42% (-26)</td>
+</tr>
+<tr>
+<td>20 (2.8 y)</td>
+<td>33% (-35)</td>
+<td>37% (-31)</td>
+<td>43% (-25)</td>
+<td>48% (-21)</td>
+<td>49% (-20)</td>
+<td>63% (-5)</td>
+<td>68% (+0)</td>
+</tr>
+<tr>
+<td>21 (5.5 y)</td>
+<td>56% (-12)</td>
+<td>62% (-6)</td>
+<td>64% (-4)</td>
+<td>67% (-2)</td>
+<td>67% (-1)</td>
+<td>69% (+1)</td>
+<td>70% (+2)</td>
+</tr>
+<tr>
+<td>22 (11 y)</td>
+<td>73% (+5)</td>
+<td>73% (+4)</td>
+<td>73% (+5)</td>
+<td>73% (+5)</td>
+<td>73% (+4)</td>
+<td>71% (+3)</td>
+<td>71% (+2)</td>
+</tr>
+<tr>
+<td>23 (22 y)</td>
+<td>76% (+7)</td>
+<td>74% (+6)</td>
+<td>73% (+5)</td>
+<td>73% (+5)</td>
+<td>73% (+4)</td>
+<td>72% (+3)</td>
+<td>71% (+3)</td>
+</tr>
+<tr>
+<td>Bootstrap share of all coins minted by year 60</td>
+<td>5.3%</td>
+<td>1.8%</td>
+<td>1.1%</td>
+<td>0.8%</td>
+<td>0.6%</td>
+<td>0.2%</td>
+<td>0.1%</td>
+</tr>
+<tr>
+<td>Worst year of inflation after year 4</td>
+<td>33%</td>
+<td>47%</td>
+<td>51%</td>
+<td>55%</td>
+<td>63%</td>
+<td>78%</td>
+<td>93%</td>
+</tr>
+</tbody></table></div>
+<p>!<a href="../monetary-sim/heatmap-fine.svg">Fine sweep heatmaps</a></p>
+<ul>
+<li><strong>Length of the bootstrap dominates.</strong> Each step from 19 to 22 adds security; 23 adds nothing. The pass rates are lower than in section 4 because the horizon is longer and the cliff test runs to its end.</li>
+<li><strong>The last two rows depend on the tail only</strong>, not on <code>k_boot</code> (shown for 22; medians over all scenarios, shocks included).</li>
+<li><strong>Over 100 years</strong> (21 cells, same ensemble) the ranking holds: <code>k_boot = 22</code> with tails 0.05–0.1 is 2.5 to 4.0 points above the current constants (standard error 1.1–1.4), <code>k_boot = 21</code> is 3.4 to 1.4 points below, and <code>k_boot = 20</code> is 16 to 20 points below. Mature security passes in 94–97% of paths at <code>(22, 0.05–0.1)</code> against 100% today; the shortfall is in 10-million-user worlds.</li>
+<li><strong>The recommended set was run directly</strong> through the 500-year stress (<code>scale-k22-b1000000-t700.json</code>): its figures are the ones quoted in the Recommendation.</li>
+<li><strong>Not re-reviewed.</strong> The IMPCD rounds in section 2 covered the model, not this grid or the two outputs added for it (bootstrap share and peak inflation).</li>
+</ul>
+<h2 id="4b-when-the-tipping-point-could-come">4b. When the tipping point could come</h2>
+<p>With the accepted constants (the moving-reference set of section 4c) and a launch on 21 December 2026, 96 draws per regime over 60 years (<code>lotus_monetary_rapture.py</code>; <code>rapture.json</code>, <code>milestones.json</code>, <code>rapture-paths.json</code>). The tipping point is the peak of the 12-month mean of new users per year, the inflection of the user curve. Ranges are 10th to 90th percentile among the paths that tip.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Regime, ceiling</th>
+<th>Paths that tip</th>
+<th>Tipping point (median; range)</th>
+<th>Users then</th>
+<th>Price then (median)</th>
+</tr></thead><tbody>
+<tr>
+<td>Slow, 1 billion</td>
+<td>20%</td>
+<td>2051; 2038–2078</td>
+<td>330 million</td>
+<td>2.1¢</td>
+</tr>
+<tr>
+<td>Modest, 100 million</td>
+<td>58%</td>
+<td>2039; 2032–2071</td>
+<td>49 million</td>
+<td>0.3¢</td>
+</tr>
+<tr>
+<td>Modest, 1 billion</td>
+<td>50%</td>
+<td>2040; 2033–2060</td>
+<td>490 million</td>
+<td>4.4¢</td>
+</tr>
+<tr>
+<td>Modest, 8 billion</td>
+<td>46%</td>
+<td>2041; 2034–2059</td>
+<td>3.8 billion</td>
+<td>40¢</td>
+</tr>
+<tr>
+<td>Fast, 100 million</td>
+<td>93%</td>
+<td>2035; 2031–2055</td>
+<td>50 million</td>
+<td>0.3¢</td>
+</tr>
+<tr>
+<td>Fast, 1 billion</td>
+<td>90%</td>
+<td>2037; 2032–2063</td>
+<td>500 million</td>
+<td>4.1¢</td>
+</tr>
+<tr>
+<td>Fast, 8 billion</td>
+<td>82%</td>
+<td>2039; 2033–2061</td>
+<td>4.0 billion</td>
+<td>33¢</td>
+</tr>
+</tbody></table></div>
+<p>Milestones on the way, medians over the modest and fast paths toward 1 billion people: 1 million users in 2032 at under 0.01¢ per XPI; 10 million in 2034–2035 at about 0.06¢; 100 million in 2036–2037 at about 0.7¢. The price peaks about three years after the tipping point (median 12¢; middle half 3.6¢ to 28¢). After the peak it settles and holds: a median of 2.2¢ twenty years after launch, 2.1¢ at forty and 2.2¢ at sixty. Under the fixed reference the same paths fell from 2¢ at twenty years to 0.6¢ at forty, because each hardware generation raised the tail for good. The timing of the tipping point is the same under both rules; what changes is what holders keep afterwards.</p>
+<p>Per-XPI prices are a tenth of the earlier table's at the same market value, because the accepted set issues ten times the XPI.</p>
+<p>Three versions of the site's adoption chart, each the median of a fifth of the tipping paths (earliest, middle, latest), and <a href="../monetary-sim/economic-rapture.html">the infographic page</a> built from the same paths. The table and milestones above are the run with no attention burn and a fixed ceiling; since section 4d the charts and the page are drawn from the same paths under the assumptions stated there, and the page keeps the price with no attention spending as dashed lines:</p>
+<p>!<a href="../monetary-sim/rapture-early.svg">Early</a> !<a href="../monetary-sim/rapture-typical.svg">Typical</a> !<a href="../monetary-sim/rapture-late.svg">Late</a></p>
+<p>These are scenarios from a model whose behavioural priors were set by judgement. Roughly half the modest paths and a fifth of the fast ones never tip.</p>
+<h2 id="4c-a-moving-reference-for-work">4c. A moving reference for work</h2>
+<p>Owner decision, 2026-12-05. The rule and the set below are in the spec (P06 formula version 2, P02 record layout, P05 index anchor), the reference model and the fee vectors. <code>lotusd</code> has not been changed. The simulation figures in this section were run at a tenth of the accepted scale: multiply XPI amounts by ten and divide prices by ten.</p>
+<p><strong>The exposure.</strong> Under <code>T = isqrt(T_g^2 W // W_g)</code> every gain in hashes per dollar raises the tail for good. Once the tail pays the miners the tail is proportional to price over hash cost, and supply ends up multiplied by the square root of the gain. In the stress runs of section 6 (fast adoption, 1 billion users) a forced extra leap of 100x takes the year-40 price from 0.61 cents to 0.064 cents and the bootstrap's share of supply from 5.0% to 0.6%.</p>
+<p><strong>The rule.</strong> Keep a slow average of per-block work beside the block's own work, and pay the tail on their ratio:</p>
+<pre><code>acc_n = acc_(n-1) + W_n - (acc_(n-1) &gt;&gt; k_ref)      acc_(-1) = W_g &lt;&lt; k_ref
+A_n   = acc_n &gt;&gt; k_ref
+T_(n+1) = isqrt(T_g^2 * W_n // A_n)</code></pre>
+<p>This is the difficulty algorithm's kind of average over years, updated with one addition and one shift per block. The tail still rises when work rises and falls when it falls, but against recent history: steady work pays <code>T_g</code>. The aim is price stability relative to the recent past; no level is held fixed at genesis.</p>
+<p><strong>Properties</strong> (derivations in the draft paper section):</p>
+<ul>
+<li><strong>Hard bound.</strong> <code>A_n &gt;= W_n &gt;&gt; k_ref</code>, so the tail never exceeds <code>T_g * 2^(k_ref/2)</code>: 724 times <code>T_g</code> at <code>k_ref = 19</code>. This closes P06's open "tail above <code>u64</code>" item without a cap.</li>
+<li><strong>A leap adds a bounded amount.</strong> A one-off efficiency gain of any size adds at most <code>2 ln 2 = 1.39</code> averaging periods of base tail while the bootstrap pays the miners, and <code>ln 2 = 0.69</code> once the tail does.</li>
+<li><strong>Fluctuating work lowers issuance.</strong> The average is arithmetic, so by Jensen's inequality total tail issuance falls when work varies. A 30% miner switching on and off at any period from 2 days to 8 years earns about 7% more per hash than a steady one (<code>lotus_monetary_manipulation.py</code>; not yet a repository script), which pays only if power is over about 93% of its all-in cost. Total issuance in those runs is 97–99% of steady.</li>
+<li><strong>Stability.</strong> The linearised condition of the paper becomes <code>phi &lt; 2 + 4 gamma (1 - eps) / (2 - eps)</code>, with <code>eps = 2^-k_ref</code>; it tends to the paper's <code>2 + 2 gamma</code>. The tail now returns to its base level, so its level no longer depends on history.</li>
+</ul>
+<p>Charts: <a href="../monetary-sim/reference-charts.html"><code>reference-charts.html</code></a> (open in a browser; amounts at the proposed 10x scale).</p>
+<p><strong>What the simulation shows</strong> (<a href="../monetary-sim/reference.json"><code>reference.json</code></a>, <a href="../monetary-sim/reference-fine.json"><code>reference-fine.json</code></a>, <a href="../monetary-sim/reference-burn.json"><code>reference-burn.json</code></a>; 100 years, every regime, ceiling and shock; amounts at the <code>B_0</code> = 1,000,000 XPI scale):</p>
+<div class="table-wrap"><table><thead><tr>
+<th></th>
+<th>Fixed reference, <code>T_g</code> 700</th>
+<th>Moving, 2-year average, <code>T_g</code> 240,000</th>
+</tr></thead><tbody>
+<tr>
+<td>Handoff pass rate</td>
+<td>62%</td>
+<td>72% (69% under the efficiency shock)</td>
+</tr>
+<tr>
+<td>Price at year 100, 1 billion users</td>
+<td>0.07 cents</td>
+<td>12 cents</td>
+</tr>
+<tr>
+<td>End price over peak price</td>
+<td>0.012</td>
+<td>0.20</td>
+</tr>
+<tr>
+<td>Bootstrap share of supply at year 100</td>
+<td>0.4%</td>
+<td>37%</td>
+</tr>
+<tr>
+<td>Supply at year 100, 1 billion users</td>
+<td>1,985 trillion XPI</td>
+<td>11.3 trillion XPI</td>
+</tr>
+<tr>
+<td>Net inflation, last decade</td>
+<td>1.60%</td>
+<td>0.42%</td>
+</tr>
+<tr>
+<td>Miner revenue over market value, last decade</td>
+<td>0.91%/yr</td>
+<td>0.34%/yr</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>Leaps stop mattering.</strong> With a 4-year window and <code>T_g</code> 40,000 the year-40 price at 1 billion users is 13.7 cents with no extra leap, 13.6 cents after 100x and 13.6 cents after 1,000x. The largest tail in any stress path is 600,000 XPI. Supply passes 2^62 atoms between year 30 and year 52 and does not reach 2^64 within 100 years.</li>
+<li><strong>Window.</strong> Handoff improves as the average shortens: 78%, 75%, 72% and 69% at half a year, 1, 2 and 4 years (<code>T_g</code> 160,000–240,000). A carried average and the plain mean of the last <code>2^k_ref</code> blocks behave alike (58% and 54% at 4 years, <code>T_g</code> 80,000). Two years is recommended: long enough that moving the reference means withholding for years, with most of the handoff gain.</li>
+<li><strong>Base tail.</strong> <code>T_g</code> is now the long-run tail, so it sets mature inflation and the security budget. Below about 40,000 XPI the miners are not paid once the bootstrap decays (handoff under 15%) and burns shrink the supply.</li>
+<li><strong>Burns.</strong> With voluntary burning of 0%, 0.5%, 1% and 2% of balances a year, net inflation in the last decade is +0.58%, +0.29%, +0.04% and −0.31% at <code>T_g</code> 240,000 (+0.49% to −0.49% at 160,000; +0.64% to −0.20% at 320,000). At <code>T_g</code> 240,000 miner revenue over market value never falls below 0.19%/yr over the run (0.14% at 120,000 with no burning). Burn-to-speak with fixed fiat budgets is not modelled as its own channel; it is equivalent to a burn share of this size.</li>
+</ul>
+<p><strong>What it costs.</strong> The mature security budget is about a third of the fixed rule's, because that rule paid for security with standing inflation. Year-to-year price volatility is the same under both rules (0.60 in log terms): the tail is too small a share of supply to damp sentiment, and what changes is the long-run level. The fixed rule's anchor to hash cost at genesis is given up.</p>
+<p><strong>What it changes elsewhere.</strong></p>
+<ul>
+<li><strong>P02.</strong> <code>MonetaryState</code> gains the accumulator (work width plus <code>k_ref</code> bits). With the 10x scale below, <code>bootstrap_reserve</code> no longer fits <code>u64</code> and becomes 128-bit.</li>
+<li><strong>P05.</strong> The subsidy index keeps fixed anchors, the present <code>T_g</code>-at-<code>W_g</code> pair, as its own constants, so fee floors keep their form. G2: a block twice the design size burns at least one whole subsidy at every stage, because the base tail (2,400,000 XPI) is above the fixed term (274,878 XPI). G3: a coinbase-only block is affordable at any decayed burn the chain could reach while work is within about ten orders of magnitude of its average; the unconditional statement at proof-of-work-limit work goes, because the tail has no floor against a collapse faster than the average.</li>
+<li><strong>P06.</strong> Formula version 2; the tail is no longer a function of the parent header alone, and the accumulator becomes validated state. C16a's work-bounds-the-total table is replaced by <code>R_0 + 262,980 Y T_g</code> plus the bounded leap terms.</li>
+<li><strong>Reference model, vectors, <code>lotusd</code>.</strong> All follow P06 and P02.</li>
+</ul>
+<p><strong>Accepted set</strong> (owner choices in this session: the moving reference in the form of a slow work average, a 10x scale at six decimals, a reserve of 42 trillion XPI if it fits):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Constant</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td><code>k_boot</code></td>
+<td>22</td>
+</tr>
+<tr>
+<td><code>R_0</code></td>
+<td>42,000,000,000,000 XPI exactly (128-bit field); first bootstrap payment 10,013,580.32 XPI</td>
+</tr>
+<tr>
+<td><code>T_g</code></td>
+<td>2,400,000 XPI (the simulated 240,000 at ten times the scale)</td>
+</tr>
+<tr>
+<td><code>k_ref</code></td>
+<td>19 (524,288 blocks, 2.0 years)</td>
+</tr>
+<tr>
+<td><code>W_g</code></td>
+<td>unchanged</td>
+</tr>
+<tr>
+<td>P05 index anchors</td>
+<td>7,000 XPI at <code>W_g</code></td>
+</tr>
+<tr>
+<td>Atom-denominated fee, dust and stake constants</td>
+<td>unchanged. They were sized for an XPI near 2¢, and the accepted set puts XPI near 1¢ at a billion users, so scaling them tenfold would have made everything ten times dearer than designed</td>
+</tr>
+</tbody></table></div>
+<p>At this scale a 2-dollar purchase at year 100 costs about 1,800, 160 and 22 XPI at 100 million, 1 billion and 8 billion users with no voluntary burning, and fewer with it.</p>
+<h2 id="4d-attention-burn-and-a-growing-reachable-population-5-december-2026">4d. Attention burn and a growing reachable population (5 December 2026)</h2>
+<p><strong>Why.</strong> People buy attention on Lotus by burning XPI, and they budget for it in dollars. At a high price the same dollars burn fewer coins than are issued, supply grows and the price drifts down; at a low price they burn more than is issued and the price drifts up. The price is pulled towards the level where dollars burned per year equal dollars issued per year, and from there it can rise only as fast as attention spending grows. Every run above leaves this out: its only burns are the fee burn at the minimum fee and the small <code>burn_frac</code> prior. Those runs also hold the user ceiling fixed.</p>
+<p><strong>Inputs.</strong> <code>simulate()</code> takes <code>ad_usd</code>, dollars burned for attention per user per year at launch (a scalar or one value per path; <code>ad_usd · N / P</code> XPI a year), <code>ad_growth</code>, its real growth rate, and <code>ceiling_growth</code>, the growth rate of the user ceiling from launch. All default to zero, which reproduces every earlier output exactly. With <code>ceiling_growth</code> the grown ceiling is used for density, for the susceptible pool and for the recorded ceiling.</p>
+<p><strong>First sensitivity</strong> (modest regime, 1 billion ceiling, 96 draws, one spending level for all paths; trends from year 25 to 60, burn over tail from year 40, medians over paths that end above 25% of the ceiling):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Attention spending per user per year</th>
+<th>Burn / tail issuance</th>
+<th>Net supply</th>
+<th>Price trend (median)</th>
+</tr></thead><tbody>
+<tr>
+<td>$0</td>
+<td>0.30</td>
+<td>+1.09%/yr</td>
+<td>−0.18%/yr</td>
+</tr>
+<tr>
+<td>$1</td>
+<td>0.42</td>
+<td>+1.00%/yr</td>
+<td>−0.13%/yr</td>
+</tr>
+<tr>
+<td>$5</td>
+<td>0.62</td>
+<td>+0.89%/yr</td>
+<td>+0.16%/yr</td>
+</tr>
+<tr>
+<td>$20</td>
+<td>1.06</td>
+<td>+0.52%/yr</td>
+<td>+0.76%/yr</td>
+</tr>
+<tr>
+<td>$5 at launch, growing 2%/yr</td>
+<td>1.04</td>
+<td>+0.65%/yr</td>
+<td>+0.72%/yr</td>
+</tr>
+<tr>
+<td>$20 at launch, growing 2%/yr</td>
+<td>1.62</td>
+<td>−0.26%/yr</td>
+<td>+2.37%/yr</td>
+</tr>
+</tbody></table></div>
+<p><strong>What was published first, and the objection.</strong> The page first assumed spending at the baseline's break-even with the tail at year 40 (<span class="math-inline">$18.65 per user per year, rounded to $</span>19: 639 billion XPI of tail a year at 2.12¢ over 726 million users), growing 2% a year. Under it the price still fell for a decade after the tipping point (first table row below). Two things add up: the bootstrap is still paying out (11-year half-life; at the median tipping point it issues 1.3 trillion XPI a year against the tail's 1.4 trillion), and the surge unwinds under a fixed ceiling.</p>
+<p><strong>The published assumptions</strong> (<code>lotus_monetary_rapture.py</code>; recorded under <code>assumptions</code> in <code>rapture.json</code> and <code>rapture-paths.json</code>):</p>
+<ul>
+<li><strong>A, reachable population.</strong> The user ceiling grows 1% a year from 1 billion at launch (<code>CEILING_GROWTH</code>; 1.82 billion at year 60).</li>
+<li><strong>B, attention spending level.</strong> At each path's tipping point, spending per user is at break-even with the tail: the dollar value of a year of tail issuance over the users, read at that path's tipping time in the run with the same ceiling growth and no burn. The median over the 131 paths that tip there is **<span class="math-inline">$120** per user per year (middle half $</span>34 to <span class="math-inline">$318; early group $</span>274, typical <span class="math-inline">$152, late $</span>44). Paths that do not tip take the median figure and the median tipping year. This is break-even against the tail only: the bootstrap payout is not part of it.</li>
+<li><strong>Attention spending growth.</strong> 2% a year in real terms from launch (<code>AD_GROWTH</code>), so the median path starts at $85 per user per year.</li>
+</ul>
+<p>In the published run that spending is a median of <span class="math-inline">$127 per user per year at the tipping point ($</span>64 billion a year in total, 3.7% of market value a year, 0.63 of the tail and 0.33 of all issuance), <span class="math-inline">$126 at year 20 ($</span>95 billion, 6.0%, 0.93 of all issuance), <span class="math-inline">$188 at year 40 ($</span>191 billion, 9.0%, 1.37) and <span class="math-inline">$281 at year 60 ($</span>371 billion, 9.6%, 1.10). <strong>This is a large assumption</strong>: by year 40 about 9% of the market value of all XPI is burned for attention each year.</p>
+<p><strong>Results.</strong> Published path set (modest and fast, the 134 paths that tip in the baseline; same draws, seeds and early, typical and late groups in every row). Trends are medians of per-path log slopes, measured from each path's own tipping year over the paths observed for all 23 years (119 to 122 of them).</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Case</th>
+<th>Price, years 3–13 after tipping</th>
+<th>Price, years 13–23</th>
+<th>Net supply, 3–13</th>
+<th>Net supply, 13–23</th>
+<th>Burn / all issuance, 3–13</th>
+<th>Price, years 25–60</th>
+<th>Surge peak</th>
+<th>Price at 20 / 40 / 60 years</th>
+</tr></thead><tbody>
+<tr>
+<td>No burn, fixed ceiling (baseline)</td>
+<td>−4.26%/yr</td>
+<td>−1.09%/yr</td>
+<td>+3.19%/yr</td>
+<td>+1.62%/yr</td>
+<td>0.06</td>
+<td>−0.30%/yr</td>
+<td>10.4¢</td>
+<td>2.23¢ / 2.12¢ / 2.23¢</td>
+</tr>
+<tr>
+<td>Published first ($19 at year 40)</td>
+<td>−3.59%/yr</td>
+<td>+0.17%/yr</td>
+<td>+2.39%/yr</td>
+<td>+1.02%/yr</td>
+<td>0.25</td>
+<td>+1.15%/yr</td>
+<td>12.0¢</td>
+<td>2.60¢ / 2.72¢ / 3.34¢</td>
+</tr>
+<tr>
+<td>+ A</td>
+<td>−2.20%/yr</td>
+<td>+1.35%/yr</td>
+<td>+2.37%/yr</td>
+<td>+1.02%/yr</td>
+<td>0.24</td>
+<td>+2.15%/yr</td>
+<td>13.7¢</td>
+<td>3.12¢ / 4.19¢ / 6.26¢</td>
+</tr>
+<tr>
+<td>+ B (fixed ceiling; median $122)</td>
+<td>−0.39%/yr</td>
+<td>+3.09%/yr</td>
+<td>−0.12%/yr</td>
+<td>−2.48%/yr</td>
+<td>1.02</td>
+<td>+4.32%/yr</td>
+<td>20.2¢</td>
+<td>6.19¢ / 10.8¢ / 27.4¢</td>
+</tr>
+<tr>
+<td>A, no burn (the dashed lines on the page)</td>
+<td>−3.38%/yr</td>
+<td>−0.89%/yr</td>
+<td>+3.21%/yr</td>
+<td>+1.62%/yr</td>
+<td>0.06</td>
+<td>+0.73%/yr</td>
+<td>12.6¢</td>
+<td>2.54¢ / 3.21¢ / 4.10¢</td>
+</tr>
+<tr>
+<td><strong>+ A + B (published)</strong></td>
+<td><strong>+0.94%/yr</strong></td>
+<td><strong>+3.74%/yr</strong></td>
+<td>−0.28%/yr</td>
+<td>−2.30%/yr</td>
+<td>1.05</td>
+<td>+5.36%/yr</td>
+<td>23.7¢</td>
+<td>7.17¢ / 17.2¢ / 51.8¢</td>
+</tr>
+<tr>
+<td>Sensitivity: A, and break-even against tail and bootstrap (median $205)</td>
+<td>+3.12%/yr</td>
+<td>+4.98%/yr</td>
+<td>−1.69%/yr</td>
+<td>−3.28%/yr</td>
+<td>1.16</td>
+<td>+5.59%/yr</td>
+<td>37.2¢</td>
+<td>10.6¢ / 36.3¢ / 97.2¢</td>
+</tr>
+</tbody></table></div>
+<p>A check on the fast regime alone (78 paths, the first published burn) reproduces: −4.50%/yr then +1.06%/yr for price, +2.67%/yr then +1.15%/yr for supply.</p>
+<p><strong>What remains of the decline under A + B.</strong> The median path no longer falls after the tipping point, but the surge still overshoots and many paths still fall:</p>
+<ul>
+<li>44% of the paths fall across years 3 to 13 (75% in the baseline); the 10th to 90th percentile of that trend is −5.5 to +9.4%/yr.</li>
+<li>Each group's median price, aligned at the tipping point, is below its surge peak thirteen years after tipping: early 26.3¢ to 19.3¢ (−27%), typical 19.5¢ to 11.2¢ (−43%), late 8.5¢ to 4.6¢ (−46%); all tipping paths together 11.9¢ to 10.0¢ (−16%). In the baseline the same figures are −66%, −62%, −41% and −46%.</li>
+<li>Tipping years of the three groups: 2032, 2037, 2063 (baseline 2032, 2038, 2063).</li>
+</ul>
+<p>Changes that were run and not applied (each replaces one assumption of A + B; the last column is the all-paths figure above):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Change</th>
+<th>Median spend at tipping</th>
+<th>Price, years 3–13</th>
+<th>Paths falling</th>
+<th>Typical group from surge peak</th>
+<th>All paths from surge peak</th>
+</tr></thead><tbody>
+<tr>
+<td>A + B as published</td>
+<td>$120</td>
+<td>+0.94%/yr</td>
+<td>44%</td>
+<td>−43%</td>
+<td>−16%</td>
+</tr>
+<tr>
+<td>Ceiling growth 2% a year</td>
+<td>$121</td>
+<td>+2.05%/yr</td>
+<td>37%</td>
+<td>−30%</td>
+<td>+9%</td>
+</tr>
+<tr>
+<td>Attention growth 4% a year</td>
+<td>$120</td>
+<td>+1.62%/yr</td>
+<td>35%</td>
+<td>−40%</td>
+<td>−9%</td>
+</tr>
+<tr>
+<td>Spending × 1.5</td>
+<td>$180</td>
+<td>+1.80%/yr</td>
+<td>36%</td>
+<td>−31%</td>
+<td>−10%</td>
+</tr>
+<tr>
+<td>Spending × 2</td>
+<td>$240</td>
+<td>+3.10%/yr</td>
+<td>26%</td>
+<td>−34%</td>
+<td>−4%</td>
+</tr>
+<tr>
+<td>Break-even against tail and bootstrap</td>
+<td>$205</td>
+<td>+3.12%/yr</td>
+<td>27%</td>
+<td>−33%</td>
+<td>0%</td>
+</tr>
+<tr>
+<td>Bootstrap half-life 5.5 years (<code>k_boot = 21</code>)</td>
+<td>$105</td>
+<td>+0.38%/yr</td>
+<td>44%</td>
+<td>−49%</td>
+<td>−28%</td>
+</tr>
+</tbody></table></div>
+<p>No row removes the typical group's fall from its surge peak (−30% at best): that fall is the surge itself unwinding, not dilution.</p>
+<p><strong>Limits.</strong></p>
+<ul>
+<li>Spending per user is an assumption, not a measurement. It is large (see above), differs by path by construction, and is applied from launch at the same growth rate, which also lifts prices before the tipping point (0.013¢ at the first million users against 0.0045¢ in the baseline). No figure for advertising spending per internet user is in this repository, so none is compared.</li>
+<li>Break-even is read from the no-burn run, at the tipping time and price of that run. In the run that burns, the price at tipping is higher, so the burn at the tipping point itself is 0.63 of the tail; it passes all issuance only later, as users keep arriving.</li>
+<li>The balancing is slow against the swings: it steers the trend and does not remove the surge, the fall after it, or the spread between paths.</li>
+<li>Fee burn in the model is only at the minimum fee: congestion and priority fees, which also burn, are not modelled.</li>
+<li>The burn does not feed back into adoption or usage except through price, and the reachable population grows at a fixed rate whatever happens.</li>
+<li>The page's calendar curves keep the nine-month mean of the existing charts; the chart of price after the tipping point is drawn from the monthly medians as simulated.</li>
+</ul>
+<h2 id="5-pre-rapture-window">5. Pre-rapture window</h2>
+<p>!<a href="../monetary-sim/fan-regimes.svg">Fan charts</a></p>
+<p>Ceiling 1 billion users, 96 paths a regime; 10th / 50th / 90th percentile over the paths that take off. "Ignition" is the first month from which users grow for two straight years (1.07 years is the earliest the test can read, meaning from launch). "Rapture" is the peak of <code>dN/dt</code>.</p>
+<div class="table-wrap"><table><thead><tr>
+<th></th>
+<th>Slow</th>
+<th>Modest</th>
+<th>Fast</th>
+</tr></thead><tbody>
+<tr>
+<td>Paths that take off</td>
+<td>17%</td>
+<td>35%</td>
+<td>79%</td>
+</tr>
+<tr>
+<td>Ignition, users (years)</td>
+<td>1.1 / 2.1 / 3.7</td>
+<td>1.1 / 1.5 / 3.1</td>
+<td>1.1 / 1.1 / 1.3</td>
+</tr>
+<tr>
+<td><code>d ln P/dt</code> sustainably positive (years)</td>
+<td>1.1 / 3.2 / 4.5</td>
+<td>1.1 / 1.9 / 3.2</td>
+<td>1.1 / 1.1 / 2.1</td>
+</tr>
+<tr>
+<td>Rapture, peak <code>dN/dt</code> (years)</td>
+<td>12.5 / 28.5 / 39.1</td>
+<td>8.0 / 14.6 / 28.7</td>
+<td>5.6 / 11.2 / 29.5</td>
+</tr>
+<tr>
+<td>Pre-rapture window (years)</td>
+<td>11.0 / 26.4 / 37.5</td>
+<td>6.7 / 12.7 / 27.4</td>
+<td>4.4 / 10.1 / 28.5</td>
+</tr>
+<tr>
+<td>Users at ignition</td>
+<td>1,500 / 4,600 / 14,000</td>
+<td>2,400 / 6,800 / 16,000</td>
+<td>6,100 / 25,000 / 83,000</td>
+</tr>
+<tr>
+<td><code>T_n</code> first exceeds <code>B_n</code> (years)</td>
+<td>11.4 / 28.2 / 37.6</td>
+<td>6.8 / 19.4 / 35.8</td>
+<td>4.0 / 7.3 / 22.8</td>
+</tr>
+</tbody></table></div>
+<p>Leading observables, read two years before the peak:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Observable</th>
+<th>What it shows near the inflection</th>
+<th>Median two years out</th>
+</tr></thead><tbody>
+<tr>
+<td>Active users</td>
+<td>In the tens of millions and compounding</td>
+<td>89M fast, 127M modest</td>
+</tr>
+<tr>
+<td><code>T_n / B_n</code></td>
+<td><strong>The clearest signal.</strong> It crosses 1 years before the peak and is in the hundreds by then, because work, and so the tail, runs ahead of users</td>
+<td>176 fast, 553 modest</td>
+</tr>
+<tr>
+<td>Trailing 12-month <code>d ln P/dt</code></td>
+<td>Positive but noisy; alone it is a weak signal</td>
+<td>+0.49 fast, +0.19 modest</td>
+</tr>
+<tr>
+<td>Fee burn over issuance</td>
+<td>Stays under 5%; it does not signal the inflection</td>
+<td>0.7% fast, 0.9% modest</td>
+</tr>
+</tbody></table></div>
+<p>The window is long. Price turns up within one to three years, but the peak of adoption is a decade away in the median modest and fast path. The on-chain sign that the network has left the bootstrap era is <code>T_n</code> overtaking <code>B_n</code>.</p>
+<h2 id="6-scale-and-the-64-bit-limits">6. Scale and the 64-bit limits</h2>
+<p>Scaling <code>(B_0, T_g)</code> by <code>λ</code> multiplies every XPI amount by <code>λ</code> and divides every price by <code>λ</code>. Running the simulation at <code>λ = 1</code> and <code>λ = 10</code> changes the dimensionless outputs by less than 0.01%, so the paths below serve every scale.</p>
+<p><strong>Cumulative minted supply</strong> (median, before burns, fast adoption, no explicit burns). "Baseline" takes hardware as mature after its bounded gains. "Leap" forces a further efficiency jump on top.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Users</th>
+<th>Hardware</th>
+<th>100 years, XPI</th>
+<th>% of 2^62</th>
+<th>% of 2^64</th>
+<th>500 years, XPI</th>
+<th>% of 2^62</th>
+<th>% of 2^64</th>
+<th>Crosses 2^62</th>
+<th>Crosses 2^64</th>
+</tr></thead><tbody>
+<tr>
+<td>100M</td>
+<td>baseline</td>
+<td>61T</td>
+<td>1,327%</td>
+<td>332%</td>
+<td>159T</td>
+<td>3,444%</td>
+<td>861%</td>
+<td>year 23</td>
+<td>year 41</td>
+</tr>
+<tr>
+<td>100M</td>
+<td>100× leap</td>
+<td>569T</td>
+<td>12,349%</td>
+<td>3,087%</td>
+<td>1,476T</td>
+<td>32,009%</td>
+<td>8,002%</td>
+<td>year 14</td>
+<td>year 17</td>
+</tr>
+<tr>
+<td>100M</td>
+<td>1,000× leap</td>
+<td>1,806T</td>
+<td>39,157%</td>
+<td>9,789%</td>
+<td>4,752T</td>
+<td>103,051%</td>
+<td>25,763%</td>
+<td>year 13</td>
+<td>year 15</td>
+</tr>
+<tr>
+<td>1B</td>
+<td>baseline</td>
+<td>167T</td>
+<td>3,619%</td>
+<td>905%</td>
+<td>1,058T</td>
+<td>22,932%</td>
+<td>5,733%</td>
+<td>year 16</td>
+<td>year 24</td>
+</tr>
+<tr>
+<td>1B</td>
+<td>100× leap</td>
+<td>1,581T</td>
+<td>34,276%</td>
+<td>8,569%</td>
+<td>8,683T</td>
+<td>188,282%</td>
+<td>47,070%</td>
+<td>year 13</td>
+<td>year 17</td>
+</tr>
+<tr>
+<td>1B</td>
+<td>1,000× leap</td>
+<td>5,038T</td>
+<td>109,246%</td>
+<td>27,312%</td>
+<td>26,032T</td>
+<td>564,470%</td>
+<td>141,118%</td>
+<td>year 13</td>
+<td>year 15</td>
+</tr>
+<tr>
+<td>8B</td>
+<td>baseline</td>
+<td>394T</td>
+<td>8,550%</td>
+<td>2,137%</td>
+<td>3,016T</td>
+<td>65,397%</td>
+<td>16,349%</td>
+<td>year 16</td>
+<td>year 20</td>
+</tr>
+<tr>
+<td>8B</td>
+<td>100× leap</td>
+<td>3,936T</td>
+<td>85,339%</td>
+<td>21,335%</td>
+<td>29,674T</td>
+<td>643,459%</td>
+<td>160,865%</td>
+<td>year 12</td>
+<td>year 16</td>
+</tr>
+<tr>
+<td>8B</td>
+<td>1,000× leap</td>
+<td>12,432T</td>
+<td>269,565%</td>
+<td>67,391%</td>
+<td>79,568T</td>
+<td>1,725,349%</td>
+<td>431,337%</td>
+<td>year 11</td>
+<td>year 15</td>
+</tr>
+</tbody></table></div>
+<p>A residual 2%/yr fall in hash cost on top of the 1,000× leap multiplies the 100-year figures by about 1.7 and the 500-year figures by about 20 to 40. In paths that never ignite, supply stays near <code>R_0</code>, 3.4% of 2^62.</p>
+<p><strong>Scale options.</strong> Baseline hardware; the last column is the worst case in the table above.</p>
+<div class="table-wrap"><table><thead><tr>
+<th><code>λ</code></th>
+<th><code>B_0</code> (XPI)</th>
+<th><code>T_g</code> (XPI)</th>
+<th><code>R_0</code> % of 2^62</th>
+<th>100M: crosses 2^62 / 2^64</th>
+<th>1B</th>
+<th>8B</th>
+<th>8B, 1,000× leap</th>
+<th>Price at year 100: 100M / 1B / 8B</th>
+</tr></thead><tbody>
+<tr>
+<td>0.01</td>
+<td>1,500</td>
+<td>3.78</td>
+<td>0.03%</td>
+<td>never / never (34% at 500 y)</td>
+<td>year 130 / never</td>
+<td>year 111 / year 264</td>
+<td>year 26 / year 33</td>
+<td>0.15 / 0.40 / 1.07 USD</td>
+</tr>
+<tr>
+<td>0.1</td>
+<td>15,000</td>
+<td>37.8</td>
+<td>0.34%</td>
+<td>year 69 / never</td>
+<td>year 42 / year 103</td>
+<td>year 27 / year 56</td>
+<td>year 16 / year 20</td>
+<td>0.015 / 0.040 / 0.107 USD</td>
+</tr>
+<tr>
+<td><strong>1</strong></td>
+<td><strong>150,000</strong></td>
+<td><strong>378</strong></td>
+<td><strong>3.41%</strong></td>
+<td><strong>year 23 / year 41</strong></td>
+<td><strong>year 16 / year 24</strong></td>
+<td><strong>year 16 / year 20</strong></td>
+<td><strong>year 11 / year 15</strong></td>
+<td><strong>0.0015 / 0.0040 / 0.0107 USD</strong></td>
+</tr>
+<tr>
+<td>10</td>
+<td>1,500,000</td>
+<td>3,780</td>
+<td>34.1%</td>
+<td>year 11 / year 15</td>
+<td>year 10 / year 14</td>
+<td>year 11 / year 14</td>
+<td>year 9 / year 10</td>
+<td>0.00015 / 0.00040 / 0.0011 USD</td>
+</tr>
+<tr>
+<td>26.67</td>
+<td>4,000,000</td>
+<td>10,080</td>
+<td>91.0%</td>
+<td>year 9 / year 12</td>
+<td>year 9 / year 11</td>
+<td>year 10 / year 12</td>
+<td>year 9 / year 10</td>
+<td>0.00006 / 0.00015 / 0.0004 USD</td>
+</tr>
+</tbody></table></div>
+<p><code>B_0 = 4,000,000</code> XPI is the largest round value whose reserve fits 2^62 (<code>B_0 ≤ 2^42</code> atoms). It leaves 9% of the range for everything the tail will ever pay.</p>
+<p><strong>Unit of account.</strong> At the current scale the mature price is 0.1 to 1 cent per XPI, already at the bottom of the 0.1-to-10-cent range that keeps everyday prices free of small decimals; <code>λ = 0.1</code> puts it at 1.5 to 11 cents. One atom is 10^-9 to 10^-8 dollars at <code>λ = 1</code> and 10^-6 dollars at <code>λ = 0.01</code> with 8 billion users, so it stays far below a cent at every scale considered. A fixed bound also applies: a 100-trillion-dollar market cap spread over 2^62 atoms makes one XPI worth at least 21.7 dollars, so cents-per-XPI at world scale and a supply inside 2^62 cannot both hold.</p>
+<p><strong>Intermediate arithmetic</strong> (<code>arithmetic_audit</code>, exact integers).</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Quantity</th>
+<th>Width needed</th>
+<th>Limit</th>
+<th>Verdict</th>
+</tr></thead><tbody>
+<tr>
+<td><code>R_0</code></td>
+<td>3.41% of 2^62</td>
+<td><code>u64</code>, <code>MAX_MONEY</code></td>
+<td>fits</td>
+</tr>
+<tr>
+<td><code>r_boot &gt;&gt; k_boot</code>, <code>R - B</code></td>
+<td>never above <code>R_0</code></td>
+<td><code>u64</code></td>
+<td>fits; no overflow possible</td>
+</tr>
+<tr>
+<td>Tail numerator <code>T_g² · W</code> at <code>W = 2^256 − 1</code></td>
+<td>313 bits (320 at <code>λ = 10</code>)</td>
+<td><code>u384</code></td>
+<td>fits for any <code>T_g ≤ 2^62</code></td>
+</tr>
+<tr>
+<td>Tail <code>isqrt(T_g² W / W_g)</code></td>
+<td>reaches 2^62 at 1.49 × 10^20 <code>W_g</code>, 2^64 at 2.38 × 10^21 <code>W_g</code></td>
+<td><code>u64</code> field</td>
+<td>largest work in any stress path: 3.83 × 10^19 <code>W_g</code></td>
+</tr>
+<tr>
+<td>Largest tail in any path, 500 years</td>
+<td>2.35 × 10^15 atoms baseline (0.05% of 2^62); 2.33 × 10^18 atoms with 1,000× leap + 2%/yr (51% of 2^62, 13% of 2^64)</td>
+<td><code>u64</code>, <code>MAX_MONEY</code></td>
+<td>fits at <code>λ = 1</code>; <strong>overflows <code>u64</code> at <code>λ ≥ 8</code></strong> in that path</td>
+</tr>
+<tr>
+<td><code>L_tx</code> radicand <code>X² · S · W_g / W</code></td>
+<td>307 bits at <code>X = 2^96</code>, <code>S = 2^64</code></td>
+<td><code>u384</code></td>
+<td>fits</td>
+</tr>
+<tr>
+<td>Byte-fee radicand, 1 MB transaction</td>
+<td>155 bits</td>
+<td><code>u384</code></td>
+<td>fits</td>
+</tr>
+<tr>
+<td><code>Q</code> subsidy branch at <code>C = 2^64</code></td>
+<td>192 bits</td>
+<td><code>u384</code></td>
+<td>fits</td>
+</tr>
+<tr>
+<td>Coinbase entitlement <code>S + G/2 + bounty</code></td>
+<td>95 bits</td>
+<td><code>u128</code></td>
+<td>fits</td>
+</tr>
+<tr>
+<td>Supply totals in the node (<code>kernel/coinstats.h</code>, <code>index/coinstatsindex.h</code>: <code>total_amount</code>, <code>total_subsidy</code>, unspendable totals)</td>
+<td>above 2^63 atoms in year 20–41 of an ignited chain</td>
+<td><code>Amount</code> is <code>int64</code></td>
+<td><strong>overflows; signed overflow is undefined behaviour in C++</strong></td>
+</tr>
+</tbody></table></div>
+<p>The pinned <code>lotusd</code> tree also still has <code>MAX_MONEY = 21000000 * COIN</code> in <code>consensus/amount.h</code>.</p>
+<p><strong>Proposed closing text for the open item</strong> (for the owner to accept or change): <em><code>MonetaryState</code> keeps <code>tail_subsidy:u64</code>. A block whose tail or subsidy does not fit <code>u64</code>, or whose subsidy exceeds <code>MAX_MONEY</code>, is invalid. For the approved constants that takes per-block work above 1.49 × 10^20 <code>W_g</code>; the most extreme simulated path (8 billion users, a 1,000-fold hardware leap and 2%/yr further gains for 500 years) reaches 3.83 × 10^19 <code>W_g</code>. This is a limit on one block's work, not on supply. Total supply is unbounded, is not consensus state, and passes 2^63 atoms within decades of adoption; every implementation computes supply totals in 128-bit or wider integers.</em> This is the placeholder the reference model already implements, stated as a rule. It is a cap at an unreachable work level, which P06 flags as "a supply cap by another name"; the alternative is to widen the field to <code>u128</code> and split an entitlement above <code>MAX_MONEY</code> over several coinbase outputs.</p>
+<h2 id="7-trade-offs-and-failure-modes">7. Trade-offs and failure modes</h2>
+<p>The table below weighs the current constants, as the first version of this note did. The revised recommendation trades them differently: it gives up the approved 100 billion XPI at year 4 and the eight-fold headroom of the tail field, and buys a longer-paid handoff, about a tenth of the later dilution and whole-XPI everyday prices.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Choice</th>
+<th>Buys</th>
+<th>Costs</th>
+</tr></thead><tbody>
+<tr>
+<td><code>k_boot = 20</code> (not 21)</td>
+<td>100 billion XPI at year 4, as the owner asked</td>
+<td>Nothing measurable: 21 is +0.3 (0.3) points</td>
+</tr>
+<tr>
+<td>Current tail (not 0.1×)</td>
+<td>8 points of handoff; proof-of-work security between bootstrap and tail</td>
+<td>Supply about 10 times larger in ignited worlds than with a tenth of the tail</td>
+</tr>
+<tr>
+<td><code>λ = 1</code> (not 10)</td>
+<td>2^62 crossed in year 16–23, not 10–11; the tail field keeps 8 times headroom in the worst path</td>
+<td>XPI issued is a tenth of what <code>λ = 10</code> would issue</td>
+</tr>
+<tr>
+<td><code>λ = 1</code> (not 0.1)</td>
+<td>Keeps the approved 100 billion XPI at year 4</td>
+<td>Mature price 0.1–1 cent, not 1.5–11 cents; 2^62 crossed decades sooner</td>
+</tr>
+</tbody></table></div>
+<p>Failure modes that no cell of the sweep removes: about 100% net inflation in the peak year of the ASIC transition; 3–6% a year in the fourth decade; near-zero proof-of-work security in worlds that stall; handoff failing in half of boom-bust worlds.</p>
+<p>Open for the owner:</p>
+<ol>
+<li>Accept or change the pass thresholds (0.1%/yr security ratio, 25% work cliff, 3% spike, 25% of ceiling).</li>
+<li>Decide whether the inflation path above is acceptable. If not, the tail formula is the lever.</li>
+<li>Accept the closing text for the <code>u64</code> item, or choose the <code>u128</code> alternative.</li>
+<li>Move the node's supply totals to 128-bit and replace the inherited <code>MAX_MONEY</code> in <code>lotusd</code> (daemon work, not done here).</li>
+</ol>
+<h2 id="reproducing">Reproducing</h2>
+<p>From the repository root, with numpy:</p>
+<pre><code class="language-bash">python3 docs/lotus-v2/tools/lotus_monetary_sim.py --selfcheck   # integer rules, exact vs float, reference package
+python3 docs/lotus-v2/tools/lotus_monetary_sim.py               # fan-regimes.svg, pre-rapture.json
+python3 docs/lotus-v2/tools/lotus_monetary_sweep.py 24          # sweep.json, heatmap.svg (about 90 s on 8 cores)
+python3 docs/lotus-v2/tools/lotus_monetary_scale.py             # scale.json (about 90 s)</code></pre>
+<p>Outputs are in <a href="../monetary-sim/"><code>../monetary-sim/</code></a>. Every random draw comes from a fixed seed. These scripts replace the prototype <code>lotus_reflexive_sim.py</code> and <code>lotus_consensus_sweep.py</code>, which used one parameter set per regime, a smooth 8%/yr hardware trend, and no selling pressure, shutdown hysteresis or ensemble.</p>
+<p><code>python3 docs/lotus-v2/tools/lotus_monetary_rapture.py</code> writes the tipping-point timing and the published paths under each case of section 4d (a few minutes on 8 cores); <code>lotus_monetary_rapture_infographic.py</code> then rebuilds the infographic pages, and <code>node scripts/economic-rapture-data.mjs</code> in <code>web/lotus-net</code> the site's data.</p>
+<p>The revision adds two runs: <code>python3 docs/lotus-v2/tools/lotus_monetary_sweep.py 24 --fine</code> (writes <code>sweep-fine.json</code> and <code>heatmap-fine.svg</code>, about two minutes) and <code>python3 docs/lotus-v2/tools/lotus_monetary_scale.py 22 1000000 700</code> (stress of one constant set: <code>k_boot</code>, <code>B_0</code> and <code>T_g</code> in XPI).</p>
+<h2 id="references">References</h2>
+<ol>
+<li>Auer, Cornelli, Doerr, Frost, Gambacorta, <em>Crypto trading and Bitcoin prices: evidence from a new database of retail adoption</em>, BIS Working Paper 1049, 2022. &lt;https://www.bis.org/publ/work1049.htm&gt;</li>
+<li><em>Crypto shocks and retail losses</em>, BIS Bulletin 69, 2023. &lt;https://www.bis.org/publ/bisbull69.htm&gt;</li>
+<li>Liu, Tsyvinski, <em>Risks and Returns of Cryptocurrency</em>, Review of Financial Studies 34(6), 2021. &lt;https://www.nber.org/papers/w24877&gt;</li>
+<li>Wheatley, Sornette, Huber, Reppen, Gantner, <em>Are Bitcoin bubbles predictable?</em>, Royal Society Open Science, 2019. &lt;https://arxiv.org/abs/1803.05663&gt;</li>
+<li>Odean, <em>Are Investors Reluctant to Realize Their Losses?</em>, Journal of Finance, 1998.</li>
+<li>Tversky, Kahneman, <em>Advances in Prospect Theory</em>, Journal of Risk and Uncertainty, 1992.</li>
+<li>Cagan, <em>The Monetary Dynamics of Hyperinflation</em>, 1956.</li>
+<li>Alvarez, Argente, Van Patten, <em>Are cryptocurrencies currencies? Bitcoin as legal tender in El Salvador</em>, Science, 2023.</li>
+<li>Tóth et al., <em>Anomalous price impact and the critical nature of liquidity in financial markets</em>, Physical Review X, 2011.</li>
+<li>Public miner sales, 2022–2025: &lt;https://cointelegraph.com/news/100-public-bitcoin-miners-sold-almost-everything-they-mined-in-2022&gt;, &lt;https://cointelegraph.com/news/publicly-mining-firms-sold-40-btc-march-2025&gt;</li>
+<li><strong>[Chancellor 2026]</strong> Shammah Chancellor, <em>Adaptive PoW Monetary Policy Without Oracles</em>, Lotus Network Technical Paper, 2026.</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>

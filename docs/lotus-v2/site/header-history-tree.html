@@ -268,7 +268,7 @@
 <a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
 <a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
 <a class="nav-link" href="psbt.html">Native PSBT Profile</a>
-<a class="nav-link" href="browser-connect.html">Browser Connect (lotus-connect/1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
@@ -369,7 +369,7 @@ HeaderCountBinding(ChainID, count: u64, tree_root: h32) -&gt; h32:
 <h3 id="3-2-computing-headerhistoryroot-from-headerhistoryfrontier">3.2 Computing <code>HeaderHistoryRoot</code> from <code>HeaderHistoryFrontier</code></h3>
 <p>Given <code>frontier</code> with <code>count</code> committed prior headers:</p>
 <ul>
-<li><strong>Genesis (<code>count == 0</code>, height <span class="math-inline">$H = 0$</span>):</strong> Returns <code>NULL_HASH</code> (<code>0x00^32</code>). In <code>StateRoot</code>, <code>history_root</code> is omitted when <code>history_root == NULL_HASH</code> so the Genesis block's <code>hashStateRoot</code> and PoW nonce are preserved verbatim. A null root is only valid at height 0: a node derives the root for a fast-sync pivot from its own headers and rejects any other value, including null.</li>
+<li><strong>Genesis (<code>count == 0</code>, height <span class="math-inline">$H = 0$</span>):</strong> Returns <code>NULL_HASH</code> (<code>0x00^32</code>). In <code>StateRoot</code> the Genesis <code>history_root</code> is written explicitly as 32 zero bytes, so the committed <code>MonetaryState</code> is 132 bytes at every height (owner decision 2026-12-05). The earlier rule omitted a <code>NULL_HASH</code> root to keep an already-mined Genesis; the genesis blocks have since been re-mined and nothing has launched. The development profile's version 1 record still omits it. A null root is only valid at height 0: a node derives the root for a fast-sync pivot from its own headers and rejects any other value, including null.</li>
 <li><strong>Post-Genesis (<code>count &gt;= 1</code>, height <span class="math-inline">$H \ge 1$</span>):</strong> Let <span class="math-inline">$k_0 = \text{ctz}(\text{count})$</span> be the index of the lowest set bit of <code>count</code> and <span class="math-inline">$L = 63 - \text{clz}(\text{count})$</span> be the index of the highest set bit of <code>count</code>:</li>
 <li><strong>Exact power of two (<span class="math-inline">$k_0 == L$</span>):</strong> <code>tree_root = frontier.peaks[L]</code> (the tree is a single complete binary tree of height <span class="math-inline">$L$</span>).</li>
 <li><strong>Non-power of two (<span class="math-inline">$k_0 &lt; L$</span>):</strong> Fold active peaks from lowest level <span class="math-inline">$k_0$</span> up to <span class="math-inline">$L$</span>, promoting partial right edges with <code>NULL_HASH</code>: ``<code>text acc = HeaderInternalHash(ChainID, k0, frontier.peaks[k0], NULL_HASH) for k in (k0 + 1) .. L: if ((frontier.count &gt;&gt; k) &amp; 1) == 1: acc = HeaderInternalHash(ChainID, k, frontier.peaks[k], acc) else: acc = HeaderInternalHash(ChainID, k, acc, NULL_HASH) tree_root = acc </code>``</li>
@@ -409,7 +409,7 @@ HeaderCountBinding(ChainID, count: u64, tree_root: h32) -&gt; h32:
 <p>Before proofs can be offered, a design has to settle:</p>
 <ol>
 <li><strong>What the anchor is (open question).</strong> Block <span class="math-inline">$H$</span> commits only the <span class="math-inline">$H$</span> blocks below it, so the root over blocks <span class="math-inline">$0..H$</span> is committed by block <span class="math-inline">$H + 1$</span>. Either the anchor is "the highest block covered", in which case its root is committed by the next block and the root for the current tip isn't committed by anything yet, or the anchor is "the block whose header commits the root", in which case the count equals the anchor's height, height 0 can't be an anchor, and the tip can't prove itself.</li>
-<li><strong>How to open <code>state_root</code>.</strong> <code>history_root</code> sits inside <code>StateRoot(chain, height, utxo_root, monetary || history_root)</code>. A client holding only a header needs <code>utxo_root</code> and the 56-byte monetary state as well, so the proof must carry them. The roughly 1 KB size in section 1 assumes this is solved and doesn't include them.</li>
+<li><strong>How to open <code>state_root</code>.</strong> <code>history_root</code> sits inside <code>StateRoot(chain, height, utxo_root, monetary || history_root)</code>. A client holding only a header needs <code>utxo_root</code> and the 100-byte monetary state as well, so the proof must carry them. The roughly 1 KB size in section 1 assumes this is solved and doesn't include them.</li>
 <li><strong>What the verifier takes.</strong> It should resolve an anchor block and compare against its header, rather than accept a root from the caller.</li>
 </ol>
 <hr/>
