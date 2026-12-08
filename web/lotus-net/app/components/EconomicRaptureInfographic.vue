@@ -752,7 +752,7 @@ const phases = computed(() => [
             <div class="ri-live-kpi ri-live-kpi--lotus">
               <span>{{ k("live.kpiGlobalShare") }}</span>
               <strong>{{ liveMacroAtPlayhead.globalPct }}</strong>
-              <small v-if="liveProxyEnsemble && liveProxyEnsemble.tippingRatePct === 0">{{ k("live.noTipBadge") }}</small>
+              <small>{{ liveProxyEnsemble && liveProxyEnsemble.tippingRatePct === 0 ? k("live.noTipBadge") : "\u00A0" }}</small>
             </div>
           </div>
 
@@ -967,11 +967,13 @@ const phases = computed(() => [
 }
 .ri-live-kpi {
   padding: 0.6rem 0.85rem;
+  min-height: 4.55rem;
   border-radius: 0.7rem;
   border: 1px solid #e1d5e8;
   background: #fff;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 0.1rem;
 }
 .ri-live-kpi--lotus {
@@ -1176,6 +1178,7 @@ const phases = computed(() => [
   color: var(--purple);
   font-size: clamp(1.25rem, 5.4cqi, 1.9rem);
   font-weight: 900;
+  white-space: nowrap;
   line-height: 1.1;
   overflow-wrap: anywhere;
 }
