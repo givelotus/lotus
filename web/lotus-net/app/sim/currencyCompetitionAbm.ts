@@ -174,10 +174,14 @@ export interface CurrencyCompTick {
   usdDebtTrappedPct: number;
   /** % of pairwise X -> Y bilateral trades settled in XPI this month (Kiyotaki-Wright). */
   bilateralXpiSettlementPct: number;
+  /** % of pairwise X -> Y bilateral trades settled in BTC this month (Kiyotaki-Wright). */
+  bilateralBtcSettlementPct: number;
   /** Expanding global active XPI participant count (starts at 1,000 pioneers; 0% in local town; 0 when Lotus disabled). */
   activeNetworkParticipants: number;
   /** Endogenous XPI real purchasing power index (100 at month 0; 0 when Lotus disabled). */
   xpiPriceIndex: number;
+  /** BTC real purchasing power index (100 at month 0). */
+  btcPriceIndex: number;
   /** Live annualized net XPI issuance rate (%/yr) from the accepted Lotus consensus schedule (bootstrap + moving-reference tail - 50% fee burn). */
   xpiNetIssuancePct: number;
   /** Endogenous XPI mining work/difficulty index (1.0 at month 0; 0 when Lotus disabled). */
@@ -655,8 +659,10 @@ function buildTick(
   pop: PopConfig,
   lotusActive: boolean,
   bilateralXpiSettlementPct: number,
+  bilateralBtcSettlementPct: number,
   activeNetworkParticipants: number,
   xpiPriceIndex: number,
+  btcPriceIndex: number,
   xpiNetIssuancePct: number,
   xpiDifficultyIndex: number,
   xpiSupplyIndex: number,
@@ -760,8 +766,10 @@ function buildTick(
     merchantXpiPct,
     usdDebtTrappedPct,
     bilateralXpiSettlementPct: round2(bilateralXpiSettlementPct),
+    bilateralBtcSettlementPct: round2(bilateralBtcSettlementPct),
     activeNetworkParticipants: Math.round(activeNetworkParticipants),
     xpiPriceIndex: round2(xpiPriceIndex),
+    btcPriceIndex: round2(btcPriceIndex),
     xpiNetIssuancePct: round2(xpiNetIssuancePct),
     xpiDifficultyIndex: round2(xpiDifficultyIndex),
     xpiSupplyIndex: round2(xpiSupplyIndex),
@@ -870,8 +878,10 @@ export function runCurrencyCompSim(
     pop,
     lotusActive,
     0,
+    0,
     activeNetworkParticipants,
     xpiPriceIndex,
+    100,
     xpiNetIssuancePct,
     xpiDifficultyIndex,
     xpiSupplyIndex,
@@ -954,6 +964,7 @@ export function runCurrencyCompSim(
     //    modulated by Gresham's Law under fixed-rate legal-tender enforcement.
     let pairTotalTrades = 0;
     let pairXpiTrades = 0;
+    let pairBtcTrades = 0;
     const agentPairXpiSuccess = new Array<number>(pop.totalAgents).fill(0);
     const agentPairAttempts = new Array<number>(pop.totalAgents).fill(0);
     const prev6mPrice = xpiPriceHistory[Math.max(0, xpiPriceHistory.length - 7)]!;
@@ -971,14 +982,19 @@ export function runCurrencyCompSim(
       0.85,
     );
 
-    if (lotusActive) {
-      for (let i = 0; i < pop.householdCount; i += 1) {
-        const buyer = agents[i]!;
-        const tradesThisMonth = Math.min(3, buyer.peers.length);
-        for (let t = 0; t < tradesThisMonth; t += 1) {
-          const partnerId = buyer.peers[(m + t) % buyer.peers.length]!;
-          const seller = agents[partnerId]!;
-          pairTotalTrades += 1;
+    for (let i = 0; i < pop.householdCount; i += 1) {
+      const buyer = agents[i]!;
+      const tradesThisMonth = Math.min(3, buyer.peers.length);
+      for (let t = 0; t < tradesThisMonth; t += 1) {
+        const partnerId = buyer.peers[(m + t) % buyer.peers.length]!;
+        const seller = agents[partnerId]!;
+        pairTotalTrades += 1;
+
+        if (buyer.acceptsBtc && seller.acceptsBtc) {
+          pairBtcTrades += 1;
+        }
+
+        if (lotusActive) {
           agentPairAttempts[buyer.id]! += 1;
           agentPairAttempts[seller.id]! += 1;
 
@@ -1018,6 +1034,8 @@ export function runCurrencyCompSim(
 
     const bilateralXpiSettlementPct =
       pairTotalTrades > 0 ? (pairXpiTrades / pairTotalTrades) * 100 : 0;
+    const bilateralBtcSettlementPct =
+      pairTotalTrades > 0 ? (pairBtcTrades / pairTotalTrades) * 100 : 0;
     const bilateralFrac = bilateralXpiSettlementPct / 100;
 
     // 3. Expanding participant pool, accepted Lotus consensus issuance (lotusMonetary.ts),
@@ -1428,8 +1446,10 @@ export function runCurrencyCompSim(
       pop,
       lotusActive,
       bilateralXpiSettlementPct,
+      bilateralBtcSettlementPct,
       activeNetworkParticipants,
       xpiPriceIndex,
+      alexPower,
       xpiNetIssuancePct,
       xpiDifficultyIndex,
       xpiSupplyIndex,

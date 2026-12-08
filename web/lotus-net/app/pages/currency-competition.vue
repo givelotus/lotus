@@ -1453,7 +1453,7 @@ const neighborCards = computed<NeighborCardView[]>(() => {
             <div class="cc-view">
               <p class="cc-view-intro">{{ t("currencyComp.forces.intro") }}</p>
 
-              <div class="cc-mech-strip">
+              <div v-if="params.lotusEnabled" class="cc-mech-strip">
                 <div class="cc-mech-card">
                   <span class="cc-mech-label">{{ t("currencyComp.mechanics.bilateralLabel") }}</span>
                   <strong class="cc-mech-val">{{ latest.bilateralXpiSettlementPct.toFixed(1) }}%</strong>
@@ -1473,6 +1473,28 @@ const neighborCards = computed<NeighborCardView[]>(() => {
                   <span class="cc-mech-label">{{ t("currencyComp.mechanics.issuanceLabel") }}</span>
                   <strong class="cc-mech-val">{{ formatSignedPct(latest.xpiNetIssuancePct) }}/yr</strong>
                   <span class="cc-mech-hint">{{ t("currencyComp.mechanics.issuanceHint", { btc: formatBtcIssuance(latest.btcIssuancePct) }) }}</span>
+                </div>
+              </div>
+              <div v-else class="cc-mech-strip">
+                <div class="cc-mech-card">
+                  <span class="cc-mech-label">{{ t("currencyComp.mechanics.btcBilateralLabel") }}</span>
+                  <strong class="cc-mech-val">{{ latest.bilateralBtcSettlementPct.toFixed(1) }}%</strong>
+                  <span class="cc-mech-hint">{{ t("currencyComp.mechanics.btcBilateralHint") }}</span>
+                </div>
+                <div class="cc-mech-card">
+                  <span class="cc-mech-label">{{ t("currencyComp.mechanics.btcCheckoutSavingsLabel") }}</span>
+                  <strong class="cc-mech-val">{{ latest.btcPaymentSharePct.toFixed(1) }}% / {{ latest.btcSavingsSharePct.toFixed(1) }}%</strong>
+                  <span class="cc-mech-hint">{{ t("currencyComp.mechanics.btcCheckoutSavingsHint") }}</span>
+                </div>
+                <div class="cc-mech-card">
+                  <span class="cc-mech-label">{{ t("currencyComp.mechanics.btcPriceLabel") }}</span>
+                  <strong class="cc-mech-val">{{ latest.btcPriceIndex.toFixed(0) }}</strong>
+                  <span class="cc-mech-hint">{{ t("currencyComp.mechanics.btcPriceHint") }}</span>
+                </div>
+                <div class="cc-mech-card">
+                  <span class="cc-mech-label">{{ t("currencyComp.mechanics.btcIssuanceLabel") }}</span>
+                  <strong class="cc-mech-val">+{{ formatBtcIssuance(latest.btcIssuancePct) }}/yr</strong>
+                  <span class="cc-mech-hint">{{ t("currencyComp.mechanics.btcIssuanceHint") }}</span>
                 </div>
               </div>
 

@@ -2665,7 +2665,15 @@
       "priceLabel": "Endogener XPI-Wertindex",
       "priceHint": "100 in Monat 0; schwankt frei nach realer Nachfrage gegenüber dem Lotus-Konsensangebot.",
       "issuanceLabel": "Netto-XPI-Emission (Bootstrap + Gleitender Tail − Burn)",
-      "issuanceHint": "Startet bei 12 Monaten Kettenalter; 42T-Bootstrap (~11,1 J. Halbwertszeit) + 2-J.-gleitender Referenz-Tail − 50 % Gebührenverbrennung; BTC-Emission: {btc} %/J."
+      "issuanceHint": "Startet bei 12 Monaten Kettenalter; 42T-Bootstrap (~11,1 J. Halbwertszeit) + 2-J.-gleitender Referenz-Tail − 50 % Gebührenverbrennung; BTC-Emission: {btc} %/J.",
+      "btcBilateralLabel": "Bilaterale X → Y BTC-Geschäfte",
+      "btcBilateralHint": "Anteil direkter bilateraler Geschäfte in BTC (Kiyotaki-Wright); Lotus ist deaktiviert.",
+      "btcCheckoutSavingsLabel": "BTC-Zahlungen vs. Sparen",
+      "btcCheckoutSavingsHint": "Alltags-Zahlungsanteil im Vergleich zum Wertaufbewahrungsanteil.",
+      "btcPriceLabel": "BTC-Realwert-Index",
+      "btcPriceHint": "100 in Monat 0; verfolgt die reale Kaufkraft von BTC über Halvings und Volatilität.",
+      "btcIssuanceLabel": "Jährliche BTC-Emission",
+      "btcIssuanceHint": "Begrenzte Block-Subvention mit Halbierung alle 4 Jahre; XPI ist in diesem Lauf deaktiviert."
     }
   },
   "abmSwitcher": {

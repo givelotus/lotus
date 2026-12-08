@@ -2665,7 +2665,15 @@
       "priceLabel": "Endogenous XPI Value Index",
       "priceHint": "100 at Month 0; floats freely from demand vs. Lotus consensus supply.",
       "issuanceLabel": "Net XPI Issuance (Bootstrap + Moving Tail − Burn)",
-      "issuanceHint": "Starts at 12-month chain age; 42T bootstrap (~11.1yr half-life) + 2yr moving-reference tail − 50% fee burn; BTC issuance: {btc}%/yr."
+      "issuanceHint": "Starts at 12-month chain age; 42T bootstrap (~11.1yr half-life) + 2yr moving-reference tail − 50% fee burn; BTC issuance: {btc}%/yr.",
+      "btcBilateralLabel": "Pairwise X → Y BTC Trades",
+      "btcBilateralHint": "Share of direct bilateral trades settled in BTC (Kiyotaki-Wright); Lotus is disabled.",
+      "btcCheckoutSavingsLabel": "BTC Checkout vs. Savings",
+      "btcCheckoutSavingsHint": "Everyday checkout share vs. store-of-value hoarding share.",
+      "btcPriceLabel": "BTC Real Value Index",
+      "btcPriceHint": "100 at Month 0; tracks BTC real purchasing power through halvings and volatility.",
+      "btcIssuanceLabel": "BTC Annualized Issuance",
+      "btcIssuanceHint": "Fixed-cap block subsidy halving every 4 years; XPI is disabled in this run."
     }
   },
   "abmSwitcher": {

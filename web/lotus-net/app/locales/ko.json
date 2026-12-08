@@ -2665,7 +2665,15 @@
       "priceLabel": "내생적 XPI 가치 지수",
       "priceHint": "0개월=100; 실수요와 Lotus 합의 공급에 따라 자유롭게 변동합니다.",
       "issuanceLabel": "순 XPI 발행률 (부트스트랩 + 이동 테일 − 소각)",
-      "issuanceHint": "체인 연령 12개월에서 시작; 42T 부트스트랩(반감기 약 11.1년) + 2년 이동 참조 테일 − 수수료 50% 소각; BTC 발행률: 연 {btc}%."
+      "issuanceHint": "체인 연령 12개월에서 시작; 42T 부트스트랩(반감기 약 11.1년) + 2년 이동 참조 테일 − 수수료 50% 소각; BTC 발행률: 연 {btc}%.",
+      "btcBilateralLabel": "양자 간 X → Y BTC 거래",
+      "btcBilateralHint": "직접 양자 거래 중 BTC로 결제된 비율(Kiyotaki-Wright). Lotus가 비활성화되었습니다.",
+      "btcCheckoutSavingsLabel": "BTC 결제 vs. 저축 비중",
+      "btcCheckoutSavingsHint": "일상 결제 비중 대비 가치 저장(보유) 비중.",
+      "btcPriceLabel": "BTC 실질 가치 지수",
+      "btcPriceHint": "0개월 차 100 기준; 반감기와 변동성을 거친 BTC의 실질 구매력을 추적합니다.",
+      "btcIssuanceLabel": "BTC 연환산 발행률",
+      "btcIssuanceHint": "4년마다 반감되는 고정 상한 블록 보상. 이번 실행에서는 XPI가 꺼져 있습니다."
     }
   },
   "abmSwitcher": {
