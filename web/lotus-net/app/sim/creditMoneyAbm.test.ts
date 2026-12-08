@@ -7,6 +7,13 @@ import {
   runCreditMoneySim,
   type CreditMoneyParams,
 } from './creditMoneyAbm.ts';
+import {
+  EMPIRICAL_CREDIT_MONEY_DATASETS,
+  JAPAN_1990_2020_PP,
+  TURKEY_2015_2025_PP,
+  US_1971_1985_PP,
+  US_ACTUAL_PURCHASING_POWER_1995_2025,
+} from '../data/empiricalBenchmarks.ts';
 
 const FAIR_CONTROL_BASE: CreditMoneyParams = {
   interestRate: 0,
@@ -348,5 +355,47 @@ describe('Credit-Money ABM', () => {
     assert.equal(fair.maya.netWorth, fair.lotusMaya.netWorth);
     assert.equal(fair.maya.cash, fair.lotusMaya.cash);
     assert.equal(fair.maya.debt, fair.lotusMaya.debt);
+  });
+
+  it('9. empirical historical replays track official FRED/OECD purchasing power and WID.world Lorenz bounds', () => {
+    const actualPpEnd: Record<string, number> = {
+      us_1995_2025: US_ACTUAL_PURCHASING_POWER_1995_2025[US_ACTUAL_PURCHASING_POWER_1995_2025.length - 1]!,
+      us_1971_1985: US_1971_1985_PP[US_1971_1985_PP.length - 1]!,
+      japan_1990_2020: JAPAN_1990_2020_PP[JAPAN_1990_2020_PP.length - 1]!,
+      turkey_2015_2025: TURKEY_2015_2025_PP[TURKEY_2015_2025_PP.length - 1]!,
+    };
+
+    for (const [id, ds] of Object.entries(EMPIRICAL_CREDIT_MONEY_DATASETS)) {
+      const preset = CREDIT_MONEY_PRESETS[id as keyof typeof CREDIT_MONEY_PRESETS];
+      assert.ok(preset, `missing preset for empirical dataset ${id}`);
+      const snap = runCreditMoneySim(preset.params, ds.dataMonths);
+      const l = snap.latest;
+
+      // Exact closed-loop money accounting even under 12x historical CPI
+      assert.ok(
+        Math.abs(snap.accounting.fiat.residual) < 1e-6,
+        `[${id}] expected fiat accounting residual < 1e-6, got ${snap.accounting.fiat.residual}`,
+      );
+
+      // Purchasing power tracks official FRED/OECD CPI within +/-12 points
+      const targetPp = actualPpEnd[id]!;
+      assert.ok(
+        Math.abs(l.purchasingPower - targetPp) <= 12,
+        `[${id}] expected purchasingPower (${l.purchasingPower}) within +/-12 of actual (${targetPp})`,
+      );
+
+      // Lorenz Gini stays within +/-0.10 of WID.world end-year Gini, and Top 10% within +/-18pp
+      const widGini = ds.lorenzGiniEnd!;
+      assert.ok(
+        Math.abs(l.gini - widGini) <= 0.10,
+        `[${id}] expected Gini (${l.gini}) within +/-0.10 of WID.world (${widGini})`,
+      );
+      const lastQ = ds.actualLorenzQuarterly![ds.actualLorenzQuarterly!.length - 1]!;
+      const widTop10 = 100 - lastQ[1]!;
+      assert.ok(
+        Math.abs(l.top10SharePct - widTop10) <= 18,
+        `[${id}] expected Top 10% (${l.top10SharePct}%) within +/-18pp of WID.world (${widTop10.toFixed(1)}%)`,
+      );
+    }
   });
 });

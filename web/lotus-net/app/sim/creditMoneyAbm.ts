@@ -1140,10 +1140,18 @@ export function runCreditMoneySim(
     const zirpAssetRent = isCreditMoneyActive
       ? Math.max(0, 0.055 - Math.max(0, baseAnnualRate)) * 1.18
       : 0;
+    // High-inflation real-asset / FX hedge channel (>10%/yr CPI):
+    // when currency debasement outpaces wages (e.g. Turkey 2015-2025 lira collapse),
+    // real-asset & FX holders preserve/expand their share while cash/wage earners absorb the inflation tax.
+    const inflationAssetRent =
+      isCreditMoneyActive && excessInflation > 0.06
+        ? Math.min(0.105, (excessInflation - 0.06) * 0.4)
+        : 0;
     const fiatRentShare = clamp(
       BASE_CAPITAL_RENT_SHARE +
         rentPolicyRate * RATE_RENT_SENSITIVITY +
         zirpAssetRent +
+        inflationAssetRent +
         Math.max(0, deficitFrac) * DEFICIT_RENT_SENSITIVITY,
       BASE_CAPITAL_RENT_SHARE,
       MAX_CAPITAL_RENT_SHARE,
