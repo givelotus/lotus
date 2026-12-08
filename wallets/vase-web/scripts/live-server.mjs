@@ -118,8 +118,10 @@ async function gateway(request, response, next, origin, account, handleMining) {
     "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'" + (account ? " 'wasm-unsafe-eval'" : "") + "; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   response.setHeader('x-content-type-options', 'nosniff');
   const site = request.headers['sec-fetch-site'];
-  const paymentEntry = request.url.split('?', 1)[0] === '/send';
-  if (paymentEntry) {
+  const pathname = request.url.split('?', 1)[0];
+  const paymentEntry = pathname === '/send';
+  const connectEntry = pathname === '/connect';
+  if (paymentEntry || connectEntry) {
     response.setHeader('cache-control', 'no-store');
     response.setHeader('referrer-policy', 'no-referrer');
     response.setHeader('x-robots-tag', 'noindex');
@@ -127,21 +129,21 @@ async function gateway(request, response, next, origin, account, handleMining) {
   // Allow a user following the preview site's link to load the public shell.
   // Requests for wallet data and Chronik continue to require a same-origin context.
   const enteringWallet = request.method === 'GET' && (request.url === '/' || request.url === '/live.html'
-      || request.url === launcherEntry || paymentEntry)
+      || request.url === launcherEntry || paymentEntry || connectEntry)
     && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
   if (!exactRequestHost(request, originHost) || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
     send(response, 403, { error: 'Open Vase at its configured origin.' });
     return;
   }
   if (await handleWalletEntryRequest(request, response, output)) return;
-  if (paymentEntry) {
+  if (paymentEntry || connectEntry) {
     if (testnetProfileId && !paymentMarker) {
       send(response, 404, { error: 'This testnet preview serves network status only.' });
       return;
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response.setHeader('allow', 'GET, HEAD');
-      send(response, 405, { error: 'Open the payment link in Vase.' });
+      send(response, 405, { error: connectEntry ? 'Open Sign in with Vase from the website.' : 'Open the payment link in Vase.' });
       return;
     }
     // Serve the live shell directly. The handoff query is never reflected or forwarded.

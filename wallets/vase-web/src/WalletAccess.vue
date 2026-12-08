@@ -10,6 +10,14 @@ import { useTestnetAppUpdate } from './testnet-app-update.js';
 import { extractPaymentRequestHash } from './pay-request.js';
 import { submittedReceipt } from './payment-intent.js';
 import { archiveVault, backup, openVault, vaultIdentifier, vaultStatus } from './vault.js';
+import AuthApproval from './AuthApproval.vue';
+import { startOpenerAuthSession } from './connect-session.js';
+import {
+  clearSignInGrants,
+  createSeedKeyAccess,
+  createSignInGrantStore,
+  formatGrantExpiry,
+} from './sign-in.js';
 import lotusIconUrl from '../public/lotus-icon.png';
 
 const loadWallet = () => import('./LiveWallet.vue');
@@ -23,9 +31,19 @@ const LiveWallet = defineAsyncComponent({
   ]),
 });
 
-const props = defineProps({ registration: Promise, paymentEntry: Object });
+const props = defineProps({ registration: Promise, paymentEntry: Object, connectEntry: Boolean });
 const { updateReady, applying, online, updateError, updated, applyUpdate } =
   useTestnetAppUpdate(props.registration, walletOrigin);
+
+const connectMissingOpener = ref(Boolean(props.connectEntry && !window.opener));
+const connectOriginInfo = ref(null);
+const connectApproval = ref(null);
+const connectBusy = ref(false);
+const connectRemember = ref(false);
+const connectStatus = ref('');
+const signedInSites = ref([]);
+let connectSession = null;
+let pendingApprovalResolve = null;
 
 const checkpoint = ref('');
 const walletIdentifier = ref('');
@@ -53,6 +71,12 @@ function setAccountBusy({owner,busy}) {
   else if(!busy && accountBusyOwner.value===owner)accountBusyOwner.value=null;
 }
 const accountRecord = shallowRef(null);
+const grantWalletId = computed(() => accountRecord.value?.walletId || walletIdentifier.value);
+const canRememberApproval = computed(() => (
+  connectApproval.value?.action === 'login'
+  && !connectApproval.value?.requestedChains?.length
+  && !connectApproval.value?.requestedCustomerInfo?.fields?.length
+));
 const accountNotice = ref('');
 const accountPrevious = ref(false);
 const accountChain = shallowRef(null);
@@ -84,6 +108,67 @@ function inspectMode() {
     if(accountRecord.value&&!matchWalletChain(accountRecord.value.scope,accountChain.value))throw new Error('Account wallet network binding differs from this release.');
   }
 }
+function refreshSignedInSites() {
+  if (!checkpoint.value || !grantWalletId.value) {
+    signedInSites.value = [];
+    return;
+  }
+  const now = Date.now();
+  const store = createSignInGrantStore(checkpoint.value, grantWalletId.value);
+  signedInSites.value = store.list()
+    .filter(grant => Date.parse(grant.expiresAt) > now)
+    .sort((a, b) => a.origin.localeCompare(b.origin));
+}
+function signOutSite(grant) {
+  if (!checkpoint.value || !grantWalletId.value) return;
+  createSignInGrantStore(checkpoint.value, grantWalletId.value).delete(grant.origin);
+  refreshSignedInSites();
+}
+function requestAuthApproval(approval, signal) {
+  return new Promise((resolve) => {
+    connectApproval.value = approval;
+    connectRemember.value = false;
+    connectBusy.value = false;
+    const finish = (decision) => {
+      signal.removeEventListener('abort', onAbort);
+      if (pendingApprovalResolve === finish) pendingApprovalResolve = null;
+      connectApproval.value = null;
+      resolve(decision);
+    };
+    const onAbort = () => finish({ approved: false });
+    pendingApprovalResolve = finish;
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+function decideSignIn(approved) {
+  if (!pendingApprovalResolve) return;
+  connectBusy.value = true;
+  const finish = pendingApprovalResolve;
+  finish({ approved, rememberOrigin: approved && canRememberApproval.value && connectRemember.value });
+}
+function stayLockedForSignIn() {
+  if (connectSession) connectSession.rejectLocked();
+  else window.close();
+}
+function startConnectHandshake() {
+  if (!props.connectEntry || connectMissingOpener.value || connectSession || !checkpoint.value) return;
+  connectSession = startOpenerAuthSession({
+    win: window,
+    getOptions: () => ({
+      grants: createSignInGrantStore(checkpoint.value, grantWalletId.value),
+      keys: createSeedKeyAccess(() => seed.value),
+      approve: requestAuthApproval,
+    }),
+    onOrigin: (info) => { connectOriginInfo.value = info; },
+    onState: (state) => { connectStatus.value = state === 'processing' ? 'Completing sign-in…' : ''; },
+    onClose: () => {
+      connectApproval.value = null;
+      pendingApprovalResolve = null;
+      connectSession = null;
+      window.close();
+    },
+  });
+}
 async function init() {
   try {
     try {checkpoint.value = (await walletCheckpoint()).hash;}
@@ -95,10 +180,15 @@ async function init() {
     }
     walletIdentifier.value = vaultIdentifier(checkpoint.value);
     inspectMode();
+    refreshSignedInSites();
+    startConnectHandshake();
     error.value = '';
   } catch { mode.value=''; error.value = 'Cannot reach or verify the wallet or its storage. Nothing has been replaced.'; }
 }
 function lock() {
+  const pendingApproval = pendingApprovalResolve;
+  pendingApprovalResolve = null;
+  connectApproval.value = null;
   accountNotice.value='';
   generation++;
   accountBusyOwner.value=null;
@@ -115,6 +205,7 @@ function lock() {
   eraseConfirm.value = '';
   file.value = undefined;
   clearSettings();
+  pendingApproval?.({ approved: true });
 }
 function resetTimer() {
   clearTimeout(timer);
@@ -136,7 +227,8 @@ async function submit() {
   void loadWallet().catch(() => {});
   try {
     if (!navigator.locks) throw new Error('Open Vase in a browser that supports secure wallet locking.');
-    await navigator.locks.request('vase-live-wallet-session', { ifAvailable: true }, async lease => {
+    const lockName = props.connectEntry && selected === 'unlock' ? 'vase-connect-session' : 'vase-live-wallet-session';
+    await navigator.locks.request(lockName, { ifAvailable: true }, async lease => {
       if (!lease) throw new Error('Lock the wallet in the other tab first.');
       if(inspectAccountWallet(checkpoint.value))throw new Error('An account wallet exists. Reload Vase before continuing.');
       if (selected === 'restore' && (!file.value || file.value.size > 8192)) throw new Error('Choose a Vase backup file.');
@@ -147,8 +239,10 @@ async function submit() {
       file.value = undefined;
       recoveryCode.value = '';
       seed.value = opened;
+      refreshSignedInSites();
       resetTimer();
       busy.value = false;
+      connectSession?.notifyUnlocked();
       await new Promise(resolve => { release = resolve; });
     });
   } catch (failure) { error.value = failure.message; }
@@ -203,7 +297,9 @@ async function performAccount(action,args) {
         seed.value=opened.seed;
         opened.dek?.fill(0);
         opened=undefined;
+        refreshSignedInSites();
         resetTimer();
+        connectSession?.notifyUnlocked();
         resolve();
         await holding;
       }catch(failure){
@@ -254,6 +350,7 @@ async function resetActiveWallet() {
     if(!navigator.locks)throw new Error('Open Vase in a browser that supports secure wallet locking.');
     await navigator.locks.request('vase-live-wallet-session',{ifAvailable:true},async lease=>{
       if(!lease||inspectAccountWallet(checkpoint.value))throw new Error('Wallet storage changed. Lock other devices and reload.');
+      clearSignInGrants(checkpoint.value, grantWalletId.value);
       archiveVault(checkpoint.value);
     });
     inspectMode();
@@ -274,6 +371,7 @@ function onPageHide() {
     pendingPaymentRequest.value = null;
     paymentLinkError.value = 'Open the payment link again from checkout.';
   }
+  connectSession?.close();
   lock();
 }
 onMounted(() => {
@@ -290,6 +388,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('pagehide', onPageHide);
   document.removeEventListener('visibilitychange', onVisible);
+  connectSession?.close();
   lock();
 });
 </script>
@@ -304,6 +403,37 @@ onBeforeUnmount(() => {
     <h1>Payment link unavailable</h1>
     <p role="alert" class="error">{{ paymentLinkError }}</p>
     <a href="/">Open Vase wallet</a>
+  </main>
+  <main v-else-if="connectEntry && connectMissingOpener" class="wallet panel wallet-access">
+    <h1>Sign in with Vase</h1>
+    <p class="muted">Open Sign in with Vase from the website you want to sign in to.</p>
+    <a href="/">Open Vase wallet</a>
+  </main>
+  <main v-else-if="connectEntry && seed" class="wallet panel wallet-access" @pointerdown="resetTimer" @keydown="resetTimer">
+    <div v-if="connectApproval" class="signin-popup-stack">
+      <AuthApproval
+        :origin="connectApproval.origin"
+        :action="connectApproval.action"
+        :statement="connectApproval.statement ?? ''"
+        :requested-customer-info="connectApproval.requestedCustomerInfo ?? null"
+        :busy="connectBusy"
+        :error-message="error"
+        @approve="decideSignIn(true)"
+        @cancel="decideSignIn(false)"
+      />
+      <label v-if="canRememberApproval" class="signin-remember">
+        <input v-model="connectRemember" type="checkbox" :disabled="connectBusy" data-testid="signin-remember">
+        <span>Remember this site for future sign-ins</span>
+      </label>
+      <button type="button" class="text-button" :disabled="connectBusy" data-testid="signin-lock" @click="lock">
+        Lock wallet
+      </button>
+    </div>
+    <section v-else class="signin-waiting">
+      <h1>Sign in with Vase</h1>
+      <p role="status" class="muted">{{ connectStatus || 'Waiting for the website sign-in request…' }}</p>
+      <button type="button" class="secondary" @click="stayLockedForSignIn">Cancel</button>
+    </section>
   </main>
   <div v-else-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <p v-if="accountNotice" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
@@ -358,6 +488,20 @@ onBeforeUnmount(() => {
             <strong>Use a backup</strong> or <strong>Use a recovery code</strong> before creating a wallet in that browser profile.</p>
           <p>A backup restores the key. Confirmed payments load from the network. Keep the original wallet until pending payments settle.</p>
         </section>
+
+        <section class="wallet-setting" aria-labelledby="wallet-signed-in-sites">
+          <h2 id="wallet-signed-in-sites">Signed-in sites</h2>
+          <p v-if="!signedInSites.length" class="muted">No websites are remembered for automatic sign-in.</p>
+          <ul v-else class="signed-in-list">
+            <li v-for="site in signedInSites" :key="site.origin" class="signed-in-item" data-testid="signed-in-site">
+              <div class="signed-in-meta">
+                <p class="signed-in-origin">{{ site.origin }}</p>
+                <p v-if="formatGrantExpiry(site.expiresAt)" class="small muted">Remembered until {{ formatGrantExpiry(site.expiresAt) }}</p>
+              </div>
+              <button type="button" class="secondary" @click="signOutSite(site)">Sign out</button>
+            </li>
+          </ul>
+        </section>
       </template>
 
       <template #settings-account>
@@ -379,6 +523,10 @@ onBeforeUnmount(() => {
     </header>
     <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code', 'account-unlock': 'Unlock your account wallet', 'account-recover-previous': 'Recover your encrypted wallet' }[mode] || 'Opening wallet' }}</h1>
     <p v-if="pendingPaymentRequest?.source === 'intent'" class="muted">Open your wallet to review this payment.</p>
+    <p v-else-if="connectEntry && connectOriginInfo" class="muted" data-testid="signin-unlock-context">
+      Unlock your wallet to review the sign-in request from <strong>{{ connectOriginInfo.origin }}</strong>.
+    </p>
+    <p v-else-if="connectEntry" class="muted">Unlock your wallet to continue signing in.</p>
     <form v-if="mode && !mode.startsWith('account-')" method="post" autocomplete="on" @submit.prevent="submit">
       <p v-if="mode === 'restore'" class="muted">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
       <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code or the required number of shares for this network, then choose a new password to protect the wallet on this device.</p>
@@ -397,6 +545,7 @@ onBeforeUnmount(() => {
           type="password" required autocomplete="new-password">
       </template>
       <div class="actions" :class="{ 'unlock-actions': mode === 'unlock' }"><button :disabled="busy || applying || accountBusy">{{ { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
+      <button v-if="connectEntry && mode === 'unlock'" type="button" class="secondary" :disabled="busy" data-testid="signin-stay-locked" @click="stayLockedForSignIn">Keep wallet locked</button>
       <button v-if="['create','restore','recover'].includes(mode)" type="button" class="secondary" :disabled="busy" @click="mode = mode === 'create' ? 'restore' : 'create'; error = ''; password = confirmation = recoveryCode = ''">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button>
       <button v-if="mode === 'create'" type="button" class="text-button" :disabled="busy" @click="mode = 'recover'; error = ''; password = confirmation = ''">Use a recovery code</button></div>
     </form>
@@ -507,4 +656,20 @@ onBeforeUnmount(() => {
   .wallet-access .actions.unlock-actions button { width: 100%; }
 }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.signin-popup-stack, .signin-waiting { display: grid; gap: .75rem; }
+.signin-remember { display: flex; align-items: center; gap: .5rem; font-size: .9rem; color: var(--text-label); cursor: pointer; }
+.signed-in-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+.signed-in-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  flex-wrap: wrap;
+  padding: .75rem .9rem;
+  border-radius: 10px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+.signed-in-meta { display: grid; gap: .2rem; min-width: 0; flex: 1 1 12rem; }
+.signed-in-origin { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
 </style>
