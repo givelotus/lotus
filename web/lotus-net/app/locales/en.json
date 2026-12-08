@@ -2859,15 +2859,15 @@
     "s1": {
       "eyebrow": "1 · The Diagnosis",
       "title": "You Did Everything Right. The Money Didn't.",
-      "lead": "You worked full-time, avoided reckless debt, and saved cash—yet groceries and rent kept pulling away. Drag the slider to see what actually happened to a 1995 U.S. dollar.",
+      "lead": "You worked full-time, avoided reckless debt, and saved cash—yet groceries and rent kept pulling away. Drag the slider to see what actually happened to a 1971 U.S. dollar.",
       "prompt": "Drag to 2025 (actual U.S. data)",
-      "dollarLabel": "Value of $1.00 from 1995",
+      "dollarLabel": "Value of $1.00 from 1971",
       "dollarSub": "{pct}% of original grocery buying power",
       "top10Label": "Top 10% Wealth Share",
       "top10Sub": "Richest 1 in 10 households",
       "bottom50Label": "Bottom 50% Wealth Share",
       "bottom50Sub": "Half of all households combined",
-      "citation": "Sources: FRED CPIAUCSL (BLS CPI-U, 1995–2025) & Federal Reserve Distributional Financial Accounts (DFA).",
+      "citation": "Sources: FRED CPIAUCSL (BLS CPI-U, 1971–2025) & World Inequality Database (WID.world).",
       "takeaway": "Saving plain cash shouldn't require a casino ticket in stocks or leveraged real estate just to stand still.",
       "deepLink": "Read the full vision essay →"
     },

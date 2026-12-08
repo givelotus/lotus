@@ -2859,15 +2859,15 @@
     "s1": {
       "eyebrow": "1 · O Diagnóstico",
       "title": "Você fez tudo certo. O dinheiro, não.",
-      "lead": "Você trabalhou em tempo integral, evitou dívidas imprudentes e guardou dinheiro — mas o mercado e o aluguel continuaram fugindo do alcance. Arraste o controle para ver o que realmente aconteceu com 1 dólar americano de 1995.",
+      "lead": "Você trabalhou em tempo integral, evitou dívidas imprudentes e guardou dinheiro — mas o mercado e o aluguel continuaram fugindo do alcance. Arraste o controle para ver o que realmente aconteceu com 1 dólar americano de 1971.",
       "prompt": "Arraste até 2025 (dados reais dos EUA)",
-      "dollarLabel": "Valor de $1,00 de 1995",
+      "dollarLabel": "Valor de $1,00 de 1971",
       "dollarSub": "{pct}% do poder de compra original em alimentos",
       "top10Label": "Fatia de riqueza dos 10% mais ricos",
       "top10Sub": "1 em cada 10 famílias mais ricas",
       "bottom50Label": "Fatia de riqueza dos 50% mais pobres",
       "bottom50Sub": "Metade de todas as famílias somadas",
-      "citation": "Fontes: FRED CPIAUCSL (BLS CPI-U, 1995–2025) e Distributional Financial Accounts (DFA) do Federal Reserve.",
+      "citation": "Fontes: FRED CPIAUCSL (BLS CPI-U, 1971–2025) e World Inequality Database (WID.world).",
       "takeaway": "Poupar dinheiro vivo não deveria exigir um bilhete de cassino em ações ou imóveis alavancados só para ficar no mesmo lugar.",
       "deepLink": "Ler o ensaio completo de Visão →"
     },

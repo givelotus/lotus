@@ -2,8 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
-  US_ACTUAL_PURCHASING_POWER_1995_2025,
-  US_DFA_LORENZ_QUARTERLY_1995_2025,
+  US_1971_2025_ANNUAL_PP,
+  US_1971_2025_WID_BOTTOM50,
+  US_1971_2025_WID_TOP10,
 } from "../data/empiricalBenchmarks";
 import {
   CREDIT_MONEY_PRESETS,
@@ -122,6 +123,9 @@ onMounted(() => {
   syncSlideFromHash();
   window.addEventListener("hashchange", syncSlideFromHash);
   window.addEventListener("keydown", onKeyDown);
+  if (currentSlide.value === 0) {
+    scheduleSlide1Autoplay();
+  }
 });
 
 onBeforeUnmount(() => {
@@ -130,29 +134,72 @@ onBeforeUnmount(() => {
     window.removeEventListener("keydown", onKeyDown);
   }
   if (copyTimer) clearTimeout(copyTimer);
+  stopSlide1Play();
   stopSlide2Play();
 });
 
-// Slide 1 interactive state: 1995..2025 FRED & Fed DFA scrubber
-const slide1Year = ref<number>(2025);
+// Slide 1 interactive state: 1971..2025 FRED CPIAUCSL & WID.world scrubber (starts at 1971 and autoplays)
+const slide1Year = ref<number>(1971);
+const slide1Playing = ref<boolean>(false);
+let slide1Timer: ReturnType<typeof setInterval> | null = null;
+let slide1StartDelay: ReturnType<typeof setTimeout> | null = null;
+
+function stopSlide1Play() {
+  slide1Playing.value = false;
+  if (slide1StartDelay) {
+    clearTimeout(slide1StartDelay);
+    slide1StartDelay = null;
+  }
+  if (slide1Timer) {
+    clearInterval(slide1Timer);
+    slide1Timer = null;
+  }
+}
+
+function startSlide1Play() {
+  stopSlide1Play();
+  if (slide1Year.value >= 2025) {
+    slide1Year.value = 1971;
+  }
+  slide1Playing.value = true;
+  slide1Timer = setInterval(() => {
+    if (slide1Year.value >= 2025) {
+      stopSlide1Play();
+      return;
+    }
+    slide1Year.value += 1;
+  }, 110);
+}
+
+function scheduleSlide1Autoplay() {
+  stopSlide1Play();
+  slide1StartDelay = setTimeout(() => {
+    slide1StartDelay = null;
+    if (currentSlide.value === 0 && slide1Year.value < 2025) {
+      startSlide1Play();
+    }
+  }, 450);
+}
+
+function toggleSlide1Play() {
+  if (slide1Playing.value) {
+    stopSlide1Play();
+    return;
+  }
+  startSlide1Play();
+}
+
 const slide1Data = computed(() => {
-  const yrOffset = Math.max(0, Math.min(30, slide1Year.value - 1995));
-  const mIdx = Math.min(
-    US_ACTUAL_PURCHASING_POWER_1995_2025.length - 1,
-    yrOffset * 12,
-  );
-  const qIdx = Math.min(
-    US_DFA_LORENZ_QUARTERLY_1995_2025.length - 1,
-    yrOffset * 4,
-  );
-  const pp = US_ACTUAL_PURCHASING_POWER_1995_2025[mIdx] ?? 47.2;
-  const lorenz = US_DFA_LORENZ_QUARTERLY_1995_2025[qIdx] ?? [2.4, 32.7, 69.2, 86];
+  const idx = Math.max(0, Math.min(54, slide1Year.value - 1971));
+  const pp = US_1971_2025_ANNUAL_PP[idx] ?? 12.6;
+  const top10 = US_1971_2025_WID_TOP10[idx] ?? 69.5;
+  const bottom50 = US_1971_2025_WID_BOTTOM50[idx] ?? 1.0;
   return {
     year: slide1Year.value,
     dollarValue: (pp / 100).toFixed(2),
     ppPct: Math.round(pp),
-    top10Pct: (100 - lorenz[1]).toFixed(1),
-    bottom50Pct: lorenz[0].toFixed(1),
+    top10Pct: top10.toFixed(1),
+    bottom50Pct: bottom50.toFixed(1),
   };
 });
 
@@ -217,9 +264,13 @@ const slide5Result = computed(() => {
   return res.latest;
 });
 
-watch(currentSlide, () => {
+watch(currentSlide, (idx) => {
   copiedSlideLink.value = false;
+  stopSlide1Play();
   stopSlide2Play();
+  if (idx === 0 && slide1Year.value < 2025) {
+    scheduleSlide1Autoplay();
+  }
 });
 </script>
 
@@ -283,7 +334,7 @@ watch(currentSlide, () => {
       </div>
     </div>
 
-    <!-- SLIDE 1: The Diagnosis (FRED 1995-2025 Scrubber) -->
+    <!-- SLIDE 1: The Diagnosis (FRED 1971-2025 Scrubber) -->
     <section v-if="currentSlide === 0" class="tour-slide">
       <p class="tour-eyebrow">{{ t("tourPage.s1.eyebrow") }}</p>
       <h1 class="tour-h1">{{ t("tourPage.s1.title") }}</h1>
@@ -294,20 +345,36 @@ watch(currentSlide, () => {
           <label for="tour-s1-year" class="tour-widget-prompt">
             {{ t("tourPage.s1.prompt") }}
           </label>
-          <span class="tour-year-pill">{{ slide1Data.year }}</span>
+          <div class="tour-s2-controls">
+            <button
+              type="button"
+              class="tour-seg-btn"
+              :class="{ 'tour-seg-btn--active': slide1Playing }"
+              @click="toggleSlide1Play"
+            >
+              {{ slide1Playing ? "❚❚" : "▶" }}
+            </button>
+            <span class="tour-year-pill">{{ slide1Data.year }}</span>
+          </div>
         </div>
         <input
           id="tour-s1-year"
           v-model.number="slide1Year"
           type="range"
-          min="1995"
+          min="1971"
           max="2025"
           step="1"
           class="tour-range"
+          @input="stopSlide1Play"
         />
         <div class="tour-range-ends">
-          <span>1995</span>
-          <span>2010</span>
+          <a
+            href="https://wtfhappenedin1971.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="tour-easter-egg"
+          >1971</a>
+          <span>1998</span>
           <span>2025</span>
         </div>
 
@@ -863,6 +930,14 @@ watch(currentSlide, () => {
   font-size: 0.8rem;
   color: #6a5f74;
   margin-top: -0.45rem;
+}
+
+.tour-easter-egg,
+.tour-easter-egg:hover,
+.tour-easter-egg:visited {
+  color: inherit;
+  text-decoration: none;
+  cursor: default;
 }
 
 .tour-metrics {

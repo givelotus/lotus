@@ -2859,15 +2859,15 @@
     "s1": {
       "eyebrow": "1 · Ang Diyagnosis",
       "title": "Ginawa Mo ang Lahat nang Tama. Ang Pera Hindi.",
-      "lead": "Nagtrabaho ka nang full-time, umiwas sa pabayang utang, at nag-ipon ng cash—pero patuloy na lumayo ang presyo ng pagkain at upa. Hilahin ang slider para makita kung ano talaga ang nangyari sa isang U.S. dollar mula 1995.",
+      "lead": "Nagtrabaho ka nang full-time, umiwas sa pabayang utang, at nag-ipon ng cash—pero patuloy na lumayo ang presyo ng pagkain at upa. Hilahin ang slider para makita kung ano talaga ang nangyari sa isang U.S. dollar mula 1971.",
       "prompt": "Hilahin hanggang 2025 (totoong data ng U.S.)",
-      "dollarLabel": "Halaga ng $1.00 mula 1995",
+      "dollarLabel": "Halaga ng $1.00 mula 1971",
       "dollarSub": "{pct}% ng orihinal na kakayahang bumili ng groseri",
       "top10Label": "Bahagi sa Yaman ng Top 10%",
       "top10Sub": "Pinakamayamang 1 sa bawat 10 sambahayan",
       "bottom50Label": "Bahagi sa Yaman ng Bottom 50%",
       "bottom50Sub": "Pinagsamang kalahati ng lahat ng sambahayan",
-      "citation": "Mga Pinagmulan: FRED CPIAUCSL (BLS CPI-U, 1995–2025) & Federal Reserve Distributional Financial Accounts (DFA).",
+      "citation": "Mga Pinagmulan: FRED CPIAUCSL (BLS CPI-U, 1971–2025) & World Inequality Database (WID.world).",
       "takeaway": "Hindi dapat kailanganin ng simpleng pag-iipon ng cash ang tiket sa casino ng stocks o inutang na real estate para lang hindi mapag-iwanan.",
       "deepLink": "Basahin ang buong sanaysay ng Bisyon →"
     },

@@ -2859,15 +2859,15 @@
     "s1": {
       "eyebrow": "1 · 진단",
       "title": "당신은 모든 걸 제대로 했습니다. 돈이 그러지 않았을 뿐.",
-      "lead": "성실히 일하고, 무리한 빚을 피하고, 현금을 모았는데도 식료품값과 월세는 계속 멀어져 갔습니다. 슬라이더를 움직여 1995년 1달러에 실제로 무슨 일이 일어났는지 확인해 보세요.",
+      "lead": "성실히 일하고, 무리한 빚을 피하고, 현금을 모았는데도 식료품값과 월세는 계속 멀어져 갔습니다. 슬라이더를 움직여 1971년 1달러에 실제로 무슨 일이 일어났는지 확인해 보세요.",
       "prompt": "2025년까지 드래그하세요 (실제 미국 데이터)",
-      "dollarLabel": "1995년 $1.00의 가치",
+      "dollarLabel": "1971년 $1.00의 가치",
       "dollarSub": "원래 식료품 구매력의 {pct}%",
       "top10Label": "상위 10% 자산 비중",
       "top10Sub": "가장 부유한 상위 1/10 가구",
       "bottom50Label": "하위 50% 자산 비중",
       "bottom50Sub": "전체 가구 절반의 합계",
-      "citation": "출처: FRED CPIAUCSL (BLS CPI-U, 1995–2025) 및 Federal Reserve Distributional Financial Accounts (DFA).",
+      "citation": "출처: FRED CPIAUCSL (BLS CPI-U, 1971–2025) 및 World Inequality Database (WID.world).",
       "takeaway": "평범하게 현금을 모은다고 해서 제자리걸음만 하려고 주식이나 레버리지 부동산이라는 카지노 티켓을 사야 해서는 안 됩니다.",
       "deepLink": "비전 전문 에세이 읽기 →"
     },

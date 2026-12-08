@@ -2859,15 +2859,15 @@
     "s1": {
       "eyebrow": "1 · Diagnosis",
       "title": "Anda Sudah Melakukan Segalanya dengan Benar. Uangnya yang Tidak.",
-      "lead": "Anda bekerja penuh waktu, menghindari utang sembarangan, dan menabung uang tunai—namun belanja harian dan sewa rumah terus menjauh. Geser penggeser untuk melihat apa yang sebenarnya terjadi pada 1 dolar AS tahun 1995.",
+      "lead": "Anda bekerja penuh waktu, menghindari utang sembarangan, dan menabung uang tunai—namun belanja harian dan sewa rumah terus menjauh. Geser penggeser untuk melihat apa yang sebenarnya terjadi pada 1 dolar AS tahun 1971.",
       "prompt": "Geser ke 2025 (data aktual AS)",
-      "dollarLabel": "Nilai $1,00 dari tahun 1995",
+      "dollarLabel": "Nilai $1,00 dari tahun 1971",
       "dollarSub": "{pct}% dari daya beli belanja harian awal",
       "top10Label": "Porsi Kekayaan 10% Teratas",
       "top10Sub": "1 dari 10 rumah tangga terkaya",
       "bottom50Label": "Porsi Kekayaan 50% Terbawah",
       "bottom50Sub": "Gabungan separuh dari seluruh rumah tangga",
-      "citation": "Sumber: FRED CPIAUCSL (BLS CPI-U, 1995–2025) & Distributional Financial Accounts (DFA) Federal Reserve.",
+      "citation": "Sumber: FRED CPIAUCSL (BLS CPI-U, 1971–2025) & World Inequality Database (WID.world).",
       "takeaway": "Menabung uang tunai biasa seharusnya tidak mewajibkan tiket kasino di saham atau properti berutang hanya agar tidak tertinggal.",
       "deepLink": "Baca esai Visi selengkapnya →"
     },

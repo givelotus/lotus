@@ -2859,15 +2859,15 @@
     "s1": {
       "eyebrow": "1 · Chẩn đoán",
       "title": "Bạn Đã Làm Đúng Mọi Thứ. Đồng Tiền Thì Không.",
-      "lead": "Bạn làm việc toàn thời gian, tránh vay nợ liều lĩnh và tiết kiệm tiền mặt—nhưng tiền chợ và tiền thuê nhà vẫn cứ trôi xa dần. Kéo thanh trượt để xem điều gì thực sự đã xảy ra với 1 đô la Mỹ từ năm 1995.",
+      "lead": "Bạn làm việc toàn thời gian, tránh vay nợ liều lĩnh và tiết kiệm tiền mặt—nhưng tiền chợ và tiền thuê nhà vẫn cứ trôi xa dần. Kéo thanh trượt để xem điều gì thực sự đã xảy ra với 1 đô la Mỹ từ năm 1971.",
       "prompt": "Kéo đến năm 2025 (dữ liệu thực tế tại Mỹ)",
-      "dollarLabel": "Giá trị của $1.00 từ năm 1995",
+      "dollarLabel": "Giá trị của $1.00 từ năm 1971",
       "dollarSub": "{pct}% sức mua nhu yếu phẩm ban đầu",
       "top10Label": "Thị phần Tài sản Top 10%",
       "top10Sub": "1 trên 10 hộ gia đình giàu nhất",
       "bottom50Label": "Thị phần Tài sản Nhóm 50% Dưới",
       "bottom50Sub": "Một nửa tổng số hộ gia đình cộng lại",
-      "citation": "Nguồn: FRED CPIAUCSL (BLS CPI-U, 1995–2025) & Federal Reserve Distributional Financial Accounts (DFA).",
+      "citation": "Nguồn: FRED CPIAUCSL (BLS CPI-U, 1971–2025) & World Inequality Database (WID.world).",
       "takeaway": "Tiết kiệm tiền mặt bình thường không nên bắt bạn phải mua vé vào sòng bạc chứng khoán hay bất động sản đòn bẩy chỉ để đứng yên tại chỗ.",
       "deepLink": "Đọc trọn vẹn bài luận tầm nhìn →"
     },

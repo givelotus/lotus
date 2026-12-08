@@ -2859,15 +2859,15 @@
     "s1": {
       "eyebrow": "1 · Le Diagnostic",
       "title": "Vous avez tout fait correctement. Pas la monnaie.",
-      "lead": "Vous avez travaillé à temps plein, évité les dettes imprudentes et épargné du liquide — pourtant les courses et le loyer n’ont cessé d’échapper. Faites glisser le curseur pour voir ce qu’est devenu 1 dollar américain de 1995.",
+      "lead": "Vous avez travaillé à temps plein, évité les dettes imprudentes et épargné du liquide — pourtant les courses et le loyer n’ont cessé d’échapper. Faites glisser le curseur pour voir ce qu’est devenu 1 dollar américain de 1971.",
       "prompt": "Glisser jusqu’en 2025 (données réelles U.S.)",
-      "dollarLabel": "Valeur de $1,00 de 1995",
+      "dollarLabel": "Valeur de $1,00 de 1971",
       "dollarSub": "{pct}% du pouvoir d’achat alimentaire initial",
       "top10Label": "Part de richesse du top 10 %",
       "top10Sub": "Le ménage le plus riche sur 10",
       "bottom50Label": "Part de richesse des 50 % du bas",
       "bottom50Sub": "La moitié des ménages réunis",
-      "citation": "Sources : FRED CPIAUCSL (BLS CPI-U, 1995–2025) & Distributional Financial Accounts (DFA) de la Réserve fédérale.",
+      "citation": "Sources : FRED CPIAUCSL (BLS CPI-U, 1971–2025) & World Inequality Database (WID.world).",
       "takeaway": "Épargner de la simple monnaie ne devrait pas exiger un ticket de casino en actions ou en immobilier à effet de levier juste pour faire du surplace.",
       "deepLink": "Lire l’essai complet Vision →"
     },
