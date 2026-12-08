@@ -721,6 +721,17 @@
     "safetyNet": {
       "title": "글로벌 통화 안전망:",
       "body": "미 달러가 약해지면 부채 연계 준비통화도 함께 흔들립니다. Lotus는 누구나 허가 없이 보유·지출할 수 있는 독립 Proof-of-Work 대안으로 설계되었습니다."
+    },
+    "live": {
+      "title": "라이브 ABM 및 Economic Rapture 재생",
+      "play": "재생",
+      "pause": "일시정지",
+      "minorityLabel": "헌신적 XPI 소수파",
+      "scrubAria": "시뮬레이션 연도 탐색",
+      "kpiUsers": "글로벌 사용자",
+      "kpiPrice": "XPI 가격 (AVU)",
+      "kpiTown": "XPI 수용 마을 (ABM)",
+      "townAria": "150개 에이전트 실시간 채택 그리드"
     }
   },
   "wallets": {

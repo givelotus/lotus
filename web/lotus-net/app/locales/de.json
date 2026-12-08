@@ -721,6 +721,17 @@
     "safetyNet": {
       "title": "Ein globales monetäres Sicherheitsnetz:",
       "body": "Wenn der US-Dollar schwächelt, geraten schuldengebundene Reservewährungen mit ins Wanken. Lotus ist als unabhängiges Proof-of-Work-Backup ohne Erlaubniszwang konzipiert."
+    },
+    "live": {
+      "title": "Live-ABM & Economic-Rapture-Wiedergabe",
+      "play": "Start",
+      "pause": "Pause",
+      "minorityLabel": "Engagierte XPI-Minderheit",
+      "scrubAria": "Simulationsjahr wählen",
+      "kpiUsers": "Globale Nutzer",
+      "kpiPrice": "XPI-Preis (AVU)",
+      "kpiTown": "ABM-Stadt akzeptiert XPI",
+      "townAria": "Live-Adoptionsraster mit 150 Agenten"
     }
   },
   "wallets": {

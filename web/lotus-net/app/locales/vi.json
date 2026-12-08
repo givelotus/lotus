@@ -721,6 +721,17 @@
     "safetyNet": {
       "title": "Mạng lưới an toàn tiền tệ toàn cầu:",
       "body": "Khi đồng USD suy yếu, các đồng dự trữ gắn nợ cũng lung lay theo. Lotus được thiết kế như một phương án dự phòng Proof-of-Work độc lập mà ai cũng có thể nắm giữ và chi tiêu tự do."
+    },
+    "live": {
+      "title": "Phát trực tiếp ABM & Economic Rapture",
+      "play": "Phát",
+      "pause": "Tạm dừng",
+      "minorityLabel": "Nhóm thiểu số kiên định XPI",
+      "scrubAria": "Chọn năm mô phỏng",
+      "kpiUsers": "Người dùng toàn cầu",
+      "kpiPrice": "Giá XPI (AVU)",
+      "kpiTown": "Thị trấn ABM chấp nhận XPI",
+      "townAria": "Lưới mô phỏng trực tiếp 150 tác nhân"
     }
   },
   "wallets": {

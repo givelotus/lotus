@@ -721,6 +721,17 @@
     "safetyNet": {
       "title": "Un filet de sécurité monétaire mondial :",
       "body": "Quand le dollar faiblit, les monnaies de réserve adossées à la dette vacillent avec lui. Lotus est conçu comme une alternative Proof-of-Work indépendante et sans permission."
+    },
+    "live": {
+      "title": "Lecture ABM en direct & Economic Rapture",
+      "play": "Lire",
+      "pause": "Pause",
+      "minorityLabel": "Minorité engagée XPI",
+      "scrubAria": "Choisir l’année de simulation",
+      "kpiUsers": "Utilisateurs mondiaux",
+      "kpiPrice": "Prix XPI (AVU)",
+      "kpiTown": "Ville ABM acceptant XPI",
+      "townAria": "Grille d’adoption en direct de 150 agents"
     }
   },
   "wallets": {
