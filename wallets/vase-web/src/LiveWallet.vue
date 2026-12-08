@@ -40,7 +40,6 @@ const miningEnabled = typeof __VASE_MINING_ENABLED__ !== 'undefined' && __VASE_M
 const WalletMining = miningEnabled ? defineAsyncComponent(() => import('./WalletMining.vue')) : null;
 const miningVisited = ref(false);
 const miningActive = ref(false);
-const mineTitle = ref(null);
 const citizensTestXpiUrl = 'https://lotus.net/citizens/#member-mining-heading';
 const handleApiUrl = import.meta.env.VITE_VASE_HANDLE_API ?? '';
 const title = ref(null);
@@ -299,7 +298,7 @@ async function show(next) {
   }
   screen.value = next;
   await nextTick();
-  (next === 'mine' ? mineTitle.value : title.value)?.focus();
+  title.value?.focus();
 }
 
 async function update(action) {
@@ -964,7 +963,15 @@ onBeforeUnmount(() => {
 
     <div class="vase-workspace">
     <header class="desktop-wallet-header">
-      <p class="wallet-brand"><img :src="lotusIconUrl" alt="" width="24" height="24" class="wallet-brand-icon"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><span class="brand-sub">Lotus</span></p>
+      <p v-if="screen === 'home'" class="wallet-brand"><img :src="lotusIconUrl" alt="" width="24" height="24" class="wallet-brand-icon"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><span class="brand-sub">Lotus</span></p>
+      <div v-else class="header-screen-nav">
+        <button type="button" class="header-back-btn" aria-label="Back to balance" :disabled="busy || externalBusy" @click="home">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+        </button>
+        <h1 id="live-heading" ref="title" tabindex="-1" class="header-screen-title">{{ screenTitle }}</h1>
+      </div>
       <div class="header-right">
         <button type="button" class="icon-action-btn" aria-label="Refresh balance" title="Refresh balance" :disabled="chainBusy" @click="sync">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ spinning: syncing }" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
@@ -1031,14 +1038,6 @@ onBeforeUnmount(() => {
     </section>
 
     <section v-else-if="screen !== 'mine'" class="panel" :class="{ 'receive-panel': screen === 'receive' }" aria-labelledby="live-heading">
-      <header class="toolbar">
-        <button type="button" aria-label="Back to balance" :disabled="busy || externalBusy" @click="home">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M15 18l-6-6 6-6" />
-          </svg>
-        </button>
-        <h1 id="live-heading" ref="title" tabindex="-1">{{ screenTitle }}</h1>
-      </header>
       <p v-if="error || (screen === 'send' && syncError)" role="alert" class="error">
         {{ error || syncError }}
       </p>
@@ -1274,15 +1273,7 @@ onBeforeUnmount(() => {
       </template>
     </section>
 
-    <section v-if="miningEnabled && miningVisited && WalletMining" v-show="screen === 'mine'" class="panel mining-panel" aria-labelledby="mine-heading">
-      <header class="toolbar">
-        <button type="button" aria-label="Back to balance" :disabled="busy || externalBusy" @click="home">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M15 18l-6-6 6-6" />
-          </svg>
-        </button>
-        <h1 id="mine-heading" ref="mineTitle" tabindex="-1">Mine</h1>
-      </header>
+    <section v-if="miningEnabled && miningVisited && WalletMining" v-show="screen === 'mine'" class="panel mining-panel" aria-labelledby="live-heading">
       <component
         :is="WalletMining"
         :address="miningAddress"
@@ -1418,13 +1409,54 @@ onBeforeUnmount(() => {
 
 .desktop-wallet-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: .75rem;
+  gap: .5rem .75rem;
   min-block-size: 3.35rem;
   padding: max(.6rem, env(safe-area-inset-top)) 1rem .6rem;
   background: #101622;
   border-bottom: 1px solid var(--border-subtle);
+}
+.header-screen-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.header-back-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  box-shadow: none;
+  line-height: 1;
+}
+.header-back-btn svg { display: block; width: 20px; height: 20px; }
+.header-back-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--border-strong);
+  box-shadow: none;
+}
+.header-screen-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 750;
+  letter-spacing: -.015em;
+  line-height: 1.2;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
 }
 .header-right {
   display: inline-flex;
@@ -1436,6 +1468,7 @@ onBeforeUnmount(() => {
   place-items: center;
   width: 36px;
   height: 36px;
+  min-width: 36px;
   min-height: 36px;
   padding: 0;
   border-radius: 999px;
@@ -1460,7 +1493,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: .45rem;
 }
-.wallet-brand img { display: block; object-fit: contain; }
+.wallet-brand-icon { display: block; object-fit: contain; }
 .brand-divider { color: var(--text-secondary); font-weight: 500; }
 .brand-sub { color: var(--text-secondary); font-weight: 600; }
 .wallet-network { margin: 0; }
@@ -1490,6 +1523,10 @@ onBeforeUnmount(() => {
 .overview-card {
   background: linear-gradient(180deg, rgba(28, 36, 54, 0.55) 0%, rgba(12, 16, 24, 0) 100%);
   border-bottom: 1px solid var(--border-subtle);
+}
+.balance-bar {
+  min-width: 0;
+  max-width: 100%;
 }
 .balance-bar h1 {
   margin: 0 0 .35rem;
@@ -1538,8 +1575,16 @@ onBeforeUnmount(() => {
   color: #fde68a;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  max-width: 100%;
 }
-.balance-fiat { margin: 0 0 .25rem; }
+.balance-fiat {
+  margin: 0 0 .25rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .wallet-overview .wallet-actions, .home-links {
   display: flex;
   flex-wrap: wrap;
@@ -1675,7 +1720,7 @@ onBeforeUnmount(() => {
     box-shadow: none;
   }
   .rail-logo-btn:hover { background: rgba(255, 255, 255, 0.06); }
-  .wallet-brand-icon { display: none; }
+  .wallet-brand .wallet-brand-icon { display: none; }
   .vase-nav {
     display: flex;
     flex-direction: column;
@@ -1780,8 +1825,6 @@ onBeforeUnmount(() => {
     padding: 1.5rem 2rem 2.25rem;
   }
   .live-wallet .receive-panel { max-width: 50rem; }
-  .live-wallet .toolbar { margin-bottom: 1rem; }
-  .live-wallet .toolbar h1 { font-size: 1.35rem; }
   .live-wallet .send-form { max-width: 34rem; }
   .live-wallet .panel .actions { display: flex; flex-wrap: wrap; }
 }
@@ -1886,17 +1929,6 @@ onBeforeUnmount(() => {
 .contact-row-actions { display: inline-flex; align-items: center; gap: .35rem; }
 .contact-row-actions button { min-height: 36px; padding: .35rem .75rem; font-size: .84rem; }
 
-.live-wallet .toolbar {
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
-  gap: .35rem;
-}
-.live-wallet .toolbar button {
-  position: static;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-}
-.live-wallet .toolbar h1 { text-align: center; overflow-wrap: anywhere; }
 .send-balance {
   margin: 0 0 .35rem;
   padding: .6rem .85rem;
