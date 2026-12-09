@@ -125,6 +125,7 @@ void main() {
         var calls = 0;
         final model = WalletModel(
           ChronikV2Client('http://unused.invalid'),
+          network: V2Network.regtest,
           storage: storage,
           initialize: false,
           walletFactory: (seed, password) async {
@@ -158,6 +159,7 @@ void main() {
         var calls = 0;
         final model = WalletModel(
           ChronikV2Client('http://unused.invalid'),
+          network: V2Network.regtest,
           storage: storage,
           initialize: false,
           walletFactory: (seed, password) async {
@@ -182,6 +184,7 @@ void main() {
     final seen = <String?>[];
     final model = WalletModel(
       ChronikV2Client('http://unused.invalid'),
+      network: V2Network.regtest,
       storage: storage,
       initialize: false,
       walletFactory: (seed, password) async {
@@ -205,9 +208,11 @@ void main() {
     final storage = MemoryStorage({...historical});
     final model = WalletModel(
       null,
+      network: V2Network.regtest,
       storage: storage,
       initialize: false,
-      walletFactory: (seed, password) async => Wallet(fixtureKeys()),
+      walletFactory: (seed, password) async =>
+          Wallet(fixtureKeys(network: V2Network.regtest)),
     );
     addTearDown(model.dispose);
     await model.initializeModel();

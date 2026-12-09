@@ -4,7 +4,7 @@ import 'package:lotus_dart/v2.dart' show V2Network;
 
 const walletNetworkSelector = String.fromEnvironment(
   'LOTUS_NETWORK',
-  defaultValue: 'regtest',
+  defaultValue: 'testnet',
 );
 
 /// Canonical short Universal Link / App Link origin (`https://xpi.cash/{s,a,p}`).

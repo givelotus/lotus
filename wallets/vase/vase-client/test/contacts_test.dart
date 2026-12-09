@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
 import 'package:vase/features/contacts/contacts_page.dart';
@@ -109,6 +110,9 @@ void main() {
     },
   );
 
+  final activeContactsStorageKey = constants.v2Network == V2Network.testnet
+      ? 'vase_contacts_v2_public_testnet'
+      : contactsStorageKey;
   final address = fixtureAddress;
   late _Storage storage;
   late ContactsModel model;
@@ -195,7 +199,7 @@ void main() {
       expect(restarted.contacts.single.id, first.id);
       expect(restarted.contacts.single.name, 'Alice Smith');
       expect(restarted.contacts.single.deviceContactId, 'phone-1');
-      expect(storage.writes.toSet(), {contactsStorageKey});
+      expect(storage.writes.toSet(), {activeContactsStorageKey});
       expect(storage.values['seed'], 'untouched wallet fixture');
       await restarted.remove(first.id);
       expect(restarted.contacts, isEmpty);
@@ -204,8 +208,8 @@ void main() {
   test('read failure cannot overwrite an existing contact book', () async {
     final failed = ContactsModel(
       storage: _Storage({
-        contactsStorageKey: 'retained',
-      }, failKey: contactsStorageKey),
+        activeContactsStorageKey: 'retained',
+      }, failKey: activeContactsStorageKey),
     );
     addTearDown(failed.dispose);
     await failed.load();
@@ -221,12 +225,12 @@ void main() {
       '{"version":2,"contacts":[]}',
       '{"version":1,"contacts":[{}]}',
     ]) {
-      storage.values[contactsStorageKey] = raw;
+      storage.values[activeContactsStorageKey] = raw;
       final failed = ContactsModel(storage: storage);
       await failed.load();
       expect(failed.unavailable, isTrue);
       await expectLater(failed.remove('id'), throwsStateError);
-      expect(storage.values[contactsStorageKey], raw);
+      expect(storage.values[activeContactsStorageKey], raw);
       failed.dispose();
     }
     expect(storage.writes, isEmpty);
@@ -236,30 +240,33 @@ void main() {
     () async {
       await model.load();
       await model.save(name: 'Alice', address: address);
-      final original = storage.values[contactsStorageKey];
+      final original = storage.values[activeContactsStorageKey];
       storage.failWrite = true;
       await expectLater(
         model.save(id: model.contacts.single.id, name: 'Bob', address: address),
         throwsA(isA<PlatformException>()),
       );
       expect(model.contacts.single.name, 'Alice');
-      expect(storage.values[contactsStorageKey], original);
+      expect(storage.values[activeContactsStorageKey], original);
     },
   );
   test(
     'reject malformed, other-chain, and amount-bearing addresses before storing',
     () async {
       await model.load();
+      final otherNetwork = constants.v2Network == V2Network.testnet
+          ? V2Network.regtest
+          : V2Network.testnet;
       for (final bad in [
         'wrong',
         '$address?amount=10',
         '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa',
-        // A V1 XAddress and a V2 testnet address are other chains.
+        // A Legacy XAddress and a different-network address are other chains.
         Address.fromHex(
           '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
           NetworkType.MAIN,
         ).toXAddress(),
-        fixtureKey(3).address(V2Network.testnet).encode(),
+        fixtureKey(3).address(otherNetwork).encode(),
       ]) {
         await expectLater(
           model.save(name: 'Alice', address: bad),
@@ -472,7 +479,7 @@ void main() {
       expect(send.address, address);
       expect(send.amount, BigInt.zero);
       expect(
-        jsonDecode(storage.values[contactsStorageKey]!)['contacts'],
+        jsonDecode(storage.values[activeContactsStorageKey]!)['contacts'],
         hasLength(1),
       );
     },
@@ -486,7 +493,9 @@ void main() {
         Uint8List.fromList(List.filled(64, 7)),
       );
       final payCode = encodeLotusPaymentCodeAddress(
-        LotusPaymentCodeNetwork.regtest,
+        constants.v2Network == V2Network.testnet
+            ? LotusPaymentCodeNetwork.testnet
+            : LotusPaymentCodeNetwork.regtest,
         payCodeKeys.code,
       );
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

@@ -9,6 +9,7 @@ import 'package:lotus_dart/nakamoto.dart'
         deriveLotusPaymentCodeKeys,
         encodeLotusPaymentCodeAddress;
 import 'package:lotus_dart/v2.dart' show V2KeyPair, V2Network;
+import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
 import 'package:vase/features/contacts/device_contacts.dart';
@@ -49,7 +50,9 @@ String _samplePaymentCode() {
   final seed = Uint8List.fromList(List<int>.generate(32, (i) => i + 7));
   final keys = deriveLotusPaymentCodeKeys(seed);
   return encodeLotusPaymentCodeAddress(
-    LotusPaymentCodeNetwork.regtest,
+    constants.v2Network == V2Network.testnet
+        ? LotusPaymentCodeNetwork.testnet
+        : LotusPaymentCodeNetwork.regtest,
     keys.code,
   );
 }
@@ -58,7 +61,7 @@ void main() {
   group('SaveAfterSendSheet post-send contact prompt', () {
     test('shortens long destinations and detects already-saved contacts', () async {
       final storage = MemoryStorage({});
-      final contacts = ContactsModel(storage: storage, network: V2Network.regtest);
+      final contacts = ContactsModel(storage: storage);
       await contacts.load();
 
       final paycode = _samplePaymentCode();
@@ -73,7 +76,7 @@ void main() {
       tester,
     ) async {
       final storage = MemoryStorage({});
-      final contacts = ContactsModel(storage: storage, network: V2Network.regtest);
+      final contacts = ContactsModel(storage: storage);
       await contacts.load();
       final address = fixtureAddress;
       await contacts.save(name: 'Existing Bob', address: address);
@@ -108,7 +111,7 @@ void main() {
       tester,
     ) async {
       final storage = MemoryStorage({});
-      final contacts = ContactsModel(storage: storage, network: V2Network.regtest);
+      final contacts = ContactsModel(storage: storage);
       await contacts.load();
       final paycode = _samplePaymentCode();
 
@@ -154,15 +157,12 @@ void main() {
       'attaches destination to existing phone contact and triggers DeviceContacts write-back',
       (tester) async {
         final storage = MemoryStorage({});
-        final contacts = ContactsModel(
-          storage: storage,
-          network: V2Network.regtest,
-        );
+        final contacts = ContactsModel(storage: storage);
         await contacts.load();
 
         final existingAddress = V2KeyPair.fromSecret(
           List<int>.filled(32, 9),
-        ).address(V2Network.regtest).encode();
+        ).address(constants.v2Network).encode();
         await contacts.save(name: 'Vase Dan', address: existingAddress);
 
         final device = _RecordingDeviceContacts(const [
@@ -220,7 +220,7 @@ void main() {
 
     testWidgets('Not now dismisses cleanly without saving', (tester) async {
       final storage = MemoryStorage({});
-      final contacts = ContactsModel(storage: storage, network: V2Network.regtest);
+      final contacts = ContactsModel(storage: storage);
       await contacts.load();
 
       SaveAfterSendOutcome? outcome;
