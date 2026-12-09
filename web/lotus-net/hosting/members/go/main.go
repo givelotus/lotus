@@ -26,18 +26,26 @@ const (
 	serverModeAll     serverMode = "all"
 	serverModePublic  serverMode = "public"
 	serverModeAccount serverMode = "account"
+	serverModeBackup  serverMode = "backup"
 )
 
 func parseServerMode(raw string) (serverMode, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "", string(serverModeAll):
+	case "":
+		if os.Getenv("VASE_BACKUP_ONLY") == "true" {
+			return serverModeBackup, nil
+		}
+		return serverModeAll, nil
+	case string(serverModeAll):
 		return serverModeAll, nil
 	case string(serverModePublic):
 		return serverModePublic, nil
 	case string(serverModeAccount):
 		return serverModeAccount, nil
+	case string(serverModeBackup):
+		return serverModeBackup, nil
 	default:
-		return "", errors.New("server mode must be one of: all, public, account")
+		return "", errors.New("server mode must be one of: all, public, account, backup")
 	}
 }
 
@@ -88,7 +96,7 @@ func main() {
 		case len(os.Args) == 2 && os.Args[1] == "reconcile-newsletter":
 			err = runNewsletterWorker(ctx)
 		default:
-			err = errors.New("usage: citizens [--mode=all|public|account|migrate|migrate-test-funds|migrate-patreon|migrate-profile|migrate-card-orders|migrate-backups|reconcile-newsletter|generate-opaque-setup <new-file>]")
+			err = errors.New("usage: citizens [--mode=all|public|account|backup|migrate|migrate-test-funds|migrate-patreon|migrate-profile|migrate-card-orders|migrate-backups|reconcile-newsletter|generate-opaque-setup <new-file>]")
 		}
 	}
 	if err != nil {
@@ -285,6 +293,10 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 			}
 			return nil
 		}
+	}
+
+	if mode == serverModeBackup {
+		return runBackupOnly(ctx, listen)
 	}
 
 	databaseConfig, err := databaseConfigFromEnvironment()
@@ -543,6 +555,93 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 				return err
 			}
 		}
+		if err := server.Shutdown(shutdown); err != nil {
+			_ = server.Close()
+			return err
+		}
+		return nil
+	}
+}
+
+func buildBackupOnlyHandler(backupSvc *backupService) http.Handler {
+	routes := http.NewServeMux()
+	backupSvc.register(routes)
+	routes.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
+	})
+	routes.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if backupSvc.cfg.Ready != nil {
+			probe, cancel := context.WithTimeout(r.Context(), time.Second)
+			defer cancel()
+			if err := backupSvc.cfg.Ready(probe); err != nil {
+				http.Error(w, "Backup storage is unavailable", http.StatusServiceUnavailable)
+				return
+			}
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	return routes
+}
+
+func runBackupOnly(ctx context.Context, listen string) error {
+	if os.Getenv("VASE_ENABLE_BACKUPS") != "true" {
+		return errors.New("backup-only service requires explicit enablement")
+	}
+	tlsCert, tlsKey := os.Getenv("VASE_BACKUP_TLS_CERT_FILE"), os.Getenv("VASE_BACKUP_TLS_KEY_FILE")
+	if tlsCert == "" || tlsKey == "" {
+		return errors.New("wallet backup TLS certificate and key required")
+	}
+	pair, err := tls.LoadX509KeyPair(tlsCert, tlsKey)
+	if err != nil {
+		return errors.New("invalid wallet backup TLS configuration")
+	}
+	backupSvc, closeBackup, err := backupServiceFromEnvironment(ctx, nil, nil)
+	if err != nil {
+		return err
+	}
+	defer closeBackup()
+	if backupSvc == nil {
+		return errors.New("backup-only service requires explicit enablement")
+	}
+	if os.Getenv("LOTUS_CITIZENS_LISTEN") == "" {
+		port := os.Getenv("PORT")
+		if port == "" {
+			port = "8080"
+		}
+		host := os.Getenv("VASE_BACKUP_BIND_HOST")
+		if host != "" {
+			if net.ParseIP(host) == nil {
+				return errors.New("invalid wallet backup bind address")
+			}
+			listen = net.JoinHostPort(host, port)
+		} else {
+			listen = ":" + port
+		}
+	}
+	server := &http.Server{
+		Addr:              listen,
+		Handler:           buildBackupOnlyHandler(backupSvc),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}},
+	}
+	result := make(chan error, 1)
+	go func() { result <- server.ListenAndServeTLS("", "") }()
+	defer server.Close()
+	select {
+	case err := <-result:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
 		if err := server.Shutdown(shutdown); err != nil {
 			_ = server.Close()
 			return err
