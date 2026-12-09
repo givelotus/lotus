@@ -1031,14 +1031,14 @@ AEAD with mandatory application domain separation `appDomain: "vase-pair/v1"`):
 ```abnf
 claim-short-uri     = "https://xpi.cash/c#" claim-fragment
 claim-universal-uri = "https://" wallet-host "/claim#" claim-fragment
-claim-fragment      = "v=1&n=" network "&k=" b64url-32B "&r=" b64url-32B "&h=" 1*DIGIT "&o=" 64HEXDIG ":" 1*DIGIT [ "&m=" utf8-note ]
+claim-fragment      = "v=1&n=" network "&k=" b64url-32B "&r=" b64url-32B "&h=" 1*DIGIT "&o=" 64HEXDIG ":" 1*DIGIT [ "&p=" payment-code ] [ "&fn=" utf8-name ] [ "&m=" utf8-note ]
 network             = "mainnet" / "testnet" / "regtest"
 ```
 
 Canonical example:
 
 ```text
-https://xpi.cash/c#v=1&n=<mainnet|testnet|regtest>&k=<32B-claim-privkey-b64url>&r=<32B-refund-pubkey-b64url>&h=<refund_height>&o=<txid:vout>[&m=<utf8-note>]
+https://xpi.cash/c#v=1&n=<mainnet|testnet|regtest>&k=<32B-claim-privkey-b64url>&r=<32B-refund-pubkey-b64url>&h=<refund_height>&o=<txid:vout>[&p=<sender-payment-code>][&fn=<sender-display-name>][&m=<utf8-note>]
 ```
 
 | Parameter | Type & Format | Max Length | Requirement | Semantics |
@@ -1049,6 +1049,8 @@ https://xpi.cash/c#v=1&n=<mainnet|testnet|regtest>&k=<32B-claim-privkey-b64url>&
 | `r` | 32-byte BIP-340 x-only public key (`[A-Za-z0-9_-]{43}`, unpadded RFC 4648 §5 base64url) | 43 | REQUIRED | Sender `refund_key` x-only public key authorizing the `refund` branch after `refund_height`. |
 | `h` | Positive decimal integer (`1..2^32-1`) | 10 | REQUIRED | Absolute `refund_height` enforced by `check_lock(1, refund_height)` on the `refund` branch. |
 | `o` | `<txid>:<vout>` (`64` lowercase hex chars + `:` + non-negative decimal integer) | 70 | REQUIRED | Funding UTXO outpoint (`txid:vout`). |
+| `p` | Reusable BIP-47 Payment Code (`PM8T...`) | 128 | OPTIONAL | Sender's Payment Code for bi-directional contact pairing and `gift_claimed` receipt delivery. |
+| `fn` | Percent-encoded UTF-8 string (`encodeURIComponent`) | 64 bytes (decoded) | OPTIONAL | Sender's display name for contact pairing. Wallets MUST treat `fn` as untrusted plain text. |
 | `m` | Percent-encoded UTF-8 string (`encodeURIComponent`) | 140 bytes (decoded) | OPTIONAL | Untrusted display note from the sender. Wallets MUST treat `m` as untrusted plain text. |
 
 Mandatory Gift / Claim security invariants:
@@ -1079,6 +1081,33 @@ Mandatory Gift / Claim security invariants:
    `giftAtoms < dustLimitAtoms + estimateTransactionCuAndFee(claimIntent)`,
    guaranteeing the recipient can always sweep the gift on-chain without
    getting trapped below dust.
+
+Bi-directional contact pairing on claim:
+
+When a sender includes optional `&p=<sender-payment-code>` (and optional
+`&fn=<sender-display-name>`) in the server-blind `#fragment`, claiming the link
+completes a mutual contact exchange without exposing either party's identity to
+the link server:
+
+1. **Recipient imports sender contact (with opt-out toggle):** The recipient's
+   wallet reads `&p` and `&fn` from `#fragment`, validates that `&p` is a
+   well-formed Payment Code for `n`, and adds the sender to Contacts upon
+   claim (presenting a clear opt-out toggle in the claim confirmation UI).
+2. **Sealed-sender `gift_claimed` receipt bounce-back:** Immediately after
+   broadcasting the `claim` sweep transaction (producing `claimTxid`), if `&p`
+   was provided and the recipient did not opt out, the recipient's wallet
+   encrypts and signs a sealed-sender E2E Rapture CBOR v1 `gift_claimed`
+   receipt (`{ claimTxid, recipientPaymentCode, recipientName }`) and POSTs it
+   to the sender's `/api/v1/payreq/inbox` (`credentials: "omit"`). Delivery of
+   this off-chain receipt is best-effort and MUST NOT fail or roll back the
+   on-chain `claim` sweep.
+3. **Sender verification & `.vcf` write-back:** When the sender's wallet pulls
+   the `gift_claimed` receipt from `/api/v1/payreq/inbox`, it MUST decrypt the
+   sealed-sender envelope, verify that `claimTxid` spends the funded outpoint
+   `o` (`txid:vout`) on-chain, and verify the inner BIP-340 signature over the
+   receipt payload before marking the Pending Claim as claimed and attaching
+   `recipientPaymentCode` (and `recipientName` if absent) to the contact—with
+   `.vcf` contact write-back on mobile.
 
 ### 3. Response transport and callback specification
 

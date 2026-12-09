@@ -1111,10 +1111,10 @@ pair-scheme-uri    = &quot;vase-pair:v1?s=&quot; 32HEXDIG [ &quot;&amp;b=&quot; 
 <h4 id="2-4-route-4-claim-xpi-cash-c-server-blind-gift-claim-universal-link">2.4 Route 4: <code>/claim</code> (<code>xpi.cash/c</code>) (Server-Blind Gift / Claim Universal Link)</h4>
 <pre><code class="language-abnf">claim-short-uri     = &quot;https://xpi.cash/c#&quot; claim-fragment
 claim-universal-uri = &quot;https://&quot; wallet-host &quot;/claim#&quot; claim-fragment
-claim-fragment      = &quot;v=1&amp;n=&quot; network &quot;&amp;k=&quot; b64url-32B &quot;&amp;r=&quot; b64url-32B &quot;&amp;h=&quot; 1*DIGIT &quot;&amp;o=&quot; 64HEXDIG &quot;:&quot; 1*DIGIT [ &quot;&amp;m=&quot; utf8-note ]
+claim-fragment      = &quot;v=1&amp;n=&quot; network &quot;&amp;k=&quot; b64url-32B &quot;&amp;r=&quot; b64url-32B &quot;&amp;h=&quot; 1*DIGIT &quot;&amp;o=&quot; 64HEXDIG &quot;:&quot; 1*DIGIT [ &quot;&amp;p=&quot; payment-code ] [ &quot;&amp;fn=&quot; utf8-name ] [ &quot;&amp;m=&quot; utf8-note ]
 network             = &quot;mainnet&quot; / &quot;testnet&quot; / &quot;regtest&quot;</code></pre>
 <p>Canonical example:</p>
-<pre><code class="language-text">https://xpi.cash/c#v=1&amp;n=&lt;mainnet|testnet|regtest&gt;&amp;k=&lt;32B-claim-privkey-b64url&gt;&amp;r=&lt;32B-refund-pubkey-b64url&gt;&amp;h=&lt;refund_height&gt;&amp;o=&lt;txid:vout&gt;[&amp;m=&lt;utf8-note&gt;]</code></pre>
+<pre><code class="language-text">https://xpi.cash/c#v=1&amp;n=&lt;mainnet|testnet|regtest&gt;&amp;k=&lt;32B-claim-privkey-b64url&gt;&amp;r=&lt;32B-refund-pubkey-b64url&gt;&amp;h=&lt;refund_height&gt;&amp;o=&lt;txid:vout&gt;[&amp;p=&lt;sender-payment-code&gt;][&amp;fn=&lt;sender-display-name&gt;][&amp;m=&lt;utf8-note&gt;]</code></pre>
 <div class="table-wrap"><table><thead><tr>
 <th>Parameter</th>
 <th>Type &amp; Format</th>
@@ -1165,6 +1165,20 @@ network             = &quot;mainnet&quot; / &quot;testnet&quot; / &quot;regtest&
 <td>Funding UTXO outpoint (<code>txid:vout</code>).</td>
 </tr>
 <tr>
+<td><code>p</code></td>
+<td>Reusable BIP-47 Payment Code (<code>PM8T...</code>)</td>
+<td>128</td>
+<td>OPTIONAL</td>
+<td>Sender's Payment Code for bi-directional contact pairing and <code>gift_claimed</code> receipt delivery.</td>
+</tr>
+<tr>
+<td><code>fn</code></td>
+<td>Percent-encoded UTF-8 string (<code>encodeURIComponent</code>)</td>
+<td>64 bytes (decoded)</td>
+<td>OPTIONAL</td>
+<td>Sender's display name for contact pairing. Wallets MUST treat <code>fn</code> as untrusted plain text.</td>
+</tr>
+<tr>
 <td><code>m</code></td>
 <td>Percent-encoded UTF-8 string (<code>encodeURIComponent</code>)</td>
 <td>140 bytes (decoded)</td>
@@ -1179,6 +1193,13 @@ network             = &quot;mainnet&quot; / &quot;testnet&quot; / &quot;regtest&
 <li><strong>Zero logging or Sentry breadcrumbs of <code>#k</code>:</strong> Both native and web wallets MUST redact <code>#k</code> (and the full <code>#fragment</code> of <code>/c</code> and <code>/claim</code> URIs) from all logs, error strings, diagnostics, and Sentry breadcrumbs.</li>
 <li><strong>Fail-closed <code>n=&lt;network&gt;</code> check:</strong> <code>n=&lt;network&gt;</code> is REQUIRED; wallets MUST fail closed with <code>UNSUPPORTED_CHAIN</code> (and present a clear network-mismatch banner) whenever <code>n</code> is missing, unrecognized, or does not match the wallet's active Lotus network (<code>mainnet</code>, <code>testnet</code>, or <code>regtest</code>).</li>
 <li><strong>Dust + claim fee floor (<code>giftAtoms &gt;= dustLimitAtoms + estimateTransactionCuAndFee(claimIntent)</code>):</strong> Before broadcasting the funding transaction, the sender wallet MUST evaluate <code>estimateTransactionCuAndFee(claimIntent)</code> on the projected <code>claim</code> spend and MUST reject any gift where <code>giftAtoms &lt; dustLimitAtoms + estimateTransactionCuAndFee(claimIntent)</code>, guaranteeing the recipient can always sweep the gift on-chain without getting trapped below dust.</li>
+</ol>
+<p>Bi-directional contact pairing on claim:</p>
+<p>When a sender includes optional <code>&amp;p=&lt;sender-payment-code&gt;</code> (and optional <code>&amp;fn=&lt;sender-display-name&gt;</code>) in the server-blind <code>#fragment</code>, claiming the link completes a mutual contact exchange without exposing either party's identity to the link server:</p>
+<ol>
+<li><strong>Recipient imports sender contact (with opt-out toggle):</strong> The recipient's wallet reads <code>&amp;p</code> and <code>&amp;fn</code> from <code>#fragment</code>, validates that <code>&amp;p</code> is a well-formed Payment Code for <code>n</code>, and adds the sender to Contacts upon claim (presenting a clear opt-out toggle in the claim confirmation UI).</li>
+<li><strong>Sealed-sender <code>gift_claimed</code> receipt bounce-back:</strong> Immediately after broadcasting the <code>claim</code> sweep transaction (producing <code>claimTxid</code>), if <code>&amp;p</code> was provided and the recipient did not opt out, the recipient's wallet encrypts and signs a sealed-sender E2E Rapture CBOR v1 <code>gift_claimed</code> receipt (<code>{ claimTxid, recipientPaymentCode, recipientName }</code>) and POSTs it to the sender's <code>/api/v1/payreq/inbox</code> (<code>credentials: &quot;omit&quot;</code>). Delivery of this off-chain receipt is best-effort and MUST NOT fail or roll back the on-chain <code>claim</code> sweep.</li>
+<li><strong>Sender verification &amp; <code>.vcf</code> write-back:</strong> When the sender's wallet pulls the <code>gift_claimed</code> receipt from <code>/api/v1/payreq/inbox</code>, it MUST decrypt the sealed-sender envelope, verify that <code>claimTxid</code> spends the funded outpoint <code>o</code> (<code>txid:vout</code>) on-chain, and verify the inner BIP-340 signature over the receipt payload before marking the Pending Claim as claimed and attaching <code>recipientPaymentCode</code> (and <code>recipientName</code> if absent) to the contact—with <code>.vcf</code> contact write-back on mobile.</li>
 </ol>
 <h3 id="3-response-transport-and-callback-specification">3. Response transport and callback specification</h3>
 <h4 id="3-1-same-device-bounce-back-responsemode-fragment">3.1 Same-device bounce-back (<code>responseMode=fragment</code>)</h4>
