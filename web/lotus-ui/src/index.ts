@@ -1,5 +1,6 @@
 export * from "./types";
 export * from "./utils/format";
+export * from "./utils/wallet";
 
 // Layout
 export { default as LotusHeader } from "../app/components/LotusHeader.vue";
@@ -20,7 +21,11 @@ export { default as LotusTable } from "../app/components/LotusTable.vue";
 export { default as LotusEmptyState } from "../app/components/LotusEmptyState.vue";
 export { default as LotusCopyField } from "../app/components/LotusCopyField.vue";
 
-// Lotus Domain Components
+// Lotus Domain & Wallet Components
 export { default as LotusAmount } from "../app/components/LotusAmount.vue";
 export { default as LotusAddress } from "../app/components/LotusAddress.vue";
+export { default as LotusAddressPill } from "../app/components/LotusAddressPill.vue";
+export { default as LotusPaymentQr } from "../app/components/LotusPaymentQr.vue";
+export { default as LotusRpnKeypad } from "../app/components/LotusRpnKeypad.vue";
+export { default as LotusSyncPinEntry } from "../app/components/LotusSyncPinEntry.vue";
 export { default as LotusTestnetBanner } from "../app/components/LotusTestnetBanner.vue";
