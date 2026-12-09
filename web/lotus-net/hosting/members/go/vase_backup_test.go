@@ -1,0 +1,337 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+const (
+	testBackupAccountID       = "11111111-1111-4111-8111-111111111111"
+	testBackupWalletID        = "22222222-2222-4222-8222-222222222222"
+	testBackupOpaqueCredID    = "33333333-3333-4333-8333-333333333333"
+	testBackupPendingCredID   = "44444444-4444-4444-8444-444444444444"
+	testBackupPRFCredID       = "55555555-5555-4555-8555-555555555555"
+	testBackupRotationToken   = "rotation-service-token-0123456789abcdef"
+	testBackupProfileID       = "lotus-public-testnet-2"
+)
+
+func testBackupProfileFixture() backupProfile {
+	return backupProfile{
+		ProfileID:  testBackupProfileID,
+		ChainID:    strings.Repeat("a", 64),
+		Genesis:    strings.Repeat("b", 64),
+		Checkpoint: strings.Repeat("c", 64),
+	}
+}
+
+func testBackupEnvelopeFixture(credID string, keyEpoch int64, extraWraps ...backupWrap) backupEnvelope {
+	wraps := []backupWrap{
+		{
+			Kind:         backupWrapOpaque,
+			CredentialID: credID,
+			KeyEpoch:     keyEpoch,
+			Salt:         bytes.Repeat([]byte{0x11}, 32),
+			Nonce:        bytes.Repeat([]byte{0x22}, 12),
+			Ciphertext:   bytes.Repeat([]byte{0x33}, 48),
+		},
+	}
+	wraps = append(wraps, extraWraps...)
+	return backupEnvelope{
+		Version:        backupFormatVersion,
+		SeedNonce:      bytes.Repeat([]byte{0x44}, 12),
+		SeedCiphertext: bytes.Repeat([]byte{0x55}, 48),
+		Wraps:          wraps,
+	}
+}
+
+type fakeBackupAuthorizer struct {
+	claims backupClaims
+	err    error
+}
+
+func (f *fakeBackupAuthorizer) Introspect(_ context.Context, _ string) (backupClaims, error) {
+	if f.err != nil {
+		return backupClaims{}, f.err
+	}
+	return f.claims, nil
+}
+
+func testBoolPtr(v bool) *bool { return &v }
+
+func testBackupClaimsFixture(now time.Time, epoch int64, scopes ...string) backupClaims {
+	if len(scopes) == 0 {
+		scopes = []string{backupReadScope, backupWriteScope, backupDeleteScope}
+	}
+	return backupClaims{
+		Issuer:          backupIssuer,
+		Subject:         testBackupAccountID,
+		Audience:        backupAudience,
+		Scopes:          scopes,
+		ExpiresAt:       now.Add(2 * time.Minute),
+		CredentialEpoch: epoch,
+		AuthenticatedAt: now.Add(-30 * time.Second),
+		Credentials: []backupCredentialClaim{
+			{
+				Kind:         string(backupWrapOpaque),
+				CredentialID: testBackupOpaqueCredID,
+				KeyEpoch:     1,
+				Pending:      testBoolPtr(false),
+			},
+			{
+				Kind:         string(backupWrapOpaque),
+				CredentialID: testBackupPendingCredID,
+				KeyEpoch:     2,
+				Pending:      testBoolPtr(true),
+			},
+			{
+				Kind:         string(backupWrapPRF),
+				CredentialID: testBackupPRFCredID,
+				KeyEpoch:     1,
+				Pending:      testBoolPtr(false),
+			},
+		},
+	}
+}
+
+func TestBackupStoreCASRetryEpochDeleteAndRotation(t *testing.T) {
+	ctx := context.Background()
+	store := newMemoryBackupStore()
+	scope := backupScopeFor(testBackupProfileFixture(), testBackupAccountID, testBackupWalletID)
+	env1 := testBackupEnvelopeFixture(testBackupOpaqueCredID, 1)
+
+	// Missing backup returns errBackupNotFound
+	if _, err := store.GetBackup(ctx, scope); err != errBackupNotFound {
+		t.Fatalf("expected errBackupNotFound, got %v", err)
+	}
+
+	// Create revision 1
+	rec1, err := store.CompareAndSwapBackup(ctx, scope, 0, 1, env1)
+	if err != nil || rec1.Revision != 1 || rec1.AuthEpoch != 1 {
+		t.Fatalf("create rev 1 failed: rec=%+v err=%v", rec1, err)
+	}
+
+	// Exact retry returns committed rev 1 without advancing
+	retry1, err := store.CompareAndSwapBackup(ctx, scope, 0, 1, env1)
+	if err != nil || retry1.Revision != 1 {
+		t.Fatalf("idempotent retry failed: rec=%+v err=%v", retry1, err)
+	}
+
+	// Revision conflict
+	if _, err := store.CompareAndSwapBackup(ctx, scope, 0, 2, env1); err != errBackupConflict {
+		t.Fatalf("expected errBackupConflict, got %v", err)
+	}
+
+	// Rotation check fails before pending wrap is present
+	rot := backupRotation{
+		AccountID:              testBackupAccountID,
+		CredentialID:           testBackupPendingCredID,
+		KeyEpoch:               2,
+		CurrentCredentialEpoch: 1,
+	}
+	ready, err := store.CheckRotation(ctx, rot)
+	if err != nil || ready {
+		t.Fatalf("expected rotation not ready, got ready=%v err=%v", ready, err)
+	}
+
+	// Add pending wrap and re-check rotation -> ready & fenced
+	env2 := testBackupEnvelopeFixture(testBackupOpaqueCredID, 1, backupWrap{
+		Kind:         backupWrapOpaque,
+		CredentialID: testBackupPendingCredID,
+		KeyEpoch:     2,
+		Salt:         bytes.Repeat([]byte{0x61}, 32),
+		Nonce:        bytes.Repeat([]byte{0x62}, 12),
+		Ciphertext:   bytes.Repeat([]byte{0x63}, 48),
+	})
+	rec2, err := store.CompareAndSwapBackup(ctx, scope, 1, 1, env2)
+	if err != nil || rec2.Revision != 2 {
+		t.Fatalf("update rev 2 failed: rec=%+v err=%v", rec2, err)
+	}
+	ready, err = store.CheckRotation(ctx, rot)
+	if err != nil || !ready {
+		t.Fatalf("expected rotation ready, got ready=%v err=%v", ready, err)
+	}
+
+	// Same-epoch write is fenced by rotation
+	if _, err := store.CompareAndSwapBackup(ctx, scope, 2, 1, env1); err != errBackupRotation {
+		t.Fatalf("expected errBackupRotation while fenced, got %v", err)
+	}
+
+	// Cancel rotation unblocks same-epoch writes and permanently cancels exact rot at epoch 1
+	if err := store.CancelRotation(ctx, rot); err != nil {
+		t.Fatalf("CancelRotation failed: %v", err)
+	}
+	ready, err = store.CheckRotation(ctx, rot)
+	if err != nil || ready {
+		t.Fatalf("expected cancelled rotation to stay not ready, got ready=%v err=%v", ready, err)
+	}
+
+	// Delete creates tombstone at rev 3; stale epoch 1 rejected after epoch 2 write
+	rec3, err := store.DeleteBackup(ctx, scope, 2, 2)
+	if err != nil || rec3.Revision != 3 || !rec3.Deleted {
+		t.Fatalf("delete failed: rec=%+v err=%v", rec3, err)
+	}
+	if _, err := store.CompareAndSwapBackup(ctx, scope, 3, 1, env1); err != errBackupEpoch {
+		t.Fatalf("expected errBackupEpoch for stale epoch 1, got %v", err)
+	}
+
+	list, err := store.ListBackups(ctx, testBackupAccountID)
+	if err != nil || len(list) != 1 || !list[0].Deleted || list[0].Revision != 3 {
+		t.Fatalf("unexpected list: %+v err=%v", list, err)
+	}
+}
+
+func TestBackupServiceHTTPRoutesAuthRateLimitAndRotation(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	store := newMemoryBackupStore()
+	auth := &fakeBackupAuthorizer{claims: testBackupClaimsFixture(now, 1)}
+	svc, err := newBackupService(backupServiceConfig{
+		Store:                store,
+		Auth:                 auth,
+		Profiles:             []backupProfile{testBackupProfileFixture()},
+		Now:                  func() time.Time { return now },
+		RotationServiceToken: testBackupRotationToken,
+		GlobalRate:           100,
+		GlobalBurst:          100,
+		AccountRate:          5,
+		AccountBurst:         20,
+	})
+	if err != nil {
+		t.Fatalf("newBackupService: %v", err)
+	}
+
+	mux := http.NewServeMux()
+	svc.register(mux)
+
+	doReq := func(method, path, token string, body any) *httptest.ResponseRecorder {
+		var rBody *bytes.Reader
+		if body != nil {
+			raw, err := json.Marshal(body)
+			if err != nil {
+				t.Fatalf("marshal body: %v", err)
+			}
+			rBody = bytes.NewReader(raw)
+		} else {
+			rBody = bytes.NewReader(nil)
+		}
+		req := httptest.NewRequest(method, path, rBody)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		res := httptest.NewRecorder()
+		mux.ServeHTTP(res, req)
+		return res
+	}
+
+	// Missing bearer -> 401 + WWW-Authenticate
+	unauth := doReq(http.MethodGet, "/api/v1/backup-profiles", "", nil)
+	if unauth.Code != http.StatusUnauthorized || unauth.Header().Get("WWW-Authenticate") != "Bearer" {
+		t.Fatalf("expected 401 with WWW-Authenticate, got %d %q", unauth.Code, unauth.Header().Get("WWW-Authenticate"))
+	}
+
+	// GET /api/v1/backup-profiles returns configured profile
+	profRes := doReq(http.MethodGet, "/api/v1/backup-profiles", "valid-token", nil)
+	if profRes.Code != http.StatusOK || !strings.Contains(profRes.Body.String(), testBackupProfileID) {
+		t.Fatalf("unexpected profiles response: %d %s", profRes.Code, profRes.Body.String())
+	}
+
+	// PUT /api/v1/backups/{profile}/{wallet} creates rev 1
+	rev0 := int64(0)
+	env1 := testBackupEnvelopeFixture(testBackupOpaqueCredID, 1)
+	putRes := doReq(http.MethodPut, "/api/v1/backups/"+testBackupProfileID+"/"+testBackupWalletID, "valid-token", putBackupRequest{
+		ExpectedRevision: &rev0,
+		Envelope:         env1,
+		Consent:          true,
+	})
+	if putRes.Code != http.StatusOK || !strings.Contains(putRes.Body.String(), `"revision":1`) {
+		t.Fatalf("PUT rev 1 failed: %d %s", putRes.Code, putRes.Body.String())
+	}
+
+	// Duplicate JSON key rejected with 400
+	dupReq := httptest.NewRequest(http.MethodPut, "/api/v1/backups/"+testBackupProfileID+"/"+testBackupWalletID, strings.NewReader(`{"consent":true,"Consent":true}`))
+	dupReq.Header.Set("Authorization", "Bearer valid-token")
+	dupRes := httptest.NewRecorder()
+	mux.ServeHTTP(dupRes, dupReq)
+	if dupRes.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on case-folded duplicate key, got %d", dupRes.Code)
+	}
+
+	// GET /api/v1/backups/{profile}/{wallet} returns rev 1
+	getRes := doReq(http.MethodGet, "/api/v1/backups/"+testBackupProfileID+"/"+testBackupWalletID, "valid-token", nil)
+	if getRes.Code != http.StatusOK || !strings.Contains(getRes.Body.String(), `"revision":1`) {
+		t.Fatalf("GET rev 1 failed: %d %s", getRes.Code, getRes.Body.String())
+	}
+
+	// GET /api/v1/backups lists backup
+	listRes := doReq(http.MethodGet, "/api/v1/backups", "valid-token", nil)
+	if listRes.Code != http.StatusOK || !strings.Contains(listRes.Body.String(), testBackupWalletID) {
+		t.Fatalf("GET list failed: %d %s", listRes.Code, listRes.Body.String())
+	}
+
+	// Internal rotation check requires RotationServiceToken
+	badRot := doReq(http.MethodPost, "/api/internal/credential-rotation/check", "wrong-token", backupRotation{
+		AccountID:              testBackupAccountID,
+		CredentialID:           testBackupPendingCredID,
+		KeyEpoch:               2,
+		CurrentCredentialEpoch: 1,
+	})
+	if badRot.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on wrong rotation token, got %d", badRot.Code)
+	}
+
+	okRot := doReq(http.MethodPost, "/api/internal/credential-rotation/check", testBackupRotationToken, backupRotation{
+		AccountID:              testBackupAccountID,
+		CredentialID:           testBackupPendingCredID,
+		KeyEpoch:               2,
+		CurrentCredentialEpoch: 1,
+	})
+	if okRot.Code != http.StatusOK || !strings.Contains(okRot.Body.String(), `"ready":false`) {
+		t.Fatalf("unexpected rotation check response: %d %s", okRot.Code, okRot.Body.String())
+	}
+
+	// DELETE /api/v1/backups/{profile}/{wallet} creates tombstone and GET returns 410 Gone
+	rev1 := int64(1)
+	delRes := doReq(http.MethodDelete, "/api/v1/backups/"+testBackupProfileID+"/"+testBackupWalletID, "valid-token", deleteBackupRequest{
+		ExpectedRevision: &rev1,
+		Confirm:          true,
+	})
+	if delRes.Code != http.StatusOK || !strings.Contains(delRes.Body.String(), `"deleted":true`) {
+		t.Fatalf("DELETE failed: %d %s", delRes.Code, delRes.Body.String())
+	}
+
+	goneRes := doReq(http.MethodGet, "/api/v1/backups/"+testBackupProfileID+"/"+testBackupWalletID, "valid-token", nil)
+	if goneRes.Code != http.StatusGone {
+		t.Fatalf("expected 410 Gone after delete, got %d", goneRes.Code)
+	}
+}
+
+func TestBackupDatabaseConfigFallbackToCitizensDatabaseURL(t *testing.T) {
+	t.Setenv("VASE_BACKUP_DATABASE_URL", "")
+	t.Setenv("VASE_BACKUP_DB_STRING", "")
+	t.Setenv("DATABASE_URL", "postgres://user:pass@127.0.0.1:5432/citizens?sslmode=disable")
+
+	cfg, separate, err := backupDatabaseConfigFromEnvironment()
+	if err != nil {
+		t.Fatalf("expected fallback to DATABASE_URL, got err=%v", err)
+	}
+	if separate {
+		t.Fatalf("expected separate=false when falling back to DATABASE_URL")
+	}
+	if cfg.ConnConfig.Database != "citizens" {
+		t.Fatalf("expected database citizens, got %q", cfg.ConnConfig.Database)
+	}
+
+	t.Setenv("VASE_BACKUP_DATABASE_URL", "postgres://user:pass@127.0.0.1:5432/vase_backups?sslmode=disable")
+	cfg, separate, err = backupDatabaseConfigFromEnvironment()
+	if err != nil {
+		t.Fatalf("expected VASE_BACKUP_DATABASE_URL to parse, got err=%v", err)
+	}
+	if !separate || cfg.ConnConfig.Database != "vase_backups" {
+		t.Fatalf("expected separate=true database=vase_backups, got separate=%v db=%q", separate, cfg.ConnConfig.Database)
+	}
+}

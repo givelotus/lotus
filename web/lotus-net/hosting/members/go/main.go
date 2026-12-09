@@ -80,10 +80,12 @@ func main() {
 			err = runProfileMigration(ctx)
 		case len(os.Args) == 2 && os.Args[1] == "migrate-card-orders":
 			err = runCardOrdersMigration(ctx)
+		case len(os.Args) == 2 && os.Args[1] == "migrate-backups":
+			err = runBackupMigration(ctx)
 		case len(os.Args) == 2 && os.Args[1] == "reconcile-newsletter":
 			err = runNewsletterWorker(ctx)
 		default:
-			err = errors.New("usage: citizens [--mode=all|public|account|migrate|migrate-test-funds|migrate-patreon|migrate-profile|migrate-card-orders|reconcile-newsletter|generate-opaque-setup <new-file>]")
+			err = errors.New("usage: citizens [--mode=all|public|account|migrate|migrate-test-funds|migrate-patreon|migrate-profile|migrate-card-orders|migrate-backups|reconcile-newsletter|generate-opaque-setup <new-file>]")
 		}
 	}
 	if err != nil {
@@ -102,6 +104,28 @@ func databaseConfigFromEnvironment() (*pgxpool.Config, error) {
 		return nil, errors.New("invalid PostgreSQL connection configuration")
 	}
 	return config, nil
+}
+
+func runBackupMigration(ctx context.Context) error {
+	config, _, err := backupDatabaseConfigFromEnvironment()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		return errors.New("could not initialize the backup migration pool")
+	}
+	defer pool.Close()
+	role := os.Getenv("VASE_BACKUP_RUNTIME_ROLE")
+	if role == "" {
+		role = os.Getenv("LOTUS_CITIZENS_AUTH_RUNTIME_ROLE")
+	}
+	if err := migrateBackupStorageWithRuntimeRole(ctx, pool, role); err != nil {
+		return errors.New("Vase backup schema migration failed")
+	}
+	return nil
 }
 
 func runMigrations(ctx context.Context) error {
@@ -354,6 +378,18 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 			return err
 		}
 	}
+	var backupSvc *backupService
+	if mode == serverModeAll || mode == serverModeAccount {
+		var closeBackup func()
+		backupSvc, closeBackup, err = backupServiceFromEnvironment(ctx, pool)
+		if err != nil {
+			return err
+		}
+		defer closeBackup()
+		if backupSvc != nil {
+			backupSvc.register(routes)
+		}
+	}
 	if mode == serverModeAll {
 		bouncer := pairBouncerFromEnvironment(hosted != nil)
 		bouncer.register(routes)
@@ -366,12 +402,16 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 			routes.Handle("/", staticHandler)
 		}
 	}
+	var backupReady func(context.Context) error
+	if backupSvc != nil {
+		backupReady = backupSvc.cfg.Ready
+	}
 	routes.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNoContent)
 	})
-	routes.HandleFunc("GET /readyz", readiness(pool, privateSignup != nil || hosted != nil))
-	routes.HandleFunc("GET /gateway-readyz", readinessWithStatus(pool, privateSignup != nil || hosted != nil, http.StatusOK))
+	routes.HandleFunc("GET /readyz", readinessWithChecks(pool, privateSignup != nil || hosted != nil, backupReady, http.StatusNoContent))
+	routes.HandleFunc("GET /gateway-readyz", readinessWithChecks(pool, privateSignup != nil || hosted != nil, backupReady, http.StatusOK))
 	server := &http.Server{
 		Addr: listen, Handler: routes,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
@@ -404,6 +444,9 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 			}
 			internalRoutes := http.NewServeMux()
 			authority.registerInternalAuthority(internalRoutes, shared.vaseSecret)
+			if backupSvc != nil {
+				backupSvc.registerInternalRotation(internalRoutes)
+			}
 			if hosted != nil && hosted.edge.localQualification {
 				internalRoutes.HandleFunc("GET /api/member", func(w http.ResponseWriter, r *http.Request) {
 					if origins := r.Header.Values("Origin"); len(origins) != 1 || origins[0] != hosted.edge.browserOrigin.String() {
@@ -455,6 +498,10 @@ func readiness(pool *pgxpool.Pool, signupEnabled bool) http.HandlerFunc {
 }
 
 func readinessWithStatus(pool *pgxpool.Pool, signupEnabled bool, status int) http.HandlerFunc {
+	return readinessWithChecks(pool, signupEnabled, nil, status)
+}
+
+func readinessWithChecks(pool *pgxpool.Pool, signupEnabled bool, extraCheck func(context.Context) error, status int) http.HandlerFunc {
 	check := pool.Ping
 	if signupEnabled {
 		check = func(ctx context.Context) error {
@@ -468,6 +515,12 @@ func readinessWithStatus(pool *pgxpool.Pool, signupEnabled bool, status int) htt
 		if err := check(probe); err != nil {
 			http.Error(w, "PostgreSQL is unavailable", http.StatusServiceUnavailable)
 			return
+		}
+		if extraCheck != nil {
+			if err := extraCheck(probe); err != nil {
+				http.Error(w, "Backup storage is unavailable", http.StatusServiceUnavailable)
+				return
+			}
 		}
 		w.WriteHeader(status)
 	}
