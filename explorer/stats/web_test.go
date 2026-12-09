@@ -1,0 +1,614 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/fstest"
+	"time"
+)
+
+func TestOriginValidation(t *testing.T) {
+	if _, err := validateChronikOrigin("http://127.0.0.1:18331", false); err != nil {
+		t.Fatalf("expected loopback http to pass: %v", err)
+	}
+	if _, err := validateChronikOrigin("http://localhost:8331/", false); err != nil {
+		t.Fatalf("expected localhost with trailing slash to pass: %v", err)
+	}
+	if _, err := validateChronikOrigin("https://chronik.internal:8331", true); err != nil {
+		t.Fatalf("expected deployed https to pass: %v", err)
+	}
+
+	badCases := []struct {
+		raw      string
+		deployed bool
+	}{
+		{"https://127.0.0.1:8331", false},
+		{"http://10.0.0.5:8331", false},
+		{"http://user:pass@127.0.0.1:8331", true},
+		{"http://127.0.0.1:8331/v1", true},
+		{"http://127.0.0.1:8331?a=1", true},
+		{"http://127.0.0.1:8331#frag", true},
+		{"ftp://127.0.0.1:8331", true},
+	}
+	for _, tc := range badCases {
+		if _, err := validateChronikOrigin(tc.raw, tc.deployed); err == nil {
+			t.Errorf("expected validateChronikOrigin(%q, deployed=%v) to fail", tc.raw, tc.deployed)
+		}
+	}
+
+	if _, err := validateStatsOrigin("http://127.0.0.1:8091", false, false); err == nil {
+		t.Error("expected stats origin without pinned mode to fail")
+	}
+	if _, err := validateStatsOrigin("http://127.0.0.1:8091", true, false); err != nil {
+		t.Fatalf("expected pinned loopback stats origin to pass: %v", err)
+	}
+	if _, err := validateStatsOrigin("http://10.0.0.5:8091", true, false); err == nil {
+		t.Error("expected non-loopback stats origin in non-deployed mode to fail")
+	}
+}
+
+func TestNativeReadGateSerializesAndCancels(t *testing.T) {
+	gate := newNativeReadGate(2)
+	var active atomic.Int32
+	var maxActive atomic.Int32
+	releaseFirst := make(chan struct{})
+	firstEntered := make(chan struct{})
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		err := gate.run(context.Background(), func() error {
+			cur := active.Add(1)
+			if cur > maxActive.Load() {
+				maxActive.Store(cur)
+			}
+			close(firstEntered)
+			<-releaseFirst
+			active.Add(-1)
+			return nil
+		})
+		if err != nil {
+			t.Errorf("first waiter failed: %v", err)
+		}
+	}()
+	<-firstEntered
+
+	// Second waiter gets cancelled while queued.
+	cancelCtx, cancel := context.WithCancel(context.Background())
+	cancelledErr := make(chan error, 1)
+	go func() {
+		cancelledErr <- gate.run(cancelCtx, func() error { return nil })
+	}()
+
+	// Third waiter stays queued until first finishes.
+	thirdDone := make(chan error, 1)
+	go func() {
+		thirdDone <- gate.run(context.Background(), func() error {
+			cur := active.Add(1)
+			if cur > maxActive.Load() {
+				maxActive.Store(cur)
+			}
+			active.Add(-1)
+			return nil
+		})
+	}()
+
+	time.Sleep(15 * time.Millisecond)
+
+	// Fourth waiter overflows maxWaiting=2.
+	if err := gate.run(context.Background(), func() error { return nil }); err != errNativeReadQueueFull {
+		t.Fatalf("expected queue full error, got %v", err)
+	}
+
+	cancel()
+	if err := <-cancelledErr; err == nil {
+		t.Fatal("expected cancelled waiter to return error")
+	}
+
+	close(releaseFirst)
+	if err := <-thirdDone; err != nil {
+		t.Fatalf("third waiter should succeed after first releases: %v", err)
+	}
+	wg.Wait()
+	if maxActive.Load() != 1 {
+		t.Fatalf("expected max concurrency 1, got %d", maxActive.Load())
+	}
+}
+
+func TestStaticAssetsSecurityHeadersAndSPAFallback(t *testing.T) {
+	memFS := fstest.MapFS{
+		"index.html":           {Data: []byte(`<!doctype html><body data-watch-scope="" data-watch-hrp="" data-daily-stats=""><p>LOTUS EXPLORER</p><div aria-label="Network" hidden></div><form id="connect"></form></body>`)},
+		"dist/app.js":          {Data: []byte(`console.log("lotus");`)},
+		"favicon.png":          {Data: []byte{0x89, 0x50, 0x4e, 0x47}},
+		"manifest.webmanifest": {Data: []byte(`{"name":"Lotus Explorer"}`)},
+		"style.css":            {Data: []byte(`body{margin:0}`)},
+	}
+	handler := newExplorerHandler(webConfig{}, memFS, nil)
+
+	tests := []struct {
+		path     string
+		wantCode int
+		wantType string
+		wantBody string
+	}{
+		{"/", http.StatusOK, "text/html; charset=utf-8", "LOTUS EXPLORER"},
+		{"/index.html", http.StatusOK, "text/html; charset=utf-8", "LOTUS EXPLORER"},
+		{"/dist/app.js", http.StatusOK, "text/javascript; charset=utf-8", `console.log("lotus");`},
+		{"/favicon.png", http.StatusOK, "image/png", ""},
+		{"/manifest.webmanifest", http.StatusOK, "application/manifest+json", `"Lotus Explorer"`},
+		{"/style.css", http.StatusOK, "text/css; charset=utf-8", "body{margin:0}"},
+		{"/blocks", http.StatusOK, "text/html; charset=utf-8", "LOTUS EXPLORER"}, // SPA fallback
+		{"/missing.js", http.StatusNotFound, "", ""},
+		{"/dist/missing.js", http.StatusNotFound, "", ""},
+		{"/../etc/passwd", http.StatusBadRequest, "", ""},
+	}
+
+	for _, tc := range tests {
+		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != tc.wantCode {
+			t.Errorf("GET %s: status=%d, want %d", tc.path, rec.Code, tc.wantCode)
+		}
+		if rec.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("GET %s: missing Cache-Control: no-store", tc.path)
+		}
+		if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("GET %s: missing X-Content-Type-Options: nosniff", tc.path)
+		}
+		if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+			t.Errorf("GET %s: missing strict CSP header", tc.path)
+		}
+		if tc.wantType != "" && rec.Header().Get("Content-Type") != tc.wantType {
+			t.Errorf("GET %s: Content-Type=%q, want %q", tc.path, rec.Header().Get("Content-Type"), tc.wantType)
+		}
+		if tc.wantBody != "" && !strings.Contains(rec.Body.String(), tc.wantBody) {
+			t.Errorf("GET %s: body %q does not contain %q", tc.path, rec.Body.String(), tc.wantBody)
+		}
+	}
+
+	// Embedded placeholder FS works out of the box too.
+	embeddedHandler := newExplorerHandler(webConfig{}, nil, nil)
+	rec := httptest.NewRecorder()
+	embeddedHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Lotus Explorer") {
+		t.Fatalf("expected embedded placeholder index.html to serve 200, got %d", rec.Code)
+	}
+}
+
+func testBindingAndHeader(t *testing.T) (identity, string, string) {
+	t.Helper()
+	genesis := strings.Repeat("11", 32)
+	blockOne := strings.Repeat("22", 32)
+	chainID := strings.Repeat("33", 32)
+	profileID := strings.Repeat("44", 32)
+	id := identity{
+		Profile:  "lotus-testnet",
+		BlockOne: blockOne,
+		Binding:  binding{ChainID: chainID, Genesis: genesis, IndexProfile: profileID},
+	}
+
+	// Build a valid 134-byte header wire for block 1.
+	wire := make([]byte, 134)
+	prevBytes, _ := hex.DecodeString(genesis)
+	copy(wire[0:32], prevBytes)
+	binary.LittleEndian.PutUint32(wire[32:36], 0x1d00ffff)
+	// time = 1764000000 (6 bytes LE)
+	ts := uint64(1764000000)
+	for i := 0; i < 6; i++ {
+		wire[36+i] = byte(ts >> (8 * i))
+	}
+	binary.LittleEndian.PutUint32(wire[50:54], 2)
+	binary.LittleEndian.PutUint64(wire[54:62], 250)
+	binary.LittleEndian.PutUint64(wire[62:70], 1)
+
+	return id, hex.EncodeToString(wire), strings.Repeat("55", 32)
+}
+
+func makeSyntheticChronik(t *testing.T, id identity, headerWire, cbTxID string) *httptest.Server {
+	t.Helper()
+	snap := map[string]any{
+		"chain_id":      id.Binding.ChainID,
+		"genesis":       id.Binding.Genesis,
+		"profile_id":    id.Binding.IndexProfile,
+		"tip":           id.BlockOne,
+		"height":        "1",
+		"service_epoch": "epoch-1",
+		"generation":    "7",
+	}
+	cov := map[string]any{
+		"from_height":    "0",
+		"through_height": "1",
+		"complete":       true,
+		"scope":          "canonical_confirmed",
+	}
+	env := func(data any) map[string]any {
+		return map[string]any{
+			"api_version":    "1",
+			"snapshot_token": "tok-1",
+			"snapshot":       snap,
+			"coverage":       cov,
+			"data":           data,
+		}
+	}
+	block1Summary := map[string]any{
+		"block_id":      id.BlockOne,
+		"prev_id":       id.Binding.Genesis,
+		"height":        "1",
+		"time":          "1764000000",
+		"size":          "250",
+		"tx_count":      "1",
+		"status":        "confirmed",
+		"confirmations": "1",
+	}
+
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/explorer/status":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"api_version":          "1",
+				"ready":                true,
+				"reason":               "ready",
+				"service_epoch":        "epoch-1",
+				"generation":           "7",
+				"binding":              id.Binding,
+				"indexed_anchor":       map[string]string{"block_id": id.BlockOne, "height": "1"},
+				"authoritative_anchor": map[string]string{"block_id": id.BlockOne, "height": "1"},
+				"coverage":             cov,
+				"capabilities":         map[string]bool{"blocks": true, "transactions": true, "outputs": true},
+			})
+		case "/v1/explorer/blocks/by-height/1":
+			_ = json.NewEncoder(w).Encode(env(block1Summary))
+		case "/v1/explorer/blocks":
+			_ = json.NewEncoder(w).Encode(env(map[string]any{
+				"items":       []any{block1Summary},
+				"exhausted":   false,
+				"next_cursor": nil,
+			}))
+		case "/v1/explorer/blocks/" + id.BlockOne:
+			_ = json.NewEncoder(w).Encode(env(map[string]any{
+				"block_id":          id.BlockOne,
+				"prev_id":           id.Binding.Genesis,
+				"height":            "1",
+				"time":              "1764000000",
+				"size":              "250",
+				"tx_count":          "1",
+				"status":            "confirmed",
+				"confirmations":     "1",
+				"body_availability": "complete",
+				"header_wire":       headerWire,
+				"header": map[string]string{
+					"prev_id": id.Binding.Genesis,
+					"bits":    "486604799", // 0x1d00ffff
+					"time":    "1764000000",
+					"version": "2",
+					"size":    "250",
+					"height":  "1",
+				},
+			}))
+		case "/v1/explorer/blocks/" + id.BlockOne + "/transactions":
+			_ = json.NewEncoder(w).Encode(env(map[string]any{
+				"items": []any{map[string]any{
+					"txid":         cbTxID,
+					"txhash":       cbTxID,
+					"input_count":  "1",
+					"output_count": "1",
+					"location": map[string]string{
+						"block_id": id.BlockOne,
+						"height":   "1",
+						"tx_index": "0",
+					},
+				}},
+				"exhausted":   true,
+				"next_cursor": nil,
+			}))
+		case "/v1/explorer/transactions/by-id/" + cbTxID + "/inputs":
+			_ = json.NewEncoder(w).Encode(env(map[string]any{
+				"items": []any{map[string]any{
+					"input_index": "0",
+					"kind":        "coinbase",
+					"flags":       "2",
+				}},
+				"exhausted":   true,
+				"next_cursor": nil,
+			}))
+		case "/v1/explorer/transactions/by-id/" + cbTxID + "/outputs":
+			_ = json.NewEncoder(w).Encode(env(map[string]any{
+				"items": []any{map[string]any{
+					"txid":      cbTxID,
+					"out_idx":   "0",
+					"value":     "260000000",
+					"flags":     "0",
+					"has_token": false,
+					"is_burn":   false,
+					"has_state": false,
+				}},
+				"exhausted":   true,
+				"next_cursor": nil,
+			}))
+		case "/v1/explorer/branches/outputs":
+			_ = json.NewEncoder(w).Encode(env(map[string]any{"items": []any{}, "exhausted": true}))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+}
+
+func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
+	id, headerWire, cbTxID := testBindingAndHeader(t)
+	chronik := makeSyntheticChronik(t, id, headerWire, cbTxID)
+	defer chronik.Close()
+	chronikURL, _ := url.Parse(chronik.URL)
+
+	// In-process stats handler (zero TCP hop).
+	var inProcessCalls atomic.Int32
+	inProcessStats := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inProcessCalls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/stats/daily":
+			q := r.URL.Query()
+			_ = json.NewEncoder(w).Encode(dailySeries{
+				Profile:      id.Profile,
+				Genesis:      id.Binding.Genesis,
+				SigningChain: id.Binding.ChainID,
+				IndexProfile: id.Binding.IndexProfile,
+				BlockOne:     id.BlockOne,
+				AsOf:         anchor{Hash: id.BlockOne, Height: "1"},
+				SourceTip:    anchor{Hash: id.BlockOne, Height: "1"},
+				Revision:     "1",
+				Availability: "current",
+				Fresh:        true,
+				Coverage:     coverage{From: "0", Through: "1", Complete: true, Scope: "canonical_confirmed"},
+				From:         q.Get("from"),
+				To:           q.Get("to"),
+				Buckets:      []dailyBucket{{Day: q.Get("from"), Blocks: "2", Transactions: "2"}},
+			})
+		case "/v1/stats/economic":
+			q := r.URL.Query()
+			baseline, _ := readBundledSources()
+			_ = json.NewEncoder(w).Encode(economicSeries{
+				Profile:          id.Profile,
+				Genesis:          id.Binding.Genesis,
+				SigningChain:     id.Binding.ChainID,
+				IndexProfile:     id.Binding.IndexProfile,
+				BlockOne:         id.BlockOne,
+				AsOf:             anchor{Hash: id.BlockOne, Height: "1"},
+				SourceTip:        anchor{Hash: id.BlockOne, Height: "1"},
+				Revision:         "1",
+				DifficultyScale:  "1000000000000000000",
+				EconomicVersion:  "1",
+				SourceRevision:   "1",
+				Availability:     "current",
+				Fresh:            true,
+				Coverage:         coverage{From: "0", Through: "1", Complete: true, Scope: "canonical_confirmed"},
+				From:             q.Get("from"),
+				To:               q.Get("to"),
+				Interval:         q.Get("interval"),
+				TimestampFrom:    "1764000000",
+				TimestampThrough: "1764000000",
+				Sources: economicSources{
+					Electricity: sourceSeries{
+						Revision:     "1",
+						Observations: baseline.Electricity,
+						Health:       sourceHealth{Status: "current", Fresh: true, Failures: 0},
+					},
+					Efficiency: sourceSeries{
+						Revision:     "1",
+						Observations: baseline.Efficiency,
+						Health:       sourceHealth{Status: "curated", Fresh: true, Failures: 0},
+					},
+				},
+			})
+		case "/v1/stats/sources/electricity":
+			baseline, _ := readBundledSources()
+			_ = json.NewEncoder(w).Encode(sourceSeries{
+				Revision:     "1",
+				Observations: baseline.Electricity,
+				Health:       sourceHealth{Status: "current", Fresh: true, Failures: 0},
+			})
+		case "/v1/stats/sources/efficiency":
+			baseline, _ := readBundledSources()
+			_ = json.NewEncoder(w).Encode(sourceSeries{
+				Revision:     "1",
+				Observations: baseline.Efficiency,
+				Health:       sourceHealth{Status: "curated", Fresh: true, Failures: 0},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	cfg := webConfig{
+		deployed:         true,
+		canonicalHost:    true,
+		pinned:           true,
+		chronikOrigin:    chronikURL,
+		binding:          id.Binding,
+		statsIdentity:    id,
+		checkpointWire:   id.BlockOne,
+		networkLabel:     "TESTNET · LOTUS · TEST FUNDS ONLY",
+		watchHrp:         "txpi",
+		testnetReference: true,
+	}
+	memFS := fstest.MapFS{
+		"index.html": {Data: []byte(`<body data-watch-scope="" data-watch-hrp="" data-daily-stats=""><div aria-label="Network" hidden></div><p>LOTUS EXPLORER</p><form id="connect"></form></body>`)},
+	}
+	handler := newExplorerHandler(cfg, memFS, inProcessStats)
+
+	// 1. Canonical host enforcement (421 on wrong host).
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req.Host = "evil.example"
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusMisdirectedRequest {
+		t.Fatalf("expected 421 on wrong Host, got %d", rec.Code)
+	}
+
+	// Helper for canonical host requests.
+	doCanon := func(method, target string, body []byte) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, target, bytes.NewReader(body))
+		r.Host = "explorer.lotus.net"
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w
+	}
+
+	// 2. Pinned HTML rewriting.
+	rec = doCanon(http.MethodGet, "/", nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "TESTNET · LOTUS · TEST FUNDS ONLY") ||
+		!strings.Contains(rec.Body.String(), `data-daily-stats="true"`) ||
+		!strings.Contains(rec.Body.String(), `data-watch-hrp="txpi"`) ||
+		!strings.Contains(rec.Body.String(), `<form id="connect" hidden>`) {
+		t.Fatalf("unexpected rewritten index.html: %s", rec.Body.String())
+	}
+
+	// 3. Health & readiness probes.
+	if w := doCanon(http.MethodGet, "/healthz", nil); w.Code != http.StatusOK || w.Body.String() != "ok" {
+		t.Fatalf("/healthz failed: %d %q", w.Code, w.Body.String())
+	}
+	if w := doCanon(http.MethodGet, "/readyz", nil); w.Code != http.StatusOK || w.Body.String() != "ready" {
+		t.Fatalf("/readyz failed: %d %q", w.Code, w.Body.String())
+	}
+	if w := doCanon(http.MethodGet, "/economic-readyz", nil); w.Code != http.StatusOK || w.Body.String() != "economic ready" {
+		t.Fatalf("/economic-readyz failed: %d %s", w.Code, w.Body.String())
+	}
+
+	// 4. Status capability injection.
+	rec = doCanon(http.MethodGet, "/v1/explorer/status", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("/v1/explorer/status failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var stResp map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &stResp)
+	caps, _ := stResp["capabilities"].(map[string]any)
+	if caps["stats"] != true || caps["price_oracle"] != true {
+		t.Fatalf("expected stats & price_oracle capabilities true, got %#v", caps)
+	}
+
+	// 5. Branch POST allowed, non-branch POST rejected with 405, unknown canonical route rejected with 404.
+	if w := doCanon(http.MethodPost, "/v1/explorer/branches/outputs", []byte(`{}`)); w.Code != http.StatusOK {
+		t.Fatalf("branch POST failed: %d %s", w.Code, w.Body.String())
+	}
+	if w := doCanon(http.MethodPost, "/v1/explorer/blocks", []byte(`{}`)); w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 on non-branch POST, got %d", w.Code)
+	}
+	if w := doCanon(http.MethodGet, "/v1/explorer/admin/debug", nil); w.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 on disallowed canonical route, got %d", w.Code)
+	}
+
+	// 6. In-process /v1/stats/daily serving.
+	rec = doCanon(http.MethodGet, "/v1/stats/daily?from=2026-11-28&to=2026-12-01", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("/v1/stats/daily failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if inProcessCalls.Load() < 2 {
+		t.Fatalf("expected in-process stats handler to be called directly, got %d calls", inProcessCalls.Load())
+	}
+
+	// 7. In-process oracle routes (/oracle/methodology, /stats, /price, /electricity/history).
+	for _, route := range []string{
+		"/v1/explorer/oracle/methodology",
+		"/v1/explorer/stats?window_blocks=1",
+		"/v1/explorer/price?window_blocks=1",
+		"/v1/explorer/electricity/history",
+	} {
+		w := doCanon(http.MethodGet, route, nil)
+		if w.Code != http.StatusOK {
+			t.Errorf("GET %s: status=%d body=%s", route, w.Code, w.Body.String())
+		}
+		var env map[string]any
+		if json.Unmarshal(w.Body.Bytes(), &env) != nil || env["api_version"] != "1" || env["data"] == nil {
+			t.Errorf("GET %s: invalid oracle envelope: %s", route, w.Body.String())
+		}
+	}
+
+	// 8. Strict price rejects noncommercial testnet reference with 503.
+	if w := doCanon(http.MethodGet, "/v1/explorer/price?window_blocks=1&strict=true", nil); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected strict=true to return 503, got %d", w.Code)
+	}
+}
+
+func TestProxyRejectsPathTraversalAndSmuggling(t *testing.T) {
+	id, headerWire, cbTxID := testBindingAndHeader(t)
+	inner := makeSyntheticChronik(t, id, headerWire, cbTxID)
+	defer inner.Close()
+
+	var adminHit atomic.Int32
+	var smuggledQuery atomic.Int32
+	chronik := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/admin" || strings.Contains(r.URL.Path, "admin") {
+			adminHit.Add(1)
+		}
+		if r.URL.Query().Get("foo") == "bar" {
+			smuggledQuery.Add(1)
+		}
+		inner.Config.Handler.ServeHTTP(w, r)
+	}))
+	defer chronik.Close()
+	chronikURL, _ := url.Parse(chronik.URL)
+
+	// Deployed (non-canonicalHost) mode matching Dockerfile CMD ["web", "--deployed"].
+	cfg := webConfig{
+		deployed:       true,
+		canonicalHost:  false,
+		pinned:         true,
+		chronikOrigin:  chronikURL,
+		binding:        id.Binding,
+		statsIdentity:  id,
+		checkpointWire: id.BlockOne,
+	}
+	handler := newExplorerHandler(cfg, fstest.MapFS{"index.html": {Data: []byte("ok")}}, nil)
+
+	maliciousTargets := []string{
+		"/v1/explorer/../../admin",
+		"/v1/explorer/%2e%2e/%2e%2e/admin",
+		"/v1/explorer/%2E%2E/admin",
+		"/v1/explorer/status%3Ffoo=bar",
+		"/v1/explorer/status%3ffoo=bar",
+		"/v1/explorer/status%23frag",
+		"/v1/explorer/blocks%5c..%5cadmin",
+	}
+	for _, target := range maliciousTargets {
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+target, nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest && rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s: expected 400 or 404, got %d", target, rec.Code)
+		}
+	}
+	if adminHit.Load() != 0 {
+		t.Fatalf("traversal request reached upstream /admin (%d times)", adminHit.Load())
+	}
+	if smuggledQuery.Load() != 0 {
+		t.Fatalf("percent-encoded query smuggled to upstream (%d times)", smuggledQuery.Load())
+	}
+}
+
+func TestDecimalTextRatPrecision(t *testing.T) {
+	if got := decimalTextRat(big.NewRat(0, 1), 24); got != "0" {
+		t.Fatalf("got %q want 0", got)
+	}
+	if got := decimalTextRat(big.NewRat(1, 2), 24); got != "0.5" {
+		t.Fatalf("got %q want 0.5", got)
+	}
+	// Very small positive value must not use exponent notation.
+	tiny := new(big.Rat).SetFrac(big.NewInt(1), new(big.Int).Exp(big.NewInt(10), big.NewInt(35), nil))
+	got := decimalTextRat(tiny, 24)
+	if strings.ContainsAny(got, "eE") || !strings.HasPrefix(got, "0.00000000000000000000000000000000001") {
+		t.Fatalf("unexpected tiny decimal formatting: %q", got)
+	}
+}

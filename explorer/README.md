@@ -108,15 +108,20 @@ tip. Keep the public API free of daemon RPC and database endpoints.
 
 ## Build and connect
 
-Requires Node.js 22 or newer and the pinned TypeScript compiler:
+Production runs as a **single static Go binary** (`explorer/stats` with the built frontend embedded via `//go:embed`, zero Node.js runtime in the final OCI image). Node.js 22+ is used only at build time (`npm run build`) and for the JS unit test suite (`npm test`).
+
+To run the Go binary locally against a built frontend directory:
 
 ```sh
 cd explorer
 npm ci
 npm test
 npm run build
-node server.mjs --port 0 --api http://127.0.0.1:18331
+cd stats
+go run . web --port 0 --static-dir .. --chronik-origin http://127.0.0.1:18331
 ```
+
+For local JS dev/tests, `node server.mjs --port 0 --api http://127.0.0.1:18331` remains available.
 
 The command prints its ephemeral **127.0.0.1** browser URL. Open it directly
 to use the same-origin proxy. Supply an explicit fixed local `--port` if
