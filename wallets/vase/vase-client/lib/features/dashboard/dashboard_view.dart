@@ -1,94 +1,169 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
-import 'package:vase/config/colors.dart';
-
-import '../../utils/currency.dart';
-import '../wallet/wallet_model.dart';
-import '../send/send_model.dart';
+import 'package:vase/config/lotus_tokens.dart';
+import 'package:vase/features/send/send_model.dart';
+import 'package:vase/features/wallet/wallet_model.dart';
+import 'package:vase/features/wallet/wallet_view.dart';
+import 'package:vase/utils/currency.dart';
 
 class DashboardView extends HookWidget {
-  const DashboardView({super.key});
+  const DashboardView({
+    super.key,
+    this.entries = const [],
+    this.hasMore = false,
+    this.loadingMore = false,
+    this.onLoadMore,
+    this.onEntryTap,
+  });
+
+  final List<WalletLedgerEntry> entries;
+  final bool hasMore;
+  final bool loadingMore;
+  final VoidCallback? onLoadMore;
+  final ValueChanged<WalletLedgerEntry>? onEntryTap;
 
   @override
   Widget build(BuildContext context) {
-    final walletBalance =
-        context.select<WalletModel, BigInt?>((model) => model.balance?.balance);
-    final walletError =
-        context.select<WalletModel, dynamic>((model) => model.balance?.error);
+    final walletBalance = context.select<WalletModel, BigInt?>(
+      (model) => model.balance?.balance,
+    );
+    final walletError = context.select<WalletModel, dynamic>(
+      (model) => model.balance?.error,
+    );
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          const Text("BALANCE"),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: walletBalance == null && walletError == null
-                ? Column(
-                    children: const [
-                      SizedBox(height: 16),
-                      CircularProgressIndicator()
-                    ],
-                  )
-                : walletBalance == null
-                    ? Column(
-                        children: [
-                          const SizedBox(height: 16),
-                          Row(
-                            children: [
-                              Text(
-                                '${walletError ?? 'Error fetching balance'}',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 24,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              const Icon(
-                                Icons.replay,
-                                size: 16,
-                              ),
-                            ],
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+            decoration: BoxDecoration(
+              color: LotusTokens.darkSurfacePaper,
+              borderRadius: BorderRadius.circular(LotusTokens.radiusXl),
+              border: Border.all(color: LotusTokens.darkBorderDefault),
+            ),
+            child: Column(
+              children: [
+                const Text(
+                  'BALANCE',
+                  style: TextStyle(
+                    color: LotusTokens.darkInkMuted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: walletBalance == null && walletError == null
+                      ? const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 16),
+                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                        )
+                      : walletBalance == null
+                      ? InkWell(
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            final walletModel = context.read<WalletModel>();
+                            walletModel.resetBalance();
+                            walletModel.updateWallet();
+                          },
+                          borderRadius: BorderRadius.circular(
+                            LotusTokens.radiusMd,
                           ),
-                        ],
-                      )
-                    : Text(
-                        formatAmount(
-                          amount: walletBalance,
-                          maximumFractionDigits: 2,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '${walletError ?? 'Error fetching balance'}',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 20,
+                                    color: LotusTokens.darkInkPrimary,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                const Icon(Icons.replay, size: 18),
+                              ],
+                            ),
+                          ),
+                        )
+                      : Text(
+                          formatAmount(
+                            amount: walletBalance,
+                            maximumFractionDigits: 2,
+                          ),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: LotusTokens.darkInkPrimary,
+                            fontSize: 56,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.8,
+                          ),
                         ),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 96,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    QuickAction(
+                      icon: Icons.send_rounded,
+                      label: 'Send',
+                      primary: true,
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        context.read<SendModel>().clear();
+                        context.push('/send');
+                      },
+                    ),
+                    const SizedBox(width: 14),
+                    QuickAction(
+                      icon: Icons.qr_code_rounded,
+                      label: 'Receive',
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        context.push('/request');
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 24),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              QuickAction(
-                icon: Icons.send,
-                label: "Send",
-                onPressed: () {
-                  context.read<SendModel>().clear();
-                  context.push('/send');
-                },
+          if (entries.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'RECENT ACTIVITY',
+                style: TextStyle(
+                  color: LotusTokens.darkInkMuted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.2,
+                ),
               ),
-              const SizedBox(width: 16),
-              QuickAction(
-                icon: Icons.qr_code,
-                label: "Receive",
-                onPressed: () {
-                  context.push('/request');
-                },
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: WalletLedgerList(
+                entries: entries,
+                hasMore: hasMore,
+                loadingMore: loadingMore,
+                onLoadMore: onLoadMore,
+                onEntryTap: onEntryTap,
               ),
-            ],
-          )
+            ),
+          ],
         ],
       ),
     );
@@ -101,37 +176,46 @@ class QuickAction extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
+    this.primary = false,
   }) : super(key: key);
 
   final IconData icon;
   final String label;
   final VoidCallback onPressed;
+  final bool primary;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        TextButton(
-          onPressed: onPressed,
-          style: TextButton.styleFrom(
-            shape: const CircleBorder(),
-            padding: const EdgeInsets.all(12),
-            backgroundColor: AppColors.lotusPurple1,
-          ),
-          child: Icon(
-            icon,
-            color: Colors.white,
-            size: 24,
-          ),
+    final background = primary
+        ? LotusTokens.darkAccentPrimary
+        : LotusTokens.darkSurfaceElevated;
+    final foreground = primary
+        ? LotusTokens.darkInkOnAccent
+        : LotusTokens.darkInkPrimary;
+
+    return TextButton.icon(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        backgroundColor: background,
+        foregroundColor: foreground,
+        minimumSize: const Size(116, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+          side: primary
+              ? BorderSide.none
+              : const BorderSide(color: LotusTokens.darkBorderDefault),
         ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 16,
-          ),
+      ),
+      icon: Icon(icon, color: foreground, size: 20),
+      label: Text(
+        label,
+        style: TextStyle(
+          color: foreground,
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
         ),
-      ],
+      ),
     );
   }
 }

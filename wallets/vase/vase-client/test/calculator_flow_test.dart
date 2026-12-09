@@ -90,14 +90,14 @@ void main() {
             .first,
       );
       await tester.pumpAndSettle();
-      for (final label in ['+', '2']) {
+      for (final label in ['ENTER', '2', '+']) {
         await key(tester, label);
       }
-      expect(find.text('1.000001+2'), findsOneWidget);
+      expect(find.text('1.000001 2 +'), findsOneWidget);
       // Rebuilding the caller must not create another expression or event listener.
       wallet.notifyListeners();
       await tester.pump();
-      expect(find.text('1.000001+2'), findsOneWidget);
+      expect(find.text('1.000001 2 +'), findsOneWidget);
       expect(send.amount, lotusToSats('1.000001'));
       Navigator.of(tester.element(find.byType(NumpadView))).pop();
       await tester.pumpAndSettle();
@@ -111,9 +111,10 @@ void main() {
             .first,
       );
       await tester.pumpAndSettle();
-      expect(find.text('1.000001+2'), findsNothing);
-      await key(tester, '+');
+      expect(find.text('1.000001 2 +'), findsNothing);
+      await key(tester, 'ENTER');
       await key(tester, '2');
+      await key(tester, '+');
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(send.amount, lotusToSats('3.000001'));
@@ -158,7 +159,7 @@ void main() {
       await tester.ensureVisible(find.text('Set request amount'));
       await tester.tap(find.text('Set request amount'));
       await tester.pumpAndSettle();
-      for (final label in ['1', '+', '2']) {
+      for (final label in ['1', 'ENTER', '2', '+']) {
         await key(tester, label);
       }
       await tester.tap(find.text('Done'));

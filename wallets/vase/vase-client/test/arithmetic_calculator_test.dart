@@ -100,11 +100,11 @@ void main() {
     expect(model.error, isNull);
   });
 
-  test('typing another operator replaces a pending operator', () {
+  test('RPN ENTER + operand + operator evaluates cleanly', () {
     final model = calculator()..setValue('8');
-    expect(model.addValue('+'), isTrue);
-    expect(model.addValue('*'), isTrue);
+    expect(model.enter(), isTrue);
     expect(model.addValue('2'), isTrue);
+    expect(model.addValue('*'), isTrue);
     expect(model.amount, lotusToSats('16'));
   });
 

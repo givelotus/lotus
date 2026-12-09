@@ -1,19 +1,23 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/features/connect/browser_connect.dart';
 import 'package:vase/features/connect/browser_connect_sheet.dart';
 import 'package:vase/features/pairing/vase_pairing.dart';
-import 'package:vase/utils/payment.dart';
-import 'package:provider/provider.dart';
 import 'package:vase/features/send/qr_view.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/utils/currency.dart';
+import 'package:vase/utils/payment.dart';
 
 typedef ScannerBuilder = Widget Function(ValueChanged<String?> onScanResult);
 
-/// The scanner is the starting point; payment details stay on their own route.
+/// Snapchat-style QR-first home screen: camera viewfinder is the primary
+/// canvas with frosted-glass pill overlays and tactile haptic feedback.
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
@@ -64,6 +68,7 @@ class _HomePageState extends State<HomePage> {
 
     if (isVasePairingQr(raw)) {
       if (_detailsOpen) return;
+      HapticFeedback.lightImpact();
       setState(() => _detailsOpen = true);
       context.push('/pair', extra: raw).whenComplete(() {
         if (mounted) setState(() => _detailsOpen = false);
@@ -75,15 +80,17 @@ class _HomePageState extends State<HomePage> {
       try {
         final request = parseBrowserConnectLink(raw);
         if (_detailsOpen) return;
+        HapticFeedback.lightImpact();
         setState(() => _detailsOpen = true);
         showBrowserConnectSheet(context, request).whenComplete(() {
           if (mounted) setState(() => _detailsOpen = false);
         });
         return;
       } on FormatException catch (e) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        HapticFeedback.heavyImpact();
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
         return;
       }
     }
@@ -92,10 +99,12 @@ class _HomePageState extends State<HomePage> {
       final payment = isUniversalSendLink(raw)
           ? parseUniversalSendLink(raw)
           : parsePayment(raw);
+      HapticFeedback.lightImpact();
       final send = context.read<SendModel>();
       send.setPayment(payment.address, payment.amount);
       _openPage('/send');
     } catch (_) {
+      HapticFeedback.heavyImpact();
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Unable to parse QR code')));
@@ -113,12 +122,17 @@ class _HomePageState extends State<HomePage> {
     final walletError = context.select<WalletModel, Object?>(
       (wallet) => wallet.balance?.error,
     );
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final reticleSize = (screenWidth * 0.72).clamp(200.0, 320.0);
+
     return Scaffold(
+      backgroundColor: Colors.black,
       body: GestureDetector(
         onVerticalDragStart: (_) => _verticalDrag = 0,
         onVerticalDragUpdate: (details) => _verticalDrag += details.delta.dy,
         onVerticalDragEnd: (_) {
           if (_scannerActive && _verticalDrag >= 64) {
+            HapticFeedback.lightImpact();
             _openPage('/settings');
           }
           _verticalDrag = 0;
@@ -132,91 +146,176 @@ class _HomePageState extends State<HomePage> {
                   QRView(onScanResult: _onScan)
             else
               const ColoredBox(color: Colors.black),
+            // Subtle top & bottom scrims so frosted pills stay crisp on any scene.
+            IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.45),
+                      Colors.transparent,
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.62),
+                    ],
+                    stops: const [0.0, 0.24, 0.68, 1.0],
+                  ),
+                ),
+              ),
+            ),
+            // Centered QR viewfinder reticle with Lotus magenta corner brackets.
             Center(
               child: IgnorePointer(
-                child: Container(
-                  width: MediaQuery.sizeOf(context).width * 0.8,
-                  height: MediaQuery.sizeOf(context).width * 0.8,
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: LotusTokens.darkAccentPrimary,
-                      width: 3,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: reticleSize,
+                      height: reticleSize,
+                      child: CustomPaint(
+                        painter: _ReticleBracketsPainter(
+                          color: LotusTokens.darkAccentPrimary,
+                          radius: LotusTokens.radiusLg,
+                        ),
+                      ),
                     ),
-                    borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
-                  ),
+                    const SizedBox(height: 14),
+                    _FrostedPill(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      child: const Text(
+                        'Scan QR · Pay · Sign in · Pair',
+                        style: TextStyle(
+                          color: LotusTokens.darkInkSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
             SafeArea(
               child: Column(
                 children: [
-                  Container(
-                    margin: const EdgeInsets.all(16),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: LotusTokens.darkSurfaceOverlay,
-                      borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
-                      border: Border.all(color: LotusTokens.darkBorderDefault),
-                    ),
-                    child: Text(
-                      balance == null
-                          ? (walletError == null
-                                ? 'Loading balance…'
-                                : initialized
-                                ? 'Balance unavailable'
-                                : 'Wallet unavailable')
-                          : formatAmount(amount: balance),
-                      style: const TextStyle(color: Colors.white, fontSize: 24),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: _FrostedPill(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            margin: const EdgeInsets.only(right: 10),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: balance != null
+                                  ? LotusTokens.darkSemanticSuccess
+                                  : walletError != null
+                                  ? LotusTokens.darkSemanticDanger
+                                  : LotusTokens.darkAccentPrimary,
+                            ),
+                          ),
+                          Text(
+                            balance == null
+                                ? (walletError == null
+                                      ? 'Loading balance…'
+                                      : initialized
+                                      ? 'Balance unavailable'
+                                      : 'Wallet unavailable')
+                                : formatAmount(amount: balance),
+                            style: const TextStyle(
+                              color: LotusTokens.darkInkPrimary,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   const Spacer(),
                   Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: 'Settings',
-                              icon: const Icon(Icons.settings),
-                              iconSize: 28,
-                              onPressed:
-                                  widget.onSettings ??
-                                  () => _openPage('/settings'),
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+                    child: _FrostedPill(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          _DockActionButton(
+                            tooltip: 'Settings',
+                            icon: Icons.settings_rounded,
+                            onPressed: () {
+                              HapticFeedback.lightImpact();
+                              (widget.onSettings ??
+                                  () => _openPage('/settings'))();
+                            },
+                          ),
+                          if (widget.onContacts != null) ...[
+                            const SizedBox(width: 8),
+                            _DockActionButton(
+                              tooltip: 'Contacts',
+                              icon: Icons.contacts_rounded,
+                              onPressed: () {
+                                HapticFeedback.lightImpact();
+                                widget.onContacts!();
+                              },
                             ),
-                            if (widget.onContacts != null)
-                              IconButton(
-                                tooltip: 'Contacts',
-                                icon: const Icon(Icons.contacts),
-                                iconSize: 40,
-                                onPressed: widget.onContacts,
-                              ),
                           ],
-                        ),
-                        IconButton(
-                          tooltip: 'Send',
-                          icon: const Icon(Icons.send),
-                          iconSize: 80,
-                          onPressed: () {
-                            if (_detailsOpen) return;
-                            context.read<SendModel>().clear();
-                            _openPage('/send');
-                          },
-                        ),
-                        IconButton(
-                          tooltip: 'Receive',
-                          icon: const Icon(Icons.save_alt),
-                          iconSize: 48,
-                          onPressed:
-                              widget.onReceive ?? () => _openPage('/request'),
-                        ),
-                      ],
+                          const SizedBox(width: 14),
+                          Material(
+                            color: LotusTokens.darkAccentPrimary,
+                            shape: const CircleBorder(),
+                            elevation: 4,
+                            shadowColor: LotusTokens.darkAccentPrimary
+                                .withValues(alpha: 0.45),
+                            child: IconButton(
+                              tooltip: 'Send',
+                              icon: const Icon(
+                                Icons.send_rounded,
+                                color: LotusTokens.darkInkOnAccent,
+                              ),
+                              iconSize: 30,
+                              padding: const EdgeInsets.all(16),
+                              constraints: const BoxConstraints(
+                                minWidth: 64,
+                                minHeight: 64,
+                              ),
+                              onPressed: () {
+                                if (_detailsOpen) return;
+                                HapticFeedback.lightImpact();
+                                context.read<SendModel>().clear();
+                                _openPage('/send');
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          _DockActionButton(
+                            tooltip: 'Receive',
+                            icon: Icons.save_alt_rounded,
+                            onPressed: () {
+                              HapticFeedback.lightImpact();
+                              (widget.onReceive ??
+                                  () => _openPage('/request'))();
+                            },
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -227,4 +326,104 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
+}
+
+class _FrostedPill extends StatelessWidget {
+  const _FrostedPill({required this.child, required this.padding});
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: LotusTokens.darkSurfaceOverlay,
+            borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+            border: Border.all(
+              color: LotusTokens.darkBorderStrong.withValues(alpha: 0.65),
+            ),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _DockActionButton extends StatelessWidget {
+  const _DockActionButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      icon: Icon(icon, color: LotusTokens.darkInkPrimary),
+      iconSize: 26,
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      onPressed: onPressed,
+    );
+  }
+}
+
+class _ReticleBracketsPainter extends CustomPainter {
+  const _ReticleBracketsPainter({required this.color, required this.radius});
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 3.5
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    const arm = 28.0;
+    final r = radius;
+    final w = size.width;
+    final h = size.height;
+
+    final path = Path()
+      // Top-left
+      ..moveTo(0, arm)
+      ..lineTo(0, r)
+      ..quadraticBezierTo(0, 0, r, 0)
+      ..lineTo(arm, 0)
+      // Top-right
+      ..moveTo(w - arm, 0)
+      ..lineTo(w - r, 0)
+      ..quadraticBezierTo(w, 0, w, r)
+      ..lineTo(w, arm)
+      // Bottom-right
+      ..moveTo(w, h - arm)
+      ..lineTo(w, h - r)
+      ..quadraticBezierTo(w, h, w - r, h)
+      ..lineTo(w - arm, h)
+      // Bottom-left
+      ..moveTo(arm, h)
+      ..lineTo(r, h)
+      ..quadraticBezierTo(0, h, 0, h - r)
+      ..lineTo(0, h - arm);
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_ReticleBracketsPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
 }
