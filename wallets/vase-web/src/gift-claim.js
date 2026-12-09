@@ -13,14 +13,16 @@ import {
   signingKey,
 } from '#lotus-sdk/index.ts';
 import {
+  encodeLotusV2Output,
+  signLotusV2Transaction,
+} from '#lotus-sdk/lotus-v2.ts';
+import {
   bindLotusV2PaymentCodec,
   fromHex,
+  keyhashPaymentSize,
   lotusV2XOnlyKey,
   toHex,
 } from '#frank-lotus-wallet/network.ts';
-import {
-  signLotusV2Transaction,
-} from '#lotus-sdk/lotus-v2.ts';
 import {
   LOTUS_V2_DUST_ATOMS,
   LOTUS_V2_FEE_PER_BYTE,
@@ -299,8 +301,14 @@ export function parseGiftClaimFragment(rawInput) {
     throw new Error('Missing gift claim link.');
   }
   const trimmed = rawInput.trim();
+  if (trimmed.startsWith('?')) {
+    throw new Error('Gift claim payload must be in #fragment, not query parameters.');
+  }
   const hashIdx = trimmed.indexOf('#');
-  const fragment = hashIdx >= 0 ? trimmed.slice(hashIdx + 1) : trimmed.replace(/^\?/, '');
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) && hashIdx < 0) {
+    throw new Error('Gift claim link must carry its payload in the #fragment.');
+  }
+  const fragment = hashIdx >= 0 ? trimmed.slice(hashIdx + 1) : trimmed;
   if (!fragment) {
     throw new Error('Gift claim link is missing its #fragment payload.');
   }
@@ -532,16 +540,54 @@ export async function createAndFundGift({
       paths: artifact.policy.paths.map((p) => [...p]),
     };
 
-    // Plan inputs & change fee using the contract output's exact byte size.
+    // Plan inputs & change fee accounting for the actual multi-branch contractOutput byte size.
+    const contractOutputBytes = encodeLotusV2Output(contractOutput).length;
+    const singleBranchBytes = encodeLotusV2Output({
+      value: amount,
+      branches: [new Uint8Array(32)],
+      paths: [[0]],
+    }).length;
+    const extraOutputBytes = BigInt(Math.max(0, contractOutputBytes - singleBranchBytes));
+    const extraFeeAtoms = extraOutputBytes * LOTUS_V2_FEE_PER_BYTE;
+
     const dummySizeSpec = { kind: 'spendable', value: amount, root: artifact.policy.branches[0] };
     const signed = await wallet.exclusive(async () => {
-      const plan = planLotusV2Outputs(wallet.coinList, [dummySizeSpec]);
+      let plan = planLotusV2Outputs(wallet.coinList, [dummySizeSpec]);
+      let adjustedChange = plan.change;
+      let adjustedFee = plan.fee;
+
+      if (extraFeeAtoms > 0n) {
+        if (adjustedChange !== undefined) {
+          if (adjustedChange - extraFeeAtoms >= feeParameters.dustLimitAtoms) {
+            adjustedChange -= extraFeeAtoms;
+            adjustedFee += extraFeeAtoms;
+          } else {
+            adjustedFee += adjustedChange;
+            adjustedChange = undefined;
+          }
+        } else {
+          const minRequiredForTx = BigInt(keyhashPaymentSize(plan.inputs.length, 1)) * LOTUS_V2_FEE_PER_BYTE + extraFeeAtoms;
+          if (adjustedFee < minRequiredForTx) {
+            plan = planLotusV2Outputs(wallet.coinList, [
+              { kind: 'spendable', value: amount + extraFeeAtoms, root: artifact.policy.branches[0] },
+            ]);
+            if (plan.change !== undefined) {
+              adjustedChange = plan.change;
+              adjustedFee = plan.fee + extraFeeAtoms;
+            } else {
+              adjustedChange = undefined;
+              adjustedFee = plan.fee + extraFeeAtoms;
+            }
+          }
+        }
+      }
+
       const changeIndex = wallet.state.changeIndex;
-      const changeRoot = plan.change !== undefined ? wallet.rootAt(1, changeIndex) : null;
+      const changeRoot = adjustedChange !== undefined ? wallet.rootAt(1, changeIndex) : null;
       const encodedOutputs = [contractOutput];
-      if (plan.change !== undefined && changeRoot) {
+      if (adjustedChange !== undefined && changeRoot) {
         encodedOutputs.push({
-          value: plan.change,
+          value: adjustedChange,
           branches: [fromHex(changeRoot, 32)],
           paths: [[0]],
         });
@@ -580,12 +626,17 @@ export async function createAndFundGift({
         aux.fill(0);
       }
 
+      const minRelayFee = BigInt(rawSigned.raw.length) * LOTUS_V2_FEE_PER_BYTE;
+      if (adjustedFee < minRelayFee) {
+        throw new Error(`Funding transaction fee (${adjustedFee}) is below minimum relay fee (${minRelayFee}).`);
+      }
+
       const txid = toHex(rawSigned.txid);
       const raw = toHex(rawSigned.raw);
 
       wallet.persist({
         ...wallet.state,
-        changeIndex: plan.change === undefined ? changeIndex : changeIndex + 1,
+        changeIndex: adjustedChange === undefined ? changeIndex : changeIndex + 1,
         pending: [
           ...wallet.state.pending,
           {
@@ -600,14 +651,14 @@ export async function createAndFundGift({
             txid,
             recipient: recipientLabel ? `Gift for ${recipientLabel}` : 'Lotus Gift Link',
             value: amount.toString(),
-            fee: plan.fee.toString(),
+            fee: adjustedFee.toString(),
             recordedAt: Date.now(),
           },
         ],
       });
       wallet.inFlight.add(txid);
       wallet.markClaims();
-      return { txid, raw, fee: plan.fee };
+      return { txid, raw, fee: adjustedFee };
     });
 
     await wallet.broadcastSigned({ txid: signed.txid, raw: signed.raw });

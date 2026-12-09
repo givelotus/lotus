@@ -104,9 +104,11 @@ test('GiftClaim compiles real lotus/contract-artifact/2, enforces dust + claim f
     assert.equal(parsed.refundHeight, 5000n);
     assert.equal(parsed.note, 'Happy birthday!');
 
-    // Network mismatch fails closed
+    // Network mismatch & #fragment-only enforcement fail closed
     assert.throws(() => assertGiftClaimNetwork('testnet', 'mainnet'), /This gift is for testnet/);
     assert.throws(() => parseGiftClaimFragment('https://xpi.cash/c#v=2&n=regtest'), /Unsupported gift claim version/);
+    assert.throws(() => parseGiftClaimFragment(`?${hashPart.slice(1)}`), /#fragment/);
+    assert.throws(() => parseGiftClaimFragment(`https://xpi.cash/c?${hashPart.slice(1)}`), /#fragment/);
 
     // Redaction scrubs #k from logs/errors
     const redacted = redactGiftSecret(`Error opening ${url}`);
@@ -183,6 +185,11 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
 
     assert.equal(broadcastedRaw.length, 1);
     broadcastedRaw[0].txid = created.gift.txid;
+    const fundingBytes = networkMod.fromHex(broadcastedRaw[0].raw).length;
+    assert.ok(
+      created.feeAtoms >= BigInt(fundingBytes) * walletMod.LOTUS_V2_FEE_PER_BYTE,
+      `Funding fee ${created.feeAtoms} must cover ${fundingBytes} bytes`,
+    );
 
     // Pending Gifts persisted BEFORE returning shareUrl, and contains zero #k secret
     const pending = listPendingGifts(checkpoint.hash, storage);
