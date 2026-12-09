@@ -1,0 +1,201 @@
+import { describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  ChronikClient,
+  CoreProto,
+  fromReversedHex,
+  type WebSocketLike,
+  type WsMsgClient,
+} from '../dist/index.js'
+
+class FakeWebSocket implements WebSocketLike {
+  static instances: FakeWebSocket[] = []
+
+  readonly url: string
+  binaryType = 'arraybuffer'
+  readyState = 0
+  onopen: ((ev: unknown) => void) | null = null
+  onmessage: ((ev: { data: unknown }) => void) | null = null
+  onerror: ((ev: unknown) => void) | null = null
+  onclose: ((ev: unknown) => void) | null = null
+  readonly sent: Uint8Array[] = []
+  closed = false
+
+  constructor(url: string) {
+    this.url = url
+    FakeWebSocket.instances.push(this)
+  }
+
+  send(data: Uint8Array | ArrayBuffer): void {
+    this.sent.push(data instanceof Uint8Array ? data : new Uint8Array(data))
+  }
+
+  close(): void {
+    this.closed = true
+    this.readyState = 3
+  }
+
+  emitOpen(): void {
+    this.readyState = 1
+    this.onopen?.({})
+  }
+
+  emitBinary(bytes: Uint8Array): void {
+    this.onmessage?.({ data: bytes })
+  }
+
+  emitClose(): void {
+    this.readyState = 3
+    this.onclose?.({ code: 1006 })
+  }
+}
+
+describe('ChronikWsEndpoint', () => {
+  test('connects to /ws, encodes WsSub, decodes WsMsg, fails over on close and re-subscribes', async () => {
+    FakeWebSocket.instances = []
+    const received: WsMsgClient[] = []
+    const connectedUrls: string[] = []
+    const reconnects: Array<{ attempt: number; url: string }> = []
+
+    const client = new ChronikClient({
+      urls: ['https://n1.example/', 'http://n2.example/rpc/'],
+      WebSocket: FakeWebSocket as unknown as typeof WebSocket,
+      fetch: async () => new Response(),
+    })
+
+    const ws = client.ws({
+      reconnectDelayMs: 5,
+      maxReconnectDelayMs: 20,
+      onConnect: url => connectedUrls.push(url),
+      onReconnect: (attempt, nextUrl) => reconnects.push({ attempt, url: nextUrl }),
+      onMessage: msg => received.push(msg),
+    })
+
+    ws.subscribeToBlocks()
+    ws.subscribeToTxid('aa'.repeat(32))
+
+    assert.equal(FakeWebSocket.instances.length, 1)
+    const sock1 = FakeWebSocket.instances[0]!
+    assert.equal(sock1.url, 'wss://n1.example/ws')
+
+    sock1.emitOpen()
+    await ws.waitForOpen()
+    assert.deepEqual(connectedUrls, ['wss://n1.example/ws'])
+    assert.equal(sock1.sent.length, 2)
+    assert.ok(CoreProto.WsSub.decode(sock1.sent[0]!).blocks !== undefined)
+    assert.equal(CoreProto.WsSub.decode(sock1.sent[1]!).txid?.txid, 'aa'.repeat(32))
+
+    const blockHash = 'bb'.repeat(32)
+    sock1.emitBinary(
+      CoreProto.WsMsg.encode({
+        block: {
+          msgType: CoreProto.BlockMsgType.BLK_CONNECTED,
+          blockHash: fromReversedHex(blockHash),
+          blockHeight: 55,
+          blockTimestamp: 1700000100n,
+        },
+      }).finish(),
+    )
+    // Wait a microtask for async onmessage handler
+    await new Promise(r => setTimeout(r, 10))
+    assert.equal(received.length, 1)
+    assert.deepEqual(received[0], {
+      type: 'Block',
+      msgType: 'BLK_CONNECTED',
+      blockHash,
+      blockHeight: 55,
+      blockTimestamp: 1700000100n,
+    })
+
+    // Simulate disconnect -> should failover to ws://n2.example/rpc/ws and re-send both subs
+    sock1.emitClose()
+    await new Promise(r => setTimeout(r, 25))
+
+    assert.equal(FakeWebSocket.instances.length, 2)
+    const sock2 = FakeWebSocket.instances[1]!
+    assert.equal(sock2.url, 'ws://n2.example/rpc/ws')
+    assert.deepEqual(reconnects, [{ attempt: 1, url: 'ws://n2.example/rpc/ws' }])
+
+    sock2.emitOpen()
+    assert.equal(sock2.sent.length, 2)
+    ws.close()
+  })
+
+  test('crossCheckBlocks drops spoofed BLK_CONNECTED notifications when peer disagrees', async () => {
+    FakeWebSocket.instances = []
+    const received: WsMsgClient[] = []
+    const errors: unknown[] = []
+    const realHash = '11'.repeat(32)
+    const fakeHash = '22'.repeat(32)
+
+    const client = new ChronikClient({
+      urls: ['https://n1.example', 'https://n2.example'],
+      WebSocket: FakeWebSocket as unknown as typeof WebSocket,
+      fetch: async () =>
+        new Response(
+          Uint8Array.from(
+            CoreProto.Block.encode({
+              blockInfo: {
+                hash: fromReversedHex(realHash),
+                prevHash: new Uint8Array(32),
+                height: 77,
+                nBits: 0,
+                timestamp: 1n,
+                isFinal: false,
+                blockSize: 1n,
+                numTxs: 1n,
+                numInputs: 1n,
+                numOutputs: 1n,
+                sumInputSats: 0n,
+                sumCoinbaseOutputSats: 0n,
+                sumNormalOutputSats: 0n,
+                sumBurnedSats: 0n,
+              },
+            }).finish(),
+          ),
+          { status: 200, headers: { 'content-type': 'application/x-protobuf' } },
+        ),
+    })
+
+    const ws = client.ws({
+      autoReconnect: false,
+      crossCheckBlocks: true,
+      onMessage: msg => received.push(msg),
+      onError: err => errors.push(err),
+    })
+
+    const sock = FakeWebSocket.instances[0]!
+    sock.emitOpen()
+
+    // Emit mismatched block -> should be rejected and report error
+    sock.emitBinary(
+      CoreProto.WsMsg.encode({
+        block: {
+          msgType: CoreProto.BlockMsgType.BLK_CONNECTED,
+          blockHash: fromReversedHex(fakeHash),
+          blockHeight: 77,
+          blockTimestamp: 1n,
+        },
+      }).finish(),
+    )
+    await new Promise(r => setTimeout(r, 20))
+    assert.equal(received.length, 0)
+    assert.equal(errors.length, 1)
+
+    // Emit matching block -> should be delivered
+    sock.emitBinary(
+      CoreProto.WsMsg.encode({
+        block: {
+          msgType: CoreProto.BlockMsgType.BLK_CONNECTED,
+          blockHash: fromReversedHex(realHash),
+          blockHeight: 77,
+          blockTimestamp: 1n,
+        },
+      }).finish(),
+    )
+    await new Promise(r => setTimeout(r, 20))
+    assert.equal(received.length, 1)
+    assert.equal(received[0]?.type, 'Block')
+    ws.close()
+  })
+})
