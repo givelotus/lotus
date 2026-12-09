@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import {
   clearLocalPasskeys,
+  dismissPasskeyPrompt,
   enrollLocalPasskey,
   hasLocalPasskeys,
+  isPasskeyPromptDismissed,
   listLocalPasskeys,
   localPasskeyStorageKey,
+  passkeyPromptDismissedKey,
   removeLocalPasskey,
   unlockWithLocalPasskey,
 } from '../src/local-passkey.js';
@@ -385,4 +388,13 @@ test('user cancellation produces clear fallback errors', async () => {
       /Passkey unlock was cancelled/,
     );
   });
+});
+
+test('passkey prompt dismissal persists per checkpoint in localStorage', () => {
+  const storage = createMemoryStorage();
+  assert.equal(isPasskeyPromptDismissed(CHECKPOINT, storage), false);
+  dismissPasskeyPrompt(CHECKPOINT, storage);
+  assert.equal(isPasskeyPromptDismissed(CHECKPOINT, storage), true);
+  assert.equal(storage.getItem(passkeyPromptDismissedKey(CHECKPOINT)), '1');
+  assert.equal(isPasskeyPromptDismissed('other-checkpoint', storage), false);
 });

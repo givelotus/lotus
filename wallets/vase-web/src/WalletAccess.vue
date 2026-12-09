@@ -15,7 +15,9 @@ import { applyVasePairingBundleData } from './device-pairing.js';
 import { detectExtensionRuntime } from './wallet-nav.js';
 import {
   clearLocalPasskeys,
+  dismissPasskeyPrompt,
   enrollLocalPasskey,
+  isPasskeyPromptDismissed,
   listLocalPasskeys,
   removeLocalPasskey,
   supportsPasskey,
@@ -75,6 +77,15 @@ const localPasskeyLabel = ref('');
 const localPasskeyBusy = ref(false);
 const localPasskeyError = ref('');
 const localPasskeyStatus = ref('');
+const passkeyBannerDismissed = ref(false);
+const showPasskeyPromptBanner = computed(
+  () =>
+    Boolean(seed.value) &&
+    !accountRecord.value &&
+    canLocalPasskey &&
+    localPasskeys.value.length === 0 &&
+    !passkeyBannerDismissed.value,
+);
 let accountTask;
 const seed = shallowRef();
 let release;
@@ -87,6 +98,13 @@ function refreshLocalPasskeys() {
   localPasskeys.value = checkpoint.value && !accountRecord.value
     ? listLocalPasskeys(checkpoint.value)
     : [];
+  passkeyBannerDismissed.value = checkpoint.value
+    ? isPasskeyPromptDismissed(checkpoint.value)
+    : false;
+}
+function dismissLocalPasskeyBanner() {
+  passkeyBannerDismissed.value = true;
+  if (checkpoint.value) dismissPasskeyPrompt(checkpoint.value);
 }
 function inspectMode() {
   accountPrevious.value=false;
@@ -421,6 +439,17 @@ onBeforeUnmount(() => {
     <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || accountBusy"
       @click="updateWhenLocked">Update Vase</button>
   </aside>
+  <aside v-if="showPasskeyPromptBanner" class="update-notice passkey-prompt-banner" data-testid="passkey-prompt-banner">
+    <p role="status">{{ localPasskeyError || 'Unlock Vase faster with a passkey on this device.' }}</p>
+    <div class="passkey-banner-actions">
+      <button type="button" data-testid="passkey-banner-setup"
+        :disabled="walletBusy || accountBusy || localPasskeyBusy" @click="setupLocalPasskey">
+        {{ localPasskeyBusy ? 'Setting up passkey…' : 'Set up passkey' }}
+      </button>
+      <button type="button" class="secondary" data-testid="passkey-banner-dismiss"
+        :disabled="localPasskeyBusy" @click="dismissLocalPasskeyBanner">Dismiss</button>
+    </div>
+  </aside>
   <main v-if="paymentLinkError" class="wallet panel wallet-access">
     <h1>Payment link unavailable</h1>
     <p role="alert" class="error">{{ paymentLinkError }}</p>
@@ -599,6 +628,7 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--border-subtle);
 }
 .update-notice p { margin: 0; font-size: .9rem; color: var(--text-label); }
+.passkey-banner-actions { display: inline-flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
 .access-header {
   display: flex;
   align-items: center;
