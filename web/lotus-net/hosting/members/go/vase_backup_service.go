@@ -219,8 +219,10 @@ func backupDatabaseConfigFromEnvironment() (*pgxpool.Config, bool, error) {
 
 // backupServiceFromEnvironment initializes the encrypted Vase backup service
 // when VASE_ENABLE_BACKUPS=true. When VASE_BACKUP_DATABASE_URL is unset, it
-// shares the main Citizens PostgreSQL pool cleanly.
-func backupServiceFromEnvironment(ctx context.Context, sharedPool *pgxpool.Pool) (*backupService, func(), error) {
+// shares the main Citizens PostgreSQL pool cleanly. When
+// VASE_ACCOUNT_AUTH_INTROSPECT_URL is unset and an in-process authority is
+// provided, assertions are introspected directly in-process.
+func backupServiceFromEnvironment(ctx context.Context, sharedPool *pgxpool.Pool, authority *signup) (*backupService, func(), error) {
 	if os.Getenv("VASE_ENABLE_BACKUPS") != "true" {
 		return nil, func() {}, nil
 	}
@@ -254,17 +256,27 @@ func backupServiceFromEnvironment(ctx context.Context, sharedPool *pgxpool.Pool)
 		cleanup()
 		return nil, nil, err
 	}
-	auth, err := newHTTPBackupAuthorizer(
-		os.Getenv("VASE_ACCOUNT_AUTH_INTROSPECT_URL"),
-		os.Getenv("VASE_ACCOUNT_AUTH_SERVICE_TOKEN"),
-		os.Getenv("VASE_ACCOUNT_AUTH_CA_FILE"),
-	)
-	if err != nil {
+
+	var auth backupAuthorizer
+	if introspectURL := strings.TrimSpace(os.Getenv("VASE_ACCOUNT_AUTH_INTROSPECT_URL")); introspectURL != "" {
+		auth, err = newHTTPBackupAuthorizer(
+			introspectURL,
+			os.Getenv("VASE_ACCOUNT_AUTH_SERVICE_TOKEN"),
+			os.Getenv("VASE_ACCOUNT_AUTH_CA_FILE"),
+		)
+		if err != nil {
+			cleanup()
+			return nil, nil, err
+		}
+	} else if authority != nil {
+		auth = &localBackupAuthorizer{authority: authority}
+	} else {
 		cleanup()
-		return nil, nil, err
+		return nil, nil, errors.New("backup account authority configuration required")
 	}
+
 	rotationToken := os.Getenv("VASE_ROTATION_SERVICE_TOKEN")
-	if rotationToken == "" {
+	if rotationToken == "" && authority == nil {
 		cleanup()
 		return nil, nil, errors.New("wallet backup credential rotation service token required")
 	}

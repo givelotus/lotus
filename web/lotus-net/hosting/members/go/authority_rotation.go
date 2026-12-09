@@ -23,6 +23,7 @@ type authorityRotationClient struct {
 	origin *url.URL
 	token  string
 	client *http.Client
+	local  backupStore
 }
 
 func rotationClientFromEnvironment() (*authorityRotationClient, error) {
@@ -55,6 +56,28 @@ func (c *authorityRotationClient) operation(ctx context.Context, f opaqueFlow, k
 	}
 	if kind != "check" && kind != "cancel" {
 		return errors.New("invalid rotation operation")
+	}
+	if c.local != nil {
+		rot := backupRotation{
+			AccountID:              f.AccountID.String(),
+			CredentialID:           f.CredentialID.String(),
+			KeyEpoch:               1,
+			CurrentCredentialEpoch: f.Epoch - 1,
+		}
+		if kind == "check" {
+			ready, err := c.local.CheckRotation(ctx, rot)
+			if err != nil {
+				return errors.New("Vase rotation service denied request")
+			}
+			if !ready {
+				return errRotationNotReady
+			}
+			return nil
+		}
+		if err := c.local.CancelRotation(ctx, rot); err != nil {
+			return errors.New("Vase rotation service denied request")
+		}
+		return nil
 	}
 	payload, err := json.Marshal(struct {
 		AccountID              string `json:"accountId"`

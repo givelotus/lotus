@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const (
@@ -333,5 +335,58 @@ func TestBackupDatabaseConfigFallbackToCitizensDatabaseURL(t *testing.T) {
 	}
 	if !separate || cfg.ConnConfig.Database != "vase_backups" {
 		t.Fatalf("expected separate=true database=vase_backups, got separate=%v db=%q", separate, cfg.ConnConfig.Database)
+	}
+}
+
+func TestAuthorityRotationClientInProcessBackupStore(t *testing.T) {
+	ctx := context.Background()
+	store := newMemoryBackupStore()
+	scope := backupScopeFor(testBackupProfileFixture(), testBackupAccountID, testBackupWalletID)
+	env1 := testBackupEnvelopeFixture(testBackupOpaqueCredID, 1)
+	if _, err := store.CompareAndSwapBackup(ctx, scope, 0, 1, env1); err != nil {
+		t.Fatalf("seed backup: %v", err)
+	}
+
+	var accUUID, credUUID pgtype.UUID
+	if err := accUUID.Scan(testBackupAccountID); err != nil {
+		t.Fatalf("scan account uuid: %v", err)
+	}
+	if err := credUUID.Scan(testBackupPendingCredID); err != nil {
+		t.Fatalf("scan cred uuid: %v", err)
+	}
+	flow := opaqueFlow{
+		AccountID:    accUUID,
+		CredentialID: credUUID,
+		Epoch:        2,
+	}
+	client := &authorityRotationClient{local: store}
+
+	// Before pending wrap is present, in-process check returns errRotationNotReady
+	if err := client.operation(ctx, flow, "check"); err != errRotationNotReady {
+		t.Fatalf("expected errRotationNotReady, got %v", err)
+	}
+
+	// Add pending wrap (KeyEpoch 1) -> check succeeds and installs fence
+	env2 := testBackupEnvelopeFixture(testBackupOpaqueCredID, 1, backupWrap{
+		Kind:         backupWrapOpaque,
+		CredentialID: testBackupPendingCredID,
+		KeyEpoch:     1,
+		Salt:         bytes.Repeat([]byte{0x71}, 32),
+		Nonce:        bytes.Repeat([]byte{0x72}, 12),
+		Ciphertext:   bytes.Repeat([]byte{0x73}, 48),
+	})
+	if _, err := store.CompareAndSwapBackup(ctx, scope, 1, 1, env2); err != nil {
+		t.Fatalf("update backup with pending wrap: %v", err)
+	}
+	if err := client.operation(ctx, flow, "check"); err != nil {
+		t.Fatalf("expected in-process check to succeed, got %v", err)
+	}
+
+	// Cancel removes fence in-process
+	if err := client.operation(ctx, flow, "cancel"); err != nil {
+		t.Fatalf("expected in-process cancel to succeed, got %v", err)
+	}
+	if err := client.operation(ctx, flow, "check"); err != errRotationNotReady {
+		t.Fatalf("expected cancelled rotation to return errRotationNotReady, got %v", err)
 	}
 }

@@ -285,7 +285,8 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 	if err != nil {
 		return err
 	}
-	if shared != nil && hosted != nil && shared.rotation == nil {
+	backupsEnabled := os.Getenv("VASE_ENABLE_BACKUPS") == "true"
+	if shared != nil && hosted != nil && shared.rotation == nil && !backupsEnabled {
 		return errors.New("shared authority requires Vase rotation service")
 	}
 	if shared != nil && hosted == nil && privateSignup == nil {
@@ -381,13 +382,16 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 	var backupSvc *backupService
 	if mode == serverModeAll || mode == serverModeAccount {
 		var closeBackup func()
-		backupSvc, closeBackup, err = backupServiceFromEnvironment(ctx, pool)
+		backupSvc, closeBackup, err = backupServiceFromEnvironment(ctx, pool, authority)
 		if err != nil {
 			return err
 		}
 		defer closeBackup()
 		if backupSvc != nil {
 			backupSvc.register(routes)
+			if shared != nil && shared.rotation == nil {
+				shared.rotation = &authorityRotationClient{local: backupSvc.cfg.Store}
+			}
 		}
 	}
 	if mode == serverModeAll {
@@ -445,7 +449,7 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 			internalRoutes := http.NewServeMux()
 			authority.registerInternalAuthority(internalRoutes, shared.vaseSecret)
 			if backupSvc != nil {
-				backupSvc.registerInternalRotation(internalRoutes)
+				backupSvc.register(internalRoutes)
 			}
 			if hosted != nil && hosted.edge.localQualification {
 				internalRoutes.HandleFunc("GET /api/member", func(w http.ResponseWriter, r *http.Request) {

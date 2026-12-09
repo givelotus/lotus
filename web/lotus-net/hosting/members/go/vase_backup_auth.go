@@ -13,6 +13,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -153,5 +155,61 @@ func (a *httpBackupAuthorizer) Introspect(ctx context.Context, token string) (ba
 	if decodeStrictBackupJSON(body, &claims) != nil {
 		return backupClaims{}, errBackupAuthorityUnavailable
 	}
+	return claims, nil
+}
+
+// localBackupAuthorizer introspects Vase assertions in-process against the
+// Citizens authority when both run in the same unified binary.
+type localBackupAuthorizer struct {
+	authority *signup
+}
+
+func (a *localBackupAuthorizer) Introspect(ctx context.Context, token string) (backupClaims, error) {
+	if a == nil || a.authority == nil || a.authority.pool == nil {
+		return backupClaims{}, errBackupAuthorityUnavailable
+	}
+	digest, ok := authorityTokenDigest(token)
+	if !ok {
+		return backupClaims{}, errBackupUnauthorized
+	}
+	claims := backupClaims{
+		Issuer:      authorityIssuer,
+		Audience:    vaseAudience,
+		Credentials: make([]backupCredentialClaim, 0),
+	}
+	var opaqueIDs, pendingIDs, passkeyIDs []string
+	err := a.authority.pool.QueryRow(ctx, `
+		SELECT a.id::text,v.scopes,v.expires_at,a.credential_epoch,s.created_at,
+		  ARRAY(SELECT o.credential_id::text FROM citizens.opaque_credentials o WHERE o.account_id=a.id),
+		  ARRAY(SELECT f.credential_id::text FROM citizens.opaque_flows f WHERE f.account_id=a.id AND f.kind='change'
+		        AND f.epoch=a.credential_epoch+1 AND f.purpose_digest=v.session_digest AND f.expires_at>clock_timestamp()),
+		  ARRAY(SELECT p.id::text FROM citizens.passkeys p WHERE p.account_id=a.id AND p.rp_id=$2 ORDER BY p.id)
+		FROM citizens.vase_assertions v
+		JOIN citizens.sessions s ON s.token_digest=v.session_digest AND s.account_id=v.account_id
+		JOIN citizens.accounts a ON a.id=v.account_id
+		WHERE v.token_digest=$1 AND v.expires_at>clock_timestamp() AND s.expires_at>clock_timestamp()
+		AND s.auth_method='strong' AND a.email_verified_at IS NOT NULL AND a.credential_epoch=v.credential_epoch
+	`, digest[:], a.authority.passkeyRPID).Scan(
+		&claims.Subject, &claims.Scopes, &claims.ExpiresAt, &claims.CredentialEpoch, &claims.AuthenticatedAt,
+		&opaqueIDs, &pendingIDs, &passkeyIDs,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return backupClaims{}, errBackupUnauthorized
+	}
+	if err != nil || !validVaseScopes(claims.Scopes) {
+		return backupClaims{}, errBackupAuthorityUnavailable
+	}
+	f, t := false, true
+	for _, id := range opaqueIDs {
+		claims.Credentials = append(claims.Credentials, backupCredentialClaim{Kind: string(backupWrapOpaque), CredentialID: id, KeyEpoch: 1, Pending: &f})
+	}
+	for _, id := range pendingIDs {
+		claims.Credentials = append(claims.Credentials, backupCredentialClaim{Kind: string(backupWrapOpaque), CredentialID: id, KeyEpoch: 1, Pending: &t})
+	}
+	for _, id := range passkeyIDs {
+		claims.Credentials = append(claims.Credentials, backupCredentialClaim{Kind: string(backupWrapPRF), CredentialID: id, KeyEpoch: passkeyKeyEpoch, Pending: &f})
+	}
+	claims.ExpiresAt = claims.ExpiresAt.UTC()
+	claims.AuthenticatedAt = claims.AuthenticatedAt.UTC()
 	return claims, nil
 }
