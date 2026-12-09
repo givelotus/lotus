@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/lotus_tokens.dart';
+import 'package:vase/features/avu/avu_rate_service.dart';
 import 'package:vase/features/numpad/numpad.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
 import 'package:vase/features/send/send_model.dart';
@@ -14,15 +15,17 @@ import 'package:vase/utils/currency.dart';
 
 class NumpadView extends HookWidget {
   const NumpadView({
-    Key? key,
+    super.key,
     this.onDoneTap,
     this.onAmountDone,
     this.requireBalance = true,
-  }) : super(key: key);
+    this.avuRateService,
+  });
 
   final Function? onDoneTap;
   final ValueChanged<BigInt>? onAmountDone;
   final bool requireBalance;
+  final AvuRateService? avuRateService;
 
   @override
   Widget build(BuildContext context) {
@@ -36,6 +39,30 @@ class NumpadView extends HookWidget {
       duration: const Duration(milliseconds: 200),
     );
     final finishing = useState(false);
+    final unit = useState<AmountUnit>(AmountUnit.xpi);
+    final providedRateService =
+        avuRateService ?? Provider.of<AvuRateService?>(context, listen: false);
+    final ownedRateService = useMemoized<AvuRateService?>(
+      () => providedRateService == null ? AvuRateService() : null,
+      [providedRateService],
+    );
+    useEffect(() {
+      return () {
+        ownedRateService?.dispose();
+      };
+    }, [ownedRateService]);
+    final rateService = providedRateService ?? ownedRateService!;
+    useListenable(rateService);
+    useEffect(() {
+      if (rateService.current == null) {
+        rateService.loadCached().then((_) => rateService.refresh());
+      } else if (rateService.isStale) {
+        rateService.refresh();
+      }
+      return null;
+    }, [rateService]);
+    final activeRate = rateService.current;
+    final rateIsStale = rateService.isStale;
     final height = MediaQuery.of(context).size.height;
     final width = MediaQuery.of(context).size.width;
     final scaleFactor = MediaQuery.textScalerOf(context).scale(1);
@@ -105,7 +132,9 @@ class NumpadView extends HookWidget {
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                '${numpadModel.value} XPI',
+                                unit.value == AmountUnit.xpi
+                                    ? '${numpadModel.value} XPI'
+                                    : '\$${numpadModel.value} USD',
                                 key: const ValueKey('calculator-result'),
                                 style: const TextStyle(
                                   fontSize: 60,
@@ -114,6 +143,12 @@ class NumpadView extends HookWidget {
                                 ),
                               ),
                             ),
+                          ),
+                          _ConvertedEquivalentRow(
+                            numpadModel: numpadModel,
+                            unit: unit.value,
+                            rate: activeRate,
+                            isStale: rateIsStale,
                           ),
                           // Reserve the same flex slot for validation in every
                           // editing state so amount entry never jumps on errors.
@@ -150,10 +185,25 @@ class NumpadView extends HookWidget {
               fit: BoxFit.scaleDown,
               child: Column(
                 children: [
-                  Container(
-                    constraints: BoxConstraints(minHeight: 36 * scaleFactor),
-                    width: 220,
-                    child: TextButton(
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _UnitTogglePill(
+                        unit: unit.value,
+                        onToggle: () {
+                          HapticFeedback.selectionClick();
+                          unit.value = unit.value == AmountUnit.xpi
+                              ? AmountUnit.usd
+                              : AmountUnit.xpi;
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        constraints: BoxConstraints(
+                          minHeight: 36 * scaleFactor,
+                        ),
+                        width: 200,
+                        child: TextButton(
                       style: TextButton.styleFrom(
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(
@@ -217,6 +267,8 @@ class NumpadView extends HookWidget {
                             ),
                     ),
                   ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   SizedBox(
                     width: width - 32,
@@ -249,12 +301,17 @@ class NumpadView extends HookWidget {
                         onPressed: () async {
                           if (finishing.value) return;
                           finishing.value = true;
-                          final amount = context.read<NumpadModel>().amount;
+                          final amount = resolveNumpadAmountAtoms(
+                            context.read<NumpadModel>(),
+                            unit.value,
+                            activeRate,
+                          );
                           if (await isValid(
                             context,
                             controller,
                             requireBalance: requireBalance,
                             transfer: false,
+                            resolvedAmount: amount,
                           )) {
                             HapticFeedback.lightImpact();
                             if (!context.mounted || amount == null) return;
@@ -302,17 +359,23 @@ class NumpadView extends HookWidget {
                                 ),
                               ),
                               onPressed: () async {
+                                final amount = resolveNumpadAmountAtoms(
+                                  context.read<NumpadModel>(),
+                                  unit.value,
+                                  activeRate,
+                                );
                                 if (await isValid(
                                   context,
                                   controller,
                                   requireBalance: false,
                                   transfer: false,
+                                  resolvedAmount: amount,
                                 )) {
                                   HapticFeedback.lightImpact();
-                                  if (context.mounted) {
+                                  if (context.mounted && amount != null) {
                                     context.push(
                                       '/request',
-                                      extra: context.read<NumpadModel>().amount,
+                                      extra: amount,
                                     );
                                   }
                                 }
@@ -343,7 +406,16 @@ class NumpadView extends HookWidget {
                                 ),
                               ),
                               onPressed: () async {
-                                if (await isValid(context, controller)) {
+                                final amount = resolveNumpadAmountAtoms(
+                                  context.read<NumpadModel>(),
+                                  unit.value,
+                                  activeRate,
+                                );
+                                if (await isValid(
+                                  context,
+                                  controller,
+                                  resolvedAmount: amount,
+                                )) {
                                   HapticFeedback.lightImpact();
                                   if (context.mounted) context.push('/send');
                                 }
@@ -363,16 +435,154 @@ class NumpadView extends HookWidget {
   }
 }
 
+/// Resolves the current calculator entry into Lotus base units (atoms),
+/// converting from USD using [rate] when [unit] is [AmountUnit.usd].
+BigInt? resolveNumpadAmountAtoms(
+  NumpadModel numpadModel,
+  AmountUnit unit,
+  AvuRateSnapshot? rate,
+) {
+  if (unit == AmountUnit.xpi) {
+    return numpadModel.amount;
+  }
+  if (numpadModel.error != null || rate == null) return null;
+  final usdValue = double.tryParse(numpadModel.value);
+  if (usdValue == null || !usdValue.isFinite || usdValue < 0) return null;
+  return rate.usdToAtoms(usdValue);
+}
+
+class _UnitTogglePill extends StatelessWidget {
+  const _UnitTogglePill({required this.unit, required this.onToggle});
+
+  final AmountUnit unit;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final isXpi = unit == AmountUnit.xpi;
+    return Material(
+      color: LotusTokens.darkSurfaceSubtle,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: isXpi
+              ? LotusTokens.darkBorderDefault
+              : LotusTokens.darkAccentPrimary,
+        ),
+      ),
+      child: InkWell(
+        key: const ValueKey('unit-toggle-pill'),
+        onTap: onToggle,
+        customBorder: const StadiumBorder(),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'XPI',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: isXpi
+                      ? LotusTokens.darkAccentPrimary
+                      : LotusTokens.darkInkMuted,
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  '⇄',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: LotusTokens.darkInkSecondary,
+                  ),
+                ),
+              ),
+              Text(
+                'USD',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: !isXpi
+                      ? LotusTokens.darkAccentPrimary
+                      : LotusTokens.darkInkMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ConvertedEquivalentRow extends StatelessWidget {
+  const _ConvertedEquivalentRow({
+    required this.numpadModel,
+    required this.unit,
+    required this.rate,
+    required this.isStale,
+  });
+
+  final NumpadModel numpadModel;
+  final AmountUnit unit;
+  final AvuRateSnapshot? rate;
+  final bool isStale;
+
+  @override
+  Widget build(BuildContext context) {
+    final rateLabel = isStale ? 'Stale rate' : 'Reference rate';
+    String? line;
+    if (unit == AmountUnit.usd) {
+      if (rate == null) {
+        line = 'Rate unavailable · Switch to XPI to send';
+      } else {
+        final atoms = resolveNumpadAmountAtoms(numpadModel, unit, rate);
+        final formatted = formatAmount(
+          amount: atoms ?? BigInt.zero,
+          maximumFractionDigits: 6,
+        );
+        line = '≈ $formatted · $rateLabel';
+      }
+    } else if (rate != null) {
+      final atoms = numpadModel.amount ?? BigInt.zero;
+      final usdText = AvuRateSnapshot.formatUsd(rate!.atomsToUsd(atoms));
+      line = '≈ $usdText USD · $rateLabel';
+    }
+
+    if (line == null) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          line,
+          key: const ValueKey('calculator-converted'),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: isStale
+                ? LotusTokens.darkSemanticWarning
+                : LotusTokens.darkInkSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 Future<bool> isValid(
   BuildContext ctx,
   AnimationController controller, {
   bool requireBalance = true,
   bool transfer = true,
+  BigInt? resolvedAmount,
 }) async {
   final walletModel = ctx.read<WalletModel>();
   final numpadModel = ctx.read<NumpadModel>();
   final balance = walletModel.balance?.balance;
-  final amount = numpadModel.amount;
+  final amount = resolvedAmount ?? numpadModel.amount;
 
   if (amount == null ||
       amount <= BigInt.zero ||
