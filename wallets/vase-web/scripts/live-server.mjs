@@ -3,6 +3,29 @@ import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const DOWNLOAD_FILENAME_PATTERN = /^vase-(?:chromium|firefox|safari)\.zip$/;
+export const CLAIM_ENTRY_PATTERN = /^\/claim\/[A-Za-z0-9_-]{6,32}$/;
+export const WELL_KNOWN_JSON_PATHS = new Set([
+  '/.well-known/apple-app-site-association',
+  '/.well-known/assetlinks.json',
+]);
+
+export function isSpaEntrypoint(requestUrl) {
+  const pathname = String(requestUrl ?? '').split('?', 1)[0];
+  return pathname === '/send'
+    || pathname === '/auth'
+    || pathname === '/pair'
+    || pathname === '/claim'
+    || CLAIM_ENTRY_PATTERN.test(pathname);
+}
+
+export function isEnteringWalletNavigation(request, launcherEntry = null) {
+  return request.method === 'GET'
+    && (request.url === '/' || request.url === '/live.html'
+      || (launcherEntry !== null && request.url === launcherEntry)
+      || isSpaEntrypoint(request.url))
+    && request.headers?.['sec-fetch-mode'] === 'navigate'
+    && request.headers?.['sec-fetch-dest'] === 'document';
+}
 
 export function isBrowserExtensionOrigin(value) {
   return typeof value === 'string' && /^(?:chrome-extension|moz-extension|safari-web-extension):\/\/[a-zA-Z0-9._-]+$/.test(value);
@@ -38,6 +61,57 @@ export async function handleWalletEntryRequest(request, response, outDir) {
   const html = await readFile(resolve(outDir, 'index.html'));
   response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': html.length });
   response.end(request.method === 'GET' ? html : undefined);
+  return true;
+}
+
+export async function handleSpaEntryRequest(request, response, outDir, { testnetStatusOnly = false } = {}) {
+  if (!isSpaEntrypoint(request.url)) return false;
+  response.setHeader('cache-control', 'no-store');
+  response.setHeader('referrer-policy', 'no-referrer');
+  response.setHeader('x-robots-tag', 'noindex');
+  if (testnetStatusOnly) {
+    send(response, 404, { error: 'This testnet preview serves network status only.' });
+    return true;
+  }
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    response.setHeader('allow', 'GET, HEAD');
+    send(response, 405, { error: 'Open the link in Vase.' });
+    return true;
+  }
+  // Serve the live shell directly. The handoff query is never reflected or forwarded.
+  const html = await readFile(resolve(outDir, 'index.html'));
+  response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': html.length });
+  response.end(request.method === 'GET' ? html : undefined);
+  return true;
+}
+
+export async function handleWellKnownRequest(request, response, outDir) {
+  const pathname = String(request.url ?? '').split('?', 1)[0];
+  if (!WELL_KNOWN_JSON_PATHS.has(pathname)) return false;
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    response.setHeader('allow', 'GET, HEAD');
+    send(response, 405, { error: 'Method not allowed.' });
+    return true;
+  }
+  const wellKnownDir = resolve(outDir, '.well-known');
+  const filePath = resolve(outDir, pathname.slice(1));
+  if (!filePath.startsWith(wellKnownDir + sep)) {
+    send(response, 404, { error: 'Not found.' });
+    return true;
+  }
+  let body;
+  try {
+    body = await readFile(filePath);
+  } catch {
+    return false;
+  }
+  response.writeHead(200, {
+    'content-type': 'application/json; charset=utf-8',
+    'x-content-type-options': 'nosniff',
+    'cache-control': 'no-cache',
+    'content-length': body.length,
+  });
+  response.end(request.method === 'GET' ? body : undefined);
   return true;
 }
 
@@ -133,38 +207,20 @@ async function gateway(request, response, next, origin, account, handleMining) {
     "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'" + (account ? " 'wasm-unsafe-eval'" : "") + "; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   response.setHeader('x-content-type-options', 'nosniff');
   const site = request.headers['sec-fetch-site'];
-  const paymentEntry = request.url.split('?', 1)[0] === '/send';
-  if (paymentEntry) {
+  if (isSpaEntrypoint(request.url)) {
     response.setHeader('cache-control', 'no-store');
     response.setHeader('referrer-policy', 'no-referrer');
     response.setHeader('x-robots-tag', 'noindex');
   }
   // Allow a user following the preview site's link to load the public shell.
   // Requests for wallet data and Chronik continue to require a same-origin context.
-  const enteringWallet = request.method === 'GET' && (request.url === '/' || request.url === '/live.html'
-      || request.url === launcherEntry || paymentEntry)
-    && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
+  const enteringWallet = isEnteringWalletNavigation(request, launcherEntry);
   if (!exactRequestHost(request, originHost) || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
     send(response, 403, { error: 'Open Vase at its configured origin.' });
     return;
   }
   if (await handleWalletEntryRequest(request, response, output)) return;
-  if (paymentEntry) {
-    if (testnetProfileId && !paymentMarker) {
-      send(response, 404, { error: 'This testnet preview serves network status only.' });
-      return;
-    }
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
-      response.setHeader('allow', 'GET, HEAD');
-      send(response, 405, { error: 'Open the payment link in Vase.' });
-      return;
-    }
-    // Serve the live shell directly. The handoff query is never reflected or forwarded.
-    const html = await readFile(resolve(output, 'index.html'));
-    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': html.length });
-    response.end(request.method === 'GET' ? html : undefined);
-    return;
-  }
+  if (await handleSpaEntryRequest(request, response, output, { testnetStatusOnly: Boolean(testnetProfileId && !paymentMarker) })) return;
   if (['GET', 'HEAD'].includes(request.method) && request.url.split('?')[0] === '/sw.js') {
     const script = await readFile(resolve(output, 'sw.js'));
     response.writeHead(200, {
@@ -176,6 +232,7 @@ async function gateway(request, response, next, origin, account, handleMining) {
     return;
   }
   if (await handleDownloadRequest(request, response, output)) return;
+  if (await handleWellKnownRequest(request, response, output)) return;
   if (request.url.split('?')[0] === testnetStatusPath) {
     if (request.method !== 'GET' || request.url !== launcherEntry) {
       send(response, 404, { error: 'The requested testnet profile and checkpoint are unavailable.' });

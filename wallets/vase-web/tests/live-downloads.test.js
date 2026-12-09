@@ -4,9 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
+  CLAIM_ENTRY_PATTERN,
   DOWNLOAD_FILENAME_PATTERN,
   handleDownloadRequest,
+  handleSpaEntryRequest,
   handleWalletEntryRequest,
+  handleWellKnownRequest,
+  isEnteringWalletNavigation,
+  isSpaEntrypoint,
   parseDownloadFilename,
 } from '../scripts/live-server.mjs';
 
@@ -132,6 +137,151 @@ test('handleWalletEntryRequest serves index.html with 200 OK for / and /live.htm
     assert.equal(await handleWalletEntryRequest({ method: 'POST', url: '/' }, postRes, dir), false);
     const otherRes = createMockResponse();
     assert.equal(await handleWalletEntryRequest({ method: 'GET', url: '/other' }, otherRes, dir), false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('isSpaEntrypoint and isEnteringWalletNavigation allow /send, /auth, /pair, /claim, and /claim/<id>', () => {
+  const valid = [
+    '/send',
+    '/send?to=xpi1test&amount=10',
+    '/auth',
+    '/auth?challenge=abc',
+    '/pair',
+    '/pair?session=123',
+    '/claim',
+    '/claim/abc123',
+    '/claim/AbC_09-xyz123?ref=xpi',
+  ];
+  for (const url of valid) {
+    assert.equal(isSpaEntrypoint(url), true, `expected ${url} to be a valid SPA entrypoint`);
+    assert.equal(
+      isEnteringWalletNavigation({
+        method: 'GET',
+        url,
+        headers: { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' },
+      }),
+      true,
+      `expected cross-site document navigation to ${url} to be allowed`,
+    );
+    assert.equal(
+      isEnteringWalletNavigation({
+        method: 'GET',
+        url,
+        headers: { 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' },
+      }),
+      false,
+      `expected non-navigate fetch to ${url} to be rejected`,
+    );
+  }
+
+  const invalid = [
+    '/',
+    '/live.html',
+    '/claim/',
+    '/claim/short',
+    `/claim/${'a'.repeat(33)}`,
+    '/claim/bad!char',
+    '/claim/abc123/extra',
+    '/api/v1/oracle/rates',
+    '/send/extra',
+  ];
+  for (const url of invalid) {
+    assert.equal(isSpaEntrypoint(url), false, `expected ${url} to not be a SPA entrypoint`);
+  }
+  assert.equal(CLAIM_ENTRY_PATTERN.test('/claim/abc123'), true);
+});
+
+test('handleSpaEntryRequest serves index.html with no-store, no-referrer, and noindex headers', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vase-spa-entry-'));
+  try {
+    const html = Buffer.from('<!doctype html><title>Vase · Lotus Wallet</title>');
+    await writeFile(join(dir, 'index.html'), html);
+
+    for (const url of ['/send?to=xpi1test', '/auth', '/pair', '/claim', '/claim/abc12345']) {
+      const getRes = createMockResponse();
+      assert.equal(await handleSpaEntryRequest({ method: 'GET', url }, getRes, dir), true);
+      assert.equal(getRes.statusCode, 200);
+      assert.equal(getRes.headers['content-type'], 'text/html; charset=utf-8');
+      assert.equal(getRes.headers['cache-control'], 'no-store');
+      assert.equal(getRes.headers['referrer-policy'], 'no-referrer');
+      assert.equal(getRes.headers['x-robots-tag'], 'noindex');
+      assert.deepEqual(getRes.body, html);
+
+      const headRes = createMockResponse();
+      assert.equal(await handleSpaEntryRequest({ method: 'HEAD', url }, headRes, dir), true);
+      assert.equal(headRes.statusCode, 200);
+      assert.equal(headRes.body, undefined);
+    }
+
+    const postRes = createMockResponse();
+    assert.equal(await handleSpaEntryRequest({ method: 'POST', url: '/claim/abc12345' }, postRes, dir), true);
+    assert.equal(postRes.statusCode, 405);
+    assert.equal(postRes.headers.allow, 'GET, HEAD');
+
+    const statusOnlyRes = createMockResponse();
+    assert.equal(
+      await handleSpaEntryRequest({ method: 'GET', url: '/auth' }, statusOnlyRes, dir, { testnetStatusOnly: true }),
+      true,
+    );
+    assert.equal(statusOnlyRes.statusCode, 404);
+
+    const passRes = createMockResponse();
+    assert.equal(await handleSpaEntryRequest({ method: 'GET', url: '/other' }, passRes, dir), false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('handleWellKnownRequest serves apple-app-site-association and assetlinks.json as application/json when present', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vase-wellknown-'));
+  try {
+    await mkdir(join(dir, '.well-known'), { recursive: true });
+    const aasa = Buffer.from(JSON.stringify({ applinks: { apps: [], details: [] } }));
+    const assetlinks = Buffer.from(JSON.stringify([{ relation: ['delegate_permission/common.handle_all_urls'] }]));
+    await writeFile(join(dir, '.well-known', 'apple-app-site-association'), aasa);
+    await writeFile(join(dir, '.well-known', 'assetlinks.json'), assetlinks);
+
+    for (const [url, expected] of [
+      ['/.well-known/apple-app-site-association', aasa],
+      ['/.well-known/assetlinks.json', assetlinks],
+    ]) {
+      const getRes = createMockResponse();
+      assert.equal(await handleWellKnownRequest({ method: 'GET', url, headers: {} }, getRes, dir), true);
+      assert.equal(getRes.statusCode, 200);
+      assert.equal(getRes.headers['content-type'], 'application/json; charset=utf-8');
+      assert.equal(getRes.headers['x-content-type-options'], 'nosniff');
+      assert.deepEqual(getRes.body, expected);
+
+      const headRes = createMockResponse();
+      assert.equal(await handleWellKnownRequest({ method: 'HEAD', url, headers: {} }, headRes, dir), true);
+      assert.equal(headRes.statusCode, 200);
+      assert.equal(headRes.body, undefined);
+    }
+
+    // Missing file returns false so caller can fall through
+    await rm(join(dir, '.well-known', 'assetlinks.json'));
+    const missingRes = createMockResponse();
+    assert.equal(
+      await handleWellKnownRequest({ method: 'GET', url: '/.well-known/assetlinks.json', headers: {} }, missingRes, dir),
+      false,
+    );
+
+    // Other .well-known paths are not matched
+    const otherRes = createMockResponse();
+    assert.equal(
+      await handleWellKnownRequest({ method: 'GET', url: '/.well-known/security.txt', headers: {} }, otherRes, dir),
+      false,
+    );
+
+    // Disallowed method returns 405
+    const postRes = createMockResponse();
+    assert.equal(
+      await handleWellKnownRequest({ method: 'POST', url: '/.well-known/apple-app-site-association', headers: {} }, postRes, dir),
+      true,
+    );
+    assert.equal(postRes.statusCode, 405);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -910,15 +910,21 @@ test('forwards GET /api/member/vase-auth/status with poll cookie and allows nati
   const cid = '0123456789abcdef0123456789abcdef'
   const pollTok = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG'
 
-  // Invalid challengeId is rejected at edge with 404.
-  const badRes = await worker.fetch(
-    new Request(`${SITE_ORIGIN}/api/member/vase-auth/status?challengeId=bad`, {
-      method: 'GET',
-      headers: { 'cf-connecting-ip': '203.0.113.41' },
-    }),
-    env,
-  )
-  assert.equal(badRes.status, 404)
+  // Missing, invalid, or extra query params on status are rejected at edge with 404.
+  for (const statusUrl of [
+    `${SITE_ORIGIN}/api/member/vase-auth/status`,
+    `${SITE_ORIGIN}/api/member/vase-auth/status?challengeId=bad`,
+    `${SITE_ORIGIN}/api/member/vase-auth/status?challengeId=${cid}&extra=1`,
+  ]) {
+    const badRes = await worker.fetch(
+      new Request(statusUrl, {
+        method: 'GET',
+        headers: { 'cf-connecting-ip': '203.0.113.41' },
+      }),
+      env,
+    )
+    assert.equal(badRes.status, 404, `expected 404 for ${statusUrl}`)
+  }
 
   // Valid status poll forwards __Host-lotus.vase_poll cookie and preserves Set-Cookie.
   let capturedStatusHeaders
