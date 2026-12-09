@@ -278,7 +278,7 @@ void main() {
         expect(tile.onTap, isNotNull);
         expect(find.text(entry.value), findsOneWidget);
       }
-      await tester.drag(find.byType(ListView), const Offset(0, -350));
+      await tester.drag(find.byType(ListView), const Offset(0, -500));
       await tester.pumpAndSettle();
       expect(location(), '/settings');
       await tester.drag(find.byType(ListView), const Offset(0, -180));

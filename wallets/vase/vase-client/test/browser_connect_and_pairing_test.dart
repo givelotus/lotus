@@ -408,7 +408,7 @@ void main() {
       ]);
     });
 
-    testWidgets('PairingPage renders QR, 6-digit PIN, and configurable Bouncer URL', (
+    testWidgets('PairingPage renders QR and 6-digit PIN without per-screen Bouncer URL card', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -430,9 +430,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('6-digit pairing PIN'), findsOneWidget);
-      expect(find.text('Bouncer URL'), findsOneWidget);
-      final field = tester.widget<TextField>(find.byType(TextField));
-      expect(field.controller?.text, 'https://wallet.lotus.net');
+      expect(find.text('Bouncer URL'), findsNothing);
 
       await tester.tap(find.text('Receive Wallet'));
       await tester.pumpAndSettle();
