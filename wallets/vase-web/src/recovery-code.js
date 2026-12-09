@@ -1,5 +1,10 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
-import { decodeCodex32, encodeCodex32, splitCodex32, recoverCodex32Exact } from '#frank-codex32';
+import {
+  decodeRecoveryCode as decodeLrc,
+  encodeRecoveryCode as encodeLrc,
+  recoverRecoveryCodeExact,
+  splitRecoveryCode,
+} from '@lotus/recovery-code';
 
 const identifier = 'vase';
 const alphabet = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
@@ -28,13 +33,13 @@ function seedFromPayload(payload, checkpoint) {
 export function encodeRecoveryCode(seed, checkpoint) {
   const payload = payloadFor(seed, checkpoint);
   try {
-    const code = encodeCodex32({ threshold: 0, identifier, index: 's', secret: payload });
+    const code = encodeLrc({ threshold: 0, identifier, index: 's', secret: payload });
     if (!code.ok) throw new Error('Could not create a Vase recovery code.');
     return code.value;
   } finally { payload.fill(0); }
 }
 
-/** Local-only BIP93 threshold shares of the original network-bound seed. */
+/** Local-only Lotus Recovery Code (LRC-1) threshold shares of the original network-bound seed. */
 export function encodeRecoveryShares(seed, checkpoint, threshold, count) {
   if (!Number.isInteger(threshold) || threshold < 2 || threshold > 9
       || !Number.isInteger(count) || count < threshold || count > indices.length) throw invalid();
@@ -42,7 +47,7 @@ export function encodeRecoveryShares(seed, checkpoint, threshold, count) {
   const group = crypto.getRandomValues(new Uint8Array(4));
   let random;
   try {
-    const code = splitCodex32({ threshold, identifier: Array.from(group, x => alphabet[x & 31]).join(''),
+    const code = splitRecoveryCode({ threshold, identifier: Array.from(group, x => alphabet[x & 31]).join(''),
       indices: indices.slice(0, count), secret: payload,
       randomBytes(length) {
         random?.fill(0);
@@ -69,7 +74,7 @@ export function decodeRecoveryCode(text, checkpoint) {
   const codes = text.trim().split(/\s+/);
   if (!codes.length || codes.length > 9 || codes.some(code => code.length > 180)) throw invalid();
   if (codes.length === 1) {
-    const code = decodeCodex32(codes[0]);
+    const code = decodeLrc(codes[0]);
     if (!code.ok) throw invalid();
     const { threshold, identifier: format, index, seed, payload } = code.value;
     try {
@@ -83,7 +88,7 @@ export function decodeRecoveryCode(text, checkpoint) {
   // The reviewed codec rejects inconsistent groups, duplicate indices,
   // checksum errors and non-exact threshold counts. Never interpolate shares
   // ourselves or send the shares to a service.
-  const recovered = recoverCodex32Exact(codes);
+  const recovered = recoverRecoveryCodeExact(codes);
   if (!recovered.ok) throw invalid();
   const { secret, payloadSymbols } = recovered.value;
   try { return seedFromPayload(secret, checkpoint); }

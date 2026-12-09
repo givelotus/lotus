@@ -1,12 +1,12 @@
 import {
   GF32_ALPHABET,
   interpolateGf32Symbols,
-  type Codex32Error,
-  type Codex32ErrorCode,
-  type Codex32Result,
+  type RecoveryCodeError,
+  type RecoveryCodeErrorCode,
+  type RecoveryCodeResult,
 } from './gf32-recovery-shares.ts'
 
-export type { Codex32Error, Codex32ErrorCode, Codex32Result }
+export type { RecoveryCodeError, RecoveryCodeErrorCode, RecoveryCodeResult }
 
 const CHARSET = GF32_ALPHABET
 const SECRET_INDEX = 's'
@@ -43,7 +43,7 @@ const TYPED_ARRAY_TAG_GETTER = Object.getOwnPropertyDescriptor(
 )?.get
 const UINT8_ARRAY_SET = Uint8Array.prototype.set
 
-export interface Codex32Share {
+export interface RecoveryCodeShare {
   readonly threshold: 0 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
   readonly identifier: string
   readonly index: string
@@ -53,15 +53,15 @@ export interface Codex32Share {
   readonly seed: Uint8Array | null
 }
 
-export interface EncodeCodex32Input {
-  readonly threshold: Codex32Share['threshold']
+export interface EncodeRecoveryCodeInput {
+  readonly threshold: RecoveryCodeShare['threshold']
   readonly identifier: string
   /** Raw seed bytes are only encodable at the secret index `s`. */
   readonly index: string
   readonly secret: Uint8Array
 }
 
-export interface SplitCodex32Input {
+export interface SplitRecoveryCodeInput {
   readonly threshold: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
   readonly identifier: string
   readonly indices: readonly string[]
@@ -69,13 +69,13 @@ export interface SplitCodex32Input {
   readonly randomBytes: (length: number) => Uint8Array
 }
 
-export interface RecoveredCodex32 {
+export interface RecoveredRecoveryCode {
   readonly secret: Uint8Array
   /** Complete interpolated field symbols, including the final residual bits. */
   readonly payloadSymbols: Uint8Array
 }
 
-function fail<T>(code: Codex32ErrorCode): Codex32Result<T> {
+function fail<T>(code: RecoveryCodeErrorCode): RecoveryCodeResult<T> {
   return { ok: false, error: { code } }
 }
 
@@ -95,7 +95,7 @@ function validIndex(index: string): boolean {
   return index.length === 1 && valueOf(index) >= 0
 }
 
-function snapshotSecret(value: unknown): Codex32Result<Uint8Array> {
+function snapshotSecret(value: unknown): RecoveryCodeResult<Uint8Array> {
   try {
     if (
       typeof TYPED_ARRAY_LENGTH_GETTER !== 'function' ||
@@ -119,7 +119,7 @@ function snapshotSecret(value: unknown): Codex32Result<Uint8Array> {
 function snapshotStrings(
   values: unknown,
   minimumLength: number,
-): Codex32Result<string[]> {
+): RecoveryCodeResult<string[]> {
   try {
     if (!Array.isArray(values)) return fail('bad-format')
     const length = values.length
@@ -242,7 +242,7 @@ function bytesToGroups(bytes: Uint8Array): number[] {
   return groups
 }
 
-function groupsToBytes(groups: readonly number[]): Codex32Result<Uint8Array> {
+function groupsToBytes(groups: readonly number[]): RecoveryCodeResult<Uint8Array> {
   const output: number[] = []
   let accumulator = 0
   let bits = 0
@@ -263,19 +263,19 @@ function groupsToBytes(groups: readonly number[]): Codex32Result<Uint8Array> {
   return { ok: true, value: new Uint8Array(output) }
 }
 
-function parseThreshold(character: string): Codex32Share['threshold'] | null {
+function parseThreshold(character: string): RecoveryCodeShare['threshold'] | null {
   if (character === '0') return 0
   const parsed = Number(character)
   if (!Number.isInteger(parsed) || parsed < 2 || parsed > 9) return null
-  return parsed as Codex32Share['threshold']
+  return parsed as RecoveryCodeShare['threshold']
 }
 
 function encodeGroups(
-  threshold: Codex32Share['threshold'],
+  threshold: RecoveryCodeShare['threshold'],
   identifier: string,
   index: string,
   payload: readonly number[],
-): Codex32Result<string> {
+): RecoveryCodeResult<string> {
   const prefix = `${threshold}${identifier}${index}`
   const values = [...prefix.split('').map(valueOf), ...payload]
   let check: number[] | null = null
@@ -293,10 +293,10 @@ function encodeGroups(
 }
 
 /** Encode a pinned BIP-93 secret, including the 64-byte long form. */
-export function encodeCodex32(
-  input: EncodeCodex32Input,
-): Codex32Result<string> {
-  let threshold: Codex32Share['threshold']
+export function encodeRecoveryCode(
+  input: EncodeRecoveryCodeInput,
+): RecoveryCodeResult<string> {
+  let threshold: RecoveryCodeShare['threshold']
   let identifier: string
   let index: string
   let secret: Uint8Array | null = null
@@ -336,7 +336,7 @@ export function encodeCodex32(
 }
 
 /** Strictly decode one uniformly-cased pinned BIP-93 Codex32 string. */
-export function decodeCodex32(text: string): Codex32Result<Codex32Share> {
+export function decodeRecoveryCode(text: string): RecoveryCodeResult<RecoveryCodeShare> {
   const checksumLength =
     typeof text === 'string'
       ? checksumLengthForEncodedLength(text.length)
@@ -396,7 +396,7 @@ export function decodeCodex32(text: string): Codex32Result<Codex32Share> {
 }
 
 /** Check the pinned regular or long Codex32 checksum framing. */
-export function validateCodex32Checksum(text: string): boolean {
+export function validateRecoveryCodeChecksum(text: string): boolean {
   if (typeof text !== 'string') return false
   const checksumLength = checksumLengthForEncodedLength(text.length)
   if (checksumLength === null) return false
@@ -419,9 +419,9 @@ export function validateCodex32Checksum(text: string): boolean {
  * an encoded `s`-index backup string. Signup ceremonies use this to compare
  * all payload symbols, including the residual bits that byte recovery drops.
  */
-export function codex32SecretPayloadSymbols(
+export function recoveryCodeSecretPayloadSymbols(
   secretValue: Uint8Array,
-): Codex32Result<Uint8Array> {
+): RecoveryCodeResult<Uint8Array> {
   const snapshot = snapshotSecret(secretValue)
   if (!snapshot.ok) return snapshot
   const secret = snapshot.value
@@ -495,19 +495,19 @@ function interpolateAt(
  * that split has at that index, so it also answers whether a further share belongs to the
  * same split. The caller supplies shares of one header; indices must be distinct.
  */
-export function interpolateCodex32Symbols(
-  shares: readonly Pick<Codex32Share, 'index' | 'payload'>[],
+export function interpolateRecoveryCodeSymbols(
+  shares: readonly Pick<RecoveryCodeShare, 'index' | 'payload'>[],
   targetIndex: string,
-): Codex32Result<Uint8Array> {
+): RecoveryCodeResult<Uint8Array> {
   if (!Array.isArray(shares) || shares.length < 2)
     return fail('wrong-share-count')
   return interpolateGf32Symbols(shares, targetIndex)
 }
 
 /** Convert interpolated secret-index payload symbols to seed bytes. */
-export function codex32SymbolsToBytes(
+export function recoveryCodeSymbolsToBytes(
   symbols: Uint8Array,
-): Codex32Result<Uint8Array> {
+): RecoveryCodeResult<Uint8Array> {
   if (!(symbols instanceof Uint8Array)) return fail('bad-format')
   return groupsToBytes(Array.from(symbols))
 }
@@ -516,14 +516,14 @@ export function codex32SymbolsToBytes(
  * Split seed bytes with BIP-93's GF(32) threshold construction. This is not a
  * generic Shamir API: identifiers, indices, encoding, and field are Codex32.
  */
-export function splitCodex32(
-  input: SplitCodex32Input,
-): Codex32Result<readonly string[]> {
+export function splitRecoveryCode(
+  input: SplitRecoveryCodeInput,
+): RecoveryCodeResult<readonly string[]> {
   let secret: Uint8Array | null = null
-  let threshold: SplitCodex32Input['threshold']
+  let threshold: SplitRecoveryCodeInput['threshold']
   let identifier: string
   let indices: string[] | null
-  let randomBytes: SplitCodex32Input['randomBytes']
+  let randomBytes: SplitRecoveryCodeInput['randomBytes']
   try {
     const secretSnapshot = snapshotSecret(input.secret)
     if (!secretSnapshot.ok) return secretSnapshot
@@ -634,17 +634,17 @@ export function splitCodex32(
 }
 
 /** Recover seed bytes from exactly the threshold number of consistent shares. */
-export function recoverCodex32Exact(
+export function recoverRecoveryCodeExact(
   encodedShares: readonly string[],
-): Codex32Result<RecoveredCodex32> {
+): RecoveryCodeResult<RecoveredRecoveryCode> {
   const snapshot = snapshotStrings(encodedShares, 1)
   if (!snapshot.ok) return snapshot
   const snapshots = snapshot.value
-  const parsed: Codex32Share[] = []
+  const parsed: RecoveryCodeShare[] = []
   let secretGroups: number[] | null = null
   try {
     for (const encoded of snapshots) {
-      const share = decodeCodex32(encoded)
+      const share = decodeRecoveryCode(encoded)
       if (!share.ok) return share
       parsed.push(share.value)
     }
@@ -696,11 +696,11 @@ export function recoverCodex32Exact(
   }
 }
 
-/** Backwards-compatible byte-only recovery. Prefer recoverCodex32Exact. */
-export function recoverCodex32(
+/** Backwards-compatible byte-only recovery. Prefer recoverRecoveryCodeExact. */
+export function recoverRecoveryCode(
   encodedShares: readonly string[],
-): Codex32Result<Uint8Array> {
-  const recovered = recoverCodex32Exact(encodedShares)
+): RecoveryCodeResult<Uint8Array> {
+  const recovered = recoverRecoveryCodeExact(encodedShares)
   if (!recovered.ok) return recovered
   const secret = new Uint8Array(recovered.value.secret)
   recovered.value.secret.fill(0)

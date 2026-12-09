@@ -1,10 +1,10 @@
-import * as bip93 from './bip93-codex32.ts'
+import * as lrc from './recovery-code.ts'
 import * as gf32 from './gf32-recovery-shares.ts'
 
 export type {
-  Codex32Error,
-  Codex32ErrorCode,
-  Codex32Result,
+  RecoveryCodeError,
+  RecoveryCodeErrorCode,
+  RecoveryCodeResult,
   RecoveryShareError,
   RecoveryShareErrorCode,
   RecoveryShareMetadata,
@@ -14,11 +14,11 @@ export type {
 } from './gf32-recovery-shares.ts'
 
 export type {
-  Codex32Share,
-  EncodeCodex32Input,
-  RecoveredCodex32,
-  SplitCodex32Input,
-} from './bip93-codex32.ts'
+  EncodeRecoveryCodeInput,
+  RecoveredRecoveryCode,
+  RecoveryCodeShare,
+  SplitRecoveryCodeInput,
+} from './recovery-code.ts'
 
 export const GF32_ALPHABET = gf32.GF32_ALPHABET
 export const interpolateGf32Symbols = gf32.interpolateGf32Symbols
@@ -32,12 +32,12 @@ export const combineRecoveryShares = gf32.combineRecoveryShares
 export const bytesToGf32Symbols = gf32.bytesToGf32Symbols
 export const gf32SymbolsToBytes = gf32.gf32SymbolsToBytes
 
-export const encodeCodex32 = bip93.encodeCodex32
-export const decodeCodex32 = bip93.decodeCodex32
-export const validateCodex32Checksum = bip93.validateCodex32Checksum
-export const codex32SecretPayloadSymbols = bip93.codex32SecretPayloadSymbols
-export const interpolateCodex32Symbols = bip93.interpolateCodex32Symbols
-export const codex32SymbolsToBytes = bip93.codex32SymbolsToBytes
-export const splitCodex32 = bip93.splitCodex32
-export const recoverCodex32Exact = bip93.recoverCodex32Exact
-export const recoverCodex32 = bip93.recoverCodex32
+export const encodeRecoveryCode = lrc.encodeRecoveryCode
+export const decodeRecoveryCode = lrc.decodeRecoveryCode
+export const validateRecoveryCodeChecksum = lrc.validateRecoveryCodeChecksum
+export const recoveryCodeSecretPayloadSymbols = lrc.recoveryCodeSecretPayloadSymbols
+export const interpolateRecoveryCodeSymbols = lrc.interpolateRecoveryCodeSymbols
+export const recoveryCodeSymbolsToBytes = lrc.recoveryCodeSymbolsToBytes
+export const splitRecoveryCode = lrc.splitRecoveryCode
+export const recoverRecoveryCodeExact = lrc.recoverRecoveryCodeExact
+export const recoverRecoveryCode = lrc.recoverRecoveryCode

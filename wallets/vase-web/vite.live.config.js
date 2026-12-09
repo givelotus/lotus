@@ -38,10 +38,10 @@ export default defineConfig({
   }] : [])],
   resolve: {
     alias: {
-      '#frank-codex32': resolve('node_modules/.vase-frank-lab/packages/codex32/src/bip93-codex32.ts'),
       '#frank-lotus-wallet': resolve('src/lotus-wallet'),
       '#lotus-sdk': resolve('../../sdk/typescript/nakamoto/src'),
       '@lotus/passwords': resolve('../../sdk/typescript/passwords/src/index.ts'),
+      '@lotus/recovery-code': resolve('../../sdk/typescript/recovery-code/src/index.ts'),
       '@lotus/sync-pairing': resolve('../../sdk/typescript/sync-pairing/src/index.ts'),
       '@noble/ciphers': resolve('node_modules/@noble/ciphers/esm'),
       '@noble/hashes': resolve('node_modules/@noble/hashes/esm'),
