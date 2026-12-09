@@ -103,6 +103,36 @@ export async function openVault(checkpoint, password, mode, file) {
   } catch (error) { seed.fill(0); throw error; }
 }
 
+// Imports a 32-byte seed received via authenticated cross-device pairing into
+// an uninitialized local vault. Caller holds the exclusive wallet Web Lock.
+export async function importPairedSeed(checkpoint, password, seedBytes) {
+  if (vaultStatus(checkpoint) !== 'create') {
+    throw new Error('This browser already has a wallet. Reset or unlock it first.');
+  }
+  if (typeof password !== 'string' || password.length < 12) {
+    throw new Error('Use at least 12 characters.');
+  }
+  if (!(seedBytes instanceof Uint8Array) || seedBytes.byteLength !== 32) {
+    throw new Error('Invalid paired wallet seed.');
+  }
+  const sealed = await encrypt(password, {
+    format,
+    checkpoint,
+    seed: bytesToHex(seedBytes),
+  });
+  const verified = await readSeed(sealed, password, checkpoint, 'recover');
+  try {
+    localStorage.setItem(recordKey(checkpoint), sealed);
+    if (backup(checkpoint) !== sealed) {
+      throw new Error('Could not save the encrypted wallet.');
+    }
+    return verified;
+  } catch (error) {
+    verified.fill(0);
+    throw error;
+  }
+}
+
 // Explicit account migration: read existing seed without mutating any old
 // slots. The caller must hold the exclusive wallet Web Lock.
 export async function readVaultForAccountMigration(checkpoint, password) {

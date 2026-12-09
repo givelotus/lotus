@@ -1,6 +1,7 @@
 (() => {
   const PROTOCOL = 'browser-connect/1';
   const PORT_NAME = 'vase-browser-connect';
+  const PAIR_NAV_CHANNEL = 'vase-extension-pair/1';
 
   if (typeof window === 'undefined' || window.top !== window) return;
 
@@ -12,6 +13,37 @@
         : null;
 
   if (!api) return;
+
+  // Navigation-only hint from the Vase extension popup asking wallet.lotus.net
+  // to open its Pair / Add Device screen. Never carries or requests secrets.
+  if (api.runtime?.onMessage?.addListener) {
+    api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      if (
+        message?.channel !== PAIR_NAV_CHANNEL ||
+        message.type !== 'open-pairing-ui'
+      ) {
+        return undefined;
+      }
+      const origin = window.location.origin;
+      const isVaseOrigin =
+        origin === 'https://wallet.lotus.net' ||
+        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+      if (!isVaseOrigin) {
+        sendResponse?.({ ok: false });
+        return false;
+      }
+      window.postMessage(
+        {
+          channel: PAIR_NAV_CHANNEL,
+          direction: 'to-pwa',
+          type: 'open-pairing-ui',
+        },
+        origin,
+      );
+      sendResponse?.({ ok: true });
+      return false;
+    });
+  }
 
   window.addEventListener('message', (event) => {
     const message = event?.data;

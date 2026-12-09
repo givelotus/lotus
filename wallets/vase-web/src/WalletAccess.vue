@@ -9,7 +9,10 @@ import { encodeRecoveryCode, encodeRecoveryShares } from './recovery-code.js';
 import { useTestnetAppUpdate } from './testnet-app-update.js';
 import { extractPaymentRequestHash } from './pay-request.js';
 import { submittedReceipt } from './payment-intent.js';
-import { archiveVault, backup, openVault, vaultIdentifier, vaultStatus } from './vault.js';
+import { archiveVault, backup, importPairedSeed, openVault, vaultIdentifier, vaultStatus } from './vault.js';
+import WalletPairing from './WalletPairing.vue';
+import { applyVasePairingBundleData } from './device-pairing.js';
+import { detectExtensionRuntime } from './wallet-nav.js';
 import {
   clearLocalPasskeys,
   enrollLocalPasskey,
@@ -66,6 +69,7 @@ const accountNotice = ref('');
 const accountPrevious = ref(false);
 const accountChain = shallowRef(null);
 const canLocalPasskey = supportsPasskey();
+const isExtensionRuntime = detectExtensionRuntime();
 const localPasskeys = ref([]);
 const localPasskeyLabel = ref('');
 const localPasskeyBusy = ref(false);
@@ -232,6 +236,39 @@ async function submit() {
     });
   } catch (failure) { error.value = failure.message; }
   finally { busy.value = false; }
+}
+async function completePairedImport(payload) {
+  if (busy.value || accountBusy.value || applying.value || accountRecord.value) return;
+  error.value = '';
+  const opening = generation;
+  busy.value = true;
+  void loadWallet().catch(() => {});
+  try {
+    if (!navigator.locks) throw new Error('Open Vase in a browser that supports secure wallet locking.');
+    await navigator.locks.request('vase-live-wallet-session', { ifAvailable: true }, async lease => {
+      if (!lease) throw new Error('Lock the wallet in the other tab first.');
+      if (inspectAccountWallet(checkpoint.value)) throw new Error('An account wallet exists. Reload Vase before continuing.');
+      const opened = await importPairedSeed(checkpoint.value, payload.password, payload.seed);
+      payload.seed.fill(0);
+      if (opening !== generation) { opened.fill(0); return; }
+      await applyVasePairingBundleData(checkpoint.value, opened, {
+        contacts: payload.contacts,
+        shippingProfile: payload.shippingProfile,
+      }).catch(() => {});
+      password.value = confirmation.value = '';
+      file.value = undefined;
+      recoveryCode.value = '';
+      seed.value = opened;
+      resetTimer();
+      busy.value = false;
+      await new Promise(resolve => { release = resolve; });
+    });
+  } catch (failure) {
+    payload?.seed?.fill?.(0);
+    error.value = failure instanceof Error ? failure.message : 'Could not import paired wallet.';
+  } finally {
+    busy.value = false;
+  }
 }
 // Account actions share the same exclusive Web Lock as existing password
 // wallets; neither path may persist an active wallet while another tab owns it.
@@ -489,7 +526,7 @@ onBeforeUnmount(() => {
       <p class="access-brand"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><img :src="lotusIconUrl" alt="" width="28" height="28"><span>Lotus</span></p>
       <p class="network-pill">{{ networkLabel }}</p>
     </header>
-    <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code', 'account-unlock': 'Unlock your account wallet', 'account-recover-previous': 'Recover your encrypted wallet' }[mode] || 'Opening wallet' }}</h1>
+    <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code', pair: 'Pair with another device', 'account-unlock': 'Unlock your account wallet', 'account-recover-previous': 'Recover your encrypted wallet' }[mode] || 'Opening wallet' }}</h1>
     <p v-if="pendingPaymentRequest?.source === 'intent'" class="muted">Open your wallet to review this payment.</p>
     <div v-if="mode === 'unlock' && canLocalPasskey && localPasskeys.length" class="local-passkey-unlock">
       <button type="button" class="passkey-unlock-btn" data-testid="local-passkey-unlock"
@@ -498,7 +535,16 @@ onBeforeUnmount(() => {
       </button>
       <p class="passkey-divider" aria-hidden="true"><span>or use your password</span></p>
     </div>
-    <form v-if="mode && !mode.startsWith('account-')" autocomplete="off" data-form-type="other" @submit.prevent="submit">
+    <WalletPairing
+      v-if="mode === 'pair'"
+      mode="receive"
+      :checkpoint="checkpoint"
+      :is-extension="isExtensionRuntime"
+      :busy="busy || applying || accountBusy"
+      @paired="completePairedImport"
+      @cancel="mode = 'create'; error = ''"
+    />
+    <form v-else-if="mode && !mode.startsWith('account-')" autocomplete="off" data-form-type="other" @submit.prevent="submit">
       <p v-if="mode === 'restore'" class="muted">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
       <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code or the required number of shares for this network, then choose a new password to protect the wallet on this device.</p>
       <p v-else-if="mode === 'create' || mode === 'migrate'" class="muted">Vase keeps your Lotus keys encrypted on this device. Choose a password to protect your wallet.</p>
@@ -515,7 +561,8 @@ onBeforeUnmount(() => {
       </template>
       <div class="actions" :class="{ 'unlock-actions': mode === 'unlock' }"><button :disabled="busy || applying || accountBusy">{{ { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
       <button v-if="['create','restore','recover'].includes(mode)" type="button" class="secondary" :disabled="busy" @click="mode = mode === 'create' ? 'restore' : 'create'; error = ''; password = confirmation = recoveryCode = ''">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button>
-      <button v-if="mode === 'create'" type="button" class="text-button" :disabled="busy" @click="mode = 'recover'; error = ''; password = confirmation = ''">Use a recovery code</button></div>
+      <button v-if="mode === 'create'" type="button" class="text-button" :disabled="busy" @click="mode = 'recover'; error = ''; password = confirmation = ''">Use a recovery code</button>
+      <button v-if="mode === 'create'" type="button" class="text-button" data-testid="onboarding-pair-device" :disabled="busy" @click="mode = 'pair'; error = ''; password = confirmation = ''">{{ isExtensionRuntime ? 'Pair with Vase web app / device' : 'Pair with another device' }}</button></div>
     </form>
     <AccountWalletPanel v-if="sharedAccountWallet && accountChain && ['create','account-unlock','account-recover-previous'].includes(mode)" :record="accountRecord"
       :chain="accountChain" :previous="accountPrevious" :busy="busy || applying" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock" />

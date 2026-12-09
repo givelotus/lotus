@@ -24,6 +24,8 @@ import {
 } from './contacts.js';
 import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
+import WalletPairing from './WalletPairing.vue';
+import { handleWebPairingNavigationMessage } from './device-pairing.js';
 import { parseLotusPaymentUri, rememberSubmittedReceipt } from './payment-intent.js';
 import { formatXpi } from './profile.js';
 import { formatGroupedExactXpi, formatWholeXpi, formatWholeXpiParts } from './display-xpi.js';
@@ -376,6 +378,7 @@ const screenTitle = computed(() => ({
   'more-shipping': 'Shipping & Contact',
   'more-account': 'Account & Security',
   'more-backup': 'Recovery & Backup',
+  'more-pairing': 'Pair / Add Device',
   'more-install': 'App installation',
   'more-network': 'Network & Status',
   receipt: 'Payment receipt',
@@ -1205,14 +1208,44 @@ function payContact(contact) {
   compose(contact.address);
 }
 
+const pairingShippingProfile = computed(() => ({
+  name: shippingName.value,
+  email: shippingEmail.value,
+  phone: shippingPhone.value,
+  shippingAddress: {
+    line1: shippingLine1.value,
+    line2: shippingLine2.value,
+    city: shippingCity.value,
+    region: shippingRegion.value,
+    postalCode: shippingPostalCode.value,
+    country: shippingCountry.value,
+  },
+}));
+
+function onExtensionPairingHint(event) {
+  handleWebPairingNavigationMessage(event, () => {
+    void show('more-pairing');
+  });
+}
+
 onMounted(() => {
   didMount=true;
   refreshContacts();
   void refreshPriceReference();
+  window.addEventListener('message', onExtensionPairingHint);
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('pair') === '1') {
+      void show('more-pairing');
+    }
+  } catch {
+    // Ignore malformed query string.
+  }
   if (screen.value === 'history') title.value?.focus();
   maybeInitialSync();
 });
 onBeforeUnmount(() => {
+  window.removeEventListener('message', onExtensionPairingHint);
   mounted = false;
   disconnectLedgerObserver();
   clearTimeout(contactCopyTimer);
@@ -1812,6 +1845,19 @@ onBeforeUnmount(() => {
             </span>
           </button>
 
+          <button type="button" class="more-row" data-testid="more-pair-device" @click="show('more-pairing')">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="12" x="2" y="6" rx="1.5"/><rect width="7" height="12" x="15" y="6" rx="1.5"/><path d="M9 12h6"/><path d="m12 9 3 3-3 3"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Pair / Add Device</span>
+              <span class="more-row-subtitle">Transfer encrypted wallet via QR &amp; PIN</span>
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+
           <button v-if="showAppInstallEntry" type="button" class="more-row" @click="show('more-install')">
             <span class="more-row-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
@@ -1889,6 +1935,16 @@ onBeforeUnmount(() => {
       <template v-else-if="screen === 'more-backup'">
         <slot name="settings-backup" />
       </template>
+
+      <section v-else-if="screen === 'more-pairing'" class="exact-balance-card" aria-label="Pair or add device">
+        <WalletPairing
+          mode="send"
+          :seed="seed"
+          :checkpoint="checkpoint"
+          :contacts="contactsByAddress"
+          :shipping-profile="pairingShippingProfile"
+        />
+      </section>
 
       <section v-else-if="screen === 'more-install'" class="exact-balance-card app-install-card" aria-label="Install Vase app">
         <p class="small">Add Vase to your home screen or Dock for quick access to your Lotus (XPI) wallet.</p>

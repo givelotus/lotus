@@ -403,6 +403,55 @@ export function createBackgroundController(api, options = {}) {
     }
   });
 
+  // Navigation-only pairing hint: focus an existing wallet.lotus.net tab and ask
+  // it to open Pair / Add Device, or open https://wallet.lotus.net/?pair=1.
+  // Never reads, relays, or mutates any wallet secret.
+  api?.runtime?.onMessage?.addListener?.((message, sender, sendResponse) => {
+    if (
+      message?.channel !== 'vase-extension-pair/1' ||
+      message.type !== 'open-web-pairing' ||
+      sender?.id !== api.runtime?.id
+    ) {
+      return undefined;
+    }
+    (async () => {
+      try {
+        const tabs =
+          typeof api.tabs?.query === 'function'
+            ? await api.tabs.query({ url: 'https://wallet.lotus.net/*' })
+            : [];
+        const existing = Array.isArray(tabs) ? tabs.find((t) => typeof t?.id === 'number') : null;
+        if (existing) {
+          if (typeof api.tabs?.update === 'function') {
+            await api.tabs.update(existing.id, { active: true }).catch(() => {});
+          }
+          if (typeof existing.windowId === 'number' && typeof api.windows?.update === 'function') {
+            await api.windows.update(existing.windowId, { focused: true }).catch(() => {});
+          }
+          if (typeof api.tabs?.sendMessage === 'function') {
+            await api.tabs
+              .sendMessage(existing.id, {
+                channel: 'vase-extension-pair/1',
+                type: 'open-pairing-ui',
+              })
+              .catch(() => {});
+          }
+          sendResponse?.({ ok: true, reusedTab: true });
+          return;
+        }
+        if (typeof api.tabs?.create === 'function') {
+          await api.tabs.create({ url: 'https://wallet.lotus.net/?pair=1', active: true });
+          sendResponse?.({ ok: true, reusedTab: false });
+          return;
+        }
+        sendResponse?.({ ok: false });
+      } catch {
+        sendResponse?.({ ok: false });
+      }
+    })();
+    return true;
+  });
+
   api?.alarms?.create?.(SWEEP_ALARM_NAME, { periodInMinutes: 1 });
   api?.alarms?.onAlarm?.addListener?.((alarm) => {
     if (alarm?.name === SWEEP_ALARM_NAME) {

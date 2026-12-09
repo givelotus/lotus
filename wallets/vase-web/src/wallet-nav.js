@@ -6,6 +6,7 @@ export const MORE_SUB_SCREENS = new Set([
   'more-shipping',
   'more-account',
   'more-backup',
+  'more-pairing',
   'more-install',
   'more-network',
 ]);
