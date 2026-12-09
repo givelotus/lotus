@@ -987,7 +987,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · 语言与虚拟机",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · 语言与虚拟机",
         "body": "编译 2026.2 版契约，具备名义哈希类型、声明式状态、静态计算边界以及经过审计的标准模板。",
         "primaryLink": "通过 npm 安装 ↗",
         "secondaryLink": "语言参考"

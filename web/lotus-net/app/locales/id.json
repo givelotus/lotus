@@ -987,7 +987,7 @@
       },
       "compiler": {
         "title": "Kompiler Lotus",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · Bahasa & VM",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · Bahasa & VM",
         "body": "Kompilasi covenant edisi 2026.2 dengan tipe hash nominal, status deklaratif, batas komputasi statis, dan templat standar yang telah diaudit.",
         "primaryLink": "Pasang di npm ↗",
         "secondaryLink": "Referensi bahasa"

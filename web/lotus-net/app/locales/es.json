@@ -987,7 +987,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · Lenguaje y VM",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · Lenguaje y VM",
         "body": "Compila covenants de la edición 2026.2 con tipos de hash nominales, estado declarativo, límites estáticos de cómputo y plantillas estándar auditadas.",
         "primaryLink": "Instalar en npm ↗",
         "secondaryLink": "Referencia del lenguaje"

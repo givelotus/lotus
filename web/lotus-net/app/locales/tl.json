@@ -987,7 +987,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · Wika at VM",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · Wika at VM",
         "body": "Mag-compile ng mga covenant ng edisyon 2026.2 na may mga nominal na uri ng hash, deklaratibong estado, static na hangganan ng compute, at mga na-audit na karaniwang template.",
         "primaryLink": "I-install sa npm ↗",
         "secondaryLink": "Sanggunian ng wika"

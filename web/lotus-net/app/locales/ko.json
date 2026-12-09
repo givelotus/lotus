@@ -987,7 +987,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · 언어 및 VM",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · 언어 및 VM",
         "body": "명목 해시 타입, 선언적 상태, 정적 연산 상한, 감사를 거친 표준 템플릿으로 에디션 2026.2 커버넌트를 컴파일하세요.",
         "primaryLink": "npm에서 설치 ↗",
         "secondaryLink": "언어 레퍼런스"

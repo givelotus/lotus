@@ -987,7 +987,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · भाषा और VM",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · भाषा और VM",
         "body": "नॉमिनल हैश टाइप्स, डिक्लेरेटिव स्टेट, स्थिर कंप्यूट सीमाओं और ऑडिट किए गए मानक टेम्पलेट्स के साथ edition 2026.2 कॉवनेंट्स कंपाइल करें।",
         "primaryLink": "npm पर इंस्टॉल करें ↗",
         "secondaryLink": "भाषा संदर्भ"

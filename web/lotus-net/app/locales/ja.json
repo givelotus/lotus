@@ -987,7 +987,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · 言語＆VM",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · 言語＆VM",
         "body": "公称ハッシュ型、宣言的状態、静的計算上限、監査済み標準テンプレートを備えた edition 2026.2 のコベナンツをコンパイルします。",
         "primaryLink": "npm でインストール ↗",
         "secondaryLink": "言語リファレンス"

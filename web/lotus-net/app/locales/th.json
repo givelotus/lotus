@@ -987,7 +987,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · ภาษาและ VM",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · ภาษาและ VM",
         "body": "คอมไพล์ covenants รุ่น 2026.2 พร้อมชนิดข้อมูลแฮชแบบระบุนาม สถานะแบบประกาศ ขอบเขตการประมวลผลแบบคงที่ และเทมเพลตมาตรฐานที่ผ่านการตรวจสอบแล้ว",
         "primaryLink": "ติดตั้งผ่าน npm ↗",
         "secondaryLink": "คู่มืออ้างอิงภาษา"

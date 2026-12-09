@@ -987,7 +987,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · Ngôn ngữ & VM",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · Ngôn ngữ & VM",
         "body": "Biên dịch các covenant ấn bản 2026.2 với kiểu băm định danh, trạng thái khai báo, giới hạn chi phí tính toán tĩnh và các mẫu chuẩn đã được kiểm toán.",
         "primaryLink": "Cài đặt trên npm ↗",
         "secondaryLink": "Tài liệu tham khảo ngôn ngữ"
