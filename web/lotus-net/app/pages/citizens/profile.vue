@@ -5,10 +5,6 @@ import LotusiaCard from '../../review/LotusiaCard.vue'
 
 const { t } = useI18n({ useScope: 'global' })
 
-definePageMeta({
-  alias: ['/citizens/@:handle'],
-})
-
 const route = useRoute()
 
 const loading = ref(true)

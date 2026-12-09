@@ -119,7 +119,7 @@ useHead({
     <CitizenTierGallery initial-tier="citizen" />
 
     <p v-if="localReview && config.integratedReview">
-      <NuxtLink to="/review/merch/">{{ t('communityPage.previewMerch') }}</NuxtLink>
+      <NuxtLink to="/review/merch/" external>{{ t('communityPage.previewMerch') }}</NuxtLink>
     </p>
 
     <LotusCard as="section" tone="tinted" padding="spacious" aria-labelledby="for-developers" class="dev-band">

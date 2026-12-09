@@ -90,10 +90,10 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
             </li>
           </ul>
           <p v-if="canTryPayment">
-            <NuxtLink to="/review/account/#distribution-heading">{{ t('getStarted.step2.requestReview') }}</NuxtLink>
+            <NuxtLink to="/review/account/#distribution-heading" external>{{ t('getStarted.step2.requestReview') }}</NuxtLink>
           </p>
           <p v-if="localReview && config.localMemberPilot">
-            <NuxtLink to="/review/trade/">{{ t('getStarted.step2.tradeLink') }}</NuxtLink>{{ t('getStarted.step2.tradeAfter') }}
+            <NuxtLink to="/review/trade/" external>{{ t('getStarted.step2.tradeLink') }}</NuxtLink>{{ t('getStarted.step2.tradeAfter') }}
           </p>
         </div>
       </LotusCard>
