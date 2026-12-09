@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/claims"
 	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/oracle"
 	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/payreq"
 	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/push"
@@ -166,6 +167,7 @@ func runMigrations(ctx context.Context) error {
 		{"push subscriptions", push.SchemaSQL},
 		{"payreq inbox", payreq.SchemaSQL},
 		{"oracle samples", oracle.SchemaSQL},
+		{"claim envelopes", claims.SchemaSQL},
 	} {
 		if _, err := pool.Exec(ctx, step.sql); err != nil {
 			return errors.New("Citizens " + step.name + " schema migration failed")
@@ -183,6 +185,7 @@ func runMigrations(ctx context.Context) error {
 			{"public", "push_device_locations"},
 			{"public", "payreq_inbox"},
 			{"public", "oracle_samples"},
+			{"public", "claim_envelopes"},
 		} {
 			var exists bool
 			regName := tbl[0] + "." + tbl[1]
@@ -238,6 +241,10 @@ func buildPublicRoutes(ctx context.Context, trustEdgeHeader bool, vaseStaticDir 
 
 	oracleHandler := oracleHandlerFromEnvironment(ctx, nil)
 	oracleHandler.Register(routes)
+
+	claimsHandler := claimsHandlerFromEnvironment(nil, trustEdgeHeader)
+	claimsHandler.Register(routes)
+	claimsHandler.StartPruner(ctx)
 
 	if strings.TrimSpace(vaseStaticDir) != "" {
 		staticHandler, err := newVaseStaticHandler(vaseStaticDir)
@@ -460,6 +467,9 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 	payreqHandler.StartPruner(ctx)
 	oracleHandler := oracleHandlerFromEnvironment(ctx, pool)
 	oracleHandler.Register(routes)
+	claimsHandler := claimsHandlerFromEnvironment(pool, hosted != nil)
+	claimsHandler.Register(routes)
+	claimsHandler.StartPruner(ctx)
 	if mode == serverModeAll {
 		bouncer := pairBouncerFromEnvironment(hosted != nil)
 		bouncer.register(routes)
