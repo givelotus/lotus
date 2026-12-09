@@ -119,9 +119,10 @@ async function receive(page) {
   await home(page);
   await exact(page, 'Receive').click();
   const addressTab = page.getByRole('tab', { name: 'Address', exact: true });
-  await addressTab.or(exact(page, 'Show full address')).waitFor();
+  const showFullBtn = exact(page, 'Show full').or(exact(page, 'Show full address'));
+  await addressTab.or(showFullBtn).waitFor();
   if (await addressTab.isVisible()) await addressTab.click();
-  await exact(page, 'Show full address').click();
+  await showFullBtn.click();
   const address = await page.getByLabel('Full receiving address').inputValue();
   assert.match(address, /^txpi1[a-z0-9]+$/, 'Smoke wallet must be on testnet.');
   await home(page);
