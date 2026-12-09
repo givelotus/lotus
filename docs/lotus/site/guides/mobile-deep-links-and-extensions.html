@@ -311,7 +311,8 @@
 
     <article>
       <h1 id="mobile-deep-links-universal-links-and-browser-extensions">Mobile Deep Links, Universal Links, and Browser Extensions</h1>
-<p>Status: <strong>application &amp; wallet integration guide</strong> for Lotus (<code>XPI</code>) and <a href="../browser-connect.html"><code>browser-connect/1</code></a>.</p>
+<p>Status: <strong>operational deployment &amp; integration guide</strong> for Lotus (<code>XPI</code>) and <a href="../browser-connect.html"><code>browser-connect/1</code></a>.</p>
+<p>For the <strong>canonical normative specification</strong> (RFC 2119 requirements, exact ABNF URI grammars, parameter matrices, callback encoding, error codes, and copy-pasteable BIP-340 test vectors), see <strong><a href="../browser-connect.html#mobile-universal-links-deep-links-and-callback-transport">Browser Connect — Mobile Universal Links, Deep Links, and Callback Transport</a></strong>.</p>
 <p>This guide specifies how Lotus web applications and mobile wallets connect across iOS and Android without vendor lock-in, broken custom-scheme dead ends, or ambient <code>window.*</code> tracking.</p>
 <hr/>
 <h2 id="1-two-layer-link-strategy-neutral-schemes-https-universal-links">1. Two-Layer Link Strategy: Neutral Schemes + HTTPS Universal Links</h2>
@@ -393,21 +394,22 @@
 <hr/>
 <h2 id="3-deep-link-auth-amp-payout-address-return-flow-no-plugin-required">3. Deep-Link Auth &amp; Payout Address Return Flow (No Plugin Required)</h2>
 <p>Web applications that want to authenticate a user or request a payout destination (such as a mining pool, faucet, or merchant refund page) can invoke <code>/auth</code> or <code>lotus-auth://auth/v1</code> without requiring any browser extension.</p>
-<h3 id="3-1-request-parameters">3.1 Request Parameters</h3>
+<h3 id="3-1-request-parameters-summary">3.1 Request Parameters (Summary)</h3>
+<p>See <a href="../browser-connect.html#21-route-1-auth-and-lotus-authauthv1-sign-in--payout-address-return"><code>browser-connect.md</code> §2.1</a> for the full normative schema, max lengths, and <code>action</code> matrix.</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Parameter</th>
 <th>Required</th>
 <th>Description</th>
 </tr></thead><tbody>
 <tr>
-<td><code>protocol</code></td>
+<td><code>v</code></td>
 <td>Yes</td>
-<td>Must be <code>browser-connect/1</code></td>
+<td>Protocol version, MUST be <code>1</code></td>
 </tr>
 <tr>
 <td><code>action</code></td>
 <td>Yes</td>
-<td><code>sign-in</code>, <code>payout</code>, or <code>sign-in+payout</code></td>
+<td><code>login</code>, <code>signup</code>, <code>link</code>, <code>payout</code>, or <code>login+payout</code></td>
 </tr>
 <tr>
 <td><code>origin</code></td>
@@ -420,33 +422,43 @@
 <td>Exact HTTPS return URL on the <strong>same origin</strong> as <code>origin</code></td>
 </tr>
 <tr>
-<td><code>challenge</code></td>
-<td>For <code>sign-in</code></td>
-<td>Server-issued single-use nonce / challenge bound to <code>origin</code></td>
+<td><code>responseMode</code></td>
+<td>Optional</td>
+<td><code>fragment</code> (default for HTTPS Universal Links) or <code>post</code> (default for <code>lotus-auth:</code> QR)</td>
+</tr>
+<tr>
+<td><code>nonce</code></td>
+<td>For <code>login</code>/<code>signup</code>/<code>link</code>/<code>login+payout</code></td>
+<td>Server-issued single-use challenge (<code>&gt;= 128</code> bits entropy)</td>
+</tr>
+<tr>
+<td><code>issuedAt</code> / <code>expiresAt</code></td>
+<td>Yes (<code>issuedAt</code> optional for <code>payout</code>-only)</td>
+<td>RFC 3339 UTC timestamps (<code>expiresAt</code> TTL <code>&lt;= 600 s</code>)</td>
 </tr>
 <tr>
 <td><code>state</code></td>
 <td>Yes</td>
-<td>Opaque CSRF correlation token echoed back unchanged</td>
+<td>Opaque CSRF correlation token (<code>&gt;= 128</code> bits entropy) echoed unchanged</td>
 </tr>
 <tr>
-<td><code>requestedChains</code></td>
-<td>For <code>payout</code></td>
-<td>Comma-separated CAIP-2 chain IDs (e.g. <code>bip122:000000000abc0cde58ee7e919d3d4de1</code>)</td>
+<td><code>chainId</code> / <code>requestedChains</code></td>
+<td>For <code>payout</code> / <code>login+payout</code></td>
+<td>Target CAIP-2 chain ID(s) (e.g. <code>bip122:000000000abc0cde58ee7e919d3d4de1</code>)</td>
 </tr>
 <tr>
 <td><code>destinationKind</code></td>
 <td>Optional</td>
-<td><code>address</code> (default) or <code>payment-code</code> (reusable BIP-47 payment code)</td>
+<td><code>address</code> (default, <code>xpi1...</code>) or <code>payment-code</code> (reusable BIP-47 payment code)</td>
 </tr>
 </tbody></table></div>
 <h3 id="3-2-wallet-verification-amp-return-rules">3.2 Wallet Verification &amp; Return Rules</h3>
 <p>Before showing the approval prompt, the wallet MUST enforce all of the following:</p>
 <ol>
-<li><strong>Strict HTTPS &amp; same-origin <code>callback</code> check:</strong> Parse <code>origin</code> and <code>callback</code> as URLs. Both MUST use <code>https:</code> (except explicit loopback development builds), have no embedded credentials, and satisfy <code>callbackUrl.origin === originUrl.origin</code>. Reject <code>javascript:</code>, <code>data:</code>, custom-scheme, or cross-origin redirects fail-closed.</li>
+<li><strong>Strict HTTPS &amp; same-origin <code>callback</code> check:</strong> Parse <code>origin</code> and <code>callback</code> as URLs. Both MUST use <code>https:</code> (except explicit loopback development builds), have no embedded credentials, and satisfy <code>callbackUrl.origin === originUrl.origin</code>. Reject <code>javascript:</code>, <code>data:</code>, custom-scheme, or cross-origin redirects fail-closed with <code>CALLBACK_REJECTED</code> (and never navigate/POST to the rejected URL).</li>
 <li><strong>Explicit user consent:</strong> Display the exact requesting <code>origin</code>, the requested <code>action</code>, and the derived per-origin persona address or payment code. Never auto-approve on launch.</li>
-<li><strong>Origin-bound persona isolation:</strong> Derive the sign-in key and payout address from the <code>browser-connect/1</code> per-origin persona path (<code>account = 1&#x27;</code>) so unrelated sites cannot correlate a user's wallet identity.</li>
-<li><strong>Fragment return (no server log leakage):</strong> Return approved payloads via URL fragment (<code>#...</code>) on <code>callback</code> (e.g. <code>https://lotus.net/citizens/#state=...&amp;address=...&amp;signature=...</code>) or via a verified HTTPS POST back to a server-specified challenge endpoint when signing in. Returning sensitive proofs in the fragment avoids leaking them in HTTP <code>Referer</code> headers or proxy access logs.</li>
+<li><strong>Origin-bound persona isolation:</strong> Derive the sign-in key (<code>m / 13&#x27; / a&#x27; / b&#x27; / c&#x27; / d&#x27;</code>) and payout address (<code>account = 1&#x27;</code>) per origin so unrelated sites cannot correlate a user's wallet identity.</li>
+<li><strong>Fragment return (<code>responseMode=fragment</code>) or HTTPS POST (<code>responseMode=post</code>):</strong> Same-device Universal Links return <code>#state=&lt;urlenc&gt;&amp;status=ok&amp;result=&lt;base64url-json&gt;</code> (or <code>#state=&lt;urlenc&gt;&amp;status=error&amp;code=&lt;ERROR_CODE&gt;&amp;message=&lt;urlenc&gt;</code>) in the URL fragment — never the query string — and the RP clears <code>location.hash</code> via <code>history.replaceState</code> after verifying <code>state</code>. Cross-device QR flows use <code>responseMode=post</code> with <code>Content-Type: application/json</code> and zero cookies.</li>
 </ol>
 <hr/>
 <h2 id="4-mobile-browser-extension-amp-fallback-architecture">4. Mobile Browser Extension &amp; Fallback Architecture</h2>

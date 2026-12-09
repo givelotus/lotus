@@ -1,6 +1,8 @@
 # Mobile Deep Links, Universal Links, and Browser Extensions
 
-Status: **application & wallet integration guide** for Lotus (`XPI`) and [`browser-connect/1`](../browser-connect.md).
+Status: **operational deployment & integration guide** for Lotus (`XPI`) and [`browser-connect/1`](../browser-connect.md).
+
+For the **canonical normative specification** (RFC 2119 requirements, exact ABNF URI grammars, parameter matrices, callback encoding, error codes, and copy-pasteable BIP-340 test vectors), see **[Browser Connect — Mobile Universal Links, Deep Links, and Callback Transport](../browser-connect.md#mobile-universal-links-deep-links-and-callback-transport)**.
 
 This guide specifies how Lotus web applications and mobile wallets connect across iOS and Android without vendor lock-in, broken custom-scheme dead ends, or ambient `window.*` tracking.
 
@@ -68,27 +70,31 @@ The repository ships parameterized manifests with explicit placeholders so CI an
 
 Web applications that want to authenticate a user or request a payout destination (such as a mining pool, faucet, or merchant refund page) can invoke `/auth` or `lotus-auth://auth/v1` without requiring any browser extension.
 
-### 3.1 Request Parameters
+### 3.1 Request Parameters (Summary)
+
+See [`browser-connect.md` §2.1](../browser-connect.md#21-route-1-auth-and-lotus-authauthv1-sign-in--payout-address-return) for the full normative schema, max lengths, and `action` matrix.
 
 | Parameter | Required | Description |
 | :--- | :--- | :--- |
-| `protocol` | Yes | Must be `browser-connect/1` |
-| `action` | Yes | `sign-in`, `payout`, or `sign-in+payout` |
+| `v` | Yes | Protocol version, MUST be `1` |
+| `action` | Yes | `login`, `signup`, `link`, `payout`, or `login+payout` |
 | `origin` | Yes | Exact requesting HTTPS origin (e.g. `https://lotus.net`) |
 | `callback` | Yes | Exact HTTPS return URL on the **same origin** as `origin` |
-| `challenge` | For `sign-in` | Server-issued single-use nonce / challenge bound to `origin` |
-| `state` | Yes | Opaque CSRF correlation token echoed back unchanged |
-| `requestedChains` | For `payout` | Comma-separated CAIP-2 chain IDs (e.g. `bip122:000000000abc0cde58ee7e919d3d4de1`) |
-| `destinationKind` | Optional | `address` (default) or `payment-code` (reusable BIP-47 payment code) |
+| `responseMode` | Optional | `fragment` (default for HTTPS Universal Links) or `post` (default for `lotus-auth:` QR) |
+| `nonce` | For `login`/`signup`/`link`/`login+payout` | Server-issued single-use challenge (`>= 128` bits entropy) |
+| `issuedAt` / `expiresAt` | Yes (`issuedAt` optional for `payout`-only) | RFC 3339 UTC timestamps (`expiresAt` TTL `<= 600 s`) |
+| `state` | Yes | Opaque CSRF correlation token (`>= 128` bits entropy) echoed unchanged |
+| `chainId` / `requestedChains` | For `payout` / `login+payout` | Target CAIP-2 chain ID(s) (e.g. `bip122:000000000abc0cde58ee7e919d3d4de1`) |
+| `destinationKind` | Optional | `address` (default, `xpi1...`) or `payment-code` (reusable BIP-47 payment code) |
 
 ### 3.2 Wallet Verification & Return Rules
 
 Before showing the approval prompt, the wallet MUST enforce all of the following:
 
-1. **Strict HTTPS & same-origin `callback` check:** Parse `origin` and `callback` as URLs. Both MUST use `https:` (except explicit loopback development builds), have no embedded credentials, and satisfy `callbackUrl.origin === originUrl.origin`. Reject `javascript:`, `data:`, custom-scheme, or cross-origin redirects fail-closed.
+1. **Strict HTTPS & same-origin `callback` check:** Parse `origin` and `callback` as URLs. Both MUST use `https:` (except explicit loopback development builds), have no embedded credentials, and satisfy `callbackUrl.origin === originUrl.origin`. Reject `javascript:`, `data:`, custom-scheme, or cross-origin redirects fail-closed with `CALLBACK_REJECTED` (and never navigate/POST to the rejected URL).
 2. **Explicit user consent:** Display the exact requesting `origin`, the requested `action`, and the derived per-origin persona address or payment code. Never auto-approve on launch.
-3. **Origin-bound persona isolation:** Derive the sign-in key and payout address from the `browser-connect/1` per-origin persona path (`account = 1'`) so unrelated sites cannot correlate a user's wallet identity.
-4. **Fragment return (no server log leakage):** Return approved payloads via URL fragment (`#...`) on `callback` (e.g. `https://lotus.net/citizens/#state=...&address=...&signature=...`) or via a verified HTTPS POST back to a server-specified challenge endpoint when signing in. Returning sensitive proofs in the fragment avoids leaking them in HTTP `Referer` headers or proxy access logs.
+3. **Origin-bound persona isolation:** Derive the sign-in key (`m / 13' / a' / b' / c' / d'`) and payout address (`account = 1'`) per origin so unrelated sites cannot correlate a user's wallet identity.
+4. **Fragment return (`responseMode=fragment`) or HTTPS POST (`responseMode=post`):** Same-device Universal Links return `#state=<urlenc>&status=ok&result=<base64url-json>` (or `#state=<urlenc>&status=error&code=<ERROR_CODE>&message=<urlenc>`) in the URL fragment — never the query string — and the RP clears `location.hash` via `history.replaceState` after verifying `state`. Cross-device QR flows use `responseMode=post` with `Content-Type: application/json` and zero cookies.
 
 ---
 
