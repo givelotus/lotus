@@ -41,7 +41,7 @@ useHead({
     <p class="lead">{{ t('updatesPage.lead') }}</p>
     <ClientOnly>
       <p v-if="localReview && memberPilot">
-        <NuxtLink to="/review/account/#newsletter-heading">{{ t('updatesPage.manageEmailUpdates') }}</NuxtLink>
+        <NuxtLink to="/review/account/#newsletter-heading" external>{{ t('updatesPage.manageEmailUpdates') }}</NuxtLink>
       </p>
     </ClientOnly>
 
