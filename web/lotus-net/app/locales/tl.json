@@ -3206,6 +3206,13 @@
         "receiveLabel": "Receive Wallet:",
         "receiveBody": "Mag-import ng wallet mula sa ibang device. Babala: papalitan nito ang kasalukuyang wallet sa device na ito.",
         "pinStep": "End-to-end encrypted: I-scan ang pairing QR at kumpirmahin ang 6-digit PIN. Naka-encrypt na mensahe lang ang dumadaan sa bouncer, at puwede kang gumamit ng sariling bouncer URL."
+      },
+      "mining": {
+        "title": "Paano ako magmina?",
+        "body": "Available ang browser mining sa web sa pamamagitan ng Vase PWA o Citizens web app, at maaari ring gumamit ng standalone GPU miner ang mga dedikadong minero.",
+        "pwaStep": "Vase PWA: Buksan ang wallet.lotus.net sa iyong browser upang magmina ng XPI nang direkta sa iyong self-custodial na wallet.",
+        "citizensStep": "Citizens app: Buksan ang lotus.net/citizens sa iyong browser upang magmina gamit ang iyong Lotus Citizens account.",
+        "mobileNote": "Mobile at Browser Extensions: Bilang pagsunod sa mga patakaran ng app store at extension, walang built-in na pagmimina ang mga Vase app sa iOS/Android at mga browser extension — gamitin na lang ang wallet.lotus.net o lotus.net/citizens sa web."
       }
     },
     "cta": {

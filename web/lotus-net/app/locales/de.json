@@ -3206,6 +3206,13 @@
         "receiveLabel": "Receive Wallet:",
         "receiveBody": "Importiert eine Wallet von einem anderen Gerät. Warnung: Dadurch wird die aktuelle Wallet auf diesem Gerät ersetzt.",
         "pinStep": "Ende-zu-Ende-verschlüsselt: Scanne den Kopplungs-QR-Code und bestätige die 6-stellige PIN. Über das Relay laufen nur verschlüsselte Daten; optional kannst du eine eigene Relay-URL angeben."
+      },
+      "mining": {
+        "title": "Wie kann ich minen?",
+        "body": "Browser-Mining ist im Web über die Vase PWA oder die Citizens-Web-App verfügbar; dedizierte Miner können außerdem den eigenständigen GPU-Miner nutzen.",
+        "pwaStep": "Vase PWA: Öffne wallet.lotus.net im Browser, um XPI direkt in deine selbstverwahrte Wallet zu minen.",
+        "citizensStep": "Citizens-App: Öffne lotus.net/citizens im Browser, um mit deinem Lotus-Citizens-Konto zu minen.",
+        "mobileNote": "Mobilgeräte & Browser-Erweiterungen: Um App-Store- und Erweiterungsrichtlinien einzuhalten, enthalten die iOS/Android-Apps von Vase und Browser-Erweiterungen kein integriertes Mining — nutze stattdessen wallet.lotus.net oder lotus.net/citizens im Web."
       }
     },
     "cta": {

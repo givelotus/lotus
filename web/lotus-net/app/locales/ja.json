@@ -3206,6 +3206,13 @@
         "receiveLabel": "Receive Wallet:",
         "receiveBody": "別のデバイスからウォレットを取り込みます。警告: このデバイスの現在のウォレットは置き換わります。",
         "pinStep": "エンドツーエンド暗号化: ペアリング QR をスキャンして 6 桁 PIN を確認します。リレーを通過するのは暗号文のみで、セルフホスト URL も指定できます。"
+      },
+      "mining": {
+        "title": "マイニングはどのように行いますか？",
+        "body": "ブラウザマイニングは、Web上の Vase PWA または Citizens Webアプリから利用できます。専用環境ではスタンドアロンの GPU マイナーも利用可能です。",
+        "pwaStep": "Vase PWA：ブラウザで wallet.lotus.net を開き、セルフカストディウォレットへ直接 XPI をマイニングできます。",
+        "citizensStep": "Citizens アプリ：ブラウザで lotus.net/citizens を開き、Lotus Citizens アカウントでマイニングできます。",
+        "mobileNote": "モバイルおよびブラウザ拡張機能：アプリストアおよび拡張機能のポリシーに準拠するため、iOS/Android 版 Vase アプリやブラウザ拡張機能にはマイニング機能を搭載していません。Web の wallet.lotus.net または lotus.net/citizens をご利用ください。"
       }
     },
     "cta": {

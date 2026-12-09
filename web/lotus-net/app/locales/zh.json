@@ -3206,6 +3206,13 @@
         "receiveLabel": "Receive Wallet：",
         "receiveBody": "从另一台设备导入钱包。注意：这会替换当前设备现有的钱包。",
         "pinStep": "端到端加密：扫描配对二维码并确认 6 位 PIN 码。中继仅传输加密消息，您也可以自定义自托管中继 URL。"
+      },
+      "mining": {
+        "title": "如何挖矿？",
+        "body": "您可以通过网页端的 Vase PWA 或 Citizens 网页应用进行浏览器挖矿，专业矿工也可以运行独立的 GPU 挖矿程序。",
+        "pwaStep": "Vase PWA：在浏览器中打开 wallet.lotus.net，直接将 XPI 挖入您的自托管钱包。",
+        "citizensStep": "Citizens 应用：在浏览器中打开 lotus.net/citizens，使用您的 Lotus Citizens 账户进行挖矿。",
+        "mobileNote": "移动端与浏览器扩展：为符合应用商店和浏览器扩展政策，iOS/Android 版 Vase 应用及浏览器扩展不包含内置挖矿功能，请改用网页端的 wallet.lotus.net 或 lotus.net/citizens。"
       }
     },
     "cta": {

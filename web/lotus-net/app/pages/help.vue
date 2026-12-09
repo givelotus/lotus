@@ -13,6 +13,7 @@ const guideItems = computed(() => [
   { id: 'payment-codes', question: t('help.guides.paymentCodes.title') },
   { id: 'recovery-codes', question: t('help.guides.recoveryCodes.title') },
   { id: 'device-pairing', question: t('help.guides.devicePairing.title') },
+  { id: 'mining', question: t('help.guides.mining.title') },
 ])
 
 useHead(() => ({
@@ -72,7 +73,7 @@ useHead(() => ({
 
       <LotusAccordion
         :items="guideItems"
-        :default-open="['getting-started', 'payment-codes', 'recovery-codes', 'device-pairing']"
+        :default-open="['getting-started', 'payment-codes', 'recovery-codes', 'device-pairing', 'mining']"
       >
         <template #getting-started>
           <p>{{ t('help.guides.gettingStarted.body') }}</p>
@@ -112,6 +113,15 @@ useHead(() => ({
               {{ t('help.guides.devicePairing.receiveBody') }}
             </li>
             <li>{{ t('help.guides.devicePairing.pinStep') }}</li>
+          </ul>
+        </template>
+
+        <template #mining>
+          <p>{{ t('help.guides.mining.body') }}</p>
+          <ul class="help-list">
+            <li>{{ t('help.guides.mining.pwaStep') }}</li>
+            <li>{{ t('help.guides.mining.citizensStep') }}</li>
+            <li>{{ t('help.guides.mining.mobileNote') }}</li>
           </ul>
         </template>
       </LotusAccordion>

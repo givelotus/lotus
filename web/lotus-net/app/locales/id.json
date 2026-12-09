@@ -3206,6 +3206,13 @@
         "receiveLabel": "Receive Wallet:",
         "receiveBody": "Impor dompet dari perangkat lain. Peringatan: ini akan menggantikan dompet yang ada di perangkat ini.",
         "pinStep": "Terenkripsi ujung-ke-ujung: Pindai QR pemasangan dan konfirmasi PIN 6 digit. Hanya pesan terenkripsi yang melewati relay, dan Anda dapat memilih URL relay sendiri."
+      },
+      "mining": {
+        "title": "Bagaimana cara menambang?",
+        "body": "Penambangan lewat browser tersedia di web melalui Vase PWA atau aplikasi web Citizens, sementara penambang khusus juga dapat menjalankan penambang GPU mandiri.",
+        "pwaStep": "Vase PWA: Buka wallet.lotus.net di browser Anda untuk menambang XPI langsung ke dompet kustodi mandiri Anda.",
+        "citizensStep": "Aplikasi Citizens: Buka lotus.net/citizens di browser Anda untuk menambang dengan akun Lotus Citizens Anda.",
+        "mobileNote": "Seluler & Ekstensi Browser: Untuk mematuhi kebijakan toko aplikasi dan ekstensi, aplikasi Vase iOS/Android serta ekstensi browser tidak menyertakan penambangan bawaan — gunakan wallet.lotus.net atau lotus.net/citizens di web."
       }
     },
     "cta": {

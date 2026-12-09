@@ -3206,6 +3206,13 @@
         "receiveLabel": "Receive Wallet:",
         "receiveBody": "Import a wallet from another device. Warning: this replaces the wallet currently on this device.",
         "pinStep": "End-to-end encrypted: Scan the pairing QR code and confirm the 6-digit PIN. Only encrypted messages pass through the bouncer, and you can optionally point to a self-hosted bouncer URL."
+      },
+      "mining": {
+        "title": "How do I mine?",
+        "body": "Browser mining is available on the web through Vase PWA or the Citizens web app, while dedicated miners can also run the standalone GPU miner.",
+        "pwaStep": "Vase PWA: Open wallet.lotus.net in your browser to mine XPI directly into your self-custodial wallet.",
+        "citizensStep": "Citizens app: Open lotus.net/citizens in your browser to mine with your Lotus Citizens account.",
+        "mobileNote": "Mobile & Browser Extensions: To comply with app store and extension policies, the iOS/Android Vase apps and browser extensions do not include built-in mining — use wallet.lotus.net or lotus.net/citizens on the web instead."
       }
     },
     "cta": {

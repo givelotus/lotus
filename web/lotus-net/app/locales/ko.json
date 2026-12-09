@@ -3206,6 +3206,13 @@
         "receiveLabel": "Receive Wallet:",
         "receiveBody": "다른 기기에서 지갑을 가져옵니다. 주의: 이 기기의 현재 지갑이 교체됩니다.",
         "pinStep": "종단간 암호화: 페어링 QR을 스캔하고 6자리 PIN을 확인하세요. 중계 서버에는 암호문만 전달되며 자체 호스팅 중계 URL도 설정할 수 있습니다."
+      },
+      "mining": {
+        "title": "채굴은 어떻게 하나요?",
+        "body": "브라우저 채굴은 웹의 Vase PWA 또는 Citizens 웹 앱에서 이용할 수 있으며, 전용 채굴자는 독립형 GPU 채굴기도 실행할 수 있습니다.",
+        "pwaStep": "Vase PWA: 브라우저에서 wallet.lotus.net을 열어 셀프 커스터디 지갑으로 XPI를 직접 채굴하세요.",
+        "citizensStep": "Citizens 앱: 브라우저에서 lotus.net/citizens를 열어 Lotus Citizens 계정으로 채굴하세요.",
+        "mobileNote": "모바일 및 브라우저 확장 프로그램: 앱 스토어 및 확장 프로그램 정책을 준수하기 위해 iOS/Android Vase 앱과 브라우저 확장 프로그램에는 채굴 기능이 포함되어 있지 않습니다. 대신 웹의 wallet.lotus.net 또는 lotus.net/citizens를 이용하세요."
       }
     },
     "cta": {
