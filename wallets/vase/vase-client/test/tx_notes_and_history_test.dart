@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/v2.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/constants.dart' show v2Network;
 import 'package:vase/features/dashboard/dashboard_view.dart';
 import 'package:vase/features/home/home_page.dart';
+import 'package:vase/features/home/wallet_pager.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/send/send_page.dart';
 import 'package:vase/features/wallet/tx_csv_export.dart';
@@ -634,4 +636,54 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    'pulling down on /history dismisses it and returns to the QR Camera route',
+    (tester) async {
+      final wallet = _StubWalletModel();
+      final send = SendModel();
+      addTearDown(wallet.dispose);
+      addTearDown(send.dispose);
+
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: walletPageRoutes(
+          scannerBuilder: (_) => const SizedBox.shrink(),
+          contactsBuilder: (_) => const SizedBox.shrink(),
+        ),
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<WalletModel>.value(value: wallet),
+            ChangeNotifierProvider<SendModel>.value(value: send),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open /history via balance pill tap
+      await tester.tap(find.byKey(const ValueKey('home-balance-pill')));
+      await tester.pumpAndSettle();
+      expect(find.text('History'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('history-pulldown-grabber')),
+        findsOneWidget,
+      );
+
+      // Short downward drag (< 80px) snaps back and keeps History open
+      await tester.drag(find.text('History'), const Offset(0, 30));
+      await tester.pumpAndSettle();
+      expect(find.text('History'), findsOneWidget);
+
+      // Pull down past threshold (> 80px) dismisses History back to QR Camera
+      await tester.drag(find.text('History'), const Offset(0, 140));
+      await tester.pumpAndSettle();
+      expect(find.text('History'), findsNothing);
+      expect(find.byKey(const ValueKey('home-balance-pill')), findsOneWidget);
+    },
+  );
 }

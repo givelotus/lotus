@@ -35,15 +35,39 @@ List<RouteBase> walletPageRoutes({
     path: '/history',
     pageBuilder: (context, state) => CustomTransitionPage<void>(
       key: state.pageKey,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('History'),
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => context.canPop() ? context.pop() : context.go('/'),
+      opaque: false,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      child: _PullDownDismissPage(
+        onDismiss: () => context.canPop() ? context.pop() : context.go('/'),
+        child: Scaffold(
+          appBar: AppBar(
+            title: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  key: const ValueKey('history-pulldown-grabber'),
+                  width: 38,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 6),
+                  decoration: BoxDecoration(
+                    color: LotusTokens.darkInkMuted.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(
+                      LotusTokens.radiusPill,
+                    ),
+                  ),
+                ),
+                const Text('History'),
+              ],
+            ),
+            centerTitle: true,
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () =>
+                  context.canPop() ? context.pop() : context.go('/'),
+            ),
           ),
+          body: const DashboardView(),
         ),
-        body: const DashboardView(),
       ),
       transitionsBuilder: (_, animation, _, child) => SlideTransition(
         position: Tween(
@@ -240,5 +264,142 @@ class _KeptPageState extends State<_KeptPage>
   Widget build(BuildContext context) {
     super.build(context);
     return widget.child;
+  }
+}
+
+/// Interactive pull-down-to-dismiss wrapper for push-up routes like `/history`.
+///
+/// Responds to downward drags on the header/non-scrollable surface as well as
+/// top-of-list overscroll/bounce on both iOS and Android, translating the page
+/// downward and snapping smoothly back when released short of the threshold.
+class _PullDownDismissPage extends StatefulWidget {
+  const _PullDownDismissPage({
+    required this.onDismiss,
+    required this.child,
+  });
+
+  final VoidCallback onDismiss;
+  final Widget child;
+
+  @override
+  State<_PullDownDismissPage> createState() => _PullDownDismissPageState();
+}
+
+class _PullDownDismissPageState extends State<_PullDownDismissPage>
+    with SingleTickerProviderStateMixin {
+  static const double _dismissDistance = 80.0;
+  static const double _dismissVelocity = 400.0;
+
+  late final AnimationController _snapController;
+  Animation<double>? _snapAnimation;
+  double _dragOffset = 0;
+  bool _dismissed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _snapController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    )..addListener(() {
+        final anim = _snapAnimation;
+        if (anim != null && mounted) {
+          setState(() => _dragOffset = anim.value);
+        }
+      });
+  }
+
+  @override
+  void dispose() {
+    _snapController.dispose();
+    super.dispose();
+  }
+
+  void _updateDrag(double deltaY) {
+    if (_dismissed) return;
+    if (_snapController.isAnimating) {
+      _snapController.stop();
+    }
+    final next = (_dragOffset + deltaY).clamp(0.0, 320.0);
+    if (next != _dragOffset) {
+      setState(() => _dragOffset = next);
+    }
+  }
+
+  void _finishDrag({double velocity = 0}) {
+    if (_dismissed) return;
+    if (_dragOffset >= _dismissDistance ||
+        (_dragOffset > 12 && velocity > _dismissVelocity)) {
+      _dismissed = true;
+      HapticFeedback.lightImpact();
+      widget.onDismiss();
+      return;
+    }
+    if (_dragOffset > 0) {
+      _snapAnimation = Tween<double>(begin: _dragOffset, end: 0).animate(
+        CurvedAnimation(parent: _snapController, curve: Curves.easeOutCubic),
+      );
+      _snapController.forward(from: 0);
+    }
+  }
+
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (_dismissed) return false;
+    if (notification is OverscrollNotification) {
+      // Android ClampingScrollPhysics: negative overscroll at top means pulling down.
+      if (notification.metrics.axis == Axis.vertical &&
+          notification.metrics.pixels <= 0 &&
+          notification.overscroll < 0) {
+        _updateDrag(-notification.overscroll);
+      }
+    } else if (notification is ScrollUpdateNotification) {
+      // iOS BouncingScrollPhysics: negative pixels while dragging downward at top.
+      if (notification.metrics.axis == Axis.vertical &&
+          notification.metrics.pixels <= 0 &&
+          notification.dragDetails != null) {
+        final dy = notification.dragDetails!.delta.dy;
+        if (dy > 0 || _dragOffset > 0) {
+          _updateDrag(dy);
+        }
+      }
+    } else if (notification is ScrollEndNotification) {
+      if (_dragOffset > 0) {
+        final velocity = notification.dragDetails?.primaryVelocity ?? 0;
+        _finishDrag(velocity: velocity);
+      }
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = _dragOffset > 0 ? LotusTokens.radiusXl : 0.0;
+    return NotificationListener<ScrollNotification>(
+      onNotification: _handleScrollNotification,
+      child: GestureDetector(
+        key: const ValueKey('history-pulldown-dismiss'),
+        behavior: HitTestBehavior.translucent,
+        onVerticalDragStart: (_) {
+          if (_snapController.isAnimating) {
+            _snapController.stop();
+          }
+        },
+        onVerticalDragUpdate: (details) {
+          if (details.delta.dy > 0 || _dragOffset > 0) {
+            _updateDrag(details.delta.dy);
+          }
+        },
+        onVerticalDragEnd: (details) =>
+            _finishDrag(velocity: details.primaryVelocity ?? 0),
+        onVerticalDragCancel: () => _finishDrag(),
+        child: Transform.translate(
+          offset: Offset(0, _dragOffset),
+          child: ClipRRect(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
   }
 }
