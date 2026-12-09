@@ -1,0 +1,959 @@
+/// P05 static VM charge of one invocation: port of
+/// `tools/lotus-compiler/src/vm-cost.ts` (`vm_cost.static_size_cost`) under
+/// the approved opcode schedule, plus 1 cu per script byte.
+library;
+
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+const int _limit = 8192; // MAX_ELEMENT_BYTES
+const int _minNumeric = 16;
+const int _maxNumeric = 1024;
+const int _maxMul = 2048;
+final BigInt _structuralByte = BigInt.one;
+final BigInt _enforcePerOutput = BigInt.one;
+const List<int> _checkDataSigPrices = [210, 620, 49400, 210];
+const List<int> _merkleStepPrices = [2, 2, 2, 4];
+
+sealed class _CostFormula {
+  const _CostFormula();
+}
+
+final class _LinearFormula extends _CostFormula {
+  final int base;
+  final int operandKib;
+  final int resultKib;
+  const _LinearFormula(this.base, this.operandKib, this.resultKib);
+}
+
+final class _FixedFormula extends _CostFormula {
+  final int cu;
+  const _FixedFormula(this.cu);
+}
+
+const _defaultFormula = _LinearFormula(1, 1, 1);
+
+final Map<int, _CostFormula> _costs = () {
+  final ops = <int, _CostFormula>{};
+  for (final op in const [0x98, 0x99, 0x9a, 0x9b, 0x9e, 0x9f, 0xad, 0xae]) {
+    ops[op] = const _LinearFormula(2, 20, 20);
+  }
+  for (final op in const [
+    0x9c,
+    0x9d,
+    0xa4,
+    0xa5,
+    0xa6,
+    0xa7,
+    0xa8,
+    0xa9,
+    0xaa,
+    0xab,
+    0xac,
+    0xaf,
+  ]) {
+    ops[op] = const _LinearFormula(2, 25, 1);
+  }
+  ops.addAll(const {
+    0xeb: _LinearFormula(2, 0, 0),
+    0x88: _LinearFormula(1, 0, 1),
+    0x8a: _LinearFormula(2, 25, 4),
+    0x8b: _LinearFormula(2, 17, 17),
+    0x94: _LinearFormula(1, 11, 1),
+    0xa0: _LinearFormula(2, 7, 7),
+    0xa1: _LinearFormula(2, 24, 24),
+    0xa2: _LinearFormula(2, 24, 24),
+    0xa3: _LinearFormula(2, 25, 25),
+    0xb0: _LinearFormula(2, 9, 9),
+    0xb1: _LinearFormula(2, 9, 9),
+    0xb2: _LinearFormula(2, 8, 8),
+    0xb3: _LinearFormula(3, 175, 1),
+    0xb4: _LinearFormula(4, 34, 1),
+    0xb8: _LinearFormula(3, 5, 0),
+    0xb9: _LinearFormula(4, 5, 0),
+    0xba: _LinearFormula(2, 11, 0),
+    0xbe: _LinearFormula(2, 14, 0),
+    0xbf: _LinearFormula(3, 0, 0),
+    0xc2: _LinearFormula(4, 0, 1),
+    0xc3: _LinearFormula(2, 11, 0),
+    0xbb: _FixedFormula(210), // CHECKSIG
+    0xbc: _FixedFormula(210), // CHECKSIGVERIFY
+  });
+  return ops;
+}();
+
+BigInt _charge(int op, List<int> operands, List<int> results) {
+  final f = _costs[op] ?? _defaultFormula;
+  switch (f) {
+    case _FixedFormula(:final cu):
+      return BigInt.from(cu);
+    case _LinearFormula(:final base, :final operandKib, :final resultKib):
+      var opSum = 0;
+      for (final x in operands) {
+        opSum += x;
+      }
+      var resSum = 0;
+      for (final x in results) {
+        resSum += x;
+      }
+      final sized = operandKib * opSum + resultKib * resSum;
+      final ceilDiv = sized == 0 ? 0 : (sized + 1023) ~/ 1024;
+      return BigInt.from(base + ceilDiv);
+  }
+}
+
+sealed class _Node {
+  const _Node();
+}
+
+final class _Ins extends _Node {
+  final int op;
+  final Uint8List? data;
+  const _Ins(this.op, [this.data]);
+}
+
+final class _CondNode extends _Node {
+  final int cond;
+  final List<_Node> thenNodes;
+  final List<_Node> otherwiseNodes;
+  final bool hasElse;
+  const _CondNode(
+    this.cond,
+    this.thenNodes,
+    this.otherwiseNodes,
+    this.hasElse,
+  );
+}
+
+final class _LoopNode extends _Node {
+  final List<_Node> body;
+  const _LoopNode(this.body);
+}
+
+List<_Node> _decode(Uint8List script) {
+  final list = <_Ins>[];
+  var i = 0;
+  while (i < script.length) {
+    final op = script[i++];
+    if (op >= 1 && op <= 75) {
+      final end = math.min(i + op, script.length);
+      list.add(_Ins(op, Uint8List.sublistView(script, i, end)));
+      i += op;
+      continue;
+    }
+    if (op == 0x4c) {
+      var n = script[i++];
+      if (n == 0xfd) {
+        n = script[i] | (script[i + 1] << 8);
+        i += 2;
+      } else if (n >= 0xfe) {
+        throw ArgumentError('PUSHDATA longer than an element');
+      }
+      final end = math.min(i + n, script.length);
+      list.add(_Ins(op, Uint8List.sublistView(script, i, end)));
+      i += n;
+      continue;
+    }
+    list.add(_Ins(op));
+  }
+
+  var cursor = 0;
+  ({List<_Node> nodes, int? end}) sequence(Set<int> stops) {
+    final nodes = <_Node>[];
+    while (cursor < list.length) {
+      final ins = list[cursor++];
+      if (ins.op == 0x63 || ins.op == 0x64 || ins.op == 0x6a) {
+        if (!stops.contains(ins.op)) {
+          throw ArgumentError('unmatched structure delimiter');
+        }
+        return (nodes: nodes, end: ins.op);
+      }
+      if (ins.op == 0x61 || ins.op == 0x62) {
+        final thenRes = sequence(const {0x63, 0x64});
+        var otherwise = const <_Node>[];
+        var end = thenRes.end;
+        if (end == 0x63) {
+          final e = sequence(const {0x64});
+          otherwise = e.nodes;
+          end = e.end;
+        }
+        if (end != 0x64) throw ArgumentError('unclosed IF');
+        nodes.add(
+          _CondNode(ins.op, thenRes.nodes, otherwise, thenRes.end == 0x63),
+        );
+      } else if (ins.op == 0x69) {
+        final body = sequence(const {0x6a});
+        if (body.end != 0x6a) throw ArgumentError('unclosed ENUMERATE');
+        nodes.add(_LoopNode(body.nodes));
+      } else {
+        nodes.add(ins);
+      }
+    }
+    return (nodes: nodes, end: null);
+  }
+
+  return sequence(const {}).nodes;
+}
+
+final BigInt _signBit127 = BigInt.one << 127;
+final BigInt _two128 = BigInt.one << 128;
+final BigInt _maxSafeInt = BigInt.one << 52;
+final BigInt _minSafeInt = -_maxSafeInt;
+
+int? _literal(_Ins? ins) {
+  if (ins == null) return null;
+  final data = ins.data;
+  if (data != null) {
+    if (data.length != 16) return null;
+    var n = BigInt.zero;
+    for (var i = 15; i >= 0; i--) {
+      n = (n << 8) | BigInt.from(data[i]);
+    }
+    if (n >= _signBit127) n -= _two128;
+    return (n >= _minSafeInt && n <= _maxSafeInt) ? n.toInt() : null;
+  }
+  if (ins.op == 0) return 0;
+  if (ins.op == 0x4d) return -1;
+  if (ins.op >= 0x4e && ins.op <= 0x5d) return ins.op - 0x4d;
+  return null;
+}
+
+int _csWidth(int n) => n < 253
+    ? 1
+    : n <= 0xffff
+    ? 3
+    : n <= 0xffffffff
+    ? 5
+    : 9;
+
+final Set<int> _numericOps = {
+  0x78,
+  0x8b,
+  0x8c,
+  for (var op = 0x98; op < 0xb5; op++) op,
+  0xc8,
+  0xc9,
+  0xca,
+  0xcb,
+  0xcc,
+  0xcd,
+  0xd0,
+  0xd1,
+  0xd3,
+  0xd4,
+  0xd5,
+  0xd6,
+  0xd8,
+  0xda,
+  0xde,
+  0xe0,
+  0xe1,
+  0xe3,
+  0xe5,
+  0xe8,
+  0xe9,
+  0xea,
+  0xf1,
+  0xf5,
+  0xf6,
+};
+
+final Set<int> _hashOps = {
+  for (var op = 0xb8; op < 0xbb; op++) op,
+  0xbe,
+  0xbf,
+  0xc0,
+  0xc1,
+  0xc2,
+  0xce,
+  0xcf,
+  0xd2,
+  0xd7,
+  0xd9,
+  0xe2,
+  0xe4,
+  0xee,
+  0xef,
+  0xf2,
+};
+
+const Set<int> _fieldReadOps = {0xdb, 0xdc, 0xe6, 0xe7, 0xf0};
+
+const Map<int, int> _hashArity = {
+  0xbf: 2,
+  0xc0: 3,
+  0xc1: 4,
+  0xc2: 1,
+  0xd9: 2,
+  0xe4: 2,
+};
+
+const Set<int> _zeroArityHashes = {0xce, 0xcf, 0xf2};
+
+const Set<int> _onePopNumeric = {
+  0xd1,
+  0xd3,
+  0xd4,
+  0xd5,
+  0xd6,
+  0xd8,
+  0xda,
+  0xde,
+  0xe0,
+  0xe1,
+  0xe3,
+  0xe5,
+};
+
+const Set<int> _quadMulOps = {0xa0, 0xa1, 0xa2, 0xb2, 0xb3, 0xb4};
+
+sealed class _StackState {
+  const _StackState();
+}
+
+final class _UnknownState extends _StackState {
+  const _UnknownState();
+}
+
+final class _KnownState extends _StackState {
+  final List<int> main;
+  final List<int> alt;
+  const _KnownState(this.main, this.alt);
+}
+
+const _unknown = _UnknownState();
+
+_StackState? _merge(_StackState? a, _StackState? b) {
+  if (a == null) return b;
+  if (b == null) return a;
+  if (a is! _KnownState ||
+      b is! _KnownState ||
+      a.main.length != b.main.length ||
+      a.alt.length != b.alt.length) {
+    return _unknown;
+  }
+  return _KnownState(
+    [for (var i = 0; i < a.main.length; i++) math.max(a.main[i], b.main[i])],
+    [for (var i = 0; i < a.alt.length; i++) math.max(a.alt[i], b.alt[i])],
+  );
+}
+
+bool _sameHeight(_StackState? a, _StackState? b) =>
+    a is _KnownState &&
+    b is _KnownState &&
+    a.main.length == b.main.length &&
+    a.alt.length == b.alt.length;
+
+class _Charge {
+  final BigInt cost;
+  final _StackState? state;
+  final Map<int, _StackState> exits;
+  final BigInt worst;
+  const _Charge(this.cost, this.state, this.exits, this.worst);
+}
+
+class _Underflow implements Exception {
+  const _Underflow();
+}
+
+/// Serialized sizes the field reads push (`UTXOPATH` 0xdb, `UTXOOUTPUT` 0xdc,
+/// `OUTPUTPATH` 0xe6, `OUTPUTRECORD` 0xe7).
+typedef FieldSizes = Map<int, List<int>>;
+
+/// P05 static VM charge of one invocation, plus 1 cu per script byte.
+BigInt staticInvocationCu(
+  Uint8List script,
+  List<int> initialSizes,
+  int inputCount,
+  int outputCount, [
+  FieldSizes fields = const {},
+]) {
+  final ast = _decode(script);
+
+  BigInt scan(int op) =>
+      op == 0xeb ? _enforcePerOutput * BigInt.from(outputCount) : BigInt.zero;
+
+  BigInt selectorPrice(List<int> prices, _Ins? previous) {
+    final idx = _literal(previous);
+    if (idx != null && idx >= 0 && idx < prices.length) {
+      return BigInt.from(prices[idx]);
+    }
+    var m = prices.first;
+    for (final p in prices) {
+      if (p > m) m = p;
+    }
+    return BigInt.from(m);
+  }
+
+  BigInt operationCu(
+    int op,
+    List<int> operands,
+    List<int> results,
+    _Ins? previous, [
+    int? proofBound,
+  ]) {
+    if (op == 0xbd) return selectorPrice(_checkDataSigPrices, previous);
+    if (op == 0xc0 || op == 0xc1) {
+      final cap = op == 0xc0 ? 64 : 256;
+      final steps = math.min(cap, (proofBound ?? _limit) ~/ 32);
+      return BigInt.from(3) +
+          selectorPrice(_merkleStepPrices, previous) * BigInt.from(steps);
+    }
+    return _charge(op, operands, results) + scan(op);
+  }
+
+  BigInt worst(int op, [_Ins? previous]) {
+    var ops = List<int>.filled(6, _limit, growable: true);
+    if (op == 0xeb) ops = List<int>.filled(21, _limit, growable: true);
+    if (op == 0xc3) {
+      ops = [
+        ...List<int>.filled(65, _limit),
+        _csWidth(64) + 64 * _csWidth(_limit),
+      ];
+    }
+    if (_quadMulOps.contains(op)) {
+      final limbs = math.max(1, (math.min(_limit, 1024) + 15) ~/ 16);
+      final quad = limbs * limbs;
+      if (quad > 1) ops.add((quad - 1) * 16);
+    }
+    return operationCu(op, ops, List<int>.filled(4, _limit), previous);
+  }
+
+  int clamp(int n) => math.min(math.max(n, _minNumeric), _maxNumeric);
+  int limbs(int n) => math.max(1, (math.min(n, _maxNumeric) + 15) ~/ 16);
+
+  (_StackState, BigInt) transfer(_Ins ins, _StackState state, _Ins? previous) {
+    final op = ins.op;
+    if (state is! _KnownState) return (_unknown, worst(op, previous));
+    final main = List<int>.of(state.main);
+    final alt = List<int>.of(state.alt);
+    final operands = <int>[];
+    final result = <int>[];
+    int? proofBound;
+
+    int pop() {
+      if (main.isEmpty) throw const _Underflow();
+      final s = main.removeLast();
+      operands.add(s);
+      return s;
+    }
+
+    void push(int s) {
+      final v = math.min(s, _limit);
+      main.add(v);
+      result.add(v);
+    }
+
+    void need(int n) {
+      if (main.length < n) throw const _Underflow();
+    }
+
+    try {
+      if (ins.data != null) {
+        push(ins.data!.length);
+      } else if (op == 0 || (op >= 0x4d && op <= 0x5d)) {
+        push(16);
+      } else if (op == 0x60 || op == 0x66) {
+        // nothing
+      } else if (op == 0x70) {
+        alt.add(pop());
+      } else if (op == 0x71) {
+        if (alt.isEmpty) throw const _Underflow();
+        final s = alt.removeLast();
+        operands.add(s);
+        push(s);
+      } else if (op == 0x72) {
+        pop();
+        pop();
+      } else if (op == 0x73 || op == 0x74 || op == 0x75) {
+        final count = op == 0x74 ? 3 : 2;
+        final offset = op == 0x73
+            ? 2
+            : op == 0x74
+            ? 3
+            : 4;
+        need(offset);
+        final slice = main.sublist(
+          main.length - offset,
+          main.length - offset + count,
+        );
+        for (final s in slice) {
+          push(s);
+        }
+      } else if (op == 0x76 || op == 0x77) {
+        final count = op == 0x76 ? 6 : 4;
+        need(count);
+        final tail = main.sublist(main.length - count);
+        operands.addAll(tail);
+        main.replaceRange(main.length - count, main.length, [
+          ...tail.sublist(2),
+          ...tail.sublist(0, 2),
+        ]);
+      } else if (op == 0x78) {
+        push(16);
+      } else if (op == 0x79) {
+        pop();
+      } else if (op == 0x7a) {
+        need(1);
+        final top = main.last;
+        operands.add(top);
+        push(top);
+      } else if (op == 0x7b) {
+        need(2);
+        operands.add(main.removeAt(main.length - 2));
+      } else if (op == 0x7c) {
+        need(2);
+        final v = main[main.length - 2];
+        operands.add(v);
+        push(v);
+      } else if (op == 0x7d || op == 0x7e) {
+        pop();
+        final index = _literal(previous);
+        if (index != null && index >= 0 && index < main.length) {
+          final pos = main.length - 1 - index;
+          final chosen = main[pos];
+          operands.add(chosen);
+          if (op == 0x7d) {
+            push(chosen);
+          } else {
+            push(main.removeAt(pos));
+          }
+        } else {
+          final largest = main.isEmpty
+              ? _limit
+              : main.reduce((a, b) => a > b ? a : b);
+          operands.add(largest);
+          if (op == 0x7d) {
+            push(largest);
+          } else {
+            main.fillRange(0, main.length, largest);
+          }
+        }
+      } else if (op == 0x7f) {
+        need(3);
+        final t = main.sublist(main.length - 3);
+        operands.addAll(t);
+        main.replaceRange(main.length - 3, main.length, [t[1], t[2], t[0]]);
+      } else if (op == 0x80) {
+        need(2);
+        final t = main.sublist(main.length - 2);
+        operands.addAll(t);
+        main.replaceRange(main.length - 2, main.length, [t[1], t[0]]);
+      } else if (op == 0x81) {
+        need(2);
+        final a = main[main.length - 2];
+        final b = main[main.length - 1];
+        operands.addAll([a, b]);
+        main.replaceRange(main.length - 2, main.length, [b, a, b]);
+        result.add(b);
+      } else if (op == 0x88) {
+        final b = pop();
+        final a = pop();
+        push(a + b);
+      } else if (op == 0x89) {
+        pop();
+        final s = pop();
+        push(s);
+        push(s);
+      } else if (op == 0x8a) {
+        pop();
+        pop();
+        final w = _literal(previous);
+        push(w != null && w >= 0 && w <= _limit ? w : _limit);
+      } else if (op == 0x8b) {
+        push(clamp(pop()));
+      } else if (op == 0x8c) {
+        need(1);
+        operands.add(main.last);
+        push(16);
+      } else if (op == 0x8d) {
+        push(pop());
+      } else if (op == 0x8e || op == 0x8f || op == 0x90 || op == 0x93) {
+        final b = pop();
+        final a = pop();
+        final m = math.max(a, b);
+        push(m);
+        if (op == 0x93) push(m);
+      } else if (op == 0x91 || op == 0x92) {
+        pop();
+        pop();
+        if (op == 0x91) push(16);
+      } else if (op == 0x94) {
+        pop();
+        push(pop());
+      } else if ((op >= 0x98 && op < 0x9e) || op == 0xb3 || op == 0xb4) {
+        final a = pop();
+        if (op == 0xb3 || op == 0xb4) {
+          final l = limbs(a);
+          if (l > 1) operands.add((l * l - 1) * 16);
+        }
+        push(op == 0x9c || op == 0x9d || op == 0xb3 ? 16 : clamp(a));
+      } else if (op == 0x9e ||
+          op == 0x9f ||
+          op == 0xa0 ||
+          op == 0xa1 ||
+          op == 0xa2 ||
+          op == 0xa3 ||
+          (op >= 0xa4 && op < 0xaf)) {
+        final b = pop();
+        final a = pop();
+        final ca = clamp(a);
+        final cb = clamp(b);
+        if (op == 0xa0 || op == 0xa1 || op == 0xa2) {
+          final q = limbs(a) * limbs(b);
+          if (q > 1) operands.add((q - 1) * 16);
+        }
+        if (op == 0xa0) {
+          push(a <= 16 && b <= 16 ? 16 : math.min(_maxMul, ca + cb));
+        } else if (op == 0xa3) {
+          push(ca);
+        } else if (op == 0x9e ||
+            op == 0x9f ||
+            op == 0xa1 ||
+            op == 0xa2 ||
+            op == 0xad ||
+            op == 0xae) {
+          push(math.max(ca, cb));
+        } else if (op != 0xa7) {
+          push(16);
+        }
+      } else if (op == 0xaf || op == 0xb0 || op == 0xb1) {
+        pop();
+        final b = pop();
+        final a = pop();
+        if (op == 0xaf) {
+          push(16);
+        } else {
+          push(clamp(math.max(a, b)));
+          push(16);
+        }
+      } else if (op == 0xb2) {
+        final b = pop();
+        final a = pop();
+        final q = limbs(a) * limbs(b);
+        if (q > 1) operands.add((q - 1) * 16);
+        final w = clamp(math.max(a, b));
+        push(w);
+        push(w);
+      } else if (_hashOps.contains(op)) {
+        final arity =
+            _hashArity[op] ?? (_zeroArityHashes.contains(op) ? 0 : 1);
+        for (var i = 0; i < arity; i++) {
+          final operand = pop();
+          if ((op == 0xc0 || op == 0xc1) && i == 1) proofBound = operand;
+        }
+        push(32);
+      } else if (op == 0xeb) {
+        return (_unknown, worst(op));
+      } else if (op == 0xc3) {
+        final k = _literal(previous);
+        if (k == null || k < 0 || k > 64) return (_unknown, worst(op));
+        pop();
+        var framing = _csWidth(k);
+        for (var i = 0; i < k; i++) {
+          framing += _csWidth(pop());
+        }
+        operands.add(framing);
+        push(32);
+      } else if (op == 0xbb || op == 0xbc) {
+        pop();
+        pop();
+        if (op == 0xbb) push(16);
+      } else if (op == 0xbd) {
+        pop();
+        pop();
+        pop();
+        pop();
+        push(16);
+      } else if (op == 0xdd) {
+        pop();
+        pop();
+        push(16);
+      } else if (op == 0xec) {
+        pop();
+        push(16);
+        push(16);
+      } else if (op == 0xed) {
+        pop();
+      } else if (op == 0xf3 || op == 0xf4) {
+        // CHECKLOCKTIMEVERIFY, CHECKSEQUENCEVERIFY: N(kind) N(bound) -> empty.
+        pop();
+        pop();
+      } else if (op == 0xdf) {
+        pop();
+        pop();
+        pop();
+        push(_limit);
+      } else if (_numericOps.contains(op)) {
+        if (_onePopNumeric.contains(op)) pop();
+        if (op == 0xe8 || op == 0xe9 || op == 0xea) {
+          pop();
+          pop();
+        }
+        push(16);
+      } else if (_fieldReadOps.contains(op)) {
+        final index = _literal(previous);
+        final pops = (op == 0xdb || op == 0xe6)
+            ? 2
+            : op == 0xf0
+            ? 0
+            : 1;
+        for (var i = 0; i < pops; i++) {
+          pop();
+        }
+        final sizes = fields[op];
+        if (op == 0xf0) {
+          push(script.length);
+        } else if (sizes != null &&
+            sizes.isNotEmpty &&
+            index != null &&
+            index >= 0 &&
+            index < sizes.length) {
+          push(sizes[index]);
+        } else if (sizes != null && sizes.isNotEmpty) {
+          push(sizes.reduce((a, b) => a > b ? a : b));
+        } else {
+          push(_limit);
+        }
+      } else {
+        return (_unknown, worst(op));
+      }
+    } on _Underflow {
+      return (_unknown, worst(op, previous));
+    }
+
+    return (
+      _KnownState(main, alt),
+      operationCu(op, operands, result, previous, proofBound),
+    );
+  }
+
+  _Charge sequence(
+    List<_Node> nodes,
+    _StackState state,
+    List<_StackState> entries,
+  ) {
+    _StackState? current = state;
+    final exits = <int, _StackState>{};
+    var total = BigInt.zero;
+    var worstTotal = BigInt.zero;
+    _Ins? previous;
+
+    for (final node in nodes) {
+      final starting = current ?? _unknown;
+      late BigInt part;
+      late BigInt worstPart;
+
+      switch (node) {
+        case _Ins():
+          if (node.op == 0x6b || node.op == 0x6d) {
+            final popped = node.op == 0x6b ? 1 : 2;
+            final _StackState after =
+                (starting is! _KnownState || starting.main.length < popped)
+                ? _unknown
+                : _KnownState(
+                    starting.main.sublist(0, starting.main.length - popped),
+                    starting.alt,
+                  );
+            final lit = _literal(previous);
+            final targets = (lit == 1 && entries.isNotEmpty)
+                ? const [1]
+                : [for (var d = 1; d <= entries.length; d++) d];
+            for (final depth in targets) {
+              final target = entries[entries.length - depth];
+              exits[depth] = _merge(
+                exits[depth],
+                _sameHeight(after, target) ? after : _unknown,
+              )!;
+            }
+            final depthSize = starting is _KnownState ? 16 : _limit;
+            if (node.op == 0x6b) {
+              part = _charge(node.op, [depthSize], const []);
+              current = null;
+            } else {
+              final condSize =
+                  (starting is _KnownState && starting.main.length >= 2)
+                  ? starting.main[starting.main.length - 2]
+                  : _limit;
+              part = _charge(node.op, [depthSize, condSize], const []);
+              current = current != null ? after : null;
+            }
+          } else if (node.op == 0x65) {
+            final _StackState next =
+                (starting is _KnownState && starting.main.isNotEmpty)
+                ? _KnownState(
+                    starting.main.sublist(0, starting.main.length - 1),
+                    starting.alt,
+                  )
+                : _unknown;
+            final topSize =
+                (starting is _KnownState && starting.main.isNotEmpty)
+                ? starting.main.last
+                : _limit;
+            part = _charge(node.op, [topSize], const []);
+            current = current != null ? next : null;
+          } else {
+            final (next, p) = transfer(node, starting, previous);
+            part = p;
+            current = current != null ? next : null;
+          }
+          worstPart = worst(node.op, previous);
+          previous = node;
+
+        case _CondNode():
+          final condSize = (starting is _KnownState && starting.main.isNotEmpty)
+              ? starting.main.last
+              : _limit;
+          final _StackState arm =
+              (starting is _KnownState && starting.main.isNotEmpty)
+              ? _KnownState(
+                  starting.main.sublist(0, starting.main.length - 1),
+                  starting.alt,
+                )
+              : _unknown;
+          final left = sequence(node.thenNodes, arm, entries);
+          final right = sequence(node.otherwiseNodes, arm, entries);
+          final elseCu = node.hasElse
+              ? _charge(0x63, const [], const [])
+              : BigInt.zero;
+          part =
+              _charge(node.cond, [condSize], const []) +
+              _charge(0x64, const [], const []) +
+              elseCu +
+              (left.cost > right.cost ? left.cost : right.cost);
+          worstPart =
+              _charge(
+                node.cond,
+                List<int>.filled(6, _limit),
+                List<int>.filled(4, _limit),
+              ) +
+              _charge(0x64, const [], const []) +
+              elseCu +
+              (left.worst > right.worst ? left.worst : right.worst);
+          current = current != null ? _merge(left.state, right.state) : null;
+          for (final source in [left.exits, right.exits]) {
+            for (final e in source.entries) {
+              exits[e.key] = _merge(exits[e.key], e.value)!;
+            }
+          }
+          previous = null;
+
+        case _LoopNode():
+          final _StackState entry =
+              (starting is _KnownState && starting.main.isNotEmpty)
+              ? _KnownState(
+                  starting.main.sublist(0, starting.main.length - 1),
+                  starting.alt,
+                )
+              : _unknown;
+          final int? lit;
+          if (previous != null && previous.data == null && previous.op == 0xc9) {
+            lit = inputCount;
+          } else if (previous != null &&
+              previous.data == null &&
+              previous.op == 0xca) {
+            lit = outputCount;
+          } else {
+            lit = _literal(previous);
+          }
+          final bound = (lit != null && lit >= 0 && lit <= 256) ? lit : 256;
+          final _StackState start = entry is _KnownState
+              ? _KnownState([...entry.main, 16], entry.alt)
+              : _unknown;
+          final inner = [...entries, entry];
+          var body = sequence(node.body, start, inner);
+          final localBreak = body.exits[1];
+          final joined = _merge(body.state, localBreak);
+          _StackState? post;
+
+          _Charge blowUp(_Charge b) => _Charge(
+            b.worst,
+            _unknown,
+            {for (final d in b.exits.keys) d: _unknown},
+            b.worst,
+          );
+
+          if (joined != null && _sameHeight(joined, entry)) {
+            final j = joined as _KnownState;
+            final e = entry as _KnownState;
+            final widened = _KnownState(
+              [
+                for (var i = 0; i < j.main.length; i++)
+                  j.main[i] > e.main[i] ? _limit : e.main[i],
+              ],
+              [
+                for (var i = 0; i < j.alt.length; i++)
+                  j.alt[i] > e.alt[i] ? _limit : e.alt[i],
+              ],
+            );
+            final second = sequence(
+              node.body,
+              _KnownState([...widened.main, 16], widened.alt),
+              inner,
+            );
+            final secondJoined = _merge(second.state, second.exits[1]);
+            var withinWidened = false;
+            if (secondJoined is _KnownState &&
+                _sameHeight(secondJoined, widened)) {
+              withinWidened = true;
+              for (var i = 0; i < secondJoined.main.length; i++) {
+                if (secondJoined.main[i] > widened.main[i]) {
+                  withinWidened = false;
+                  break;
+                }
+              }
+              if (withinWidened) {
+                for (var i = 0; i < secondJoined.alt.length; i++) {
+                  if (secondJoined.alt[i] > widened.alt[i]) {
+                    withinWidened = false;
+                    break;
+                  }
+                }
+              }
+            }
+            if (withinWidened) {
+              body = second;
+              post = _merge(entry, secondJoined);
+            } else {
+              body = blowUp(second);
+              post = _unknown;
+            }
+          } else if (joined == null) {
+            post = _merge(entry, localBreak);
+          } else {
+            body = blowUp(body);
+            post = _unknown;
+          }
+
+          part =
+              _charge(0x69, const [16], const []) +
+              BigInt.from(bound) *
+                  (_charge(0x6a, const [], const []) + body.cost);
+          worstPart =
+              _charge(
+                0x69,
+                List<int>.filled(6, _limit),
+                List<int>.filled(4, _limit),
+              ) +
+              BigInt.from(bound) *
+                  (_charge(0x6a, const [], const []) + body.worst);
+          current = current != null ? post : null;
+          for (final e in body.exits.entries) {
+            if (e.key > 1) {
+              exits[e.key - 1] = _merge(exits[e.key - 1], e.value)!;
+            }
+          }
+          previous = null;
+      }
+
+      total += part;
+      worstTotal += worstPart;
+    }
+
+    return _Charge(total, current, exits, worstTotal);
+  }
+
+  final sizes = [for (final s in initialSizes) math.min(s, _limit)];
+  return _structuralByte * BigInt.from(script.length) +
+      sequence(ast, _KnownState(sizes, const []), const []).cost;
+}
