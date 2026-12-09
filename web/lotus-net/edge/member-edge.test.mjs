@@ -994,7 +994,7 @@ test('AASA manifest uses real Apple Team ID and public _headers/_redirects suppo
   assert.deepEqual(aasa.applinks.details[0].appIDs, ['86TJ5856DD.org.cryptonumismatics.cashew'])
   assert.deepEqual(aasa.webcredentials.apps, ['86TJ5856DD.org.cryptonumismatics.cashew'])
   const componentPaths = new Set(aasa.applinks.details[0].components.map(c => c['/']))
-  for (const required of ['/s', '/s/*', '/a', '/a/*', '/p', '/p/*', '/c', '/c/*']) {
+  for (const required of ['/s', '/s/*', '/a', '/a/*', '/p', '/p/*', '/c', '/c/*', '/claim', '/claim/*']) {
     assert.equal(componentPaths.has(required), true, `missing AASA path ${required}`)
   }
 

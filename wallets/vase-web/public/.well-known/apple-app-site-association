@@ -61,6 +61,14 @@
           {
             "/": "/pair/*",
             "comment": "Vase device pairing subpaths."
+          },
+          {
+            "/": "/claim",
+            "comment": "Server-blind Lotus Gift / Claim Universal Link (falls back to Web Vase PWA if Dart Vase is not installed)."
+          },
+          {
+            "/": "/claim/*",
+            "comment": "Server-blind Lotus Gift / Claim subpaths."
           }
         ]
       }
