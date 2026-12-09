@@ -34,7 +34,23 @@ import { formatPaymentTimestamp, paymentTimestampMs } from './payment-time.js';
 import { isTransientSnapshotError, runWithSnapshotRetry } from './sync-retry.js';
 import { getPaymentNote, savePaymentNote, NOTE_MAX_LENGTH } from './notes.js';
 import { normalizeVaseHandle, resolveVaseHandle } from './handle-resolution.js';
-import { formatAtomsInput, parseLiveAmount, parseLiveRecipient, paymentDetails, receiptDetails } from './live-payment.js';
+import { deriveLotusPaymentCodeKeys } from '#lotus-sdk/lotus-v2.ts';
+import {
+  formatAtomsInput,
+  parseLiveAmount,
+  parseLiveRecipient,
+  paymentDetails,
+  receiptDetails,
+} from './live-payment.js';
+import {
+  DEFAULT_PAYREQ_SERVER_ORIGIN,
+  acknowledgePayreqItem,
+  blockSender,
+  fetchPayreqInbox,
+  getContactAllowlistToken,
+  ingestDecryptedInboxItems,
+  sendPaymentReceipt,
+} from './payreq-inbox.js';
 import { openVaseWallet, paymentChain } from './live-wallet.js';
 import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
 import { explorerOrigin, hostedPayments, networkLabel, networkName, walletOrigin } from './wallet-profile.js';
@@ -207,6 +223,196 @@ const verifiedHandle = ref('');
 const receiptNickname = ref('');
 const showReceiptContactForm = ref(false);
 const receiptContactInputRef = ref(null);
+const inboxOpen = ref(false);
+const inboxLoading = ref(false);
+const inboxError = ref('');
+const inboxItems = ref([]);
+const inboxNeedsAction = computed(() => inboxItems.value.filter(item => item.section === 'needsAction'));
+const inboxUpdates = computed(() => inboxItems.value.filter(item => item.section === 'updates'));
+const inboxUnreadCount = computed(() => inboxItems.value.filter(item => !item.read).length);
+const saveContactPrompt = ref(null);
+const saveContactPromptStatus = ref('');
+
+const payreqServerOrigin = computed(() => walletOrigin || DEFAULT_PAYREQ_SERVER_ORIGIN);
+
+function getWalletPaymentCodeKeys() {
+  if (!(props.seed instanceof Uint8Array) || props.seed.length === 0) return null;
+  try {
+    return deriveLotusPaymentCodeKeys(props.seed);
+  } catch {
+    return null;
+  }
+}
+
+async function refreshInbox({ background = false } = {}) {
+  const keys = getWalletPaymentCodeKeys();
+  if (!keys || !mounted || inboxLoading.value) return;
+  inboxLoading.value = true;
+  if (!background) inboxError.value = '';
+  try {
+    const rawItems = await fetchPayreqInbox({
+      serverOrigin: payreqServerOrigin.value,
+      keys,
+    });
+    if (!mounted) return;
+    const { items } = await ingestDecryptedInboxItems({
+      items: rawItems,
+      checkpoint: props.checkpoint,
+      onRemoteDelete: item => acknowledgePayreqItem({
+        serverOrigin: payreqServerOrigin.value,
+        keys,
+        id: item.id,
+      }),
+      onSaveNote: (txid, note) => {
+        const saved = savePaymentNote(props.checkpoint, txid, note);
+        if (saved && txid) {
+          notesByTxid.value = { ...notesByTxid.value, [txid.toLowerCase()]: note };
+        }
+        return saved;
+      },
+    });
+    if (!mounted) return;
+    const existingRead = new Map(inboxItems.value.map(item => [item.id, Boolean(item.read)]));
+    inboxItems.value = items.map(item => ({
+      ...item,
+      read: inboxOpen.value || existingRead.get(item.id) || false,
+    }));
+  } catch (failure) {
+    if (mounted && !background) {
+      inboxError.value = failure?.message || 'Could not refresh inbox.';
+    }
+  } finally {
+    if (mounted) inboxLoading.value = false;
+  }
+}
+
+function openInboxDrawer() {
+  inboxOpen.value = true;
+  inboxError.value = '';
+  if (inboxItems.value.some(item => !item.read)) {
+    inboxItems.value = inboxItems.value.map(item => (item.read ? item : { ...item, read: true }));
+  }
+  void refreshInbox({ background: true });
+}
+
+function closeInboxDrawer() {
+  inboxOpen.value = false;
+}
+
+async function dismissInboxItem(item) {
+  inboxItems.value = inboxItems.value.filter(entry => entry.id !== item.id);
+  const keys = getWalletPaymentCodeKeys();
+  if (!keys) return;
+  try {
+    await acknowledgePayreqItem({
+      serverOrigin: payreqServerOrigin.value,
+      keys,
+      id: item.id,
+    });
+  } catch {
+    // Local dismissal stays immediate even when offline.
+  }
+}
+
+async function blockInboxSender(item) {
+  const senderCode = (item.senderPaymentCode || item.destination || '').trim().toLowerCase();
+  if (!senderCode) return;
+  blockSender(props.checkpoint, senderCode);
+  const removed = inboxItems.value.filter((entry) => {
+    const entrySender = (entry.senderPaymentCode || entry.destination || '').trim().toLowerCase();
+    return entrySender === senderCode || entry.id === item.id;
+  });
+  inboxItems.value = inboxItems.value.filter(entry => !removed.includes(entry));
+  const keys = getWalletPaymentCodeKeys();
+  if (!keys) return;
+  for (const entry of removed) {
+    try {
+      await acknowledgePayreqItem({
+        serverOrigin: payreqServerOrigin.value,
+        keys,
+        id: entry.id,
+      });
+    } catch {
+      // Silent drop stays active locally even when offline.
+    }
+  }
+}
+
+async function payInboxRequest(item) {
+  closeInboxDrawer();
+  recipient.value = item.destination || '';
+  amount.value = item.amountSats ? formatAtomsInput(item.amountSats) : '';
+  paymentNote.value = item.memo || '';
+  error.value = '';
+  await show('send');
+  void dismissInboxItem(item);
+}
+
+function openSaveContactPrompt({ address, suggestedName = '', source = 'receipt' }) {
+  const normalized = typeof address === 'string' ? address.trim().toLowerCase() : '';
+  if (!normalized) return;
+  saveContactPromptStatus.value = '';
+  saveContactPrompt.value = {
+    address: normalized,
+    suggestedName: suggestedName.trim(),
+    mode: 'new',
+    newName: suggestedName.trim(),
+    attachTargetAddress: savedContacts.value[0]?.address ?? '',
+    source,
+  };
+}
+
+function closeSaveContactPrompt() {
+  saveContactPrompt.value = null;
+  saveContactPromptStatus.value = '';
+}
+
+function submitSaveContactPrompt() {
+  const prompt = saveContactPrompt.value;
+  if (!prompt) return;
+  if (prompt.mode === 'attach') {
+    const target = savedContacts.value.find(c => c.address === prompt.attachTargetAddress);
+    if (!target) {
+      saveContactPromptStatus.value = 'Choose an existing contact to update.';
+      return;
+    }
+    const updated = updateContact(props.checkpoint, target.address, prompt.address, target.label);
+    if (!updated) {
+      saveContactPromptStatus.value = 'Could not update that contact.';
+      return;
+    }
+    refreshContacts();
+    contactStatus.value = `Updated ${updated.label} with this Payment Code.`;
+    saveContactPrompt.value = null;
+    saveContactPromptStatus.value = '';
+    return;
+  }
+  const saved = saveContact(props.checkpoint, prompt.address, prompt.newName);
+  if (!saved) {
+    saveContactPromptStatus.value = 'Enter a nickname to save this contact.';
+    return;
+  }
+  refreshContacts();
+  contactStatus.value = `Saved ${saved} to Contacts.`;
+  saveContactPrompt.value = null;
+  saveContactPromptStatus.value = '';
+}
+
+function addInboxSenderToContacts(item) {
+  const senderCode = (item.senderPaymentCode || item.destination || '').trim();
+  if (!senderCode) return;
+  closeInboxDrawer();
+  openSaveContactPrompt({
+    address: senderCode,
+    suggestedName: item.senderName || '',
+    source: 'inbox',
+  });
+}
+
+function isKnownContact(address) {
+  const normalized = typeof address === 'string' ? address.trim().toLowerCase() : '';
+  return Boolean(normalized && contactsByAddress.value[normalized]);
+}
 const paymentNote = ref('');
 const receiptNote = ref('');
 const noteStatus = ref('');
@@ -591,6 +797,7 @@ async function sync({ background = false } = {}) {
     });
     if (!mounted) return;
     refreshed = true;
+    if (hostedPayments) void refreshInbox({ background: true });
   } catch (failure) {
     if (mounted) {
       if (isTransientSnapshotError(failure)) {
@@ -916,6 +1123,7 @@ async function send(event) {
     if (screen.value !== 'review' || !payment.value || unresolved.value) return;
     const client = wallet;
     const quoted = payment.value;
+    const sentNote = paymentNote.value.trim();
     const returnTo = paymentIntent.value?.returnTo;
     let signedId;
     try {
@@ -924,7 +1132,7 @@ async function send(event) {
         expectedFee: quoted.feeAtoms,
         onSigned: async ({ txHash }) => {
           signedId = txHash;
-          if (paymentNote.value.trim() && !savePaymentNote(props.checkpoint, txHash, paymentNote.value)) {
+          if (sentNote && !savePaymentNote(props.checkpoint, txHash, sentNote)) {
             noteStatus.value = 'Payment sent, but the private note could not be saved in browser storage.';
           }
           paymentNote.value = '';
@@ -938,6 +1146,29 @@ async function send(event) {
         },
       });
       if (!mounted) return;
+      if (isPaymentCodeAddress(quoted.recipient)) {
+        const keys = getWalletPaymentCodeKeys();
+        if (keys) {
+          void sendPaymentReceipt({
+            serverOrigin: payreqServerOrigin.value,
+            recipientPaymentCode: quoted.recipient,
+            amountSats: Number(quoted.amountAtoms),
+            txid: result.txHash,
+            note: sentNote,
+            senderName: shippingName.value.trim(),
+            senderPaymentCode: paymentCodeAddress.value,
+            senderSecretKey: keys.scanSecret,
+            contactToken: getContactAllowlistToken(props.checkpoint, quoted.recipient),
+          }).catch(() => {});
+        }
+        if (!isKnownContact(quoted.recipient)) {
+          openSaveContactPrompt({
+            address: quoted.recipient,
+            suggestedName: contactNickname.value.trim(),
+            source: 'receipt',
+          });
+        }
+      }
       if (returnTo) {
         receipt.value = { txid: result.txHash, status: 'pending', payment: quoted };
         // The checkout capability stays in memory. Keep only the acknowledged public
@@ -1341,6 +1572,20 @@ onBeforeUnmount(() => {
         >
           <span class="header-mining-dot" aria-hidden="true"></span>
           <span class="header-mining-label">{{ miningHashRate || 'Mining' }}</span>
+        </button>
+        <button
+          type="button"
+          class="icon-action-btn header-inbox-pill"
+          data-testid="inbox-bell-btn"
+          :aria-label="inboxUnreadCount > 0 ? `Inbox (${inboxUnreadCount} unread)` : 'Inbox'"
+          title="Inbox"
+          @click="openInboxDrawer"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          </svg>
+          <span v-if="inboxUnreadCount > 0" class="inbox-unread-dot" aria-hidden="true"></span>
         </button>
         <button type="button" class="icon-action-btn" aria-label="Refresh balance" title="Refresh balance" :disabled="chainBusy" @click="sync">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ spinning: syncing }" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
@@ -1998,6 +2243,58 @@ onBeforeUnmount(() => {
             <button type="submit" class="secondary" :disabled="busy">Save note</button></div>
           <p v-if="noteStatus" class="small muted" role="status">{{ noteStatus }}</p>
         </form>
+        <div v-if="saveContactPrompt && saveContactPrompt.source === 'receipt'" class="save-contact-prompt-card" data-testid="post-send-save-contact">
+          <div class="save-contact-prompt-header">
+            <div>
+              <h3>Save to Contacts?</h3>
+              <p class="small muted">Keep this Payment Code handy for future private payments.</p>
+            </div>
+            <button type="button" class="text-button" @click="closeSaveContactPrompt">Not now</button>
+          </div>
+          <div v-if="savedContacts.length > 0" class="save-contact-mode-toggle" role="tablist" aria-label="Save contact option">
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="saveContactPrompt.mode === 'new'"
+              :class="['save-contact-mode-btn', { active: saveContactPrompt.mode === 'new' }]"
+              @click="saveContactPrompt.mode = 'new'"
+            >Create new contact</button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="saveContactPrompt.mode === 'attach'"
+              :class="['save-contact-mode-btn', { active: saveContactPrompt.mode === 'attach' }]"
+              @click="saveContactPrompt.mode = 'attach'"
+            >Attach to existing</button>
+          </div>
+          <form class="save-contact-prompt-form" @submit.prevent="submitSaveContactPrompt">
+            <template v-if="saveContactPrompt.mode === 'new'">
+              <label for="save-prompt-name">Contact name</label>
+              <input
+                id="save-prompt-name"
+                v-model="saveContactPrompt.newName"
+                type="text"
+                :maxlength="CONTACT_LABEL_MAX_LENGTH"
+                autocomplete="off"
+                placeholder="e.g. Alice"
+                required
+              >
+            </template>
+            <template v-else>
+              <label for="save-prompt-existing">Existing contact</label>
+              <select id="save-prompt-existing" v-model="saveContactPrompt.attachTargetAddress">
+                <option v-for="contact in savedContacts" :key="contact.address" :value="contact.address">
+                  {{ contact.label }} ({{ truncateContactAddress(contact.address, 8, 6) }})
+                </option>
+              </select>
+            </template>
+            <p v-if="saveContactPromptStatus" role="alert" class="error small">{{ saveContactPromptStatus }}</p>
+            <div class="save-contact-prompt-actions">
+              <button type="submit">{{ saveContactPrompt.mode === 'attach' ? 'Attach Payment Code' : 'Save contact' }}</button>
+              <button type="button" class="secondary" @click="closeSaveContactPrompt">Cancel</button>
+            </div>
+          </form>
+        </div>
         <div v-if="receipt.payment?.recipient" class="receipt-contact-section">
           <div v-if="!showReceiptContactForm && !receiptContactLabel" class="receipt-save-contact-banner">
             <span class="small muted">Recipient not in Contacts</span>
@@ -2055,6 +2352,146 @@ onBeforeUnmount(() => {
       />
     </section>
     </div>
+    </div>
+
+    <div
+      v-if="inboxOpen"
+      class="inbox-drawer-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Inbox"
+      data-testid="inbox-drawer"
+      @click.self="closeInboxDrawer"
+      @keydown.esc="closeInboxDrawer"
+    >
+      <aside class="inbox-drawer">
+        <header class="inbox-drawer-header">
+          <h2>Inbox</h2>
+          <div class="inbox-drawer-header-actions">
+            <button
+              type="button"
+              class="text-button"
+              :disabled="inboxLoading"
+              @click="refreshInbox({ background: false })"
+            >{{ inboxLoading ? 'Refreshing…' : 'Refresh' }}</button>
+            <button type="button" class="icon-action-btn" aria-label="Close inbox" @click="closeInboxDrawer">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <p v-if="inboxError" role="alert" class="error small inbox-drawer-error">{{ inboxError }}</p>
+
+        <div class="inbox-drawer-body">
+          <section class="inbox-section" aria-label="Needs Action">
+            <h3 class="inbox-section-title">Needs Action</h3>
+            <p v-if="inboxNeedsAction.length === 0" class="small muted inbox-empty-note">No pending payment requests.</p>
+            <ul v-else class="inbox-list">
+              <li v-for="item in inboxNeedsAction" :key="item.id" class="inbox-card">
+                <div class="inbox-card-top">
+                  <strong class="inbox-card-title">{{ item.title }}</strong>
+                  <span v-if="item.senderVerified" class="inbox-verified-badge" title="Verified sender signature">Verified</span>
+                </div>
+                <p class="inbox-card-amount">{{ formatXpi(item.amountSats) }}</p>
+                <p v-if="item.memo" class="small inbox-card-memo">{{ item.memo }}</p>
+                <div class="inbox-card-actions">
+                  <button type="button" class="inbox-pay-btn" @click="payInboxRequest(item)">Pay</button>
+                  <button type="button" class="secondary" @click="dismissInboxItem(item)">Decline</button>
+                  <button type="button" class="text-button danger-text-btn" @click="blockInboxSender(item)">Block</button>
+                </div>
+              </li>
+            </ul>
+          </section>
+
+          <section class="inbox-section" aria-label="Updates">
+            <h3 class="inbox-section-title">Updates</h3>
+            <p v-if="inboxUpdates.length === 0" class="small muted inbox-empty-note">No recent payment updates.</p>
+            <ul v-else class="inbox-list">
+              <li v-for="item in inboxUpdates" :key="item.id" class="inbox-card">
+                <div class="inbox-card-top">
+                  <strong class="inbox-card-title">{{ item.title }}</strong>
+                  <span v-if="item.senderVerified" class="inbox-verified-badge" title="Verified sender signature">Verified</span>
+                </div>
+                <p class="inbox-card-amount">{{ formatXpi(item.amountSats) }}</p>
+                <p v-if="item.memo" class="small inbox-card-memo">{{ item.memo }}</p>
+                <div class="inbox-card-actions">
+                  <button
+                    v-if="item.senderPaymentCode && !isKnownContact(item.senderPaymentCode)"
+                    type="button"
+                    class="secondary"
+                    @click="addInboxSenderToContacts(item)"
+                  >Add to Contacts</button>
+                  <button type="button" class="text-button" @click="dismissInboxItem(item)">Dismiss</button>
+                  <button type="button" class="text-button danger-text-btn" @click="blockInboxSender(item)">Block</button>
+                </div>
+              </li>
+            </ul>
+          </section>
+        </div>
+      </aside>
+    </div>
+
+    <div
+      v-if="saveContactPrompt && saveContactPrompt.source === 'inbox'"
+      class="inbox-drawer-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Save to Contacts"
+      @click.self="closeSaveContactPrompt"
+      @keydown.esc="closeSaveContactPrompt"
+    >
+      <div class="save-contact-modal">
+        <div class="save-contact-prompt-header">
+          <div>
+            <h3>Save to Contacts?</h3>
+            <p class="small muted">{{ truncateContactAddress(saveContactPrompt.address, 12, 8) }}</p>
+          </div>
+          <button type="button" class="text-button" @click="closeSaveContactPrompt">Close</button>
+        </div>
+        <div v-if="savedContacts.length > 0" class="save-contact-mode-toggle" role="tablist" aria-label="Save contact option">
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="saveContactPrompt.mode === 'new'"
+            :class="['save-contact-mode-btn', { active: saveContactPrompt.mode === 'new' }]"
+            @click="saveContactPrompt.mode = 'new'"
+          >Create new contact</button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="saveContactPrompt.mode === 'attach'"
+            :class="['save-contact-mode-btn', { active: saveContactPrompt.mode === 'attach' }]"
+            @click="saveContactPrompt.mode = 'attach'"
+          >Attach to existing</button>
+        </div>
+        <form class="save-contact-prompt-form" @submit.prevent="submitSaveContactPrompt">
+          <template v-if="saveContactPrompt.mode === 'new'">
+            <label for="inbox-save-prompt-name">Contact name</label>
+            <input
+              id="inbox-save-prompt-name"
+              v-model="saveContactPrompt.newName"
+              type="text"
+              :maxlength="CONTACT_LABEL_MAX_LENGTH"
+              autocomplete="off"
+              placeholder="e.g. Alice"
+              required
+            >
+          </template>
+          <template v-else>
+            <label for="inbox-save-prompt-existing">Existing contact</label>
+            <select id="inbox-save-prompt-existing" v-model="saveContactPrompt.attachTargetAddress">
+              <option v-for="contact in savedContacts" :key="contact.address" :value="contact.address">
+                {{ contact.label }} ({{ truncateContactAddress(contact.address, 8, 6) }})
+              </option>
+            </select>
+          </template>
+          <p v-if="saveContactPromptStatus" role="alert" class="error small">{{ saveContactPromptStatus }}</p>
+          <div class="save-contact-prompt-actions">
+            <button type="submit">{{ saveContactPrompt.mode === 'attach' ? 'Attach Payment Code' : 'Save contact' }}</button>
+            <button type="button" class="secondary" @click="closeSaveContactPrompt">Cancel</button>
+          </div>
+        </form>
+      </div>
     </div>
   </main>
 </template>
@@ -3645,5 +4082,180 @@ onBeforeUnmount(() => {
   min-height: 36px;
   border: 0;
   color: var(--text-secondary);
+}
+.header-inbox-pill {
+  position: relative;
+}
+.inbox-unread-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--lotus-magenta, #e6398f);
+  box-shadow: 0 0 0 2px var(--bg-canvas, #0d0f14);
+}
+.inbox-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(6, 8, 12, 0.62);
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+}
+.inbox-drawer {
+  width: min(400px, 100vw);
+  height: 100%;
+  background: var(--bg-surface, #151821);
+  border-left: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 1.1rem;
+  gap: .85rem;
+  overflow-y: auto;
+}
+.inbox-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.inbox-drawer-header h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.inbox-drawer-header-actions {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+}
+.inbox-drawer-body {
+  display: grid;
+  gap: 1.1rem;
+}
+.inbox-section {
+  display: grid;
+  gap: .55rem;
+}
+.inbox-section-title {
+  margin: 0;
+  font-size: .78rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--text-secondary);
+}
+.inbox-empty-note {
+  margin: 0;
+}
+.inbox-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: .65rem;
+}
+.inbox-card {
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  border-radius: 14px;
+  padding: .75rem .85rem;
+  background: rgba(255, 255, 255, 0.03);
+  display: grid;
+  gap: .4rem;
+}
+.inbox-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.inbox-card-title {
+  font-size: .92rem;
+}
+.inbox-verified-badge {
+  font-size: .72rem;
+  font-weight: 700;
+  padding: .15rem .45rem;
+  border-radius: 999px;
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+}
+.inbox-card-amount {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.inbox-card-memo {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.inbox-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+  margin-top: .25rem;
+}
+.inbox-pay-btn {
+  padding: .4rem .85rem;
+  border-radius: 999px;
+}
+.save-contact-prompt-card,
+.save-contact-modal {
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+  border-radius: 16px;
+  padding: .9rem 1rem;
+  background: var(--bg-surface, #151821);
+  display: grid;
+  gap: .7rem;
+}
+.save-contact-modal {
+  margin: auto;
+  width: min(400px, calc(100vw - 2rem));
+}
+.save-contact-prompt-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.save-contact-prompt-header h3 {
+  margin: 0 0 .2rem;
+  font-size: .98rem;
+}
+.save-contact-prompt-header p {
+  margin: 0;
+}
+.save-contact-mode-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .35rem;
+  padding: .25rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.save-contact-mode-btn {
+  border: 0;
+  border-radius: 8px;
+  padding: .45rem .6rem;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: .84rem;
+  font-weight: 600;
+}
+.save-contact-mode-btn.active {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+}
+.save-contact-prompt-form {
+  display: grid;
+  gap: .5rem;
+}
+.save-contact-prompt-actions {
+  display: flex;
+  gap: .5rem;
+  margin-top: .2rem;
 }
 </style>

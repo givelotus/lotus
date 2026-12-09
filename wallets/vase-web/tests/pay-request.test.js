@@ -1,14 +1,54 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  LOTUS_V2_REGTEST, encodeLotusV2KeyhashAddress, lotusV2Keyhash, lotusV2TestnetDescriptor,
+  LOTUS_V2_REGTEST,
+  encodeLotusV2KeyhashAddress,
+  lotusV2Keyhash,
+  lotusV2TestnetDescriptor,
 } from '@frank/nakamoto/lotus-v2';
 import { schnorr } from '@noble/curves/secp256k1';
-import { extractPaymentRequestHash } from '../src/pay-request.js';
+import { buildShareablePaymentRequestUrl, extractPaymentRequestHash } from '../src/pay-request.js';
 import { formatAtomsInput, parseLiveAmount, validatePaymentRequest } from '../src/live-payment.js';
 import {
   parseLotusPaymentUri, parseSendPaymentIntent, paymentReturnOrigins, rememberSubmittedReceipt, submittedReceipt,
 } from '../src/payment-intent.js';
+import {
+  PAYREQ_CIPHER_VERSION,
+  PAYREQ_KIND_CODE_PAYMENT_RECEIPT,
+  PAYREQ_KIND_CODE_PAYMENT_REQUEST,
+  PayreqUnsupportedVersionError,
+  cborDecode,
+  cborEncode,
+  createPaymentReceiptEnvelope,
+  createPaymentRequestEnvelope,
+  decodePayreqEnvelopeCbor,
+  encodePaymentCodeAddress,
+  decryptPayreqEnvelope,
+  decryptPayreqEnvelopeBytes,
+  encodePayreqEnvelopeCbor,
+  encryptPayreqEnvelope,
+  encryptPayreqEnvelopeBytes,
+  generatePayreqId,
+  payreqTopicHashHex,
+  signPayreqInboxAuthHeaders,
+  verifyPayreqInboxAuthHeaders,
+} from '../src/rapture-cbor.js';
+import {
+  acknowledgePayreqItem,
+  blockSender,
+  fetchPayreqInbox,
+  getBlockedSenders,
+  getContactAllowlistToken,
+  ingestDecryptedInboxItems,
+  isSenderBlocked,
+  issueContactAllowlistToken,
+  removeContactAllowlistToken,
+  saveContactAllowlistToken,
+  sendPaymentReceipt,
+  sendPaymentRequest,
+  unblockSender,
+} from '../src/payreq-inbox.js';
+import { getPaymentNote } from '../src/notes.js';
 
 function makeAddress(chain, scalar) {
   const key = new Uint8Array(32);
@@ -149,4 +189,365 @@ test('offline fallback accepts only a locally acknowledged transaction ID', () =
   assert.equal(submittedReceipt(`#payments=${txid}`, storage), txid);
   assert.equal(submittedReceipt(`#payments=${forged}`, storage), null);
   assert.equal(rememberSubmittedReceipt(txid, { setItem() { throw new Error('denied'); } }), false);
+});
+
+
+function makeMemoryStorage() {
+  const data = new Map();
+  return {
+    getItem: key => (data.has(key) ? data.get(key) : null),
+    setItem: (key, value) => { data.set(key, String(value)); },
+    removeItem: key => { data.delete(key); },
+  };
+}
+
+function makePaymentKeys(seedByte) {
+  const scanSecret = new Uint8Array(32).fill(seedByte);
+  const spendSecret = new Uint8Array(32).fill(seedByte + 100);
+  return {
+    scanSecret,
+    spendSecret,
+    code: {
+      scanPublicKey: schnorr.getPublicKey(scanSecret),
+      spendPublicKey: schnorr.getPublicKey(spendSecret),
+    },
+  };
+}
+
+test('Rapture deterministic CBOR codec round-trips primitives and enforces canonical rules', () => {
+  const rawBytes = Uint8Array.from([0xde, 0xad, 0xbe, 0xef]);
+  const sample = new Map([
+    [11, new Map([[1, 999_999_999_999], [0, 123]])],
+    [0, 0],
+    [2, 23],
+    [3, 24],
+    [4, 65535],
+    [5, 1_765_260_000],
+    [6, -1],
+    [7, -100_000],
+    [8, rawBytes],
+    [9, 'Lotus XPI 🪷'],
+    [10, [true, false, null, 'ok', 42]],
+  ]);
+  const encoded = cborEncode(sample);
+  const decoded = cborDecode(encoded);
+  assert.ok(decoded instanceof Map);
+  assert.deepEqual([...decoded.keys()], [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  assert.equal(decoded.get(0), 0);
+  assert.equal(decoded.get(2), 23);
+  assert.equal(decoded.get(3), 24);
+  assert.equal(decoded.get(4), 65535);
+  assert.equal(decoded.get(5), 1_765_260_000);
+  assert.equal(decoded.get(6), -1);
+  assert.equal(decoded.get(7), -100_000);
+  assert.deepEqual(decoded.get(8), rawBytes);
+  assert.equal(decoded.get(9), 'Lotus XPI 🪷');
+  assert.deepEqual(decoded.get(10), [true, false, null, 'ok', 42]);
+  assert.equal(decoded.get(11).get(0), 123);
+  assert.equal(decoded.get(11).get(1), 999_999_999_999);
+
+  // Different insertion order -> identical deterministic bytes.
+  const a = cborEncode(new Map([[5, 'b'], [0, 'a'], [2, 'c']]));
+  const b = cborEncode(new Map([[0, 'a'], [2, 'c'], [5, 'b']]));
+  assert.deepEqual(a, b);
+
+  // Rejects empty, truncated, trailing, non-canonical, float, indefinite, tag, unsorted/dup/non-uint keys.
+  assert.throws(() => cborDecode(new Uint8Array(0)));
+  assert.throws(() => cborDecode(Uint8Array.from([0x44, 0x01, 0x02])));
+  assert.throws(() => cborDecode(Uint8Array.from([0x01, 0x02])));
+  assert.throws(() => cborDecode(Uint8Array.from([0x18, 0x05])));
+  assert.throws(() => cborDecode(Uint8Array.from([0xfa, 0x3f, 0x80, 0x00, 0x00])));
+  assert.throws(() => cborDecode(Uint8Array.from([0x9f, 0xff])));
+  assert.throws(() => cborDecode(Uint8Array.from([0xc1, 0x00])));
+  assert.throws(() => cborDecode(Uint8Array.from([0xa2, 0x02, 0x00, 0x01, 0x00])));
+  assert.throws(() => cborDecode(Uint8Array.from([0xa2, 0x01, 0x00, 0x01, 0x00])));
+  assert.throws(() => cborEncode({ k: 1 }));
+  assert.throws(() => cborEncode(new Map([[-1, 1]])));
+  assert.throws(() => cborDecode(Uint8Array.from([0xa1, 0x61, 0x61, 0x01])));
+});
+
+test('Rapture CBOR v1 ECIES envelopes match Dart wire format and verify sealed-sender BIP-340 signatures', () => {
+  const recipient = makePaymentKeys(51);
+  const sender = makePaymentKeys(52);
+  const imposter = makePaymentKeys(53);
+  const senderCode = encodePaymentCodeAddress('rxpi', sender.code);
+  const idHex = generatePayreqId();
+  const txidHex = Array.from({ length: 32 }, (_, i) => (i + 1).toString(16).padStart(2, '0')).join('');
+  const createdAt = new Date('2026-12-09T11:00:00.000Z');
+
+  // 1. Signed payment_request
+  const reqEnv = createPaymentRequestEnvelope({
+    id: idHex,
+    amountSats: 12_500_000,
+    replyDestination: senderCode,
+    memo: 'Dinner split',
+    tag: 'Expense',
+    sender: { name: 'Alice', paymentCode: senderCode },
+    createdAt,
+  });
+  assert.equal(reqEnv.stamp, '');
+  const reqBlob = encryptPayreqEnvelopeBytes({
+    envelope: reqEnv,
+    recipientXOnlyPubkey: recipient.code.scanPublicKey,
+    senderSecretKey: sender.scanSecret,
+  });
+  assert.equal(reqBlob[0], PAYREQ_CIPHER_VERSION);
+  assert.ok(reqBlob[1] === 0x02 || reqBlob[1] === 0x03);
+
+  const reqDecoded = decryptPayreqEnvelopeBytes({
+    blob: reqBlob,
+    recipientSecretKey: recipient.scanSecret,
+    recipientXOnlyPubkey: recipient.code.scanPublicKey,
+  });
+  assert.equal(reqDecoded.v, 1);
+  assert.equal(reqDecoded.minReaderVersion, 1);
+  assert.equal(reqDecoded.kindCode, PAYREQ_KIND_CODE_PAYMENT_REQUEST);
+  assert.equal(reqDecoded.id, idHex);
+  assert.equal(reqDecoded.sender.name, 'Alice');
+  assert.equal(reqDecoded.sender.paymentCode, senderCode);
+  assert.equal(reqDecoded.body.amountSats, 12_500_000);
+  assert.equal(reqDecoded.body.memo, 'Dinner split');
+  assert.equal(reqDecoded.body.tag, 'Expense');
+  assert.equal(reqDecoded.senderVerified, true);
+
+  // Tampered ciphertext must fail authentication.
+  const tampered = reqBlob.slice();
+  tampered[tampered.length - 1] ^= 0x01;
+  assert.throws(() => decryptPayreqEnvelopeBytes({
+    blob: tampered,
+    recipientSecretKey: recipient.scanSecret,
+    recipientXOnlyPubkey: recipient.code.scanPublicKey,
+  }), /authenticate/);
+
+  // Forged sealed-sender signature (signed by imposter claiming senderCode) sets senderVerified=false.
+  const forgedB64 = encryptPayreqEnvelope({
+    envelope: reqEnv,
+    recipientXOnlyPubkey: recipient.code.scanPublicKey,
+    senderSecretKey: imposter.scanSecret,
+  });
+  const forgedDecoded = decryptPayreqEnvelope({
+    ciphertextBase64: forgedB64,
+    recipientSecretKey: recipient.scanSecret,
+    recipientXOnlyPubkey: recipient.code.scanPublicKey,
+  });
+  assert.equal(forgedDecoded.senderVerified, false);
+
+  // 2. payment_receipt: verify exact outer framing {0,1,2,3,4} & inner 0-indexed primitives.
+  const receiptEnv = createPaymentReceiptEnvelope({
+    id: idHex,
+    amountSats: 42_000_000,
+    txid: txidHex,
+    note: 'Thanks for hosting!',
+    tag: 'Gift',
+    replyDestination: senderCode,
+    sender: { name: 'Alice', paymentCode: senderCode },
+    createdAt,
+  });
+  const receiptCbor = encodePayreqEnvelopeCbor(receiptEnv, { senderSecretKey: sender.scanSecret });
+  const outerMap = cborDecode(receiptCbor);
+  assert.deepEqual([...outerMap.keys()], [0, 1, 2, 3, 4]);
+  assert.equal(outerMap.get(0), PAYREQ_KIND_CODE_PAYMENT_RECEIPT);
+  assert.equal(outerMap.get(1), 1);
+  assert.equal(outerMap.get(2), 1);
+  assert.equal(outerMap.get(4).length, 64);
+
+  const innerMap = cborDecode(outerMap.get(3));
+  assert.equal(innerMap.get(0).length, 16);
+  assert.deepEqual([...innerMap.get(1).keys()], [0, 1]);
+  assert.equal(innerMap.get(1).get(0), Math.floor(createdAt.getTime() / 1000));
+  assert.equal(innerMap.get(1).get(1), 0);
+  const bodyMap = innerMap.get(5);
+  assert.equal(bodyMap.get(0), 42_000_000);
+  assert.equal(bodyMap.get(4).length, 32);
+
+  const receiptDecoded = decodePayreqEnvelopeCbor(receiptCbor);
+  assert.equal(receiptDecoded.kind, 'payment_receipt');
+  assert.equal(receiptDecoded.body.txid, txidHex);
+  assert.equal(receiptDecoded.body.memo, 'Thanks for hosting!');
+  assert.equal(receiptDecoded.senderVerified, true);
+
+  // 3. min_reader_version rejection & additive unknown key tolerance.
+  const futureInner = cborEncode(new Map([
+    [0, new Uint8Array(16).fill(7)],
+    [1, new Map([[0, 1_765_260_000], [1, 0]])],
+    [2, new Map([[0, 1_765_864_800], [1, 0]])],
+    [5, new Map([[0, 5_000_000], [77, 'future-field']])],
+    [99, 'future-payload-field'],
+  ]));
+  const unsupportedOuter = cborEncode(new Map([[0, 1], [1, 2], [2, 2], [3, futureInner]]));
+  assert.throws(() => decodePayreqEnvelopeCbor(unsupportedOuter), PayreqUnsupportedVersionError);
+
+  const tolerantOuter = cborEncode(new Map([[0, 99], [1, 2], [2, 1], [3, futureInner]]));
+  const tolerantDecoded = decodePayreqEnvelopeCbor(tolerantOuter);
+  assert.equal(tolerantDecoded.kind, 'kind_99');
+  assert.equal(tolerantDecoded.body.amountSats, 5_000_000);
+});
+
+test('Blind inbox HTTP client uses canonical /api/v1/payreq/* routes, BIP-340 auth, allowlist tokens, and blocklist auto-delete', async () => {
+  const recipient = makePaymentKeys(61);
+  const sender = makePaymentKeys(62);
+  const recipientCode = encodePaymentCodeAddress('rxpi', recipient.code);
+  const senderCode = encodePaymentCodeAddress('rxpi', sender.code);
+  const expectedTopic = payreqTopicHashHex(recipient.code.scanPublicKey);
+  const storage = makeMemoryStorage();
+  const checkpoint = 'aa'.repeat(32);
+
+  // Mock relay verifying canonical /api/v1/payreq/* paths and BIP-340 auth headers.
+  const storedItems = [];
+  const seenRequests = [];
+  const fetchImpl = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    const parsedUrl = new URL(url);
+    seenRequests.push({ method, path: parsedUrl.pathname, headers: init.headers || {} });
+
+    if (method === 'POST' && parsedUrl.pathname === '/api/v1/payreq/tokens') {
+      const body = JSON.parse(init.body);
+      assert.equal(body.topicHash, expectedTopic);
+      assert.equal(verifyPayreqInboxAuthHeaders(init.headers, { topicHashHex: expectedTopic }), true);
+      return {
+        ok: true,
+        status: 201,
+        json: async () => ({
+          contactToken: 'tok_allowlist_123',
+          topicHash: expectedTopic,
+          expiresAt: '2027-12-09T00:00:00Z',
+        }),
+      };
+    }
+
+    if (method === 'POST' && parsedUrl.pathname === '/api/v1/payreq/inbox') {
+      const body = JSON.parse(init.body);
+      assert.equal(body.topicHash, expectedTopic);
+      assert.equal('X-Lotus-Stamp' in (init.headers || {}), false);
+      const id = `item-${storedItems.length + 1}`;
+      storedItems.push({ id, ciphertext: body.ciphertext });
+      return {
+        ok: true,
+        status: 201,
+        json: async () => ({ id, expiresAt: '2026-12-16T00:00:00Z' }),
+      };
+    }
+
+    if (method === 'GET' && parsedUrl.pathname === `/api/v1/payreq/inbox/${expectedTopic}`) {
+      assert.equal(verifyPayreqInboxAuthHeaders(init.headers, { topicHashHex: expectedTopic }), true);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ topicHash: expectedTopic, items: [...storedItems] }),
+      };
+    }
+
+    if (method === 'DELETE' && parsedUrl.pathname.startsWith(`/api/v1/payreq/inbox/${expectedTopic}/`)) {
+      assert.equal(verifyPayreqInboxAuthHeaders(init.headers, { topicHashHex: expectedTopic }), true);
+      const id = parsedUrl.pathname.split('/').pop();
+      const idx = storedItems.findIndex(item => item.id === id);
+      if (idx >= 0) storedItems.splice(idx, 1);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ deleted: true, id }),
+      };
+    }
+
+    return { ok: false, status: 404, json: async () => ({ error: 'not found' }) };
+  };
+
+  // 1. Issue contact allowlist token via POST /api/v1/payreq/tokens
+  const issued = await issueContactAllowlistToken({
+    serverOrigin: 'https://wallet.lotus.net',
+    keys: recipient,
+    fetchImpl,
+  });
+  assert.equal(issued.contactToken, 'tok_allowlist_123');
+  assert.equal(saveContactAllowlistToken(checkpoint, recipientCode, issued, storage), true);
+  assert.equal(getContactAllowlistToken(checkpoint, recipientCode, storage), 'tok_allowlist_123');
+
+  // 2. Bounce payment_request & payment_receipt with contact token header
+  const reqRes = await sendPaymentRequest({
+    serverOrigin: 'https://wallet.lotus.net',
+    recipientPaymentCode: recipientCode,
+    amountSats: 5_000_000,
+    replyDestination: senderCode,
+    memo: 'Coffee',
+    senderName: 'Alice',
+    senderPaymentCode: senderCode,
+    senderSecretKey: sender.scanSecret,
+    contactToken: issued.contactToken,
+    fetchImpl,
+  });
+  assert.equal(reqRes.id, 'item-1');
+  assert.equal(seenRequests[1].headers['X-Lotus-Contact-Token'], 'tok_allowlist_123');
+
+  const txid = 'cd'.repeat(32);
+  const receiptRes = await sendPaymentReceipt({
+    serverOrigin: 'https://wallet.lotus.net',
+    recipientPaymentCode: recipientCode,
+    amountSats: 10_000_000,
+    txid,
+    note: 'Lunch thanks!',
+    senderName: 'Alice',
+    senderPaymentCode: senderCode,
+    senderSecretKey: sender.scanSecret,
+    fetchImpl,
+  });
+  assert.equal(receiptRes.id, 'item-2');
+
+  // 3. Pull inbox & ingest: Needs Action (payment_request), Updates (payment_receipt + auto-saved note)
+  const fetched = await fetchPayreqInbox({
+    serverOrigin: 'https://wallet.lotus.net',
+    keys: recipient,
+    fetchImpl,
+  });
+  assert.equal(fetched.length, 2);
+
+  const ingested = await ingestDecryptedInboxItems({
+    items: fetched,
+    checkpoint,
+    storage,
+  });
+  assert.equal(ingested.blockedIds.length, 0);
+  assert.equal(ingested.items.length, 2);
+  assert.equal(ingested.items[0].section, 'needsAction');
+  assert.equal(ingested.items[0].senderVerified, true);
+  assert.equal(ingested.items[1].section, 'updates');
+  assert.equal(ingested.items[1].senderVerified, true);
+  assert.equal(getPaymentNote(checkpoint, txid, storage), 'Lunch thanks!');
+
+  // 4. Local sender blocklist silently drops & auto-deletes from server
+  blockSender(checkpoint, senderCode, storage);
+  assert.equal(isSenderBlocked(checkpoint, senderCode, storage), true);
+  assert.deepEqual(getBlockedSenders(checkpoint, storage), [senderCode.toLowerCase()]);
+
+  const deletedRemoteIds = [];
+  const afterBlock = await ingestDecryptedInboxItems({
+    items: fetched,
+    checkpoint,
+    storage,
+    onRemoteDelete: async (item) => {
+      deletedRemoteIds.push(item.id);
+      await acknowledgePayreqItem({
+        serverOrigin: 'https://wallet.lotus.net',
+        keys: recipient,
+        id: item.id,
+        fetchImpl,
+      });
+    },
+  });
+  assert.equal(afterBlock.items.length, 0);
+  assert.deepEqual(afterBlock.blockedIds, ['item-1', 'item-2']);
+  assert.deepEqual(deletedRemoteIds, ['item-1', 'item-2']);
+  assert.equal(storedItems.length, 0);
+
+  unblockSender(checkpoint, senderCode, storage);
+  assert.equal(isSenderBlocked(checkpoint, senderCode, storage), false);
+  assert.equal(removeContactAllowlistToken(checkpoint, recipientCode, storage), true);
+  assert.equal(getContactAllowlistToken(checkpoint, recipientCode, storage), '');
+
+  // 5. Shareable fallback URL builder
+  const shareUrl = buildShareablePaymentRequestUrl({
+    to: checkoutRecipient,
+    amountAtoms: 2_500_000n,
+    memo: 'Lunch',
+  });
+  assert.equal(shareUrl, `https://xpi.cash/s?to=${checkoutRecipient}&amount=2.5&memo=Lunch`);
 });
