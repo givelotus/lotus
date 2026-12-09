@@ -41,7 +41,7 @@ class KeyWidget extends StatelessWidget {
         background = LotusTokens.darkAccentPrimary;
         foreground = LotusTokens.darkInkOnAccent;
         borderColor = LotusTokens.darkAccentPrimary;
-        fontSize = 18;
+        fontSize = 28;
       case KeyTone.operator:
         background = LotusTokens.darkAccentBg;
         foreground = LotusTokens.darkAccentPrimary;

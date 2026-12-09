@@ -22,14 +22,20 @@ void main() {
   );
 
   test(
-    'chained operations use the historical left-to-right calculator order',
+    'chained operations use standard operator precedence (×/÷ before +/−)',
     () {
-      final model = calculator()..setExpression('8-2+3*4');
-      expect(model.value, '36');
-      expect(model.amount, lotusToSats('36'));
+      final model = calculator()..setExpression('2+5*3');
+      expect(model.expression, '2 + 5 × 3');
+      expect(model.value, '17');
+      expect(model.amount, lotusToSats('17'));
       model.evaluate();
-      expect(model.expression, '36');
-      expect(model.value, '36');
+      expect(model.expression, '17');
+      expect(model.value, '17');
+
+      final chained = calculator()..setExpression('8-2+3*4');
+      expect(chained.expression, '8 − 2 + 3 × 4');
+      expect(chained.value, '18');
+      expect(chained.amount, lotusToSats('18'));
     },
   );
 
@@ -86,7 +92,7 @@ void main() {
       var notifications = 0;
       model.addListener(() => notifications++);
       model.setExpression('6/2');
-      expect(model.expression, '6/2');
+      expect(model.expression, '6 ÷ 2');
       expect(model.amount, lotusToSats('3'));
       expect(notifications, 1);
     },
@@ -100,18 +106,26 @@ void main() {
     expect(model.error, isNull);
   });
 
-  test('RPN ENTER + operand + operator evaluates cleanly', () {
+  test('operator replacement and idempotent = work cleanly', () {
     final model = calculator()..setValue('8');
-    expect(model.enter(), isTrue);
-    expect(model.addValue('2'), isTrue);
+    expect(model.addValue('+'), isTrue);
     expect(model.addValue('*'), isTrue);
+    expect(model.expression, '8 ×');
+    expect(model.addValue('2'), isTrue);
     expect(model.amount, lotusToSats('16'));
+    expect(model.evaluate(), isTrue);
+    expect(model.expression, '16');
+    // Repeated = on a single number is an idempotent no-op.
+    expect(model.evaluate(), isTrue);
+    expect(model.evaluate(), isTrue);
+    expect(model.expression, '16');
+    expect(model.value, '16');
   });
 
   test('clear and backspace keep expression and computed amount in sync', () {
     final model = calculator()..setExpression('12+3');
     model.removeLast();
-    expect(model.expression, '12+');
+    expect(model.expression, '12 +');
     expect(model.amount, isNull);
     model.removeLast();
     expect(model.expression, '12');
@@ -127,7 +141,7 @@ void main() {
     var notifications = 0;
     model.addListener(() => notifications++);
     expect(model.addValue('NaN'), isFalse);
-    expect(model.expression, '2+3');
+    expect(model.expression, '2 + 3');
     expect(model.amount, lotusToSats('5'));
     expect(notifications, 0);
   });
@@ -137,7 +151,7 @@ void main() {
     var notifications = 0;
     model.addListener(() => notifications++);
     expect(model.evaluate(), isFalse);
-    expect(model.expression, '1/3');
+    expect(model.expression, '1 ÷ 3');
     expect(model.amount, isNull);
     expect(notifications, 0);
     model.addValue('*');
@@ -162,7 +176,7 @@ void main() {
         '1.${atomDigits}1',
       ]) {
         expect(() => model.setExpression(input), throwsFormatException);
-        expect(model.expression, '3+4');
+        expect(model.expression, '3 + 4');
         expect(model.amount, lotusToSats('7'));
       }
       expect(notifications, 0);
@@ -174,7 +188,7 @@ void main() {
     for (final key in '.$atomDigits'.split('')) {
       expect(model.addValue(key), isTrue);
     }
-    expect(model.expression, '1.$atomDigits+0.$atomDigits');
+    expect(model.expression, '1.$atomDigits + 0.$atomDigits');
     expect(model.amount, lotusToSats('1') + BigInt.two);
     expect(model.addValue('.'), isFalse);
     expect(model.addValue('2'), isFalse);

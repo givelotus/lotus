@@ -27,14 +27,14 @@ void main() {
   });
 
   test(
-    'model rejects duplicate decimals and invalid pasted text, pushes X on operator',
+    'model rejects duplicate decimals and invalid pasted text, keeps preview on trailing operator',
     () {
       final model = NumpadModel()..setValue('12.34');
-      model.addValue('.');
-      model.addValue('+');
+      expect(model.addValue('.'), isFalse);
+      expect(model.addValue('+'), isTrue);
       expect(model.value, '12.34');
-      expect(model.stackDisplay, ['12.34']);
-      expect(model.replaceOnDigit, isTrue);
+      expect(model.expression, '12.34 +');
+      expect(model.error, 'Complete the expression');
       expect(() => model.setValue('NaN'), throwsFormatException);
       expect(model.value, '12.34');
     },
