@@ -421,10 +421,27 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Pair / Add Device'), findsOneWidget);
+      expect(find.text('Send Wallet'), findsOneWidget);
+      expect(find.text('Receive Wallet'), findsOneWidget);
+      expect(
+        find.text(
+          "Copy this device's wallet to another device. Your wallet stays on this device.",
+        ),
+        findsOneWidget,
+      );
       expect(find.text('6-digit pairing PIN'), findsOneWidget);
       expect(find.text('Bouncer URL'), findsOneWidget);
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.controller?.text, 'https://wallet.lotus.net');
+
+      await tester.tap(find.text('Receive Wallet'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Import a wallet from another device. Warning: this replaces the wallet currently on this device.',
+        ),
+        findsOneWidget,
+      );
     });
   });
 }

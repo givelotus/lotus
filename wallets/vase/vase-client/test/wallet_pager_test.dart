@@ -266,12 +266,17 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await launch(tester, location: '/settings');
-      for (final title in ['Website', 'Help']) {
+      for (final entry in {
+        'Help': 'lotus.net/help',
+        'Website': 'lotus.net',
+        'Community': 'lotus.net/community',
+      }.entries) {
         final tile = tester.widget<ListTile>(
-          find.widgetWithText(ListTile, title),
+          find.widgetWithText(ListTile, entry.key),
         );
-        expect(tile.enabled, isFalse);
-        expect(tile.onTap, isNull);
+        expect(tile.enabled, isTrue);
+        expect(tile.onTap, isNotNull);
+        expect(find.text(entry.value), findsOneWidget);
       }
       await tester.drag(find.byType(ListView), const Offset(0, -350));
       await tester.pumpAndSettle();

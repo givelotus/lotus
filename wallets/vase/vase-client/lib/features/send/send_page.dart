@@ -288,7 +288,7 @@ class SendPage extends HookWidget {
                               ),
                             ),
                             child: const Text(
-                              'Reusable Payment Code · Private ACN',
+                              'Reusable payment code · Private',
                               style: TextStyle(
                                 color: LotusTokens.darkAccentText,
                                 fontSize: LotusTokens.fontSizeXs,
