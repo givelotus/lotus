@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium, webkit } from '../../../../wallets/vase-web/node_modules/playwright/index.mjs'
-import { ChronikClient } from '../../../../wallets/vase-web/node_modules/chronik-client/dist/index.js'
+import { ChronikClient } from '../../../../wallets/vase-web/node_modules/@lotus/chronik-client/dist/index.js'
 import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 
 const state = process.env.LOTUS_MEMBER_STATE

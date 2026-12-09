@@ -14,7 +14,7 @@ test('fetches the Explorer XPI energy-spend reference and validates its shape', 
       } }),
     };
   });
-  assert.equal(requested.url, 'https://explorer.example/v1/explorer/price');
+  assert.equal(requested.url, 'https://explorer.example/api/v1/explorer/price');
   assert.equal(requested.init.cache, 'no-store');
   assert.equal(requested.init.credentials, 'omit');
   assert.deepEqual(price, {

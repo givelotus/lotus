@@ -5,11 +5,11 @@ import { subscribeChronikBlocks, validatedSameOriginChronikUrl } from '../src/ch
 test('validatedSameOriginChronikUrl accepts exact same-origin http/https and rejects cross-origin', () => {
   assert.equal(
     validatedSameOriginChronikUrl('https://wallet.lotus.net', 'https://wallet.lotus.net'),
-    'https://wallet.lotus.net/chronik',
+    'https://wallet.lotus.net/api/v1/chronik',
   );
   assert.equal(
     validatedSameOriginChronikUrl('http://127.0.0.1:4181', 'http://127.0.0.1:4181'),
-    'http://127.0.0.1:4181/chronik',
+    'http://127.0.0.1:4181/api/v1/chronik',
   );
   assert.throws(
     () => validatedSameOriginChronikUrl('https://evil.example', 'https://wallet.lotus.net'),
@@ -50,7 +50,7 @@ test('subscribeChronikBlocks subscribes to blocks, forwards block messages, and 
   });
 
   await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.equal(capturedUrl, 'https://wallet.lotus.net/chronik');
+  assert.equal(capturedUrl, 'https://wallet.lotus.net/api/v1/chronik');
   assert.equal(subscribed, true);
   assert.equal(capturedConfig.autoReconnect, false);
 

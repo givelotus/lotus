@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { ChronikClient } from 'chronik-client';
+import { ChronikClient } from '@lotus/chronik-client';
 import { profileIdentityFailure, regtestIdentityFailure } from '../src/connect-check.js';
 import { selectVaseTestnetProfile } from '../src/testnet-review-profile.js';
 import { fetchLoopbackNode } from './loopback-node-fetch.mjs';
@@ -31,7 +31,10 @@ if ((!relay && !cookiePath) || !/^[0-9a-f]{64}$/.test(checkpoint ?? '')) {
 if (hostedTestnet && checkpoint !== testnetProfile.block_1_rpc_hex) {
   throw new Error('The hosted node must use the qualified block-one checkpoint.');
 }
-const chronik = new ChronikClient([chronikUrl]);
+const chronik = new ChronikClient({
+  baseUrl: chronikUrl,
+  fetch: (url, init) => fetchChronik(String(url).slice(chronikUrl.length), init),
+});
 
 async function readAuthorization() {
   if (relay) return undefined;
@@ -76,24 +79,58 @@ async function requestRpc(authorization, method, params = []) {
   return result;
 }
 
-async function chronikStatus(path) {
-  const response = await fetchChronik(path, {
-    redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5_000),
-  });
-  if (!response.ok) throw new Error('Lotus V2 Chronik status is unavailable.');
-  return response.json();
+function toExplorerStatusView(status) {
+  return {
+    api_version: '1',
+    ready: status.ready,
+    reason: status.reason,
+    service_epoch: status.serviceEpoch,
+    generation: status.generation !== undefined ? String(status.generation) : undefined,
+    binding: status.binding && {
+      chain_id: status.binding.chainId,
+      genesis: status.binding.genesis,
+      profile_id: status.binding.profileId,
+    },
+    indexed_anchor: status.indexedAnchor && {
+      block_id: status.indexedAnchor.blockId,
+      height: String(status.indexedAnchor.height),
+    },
+    authoritative_anchor: status.authoritativeAnchor && {
+      block_id: status.authoritativeAnchor.blockId,
+      height: String(status.authoritativeAnchor.height),
+    },
+  };
+}
+
+function toSnapshotView(snapshot) {
+  return snapshot && {
+    chain_id: snapshot.chainId,
+    genesis: snapshot.genesis,
+    profile_id: snapshot.profileId,
+    tip: snapshot.tip,
+    height: String(snapshot.height),
+    service_epoch: snapshot.serviceEpoch,
+    generation: String(snapshot.generation),
+  };
 }
 
 async function readNativeCheckpoints() {
-  const genesis = await chronikStatus('/v2/explorer/v1/blocks/by-height/0');
-  if (typeof genesis.snapshot_token !== 'string' || !genesis.snapshot_token.length) {
+  const signal = AbortSignal.timeout(5_000);
+  const genesis = await chronik.explorerBlockByHeight(0, { signal });
+  if (typeof genesis.snapshotToken !== 'string' || !genesis.snapshotToken.length) {
     throw new Error('Native Chronik did not pin the genesis observation.');
   }
-  const query = new URLSearchParams({ snapshot_token: genesis.snapshot_token });
-  const checkpoint = await chronikStatus('/v2/explorer/v1/blocks/by-height/1?' + query);
-  return [genesis, checkpoint].map(({ api_version, snapshot_token, snapshot, data }) => ({
-    version: api_version, token: snapshot_token, snapshot,
-    blockId: data?.block_id, height: data?.height, status: data?.status,
+  const checkpoint = await chronik.explorerBlockByHeight(1, {
+    snapshotToken: genesis.snapshotToken,
+    signal,
+  });
+  return [genesis, checkpoint].map((entry) => ({
+    version: '1',
+    token: entry.snapshotToken,
+    snapshot: toSnapshotView(entry.snapshot),
+    blockId: entry.block?.summary?.blockId,
+    height: entry.block?.summary ? String(entry.block.summary.height) : undefined,
+    status: entry.block?.summary?.status,
   }));
 }
 
@@ -107,13 +144,24 @@ export async function checkIdentity(request = rpc) {
       request('getblockhash', [1]),
     ]);
   // Native index snapshots require a coherent read. Parallel snapshot requests can contend.
-  const explorer = await chronikStatus('/v2/explorer/v1/status');
+  const status = await chronik.status({ signal: AbortSignal.timeout(5_000) });
+  const explorer = toExplorerStatusView(status);
   let indexed;
   if (testnetProfile) {
     indexed = { nativeCheckpoints: await readNativeCheckpoints() };
   } else {
     const [indexedGenesis, indexedBlock] = await Promise.all([chronik.block(0), chronik.block(1)]);
-    const snapshot = await chronikStatus('/v2/status');
+    const snapshot = {
+      version: 2,
+      ready: status.ready,
+      snapshot: status.binding && status.indexedAnchor && {
+        chain_id: status.binding.chainId,
+        genesis: status.binding.genesis,
+        profile_id: status.binding.profileId,
+        tip: status.indexedAnchor.blockId,
+        height: String(status.indexedAnchor.height),
+      },
+    };
     indexed = { snapshot, chronikGenesis: indexedGenesis.blockInfo?.hash,
       chronikCheckpoint: indexedBlock.blockInfo?.hash };
   }

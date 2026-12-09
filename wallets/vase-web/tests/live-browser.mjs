@@ -57,9 +57,9 @@ try {
   const button = (name) => page.getByRole('button', { name, exact: true });
   const waitText = (selector, text) => page.locator(selector).filter({ hasText: text }).waitFor({ timeout: 30_000 });
 
-  assert.equal((await fetch(`${site}/chronik/blockchain-info`)).status, 404);
-  assert.equal((await fetch(`${site}/chronik/broadcast-tx`, { method: 'POST', body: 'invalid' })).status, 403);
-  assert.equal((await fetch(`${site}/chronik/v2/status`, { headers: { 'sec-fetch-site': 'cross-site' } })).status, 403);
+  assert.equal((await fetch(`${site}/api/v1/chronik/blockchain-info`)).status, 404);
+  assert.equal((await fetch(`${site}/api/v1/chronik/broadcast-tx`, { method: 'POST', body: 'invalid' })).status, 403);
+  assert.equal((await fetch(`${site}/api/v1/chronik/status`, { headers: { 'sec-fetch-site': 'cross-site' } })).status, 403);
 
   if (!launcher) await page.goto(site);
   await page.getByLabel('Wallet password', { exact: true }).fill(password);
@@ -222,7 +222,7 @@ try {
   await button('Back to payments').click();
   const heldReads = [];
   const holdReads = route => { heldReads.push(route); };
-  await page.route('**/chronik/**', holdReads);
+  await page.route('**/api/v1/chronik/**', holdReads);
   await button('Refresh payments').click();
   await waitText('[role="status"]', 'Refreshing payments… Showing the last loaded history.');
   const savedRow = page.getByRole('button', { name: /^Sent 1 XPI/ });
@@ -234,7 +234,7 @@ try {
   await button('Settings').click();
   await page.getByRole('heading', { name: 'Settings' }).waitFor();
   await Promise.all(heldReads.map(route => route.abort().catch(() => {})));
-  await page.unroute('**/chronik/**', holdReads);
+  await page.unroute('**/api/v1/chronik/**', holdReads);
   await button('Back to balance').click();
   await waitText('[role="status"]', 'Showing the last loaded payments.');
   assert.deepEqual(await rpc('getrawmempool'), initialMempool);

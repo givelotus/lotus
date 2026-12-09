@@ -91,7 +91,7 @@ function createMockChronikServer({ upstreamHead = '', onUpgradeHook } = {}) {
   return { server, seen };
 }
 
-test('same-origin /chronik/ws upgrade proxies cleanly to upstream /ws and strips sensitive headers', async () => {
+test('same-origin /api/v1/chronik/ws upgrade proxies cleanly to upstream /ws and strips sensitive headers', async () => {
   const upstream = createMockChronikServer();
   const upstreamPort = await listen(upstream.server);
   const proxyServer = createServer((req, res) => res.writeHead(404).end());
@@ -105,7 +105,7 @@ test('same-origin /chronik/ws upgrade proxies cleanly to upstream /ws and strips
   try {
     const result = await sendUpgrade({
       port: proxyPort,
-      path: '/chronik/ws',
+      path: '/api/v1/chronik/ws',
       origin,
       headers: {
         'sec-websocket-protocol': 'chronik',
@@ -159,7 +159,7 @@ test('bidirectional head bytes are forwarded on upgrade', async () => {
       socket.on('connect', () => {
         socket.write(
           [
-            'GET /chronik/ws HTTP/1.1',
+            'GET /api/v1/chronik/ws HTTP/1.1',
             `Host: 127.0.0.1:${proxyPort}`,
             `Origin: ${origin}`,
             'Connection: Upgrade',
@@ -203,7 +203,7 @@ test('cross-origin, missing Origin, Host mismatch, and cross-site upgrades are r
   try {
     const crossOrigin = await sendUpgrade({
       port: proxyPort,
-      path: '/chronik/ws',
+      path: '/api/v1/chronik/ws',
       origin: 'https://evil.example',
     });
     assert.equal(crossOrigin.upgraded, false);
@@ -211,14 +211,14 @@ test('cross-origin, missing Origin, Host mismatch, and cross-site upgrades are r
 
     const missingOrigin = await sendUpgrade({
       port: proxyPort,
-      path: '/chronik/ws',
+      path: '/api/v1/chronik/ws',
     });
     assert.equal(missingOrigin.upgraded, false);
     assert.equal(missingOrigin.statusCode, 403);
 
     const wrongHost = await sendUpgrade({
       port: proxyPort,
-      path: '/chronik/ws',
+      path: '/api/v1/chronik/ws',
       host: 'evil.example:443',
       origin,
     });
@@ -227,7 +227,7 @@ test('cross-origin, missing Origin, Host mismatch, and cross-site upgrades are r
 
     const crossSite = await sendUpgrade({
       port: proxyPort,
-      path: '/chronik/ws',
+      path: '/api/v1/chronik/ws',
       origin,
       headers: { 'sec-fetch-site': 'cross-site' },
     });
@@ -242,7 +242,7 @@ test('cross-origin, missing Origin, Host mismatch, and cross-site upgrades are r
   }
 });
 
-test('non-/chronik/ws upgrade paths are rejected with 404', async () => {
+test('non-/api/v1/chronik/ws upgrade paths are rejected with 404', async () => {
   const upstream = createMockChronikServer();
   const upstreamPort = await listen(upstream.server);
   const proxyServer = createServer((req, res) => res.writeHead(404).end());
@@ -254,7 +254,7 @@ test('non-/chronik/ws upgrade paths are rejected with 404', async () => {
   });
 
   try {
-    for (const path of ['/ws', '/chronik/ws?foo=1', '/chronik/ws/extra', '/api/ws']) {
+    for (const path of ['/ws', '/api/v1/chronik/ws?foo=1', '/api/v1/chronik/ws/extra', '/api/ws']) {
       const result = await sendUpgrade({ port: proxyPort, path, origin });
       assert.equal(result.upgraded, false, `expected ${path} to be rejected`);
       assert.equal(result.statusCode, 404, `expected 404 for ${path}`);
@@ -301,12 +301,12 @@ test('upstream refusal returns 502 and upstream handshake stall returns 504 with
   });
 
   try {
-    const res502 = await sendUpgrade({ port: port502, path: '/chronik/ws', origin: origin502 });
+    const res502 = await sendUpgrade({ port: port502, path: '/api/v1/chronik/ws', origin: origin502 });
     assert.equal(res502.upgraded, false);
     assert.equal(res502.statusCode, 502);
     assert.equal(proxy502.activeCount(), 0);
 
-    const res504 = await sendUpgrade({ port: port504, path: '/chronik/ws', origin: origin504 });
+    const res504 = await sendUpgrade({ port: port504, path: '/api/v1/chronik/ws', origin: origin504 });
     assert.equal(res504.upgraded, false);
     assert.equal(res504.statusCode, 504);
     assert.equal(proxy504.activeCount(), 0);
@@ -355,7 +355,7 @@ test('client disconnect during upstream handshake destroys upstream socket clean
     await new Promise((resolve) => client.once('connect', resolve));
     client.write(
       [
-        'GET /chronik/ws HTTP/1.1',
+        'GET /api/v1/chronik/ws HTTP/1.1',
         `Host: 127.0.0.1:${proxyPort}`,
         `Origin: ${origin}`,
         'Connection: Upgrade',
@@ -397,13 +397,13 @@ test('active WebSocket connection cap rejects excess connections with 503', asyn
   });
 
   try {
-    const first = await sendUpgrade({ port: proxyPort, path: '/chronik/ws', origin });
-    const second = await sendUpgrade({ port: proxyPort, path: '/chronik/ws', origin });
+    const first = await sendUpgrade({ port: proxyPort, path: '/api/v1/chronik/ws', origin });
+    const second = await sendUpgrade({ port: proxyPort, path: '/api/v1/chronik/ws', origin });
     assert.equal(first.upgraded, true);
     assert.equal(second.upgraded, true);
     assert.equal(proxy.activeCount(), 2);
 
-    const third = await sendUpgrade({ port: proxyPort, path: '/chronik/ws', origin });
+    const third = await sendUpgrade({ port: proxyPort, path: '/api/v1/chronik/ws', origin });
     assert.equal(third.upgraded, false);
     assert.equal(third.statusCode, 503);
 

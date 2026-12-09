@@ -109,13 +109,18 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
     return validated.scriptPubKey.slice(18)
   }
 
+  const b64ToHex = value => typeof value === 'string' && value.length > 0 ? Buffer.from(value, 'base64').toString('hex') : ''
+  const hexToB64 = value => Buffer.from(value, 'hex').toString('base64')
+
   async function readHistory(path, body, snapshotToken) {
     try {
-      const url = new URL('http://127.0.0.1:' + chronikPort + '/v2/explorer/v1' + path)
+      const url = new URL('http://127.0.0.1:' + chronikPort + path)
       if (snapshotToken) url.searchParams.set('snapshot_token', snapshotToken)
       const response = await fetchLoopbackNode(url, {
         method: body ? 'POST' : 'GET',
-        headers: body ? { 'Content-Type': 'application/json' } : {},
+        headers: body
+          ? { 'Content-Type': 'application/json', Accept: 'application/json' }
+          : { Accept: 'application/json' },
         body: body ? JSON.stringify(body) : undefined,
         redirect: 'error',
         signal: AbortSignal.timeout(3500),
@@ -123,7 +128,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
       if (response.status === 409) throw new MemberPoolError(409, 'The chain changed. Reload payout history.')
       if (!response.ok) throw new Error('Unexpected Chronik response')
       const envelope = await response.json()
-      if (envelope.api_version !== '1' || envelope.coverage?.complete !== true
+      if (envelope.coverage?.complete !== true
           || envelope.coverage.scope !== 'canonical_confirmed' || envelope.coverage.from_height !== '0'
           || envelope.coverage.through_height !== envelope.snapshot?.height
           || typeof envelope.snapshot_token !== 'string' || !envelope.snapshot_token
@@ -137,25 +142,28 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
 
   function checkPayoutIndex(anchor, rpcBefore) {
     const checkpointWire = toWireHash(checkpoint)
-    if (anchor.snapshot.genesis !== selected.chronikGenesis
-        || anchor.snapshot.chain_id !== selected.signingChainId
-        || anchor.snapshot.profile_id !== selected.chronikProfileId
-        || anchor.data?.block_id !== checkpointWire || anchor.data?.height !== '1' || anchor.data?.status !== 'confirmed'
-        || !decimalPattern.test(anchor.snapshot.height) || BigInt(anchor.snapshot.height) < 1n
-        || (anchor.snapshot.height === '1' && anchor.snapshot.tip !== checkpointWire)) {
+    const summary = anchor.block?.summary
+    const snap = anchor.snapshot
+    const tipHex = b64ToHex(snap?.tip)
+    if (b64ToHex(snap?.genesis) !== selected.chronikGenesis
+        || b64ToHex(snap?.chain_id) !== selected.signingChainId
+        || b64ToHex(snap?.profile_id) !== selected.chronikProfileId
+        || b64ToHex(summary?.block_id) !== checkpointWire || summary?.height !== '1' || summary?.status !== 'confirmed'
+        || !decimalPattern.test(snap?.height) || BigInt(snap.height) < 1n
+        || (snap.height === '1' && tipHex !== checkpointWire)) {
       throw new MemberPoolError(503, 'The payout index does not match this private chain.')
     }
 
-    if (!hashPattern.test(rpcBefore.bestblockhash) || String(rpcBefore.blocks) !== anchor.snapshot.height
-        || toWireHash(rpcBefore.bestblockhash) !== anchor.snapshot.tip) {
+    if (!hashPattern.test(rpcBefore.bestblockhash) || String(rpcBefore.blocks) !== snap.height
+        || toWireHash(rpcBefore.bestblockhash) !== tipHex) {
       throw new MemberPoolError(503, 'The payout index and mining node are on different chain tips.')
     }
   }
 
   async function checkPeerTestnetIndex(request = rpc) {
-    const [anchor, tip] = await Promise.all([readHistory('/blocks/by-height/1'), request('getblockchaininfo')])
+    const [anchor, tip] = await Promise.all([readHistory('/explorer/blocks/by-height/1'), request('getblockchaininfo')])
     checkPayoutIndex(anchor, tip)
-    return anchor.snapshot.tip
+    return b64ToHex(anchor.snapshot.tip)
   }
 
   async function payoutHistory(userId, cursor) {
@@ -165,13 +173,15 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
     }
     const { profile, address } = reviewLink(userId)
     const [config, policy, anchor, rpcBefore] = await Promise.all([
-      checkNode(profile), addressPolicy(address), readHistory('/blocks/by-height/1'), rpc('getblockchaininfo'),
+      checkNode(profile), addressPolicy(address), readHistory('/explorer/blocks/by-height/1'), rpc('getblockchaininfo'),
     ])
     checkPayoutIndex(anchor, rpcBefore)
     const [, root] = nativeKeyPolicy.exec(policy)
     const page = await readHistory('/branches/outputs',
-      { any_branch: [root], page_size: '25', ...(cursor === null ? {} : { cursor }) }, anchor.snapshot_token)
-    const { items, exhausted, next_cursor: nextCursor } = page.data ?? {}
+      { any_branch: [hexToB64(root)], page_size: 25, ...(cursor === null ? {} : { cursor }) }, anchor.snapshot_token)
+    const items = page.items
+    const exhausted = page.exhausted
+    const nextCursor = page.next_cursor ? page.next_cursor : null
     if (page.snapshot_token !== anchor.snapshot_token
         || Object.keys(anchor.snapshot).some(key => page.snapshot[key] !== anchor.snapshot[key])
         || !Array.isArray(items) || items.length > 25 || typeof exhausted !== 'boolean'
@@ -188,11 +198,13 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
     const maturity = Number.isSafeInteger(maturityBlocks) && maturityBlocks > 0 ? BigInt(maturityBlocks) : null
     for (const item of items) {
       const record = item?.record
-      if (record?.creation?.tx_index !== '0' || record.flags !== '0' || record.branches?.length !== 1
-          || record.branches[0] !== root || record.paths?.length !== 1
-          || record.paths[0]?.length !== 1 || record.paths[0][0] !== '0') continue
-      if (!hashPattern.test(record.txid) || record.creation.txid !== record.txid
-          || !decimalPattern.test(record.value) || !decimalPattern.test(record.out_idx)
+      const txidHex = b64ToHex(record?.txid)
+      const creationTxidHex = b64ToHex(record?.creation?.txid)
+      if (record?.creation?.tx_index !== 0 || record.flags !== 0 || record.branches?.length !== 1
+          || b64ToHex(record.branches[0]) !== root || record.paths?.length !== 1
+          || record.paths[0]?.indices?.length !== 1 || record.paths[0].indices[0] !== 0) continue
+      if (!hashPattern.test(txidHex) || creationTxidHex !== txidHex
+          || !decimalPattern.test(record.value) || !Number.isInteger(record.out_idx) || record.out_idx < 0
           || !decimalPattern.test(record.creation.height)
           || BigInt(record.creation.height) > tipHeight) {
         throw new MemberPoolError(503, 'The payout index returned an invalid reward.')
@@ -201,7 +213,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
         // A candidate payment spends at the next height, not at the indexed tip.
         const blocksRemaining = maturity === null ? null : maturity + BigInt(record.creation.height) - (tipHeight + 1n)
         payouts.push({
-          txid: record.txid, output: record.out_idx, height: record.creation.height, atoms: record.value,
+          txid: txidHex, output: String(record.out_idx), height: record.creation.height, atoms: record.value,
           blocksToMaturity: blocksRemaining === null ? null : Number(blocksRemaining > 0n ? blocksRemaining : 0n),
         })
       }

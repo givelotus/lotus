@@ -1,10 +1,10 @@
 # Explorer API, network stats, and energy-spend price oracle
 
-Status: active development draft, promoting and extending the `/v1/explorer` contract ([implementation plan](research/plans/lotus-v2-explorer-api.md)) with canonical network statistics, circulation/burn accounting, hosted pool telemetry (Issue #47), and the PoW energy-spend XPI price oracle.
+Status: active development draft, promoting and extending the `/api/v1/explorer` contract ([implementation plan](research/plans/lotus-v2-explorer-api.md)) with canonical network statistics (`/api/v1/stats`), circulation/burn accounting, hosted pool telemetry (Issue #47), and the PoW energy-spend XPI price oracle.
 
 ## Representation and common envelope
 
-All Explorer data endpoints live under `/v1/explorer` (where `v1` is the Explorer API major version; Lotus Legacy endpoints, if ever added, use `/legacy/explorer`).
+All Explorer data endpoints live under `/api/v1/explorer` (where `v1` is the Explorer API major version; Lotus Legacy endpoints, if ever added, use `/legacy/explorer`). Underlying `lotusd` Chronik routes live at the bare Chronik root (`/{status,branches/*,outputs/*}` and `/explorer/*`), serving binary Protobuf (`application/x-protobuf`) by default and canonical Proto3 JSON on `Accept: application/json`.
 
 - **Hashes:** 64 lowercase hex characters in native digest/wire order (never reversed).
 - **Integers and amounts:** All integers in new routes (heights, counts, flags, atom amounts) are canonical unsigned decimal strings. Fixed-point ratios and prices (`avu_per_xpi`, `usd_per_xpi`, `usd_per_kwh`, `inflation_pct`) are canonical decimal strings with explicit units. Booleans remain JSON booleans; unavailable values are `null` (never `0`).
@@ -37,7 +37,7 @@ Every data route accepts optional `snapshot_token` to pin multi-request views to
 
 ### Capabilities (`/status`)
 
-`/v1/explorer/status` reports `capabilities` booleans so clients degrade honestly:
+`/api/v1/explorer/status` reports `capabilities` booleans so clients degrade honestly:
 
 `blocks`, `transactions`, `transaction_wire`, `outputs`, `assets`, `asset_events`, `branches`, `accepted_pool`, `detached_history`, `finality`, `stats`, `pool_telemetry`, `price_oracle`.
 
@@ -109,7 +109,7 @@ For hardware assumption e (joules per billion complete trials) and electricity r
 
 The public testnet uses `assumptions.reward_basis = "native_coinbase_payout"`, summing qualified gross plain-native coinbase outputs across all recipients. This is a proxy, not qualified miner share, gross issuance or spendable supply. Other profiles use `verified_miner_reward`; if not proven the reference is null. Missing denominators, energy assumptions or retail rates yield null, never zero. Calculation coverage distinguishes post-genesis included blocks (priced_blocks), known work, known payout and dated hardware/electricity inputs. Source freshness is independent of a missing reward denominator. Current calculation_inputs groups exact work and matching payout atoms by applied efficiency/electricity observation IDs; use their exact rational and decimal values to reproduce the quote without multiplying rounded average fields. Durable bucket rows include exact expected work and matching reward atoms. Current EIA industrial US monthly retail series is attributed to EIA EPM Table 5.3; hardware model scenario is explicitly not a measured benchmark. See `/oracle/methodology` and observation resources for provenance.
 
-### Public routes (relative to /v1/explorer)
+### Public routes (relative to /api/v1/explorer)
 
 | GET path | Query semantics |
 |---|---|

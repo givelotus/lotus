@@ -152,7 +152,7 @@ class DiscoveryTransport:
             channel.settimeout(remaining(self.deadline))
             channel.connect((self.url.hostname, self.url.port))
             connection.request("GET" if payload is None else "POST", path,
-                               body=data, headers={"Content-Type": "application/json"})
+                               body=data, headers={"Content-Type": "application/json", "Accept": "application/json"})
             response = connection.getresponse()
             if response.status in (409, 503):
                 raise discovery_api.RetryDiscovery("Chronik snapshot unavailable")

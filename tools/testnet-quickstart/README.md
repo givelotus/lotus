@@ -38,7 +38,7 @@ What `start-testnet.sh` does automatically:
 | Interface | URL | Highlights |
 |---|---|---|
 | **Lotus V2 Workbench & Studio** | `http://127.0.0.1:32180` | Live 3-node cluster status, 134-byte V2 header inspector (`TxRoot`, `StateRoot`, `SubtreeA`), 50/25/25 coinbase split bar, 1-click Tx & Batch Burst sender, Block/Tx/UTXO inspector, and interactive `.lotus` Contract Compiler Studio |
-| **Explorer V2 (`explorer`)** | `http://127.0.0.1:32181` | Server-side rendered V2 block/tx/token/contract explorer backed by `/v1/explorer/*` envelopes |
+| **Explorer V2 (`explorer`)** | `http://127.0.0.1:32181` | Server-side rendered V2 block/tx/token/contract explorer backed by `/api/v1/explorer/*` envelopes |
 
 ---
 

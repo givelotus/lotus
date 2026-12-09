@@ -27,12 +27,12 @@
     "test:signin-web": "node tests/sign-in-web-browser.mjs"
   },
   "dependencies": {
+    "@lotus/chronik-client": "file:../../sdk/typescript/chronik-client",
     "@metamask/browser-passworder": "6.0.0",
     "@noble/curves": "1.9.1",
     "@noble/hashes": "1.8.0",
     "@serenity-kit/opaque": "1.1.0",
     "buffer": "6.0.3",
-    "chronik-client": "4.3.1",
     "jsqr": "1.4.0",
     "qrcode": "1.5.4",
     "vue": "3.5.46"

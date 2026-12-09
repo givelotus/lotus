@@ -1,18 +1,32 @@
 package main
 
 import (
-	"encoding/json"
+	"bytes"
+	"encoding/hex"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/chronikpb"
+	"google.golang.org/protobuf/proto"
 )
 
 // Matched validateaddress and the native Chronik record of a browser-mined
 // testnet reward on the isolated 3249a74ce93f Linux candidate.
 const minedTestAddress = "txpi1py3ne5vhyr8ffdyemxeag3yzmgc26ada4ja8um2lsg2u7nk6yj7vq3zgpmcvy"
 const minedTestBranch = "1512f44495c940c04bc0874789a76c3d0f99b5f5a2d67d3b5edea772001f21d9"
+
+func mustDecodeHex(t *testing.T, s string) []byte {
+	t.Helper()
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
 
 func TestMiningRewardBranchMatchesDaemon(t *testing.T) {
 	profile := walletLinkProfile{AddressHRP: "txpi"}
@@ -31,9 +45,11 @@ func TestPayoutPagePinsChronikAndCountsMaturity(t *testing.T) {
 		genesis: strings.Repeat("a", 64), chainID: strings.Repeat("b", 64),
 		indexID: strings.Repeat("c", 64), coinbaseMaturity: 100,
 	}
+	branchBytes := mustDecodeHex(t, minedTestBranch)
 	for _, name := range []string{"valid", "wrong-checkpoint", "different-generation", "redirect"} {
 		t.Run(name, func(t *testing.T) {
 			txid := strings.Repeat("f", 64)
+			txidBytes := mustDecodeHex(t, txid)
 			var calls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
@@ -41,47 +57,91 @@ func TestPayoutPagePinsChronikAndCountsMaturity(t *testing.T) {
 					http.Redirect(w, r, "/redirected", http.StatusFound)
 					return
 				}
-				snapshot := miningIndexSnapshot{
-					Genesis: profile.genesis, ChainID: profile.chainID, Profile: profile.indexID,
-					Tip: strings.Repeat("e", 64), Height: "2", Epoch: "test-epoch", Generation: "7",
+				if r.Header.Get("Accept") != miningProtobufContentType {
+					t.Errorf("expected Accept %q, got %q", miningProtobufContentType, r.Header.Get("Accept"))
 				}
-				isAnchor := r.Method == "GET" && r.URL.Path == "/v2/explorer/v1/blocks/by-height/1"
-				var data any
+				snapshot := &chronikpb.LotusSnapshot{
+					Genesis:      mustDecodeHex(t, profile.genesis),
+					ChainId:      mustDecodeHex(t, profile.chainID),
+					ProfileId:    mustDecodeHex(t, profile.indexID),
+					Tip:          mustDecodeHex(t, strings.Repeat("e", 64)),
+					Height:       2,
+					ServiceEpoch: []byte("0123456789abcdef"),
+					Generation:   7,
+				}
+				coverage := &chronikpb.LotusCoverage{
+					Complete:      true,
+					FromHeight:    0,
+					Scope:         "canonical_confirmed",
+					ThroughHeight: snapshot.Height,
+				}
+				var msg proto.Message
+				isAnchor := r.Method == "GET" && r.URL.Path == "/explorer/blocks/by-height/1"
 				if isAnchor {
 					checkpoint := profile.Checkpoint
 					if name == "wrong-checkpoint" {
 						checkpoint = strings.Repeat("9", 64)
 					}
-					data = map[string]any{"block_id": checkpoint, "height": "1", "status": "confirmed"}
+					msg = &chronikpb.LotusBlockResponse{
+						SnapshotToken: "same-snapshot",
+						Snapshot:      snapshot,
+						Coverage:      coverage,
+						Block: &chronikpb.LotusBlockDetail{
+							Summary: &chronikpb.LotusBlockSummary{
+								BlockId: mustDecodeHex(t, checkpoint),
+								Height:  1,
+								Status:  "confirmed",
+							},
+						},
+					}
 				} else {
-					if r.Method != "POST" || r.URL.Path != "/v2/explorer/v1/branches/outputs" ||
-						r.URL.Query().Get("snapshot_token") != "same-snapshot" {
-						t.Error("unexpected index request", r.Method, r.URL)
+					if r.Method != "POST" || r.URL.Path != "/branches/outputs" ||
+						r.URL.Query().Get("snapshot_token") != "same-snapshot" ||
+						r.Header.Get("Content-Type") != miningProtobufContentType {
+						t.Error("unexpected index request", r.Method, r.URL, r.Header.Get("Content-Type"))
 					}
-					var query struct {
-						Roots []string `json:"any_branch"`
-						Size  string   `json:"page_size"`
-					}
-					if json.NewDecoder(r.Body).Decode(&query) != nil || len(query.Roots) != 1 ||
-						query.Roots[0] != minedTestBranch || query.Size != "25" {
-						t.Error("incorrect branch query", query)
+					rawBody, err := io.ReadAll(r.Body)
+					var query chronikpb.BranchQueryRequest
+					if err != nil || proto.Unmarshal(rawBody, &query) != nil ||
+						len(query.AnyBranch) != 1 || !bytes.Equal(query.AnyBranch[0], branchBytes) ||
+						query.GetPageSize() != 25 {
+						t.Error("incorrect branch query", &query)
 					}
 					if name == "different-generation" {
-						snapshot.Generation = "8"
+						snapshot.Generation = 8
 					}
-					record := func(index string) map[string]any {
-						return map[string]any{"record": map[string]any{
-							"txid": txid, "out_idx": "0", "value": "5000000000", "flags": "0",
-							"branches": []string{minedTestBranch}, "paths": [][]string{{"0"}},
-							"creation": map[string]any{"txid": txid, "height": "2", "tx_index": index},
-						}}
+					record := func(index uint32) *chronikpb.BranchMatch {
+						return &chronikpb.BranchMatch{
+							Record: &chronikpb.LotusOutputRecord{
+								Txid:     txidBytes,
+								OutIdx:   0,
+								Value:    5000000000,
+								Flags:    0,
+								Branches: [][]byte{branchBytes},
+								Paths:    []*chronikpb.LotusBranchPath{{Indices: []uint32{0}}},
+								Creation: &chronikpb.LotusTxLocation{
+									Txid:    txidBytes,
+									Height:  2,
+									TxIndex: index,
+								},
+							},
+						}
 					}
-					data = map[string]any{"items": []any{record("0"), record("1")}, "next_cursor": nil, "exhausted": true}
+					msg = &chronikpb.BranchQueryResponse{
+						SnapshotToken: "same-snapshot",
+						Snapshot:      snapshot,
+						Coverage:      coverage,
+						Items:         []*chronikpb.BranchMatch{record(0), record(1)},
+						NextCursor:    "",
+						Exhausted:     true,
+					}
 				}
-				_ = json.NewEncoder(w).Encode(map[string]any{
-					"api_version": "1", "snapshot_token": "same-snapshot", "snapshot": snapshot, "data": data,
-					"coverage": map[string]any{"complete": true, "from_height": "0", "scope": "canonical_confirmed", "through_height": snapshot.Height},
-				})
+				raw, err := proto.Marshal(msg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				w.Header().Set("Content-Type", miningProtobufContentType)
+				_, _ = w.Write(raw)
 			}))
 			defer server.Close()
 			index, err := newMiningPayoutIndex(server.URL, &profile)

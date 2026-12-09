@@ -2,7 +2,7 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { exactRequestHost } from './shared-account-proxy.mjs';
 
-export const CHRONIK_WS_PATH = '/chronik/ws';
+export const CHRONIK_WS_PATH = '/api/v1/chronik/ws';
 export const DEFAULT_MAX_WS_CONNECTIONS = 64;
 export const DEFAULT_WS_IDLE_TIMEOUT_MS = 10 * 60_000;
 export const DEFAULT_WS_CONNECT_TIMEOUT_MS = 10_000;

@@ -4,6 +4,7 @@
 Uses the native wallet harness unchanged. No mocked HTTP, synthetic DB insertion,
 manual payment mining, or production directory/port is used.
 """
+import base64
 import importlib.util
 import json
 from pathlib import Path
@@ -74,7 +75,7 @@ def main(argv=None):
             while True:
                 request=urllib.request.Request(self.http_address+path,
                     data=None if body is None else json.dumps(body).encode(),
-                    headers={'Content-Type':'application/json'}, method='GET' if body is None else 'POST')
+                    headers={'Content-Type':'application/json','Accept':'application/json'}, method='GET' if body is None else 'POST')
                 try:
                     with urllib.request.urlopen(request,timeout=min(2,max(.01,end-time.monotonic()))) as response:
                         code=response.status; raw=response.read(262145)
@@ -86,26 +87,29 @@ def main(argv=None):
                 if code==503:
                     require(time.monotonic()<end,'Chronik remained unavailable beyond deadline')
                     time.sleep(.025);continue
-                if code==409 and expected==200 and value.get('error')=='stale_cursor':raise SnapshotChanged()
+                if code==409 and expected==200 and value.get('code') in ('stale_cursor','stale_snapshot'):raise SnapshotChanged()
                 if code!=expected and self.auditing and hasattr(self,'audit_tip') and self.raw('status').get('tip')!=self.audit_tip:raise SnapshotChanged()
                 require(code==expected,'unexpected HTTP status '+str((code,expected,path,value)))
                 return value
         def pages(self, route, query):
-            results=[]; cursor=None; seen=set(); snapshot=None
+            results=[]; cursor=''; seen=set(); snapshot=None
             for _ in range(256):
-                page=self.http(route,dict(query,page_size=1,cursor=cursor))
-                if page['snapshot']['tip']!=self.audit_tip:raise SnapshotChanged()
-                require(page['version']==2 and page['confirmed_only'] is True,'confirmed API identity')
-                if snapshot is not None and snapshot!=page['snapshot']:raise SnapshotChanged()
-                snapshot=page['snapshot']
-                require(len(page['outputs'])<=1,'page_size ignored')
-                for item in page['outputs']:
-                    row=item['record']; key=(row['txid'],row['out_idx'])
+                req_body=dict(query,page_size=1)
+                if cursor:req_body['cursor']=cursor
+                page=self.http(route,req_body)
+                page_snap=page['snapshot']
+                if base64.b64decode(page_snap['tip']).hex()!=self.audit_tip:raise SnapshotChanged()
+                require(page['coverage']['complete'] is True and page['coverage']['scope']=='canonical_confirmed','confirmed API identity')
+                if snapshot is not None and snapshot!=page_snap:raise SnapshotChanged()
+                snapshot=page_snap
+                require(len(page['items'])<=1,'page_size ignored')
+                for item in page['items']:
+                    row=item['record']; key=(base64.b64decode(row['txid']).hex(),row['out_idx'])
                     require(key not in seen,'pagination duplicated an outpoint')
                     seen.add(key); results.append(item)
-                cursor=page['cursor']
-                if cursor is None:return results,snapshot
-                require(isinstance(cursor,str) and len(cursor)==348,'cursor transport shape')
+                cursor=page.get('next_cursor') or ''
+                if not cursor:return results,snapshot
+                require(isinstance(cursor,str) and len(cursor)<=2048,'cursor transport shape')
             raise AssertionError('pagination exceeded bounded local corpus')
         def audit(self, force=False):
             if self.auditing or self.http_address is None:return
@@ -120,72 +124,76 @@ def main(argv=None):
         def audit_once(self, force=False):
             try:
                 end=time.monotonic()+self.timeout
+                b64=lambda h:base64.b64encode(bytes.fromhex(h)).decode('ascii')
+                unb64=lambda s:base64.b64decode(s).hex()
                 while True:
                     native=self.raw('status')
-                    current=self.http('/v2/status')
-                    if current['ready'] and current['snapshot']['tip']==native.get('tip'):break
+                    current=self.http('/status')
+                    if current['ready'] and unb64(current['indexed_anchor']['block_id'])==native.get('tip'):break
                     require(time.monotonic()<end,'HTTP/native authoritative tip did not converge')
                     time.sleep(.025)
-                snapshot=current['snapshot']; tip=snapshot['tip']; self.audit_tip=tip
-                require(current['version']==2 and current['confirmed_only'] and current['pool_indexed'] is False,'HTTP status scope mismatch')
-                require(snapshot['chain_id']==native['chain_id'] and snapshot['profile_id']==native['profile_digest'] and snapshot['height']==str(native['height']),'HTTP/native profile or height mismatch')
+                binding=current['binding']; anchor=current['indexed_anchor']
+                tip=unb64(anchor['block_id']); self.audit_tip=tip
+                snapshot=dict(chain_id=binding['chain_id'],genesis=binding['genesis'],profile_id=binding['profile_id'],
+                              tip=anchor['block_id'],height=anchor['height'],service_epoch=current['service_epoch'],
+                              generation=current['generation'])
+                require(current['coverage']['complete'] and current['capabilities']['accepted_pool'] is False,'HTTP status scope mismatch')
+                require(unb64(binding['chain_id'])==native['chain_id'] and unb64(binding['profile_id'])==native['profile_digest'] and anchor['height']==str(native['height']),'HTTP/native profile or height mismatch')
                 roots=sorted({json.loads(path.read_text())['policy']['root'] for path in output.glob('payment-artifact-*.json')})
                 key=(tip,tuple(roots))
                 if not roots or (key in self.audited and not force):return
-                query=dict(any_branch=roots)
-                history,_=self.pages('/v2/branches/outputs',query)
-                utxos,_=self.pages('/v2/branches/utxos',query)
-                hist={ (v['record']['txid'],v['record']['out_idx']):v for v in history }
-                unspent={ (v['record']['txid'],v['record']['out_idx']):v for v in utxos }
+                query=dict(any_branch=[b64(r) for r in roots])
+                history,_=self.pages('/branches/outputs',query)
+                utxos,_=self.pages('/branches/utxos',query)
+                hist={ (unb64(v['record']['txid']),v['record']['out_idx']):v for v in history }
+                unspent={ (unb64(v['record']['txid']),v['record']['out_idx']):v for v in utxos }
                 require(len(hist)==len(history) and len(unspent)==len(utxos),'duplicate matching output')
-                require(set(unspent)=={k for k,v in hist.items() if v['record']['spend'] is None},'UTXO set differs from unspent history')
+                require(set(unspent)=={k for k,v in hist.items() if v['record'].get('spend') is None},'UTXO set differs from unspent history')
                 for point,item in hist.items():
                     row=item['record']
                     require(isinstance(row['value'],str) and row['value'].isdigit() and str(int(row['value']))==row['value'] and 0<=int(row['value'])<2**64,'uint64 value must be canonical decimal string')
                     require(isinstance(row['creation']['height'],str),'creation height must be string')
-                    require(row['branches'] and set(row['branches'])<=set(roots),'unexpected Payment policy roots')
+                    row_branches=[unb64(b) for b in row['branches']]
+                    require(row_branches and set(row_branches)<=set(roots),'unexpected Payment policy roots')
                     require(item['matching_positions']==[0],'single Payment root must match position zero exactly')
                     native_coin=self.raw('coin',txid=point[0],index=point[1])
                     if native_coin.get('tip')!=tip:raise SnapshotChanged()
                     require((native_coin['coin'] is not None)==(point in unspent),'HTTP/native UTXO presence differs')
-                    if point in unspent:
-                        direct=self.http('/v2/utxos/'+point[0]+'/'+str(point[1]))
-                        if direct['snapshot']!=snapshot:raise SnapshotChanged()
-                        require(direct['record']==row,'direct UTXO lookup differs from branch query')
-                    else:
-                        self.http('/v2/utxos/'+point[0]+'/'+str(point[1]),expected=404)
+                    direct=self.http('/outputs/'+point[0]+'/'+str(point[1]))
+                    if direct['snapshot']!=snapshot:raise SnapshotChanged()
+                    require(direct['output']==row,'direct output lookup differs from branch query')
                     if point[0] in known_coinbases:
                         cb=known_coinbases[point[0]]
-                        require(point[1]==0 and row['value']==cb['coinbase_value'] and row['creation']['block_id']==cb['block_id'],'coinbase history does not match native mining result')
-                    observed.setdefault(point,[]).append(dict(node=self.label,tip=tip,present=point in unspent,spend=row['spend']))
+                        require(point[1]==0 and row['value']==cb['coinbase_value'] and unb64(row['creation']['block_id'])==cb['block_id'],'coinbase history does not match native mining result')
+                    observed.setdefault(point,[]).append(dict(node=self.label,tip=tip,present=point in unspent,spend=row.get('spend')))
                 # OR union and same-output AND: each Payment has exactly one
                 # branch, so A(position0) AND B(anywhere) must never match.
                 if len(roots)==2:
                     singles=[]
                     for root in roots:
-                        matches,_=self.pages('/v2/branches/utxos',dict(any_branch=[root]))
-                        singles.append({(i['record']['txid'],i['record']['out_idx']) for i in matches})
-                        positional,_=self.pages('/v2/branches/utxos',dict(positions=[dict(position=0,roots=[root])]))
-                        require(singles[-1]=={(i['record']['txid'],i['record']['out_idx']) for i in positional},'position-zero root set mismatch')
+                        matches,_=self.pages('/branches/utxos',dict(any_branch=[b64(root)]))
+                        singles.append({(unb64(i['record']['txid']),i['record']['out_idx']) for i in matches})
+                        positional,_=self.pages('/branches/utxos',dict(positions=[dict(position=0,roots=[b64(root)])]))
+                        require(singles[-1]=={(unb64(i['record']['txid']),i['record']['out_idx']) for i in positional},'position-zero root set mismatch')
                     require(set(unspent)==singles[0]|singles[1] and not singles[0]&singles[1],'OR branch union/dedup mismatch')
-                    mixed,_=self.pages('/v2/branches/utxos',dict(any_branch=[roots[0]],positions=[dict(position=0,roots=[roots[1]])]))
+                    mixed,_=self.pages('/branches/utxos',dict(any_branch=[b64(roots[0])],positions=[dict(position=0,roots=[b64(roots[1])])]))
                     require(not mixed,'AND matched roots on different outputs')
-                    missing,_=self.pages('/v2/branches/utxos',dict(positions=[dict(position=1,roots=roots)]))
+                    missing,_=self.pages('/branches/utxos',dict(positions=[dict(position=1,roots=[b64(r) for r in roots])]))
                     require(not missing,'single-root Payment matched nonexistent position one')
                 # Persist a real history continuation and reject it after a tip
                 # transition. A restart at the same tip retains its validity.
-                page=self.http('/v2/branches/outputs',dict(query,page_size=1))
+                page=self.http('/branches/outputs',dict(query,page_size=1))
                 old=cursors.get(str(self.command[3]))
                 if old and old['roots']==roots:
                     if old['tip']!=tip:
-                        self.http('/v2/branches/outputs',dict(query,page_size=1,cursor=old['cursor']),expected=409)
+                        self.http('/branches/outputs',dict(query,page_size=1,cursor=old['cursor']),expected=409)
                         record('stale-cursor-rejected',node=self.label,old_tip=old['tip'],tip=tip)
                     elif old['label']!=self.label:
-                        self.http('/v2/branches/outputs',dict(query,page_size=1,cursor=old['cursor']))
+                        self.http('/branches/outputs',dict(query,page_size=1,cursor=old['cursor']))
                         record('restart-cursor-persisted',node=self.label,tip=tip)
-                if page['cursor']:cursors[str(self.command[3])]=dict(tip=tip,roots=roots,cursor=page['cursor'],label=self.label)
-                final=self.http('/v2/status')
-                if not final['ready'] or final['snapshot']!=snapshot:raise SnapshotChanged()
+                if page.get('next_cursor'):cursors[str(self.command[3])]=dict(tip=tip,roots=roots,cursor=page['next_cursor'],label=self.label)
+                final=self.http('/status')
+                if not final['ready'] or unb64(final['indexed_anchor']['block_id'])!=tip or final['generation']!=current['generation']:raise SnapshotChanged()
                 self.audited.add(key)
                 record('native-http-snapshot',node=self.label,snapshot=snapshot,history=history,utxos=utxos)
             finally:pass

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -14,9 +13,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/chronikpb"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/zeebo/blake3"
+	"google.golang.org/protobuf/proto"
 )
 
 const miningPayoutPath = "/api/member/mining/payouts"
@@ -79,64 +80,53 @@ func miningRewardBranch(address string, profile walletLinkProfile) (string, bool
 	return hex.EncodeToString(digest[:]), true
 }
 
-type miningIndexSnapshot struct {
-	Genesis    string `json:"genesis"`
-	ChainID    string `json:"chain_id"`
-	Profile    string `json:"profile_id"`
-	Tip        string `json:"tip"`
-	Height     string `json:"height"`
-	Epoch      string `json:"service_epoch"`
-	Generation string `json:"generation"`
+const miningProtobufContentType = "application/x-protobuf"
+
+func validMiningCoverage(cov *chronikpb.LotusCoverage, snap *chronikpb.LotusSnapshot, token string) bool {
+	return snap != nil && cov != nil &&
+		token != "" && len(token) <= 2048 &&
+		cov.Complete && cov.FromHeight == 0 && cov.Scope == "canonical_confirmed" &&
+		cov.ThroughHeight == snap.Height
 }
 
-type miningIndexEnvelope struct {
-	Version  string              `json:"api_version"`
-	Token    string              `json:"snapshot_token"`
-	Snapshot miningIndexSnapshot `json:"snapshot"`
-	Coverage struct {
-		Complete bool   `json:"complete"`
-		From     string `json:"from_height"`
-		Through  string `json:"through_height"`
-		Scope    string `json:"scope"`
-	} `json:"coverage"`
-	Data json.RawMessage `json:"data"`
-}
-
-func (index *miningPayoutIndex) read(ctx context.Context, path, token string, body []byte) (miningIndexEnvelope, error) {
-	var result miningIndexEnvelope
+func (index *miningPayoutIndex) readProto(ctx context.Context, path, token string, reqMsg, respMsg proto.Message) error {
 	u := *index.origin
-	u.Path = "/v2/explorer/v1" + path
+	u.Path = path
 	method := http.MethodGet
-	if body != nil {
+	var body []byte
+	if reqMsg != nil {
+		var err error
+		body, err = proto.Marshal(reqMsg)
+		if err != nil {
+			return err
+		}
 		method = http.MethodPost
 		u.RawQuery = url.Values{"snapshot_token": {token}}.Encode()
 	}
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), bytes.NewReader(body))
 	if err != nil {
-		return result, err
+		return err
 	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", miningProtobufContentType)
+	if reqMsg != nil {
+		req.Header.Set("Content-Type", miningProtobufContentType)
 	}
 	resp, err := index.client.Do(req)
 	if err != nil {
-		return result, err
+		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusConflict {
-		return result, errMiningSnapshotChanged
+		return errMiningSnapshotChanged
 	}
 	if resp.StatusCode != http.StatusOK {
-		return result, errMiningInvalidResponse
+		return errMiningInvalidResponse
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, miningPayoutMaxBody+1))
-	if err != nil || len(raw) > miningPayoutMaxBody || json.Unmarshal(raw, &result) != nil ||
-		result.Version != "1" || result.Token == "" || len(result.Token) > 2048 ||
-		!result.Coverage.Complete || result.Coverage.From != "0" || result.Coverage.Scope != "canonical_confirmed" ||
-		result.Coverage.Through != result.Snapshot.Height {
-		return result, errMiningInvalidResponse
+	if err != nil || len(raw) > miningPayoutMaxBody || proto.Unmarshal(raw, respMsg) != nil {
+		return errMiningInvalidResponse
 	}
-	return result, nil
+	return nil
 }
 
 type miningPayout struct {
@@ -155,99 +145,91 @@ type miningPayoutPage struct {
 	Scope        string         `json:"scope"`
 }
 
-func miningIndexNumber(value string) (uint64, bool) {
-	number, err := strconv.ParseUint(value, 10, 64)
-	return number, err == nil && strconv.FormatUint(number, 10) == value
-}
-
 func (index *miningPayoutIndex) page(ctx context.Context, root, cursor string) (miningPayoutPage, error) {
 	p := index.profile
-	anchor, err := index.read(ctx, "/blocks/by-height/1", "", nil)
-	if err != nil {
-		return miningPayoutPage{}, err
-	}
-	var checkpoint struct {
-		ID     string `json:"block_id"`
-		Height string `json:"height"`
-		Status string `json:"status"`
-	}
-	tipHeight, canonicalHeight := miningIndexNumber(anchor.Snapshot.Height)
-	_, canonicalGeneration := miningIndexNumber(anchor.Snapshot.Generation)
-	if json.Unmarshal(anchor.Data, &checkpoint) != nil || checkpoint.ID != p.Checkpoint ||
-		checkpoint.Height != "1" || checkpoint.Status != "confirmed" || anchor.Snapshot.Genesis != p.genesis ||
-		anchor.Snapshot.ChainID != p.chainID || anchor.Snapshot.Profile != p.indexID ||
-		!walletLinkHash.MatchString(anchor.Snapshot.Tip) || !canonicalHeight || tipHeight == 0 ||
-		!canonicalGeneration || anchor.Snapshot.Epoch == "" || (tipHeight == 1 && anchor.Snapshot.Tip != p.Checkpoint) {
+	rootBytes, err := hex.DecodeString(root)
+	if err != nil || len(rootBytes) != 32 {
 		return miningPayoutPage{}, errMiningInvalidResponse
 	}
-	query := struct {
-		Branches []string `json:"any_branch"`
-		Limit    string   `json:"page_size"`
-		Cursor   string   `json:"cursor,omitempty"`
-	}{[]string{root}, strconv.Itoa(miningPayoutPageSize), cursor}
-	body, err := json.Marshal(query)
-	if err != nil {
+	var anchor chronikpb.LotusBlockResponse
+	if err := index.readProto(ctx, "/explorer/blocks/by-height/1", "", nil, &anchor); err != nil {
 		return miningPayoutPage{}, err
 	}
-	reply, err := index.read(ctx, "/branches/outputs", anchor.Token, body)
-	if err != nil {
+	if !validMiningCoverage(anchor.Coverage, anchor.Snapshot, anchor.SnapshotToken) {
+		return miningPayoutPage{}, errMiningInvalidResponse
+	}
+	summary := anchor.GetBlock().GetSummary()
+	snap := anchor.Snapshot
+	tipHeight := snap.Height
+	if summary == nil || hex.EncodeToString(summary.BlockId) != p.Checkpoint ||
+		summary.Height != 1 || summary.Status != "confirmed" ||
+		hex.EncodeToString(snap.Genesis) != p.genesis ||
+		hex.EncodeToString(snap.ChainId) != p.chainID ||
+		hex.EncodeToString(snap.ProfileId) != p.indexID ||
+		len(snap.Tip) != 32 || tipHeight == 0 || len(snap.ServiceEpoch) == 0 ||
+		(tipHeight == 1 && hex.EncodeToString(snap.Tip) != p.Checkpoint) {
+		return miningPayoutPage{}, errMiningInvalidResponse
+	}
+	query := &chronikpb.BranchQueryRequest{
+		AnyBranch: [][]byte{rootBytes},
+		PageSize:  proto.Uint32(miningPayoutPageSize),
+		Cursor:    cursor,
+	}
+	var reply chronikpb.BranchQueryResponse
+	if err := index.readProto(ctx, "/branches/outputs", anchor.SnapshotToken, query, &reply); err != nil {
 		return miningPayoutPage{}, err
 	}
-	if reply.Token != anchor.Token || reply.Snapshot != anchor.Snapshot {
+	if !validMiningCoverage(reply.Coverage, reply.Snapshot, reply.SnapshotToken) {
+		return miningPayoutPage{}, errMiningInvalidResponse
+	}
+	if reply.SnapshotToken != anchor.SnapshotToken || !proto.Equal(reply.Snapshot, snap) {
 		return miningPayoutPage{}, errMiningSnapshotChanged
 	}
-	var data struct {
-		Items []struct {
-			Record struct {
-				TxID     string     `json:"txid"`
-				Index    string     `json:"out_idx"`
-				Atoms    string     `json:"value"`
-				Flags    string     `json:"flags"`
-				Branches []string   `json:"branches"`
-				Paths    [][]string `json:"paths"`
-				Creation struct {
-					TxID   string `json:"txid"`
-					Height string `json:"height"`
-					Index  string `json:"tx_index"`
-				} `json:"creation"`
-			} `json:"record"`
-		} `json:"items"`
-		Cursor    *string `json:"next_cursor"`
-		Exhausted *bool   `json:"exhausted"`
-	}
-	if json.Unmarshal(reply.Data, &data) != nil || data.Items == nil || len(data.Items) > miningPayoutPageSize ||
-		data.Exhausted == nil || *data.Exhausted != (data.Cursor == nil) ||
-		(data.Cursor != nil && (*data.Cursor == "" || len(*data.Cursor) > 2048 || *data.Cursor == cursor)) {
+	if len(reply.Items) > miningPayoutPageSize ||
+		reply.Exhausted != (reply.NextCursor == "") ||
+		(reply.NextCursor != "" && (len(reply.NextCursor) > 2048 || reply.NextCursor == cursor)) {
 		return miningPayoutPage{}, errMiningInvalidResponse
 	}
-	result := miningPayoutPage{
-		Payouts: make([]miningPayout, 0, len(data.Items)), NextCursor: data.Cursor,
-		Through: anchor.Snapshot.Height, UnitsPerCoin: "1000000",
+	var nextCursor *string
+	if reply.NextCursor != "" {
+		c := reply.NextCursor
+		nextCursor = &c
 	}
-	for _, item := range data.Items {
-		record := item.Record
-		if record.Creation.Index != "0" || record.Flags != "0" || len(record.Branches) != 1 ||
-			record.Branches[0] != root || len(record.Paths) != 1 || len(record.Paths[0]) != 1 || record.Paths[0][0] != "0" {
-			continue
-		}
-		height, validHeight := miningIndexNumber(record.Creation.Height)
-		atoms, validAtoms := miningIndexNumber(record.Atoms)
-		_, validOutput := miningIndexNumber(record.Index)
-		if !walletLinkHash.MatchString(record.TxID) || record.Creation.TxID != record.TxID ||
-			!validHeight || height > tipHeight || !validAtoms || !validOutput {
+	result := miningPayoutPage{
+		Payouts: make([]miningPayout, 0, len(reply.Items)), NextCursor: nextCursor,
+		Through: strconv.FormatUint(tipHeight, 10), UnitsPerCoin: "1000000",
+	}
+	for _, item := range reply.Items {
+		record := item.GetRecord()
+		if record == nil || record.Creation == nil {
 			return miningPayoutPage{}, errMiningInvalidResponse
 		}
-		if atoms == 0 {
+		if record.Creation.TxIndex != 0 || record.Flags != 0 || len(record.Branches) != 1 ||
+			!bytes.Equal(record.Branches[0], rootBytes) || len(record.Paths) != 1 ||
+			len(record.Paths[0].GetIndices()) != 1 || record.Paths[0].Indices[0] != 0 {
+			continue
+		}
+		if len(record.Txid) != 32 || !bytes.Equal(record.Creation.Txid, record.Txid) ||
+			record.Creation.Height > tipHeight {
+			return miningPayoutPage{}, errMiningInvalidResponse
+		}
+		if record.Value == 0 {
 			continue
 		}
 		var wait *uint64
 		if p.coinbaseMaturity > 0 {
-			blocksAfterReward := tipHeight - height
+			blocksAfterReward := tipHeight - record.Creation.Height
 			blocksRequired := p.coinbaseMaturity - 1
 			remaining := blocksRequired - min(blocksRequired, blocksAfterReward)
 			wait = &remaining
 		}
-		result.Payouts = append(result.Payouts, miningPayout{record.TxID, record.Index, record.Creation.Height, record.Atoms, wait})
+		result.Payouts = append(result.Payouts, miningPayout{
+			TxID:   hex.EncodeToString(record.Txid),
+			Output: strconv.FormatUint(uint64(record.OutIdx), 10),
+			Height: strconv.FormatUint(record.Creation.Height, 10),
+			Atoms:  strconv.FormatUint(record.Value, 10),
+			Wait:   wait,
+		})
 	}
 	return result, nil
 }

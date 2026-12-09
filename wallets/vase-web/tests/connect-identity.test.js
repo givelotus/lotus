@@ -62,7 +62,7 @@ test('hosted node requests keep RPC auth and Chronik reads off environment proxi
       method: 'POST', headers: { authorization: 'Basic disposable' }, body: '{}',
     });
     assert.deepEqual(await reply.json(), { ok: true });
-    assert.deepEqual(await (await fetchLoopbackNode(base + '/v2/status')).json(), { ok: true });
+    assert.deepEqual(await (await fetchLoopbackNode(base + '/status')).json(), { ok: true });
     await assert.rejects(fetchLoopbackNode('https://not-used.example/'), /loopback/);
   `;
   await promisify(execFile)(process.execPath, ['--input-type=module', '-e', source], {
@@ -70,7 +70,7 @@ test('hosted node requests keep RPC auth and Chronik reads off environment proxi
   });
   assert.deepEqual(sent, [
     { path: '/', auth: 'Basic disposable', length: '2', body: '{}' },
-    { path: '/v2/status', auth: undefined, length: undefined, body: '' },
+    { path: '/status', auth: undefined, length: undefined, body: '' },
   ]);
   assert.equal(proxyRequests, 0);
 });

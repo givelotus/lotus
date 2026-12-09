@@ -159,7 +159,7 @@ class Tests(unittest.TestCase):
         start = time.monotonic()
         try:
             with self.assertRaises(c.ControllerError) as caught:
-                c.DiscoveryTransport(binding, start + .12)('/v2/status', None)
+                c.DiscoveryTransport(binding, start + .12)('/status', None)
             self.assertEqual(caught.exception.code, 'timeout')
             self.assertLess(time.monotonic() - start, .5)
         finally:
@@ -234,8 +234,8 @@ class Tests(unittest.TestCase):
             result = ctl.execute('wallet balance alice')
             self.assertTrue(result['ok'], result)
             self.assertEqual([x[0] for x in ctl.calls], ['info', 'track', 'reconcile'])
-            self.assertEqual(requests, ['/v2/status', '/v2/status', '/v2/branches/utxos',
-                                        '/v2/status', '/v2/branches/utxos', '/v2/status'])
+            self.assertEqual(requests, ['/status', '/status', '/branches/utxos',
+                                        '/status', '/branches/utxos', '/status'])
             self.assertGreaterEqual(times[1] - times[0], .04)
             self.assertGreaterEqual(times[3] - times[2], .09)
         finally:
@@ -255,7 +255,7 @@ class Tests(unittest.TestCase):
         with patch.object(c, 'DiscoveryTransport', factory):
             result = ctl.execute('wallet balance alice')
         self.assertEqual(result['result'], 'timeout')
-        self.assertEqual(calls, ['/v2/status'])
+        self.assertEqual(calls, ['/status'])
         self.assertEqual([x[0] for x in ctl.calls], ['info'])
         ctl._discovery_cancel.set()
         with self.assertRaises(c.ControllerError) as caught:

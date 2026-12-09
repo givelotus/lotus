@@ -20,7 +20,7 @@
  *        compiled Hashlock/Payment contract tx, or V2 v7 Token Mint (`nFlags=3`) & Transfer (`nFlags=1`).
  *      - `/api/burst`: Atomic batch burst via `testrawtxbatch` + `submitrawtxbatch` with live TPS.
  *      - `/api/mine`: Mine N blocks via `generatetoaddress` and verify 3-node P2P + Chronik sync.
- *   3. Implements the `/v2/explorer/v1/*` schema-1 JSON contract (forwarding to Chronik if
+ *   3. Implements the `/api/v1/explorer/*` schema-1 JSON contract (forwarding to Chronik if
  *      natively mounted, or translating live from `lotusd` + Chronik) so `explorer/server.mjs`
  *      can also connect to this server as its `--api` upstream.
  */
@@ -1471,7 +1471,7 @@ async function handleMine(body) {
 }
 
 // =============================================================================
-// `/v2/explorer/v1/*` Schema-1 Live Adapter for `explorer`
+// `/api/v1/explorer/*` Schema-1 Live Adapter for `explorer`
 // =============================================================================
 async function buildExplorerSnapshot(primary) {
   const [chainInfo, genesisHash] = await Promise.all([
@@ -1552,11 +1552,13 @@ async function buildExplorerTxOutputRecord(primary, tx, blockHashDisplay, blockH
 
 async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
   const primary = NODES[0];
-  // 1. Try forwarding to upstream Chronik first in case Patch 019 /v2/explorer/v1 is mounted
+  const sub = urlObj.pathname.replace(/^\/api\/v1\/explorer/, '');
+  const upstreamPath = /^\/(?:status$|branches\/|outputs\/)/.test(sub) ? sub : `/explorer${sub}`;
+  // 1. Try forwarding to upstream Chronik first
   try {
-    const upstream = await fetch(`http://127.0.0.1:${primary.chronikPort}${urlObj.pathname}${urlObj.search}`, {
+    const upstream = await fetch(`http://127.0.0.1:${primary.chronikPort}${upstreamPath}${urlObj.search}`, {
       method: req.method,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: req.method === 'POST' ? bodyBuf : undefined,
       signal: AbortSignal.timeout(2000),
     });
@@ -1568,7 +1570,6 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
   }
 
   const ctx = await buildExplorerSnapshot(primary);
-  const sub = urlObj.pathname.replace(/^\/(?:v1\/explorer|v2\/explorer\/v1)/, '');
 
   try {
   if (sub === '/status') {
@@ -2137,8 +2138,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // Serve `/v1/explorer/*` (and legacy `/v2/explorer/v1/*` alias) for canonical explorer compatibility
-    if (pathname.startsWith('/v1/explorer/') || pathname.startsWith('/v2/explorer/v1/')) {
+    // Serve `/api/v1/explorer/*` for canonical explorer compatibility
+    if (pathname.startsWith('/api/v1/explorer/')) {
       const bodyBuf = req.method === 'POST' ? await readRequestBody(req) : Buffer.alloc(0);
       const { status, json } = await handleCanonicalExplorerV1(req, urlObj, bodyBuf);
       sendJson(res, status, json);

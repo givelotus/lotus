@@ -1,4 +1,4 @@
-const PRICE_ROUTE = '/v1/explorer/price';
+const PRICE_ROUTE = '/api/v1/explorer/price';
 const ATOMS_PER_XPI = 1_000_000n;
 
 function parseUsdRate(value) {

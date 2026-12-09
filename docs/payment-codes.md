@@ -69,7 +69,7 @@ ephemeral scalar; never reuse `e`.
 ## Recovery query
 
 The client checks Chronik's status binding, queries indexed output history at
-`/v2/explorer/v1/branches/outputs` for the generic marker with
+`/branches/outputs` for the generic marker with
 `include_burn: true`, and pins every page to the first response's
 `snapshot_token`. It validates candidate burn shape and tests the recognition
 tag locally. It derives a one-time output branch only for matching
