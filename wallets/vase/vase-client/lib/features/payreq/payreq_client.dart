@@ -6,6 +6,7 @@ import 'package:lotus_dart/nakamoto.dart'
     show LotusPaymentCode, LotusPaymentCodeKeys;
 import 'package:lotus_dart/v2.dart' show atomsToXpi;
 import 'package:vase/config/constants.dart';
+import 'package:vase/config/vase_server_config.dart';
 
 import 'payreq_crypto.dart';
 
@@ -69,16 +70,23 @@ String buildShareablePaymentRequestUrl({
 class PayreqClient {
   PayreqClient({
     http.Client? httpClient,
-    this.endpoints = unifiedBackendEndpoints,
+    UnifiedBackendEndpoints? endpoints,
+    VaseServerConfig? serverConfig,
     DateTime Function()? clock,
   }) : _httpClient = httpClient ?? http.Client(),
        _ownsClient = httpClient == null,
+       _explicitEndpoints = endpoints,
+       _serverConfig = serverConfig ?? vaseServerConfig,
        _clock = clock ?? DateTime.now;
 
   final http.Client _httpClient;
   final bool _ownsClient;
-  final UnifiedBackendEndpoints endpoints;
+  final UnifiedBackendEndpoints? _explicitEndpoints;
+  final VaseServerConfig _serverConfig;
   final DateTime Function() _clock;
+
+  UnifiedBackendEndpoints get endpoints =>
+      _explicitEndpoints ?? _serverConfig.endpoints;
 
   void close() {
     if (_ownsClient) _httpClient.close();

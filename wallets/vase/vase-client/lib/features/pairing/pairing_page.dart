@@ -2,25 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/config/theme.dart';
+import 'package:vase/config/vase_server_config.dart';
 import 'package:vase/features/connect/browser_connect.dart'
     show buildShortUniversalPairUrl;
 import 'package:vase/features/pairing/vase_pairing.dart';
-import 'package:vase/wallet/storage/secure_storage.dart';
 
 /// Pair / Add Device screen supporting domain-separated `vase-pair:v1` QR
-/// pairing and configurable Bouncer URL (defaulting to `https://wallet.lotus.net`).
+/// pairing using the shared [VaseServerConfig].
 class PairingPage extends StatefulWidget {
   const PairingPage({
     super.key,
     this.initialPairingCode,
     this.initialBouncerUrl,
+    this.serverConfig,
   });
 
   final String? initialPairingCode;
   final String? initialBouncerUrl;
+  final VaseServerConfig? serverConfig;
 
   @override
   State<PairingPage> createState() => _PairingPageState();
@@ -29,10 +30,11 @@ class PairingPage extends StatefulWidget {
 class _PairingPageState extends State<PairingPage> {
   late String _sessionId;
   late String _pin;
-  late final TextEditingController _bouncerController;
+  late final VaseServerConfig _serverConfig;
   late final TextEditingController _codeController;
   late final TextEditingController _pinController;
 
+  String? _parsedCodeBouncerUrl;
   bool _receiving = false;
   String? _statusMessage;
   String? _errorMessage;
@@ -42,9 +44,11 @@ class _PairingPageState extends State<PairingPage> {
     super.initState();
     _sessionId = generatePairingSessionId();
     _pin = generatePairingPin();
-    _bouncerController = TextEditingController(
-      text: widget.initialBouncerUrl ?? constants.defaultPairingBouncerUrl,
-    );
+    _serverConfig = widget.serverConfig ?? vaseServerConfig;
+    _serverConfig.addListener(_onServerConfigChanged);
+    if (!_serverConfig.loaded) {
+      _serverConfig.load();
+    }
     _codeController = TextEditingController(
       text: widget.initialPairingCode ?? '',
     );
@@ -54,30 +58,26 @@ class _PairingPageState extends State<PairingPage> {
       _receiving = true;
       _prefillFromCode(widget.initialPairingCode!);
     }
-    _loadSavedBouncerUrl();
   }
 
-  Future<void> _loadSavedBouncerUrl() async {
-    if (widget.initialBouncerUrl != null) return;
-    try {
-      final saved = await walletSecureStorage.read(
-        key: pairingBouncerStorageKey,
-      );
-      if (!mounted || saved == null || saved.trim().isEmpty) return;
-      final clean = sanitizeBouncerBaseUrl(saved);
-      if (clean != null) {
-        setState(() => _bouncerController.text = clean);
-      }
-    } catch (_) {
-      // Keep default unified bouncer URL if storage is unavailable.
-    }
+  void _onServerConfigChanged() {
+    if (mounted) setState(() {});
+  }
+
+  String get _activeBouncerUrl {
+    final explicit = widget.initialBouncerUrl != null
+        ? sanitizeBouncerBaseUrl(widget.initialBouncerUrl!)
+        : null;
+    return explicit ??
+        _parsedCodeBouncerUrl ??
+        _serverConfig.endpoints.walletOrigin;
   }
 
   void _prefillFromCode(String raw) {
     try {
       final parsed = parseVasePairingCode(raw);
       if (parsed.bouncerUrl != null) {
-        _bouncerController.text = parsed.bouncerUrl!;
+        _parsedCodeBouncerUrl = parsed.bouncerUrl!;
       }
       _pinController.text = parsed.pin;
     } on PairingDomainMismatchException catch (e) {
@@ -85,31 +85,6 @@ class _PairingPageState extends State<PairingPage> {
     } on FormatException {
       // Leave manual input editable.
     }
-  }
-
-  Future<void> _saveBouncerUrl() async {
-    final clean = sanitizeBouncerBaseUrl(_bouncerController.text);
-    if (clean == null) {
-      setState(() {
-        _errorMessage = 'Enter a valid HTTPS bouncer URL.';
-        _statusMessage = null;
-      });
-      return;
-    }
-    try {
-      await walletSecureStorage.write(
-        key: pairingBouncerStorageKey,
-        value: clean,
-      );
-    } catch (_) {
-      // Non-fatal in test/ephemeral environments.
-    }
-    if (!mounted) return;
-    setState(() {
-      _bouncerController.text = clean;
-      _errorMessage = null;
-      _statusMessage = 'Bouncer URL updated to $clean';
-    });
   }
 
   void _regenerateSession() {
@@ -127,10 +102,7 @@ class _PairingPageState extends State<PairingPage> {
         _codeController.text,
         separatePin: _pinController.text,
       );
-      final effectiveBouncer =
-          parsed.bouncerUrl ??
-          sanitizeBouncerBaseUrl(_bouncerController.text) ??
-          constants.unifiedWalletOrigin;
+      final effectiveBouncer = parsed.bouncerUrl ?? _activeBouncerUrl;
       setState(() {
         _errorMessage = null;
         _statusMessage =
@@ -151,7 +123,7 @@ class _PairingPageState extends State<PairingPage> {
 
   @override
   void dispose() {
-    _bouncerController.dispose();
+    _serverConfig.removeListener(_onServerConfigChanged);
     _codeController.dispose();
     _pinController.dispose();
     super.dispose();
@@ -159,9 +131,7 @@ class _PairingPageState extends State<PairingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final bouncerUrl =
-        sanitizeBouncerBaseUrl(_bouncerController.text) ??
-        constants.unifiedWalletOrigin;
+    final bouncerUrl = _activeBouncerUrl;
     final qrUri = buildShortUniversalPairUrl(
       sessionId: _sessionId,
       bouncerUrl: bouncerUrl,
@@ -361,57 +331,6 @@ class _PairingPageState extends State<PairingPage> {
               ),
             ),
           ],
-          const SizedBox(height: LotusTokens.space4),
-          Container(
-            padding: const EdgeInsets.all(LotusTokens.space4),
-            decoration: BoxDecoration(
-              color: LotusTokens.darkSurfacePaper,
-              borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
-              border: Border.all(color: LotusTokens.darkBorderDefault),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Bouncer URL',
-                  style: TextStyle(
-                    color: LotusTokens.darkInkPrimary,
-                    fontSize: LotusTokens.fontSizeSm,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: LotusTokens.space1),
-                const Text(
-                  'Blind ephemeral relay (/api/pair/v1). Defaults to https://wallet.lotus.net.',
-                  style: TextStyle(
-                    color: LotusTokens.darkInkMuted,
-                    fontSize: LotusTokens.fontSizeXs,
-                  ),
-                ),
-                const SizedBox(height: LotusTokens.space2),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _bouncerController,
-                        keyboardType: TextInputType.url,
-                        decoration: const InputDecoration(
-                          hintText: constants.unifiedWalletOrigin,
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: LotusTokens.space2),
-                    OutlinedButton(
-                      onPressed: _saveBouncerUrl,
-                      child: const Text('Save'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
           if (_errorMessage != null) ...[
             const SizedBox(height: LotusTokens.space3),
             Text(

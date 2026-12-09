@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:vase/config/vase_server_config.dart';
 import 'package:vase/features/location/coarse_location.dart';
 
 /// Unified Lotus push backend origin (`POST /api/push/v1/subscriptions`).
@@ -105,12 +106,19 @@ class PushApiException implements Exception {
 /// Client for the unified Lotus multi-device push API (`/api/push/v1/*`).
 class PushClient {
   PushClient({
-    this.baseOrigin = defaultPushApiOrigin,
+    String? baseOrigin,
+    VaseServerConfig? serverConfig,
     http.Client? httpClient,
-  }) : _http = httpClient ?? http.Client();
+  }) : _explicitBaseOrigin = baseOrigin,
+       _serverConfig = serverConfig ?? vaseServerConfig,
+       _http = httpClient ?? http.Client();
 
-  final String baseOrigin;
+  final String? _explicitBaseOrigin;
+  final VaseServerConfig _serverConfig;
   final http.Client _http;
+
+  String get baseOrigin =>
+      _explicitBaseOrigin ?? _serverConfig.endpoints.pushOrigin;
 
   String get _cleanOrigin => baseOrigin.replaceAll(RegExp(r'/+$'), '');
 

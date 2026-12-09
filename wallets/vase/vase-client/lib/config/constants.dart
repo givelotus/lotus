@@ -40,6 +40,8 @@ const unifiedPushOrigin = String.fromEnvironment(
 /// Canonical HTTP endpoints for the unified Lotus Go backend
 /// (encrypted backups, blind pairing bouncer, and multi-device push).
 class UnifiedBackendEndpoints {
+  static const String defaultOrigin = unifiedWalletOrigin;
+
   const UnifiedBackendEndpoints({
     this.walletOrigin = unifiedWalletOrigin,
     this.lotusOrigin = unifiedLotusOrigin,

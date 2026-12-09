@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:vase/config/constants.dart';
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/config/theme.dart';
+import 'package:vase/config/vase_server_config.dart';
 import 'package:vase/features/location/location_consent_modal.dart';
 import 'package:vase/features/pairing/pairing_page.dart';
 import 'package:vase/features/push/lotus_fortunes.dart';
@@ -16,12 +17,15 @@ import 'package:vase/features/settings/recovery_page.dart';
 final packageInfoFuture = PackageInfo.fromPlatform();
 
 class SettingsPage extends HookWidget {
-  const SettingsPage({Key? key, this.onBack}) : super(key: key);
+  const SettingsPage({super.key, this.onBack, this.serverConfig});
 
   final VoidCallback? onBack;
+  final VaseServerConfig? serverConfig;
 
   @override
   Widget build(BuildContext context) {
+    final activeServerConfig = serverConfig ?? vaseServerConfig;
+    useListenable(activeServerConfig);
     final scrollController = useScrollController();
     final swipeStart = useRef<Offset?>(null);
     void dismiss() => onBack != null
@@ -41,6 +45,9 @@ class SettingsPage extends HookWidget {
 
     useEffect(() {
       var active = true;
+      if (!activeServerConfig.loaded) {
+        activeServerConfig.load();
+      }
       pushPrefs.getCoarseLocationConsent().then((value) {
         if (active && value != null) {
           coarseLocationEnabled.value = value;
@@ -174,7 +181,9 @@ class SettingsPage extends HookWidget {
                   ListTile(
                     dense: true,
                     title: const Text('Pair / Add Device'),
-                    subtitle: const Text('QR + 6-digit PIN via wallet.lotus.net'),
+                    subtitle: Text(
+                      'QR + 6-digit PIN via ${activeServerConfig.displayHost}',
+                    ),
                     leading: const Icon(
                       Icons.devices_outlined,
                       color: LotusTokens.darkAccentPrimary,
@@ -182,7 +191,8 @@ class SettingsPage extends HookWidget {
                     trailing: const Icon(Icons.keyboard_arrow_right),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => const PairingPage(),
+                        builder: (_) =>
+                            PairingPage(serverConfig: activeServerConfig),
                       ),
                     ),
                   ),
@@ -193,10 +203,8 @@ class SettingsPage extends HookWidget {
                       Icons.notifications_active_outlined,
                       color: LotusTokens.darkAccentPrimary,
                     ),
-                    title: const Text('Coarse Location & Notifications'),
-                    subtitle: const Text(
-                      'Teleportation protection & localized notifications',
-                    ),
+                    title: const Text('Coarse Location'),
+                    subtitle: const Text('Local alerts & protection'),
                     activeThumbColor: LotusTokens.darkAccentPrimary,
                     value: coarseLocationEnabled.value,
                     onChanged: (next) async {
@@ -220,10 +228,8 @@ class SettingsPage extends HookWidget {
                       Icons.auto_awesome_outlined,
                       color: LotusTokens.darkAccentPrimary,
                     ),
-                    title: const Text('Weekly Lotus Fortunes'),
-                    subtitle: const Text(
-                      'Occasional daytime Lotus reminders (~1x/week)',
-                    ),
+                    title: const Text('Lotus Fortunes'),
+                    subtitle: const Text('Weekly reminders'),
                     activeThumbColor: LotusTokens.darkAccentPrimary,
                     value: fortunesEnabled.value,
                     onChanged: (next) async {
@@ -262,9 +268,33 @@ class SettingsPage extends HookWidget {
               child: Column(
                 children: [
                   ListTile(
+                    key: const ValueKey('settings-server-row'),
+                    dense: true,
+                    title: const Text('Server'),
+                    subtitle: Text(activeServerConfig.displayHost),
+                    leading: const Icon(
+                      Icons.dns_outlined,
+                      color: LotusTokens.darkAccentPrimary,
+                    ),
+                    trailing: const Icon(Icons.keyboard_arrow_right),
+                    onTap: () => showModalBottomSheet<void>(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: LotusTokens.darkSurfacePaper,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(LotusTokens.radiusXl),
+                        ),
+                      ),
+                      builder: (_) =>
+                          _ServerConfigSheet(config: activeServerConfig),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
                     dense: true,
                     title: const Text('Network'),
-                    subtitle: Text('$walletProfileId · $unifiedWalletOrigin'),
+                    subtitle: Text(walletProfileId),
                     leading: const Icon(
                       Icons.public,
                       color: LotusTokens.darkAccentPrimary,
@@ -314,6 +344,149 @@ class SettingsPage extends HookWidget {
                   ),
                 ],
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ServerConfigSheet extends StatefulWidget {
+  const _ServerConfigSheet({required this.config});
+
+  final VaseServerConfig config;
+
+  @override
+  State<_ServerConfigSheet> createState() => _ServerConfigSheetState();
+}
+
+class _ServerConfigSheetState extends State<_ServerConfigSheet> {
+  late final TextEditingController _controller;
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.config.origin);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.config.setOrigin(_controller.text);
+      if (mounted) Navigator.of(context).pop();
+    } on FormatException catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _reset() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    await widget.config.resetToDefault();
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: LotusTokens.darkBorderStrong,
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Server',
+              style: TextStyle(
+                color: LotusTokens.darkInkPrimary,
+                fontSize: LotusTokens.fontSizeXl,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Used for device pairing, encrypted inbox, and push notifications.',
+              style: TextStyle(
+                color: LotusTokens.darkInkMuted,
+                fontSize: LotusTokens.fontSizeSm,
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              key: const ValueKey('settings-server-input'),
+              controller: _controller,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                labelText: 'Server URL',
+                hintText: widget.config.defaultOrigin,
+                errorText: _error,
+                border: const OutlineInputBorder(),
+              ),
+              onSubmitted: (_) => _save(),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                TextButton(
+                  key: const ValueKey('settings-server-reset-btn'),
+                  onPressed: _saving ? null : _reset,
+                  child: const Text('Reset to default'),
+                ),
+                const Spacer(),
+                FilledButton(
+                  key: const ValueKey('settings-server-save-btn'),
+                  onPressed: _saving ? null : _save,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: LotusTokens.darkAccentPrimary,
+                    foregroundColor: LotusTokens.darkInkOnAccent,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                  ),
+                  child: const Text(
+                    'Save',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
