@@ -2,7 +2,7 @@
   "accountSecurity": {
     "heading": "Sécurité et appareils",
     "sharedAccount": "Le même compte Lotus fonctionne dans Citizens et Vase.",
-    "walletWarning": "L’accès au compte et la récupération du portefeuille sont distincts. Conservez vos parts de récupération Codex32 en lieu sûr.",
+    "walletWarning": "L’accès au compte et la récupération du portefeuille sont distincts. Conservez vos parts de récupération en lieu sûr.",
     "loading": "Chargement de la sécurité du compte…",
     "passwordHeading": "Mot de passe",
     "changeInVase": "Pour changer le mot de passe qui protège une sauvegarde du portefeuille, ouvrez Vase et suivez les étapes de récupération ou de protection des clés.",
@@ -25,7 +25,7 @@
     "enrolled": "Votre compte est prêt.",
     "signinFailed": "Échec de la connexion. Vérifiez votre adresse e-mail et votre mot de passe.",
     "passkeyFailed": "La connexion avec la clé d’accès a échoué. Réessayez.",
-    "resetWarning": "La réinitialisation du mot de passe du compte ne permet pas de déverrouiller une sauvegarde existante du portefeuille. Pour la récupérer, utilisez un appareil déjà déverrouillé ou vos parts de récupération Codex32.",
+    "resetWarning": "La réinitialisation du mot de passe du compte ne permet pas de déverrouiller une sauvegarde existante du portefeuille. Pour la récupérer, utilisez un appareil déjà déverrouillé ou vos parts de récupération.",
     "emailHeading": "Adresse e-mail",
     "newEmail": "Nouvelle adresse e-mail",
     "requestEmailChange": "Demander un changement d’adresse",
@@ -454,7 +454,7 @@
     "step1": {
       "title": "Ouvrez Vase Web dans votre navigateur",
       "bodyStrong": "Vase Web",
-      "bodyAfter": " est le portefeuille navigateur officiel de Lotus — il fonctionne directement dans votre navigateur sans rien télécharger. Ouvrez-le dans un onglet normal (pas en navigation privée), notez votre code de récupération papier (Codex32) avant d’effacer les données du navigateur et exercez-vous sans risque (vos clés restent localement dans votre navigateur ; votre connexion Citizens facultative ne les détient ni ne les récupère jamais).",
+      "bodyAfter": " est le portefeuille navigateur officiel de Lotus — il fonctionne directement dans votre navigateur sans rien télécharger. Ouvrez-le dans un onglet normal (pas en navigation privée), notez votre code de récupération papier avant d’effacer les données du navigateur et exercez-vous sans risque (vos clés restent localement dans votre navigateur ; votre connexion Citizens facultative ne les détient ni ne les récupère jamais).",
       "ctaOpen": "Ouvrir Vase Web ↗",
       "ctaCompare": "Comparer les portefeuilles",
       "previewCloud": "Ouvrir l’aperçu cloud de Vase Web",
@@ -517,7 +517,7 @@
       },
       "scamsAndRecovery": {
         "question": "Comment éviter les arnaques, et que faire si j’efface mon navigateur ou perds mon téléphone ?",
-        "body": "Trois règles simples : ne partagez jamais votre code de récupération papier (Codex32) avec qui que ce soit, ignorez tout message privé proposant un « support » ou des rendements garantis, et entraînez-vous d’abord à effacer puis restaurer votre portefeuille avec des XPI de test sans valeur. Comme Vase conserve les clés localement dans votre navigateur (votre connexion Citizens facultative ne peut pas les récupérer), notez toujours votre code de récupération Codex32 avant d’effacer les données du navigateur ou de changer d’appareil."
+        "body": "Trois règles simples : ne partagez jamais votre code de récupération papier avec qui que ce soit, ignorez tout message privé proposant un « support » ou des rendements garantis, et entraînez-vous d’abord à effacer puis restaurer votre portefeuille avec des XPI de test sans valeur. Comme Vase conserve les clés localement dans votre navigateur (votre connexion Citizens facultative ne peut pas les récupérer), notez toujours votre code de récupération avant d’effacer les données du navigateur ou de changer d’appareil."
       },
       "cashOut": {
         "question": "Puis-je convertir des Lotus en espèces ?",
@@ -778,8 +778,8 @@
     "vase": {
       "eyebrow": "Recommandé · Sans installation · Fonctionne comme une app",
       "heading": "Utilisez Vase Web dès maintenant",
-      "bodyTestXpi": "Vase Web est le portefeuille navigateur officiel de Lotus — il fonctionne directement dans votre navigateur sans rien télécharger. Comme Vase garde vos clés localement dans votre navigateur (jamais sur un serveur, et votre connexion Citizens facultative ne peut pas les récupérer), notez votre code de récupération papier (Codex32) avant d’effacer vos cookies ou d’utiliser des onglets privés, puis entraînez-vous en quelques secondes avec des XPI de test sans valeur.",
-      "bodyTestnet": "Vase Web est le portefeuille navigateur officiel de Lotus — il fonctionne directement dans votre navigateur sans rien télécharger. Comme Vase garde vos clés localement dans votre navigateur (jamais sur un serveur, et votre connexion Citizens facultative ne peut pas les récupérer), notez votre code de récupération papier (Codex32) avant d’effacer vos cookies ou d’utiliser des onglets privés, puis entraînez-vous sur le testnet public de Lotus.",
+      "bodyTestXpi": "Vase Web est le portefeuille navigateur officiel de Lotus — il fonctionne directement dans votre navigateur sans rien télécharger. Comme Vase garde vos clés localement dans votre navigateur (jamais sur un serveur, et votre connexion Citizens facultative ne peut pas les récupérer), notez votre code de récupération papier avant d’effacer vos cookies ou d’utiliser des onglets privés, puis entraînez-vous en quelques secondes avec des XPI de test sans valeur.",
+      "bodyTestnet": "Vase Web est le portefeuille navigateur officiel de Lotus — il fonctionne directement dans votre navigateur sans rien télécharger. Comme Vase garde vos clés localement dans votre navigateur (jamais sur un serveur, et votre connexion Citizens facultative ne peut pas les récupérer), notez votre code de récupération papier avant d’effacer vos cookies ou d’utiliser des onglets privés, puis entraînez-vous sur le testnet public de Lotus.",
       "ctaOpen": "Ouvrir Vase Web ↗",
       "ctaGetXpi": "Obtenir des XPI de test",
       "ctaRecorded": "Suivre un paiement enregistré",
@@ -3140,7 +3140,7 @@
       "p1": "Bitcoin a prouvé que l’argent numérique non copiable fonctionne et a changé le monde pour toujours — mais avec le temps, des limites de taille de bloc minuscules ont évincé les gens ordinaires de la couche de base par les frais et renvoyé les paiements vers des intermédiaires dépositaires, tandis que les cycles d’euphorie et de krach d’une offre fixe en ont fait quelque chose que l’on thésaurise plutôt que l’on dépense. La communauté autour de Lotus rassemble des vétérans de longue date de Bitcoin qui ont observé ces limites de près et consacré la dernière décennie à explorer tout le paysage pour poursuivre la vision originelle de Satoshi d’un argent liquide de pair à pair. Pour comprendre pourquoi, malgré notre attachement à Bitcoin, nous avons jugé nécessaire de lancer Lotus, consultez {whyNotBitcoinLink}.",
       "whyNotBitcoinLink": "Pourquoi pas Bitcoin ?",
       "p2": "Bien que Lotus soit un réseau plus récent, c’est un descendant direct de Bitcoin — bâti sur la base de code de Bitcoin et réunissant une décennie d’ingénierie éprouvée à travers toute la crypto (des paiements réglés en moins d’une seconde, une mise à l’échelle sur la chaîne, des frais de quelques fractions de centime, une offre gouvernée par un véritable travail de minage, des jetons natifs et de la monnaie intelligente programmable qui corrige les oublis initiaux du langage de script de Satoshi) afin que les paiements quotidiens restent sur la chaîne au lieu de renvoyer les gens vers des dépositaires — construisant Bitcoin++ : celle qui sera, espérons-le, la dernière cryptomonnaie nécessaire.",
-      "p3": "Et parce que l’auto-conservation ne fonctionne que si chacun peut l’utiliser sans effort, les portefeuilles Lotus comme Vase sont conçus pour être remarquablement simples tout en appliquant des pratiques de sécurité strictes — gardant vos clés isolées sur votre propre appareil, exécutant un code open source et affichant des demandes de signature claires pour limiter l’exposition des clés et vous aider à repérer les arnaques, avec une protection par passkey et des sauvegardes de récupération fractionnées Codex32.",
+      "p3": "Et parce que l’auto-conservation ne fonctionne que si chacun peut l’utiliser sans effort, les portefeuilles Lotus comme Vase sont conçus pour être remarquablement simples tout en appliquant des pratiques de sécurité strictes — gardant vos clés isolées sur votre propre appareil, exécutant un code open source et affichant des demandes de signature claires pour limiter l’exposition des clés et vous aider à repérer les arnaques, avec une protection par passkey et des sauvegardes par parts de récupération.",
       "p4": "Aucun pré-minage, aucun VC, aucune prévente réservée aux initiés. Lotus est actuellement en ligne sur le testnet public — nous ne vous demandons pas d’investir votre argent dans une nouvelle pièce ; nous vous demandons d’investir une petite part de votre temps et de votre attention (vous pouvez même miner vos premières pièces sur votre propre ordinateur). Aujourd’hui, Lotus ne vaut rien ; comme toute vraie monnaie dans l’histoire, il ne prend de la valeur que si suffisamment de personnes s’unissent, s’y intéressent et l’utilisent ensemble. L’avenir de la monnaie ne devrait pas appartenir aux gardiens du système — faites le tour en 2 minutes, retracez l’histoire de la monnaie ou inspectez le code open source, et voyez ce qui se passe quand des gens ordinaires ramènent l’économie dans une configuration raisonnable.",
       "historyCta": "Lire l’histoire de la monnaie",
       "whyLotusCta": "Pourquoi Lotus",
@@ -3149,10 +3149,10 @@
   },
   "help": {
     "pageTitle": "Aide et support — Lotus (XPI)",
-    "metaDescription": "Découvrez comment démarrer avec Vase, utiliser des codes de paiement privés, sauvegarder vos codes et parts Codex32 et associer vos appareils.",
+    "metaDescription": "Découvrez comment démarrer avec Vase, utiliser des codes de paiement privés, sauvegarder vos codes et parts de récupération et associer vos appareils.",
     "eyebrow": "Centre d’aide",
     "heading": "Aide Lotus & Vase",
-    "lead": "Guides pas à pas pour utiliser Vase sur le web et mobile, recevoir des paiements XPI privés, sauvegarder avec Codex32 et associer vos appareils.",
+    "lead": "Guides pas à pas pour utiliser Vase sur le web et mobile, recevoir des paiements XPI privés, sauvegarder vos codes de récupération et associer vos appareils.",
     "quickLinks": {
       "wallets": "Voir les portefeuilles",
       "faq": "Lire la FAQ",
@@ -3168,7 +3168,7 @@
         "summary": "Partagez un code de paiement réutilisable qui génère une nouvelle adresse privée pour chaque paiement."
       },
       "recoveryCodes": {
-        "title": "Récupération Codex32",
+        "title": "Codes de récupération",
         "summary": "Sauvegardez votre portefeuille avec un seul code de récupération ou divisez-le en parts à seuil."
       },
       "devicePairing": {
@@ -3192,11 +3192,11 @@
         "qrStep": "Scan QR instantané : Pointez le scanner Vase vers n’importe quel lien de paiement Lotus, code de paiement, demande Sign in with Vase ou QR d’association."
       },
       "recoveryCodes": {
-        "title": "Codes de récupération et parts Codex32",
-        "body": "Vase utilise le standard BIP-93 Codex32 avec détection d’erreurs intégrée plutôt que d’anciennes listes de mots.",
-        "singleStep": "Code de récupération : Un seul code Codex32 restaure l’intégralité de votre portefeuille. Notez-le hors ligne et ne le partagez jamais.",
+        "title": "Codes de récupération et parts de récupération",
+        "body": "Vase utilise des codes de récupération avec détection d’erreurs intégrée plutôt que d’anciennes listes de mots.",
+        "singleStep": "Code de récupération : Un seul code de récupération restaure l’intégralité de votre portefeuille. Notez-le hors ligne et ne le partagez jamais.",
         "sharesStep": "Parts de récupération : Divisez votre portefeuille en parts à seuil (comme 2 sur 3, 3 sur 5, 5 sur 7 ou 6 sur 10) et conservez-les dans des lieux sûrs distincts.",
-        "restoreStep": "Restauration automatique : Saisissez un code de récupération ou un nombre suffisant de parts Codex32 — Vase détecte automatiquement le seuil et vérifie la somme de contrôle."
+        "restoreStep": "Restauration automatique : Saisissez un code de récupération ou un nombre suffisant de parts de récupération — Vase détecte automatiquement le seuil et vérifie la somme de contrôle."
       },
       "devicePairing": {
         "title": "Association d’appareils (Send Wallet / Receive Wallet)",

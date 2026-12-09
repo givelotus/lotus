@@ -2,7 +2,7 @@
   "accountSecurity": {
     "heading": "Seguridad at mga device",
     "sharedAccount": "Gumagana ang iisang Lotus account sa Citizens at Vase.",
-    "walletWarning": "Magkaiba ang pag-access sa account at pagbawi ng wallet. Itago nang ligtas ang mga bahagi ng Codex32 recovery.",
+    "walletWarning": "Magkaiba ang pag-access sa account at pagbawi ng wallet. Itago nang ligtas ang iyong Recovery Shares.",
     "loading": "Nilo-load ang seguridad ng account…",
     "passwordHeading": "Password",
     "changeInVase": "Para palitan ang password na nagpoprotekta sa backup ng wallet, buksan ang Vase at sundin ang mga hakbang sa pagbawi o pagbalot ng key.",
@@ -25,7 +25,7 @@
     "enrolled": "Handa na ang account mo.",
     "signinFailed": "Hindi nakapag-sign in. Suriin ang email at password.",
     "passkeyFailed": "Hindi nakumpleto ang pag-sign in gamit ang passkey. Subukan muli.",
-    "resetWarning": "Hindi mabubuksan ng pag-reset ng password ng account ang kasalukuyang backup ng wallet. Gumamit ng device na dati nang na-unlock o mga bahagi ng Codex32 recovery para mabawi ito.",
+    "resetWarning": "Hindi mabubuksan ng pag-reset ng password ng account ang kasalukuyang backup ng wallet. Gumamit ng device na dati nang na-unlock o ang iyong Recovery Shares para mabawi ito.",
     "emailHeading": "Email address",
     "newEmail": "Bagong email address",
     "requestEmailChange": "Humiling na palitan ang email",
@@ -454,7 +454,7 @@
     "step1": {
       "title": "Buksan ang Vase Web sa iyong browser",
       "bodyStrong": "Vase Web",
-      "bodyAfter": " ang opisyal na browser wallet para sa Lotus—direktang gumagana sa iyong browser nang walang kailangang i-download. Buksan ito sa normal (hindi Incognito) na tab, isulat ang iyong papel na recovery code (Codex32) bago magbura ng data sa browser, at magsanay nang walang panganib (nananatiling lokal sa iyong browser ang mga susi mo; hindi kailanman itinatago o nababawi ng opsyonal mong Citizens login ang mga ito).",
+      "bodyAfter": " ang opisyal na browser wallet para sa Lotus—direktang gumagana sa iyong browser nang walang kailangang i-download. Buksan ito sa normal (hindi Incognito) na tab, isulat ang iyong papel na Recovery Code bago magbura ng data sa browser, at magsanay nang walang panganib (nananatiling lokal sa iyong browser ang mga susi mo; hindi kailanman itinatago o nababawi ng opsyonal mong Citizens login ang mga ito).",
       "ctaOpen": "Buksan ang Vase Web ↗",
       "ctaCompare": "Ihambing ang mga wallet",
       "previewCloud": "Buksan ang cloud preview ng Vase Web",
@@ -517,7 +517,7 @@
       },
       "scamsAndRecovery": {
         "question": "Paano ko maiiwasan ang mga scam, at paano kung mabura ko ang browser o mawala ang telepono ko?",
-        "body": "Tatlong simpleng tuntunin: huwag kailanman ibahagi sa kahit sino ang isinulat mong papel na recovery code (Codex32), balewalain ang anumang DM na nag-aalok ng “support” o garantisadong kita, at magsanay muna sa pagbura at pag-restore ng wallet mo gamit ang walang halagang test XPI. Dahil lokal sa browser mo itinatago ng Vase ang mga susi (hindi ito mababawi ng opsyonal mong Citizens login), laging isulat ang iyong Codex32 recovery code bago magbura ng data sa browser o lumipat ng device."
+        "body": "Tatlong simpleng tuntunin: huwag kailanman ibahagi sa kahit sino ang isinulat mong papel na Recovery Code, balewalain ang anumang DM na nag-aalok ng “support” o garantisadong kita, at magsanay muna sa pagbura at pag-restore ng wallet mo gamit ang walang halagang test XPI. Dahil lokal sa browser mo itinatago ng Vase ang mga susi (hindi ito mababawi ng opsyonal mong Citizens login), laging isulat ang iyong Recovery Code bago magbura ng data sa browser o lumipat ng device."
       },
       "cashOut": {
         "question": "Maipapalit ko ba ang Lotus sa cash?",
@@ -778,8 +778,8 @@
     "vase": {
       "eyebrow": "Inirerekomenda · Walang install · Gumagana tulad ng app",
       "heading": "Gamitin ang Vase Web ngayon na",
-      "bodyTestXpi": "Ang Vase Web ang opisyal na browser wallet para sa Lotus—direktang gumagana sa iyong browser nang walang kailangang i-download. Dahil lokal sa browser mo itinatago ng Vase ang iyong mga susi (hindi kailanman sa server, at hindi ito mababawi ng opsyonal mong Citizens login), isulat ang iyong papel na recovery code (Codex32) bago magbura ng cookies o gumamit ng Private/Incognito tab, at magsanay gamit ang walang halagang test XPI sa loob ng ilang segundo.",
-      "bodyTestnet": "Ang Vase Web ang opisyal na browser wallet para sa Lotus—direktang gumagana sa iyong browser nang walang kailangang i-download. Dahil lokal sa browser mo itinatago ng Vase ang iyong mga susi (hindi kailanman sa server, at hindi ito mababawi ng opsyonal mong Citizens login), isulat ang iyong papel na recovery code (Codex32) bago magbura ng cookies o gumamit ng Private/Incognito tab, at magsanay sa pampublikong testnet ng Lotus.",
+      "bodyTestXpi": "Ang Vase Web ang opisyal na browser wallet para sa Lotus—direktang gumagana sa iyong browser nang walang kailangang i-download. Dahil lokal sa browser mo itinatago ng Vase ang iyong mga susi (hindi kailanman sa server, at hindi ito mababawi ng opsyonal mong Citizens login), isulat ang iyong papel na Recovery Code bago magbura ng cookies o gumamit ng Private/Incognito tab, at magsanay gamit ang walang halagang test XPI sa loob ng ilang segundo.",
+      "bodyTestnet": "Ang Vase Web ang opisyal na browser wallet para sa Lotus—direktang gumagana sa iyong browser nang walang kailangang i-download. Dahil lokal sa browser mo itinatago ng Vase ang iyong mga susi (hindi kailanman sa server, at hindi ito mababawi ng opsyonal mong Citizens login), isulat ang iyong papel na Recovery Code bago magbura ng cookies o gumamit ng Private/Incognito tab, at magsanay sa pampublikong testnet ng Lotus.",
       "ctaOpen": "Buksan ang Vase Web ↗",
       "ctaGetXpi": "Kumuha ng test XPI",
       "ctaRecorded": "Sundan ang naka-record na bayad",
@@ -3140,7 +3140,7 @@
       "p1": "Pinatunayan ng Bitcoin na gumagana ang digital na perang hindi makokopya at binago nito ang mundo magpakailanman—ngunit sa paglipas ng panahon, dahil sa napakaliit na limitasyon ng block ay naging mahal ito para sa karaniwang tao sa base layer at naitulak muli ang mga bayad sa mga custodial na tagapamagitan, habang ang siklo ng pagtaas-pagbaba ng nakapirming suplay ay ginawa itong iniimbak sa halip na ginagastos. Ang komunidad sa paligid ng Lotus ay mga matagal nang beterano ng Bitcoin na nakita nang malapitan ang mga pagkukulang na iyon at ginugol ang nakaraang dekada sa pagsusuri ng buong larangan upang ipagpatuloy ang orihinal na bisyon ni Satoshi ng peer-to-peer cash. Upang maunawaan kung bakit, sa kabila ng pagmamahal namin sa Bitcoin, naramdaman naming kailangang ilunsad ang Lotus, basahin ang {whyNotBitcoinLink}.",
       "whyNotBitcoinLink": "Bakit hindi Bitcoin?",
       "p2": "Bagama’t mas bagong network ang Lotus, direktang inapo ito ng Bitcoin—itinayo sa codebase ng Bitcoin at pinagsama-sama ang isang dekada ng napatunayang inhinyeriya mula sa buong crypto (mga bayad na naaayos nang wala pang isang segundo, on-chain scaling, bayaring mas mababa pa sa isang sentimo, suplay na pinamamahalaan ng tunay na trabaho sa pagmimina, mga katutubong token, at programmable smart money na nagtatama sa maagang kakulangan sa scripting ni Satoshi) upang manatili sa chain ang pang-araw-araw na bayaran sa halip na itulak muli ang mga tao sa mga custodian—binubuo ang Bitcoin++: ang inaasahang huling cryptocurrency na kakailanganin.",
-      "p3": "At dahil gagana lang ang self-custody kung madaling magagamit ito ng karaniwang tao, ang mga Lotus wallet tulad ng Vase ay idinisenyo upang maging kapansin-pansing simple gamitin habang sumusunod sa mahigpit na pamantayan sa seguridad—pinananatiling hiwalay ang mga susi sa sarili mong device, gumagamit ng open-source code, at nagpapakita ng malilinaw na signing prompt upang mabawasan ang pagkakalantad ng susi at matulungan kang makita ang mga scam, na sinusuportahan ng proteksyon ng passkey at Codex32 split recovery backup.",
+      "p3": "At dahil gagana lang ang self-custody kung madaling magagamit ito ng karaniwang tao, ang mga Lotus wallet tulad ng Vase ay idinisenyo upang maging kapansin-pansing simple gamitin habang sumusunod sa mahigpit na pamantayan sa seguridad—pinananatiling hiwalay ang mga susi sa sarili mong device, gumagamit ng open-source code, at nagpapakita ng malilinaw na signing prompt upang mabawasan ang pagkakalantad ng susi at matulungan kang makita ang mga scam, na sinusuportahan ng proteksyon ng passkey at pinaghatid-hatid na Recovery Shares.",
       "p4": "Walang premine, walang VC, walang insider presale. Kasalukuyang bukas ang Lotus sa Public Testnet—hindi ka namin hinihikayat na ipuhunan ang pera mo sa bagong barya; ang hinihingi namin ay ipuhunan mo ang maliit na bahagi ng oras at atensyon mo (maaari mo pa ngang i-mine ang una mong mga barya sa sarili mong computer). Ngayon, walang halaga ang Lotus; tulad ng bawat tunay na pera sa kasaysayan, magkakaroon lang ito ng halaga kung sapat na tao ang magkakaisa, magbibigay dito ng pansin, at gagamit nito nang sama-sama. Hindi dapat nakasalalay sa mga gatekeeper ang kinabukasan ng pera—simulan ang 2-minutong tour, sundan ang kasaysayan ng pera, o suriin ang open-source code, at tingnan kung ano ang mangyayari kapag ibinalik ng karaniwang tao ang ekonomiya sa makatwirang ayos.",
       "historyCta": "Basahin ang Kasaysayan ng Pera",
       "whyLotusCta": "Bakit Lotus",
@@ -3149,10 +3149,10 @@
   },
   "help": {
     "pageTitle": "Tulong at Suporta — Lotus (XPI)",
-    "metaDescription": "Alamin kung paano magsimula sa Vase, gumamit ng pribadong payment codes, mag-backup ng Codex32 Recovery Codes at Recovery Shares, at mag-pair ng mga device.",
+    "metaDescription": "Alamin kung paano magsimula sa Vase, gumamit ng pribadong payment codes, mag-backup ng Recovery Codes at Recovery Shares, at mag-pair ng mga device.",
     "eyebrow": "Sentro ng Tulong",
     "heading": "Tulong sa Lotus at Vase",
-    "lead": "Mga gabay na hakbang-hakbang sa paggamit ng Vase sa web at mobile, pagtanggap ng pribadong bayad sa XPI, pag-backup gamit ang Codex32, at pag-pair ng iyong mga device.",
+    "lead": "Mga gabay na hakbang-hakbang sa paggamit ng Vase sa web at mobile, pagtanggap ng pribadong bayad sa XPI, pag-backup gamit ang Recovery Codes, at pag-pair ng iyong mga device.",
     "quickLinks": {
       "wallets": "Tingnan ang mga Wallet",
       "faq": "Basahin ang FAQ",
@@ -3168,7 +3168,7 @@
         "summary": "Magbahagi ng isang reusable na payment code na gumagawa ng bagong pribadong address sa bawat bayad."
       },
       "recoveryCodes": {
-        "title": "Codex32 Recovery",
+        "title": "Recovery Codes",
         "summary": "I-backup ang iyong wallet gamit ang isang Recovery Code o hatiin ito sa threshold Recovery Shares."
       },
       "devicePairing": {
@@ -3192,11 +3192,11 @@
         "qrStep": "Isang tap na QR scanning: Itutok ang Vase scanner sa anumang Lotus payment URI, payment code, Sign in with Vase request, o pairing QR."
       },
       "recoveryCodes": {
-        "title": "Codex32 Recovery Codes at Recovery Shares",
-        "body": "Gumagamit ang Vase ng BIP-93 Codex32 na may built-in na error detection sa halip na lumang listahan ng salita.",
-        "singleStep": "Recovery Code: Isang Codex32 code ang nagre-restore ng buong wallet mo. Isulat ito nang offline at huwag kailanman ibahagi.",
+        "title": "Recovery Codes at Recovery Shares",
+        "body": "Gumagamit ang Vase ng Recovery Codes na may built-in na error detection sa halip na lumang listahan ng salita.",
+        "singleStep": "Recovery Code: Isang Recovery Code ang nagre-restore ng buong wallet mo. Isulat ito nang offline at huwag kailanman ibahagi.",
         "sharesStep": "Recovery Shares: Hatiin ang wallet sa threshold shares (tulad ng 2 of 3, 3 of 5, 5 of 7, o 6 of 10) at itago sa magkakahiwalay na ligtas na lugar.",
-        "restoreStep": "Awtomatikong restore: Maglagay ng isang Recovery Code o sapat na Codex32 Recovery Shares — awtomatikong nade-detect ng Vase ang threshold at checksum."
+        "restoreStep": "Awtomatikong restore: Maglagay ng isang Recovery Code o sapat na Recovery Shares — awtomatikong nade-detect ng Vase ang threshold at checksum."
       },
       "devicePairing": {
         "title": "Pag-pair ng device (Send Wallet / Receive Wallet)",

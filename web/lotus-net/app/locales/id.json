@@ -2,7 +2,7 @@
   "accountSecurity": {
     "heading": "Keamanan dan perangkat",
     "sharedAccount": "Akun Lotus yang sama berfungsi di Citizens dan Vase.",
-    "walletWarning": "Akses akun berbeda dengan pemulihan dompet. Simpan bagian pemulihan Codex32 dengan aman.",
+    "walletWarning": "Akses akun berbeda dengan pemulihan dompet. Simpan Bagian Pemulihan Anda dengan aman.",
     "loading": "Memuat keamanan akun…",
     "passwordHeading": "Kata sandi",
     "changeInVase": "Untuk mengganti kata sandi yang melindungi cadangan dompet, buka Vase dan ikuti langkah pemulihan atau pembungkusan kunci.",
@@ -25,7 +25,7 @@
     "enrolled": "Akun Anda siap.",
     "signinFailed": "Gagal masuk. Periksa email dan kata sandi Anda.",
     "passkeyFailed": "Tidak dapat masuk dengan passkey. Coba lagi.",
-    "resetWarning": "Mengatur ulang kata sandi akun tidak dapat membuka cadangan dompet yang sudah ada. Gunakan perangkat yang sebelumnya dibuka atau bagian pemulihan Codex32 untuk memulihkan dompet.",
+    "resetWarning": "Mengatur ulang kata sandi akun tidak dapat membuka cadangan dompet yang sudah ada. Gunakan perangkat yang sebelumnya dibuka atau Bagian Pemulihan Anda untuk memulihkan dompet.",
     "emailHeading": "Alamat email",
     "newEmail": "Alamat email baru",
     "requestEmailChange": "Minta perubahan email",
@@ -454,7 +454,7 @@
     "step1": {
       "title": "Buka Vase Web di peramban Anda",
       "bodyStrong": "Vase Web",
-      "bodyAfter": " adalah dompet peramban resmi untuk Lotus—berjalan langsung di peramban Anda tanpa perlu mengunduh apa pun. Buka di tab normal (bukan Penyamaran/Incognito), catat kode pemulihan kertas Anda (Codex32) sebelum menghapus data peramban, dan berlatihlah tanpa risiko (kunci Anda tetap tersimpan secara lokal di peramban; login Citizens opsional Anda tidak pernah menyimpan atau memulihkannya).",
+      "bodyAfter": " adalah dompet peramban resmi untuk Lotus—berjalan langsung di peramban Anda tanpa perlu mengunduh apa pun. Buka di tab normal (bukan Penyamaran/Incognito), catat kode pemulihan kertas Anda sebelum menghapus data peramban, dan berlatihlah tanpa risiko (kunci Anda tetap tersimpan secara lokal di peramban; login Citizens opsional Anda tidak pernah menyimpan atau memulihkannya).",
       "ctaOpen": "Buka Vase Web ↗",
       "ctaCompare": "Bandingkan dompet",
       "previewCloud": "Buka pratinjau cloud Vase Web",
@@ -517,7 +517,7 @@
       },
       "scamsAndRecovery": {
         "question": "Bagaimana cara menghindari penipuan, dan bagaimana jika saya menghapus peramban atau kehilangan ponsel?",
-        "body": "Tiga aturan sederhana: jangan pernah membagikan kode pemulihan kertas Anda (Codex32) kepada siapa pun, abaikan semua DM yang menawarkan “dukungan” atau imbal hasil pasti, dan latihlah menghapus serta memulihkan dompet Anda dengan XPI uji tak bernilai terlebih dahulu. Karena Vase menyimpan kunci secara lokal di peramban Anda (login Citizens opsional tidak dapat memulihkannya), selalu catat kode pemulihan Codex32 sebelum menghapus data peramban atau berganti perangkat."
+        "body": "Tiga aturan sederhana: jangan pernah membagikan kode pemulihan kertas Anda kepada siapa pun, abaikan semua DM yang menawarkan “dukungan” atau imbal hasil pasti, dan latihlah menghapus serta memulihkan dompet Anda dengan XPI uji tak bernilai terlebih dahulu. Karena Vase menyimpan kunci secara lokal di peramban Anda (login Citizens opsional tidak dapat memulihkannya), selalu catat Kode Pemulihan Anda sebelum menghapus data peramban atau berganti perangkat."
       },
       "cashOut": {
         "question": "Bisakah saya menukar Lotus menjadi uang tunai?",
@@ -778,8 +778,8 @@
     "vase": {
       "eyebrow": "Direkomendasikan · Tanpa instalasi · Berfungsi seperti aplikasi",
       "heading": "Gunakan Vase Web sekarang",
-      "bodyTestXpi": "Vase Web adalah dompet peramban resmi untuk Lotus—berjalan langsung di peramban Anda tanpa perlu mengunduh apa pun. Karena Vase menyimpan kunci Anda secara lokal di peramban (tidak pernah di server, dan login Citizens opsional Anda tidak dapat memulihkannya), catat kode pemulihan kertas Anda (Codex32) sebelum menghapus cookie atau menggunakan tab Privat/Penyamaran, lalu berlatihlah dengan XPI uji tak bernilai dalam hitungan detik.",
-      "bodyTestnet": "Vase Web adalah dompet peramban resmi untuk Lotus—berjalan langsung di peramban Anda tanpa perlu mengunduh apa pun. Karena Vase menyimpan kunci Anda secara lokal di peramban (tidak pernah di server, dan login Citizens opsional Anda tidak dapat memulihkannya), catat kode pemulihan kertas Anda (Codex32) sebelum menghapus cookie atau menggunakan tab Privat/Penyamaran, lalu berlatihlah di testnet publik Lotus.",
+      "bodyTestXpi": "Vase Web adalah dompet peramban resmi untuk Lotus—berjalan langsung di peramban Anda tanpa perlu mengunduh apa pun. Karena Vase menyimpan kunci Anda secara lokal di peramban (tidak pernah di server, dan login Citizens opsional Anda tidak dapat memulihkannya), catat kode pemulihan kertas Anda sebelum menghapus cookie atau menggunakan tab Privat/Penyamaran, lalu berlatihlah dengan XPI uji tak bernilai dalam hitungan detik.",
+      "bodyTestnet": "Vase Web adalah dompet peramban resmi untuk Lotus—berjalan langsung di peramban Anda tanpa perlu mengunduh apa pun. Karena Vase menyimpan kunci Anda secara lokal di peramban (tidak pernah di server, dan login Citizens opsional Anda tidak dapat memulihkannya), catat kode pemulihan kertas Anda sebelum menghapus cookie atau menggunakan tab Privat/Penyamaran, lalu berlatihlah di testnet publik Lotus.",
       "ctaOpen": "Buka Vase Web ↗",
       "ctaGetXpi": "Dapatkan XPI uji",
       "ctaRecorded": "Ikuti pembayaran terekam",
@@ -3140,7 +3140,7 @@
       "p1": "Bitcoin membuktikan bahwa uang digital yang tak dapat disalin bisa bekerja dan mengubah dunia selamanya—namun seiring waktu, batas blok yang sangat kecil menyingkirkan orang biasa dari lapisan dasar karena biaya mahal dan mendorong pembayaran kembali ke perantara kustodian, sementara siklus naik-turun dari pasokan tetap menjadikannya sesuatu yang ditimbun alih-alih dibelanjakan. Komunitas di balik Lotus terdiri dari para veteran Bitcoin lama yang menyaksikan kekurangan itu dari dekat dan menghabiskan satu dekade terakhir menelaah seluruh lanskap untuk meneruskan visi awal Satoshi tentang uang tunai peer-to-peer. Untuk memahami mengapa, di balik kecintaan kami pada Bitcoin, kami merasa perlu meluncurkan Lotus, baca {whyNotBitcoinLink}.",
       "whyNotBitcoinLink": "Mengapa bukan Bitcoin?",
       "p2": "Meski Lotus adalah jaringan yang lebih baru, ia adalah keturunan langsung Bitcoin—dibangun di atas basis kode Bitcoin dan menyatukan satu dekade rekayasa teruji dari seluruh dunia kripto (pembayaran yang tuntas di bawah satu detik, penskalaan langsung di rantai, biaya sepersekian sen, pasokan yang diatur oleh kerja penambangan nyata, token asli, serta uang pintar yang dapat diprogram yang memperbaiki kekeliruan skrip awal Satoshi) agar pembayaran sehari-hari tetap berada di rantai alih-alih memaksa orang kembali ke kustodian—membangun Bitcoin++: yang mudah-mudahan menjadi mata uang kripto terakhir yang dibutuhkan.",
-      "p3": "Dan karena penyimpanan mandiri hanya berhasil jika orang biasa bisa menggunakannya dengan mudah, dompet Lotus seperti Vase dirancang agar sangat sederhana digunakan sambil menerapkan praktik keamanan yang ketat—menjaga kunci tetap terisolasi di perangkat Anda sendiri, menjalankan kode sumber terbuka, dan menampilkan konfirmasi penandatanganan yang jelas untuk mengurangi paparan kunci serta membantu Anda mengenali penipuan, didukung perlindungan passkey dan cadangan pemulihan terbagi Codex32.",
+      "p3": "Dan karena penyimpanan mandiri hanya berhasil jika orang biasa bisa menggunakannya dengan mudah, dompet Lotus seperti Vase dirancang agar sangat sederhana digunakan sambil menerapkan praktik keamanan yang ketat—menjaga kunci tetap terisolasi di perangkat Anda sendiri, menjalankan kode sumber terbuka, dan menampilkan konfirmasi penandatanganan yang jelas untuk mengurangi paparan kunci serta membantu Anda mengenali penipuan, didukung perlindungan passkey dan cadangan Bagian Pemulihan terbagi.",
       "p4": "Tanpa premine, tanpa VC, tanpa prapenjualan orang dalam. Lotus saat ini aktif di Testnet Publik—kami tidak meminta Anda menginvestasikan uang ke koin baru; kami meminta Anda menginvestasikan sebagian kecil waktu dan perhatian Anda (Anda bahkan bisa menambang koin pertama di komputer sendiri). Hari ini, Lotus tidak bernilai apa-apa; seperti setiap uang sejati dalam sejarah, nilainya hanya tumbuh jika cukup banyak orang bersatu, memperhatikannya, dan menggunakannya bersama. Masa depan uang tidak seharusnya dimiliki para penjaga gerbang—ikuti tur 2 menit, telusuri sejarah uang, atau periksa kode sumber terbukanya, dan lihat apa yang terjadi ketika orang biasa mengembalikan ekonomi ke tatanan yang masuk akal.",
       "historyCta": "Baca Sejarah Uang",
       "whyLotusCta": "Mengapa Lotus",
@@ -3149,10 +3149,10 @@
   },
   "help": {
     "pageTitle": "Bantuan & Dukungan — Lotus (XPI)",
-    "metaDescription": "Pelajari cara memulai dengan Vase, menggunakan kode pembayaran pribadi, mencadangkan Kode Pemulihan dan Bagian Pemulihan Codex32, serta memasangkan perangkat.",
+    "metaDescription": "Pelajari cara memulai dengan Vase, menggunakan kode pembayaran pribadi, mencadangkan Kode Pemulihan dan Bagian Pemulihan, serta memasangkan perangkat.",
     "eyebrow": "Pusat Bantuan",
     "heading": "Bantuan Lotus & Vase",
-    "lead": "Panduan langkah demi langkah menggunakan Vase di web dan seluler, menerima pembayaran XPI secara pribadi, mencadangkan dengan Codex32, dan memasangkan perangkat Anda.",
+    "lead": "Panduan langkah demi langkah menggunakan Vase di web dan seluler, menerima pembayaran XPI secara pribadi, mencadangkan dengan Kode Pemulihan, dan memasangkan perangkat Anda.",
     "quickLinks": {
       "wallets": "Lihat Dompet",
       "faq": "Baca FAQ",
@@ -3168,7 +3168,7 @@
         "summary": "Bagikan satu kode pembayaran yang dapat digunakan ulang untuk membuat alamat pribadi baru di setiap transaksi."
       },
       "recoveryCodes": {
-        "title": "Pemulihan Codex32",
+        "title": "Kode Pemulihan",
         "summary": "Cadangkan dompet dengan satu Kode Pemulihan atau bagi menjadi Bagian Pemulihan berbasis ambang batas."
       },
       "devicePairing": {
@@ -3192,11 +3192,11 @@
         "qrStep": "Pemindaian QR satu ketuk: Arahkan pemindai Vase ke URI pembayaran Lotus, kode pembayaran, permintaan Sign in with Vase, atau QR pemasangan perangkat."
       },
       "recoveryCodes": {
-        "title": "Kode Pemulihan & Bagian Pemulihan Codex32",
-        "body": "Vase menggunakan BIP-93 Codex32 dengan deteksi kesalahan bawaan sebagai pengganti daftar kata lama.",
-        "singleStep": "Kode Pemulihan: Satu kode Codex32 memulihkan seluruh dompet Anda. Catat secara luring dan jangan pernah dibagikan.",
+        "title": "Kode Pemulihan & Bagian Pemulihan",
+        "body": "Vase menggunakan Kode Pemulihan dengan deteksi kesalahan bawaan sebagai pengganti daftar kata lama.",
+        "singleStep": "Kode Pemulihan: Satu Kode Pemulihan memulihkan seluruh dompet Anda. Catat secara luring dan jangan pernah dibagikan.",
         "sharesStep": "Bagian Pemulihan: Bagi dompet menjadi bagian berambang batas (seperti 2 dari 3, 3 dari 5, 5 dari 7, atau 6 dari 10) dan simpan di tempat aman terpisah.",
-        "restoreStep": "Pemulihan otomatis: Masukkan satu Kode Pemulihan atau jumlah ambang batas Bagian Pemulihan Codex32 yang valid — Vase mendeteksi ambang batas dan memverifikasi checksum secara otomatis."
+        "restoreStep": "Pemulihan otomatis: Masukkan satu Kode Pemulihan atau jumlah ambang batas Bagian Pemulihan yang valid — Vase mendeteksi ambang batas dan memverifikasi checksum secara otomatis."
       },
       "devicePairing": {
         "title": "Pemasangan perangkat (Send Wallet / Receive Wallet)",

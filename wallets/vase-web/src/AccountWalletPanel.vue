@@ -414,7 +414,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
       <p v-if="error" role="alert" class="error">{{error}}</p>
       <div class="actions">
         <button v-if="!unlocked&&record&&!previous" type="button" class="text-button" :disabled="pending||busy" @click="toggleRefreshLocked">{{ refreshingLocked ? 'Return to normal unlock' : 'Use latest account backup to unlock' }}</button>
-        <button v-if="!unlocked&&!previous" type="button" class="text-button" :disabled="pending||busy" @click="toggleRecovery">{{ recovering ? 'Return to normal unlock' : 'Recover with Codex32 code after account reset' }}</button>
+        <button v-if="!unlocked&&!previous" type="button" class="text-button" :disabled="pending||busy" @click="toggleRecovery">{{ recovering ? 'Return to normal unlock' : 'Recover with Recovery Code after account reset' }}</button>
         <button v-if="expanded&&!record" type="button" class="secondary" :disabled="pending||busy" @click="cancel">Close account options</button>
         <button v-if="auth" type="button" class="secondary" :disabled="pending||busy" @click="clearCredentials">Authenticate again</button>
         <button type="button" class="text-button" :disabled="pending||busy" @click="switchAccount">Sign out of Lotus account</button>

@@ -2,7 +2,7 @@
   "accountSecurity": {
     "heading": "Security and devices",
     "sharedAccount": "The same Lotus account works in Citizens and Vase.",
-    "walletWarning": "Account access and wallet recovery are different. Keep your Codex32 recovery shares safe.",
+    "walletWarning": "Account access and wallet recovery are different. Keep your Recovery Shares safe.",
     "loading": "Loading account security…",
     "passwordHeading": "Password",
     "changeInVase": "To change a password that protects a wallet backup, open Vase and follow its recovery or key-wrapping steps.",
@@ -25,7 +25,7 @@
     "enrolled": "Your account is ready.",
     "signinFailed": "Sign-in failed. Check your email and password.",
     "passkeyFailed": "Passkey sign-in could not be completed. Try again.",
-    "resetWarning": "Resetting your account password cannot unlock an existing wallet backup. To recover that wallet, use a previously unlocked device or your Codex32 recovery shares.",
+    "resetWarning": "Resetting your account password cannot unlock an existing wallet backup. To recover that wallet, use a previously unlocked device or your Recovery Shares.",
     "emailHeading": "Email address",
     "newEmail": "New email address",
     "requestEmailChange": "Request email change",
@@ -454,7 +454,7 @@
     "step1": {
       "title": "Open Vase Web in your browser",
       "bodyStrong": "Vase Web",
-      "bodyAfter": " is the official browser wallet for Lotus—runs directly in your browser with nothing to download. Open it in a normal (non-Incognito) tab, write down your paper recovery code (Codex32) before clearing browser data, and practice risk-free (your keys stay locally in your browser; your optional Citizens login never holds or recovers them).",
+      "bodyAfter": " is the official browser wallet for Lotus—runs directly in your browser with nothing to download. Open it in a normal (non-Incognito) tab, write down your paper Recovery Code before clearing browser data, and practice risk-free (your keys stay locally in your browser; your optional Citizens login never holds or recovers them).",
       "ctaOpen": "Open Vase Web ↗",
       "ctaCompare": "Compare wallets",
       "previewCloud": "Open Vase Web cloud preview",
@@ -517,7 +517,7 @@
       },
       "scamsAndRecovery": {
         "question": "How do I avoid scams, and what if I clear my browser or lose my phone?",
-        "body": "Three simple rules: never share your written paper recovery code (Codex32) with anyone, ignore any DM offering ‘support’ or guaranteed returns, and practice wiping and restoring your wallet with zero-value test XPI first. Because Vase keeps keys locally in your browser (your optional Citizens login cannot recover them), always write down your Codex32 recovery code before clearing browser data or switching devices."
+        "body": "Three simple rules: never share your written paper Recovery Code with anyone, ignore any DM offering ‘support’ or guaranteed returns, and practice wiping and restoring your wallet with zero-value test XPI first. Because Vase keeps keys locally in your browser (your optional Citizens login cannot recover them), always write down your Recovery Code before clearing browser data or switching devices."
       },
       "cashOut": {
         "question": "Can I turn Lotus into cash?",
@@ -778,8 +778,8 @@
     "vase": {
       "eyebrow": "Recommended · Zero install · Works as an app",
       "heading": "Use Vase Web right now",
-      "bodyTestXpi": "Vase Web is the official browser wallet for Lotus—it runs directly in your browser with nothing to download. Because Vase keeps your keys locally in your browser (never on a server, and your optional Citizens login cannot recover them), write down your paper recovery code (Codex32) before clearing cookies or using Private/Incognito tabs, then practice with zero-value test XPI in seconds.",
-      "bodyTestnet": "Vase Web is the official browser wallet for Lotus—it runs directly in your browser with nothing to download. Because Vase keeps your keys locally in your browser (never on a server, and your optional Citizens login cannot recover them), write down your paper recovery code (Codex32) before clearing cookies or using Private/Incognito tabs, then practice on the Lotus public testnet.",
+      "bodyTestXpi": "Vase Web is the official browser wallet for Lotus—it runs directly in your browser with nothing to download. Because Vase keeps your keys locally in your browser (never on a server, and your optional Citizens login cannot recover them), write down your paper Recovery Code before clearing cookies or using Private/Incognito tabs, then practice with zero-value test XPI in seconds.",
+      "bodyTestnet": "Vase Web is the official browser wallet for Lotus—it runs directly in your browser with nothing to download. Because Vase keeps your keys locally in your browser (never on a server, and your optional Citizens login cannot recover them), write down your paper Recovery Code before clearing cookies or using Private/Incognito tabs, then practice on the Lotus public testnet.",
       "ctaOpen": "Open Vase Web ↗",
       "ctaGetXpi": "Get test XPI",
       "ctaRecorded": "Follow a recorded payment",
@@ -3140,7 +3140,7 @@
       "p1": "Bitcoin proved non-copyable digital money works and changed the world forever—but over time, tiny block limits priced everyday people off the base layer and pushed payments back into custodial middlemen, while fixed-supply boom-bust cycles turned it into something people hoard rather than spend. The community around Lotus are longtime Bitcoin veterans who saw those failings up close and spent the last decade surveying the entire landscape to carry on Satoshi’s original peer-to-peer cash vision. To understand why, despite our love for Bitcoin, we felt it necessary to launch Lotus, see {whyNotBitcoinLink}.",
       "whyNotBitcoinLink": "Why not Bitcoin?",
       "p2": "While Lotus is a newer network, it is a direct descendant of Bitcoin—built on the Bitcoin codebase and pulling together a decade of proven engineering from across crypto (payments that settle in under a second, on-chain scaling, fractions-of-a-cent fees, supply governed by real mining work, native tokens, and programmable smart money that fixes Satoshi’s early scripting oversights) so everyday payments stay on-chain instead of forcing people back to custodians—building Bitcoin++: what is, hopefully, the last cryptocurrency needed.",
-      "p3": "And because self-custody only works if everyday people can use it effortlessly, Lotus wallets like Vase are designed to be remarkably simple to use while following strict security practices—keeping keys isolated on your own device, running open-source code, and showing clear signing prompts to reduce key exposure and help you spot scams, backed by passkey protection and Codex32 split recovery backups.",
+      "p3": "And because self-custody only works if everyday people can use it effortlessly, Lotus wallets like Vase are designed to be remarkably simple to use while following strict security practices—keeping keys isolated on your own device, running open-source code, and showing clear signing prompts to reduce key exposure and help you spot scams, backed by passkey protection and split Recovery Shares.",
       "p4": "No pre-mine, no VCs, no insider presale. Lotus is currently live on Public Testnet—we are not asking you to invest your money in a new coin; we are asking you to invest a small slice of your time and attention (you can even mine your first coins on your own computer). Today, Lotus is worth nothing; like every real money in history, it only gains value if enough people band together, pay attention to it, and use it together. The future of money shouldn’t belong to gatekeepers—take the 2-minute tour, trace the history of money, or inspect the open-source code, and see what happens when ordinary people force the economy back into a reasonable configuration.",
       "historyCta": "Read the History of Money",
       "whyLotusCta": "Why Lotus",
@@ -3149,10 +3149,10 @@
   },
   "help": {
     "pageTitle": "Help & Support — Lotus (XPI)",
-    "metaDescription": "Learn how to get started with Vase, use private payment codes, back up Codex32 Recovery Codes and Recovery Shares, and pair devices.",
+    "metaDescription": "Learn how to get started with Vase, use private payment codes, back up Recovery Codes and Recovery Shares, and pair devices.",
     "eyebrow": "Help Center",
     "heading": "Lotus & Vase Help",
-    "lead": "Step-by-step guides for using Vase on the web and mobile, receiving private XPI payments, backing up with Codex32, and pairing your devices.",
+    "lead": "Step-by-step guides for using Vase on the web and mobile, receiving private XPI payments, backing up with Recovery Codes, and pairing your devices.",
     "quickLinks": {
       "wallets": "Explore Wallets",
       "faq": "Read the FAQ",
@@ -3168,7 +3168,7 @@
         "summary": "Share one reusable payment code that creates a fresh private address for every payment."
       },
       "recoveryCodes": {
-        "title": "Codex32 Recovery",
+        "title": "Recovery Codes",
         "summary": "Back up your wallet with a single Recovery Code or split it into threshold Recovery Shares."
       },
       "devicePairing": {
@@ -3192,11 +3192,11 @@
         "qrStep": "One-tap QR scanning: Point the Vase scanner at any Lotus payment URI, payment code, Sign in with Vase request, or device pairing QR."
       },
       "recoveryCodes": {
-        "title": "Codex32 Recovery Codes & Recovery Shares",
-        "body": "Vase uses BIP-93 Codex32 with built-in error detection instead of legacy word lists.",
-        "singleStep": "Recovery Code: A single Codex32 code restores your entire wallet. Write it down offline and never share it with anyone.",
+        "title": "Recovery Codes & Recovery Shares",
+        "body": "Vase uses Recovery Codes with built-in error detection instead of legacy word lists.",
+        "singleStep": "Recovery Code: A single Recovery Code restores your entire wallet. Write it down offline and never share it with anyone.",
         "sharesStep": "Recovery Shares: Split your wallet into threshold shares (such as 2 of 3, 3 of 5, 5 of 7, or 6 of 10) and store them in separate safe places.",
-        "restoreStep": "Automatic restore: Enter a single Recovery Code or any valid threshold of Codex32 Recovery Shares — Vase automatically detects the threshold and verifies checksums as you type."
+        "restoreStep": "Automatic restore: Enter a single Recovery Code or any valid threshold of Recovery Shares — Vase automatically detects the threshold and verifies checksums as you type."
       },
       "devicePairing": {
         "title": "Device pairing (Send Wallet / Receive Wallet)",

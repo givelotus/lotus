@@ -501,7 +501,7 @@ onBeforeUnmount(() => {
 
           <details class="recovery-options" @toggle="!$event.target.open && clearSettings()">
             <summary>Recovery code</summary>
-            <p>This single Codex32 code restores your wallet without its old password. Anyone with the code can spend your funds. Keep it private.</p>
+            <p>This single Recovery Code restores your wallet without its old password. Anyone with the code can spend your funds. Keep it private.</p>
             <button type="button" class="secondary" :disabled="walletBusy" :aria-expanded="Boolean(recoveryCode)"
               aria-controls="wallet-recovery-code" @click="toggleRecoveryCode">
               {{ recoveryCode ? 'Hide recovery code' : 'Show recovery code' }}
@@ -512,7 +512,7 @@ onBeforeUnmount(() => {
               </label>
             </div>
             <div class="recovery-options">
-              <p>You can instead generate multiple Codex32 shares. Keep them in separate safe places. Any required threshold of shares can recover your wallet; fewer shares cannot.</p>
+              <p>You can instead generate multiple Recovery Shares. Keep them in separate safe places. Any required threshold of shares can recover your wallet; fewer shares cannot.</p>
               <label>Required shares
                 <input type="number" min="2" max="9" v-model.number="recoveryThreshold">
               </label>
@@ -532,7 +532,7 @@ onBeforeUnmount(() => {
 
         <section class="wallet-setting" aria-labelledby="wallet-restore">
           <h2 id="wallet-restore">Restore a wallet</h2>
-          <p v-if="accountRecord">On another device, open Vase and use your Lotus account to restore an encrypted server backup. You can also use your private Codex32 recovery code.</p>
+          <p v-if="accountRecord">On another device, open Vase and use your Lotus account to restore an encrypted server backup. You can also use your private Recovery Code.</p>
           <p v-else>Open this Vase address in a separate browser profile or on another device. On the setup screen, choose
             <strong>Use a backup</strong> or <strong>Use a recovery code</strong> before creating a wallet in that browser profile.</p>
           <p>A backup restores the key. Confirmed payments load from the network. Keep the original wallet until pending payments settle.</p>
@@ -603,7 +603,7 @@ onBeforeUnmount(() => {
       <summary>Switch or reset wallet in this browser</summary>
       <div class="unlock-help-body">
         <p class="small muted">Vase cannot reset or recover a forgotten password.</p>
-        <p class="small muted">Forgot your password? Only your Codex32 recovery code restores without the old password. An encrypted backup file still requires your old password.</p>
+        <p class="small muted">Forgot your password? Only your Recovery Code restores without the old password. An encrypted backup file still requires your old password.</p>
         <p class="small muted">Download your locked encrypted backup first. Resetting archives this wallet out of the active slot and lets you create or restore another wallet in this browser.</p>
         <button type="button" class="secondary unlock-backup-btn" :disabled="busy" @click="download">Download locked encrypted backup</button>
         <p v-if="backupError" role="alert" class="error">{{ backupError }}</p>
