@@ -994,7 +994,7 @@ test('AASA manifest uses real Apple Team ID and public _headers/_redirects suppo
   assert.deepEqual(aasa.applinks.details[0].appIDs, ['86TJ5856DD.org.cryptonumismatics.cashew'])
   assert.deepEqual(aasa.webcredentials.apps, ['86TJ5856DD.org.cryptonumismatics.cashew'])
   const componentPaths = new Set(aasa.applinks.details[0].components.map(c => c['/']))
-  for (const required of ['/s', '/s/*', '/a', '/a/*', '/p', '/p/*']) {
+  for (const required of ['/s', '/s/*', '/a', '/a/*', '/p', '/p/*', '/c', '/c/*']) {
     assert.equal(componentPaths.has(required), true, `missing AASA path ${required}`)
   }
 
@@ -1010,4 +1010,6 @@ test('AASA manifest uses real Apple Team ID and public _headers/_redirects suppo
   assert.match(redirects, /^\/a\/\*\s+https:\/\/wallet\.lotus\.net\/auth\/:splat\s+302$/m)
   assert.match(redirects, /^\/p\s+https:\/\/wallet\.lotus\.net\/pair\s+302$/m)
   assert.match(redirects, /^\/p\/\*\s+https:\/\/wallet\.lotus\.net\/pair\/:splat\s+302$/m)
+  assert.match(redirects, /^\/c\s+https:\/\/wallet\.lotus\.net\/claim\s+302$/m)
+  assert.match(redirects, /^\/c\/\*\s+https:\/\/wallet\.lotus\.net\/claim\/:splat\s+302$/m)
 })

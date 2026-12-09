@@ -63,7 +63,7 @@ func newVaseStaticHandler(dir string) (http.Handler, error) {
 		switch cleanPath {
 		case "/", "/live.html":
 			rel = "index.html"
-		case "/send", "/auth", "/pair":
+		case "/send", "/auth", "/pair", "/claim":
 			rel = "index.html"
 			noStoreEntry = true
 		default:
@@ -118,6 +118,10 @@ func shortUniversalLinkRedirect(cleanPath, rawQuery string) (string, bool) {
 		dest = "/pair"
 	case strings.HasPrefix(cleanPath, "/p/"):
 		dest = "/pair" + strings.TrimPrefix(cleanPath, "/p")
+	case cleanPath == "/c":
+		dest = "/claim"
+	case strings.HasPrefix(cleanPath, "/c/"):
+		dest = "/claim" + strings.TrimPrefix(cleanPath, "/c")
 	default:
 		return "", false
 	}

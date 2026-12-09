@@ -113,7 +113,7 @@ func TestVaseStaticHandlerServesShellAssetsDownloadsAndBlocksTraversal(t *testin
 	}
 
 	// SPA Universal Link entry routes serve index.html with no-store + noindex
-	for _, entry := range []string{"/send?to=xpi1test&amount=10", "/auth?v=1&action=login", "/pair?v=1&s=deadbeef"} {
+	for _, entry := range []string{"/send?to=xpi1test&amount=10", "/auth?v=1&action=login", "/pair?v=1&s=deadbeef", "/claim"} {
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, entry, nil))
 		if res.Code != http.StatusOK {
@@ -142,6 +142,9 @@ func TestVaseStaticHandlerServesShellAssetsDownloadsAndBlocksTraversal(t *testin
 		{"/a/v1?state=abc", "https://wallet.lotus.net/auth/v1?state=abc"},
 		{"/p?v=1&s=0123456789abcdef", "https://wallet.lotus.net/pair?v=1&s=0123456789abcdef"},
 		{"/p/", "https://wallet.lotus.net/pair"},
+		{"/c", "https://wallet.lotus.net/claim"},
+		{"/c/", "https://wallet.lotus.net/claim"},
+		{"/c/sub", "https://wallet.lotus.net/claim/sub"},
 	} {
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, tc.req, nil))

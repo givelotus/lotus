@@ -31,6 +31,14 @@
             "comment": "Short Vase device pairing subpaths."
           },
           {
+            "/": "/c",
+            "comment": "Short server-blind Lotus Gift / Claim Universal Link on xpi.cash (aliases /claim)."
+          },
+          {
+            "/": "/c/*",
+            "comment": "Short server-blind Lotus Gift / Claim subpaths."
+          },
+          {
             "/": "/send",
             "comment": "Lotus payment intent Universal Link (falls back to Web Vase PWA if Dart Vase is not installed)."
           },
