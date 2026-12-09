@@ -804,12 +804,410 @@ action:login
 challenge_digest      = f4cabba396ba0e43a446965cbb6cdc69135b6097125502bcd9fc6034395a0978
 aux_rand (32 bytes)   = 0000000000000000000000000000000000000000000000000000000000000000
 signature (64 bytes)  = c065e3f7d2b1dda7d0fa10f6f6d4a877610dd25233b9e6303ac8e89af660b5c86b1f691b14be533f029bd184cea9cc661cf927fc0626d799aa5cf9f59eab5d2f</code></pre>
-<h3 id="mobile-qr-and-deep-link-transport">Mobile QR and deep-link transport</h3>
-<p><code>wallet_authenticate</code> also supports mobile wallets without a browser extension via a QR code or deep link:</p>
-<pre><code class="language-text">lotus-auth://auth/v1?origin=&lt;urlenc&gt;&amp;nonce=&lt;urlenc&gt;&amp;issuedAt=&lt;urlenc&gt;&amp;expiresAt=&lt;urlenc&gt;&amp;action=&lt;action&gt;&amp;callback=&lt;https-urlenc&gt;[&amp;statement=&lt;urlenc&gt;][&amp;requestedChains=&lt;csv&gt;][&amp;requestedFields=&lt;csv&gt;][&amp;requiredFields=&lt;csv&gt;]</code></pre>
+<h2 id="mobile-universal-links-deep-links-and-callback-transport">Mobile Universal Links, Deep Links, and Callback Transport</h2>
+<p>This section normatively specifies how web applications, native mobile wallets, and Progressive Web App (PWA) wallets execute <code>browser-connect/1</code> authentication, payout-address return, payment fulfillment, and device pairing when no browser extension is present (such as mobile Safari without an enabled extension, iOS in-app browsers, or Android Chrome).</p>
+<p>The key words <strong>MUST</strong>, <strong>MUST NOT</strong>, <strong>REQUIRED</strong>, <strong>SHALL</strong>, <strong>SHALL NOT</strong>, <strong>SHOULD</strong>, <strong>SHOULD NOT</strong>, <strong>RECOMMENDED</strong>, <strong>MAY</strong>, and <strong>OPTIONAL</strong> in this section are to be interpreted as described in <a href="#references">RFC 2119</a>.</p>
+<p>For operational deployment manifests (<code>apple-app-site-association</code>, <code>assetlinks.json</code>, Xcode Associated Domains, and iOS Safari Web Extension App Group wiring), see the companion guide <a href="guides/mobile-deep-links-and-extensions.html"><code>guides/mobile-deep-links-and-extensions.md</code></a>.</p>
+<h3 id="1-transport-selection-and-graceful-fallback-order">1. Transport selection and graceful fallback order</h3>
+<p>When a user triggers a wallet action (sign-in, payout address request, or payment), the relying party (RP) web application MUST resolve the transport in the following strict priority order:</p>
 <ol>
-<li><strong>Same-origin HTTPS callback enforcement</strong>: The mobile wallet MUST verify that <code>callback</code> uses <code>https://</code> and that <code>new URL(callback).origin === origin</code>. Mismatched or non-HTTPS callbacks MUST be rejected before prompting the user.</li>
-<li><strong>Response delivery</strong>: Upon user approval, the mobile wallet derives the origin's BIP-340 keypair, signs <code>challenge_digest</code>, and sends an HTTPS <code>POST</code> to <code>callback</code> with <code>Content-Type: application/json</code> containing the <code>WalletAuthenticateResponse.result</code> JSON object.</li>
+<li><strong>Tier 1 — W3C <code>MessageChannel</code> (<code>browser-connect/1</code> browser extension):</strong></li>
+<li>On explicit user gesture, the RP creates a <code>MessageChannel</code>, starts <code>channel.port1</code>, and posts <code>{ protocol: &quot;browser-connect/1&quot;, type: &quot;handshake-init&quot;, ... }</code> to <code>window.location.origin</code>, transferring <code>channel.port2</code>.</li>
+<li>The RP starts a bounded probe timer (<code>DEFAULT_EXTENSION_PROBE_MS = 400</code>, RECOMMENDED range <code>300</code>–<code>500 ms</code>).</li>
+<li>If the extension responds on <code>port1</code> before the timer expires, the RP executes the request over <code>MessagePort</code> and MUST cancel any fallback navigation.</li>
+<li><strong>Tier 2 — HTTPS Universal Link / Android App Link (<code>https://&lt;wallet-host&gt;/{auth,send,pair}</code>):</strong></li>
+<li>If the probe timer expires without a <code>MessagePort</code> response (or on platforms known not to expose third-party extensions, such as Android Chrome), the RP navigates the top-level window to an HTTPS Universal Link / App Link (for example <code>https://wallet.lotus.net/auth?...</code> or <code>https://wallet.lotus.net/send?...</code>).</li>
+<li>If a native wallet app registered for <code>&lt;wallet-host&gt;</code> is installed and domain-verified via <code>/.well-known/apple-app-site-association</code> (iOS) or <code>/.well-known/assetlinks.json</code> (Android), the OS intercepts the HTTPS URL and launches the native wallet directly.</li>
+<li>If no native wallet is installed, the browser loads the Web PWA hosted at the exact same URL and completes the request with <strong>zero</strong> dead-end OS error dialogs.</li>
+<li><strong>Tier 3 — Wallet-neutral protocol scheme / QR (<code>lotus:</code> and <code>lotus-auth:</code>):</strong></li>
+<li><strong>Wallet-agnostic interoperability rule:</strong> Relying parties SHOULD offer a wallet-neutral <code>lotus:</code> (payment) or <code>lotus-auth://auth/v1</code> (sign-in / payout) QR code or secondary link alongside any HTTPS Universal Link button so that <strong>any</strong> compliant third-party Lotus wallet can fulfill the request without vendor lock-in.</li>
+<li>On desktop browsers without an extension, displaying a QR code encoding the <code>lotus:</code> or <code>lotus-auth://auth/v1</code> URI with <code>responseMode=post</code> lets the user scan and approve with any mobile Lotus wallet.</li>
+</ol>
+<h3 id="2-exact-uri-grammars-and-parameter-schemas">2. Exact URI grammars and parameter schemas</h3>
+<p>All query parameter names are case-sensitive ASCII. Parameter values MUST be percent-encoded per RFC 3986 (<code>encodeURIComponent</code>). Unknown query parameters MUST be ignored by wallets unless explicitly forbidden below. Total request URI length MUST NOT exceed <code>2048</code> bytes; wallets MUST reject URIs exceeding <code>2048</code> bytes with <code>INVALID_REQUEST</code>.</p>
+<h4 id="2-1-route-1-auth-and-lotus-auth-auth-v1-sign-in-amp-payout-address-return">2.1 Route 1: <code>/auth</code> and <code>lotus-auth://auth/v1</code> (Sign-in &amp; Payout-Address Return)</h4>
+<pre><code class="language-abnf">auth-universal-uri = &quot;https://&quot; wallet-host &quot;/auth?&quot; auth-query
+auth-scheme-uri    = &quot;lotus-auth://auth/v1?&quot; auth-query
+auth-query         = param *( &quot;&amp;&quot; param )</code></pre>
+<div class="table-wrap"><table><thead><tr>
+<th>Parameter</th>
+<th>Type &amp; Format</th>
+<th>Max Length</th>
+<th><code>login</code> / <code>signup</code> / <code>link</code></th>
+<th><code>payout</code></th>
+<th><code>login+payout</code></th>
+<th>Semantics</th>
+</tr></thead><tbody>
+<tr>
+<td><code>v</code></td>
+<td>Literal <code>&quot;1&quot;</code></td>
+<td>1</td>
+<td>REQUIRED</td>
+<td>REQUIRED</td>
+<td>REQUIRED</td>
+<td>Protocol version. Wallets MUST reject any value other than <code>&quot;1&quot;</code> with <code>INVALID_REQUEST</code>.</td>
+</tr>
+<tr>
+<td><code>action</code></td>
+<td>Enum: <code>&quot;login&quot;</code> | <code>&quot;signup&quot;</code> | <code>&quot;link&quot;</code> | <code>&quot;payout&quot;</code> | <code>&quot;login+payout&quot;</code></td>
+<td>12</td>
+<td>REQUIRED</td>
+<td>REQUIRED</td>
+<td>REQUIRED</td>
+<td>Requested capability.</td>
+</tr>
+<tr>
+<td><code>origin</code></td>
+<td>Canonical HTTPS origin (<code>scheme://host[:port]</code>, no trailing slash)</td>
+<td>256</td>
+<td>REQUIRED</td>
+<td>REQUIRED</td>
+<td>REQUIRED</td>
+<td>Requesting RP origin.</td>
+</tr>
+<tr>
+<td><code>callback</code></td>
+<td>Exact HTTPS URL whose <code>.origin === origin</code></td>
+<td>512</td>
+<td>REQUIRED</td>
+<td>REQUIRED</td>
+<td>REQUIRED</td>
+<td>Destination URL for response delivery.</td>
+</tr>
+<tr>
+<td><code>responseMode</code></td>
+<td>Enum: <code>&quot;fragment&quot;</code> | <code>&quot;post&quot;</code></td>
+<td>8</td>
+<td>OPTIONAL (default <code>&quot;fragment&quot;</code> on HTTPS Universal Link, <code>&quot;post&quot;</code> on <code>lotus-auth:</code> QR)</td>
+<td>OPTIONAL (same default)</td>
+<td>OPTIONAL (same default)</td>
+<td>Selects same-device URL fragment bounce-back vs cross-device HTTPS <code>POST</code>.</td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td>Opaque URL-safe CSRF token (<code>[A-Za-z0-9._~-]</code>, &gt;= 128 bits entropy)</td>
+<td>128</td>
+<td>REQUIRED</td>
+<td>REQUIRED</td>
+<td>REQUIRED</td>
+<td>Echoed unchanged in response; RP MUST verify constant-time equality.</td>
+</tr>
+<tr>
+<td><code>nonce</code></td>
+<td>Single-use server challenge (<code>[A-Za-z0-9._~-]</code>, &gt;= 128 bits entropy)</td>
+<td>128</td>
+<td>REQUIRED</td>
+<td>OPTIONAL</td>
+<td>REQUIRED</td>
+<td>Single-use server challenge signed in <code>browser-connect-auth/1</code>.</td>
+</tr>
+<tr>
+<td><code>issuedAt</code></td>
+<td>RFC 3339 UTC timestamp (<code>YYYY-MM-DDTHH:MM:SSZ</code>)</td>
+<td>32</td>
+<td>REQUIRED</td>
+<td>OPTIONAL</td>
+<td>REQUIRED</td>
+<td>Challenge issuance time.</td>
+</tr>
+<tr>
+<td><code>expiresAt</code></td>
+<td>RFC 3339 UTC timestamp (<code>expiresAt &gt; issuedAt</code>, TTL &lt;= <code>600 s</code>)</td>
+<td>32</td>
+<td>REQUIRED</td>
+<td>REQUIRED</td>
+<td>REQUIRED</td>
+<td>Hard request expiration; wallets MUST reject when <code>now &gt; expiresAt</code>.</td>
+</tr>
+<tr>
+<td><code>statement</code></td>
+<td>UTF-8 human-readable prompt (single-line, no control chars)</td>
+<td>280</td>
+<td>OPTIONAL</td>
+<td>OPTIONAL</td>
+<td>OPTIONAL</td>
+<td>Displayed verbatim in the wallet approval sheet.</td>
+</tr>
+<tr>
+<td><code>chainId</code></td>
+<td>Single CAIP-2 chain ID (e.g. <code>bip122:000000000abc0cde58ee7e919d3d4de1</code>)</td>
+<td>64</td>
+<td>OMITTED</td>
+<td>REQUIRED (if <code>requestedChains</code> omitted)</td>
+<td>OPTIONAL</td>
+<td>Primary target chain for single payout destination return.</td>
+</tr>
+<tr>
+<td><code>requestedChains</code></td>
+<td>Comma-separated CAIP-2 chain IDs (1..8 entries)</td>
+<td>512</td>
+<td>OPTIONAL (MUST be omitted for identity-only login)</td>
+<td>OPTIONAL (alternative to <code>chainId</code>)</td>
+<td>REQUIRED (if <code>chainId</code> omitted)</td>
+<td>Chains for which the RP requests origin-isolated payout/persona destinations.</td>
+</tr>
+<tr>
+<td><code>destinationKind</code></td>
+<td>Enum: <code>&quot;address&quot;</code> | <code>&quot;payment-code&quot;</code></td>
+<td>12</td>
+<td>OMITTED</td>
+<td>OPTIONAL (default <code>&quot;address&quot;</code>)</td>
+<td>OPTIONAL (default <code>&quot;address&quot;</code>)</td>
+<td>Requests a fresh receive address (<code>xpi1...</code>) or reusable BIP-47 payment code (<code>PM8T...</code>).</td>
+</tr>
+<tr>
+<td><code>requestedFields</code></td>
+<td>Comma-separated customer profile field names</td>
+<td>256</td>
+<td>OPTIONAL</td>
+<td>OPTIONAL</td>
+<td>OPTIONAL</td>
+<td>Optional off-chain profile fields (<code>email</code>, <code>name</code>, <code>shippingAddress</code>).</td>
+</tr>
+<tr>
+<td><code>requiredFields</code></td>
+<td>Comma-separated subset of <code>requestedFields</code></td>
+<td>256</td>
+<td>OPTIONAL</td>
+<td>OPTIONAL</td>
+<td>OPTIONAL</td>
+<td>Subset of <code>requestedFields</code> required by the RP.</td>
+</tr>
+</tbody></table></div>
+<p>Normative action rules:</p>
+<ol>
+<li><strong>Identity-only login (<code>action=login</code>, <code>action=signup</code>, <code>action=link</code>):</strong></li>
+<li>MUST obey least privilege: when <code>requestedChains</code> is omitted, the wallet MUST NOT disclose any on-chain address, payment code, balance, or UTXO.</li>
+<li>Signs the exact <code>browser-connect-auth/1</code> canonical challenge defined in <a href="#domain-separated-tagged-hash-challenge-browser-connect-auth1">Domain-separated tagged hash challenge</a>.</li>
+<li><strong>Payout-address return (<code>action=payout</code>):</strong></li>
+<li>Requests a fresh origin-isolated receive address (<code>receiveAddress</code>, e.g. <code>xpi1...</code>) or reusable BIP-47 payment code (<code>paymentCode</code>, e.g. <code>PM8T...</code>) for the specified <code>chainId</code> (or <code>requestedChains</code>) without requiring a browser extension or exposing wallet balances/UTXOs.</li>
+<li>Wallets MUST validate that the requested <code>chainId</code> / <code>requestedChains</code> are supported; otherwise return <code>UNSUPPORTED_CHAIN</code>.</li>
+<li>Result JSON schema: ``<code>ts export type PayoutReturnResult = { action: &quot;payout&quot;; origin: string; chainId: string;                     // resolved primary CAIP-2 chain ID destinationKind: &quot;address&quot; | &quot;payment-code&quot;; receiveAddress?: string;             // present when destinationKind === &quot;address&quot; paymentCode?: string;                // present when destinationKind === &quot;payment-code&quot; chainAddresses?: Record&lt;string, string&gt;; // present when multiple requestedChains approved customerInfo?: CustomerInfoPayload;  // iff requestedFields approved }; </code>``</li>
+<li><strong>Combined sign-in and payout-address return (<code>action=login+payout</code>):</strong></li>
+<li>Derives both the origin BIP-340 identity key (<code>m / 13&#x27; / a&#x27; / b&#x27; / c&#x27; / d&#x27;</code>) and the approved payout destination(s) in one user consent sheet.</li>
+<li>To cryptographically bind the returned payout destination to the signed authentication challenge (preventing MITM substitution of payout addresses), the wallet and RP MUST append one sorted <code>payout:</code> line per approved chain to the canonical challenge string before computing the BIP-340 tagged hash: ``<code>text browser-connect-auth/1 origin:&lt;origin&gt; nonce:&lt;nonce&gt; issuedAt:&lt;issuedAt&gt; expiresAt:&lt;expiresAt&gt; action:login+payout payout:&lt;chainId&gt;:&lt;destination&gt; </code>`<code> where </code>&lt;destination&gt;<code> is the exact </code>receiveAddress<code> or </code>paymentCode<code> returned in the response, and multiple </code>payout:<code> lines (if multiple chains are approved) are sorted lexicographically by </code>&lt;chainId&gt;`.</li>
+<li>Note: <code>action=login</code>, <code>action=signup</code>, and <code>action=link</code> NEVER append <code>payout:</code> lines, preserving exact byte compatibility with the canonical test vector above.</li>
+</ol>
+<h4 id="2-2-route-2-send-and-lotus-lt-address-gt-payment-request-intent-fulfillment">2.2 Route 2: <code>/send</code> and <code>lotus:&lt;address&gt;?...</code> (Payment Request / Intent Fulfillment)</h4>
+<pre><code class="language-abnf">send-universal-uri = &quot;https://&quot; wallet-host &quot;/send?&quot; send-query
+send-scheme-uri    = &quot;lotus:&quot; lotus-address [ &quot;?&quot; send-query ]</code></pre>
+<div class="table-wrap"><table><thead><tr>
+<th>Parameter</th>
+<th>Type &amp; Format</th>
+<th>Max Length</th>
+<th>Requirement</th>
+<th>Semantics</th>
+</tr></thead><tbody>
+<tr>
+<td><code>to</code> / <code>address</code></td>
+<td>Valid Lotus address (<code>xpi1...</code>, <code>txpi1...</code>, <code>rxpi1...</code>) or payment code</td>
+<td>128</td>
+<td>REQUIRED (<code>to</code> or <code>address</code> on <code>/send</code>; path segment on <code>lotus:</code>)</td>
+<td>Payment recipient. If both <code>to</code> and <code>address</code> are present and differ, wallet MUST reject with <code>INVALID_REQUEST</code>.</td>
+</tr>
+<tr>
+<td><code>amount</code></td>
+<td>Decimal XPI string (<code>^\d+(?:\.\d{1,6})?$</code>, <code>&gt; 0</code>)</td>
+<td>24</td>
+<td>OPTIONAL (REQUIRED for fixed-price checkout)</td>
+<td>Exact payment amount in XPI (<code>1 XPI = 1,000,000 atoms</code>). Wallets MUST NOT accept negative, zero, scientific-notation, or <code>&gt; 6</code>-decimal values.</td>
+</tr>
+<tr>
+<td><code>chainId</code></td>
+<td>CAIP-2 chain ID</td>
+<td>64</td>
+<td>OPTIONAL (defaults to wallet's active Lotus network matching address HRP)</td>
+<td>Target chain; MUST match address HRP (<code>xpi1</code> mainnet, <code>txpi1</code> testnet, <code>rxpi1</code> regtest) or fail closed with <code>UNSUPPORTED_CHAIN</code>.</td>
+</tr>
+<tr>
+<td><code>memo</code> / <code>label</code></td>
+<td>UTF-8 string</td>
+<td>140</td>
+<td>OPTIONAL</td>
+<td>Untrusted display hint. Wallets MUST treat <code>memo</code>/<code>label</code> as untrusted text (never as verified merchant identity) and MAY ignore them.</td>
+</tr>
+<tr>
+<td><code>callback</code></td>
+<td>Exact HTTPS URL (<code>callback.origin === origin</code> when <code>origin</code> present)</td>
+<td>512</td>
+<td>OPTIONAL (REQUIRED if RP expects automated receipt return)</td>
+<td>Return URL for payment receipt.</td>
+</tr>
+<tr>
+<td><code>origin</code></td>
+<td>Canonical HTTPS origin</td>
+<td>256</td>
+<td>REQUIRED when <code>callback</code> is present</td>
+<td>Requesting merchant origin for <code>callback</code> validation and approval display.</td>
+</tr>
+<tr>
+<td><code>responseMode</code></td>
+<td>Enum: <code>&quot;fragment&quot;</code> | <code>&quot;post&quot;</code></td>
+<td>8</td>
+<td>OPTIONAL (default <code>&quot;fragment&quot;</code> on <code>/send</code>, <code>&quot;post&quot;</code> on <code>lotus:</code> QR)</td>
+<td>Delivery transport for payment result.</td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td>Opaque URL-safe CSRF token (<code>&gt;= 128</code> bits entropy)</td>
+<td>128</td>
+<td>REQUIRED when <code>callback</code> is present</td>
+<td>Echoed unchanged in receipt return.</td>
+</tr>
+<tr>
+<td><code>broadcast</code></td>
+<td>Enum: <code>&quot;true&quot;</code> | <code>&quot;false&quot;</code></td>
+<td>5</td>
+<td>OPTIONAL (default <code>&quot;true&quot;</code>)</td>
+<td>If <code>&quot;true&quot;</code>, wallet broadcasts and returns <code>txid</code>. If <code>&quot;false&quot;</code>, wallet signs without broadcasting and returns <code>rawTx</code> (hex) + <code>txid</code>.</td>
+</tr>
+<tr>
+<td><code>intentId</code></td>
+<td>Opaque RP invoice/intent ID (<code>[A-Za-z0-9._:-]</code>)</td>
+<td>128</td>
+<td>OPTIONAL</td>
+<td>Echoed in receipt for merchant reconciliation.</td>
+</tr>
+<tr>
+<td><code>expiresAt</code></td>
+<td>RFC 3339 UTC timestamp (<code>TTL &lt;= 600 s</code>)</td>
+<td>32</td>
+<td>OPTIONAL (RECOMMENDED for checkout intents)</td>
+<td>Wallet MUST reject expired payment intents with <code>EXPIRED_REQUEST</code>.</td>
+</tr>
+<tr>
+<td><code>requestedCustomerInfo</code></td>
+<td>Comma-separated profile fields (<code>email,name,shippingAddress</code>)</td>
+<td>256</td>
+<td>OPTIONAL</td>
+<td>Off-chain checkout fulfillment fields returned only on explicit user approval.</td>
+</tr>
+</tbody></table></div>
+<p>Payment return result JSON schema:</p>
+<pre><code class="language-ts">export type PaymentReturnResult = {
+  intentId?: string;
+  chainId: string;
+  broadcast: boolean;
+  txid: string;                            // 64 lowercase hex chars
+  rawTx?: string;                          // lowercase hex signed tx, present iff broadcast === false
+  customerInfo?: CustomerInfoPayload;      // present iff requestedCustomerInfo approved
+};</code></pre>
+<h4 id="2-3-route-3-pair-device-pairing-pointer">2.3 Route 3: <code>/pair</code> (Device Pairing Pointer)</h4>
+<pre><code class="language-abnf">pair-universal-uri = &quot;https://&quot; wallet-host &quot;/pair?v=1&amp;scheme=vase-pair:v1&amp;session=&quot; 32HEXDIG [ &quot;&amp;bouncer=&quot; https-origin ]
+pair-scheme-uri    = &quot;vase-pair:v1?s=&quot; 32HEXDIG [ &quot;&amp;b=&quot; https-origin ]</code></pre>
+<p>Cross-device pairing uses <code>@lotus/sync-pairing</code> (CPace PAKE + HKDF-SHA256 + AEAD with mandatory application domain separation <code>appDomain: &quot;vase-pair/v1&quot;</code>):</p>
+<ol>
+<li><strong>Zero secrets in URLs:</strong> <code>/pair</code> and <code>vase-pair:v1</code> URIs MUST carry ONLY the ephemeral 32-hex <code>session</code> ID and optional HTTPS <code>bouncer</code> origin (e.g. <code>https://wallet.lotus.net</code>). Seeds, private keys, and the 6-digit pairing PIN MUST NEVER appear in any URL, query string, or fragment.</li>
+<li><strong>Out-of-band PIN:</strong> The 6-digit pairing PIN MUST be entered manually by the user on the receiving device to complete the CPace key exchange.</li>
+</ol>
+<h3 id="3-response-transport-and-callback-specification">3. Response transport and callback specification</h3>
+<h4 id="3-1-same-device-bounce-back-responsemode-fragment">3.1 Same-device bounce-back (<code>responseMode=fragment</code>)</h4>
+<p>When <code>responseMode=fragment</code>, the wallet redirects the user back to <code>callback</code> with the response encoded in the <strong>URL fragment (<code>#</code>)</strong>:</p>
+<ul>
+<li><strong>Success format:</strong> ``<code>text &lt;callback&gt;#state=&lt;urlenc&gt;&amp;status=ok&amp;result=&lt;base64url-json&gt; </code>`<code> where </code>&lt;base64url-json&gt;<code> is the unpadded RFC 4648 §5 base64url encoding (</code>+<code> -&gt; </code>-<code>, </code>/<code> -&gt; </code>_<code>, trailing </code>=<code> stripped) of the UTF-8 JSON-serialized result object (</code>WalletAuthenticateResponse.result<code>, </code>PayoutReturnResult<code>, or </code>PaymentReturnResult`).</li>
+<li><strong>Error format:</strong> ``<code>text &lt;callback&gt;#state=&lt;urlenc&gt;&amp;status=error&amp;code=&lt;ERROR_CODE&gt;&amp;message=&lt;urlenc&gt; </code>``</li>
+</ul>
+<p>Normative <code>responseMode=fragment</code> invariants:</p>
+<ol>
+<li><strong>Fragment-only delivery:</strong> Wallets MUST NOT place <code>result</code>, <code>signature</code>, <code>pubkey</code>, <code>rawTx</code>, <code>txid</code>, or <code>customerInfo</code> in the URL query string (<code>?</code>). URL fragments are never transmitted in HTTP requests, server/proxy access logs, CDN logs, or <code>Referer</code> headers.</li>
+<li><strong>RP verification sequence:</strong> Upon loading <code>callback</code>, the RP client script MUST:</li>
+<li>Parse <code>window.location.hash</code> (<code>new URLSearchParams(location.hash.slice(1))</code>).</li>
+<li>Immediately clear the fragment via <code>history.replaceState(null, &quot;&quot;, location.pathname + location.search)</code>.</li>
+<li>Verify <code>state</code> against the session-bound CSRF token stored before navigation; abort if missing or mismatched.</li>
+<li>If <code>status === &quot;error&quot;</code>, surface the error code/message without mutating session state.</li>
+<li>If <code>status === &quot;ok&quot;</code>, base64url-decode <code>result</code>, parse JSON, and forward the proof to the RP backend over HTTPS <code>POST</code> for atomic nonce consumption and BIP-340 signature verification.</li>
+</ol>
+<h4 id="3-2-cross-device-qr-server-callback-responsemode-post">3.2 Cross-device QR / server callback (<code>responseMode=post</code>)</h4>
+<p>When <code>responseMode=post</code> (typical for scanning a desktop QR code from a mobile wallet), the wallet delivers the response directly via HTTPS <code>POST</code> to <code>callback</code>:</p>
+<ul>
+<li><strong>Request headers:</strong></li>
+<li><code>Content-Type: application/json</code></li>
+<li><code>Accept: application/json</code></li>
+<li><code>Cache-Control: no-store</code></li>
+<li><code>Referrer-Policy: no-referrer</code></li>
+<li><strong>Zero ambient credentials:</strong> Wallets MUST NOT attach cookies, <code>Authorization</code> headers, or session tokens (<code>credentials: &quot;omit&quot;</code>).</li>
+<li><strong>Success body:</strong> ``<code>json { &quot;protocol&quot;: &quot;browser-connect/1&quot;, &quot;state&quot;: &quot;&lt;echoed-state&gt;&quot;, &quot;status&quot;: &quot;ok&quot;, &quot;result&quot;: { &quot;...&quot;: &quot;...&quot; } } </code>``</li>
+<li><strong>Error body:</strong> ``<code>json { &quot;protocol&quot;: &quot;browser-connect/1&quot;, &quot;state&quot;: &quot;&lt;echoed-state&gt;&quot;, &quot;status&quot;: &quot;error&quot;, &quot;error&quot;: { &quot;code&quot;: &quot;USER_REJECTED&quot;, &quot;message&quot;: &quot;User declined the request.&quot; } } </code>``</li>
+<li><strong>Timeout and retry rules:</strong> Wallets MUST enforce a request timeout (RECOMMENDED <code>10 s</code>), require an HTTP <code>2xx</code> acknowledgement before displaying completion, MUST NOT retry <code>4xx</code> responses, and MAY perform at most <code>1</code> idempotent retry on transient network failure or <code>5xx</code> response.</li>
+</ul>
+<h3 id="4-normative-error-codes-and-fail-closed-security-invariants">4. Normative error codes and fail-closed security invariants</h3>
+<h4 id="4-1-canonical-error-code-table">4.1 Canonical error code table</h4>
+<div class="table-wrap"><table><thead><tr>
+<th>Code</th>
+<th>Meaning</th>
+<th>When emitted</th>
+</tr></thead><tbody>
+<tr>
+<td><code>USER_REJECTED</code></td>
+<td>User explicitly declined the approval sheet</td>
+<td>User taps Cancel / Reject</td>
+</tr>
+<tr>
+<td><code>INVALID_REQUEST</code></td>
+<td>Malformed URI, missing required param, bad <code>v</code>, bad <code>amount</code>, or URI &gt; 2048 B</td>
+<td>Pre-prompt validation fails</td>
+</tr>
+<tr>
+<td><code>UNSUPPORTED_CHAIN</code></td>
+<td>Requested CAIP-2 <code>chainId</code> or address HRP is not supported by this wallet</td>
+<td>Chain/HRP check fails</td>
+</tr>
+<tr>
+<td><code>ORIGIN_MISMATCH</code></td>
+<td><code>origin</code> is not a canonical HTTPS origin or disagrees with request context</td>
+<td>Origin parser check fails</td>
+</tr>
+<tr>
+<td><code>CALLBACK_REJECTED</code></td>
+<td><code>callback</code> is non-HTTPS, has credentials, uses forbidden scheme, or <code>callback.origin !== origin</code></td>
+<td>Fail-closed callback gate (wallet MUST NOT redirect or POST to rejected callback; display local error only)</td>
+</tr>
+<tr>
+<td><code>EXPIRED_REQUEST</code></td>
+<td><code>now &gt; expiresAt</code> or <code>expiresAt - issuedAt &gt; 600 s</code></td>
+<td>Freshness check fails (before or after vault unlock)</td>
+</tr>
+<tr>
+<td><code>WALLET_LOCKED</code></td>
+<td>Wallet vault remained locked or user aborted unlock</td>
+<td>Unlock cancelled</td>
+</tr>
+<tr>
+<td><code>INTERNAL_ERROR</code></td>
+<td>Unexpected local signing, broadcast, or storage error</td>
+<td>Unrecoverable wallet error</td>
+</tr>
+</tbody></table></div>
+<h4 id="4-2-mandatory-fail-closed-security-invariants">4.2 Mandatory fail-closed security invariants</h4>
+<ol>
+<li><strong>Strict HTTPS &amp; same-origin callback:</strong> Before prompting the user, the wallet MUST parse both <code>origin</code> and <code>callback</code> with a strict URL parser and verify:</li>
+<li>Both schemes are <code>https:</code> (an explicit loopback <code>http://127.0.0.1:&lt;port&gt;</code> or <code>http://localhost:&lt;port&gt;</code> exception MAY be enabled <strong>only</strong> in non-production development builds).</li>
+<li>Neither URL contains a <code>username</code> or <code>password</code>.</li>
+<li><code>callbackUrl.origin === originUrl.origin</code>.</li>
+<li>Schemes such as <code>javascript:</code>, <code>data:</code>, <code>blob:</code>, <code>file:</code>, or arbitrary custom schemes MUST be rejected with <code>CALLBACK_REJECTED</code>.</li>
+<li>When <code>CALLBACK_REJECTED</code> occurs, the wallet MUST display the error locally and MUST NOT navigate or POST to the untrusted <code>callback</code>.</li>
+<li><strong>Bounded expiry (<code>expiresAt</code>):</strong> Wallets MUST reject requests where <code>expiresAt &lt;= issuedAt</code>, <code>expiresAt - issuedAt &gt; 600</code> seconds (10 minutes; <code>&lt;= 300</code> seconds RECOMMENDED), or <code>now &gt; expiresAt</code> (checked both before prompting and again immediately after unlocking a locked vault).</li>
+<li><strong>Single-use <code>nonce</code> and CSRF <code>state</code>:</strong> RPs MUST generate both <code>nonce</code> and <code>state</code> from a CSPRNG with <code>&gt;= 128</code> bits of entropy (<code>256</code> bits RECOMMENDED). <code>nonce</code> MUST be atomically consumed server-side on first verification. <code>state</code> MUST be bound to the initiating browser session and verified before processing any returned fragment or callback.</li>
+</ol>
+<h3 id="5-end-to-end-concrete-worked-examples-and-test-vectors">5. End-to-end concrete worked examples and test vectors</h3>
+<h4 id="example-a-sign-in-with-vase-action-login-universal-link-gt-fragment-return-gt-bip-340-verify">Example A: Sign in with Vase (<code>action=login</code>, Universal Link -&gt; fragment return -&gt; BIP-340 verify)</h4>
+<p>Uses the exact canonical BIP-340 test vector from <a href="#canonical-test-vectors">Canonical test vectors</a> above (<code>origin = https://lotus.net</code>, <code>nonce = 0123456789abcdef0123456789abcdef</code>, <code>issuedAt = 2026-12-08T00:00:00Z</code>, <code>expiresAt = 2026-12-08T00:05:00Z</code>).</p>
+<ol>
+<li><strong>Universal Link request (RP navigates when extension probe times out):</strong> ``<code>text https://wallet.lotus.net/auth?v=1&amp;action=login&amp;origin=https%3A%2F%2Flotus.net&amp;nonce=0123456789abcdef0123456789abcdef&amp;issuedAt=2026-12-08T00%3A00%3A00Z&amp;expiresAt=2026-12-08T00%3A05%3A00Z&amp;callback=https%3A%2F%2Flotus.net%2Fcitizens%2F&amp;responseMode=fragment&amp;state=st_9f8e7d6c5b4a3210fedcba9876543210 </code>``</li>
+<li><strong>Wallet-approved fragment bounce-back to <code>callback</code>:</strong> ``<code>text https://lotus.net/citizens/#state=st_9f8e7d6c5b4a3210fedcba9876543210&amp;status=ok&amp;result=eyJzY2hlbWUiOiJicm93c2VyLWNvbm5lY3QtYXV0aC8xIiwicHVia2V5IjoiODc5YjFlNzA2MjY5NzdjZjMwMWFkMTgwNzAxZDg4YjZhOTNlNmJjMjNiYTllZTNjYjU3OGIyNjJmYjVhOTMxYSIsInNpZ25hdHVyZSI6ImMwNjVlM2Y3ZDJiMWRkYTdkMGZhMTBmNmY2ZDRhODc3NjEwZGQyNTIzM2I5ZTYzMDNhYzhlODlhZjY2MGI1Yzg2YjFmNjkxYjE0YmU1MzNmMDI5YmQxODRjZWE5Y2M2NjFjZjkyN2ZjMDYyNmQ3OTlhYTVjZjlmNTllYWI1ZDJmIiwib3JpZ2luIjoiaHR0cHM6Ly9sb3R1cy5uZXQiLCJub25jZSI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwiaXNzdWVkQXQiOiIyMDI2LTEyLTA4VDAwOjAwOjAwWiIsImV4cGlyZXNBdCI6IjIwMjYtMTItMDhUMDA6MDU6MDBaIiwiYWN0aW9uIjoibG9naW4ifQ </code>``</li>
+<li><strong>Decoded <code>result</code> JSON (forwarded by RP client to backend for BIP-340 verify):</strong> ``<code>json { &quot;scheme&quot;: &quot;browser-connect-auth/1&quot;, &quot;pubkey&quot;: &quot;879b1e70626977cf301ad180701d88b6a93e6bc23ba9ee3cb578b262fb5a931a&quot;, &quot;signature&quot;: &quot;c065e3f7d2b1dda7d0fa10f6f6d4a877610dd25233b9e6303ac8e89af660b5c86b1f691b14be533f029bd184cea9cc661cf927fc0626d799aa5cf9f59eab5d2f&quot;, &quot;origin&quot;: &quot;https://lotus.net&quot;, &quot;nonce&quot;: &quot;0123456789abcdef0123456789abcdef&quot;, &quot;issuedAt&quot;: &quot;2026-12-08T00:00:00Z&quot;, &quot;expiresAt&quot;: &quot;2026-12-08T00:05:00Z&quot;, &quot;action&quot;: &quot;login&quot; } </code>`<code> Backend atomically consumes </code>nonce<code>, reconstructs </code>challenge_digest = f4cabba396ba0e43a446965cbb6cdc69135b6097125502bcd9fc6034395a0978<code>, verifies </code>bip340_verify(pubkey, challenge_digest, signature) === true<code>, and issues an </code>HttpOnly` session cookie.</li>
+</ol>
+<h4 id="example-b-payout-address-return-action-payout-universal-link-gt-fragment-return">Example B: Payout-address return (<code>action=payout</code>, Universal Link -&gt; fragment return)</h4>
+<ol>
+<li><strong>Universal Link request (mining pool requesting a Lotus mainnet payout address):</strong> ``<code>text https://wallet.lotus.net/auth?v=1&amp;action=payout&amp;origin=https%3A%2F%2Fpool.example.org&amp;chainId=bip122%3A000000000abc0cde58ee7e919d3d4de1&amp;destinationKind=address&amp;expiresAt=2026-12-08T00%3A05%3A00Z&amp;callback=https%3A%2F%2Fpool.example.org%2Fpayouts&amp;responseMode=fragment&amp;state=st_payout_0123456789abcdef0123456789abcdef </code>``</li>
+<li><strong>Wallet-approved fragment bounce-back to <code>callback</code>:</strong> ``<code>text https://pool.example.org/payouts#state=st_payout_0123456789abcdef0123456789abcdef&amp;status=ok&amp;result=eyJhY3Rpb24iOiJwYXlvdXQiLCJvcmlnaW4iOiJodHRwczovL3Bvb2wuZXhhbXBsZS5vcmciLCJjaGFpbklkIjoiYmlwMTIyOjAwMDAwMDAwMGFiYzBjZGU1OGVlN2U5MTlkM2Q0ZGUxIiwiZGVzdGluYXRpb25LaW5kIjoiYWRkcmVzcyIsInJlY2VpdmVBZGRyZXNzIjoieHBpMXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXE0dDd3M24ifQ </code>``</li>
+<li><strong>Decoded <code>result</code> JSON:</strong> ``<code>json { &quot;action&quot;: &quot;payout&quot;, &quot;origin&quot;: &quot;https://pool.example.org&quot;, &quot;chainId&quot;: &quot;bip122:000000000abc0cde58ee7e919d3d4de1&quot;, &quot;destinationKind&quot;: &quot;address&quot;, &quot;receiveAddress&quot;: &quot;xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n&quot; } </code>``</li>
+</ol>
+<h4 id="example-c-payment-request-send-universal-link-gt-fragment-return-with-txid">Example C: Payment request (<code>/send</code>, Universal Link -&gt; fragment return with <code>txid</code>)</h4>
+<ol>
+<li><strong>Universal Link request (merchant checkout for <code>25 XPI</code>):</strong> ``<code>text https://wallet.lotus.net/send?to=xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n&amp;amount=25&amp;chainId=bip122%3A000000000abc0cde58ee7e919d3d4de1&amp;origin=https%3A%2F%2Fshop.example.org&amp;callback=https%3A%2F%2Fshop.example.org%2Fcheckout%2Freceipt&amp;responseMode=fragment&amp;broadcast=true&amp;intentId=inv_20261208_0042&amp;expiresAt=2026-12-08T00%3A05%3A00Z&amp;state=st_pay_fedcba9876543210fedcba9876543210 </code>``</li>
+<li><strong>Wallet-approved fragment bounce-back to <code>callback</code>:</strong> ``<code>text https://shop.example.org/checkout/receipt#state=st_pay_fedcba9876543210fedcba9876543210&amp;status=ok&amp;result=eyJpbnRlbnRJZCI6Imludl8yMDI2MTIwOF8wMDQyIiwiY2hhaW5JZCI6ImJpcDEyMjowMDAwMDAwMDBhYmMwY2RlNThlZTdlOTE5ZDNkNGRlMSIsImJyb2FkY2FzdCI6dHJ1ZSwidHhpZCI6ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAifQ </code>``</li>
+<li><strong>Decoded <code>result</code> JSON:</strong> ``<code>json { &quot;intentId&quot;: &quot;inv_20261208_0042&quot;, &quot;chainId&quot;: &quot;bip122:000000000abc0cde58ee7e919d3d4de1&quot;, &quot;broadcast&quot;: true, &quot;txid&quot;: &quot;a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90&quot; } </code>``</li>
 </ol>
 <h2 id="legacy-compatibility-shims">Legacy compatibility shims</h2>
 <p>While native Lotus and privacy-first multi-chain applications communicate directly over <code>browser-connect/1</code> <code>MessagePort</code> channels, browser wallets MUST remain compatible with existing EVM, Solana, Bitcoin, eCash, and Nostr websites. A compliant wallet architecture layers thin in-page compatibility shims on top of the exact same internal router and per-origin persona engine:</p>
@@ -868,7 +1266,9 @@ signature (64 bytes)  = c065e3f7d2b1dda7d0fa10f6f6d4a877610dd25233b9e6303ac8e89a
 <li><strong>[Wuille, Nick, &amp; Ruffing 2020]</strong> Pieter Wuille, Jonas Nick, and Tim Ruffing, <em>"BIP 340: Schnorr Signatures for secp256k1"</em>, Bitcoin Improvement Proposals, January 2020.</li>
 <li><strong>[SLIP-0013]</strong> SatoshiLabs, <em>"SLIP-0013: Authentication using deterministic hierarchy"</em>, SatoshiLabs Improvement Proposals, <code>https://github.com/satoshilabs/slips/blob/master/slip-0013.md</code> <em>(informative reference for the deterministic hardened origin derivation path)</em>.</li>
 <li><strong>[CashID]</strong> Jonathan Silverblood, <em>"CashID: Authentication protocol for Bitcoin Cash"</em>, <code>https://gitlab.com/cashid/protocol-specification</code>.</li>
+<li><strong>[RFC 2119]</strong> S. Bradner, <em>"Key words for use in RFCs to Indicate Requirement Levels"</em>, IETF RFC 2119, March 1997.</li>
 <li><strong>[RFC 3339]</strong> G. Klyne and C. Newman, <em>"Date and Time on the Internet: Timestamps"</em>, IETF RFC 3339, July 2002.</li>
+<li><strong>[RFC 4648]</strong> S. Josefsson, <em>"The Base16, Base32, and Base64 Data Encodings"</em>, IETF RFC 4648, October 2006.</li>
 <li><strong>[NIP-05]</strong> Nostr Protocol, <em>"NIP-05: Mapping Nostr keys to DNS-based internet identifiers"</em>, <code>https://github.com/nostr-protocol/nips/blob/master/05.md</code>.</li>
 <li><strong>[NIP-07]</strong> Nostr Protocol, <em>"NIP-07: <code>window.nostr</code> capability for web browsers"</em>, <code>https://github.com/nostr-protocol/nips/blob/master/07.md</code>.</li>
 <li><strong>[NIP-98]</strong> Nostr Protocol, <em>"NIP-98: HTTP Auth"</em>, <code>https://github.com/nostr-protocol/nips/blob/master/98.md</code>.</li>
