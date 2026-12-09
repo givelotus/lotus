@@ -34,7 +34,7 @@ LotusPaymentCodeKeys _keys(int seedByte) =>
     deriveLotusPaymentCodeKeys(Uint8List.fromList(List.filled(64, seedByte)));
 
 void main() {
-  group('Frank restricted canonical deterministic CBOR codec', () {
+  group('Rapture restricted canonical deterministic CBOR codec', () {
     test('round-trips ints, bytes, text, arrays, sorted uint maps, bools, null', () {
       final rawBytes = Uint8List.fromList([0xde, 0xad, 0xbe, 0xef]);
       final sample = <int, Object?>{
@@ -95,8 +95,8 @@ void main() {
     });
   });
 
-  group('Frank CBOR v1 ECIES envelopes & payment_receipt', () {
-    test('encodes exact Frank outer envelope {0:type_id, 1:schema_version, 2:min_reader_version, 3:bstr} and inner primitives', () {
+  group('Rapture CBOR v1 ECIES envelopes & payment_receipt', () {
+    test('encodes exact Rapture outer envelope {0:type_id, 1:schema_version, 2:min_reader_version, 3:bstr} and inner primitives', () {
       final recipient = _keys(51);
       final sender = _keys(52);
       addTearDown(() {
@@ -144,7 +144,7 @@ void main() {
       expect(reqDecoded.paymentRequestBody!.memo, 'Dinner split');
       expect(reqDecoded.paymentRequestBody!.tag, 'Expense');
 
-      // 2. payment_receipt: verify exact Frank outer framing & inner 0-indexed primitives!
+      // 2. payment_receipt: verify exact Rapture outer framing & inner 0-indexed primitives!
       final receiptEnv = PayreqEnvelope.paymentReceipt(
         id: idHex,
         amountSats: 42000000,
