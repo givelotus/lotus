@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/features/send/send_model.dart';
+import 'package:vase/features/wallet/tx_csv_export.dart';
 import 'package:vase/features/wallet/tx_notes_store.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/features/wallet/wallet_view.dart';
@@ -19,6 +20,7 @@ class DashboardView extends HookWidget {
     this.loadingMore = false,
     this.onLoadMore,
     this.onEntryTap,
+    this.onExportCsv,
   });
 
   final List<WalletLedgerEntry> entries;
@@ -27,6 +29,7 @@ class DashboardView extends HookWidget {
   final bool loadingMore;
   final VoidCallback? onLoadMore;
   final ValueChanged<WalletLedgerEntry>? onEntryTap;
+  final Future<bool> Function(String filePath, String csv)? onExportCsv;
 
   @override
   Widget build(BuildContext context) {
@@ -159,17 +162,53 @@ class DashboardView extends HookWidget {
           ),
           if (entries.isNotEmpty) ...[
             const SizedBox(height: 16),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'RECENT ACTIVITY',
-                style: TextStyle(
-                  color: LotusTokens.darkInkMuted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.2,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'RECENT ACTIVITY',
+                  style: TextStyle(
+                    color: LotusTokens.darkInkMuted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                  ),
                 ),
-              ),
+                TextButton.icon(
+                  key: const ValueKey('history-export-csv-btn'),
+                  onPressed: () async {
+                    HapticFeedback.lightImpact();
+                    final result = await exportTransactionsCsv(
+                      entries,
+                      notesStore: activeNotesStore,
+                      onShareFile: onExportCsv,
+                    );
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          result.method == TxCsvExportMethod.shareSheet
+                              ? 'Exported ${entries.length} transactions to CSV'
+                              : 'Copied CSV (${entries.length} transactions) to clipboard',
+                        ),
+                      ),
+                    );
+                  },
+                  style: TextButton.styleFrom(
+                    foregroundColor: LotusTokens.darkAccentPrimary,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    minimumSize: const Size(0, 32),
+                  ),
+                  icon: const Icon(Icons.ios_share_rounded, size: 16),
+                  label: const Text(
+                    'Export CSV',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             TextField(

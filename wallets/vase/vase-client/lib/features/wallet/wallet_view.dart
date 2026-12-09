@@ -93,8 +93,9 @@ List<WalletLedgerEntry> filterLedgerEntries(
       return true;
     }
     if ((entry.memo ?? '').toLowerCase().contains(needle)) return true;
-    final note = notesStore?.noteFor(entry.txid) ?? '';
-    return note.toLowerCase().contains(needle);
+    final ann = notesStore?.annotationFor(entry.txid);
+    if ((ann?.note ?? '').toLowerCase().contains(needle)) return true;
+    return (ann?.tag ?? '').toLowerCase().contains(needle);
   }).toList();
 }
 
@@ -146,6 +147,7 @@ class _TransactionDetailsSheet extends StatefulWidget {
 
 class _TransactionDetailsSheetState extends State<_TransactionDetailsSheet> {
   late final TextEditingController _noteController;
+  late final TextEditingController _tagController;
   bool _saving = false;
   bool _copiedTxid = false;
   String? _statusMessage;
@@ -153,14 +155,15 @@ class _TransactionDetailsSheetState extends State<_TransactionDetailsSheet> {
   @override
   void initState() {
     super.initState();
-    _noteController = TextEditingController(
-      text: widget.notesStore?.noteFor(widget.entry.txid) ?? '',
-    );
+    final ann = widget.notesStore?.annotationFor(widget.entry.txid);
+    _noteController = TextEditingController(text: ann?.note ?? '');
+    _tagController = TextEditingController(text: ann?.tag ?? '');
   }
 
   @override
   void dispose() {
     _noteController.dispose();
+    _tagController.dispose();
     super.dispose();
   }
 
@@ -193,15 +196,17 @@ class _TransactionDetailsSheetState extends State<_TransactionDetailsSheet> {
       _statusMessage = null;
     });
     try {
-      final saved = await widget.notesStore!.setNote(
+      final saved = await widget.notesStore!.setAnnotation(
         widget.entry.txid,
-        _noteController.text,
+        note: _noteController.text,
+        tag: _tagController.text,
       );
       HapticFeedback.lightImpact();
       if (!mounted) return;
-      _noteController.text = saved;
+      _noteController.text = saved?.note ?? '';
+      _tagController.text = saved?.tag ?? '';
       setState(() {
-        _statusMessage = saved.isEmpty ? 'Note cleared' : 'Private note saved';
+        _statusMessage = saved == null ? 'Cleared' : 'Private note & tag saved';
       });
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -215,11 +220,12 @@ class _TransactionDetailsSheetState extends State<_TransactionDetailsSheet> {
       _statusMessage = null;
     });
     try {
-      await widget.notesStore!.clearNote(widget.entry.txid);
+      await widget.notesStore!.clearAnnotation(widget.entry.txid);
       HapticFeedback.lightImpact();
       if (!mounted) return;
       _noteController.clear();
-      setState(() => _statusMessage = 'Note cleared');
+      _tagController.clear();
+      setState(() => _statusMessage = 'Cleared');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -360,6 +366,81 @@ class _TransactionDetailsSheetState extends State<_TransactionDetailsSheet> {
             ),
             if (widget.notesStore != null) ...[
               const SizedBox(height: 18),
+              const Text(
+                'Tag',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: LotusTokens.darkInkPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final preset in txAnnotationPresetTags)
+                    ChoiceChip(
+                      label: Text(preset),
+                      selected: _tagController.text.trim() == preset,
+                      selectedColor: LotusTokens.darkAccentBg,
+                      backgroundColor: LotusTokens.darkSurfaceSubtle,
+                      labelStyle: TextStyle(
+                        color: _tagController.text.trim() == preset
+                            ? LotusTokens.darkAccentPrimary
+                            : LotusTokens.darkInkSecondary,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                      ),
+                      side: BorderSide(
+                        color: _tagController.text.trim() == preset
+                            ? LotusTokens.darkAccentPrimary
+                            : LotusTokens.darkBorderDefault,
+                      ),
+                      onSelected: (selected) {
+                        HapticFeedback.selectionClick();
+                        setState(() {
+                          _tagController.text = selected ? preset : '';
+                        });
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('tx-details-tag-field'),
+                controller: _tagController,
+                maxLength: txTagMaxLength,
+                onChanged: (_) => setState(() {}),
+                style: const TextStyle(color: LotusTokens.darkInkPrimary),
+                decoration: InputDecoration(
+                  hintText: 'Or type a custom tag…',
+                  hintStyle: const TextStyle(color: LotusTokens.darkInkMuted),
+                  isDense: true,
+                  counterText: '',
+                  filled: true,
+                  fillColor: LotusTokens.darkSurfaceSubtle,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+                    borderSide: const BorderSide(
+                      color: LotusTokens.darkBorderDefault,
+                    ),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+                    borderSide: const BorderSide(
+                      color: LotusTokens.darkBorderDefault,
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+                    borderSide: const BorderSide(
+                      color: LotusTokens.darkAccentPrimary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
               const Text(
                 'Private note',
                 style: TextStyle(
@@ -573,7 +654,9 @@ class _WalletLedgerListState extends State<WalletLedgerList> {
         final subtitle = entry.pending
             ? 'Pending · ${formatLocalLedgerTimestamp(entry.timestamp, now: widget.now)}'
             : formatLocalLedgerTimestamp(entry.timestamp, now: widget.now);
-        final privateNote = widget.notesStore?.noteFor(entry.txid);
+        final annotation = widget.notesStore?.annotationFor(entry.txid);
+        final privateNote = annotation?.note ?? '';
+        final privateTag = annotation?.tag ?? '';
 
         return Material(
           color: LotusTokens.darkSurfacePaper,
@@ -645,18 +728,51 @@ class _WalletLedgerListState extends State<WalletLedgerList> {
                             fontSize: 12,
                           ),
                         ),
-                        if (privateNote != null && privateNote.isNotEmpty) ...[
+                        if (privateTag.isNotEmpty || privateNote.isNotEmpty) ...[
                           const SizedBox(height: 4),
-                          Text(
-                            privateNote,
-                            key: ValueKey('ledger-note-${entry.txid}'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: LotusTokens.darkInkSecondary,
-                              fontSize: 12,
-                              fontStyle: FontStyle.italic,
-                            ),
+                          Row(
+                            children: [
+                              if (privateTag.isNotEmpty)
+                                Container(
+                                  key: ValueKey('ledger-tag-${entry.txid}'),
+                                  margin: const EdgeInsets.only(right: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: LotusTokens.darkAccentBg,
+                                    borderRadius: BorderRadius.circular(
+                                      LotusTokens.radiusPill,
+                                    ),
+                                    border: Border.all(
+                                      color: LotusTokens.darkAccentBorder,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    privateTag,
+                                    style: const TextStyle(
+                                      color: LotusTokens.darkAccentText,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              if (privateNote.isNotEmpty)
+                                Expanded(
+                                  child: Text(
+                                    privateNote,
+                                    key: ValueKey('ledger-note-${entry.txid}'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: LotusTokens.darkInkSecondary,
+                                      fontSize: 12,
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ],
                       ],
