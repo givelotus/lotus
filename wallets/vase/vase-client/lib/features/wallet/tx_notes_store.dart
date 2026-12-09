@@ -36,28 +36,44 @@ String normalizeTxTag(String raw) {
 
 String _normalizeTxid(String txid) => txid.trim().toLowerCase();
 
-/// Private per-transaction metadata (`note` + optional `tag`) kept strictly on
-/// device and never broadcast on-chain.
+double? normalizeReferenceUsdPerXpi(double? raw) {
+  if (raw == null || !raw.isFinite || raw <= 0) return null;
+  return raw;
+}
+
+/// Private per-transaction metadata (`note`, optional `tag`, and optional
+/// `referenceUsdPerXpi` fair-market basis) kept strictly on device and never
+/// broadcast on-chain.
 class TxAnnotation {
-  const TxAnnotation({this.note = '', this.tag = ''});
+  const TxAnnotation({
+    this.note = '',
+    this.tag = '',
+    this.referenceUsdPerXpi,
+  });
 
   final String note;
   final String tag;
+  final double? referenceUsdPerXpi;
 
-  bool get isEmpty => note.isEmpty && tag.isEmpty;
+  bool get isEmpty =>
+      note.isEmpty && tag.isEmpty && referenceUsdPerXpi == null;
   bool get isNotEmpty => !isEmpty;
 
-  Map<String, String> toJson() => {
+  Map<String, dynamic> toJson() => {
     if (note.isNotEmpty) 'note': note,
     if (tag.isNotEmpty) 'tag': tag,
+    if (referenceUsdPerXpi != null) 'referenceUsdPerXpi': referenceUsdPerXpi,
   };
 
   @override
   bool operator ==(Object other) =>
-      other is TxAnnotation && other.note == note && other.tag == tag;
+      other is TxAnnotation &&
+      other.note == note &&
+      other.tag == tag &&
+      other.referenceUsdPerXpi == referenceUsdPerXpi;
 
   @override
-  int get hashCode => Object.hash(note, tag);
+  int get hashCode => Object.hash(note, tag, referenceUsdPerXpi);
 }
 
 /// Strictly private, device-local per-transaction annotations (`{ note, tag }`).
@@ -97,6 +113,9 @@ class TxNotesStore extends ChangeNotifier {
     return tag.isEmpty ? null : tag;
   }
 
+  double? referenceRateFor(String txid) =>
+      annotationFor(txid)?.referenceUsdPerXpi;
+
   Future<void> load() async {
     try {
       final raw = await _storage.read(key: txNotesStorageKey);
@@ -121,7 +140,15 @@ class TxNotesStore extends ChangeNotifier {
               final tag = val['tag'] is String
                   ? normalizeTxTag(val['tag'] as String)
                   : '';
-              final ann = TxAnnotation(note: note, tag: tag);
+              final rateRaw = val['referenceUsdPerXpi'];
+              final rate = rateRaw is num
+                  ? normalizeReferenceUsdPerXpi(rateRaw.toDouble())
+                  : null;
+              final ann = TxAnnotation(
+                note: note,
+                tag: tag,
+                referenceUsdPerXpi: rate,
+              );
               if (ann.isNotEmpty) {
                 _annotations[txid] = ann;
               }
@@ -141,12 +168,14 @@ class TxNotesStore extends ChangeNotifier {
     String txid, {
     String note = '',
     String tag = '',
+    double? referenceUsdPerXpi,
   }) async {
     final key = _normalizeTxid(txid);
     if (key.isEmpty) return null;
     final clean = TxAnnotation(
       note: normalizeTxNote(note),
       tag: normalizeTxTag(tag),
+      referenceUsdPerXpi: normalizeReferenceUsdPerXpi(referenceUsdPerXpi),
     );
     if (clean.isEmpty) {
       await clearAnnotation(key);
@@ -159,8 +188,13 @@ class TxNotesStore extends ChangeNotifier {
   }
 
   Future<String> setNote(String txid, String rawNote) async {
-    final existingTag = tagFor(txid) ?? '';
-    final updated = await setAnnotation(txid, note: rawNote, tag: existingTag);
+    final existing = annotationFor(txid);
+    final updated = await setAnnotation(
+      txid,
+      note: rawNote,
+      tag: existing?.tag ?? '',
+      referenceUsdPerXpi: existing?.referenceUsdPerXpi,
+    );
     return updated?.note ?? '';
   }
 

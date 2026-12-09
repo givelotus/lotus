@@ -6,7 +6,7 @@ import 'package:vase/features/wallet/wallet_view.dart';
 import 'package:vase/utils/currency.dart';
 
 const txCsvHeader =
-    'date_utc,date_local,direction,amount_xpi,status,counterparty,tag,note,txid';
+    'date_utc,date_local,direction,amount_xpi,status,counterparty,tag,note,txid,reference_usd_per_xpi,value_usd';
 
 const _shareChannel = MethodChannel('net.lotus.vase/share');
 const _formulaPrefixChars = {'=', '+', '-', '@', '\t', '\r'};
@@ -38,6 +38,11 @@ String _formatSignedDecimalXpi(BigInt signedAtoms) {
   return negative ? '-$plain' : plain;
 }
 
+String _formatReferenceRate(double rate) {
+  final fixed = rate.toStringAsFixed(8).replaceFirst(RegExp(r'0+$'), '');
+  return fixed.endsWith('.') ? fixed.substring(0, fixed.length - 1) : fixed;
+}
+
 /// Builds a tax-ready RFC 4180 CSV string with formula-injection protection.
 String buildTransactionsCsv(
   List<WalletLedgerEntry> entries, {
@@ -54,6 +59,13 @@ String buildTransactionsCsv(
     final ann = notesStore?.annotationFor(entry.txid);
     final tag = ann?.tag ?? '';
     final note = ann?.note ?? entry.memo ?? '';
+    final rate = ann?.referenceUsdPerXpi;
+    final hasRate = rate != null && rate.isFinite && rate > 0;
+    final refRateStr = hasRate ? _formatReferenceRate(rate) : '';
+    final valueUsdStr = hasRate
+        ? ((entry.amountAtoms.toDouble() / lotusUnit.toDouble()) * rate)
+              .toStringAsFixed(2)
+        : '';
 
     final row = [
       escapeCsvField(utcIso, preventFormulaInjection: false),
@@ -65,6 +77,8 @@ String buildTransactionsCsv(
       escapeCsvField(tag),
       escapeCsvField(note),
       escapeCsvField(entry.txid, preventFormulaInjection: false),
+      escapeCsvField(refRateStr, preventFormulaInjection: false),
+      escapeCsvField(valueUsdStr, preventFormulaInjection: false),
     ].join(',');
     buffer.write('$row\r\n');
   }
