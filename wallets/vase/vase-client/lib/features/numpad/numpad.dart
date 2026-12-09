@@ -22,8 +22,7 @@ enum KeyValue {
   multiply,
   divide,
   clear,
-  swap,
-  enter,
+  equals,
 }
 
 extension KeyValueExts on KeyValue {
@@ -63,10 +62,8 @@ extension KeyValueExts on KeyValue {
         return '÷';
       case KeyValue.clear:
         return 'AC';
-      case KeyValue.swap:
-        return '⇅';
-      case KeyValue.enter:
-        return 'ENTER';
+      case KeyValue.equals:
+        return '=';
     }
   }
 
@@ -79,9 +76,8 @@ extension KeyValueExts on KeyValue {
         return KeyTone.operator;
       case KeyValue.Back:
       case KeyValue.clear:
-      case KeyValue.swap:
         return KeyTone.utility;
-      case KeyValue.enter:
+      case KeyValue.equals:
         return KeyTone.primary;
       default:
         return KeyTone.digit;
@@ -94,7 +90,7 @@ final List<List<KeyValue>> rows = [
   [KeyValue.Four, KeyValue.Five, KeyValue.Six, KeyValue.multiply],
   [KeyValue.One, KeyValue.Two, KeyValue.Three, KeyValue.subtract],
   [KeyValue.Period, KeyValue.Zero, KeyValue.Back, KeyValue.add],
-  [KeyValue.clear, KeyValue.swap, KeyValue.enter],
+  [KeyValue.clear, KeyValue.equals],
 ];
 
 class NumpadWidget extends StatelessWidget {
@@ -111,10 +107,11 @@ class NumpadWidget extends StatelessWidget {
     bool accepted;
     if (key == KeyValue.Back) {
       accepted = model.removeLast();
-    } else if (key == KeyValue.enter) {
-      accepted = model.enter();
-    } else if (key == KeyValue.swap) {
-      accepted = model.swap();
+    } else if (key == KeyValue.equals) {
+      accepted = model.evaluate();
+    } else if (key == KeyValue.clear) {
+      model.clear();
+      accepted = true;
     } else {
       accepted = model.addValue(key.value);
     }
@@ -136,12 +133,12 @@ class NumpadWidget extends StatelessWidget {
             children: [
               for (final col in row)
                 Expanded(
-                  flex: col == KeyValue.enter ? 2 : 1,
+                  flex: col == KeyValue.equals ? 3 : 1,
                   child: KeyWidget(
                     onPressed: _handleClick(model, col),
                     label: col.value,
                     tone: col.tone,
-                    wide: col == KeyValue.enter,
+                    wide: col == KeyValue.equals,
                   ),
                 ),
             ],

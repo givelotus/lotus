@@ -120,7 +120,7 @@ void main() {
   }
 
   testWidgets(
-    'RPN expression sits in a fixed-height slot below the hero result with no STACK pill or vertical jump',
+    'standard = calculator shows live result above fixed-height expression with no ENTER/swap/STACK widgets',
     (tester) async {
       final wallet = CalculatorWallet()
         ..balance = WalletBalance(balance: lotusToSats('100'));
@@ -149,29 +149,35 @@ void main() {
 
       expect(find.byKey(const ValueKey('calculator-stack')), findsNothing);
       expect(find.textContaining('STACK:'), findsNothing);
+      expect(find.text('ENTER'), findsNothing);
+      expect(find.text('⇅'), findsNothing);
+      expect(find.widgetWithText(KeyWidget, 'AC'), findsOneWidget);
+      expect(find.widgetWithText(KeyWidget, '='), findsOneWidget);
       expect(initialResultRect.bottom, lessThanOrEqualTo(initialExprRect.top));
 
-      // Enter 3 ENTER 4 + -> 7 XPI with RPN expression "3 4 +" below it.
-      model.addValue('3');
-      model.enter();
+      // Tap 2 + 5 × 3 -> 17 XPI with expression "2 + 5 × 3" below it.
+      for (final key in ['2', '+', '5', '×', '3']) {
+        await tester.tap(find.widgetWithText(KeyWidget, key));
+        await tester.pump();
+      }
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('calculator-stack')), findsNothing);
+
+      expect(tester.widget<Text>(resultFinder).data, '17 XPI');
+      expect(tester.widget<Text>(exprFinder).data, '2 + 5 × 3');
       expect(tester.getRect(resultFinder).top, initialResultRect.top);
       expect(tester.getRect(resultFinder).bottom, initialResultRect.bottom);
 
-      model.addValue('4');
-      model.applyOp('+');
-      await tester.pumpAndSettle();
+      // Tap = -> collapses cleanly to 17; repeated = stays 17.
+      await tester.tap(find.widgetWithText(KeyWidget, '='));
+      await tester.pump();
+      expect(tester.widget<Text>(resultFinder).data, '17 XPI');
+      expect(tester.widget<Text>(exprFinder).data, '17');
 
-      expect(find.byKey(const ValueKey('calculator-stack')), findsNothing);
-      expect(tester.widget<Text>(resultFinder).data, '7 XPI');
-      expect(tester.widget<Text>(exprFinder).data, '3 4 +');
-      expect(tester.getRect(resultFinder).top, initialResultRect.top);
-      expect(tester.getRect(resultFinder).bottom, initialResultRect.bottom);
-      expect(
-        tester.getRect(resultFinder).bottom,
-        lessThanOrEqualTo(tester.getRect(exprFinder).top),
-      );
+      await tester.tap(find.widgetWithText(KeyWidget, '='));
+      await tester.tap(find.widgetWithText(KeyWidget, '='));
+      await tester.pump();
+      expect(tester.widget<Text>(resultFinder).data, '17 XPI');
+      expect(tester.widget<Text>(exprFinder).data, '17');
     },
   );
 }

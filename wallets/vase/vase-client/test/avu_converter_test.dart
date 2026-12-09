@@ -211,8 +211,8 @@ void main() {
         await tester.pump();
         expect(find.text(r'$0 USD'), findsOneWidget);
 
-        // Split a $120 dinner bill 4 ways in RPN -> $30 USD -> 60,000 XPI.
-        numpadModel.setExpression('120 4 ÷');
+        // Split a $120 dinner bill 4 ways -> $30 USD -> 60,000 XPI.
+        numpadModel.setExpression('120 ÷ 4');
         await tester.pump();
         expect(find.text(r'$30 USD'), findsOneWidget);
         expect(find.textContaining('60,000 XPI'), findsOneWidget);

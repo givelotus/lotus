@@ -5,7 +5,7 @@ import 'package:vase/features/wallet/wallet_view.dart';
 import 'package:vase/utils/currency.dart';
 
 void main() {
-  group('True HP RPN calculator (NumpadModel)', () {
+  group('Standard infix calculator (NumpadModel)', () {
     NumpadModel calc() {
       final model = NumpadModel();
       addTearDown(model.dispose);
@@ -13,107 +13,105 @@ void main() {
     }
 
     test(
-      'evaluates arbitrary multi-step RPN expression 3 ENTER 4 + 2 * 1 - -> 13 without auto-equals',
+      'live-evaluates infix expression 2 + 5 × 3 -> 17 with standard precedence and collapses on =',
       () {
         final m = calc();
-        expect(m.addValue('3'), isTrue);
-        expect(m.enter(), isTrue);
-        expect(m.replaceOnDigit, isTrue);
-        expect(m.liftOnDigit, isFalse);
-        expect(m.stackDisplay, ['3']);
-
-        expect(m.addValue('4'), isTrue);
-        expect(m.replaceOnDigit, isFalse);
-        expect(m.addValue('+'), isTrue);
+        for (final k in ['2', '+', '5']) {
+          expect(m.addValue(k), isTrue);
+        }
+        expect(m.expression, '2 + 5');
         expect(m.value, '7');
-        expect(m.liftOnDigit, isTrue);
-        expect(m.replaceOnDigit, isFalse);
+        expect(m.amount, lotusToSats('7'));
 
-        // Typing '2' after '+' lifts 7 onto the stack automatically.
-        expect(m.addValue('2'), isTrue);
-        expect(m.stackDisplay, ['7']);
         expect(m.addValue('×'), isTrue);
-        expect(m.value, '14');
-        expect(m.liftOnDigit, isTrue);
+        expect(m.expression, '2 + 5 ×');
+        expect(m.value, '7');
+        expect(m.error, 'Complete the expression');
 
-        // Typing '1' after '×' lifts 14 onto the stack automatically.
-        expect(m.addValue('1'), isTrue);
-        expect(m.stackDisplay, ['14']);
-        expect(m.addValue('−'), isTrue);
-        expect(m.value, '13');
-        expect(m.amount, lotusToSats('13'));
-        expect(m.expression, '3 4 + 2 × 1 −');
+        expect(m.addValue('3'), isTrue);
+        expect(m.expression, '2 + 5 × 3');
+        expect(m.value, '17');
+        expect(m.amount, lotusToSats('17'));
         expect(m.error, isNull);
+
+        expect(m.evaluate(), isTrue);
+        expect(m.expression, '17');
+        expect(m.value, '17');
+        expect(m.amount, lotusToSats('17'));
       },
     );
 
-    test('supports deep RPN stack operations (2 ENTER 3 ENTER 4 * + -> 14)', () {
+    test('pressing = repeatedly is an idempotent no-op; post-= digit starts fresh, operator continues', () {
       final m = calc();
-      for (final k in ['2', 'ENTER', '3', 'ENTER', '4', '×', '+']) {
-        expect(m.addValue(k), isTrue);
+      expect(m.addValue('5'), isTrue);
+      for (var i = 0; i < 4; i++) {
+        expect(m.evaluate(), isTrue);
+        expect(m.expression, '5');
+        expect(m.value, '5');
       }
-      expect(m.value, '14');
-      expect(m.amount, lotusToSats('14'));
-      expect(m.stackDepth, 0);
-    });
 
-    test('swap (⇅) exchanges X and Y registers and preserves liftOnDigit', () {
-      final m = calc();
-      for (final k in ['2', 'ENTER', '1', '0', '⇅', '−']) {
-        expect(m.addValue(k), isTrue);
-      }
-      // 2 ENTER 10 SWAP - => 10 - 2 = 8
+      // Operator after = continues from result.
+      expect(m.addValue('+'), isTrue);
+      expect(m.addValue('3'), isTrue);
       expect(m.value, '8');
-      expect(m.amount, lotusToSats('8'));
-      expect(m.liftOnDigit, isTrue);
+      expect(m.evaluate(), isTrue);
+      expect(m.expression, '8');
+
+      // Digit after = starts a fresh number.
+      expect(m.addValue('9'), isTrue);
+      expect(m.expression, '9');
+      expect(m.value, '9');
     });
 
-    test('exact rational intermediates stay exact across RPN steps (1 ENTER 3 ÷ 3 × -> 1)', () {
+    test('exact rational intermediates stay exact across infix steps (1 ÷ 3 × 3 -> 1)', () {
       final m = calc();
-      for (final k in ['1', 'ENTER', '3', '÷']) {
+      for (final k in ['1', '÷', '3']) {
         expect(m.addValue(k), isTrue);
       }
       expect(m.amount, isNull);
       expect(m.error, isNotNull);
 
-      expect(m.addValue('3'), isTrue);
       expect(m.addValue('×'), isTrue);
+      expect(m.addValue('3'), isTrue);
       expect(m.value, '1');
       expect(m.amount, lotusToSats('1'));
       expect(m.error, isNull);
     });
 
-    test('rejects division by zero and negative results without corrupting stack', () {
+    test('surfaces division by zero and negative results without losing editable expression', () {
       final m = calc();
-      for (final k in ['5', 'ENTER', '0']) {
+      for (final k in ['5', '÷', '0']) {
         expect(m.addValue(k), isTrue);
       }
-      expect(m.addValue('÷'), isFalse);
       expect(m.error, 'Cannot divide by zero');
-      expect(m.stackDisplay, ['5']);
+      expect(m.amount, isNull);
+      expect(m.evaluate(), isFalse);
+      expect(m.expression, '5 ÷ 0');
 
       m.clear();
-      for (final k in ['2', 'ENTER', '9']) {
+      for (final k in ['2', '−', '9']) {
         expect(m.addValue(k), isTrue);
       }
-      expect(m.addValue('−'), isFalse);
       expect(m.error, 'Amount cannot be negative');
-      expect(m.stackDisplay, ['2']);
+      expect(m.amount, isNull);
+      expect(m.evaluate(), isFalse);
     });
 
-    test('backspace edits active entry and unwinds RPN tape/stack cleanly', () {
+    test('backspace deletes last digit/operator cleanly and re-evaluates live', () {
       final m = calc();
-      for (final k in ['1', '2', 'ENTER', '3', '4']) {
+      for (final k in ['1', '2', '+', '3', '4']) {
         expect(m.addValue(k), isTrue);
       }
+      expect(m.value, '46');
       expect(m.removeLast(), isTrue);
-      expect(m.value, '3');
-      expect(m.addValue('+'), isTrue);
+      expect(m.expression, '12 + 3');
       expect(m.value, '15');
-      // Backspace after operator unwinds '+' back to editing '3' with '12' on stack.
       expect(m.removeLast(), isTrue);
-      expect(m.value, '3');
-      expect(m.stackDisplay, ['12']);
+      expect(m.expression, '12 +');
+      expect(m.value, '12');
+      expect(m.removeLast(), isTrue);
+      expect(m.expression, '12');
+      expect(m.value, '12');
     });
   });
 
