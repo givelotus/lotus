@@ -10,6 +10,8 @@ import 'package:vase/config/constants.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/connect/browser_connect.dart';
 import 'package:vase/features/connect/browser_connect_sheet.dart';
+import 'package:vase/features/gift/gift_claim_crypto.dart';
+import 'package:vase/features/gift/gift_claim_sheet.dart';
 import 'package:vase/features/home/home_page.dart';
 import 'package:vase/features/home/wallet_pager.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
@@ -81,9 +83,12 @@ class _VaseAppState extends State<VaseApp> {
     var opensPayment = false;
     var opensPairing = false;
     String? initialPairingCode;
+    String? initialGiftLink;
     BrowserConnectRequest? initialConnect;
     if (widget.initialPaymentLink case final link?) {
-      if (isBrowserConnectLink(link)) {
+      if (isGiftClaimLink(link)) {
+        initialGiftLink = link;
+      } else if (isBrowserConnectLink(link)) {
         try {
           initialConnect = parseBrowserConnectLink(link);
         } on Exception {
@@ -130,6 +135,14 @@ class _VaseAppState extends State<VaseApp> {
         }
       });
     }
+    if (initialGiftLink case final giftLink?) {
+      _afterFrame(() {
+        final ctx = _router.routerDelegate.navigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          unawaited(showGiftClaimSheet(ctx, rawLink: giftLink));
+        }
+      });
+    }
     _links = widget.paymentLinks?.listen(
       _receiveLink,
       onError: (_) {
@@ -145,6 +158,15 @@ class _VaseAppState extends State<VaseApp> {
   }
 
   void _receiveLink(String link) {
+    if (isGiftClaimLink(link)) {
+      _afterFrame(() {
+        final ctx = _router.routerDelegate.navigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          unawaited(showGiftClaimSheet(ctx, rawLink: link));
+        }
+      });
+      return;
+    }
     if (isBrowserConnectLink(link)) {
       final BrowserConnectRequest req;
       try {

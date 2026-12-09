@@ -24,11 +24,17 @@ const int payreqKindCodePaymentRequest = 1;
 /// Compact CBOR `type_id` for peer-to-peer E2E payment receipts.
 const int payreqKindCodePaymentReceipt = 2;
 
+/// Compact CBOR `type_id` for bi-directional contact pairing when a GiftClaim is swept.
+const int payreqKindCodeGiftClaimed = 3;
+
 /// Human-readable kind string for peer-to-peer payment requests.
 const String payreqKindPaymentRequest = 'payment_request';
 
 /// Human-readable kind string for peer-to-peer payment receipts.
 const String payreqKindPaymentReceipt = 'payment_receipt';
+
+/// Human-readable kind string for GiftClaim claimed / contact-pairing bounce.
+const String payreqKindGiftClaimed = 'gift_claimed';
 
 /// Binary ECIES ciphertext format version prefix.
 const int payreqCipherVersion = 1;
@@ -418,12 +424,14 @@ class PaymentReceiptBody {
 int? _kindStringToCode(String kind) => switch (kind) {
   payreqKindPaymentRequest => payreqKindCodePaymentRequest,
   payreqKindPaymentReceipt => payreqKindCodePaymentReceipt,
+  payreqKindGiftClaimed => payreqKindCodeGiftClaimed,
   _ => null,
 };
 
 String _kindCodeToString(int code) => switch (code) {
   payreqKindCodePaymentRequest => payreqKindPaymentRequest,
   payreqKindCodePaymentReceipt => payreqKindPaymentReceipt,
+  payreqKindCodeGiftClaimed => payreqKindGiftClaimed,
   _ => 'kind_$code',
 };
 
@@ -524,6 +532,10 @@ class PayreqEnvelope {
       resolvedKindCode == payreqKindCodePaymentReceipt ||
       kind == payreqKindPaymentReceipt;
 
+  bool get isGiftClaimed =>
+      resolvedKindCode == payreqKindCodeGiftClaimed ||
+      kind == payreqKindGiftClaimed;
+
   /// Parses [body] as a [PaymentRequestBody] when [isPaymentRequest] is true,
   /// or returns `null` for other/unknown future `type_id` values.
   PaymentRequestBody? get paymentRequestBody =>
@@ -594,6 +606,52 @@ class PayreqEnvelope {
         tag: tag,
         replyDestination: replyDestination,
       ).toJson(),
+    );
+  }
+
+  /// Constructs a `gift_claimed` envelope (`type_id = 3`) for bi-directional
+  /// contact pairing when a recipient sweeps a GiftClaim payment link.
+  factory PayreqEnvelope.giftClaimed({
+    required String id,
+    required String claimTxid,
+    String fundingTxid = '',
+    required String recipientPaymentCode,
+    String recipientName = '',
+    DateTime? createdAt,
+    Duration ttl = const Duration(days: 7),
+  }) {
+    final cleanClaimTxid = claimTxid.trim().toLowerCase();
+    if (!_hex64Pattern.hasMatch(cleanClaimTxid)) {
+      throw const FormatException('claimTxid must be a 64-char hex string');
+    }
+    final cleanCode = recipientPaymentCode.trim();
+    if (cleanCode.isEmpty) {
+      throw const FormatException('recipientPaymentCode is required');
+    }
+    final cleanFundingTxid = fundingTxid.trim().toLowerCase();
+    final cleanName = recipientName.trim().length > 40
+        ? recipientName.trim().substring(0, 40)
+        : recipientName.trim();
+    final created = (createdAt ?? DateTime.now()).toUtc();
+    return PayreqEnvelope(
+      v: payreqEnvelopeVersion,
+      minReaderVersion: payreqEnvelopeVersion,
+      kind: payreqKindGiftClaimed,
+      kindCode: payreqKindCodeGiftClaimed,
+      id: id,
+      createdAt: created,
+      expiresAt: created.add(ttl),
+      sender: PayreqSender(
+        name: cleanName.isNotEmpty ? cleanName : null,
+        paymentCode: cleanCode,
+      ),
+      body: <String, Object?>{
+        'txid': cleanClaimTxid,
+        'replyDestination': cleanCode,
+        if (_hex64Pattern.hasMatch(cleanFundingTxid))
+          'fundingTxid': cleanFundingTxid,
+        if (cleanName.isNotEmpty) 'recipientName': cleanName,
+      },
     );
   }
 

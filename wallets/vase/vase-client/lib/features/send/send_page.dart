@@ -13,6 +13,8 @@ import 'package:vase/config/theme.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
 import 'package:vase/features/contacts/device_contacts.dart';
 import 'package:vase/features/contacts/save_after_send_sheet.dart';
+import 'package:vase/features/gift/generate_payment_link_sheet.dart';
+import 'package:vase/features/gift/gift_claim_service.dart';
 import 'package:vase/features/numpad/numpad_view.dart';
 import 'package:vase/features/payreq/payreq_client.dart';
 import 'package:vase/features/payreq/payreq_crypto.dart';
@@ -52,12 +54,16 @@ class SendPage extends HookWidget {
     this.contactsModel,
     this.deviceContacts,
     this.payreqClient,
+    this.pendingGiftsStore,
+    this.claimBlobClient,
   }) : super(key: key);
 
   final TxNotesStore? notesStore;
   final ContactsModel? contactsModel;
   final DeviceContacts? deviceContacts;
   final PayreqClient? payreqClient;
+  final PendingGiftsStore? pendingGiftsStore;
+  final ClaimBlobClient? claimBlobClient;
 
   @override
   Widget build(BuildContext context) {
@@ -461,86 +467,127 @@ class SendPage extends HookWidget {
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Review payment',
-        backgroundColor: sendEnabled ? AppColors.lotusPink : Colors.grey,
-        elevation: sendEnabled ? 1 : 0,
-        onPressed: sendEnabled
-            ? () async {
-                if (sendModel.reviewOpen) return;
-                final address = sendModel.address;
-                final amount = sendModel.amount;
-                final currentHandle = verifiedHandle.value;
-                final resolvedAddress = currentHandle?.paymentCode ?? address;
-                final descriptor =
-                    context.read<WalletModel>().network == V2Network.testnet
-                    ? LotusPaymentCodeNetwork.testnet
-                    : LotusPaymentCodeNetwork.regtest;
-                final paymentCode =
-                    currentHandle?.decodedPaymentCode ??
-                    _decodePaymentCode(resolvedAddress, descriptor);
-                if (paymentCode == null) {
-                  try {
-                    parseRecipient(resolvedAddress);
-                  } on V2AddressException {
-                    return;
-                  }
-                }
-                sendModel.reviewOpen = true;
-                String? sentTxid;
-                try {
-                  await showModalBottomSheet<void>(
-                    context: context,
-                    isDismissible: false,
-                    enableDrag: false,
-                    isScrollControlled: true,
-                    builder: (_) => TransactionModal(
-                      address: resolvedAddress,
-                      amount: amount,
-                      paymentCode: paymentCode,
-                      verifiedHandle: currentHandle?.handle,
-                      privateNote: noteCtrl.text,
-                      privateTag: selectedTag.value,
-                      shareReceiptWithRecipient:
-                          paymentCode != null && shareReceiptEnabled,
-                      notesStore: notesStore,
-                      payreqClient: payreqClient,
-                      onSent: (txid) {
-                        sentTxid = txid;
-                      },
-                      onConsumed: () {
-                        if (context.mounted &&
-                            sendModel.address == address &&
-                            sendModel.amount == amount) {
+      floatingActionButton: addressCtrl.text.trim().isEmpty
+          ? FloatingActionButton.extended(
+              tooltip: 'Generate Payment Link',
+              backgroundColor: sendModel.amount > BigInt.zero
+                  ? AppColors.lotusPink
+                  : Colors.grey,
+              elevation: sendModel.amount > BigInt.zero ? 1 : 0,
+              onPressed: sendModel.amount > BigInt.zero
+                  ? () async {
+                      if (sendModel.reviewOpen) return;
+                      sendModel.reviewOpen = true;
+                      try {
+                        final created = await showGeneratePaymentLinkSheet(
+                          context,
+                          amountAtoms: sendModel.amount,
+                          initialNote: noteCtrl.text,
+                          pendingGiftsStore: pendingGiftsStore,
+                          claimBlobClient: claimBlobClient,
+                          notesStore: notesStore,
+                        );
+                        if (context.mounted && created != null) {
                           sendModel.clear();
                           noteCtrl.clear();
                           selectedTag.value = '';
                           shareReceiptOverride.value = null;
                         }
-                      },
-                    ),
-                  );
-                } finally {
-                  sendModel.reviewOpen = false;
-                }
-                if (context.mounted && sentTxid != null) {
-                  final contacts =
-                      contactsModel ??
-                      Provider.of<ContactsModel?>(context, listen: false);
-                  if (contacts != null) {
-                    await showSaveAfterSendSheet(
-                      context,
-                      destination: resolvedAddress,
-                      contactsModel: contacts,
-                      deviceContacts: deviceContacts ?? const DeviceContacts(),
-                      suggestedName: currentHandle?.handle,
-                    );
-                  }
-                }
-              }
-            : null,
-        child: const Icon(Icons.check, color: Colors.white),
-      ),
+                      } finally {
+                        sendModel.reviewOpen = false;
+                      }
+                    }
+                  : null,
+              icon: const Icon(Icons.link, color: Colors.white),
+              label: const Text(
+                'Generate Payment Link',
+                style: TextStyle(color: Colors.white),
+              ),
+            )
+          : FloatingActionButton.extended(
+              tooltip: 'Review payment',
+              backgroundColor: sendEnabled ? AppColors.lotusPink : Colors.grey,
+              elevation: sendEnabled ? 1 : 0,
+              onPressed: sendEnabled
+                  ? () async {
+                      if (sendModel.reviewOpen) return;
+                      final address = sendModel.address;
+                      final amount = sendModel.amount;
+                      final currentHandle = verifiedHandle.value;
+                      final resolvedAddress =
+                          currentHandle?.paymentCode ?? address;
+                      final descriptor =
+                          context.read<WalletModel>().network ==
+                              V2Network.testnet
+                          ? LotusPaymentCodeNetwork.testnet
+                          : LotusPaymentCodeNetwork.regtest;
+                      final paymentCode =
+                          currentHandle?.decodedPaymentCode ??
+                          _decodePaymentCode(resolvedAddress, descriptor);
+                      if (paymentCode == null) {
+                        try {
+                          parseRecipient(resolvedAddress);
+                        } on V2AddressException {
+                          return;
+                        }
+                      }
+                      sendModel.reviewOpen = true;
+                      String? sentTxid;
+                      try {
+                        await showModalBottomSheet<void>(
+                          context: context,
+                          isDismissible: false,
+                          enableDrag: false,
+                          isScrollControlled: true,
+                          builder: (_) => TransactionModal(
+                            address: resolvedAddress,
+                            amount: amount,
+                            paymentCode: paymentCode,
+                            verifiedHandle: currentHandle?.handle,
+                            privateNote: noteCtrl.text,
+                            privateTag: selectedTag.value,
+                            shareReceiptWithRecipient:
+                                paymentCode != null && shareReceiptEnabled,
+                            notesStore: notesStore,
+                            payreqClient: payreqClient,
+                            onSent: (txid) {
+                              sentTxid = txid;
+                            },
+                            onConsumed: () {
+                              if (context.mounted &&
+                                  sendModel.address == address &&
+                                  sendModel.amount == amount) {
+                                sendModel.clear();
+                                noteCtrl.clear();
+                                selectedTag.value = '';
+                                shareReceiptOverride.value = null;
+                              }
+                            },
+                          ),
+                        );
+                      } finally {
+                        sendModel.reviewOpen = false;
+                      }
+                      if (context.mounted && sentTxid != null) {
+                        final contacts =
+                            contactsModel ??
+                            Provider.of<ContactsModel?>(context, listen: false);
+                        if (contacts != null) {
+                          await showSaveAfterSendSheet(
+                            context,
+                            destination: resolvedAddress,
+                            contactsModel: contacts,
+                            deviceContacts:
+                                deviceContacts ?? const DeviceContacts(),
+                            suggestedName: currentHandle?.handle,
+                          );
+                        }
+                      }
+                    }
+                  : null,
+              icon: const Icon(Icons.check, color: Colors.white),
+              label: const Text('Send', style: TextStyle(color: Colors.white)),
+            ),
     );
   }
 }

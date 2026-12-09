@@ -756,6 +756,17 @@ class Wallet {
     BigInt amount,
   ) => _sendTransaction([V2Recipient(recipient, amount)]);
 
+  /// Signs and submits a single atomic multi-output native transaction.
+  Future<V2BuiltTransaction> sendMultiRecipientTransaction(
+    List<V2Recipient> recipients, {
+    List<V2Output> extraOutputs = const [],
+  }) {
+    if (recipients.isEmpty) {
+      throw ArgumentError('At least one recipient is required');
+    }
+    return _sendTransaction(recipients, extraOutputs: extraOutputs);
+  }
+
   /// Sends to a type-2 payment code and adds the public ephemeral notification
   /// burn to the same transaction as the ordinary one-time destination output.
   Future<V2BuiltTransaction> sendPaymentCodeTransaction(

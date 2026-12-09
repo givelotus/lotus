@@ -109,6 +109,15 @@ class UnifiedBackendEndpoints {
     }
     return uri;
   }
+
+  /// Blind two-layer encrypted claim envelope store (`POST/GET /api/v1/claims`).
+  Uri claimsUri([String? id]) {
+    final base = '${_trimSlash(walletOrigin)}/api/v1/claims';
+    if (id != null && id.isNotEmpty) {
+      return Uri.parse('$base/${Uri.encodeComponent(id)}');
+    }
+    return Uri.parse(base);
+  }
 }
 
 const unifiedBackendEndpoints = UnifiedBackendEndpoints();
