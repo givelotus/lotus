@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lotus_dart/nakamoto.dart'
     show
@@ -17,6 +16,7 @@ import 'package:vase/features/contacts/device_contacts.dart';
 import 'package:vase/features/request/request_page.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
+import 'package:vase/utils/payment.dart' show formatMiddleEllipsis;
 
 import 'secure_storage_test.dart' show MemoryStorage;
 import 'support/v2_fixture.dart';
@@ -200,6 +200,91 @@ void main() {
         await tester.tap(find.text('Address'));
         await tester.pumpAndSettle();
         expect(find.text('Set request amount'), findsOneWidget);
+      },
+    );
+
+    test('formatMiddleEllipsis shortens long payment codes and preserves short values', () {
+      const shortValue = 'txpi1shortaddr';
+      expect(formatMiddleEllipsis(shortValue), shortValue);
+
+      final payCode = _fixturePaymentCode(V2Network.testnet);
+      final formatted = formatMiddleEllipsis(payCode);
+      expect(formatted, contains('…'));
+      expect(formatted.startsWith(payCode.substring(0, 14)), isTrue);
+      expect(formatted.endsWith(payCode.substring(payCode.length - 10)), isTrue);
+      expect(formatted.length, 25);
+    });
+
+    testWidgets(
+      'RequestPage renders single-line middle-ellipsized payment code and copies full untruncated code',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 932);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        String? copiedText;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+              if (call.method == 'Clipboard.setData') {
+                copiedText = (call.arguments as Map)['text'] as String?;
+              }
+              return null;
+            });
+        addTearDown(
+          () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+
+        final storage = MemoryStorage({});
+        final walletModel = WalletModel(
+          null,
+          network: V2Network.testnet,
+          storage: storage,
+          initialize: false,
+        );
+        addTearDown(walletModel.dispose);
+        await tester.runAsync(() async {
+          await walletModel.setSeed(
+            'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
+          );
+        });
+        final fullPaymentCode = walletModel.paymentCodeAddress!;
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<WalletModel>.value(
+            value: walletModel,
+            child: MaterialApp(
+              theme: AppTheme.lotusTheme,
+              home: const RequestPage(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final textFinder = find.byKey(const ValueKey('receive-destination-text'));
+        expect(textFinder, findsOneWidget);
+        final textWidget = tester.widget<Text>(textFinder);
+        expect(textWidget.maxLines, 1);
+        expect(textWidget.softWrap, isFalse);
+        expect(textWidget.data, formatMiddleEllipsis(fullPaymentCode));
+
+        // Tapping Copy copies the full untruncated payment code.
+        final copyButton = find.byKey(const ValueKey('receive-copy-button'));
+        await tester.ensureVisible(copyButton);
+        await tester.pumpAndSettle();
+        await tester.tap(copyButton);
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pumpAndSettle();
+        expect(copiedText, fullPaymentCode);
+
+        // Tapping the card text itself also copies the full untruncated payment code.
+        copiedText = null;
+        final cardFinder = find.byKey(const ValueKey('receive-destination-card'));
+        await tester.ensureVisible(cardFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(cardFinder);
+        await tester.pumpAndSettle();
+        expect(copiedText, fullPaymentCode);
       },
     );
   });
