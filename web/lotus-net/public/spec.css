@@ -12,3 +12,15 @@ code { overflow-wrap:anywhere; } pre code { overflow-wrap:normal; } th code, td 
 .katex-display { display:block; max-width:100%; overflow-x:auto; overflow-y:hidden; padding-block:.25rem; text-align:left; }
 .katex-display > .katex { display:inline-block; max-width:none; overflow:visible; }
 th,td { padding:.4rem .6rem; text-align:start; vertical-align:top; border-bottom:1px solid #ccc; overflow-wrap:break-word; } img,svg { max-width:100%; height:auto; }
+.sdk-tabs { margin: 1.5rem 0; border: 1px solid #dacfd0; border-radius: .5rem; background: #fffcfa; overflow: hidden; }
+.sdk-tablist { display: none; gap: .25rem; padding: .5rem .75rem 0; border-bottom: 1px solid #dacfd0; background: #f9f3f4; }
+.sdk-tabs[data-enhanced="true"] .sdk-tablist { display: flex; flex-wrap: wrap; }
+.sdk-tabs[data-enhanced="true"] .sdk-tabpanel-heading { display: none; }
+.sdk-tabs[data-enhanced="true"] .sdk-tabpanel[hidden] { display: none; }
+.sdk-tab { appearance: none; border: 1px solid transparent; border-bottom: none; background: transparent; color: #664b60; font: inherit; font-size: .92rem; font-weight: 600; padding: .5rem .9rem; min-height: 44px; border-radius: .375rem .375rem 0 0; cursor: pointer; }
+.sdk-tab:hover { color: #271f28; background: #f4edef; }
+.sdk-tab[aria-selected="true"] { color: #861750; background: #fffcfa; border-color: #dacfd0; margin-bottom: -1px; padding-bottom: calc(.5rem + 1px); }
+.sdk-tab:focus-visible { outline: 2px solid #861750; outline-offset: -2px; }
+.sdk-tabpanel { padding: .75rem 1rem 1rem; }
+.sdk-tabpanel > pre { margin: 0; border-radius: .375rem; }
+.sdk-tabpanel-heading { margin: .25rem 0 .5rem; }
