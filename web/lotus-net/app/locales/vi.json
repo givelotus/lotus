@@ -3139,5 +3139,74 @@
       "whyLotusCta": "Vì sao chọn Lotus",
       "tourCta": "Xem Tour 2 Phút"
     }
+  },
+  "help": {
+    "pageTitle": "Trợ giúp & Hỗ trợ — Lotus (XPI)",
+    "metaDescription": "Hướng dẫn bắt đầu với Vase, sử dụng mã thanh toán riêng tư, sao lưu Mã khôi phục và Phần khôi phục Codex32, và ghép nối thiết bị.",
+    "eyebrow": "Trung tâm trợ giúp",
+    "heading": "Trợ giúp Lotus & Vase",
+    "lead": "Hướng dẫn từng bước sử dụng Vase trên web và di động, nhận thanh toán XPI riêng tư, sao lưu với Codex32 và ghép nối thiết bị của bạn.",
+    "quickLinks": {
+      "wallets": "Xem Ví",
+      "faq": "Đọc Câu hỏi thường gặp",
+      "community": "Tham gia Cộng đồng"
+    },
+    "cards": {
+      "gettingStarted": {
+        "title": "Bắt đầu với Vase",
+        "summary": "Thiết lập Vase dưới dạng ứng dụng web, tiện ích trình duyệt hoặc ví di động trong vài phút."
+      },
+      "paymentCodes": {
+        "title": "Mã thanh toán & QR",
+        "summary": "Chia sẻ một mã thanh toán tái sử dụng tạo địa chỉ riêng tư mới cho mỗi lần nhận tiền."
+      },
+      "recoveryCodes": {
+        "title": "Khôi phục Codex32",
+        "summary": "Sao lưu ví bằng một Mã khôi phục duy nhất hoặc chia thành các Phần khôi phục theo ngưỡng."
+      },
+      "devicePairing": {
+        "title": "Ghép nối thiết bị",
+        "summary": "Chuyển ví đã mã hóa giữa các thiết bị bằng mã QR và mã PIN 6 chữ số dùng một lần."
+      }
+    },
+    "guidesHeading": "Hướng dẫn chi tiết",
+    "guides": {
+      "gettingStarted": {
+        "title": "Bắt đầu với Vase (Web PWA & Di động)",
+        "body": "Vase là ví Lotus (XPI) tự lưu ký được thiết kế cho thanh toán hằng ngày trên máy tính, tiện ích trình duyệt và di động.",
+        "webStep": "Web & Tiện ích: Mở wallet.lotus.net để tạo hoặc khôi phục ví, cài đặt Vase dưới dạng ứng dụng độc lập (PWA) hoặc thêm tiện ích Chrome, Firefox, Safari.",
+        "mobileStep": "Di động: Mở Vase trên iOS hoặc Android để vào thẳng trình quét QR, vuốt sang trái để mở Danh bạ hoặc vuốt sang phải để Nhận tiền.",
+        "securityStep": "Mở khóa nhanh hơn: Đăng ký passkey trên thiết bị (Touch ID, Face ID hoặc khóa bảo mật) song song với mật khẩu cục bộ."
+      },
+      "paymentCodes": {
+        "title": "Mã thanh toán & quét QR",
+        "body": "Vase giúp nhận và gửi XPI riêng tư, dễ dàng mà không làm lộ toàn bộ lịch sử giao dịch.",
+        "reusableStep": "Mã thanh toán riêng tư tái sử dụng: Chia sẻ mã thanh toán công khai hoặc với bạn bè — Vase tự động tạo địa chỉ mới cho mỗi khoản thanh toán đến.",
+        "qrStep": "Quét QR một chạm: Hướng máy quét Vase vào bất kỳ liên kết thanh toán Lotus, mã thanh toán, yêu cầu đăng nhập Vase hoặc mã QR ghép nối thiết bị nào."
+      },
+      "recoveryCodes": {
+        "title": "Mã khôi phục & Phần khôi phục Codex32",
+        "body": "Vase sử dụng chuẩn BIP-93 Codex32 có kiểm tra lỗi tích hợp thay cho danh sách từ cũ.",
+        "singleStep": "Mã khôi phục: Một mã Codex32 duy nhất khôi phục toàn bộ ví của bạn. Hãy ghi chép ngoại tuyến và không bao giờ chia sẻ.",
+        "sharesStep": "Phần khôi phục: Chia ví thành các phần theo ngưỡng (như 2 trên 3, 3 trên 5, 5 trên 7 hoặc 6 trên 10) và cất giữ ở những nơi an toàn riêng biệt.",
+        "restoreStep": "Khôi phục tự động: Nhập một Mã khôi phục hoặc đủ số Phần khôi phục Codex32 hợp lệ — Vase tự động nhận diện ngưỡng và xác minh mã kiểm tra khi bạn nhập."
+      },
+      "devicePairing": {
+        "title": "Ghép nối thiết bị (Send Wallet / Receive Wallet)",
+        "body": "Ghép nối điện thoại, trình duyệt hoặc tiện ích mới an toàn qua kênh mã hóa được xác thực bằng mã PIN 6 chữ số dùng một lần.",
+        "sendLabel": "Send Wallet:",
+        "sendBody": "Sao chép ví từ thiết bị này sang thiết bị khác. Ví của bạn vẫn được giữ nguyên trên thiết bị này.",
+        "receiveLabel": "Receive Wallet:",
+        "receiveBody": "Nhập ví từ thiết bị khác. Cảnh báo: thao tác này sẽ thay thế ví hiện có trên thiết bị này.",
+        "pinStep": "Mã hóa đầu cuối: Quét mã QR ghép nối và xác nhận PIN 6 chữ số. Chỉ dữ liệu đã mã hóa đi qua máy chủ chuyển tiếp và bạn có thể tự chọn URL chuyển tiếp riêng."
+      }
+    },
+    "cta": {
+      "heading": "Vẫn cần trợ giúp?",
+      "body": "Xem các câu hỏi phổ biến trong mục FAQ, kết nối với cộng đồng Lotus hoặc xem các ví khả dụng.",
+      "faq": "Mở FAQ",
+      "community": "Mở Cộng đồng",
+      "wallets": "Xem Ví"
+    }
   }
 }

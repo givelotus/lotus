@@ -3139,5 +3139,74 @@
       "whyLotusCta": "Por que Lotus",
       "tourCta": "Fazer o tour de 2 minutos"
     }
+  },
+  "help": {
+    "pageTitle": "Ajuda e Suporte — Lotus (XPI)",
+    "metaDescription": "Saiba como começar com a Vase, usar códigos de pagamento privados, fazer backup com Códigos e Partes de Recuperação Codex32 e parear dispositivos.",
+    "eyebrow": "Central de Ajuda",
+    "heading": "Ajuda Lotus e Vase",
+    "lead": "Guias passo a passo para usar a Vase na web e no celular, receber pagamentos privados em XPI, fazer backup com Codex32 e parear seus dispositivos.",
+    "quickLinks": {
+      "wallets": "Explorar Carteiras",
+      "faq": "Ler as Perguntas Frequentes",
+      "community": "Entrar na Comunidade"
+    },
+    "cards": {
+      "gettingStarted": {
+        "title": "Começando com a Vase",
+        "summary": "Configure a Vase como aplicativo web, extensão de navegador ou carteira móvel em minutos."
+      },
+      "paymentCodes": {
+        "title": "Códigos de Pagamento e QR",
+        "summary": "Compartilhe um código de pagamento reutilizável que gera um endereço privado novo a cada pagamento."
+      },
+      "recoveryCodes": {
+        "title": "Recuperação Codex32",
+        "summary": "Faça backup com um único Código de Recuperação ou divida em Partes de Recuperação por quórum."
+      },
+      "devicePairing": {
+        "title": "Pareamento de Dispositivos",
+        "summary": "Transfira sua carteira criptografada entre dispositivos com um QR code e um PIN único de 6 dígitos."
+      }
+    },
+    "guidesHeading": "Guias Práticos",
+    "guides": {
+      "gettingStarted": {
+        "title": "Começando com a Vase (Web PWA e Celular)",
+        "body": "A Vase é uma carteira Lotus (XPI) de autocustódia feita para pagamentos do dia a dia em desktop, extensões e celular.",
+        "webStep": "Web e Extensão: Acesse wallet.lotus.net para criar ou restaurar uma carteira, instalar a Vase como aplicativo (PWA) ou adicionar a extensão para Chrome, Firefox ou Safari.",
+        "mobileStep": "Celular: Abra a Vase no iOS ou Android direto no leitor QR, deslize para a esquerda para Contatos ou para a direita para Receber.",
+        "securityStep": "Desbloqueio mais rápido: Cadastre uma passkey do dispositivo (Touch ID, Face ID ou chave de segurança) junto com sua senha local."
+      },
+      "paymentCodes": {
+        "title": "Códigos de pagamento e leitura QR",
+        "body": "A Vase torna o recebimento e o envio de XPI privados e simples, sem expor todo o seu histórico.",
+        "reusableStep": "Códigos de pagamento privados reutilizáveis: Compartilhe seu código de pagamento — a Vase deriva automaticamente um novo endereço para cada pagamento recebido.",
+        "qrStep": "Leitura QR instantânea: Aponte o leitor da Vase para qualquer URI de pagamento Lotus, código de pagamento, login com Vase ou QR de pareamento."
+      },
+      "recoveryCodes": {
+        "title": "Códigos de Recuperação e Partes de Recuperação Codex32",
+        "body": "A Vase usa o padrão BIP-93 Codex32 com detecção integrada de erros em vez de listas antigas de palavras.",
+        "singleStep": "Código de Recuperação: Um único código Codex32 restaura toda a carteira. Anote-o offline e nunca compartilhe com ninguém.",
+        "sharesStep": "Partes de Recuperação: Divida a carteira em partes com quórum (como 2 de 3, 3 de 5, 5 de 7 ou 6 de 10) e guarde-as em locais seguros separados.",
+        "restoreStep": "Restauração automática: Informe um Código de Recuperação ou o quórum válido de Partes Codex32 — a Vase detecta o quórum e valida o checksum automaticamente."
+      },
+      "devicePairing": {
+        "title": "Pareamento de dispositivos (Send Wallet / Receive Wallet)",
+        "body": "Pareie um novo celular, navegador ou extensão com segurança por um canal criptografado autenticado com um PIN único de 6 dígitos.",
+        "sendLabel": "Send Wallet:",
+        "sendBody": "Copia a carteira deste dispositivo para outro dispositivo. Sua carteira continua neste dispositivo.",
+        "receiveLabel": "Receive Wallet:",
+        "receiveBody": "Importa uma carteira de outro dispositivo. Aviso: isso substitui a carteira atual deste dispositivo.",
+        "pinStep": "Criptografia ponta a ponta: Leia o QR de pareamento e confirme o PIN de 6 dígitos. Apenas mensagens criptografadas passam pelo servidor intermediário, e você pode usar uma URL própria."
+      }
+    },
+    "cta": {
+      "heading": "Ainda precisa de ajuda?",
+      "body": "Consulte o FAQ, converse com a comunidade Lotus ou veja as carteiras disponíveis.",
+      "faq": "Acessar FAQ",
+      "community": "Abrir Comunidade",
+      "wallets": "Ver Carteiras"
+    }
   }
 }

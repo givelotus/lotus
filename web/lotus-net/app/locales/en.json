@@ -3139,5 +3139,74 @@
       "whyLotusCta": "Why Lotus",
       "tourCta": "Take the 2-Minute Tour"
     }
+  },
+  "help": {
+    "pageTitle": "Help & Support — Lotus (XPI)",
+    "metaDescription": "Learn how to get started with Vase, use private payment codes, back up Codex32 Recovery Codes and Recovery Shares, and pair devices.",
+    "eyebrow": "Help Center",
+    "heading": "Lotus & Vase Help",
+    "lead": "Step-by-step guides for using Vase on the web and mobile, receiving private XPI payments, backing up with Codex32, and pairing your devices.",
+    "quickLinks": {
+      "wallets": "Explore Wallets",
+      "faq": "Read the FAQ",
+      "community": "Join the Community"
+    },
+    "cards": {
+      "gettingStarted": {
+        "title": "Getting Started with Vase",
+        "summary": "Set up Vase as a web app, browser extension, or mobile wallet in minutes."
+      },
+      "paymentCodes": {
+        "title": "Payment Codes & QR",
+        "summary": "Share one reusable payment code that creates a fresh private address for every payment."
+      },
+      "recoveryCodes": {
+        "title": "Codex32 Recovery",
+        "summary": "Back up your wallet with a single Recovery Code or split it into threshold Recovery Shares."
+      },
+      "devicePairing": {
+        "title": "Device Pairing",
+        "summary": "Move your encrypted wallet between devices with a QR code and a one-time 6-digit PIN."
+      }
+    },
+    "guidesHeading": "Guides & Walkthroughs",
+    "guides": {
+      "gettingStarted": {
+        "title": "Getting started with Vase (Web PWA & Mobile)",
+        "body": "Vase is a self-custodial Lotus (XPI) wallet built for everyday payments across desktop, browser extensions, and mobile.",
+        "webStep": "Web & Extension: Open wallet.lotus.net to create or restore a wallet, install Vase as a standalone app (PWA), or add the Chrome, Firefox, or Safari extension.",
+        "mobileStep": "Mobile: Open Vase on iOS or Android to launch directly into the QR scanner, swipe left for Contacts, or swipe right for Receive.",
+        "securityStep": "Unlock faster: Enroll a device passkey (Touch ID, Face ID, or security key) alongside your local wallet password."
+      },
+      "paymentCodes": {
+        "title": "Payment codes & QR scanning",
+        "body": "Vase makes receiving and sending XPI private and effortless without exposing your full transaction history.",
+        "reusableStep": "Reusable private payment codes: Share your payment code publicly or with contacts — Vase automatically derives a fresh address for every incoming payment.",
+        "qrStep": "One-tap QR scanning: Point the Vase scanner at any Lotus payment URI, payment code, Sign in with Vase request, or device pairing QR."
+      },
+      "recoveryCodes": {
+        "title": "Codex32 Recovery Codes & Recovery Shares",
+        "body": "Vase uses BIP-93 Codex32 with built-in error detection instead of legacy word lists.",
+        "singleStep": "Recovery Code: A single Codex32 code restores your entire wallet. Write it down offline and never share it with anyone.",
+        "sharesStep": "Recovery Shares: Split your wallet into threshold shares (such as 2 of 3, 3 of 5, 5 of 7, or 6 of 10) and store them in separate safe places.",
+        "restoreStep": "Automatic restore: Enter a single Recovery Code or any valid threshold of Codex32 Recovery Shares — Vase automatically detects the threshold and verifies checksums as you type."
+      },
+      "devicePairing": {
+        "title": "Device pairing (Send Wallet / Receive Wallet)",
+        "body": "Pair a new phone, browser, or extension securely over an encrypted channel authenticated by a one-time 6-digit PIN.",
+        "sendLabel": "Send Wallet:",
+        "sendBody": "Copy this device’s wallet to another device. Your wallet stays on this device.",
+        "receiveLabel": "Receive Wallet:",
+        "receiveBody": "Import a wallet from another device. Warning: this replaces the wallet currently on this device.",
+        "pinStep": "End-to-end encrypted: Scan the pairing QR code and confirm the 6-digit PIN. Only encrypted messages pass through the bouncer, and you can optionally point to a self-hosted bouncer URL."
+      }
+    },
+    "cta": {
+      "heading": "Still need help?",
+      "body": "Browse common questions in the FAQ, connect with Lotus contributors and users in the community, or check available wallets.",
+      "faq": "Visit FAQ",
+      "community": "Open Community",
+      "wallets": "View Wallets"
+    }
   }
 }

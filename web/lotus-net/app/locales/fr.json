@@ -3139,5 +3139,74 @@
       "whyLotusCta": "Pourquoi Lotus",
       "tourCta": "Faire la visite en 2 minutes"
     }
+  },
+  "help": {
+    "pageTitle": "Aide et support — Lotus (XPI)",
+    "metaDescription": "Découvrez comment démarrer avec Vase, utiliser des codes de paiement privés, sauvegarder vos codes et parts Codex32 et associer vos appareils.",
+    "eyebrow": "Centre d’aide",
+    "heading": "Aide Lotus & Vase",
+    "lead": "Guides pas à pas pour utiliser Vase sur le web et mobile, recevoir des paiements XPI privés, sauvegarder avec Codex32 et associer vos appareils.",
+    "quickLinks": {
+      "wallets": "Voir les portefeuilles",
+      "faq": "Lire la FAQ",
+      "community": "Rejoindre la communauté"
+    },
+    "cards": {
+      "gettingStarted": {
+        "title": "Démarrer avec Vase",
+        "summary": "Configurez Vase en application web, extension de navigateur ou portefeuille mobile en quelques minutes."
+      },
+      "paymentCodes": {
+        "title": "Codes de paiement et QR",
+        "summary": "Partagez un code de paiement réutilisable qui génère une nouvelle adresse privée pour chaque paiement."
+      },
+      "recoveryCodes": {
+        "title": "Récupération Codex32",
+        "summary": "Sauvegardez votre portefeuille avec un seul code de récupération ou divisez-le en parts à seuil."
+      },
+      "devicePairing": {
+        "title": "Association d’appareils",
+        "summary": "Transférez votre portefeuille chiffré entre appareils via un QR code et un code PIN à 6 chiffres à usage unique."
+      }
+    },
+    "guidesHeading": "Guides détaillés",
+    "guides": {
+      "gettingStarted": {
+        "title": "Démarrer avec Vase (Web PWA et Mobile)",
+        "body": "Vase est un portefeuille Lotus (XPI) en auto-garde conçu pour les paiements quotidiens sur ordinateur, extension et mobile.",
+        "webStep": "Web et extension : Ouvrez wallet.lotus.net pour créer ou restaurer un portefeuille, installer Vase en application (PWA) ou ajouter l’extension Chrome, Firefox ou Safari.",
+        "mobileStep": "Mobile : Ouvrez Vase sur iOS ou Android directement sur le scanner QR, glissez à gauche pour les Contacts ou à droite pour Recevoir.",
+        "securityStep": "Déverrouillage rapide : Enregistrez une clé d’accès (Touch ID, Face ID ou clé de sécurité) en complément de votre mot de passe local."
+      },
+      "paymentCodes": {
+        "title": "Codes de paiement et scan QR",
+        "body": "Vase rend l’envoi et la réception de XPI simples et confidentiels, sans exposer tout votre historique.",
+        "reusableStep": "Codes de paiement privés réutilisables : Partagez votre code de paiement — Vase dérive automatiquement une nouvelle adresse pour chaque paiement entrant.",
+        "qrStep": "Scan QR instantané : Pointez le scanner Vase vers n’importe quel lien de paiement Lotus, code de paiement, demande Sign in with Vase ou QR d’association."
+      },
+      "recoveryCodes": {
+        "title": "Codes de récupération et parts Codex32",
+        "body": "Vase utilise le standard BIP-93 Codex32 avec détection d’erreurs intégrée plutôt que d’anciennes listes de mots.",
+        "singleStep": "Code de récupération : Un seul code Codex32 restaure l’intégralité de votre portefeuille. Notez-le hors ligne et ne le partagez jamais.",
+        "sharesStep": "Parts de récupération : Divisez votre portefeuille en parts à seuil (comme 2 sur 3, 3 sur 5, 5 sur 7 ou 6 sur 10) et conservez-les dans des lieux sûrs distincts.",
+        "restoreStep": "Restauration automatique : Saisissez un code de récupération ou un nombre suffisant de parts Codex32 — Vase détecte automatiquement le seuil et vérifie la somme de contrôle."
+      },
+      "devicePairing": {
+        "title": "Association d’appareils (Send Wallet / Receive Wallet)",
+        "body": "Associez un nouveau téléphone, navigateur ou extension en toute sécurité via un canal chiffré authentifié par un PIN à 6 chiffres à usage unique.",
+        "sendLabel": "Send Wallet :",
+        "sendBody": "Copie le portefeuille de cet appareil vers un autre appareil. Votre portefeuille reste sur cet appareil.",
+        "receiveLabel": "Receive Wallet :",
+        "receiveBody": "Importe un portefeuille depuis un autre appareil. Attention : cela remplace le portefeuille actuel de cet appareil.",
+        "pinStep": "Chiffrement de bout en bout : Scannez le QR d’association et confirmez le PIN à 6 chiffres. Seuls des messages chiffrés transitent par le relais, et vous pouvez utiliser votre propre URL de relais."
+      }
+    },
+    "cta": {
+      "heading": "Besoin d’aide supplémentaire ?",
+      "body": "Consultez la FAQ, échangez avec la communauté Lotus ou découvrez les portefeuilles disponibles.",
+      "faq": "Voir la FAQ",
+      "community": "Ouvrir la communauté",
+      "wallets": "Voir les portefeuilles"
+    }
   }
 }

@@ -3139,5 +3139,74 @@
       "whyLotusCta": "为什么选择 Lotus",
       "tourCta": "开启 2 分钟导览"
     }
+  },
+  "help": {
+    "pageTitle": "帮助与支持 — Lotus (XPI)",
+    "metaDescription": "了解如何开始使用 Vase、使用隐私支付码、备份 Codex32 恢复码与恢复分片以及配对设备。",
+    "eyebrow": "帮助中心",
+    "heading": "Lotus 与 Vase 帮助",
+    "lead": "分步指南：在网页端与移动端使用 Vase、接收隐私 XPI 支付、使用 Codex32 备份以及跨设备配对。",
+    "quickLinks": {
+      "wallets": "浏览钱包",
+      "faq": "阅读常见问题",
+      "community": "加入社区"
+    },
+    "cards": {
+      "gettingStarted": {
+        "title": "开始使用 Vase",
+        "summary": "几分钟内即可将 Vase 配置为网页应用、浏览器扩展或移动端钱包。"
+      },
+      "paymentCodes": {
+        "title": "支付码与二维码",
+        "summary": "分享一个可复用的支付码，为每笔收款自动派生全新的隐私地址。"
+      },
+      "recoveryCodes": {
+        "title": "Codex32 恢复",
+        "summary": "使用单个恢复码备份钱包，或将其拆分为门限恢复分片。"
+      },
+      "devicePairing": {
+        "title": "设备配对",
+        "summary": "通过二维码与一次性 6 位 PIN 码在设备间安全传输加密钱包。"
+      }
+    },
+    "guidesHeading": "使用指南",
+    "guides": {
+      "gettingStarted": {
+        "title": "开始使用 Vase（Web PWA 与移动端）",
+        "body": "Vase 是一款自托管的 Lotus (XPI) 钱包，专为桌面端、浏览器扩展和移动端日常支付打造。",
+        "webStep": "网页与扩展：访问 wallet.lotus.net 创建或恢复钱包，将 Vase 安装为独立应用（PWA），或添加 Chrome、Firefox、Safari 扩展。",
+        "mobileStep": "移动端：在 iOS 或 Android 上打开 Vase 即可直接进入二维码扫描器，左滑查看联系人，右滑进入收款。",
+        "securityStep": "更快解锁：除本地钱包密码外，还可绑定设备通行密钥（Touch ID、Face ID 或安全密钥）。"
+      },
+      "paymentCodes": {
+        "title": "支付码与二维码扫描",
+        "body": "Vase 让收发 XPI 既私密又便捷，不会暴露您的全部交易记录。",
+        "reusableStep": "可复用隐私支付码：公开或向联系人分享您的支付码，Vase 会为每笔入账自动派生新地址。",
+        "qrStep": "一键扫码：使用 Vase 扫描器即可识别 Lotus 支付链接、支付码、Sign in with Vase 登录请求或设备配对二维码。"
+      },
+      "recoveryCodes": {
+        "title": "Codex32 恢复码与恢复分片",
+        "body": "Vase 采用具备内置纠错校验的 BIP-93 Codex32 标准，取代传统助记词列表。",
+        "singleStep": "恢复码：单个 Codex32 恢复码即可恢复完整钱包。请离线抄写保存，切勿向任何人泄露。",
+        "sharesStep": "恢复分片：将钱包拆分为门限分片（如 2/3、3/5、5/7 或 6/10），分别存放在不同的安全地点。",
+        "restoreStep": "自动恢复：输入单个恢复码或达到门限数量的 Codex32 恢复分片，Vase 会自动识别门限并实时验证校验和。"
+      },
+      "devicePairing": {
+        "title": "设备配对（Send Wallet / Receive Wallet）",
+        "body": "通过一次性 6 位 PIN 码认证的加密通道，安全配对新手机、浏览器或扩展。",
+        "sendLabel": "Send Wallet：",
+        "sendBody": "将当前设备的钱包复制到另一台设备。原设备上的钱包保持不变。",
+        "receiveLabel": "Receive Wallet：",
+        "receiveBody": "从另一台设备导入钱包。注意：这会替换当前设备现有的钱包。",
+        "pinStep": "端到端加密：扫描配对二维码并确认 6 位 PIN 码。中继仅传输加密消息，您也可以自定义自托管中继 URL。"
+      }
+    },
+    "cta": {
+      "heading": "还需要帮助？",
+      "body": "查看常见问题、在社区中与 Lotus 贡献者和用户交流，或了解可用钱包。",
+      "faq": "查看 FAQ",
+      "community": "访问社区",
+      "wallets": "查看钱包"
+    }
   }
 }

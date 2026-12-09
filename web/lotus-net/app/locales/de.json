@@ -3139,5 +3139,74 @@
       "whyLotusCta": "Warum Lotus",
       "tourCta": "2-Minuten-Tour starten"
     }
+  },
+  "help": {
+    "pageTitle": "Hilfe & Support — Lotus (XPI)",
+    "metaDescription": "Erfahre, wie du mit Vase startest, private Zahlungscodes nutzt, Codex32-Wiederherstellungscodes und -Anteile sicherst und Geräte koppelst.",
+    "eyebrow": "Hilfecenter",
+    "heading": "Lotus & Vase Hilfe",
+    "lead": "Schritt-für-Schritt-Anleitungen für Vase im Web und mobil, private XPI-Zahlungen, Codex32-Backups und die Gerätekopplung.",
+    "quickLinks": {
+      "wallets": "Wallets ansehen",
+      "faq": "FAQ lesen",
+      "community": "Community beitreten"
+    },
+    "cards": {
+      "gettingStarted": {
+        "title": "Erste Schritte mit Vase",
+        "summary": "Richte Vase in wenigen Minuten als Web-App, Browser-Erweiterung oder mobile Wallet ein."
+      },
+      "paymentCodes": {
+        "title": "Zahlungscodes & QR",
+        "summary": "Teile einen wiederverwendbaren Zahlungscode, der für jede Zahlung eine neue private Adresse erzeugt."
+      },
+      "recoveryCodes": {
+        "title": "Codex32-Wiederherstellung",
+        "summary": "Sichere deine Wallet mit einem einzelnen Wiederherstellungscode oder teile sie in Schwellenwert-Anteile auf."
+      },
+      "devicePairing": {
+        "title": "Gerätekopplung",
+        "summary": "Übertrage deine verschlüsselte Wallet per QR-Code und einmaliger 6-stelliger PIN zwischen Geräten."
+      }
+    },
+    "guidesHeading": "Anleitungen",
+    "guides": {
+      "gettingStarted": {
+        "title": "Erste Schritte mit Vase (Web-PWA & Mobil)",
+        "body": "Vase ist eine selbstverwaltete Lotus-(XPI)-Wallet für alltägliche Zahlungen auf Desktop, Browser-Erweiterungen und Mobilgeräten.",
+        "webStep": "Web & Erweiterung: Öffne wallet.lotus.net, um eine Wallet zu erstellen oder wiederherzustellen, Vase als App (PWA) zu installieren oder die Chrome-, Firefox- oder Safari-Erweiterung hinzuzufügen.",
+        "mobileStep": "Mobil: Öffne Vase auf iOS oder Android direkt im QR-Scanner, wische nach links für Kontakte oder nach rechts für Empfangen.",
+        "securityStep": "Schneller entsperren: Hinterlege zusätzlich zu deinem lokalen Passwort einen Geräte-Passkey (Touch ID, Face ID oder Sicherheitsschlüssel)."
+      },
+      "paymentCodes": {
+        "title": "Zahlungscodes & QR-Scanning",
+        "body": "Mit Vase empfängst und sendest du XPI privat und unkompliziert, ohne deine gesamte Transaktionshistorie offenzulegen.",
+        "reusableStep": "Wiederverwendbare private Zahlungscodes: Teile deinen Zahlungscode — Vase leitet für jede eingehende Zahlung automatisch eine neue Adresse ab.",
+        "qrStep": "Ein-Tipp-QR-Scan: Richte den Vase-Scanner auf beliebige Lotus-Zahlungs-URIs, Zahlungscodes, Sign-in-with-Vase-Anfragen oder Kopplungs-QR-Codes."
+      },
+      "recoveryCodes": {
+        "title": "Codex32-Wiederherstellungscodes & -Anteile",
+        "body": "Vase nutzt BIP-93 Codex32 mit integrierter Fehlererkennung statt herkömmlicher Wortlisten.",
+        "singleStep": "Wiederherstellungscode: Ein einziger Codex32-Code stellt deine gesamte Wallet wieder her. Notiere ihn offline und teile ihn niemals.",
+        "sharesStep": "Wiederherstellungsanteile: Teile deine Wallet in Schwellenwert-Anteile (z. B. 2 von 3, 3 von 5, 5 von 7 oder 6 von 10) und bewahre sie getrennt sicher auf.",
+        "restoreStep": "Automatische Wiederherstellung: Gib einen Wiederherstellungscode oder genügend Codex32-Anteile ein — Vase erkennt Schwellenwert und Prüfsumme automatisch."
+      },
+      "devicePairing": {
+        "title": "Gerätekopplung (Send Wallet / Receive Wallet)",
+        "body": "Kopple ein neues Smartphone, einen Browser oder eine Erweiterung sicher über einen verschlüsselten Kanal mit einmaliger 6-stelliger PIN.",
+        "sendLabel": "Send Wallet:",
+        "sendBody": "Kopiert die Wallet dieses Geräts auf ein anderes Gerät. Deine Wallet bleibt auf diesem Gerät erhalten.",
+        "receiveLabel": "Receive Wallet:",
+        "receiveBody": "Importiert eine Wallet von einem anderen Gerät. Warnung: Dadurch wird die aktuelle Wallet auf diesem Gerät ersetzt.",
+        "pinStep": "Ende-zu-Ende-verschlüsselt: Scanne den Kopplungs-QR-Code und bestätige die 6-stellige PIN. Über das Relay laufen nur verschlüsselte Daten; optional kannst du eine eigene Relay-URL angeben."
+      }
+    },
+    "cta": {
+      "heading": "Noch Fragen offen?",
+      "body": "Schau in die FAQ, tausche dich in der Lotus-Community aus oder entdecke verfügbare Wallets.",
+      "faq": "Zu den FAQ",
+      "community": "Community öffnen",
+      "wallets": "Wallets ansehen"
+    }
   }
 }

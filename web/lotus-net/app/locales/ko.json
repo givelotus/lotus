@@ -3139,5 +3139,74 @@
       "whyLotusCta": "왜 Lotus인가",
       "tourCta": "2분 투어 시작하기"
     }
+  },
+  "help": {
+    "pageTitle": "도움말 및 지원 — Lotus (XPI)",
+    "metaDescription": "Vase 시작하기, 프라이빗 결제 코드 사용, Codex32 복구 코드 및 복구 셰어 백업, 기기 페어링 방법을 알아보세요.",
+    "eyebrow": "도움말 센터",
+    "heading": "Lotus 및 Vase 도움말",
+    "lead": "웹과 모바일에서 Vase를 사용하고, 프라이빗 XPI 결제를 받으며, Codex32로 백업하고 기기를 페어링하는 단계별 가이드입니다.",
+    "quickLinks": {
+      "wallets": "지갑 보기",
+      "faq": "FAQ 읽기",
+      "community": "커뮤니티 참여"
+    },
+    "cards": {
+      "gettingStarted": {
+        "title": "Vase 시작하기",
+        "summary": "웹 앱, 브라우저 확장 프로그램 또는 모바일 지갑으로 몇 분 만에 Vase를 설정하세요."
+      },
+      "paymentCodes": {
+        "title": "결제 코드 및 QR",
+        "summary": "매 결제마다 새로운 프라이빗 주소를 생성하는 재사용 가능한 결제 코드를 공유하세요."
+      },
+      "recoveryCodes": {
+        "title": "Codex32 복구",
+        "summary": "단일 복구 코드로 백업하거나 임계값 기반 복구 셰어로 나누어 안전하게 보관하세요."
+      },
+      "devicePairing": {
+        "title": "기기 페어링",
+        "summary": "QR 코드와 일회용 6자리 PIN으로 암호화된 지갑을 기기 간에 전송하세요."
+      }
+    },
+    "guidesHeading": "상세 가이드",
+    "guides": {
+      "gettingStarted": {
+        "title": "Vase 시작하기 (Web PWA 및 모바일)",
+        "body": "Vase는 데스크톱, 브라우저 확장 프로그램, 모바일에서 일상적인 결제를 위해 설계된 자가 수탁형 Lotus (XPI) 지갑입니다.",
+        "webStep": "웹 및 확장 프로그램: wallet.lotus.net에서 지갑을 생성·복원하거나 PWA로 설치하고, Chrome·Firefox·Safari 확장 프로그램을 추가하세요.",
+        "mobileStep": "모바일: iOS 또는 Android에서 Vase를 열면 QR 스캐너가 바로 실행됩니다. 왼쪽으로 스와이프해 연락처, 오른쪽으로 스와이프해 받기로 이동하세요.",
+        "securityStep": "빠른 잠금 해제: 로컬 비밀번호와 함께 기기 패스키(Touch ID, Face ID 또는 보안 키)를 등록할 수 있습니다."
+      },
+      "paymentCodes": {
+        "title": "결제 코드 및 QR 스캔",
+        "body": "Vase는 전체 거래 내역을 노출하지 않고도 간편하고 프라이빗하게 XPI를 주고받을 수 있게 해줍니다.",
+        "reusableStep": "재사용 가능한 프라이빗 결제 코드: 결제 코드를 공유하면 입금될 때마다 Vase가 자동으로 새 주소를 파생합니다.",
+        "qrStep": "원탭 QR 스캔: Lotus 결제 URI, 결제 코드, Sign in with Vase 요청, 기기 페어링 QR을 스캐너로 바로 읽을 수 있습니다."
+      },
+      "recoveryCodes": {
+        "title": "Codex32 복구 코드 및 복구 셰어",
+        "body": "Vase는 기존 단어 목록 대신 오류 검출 기능이 내장된 BIP-93 Codex32 표준을 사용합니다.",
+        "singleStep": "복구 코드: 하나의 Codex32 코드로 전체 지갑을 복원할 수 있습니다. 오프라인에 기록해 두고 절대 공유하지 마세요.",
+        "sharesStep": "복구 셰어: 지갑을 임계값 셰어(2/3, 3/5, 5/7, 6/10 등)로 나누어 서로 다른 안전한 장소에 보관하세요.",
+        "restoreStep": "자동 복원: 단일 복구 코드 또는 유효한 임계값 수의 Codex32 복구 셰어를 입력하면 Vase가 임계값과 체크섬을 자동으로 확인합니다."
+      },
+      "devicePairing": {
+        "title": "기기 페어링 (Send Wallet / Receive Wallet)",
+        "body": "일회용 6자리 PIN으로 인증된 암호화 채널을 통해 새 휴대폰, 브라우저 또는 확장 프로그램을 안전하게 연결하세요.",
+        "sendLabel": "Send Wallet:",
+        "sendBody": "이 기기의 지갑을 다른 기기로 복사합니다. 기존 지갑은 이 기기에 그대로 유지됩니다.",
+        "receiveLabel": "Receive Wallet:",
+        "receiveBody": "다른 기기에서 지갑을 가져옵니다. 주의: 이 기기의 현재 지갑이 교체됩니다.",
+        "pinStep": "종단간 암호화: 페어링 QR을 스캔하고 6자리 PIN을 확인하세요. 중계 서버에는 암호문만 전달되며 자체 호스팅 중계 URL도 설정할 수 있습니다."
+      }
+    },
+    "cta": {
+      "heading": "도움이 더 필요하신가요?",
+      "body": "FAQ에서 자주 묻는 질문을 확인하거나 Lotus 커뮤니티에서 질문하고 지원 지갑을 살펴보세요.",
+      "faq": "FAQ 보기",
+      "community": "커뮤니티 열기",
+      "wallets": "지갑 보기"
+    }
   }
 }
