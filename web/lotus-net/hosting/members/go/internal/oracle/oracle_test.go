@@ -171,8 +171,8 @@ func TestHTTPFeedAndRatesEndpoints(t *testing.T) {
 	mux := http.NewServeMux()
 	NewHandler(store).WithClock(func() time.Time { return time.Unix(now, 0) }).Register(mux)
 
-	// 1. GET /api/oracle/v1/feed?latest + ETag 304
-	req := httptest.NewRequest(http.MethodGet, "/api/oracle/v1/feed?latest&series=price/btc-mainnet", nil)
+	// 1. GET /api/v1/oracle/feed?latest + ETag 304
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/oracle/feed?latest&series=price/btc-mainnet", nil)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -191,7 +191,7 @@ func TestHTTPFeedAndRatesEndpoints(t *testing.T) {
 	}
 
 	// Conditional 304
-	req304 := httptest.NewRequest(http.MethodGet, "/api/oracle/v1/feed?latest&series=price/btc-mainnet", nil)
+	req304 := httptest.NewRequest(http.MethodGet, "/api/v1/oracle/feed?latest&series=price/btc-mainnet", nil)
 	req304.Header.Set("If-None-Match", etag)
 	rec304 := httptest.NewRecorder()
 	mux.ServeHTTP(rec304, req304)
@@ -199,8 +199,8 @@ func TestHTTPFeedAndRatesEndpoints(t *testing.T) {
 		t.Fatalf("expected 304 Not Modified, got %d", rec304.Code)
 	}
 
-	// 2. GET /api/oracle/v1/rates (latest)
-	reqLatest := httptest.NewRequest(http.MethodGet, "/api/oracle/v1/rates", nil)
+	// 2. GET /api/v1/oracle/rates (latest)
+	reqLatest := httptest.NewRequest(http.MethodGet, "/api/v1/oracle/rates", nil)
 	recLatest := httptest.NewRecorder()
 	mux.ServeHTTP(recLatest, reqLatest)
 	if recLatest.Code != http.StatusOK {
@@ -217,8 +217,8 @@ func TestHTTPFeedAndRatesEndpoints(t *testing.T) {
 		t.Fatalf("expected usdPerXpi 0.0025, got %v", *latest.UsdPerXpi)
 	}
 
-	// 3. GET /api/oracle/v1/rates?at=<t0> (historical point-in-time)
-	reqAt := httptest.NewRequest(http.MethodGet, "/api/oracle/v1/rates?at=1750000000", nil)
+	// 3. GET /api/v1/oracle/rates?at=<t0> (historical point-in-time)
+	reqAt := httptest.NewRequest(http.MethodGet, "/api/v1/oracle/rates?at=1750000000", nil)
 	recAt := httptest.NewRecorder()
 	mux.ServeHTTP(recAt, reqAt)
 	if recAt.Code != http.StatusOK {
@@ -233,8 +233,8 @@ func TestHTTPFeedAndRatesEndpoints(t *testing.T) {
 		t.Fatalf("expected historical usdPerXpi 0.002 at t0, got %v", *ptAt.UsdPerXpi)
 	}
 
-	// 4. GET /api/oracle/v1/rates?from=<t0>&to=<t0+3600>&interval=1800 (historical range)
-	reqRange := httptest.NewRequest(http.MethodGet, "/api/oracle/v1/rates?from=1750000000&to=1750003600&interval=1800", nil)
+	// 4. GET /api/v1/oracle/rates?from=<t0>&to=<t0+3600>&interval=1800 (historical range)
+	reqRange := httptest.NewRequest(http.MethodGet, "/api/v1/oracle/rates?from=1750000000&to=1750003600&interval=1800", nil)
 	recRange := httptest.NewRecorder()
 	mux.ServeHTTP(recRange, reqRange)
 	if recRange.Code != http.StatusOK {
@@ -253,12 +253,12 @@ func TestHTTPFeedAndRatesEndpoints(t *testing.T) {
 
 	// 5. Invalid requests return 400 with Cache-Control: no-store
 	for _, bad := range []string{
-		"/api/oracle/v1/feed?latest&from=1&to=2",
-		"/api/oracle/v1/feed?from=100&to=50&step=10",
-		"/api/oracle/v1/feed?from=0&to=31536000&step=60",
-		"/api/oracle/v1/rates?at=100&from=1&to=2",
-		"/api/oracle/v1/rates?from=100&to=50",
-		"/api/oracle/v1/rates?from=0&to=31536000&interval=10",
+		"/api/v1/oracle/feed?latest&from=1&to=2",
+		"/api/v1/oracle/feed?from=100&to=50&step=10",
+		"/api/v1/oracle/feed?from=0&to=31536000&step=60",
+		"/api/v1/oracle/rates?at=100&from=1&to=2",
+		"/api/v1/oracle/rates?from=100&to=50",
+		"/api/v1/oracle/rates?from=0&to=31536000&interval=10",
 	} {
 		recBad := httptest.NewRecorder()
 		mux.ServeHTTP(recBad, httptest.NewRequest(http.MethodGet, bad, nil))

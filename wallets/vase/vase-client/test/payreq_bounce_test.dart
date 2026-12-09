@@ -196,7 +196,7 @@ void main() {
       Map<String, Object?>? capturedSubscription;
 
       final mockHttp = MockClient((request) async {
-        if (request.url.path == '/api/push/v1/challenge') {
+        if (request.url.path == '/api/v1/push/challenge') {
           return http.Response(
             jsonEncode({
               'nonce': 'single-use-nonce-789',
@@ -205,7 +205,7 @@ void main() {
             200,
           );
         }
-        if (request.url.path == '/api/push/v1/subscriptions' &&
+        if (request.url.path == '/api/v1/push/subscriptions' &&
             request.method == 'POST') {
           capturedSubscription =
               jsonDecode(request.body) as Map<String, Object?>;
@@ -248,7 +248,7 @@ void main() {
 
       final mockHttp = MockClient((request) async {
         if (request.method == 'POST' &&
-            request.url.path == '/api/payreq/v1/inbox') {
+            request.url.path == '/api/v1/payreq/inbox') {
           final body = jsonDecode(request.body) as Map<String, Object?>;
           expect(body['topicHash'], expectedTopic);
           stored.add({'id': 'inbox-item-1', 'ciphertext': body['ciphertext']});
@@ -261,7 +261,7 @@ void main() {
           );
         }
         if (request.method == 'GET' &&
-            request.url.path == '/api/payreq/v1/inbox/$expectedTopic') {
+            request.url.path == '/api/v1/payreq/inbox/$expectedTopic') {
           expect(
             verifyPayreqInboxAuthHeaders(
               request.headers,
@@ -273,7 +273,7 @@ void main() {
         }
         if (request.method == 'DELETE' &&
             request.url.path ==
-                '/api/payreq/v1/inbox/$expectedTopic/inbox-item-1') {
+                '/api/v1/payreq/inbox/$expectedTopic/inbox-item-1') {
           expect(
             verifyPayreqInboxAuthHeaders(
               request.headers,

@@ -190,7 +190,7 @@ class WalletModel with ChangeNotifier {
   }
 
   /// Opaque 64-hex SHA-256 push topic hash for multi-device ACN notifications
-  /// (`POST /api/push/v1/subscriptions`), revealing no address or key material.
+  /// (`POST /api/v1/push/subscriptions`), revealing no address or key material.
   String? get acnPushTopicHashHex {
     final code = paymentCodeAddress;
     final marker = acnNotificationMarkerHex;

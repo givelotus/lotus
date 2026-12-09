@@ -66,7 +66,7 @@ func TestDistributedBotnet100IPsTriggersAtMostOnePushAndPerTopicCap(t *testing.T
 	created := 0
 	throttled := 0
 	for i := 0; i < 100; i++ {
-		req := httptest.NewRequest(http.MethodPost, "/api/payreq/v1/inbox", bytes.NewReader(body))
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/payreq/inbox", bytes.NewReader(body))
 		req.RemoteAddr = fmt.Sprintf("198.51.100.%d:5000", (i%250)+1)
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
@@ -141,7 +141,7 @@ func TestZeroPushWhenInboxFullOrThrottled(t *testing.T) {
 		"topicHash":  topicHash,
 		"ciphertext": base64.StdEncoding.EncodeToString([]byte("overflow-blob")),
 	})
-	req := httptest.NewRequest(http.MethodPost, "/api/payreq/v1/inbox", bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/payreq/inbox", bytes.NewReader(body))
 	req.RemoteAddr = "203.0.113.10:1234"
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
@@ -203,7 +203,7 @@ func TestContactTokenBypassesStampGateAndColdLimit(t *testing.T) {
 	})
 
 	// 1. Stranger without stamp or contactToken -> 402 Payment Required, 0 pushes.
-	strangerReq := httptest.NewRequest(http.MethodPost, "/api/payreq/v1/inbox", bytes.NewReader(dropBody))
+	strangerReq := httptest.NewRequest(http.MethodPost, "/api/v1/payreq/inbox", bytes.NewReader(dropBody))
 	strangerReq.RemoteAddr = "203.0.113.20:1000"
 	strangerRec := httptest.NewRecorder()
 	mux.ServeHTTP(strangerRec, strangerReq)
@@ -214,10 +214,10 @@ func TestContactTokenBypassesStampGateAndColdLimit(t *testing.T) {
 		t.Fatalf("expected 0 pushes on 402 rejection, got %d", pushes.Load())
 	}
 
-	// 2. Recipient issues a contactToken via BIP-340 signed POST /api/payreq/v1/tokens.
+	// 2. Recipient issues a contactToken via BIP-340 signed POST /api/v1/payreq/tokens.
 	tokBody, _ := json.Marshal(map[string]any{"topicHash": topicHash, "ttlSeconds": 3600})
 	pk, tsStr, sig := signPullHeaders(t, priv, pkHex, topicHash, now.Unix())
-	tokReq := httptest.NewRequest(http.MethodPost, "/api/payreq/v1/tokens", bytes.NewReader(tokBody))
+	tokReq := httptest.NewRequest(http.MethodPost, "/api/v1/payreq/tokens", bytes.NewReader(tokBody))
 	tokReq.RemoteAddr = "203.0.113.21:1000"
 	tokReq.Header.Set("X-Lotus-Pubkey", pk)
 	tokReq.Header.Set("X-Lotus-Timestamp", tsStr)
@@ -238,7 +238,7 @@ func TestContactTokenBypassesStampGateAndColdLimit(t *testing.T) {
 	// 3. Mutual contact with Bearer contactToken bypasses stamp gate AND cold 2/min limit,
 	//    while push coalescing still caps pushes to 1 within 30s!
 	for i := 0; i < 4; i++ {
-		cReq := httptest.NewRequest(http.MethodPost, "/api/payreq/v1/inbox", bytes.NewReader(dropBody))
+		cReq := httptest.NewRequest(http.MethodPost, "/api/v1/payreq/inbox", bytes.NewReader(dropBody))
 		cReq.RemoteAddr = "203.0.113.22:1000"
 		cReq.Header.Set("Authorization", "Bearer "+tokResp.ContactToken)
 		cRec := httptest.NewRecorder()

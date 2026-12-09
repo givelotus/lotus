@@ -15,12 +15,12 @@ import (
 
 func fetchChallengeNonce(t *testing.T, mux *http.ServeMux, method string) string {
 	t.Helper()
-	req := httptest.NewRequest(method, "/api/push/v1/challenge", nil)
+	req := httptest.NewRequest(method, "/api/v1/push/challenge", nil)
 	req.RemoteAddr = "198.51.100.50:4321"
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 from %s /api/push/v1/challenge, got %d: %s", method, rec.Code, rec.Body.String())
+		t.Fatalf("expected 200 from %s /api/v1/push/challenge, got %d: %s", method, rec.Code, rec.Body.String())
 	}
 	var resp struct {
 		Nonce     string `json:"nonce"`
@@ -65,7 +65,7 @@ func TestPushTopicProofOfPossessionAntiHijack(t *testing.T) {
 		"endpoint":  "https://push.example.com/attacker",
 		"topics":    []string{"payreq:" + pkHex},
 	})
-	unauthReq := httptest.NewRequest(http.MethodPost, "/api/push/v1/subscriptions", bytes.NewReader(unauthBody))
+	unauthReq := httptest.NewRequest(http.MethodPost, "/api/v1/push/subscriptions", bytes.NewReader(unauthBody))
 	unauthReq.RemoteAddr = "198.51.100.51:1000"
 	unauthRec := httptest.NewRecorder()
 	mux.ServeHTTP(unauthRec, unauthReq)
@@ -94,7 +94,7 @@ func TestPushTopicProofOfPossessionAntiHijack(t *testing.T) {
 			"signature":   sigHex,
 		},
 	})
-	validReq := httptest.NewRequest(http.MethodPost, "/api/push/v1/subscriptions", bytes.NewReader(validBody))
+	validReq := httptest.NewRequest(http.MethodPost, "/api/v1/push/subscriptions", bytes.NewReader(validBody))
 	validReq.RemoteAddr = "198.51.100.50:4321"
 	validRec := httptest.NewRecorder()
 	mux.ServeHTTP(validRec, validReq)
@@ -103,7 +103,7 @@ func TestPushTopicProofOfPossessionAntiHijack(t *testing.T) {
 	}
 
 	// 3. Replaying the same nonce MUST be rejected with 401.
-	replayReq := httptest.NewRequest(http.MethodPost, "/api/push/v1/subscriptions", bytes.NewReader(validBody))
+	replayReq := httptest.NewRequest(http.MethodPost, "/api/v1/push/subscriptions", bytes.NewReader(validBody))
 	replayReq.RemoteAddr = "198.51.100.50:4321"
 	replayRec := httptest.NewRecorder()
 	mux.ServeHTTP(replayRec, replayReq)
@@ -119,7 +119,7 @@ func TestPushTopicProofOfPossessionAntiHijack(t *testing.T) {
 		"endpoint":  "https://push.example.com/hijack",
 		"topics":    []string{topicHash},
 	})
-	hijackReq := httptest.NewRequest(http.MethodPost, "/api/push/v1/subscriptions", bytes.NewReader(hijackBody))
+	hijackReq := httptest.NewRequest(http.MethodPost, "/api/v1/push/subscriptions", bytes.NewReader(hijackBody))
 	hijackReq.RemoteAddr = "198.51.100.52:1000"
 	hijackRec := httptest.NewRecorder()
 	mux.ServeHTTP(hijackRec, hijackReq)
@@ -144,7 +144,7 @@ func TestPushTopicProofOfPossessionAntiHijack(t *testing.T) {
 			"signature":   forgedSig,
 		},
 	})
-	forgedReq := httptest.NewRequest(http.MethodPost, "/api/push/v1/subscriptions", bytes.NewReader(forgedBody))
+	forgedReq := httptest.NewRequest(http.MethodPost, "/api/v1/push/subscriptions", bytes.NewReader(forgedBody))
 	forgedReq.RemoteAddr = "198.51.100.50:4321"
 	forgedRec := httptest.NewRecorder()
 	mux.ServeHTTP(forgedRec, forgedReq)
@@ -168,7 +168,7 @@ func TestPushTopicProofOfPossessionAntiHijack(t *testing.T) {
 			"signature":   hex.EncodeToString(sig3[:]),
 		},
 	})
-	expiredReq := httptest.NewRequest(http.MethodPost, "/api/push/v1/subscriptions", bytes.NewReader(expiredBody))
+	expiredReq := httptest.NewRequest(http.MethodPost, "/api/v1/push/subscriptions", bytes.NewReader(expiredBody))
 	expiredReq.RemoteAddr = "198.51.100.50:4321"
 	expiredRec := httptest.NewRecorder()
 	mux.ServeHTTP(expiredRec, expiredReq)

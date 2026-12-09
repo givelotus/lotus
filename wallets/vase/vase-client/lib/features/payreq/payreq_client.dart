@@ -94,7 +94,7 @@ class PayreqClient {
 
   /// Encrypts [envelope] to [recipientPaymentCode] (with optional sealed-sender
   /// BIP-340 signature when [senderSecretKey] is supplied) and drops the opaque
-  /// ciphertext into `POST /api/payreq/v1/inbox`.
+  /// ciphertext into `POST /api/v1/payreq/inbox`.
   Future<PayreqSendResult> sendEnvelope({
     required LotusPaymentCode recipientPaymentCode,
     required PayreqEnvelope envelope,
@@ -140,7 +140,7 @@ class PayreqClient {
   }
 
   /// Fetches and decrypts pending blind inbox items for [keys] using BIP-340
-  /// Schnorr authentication (`GET /api/payreq/v1/inbox/{topicHash}`).
+  /// Schnorr authentication (`GET /api/v1/payreq/inbox/{topicHash}`).
   Future<List<DecryptedInboxItem>> fetchInbox({
     required LotusPaymentCodeKeys keys,
   }) async {
@@ -194,7 +194,7 @@ class PayreqClient {
   }
 
   /// Acknowledges and removes a handled item from the blind inbox
-  /// (`DELETE /api/payreq/v1/inbox/{topicHash}/{id}`).
+  /// (`DELETE /api/v1/payreq/inbox/{topicHash}/{id}`).
   Future<void> acknowledgeItem({
     required LotusPaymentCodeKeys keys,
     required String id,
@@ -221,7 +221,7 @@ class PayreqClient {
 
   /// Registers a device push subscription for the wallet's Payment Code inbox
   /// topic with BIP-340 Schnorr proof-of-possession over a single-use server nonce
-  /// (`POST /api/push/v1/challenge` -> `POST /api/push/v1/subscriptions`).
+  /// (`POST /api/v1/push/challenge` -> `POST /api/v1/push/subscriptions`).
   Future<PushTopicProof> registerPaymentCodePush({
     required LotusPaymentCodeKeys keys,
     required String deviceId,

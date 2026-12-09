@@ -19,8 +19,8 @@ const (
 )
 
 // Handler serves the Lotus AVU Oracle HTTP API:
-//   - GET /api/oracle/v1/feed
-//   - GET /api/oracle/v1/rates
+//   - GET /api/v1/oracle/feed
+//   - GET /api/v1/oracle/rates
 type Handler struct {
 	store         Store
 	basket        BasketConfig
@@ -67,10 +67,10 @@ func (h *Handler) Store() Store {
 	return h.store
 }
 
-// Register mounts the oracle endpoints on `mux`.
+// Register mounts the canonical /api/v1/oracle/* routes.
 func (h *Handler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/oracle/v1/feed", h.handleFeed)
-	mux.HandleFunc("GET /api/oracle/v1/rates", h.handleRates)
+	mux.HandleFunc("GET /api/v1/oracle/feed", h.handleFeed)
+	mux.HandleFunc("GET /api/v1/oracle/rates", h.handleRates)
 }
 
 type feedSeriesPayload struct {

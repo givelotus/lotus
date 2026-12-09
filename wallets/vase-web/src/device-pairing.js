@@ -81,7 +81,7 @@ export function generatePairingSessionId() {
 }
 
 /**
- * Blind ephemeral pairing bouncer client targeting `/api/pair/v1/:sessionId`.
+ * Blind ephemeral pairing bouncer client targeting `/api/v1/pair/:sessionId`.
  * Matches the interface expected by `@lotus/sync-pairing`'s
  * `startCrossDevicePairingSession`, `sendAccountOverRelay`, and
  * `receiveAccountOverRelay`.
@@ -108,7 +108,7 @@ export class BouncerPairingClient {
       return { seq: 0, status: 400 };
     }
     const res = await this.fetchImpl(
-      `${this.relayBaseUrl}/api/pair/v1/${encodeURIComponent(sessionId)}`,
+      `${this.relayBaseUrl}/api/v1/pair/${encodeURIComponent(sessionId)}`,
       {
         method: 'POST',
         headers: {
@@ -134,7 +134,7 @@ export class BouncerPairingClient {
       return { messages: [], status: 400 };
     }
     const res = await this.fetchImpl(
-      `${this.relayBaseUrl}/api/pair/v1/${encodeURIComponent(sessionId)}?after=${after}`,
+      `${this.relayBaseUrl}/api/v1/pair/${encodeURIComponent(sessionId)}?after=${after}`,
       {
         method: 'GET',
         headers: { Accept: 'application/json' },
@@ -156,7 +156,7 @@ export class BouncerPairingClient {
     if (!SESSION_ID_HEX_REGEX.test(sessionId)) return;
     try {
       await this.fetchImpl(
-        `${this.relayBaseUrl}/api/pair/v1/${encodeURIComponent(sessionId)}`,
+        `${this.relayBaseUrl}/api/v1/pair/${encodeURIComponent(sessionId)}`,
         { method: 'DELETE' },
       );
     } catch {

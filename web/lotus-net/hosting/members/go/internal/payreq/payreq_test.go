@@ -93,7 +93,7 @@ func TestBlindInboxE2EDropPushFanOutPullAndDelete(t *testing.T) {
 		"ciphertext": ciphertextB64,
 		"ttlSeconds": 604800,
 	})
-	dropReq := httptest.NewRequest(http.MethodPost, "/api/payreq/v1/inbox", bytes.NewReader(dropBody))
+	dropReq := httptest.NewRequest(http.MethodPost, "/api/v1/payreq/inbox", bytes.NewReader(dropBody))
 	dropReq.RemoteAddr = "198.51.100.10:12345"
 	dropRec := httptest.NewRecorder()
 	mux.ServeHTTP(dropRec, dropReq)
@@ -129,7 +129,7 @@ func TestBlindInboxE2EDropPushFanOutPullAndDelete(t *testing.T) {
 	// 2. Unauthorized GETs must be rejected with 401.
 	// 2a. Missing auth headers
 	unauthRec := httptest.NewRecorder()
-	mux.ServeHTTP(unauthRec, httptest.NewRequest(http.MethodGet, "/api/payreq/v1/inbox/"+topicHash, nil))
+	mux.ServeHTTP(unauthRec, httptest.NewRequest(http.MethodGet, "/api/v1/payreq/inbox/"+topicHash, nil))
 	if unauthRec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 for missing headers, got %d", unauthRec.Code)
 	}
@@ -137,7 +137,7 @@ func TestBlindInboxE2EDropPushFanOutPullAndDelete(t *testing.T) {
 	// 2b. Wrong keypair attempting to read someone else's inbox
 	otherPriv, otherPK, _ := testKeypair(t, 0x09)
 	opk, ots, osig := signPullHeaders(t, otherPriv, otherPK, topicHash, now.Unix())
-	wrongKeyReq := httptest.NewRequest(http.MethodGet, "/api/payreq/v1/inbox/"+topicHash, nil)
+	wrongKeyReq := httptest.NewRequest(http.MethodGet, "/api/v1/payreq/inbox/"+topicHash, nil)
 	wrongKeyReq.Header.Set("X-Lotus-Pubkey", opk)
 	wrongKeyReq.Header.Set("X-Lotus-Timestamp", ots)
 	wrongKeyReq.Header.Set("X-Lotus-Signature", osig)
@@ -149,7 +149,7 @@ func TestBlindInboxE2EDropPushFanOutPullAndDelete(t *testing.T) {
 
 	// 2c. Expired timestamp (> 5 minutes skew)
 	epk, ets, esig := signPullHeaders(t, priv, pkHex, topicHash, now.Add(-6*time.Minute).Unix())
-	expiredAuthReq := httptest.NewRequest(http.MethodGet, "/api/payreq/v1/inbox/"+topicHash, nil)
+	expiredAuthReq := httptest.NewRequest(http.MethodGet, "/api/v1/payreq/inbox/"+topicHash, nil)
 	expiredAuthReq.Header.Set("X-Lotus-Pubkey", epk)
 	expiredAuthReq.Header.Set("X-Lotus-Timestamp", ets)
 	expiredAuthReq.Header.Set("X-Lotus-Signature", esig)
@@ -165,7 +165,7 @@ func TestBlindInboxE2EDropPushFanOutPullAndDelete(t *testing.T) {
 	if forgedSig == sig {
 		forgedSig = "ff" + sig[2:]
 	}
-	forgedReq := httptest.NewRequest(http.MethodGet, "/api/payreq/v1/inbox/"+topicHash, nil)
+	forgedReq := httptest.NewRequest(http.MethodGet, "/api/v1/payreq/inbox/"+topicHash, nil)
 	forgedReq.Header.Set("X-Lotus-Pubkey", pk)
 	forgedReq.Header.Set("X-Lotus-Timestamp", tsStr)
 	forgedReq.Header.Set("X-Lotus-Signature", forgedSig)
@@ -176,7 +176,7 @@ func TestBlindInboxE2EDropPushFanOutPullAndDelete(t *testing.T) {
 	}
 
 	// 3. Valid BIP-340 signed GET returns the opaque ciphertext.
-	getReq := httptest.NewRequest(http.MethodGet, "/api/payreq/v1/inbox/"+topicHash, nil)
+	getReq := httptest.NewRequest(http.MethodGet, "/api/v1/payreq/inbox/"+topicHash, nil)
 	getReq.Header.Set("X-Lotus-Pubkey", pk)
 	getReq.Header.Set("X-Lotus-Timestamp", tsStr)
 	getReq.Header.Set("X-Lotus-Signature", sig)
@@ -198,13 +198,13 @@ func TestBlindInboxE2EDropPushFanOutPullAndDelete(t *testing.T) {
 
 	// 4. Unauthorized DELETE rejected with 401.
 	unauthDelRec := httptest.NewRecorder()
-	mux.ServeHTTP(unauthDelRec, httptest.NewRequest(http.MethodDelete, "/api/payreq/v1/inbox/"+topicHash+"/"+dropResp.ID, nil))
+	mux.ServeHTTP(unauthDelRec, httptest.NewRequest(http.MethodDelete, "/api/v1/payreq/inbox/"+topicHash+"/"+dropResp.ID, nil))
 	if unauthDelRec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 for unauthenticated DELETE, got %d", unauthDelRec.Code)
 	}
 
 	// 5. Valid BIP-340 signed DELETE removes the item.
-	delReq := httptest.NewRequest(http.MethodDelete, "/api/payreq/v1/inbox/"+topicHash+"/"+dropResp.ID, nil)
+	delReq := httptest.NewRequest(http.MethodDelete, "/api/v1/payreq/inbox/"+topicHash+"/"+dropResp.ID, nil)
 	delReq.Header.Set("X-Lotus-Pubkey", pk)
 	delReq.Header.Set("X-Lotus-Timestamp", tsStr)
 	delReq.Header.Set("X-Lotus-Signature", sig)
@@ -215,7 +215,7 @@ func TestBlindInboxE2EDropPushFanOutPullAndDelete(t *testing.T) {
 	}
 
 	// Subsequent GET returns empty array, and second DELETE returns 404.
-	get2Req := httptest.NewRequest(http.MethodGet, "/api/payreq/v1/inbox/"+topicHash, nil)
+	get2Req := httptest.NewRequest(http.MethodGet, "/api/v1/payreq/inbox/"+topicHash, nil)
 	get2Req.Header.Set("X-Lotus-Pubkey", pk)
 	get2Req.Header.Set("X-Lotus-Timestamp", tsStr)
 	get2Req.Header.Set("X-Lotus-Signature", sig)
@@ -234,7 +234,7 @@ func TestBlindInboxE2EDropPushFanOutPullAndDelete(t *testing.T) {
 		t.Fatalf("expected 0 items after delete, got %d", len(pullResp2.Items))
 	}
 
-	del2Req := httptest.NewRequest(http.MethodDelete, "/api/payreq/v1/inbox/"+topicHash+"/"+dropResp.ID, nil)
+	del2Req := httptest.NewRequest(http.MethodDelete, "/api/v1/payreq/inbox/"+topicHash+"/"+dropResp.ID, nil)
 	del2Req.Header.Set("X-Lotus-Pubkey", pk)
 	del2Req.Header.Set("X-Lotus-Timestamp", tsStr)
 	del2Req.Header.Set("X-Lotus-Signature", sig)
@@ -265,7 +265,7 @@ func TestBlindInboxOversizeExpiryCapAndRateLimit(t *testing.T) {
 		"topicHash":  topicHash,
 		"ciphertext": base64.StdEncoding.EncodeToString(tooBig),
 	})
-	bigReq := httptest.NewRequest(http.MethodPost, "/api/payreq/v1/inbox", bytes.NewReader(bigBody))
+	bigReq := httptest.NewRequest(http.MethodPost, "/api/v1/payreq/inbox", bytes.NewReader(bigBody))
 	bigReq.RemoteAddr = "198.51.100.11:1234"
 	bigRec := httptest.NewRecorder()
 	mux.ServeHTTP(bigRec, bigReq)
@@ -279,7 +279,7 @@ func TestBlindInboxOversizeExpiryCapAndRateLimit(t *testing.T) {
 		"ciphertext": base64.StdEncoding.EncodeToString([]byte("short-lived-blob")),
 		"ttlSeconds": 60,
 	})
-	shortReq := httptest.NewRequest(http.MethodPost, "/api/payreq/v1/inbox", bytes.NewReader(shortBody))
+	shortReq := httptest.NewRequest(http.MethodPost, "/api/v1/payreq/inbox", bytes.NewReader(shortBody))
 	shortReq.RemoteAddr = "198.51.100.11:1234"
 	shortRec := httptest.NewRecorder()
 	mux.ServeHTTP(shortRec, shortReq)
@@ -290,7 +290,7 @@ func TestBlindInboxOversizeExpiryCapAndRateLimit(t *testing.T) {
 	// Advance clock past TTL.
 	now = now.Add(2 * time.Minute)
 	pk, tsStr, sig := signPullHeaders(t, priv, pkHex, topicHash, now.Unix())
-	getReq := httptest.NewRequest(http.MethodGet, "/api/payreq/v1/inbox/"+topicHash, nil)
+	getReq := httptest.NewRequest(http.MethodGet, "/api/v1/payreq/inbox/"+topicHash, nil)
 	getReq.Header.Set("X-Lotus-Pubkey", pk)
 	getReq.Header.Set("X-Lotus-Timestamp", tsStr)
 	getReq.Header.Set("X-Lotus-Signature", sig)
@@ -313,7 +313,7 @@ func TestBlindInboxOversizeExpiryCapAndRateLimit(t *testing.T) {
 		"ciphertext": base64.StdEncoding.EncodeToString([]byte("msg")),
 	})
 	for i := 0; i < payreq.MaxPendingPerTopic; i++ {
-		req := httptest.NewRequest(http.MethodPost, "/api/payreq/v1/inbox", bytes.NewReader(smallBody))
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/payreq/inbox", bytes.NewReader(smallBody))
 		req.RemoteAddr = "198.51.100.12:1234"
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
@@ -321,7 +321,7 @@ func TestBlindInboxOversizeExpiryCapAndRateLimit(t *testing.T) {
 			t.Fatalf("drop #%d failed with %d: %s", i, rec.Code, rec.Body.String())
 		}
 	}
-	overCapReq := httptest.NewRequest(http.MethodPost, "/api/payreq/v1/inbox", bytes.NewReader(smallBody))
+	overCapReq := httptest.NewRequest(http.MethodPost, "/api/v1/payreq/inbox", bytes.NewReader(smallBody))
 	overCapReq.RemoteAddr = "198.51.100.12:1234"
 	overCapRec := httptest.NewRecorder()
 	mux.ServeHTTP(overCapRec, overCapReq)
@@ -338,7 +338,7 @@ func TestBlindInboxOversizeExpiryCapAndRateLimit(t *testing.T) {
 	rlMux := http.NewServeMux()
 	rlHandler.Register(rlMux)
 	for i := 0; i < 2; i++ {
-		req := httptest.NewRequest(http.MethodPost, "/api/payreq/v1/inbox", bytes.NewReader(smallBody))
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/payreq/inbox", bytes.NewReader(smallBody))
 		req.RemoteAddr = "203.0.113.5:9999"
 		rec := httptest.NewRecorder()
 		rlMux.ServeHTTP(rec, req)
@@ -346,7 +346,7 @@ func TestBlindInboxOversizeExpiryCapAndRateLimit(t *testing.T) {
 			t.Fatalf("rate-limited test drop #%d expected 201, got %d", i, rec.Code)
 		}
 	}
-	thirdReq := httptest.NewRequest(http.MethodPost, "/api/payreq/v1/inbox", bytes.NewReader(smallBody))
+	thirdReq := httptest.NewRequest(http.MethodPost, "/api/v1/payreq/inbox", bytes.NewReader(smallBody))
 	thirdReq.RemoteAddr = "203.0.113.5:9999"
 	thirdRec := httptest.NewRecorder()
 	rlMux.ServeHTTP(thirdRec, thirdReq)

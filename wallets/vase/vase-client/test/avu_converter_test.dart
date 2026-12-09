@@ -76,7 +76,7 @@ class _StubWalletModel extends WalletModel {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('AvuRateService (/api/oracle/v1/rates)', () {
+  group('AvuRateService (/api/v1/oracle/rates)', () {
     test(
       'fetches live + historical AVU rates from VaseServerConfig, derives usdPerXpi via AVU, caches, and marks stale',
       () async {
@@ -89,7 +89,7 @@ void main() {
         final client = MockClient((request) async {
           requestedUris.add(request.url);
           expect(request.url.host, 'wallet.lotus.net');
-          expect(request.url.path, '/api/oracle/v1/rates');
+          expect(request.url.path, '/api/v1/oracle/rates');
           if (request.url.queryParameters['at'] == '1765152000') {
             return http.Response(
               jsonEncode({

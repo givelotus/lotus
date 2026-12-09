@@ -181,9 +181,9 @@ func TestMultiDeviceFanOutAllTransportsBlindPayload(t *testing.T) {
 	mux := http.NewServeMux()
 	h.Register(mux)
 
-	// 1. Check GET /api/push/v1/vapid-public-key advertises key and all 4 transports
+	// 1. Check GET /api/v1/push/vapid-public-key advertises key and all 4 transports
 	keyRec := httptest.NewRecorder()
-	mux.ServeHTTP(keyRec, httptest.NewRequest(http.MethodGet, "/api/push/v1/vapid-public-key", nil))
+	mux.ServeHTTP(keyRec, httptest.NewRequest(http.MethodGet, "/api/v1/push/vapid-public-key", nil))
 	if keyRec.Code != http.StatusOK {
 		t.Fatalf("vapid-public-key status = %d", keyRec.Code)
 	}
@@ -231,7 +231,7 @@ func TestMultiDeviceFanOutAllTransportsBlindPayload(t *testing.T) {
 	for _, reg := range regs {
 		raw, _ := json.Marshal(reg)
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/push/v1/subscriptions", bytes.NewReader(raw)))
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/push/subscriptions", bytes.NewReader(raw)))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("register %v failed: %d %s", reg["deviceId"], rec.Code, rec.Body.String())
 		}
@@ -242,7 +242,7 @@ func TestMultiDeviceFanOutAllTransportsBlindPayload(t *testing.T) {
 		"topicHash": acnTopic,
 		"kind":      "acn",
 	})
-	notifyReq := httptest.NewRequest(http.MethodPost, "/api/push/v1/notify", bytes.NewReader(notifyReqBody))
+	notifyReq := httptest.NewRequest(http.MethodPost, "/api/v1/push/notify", bytes.NewReader(notifyReqBody))
 	notifyReq.Header.Set("Authorization", "Bearer super-secret-notify-token")
 	notifyRec := httptest.NewRecorder()
 	mux.ServeHTTP(notifyRec, notifyReq)
@@ -357,14 +357,14 @@ func TestDeadSubscriptionPruning(t *testing.T) {
 	} {
 		raw, _ := json.Marshal(reg)
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/push/v1/subscriptions", bytes.NewReader(raw)))
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/push/subscriptions", bytes.NewReader(raw)))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("register failed: %d %s", rec.Code, rec.Body.String())
 		}
 	}
 
 	notifyBody, _ := json.Marshal(map[string]any{"topicHash": topic, "kind": "sync"})
-	req := httptest.NewRequest(http.MethodPost, "/api/push/v1/notify", bytes.NewReader(notifyBody))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/push/notify", bytes.NewReader(notifyBody))
 	req.Header.Set("Authorization", "Bearer tok")
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
@@ -409,7 +409,7 @@ func TestSSRFRejectionOnPushEndpoints(t *testing.T) {
 			"topics":    []string{topic},
 		})
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/push/v1/subscriptions", bytes.NewReader(raw)))
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/push/subscriptions", bytes.NewReader(raw)))
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("expected 400 for SSRF endpoint %q, got %d", ep, rec.Code)
 		}
@@ -471,7 +471,7 @@ func TestPostGISLocationRadiusBatSignalAndBlindInvariant(t *testing.T) {
 			"location":  badLoc,
 		})
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/push/v1/subscriptions", bytes.NewReader(raw)))
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/push/subscriptions", bytes.NewReader(raw)))
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("expected 400 for invalid location %v, got %d", badLoc, rec.Code)
 		}
@@ -511,7 +511,7 @@ func TestPostGISLocationRadiusBatSignalAndBlindInvariant(t *testing.T) {
 	} {
 		raw, _ := json.Marshal(reg)
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/push/v1/subscriptions", bytes.NewReader(raw)))
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/push/subscriptions", bytes.NewReader(raw)))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("register %v failed: %d %s", reg["deviceId"], rec.Code, rec.Body.String())
 		}
@@ -531,7 +531,7 @@ func TestPostGISLocationRadiusBatSignalAndBlindInvariant(t *testing.T) {
 			"url":   "https://lotus.net/events/sf",
 		},
 	})
-	eventReq := httptest.NewRequest(http.MethodPost, "/api/push/v1/notify", bytes.NewReader(eventBody))
+	eventReq := httptest.NewRequest(http.MethodPost, "/api/v1/push/notify", bytes.NewReader(eventBody))
 	eventReq.Header.Set("Authorization", "Bearer secret-tok")
 	eventRec := httptest.NewRecorder()
 	mux.ServeHTTP(eventRec, eventReq)
@@ -557,7 +557,7 @@ func TestPostGISLocationRadiusBatSignalAndBlindInvariant(t *testing.T) {
 			"area": map[string]float64{"lat": 37.78, "lon": -122.42, "radiusMeters": badRadius},
 			"kind": "event",
 		})
-		req := httptest.NewRequest(http.MethodPost, "/api/push/v1/notify", bytes.NewReader(badArea))
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/push/notify", bytes.NewReader(badArea))
 		req.Header.Set("Authorization", "Bearer secret-tok")
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
@@ -576,7 +576,7 @@ func TestPostGISLocationRadiusBatSignalAndBlindInvariant(t *testing.T) {
 				"body":  "Should be rejected",
 			},
 		})
-		req := httptest.NewRequest(http.MethodPost, "/api/push/v1/notify", bytes.NewReader(badNotify))
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/push/notify", bytes.NewReader(badNotify))
 		req.Header.Set("Authorization", "Bearer secret-tok")
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
@@ -595,7 +595,7 @@ func TestPostGISLocationRadiusBatSignalAndBlindInvariant(t *testing.T) {
 			"url":   "http://lotus.net/events/sf",
 		},
 	})
-	req := httptest.NewRequest(http.MethodPost, "/api/push/v1/notify", bytes.NewReader(badURLNotify))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/push/notify", bytes.NewReader(badURLNotify))
 	req.Header.Set("Authorization", "Bearer secret-tok")
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
@@ -604,7 +604,7 @@ func TestPostGISLocationRadiusBatSignalAndBlindInvariant(t *testing.T) {
 	}
 
 	// (f) Unauthorized notify returns 401
-	unauthReq := httptest.NewRequest(http.MethodPost, "/api/push/v1/notify", bytes.NewReader(eventBody))
+	unauthReq := httptest.NewRequest(http.MethodPost, "/api/v1/push/notify", bytes.NewReader(eventBody))
 	unauthRec := httptest.NewRecorder()
 	mux.ServeHTTP(unauthRec, unauthReq)
 	if unauthRec.Code != http.StatusUnauthorized {
@@ -613,7 +613,7 @@ func TestPostGISLocationRadiusBatSignalAndBlindInvariant(t *testing.T) {
 
 	// (g) DELETE unregisters device and its location
 	delRec := httptest.NewRecorder()
-	mux.ServeHTTP(delRec, httptest.NewRequest(http.MethodDelete, "/api/push/v1/subscriptions/loc-sf-device-1", nil))
+	mux.ServeHTTP(delRec, httptest.NewRequest(http.MethodDelete, "/api/v1/push/subscriptions/loc-sf-device-1", nil))
 	if delRec.Code != http.StatusOK {
 		t.Fatalf("delete failed: %d %s", delRec.Code, delRec.Body.String())
 	}

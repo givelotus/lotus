@@ -47,15 +47,15 @@ void main() {
       );
       expect(
         unifiedBackendEndpoints.pairingSessionUri('0123456789abcdef0123456789abcdef').toString(),
-        'https://wallet.lotus.net/api/pair/v1/0123456789abcdef0123456789abcdef',
+        'https://wallet.lotus.net/api/v1/pair/0123456789abcdef0123456789abcdef',
       );
       expect(
         unifiedBackendEndpoints.pushVapidPublicKeyUri().toString(),
-        'https://lotus.net/api/push/v1/vapid-public-key',
+        'https://lotus.net/api/v1/push/vapid-public-key',
       );
       expect(
         unifiedBackendEndpoints.pushSubscriptionsUri('dev-1').toString(),
-        'https://lotus.net/api/push/v1/subscriptions/dev-1',
+        'https://lotus.net/api/v1/push/subscriptions/dev-1',
       );
     });
   });

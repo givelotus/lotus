@@ -355,7 +355,7 @@ void main() {
       expect(sanitizeBouncerBaseUrl('javascript:alert(1)'), isNull);
     });
 
-    test('VasePairingClient posts, polls, and deletes on /api/pair/v1/{sessionId}', () async {
+    test('VasePairingClient posts, polls, and deletes on /api/v1/pair/{sessionId}', () async {
       final requests = <http.Request>[];
       final mockClient = MockClient((req) async {
         requests.add(req);
@@ -402,9 +402,9 @@ void main() {
 
       await client.deleteSession(sid);
       expect(requests.map((r) => '${r.method} ${r.url.path}').toList(), [
-        'POST /api/pair/v1/$sid',
-        'GET /api/pair/v1/$sid',
-        'DELETE /api/pair/v1/$sid',
+        'POST /api/v1/pair/$sid',
+        'GET /api/v1/pair/$sid',
+        'DELETE /api/v1/pair/$sid',
       ]);
     });
 
