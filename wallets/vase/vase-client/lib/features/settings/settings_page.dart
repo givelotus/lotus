@@ -10,7 +10,10 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:vase/config/constants.dart';
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/config/theme.dart';
+import 'package:vase/features/location/location_consent_modal.dart';
 import 'package:vase/features/pairing/pairing_page.dart';
+import 'package:vase/features/passwords/passwords_page.dart';
+import 'package:vase/features/push/push_client.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/features/settings/recovery_page.dart';
 import 'package:lotus_dart/bip39/bip39.dart';
@@ -36,6 +39,20 @@ class SettingsPage extends HookWidget {
     final showPasswordTextController = useTextEditingController();
     final newSeedController = useTextEditingController();
     final newPasswordController = useTextEditingController();
+    final pushPrefs = useMemoized(() => SecurePushPreferencesStore(), const []);
+    final coarseLocationEnabled = useState<bool>(false);
+
+    useEffect(() {
+      var active = true;
+      pushPrefs.getCoarseLocationConsent().then((value) {
+        if (active && value != null) {
+          coarseLocationEnabled.value = value;
+        }
+      });
+      return () {
+        active = false;
+      };
+    }, const []);
 
     void showSeedDialog() {
       showDialog(
@@ -344,6 +361,51 @@ class SettingsPage extends HookWidget {
                         builder: (_) => const PairingPage(),
                       ),
                     ),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    dense: true,
+                    title: const Text('Passwords'),
+                    subtitle: const Text(
+                      'Deterministic site passwords & encrypted recipes',
+                    ),
+                    leading: const Icon(
+                      Icons.password_outlined,
+                      color: LotusTokens.darkAccentPrimary,
+                    ),
+                    trailing: const Icon(Icons.keyboard_arrow_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const PasswordsPage(),
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    dense: true,
+                    secondary: const Icon(
+                      Icons.notifications_active_outlined,
+                      color: LotusTokens.darkAccentPrimary,
+                    ),
+                    title: const Text('Coarse Location & Notifications'),
+                    subtitle: const Text(
+                      'Teleportation protection & localized notifications',
+                    ),
+                    activeThumbColor: LotusTokens.darkAccentPrimary,
+                    value: coarseLocationEnabled.value,
+                    onChanged: (next) async {
+                      if (next) {
+                        final approved = await showCoarseLocationConsentModal(
+                          context,
+                        );
+                        if (approved != true) return;
+                        await pushPrefs.setCoarseLocationConsent(true);
+                        coarseLocationEnabled.value = true;
+                      } else {
+                        await pushPrefs.setCoarseLocationConsent(false);
+                        coarseLocationEnabled.value = false;
+                      }
+                    },
                   ),
                 ],
               ),
