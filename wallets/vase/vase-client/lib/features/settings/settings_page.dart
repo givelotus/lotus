@@ -16,6 +16,19 @@ import 'package:vase/features/settings/recovery_page.dart';
 
 final packageInfoFuture = PackageInfo.fromPlatform();
 
+Future<void> _launchExternalUrl(String url) async {
+  final uri = Uri.tryParse(url);
+  if (uri == null) {
+    Sentry.captureMessage('Invalid URL: $url');
+    return;
+  }
+  if (!await canLaunchUrl(uri)) {
+    Sentry.captureMessage('Could not launch $url');
+    return;
+  }
+  await launchUrl(uri);
+}
+
 class SettingsPage extends HookWidget {
   const SettingsPage({super.key, this.onBack, this.serverConfig});
 
@@ -63,21 +76,6 @@ class SettingsPage extends HookWidget {
       };
     }, const []);
 
-    Future<void> Function() launchExternalUrl(String url) => () async {
-      final uri = Uri.tryParse(url);
-      if (uri == null) {
-        Sentry.captureMessage('Invalid URL: $url');
-        return;
-      }
-
-      if (!await canLaunchUrl(uri)) {
-        Sentry.captureMessage('Could not launch $url');
-        return;
-      }
-
-      await launchUrl(uri);
-    };
-
     return Listener(
       // Observe without stealing the ListView's drag recognizer. Only a new
       // upward swipe at the bottom dismisses; scrolling to the bottom does not.
@@ -116,234 +114,152 @@ class SettingsPage extends HookWidget {
             vertical: LotusTokens.space2,
           ),
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(
-                LotusTokens.space2,
-                LotusTokens.space2,
-                LotusTokens.space2,
-                LotusTokens.space1,
-              ),
-              child: Text(
-                'Wallet & Security',
-                style: TextStyle(
-                  color: LotusTokens.darkAccentText,
-                  fontSize: LotusTokens.fontSizeXs,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
+            const _SettingsSectionHeader('Wallet & Security'),
+            _SettingsCard(
+              children: [
+                ListTile(
+                  dense: true,
+                  title: const Text('Recovery Code'),
+                  subtitle: const Text(
+                    'Codex32 backup & Shamir Recovery Shares',
+                  ),
+                  leading: const Icon(
+                    Icons.key_outlined,
+                    color: LotusTokens.darkAccentPrimary,
+                  ),
+                  trailing: const Icon(Icons.keyboard_arrow_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const RecoveryPage(),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            Material(
-              color: LotusTokens.darkSurfacePaper,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
-                side: const BorderSide(color: LotusTokens.darkBorderDefault),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  ListTile(
-                    dense: true,
-                    title: const Text('Recovery Code'),
-                    subtitle: const Text(
-                      'Codex32 backup & Shamir Recovery Shares',
-                    ),
-                    leading: const Icon(
-                      Icons.key_outlined,
-                      color: LotusTokens.darkAccentPrimary,
-                    ),
-                    trailing: const Icon(Icons.keyboard_arrow_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const RecoveryPage(),
-                      ),
+                const Divider(height: 1),
+                ListTile(
+                  dense: true,
+                  title: const Text('Restore Recovery Code'),
+                  subtitle: const Text(
+                    'Restore from Codex32 code or Recovery Shares',
+                  ),
+                  leading: const Icon(
+                    Icons.upload,
+                    color: LotusTokens.darkAccentPrimary,
+                  ),
+                  trailing: const Icon(Icons.keyboard_arrow_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const RecoveryPage(initialRestore: true),
                     ),
                   ),
-                  const Divider(height: 1),
-                  ListTile(
-                    dense: true,
-                    title: const Text('Restore Recovery Code'),
-                    subtitle: const Text(
-                      'Restore from Codex32 code or Recovery Shares',
-                    ),
-                    leading: const Icon(
-                      Icons.upload,
-                      color: LotusTokens.darkAccentPrimary,
-                    ),
-                    trailing: const Icon(Icons.keyboard_arrow_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const RecoveryPage(initialRestore: true),
-                      ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  dense: true,
+                  title: const Text('Pair / Add Device'),
+                  subtitle: Text(
+                    'QR + 6-digit PIN via ${activeServerConfig.displayHost}',
+                  ),
+                  leading: const Icon(
+                    Icons.devices_outlined,
+                    color: LotusTokens.darkAccentPrimary,
+                  ),
+                  trailing: const Icon(Icons.keyboard_arrow_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          PairingPage(serverConfig: activeServerConfig),
                     ),
                   ),
-                  const Divider(height: 1),
-                  ListTile(
-                    dense: true,
-                    title: const Text('Pair / Add Device'),
-                    subtitle: Text(
-                      'QR + 6-digit PIN via ${activeServerConfig.displayHost}',
-                    ),
-                    leading: const Icon(
-                      Icons.devices_outlined,
-                      color: LotusTokens.darkAccentPrimary,
-                    ),
-                    trailing: const Icon(Icons.keyboard_arrow_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            PairingPage(serverConfig: activeServerConfig),
-                      ),
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  SwitchListTile(
-                    dense: true,
-                    secondary: const Icon(
-                      Icons.notifications_active_outlined,
-                      color: LotusTokens.darkAccentPrimary,
-                    ),
-                    title: const Text('Coarse Location'),
-                    subtitle: const Text('Local alerts & protection'),
-                    activeThumbColor: LotusTokens.darkAccentPrimary,
-                    value: coarseLocationEnabled.value,
-                    onChanged: (next) async {
-                      if (next) {
-                        final approved = await showCoarseLocationConsentModal(
-                          context,
-                        );
-                        if (approved != true) return;
-                        await pushPrefs.setCoarseLocationConsent(true);
-                        coarseLocationEnabled.value = true;
-                      } else {
-                        await pushPrefs.setCoarseLocationConsent(false);
-                        coarseLocationEnabled.value = false;
-                      }
-                    },
-                  ),
-                  const Divider(height: 1),
-                  SwitchListTile(
-                    dense: true,
-                    secondary: const Icon(
-                      Icons.auto_awesome_outlined,
-                      color: LotusTokens.darkAccentPrimary,
-                    ),
-                    title: const Text('Lotus Fortunes'),
-                    subtitle: const Text('Weekly reminders'),
-                    activeThumbColor: LotusTokens.darkAccentPrimary,
-                    value: fortunesEnabled.value,
-                    onChanged: (next) async {
-                      await fortuneScheduler.setEnabled(next);
-                      fortunesEnabled.value = next;
-                    },
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
             const SizedBox(height: LotusTokens.space3),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(
-                LotusTokens.space2,
-                LotusTokens.space1,
-                LotusTokens.space2,
-                LotusTokens.space1,
-              ),
-              child: Text(
-                'More',
-                style: TextStyle(
-                  color: LotusTokens.darkAccentText,
-                  fontSize: LotusTokens.fontSizeXs,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
+            const _SettingsSectionHeader('Notifications'),
+            _SettingsCard(
+              children: [
+                SwitchListTile(
+                  dense: true,
+                  secondary: const Icon(
+                    Icons.notifications_active_outlined,
+                    color: LotusTokens.darkAccentPrimary,
+                  ),
+                  title: const Text('Coarse Location'),
+                  subtitle: const Text('Local alerts & protection'),
+                  activeThumbColor: LotusTokens.darkAccentPrimary,
+                  value: coarseLocationEnabled.value,
+                  onChanged: (next) async {
+                    if (next) {
+                      final approved = await showCoarseLocationConsentModal(
+                        context,
+                      );
+                      if (approved != true) return;
+                      await pushPrefs.setCoarseLocationConsent(true);
+                      coarseLocationEnabled.value = true;
+                    } else {
+                      await pushPrefs.setCoarseLocationConsent(false);
+                      coarseLocationEnabled.value = false;
+                    }
+                  },
                 ),
-              ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  dense: true,
+                  secondary: const Icon(
+                    Icons.auto_awesome_outlined,
+                    color: LotusTokens.darkAccentPrimary,
+                  ),
+                  title: const Text('Lotus Fortunes'),
+                  subtitle: const Text('Weekly reminders'),
+                  activeThumbColor: LotusTokens.darkAccentPrimary,
+                  value: fortunesEnabled.value,
+                  onChanged: (next) async {
+                    await fortuneScheduler.setEnabled(next);
+                    fortunesEnabled.value = next;
+                  },
+                ),
+              ],
             ),
-            Material(
-              color: LotusTokens.darkSurfacePaper,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
-                side: const BorderSide(color: LotusTokens.darkBorderDefault),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  ListTile(
-                    key: const ValueKey('settings-server-row'),
-                    dense: true,
-                    title: const Text('Server'),
-                    subtitle: Text(activeServerConfig.displayHost),
-                    leading: const Icon(
-                      Icons.dns_outlined,
-                      color: LotusTokens.darkAccentPrimary,
-                    ),
-                    trailing: const Icon(Icons.keyboard_arrow_right),
-                    onTap: () => showModalBottomSheet<void>(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: LotusTokens.darkSurfacePaper,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(LotusTokens.radiusXl),
-                        ),
-                      ),
+            const SizedBox(height: LotusTokens.space3),
+            const _SettingsSectionHeader('More'),
+            _SettingsCard(
+              children: [
+                ListTile(
+                  key: const ValueKey('settings-network-server-row'),
+                  dense: true,
+                  title: const Text('Network & Server'),
+                  subtitle: Text(
+                    '${activeServerConfig.displayHost} · $walletProfileId',
+                  ),
+                  leading: const Icon(
+                    Icons.dns_outlined,
+                    color: LotusTokens.darkAccentPrimary,
+                  ),
+                  trailing: const Icon(Icons.keyboard_arrow_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
                       builder: (_) =>
-                          _ServerConfigSheet(config: activeServerConfig),
+                          _NetworkAndServerPage(config: activeServerConfig),
                     ),
                   ),
-                  const Divider(height: 1),
-                  ListTile(
-                    dense: true,
-                    title: const Text('Network'),
-                    subtitle: Text(walletProfileId),
-                    leading: const Icon(
-                      Icons.public,
-                      color: LotusTokens.darkAccentPrimary,
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  key: const ValueKey('settings-help-community-row'),
+                  dense: true,
+                  title: const Text('Help & Community'),
+                  subtitle: const Text('Help, website & community'),
+                  leading: const Icon(
+                    Icons.help_outline_rounded,
+                    color: LotusTokens.darkAccentPrimary,
+                  ),
+                  trailing: const Icon(Icons.keyboard_arrow_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const _HelpAndCommunityPage(),
                     ),
                   ),
-                  const Divider(height: 1),
-                  ListTile(
-                    dense: true,
-                    title: const Text('Help'),
-                    subtitle: const Text('lotus.net/help'),
-                    leading: const Icon(Icons.help),
-                    trailing: const Icon(Icons.keyboard_arrow_right),
-                    onTap: launchExternalUrl('https://lotus.net/help'),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    dense: true,
-                    title: const Text('Website'),
-                    subtitle: const Text('lotus.net'),
-                    leading: const Icon(Icons.web),
-                    trailing: const Icon(Icons.keyboard_arrow_right),
-                    onTap: launchExternalUrl('https://lotus.net'),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    dense: true,
-                    title: const Text('Community'),
-                    subtitle: const Text('lotus.net/community'),
-                    leading: const Icon(Icons.group),
-                    trailing: const Icon(Icons.keyboard_arrow_right),
-                    onTap: launchExternalUrl('https://lotus.net/community'),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    dense: true,
-                    title: const Text('Version'),
-                    subtitle: FutureBuilder<PackageInfo>(
-                      future: packageInfoFuture,
-                      builder: (context, snapshot) {
-                        if (snapshot.hasData) {
-                          return Text('${snapshot.data?.version}');
-                        }
-                        return const SizedBox.shrink();
-                      },
-                    ),
-                    leading: const Icon(Icons.info),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ],
         ),
@@ -352,16 +268,58 @@ class SettingsPage extends HookWidget {
   }
 }
 
-class _ServerConfigSheet extends StatefulWidget {
-  const _ServerConfigSheet({required this.config});
+class _SettingsSectionHeader extends StatelessWidget {
+  const _SettingsSectionHeader(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      LotusTokens.space2,
+      LotusTokens.space1,
+      LotusTokens.space2,
+      LotusTokens.space1,
+    ),
+    child: Text(
+      title,
+      style: const TextStyle(
+        color: LotusTokens.darkAccentText,
+        fontSize: LotusTokens.fontSizeXs,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.8,
+      ),
+    ),
+  );
+}
+
+class _SettingsCard extends StatelessWidget {
+  const _SettingsCard({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: LotusTokens.darkSurfacePaper,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
+      side: const BorderSide(color: LotusTokens.darkBorderDefault),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Column(children: children),
+  );
+}
+
+class _NetworkAndServerPage extends StatefulWidget {
+  const _NetworkAndServerPage({required this.config});
 
   final VaseServerConfig config;
 
   @override
-  State<_ServerConfigSheet> createState() => _ServerConfigSheetState();
+  State<_NetworkAndServerPage> createState() => _NetworkAndServerPageState();
 }
 
-class _ServerConfigSheetState extends State<_ServerConfigSheet> {
+class _NetworkAndServerPageState extends State<_NetworkAndServerPage> {
   late final TextEditingController _controller;
   String? _error;
   bool _saving = false;
@@ -386,7 +344,10 @@ class _ServerConfigSheetState extends State<_ServerConfigSheet> {
     });
     try {
       await widget.config.setOrigin(_controller.text);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) {
+        setState(() => _saving = false);
+        Navigator.of(context).pop();
+      }
     } on FormatException catch (e) {
       if (mounted) {
         setState(() {
@@ -404,93 +365,201 @@ class _ServerConfigSheetState extends State<_ServerConfigSheet> {
       _error = null;
     });
     await widget.config.resetToDefault();
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) {
+      _controller.text = widget.config.origin;
+      setState(() => _saving = false);
+      Navigator.of(context).pop();
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      leading: IconButton(
+        splashRadius: AppTheme.splashRadius,
+        onPressed: () => Navigator.of(context).pop(),
+        icon: const Icon(Icons.navigate_before),
+      ),
+      title: const Text('Network & Server', style: TextStyle(fontSize: 20)),
+      centerTitle: true,
+    ),
+    body: ListView(
+      padding: const EdgeInsets.symmetric(
+        horizontal: LotusTokens.space3,
+        vertical: LotusTokens.space2,
+      ),
+      children: [
+        const _SettingsSectionHeader('Active Network'),
+        const _SettingsCard(
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: LotusTokens.darkBorderStrong,
-                  borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
-                ),
+            ListTile(
+              dense: true,
+              leading: Icon(
+                Icons.public,
+                color: LotusTokens.darkAccentPrimary,
               ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Server',
-              style: TextStyle(
-                color: LotusTokens.darkInkPrimary,
-                fontSize: LotusTokens.fontSizeXl,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Used for device pairing, encrypted inbox, and push notifications.',
-              style: TextStyle(
-                color: LotusTokens.darkInkMuted,
-                fontSize: LotusTokens.fontSizeSm,
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              key: const ValueKey('settings-server-input'),
-              controller: _controller,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(
-                labelText: 'Server URL',
-                hintText: widget.config.defaultOrigin,
-                errorText: _error,
-                border: const OutlineInputBorder(),
-              ),
-              onSubmitted: (_) => _save(),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                TextButton(
-                  key: const ValueKey('settings-server-reset-btn'),
-                  onPressed: _saving ? null : _reset,
-                  child: const Text('Reset to default'),
-                ),
-                const Spacer(),
-                FilledButton(
-                  key: const ValueKey('settings-server-save-btn'),
-                  onPressed: _saving ? null : _save,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: LotusTokens.darkAccentPrimary,
-                    foregroundColor: LotusTokens.darkInkOnAccent,
-                    shape: const StadiumBorder(),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                  ),
-                  child: const Text(
-                    'Save',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ],
+              title: Text(walletProfileId),
+              subtitle: Text(walletNetworkLabel),
             ),
           ],
         ),
+        const SizedBox(height: LotusTokens.space4),
+        const _SettingsSectionHeader('Server'),
+        _SettingsCard(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(LotusTokens.space4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Used for device pairing, encrypted inbox, and push notifications.',
+                    style: TextStyle(
+                      color: LotusTokens.darkInkMuted,
+                      fontSize: LotusTokens.fontSizeSm,
+                    ),
+                  ),
+                  const SizedBox(height: LotusTokens.space4),
+                  TextField(
+                    key: const ValueKey('settings-server-input'),
+                    controller: _controller,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: InputDecoration(
+                      labelText: 'Server URL',
+                      hintText: widget.config.defaultOrigin,
+                      errorText: _error,
+                      border: const OutlineInputBorder(),
+                    ),
+                    onSubmitted: (_) => _save(),
+                  ),
+                  const SizedBox(height: LotusTokens.space4),
+                  Row(
+                    children: [
+                      TextButton(
+                        key: const ValueKey('settings-server-reset-btn'),
+                        onPressed: _saving ? null : _reset,
+                        child: const Text('Reset to default'),
+                      ),
+                      const Spacer(),
+                      FilledButton(
+                        key: const ValueKey('settings-server-save-btn'),
+                        onPressed: _saving ? null : _save,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: LotusTokens.darkAccentPrimary,
+                          foregroundColor: LotusTokens.darkInkOnAccent,
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 12,
+                          ),
+                        ),
+                        child: const Text(
+                          'Save',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _HelpAndCommunityPage extends StatelessWidget {
+  const _HelpAndCommunityPage();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      leading: IconButton(
+        splashRadius: AppTheme.splashRadius,
+        onPressed: () => Navigator.of(context).pop(),
+        icon: const Icon(Icons.navigate_before),
       ),
-    );
-  }
+      title: const Text('Help & Community', style: TextStyle(fontSize: 20)),
+      centerTitle: true,
+    ),
+    body: ListView(
+      padding: const EdgeInsets.symmetric(
+        horizontal: LotusTokens.space3,
+        vertical: LotusTokens.space2,
+      ),
+      children: [
+        const _SettingsSectionHeader('Resources'),
+        _SettingsCard(
+          children: [
+            ListTile(
+              dense: true,
+              title: const Text('Help'),
+              subtitle: const Text('lotus.net/help'),
+              leading: const Icon(
+                Icons.help_outline_rounded,
+                color: LotusTokens.darkAccentPrimary,
+              ),
+              trailing: const Icon(Icons.keyboard_arrow_right),
+              onTap: () => _launchExternalUrl('https://lotus.net/help'),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              dense: true,
+              title: const Text('Website'),
+              subtitle: const Text('lotus.net'),
+              leading: const Icon(
+                Icons.language_rounded,
+                color: LotusTokens.darkAccentPrimary,
+              ),
+              trailing: const Icon(Icons.keyboard_arrow_right),
+              onTap: () => _launchExternalUrl('https://lotus.net'),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              dense: true,
+              title: const Text('Community'),
+              subtitle: const Text('lotus.net/community'),
+              leading: const Icon(
+                Icons.groups_outlined,
+                color: LotusTokens.darkAccentPrimary,
+              ),
+              trailing: const Icon(Icons.keyboard_arrow_right),
+              onTap: () => _launchExternalUrl('https://lotus.net/community'),
+            ),
+          ],
+        ),
+        const SizedBox(height: LotusTokens.space3),
+        const _SettingsSectionHeader('About'),
+        _SettingsCard(
+          children: [
+            ListTile(
+              dense: true,
+              title: const Text('Version'),
+              subtitle: FutureBuilder<PackageInfo>(
+                future: packageInfoFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.hasData) {
+                    return Text('${snapshot.data?.version}');
+                  }
+                  return const SizedBox.shrink();
+                },
+              ),
+              leading: const Icon(
+                Icons.info_outline_rounded,
+                color: LotusTokens.darkAccentPrimary,
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 }

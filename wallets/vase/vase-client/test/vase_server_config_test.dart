@@ -122,9 +122,9 @@ void main() {
     });
   });
 
-  group('SettingsPage tight copy & Server sheet', () {
+  group('SettingsPage grouped layout & sub-screens', () {
     testWidgets(
-      'displays tightened toggle copy and edits/resets unified Server setting',
+      'groups Wallet & Security, Notifications, and More with Network & Server + Help & Community sub-screens',
       (tester) async {
         final storage = _MemorySecureStorage();
         final config = VaseServerConfig(storage: storage);
@@ -136,23 +136,29 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        // 3 logical groups on the main Settings page
+        expect(find.text('Wallet & Security'), findsOneWidget);
+        expect(find.text('Notifications'), findsOneWidget);
+        expect(find.text('More'), findsOneWidget);
+
         // Tightened 1-line Settings toggle copy
         expect(find.text('Coarse Location'), findsOneWidget);
         expect(find.text('Local alerts & protection'), findsOneWidget);
         expect(find.text('Lotus Fortunes'), findsOneWidget);
         expect(find.text('Weekly reminders'), findsOneWidget);
 
-        // Unified Server row
-        await tester.scrollUntilVisible(
-          find.byKey(const ValueKey('settings-server-row')),
-          200,
-        );
-        expect(find.text('Server'), findsOneWidget);
-        expect(find.text('wallet.lotus.net'), findsOneWidget);
+        // Compact More section with 2 sub-screen rows
+        expect(find.text('Network & Server'), findsOneWidget);
+        expect(find.text('Help & Community'), findsOneWidget);
+        expect(find.textContaining('wallet.lotus.net · '), findsOneWidget);
 
-        // Open sheet, verify validation error on non-loopback HTTP, then save valid HTTPS
-        await tester.tap(find.byKey(const ValueKey('settings-server-row')));
+        // Push Network & Server sub-screen, verify validation error, then save valid HTTPS
+        await tester.tap(
+          find.byKey(const ValueKey('settings-network-server-row')),
+        );
         await tester.pumpAndSettle();
+        expect(find.text('Active Network'), findsOneWidget);
+
         await tester.enterText(
           find.byKey(const ValueKey('settings-server-input')),
           'http://not-loopback.example',
@@ -171,17 +177,29 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('settings-server-save-btn')));
         await tester.pumpAndSettle();
         expect(config.origin, 'https://node.example.org');
-        expect(find.text('node.example.org'), findsOneWidget);
+        expect(find.textContaining('node.example.org · '), findsOneWidget);
 
-        // Reopen and reset to default
-        await tester.tap(find.byKey(const ValueKey('settings-server-row')));
+        // Reopen Network & Server and reset to default
+        await tester.tap(
+          find.byKey(const ValueKey('settings-network-server-row')),
+        );
         await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('settings-server-reset-btn')),
         );
         await tester.pumpAndSettle();
         expect(config.isCustom, isFalse);
-        expect(find.text('wallet.lotus.net'), findsOneWidget);
+        expect(find.textContaining('wallet.lotus.net · '), findsOneWidget);
+
+        // Push Help & Community sub-screen and verify links + Version
+        await tester.tap(
+          find.byKey(const ValueKey('settings-help-community-row')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Help'), findsOneWidget);
+        expect(find.text('Website'), findsOneWidget);
+        expect(find.text('Community'), findsOneWidget);
+        expect(find.text('Version'), findsOneWidget);
       },
     );
   });
