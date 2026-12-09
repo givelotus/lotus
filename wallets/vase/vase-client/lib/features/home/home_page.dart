@@ -204,7 +204,37 @@ class _HomePageState extends State<HomePage> {
               child: Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    padding: const EdgeInsets.only(top: 6),
+                    child: IgnorePointer(
+                      child: Column(
+                        key: const ValueKey('home-pulldown-indicator'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: LotusTokens.darkInkMuted.withValues(
+                                alpha: 0.45,
+                              ),
+                              borderRadius: BorderRadius.circular(
+                                LotusTokens.radiusPill,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 16,
+                            color: LotusTokens.darkInkMuted.withValues(
+                              alpha: 0.55,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                     child: _FrostedPill(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 18,
