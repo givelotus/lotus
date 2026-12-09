@@ -62,6 +62,11 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
         "In Practice: Safely co-sign transactions across phones, browsers, and hardware keys without exposing your private keys.",
         "Under the Hood: Native Lotus PSBT key-value profile carrying resolved Coin records, MAST branch scripts/proofs, and O(1) Merkleized sighash witnesses.",
     ),
+    "recovery-codes.md": (
+        "Why: Give every Lotus wallet a typo-detecting single Recovery Code and optional k-of-n Recovery Shares without legacy word lists.",
+        "In Practice: Write down one Recovery Code—or split it into Recovery Shares—and restore automatically with live checksum verification.",
+        "Under the Hood: LRC-1 (lotus/recovery-code/1) 64-byte authenticated master payload, 15-symbol GF(32) long BCH checksum, and Lagrange interpolation for k=2..9 shares.",
+    ),
     "browser-connect.md": (
         "Why: Connect web apps to wallets without leaking your identity across websites via injected window.* supercookies.",
         "In Practice: Websites can't secretly fingerprint your wallet or balances until you click Connect, and you see clear human-readable intent before signing.",
@@ -130,6 +135,7 @@ NAV_SECTIONS: List[Tuple[str, List[Tuple[str, str]]]] = [
             ("addresses.md", "Native Addresses (xpi1...)"),
             ("message-signing.md", "Message Signing & Proofs"),
             ("psbt.md", "Native PSBT Profile"),
+            ("recovery-codes.md", "Lotus Recovery Code (LRC-1)"),
             ("browser-connect.md", "Browser Connect (browser-connect/1)"),
             ("guides/mobile-deep-links-and-extensions.md", "Mobile Deep Links & Extensions"),
             ("explorer-api.md", "Explorer API, Stats & Price Oracle"),
