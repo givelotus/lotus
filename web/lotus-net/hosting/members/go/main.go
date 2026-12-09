@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/oracle"
 	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/payreq"
 	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/push"
 	"github.com/jackc/pgx/v5"
@@ -156,6 +157,7 @@ func runMigrations(ctx context.Context) error {
 		{"vase auth", vaseAuthMigration},
 		{"push subscriptions", push.SchemaSQL},
 		{"payreq inbox", payreq.SchemaSQL},
+		{"oracle samples", oracle.SchemaSQL},
 	} {
 		if _, err := pool.Exec(ctx, step.sql); err != nil {
 			return errors.New("Citizens " + step.name + " schema migration failed")
@@ -172,6 +174,7 @@ func runMigrations(ctx context.Context) error {
 			{"public", "push_subscriptions"},
 			{"public", "push_device_locations"},
 			{"public", "payreq_inbox"},
+			{"public", "oracle_samples"},
 		} {
 			var exists bool
 			regName := tbl[0] + "." + tbl[1]
@@ -224,6 +227,9 @@ func buildPublicRoutes(ctx context.Context, trustEdgeHeader bool, vaseStaticDir 
 	pushHandler.StartPruner(ctx)
 	payreqHandler.Register(routes)
 	payreqHandler.StartPruner(ctx)
+
+	oracleHandler := oracleHandlerFromEnvironment(ctx, nil)
+	oracleHandler.Register(routes)
 
 	if strings.TrimSpace(vaseStaticDir) != "" {
 		staticHandler, err := newVaseStaticHandler(vaseStaticDir)
@@ -440,6 +446,8 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 	pushHandler.StartPruner(ctx)
 	payreqHandler.Register(routes)
 	payreqHandler.StartPruner(ctx)
+	oracleHandler := oracleHandlerFromEnvironment(ctx, pool)
+	oracleHandler.Register(routes)
 	if mode == serverModeAll {
 		bouncer := pairBouncerFromEnvironment(hosted != nil)
 		bouncer.register(routes)
@@ -541,6 +549,30 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 		}
 		return nil
 	}
+}
+
+func oracleHandlerFromEnvironment(ctx context.Context, pool *pgxpool.Pool) *oracle.Handler {
+	var store oracle.Store
+	if pool != nil {
+		store = oracle.NewPostgresStore(pool)
+	} else {
+		mem := oracle.NewMemoryStore()
+		_ = oracle.SeedDefaultEfficiency(ctx, mem)
+		store = mem
+	}
+	handler := oracle.NewHandler(store)
+	if strings.TrimSpace(os.Getenv("LOTUS_ORACLE_COLLECT")) == "1" {
+		coinbaseURL := strings.TrimSpace(os.Getenv("LOTUS_ORACLE_COINBASE_URL"))
+		if coinbaseURL == "" {
+			coinbaseURL = "https://api.coinbase.com/v2/exchange-rates?currency=USD"
+		}
+		collector := oracle.NewCollector(store, oracle.CollectorConfig{
+			CoinbaseURL:    coinbaseURL,
+			LotusEnergyURL: strings.TrimSpace(os.Getenv("LOTUS_ORACLE_XPI_URL")),
+		})
+		collector.Start(ctx)
+	}
+	return handler
 }
 
 func readiness(pool *pgxpool.Pool, signupEnabled bool) http.HandlerFunc {
