@@ -3,7 +3,9 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go ./
+COPY backup_schema.sql ./
 COPY migrations/ ./migrations/
+COPY internal/ ./internal/
 COPY cmd/resend-relay/ ./cmd/resend-relay/
 RUN CGO_ENABLED=0 go build -trimpath -o /out/citizens . \
     && CGO_ENABLED=0 go build -trimpath -o /out/citizens-resend-relay ./cmd/resend-relay
