@@ -1,17 +1,16 @@
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import QRCode from 'qrcode';
 import Scanner from './Scanner.vue';
 import {
-  DEFAULT_BOUNCER_BASE_URL,
   formatDisplayPin,
-  getStoredBouncerBaseUrl,
+  formatVaseServerDisplayHost,
+  getVaseServerOrigin,
   parsePairingCodeResult,
   parseVasePairingScan,
   receiveVaseDeviceBundle,
   requestWebPairingNavigation,
   sendVaseDeviceBundle,
-  setStoredBouncerBaseUrl,
   startVasePairingSenderSession,
   VASE_PAIRING_SCHEME,
 } from './device-pairing.js';
@@ -19,17 +18,35 @@ import {
 const props = defineProps({
   mode: { type: String, required: true }, // 'send' | 'receive'
   seed: { type: Uint8Array, default: null },
+  hasExistingWallet: { type: Boolean, default: undefined },
   checkpoint: { type: String, required: true },
   contacts: { type: Object, default: () => ({}) },
   shippingProfile: { type: Object, default: null },
   passwordRecipesVault: { type: Object, default: null },
   isExtension: { type: Boolean, default: false },
   busy: { type: Boolean, default: false },
+  serverOrigin: { type: String, default: '' },
 });
 
 const emit = defineEmits(['paired', 'cancel']);
 
-const bouncerUrl = ref(getStoredBouncerBaseUrl());
+const activeMode = ref(props.mode === 'receive' ? 'receive' : 'send');
+watch(
+  () => props.mode,
+  (next) => {
+    if (next === 'send' || next === 'receive') {
+      activeMode.value = next;
+    }
+  },
+);
+
+const canToggleMode = computed(() => Boolean(props.seed));
+const walletExistsLocally = computed(() =>
+  props.hasExistingWallet !== undefined ? props.hasExistingWallet : Boolean(props.seed),
+);
+const activeServerOrigin = computed(() => props.serverOrigin || getVaseServerOrigin());
+const serverDisplayHost = computed(() => formatVaseServerDisplayHost(activeServerOrigin.value));
+
 const phase = ref('idle');
 const error = ref('');
 const statusText = ref('');
@@ -38,6 +55,7 @@ const copied = ref('');
 // Send-mode state
 const sessionId = ref('');
 const pin = ref('');
+const universalPairUrl = ref('');
 const manualCode = ref('');
 const qrDataUrl = ref('');
 
@@ -45,6 +63,8 @@ const qrDataUrl = ref('');
 const showScanner = ref(false);
 const codeInput = ref('');
 const pinInput = ref('');
+const scannedServerOverride = ref('');
+const overwriteConfirmed = ref(false);
 const receivedBundle = ref(null);
 const password = ref('');
 const confirmation = ref('');
@@ -70,7 +90,7 @@ const phaseLabels = {
   expired: 'Pairing session expired. Start a new session to try again.',
   ended: 'Too many wrong PIN attempts. Start a new session to try again.',
   cancelled: 'Pairing cancelled.',
-  failed: 'Pairing failed. Check the bouncer URL and try again.',
+  failed: 'Pairing failed. Check your Server setting in More → Network & Server and try again.',
 };
 
 function stopActiveSession() {
@@ -87,9 +107,18 @@ function clearReceivedSeed() {
   receivedBundle.value = null;
 }
 
-function resetBouncerToDefault() {
-  bouncerUrl.value = setStoredBouncerBaseUrl('');
+function selectMode(nextMode) {
+  if (activeMode.value === nextMode || isRunning.value) return;
+  if (nextMode === 'send' && !props.seed) return;
+  stopActiveSession();
+  clearReceivedSeed();
+  activeMode.value = nextMode;
+  phase.value = 'idle';
   error.value = '';
+  statusText.value = '';
+  showScanner.value = false;
+  overwriteConfirmed.value = false;
+  scannedServerOverride.value = '';
 }
 
 async function copyText(text, label) {
@@ -105,34 +134,27 @@ async function copyText(text, label) {
 }
 
 async function startSending() {
-  if (props.mode !== 'send' || !props.seed || isRunning.value) return;
+  if (activeMode.value !== 'send' || !props.seed || isRunning.value) return;
   stopActiveSession();
   error.value = '';
   statusText.value = '';
   copied.value = '';
 
-  let cleanBouncer;
-  try {
-    cleanBouncer = setStoredBouncerBaseUrl(bouncerUrl.value);
-    bouncerUrl.value = cleanBouncer;
-  } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : 'Invalid bouncer URL.';
-    return;
-  }
-
+  const serverUrl = activeServerOrigin.value;
   phase.value = 'starting';
   abortController = new AbortController();
   const { signal } = abortController;
 
   try {
     const session = await startVasePairingSenderSession({
-      bouncerBaseUrl: cleanBouncer,
+      bouncerBaseUrl: serverUrl,
       signal,
     });
     sessionId.value = session.sessionId;
     pin.value = session.pin;
+    universalPairUrl.value = session.universalPairUrl;
     manualCode.value = session.manualCode;
-    qrDataUrl.value = await QRCode.toDataURL(session.qrUri, {
+    qrDataUrl.value = await QRCode.toDataURL(session.universalPairUrl, {
       width: 224,
       margin: 2,
       color: { dark: '#111827', light: '#ffffff' },
@@ -175,6 +197,7 @@ function cancelSending() {
   phase.value = 'idle';
   sessionId.value = '';
   pin.value = '';
+  universalPairUrl.value = '';
   manualCode.value = '';
   qrDataUrl.value = '';
   statusText.value = '';
@@ -185,19 +208,25 @@ function onQrScanned(parsed) {
   showScanner.value = false;
   error.value = '';
   codeInput.value = parsed.sessionId;
-  pinInput.value = parsed.pin;
-  if (parsed.relayBaseUrl) {
-    try {
-      bouncerUrl.value = setStoredBouncerBaseUrl(parsed.relayBaseUrl);
-    } catch {
-      // Keep existing valid bouncer URL
+  scannedServerOverride.value = parsed.relayBaseUrl || '';
+  if (parsed.pin) {
+    pinInput.value = parsed.pin;
+    if (!walletExistsLocally.value || overwriteConfirmed.value) {
+      void startReceiving();
+    } else {
+      statusText.value = 'Confirm the overwrite warning below to continue receiving.';
     }
+  } else {
+    statusText.value = 'Pairing QR scanned. Enter the 6-digit PIN shown on the sending device.';
   }
-  void startReceiving();
 }
 
 async function startReceiving() {
-  if (props.mode !== 'receive' || isRunning.value) return;
+  if (activeMode.value !== 'receive' || isRunning.value) return;
+  if (walletExistsLocally.value && !overwriteConfirmed.value) {
+    error.value = 'Confirm that receiving a wallet will replace the existing wallet on this device.';
+    return;
+  }
   stopActiveSession();
   clearReceivedSeed();
   error.value = '';
@@ -211,20 +240,12 @@ async function startReceiving() {
     error.value =
       parsedRes.reason === 'domain-mismatch'
         ? `This QR code belongs to another app (${parsedRes.actualScheme}) and cannot be paired with Vase.`
-        : 'Enter a valid Vase pairing code (or session ID + 6-digit PIN).';
+        : parsedRes.message || 'Enter a valid Vase pairing link (https://xpi.cash/p?…) or session ID + 6-digit PIN.';
     return;
   }
 
-  let cleanBouncer;
-  try {
-    cleanBouncer = setStoredBouncerBaseUrl(
-      parsedRes.value.relayBaseUrl || bouncerUrl.value,
-    );
-    bouncerUrl.value = cleanBouncer;
-  } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : 'Invalid bouncer URL.';
-    return;
-  }
+  const effectiveServer =
+    parsedRes.value.relayBaseUrl || scannedServerOverride.value || activeServerOrigin.value;
 
   phase.value = 'waiting';
   statusText.value = phaseLabels.waiting;
@@ -233,7 +254,7 @@ async function startReceiving() {
 
   try {
     const result = await receiveVaseDeviceBundle({
-      bouncerBaseUrl: cleanBouncer,
+      bouncerBaseUrl: effectiveServer,
       sessionId: parsedRes.value.sessionId,
       pin: parsedRes.value.pin,
       expectedCheckpoint: props.checkpoint,
@@ -316,36 +337,53 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="wallet-pairing" :aria-label="mode === 'send' ? 'Pair or add device' : 'Pair from another device'">
-    <template v-if="mode === 'send'">
+  <section class="wallet-pairing" :aria-label="activeMode === 'send' ? 'Send wallet to another device' : 'Receive wallet from another device'">
+    <div
+      v-if="canToggleMode"
+      class="pairing-segmented-pill"
+      role="tablist"
+      aria-label="Pairing direction"
+      data-testid="pairing-mode-toggle"
+    >
+      <span
+        class="pairing-segmented-thumb"
+        :class="{ 'pairing-segmented-thumb--right': activeMode === 'receive' }"
+        aria-hidden="true"
+      />
+      <button
+        type="button"
+        role="tab"
+        class="pairing-segmented-btn"
+        :class="{ 'is-active': activeMode === 'send' }"
+        :aria-selected="activeMode === 'send'"
+        :disabled="isRunning"
+        data-testid="pairing-mode-send"
+        @click="selectMode('send')"
+      >
+        Send Wallet
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="pairing-segmented-btn"
+        :class="{ 'is-active': activeMode === 'receive' }"
+        :aria-selected="activeMode === 'receive'"
+        :disabled="isRunning"
+        data-testid="pairing-mode-receive"
+        @click="selectMode('receive')"
+      >
+        Receive Wallet
+      </button>
+    </div>
+
+    <template v-if="activeMode === 'send'">
       <p class="small muted">
-        Transfer your encrypted Vase wallet, contacts, and Shipping &amp; Contact details to another device or browser extension using a one-time 6-digit PIN.
+        Transfer your encrypted Lotus wallet, contacts, and Shipping &amp; Contact details to another device or browser extension using a one-time 6-digit PIN.
       </p>
 
-      <div class="pairing-bouncer-field">
-        <label for="vase-pairing-send-bouncer">Pairing bouncer URL</label>
-        <div class="bouncer-row">
-          <input
-            id="vase-pairing-send-bouncer"
-            v-model="bouncerUrl"
-            type="url"
-            autocomplete="off"
-            spellcheck="false"
-            :placeholder="DEFAULT_BOUNCER_BASE_URL"
-            :disabled="isRunning"
-          >
-          <button
-            v-if="bouncerUrl !== DEFAULT_BOUNCER_BASE_URL"
-            type="button"
-            class="secondary compact-btn"
-            :disabled="isRunning"
-            @click="resetBouncerToDefault"
-          >
-            Default
-          </button>
-        </div>
-        <p class="small muted">Only opaque encrypted messages pass through the bouncer.</p>
-      </div>
+      <p class="small muted pairing-server-note" data-testid="pairing-server-note">
+        Server: <strong>{{ serverDisplayHost }}</strong> · Only opaque encrypted messages pass through the server.
+      </p>
 
       <div v-if="!qrDataUrl" class="actions">
         <button type="button" :disabled="isRunning || !seed" @click="startSending">
@@ -364,21 +402,31 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="pairing-manual-block">
-          <label for="vase-pairing-manual-code">Manual pairing code</label>
+          <label for="vase-pairing-link">Pairing link (PIN kept separate)</label>
           <input
-            id="vase-pairing-manual-code"
+            id="vase-pairing-link"
             type="text"
             readonly
-            :value="manualCode"
+            :value="universalPairUrl"
             spellcheck="false"
+            data-testid="pairing-universal-url"
           >
-          <button
-            type="button"
-            class="secondary"
-            @click="copyText(manualCode, 'code')"
-          >
-            {{ copied === 'code' ? 'Copied ✓' : 'Copy pairing code' }}
-          </button>
+          <div class="pairing-copy-row">
+            <button
+              type="button"
+              class="secondary"
+              @click="copyText(universalPairUrl, 'link')"
+            >
+              {{ copied === 'link' ? 'Copied link ✓' : 'Copy pairing link' }}
+            </button>
+            <button
+              type="button"
+              class="secondary"
+              @click="copyText(manualCode, 'code')"
+            >
+              {{ copied === 'code' ? 'Copied code ✓' : 'Copy manual code' }}
+            </button>
+          </div>
         </div>
 
         <p v-if="statusText" role="status" class="small pairing-status">{{ statusText }}</p>
@@ -407,8 +455,33 @@ onBeforeUnmount(() => {
 
     <template v-else>
       <template v-if="!receivedBundle">
+        <div
+          v-if="walletExistsLocally"
+          class="pairing-overwrite-warning"
+          role="alert"
+          data-testid="pairing-overwrite-warning"
+        >
+          <strong>Overwrite warning</strong>
+          <p class="small">
+            Receiving a wallet from another device will replace the Lotus wallet currently stored on this device. Make sure you have saved your Recovery Code before continuing.
+          </p>
+          <label class="pairing-overwrite-check">
+            <input
+              v-model="overwriteConfirmed"
+              type="checkbox"
+              :disabled="isRunning"
+              data-testid="pairing-overwrite-confirm"
+            >
+            <span class="small">I understand this will replace the existing wallet on this device.</span>
+          </label>
+        </div>
+
         <p class="small muted">
-          Scan the QR code or enter the pairing code shown in <strong>More → Pair / Add Device</strong> on your existing Vase wallet.
+          Scan the <code>xpi.cash/p</code> QR code or enter the pairing link and 6-digit PIN shown in <strong>More → Pair / Add Device</strong> on your sending Lotus Vase wallet.
+        </p>
+
+        <p class="small muted pairing-server-note" data-testid="pairing-server-note">
+          Server: <strong>{{ serverDisplayHost }}</strong>
         </p>
 
         <div v-if="isExtension" class="ext-web-pair-box">
@@ -442,7 +515,7 @@ onBeforeUnmount(() => {
         />
 
         <form class="pairing-receive-form" autocomplete="off" @submit.prevent="startReceiving">
-          <label for="vase-pairing-code-input">Pairing code or session ID</label>
+          <label for="vase-pairing-code-input">Pairing link or session ID</label>
           <input
             id="vase-pairing-code-input"
             v-model="codeInput"
@@ -450,11 +523,11 @@ onBeforeUnmount(() => {
             required
             autocomplete="off"
             spellcheck="false"
-            placeholder="vase-pair:v1?… or 32-hex-123456"
+            placeholder="https://xpi.cash/p?v=1&s=… or 32-hex-123456"
             :disabled="isRunning"
           >
 
-          <label for="vase-pairing-pin-input">6-digit PIN (if not in code)</label>
+          <label for="vase-pairing-pin-input">6-digit PIN</label>
           <input
             id="vase-pairing-pin-input"
             v-model="pinInput"
@@ -466,23 +539,15 @@ onBeforeUnmount(() => {
             :disabled="isRunning"
           >
 
-          <label for="vase-pairing-recv-bouncer">Pairing bouncer URL</label>
-          <input
-            id="vase-pairing-recv-bouncer"
-            v-model="bouncerUrl"
-            type="url"
-            autocomplete="off"
-            spellcheck="false"
-            :placeholder="DEFAULT_BOUNCER_BASE_URL"
-            :disabled="isRunning"
-          >
-
           <p v-if="statusText" role="status" class="small pairing-status">{{ statusText }}</p>
           <p v-if="error" role="alert" class="error small">{{ error }}</p>
 
           <div class="actions">
-            <button type="submit" :disabled="isRunning || !codeInput.trim()">
-              {{ isRunning ? 'Pairing…' : 'Pair device' }}
+            <button
+              type="submit"
+              :disabled="isRunning || !codeInput.trim() || (walletExistsLocally && !overwriteConfirmed)"
+            >
+              {{ isRunning ? 'Pairing…' : 'Receive wallet' }}
             </button>
             <button
               type="button"
@@ -547,7 +612,69 @@ onBeforeUnmount(() => {
   display: grid;
   gap: .85rem;
 }
-.pairing-bouncer-field,
+.pairing-segmented-pill {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--bg-surface-elevated, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+}
+.pairing-segmented-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 999px;
+  background: var(--accent, #ff69b4);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.pairing-segmented-thumb--right {
+  transform: translateX(100%);
+}
+.pairing-segmented-btn {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted, #9ca3af);
+  font-weight: 600;
+  font-size: 0.9rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.18s ease;
+}
+.pairing-segmented-btn.is-active {
+  color: var(--ink-on-accent, #111827);
+}
+.pairing-overwrite-warning {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.85rem;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.1);
+}
+.pairing-overwrite-warning p {
+  margin: 0;
+}
+.pairing-overwrite-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+.pairing-overwrite-check input {
+  width: auto;
+  margin-top: 0.2rem;
+}
+.pairing-server-note {
+  margin: 0;
+}
 .pairing-manual-block,
 .pairing-receive-form,
 .pairing-password-form,
@@ -555,18 +682,10 @@ onBeforeUnmount(() => {
   display: grid;
   gap: .45rem;
 }
-.bouncer-row {
-  display: flex;
-  gap: .5rem;
-  align-items: center;
-}
-.bouncer-row input {
-  flex: 1;
-  min-width: 0;
-}
-.compact-btn {
-  width: auto;
-  flex: none;
+.pairing-copy-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
 }
 .pairing-session-card {
   display: grid;

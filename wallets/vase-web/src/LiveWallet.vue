@@ -25,7 +25,9 @@ import {
 import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
 import WalletPairing from './WalletPairing.vue';
+import WalletSettingsPanel from './WalletSettingsPanel.vue';
 import { handleWebPairingNavigationMessage } from './device-pairing.js';
+import { formatVaseServerDisplayHost, getVaseServerOrigin } from './server-config.js';
 import { loadEncryptedRecipeVault } from './password-vault.js';
 import { parseLotusPaymentUri, rememberSubmittedReceipt } from './payment-intent.js';
 import { formatXpi } from './profile.js';
@@ -380,10 +382,14 @@ const screenTitle = computed(() => ({
   'more-account': 'Account & Security',
   'more-backup': 'Recovery & Backup',
   'more-pairing': 'Pair / Add Device',
+  'more-notifications': 'Notifications',
   'more-install': 'App installation',
-  'more-network': 'Network & Status',
+  'more-network': 'Network & Server',
+  'more-help': 'Help & Community',
   receipt: 'Payment receipt',
 })[screen.value]);
+const unifiedServerOrigin = ref(getVaseServerOrigin());
+const unifiedServerHost = computed(() => formatVaseServerDisplayHost(unifiedServerOrigin.value));
 const pwaInstall = usePwaInstall();
 const showAppInstallEntry = computed(() => shouldShowAppInstallation({
   isExtension: isExtensionRuntime,
@@ -1769,7 +1775,79 @@ onBeforeUnmount(() => {
       </section>
 
       <section v-else-if="screen === 'more'" class="more-menu" aria-label="More options">
-        <div v-if="miningEnabled || showExtensionsEntry" class="more-group">
+        <p class="more-section-heading">Wallet &amp; Security</p>
+        <div class="more-group">
+          <button v-if="hasAccountPanel" type="button" class="more-row" @click="show('more-account')">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Account &amp; Security</span>
+              <span class="more-row-subtitle">Lotus account, passkeys &amp; sessions</span>
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+
+          <button type="button" class="more-row" @click="show('more-backup')">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Recovery &amp; Backup</span>
+              <span class="more-row-subtitle">Encrypted backup &amp; Recovery Code</span>
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+
+          <button type="button" class="more-row" data-testid="more-pair-device" @click="show('more-pairing')">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="12" x="2" y="6" rx="1.5"/><rect width="7" height="12" x="15" y="6" rx="1.5"/><path d="M9 12h6"/><path d="m12 9 3 3-3 3"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Pair / Add Device</span>
+              <span class="more-row-subtitle">QR + 6-digit PIN via {{ unifiedServerHost }}</span>
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+
+          <button type="button" class="more-row" @click="show('more-shipping')">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Shipping &amp; Contact</span>
+              <span class="more-row-subtitle">{{ shippingName || 'Encrypted checkout details' }}</span>
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+        </div>
+
+        <p class="more-section-heading">Notifications</p>
+        <div class="more-group">
+          <button type="button" class="more-row" data-testid="more-notifications" @click="show('more-notifications')">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Notifications &amp; Coarse Location</span>
+              <span class="more-row-subtitle">Local alerts &amp; teleportation protection</span>
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+        </div>
+
+        <p class="more-section-heading">More</p>
+        <div v-if="miningEnabled || showExtensionsEntry || showAppInstallEntry" class="more-group">
           <button
             v-if="miningEnabled"
             type="button"
@@ -1810,62 +1888,6 @@ onBeforeUnmount(() => {
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
             </span>
           </button>
-        </div>
-
-        <div class="more-group">
-          <button type="button" class="more-row" @click="show('more-shipping')">
-            <span class="more-row-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
-            </span>
-            <span class="more-row-text">
-              <span class="more-row-title">Shipping &amp; Contact</span>
-              <span class="more-row-subtitle">{{ shippingName || 'Encrypted checkout details' }}</span>
-            </span>
-            <span class="more-row-chevron" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-            </span>
-          </button>
-        </div>
-
-        <div class="more-group">
-          <button v-if="hasAccountPanel" type="button" class="more-row" @click="show('more-account')">
-            <span class="more-row-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>
-            </span>
-            <span class="more-row-text">
-              <span class="more-row-title">Account &amp; Security</span>
-              <span class="more-row-subtitle">Lotus account, passkeys &amp; sessions</span>
-            </span>
-            <span class="more-row-chevron" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-            </span>
-          </button>
-
-          <button type="button" class="more-row" @click="show('more-backup')">
-            <span class="more-row-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            </span>
-            <span class="more-row-text">
-              <span class="more-row-title">Recovery &amp; Backup</span>
-              <span class="more-row-subtitle">Encrypted backup &amp; Recovery Code</span>
-            </span>
-            <span class="more-row-chevron" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-            </span>
-          </button>
-
-          <button type="button" class="more-row" data-testid="more-pair-device" @click="show('more-pairing')">
-            <span class="more-row-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="12" x="2" y="6" rx="1.5"/><rect width="7" height="12" x="15" y="6" rx="1.5"/><path d="M9 12h6"/><path d="m12 9 3 3-3 3"/></svg>
-            </span>
-            <span class="more-row-text">
-              <span class="more-row-title">Pair / Add Device</span>
-              <span class="more-row-subtitle">Transfer encrypted wallet via QR &amp; PIN</span>
-            </span>
-            <span class="more-row-chevron" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-            </span>
-          </button>
 
           <button v-if="showAppInstallEntry" type="button" class="more-row" @click="show('more-install')">
             <span class="more-row-icon" aria-hidden="true">
@@ -1882,13 +1904,26 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="more-group">
-          <button type="button" class="more-row" @click="show('more-network')">
+          <button type="button" class="more-row" data-testid="more-network-server" @click="show('more-network')">
             <span class="more-row-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
             </span>
             <span class="more-row-text">
-              <span class="more-row-title">Network &amp; Status</span>
-              <span class="more-row-subtitle">{{ networkLabel }}</span>
+              <span class="more-row-title">Network &amp; Server</span>
+              <span class="more-row-subtitle">{{ unifiedServerHost }} · {{ networkLabel }}</span>
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+
+          <button type="button" class="more-row" data-testid="more-help-community" @click="show('more-help')">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Help &amp; Community</span>
+              <span class="more-row-subtitle">Help, website &amp; community</span>
             </span>
             <span class="more-row-chevron" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
@@ -1953,7 +1988,12 @@ onBeforeUnmount(() => {
           :contacts="contactsByAddress"
           :shipping-profile="pairingShippingProfile"
           :password-recipes-vault="pairingPasswordRecipesVault"
+          :server-origin="unifiedServerOrigin"
         />
+      </section>
+
+      <section v-else-if="screen === 'more-notifications'" class="network-status-screen" aria-label="Notifications">
+        <WalletSettingsPanel section="notifications" />
       </section>
 
       <section v-else-if="screen === 'more-install'" class="exact-balance-card app-install-card" aria-label="Install Vase app">
@@ -1964,7 +2004,7 @@ onBeforeUnmount(() => {
         <p v-else role="status" class="small install-instructions-inline">{{ pwaInstall.instructions }}</p>
       </section>
 
-      <section v-else-if="screen === 'more-network'" class="network-status-screen" aria-label="Network and wallet status">
+      <section v-else-if="screen === 'more-network'" class="network-status-screen" aria-label="Network and server">
         <section v-if="balance !== undefined" class="exact-balance-card" aria-label="Exact on-chain balance">
           <p class="small muted">Exact on-chain accounting</p>
           <p class="exact-balance-value"><strong>{{ formatGroupedExactXpi(balance) }}</strong> spendable</p>
@@ -1976,6 +2016,11 @@ onBeforeUnmount(() => {
           <p class="small muted">{{ networkLabel }}</p>
           <a v-if="explorerOrigin" class="explorer-link" :href="explorerOrigin" target="_blank" rel="noopener noreferrer">Open Lotus Explorer ↗</a>
         </section>
+        <WalletSettingsPanel section="server" @server-change="unifiedServerOrigin = $event" />
+      </section>
+
+      <section v-else-if="screen === 'more-help'" class="network-status-screen" aria-label="Help and community">
+        <WalletSettingsPanel section="help" />
       </section>
 
       <template v-else-if="screen === 'receipt'">
@@ -2614,6 +2659,14 @@ onBeforeUnmount(() => {
   display: grid;
   gap: .9rem;
   min-inline-size: 0;
+}
+.more-section-heading {
+  margin: 0.25rem 0 0.1rem 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent, #ff69b4);
 }
 .more-group {
   display: grid;
