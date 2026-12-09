@@ -79,6 +79,22 @@ class UnifiedBackendEndpoints {
     }
     return Uri.parse(base);
   }
+
+  Uri pushChallengeUri() =>
+      Uri.parse('${_trimSlash(pushOrigin)}/api/push/v1/challenge');
+
+  Uri payreqInboxUri([String? topicHash, String? id]) {
+    final base = '${_trimSlash(lotusOrigin)}/api/payreq/v1/inbox';
+    if (topicHash != null && topicHash.isNotEmpty) {
+      if (id != null && id.isNotEmpty) {
+        return Uri.parse(
+          '$base/${Uri.encodeComponent(topicHash)}/${Uri.encodeComponent(id)}',
+        );
+      }
+      return Uri.parse('$base/${Uri.encodeComponent(topicHash)}');
+    }
+    return Uri.parse(base);
+  }
 }
 
 const unifiedBackendEndpoints = UnifiedBackendEndpoints();
