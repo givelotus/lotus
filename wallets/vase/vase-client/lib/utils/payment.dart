@@ -47,9 +47,10 @@ V2Address parseRecipient(
   V2Network network = constants.v2Network,
 }) => V2Address.decode(address.trim(), network: network);
 
-/// OS intent entry point. A handoff must use `lotus:` or the unified
-/// Universal Link `https://wallet.lotus.net/send?...` and supply a payable
-/// amount. A scanner or clipboard can still supply an amount-free address.
+/// OS intent entry point. A handoff must use `lotus:` or a canonical Universal
+/// Link (`https://xpi.cash/s?...`, `https://xpi.cash/send?...`, or
+/// `https://wallet.lotus.net/send?...`) and supply a payable amount. A scanner
+/// or clipboard can still supply an amount-free address.
 ParsedPayment parseLotusAppLink(
   String link, {
   V2Network network = constants.v2Network,
@@ -60,7 +61,9 @@ ParsedPayment parseLotusAppLink(
     throw const FormatException('Expected a Lotus payment link');
   }
   final ParsedPayment payment;
-  if (lower.startsWith('${constants.unifiedWalletOrigin}/send?')) {
+  if (lower.startsWith('${constants.unifiedWalletOrigin}/send?') ||
+      lower.startsWith('${constants.shortUniversalLinkOrigin}/s?') ||
+      lower.startsWith('${constants.shortUniversalLinkOrigin}/send?')) {
     final uri = Uri.tryParse(trimmed);
     if (uri == null) {
       throw const FormatException('Expected a Lotus payment link');

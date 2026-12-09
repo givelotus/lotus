@@ -5,6 +5,8 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/config/theme.dart';
+import 'package:vase/features/connect/browser_connect.dart'
+    show buildShortUniversalPairUrl;
 import 'package:vase/features/pairing/vase_pairing.dart';
 import 'package:vase/wallet/storage/secure_storage.dart';
 
@@ -160,10 +162,8 @@ class _PairingPageState extends State<PairingPage> {
     final bouncerUrl =
         sanitizeBouncerBaseUrl(_bouncerController.text) ??
         constants.unifiedWalletOrigin;
-    final qrUri = encodeVasePairingQrUri(
+    final qrUri = buildShortUniversalPairUrl(
       sessionId: _sessionId,
-      pin: _pin,
-      hostRole: 's',
       bouncerUrl: bouncerUrl,
     );
 

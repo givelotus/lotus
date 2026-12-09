@@ -39,13 +39,14 @@ class DecryptedInboxItem {
   final PayreqEnvelope envelope;
 }
 
-/// Builds a shareable fallback payment request link for contacts that only have
-/// a plain one-time `xpi1...` address (no Payment Code pubkey for E2E encryption).
+/// Builds a shareable fallback payment request link (`https://xpi.cash/s?to=...`)
+/// for contacts that only have a plain one-time `xpi1...` address (no Payment Code
+/// pubkey for E2E encryption).
 String buildShareablePaymentRequestUrl({
   required String to,
   required BigInt amountAtoms,
   String? memo,
-  String walletOrigin = unifiedWalletOrigin,
+  String walletOrigin = shortUniversalLinkOrigin,
 }) {
   final cleanOrigin = walletOrigin.endsWith('/')
       ? walletOrigin.substring(0, walletOrigin.length - 1)
@@ -54,12 +55,13 @@ String buildShareablePaymentRequestUrl({
   if (cleanTo.isEmpty) {
     throw const FormatException('Destination address must not be empty');
   }
+  final path = cleanOrigin == shortUniversalLinkOrigin ? '/s' : '/send';
   final query = <String, String>{
     'to': cleanTo,
     if (amountAtoms > BigInt.zero) 'amount': atomsToXpi(amountAtoms),
     if (memo != null && memo.trim().isNotEmpty) 'memo': memo.trim(),
   };
-  return Uri.parse('$cleanOrigin/send').replace(queryParameters: query).toString();
+  return Uri.parse('$cleanOrigin$path').replace(queryParameters: query).toString();
 }
 
 /// HTTP client for the blind E2E-encrypted Payment Request Inbox and

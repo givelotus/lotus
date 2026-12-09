@@ -197,7 +197,8 @@ class UniversalSendRequest {
 }
 
 /// Returns `true` when [raw] is a `browser-connect/1` auth or payout link
-/// (`lotus-auth://auth/v1?...` or `https://wallet.lotus.net/auth?...`).
+/// (`lotus-auth://auth/v1?...`, `https://xpi.cash/a?...`,
+/// `https://xpi.cash/auth?...`, or `https://wallet.lotus.net/auth?...`).
 bool isBrowserConnectLink(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty || utf8.encode(trimmed).length > maxBrowserConnectUriBytes) {
@@ -205,33 +206,98 @@ bool isBrowserConnectLink(String raw) {
   }
   final lower = trimmed.toLowerCase();
   if (lower.startsWith('lotus-auth://')) return true;
-  if (lower.startsWith('${constants.unifiedWalletOrigin}/auth?') ||
-      lower == '${constants.unifiedWalletOrigin}/auth') {
-    return true;
+  for (final prefix in const [
+    '${constants.unifiedWalletOrigin}/auth',
+    '${constants.shortUniversalLinkOrigin}/a',
+    '${constants.shortUniversalLinkOrigin}/auth',
+  ]) {
+    if (lower == prefix ||
+        lower.startsWith('$prefix?') ||
+        lower.startsWith('$prefix/')) {
+      return true;
+    }
   }
   return false;
 }
 
 /// Returns `true` when [raw] is a Universal Link for sending a payment
-/// (`https://wallet.lotus.net/send?...`).
+/// (`https://xpi.cash/s?...`, `https://xpi.cash/send?...`, or
+/// `https://wallet.lotus.net/send?...`).
 bool isUniversalSendLink(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty || utf8.encode(trimmed).length > maxBrowserConnectUriBytes) {
     return false;
   }
   final lower = trimmed.toLowerCase();
-  return lower.startsWith('${constants.unifiedWalletOrigin}/send?');
+  return lower.startsWith('${constants.unifiedWalletOrigin}/send?') ||
+      lower.startsWith('${constants.shortUniversalLinkOrigin}/s?') ||
+      lower.startsWith('${constants.shortUniversalLinkOrigin}/send?');
 }
 
 /// Returns `true` when [raw] is a Universal Link for device pairing
-/// (`https://wallet.lotus.net/pair?...`).
+/// (`https://xpi.cash/p?...`, `https://xpi.cash/pair?...`, or
+/// `https://wallet.lotus.net/pair?...`).
 bool isUniversalPairLink(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty || utf8.encode(trimmed).length > maxBrowserConnectUriBytes) {
     return false;
   }
   final lower = trimmed.toLowerCase();
-  return lower.startsWith('${constants.unifiedWalletOrigin}/pair?');
+  return lower.startsWith('${constants.unifiedWalletOrigin}/pair?') ||
+      lower.startsWith('${constants.shortUniversalLinkOrigin}/p?') ||
+      lower.startsWith('${constants.shortUniversalLinkOrigin}/pair?');
+}
+
+/// Builds a short Universal Link for sending/receiving (`https://xpi.cash/s?to=...`)
+/// that opens Dart Vase directly when installed or falls back to Web Vase.
+String buildShortUniversalSendUrl({
+  required String to,
+  BigInt? amountAtoms,
+  String? memo,
+  String origin = constants.shortUniversalLinkOrigin,
+}) {
+  final cleanOrigin = origin.endsWith('/')
+      ? origin.substring(0, origin.length - 1)
+      : origin;
+  final cleanTo = to.trim();
+  if (cleanTo.isEmpty) {
+    throw const FormatException('Destination address must not be empty');
+  }
+  final path = cleanOrigin == constants.shortUniversalLinkOrigin ? '/s' : '/send';
+  final query = <String, String>{
+    'to': cleanTo,
+    if (amountAtoms != null && amountAtoms > BigInt.zero)
+      'amount': atomsToXpi(amountAtoms),
+    if (memo != null && memo.trim().isNotEmpty) 'memo': memo.trim(),
+  };
+  return Uri.parse('$cleanOrigin$path').replace(queryParameters: query).toString();
+}
+
+/// Builds a zero-secret short Universal Link for device pairing (`https://xpi.cash/p?v=1&s=...`).
+/// Never embeds the 6-digit pairing PIN or any secret in the URL.
+String buildShortUniversalPairUrl({
+  required String sessionId,
+  String? bouncerUrl,
+  String origin = constants.shortUniversalLinkOrigin,
+}) {
+  final cleanSession = sessionId.trim().toLowerCase();
+  if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(cleanSession)) {
+    throw const FormatException('Pairing session ID must be 32 lowercase hex characters');
+  }
+  final cleanOrigin = origin.endsWith('/')
+      ? origin.substring(0, origin.length - 1)
+      : origin;
+  final path = cleanOrigin == constants.shortUniversalLinkOrigin ? '/p' : '/pair';
+  final cleanBouncer = bouncerUrl?.trim().replaceFirst(RegExp(r'/+$'), '');
+  final query = <String, String>{
+    'v': '1',
+    's': cleanSession,
+    if (cleanBouncer != null &&
+        cleanBouncer.isNotEmpty &&
+        cleanBouncer != constants.unifiedWalletOrigin)
+      'b': cleanBouncer,
+  };
+  return Uri.parse('$cleanOrigin$path').replace(queryParameters: query).toString();
 }
 
 bool _isLoopbackHost(String host) {
@@ -360,10 +426,17 @@ BrowserConnectRequest parseBrowserConnectLink(
 
   final isNativeScheme = uri.scheme.toLowerCase() == 'lotus-auth';
   final walletHost = Uri.parse(constants.unifiedWalletOrigin).host.toLowerCase();
+  final shortHost = Uri.parse(constants.shortUniversalLinkOrigin).host.toLowerCase();
+  final host = uri.host.toLowerCase();
   final isUniversalLink =
       uri.scheme.toLowerCase() == 'https' &&
-      uri.host.toLowerCase() == walletHost &&
-      (uri.path == '/auth' || uri.path.startsWith('/auth/'));
+      ((host == walletHost &&
+              (uri.path == '/auth' || uri.path.startsWith('/auth/'))) ||
+          (host == shortHost &&
+              (uri.path == '/a' ||
+                  uri.path.startsWith('/a/') ||
+                  uri.path == '/auth' ||
+                  uri.path.startsWith('/auth/'))));
 
   if (!isNativeScheme && !isUniversalLink) {
     throw const BrowserConnectException(
