@@ -58,6 +58,7 @@ class _SyncDeviceContacts extends DeviceContacts {
   );
   final requests = <bool>[];
   final writes = <(String, String)>[];
+  final writtenNotes = <String?>[];
   bool allowWrite = true;
   bool fail = false;
 
@@ -66,12 +67,14 @@ class _SyncDeviceContacts extends DeviceContacts {
   @override
   Stream<void> get changes => events.stream;
   @override
-  Future<bool> writeLotusWebsite(
+  Future<bool> writeLotusContact(
     String contactId,
-    String addressOrPaymentCode,
-  ) async {
+    String addressOrPaymentCode, {
+    String? note,
+  }) async {
     if (!allowWrite) return false;
     writes.add((contactId, addressOrPaymentCode));
+    writtenNotes.add(note);
     return true;
   }
   @override
@@ -382,21 +385,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.testTextInput.isVisible, isTrue);
       await tester.enterText(
-        find.widgetWithText(TextField, 'Name'),
-        'Keyboard Alice',
+        find.widgetWithText(TextField, 'Payment code or address'),
+        address,
       );
       await tester.testTextInput.receiveAction(TextInputAction.next);
       await tester.pumpAndSettle();
-      tester.testTextInput.enterText(address);
+      tester.testTextInput.enterText('Keyboard Alice');
       await tester.pump();
       expect(
         tester
-            .widget<TextField>(
-              find.widgetWithText(TextField, 'Payment code or address'),
-            )
+            .widget<TextField>(find.widgetWithText(TextField, 'Name'))
             .controller!
             .text,
-        address,
+        'Keyboard Alice',
       );
       tester.view.viewInsets = const FakeViewPadding(bottom: 290);
       addTearDown(tester.view.resetViewInsets);
@@ -625,6 +626,30 @@ void main() {
       tester.testTextInput.enterText(address);
       await tester.pump();
       expect(find.text('Lotus address'), findsOneWidget);
+
+      // Verify address-first field order: Payment code or address -> Name -> Notes.
+      final addressY = tester.getTopLeft(destField).dy;
+      final nameY = tester
+          .getTopLeft(find.widgetWithText(TextField, 'Name'))
+          .dy;
+      final notesField = find.widgetWithText(TextField, 'Notes');
+      final notesY = tester.getTopLeft(notesField).dy;
+      expect(addressY, lessThan(nameY));
+      expect(nameY, lessThan(notesY));
+
+      // Entering a note saves it to ContactsModel, writes it back to OS Contacts, and displays it in Contact Details.
+      await tester.enterText(notesField, 'Met at Lotus meetup');
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      expect(model.contacts.single.note, 'Met at Lotus meetup');
+      expect(phone.writtenNotes, ['Met at Lotus meetup']);
+
+      await tester.tap(find.byTooltip('Contact actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Details'));
+      await tester.pumpAndSettle();
+      expect(find.text('Met at Lotus meetup'), findsOneWidget);
     },
   );
 }

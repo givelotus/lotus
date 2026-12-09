@@ -32,6 +32,7 @@ void main() {
                     Website(url: '$address?amount=100'),
                     Website(url: address),
                   ],
+                  notes: const [Note(note: 'Met at Lotus meetup')],
                 ).toJson(),
                 const Contact(id: 'b', displayName: 'Bob').toJson(),
               ];
@@ -46,14 +47,16 @@ void main() {
   );
 
   test(
-    'requests read access once, respects limited access and reads only websites',
+    'requests read access once, respects limited access and reads websites + notes',
     () async {
       const device = DeviceContacts();
       final snapshot = await device.read(requestPermission: true);
       expect(snapshot.status, PermissionStatus.limited);
       expect(snapshot.contacts.map((c) => c.name), ['Alice', 'Bob']);
       expect(snapshot.contacts.first.address, address);
+      expect(snapshot.contacts.first.note, 'Met at Lotus meetup');
       expect(snapshot.contacts.last.address, isNull);
+      expect(snapshot.contacts.last.note, isNull);
       expect(calls.map((c) => c.method), [
         'permissions.check',
         'permissions.request',
@@ -61,7 +64,10 @@ void main() {
         'permissions.check',
       ]);
       expect(calls[1].arguments, {'type': 'read'});
-      expect(calls[2].arguments['properties'], ['website']);
+      expect(
+        calls[2].arguments['properties'],
+        unorderedEquals(['website', 'note']),
+      );
       expect(calls[3].arguments, {'type': 'readWrite'});
       calls.clear();
       await device.read(requestPermission: true);
@@ -70,6 +76,42 @@ void main() {
         'crud.getAll',
         'permissions.check',
       ]);
+    },
+  );
+
+  test(
+    'read falls back cleanly to websites-only when OS notes entitlement is restricted',
+    () async {
+      status = 'granted';
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            switch (call.method) {
+              case 'permissions.check':
+                return status;
+              case 'crud.getAll':
+                final props = (call.arguments['properties'] as List).cast<String>();
+                if (props.contains('note')) {
+                  throw PlatformException(
+                    code: 'entitlement_error',
+                    message: 'Notes entitlement missing',
+                  );
+                }
+                return [
+                  Contact(
+                    id: 'a',
+                    displayName: 'Alice',
+                    websites: [Website(url: 'lotus:$address')],
+                  ).toJson(),
+                ];
+              default:
+                throw StateError('Unexpected native operation ${call.method}');
+            }
+          });
+
+      final snapshot = await const DeviceContacts().read();
+      expect(snapshot.contacts.single.address, address);
+      expect(snapshot.contacts.single.note, isNull);
     },
   );
 
@@ -158,9 +200,10 @@ void main() {
             }
           });
 
-      final wrote = await const DeviceContacts().writeLotusWebsite(
+      final wrote = await const DeviceContacts().writeLotusContact(
         'a',
         address,
+        note: 'Favorite espresso spot',
       );
       expect(wrote, isTrue);
       expect(calls.map((c) => c.method), [
@@ -178,8 +221,19 @@ void main() {
         'https://alice.example',
         'lotus:$address',
       ]);
+      final notes = (contactJson['notes'] as List).cast<Map<Object?, Object?>>();
+      expect(notes.single['note'], 'Favorite espresso spot');
     },
   );
+
+  test('mergeContactNotes updates in place, clears on empty, and preserves on null', () {
+    const existing = [Note(note: 'Old note'), Note(note: 'Secondary note')];
+    expect(mergeContactNotes(existing, null), existing);
+    expect(mergeContactNotes(existing, '   '), isEmpty);
+    final updated = mergeContactNotes(existing, '  New note  ');
+    expect(updated.map((n) => n.note).toList(), ['New note', 'Secondary note']);
+    expect(mergeContactNotes(const [], 'First note').single.note, 'First note');
+  });
 
   test(
     'writeLotusWebsite falls back cleanly to local-only when write permission is denied',

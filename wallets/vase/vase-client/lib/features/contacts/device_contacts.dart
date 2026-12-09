@@ -3,9 +3,10 @@ import 'package:flutter_contacts/flutter_contacts.dart';
 import 'contacts_model.dart';
 
 class DeviceContactLink {
-  const DeviceContactLink(this.id, this.name, this.address);
+  const DeviceContactLink(this.id, this.name, this.address, {this.note});
   final String id, name;
   final String? address;
+  final String? note;
 }
 
 class DeviceContactsSnapshot {
@@ -68,9 +69,34 @@ List<Website> mergeLotusWebsite(
   return merged;
 }
 
-/// Opt-in bridge to native OS Contacts supporting read sync and write-back of
-/// `lotus:<address-or-payment-code>` Website entries so contacts sync via
-/// iCloud / Android Contacts and export cleanly in `.vcf` vCards.
+/// Merges an updated [note] into an OS Contact's [existing] notes list.
+///
+/// - When [note] is `null`, returns [existing] unchanged.
+/// - When [note] is blank/empty, clears notes.
+/// - Otherwise updates the primary note in place (preserving metadata) or
+///   creates a new [Note] entry.
+List<Note> mergeContactNotes(List<Note> existing, String? note) {
+  if (note == null) return existing;
+  final trimmed = note.trim();
+  if (trimmed.isEmpty) return const <Note>[];
+  if (existing.isEmpty) return <Note>[Note(note: trimmed)];
+  return <Note>[
+    existing.first.copyWith(note: trimmed),
+    ...existing.skip(1),
+  ];
+}
+
+String? _firstNote(List<Note> notes) {
+  for (final entry in notes) {
+    final trimmed = entry.note.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+  }
+  return null;
+}
+
+/// Opt-in bridge to native OS Contacts supporting read sync and bi-directional
+/// write-back of `lotus:<address-or-payment-code>` Website entries and notes so
+/// contacts sync via iCloud / Android Contacts and export cleanly in `.vcf` vCards.
 class DeviceContacts {
   const DeviceContacts();
   bool get supported =>
@@ -102,9 +128,17 @@ class DeviceContacts {
         status != PermissionStatus.limited) {
       return DeviceContactsSnapshot(status, const []);
     }
-    final contacts = await FlutterContacts.getAll(
-      properties: {ContactProperty.website},
-    );
+    List<Contact> contacts;
+    try {
+      contacts = await FlutterContacts.getAll(
+        properties: {ContactProperty.website, ContactProperty.note},
+      );
+    } catch (_) {
+      // Gracefully fall back to websites-only if iOS notes entitlement is restricted.
+      contacts = await FlutterContacts.getAll(
+        properties: {ContactProperty.website},
+      );
+    }
     final result = <DeviceContactLink>[];
     for (final contact in contacts) {
       if (contact.id == null) continue;
@@ -118,21 +152,27 @@ class DeviceContacts {
         }
       }
       result.add(
-        DeviceContactLink(contact.id!, contact.displayName ?? '', address),
+        DeviceContactLink(
+          contact.id!,
+          contact.displayName ?? '',
+          address,
+          note: _firstNote(contact.notes),
+        ),
       );
     }
     final canWrite = await hasWritePermission();
     return DeviceContactsSnapshot(status, result, canWrite: canWrite);
   }
 
-  /// Writes or updates a `lotus:<address-or-payment-code>` Website entry on the
-  /// native OS Contact, preserving all existing non-Lotus websites. Requests
-  /// `PermissionType.readWrite` if not yet determined, returning `false` on
-  /// denial so callers fall back cleanly to local-only storage.
-  Future<bool> writeLotusWebsite(
+  /// Writes or updates a `lotus:<address-or-payment-code>` Website entry (and
+  /// optional [note]) on the native OS Contact in one update call, preserving
+  /// all existing non-Lotus websites. Requests `PermissionType.readWrite` if
+  /// not yet determined, returning `false` on denial.
+  Future<bool> writeLotusContact(
     String contactId,
-    String addressOrPaymentCode,
-  ) async {
+    String addressOrPaymentCode, {
+    String? note,
+  }) async {
     var status = await FlutterContacts.permissions.check(
       PermissionType.readWrite,
     );
@@ -145,35 +185,82 @@ class DeviceContacts {
         status != PermissionStatus.limited) {
       return false;
     }
-    final full = await FlutterContacts.get(
-      contactId,
-      properties: {ContactProperty.website},
-    );
+    Contact? full;
+    var notesReadable = true;
+    try {
+      full = await FlutterContacts.get(
+        contactId,
+        properties: {ContactProperty.website, ContactProperty.note},
+      );
+    } catch (_) {
+      notesReadable = false;
+      full = await FlutterContacts.get(
+        contactId,
+        properties: {ContactProperty.website},
+      );
+    }
     if (full == null) return false;
     final updatedWebsites = mergeLotusWebsite(
       full.websites,
       addressOrPaymentCode,
     );
-    await FlutterContacts.update(full.copyWith(websites: updatedWebsites));
+    final updatedNotes = (note != null && notesReadable)
+        ? mergeContactNotes(full.notes, note)
+        : full.notes;
+    try {
+      await FlutterContacts.update(
+        full.copyWith(websites: updatedWebsites, notes: updatedNotes),
+      );
+    } catch (_) {
+      if (note != null && notesReadable) {
+        // Fallback if OS rejects note update due to restricted entitlement.
+        await FlutterContacts.update(full.copyWith(websites: updatedWebsites));
+      } else {
+        rethrow;
+      }
+    }
     return true;
   }
+
+  /// Backwards-compatible alias for [writeLotusContact] without note updates.
+  Future<bool> writeLotusWebsite(
+    String contactId,
+    String addressOrPaymentCode,
+  ) => writeLotusContact(contactId, addressOrPaymentCode);
 
   Future<DeviceContactLink?> pick() async {
     final chosen = await FlutterContacts.native.showPicker();
     if (chosen?.id == null) return null;
     String? address;
+    String? note;
     if (await FlutterContacts.permissions.has(PermissionType.read)) {
-      final full = await FlutterContacts.get(
-        chosen!.id!,
-        properties: {ContactProperty.website},
-      );
+      Contact? full;
+      try {
+        full = await FlutterContacts.get(
+          chosen!.id!,
+          properties: {ContactProperty.website, ContactProperty.note},
+        );
+      } catch (_) {
+        full = await FlutterContacts.get(
+          chosen!.id!,
+          properties: {ContactProperty.website},
+        );
+      }
       for (final website in full?.websites ?? <Website>[]) {
         try {
           address = contactAddress(website.url);
           break;
         } catch (_) {}
       }
+      if (full != null) {
+        note = _firstNote(full.notes);
+      }
     }
-    return DeviceContactLink(chosen!.id!, chosen.displayName ?? '', address);
+    return DeviceContactLink(
+      chosen!.id!,
+      chosen.displayName ?? '',
+      address,
+      note: note,
+    );
   }
 }
