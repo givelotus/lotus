@@ -44,8 +44,8 @@ explicitly testing against a dedicated non-production origin):
 | `LOTUS_MEMBER_SPONSORSHIP_WEBHOOK_ENABLED` | Optional (`"1"`) | Enables `POST /api/member/sponsorship/webhook` forwarding with `Stripe-Signature`. Off by default. |
 
 > **IMPORTANT (IMPCD C1 Origin Isolation):** Production `lotus.net` **MUST** set
-> `LOTUS_CITIZENS_ORIGIN` to a **dedicated production Citizens origin** (for
-> example, `https://citizens-origin.lotus.net`) backed by production PostgreSQL
+> `LOTUS_CITIZENS_ORIGIN` to the **unified production Citizens origin** (for
+> example, `https://wallet.lotus.net`) backed by production PostgreSQL
 > and production credentials. **NEVER** point production `LOTUS_CITIZENS_ORIGIN`
 > at a staging, testnet, or preview Citizens backend.
 
