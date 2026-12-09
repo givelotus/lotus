@@ -6,8 +6,9 @@ import 'package:vase/features/settings/recovery_page.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/recovery_material.dart';
 
-const words =
+const legacyWords =
     'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+
 Uint8List random(int n) =>
     Uint8List.fromList(List.generate(n, (i) => (i * 13 + 9) & 255));
 
@@ -15,7 +16,7 @@ class BackupWallet extends WalletModel {
   BackupWallet() : super(null, initialize: false);
   final imports = <({String material, String passphrase})>[];
   @override
-  String get seed => words;
+  String get seed => legacyWords;
   @override
   String get password => 'Secret';
   @override
@@ -44,81 +45,152 @@ Future<BackupWallet> mount(WidgetTester tester, {bool restore = true}) async {
 
 void main() {
   testWidgets(
-    'BIP39 import preserves passphrase case and whitespace after confirmation',
+    'single Codex32 Recovery Code shows live valid checksum and restores exact wallet seed',
     (tester) async {
       final wallet = await mount(tester);
+      final code = encodeWalletRecoveryCode(legacyWords, 'Secret');
+      expect(code.startsWith('ms10vase'), isTrue);
+
       await tester.enterText(
         find.byKey(const ValueKey('recovery-input')),
-        words.toUpperCase(),
+        code,
       );
-      await tester.enterText(
-        find.byKey(const ValueKey('recovery-passphrase')),
-        ' Secret ',
-      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Valid BIP-93 Codex32 Recovery Code'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Restore'));
       await tester.pumpAndSettle();
       expect(wallet.imports, isEmpty);
-      await tester.tap(find.widgetWithText(TextButton, 'Restore wallet'));
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Restore wallet'));
       await tester.pumpAndSettle();
-      expect(wallet.imports.single, (material: words, passphrase: ' Secret '));
+      expect(wallet.imports.single.passphrase, '');
+      expect(
+        walletSeedBytes(wallet.imports.single.material, ''),
+        walletSeedBytes(legacyWords, 'Secret'),
+      );
     },
   );
-  testWidgets('all matching typed shares restore exact wallet material', (
+
+  testWidgets('auto-detects arbitrary non-preset threshold (4-of-9), shows live progress, and restores', (
     tester,
   ) async {
     final wallet = await mount(tester);
-    final shares = backupWalletMaterial(words, 'Secret', randomBytes: random);
+    final shares = encodeWalletCodex32Shares(
+      legacyWords,
+      'Secret',
+      threshold: 4,
+      shareCount: 9,
+      identifier: 'acde',
+      randomBytes: random,
+    );
+
+    // 1 of 4 entered -> live progress shows ID abcd
     await tester.enterText(
       find.byKey(const ValueKey('recovery-input')),
-      shares.join('\n'),
+      shares[0],
     );
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 4 shares entered (ID acde)'), findsOneWidget);
+
+    // 4 of 4 entered -> ready to restore
+    await tester.enterText(
+      find.byKey(const ValueKey('recovery-input')),
+      '${shares[0]}\n${shares[3]}\n${shares[6]}\n${shares[8]}',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('4 of 4 shares ready (ID acde)'), findsOneWidget);
+
     await tester.tap(find.widgetWithText(FilledButton, 'Restore'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Restore wallet'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Restore wallet'));
     await tester.pumpAndSettle();
     expect(wallet.imports.single.passphrase, '');
     expect(
       walletSeedBytes(wallet.imports.single.material, ''),
-      walletSeedBytes(words, 'Secret'),
+      walletSeedBytes(legacyWords, 'Secret'),
     );
   });
+
   testWidgets('invalid or incomplete shares cannot replace the wallet', (
     tester,
   ) async {
     final wallet = await mount(tester);
-    final share = backupWalletMaterial(words, '', randomBytes: random).first;
+    final share = encodeWalletCodex32Shares(
+      legacyWords,
+      '',
+      threshold: 2,
+      shareCount: 3,
+      randomBytes: random,
+    ).first;
     await tester.enterText(find.byKey(const ValueKey('recovery-input')), share);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('checksum-status')), findsOneWidget);
+
     await tester.tap(find.widgetWithText(FilledButton, 'Restore'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('recovery-error')), findsOneWidget);
     expect(find.text('Replace this wallet?'), findsNothing);
     expect(wallet.imports, isEmpty);
   });
+
   testWidgets('canceling restoration does not commit keys', (tester) async {
     final wallet = await mount(tester);
-    await tester.enterText(find.byKey(const ValueKey('recovery-input')), words);
+    final code = encodeWalletRecoveryCode(legacyWords, 'Secret');
+    await tester.enterText(find.byKey(const ValueKey('recovery-input')), code);
     await tester.tap(find.widgetWithText(FilledButton, 'Restore'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
     await tester.pumpAndSettle();
     expect(wallet.imports, isEmpty);
   });
+
   testWidgets(
-    'backup needs explicit generation and verifies saved shares without import',
+    'backup reveals Codex32 Recovery Code on demand, generates Shamir shares, and verifies them',
     (tester) async {
       final wallet = await mount(tester, restore: false);
-      expect(find.byType(SelectableText), findsNothing);
+      expect(find.byKey(const ValueKey('codex32-recovery-code')), findsNothing);
+      expect(find.textContaining('BIP39'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('reveal-recovery-code')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('codex32-recovery-code')), findsOneWidget);
+
+      // Tap-to-cycle clicker pill rolls through 2 of 3 -> 3 of 5 -> 5 of 7 -> 6 of 10 -> 2 of 3
+      final cyclePill = find.byKey(const ValueKey('scheme-cycle-pill'));
+      expect(find.text('2 of 3'), findsOneWidget);
+      await tester.tap(cyclePill);
+      await tester.pumpAndSettle();
+      expect(find.text('3 of 5'), findsOneWidget);
+      await tester.tap(cyclePill);
+      await tester.pumpAndSettle();
+      expect(find.text('5 of 7'), findsOneWidget);
+      await tester.tap(cyclePill);
+      await tester.pumpAndSettle();
+      expect(find.text('6 of 10'), findsOneWidget);
+      await tester.tap(cyclePill);
+      await tester.pumpAndSettle();
+      expect(find.text('2 of 3'), findsOneWidget);
+
       await tester.tap(
         find.widgetWithText(FilledButton, 'Generate recovery shares'),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(SelectableText), findsNWidgets(3));
+      expect(find.text('Share 1 of 3'), findsOneWidget);
+      expect(find.text('Share 3 of 3'), findsOneWidget);
+
       await tester.tap(find.text('Verify saved shares'));
       await tester.pumpAndSettle();
-      final shares = backupWalletMaterial(words, 'Secret', randomBytes: random);
+      final shares = encodeWalletCodex32Shares(
+        legacyWords,
+        'Secret',
+        threshold: 2,
+        shareCount: 3,
+        randomBytes: random,
+      );
       await tester.enterText(
         find.byKey(const ValueKey('verify-shares')),
-        shares.join('\n'),
+        '${shares[0]}\n${shares[1]}',
       );
       await tester.tap(find.widgetWithText(TextButton, 'Verify'));
       await tester.pumpAndSettle();
@@ -126,21 +198,26 @@ void main() {
       expect(wallet.imports, isEmpty);
     },
   );
-  testWidgets('backgrounding clears shown shares and import input', (
+
+  testWidgets('backgrounding clears revealed code, shares, and import input', (
     tester,
   ) async {
     await mount(tester, restore: false);
-    await tester.tap(
-      find.widgetWithText(FilledButton, 'Generate recovery shares'),
-    );
+    await tester.tap(find.byKey(const ValueKey('reveal-recovery-code')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('codex32-recovery-code')), findsOneWidget);
+
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pumpAndSettle();
-    expect(find.byType(SelectableText), findsNothing);
+    expect(find.byKey(const ValueKey('codex32-recovery-code')), findsNothing);
+
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.tap(find.text('Restore'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('recovery-input')), words);
+    await tester.enterText(
+      find.byKey(const ValueKey('recovery-input')),
+      'ms10vase',
+    );
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pumpAndSettle();
     final input = tester.widget<TextField>(
