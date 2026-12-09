@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:vase/config/lotus_tokens.dart';
+import 'package:vase/features/notifications/inbox_controller.dart';
+import 'package:vase/features/notifications/inbox_sheet.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
 import 'package:vase/features/wallet/tx_notes_store.dart';
 import 'package:vase/utils/currency.dart';
@@ -558,6 +560,8 @@ class WalletLedgerList extends StatefulWidget {
     super.key,
     required this.entries,
     this.notesStore,
+    this.inboxController,
+    this.onPayRequest,
     this.hasMore = false,
     this.loadingMore = false,
     this.onLoadMore,
@@ -568,6 +572,8 @@ class WalletLedgerList extends StatefulWidget {
 
   final List<WalletLedgerEntry> entries;
   final TxNotesStore? notesStore;
+  final InboxController? inboxController;
+  final ValueChanged<InboxItem>? onPayRequest;
   final bool hasMore;
   final bool loadingMore;
   final VoidCallback? onLoadMore;
@@ -798,13 +804,42 @@ class _WalletLedgerListState extends State<WalletLedgerList> {
     );
   }
 
+  InboxController? _resolveInbox(BuildContext context) {
+    if (widget.inboxController != null) return widget.inboxController;
+    try {
+      return Provider.of<InboxController?>(context, listen: false);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = widget.notesStore;
-    if (store == null) return _buildList(context);
-    return ListenableBuilder(
-      listenable: store,
-      builder: (context, _) => _buildList(context),
+    final inbox = _resolveInbox(context);
+    final ledger = store == null
+        ? _buildList(context)
+        : ListenableBuilder(
+            listenable: store,
+            builder: (context, _) => _buildList(context),
+          );
+    if (inbox == null) return ledger;
+
+    final banner = PendingRequestsPinnedBanner(
+      controller: inbox,
+      onPayRequest: widget.onPayRequest,
+    );
+    if (widget.shrinkWrap) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [banner, ledger],
+      );
+    }
+    return Column(
+      children: [
+        banner,
+        Expanded(child: ledger),
+      ],
     );
   }
 }
@@ -814,6 +849,8 @@ class WalletView extends StatelessWidget {
     super.key,
     this.entries = const [],
     this.notesStore,
+    this.inboxController,
+    this.onPayRequest,
     this.hasMore = false,
     this.loadingMore = false,
     this.onLoadMore,
@@ -822,6 +859,8 @@ class WalletView extends StatelessWidget {
 
   final List<WalletLedgerEntry> entries;
   final TxNotesStore? notesStore;
+  final InboxController? inboxController;
+  final ValueChanged<InboxItem>? onPayRequest;
   final bool hasMore;
   final bool loadingMore;
   final VoidCallback? onLoadMore;
@@ -848,11 +887,13 @@ class WalletView extends StatelessWidget {
             ),
           ),
         ),
-        if (entries.isNotEmpty)
+        if (entries.isNotEmpty || inboxController != null)
           Expanded(
             child: WalletLedgerList(
               entries: entries,
               notesStore: notesStore,
+              inboxController: inboxController,
+              onPayRequest: onPayRequest,
               hasMore: hasMore,
               loadingMore: loadingMore,
               onLoadMore: onLoadMore,

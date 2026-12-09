@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/features/connect/browser_connect.dart';
 import 'package:vase/features/connect/browser_connect_sheet.dart';
+import 'package:vase/features/notifications/inbox_controller.dart';
+import 'package:vase/features/notifications/inbox_sheet.dart';
 import 'package:vase/features/pairing/vase_pairing.dart';
 import 'package:vase/features/send/qr_view.dart';
 import 'package:vase/features/send/send_model.dart';
@@ -27,6 +29,9 @@ class HomePage extends StatefulWidget {
     this.onBalanceTap,
     this.onReceive,
     this.onContacts,
+    this.inboxController,
+    this.onInboxTap,
+    this.onPayRequest,
   });
 
   final ScannerBuilder? scannerBuilder;
@@ -35,6 +40,9 @@ class HomePage extends StatefulWidget {
   final VoidCallback? onBalanceTap;
   final VoidCallback? onReceive;
   final VoidCallback? onContacts;
+  final InboxController? inboxController;
+  final VoidCallback? onInboxTap;
+  final ValueChanged<InboxItem>? onPayRequest;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -43,6 +51,36 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   bool _detailsOpen = false;
   double _verticalDrag = 0;
+  InboxController? _ownedInbox;
+
+  InboxController _resolveInbox(BuildContext context) {
+    if (widget.inboxController != null) return widget.inboxController!;
+    try {
+      return context.read<InboxController>();
+    } on ProviderNotFoundException {
+      return _ownedInbox ??= InboxController();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ownedInbox?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openInbox(InboxController controller) async {
+    if (_detailsOpen) return;
+    setState(() => _detailsOpen = true);
+    try {
+      await showInboxSheet(
+        context,
+        controller: controller,
+        onPayRequest: widget.onPayRequest,
+      );
+    } finally {
+      if (mounted) setState(() => _detailsOpen = false);
+    }
+  }
 
   Future<void> _openPage(String path) async {
     if (_detailsOpen) return;
@@ -245,58 +283,133 @@ class _HomePageState extends State<HomePage> {
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                    child: Semantics(
-                      button: true,
-                      label: 'Open balance and transaction history',
-                      child: GestureDetector(
-                        key: const ValueKey('home-balance-pill'),
-                        onTap: () {
-                          HapticFeedback.lightImpact();
-                          if (widget.onBalanceTap != null) {
-                            widget.onBalanceTap!();
-                          } else {
-                            _openPage('/history');
-                          }
-                        },
-                        child: _FrostedPill(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 8,
-                                height: 8,
-                                margin: const EdgeInsets.only(right: 10),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: balance != null
-                                      ? LotusTokens.darkSemanticSuccess
-                                      : walletError != null
-                                      ? LotusTokens.darkSemanticDanger
-                                      : LotusTokens.darkAccentPrimary,
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Semantics(
+                            button: true,
+                            label: 'Open balance and transaction history',
+                            child: GestureDetector(
+                              key: const ValueKey('home-balance-pill'),
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                if (widget.onBalanceTap != null) {
+                                  widget.onBalanceTap!();
+                                } else {
+                                  _openPage('/history');
+                                }
+                              },
+                              child: _FrostedPill(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                  vertical: 10,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 8,
+                                      height: 8,
+                                      margin: const EdgeInsets.only(right: 10),
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: balance != null
+                                            ? LotusTokens.darkSemanticSuccess
+                                            : walletError != null
+                                            ? LotusTokens.darkSemanticDanger
+                                            : LotusTokens.darkAccentPrimary,
+                                      ),
+                                    ),
+                                    Text(
+                                      balance == null
+                                          ? (walletError == null
+                                                ? 'Loading balance…'
+                                                : initialized
+                                                ? 'Balance unavailable'
+                                                : 'Wallet unavailable')
+                                          : formatAmount(amount: balance),
+                                      style: const TextStyle(
+                                        color: LotusTokens.darkInkPrimary,
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.2,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              Text(
-                                balance == null
-                                    ? (walletError == null
-                                          ? 'Loading balance…'
-                                          : initialized
-                                          ? 'Balance unavailable'
-                                          : 'Wallet unavailable')
-                                    : formatAmount(amount: balance),
-                                style: const TextStyle(
-                                  color: LotusTokens.darkInkPrimary,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.2,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: ListenableBuilder(
+                              listenable: _resolveInbox(context),
+                              builder: (context, _) {
+                                final inbox = _resolveInbox(context);
+                                final hasUnread = inbox.hasUnread;
+                                return Semantics(
+                                  button: true,
+                                  label: hasUnread
+                                      ? 'Open inbox (${inbox.unreadCount} unread)'
+                                      : 'Open inbox',
+                                  child: GestureDetector(
+                                    key: const ValueKey(
+                                      'home-notification-bell',
+                                    ),
+                                    onTap: () {
+                                      HapticFeedback.lightImpact();
+                                      if (widget.onInboxTap != null) {
+                                        widget.onInboxTap!();
+                                      } else {
+                                        _openInbox(inbox);
+                                      }
+                                    },
+                                    child: _FrostedPill(
+                                      padding: const EdgeInsets.all(11),
+                                      child: Stack(
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          Icon(
+                                            hasUnread
+                                                ? Icons.notifications_rounded
+                                                : Icons
+                                                      .notifications_none_rounded,
+                                            size: 22,
+                                            color: LotusTokens.darkInkPrimary,
+                                          ),
+                                          if (hasUnread)
+                                            Positioned(
+                                              top: -1,
+                                              right: -1,
+                                              child: Container(
+                                                key: const ValueKey(
+                                                  'home-notification-unread-dot',
+                                                ),
+                                                width: 8,
+                                                height: 8,
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color: LotusTokens
+                                                      .darkAccentPrimary,
+                                                  border: Border.all(
+                                                    color: LotusTokens
+                                                        .darkSurfaceBg,
+                                                    width: 1.5,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
