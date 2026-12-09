@@ -188,7 +188,7 @@ ls std/</code></pre>
     <h3 id="testnet-api" tabindex="-1">{{ t('developersPage.quickstart.step3.heading') }}</h3>
     <p>
       {{ t('developersPage.quickstart.step3.p1') }} <code>0.34.1-testnet.1</code>
-      {{ t('developersPage.quickstart.step3.p2') }}<NuxtLink :to="lp('/downloads/#linux-testnet')">{{ t('developersPage.quickstart.step3.downloadVerifyLink') }}</NuxtLink>{{ t('developersPage.quickstart.step3.p3') }}
+      {{ t('developersPage.quickstart.step3.p2') }}<NuxtLink :to="lp('/downloads/')">{{ t('developersPage.quickstart.step3.downloadVerifyLink') }}</NuxtLink>{{ t('developersPage.quickstart.step3.p3') }}
     </p>
     <pre tabindex="0" :aria-label="t('developersPage.quickstart.step3.preAria1')"><code>mkdir -p api-testnet-data
 ./lotusd -testnet -datadir="$PWD/api-testnet-data" \
@@ -201,7 +201,7 @@ curl -fsS http://127.0.0.1:18331/blockchain-info -o chain-tip.pb
 curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
     <p class="note">
       {{ t('developersPage.quickstart.step3.noteBefore') }}<code>chain: test</code>{{ t('developersPage.quickstart.step3.noteMid') }}
-      <NuxtLink :to="lp('/downloads/#linux-testnet')">{{ t('developersPage.quickstart.step3.peeringLink') }}</NuxtLink>.
+      <NuxtLink :to="lp('/downloads/')">{{ t('developersPage.quickstart.step3.peeringLink') }}</NuxtLink>.
     </p>
 
     <h2 id="stack">{{ t('developersPage.stack.heading') }}</h2>
@@ -222,9 +222,7 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
       <code>browser-connect/1</code>{{ t('developersPage.walletConnection.p1After') }}
     </p>
     <p>
-      {{ t('developersPage.walletConnection.p2Before') }} <NuxtLink :to="lp('/wallets/#vase')">{{ t('developersPage.walletConnection.vaseWeb') }}</NuxtLink>
-      <template v-if="config.publicWallet"> {{ t('developersPage.walletConnection.onPublicTestnet') }}</template>{{ t('developersPage.walletConnection.p2Or') }}
-      <NuxtLink :to="lp('/learn/payment/#check-the-receipt')" no-prefetch>{{ t('developersPage.walletConnection.receiptLink') }}</NuxtLink>.
+      {{ t('developersPage.walletConnection.p2Before') }} <NuxtLink :to="lp('/wallets/#vase')">{{ t('developersPage.walletConnection.vaseWeb') }}</NuxtLink>.
     </p>
 
     <h2 id="tools">{{ t('developersPage.tools.heading') }}</h2>

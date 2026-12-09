@@ -55,12 +55,7 @@ useHead({
           <p>
             {{ t('gameplanPage.tryToday.testXpi.body') }}
           </p>
-          <NuxtLink :to="lp('/get-started/#get-xpi')">{{ t('gameplanPage.tryToday.testXpi.link') }}</NuxtLink>
-        </li>
-        <li>
-          <h3>{{ t('gameplanPage.tryToday.payment.title') }}</h3>
-          <p>{{ t('gameplanPage.tryToday.payment.body') }}</p>
-          <NuxtLink :to="lp('/learn/payment/')">{{ t('gameplanPage.tryToday.payment.link') }}</NuxtLink>
+          <NuxtLink :to="lp('/get-started/')">{{ t('gameplanPage.tryToday.testXpi.link') }}</NuxtLink>
         </li>
         <li>
           <h3>{{ t('gameplanPage.tryToday.neighborhood.title') }}</h3>

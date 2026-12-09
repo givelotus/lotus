@@ -637,9 +637,6 @@ const phases = computed(() => [
             <p class="ri-highlight-body">{{ k("highlight.body") }}</p>
             <div v-if="!embedded" class="ri-highlight-actions">
               <NuxtLink class="ri-cta-primary" :to="lp('/get-started/')">{{ k("highlight.startCta") }}</NuxtLink>
-              <button type="button" class="ri-cta-share" aria-live="polite" @click="sharePage">
-                {{ shareCopied ? k("highlight.shared") : k("highlight.shareCta") }}
-              </button>
             </div>
             <p class="ri-highlight-disclaimer">{{ k("highlight.disclaimer") }}</p>
           </div>

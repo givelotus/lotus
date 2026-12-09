@@ -115,6 +115,51 @@ function extractPlaceholders(text) {
   return [...matches].sort()
 }
 
+function walkSourceFiles(dir, exts, out = []) {
+  if (!fs.existsSync(dir)) return out
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) walkSourceFiles(full, exts, out)
+    else if (entry.isFile() && exts.some((e) => entry.name.endsWith(e))) out.push(full)
+  }
+  return out
+}
+
+function findUnusedKeys(canonicalMap) {
+  const sourceFiles = walkSourceFiles(appDir, [".vue", ".ts", ".js"])
+  const usedExact = new Set()
+  const dynamicPrefixes = new Set()
+
+  const stringLitRe = /["']([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+)["']/g
+  const tplPrefixRe = /`([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*)\.\$\{/g
+  const scopedKRe = /\bk\(\s*["']([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*)["']\s*(?:,|\))/g
+
+  for (const file of sourceFiles) {
+    if (file.includes(`${path.sep}locales${path.sep}`)) continue
+    const src = fs.readFileSync(file, "utf8")
+    let m
+    while ((m = stringLitRe.exec(src)) !== null) usedExact.add(m[1])
+    while ((m = tplPrefixRe.exec(src)) !== null) dynamicPrefixes.add(`${m[1]}.`)
+    if (src.includes("raptureInfographic.")) {
+      while ((m = scopedKRe.exec(src)) !== null) usedExact.add(`raptureInfographic.${m[1]}`)
+    }
+  }
+
+  const unused = []
+  for (const key of canonicalMap.keys()) {
+    if (usedExact.has(key)) continue
+    let matchedDynamic = false
+    for (const pref of dynamicPrefixes) {
+      if (key.startsWith(pref)) {
+        matchedDynamic = true
+        break
+      }
+    }
+    if (!matchedDynamic) unused.push(key)
+  }
+  return unused
+}
+
 function main() {
   if (!fs.existsSync(localesDir)) {
     console.error(`i18n check failed: locales directory not found at ${localesDir}`)
@@ -193,6 +238,17 @@ function main() {
 
   const counts = summary.map(({ file, keys }) => `${file.replace(/\.json$/, "")}=${keys}`).join(", ")
   console.log(`i18n check passed (${files.length} locales, ${canonicalMap.size} keys each, ${lintStats.pageCount} pages + ${lintStats.scannedVueCount} Vue files linted: ${counts})`)
+
+  if (process.argv.includes("--unused") || process.argv.includes("--strict-unused")) {
+    const unused = findUnusedKeys(canonicalMap)
+    if (unused.length > 0) {
+      console.warn(`Found ${unused.length} potentially unused i18n key(s) in ${canonicalFile}:`)
+      for (const k of unused) console.warn(`  - ${k}`)
+      if (process.argv.includes("--strict-unused")) process.exit(1)
+    } else {
+      console.log(`Dead-key check passed: 0 unused keys in ${canonicalFile}.`)
+    }
+  }
 }
 
 main()

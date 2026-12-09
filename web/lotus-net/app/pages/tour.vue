@@ -3,17 +3,14 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   US_1971_2025_ANNUAL_PP,
-  US_1971_2025_WID_BOTTOM50,
-  US_1971_2025_WID_TOP10,
+  US_1971_2025_WID_TOP01,
+  US_1971_2025_WID_TOP1,
 } from "../data/empiricalBenchmarks";
 import {
   CREDIT_MONEY_PRESETS,
   runCreditMoneySim,
 } from "../sim/creditMoneyAbm";
-import {
-  CURRENCY_COMP_PRESETS,
-  runCurrencyCompSim,
-} from "../sim/currencyCompetitionAbm";
+import economicRapturePresets from "../data/economic-rapture-presets.json";
 
 const lp = useLocalizedHref();
 const { t } = useI18n({ useScope: "global" });
@@ -163,21 +160,23 @@ onBeforeUnmount(() => {
   stopSlide5Play();
 });
 
-// Slide 1 interactive state: 1971..2025 FRED CPIAUCSL & WID.world scrubber (starts at 1971 and autoplays)
+// Slide 1 interactive state: 1971..2025 FRED CPIAUCSL & WID.world scrubber (starts at 1971 and autoplays smoothly)
 const slide1Year = ref<number>(1971);
 const slide1Playing = ref<boolean>(false);
-let slide1Timer: ReturnType<typeof setInterval> | null = null;
+let slide1Raf: number | null = null;
+let slide1LastTs: number | null = null;
 let slide1StartDelay: ReturnType<typeof setTimeout> | null = null;
 
 function stopSlide1Play() {
   slide1Playing.value = false;
+  slide1LastTs = null;
   if (slide1StartDelay) {
     clearTimeout(slide1StartDelay);
     slide1StartDelay = null;
   }
-  if (slide1Timer) {
-    clearInterval(slide1Timer);
-    slide1Timer = null;
+  if (slide1Raf !== null) {
+    cancelAnimationFrame(slide1Raf);
+    slide1Raf = null;
   }
 }
 
@@ -187,13 +186,23 @@ function startSlide1Play() {
     slide1Year.value = 1971;
   }
   slide1Playing.value = true;
-  slide1Timer = setInterval(() => {
-    if (slide1Year.value >= 2025) {
-      stopSlide1Play();
-      return;
+  const yearsPerSec = 54 / 5.5;
+  const tick = (ts: number) => {
+    if (!slide1Playing.value) return;
+    if (slide1LastTs !== null) {
+      const dt = Math.min(0.1, (ts - slide1LastTs) / 1000);
+      const next = slide1Year.value + dt * yearsPerSec;
+      if (next >= 2025) {
+        slide1Year.value = 2025;
+        stopSlide1Play();
+        return;
+      }
+      slide1Year.value = next;
     }
-    slide1Year.value += 1;
-  }, 110);
+    slide1LastTs = ts;
+    slide1Raf = requestAnimationFrame(tick);
+  };
+  slide1Raf = requestAnimationFrame(tick);
 }
 
 function scheduleSlide1Autoplay() {
@@ -214,17 +223,58 @@ function toggleSlide1Play() {
   startSlide1Play();
 }
 
+function interpSeries(series: readonly number[], pos: number): number {
+  const clamped = Math.max(0, Math.min(series.length - 1, pos));
+  const lo = Math.floor(clamped);
+  const hi = Math.min(series.length - 1, lo + 1);
+  const frac = clamped - lo;
+  return series[lo]! + (series[hi]! - series[lo]!) * frac;
+}
+
 const slide1Data = computed(() => {
-  const idx = Math.max(0, Math.min(54, slide1Year.value - 1971));
-  const pp = US_1971_2025_ANNUAL_PP[idx] ?? 12.6;
-  const top10 = US_1971_2025_WID_TOP10[idx] ?? 69.5;
-  const bottom50 = US_1971_2025_WID_BOTTOM50[idx] ?? 1.0;
+  const pos = Math.max(0, Math.min(54, slide1Year.value - 1971));
+  const pp = interpSeries(US_1971_2025_ANNUAL_PP, pos);
+  const top1 = interpSeries(US_1971_2025_WID_TOP1, pos);
+  const top01 = interpSeries(US_1971_2025_WID_TOP01, pos);
   return {
-    year: slide1Year.value,
+    year: Math.round(slide1Year.value),
     dollarValue: (pp / 100).toFixed(2),
     ppPct: Math.round(pp),
-    top10Pct: top10.toFixed(1),
-    bottom50Pct: bottom50.toFixed(1),
+    top1Pct: top1.toFixed(1),
+    top01Pct: top01.toFixed(1),
+  };
+});
+
+const s1X = (i: number) => 48 + (i / 54) * 512;
+const s1Y = (pp: number) => 136 - (pp / 100) * 118;
+const slide1FullPath = US_1971_2025_ANNUAL_PP.map(
+  (pp, i) => `${i === 0 ? "M" : "L"}${s1X(i).toFixed(1)},${s1Y(pp).toFixed(1)}`,
+).join(" ");
+
+const slide1Chart = computed(() => {
+  const pos = Math.max(0, Math.min(54, slide1Year.value - 1971));
+  const lo = Math.floor(pos);
+  const segs: string[] = [];
+  for (let i = 0; i <= lo; i += 1) {
+    segs.push(`${i === 0 ? "M" : "L"}${s1X(i).toFixed(1)},${s1Y(US_1971_2025_ANNUAL_PP[i]!).toFixed(1)}`);
+  }
+  const curPp = interpSeries(US_1971_2025_ANNUAL_PP, pos);
+  const xEnd = s1X(pos);
+  const yEnd = s1Y(curPp);
+  if (pos > lo) {
+    segs.push(`L${xEnd.toFixed(1)},${yEnd.toFixed(1)}`);
+  }
+  const linePath = segs.join(" ");
+  const areaPath = `${linePath} L${xEnd.toFixed(1)},136 L48.0,136 Z`;
+  const pillX = Math.max(78, Math.min(530, xEnd));
+  const pillY = yEnd < 44 ? yEnd + 20 : yEnd - 18;
+  return {
+    linePath,
+    areaPath,
+    xEnd,
+    yEnd,
+    pillX,
+    pillY,
   };
 });
 
@@ -300,18 +350,20 @@ const SLIDE4_COFFEE = {
 } as const;
 const slide4Year = ref<number>(0);
 const slide4Playing = ref<boolean>(false);
-let slide4Timer: ReturnType<typeof setInterval> | null = null;
+let slide4Raf: number | null = null;
+let slide4LastTs: number | null = null;
 let slide4StartDelay: ReturnType<typeof setTimeout> | null = null;
 
 function stopSlide4Play() {
   slide4Playing.value = false;
+  slide4LastTs = null;
   if (slide4StartDelay) {
     clearTimeout(slide4StartDelay);
     slide4StartDelay = null;
   }
-  if (slide4Timer) {
-    clearInterval(slide4Timer);
-    slide4Timer = null;
+  if (slide4Raf !== null) {
+    cancelAnimationFrame(slide4Raf);
+    slide4Raf = null;
   }
 }
 
@@ -321,13 +373,23 @@ function startSlide4Play() {
     slide4Year.value = 0;
   }
   slide4Playing.value = true;
-  slide4Timer = setInterval(() => {
-    if (slide4Year.value >= 10) {
-      stopSlide4Play();
-      return;
+  const yearsPerSec = 10 / 3.2;
+  const tick = (ts: number) => {
+    if (!slide4Playing.value) return;
+    if (slide4LastTs !== null) {
+      const dt = Math.min(0.1, (ts - slide4LastTs) / 1000);
+      const next = slide4Year.value + dt * yearsPerSec;
+      if (next >= 10) {
+        slide4Year.value = 10;
+        stopSlide4Play();
+        return;
+      }
+      slide4Year.value = next;
     }
-    slide4Year.value += 1;
-  }, 240);
+    slide4LastTs = ts;
+    slide4Raf = requestAnimationFrame(tick);
+  };
+  slide4Raf = requestAnimationFrame(tick);
 }
 
 function scheduleSlide4Autoplay() {
@@ -356,67 +418,90 @@ function s4Y(price: number): number {
   return 148 - (Math.max(0, Math.min(9, price)) / 9) * 134;
 }
 function s4Path(series: readonly number[], maxYr: number): string {
+  const clamped = Math.max(0, Math.min(10, maxYr));
+  const lo = Math.floor(clamped);
   const pts: string[] = [];
-  for (let i = 0; i <= maxYr; i += 1) {
+  for (let i = 0; i <= lo; i += 1) {
     pts.push(`${i === 0 ? "M" : "L"}${s4X(i).toFixed(1)},${s4Y(series[i]!).toFixed(1)}`);
+  }
+  if (clamped > lo) {
+    const cur = interpSeries(series, clamped);
+    pts.push(`L${s4X(clamped).toFixed(1)},${s4Y(cur).toFixed(1)}`);
   }
   return pts.join(" ");
 }
 const slide4Chart = computed(() => {
-  const yr = slide4Year.value;
+  const yr = Math.max(0, Math.min(10, slide4Year.value));
+  const fiatNow = interpSeries(SLIDE4_COFFEE.fiat, yr);
+  const btcNow = interpSeries(SLIDE4_COFFEE.btc, yr);
+  const lotusNow = interpSeries(SLIDE4_COFFEE.lotus, yr);
   return {
-    yr,
+    yr: Math.round(yr),
     fiatPath: s4Path(SLIDE4_COFFEE.fiat, yr),
     btcPath: s4Path(SLIDE4_COFFEE.btc, yr),
     lotusPath: s4Path(SLIDE4_COFFEE.lotus, yr),
-    fiatVal: SLIDE4_COFFEE.fiat[yr]!.toFixed(2),
-    btcVal: SLIDE4_COFFEE.btc[yr]!.toFixed(2),
-    lotusVal: SLIDE4_COFFEE.lotus[yr]!.toFixed(2),
+    fiatVal: fiatNow.toFixed(2),
+    btcVal: btcNow.toFixed(2),
+    lotusVal: lotusNow.toFixed(2),
     xEnd: s4X(yr),
-    fiatY: s4Y(SLIDE4_COFFEE.fiat[yr]!),
-    btcY: s4Y(SLIDE4_COFFEE.btc[yr]!),
-    lotusY: s4Y(SLIDE4_COFFEE.lotus[yr]!),
+    fiatY: s4Y(fiatNow),
+    btcY: s4Y(btcNow),
+    lotusY: s4Y(lotusNow),
   };
 });
 
-// Slide 5 interactive state: live Kiyotaki-Wright / Taleb committed-minority slider (0..15%, starts at 0% and autoplays to 8%)
-const slide5MinorityPct = ref<number>(0);
+// Slide 5 interactive state: exact /economic-rapture/ global S-curve + log AVU price overlay (2027..2087, 60fps)
+type Slide5Scenario = "early" | "typical" | "late";
+const slide5Scenario = ref<Slide5Scenario>("typical");
+const slide5Year = ref<number>(2027);
 const slide5Playing = ref<boolean>(false);
-let slide5Timer: ReturnType<typeof setInterval> | null = null;
+let slide5Raf: number | null = null;
+let slide5LastTs: number | null = null;
 let slide5StartDelay: ReturnType<typeof setTimeout> | null = null;
 
 function stopSlide5Play() {
   slide5Playing.value = false;
+  slide5LastTs = null;
   if (slide5StartDelay) {
     clearTimeout(slide5StartDelay);
     slide5StartDelay = null;
   }
-  if (slide5Timer) {
-    clearInterval(slide5Timer);
-    slide5Timer = null;
+  if (slide5Raf !== null) {
+    cancelAnimationFrame(slide5Raf);
+    slide5Raf = null;
   }
 }
 
 function startSlide5Play() {
   stopSlide5Play();
-  if (slide5MinorityPct.value >= 8) {
-    slide5MinorityPct.value = 0;
+  if (slide5Year.value >= 2087) {
+    slide5Year.value = 2027;
   }
   slide5Playing.value = true;
-  slide5Timer = setInterval(() => {
-    if (slide5MinorityPct.value >= 8) {
-      stopSlide5Play();
-      return;
+  const yearsPerSec = 60 / 4.2;
+  const tick = (ts: number) => {
+    if (!slide5Playing.value) return;
+    if (slide5LastTs !== null) {
+      const dt = Math.min(0.1, (ts - slide5LastTs) / 1000);
+      const next = slide5Year.value + dt * yearsPerSec;
+      if (next >= 2087) {
+        slide5Year.value = 2087;
+        stopSlide5Play();
+        return;
+      }
+      slide5Year.value = next;
     }
-    slide5MinorityPct.value = Math.min(8, Number((slide5MinorityPct.value + 0.5).toFixed(1)));
-  }, 140);
+    slide5LastTs = ts;
+    slide5Raf = requestAnimationFrame(tick);
+  };
+  slide5Raf = requestAnimationFrame(tick);
 }
 
 function scheduleSlide5Autoplay() {
   stopSlide5Play();
   slide5StartDelay = setTimeout(() => {
     slide5StartDelay = null;
-    if (currentSlide.value === 4 && slide5MinorityPct.value < 8) {
+    if (currentSlide.value === 4 && slide5Year.value < 2087) {
       startSlide5Play();
     }
   }, 450);
@@ -429,17 +514,88 @@ function toggleSlide5Play() {
   }
   startSlide5Play();
 }
-const slide5Result = computed(() => {
-  const res = runCurrencyCompSim(
-    {
-      ...CURRENCY_COMP_PRESETS.emerging_crisis.params,
-      agentCount: 150,
-      intransigentMinorityPct: slide5MinorityPct.value,
-      seedMiningGifting: Math.min(90, 25 + slide5MinorityPct.value * 4),
-    },
-    120,
-  );
-  return res.latest;
+
+function formatUsersShort(u: number): string {
+  if (u >= 1e9) return `${(u / 1e9).toFixed(2)}B`;
+  if (u >= 1e6) return `${(u / 1e6).toFixed(0)}M`;
+  if (u >= 1e3) return `${(u / 1e3).toFixed(0)}k`;
+  return String(Math.round(u));
+}
+
+function formatAvuShort(avu: number): string {
+  if (avu >= 1) return `${avu.toFixed(2)} AVU`;
+  if (avu >= 0.01) return `${avu.toFixed(2)} AVU`;
+  if (avu >= 0.001) return `${avu.toFixed(3)} AVU`;
+  return "<0.001 AVU";
+}
+
+const slide5Curves = economicRapturePresets.modest.curves;
+
+const slide5Chart = computed(() => {
+  const c = slide5Curves[slide5Scenario.value];
+  const tArr = c.t;
+  const usersArr = c.users.median;
+  const avuArr = c.price.map((usd: number) => Math.max(1e-5, usd / 0.1));
+  const n = tArr.length - 1; // 120 (0.5 yr steps from 2027 to 2087)
+
+  const xAtYr = (yr: number) => 46 + ((yr - 2027) / 60) * 474;
+  const yUsers = (u: number) => 148 - (Math.max(0, Math.min(7e9, u)) / 7e9) * 122;
+  // Log10 scale from 1e-5 (-5) to 10 (+1) -> span of 6 decades
+  const yAvu = (avu: number) => {
+    const logv = Math.max(-5, Math.min(1, Math.log10(Math.max(1e-5, avu))));
+    return 148 - ((logv + 5) / 6) * 122;
+  };
+
+  const fullAcceptPath = usersArr
+    .map((u: number, i: number) => `${i === 0 ? "M" : "L"}${xAtYr(tArr[i]!).toFixed(1)},${yUsers(u).toFixed(1)}`)
+    .join(" ");
+  const fullPricePath = avuArr
+    .map((v: number, i: number) => `${i === 0 ? "M" : "L"}${xAtYr(tArr[i]!).toFixed(1)},${yAvu(v).toFixed(1)}`)
+    .join(" ");
+
+  const yr = Math.max(2027, Math.min(2087, slide5Year.value));
+  const pos = ((yr - 2027) / 60) * n;
+  const lo = Math.floor(pos);
+  const curUsers = interpSeries(usersArr, pos);
+  const curAvu = interpSeries(avuArr, pos);
+  const xEnd = xAtYr(yr);
+  const acceptYEnd = yUsers(curUsers);
+  const priceYEnd = yAvu(curAvu);
+
+  const aSegs: string[] = [];
+  const pSegs: string[] = [];
+  for (let i = 0; i <= lo; i += 1) {
+    const x = xAtYr(tArr[i]!).toFixed(1);
+    aSegs.push(`${i === 0 ? "M" : "L"}${x},${yUsers(usersArr[i]!).toFixed(1)}`);
+    pSegs.push(`${i === 0 ? "M" : "L"}${x},${yAvu(avuArr[i]!).toFixed(1)}`);
+  }
+  if (pos > lo) {
+    aSegs.push(`L${xEnd.toFixed(1)},${acceptYEnd.toFixed(1)}`);
+    pSegs.push(`L${xEnd.toFixed(1)},${priceYEnd.toFixed(1)}`);
+  }
+  const acceptPath = aSegs.join(" ");
+  const acceptArea = `${acceptPath} L${xEnd.toFixed(1)},148 L46.0,148 Z`;
+  const pricePath = pSegs.join(" ");
+
+  const tipYr = c.tip;
+  const tipX = xAtYr(tipYr);
+
+  return {
+    yr: Math.round(yr),
+    tipYear: Math.round(tipYr),
+    tipX,
+    fullAcceptPath,
+    fullPricePath,
+    acceptPath,
+    acceptArea,
+    pricePath,
+    xEnd,
+    acceptYEnd,
+    priceYEnd,
+    curUsersLabel: formatUsersShort(curUsers),
+    curAvuLabel: formatAvuShort(curAvu),
+    yOneAvu: yAvu(1),
+  };
 });
 
 watch(currentSlide, (idx) => {
@@ -454,7 +610,7 @@ watch(currentSlide, (idx) => {
     scheduleSlide2Autoplay();
   } else if (idx === 3 && slide4Year.value < 10) {
     scheduleSlide4Autoplay();
-  } else if (idx === 4 && slide5MinorityPct.value < 8) {
+  } else if (idx === 4 && slide5Year.value < 2087) {
     scheduleSlide5Autoplay();
   }
 });
@@ -468,9 +624,18 @@ watch(currentSlide, (idx) => {
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
   >
-    <!-- Pinned Progress & Quick-Exit Bar -->
-    <div class="tour-topbar">
-      <div class="tour-progress-meta">
+    <!-- Floating Progress & Slide Navigation Bar -->
+    <nav class="tour-topbar" :aria-label="t('tourPage.chrome.progressAria')">
+      <button
+        type="button"
+        class="tour-nav-btn tour-nav-btn--back"
+        :disabled="currentSlide === 0"
+        @click="prevSlide"
+      >
+        ← {{ t("tourPage.chrome.back") }}
+      </button>
+
+      <div class="tour-topbar-center">
         <span class="tour-step-badge">
           {{
             t("tourPage.chrome.stepOf", {
@@ -479,7 +644,7 @@ watch(currentSlide, (idx) => {
             })
           }}
         </span>
-        <nav class="tour-dots" :aria-label="t('tourPage.chrome.progressAria')">
+        <div class="tour-dots" role="group" :aria-label="t('tourPage.chrome.progressAria')">
           <button
             v-for="(sid, idx) in SLIDE_IDS"
             :key="sid"
@@ -499,10 +664,7 @@ watch(currentSlide, (idx) => {
           >
             {{ idx + 1 }}
           </button>
-        </nav>
-      </div>
-
-      <div class="tour-quick-actions">
+        </div>
         <button type="button" class="tour-ghost-btn" @click="copySlideLink">
           {{
             copiedSlideLink
@@ -518,7 +680,23 @@ watch(currentSlide, (idx) => {
           {{ t("navigation.citizens") }}
         </NuxtLink>
       </div>
-    </div>
+
+      <button
+        v-if="currentSlide < SLIDE_IDS.length - 1"
+        type="button"
+        class="tour-nav-btn tour-nav-btn--next"
+        @click="nextSlide"
+      >
+        {{ t("tourPage.chrome.next") }} →
+      </button>
+      <NuxtLink
+        v-else
+        :to="canJoin ? '/citizens/' : lp('/get-started/')"
+        class="tour-nav-btn tour-nav-btn--next"
+      >
+        {{ canJoin ? t("navigation.citizens") : t("navigation.mineFree") }} →
+      </NuxtLink>
+    </nav>
 
     <!-- SLIDE 1: The Diagnosis (FRED 1971-2025 Scrubber) -->
     <section v-if="currentSlide === 0" class="tour-slide">
@@ -543,13 +721,111 @@ watch(currentSlide, (idx) => {
             <span class="tour-year-pill">{{ slide1Data.year }}</span>
           </div>
         </div>
+
+        <svg
+          class="tour-s1-svg"
+          viewBox="0 0 580 156"
+          role="img"
+          :aria-label="t('tourPage.s1.dollarLabel')"
+        >
+          <defs>
+            <linearGradient id="tour-s1-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#d55e00" stop-opacity="0.22" />
+              <stop offset="100%" stop-color="#d55e00" stop-opacity="0.02" />
+            </linearGradient>
+          </defs>
+
+          <!-- Grid lines ($1.00, $0.75, $0.50, $0.25, $0.00) -->
+          <line x1="48" y1="18" x2="560" y2="18" stroke="#c8b8d4" stroke-width="1" stroke-dasharray="4 4" />
+          <line x1="48" y1="47.5" x2="560" y2="47.5" stroke="#ece6f1" stroke-width="1" />
+          <line x1="48" y1="77" x2="560" y2="77" stroke="#ece6f1" stroke-width="1" />
+          <line x1="48" y1="106.5" x2="560" y2="106.5" stroke="#ece6f1" stroke-width="1" />
+          <line x1="48" y1="136" x2="560" y2="136" stroke="#d9cfe0" stroke-width="1" />
+
+          <text x="42" y="22" text-anchor="end" class="tour-svg-tick tour-svg-tick--bold">$1.00</text>
+          <text x="42" y="81" text-anchor="end" class="tour-svg-tick">$0.50</text>
+          <text x="42" y="139" text-anchor="end" class="tour-svg-tick">$0.00</text>
+
+          <text x="48" y="151" text-anchor="start" class="tour-svg-tick">1971</text>
+          <text x="181" y="151" text-anchor="middle" class="tour-svg-tick">1985</text>
+          <text x="304" y="151" text-anchor="middle" class="tour-svg-tick">1998</text>
+          <text x="437" y="151" text-anchor="middle" class="tour-svg-tick">2012</text>
+          <text x="560" y="151" text-anchor="end" class="tour-svg-tick">2025</text>
+
+          <!-- Ghost full-horizon curve -->
+          <path
+            :d="slide1FullPath"
+            fill="none"
+            stroke="#e4c5b8"
+            stroke-width="1.5"
+            stroke-dasharray="4 4"
+            opacity="0.7"
+          />
+
+          <!-- Shaded area & active purchasing-power collapse curve -->
+          <path :d="slide1Chart.areaPath" fill="url(#tour-s1-fill)" />
+          <path
+            :d="slide1Chart.linePath"
+            fill="none"
+            stroke="#d55e00"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+
+          <!-- Current year vertical guide + live dot + floating value pill -->
+          <line
+            :x1="slide1Chart.xEnd"
+            :y1="slide1Chart.yEnd"
+            :x2="slide1Chart.xEnd"
+            y2="136"
+            stroke="#d55e00"
+            stroke-width="1"
+            stroke-dasharray="2 3"
+            opacity="0.55"
+          />
+          <circle
+            :cx="slide1Chart.xEnd"
+            :cy="slide1Chart.yEnd"
+            r="8"
+            fill="#d55e00"
+            opacity="0.16"
+          />
+          <circle
+            :cx="slide1Chart.xEnd"
+            :cy="slide1Chart.yEnd"
+            r="4.5"
+            fill="#d55e00"
+            stroke="#ffffff"
+            stroke-width="1.5"
+          />
+          <g :transform="`translate(${slide1Chart.pillX.toFixed(1)}, ${slide1Chart.pillY.toFixed(1)})`">
+            <rect
+              x="-24"
+              y="-10"
+              width="48"
+              height="19"
+              rx="9.5"
+              fill="#d55e00"
+            />
+            <text
+              x="0"
+              y="3"
+              text-anchor="middle"
+              class="tour-svg-pill-text"
+            >
+              ${{ slide1Data.dollarValue }}
+            </text>
+          </g>
+        </svg>
+
         <input
           id="tour-s1-year"
           v-model.number="slide1Year"
           type="range"
           min="1971"
           max="2025"
-          step="1"
+          step="0.1"
           class="tour-range"
           @input="stopSlide1Play"
         />
@@ -572,12 +848,12 @@ watch(currentSlide, (idx) => {
           </div>
           <div class="tour-metric">
             <span class="tour-metric-label">{{ t("tourPage.s1.top10Label") }}</span>
-            <strong class="tour-metric-val">{{ slide1Data.top10Pct }}%</strong>
+            <strong class="tour-metric-val">{{ slide1Data.top1Pct }}%</strong>
             <span class="tour-metric-sub">{{ t("tourPage.s1.top10Sub") }}</span>
           </div>
           <div class="tour-metric">
             <span class="tour-metric-label">{{ t("tourPage.s1.bottom50Label") }}</span>
-            <strong class="tour-metric-val">{{ slide1Data.bottom50Pct }}%</strong>
+            <strong class="tour-metric-val">{{ slide1Data.top01Pct }}%</strong>
             <span class="tour-metric-sub">{{ t("tourPage.s1.bottom50Sub") }}</span>
           </div>
         </div>
@@ -868,7 +1144,7 @@ watch(currentSlide, (idx) => {
           type="range"
           min="0"
           max="10"
-          step="1"
+          step="0.05"
           class="tour-range"
           @input="stopSlide4Play"
         />
@@ -944,39 +1220,164 @@ watch(currentSlide, (idx) => {
             >
               {{ slide5Playing ? "❚❚" : "▶" }}
             </button>
-            <span class="tour-year-pill">{{ slide5MinorityPct.toFixed(1) }}%</span>
+            <span class="tour-year-pill">{{ slide5Chart.yr }}</span>
           </div>
         </div>
+
+        <svg
+          class="tour-s5-svg"
+          viewBox="0 0 580 176"
+          role="img"
+          :aria-label="t('tourPage.s5.xpiAcceptLabel')"
+        >
+          <defs>
+            <linearGradient id="tour-s5-accept-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#009e73" stop-opacity="0.18" />
+              <stop offset="100%" stop-color="#009e73" stop-opacity="0.02" />
+            </linearGradient>
+          </defs>
+
+          <!-- Top dual-axis keys on either side -->
+          <text x="46" y="14" text-anchor="start" class="tour-svg-key tour-svg-key--adopt">
+            ● Adoption ({{ slide5Chart.curUsersLabel }})
+          </text>
+          <text x="520" y="14" text-anchor="end" class="tour-svg-key tour-svg-key--price">
+            ■ 1 XPI ({{ slide5Chart.curAvuLabel }})
+          </text>
+
+          <!-- Horizontal grid lines + 1 AVU equilibrium guide -->
+          <line x1="46" y1="26" x2="520" y2="26" stroke="#ece6f1" stroke-width="1" />
+          <line x1="46" :y1="slide5Chart.yOneAvu" x2="520" :y2="slide5Chart.yOneAvu" stroke="#d8b5e3" stroke-width="1" stroke-dasharray="4 4" />
+          <line x1="46" y1="87" x2="520" y2="87" stroke="#ece6f1" stroke-width="1" />
+          <line x1="46" y1="148" x2="520" y2="148" stroke="#d9cfe0" stroke-width="1" />
+
+          <!-- Vertical tipping-point marker -->
+          <line
+            :x1="slide5Chart.tipX"
+            y1="26"
+            :x2="slide5Chart.tipX"
+            y2="148"
+            stroke="#b5a3c4"
+            stroke-width="1"
+            stroke-dasharray="3 3"
+          />
+
+          <!-- Left Y-axis: Global Adoption (0..7B) -->
+          <text x="40" y="30" text-anchor="end" class="tour-svg-tick tour-svg-tick--adopt">7B</text>
+          <text x="40" y="91" text-anchor="end" class="tour-svg-tick tour-svg-tick--adopt">3.5B</text>
+          <text x="40" y="151" text-anchor="end" class="tour-svg-tick tour-svg-tick--adopt">0</text>
+
+          <!-- Right Y-axis: 1 XPI in AVU (log scale 10^-5..10 AVU) -->
+          <text x="526" y="30" text-anchor="start" class="tour-svg-tick tour-svg-tick--price">10 AVU</text>
+          <text x="526" :y="slide5Chart.yOneAvu + 4" text-anchor="start" class="tour-svg-tick tour-svg-tick--price tour-svg-tick--bold">1 AVU</text>
+          <text x="526" y="91" text-anchor="start" class="tour-svg-tick tour-svg-tick--price">0.01</text>
+          <text x="526" y="151" text-anchor="start" class="tour-svg-tick tour-svg-tick--price">10⁻⁵</text>
+
+          <!-- X-axis: 2027..2087 -->
+          <text x="46" y="166" text-anchor="start" class="tour-svg-tick">2027</text>
+          <text x="149" y="166" text-anchor="middle" class="tour-svg-tick">2040</text>
+          <text x="267" y="166" text-anchor="middle" class="tour-svg-tick">2055</text>
+          <text x="386" y="166" text-anchor="middle" class="tour-svg-tick">2070</text>
+          <text x="520" y="166" text-anchor="end" class="tour-svg-tick">2087</text>
+
+          <!-- Faint ghost curves -->
+          <path :d="slide5Chart.fullAcceptPath" fill="none" stroke="#a6decb" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.55" />
+          <path :d="slide5Chart.fullPricePath" fill="none" stroke="#d8b5e3" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.55" />
+
+          <!-- Animated Adoption S-curve + fill -->
+          <path :d="slide5Chart.acceptArea" fill="url(#tour-s5-accept-fill)" />
+          <path
+            :d="slide5Chart.acceptPath"
+            fill="none"
+            stroke="#009e73"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+
+          <!-- Animated 1 XPI AVU Value curve -->
+          <path
+            :d="slide5Chart.pricePath"
+            fill="none"
+            stroke="#6b0080"
+            stroke-width="2.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+
+          <!-- Live markers -->
+          <circle
+            :cx="slide5Chart.xEnd"
+            :cy="slide5Chart.acceptYEnd"
+            r="4.5"
+            fill="#009e73"
+            stroke="#ffffff"
+            stroke-width="1.5"
+          />
+          <rect
+            :x="slide5Chart.xEnd - 4"
+            :y="slide5Chart.priceYEnd - 4"
+            width="8"
+            height="8"
+            rx="1.5"
+            fill="#6b0080"
+            stroke="#ffffff"
+            stroke-width="1.2"
+          />
+        </svg>
+
         <input
           id="tour-s5-minority"
-          v-model.number="slide5MinorityPct"
+          v-model.number="slide5Year"
           type="range"
-          min="0"
-          max="15"
-          step="0.5"
+          min="2027"
+          max="2087"
+          step="0.25"
           class="tour-range"
           @input="stopSlide5Play"
         />
-        <div class="tour-range-ends">
-          <span>0%</span>
-          <span>3.5%</span>
-          <span>15%</span>
+
+        <div class="tour-toggle-group" role="group">
+          <button
+            type="button"
+            class="tour-seg-btn"
+            :class="{ 'tour-seg-btn--active': slide5Scenario === 'early' }"
+            @click="slide5Scenario = 'early'"
+          >
+            Early ({{ Math.round(slide5Curves.early.tip) }})
+          </button>
+          <button
+            type="button"
+            class="tour-seg-btn"
+            :class="{ 'tour-seg-btn--active': slide5Scenario === 'typical' }"
+            @click="slide5Scenario = 'typical'"
+          >
+            Typical ({{ Math.round(slide5Curves.typical.tip) }})
+          </button>
+          <button
+            type="button"
+            class="tour-seg-btn"
+            :class="{ 'tour-seg-btn--active': slide5Scenario === 'late' }"
+            @click="slide5Scenario = 'late'"
+          >
+            Late ({{ Math.round(slide5Curves.late.tip) }})
+          </button>
         </div>
 
         <div class="tour-metrics">
           <div class="tour-metric tour-metric--lotus">
             <span class="tour-metric-label">{{ t("tourPage.s5.xpiAcceptLabel") }}</span>
-            <strong class="tour-metric-val">{{ slide5Result.xpiAcceptancePct.toFixed(0) }}%</strong>
+            <strong class="tour-metric-val">{{ slide5Chart.curUsersLabel }}</strong>
             <span class="tour-metric-sub">{{ t("tourPage.s5.xpiAcceptSub") }}</span>
           </div>
           <div class="tour-metric">
             <span class="tour-metric-label">{{ t("tourPage.s5.bilateralLabel") }}</span>
-            <strong class="tour-metric-val">{{ slide5Result.bilateralXpiSettlementPct.toFixed(0) }}%</strong>
+            <strong class="tour-metric-val">{{ slide5Chart.curAvuLabel }}</strong>
             <span class="tour-metric-sub">{{ t("tourPage.s5.bilateralSub") }}</span>
           </div>
           <div class="tour-metric">
             <span class="tour-metric-label">{{ t("tourPage.s5.argLabel") }}</span>
-            <strong class="tour-metric-val">-99.2%</strong>
+            <strong class="tour-metric-val">{{ slide5Chart.tipYear }}</strong>
             <span class="tour-metric-sub">{{ t("tourPage.s5.argSub") }}</span>
           </div>
         </div>
@@ -992,12 +1393,12 @@ watch(currentSlide, (idx) => {
             target="_blank"
             rel="noopener noreferrer"
           >{{ t("tourPage.s5.chenowethLink") }}</a>
+          {{ " " + t("tourPage.s5.takeaway") }}
         </p>
       </div>
 
-      <p class="tour-takeaway">{{ t("tourPage.s5.takeaway") }}</p>
       <p class="tour-deep-link">
-        <NuxtLink :to="lp('/currency-competition/')">{{ t("tourPage.s5.deepLink") }}</NuxtLink>
+        <NuxtLink :to="lp('/economic-rapture/')">{{ t("tourPage.s5.deepLink") }}</NuxtLink>
       </p>
     </section>
 
@@ -1008,7 +1409,7 @@ watch(currentSlide, (idx) => {
       <p class="tour-lead">{{ t("tourPage.s6.lead") }}</p>
 
       <div class="tour-action-grid">
-        <NuxtLink :to="canJoin ? '/citizens/' : lp('/get-started/#get-xpi')" class="tour-action-card tour-action-card--primary">
+        <NuxtLink :to="canJoin ? '/citizens/' : lp('/get-started/')" class="tour-action-card tour-action-card--primary">
           <h3>{{ t("tourPage.s6.citizensTitle") }}</h3>
           <p>{{ t("tourPage.s6.citizensSub") }}</p>
         </NuxtLink>
@@ -1029,35 +1430,10 @@ watch(currentSlide, (idx) => {
       <p class="tour-takeaway">{{ t("tourPage.s6.takeaway") }}</p>
     </section>
 
-    <!-- Bottom Slide Navigation -->
-    <nav class="tour-footer-nav" :aria-label="t('tourPage.chrome.progressAria')">
-      <button
-        type="button"
-        class="tour-nav-btn tour-nav-btn--back"
-        :disabled="currentSlide === 0"
-        @click="prevSlide"
-      >
-        ← {{ t("tourPage.chrome.back") }}
-      </button>
-
+    <!-- Keyboard / Swipe Hint -->
+    <div class="tour-footer-hint">
       <span class="tour-key-hint">{{ t("tourPage.chrome.keyHint") }}</span>
-
-      <button
-        v-if="currentSlide < SLIDE_IDS.length - 1"
-        type="button"
-        class="tour-nav-btn tour-nav-btn--next"
-        @click="nextSlide"
-      >
-        {{ t("tourPage.chrome.next") }} →
-      </button>
-      <NuxtLink
-        v-else
-        :to="canJoin ? '/citizens/' : lp('/get-started/#get-xpi')"
-        class="tour-nav-btn tour-nav-btn--next"
-      >
-        {{ canJoin ? t("navigation.citizens") : t("navigation.mineFree") }} →
-      </NuxtLink>
-    </nav>
+    </div>
   </main>
 </template>
 
@@ -1071,27 +1447,37 @@ watch(currentSlide, (idx) => {
   gap: 1rem;
 }
 
+.tour-shell:focus,
+.tour-shell:focus-visible {
+  outline: none;
+}
+
 .tour-topbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 0.9rem;
-  padding: 0.5rem 0.85rem;
-  border-radius: 0.85rem;
+  gap: 0.5rem 0.75rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 999px;
   border: 1px solid #dfd5e4;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    0 8px 24px rgba(34, 20, 46, 0.08),
+    0 1px 3px rgba(34, 20, 46, 0.05);
   position: sticky;
-  top: 4.65rem;
+  top: 4.75rem;
   z-index: 30;
 }
 
-.tour-progress-meta {
+.tour-topbar-center {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  justify-content: center;
+  gap: 0.5rem 0.7rem;
 }
 
 .tour-step-badge {
@@ -1431,11 +1817,36 @@ watch(currentSlide, (idx) => {
   transition: width 0.14s ease;
 }
 
-.tour-s4-svg {
+.tour-s1-svg,
+.tour-s4-svg,
+.tour-s5-svg {
   width: 100%;
   height: auto;
-  max-height: 11rem;
+  max-height: 11.5rem;
   display: block;
+}
+
+.tour-svg-key {
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.tour-svg-key--adopt,
+.tour-svg-tick--adopt {
+  fill: #007a59;
+}
+
+.tour-svg-key--price,
+.tour-svg-tick--price {
+  fill: var(--purple);
+}
+
+.tour-svg-pill-text {
+  font-size: 10.5px;
+  font-weight: 800;
+  fill: #ffffff;
+  font-variant-numeric: tabular-nums;
 }
 
 .tour-svg-tick {
@@ -1596,25 +2007,22 @@ watch(currentSlide, (idx) => {
   font-weight: 700;
 }
 
-.tour-footer-nav {
+.tour-footer-hint {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding-top: 0.85rem;
-  border-top: 1px solid #e4dbe9;
+  justify-content: center;
+  padding-top: 0.5rem;
 }
 
 .tour-nav-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.58rem 1.2rem;
+  padding: 0.44rem 1rem;
   border-radius: 999px;
   font-weight: 700;
-  font-size: 0.92rem;
+  font-size: 0.86rem;
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -1638,6 +2046,20 @@ watch(currentSlide, (idx) => {
 .tour-key-hint {
   font-size: 0.8rem;
   color: #70647a;
+}
+
+@media (max-width: 720px) {
+  .tour-topbar {
+    border-radius: 1rem;
+    padding: 0.55rem 0.7rem;
+  }
+
+  .tour-topbar-center {
+    order: 3;
+    width: 100%;
+    padding-top: 0.2rem;
+    border-top: 1px solid #eee6f2;
+  }
 }
 
 @media (max-width: 640px) {

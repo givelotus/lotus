@@ -1,7 +1,6 @@
 <script setup>
 const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
-import LotusAccordion from '../components/ui/LotusAccordion.vue'
 import LotusButton from '../components/ui/LotusButton.vue'
 import LotusCard from '../components/ui/LotusCard.vue'
 
@@ -10,16 +9,6 @@ const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/live.html')
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
-const route = useRoute()
-const fundsHeading = ref(null)
-
-const faqItems = computed(() => [
-  { id: 'cash-out', question: t('getStarted.faq.cashOut.question') },
-  { id: 'lotus-legacy', question: t('getStarted.faq.lotusLegacy.question') },
-  { id: 'quantum-resistant', question: t('getStarted.faq.quantum.question') },
-  { id: 'try-with-someone', question: t('getStarted.faq.tryWithSomeone.question') },
-  { id: 'community-help', question: t('getStarted.faq.communityHelp.question') },
-])
 
 useHead({
   title: () => t('getStarted.pageTitle'),
@@ -28,17 +17,6 @@ useHead({
     content: () => t('getStarted.metaDescription'),
   }],
 })
-
-async function focusFundsHeading() {
-  await nextTick()
-  const heading = fundsHeading.value
-  if (route.hash === '#get-xpi' && heading && !heading.parentElement.contains(document.activeElement)) {
-    heading.focus({ preventScroll: true })
-  }
-}
-
-onNuxtReady(focusFundsHeading)
-watch(() => route.hash, focusFundsHeading, { flush: 'post' })
 </script>
 
 <template>
@@ -86,7 +64,7 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
               <strong>{{ t('getStarted.step2.friendLabel') }}</strong> {{ t('getStarted.step2.friendBody') }}
             </li>
             <li>
-              <strong>{{ t('getStarted.step2.nodeLabel') }}</strong> <NuxtLink :to="lp('/downloads/#linux-testnet')">{{ t('getStarted.step2.nodeLink') }}</NuxtLink>.
+              <strong>{{ t('getStarted.step2.nodeLabel') }}</strong> <NuxtLink :to="lp('/downloads/')">{{ t('getStarted.step2.nodeLink') }}</NuxtLink>.
             </li>
           </ul>
           <p v-if="canTryPayment">
@@ -105,55 +83,17 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
           <p>
             {{ t('getStarted.step3.bodyBefore') }}<strong>{{ t('getStarted.step3.bodySend') }}</strong>{{ t('getStarted.step3.bodyAfter') }}
           </p>
-          <div class="step-actions">
-            <LotusButton v-if="config.publicExplorer" :href="config.publicExplorer" variant="secondary">{{ t('getStarted.step3.ctaExplorer') }}</LotusButton>
-            <LotusButton v-else to="/learn/payment/" variant="secondary">{{ t('getStarted.step3.ctaLearn') }}</LotusButton>
+          <div v-if="config.publicExplorer" class="step-actions">
+            <LotusButton :href="config.publicExplorer" variant="secondary">{{ t('getStarted.step3.ctaExplorer') }}</LotusButton>
           </div>
         </div>
       </LotusCard>
     </ol>
 
-    <section class="faq" aria-labelledby="faq-heading">
+    <section class="faq-cta" aria-labelledby="faq-heading">
       <h2 id="faq-heading">{{ t('getStarted.faq.heading') }}</h2>
-
-      <LotusAccordion :items="faqItems" :default-open="['cash-out']">
-        <template #cash-out>
-          <p>{{ t('getStarted.faq.cashOut.body') }}</p>
-        </template>
-
-        <template #lotus-legacy>
-          <p>{{ t('getStarted.faq.lotusLegacy.body') }}</p>
-        </template>
-
-        <template #quantum-resistant>
-          <p>{{ t('getStarted.faq.quantum.lead') }}</p>
-          <ul class="faq-points">
-            <li v-for="point in ['hashedKeys', 'signatures', 'largeNumbers', 'opcodes']" :key="point">
-              <strong>{{ t(`getStarted.faq.quantum.${point}.label`) }}</strong>
-              {{ t(`getStarted.faq.quantum.${point}.body`) }}
-            </li>
-          </ul>
-        </template>
-
-        <template #try-with-someone>
-          <i18n-t keypath="getStarted.faq.tryWithSomeone.body" tag="p" scope="global">
-            <template #gameplanLink>
-              <NuxtLink :to="lp('/gameplan/')">{{ t('getStarted.faq.tryWithSomeone.gameplanLink') }}</NuxtLink>
-            </template>
-          </i18n-t>
-        </template>
-
-        <template #community-help>
-          <i18n-t keypath="getStarted.faq.communityHelp.body" tag="p" scope="global">
-            <template #communityLink>
-              <NuxtLink :to="lp('/community/')">{{ t('getStarted.faq.communityHelp.communityLink') }}</NuxtLink>
-            </template>
-            <template #updatesLink>
-              <NuxtLink :to="lp('/updates/')">{{ t('getStarted.faq.communityHelp.updatesLink') }}</NuxtLink>
-            </template>
-          </i18n-t>
-        </template>
-      </LotusAccordion>
+      <p>{{ t('getStarted.faq.lead') }}</p>
+      <LotusButton :to="lp('/faq/')" variant="secondary">{{ t('getStarted.faq.readFaq') }}</LotusButton>
     </section>
   </main>
 </template>

@@ -2627,7 +2627,6 @@ export const chapters = [
       ['The design rationale and references', '/developers/specs/rationale/'],
       ['Lotus tree and state commitments', '/developers/specs/decisions/commitments-and-state/'],
       ['How Lotus peers reconcile transactions in Snowstorm', '/developers/specs/snowstorm/'],
-      ['The recorded Vase payment', '/learn/payment/'],
       ['Rapture and payments in conversations', '/rapture/'],
     ],
     parallel: {

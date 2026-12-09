@@ -1328,7 +1328,6 @@ async function changeSponsorRecognition(event) {
           @click="focusAccountLink($event, firstFundsHash)">{{ testFundsAction }}</NuxtLink>
         <NuxtLink v-if="canUseMeetups" to="/review/meetups/#find-a-meetup">Find a meetup</NuxtLink>
         <NuxtLink v-if="localMemberPilot" to="/review/trade/">Offer or find something in a trade group</NuxtLink>
-        <NuxtLink to="/learn/payment/">Follow a recorded Vase payment</NuxtLink>
         <NuxtLink v-if="canUseMeetups" to="/review/meetups/">Host or join a shared meetup</NuxtLink>
         <NuxtLink v-if="localMemberPilot" to="/review/merch/#merch-interest-heading">Help choose the first Lotus merch sample</NuxtLink>
       </section>
@@ -1376,8 +1375,8 @@ async function changeSponsorRecognition(event) {
           <p v-if="sponsorMessage" role="status">{{ sponsorMessage }}</p>
           <p v-if="sponsorError" ref="sponsorAlert" tabindex="-1" role="alert">{{ sponsorError }}</p>
         </div>
-        <p>Sponsorship helps pay for work you can follow, from <NuxtLink to="/learn/payment/">Vase wallet payments</NuxtLink>
-          to the <NuxtLink to="/developers/explorer/">transaction explorer</NuxtLink> and tools for testing Lotus together.
+        <p>Sponsorship helps pay for work you can follow, from <NuxtLink to="/wallets/">Vase wallet</NuxtLink>
+          to the <NuxtLink to="/developers/explorer/">transaction explorer</NuxtLink> and tools for using Lotus together.
           Membership is free and every member has the same voice.</p>
         <template v-if="sponsorship">
           <p v-if="!sponsorship.customAmounts || !sponsorship.canSubscribe">Stripe test mode · {{ monthly }} per month · No real charge</p>
