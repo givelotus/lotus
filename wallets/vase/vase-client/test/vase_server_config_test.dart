@@ -192,9 +192,10 @@ void main() {
         expect(find.textContaining('wallet.lotus.net · '), findsOneWidget);
 
         // Push Help & Community sub-screen and verify links + Version
-        await tester.tap(
-          find.byKey(const ValueKey('settings-help-community-row')),
-        );
+        final helpRow = find.byKey(const ValueKey('settings-help-community-row'));
+        await tester.ensureVisible(helpRow);
+        await tester.pumpAndSettle();
+        await tester.tap(helpRow);
         await tester.pumpAndSettle();
         expect(find.text('Help'), findsOneWidget);
         expect(find.text('Website'), findsOneWidget);

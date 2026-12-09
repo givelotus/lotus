@@ -13,6 +13,7 @@ import 'package:vase/features/pairing/pairing_page.dart';
 import 'package:vase/features/push/lotus_fortunes.dart';
 import 'package:vase/features/push/push_client.dart';
 import 'package:vase/features/settings/recovery_page.dart';
+import 'package:vase/screens/cloud_backup_screen.dart';
 
 final packageInfoFuture = PackageInfo.fromPlatform();
 
@@ -149,6 +150,26 @@ class SettingsPage extends HookWidget {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => const RecoveryPage(initialRestore: true),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  key: const ValueKey('settings-cloud-backup-row'),
+                  dense: true,
+                  title: const Text('Encrypted Cloud Backup'),
+                  subtitle: Text(
+                    'OPAQUE password backup via ${activeServerConfig.displayHost}',
+                  ),
+                  leading: const Icon(
+                    Icons.cloud_done_outlined,
+                    color: LotusTokens.darkAccentPrimary,
+                  ),
+                  trailing: const Icon(Icons.keyboard_arrow_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          CloudBackupScreen(serverConfig: activeServerConfig),
                     ),
                   ),
                 ),
