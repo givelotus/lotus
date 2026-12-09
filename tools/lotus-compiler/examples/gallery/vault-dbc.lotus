@@ -1,0 +1,61 @@
+pragma edition "2026.3";
+pragma optimizer "v2";
+
+/// @entity lotus:gallery/vault-dbc
+/// @intent Time-locked custody vault with consensus merge guard and wallet pre-flight checks.
+/// @assumption fee_model = external_wallet_input (vault coin value is preserved in full on preserve)
+/// @assumption recovery_clock = block_height (guardian recovery uses check_lock(1, recovery_height))
+/// @notice Two-path custody vault: owner preserves the vault value; guardian recovers after recovery_height.
+contract VaultDbC<owner: PublicKey, guardian: PublicKey, recovery_height: Int> {
+    // Consensus invariant: applies unconditionally to every method (preserve and recover),
+    // preventing multi-input vault merge hazards without duplicating loop code.
+    invariant {
+        vaults = 0;
+        for input in tx.inputs {
+            if input.is_spend {
+                if input.coin.requires_branch(this.root) { vaults += 1; }
+            }
+        }
+        require(vaults == 1);
+    }
+
+    // Wallet-enforced invariant: 0 consensus bytes/cu; runs locally in SDK VM before signing.
+    wallet invariant {
+        require(this.coin.value > 0);
+        out_count = 0;
+        for output in tx.outputs {
+            out_count += 1;
+        }
+        require(out_count >= 1);
+    }
+
+    /// @notice Spend the vault coin while preserving its exact value, token_id, and MAST branch.
+    /// @param signature BIP-340 signature from the vault owner.
+    function preserve(signature: Signature)
+        in {
+            require(owner != guardian);
+        }
+        out {
+            require(tx.outputs[0].token_id == this.coin.token_id);
+            require(tx.outputs[0].value == this.coin.value);
+            require(tx.outputs[0].continues_branch(this.root));
+        }
+        wallet out {
+            // Wallet sanity check: ensure preserve() emits a single output so no value leaks.
+            count = 0;
+            for output in tx.outputs {
+                count += 1;
+            }
+            require(count == 1);
+        }
+    {
+        require(checksig(signature, owner));
+    }
+
+    /// @notice Recover funds to the guardian after recovery_height blocks.
+    /// @param signature BIP-340 signature from the guardian key.
+    function recover(signature: Signature) {
+        require(check_lock(1, recovery_height));
+        require(checksig(signature, guardian));
+    }
+}

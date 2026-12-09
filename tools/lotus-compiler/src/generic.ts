@@ -40,11 +40,15 @@ import {
   tree,
   type ArtifactCompiler,
   type ArtifactSource,
+  type AssumptionDecl,
   type Binding,
   type BoundValue,
+  type ClauseDecl,
   type CompileOptions,
   type Contract,
   type ContractArtifact,
+  type DocMetadata,
+  type Enforcement,
   type Expr,
   type Helper,
   type HelperStmt,
@@ -69,6 +73,27 @@ import { instantiateContractArtifact } from './template.js';
 import { lex, Parser } from './parser.js';
 import { ForthEmitter, type Frame } from './forth-ir.js';
 import type { P03OpcodeName } from './opcodes.js';
+import {
+  CONTRACT_SEMANTICS_SCHEMA,
+  buildContractSemantics,
+  canonicalJson,
+  collectClauseReads,
+  computeSemanticsHash,
+  hasContractSemantics,
+  normalizeExpr,
+  normalizeStmt,
+  normalizeStmts,
+  type AssumptionEntry,
+  type CanonicalIrExpr,
+  type CanonicalIrStmt,
+  type ClauseSemantics,
+  type ContractSemantics,
+  type DiagnosticSummary,
+  type LineageMetadata,
+  type MethodSemantics,
+  type SemanticSpan,
+  type StaticChecksSummary,
+} from './contract-semantics.js';
 
 export {
   DEFAULT_COMPILER_EDITION,
@@ -92,10 +117,14 @@ export {
   sourceBindings,
   type ArtifactCompiler,
   type ArtifactSource,
+  type AssumptionDecl,
   type BoundValue,
+  type ClauseDecl,
   type CompileOptions,
   type Contract,
   type ContractArtifact,
+  type DocMetadata,
+  type Enforcement,
   type Expr,
   type Helper,
   type HelperStmt,
@@ -116,6 +145,27 @@ export {
   type Visibility,
 } from './ast.js';
 export { instantiateContractArtifact } from './template.js';
+export {
+  CONTRACT_SEMANTICS_SCHEMA,
+  buildContractSemantics,
+  canonicalJson,
+  collectClauseReads,
+  computeSemanticsHash,
+  hasContractSemantics,
+  normalizeExpr,
+  normalizeStmt,
+  normalizeStmts,
+  type AssumptionEntry,
+  type CanonicalIrExpr,
+  type CanonicalIrStmt,
+  type ClauseSemantics,
+  type ContractSemantics,
+  type DiagnosticSummary,
+  type LineageMetadata,
+  type MethodSemantics,
+  type SemanticSpan,
+  type StaticChecksSummary,
+} from './contract-semantics.js';
 
 /** Notes for an inlined helper chain. The expansion stack itself is capped at 16. */
 const MAX_INLINE_NOTES = 16;
@@ -212,6 +262,27 @@ class Compiler {
     if (options.languageVersion === 1) for (const contract of program.contracts.values()) for (const method of contract.methods) {
       if (method.invocation !== (contract.kind === 'token' ? 'mint' : 'spend')) this.fatal('E0130', 'LC-1 entry requires its declared invocation kind', method.span);
     }
+    if (this.resolvedEdition === '2026.2') {
+      for (const contract of program.contracts.values()) {
+        if (contract.invariants?.length) {
+          this.fatal('E0145', 'invariant clauses require compiler edition "2026.3"', contract.invariants[0]!.span, [], {
+            help: 'add `pragma edition "2026.3";` at the top of the file or pass `edition: "2026.3"`',
+          });
+        }
+        for (const method of contract.methods) {
+          if (method.inClauses?.length) {
+            this.fatal('E0145', 'in clauses require compiler edition "2026.3"', method.inClauses[0]!.span, [], {
+              help: 'add `pragma edition "2026.3";` at the top of the file or pass `edition: "2026.3"`',
+            });
+          }
+          if (method.outClauses?.length) {
+            this.fatal('E0145', 'out clauses require compiler edition "2026.3"', method.outClauses[0]!.span, [], {
+              help: 'add `pragma edition "2026.3";` at the top of the file or pass `edition: "2026.3"`',
+            });
+          }
+        }
+      }
+    }
   }
   /** Record a diagnostic, including the inline-expansion chain, and keep going until the cap. */
   private problem(code: string, message: string, span: Span | undefined, frames: Frame[] = [], extra: DiagnosticExtra = {}): 'Error' {
@@ -259,7 +330,7 @@ class Compiler {
     if (!m) this.fatal('E0304', `unknown method ${contract}.${method}`, span);
     return m;
   }
-  private dependencies(method: Method): string[] {
+  private dependencies(method: Method, contract?: Contract): string[] {
     const found = new Set<string>();
     const scanHelper = (body: HelperStmt[], target: Set<string>, helpers: string[]): void => {
       for (const stmt of body) {
@@ -306,7 +377,10 @@ class Compiler {
         if (stmt.otherwise) statements(stmt.otherwise);
       }
     };
+    for (const inv of contract?.invariants ?? []) statements(inv.body);
+    for (const cl of method.inClauses ?? []) statements(cl.body);
     statements(method.body);
+    for (const cl of method.outClauses ?? []) statements(cl.body);
     return [...found];
   }
   async compileAsync(onEvent?: (event: SchedulerEvent) => void): Promise<ContractArtifact> {
@@ -322,7 +396,7 @@ class Compiler {
     for (const contract of this.program.contracts.values()) {
       for (const method of contract.methods) {
         const name = `leaf:${contract.name}.${method.name}`;
-        scheduler.register(name, () => this.dependencies(method), () => execute(name, () => { this.method(contract.name, method.name); }), artifactSpan(method.span));
+        scheduler.register(name, () => this.dependencies(method, contract), () => execute(name, () => { this.method(contract.name, method.name); }), artifactSpan(method.span));
       }
       const name = `root:${contract.name}`;
       scheduler.register(name, contract.methods.map(method => `leaf:${contract.name}.${method.name}`), () => execute(name, () => { this.root(contract.name); }), artifactSpan(contract.span));
@@ -354,21 +428,54 @@ class Compiler {
     if (this.methodActive.has(key)) this.fatal('E0801', `method-leaf dependency cycle at ${key}`, this.findMethod(contractName, methodName).span);
     this.methodActive.add(key);
     try {
-      const method = this.findMethod(contractName,methodName); const c = this.contract(contractName); const bindings = this.bound(contractName);
-      const env: Env = new Map();
+      const method = this.findMethod(contractName, methodName);
+      const c = this.contract(contractName);
+      const bindings = this.bound(contractName);
       const trackSlots = !!this.options.includeTemplateSlots && contractName === this.options.contract;
-      for (const p of c.params) env.set(p.name, { kind: 'constant', type: p.type, data: bindings.get(p.name)!.bytes, ...(trackSlots ? { templateParam: { name: p.name, type: p.type } } : {}) });
-      const stackParams = c.kind === 'token' ? [...method.params.slice(1),method.params[0]!] : method.params;
-      for (const [index,p] of stackParams.entries()) {
+      const stackParams = c.kind === 'token' ? [...method.params.slice(1), method.params[0]!] : method.params;
+      const compiled = this.lowerScript({
+        contract: c,
+        bindings,
+        stackParams,
+        invocationGuard: this.options.languageVersion === 1 ? (method.invocation === 'mint' ? 'mint' : 'spend') : undefined,
+        span: method.span,
+        trackSlots,
+        consensusInvariants: (c.invariants ?? []).filter(inv => inv.enforcement === 'consensus'),
+        consensusIn: (method.inClauses ?? []).filter(cl => cl.enforcement === 'consensus'),
+        body: method.body,
+        consensusOut: (method.outClauses ?? []).filter(cl => cl.enforcement === 'consensus'),
+      });
+      this.methodMemo.set(key, compiled);
+      return compiled;
+    } finally { this.methodActive.delete(key); }
+  }
+  private lowerScript(opts: {
+    contract: Contract;
+    bindings: Map<string, { bytes: Uint8Array; binding: Binding }>;
+    stackParams: Param[];
+    invocationGuard?: 'spend' | 'mint';
+    span: Span;
+    trackSlots: boolean;
+    consensusInvariants?: ClauseDecl[];
+    consensusIn?: ClauseDecl[];
+    body: Stmt[];
+    consensusOut?: ClauseDecl[];
+    bodyLocalNames?: ReadonlySet<string>;
+  }): Compiled {
+      const { contract: c, bindings, stackParams, span: unitSpan, trackSlots } = opts;
+      const constEnv: Env = new Map();
+      for (const p of c.params) constEnv.set(p.name, { kind: 'constant', type: p.type, data: bindings.get(p.name)!.bytes, ...(trackSlots ? { templateParam: { name: p.name, type: p.type } } : {}) });
+      const env: Env = new Map(constEnv);
+      for (const [index, p] of stackParams.entries()) {
         if (env.has(p.name)) this.fatal('E0205', `method parameter ${p.name} shadows constructor`, p.span);
-        env.set(p.name,{ kind: 'argument', type: p.type, index });
+        env.set(p.name, { kind: 'argument', type: p.type, index });
       }
       const emitter = new ForthEmitter(stackParams.length, (code, message, span, frames, extra) => this.fatal(code, message, span, frames, extra));
-      if (this.options.languageVersion === 1) {
-        emitter.op('INVOCATIONKIND', method.span, undefined, 1);
-        emitter.number(method.invocation === 'mint' ? 3n : 1n, method.span);
-        emitter.op('NUMEQUAL', method.span, undefined, -1);
-        emitter.op('VERIFY', method.span, undefined, -1);
+      if (opts.invocationGuard !== undefined) {
+        emitter.op('INVOCATIONKIND', unitSpan, undefined, 1);
+        emitter.number(opts.invocationGuard === 'mint' ? 3n : 1n, unitSpan);
+        emitter.op('NUMEQUAL', unitSpan, undefined, -1);
+        emitter.op('VERIFY', unitSpan, undefined, -1);
       }
       const helperStack: string[] = [];
       let inferenceVisits = 0;
@@ -509,7 +616,13 @@ class Compiler {
             if (field === 'state_root') return stateRootType;
             return field === 'token_id' ? 'TokenId' : 'Amount';
           }
-          const v = scope.get(expr.value!); if (!v) return this.problem('E0301', `unbound name ${expr.value}`, expr.span, frames, this.hint(expr.value!, scope));
+          const v = scope.get(expr.value!);
+          if (!v) {
+            if (opts.bodyLocalNames?.has(expr.value!)) {
+              return this.problem('E0421', `wallet clause cannot reference body-local variable "${expr.value}"`, expr.span, frames);
+            }
+            return this.problem('E0301', `unbound name ${expr.value}`, expr.span, frames, this.hint(expr.value!, scope));
+          }
           return v.kind === 'substitute' ? infer(v.expr, v.env, active, v.frames) : v.type;
         }
         if (expr.kind === 'unary') {
@@ -1003,7 +1116,13 @@ class Compiler {
             const op = v.type === 'OutputIndex' ? (field === 'token_id' ? 'OUTPUTTOKENID' : 'OUTPUTVALUE') : (field === 'token_id' ? 'UTXOTOKENID' : 'UTXOVALUE');
             emitter.op(op, expr.span, origin); return field === 'token_id' ? 'TokenId' : 'Amount';
           }
-          const v = scope.get(expr.value!); if (!v) return this.problem('E0301', `unbound name ${expr.value}`, expr.span, frames, this.hint(expr.value!, scope));
+          const v = scope.get(expr.value!);
+          if (!v) {
+            if (opts.bodyLocalNames?.has(expr.value!)) {
+              return this.problem('E0421', `wallet clause cannot reference body-local variable "${expr.value}"`, expr.span, frames);
+            }
+            return this.problem('E0301', `unbound name ${expr.value}`, expr.span, frames, this.hint(expr.value!, scope));
+          }
           if (v.kind === 'constant') emitter.push(v.data, expr.span, origin, false, v.templateParam);
           else if (v.kind === 'argument' || v.kind === 'local') { emitter.number(BigInt(emitter.height - 1 - v.index), expr.span, origin); emitter.op('PICK', expr.span, origin); }
           else {
@@ -1762,7 +1881,7 @@ class Compiler {
           return 'Bool';
         } finally { for (const name of introduced) scope.delete(name); }
       };
-      const statements = (body: Stmt[], nested = false, loopBaseHeight?: number): void => {
+      const statements = (body: Stmt[], targetEnv: Env, nested = false, loopBaseHeight?: number): void => {
         const introduced: string[] = [];
         try {
           for (let idx = 0; idx < body.length; idx++) {
@@ -1780,77 +1899,94 @@ class Compiler {
             }
             if (stmt.kind === 'let_tuple') {
               const [va, vb] = stmt.variables!;
-              if (env.has(va!.name)) { this.problem('E0208', `let ${va!.name} shadows a binding`, va!.span); continue; }
-              if (env.has(vb!.name)) { this.problem('E0208', `let ${vb!.name} shadows a binding`, vb!.span); continue; }
-              const pair = emitTupleCall(stmt.expr!, env, undefined, []);
+              if (targetEnv.has(va!.name)) { this.problem('E0208', `let ${va!.name} shadows a binding`, va!.span); continue; }
+              if (targetEnv.has(vb!.name)) { this.problem('E0208', `let ${vb!.name} shadows a binding`, vb!.span); continue; }
+              const pair = emitTupleCall(stmt.expr!, targetEnv, undefined, []);
               if (pair === 'Error') continue;
-              env.set(va!.name, { kind: 'local', type: pair[0], index: emitter.height - 2 });
-              env.set(vb!.name, { kind: 'local', type: pair[1], index: emitter.height - 1 });
+              targetEnv.set(va!.name, { kind: 'local', type: pair[0], index: emitter.height - 2 });
+              targetEnv.set(vb!.name, { kind: 'local', type: pair[1], index: emitter.height - 1 });
               if (nested) introduced.push(va!.name, vb!.name);
               continue;
             }
             if (stmt.kind === 'for') {
               const name = stmt.variable!;
-              if (env.has(name)) this.fatal('E0206', `loop variable ${name} shadows binding`, stmt.span);
+              if (targetEnv.has(name)) this.fatal('E0206', `loop variable ${name} shadows binding`, stmt.span);
               const before = emitter.height;
               // P03: a loop over inputs or outputs is the count followed by
               // ENUMERATE, which pops it as the bound and pushes each index.
               emitter.op(stmt.collection === 'tx.inputs' ? 'TXINPUTCOUNT' : 'TXOUTPUTCOUNT', stmt.span, undefined, 1);
               emitter.op('ENUMERATE', stmt.span);
-              env.set(name, { kind: 'local', type: stmt.collection === 'tx.inputs' ? 'InputIndex' : 'OutputIndex', index: before });
-              statements(stmt.then!, true, before);
+              targetEnv.set(name, { kind: 'local', type: stmt.collection === 'tx.inputs' ? 'InputIndex' : 'OutputIndex', index: before });
+              statements(stmt.then!, targetEnv, true, before);
               if (emitter.height !== before + 1) this.fatal('E9001', 'loop body stack mismatch', stmt.span);
               emitter.op('DROP', stmt.span, undefined, -1);
               emitter.op('ENDENUMERATE', stmt.span);
-              env.delete(name); continue;
+              targetEnv.delete(name); continue;
             }
             if (stmt.kind === 'assign') {
-              const name = stmt.variable!, existing = env.get(name);
+              const name = stmt.variable!, existing = targetEnv.get(name);
+              if (!existing && opts.bodyLocalNames?.has(name) && (nested || stmt.assignOp !== '=')) {
+                this.fatal('E0421', `wallet clause cannot reference body-local variable "${name}"`, stmt.span);
+              }
               if (!existing && (nested || stmt.assignOp !== '=')) this.fatal('E0410', `local ${name} must be initialized at method top level`, stmt.span);
               if (existing && (existing.kind !== 'local' || (existing.type !== 'Int' && existing.type !== 'Amount'))) this.fatal('E0409', `cannot assign ${name}`, stmt.span);
               if (stmt.assignOp !== '=') {
                 emitter.number(BigInt(emitter.height - 1 - existing!.index), stmt.span); emitter.op('PICK', stmt.span);
               }
-              const t = expression(stmt.expr!, env);
+              const t = expression(stmt.expr!, targetEnv);
               if (t === 'Error') continue;
               if (t !== 'Int' && t !== 'Amount') this.fatal('E0408', 'numeric local required', stmt.expr?.span ?? stmt.span);
               if (stmt.assignOp !== '=') emitter.op(stmt.assignOp === '+=' ? 'ADD' : 'SUB', stmt.span, undefined, -1);
-              if (!existing) env.set(name, { kind: 'local', type: t, index: emitter.height - 1 });
+              if (!existing) targetEnv.set(name, { kind: 'local', type: t, index: emitter.height - 1 });
               else {
                 const oldHeight = emitter.height - 1;
                 const depth = oldHeight - existing.index;
                 emitter.number(BigInt(depth), stmt.span); emitter.op('ROLL', stmt.span, undefined, -1); emitter.op('DROP', stmt.span, undefined, -1);
                 for (let i = 0; i < depth - 1; i++) { emitter.number(BigInt(depth - 1), stmt.span); emitter.op('ROLL', stmt.span, undefined, -1); }
-                env.set(name, { ...existing, type: t === 'Amount' ? 'Amount' : existing.type });
+                targetEnv.set(name, { ...existing, type: t === 'Amount' ? 'Amount' : existing.type });
               }
               continue;
             }
-            if (stmt.kind === 'require') { emitRequire(stmt.expr!, env, undefined, [], stmt.span); continue; }
-            const t = expression(stmt.expr!, env);
+            if (stmt.kind === 'require') { emitRequire(stmt.expr!, targetEnv, undefined, [], stmt.span); continue; }
+            const t = expression(stmt.expr!, targetEnv);
             if (t === 'Error') continue;
             if (t !== 'Bool') { this.problem('E0404', `${stmt.kind} requires Bool, got ${t}`, stmt.expr?.span ?? stmt.span); emitter.op('DROP', stmt.span, undefined, -1); continue; }
             {
               emitter.control('IF', stmt.span);
               const before = emitter.height;
-              statements(stmt.then!, true, loopBaseHeight);
+              statements(stmt.then!, targetEnv, true, loopBaseHeight);
               if (emitter.height !== before) this.fatal('E9001', 'then stack mismatch', stmt.span);
               emitter.control('ELSE', stmt.span);
-              statements(stmt.otherwise!, true, loopBaseHeight);
+              statements(stmt.otherwise!, targetEnv, true, loopBaseHeight);
               if (emitter.height !== before) this.fatal('E9001', 'else stack mismatch', stmt.span);
               emitter.control('ENDIF', stmt.span);
             }
           }
-          for (let n = introduced.length; n > 0; n--) emitter.op('DROP', body.at(-1)?.span ?? method.span, undefined, -1);
+          for (let n = introduced.length; n > 0; n--) emitter.op('DROP', body.at(-1)?.span ?? unitSpan, undefined, -1);
         } finally {
-          for (const name of introduced) env.delete(name);
+          for (const name of introduced) targetEnv.delete(name);
         }
       };
-      statements(method.body);
+      // 1. Consensus invariants in isolated lexical scope (constructor constants only; locals dropped after each invariant).
+      const baseHeight = emitter.height;
+      for (const inv of opts.consensusInvariants ?? []) {
+        const invEnv: Env = new Map(constEnv);
+        statements(inv.body, invEnv, false);
+        while (emitter.height > baseHeight) emitter.op('DROP', inv.span, undefined, -1);
+      }
+      // 2. Consensus in -> body -> consensus out (shared sequential method scope).
+      for (const cl of opts.consensusIn ?? []) {
+        statements(cl.body, env, false);
+      }
+      statements(opts.body, env, false);
+      for (const cl of opts.consensusOut ?? []) {
+        statements(cl.body, env, false);
+      }
       this.diag.checkpoint();
-      for (let i = emitter.height - stackParams.length; i > 0; i--) emitter.op('DROP',method.span,undefined,-1);
-      for (let i = 0; i < method.params.length; i++) emitter.op('DROP',method.span,undefined,-1);
-      emitter.number(1n,method.span);
-      if (emitter.height !== 1) this.fatal('E9001', 'compiled method final stack mismatch', method.span);
+      for (let i = emitter.height - stackParams.length; i > 0; i--) emitter.op('DROP', unitSpan, undefined, -1);
+      for (let i = 0; i < stackParams.length; i++) emitter.op('DROP', unitSpan, undefined, -1);
+      emitter.number(1n, unitSpan);
+      if (emitter.height !== 1) this.fatal('E9001', 'compiled method final stack mismatch', unitSpan);
       const finished = emitter.finish(this.resolvedOptimizerVersion); const script = finished.script;
       let loopMultiplier = 1, worstCaseSignatureChecks = 0;
       for (const entry of finished.map) {
@@ -1859,11 +1995,9 @@ class Compiler {
         else if (entry.op === 'ENDENUMERATE') loopMultiplier /= 256;
         else if (entry.op === 'CHECKSIG' || entry.op === 'CHECKSIGVERIFY' || entry.op === 'CHECKDATASIG') worstCaseSignatureChecks += loopMultiplier;
       }
-      const compiled = { script, leaf: leafHash(script), map: finished.map, templateSlots: finished.templateSlots,
+      return { script, leaf: leafHash(script), map: finished.map, templateSlots: finished.templateSlots,
         resources: { ...finished.resources,
           helperExpansions: emitter.expansions, dynamicSignatureChecks: worstCaseSignatureChecks } };
-      this.methodMemo.set(key,compiled); return compiled;
-    } finally { this.methodActive.delete(key); }
   }
   compile(): ContractArtifact {
     const c = this.contract(this.options.contract); const root = this.root(c.name); const bound = this.bound(c.name);
@@ -1876,10 +2010,82 @@ class Compiler {
         ...(this.options.includeTemplateSlots ? { templateSlots: compiled.templateSlots } : {}),
         sourceMap: compiled.map, staticResources: compiled.resources };
     });
-    return { ...(this.options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), schema: 'lotus/contract-artifact/2', target: 'P01-P02-P03-candidate-2026-10-14', contract: c.name, kind:c.kind,
+    const artifact: ContractArtifact = { ...(this.options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), schema: 'lotus/contract-artifact/2', target: 'P01-P02-P03-candidate-2026-10-14', contract: c.name, kind:c.kind,
       constructor: c.params.map(p => ({ name:p.name,type:p.type })), bindings: c.params.map(p => ({ name:p.name,...bound.get(p.name)!.binding })),
       methods, policy: { branches: [hex(root.root)], paths: [[0]], root: hex(root.root), treeRecipe: 'sorted-leaves-largest-power-split-v1' },
       compiler: { name: COMPILER_NAME, version: COMPILER_VERSION, edition: this.resolvedEdition, optimizerVersion: this.resolvedOptimizerVersion } };
+    if (hasContractSemantics(c)) {
+      const walletScripts = new Map<string, string>();
+      const collectAssignedLocals = (body: readonly Stmt[], out: Set<string>): void => {
+        for (const stmt of body) {
+          if (stmt.kind === 'assign' && stmt.variable) out.add(stmt.variable);
+          else if (stmt.kind === 'let_tuple' && stmt.variables) {
+            for (const v of stmt.variables) out.add(v.name);
+          }
+          if (stmt.then) collectAssignedLocals(stmt.then, out);
+          if (stmt.otherwise) collectAssignedLocals(stmt.otherwise, out);
+        }
+      };
+      for (let idx = 0; idx < (c.invariants ?? []).length; idx++) {
+        const inv = c.invariants![idx]!;
+        if (inv.enforcement === 'wallet') {
+          const compiled = this.lowerScript({
+            contract: c,
+            bindings: bound,
+            stackParams: [],
+            span: inv.span,
+            trackSlots: false,
+            body: inv.body,
+          });
+          walletScripts.set(`invariant[${idx}]`, hex(compiled.script));
+        }
+      }
+      for (const m of c.methods) {
+        const stackParams = c.kind === 'token' ? [...m.params.slice(1), m.params[0]!] : m.params;
+        const bodyLocals = new Set<string>();
+        for (const cl of m.inClauses ?? []) if (cl.enforcement === 'consensus') collectAssignedLocals(cl.body, bodyLocals);
+        collectAssignedLocals(m.body, bodyLocals);
+        for (const cl of m.outClauses ?? []) if (cl.enforcement === 'consensus') collectAssignedLocals(cl.body, bodyLocals);
+        for (let idx = 0; idx < (m.inClauses ?? []).length; idx++) {
+          const cl = m.inClauses![idx]!;
+          if (cl.enforcement === 'wallet') {
+            const compiled = this.lowerScript({
+              contract: c,
+              bindings: bound,
+              stackParams,
+              span: cl.span,
+              trackSlots: false,
+              body: cl.body,
+              bodyLocalNames: bodyLocals,
+            });
+            walletScripts.set(`${m.name}.in[${idx}]`, hex(compiled.script));
+          }
+        }
+        for (let idx = 0; idx < (m.outClauses ?? []).length; idx++) {
+          const cl = m.outClauses![idx]!;
+          if (cl.enforcement === 'wallet') {
+            const compiled = this.lowerScript({
+              contract: c,
+              bindings: bound,
+              stackParams,
+              span: cl.span,
+              trackSlots: false,
+              body: cl.body,
+              bodyLocalNames: bodyLocals,
+            });
+            walletScripts.set(`${m.name}.out[${idx}]`, hex(compiled.script));
+          }
+        }
+      }
+      const warnings = lintProgram(this.program, c.name, this.diag.fallbackFile, artifact);
+      artifact.semantics = buildContractSemantics({
+        contract: c,
+        methods,
+        walletScripts,
+        warnings,
+      });
+    }
+    return artifact;
   }
   /** Roots actually compiled for this program, including dependencies of the selected contract. */
   computedRoots(): { name: string; root: string; methods: { name: string; leaf: string }[] }[] {

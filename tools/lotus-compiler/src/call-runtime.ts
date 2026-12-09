@@ -2,7 +2,10 @@ import { schnorr } from '@noble/curves/secp256k1';
 import { bytes, concat, cs, hex, tagged, uint, unhex } from './compiler.js';
 import { assertMoneyRange, encodeOutput, type PaymentOutput } from './runtime.js';
 import { verifyArtifactSource, type ContractArtifact as GenericArtifact } from './generic.js';
+import type { ContractSemantics } from './contract-semantics.js';
 export { instantiateContractArtifact } from './template.js';
+
+export type WalletCheck = { id: string; kind: 'invariant' | 'in' | 'out'; scriptHex: string };
 
 export type ContractArtifact = {
   schema: 'lotus/contract-artifact/2'; target: 'P01-P02-P03-candidate-2026-10-14'; contract: string;
@@ -10,11 +13,12 @@ export type ContractArtifact = {
   constructor: { name: string; type: string }[]; bindings: { name: string; type: string; value: string | boolean }[];
   methods: { name: string; invocation?: 'spend' | 'mint'; mintAmountParam?: string; args: { name: string; type: string }[]; scriptHex: string; leaf: string; proof: string[]; root: string; templateSlots?: { name: string; type: string; byteStart: number; byteEnd: number }[] }[];
   policy: { branches: string[]; paths: number[][]; root: string; treeRecipe: string };
+  semantics?: ContractSemantics;
 };
 export type CallContext = { chainId: string; prevTxid: string; prevIndex: number; sequence: number; coin: PaymentOutput; outputs: PaymentOutput[]; lock?: bigint; profile: 'P01-P02-P03-candidate-2026-10-14' };
 export type CallValue = Uint8Array | bigint | boolean | null;
 export type SignatureRequest = { argument: string; mode: 0; digest: string; chainId: string; txid: string; inputIndex: 0; branchIndex: 0; leaf: string; feeAtoms: bigint };
-export type CallPlan = { artifact: ContractArtifact; methodName: string; context: CallContext; arguments: Record<string, CallValue>; unsignedWire: Uint8Array; txid: string; requests: SignatureRequest[] };
+export type CallPlan = { artifact: ContractArtifact; methodName: string; context: CallContext; arguments: Record<string, CallValue>; unsignedWire: Uint8Array; txid: string; requests: SignatureRequest[]; walletChecks?: WalletCheck[] };
 export type CallFinal = { wire: Uint8Array; txid: string; txhash: string; stages: { assembly: 'passed'; framing: 'passed'; signature: 'unavailable'; invocation: 'unavailable'; contextual: 'unavailable'; block: 'unavailable' } };
 
 function u32(n: number): Uint8Array { if (!Number.isInteger(n) || n < 0 || n > 0xffffffff) throw new Error('u32 range'); return uint(BigInt(n), 4); }
@@ -173,7 +177,37 @@ export function prepareContractCall(a: ContractArtifact, methodName: string, c: 
   const result = hashes(c, m, encoded);
   const requests = m.args.filter(x => x.type === 'Signature').map(x => ({ argument: x.name, mode: 0 as const, digest: result.message, chainId: c.chainId,
     txid: result.txid, inputIndex: 0 as const, branchIndex: 0 as const, leaf: m.leaf, feeAtoms: c.coin.value - amount }));
-  return { artifact: a, methodName, context: c, arguments: args, unsignedWire: result.wire, txid: result.txid, requests };
+  const walletChecks: WalletCheck[] = [];
+  if (a.semantics) {
+    for (const inv of a.semantics.invariants) {
+      if (inv.enforcement === 'wallet' && inv.scriptHex) {
+        walletChecks.push({ id: inv.id, kind: 'invariant', scriptHex: inv.scriptHex });
+      }
+    }
+    const ms = a.semantics.methods[methodName];
+    if (ms) {
+      for (const cl of ms.in) {
+        if (cl.enforcement === 'wallet' && cl.scriptHex) {
+          walletChecks.push({ id: cl.id, kind: 'in', scriptHex: cl.scriptHex });
+        }
+      }
+      for (const cl of ms.out) {
+        if (cl.enforcement === 'wallet' && cl.scriptHex) {
+          walletChecks.push({ id: cl.id, kind: 'out', scriptHex: cl.scriptHex });
+        }
+      }
+    }
+  }
+  return {
+    artifact: a,
+    methodName,
+    context: c,
+    arguments: args,
+    unsignedWire: result.wire,
+    txid: result.txid,
+    requests,
+    ...(walletChecks.length > 0 ? { walletChecks } : {}),
+  };
 }
 export function finalizeContractCall(plan: CallPlan, signatures: Record<string, Uint8Array>): CallFinal {
   const fresh = prepareContractCall(plan.artifact, plan.methodName, plan.context, plan.arguments);

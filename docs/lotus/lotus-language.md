@@ -47,7 +47,7 @@ contract Vault<owner: PublicKey, target: Bytes32> {
 | --- | --- |
 | Source limit | Maximum **65,536 UTF-8 bytes** (`E0002`). All Artifact v2 source spans use **UTF-8 byte offsets**. |
 | Whitespace | Spaces, tabs, carriage returns, and newlines separate tokens. |
-| Comments | Line comments `// ...` to end of line; non-nested block comments `/* ... */` (`E0003` if unterminated). |
+| Comments | Line comments `// ...` to end of line; non-nested block comments `/* ... */` (`E0003` if unterminated). Contiguous `/// ...` lines immediately preceding `contract`, `token`, `function`, or `state` are parsed as structured provenance/doc annotations in Edition `"2026.3"`. |
 | Identifiers | `[A-Za-z_][A-Za-z_0-9]*`. Must be valid in both TypeScript and Python namespaces; reserved keywords are rejected (`E0115`). Method names within a contract/token must be unique case-insensitively (`E0203`). |
 | Integer literals | Unsigned decimal digits `[0-9]+` (with optional unary `-` for negative constants) in signed 128-bit range `[-2^127, 2^127 - 1]` (`E0413`). Hex literals and `_` digit separators are **not** part of `.lotus` source; fixed-width byte/hash constants are passed via typed constructor bindings. |
 | Boolean literals | `true`, `false` (encoded as canonical 16-byte `N(1)` / `N(0)`). |
@@ -58,7 +58,7 @@ contract Vault<owner: PublicKey, target: Bytes32> {
 A `.lotus` module is parsed top-to-bottom in strict order (`E0135` / `E0113` if out of order):
 
 1. **Optional version pragmas** (must precede imports and declarations; duplicates rejected with `E0136`):
-   - `pragma edition "2026.2";` (default, strict nominal 32-byte hash typing).
+   - `pragma edition "2026.2";` (default, strict nominal 32-byte hash typing) or `pragma edition "2026.3";` (adds Design by Contract clauses and `///` semantic provenance).
    - `pragma optimizer "v1";` (default, frozen), `pragma optimizer "v2";`, or `pragma optimizer "none";`.
    - Because MAST roots commit to exact script bytes, pinning both pragmas guarantees identical roots across compiler upgrades. Any conflict with `CompileOptions` or `lotus.toml` fails closed (`E0133` / `E0134`).
 2. **Optional `import` declarations** (package builds via `compilePackage` only; single-file `compileContract` rejects `import` with `E0121`):
@@ -362,6 +362,7 @@ Compiled contracts emit JSON conforming to `lotus/contract-artifact/2` (`tools/l
 | `policy` | `{ branches: [root], paths: [[0]], root, treeRecipe }`. |
 | `compiler` | `{ name, version, edition, optimizerVersion }`. |
 | `source` | Exact source text + bindings (single-file) or linked program AST + bindings (package) so runtimes can recompile and verify every field (`verifyArtifactSource`) before planning a call. |
+| `semantics` | Optional `lotus/contract-semantics/1` provenance, assumption, invariant, and method `in`/`out` IR metadata emitted in Edition `"2026.3"`. Verified deterministically by `verifyArtifactSource`. |
 | `links`, `build` | Optional CABI-08 linked library contracts and CABI-07 `lotus/build-graph/1` metadata. |
 
 ### 6.4 Compiler CLI & JavaScript / TypeScript API
@@ -376,6 +377,8 @@ Package: `@givelotus/compiler` (`tools/lotus-compiler/`).
 | `lotus-contract-compile --cost <file.lotus> <options.json>` | Print static script bytes, opcodes, max stack items, signature checks, and `staticInvocationCu`. |
 | `lotus-contract-compile --explain <CODE>` | Print detailed explanation for a diagnostic code (e.g., `W0701`, `E0415`). |
 | `lotus-contract-compile --package <dir> <options.json> <outDir> [--trace]` | Compile a locked package workspace. |
+| `lotus-compiler diff <old.json> <new.json> [--json]` | Compare two `lotus/contract-artifact/2` files semantically (`entityId`, `BranchRoot`, `lineage`, `assumptions`, `invariants`, `in`/`out` IR, `consensus -> wallet` downgrades, ABI, and `cu` deltas). |
+| `lotus-compiler attest ...` / `verify-attestation` | Create or offline-verify a BIP-340 Schnorr `lotus/contract-attestation/1` envelope (`lineage`, `review`, `vectors`). |
 | `lotus-package-lock <dir> [--check]` | Regenerate or verify `lotus.lock` from local files only. |
 | `lotus-package-fetch <dir> [--vendor]` | Fetch pinned git dependencies into `.lotus/deps` or `vendor/` and update `lotus.lock`. |
 | `lotus-package-update <dir> <alias>@<selector>` | Resolve a semver range or branch to an exact tag/commit in `lotus.toml` and fetch. |
@@ -397,6 +400,239 @@ Package: `@givelotus/compiler` (`tools/lotus-compiler/`).
 3. **Fee calculation & change:** Enforces C14b byte fees, C14a token-output burn (`2 * DUST_LIMIT`), and P05 `cu-share` (default) or `consensus` rules using `FeeParameters`. Passing `intent.change = { output, index? }` sizes change automatically and drops sub-dust change into fees.
 4. **`finalizeTransactionCall(plan, signatures)`** attaches 64-byte BIP-340 signatures (appending mode bytes for `01`/`02`) and emits final serialized transaction bytes, `txid`, and `txhash`.
 
+### 6.6 Design by Contract (DbC) & Semantic Provenance (Edition `"2026.3"`)
+
+Opting into `pragma edition "2026.3";` adds **Design by Contract (DbC)** clauses and **structured `///` semantic provenance** with zero consensus overhead for metadata or wallet-side checks:
+
+1. **Zero consensus cost for metadata & `wallet` clauses:** Editing `///` annotations or `wallet`-enforced clauses emits **0 consensus VM opcodes, 0 `cu`**, and leaves `policy.root` (`BranchRoot`) **byte-for-byte identical**.
+2. **Explicit `consensus` vs. `wallet` boundary:**
+   - `invariant`, `in`, and `out` default to **`consensus`** enforcement: they are compiled into each method's P03 script and committed in `BranchRoot`.
+   - `wallet invariant`, `wallet in`, and `wallet out` compile to standalone P03 `scriptHex` in `artifact.semantics` (executed locally in SDK VMs before signing) and are **excluded** from `BranchRoot`.
+   - There is no global `-release` stripping flag—consensus checks can never be silently elided.
+
+#### Contextual keywords (backwards-compatible)
+
+- `wallet`, `invariant`, and `out` are **contextual keywords**, recognized only at contract-member position (`invariant {`, `wallet invariant {`) and method-clause position (`in {`, `out {`, `wallet in {`, `wallet out {`).
+- Existing parameters or local variables named `wallet`, `out`, or `invariant` remain completely legal.
+- `in` is already a keyword (`for x in ...`) and is LL(1)-unambiguous immediately following `function name(params)`.
+- Using DbC clauses under `"2026.2"` fails with a diagnostic pointing to `pragma edition "2026.3";`.
+
+#### Structured `///` annotations
+
+Plain `//` and `/* ... */` comments remain ignored. Contiguous `///` lines immediately preceding a `contract`, `token`, `function`, or `state` attach to that item:
+
+| Tag | Scope | Validation / Notes |
+| --- | --- | --- |
+| `/// @entity <id>` | `contract` / `token` | Stable logical ID across edits and roots (e.g., `lotus:gallery/vault-dbc`). At most one (`E0141`). |
+| `/// @supersedes <64-hex>` | `contract` / `token` | Prior `BranchRoot`; must be 64 lowercase hex characters (`E0142`). |
+| `/// @intent <text>` | `contract` / `token` | Human-readable rationale for this version or upgrade. |
+| `/// @assumption <key> = <value> [(note)]` | `contract` / `token` | Repeatable structured environmental assumption (max 32, `E0143`). |
+| `/// @notice <text>` | `contract` / `token` / `function` | Wallet signing summary shown to users in Vase / Rapture. |
+| `/// @param <name> <text>` | `function` | Must match a declared parameter name (`E0144`). |
+
+#### Scope isolation & deterministic lowering order
+
+- **Universal `invariant`:** Every `invariant { ... }` block applies unconditionally to **every** method of the enclosing `contract` or `token` (no per-method opt-out). It inherits the enclosing tree's invocation context (`spend` for `contract`, `mint` for `token`—so `this.coin.*` is rejected in a `token` invariant) and `this.root` type (`ContractRootHash` vs. `TokenId`).
+- **Isolated `invariant` scope:** Consensus `invariant` blocks lower first in declaration order inside an **isolated lexical scope**—all locals created inside `invariant` are dropped before `in` begins, so `invariant` locals never collide with or shift stack offsets of method code.
+- **Sequential method scope:** Consensus `in` blocks → method body `{ ... }` → consensus `out` blocks lower in order within a shared sequential scope (locals bound in `in` or the body are visible in `out`).
+
+#### `wallet` clause calling convention & `E0421`
+
+- **`wallet invariant { ... }`:** Compiled as a standalone 0-argument P03 script (constructor bindings + `tx`/`this.coin` introspection only).
+- **`wallet in { ... }` / `wallet out { ... }`:** Compiled as a standalone P03 script taking the **exact initial witness stack `[p1, ..., pk]`** already prepared for `function f(p1: T1, ..., pk: Tk)` (plus constructor bindings + `tx`/`this.coin` introspection).
+- Referencing a body-local variable inside a `wallet` clause fails closed with **`E0421`**. Every `wallet` script enforces the same P03 limits (`MAX_SCRIPT = 8192`, `MAX_OPS = 4096`, Edition `"2026.2"+` nominal hash strictness).
+
+#### `artifact.semantics` (`lotus/contract-semantics/1`) & `lotus/contract-attestation/1`
+
+- **`artifact.semantics` (`lotus/contract-semantics/1`):** Emitted on `lotus/contract-artifact/2` whenever a contract declares `///` provenance or DbC clauses. Contains `entityId?`, `notice?`, `lineage?: { supersedes?, intent? }`, `assumptions[]`, `invariants[]`, per-method `in`/`out` `ClauseEntry[]`, `staticChecks`, canonical typed `ir`, sorted `reads[]`, and UTF-8 `span: { start, end }` slices into `artifact.source.text`. Verified deterministically by `verifyArtifactSource()`.
+- **`lotus/contract-attestation/1`:** Post-compile evidence (third-party reviews, test-vector hashes, signed root transitions) lives in a standalone JSON envelope (`kind: 'lineage' | 'review' | 'vectors'`, `entityId?`, `root`, `semanticsHash`, `previousRoot?`, `intent?`, `vectors?`, `review?`, `signedBy`, `signature`) signed with BIP-340 Schnorr over `BLAKE3("lotus/contract-attestation/1" || canonical_body)`, keeping compiler artifacts 100% reproducible.
+- **`lotus-compiler diff` & `attest`:** `lotus-compiler diff <old.json> <new.json> [--json]` compares `entityId`, `BranchRoot`, `lineage`, `assumptions` (even when `BranchRoot` is identical), `invariants`, per-method `in`/`out` `ir` diffs, flags **`consensus -> wallet` downgrades**, ABI changes, and `cu` deltas. `lotus-compiler attest` / `verify-attestation` sign and verify `lotus/contract-attestation/1` envelopes offline.
+
+See [`tools/lotus-compiler/examples/gallery/vault-dbc.lotus`](../../tools/lotus-compiler/examples/gallery/vault-dbc.lotus) for a complete Edition `"2026.3"` contract combining `///` provenance, consensus `invariant` + `in` + `out`, and `wallet invariant` + `wallet out`.
+
+### 6.7 End-to-End SDK Covenant Usage
+
+The standard covenant lifecycle across Lotus SDKs follows five deterministic steps:
+
+1. **Compile or load** the `lotus/contract-artifact/2` JSON and verify source provenance (`verifyArtifactSource` / `assertContractArtifact`).
+2. **Prepare** the spend or mint call (`prepareContractCall` for single-input calls, or `prepareTransactionCall` with `contractSpendIntent` / `contractMintIntent` for fee-planned multi-input transactions).
+3. **Run `walletChecks` locally** in the SDK VM before signing—rejecting any transaction that violates `wallet invariant`, `wallet in`, or `wallet out` clauses.
+4. **Sign** each BIP-340 Schnorr `SignatureRequest.digest` with the appropriate key.
+5. **Finalize** (`finalizeContractCall` / `finalizeTransactionCall`) to produce the serialized transaction wire bytes, `txid`, and `txhash`.
+
+<!-- sdk-tabs:start -->
+#### TypeScript
+
+```ts
+import { readFileSync } from 'node:fs';
+import { schnorr } from '@noble/curves/secp256k1';
+import { hex, unhex } from '@givelotus/compiler';
+import { compileContract, verifyArtifactSource } from '@givelotus/compiler/generic';
+import { prepareContractCall, finalizeContractCall } from '@givelotus/compiler/call-runtime';
+
+// 1. Compile Edition "2026.3" covenant & verify deterministic artifact + semantics
+const source = readFileSync('tools/lotus-compiler/examples/gallery/vault-dbc.lotus', 'utf8');
+const artifact = compileContract(source, {
+  contract: 'VaultDbC',
+  edition: '2026.3',
+  optimizer: 'v2',
+  bindings: { owner: ownerPubHex, guardian: guardianPubHex, recovery_height: 1000n },
+});
+verifyArtifactSource(artifact);
+
+// 2. Prepare single-input call (or use prepareTransactionCall for multi-input fee planning)
+const plan = prepareContractCall(artifact, 'preserve', {
+  profile: artifact.target,
+  chainId,
+  prevTxid,
+  prevIndex: 0,
+  sequence: 0xffffffff,
+  coin: { flags: 0, value: 50_000n, branches: [artifact.policy.root], paths: [[0]] },
+  outputs: [{ flags: 0, value: 50_000n, branches: [artifact.policy.root], paths: [[0]] }],
+}, { signature: null });
+
+// 3. Execute walletChecks locally in the SDK P03 VM before signing
+for (const check of plan.walletChecks ?? []) {
+  const result = evaluateP03Script(check.scriptHex, plan, check.kind);
+  if (!result.ok) throw new Error(`Wallet check ${check.id} (${check.kind}) failed: ${result.error}`);
+}
+
+// 4. Sign BIP-340 digests
+const signatures: Record<string, Uint8Array> = {};
+for (const req of plan.requests) {
+  signatures[req.argument] = schnorr.sign(unhex(req.digest, 32), ownerPrivBytes);
+}
+
+// 5. Finalize wire bytes
+const finalized = finalizeContractCall(plan, signatures);
+console.log('txid:', finalized.txid, 'wire:', hex(finalized.wire));
+```
+
+#### Python
+
+```python
+import json
+from pathlib import Path
+from lotus_v2_call_runtime import (
+    assert_contract_artifact,
+    prepare_contract_call,
+    finalize_contract_call,
+)
+
+# 1. Load & verify compiled lotus/contract-artifact/2 JSON (with artifact.semantics)
+artifact = json.loads(Path("out/artifact.json").read_text())
+assert_contract_artifact(artifact)
+
+# 2. Prepare contract call
+plan = prepare_contract_call(
+    artifact,
+    "preserve",
+    {
+        "profile": artifact["target"],
+        "chainId": chain_id,
+        "prevTxid": prev_txid,
+        "prevIndex": 0,
+        "sequence": 0xFFFFFFFF,
+        "coin": {"flags": 0, "value": 50_000, "branches": [artifact["policy"]["root"]], "paths": [[0]]},
+        "outputs": [{"flags": 0, "value": 50_000, "branches": [artifact["policy"]["root"]], "paths": [[0]]}],
+    },
+    {"signature": None},
+)
+
+# 3. Execute walletChecks locally in the Python P03 VM before signing
+for check in plan.get("walletChecks", []):
+    res = evaluate_p03_script(check["scriptHex"], plan, check["kind"])
+    if not res["ok"]:
+        raise RuntimeError(f"Wallet check {check['id']} ({check['kind']}) failed: {res['error']}")
+
+# 4. Sign BIP-340 digests
+signatures = {
+    req["argument"]: sign_bip340(bytes.fromhex(req["digest"]), owner_priv_bytes)
+    for req in plan["requests"]
+}
+
+# 5. Finalize wire bytes
+finalized = finalize_contract_call(plan, signatures)
+print("txid:", finalized["txid"], "wire:", finalized["wire"].hex())
+```
+
+#### Dart
+
+```dart
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:lotus_dart/contract_runtime.dart';
+import 'package:lotus_dart/src/multichain/curve.dart' show signSchnorrBip340;
+
+void runVaultPreserve({
+  required String chainId,
+  required String prevTxid,
+  required Uint8List ownerPrivKey,
+  required String feeFundingTxid,
+  required AssetOutput feeCoin,
+}) {
+  // 1. Load & verify compiled lotus/contract-artifact/2 JSON
+  final artifactJson =
+      jsonDecode(File('out/artifact.json').readAsStringSync()) as Map<String, dynamic>;
+  final artifact = ContractArtifact.fromJson(artifactJson);
+  assertContractArtifact(artifact);
+
+  final vaultCoin = AssetOutput(
+    flags: 0,
+    value: BigInt.from(50000),
+    branches: [artifact.policy.root],
+    paths: const [[0]],
+  );
+
+  // 2. Plan multi-input transaction (vault coin + wallet fee input)
+  final plan = prepareTransactionCall(TransactionIntent(
+    profile: artifact.target,
+    chainId: chainId,
+    fee: FeePolicy(parameters: specFeeParameters, rule: FeeRule.cuShare),
+    inputs: [
+      SpendInput(
+        prevTxid: prevTxid,
+        prevIndex: 0,
+        sequence: 0xffffffff,
+        coin: vaultCoin,
+        pathIndex: 0,
+        witnesses: [
+          SelectedWitness(
+            artifact: artifact,
+            methodName: 'preserve',
+            args: const {'signature': null},
+          ),
+        ],
+      ),
+    ],
+    outputs: [vaultCoin],
+  ));
+
+  // 3. Execute walletChecks from artifact.semantics locally in the Dart P03 VM before signing
+  final semantics = artifactJson['semantics'] as Map<String, dynamic>?;
+  for (final check in (semantics?['invariants'] as List<dynamic>? ?? const [])) {
+    if (check['enforcement'] == 'wallet') {
+      verifyWalletScriptInVm(check['scriptHex'] as String, plan);
+    }
+  }
+
+  // 4. Sign BIP-340 digests
+  final signatures = <String, Uint8List>{
+    for (final req in plan.requests)
+      req.key: signSchnorrBip340(unhexLower(req.digest, 32), ownerPrivKey),
+  };
+
+  // 5. Finalize wire bytes
+  final finalized = finalizeTransactionCall(plan, signatures);
+  print('txid: ${finalized.txid}, bytes: ${finalized.wire.length}');
+}
+```
+<!-- sdk-tabs:end -->
+
+> **Rust SDK status:** `sdk/rust/` currently provides the core, RPC, and Chronik crates (`lotus-core`, `lotus-rpc`, `lotus-chronik`); contract runtime bindings and `walletChecks` VM helpers are planned.
+
 ---
 
 ## 7. Diagnostics & Advisory Lints Catalog
@@ -408,10 +644,10 @@ Every compiler error (`E`) and advisory lint warning (`W`) has a stable 5-charac
 | Range | Phase / Subsystem | Representative Codes |
 | --- | --- | --- |
 | `E0000`–`E0004` | CLI & Lexer | `E0001` unsupported character, `E0002` source > 64 KiB, `E0003` unterminated block comment, `E0004` unterminated string |
-| `E0101`–`E0136` | Parser, Pragmas & Structural Rules | `E0101` unexpected token, `E0103` unsupported type, `E0105`–`E0108` nesting/budget limits, `E0115` invalid binding name, `E0117` > 16 methods, `E0118` token first param must be `Amount`, `E0121` import requires package build, `E0122` `for` in helper, `E0124` `break` outside loop, `E0125` invalid tuple destructuring, `E0130`–`E0136` language version, edition, optimizer, and pragma errors |
+| `E0101`–`E0144` | Parser, Pragmas & Structural Rules | `E0101` unexpected token, `E0103` unsupported type, `E0105`–`E0108` nesting/budget limits, `E0115` invalid binding name, `E0117` > 16 methods, `E0118` token first param must be `Amount`, `E0121` import requires package build, `E0122` `for` in helper, `E0124` `break` outside loop, `E0125` invalid tuple destructuring, `E0130`–`E0136` language version, edition, optimizer, and pragma errors, `E0141` duplicate `@entity`, `E0142` invalid `@supersedes` hex, `E0143` > 32 `@assumption` tags, `E0144` `@param` name mismatch |
 | `E0201`–`E0209` | Duplicates & Shadowing | `E0201`–`E0204` duplicate param/helper/method/contract, `E0205`–`E0208` shadowing (`constructor`, loop var, `let`), `E0207` duplicate method leaf (identical scripts), `E0209` duplicate `state` |
 | `E0301`–`E0305` | Name Resolution | `E0301` unbound name, `E0302` unknown function, `E0303` unknown contract, `E0304` unknown method, `E0305` unbound/invalid record |
-| `E0401`–`E0418` | Typechecking, Semantics & Time Locks | `E0401`–`E0407` operand/condition/call/return type mismatches, `E0408`–`E0410` numeric local rules, `E0411` mint has no coin, `E0412` introspection misuse, `E0413` `Int` out of 128-bit range, `E0415`–`E0418` compile-time `check_lock`/`check_sequence` kind/bound/context checks |
+| `E0401`–`E0421` | Typechecking, Semantics & Time Locks | `E0401`–`E0407` operand/condition/call/return type mismatches, `E0408`–`E0410` numeric local rules, `E0411` mint has no coin, `E0412` introspection misuse, `E0413` `Int` out of 128-bit range, `E0415`–`E0418` compile-time `check_lock`/`check_sequence` kind/bound/context checks, `E0421` `wallet` clause references a body-local variable |
 | `E0501`–`E0503` | Arity & Recursion | `E0501` helper arity mismatch, `E0502` builtin arity/form mismatch, `E0503` recursive helper |
 | `E0601`–`E0605` | Compile Options & Bindings | `E0601` missing contract/bindings, `E0602`–`E0604` missing/unexpected/invalid constructor binding, `E0605` unknown selected contract |
 | `E0701`–`E0708` | Static Resource & Optimizer Budgets | `E0701` `MAX_SCRIPT_BYTES` (> 8192), `E0702` opcode budget (> 4096), `E0703` helper expansions (> 256), `E0704`–`E0706` inference/dependency budgets, `E0707` `MAX_ELEMENT_BYTES`, `E0708` optimizer fuel exhausted |
@@ -424,7 +660,7 @@ Every compiler error (`E`) and advisory lint warning (`W`) has a stable 5-charac
 ### 7.2 Advisory lints (`lintContract`)
 
 #### `W0701` — Multi-input payout merge hazard (`payoutMerge`)
-Triggers when a method compares an output value (`out.value` or `tx.outputs[k].value`) against `this.coin.value` without an input loop that references `this.root`. Because each input under the same policy runs independently against its own `this.coin.value`, two such inputs can share a single payout output and leak the second coin's value to miner fees.
+Triggers when a method compares an output value (`out.value` or `tx.outputs[k].value`) against `this.coin.value` without an input loop that references `this.root` (in Edition `"2026.3"`, consensus `invariant` blocks are checked together with `in` + body + `out`, so a contract-wide `invariant` merge guard satisfies `W0701`). Because each input under the same policy runs independently against its own `this.coin.value`, two such inputs can share a single payout output and leak the second coin's value to miner fees.
 
 ```lotus-fragment
 // BAD (triggers W0701): two order UTXOs can both satisfy the same output!

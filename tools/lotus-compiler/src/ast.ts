@@ -3,6 +3,7 @@ import { bytes, concat, tagged, uint, unhex, type Span } from './compiler.js';
 import { schnorr } from '@noble/curves/secp256k1';
 import type { CompilerEdition, OptimizerVersion } from './optimizer.js';
 import type { TargetId } from './targets.js';
+import type { ContractSemantics } from './contract-semantics.js';
 
 export type ValueType =
   | 'PublicKey'
@@ -48,7 +49,30 @@ export function isBranchRootType(type: ValueType): boolean {
 /** Omitted/0 preserves legacy source and artifact bytes; 1 selects explicit LC-1 entries. */
 export type LanguageVersion = 0 | 1;
 export type BoundValue = string | boolean | bigint;
-export type Token = { text: string; span: Span };
+export type Token = { text: string; span: Span; kind?: 'doc' };
+export type Enforcement = 'consensus' | 'wallet';
+export type AssumptionDecl = {
+  key: string;
+  value: string;
+  note?: string;
+  span: Span;
+};
+export type DocMetadata = {
+  entityId?: string;
+  entitySpan?: Span;
+  supersedes?: string;
+  supersedesSpan?: Span;
+  intent?: string;
+  assumptions?: AssumptionDecl[];
+  notice?: string;
+  params?: Record<string, string>;
+  paramSpans?: Record<string, Span>;
+};
+export type ClauseDecl = {
+  enforcement: Enforcement;
+  body: Stmt[];
+  span: Span;
+};
 export type Param = { name: string; type: ValueType; span: Span };
 export type Expr = {
   kind: 'name' | 'number' | 'bool' | 'call' | 'binary' | 'unary' | 'index' | 'member' | 'member_call';
@@ -81,10 +105,28 @@ export type HelperStmt =
 /** `private` (default, module only), `package` (same package) or `export` (other packages via exported modules). */
 export type Visibility = 'private' | 'package' | 'export';
 export type StateMode = 'separate' | 'inline';
-export type StateDecl = { name: string; mode: StateMode; fields: Param[]; span: Span; visibility: Visibility };
-export type Helper = { name: string; params: Param[]; result: ValueType; body: HelperStmt[]; span: Span; visibility: Visibility };
-export type Method = { invocation?: 'spend' | 'mint'; name: string; params: Param[]; body: Stmt[]; span: Span };
-export type Contract = { name: string; kind: 'contract' | 'token'; params: Param[]; methods: Method[]; span: Span; visibility: Visibility };
+export type StateDecl = { name: string; mode: StateMode; fields: Param[]; doc?: DocMetadata; span: Span; visibility: Visibility };
+export type Helper = { name: string; params: Param[]; result: ValueType; body: HelperStmt[]; doc?: DocMetadata; span: Span; visibility: Visibility };
+export type Method = {
+  invocation?: 'spend' | 'mint';
+  name: string;
+  params: Param[];
+  inClauses?: ClauseDecl[];
+  outClauses?: ClauseDecl[];
+  body: Stmt[];
+  doc?: DocMetadata;
+  span: Span;
+};
+export type Contract = {
+  name: string;
+  kind: 'contract' | 'token';
+  params: Param[];
+  invariants?: ClauseDecl[];
+  methods: Method[];
+  doc?: DocMetadata;
+  span: Span;
+  visibility: Visibility;
+};
 
 /** Compile-time link to a library contract. Not a VM call. Present only on package artifacts that commit to one. */
 export type LinkedContract = {
@@ -188,6 +230,8 @@ export type ContractArtifact = {
   build?: import('./packages.js').BuildGraph;
   /** Library contracts this artifact commits to (CABI-08). Omitted when empty so single-file artifacts stay unchanged. */
   links?: LinkedContract[];
+  /** Deterministic Design-by-Contract & provenance semantics (`lotus/contract-semantics/1`), present when declared. */
+  semantics?: ContractSemantics;
   /** The compiler that produced the scripts; roots depend on its version, edition and optimizer. */
   compiler: ArtifactCompiler;
   /** Single-file builds: the exact source and options, so a reader can recompile and compare. */

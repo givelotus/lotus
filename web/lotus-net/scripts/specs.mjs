@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { publishVectors } from './spec-vectors.mjs'
@@ -29,8 +29,35 @@ for (const file of files) {
   if (/^(?:[\w-]+\.md|decisions\/[\w-]+\.md|examples\/[\w-]+\.json)$/.test(name))
     published.set(file, name.endsWith('.md') ? name.slice(0, -3).toLowerCase() + '/' : name)
 }
-const md = new MarkdownIt()
+const md = new MarkdownIt({ html: true })
 const esc = md.utils.escapeHtml
+let sdkTabGroupSeq = 0
+function enhanceSdkTabs(html) {
+  return html.replace(/<!--\s*sdk-tabs:start\s*-->([\s\S]*?)<!--\s*sdk-tabs:end\s*-->/g, (_, inner) => {
+    const sections = []
+    const headingRe = /<h4[^>]*>([\s\S]*?)<\/h4>\s*(<pre[\s\S]*?<\/pre>)/g
+    let match
+    while ((match = headingRe.exec(inner)) !== null) {
+      sections.push({ label: match[1].replace(/<[^>]+>/g, '').trim(), codeHtml: match[2] })
+    }
+    if (!sections.length) return inner
+    const groupId = `sdk-tabs-${++sdkTabGroupSeq}`
+    const tabs = sections.map((s, idx) => {
+      const tabId = `${groupId}-tab-${idx}`
+      const panelId = `${groupId}-panel-${idx}`
+      const selected = idx === 0 ? 'true' : 'false'
+      const tabindex = idx === 0 ? '0' : '-1'
+      return `<button type="button" class="sdk-tab" role="tab" id="${tabId}" aria-controls="${panelId}" aria-selected="${selected}" tabindex="${tabindex}">${esc(s.label)}</button>`
+    }).join('')
+    const panels = sections.map((s, idx) => {
+      const tabId = `${groupId}-tab-${idx}`
+      const panelId = `${groupId}-panel-${idx}`
+      return `<div class="sdk-tabpanel" role="tabpanel" id="${panelId}" aria-labelledby="${tabId}" data-sdk-index="${idx}"><h4 class="sdk-tabpanel-heading">${esc(s.label)}</h4>${s.codeHtml}</div>`
+    }).join('')
+    return `<div class="sdk-tabs" data-sdk-tabs><div class="sdk-tablist" role="tablist" aria-label="SDK language">${tabs}</div>${panels}</div>`
+  })
+}
+const sdkTabsScript = `<script>(function(){document.querySelectorAll('[data-sdk-tabs]').forEach(function(root){var tabs=Array.prototype.slice.call(root.querySelectorAll('[role="tab"]'));var panels=Array.prototype.slice.call(root.querySelectorAll('[role="tabpanel"]'));if(!tabs.length||tabs.length!==panels.length)return;function activate(idx){tabs.forEach(function(t,i){var on=i===idx;t.setAttribute('aria-selected',on?'true':'false');t.setAttribute('tabindex',on?'0':'-1');panels[i].hidden=!on});}root.setAttribute('data-enhanced','true');activate(0);tabs.forEach(function(tab,idx){tab.addEventListener('click',function(){activate(idx)});tab.addEventListener('keydown',function(e){var next=null;if(e.key==='ArrowRight')next=(idx+1)%tabs.length;else if(e.key==='ArrowLeft')next=(idx-1+tabs.length)%tabs.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=tabs.length-1;if(next!==null){e.preventDefault();activate(next);tabs[next].focus()}});});});})();</script>`
 function isEscaped(text, index) {
   let backslashes = 0
   for (let i = index - 1; i >= 0 && text[i] === '\\'; i--) backslashes++
@@ -139,7 +166,7 @@ function renderMarkdown(markdown, env) {
     i++
   }
   const rendered = md.render(out, env)
-  return rendered.replace(/KATEXMATHPLACEHOLDER(\d+)END/g, (_, idx) => esc(mathTokens[Number(idx)]))
+  return enhanceSdkTabs(rendered.replace(/KATEXMATHPLACEHOLDER(\d+)END/g, (_, idx) => esc(mathTokens[Number(idx)])))
 }
 md.renderer.rules.table_open = (tokens, index, options, env, self) =>
   '<div class="table-scroll">' + self.renderToken(tokens, index, options)
@@ -205,19 +232,22 @@ ${tableScrollStyle}`
 const vectorSection = await publishVectors({ project, revision, base, git, escape: esc })
 publishDocs({ project, revision, source, files, git, vectorSection, escape: esc })
 for (const [file, route] of published) {
-  const content = git('show', revision + ':' + file)
+  const localLanguageDoc = file === source + 'lotus-language.md' ? path.join(repo, 'docs/lotus/lotus-language.md') : null
+  const content = localLanguageDoc && existsSync(localLanguageDoc) ? readFileSync(localLanguageDoc, 'utf8') : git('show', revision + ':' + file)
   const isDoc = route.endsWith('/')
   const dest = path.join(project, 'public', base, route, isDoc ? 'index.html' : '')
   mkdirSync(path.dirname(dest), { recursive: true })
   const title = content.match(/^# (.+)/m)?.[1] ?? 'Lotus'
   const fullTitle = `${title} · Lotus Developers`
   const description = extractDescription(content, `${title} — Lotus protocol specification.`)
+  const bodyHtml = isDoc ? renderMarkdown(content, { file, slugger: new GithubSlugger() }).replace(/<\/h1>/, () => '</h1>' + vectorSection(route.slice(0, -1))) : ''
+  const tabScript = isDoc && bodyHtml.includes('data-sdk-tabs') ? sdkTabsScript : ''
   writeFileSync(dest, isDoc ? `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${specHead({ fullTitle, description, canonicalPath: base + route })}
 <nav><a href="/developers/">Lotus Developers</a> / <a href="/developers/docs/">Browse full documentation</a></nav>
 <main><p class="meta">Protocol specification · <a href="${blob + file}">Source at ${shortRev}</a></p>
-${renderMarkdown(content, { file, slugger: new GithubSlugger() }).replace(/<\/h1>/, () => '</h1>' + vectorSection(route.slice(0, -1)))}</main></html>` : content)
+${bodyHtml}</main>${tabScript}</html>` : content)
 }
 
 // Keep historical V1 text separate from the current V2 reference.
