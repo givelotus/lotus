@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vase/config/lotus_tokens.dart';
+import 'package:vase/features/connect/browser_connect.dart';
+import 'package:vase/features/connect/browser_connect_sheet.dart';
+import 'package:vase/features/pairing/vase_pairing.dart';
 import 'package:vase/utils/payment.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/features/send/qr_view.dart';
@@ -56,8 +60,38 @@ class _HomePageState extends State<HomePage> {
         result.trim().isEmpty) {
       return;
     }
+    final raw = result.trim();
+
+    if (isVasePairingQr(raw)) {
+      if (_detailsOpen) return;
+      setState(() => _detailsOpen = true);
+      context.push('/pair', extra: raw).whenComplete(() {
+        if (mounted) setState(() => _detailsOpen = false);
+      });
+      return;
+    }
+
+    if (isBrowserConnectLink(raw)) {
+      try {
+        final request = parseBrowserConnectLink(raw);
+        if (_detailsOpen) return;
+        setState(() => _detailsOpen = true);
+        showBrowserConnectSheet(context, request).whenComplete(() {
+          if (mounted) setState(() => _detailsOpen = false);
+        });
+        return;
+      } on FormatException catch (e) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+        return;
+      }
+    }
+
     try {
-      final payment = parsePayment(result);
+      final payment = isUniversalSendLink(raw)
+          ? parseUniversalSendLink(raw)
+          : parsePayment(raw);
       final send = context.read<SendModel>();
       send.setPayment(payment.address, payment.amount);
       _openPage('/send');
@@ -104,8 +138,11 @@ class _HomePageState extends State<HomePage> {
                   width: MediaQuery.sizeOf(context).width * 0.8,
                   height: MediaQuery.sizeOf(context).width * 0.8,
                   decoration: BoxDecoration(
-                    border: Border.all(color: Colors.green, width: 4),
-                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: LotusTokens.darkAccentPrimary,
+                      width: 3,
+                    ),
+                    borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
                   ),
                 ),
               ),
@@ -120,8 +157,9 @@ class _HomePageState extends State<HomePage> {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.black54,
-                      borderRadius: BorderRadius.circular(12),
+                      color: LotusTokens.darkSurfaceOverlay,
+                      borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
+                      border: Border.all(color: LotusTokens.darkBorderDefault),
                     ),
                     child: Text(
                       balance == null

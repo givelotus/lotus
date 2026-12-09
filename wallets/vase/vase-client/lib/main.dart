@@ -8,9 +8,13 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/constants.dart';
 import 'package:vase/config/theme.dart';
+import 'package:vase/features/connect/browser_connect.dart';
+import 'package:vase/features/connect/browser_connect_sheet.dart';
 import 'package:vase/features/home/home_page.dart';
 import 'package:vase/features/home/wallet_pager.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
+import 'package:vase/features/pairing/pairing_page.dart';
+import 'package:vase/features/pairing/vase_pairing.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/send/send_page.dart';
 import 'package:vase/features/wallet/wallet_lifecycle_watcher.dart';
@@ -75,25 +79,57 @@ class _VaseAppState extends State<VaseApp> {
   void initState() {
     super.initState();
     var opensPayment = false;
+    var opensPairing = false;
+    String? initialPairingCode;
+    BrowserConnectRequest? initialConnect;
     if (widget.initialPaymentLink case final link?) {
-      try {
-        final payment = parseLotusAppLink(link);
-        opensPayment = true;
-        _afterFrame(() {
-          context.read<SendModel>().setPayment(payment.address, payment.amount);
-        });
-      } on Exception {
-        _showInvalidLink();
+      if (isBrowserConnectLink(link)) {
+        try {
+          initialConnect = parseBrowserConnectLink(link);
+        } on Exception {
+          _showInvalidLink();
+        }
+      } else if (isVasePairingQr(link)) {
+        opensPairing = true;
+        initialPairingCode = link.trim();
+      } else {
+        try {
+          final payment = parseLotusAppLink(link);
+          opensPayment = true;
+          _afterFrame(() {
+            context.read<SendModel>().setPayment(payment.address, payment.amount);
+          });
+        } on Exception {
+          _showInvalidLink();
+        }
       }
     }
     _router = GoRouter(
-      initialLocation: opensPayment ? '/send' : null,
-      overridePlatformDefaultLocation: opensPayment,
+      initialLocation: opensPayment
+          ? '/send'
+          : (opensPairing ? '/pair' : null),
+      overridePlatformDefaultLocation: opensPayment || opensPairing,
       routes: [
         ...walletPageRoutes(scannerBuilder: widget.scannerBuilder),
         GoRoute(path: '/send', builder: (_, _) => const SendPage()),
+        GoRoute(
+          path: '/pair',
+          builder: (_, state) => PairingPage(
+            initialPairingCode: state.extra is String
+                ? state.extra as String
+                : initialPairingCode,
+          ),
+        ),
       ],
     );
+    if (initialConnect case final req?) {
+      _afterFrame(() {
+        final ctx = _router.routerDelegate.navigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          unawaited(showBrowserConnectSheet(ctx, req));
+        }
+      });
+    }
     _links = widget.paymentLinks?.listen(
       _receiveLink,
       onError: (_) {
@@ -109,6 +145,30 @@ class _VaseAppState extends State<VaseApp> {
   }
 
   void _receiveLink(String link) {
+    if (isBrowserConnectLink(link)) {
+      final BrowserConnectRequest req;
+      try {
+        req = parseBrowserConnectLink(link);
+      } on Exception {
+        _showInvalidLink();
+        return;
+      }
+      _afterFrame(() {
+        final ctx = _router.routerDelegate.navigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          unawaited(showBrowserConnectSheet(ctx, req));
+        }
+      });
+      return;
+    }
+
+    if (isVasePairingQr(link)) {
+      _afterFrame(() {
+        unawaited(_router.push<void>('/pair', extra: link.trim()));
+      });
+      return;
+    }
+
     final ParsedPayment payment;
     try {
       payment = parseLotusAppLink(link);

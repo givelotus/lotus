@@ -7,9 +7,24 @@ const walletNetworkSelector = String.fromEnvironment(
   defaultValue: 'regtest',
 );
 
+/// Canonical unified Lotus web wallet & bouncer origin.
+const unifiedWalletOrigin = 'https://wallet.lotus.net';
+
+/// Active public testnet profile ID from `docs/lotus/network-profiles/v1.json`.
+const publicTestnetProfileId = 'lotus-public-testnet-2';
+
+/// Default ephemeral pairing bouncer URL (configurable by the user).
+const defaultPairingBouncerUrl = String.fromEnvironment(
+  'LOTUS_PAIRING_BOUNCER_URL',
+  defaultValue: unifiedWalletOrigin,
+);
+
 const v2Network = walletNetworkSelector == 'testnet'
     ? V2Network.testnet
     : V2Network.regtest;
+const walletProfileId = walletNetworkSelector == 'testnet'
+    ? publicTestnetProfileId
+    : 'lotus-regtest';
 const walletNetworkLabel = walletNetworkSelector == 'testnet'
     ? 'Lotus testnet · Test funds'
     : 'Lotus regtest · Test funds';

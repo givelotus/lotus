@@ -8,7 +8,9 @@ import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:vase/config/constants.dart';
+import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/config/theme.dart';
+import 'package:vase/features/pairing/pairing_page.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/features/settings/recovery_page.dart';
 import 'package:lotus_dart/bip39/bip39.dart';
@@ -260,72 +262,171 @@ class SettingsPage extends HookWidget {
         ),
         body: ListView(
           controller: scrollController,
+          padding: const EdgeInsets.symmetric(
+            horizontal: LotusTokens.space3,
+            vertical: LotusTokens.space2,
+          ),
           children: [
-            const ListTile(
-              title: Text(
-                'Wallet',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(
+                LotusTokens.space2,
+                LotusTokens.space2,
+                LotusTokens.space2,
+                LotusTokens.space1,
+              ),
+              child: Text(
+                'Wallet & Security',
+                style: TextStyle(
+                  color: LotusTokens.darkAccentText,
+                  fontSize: LotusTokens.fontSizeXs,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                ),
               ),
             ),
-            ListTile(
-              title: const Text('Seed Phrase'),
-              leading: const Icon(Icons.nature),
-              trailing: const Icon(Icons.keyboard_arrow_right),
-              onTap: () => showSeedDialog(),
-            ),
-            ListTile(
-              title: const Text('Import Seed Phrase'),
-              leading: const Icon(Icons.upload),
-              trailing: const Icon(Icons.keyboard_arrow_right),
-              onTap: () => showEnterSeedDialog(),
-            ),
-            ListTile(
-              title: const Text('Recovery & backup'),
-              leading: const Icon(Icons.shield_outlined),
-              trailing: const Icon(Icons.keyboard_arrow_right),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const RecoveryPage()),
+            Material(
+              color: LotusTokens.darkSurfacePaper,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
+                side: const BorderSide(color: LotusTokens.darkBorderDefault),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  ListTile(
+                    dense: true,
+                    title: const Text('Seed Phrase'),
+                    leading: const Icon(
+                      Icons.key_outlined,
+                      color: LotusTokens.darkAccentPrimary,
+                    ),
+                    trailing: const Icon(Icons.keyboard_arrow_right),
+                    onTap: () => showSeedDialog(),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    dense: true,
+                    title: const Text('Import Seed Phrase'),
+                    leading: const Icon(
+                      Icons.upload,
+                      color: LotusTokens.darkAccentPrimary,
+                    ),
+                    trailing: const Icon(Icons.keyboard_arrow_right),
+                    onTap: () => showEnterSeedDialog(),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    dense: true,
+                    title: const Text('Recovery & backup'),
+                    leading: const Icon(
+                      Icons.shield_outlined,
+                      color: LotusTokens.darkAccentPrimary,
+                    ),
+                    trailing: const Icon(Icons.keyboard_arrow_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const RecoveryPage(),
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    dense: true,
+                    title: const Text('Pair / Add Device'),
+                    subtitle: const Text('QR + 6-digit PIN via wallet.lotus.net'),
+                    leading: const Icon(
+                      Icons.devices_outlined,
+                      color: LotusTokens.darkAccentPrimary,
+                    ),
+                    trailing: const Icon(Icons.keyboard_arrow_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const PairingPage(),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const Divider(),
-            const ListTile(
-              title: Text(
+            const SizedBox(height: LotusTokens.space3),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(
+                LotusTokens.space2,
+                LotusTokens.space1,
+                LotusTokens.space2,
+                LotusTokens.space1,
+              ),
+              child: Text(
                 'More',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  color: LotusTokens.darkAccentText,
+                  fontSize: LotusTokens.fontSizeXs,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                ),
               ),
             ),
-            ListTile(
-              title: const Text('Help'),
-              leading: const Icon(Icons.help),
-              trailing: const Icon(Icons.keyboard_arrow_right),
-              enabled: false,
-              subtitle: const Text('Temporarily unavailable'),
-            ),
-            ListTile(
-              title: const Text('Website'),
-              leading: const Icon(Icons.web),
-              trailing: const Icon(Icons.keyboard_arrow_right),
-              enabled: false,
-              subtitle: const Text('Temporarily unavailable'),
-            ),
-            ListTile(
-              title: const Text('Community'),
-              leading: const Icon(Icons.group),
-              trailing: const Icon(Icons.keyboard_arrow_right),
-              onTap: _launchUrl('https://t.me/TheLotusNetwork'),
-            ),
-            ListTile(
-              title: const Text('Version'),
-              subtitle: FutureBuilder<PackageInfo>(
-                future: packageInfoFuture,
-                builder: (context, snapshot) {
-                  if (snapshot.hasData) {
-                    return Text('${snapshot.data?.version}');
-                  }
-                  return const SizedBox.shrink();
-                },
+            Material(
+              color: LotusTokens.darkSurfacePaper,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
+                side: const BorderSide(color: LotusTokens.darkBorderDefault),
               ),
-              leading: const Icon(Icons.info),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  ListTile(
+                    dense: true,
+                    title: const Text('Network'),
+                    subtitle: Text('$walletProfileId · $unifiedWalletOrigin'),
+                    leading: const Icon(
+                      Icons.public,
+                      color: LotusTokens.darkAccentPrimary,
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  const ListTile(
+                    dense: true,
+                    title: Text('Help'),
+                    leading: Icon(Icons.help),
+                    trailing: Icon(Icons.keyboard_arrow_right),
+                    enabled: false,
+                    subtitle: Text('Temporarily unavailable'),
+                  ),
+                  const Divider(height: 1),
+                  const ListTile(
+                    dense: true,
+                    title: Text('Website'),
+                    leading: Icon(Icons.web),
+                    trailing: Icon(Icons.keyboard_arrow_right),
+                    enabled: false,
+                    subtitle: Text('Temporarily unavailable'),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    dense: true,
+                    title: const Text('Community'),
+                    leading: const Icon(Icons.group),
+                    trailing: const Icon(Icons.keyboard_arrow_right),
+                    onTap: _launchUrl('https://t.me/TheLotusNetwork'),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    dense: true,
+                    title: const Text('Version'),
+                    subtitle: FutureBuilder<PackageInfo>(
+                      future: packageInfoFuture,
+                      builder: (context, snapshot) {
+                        if (snapshot.hasData) {
+                          return Text('${snapshot.data?.version}');
+                        }
+                        return const SizedBox.shrink();
+                      },
+                    ),
+                    leading: const Icon(Icons.info),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

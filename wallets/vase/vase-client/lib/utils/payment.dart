@@ -47,16 +47,42 @@ V2Address parseRecipient(
   V2Network network = constants.v2Network,
 }) => V2Address.decode(address.trim(), network: network);
 
-/// OS intent entry point. A handoff must use `lotus:` and supply a payable
+/// OS intent entry point. A handoff must use `lotus:` or the unified
+/// Universal Link `https://wallet.lotus.net/send?...` and supply a payable
 /// amount. A scanner or clipboard can still supply an amount-free address.
 ParsedPayment parseLotusAppLink(
   String link, {
   V2Network network = constants.v2Network,
 }) {
-  if (link.length > 2048 || !link.toLowerCase().startsWith('lotus:')) {
+  final trimmed = link.trim();
+  final lower = trimmed.toLowerCase();
+  if (trimmed.length > 2048) {
     throw const FormatException('Expected a Lotus payment link');
   }
-  final payment = parsePayment(link, network: network);
+  final ParsedPayment payment;
+  if (lower.startsWith('${constants.unifiedWalletOrigin}/send?')) {
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null) {
+      throw const FormatException('Expected a Lotus payment link');
+    }
+    final embedded = uri.queryParameters['uri']?.trim();
+    if (embedded != null && embedded.isNotEmpty) {
+      payment = parsePayment(embedded, network: network);
+    } else {
+      final address =
+          (uri.queryParameters['address'] ?? uri.queryParameters['to'] ?? '')
+              .trim();
+      final amount = uri.queryParameters['amount']?.trim();
+      if (address.isEmpty || amount == null || amount.isEmpty) {
+        throw const FormatException('Payment link has no amount');
+      }
+      payment = parsePayment('lotus:$address?amount=$amount', network: network);
+    }
+  } else if (lower.startsWith('lotus:')) {
+    payment = parsePayment(trimmed, network: network);
+  } else {
+    throw const FormatException('Expected a Lotus payment link');
+  }
   if (payment.amount == BigInt.zero) {
     throw const FormatException('Payment link has no amount');
   }
