@@ -20,7 +20,7 @@ type hostedEdge struct {
 	browserOrigin      *url.URL
 	walletOrigin       *url.URL
 	localQualification bool
-	upstreamHost       string
+	upstreamHosts      map[string]struct{}
 	secret             [32]byte
 }
 
@@ -33,14 +33,33 @@ func newHostedEdgeQualified(browserOrigin, upstreamHost, secret string, local bo
 		((!local && !hostname(origin.Host)) || (local && browserOrigin != "https://localhost:18444")) {
 		return nil, errors.New("Citizens requires an exact hosted HTTPS browser origin")
 	}
-	if !hostname(upstreamHost) || upstreamHost == origin.Host {
-		return nil, errors.New("Citizens requires a separate hosted upstream hostname")
+	upstreamHosts, err := parseUpstreamHosts(upstreamHost, origin.Host)
+	if err != nil {
+		return nil, err
 	}
 	raw, err := tokenEncoding.Strict().DecodeString(secret)
 	if err != nil || len(raw) != 32 {
 		return nil, errors.New("Citizens requires a 32-byte base64url edge secret")
 	}
-	return &hostedEdge{browserOrigin: origin, upstreamHost: upstreamHost, secret: [32]byte(raw), localQualification: local}, nil
+	return &hostedEdge{browserOrigin: origin, upstreamHosts: upstreamHosts, secret: [32]byte(raw), localQualification: local}, nil
+}
+
+func parseUpstreamHosts(raw, browserHost string) (map[string]struct{}, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, errors.New("Citizens requires a separate hosted upstream hostname")
+	}
+	hosts := make(map[string]struct{})
+	for part := range strings.SplitSeq(raw, ",") {
+		host := strings.TrimSpace(part)
+		if !hostname(host) || host == browserHost {
+			return nil, errors.New("Citizens requires a separate hosted upstream hostname")
+		}
+		hosts[host] = struct{}{}
+	}
+	if len(hosts) == 0 {
+		return nil, errors.New("Citizens requires a separate hosted upstream hostname")
+	}
+	return hosts, nil
 }
 
 func hostname(host string) bool {
@@ -61,7 +80,7 @@ func hostname(host string) bool {
 }
 
 func (edge *hostedEdge) authorize(r *http.Request) (netip.Addr, bool) {
-	if r.Host != edge.upstreamHost {
+	if _, ok := edge.upstreamHosts[r.Host]; !ok {
 		return netip.Addr{}, false
 	}
 	secrets := r.Header.Values(hostedEdgeHeader)
@@ -100,7 +119,7 @@ func (edge *hostedEdge) configureWalletOrigin(raw string) error {
 		return nil
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || raw != "https://"+u.Host || ((!edge.localQualification && !hostname(u.Host)) || (edge.localQualification && raw != "https://localhost:18443")) || u.Host == edge.browserOrigin.Host || u.Host == edge.upstreamHost {
+	if err != nil || u.Scheme != "https" || raw != "https://"+u.Host || ((!edge.localQualification && !hostname(u.Host)) || (edge.localQualification && raw != "https://localhost:18443")) || u.Host == edge.browserOrigin.Host {
 		return errors.New("Citizens requires an exact separate HTTPS wallet origin")
 	}
 	edge.walletOrigin = u

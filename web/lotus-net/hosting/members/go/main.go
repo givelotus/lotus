@@ -246,13 +246,16 @@ func buildPublicRoutes(ctx context.Context, trustEdgeHeader bool, vaseStaticDir 
 	claimsHandler.Register(routes)
 	claimsHandler.StartPruner(ctx)
 
+	var staticHandler http.Handler
 	if strings.TrimSpace(vaseStaticDir) != "" {
-		staticHandler, err := newVaseStaticHandler(vaseStaticDir)
+		var err error
+		staticHandler, err = newVaseStaticHandler(vaseStaticDir)
 		if err != nil {
 			return nil, err
 		}
 		routes.Handle("/", staticHandler)
 	}
+	registerXpiCashRoutes(routes, staticHandler)
 
 	routes.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -470,18 +473,21 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 	claimsHandler := claimsHandlerFromEnvironment(pool, hosted != nil)
 	claimsHandler.Register(routes)
 	claimsHandler.StartPruner(ctx)
+	var staticHandler http.Handler
 	if mode == serverModeAll {
 		bouncer := pairBouncerFromEnvironment(hosted != nil)
 		bouncer.register(routes)
 		bouncer.startCleanup(ctx)
 		if staticDir := strings.TrimSpace(os.Getenv("LOTUS_VASE_STATIC_DIR")); staticDir != "" {
-			staticHandler, err := newVaseStaticHandler(staticDir)
+			var err error
+			staticHandler, err = newVaseStaticHandler(staticDir)
 			if err != nil {
 				return err
 			}
 			routes.Handle("/", staticHandler)
 		}
 	}
+	registerXpiCashRoutes(routes, staticHandler)
 	var backupReady func(context.Context) error
 	if backupSvc != nil {
 		backupReady = backupSvc.cfg.Ready
