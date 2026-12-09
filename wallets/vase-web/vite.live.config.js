@@ -41,6 +41,8 @@ export default defineConfig({
       '#frank-codex32': resolve('node_modules/.vase-frank-lab/packages/codex32/src/bip93-codex32.ts'),
       '#frank-lotus-wallet': resolve('src/lotus-wallet'),
       '#lotus-sdk': resolve('../../sdk/typescript/nakamoto/src'),
+      '@lotus/sync-pairing': resolve('../../sdk/typescript/sync-pairing/src/index.ts'),
+      '@noble/ciphers': resolve('node_modules/@noble/ciphers/esm'),
       '@noble/hashes': resolve('node_modules/@noble/hashes/esm'),
       '@noble/curves': resolve('node_modules/@noble/curves/esm'),
     },
