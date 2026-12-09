@@ -1,3 +1,5 @@
+CREATE EXTENSION IF NOT EXISTS postgis;
+
 CREATE TABLE IF NOT EXISTS push_subscriptions (
     id UUID PRIMARY KEY,
     topic_hash TEXT NOT NULL,
@@ -7,12 +9,14 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
     p256dh TEXT NOT NULL DEFAULT '',
     auth_secret TEXT NOT NULL DEFAULT '',
     apns_sandbox BOOLEAN NOT NULL DEFAULT FALSE,
-    geo_cell TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     expires_at TIMESTAMPTZ NOT NULL,
     CONSTRAINT push_subscriptions_topic_device_unique UNIQUE (topic_hash, device_id)
 );
+
+DROP INDEX IF EXISTS idx_push_subscriptions_geo_cell;
+ALTER TABLE push_subscriptions DROP COLUMN IF EXISTS geo_cell;
 
 CREATE INDEX IF NOT EXISTS idx_push_subscriptions_topic_hash
     ON push_subscriptions (topic_hash);
@@ -20,9 +24,19 @@ CREATE INDEX IF NOT EXISTS idx_push_subscriptions_topic_hash
 CREATE INDEX IF NOT EXISTS idx_push_subscriptions_device_id
     ON push_subscriptions (device_id);
 
-CREATE INDEX IF NOT EXISTS idx_push_subscriptions_geo_cell
-    ON push_subscriptions (geo_cell)
-    WHERE geo_cell <> '';
-
 CREATE INDEX IF NOT EXISTS idx_push_subscriptions_expires_at
     ON push_subscriptions (expires_at);
+
+-- Client-noised device locations for radius bat-signal queries (joined to push_subscriptions by device_id).
+CREATE TABLE IF NOT EXISTS push_device_locations (
+    device_id TEXT PRIMARY KEY,
+    location geography(Point, 4326) NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_push_device_locations_gist
+    ON push_device_locations USING GIST (location);
+
+CREATE INDEX IF NOT EXISTS idx_push_device_locations_expires_at
+    ON push_device_locations (expires_at);
