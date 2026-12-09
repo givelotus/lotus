@@ -857,12 +857,12 @@ test('HEAD /citizens/@handle returns empty body with no-store and no etag/conten
   })
 })
 
-test('forwards blind pairing bouncer /api/pair/v1/* without cookies and preserves CORS headers', async () => {
+test('forwards blind pairing bouncer /api/v1/pair/* without cookies and preserves CORS headers', async () => {
   const sid = '0123456789abcdef0123456789abcdef'
   const env = enabledEnv()
 
   // Invalid session id or unknown query param rejected with 404
-  for (const badPath of ['/api/pair/v1/not-hex', `/api/pair/v1/${sid}?bogus=1`]) {
+  for (const badPath of ['/api/v1/pair/not-hex', `/api/v1/pair/${sid}?bogus=1`]) {
     const res = await worker.fetch(
       new Request(`${SITE_ORIGIN}${badPath}`, {
         method: 'GET',
@@ -886,7 +886,7 @@ test('forwards blind pairing bouncer /api/pair/v1/* without cookies and preserve
     })
   }, async () => {
     const res = await worker.fetch(
-      new Request(`${SITE_ORIGIN}/api/pair/v1/${sid}?after=0&role=receiver`, {
+      new Request(`${SITE_ORIGIN}/api/v1/pair/${sid}?after=0&role=receiver`, {
         method: 'GET',
         headers: {
           origin: 'https://wallet.lotus.net',

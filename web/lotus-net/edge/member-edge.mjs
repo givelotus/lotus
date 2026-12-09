@@ -223,9 +223,9 @@ function getSetCookies(headers) {
 
 const CITIZEN_HANDLE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,22}[a-z0-9]$/
 const CITIZEN_PROFILE_PAGE_PATTERN = /^\/citizens\/@([a-z0-9][a-z0-9_-]{1,22}[a-z0-9])\/?$/i
-const PAIRING_DIRECT_PATH_PATTERN = /^\/api\/pair\/v1\/[0-9a-f]{32}$/
-const PAIRING_SESSION_PATH_PATTERN = /^\/api\/pair\/v1\/sessions\/[0-9a-f]{32}$/
-const PAIRING_SESSION_MESSAGES_PATH_PATTERN = /^\/api\/pair\/v1\/sessions\/[0-9a-f]{32}\/messages$/
+const PAIRING_DIRECT_PATH_PATTERN = /^\/api\/v1\/pair\/[0-9a-f]{32}$/
+const PAIRING_SESSION_PATH_PATTERN = /^\/api\/v1\/pair\/sessions\/[0-9a-f]{32}$/
+const PAIRING_SESSION_MESSAGES_PATH_PATTERN = /^\/api\/v1\/pair\/sessions\/[0-9a-f]{32}\/messages$/
 
 function isValidPairingPollQuery(url) {
   if (!url.search) return true
@@ -247,7 +247,7 @@ function isValidPairingPollQuery(url) {
 
 function matchPairingRoute(url, method) {
   const { pathname } = url
-  if (pathname === '/api/pair/v1/sessions') {
+  if (pathname === '/api/v1/pair/sessions') {
     if ((method === 'POST' || method === 'OPTIONS') && !url.search) {
       return { kind: 'pairing', route: `${method} ${pathname}` }
     }
@@ -255,25 +255,25 @@ function matchPairingRoute(url, method) {
   }
   if (PAIRING_SESSION_PATH_PATTERN.test(pathname)) {
     if ((method === 'DELETE' || method === 'OPTIONS') && !url.search) {
-      return { kind: 'pairing', route: `${method} /api/pair/v1/sessions/:sessionId` }
+      return { kind: 'pairing', route: `${method} /api/v1/pair/sessions/:sessionId` }
     }
     return null
   }
   if (PAIRING_SESSION_MESSAGES_PATH_PATTERN.test(pathname)) {
     if ((method === 'POST' || method === 'OPTIONS') && !url.search) {
-      return { kind: 'pairing', route: `${method} /api/pair/v1/sessions/:sessionId/messages` }
+      return { kind: 'pairing', route: `${method} /api/v1/pair/sessions/:sessionId/messages` }
     }
     if (method === 'GET' && isValidPairingPollQuery(url)) {
-      return { kind: 'pairing', route: 'GET /api/pair/v1/sessions/:sessionId/messages' }
+      return { kind: 'pairing', route: 'GET /api/v1/pair/sessions/:sessionId/messages' }
     }
     return null
   }
   if (PAIRING_DIRECT_PATH_PATTERN.test(pathname)) {
     if ((method === 'POST' || method === 'DELETE' || method === 'OPTIONS') && !url.search) {
-      return { kind: 'pairing', route: `${method} /api/pair/v1/:sessionId` }
+      return { kind: 'pairing', route: `${method} /api/v1/pair/:sessionId` }
     }
     if (method === 'GET' && isValidPairingPollQuery(url)) {
-      return { kind: 'pairing', route: 'GET /api/pair/v1/:sessionId' }
+      return { kind: 'pairing', route: 'GET /api/v1/pair/:sessionId' }
     }
     return null
   }
@@ -733,7 +733,7 @@ export default {
     } else if (matched.kind === 'pairing') {
       if (
         request.method === 'POST'
-        && url.pathname !== '/api/pair/v1/sessions'
+        && url.pathname !== '/api/v1/pair/sessions'
         && mediaType(request.headers.get('content-type')) !== 'application/json'
       ) {
         return jsonError(400, 'Pairing envelopes must use application/json.')
