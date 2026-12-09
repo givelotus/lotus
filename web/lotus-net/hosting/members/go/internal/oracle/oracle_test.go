@@ -270,3 +270,68 @@ func TestHTTPFeedAndRatesEndpoints(t *testing.T) {
 		}
 	}
 }
+
+func TestFetchLotusXpiInputFormats(t *testing.T) {
+	cases := []struct {
+		name    string
+		body    string
+		wantAvu float64
+		wantUsd float64
+	}{
+		{
+			name:    "top-level camelCase floats",
+			body:    `{"avuPerXpi":0.05,"usdPerXpi":0.0042}`,
+			wantAvu: 0.05,
+			wantUsd: 0.0042,
+		},
+		{
+			name:    "top-level snake_case strings",
+			body:    `{"avu_per_xpi":"0.051","usd_per_xpi":"0.0043"}`,
+			wantAvu: 0.051,
+			wantUsd: 0.0043,
+		},
+		{
+			name:    "nested data snake_case strings (lotus-explorer /v1/explorer/price)",
+			body:    `{"data":{"avu_per_xpi":"0.05","usd_per_xpi":"0.0042"}}`,
+			wantAvu: 0.05,
+			wantUsd: 0.0042,
+		},
+		{
+			name:    "nested data camelCase floats",
+			body:    `{"data":{"avuPerXpi":0.0625,"usdPerXpi":0.005}}`,
+			wantAvu: 0.0625,
+			wantUsd: 0.005,
+		},
+		{
+			name:    "nested data null usd_per_xpi with valid avu_per_xpi",
+			body:    `{"data":{"avu_per_xpi":"0.04","usd_per_xpi":null}}`,
+			wantAvu: 0.04,
+			wantUsd: 0,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+
+			c := NewCollector(NewMemoryStore(), CollectorConfig{
+				LotusEnergyURL: srv.URL,
+				HTTPClient:     srv.Client(),
+			})
+			avu, usd, err := c.fetchLotusXpiInput(context.Background(), srv.URL)
+			if err != nil {
+				t.Fatalf("fetchLotusXpiInput: %v", err)
+			}
+			if !almostEqual(avu, tc.wantAvu, 1e-12) {
+				t.Fatalf("avuPerXpi = %v, want %v", avu, tc.wantAvu)
+			}
+			if !almostEqual(usd, tc.wantUsd, 1e-12) {
+				t.Fatalf("usdPerXpi = %v, want %v", usd, tc.wantUsd)
+			}
+		})
+	}
+}
