@@ -36,3 +36,4 @@ export 'constants.dart';
 
 export 'block/lotus_block_header.dart';
 export 'transaction/lotus_txid.dart';
+export 'contract_runtime.dart';
