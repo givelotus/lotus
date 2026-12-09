@@ -5,7 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/lotus_tokens.dart';
+import 'package:vase/features/payreq/payreq_client.dart';
+import 'package:vase/features/payreq/payreq_sheets.dart';
 import 'package:vase/features/send/send_model.dart';
+import 'package:vase/features/wallet/wallet_model.dart';
 import 'contacts_model.dart';
 import 'device_contacts.dart';
 
@@ -16,11 +19,13 @@ class ContactsPage extends StatefulWidget {
     this.active = true,
     this.model,
     this.deviceContacts = const DeviceContacts(),
+    this.payreqClient,
   });
   final bool active;
   final VoidCallback? onBack;
   final ContactsModel? model;
   final DeviceContacts deviceContacts;
+  final PayreqClient? payreqClient;
   @override
   State<ContactsPage> createState() => _ContactsPageState();
 }
@@ -156,6 +161,35 @@ class _ContactsPageState extends State<ContactsPage>
     }
   }
 
+  WalletModel? _tryReadWalletModel() {
+    try {
+      return Provider.of<WalletModel>(context, listen: false);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  Future<void> _requestFromContact(WalletContact contact) async {
+    final walletModel = _tryReadWalletModel();
+    final replyDestination =
+        walletModel?.paymentCodeAddress ??
+        walletModel?.wallet?.keys.receiveKey.address.encode();
+    final result = await showRequestFromContactSheet(
+      context: context,
+      contact: contact,
+      network: _model.network,
+      replyDestination: replyDestination,
+      senderPaymentCode: walletModel?.paymentCodeAddress,
+      payreqClient: widget.payreqClient,
+    );
+    if (result == null || !mounted) return;
+    _message(
+      result.bounced
+          ? 'Encrypted payment request sent to ${contact.name}'
+          : 'Shareable payment request link copied',
+    );
+  }
+
   Future<void> _showDetails(WalletContact contact) async {
     final isPayCode = contact.isPaymentCode(network: _model.network);
     await showModalBottomSheet<void>(
@@ -222,6 +256,25 @@ class _ContactsPageState extends State<ContactsPage>
                       ],
                     ),
                   ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: contact.address),
+                      );
+                      if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                      _message('Address copied');
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: LotusTokens.darkInkSecondary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          LotusTokens.radiusPill,
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.copy, size: 16),
+                    label: const Text('Copy'),
+                  ),
                 ],
               ),
               const SizedBox(height: LotusTokens.space4),
@@ -246,15 +299,26 @@ class _ContactsPageState extends State<ContactsPage>
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: LotusTokens.darkInkPrimary,
+                        side: const BorderSide(
+                          color: LotusTokens.darkBorderStrong,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: LotusTokens.space3,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            LotusTokens.radiusPill,
+                          ),
+                        ),
+                      ),
                       onPressed: () async {
-                        await Clipboard.setData(
-                          ClipboardData(text: contact.address),
-                        );
-                        if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                        _message('Address copied');
+                        Navigator.pop(sheetCtx);
+                        await _requestFromContact(contact);
                       },
-                      icon: const Icon(Icons.copy, size: 18),
-                      label: const Text('Copy'),
+                      icon: const Icon(Icons.request_quote_outlined, size: 18),
+                      label: const Text('Request XPI'),
                     ),
                   ),
                   const SizedBox(width: LotusTokens.space3),
@@ -263,6 +327,14 @@ class _ContactsPageState extends State<ContactsPage>
                       style: ElevatedButton.styleFrom(
                         backgroundColor: LotusTokens.darkAccentPrimary,
                         foregroundColor: LotusTokens.darkInkOnAccent,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: LotusTokens.space3,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            LotusTokens.radiusPill,
+                          ),
+                        ),
                       ),
                       onPressed: () async {
                         Navigator.pop(sheetCtx);
