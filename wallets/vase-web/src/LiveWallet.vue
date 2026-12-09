@@ -5,6 +5,7 @@ import { keyhashPaymentSize } from '#frank-lotus-wallet/network.ts';
 import { LOTUS_V2_DUST_ATOMS, LOTUS_V2_FEE_PER_BYTE, LotusV2FeeChangedError } from '#frank-lotus-wallet/wallet.ts';
 import PaymentDetails from './PaymentDetails.vue';
 import ReceiveAddress from './ReceiveAddress.vue';
+import ContactEditor from './ContactEditor.vue';
 import AmountCalculator from './AmountCalculator.vue';
 import ActivityList from './ActivityList.vue';
 import { readActivity } from './activity.js';
@@ -18,6 +19,7 @@ import {
   listContacts,
   removeContact,
   saveContact,
+  saveContactNotes,
   suggestContactsForRecipient,
   truncateContactAddress,
   updateContact,
@@ -29,7 +31,7 @@ import WalletSettingsPanel from './WalletSettingsPanel.vue';
 import { handleWebPairingNavigationMessage } from './device-pairing.js';
 import { formatVaseServerDisplayHost, getVaseServerOrigin } from './server-config.js';
 import { loadEncryptedRecipeVault } from './password-vault.js';
-import { parseLotusPaymentUri, rememberSubmittedReceipt } from './payment-intent.js';
+import { parseLotusPaymentUri, parseUniversalLink, rememberSubmittedReceipt } from './payment-intent.js';
 import { formatXpi } from './profile.js';
 import { formatGroupedExactXpi, formatWholeXpi, formatWholeXpiParts } from './display-xpi.js';
 import { formatPaymentTimestamp, paymentTimestampMs } from './payment-time.js';
@@ -199,7 +201,7 @@ const priceReference = ref(null);
 const receiveAddress = ref('');
 const miningAddress = ref('');
 const paymentCodeAddress = ref('');
-const receiveMode = ref('standard');
+const receiveMode = ref('payment-code');
 const recipient = ref('');
 const amount = ref('');
 const payment = ref();
@@ -946,8 +948,18 @@ function checkRecipient(raw) {
 }
 
 function decodeScannedPayment(raw) {
-  const request = parseLotusPaymentUri(raw);
-  if (!request) return { recipient: checkRecipient(raw), amount: '' };
+  const trimmed = String(raw ?? '').trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    const intent = parseUniversalLink(trimmed);
+    if (intent.kind === 'send') {
+      return {
+        recipient: checkRecipient(intent.recipient),
+        amount: intent.amount ? formatAtomsInput(checkIntentAmount(intent.amount)) : '',
+      };
+    }
+  }
+  const request = parseLotusPaymentUri(trimmed);
+  if (!request) return { recipient: checkRecipient(trimmed), amount: '' };
   return {
     recipient: checkRecipient(request.recipient),
     amount: request.amount ? formatAtomsInput(checkIntentAmount(request.amount)) : '',
@@ -956,7 +968,8 @@ function decodeScannedPayment(raw) {
 
 function pastePaymentUri(event) {
   const raw = event.clipboardData?.getData('text/plain') ?? '';
-  if (!/^lotus:/i.test(raw.trim())) return;
+  const trimmed = raw.trim();
+  if (!/^(?:lotus:|https:\/\/(?:xpi\.cash\/s|wallet\.lotus\.net\/send)\b)/i.test(trimmed)) return;
   event.preventDefault();
   cancelHandleLookup();
   handleStatus.value = '';
@@ -981,14 +994,14 @@ async function receive() {
   // Reuse the locally derived address while the coin and history reads run.
   consumePaymentRequest();
   receiveAddress.value = wallet.localReceiveAddress().raw;
-  receiveMode.value = 'standard';
+  receiveMode.value = paymentCodeAddress.value ? 'payment-code' : 'address';
   await show('receive');
 }
 
 function selectReceiveMode(mode) {
   if (!wallet) return;
   receiveMode.value = mode;
-  if (mode === 'standard') receiveAddress.value = wallet.localReceiveAddress().raw;
+  if (mode === 'address' || mode === 'standard') receiveAddress.value = wallet.localReceiveAddress().raw;
 }
 
 function compose(address = '') {
@@ -1022,7 +1035,7 @@ function home() {
   amount.value = '';
   payment.value = undefined;
   receiveAddress.value = '';
-  receiveMode.value = 'standard';
+  receiveMode.value = 'payment-code';
   externalRequest.value = false;
   paymentIntent.value = null;
   manualCheckoutReturn.value = null;
@@ -1341,21 +1354,23 @@ function toggleAddContactForm() {
   if (showAddContactForm.value) contactFormStatus.value = '';
 }
 
-function addContactFromTab() {
+function addContactFromTab(draft, { payAfter = false } = {}) {
   contactFormError.value = '';
   contactFormStatus.value = '';
   try {
-    const cleanAddr = checkRecipient(newContactAddress.value);
-    const saved = saveContact(props.checkpoint, cleanAddr, newContactLabel.value);
+    const cleanAddr = checkRecipient(draft?.address ?? newContactAddress.value);
+    const saved = saveContact(props.checkpoint, cleanAddr, draft?.label ?? newContactLabel.value);
     if (!saved) {
       contactFormError.value = 'Enter a nickname for this contact.';
       return;
     }
+    saveContactNotes(props.checkpoint, cleanAddr, draft?.notes ?? '');
     refreshContacts();
     newContactLabel.value = '';
     newContactAddress.value = '';
     showAddContactForm.value = false;
     contactFormStatus.value = `Saved ${saved}.`;
+    if (payAfter) payContact({ address: cleanAddr, label: saved });
   } catch (failure) {
     contactFormError.value = failure.message;
   }
@@ -1389,17 +1404,19 @@ function cancelEditContact() {
   editContactError.value = '';
 }
 
-function saveEditedContact() {
+function saveEditedContact(draft, { payAfter = false } = {}) {
   if (!selectedContact.value) return;
   editContactError.value = '';
   contactDetailStatus.value = '';
   try {
-    const cleanAddr = checkRecipient(editContactAddress.value);
+    const cleanAddr = checkRecipient(draft?.address ?? editContactAddress.value);
     const updated = updateContact(
       props.checkpoint,
       selectedContact.value.address,
       cleanAddr,
-      editContactLabel.value,
+      draft?.label ?? editContactLabel.value,
+      undefined,
+      draft?.notes,
     );
     if (!updated) {
       editContactError.value = 'Enter a nickname for this contact.';
@@ -1409,6 +1426,7 @@ function saveEditedContact() {
     selectedContactAddress.value = updated.address;
     editingContact.value = false;
     contactDetailStatus.value = 'Contact updated.';
+    if (payAfter) payContact(updated);
   } catch (failure) {
     editContactError.value = failure.message;
   }
@@ -1712,15 +1730,14 @@ onBeforeUnmount(() => {
       </p>
 
       <template v-if="screen === 'receive'">
-        <div v-if="paymentCodeAddress" class="receive-modes" role="group" aria-label="Receive address type">
-          <button type="button" class="secondary" :aria-pressed="receiveMode === 'standard'" @click="selectReceiveMode('standard')">Standard address</button>
-          <button type="button" class="secondary" :aria-pressed="receiveMode === 'payment-code'" @click="selectReceiveMode('payment-code')">Payment code</button>
-        </div>
-        <ReceiveAddress v-if="receiveMode === 'payment-code' && paymentCodeAddress" :address="paymentCodeAddress" label="Reusable private payment code"
-          item-name="payment code" full-label="Full payment code" qr-label="QR code for the Lotus payment code" />
-        <ReceiveAddress v-else-if="receiveAddress" :address="receiveAddress" label="Receiving address"
-          :qr-label="hostedPayments ? 'QR code for the testnet receive address' : 'QR code for the regtest receive address'" />
-        <p v-if="receiveMode === 'payment-code'" class="small muted">Share this code for repeat payments. The sender creates a fresh destination for each payment; Vase discovers matching payments from your wallet seed.</p>
+        <ReceiveAddress
+          v-if="paymentCodeAddress || receiveAddress"
+          :address="receiveAddress"
+          :payment-code="paymentCodeAddress"
+          :mode="receiveMode"
+          :qr-label="hostedPayments ? 'QR code for receiving testnet Lotus XPI' : 'QR code for receiving regtest Lotus XPI'"
+          @update:mode="selectReceiveMode"
+        />
       </template>
 
       <form v-else-if="screen === 'send'" class="send-form venmo-send" @submit.prevent="review">
@@ -1814,17 +1831,15 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <form v-if="showAddContactForm" class="contact-add-form" @submit.prevent="addContactFromTab">
-          <label for="new-contact-name">Contact nickname</label>
-          <input id="new-contact-name" v-model="newContactLabel" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH" placeholder="e.g. Alex, Coffee Shop" required>
-          <label for="new-contact-addr">Lotus address or payment code</label>
-          <input id="new-contact-addr" v-model="newContactAddress" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" :placeholder="hostedPayments ? 'txpi1… or payment code' : 'rxpi1… or payment code'" required>
-          <p v-if="contactFormError" role="alert" class="error small">{{ contactFormError }}</p>
-          <div class="contact-add-form-actions">
-            <button type="submit">Save contact</button>
-            <button type="button" class="secondary" @click="toggleAddContactForm">Cancel</button>
-          </div>
-        </form>
+        <ContactEditor
+          v-if="showAddContactForm"
+          :address-placeholder="hostedPayments ? 'txpi1… or payment code' : 'rxpi1… or payment code'"
+          :error-message="contactFormError"
+          :can-pay="walletReady && !busy && !unresolved"
+          @save="draft => addContactFromTab(draft)"
+          @save-and-pay="draft => addContactFromTab(draft, { payAfter: true })"
+          @cancel="toggleAddContactForm"
+        />
 
         <p v-if="contactFormStatus" role="status" class="small handle-verified contacts-status-msg">{{ contactFormStatus }}</p>
 
@@ -1902,18 +1917,19 @@ onBeforeUnmount(() => {
             >Edit</button>
           </div>
 
-          <form v-if="editingContact" class="contact-edit-form" @submit.prevent="saveEditedContact">
-            <h3>Edit contact</h3>
-            <label for="edit-contact-name">Nickname</label>
-            <input id="edit-contact-name" v-model="editContactLabel" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH" required>
-            <label for="edit-contact-addr">Lotus address or payment code</label>
-            <input id="edit-contact-addr" v-model="editContactAddress" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" required>
-            <p v-if="editContactError" role="alert" class="error small">{{ editContactError }}</p>
-            <div class="contact-add-form-actions">
-              <button type="submit">Save changes</button>
-              <button type="button" class="secondary" @click="cancelEditContact">Cancel</button>
-            </div>
-          </form>
+          <ContactEditor
+            v-if="editingContact"
+            heading="Edit contact"
+            :initial-address="selectedContact.address"
+            :initial-name="selectedContact.label"
+            :initial-notes="selectedContact.notes || ''"
+            :address-placeholder="hostedPayments ? 'txpi1… or payment code' : 'rxpi1… or payment code'"
+            :error-message="editContactError"
+            :can-pay="walletReady && !busy && !unresolved"
+            @save="draft => saveEditedContact(draft)"
+            @save-and-pay="draft => saveEditedContact(draft, { payAfter: true })"
+            @cancel="cancelEditContact"
+          />
 
           <section class="contact-detail-history" aria-labelledby="contact-history-heading">
             <h3 id="contact-history-heading">

@@ -10,7 +10,12 @@ import { schnorr } from '@noble/curves/secp256k1';
 import { buildShareablePaymentRequestUrl, extractPaymentRequestHash } from '../src/pay-request.js';
 import { formatAtomsInput, parseLiveAmount, validatePaymentRequest } from '../src/live-payment.js';
 import {
-  parseLotusPaymentUri, parseSendPaymentIntent, paymentReturnOrigins, rememberSubmittedReceipt, submittedReceipt,
+  parseLotusPaymentUri,
+  parseSendPaymentIntent,
+  parseUniversalLink,
+  paymentReturnOrigins,
+  rememberSubmittedReceipt,
+  submittedReceipt,
 } from '../src/payment-intent.js';
 import {
   PAYREQ_CIPHER_VERSION,
@@ -190,7 +195,6 @@ test('offline fallback accepts only a locally acknowledged transaction ID', () =
   assert.equal(submittedReceipt(`#payments=${forged}`, storage), null);
   assert.equal(rememberSubmittedReceipt(txid, { setItem() { throw new Error('denied'); } }), false);
 });
-
 
 function makeMemoryStorage() {
   const data = new Map();
@@ -550,4 +554,88 @@ test('Blind inbox HTTP client uses canonical /api/v1/payreq/* routes, BIP-340 au
     memo: 'Lunch',
   });
   assert.equal(shareUrl, `https://xpi.cash/s?to=${checkoutRecipient}&amount=2.5&memo=Lunch`);
+});
+
+test('parseUniversalLink parses xpi.cash/{s,a,p}, wallet.lotus.net/{send,auth,pair}, lotus:, lotus-auth:, and raw addresses/payment codes', () => {
+  const paymentCode = `xpi1z${'q'.repeat(111)}`;
+  const now = Date.parse('2026-12-08T00:01:00Z');
+
+  // 1. xpi.cash/s & wallet.lotus.net/send
+  const shortSend = parseUniversalLink(`https://xpi.cash/s?to=${paymentCode}&amount=25.5`, { now });
+  assert.equal(shortSend.kind, 'send');
+  assert.equal(shortSend.recipient, paymentCode);
+  assert.equal(shortSend.recipientKind, 'payment-code');
+  assert.equal(shortSend.amount, '25.5');
+
+  const fullSend = parseUniversalLink(`https://wallet.lotus.net/send?to=${checkoutRecipient}&amount=1.25`, { now });
+  assert.equal(fullSend.kind, 'send');
+  assert.equal(fullSend.recipient, checkoutRecipient);
+  assert.equal(fullSend.recipientKind, 'address');
+  assert.equal(fullSend.amount, '1.25');
+
+  // 2. xpi.cash/a, wallet.lotus.net/auth, and lotus-auth://auth/v1
+  const authQuery = 'v=1&action=login&origin=https%3A%2F%2Flotus.net&nonce=0123456789abcdef0123456789abcdef'
+    + '&issuedAt=2026-12-08T00%3A00%3A00Z&expiresAt=2026-12-08T00%3A05%3A00Z'
+    + '&callback=https%3A%2F%2Flotus.net%2Fapi%2Fv1%2Fauth%2Fverify&state=st_9f8e7d6c5b4a3210';
+  const shortAuth = parseUniversalLink(`https://xpi.cash/a?${authQuery}&responseMode=post`, { now });
+  assert.equal(shortAuth.kind, 'auth');
+  assert.equal(shortAuth.action, 'login');
+  assert.equal(shortAuth.origin, 'https://lotus.net');
+  assert.equal(shortAuth.responseMode, 'post');
+
+  const fullAuth = parseUniversalLink(`https://wallet.lotus.net/auth?${authQuery}`, { now });
+  assert.equal(fullAuth.kind, 'auth');
+  assert.equal(fullAuth.responseMode, 'fragment');
+
+  const schemeAuth = parseUniversalLink(`lotus-auth://auth/v1?${authQuery}`, { now });
+  assert.equal(schemeAuth.kind, 'auth');
+  assert.equal(schemeAuth.responseMode, 'post');
+
+  // 3. xpi.cash/p, wallet.lotus.net/pair, and vase-pair:v1
+  const session = '0123456789abcdef0123456789abcdef';
+  const shortPair = parseUniversalLink(`https://xpi.cash/p?v=1&scheme=vase-pair:v1&session=${session}&bouncer=https%3A%2F%2Fwallet.lotus.net`, { now });
+  assert.equal(shortPair.kind, 'pair');
+  assert.equal(shortPair.session, session);
+  assert.equal(shortPair.bouncer, 'https://wallet.lotus.net');
+
+  const fullPair = parseUniversalLink(`https://wallet.lotus.net/pair?v=1&scheme=vase-pair:v1&session=${session}`, { now });
+  assert.equal(fullPair.kind, 'pair');
+  assert.equal(fullPair.session, session);
+
+  const schemePair = parseUniversalLink(`vase-pair:v1?s=${session}&b=https%3A%2F%2Fwallet.lotus.net`, { now });
+  assert.equal(schemePair.kind, 'pair');
+  assert.equal(schemePair.session, session);
+
+  // 4. lotus: URI and raw payment code / address
+  const lotusUri = parseUniversalLink(`lotus:${paymentCode}?amount=3`, { now });
+  assert.equal(lotusUri.kind, 'send');
+  assert.equal(lotusUri.recipient, paymentCode);
+  assert.equal(lotusUri.amount, '3');
+
+  const rawCode = parseUniversalLink(paymentCode, { now });
+  assert.equal(rawCode.kind, 'send');
+  assert.equal(rawCode.recipientKind, 'payment-code');
+  assert.equal(rawCode.amount, '');
+
+  const rawAddr = parseUniversalLink(checkoutRecipient, { now });
+  assert.equal(rawAddr.kind, 'send');
+  assert.equal(rawAddr.recipientKind, 'address');
+
+  // 5. Fail-closed rejections
+  assert.throws(
+    () => parseUniversalLink(`https://xpi.cash/a?${authQuery.replace('lotus.net%2Fapi', 'evil.com%2Fapi')}`, { now }),
+    (err) => err.code === 'CALLBACK_REJECTED',
+  );
+  assert.throws(
+    () => parseUniversalLink(`https://xpi.cash/a?${authQuery}`, { now: Date.parse('2026-12-08T00:06:00Z') }),
+    (err) => err.code === 'EXPIRED_REQUEST',
+  );
+  assert.throws(
+    () => parseUniversalLink(`https://xpi.cash/p?v=1&scheme=vase-pair:v1&session=${session}&pin=123456`, { now }),
+    (err) => err.code === 'INVALID_REQUEST',
+  );
+  assert.throws(
+    () => parseUniversalLink(`https://xpi.cash/s?to=${checkoutRecipient}&address=${paymentCode}`, { now }),
+    (err) => err.code === 'INVALID_REQUEST',
+  );
 });

@@ -11,6 +11,10 @@ import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/
 export const BROWSER_CONNECT_PROTOCOL = 'browser-connect/1';
 export const BROWSER_CONNECT_AUTH_TAG = 'browser-connect-auth/1';
 export const ALLOWED_AUTH_ACTIONS = Object.freeze(['login', 'signup', 'link']);
+export const ALLOWED_UNIVERSAL_AUTH_ACTIONS = Object.freeze(['login', 'signup', 'link', 'payout', 'login+payout']);
+export const ALLOWED_AUTH_RESPONSE_MODES = Object.freeze(['fragment', 'post', 'message-channel']);
+export const DEFAULT_POST_CALLBACK_TIMEOUT_MS = 10_000;
+export const MAX_POST_CALLBACK_RETRIES = 1;
 
 const HARDENED_OFFSET = 0x80000000;
 const SECP256K1_N = secp256k1.CURVE.n;
@@ -152,12 +156,36 @@ export function taggedHash(tag, message) {
   return sha256(concatBytes(tagDigest, tagDigest, payload));
 }
 
+function createAuthError(code, message, extra = {}) {
+  const err = new Error(message);
+  err.code = code;
+  Object.assign(err, extra);
+  return err;
+}
+
+function normalizePayoutEntries(payouts) {
+  if (!payouts) return [];
+  const entries = Array.isArray(payouts) ? payouts : Object.entries(payouts);
+  const normalized = [];
+  for (const [rawChainId, rawDest] of entries) {
+    const chainId = String(rawChainId ?? '').trim();
+    const destination = String(rawDest ?? '').trim();
+    if (!chainId || !destination || /[\r\n:]/.test(destination)) {
+      throw createAuthError('INVALID_REQUEST', 'Invalid payout binding entry.');
+    }
+    normalized.push([chainId, destination]);
+  }
+  normalized.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return normalized;
+}
+
 export function canonicalAuthChallenge({
   origin,
   nonce,
   issuedAt,
   expiresAt,
   action = 'login',
+  payouts,
 }) {
   const canonicalOrigin = normalizeAuthOrigin(origin);
   if (typeof nonce !== 'string' || nonce.trim().length < MIN_NONCE_LENGTH) {
@@ -172,17 +200,27 @@ export function canonicalAuthChallenge({
   if (Date.parse(expiresAt) <= Date.parse(issuedAt)) {
     throw new Error('Authentication expiresAt must be after issuedAt.');
   }
-  if (!ALLOWED_AUTH_ACTIONS.includes(action)) {
+  if (!ALLOWED_AUTH_ACTIONS.includes(action) && action !== 'login+payout') {
     throw new Error(`Unsupported authentication action: ${action}`);
   }
-  return [
+  const lines = [
     BROWSER_CONNECT_AUTH_TAG,
     `origin:${canonicalOrigin}`,
     `nonce:${nonce.trim()}`,
     `issuedAt:${issuedAt}`,
     `expiresAt:${expiresAt}`,
     `action:${action}`,
-  ].join('\n');
+  ];
+  if (action === 'login+payout') {
+    const payoutEntries = normalizePayoutEntries(payouts);
+    if (payoutEntries.length === 0) {
+      throw createAuthError('INVALID_REQUEST', 'action=login+payout requires at least one payout destination.');
+    }
+    for (const [chainId, destination] of payoutEntries) {
+      lines.push(`payout:${chainId}:${destination}`);
+    }
+  }
+  return lines.join('\n');
 }
 
 export function authChallengeDigest(challenge) {
@@ -196,9 +234,11 @@ export function signAuthChallenge({
   issuedAt,
   expiresAt,
   action = 'login',
+  payouts,
   statement,
   index = 0,
   now = Date.now(),
+  auxRand,
 }) {
   const canonical = canonicalAuthChallenge({
     origin,
@@ -206,16 +246,17 @@ export function signAuthChallenge({
     issuedAt,
     expiresAt,
     action,
+    payouts,
     statement,
   });
   if (Date.parse(expiresAt) <= now) {
-    throw new Error('Authentication challenge has expired.');
+    throw createAuthError('EXPIRED_REQUEST', 'Authentication challenge has expired.');
   }
   const keypair = deriveSlip13Keypair(seed, origin, index);
   try {
     const digest = taggedHash(BROWSER_CONNECT_AUTH_TAG, canonical);
-    const sig = schnorr.sign(digest, keypair.privateKey);
-    return {
+    const sig = auxRand ? schnorr.sign(digest, keypair.privateKey, auxRand) : schnorr.sign(digest, keypair.privateKey);
+    const result = {
       scheme: BROWSER_CONNECT_AUTH_TAG,
       pubkey: keypair.publicKeyHex,
       signature: bytesToHex(sig),
@@ -225,6 +266,10 @@ export function signAuthChallenge({
       expiresAt,
       action,
     };
+    if (action === 'login+payout') {
+      result.chainAddresses = Object.fromEntries(normalizePayoutEntries(payouts));
+    }
+    return result;
   } finally {
     keypair.privateKey.fill(0);
   }
@@ -238,6 +283,8 @@ export function verifyAuthChallenge({
   issuedAt,
   expiresAt,
   action = 'login',
+  payouts,
+  chainAddresses,
   statement,
 }) {
   if (typeof pubkey !== 'string' || !/^[0-9a-f]{64}$/i.test(pubkey)) return false;
@@ -249,10 +296,255 @@ export function verifyAuthChallenge({
       issuedAt,
       expiresAt,
       action,
+      payouts: payouts ?? chainAddresses,
       statement,
     });
     return schnorr.verify(hexToBytes(signature), digest, hexToBytes(pubkey));
   } catch {
     return false;
   }
+}
+
+export function validateAuthCallbackUrl(rawOrigin, rawCallback, { allowLoopback = false } = {}) {
+  let canonicalOrigin;
+  try {
+    canonicalOrigin = normalizeAuthOrigin(rawOrigin);
+  } catch (err) {
+    throw createAuthError('ORIGIN_MISMATCH', err.message);
+  }
+  const originUrl = new URL(canonicalOrigin);
+  const isLoopback = (url) => url.protocol === 'http:'
+    && (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
+  if (originUrl.protocol !== 'https:' && !(allowLoopback && isLoopback(originUrl))) {
+    throw createAuthError('ORIGIN_MISMATCH', 'Authentication origin must use HTTPS.');
+  }
+
+  if (typeof rawCallback !== 'string' || !rawCallback.trim() || rawCallback.trim().length > 512) {
+    throw createAuthError('CALLBACK_REJECTED', 'A valid HTTPS callback URL is required.');
+  }
+  let callbackUrl;
+  try {
+    callbackUrl = new URL(rawCallback.trim());
+  } catch {
+    throw createAuthError('CALLBACK_REJECTED', 'Callback must be a valid URL.');
+  }
+  if (
+    callbackUrl.username
+    || callbackUrl.password
+    || callbackUrl.hash
+    || (callbackUrl.protocol !== 'https:' && !(allowLoopback && isLoopback(callbackUrl)))
+    || callbackUrl.origin !== originUrl.origin
+  ) {
+    throw createAuthError(
+      'CALLBACK_REJECTED',
+      'Callback URL must be an HTTPS URL on the exact requesting origin without credentials or fragments.',
+    );
+  }
+  return { origin: canonicalOrigin, callback: callbackUrl.toString() };
+}
+
+export function encodeBase64UrlJson(value) {
+  const bytes = utf8ToBytes(JSON.stringify(value));
+  let base64;
+  if (typeof globalThis.Buffer === 'function') {
+    base64 = globalThis.Buffer.from(bytes).toString('base64');
+  } else {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 1) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    base64 = globalThis.btoa(binary);
+  }
+  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+export function buildAuthFragmentUrl({
+  callback,
+  origin,
+  state,
+  status = 'ok',
+  result,
+  error,
+  allowLoopback = false,
+}) {
+  const { callback: cleanCallback } = validateAuthCallbackUrl(origin, callback, { allowLoopback });
+  const cleanState = String(state ?? '').trim();
+  if (!cleanState) {
+    throw createAuthError('INVALID_REQUEST', 'state is required for callback delivery.');
+  }
+  const params = new URLSearchParams();
+  params.set('state', cleanState);
+  if (status === 'ok') {
+    if (!result || typeof result !== 'object') {
+      throw createAuthError('INTERNAL_ERROR', 'Missing authentication result payload.');
+    }
+    params.set('status', 'ok');
+    params.set('result', encodeBase64UrlJson(result));
+  } else {
+    params.set('status', 'error');
+    params.set('code', String(error?.code || 'INTERNAL_ERROR'));
+    params.set('message', String(error?.message || 'Authentication failed.'));
+  }
+  return `${cleanCallback}#${params.toString()}`;
+}
+
+export async function postAuthCallback({
+  callback,
+  origin,
+  state,
+  status = 'ok',
+  result,
+  error,
+  fetchImpl = globalThis.fetch,
+  timeoutMs = DEFAULT_POST_CALLBACK_TIMEOUT_MS,
+  maxRetries = MAX_POST_CALLBACK_RETRIES,
+  allowLoopback = false,
+}) {
+  const { callback: cleanCallback } = validateAuthCallbackUrl(origin, callback, { allowLoopback });
+  const cleanState = String(state ?? '').trim();
+  if (!cleanState) {
+    throw createAuthError('INVALID_REQUEST', 'state is required for callback delivery.');
+  }
+  if (typeof fetchImpl !== 'function') {
+    throw createAuthError('INTERNAL_ERROR', 'Fetch API is unavailable.');
+  }
+
+  const body = status === 'ok'
+    ? {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        state: cleanState,
+        status: 'ok',
+        result,
+      }
+    : {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        state: cleanState,
+        status: 'error',
+        error: {
+          code: String(error?.code || 'INTERNAL_ERROR'),
+          message: String(error?.message || 'Authentication failed.'),
+        },
+      };
+
+  const allowedRetries = Math.min(Math.max(0, Math.trunc(maxRetries)), MAX_POST_CALLBACK_RETRIES);
+  let lastError;
+
+  for (let attempt = 1; attempt <= 1 + allowedRetries; attempt += 1) {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller && timeoutMs > 0
+      ? setTimeout(() => controller.abort(new Error('Callback request timed out.')), timeoutMs)
+      : null;
+    try {
+      const response = await fetchImpl(cleanCallback, {
+        method: 'POST',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        cache: 'no-store',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'Cache-Control': 'no-store',
+        },
+        body: JSON.stringify(body),
+        signal: controller?.signal,
+      });
+
+      if (response.status >= 200 && response.status < 300) {
+        return {
+          ok: true,
+          status: response.status,
+          attempts: attempt,
+        };
+      }
+
+      // Normative rule: MUST NOT retry 4xx responses.
+      if (response.status >= 400 && response.status < 500) {
+        throw createAuthError(
+          'CALLBACK_HTTP_ERROR',
+          `Site rejected the sign-in response (HTTP ${response.status}).`,
+          { httpStatus: response.status, attempts: attempt, retryable: false },
+        );
+      }
+
+      lastError = createAuthError(
+        'CALLBACK_HTTP_ERROR',
+        `Site callback returned HTTP ${response.status}.`,
+        { httpStatus: response.status, attempts: attempt, retryable: true },
+      );
+    } catch (err) {
+      if (err?.retryable === false) throw err;
+      lastError = err?.code
+        ? err
+        : createAuthError('NETWORK_ERROR', err?.message || 'Unable to reach site callback.', { attempts: attempt });
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+  }
+
+  throw lastError ?? createAuthError('NETWORK_ERROR', 'Unable to deliver sign-in response.');
+}
+
+export async function deliverAuthResponse({
+  responseMode = 'fragment',
+  callback,
+  origin,
+  state,
+  status = 'ok',
+  result,
+  error,
+  port,
+  requestId,
+  fetchImpl,
+  timeoutMs = DEFAULT_POST_CALLBACK_TIMEOUT_MS,
+  maxRetries = MAX_POST_CALLBACK_RETRIES,
+  allowLoopback = false,
+}) {
+  if (responseMode === 'message-channel') {
+    if (!port || typeof port.postMessage !== 'function') {
+      throw createAuthError('INTERNAL_ERROR', 'MessagePort is required for extension delivery.');
+    }
+    const envelope = status === 'ok'
+      ? { protocol: BROWSER_CONNECT_PROTOCOL, id: requestId, result }
+      : {
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id: requestId,
+          error: {
+            code: String(error?.code || 'INTERNAL_ERROR'),
+            message: String(error?.message || 'Authentication failed.'),
+          },
+        };
+    port.postMessage(envelope);
+    return { mode: 'message-channel', id: requestId };
+  }
+
+  if (responseMode === 'fragment') {
+    const redirectUrl = buildAuthFragmentUrl({
+      callback,
+      origin,
+      state,
+      status,
+      result,
+      error,
+      allowLoopback,
+    });
+    return { mode: 'fragment', redirectUrl };
+  }
+
+  if (responseMode === 'post') {
+    const delivery = await postAuthCallback({
+      callback,
+      origin,
+      state,
+      status,
+      result,
+      error,
+      fetchImpl,
+      timeoutMs,
+      maxRetries,
+      allowLoopback,
+    });
+    return { mode: 'post', ...delivery };
+  }
+
+  throw createAuthError('INVALID_REQUEST', `Unsupported responseMode: ${responseMode}`);
 }
