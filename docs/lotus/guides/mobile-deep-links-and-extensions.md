@@ -16,9 +16,9 @@ Lotus separates **wallet-neutral protocol schemes** (for QR codes and explicit n
 | :--- | :--- | :--- | :--- |
 | **QR code (payment)** | `lotus:<address>?amount=<xpi>` | Opens any registered Lotus wallet (Vase or third-party) | Scanned inside a wallet camera directly |
 | **QR code (sign-in / payout)** | `lotus-auth://auth/v1?...` | Opens any registered `browser-connect/1` Lotus wallet | Scanned inside a wallet camera directly |
-| **Web button (payment)** | `https://wallet.lotus.net/send?...` | OS intercepts via Universal Link / App Link and opens native Vase | Opens Web Vase PWA directly with zero error |
-| **Web button (sign-in / payout)** | `https://wallet.lotus.net/auth?...` | OS intercepts via Universal Link / App Link and opens native Vase | Opens Web Vase PWA directly with zero error |
-| **Web button (device pairing)** | `https://wallet.lotus.net/pair?...` | OS intercepts and opens native Vase pairing screen | Opens Web Vase PWA pairing screen |
+| **QR / Web button (payment)** | `https://xpi.cash/s?...` (or `https://wallet.lotus.net/send?...`) | OS intercepts via Universal Link / App Link and opens native Vase | `xpi.cash/s` returns `302` to `wallet.lotus.net/send?...` (Web Vase PWA) with zero error |
+| **Web button (sign-in / payout)** | `https://xpi.cash/a?...` (or `https://wallet.lotus.net/auth?...`) | OS intercepts via Universal Link / App Link and opens native Vase | `xpi.cash/a` returns `302` to `wallet.lotus.net/auth?...` (Web Vase PWA) with zero error |
+| **QR / Web button (device pairing)** | `https://xpi.cash/p?...` (or `https://wallet.lotus.net/pair?...`) | OS intercepts and opens native Vase pairing screen | `xpi.cash/p` returns `302` to `wallet.lotus.net/pair?...` (Web Vase PWA) |
 
 ### 1.1 Neutral Protocol Schemes (`lotus:` and `lotus-auth:`)
 
@@ -27,15 +27,17 @@ Any third-party Lotus wallet can register the neutral protocol schemes so users 
 - **`lotus:`** — Payment and address URI (`lotus:xpi1...?amount=25`). Amount values are always human-readable decimal XPI (up to 6 fractional digits, `1 XPI = 1,000,000 atoms`). Wallets MUST ignore untrusted display parameters (such as unverified `label` or `memo` phishing strings) when presenting confirmation summaries.
 - **`lotus-auth://auth/v1`** — Wallet-neutral sign-in and payout-address capability request carrying the same query parameters as the HTTPS Universal Link `/auth` route (see Section 3).
 
-### 1.2 HTTPS Universal Links & Android App Links
+### 1.2 HTTPS Universal Links & Android App Links (`xpi.cash` + `wallet.lotus.net`)
 
-Clickable web links use `https://wallet.lotus.net` (and may also be mirrored on `https://lotus.net` for shared passkey/webcredential domains) with three canonical paths:
+`https://xpi.cash` is the canonical short Universal Link / Android App Link domain for compact QR codes and shareable web links, aliasing the full routes on `https://wallet.lotus.net`:
 
-- `/send` (and `/send/*`) — Payment intent handoff.
-- `/auth` (and `/auth/*`) — Sign in with Vase (`browser-connect/1`) and payout-address / payment-code sharing.
-- `/pair` (and `/pair/*`) — Cross-device encrypted pairing (`vase-pair:v1`).
+- `/s` (and `/s/*`) → `/send` — Payment intent handoff.
+- `/a` (and `/a/*`) → `/auth` — Sign in with Vase (`browser-connect/1`) and payout-address / payment-code sharing.
+- `/p` (and `/p/*`) → `/pair` — Cross-device encrypted pairing (`vase-pair:v1`).
 
-When Dart Vase is installed and verified by iOS or Android, tapping the HTTPS link launches the native app directly. When Dart Vase is not installed, the browser loads the Web Vase PWA at the exact same URL and completes the flow seamlessly.
+**Edge routing contract for `https://xpi.cash`:**
+1. `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` MUST be served directly with **HTTP `200 OK`** and `Content-Type: application/json; charset=utf-8` (never redirected).
+2. Requests from non-app browsers to `/s?...`, `/a?...`, or `/p?...` return **HTTP `302 Found`** to `https://wallet.lotus.net/send?...`, `/auth?...`, or `/pair?...` preserving the exact query string so Web Vase PWA completes the flow seamlessly when Dart Vase is not installed.
 
 ---
 
@@ -54,13 +56,16 @@ The repository ships parameterized manifests with explicit placeholders so CI an
    - Replace `APPLE_TEAM_ID_PLACEHOLDER` with the 10-character Apple Developer Team ID (for example `ABCDE12345.org.cryptonumismatics.cashew`).
    - Serve with `Content-Type: application/json; charset=utf-8` (configured in `web/lotus-net/public/_headers` because the filename intentionally omits `.json`).
    - In Xcode (`wallets/vase/vase-client/ios/Runner/Runner.entitlements`), add Associated Domains:
+     - `applinks:xpi.cash`
      - `applinks:wallet.lotus.net`
+     - `applinks:lotus.net`
      - `webcredentials:lotus.net`
      - `webcredentials:wallet.lotus.net`
 2. **Android Signing Certificate SHA-256 (`assetlinks.json`):**
    - Replace `ANDROID_RELEASE_SHA256_CERT_FINGERPRINT_PLACEHOLDER` with the uppercase colon-separated SHA-256 fingerprint of the Google Play App Signing / release keystore certificate (from `keytool -list -v` or Play Console → App integrity).
    - Ensure `package_name` matches `applicationId` (`org.cashweb.cashew`).
-   - In `AndroidManifest.xml`, declare an `<intent-filter android:autoVerify="true">` for `https://wallet.lotus.net` covering `/send`, `/auth`, and `/pair`.
+   - Serve the identical `/.well-known/assetlinks.json` with HTTP `200 OK` on both `https://xpi.cash` and `https://wallet.lotus.net`.
+   - In `AndroidManifest.xml`, declare `<intent-filter android:autoVerify="true">` entries for both `https://xpi.cash` (`/s`, `/a`, `/p`, `/send`, `/auth`, `/pair`) and `https://wallet.lotus.net` (`/send`, `/auth`, `/pair`).
 
 > **Tip:** Both manifests also include `webcredentials` (iOS) and `delegate_permission/common.get_login_creds` (Android) so passkeys and Lotus account credentials work cleanly between native Vase and `lotus.net` / `wallet.lotus.net`.
 

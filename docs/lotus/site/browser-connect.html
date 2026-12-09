@@ -815,18 +815,23 @@ signature (64 bytes)  = c065e3f7d2b1dda7d0fa10f6f6d4a877610dd25233b9e6303ac8e89a
 <li>On explicit user gesture, the RP creates a <code>MessageChannel</code>, starts <code>channel.port1</code>, and posts <code>{ protocol: &quot;browser-connect/1&quot;, type: &quot;handshake-init&quot;, ... }</code> to <code>window.location.origin</code>, transferring <code>channel.port2</code>.</li>
 <li>The RP starts a bounded probe timer (<code>DEFAULT_EXTENSION_PROBE_MS = 400</code>, RECOMMENDED range <code>300</code>–<code>500 ms</code>).</li>
 <li>If the extension responds on <code>port1</code> before the timer expires, the RP executes the request over <code>MessagePort</code> and MUST cancel any fallback navigation.</li>
-<li><strong>Tier 2 — HTTPS Universal Link / Android App Link (<code>https://&lt;wallet-host&gt;/{auth,send,pair}</code>):</strong></li>
-<li>If the probe timer expires without a <code>MessagePort</code> response (or on platforms known not to expose third-party extensions, such as Android Chrome), the RP navigates the top-level window to an HTTPS Universal Link / App Link (for example <code>https://wallet.lotus.net/auth?...</code> or <code>https://wallet.lotus.net/send?...</code>).</li>
-<li>If a native wallet app registered for <code>&lt;wallet-host&gt;</code> is installed and domain-verified via <code>/.well-known/apple-app-site-association</code> (iOS) or <code>/.well-known/assetlinks.json</code> (Android), the OS intercepts the HTTPS URL and launches the native wallet directly.</li>
-<li>If no native wallet is installed, the browser loads the Web PWA hosted at the exact same URL and completes the request with <strong>zero</strong> dead-end OS error dialogs.</li>
+<li><strong>Tier 2 — HTTPS Universal Link / Android App Link (<code>https://xpi.cash/{s,a,p}</code> or <code>https://&lt;wallet-host&gt;/{auth,send,pair}</code>):</strong></li>
+<li>If the probe timer expires without a <code>MessagePort</code> response (or on platforms known not to expose third-party extensions, such as Android Chrome), the RP navigates the top-level window to an HTTPS Universal Link / App Link:</li>
+<li><strong>Canonical short domain (<code>https://xpi.cash</code>):</strong> compact QR- and share-friendly routes <code>/s</code> (alias for <code>/send</code>), <code>/a</code> (alias for <code>/auth</code>), and <code>/p</code> (alias for <code>/pair</code>).</li>
+<li><strong>Direct PWA host (<code>https://wallet.lotus.net</code>):</strong> full routes <code>/send</code>, <code>/auth</code>, and <code>/pair</code>.</li>
+<li>If a native wallet app registered for <code>xpi.cash</code> or <code>&lt;wallet-host&gt;</code> is installed and domain-verified via <code>/.well-known/apple-app-site-association</code> (iOS) or <code>/.well-known/assetlinks.json</code> (Android), the OS intercepts the HTTPS URL and launches the native wallet directly.</li>
+<li><strong>Normative <code>xpi.cash</code> edge fallback rules:</strong></li>
+<li><code>https://xpi.cash/.well-known/apple-app-site-association</code> and <code>https://xpi.cash/.well-known/assetlinks.json</code> MUST be served directly with HTTP <code>200 OK</code> and <code>Content-Type: application/json; charset=utf-8</code> (MUST NOT redirect, because Apple CDN and Android App Link verifiers reject <code>3xx</code> responses on <code>/.well-known/</code>).</li>
+<li>When a non-app browser requests <code>https://xpi.cash/s?...</code>, <code>/a?...</code>, or <code>/p?...</code>, the <code>xpi.cash</code> edge MUST respond with an HTTP <code>302 Found</code> redirect preserving the exact query string to <code>https://wallet.lotus.net/send?...</code>, <code>/auth?...</code>, or <code>/pair?...</code> respectively, loading the Web Vase PWA with <strong>zero</strong> dead-end OS error dialogs.</li>
 <li><strong>Tier 3 — Wallet-neutral protocol scheme / QR (<code>lotus:</code> and <code>lotus-auth:</code>):</strong></li>
 <li><strong>Wallet-agnostic interoperability rule:</strong> Relying parties SHOULD offer a wallet-neutral <code>lotus:</code> (payment) or <code>lotus-auth://auth/v1</code> (sign-in / payout) QR code or secondary link alongside any HTTPS Universal Link button so that <strong>any</strong> compliant third-party Lotus wallet can fulfill the request without vendor lock-in.</li>
 <li>On desktop browsers without an extension, displaying a QR code encoding the <code>lotus:</code> or <code>lotus-auth://auth/v1</code> URI with <code>responseMode=post</code> lets the user scan and approve with any mobile Lotus wallet.</li>
 </ol>
 <h3 id="2-exact-uri-grammars-and-parameter-schemas">2. Exact URI grammars and parameter schemas</h3>
 <p>All query parameter names are case-sensitive ASCII. Parameter values MUST be percent-encoded per RFC 3986 (<code>encodeURIComponent</code>). Unknown query parameters MUST be ignored by wallets unless explicitly forbidden below. Total request URI length MUST NOT exceed <code>2048</code> bytes; wallets MUST reject URIs exceeding <code>2048</code> bytes with <code>INVALID_REQUEST</code>.</p>
-<h4 id="2-1-route-1-auth-and-lotus-auth-auth-v1-sign-in-amp-payout-address-return">2.1 Route 1: <code>/auth</code> and <code>lotus-auth://auth/v1</code> (Sign-in &amp; Payout-Address Return)</h4>
-<pre><code class="language-abnf">auth-universal-uri = &quot;https://&quot; wallet-host &quot;/auth?&quot; auth-query
+<h4 id="2-1-route-1-auth-xpi-cash-a-and-lotus-auth-auth-v1-sign-in-amp-payout-address-return">2.1 Route 1: <code>/auth</code> (<code>xpi.cash/a</code>) and <code>lotus-auth://auth/v1</code> (Sign-in &amp; Payout-Address Return)</h4>
+<pre><code class="language-abnf">auth-short-uri     = &quot;https://xpi.cash/a?&quot; auth-query
+auth-universal-uri = &quot;https://&quot; wallet-host &quot;/auth?&quot; auth-query
 auth-scheme-uri    = &quot;lotus-auth://auth/v1?&quot; auth-query
 auth-query         = param *( &quot;&amp;&quot; param )</code></pre>
 <div class="table-wrap"><table><thead><tr>
@@ -988,8 +993,9 @@ auth-query         = param *( &quot;&amp;&quot; param )</code></pre>
 <li>To cryptographically bind the returned payout destination to the signed authentication challenge (preventing MITM substitution of payout addresses), the wallet and RP MUST append one sorted <code>payout:</code> line per approved chain to the canonical challenge string before computing the BIP-340 tagged hash: ``<code>text browser-connect-auth/1 origin:&lt;origin&gt; nonce:&lt;nonce&gt; issuedAt:&lt;issuedAt&gt; expiresAt:&lt;expiresAt&gt; action:login+payout payout:&lt;chainId&gt;:&lt;destination&gt; </code>`<code> where </code>&lt;destination&gt;<code> is the exact </code>receiveAddress<code> or </code>paymentCode<code> returned in the response, and multiple </code>payout:<code> lines (if multiple chains are approved) are sorted lexicographically by </code>&lt;chainId&gt;`.</li>
 <li>Note: <code>action=login</code>, <code>action=signup</code>, and <code>action=link</code> NEVER append <code>payout:</code> lines, preserving exact byte compatibility with the canonical test vector above.</li>
 </ol>
-<h4 id="2-2-route-2-send-and-lotus-lt-address-gt-payment-request-intent-fulfillment">2.2 Route 2: <code>/send</code> and <code>lotus:&lt;address&gt;?...</code> (Payment Request / Intent Fulfillment)</h4>
-<pre><code class="language-abnf">send-universal-uri = &quot;https://&quot; wallet-host &quot;/send?&quot; send-query
+<h4 id="2-2-route-2-send-xpi-cash-s-and-lotus-lt-address-gt-payment-request-intent-fulfillment">2.2 Route 2: <code>/send</code> (<code>xpi.cash/s</code>) and <code>lotus:&lt;address&gt;?...</code> (Payment Request / Intent Fulfillment)</h4>
+<pre><code class="language-abnf">send-short-uri     = &quot;https://xpi.cash/s?&quot; send-query
+send-universal-uri = &quot;https://&quot; wallet-host &quot;/send?&quot; send-query
 send-scheme-uri    = &quot;lotus:&quot; lotus-address [ &quot;?&quot; send-query ]</code></pre>
 <div class="table-wrap"><table><thead><tr>
 <th>Parameter</th>
@@ -1092,8 +1098,9 @@ send-scheme-uri    = &quot;lotus:&quot; lotus-address [ &quot;?&quot; send-query
   rawTx?: string;                          // lowercase hex signed tx, present iff broadcast === false
   customerInfo?: CustomerInfoPayload;      // present iff requestedCustomerInfo approved
 };</code></pre>
-<h4 id="2-3-route-3-pair-device-pairing-pointer">2.3 Route 3: <code>/pair</code> (Device Pairing Pointer)</h4>
-<pre><code class="language-abnf">pair-universal-uri = &quot;https://&quot; wallet-host &quot;/pair?v=1&amp;scheme=vase-pair:v1&amp;session=&quot; 32HEXDIG [ &quot;&amp;bouncer=&quot; https-origin ]
+<h4 id="2-3-route-3-pair-xpi-cash-p-device-pairing-pointer">2.3 Route 3: <code>/pair</code> (<code>xpi.cash/p</code>) (Device Pairing Pointer)</h4>
+<pre><code class="language-abnf">pair-short-uri     = &quot;https://xpi.cash/p?v=1&amp;scheme=vase-pair:v1&amp;session=&quot; 32HEXDIG [ &quot;&amp;bouncer=&quot; https-origin ]
+pair-universal-uri = &quot;https://&quot; wallet-host &quot;/pair?v=1&amp;scheme=vase-pair:v1&amp;session=&quot; 32HEXDIG [ &quot;&amp;bouncer=&quot; https-origin ]
 pair-scheme-uri    = &quot;vase-pair:v1?s=&quot; 32HEXDIG [ &quot;&amp;b=&quot; https-origin ]</code></pre>
 <p>Cross-device pairing uses <code>@lotus/sync-pairing</code> (CPace PAKE + HKDF-SHA256 + AEAD with mandatory application domain separation <code>appDomain: &quot;vase-pair/v1&quot;</code>):</p>
 <ol>

@@ -7,6 +7,30 @@
         ],
         "components": [
           {
+            "/": "/s",
+            "comment": "Short Lotus payment intent Universal Link on xpi.cash (aliases /send)."
+          },
+          {
+            "/": "/s/*",
+            "comment": "Short Lotus payment intent subpaths."
+          },
+          {
+            "/": "/a",
+            "comment": "Short Sign in with Vase / payout-address Universal Link on xpi.cash (aliases /auth)."
+          },
+          {
+            "/": "/a/*",
+            "comment": "Short Sign in with Vase / payout-address subpaths."
+          },
+          {
+            "/": "/p",
+            "comment": "Short Vase device pairing Universal Link on xpi.cash (aliases /pair)."
+          },
+          {
+            "/": "/p/*",
+            "comment": "Short Vase device pairing subpaths."
+          },
+          {
             "/": "/send",
             "comment": "Lotus payment intent Universal Link (falls back to Web Vase PWA if Dart Vase is not installed)."
           },

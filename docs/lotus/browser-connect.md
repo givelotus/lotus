@@ -847,19 +847,32 @@ the following strict priority order:
    - If the extension responds on `port1` before the timer expires, the RP
      executes the request over `MessagePort` and MUST cancel any fallback
      navigation.
-2. **Tier 2 — HTTPS Universal Link / Android App Link (`https://<wallet-host>/{auth,send,pair}`):**
+2. **Tier 2 — HTTPS Universal Link / Android App Link (`https://xpi.cash/{s,a,p}` or `https://<wallet-host>/{auth,send,pair}`):**
    - If the probe timer expires without a `MessagePort` response (or on
      platforms known not to expose third-party extensions, such as Android
      Chrome), the RP navigates the top-level window to an HTTPS Universal Link
-     / App Link (for example `https://wallet.lotus.net/auth?...` or
-     `https://wallet.lotus.net/send?...`).
-   - If a native wallet app registered for `<wallet-host>` is installed and
-     domain-verified via `/.well-known/apple-app-site-association` (iOS) or
-     `/.well-known/assetlinks.json` (Android), the OS intercepts the HTTPS URL
-     and launches the native wallet directly.
-   - If no native wallet is installed, the browser loads the Web PWA hosted at
-     the exact same URL and completes the request with **zero** dead-end
-     OS error dialogs.
+     / App Link:
+     - **Canonical short domain (`https://xpi.cash`):** compact QR- and
+       share-friendly routes `/s` (alias for `/send`), `/a` (alias for `/auth`),
+       and `/p` (alias for `/pair`).
+     - **Direct PWA host (`https://wallet.lotus.net`):** full routes `/send`,
+       `/auth`, and `/pair`.
+   - If a native wallet app registered for `xpi.cash` or `<wallet-host>` is
+     installed and domain-verified via `/.well-known/apple-app-site-association`
+     (iOS) or `/.well-known/assetlinks.json` (Android), the OS intercepts the
+     HTTPS URL and launches the native wallet directly.
+   - **Normative `xpi.cash` edge fallback rules:**
+     - `https://xpi.cash/.well-known/apple-app-site-association` and
+       `https://xpi.cash/.well-known/assetlinks.json` MUST be served directly
+       with HTTP `200 OK` and `Content-Type: application/json; charset=utf-8`
+       (MUST NOT redirect, because Apple CDN and Android App Link verifiers
+       reject `3xx` responses on `/.well-known/`).
+     - When a non-app browser requests `https://xpi.cash/s?...`, `/a?...`, or
+       `/p?...`, the `xpi.cash` edge MUST respond with an HTTP `302 Found`
+       redirect preserving the exact query string to
+       `https://wallet.lotus.net/send?...`, `/auth?...`, or `/pair?...`
+       respectively, loading the Web Vase PWA with **zero** dead-end OS error
+       dialogs.
 3. **Tier 3 — Wallet-neutral protocol scheme / QR (`lotus:` and `lotus-auth:`):**
    - **Wallet-agnostic interoperability rule:** Relying parties SHOULD offer a
      wallet-neutral `lotus:` (payment) or `lotus-auth://auth/v1` (sign-in /
@@ -878,9 +891,10 @@ MUST be ignored by wallets unless explicitly forbidden below. Total request URI
 length MUST NOT exceed `2048` bytes; wallets MUST reject URIs exceeding `2048`
 bytes with `INVALID_REQUEST`.
 
-#### 2.1 Route 1: `/auth` and `lotus-auth://auth/v1` (Sign-in & Payout-Address Return)
+#### 2.1 Route 1: `/auth` (`xpi.cash/a`) and `lotus-auth://auth/v1` (Sign-in & Payout-Address Return)
 
 ```abnf
+auth-short-uri     = "https://xpi.cash/a?" auth-query
 auth-universal-uri = "https://" wallet-host "/auth?" auth-query
 auth-scheme-uri    = "lotus-auth://auth/v1?" auth-query
 auth-query         = param *( "&" param )
@@ -955,9 +969,10 @@ Normative action rules:
      `payout:` lines, preserving exact byte compatibility with the canonical
      test vector above.
 
-#### 2.2 Route 2: `/send` and `lotus:<address>?...` (Payment Request / Intent Fulfillment)
+#### 2.2 Route 2: `/send` (`xpi.cash/s`) and `lotus:<address>?...` (Payment Request / Intent Fulfillment)
 
 ```abnf
+send-short-uri     = "https://xpi.cash/s?" send-query
 send-universal-uri = "https://" wallet-host "/send?" send-query
 send-scheme-uri    = "lotus:" lotus-address [ "?" send-query ]
 ```
@@ -990,9 +1005,10 @@ export type PaymentReturnResult = {
 };
 ```
 
-#### 2.3 Route 3: `/pair` (Device Pairing Pointer)
+#### 2.3 Route 3: `/pair` (`xpi.cash/p`) (Device Pairing Pointer)
 
 ```abnf
+pair-short-uri     = "https://xpi.cash/p?v=1&scheme=vase-pair:v1&session=" 32HEXDIG [ "&bouncer=" https-origin ]
 pair-universal-uri = "https://" wallet-host "/pair?v=1&scheme=vase-pair:v1&session=" 32HEXDIG [ "&bouncer=" https-origin ]
 pair-scheme-uri    = "vase-pair:v1?s=" 32HEXDIG [ "&b=" https-origin ]
 ```
