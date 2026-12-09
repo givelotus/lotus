@@ -31,6 +31,7 @@ import {
 } from '#frank-lotus-wallet/wallet.ts';
 import { schnorr } from '@noble/curves/secp256k1';
 import { randomBytes } from '@noble/hashes/utils';
+import { savePaymentNote } from './notes.js';
 
 export const GIFT_CLAIM_ORIGIN = 'https://xpi.cash';
 export const GIFT_CLAIM_PATH = '/c';
@@ -39,6 +40,9 @@ export const GIFT_CLAIM_DUST_LIMIT_ATOMS = LOTUS_V2_DUST_ATOMS;
 export const GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS = 7 * 24 * 30; // ~7 days at 2-minute blocks
 export const GIFT_CLAIM_NOTE_MAX_LENGTH = 160;
 export const GIFT_CLAIM_VALID_NETWORKS = Object.freeze(['mainnet', 'testnet', 'regtest']);
+export const GIFT_CLAIM_THEMES = Object.freeze(['lotus', 'red-envelope', 'gold-seal', 'celebration']);
+export const GIFT_CLAIM_DEFAULT_THEME = 'lotus';
+const GIFT_PIN_AAD = new TextEncoder().encode('lotus/gift-claim/ek/v1');
 
 export const GIFT_CLAIM_LOTUS_SOURCE = `contract GiftClaim<claim_key: PublicKey, refund_key: PublicKey, refund_height: Int> {
     function claim(signature: Signature) {
@@ -83,11 +87,106 @@ export function encodeP01HeightLock(height) {
 }
 
 /**
- * Redacts `#k` secret material from any string before logging or displaying errors.
+ * Redacts `#k` and `#ek` secret material from any string before logging or displaying errors.
  */
 export function redactGiftSecret(text) {
   if (typeof text !== 'string') return '';
-  return text.replace(/([#&?]k=)[^&\s]+/gi, '$1[REDACTED]');
+  return text.replace(/([#&?](?:e?k)=)[^&\s]+/gi, '$1[REDACTED]');
+}
+
+export function normalizeGiftTheme(theme) {
+  const clean = typeof theme === 'string' ? theme.trim().toLowerCase() : '';
+  return GIFT_CLAIM_THEMES.includes(clean) ? clean : GIFT_CLAIM_DEFAULT_THEME;
+}
+
+export function generateRandomGiftPin() {
+  const buf = new Uint32Array(1);
+  if (globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(buf);
+    return String(buf[0] % 10_000).padStart(4, '0');
+  }
+  return String(Math.floor(Math.random() * 10_000)).padStart(4, '0');
+}
+
+export function normalizeGiftPin(pin) {
+  const clean = typeof pin === 'string' ? pin.trim() : String(pin ?? '').trim();
+  if (!/^\d{4}$/.test(clean)) {
+    throw new Error('PIN must be exactly 4 digits.');
+  }
+  return clean;
+}
+
+async function derivePinAesKey(pin, salt, usage) {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) throw new Error('Web Crypto subtle API is unavailable.');
+  const pinBytes = new TextEncoder().encode(pin);
+  const baseKey = await subtle.importKey('raw', pinBytes, 'PBKDF2', false, ['deriveKey']);
+  return subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 100_000, hash: 'SHA-256' },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    [usage],
+  );
+}
+
+/**
+ * Encrypts the 32-byte `claim` privkey with a 4-digit PIN using PBKDF2-SHA256 + AES-256-GCM,
+ * returning base64url(`salt16 || iv12 || ct+tag`).
+ */
+export async function encryptClaimSecretWithPin(
+  claimSecretBytes,
+  pin,
+  randomBytesFn = randomBytes,
+) {
+  if (!(claimSecretBytes instanceof Uint8Array) || claimSecretBytes.length !== 32) {
+    throw new Error('claimSecretBytes must be 32 bytes.');
+  }
+  const cleanPin = normalizeGiftPin(pin);
+  const salt = randomBytesFn(16);
+  const iv = randomBytesFn(12);
+  const aesKey = await derivePinAesKey(cleanPin, salt, 'encrypt');
+  const ctBuf = await globalThis.crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, additionalData: GIFT_PIN_AAD },
+    aesKey,
+    claimSecretBytes,
+  );
+  const ct = new Uint8Array(ctBuf);
+  const combined = new Uint8Array(16 + 12 + ct.length);
+  combined.set(salt, 0);
+  combined.set(iv, 16);
+  combined.set(ct, 28);
+  return bytesToBase64Url(combined);
+}
+
+/**
+ * Decrypts `&ek=` (`salt16 || iv12 || ct+tag`) using the 4-digit PIN.
+ */
+export async function decryptClaimSecretWithPin(encryptedB64Url, pin) {
+  const cleanPin = normalizeGiftPin(pin);
+  const blob = base64UrlToBytes(encryptedB64Url);
+  if (blob.length < 16 + 12 + 32 + 16) {
+    throw new Error('Malformed PIN-encrypted gift payload.');
+  }
+  const salt = blob.slice(0, 16);
+  const iv = blob.slice(16, 28);
+  const ct = blob.slice(28);
+  const aesKey = await derivePinAesKey(cleanPin, salt, 'decrypt');
+  let plainBuf;
+  try {
+    plainBuf = await globalThis.crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv, additionalData: GIFT_PIN_AAD },
+      aesKey,
+      ct,
+    );
+  } catch {
+    throw new Error('Incorrect 4-digit PIN.');
+  }
+  const secret = new Uint8Array(plainBuf);
+  if (secret.length !== 32) {
+    throw new Error('Decrypted claim key has invalid length.');
+  }
+  return secret;
 }
 
 /**
@@ -245,12 +344,15 @@ export function assertGiftFundingAmount(
  */
 export function buildGiftClaimUrl({
   network,
-  claimSecretBytes,
+  claimSecretBytes = null,
+  encryptedClaimSecret = '',
+  claimPubkeyBytes = null,
   refundPubkeyBytes,
   refundHeight,
   txid,
   vout = 0,
   note = '',
+  theme = GIFT_CLAIM_DEFAULT_THEME,
   senderPaymentCode = '',
   senderName = '',
   origin = GIFT_CLAIM_ORIGIN,
@@ -258,8 +360,12 @@ export function buildGiftClaimUrl({
   if (!GIFT_CLAIM_VALID_NETWORKS.includes(network)) {
     throw new Error(`Invalid gift network: ${network}`);
   }
-  if (!(claimSecretBytes instanceof Uint8Array) || claimSecretBytes.length !== 32) {
-    throw new Error('claimSecretBytes must be 32 bytes.');
+  if (!encryptedClaimSecret) {
+    if (!(claimSecretBytes instanceof Uint8Array) || claimSecretBytes.length !== 32) {
+      throw new Error('claimSecretBytes must be 32 bytes.');
+    }
+  } else if (claimPubkeyBytes && (!(claimPubkeyBytes instanceof Uint8Array) || claimPubkeyBytes.length !== 32)) {
+    throw new Error('claimPubkeyBytes must be 32 bytes.');
   }
   if (!(refundPubkeyBytes instanceof Uint8Array) || refundPubkeyBytes.length !== 32) {
     throw new Error('refundPubkeyBytes must be 32 bytes.');
@@ -279,10 +385,21 @@ export function buildGiftClaimUrl({
   const params = new URLSearchParams();
   params.set('v', GIFT_CLAIM_VERSION);
   params.set('n', network);
-  params.set('k', bytesToBase64Url(claimSecretBytes));
+  if (encryptedClaimSecret) {
+    params.set('ek', encryptedClaimSecret);
+    if (claimPubkeyBytes) {
+      params.set('c', bytesToBase64Url(claimPubkeyBytes));
+    }
+  } else {
+    params.set('k', bytesToBase64Url(claimSecretBytes));
+  }
   params.set('r', bytesToBase64Url(refundPubkeyBytes));
   params.set('h', height.toString());
   params.set('o', `${cleanTxid}:${vout}`);
+  const cleanTheme = normalizeGiftTheme(theme);
+  if (cleanTheme !== GIFT_CLAIM_DEFAULT_THEME) {
+    params.set('t', cleanTheme);
+  }
   const cleanNote = typeof note === 'string' ? note.trim().slice(0, GIFT_CLAIM_NOTE_MAX_LENGTH) : '';
   if (cleanNote) {
     params.set('m', cleanNote);
@@ -328,10 +445,21 @@ export function parseGiftClaimFragment(rawInput) {
     throw new Error(`Invalid gift network: ${network || 'missing'}`);
   }
   const kParam = params.get('k') || '';
+  const ekParam = params.get('ek') || '';
+  const cParam = params.get('c') || '';
   const rParam = params.get('r') || '';
-  const claimSecretBytes = base64UrlToBytes(kParam, 32);
+  if (!kParam && !ekParam) {
+    throw new Error('Gift claim link is missing claim key material.');
+  }
+  let claimSecretBytes = null;
+  let claimPubkeyHex = '';
+  if (kParam) {
+    claimSecretBytes = base64UrlToBytes(kParam, 32);
+    claimPubkeyHex = toHex(schnorr.getPublicKey(claimSecretBytes));
+  } else if (cParam) {
+    claimPubkeyHex = toHex(base64UrlToBytes(cParam, 32));
+  }
   const refundPubkeyBytes = base64UrlToBytes(rParam, 32);
-  const claimPubkeyBytes = schnorr.getPublicKey(claimSecretBytes);
 
   const hParam = params.get('h') || '';
   if (!/^\d+$/.test(hParam)) {
@@ -354,20 +482,24 @@ export function parseGiftClaimFragment(rawInput) {
   }
 
   const note = (params.get('m') || '').trim().slice(0, GIFT_CLAIM_NOTE_MAX_LENGTH);
+  const theme = normalizeGiftTheme(params.get('t') || GIFT_CLAIM_DEFAULT_THEME);
   const senderPaymentCode = (params.get('p') || '').trim();
   const senderName = (params.get('fn') || '').trim().slice(0, 40);
 
   return {
     version,
     network,
+    pinProtected: Boolean(ekParam && !kParam),
+    encryptedClaimSecret: ekParam,
     claimSecretBytes,
-    claimPubkeyHex: toHex(claimPubkeyBytes),
+    claimPubkeyHex,
     refundPubkeyBytes,
     refundPubkeyHex: toHex(refundPubkeyBytes),
     refundHeight,
     txid,
     vout,
     note,
+    theme,
     senderPaymentCode,
     senderName,
   };
@@ -506,6 +638,8 @@ export async function createAndFundGift({
   giftAtoms,
   expiryBlocks = GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS,
   note = '',
+  theme = GIFT_CLAIM_DEFAULT_THEME,
+  pin = '',
   recipientLabel = '',
   senderPaymentCode = '',
   senderName = '',
@@ -694,15 +828,25 @@ export async function createAndFundGift({
 
     // Persist to Pending Gifts BEFORE returning the share URL.
     savePendingGift(checkpoint, giftRecord, storage);
+    if (cleanNote && checkpoint) {
+      savePaymentNote(checkpoint, signed.txid, cleanNote, storage);
+    }
+
+    const encryptedClaimSecret = pin
+      ? await encryptClaimSecretWithPin(claimSecret, pin, randomBytesFn)
+      : '';
 
     const shareUrl = buildGiftClaimUrl({
       network,
-      claimSecretBytes: claimSecret,
+      claimSecretBytes: encryptedClaimSecret ? null : claimSecret,
+      encryptedClaimSecret,
+      claimPubkeyBytes: encryptedClaimSecret ? claimPubkey : null,
       refundPubkeyBytes: refundKey.pubkey,
       refundHeight,
       txid: signed.txid,
       vout: 0,
       note: cleanNote,
+      theme,
       senderPaymentCode,
       senderName,
       origin,
@@ -713,6 +857,8 @@ export async function createAndFundGift({
     return {
       gift: giftRecord,
       shareUrl,
+      pin: pin ? normalizeGiftPin(pin) : '',
+      theme: normalizeGiftTheme(theme),
       feeAtoms: signed.fee,
       claimRequiredFeeAtoms,
     };
@@ -762,12 +908,28 @@ export async function claimGift({
   indexer,
   parsedLink,
   destinationAddress,
+  pin = '',
+  checkpoint = '',
+  storage,
   feeParameters = SPEC_FEE_PARAMETERS,
 }) {
   assertGiftClaimNetwork(parsedLink.network, chainNetworkName(chain));
 
+  let claimSecret = parsedLink.claimSecretBytes;
+  if (!claimSecret && parsedLink.encryptedClaimSecret) {
+    claimSecret = await decryptClaimSecretWithPin(parsedLink.encryptedClaimSecret, pin);
+  }
+  if (!(claimSecret instanceof Uint8Array) || claimSecret.length !== 32) {
+    throw new Error('Missing claim secret key.');
+  }
+  const derivedPubkeyHex = toHex(schnorr.getPublicKey(claimSecret));
+  if (parsedLink.claimPubkeyHex && derivedPubkeyHex !== parsedLink.claimPubkeyHex) {
+    claimSecret.fill(0);
+    throw new Error('Claim key does not match gift contract.');
+  }
+
   const artifact = buildGiftClaimArtifact({
-    claimKeyHex: parsedLink.claimPubkeyHex,
+    claimKeyHex: derivedPubkeyHex,
     refundKeyHex: parsedLink.refundPubkeyHex,
     refundHeight: parsedLink.refundHeight,
   });
@@ -779,9 +941,11 @@ export async function claimGift({
     vout: parsedLink.vout,
   });
   if (utxo.status === 'already_claimed') {
+    claimSecret.fill(0);
     throw new Error('This gift has already been claimed');
   }
   if (utxo.status !== 'unspent') {
+    claimSecret.fill(0);
     throw new Error(utxo.message || 'Gift UTXO is not available to claim.');
   }
 
@@ -826,15 +990,20 @@ export async function claimGift({
   const signatures = {};
   try {
     for (const req of plan.requests) {
-      signatures[req.key] = schnorr.sign(fromHex(req.digest, 32), parsedLink.claimSecretBytes);
+      signatures[req.key] = schnorr.sign(fromHex(req.digest, 32), claimSecret);
     }
   } finally {
-    parsedLink.claimSecretBytes.fill(0);
+    claimSecret.fill(0);
+    if (parsedLink.claimSecretBytes) parsedLink.claimSecretBytes.fill(0);
   }
 
   const finalized = finalizeTransactionCall(plan, signatures);
   const rawHex = toHex(finalized.wire);
   await indexer.broadcast(rawHex);
+
+  if (parsedLink.note && checkpoint) {
+    savePaymentNote(checkpoint, finalized.txid, parsedLink.note, storage);
+  }
 
   return {
     txid: finalized.txid,

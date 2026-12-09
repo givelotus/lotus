@@ -1827,15 +1827,21 @@ onBeforeUnmount(() => {
         </details>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <div class="venmo-actions">
-          <button type="submit" class="venmo-pay-btn" :disabled="chainBusy || !!unresolved || recipientNeedsHandleResolution || !amount.trim() || !recipient.trim()">{{ busy ? 'Checking fee…' : 'Review payment' }}</button>
           <button
             v-if="!recipient.trim()"
             type="button"
-            class="secondary"
+            class="venmo-pay-btn"
             :disabled="!walletReady || busy || !!unresolved"
-            data-testid="send-via-link-btn"
+            data-testid="send-primary-btn"
             @click="giftMode = 'create'; giftOpen = true"
-          >Send via link (no address needed)</button>
+          >Generate Payment Link</button>
+          <button
+            v-else
+            type="submit"
+            class="venmo-pay-btn"
+            :disabled="chainBusy || !!unresolved || recipientNeedsHandleResolution || !amount.trim()"
+            data-testid="send-primary-btn"
+          >{{ busy ? 'Checking fee…' : 'Send' }}</button>
           <button type="button" class="text-button venmo-cancel-btn" :disabled="busy" @click="home">Cancel</button>
         </div>
       </form>
@@ -2482,7 +2488,7 @@ onBeforeUnmount(() => {
       :payreq-server-origin="payreqServerOrigin"
       :busy="busy"
       @close="giftOpen = false; if (giftMode === 'claim') emit('consume-claim-entry')"
-      @complete="() => { contactsByAddress = getContactsMap(props.checkpoint); void sync(); }"
+      @complete="() => { contactsByAddress = getContactsMap(props.checkpoint); notesByTxid = getNotesMap(props.checkpoint); void sync(); }"
     />
 
     <div

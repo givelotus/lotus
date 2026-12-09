@@ -26,7 +26,8 @@ async function withViteModules(fn) {
     const sdkMod = await server.ssrLoadModule('#lotus-sdk/lotus-v2.ts');
     const cborMod = await server.ssrLoadModule('/src/rapture-cbor.js');
     const inboxMod = await server.ssrLoadModule('/src/payreq-inbox.js');
-    await fn({ giftMod, walletMod, networkMod, sdkMod, cborMod, inboxMod });
+    const notesMod = await server.ssrLoadModule('/src/notes.js');
+    await fn({ giftMod, walletMod, networkMod, sdkMod, cborMod, inboxMod, notesMod });
   } finally {
     await server.close();
   }
@@ -282,6 +283,135 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     assert.ok(refunded.refundedAtoms > 1_900_000n);
     const updatedPending = listPendingGifts(checkpoint.hash, storage);
     assert.equal(updatedPending[0].status, 'refunded');
+  });
+});
+
+test('4-digit PIN encryption, theme parsing, wrong-PIN rejection, and History note persistence', async () => {
+  await withViteModules(async ({ giftMod, walletMod, networkMod, sdkMod, notesMod }) => {
+    const {
+      buildGiftClaimArtifact,
+      claimGift,
+      createAndFundGift,
+      decryptClaimSecretWithPin,
+      encryptClaimSecretWithPin,
+      parseGiftClaimFragment,
+      redactGiftSecret,
+    } = giftMod;
+    const { getPaymentNote } = notesMod;
+    const { LotusV2Wallet, memoryLotusV2WalletStore } = walletMod;
+    const { lotusV2AddressRoot } = networkMod;
+    const { LOTUS_V2_REGTEST } = sdkMod;
+
+    // PIN encrypt/decrypt roundtrip + wrong PIN rejection
+    const secret = bytes(88);
+    const ek = await encryptClaimSecretWithPin(secret, '4829');
+    const decrypted = await decryptClaimSecretWithPin(ek, '4829');
+    assert.deepEqual(decrypted, secret);
+    await assert.rejects(() => decryptClaimSecretWithPin(ek, '0000'), /Incorrect 4-digit PIN/);
+    assert.match(redactGiftSecret(`https://xpi.cash/c#v=1&ek=${ek}&t=red-envelope`), /ek=\[REDACTED\]/);
+
+    // Full PIN-protected createAndFundGift -> claimGift with History note persistence
+    const checkpoint = { height: 0, hash: '22'.repeat(32) };
+    let senderFirstAddress = '';
+    const contractUtxos = new Map();
+    const indexer = {
+      listUnspent: async (root) => {
+        if (root === lotusV2AddressRoot('regtest', senderFirstAddress)) {
+          return [{ txid: '33'.repeat(32), outIdx: 0, value: 20_000_000n, height: 1, coinbase: false }];
+        }
+        return contractUtxos.get(root) ?? [];
+      },
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      transactionState: async () => 'confirmed',
+      broadcast: async () => {},
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => 200,
+    };
+
+    const seed = bytes(77);
+    const senderWallet = await LotusV2Wallet.create({
+      chainIdentifier: 'lotus-v2-regtest',
+      seed,
+      indexer,
+      checkpoint,
+      storeFor: (addr) => {
+        senderFirstAddress = addr;
+        return memoryLotusV2WalletStore();
+      },
+    });
+
+    const senderStorage = makeMemoryStorage();
+    const created = await createAndFundGift({
+      wallet: senderWallet,
+      chain: LOTUS_V2_REGTEST,
+      seed,
+      checkpoint: checkpoint.hash,
+      giftAtoms: 1_500_000n,
+      expiryBlocks: 100,
+      note: 'Gong Xi Fa Cai!',
+      theme: 'red-envelope',
+      pin: '1357',
+      storage: senderStorage,
+    });
+    assert.equal(created.pin, '1357');
+    assert.equal(created.theme, 'red-envelope');
+    assert.match(created.shareUrl, /&ek=/);
+    assert.match(created.shareUrl, /&t=red-envelope/);
+    assert.equal(created.shareUrl.includes('&k='), false);
+
+    // Sender's funding tx note saved to History immediately
+    assert.equal(getPaymentNote(checkpoint.hash, created.gift.txid, senderStorage), 'Gong Xi Fa Cai!');
+
+    const parsed = parseGiftClaimFragment(created.shareUrl);
+    assert.equal(parsed.pinProtected, true);
+    assert.equal(parsed.theme, 'red-envelope');
+    assert.equal(parsed.note, 'Gong Xi Fa Cai!');
+
+    const artifact = buildGiftClaimArtifact({
+      claimKeyHex: parsed.claimPubkeyHex,
+      refundKeyHex: parsed.refundPubkeyHex,
+      refundHeight: parsed.refundHeight,
+    });
+    contractUtxos.set(artifact.policy.root, [
+      { txid: created.gift.txid, outIdx: 0, value: 1_500_000n, height: 201, coinbase: false },
+    ]);
+
+    const recipientWallet = await LotusV2Wallet.create({
+      chainIdentifier: 'lotus-v2-regtest',
+      seed: bytes(99),
+      indexer: { ...indexer, listUnspent: async () => [] },
+      checkpoint,
+      storeFor: () => memoryLotusV2WalletStore(),
+    });
+    const destAddr = recipientWallet.localReceiveAddress().raw;
+    const recipientStorage = makeMemoryStorage();
+
+    // Wrong PIN rejected
+    await assert.rejects(
+      () => claimGift({
+        chain: LOTUS_V2_REGTEST,
+        indexer,
+        parsedLink: parsed,
+        destinationAddress: destAddr,
+        pin: '9999',
+        checkpoint: checkpoint.hash,
+        storage: recipientStorage,
+      }),
+      /Incorrect 4-digit PIN/,
+    );
+
+    // Right PIN succeeds and saves sender note to recipient's History for claimTxid
+    const claimed = await claimGift({
+      chain: LOTUS_V2_REGTEST,
+      indexer,
+      parsedLink: parsed,
+      destinationAddress: destAddr,
+      pin: '1357',
+      checkpoint: checkpoint.hash,
+      storage: recipientStorage,
+    });
+    assert.equal(getPaymentNote(checkpoint.hash, claimed.txid, recipientStorage), 'Gong Xi Fa Cai!');
   });
 });
 
