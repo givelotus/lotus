@@ -10,6 +10,9 @@ const walletNetworkSelector = String.fromEnvironment(
 /// Canonical unified Lotus web wallet & bouncer origin.
 const unifiedWalletOrigin = 'https://wallet.lotus.net';
 
+/// Canonical unified Lotus Citizens & multi-device push origin.
+const unifiedLotusOrigin = 'https://lotus.net';
+
 /// Active public testnet profile ID from `docs/lotus/network-profiles/v1.json`.
 const publicTestnetProfileId = 'lotus-public-testnet-2';
 
@@ -18,6 +21,67 @@ const defaultPairingBouncerUrl = String.fromEnvironment(
   'LOTUS_PAIRING_BOUNCER_URL',
   defaultValue: unifiedWalletOrigin,
 );
+
+/// Unified encrypted backup API origin (served by the unified Lotus Go backend).
+const unifiedBackupOrigin = String.fromEnvironment(
+  'LOTUS_BACKUP_ORIGIN',
+  defaultValue: unifiedWalletOrigin,
+);
+
+/// Unified multi-device push API origin (VAPID, APNs, FCM, UnifiedPush).
+const unifiedPushOrigin = String.fromEnvironment(
+  'LOTUS_PUSH_ORIGIN',
+  defaultValue: unifiedLotusOrigin,
+);
+
+/// Canonical HTTP endpoints for the unified Lotus Go backend
+/// (encrypted backups, blind pairing bouncer, and multi-device push).
+class UnifiedBackendEndpoints {
+  const UnifiedBackendEndpoints({
+    this.walletOrigin = unifiedWalletOrigin,
+    this.lotusOrigin = unifiedLotusOrigin,
+    this.backupOrigin = unifiedBackupOrigin,
+    this.pushOrigin = unifiedPushOrigin,
+  });
+
+  final String walletOrigin;
+  final String lotusOrigin;
+  final String backupOrigin;
+  final String pushOrigin;
+
+  static String _trimSlash(String origin) =>
+      origin.endsWith('/') ? origin.substring(0, origin.length - 1) : origin;
+
+  Uri backupProfilesUri() =>
+      Uri.parse('${_trimSlash(backupOrigin)}/api/v1/backup-profiles');
+
+  Uri backupsUri([String? profileId, String? walletId]) {
+    final base = '${_trimSlash(backupOrigin)}/api/v1/backups';
+    if (profileId != null && walletId != null) {
+      return Uri.parse(
+        '$base/${Uri.encodeComponent(profileId)}/${Uri.encodeComponent(walletId)}',
+      );
+    }
+    return Uri.parse(base);
+  }
+
+  Uri pairingSessionUri(String sessionId) => Uri.parse(
+    '${_trimSlash(walletOrigin)}/api/pair/v1/${Uri.encodeComponent(sessionId)}',
+  );
+
+  Uri pushVapidPublicKeyUri() =>
+      Uri.parse('${_trimSlash(pushOrigin)}/api/push/v1/vapid-public-key');
+
+  Uri pushSubscriptionsUri([String? deviceId]) {
+    final base = '${_trimSlash(pushOrigin)}/api/push/v1/subscriptions';
+    if (deviceId != null && deviceId.isNotEmpty) {
+      return Uri.parse('$base/${Uri.encodeComponent(deviceId)}');
+    }
+    return Uri.parse(base);
+  }
+}
+
+const unifiedBackendEndpoints = UnifiedBackendEndpoints();
 
 const v2Network = walletNetworkSelector == 'testnet'
     ? V2Network.testnet

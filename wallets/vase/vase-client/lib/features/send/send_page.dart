@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/colors.dart';
 import 'package:vase/config/constants.dart' show walletNetworkLabel;
+import 'package:vase/config/lotus_tokens.dart';
 
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/numpad/numpad_view.dart';
@@ -258,8 +259,42 @@ class SendPage extends HookWidget {
                           key: const ValueKey('vase-handle-status'),
                           style: TextStyle(
                             color: verifiedHandle.value != null
-                                ? Colors.greenAccent
+                                ? LotusTokens.darkSemanticSuccessText
                                 : null,
+                          ),
+                        ),
+                      ),
+                    if (!isHandle &&
+                        sendModel.isPaymentCode(
+                          network: context.read<WalletModel>().network,
+                        ))
+                      Padding(
+                        padding: const EdgeInsets.only(top: LotusTokens.space2),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Container(
+                            key: const ValueKey('send-payment-code-badge'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: LotusTokens.space3,
+                              vertical: LotusTokens.space1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: LotusTokens.darkAccentBg,
+                              borderRadius: BorderRadius.circular(
+                                LotusTokens.radiusPill,
+                              ),
+                              border: Border.all(
+                                color: LotusTokens.darkAccentBorder,
+                              ),
+                            ),
+                            child: const Text(
+                              'Reusable Payment Code · Private ACN',
+                              style: TextStyle(
+                                color: LotusTokens.darkAccentText,
+                                fontSize: LotusTokens.fontSizeXs,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ),
                       ),

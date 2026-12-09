@@ -1,11 +1,20 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:hex/hex.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/lotus.dart' show Mnemonic;
+import 'package:lotus_dart/nakamoto.dart'
+    show
+        LotusPaymentCodeBinding,
+        LotusPaymentCodeNetwork,
+        encodeLotusPaymentCodeAddress,
+        lotusPaymentCodeNotificationMarker;
 import 'package:lotus_dart/v2.dart';
+import 'package:pointycastle/digests/sha256.dart';
 import 'package:vase/config/constants.dart' as config;
 import 'package:vase/wallet/keys.dart';
 import 'package:vase/wallet/storage/secure_storage.dart';
@@ -157,6 +166,38 @@ class WalletModel with ChangeNotifier {
 
   String? get seed => _seed;
   String? get password => _password;
+
+  /// Active BIP-47 / ACN Payment Code network descriptor for this wallet.
+  LotusPaymentCodeNetwork get paymentCodeNetwork =>
+      network == V2Network.testnet
+      ? LotusPaymentCodeNetwork.testnet
+      : LotusPaymentCodeNetwork.regtest;
+
+  /// Reusable private Lotus Payment Code (`xpi1...` / `txpi1...` / `rxpi1...`).
+  String? get paymentCodeAddress {
+    final paymentKeys = _wallet?.keys.paymentCodeKeys;
+    if (paymentKeys == null) return null;
+    return encodeLotusPaymentCodeAddress(paymentCodeNetwork, paymentKeys.code);
+  }
+
+  /// Hex-encoded 32-byte ACN notification marker for the active network.
+  String? get acnNotificationMarkerHex {
+    if (_wallet?.keys.paymentCodeKeys == null) return null;
+    final marker = lotusPaymentCodeNotificationMarker(
+      LotusPaymentCodeBinding.forNetwork(paymentCodeNetwork),
+    );
+    return HEX.encode(marker);
+  }
+
+  /// Opaque 64-hex SHA-256 push topic hash for multi-device ACN notifications
+  /// (`POST /api/push/v1/subscriptions`), revealing no address or key material.
+  String? get acnPushTopicHashHex {
+    final code = paymentCodeAddress;
+    final marker = acnNotificationMarkerHex;
+    if (code == null || marker == null) return null;
+    final input = Uint8List.fromList(utf8.encode('lotus-acn/v1:$marker:$code'));
+    return HEX.encode(SHA256Digest().process(input));
+  }
 
   Future<void> setSeed(String newValue, {String password = ''}) async {
     if (_opening || _disposed) {
