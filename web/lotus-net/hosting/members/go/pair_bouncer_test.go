@@ -26,8 +26,8 @@ func TestPairBouncerDirectPostGetDeleteAndCursors(t *testing.T) {
 		Now: func() time.Time { return now },
 	})
 
-	// 1. Receiver posts pair-hello directly to /api/pair/v1/{sessionId}
-	req1 := httptest.NewRequest(http.MethodPost, "/api/pair/v1/"+testPairSessionID, strings.NewReader(`{"role":"receiver","kind":"pair-hello","envelope":{"ct":"opaque-1"}}`))
+	// 1. Receiver posts pair-hello directly to /api/v1/pair/{sessionId}
+	req1 := httptest.NewRequest(http.MethodPost, "/api/v1/pair/"+testPairSessionID, strings.NewReader(`{"role":"receiver","kind":"pair-hello","envelope":{"ct":"opaque-1"}}`))
 	req1.Header.Set("Origin", "https://wallet.lotus.net")
 	req1.RemoteAddr = "192.0.2.10:12345"
 	res1 := httptest.NewRecorder()
@@ -51,7 +51,7 @@ func TestPairBouncerDirectPostGetDeleteAndCursors(t *testing.T) {
 	}
 
 	// 2. Sender posts hello-reply
-	req2 := httptest.NewRequest(http.MethodPost, "/api/pair/v1/"+testPairSessionID, strings.NewReader(`{"role":"sender","kind":"hello-reply","envelope":{"ct":"opaque-2"}}`))
+	req2 := httptest.NewRequest(http.MethodPost, "/api/v1/pair/"+testPairSessionID, strings.NewReader(`{"role":"sender","kind":"hello-reply","envelope":{"ct":"opaque-2"}}`))
 	req2.Header.Set("Origin", "chrome-extension://abcdefghijklmnop")
 	req2.RemoteAddr = "192.0.2.11:54321"
 	res2 := httptest.NewRecorder()
@@ -64,7 +64,7 @@ func TestPairBouncerDirectPostGetDeleteAndCursors(t *testing.T) {
 	}
 
 	// 3. GET all messages (no role filter)
-	getAll := httptest.NewRequest(http.MethodGet, "/api/pair/v1/"+testPairSessionID+"?after=0", nil)
+	getAll := httptest.NewRequest(http.MethodGet, "/api/v1/pair/"+testPairSessionID+"?after=0", nil)
 	getAll.RemoteAddr = "192.0.2.10:12345"
 	resAll := httptest.NewRecorder()
 	mux.ServeHTTP(resAll, getAll)
@@ -82,7 +82,7 @@ func TestPairBouncerDirectPostGetDeleteAndCursors(t *testing.T) {
 	}
 
 	// 4. GET with role=receiver returns only peer (sender) messages
-	getPeer := httptest.NewRequest(http.MethodGet, "/api/pair/v1/"+testPairSessionID+"?role=receiver&after=0", nil)
+	getPeer := httptest.NewRequest(http.MethodGet, "/api/v1/pair/"+testPairSessionID+"?role=receiver&after=0", nil)
 	getPeer.RemoteAddr = "192.0.2.10:12345"
 	resPeer := httptest.NewRecorder()
 	mux.ServeHTTP(resPeer, getPeer)
@@ -97,7 +97,7 @@ func TestPairBouncerDirectPostGetDeleteAndCursors(t *testing.T) {
 	}
 
 	// 5. GET with after=2 returns empty slice []
-	getAfter := httptest.NewRequest(http.MethodGet, "/api/pair/v1/"+testPairSessionID+"?after=2", nil)
+	getAfter := httptest.NewRequest(http.MethodGet, "/api/v1/pair/"+testPairSessionID+"?after=2", nil)
 	getAfter.RemoteAddr = "192.0.2.10:12345"
 	resAfter := httptest.NewRecorder()
 	mux.ServeHTTP(resAfter, getAfter)
@@ -106,7 +106,7 @@ func TestPairBouncerDirectPostGetDeleteAndCursors(t *testing.T) {
 	}
 
 	// 6. DELETE removes session cleanly
-	delReq := httptest.NewRequest(http.MethodDelete, "/api/pair/v1/"+testPairSessionID, nil)
+	delReq := httptest.NewRequest(http.MethodDelete, "/api/v1/pair/"+testPairSessionID, nil)
 	delReq.RemoteAddr = "192.0.2.10:12345"
 	delRes := httptest.NewRecorder()
 	mux.ServeHTTP(delRes, delReq)
@@ -115,7 +115,7 @@ func TestPairBouncerDirectPostGetDeleteAndCursors(t *testing.T) {
 	}
 
 	// 7. Subsequent GET returns 404
-	getGone := httptest.NewRequest(http.MethodGet, "/api/pair/v1/"+testPairSessionID, nil)
+	getGone := httptest.NewRequest(http.MethodGet, "/api/v1/pair/"+testPairSessionID, nil)
 	getGone.RemoteAddr = "192.0.2.10:12345"
 	resGone := httptest.NewRecorder()
 	mux.ServeHTTP(resGone, getGone)
@@ -127,8 +127,8 @@ func TestPairBouncerDirectPostGetDeleteAndCursors(t *testing.T) {
 func TestPairBouncerSessionsEndpointCompatibility(t *testing.T) {
 	_, mux := newTestBouncerMux(pairBouncerConfig{})
 
-	// POST /api/pair/v1/sessions creates a 32-hex session
-	createReq := httptest.NewRequest(http.MethodPost, "/api/pair/v1/sessions", nil)
+	// POST /api/v1/pair/sessions creates a 32-hex session
+	createReq := httptest.NewRequest(http.MethodPost, "/api/v1/pair/sessions", nil)
 	createReq.RemoteAddr = "192.0.2.20:1000"
 	createRes := httptest.NewRecorder()
 	mux.ServeHTTP(createRes, createReq)
@@ -146,10 +146,10 @@ func TestPairBouncerSessionsEndpointCompatibility(t *testing.T) {
 		t.Fatalf("unexpected created session: %+v", created)
 	}
 
-	// POST /api/pair/v1/sessions/{id}/messages appends
+	// POST /api/v1/pair/sessions/{id}/messages appends
 	postReq := httptest.NewRequest(
 		http.MethodPost,
-		"/api/pair/v1/sessions/"+created.SessionID+"/messages",
+		"/api/v1/pair/sessions/"+created.SessionID+"/messages",
 		strings.NewReader(`{"role":"receiver","kind":"pair-hello","envelope":{"a":1}}`),
 	)
 	postReq.RemoteAddr = "192.0.2.20:1000"
@@ -159,8 +159,8 @@ func TestPairBouncerSessionsEndpointCompatibility(t *testing.T) {
 		t.Fatalf("expected 201 Created, got %d: %s", postRes.Code, postRes.Body.String())
 	}
 
-	// GET /api/pair/v1/sessions/{id}/messages polls
-	getReq := httptest.NewRequest(http.MethodGet, "/api/pair/v1/sessions/"+created.SessionID+"/messages?role=sender&after=0", nil)
+	// GET /api/v1/pair/sessions/{id}/messages polls
+	getReq := httptest.NewRequest(http.MethodGet, "/api/v1/pair/sessions/"+created.SessionID+"/messages?role=sender&after=0", nil)
 	getReq.RemoteAddr = "192.0.2.21:2000"
 	getRes := httptest.NewRecorder()
 	mux.ServeHTTP(getRes, getReq)
@@ -168,8 +168,8 @@ func TestPairBouncerSessionsEndpointCompatibility(t *testing.T) {
 		t.Fatalf("unexpected poll response: %d %s", getRes.Code, getRes.Body.String())
 	}
 
-	// DELETE /api/pair/v1/sessions/{id}
-	delReq := httptest.NewRequest(http.MethodDelete, "/api/pair/v1/sessions/"+created.SessionID, nil)
+	// DELETE /api/v1/pair/sessions/{id}
+	delReq := httptest.NewRequest(http.MethodDelete, "/api/v1/pair/sessions/"+created.SessionID, nil)
 	delReq.RemoteAddr = "192.0.2.20:1000"
 	delRes := httptest.NewRecorder()
 	mux.ServeHTTP(delRes, delReq)
@@ -190,16 +190,16 @@ func TestPairBouncerValidationAndMaxBodySize(t *testing.T) {
 		body     string
 		wantCode int
 	}{
-		{"short session id", http.MethodPost, "/api/pair/v1/abc123", `{"role":"sender","kind":"pair-hello","envelope":{}}`, http.StatusBadRequest},
-		{"uppercase session id", http.MethodPost, "/api/pair/v1/0123456789ABCDEF0123456789ABCDEF", `{"role":"sender","kind":"pair-hello","envelope":{}}`, http.StatusBadRequest},
-		{"invalid role", http.MethodPost, "/api/pair/v1/" + testPairSessionID, `{"role":"observer","kind":"pair-hello","envelope":{}}`, http.StatusBadRequest},
-		{"invalid kind", http.MethodPost, "/api/pair/v1/" + testPairSessionID, `{"role":"sender","kind":"unknown","envelope":{}}`, http.StatusBadRequest},
-		{"null envelope", http.MethodPost, "/api/pair/v1/" + testPairSessionID, `{"role":"sender","kind":"pair-hello","envelope":null}`, http.StatusBadRequest},
-		{"unknown field", http.MethodPost, "/api/pair/v1/" + testPairSessionID, `{"role":"sender","kind":"pair-hello","envelope":{},"extra":1}`, http.StatusBadRequest},
-		{"trailing garbage", http.MethodPost, "/api/pair/v1/" + testPairSessionID, `{"role":"sender","kind":"pair-hello","envelope":{}}{}`, http.StatusBadRequest},
-		{"oversized body > 64KiB", http.MethodPost, "/api/pair/v1/" + testPairSessionID, `{"role":"sender","kind":"pair-hello","envelope":"` + strings.Repeat("x", 65<<10) + `"}`, http.StatusRequestEntityTooLarge},
-		{"negative after", http.MethodGet, "/api/pair/v1/" + testPairSessionID + "?after=-1", "", http.StatusBadRequest},
-		{"invalid role filter", http.MethodGet, "/api/pair/v1/" + testPairSessionID + "?role=admin", "", http.StatusBadRequest},
+		{"short session id", http.MethodPost, "/api/v1/pair/abc123", `{"role":"sender","kind":"pair-hello","envelope":{}}`, http.StatusBadRequest},
+		{"uppercase session id", http.MethodPost, "/api/v1/pair/0123456789ABCDEF0123456789ABCDEF", `{"role":"sender","kind":"pair-hello","envelope":{}}`, http.StatusBadRequest},
+		{"invalid role", http.MethodPost, "/api/v1/pair/" + testPairSessionID, `{"role":"observer","kind":"pair-hello","envelope":{}}`, http.StatusBadRequest},
+		{"invalid kind", http.MethodPost, "/api/v1/pair/" + testPairSessionID, `{"role":"sender","kind":"unknown","envelope":{}}`, http.StatusBadRequest},
+		{"null envelope", http.MethodPost, "/api/v1/pair/" + testPairSessionID, `{"role":"sender","kind":"pair-hello","envelope":null}`, http.StatusBadRequest},
+		{"unknown field", http.MethodPost, "/api/v1/pair/" + testPairSessionID, `{"role":"sender","kind":"pair-hello","envelope":{},"extra":1}`, http.StatusBadRequest},
+		{"trailing garbage", http.MethodPost, "/api/v1/pair/" + testPairSessionID, `{"role":"sender","kind":"pair-hello","envelope":{}}{}`, http.StatusBadRequest},
+		{"oversized body > 64KiB", http.MethodPost, "/api/v1/pair/" + testPairSessionID, `{"role":"sender","kind":"pair-hello","envelope":"` + strings.Repeat("x", 65<<10) + `"}`, http.StatusRequestEntityTooLarge},
+		{"negative after", http.MethodGet, "/api/v1/pair/" + testPairSessionID + "?after=-1", "", http.StatusBadRequest},
+		{"invalid role filter", http.MethodGet, "/api/v1/pair/" + testPairSessionID + "?role=admin", "", http.StatusBadRequest},
 	}
 
 	for _, tc := range cases {
@@ -232,7 +232,7 @@ func TestPairBouncerTTLExpiryCapsAndRateLimit(t *testing.T) {
 	bouncer.startCleanup(ctx)
 
 	post := func(ip, sid string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, "/api/pair/v1/"+sid, strings.NewReader(`{"role":"sender","kind":"pair-hello","envelope":{"v":1}}`))
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/pair/"+sid, strings.NewReader(`{"role":"sender","kind":"pair-hello","envelope":{"v":1}}`))
 		req.RemoteAddr = ip + ":1234"
 		res := httptest.NewRecorder()
 		mux.ServeHTTP(res, req)
@@ -269,7 +269,7 @@ func TestPairBouncerTTLExpiryCapsAndRateLimit(t *testing.T) {
 
 	// Advance clock past 2-minute TTL -> sessions expire and s3 can now be created
 	now = now.Add(2*time.Minute + time.Second)
-	getExpired := httptest.NewRequest(http.MethodGet, "/api/pair/v1/"+s1, nil)
+	getExpired := httptest.NewRequest(http.MethodGet, "/api/v1/pair/"+s1, nil)
 	getExpired.RemoteAddr = "198.51.100.3:1234"
 	resExpired := httptest.NewRecorder()
 	mux.ServeHTTP(resExpired, getExpired)
@@ -296,7 +296,7 @@ func TestPairBouncerCORS(t *testing.T) {
 		"safari-web-extension://12345678-1234-1234-1234-123456789abc",
 	}
 	for _, origin := range allowed {
-		req := httptest.NewRequest(http.MethodOptions, "/api/pair/v1/"+testPairSessionID, nil)
+		req := httptest.NewRequest(http.MethodOptions, "/api/v1/pair/"+testPairSessionID, nil)
 		req.Header.Set("Origin", origin)
 		res := httptest.NewRecorder()
 		mux.ServeHTTP(res, req)
@@ -313,7 +313,7 @@ func TestPairBouncerCORS(t *testing.T) {
 		"chrome-extension://abc/extra/path",
 	}
 	for _, origin := range disallowed {
-		req := httptest.NewRequest(http.MethodOptions, "/api/pair/v1/"+testPairSessionID, nil)
+		req := httptest.NewRequest(http.MethodOptions, "/api/v1/pair/"+testPairSessionID, nil)
 		req.Header.Set("Origin", origin)
 		res := httptest.NewRecorder()
 		mux.ServeHTTP(res, req)

@@ -184,20 +184,20 @@ func (b *pairBouncer) pruneExpiredLocked(now time.Time) {
 }
 
 func (b *pairBouncer) register(mux *http.ServeMux) {
-	// RelayPairingClient-compatible /api/pair/v1/sessions endpoints
-	mux.HandleFunc("OPTIONS /api/pair/v1/sessions", b.handleOptions)
-	mux.HandleFunc("POST /api/pair/v1/sessions", b.handleCreateSession)
-	mux.HandleFunc("OPTIONS /api/pair/v1/sessions/{sessionId}", b.handleOptions)
-	mux.HandleFunc("DELETE /api/pair/v1/sessions/{sessionId}", b.handleDeleteSession)
-	mux.HandleFunc("OPTIONS /api/pair/v1/sessions/{sessionId}/messages", b.handleOptions)
-	mux.HandleFunc("POST /api/pair/v1/sessions/{sessionId}/messages", b.handlePostSessionMessage)
-	mux.HandleFunc("GET /api/pair/v1/sessions/{sessionId}/messages", b.handleGetMessages)
+	// RelayPairingClient-compatible /api/v1/pair/sessions endpoints
+	mux.HandleFunc("OPTIONS /api/v1/pair/sessions", b.handleOptions)
+	mux.HandleFunc("POST /api/v1/pair/sessions", b.handleCreateSession)
+	mux.HandleFunc("OPTIONS /api/v1/pair/sessions/{sessionId}", b.handleOptions)
+	mux.HandleFunc("DELETE /api/v1/pair/sessions/{sessionId}", b.handleDeleteSession)
+	mux.HandleFunc("OPTIONS /api/v1/pair/sessions/{sessionId}/messages", b.handleOptions)
+	mux.HandleFunc("POST /api/v1/pair/sessions/{sessionId}/messages", b.handlePostSessionMessage)
+	mux.HandleFunc("GET /api/v1/pair/sessions/{sessionId}/messages", b.handleGetMessages)
 
-	// Direct /api/pair/v1/{sessionId} endpoints
-	mux.HandleFunc("OPTIONS /api/pair/v1/{sessionId}", b.handleOptions)
-	mux.HandleFunc("POST /api/pair/v1/{sessionId}", b.handlePostDirectMessage)
-	mux.HandleFunc("GET /api/pair/v1/{sessionId}", b.handleGetMessages)
-	mux.HandleFunc("DELETE /api/pair/v1/{sessionId}", b.handleDeleteSession)
+	// Direct /api/v1/pair/{sessionId} endpoints
+	mux.HandleFunc("OPTIONS /api/v1/pair/{sessionId}", b.handleOptions)
+	mux.HandleFunc("POST /api/v1/pair/{sessionId}", b.handlePostDirectMessage)
+	mux.HandleFunc("GET /api/v1/pair/{sessionId}", b.handleGetMessages)
+	mux.HandleFunc("DELETE /api/v1/pair/{sessionId}", b.handleDeleteSession)
 }
 
 func (b *pairBouncer) originAllowed(origin string) bool {

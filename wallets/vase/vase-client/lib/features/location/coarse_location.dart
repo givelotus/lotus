@@ -11,7 +11,7 @@ const double defaultMaxNoiseMeters = 15000.0;
 
 const double _earthRadiusMeters = 6371008.8;
 
-/// Client-noised WGS-84 coordinate pair sent to `POST /api/push/v1/subscriptions`.
+/// Client-noised WGS-84 coordinate pair sent to `POST /api/v1/push/subscriptions`.
 class CoarseLocation {
   const CoarseLocation({required this.lat, required this.lon});
 

@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:vase/config/vase_server_config.dart';
 import 'package:vase/features/location/coarse_location.dart';
 
-/// Unified Lotus push backend origin (`POST /api/push/v1/subscriptions`).
+/// Unified Lotus push backend origin (`POST /api/v1/push/subscriptions`).
 const String defaultPushApiOrigin = 'https://lotus.net';
 
 enum PushTransport {
@@ -103,7 +103,7 @@ class PushApiException implements Exception {
   String toString() => 'PushApiException($statusCode): $message';
 }
 
-/// Client for the unified Lotus multi-device push API (`/api/push/v1/*`).
+/// Client for the unified Lotus multi-device push API (`/api/v1/push/*`).
 class PushClient {
   PushClient({
     String? baseOrigin,
@@ -123,7 +123,7 @@ class PushClient {
   String get _cleanOrigin => baseOrigin.replaceAll(RegExp(r'/+$'), '');
 
   Future<PushCapabilities> fetchCapabilities() async {
-    final uri = Uri.parse('$_cleanOrigin/api/push/v1/vapid-public-key');
+    final uri = Uri.parse('$_cleanOrigin/api/v1/push/vapid-public-key');
     final resp = await _http.get(uri);
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw PushApiException(resp.statusCode, resp.body);
@@ -138,7 +138,7 @@ class PushClient {
   Future<PushSubscriptionResponse> registerSubscription(
     PushSubscriptionRequest request,
   ) async {
-    final uri = Uri.parse('$_cleanOrigin/api/push/v1/subscriptions');
+    final uri = Uri.parse('$_cleanOrigin/api/v1/push/subscriptions');
     final resp = await _http.post(
       uri,
       headers: const <String, String>{'content-type': 'application/json'},
@@ -158,7 +158,7 @@ class PushClient {
         ? '?topicHash=${Uri.encodeQueryComponent(topicHash)}'
         : '';
     final uri = Uri.parse(
-      '$_cleanOrigin/api/push/v1/subscriptions/${Uri.encodeComponent(deviceId)}$query',
+      '$_cleanOrigin/api/v1/push/subscriptions/${Uri.encodeComponent(deviceId)}$query',
     );
     final resp = await _http.delete(uri);
     if (resp.statusCode < 200 || resp.statusCode >= 300) {

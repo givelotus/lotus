@@ -205,7 +205,7 @@ void main() {
 
       final mockHttp = MockClient((request) async {
         if (request.method == 'GET' &&
-            request.url.path == '/api/push/v1/vapid-public-key') {
+            request.url.path == '/api/v1/push/vapid-public-key') {
           return http.Response(
             jsonEncode(<String, dynamic>{
               'vapidPublicKey': 'test-vapid-pub',
@@ -215,7 +215,7 @@ void main() {
           );
         }
         if (request.method == 'POST' &&
-            request.url.path == '/api/push/v1/subscriptions') {
+            request.url.path == '/api/v1/push/subscriptions') {
           postedUrl = request.url.toString();
           postedBody = jsonDecode(request.body) as Map<String, dynamic>;
           return http.Response(
@@ -228,7 +228,7 @@ void main() {
           );
         }
         if (request.method == 'DELETE' &&
-            request.url.path == '/api/push/v1/subscriptions/vase-device-1') {
+            request.url.path == '/api/v1/push/subscriptions/vase-device-1') {
           deletedUrl = request.url.toString();
           return http.Response(jsonEncode(<String, dynamic>{'deleted': 1}), 200);
         }
@@ -259,7 +259,7 @@ void main() {
         ),
       );
 
-      expect(postedUrl, 'https://lotus.net/api/push/v1/subscriptions');
+      expect(postedUrl, 'https://lotus.net/api/v1/push/subscriptions');
       expect(resp.deviceId, 'vase-device-1');
       expect(resp.topics, 1);
       expect(postedBody!['transport'], 'apns');
@@ -267,7 +267,7 @@ void main() {
 
       final deleted = await client.unregisterDevice('vase-device-1');
       expect(deleted, 1);
-      expect(deletedUrl, 'https://lotus.net/api/push/v1/subscriptions/vase-device-1');
+      expect(deletedUrl, 'https://lotus.net/api/v1/push/subscriptions/vase-device-1');
     });
   });
 }

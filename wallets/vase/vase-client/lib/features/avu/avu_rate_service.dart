@@ -36,7 +36,7 @@ double? _positiveDouble(Object? raw) {
 }
 
 /// A timestamped AVU (`1 AVU ≡ 1 kWh`), XPI, and USD reference rate snapshot
-/// fetched from `GET /api/oracle/v1/rates` on the unified Vase server.
+/// fetched from `GET /api/v1/oracle/rates` on the unified Vase server.
 class AvuRateSnapshot {
   const AvuRateSnapshot({
     this.avuPerUsd,
@@ -303,7 +303,7 @@ class SecureAvuRateCache implements AvuRateCache {
 }
 
 /// Fetches and caches AVU (`1 AVU ≡ 1 kWh`), XPI, and USD reference rates from
-/// `GET /api/oracle/v1/rates` on the unified Vase server ([VaseServerConfig])
+/// `GET /api/v1/oracle/rates` on the unified Vase server ([VaseServerConfig])
 /// with graceful offline fallback and explicit staleness tracking.
 class AvuRateService extends ChangeNotifier {
   AvuRateService({
@@ -352,7 +352,7 @@ class AvuRateService extends ChangeNotifier {
   bool get isStale =>
       _current == null || _current!.isStale(now: _now(), maxAge: staleAfter);
 
-  /// Parses an oracle rates payload from `GET /api/oracle/v1/rates` (or nested
+  /// Parses an oracle rates payload from `GET /api/v1/oracle/rates` (or nested
   /// `data` / legacy `usdPerXpi` shapes). Never fabricates missing prices.
   static AvuRateSnapshot? parseOracleRates(
     dynamic decoded, {
@@ -418,7 +418,7 @@ class AvuRateService extends ChangeNotifier {
   }
 
   /// Fetches live (or historical `?at=<unix_sec>`) AVU/XPI/USD rates from
-  /// `GET /api/oracle/v1/rates` on the active Vase server.
+  /// `GET /api/v1/oracle/rates` on the active Vase server.
   ///
   /// Never throws and never blocks sending: on network failure or invalid
   /// response, falls back to the last cached rate marked as stale (for live

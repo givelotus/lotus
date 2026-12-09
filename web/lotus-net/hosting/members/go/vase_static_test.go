@@ -168,11 +168,11 @@ func TestBuildPublicRoutesWithoutPostgres(t *testing.T) {
 	}
 
 	// Pairing bouncer works alongside Vase static hosting
-	pairReq := httptest.NewRequest(http.MethodPost, "/api/pair/v1/"+testPairSessionID, strings.NewReader(`{"role":"receiver","kind":"pair-hello","envelope":{"ct":"abc"}}`))
+	pairReq := httptest.NewRequest(http.MethodPost, "/api/v1/pair/"+testPairSessionID, strings.NewReader(`{"role":"receiver","kind":"pair-hello","envelope":{"ct":"abc"}}`))
 	pairReq.RemoteAddr = "192.0.2.50:4321"
 	pairRes := httptest.NewRecorder()
 	mux.ServeHTTP(pairRes, pairReq)
 	if pairRes.Code != http.StatusCreated {
-		t.Fatalf("POST /api/pair/v1/{id}: expected 201, got %d: %s", pairRes.Code, pairRes.Body.String())
+		t.Fatalf("POST /api/v1/pair/{id}: expected 201, got %d: %s", pairRes.Code, pairRes.Body.String())
 	}
 }

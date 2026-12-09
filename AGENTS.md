@@ -38,6 +38,7 @@ how `-s ours` bridges work.
 - **"Lotus Legacy", "Legacy Lotus", or "Lotus v1" refer to the old chain**, and should be mentioned only when historical, migration, or archival context genuinely requires it.
 - **Frozen internal identifiers:** Retain existing `lotus-v2` strings only where required for wire/path compatibility (e.g., daemon C++ PSBT proprietary key `lotus-v2`, existing directory paths until formally renamed)—never let them bleed into user-facing prose or new names. Compiler and artifact schemas use `lotus/` (e.g., `lotus/contract-artifact/2`).
 - **Recovery Code Naming Policy:** Canonical standard: **Lotus Recovery Code** (`LRC-1` / `lotus/recovery-code/1`, specified in `docs/lotus/recovery-codes.md`); libraries: `@lotus/recovery-code` (TS), `recovery_code.dart` (Dart), `lotus-recovery-code` (Rust). User-facing copy MUST say **Recovery Code** and **Recovery Shares** — never `Codex32`, `BIP-93`, or `Shamir`.
+- **HTTP API Versioning Policy:** All Lotus HTTP APIs MUST put the major version once at the API root: `/api/v1/<service>/<resource>` (never `/api/<service>/v1/...` and never unversioned for new endpoints). Only bump to `v2` for breaking wire changes.
 
 ## Website i18n & Translation Sync Policy (`web/lotus-net`)
 

@@ -71,14 +71,14 @@ class UnifiedBackendEndpoints {
   }
 
   Uri pairingSessionUri(String sessionId) => Uri.parse(
-    '${_trimSlash(walletOrigin)}/api/pair/v1/${Uri.encodeComponent(sessionId)}',
+    '${_trimSlash(walletOrigin)}/api/v1/pair/${Uri.encodeComponent(sessionId)}',
   );
 
   Uri pushVapidPublicKeyUri() =>
-      Uri.parse('${_trimSlash(pushOrigin)}/api/push/v1/vapid-public-key');
+      Uri.parse('${_trimSlash(pushOrigin)}/api/v1/push/vapid-public-key');
 
   Uri pushSubscriptionsUri([String? deviceId]) {
-    final base = '${_trimSlash(pushOrigin)}/api/push/v1/subscriptions';
+    final base = '${_trimSlash(pushOrigin)}/api/v1/push/subscriptions';
     if (deviceId != null && deviceId.isNotEmpty) {
       return Uri.parse('$base/${Uri.encodeComponent(deviceId)}');
     }
@@ -86,10 +86,10 @@ class UnifiedBackendEndpoints {
   }
 
   Uri pushChallengeUri() =>
-      Uri.parse('${_trimSlash(pushOrigin)}/api/push/v1/challenge');
+      Uri.parse('${_trimSlash(pushOrigin)}/api/v1/push/challenge');
 
   Uri payreqInboxUri([String? topicHash, String? id]) {
-    final base = '${_trimSlash(lotusOrigin)}/api/payreq/v1/inbox';
+    final base = '${_trimSlash(lotusOrigin)}/api/v1/payreq/inbox';
     if (topicHash != null && topicHash.isNotEmpty) {
       if (id != null && id.isNotEmpty) {
         return Uri.parse(
@@ -101,9 +101,9 @@ class UnifiedBackendEndpoints {
     return Uri.parse(base);
   }
 
-  /// Unified AVU / USD / XPI oracle rates endpoint (`GET /api/oracle/v1/rates`).
+  /// Unified AVU / USD / XPI oracle rates endpoint (`GET /api/v1/oracle/rates`).
   Uri oracleRatesUri({int? atUnixSec}) {
-    final uri = Uri.parse('${_trimSlash(walletOrigin)}/api/oracle/v1/rates');
+    final uri = Uri.parse('${_trimSlash(walletOrigin)}/api/v1/oracle/rates');
     if (atUnixSec != null) {
       return uri.replace(queryParameters: {'at': atUnixSec.toString()});
     }

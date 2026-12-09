@@ -61,7 +61,7 @@ function createMemoryStorage() {
 
 /**
  * In-memory mock implementing the blind pairing bouncer contract
- * (`POST/GET/DELETE /api/pair/v1/:sessionId`).
+ * (`POST/GET/DELETE /api/v1/pair/:sessionId`).
  */
 function createMockBouncerFetch() {
   const sessions = new Map();
@@ -70,7 +70,7 @@ function createMockBouncerFetch() {
   const mockFetch = async (input, init = {}) => {
     const url = new URL(String(input));
     const method = (init.method ?? 'GET').toUpperCase();
-    const match = /^\/api\/pair\/v1\/([0-9a-f]{32})$/.exec(url.pathname);
+    const match = /^\/api\/v1\/pair\/([0-9a-f]{32})$/.exec(url.pathname);
     if (!match) return new Response(null, { status: 404 });
     const sid = match[1];
 
@@ -164,7 +164,7 @@ test('parseVasePairingScan accepts vase-pair:v1 QR URIs and rejects cross-app sc
   );
 });
 
-test('full Vase encrypted device pairing transfers seed, contacts, and Shipping & Contact over /api/pair/v1/:sessionId', async () => {
+test('full Vase encrypted device pairing transfers seed, contacts, and Shipping & Contact over /api/v1/pair/:sessionId', async () => {
   const { mockFetch, sessions, wireLog } = createMockBouncerFetch();
   const checkpoint = 'a'.repeat(64);
   const seed = new Uint8Array(32).map((_, i) => (i + 7) & 0xff);

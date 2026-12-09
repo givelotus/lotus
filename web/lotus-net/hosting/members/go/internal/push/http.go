@@ -109,17 +109,18 @@ func NewHandler(cfg HandlerConfig) *Handler {
 	}
 }
 
+// Register mounts the canonical /api/v1/push/* routes.
 func (h *Handler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("OPTIONS /api/push/v1/vapid-public-key", h.handleCORS)
-	mux.HandleFunc("GET /api/push/v1/vapid-public-key", h.handleVAPIDPublicKey)
-	mux.HandleFunc("OPTIONS /api/push/v1/challenge", h.handleCORS)
-	mux.HandleFunc("GET /api/push/v1/challenge", h.handleChallenge)
-	mux.HandleFunc("POST /api/push/v1/challenge", h.handleChallenge)
-	mux.HandleFunc("OPTIONS /api/push/v1/subscriptions", h.handleCORS)
-	mux.HandleFunc("POST /api/push/v1/subscriptions", h.handleUpsertSubscriptions)
-	mux.HandleFunc("OPTIONS /api/push/v1/subscriptions/{deviceId}", h.handleCORS)
-	mux.HandleFunc("DELETE /api/push/v1/subscriptions/{deviceId}", h.handleDeleteSubscription)
-	mux.HandleFunc("POST /api/push/v1/notify", h.handleNotify)
+	mux.HandleFunc("OPTIONS /api/v1/push/vapid-public-key", h.handleCORS)
+	mux.HandleFunc("GET /api/v1/push/vapid-public-key", h.handleVAPIDPublicKey)
+	mux.HandleFunc("OPTIONS /api/v1/push/challenge", h.handleCORS)
+	mux.HandleFunc("GET /api/v1/push/challenge", h.handleChallenge)
+	mux.HandleFunc("POST /api/v1/push/challenge", h.handleChallenge)
+	mux.HandleFunc("OPTIONS /api/v1/push/subscriptions", h.handleCORS)
+	mux.HandleFunc("POST /api/v1/push/subscriptions", h.handleUpsertSubscriptions)
+	mux.HandleFunc("OPTIONS /api/v1/push/subscriptions/{deviceId}", h.handleCORS)
+	mux.HandleFunc("DELETE /api/v1/push/subscriptions/{deviceId}", h.handleDeleteSubscription)
+	mux.HandleFunc("POST /api/v1/push/notify", h.handleNotify)
 }
 
 func (h *Handler) StartPruner(ctx context.Context) {

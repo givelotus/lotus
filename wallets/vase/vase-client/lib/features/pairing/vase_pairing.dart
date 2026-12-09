@@ -201,7 +201,7 @@ class PairingBouncerMessage {
 }
 
 /// HTTP client for the unified Lotus Blind Ephemeral Pairing Bouncer
-/// (`/api/pair/v1/{sessionId}`), defaulting to `https://wallet.lotus.net`.
+/// (`/api/v1/pair/{sessionId}`), defaulting to `https://wallet.lotus.net`.
 class VasePairingClient {
   VasePairingClient({
     String bouncerUrl = constants.defaultPairingBouncerUrl,
@@ -218,7 +218,7 @@ class VasePairingClient {
     if (!_sessionIdPattern.hasMatch(normalized)) {
       throw const FormatException('Invalid pairing sessionId');
     }
-    final base = Uri.parse('$bouncerUrl/api/pair/v1/$normalized');
+    final base = Uri.parse('$bouncerUrl/api/v1/pair/$normalized');
     return query == null ? base : base.replace(queryParameters: query);
   }
 

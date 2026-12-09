@@ -119,15 +119,16 @@ func NewHandler(cfg HandlerConfig) *Handler {
 	}
 }
 
+// Register mounts the canonical /api/v1/payreq/* routes.
 func (h *Handler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("OPTIONS /api/payreq/v1/inbox", h.handleCORS)
-	mux.HandleFunc("POST /api/payreq/v1/inbox", h.handleDrop)
-	mux.HandleFunc("OPTIONS /api/payreq/v1/inbox/{topicHash}", h.handleCORS)
-	mux.HandleFunc("GET /api/payreq/v1/inbox/{topicHash}", h.handlePull)
-	mux.HandleFunc("OPTIONS /api/payreq/v1/inbox/{topicHash}/{id}", h.handleCORS)
-	mux.HandleFunc("DELETE /api/payreq/v1/inbox/{topicHash}/{id}", h.handleDelete)
-	mux.HandleFunc("OPTIONS /api/payreq/v1/tokens", h.handleCORS)
-	mux.HandleFunc("POST /api/payreq/v1/tokens", h.handleIssueContactToken)
+	mux.HandleFunc("OPTIONS /api/v1/payreq/inbox", h.handleCORS)
+	mux.HandleFunc("POST /api/v1/payreq/inbox", h.handleDrop)
+	mux.HandleFunc("OPTIONS /api/v1/payreq/inbox/{topicHash}", h.handleCORS)
+	mux.HandleFunc("GET /api/v1/payreq/inbox/{topicHash}", h.handlePull)
+	mux.HandleFunc("OPTIONS /api/v1/payreq/inbox/{topicHash}/{id}", h.handleCORS)
+	mux.HandleFunc("DELETE /api/v1/payreq/inbox/{topicHash}/{id}", h.handleDelete)
+	mux.HandleFunc("OPTIONS /api/v1/payreq/tokens", h.handleCORS)
+	mux.HandleFunc("POST /api/v1/payreq/tokens", h.handleIssueContactToken)
 }
 
 func (h *Handler) StartPruner(ctx context.Context) {
