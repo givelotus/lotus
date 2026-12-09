@@ -251,9 +251,10 @@ func TestBlindInboxOversizeExpiryCapAndRateLimit(t *testing.T) {
 
 	store := payreq.NewMemoryStore()
 	handler := payreq.NewHandler(payreq.HandlerConfig{
-		Store:              store,
-		RateLimitPerMinute: 100,
-		Now:                func() time.Time { return now },
+		Store:                   store,
+		RateLimitPerMinute:      100,
+		TopicRateLimitPerMinute: 100,
+		Now:                     func() time.Time { return now },
 	})
 	mux := http.NewServeMux()
 	handler.Register(mux)

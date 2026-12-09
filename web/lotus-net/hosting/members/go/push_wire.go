@@ -79,11 +79,15 @@ func pushAndPayreqHandlersFromEnvironment(pool *pgxpool.Pool, trustEdgeHeader bo
 		},
 	})
 
+	requireStamp := strings.EqualFold(strings.TrimSpace(os.Getenv("LOTUS_PAYREQ_REQUIRE_STAMP")), "1") ||
+		strings.EqualFold(strings.TrimSpace(os.Getenv("LOTUS_PAYREQ_REQUIRE_STAMP")), "true")
+
 	payreqHandler := payreq.NewHandler(payreq.HandlerConfig{
 		Store:           payreqStore,
 		Notifier:        dispatcher,
 		AllowedOrigins:  allowedOrigins,
 		TrustEdgeHeader: trustEdgeHeader,
+		RequireStamp:    requireStamp,
 	})
 
 	return pushHandler, payreqHandler, nil

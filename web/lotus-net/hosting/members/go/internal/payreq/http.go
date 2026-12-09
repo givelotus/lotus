@@ -2,8 +2,10 @@ package payreq
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -20,9 +22,14 @@ import (
 )
 
 const (
-	maxDropBodyBytes       = 16 << 10 // 16 KiB JSON wrapper around <= 8 KiB ciphertext
-	defaultRateLimitPerMin = 30
-	defaultAuthClockSkew   = 5 * time.Minute
+	maxDropBodyBytes            = 16 << 10 // 16 KiB JSON wrapper around <= 8 KiB ciphertext
+	maxTokenBodyBytes           = 4 << 10
+	defaultRateLimitPerMin      = 30
+	defaultTopicRateLimitPerMin = 5
+	defaultAuthClockSkew        = 5 * time.Minute
+	defaultContactTokenTTL      = 30 * 24 * time.Hour
+	maxContactTokenTTL          = 365 * 24 * time.Hour
+	maxContactTokensPerTopic    = 256
 )
 
 var topicHash64Re = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -33,13 +40,16 @@ type Notifier interface {
 }
 
 type HandlerConfig struct {
-	Store              Store
-	Notifier           Notifier
-	AllowedOrigins     []string
-	TrustEdgeHeader    bool
-	RateLimitPerMinute int
-	AuthClockSkew      time.Duration
-	Now                func() time.Time
+	Store                   Store
+	Notifier                Notifier
+	AllowedOrigins          []string
+	TrustEdgeHeader         bool
+	RateLimitPerMinute      int
+	TopicRateLimitPerMinute int
+	RequireStamp            bool
+	StampVerifier           func(ctx context.Context, topicHash, stamp string) bool
+	AuthClockSkew           time.Duration
+	Now                     func() time.Time
 }
 
 type Handler struct {
@@ -47,12 +57,21 @@ type Handler struct {
 	notifier        Notifier
 	allowedOrigins  map[string]struct{}
 	trustEdgeHeader bool
+	requireStamp    bool
+	stampVerifier   func(ctx context.Context, topicHash, stamp string) bool
 	authClockSkew   time.Duration
 	now             func() time.Time
 
 	rateMu    sync.Mutex
 	rateLimit int
 	rateState map[string]*ipWindow
+
+	topicRateMu    sync.Mutex
+	topicRateLimit int
+	topicRateState map[string]*ipWindow
+
+	tokenMu       sync.RWMutex
+	contactTokens map[string]map[string]time.Time // topicHash -> sha256(token) -> expiresAt
 }
 
 type ipWindow struct {
@@ -64,6 +83,10 @@ func NewHandler(cfg HandlerConfig) *Handler {
 	limit := cfg.RateLimitPerMinute
 	if limit <= 0 {
 		limit = defaultRateLimitPerMin
+	}
+	topicLimit := cfg.TopicRateLimitPerMinute
+	if topicLimit <= 0 {
+		topicLimit = defaultTopicRateLimitPerMin
 	}
 	skew := cfg.AuthClockSkew
 	if skew <= 0 {
@@ -84,10 +107,15 @@ func NewHandler(cfg HandlerConfig) *Handler {
 		notifier:        cfg.Notifier,
 		allowedOrigins:  origins,
 		trustEdgeHeader: cfg.TrustEdgeHeader,
+		requireStamp:    cfg.RequireStamp,
+		stampVerifier:   cfg.StampVerifier,
 		authClockSkew:   skew,
 		now:             nowFn,
 		rateLimit:       limit,
 		rateState:       make(map[string]*ipWindow),
+		topicRateLimit:  topicLimit,
+		topicRateState:  make(map[string]*ipWindow),
+		contactTokens:   make(map[string]map[string]time.Time),
 	}
 }
 
@@ -98,6 +126,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/payreq/v1/inbox/{topicHash}", h.handlePull)
 	mux.HandleFunc("OPTIONS /api/payreq/v1/inbox/{topicHash}/{id}", h.handleCORS)
 	mux.HandleFunc("DELETE /api/payreq/v1/inbox/{topicHash}/{id}", h.handleDelete)
+	mux.HandleFunc("OPTIONS /api/payreq/v1/tokens", h.handleCORS)
+	mux.HandleFunc("POST /api/payreq/v1/tokens", h.handleIssueContactToken)
 }
 
 func (h *Handler) StartPruner(ctx context.Context) {
@@ -132,7 +162,7 @@ func (h *Handler) applyCORS(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Lotus-Pubkey, X-Lotus-Timestamp, X-Lotus-Signature")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Lotus-Contact-Token, X-Lotus-Stamp, X-Lotus-Pubkey, X-Lotus-Timestamp, X-Lotus-Signature")
 			w.Header().Set("Access-Control-Max-Age", "600")
 		}
 	}
@@ -166,6 +196,61 @@ func (h *Handler) allowIP(r *http.Request) bool {
 	}
 	win.count++
 	return true
+}
+
+func (h *Handler) allowTopicDrop(topicHash string) bool {
+	now := h.now()
+	h.topicRateMu.Lock()
+	defer h.topicRateMu.Unlock()
+
+	if len(h.topicRateState) > 4096 {
+		for k, w := range h.topicRateState {
+			if now.After(w.reset) {
+				delete(h.topicRateState, k)
+			}
+		}
+	}
+	win, ok := h.topicRateState[topicHash]
+	if !ok || now.After(win.reset) {
+		h.topicRateState[topicHash] = &ipWindow{count: 1, reset: now.Add(time.Minute)}
+		return true
+	}
+	if win.count >= h.topicRateLimit {
+		return false
+	}
+	win.count++
+	return true
+}
+
+func extractContactToken(r *http.Request) string {
+	if tok := strings.TrimSpace(r.Header.Get("X-Lotus-Contact-Token")); tok != "" {
+		return tok
+	}
+	auth := strings.TrimSpace(r.Header.Get("Authorization"))
+	if len(auth) > 7 && strings.EqualFold(auth[:7], "Bearer ") {
+		return strings.TrimSpace(auth[7:])
+	}
+	return ""
+}
+
+func hashContactToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+func (h *Handler) hasValidContactToken(topicHash, rawToken string, now time.Time) bool {
+	if rawToken == "" {
+		return false
+	}
+	tokenHash := hashContactToken(rawToken)
+	h.tokenMu.RLock()
+	defer h.tokenMu.RUnlock()
+	bucket := h.contactTokens[topicHash]
+	if bucket == nil {
+		return false
+	}
+	exp, ok := bucket[tokenHash]
+	return ok && exp.After(now)
 }
 
 func (h *Handler) clientIP(r *http.Request) string {
@@ -255,6 +340,28 @@ func (h *Handler) handleDrop(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := h.now()
+	isTrustedContact := h.hasValidContactToken(req.TopicHash, extractContactToken(r), now)
+
+	// Strangers (without a recipient-issued contactToken) are subject to the
+	// optional stamp gate and strict per-topicHash drop rate ceiling.
+	if !isTrustedContact {
+		if h.requireStamp {
+			stamp := strings.TrimSpace(r.Header.Get("X-Lotus-Stamp"))
+			valid := stamp != ""
+			if valid && h.stampVerifier != nil {
+				valid = h.stampVerifier(r.Context(), req.TopicHash, stamp)
+			}
+			if !valid {
+				writeError(w, http.StatusPaymentRequired, "valid stamp or contactToken required")
+				return
+			}
+		}
+		if !h.allowTopicDrop(req.TopicHash) {
+			writeError(w, http.StatusTooManyRequests, "recipient inbox drop rate limit exceeded")
+			return
+		}
+	}
+
 	item, err := h.store.Put(r.Context(), req.TopicHash, raw, ttl, now)
 	if err != nil {
 		if errors.Is(err, ErrTopicFull) {
@@ -266,6 +373,7 @@ func (h *Handler) handleDrop(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Trigger a strictly blind push wake-up nudge to all registered devices for this topic.
+	// Never fires if the drop was rate-limited, stamp-rejected, or rejected on full inbox.
 	if h.notifier != nil {
 		_, _ = h.notifier.NotifyTopic(r.Context(), req.TopicHash, push.KindPayReq)
 	}
@@ -273,6 +381,76 @@ func (h *Handler) handleDrop(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"id":        item.ID,
 		"expiresAt": item.ExpiresAt.Format(time.RFC3339),
+	})
+}
+
+type issueTokenRequest struct {
+	TopicHash  string `json:"topicHash"`
+	TTLSeconds int64  `json:"ttlSeconds,omitempty"`
+}
+
+func (h *Handler) handleIssueContactToken(w http.ResponseWriter, r *http.Request) {
+	h.applyCORS(w, r)
+	if !h.allowIP(r) {
+		writeError(w, http.StatusTooManyRequests, "rate limit exceeded")
+		return
+	}
+	var req issueTokenRequest
+	if err := decodeStrictJSON(r, maxTokenBodyBytes, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid contact token request JSON")
+		return
+	}
+	if !topicHash64Re.MatchString(req.TopicHash) {
+		writeError(w, http.StatusBadRequest, "topicHash must be 64 lowercase hex characters")
+		return
+	}
+	if err := h.authenticateBIP340(r, req.TopicHash); err != nil {
+		writeError(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+
+	ttl := defaultContactTokenTTL
+	if req.TTLSeconds != 0 {
+		if req.TTLSeconds < int64(MinTTL/time.Second) || req.TTLSeconds > int64(maxContactTokenTTL/time.Second) {
+			writeError(w, http.StatusBadRequest, "ttlSeconds must be between 60 and 31536000 seconds")
+			return
+		}
+		ttl = time.Duration(req.TTLSeconds) * time.Second
+	}
+
+	var raw [32]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not generate contact token")
+		return
+	}
+	token := hex.EncodeToString(raw[:])
+	tokenHash := hashContactToken(token)
+	now := h.now()
+	expiresAt := now.Add(ttl)
+
+	h.tokenMu.Lock()
+	bucket := h.contactTokens[req.TopicHash]
+	if bucket == nil {
+		bucket = make(map[string]time.Time)
+		h.contactTokens[req.TopicHash] = bucket
+	}
+	for k, exp := range bucket {
+		if !exp.After(now) {
+			delete(bucket, k)
+		}
+	}
+	if len(bucket) >= maxContactTokensPerTopic {
+		h.tokenMu.Unlock()
+		writeError(w, http.StatusTooManyRequests, "maximum active contact tokens reached for topic")
+		return
+	}
+	bucket[tokenHash] = expiresAt
+	h.tokenMu.Unlock()
+
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"contactToken": token,
+		"topicHash":    req.TopicHash,
+		"expiresAt":    expiresAt.Format(time.RFC3339),
 	})
 }
 
