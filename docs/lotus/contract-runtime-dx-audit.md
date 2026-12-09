@@ -61,7 +61,13 @@ Building a real, non-hardcoded `GiftClaim` contract (`tools/lotus-compiler/examp
 
 ---
 
-## 4. Downstream Phase Findings (To Be Appended)
+## 4. Downstream Phase Findings (Appended)
 
-- **Phase 2 (`sdk/dart`):** *(reserved for `@dart-contract-rt`)*
-- **Phase 3–4 (Vase PWA & Dart Vase):** *(reserved for `@pwa-rain-gift` and `@dart-rain-gift`)*
+### Phase 2 (`sdk/dart` — `@dart-contract-rt`)
+- **DX-08 (`call-runtime.ts` vs. mobile runtimes):** Confirms DX-03 — `authenticated()` in TS recompiles `source.text` via the full compiler (`verifyArtifactSource`), which Dart/Python/mobile runtimes cannot run without bundling the compiler.
+- **DX-09 (`fee_vectors.json` vs. `fees.ts` / `lotus_v2_fees.py`):** `tools/lotus-v2-reference/vectors/fee_vectors.json` uses `profile.index_tail` (rather than `genesis_tail`) and omits the `Q` concentration term from `cu_share.cu_share_atoms`, whereas `fees.ts` and `lotus_v2_fees.py` add `2 * (Q(block+C, up) - Q(block, down))` (+2 atoms at low cost).
+- **DX-10 (Base schema template support):** Confirms DX-01 — base `lotus/contract-artifact/2` lacked a native constructor-parameter relocation/template table for on-device instantiation (now addressed via `templateSlots`).
+- **DX-11 (Wire codec vs. C06 planner caps):** Minor bound divergence between `sdk/dart` wire codec (`maxScriptBytes = 10000`, `maxWitnessArguments = 65535`) and C06 planner caps (`8192`, `32`) until the network parameter manifest freezes.
+
+### Phase 3–4 (Vase PWA & Dart Vase)
+- *(reserved for `@pwa-rain-gift` and `@dart-rain-gift`)*
