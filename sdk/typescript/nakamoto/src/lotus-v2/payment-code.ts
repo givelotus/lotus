@@ -535,6 +535,54 @@ interface BranchHistoryResult {
   readonly snapshotToken: string
 }
 
+const B64_ALPHABET =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let out = ''
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i]!
+    const hasB = i + 1 < bytes.length
+    const hasC = i + 2 < bytes.length
+    const b = hasB ? bytes[i + 1]! : 0
+    const c = hasC ? bytes[i + 2]! : 0
+    const triple = (a << 16) | (b << 8) | c
+    out += B64_ALPHABET[(triple >>> 18) & 63]
+    out += B64_ALPHABET[(triple >>> 12) & 63]
+    out += hasB ? B64_ALPHABET[(triple >>> 6) & 63] : '='
+    out += hasC ? B64_ALPHABET[triple & 63] : '='
+  }
+  return out
+}
+
+function base64ToBytes(text: string): Uint8Array | null {
+  if (text.length === 0 || text.length % 4 !== 0) return null
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(text)) return null
+  const pad = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0
+  const out = new Uint8Array((text.length / 4) * 3 - pad)
+  let offset = 0
+  for (let i = 0; i < text.length; i += 4) {
+    const v0 = B64_ALPHABET.indexOf(text[i]!)
+    const v1 = B64_ALPHABET.indexOf(text[i + 1]!)
+    const v2 = text[i + 2] === '=' ? 0 : B64_ALPHABET.indexOf(text[i + 2]!)
+    const v3 = text[i + 3] === '=' ? 0 : B64_ALPHABET.indexOf(text[i + 3]!)
+    if (v0 < 0 || v1 < 0 || v2 < 0 || v3 < 0) return null
+    const triple = (v0 << 18) | (v1 << 12) | (v2 << 6) | v3
+    if (offset < out.length) out[offset++] = (triple >>> 16) & 255
+    if (offset < out.length) out[offset++] = (triple >>> 8) & 255
+    if (offset < out.length) out[offset++] = triple & 255
+  }
+  return out
+}
+
+function decodeBytes32Hex(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  if (/^[0-9a-fA-F]{64}$/.test(value)) return value.toLowerCase()
+  const decoded = base64ToBytes(value)
+  if (!decoded || decoded.length !== 32) return null
+  return hex(decoded)
+}
+
 async function verifyChronikBinding(
   apiBase: string,
   chain: LotusV2ChainDescriptor,
@@ -542,9 +590,10 @@ async function verifyChronikBinding(
   fetcher: PaymentCodeFetch,
 ): Promise<string> {
   chainContext(chain, binding)
-  const statusResponse = await fetcher(
-    `${apiBase.replace(/\/$/, '')}/v2/explorer/v1/status`,
-  )
+  const base = apiBase.replace(/\/+$/, '')
+  const statusResponse = await fetcher(`${base}/status`, {
+    headers: { accept: 'application/json' },
+  })
   if (!statusResponse.ok)
     throw new Error(`Chronik status failed: HTTP ${statusResponse.status}`)
   const status = (await statusResponse.json()) as {
@@ -557,11 +606,11 @@ async function verifyChronikBinding(
     status.capabilities?.branches !== true ||
     status.capabilities.outputs !== true ||
     !status.binding ||
-    status.binding.chain_id !== binding.chainId ||
-    status.binding.genesis !== binding.genesis
+    decodeBytes32Hex(status.binding.chain_id) !== binding.chainId ||
+    decodeBytes32Hex(status.binding.genesis) !== binding.genesis
   )
     throw new Error('Chronik belongs to a different Lotus chain')
-  return `${apiBase.replace(/\/$/, '')}/v2/explorer/v1/branches/outputs`
+  return `${base}/branches/outputs`
 }
 
 async function fetchBranchHistory(
@@ -581,10 +630,13 @@ async function fetchBranchHistory(
       : ''
     const response = await fetcher(`${url}${query}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
       body: JSON.stringify({
-        any_branch: roots,
-        page_size: '100',
+        any_branch: roots.map(root => bytesToBase64(fromHex(root))),
+        page_size: 100,
         include_burn: includeBurn,
         ...(cursor ? { cursor } : {}),
       }),
@@ -593,33 +645,30 @@ async function fetchBranchHistory(
       throw new Error(
         `Chronik payment-code scan failed: HTTP ${response.status}`,
       )
-    const envelope = (await response.json()) as {
+    const page = (await response.json()) as {
       snapshot_token?: string
-      data?: {
-        items?: Record<string, unknown>[]
-        next_cursor?: string | null
-        exhausted?: boolean
-      }
+      items?: Record<string, unknown>[]
+      next_cursor?: string | null
+      exhausted?: boolean
     }
-    if (pinnedToken !== undefined && envelope.snapshot_token !== pinnedToken)
+    if (pinnedToken !== undefined && page.snapshot_token !== pinnedToken)
       throw new Error('Chronik changed the pinned payment-code scan snapshot')
-    const page = envelope.data
-    if (
-      !page ||
-      !Array.isArray(page.items) ||
-      typeof page.exhausted !== 'boolean'
-    )
+    if (!Array.isArray(page.items) || typeof page.exhausted !== 'boolean')
       throw new Error('Chronik returned an invalid branch-history page')
     if (!pinnedToken) {
       if (
-        typeof envelope.snapshot_token !== 'string' ||
-        envelope.snapshot_token.length === 0
+        typeof page.snapshot_token !== 'string' ||
+        page.snapshot_token.length === 0
       )
         throw new Error('Chronik omitted the payment-code scan snapshot token')
-      pinnedToken = envelope.snapshot_token
+      pinnedToken = page.snapshot_token
     }
     items.push(...page.items)
-    cursor = page.exhausted ? null : page.next_cursor ?? null
+    const nextCursor =
+      typeof page.next_cursor === 'string' && page.next_cursor.length > 0
+        ? page.next_cursor
+        : null
+    cursor = page.exhausted ? null : nextCursor
     if (!page.exhausted && !cursor)
       throw new Error('Chronik page omitted its continuation cursor')
     if (cursor) {
@@ -683,13 +732,12 @@ export async function fetchLotusPaymentCodeRecovery(
       record.is_burn !== true ||
       !Array.isArray(record.branches) ||
       record.branches.length !== 3 ||
-      record.branches[0] !== marker
+      decodeBytes32Hex(record.branches[0]) !== marker
     )
       continue
-    const ephemeralHex = record.branches[1]
-    const recognitionHex = record.branches[2]
-    if (typeof ephemeralHex !== 'string' || typeof recognitionHex !== 'string')
-      continue
+    const ephemeralHex = decodeBytes32Hex(record.branches[1])
+    const recognitionHex = decodeBytes32Hex(record.branches[2])
+    if (!ephemeralHex || !recognitionHex) continue
     const outpoint = paymentCodeOutpoint(record.txid, record.out_idx)
     if (!outpoint) continue
     if (known.has(outpoint)) {
@@ -761,7 +809,10 @@ export async function fetchLotusPaymentCodeRecovery(
         record &&
         record.is_burn !== true &&
         Array.isArray(record.branches) &&
-        record.branches.some(root => destinationRoots.has(root))
+        record.branches.some(root => {
+          const decoded = decodeBytes32Hex(root)
+          return decoded !== null && destinationRoots.has(decoded)
+        })
       )
         outputs.push(item)
     }
@@ -775,7 +826,8 @@ export async function fetchLotusPaymentCodeRecovery(
 }
 
 function paymentCodeOutpoint(txid: unknown, outIndex: unknown): string | null {
-  if (typeof txid !== 'string' || !/^[0-9a-fA-F]{64}$/.test(txid)) return null
+  const txidHex = decodeBytes32Hex(txid)
+  if (!txidHex) return null
   const index =
     typeof outIndex === 'number'
       ? Number.isSafeInteger(outIndex) &&
@@ -787,7 +839,7 @@ function paymentCodeOutpoint(txid: unknown, outIndex: unknown): string | null {
       ? outIndex
       : null
   if (index === null || BigInt(index) > 0xffffffffn) return null
-  return `${txid.toLowerCase()}:${index}`
+  return `${txidHex}:${index}`
 }
 
 /** Hex is kept at the Chronik boundary; this read-only query explicitly includes burns. */

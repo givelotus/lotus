@@ -1,0 +1,795 @@
+import type * as CoreProto from './proto/chronik.js'
+import type * as LotusProto from './proto/lotus_index.js'
+import { fromHex, toHex, toReversedHex } from './hex.js'
+import type {
+  Block,
+  BlockHeader,
+  BlockInfo,
+  BlockMetadata,
+  BlockchainInfo,
+  BranchMatch,
+  BranchQueryInput,
+  BranchQueryResponse,
+  LotusAnchor,
+  LotusAssetEvent,
+  LotusAssetEventsResponse,
+  LotusAssetMetadata,
+  LotusAssetOutputsResponse,
+  LotusAssetResponse,
+  LotusAssetSummary,
+  LotusAssetsResponse,
+  LotusBinding,
+  LotusBlockDetail,
+  LotusBlockHeader,
+  LotusBlockResponse,
+  LotusBlockSummary,
+  LotusBlockTxLocation,
+  LotusBlockTxsResponse,
+  LotusBlocksResponse,
+  LotusCapabilities,
+  LotusCoverage,
+  LotusLimits,
+  LotusOutputRecord,
+  LotusOutputResponse,
+  LotusSnapshot,
+  LotusSpendInfo,
+  LotusStatusResponse,
+  LotusTxDetail,
+  LotusTxInputRecord,
+  LotusTxInputsResponse,
+  LotusTxLocation,
+  LotusTxOutputsResponse,
+  LotusTxResponse,
+  LotusTxSummary,
+  LotusTxWireResponse,
+  LotusTxWitnessesResponse,
+  LotusWireRange,
+  LotusWitnessRecord,
+  ScriptUtxo,
+  ScriptUtxos,
+  Token,
+  TokenInfo,
+  Tx,
+  TxHistoryPage,
+  TxInput,
+  TxOutput,
+  Utxo,
+} from './types.js'
+
+const textDecoder = new TextDecoder()
+
+function bytesToUtf8(b: Uint8Array): string {
+  return textDecoder.decode(b)
+}
+
+function toBytes32(input: string | Uint8Array): Uint8Array {
+  const bytes = typeof input === 'string' ? fromHex(input) : input
+  if (bytes.length !== 32) {
+    throw new RangeError(`Expected 32-byte hash, got ${bytes.length} bytes`)
+  }
+  return bytes
+}
+
+// --- Core Chronik Conversions ---
+
+export function convertBlockchainInfo(p: CoreProto.BlockchainInfo): BlockchainInfo {
+  return {
+    tipHash: toReversedHex(p.tipHash),
+    tipHeight: p.tipHeight,
+  }
+}
+
+export function convertBlockInfo(p: CoreProto.BlockInfo): BlockInfo {
+  return {
+    hash: toReversedHex(p.hash),
+    prevHash: toReversedHex(p.prevHash),
+    height: p.height,
+    nBits: p.nBits,
+    timestamp: p.timestamp,
+    isFinal: p.isFinal,
+    blockSize: p.blockSize,
+    numTxs: p.numTxs,
+    numInputs: p.numInputs,
+    numOutputs: p.numOutputs,
+    sumInputSats: p.sumInputSats,
+    sumCoinbaseOutputSats: p.sumCoinbaseOutputSats,
+    sumNormalOutputSats: p.sumNormalOutputSats,
+    sumBurnedSats: p.sumBurnedSats,
+  }
+}
+
+export function convertBlock(p: CoreProto.Block): Block {
+  if (!p.blockInfo) {
+    throw new Error('Chronik Block response missing blockInfo')
+  }
+  return { blockInfo: convertBlockInfo(p.blockInfo) }
+}
+
+export function convertBlockHeader(p: CoreProto.BlockHeader): BlockHeader {
+  return {
+    rawHeader: toHex(p.rawHeader),
+    root: toReversedHex(p.root),
+    branch: p.branch.map(toReversedHex),
+  }
+}
+
+function convertBlockMetadata(p: CoreProto.BlockMetadata): BlockMetadata {
+  return {
+    height: p.height,
+    hash: toReversedHex(p.hash),
+    timestamp: p.timestamp,
+    isFinal: p.isFinal,
+  }
+}
+
+function convertTokenType(p?: CoreProto.TokenType): {
+  readonly protocol: 'SLP' | 'ALP'
+  readonly type: number
+} {
+  if (p?.alp !== undefined) {
+    return { protocol: 'ALP', type: p.alp }
+  }
+  return { protocol: 'SLP', type: p?.slp ?? 0 }
+}
+
+function convertToken(p: CoreProto.Token): Token {
+  return {
+    tokenId: p.tokenId,
+    tokenType: convertTokenType(p.tokenType),
+    entryIdx: p.entryIdx,
+    atoms: p.atoms,
+    isMintBaton: p.isMintBaton,
+  }
+}
+
+export function convertTokenInfo(p: CoreProto.TokenInfo): TokenInfo {
+  return {
+    tokenId: p.tokenId,
+    tokenType: convertTokenType(p.tokenType),
+    ...(p.genesisInfo
+      ? {
+          genesisInfo: {
+            tokenTicker: bytesToUtf8(p.genesisInfo.tokenTicker),
+            tokenName: bytesToUtf8(p.genesisInfo.tokenName),
+            url: bytesToUtf8(p.genesisInfo.url),
+            hash: toHex(p.genesisInfo.hash),
+            mintVaultScripthash: toHex(p.genesisInfo.mintVaultScripthash),
+            data: toHex(p.genesisInfo.data),
+            authPubkey: toHex(p.genesisInfo.authPubkey),
+            decimals: p.genesisInfo.decimals,
+          },
+        }
+      : {}),
+    ...(p.block ? { block: convertBlockMetadata(p.block) } : {}),
+    timeFirstSeen: p.timeFirstSeen,
+  }
+}
+
+function convertTxInput(p: CoreProto.TxInput): TxInput {
+  return {
+    prevOut: {
+      txid: p.prevOut ? toReversedHex(p.prevOut.txid) : '',
+      outIdx: p.prevOut?.outIdx ?? 0,
+    },
+    inputScript: toHex(p.inputScript),
+    outputScript: toHex(p.outputScript),
+    sats: p.sats,
+    sequenceNo: p.sequenceNo,
+    ...(p.token ? { token: convertToken(p.token) } : {}),
+    isLegacy: p.isLegacy,
+  }
+}
+
+function convertTxOutput(p: CoreProto.TxOutput): TxOutput {
+  return {
+    sats: p.sats,
+    outputScript: toHex(p.outputScript),
+    ...(p.spentBy
+      ? {
+          spentBy: {
+            txid: toReversedHex(p.spentBy.txid),
+            inputIdx: p.spentBy.inputIdx,
+          },
+        }
+      : {}),
+    ...(p.token ? { token: convertToken(p.token) } : {}),
+    stateRoot: toHex(p.stateRoot),
+    isLegacy: p.isLegacy,
+  }
+}
+
+export function convertTx(p: CoreProto.Tx): Tx {
+  return {
+    txid: toReversedHex(p.txid),
+    version: p.version,
+    inputs: p.inputs.map(convertTxInput),
+    outputs: p.outputs.map(convertTxOutput),
+    lockTime: p.lockTime,
+    ...(p.block ? { block: convertBlockMetadata(p.block) } : {}),
+    timeFirstSeen: p.timeFirstSeen,
+    size: p.size,
+    isCoinbase: p.isCoinbase,
+    isFinal: p.isFinal,
+  }
+}
+
+export function convertTxHistoryPage(p: CoreProto.TxHistoryPage): TxHistoryPage {
+  return {
+    txs: p.txs.map(convertTx),
+    numPages: p.numPages,
+    numTxs: p.numTxs,
+  }
+}
+
+function convertScriptUtxo(p: CoreProto.ScriptUtxo): ScriptUtxo {
+  return {
+    outpoint: {
+      txid: p.outpoint ? toReversedHex(p.outpoint.txid) : '',
+      outIdx: p.outpoint?.outIdx ?? 0,
+    },
+    blockHeight: p.blockHeight,
+    isCoinbase: p.isCoinbase,
+    sats: p.sats,
+    isFinal: p.isFinal,
+    ...(p.token ? { token: convertToken(p.token) } : {}),
+    isLegacy: p.isLegacy,
+  }
+}
+
+export function convertScriptUtxos(p: CoreProto.ScriptUtxos): ScriptUtxos {
+  return {
+    script: toHex(p.script),
+    utxos: p.utxos.map(convertScriptUtxo),
+  }
+}
+
+export function convertUtxo(p: CoreProto.Utxo): Utxo {
+  return {
+    outpoint: {
+      txid: p.outpoint ? toReversedHex(p.outpoint.txid) : '',
+      outIdx: p.outpoint?.outIdx ?? 0,
+    },
+    blockHeight: p.blockHeight,
+    isCoinbase: p.isCoinbase,
+    sats: p.sats,
+    script: toHex(p.script),
+    isFinal: p.isFinal,
+    ...(p.token ? { token: convertToken(p.token) } : {}),
+    isLegacy: p.isLegacy,
+  }
+}
+
+// --- Lotus Confirmed-Index & Explorer Conversions ---
+
+function convertAnchor(p: LotusProto.LotusAnchor): LotusAnchor {
+  return {
+    blockId: toHex(p.blockId),
+    height: p.height,
+  }
+}
+
+function convertBinding(p: LotusProto.LotusBinding): LotusBinding {
+  return {
+    chainId: toHex(p.chainId),
+    genesis: toHex(p.genesis),
+    profileId: toHex(p.profileId),
+  }
+}
+
+export function convertSnapshot(p: LotusProto.LotusSnapshot): LotusSnapshot {
+  return {
+    chainId: toHex(p.chainId),
+    genesis: toHex(p.genesis),
+    profileId: toHex(p.profileId),
+    tip: toHex(p.tip),
+    height: p.height,
+    serviceEpoch: toHex(p.serviceEpoch),
+    generation: p.generation,
+  }
+}
+
+export function convertCoverage(p: LotusProto.LotusCoverage): LotusCoverage {
+  return {
+    fromHeight: p.fromHeight,
+    throughHeight: p.throughHeight,
+    complete: p.complete,
+    scope: p.scope,
+  }
+}
+
+function convertCapabilities(p: LotusProto.LotusCapabilities): LotusCapabilities {
+  return {
+    blocks: p.blocks,
+    transactions: p.transactions,
+    transactionWire: p.transactionWire,
+    outputs: p.outputs,
+    assets: p.assets,
+    assetEvents: p.assetEvents,
+    branches: p.branches,
+    acceptedPool: p.acceptedPool,
+    detachedHistory: p.detachedHistory,
+    finality: p.finality,
+  }
+}
+
+function convertLimits(p: LotusProto.LotusLimits): LotusLimits {
+  return {
+    requestBytes: p.requestBytes,
+    responseBytes: p.responseBytes,
+    pageSize: p.pageSize,
+    cursorBytes: p.cursorBytes,
+    wireChunkBytes: p.wireChunkBytes,
+    examinedRecords: p.examinedRecords,
+    keyReads: p.keyReads,
+  }
+}
+
+export function convertStatusResponse(
+  p: LotusProto.LotusStatusResponse,
+  nodeUrl: string,
+): LotusStatusResponse {
+  return {
+    ready: p.ready,
+    reason: p.reason,
+    ...(p.indexedAnchor ? { indexedAnchor: convertAnchor(p.indexedAnchor) } : {}),
+    ...(p.authoritativeAnchor
+      ? { authoritativeAnchor: convertAnchor(p.authoritativeAnchor) }
+      : {}),
+    serviceEpoch: toHex(p.serviceEpoch),
+    ...(p.generation !== undefined ? { generation: p.generation } : {}),
+    ...(p.binding ? { binding: convertBinding(p.binding) } : {}),
+    ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
+    ...(p.capabilities ? { capabilities: convertCapabilities(p.capabilities) } : {}),
+    ...(p.limits ? { limits: convertLimits(p.limits) } : {}),
+    nodeUrl,
+  }
+}
+
+function convertTxLocation(p: LotusProto.LotusTxLocation): LotusTxLocation {
+  return {
+    blockId: toHex(p.blockId),
+    height: p.height,
+    txIndex: p.txIndex,
+    txid: toHex(p.txid),
+    txhash: toHex(p.txhash),
+  }
+}
+
+function convertSpendInfo(p: LotusProto.LotusSpendInfo): LotusSpendInfo {
+  if (!p.transaction) {
+    throw new Error('LotusSpendInfo missing transaction location')
+  }
+  return {
+    transaction: convertTxLocation(p.transaction),
+    inputIndex: p.inputIndex,
+  }
+}
+
+export function convertOutputRecord(p: LotusProto.LotusOutputRecord): LotusOutputRecord {
+  return {
+    txid: toHex(p.txid),
+    outIdx: p.outIdx,
+    flags: p.flags,
+    value: p.value,
+    hasToken: p.hasToken,
+    tokenId: toHex(p.tokenId),
+    isBurn: p.isBurn,
+    hasState: p.hasState,
+    stateRoot: toHex(p.stateRoot),
+    branches: p.branches.map(toHex),
+    paths: p.paths.map(path => [...path.indices]),
+    isLegacy: p.isLegacy,
+    legacyScript: toHex(p.legacyScript),
+    ...(p.creation ? { creation: convertTxLocation(p.creation) } : {}),
+    ...(p.spend ? { spend: convertSpendInfo(p.spend) } : {}),
+  }
+}
+
+function convertWireRange(p: LotusProto.LotusWireRange): LotusWireRange {
+  return { offset: p.offset, length: p.length }
+}
+
+export function encodeBranchQueryInput(
+  input: BranchQueryInput,
+): LotusProto.BranchQueryRequest {
+  return {
+    anyBranch: (input.anyBranch ?? []).map(toBytes32),
+    positions: (input.positions ?? []).map(pos => ({
+      position: pos.position,
+      roots: pos.roots.map(toBytes32),
+    })),
+    ...(input.pageSize !== undefined ? { pageSize: input.pageSize } : {}),
+    cursor: input.cursor ?? '',
+    ...(input.includeBurn !== undefined ? { includeBurn: input.includeBurn } : {}),
+  }
+}
+
+function convertBranchMatch(p: LotusProto.BranchMatch): BranchMatch {
+  if (!p.record) {
+    throw new Error('BranchMatch missing record')
+  }
+  return {
+    record: convertOutputRecord(p.record),
+    matchingPositions: [...p.matchingPositions],
+  }
+}
+
+export function convertBranchQueryResponse(
+  p: LotusProto.BranchQueryResponse,
+  nodeUrl: string,
+): BranchQueryResponse {
+  return {
+    snapshotToken: p.snapshotToken,
+    ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
+    ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
+    items: p.items.map(convertBranchMatch),
+    nextCursor: p.nextCursor,
+    exhausted: p.exhausted,
+    postingReads: p.postingReads,
+    work: p.work,
+    nodeUrl,
+  }
+}
+
+export function convertOutputResponse(
+  p: LotusProto.LotusOutputResponse,
+  nodeUrl: string,
+): LotusOutputResponse {
+  return {
+    snapshotToken: p.snapshotToken,
+    ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
+    ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
+    ...(p.output ? { output: convertOutputRecord(p.output) } : {}),
+    nodeUrl,
+  }
+}
+
+function convertBlockHeaderLotus(p: LotusProto.LotusBlockHeader): LotusBlockHeader {
+  return {
+    prevId: toHex(p.prevId),
+    bits: p.bits,
+    time: p.time,
+    nonce: p.nonce,
+    version: p.version,
+    size: p.size,
+    height: p.height,
+    txRoot: toHex(p.txRoot),
+    stateRoot: toHex(p.stateRoot),
+  }
+}
+
+function convertBlockSummary(p: LotusProto.LotusBlockSummary): LotusBlockSummary {
+  return {
+    blockId: toHex(p.blockId),
+    prevId: toHex(p.prevId),
+    height: p.height,
+    time: p.time,
+    size: p.size,
+    txCount: p.txCount,
+    status: p.status,
+    confirmations: p.confirmations,
+  }
+}
+
+function convertBlockDetail(p: LotusProto.LotusBlockDetail): LotusBlockDetail {
+  if (!p.summary) {
+    throw new Error('LotusBlockDetail missing summary')
+  }
+  return {
+    summary: convertBlockSummary(p.summary),
+    headerWire: toHex(p.headerWire),
+    bodyAvailability: p.bodyAvailability,
+    finality: p.finality,
+    ...(p.header ? { header: convertBlockHeaderLotus(p.header) } : {}),
+  }
+}
+
+export function convertBlocksResponse(
+  p: LotusProto.LotusBlocksResponse,
+  nodeUrl: string,
+): LotusBlocksResponse {
+  return {
+    snapshotToken: p.snapshotToken,
+    ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
+    ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
+    items: p.items.map(convertBlockSummary),
+    nextCursor: p.nextCursor,
+    exhausted: p.exhausted,
+    nodeUrl,
+  }
+}
+
+export function convertBlockResponse(
+  p: LotusProto.LotusBlockResponse,
+  nodeUrl: string,
+): LotusBlockResponse {
+  return {
+    snapshotToken: p.snapshotToken,
+    ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
+    ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
+    ...(p.block ? { block: convertBlockDetail(p.block) } : {}),
+    nodeUrl,
+  }
+}
+
+function convertBlockTxLocation(
+  p: LotusProto.LotusBlockTxLocation,
+): LotusBlockTxLocation {
+  return {
+    blockId: toHex(p.blockId),
+    height: p.height,
+    txIndex: p.txIndex,
+  }
+}
+
+function convertTxSummary(p: LotusProto.LotusTxSummary): LotusTxSummary {
+  return {
+    txid: toHex(p.txid),
+    txhash: toHex(p.txhash),
+    ...(p.location ? { location: convertBlockTxLocation(p.location) } : {}),
+    status: p.status,
+    confirmations: p.confirmations,
+    inputCount: p.inputCount,
+    outputCount: p.outputCount,
+    wireSize: p.wireSize,
+  }
+}
+
+function convertTxDetail(p: LotusProto.LotusTxDetail): LotusTxDetail {
+  if (!p.summary) {
+    throw new Error('LotusTxDetail missing summary')
+  }
+  return {
+    summary: convertTxSummary(p.summary),
+    lock: p.lock,
+    coreAvailable: p.coreAvailable,
+    witnessAvailable: p.witnessAvailable,
+    wireAvailable: p.wireAvailable,
+    finality: p.finality,
+    accountingAvailability: p.accountingAvailability,
+  }
+}
+
+export function convertBlockTxsResponse(
+  p: LotusProto.LotusBlockTxsResponse,
+  nodeUrl: string,
+): LotusBlockTxsResponse {
+  return {
+    snapshotToken: p.snapshotToken,
+    ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
+    ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
+    items: p.items.map(convertTxSummary),
+    nextCursor: p.nextCursor,
+    exhausted: p.exhausted,
+    nodeUrl,
+  }
+}
+
+export function convertTxResponse(
+  p: LotusProto.LotusTxResponse,
+  nodeUrl: string,
+): LotusTxResponse {
+  return {
+    snapshotToken: p.snapshotToken,
+    ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
+    ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
+    ...(p.tx ? { tx: convertTxDetail(p.tx) } : {}),
+    nodeUrl,
+  }
+}
+
+function convertTxInputRecord(p: LotusProto.LotusTxInputRecord): LotusTxInputRecord {
+  return {
+    inputIndex: p.inputIndex,
+    flags: p.flags,
+    kind: p.kind,
+    prevTxid: toHex(p.prevTxid),
+    prevIndex: p.prevIndex,
+    sequence: p.sequence,
+    ...(p.pathIndex !== undefined ? { pathIndex: p.pathIndex } : {}),
+    witnessCount: p.witnessCount,
+    ...(p.coinbaseData
+      ? {
+          coinbaseData: {
+            present: p.coinbaseData.present,
+            ...(p.coinbaseData.wireRef
+              ? { wireRef: convertWireRange(p.coinbaseData.wireRef) }
+              : {}),
+          },
+        }
+      : {}),
+    ...(p.resolvedCoin
+      ? {
+          resolvedCoin: {
+            availability: p.resolvedCoin.availability,
+            ...(p.resolvedCoin.output
+              ? { output: convertOutputRecord(p.resolvedCoin.output) }
+              : {}),
+          },
+        }
+      : {}),
+  }
+}
+
+export function convertTxInputsResponse(
+  p: LotusProto.LotusTxInputsResponse,
+  nodeUrl: string,
+): LotusTxInputsResponse {
+  return {
+    snapshotToken: p.snapshotToken,
+    ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
+    ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
+    items: p.items.map(convertTxInputRecord),
+    nextCursor: p.nextCursor,
+    exhausted: p.exhausted,
+    nodeUrl,
+  }
+}
+
+export function convertTxOutputsResponse(
+  p: LotusProto.LotusTxOutputsResponse,
+  nodeUrl: string,
+): LotusTxOutputsResponse {
+  return {
+    snapshotToken: p.snapshotToken,
+    ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
+    ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
+    items: p.items.map(convertOutputRecord),
+    nextCursor: p.nextCursor,
+    exhausted: p.exhausted,
+    nodeUrl,
+  }
+}
+
+function convertWitnessRecord(p: LotusProto.LotusWitnessRecord): LotusWitnessRecord {
+  return {
+    witnessIndex: p.witnessIndex,
+    ...(p.script ? { script: convertWireRange(p.script) } : {}),
+    ...(p.siblings
+      ? {
+          siblings: {
+            count: p.siblings.count,
+            ...(p.siblings.tableRef
+              ? { tableRef: convertWireRange(p.siblings.tableRef) }
+              : {}),
+          },
+        }
+      : {}),
+    ...(p.arguments
+      ? {
+          arguments: {
+            count: p.arguments.count,
+            ...(p.arguments.tableRef
+              ? { tableRef: convertWireRange(p.arguments.tableRef) }
+              : {}),
+          },
+        }
+      : {}),
+  }
+}
+
+export function convertTxWitnessesResponse(
+  p: LotusProto.LotusTxWitnessesResponse,
+  nodeUrl: string,
+): LotusTxWitnessesResponse {
+  return {
+    snapshotToken: p.snapshotToken,
+    ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
+    ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
+    items: p.items.map(convertWitnessRecord),
+    nextCursor: p.nextCursor,
+    exhausted: p.exhausted,
+    nodeUrl,
+  }
+}
+
+export function convertTxWireResponse(
+  p: LotusProto.LotusTxWireResponse,
+  nodeUrl: string,
+): LotusTxWireResponse {
+  return {
+    snapshotToken: p.snapshotToken,
+    ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
+    ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
+    txid: toHex(p.txid),
+    txhash: toHex(p.txhash),
+    totalBytes: p.totalBytes,
+    offset: p.offset,
+    wireBytes: toHex(p.wireBytes),
+    ...(p.nextOffset !== undefined ? { nextOffset: p.nextOffset } : {}),
+    nodeUrl,
+  }
+}
+
+function convertAssetMetadata(p: LotusProto.LotusAssetMetadata): LotusAssetMetadata {
+  return {
+    availability: p.availability,
+    ...(p.name !== undefined ? { name: p.name } : {}),
+    ...(p.symbol !== undefined ? { symbol: p.symbol } : {}),
+    ...(p.decimals !== undefined ? { decimals: p.decimals } : {}),
+    ...(p.issuer !== undefined ? { issuer: p.issuer } : {}),
+    ...(p.mintCap !== undefined ? { mintCap: p.mintCap } : {}),
+  }
+}
+
+function convertAssetSummary(p: LotusProto.LotusAssetSummary): LotusAssetSummary {
+  return {
+    tokenId: toHex(p.tokenId),
+    ...(p.firstSeen ? { firstSeen: convertTxLocation(p.firstSeen) } : {}),
+    eventCount: p.eventCount,
+    outputCount: p.outputCount,
+    ...(p.metadata ? { metadata: convertAssetMetadata(p.metadata) } : {}),
+    ...(p.supply ? { supply: { availability: p.supply.availability } } : {}),
+  }
+}
+
+function convertAssetEvent(p: LotusProto.LotusAssetEvent): LotusAssetEvent {
+  return {
+    tokenId: toHex(p.tokenId),
+    ...(p.location ? { location: convertTxLocation(p.location) } : {}),
+    spentUnits: p.spentUnits,
+    outputUnits: p.outputUnits,
+    explicitBurnUnits: p.explicitBurnUnits,
+    mintedUnits: p.mintedUnits,
+    implicitBurnUnits: p.implicitBurnUnits,
+    hasMintInput: p.hasMintInput,
+  }
+}
+
+export function convertAssetsResponse(
+  p: LotusProto.LotusAssetsResponse,
+  nodeUrl: string,
+): LotusAssetsResponse {
+  return {
+    snapshotToken: p.snapshotToken,
+    ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
+    ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
+    items: p.items.map(convertAssetSummary),
+    nextCursor: p.nextCursor,
+    exhausted: p.exhausted,
+    nodeUrl,
+  }
+}
+
+export function convertAssetResponse(
+  p: LotusProto.LotusAssetResponse,
+  nodeUrl: string,
+): LotusAssetResponse {
+  return {
+    snapshotToken: p.snapshotToken,
+    ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
+    ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
+    ...(p.asset ? { asset: convertAssetSummary(p.asset) } : {}),
+    nodeUrl,
+  }
+}
+
+export function convertAssetEventsResponse(
+  p: LotusProto.LotusAssetEventsResponse,
+  nodeUrl: string,
+): LotusAssetEventsResponse {
+  return {
+    snapshotToken: p.snapshotToken,
+    ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
+    ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
+    items: p.items.map(convertAssetEvent),
+    nextCursor: p.nextCursor,
+    exhausted: p.exhausted,
+    nodeUrl,
+  }
+}
+
+export function convertAssetOutputsResponse(
+  p: LotusProto.LotusAssetOutputsResponse,
+  nodeUrl: string,
+): LotusAssetOutputsResponse {
+  return {
+    snapshotToken: p.snapshotToken,
+    ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
+    ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
+    items: p.items.map(convertOutputRecord),
+    nextCursor: p.nextCursor,
+    exhausted: p.exhausted,
+    nodeUrl,
+  }
+}

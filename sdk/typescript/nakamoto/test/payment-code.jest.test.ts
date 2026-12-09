@@ -24,6 +24,7 @@ const bytes = (hex: string) =>
   Uint8Array.from(hex.match(/../g) ?? [], v => Number.parseInt(v, 16))
 const hex = (data: Uint8Array) =>
   Array.from(data, v => v.toString(16).padStart(2, '0')).join('')
+const b64 = (hexStr: string) => Buffer.from(hexStr, 'hex').toString('base64')
 const key = (n: number) => bytes(n.toString(16).padStart(64, '0'))
 const binding = {
   chainId: LOTUS_V2_REGTEST.chainId,
@@ -200,41 +201,48 @@ describe('Lotus payment-code prototype', () => {
             ready: true,
             capabilities: { branches: true, outputs: true },
             binding: {
-              chain_id: binding.chainId,
-              genesis: binding.genesis,
-              profile_id: '22'.repeat(32),
+              chain_id: b64(binding.chainId),
+              genesis: b64(binding.genesis),
+              profile_id: b64('22'.repeat(32)),
             },
           }),
         }
       const body = JSON.parse(String(init?.body ?? '{}')) as {
         any_branch?: string[]
       }
-      const isNotificationQuery = body.any_branch?.[0] === marker
+      const isNotificationQuery = body.any_branch?.[0] === b64(marker)
       const items = isNotificationQuery
         ? [
             {
               record: {
                 is_burn: true,
-                txid: 'de'.repeat(32),
-                out_idx: '2',
-                branches: [marker, '00'.repeat(32), '00'.repeat(32)],
+                txid: b64('de'.repeat(32)),
+                out_idx: 2,
+                branches: [
+                  b64(marker),
+                  b64('00'.repeat(32)),
+                  b64('00'.repeat(32)),
+                ],
               },
             },
             {
               record: {
                 is_burn: true,
-                txid: 'ab'.repeat(32),
-                out_idx: '0',
-                branches: sent.notificationBranches.map(hex),
+                txid: b64('ab'.repeat(32)),
+                out_idx: 0,
+                branches: sent.notificationBranches.map(b => b64(hex(b))),
               },
             },
           ]
         : [
             {
-              record: { is_burn: false, branches: [hex(sent.destinationRoot)] },
+              record: {
+                is_burn: false,
+                branches: [b64(hex(sent.destinationRoot))],
+              },
             },
             {
-              record: { is_burn: false, branches: ['ff'.repeat(32)] },
+              record: { is_burn: false, branches: [b64('ff'.repeat(32))] },
             },
           ]
       return {
@@ -242,7 +250,9 @@ describe('Lotus payment-code prototype', () => {
         status: 200,
         json: async () => ({
           snapshot_token: 'scan-pin',
-          data: { items, next_cursor: null, exhausted: true },
+          items,
+          next_cursor: '',
+          exhausted: true,
         }),
       }
     }
@@ -262,9 +272,11 @@ describe('Lotus payment-code prototype', () => {
       hex(sent.destinationRoot),
     )
     expect(result.outputs).toHaveLength(1)
+    expect(calls[0]?.url).toBe('https://chronik.example/status')
+    expect(calls[1]?.url).toBe('https://chronik.example/branches/outputs')
     expect(calls[2]?.url).toContain('snapshot_token=scan-pin')
     expect(JSON.parse(calls[2]?.body ?? '{}').any_branch).toEqual([
-      hex(sent.destinationRoot),
+      b64(hex(sent.destinationRoot)),
     ])
     expect(result.outputs).toHaveLength(1)
   })
@@ -285,9 +297,9 @@ describe('Lotus payment-code prototype', () => {
       {
         record: {
           is_burn: true,
-          txid: 'ab'.repeat(32),
-          out_idx: '0',
-          branches: sent.notificationBranches.map(hex),
+          txid: b64('ab'.repeat(32)),
+          out_idx: 0,
+          branches: sent.notificationBranches.map(b => b64(hex(b))),
         },
       },
     ]
@@ -301,26 +313,27 @@ describe('Lotus payment-code prototype', () => {
           json: async () => ({
             ready: true,
             capabilities: { branches: true, outputs: true },
-            binding: { chain_id: binding.chainId, genesis: binding.genesis },
+            binding: {
+              chain_id: b64(binding.chainId),
+              genesis: b64(binding.genesis),
+            },
           }),
         }
       const body = JSON.parse(String(init?.body ?? '{}')) as {
         any_branch?: string[]
       }
-      const notificationQuery = body.any_branch?.[0] === marker
+      const notificationQuery = body.any_branch?.[0] === b64(marker)
       if (!notificationQuery) outputQueries += 1
       return {
         ok: true,
         status: 200,
         json: async () => ({
           snapshot_token: 'new-tip-snapshot',
-          data: {
-            items: notificationQuery
-              ? currentItems
-              : [{ record: { branches: [hex(sent.destinationRoot)] } }],
-            next_cursor: null,
-            exhausted: true,
-          },
+          items: notificationQuery
+            ? currentItems
+            : [{ record: { branches: [b64(hex(sent.destinationRoot))] } }],
+          next_cursor: '',
+          exhausted: true,
         }),
       }
     }
@@ -442,18 +455,16 @@ describe('Lotus payment-code prototype', () => {
               ready: true,
               capabilities: { branches: true, outputs: true },
               binding: {
-                chain_id: binding.chainId,
-                genesis: binding.genesis,
-                profile_id: '22'.repeat(32),
+                chain_id: b64(binding.chainId),
+                genesis: b64(binding.genesis),
+                profile_id: b64('22'.repeat(32)),
               },
             }
           : {
               snapshot_token: 'snapshot-1',
-              data: {
-                items: [{ record: { is_burn: true } }],
-                next_cursor: null,
-                exhausted: true,
-              },
+              items: [{ record: { is_burn: true } }],
+              next_cursor: '',
+              exhausted: true,
             }
       return { ok: true, status: 200, json: async () => value }
     }
@@ -464,12 +475,13 @@ describe('Lotus payment-code prototype', () => {
       fetcher,
     )
     expect(found).toHaveLength(1)
-    expect(calls[1]?.url.endsWith('/v2/explorer/v1/branches/outputs')).toBe(
-      true,
+    expect(calls[0]?.url).toBe('https://chronik.example/chronik/status')
+    expect(calls[1]?.url).toBe(
+      'https://chronik.example/chronik/branches/outputs',
     )
     expect(JSON.parse(calls[1]?.body ?? '{}')).toMatchObject({
       include_burn: true,
-      page_size: '100',
+      page_size: 100,
     })
     const wrongNetworkFetch: PaymentCodeFetch = async () => ({
       ok: true,
@@ -478,9 +490,9 @@ describe('Lotus payment-code prototype', () => {
         ready: true,
         capabilities: { branches: true, outputs: true },
         binding: {
-          chain_id: binding.chainId,
-          genesis: '33'.repeat(32),
-          profile_id: '22'.repeat(32),
+          chain_id: b64(binding.chainId),
+          genesis: b64('33'.repeat(32)),
+          profile_id: b64('22'.repeat(32)),
         },
       }),
     })
@@ -567,11 +579,9 @@ describe('Lotus payment-code prototype', () => {
         status: 200,
         json: async () => ({
           snapshot_token: branchCalls === 1 ? 'snap-1' : 'snap-2',
-          data: {
-            items: [],
-            next_cursor: branchCalls === 1 ? 'cursor-2' : null,
-            exhausted: branchCalls !== 1,
-          },
+          items: [],
+          next_cursor: branchCalls === 1 ? 'cursor-2' : '',
+          exhausted: branchCalls !== 1,
         }),
       }
     }
@@ -735,41 +745,39 @@ describe('Lotus payment-code prototype', () => {
         any_branch?: string[]
       }
       stageBodies.push(body)
-      const isNotification = body.any_branch?.[0] === marker
+      const isNotification = body.any_branch?.[0] === b64(marker)
       return {
         ok: true,
         status: 200,
         json: async () => ({
           snapshot_token: 'snap-burn-filter',
-          data: {
-            items: isNotification
-              ? [
-                  {
-                    record: {
-                      is_burn: true,
-                      txid: 'ab'.repeat(32),
-                      out_idx: '0',
-                      branches: sent.notificationBranches.map(hex),
-                    },
+          items: isNotification
+            ? [
+                {
+                  record: {
+                    is_burn: true,
+                    txid: b64('ab'.repeat(32)),
+                    out_idx: 0,
+                    branches: sent.notificationBranches.map(b => b64(hex(b))),
                   },
-                ]
-              : [
-                  {
-                    record: {
-                      is_burn: true,
-                      branches: [hex(sent.destinationRoot)],
-                    },
+                },
+              ]
+            : [
+                {
+                  record: {
+                    is_burn: true,
+                    branches: [b64(hex(sent.destinationRoot))],
                   },
-                  {
-                    record: {
-                      is_burn: false,
-                      branches: [hex(sent.destinationRoot)],
-                    },
+                },
+                {
+                  record: {
+                    is_burn: false,
+                    branches: [b64(hex(sent.destinationRoot))],
                   },
-                ],
-            next_cursor: null,
-            exhausted: true,
-          },
+                },
+              ],
+          next_cursor: '',
+          exhausted: true,
         }),
       }
     }
