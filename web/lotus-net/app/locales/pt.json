@@ -3206,6 +3206,13 @@
         "receiveLabel": "Receive Wallet:",
         "receiveBody": "Importa uma carteira de outro dispositivo. Aviso: isso substitui a carteira atual deste dispositivo.",
         "pinStep": "Criptografia ponta a ponta: Leia o QR de pareamento e confirme o PIN de 6 dígitos. Apenas mensagens criptografadas passam pelo servidor intermediário, e você pode usar uma URL própria."
+      },
+      "mining": {
+        "title": "Como faço para minerar?",
+        "body": "A mineração pelo navegador está disponível na web através do Vase PWA ou do aplicativo web Citizens, e mineradores dedicados também podem usar o minerador GPU independente.",
+        "pwaStep": "Vase PWA: Abra wallet.lotus.net no seu navegador para minerar XPI diretamente para sua carteira de autocustódia.",
+        "citizensStep": "App Citizens: Abra lotus.net/citizens no seu navegador para minerar com sua conta Lotus Citizens.",
+        "mobileNote": "Celular e extensões de navegador: Para cumprir as políticas das lojas de aplicativos e extensões, os aplicativos móveis do Vase (iOS/Android) e as extensões não incluem mineração integrada — use wallet.lotus.net ou lotus.net/citizens na web."
       }
     },
     "cta": {

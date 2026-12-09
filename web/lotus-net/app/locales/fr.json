@@ -3206,6 +3206,13 @@
         "receiveLabel": "Receive Wallet :",
         "receiveBody": "Importe un portefeuille depuis un autre appareil. Attention : cela remplace le portefeuille actuel de cet appareil.",
         "pinStep": "Chiffrement de bout en bout : Scannez le QR d’association et confirmez le PIN à 6 chiffres. Seuls des messages chiffrés transitent par le relais, et vous pouvez utiliser votre propre URL de relais."
+      },
+      "mining": {
+        "title": "Comment miner ?",
+        "body": "Le minage dans le navigateur est disponible sur le web via Vase PWA ou l’application web Citizens, et les mineurs dédiés peuvent également utiliser le mineur GPU autonome.",
+        "pwaStep": "Vase PWA : ouvrez wallet.lotus.net dans votre navigateur pour miner du XPI directement vers votre portefeuille en auto-garde.",
+        "citizensStep": "Application Citizens : ouvrez lotus.net/citizens dans votre navigateur pour miner avec votre compte Lotus Citizens.",
+        "mobileNote": "Mobile et extensions de navigateur : conformément aux règles des boutiques d’applications et des extensions, les applications mobiles Vase (iOS/Android) et les extensions n’intègrent pas de minage — utilisez wallet.lotus.net ou lotus.net/citizens sur le web."
       }
     },
     "cta": {

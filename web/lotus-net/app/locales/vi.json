@@ -3206,6 +3206,13 @@
         "receiveLabel": "Receive Wallet:",
         "receiveBody": "Nhập ví từ thiết bị khác. Cảnh báo: thao tác này sẽ thay thế ví hiện có trên thiết bị này.",
         "pinStep": "Mã hóa đầu cuối: Quét mã QR ghép nối và xác nhận PIN 6 chữ số. Chỉ dữ liệu đã mã hóa đi qua máy chủ chuyển tiếp và bạn có thể tự chọn URL chuyển tiếp riêng."
+      },
+      "mining": {
+        "title": "Làm thế nào để đào Lotus (XPI)?",
+        "body": "Đào trên trình duyệt có sẵn trên web thông qua Vase PWA hoặc ứng dụng web Citizens, ngoài ra người đào chuyên dụng có thể chạy trình đào GPU độc lập.",
+        "pwaStep": "Vase PWA: Mở wallet.lotus.net trên trình duyệt để đào XPI trực tiếp vào ví tự lưu ký của bạn.",
+        "citizensStep": "Ứng dụng Citizens: Mở lotus.net/citizens trên trình duyệt để đào bằng tài khoản Lotus Citizens của bạn.",
+        "mobileNote": "Di động & tiện ích trình duyệt: Để tuân thủ chính sách của cửa hàng ứng dụng và tiện ích mở rộng, ứng dụng Vase trên iOS/Android và các tiện ích trình duyệt không tích hợp tính năng đào — hãy dùng wallet.lotus.net hoặc lotus.net/citizens trên web."
       }
     },
     "cta": {
