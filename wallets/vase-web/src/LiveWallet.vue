@@ -1821,13 +1821,13 @@ onBeforeUnmount(() => {
             placeholder="Search contacts…"
           >
           <button
+            v-if="!showAddContactForm"
             type="button"
             class="contacts-add-toggle"
-            :class="{ secondary: showAddContactForm }"
             :aria-expanded="showAddContactForm"
             @click="toggleAddContactForm"
           >
-            {{ showAddContactForm ? 'Cancel' : '+ Add contact' }}
+            + Add contact
           </button>
         </div>
 
@@ -2729,13 +2729,41 @@ onBeforeUnmount(() => {
   letter-spacing: -.015em;
   line-height: 1.2;
   color: var(--text-primary);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   min-inline-size: 0;
 }
 .header-right {
   display: inline-flex;
   align-items: center;
   gap: .5rem;
+}
+@media (max-width: 520px) {
+  .desktop-wallet-header {
+    flex-wrap: wrap;
+    row-gap: .4rem;
+    padding-inline: .85rem;
+  }
+  .header-screen-nav,
+  .wallet-brand {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+  .header-right {
+    display: contents;
+  }
+  .header-right > .network-pill {
+    order: 10;
+    flex: 1 0 100%;
+    margin: 0;
+    text-align: center;
+    font-size: .72rem;
+    padding: .2rem .6rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 .header-mining-chip {
   display: inline-flex;
@@ -4168,13 +4196,15 @@ onBeforeUnmount(() => {
 .inbox-drawer-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 900;
   background: rgba(6, 8, 12, 0.62);
   display: flex;
   justify-content: flex-end;
   align-items: stretch;
 }
 .inbox-drawer {
+  position: relative;
+  z-index: 910;
   width: min(400px, 100vw);
   height: 100%;
   background: var(--bg-surface, #151821);

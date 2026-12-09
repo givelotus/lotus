@@ -776,6 +776,8 @@ onBeforeUnmount(() => {
 </template>
 <style scoped>
 .update-notice {
+  position: relative;
+  z-index: 10;
   display: flex;
   justify-content: center;
   align-items: center;
