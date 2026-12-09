@@ -332,8 +332,8 @@ useHead({
       <p>
         {{ t('gameplanPage.sustainability.governance') }}
       </p>
-      <p v-if="localReview && config.memberPilot"><NuxtLink to="/review/account/#support-title">{{ t('gameplanPage.sustainability.previewSponsorship') }}</NuxtLink></p>
-      <p v-if="localReview && config.integratedReview"><NuxtLink to="/review/membership/">{{ t('gameplanPage.sustainability.previewMembership') }}</NuxtLink></p>
+      <p v-if="localReview && config.memberPilot"><NuxtLink to="/review/account/#support-title" external>{{ t('gameplanPage.sustainability.previewSponsorship') }}</NuxtLink></p>
+      <p v-if="localReview && config.integratedReview"><NuxtLink to="/review/membership/" external>{{ t('gameplanPage.sustainability.previewMembership') }}</NuxtLink></p>
     </section>
 
     <LotusCard as="section" tone="tinted" padding="spacious" class="gameplan-cta" aria-labelledby="gameplan-cta-heading">
