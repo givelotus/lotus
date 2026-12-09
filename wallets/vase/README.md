@@ -101,6 +101,31 @@ Closing the editor discards its draft. Done commits the amount once; reopening
 starts from that amount. Receive requests can exceed your current balance and
 remain separate from Send. QR codes and copied requests carry exact decimal XPI.
 
+### Bundled optional iOS Safari Web Extension
+
+Vase includes an optional iOS Safari Web Extension scaffold in
+`wallets/vase/vase-client/ios/VaseSafariExtension/` (**Vase for Safari**) for
+in-browser **Sign in with Vase** and **Buy with Vase** (`browser-connect/1`):
+
+- `SafariWebExtensionHandler.swift` bridges native messaging with the host Vase
+  app over App Group `group.net.lotus.vase` and its shared Keychain access
+  group, exposing only public wallet metadata and Universal Link approval
+  handoffs (`wallet_authenticate`, `wallet_fulfillIntent`) without ever exposing
+  recovery phrases or private keys to web pages.
+- `Info.plist` registers `com.apple.Safari.web-extension` and
+  `VaseSafariExtension.entitlements` declares `group.net.lotus.vase`.
+- Populate `ios/VaseSafariExtension/Resources/` from `wallets/vase-web` with
+  mining strictly disabled (`VITE_VASE_ENABLE_MINING=0`, verified zero mining
+  code):
+
+```sh
+wallets/vase/tool/bundle-safari-extension.sh
+```
+
+On iOS, users can enable the extension anytime in
+**Settings → Safari → Extensions → Vase** (documented in-app by
+`SafariExtensionCard`).
+
 ### iOS simulator development
 
 Use a dedicated simulator for wallet previews so existing app/keychain data stays
