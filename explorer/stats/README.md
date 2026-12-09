@@ -32,7 +32,7 @@ and `source_health`. The API binds to `127.0.0.1:8091` by default.
 `STATS_HTTP_ADDR` can select another loopback address and port.
 
 ```sh
-curl 'http://127.0.0.1:8091/v1/stats/daily?from=2026-11-28&to=2026-12-02'
+curl 'http://127.0.0.1:8091/api/v1/stats/daily?from=2026-11-28&to=2026-12-02'
 ```
 
 The request interval is inclusive `from` and exclusive `to`, at most 31
@@ -113,7 +113,7 @@ transport/pin failure fails the observation rather than publishing partial
 amounts. The limits are operational, not protocol limits.
 
 ```sh
-curl 'http://127.0.0.1:8091/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2027-02-28T00:00:00Z&interval=1d'
+curl 'http://127.0.0.1:8091/api/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2027-02-28T00:00:00Z&interval=1d'
 ```
 
 Aligned RFC 3339 UTC `from` and exclusive `to` (years 1970–2200) are required; `interval=1h`

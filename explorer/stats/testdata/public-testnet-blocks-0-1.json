@@ -1,5 +1,5 @@
 {
-  "capture_route": "https://explorer.lotus.net/v1/explorer",
+  "capture_route": "https://explorer.lotus.net/api/v1/explorer",
   "captured_at_utc": "2026-12-05T19:26:41Z",
   "records": {
     "blocks/73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000": {

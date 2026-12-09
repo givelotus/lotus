@@ -56,7 +56,7 @@ try{
       page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
       page.on('response',response=>{
         if(response.status()>=400)bad.push(response.status()+' '+response.url());
-        if(response.url().includes('/v1/explorer/'))requests.push(response.url());
+        if(response.url().includes('/api/v1/explorer/'))requests.push(response.url());
       });
       page.setDefaultTimeout(40000);
       await page.setViewportSize({width:1440,height:900});

@@ -1,6 +1,6 @@
 # Lotus V2 explorer
 
-This browser client implements the private `/v1/explorer` contract in
+This browser client implements the private `/api/v1/explorer` contract in
 [the explorer API specification](../docs/lotus/research/plans/lotus-v2-explorer-api.md). It browses canonical blocks, both native
 transaction identities, paged inputs/outputs/witnesses, bounded wire chunks,
 assets/events/history/unspent outputs and branch/path predicates. Native amounts
@@ -130,7 +130,7 @@ for `--api`. The Connect form also supports a direct loopback API origin if
 the service permits the browser origin through CORS.
 
 Run the embedded native Chronik explorer with schema 3 and a compatible index.
-The proxy serves the static application and the `/v1/explorer/` read API.
+The proxy serves the static application and the `/api/v1/explorer/` read API.
 It accepts GET and the two read-only branch query POST routes. Incoming proxy
 bodies and upstream requests have absolute 15-second deadlines. Status and data
 responses are read incrementally with a 256 KiB byte cap.
@@ -140,7 +140,7 @@ responses are read incrementally with a 256 KiB byte cap.
 The container runs the existing explorer and a same-origin proxy on port 8080.
 Use the native Chronik from the Lotus V2 source pin in
 [`daemon/sources.json`](../daemon/sources.json), with a schema-3 explorer
-index and a ready `/v1/explorer/status` route. Point the proxy at a private
+index and a ready `/api/v1/explorer/status` route. Point the proxy at a private
 HTTP(S) origin for one authoritative Chronik service instance. A snapshot token
 pins that instance's service epoch and generation, so distributing follow-up
 requests across independent instances can invalidate an observation.
@@ -191,7 +191,7 @@ probes and the HTTPS frontend health check to send `Host: explorer.lotus.net`.
    kubectl --context "$GKE_CONTEXT" -n "$GKE_NAMESPACE" port-forward \
      service/lotus-v2-explorer 4182:80
    curl -fsS http://127.0.0.1:4182/readyz
-   curl -fsS http://127.0.0.1:4182/v1/explorer/blocks
+   curl -fsS http://127.0.0.1:4182/api/v1/explorer/blocks
    ```
 
 The deployment uses a [GKE ClusterIP Service](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/service-networking).

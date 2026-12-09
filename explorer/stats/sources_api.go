@@ -10,7 +10,7 @@ import (
 )
 
 func (s store) registerSourceHandlers(mux *http.ServeMux, active chan struct{}) {
-	mux.HandleFunc("GET /v1/stats/sources/{series}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/v1/stats/sources/{series}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		series := r.PathValue("series")
 		if series != sourceElectricity && series != sourceEfficiency {

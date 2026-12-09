@@ -15,6 +15,7 @@ WORKDIR /stats
 COPY stats/go.mod stats/go.sum ./
 RUN go mod download
 COPY stats/*.go stats/schema.sql stats/source-schema.sql stats/source-baseline.json ./
+COPY stats/chronikpb ./chronikpb
 COPY --from=frontend-build /webui ./webui
 RUN CGO_ENABLED=0 go build -trimpath -o /out/explorer .
 

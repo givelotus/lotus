@@ -22,7 +22,7 @@ const wait = async predicate => {
 function clientFor(calls, options={}) {
   return new Client('http://127.0.0.1:9090', async (url, init) => {
     const u=new URL(url);
-    const path=u.pathname.replace('/v1/explorer','');
+    const path=u.pathname.replace('/api/v1/explorer','');
     calls.push({path, params:u.searchParams});
     if(options.delay && path===options.delay.path) await options.delay.promise;
     if(path===options.fail) return Response.json({api_version:'1',error:{code:'index_unavailable',meaning:'Synthetic unavailable'},snapshot:null,coverage:null},{status:503});
@@ -121,7 +121,7 @@ test('range chart pages one snapshot, preserves exact values and gaps with keybo
     assert.match(main.querySelector('.analytics-selected').textContent,/Unavailable.*No observation returned/);
     assert.equal(main.querySelector('.analytics-ranges [aria-current]').textContent,'7 days');
     assert.match(main.querySelector('.analytics-ranges a').hash,/range=24h/);
-    assert.equal(main.querySelector('a[href="/v1/explorer/oracle/methodology"]').textContent,'Versioned methodology API');
+    assert.equal(main.querySelector('a[href="/api/v1/explorer/oracle/methodology"]').textContent,'Versioned methodology API');
   } finally {controller.abort();await win.happyDOM.close();}
 });
 

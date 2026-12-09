@@ -256,7 +256,7 @@ func TestNativeRegtestFork(t *testing.T) {
 			_, address, found := strings.Cut(string(log), "statistics API listening at ")
 			line, _, complete := strings.Cut(address, "\n")
 			if found && complete {
-				endpoint = "http://" + line + "/v1/stats/daily?from=2026-11-28&to=2026-12-02"
+				endpoint = "http://" + line + "/api/v1/stats/daily?from=2026-11-28&to=2026-12-02"
 			}
 			return endpoint != ""
 		})
@@ -334,7 +334,7 @@ func TestNativeRegtestFork(t *testing.T) {
 
 	readEconomic := func(endpoint, revision string, expectedBuckets int) {
 		t.Helper()
-		endpoint = strings.Split(endpoint, "/v1/stats/daily")[0] + "/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2026-12-02T00:00:00Z&interval=1d&revision=" + revision
+		endpoint = strings.Split(endpoint, "/api/v1/stats/daily")[0] + "/api/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2026-12-02T00:00:00Z&interval=1d&revision=" + revision
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -375,7 +375,7 @@ func TestNativeRegtestFork(t *testing.T) {
 	var explorerURL string
 	cursorFile := filepath.Join(dir, "history-cursor.json")
 	if e2e {
-		node, explorerURL = startExplorerE2E(t, ctx, dir, base.String(), strings.Split(endpoint, "/v1/stats/daily")[0], id.Profile, rpc("getblockhash", "1"), "regtest", "regtest")
+		node, explorerURL = startExplorerE2E(t, ctx, dir, base.String(), strings.Split(endpoint, "/api/v1/stats/daily")[0], id.Profile, rpc("getblockhash", "1"), "regtest", "regtest")
 		assertExplorerE2E(t, ctx, explorerURL, "regtest", "1", 2, cursorFile, "baseline")
 	}
 

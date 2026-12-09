@@ -4,6 +4,7 @@ import {createOracleSource} from './oracle-source.mjs';
 import {createNativeReadGate} from './native-read-gate.mjs';
 import {isOracleRoute, oracleRead} from './oracle-api.mjs';
 import {durableSeries} from './durable-history.mjs';
+import {decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest} from './chronik-proto.mjs';
 import {historyPath, validDailyRange} from './dist/history.js';
 
 const args = process.argv.slice(2);
@@ -100,13 +101,20 @@ if (pinned) {
     index_profile_id: binding.profile_id, block_one: checkpointWire};
 }
 
-const apiPrefixes = ['/v1/explorer', '/v2/explorer/v1'];
+const apiPrefix = '/api/v1/explorer';
+const allowedUpstreamPrefixes = new Set(['', '/chronik']);
 const configuredApiPrefix = process.env.CHRONIK_API_PREFIX;
-if (configuredApiPrefix !== undefined && !apiPrefixes.includes(configuredApiPrefix)) {
-  throw new Error('CHRONIK_API_PREFIX must be /v1/explorer or /v2/explorer/v1.');
+if (configuredApiPrefix !== undefined && !allowedUpstreamPrefixes.has(configuredApiPrefix)) {
+  throw new Error('CHRONIK_API_PREFIX must be empty or /chronik.');
 }
-let activeUpstreamPrefix = configuredApiPrefix ?? apiPrefixes[0];
+const upstreamMountPrefix = configuredApiPrefix ?? '';
 const branchQueries = new Set(['/branches/outputs', '/branches/utxos']);
+function mapUpstreamPath(routePath) {
+  if (routePath === '/status' || routePath.startsWith('/branches/') || routePath.startsWith('/outputs/')) {
+    return upstreamMountPrefix + routePath;
+  }
+  return upstreamMountPrefix + '/explorer' + routePath;
+}
 const explorerReads = [
   /^\/(?:status|stats(?:\/history)?|price(?:\/history)?|electricity\/history|mining\/efficiency\/history|oracle\/methodology|blocks|assets|branches\/(?:outputs|utxos))$/,
   /^\/blocks\/(?:by-height\/[0-9]+|[0-9a-f]{64}(?:\/transactions)?)$/,
@@ -185,30 +193,23 @@ async function readResponse(path, options, origin, maxBytes = 262144) {
   return {status: remote.status, bytes: Buffer.concat(parts)};
 }
 
-async function readStatusWithPrefix(signal) {
-  const candidates = configuredApiPrefix
-    ? [configuredApiPrefix]
-    : [activeUpstreamPrefix, ...apiPrefixes.filter(prefix => prefix !== activeUpstreamPrefix)];
-  let last = {prefix: candidates[0], status: {status: 404, bytes: Buffer.alloc(0)}};
-  for (const prefix of candidates) {
-    const status = await readUpstream(prefix + '/status', {signal});
-    if (status.status !== 404) {
-      activeUpstreamPrefix = prefix;
-      return {prefix, status};
-    }
-    last = {prefix, status};
-  }
-  return last;
+async function readChronik(routePath, search, options) {
+  const headers = {...options.headers, Accept: 'application/x-protobuf'};
+  const remote = await readUpstream(mapUpstreamPath(routePath) + search, {...options, headers});
+  const decoded = remote.status === 200
+    ? decodeRouteResponse(routePath, remote.bytes)
+    : decodeLotusError(remote.bytes);
+  return {status: remote.status, decoded, bytes: Buffer.from(JSON.stringify(decoded))};
 }
 
 async function ready() {
   const signal = AbortSignal.timeout(1500);
-  const {prefix, status} = await readStatusWithPrefix(signal);
+  const status = await readChronik('/status', '', {signal});
   if (status.status !== 200) return false;
-  const block = await readUpstream(prefix + '/blocks/by-height/1', {signal});
+  const block = await readChronik('/blocks/by-height/1', '', {signal});
   if (block.status !== 200) return false;
-  const state = JSON.parse(status.bytes);
-  const anchor = JSON.parse(block.bytes);
+  const state = status.decoded;
+  const anchor = block.decoded;
   const valid = state.api_version === '1' && state.ready === true && anchor.api_version === '1' &&
     anchor.data?.height === '1' && anchor.data.block_id === checkpointWire &&
     Object.entries(binding).every(([key, value]) =>
@@ -220,15 +221,16 @@ async function ready() {
       state.authoritative_anchor?.block_id === anchor.snapshot?.tip &&
       state.authoritative_anchor?.height === anchor.snapshot?.height &&
       /^[0-9a-f]{64}$/.test(anchor.snapshot?.tip ?? '') && /^[0-9]+$/.test(anchor.snapshot?.height ?? ''))) return null;
-  return valid ? {state, prefix} : null;
+  return valid ? {state} : null;
 }
 
 const oracleSource = pinned ? createOracleSource({
   binding, blockOne: checkpointWire,
   read: async (route, signal) => {
-    const response = await readUpstream(activeUpstreamPrefix + route, {signal});
+    const parsed = new URL(route, 'http://local');
+    const response = await readChronik(parsed.pathname, parsed.search, {signal});
     if (response.status !== 200) throw new Error('Native oracle source unavailable');
-    return JSON.parse(response.bytes);
+    return response.decoded;
   },
 }) : null;
 
@@ -262,7 +264,7 @@ const server = http.createServer(async (req, res) => {
         const iso = n => new Date(n).toISOString().replace('.000Z','Z');
         const range = {from:iso(end-86400000),to:iso(end),interval:'1d',limit:1};
         try {
-          const remote = await readResponse('/v1/stats/economic?'+new URLSearchParams({from:range.from,to:range.to,interval:range.interval}),
+          const remote = await readResponse('/api/v1/stats/economic?'+new URLSearchParams({from:range.from,to:range.to,interval:range.interval}),
             {signal:AbortSignal.timeout(2500)},statsOrigin,2_097_152);
           if (remote.status!==200) throw new Error('Economic history unavailable');
           const validated = durableSeries(JSON.parse(remote.bytes),statsBinding,
@@ -309,9 +311,8 @@ const server = http.createServer(async (req, res) => {
       }
       res.writeHead(200, {'Content-Type': 'application/json'}).end(remote.bytes); return;
     }
-    const matchedPrefix = apiPrefixes.find(prefix => incoming.pathname.startsWith(prefix + '/'));
-    if (matchedPrefix && api) {
-      const routePath = incoming.pathname.slice(matchedPrefix.length);
+    if (incoming.pathname.startsWith(apiPrefix + '/') && api) {
+      const routePath = incoming.pathname.slice(apiPrefix.length);
       if (req.method !== 'GET' && (req.method !== 'POST' || !branchQueries.has(routePath))) {
         res.writeHead(405).end();
         return;
@@ -349,13 +350,32 @@ const server = http.createServer(async (req, res) => {
 
       const abort = new AbortController();
       res.on('close', () => abort.abort());
+      let postBody;
+      if (req.method === 'POST') {
+        const rawBody = Buffer.concat(chunks);
+        const contentType = String(req.headers['content-type'] ?? '').toLowerCase();
+        if (contentType.startsWith('application/x-protobuf')) {
+          postBody = rawBody;
+        } else {
+          try {
+            postBody = encodeBranchQueryRequest(JSON.parse(rawBody.toString('utf8')));
+          } catch {
+            res.writeHead(400, {'Content-Type': 'application/json'}).end(JSON.stringify({
+              api_version: '1',
+              error: {code: 'invalid_request', meaning: 'Malformed branch query request'},
+              snapshot: null,
+              coverage: null,
+            }));
+            return;
+          }
+        }
+      }
       const upstreamOptions = {
         method: req.method,
-        headers: {'Content-Type': 'application/json'},
-        body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
+        headers: req.method === 'POST' ? {'Content-Type': 'application/x-protobuf'} : {},
+        body: postBody,
         signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
       };
-      const upstreamPrefix = readyResult?.prefix ?? activeUpstreamPrefix;
       if (oracleSource && isOracleRoute(routePath)) {
         const remote = await oracleRead(oracleSource, routePath, incoming.searchParams,
           verified, upstreamOptions.signal, testnetReference, {
@@ -376,16 +396,10 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(remote.status, {'Content-Type': 'application/json'}).end(remote.bytes);
         return;
       }
-      let remote = await readUpstream(upstreamPrefix + routePath + incoming.search, upstreamOptions);
-      if (!pinned && !configuredApiPrefix && remote.status === 404) {
-        const resolved = await readStatusWithPrefix(upstreamOptions.signal);
-        if (resolved.status.status === 200 && resolved.prefix !== upstreamPrefix) {
-          remote = await readUpstream(resolved.prefix + routePath + incoming.search, upstreamOptions);
-        }
-      }
+      let remote = await readChronik(routePath, incoming.search, upstreamOptions);
       // Native 404s claim absence from a particular covered chain snapshot.
       if (pinned && (remote.status === 200 || (canonicalHost && remote.status === 404))) {
-        const result = JSON.parse(remote.bytes);
+        const result = remote.decoded;
         const statusRoute = routePath === '/status';
         const snapshot = statusRoute ? result : result.snapshot;
         const actualBinding = statusRoute ? result.binding : snapshot;
@@ -407,7 +421,7 @@ const server = http.createServer(async (req, res) => {
         }
       }
       if (oracleSource && routePath === '/status' && remote.status === 200) {
-        const state = JSON.parse(remote.bytes);
+        const state = remote.decoded;
         const nativeMetrics = state.capabilities?.blocks === true &&
           state.capabilities?.transactions === true && state.capabilities?.outputs === true;
         state.capabilities = {...state.capabilities, stats: nativeMetrics,

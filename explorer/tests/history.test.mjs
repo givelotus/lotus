@@ -20,7 +20,7 @@ const identity = {
 };
 const from = '2026-11-28';
 const to = '2026-11-30';
-const daily = '/v1/stats/daily';
+const daily = '/api/v1/stats/daily';
 const route = daily + '?' + new URLSearchParams({from, to});
 const asOf = {height: '1220', block_id: '23'.repeat(32)};
 const sourceTip = {height: '1221', block_id: '45'.repeat(32)};
@@ -99,7 +99,7 @@ test('daily proxy allows the fixed private route, rejects bad input and checks e
   }
   assert.equal((await read(route, {method: 'HEAD'})).status, 405);
   assert.equal((await read(route, {method: 'POST', body: 'a'})).status, 405);
-  assert.equal((await read('/v1/stats/healthz')).status, 404);
+  assert.equal((await read('/api/v1/stats/healthz')).status, 404);
   assert.equal((await read('/getblockchaininfo')).status, 404);
   const socket = connect({host: '127.0.0.1', port: Number(new URL(origin).port)});
   try {
@@ -123,7 +123,7 @@ test('daily proxy allows the fixed private route, rejects bad input and checks e
   }
 
   const count = calls.length;
-  setReply((req, res) => res.writeHead(302, {Location: '/v1/stats/other'}).end());
+  setReply((req, res) => res.writeHead(302, {Location: '/api/v1/stats/other'}).end());
   assert.equal((await read(route)).status, 503);
   assert.equal(calls.length, count + 1);
   setReply((req, res) => res.end('x'.repeat(262145)));
