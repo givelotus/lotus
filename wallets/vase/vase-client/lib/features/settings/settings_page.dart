@@ -9,6 +9,7 @@ import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/location/location_consent_modal.dart';
 import 'package:vase/features/pairing/pairing_page.dart';
+import 'package:vase/features/push/lotus_fortunes.dart';
 import 'package:vase/features/push/push_client.dart';
 import 'package:vase/features/settings/recovery_page.dart';
 
@@ -30,13 +31,24 @@ class SettingsPage extends HookWidget {
         : context.go('/');
 
     final pushPrefs = useMemoized(() => SecurePushPreferencesStore(), const []);
+    final fortuneStore = useMemoized(() => SecureLotusFortuneStore(), const []);
+    final fortuneScheduler = useMemoized(
+      () => LotusFortuneScheduler(store: fortuneStore),
+      const [],
+    );
     final coarseLocationEnabled = useState<bool>(false);
+    final fortunesEnabled = useState<bool>(true);
 
     useEffect(() {
       var active = true;
       pushPrefs.getCoarseLocationConsent().then((value) {
         if (active && value != null) {
           coarseLocationEnabled.value = value;
+        }
+      });
+      fortuneStore.getFortunesEnabled().then((value) {
+        if (active) {
+          fortunesEnabled.value = value;
         }
       });
       return () {
@@ -199,6 +211,24 @@ class SettingsPage extends HookWidget {
                         await pushPrefs.setCoarseLocationConsent(false);
                         coarseLocationEnabled.value = false;
                       }
+                    },
+                  ),
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    dense: true,
+                    secondary: const Icon(
+                      Icons.auto_awesome_outlined,
+                      color: LotusTokens.darkAccentPrimary,
+                    ),
+                    title: const Text('Weekly Lotus Fortunes'),
+                    subtitle: const Text(
+                      'Occasional daytime Lotus reminders (~1x/week)',
+                    ),
+                    activeThumbColor: LotusTokens.darkAccentPrimary,
+                    value: fortunesEnabled.value,
+                    onChanged: (next) async {
+                      await fortuneScheduler.setEnabled(next);
+                      fortunesEnabled.value = next;
                     },
                   ),
                 ],

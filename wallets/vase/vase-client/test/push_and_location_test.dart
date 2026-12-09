@@ -86,51 +86,115 @@ void main() {
       expect(result, isFalse);
     });
 
-    testWidgets('LocationSolicitor gates OS location behind Approve and sends only noised location', (
-      tester,
-    ) async {
-      final prefs = MemoryPushPreferencesStore();
-      var rawCalls = 0;
-      CoarseLocation? reported;
+    testWidgets(
+      'LocationSolicitor stays OFF and does not prompt on fresh install (day 0) or day 2',
+      (tester) async {
+        final day0 = DateTime.utc(2026, 12, 1, 12, 0);
+        final prefs = MemoryPushPreferencesStore();
+        var rawCalls = 0;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: LocationSolicitor(
-            preferencesStore: prefs,
-            fetchRawLocation: () async {
-              rawCalls += 1;
-              return LocationData.fromMap(<String, double>{
-                'latitude': 37.7749,
-                'longitude': -122.4194,
-              });
-            },
-            onCoarseLocation: (loc) async {
-              reported = loc;
-            },
-            child: const Scaffold(body: Text('Home')),
+        await tester.pumpWidget(
+          MaterialApp(
+            home: LocationSolicitor(
+              preferencesStore: prefs,
+              now: () => day0,
+              fetchRawLocation: () async {
+                rawCalls += 1;
+                return LocationData.fromMap(<String, double>{
+                  'latitude': 37.7749,
+                  'longitude': -122.4194,
+                });
+              },
+              child: const Scaffold(body: Text('Home')),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Modal is shown before OS location is queried
-      expect(rawCalls, 0);
-      expect(find.text(coarseLocationConsentMessage), findsOneWidget);
+        expect(rawCalls, 0);
+        expect(find.text(coarseLocationConsentMessage), findsNothing);
+        expect(await prefs.getCoarseLocationConsent(), isNull);
+        expect(await prefs.getFirstSeenAt(), day0);
+        expect(
+          await shouldPromptCoarseLocation(
+            store: prefs,
+            now: day0.add(const Duration(days: 2, hours: 23)),
+          ),
+          isFalse,
+        );
+      },
+    );
 
-      await tester.tap(find.byKey(const Key('coarse-location-approve')));
-      await tester.pumpAndSettle();
+    testWidgets(
+      'LocationSolicitor prompts on day 3+, sends only noised location after Approve, and never re-prompts after Approve or Deny',
+      (tester) async {
+        final day0 = DateTime.utc(2026, 12, 1, 12, 0);
+        final day3 = day0.add(const Duration(days: 3));
+        final prefs = MemoryPushPreferencesStore(initialFirstSeenAt: day0);
+        var rawCalls = 0;
+        CoarseLocation? reported;
 
-      expect(rawCalls, 1);
-      expect(await prefs.getCoarseLocationConsent(), isTrue);
-      expect(reported, isNotNull);
-      final dist = haversineMeters(
-        37.7749,
-        -122.4194,
-        reported!.lat,
-        reported!.lon,
-      );
-      expect(dist, inInclusiveRange(4999.0, 15001.0));
-    });
+        await tester.pumpWidget(
+          MaterialApp(
+            home: LocationSolicitor(
+              preferencesStore: prefs,
+              now: () => day3,
+              fetchRawLocation: () async {
+                rawCalls += 1;
+                return LocationData.fromMap(<String, double>{
+                  'latitude': 37.7749,
+                  'longitude': -122.4194,
+                });
+              },
+              onCoarseLocation: (loc) async {
+                reported = loc;
+              },
+              child: const Scaffold(body: Text('Home')),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Modal is shown on day 3+ before OS location is queried
+        expect(rawCalls, 0);
+        expect(find.text(coarseLocationConsentMessage), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('coarse-location-approve')));
+        await tester.pumpAndSettle();
+
+        expect(rawCalls, 1);
+        expect(await prefs.getCoarseLocationConsent(), isTrue);
+        expect(await prefs.getConsentPrompted(), isTrue);
+        expect(reported, isNotNull);
+        final dist = haversineMeters(
+          37.7749,
+          -122.4194,
+          reported!.lat,
+          reported!.lon,
+        );
+        expect(dist, inInclusiveRange(4999.0, 15001.0));
+
+        // Never re-prompts after Approve
+        expect(
+          await shouldPromptCoarseLocation(
+            store: prefs,
+            now: day3.add(const Duration(days: 30)),
+          ),
+          isFalse,
+        );
+
+        // Never re-prompts after Deny
+        final deniedPrefs = MemoryPushPreferencesStore(initialFirstSeenAt: day0);
+        await deniedPrefs.setCoarseLocationConsent(false);
+        expect(
+          await shouldPromptCoarseLocation(
+            store: deniedPrefs,
+            now: day3.add(const Duration(days: 30)),
+          ),
+          isFalse,
+        );
+      },
+    );
   });
 
   group('PushClient', () {
