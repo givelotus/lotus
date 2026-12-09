@@ -21,6 +21,7 @@ withDefaults(
     size?: LotusDialogSize;
     closeLabel?: string;
     modal?: boolean;
+    zIndex?: number;
   }>(),
   {
     open: undefined,
@@ -29,6 +30,7 @@ withDefaults(
     size: "md",
     closeLabel: "Close dialog",
     modal: true,
+    zIndex: undefined,
   },
 );
 
@@ -49,10 +51,14 @@ const emit = defineEmits<{
     </DialogTrigger>
 
     <DialogPortal>
-      <DialogOverlay class="lotus-dialog__overlay" />
+      <DialogOverlay
+        class="lotus-dialog__overlay"
+        :style="zIndex !== undefined ? { zIndex: String(zIndex) } : undefined"
+      />
       <DialogContent
         class="lotus-dialog__content"
         :class="`lotus-dialog__content--${size}`"
+        :style="zIndex !== undefined ? { zIndex: String(zIndex + 1) } : undefined"
       >
         <div class="lotus-dialog__header">
           <div class="lotus-dialog__headings">
