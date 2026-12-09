@@ -18,6 +18,9 @@
 /p https://wallet.lotus.net/pair 302
 /p/ https://wallet.lotus.net/pair 302
 /p/* https://wallet.lotus.net/pair/:splat 302
+/c https://wallet.lotus.net/claim 302
+/c/ https://wallet.lotus.net/claim 302
+/c/* https://wallet.lotus.net/claim/:splat 302
 /developers/specs/00505898/* /developers/specs/:splat 301
 /developers/specs/177e6e4a/* /developers/specs/:splat 301
 /legacy/specs/00505898/* /legacy/specs/:splat 301

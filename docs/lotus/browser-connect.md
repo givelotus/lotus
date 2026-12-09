@@ -847,16 +847,17 @@ the following strict priority order:
    - If the extension responds on `port1` before the timer expires, the RP
      executes the request over `MessagePort` and MUST cancel any fallback
      navigation.
-2. **Tier 2 — HTTPS Universal Link / Android App Link (`https://xpi.cash/{s,a,p}` or `https://<wallet-host>/{auth,send,pair}`):**
+2. **Tier 2 — HTTPS Universal Link / Android App Link (`https://xpi.cash/{s,a,p,c}` or `https://<wallet-host>/{auth,send,pair,claim}`):**
    - If the probe timer expires without a `MessagePort` response (or on
      platforms known not to expose third-party extensions, such as Android
      Chrome), the RP navigates the top-level window to an HTTPS Universal Link
      / App Link:
      - **Canonical short domain (`https://xpi.cash`):** compact QR- and
        share-friendly routes `/s` (alias for `/send`), `/a` (alias for `/auth`),
-       and `/p` (alias for `/pair`).
+       `/p` (alias for `/pair`), and `/c` (alias for `/claim`, server-blind
+       Gift / Claim link using `#fragment` only).
      - **Direct PWA host (`https://wallet.lotus.net`):** full routes `/send`,
-       `/auth`, and `/pair`.
+       `/auth`, `/pair`, and `/claim`.
    - If a native wallet app registered for `xpi.cash` or `<wallet-host>` is
      installed and domain-verified via `/.well-known/apple-app-site-association`
      (iOS) or `/.well-known/assetlinks.json` (Android), the OS intercepts the
@@ -867,12 +868,14 @@ the following strict priority order:
        with HTTP `200 OK` and `Content-Type: application/json; charset=utf-8`
        (MUST NOT redirect, because Apple CDN and Android App Link verifiers
        reject `3xx` responses on `/.well-known/`).
-     - When a non-app browser requests `https://xpi.cash/s?...`, `/a?...`, or
-       `/p?...`, the `xpi.cash` edge MUST respond with an HTTP `302 Found`
-       redirect preserving the exact query string to
-       `https://wallet.lotus.net/send?...`, `/auth?...`, or `/pair?...`
-       respectively, loading the Web Vase PWA with **zero** dead-end OS error
-       dialogs.
+     - When a non-app browser requests `https://xpi.cash/s?...`, `/a?...`,
+       `/p?...`, or `/c`, the `xpi.cash` edge MUST respond with an HTTP `302 Found`
+       redirect preserving the exact query string (when present) to
+       `https://wallet.lotus.net/send?...`, `/auth?...`, `/pair?...`, or
+       `/claim` respectively, loading the Web Vase PWA with **zero** dead-end OS
+       error dialogs. For `/c#<fragment>`, browsers preserve `#fragment`
+       client-side across the `302` redirect without ever transmitting it to
+       either server.
 3. **Tier 3 — Wallet-neutral protocol scheme / QR (`lotus:` and `lotus-auth:`):**
    - **Wallet-agnostic interoperability rule:** Relying parties SHOULD offer a
      wallet-neutral `lotus:` (payment) or `lotus-auth://auth/v1` (sign-in /
@@ -1022,6 +1025,60 @@ AEAD with mandatory application domain separation `appDomain: "vase-pair/v1"`):
    PIN MUST NEVER appear in any URL, query string, or fragment.
 2. **Out-of-band PIN:** The 6-digit pairing PIN MUST be entered manually by the
    user on the receiving device to complete the CPace key exchange.
+
+#### 2.4 Route 4: `/claim` (`xpi.cash/c`) (Server-Blind Gift / Claim Universal Link)
+
+```abnf
+claim-short-uri     = "https://xpi.cash/c#" claim-fragment
+claim-universal-uri = "https://" wallet-host "/claim#" claim-fragment
+claim-fragment      = "v=1&n=" network "&k=" b64url-32B "&r=" b64url-32B "&h=" 1*DIGIT "&o=" 64HEXDIG ":" 1*DIGIT [ "&m=" utf8-note ]
+network             = "mainnet" / "testnet" / "regtest"
+```
+
+Canonical example:
+
+```text
+https://xpi.cash/c#v=1&n=<mainnet|testnet|regtest>&k=<32B-claim-privkey-b64url>&r=<32B-refund-pubkey-b64url>&h=<refund_height>&o=<txid:vout>[&m=<utf8-note>]
+```
+
+| Parameter | Type & Format | Max Length | Requirement | Semantics |
+| --- | --- | --- | --- | --- |
+| `v` | Literal `"1"` | 1 | REQUIRED | Link format version. Wallets MUST reject any value other than `"1"` with `INVALID_REQUEST`. |
+| `n` | Enum: `"mainnet"` \| `"testnet"` \| `"regtest"` | 7 | REQUIRED | Target Lotus network (`xpi` / `txpi` / `rxpi`). |
+| `k` | 32-byte secp256k1 private key (`[A-Za-z0-9_-]{43}`, unpadded RFC 4648 §5 base64url) | 43 | REQUIRED | Ephemeral `claim_key` secret scalar authorizing the `claim` branch of `gift_claim.lotus`. |
+| `r` | 32-byte BIP-340 x-only public key (`[A-Za-z0-9_-]{43}`, unpadded RFC 4648 §5 base64url) | 43 | REQUIRED | Sender `refund_key` x-only public key authorizing the `refund` branch after `refund_height`. |
+| `h` | Positive decimal integer (`1..2^32-1`) | 10 | REQUIRED | Absolute `refund_height` enforced by `check_lock(1, refund_height)` on the `refund` branch. |
+| `o` | `<txid>:<vout>` (`64` lowercase hex chars + `:` + non-negative decimal integer) | 70 | REQUIRED | Funding UTXO outpoint (`txid:vout`). |
+| `m` | Percent-encoded UTF-8 string (`encodeURIComponent`) | 140 bytes (decoded) | OPTIONAL | Untrusted display note from the sender. Wallets MUST treat `m` as untrusted plain text. |
+
+Mandatory Gift / Claim security invariants:
+
+1. **`#fragment`-only secret transport:** All Gift / Claim parameters—especially
+   `k` (the 32-byte `claim_key` private key)—MUST be encoded strictly in the
+   URL `#fragment` and MUST NEVER be placed in the URL path or query string
+   (`?`). URL fragments are never sent in HTTP requests, server/CDN access logs,
+   or `Referer` headers, and standard browsers preserve `#fragment` client-side
+   across the `302 Found` redirect from `https://xpi.cash/c` to
+   `https://wallet.lotus.net/claim`.
+2. **Immediate `history.replaceState` hash stripping on web `/claim`:** Upon
+   loading `/claim`, the Web Vase PWA MUST parse `window.location.hash` into
+   ephemeral in-memory state and immediately clear the fragment via
+   `history.replaceState(null, "", location.pathname + location.search)` so `#k`
+   cannot linger in browser history or leak to subsequent scripts.
+3. **Zero logging or Sentry breadcrumbs of `#k`:** Both native and web wallets
+   MUST redact `#k` (and the full `#fragment` of `/c` and `/claim` URIs) from
+   all logs, error strings, diagnostics, and Sentry breadcrumbs.
+4. **Fail-closed `n=<network>` check:** `n=<network>` is REQUIRED; wallets MUST
+   fail closed with `UNSUPPORTED_CHAIN` (and present a clear network-mismatch
+   banner) whenever `n` is missing, unrecognized, or does not match the
+   wallet's active Lotus network (`mainnet`, `testnet`, or `regtest`).
+5. **Dust + claim fee floor (`giftAtoms >= dustLimitAtoms + estimateTransactionCuAndFee(claimIntent)`):**
+   Before broadcasting the funding transaction, the sender wallet MUST evaluate
+   `estimateTransactionCuAndFee(claimIntent)` on the projected `claim` spend
+   and MUST reject any gift where
+   `giftAtoms < dustLimitAtoms + estimateTransactionCuAndFee(claimIntent)`,
+   guaranteeing the recipient can always sweep the gift on-chain without
+   getting trapped below dust.
 
 ### 3. Response transport and callback specification
 
