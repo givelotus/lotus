@@ -3139,5 +3139,74 @@
       "whyLotusCta": "Mengapa Lotus",
       "tourCta": "Ikuti Tur 2 Menit"
     }
+  },
+  "help": {
+    "pageTitle": "Bantuan & Dukungan — Lotus (XPI)",
+    "metaDescription": "Pelajari cara memulai dengan Vase, menggunakan kode pembayaran pribadi, mencadangkan Kode Pemulihan dan Bagian Pemulihan Codex32, serta memasangkan perangkat.",
+    "eyebrow": "Pusat Bantuan",
+    "heading": "Bantuan Lotus & Vase",
+    "lead": "Panduan langkah demi langkah menggunakan Vase di web dan seluler, menerima pembayaran XPI secara pribadi, mencadangkan dengan Codex32, dan memasangkan perangkat Anda.",
+    "quickLinks": {
+      "wallets": "Lihat Dompet",
+      "faq": "Baca FAQ",
+      "community": "Gabung Komunitas"
+    },
+    "cards": {
+      "gettingStarted": {
+        "title": "Memulai dengan Vase",
+        "summary": "Siapkan Vase sebagai aplikasi web, ekstensi peramban, atau dompet seluler dalam beberapa menit."
+      },
+      "paymentCodes": {
+        "title": "Kode Pembayaran & QR",
+        "summary": "Bagikan satu kode pembayaran yang dapat digunakan ulang untuk membuat alamat pribadi baru di setiap transaksi."
+      },
+      "recoveryCodes": {
+        "title": "Pemulihan Codex32",
+        "summary": "Cadangkan dompet dengan satu Kode Pemulihan atau bagi menjadi Bagian Pemulihan berbasis ambang batas."
+      },
+      "devicePairing": {
+        "title": "Pemasangan Perangkat",
+        "summary": "Pindahkan dompet terenkripsi antar perangkat dengan kode QR dan PIN 6 digit sekali pakai."
+      }
+    },
+    "guidesHeading": "Panduan Lengkap",
+    "guides": {
+      "gettingStarted": {
+        "title": "Memulai dengan Vase (Web PWA & Seluler)",
+        "body": "Vase adalah dompet Lotus (XPI) swakelola untuk pembayaran sehari-hari di desktop, ekstensi peramban, dan seluler.",
+        "webStep": "Web & Ekstensi: Buka wallet.lotus.net untuk membuat atau memulihkan dompet, memasang Vase sebagai aplikasi (PWA), atau menambahkan ekstensi Chrome, Firefox, atau Safari.",
+        "mobileStep": "Seluler: Buka Vase di iOS atau Android untuk langsung masuk ke pemindai QR, geser ke kiri untuk Kontak, atau ke kanan untuk Terima.",
+        "securityStep": "Buka kunci lebih cepat: Daftarkan passkey perangkat (Touch ID, Face ID, atau kunci keamanan) bersama kata sandi lokal Anda."
+      },
+      "paymentCodes": {
+        "title": "Kode pembayaran & pemindaian QR",
+        "body": "Vase membuat penerimaan dan pengiriman XPI tetap pribadi dan mudah tanpa membuka seluruh riwayat transaksi Anda.",
+        "reusableStep": "Kode pembayaran pribadi yang dapat digunakan ulang: Bagikan kode pembayaran Anda — Vase otomatis menurunkan alamat baru untuk setiap pembayaran masuk.",
+        "qrStep": "Pemindaian QR satu ketuk: Arahkan pemindai Vase ke URI pembayaran Lotus, kode pembayaran, permintaan Sign in with Vase, atau QR pemasangan perangkat."
+      },
+      "recoveryCodes": {
+        "title": "Kode Pemulihan & Bagian Pemulihan Codex32",
+        "body": "Vase menggunakan BIP-93 Codex32 dengan deteksi kesalahan bawaan sebagai pengganti daftar kata lama.",
+        "singleStep": "Kode Pemulihan: Satu kode Codex32 memulihkan seluruh dompet Anda. Catat secara luring dan jangan pernah dibagikan.",
+        "sharesStep": "Bagian Pemulihan: Bagi dompet menjadi bagian berambang batas (seperti 2 dari 3, 3 dari 5, 5 dari 7, atau 6 dari 10) dan simpan di tempat aman terpisah.",
+        "restoreStep": "Pemulihan otomatis: Masukkan satu Kode Pemulihan atau jumlah ambang batas Bagian Pemulihan Codex32 yang valid — Vase mendeteksi ambang batas dan memverifikasi checksum secara otomatis."
+      },
+      "devicePairing": {
+        "title": "Pemasangan perangkat (Send Wallet / Receive Wallet)",
+        "body": "Pasangkan ponsel, peramban, atau ekstensi baru secara aman melalui saluran terenkripsi dengan PIN 6 digit sekali pakai.",
+        "sendLabel": "Send Wallet:",
+        "sendBody": "Salin dompet perangkat ini ke perangkat lain. Dompet Anda tetap berada di perangkat ini.",
+        "receiveLabel": "Receive Wallet:",
+        "receiveBody": "Impor dompet dari perangkat lain. Peringatan: ini akan menggantikan dompet yang ada di perangkat ini.",
+        "pinStep": "Terenkripsi ujung-ke-ujung: Pindai QR pemasangan dan konfirmasi PIN 6 digit. Hanya pesan terenkripsi yang melewati relay, dan Anda dapat memilih URL relay sendiri."
+      }
+    },
+    "cta": {
+      "heading": "Masih butuh bantuan?",
+      "body": "Baca pertanyaan umum di FAQ, terhubung dengan komunitas Lotus, atau lihat daftar dompet yang tersedia.",
+      "faq": "Kunjungi FAQ",
+      "community": "Buka Komunitas",
+      "wallets": "Lihat Dompet"
+    }
   }
 }

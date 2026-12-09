@@ -3139,5 +3139,74 @@
       "whyLotusCta": "Lotus の理由",
       "tourCta": "2分ツアーを見る"
     }
+  },
+  "help": {
+    "pageTitle": "ヘルプ＆サポート — Lotus (XPI)",
+    "metaDescription": "Vase の始め方、プライベートなペイメントコード、Codex32 リカバリーコードとシェアのバックアップ、デバイスペアリングの方法を解説します。",
+    "eyebrow": "ヘルプセンター",
+    "heading": "Lotus & Vase ヘルプ",
+    "lead": "Web・モバイルでの Vase の使い方、プライベートな XPI 受取、Codex32 バックアップ、デバイスペアリングの手順ガイドです。",
+    "quickLinks": {
+      "wallets": "ウォレットを見る",
+      "faq": "FAQ を読む",
+      "community": "コミュニティへ"
+    },
+    "cards": {
+      "gettingStarted": {
+        "title": "Vase を始める",
+        "summary": "Web アプリ、ブラウザ拡張機能、モバイルウォレットとして数分でセットアップできます。"
+      },
+      "paymentCodes": {
+        "title": "ペイメントコードと QR",
+        "summary": "再利用可能なコード 1 つで、着金ごとに新しいプライベートアドレスを自動生成します。"
+      },
+      "recoveryCodes": {
+        "title": "Codex32 リカバリー",
+        "summary": "単一のリカバリーコード、またはしきい値付きのリカバリーシェアで安全にバックアップできます。"
+      },
+      "devicePairing": {
+        "title": "デバイスペアリング",
+        "summary": "QR コードとワンタイム 6 桁 PIN で暗号化ウォレットをデバイス間転送できます。"
+      }
+    },
+    "guidesHeading": "ガイド一覧",
+    "guides": {
+      "gettingStarted": {
+        "title": "Vase の始め方（Web PWA ＆ モバイル）",
+        "body": "Vase はデスクトップ、ブラウザ拡張機能、モバイルでの日常決済向けに作られたセルフカストディ型 Lotus (XPI) ウォレットです。",
+        "webStep": "Web と拡張機能: wallet.lotus.net でウォレットを作成・復元し、PWA としてインストール、または Chrome / Firefox / Safari 拡張機能を追加できます。",
+        "mobileStep": "モバイル: iOS / Android で Vase を開くと QR スキャナーが起動します。左スワイプで連絡先、右スワイプで受取画面へ移動できます。",
+        "securityStep": "高速ロック解除: ローカルパスワードに加えてデバイスのパスキー（Touch ID、Face ID、セキュリティキー）を登録できます。"
+      },
+      "paymentCodes": {
+        "title": "ペイメントコードと QR スキャン",
+        "body": "Vase なら取引履歴全体を公開せずに、プライベートかつ簡単に XPI を送受信できます。",
+        "reusableStep": "再利用可能なプライベートペイメントコード: ペイメントコードを共有するだけで、着金ごとに新しいアドレスが自動派生されます。",
+        "qrStep": "ワンタップ QR スキャン: Lotus 決済 URI、ペイメントコード、Sign in with Vase リクエスト、デバイスペアリング QR をそのまま読み取れます。"
+      },
+      "recoveryCodes": {
+        "title": "Codex32 リカバリーコードとリカバリーシェア",
+        "body": "Vase は従来の単語リストではなく、誤り検出機能を備えた BIP-93 Codex32 を採用しています。",
+        "singleStep": "リカバリーコード: 1 つの Codex32 コードでウォレット全体を復元できます。オフラインで控えて絶対に共有しないでください。",
+        "sharesStep": "リカバリーシェア: 2 of 3、3 of 5、5 of 7、6 of 10 などのしきい値シェアに分割して別々の安全な場所に保管できます。",
+        "restoreStep": "自動復元: 単一のリカバリーコード、または必要数の Codex32 リカバリーシェアを入力すると、しきい値とチェックサムが自動検証されます。"
+      },
+      "devicePairing": {
+        "title": "デバイスペアリング（Send Wallet / Receive Wallet）",
+        "body": "ワンタイム 6 桁 PIN で認証された暗号化チャネルを使い、新しいスマホ・ブラウザ・拡張機能を安全にペアリングします。",
+        "sendLabel": "Send Wallet:",
+        "sendBody": "このデバイスのウォレットを別のデバイスへコピーします。元のウォレットはこのデバイスに残ります。",
+        "receiveLabel": "Receive Wallet:",
+        "receiveBody": "別のデバイスからウォレットを取り込みます。警告: このデバイスの現在のウォレットは置き換わります。",
+        "pinStep": "エンドツーエンド暗号化: ペアリング QR をスキャンして 6 桁 PIN を確認します。リレーを通過するのは暗号文のみで、セルフホスト URL も指定できます。"
+      }
+    },
+    "cta": {
+      "heading": "さらにサポートが必要ですか？",
+      "body": "よくある質問を確認するか、Lotus コミュニティで質問、または利用可能なウォレット一覧をご覧ください。",
+      "faq": "FAQ を見る",
+      "community": "コミュニティへ",
+      "wallets": "ウォレットを見る"
+    }
   }
 }

@@ -3139,5 +3139,74 @@
       "whyLotusCta": "Bakit Lotus",
       "tourCta": "Kunin ang 2-Minutong Tour"
     }
+  },
+  "help": {
+    "pageTitle": "Tulong at Suporta — Lotus (XPI)",
+    "metaDescription": "Alamin kung paano magsimula sa Vase, gumamit ng pribadong payment codes, mag-backup ng Codex32 Recovery Codes at Recovery Shares, at mag-pair ng mga device.",
+    "eyebrow": "Sentro ng Tulong",
+    "heading": "Tulong sa Lotus at Vase",
+    "lead": "Mga gabay na hakbang-hakbang sa paggamit ng Vase sa web at mobile, pagtanggap ng pribadong bayad sa XPI, pag-backup gamit ang Codex32, at pag-pair ng iyong mga device.",
+    "quickLinks": {
+      "wallets": "Tingnan ang mga Wallet",
+      "faq": "Basahin ang FAQ",
+      "community": "Sumali sa Komunidad"
+    },
+    "cards": {
+      "gettingStarted": {
+        "title": "Pagsisimula sa Vase",
+        "summary": "I-set up ang Vase bilang web app, browser extension, o mobile wallet sa loob ng ilang minuto."
+      },
+      "paymentCodes": {
+        "title": "Payment Codes at QR",
+        "summary": "Magbahagi ng isang reusable na payment code na gumagawa ng bagong pribadong address sa bawat bayad."
+      },
+      "recoveryCodes": {
+        "title": "Codex32 Recovery",
+        "summary": "I-backup ang iyong wallet gamit ang isang Recovery Code o hatiin ito sa threshold Recovery Shares."
+      },
+      "devicePairing": {
+        "title": "Pag-pair ng Device",
+        "summary": "Ilipat ang naka-encrypt mong wallet sa ibang device gamit ang QR code at isang beses na 6-digit PIN."
+      }
+    },
+    "guidesHeading": "Mga Gabay",
+    "guides": {
+      "gettingStarted": {
+        "title": "Pagsisimula sa Vase (Web PWA at Mobile)",
+        "body": "Ang Vase ay isang self-custodial na Lotus (XPI) wallet para sa pang-araw-araw na bayaran sa desktop, browser extensions, at mobile.",
+        "webStep": "Web at Extension: Buksan ang wallet.lotus.net upang gumawa o mag-restore ng wallet, i-install ang Vase bilang app (PWA), o idagdag ang Chrome, Firefox, o Safari extension.",
+        "mobileStep": "Mobile: Buksan ang Vase sa iOS o Android para dumiretso sa QR scanner, mag-swipe pakaliwa para sa Contacts, o pakanan para sa Receive.",
+        "securityStep": "Mas mabilis na unlock: Magrehistro ng passkey (Touch ID, Face ID, o security key) kasama ng iyong lokal na password."
+      },
+      "paymentCodes": {
+        "title": "Payment codes at QR scanning",
+        "body": "Ginagawang pribado at madali ng Vase ang pagtanggap at pagpapadala ng XPI nang hindi ibinubunyag ang buong kasaysayan ng transaksyon.",
+        "reusableStep": "Reusable na pribadong payment codes: Ibahagi ang iyong payment code — awtomatikong gumagawa ang Vase ng bagong address para sa bawat papasok na bayad.",
+        "qrStep": "Isang tap na QR scanning: Itutok ang Vase scanner sa anumang Lotus payment URI, payment code, Sign in with Vase request, o pairing QR."
+      },
+      "recoveryCodes": {
+        "title": "Codex32 Recovery Codes at Recovery Shares",
+        "body": "Gumagamit ang Vase ng BIP-93 Codex32 na may built-in na error detection sa halip na lumang listahan ng salita.",
+        "singleStep": "Recovery Code: Isang Codex32 code ang nagre-restore ng buong wallet mo. Isulat ito nang offline at huwag kailanman ibahagi.",
+        "sharesStep": "Recovery Shares: Hatiin ang wallet sa threshold shares (tulad ng 2 of 3, 3 of 5, 5 of 7, o 6 of 10) at itago sa magkakahiwalay na ligtas na lugar.",
+        "restoreStep": "Awtomatikong restore: Maglagay ng isang Recovery Code o sapat na Codex32 Recovery Shares — awtomatikong nade-detect ng Vase ang threshold at checksum."
+      },
+      "devicePairing": {
+        "title": "Pag-pair ng device (Send Wallet / Receive Wallet)",
+        "body": "Ligtas na mag-pair ng bagong telepono, browser, o extension gamit ang naka-encrypt na channel na may isang beses na 6-digit PIN.",
+        "sendLabel": "Send Wallet:",
+        "sendBody": "Kopyahin ang wallet ng device na ito sa ibang device. Mananatili ang wallet mo sa device na ito.",
+        "receiveLabel": "Receive Wallet:",
+        "receiveBody": "Mag-import ng wallet mula sa ibang device. Babala: papalitan nito ang kasalukuyang wallet sa device na ito.",
+        "pinStep": "End-to-end encrypted: I-scan ang pairing QR at kumpirmahin ang 6-digit PIN. Naka-encrypt na mensahe lang ang dumadaan sa bouncer, at puwede kang gumamit ng sariling bouncer URL."
+      }
+    },
+    "cta": {
+      "heading": "Kailangan pa ng tulong?",
+      "body": "Tingnan ang mga karaniwang tanong sa FAQ, makipag-ugnayan sa komunidad ng Lotus, o silipin ang mga wallet.",
+      "faq": "Pumunta sa FAQ",
+      "community": "Buksan ang Komunidad",
+      "wallets": "Tingnan ang mga Wallet"
+    }
   }
 }
