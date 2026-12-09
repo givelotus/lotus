@@ -9,6 +9,8 @@ import { resolveTarget } from './targets.js';
 import { unhex } from './compiler.js';
 import { CompileError, DIAGNOSTIC_CODES, DiagnosticBag, SourceManager, errorDiagnostics, renderDiagnostics, shouldColor } from './diagnostics.js';
 import { staticInvocationCu } from './fees.js';
+import { runDiffCli } from './diff.js';
+import { runAttestCli, runVerifyAttestationCli } from './attestation.js';
 
 function present(err: unknown, packageDir?: string): string {
   const color = shouldColor(process.stderr);
@@ -23,6 +25,31 @@ function present(err: unknown, packageDir?: string): string {
 
 try {
   const rawArgs = process.argv.slice(2);
+  if (rawArgs[0] === 'diff') {
+    runDiffCli(rawArgs.slice(1), {
+      readText: path => readFileSync(path, 'utf8'),
+      writeStdout: text => process.stdout.write(text),
+      binName: 'lotus-contract-compile',
+    });
+    process.exit(0);
+  }
+  if (rawArgs[0] === 'attest') {
+    runAttestCli(rawArgs.slice(1), {
+      readText: path => readFileSync(path, 'utf8'),
+      writeText: (path, content) => writeFileSync(path, content, 'utf8'),
+      writeStdout: text => process.stdout.write(text),
+      binName: 'lotus-contract-compile',
+    });
+    process.exit(0);
+  }
+  if (rawArgs[0] === 'verify-attestation') {
+    runVerifyAttestationCli(rawArgs.slice(1), {
+      readText: path => readFileSync(path, 'utf8'),
+      writeStdout: text => process.stdout.write(text),
+      binName: 'lotus-contract-compile',
+    });
+    process.exit(0);
+  }
   if (rawArgs[0] === '--explain') {
     const code = rawArgs[1];
     if (!code || !Object.hasOwn(DIAGNOSTIC_CODES, code)) {

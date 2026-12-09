@@ -46,10 +46,13 @@
     "./ecash": "./dist/ecash.js",
     "./target-compiler": "./dist/target-compiler.js",
     "./std": "./dist/std.js",
-    "./token-metadata": "./dist/token-metadata.js"
+    "./token-metadata": "./dist/token-metadata.js",
+    "./diff": "./dist/diff.js",
+    "./attestation": "./dist/attestation.js"
   },
   "bin": {
     "lotus-compile": "dist/cli.js",
+    "lotus-compiler": "dist/generic-cli.js",
     "lotus-payment-fixture": "dist/fixture-cli.js",
     "lotus-contract-compile": "dist/generic-cli.js",
     "lotus-package-lock": "dist/package-lock-cli.js",
