@@ -576,4 +576,55 @@ void main() {
       expect(send.amount, BigInt.zero);
     },
   );
+
+  testWidgets(
+    'existing phone contact opens with Add Lotus address title, autofocuses destination, and supports incremental typing & deletion',
+    (tester) async {
+      final phone = _SyncDeviceContacts();
+      addTearDown(phone.events.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lotusTheme,
+          home: ContactsPage(model: model, deviceContacts: phone),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Import / Sync from phone contacts'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Phone Alice'));
+      await tester.pumpAndSettle();
+
+      // Sheet title is "Add Lotus address" (not "Add contact") for an existing phone contact.
+      expect(find.text('Add contact'), findsNothing);
+      expect(find.text('Add Lotus address'), findsWidgets);
+
+      final destField = find.widgetWithText(
+        TextField,
+        'Payment code or address',
+      );
+      expect(tester.widget<TextField>(destField).autofocus, isTrue);
+      expect(
+        tester.widget<TextField>(find.widgetWithText(TextField, 'Name')).autofocus,
+        isFalse,
+      );
+
+      // Incremental typing and deletion in the destination field stay smooth without wedging.
+      tester.testTextInput.enterText('x');
+      await tester.pump();
+      tester.testTextInput.enterText('xp');
+      await tester.pump();
+      tester.testTextInput.enterText('xpi1abc');
+      await tester.pump();
+      expect(tester.widget<TextField>(destField).controller!.text, 'xpi1abc');
+
+      tester.testTextInput.enterText('xpi1a');
+      await tester.pump();
+      expect(tester.widget<TextField>(destField).controller!.text, 'xpi1a');
+
+      tester.testTextInput.enterText(address);
+      await tester.pump();
+      expect(find.text('Lotus address'), findsOneWidget);
+    },
+  );
 }
