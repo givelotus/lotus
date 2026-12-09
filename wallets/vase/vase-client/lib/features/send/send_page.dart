@@ -10,6 +10,9 @@ import 'package:vase/config/constants.dart' show walletNetworkLabel;
 import 'package:vase/config/lotus_tokens.dart';
 
 import 'package:vase/config/theme.dart';
+import 'package:vase/features/contacts/contacts_model.dart';
+import 'package:vase/features/contacts/device_contacts.dart';
+import 'package:vase/features/contacts/save_after_send_sheet.dart';
 import 'package:vase/features/numpad/numpad_view.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/wallet/tx_notes_store.dart';
@@ -41,9 +44,16 @@ LotusPaymentCode? _decodePaymentCode(
 }
 
 class SendPage extends HookWidget {
-  const SendPage({Key? key, this.notesStore}) : super(key: key);
+  const SendPage({
+    Key? key,
+    this.notesStore,
+    this.contactsModel,
+    this.deviceContacts,
+  }) : super(key: key);
 
   final TxNotesStore? notesStore;
+  final ContactsModel? contactsModel;
+  final DeviceContacts? deviceContacts;
 
   @override
   Widget build(BuildContext context) {
@@ -422,6 +432,7 @@ class SendPage extends HookWidget {
                   }
                 }
                 sendModel.reviewOpen = true;
+                String? sentTxid;
                 try {
                   await showModalBottomSheet<void>(
                     context: context,
@@ -436,6 +447,9 @@ class SendPage extends HookWidget {
                       privateNote: noteCtrl.text,
                       privateTag: selectedTag.value,
                       notesStore: notesStore,
+                      onSent: (txid) {
+                        sentTxid = txid;
+                      },
                       onConsumed: () {
                         if (context.mounted &&
                             sendModel.address == address &&
@@ -449,6 +463,20 @@ class SendPage extends HookWidget {
                   );
                 } finally {
                   sendModel.reviewOpen = false;
+                }
+                if (context.mounted && sentTxid != null) {
+                  final contacts =
+                      contactsModel ??
+                      Provider.of<ContactsModel?>(context, listen: false);
+                  if (contacts != null) {
+                    await showSaveAfterSendSheet(
+                      context,
+                      destination: resolvedAddress,
+                      contactsModel: contacts,
+                      deviceContacts: deviceContacts ?? const DeviceContacts(),
+                      suggestedName: currentHandle?.handle,
+                    );
+                  }
                 }
               }
             : null,
@@ -464,6 +492,7 @@ class TransactionModal extends HookWidget {
     required this.address,
     required this.amount,
     required this.onConsumed,
+    this.onSent,
     this.paymentCode,
     this.verifiedHandle,
     this.privateNote = '',
@@ -474,6 +503,7 @@ class TransactionModal extends HookWidget {
   final String address;
   final BigInt amount;
   final VoidCallback onConsumed;
+  final ValueChanged<String>? onSent;
   final LotusPaymentCode? paymentCode;
   final String? verifiedHandle;
   final String privateNote;
@@ -509,6 +539,9 @@ class TransactionModal extends HookWidget {
             ),
           ),
         );
+      }
+      if (!earlier && paymentId != null && paymentId.isNotEmpty) {
+        onSent?.call(paymentId);
       }
       onConsumed();
     }
