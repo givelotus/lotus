@@ -120,7 +120,7 @@ async function receive(page) {
   await exact(page, 'Receive').click();
   const addressTab = page.getByRole('tab', { name: 'Address', exact: true });
   const showFullBtn = exact(page, 'Show full').or(exact(page, 'Show full address'));
-  await addressTab.or(showFullBtn).waitFor();
+  await addressTab.or(showFullBtn).first().waitFor();
   if (await addressTab.isVisible()) await addressTab.click();
   await showFullBtn.click();
   const address = await page.getByLabel('Full receiving address').inputValue();
