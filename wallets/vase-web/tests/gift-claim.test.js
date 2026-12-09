@@ -499,6 +499,14 @@ test('two-layer blind envelope, short /api/v1/claims link, serverless fallback, 
     // Short URL format: https://xpi.cash/c/<id>#<16B-b64url>
     assert.match(created.shareUrl, /^https:\/\/xpi\.cash\/c\/abc123XYZ90#[A-Za-z0-9_-]{22}$/);
     assert.equal(created.shortClaimId, 'abc123XYZ90');
+    assert.equal(
+      giftMod.redactGiftSecret(`Error opening ${created.shareUrl}`),
+      'Error opening https://xpi.cash/c/abc123XYZ90#[REDACTED]',
+    );
+    assert.equal(
+      giftMod.redactGiftSecret('Error on /claim/abc123XYZ90#supersecret123456'),
+      'Error on /claim/abc123XYZ90#[REDACTED]',
+    );
 
     // Share message format with and without PIN
     const withPin = formatGiftShareMessage({

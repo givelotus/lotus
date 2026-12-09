@@ -99,7 +99,9 @@ export function encodeP01HeightLock(height) {
  */
 export function redactGiftSecret(text) {
   if (typeof text !== 'string') return '';
-  return text.replace(/([#&?](?:e?k)=)[^&\s]+/gi, '$1[REDACTED]');
+  return text
+    .replace(/([#&?](?:e?k)=)[^&\s]+/gi, '$1[REDACTED]')
+    .replace(/(\/(?:c|claim)\/[A-Za-z0-9_-]{6,32}#)[^\s]+/gi, '$1[REDACTED]');
 }
 
 export function normalizeGiftTheme(theme) {
