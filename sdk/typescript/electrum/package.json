@@ -1,0 +1,58 @@
+{
+  "name": "@lotus/electrum",
+  "version": "0.1.0",
+  "description": "Browser- and Node-safe Electrum JSON-RPC 2.0 WebSocket client and UTXO indexer with endpoint failover, keep-alive pings, and automatic scripthash re-subscription.",
+  "license": "MIT",
+  "homepage": "https://lotus.net/developers/",
+  "bugs": {
+    "url": "https://github.com/givelotus/lotus/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/givelotus/lotus.git",
+    "directory": "sdk/typescript/electrum"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    },
+    "./indexer": {
+      "types": "./dist/indexer.d.ts",
+      "default": "./dist/indexer.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "default": "./dist/types.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "dependencies": {
+    "@noble/hashes": "^1.8.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

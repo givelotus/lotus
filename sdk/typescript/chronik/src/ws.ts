@@ -1,0 +1,227 @@
+/**
+ * Lotus Chronik WebSocket block and transaction subscription client with
+ * exponential backoff reconnect and optional same-origin URL validation.
+ */
+import { ChronikClient } from "chronik-client";
+
+export const DEFAULT_WS_INITIAL_DELAY_MS = 2_000;
+export const DEFAULT_WS_MAX_DELAY_MS = 60_000;
+
+export interface ChronikWsMessage {
+  readonly type: string;
+  readonly msgType?: string;
+  readonly blockHash?: string;
+  readonly blockHeight?: number;
+  readonly txid?: string;
+  readonly [key: string]: unknown;
+}
+
+export interface ChronikWsConfig {
+  readonly autoReconnect: boolean;
+  readonly onMessage: (msg: ChronikWsMessage) => void;
+  readonly onConnect: () => void;
+  readonly onEnd: () => void;
+}
+
+export interface ChronikWsEndpointLike {
+  subscribeToBlocks(): void;
+  unsubscribeFromBlocks(): void;
+  waitForOpen(): Promise<void>;
+  close(): void;
+}
+
+export interface ChronikWsClientLike {
+  ws(config: ChronikWsConfig): ChronikWsEndpointLike;
+}
+
+export interface ChronikWsSubscription {
+  readonly chronikUrl: string;
+  close(): void;
+}
+
+export interface SubscribeChronikOptions {
+  /**
+   * Exact browser origin (e.g. `https://wallet.lotus.net`). Validated with
+   * {@link validatedSameOriginChronikUrl} to produce `${origin}/chronik`.
+   * Provide either `origin` or `url`.
+   */
+  readonly origin?: string;
+  /**
+   * Direct Chronik base URL (e.g. `https://chronik.lotus.net/chronik` or `http://127.0.0.1:8332`).
+   * Use for Node or explicitly configured cross-origin deployments.
+   */
+  readonly url?: string;
+  /** Called for incoming `Block` and `Tx` messages (unless `onTx` handles `Tx` separately). */
+  readonly onBlock?: (msg: ChronikWsMessage) => void;
+  /** Optional dedicated handler for incoming `Tx` messages. */
+  readonly onTx?: (msg: ChronikWsMessage) => void;
+  /** Called after the WebSocket reconnects following a prior successful connection. */
+  readonly onReconnect?: () => void;
+  /** Custom `ChronikClient` factory (defaults to `(u) => new ChronikClient([u])`). */
+  readonly clientFactory?: (url: string) => ChronikWsClientLike;
+  /** Initial reconnect delay in milliseconds. Default `2000`. */
+  readonly initialDelayMs?: number;
+  /** Maximum reconnect delay in milliseconds. Default `60000`. */
+  readonly maxDelayMs?: number;
+  /** Current page origin for same-origin enforcement (defaults to `globalThis.location?.origin`). */
+  readonly currentOrigin?: string;
+}
+
+/**
+ * Validates that `origin` is an exact `http:` or `https:` origin matching `currentOrigin`
+ * (when provided), and returns `${origin}/chronik`.
+ */
+export function validatedSameOriginChronikUrl(
+  origin: string,
+  currentOrigin: string | undefined = (globalThis as { location?: { origin?: string } }).location
+    ?.origin
+): string {
+  if (typeof origin !== "string" || !origin) {
+    throw new Error("Chronik WebSocket requires a configured origin.");
+  }
+  const parsed = new URL(origin);
+  if (parsed.origin !== origin || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) {
+    throw new Error("Chronik WebSocket requires an exact http: or https: origin.");
+  }
+  if (currentOrigin !== undefined && parsed.origin !== currentOrigin) {
+    throw new Error("Chronik WebSocket must connect strictly to the same origin.");
+  }
+  return `${parsed.origin}/chronik`;
+}
+
+function resolveChronikWsUrl(options: SubscribeChronikOptions): string {
+  if (options.url !== undefined) {
+    if (typeof options.url !== "string" || !options.url) {
+      throw new Error("Chronik WebSocket requires a non-empty url.");
+    }
+    const parsed = new URL(options.url);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error("Chronik WebSocket url must use http: or https:.");
+    }
+    return options.url.replace(/\/+$/, "");
+  }
+  return validatedSameOriginChronikUrl(options.origin ?? "", options.currentOrigin);
+}
+
+/**
+ * Subscribes to Lotus Chronik block/transaction WebSocket notifications with
+ * automatic exponential-backoff reconnect.
+ */
+export function subscribeChronikBlocks(options: SubscribeChronikOptions): ChronikWsSubscription {
+  const {
+    onBlock,
+    onTx,
+    onReconnect,
+    clientFactory = (u) => new ChronikClient([u]) as unknown as ChronikWsClientLike,
+    initialDelayMs = DEFAULT_WS_INITIAL_DELAY_MS,
+    maxDelayMs = DEFAULT_WS_MAX_DELAY_MS,
+  } = options;
+
+  const chronikUrl = resolveChronikWsUrl(options);
+  let closed = false;
+  let ws: ChronikWsEndpointLike | undefined;
+  let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+  let delayMs = initialDelayMs;
+  let hasConnectedOnce = false;
+
+  function clearReconnect() {
+    if (reconnectTimer !== undefined) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
+    }
+  }
+
+  function scheduleReconnect() {
+    if (closed || reconnectTimer !== undefined) return;
+    const wait = delayMs;
+    delayMs = Math.min(delayMs * 2, maxDelayMs);
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = undefined;
+      void connect();
+    }, wait);
+  }
+
+  async function connect() {
+    if (closed) return;
+    let endpoint: ChronikWsEndpointLike | undefined;
+    try {
+      const client = clientFactory(chronikUrl);
+      endpoint = client.ws({
+        autoReconnect: false,
+        onMessage: (msg) => {
+          if (closed || !msg || msg.type === "Error") return;
+          if (msg.type === "Block") {
+            onBlock?.(msg);
+          } else if (msg.type === "Tx") {
+            if (onTx) {
+              onTx(msg);
+            } else {
+              onBlock?.(msg);
+            }
+          }
+        },
+        onConnect: () => {
+          if (closed) return;
+          delayMs = initialDelayMs;
+          if (hasConnectedOnce) {
+            onReconnect?.();
+          }
+          hasConnectedOnce = true;
+        },
+        onEnd: () => {
+          if (ws === endpoint) ws = undefined;
+          if (!closed) scheduleReconnect();
+        },
+      });
+      ws = endpoint;
+      endpoint.subscribeToBlocks();
+      await endpoint.waitForOpen();
+      if (closed) {
+        try {
+          endpoint.unsubscribeFromBlocks();
+        } catch {
+          // ignore
+        }
+        try {
+          endpoint.close();
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      if (ws === endpoint) ws = undefined;
+      if (endpoint) {
+        try {
+          endpoint.close();
+        } catch {
+          // ignore
+        }
+      }
+      if (!closed) scheduleReconnect();
+    }
+  }
+
+  void connect();
+
+  return {
+    chronikUrl,
+    close() {
+      if (closed) return;
+      closed = true;
+      clearReconnect();
+      const active = ws;
+      ws = undefined;
+      if (!active) return;
+      try {
+        active.unsubscribeFromBlocks();
+      } catch {
+        // ignore
+      }
+      try {
+        active.close();
+      } catch {
+        // ignore
+      }
+    },
+  };
+}
