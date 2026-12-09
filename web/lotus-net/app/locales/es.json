@@ -75,7 +75,14 @@
     "trustFootnote": "Tus claves permanecen en Vase en tu dispositivo. Citizens nunca guarda tus fondos y el XPI de prueba no tiene valor en efectivo.",
     "signInWithVase": "Iniciar sesión con Vase",
     "vaseNotInstalled": "No se detectó la extensión Vase en el navegador. Instala la extensión Vase o inicia sesión con tu correo electrónico o llave de acceso.",
-    "vaseAuthFailed": "No se pudo completar el inicio de sesión con Vase. Inténtalo de nuevo."
+    "vaseAuthFailed": "No se pudo completar el inicio de sesión con Vase. Inténtalo de nuevo.",
+    "vaseQrTitle": "Escanear con Vase",
+    "vaseQrDescription": "Abre Vase o la cámara de tu teléfono y escanea este código QR para aprobar el inicio de sesión.",
+    "vaseQrWaiting": "Esperando aprobación en Vase...",
+    "vaseQrExpired": "Este código QR ha caducado. Genera uno nuevo para intentarlo de nuevo.",
+    "vaseQrRefresh": "Generar nuevo QR",
+    "vaseQrOpenWeb": "Abrir Vase web",
+    "vaseQrCancel": "Cancelar"
   },
   "navigation": {
     "skip": "Ir al contenido",

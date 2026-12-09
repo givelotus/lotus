@@ -1,5 +1,15 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
+import { encode as encodeQr } from 'uqr'
+import {
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogOverlay,
+  DialogPortal,
+  DialogRoot,
+  DialogTitle,
+} from 'reka-ui'
 import { createSharedAccountClient, supportsPasskey } from './shared-account.mjs'
 import MemberAccountSecurity from './MemberAccountSecurity.vue'
 import LotusiaCard from './LotusiaCard.vue'
@@ -65,7 +75,11 @@ const sectionLabel = computed(() => sections.value.find(([panel]) => panel === a
 
 const accountClient = createSharedAccountClient()
 const passkeyAvailable = ref(false)
-onMounted(() => { passkeyAvailable.value = supportsPasskey() })
+onMounted(() => {
+  passkeyAvailable.value = supportsPasskey()
+  consumeVaseFragmentAuth()
+})
+onBeforeUnmount(() => { stopVaseQrPolling() })
 const mode = ref(publicCitizens ? 'signin' : 'signup')
 const dualEntry = computed(() => false)
 const signupEmail = ref('')
@@ -816,6 +830,126 @@ function sendVaseAuthenticate(port, challenge, timeoutMs = 60000) {
   })
 }
 
+const vaseQrOpen = ref(false)
+const vaseQrChallenge = ref(null)
+const vaseQrStatus = ref('pending')
+let vaseQrTimer = null
+
+const vaseQrMatrix = computed(() => {
+  const target = vaseQrChallenge.value?.qrUrl || ''
+  if (!target) return null
+  const { size, data } = encodeQr(target, { ecc: 'M' })
+  let d = ''
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (data[y][x]) d += `M${x} ${y}h1v1h-1z`
+    }
+  }
+  return { size, d }
+})
+
+function stopVaseQrPolling() {
+  if (vaseQrTimer !== null) {
+    window.clearInterval(vaseQrTimer)
+    vaseQrTimer = null
+  }
+}
+
+function closeVaseQrModal() {
+  stopVaseQrPolling()
+  vaseQrOpen.value = false
+  vaseQrChallenge.value = null
+  vaseQrStatus.value = 'pending'
+}
+
+function startVaseQrPolling(challenge) {
+  stopVaseQrPolling()
+  vaseQrChallenge.value = challenge
+  vaseQrStatus.value = 'pending'
+  vaseQrOpen.value = true
+  const challengeId = challenge?.challengeId
+  if (!challengeId) return
+
+  vaseQrTimer = window.setInterval(async () => {
+    if (!vaseQrOpen.value || vaseQrChallenge.value?.challengeId !== challengeId) {
+      stopVaseQrPolling()
+      return
+    }
+    try {
+      const headers = challenge.pollToken ? { 'X-Lotus-Vase-Poll': challenge.pollToken } : undefined
+      const res = await $fetch(`/api/member/vase-auth/status?challengeId=${encodeURIComponent(challengeId)}`, {
+        method: 'GET',
+        headers,
+        retry: 0,
+      })
+      if (res?.status === 'approved') {
+        closeVaseQrModal()
+        password.value = ''
+        showMember(await $fetch('/api/member'))
+        await nextTick()
+        if (accountDestination.value) focusAccountDestination()
+      } else if (res?.status === 'expired') {
+        vaseQrStatus.value = 'expired'
+        stopVaseQrPolling()
+      }
+    } catch {
+      // Transient network errors do not cancel the QR modal; next poll retries.
+    }
+  }, 2000)
+}
+
+async function refreshVaseQrChallenge() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const challenge = await $fetch('/api/member/vase-auth/challenge', {
+      method: 'POST',
+      body: { action: 'login' },
+      retry: 0,
+    })
+    startVaseQrPolling(challenge)
+  } catch {
+    error.value = t('citizensAuth.vaseAuthFailed')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function consumeVaseFragmentAuth() {
+  if (typeof window === 'undefined' || !window.location.hash) return
+  const params = new URLSearchParams(window.location.hash.slice(1))
+  const pubkey = params.get('pubkey')?.trim() || ''
+  const signature = params.get('signature')?.trim() || ''
+  const nonce = params.get('nonce')?.trim() || ''
+  const origin = params.get('origin')?.trim() || window.location.origin
+  if (!pubkey || !signature || !nonce) return
+  window.history.replaceState(null, '', window.location.pathname + window.location.search)
+  busy.value = true
+  error.value = ''
+  try {
+    await $fetch('/api/member/vase-auth/verify', {
+      method: 'POST',
+      body: {
+        pubkey,
+        signature,
+        origin,
+        nonce,
+        lotusAddress: params.get('address')?.trim() || undefined,
+      },
+      retry: 0,
+    })
+    password.value = ''
+    showMember(await $fetch('/api/member'))
+    await nextTick()
+    if (accountDestination.value) focusAccountDestination()
+  } catch {
+    error.value = t('citizensAuth.vaseAuthFailed')
+  } finally {
+    busy.value = false
+  }
+}
+
 async function signInWithVase() {
   if (busy.value) return
   busy.value = true
@@ -826,7 +960,16 @@ async function signInWithVase() {
       body: { action: 'login' },
       retry: 0,
     })
-    const port = await connectVaseExtensionPort()
+    let port
+    try {
+      port = await connectVaseExtensionPort(400)
+    } catch (extErr) {
+      if (extErr instanceof Error && extErr.message === 'VASE_NOT_INSTALLED' && challenge?.qrUrl) {
+        startVaseQrPolling(challenge)
+        return
+      }
+      throw extErr
+    }
     const authResult = await sendVaseAuthenticate(port, challenge)
     await $fetch('/api/member/vase-auth/verify', {
       method: 'POST',
@@ -1542,6 +1685,53 @@ async function changeSponsorRecognition(event) {
             >Request a new verification link</button>
           </div>
         </details>
+
+        <DialogRoot :open="vaseQrOpen" @update:open="(open) => { if (!open) closeVaseQrModal() }">
+          <DialogPortal>
+            <DialogOverlay class="vase-qr-overlay" />
+            <DialogContent class="vase-qr-modal">
+              <DialogTitle class="vase-qr-title">{{ t('citizensAuth.vaseQrTitle') }}</DialogTitle>
+              <DialogDescription class="vase-qr-desc">{{ t('citizensAuth.vaseQrDescription') }}</DialogDescription>
+              <div v-if="vaseQrMatrix" class="vase-qr-frame">
+                <svg
+                  class="vase-qr-svg"
+                  :viewBox="`-4 -4 ${vaseQrMatrix.size + 8} ${vaseQrMatrix.size + 8}`"
+                  role="img"
+                  :aria-label="t('citizensAuth.vaseQrTitle')"
+                >
+                  <rect :x="-4" :y="-4" :width="vaseQrMatrix.size + 8" :height="vaseQrMatrix.size + 8" fill="#ffffff" rx="2" />
+                  <path :d="vaseQrMatrix.d" fill="#1b1122" />
+                </svg>
+              </div>
+              <p class="vase-qr-status" :class="{ expired: vaseQrStatus === 'expired' }">
+                {{ vaseQrStatus === 'expired' ? t('citizensAuth.vaseQrExpired') : t('citizensAuth.vaseQrWaiting') }}
+              </p>
+              <div class="vase-qr-actions">
+                <button
+                  v-if="vaseQrStatus === 'expired'"
+                  class="auth-primary-btn"
+                  type="button"
+                  :disabled="busy"
+                  @click="refreshVaseQrChallenge"
+                >
+                  {{ t('citizensAuth.vaseQrRefresh') }}
+                </button>
+                <a
+                  v-if="vaseQrChallenge?.webVaseUrl"
+                  class="auth-secondary-btn vase-qr-link"
+                  :href="vaseQrChallenge.webVaseUrl"
+                >
+                  {{ t('citizensAuth.vaseQrOpenWeb') }}
+                </a>
+                <DialogClose as-child>
+                  <button class="auth-secondary-btn" type="button" @click="closeVaseQrModal">
+                    {{ t('citizensAuth.vaseQrCancel') }}
+                  </button>
+                </DialogClose>
+              </div>
+            </DialogContent>
+          </DialogPortal>
+        </DialogRoot>
 
         <button
           v-if="mode !== 'signin' && mode !== 'signup'"
@@ -2353,5 +2543,78 @@ strong { overflow-wrap: anywhere; }
   font-size: .84rem;
   line-height: 1.5;
   color: #6c5e72;
+}
+</style>
+
+<style>
+.vase-qr-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(18, 12, 24, 0.72);
+  backdrop-filter: blur(4px);
+}
+.vase-qr-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 61;
+  width: min(92vw, 380px);
+  padding: 1.5rem;
+  border-radius: 1.25rem;
+  background: #1a1222;
+  color: #f6f0fa;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+  display: grid;
+  gap: 0.85rem;
+  text-align: center;
+}
+.vase-qr-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.vase-qr-desc {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: #c8bbd0;
+}
+.vase-qr-frame {
+  margin: 0.25rem auto;
+  padding: 0.75rem;
+  border-radius: 0.9rem;
+  background: #ffffff;
+  width: 232px;
+  height: 232px;
+  display: grid;
+  place-items: center;
+}
+.vase-qr-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.vase-qr-status {
+  margin: 0;
+  font-size: 0.86rem;
+  color: #b7a7c2;
+}
+.vase-qr-status.expired {
+  color: #f4a261;
+  font-weight: 600;
+}
+.vase-qr-actions {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.25rem;
+}
+.vase-qr-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 </style>

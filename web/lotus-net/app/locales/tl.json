@@ -75,7 +75,14 @@
     "trustFootnote": "Nananatili ang iyong mga susi sa Vase sa iyong device. Hindi kailanman hinahawakan ng Citizens ang iyong pondo, at walang halagang cash ang test XPI.",
     "signInWithVase": "Mag-sign in gamit ang Vase",
     "vaseNotInstalled": "Hindi na-detect ang Vase browser extension. I-install ang Vase extension o mag-sign in gamit ang email o passkey.",
-    "vaseAuthFailed": "Hindi nakumpleto ang pag-sign in gamit ang Vase. Subukan muli."
+    "vaseAuthFailed": "Hindi nakumpleto ang pag-sign in gamit ang Vase. Subukan muli.",
+    "vaseQrTitle": "I-scan gamit ang Vase",
+    "vaseQrDescription": "Buksan ang Vase o ang camera ng telepono mo at i-scan ang QR code na ito upang aprubahan ang pag-sign in.",
+    "vaseQrWaiting": "Naghihintay ng pag-apruba sa Vase...",
+    "vaseQrExpired": "Nag-expire na ang QR code na ito. Gumawa ng bago upang subukan muli.",
+    "vaseQrRefresh": "Gumawa ng bagong QR",
+    "vaseQrOpenWeb": "Buksan ang Web Vase",
+    "vaseQrCancel": "Kanselahin"
   },
   "navigation": {
     "skip": "Lumaktaw sa nilalaman",

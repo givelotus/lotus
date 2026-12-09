@@ -52,6 +52,7 @@ type signup struct {
 	testFundsEnabled  bool
 	sharedAuthEnabled bool
 	authorityConfig   *sharedAuthConfig
+	vaseStore         vaseAuthStore
 }
 
 func openSignup(databaseConfig *pgxpool.Config, listen, browserOrigin, outboxPath string) (*signup, error) {

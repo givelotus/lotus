@@ -1,6 +1,7 @@
 const DEFAULT_SITE_ORIGIN = 'https://lotus.net'
 const SESSION_COOKIE_NAME = '__Host-lotus.citizens_session'
 const PASSKEY_COOKIE_NAME = '__Host-lotus.passkey_ceremony'
+const VASE_POLL_COOKIE_NAME = '__Host-lotus.vase_poll'
 const EDGE_SECRET_HEADER = 'X-Lotus-Citizens-Edge'
 const CLIENT_IP_HEADER = 'X-Lotus-Client-Ip'
 
@@ -160,6 +161,27 @@ function extractSessionCookie(cookieHeader) {
 function isPasskeyRoute(matched) {
   return /^POST \/api\/auth\/passkey\/(?:login|register)\/(?:begin|finish)$/.test(matched.route)
 }
+function isVaseAuthRoute(matched) {
+  return matched.route === 'POST /api/member/vase-auth/challenge'
+    || matched.route === 'GET /api/member/vase-auth/status'
+}
+function extractVasePollCookie(cookieHeader) {
+  if (!cookieHeader) return { value: null }
+  const prefix = `${VASE_POLL_COOKIE_NAME}=`
+  const matches = cookieHeader.split(';').map(part => part.trim()).filter(part => part.startsWith(prefix))
+  if (!matches.length) return { value: null }
+  if (matches.length !== 1 || !/^[A-Za-z0-9_-]{32,128}$/.test(matches[0].slice(prefix.length))) return { invalid: true }
+  return { value: matches[0] }
+}
+function isValidVasePollSetCookie(headerValue) {
+  const prefix = `${VASE_POLL_COOKIE_NAME}=`
+  if (!headerValue.startsWith(prefix)) return false
+  if (!/;\s*Secure(?:;|$)/i.test(headerValue)) return false
+  if (!/;\s*HttpOnly(?:;|$)/i.test(headerValue)) return false
+  if (!/;\s*Path=\/(?:;|$)/i.test(headerValue)) return false
+  if (/;\s*Domain\s*=/i.test(headerValue)) return false
+  return true
+}
 function extractPasskeyCookie(cookieHeader) {
   if (!cookieHeader) return { value: null }
   const prefix = PASSKEY_COOKIE_NAME + '='
@@ -299,6 +321,18 @@ function matchAllowedRoute(url, method, env) {
     return null
   }
 
+  if (route === 'GET /api/member/vase-auth/status') {
+    const entries = Array.from(url.searchParams)
+    if (
+      entries.length === 1
+      && entries[0][0] === 'challengeId'
+      && /^[0-9a-f]{32}$/.test(entries[0][1])
+    ) {
+      return { kind: 'browser', route }
+    }
+    return null
+  }
+
   if (route === 'GET /api/member/patreon/callback') {
     const entries = Array.from(url.searchParams)
     if (entries.length === 0 || entries.length > 4) return null
@@ -375,6 +409,13 @@ function buildUpstreamHeaders(request, env, matched, clientIp) {
 
   const cookies = [extractSessionCookie(request.headers.get('cookie'))]
   if (isPasskeyRoute(matched)) cookies.push(extractPasskeyCookie(request.headers.get('cookie')).value)
+  if (isVaseAuthRoute(matched)) {
+    cookies.push(extractVasePollCookie(request.headers.get('cookie')).value)
+    const pollHeader = request.headers.get('x-lotus-vase-poll')
+    if (pollHeader && /^[A-Za-z0-9_-]{32,128}$/.test(pollHeader.trim())) {
+      headers.set('x-lotus-vase-poll', pollHeader.trim())
+    }
+  }
   const forwarded = cookies.filter(Boolean).join('; ')
   if (forwarded) headers.set('cookie', forwarded)
 
@@ -441,7 +482,11 @@ function buildApiResponse(upstream, requestUrl, siteOrigin, matched) {
 
   if (matched.kind === 'browser') {
     for (const cookie of getSetCookies(upstream.headers)) {
-      if (isValidSessionSetCookie(cookie) || (isPasskeyRoute(matched) && isValidPasskeySetCookie(cookie))) {
+      if (
+        isValidSessionSetCookie(cookie)
+        || (isPasskeyRoute(matched) && isValidPasskeySetCookie(cookie))
+        || (isVaseAuthRoute(matched) && isValidVasePollSetCookie(cookie))
+      ) {
         headers.append('set-cookie', cookie)
       }
     }
@@ -657,9 +702,11 @@ export default {
 
     if (matched.kind === 'browser') {
       if (isPasskeyRoute(matched) && extractPasskeyCookie(request.headers.get('cookie')).invalid) return jsonError(403, 'Invalid passkey ceremony cookie.')
+      if (isVaseAuthRoute(matched) && extractVasePollCookie(request.headers.get('cookie')).invalid) return jsonError(403, 'Invalid Vase poll cookie.')
       const origin = request.headers.get('origin')
       if (request.method !== 'GET') {
-        if (origin !== siteOrigin || mediaType(request.headers.get('content-type')) !== 'application/json') {
+        const allowNativeCrossDevice = matched.route === 'POST /api/member/vase-auth/verify' && origin === null
+        if ((!allowNativeCrossDevice && origin !== siteOrigin) || mediaType(request.headers.get('content-type')) !== 'application/json') {
           return jsonError(403, 'Use lotus.net to make this change.')
         }
       } else if (origin !== null && origin !== siteOrigin) {
