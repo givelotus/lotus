@@ -224,6 +224,30 @@ class _InboxSheetBody extends StatelessWidget {
                                                 ),
                                               )
                                           : null,
+                                  onBlock:
+                                      (item.kind ==
+                                                  InboxItemKind
+                                                      .paymentRequest ||
+                                              item.kind ==
+                                                  InboxItemKind
+                                                      .paymentReceipt) &&
+                                              ((item.senderPaymentCode ??
+                                                          item.destination)
+                                                      ?.trim()
+                                                      .isNotEmpty ??
+                                                  false)
+                                          ? () {
+                                              HapticFeedback.mediumImpact();
+                                              unawaited(
+                                                controller.blockSender(
+                                                  (item.senderPaymentCode ??
+                                                          item.destination)!
+                                                      .trim(),
+                                                  dismissItemId: item.id,
+                                                ),
+                                              );
+                                            }
+                                          : null,
                                   onDismiss: () {
                                     HapticFeedback.lightImpact();
                                     unawaited(controller.dismissItem(item.id));
@@ -316,11 +340,13 @@ class _NeedsActionCard extends StatelessWidget {
     required this.onDismiss,
     this.onPay,
     this.onSaveContact,
+    this.onBlock,
   });
 
   final InboxItem item;
   final VoidCallback? onPay;
   final VoidCallback? onSaveContact;
+  final VoidCallback? onBlock;
   final VoidCallback onDismiss;
 
   @override
@@ -407,6 +433,28 @@ class _NeedsActionCard extends StatelessWidget {
                           ),
                       ],
                     ),
+                    if (item.senderVerified) ...[
+                      const SizedBox(height: 4),
+                      const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.verified_user_outlined,
+                            size: 13,
+                            color: LotusTokens.darkSemanticSuccessText,
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            'Verified sender',
+                            style: TextStyle(
+                              color: LotusTokens.darkSemanticSuccessText,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     if (item.body.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(
@@ -452,6 +500,22 @@ class _NeedsActionCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
+              if (onBlock != null) ...[
+                TextButton(
+                  key: ValueKey('inbox-block-${item.id}'),
+                  onPressed: onBlock,
+                  style: TextButton.styleFrom(
+                    foregroundColor: LotusTokens.darkSemanticDangerText,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                  ),
+                  child: const Text('Block'),
+                ),
+                const SizedBox(width: 4),
+              ],
               OutlinedButton(
                 key: ValueKey('inbox-dismiss-${item.id}'),
                 onPressed: onDismiss,

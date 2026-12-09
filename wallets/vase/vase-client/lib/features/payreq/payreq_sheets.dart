@@ -39,6 +39,7 @@ Future<RequestContactResult?> showRequestFromContactSheet({
   required String? replyDestination,
   String? senderName,
   String? senderPaymentCode,
+  Uint8List? senderSecretKey,
   PayreqClient? payreqClient,
 }) => showModalBottomSheet<RequestContactResult>(
   context: context,
@@ -50,6 +51,7 @@ Future<RequestContactResult?> showRequestFromContactSheet({
     replyDestination: replyDestination,
     senderName: senderName,
     senderPaymentCode: senderPaymentCode,
+    senderSecretKey: senderSecretKey,
     payreqClient: payreqClient,
   ),
 );
@@ -79,6 +81,7 @@ class _RequestFromContactSheet extends StatefulWidget {
     required this.replyDestination,
     this.senderName,
     this.senderPaymentCode,
+    this.senderSecretKey,
     this.payreqClient,
   });
 
@@ -87,6 +90,7 @@ class _RequestFromContactSheet extends StatefulWidget {
   final String? replyDestination;
   final String? senderName;
   final String? senderPaymentCode;
+  final Uint8List? senderSecretKey;
   final PayreqClient? payreqClient;
 
   @override
@@ -208,6 +212,7 @@ class _RequestFromContactSheetState extends State<_RequestFromContactSheet> {
       final sent = await client.sendEnvelope(
         recipientPaymentCode: recipientCode,
         envelope: envelope,
+        senderSecretKey: widget.senderSecretKey,
       );
       if (mounted) {
         Navigator.pop(

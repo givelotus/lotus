@@ -1,9 +1,15 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:vase/features/payreq/payreq_crypto.dart';
 import 'package:vase/features/wallet/tx_notes_store.dart';
+import 'package:vase/wallet/storage/secure_storage.dart';
+
+/// Storage key for the persisted local sender blocklist.
+const String blockedSendersStorageKey = 'vase_blocked_senders_v1';
 
 enum InboxItemKind {
   paymentRequest,
@@ -29,6 +35,7 @@ class InboxItem {
     this.txid,
     this.tag,
     this.senderPaymentCode,
+    this.senderVerified = false,
   });
 
   final String id;
@@ -46,6 +53,10 @@ class InboxItem {
   final String? txid;
   final String? tag;
   final String? senderPaymentCode;
+
+  /// True when the sender proved ownership of [senderPaymentCode] via an inner
+  /// sealed-sender BIP-340 Schnorr signature.
+  final bool senderVerified;
 
   bool get isNeedsAction =>
       kind == InboxItemKind.paymentRequest ||
@@ -69,6 +80,7 @@ class InboxItem {
     String? txid,
     String? tag,
     String? senderPaymentCode,
+    bool? senderVerified,
   }) {
     return InboxItem(
       id: id ?? this.id,
@@ -84,24 +96,129 @@ class InboxItem {
       txid: txid ?? this.txid,
       tag: tag ?? this.tag,
       senderPaymentCode: senderPaymentCode ?? this.senderPaymentCode,
+      senderVerified: senderVerified ?? this.senderVerified,
     );
   }
 }
 
-/// Manages unread state, actionable payment requests/alerts, and dismissible
-/// Lotus updates for the notification bell pill and Inbox bottom sheet.
+/// Manages unread state, actionable payment requests/alerts, dismissible
+/// Lotus updates, and a persisted local sender blocklist for the Inbox.
 class InboxController extends ChangeNotifier {
   InboxController({
     Iterable<InboxItem> initialItems = const [],
+    Iterable<String> initialBlockedSenders = const [],
+    FlutterSecureStorage? storage,
     this.onRemoteDeletePaymentRequest,
-  }) : _items = List<InboxItem>.from(initialItems);
+  }) : _items = List<InboxItem>.from(initialItems),
+       _blockedSenders = initialBlockedSenders
+           .map(_normalizeSender)
+           .where((s) => s.isNotEmpty)
+           .toSet(),
+       _storage = storage ?? walletSecureStorage;
 
-  /// Optional callback invoked when the user dismisses an incoming payment
-  /// request (e.g. to DELETE the ciphertext from the blind payreq inbox).
+  /// Optional callback invoked when the user dismisses or blocks an incoming
+  /// inbox message (to DELETE the ciphertext from the blind payreq inbox).
   final Future<void> Function(InboxItem item)? onRemoteDeletePaymentRequest;
 
+  final FlutterSecureStorage _storage;
   final List<InboxItem> _items;
+  final Set<String> _blockedSenders;
+  bool _blocklistLoaded = false;
   bool _bannerDismissed = false;
+
+  static String _normalizeSender(String? value) =>
+      (value ?? '').trim().toLowerCase();
+
+  Set<String> get blockedSenders => UnmodifiableSetView(_blockedSenders);
+
+  bool get blocklistLoaded => _blocklistLoaded;
+
+  bool isSenderBlocked(String? senderPaymentCode) {
+    final normalized = _normalizeSender(senderPaymentCode);
+    return normalized.isNotEmpty && _blockedSenders.contains(normalized);
+  }
+
+  /// Loads the persisted local sender blocklist from storage.
+  Future<void> loadBlockedSenders() async {
+    try {
+      final raw = await _storage.read(key: blockedSendersStorageKey);
+      if (raw != null && raw.trim().isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map && decoded['blocked'] is List) {
+          for (final entry in decoded['blocked'] as List) {
+            if (entry is String && entry.trim().isNotEmpty) {
+              _blockedSenders.add(_normalizeSender(entry));
+            }
+          }
+        }
+      }
+      _blocklistLoaded = true;
+      notifyListeners();
+    } catch (_) {
+      _blocklistLoaded = true;
+    }
+  }
+
+  Future<void> _persistBlockedSenders() async {
+    try {
+      final sorted = _blockedSenders.toList()..sort();
+      await _storage.write(
+        key: blockedSendersStorageKey,
+        value: jsonEncode(<String, Object?>{'version': 1, 'blocked': sorted}),
+      );
+    } catch (_) {
+      // Keep in-memory blocklist active even if storage write fails.
+    }
+  }
+
+  /// Permanently blocks [senderPaymentCode] locally, removes any existing
+  /// inbox items from that sender, and triggers remote inbox deletion.
+  Future<void> blockSender(
+    String senderPaymentCode, {
+    String? dismissItemId,
+  }) async {
+    final normalized = _normalizeSender(senderPaymentCode);
+    if (normalized.isEmpty) return;
+    _blockedSenders.add(normalized);
+
+    final removed = <InboxItem>[];
+    _items.removeWhere((item) {
+      final itemSender = _normalizeSender(
+        item.senderPaymentCode ?? item.destination,
+      );
+      final matches =
+          itemSender == normalized ||
+          (dismissItemId != null && item.id == dismissItemId);
+      if (matches) removed.add(item);
+      return matches;
+    });
+    notifyListeners();
+
+    await _persistBlockedSenders();
+
+    if (onRemoteDeletePaymentRequest != null) {
+      for (final item in removed) {
+        if (item.kind == InboxItemKind.paymentRequest ||
+            item.kind == InboxItemKind.paymentReceipt) {
+          try {
+            await onRemoteDeletePaymentRequest!(item);
+          } catch (_) {
+            // Local block remains immediate even if offline.
+          }
+        }
+      }
+    }
+  }
+
+  /// Removes [senderPaymentCode] from the local blocklist.
+  Future<void> unblockSender(String senderPaymentCode) async {
+    final normalized = _normalizeSender(senderPaymentCode);
+    if (normalized.isEmpty) return;
+    if (_blockedSenders.remove(normalized)) {
+      notifyListeners();
+      await _persistBlockedSenders();
+    }
+  }
 
   UnmodifiableListView<InboxItem> get items => UnmodifiableListView(_items);
 
@@ -175,6 +292,27 @@ class InboxController extends ChangeNotifier {
     if (envelope.isPaymentRequest) {
       final body = envelope.paymentRequestBody;
       if (body == null) return null;
+      final senderCode =
+          envelope.sender.paymentCode ?? body.replyDestination;
+      if (isSenderBlocked(senderCode)) {
+        if (onRemoteDeletePaymentRequest != null) {
+          try {
+            await onRemoteDeletePaymentRequest!(
+              InboxItem(
+                id: itemId,
+                kind: InboxItemKind.paymentRequest,
+                title: '',
+                body: '',
+                createdAt: envelope.createdAt,
+                senderPaymentCode: senderCode,
+              ),
+            );
+          } catch (_) {
+            // Silent drop even if offline.
+          }
+        }
+        return null;
+      }
       final senderLabel = (envelope.sender.name?.trim().isNotEmpty ?? false)
           ? envelope.sender.name!.trim()
           : 'Lotus contact';
@@ -189,7 +327,8 @@ class InboxController extends ChangeNotifier {
         destination: body.replyDestination,
         memo: body.memo,
         tag: body.tag.isNotEmpty ? body.tag : null,
-        senderPaymentCode: envelope.sender.paymentCode,
+        senderPaymentCode: senderCode,
+        senderVerified: envelope.senderVerified,
       );
       addItem(item);
       return item;
@@ -198,6 +337,27 @@ class InboxController extends ChangeNotifier {
     if (envelope.isPaymentReceipt) {
       final receipt = envelope.paymentReceiptBody;
       if (receipt == null) return null;
+      final contactDest =
+          envelope.sender.paymentCode ?? receipt.replyDestination;
+      if (isSenderBlocked(contactDest)) {
+        if (onRemoteDeletePaymentRequest != null) {
+          try {
+            await onRemoteDeletePaymentRequest!(
+              InboxItem(
+                id: itemId,
+                kind: InboxItemKind.paymentReceipt,
+                title: '',
+                body: '',
+                createdAt: envelope.createdAt,
+                senderPaymentCode: contactDest,
+              ),
+            );
+          } catch (_) {
+            // Silent drop even if offline.
+          }
+        }
+        return null;
+      }
       if (notesStore != null &&
           receipt.txid.isNotEmpty &&
           (receipt.note.trim().isNotEmpty || receipt.tag.trim().isNotEmpty)) {
@@ -213,8 +373,6 @@ class InboxController extends ChangeNotifier {
       final senderLabel = (envelope.sender.name?.trim().isNotEmpty ?? false)
           ? envelope.sender.name!.trim()
           : 'Lotus payment received';
-      final contactDest =
-          envelope.sender.paymentCode ?? receipt.replyDestination;
       final item = InboxItem(
         id: itemId,
         kind: InboxItemKind.paymentReceipt,
@@ -230,6 +388,7 @@ class InboxController extends ChangeNotifier {
         txid: receipt.txid,
         tag: receipt.tag.isNotEmpty ? receipt.tag : null,
         senderPaymentCode: contactDest,
+        senderVerified: envelope.senderVerified,
       );
       addItem(item);
       return item;

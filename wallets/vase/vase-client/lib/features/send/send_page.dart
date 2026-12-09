@@ -626,6 +626,7 @@ class TransactionModal extends HookWidget {
               .sendEnvelope(
                 recipientPaymentCode: paymentCode!,
                 envelope: envelope,
+                senderSecretKey: walletModel.wallet?.keys.paymentCodeKeys?.scanSecret,
               )
               .then<void>((_) {}, onError: (Object _) {})
               .whenComplete(() {
