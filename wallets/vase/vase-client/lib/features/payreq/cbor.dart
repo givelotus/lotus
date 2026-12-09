@@ -2,10 +2,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 /// Restricted canonical deterministic RFC 8949 CBOR encoder and decoder aligned
-/// with Frank deterministic CBOR v1 (`common.cddl`).
+/// with Rapture deterministic CBOR v1 (`common.cddl`).
 ///
 /// Profile rules:
-/// - Allowed values (`frank-value`): unsigned ints (`uint`), negative ints
+/// - Allowed values (`rapture-value`): unsigned ints (`uint`), negative ints
 ///   (`nint`), byte strings (`bstr`), UTF-8 text strings (`tstr`), arrays,
 ///   maps with **unsigned integer keys only** (`uint`), `false`, `true`, `null`.
 /// - Map keys are encoded in strictly ascending numeric order (which matches
@@ -72,7 +72,7 @@ void _encodeValue(BytesBuilder out, Object? value) {
     value.forEach((k, v) {
       if (k is! int || k < 0) {
         throw FormatException(
-          'Frank deterministic CBOR maps require unsigned integer keys, got: $k',
+          'Rapture deterministic CBOR maps require unsigned integer keys, got: $k',
         );
       }
       entries.add(MapEntry<int, Object?>(k, v));
@@ -211,7 +211,7 @@ class _CborReader {
           final rawKey = readValue(depth: depth + 1);
           if (rawKey is! int || rawKey < 0) {
             throw const FormatException(
-              'Frank deterministic CBOR maps allow only unsigned integer keys',
+              'Rapture deterministic CBOR maps allow only unsigned integer keys',
             );
           }
           if (previousKey != null && rawKey <= previousKey) {
@@ -224,13 +224,13 @@ class _CborReader {
         }
         return map;
       case 6:
-        throw const FormatException('CBOR tags are forbidden in Frank profile');
+        throw const FormatException('CBOR tags are forbidden in Rapture profile');
       case 7:
         if (additional == 20) return false;
         if (additional == 21) return true;
         if (additional == 22) return null;
         throw FormatException(
-          'Forbidden CBOR simple/float value in Frank profile: $additional',
+          'Forbidden CBOR simple/float value in Rapture profile: $additional',
         );
       default:
         throw FormatException('Unsupported CBOR major type: $major');

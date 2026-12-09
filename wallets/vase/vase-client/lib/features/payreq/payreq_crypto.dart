@@ -15,7 +15,7 @@ import 'package:pointycastle/export.dart';
 
 import 'cbor.dart';
 
-/// Current supported Frank deterministic CBOR schema version for blind inbox envelopes.
+/// Current supported Rapture deterministic CBOR schema version for blind inbox envelopes.
 const int payreqEnvelopeVersion = 1;
 
 /// Compact CBOR `type_id` for peer-to-peer payment requests.
@@ -39,7 +39,7 @@ const int payreqMaxCiphertextBytes = 8 * 1024;
 const int _maxUint32 = 0xffffffff;
 const int _maxTimestampNanos = 999999999;
 
-/// Thrown when an incoming Frank CBOR envelope declares a `min_reader_version`
+/// Thrown when an incoming Rapture CBOR envelope declares a `min_reader_version`
 /// greater than this reader's supported schema version.
 class PayreqUnsupportedVersionException extends FormatException {
   const PayreqUnsupportedVersionException({
@@ -427,7 +427,7 @@ String _kindCodeToString(int code) => switch (code) {
   _ => 'kind_$code',
 };
 
-Map<int, Object?> _encodeFrankTimestamp(DateTime dt) {
+Map<int, Object?> _encodeRaptureTimestamp(DateTime dt) {
   final utc = dt.toUtc();
   final totalMicros = utc.microsecondsSinceEpoch;
   final secs = totalMicros >= 0
@@ -437,7 +437,7 @@ Map<int, Object?> _encodeFrankTimestamp(DateTime dt) {
   return <int, Object?>{0: secs, 1: nanos};
 }
 
-DateTime _decodeFrankTimestamp(Object? value) {
+DateTime _decodeRaptureTimestamp(Object? value) {
   if (value is Map<int, Object?>) {
     final secs = value[0];
     final nanos = value[1];
@@ -445,7 +445,7 @@ DateTime _decodeFrankTimestamp(Object? value) {
         nanos is! int ||
         nanos < 0 ||
         nanos > _maxTimestampNanos) {
-      throw const FormatException('Invalid Frank CBOR timestamp');
+      throw const FormatException('Invalid Rapture CBOR timestamp');
     }
     return DateTime.fromMicrosecondsSinceEpoch(
       secs * 1000000 + nanos ~/ 1000,
@@ -461,10 +461,10 @@ DateTime _decodeFrankTimestamp(Object? value) {
   throw const FormatException('Invalid envelope timestamp');
 }
 
-/// Versioned, extensible E2E encrypted message envelope aligned with Frank
+/// Versioned, extensible E2E encrypted message envelope aligned with Rapture
 /// deterministic CBOR v1 (`common.cddl`):
 ///
-/// Outer decrypted CBOR envelope (`frank-envelope`):
+/// Outer decrypted CBOR envelope (`rapture-envelope`):
 /// ```cddl
 /// {
 ///   0: uint .le 4294967295, ; type_id (1=payment_request, 2=payment_receipt)
@@ -507,7 +507,7 @@ class PayreqEnvelope {
   final PayreqSender sender;
   final Map<String, Object?> body;
 
-  /// True only when the decrypted Frank CBOR envelope carried a valid 64-byte
+  /// True only when the decrypted Rapture CBOR envelope carried a valid 64-byte
   /// BIP-340 sealed-sender signature matching [sender.paymentCode]'s scan pubkey.
   final bool senderVerified;
 
@@ -607,7 +607,7 @@ class PayreqEnvelope {
     'body': body,
   };
 
-  /// Encodes this envelope into Frank deterministic CBOR v1 framing:
+  /// Encodes this envelope into Rapture deterministic CBOR v1 framing:
   /// `{ 0: type_id, 1: schema_version, 2: min_reader_version, 3: bstr(innerPayload), 4?: bstr64(sealedSenderSig) }`.
   ///
   /// When [senderSecretKey] is provided, signs
@@ -652,8 +652,8 @@ class PayreqEnvelope {
 
     final innerPayload = <int, Object?>{
       0: encodedId,
-      1: _encodeFrankTimestamp(createdAt),
-      2: _encodeFrankTimestamp(expiresAt),
+      1: _encodeRaptureTimestamp(createdAt),
+      2: _encodeRaptureTimestamp(expiresAt),
       if (sender.name != null && sender.name!.isNotEmpty) 3: sender.name,
       if (sender.paymentCode != null && sender.paymentCode!.isNotEmpty)
         4: sender.paymentCode,
@@ -683,7 +683,7 @@ class PayreqEnvelope {
     return cborEncode(outerEnvelope);
   }
 
-  /// Decodes a Frank deterministic CBOR v1 envelope.
+  /// Decodes a Rapture deterministic CBOR v1 envelope.
   ///
   /// Enforces `min_reader_version <= supportedVersion` (default
   /// [payreqEnvelopeVersion]); throws [PayreqUnsupportedVersionException] when
@@ -696,7 +696,7 @@ class PayreqEnvelope {
   }) {
     final decoded = cborDecode(bytes);
     if (decoded is! Map<int, Object?>) {
-      throw const FormatException('Frank CBOR envelope must be a uint-keyed map');
+      throw const FormatException('Rapture CBOR envelope must be a uint-keyed map');
     }
 
     final typeIdRaw = decoded[0];
@@ -705,18 +705,18 @@ class PayreqEnvelope {
     final payloadBytesRaw = decoded[3];
 
     if (typeIdRaw is! int || typeIdRaw < 0 || typeIdRaw > _maxUint32) {
-      throw const FormatException('Invalid Frank CBOR type_id');
+      throw const FormatException('Invalid Rapture CBOR type_id');
     }
     if (schemaVersionRaw is! int ||
         schemaVersionRaw < 1 ||
         schemaVersionRaw > _maxUint32) {
-      throw const FormatException('Invalid Frank CBOR schema_version');
+      throw const FormatException('Invalid Rapture CBOR schema_version');
     }
     if (minReaderVersionRaw is! int ||
         minReaderVersionRaw < 1 ||
         minReaderVersionRaw > _maxUint32 ||
         minReaderVersionRaw > schemaVersionRaw) {
-      throw const FormatException('Invalid Frank CBOR min_reader_version');
+      throw const FormatException('Invalid Rapture CBOR min_reader_version');
     }
     if (minReaderVersionRaw > supportedVersion) {
       throw PayreqUnsupportedVersionException(
@@ -725,12 +725,12 @@ class PayreqEnvelope {
       );
     }
     if (payloadBytesRaw is! Uint8List || payloadBytesRaw.isEmpty) {
-      throw const FormatException('Frank CBOR envelope payload must be bstr');
+      throw const FormatException('Rapture CBOR envelope payload must be bstr');
     }
 
     final innerDecoded = cborDecode(payloadBytesRaw);
     if (innerDecoded is! Map<int, Object?>) {
-      throw const FormatException('Frank CBOR payload must be a uint-keyed map');
+      throw const FormatException('Rapture CBOR payload must be a uint-keyed map');
     }
 
     final idRaw = innerDecoded[0];
@@ -746,11 +746,11 @@ class PayreqEnvelope {
     } else if (idRaw is String && idRaw.trim().isNotEmpty) {
       idStr = idRaw.trim();
     } else {
-      throw const FormatException('Invalid Frank CBOR uuid-16 id');
+      throw const FormatException('Invalid Rapture CBOR uuid-16 id');
     }
 
-    final createdAt = _decodeFrankTimestamp(createdRaw);
-    final expiresAt = _decodeFrankTimestamp(expiresRaw);
+    final createdAt = _decodeRaptureTimestamp(createdRaw);
+    final expiresAt = _decodeRaptureTimestamp(expiresRaw);
 
     final parsedBody = <String, Object?>{};
     if (bodyRaw is Map<int, Object?>) {
@@ -779,7 +779,7 @@ class PayreqEnvelope {
         }
       });
     } else if (bodyRaw != null) {
-      throw const FormatException('Frank CBOR payload body must be a map');
+      throw const FormatException('Rapture CBOR payload body must be a map');
     }
 
     final senderPayCode = senderPayCodeRaw is String ? senderPayCodeRaw : null;
@@ -842,8 +842,8 @@ class PayreqEnvelope {
     if (id is! String || id.trim().isEmpty) {
       throw const FormatException('Invalid envelope id');
     }
-    final createdAt = _decodeFrankTimestamp(createdAtRaw);
-    final expiresAt = _decodeFrankTimestamp(expiresAtRaw);
+    final createdAt = _decodeRaptureTimestamp(createdAtRaw);
+    final expiresAt = _decodeRaptureTimestamp(expiresAtRaw);
     if (bodyRaw is! Map) {
       throw const FormatException('Envelope body must be a JSON object');
     }
@@ -865,7 +865,7 @@ class PayreqEnvelope {
   }
 }
 
-/// Encrypts [envelope] as Frank deterministic CBOR v1 into a raw binary ECIES blob:
+/// Encrypts [envelope] as Rapture deterministic CBOR v1 into a raw binary ECIES blob:
 /// `[0x01][33-byte compressed ephemeral pubkey][12-byte GCM nonce][ciphertext + 16-byte tag]`.
 ///
 /// When [senderSecretKey] is supplied, signs the inner CBOR payload with BIP-340
@@ -930,7 +930,7 @@ Uint8List encryptPayreqEnvelopeBytes({
 }
 
 /// Encrypts [envelope] to [recipientXOnlyPubkey] using compact binary ECIES +
-/// Frank deterministic CBOR v1, returning base64 ciphertext for HTTP transport.
+/// Rapture deterministic CBOR v1, returning base64 ciphertext for HTTP transport.
 String encryptPayreqEnvelope({
   required PayreqEnvelope envelope,
   required Uint8List recipientXOnlyPubkey,
@@ -951,7 +951,7 @@ String encryptPayreqEnvelope({
 
 /// Decrypts a raw binary ECIES blob into a [PayreqEnvelope].
 ///
-/// Decodes Frank deterministic CBOR v1 payloads (and falls back cleanly if a
+/// Decodes Rapture deterministic CBOR v1 payloads (and falls back cleanly if a
 /// legacy UTF-8 JSON object payload starting with `{` is encountered).
 PayreqEnvelope decryptPayreqEnvelopeBytes({
   required Uint8List blob,
