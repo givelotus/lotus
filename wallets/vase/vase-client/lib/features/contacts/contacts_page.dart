@@ -180,6 +180,7 @@ class _ContactsPageState extends State<ContactsPage>
       network: _model.network,
       replyDestination: replyDestination,
       senderPaymentCode: walletModel?.paymentCodeAddress,
+      senderSecretKey: walletModel?.wallet?.keys.paymentCodeKeys?.scanSecret,
       payreqClient: widget.payreqClient,
     );
     if (result == null || !mounted) return;

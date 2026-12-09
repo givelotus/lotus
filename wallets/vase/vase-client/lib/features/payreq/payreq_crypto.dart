@@ -4,7 +4,13 @@ import 'dart:typed_data';
 
 import 'package:hex/hex.dart';
 import 'package:lotus_dart/nakamoto.dart'
-    show LotusPaymentCode, ecdh, signSchnorrBip340, verifySchnorrBip340;
+    show
+        LotusPaymentCode,
+        LotusPaymentCodeNetwork,
+        decodeLotusPaymentCodeAddress,
+        ecdh,
+        signSchnorrBip340,
+        verifySchnorrBip340;
 import 'package:pointycastle/export.dart';
 
 import 'cbor.dart';
@@ -118,6 +124,27 @@ String payreqTopicHashHex(Uint8List xOnlyPubkey32) {
 /// Computes the blind inbox topic hash for a Lotus Payment Code's scan key.
 String payreqTopicHashForPaymentCode(LotusPaymentCode paymentCode) =>
     payreqTopicHashHex(paymentCode.scanPublicKey);
+
+/// Computes `sha256("lotus/vase-msg/v1:" || innerPayloadCborBytes)` for
+/// sealed-sender BIP-340 inner envelope authentication.
+Uint8List payreqSealedSenderDigest(Uint8List innerPayloadCborBytes) =>
+    _sha256([...utf8.encode('lotus/vase-msg/v1:'), ...innerPayloadCborBytes]);
+
+LotusPaymentCode? _tryDecodePaymentCodeAnyNetwork(String address) {
+  final trimmed = address.trim();
+  if (trimmed.isEmpty) return null;
+  for (final net in const [
+    LotusPaymentCodeNetwork.testnet,
+    LotusPaymentCodeNetwork.regtest,
+  ]) {
+    try {
+      return decodeLotusPaymentCodeAddress(net, trimmed);
+    } on FormatException {
+      // Try next network descriptor.
+    }
+  }
+  return null;
+}
 
 /// Computes `sha256("lotus/payreq/v1:pull:" + topicHash + ":" + timestamp)`.
 Uint8List payreqPullAuthDigest(String topicHashHex, String timestamp) {
@@ -466,6 +493,8 @@ class PayreqEnvelope {
     required this.expiresAt,
     required this.sender,
     required this.body,
+    this.senderVerified = false,
+    this.senderSignature,
   });
 
   final int v;
@@ -477,6 +506,13 @@ class PayreqEnvelope {
   final DateTime expiresAt;
   final PayreqSender sender;
   final Map<String, Object?> body;
+
+  /// True only when the decrypted Frank CBOR envelope carried a valid 64-byte
+  /// BIP-340 sealed-sender signature matching [sender.paymentCode]'s scan pubkey.
+  final bool senderVerified;
+
+  /// Raw 64-byte inner BIP-340 sealed-sender signature, if present.
+  final Uint8List? senderSignature;
 
   int get resolvedKindCode => kindCode ?? _kindStringToCode(kind) ?? 0;
 
@@ -572,8 +608,12 @@ class PayreqEnvelope {
   };
 
   /// Encodes this envelope into Frank deterministic CBOR v1 framing:
-  /// `{ 0: type_id, 1: schema_version, 2: min_reader_version, 3: bstr(innerPayload) }`.
-  Uint8List toCbor() {
+  /// `{ 0: type_id, 1: schema_version, 2: min_reader_version, 3: bstr(innerPayload), 4?: bstr64(sealedSenderSig) }`.
+  ///
+  /// When [senderSecretKey] is provided, signs
+  /// `sha256("lotus/vase-msg/v1:" || innerPayloadCborBytes)` with BIP-340
+  /// Schnorr and attaches the 64-byte signature at outer key `4` (inside ECIES).
+  Uint8List toCbor({Uint8List? senderSecretKey, Uint8List? sigAuxRand}) {
     final cborBody = <int, Object?>{};
     body.forEach((key, value) {
       if (value == null) return;
@@ -621,11 +661,24 @@ class PayreqEnvelope {
     };
 
     final innerBytes = cborEncode(innerPayload);
+    Uint8List? sealedSig;
+    if (senderSecretKey != null) {
+      final digest = payreqSealedSenderDigest(innerBytes);
+      sealedSig = signSchnorrBip340(
+        digest,
+        senderSecretKey,
+        auxRand: sigAuxRand ?? _randomBytes(32),
+      );
+    } else if (senderSignature != null && senderSignature!.length == 64) {
+      sealedSig = senderSignature;
+    }
+
     final outerEnvelope = <int, Object?>{
       0: resolvedKindCode,
       1: v,
       2: minReaderVersion,
       3: innerBytes,
+      4: ?sealedSig,
     };
     return cborEncode(outerEnvelope);
   }
@@ -729,6 +782,29 @@ class PayreqEnvelope {
       throw const FormatException('Frank CBOR payload body must be a map');
     }
 
+    final senderPayCode = senderPayCodeRaw is String ? senderPayCodeRaw : null;
+    final sealedSigRaw = decoded[4];
+    Uint8List? sealedSig;
+    var verified = false;
+    if (sealedSigRaw is Uint8List && sealedSigRaw.length == 64) {
+      sealedSig = sealedSigRaw;
+      if (senderPayCode != null && senderPayCode.trim().isNotEmpty) {
+        final decodedSender = _tryDecodePaymentCodeAnyNetwork(senderPayCode);
+        if (decodedSender != null) {
+          final digest = payreqSealedSenderDigest(payloadBytesRaw);
+          try {
+            verified = verifySchnorrBip340(
+              sealedSig,
+              digest,
+              decodedSender.scanPublicKey,
+            );
+          } catch (_) {
+            verified = false;
+          }
+        }
+      }
+    }
+
     return PayreqEnvelope(
       v: schemaVersionRaw,
       minReaderVersion: minReaderVersionRaw,
@@ -739,9 +815,11 @@ class PayreqEnvelope {
       expiresAt: expiresAt,
       sender: PayreqSender(
         name: senderNameRaw is String ? senderNameRaw : null,
-        paymentCode: senderPayCodeRaw is String ? senderPayCodeRaw : null,
+        paymentCode: senderPayCode,
       ),
       body: parsedBody,
+      senderVerified: verified,
+      senderSignature: sealedSig,
     );
   }
 
@@ -789,9 +867,14 @@ class PayreqEnvelope {
 
 /// Encrypts [envelope] as Frank deterministic CBOR v1 into a raw binary ECIES blob:
 /// `[0x01][33-byte compressed ephemeral pubkey][12-byte GCM nonce][ciphertext + 16-byte tag]`.
+///
+/// When [senderSecretKey] is supplied, signs the inner CBOR payload with BIP-340
+/// Schnorr (sealed-sender authentication, invisible to the blind relay server).
 Uint8List encryptPayreqEnvelopeBytes({
   required PayreqEnvelope envelope,
   required Uint8List recipientXOnlyPubkey,
+  Uint8List? senderSecretKey,
+  Uint8List? sigAuxRand,
   Uint8List? ephemeralSecret,
   Uint8List? nonce,
 }) {
@@ -817,7 +900,10 @@ Uint8List encryptPayreqEnvelopeBytes({
     ...ephPub33,
     ...recipientXOnlyPubkey,
   ]);
-  final plaintext = envelope.toCbor();
+  final plaintext = envelope.toCbor(
+    senderSecretKey: senderSecretKey,
+    sigAuxRand: sigAuxRand,
+  );
   final cipher = GCMBlockCipher(AESEngine())
     ..init(true, AEADParameters(KeyParameter(aesKey), 128, iv, aad));
   final encrypted = cipher.process(plaintext);
@@ -848,12 +934,16 @@ Uint8List encryptPayreqEnvelopeBytes({
 String encryptPayreqEnvelope({
   required PayreqEnvelope envelope,
   required Uint8List recipientXOnlyPubkey,
+  Uint8List? senderSecretKey,
+  Uint8List? sigAuxRand,
   Uint8List? ephemeralSecret,
   Uint8List? nonce,
 }) => base64Encode(
   encryptPayreqEnvelopeBytes(
     envelope: envelope,
     recipientXOnlyPubkey: recipientXOnlyPubkey,
+    senderSecretKey: senderSecretKey,
+    sigAuxRand: sigAuxRand,
     ephemeralSecret: ephemeralSecret,
     nonce: nonce,
   ),

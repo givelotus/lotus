@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:lotus_dart/nakamoto.dart'
@@ -81,17 +82,20 @@ class PayreqClient {
     if (_ownsClient) _httpClient.close();
   }
 
-  /// Encrypts [envelope] to [recipientPaymentCode] and drops the opaque
+  /// Encrypts [envelope] to [recipientPaymentCode] (with optional sealed-sender
+  /// BIP-340 signature when [senderSecretKey] is supplied) and drops the opaque
   /// ciphertext into `POST /api/payreq/v1/inbox`.
   Future<PayreqSendResult> sendEnvelope({
     required LotusPaymentCode recipientPaymentCode,
     required PayreqEnvelope envelope,
+    Uint8List? senderSecretKey,
     int ttlSeconds = payreqDefaultTtlSeconds,
   }) async {
     final topicHash = payreqTopicHashForPaymentCode(recipientPaymentCode);
     final ciphertext = encryptPayreqEnvelope(
       envelope: envelope,
       recipientXOnlyPubkey: recipientPaymentCode.scanPublicKey,
+      senderSecretKey: senderSecretKey,
     );
     final response = await _httpClient.post(
       endpoints.payreqInboxUri(),
