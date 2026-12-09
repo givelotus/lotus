@@ -256,3 +256,183 @@ def finalize_call(plan: CallPlan, signatures: dict[str, bytes]) -> dict:
     result = hashes(plan.context, selected(plan.artifact, plan.method_name), encoded_args(selected(plan.artifact, plan.method_name), plan.arguments, signatures))
     return {'wire': result['wire'], 'txid': result['txid'], 'txhash': result['txhash'],
             'stages': {'assembly': 'passed', 'framing': 'passed', 'signature': 'unavailable', 'invocation': 'unavailable', 'contextual': 'unavailable', 'block': 'unavailable'}}
+
+
+def _encode_binding_literal(kind: str, value: Any) -> tuple[bytes, str | bool]:
+    if kind in ('Int', 'Amount'):
+        if type(value) is int:
+            n = value
+            canonical = str(n)
+        elif isinstance(value, str) and re.fullmatch(r'0|-[1-9][0-9]*|[1-9][0-9]*', value):
+            n = int(value)
+            canonical = str(n)
+        else:
+            raise ValueError('Int binding requires canonical decimal string or int')
+        return encode_value(kind, n), canonical
+    if kind == 'Bool':
+        if type(value) is not bool:
+            raise ValueError('Bool binding requires boolean')
+        return encode_value(kind, value), value
+    if not isinstance(value, str):
+        raise ValueError(f'{kind} binding requires lowercase hex')
+    raw = hx(value)
+    if kind == 'Signature':
+        if len(raw) != 64:
+            raise ValueError('Signature binding width')
+        return raw, value
+    encode_value(kind, raw)
+    if kind == 'PublicKey':
+        x = int.from_bytes(raw, 'big')
+        p = (1 << 256) - (1 << 32) - 977
+        if x >= p or pow((x * x * x + 7) % p, (p - 1) // 2, p) != 1:
+            raise ValueError('PublicKey is not a BIP340 x-only curve point')
+    return raw, value
+
+
+def _encode_push(data: bytes) -> tuple[bytes, str]:
+    if len(data) > 8192:
+        raise ValueError('MAX_ELEMENT_BYTES exceeded')
+    if 0 < len(data) <= 75:
+        return bytes([len(data)]) + data, f'PUSH_{len(data)}'
+    return b'\x4c' + sized(data), 'PUSHDATA'
+
+
+def _build_method_tree(items: list[tuple[str, bytes]]) -> tuple[bytes, dict[str, list[bytes]]]:
+    if not items:
+        raise ValueError('empty method tree')
+    ordered = sorted(items, key=lambda pair: int.from_bytes(pair[1], 'little'))
+    for i in range(1, len(ordered)):
+        if ordered[i - 1][1] == ordered[i][1]:
+            raise ValueError('duplicate method leaf')
+
+    def build(subset: list[tuple[str, bytes]]) -> tuple[bytes, dict[str, list[bytes]]]:
+        if len(subset) == 1:
+            return subset[0][1], {subset[0][0]: []}
+        k = 1
+        while k * 2 < len(subset):
+            k *= 2
+        left_root, left_proofs = build(subset[:k])
+        right_root, right_proofs = build(subset[k:])
+        proofs: dict[str, list[bytes]] = {}
+        for name, proof in left_proofs.items():
+            proofs[name] = proof + [right_root]
+        for name, proof in right_proofs.items():
+            proofs[name] = proof + [left_root]
+        return node(left_root, right_root), proofs
+
+    return build(ordered)
+
+
+def instantiate_contract_artifact(template: dict, bindings: dict[str, Any]) -> dict:
+    """Instantiate a parameterized lotus/contract-artifact/2 template on-device without the compiler."""
+    if not isinstance(template, dict) or template.get('schema') != 'lotus/contract-artifact/2' or template.get('target') != TARGET:
+        raise ValueError('unsupported artifact template')
+    if not isinstance(bindings, dict):
+        raise ValueError('constructor bindings must be a dict')
+    contract = template['contract']
+    declared = template['constructor']
+    ctor_types: dict[str, str] = {}
+    encoded_bindings: dict[str, tuple[bytes, str, str | bool]] = {}
+    next_bindings: list[dict[str, Any]] = []
+    for param in declared:
+        name, kind = param['name'], param['type']
+        if name in ctor_types:
+            raise ValueError(f'duplicate constructor parameter {name}')
+        ctor_types[name] = kind
+        if name not in bindings:
+            raise ValueError(f'missing constructor binding {contract}.{name}')
+        raw, canonical = _encode_binding_literal(kind, bindings[name])
+        encoded_bindings[name] = (raw, kind, canonical)
+        next_bindings.append({'name': name, 'type': kind, 'value': canonical})
+    for key in bindings:
+        if key not in ctor_types:
+            raise ValueError(f'unexpected constructor binding {contract}.{key}')
+
+    methods = template['methods']
+    if not isinstance(methods, list) or not 1 <= len(methods) <= 16:
+        raise ValueError('invalid template methods')
+
+    patched_methods: list[tuple[dict, bytes]] = []
+    for method in methods:
+        slots = method.get('templateSlots')
+        if not isinstance(slots, list):
+            raise ValueError(f"method {method['name']} has no templateSlots")
+        old_script = hx(method['scriptHex'])
+        chunks: list[bytes] = []
+        next_slots: list[dict] = []
+        slot_shifts: list[tuple[int, int, int, int, int, str]] = []
+        cursor = 0
+        delta = 0
+        for slot in slots:
+            s_start, s_end = slot['byteStart'], slot['byteEnd']
+            if type(s_start) is not int or type(s_end) is not int or s_start < cursor or s_end <= s_start or s_end > len(old_script):
+                raise ValueError(f"invalid template slot range in method {method['name']}")
+            bound = encoded_bindings.get(slot['name'])
+            if bound is None or bound[1] != slot['type']:
+                raise ValueError(f"template slot {slot['name']} ({slot['type']}) does not match constructor declaration")
+            if s_start > cursor:
+                chunks.append(old_script[cursor:s_start])
+            push_wire, push_op = _encode_push(bound[0])
+            new_start = s_start + delta
+            new_end = new_start + len(push_wire)
+            slot_delta = len(push_wire) - (s_end - s_start)
+            chunks.append(push_wire)
+            next_slots.append({'name': slot['name'], 'type': slot['type'], 'byteStart': new_start, 'byteEnd': new_end})
+            slot_shifts.append((s_start, s_end, new_start, new_end, slot_delta, push_op))
+            delta += slot_delta
+            cursor = s_end
+        if cursor < len(old_script):
+            chunks.append(old_script[cursor:])
+        new_script = b''.join(chunks)
+        if not 1 <= len(new_script) <= 8192:
+            raise ValueError(f"instantiated script for {method['name']} exceeds MAX_SCRIPT_BYTES (8192)")
+        leaf = tagged('branch', b'\x00' + sized(new_script))
+        updated = dict(method)
+        updated['scriptHex'] = new_script.hex()
+        updated['leaf'] = leaf.hex()
+        updated['templateSlots'] = next_slots
+        if 'sourceMap' in method and isinstance(method['sourceMap'], list):
+            next_map = []
+            for entry in method['sourceMap']:
+                hit = next((s for s in slot_shifts if s[0] == entry['byteStart'] and s[1] == entry['byteEnd']), None)
+                if hit is not None:
+                    e = dict(entry)
+                    e['byteStart'] = hit[2]
+                    e['byteEnd'] = hit[3]
+                    e['op'] = hit[5]
+                    next_map.append(e)
+                else:
+                    shift = sum(s[4] for s in slot_shifts if s[1] <= entry['byteStart'])
+                    e = dict(entry)
+                    e['byteStart'] = entry['byteStart'] + shift
+                    e['byteEnd'] = entry['byteEnd'] + shift
+                    next_map.append(e)
+            updated['sourceMap'] = next_map
+        if 'staticResources' in method and isinstance(method['staticResources'], dict):
+            res = dict(method['staticResources'])
+            res['scriptBytes'] = len(new_script)
+            updated['staticResources'] = res
+        patched_methods.append((updated, leaf))
+
+    root, proofs = _build_method_tree([(m['name'], leaf) for m, leaf in patched_methods])
+    root_hex = root.hex()
+    final_methods = []
+    for m, _ in patched_methods:
+        m['proof'] = [p.hex() for p in proofs[m['name']]]
+        m['root'] = root_hex
+        final_methods.append(m)
+
+    result = dict(template)
+    result['bindings'] = next_bindings
+    result['methods'] = final_methods
+    policy = dict(template['policy'])
+    policy['branches'] = [root_hex]
+    policy['root'] = root_hex
+    result['policy'] = policy
+    if 'source' in template and isinstance(template['source'], dict):
+        src = dict(template['source'])
+        src_bindings = dict(src.get('bindings', {}))
+        src_bindings[contract] = {b['name']: b['value'] for b in next_bindings}
+        src['bindings'] = src_bindings
+        result['source'] = src
+    return result

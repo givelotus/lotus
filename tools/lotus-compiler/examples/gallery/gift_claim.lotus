@@ -1,0 +1,10 @@
+contract GiftClaim<claim_key: PublicKey, refund_key: PublicKey, refund_height: Int> {
+    function claim(signature: Signature) {
+        require(checksig(signature, claim_key));
+    }
+
+    function refund(signature: Signature) {
+        require(check_lock(1, refund_height));
+        require(checksig(signature, refund_key));
+    }
+}

@@ -7,6 +7,7 @@ import {
   type CallValue,
   type ContractArtifact,
 } from "./call-runtime.js";
+export { instantiateContractArtifact } from "./template.js";
 import {
   feeRequirement,
   staticInvocationCu,
