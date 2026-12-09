@@ -775,8 +775,8 @@ class _ContactEditorSheetState extends State<_ContactEditorSheet> {
   bool get _isLinkedPhoneContact =>
       widget.link != null || widget.contact?.deviceContactId != null;
 
-  _DestinationKind? get _destinationKind {
-    final raw = _address.text.trim();
+  _DestinationKind? _destinationKindFor(String text) {
+    final raw = text.trim();
     if (raw.isEmpty) return null;
     try {
       final normalized = contactAddress(raw, network: widget.model.network);
@@ -788,24 +788,14 @@ class _ContactEditorSheetState extends State<_ContactEditorSheet> {
     }
   }
 
-  @override
-  void initState() {
-    super.initState();
-    _name.addListener(_onInputChanged);
-    _address.addListener(_onInputChanged);
-  }
-
-  void _onInputChanged() {
-    if (!mounted) return;
-    setState(() {
-      if (_error != null) _error = null;
-    });
+  void _clearErrorIfNeeded() {
+    if (_error != null && mounted) {
+      setState(() => _error = null);
+    }
   }
 
   @override
   void dispose() {
-    _name.removeListener(_onInputChanged);
-    _address.removeListener(_onInputChanged);
     _name.dispose();
     _address.dispose();
     _addressFocus.dispose();
@@ -818,6 +808,7 @@ class _ContactEditorSheetState extends State<_ContactEditorSheet> {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final pasted = data?.text?.trim();
     if (pasted == null || pasted.isEmpty || !mounted) return;
+    _clearErrorIfNeeded();
     _address.value = TextEditingValue(
       text: pasted,
       selection: TextSelection.collapsed(offset: pasted.length),
@@ -923,9 +914,11 @@ class _ContactEditorSheetState extends State<_ContactEditorSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final initials = _contactInitials(_name.text);
-    final destinationKind = _destinationKind;
-    final canSaveAndPay = !_saving && destinationKind != null;
+    final sheetTitle = widget.contact != null
+        ? 'Edit contact'
+        : widget.link != null
+        ? 'Add Lotus address'
+        : 'Add contact';
 
     return Padding(
       padding: EdgeInsets.only(
@@ -969,36 +962,44 @@ class _ContactEditorSheetState extends State<_ContactEditorSheet> {
                 const SizedBox(height: LotusTokens.space4),
                 Row(
                   children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: LotusTokens.darkAccentBg,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: LotusTokens.darkAccentBorder),
-                      ),
-                      alignment: Alignment.center,
-                      child: initials.isNotEmpty
-                          ? Text(
-                              initials,
-                              style: const TextStyle(
-                                color: LotusTokens.darkAccentText,
-                                fontSize: LotusTokens.fontSizeSm,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            )
-                          : Icon(
-                              widget.contact == null
-                                  ? Icons.person_add_outlined
-                                  : Icons.person_outline,
-                              color: LotusTokens.darkAccentPrimary,
-                              size: 20,
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _name,
+                      builder: (context, value, _) {
+                        final initials = _contactInitials(value.text);
+                        return Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: LotusTokens.darkAccentBg,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: LotusTokens.darkAccentBorder,
                             ),
+                          ),
+                          alignment: Alignment.center,
+                          child: initials.isNotEmpty
+                              ? Text(
+                                  initials,
+                                  style: const TextStyle(
+                                    color: LotusTokens.darkAccentText,
+                                    fontSize: LotusTokens.fontSizeSm,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                )
+                              : Icon(
+                                  widget.contact == null
+                                      ? Icons.person_add_outlined
+                                      : Icons.person_outline,
+                                  color: LotusTokens.darkAccentPrimary,
+                                  size: 20,
+                                ),
+                        );
+                      },
                     ),
                     const SizedBox(width: LotusTokens.space3),
                     Expanded(
                       child: Text(
-                        widget.contact == null ? 'Add contact' : 'Edit contact',
+                        sheetTitle,
                         style: const TextStyle(
                           color: LotusTokens.darkInkPrimary,
                           fontSize: LotusTokens.fontSizeLg,
@@ -1006,49 +1007,56 @@ class _ContactEditorSheetState extends State<_ContactEditorSheet> {
                         ),
                       ),
                     ),
-                    if (destinationKind != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: LotusTokens.space2,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: destinationKind == _DestinationKind.paymentCode
-                              ? LotusTokens.darkAccentBg
-                              : LotusTokens.darkSemanticSuccessBg,
-                          borderRadius: BorderRadius.circular(
-                            LotusTokens.radiusPill,
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _address,
+                      builder: (context, value, _) {
+                        final destinationKind = _destinationKindFor(value.text);
+                        if (destinationKind == null) {
+                          return const SizedBox.shrink();
+                        }
+                        final isPayCode =
+                            destinationKind == _DestinationKind.paymentCode;
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LotusTokens.space2,
+                            vertical: 4,
                           ),
-                          border: Border.all(
-                            color:
-                                destinationKind == _DestinationKind.paymentCode
-                                ? LotusTokens.darkAccentBorder
-                                : LotusTokens.darkSemanticSuccessBorder,
+                          decoration: BoxDecoration(
+                            color: isPayCode
+                                ? LotusTokens.darkAccentBg
+                                : LotusTokens.darkSemanticSuccessBg,
+                            borderRadius: BorderRadius.circular(
+                              LotusTokens.radiusPill,
+                            ),
+                            border: Border.all(
+                              color: isPayCode
+                                  ? LotusTokens.darkAccentBorder
+                                  : LotusTokens.darkSemanticSuccessBorder,
+                            ),
                           ),
-                        ),
-                        child: Text(
-                          destinationKind == _DestinationKind.paymentCode
-                              ? 'Payment code'
-                              : 'Lotus address',
-                          style: TextStyle(
-                            color:
-                                destinationKind == _DestinationKind.paymentCode
-                                ? LotusTokens.darkAccentText
-                                : LotusTokens.darkSemanticSuccessText,
-                            fontSize: LotusTokens.fontSizeXs,
-                            fontWeight: FontWeight.w600,
+                          child: Text(
+                            isPayCode ? 'Payment code' : 'Lotus address',
+                            style: TextStyle(
+                              color: isPayCode
+                                  ? LotusTokens.darkAccentText
+                                  : LotusTokens.darkSemanticSuccessText,
+                              fontSize: LotusTokens.fontSizeXs,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
+                    ),
                   ],
                 ),
                 const SizedBox(height: LotusTokens.space4),
                 TextField(
                   controller: _name,
                   enabled: !_saving,
-                  autofocus: true,
+                  autofocus: widget.contact == null && widget.link == null,
                   maxLength: 120,
                   textInputAction: TextInputAction.next,
+                  onChanged: (_) => _clearErrorIfNeeded(),
                   onSubmitted: (_) => _addressFocus.requestFocus(),
                   textCapitalization: TextCapitalization.words,
                   style: const TextStyle(color: LotusTokens.darkInkPrimary),
@@ -1062,9 +1070,11 @@ class _ContactEditorSheetState extends State<_ContactEditorSheet> {
                   controller: _address,
                   focusNode: _addressFocus,
                   enabled: !_saving,
+                  autofocus: widget.link != null,
                   maxLines: 1,
-                  keyboardType: TextInputType.url,
+                  keyboardType: TextInputType.text,
                   textInputAction: TextInputAction.done,
+                  onChanged: (_) => _clearErrorIfNeeded(),
                   onSubmitted: (_) => _save(),
                   autocorrect: false,
                   enableSuggestions: false,
@@ -1203,32 +1213,41 @@ class _ContactEditorSheetState extends State<_ContactEditorSheet> {
                     const SizedBox(width: LotusTokens.space2),
                     Expanded(
                       flex: 2,
-                      child: ElevatedButton.icon(
-                        onPressed: canSaveAndPay
-                            ? () => _save(payAfter: true)
-                            : null,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: LotusTokens.darkAccentPrimary,
-                          foregroundColor: LotusTokens.darkInkOnAccent,
-                          disabledBackgroundColor: LotusTokens.darkSurfaceMuted,
-                          disabledForegroundColor: LotusTokens.darkInkMuted,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: LotusTokens.space4,
-                            vertical: LotusTokens.space3,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              LotusTokens.radiusPill,
+                      child: ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _address,
+                        builder: (context, value, _) {
+                          final canSaveAndPay =
+                              !_saving &&
+                              _destinationKindFor(value.text) != null;
+                          return ElevatedButton.icon(
+                            onPressed: canSaveAndPay
+                                ? () => _save(payAfter: true)
+                                : null,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: LotusTokens.darkAccentPrimary,
+                              foregroundColor: LotusTokens.darkInkOnAccent,
+                              disabledBackgroundColor:
+                                  LotusTokens.darkSurfaceMuted,
+                              disabledForegroundColor: LotusTokens.darkInkMuted,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: LotusTokens.space4,
+                                vertical: LotusTokens.space3,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  LotusTokens.radiusPill,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        icon: const Icon(Icons.send_rounded, size: 16),
-                        label: const Text(
-                          'Save & Pay',
-                          maxLines: 1,
-                          softWrap: false,
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
+                            icon: const Icon(Icons.send_rounded, size: 16),
+                            label: const Text(
+                              'Save & Pay',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ],
