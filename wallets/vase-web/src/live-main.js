@@ -1,5 +1,6 @@
 import { createApp } from 'vue';
 import { parseSendPaymentIntent, paymentReturnOrigins } from './payment-intent.js';
+import { consumeClaimHashFromLocation, redactGiftSecret } from './gift-claim.js';
 import './style.css';
 
 const hostedPayments = import.meta.env.VITE_VASE_HOSTED_PAYMENTS === '1';
@@ -17,8 +18,21 @@ if (!testnetStatus && location.pathname === '/send') {
     paymentEntry = { error: error.message };
   }
 }
+let claimEntry;
+if (!testnetStatus && (location.pathname === '/claim' || location.pathname === '/c')) {
+  try {
+    const parsed = consumeClaimHashFromLocation(location, history);
+    if (parsed) {
+      claimEntry = { parsed };
+    } else {
+      claimEntry = { error: 'Missing gift claim payload in link.' };
+    }
+  } catch (error) {
+    claimEntry = { error: redactGiftSecret(error?.message || 'Invalid gift claim link.') };
+  }
+}
 const registration = import.meta.env.PROD && 'serviceWorker' in navigator
   ? navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => null) : null;
 const screen = testnetStatus ? import('./TestnetStatus.vue') : import('./WalletAccess.vue');
 void screen.then(({ default: view }) => createApp(view,
-  testnetStatus ? { registration } : { registration: hostedPayments ? registration : null, paymentEntry }).mount('#app'));
+  testnetStatus ? { registration } : { registration: hostedPayments ? registration : null, paymentEntry, claimEntry }).mount('#app'));

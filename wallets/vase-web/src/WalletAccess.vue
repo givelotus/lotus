@@ -18,6 +18,8 @@ import { extractPaymentRequestHash } from './pay-request.js';
 import { submittedReceipt } from './payment-intent.js';
 import { archiveVault, backup, importPairedSeed, openVault, vaultIdentifier, vaultStatus } from './vault.js';
 import WalletPairing from './WalletPairing.vue';
+import GiftClaimView from './GiftClaimView.vue';
+import { paymentChain } from './live-wallet.js';
 import { applyVasePairingBundleData } from './device-pairing.js';
 import { detectExtensionRuntime } from './wallet-nav.js';
 import {
@@ -43,7 +45,7 @@ const LiveWallet = defineAsyncComponent({
   ]),
 });
 
-const props = defineProps({ registration: Promise, paymentEntry: Object });
+const props = defineProps({ registration: Promise, paymentEntry: Object, claimEntry: Object });
 const { updateReady, applying, online, updateError, updated, applyUpdate } =
   useTestnetAppUpdate(props.registration, walletOrigin);
 
@@ -73,6 +75,29 @@ const settingsRecoveryStatus = computed(() =>
 const eraseConfirm = ref('');
 const pendingPaymentRequest = ref(props.paymentEntry?.request ?? null);
 const paymentLinkError = ref(props.paymentEntry?.error ?? '');
+const pendingClaimEntry = ref(props.claimEntry ?? null);
+const claimOverlayOpen = ref(Boolean(props.claimEntry));
+
+async function createQuickWalletForClaim() {
+  if (!checkpoint.value) return;
+  if (vaultStatus(checkpoint.value) !== 'create') {
+    claimOverlayOpen.value = false;
+    error.value = 'Unlock your wallet to claim this Lotus gift.';
+    return;
+  }
+  busy.value = true;
+  error.value = '';
+  try {
+    const quickPass = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+    const opened = await openVault(checkpoint.value, quickPass, 'new', '');
+    seed.value = opened;
+    claimOverlayOpen.value = false;
+  } catch (failure) {
+    error.value = failure?.message || 'Could not create wallet to claim gift.';
+  } finally {
+    busy.value = false;
+  }
+}
 const submittedId = ref(submittedReceipt(location.hash));
 const backupError = ref('');
 const error = ref('');
@@ -522,10 +547,10 @@ onBeforeUnmount(() => {
   </main>
   <div v-else-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <p v-if="accountNotice" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
-    <LiveWallet :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :external-busy="accountBusy"
+    <LiveWallet :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :claim-entry="pendingClaimEntry" :external-busy="accountBusy"
       :has-account-panel="Boolean(sharedAccountWallet && accountChain)" @busy-change="walletBusy = $event"
       @mining-active="miningBusy = $event"
-      @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null" @lock-wallet="lock">
+      @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null" @consume-claim-entry="pendingClaimEntry = null" @lock-wallet="lock">
       <template #settings-backup>
         <section v-if="!accountRecord && canLocalPasskey" class="wallet-setting local-passkey-section" aria-labelledby="wallet-local-passkey">
           <h2 id="wallet-local-passkey">Passkey unlock</h2>
@@ -773,6 +798,18 @@ onBeforeUnmount(() => {
       </div>
     </details>
   </main>
+  <GiftClaimView
+    v-if="!seed && claimOverlayOpen && pendingClaimEntry"
+    :open="true"
+    mode="claim"
+    :parsed-claim="pendingClaimEntry.parsed ?? null"
+    :claim-error="pendingClaimEntry.error ?? ''"
+    :chain="paymentChain"
+    :wallet="null"
+    :busy="busy"
+    @create-wallet-and-claim="createQuickWalletForClaim"
+    @close="claimOverlayOpen = false; pendingClaimEntry = null"
+  />
 </template>
 <style scoped>
 .update-notice {

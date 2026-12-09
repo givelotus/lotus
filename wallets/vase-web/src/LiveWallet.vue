@@ -28,6 +28,8 @@ import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
 import WalletPairing from './WalletPairing.vue';
 import WalletSettingsPanel from './WalletSettingsPanel.vue';
+import RainSheet from './RainSheet.vue';
+import GiftClaimView from './GiftClaimView.vue';
 import { handleWebPairingNavigationMessage } from './device-pairing.js';
 import { formatVaseServerDisplayHost, getVaseServerOrigin } from './server-config.js';
 import { loadEncryptedRecipeVault } from './password-vault.js';
@@ -84,10 +86,11 @@ const props = defineProps({
   seed: { type: Uint8Array, required: true },
   checkpoint: { type: String, default: '' },
   paymentRequest: { type: Object, default: null },
+  claimEntry: { type: Object, default: null },
   externalBusy: { type: Boolean, default: false },
   hasAccountPanel: { type: Boolean, default: false },
 });
-const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'lock-wallet', 'mining-active']);
+const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'consume-claim-entry', 'lock-wallet', 'mining-active']);
 const miningEnabled = typeof __VASE_MINING_ENABLED__ !== 'undefined' && __VASE_MINING_ENABLED__;
 const WalletMining = miningEnabled ? defineAsyncComponent(() => import('./WalletMining.vue')) : null;
 const miningVisited = ref(false);
@@ -236,6 +239,9 @@ const inboxUpdates = computed(() => inboxItems.value.filter(item => item.section
 const inboxUnreadCount = computed(() => inboxItems.value.filter(item => !item.read).length);
 const saveContactPrompt = ref(null);
 const saveContactPromptStatus = ref('');
+const rainOpen = ref(false);
+const giftOpen = ref(Boolean(props.claimEntry));
+const giftMode = ref(props.claimEntry ? 'claim' : 'create');
 
 const payreqServerOrigin = computed(() => walletOrigin || DEFAULT_PAYREQ_SERVER_ORIGIN);
 
@@ -1641,6 +1647,8 @@ onBeforeUnmount(() => {
           <div class="wallet-actions ledger-header-actions">
             <button type="button" :disabled="!walletReady || busy || !!unresolved" @click="compose()">Send XPI</button>
             <button type="button" class="secondary" :disabled="!walletReady || busy" @click="receive">Receive XPI</button>
+            <button type="button" class="secondary" :disabled="!walletReady || busy || !!unresolved" data-testid="open-rain-btn" @click="rainOpen = true">Lotus Rain</button>
+            <button type="button" class="secondary" :disabled="!walletReady || busy || !!unresolved" data-testid="open-gift-btn" @click="giftMode = 'create'; giftOpen = true">Gift XPI</button>
           </div>
         </div>
         <p v-if="error || syncError" role="alert" class="error">{{ error || syncError }}</p>
@@ -2414,6 +2422,39 @@ onBeforeUnmount(() => {
     </section>
     </div>
     </div>
+
+    <RainSheet
+      :open="rainOpen"
+      :wallet="wallet"
+      :chain="paymentChain"
+      :spendable-atoms="balance ?? 0n"
+      :contacts="savedContacts"
+      :price-reference="priceReference"
+      :sender-name="shippingName"
+      :sender-payment-code="paymentCodeAddress"
+      :sender-keys="getWalletPaymentCodeKeys()"
+      :checkpoint="props.checkpoint"
+      :payreq-server-origin="payreqServerOrigin"
+      :busy="busy"
+      @close="rainOpen = false"
+      @complete="() => void sync()"
+    />
+
+    <GiftClaimView
+      :open="giftOpen"
+      :mode="giftMode"
+      :parsed-claim="props.claimEntry?.parsed ?? null"
+      :claim-error="props.claimEntry?.error ?? ''"
+      :wallet="wallet"
+      :chain="paymentChain"
+      :seed="props.seed"
+      :checkpoint="props.checkpoint"
+      :spendable-atoms="balance ?? 0n"
+      :price-reference="priceReference"
+      :busy="busy"
+      @close="giftOpen = false; if (giftMode === 'claim') emit('consume-claim-entry')"
+      @complete="() => void sync()"
+    />
 
     <div
       v-if="inboxOpen"
