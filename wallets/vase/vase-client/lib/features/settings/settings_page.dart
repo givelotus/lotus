@@ -1,10 +1,7 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:vase/config/constants.dart';
@@ -12,11 +9,8 @@ import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/location/location_consent_modal.dart';
 import 'package:vase/features/pairing/pairing_page.dart';
-import 'package:vase/features/passwords/passwords_page.dart';
 import 'package:vase/features/push/push_client.dart';
-import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/features/settings/recovery_page.dart';
-import 'package:lotus_dart/bip39/bip39.dart';
 
 final packageInfoFuture = PackageInfo.fromPlatform();
 
@@ -35,10 +29,6 @@ class SettingsPage extends HookWidget {
         ? context.pop()
         : context.go('/');
 
-    final showSeedTextController = useTextEditingController();
-    final showPasswordTextController = useTextEditingController();
-    final newSeedController = useTextEditingController();
-    final newPasswordController = useTextEditingController();
     final pushPrefs = useMemoized(() => SecurePushPreferencesStore(), const []);
     final coarseLocationEnabled = useState<bool>(false);
 
@@ -54,184 +44,7 @@ class SettingsPage extends HookWidget {
       };
     }, const []);
 
-    void showSeedDialog() {
-      showDialog(
-        useSafeArea: false,
-        context: context,
-        builder: (context) {
-          final walletModel = context.watch<WalletModel>();
-          showSeedTextController.text = walletModel.seed ?? '';
-          showPasswordTextController.text = walletModel.password ?? '';
-          return Stack(
-            children: [
-              const IgnorePointer(
-                child: Scaffold(backgroundColor: Colors.transparent),
-              ),
-              AlertDialog(
-                title: showSeedTextController.text.isNotEmpty
-                    ? const Text('Seed Phrase')
-                    : null,
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (showSeedTextController.text.isEmpty)
-                      const Center(child: CircularProgressIndicator()),
-                    if (showSeedTextController.text.isNotEmpty) ...[
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              maxLines: null,
-                              minLines: 2,
-                              controller: showSeedTextController,
-                              readOnly: true,
-                              decoration: const InputDecoration(
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.fromLTRB(6, 0, 6, 0),
-                            child: OutlinedButton(
-                              onPressed: () {
-                                Clipboard.setData(
-                                  ClipboardData(
-                                    text: showSeedTextController.text,
-                                  ),
-                                );
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Copied seed to Clipboard'),
-                                    duration: Duration(seconds: 1),
-                                  ),
-                                );
-                              },
-                              child: const Icon(Icons.copy),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(0, 12, 0, 12),
-                        child: Text('Password (Optional)'),
-                      ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              maxLines: null,
-                              minLines: 2,
-                              controller: showPasswordTextController,
-                              readOnly: true,
-                              decoration: const InputDecoration(
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
-      );
-    }
-
-    void showEnterSeedDialog() {
-      showDialog(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Enter Seed Phrase'),
-          contentPadding: stdPadding,
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(0, 12, 0, 12),
-                  child: Text('Seed'),
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        maxLines: null,
-                        minLines: 2,
-                        controller: newSeedController,
-                        readOnly: false,
-                        decoration: const InputDecoration(
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(0, 12, 0, 12),
-                  child: Text('Password (Optional)'),
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        maxLines: null,
-                        minLines: 2,
-                        controller: newPasswordController,
-                        readOnly: false,
-                        decoration: const InputDecoration(
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () async {
-                final mnemonicGenerator = Mnemonic();
-                final enteredSeed = newSeedController.text.trim().toLowerCase();
-                final enteredPassword = newPasswordController.text;
-
-                if (!mnemonicGenerator.validateMnemonic(enteredSeed)) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Invalid Seed Phrase'),
-                      duration: Duration(seconds: 1),
-                    ),
-                  );
-                  return;
-                }
-
-                final walletModel = context.read<WalletModel>();
-                try {
-                  await walletModel.setSeed(
-                    enteredSeed,
-                    password: enteredPassword,
-                  );
-                  if (context.mounted) Navigator.of(context).pop();
-                } catch (_) {
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Could not save the wallet.')),
-                  );
-                }
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      );
-    }
-
-    Future<void> Function() _launchUrl(String url) => () async {
+    Future<void> Function() launchExternalUrl(String url) => () async {
       final uri = Uri.tryParse(url);
       if (uri == null) {
         Sentry.captureMessage('Invalid URL: $url');
@@ -312,37 +125,36 @@ class SettingsPage extends HookWidget {
                 children: [
                   ListTile(
                     dense: true,
-                    title: const Text('Seed Phrase'),
+                    title: const Text('Recovery Code'),
+                    subtitle: const Text(
+                      'Codex32 backup & Shamir Recovery Shares',
+                    ),
                     leading: const Icon(
                       Icons.key_outlined,
-                      color: LotusTokens.darkAccentPrimary,
-                    ),
-                    trailing: const Icon(Icons.keyboard_arrow_right),
-                    onTap: () => showSeedDialog(),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    dense: true,
-                    title: const Text('Import Seed Phrase'),
-                    leading: const Icon(
-                      Icons.upload,
-                      color: LotusTokens.darkAccentPrimary,
-                    ),
-                    trailing: const Icon(Icons.keyboard_arrow_right),
-                    onTap: () => showEnterSeedDialog(),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    dense: true,
-                    title: const Text('Recovery & backup'),
-                    leading: const Icon(
-                      Icons.shield_outlined,
                       color: LotusTokens.darkAccentPrimary,
                     ),
                     trailing: const Icon(Icons.keyboard_arrow_right),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => const RecoveryPage(),
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    dense: true,
+                    title: const Text('Restore Recovery Code'),
+                    subtitle: const Text(
+                      'Restore from Codex32 code or Recovery Shares',
+                    ),
+                    leading: const Icon(
+                      Icons.upload,
+                      color: LotusTokens.darkAccentPrimary,
+                    ),
+                    trailing: const Icon(Icons.keyboard_arrow_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const RecoveryPage(initialRestore: true),
                       ),
                     ),
                   ),
@@ -359,24 +171,6 @@ class SettingsPage extends HookWidget {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => const PairingPage(),
-                      ),
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    dense: true,
-                    title: const Text('Passwords'),
-                    subtitle: const Text(
-                      'Deterministic site passwords & encrypted recipes',
-                    ),
-                    leading: const Icon(
-                      Icons.password_outlined,
-                      color: LotusTokens.darkAccentPrimary,
-                    ),
-                    trailing: const Icon(Icons.keyboard_arrow_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const PasswordsPage(),
                       ),
                     ),
                   ),
@@ -470,7 +264,7 @@ class SettingsPage extends HookWidget {
                     title: const Text('Community'),
                     leading: const Icon(Icons.group),
                     trailing: const Icon(Icons.keyboard_arrow_right),
-                    onTap: _launchUrl('https://t.me/TheLotusNetwork'),
+                    onTap: launchExternalUrl('https://t.me/TheLotusNetwork'),
                   ),
                   const Divider(height: 1),
                   ListTile(
