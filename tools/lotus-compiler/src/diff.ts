@@ -175,14 +175,17 @@ function sourceTextOf(artifact: ArtifactWithSemantics): string | undefined {
   return undefined;
 }
 
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder();
+
 function sliceSpan(
   sourceText: string | undefined,
   span: { readonly start: number; readonly end: number; readonly module?: string } | undefined,
 ): string | undefined {
   if (!sourceText || !span || span.module !== undefined) return undefined;
-  const buf = Buffer.from(sourceText, 'utf8');
+  const buf = utf8Encoder.encode(sourceText);
   if (span.start < 0 || span.end < span.start || span.end > buf.length) return undefined;
-  const text = buf.subarray(span.start, span.end).toString('utf8').trim();
+  const text = utf8Decoder.decode(buf.subarray(span.start, span.end)).trim();
   return text.length > 0 ? text : undefined;
 }
 

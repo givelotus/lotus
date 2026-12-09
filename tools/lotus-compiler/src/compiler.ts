@@ -25,12 +25,34 @@ export type PaymentArtifact = {
   staticResources: { scriptBytes: number; opcodes: 2; maxStackItems: 2; dynamicSignatureCheck: true };
 };
 
-export function hex(bytes: Uint8Array): string { return Buffer.from(bytes).toString('hex'); }
+const HEX_ALPHABET = '0123456789abcdef';
+export function hex(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i]!;
+    out += HEX_ALPHABET[b >>> 4]! + HEX_ALPHABET[b & 0x0f]!;
+  }
+  return out;
+}
 export function unhex(value: string, length?: number): Uint8Array {
   if (!/^(?:[0-9a-f]{2})*$/.test(value) || (length !== undefined && value.length !== length * 2)) throw new Error(`expected lowercase hex${length === undefined ? '' : ` of ${length} bytes`}`);
-  return Uint8Array.from(Buffer.from(value, 'hex'));
+  const out = new Uint8Array(value.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(value.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
 }
-export function concat(...parts: Uint8Array[]): Uint8Array { return Uint8Array.from(Buffer.concat(parts)); }
+export function concat(...parts: Uint8Array[]): Uint8Array {
+  let total = 0;
+  for (const part of parts) total += part.length;
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
+}
 export function cs(n: number): Uint8Array {
   if (!Number.isSafeInteger(n) || n < 0) throw new Error('invalid CompactSize');
   if (n < 253) return Uint8Array.of(n);

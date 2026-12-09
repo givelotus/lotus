@@ -335,7 +335,10 @@ type Paint = (style: 'error' | 'warning' | 'note' | 'help' | 'gutter' | 'bold' |
 const ANSI: Record<string, string> = { error: '1;31', warning: '1;33', note: '1;36', help: '1;32', gutter: '1;34', bold: '1', secondary: '1;34' };
 
 /** Whether to colour output for a stream: TTY and NO_COLOR unset (FORCE_COLOR forces). */
-export function shouldColor(stream: { isTTY?: boolean }, env: Record<string, string | undefined> = process.env): boolean {
+export function shouldColor(
+  stream: { isTTY?: boolean },
+  env: Record<string, string | undefined> = typeof process !== 'undefined' && process?.env ? process.env : {},
+): boolean {
   if (env.NO_COLOR !== undefined && env.NO_COLOR !== '') return false;
   if (env.FORCE_COLOR !== undefined && env.FORCE_COLOR !== '0') return true;
   return !!stream.isTTY;
