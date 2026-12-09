@@ -6,10 +6,16 @@ import {createServer, request} from 'node:http';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
+import {
+  encodeEmptyPagedResponse,
+  encodeLotusBlockResponse,
+  encodeLotusError,
+  encodeLotusStatusResponse,
+} from '../chronik-proto.mjs';
 
 const proposalPath = '../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json';
 const id = 'lotus-v2-public-testnet-1';
-const api = '/v1/explorer';
+const api = '/api/v1/explorer';
 const checkpoint = '12' + 'ab'.repeat(31);
 
 async function loadProposalRegistry() {
@@ -95,7 +101,7 @@ async function expectRefusal(child, message) {
 async function stageReleaseFixture(t, registry) {
   const directory = await mkdtemp(join(tmpdir(), 'explorer-public-testnet-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
-  for (const file of ['server.mjs', 'oracle-source.mjs', 'oracle-api.mjs', 'native-read-gate.mjs', 'economic-data.mjs', 'durable-history.mjs', 'index.html', 'favicon.png', 'icon-512.png', 'manifest.webmanifest', 'style.css', 'dist']) {
+  for (const file of ['server.mjs', 'chronik-proto.mjs', 'oracle-source.mjs', 'oracle-api.mjs', 'native-read-gate.mjs', 'economic-data.mjs', 'durable-history.mjs', 'index.html', 'favicon.png', 'icon-512.png', 'manifest.webmanifest', 'style.css', 'dist']) {
     await cp(file, join(directory, file), {recursive: true});
   }
   await writeFile(join(directory, 'dist', 'network-profiles.json'), JSON.stringify(registry));
@@ -130,25 +136,39 @@ async function checkPublicReads(t, deployed) {
   let changeStatusPublication = false;
   let metricsAvailable = true;
   const calls = [];
+  const epochHex = 'ee'.repeat(16);
   const upstream = createServer((incoming, response) => {
     calls.push(incoming.url);
-    const epoch = {generation: '1', service_epoch: 'fixture'};
+    const epoch = {generation: '1', service_epoch: epochHex};
     const snapshot = {...binding, ...epoch, tip: tip.block_id, height: tip.height};
-    const changed = incoming.url === api + '/status'
+    const changed = incoming.url === '/status'
       ? ++statusReads % 2 === 0 && changeStatusPublication
-      : changeReadPublication && incoming.url.startsWith(api + '/transactions/');
-    const result = incoming.url === api + '/status'
-      ? {ready: true, binding, ...epoch, generation: changed ? '2' : epoch.generation,
-        indexed_anchor: tip, authoritative_anchor: authoritative, capabilities: {blocks: true, transactions: metricsAvailable, outputs: true}}
-      : incoming.url === api + '/blocks/by-height/1'
-        ? {data: {height: '1', block_id: reportedCheckpoint}, snapshot}
-        : {data: [], snapshot: changed ? {...snapshot, generation: '2'} : snapshot};
-    if (missingTransaction && incoming.url.startsWith(api + '/transactions/')) {
-      response.statusCode = 404;
-      result.error = {code: 'not_in_covered_chain'};
+      : changeReadPublication && incoming.url.startsWith('/explorer/transactions/');
+    response.setHeader('content-type', 'application/x-protobuf');
+    if (incoming.url === '/status') {
+      response.end(encodeLotusStatusResponse({
+        ready: true, binding, ...epoch, generation: changed ? '2' : epoch.generation,
+        indexed_anchor: tip, authoritative_anchor: authoritative,
+        capabilities: {blocks: true, transactions: metricsAvailable, outputs: true},
+      }));
+      return;
     }
-    response.setHeader('content-type', 'application/json');
-    response.end(JSON.stringify({api_version: '1', ...result}));
+    if (incoming.url === '/explorer/blocks/by-height/1') {
+      response.end(encodeLotusBlockResponse({
+        data: {height: '1', block_id: reportedCheckpoint}, snapshot,
+      }));
+      return;
+    }
+    const respSnap = changed ? {...snapshot, generation: '2'} : snapshot;
+    if (missingTransaction && incoming.url.startsWith('/explorer/transactions/')) {
+      response.statusCode = 404;
+      response.end(encodeLotusError({
+        error: {code: 'not_in_covered_chain', meaning: 'Missing'},
+        snapshot: respSnap,
+      }));
+      return;
+    }
+    response.end(encodeEmptyPagedResponse({snapshot: respSnap}));
   });
   upstream.listen(0, '127.0.0.1');
   await once(upstream, 'listening');
@@ -208,7 +228,7 @@ async function checkPublicReads(t, deployed) {
   metricsAvailable = true;
   const forwarded = calls.length;
   assert.equal(await status(port, api + '/unlisted'), 404);
-  assert.equal(await status(port, '/v2/status'), 404);
+  assert.equal(await status(port, '/status'), 404);
   assert.equal(await status(port, api + '/blocks', {method: 'POST'}), 405);
   assert.equal(calls.length, forwarded);
   authoritative = {...tip, height: '6'};

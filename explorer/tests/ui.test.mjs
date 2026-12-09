@@ -23,7 +23,7 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  let pendingOutputs;
  globalThis.fetch=async function(url,options){
   assert.equal(this,globalThis);
-  const u=new URL(url),path=u.pathname.replace('/v1/explorer','');calls.push({path,url:String(url),options});
+  const u=new URL(url),path=u.pathname.replace('/api/v1/explorer','');calls.push({path,url:String(url),options});
   if(fail)return Response.json({api_version:'1',error:{code:'index_unavailable',meaning:'Busy'},snapshot:null,coverage:null},{status:503});
   if(stale>0){stale--;return Response.json({api_version:'1',error:{code:'stale_snapshot',meaning:'Changed'},snapshot:env({}).snapshot,coverage:env({}).coverage},{status:409});}
   if(path==='/status')return Response.json({api_version:'1',ready:true,reason:'ready',indexed_anchor:{block_id:h,height:'0'},authoritative_anchor:{block_id:h,height:'0'},service_epoch:'synthetic-epoch',generation:'1',binding:{chain_id:h,genesis:h,profile_id:h},coverage:env({}).coverage,capabilities:{blocks:true,transactions:true,transaction_wire:true,outputs:true,assets:true,asset_events:true,branches:true,accepted_pool:false,detached_history:false,finality:false},limits:{request_bytes:'32768',response_bytes:'262144',page_size:'100',cursor_bytes:'2048',wire_chunk_bytes:'32768',examined_records:'1024',key_reads:'4096'}});

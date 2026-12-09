@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -12,6 +11,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/givelotus/lotus/explorer/stats/chronikpb"
 )
 
 const (
@@ -79,220 +80,168 @@ func targetFacts(bits uint32) (*big.Int, *big.Int, error) {
 	return work, difficulty, nil
 }
 
-type economicEnvelope struct {
-	Version  string          `json:"api_version"`
-	Token    string          `json:"snapshot_token"`
-	Snapshot snapshot        `json:"snapshot"`
-	Coverage coverage        `json:"coverage"`
-	Data     json.RawMessage `json:"data"`
-}
-
-func (s source) pinned(ctx context.Context, obs observation, route string, query url.Values, out any) error {
-	if query == nil {
-		query = make(url.Values)
-	}
-	query.Set("snapshot_token", obs.token)
-	var envelope economicEnvelope
-	if err := s.get(ctx, route, query, &envelope); err != nil {
-		return err
-	}
-	if envelope.Snapshot.binding != s.id.Binding {
+func (s source) checkPinnedEnvelope(obs observation, token string, pbSnap *chronikpb.LotusSnapshot, pbCov *chronikpb.LotusCoverage) error {
+	snap, snapOK := pbSnapshot(pbSnap)
+	if !snapOK || snap.binding != s.id.Binding {
 		return errIdentity
 	}
-	if envelope.Token != obs.token || envelope.Snapshot != obs.snapshot {
+	if token != obs.token || snap != obs.snapshot {
 		return errStalePin
 	}
-	if envelope.Version != "1" || !envelope.Coverage.covers(obs.snapshot.Height) || len(envelope.Data) == 0 || json.Unmarshal(envelope.Data, out) != nil {
+	cov, covOK := pbCoverage(pbCov)
+	if !covOK || !cov.covers(obs.snapshot.Height) {
 		return errors.New("invalid pinned economic data")
 	}
 	return nil
 }
 
-type nativeHeader struct {
-	Prev      string `json:"prev_id"`
-	Bits      string `json:"bits"`
-	Time      string `json:"time"`
-	Nonce     string `json:"nonce"`
-	Version   string `json:"version"`
-	Size      string `json:"size"`
-	Height    string `json:"height"`
-	TxRoot    string `json:"tx_root"`
-	StateRoot string `json:"state_root"`
-}
-
-type nativeBlockDetail struct {
-	Hash          string       `json:"block_id"`
-	Parent        string       `json:"prev_id"`
-	Height        string       `json:"height"`
-	Time          string       `json:"time"`
-	Size          string       `json:"size"`
-	Txs           string       `json:"tx_count"`
-	Status        string       `json:"status"`
-	Confirmations string       `json:"confirmations"`
-	Body          string       `json:"body_availability"`
-	Header        nativeHeader `json:"header"`
-	Wire          string       `json:"header_wire"`
-}
-
-func readNativeHeader(b block, obs observation, d nativeBlockDetail) (uint32, error) {
-	h := d.Header
-	wire, err := hex.DecodeString(d.Wire)
-	bits, ok := unsigned(h.Bits, math.MaxUint32)
-	size, sizeOK := strconv.ParseUint(h.Size, 10, 64)
-	if err != nil || len(wire) != 134 || hex.EncodeToString(wire) != d.Wire || !ok || sizeOK != nil || !digits.MatchString(h.Size) || size < 134 ||
-		d.Hash != b.hash || d.Parent != b.parent || d.Height != strconv.FormatInt(b.height, 10) || d.Time != strconv.FormatInt(b.timestamp, 10) ||
-		d.Txs != strconv.FormatInt(b.txs, 10) || d.Status != "confirmed" || d.Confirmations != strconv.FormatInt(obs.height-b.height+1, 10) ||
-		d.Body != "complete" || d.Size != h.Size || h.Prev != b.parent || h.Height != d.Height || h.Time != d.Time ||
-		h.Version != "2" || hex.EncodeToString(wire[:32]) != h.Prev || binary.LittleEndian.Uint32(wire[32:36]) != uint32(bits) ||
+func readNativeHeader(b block, obs observation, d *chronikpb.LotusBlockDetail) (uint32, error) {
+	if d == nil || d.GetSummary() == nil || d.GetHeader() == nil {
+		return 0, errors.New("missing native block detail")
+	}
+	sum := d.GetSummary()
+	h := d.GetHeader()
+	wire := d.GetHeaderWire()
+	sumHash, ok1 := pbHash(sum.GetBlockId())
+	sumParent, ok2 := pbHash(sum.GetPrevId())
+	hPrev, ok3 := pbHash(h.GetPrevId())
+	hTxRoot, ok4 := pbHash(h.GetTxRoot())
+	hStateRoot, ok5 := pbHash(h.GetStateRoot())
+	bits := h.GetBits()
+	size := h.GetSize()
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || len(wire) != 134 || size < 134 ||
+		sumHash != b.hash || sumParent != b.parent || int64(sum.GetHeight()) != b.height || int64(sum.GetTime()) != b.timestamp ||
+		int64(sum.GetTxCount()) != b.txs || sum.GetStatus() != "confirmed" || sum.GetConfirmations() != uint64(obs.height-b.height+1) ||
+		d.GetBodyAvailability() != "complete" || sum.GetSize() != size || hPrev != b.parent || h.GetHeight() != uint64(b.height) || h.GetTime() != uint64(b.timestamp) ||
+		h.GetVersion() != 2 || hex.EncodeToString(wire[:32]) != hPrev || binary.LittleEndian.Uint32(wire[32:36]) != bits ||
 		int64(binary.LittleEndian.Uint64(append(append([]byte(nil), wire[36:42]...), 0, 0))) != b.timestamp ||
-		h.Nonce != strconv.FormatUint(binary.LittleEndian.Uint64(wire[42:50]), 10) || binary.LittleEndian.Uint32(wire[50:54]) != 2 ||
+		h.GetNonce() != binary.LittleEndian.Uint64(wire[42:50]) || binary.LittleEndian.Uint32(wire[50:54]) != 2 ||
 		binary.LittleEndian.Uint64(wire[54:62]) != size || binary.LittleEndian.Uint64(wire[62:70]) != uint64(b.height) ||
-		h.TxRoot != hex.EncodeToString(wire[70:102]) || h.StateRoot != hex.EncodeToString(wire[102:134]) {
+		hTxRoot != hex.EncodeToString(wire[70:102]) || hStateRoot != hex.EncodeToString(wire[102:134]) {
 		return 0, errors.New("native economic block header disagrees with canonical facts or wire bytes")
 	}
-	return uint32(bits), nil
+	return bits, nil
 }
 
-type nativePage[T any] struct {
-	Items     []T             `json:"items"`
-	Next      json.RawMessage `json:"next_cursor"`
-	Exhausted *bool           `json:"exhausted"`
-}
-
-func exactNativePage[T any](page nativePage[T], count int, terminal bool) (string, error) {
-	if len(page.Items) != count || page.Exhausted == nil || *page.Exhausted != terminal {
+func exactNativePage(itemCount int, exhausted bool, nextCursor string, wantCount int, terminal bool) (string, error) {
+	if itemCount != wantCount || exhausted != terminal {
 		return "", errors.New("incomplete native economic page")
 	}
 	if terminal {
-		if string(page.Next) != "null" {
+		if nextCursor != "" {
 			return "", errors.New("native terminal page has cursor")
 		}
 		return "", nil
 	}
-	var next string
-	if json.Unmarshal(page.Next, &next) != nil || strings.TrimSpace(next) == "" || len(next) > 2048 {
+	if strings.TrimSpace(nextCursor) == "" || len(nextCursor) > 2048 {
 		return "", errors.New("invalid native economic cursor")
 	}
-	return next, nil
+	return nextCursor, nil
 }
 
-type nativeTx struct {
-	ID            string `json:"txid"`
-	Hash          string `json:"txhash"`
-	Status        string `json:"status"`
-	Confirmations string `json:"confirmations"`
-	Inputs        string `json:"input_count"`
-	Outputs       string `json:"output_count"`
-	Location      struct {
-		Block  string `json:"block_id"`
-		Height string `json:"height"`
-		Index  string `json:"tx_index"`
-	} `json:"location"`
+type validatedTx struct {
+	id, hash string
+	index    int
+	outputs  int
 }
 
-func validateTx(b block, obs observation, tx nativeTx, index int) (int, error) {
-	outputs, ok := unsigned(tx.Outputs, math.MaxUint32)
-	_, inputsOK := unsigned(tx.Inputs, math.MaxUint32)
-	if !ok || !inputsOK || !hashPattern.MatchString(tx.ID) || tx.ID == zeroHash || !hashPattern.MatchString(tx.Hash) || tx.Hash == zeroHash ||
-		tx.Status != "confirmed" || tx.Confirmations != strconv.FormatInt(obs.height-b.height+1, 10) || tx.Location.Block != b.hash ||
-		tx.Location.Height != strconv.FormatInt(b.height, 10) || tx.Location.Index != strconv.Itoa(index) ||
-		(index == 0 && (tx.Inputs != "1" || outputs == 0)) {
-		return 0, errors.New("invalid pinned native transaction identity")
+func validateTx(b block, obs observation, tx *chronikpb.LotusTxSummary, index int) (validatedTx, error) {
+	if tx == nil || tx.GetLocation() == nil {
+		return validatedTx{}, errors.New("invalid pinned native transaction identity")
 	}
-	return int(outputs), nil
+	txid, ok1 := pbHash(tx.GetTxid())
+	txhash, ok2 := pbHash(tx.GetTxhash())
+	locBlock, ok3 := pbHash(tx.GetLocation().GetBlockId())
+	outputs := tx.GetOutputCount()
+	if !ok1 || !ok2 || !ok3 || txid == zeroHash || txhash == zeroHash ||
+		tx.GetStatus() != "confirmed" || tx.GetConfirmations() != uint64(obs.height-b.height+1) ||
+		locBlock != b.hash || int64(tx.GetLocation().GetHeight()) != b.height || int(tx.GetLocation().GetTxIndex()) != index ||
+		(index == 0 && (tx.GetInputCount() != 1 || outputs == 0)) {
+		return validatedTx{}, errors.New("invalid pinned native transaction identity")
+	}
+	return validatedTx{id: txid, hash: txhash, index: index, outputs: int(outputs)}, nil
 }
 
-type nativeInput struct {
-	Index     string          `json:"input_index"`
-	Flags     string          `json:"flags"`
-	Kind      string          `json:"kind"`
-	Prev      string          `json:"prev_txid"`
-	PrevIndex string          `json:"prev_index"`
-	Sequence  string          `json:"sequence"`
-	Path      json.RawMessage `json:"path_index"`
-	Witnesses string          `json:"witness_count"`
-	Resolved  struct {
-		Availability string `json:"availability"`
-	} `json:"resolved_coin"`
+func validCoinbaseInput(b block, i *chronikpb.LotusTxInputRecord) bool {
+	if i == nil || i.GetResolvedCoin() == nil {
+		return false
+	}
+	prev, ok := pbHash(i.GetPrevTxid())
+	if !ok {
+		return false
+	}
+	sentinel := prev == zeroHash && i.GetPrevIndex() == math.MaxUint32
+	contextual := prev == b.parent && int64(i.GetPrevIndex()) == b.height
+	return i.GetInputIndex() == 0 && i.GetFlags() == 2 && i.GetKind() == "coinbase" &&
+		(sentinel || contextual) && i.GetSequence() == math.MaxUint32 && i.PathIndex == nil &&
+		i.GetWitnessCount() == 0 && i.GetResolvedCoin().GetAvailability() == "not_applicable"
 }
 
-func validCoinbaseInput(b block, i nativeInput) bool {
-	prevIndex, ok := unsigned(i.PrevIndex, math.MaxUint32)
-	sentinel := i.Prev == zeroHash && i.PrevIndex == "4294967295"
-	contextual := i.Prev == b.parent && ok && prevIndex == b.height
-	return i.Index == "0" && i.Flags == "2" && i.Kind == "coinbase" && (sentinel || contextual) && i.Sequence == "4294967295" && string(i.Path) == "null" && i.Witnesses == "0" && i.Resolved.Availability == "not_applicable"
-}
-
-type nativeOutput struct {
-	ID        string     `json:"txid"`
-	Index     string     `json:"out_idx"`
-	Value     string     `json:"value"`
-	Flags     string     `json:"flags"`
-	HasToken  *bool      `json:"has_token"`
-	IsBurn    *bool      `json:"is_burn"`
-	HasState  *bool      `json:"has_state"`
-	TokenID   string     `json:"token_id"`
-	StateRoot string     `json:"state_root"`
-	Branches  []string   `json:"branches"`
-	Paths     [][]string `json:"paths"`
-	Creation  struct {
-		ID     string `json:"txid"`
-		Hash   string `json:"txhash"`
-		Block  string `json:"block_id"`
-		Height string `json:"height"`
-		Index  string `json:"tx_index"`
-	} `json:"creation"`
-}
-
-func readNativeOutput(b block, tx nativeTx, index int, o nativeOutput) (int64, int64, error) {
-	flags, flagsOK := unsigned(o.Flags, 5)
-	amount, amountOK := unsigned(o.Value, 1<<62)
-	if !flagsOK || !amountOK || o.ID != tx.ID || o.Index != strconv.Itoa(index) || o.Creation.ID != tx.ID || o.Creation.Hash != tx.Hash ||
-		o.Creation.Block != b.hash || o.Creation.Height != strconv.FormatInt(b.height, 10) || o.Creation.Index != tx.Location.Index ||
-		o.HasToken == nil || o.HasState == nil || o.IsBurn == nil || *o.HasToken != (flags&1 != 0) || *o.IsBurn != (flags&2 != 0) || *o.HasState != (flags&4 != 0) ||
-		!hashPattern.MatchString(o.TokenID) || (o.TokenID != zeroHash) != *o.HasToken || !hashPattern.MatchString(o.StateRoot) || (o.StateRoot != zeroHash) != *o.HasState ||
-		len(o.Branches) < 1 || len(o.Branches) > 16 || o.Paths == nil || len(o.Paths) > 16 || (len(o.Paths) == 0) != *o.IsBurn {
+func readNativeOutput(b block, tx validatedTx, index int, o *chronikpb.LotusOutputRecord) (int64, int64, error) {
+	if o == nil || o.GetCreation() == nil {
 		return 0, 0, errors.New("invalid pinned native output")
 	}
-	for _, branch := range o.Branches {
-		if !hashPattern.MatchString(branch) {
+	outTxID, ok1 := pbHash(o.GetTxid())
+	creTxID, ok2 := pbHash(o.GetCreation().GetTxid())
+	creTxHash, ok3 := pbHash(o.GetCreation().GetTxhash())
+	creBlock, ok4 := pbHash(o.GetCreation().GetBlockId())
+	tokenID, ok5 := pbHash(o.GetTokenId())
+	stateRoot, ok6 := pbHash(o.GetStateRoot())
+	flags := o.GetFlags()
+	amount := o.GetValue()
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || flags > 5 || amount > 1<<62 ||
+		outTxID != tx.id || int(o.GetOutIdx()) != index || creTxID != tx.id || creTxHash != tx.hash ||
+		creBlock != b.hash || int64(o.GetCreation().GetHeight()) != b.height || int(o.GetCreation().GetTxIndex()) != tx.index ||
+		o.GetHasToken() != (flags&1 != 0) || o.GetIsBurn() != (flags&2 != 0) || o.GetHasState() != (flags&4 != 0) ||
+		(tokenID != zeroHash) != o.GetHasToken() || (stateRoot != zeroHash) != o.GetHasState() ||
+		len(o.GetBranches()) < 1 || len(o.GetBranches()) > 16 || len(o.GetPaths()) > 16 || (len(o.GetPaths()) == 0) != o.GetIsBurn() {
+		return 0, 0, errors.New("invalid pinned native output")
+	}
+	for _, branch := range o.GetBranches() {
+		if _, ok := pbHash(branch); !ok {
 			return 0, 0, errors.New("invalid native output branch")
 		}
 	}
-	for _, path := range o.Paths {
-		if len(path) < 1 || len(path) > 16 {
+	for _, path := range o.GetPaths() {
+		if path == nil || len(path.GetIndices()) < 1 || len(path.GetIndices()) > 16 {
 			return 0, 0, errors.New("invalid native output path")
 		}
 		previous := int64(-1)
-		for _, entry := range path {
-			pos, ok := unsigned(entry, uint64(len(o.Branches)-1))
-			if !ok || pos <= previous {
+		for _, entry := range path.GetIndices() {
+			pos := int64(entry)
+			if pos >= int64(len(o.GetBranches())) || pos <= previous {
 				return 0, 0, errors.New("invalid native output path order")
 			}
 			previous = pos
 		}
 	}
-	return flags, amount, nil
+	return int64(flags), int64(amount), nil
 }
 
 // All output pages are pinned to one observation; a partially read transaction
 // never contributes a burn or payout value. Burns here are explicit native
 // IS_BURN outputs only (flags=2); token units, fees and expiry are distinct.
-func (s source) readTxOutputs(ctx context.Context, obs observation, b block, tx nativeTx, count int) (payout, burn *big.Int, plain bool, err error) {
+func (s source) readTxOutputs(ctx context.Context, obs observation, b block, tx validatedTx, count int) (payout, burn *big.Int, plain bool, err error) {
 	payout, burn, plain = new(big.Int), new(big.Int), true
 	seen := make(map[string]bool)
 	cursor := ""
 	for offset := 0; offset < count; {
-		query := url.Values{"page_size": {strconv.Itoa(min(outputPageSize, count))}}
+		query := url.Values{
+			"page_size":      {strconv.Itoa(min(outputPageSize, count))},
+			"snapshot_token": {obs.token},
+		}
 		if cursor != "" {
 			query.Set("cursor", cursor)
 		}
-		var page nativePage[nativeOutput]
-		if err = s.pinned(ctx, obs, "transactions/by-id/"+tx.ID+"/outputs", query, &page); err != nil {
+		var page chronikpb.LotusTxOutputsResponse
+		if err = s.get(ctx, "/explorer/transactions/by-id/"+tx.id+"/outputs", query, &page); err != nil {
+			return
+		}
+		if err = s.checkPinnedEnvelope(obs, page.GetSnapshotToken(), page.GetSnapshot(), page.GetCoverage()); err != nil {
 			return
 		}
 		n := min(outputPageSize, count-offset)
-		cursor, err = exactNativePage(page, n, offset+n == count)
+		cursor, err = exactNativePage(len(page.GetItems()), page.GetExhausted(), page.GetNextCursor(), n, offset+n == count)
 		if err != nil {
 			return
 		}
@@ -301,7 +250,7 @@ func (s source) readTxOutputs(ctx context.Context, obs observation, b block, tx 
 			return
 		}
 		seen[cursor] = true
-		for _, o := range page.Items {
+		for _, o := range page.GetItems() {
 			var flags, amount int64
 			flags, amount, err = readNativeOutput(b, tx, offset, o)
 			if err != nil {
@@ -323,11 +272,14 @@ func (s source) readTxOutputs(ctx context.Context, obs observation, b block, tx 
 
 func (s source) blockEconomic(ctx context.Context, obs observation, b block) (economicFact, error) {
 	var fact economicFact
-	var detail nativeBlockDetail
-	if err := s.pinned(ctx, obs, "blocks/"+b.hash, nil, &detail); err != nil {
+	var blockResp chronikpb.LotusBlockResponse
+	if err := s.get(ctx, "/explorer/blocks/"+b.hash, url.Values{"snapshot_token": {obs.token}}, &blockResp); err != nil {
 		return fact, err
 	}
-	bits, err := readNativeHeader(b, obs, detail)
+	if err := s.checkPinnedEnvelope(obs, blockResp.GetSnapshotToken(), blockResp.GetSnapshot(), blockResp.GetCoverage()); err != nil {
+		return fact, err
+	}
+	bits, err := readNativeHeader(b, obs, blockResp.GetBlock())
 	if err != nil {
 		return fact, err
 	}
@@ -347,43 +299,55 @@ func (s source) blockEconomic(ctx context.Context, obs observation, b block) (ec
 	if b.txs <= maxBurnTransactions {
 		count = int(b.txs)
 	}
-	var txs nativePage[nativeTx]
-	if err := s.pinned(ctx, obs, "blocks/"+b.hash+"/transactions", url.Values{"page_size": {strconv.Itoa(count)}}, &txs); err != nil {
+	var txsResp chronikpb.LotusBlockTxsResponse
+	if err := s.get(ctx, "/explorer/blocks/"+b.hash+"/transactions", url.Values{
+		"page_size":      {strconv.Itoa(count)},
+		"snapshot_token": {obs.token},
+	}, &txsResp); err != nil {
 		return fact, err
 	}
-	if _, err := exactNativePage(txs, count, int64(count) == b.txs); err != nil {
+	if err := s.checkPinnedEnvelope(obs, txsResp.GetSnapshotToken(), txsResp.GetSnapshot(), txsResp.GetCoverage()); err != nil {
 		return fact, err
 	}
-	outputCounts := make([]int, count)
+	if _, err := exactNativePage(len(txsResp.GetItems()), txsResp.GetExhausted(), txsResp.GetNextCursor(), count, int64(count) == b.txs); err != nil {
+		return fact, err
+	}
+	txs := make([]validatedTx, count)
 	seenTxs := make(map[string]bool, count)
 	totalOutputs := 0
-	for index, tx := range txs.Items {
-		n, err := validateTx(b, obs, tx, index)
+	for index, tx := range txsResp.GetItems() {
+		vtx, err := validateTx(b, obs, tx, index)
 		if err != nil {
 			return fact, err
 		}
-		if seenTxs[tx.ID] {
+		if seenTxs[vtx.id] {
 			return fact, errors.New("duplicate native transaction")
 		}
-		seenTxs[tx.ID] = true
-		outputCounts[index] = n
-		totalOutputs += n
+		seenTxs[vtx.id] = true
+		txs[index] = vtx
+		totalOutputs += vtx.outputs
 	}
-	coinbase := txs.Items[0]
-	var inputs nativePage[nativeInput]
-	if err := s.pinned(ctx, obs, "transactions/by-id/"+coinbase.ID+"/inputs", url.Values{"page_size": {"1"}}, &inputs); err != nil {
+	coinbase := txs[0]
+	var inputsResp chronikpb.LotusTxInputsResponse
+	if err := s.get(ctx, "/explorer/transactions/by-id/"+coinbase.id+"/inputs", url.Values{
+		"page_size":      {"1"},
+		"snapshot_token": {obs.token},
+	}, &inputsResp); err != nil {
 		return fact, err
 	}
-	if _, err := exactNativePage(inputs, 1, true); err != nil {
+	if err := s.checkPinnedEnvelope(obs, inputsResp.GetSnapshotToken(), inputsResp.GetSnapshot(), inputsResp.GetCoverage()); err != nil {
 		return fact, err
 	}
-	if !validCoinbaseInput(b, inputs.Items[0]) {
+	if _, err := exactNativePage(len(inputsResp.GetItems()), inputsResp.GetExhausted(), inputsResp.GetNextCursor(), 1, true); err != nil {
+		return fact, err
+	}
+	if !validCoinbaseInput(b, inputsResp.GetItems()[0]) {
 		return fact, errors.New("invalid pinned native coinbase")
 	}
-	if outputCounts[0] > maxNativeOutputs {
+	if coinbase.outputs > maxNativeOutputs {
 		return fact, nil
 	}
-	payout, burn, plain, err := s.readTxOutputs(ctx, obs, b, coinbase, outputCounts[0])
+	payout, burn, plain, err := s.readTxOutputs(ctx, obs, b, coinbase, coinbase.outputs)
 	if err != nil {
 		return fact, err
 	}
@@ -397,10 +361,10 @@ func (s source) blockEconomic(ctx context.Context, obs observation, b block) (ec
 		return fact, nil
 	}
 	for i := 1; i < count; i++ {
-		if outputCounts[i] > maxNativeOutputs {
+		if txs[i].outputs > maxNativeOutputs {
 			return fact, nil
 		}
-		_, txBurn, _, err := s.readTxOutputs(ctx, obs, b, txs.Items[i], outputCounts[i])
+		_, txBurn, _, err := s.readTxOutputs(ctx, obs, b, txs[i], txs[i].outputs)
 		if err != nil {
 			return fact, err
 		}

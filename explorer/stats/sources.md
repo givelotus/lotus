@@ -266,8 +266,8 @@ against the stage database before exact-digest promotion.
 
 The loopback-only stats reader exposes:
 
-- `GET /v1/stats/sources/electricity`
-- `GET /v1/stats/sources/efficiency`
+- `GET /api/v1/stats/sources/electricity`
+- `GET /api/v1/stats/sources/efficiency`
 
 Both return `{series, revision, mode, as_known_at, health, observations}`.
 `from` and `to` (strict UTC date, inclusive/exclusive) may bound a range to 20

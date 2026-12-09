@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/givelotus/lotus/explorer/stats/chronikpb"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -73,15 +74,21 @@ func (f *fakeChronik) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c := coverage{"0", height, f.mutation != "coverage", "canonical_confirmed"}
 	snap := snapshot{b, tip.hash, height, "fixture-epoch", generation}
 	token := "fixture-token-" + generation
-	w.Header().Set("Content-Type", "application/json")
+	gen := uint64(f.generation)
 	switch r.URL.Path {
-	case sourcePrefix + "status":
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"api_version": "1", "ready": true, "reason": "ready", "indexed_anchor": anchor,
-			"authoritative_anchor": anchor, "service_epoch": snap.Epoch, "generation": generation,
-			"binding": b, "coverage": c, "capabilities": map[string]bool{"blocks": true},
+	case "/status":
+		writeProto(w, &chronikpb.LotusStatusResponse{
+			Ready:               true,
+			Reason:              "ready",
+			IndexedAnchor:       toPBAnchor(anchor),
+			AuthoritativeAnchor: toPBAnchor(anchor),
+			ServiceEpoch:        epochBytes(snap.Epoch),
+			Generation:          &gen,
+			Binding:             toPBBinding(b),
+			Coverage:            toPBCoverage(c),
+			Capabilities:        &chronikpb.LotusCapabilities{Blocks: true},
 		})
-	case sourcePrefix + "blocks":
+	case "/explorer/blocks":
 		query := r.URL.Query()
 		before, beforeErr := strconv.Atoi(query.Get("before_height"))
 		size, sizeErr := strconv.Atoi(query.Get("page_size"))
@@ -99,39 +106,46 @@ func (f *fakeChronik) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			snap.Epoch = "another-fixture"
 		}
 		top := min(len(f.blocks)-1, before-1)
-		items := make([]map[string]string, 0, size)
+		items := make([]*chronikpb.LotusBlockSummary, 0, size)
 		for i := top; i >= 0 && len(items) < size; i-- {
-			block := f.blocks[i]
+			blk := f.blocks[i]
 			if f.mutation == "checkpoint" && i == 1 {
-				block.hash = digest(30)
+				blk.hash = digest(30)
 			}
 			if f.mutation == "gap" && i == 2 {
-				block.height = 1
+				blk.height = 1
 			}
 			if i == 2 {
 				switch f.mutation {
 				case "empty_block":
-					block.txs = 0
+					blk.txs = 0
 				case "zero_block":
-					block.hash = zeroHash
+					blk.hash = zeroHash
 				case "zero_parent":
-					block.parent = zeroHash
+					blk.parent = zeroHash
 				}
 			}
-			items = append(items, map[string]string{
-				"block_id": block.hash, "prev_id": block.parent, "height": strconv.FormatInt(block.height, 10),
-				"time": strconv.FormatInt(block.timestamp, 10), "tx_count": strconv.FormatInt(block.txs, 10),
-				"status": "confirmed",
+			items = append(items, &chronikpb.LotusBlockSummary{
+				BlockId: mustHex(blk.hash),
+				PrevId:  mustHex(blk.parent),
+				Height:  uint64(blk.height),
+				Time:    uint64(blk.timestamp),
+				TxCount: uint32(blk.txs),
+				Status:  "confirmed",
 			})
 		}
 		exhausted := top-len(items)+1 == 0
-		var next any
+		next := ""
 		if !exhausted {
 			next = "fixture-cursor"
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"api_version": "1", "snapshot_token": token, "snapshot": snap, "coverage": c,
-			"data": map[string]any{"items": items, "next_cursor": next, "exhausted": exhausted},
+		writeProto(w, &chronikpb.LotusBlocksResponse{
+			SnapshotToken: token,
+			Snapshot:      toPBSnapshot(snap),
+			Coverage:      toPBCoverage(c),
+			Items:         items,
+			NextCursor:    next,
+			Exhausted:     exhausted,
 		})
 	default:
 		http.NotFound(w, r)
@@ -186,7 +200,7 @@ func TestPostgresReconciliation(t *testing.T) {
 	if err := db.init(ctx); err != nil {
 		t.Fatal(err)
 	}
-	seriesURL := "/v1/stats/daily?from=2026-11-28&to=2026-12-02"
+	seriesURL := "/api/v1/stats/daily?from=2026-11-28&to=2026-12-02"
 	response := httptest.NewRecorder()
 	db.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, seriesURL, nil))
 	if response.Code != http.StatusServiceUnavailable {
@@ -446,7 +460,7 @@ UPDATE lotus_stats.state SET observed_at = now() - interval '3 minutes', validat
 	fixture.set(todayChain, "")
 	poll()
 	w := httptest.NewRecorder()
-	request := "/v1/stats/daily?from=" + today.Format(dayLayout) + "&to=" + today.AddDate(0, 0, maxDays).Format(dayLayout)
+	request := "/api/v1/stats/daily?from=" + today.Format(dayLayout) + "&to=" + today.AddDate(0, 0, maxDays).Format(dayLayout)
 	db.handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, request, nil))
 	var provisional dailySeries
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &provisional) != nil ||
@@ -542,7 +556,7 @@ func TestAPIBounds(t *testing.T) {
 		"from=2026-11-29&to=2026-11-28", "from=2026-11-01&to=2026-12-03", "from=2026-11-28&to=2026-11-29&x=y", "from=2026-2-01&to=2026-11-29",
 	} {
 		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/stats/daily?"+query, nil))
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/stats/daily?"+query, nil))
 		if response.Code != http.StatusBadRequest {
 			t.Fatalf("expected bad request for %q, got %d", query, response.Code)
 		}

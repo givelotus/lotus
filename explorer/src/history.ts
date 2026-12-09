@@ -3,7 +3,7 @@ import { node } from './records.js';
 
 const dayMillis = 86_400_000;
 const maxDays = 31;
-export const historyPath = '/v1/stats/daily';
+export const historyPath = '/api/v1/stats/daily';
 
 function dayTime(day: string): number {
   if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day) || day.startsWith('0000')) return NaN;

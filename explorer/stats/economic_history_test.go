@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/givelotus/lotus/explorer/stats/chronikpb"
 )
 
 const fixtureBits = 0x1d00ffff
@@ -81,8 +83,7 @@ func (f *economicFixture) set(chain []block, mutation string, enabled bool) {
 	f.fake.mu.Unlock()
 }
 func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimPrefix(r.URL.Path, sourcePrefix)
-	if path == "blocks" {
+	if r.URL.Path == "/explorer/blocks" {
 		f.fake.ServeHTTP(w, r)
 		return
 	}
@@ -91,13 +92,23 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	tip := f.fake.blocks[len(f.fake.blocks)-1]
 	height := strconv.FormatInt(tip.height, 10)
 	generation := strconv.Itoa(f.fake.generation)
-	anchor := anchor{tip.hash, height}
+	gen := uint64(f.fake.generation)
+	anch := anchor{tip.hash, height}
 	c := coverage{"0", height, true, "canonical_confirmed"}
 	snap := snapshot{f.fake.binding, tip.hash, height, "fixture-epoch", generation}
 	token := "fixture-token-" + generation
-	w.Header().Set("Content-Type", "application/json")
-	if path == "status" {
-		json.NewEncoder(w).Encode(map[string]any{"api_version": "1", "ready": true, "reason": "ready", "indexed_anchor": anchor, "authoritative_anchor": anchor, "service_epoch": snap.Epoch, "generation": generation, "binding": snap.binding, "coverage": c, "capabilities": map[string]bool{"blocks": true, "transactions": f.enabled, "outputs": f.enabled}})
+	if r.URL.Path == "/status" {
+		writeProto(w, &chronikpb.LotusStatusResponse{
+			Ready:               true,
+			Reason:              "ready",
+			IndexedAnchor:       toPBAnchor(anch),
+			AuthoritativeAnchor: toPBAnchor(anch),
+			ServiceEpoch:        epochBytes(snap.Epoch),
+			Generation:          &gen,
+			Binding:             toPBBinding(snap.binding),
+			Coverage:            toPBCoverage(c),
+			Capabilities:        &chronikpb.LotusCapabilities{Blocks: true, Transactions: f.enabled, Outputs: f.enabled},
+		})
 		return
 	}
 	if r.URL.Query().Get("snapshot_token") != token {
@@ -107,51 +118,72 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if f.fake.mutation == "economic_pin" {
 		token = "changed"
 	}
-	wrap := func(data any) {
-		json.NewEncoder(w).Encode(map[string]any{"api_version": "1", "snapshot_token": token, "snapshot": snap, "coverage": c, "data": data})
-	}
-	page := func(items any, exhausted bool) {
-		var next any
-		if !exhausted {
-			next = "more"
-		}
-		wrap(map[string]any{"items": items, "next_cursor": next, "exhausted": exhausted})
-	}
+	path := strings.TrimPrefix(r.URL.Path, "/explorer/")
+	pbSnap := toPBSnapshot(snap)
+	pbCov := toPBCoverage(c)
 	for _, b := range f.fake.blocks {
 		if path == "blocks/"+b.hash {
-			d := nativeDetail(b, tip.height)
+			d := jsonBlockDetailToPB(nativeDetail(b, tip.height))
 			if f.fake.mutation == "economic_wire" {
-				d["header_wire"] = "00"
+				d.HeaderWire = []byte{0}
 			}
-			wrap(d)
+			writeProto(w, &chronikpb.LotusBlockResponse{
+				SnapshotToken: token, Snapshot: pbSnap, Coverage: pbCov, Block: d,
+			})
 			return
 		}
 		if path == "blocks/"+b.hash+"/transactions" {
 			n, _ := strconv.Atoi(r.URL.Query().Get("page_size"))
 			n = min(n, int(b.txs))
-			items := make([]map[string]any, 0, n)
+			items := make([]*chronikpb.LotusTxSummary, 0, n)
 			for idx := 0; idx < n; idx++ {
-				items = append(items, fixtureTx(b, idx, tip.height))
+				items = append(items, jsonTxSummaryToPB(fixtureTx(b, idx, tip.height)))
 			}
-			page(items, int64(n) == b.txs)
+			exhausted := int64(n) == b.txs
+			next := ""
+			if !exhausted {
+				next = "more"
+			}
+			writeProto(w, &chronikpb.LotusBlockTxsResponse{
+				SnapshotToken: token, Snapshot: pbSnap, Coverage: pbCov,
+				Items: items, NextCursor: next, Exhausted: exhausted,
+			})
 			return
 		}
 		for idx := 0; idx < int(b.txs); idx++ {
 			prefix := "transactions/by-id/" + fixtureTxID(b, idx)
 			if path == prefix+"/inputs" {
-				i := map[string]any{"input_index": "0", "flags": "2", "kind": "coinbase", "prev_txid": zeroHash, "prev_index": "4294967295", "sequence": "4294967295", "witness_count": "0", "path_index": nil, "resolved_coin": map[string]string{"availability": "not_applicable"}}
-				if f.fake.mutation == "economic_input" {
-					i["kind"] = "spend"
+				rec := &chronikpb.LotusTxInputRecord{
+					InputIndex:   0,
+					Flags:        2,
+					Kind:         "coinbase",
+					PrevTxid:     mustHex(zeroHash),
+					PrevIndex:    4294967295,
+					Sequence:     4294967295,
+					WitnessCount: 0,
+					ResolvedCoin: &chronikpb.LotusResolvedCoin{Availability: "not_applicable"},
 				}
-				page([]any{i}, true)
+				if f.fake.mutation == "economic_input" {
+					rec.Kind = "spend"
+				}
+				writeProto(w, &chronikpb.LotusTxInputsResponse{
+					SnapshotToken: token, Snapshot: pbSnap, Coverage: pbCov,
+					Items: []*chronikpb.LotusTxInputRecord{rec}, Exhausted: true,
+				})
 				return
 			}
 			if path == prefix+"/outputs" {
-				o := fixtureOutput(b, idx, f.fake.mutation)
+				rawOut, _ := json.Marshal(fixtureOutput(b, idx, f.fake.mutation))
+				var outMap map[string]any
+				_ = json.Unmarshal(rawOut, &outMap)
+				rec := jsonOutputToPB(outMap)
 				if f.fake.mutation == "economic_output" {
-					o["out_idx"] = "1"
+					rec.OutIdx = 1
 				}
-				page([]any{o}, true)
+				writeProto(w, &chronikpb.LotusTxOutputsResponse{
+					SnapshotToken: token, Snapshot: pbSnap, Coverage: pbCov,
+					Items: []*chronikpb.LotusOutputRecord{rec}, Exhausted: true,
+				})
 				return
 			}
 		}
@@ -225,7 +257,19 @@ func TestEconomicNativeFacts(t *testing.T) {
 
 func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
 	var fixture struct {
-		Seed    sourcePage                 `json:"seed"`
+		Seed struct {
+			Token    string   `json:"snapshot_token"`
+			Snapshot snapshot `json:"snapshot"`
+			Data     struct {
+				Items []struct {
+					Hash   string `json:"block_id"`
+					Parent string `json:"prev_id"`
+					Height string `json:"height"`
+					Time   string `json:"time"`
+					Txs    string `json:"tx_count"`
+				} `json:"items"`
+			} `json:"data"`
+		} `json:"seed"`
 		Records map[string]json.RawMessage `json:"records"`
 	}
 	data, err := os.ReadFile("testdata/public-testnet-blocks-0-1.json")
@@ -240,12 +284,13 @@ func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
 			http.Error(w, "stale", 409)
 			return
 		}
-		body, ok := fixture.Records[strings.TrimPrefix(r.URL.Path, sourcePrefix)]
+		path := strings.TrimPrefix(r.URL.Path, "/explorer/")
+		body, ok := fixture.Records[path]
 		if !ok {
 			http.NotFound(w, r)
 			return
 		}
-		w.Write(body)
+		writeProto(w, capturedRecordToProto(path, body))
 	}))
 	defer server.Close()
 	base, _ := url.Parse(server.URL)
@@ -423,7 +468,7 @@ func TestPostgresEconomicMigrationAndReorg(t *testing.T) {
 	if _, err := db.economicHistory(ctx, q); !errors.Is(err, errEconomicRevision) {
 		t.Fatalf("expected stale revision: %v", err)
 	}
-	request := httptest.NewRequest("GET", "/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2026-12-02T00:00:00Z&interval=1d&revision=3", nil)
+	request := httptest.NewRequest("GET", "/api/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2026-12-02T00:00:00Z&interval=1d&revision=3", nil)
 	recorder := httptest.NewRecorder()
 	db.handler().ServeHTTP(recorder, request)
 	if recorder.Code != 200 {
@@ -531,19 +576,19 @@ func TestNativeBusyRetryBound(t *testing.T) {
 			http.Error(w, "busy", 503)
 			return
 		}
-		w.Write([]byte(`{"ok":true}`))
+		writeProto(w, &chronikpb.LotusStatusResponse{Ready: true, Reason: "ready"})
 	}))
 	defer server.Close()
 	base, _ := url.Parse(server.URL)
 	s := source{base, sourceClient(), identity{}}
-	var result map[string]bool
-	if err := s.get(t.Context(), "fixture", nil, &result); err != nil || requests.Load() != 4 || !result["ok"] {
-		t.Fatalf("retry failed requests=%d result=%v err=%v", requests.Load(), result, err)
+	var result chronikpb.LotusStatusResponse
+	if err := s.get(t.Context(), "/status", nil, &result); err != nil || requests.Load() != 4 || !result.GetReady() {
+		t.Fatalf("retry failed requests=%d ready=%v err=%v", requests.Load(), result.GetReady(), err)
 	}
 	// Cancellation must not keep waiting for additional retry delays.
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := s.get(ctx, "fixture", nil, &result); err == nil {
+	if err := s.get(ctx, "/status", nil, &result); err == nil {
 		t.Fatal("canceled read succeeded")
 	}
 }

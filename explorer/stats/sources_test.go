@@ -388,7 +388,7 @@ GRANT SELECT ON lotus_stats.source_state,lotus_stats.source_health,lotus_stats.s
 	for _, tc := range []struct {
 		route  string
 		status int
-	}{{"/v1/stats/sources/electricity", 200}, {"/v1/stats/sources/electricity?from=2026-09-01&to=2026-10-01&revisions=all", 200}, {"/v1/stats/sources/efficiency", 200}, {"/v1/stats/sources/electricity?from=2026-09-01", 400}, {"/v1/stats/sources/electricity?from=2026-09-01&to=2026-10-01&from=2026-09-02", 400}, {"/v1/stats/sources/electricity?as_known_at=2099-01-01T00:00:00Z", 400}, {"/v1/stats/sources/electricity?revisions=all", 400}, {"/v1/stats/sources/other", 404}} {
+	}{{"/api/v1/stats/sources/electricity", 200}, {"/api/v1/stats/sources/electricity?from=2026-09-01&to=2026-10-01&revisions=all", 200}, {"/api/v1/stats/sources/efficiency", 200}, {"/api/v1/stats/sources/electricity?from=2026-09-01", 400}, {"/api/v1/stats/sources/electricity?from=2026-09-01&to=2026-10-01&from=2026-09-02", 400}, {"/api/v1/stats/sources/electricity?as_known_at=2099-01-01T00:00:00Z", 400}, {"/api/v1/stats/sources/electricity?revisions=all", 400}, {"/api/v1/stats/sources/other", 404}} {
 		resp := httptest.NewRecorder()
 		reader.handler().ServeHTTP(resp, httptest.NewRequest(http.MethodGet, tc.route, nil))
 		if resp.Code != tc.status {
