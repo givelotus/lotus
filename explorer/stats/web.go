@@ -1,0 +1,778 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log"
+	"mime"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const (
+	dailyHistoryPath = "/v1/stats/daily"
+	maxRequestURLLen = 32768
+)
+
+var (
+	sha1HexPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	dailyQueryRe   = regexp.MustCompile(`^(?:from|to)=[0-9]{4}-[0-9]{2}-[0-9]{2}&(?:from|to)=[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
+)
+
+type networkProfileRegistry struct {
+	Schema         string                    `json:"schema"`
+	ActiveProfiles map[string]string         `json:"active_profiles"`
+	Profiles       map[string]networkProfile `json:"profiles"`
+}
+
+type networkProfile struct {
+	Status                  string `json:"status"`
+	RPCNetwork              string `json:"rpc_network"`
+	NativeAddressHRP        string `json:"native_address_hrp"`
+	OwnerApproved           bool   `json:"owner_approved"`
+	ReleaseEligible         bool   `json:"release_eligible"`
+	ExtensionSigningEnabled bool   `json:"extension_signing_enabled"`
+	RPCGenesisByteOrder     string `json:"rpc_genesis_byte_order"`
+	GenesisRPCHex           string `json:"genesis_rpc_hex"`
+	GenesisChronikHex       string `json:"genesis_chronik_hex"`
+	SigningChainIDHex       string `json:"signing_chain_id_hex"`
+	ChronikIndexProfileID   string `json:"chronik_index_profile_id"`
+	Block1RPCHex            string `json:"block_1_rpc_hex"`
+	SourceCommit            string `json:"source_commit"`
+	SourceTree              string `json:"source_tree"`
+	DaemonSHA256            string `json:"daemon_sha256"`
+}
+
+type webConfig struct {
+	deployed         bool
+	hostedReview     bool
+	publicTestnet    bool
+	canonicalHost    bool
+	pinned           bool
+	listenAddr       string
+	port             int
+	chronikOrigin    *url.URL
+	chronikAPIPrefix string
+	statsOrigin      *url.URL
+	staticDir        string
+	profileRegistry  string
+	statsDatabaseURL string
+	managedSuffix    string
+
+	binding          binding
+	statsIdentity    identity
+	checkpointWire   string
+	networkLabel     string
+	watchHrp         string
+	testnetReference bool
+}
+
+func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (webConfig, error) {
+	var cfg webConfig
+	var portStr string
+	var chronikStr string
+	var statsStr string
+
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--deployed":
+			cfg.deployed = true
+		case "--hosted-review":
+			cfg.hostedReview = true
+		case "--public-testnet":
+			cfg.publicTestnet = true
+		case "--pinned":
+			cfg.pinned = true
+		case "--port":
+			if i+1 >= len(args) {
+				return cfg, errors.New("missing value for --port")
+			}
+			i++
+			portStr = args[i]
+		case "--listen":
+			if i+1 >= len(args) {
+				return cfg, errors.New("missing value for --listen")
+			}
+			i++
+			cfg.listenAddr = args[i]
+		case "--chronik-origin", "--api":
+			if i+1 >= len(args) {
+				return cfg, errors.New("missing value for --chronik-origin")
+			}
+			i++
+			chronikStr = args[i]
+		case "--chronik-api-prefix":
+			if i+1 >= len(args) {
+				return cfg, errors.New("missing value for --chronik-api-prefix")
+			}
+			i++
+			cfg.chronikAPIPrefix = args[i]
+		case "--stats-api":
+			if i+1 >= len(args) {
+				return cfg, errors.New("missing value for --stats-api")
+			}
+			i++
+			statsStr = args[i]
+		case "--static-dir":
+			if i+1 >= len(args) {
+				return cfg, errors.New("missing value for --static-dir")
+			}
+			i++
+			cfg.staticDir = args[i]
+		case "--profile-registry":
+			if i+1 >= len(args) {
+				return cfg, errors.New("missing value for --profile-registry")
+			}
+			i++
+			cfg.profileRegistry = args[i]
+		default:
+			return cfg, fmt.Errorf("unknown web flag: %s", args[i])
+		}
+	}
+
+	if cfg.hostedReview && (cfg.deployed || cfg.publicTestnet) {
+		return cfg, errors.New("hosted review runs as a separate loopback mode")
+	}
+	cfg.canonicalHost = cfg.hostedReview || cfg.publicTestnet
+	cfg.pinned = cfg.pinned || cfg.deployed || cfg.canonicalHost
+
+	if cfg.staticDir == "" {
+		cfg.staticDir = getenv("EXPLORER_STATIC_DIR")
+	}
+	if cfg.staticDir != "" {
+		staticFS = os.DirFS(cfg.staticDir)
+	}
+
+	if cfg.listenAddr == "" {
+		if portStr == "" && cfg.deployed {
+			portStr = getenv("PORT")
+			if portStr == "" {
+				portStr = "8080"
+			}
+		}
+		if portStr == "" {
+			return cfg, errors.New("supply --port 0 (ephemeral) or a local port")
+		}
+		p, err := strconv.Atoi(portStr)
+		if err != nil || !digits.MatchString(portStr) || p < 0 || p > 65535 {
+			return cfg, errors.New("supply --port 0 (ephemeral) or a local port")
+		}
+		cfg.port = p
+		host := "127.0.0.1"
+		if cfg.deployed {
+			host = "0.0.0.0"
+		}
+		cfg.listenAddr = net.JoinHostPort(host, strconv.Itoa(p))
+	}
+
+	if chronikStr == "" {
+		chronikStr = getenv("CHRONIK_ORIGIN")
+	}
+	if chronikStr != "" {
+		u, err := validateChronikOrigin(chronikStr, cfg.deployed)
+		if err != nil {
+			return cfg, err
+		}
+		cfg.chronikOrigin = u
+	} else if cfg.deployed {
+		return cfg, errors.New("Chronik must use an HTTP(S) origin without credentials, a path, or a query")
+	}
+
+	if cfg.chronikAPIPrefix == "" {
+		cfg.chronikAPIPrefix = getenv("CHRONIK_API_PREFIX")
+	}
+	if cfg.chronikAPIPrefix != "" && cfg.chronikAPIPrefix != "/v1/explorer" && cfg.chronikAPIPrefix != "/v2/explorer/v1" {
+		return cfg, errors.New("CHRONIK_API_PREFIX must be /v1/explorer or /v2/explorer/v1")
+	}
+
+	if statsStr == "" {
+		statsStr = getenv("STATS_API_ORIGIN")
+	}
+	if statsStr != "" {
+		u, err := validateStatsOrigin(statsStr, cfg.pinned, cfg.deployed)
+		if err != nil {
+			return cfg, err
+		}
+		cfg.statsOrigin = u
+	}
+
+	cfg.statsDatabaseURL = getenv("STATS_DATABASE_URL")
+	cfg.managedSuffix = getenv("STATS_MANAGED_ROLE_SUFFIX")
+
+	if cfg.pinned {
+		if err := loadPinnedProfile(&cfg, getenv, staticFS); err != nil {
+			return cfg, err
+		}
+	}
+
+	return cfg, nil
+}
+
+func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.FS) error {
+	envRegistry := getenv("LOTUS_PROFILE_REGISTRY")
+	if cfg.publicTestnet && (envRegistry != "" || cfg.profileRegistry != "") {
+		return errors.New("the public testnet explorer uses the canonical registry bundled with its release")
+	}
+	regPath := cfg.profileRegistry
+	if regPath == "" {
+		regPath = envRegistry
+	}
+
+	var regBytes []byte
+	var err error
+	if regPath != "" {
+		regBytes, err = os.ReadFile(regPath)
+	} else if cfg.publicTestnet || cfg.deployed {
+		regBytes, err = fs.ReadFile(staticFS, "dist/network-profiles.json")
+	} else {
+		regBytes, err = fs.ReadFile(staticFS, "dist/network-profiles.json")
+		if err != nil {
+			regBytes, err = os.ReadFile(filepath.Join("..", "..", "docs", "lotus", "network-profiles", "v1.json"))
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("could not load network profile registry: %w", err)
+	}
+
+	var registry networkProfileRegistry
+	if err := json.Unmarshal(regBytes, &registry); err != nil {
+		return fmt.Errorf("invalid network profile registry: %w", err)
+	}
+	profileID := getenv("LOTUS_PROFILE")
+	profile, ok := registry.Profiles[profileID]
+	checkpoint := getenv("LOTUS_BLOCK_ONE_RPC")
+
+	privateTestnetReview := !cfg.deployed && !cfg.publicTestnet &&
+		registry.Schema == "lotus-v2/release-testnet-review/1" &&
+		ok && profile.Status == "provisional-daemon" && profile.RPCNetwork == "test" &&
+		profile.NativeAddressHRP == "txpi" && !profile.OwnerApproved &&
+		!profile.ReleaseEligible && !profile.ExtensionSigningEnabled
+
+	qualifiedPublicTestnet := registry.Schema == "lotus-v2/network-profiles/1" &&
+		ok && profileID == registry.ActiveProfiles["testnet"] &&
+		profile.Status == "implemented-testnet" && profile.OwnerApproved &&
+		profile.ReleaseEligible && profile.RPCNetwork == "test" &&
+		profile.NativeAddressHRP == "txpi" && profile.RPCGenesisByteOrder == "native" &&
+		profile.GenesisRPCHex == profile.GenesisChronikHex &&
+		sha1HexPattern.MatchString(profile.SourceCommit) &&
+		sha1HexPattern.MatchString(profile.SourceTree) &&
+		hashPattern.MatchString(profile.DaemonSHA256)
+
+	if cfg.publicTestnet {
+		if !qualifiedPublicTestnet {
+			return errors.New("select the owner-approved, qualified public testnet from the canonical profile registry")
+		}
+		if checkpoint != profile.Block1RPCHex {
+			return errors.New("the explorer checkpoint differs from the canonical public testnet")
+		}
+	}
+
+	if cfg.chronikOrigin == nil || !ok ||
+		(cfg.hostedReview && !privateTestnetReview) ||
+		(registry.Schema != "lotus-v2/network-profiles/1" && !privateTestnetReview) ||
+		profile.SourceCommit == "" ||
+		(profile.RPCGenesisByteOrder != "native" && profile.RPCGenesisByteOrder != "reverse-native") ||
+		!hashPattern.MatchString(profile.SigningChainIDHex) ||
+		!hashPattern.MatchString(profile.GenesisChronikHex) ||
+		!hashPattern.MatchString(profile.ChronikIndexProfileID) ||
+		!hashPattern.MatchString(checkpoint) {
+		return errors.New("select a generated Lotus profile and a trusted instance block-1 RPC hash")
+	}
+
+	cfg.testnetReference = qualifiedPublicTestnet && checkpoint == profile.Block1RPCHex
+	switch {
+	case profile.RPCNetwork == "regtest":
+		cfg.networkLabel = "PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY"
+	case profile.RPCNetwork == "test" && (cfg.canonicalHost || cfg.deployed):
+		cfg.networkLabel = "TESTNET · LOTUS · TEST FUNDS ONLY"
+	case profile.RPCNetwork == "test":
+		cfg.networkLabel = "PRIVATE TESTNET · LOTUS · TEST FUNDS ONLY"
+	default:
+		cfg.networkLabel = "LOTUS"
+	}
+	if profile.NativeAddressHRP == "txpi" || profile.NativeAddressHRP == "rxpi" {
+		cfg.watchHrp = profile.NativeAddressHRP
+	}
+	cfg.binding = binding{
+		ChainID:      profile.SigningChainIDHex,
+		Genesis:      profile.GenesisChronikHex,
+		IndexProfile: profile.ChronikIndexProfileID,
+	}
+	cpBytes, err := hex.DecodeString(checkpoint)
+	if err != nil {
+		return errors.New("invalid LOTUS_BLOCK_ONE_RPC hex")
+	}
+	if profile.RPCGenesisByteOrder == "reverse-native" {
+		for l, r := 0, len(cpBytes)-1; l < r; l, r = l+1, r-1 {
+			cpBytes[l], cpBytes[r] = cpBytes[r], cpBytes[l]
+		}
+	}
+	cfg.checkpointWire = hex.EncodeToString(cpBytes)
+	cfg.statsIdentity = identity{
+		Profile:  profileID,
+		Binding:  cfg.binding,
+		BlockOne: cfg.checkpointWire,
+	}
+	return nil
+}
+
+// responseBuffer captures an in-process http.Handler response with zero TCP hop.
+type responseBuffer struct {
+	header http.Header
+	code   int
+	body   bytes.Buffer
+}
+
+func newResponseBuffer() *responseBuffer {
+	return &responseBuffer{header: make(http.Header), code: http.StatusOK}
+}
+
+func (b *responseBuffer) Header() http.Header         { return b.header }
+func (b *responseBuffer) WriteHeader(statusCode int)  { b.code = statusCode }
+func (b *responseBuffer) Write(p []byte) (int, error) { return b.body.Write(p) }
+
+func makeInProcessStatsReader(h http.Handler) statsReadFunc {
+	return func(ctx context.Context, pathAndQuery string) ([]byte, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://in-process"+pathAndQuery, nil)
+		if err != nil {
+			return nil, err
+		}
+		buf := newResponseBuffer()
+		h.ServeHTTP(buf, req)
+		if buf.code != http.StatusOK {
+			return nil, fmt.Errorf("in-process stats returned HTTP %d", buf.code)
+		}
+		return buf.body.Bytes(), nil
+	}
+}
+
+func makeHTTPStatsReader(client *http.Client, origin *url.URL) statsReadFunc {
+	return func(ctx context.Context, pathAndQuery string) ([]byte, error) {
+		resp, err := readBoundedHTTP(ctx, client, origin, pathAndQuery, http.MethodGet, nil, statsMaxResponseBytes)
+		if err != nil {
+			return nil, err
+		}
+		if resp.status != http.StatusOK {
+			return nil, fmt.Errorf("stats origin returned HTTP %d", resp.status)
+		}
+		return resp.bytes, nil
+	}
+}
+
+type explorerServer struct {
+	cfg       webConfig
+	staticFS  fs.FS
+	proxy     *chronikProxy
+	statsRead statsReadFunc
+	hasStats  bool
+	csp       string
+}
+
+func newExplorerHandler(cfg webConfig, staticFS fs.FS, inProcessStats http.Handler) http.Handler {
+	if staticFS == nil {
+		if cfg.staticDir != "" {
+			staticFS = os.DirFS(cfg.staticDir)
+		} else {
+			staticFS = embeddedWebUI()
+		}
+	}
+
+	var statsRead statsReadFunc
+	if inProcessStats != nil {
+		statsRead = makeInProcessStatsReader(inProcessStats)
+	} else if cfg.statsOrigin != nil {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.Proxy = nil
+		statsClient := &http.Client{
+			Transport: transport,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return errors.New("redirects are disabled")
+			},
+		}
+		statsRead = makeHTTPStatsReader(statsClient, cfg.statsOrigin)
+	}
+
+	connectPolicy := "'self' http://127.0.0.1:* http://localhost:*"
+	if cfg.pinned {
+		connectPolicy = "'self'"
+	}
+	csp := "default-src 'self'; connect-src " + connectPolicy +
+		"; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+	srv := &explorerServer{
+		cfg:       cfg,
+		staticFS:  staticFS,
+		statsRead: statsRead,
+		hasStats:  statsRead != nil,
+		csp:       csp,
+	}
+	if cfg.chronikOrigin != nil {
+		srv.proxy = newChronikProxy(cfg, statsRead)
+	}
+	return srv
+}
+
+func (s *explorerServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", s.csp)
+
+	if len(r.RequestURI) > maxRequestURLLen || len(r.URL.String()) > maxRequestURLLen {
+		w.WriteHeader(http.StatusRequestEntityTooLarge)
+		return
+	}
+
+	if s.cfg.canonicalHost && r.Host != "explorer.lotus.net" {
+		w.WriteHeader(http.StatusMisdirectedRequest)
+		return
+	}
+
+	reqPath := r.URL.Path
+
+	if r.Method == http.MethodGet && s.cfg.pinned {
+		switch reqPath {
+		case "/healthz":
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("ok"))
+			return
+		case "/readyz":
+			if s.proxy != nil {
+				if _, ok := s.proxy.ready(r.Context()); ok {
+					w.WriteHeader(http.StatusOK)
+					_, _ = w.Write([]byte("ready"))
+					return
+				}
+			}
+			writeUnavailableJSON(w, "Chronik is unready or its network binding differs from the configured binding", "index_unavailable")
+			return
+		case "/economic-readyz":
+			s.handleEconomicReadyz(w, r)
+			return
+		}
+	}
+
+	if reqPath == dailyHistoryPath && s.hasStats {
+		s.handleDailyStats(w, r)
+		return
+	}
+
+	if s.proxy != nil {
+		for _, prefix := range explorerAPIPrefixes {
+			if strings.HasPrefix(reqPath, prefix+"/") {
+				routePath := strings.TrimPrefix(reqPath, prefix)
+				s.proxy.handleProxy(w, r, routePath)
+				return
+			}
+		}
+	}
+
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+
+	s.serveStatic(w, r, reqPath)
+}
+
+func (s *explorerServer) handleEconomicReadyz(w http.ResponseWriter, r *http.Request) {
+	if !s.hasStats {
+		writeUnavailableJSON(w, "Durable economic history not configured", "index_unavailable")
+		return
+	}
+	if s.proxy == nil {
+		writeUnavailableJSON(w, "Native chain is unready", "index_unavailable")
+		return
+	}
+	live, ok := s.proxy.ready(r.Context())
+	if !ok {
+		writeUnavailableJSON(w, "Native chain is unready", "index_unavailable")
+		return
+	}
+	now := time.Now().UTC()
+	end := now.Truncate(24 * time.Hour).Add(24 * time.Hour)
+	start := end.Add(-24 * time.Hour)
+	q := url.Values{
+		"from":     {start.Format(economicLayout)},
+		"to":       {end.Format(economicLayout)},
+		"interval": {"1d"},
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2500*time.Millisecond)
+	defer cancel()
+	raw, err := s.statsRead(ctx, "/v1/stats/economic?"+q.Encode())
+	if err != nil {
+		writeUnavailableJSON(w, "Durable economic history has not reached the qualified native anchor", "index_unavailable")
+		return
+	}
+	var series economicSeries
+	snap := snapshot{
+		binding:    s.cfg.binding,
+		Tip:        live.state.Indexed.Hash,
+		Height:     live.state.Indexed.Height,
+		Epoch:      live.state.Epoch,
+		Generation: live.state.Generation,
+	}
+	if json.Unmarshal(raw, &series) != nil ||
+		!validateDurableSeries(series, s.cfg.statsIdentity, snap, start.Format(economicLayout), end.Format(economicLayout), "1d", 1) ||
+		len(series.Sources.Electricity.Observations) == 0 ||
+		len(series.Sources.Efficiency.Observations) == 0 ||
+		series.Sources.Electricity.Health.Status != "current" ||
+		!series.Sources.Electricity.Health.Fresh {
+		writeUnavailableJSON(w, "Durable economic history has not reached the qualified native anchor", "index_unavailable")
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte("economic ready"))
+}
+
+func (s *explorerServer) handleDailyStats(w http.ResponseWriter, r *http.Request) {
+	if !s.cfg.deployed && !s.cfg.canonicalHost {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil || (host != "127.0.0.1" && host != "localhost" && host != "::1") {
+			w.WriteHeader(http.StatusMisdirectedRequest)
+			return
+		}
+	}
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", "GET")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if len(r.TransferEncoding) > 0 || r.ContentLength > 0 {
+		w.Header().Set("Connection", "close")
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	if !dailyQueryRe.MatchString(r.URL.RawQuery) {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	q := r.URL.Query()
+	fromStr, toStr := q.Get("from"), q.Get("to")
+	from, err1 := time.Parse(dayLayout, fromStr)
+	to, err2 := time.Parse(dayLayout, toStr)
+	if len(q) != 2 || err1 != nil || err2 != nil || from.Year() < 1 ||
+		from.Format(dayLayout) != fromStr || to.Format(dayLayout) != toStr ||
+		!from.Before(to) || to.After(from.AddDate(0, 0, maxDays)) {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), proxyRequestDeadline)
+	defer cancel()
+	raw, err := s.statsRead(ctx, dailyHistoryPath+"?"+url.Values{"from": {fromStr}, "to": {toStr}}.Encode())
+	if err != nil {
+		writeUnavailableJSON(w, "Daily chain history is temporarily unavailable", "index_unavailable")
+		return
+	}
+	var series dailySeries
+	if json.Unmarshal(raw, &series) != nil ||
+		series.Profile != s.cfg.statsIdentity.Profile ||
+		series.Genesis != s.cfg.statsIdentity.Binding.Genesis ||
+		series.SigningChain != s.cfg.statsIdentity.Binding.ChainID ||
+		series.IndexProfile != s.cfg.statsIdentity.Binding.IndexProfile ||
+		series.BlockOne != s.cfg.statsIdentity.BlockOne ||
+		series.From != fromStr || series.To != toStr {
+		writeUnavailableJSON(w, "Daily statistics network, checkpoint or range differs", "stats_identity_mismatch")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(raw)
+}
+
+func (s *explorerServer) serveStatic(w http.ResponseWriter, r *http.Request, reqPath string) {
+	if strings.Contains(reqPath, "\x00") || strings.Contains(reqPath, "..") || strings.Contains(reqPath, "\\") {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	clean := path.Clean(reqPath)
+	if clean == "/" || clean == "/index.html" {
+		s.serveIndexHTML(w, r)
+		return
+	}
+	fsPath := strings.TrimPrefix(clean, "/")
+	if !fs.ValidPath(fsPath) {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	data, err := fs.ReadFile(s.staticFS, fsPath)
+	if err != nil {
+		// SPA fallback for extensionless non-API UI routes (e.g. /blocks, /tx/...).
+		if !strings.HasPrefix(clean, "/v1/") && !strings.HasPrefix(clean, "/v2/") &&
+			!strings.HasPrefix(clean, "/api/") && !strings.HasPrefix(clean, "/dist/") &&
+			path.Ext(clean) == "" && !s.cfg.canonicalHost {
+			s.serveIndexHTML(w, r)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	contentType := detectAssetContentType(fsPath)
+	w.Header().Set("Content-Type", contentType)
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(data)
+	}
+}
+
+func (s *explorerServer) serveIndexHTML(w http.ResponseWriter, r *http.Request) {
+	data, err := fs.ReadFile(s.staticFS, "index.html")
+	if err != nil {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if s.cfg.pinned {
+		html := string(data)
+		html = strings.Replace(html, "LOTUS EXPLORER", s.cfg.networkLabel, 1)
+		if s.cfg.testnetReference {
+			html = strings.Replace(html, `aria-label="Network" hidden`, `aria-label="Network"`, 1)
+		}
+		html = strings.Replace(html, `data-watch-hrp=""`, `data-watch-hrp="`+s.cfg.watchHrp+`"`, 1)
+		dailyFlag := ""
+		if s.hasStats {
+			dailyFlag = "true"
+		}
+		html = strings.Replace(html, `data-daily-stats=""`, `data-daily-stats="`+dailyFlag+`"`, 1)
+		scope := s.cfg.binding.ChainID + ":" + s.cfg.binding.Genesis + ":" + s.cfg.binding.IndexProfile
+		html = strings.Replace(html, `data-watch-scope=""`, `data-watch-scope="`+scope+`"`, 1)
+		html = strings.Replace(html, `<form id="connect">`, `<form id="connect" hidden>`, 1)
+		data = []byte(html)
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(data)
+	}
+}
+
+func detectAssetContentType(name string) string {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".html":
+		return "text/html; charset=utf-8"
+	case ".js", ".mjs":
+		return "text/javascript; charset=utf-8"
+	case ".css":
+		return "text/css; charset=utf-8"
+	case ".png":
+		return "image/png"
+	case ".svg":
+		return "image/svg+xml"
+	case ".ico":
+		return "image/x-icon"
+	case ".webmanifest":
+		return "application/manifest+json"
+	case ".json":
+		return "application/json"
+	default:
+		if mt := mime.TypeByExtension(path.Ext(name)); mt != "" {
+			return mt
+		}
+		return "application/octet-stream"
+	}
+}
+
+func runWeb(ctx context.Context, args []string) error {
+	staticFS := embeddedWebUI()
+	cfg, err := parseWebConfig(args, os.Getenv, staticFS)
+	if err != nil {
+		return err
+	}
+	if cfg.staticDir != "" {
+		staticFS = os.DirFS(cfg.staticDir)
+	}
+
+	var inProcessStats http.Handler
+	var pool *pgxpool.Pool
+	if cfg.statsDatabaseURL != "" {
+		dbID := cfg.statsIdentity
+		if !dbID.valid() {
+			dbID = identity{
+				Profile:  os.Getenv("STATS_PROFILE"),
+				BlockOne: os.Getenv("STATS_BLOCK_ONE"),
+				Binding: binding{
+					ChainID:      os.Getenv("STATS_SIGNING_CHAIN"),
+					Genesis:      os.Getenv("STATS_GENESIS"),
+					IndexProfile: os.Getenv("STATS_INDEX_PROFILE"),
+				},
+			}
+		}
+		if !dbID.valid() {
+			return errors.New("set pinned Lotus profile or STATS_PROFILE/STATS_SIGNING_CHAIN/STATS_GENESIS/STATS_INDEX_PROFILE/STATS_BLOCK_ONE when using STATS_DATABASE_URL")
+		}
+		pgCfg, err := pgxpool.ParseConfig(cfg.statsDatabaseURL)
+		if err != nil {
+			return errors.New("invalid STATS_DATABASE_URL")
+		}
+		target, err := managedDatabaseTarget(cfg.managedSuffix, "serve")
+		if err != nil {
+			return err
+		}
+		if err := target.validate(pgCfg.ConnConfig.Database, pgCfg.ConnConfig.User); err != nil {
+			return err
+		}
+		if cfg.managedSuffix != "" {
+			pgCfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error { return target.verify(ctx, conn) }
+		}
+		pgCfg.MaxConns = 4
+		pgCfg.ConnConfig.ConnectTimeout = 3 * time.Second
+		pool, err = pgxpool.NewWithConfig(ctx, pgCfg)
+		if err != nil {
+			if cfg.managedSuffix != "" {
+				return errors.New("could not configure managed statistics database connection")
+			}
+			return err
+		}
+		defer pool.Close()
+		if cfg.managedSuffix != "" {
+			verifyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := pool.Ping(verifyCtx)
+			cancel()
+			if err != nil {
+				return errors.New("managed statistics database identity verification failed")
+			}
+		}
+		db := store{db: pool, id: dbID}
+		inProcessStats = db.handler()
+	}
+
+	listener, err := net.Listen("tcp", cfg.listenAddr)
+	if err != nil {
+		return err
+	}
+	server := &http.Server{
+		Handler:           newExplorerHandler(cfg, staticFS, inProcessStats),
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       30 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
+	serverErr := make(chan error, 1)
+	go func() { serverErr <- server.Serve(listener) }()
+	log.Printf("Lotus Explorer: http://%s/", listener.Addr())
+	select {
+	case err := <-serverErr:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return fmt.Errorf("HTTP service: %w", err)
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return server.Shutdown(shutdown)
+	}
+}

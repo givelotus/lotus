@@ -27,8 +27,11 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
+	if len(args) > 0 && args[0] == "web" {
+		return runWeb(ctx, args[1:])
+	}
 	if len(args) == 0 || (args[0] == "sources-import-hardware" && len(args) != 3) || (args[0] != "sources-import-hardware" && (len(args) != 1 || (args[0] != "init" && args[0] != "ingest" && args[0] != "serve" && args[0] != "sources-poll" && args[0] != "sources-poll-once"))) {
-		return errors.New("usage: stats {init|ingest|serve|sources-poll|sources-poll-once|sources-import-hardware manifest.json evidence}")
+		return errors.New("usage: stats {web [flags]|init|ingest|serve|sources-poll|sources-poll-once|sources-import-hardware manifest.json evidence}")
 	}
 	id := identity{Profile: os.Getenv("STATS_PROFILE"), BlockOne: os.Getenv("STATS_BLOCK_ONE"), Binding: binding{
 		ChainID: os.Getenv("STATS_SIGNING_CHAIN"), Genesis: os.Getenv("STATS_GENESIS"),

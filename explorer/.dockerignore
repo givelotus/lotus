@@ -23,3 +23,5 @@
 !stats/*.go
 !stats/schema.sql
 !stats/source-schema.sql
+!stats/webui/
+!stats/webui/index.html
