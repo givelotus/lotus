@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'contacts_model.dart';
 import 'device_contacts.dart';
@@ -141,6 +142,135 @@ class _ContactsPageState extends State<ContactsPage>
     } finally {
       if (mounted) setState(() => _deviceBusy = false);
     }
+  }
+
+  Future<void> _showDetails(WalletContact contact) async {
+    final isPayCode = contact.isPaymentCode(network: _model.network);
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: LotusTokens.darkSurfaceElevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(LotusTokens.radiusXl),
+        ),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(LotusTokens.space5),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: LotusTokens.darkAccentBg,
+                    foregroundColor: LotusTokens.darkAccentPrimary,
+                    child: Icon(
+                      isPayCode ? Icons.qr_code_2 : Icons.person,
+                    ),
+                  ),
+                  const SizedBox(width: LotusTokens.space3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          contact.name,
+                          style: const TextStyle(
+                            color: LotusTokens.darkInkPrimary,
+                            fontSize: LotusTokens.fontSizeLg,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: LotusTokens.space1),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LotusTokens.space2,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: LotusTokens.darkAccentBg,
+                            borderRadius: BorderRadius.circular(
+                              LotusTokens.radiusPill,
+                            ),
+                            border: Border.all(
+                              color: LotusTokens.darkAccentBorder,
+                            ),
+                          ),
+                          child: Text(
+                            isPayCode ? 'Payment code' : 'Lotus address',
+                            style: const TextStyle(
+                              color: LotusTokens.darkAccentText,
+                              fontSize: LotusTokens.fontSizeXs,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: LotusTokens.space4),
+              Container(
+                padding: const EdgeInsets.all(LotusTokens.space3),
+                decoration: BoxDecoration(
+                  color: LotusTokens.darkSurfacePaper,
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+                  border: Border.all(color: LotusTokens.darkBorderDefault),
+                ),
+                child: SelectableText(
+                  contact.address,
+                  style: const TextStyle(
+                    color: LotusTokens.darkInkSecondary,
+                    fontSize: LotusTokens.fontSizeXs,
+                    fontFamily: 'monospace',
+                  ),
+                ),
+              ),
+              const SizedBox(height: LotusTokens.space4),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(text: contact.address),
+                        );
+                        if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                        _message('Address copied');
+                      },
+                      icon: const Icon(Icons.copy, size: 18),
+                      label: const Text('Copy'),
+                    ),
+                  ),
+                  const SizedBox(width: LotusTokens.space3),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: LotusTokens.darkAccentPrimary,
+                        foregroundColor: LotusTokens.darkInkOnAccent,
+                      ),
+                      onPressed: () async {
+                        Navigator.pop(sheetCtx);
+                        context.read<SendModel>().setPayment(
+                          contact.address,
+                          BigInt.zero,
+                        );
+                        await context.push('/send');
+                      },
+                      icon: const Icon(Icons.send, size: 18),
+                      label: const Text('Send XPI'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _delete(WalletContact contact) async {
@@ -397,15 +527,58 @@ class _ContactsPageState extends State<ContactsPage>
                                 );
                               }
                               final contact = records[index];
+                              final isPayCode = contact.isPaymentCode(
+                                network: _model.network,
+                              );
                               return ListTile(
-                                title: Text(contact.name),
+                                title: Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        contact.name,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    if (isPayCode) ...[
+                                      const SizedBox(width: LotusTokens.space2),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: LotusTokens.space2,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: LotusTokens.darkAccentBg,
+                                          borderRadius: BorderRadius.circular(
+                                            LotusTokens.radiusPill,
+                                          ),
+                                          border: Border.all(
+                                            color: LotusTokens.darkAccentBorder,
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          'Payment code',
+                                          style: TextStyle(
+                                            color: LotusTokens.darkAccentText,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
                                 subtitle: Text(
                                   contact.address,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                                leading: const CircleAvatar(
-                                  child: Icon(Icons.person),
+                                leading: CircleAvatar(
+                                  backgroundColor: LotusTokens.darkAccentBg,
+                                  foregroundColor:
+                                      LotusTokens.darkAccentPrimary,
+                                  child: Icon(
+                                    isPayCode ? Icons.qr_code_2 : Icons.person,
+                                  ),
                                 ),
                                 onTap: enabled
                                     ? () async {
@@ -421,6 +594,8 @@ class _ContactsPageState extends State<ContactsPage>
                                   tooltip: 'Contact actions',
                                   onSelected: (action) async {
                                     switch (action) {
+                                      case 'details':
+                                        await _showDetails(contact);
                                       case 'edit':
                                         await _edit(contact: contact);
                                       case 'copy':
@@ -435,6 +610,10 @@ class _ContactsPageState extends State<ContactsPage>
                                     }
                                   },
                                   itemBuilder: (_) => [
+                                    const PopupMenuItem(
+                                      value: 'details',
+                                      child: Text('Details'),
+                                    ),
                                     const PopupMenuItem(
                                       value: 'edit',
                                       child: Text('Edit'),
@@ -560,7 +739,7 @@ class _ContactEditorState extends State<_ContactEditor> {
             enableSuggestions: false,
             decoration: const InputDecoration(
               labelText: 'Lotus address',
-              hintText: 'xpi1…',
+              hintText: 'xpi1… (address or payment code)',
               border: OutlineInputBorder(),
               isDense: true,
             ),

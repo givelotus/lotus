@@ -18,6 +18,7 @@ import 'package:lotus_dart/v2.dart'
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:vase/features/numpad/numpad_view.dart';
 import 'package:vase/config/colors.dart';
+import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/utils/currency.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
@@ -37,11 +38,11 @@ class RequestPage extends HookWidget {
     final receive = walletModel.wallet?.keys.receiveKey;
     final paymentCodeMode = useState(false);
     final paymentCodeAddress = useMemoized(() {
+      final fromWallet = walletModel.paymentCodeAddress;
+      if (fromWallet != null && fromWallet.isNotEmpty) return fromWallet;
       final material = walletModel.seed;
       if (material == null || material.isEmpty) return null;
-      final network = walletModel.network == V2Network.testnet
-          ? LotusPaymentCodeNetwork.testnet
-          : LotusPaymentCodeNetwork.regtest;
+      final network = walletModel.paymentCodeNetwork;
       final seed = walletSeedBytes(material, walletModel.password ?? '');
       try {
         final keys = deriveLotusPaymentCodeKeys(seed);
@@ -54,7 +55,12 @@ class RequestPage extends HookWidget {
       } finally {
         seed.fillRange(0, seed.length, 0);
       }
-    }, [walletModel.seed, walletModel.password, walletModel.network]);
+    }, [
+      walletModel.paymentCodeAddress,
+      walletModel.seed,
+      walletModel.password,
+      walletModel.network,
+    ]);
     final requestAmount = useState(initialAmount ?? BigInt.zero);
     final amount = satsToLotus(requestAmount.value);
     final hideAmount = useState(requestAmount.value == BigInt.zero);
@@ -86,32 +92,102 @@ class RequestPage extends HookWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Vase payment code'),
-                      subtitle: const Text(
-                        'A reusable private receive code. Experimental; senders must support Lotus payment codes.',
+                    Material(
+                      color: LotusTokens.darkSurfacePaper,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          LotusTokens.radiusLg,
+                        ),
+                        side: const BorderSide(
+                          color: LotusTokens.darkBorderDefault,
+                        ),
                       ),
-                      value: paymentCodeMode.value,
-                      onChanged: paymentCodeAddress == null
-                          ? null
-                          : (enabled) => paymentCodeMode.value = enabled,
+                      clipBehavior: Clip.antiAlias,
+                      child: SwitchListTile.adaptive(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: LotusTokens.space4,
+                          vertical: LotusTokens.space1,
+                        ),
+                        activeThumbColor: LotusTokens.darkAccentPrimary,
+                        title: const Text(
+                          'Vase payment code',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text(
+                          'Reusable private ACN receive code — no address reuse.',
+                        ),
+                        value: paymentCodeMode.value,
+                        onChanged: paymentCodeAddress == null
+                            ? null
+                            : (enabled) => paymentCodeMode.value = enabled,
+                      ),
                     ),
+                    const SizedBox(height: LotusTokens.space4),
                     Container(
-                      color: Colors.white,
-                      child: QrImageView(
-                        data: paymentCodeMode.value
-                            ? shownAddress
-                            : v2PaymentUri(
-                                receive!.address,
-                                amount:
-                                    hideAmount.value ||
-                                        requestAmount.value == BigInt.zero
-                                    ? null
-                                    : requestAmount.value,
+                      padding: const EdgeInsets.all(LotusTokens.space4),
+                      decoration: BoxDecoration(
+                        color: LotusTokens.darkSurfacePaper,
+                        borderRadius: BorderRadius.circular(
+                          LotusTokens.radiusXl,
+                        ),
+                        border: Border.all(
+                          color: paymentCodeMode.value
+                              ? LotusTokens.darkAccentBorder
+                              : LotusTokens.darkBorderDefault,
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(LotusTokens.space3),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(
+                                LotusTokens.radiusMd,
                               ),
-                        version: QrVersions.auto,
-                        size: 300,
+                            ),
+                            child: QrImageView(
+                              data: paymentCodeMode.value
+                                  ? shownAddress
+                                  : v2PaymentUri(
+                                      receive!.address,
+                                      amount:
+                                          hideAmount.value ||
+                                              requestAmount.value == BigInt.zero
+                                          ? null
+                                          : requestAmount.value,
+                                    ),
+                              version: QrVersions.auto,
+                              size: 260,
+                            ),
+                          ),
+                          if (paymentCodeMode.value) ...[
+                            const SizedBox(height: LotusTokens.space3),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: LotusTokens.space3,
+                                vertical: LotusTokens.space1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: LotusTokens.darkAccentBg,
+                                borderRadius: BorderRadius.circular(
+                                  LotusTokens.radiusPill,
+                                ),
+                                border: Border.all(
+                                  color: LotusTokens.darkAccentBorder,
+                                ),
+                              ),
+                              child: const Text(
+                                'Reusable Payment Code · Private ACN',
+                                style: TextStyle(
+                                  color: LotusTokens.darkAccentText,
+                                  fontSize: LotusTokens.fontSizeXs,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                     const SizedBox(height: 16),

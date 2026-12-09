@@ -4,6 +4,8 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:lotus_dart/nakamoto.dart'
+    show LotusPaymentCodeNetwork, decodeLotusPaymentCodeAddress;
 import 'package:lotus_dart/v2.dart';
 import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/wallet/storage/secure_storage.dart';
@@ -15,13 +17,34 @@ const contactsStorageKey = 'vase_contacts_v2';
 String _recordNetwork(V2Network network) =>
     network == V2Network.testnet ? 'testnet' : 'mainnet';
 
-/// A current Lotus contact address or an amount-free payment URI.
+/// Returns `true` when [text] is a valid reusable Lotus Payment Code for [network].
+bool isPaymentCodeContact(
+  String text, {
+  V2Network network = constants.v2Network,
+}) {
+  final value = text.trim();
+  if (value.isEmpty || value.contains('?')) return false;
+  final descriptor = network == V2Network.testnet
+      ? LotusPaymentCodeNetwork.testnet
+      : LotusPaymentCodeNetwork.regtest;
+  try {
+    decodeLotusPaymentCodeAddress(descriptor, value);
+    return true;
+  } on FormatException {
+    return false;
+  }
+}
+
+/// A current Lotus contact address, reusable Payment Code, or an amount-free payment URI.
 String contactAddress(String text, {V2Network network = constants.v2Network}) {
   final value = text.trim();
   if (value.contains('?')) {
     throw const FormatException(
       'Expected a contact address without parameters',
     );
+  }
+  if (isPaymentCodeContact(value, network: network)) {
+    return value;
   }
   try {
     return parseV2PaymentUri(value, network: network).address.encode();
@@ -39,6 +62,9 @@ class WalletContact {
   });
   final String id, name, address;
   final String? deviceContactId;
+
+  bool isPaymentCode({V2Network network = constants.v2Network}) =>
+      isPaymentCodeContact(address, network: network);
 
   Map<String, Object?> toJson({V2Network network = constants.v2Network}) => {
     'id': id,

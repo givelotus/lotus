@@ -1,0 +1,160 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lotus_dart/nakamoto.dart'
+    show
+        LotusPaymentCodeNetwork,
+        deriveLotusPaymentCodeKeys,
+        encodeLotusPaymentCodeAddress;
+import 'package:lotus_dart/v2.dart' show V2Network;
+import 'package:provider/provider.dart';
+import 'package:vase/config/constants.dart';
+import 'package:vase/config/theme.dart';
+import 'package:vase/features/contacts/contacts_model.dart';
+import 'package:vase/features/contacts/contacts_page.dart';
+import 'package:vase/features/contacts/device_contacts.dart';
+import 'package:vase/features/send/send_model.dart';
+import 'package:vase/features/wallet/wallet_model.dart';
+
+import 'secure_storage_test.dart' show MemoryStorage;
+import 'support/v2_fixture.dart';
+
+class _NoDeviceContacts extends DeviceContacts {
+  @override
+  bool get supported => false;
+}
+
+String _fixturePaymentCode(V2Network network) {
+  final descriptor = network == V2Network.testnet
+      ? LotusPaymentCodeNetwork.testnet
+      : LotusPaymentCodeNetwork.regtest;
+  final keys = deriveLotusPaymentCodeKeys(Uint8List.fromList(List.filled(64, 9)));
+  return encodeLotusPaymentCodeAddress(descriptor, keys.code);
+}
+
+void main() {
+  group('UnifiedBackendEndpoints', () {
+    test('routes backups, pairing, and push through unified Lotus backend', () {
+      expect(
+        unifiedBackendEndpoints.backupProfilesUri().toString(),
+        'https://wallet.lotus.net/api/v1/backup-profiles',
+      );
+      expect(
+        unifiedBackendEndpoints.backupsUri('lotus-public-testnet-2', 'w1').toString(),
+        'https://wallet.lotus.net/api/v1/backups/lotus-public-testnet-2/w1',
+      );
+      expect(
+        unifiedBackendEndpoints.pairingSessionUri('0123456789abcdef0123456789abcdef').toString(),
+        'https://wallet.lotus.net/api/pair/v1/0123456789abcdef0123456789abcdef',
+      );
+      expect(
+        unifiedBackendEndpoints.pushVapidPublicKeyUri().toString(),
+        'https://lotus.net/api/push/v1/vapid-public-key',
+      );
+      expect(
+        unifiedBackendEndpoints.pushSubscriptionsUri('dev-1').toString(),
+        'https://lotus.net/api/push/v1/subscriptions/dev-1',
+      );
+    });
+  });
+
+  group('Payment Codes (BIP-47 / ACN) & WalletModel topic hash', () {
+    test('exposes reusable paymentCodeAddress, ACN marker, and 64-hex push topic hash', () async {
+      final storage = MemoryStorage({});
+      final model = WalletModel(
+        null,
+        network: V2Network.testnet,
+        storage: storage,
+        initialize: false,
+      );
+      addTearDown(model.dispose);
+
+      await model.setSeed(
+        'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
+      );
+      final code = model.paymentCodeAddress;
+      final marker = model.acnNotificationMarkerHex;
+      final topic = model.acnPushTopicHashHex;
+
+      expect(code, isNotNull);
+      expect(code!.startsWith('txpi1'), isTrue);
+      expect(marker, isNotNull);
+      expect(RegExp(r'^[0-9a-f]{64}$').hasMatch(marker!), isTrue);
+      expect(topic, isNotNull);
+      expect(RegExp(r'^[0-9a-f]{64}$').hasMatch(topic!), isTrue);
+      expect(topic, isNot(equals(marker)));
+    });
+
+    test('SendModel recognizes reusable Payment Codes vs standard addresses', () {
+      final send = SendModel();
+      addTearDown(send.dispose);
+
+      final payCode = _fixturePaymentCode(V2Network.testnet);
+      send.setAddress(payCode);
+      expect(send.isPaymentCode(network: V2Network.testnet), isTrue);
+
+      send.setAddress(fixtureKey(1).address(V2Network.testnet).encode());
+      expect(send.isPaymentCode(network: V2Network.testnet), isFalse);
+    });
+  });
+
+  group('Contacts Payment Code support & Contact Detail sheet', () {
+    test('ContactsModel accepts and flags reusable Payment Codes', () async {
+      final storage = MemoryStorage({});
+      final model = ContactsModel(storage: storage, network: V2Network.testnet);
+      addTearDown(model.dispose);
+      await model.load();
+
+      final payCode = _fixturePaymentCode(V2Network.testnet);
+      await model.save(name: 'Alice ACN', address: payCode);
+
+      expect(model.contacts.length, 1);
+      expect(model.contacts.single.address, payCode);
+      expect(
+        model.contacts.single.isPaymentCode(network: V2Network.testnet),
+        isTrue,
+      );
+    });
+
+    testWidgets('ContactsPage displays Payment code badge and Details sheet', (
+      tester,
+    ) async {
+      final storage = MemoryStorage({});
+      final contacts = ContactsModel(
+        storage: storage,
+        network: V2Network.testnet,
+      );
+      addTearDown(contacts.dispose);
+      await contacts.load();
+
+      final payCode = _fixturePaymentCode(V2Network.testnet);
+      await contacts.save(name: 'Alice ACN', address: payCode);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider(
+          create: (_) => SendModel(),
+          child: MaterialApp(
+            theme: AppTheme.lotusTheme,
+            home: ContactsPage(
+              model: contacts,
+              deviceContacts: _NoDeviceContacts(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Alice ACN'), findsOneWidget);
+      expect(find.text('Payment code'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Contact actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Details'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Send XPI'), findsOneWidget);
+      expect(find.text('Copy'), findsOneWidget);
+    });
+  });
+}

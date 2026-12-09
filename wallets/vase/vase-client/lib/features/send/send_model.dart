@@ -1,4 +1,8 @@
 import 'package:flutter/foundation.dart';
+import 'package:lotus_dart/nakamoto.dart'
+    show LotusPaymentCodeNetwork, decodeLotusPaymentCodeAddress;
+import 'package:lotus_dart/v2.dart' show V2Network;
+import 'package:vase/config/constants.dart' as constants;
 
 const maxLength = 7;
 
@@ -11,6 +15,22 @@ class SendModel extends ChangeNotifier {
 
   BigInt get amount => _amount;
   String get address => _address;
+
+  /// Returns `true` when the current recipient text is a valid reusable Lotus
+  /// Payment Code (BIP-47 / ACN) for [network].
+  bool isPaymentCode({V2Network network = constants.v2Network}) {
+    final trimmed = _address.trim();
+    if (trimmed.isEmpty) return false;
+    final descriptor = network == V2Network.testnet
+        ? LotusPaymentCodeNetwork.testnet
+        : LotusPaymentCodeNetwork.regtest;
+    try {
+      decodeLotusPaymentCodeAddress(descriptor, trimmed);
+      return true;
+    } on FormatException {
+      return false;
+    }
+  }
 
   void setPayment(String address, BigInt amount) {
     if (amount < BigInt.zero) throw ArgumentError.value(amount, 'amount');
