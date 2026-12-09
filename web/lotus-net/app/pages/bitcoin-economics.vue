@@ -186,7 +186,7 @@ onMounted(() => {
       }
     }
     const tabParam = sp.get("tab");
-    if (tabParam && ["grid", "halving", "treasury", "volatility"].includes(tabParam)) {
+    if (tabParam && ["grid", "ledger", "halving", "commerce"].includes(tabParam)) {
       activeTab.value = tabParam;
     }
     if (sp.get("compare") === "0") {

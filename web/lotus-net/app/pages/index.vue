@@ -63,11 +63,12 @@ useSeoMeta({
           <p class="hero-promise">{{ t('home.hero.promise') }}</p>
           <div class="actions">
             <NuxtLink class="button" :to="lp('/tour/')">{{ t('home.hero.ctaTour') }}</NuxtLink>
-            <a v-if="config.publicWallet" class="secondary-cta" :href="config.publicWallet">{{ t('home.hero.ctaWallet') }}</a>
-            <NuxtLink v-else class="secondary-cta" :to="lp('/wallets/#vase')">{{ t('home.hero.ctaWallet') }}</NuxtLink>
-            <NuxtLink v-if="canJoin" class="text-cta" to="/citizens/">{{ t('navigation.citizens') }}</NuxtLink>
+            <NuxtLink class="secondary-cta" :to="canJoin ? '/citizens/' : lp('/get-started/#get-xpi')">{{ t('navigation.mineFree') }}</NuxtLink>
+            <a v-if="config.publicWallet" class="text-cta" :href="config.publicWallet">{{ t('home.hero.ctaWallet') }}</a>
+            <NuxtLink v-else class="text-cta" :to="lp('/wallets/#vase')">{{ t('home.hero.ctaWallet') }}</NuxtLink>
             <NuxtLink class="text-cta" :to="lp('/developers/')">{{ t('home.hero.ctaDevelopers') }}</NuxtLink>
           </div>
+          <p class="hero-status">{{ t('home.hero.testnetNote') }}</p>
         </div>
         <div class="hero-brand-art" aria-hidden="true">
           <img src="/assets/lotus-icon.png" alt="" width="192" height="192" fetchpriority="high" />
@@ -178,35 +179,11 @@ useSeoMeta({
       <div class="ecosystem-grid">
         <article class="ecosystem-card">
           <div class="card-head">
-            <h3>PadmaSwap</h3>
-            <p class="card-subtitle">{{ t('home.ecosystem.padmaswap.subtitle') }}</p>
-          </div>
-          <p class="card-body">{{ t('home.ecosystem.padmaswap.body') }}</p>
-          <a href="https://staging.padmaswap.com" target="_blank" rel="noopener noreferrer">{{ t('home.ecosystem.padmaswap.cta') }}</a>
-        </article>
-        <article class="ecosystem-card">
-          <div class="card-head">
-            <h3>ClearForecasts</h3>
-            <p class="card-subtitle">{{ t('home.ecosystem.clearforecasts.subtitle') }}</p>
-          </div>
-          <p class="card-body">{{ t('home.ecosystem.clearforecasts.body') }}</p>
-          <a href="https://staging.clearforecasts.com" target="_blank" rel="noopener noreferrer">{{ t('home.ecosystem.clearforecasts.cta') }}</a>
-        </article>
-        <article class="ecosystem-card">
-          <div class="card-head">
             <h3>LearnGains</h3>
             <p class="card-subtitle">{{ t('home.ecosystem.learngains.subtitle') }}</p>
           </div>
           <p class="card-body">{{ t('home.ecosystem.learngains.body') }}</p>
           <a href="https://learngains.com" target="_blank" rel="noopener noreferrer">{{ t('home.ecosystem.learngains.cta') }}</a>
-        </article>
-        <article class="ecosystem-card">
-          <div class="card-head">
-            <h3>Rapture</h3>
-            <p class="card-subtitle">{{ t('home.ecosystem.rapture.subtitle') }}</p>
-          </div>
-          <p class="card-body">{{ t('home.ecosystem.rapture.body') }}</p>
-          <NuxtLink :to="lp('/rapture/')">{{ t('home.ecosystem.rapture.cta') }}</NuxtLink>
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
@@ -244,6 +221,7 @@ useSeoMeta({
         </div>
       </div>
       <div class="resources">
+        <NuxtLink :to="lp('/what-is-cryptocurrency/')">{{ t('navigation.whatIsCrypto') }}</NuxtLink>
         <NuxtLink :to="lp('/history/')">{{ t('home.resources.history') }}</NuxtLink>
         <NuxtLink :to="lp('/gameplan/')">{{ t('home.resources.gameplan') }}</NuxtLink>
         <NuxtLink :to="lp('/learn/')">{{ t('home.resources.learn') }}</NuxtLink>

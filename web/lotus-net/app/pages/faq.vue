@@ -12,6 +12,9 @@ const faqItems = computed(() => [
   { id: 'vs-bitcoin', question: t('getStarted.faq.vsBitcoin.question') },
   { id: 'how-to-get-xpi', question: t('getStarted.faq.howToGetXpi.question') },
   { id: 'which-wallet', question: t('getStarted.faq.whichWallet.question') },
+  { id: 'vs-stablecoins', question: t('getStarted.faq.vsStablecoins.question') },
+  { id: 'mining-safety', question: t('getStarted.faq.miningSafety.question') },
+  { id: 'scams-and-recovery', question: t('getStarted.faq.scamsAndRecovery.question') },
   { id: 'cash-out', question: t('getStarted.faq.cashOut.question') },
   { id: 'lotus-legacy', question: t('getStarted.faq.lotusLegacy.question') },
   { id: 'quantum-resistant', question: t('getStarted.faq.quantum.question') },
@@ -157,6 +160,18 @@ useHead(() => ({
 
       <template #which-wallet>
         <p>{{ t('getStarted.faq.whichWallet.body') }}</p>
+      </template>
+
+      <template #vs-stablecoins>
+        <p>{{ t('getStarted.faq.vsStablecoins.body') }}</p>
+      </template>
+
+      <template #mining-safety>
+        <p>{{ t('getStarted.faq.miningSafety.body') }}</p>
+      </template>
+
+      <template #scams-and-recovery>
+        <p>{{ t('getStarted.faq.scamsAndRecovery.body') }}</p>
       </template>
 
       <template #cash-out>

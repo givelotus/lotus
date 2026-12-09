@@ -37,7 +37,6 @@ const vaseUrl = computed(() => config.publicWallet || "https://wallet.lotus.net/
 useHead({
   title: () => t("raptureInfographic.page.title"),
   meta: [{ name: "description", content: () => t("raptureInfographic.page.description") }],
-  bodyAttrs: { class: "rapture-fullview" },
 })
 
 const stage = ref(null)

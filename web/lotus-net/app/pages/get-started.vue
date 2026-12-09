@@ -8,7 +8,7 @@ import LotusCard from '../components/ui/LotusCard.vue'
 const { t } = useI18n({ useScope: 'global' })
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
-const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/')
+const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/live.html')
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 const route = useRoute()
 const fundsHeading = ref(null)
@@ -59,7 +59,7 @@ watch(() => route.hash, focusFundsHeading, { flush: 'post' })
           </p>
           <div class="step-actions">
             <LotusButton :href="walletUrl" external variant="primary">{{ t('getStarted.step1.ctaOpen') }}</LotusButton>
-            <LotusButton to="/wallets/#vase" variant="secondary">{{ t('getStarted.step1.ctaCompare') }}</LotusButton>
+            <LotusButton :to="lp('/wallets/#vase')" variant="secondary">{{ t('getStarted.step1.ctaCompare') }}</LotusButton>
           </div>
           <p v-if="localReview && config.reviewGcpWallet" class="preview-link">
             <a :href="config.reviewGcpWallet">{{ t('getStarted.step1.previewCloud') }}</a>
