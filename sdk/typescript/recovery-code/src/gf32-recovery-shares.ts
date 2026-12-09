@@ -28,7 +28,7 @@ const TYPED_ARRAY_TAG_GETTER = Object.getOwnPropertyDescriptor(
 )?.get
 const UINT8_ARRAY_SET = Uint8Array.prototype.set
 
-export type Codex32ErrorCode =
+export type RecoveryCodeErrorCode =
   | 'bad-format'
   | 'bad-checksum'
   | 'unsupported-length'
@@ -41,19 +41,19 @@ export type Codex32ErrorCode =
   | 'inconsistent-share'
   | 'rng-failed'
 
-export type RecoveryShareErrorCode = Codex32ErrorCode
+export type RecoveryShareErrorCode = RecoveryCodeErrorCode
 
-export interface Codex32Error {
-  readonly code: Codex32ErrorCode
+export interface RecoveryCodeError {
+  readonly code: RecoveryCodeErrorCode
 }
 
-export type RecoveryShareError = Codex32Error
+export type RecoveryShareError = RecoveryCodeError
 
-export type Codex32Result<T> =
+export type RecoveryCodeResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: Codex32Error }
+  | { readonly ok: false; readonly error: RecoveryCodeError }
 
-export type RecoveryShareResult<T> = Codex32Result<T>
+export type RecoveryShareResult<T> = RecoveryCodeResult<T>
 
 /** Share index and GF(32) symbol payload used by threshold interpolation. */
 export interface RecoveryShareMetadata {
@@ -70,10 +70,10 @@ export interface SplitGf32SymbolsInput {
 
 export type SplitRecoverySharesInput = SplitGf32SymbolsInput
 
-/** Alphabet and primitives for application-owned formats, not standard Codex32 strings. */
+/** Alphabet and GF(32) primitives for Lotus Recovery Code (LRC-1) shares. */
 export const GF32_ALPHABET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
 
-function fail<T>(code: Codex32ErrorCode): Codex32Result<T> {
+function fail<T>(code: RecoveryCodeErrorCode): RecoveryCodeResult<T> {
   return { ok: false, error: { code } }
 }
 
@@ -154,7 +154,7 @@ function evaluate(coefficients: readonly number[], x: number): number {
 function snapshotExactBytes(
   value: unknown,
   expectedLength: number,
-): Codex32Result<Uint8Array> {
+): RecoveryCodeResult<Uint8Array> {
   try {
     if (
       typeof TYPED_ARRAY_LENGTH_GETTER !== 'function' ||
@@ -187,7 +187,7 @@ function expandBchHrp(hrp: string): number[] {
 export function interpolateGf32Symbols(
   shares: readonly RecoveryShareMetadata[],
   targetIndex: string,
-): Codex32Result<Uint8Array> {
+): RecoveryCodeResult<Uint8Array> {
   let xs: number[]
   let rows: Uint8Array[]
   try {
@@ -234,7 +234,7 @@ export function interpolateGf32Symbols(
 /** Construct Frank's v1 64-byte R || validation payload. */
 export function createMasterPayload(
   root: Uint8Array,
-): Codex32Result<Uint8Array> {
+): RecoveryCodeResult<Uint8Array> {
   const snapshot = snapshotExactBytes(root, MASTER_ROOT_LENGTH)
   if (!snapshot.ok) return snapshot
   const ownedRoot = snapshot.value
@@ -257,7 +257,7 @@ export function createMasterPayload(
 /** Validate Frank's v1 master payload and return an owned root copy. */
 export function validateMasterPayload(
   payload: Uint8Array,
-): Codex32Result<Uint8Array> {
+): RecoveryCodeResult<Uint8Array> {
   const snapshot = snapshotExactBytes(payload, MASTER_PAYLOAD_LENGTH)
   if (!snapshot.ok) return snapshot
   const owned = snapshot.value
@@ -326,7 +326,7 @@ export function verifyLongBchChecksum(
 /** Split application-owned symbols in one polynomial pass; caller owns returned rows. */
 export function splitGf32Symbols(
   input: SplitGf32SymbolsInput,
-): Codex32Result<readonly Uint8Array[]> {
+): RecoveryCodeResult<readonly Uint8Array[]> {
   const { payload, threshold, indices, randomBytes } = input
   if (!(payload instanceof Uint8Array) || payload.some(value => value > 31))
     return fail('bad-format')
@@ -381,7 +381,7 @@ export function splitGf32Symbols(
 /** Explicit alias for `splitGf32Symbols` in recovery-share callers. */
 export function splitRecoveryShares(
   input: SplitRecoverySharesInput,
-): Codex32Result<readonly Uint8Array[]> {
+): RecoveryCodeResult<readonly Uint8Array[]> {
   return splitGf32Symbols(input)
 }
 
@@ -389,7 +389,7 @@ export function splitRecoveryShares(
 export function combineRecoveryShares(
   shares: readonly RecoveryShareMetadata[],
   targetIndex: string = SECRET_INDEX,
-): Codex32Result<Uint8Array> {
+): RecoveryCodeResult<Uint8Array> {
   return interpolateGf32Symbols(shares, targetIndex)
 }
 
@@ -401,7 +401,7 @@ export function bytesToGf32Symbols(bytes: Uint8Array): Uint8Array {
 export function gf32SymbolsToBytes(
   symbols: Uint8Array,
   byteLength: number,
-): Codex32Result<Uint8Array> {
+): RecoveryCodeResult<Uint8Array> {
   if (
     !(symbols instanceof Uint8Array) ||
     !Number.isSafeInteger(byteLength) ||

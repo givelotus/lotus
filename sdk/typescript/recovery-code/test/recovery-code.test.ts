@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { describe, it } from 'node:test'
 
-import * as bip93Codex32 from '../src/bip93-codex32.ts'
+import * as recoveryCode from '../src/recovery-code.ts'
 import * as gf32RecoveryShares from '../src/gf32-recovery-shares.ts'
 import {
   bytesToGf32Symbols,
@@ -15,16 +15,16 @@ import {
   verifyLongBchChecksum,
   type RecoveryShareMetadata,
 } from '../src/gf32-recovery-shares.ts'
-import * as codex32 from '../src/index.ts'
+import * as recoveryCodePkg from '../src/index.ts'
 import {
-  codex32SecretPayloadSymbols,
+  recoveryCodeSecretPayloadSymbols,
   createMasterPayload,
-  decodeCodex32,
-  encodeCodex32,
-  recoverCodex32,
-  recoverCodex32Exact,
-  splitCodex32,
-  validateCodex32Checksum,
+  decodeRecoveryCode,
+  encodeRecoveryCode,
+  recoverRecoveryCode,
+  recoverRecoveryCodeExact,
+  splitRecoveryCode,
+  validateRecoveryCodeChecksum,
   validateMasterPayload,
 } from '../src/index.ts'
 import { sha256 } from '../src/sha256.ts'
@@ -52,18 +52,18 @@ describe('internal zero-dependency SHA-256', () => {
   })
 })
 
-describe('Codex32 standard-checksum core', () => {
+describe('Lotus Recovery Code standard-checksum core', () => {
   it('supports the pinned 64-byte long vector and uniform uppercase input', () => {
     const encoded =
       'MS100C8VSM32ZXFGUHPCHTLUPZRY9X8GF2TVDW0S3JN54KHCE6MUA7LQPZYGSFJD6AN074RXVCEMLH8WU3TK925ACDEFGHJKLMNPQRSTUVWXY06FHPV80UNDVARHRAK'
     const expected =
       'dc5423251cb87175ff8110c8531d0952d8d73e1194e95b5f19d6f9df7c01111104c9baecdfea8cccc677fb9ddc8aec5553b86e528bcadfdcc201c17c638c47e9'
-    assert.equal(validateCodex32Checksum(encoded), true)
-    const decoded = decodeCodex32(encoded)
+    assert.equal(validateRecoveryCodeChecksum(encoded), true)
+    const decoded = decodeRecoveryCode(encoded)
     assert.equal(decoded.ok, true)
     if (!decoded.ok || decoded.value.seed === null) return
     assert.deepEqual(decoded.value.seed, fromHex(expected))
-    const canonical = encodeCodex32({
+    const canonical = encodeRecoveryCode({
       threshold: 0,
       identifier: '0c8v',
       index: 's',
@@ -72,12 +72,12 @@ describe('Codex32 standard-checksum core', () => {
     assert.equal(canonical.ok, true)
     if (!canonical.ok) return
     assert.notEqual(canonical.value, encoded.toLowerCase())
-    const redecoded = decodeCodex32(canonical.value)
+    const redecoded = decodeRecoveryCode(canonical.value)
     assert.equal(redecoded.ok, true)
     if (redecoded.ok) {
       assert.deepEqual(redecoded.value.seed, fromHex(expected))
     }
-    assert.deepEqual(decodeCodex32(`mS${encoded.slice(2)}`), {
+    assert.deepEqual(decodeRecoveryCode(`mS${encoded.slice(2)}`), {
       ok: false,
       error: { code: 'bad-format' },
     })
@@ -110,7 +110,7 @@ describe('Codex32 standard-checksum core', () => {
     const master = createMasterPayload(seed())
     assert.equal(master.ok, true)
     if (!master.ok) return
-    const split = splitCodex32({
+    const split = splitRecoveryCode({
       threshold: 2,
       identifier: 'frnk',
       indices: ['q', 'p', 'z'],
@@ -124,7 +124,7 @@ describe('Codex32 standard-checksum core', () => {
       split.value.every(value => value.length === 127),
       true,
     )
-    const recovered = recoverCodex32Exact(split.value.slice(0, 2))
+    const recovered = recoverRecoveryCodeExact(split.value.slice(0, 2))
     assert.equal(recovered.ok, true)
     if (!recovered.ok) return
     assert.deepEqual(recovered.value.secret, master.value)
@@ -136,12 +136,12 @@ describe('Codex32 standard-checksum core', () => {
     const master = createMasterPayload(seed())
     assert.equal(master.ok, true)
     if (!master.ok) return
-    const symbols = codex32SecretPayloadSymbols(master.value)
+    const symbols = recoveryCodeSecretPayloadSymbols(master.value)
     assert.equal(symbols.ok, true)
     if (!symbols.ok) return
     assert.equal(symbols.value.length, 103)
     assert.equal((symbols.value[102] ?? 0) & 0b111, 0)
-    const copy = codex32SecretPayloadSymbols(master.value)
+    const copy = recoveryCodeSecretPayloadSymbols(master.value)
     assert.equal(copy.ok, true)
     symbols.value.fill(31)
     assert.notEqual(copy.ok ? copy.value[0] : 31, 31)
@@ -163,20 +163,20 @@ describe('Codex32 standard-checksum core', () => {
       ],
     ] as const
     for (const [vector, expected] of vectors) {
-      assert.equal(validateCodex32Checksum(vector), true)
-      const decoded = decodeCodex32(vector)
+      assert.equal(validateRecoveryCodeChecksum(vector), true)
+      const decoded = decodeRecoveryCode(vector)
       assert.equal(decoded.ok, true)
       if (decoded.ok) {
         assert.deepEqual(decoded.value.seed, fromHex(expected))
       }
     }
     assert.equal(
-      validateCodex32Checksum(`${vectors[0][0].slice(0, -1)}q`),
+      validateRecoveryCodeChecksum(`${vectors[0][0].slice(0, -1)}q`),
       false,
     )
 
     const shareVector = 'ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm'
-    const decoded = decodeCodex32(shareVector)
+    const decoded = decodeRecoveryCode(shareVector)
     assert.equal(decoded.ok, true)
     if (decoded.ok) {
       assert.equal(decoded.value.threshold, 2)
@@ -188,14 +188,14 @@ describe('Codex32 standard-checksum core', () => {
 
   it('rejects checksum-valid and generated 17-byte regular material', () => {
     const invalid = 'ms10seedsqqqsyqcyq5rqwzqfpg9scrgwpugqwngczcas22rt6'
-    assert.equal(validateCodex32Checksum(invalid), true)
-    assert.deepEqual(decodeCodex32(invalid), {
+    assert.equal(validateRecoveryCodeChecksum(invalid), true)
+    assert.deepEqual(decodeRecoveryCode(invalid), {
       ok: false,
       error: { code: 'unsupported-length' },
     })
     const seventeen = new Uint8Array(17)
     assert.deepEqual(
-      encodeCodex32({
+      encodeRecoveryCode({
         threshold: 0,
         identifier: 'seed',
         index: 's',
@@ -204,7 +204,7 @@ describe('Codex32 standard-checksum core', () => {
       { ok: false, error: { code: 'unsupported-length' } },
     )
     assert.deepEqual(
-      splitCodex32({
+      splitRecoveryCode({
         threshold: 2,
         identifier: 'seed',
         indices: ['q', 'p'],
@@ -218,7 +218,7 @@ describe('Codex32 standard-checksum core', () => {
   it('rejects proxied and intrinsic-oversized seed storage before cloning', () => {
     const proxied = new Proxy(seed(), {})
     assert.deepEqual(
-      encodeCodex32({
+      encodeRecoveryCode({
         threshold: 0,
         identifier: 'cash',
         index: 's',
@@ -231,7 +231,7 @@ describe('Codex32 standard-checksum core', () => {
     Object.defineProperty(oversized, 'length', { value: 32 })
     assert.equal(oversized.length, 32)
     assert.deepEqual(
-      encodeCodex32({
+      encodeRecoveryCode({
         threshold: 0,
         identifier: 'cash',
         index: 's',
@@ -240,7 +240,7 @@ describe('Codex32 standard-checksum core', () => {
       { ok: false, error: { code: 'unsupported-length' } },
     )
     assert.deepEqual(
-      splitCodex32({
+      splitRecoveryCode({
         threshold: 2,
         identifier: 'cash',
         indices: ['q', 'p'],
@@ -252,7 +252,7 @@ describe('Codex32 standard-checksum core', () => {
   })
 
   it('encodes and strictly decodes canonical seed material', () => {
-    const encoded = encodeCodex32({
+    const encoded = encodeRecoveryCode({
       threshold: 0,
       identifier: 'cash',
       index: 's',
@@ -260,14 +260,14 @@ describe('Codex32 standard-checksum core', () => {
     })
     assert.equal(encoded.ok, true)
     if (!encoded.ok) return
-    const decoded = decodeCodex32(encoded.value)
+    const decoded = decodeRecoveryCode(encoded.value)
     assert.equal(decoded.ok, true)
     if (!decoded.ok) return
     assert.equal(decoded.value.threshold, 0)
     assert.equal(decoded.value.identifier, 'cash')
     assert.deepEqual(decoded.value.seed, seed())
     assert.deepEqual(
-      encodeCodex32({
+      encodeRecoveryCode({
         threshold: decoded.value.threshold,
         identifier: decoded.value.identifier,
         index: decoded.value.index,
@@ -279,7 +279,7 @@ describe('Codex32 standard-checksum core', () => {
 
   it('never exposes raw seed bytes at a non-secret share index', () => {
     assert.deepEqual(
-      encodeCodex32({
+      encodeRecoveryCode({
         threshold: 2,
         identifier: 'cash',
         index: 'q',
@@ -288,7 +288,7 @@ describe('Codex32 standard-checksum core', () => {
       { ok: false, error: { code: 'invalid-index' } },
     )
     assert.equal(
-      encodeCodex32({
+      encodeRecoveryCode({
         threshold: 2,
         identifier: 'cash',
         index: 's',
@@ -300,7 +300,7 @@ describe('Codex32 standard-checksum core', () => {
 
   it('reads an alternating raw-secret index exactly once', () => {
     let reads = 0
-    const encoded = encodeCodex32({
+    const encoded = encodeRecoveryCode({
       threshold: 2,
       identifier: 'cash',
       get index() {
@@ -312,7 +312,7 @@ describe('Codex32 standard-checksum core', () => {
     assert.equal(reads, 1)
     assert.equal(encoded.ok, true)
     if (encoded.ok) {
-      const decoded = decodeCodex32(encoded.value)
+      const decoded = decodeRecoveryCode(encoded.value)
       assert.equal(decoded.ok, true)
       if (decoded.ok) {
         assert.equal(decoded.value.index, 's')
@@ -325,13 +325,13 @@ describe('Codex32 standard-checksum core', () => {
     const original = seed()
     const shared = new Uint8Array(new SharedArrayBuffer(original.length))
     shared.set(original)
-    const expected = encodeCodex32({
+    const expected = encodeRecoveryCode({
       threshold: 0,
       identifier: 'cash',
       index: 's',
       secret: original,
     })
-    const actual = encodeCodex32({
+    const actual = encodeRecoveryCode({
       secret: shared,
       get threshold() {
         shared.fill(0)
@@ -357,13 +357,13 @@ describe('Codex32 standard-checksum core', () => {
     assert.equal(length91.length, 91)
     assert.equal(length92.length, 92)
     assert.equal(length93.length, 93)
-    assert.equal(validateCodex32Checksum(length91), true)
-    assert.equal(validateCodex32Checksum(length92), false)
-    assert.equal(validateCodex32Checksum(length93), false)
+    assert.equal(validateRecoveryCodeChecksum(length91), true)
+    assert.equal(validateRecoveryCodeChecksum(length92), false)
+    assert.equal(validateRecoveryCodeChecksum(length93), false)
   })
 
   it('splits and recovers from every threshold-sized subset', () => {
-    const split = splitCodex32({
+    const split = splitRecoveryCode({
       threshold: 3,
       identifier: 'cash',
       indices: ['q', 'p', 'z', 'r', 'y'],
@@ -379,7 +379,7 @@ describe('Codex32 standard-checksum core', () => {
       [1, 2, 4],
     ]
     for (const subset of subsets) {
-      const recovered = recoverCodex32(
+      const recovered = recoverRecoveryCode(
         subset.map(index => split.value[index] ?? ''),
       )
       assert.deepEqual(recovered, { ok: true, value: seed() })
@@ -389,7 +389,7 @@ describe('Codex32 standard-checksum core', () => {
   it('snapshots split buffers and recovery array elements once', () => {
     const original = seed()
     const mutable = new Uint8Array(original)
-    const split = splitCodex32({
+    const split = splitRecoveryCode({
       secret: mutable,
       get threshold() {
         mutable.fill(0)
@@ -416,7 +416,7 @@ describe('Codex32 standard-checksum core', () => {
         return reads[1] === 1 ? selected[1] : split.value[2]
       },
     })
-    assert.deepEqual(recoverCodex32(alternating), {
+    assert.deepEqual(recoverRecoveryCode(alternating), {
       ok: true,
       value: original,
     })
@@ -432,7 +432,7 @@ describe('Codex32 standard-checksum core', () => {
         return Reflect.get(target, property, receiver)
       },
     })
-    assert.deepEqual(recoverCodex32(proxied), { ok: true, value: original })
+    assert.deepEqual(recoverRecoveryCode(proxied), { ok: true, value: original })
     assert.equal(lengthReads, 1)
     assert.deepEqual(indexedReads, [1, 1])
   })
@@ -454,7 +454,7 @@ describe('Codex32 standard-checksum core', () => {
         },
       })
       assert.deepEqual(
-        splitCodex32({
+        splitRecoveryCode({
           threshold: 2,
           identifier: 'cash',
           indices: splitIndices,
@@ -480,7 +480,7 @@ describe('Codex32 standard-checksum core', () => {
           return Reflect.get(target, property, receiver)
         },
       })
-      assert.deepEqual(recoverCodex32(recoveryShares), {
+      assert.deepEqual(recoverRecoveryCode(recoveryShares), {
         ok: false,
         error: { code: 'insufficient-shares' },
       })
@@ -493,12 +493,12 @@ describe('Codex32 standard-checksum core', () => {
     const secret = 'ms13cashsllhdmn9m42vcsamx24zrxgs3qqjzqud4m0d6nln'
     const a = 'ms13casha320zyxwvutsrqpnmlkjhgfedca2a8d0zehn8a0t'
     const c = 'ms13cashcacdefghjklmnpqrstuvwxyz023949xq35my48dr'
-    assert.deepEqual(recoverCodex32([secret, a, c]), {
+    assert.deepEqual(recoverRecoveryCode([secret, a, c]), {
       ok: false,
       error: { code: 'invalid-index' },
     })
     assert.deepEqual(
-      recoverCodex32([
+      recoverRecoveryCode([
         'ms13cashd0wsedstcdcts64cd7wvy4m90lm28w4ffupqs7rm',
         'ms13casheekgpemxzshcrmqhaydlp6yhms3ws7320xyxsar9',
         'ms13cashf8jh6sdrkpyrsp5ut94pj8ktehhw2hfvyrj48704',
@@ -511,7 +511,7 @@ describe('Codex32 standard-checksum core', () => {
   })
 
   it('contains throwing object getters inside typed failures', () => {
-    const result = encodeCodex32({
+    const result = encodeRecoveryCode({
       threshold: 0,
       identifier: 'cash',
       get index(): string {
@@ -524,7 +524,7 @@ describe('Codex32 standard-checksum core', () => {
 
   it('rejects corruption, duplicates, inconsistent sets, and weak RNG shapes', () => {
     const make = (identifier: string, material = seed()) =>
-      splitCodex32({
+      splitRecoveryCode({
         threshold: 2,
         identifier,
         indices: ['q', 'p', 'z'],
@@ -537,14 +537,14 @@ describe('Codex32 standard-checksum core', () => {
     assert.equal(right.ok, true)
     if (!left.ok || !right.ok) return
     assert.deepEqual(
-      recoverCodex32([left.value[0] ?? '', left.value[0] ?? '']),
+      recoverRecoveryCode([left.value[0] ?? '', left.value[0] ?? '']),
       {
         ok: false,
         error: { code: 'duplicate-share' },
       },
     )
     assert.deepEqual(
-      recoverCodex32([left.value[0] ?? '', right.value[1] ?? '']),
+      recoverRecoveryCode([left.value[0] ?? '', right.value[1] ?? '']),
       {
         ok: false,
         error: { code: 'inconsistent-share' },
@@ -556,7 +556,7 @@ describe('Codex32 standard-checksum core', () => {
     assert.equal(other.ok, true)
     if (!other.ok) return
     assert.deepEqual(
-      recoverCodex32([
+      recoverRecoveryCode([
         left.value[0] ?? '',
         left.value[1] ?? '',
         other.value[2] ?? '',
@@ -564,9 +564,9 @@ describe('Codex32 standard-checksum core', () => {
       { ok: false, error: { code: 'wrong-share-count' } },
     )
     const corrupted = `${left.value[0]?.slice(0, -1)}q`
-    assert.equal(decodeCodex32(corrupted).ok, false)
+    assert.equal(decodeRecoveryCode(corrupted).ok, false)
     assert.deepEqual(
-      splitCodex32({
+      splitRecoveryCode({
         threshold: 2,
         identifier: 'cash',
         indices: ['q', 'p'],
@@ -582,7 +582,7 @@ describe('interpolating at an arbitrary index', () => {
   const split = (threshold: 2 | 3 | 4) => {
     const secret = Uint8Array.from({ length: 64 }, (_, i) => (i * 7 + 3) & 255)
     let counter = 0
-    const result = codex32.splitCodex32({
+    const result = recoveryCodePkg.splitRecoveryCode({
       threshold,
       identifier: 'test',
       indices: ['q', 'p', 'z', 'r', 'y', '9'],
@@ -595,7 +595,7 @@ describe('interpolating at an arbitrary index', () => {
     })
     if (!result.ok) throw new Error(result.error.code)
     const shares = result.value.map(text => {
-      const decoded = codex32.decodeCodex32(text)
+      const decoded = recoveryCodePkg.decodeRecoveryCode(text)
       if (!decoded.ok) throw new Error(decoded.error.code)
       return decoded.value
     })
@@ -607,12 +607,12 @@ describe('interpolating at an arbitrary index', () => {
       const { secret, shares } = split(threshold)
       const subset = shares.slice(1, 1 + threshold)
       for (const share of shares) {
-        const derived = codex32.interpolateCodex32Symbols(subset, share.index)
+        const derived = recoveryCodePkg.interpolateRecoveryCodeSymbols(subset, share.index)
         assert.deepEqual(derived, { ok: true, value: share.payload })
       }
-      const symbols = codex32.interpolateCodex32Symbols(subset, 's')
+      const symbols = recoveryCodePkg.interpolateRecoveryCodeSymbols(subset, 's')
       if (!symbols.ok) throw new Error(symbols.error.code)
-      assert.deepEqual(codex32.codex32SymbolsToBytes(symbols.value), {
+      assert.deepEqual(recoveryCodePkg.recoveryCodeSymbolsToBytes(symbols.value), {
         ok: true,
         value: secret,
       })
@@ -624,16 +624,16 @@ describe('interpolating at an arbitrary index', () => {
     const code = (result: { ok: boolean; error?: { code: string } }) =>
       result.ok ? 'ok' : result.error?.code
     assert.equal(
-      code(codex32.interpolateCodex32Symbols([shares[0]!, shares[0]!], 's')),
+      code(recoveryCodePkg.interpolateRecoveryCodeSymbols([shares[0]!, shares[0]!], 's')),
       'duplicate-share',
     )
     assert.equal(
-      code(codex32.interpolateCodex32Symbols(shares.slice(0, 2), 'b')),
+      code(recoveryCodePkg.interpolateRecoveryCodeSymbols(shares.slice(0, 2), 'b')),
       'invalid-index',
     )
     assert.equal(
       code(
-        codex32.interpolateCodex32Symbols(
+        recoveryCodePkg.interpolateRecoveryCodeSymbols(
           [shares[0]!, { index: 'p', payload: new Uint8Array(3) }],
           's',
         ),
@@ -641,45 +641,45 @@ describe('interpolating at an arbitrary index', () => {
       'inconsistent-share',
     )
     assert.equal(
-      code(codex32.interpolateCodex32Symbols([shares[0]!], 's')),
+      code(recoveryCodePkg.interpolateRecoveryCodeSymbols([shares[0]!], 's')),
       'wrong-share-count',
     )
   })
 })
 
-describe('application framing primitives preserve standard Codex32', () => {
+describe('application framing primitives preserve standard Lotus Recovery Code', () => {
   it('generalized HRP expansion matches the pinned standard long checksum', () => {
     const text =
       'MS100C8VSM32ZXFGUHPCHTLUPZRY9X8GF2TVDW0S3JN54KHCE6MUA7LQPZYGSFJD6AN074RXVCEMLH8WU3TK925ACDEFGHJKLMNPQRSTUVWXY06FHPV80UNDVARHRAK'.toLowerCase()
     const values = Array.from(text.slice(3), char =>
-      codex32.GF32_ALPHABET.indexOf(char),
+      recoveryCodePkg.GF32_ALPHABET.indexOf(char),
     )
-    assert.equal(codex32.verifyLongBchChecksum('ms', values), true)
+    assert.equal(recoveryCodePkg.verifyLongBchChecksum('ms', values), true)
     assert.deepEqual(
-      codex32.createLongBchChecksum('ms', values.slice(0, -15)),
+      recoveryCodePkg.createLongBchChecksum('ms', values.slice(0, -15)),
       values.slice(-15),
     )
-    assert.equal(codex32.verifyLongBchChecksum('fr', values), false)
-    assert.equal(decodeCodex32(text).ok, true)
-    assert.equal(decodeCodex32(`fr1${text.slice(3)}`).ok, false)
+    assert.equal(recoveryCodePkg.verifyLongBchChecksum('fr', values), false)
+    assert.equal(decodeRecoveryCode(text).ok, true)
+    assert.equal(decodeRecoveryCode(`fr1${text.slice(3)}`).ok, false)
   })
 
   it('long BCH enforces expanded length bounds', () => {
-    assert.throws(() => codex32.createLongBchChecksum('fr', Array(75).fill(0)))
+    assert.throws(() => recoveryCodePkg.createLongBchChecksum('fr', Array(75).fill(0)))
     const maximum = Array<number>(1003).fill(0)
-    const check = codex32.createLongBchChecksum('fr', maximum)
+    const check = recoveryCodePkg.createLongBchChecksum('fr', maximum)
     assert.equal(
-      codex32.verifyLongBchChecksum('fr', [...maximum, ...check]),
+      recoveryCodePkg.verifyLongBchChecksum('fr', [...maximum, ...check]),
       true,
     )
     assert.throws(() =>
-      codex32.createLongBchChecksum('fr', Array(1004).fill(0)),
+      recoveryCodePkg.createLongBchChecksum('fr', Array(1004).fill(0)),
     )
   })
 
   it('degree-zero primitive leaves standard share threshold rules unchanged', () => {
     const row = new Uint8Array([1, 2, 3])
-    const primitive = codex32.interpolateGf32Symbols(
+    const primitive = recoveryCodePkg.interpolateGf32Symbols(
       [{ index: 'q', payload: row }],
       's',
     )
@@ -689,53 +689,53 @@ describe('application framing primitives preserve standard Codex32', () => {
     )
     if (primitive.ok) primitive.value.fill(0)
     assert.equal(
-      codex32.interpolateCodex32Symbols([{ index: 'q', payload: row }], 's').ok,
+      recoveryCodePkg.interpolateRecoveryCodeSymbols([{ index: 'q', payload: row }], 's').ok,
       false,
     )
   })
 })
 
-describe('gf32-recovery-shares and bip93-codex32 module boundaries', () => {
+describe('gf32-recovery-shares and bip93-recovery-code module boundaries', () => {
   it('re-exports every primitive from index without breaking existing callers', () => {
-    assert.equal(codex32.GF32_ALPHABET, gf32RecoveryShares.GF32_ALPHABET)
-    assert.equal(codex32.splitGf32Symbols, splitGf32Symbols)
-    assert.equal(codex32.interpolateGf32Symbols, interpolateGf32Symbols)
-    assert.equal(codex32.createLongBchChecksum, createLongBchChecksum)
-    assert.equal(codex32.verifyLongBchChecksum, verifyLongBchChecksum)
-    assert.equal(codex32.bytesToGf32Symbols, bytesToGf32Symbols)
-    assert.equal(codex32.gf32SymbolsToBytes, gf32SymbolsToBytes)
+    assert.equal(recoveryCodePkg.GF32_ALPHABET, gf32RecoveryShares.GF32_ALPHABET)
+    assert.equal(recoveryCodePkg.splitGf32Symbols, splitGf32Symbols)
+    assert.equal(recoveryCodePkg.interpolateGf32Symbols, interpolateGf32Symbols)
+    assert.equal(recoveryCodePkg.createLongBchChecksum, createLongBchChecksum)
+    assert.equal(recoveryCodePkg.verifyLongBchChecksum, verifyLongBchChecksum)
+    assert.equal(recoveryCodePkg.bytesToGf32Symbols, bytesToGf32Symbols)
+    assert.equal(recoveryCodePkg.gf32SymbolsToBytes, gf32SymbolsToBytes)
     assert.equal(
-      codex32.createMasterPayload,
+      recoveryCodePkg.createMasterPayload,
       gf32RecoveryShares.createMasterPayload,
     )
     assert.equal(
-      codex32.validateMasterPayload,
+      recoveryCodePkg.validateMasterPayload,
       gf32RecoveryShares.validateMasterPayload,
     )
-    assert.equal(codex32.splitRecoveryShares, splitRecoveryShares)
-    assert.equal(codex32.combineRecoveryShares, combineRecoveryShares)
+    assert.equal(recoveryCodePkg.splitRecoveryShares, splitRecoveryShares)
+    assert.equal(recoveryCodePkg.combineRecoveryShares, combineRecoveryShares)
 
-    assert.equal(codex32.encodeCodex32, bip93Codex32.encodeCodex32)
-    assert.equal(codex32.decodeCodex32, bip93Codex32.decodeCodex32)
+    assert.equal(recoveryCodePkg.encodeRecoveryCode, recoveryCode.encodeRecoveryCode)
+    assert.equal(recoveryCodePkg.decodeRecoveryCode, recoveryCode.decodeRecoveryCode)
     assert.equal(
-      codex32.validateCodex32Checksum,
-      bip93Codex32.validateCodex32Checksum,
+      recoveryCodePkg.validateRecoveryCodeChecksum,
+      recoveryCode.validateRecoveryCodeChecksum,
     )
     assert.equal(
-      codex32.codex32SecretPayloadSymbols,
-      bip93Codex32.codex32SecretPayloadSymbols,
+      recoveryCodePkg.recoveryCodeSecretPayloadSymbols,
+      recoveryCode.recoveryCodeSecretPayloadSymbols,
     )
     assert.equal(
-      codex32.interpolateCodex32Symbols,
-      bip93Codex32.interpolateCodex32Symbols,
+      recoveryCodePkg.interpolateRecoveryCodeSymbols,
+      recoveryCode.interpolateRecoveryCodeSymbols,
     )
     assert.equal(
-      codex32.codex32SymbolsToBytes,
-      bip93Codex32.codex32SymbolsToBytes,
+      recoveryCodePkg.recoveryCodeSymbolsToBytes,
+      recoveryCode.recoveryCodeSymbolsToBytes,
     )
-    assert.equal(codex32.splitCodex32, bip93Codex32.splitCodex32)
-    assert.equal(codex32.recoverCodex32Exact, bip93Codex32.recoverCodex32Exact)
-    assert.equal(codex32.recoverCodex32, bip93Codex32.recoverCodex32)
+    assert.equal(recoveryCodePkg.splitRecoveryCode, recoveryCode.splitRecoveryCode)
+    assert.equal(recoveryCodePkg.recoverRecoveryCodeExact, recoveryCode.recoverRecoveryCodeExact)
+    assert.equal(recoveryCodePkg.recoverRecoveryCode, recoveryCode.recoverRecoveryCode)
   })
 
   it('supports explicit splitRecoveryShares and combineRecoveryShares aliases for 67-byte threshold payloads', () => {

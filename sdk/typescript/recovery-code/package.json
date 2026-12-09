@@ -1,7 +1,7 @@
 {
-  "name": "@lotus/codex32",
+  "name": "@lotus/recovery-code",
   "version": "0.1.0",
-  "description": "Zero-dependency browser-safe BIP-93 Codex32 codec and GF(32) threshold recovery-share library.",
+  "description": "Zero-dependency browser-safe Lotus Recovery Code (LRC-1) and GF(32) threshold recovery-share library.",
   "license": "MIT",
   "homepage": "https://lotus.net/developers/",
   "bugs": {
@@ -10,7 +10,7 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/givelotus/lotus.git",
-    "directory": "sdk/typescript/codex32"
+    "directory": "sdk/typescript/recovery-code"
   },
   "type": "module",
   "sideEffects": false,
@@ -21,9 +21,9 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./bip93-codex32": {
-      "types": "./dist/bip93-codex32.d.ts",
-      "default": "./dist/bip93-codex32.js"
+    "./recovery-code": {
+      "types": "./dist/recovery-code.d.ts",
+      "default": "./dist/recovery-code.js"
     },
     "./gf32-recovery-shares": {
       "types": "./dist/gf32-recovery-shares.d.ts",
