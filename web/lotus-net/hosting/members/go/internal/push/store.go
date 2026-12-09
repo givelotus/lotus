@@ -15,20 +15,28 @@ type Store interface {
 	UpsertDevice(ctx context.Context, sub Subscription, topicHashes []string) error
 	DeleteDevice(ctx context.Context, deviceID string, topicHash string) (int64, error)
 	ListByTopic(ctx context.Context, topicHash string, now time.Time) ([]Subscription, error)
-	ListByGeoCells(ctx context.Context, geoCells []string, now time.Time) ([]Subscription, error)
+	ListWithinRadius(ctx context.Context, area NotifyArea, now time.Time) ([]Subscription, error)
 	DeleteDeadEndpoint(ctx context.Context, transport Transport, endpoint string) (int64, error)
 	PruneExpired(ctx context.Context, now time.Time) (int64, error)
 }
 
+type storedDeviceLocation struct {
+	Location  Location
+	UpdatedAt time.Time
+	ExpiresAt time.Time
+}
+
 // MemoryStore is an in-memory Store implementation for unit tests and --mode=public.
 type MemoryStore struct {
-	mu   sync.RWMutex
-	rows map[string]Subscription // key: topicHash + "\x00" + deviceID
+	mu        sync.RWMutex
+	rows      map[string]Subscription         // key: topicHash + "\x00" + deviceID
+	locations map[string]storedDeviceLocation // key: deviceID
 }
 
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{
-		rows: make(map[string]Subscription),
+		rows:      make(map[string]Subscription),
+		locations: make(map[string]storedDeviceLocation),
 	}
 }
 
@@ -48,6 +56,7 @@ func (m *MemoryStore) UpsertDevice(_ context.Context, sub Subscription, topicHas
 		entry := sub
 		entry.TopicHash = topic
 		entry.UpdatedAt = now
+		entry.Location = nil
 		if existing, ok := m.rows[key]; ok {
 			entry.ID = existing.ID
 			entry.CreatedAt = existing.CreatedAt
@@ -60,6 +69,13 @@ func (m *MemoryStore) UpsertDevice(_ context.Context, sub Subscription, topicHas
 			}
 		}
 		m.rows[key] = entry
+	}
+	if sub.Location != nil {
+		m.locations[sub.DeviceID] = storedDeviceLocation{
+			Location:  *sub.Location,
+			UpdatedAt: now,
+			ExpiresAt: sub.ExpiresAt,
+		}
 	}
 	return nil
 }
@@ -82,6 +98,7 @@ func (m *MemoryStore) DeleteDevice(_ context.Context, deviceID string, topicHash
 			deleted++
 		}
 	}
+	delete(m.locations, deviceID)
 	return deleted, nil
 }
 
@@ -97,26 +114,36 @@ func (m *MemoryStore) ListByTopic(_ context.Context, topicHash string, now time.
 	return out, nil
 }
 
-func (m *MemoryStore) ListByGeoCells(_ context.Context, geoCells []string, now time.Time) ([]Subscription, error) {
+// ListWithinRadius uses exact Haversine great-circle distance in meters to match
+// PostGIS ST_DWithin(location, ST_SetSRID(ST_MakePoint(lon, lat), 4326)::geography, radiusMeters).
+func (m *MemoryStore) ListWithinRadius(_ context.Context, area NotifyArea, now time.Time) ([]Subscription, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	cellSet := make(map[string]struct{}, len(geoCells))
-	for _, c := range geoCells {
-		cellSet[c] = struct{}{}
-	}
-	seenDevices := make(map[string]struct{})
-	var out []Subscription
-	for _, row := range m.rows {
-		if row.GeoCell == "" || !row.ExpiresAt.After(now) {
+	matchedDevices := make(map[string]Location)
+	for deviceID, loc := range m.locations {
+		if !loc.ExpiresAt.After(now) {
 			continue
 		}
-		if _, ok := cellSet[row.GeoCell]; !ok {
+		if HaversineMeters(loc.Location.Lat, loc.Location.Lon, area.Lat, area.Lon) <= area.RadiusMeters {
+			matchedDevices[deviceID] = loc.Location
+		}
+	}
+	seenDevices := make(map[string]struct{}, len(matchedDevices))
+	var out []Subscription
+	for _, row := range m.rows {
+		if !row.ExpiresAt.After(now) {
+			continue
+		}
+		loc, ok := matchedDevices[row.DeviceID]
+		if !ok {
 			continue
 		}
 		if _, dup := seenDevices[row.DeviceID]; dup {
 			continue
 		}
 		seenDevices[row.DeviceID] = struct{}{}
+		locCopy := loc
+		row.Location = &locCopy
 		out = append(out, row)
 	}
 	return out, nil
@@ -145,10 +172,15 @@ func (m *MemoryStore) PruneExpired(_ context.Context, now time.Time) (int64, err
 			deleted++
 		}
 	}
+	for deviceID, loc := range m.locations {
+		if !loc.ExpiresAt.After(now) {
+			delete(m.locations, deviceID)
+		}
+	}
 	return deleted, nil
 }
 
-// PostgresStore persists multi-device push subscriptions in PostgreSQL via pgx/v5.
+// PostgresStore persists multi-device push subscriptions and PostGIS device locations via pgx/v5.
 type PostgresStore struct {
 	pool *pgxpool.Pool
 }
@@ -158,7 +190,7 @@ func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore {
 }
 
 func (p *PostgresStore) UpsertDevice(ctx context.Context, sub Subscription, topicHashes []string) error {
-	if len(topicHashes) == 0 {
+	if len(topicHashes) == 0 && sub.Location == nil {
 		return nil
 	}
 	now := sub.UpdatedAt
@@ -166,22 +198,21 @@ func (p *PostgresStore) UpsertDevice(ctx context.Context, sub Subscription, topi
 		now = time.Now().UTC()
 	}
 	batch := &pgx.Batch{}
-	const q = `
+	const subQuery = `
 INSERT INTO push_subscriptions (
     id, topic_hash, device_id, transport, endpoint, p256dh, auth_secret,
-    apns_sandbox, geo_cell, created_at, updated_at, expires_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+    apns_sandbox, created_at, updated_at, expires_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (topic_hash, device_id) DO UPDATE SET
     transport = EXCLUDED.transport,
     endpoint = EXCLUDED.endpoint,
     p256dh = EXCLUDED.p256dh,
     auth_secret = EXCLUDED.auth_secret,
     apns_sandbox = EXCLUDED.apns_sandbox,
-    geo_cell = EXCLUDED.geo_cell,
     updated_at = EXCLUDED.updated_at,
     expires_at = EXCLUDED.expires_at`
 	for _, topic := range topicHashes {
-		batch.Queue(q,
+		batch.Queue(subQuery,
 			uuid.NewString(),
 			topic,
 			sub.DeviceID,
@@ -190,15 +221,26 @@ ON CONFLICT (topic_hash, device_id) DO UPDATE SET
 			sub.P256DH,
 			sub.AuthSecret,
 			sub.APNSSandbox,
-			sub.GeoCell,
 			now,
 			now,
 			sub.ExpiresAt,
 		)
 	}
+	totalOps := len(topicHashes)
+	if sub.Location != nil {
+		const locQuery = `
+INSERT INTO push_device_locations (device_id, location, updated_at, expires_at)
+VALUES ($1, ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography, $4, $5)
+ON CONFLICT (device_id) DO UPDATE SET
+    location = EXCLUDED.location,
+    updated_at = EXCLUDED.updated_at,
+    expires_at = EXCLUDED.expires_at`
+		batch.Queue(locQuery, sub.DeviceID, sub.Location.Lon, sub.Location.Lat, now, sub.ExpiresAt)
+		totalOps++
+	}
 	br := p.pool.SendBatch(ctx, batch)
 	defer br.Close()
-	for range topicHashes {
+	for range totalOps {
 		if _, err := br.Exec(); err != nil {
 			return fmt.Errorf("upsert push subscription: %w", err)
 		}
@@ -224,10 +266,21 @@ func (p *PostgresStore) DeleteDevice(ctx context.Context, deviceID string, topic
 	if err != nil {
 		return 0, err
 	}
+	_, _ = p.pool.Exec(ctx, `DELETE FROM push_device_locations WHERE device_id = $1`, deviceID)
 	return tag.RowsAffected(), nil
 }
 
-func scanSubscriptions(rows pgx.Rows) ([]Subscription, error) {
+func (p *PostgresStore) ListByTopic(ctx context.Context, topicHash string, now time.Time) ([]Subscription, error) {
+	rows, err := p.pool.Query(ctx, `
+SELECT id::text, topic_hash, device_id, transport, endpoint, p256dh, auth_secret,
+       apns_sandbox, created_at, updated_at, expires_at
+FROM push_subscriptions
+WHERE topic_hash = $1 AND expires_at > $2`,
+		topicHash, now,
+	)
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
 	var out []Subscription
 	for rows.Next() {
@@ -235,7 +288,7 @@ func scanSubscriptions(rows pgx.Rows) ([]Subscription, error) {
 		var tr string
 		if err := rows.Scan(
 			&s.ID, &s.TopicHash, &s.DeviceID, &tr, &s.Endpoint,
-			&s.P256DH, &s.AuthSecret, &s.APNSSandbox, &s.GeoCell,
+			&s.P256DH, &s.AuthSecret, &s.APNSSandbox,
 			&s.CreatedAt, &s.UpdatedAt, &s.ExpiresAt,
 		); err != nil {
 			return nil, err
@@ -246,37 +299,49 @@ func scanSubscriptions(rows pgx.Rows) ([]Subscription, error) {
 	return out, rows.Err()
 }
 
-func (p *PostgresStore) ListByTopic(ctx context.Context, topicHash string, now time.Time) ([]Subscription, error) {
+// ListWithinRadius queries PostGIS ST_DWithin on push_device_locations and joins
+// matching devices to their active push_subscriptions (deduplicated per device_id).
+func (p *PostgresStore) ListWithinRadius(ctx context.Context, area NotifyArea, now time.Time) ([]Subscription, error) {
 	rows, err := p.pool.Query(ctx, `
-SELECT id::text, topic_hash, device_id, transport, endpoint, p256dh, auth_secret,
-       apns_sandbox, geo_cell, created_at, updated_at, expires_at
-FROM push_subscriptions
-WHERE topic_hash = $1 AND expires_at > $2`,
-		topicHash, now,
+SELECT DISTINCT ON (s.device_id)
+       s.id::text, s.topic_hash, s.device_id, s.transport, s.endpoint,
+       s.p256dh, s.auth_secret, s.apns_sandbox,
+       ST_Y(l.location::geometry), ST_X(l.location::geometry),
+       s.created_at, s.updated_at, s.expires_at
+FROM push_device_locations l
+INNER JOIN push_subscriptions s ON s.device_id = l.device_id
+WHERE ST_DWithin(
+    l.location,
+    ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
+    $3
+)
+  AND l.expires_at > $4
+  AND s.expires_at > $4
+ORDER BY s.device_id, s.updated_at DESC`,
+		area.Lon, area.Lat, area.RadiusMeters, now,
 	)
 	if err != nil {
 		return nil, err
 	}
-	return scanSubscriptions(rows)
-}
-
-func (p *PostgresStore) ListByGeoCells(ctx context.Context, geoCells []string, now time.Time) ([]Subscription, error) {
-	if len(geoCells) == 0 {
-		return nil, nil
+	defer rows.Close()
+	var out []Subscription
+	for rows.Next() {
+		var s Subscription
+		var tr string
+		var lat, lon float64
+		if err := rows.Scan(
+			&s.ID, &s.TopicHash, &s.DeviceID, &tr, &s.Endpoint,
+			&s.P256DH, &s.AuthSecret, &s.APNSSandbox,
+			&lat, &lon,
+			&s.CreatedAt, &s.UpdatedAt, &s.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		s.Transport = Transport(tr)
+		s.Location = &Location{Lat: lat, Lon: lon}
+		out = append(out, s)
 	}
-	rows, err := p.pool.Query(ctx, `
-SELECT DISTINCT ON (device_id)
-       id::text, topic_hash, device_id, transport, endpoint, p256dh, auth_secret,
-       apns_sandbox, geo_cell, created_at, updated_at, expires_at
-FROM push_subscriptions
-WHERE geo_cell = ANY($1::text[]) AND geo_cell <> '' AND expires_at > $2
-ORDER BY device_id, updated_at DESC`,
-		geoCells, now,
-	)
-	if err != nil {
-		return nil, err
-	}
-	return scanSubscriptions(rows)
+	return out, rows.Err()
 }
 
 func (p *PostgresStore) DeleteDeadEndpoint(ctx context.Context, transport Transport, endpoint string) (int64, error) {
@@ -298,5 +363,6 @@ func (p *PostgresStore) PruneExpired(ctx context.Context, now time.Time) (int64,
 	if err != nil {
 		return 0, err
 	}
+	_, _ = p.pool.Exec(ctx, `DELETE FROM push_device_locations WHERE expires_at <= $1`, now)
 	return tag.RowsAffected(), nil
 }

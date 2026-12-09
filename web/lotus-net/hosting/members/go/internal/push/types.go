@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -39,7 +40,7 @@ const (
 const (
 	DefaultSubscriptionTTL = 30 * 24 * time.Hour
 	MaxTopicsPerDevice     = 64
-	MaxGeoCellsPerNotify   = 32
+	MaxRadiusMeters        = 5_000_000 // 5,000 km
 	MaxEndpointLength      = 2048
 	MaxAnnouncementTitle   = 120
 	MaxAnnouncementBody    = 300
@@ -55,6 +56,19 @@ var ErrDeadSubscription = errors.New("push subscription is permanently gone")
 // and should be skipped gracefully.
 var ErrTransportDisabled = errors.New("push transport is not configured")
 
+// Location carries a client-noised WGS-84 coordinate pair for opt-in localized bat-signal events.
+type Location struct {
+	Lat float64 `json:"lat"`
+	Lon float64 `json:"lon"`
+}
+
+// NotifyArea defines a center point and radius in meters for PostGIS ST_DWithin bat-signal queries.
+type NotifyArea struct {
+	Lat          float64 `json:"lat"`
+	Lon          float64 `json:"lon"`
+	RadiusMeters float64 `json:"radiusMeters"`
+}
+
 type Subscription struct {
 	ID          string    `json:"id"`
 	TopicHash   string    `json:"topicHash"`
@@ -64,14 +78,14 @@ type Subscription struct {
 	P256DH      string    `json:"p256dh,omitempty"`
 	AuthSecret  string    `json:"authSecret,omitempty"`
 	APNSSandbox bool      `json:"apnsSandbox,omitempty"`
-	GeoCell     string    `json:"geoCell,omitempty"`
+	Location    *Location `json:"location,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
 	UpdatedAt   time.Time `json:"updatedAt"`
 	ExpiresAt   time.Time `json:"expiresAt"`
 }
 
 // Announcement is permitted ONLY for public localized event broadcasts (kind == "event")
-// targeting coarse opt-in geoCells. Non-event kinds are strictly blind.
+// targeting a geographic area. Non-event kinds are strictly blind.
 type Announcement struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
@@ -91,10 +105,8 @@ type NotifySummary struct {
 }
 
 var (
-	topicHashRe = regexp.MustCompile(`^[0-9a-f]{16,128}$`)
-	deviceIDRe  = regexp.MustCompile(`^[A-Za-z0-9._-]{8,128}$`)
-	// Geohash base32 alphabet excludes a, i, l, o. Precision strictly 2..4 (~20km-1200km).
-	geoCellRe     = regexp.MustCompile(`^[0-9b-hjkmnp-z]{2,4}$`)
+	topicHashRe   = regexp.MustCompile(`^[0-9a-f]{16,128}$`)
+	deviceIDRe    = regexp.MustCompile(`^[A-Za-z0-9._-]{8,128}$`)
 	deviceTokenRe = regexp.MustCompile(`^[A-Za-z0-9._:-]{16,512}$`)
 	b64URLRe      = regexp.MustCompile(`^[A-Za-z0-9_-]{16,256}$`)
 )
@@ -122,12 +134,48 @@ func ValidateDeviceID(id string) error {
 	return nil
 }
 
-// ValidateGeoCell enforces strictly coarse geohash precision 2..4 (no precise locations or lat/lon).
-func ValidateGeoCell(cell string) error {
-	if !geoCellRe.MatchString(cell) {
-		return errors.New("geoCell must be a coarse base32 geohash of precision 2 to 4")
+func ValidateLocation(loc *Location) error {
+	if loc == nil {
+		return errors.New("location is required")
+	}
+	if math.IsNaN(loc.Lat) || math.IsInf(loc.Lat, 0) || loc.Lat < -90 || loc.Lat > 90 {
+		return errors.New("location lat must be between -90 and 90")
+	}
+	if math.IsNaN(loc.Lon) || math.IsInf(loc.Lon, 0) || loc.Lon < -180 || loc.Lon > 180 {
+		return errors.New("location lon must be between -180 and 180")
 	}
 	return nil
+}
+
+func ValidateNotifyArea(area *NotifyArea) error {
+	if area == nil {
+		return errors.New("area is required for event notifications")
+	}
+	if err := ValidateLocation(&Location{Lat: area.Lat, Lon: area.Lon}); err != nil {
+		return err
+	}
+	if math.IsNaN(area.RadiusMeters) || math.IsInf(area.RadiusMeters, 0) ||
+		area.RadiusMeters <= 0 || area.RadiusMeters > MaxRadiusMeters {
+		return fmt.Errorf("area radiusMeters must be > 0 and <= %d", MaxRadiusMeters)
+	}
+	return nil
+}
+
+// HaversineMeters returns the great-circle distance in meters between two WGS-84 coordinates.
+func HaversineMeters(lat1, lon1, lat2, lon2 float64) float64 {
+	const earthRadiusMeters = 6_371_008.8
+	const degToRad = math.Pi / 180
+	dLat := (lat2 - lat1) * degToRad
+	dLon := (lon2 - lon1) * degToRad
+	rLat1 := lat1 * degToRad
+	rLat2 := lat2 * degToRad
+	sinDLat := math.Sin(dLat / 2)
+	sinDLon := math.Sin(dLon / 2)
+	a := sinDLat*sinDLat + math.Cos(rLat1)*math.Cos(rLat2)*sinDLon*sinDLon
+	if a > 1 {
+		a = 1
+	}
+	return 2 * earthRadiusMeters * math.Asin(math.Sqrt(a))
 }
 
 func ValidateNotifyKind(kind NotifyKind) error {

@@ -416,7 +416,18 @@ func TestSSRFRejectionOnPushEndpoints(t *testing.T) {
 	}
 }
 
-func TestCoarseGeoCellOptInAndBlindInvariant(t *testing.T) {
+func TestPostGISLocationRadiusBatSignalAndBlindInvariant(t *testing.T) {
+	// Verify PostGIS schema declarations
+	for _, want := range []string{
+		"CREATE EXTENSION IF NOT EXISTS postgis;",
+		"location geography(Point, 4326) NOT NULL",
+		"USING GIST (location)",
+	} {
+		if !strings.Contains(SchemaSQL, want) {
+			t.Fatalf("SchemaSQL missing %q", want)
+		}
+	}
+
 	var (
 		mu       sync.Mutex
 		received []string
@@ -445,45 +456,57 @@ func TestCoarseGeoCellOptInAndBlindInvariant(t *testing.T) {
 
 	topic := strings.Repeat("f", 64)
 
-	// (a) Precise geohashes (> 4 chars) and raw lat/lon coordinates MUST be rejected with 400
-	for _, badGeo := range []string{"9q8yy", "9q8yyk8", "37.77,-122.41", "9", "9q8a", "9Q8Y"} {
+	// (a) Out-of-range coordinates MUST be rejected with 400
+	for _, badLoc := range []map[string]float64{
+		{"lat": 91, "lon": -122.4},
+		{"lat": -91, "lon": 0},
+		{"lat": 37.7, "lon": 181},
+		{"lat": 37.7, "lon": -181},
+	} {
 		raw, _ := json.Marshal(map[string]any{
-			"deviceId":  "geo-bad-device-1",
+			"deviceId":  "loc-bad-device-1",
 			"transport": "unifiedpush",
 			"endpoint":  upSrv.URL + "/bad",
 			"topics":    []string{topic},
-			"geoCell":   badGeo,
+			"location":  badLoc,
 		})
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/push/v1/subscriptions", bytes.NewReader(raw)))
 		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("expected 400 for invalid/precise geoCell %q, got %d", badGeo, rec.Code)
+			t.Fatalf("expected 400 for invalid location %v, got %d", badLoc, rec.Code)
 		}
 	}
 
 	// Register:
-	// - opted-in device in metro cell "9q8y" (with 2 topics -> should still receive only 1 event push!)
-	// - non-opted-in device (no geoCell)
-	// - opted-in device in a different metro cell "dp3w"
+	// - SF device (37.7749, -122.4194) with 2 topics -> inside 50 km radius, receives 1 bat-signal
+	// - Oakland device (37.8044, -122.2712, ~13 km away) location-only -> inside 50 km radius, receives 1 bat-signal
+	// - LA device (34.0522, -118.2437, ~559 km away) -> outside 50 km radius, receives 0
+	// - Opted-out device (no location) -> receives 0
 	for _, reg := range []map[string]any{
 		{
-			"deviceId":  "geo-optin-sf-1",
+			"deviceId":  "loc-sf-device-1",
 			"transport": "unifiedpush",
 			"endpoint":  upSrv.URL + "/sf",
 			"topics":    []string{topic, strings.Repeat("1", 64)},
-			"geoCell":   "9q8y",
+			"location":  map[string]float64{"lat": 37.7749, "lon": -122.4194},
 		},
 		{
-			"deviceId":  "geo-optout-1",
+			"deviceId":  "loc-oak-device-1",
+			"transport": "unifiedpush",
+			"endpoint":  upSrv.URL + "/oakland",
+			"location":  map[string]float64{"lat": 37.8044, "lon": -122.2712},
+		},
+		{
+			"deviceId":  "loc-la-device-1",
+			"transport": "unifiedpush",
+			"endpoint":  upSrv.URL + "/la",
+			"location":  map[string]float64{"lat": 34.0522, "lon": -118.2437},
+		},
+		{
+			"deviceId":  "loc-optout-1",
 			"transport": "unifiedpush",
 			"endpoint":  upSrv.URL + "/optout",
 			"topics":    []string{topic},
-		},
-		{
-			"deviceId":  "geo-optin-chi-1",
-			"transport": "unifiedpush",
-			"endpoint":  upSrv.URL + "/chi",
-			"geoCell":   "dp3w",
 		},
 	} {
 		raw, _ := json.Marshal(reg)
@@ -494,10 +517,14 @@ func TestCoarseGeoCellOptInAndBlindInvariant(t *testing.T) {
 		}
 	}
 
-	// (b) Localized event broadcast to ["9q8y", "9q8z"] reaches ONLY the opted-in SF device (once!)
+	// (b) Bat-signal event within 50 km of downtown SF reaches SF + Oakland ONLY (not LA or opt-out)
 	eventBody, _ := json.Marshal(map[string]any{
-		"geoCells": []string{"9q8y", "9q8z"},
-		"kind":     "event",
+		"area": map[string]float64{
+			"lat":          37.78,
+			"lon":          -122.42,
+			"radiusMeters": 50_000,
+		},
+		"kind": "event",
 		"announcement": map[string]string{
 			"title": "Lotus SF Meetup",
 			"body":  "Join builders tonight at 7pm.",
@@ -513,14 +540,33 @@ func TestCoarseGeoCellOptInAndBlindInvariant(t *testing.T) {
 	}
 	var summary NotifySummary
 	_ = json.NewDecoder(eventRec.Body).Decode(&summary)
-	if summary.Sent != 1 || len(received) != 1 || received[0] != "/sf" {
-		t.Fatalf("expected exactly 1 delivery to /sf, got summary=%+v received=%v", summary, received)
+	if summary.Sent != 2 || len(received) != 2 {
+		t.Fatalf("expected 2 deliveries (/sf and /oakland), got summary=%+v received=%v", summary, received)
+	}
+	gotSet := map[string]bool{received[0]: true, received[1]: true}
+	if !gotSet["/sf"] || !gotSet["/oakland"] {
+		t.Fatalf("expected /sf and /oakland, got %v", received)
 	}
 	if payloads[0]["title"] != "Lotus SF Meetup" || payloads[0]["url"] != "https://lotus.net/events/sf" {
 		t.Fatalf("unexpected announcement payload: %+v", payloads[0])
 	}
 
-	// (c) Non-event notifications (acn/sync/account) MUST reject any announcement/plaintext fields
+	// (c) Invalid radiusMeters rejected with 400
+	for _, badRadius := range []float64{0, -100, MaxRadiusMeters + 1} {
+		badArea, _ := json.Marshal(map[string]any{
+			"area": map[string]float64{"lat": 37.78, "lon": -122.42, "radiusMeters": badRadius},
+			"kind": "event",
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/push/v1/notify", bytes.NewReader(badArea))
+		req.Header.Set("Authorization", "Bearer secret-tok")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for radiusMeters=%v, got %d", badRadius, rec.Code)
+		}
+	}
+
+	// (d) Non-event notifications (acn/sync/account) MUST reject any announcement or area
 	for _, kind := range []string{"acn", "sync", "account"} {
 		badNotify, _ := json.Marshal(map[string]any{
 			"topicHash": topic,
@@ -539,10 +585,10 @@ func TestCoarseGeoCellOptInAndBlindInvariant(t *testing.T) {
 		}
 	}
 
-	// (d) Event announcement with non-https URL MUST be rejected
+	// (e) Event announcement with non-https URL MUST be rejected
 	badURLNotify, _ := json.Marshal(map[string]any{
-		"geoCells": []string{"9q8y"},
-		"kind":     "event",
+		"area": map[string]float64{"lat": 37.78, "lon": -122.42, "radiusMeters": 10_000},
+		"kind": "event",
 		"announcement": map[string]string{
 			"title": "Bad link",
 			"body":  "Insecure",
@@ -557,7 +603,7 @@ func TestCoarseGeoCellOptInAndBlindInvariant(t *testing.T) {
 		t.Fatalf("expected 400 for non-https announcement url, got %d", rec.Code)
 	}
 
-	// (e) Unauthorized notify returns 401
+	// (f) Unauthorized notify returns 401
 	unauthReq := httptest.NewRequest(http.MethodPost, "/api/push/v1/notify", bytes.NewReader(eventBody))
 	unauthRec := httptest.NewRecorder()
 	mux.ServeHTTP(unauthRec, unauthReq)
@@ -565,14 +611,14 @@ func TestCoarseGeoCellOptInAndBlindInvariant(t *testing.T) {
 		t.Fatalf("expected 401 without bearer token, got %d", unauthRec.Code)
 	}
 
-	// (f) DELETE unregisters device
+	// (g) DELETE unregisters device and its location
 	delRec := httptest.NewRecorder()
-	mux.ServeHTTP(delRec, httptest.NewRequest(http.MethodDelete, "/api/push/v1/subscriptions/geo-optin-sf-1", nil))
+	mux.ServeHTTP(delRec, httptest.NewRequest(http.MethodDelete, "/api/push/v1/subscriptions/loc-sf-device-1", nil))
 	if delRec.Code != http.StatusOK {
 		t.Fatalf("delete failed: %d %s", delRec.Code, delRec.Body.String())
 	}
-	remaining, _ := store.ListByGeoCells(context.Background(), []string{"9q8y"}, h.now())
-	if len(remaining) != 0 {
-		t.Fatalf("expected 0 remaining after DELETE, got %d", len(remaining))
+	remaining, _ := store.ListWithinRadius(context.Background(), NotifyArea{Lat: 37.78, Lon: -122.42, RadiusMeters: 50_000}, h.now())
+	if len(remaining) != 1 || remaining[0].DeviceID != "loc-oak-device-1" {
+		t.Fatalf("expected only loc-oak-device-1 remaining after DELETE, got %+v", remaining)
 	}
 }

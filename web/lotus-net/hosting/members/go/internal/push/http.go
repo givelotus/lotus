@@ -222,11 +222,11 @@ type upsertSubscriptionRequest struct {
 	AuthSecret  string    `json:"authSecret,omitempty"`
 	APNSSandbox bool      `json:"apnsSandbox,omitempty"`
 	Topics      []string  `json:"topics,omitempty"`
-	GeoCell     string    `json:"geoCell,omitempty"`
+	Location    *Location `json:"location,omitempty"`
 }
 
-func geoFallbackTopicHash(geoCell string) string {
-	sum := sha256.Sum256([]byte("geo:" + geoCell))
+func locationFallbackTopicHash(deviceID string) string {
+	sum := sha256.Sum256([]byte("location:" + deviceID))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -253,8 +253,8 @@ func (h *Handler) handleUpsertSubscriptions(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if req.GeoCell != "" {
-		if err := ValidateGeoCell(req.GeoCell); err != nil {
+	if req.Location != nil {
+		if err := ValidateLocation(req.Location); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -273,11 +273,11 @@ func (h *Handler) handleUpsertSubscriptions(w http.ResponseWriter, r *http.Reque
 		seen[topic] = struct{}{}
 		topics = append(topics, topic)
 	}
-	if len(topics) == 0 && req.GeoCell != "" {
-		topics = append(topics, geoFallbackTopicHash(req.GeoCell))
+	if len(topics) == 0 && req.Location != nil {
+		topics = append(topics, locationFallbackTopicHash(req.DeviceID))
 	}
 	if len(topics) == 0 || len(topics) > MaxTopicsPerDevice {
-		writeError(w, http.StatusBadRequest, "topics must contain 1 to 64 valid topic hashes (or specify opt-in geoCell)")
+		writeError(w, http.StatusBadRequest, "topics must contain 1 to 64 valid topic hashes (or specify opt-in location)")
 		return
 	}
 
@@ -290,7 +290,7 @@ func (h *Handler) handleUpsertSubscriptions(w http.ResponseWriter, r *http.Reque
 		P256DH:      req.P256DH,
 		AuthSecret:  req.AuthSecret,
 		APNSSandbox: req.APNSSandbox,
-		GeoCell:     req.GeoCell,
+		Location:    req.Location,
 		CreatedAt:   now,
 		UpdatedAt:   now,
 		ExpiresAt:   expiresAt,
@@ -336,7 +336,7 @@ func (h *Handler) handleDeleteSubscription(w http.ResponseWriter, r *http.Reques
 
 type notifyRequest struct {
 	TopicHash    string        `json:"topicHash,omitempty"`
-	GeoCells     []string      `json:"geoCells,omitempty"`
+	Area         *NotifyArea   `json:"area,omitempty"`
 	Kind         NotifyKind    `json:"kind"`
 	Announcement *Announcement `json:"announcement,omitempty"`
 }
@@ -380,39 +380,26 @@ func (h *Handler) handleNotify(w http.ResponseWriter, r *http.Request) {
 
 	if req.Kind == KindEvent {
 		if req.TopicHash != "" {
-			writeError(w, http.StatusBadRequest, "event notifications must target geoCells, not topicHash")
+			writeError(w, http.StatusBadRequest, "event notifications must target area, not topicHash")
 			return
 		}
-		if len(req.GeoCells) == 0 || len(req.GeoCells) > MaxGeoCellsPerNotify {
-			writeError(w, http.StatusBadRequest, "geoCells must contain 1 to 32 coarse geohash cells")
+		if err := ValidateNotifyArea(req.Area); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
 			return
-		}
-		seen := make(map[string]struct{}, len(req.GeoCells))
-		cells := make([]string, 0, len(req.GeoCells))
-		for _, c := range req.GeoCells {
-			if err := ValidateGeoCell(c); err != nil {
-				writeError(w, http.StatusBadRequest, err.Error())
-				return
-			}
-			if _, dup := seen[c]; dup {
-				continue
-			}
-			seen[c] = struct{}{}
-			cells = append(cells, c)
 		}
 		if err := ValidateAnnouncement(req.Announcement); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		subs, err = h.store.ListByGeoCells(r.Context(), cells, now)
+		subs, err = h.store.ListWithinRadius(r.Context(), *req.Area, now)
 	} else {
-		// Blind payload invariant: acn / account / sync MUST NEVER carry plaintext announcements or geoCells.
+		// Blind payload invariant: acn / account / sync MUST NEVER carry plaintext announcements or area.
 		if req.Announcement != nil {
 			writeError(w, http.StatusBadRequest, "announcement is only permitted for kind=event notifications")
 			return
 		}
-		if len(req.GeoCells) > 0 {
-			writeError(w, http.StatusBadRequest, "geoCells is only permitted for kind=event notifications")
+		if req.Area != nil {
+			writeError(w, http.StatusBadRequest, "area is only permitted for kind=event notifications")
 			return
 		}
 		if err := ValidateTopicHash(req.TopicHash); err != nil {
