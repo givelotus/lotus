@@ -19,7 +19,7 @@ if (!testnetStatus && location.pathname === '/send') {
   }
 }
 let claimEntry;
-if (!testnetStatus && (location.pathname === '/claim' || location.pathname === '/c')) {
+if (!testnetStatus && /^\/(?:c|claim)(?:\/[A-Za-z0-9_-]{6,32})?\/?$/.test(location.pathname)) {
   try {
     const parsed = consumeClaimHashFromLocation(location, history);
     if (parsed) {

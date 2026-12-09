@@ -168,6 +168,10 @@ export function getVaseServerEndpoints(originOrStorage) {
     },
     payreqInbox: `${origin}/api/v1/payreq/inbox`,
     payreqTokens: `${origin}/api/v1/payreq/tokens`,
+    claims: `${origin}/api/v1/claims`,
+    claimRecord(id) {
+      return `${origin}/api/v1/claims/${encodeURIComponent(id)}`;
+    },
     backups: `${origin}/api/v1/backups`,
     backupProfiles: `${origin}/api/v1/backup-profiles`,
     backupRecord(profileId, walletId) {

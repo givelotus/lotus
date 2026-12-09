@@ -29,9 +29,14 @@ import {
   LOTUS_V2_FEE_PER_BYTE,
   planLotusV2Outputs,
 } from '#frank-lotus-wallet/wallet.ts';
+import { gcm } from '@noble/ciphers/aes';
 import { schnorr } from '@noble/curves/secp256k1';
+import { hkdf } from '@noble/hashes/hkdf';
+import { sha256 } from '@noble/hashes/sha256';
 import { randomBytes } from '@noble/hashes/utils';
+import { formatAtomsInput } from './live-amount.js';
 import { savePaymentNote } from './notes.js';
+import { DEFAULT_VASE_SERVER_ORIGIN } from './server-config.js';
 
 export const GIFT_CLAIM_ORIGIN = 'https://xpi.cash';
 export const GIFT_CLAIM_PATH = '/c';
@@ -42,7 +47,10 @@ export const GIFT_CLAIM_NOTE_MAX_LENGTH = 160;
 export const GIFT_CLAIM_VALID_NETWORKS = Object.freeze(['mainnet', 'testnet', 'regtest']);
 export const GIFT_CLAIM_THEMES = Object.freeze(['lotus', 'red-envelope', 'gold-seal', 'celebration']);
 export const GIFT_CLAIM_DEFAULT_THEME = 'lotus';
+export const GIFT_CLAIM_SHORT_TTL_SECONDS = 14 * 24 * 60 * 60;
 const GIFT_PIN_AAD = new TextEncoder().encode('lotus/gift-claim/ek/v1');
+const CLAIM_OUTER_INFO = new TextEncoder().encode('lotus/claim-outer/v1');
+const CLAIM_INNER_INFO = new TextEncoder().encode('lotus/claim-inner/v1');
 
 export const GIFT_CLAIM_LOTUS_SOURCE = `contract GiftClaim<claim_key: PublicKey, refund_key: PublicKey, refund_height: Int> {
     function claim(signature: Signature) {
@@ -91,7 +99,9 @@ export function encodeP01HeightLock(height) {
  */
 export function redactGiftSecret(text) {
   if (typeof text !== 'string') return '';
-  return text.replace(/([#&?](?:e?k)=)[^&\s]+/gi, '$1[REDACTED]');
+  return text
+    .replace(/([#&?](?:e?k)=)[^&\s]+/gi, '$1[REDACTED]')
+    .replace(/(\/(?:c|claim)\/[A-Za-z0-9_-]{6,32}#)[^\s]+/gi, '$1[REDACTED]');
 }
 
 export function normalizeGiftTheme(theme) {
@@ -187,6 +197,247 @@ export async function decryptClaimSecretWithPin(encryptedB64Url, pin) {
     throw new Error('Decrypted claim key has invalid length.');
   }
   return secret;
+}
+
+// ---------------------------------------------------------------------------
+// Two-Layer Blind Envelope (/api/v1/claims + https://xpi.cash/c/<id>#<secret>)
+// ---------------------------------------------------------------------------
+
+async function deriveTwoLayerInnerKey(urlSecretBytes, innerSalt, pin = '') {
+  if (!pin) {
+    return hkdf(sha256, urlSecretBytes, innerSalt, CLAIM_INNER_INFO, 32);
+  }
+  const cleanPin = normalizeGiftPin(pin);
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) throw new Error('Web Crypto subtle API is unavailable.');
+  const pinBytes = new TextEncoder().encode(cleanPin);
+  const ikm = new Uint8Array(urlSecretBytes.length + pinBytes.length);
+  ikm.set(urlSecretBytes, 0);
+  ikm.set(pinBytes, urlSecretBytes.length);
+  const baseKey = await subtle.importKey('raw', ikm, 'PBKDF2', false, ['deriveBits']);
+  const bits = await subtle.deriveBits(
+    { name: 'PBKDF2', salt: innerSalt, iterations: 100_000, hash: 'SHA-256' },
+    baseKey,
+    256,
+  );
+  ikm.fill(0);
+  return new Uint8Array(bits);
+}
+
+/**
+ * Encrypts a two-layer blind envelope for `/api/v1/claims`:
+ * - Outer layer: HKDF(`urlSecret`, `'lotus/claim-outer/v1'`) + AES-256-GCM
+ *   -> `{ v: 2, theme, senderName, amountAtoms, messagePreview, pinRequired }`
+ * - Inner layer: PBKDF2/HKDF(`urlSecret || pin`, `'lotus/claim-inner/v1'`) + AES-256-GCM
+ *   -> `{ network, claimKey, refundPubKey, refundHeight, outpoint, senderPaymentCode, senderName, note }`
+ */
+export async function encryptTwoLayerClaimBlob({
+  urlSecretBytes,
+  outerPayload,
+  innerPayload,
+  pin = '',
+  randomBytesFn = randomBytes,
+}) {
+  if (!(urlSecretBytes instanceof Uint8Array) || urlSecretBytes.length !== 16) {
+    throw new Error('urlSecretBytes must be 16 bytes.');
+  }
+  const outerSalt = randomBytesFn(16);
+  const outerIv = randomBytesFn(12);
+  const outerKey = hkdf(sha256, urlSecretBytes, outerSalt, CLAIM_OUTER_INFO, 32);
+  const outerPlain = new TextEncoder().encode(JSON.stringify({
+    v: 2,
+    theme: normalizeGiftTheme(outerPayload.theme),
+    senderName: typeof outerPayload.senderName === 'string' ? outerPayload.senderName.trim().slice(0, 40) : '',
+    amountAtoms: String(outerPayload.amountAtoms),
+    messagePreview: typeof outerPayload.messagePreview === 'string'
+      ? outerPayload.messagePreview.trim().slice(0, GIFT_CLAIM_NOTE_MAX_LENGTH)
+      : '',
+    pinRequired: Boolean(pin),
+  }));
+  const outerCt = gcm(outerKey, outerIv, CLAIM_OUTER_INFO).encrypt(outerPlain);
+  outerKey.fill(0);
+
+  const innerSalt = randomBytesFn(16);
+  const innerIv = randomBytesFn(12);
+  const innerKey = await deriveTwoLayerInnerKey(urlSecretBytes, innerSalt, pin);
+  const innerPlain = new TextEncoder().encode(JSON.stringify({
+    network: innerPayload.network,
+    claimKey: bytesToBase64Url(innerPayload.claimSecretBytes),
+    refundPubKey: bytesToBase64Url(innerPayload.refundPubkeyBytes),
+    refundHeight: String(innerPayload.refundHeight),
+    outpoint: `${innerPayload.txid}:${innerPayload.vout ?? 0}`,
+    senderPaymentCode: innerPayload.senderPaymentCode || '',
+    senderName: innerPayload.senderName || '',
+    note: innerPayload.note || '',
+  }));
+  const innerCt = gcm(innerKey, innerIv, CLAIM_INNER_INFO).encrypt(innerPlain);
+  innerKey.fill(0);
+
+  const container = JSON.stringify({
+    v: 2,
+    os: bytesToBase64Url(outerSalt),
+    oi: bytesToBase64Url(outerIv),
+    oc: bytesToBase64Url(outerCt),
+    is: bytesToBase64Url(innerSalt),
+    ii: bytesToBase64Url(innerIv),
+    ic: bytesToBase64Url(innerCt),
+  });
+  return bytesToBase64Url(new TextEncoder().encode(container));
+}
+
+function parseBlindContainer(blob) {
+  const rawBytes = base64UrlToBytes(blob);
+  const parsed = JSON.parse(new TextDecoder().decode(rawBytes));
+  if (!parsed || parsed.v !== 2 || !parsed.os || !parsed.oi || !parsed.oc || !parsed.is || !parsed.ii || !parsed.ic) {
+    throw new Error('Malformed two-layer claim envelope.');
+  }
+  return parsed;
+}
+
+/**
+ * Decrypts only the outer layer using `#<url-secret>` to display the themed envelope
+ * and amount before PIN entry.
+ */
+export function decryptTwoLayerClaimOuter({ blob, urlSecretBytes }) {
+  if (!(urlSecretBytes instanceof Uint8Array) || urlSecretBytes.length !== 16) {
+    throw new Error('Invalid claim URL secret.');
+  }
+  const c = parseBlindContainer(blob);
+  const outerSalt = base64UrlToBytes(c.os, 16);
+  const outerIv = base64UrlToBytes(c.oi, 12);
+  const outerCt = base64UrlToBytes(c.oc);
+  const outerKey = hkdf(sha256, urlSecretBytes, outerSalt, CLAIM_OUTER_INFO, 32);
+  let plainBytes;
+  try {
+    plainBytes = gcm(outerKey, outerIv, CLAIM_OUTER_INFO).decrypt(outerCt);
+  } catch {
+    throw new Error('Invalid or corrupted claim link secret.');
+  } finally {
+    outerKey.fill(0);
+  }
+  const outer = JSON.parse(new TextDecoder().decode(plainBytes));
+  return {
+    v: 2,
+    theme: normalizeGiftTheme(outer.theme),
+    senderName: typeof outer.senderName === 'string' ? outer.senderName : '',
+    amountAtoms: BigInt(outer.amountAtoms),
+    messagePreview: typeof outer.messagePreview === 'string' ? outer.messagePreview : '',
+    pinRequired: Boolean(outer.pinRequired),
+  };
+}
+
+/**
+ * Decrypts the inner layer using `#<url-secret>` + optional 4-digit PIN.
+ */
+export async function decryptTwoLayerClaimInner({ blob, urlSecretBytes, pin = '' }) {
+  if (!(urlSecretBytes instanceof Uint8Array) || urlSecretBytes.length !== 16) {
+    throw new Error('Invalid claim URL secret.');
+  }
+  const c = parseBlindContainer(blob);
+  const innerSalt = base64UrlToBytes(c.is, 16);
+  const innerIv = base64UrlToBytes(c.ii, 12);
+  const innerCt = base64UrlToBytes(c.ic);
+  const innerKey = await deriveTwoLayerInnerKey(urlSecretBytes, innerSalt, pin);
+  let plainBytes;
+  try {
+    plainBytes = gcm(innerKey, innerIv, CLAIM_INNER_INFO).decrypt(innerCt);
+  } catch {
+    throw new Error(pin ? 'Incorrect 4-digit PIN.' : 'Failed to decrypt claim payload.');
+  } finally {
+    innerKey.fill(0);
+  }
+  const inner = JSON.parse(new TextDecoder().decode(plainBytes));
+  const claimSecretBytes = base64UrlToBytes(inner.claimKey, 32);
+  const refundPubkeyBytes = base64UrlToBytes(inner.refundPubKey, 32);
+  const outpointMatch = /^([0-9a-f]{64}):(\d+)$/i.exec(inner.outpoint || '');
+  if (!outpointMatch) {
+    claimSecretBytes.fill(0);
+    throw new Error('Invalid outpoint in claim envelope.');
+  }
+  return {
+    version: '2',
+    network: inner.network,
+    claimSecretBytes,
+    claimPubkeyHex: toHex(schnorr.getPublicKey(claimSecretBytes)),
+    refundPubkeyBytes,
+    refundPubkeyHex: toHex(refundPubkeyBytes),
+    refundHeight: BigInt(inner.refundHeight),
+    txid: outpointMatch[1].toLowerCase(),
+    vout: Number.parseInt(outpointMatch[2], 10),
+    senderPaymentCode: typeof inner.senderPaymentCode === 'string' ? inner.senderPaymentCode : '',
+    senderName: typeof inner.senderName === 'string' ? inner.senderName : '',
+    note: typeof inner.note === 'string' ? inner.note : '',
+  };
+}
+
+export async function uploadClaimBlob({
+  serverOrigin = DEFAULT_VASE_SERVER_ORIGIN,
+  blob,
+  ttlSeconds = GIFT_CLAIM_SHORT_TTL_SECONDS,
+  fetchImpl = globalThis.fetch,
+}) {
+  const base = String(serverOrigin || DEFAULT_VASE_SERVER_ORIGIN).replace(/\/+$/, '');
+  const response = await fetchImpl(`${base}/api/v1/claims`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'omit',
+    body: JSON.stringify({ blob, ttlSeconds }),
+  });
+  if (!response.ok) {
+    throw new Error(`Claim upload failed (${response.status}).`);
+  }
+  const data = await response.json();
+  if (!data?.id) throw new Error('Invalid claim upload response.');
+  return data;
+}
+
+export async function fetchClaimBlob({
+  serverOrigin = DEFAULT_VASE_SERVER_ORIGIN,
+  id,
+  fetchImpl = globalThis.fetch,
+}) {
+  const base = String(serverOrigin || DEFAULT_VASE_SERVER_ORIGIN).replace(/\/+$/, '');
+  const response = await fetchImpl(`${base}/api/v1/claims/${encodeURIComponent(id)}`, {
+    method: 'GET',
+    cache: 'no-store',
+    credentials: 'omit',
+    headers: { accept: 'application/json' },
+  });
+  if (response.status === 404) {
+    throw new Error('This payment link was not found or has expired.');
+  }
+  if (!response.ok) {
+    throw new Error(`Could not fetch payment link (${response.status}).`);
+  }
+  const data = await response.json();
+  if (!data?.blob) throw new Error('Claim payload missing.');
+  return data;
+}
+
+export function buildShortGiftClaimUrl({ id, urlSecretBytes, origin = GIFT_CLAIM_ORIGIN }) {
+  if (typeof id !== 'string' || !id.trim()) throw new Error('Short claim id is required.');
+  if (!(urlSecretBytes instanceof Uint8Array) || urlSecretBytes.length !== 16) {
+    throw new Error('urlSecretBytes must be 16 bytes.');
+  }
+  const baseOrigin = String(origin || GIFT_CLAIM_ORIGIN).replace(/\/+$/, '');
+  return `${baseOrigin}${GIFT_CLAIM_PATH}/${encodeURIComponent(id.trim())}#${bytesToBase64Url(urlSecretBytes)}`;
+}
+
+/**
+ * Formats the native share message with the 4-digit PIN outside the URL (when enabled).
+ */
+export function formatGiftShareMessage({
+  amountAtoms,
+  shareUrl,
+  pin = '',
+  includePinInShare = true,
+}) {
+  const amountText = formatAtomsInput(BigInt(amountAtoms));
+  const base = `I sent you ${amountText} XPI on Lotus — tap to open: ${shareUrl}`;
+  if (pin && includePinInShare) {
+    return `${base}\nPIN: ${pin}`;
+  }
+  return base;
 }
 
 /**
@@ -517,10 +768,21 @@ export function consumeClaimHashFromLocation(
     return null;
   }
   const rawHash = loc.hash;
+  const pathname = loc.pathname || '/claim';
   try {
-    hist?.replaceState?.(null, '', `${loc.pathname || '/claim'}${loc.search || ''}`);
+    hist?.replaceState?.(null, '', `${pathname}${loc.search || ''}`);
   } catch {
     // Ignore history errors in restricted contexts, still parse in memory.
+  }
+  const shortMatch = /^\/(?:c|claim)\/([A-Za-z0-9_-]{6,32})\/?$/.exec(pathname);
+  if (shortMatch) {
+    const secretB64 = rawHash.startsWith('#') ? rawHash.slice(1) : rawHash;
+    const urlSecretBytes = base64UrlToBytes(secretB64, 16);
+    return {
+      isShortBlob: true,
+      claimId: shortMatch[1],
+      urlSecretBytes,
+    };
   }
   return parseGiftClaimFragment(rawHash);
 }
@@ -643,6 +905,9 @@ export async function createAndFundGift({
   recipientLabel = '',
   senderPaymentCode = '',
   senderName = '',
+  useShortLink = true,
+  serverOrigin = DEFAULT_VASE_SERVER_ORIGIN,
+  fetchImpl = globalThis.fetch,
   feeParameters = SPEC_FEE_PARAMETERS,
   storage,
   origin = GIFT_CLAIM_ORIGIN,
@@ -832,31 +1097,70 @@ export async function createAndFundGift({
       savePaymentNote(checkpoint, signed.txid, cleanNote, storage);
     }
 
-    const encryptedClaimSecret = pin
-      ? await encryptClaimSecretWithPin(claimSecret, pin, randomBytesFn)
-      : '';
+    let shareUrl = '';
+    let shortClaimId = '';
+    if (useShortLink && typeof fetchImpl === 'function') {
+      const urlSecret = randomBytesFn(16);
+      try {
+        const blob = await encryptTwoLayerClaimBlob({
+          urlSecretBytes: urlSecret,
+          outerPayload: {
+            theme,
+            senderName,
+            amountAtoms: amount,
+            messagePreview: cleanNote,
+          },
+          innerPayload: {
+            network,
+            claimSecretBytes: claimSecret,
+            refundPubkeyBytes: refundKey.pubkey,
+            refundHeight,
+            txid: signed.txid,
+            vout: 0,
+            senderPaymentCode,
+            senderName,
+            note: cleanNote,
+          },
+          pin,
+          randomBytesFn,
+        });
+        const uploaded = await uploadClaimBlob({ serverOrigin, blob, fetchImpl });
+        shortClaimId = uploaded.id;
+        shareUrl = buildShortGiftClaimUrl({ id: uploaded.id, urlSecretBytes: urlSecret, origin });
+      } catch {
+        // Fall back gracefully to serverless #v=1&... link when /api/v1/claims is unreachable.
+      } finally {
+        urlSecret.fill(0);
+      }
+    }
 
-    const shareUrl = buildGiftClaimUrl({
-      network,
-      claimSecretBytes: encryptedClaimSecret ? null : claimSecret,
-      encryptedClaimSecret,
-      claimPubkeyBytes: encryptedClaimSecret ? claimPubkey : null,
-      refundPubkeyBytes: refundKey.pubkey,
-      refundHeight,
-      txid: signed.txid,
-      vout: 0,
-      note: cleanNote,
-      theme,
-      senderPaymentCode,
-      senderName,
-      origin,
-    });
+    if (!shareUrl) {
+      const encryptedClaimSecret = pin
+        ? await encryptClaimSecretWithPin(claimSecret, pin, randomBytesFn)
+        : '';
+      shareUrl = buildGiftClaimUrl({
+        network,
+        claimSecretBytes: encryptedClaimSecret ? null : claimSecret,
+        encryptedClaimSecret,
+        claimPubkeyBytes: encryptedClaimSecret ? claimPubkey : null,
+        refundPubkeyBytes: refundKey.pubkey,
+        refundHeight,
+        txid: signed.txid,
+        vout: 0,
+        note: cleanNote,
+        theme,
+        senderPaymentCode,
+        senderName,
+        origin,
+      });
+    }
 
     refundKey.secret.fill(0);
 
     return {
       gift: giftRecord,
       shareUrl,
+      shortClaimId,
       pin: pin ? normalizeGiftPin(pin) : '',
       theme: normalizeGiftTheme(theme),
       feeAtoms: signed.fee,

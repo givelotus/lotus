@@ -17,7 +17,11 @@ import {
   checkGiftUtxoStatus,
   claimGift,
   createAndFundGift,
+  decryptTwoLayerClaimInner,
+  decryptTwoLayerClaimOuter,
   estimateGiftClaimFeeAtoms,
+  fetchClaimBlob,
+  formatGiftShareMessage,
   generateRandomGiftPin,
   listPendingGifts,
   normalizeGiftPin,
@@ -67,6 +71,8 @@ const working = ref(false);
 const error = ref('');
 const createdShareUrl = ref('');
 const createdPin = ref('');
+const createdAmountAtoms = ref(0n);
+const includePinInShare = ref(true);
 const copyStatus = ref('');
 const pendingGifts = ref([]);
 const currentTipHeight = ref(null);
@@ -77,9 +83,14 @@ const claimResult = ref(null);
 const claimPinInput = ref('');
 const pairContacts = ref(true);
 const envelopePhase = ref('sealed'); // 'sealed' | 'opening' | 'fading'
+const shortBlobData = ref('');
+const shortOuterPreview = ref(null);
 
 const activeNetwork = computed(() => chainNetworkName(props.chain));
-const activeTheme = computed(() => props.parsedClaim?.theme || selectedTheme.value || GIFT_CLAIM_DEFAULT_THEME);
+const activeTheme = computed(() => shortOuterPreview.value?.theme || props.parsedClaim?.theme || selectedTheme.value || GIFT_CLAIM_DEFAULT_THEME);
+const effectiveClaimNote = computed(() => shortOuterPreview.value?.messagePreview || props.parsedClaim?.note || '');
+const effectiveSenderName = computed(() => shortOuterPreview.value?.senderName || props.parsedClaim?.senderName || '');
+const effectivePinRequired = computed(() => Boolean(shortOuterPreview.value?.pinRequired || props.parsedClaim?.pinProtected));
 
 const expiryBlocks = computed(() => {
   if (expiryPreset.value === '1d') return 24 * 30;
@@ -188,12 +199,34 @@ async function inspectIncomingClaim() {
   error.value = '';
   utxoStatus.value = null;
   claimResult.value = null;
+  shortBlobData.value = '';
+  shortOuterPreview.value = null;
   envelopePhase.value = 'sealed';
   if (props.claimError) {
     error.value = redactGiftSecret(props.claimError);
     return;
   }
   if (!props.parsedClaim) return;
+
+  if (props.parsedClaim.isShortBlob) {
+    working.value = true;
+    try {
+      const fetched = await fetchClaimBlob({
+        serverOrigin: props.payreqServerOrigin || undefined,
+        id: props.parsedClaim.claimId,
+      });
+      shortBlobData.value = fetched.blob;
+      shortOuterPreview.value = decryptTwoLayerClaimOuter({
+        blob: fetched.blob,
+        urlSecretBytes: props.parsedClaim.urlSecretBytes,
+      });
+    } catch (failure) {
+      error.value = redactGiftSecret(failure?.message || 'Could not load payment link.');
+    } finally {
+      working.value = false;
+    }
+    return;
+  }
 
   try {
     assertGiftClaimNetwork(props.parsedClaim.network, activeNetwork.value);
@@ -249,9 +282,12 @@ async function handleCreateGift() {
       recipientLabel: recipientLabel.value.trim(),
       senderPaymentCode: props.senderPaymentCode,
       senderName: props.senderName,
+      serverOrigin: props.payreqServerOrigin || undefined,
     });
     createdShareUrl.value = outcome.shareUrl;
     createdPin.value = outcome.pin || '';
+    createdAmountAtoms.value = BigInt(outcome.gift.giftAtoms);
+    includePinInShare.value = true;
     amountInput.value = '';
     giftNote.value = '';
     recipientLabel.value = '';
@@ -266,9 +302,17 @@ async function handleCreateGift() {
 
 async function copyShareUrl() {
   if (!createdShareUrl.value) return;
+  const textToCopy = createdAmountAtoms.value > 0n
+    ? formatGiftShareMessage({
+      amountAtoms: createdAmountAtoms.value,
+      shareUrl: createdShareUrl.value,
+      pin: createdPin.value,
+      includePinInShare: includePinInShare.value,
+    })
+    : createdShareUrl.value;
   try {
-    await navigator.clipboard.writeText(createdShareUrl.value);
-    copyStatus.value = createdPin.value
+    await navigator.clipboard.writeText(textToCopy);
+    copyStatus.value = createdPin.value && !includePinInShare.value
       ? `Payment link copied. Share PIN ${createdPin.value} separately.`
       : 'Payment link copied.';
   } catch {
@@ -278,11 +322,18 @@ async function copyShareUrl() {
 
 async function nativeShareUrl() {
   if (!createdShareUrl.value || !navigator.share) return copyShareUrl();
+  const shareText = createdAmountAtoms.value > 0n
+    ? formatGiftShareMessage({
+      amountAtoms: createdAmountAtoms.value,
+      shareUrl: createdShareUrl.value,
+      pin: createdPin.value,
+      includePinInShare: includePinInShare.value,
+    })
+    : `Claim your Lotus (XPI) payment: ${createdShareUrl.value}`;
   try {
     await navigator.share({
       title: 'Lotus (XPI) Payment Link',
-      text: 'Claim your Lotus (XPI) payment:',
-      url: createdShareUrl.value,
+      text: shareText,
     });
     copyStatus.value = 'Payment link shared.';
   } catch {
@@ -299,29 +350,40 @@ async function handleClaim() {
   error.value = '';
   working.value = true;
   try {
+    let activeClaimLink = props.parsedClaim;
+    if (props.parsedClaim.isShortBlob) {
+      if (!shortBlobData.value) {
+        throw new Error('Payment link payload is not loaded.');
+      }
+      activeClaimLink = await decryptTwoLayerClaimInner({
+        blob: shortBlobData.value,
+        urlSecretBytes: props.parsedClaim.urlSecretBytes,
+        pin: effectivePinRequired.value ? claimPinInput.value : '',
+      });
+    }
     const dest = props.wallet.localReceiveAddress().raw;
     const result = await claimGift({
       chain: props.chain,
       indexer: props.wallet.indexer,
-      parsedLink: props.parsedClaim,
+      parsedLink: activeClaimLink,
       destinationAddress: dest,
-      pin: props.parsedClaim.pinProtected ? claimPinInput.value : '',
+      pin: activeClaimLink.pinProtected ? claimPinInput.value : '',
       checkpoint: props.checkpoint,
     });
-    if (pairContacts.value && props.parsedClaim.senderPaymentCode) {
+    if (pairContacts.value && activeClaimLink.senderPaymentCode) {
       if (props.checkpoint) {
         saveContact(
           props.checkpoint,
-          props.parsedClaim.senderPaymentCode,
-          props.parsedClaim.senderName || 'Link Sender',
+          activeClaimLink.senderPaymentCode,
+          activeClaimLink.senderName || 'Link Sender',
         );
       }
       if (props.senderKeys?.scanSecret && props.senderPaymentCode) {
         void sendGiftClaimedReceipt({
           serverOrigin: props.payreqServerOrigin || DEFAULT_PAYREQ_SERVER_ORIGIN,
-          senderPaymentCode: props.parsedClaim.senderPaymentCode,
+          senderPaymentCode: activeClaimLink.senderPaymentCode,
           claimTxid: result.txid,
-          fundingTxid: props.parsedClaim.txid,
+          fundingTxid: activeClaimLink.txid,
           recipientName: props.senderName,
           recipientPaymentCode: props.senderPaymentCode,
           recipientSecretKey: props.senderKeys.scanSecret,
@@ -428,7 +490,7 @@ onMounted(() => {
       <header class="gift-sheet-header">
         <div>
           <h2 id="gift-claim-title">
-            {{ parsedClaim?.senderName ? `${parsedClaim.senderName} sent you Lotus` : 'Lotus Payment Link' }}
+            {{ effectiveSenderName ? `${effectiveSenderName} sent you Lotus` : 'Lotus Payment Link' }}
           </h2>
           <p class="small envelope-subtitle">Server-blind Claim Link (xpi.cash/c)</p>
         </div>
@@ -450,15 +512,18 @@ onMounted(() => {
 
       <div v-else class="gift-claim-body">
         <div v-if="parsedClaim" class="gift-claim-summary">
-          <p v-if="utxoStatus?.status === 'unspent'" class="gift-amount-display">
+          <p v-if="shortOuterPreview?.amountAtoms" class="gift-amount-display">
+            {{ formatGroupedExactXpi(shortOuterPreview.amountAtoms) }}
+          </p>
+          <p v-else-if="utxoStatus?.status === 'unspent'" class="gift-amount-display">
             {{ formatGroupedExactXpi(utxoStatus.valueAtoms) }}
           </p>
-          <p v-if="parsedClaim.note" class="gift-note-box">“{{ parsedClaim.note }}”</p>
-          <p class="small envelope-subtitle">
+          <p v-if="effectiveClaimNote" class="gift-note-box">“{{ effectiveClaimNote }}”</p>
+          <p v-if="!parsedClaim.isShortBlob" class="small envelope-subtitle">
             Network: <strong>{{ parsedClaim.network }}</strong> · Refund after block #{{ parsedClaim.refundHeight }}
           </p>
 
-          <div v-if="parsedClaim.pinProtected && wallet && !error" class="gift-field">
+          <div v-if="effectivePinRequired && wallet" class="gift-field">
             <label for="claim-pin-input" class="small">Enter 4-digit PIN to unlock</label>
             <input
               id="claim-pin-input"
@@ -474,10 +539,10 @@ onMounted(() => {
             >
           </div>
 
-          <label v-if="parsedClaim.senderPaymentCode && wallet" class="gift-pair-toggle small">
+          <label v-if="(parsedClaim.senderPaymentCode || parsedClaim.isShortBlob) && wallet" class="gift-pair-toggle small">
             <input v-model="pairContacts" type="checkbox">
             <span>
-              Add {{ parsedClaim.senderName || 'sender' }} to Contacts &amp; share my Payment Code
+              Add {{ effectiveSenderName || 'sender' }} to Contacts &amp; share my Payment Code
             </span>
           </label>
         </div>
@@ -489,7 +554,7 @@ onMounted(() => {
           <button
             v-if="parsedClaim && utxoStatus?.status !== 'already_claimed'"
             type="button"
-            :disabled="working || (parsedClaim.pinProtected && wallet && !/^\d{4}$/.test(claimPinInput.trim()))"
+            :disabled="working || (effectivePinRequired && wallet && !/^\d{4}$/.test(claimPinInput.trim()))"
             data-testid="gift-claim-btn"
             @click="handleClaim"
           >
@@ -521,8 +586,12 @@ onMounted(() => {
       <div v-if="createdShareUrl" class="gift-share-box" data-testid="gift-share-box">
         <p class="gift-result-headline">Payment link ready &amp; saved</p>
         <p v-if="createdPin" class="gift-pin-banner" data-testid="created-pin-display">
-          4-digit PIN: <strong>{{ createdPin }}</strong> <span class="small muted">(share separately from the link)</span>
+          4-digit PIN: <strong>{{ createdPin }}</strong>
         </p>
+        <label v-if="createdPin" class="gift-pair-toggle small">
+          <input v-model="includePinInShare" type="checkbox" data-testid="include-pin-in-share-toggle">
+          <span>Include 4-digit PIN in share message</span>
+        </label>
         <input
           :value="createdShareUrl"
           type="text"
