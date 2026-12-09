@@ -415,6 +415,171 @@ test('4-digit PIN encryption, theme parsing, wrong-PIN rejection, and History no
   });
 });
 
+test('two-layer blind envelope, short /api/v1/claims link, serverless fallback, and share message format', async () => {
+  await withViteModules(async ({ giftMod, walletMod, networkMod, sdkMod }) => {
+    const {
+      buildGiftClaimArtifact,
+      claimGift,
+      consumeClaimHashFromLocation,
+      createAndFundGift,
+      decryptTwoLayerClaimInner,
+      decryptTwoLayerClaimOuter,
+      formatGiftShareMessage,
+    } = giftMod;
+    const { LotusV2Wallet, memoryLotusV2WalletStore } = walletMod;
+    const { lotusV2AddressRoot } = networkMod;
+    const { LOTUS_V2_REGTEST } = sdkMod;
+
+    const checkpoint = { height: 0, hash: '44'.repeat(32) };
+    let senderFirstAddress = '';
+    const contractUtxos = new Map();
+    const storedBlobs = new Map();
+
+    const indexer = {
+      listUnspent: async (root) => {
+        if (root === lotusV2AddressRoot('regtest', senderFirstAddress)) {
+          return [
+            { txid: '55'.repeat(32), outIdx: 0, value: 20_000_000n, height: 1, coinbase: false },
+            { txid: '55'.repeat(32), outIdx: 1, value: 20_000_000n, height: 1, coinbase: false },
+          ];
+        }
+        return contractUtxos.get(root) ?? [];
+      },
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      transactionState: async () => 'confirmed',
+      broadcast: async () => {},
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => 200,
+    };
+
+    const seed = bytes(61);
+    const senderWallet = await LotusV2Wallet.create({
+      chainIdentifier: 'lotus-v2-regtest',
+      seed,
+      indexer,
+      checkpoint,
+      storeFor: (addr) => {
+        senderFirstAddress = addr;
+        return memoryLotusV2WalletStore();
+      },
+    });
+
+    const mockFetch = async (url, init) => {
+      const target = String(url);
+      if (target.endsWith('/api/v1/claims') && init?.method === 'POST') {
+        const body = JSON.parse(init.body);
+        const id = 'abc123XYZ90';
+        storedBlobs.set(id, body.blob);
+        return new Response(JSON.stringify({ id, expiresAt: Date.now() + 86400_000, deleteToken: 'del' }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(null, { status: 404 });
+    };
+
+    const created = await createAndFundGift({
+      wallet: senderWallet,
+      chain: LOTUS_V2_REGTEST,
+      seed,
+      checkpoint: checkpoint.hash,
+      giftAtoms: 1_200_000n,
+      expiryBlocks: 100,
+      note: 'Short link test',
+      theme: 'red-envelope',
+      pin: '2468',
+      senderName: 'Alice',
+      senderPaymentCode: 'rxpi1senderexample',
+      serverOrigin: 'https://wallet.lotus.net',
+      fetchImpl: mockFetch,
+      storage: makeMemoryStorage(),
+    });
+
+    // Short URL format: https://xpi.cash/c/<id>#<16B-b64url>
+    assert.match(created.shareUrl, /^https:\/\/xpi\.cash\/c\/abc123XYZ90#[A-Za-z0-9_-]{22}$/);
+    assert.equal(created.shortClaimId, 'abc123XYZ90');
+
+    // Share message format with and without PIN
+    const withPin = formatGiftShareMessage({
+      amountAtoms: 1_200_000n,
+      shareUrl: created.shareUrl,
+      pin: '2468',
+      includePinInShare: true,
+    });
+    assert.match(withPin, /1\.2 XPI/);
+    assert.match(withPin, /\nPIN: 2468$/);
+
+    const withoutPin = formatGiftShareMessage({
+      amountAtoms: 1_200_000n,
+      shareUrl: created.shareUrl,
+      pin: '2468',
+      includePinInShare: false,
+    });
+    assert.equal(withoutPin.includes('2468'), false);
+
+    // Strip hash on /c/<id>#<secret>
+    const hashPart = created.shareUrl.slice(created.shareUrl.indexOf('#'));
+    const fakeLoc = { pathname: '/c/abc123XYZ90', search: '', hash: hashPart };
+    const fakeHist = { replaceState: () => { fakeLoc.hash = ''; } };
+    const consumed = consumeClaimHashFromLocation(fakeLoc, fakeHist);
+    assert.equal(fakeLoc.hash, '');
+    assert.equal(consumed.isShortBlob, true);
+    assert.equal(consumed.claimId, 'abc123XYZ90');
+
+    // Outer layer visible BEFORE PIN entry
+    const blob = storedBlobs.get('abc123XYZ90');
+    const outer = decryptTwoLayerClaimOuter({ blob, urlSecretBytes: consumed.urlSecretBytes });
+    assert.equal(outer.theme, 'red-envelope');
+    assert.equal(outer.senderName, 'Alice');
+    assert.equal(outer.amountAtoms, 1_200_000n);
+    assert.equal(outer.messagePreview, 'Short link test');
+    assert.equal(outer.pinRequired, true);
+
+    // Wrong PIN fails ONLY inner layer
+    await assert.rejects(
+      () => decryptTwoLayerClaimInner({ blob, urlSecretBytes: consumed.urlSecretBytes, pin: '0000' }),
+      /Incorrect 4-digit PIN/,
+    );
+
+    // Right PIN decrypts inner layer and sweeps GiftClaim
+    const inner = await decryptTwoLayerClaimInner({
+      blob,
+      urlSecretBytes: consumed.urlSecretBytes,
+      pin: '2468',
+    });
+    const artifact = buildGiftClaimArtifact({
+      claimKeyHex: inner.claimPubkeyHex,
+      refundKeyHex: inner.refundPubkeyHex,
+      refundHeight: inner.refundHeight,
+    });
+    contractUtxos.set(artifact.policy.root, [
+      { txid: inner.txid, outIdx: 0, value: 1_200_000n, height: 201, coinbase: false },
+    ]);
+    const claimed = await claimGift({
+      chain: LOTUS_V2_REGTEST,
+      indexer,
+      parsedLink: inner,
+      destinationAddress: senderFirstAddress,
+    });
+    assert.ok(claimed.sweptAtoms > 1_100_000n);
+
+    // Graceful serverless fallback when /api/v1/claims is unreachable
+    const fallback = await createAndFundGift({
+      wallet: senderWallet,
+      chain: LOTUS_V2_REGTEST,
+      seed,
+      checkpoint: checkpoint.hash,
+      giftAtoms: 1_200_000n,
+      expiryBlocks: 100,
+      pin: '1111',
+      fetchImpl: async () => { throw new Error('network down'); },
+      storage: makeMemoryStorage(),
+    });
+    assert.match(fallback.shareUrl, /^https:\/\/xpi\.cash\/c#v=1&/);
+  });
+});
+
 test('gift_claimed Rapture CBOR v1 receipt enables verified bi-directional contact pairing', async () => {
   await withViteModules(async ({ sdkMod, cborMod, inboxMod }) => {
     const { LOTUS_V2_REGTEST, deriveLotusPaymentCodeKeys, encodeLotusPaymentCodeAddress } = sdkMod;
