@@ -8,7 +8,7 @@
  */
 import { artifactSpan, bytes, concat, type Span } from './compiler.js';
 import type { DiagnosticExtra } from './diagnostics.js';
-import { encodedInt, MAX_OPS, MAX_SCRIPT, type MethodArtifact } from './ast.js';
+import { encodedInt, MAX_OPS, MAX_SCRIPT, type MethodArtifact, type TemplateSlot, type ValueType } from './ast.js';
 import { opcodeByte, type P03OpcodeName } from './opcodes.js';
 import { OptimizerError, optimizeInstructions, type Instruction, type OptimizerVersion } from './optimizer.js';
 
@@ -17,7 +17,7 @@ export type Frame = { name: string; at: Span };
 export type ForthNode =
   | { kind: 'op'; op: P03OpcodeName; span: Span; origin?: Span; delta: number }
   | { kind: 'number'; value: bigint; span: Span; origin?: Span }
-  | { kind: 'push'; data: Uint8Array; span: Span; origin?: Span; foldable: boolean }
+  | { kind: 'push'; data: Uint8Array; span: Span; origin?: Span; foldable: boolean; templateParam?: { name: string; type: ValueType } }
   | { kind: 'control'; op: 'IF' | 'ELSE' | 'ENDIF'; span: Span; origin?: Span };
 
 export type ForthProgram = {
@@ -28,6 +28,7 @@ export type ForthProgram = {
 export type LoweredMethod = {
   script: Uint8Array;
   map: MethodArtifact['sourceMap'];
+  templateSlots: TemplateSlot[];
   resources: Pick<MethodArtifact['staticResources'], 'scriptBytes' | 'opcodes' | 'maxStackItems'>;
 };
 
@@ -90,16 +91,17 @@ export class ForthEmitter {
     };
     this.ir.push(node);
     this.map.push(entryMap);
-    this.instructions.push({ wire, map: entryMap, delta, foldable, ...(node.span.file ? { file: node.span.file } : {}) });
+    const templateParam = node.kind === 'push' ? node.templateParam : undefined;
+    this.instructions.push({ wire, map: entryMap, delta, foldable, ...(node.span.file ? { file: node.span.file } : {}), ...(templateParam ? { templateParam } : {}) });
     this.length += wire.length;
     this.height += delta;
     if (this.height < 0) this.fail('E9001', 'compiler stack underflow', node.span, this.frames);
     this.maxHeight = Math.max(this.maxHeight, this.height);
   }
 
-  push(data: Uint8Array, span: Span, origin?: Span, foldable = false): void {
+  push(data: Uint8Array, span: Span, origin?: Span, foldable = false, templateParam?: { name: string; type: ValueType }): void {
     if (data.length > 8192) this.fail('E0707', 'MAX_ELEMENT_BYTES exceeded', span, this.frames);
-    this.record({ kind: 'push', data, span, ...(origin ? { origin } : {}), foldable });
+    this.record({ kind: 'push', data, span, ...(origin ? { origin } : {}), foldable, ...(templateParam ? { templateParam } : {}) });
   }
 
   number(n: bigint, span: Span, origin?: Span): void {
@@ -138,9 +140,18 @@ export class ForthEmitter {
     }
     const structured = entries.some(entry => ['IF', 'ELSE', 'ENDIF', 'ENUMERATE', 'ENDENUMERATE'].includes(entry.map.op));
     const map: MethodArtifact['sourceMap'] = [];
+    const templateSlots: TemplateSlot[] = [];
     let offset = 0, height = this.args, maxStackItems = height;
     for (const entry of entries) {
       map.push({ ...entry.map, byteStart: offset, byteEnd: offset + entry.wire.length });
+      if (entry.templateParam) {
+        templateSlots.push({
+          name: entry.templateParam.name,
+          type: entry.templateParam.type as ValueType,
+          byteStart: offset,
+          byteEnd: offset + entry.wire.length,
+        });
+      }
       offset += entry.wire.length;
       if (!structured) {
         height += entry.delta;
@@ -153,6 +164,7 @@ export class ForthEmitter {
     return {
       script: concat(...entries.map(entry => entry.wire)),
       map,
+      templateSlots,
       resources: { scriptBytes: offset, opcodes: entries.length, maxStackItems },
     };
   }

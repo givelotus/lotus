@@ -2,12 +2,13 @@ import { schnorr } from '@noble/curves/secp256k1';
 import { bytes, concat, cs, hex, tagged, uint, unhex } from './compiler.js';
 import { assertMoneyRange, encodeOutput, type PaymentOutput } from './runtime.js';
 import { verifyArtifactSource, type ContractArtifact as GenericArtifact } from './generic.js';
+export { instantiateContractArtifact } from './template.js';
 
 export type ContractArtifact = {
   schema: 'lotus/contract-artifact/2'; target: 'P01-P02-P03-candidate-2026-10-14'; contract: string;
   kind?: 'contract' | 'token';
   constructor: { name: string; type: string }[]; bindings: { name: string; type: string; value: string | boolean }[];
-  methods: { name: string; invocation?: 'spend' | 'mint'; mintAmountParam?: string; args: { name: string; type: string }[]; scriptHex: string; leaf: string; proof: string[]; root: string }[];
+  methods: { name: string; invocation?: 'spend' | 'mint'; mintAmountParam?: string; args: { name: string; type: string }[]; scriptHex: string; leaf: string; proof: string[]; root: string; templateSlots?: { name: string; type: string; byteStart: number; byteEnd: number }[] }[];
   policy: { branches: string[]; paths: number[][]; root: string; treeRecipe: string };
 };
 export type CallContext = { chainId: string; prevTxid: string; prevIndex: number; sequence: number; coin: PaymentOutput; outputs: PaymentOutput[]; lock?: bigint; profile: 'P01-P02-P03-candidate-2026-10-14' };

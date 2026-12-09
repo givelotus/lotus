@@ -6,7 +6,7 @@ import { opcodeByte, opcodeSpec } from './opcodes.js';
 
 export type SourceEntry = { source: Span; expandedFrom?: Span; optimizedFrom?: { op: string; source: Span; expandedFrom?: Span }[];
   byteStart: number; byteEnd: number; op: string };
-export type Instruction = { wire: Uint8Array; map: SourceEntry; delta: number; foldable?: boolean; file?: string };
+export type Instruction = { wire: Uint8Array; map: SourceEntry; delta: number; foldable?: boolean; file?: string; templateParam?: { name: string; type: string } };
 
 /** Structured optimizer error carrying source-span provenance for Clang-style diagnostics. */
 export class OptimizerError extends Error {
@@ -72,6 +72,7 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((byte, index) => byte === b[index]);
 }
 function foldUnary(a: Instruction, b: Instruction): Instruction | undefined {
+  if (a.templateParam) return undefined;
   const x = literal(a); if (!x) return undefined;
   const n = asInt(x);
   if (b.map.op === 'SHA256') return push(sha256(x), [a,b], false);

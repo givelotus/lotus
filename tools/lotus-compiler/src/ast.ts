@@ -120,6 +120,13 @@ export type Program = {
 
 export type Binding = { type: ValueType; value: string | boolean };
 
+export type TemplateSlot = {
+  name: string;
+  type: ValueType;
+  byteStart: number;
+  byteEnd: number;
+};
+
 export type MethodArtifact = {
   name: string;
   args: { name: string; type: ValueType }[];
@@ -129,6 +136,7 @@ export type MethodArtifact = {
   leaf: string;
   proof: string[];
   root: string;
+  templateSlots?: TemplateSlot[];
   sourceMap: {
     source: Span;
     expandedFrom?: Span;
@@ -193,6 +201,7 @@ export type CompileOptions = {
   contract: string;
   bindings: Record<string, Record<string, BoundValue>>;
   optimize?: boolean;
+  includeTemplateSlots?: boolean;
   target?: TargetId;
 };
 

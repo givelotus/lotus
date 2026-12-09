@@ -38,6 +38,7 @@
     "./generic": "./dist/generic.js",
     "./policy": "./dist/policy.js",
     "./call-runtime": "./dist/call-runtime.js",
+    "./template": "./dist/template.js",
     "./transaction-runtime": "./dist/transaction-runtime.js",
     "./packages": "./dist/packages.js",
     "./targets": "./dist/targets.js",

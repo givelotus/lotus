@@ -10,6 +10,7 @@ from lotus_v2_call_runtime import (
     encode_value,
     hx,
     indexed_root,
+    instantiate_contract_artifact,
     selected,
     sized,
     tagged,

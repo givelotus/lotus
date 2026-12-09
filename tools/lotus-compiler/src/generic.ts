@@ -1,4 +1,5 @@
 /** Bounded, typed P03 contract frontend. No VM or consensus-validation code. */
+import { schnorr } from '@noble/curves/secp256k1';
 import { artifactSpan, hex, type Span } from './compiler.js';
 import { DiagnosticBag, SourceManager, suggest, type Diagnostic, type DiagnosticExtra } from './diagnostics.js';
 import { lintProgram } from './lints.js';
@@ -59,10 +60,12 @@ import {
   type StateMode,
   type Stmt,
   type TaggedHashType,
+  type TemplateSlot,
   type Tree,
   type ValueType,
   type Visibility,
 } from './ast.js';
+import { instantiateContractArtifact } from './template.js';
 import { lex, Parser } from './parser.js';
 import { ForthEmitter, type Frame } from './forth-ir.js';
 import type { P03OpcodeName } from './opcodes.js';
@@ -108,9 +111,11 @@ export {
   type StateMode,
   type Stmt,
   type TaggedHashType,
+  type TemplateSlot,
   type ValueType,
   type Visibility,
 } from './ast.js';
+export { instantiateContractArtifact } from './template.js';
 
 /** Notes for an inlined helper chain. The expansion stack itself is capped at 16. */
 const MAX_INLINE_NOTES = 16;
@@ -166,10 +171,10 @@ function taggedHashCompareHelp(a: ValueType, b: ValueType): DiagnosticExtra {
 }
 
 type EVar = { kind: 'argument'; type: ValueType; index: number } | { kind: 'local'; type: ValueType; index: number } |
-  { kind: 'constant'; type: ValueType; data: Uint8Array } |
+  { kind: 'constant'; type: ValueType; data: Uint8Array; templateParam?: { name: string; type: ValueType } } |
   { kind: 'substitute'; type: ValueType; expr: Expr; env: Env; origin: Span; frames: Frame[] };
 type Env = Map<string, EVar>;
-type Compiled = { script: Uint8Array; leaf: Uint8Array; map: MethodArtifact['sourceMap']; resources: MethodArtifact['staticResources'] };
+type Compiled = { script: Uint8Array; leaf: Uint8Array; map: MethodArtifact['sourceMap']; templateSlots: TemplateSlot[]; resources: MethodArtifact['staticResources'] };
 
 class Compiler {
   private scheduledJob?: string;
@@ -351,7 +356,8 @@ class Compiler {
     try {
       const method = this.findMethod(contractName,methodName); const c = this.contract(contractName); const bindings = this.bound(contractName);
       const env: Env = new Map();
-      for (const p of c.params) env.set(p.name,{ kind: 'constant', type: p.type, data: bindings.get(p.name)!.bytes });
+      const trackSlots = !!this.options.includeTemplateSlots && contractName === this.options.contract;
+      for (const p of c.params) env.set(p.name, { kind: 'constant', type: p.type, data: bindings.get(p.name)!.bytes, ...(trackSlots ? { templateParam: { name: p.name, type: p.type } } : {}) });
       const stackParams = c.kind === 'token' ? [...method.params.slice(1),method.params[0]!] : method.params;
       for (const [index,p] of stackParams.entries()) {
         if (env.has(p.name)) this.fatal('E0205', `method parameter ${p.name} shadows constructor`, p.span);
@@ -998,7 +1004,7 @@ class Compiler {
             emitter.op(op, expr.span, origin); return field === 'token_id' ? 'TokenId' : 'Amount';
           }
           const v = scope.get(expr.value!); if (!v) return this.problem('E0301', `unbound name ${expr.value}`, expr.span, frames, this.hint(expr.value!, scope));
-          if (v.kind === 'constant') emitter.push(v.data, expr.span, origin);
+          if (v.kind === 'constant') emitter.push(v.data, expr.span, origin, false, v.templateParam);
           else if (v.kind === 'argument' || v.kind === 'local') { emitter.number(BigInt(emitter.height - 1 - v.index), expr.span, origin); emitter.op('PICK', expr.span, origin); }
           else {
             const actual = expression(v.expr, v.env, v.origin, v.frames);
@@ -1853,7 +1859,7 @@ class Compiler {
         else if (entry.op === 'ENDENUMERATE') loopMultiplier /= 256;
         else if (entry.op === 'CHECKSIG' || entry.op === 'CHECKSIGVERIFY' || entry.op === 'CHECKDATASIG') worstCaseSignatureChecks += loopMultiplier;
       }
-      const compiled = { script, leaf: leafHash(script), map: finished.map,
+      const compiled = { script, leaf: leafHash(script), map: finished.map, templateSlots: finished.templateSlots,
         resources: { ...finished.resources,
           helperExpansions: emitter.expansions, dynamicSignatureChecks: worstCaseSignatureChecks } };
       this.methodMemo.set(key,compiled); return compiled;
@@ -1866,7 +1872,9 @@ class Compiler {
       return { name: m.name, invocation:c.kind === 'token' ? 'mint' as const : 'spend' as const,
         ...(c.kind === 'token' ? { mintAmountParam:m.params[0]!.name } : {}),
         args: (c.kind === 'token' ? m.params.slice(1) : m.params).map(p => ({ name:p.name,type:p.type })), scriptHex: hex(compiled.script), leaf: hex(compiled.leaf),
-        proof: root.proofs.get(m.name)!.map(hex), root: hex(root.root), sourceMap: compiled.map, staticResources: compiled.resources };
+        proof: root.proofs.get(m.name)!.map(hex), root: hex(root.root),
+        ...(this.options.includeTemplateSlots ? { templateSlots: compiled.templateSlots } : {}),
+        sourceMap: compiled.map, staticResources: compiled.resources };
     });
     return { ...(this.options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), schema: 'lotus/contract-artifact/2', target: 'P01-P02-P03-candidate-2026-10-14', contract: c.name, kind:c.kind,
       constructor: c.params.map(p => ({ name:p.name,type:p.type })), bindings: c.params.map(p => ({ name:p.name,...bound.get(p.name)!.binding })),
@@ -1923,6 +1931,48 @@ export function compileContract(source: string, options: CompileOptions, file = 
   const bag = openSource(source, file); requireOptions(options, bag);
   return withSource(new Compiler(singleModule(source, file, bag, options.languageVersion), options, bag).compile(), source, options, file);
 }
+function placeholderForType(type: ValueType, index: number): BoundValue {
+  if (type === 'PublicKey') {
+    const sk = new Uint8Array(32);
+    const n = BigInt(index + 1);
+    for (let i = 0; i < 8; i++) sk[31 - i] = Number((n >> BigInt(i * 8)) & 255n);
+    return hex(schnorr.getPublicKey(sk));
+  }
+  if (type === 'Int' || type === 'Amount') return String(index + 1);
+  if (type === 'Bool') return (index % 2) === 0;
+  if (type === 'Signature') return ((index + 1) & 0xff).toString(16).padStart(2, '0').repeat(64);
+  if (type.startsWith('Bytes(')) {
+    const max = Number(type.slice(6, -1));
+    const len = Math.min(max, 32);
+    return ((index + 1) & 0xff).toString(16).padStart(2, '0').repeat(len);
+  }
+  return ((index + 1) & 0xff).toString(16).padStart(2, '0').repeat(32);
+}
+/**
+ * Compile a parameterized `lotus/contract-artifact/2` template with `templateSlots`
+ * metadata on every method so wallets can bind fresh constructor parameters on-device
+ * via `instantiateContractArtifact(template, bindings)` without running the compiler.
+ */
+export function compileContractTemplate(
+  source: string,
+  options: Omit<CompileOptions, 'bindings' | 'includeTemplateSlots'> & { bindings?: CompileOptions['bindings'] },
+  file = '<source>',
+): ContractArtifact {
+  const bag = openSource(source, file);
+  const program = singleModule(source, file, bag, options.languageVersion);
+  const contract = program.contracts.get(options.contract);
+  if (!contract) { bag.raise('E0605', `unknown contract ${options.contract}`, program.contracts.values().next().value?.span); throw new Error(`unknown contract ${options.contract}`); }
+  const existing = options.bindings?.[options.contract] ?? {};
+  const filled: Record<string, BoundValue> = { ...existing };
+  for (let i = 0; i < contract.params.length; i++) {
+    const param = contract.params[i]!;
+    if (!Object.hasOwn(filled, param.name)) {
+      filled[param.name] = placeholderForType(param.type, i);
+    }
+  }
+  const bindings: CompileOptions['bindings'] = { ...(options.bindings ?? {}), [options.contract]: filled };
+  return compileContract(source, { ...options, bindings, includeTemplateSlots: true }, file);
+}
 function withSource(artifact: ContractArtifact, text: string, options: CompileOptions, file: string): ContractArtifact {
   return { ...artifact, source: { text, file, bindings: sourceBindings(options.bindings) } };
 }
@@ -1940,7 +1990,9 @@ export function verifyArtifactSource(artifact: ContractArtifact): void {
   const c = artifact.compiler;
   if (!c || c.name !== COMPILER_NAME || c.version !== COMPILER_VERSION)
     throw new Error(`artifact compiler ${c?.name ?? '?'} ${c?.version ?? '?'} is not this compiler (${COMPILER_NAME} ${COMPILER_VERSION})`);
+  const includeTemplateSlots = artifact.methods.some(m => m.templateSlots !== undefined);
   const options: CompileOptions = { contract: artifact.contract, bindings: s.bindings, edition: c.edition, optimizerVersion: c.optimizerVersion,
+    ...(includeTemplateSlots ? { includeTemplateSlots: true } : {}),
     ...(artifact.languageVersion === undefined ? {} : { languageVersion: artifact.languageVersion }) };
   let fresh: ContractArtifact, roots: ReturnType<Compiler['computedRoots']> = [];
   try {
