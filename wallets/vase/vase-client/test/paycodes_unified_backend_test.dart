@@ -14,6 +14,7 @@ import 'package:vase/config/theme.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
 import 'package:vase/features/contacts/contacts_page.dart';
 import 'package:vase/features/contacts/device_contacts.dart';
+import 'package:vase/features/request/request_page.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 
@@ -156,5 +157,50 @@ void main() {
       expect(find.text('Send XPI'), findsOneWidget);
       expect(find.text('Copy'), findsOneWidget);
     });
+
+    testWidgets(
+      'RequestPage defaults to Payment code with animated segmented pill and zero ACN jargon',
+      (tester) async {
+        final storage = MemoryStorage({});
+        final walletModel = WalletModel(
+          null,
+          network: V2Network.testnet,
+          storage: storage,
+          initialize: false,
+        );
+        addTearDown(walletModel.dispose);
+        await tester.runAsync(() async {
+          await walletModel.setSeed(
+            'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
+          );
+        });
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<WalletModel>.value(
+            value: walletModel,
+            child: MaterialApp(
+              theme: AppTheme.lotusTheme,
+              home: const RequestPage(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('receive-mode-pill')), findsOneWidget);
+        expect(
+          find.text(
+            'Reusable private payment code — fresh address for every payment.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Set request amount'), findsNothing);
+        expect(find.textContaining('ACN'), findsNothing);
+
+        // Tap Address segment in the segmented pill
+        await tester.tap(find.text('Address'));
+        await tester.pumpAndSettle();
+        expect(find.text('Set request amount'), findsOneWidget);
+      },
+    );
   });
 }

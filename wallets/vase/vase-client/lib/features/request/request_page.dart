@@ -36,7 +36,6 @@ class RequestPage extends HookWidget {
   Widget build(BuildContext context) {
     final walletModel = context.watch<WalletModel>();
     final receive = walletModel.wallet?.keys.receiveKey;
-    final paymentCodeMode = useState(false);
     final paymentCodeAddress = useMemoized(() {
       final fromWallet = walletModel.paymentCodeAddress;
       if (fromWallet != null && fromWallet.isNotEmpty) return fromWallet;
@@ -61,6 +60,11 @@ class RequestPage extends HookWidget {
       walletModel.password,
       walletModel.network,
     ]);
+    final hasInitialAmount =
+        initialAmount != null && initialAmount! > BigInt.zero;
+    final paymentCodeMode = useState(!hasInitialAmount);
+    final showingPaymentCode =
+        paymentCodeMode.value && paymentCodeAddress != null;
     final requestAmount = useState(initialAmount ?? BigInt.zero);
     final amount = satsToLotus(requestAmount.value);
     final hideAmount = useState(requestAmount.value == BigInt.zero);
@@ -68,8 +72,8 @@ class RequestPage extends HookWidget {
     amountController.text = '$amount XPI';
 
     final address = receive?.address.encode() ?? '';
-    final shownAddress = paymentCodeMode.value
-        ? (paymentCodeAddress ?? '')
+    final shownAddress = showingPaymentCode
+        ? paymentCodeAddress
         : address;
     final addressController = useTextEditingController(text: address);
     addressController.text = shownAddress;
@@ -92,34 +96,26 @@ class RequestPage extends HookWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Material(
-                      color: LotusTokens.darkSurfacePaper,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(
-                          LotusTokens.radiusLg,
-                        ),
-                        side: const BorderSide(
-                          color: LotusTokens.darkBorderDefault,
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: SwitchListTile.adaptive(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: LotusTokens.space4,
-                          vertical: LotusTokens.space1,
-                        ),
-                        activeThumbColor: LotusTokens.darkAccentPrimary,
-                        title: const Text(
-                          'Vase payment code',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: const Text(
-                          'Reusable private ACN receive code — no address reuse.',
-                        ),
-                        value: paymentCodeMode.value,
-                        onChanged: paymentCodeAddress == null
-                            ? null
-                            : (enabled) => paymentCodeMode.value = enabled,
+                    _ReceiveModePill(
+                      paymentCodeSelected: showingPaymentCode,
+                      paymentCodeEnabled: paymentCodeAddress != null,
+                      onChanged: (selected) {
+                        if (selected && paymentCodeAddress == null) return;
+                        if (paymentCodeMode.value != selected) {
+                          HapticFeedback.selectionClick();
+                          paymentCodeMode.value = selected;
+                        }
+                      },
+                    ),
+                    const SizedBox(height: LotusTokens.space2),
+                    Text(
+                      showingPaymentCode
+                          ? 'Reusable private payment code — fresh address for every payment.'
+                          : 'Direct Lotus address — supports optional requested amounts.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: LotusTokens.darkInkMuted,
+                        fontSize: LotusTokens.fontSizeXs,
                       ),
                     ),
                     const SizedBox(height: LotusTokens.space4),
@@ -131,7 +127,7 @@ class RequestPage extends HookWidget {
                           LotusTokens.radiusXl,
                         ),
                         border: Border.all(
-                          color: paymentCodeMode.value
+                          color: showingPaymentCode
                               ? LotusTokens.darkAccentBorder
                               : LotusTokens.darkBorderDefault,
                         ),
@@ -147,7 +143,7 @@ class RequestPage extends HookWidget {
                               ),
                             ),
                             child: QrImageView(
-                              data: paymentCodeMode.value
+                              data: showingPaymentCode
                                   ? shownAddress
                                   : v2PaymentUri(
                                       receive!.address,
@@ -161,7 +157,7 @@ class RequestPage extends HookWidget {
                               size: 260,
                             ),
                           ),
-                          if (paymentCodeMode.value) ...[
+                          if (showingPaymentCode) ...[
                             const SizedBox(height: LotusTokens.space3),
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -178,7 +174,7 @@ class RequestPage extends HookWidget {
                                 ),
                               ),
                               child: const Text(
-                                'Reusable Payment Code · Private ACN',
+                                'Reusable payment code · Private',
                                 style: TextStyle(
                                   color: LotusTokens.darkAccentText,
                                   fontSize: LotusTokens.fontSizeXs,
@@ -191,7 +187,7 @@ class RequestPage extends HookWidget {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    if (!paymentCodeMode.value)
+                    if (!showingPaymentCode)
                       TextButton(
                         onPressed: () async {
                           final result = await showAmountCalculator(
@@ -217,7 +213,7 @@ class RequestPage extends HookWidget {
                         },
                         child: const Text('Set request amount'),
                       ),
-                    if (!paymentCodeMode.value && !hideAmount.value)
+                    if (!showingPaymentCode && !hideAmount.value)
                       Align(
                         alignment: Alignment.centerLeft,
                         child: IntrinsicWidth(
@@ -246,7 +242,7 @@ class RequestPage extends HookWidget {
                           ),
                         ),
                       ),
-                    if (paymentCodeMode.value)
+                    if (showingPaymentCode)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 8),
                         child: Text(
@@ -261,9 +257,13 @@ class RequestPage extends HookWidget {
                             minLines: 1,
                             maxLines: 2,
                             readOnly: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Address',
-                              labelStyle: TextStyle(color: AppColors.lotusPink),
+                            decoration: InputDecoration(
+                              labelText: showingPaymentCode
+                                  ? 'Payment code'
+                                  : 'Address',
+                              labelStyle: const TextStyle(
+                                color: AppColors.lotusPink,
+                              ),
                               border: InputBorder.none,
                             ),
                             controller: addressController,
@@ -280,7 +280,7 @@ class RequestPage extends HookWidget {
                           onPressed: () {
                             Clipboard.setData(
                               ClipboardData(
-                                text: paymentCodeMode.value
+                                text: showingPaymentCode
                                     ? shownAddress
                                     : v2PaymentUri(
                                         receive!.address,
@@ -313,4 +313,96 @@ class RequestPage extends HookWidget {
       ),
     );
   }
+}
+
+class _ReceiveModePill extends StatelessWidget {
+  const _ReceiveModePill({
+    required this.paymentCodeSelected,
+    required this.paymentCodeEnabled,
+    required this.onChanged,
+  });
+
+  final bool paymentCodeSelected;
+  final bool paymentCodeEnabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('receive-mode-pill'),
+    height: 44,
+    padding: const EdgeInsets.all(LotusTokens.space1),
+    decoration: BoxDecoration(
+      color: LotusTokens.darkSurfaceSubtle,
+      borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+      border: Border.all(color: LotusTokens.darkBorderDefault),
+    ),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final segmentWidth = constraints.maxWidth / 2;
+        return Stack(
+          children: [
+            AnimatedAlign(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              alignment: paymentCodeSelected
+                  ? Alignment.centerLeft
+                  : Alignment.centerRight,
+              child: Container(
+                width: segmentWidth,
+                height: double.infinity,
+                decoration: BoxDecoration(
+                  color: LotusTokens.darkAccentPrimary,
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: paymentCodeEnabled ? () => onChanged(true) : null,
+                    child: Center(
+                      child: Text(
+                        'Payment code',
+                        style: TextStyle(
+                          color: paymentCodeSelected
+                              ? LotusTokens.darkInkOnAccent
+                              : (paymentCodeEnabled
+                                    ? LotusTokens.darkInkMuted
+                                    : LotusTokens.darkInkMuted.withValues(
+                                        alpha: 0.45,
+                                      )),
+                          fontSize: LotusTokens.fontSizeSm,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onChanged(false),
+                    child: Center(
+                      child: Text(
+                        'Address',
+                        style: TextStyle(
+                          color: !paymentCodeSelected
+                              ? LotusTokens.darkInkOnAccent
+                              : LotusTokens.darkInkMuted,
+                          fontSize: LotusTokens.fontSizeSm,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }

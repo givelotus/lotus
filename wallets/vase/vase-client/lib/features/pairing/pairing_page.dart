@@ -186,27 +186,60 @@ class _PairingPageState extends State<PairingPage> {
       body: ListView(
         padding: const EdgeInsets.all(LotusTokens.space4),
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: ChoiceChip(
-                  label: const Center(child: Text('Share this device')),
-                  selected: !_receiving,
-                  selectedColor: LotusTokens.darkAccentBg,
-                  onSelected: (_) => setState(() => _receiving = false),
-                ),
-              ),
-              const SizedBox(width: LotusTokens.space2),
-              Expanded(
-                child: ChoiceChip(
-                  label: const Center(child: Text('Pair new device')),
-                  selected: _receiving,
-                  selectedColor: LotusTokens.darkAccentBg,
-                  onSelected: (_) => setState(() => _receiving = true),
-                ),
-              ),
-            ],
+          _PairingModePill(
+            receiving: _receiving,
+            onChanged: (next) {
+              if (_receiving != next) {
+                HapticFeedback.selectionClick();
+                setState(() => _receiving = next);
+              }
+            },
           ),
+          const SizedBox(height: LotusTokens.space3),
+          if (!_receiving)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: LotusTokens.space1),
+              child: Text(
+                "Copy this device's wallet to another device. Your wallet stays on this device.",
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: LotusTokens.darkInkMuted,
+                  fontSize: LotusTokens.fontSizeXs,
+                ),
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.all(LotusTokens.space3),
+              decoration: BoxDecoration(
+                color: LotusTokens.darkSemanticWarningBg,
+                borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+                border: Border.all(
+                  color: LotusTokens.darkSemanticWarningBorder,
+                ),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    color: LotusTokens.darkSemanticWarningText,
+                    size: 18,
+                  ),
+                  SizedBox(width: LotusTokens.space2),
+                  Expanded(
+                    child: Text(
+                      'Import a wallet from another device. Warning: this replaces the wallet currently on this device.',
+                      style: TextStyle(
+                        color: LotusTokens.darkSemanticWarningText,
+                        fontSize: LotusTokens.fontSizeXs,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           const SizedBox(height: LotusTokens.space4),
           if (!_receiving) ...[
             Container(
@@ -403,4 +436,89 @@ class _PairingPageState extends State<PairingPage> {
       ),
     );
   }
+}
+
+class _PairingModePill extends StatelessWidget {
+  const _PairingModePill({
+    required this.receiving,
+    required this.onChanged,
+  });
+
+  final bool receiving;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('pairing-mode-pill'),
+    height: 44,
+    padding: const EdgeInsets.all(LotusTokens.space1),
+    decoration: BoxDecoration(
+      color: LotusTokens.darkSurfaceSubtle,
+      borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+      border: Border.all(color: LotusTokens.darkBorderDefault),
+    ),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final segmentWidth = constraints.maxWidth / 2;
+        return Stack(
+          children: [
+            AnimatedAlign(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              alignment:
+                  receiving ? Alignment.centerRight : Alignment.centerLeft,
+              child: Container(
+                width: segmentWidth,
+                height: double.infinity,
+                decoration: BoxDecoration(
+                  color: LotusTokens.darkAccentPrimary,
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onChanged(false),
+                    child: Center(
+                      child: Text(
+                        'Send Wallet',
+                        style: TextStyle(
+                          color: !receiving
+                              ? LotusTokens.darkInkOnAccent
+                              : LotusTokens.darkInkMuted,
+                          fontSize: LotusTokens.fontSizeSm,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onChanged(true),
+                    child: Center(
+                      child: Text(
+                        'Receive Wallet',
+                        style: TextStyle(
+                          color: receiving
+                              ? LotusTokens.darkInkOnAccent
+                              : LotusTokens.darkInkMuted,
+                          fontSize: LotusTokens.fontSizeSm,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }
