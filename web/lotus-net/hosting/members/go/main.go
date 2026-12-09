@@ -161,6 +161,31 @@ func runMigrations(ctx context.Context) error {
 			return errors.New("Citizens " + step.name + " schema migration failed")
 		}
 	}
+	if runtimeRole := strings.TrimSpace(os.Getenv("LOTUS_CITIZENS_AUTH_RUNTIME_ROLE")); runtimeRole != "" {
+		if !authorityRolePattern.MatchString(runtimeRole) {
+			return errors.New("Citizens runtime role name is invalid")
+		}
+		roleIdent := pgx.Identifier{runtimeRole}.Sanitize()
+		for _, tbl := range []pgx.Identifier{
+			{"citizens", "vase_auth_challenges"},
+			{"citizens", "vase_identities"},
+			{"public", "push_subscriptions"},
+			{"public", "push_device_locations"},
+			{"public", "payreq_inbox"},
+		} {
+			var exists bool
+			regName := tbl[0] + "." + tbl[1]
+			if err := pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, regName).Scan(&exists); err != nil {
+				return errors.New("Citizens runtime role table check failed")
+			}
+			if !exists {
+				continue
+			}
+			if _, err := pool.Exec(ctx, "GRANT SELECT, INSERT, UPDATE, DELETE ON "+tbl.Sanitize()+" TO "+roleIdent); err != nil {
+				return errors.New("Citizens runtime role grant failed")
+			}
+		}
+	}
 	return nil
 }
 

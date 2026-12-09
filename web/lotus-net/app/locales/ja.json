@@ -75,7 +75,14 @@
     "trustFootnote": "秘密鍵はあなたの端末内の Vase に保持されます。Citizens が資金を預かることはなく、テスト XPI に現金価値はありません。",
     "signInWithVase": "Vase でサインイン",
     "vaseNotInstalled": "Vase ブラウザー拡張機能が見つかりませんでした。Vase 拡張機能をインストールするか、メールアドレスまたはパスキーでサインインしてください。",
-    "vaseAuthFailed": "Vase でのサインインを完了できませんでした。もう一度お試しください。"
+    "vaseAuthFailed": "Vase でのサインインを完了できませんでした。もう一度お試しください。",
+    "vaseQrTitle": "Vase でスキャン",
+    "vaseQrDescription": "Vase またはスマートフォンのカメラでこの QR コードを読み取り、サインインを承認してください。",
+    "vaseQrWaiting": "Vase での承認を待っています...",
+    "vaseQrExpired": "この QR コードは期限切れです。新しいコードを生成してもう一度お試しください。",
+    "vaseQrRefresh": "新しい QR を生成",
+    "vaseQrOpenWeb": "Web 版 Vase を開く",
+    "vaseQrCancel": "キャンセル"
   },
   "navigation": {
     "skip": "本文へスキップ",

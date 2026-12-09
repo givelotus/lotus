@@ -75,7 +75,14 @@
     "trustFootnote": "Vos clés restent dans Vase sur votre appareil. Citizens ne détient jamais vos fonds et les XPI de test n’ont aucune valeur monétaire.",
     "signInWithVase": "Se connecter avec Vase",
     "vaseNotInstalled": "L’extension de navigateur Vase n’a pas été détectée. Installez l’extension Vase ou connectez-vous par e-mail ou avec une clé d’accès.",
-    "vaseAuthFailed": "La connexion avec Vase n’a pas pu aboutir. Veuillez réessayer."
+    "vaseAuthFailed": "La connexion avec Vase n’a pas pu aboutir. Veuillez réessayer.",
+    "vaseQrTitle": "Scanner avec Vase",
+    "vaseQrDescription": "Ouvrez Vase ou l’appareil photo de votre téléphone et scannez ce code QR pour approuver la connexion.",
+    "vaseQrWaiting": "En attente d’approbation dans Vase...",
+    "vaseQrExpired": "Ce code QR a expiré. Générez-en un nouveau pour réessayer.",
+    "vaseQrRefresh": "Générer un nouveau QR",
+    "vaseQrOpenWeb": "Ouvrir Vase sur le web",
+    "vaseQrCancel": "Annuler"
   },
   "navigation": {
     "skip": "Aller au contenu",

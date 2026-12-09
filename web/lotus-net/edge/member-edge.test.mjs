@@ -904,3 +904,85 @@ test('forwards blind pairing bouncer /api/pair/v1/* without cookies and preserve
     assert.equal(capturedHeaders.get('x-lotus-client-ip'), '203.0.113.40')
   })
 })
+
+test('forwards GET /api/member/vase-auth/status with poll cookie and allows native phone POST /api/member/vase-auth/verify without Origin', async () => {
+  const env = enabledEnv()
+  const cid = '0123456789abcdef0123456789abcdef'
+  const pollTok = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG'
+
+  // Invalid challengeId is rejected at edge with 404.
+  const badRes = await worker.fetch(
+    new Request(`${SITE_ORIGIN}/api/member/vase-auth/status?challengeId=bad`, {
+      method: 'GET',
+      headers: { 'cf-connecting-ip': '203.0.113.41' },
+    }),
+    env,
+  )
+  assert.equal(badRes.status, 404)
+
+  // Valid status poll forwards __Host-lotus.vase_poll cookie and preserves Set-Cookie.
+  let capturedStatusHeaders
+  await withMockFetch(async (_url, init) => {
+    capturedStatusHeaders = new Headers(init.headers)
+    return new Response(JSON.stringify({ status: 'approved', authenticated: true }), {
+      status: 200,
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'set-cookie': '__Host-lotus.citizens_session=fresh_session_tok; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400',
+      },
+    })
+  }, async () => {
+    const res = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/api/member/vase-auth/status?challengeId=${cid}`, {
+        method: 'GET',
+        headers: {
+          'cf-connecting-ip': '203.0.113.41',
+          cookie: `__Host-lotus.vase_poll=${pollTok}; unrelated=ignored`,
+        },
+      }),
+      env,
+    )
+    assert.equal(res.status, 200)
+    assert.equal(capturedStatusHeaders.get('cookie'), `__Host-lotus.vase_poll=${pollTok}`)
+    assert.match(res.headers.get('set-cookie') ?? '', /^__Host-lotus\.citizens_session=fresh_session_tok/)
+  })
+
+  // Native Dart Vase phone POST /api/member/vase-auth/verify without Origin header is allowed.
+  let capturedVerifyHeaders
+  await withMockFetch(async (_url, init) => {
+    capturedVerifyHeaders = new Headers(init.headers)
+    return new Response(JSON.stringify({ authenticated: true, crossDevice: true }), {
+      status: 200,
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+    })
+  }, async () => {
+    const res = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/api/member/vase-auth/verify`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'cf-connecting-ip': '203.0.113.42',
+        },
+        body: JSON.stringify({ pubkey: 'a'.repeat(64), signature: 'b'.repeat(128), origin: SITE_ORIGIN, nonce: 'c'.repeat(64), state: cid }),
+      }),
+      env,
+    )
+    assert.equal(res.status, 200)
+    assert.equal(capturedVerifyHeaders.get('origin'), null)
+  })
+
+  // Foreign browser Origin on POST /api/member/vase-auth/verify is still rejected with 403.
+  const evilRes = await worker.fetch(
+    new Request(`${SITE_ORIGIN}/api/member/vase-auth/verify`, {
+      method: 'POST',
+      headers: {
+        origin: 'https://evil.example',
+        'content-type': 'application/json',
+        'cf-connecting-ip': '203.0.113.43',
+      },
+      body: JSON.stringify({}),
+    }),
+    env,
+  )
+  assert.equal(evilRes.status, 403)
+})

@@ -75,7 +75,14 @@
     "trustFootnote": "你的私钥始终保存在你设备上的 Vase 中。Citizens 从不保管你的资金，且测试 XPI 没有现金价值。",
     "signInWithVase": "使用 Vase 登录",
     "vaseNotInstalled": "未检测到 Vase 浏览器扩展。请安装 Vase 扩展，或使用电子邮箱或通行密钥登录。",
-    "vaseAuthFailed": "无法使用 Vase 完成登录，请重试。"
+    "vaseAuthFailed": "无法使用 Vase 完成登录，请重试。",
+    "vaseQrTitle": "使用 Vase 扫码",
+    "vaseQrDescription": "打开 Vase 或手机相机扫描此二维码以批准登录。",
+    "vaseQrWaiting": "正在等待 Vase 批准...",
+    "vaseQrExpired": "此二维码已过期。请生成新的二维码重试。",
+    "vaseQrRefresh": "生成新二维码",
+    "vaseQrOpenWeb": "打开网页版 Vase",
+    "vaseQrCancel": "取消"
   },
   "navigation": {
     "skip": "跳至正文",

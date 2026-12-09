@@ -75,7 +75,14 @@
     "trustFootnote": "Deine Schlüssel bleiben in Vase auf deinem Gerät. Citizens verwahrt niemals deine Mittel, und Test-XPI haben keinen Geldwert.",
     "signInWithVase": "Mit Vase anmelden",
     "vaseNotInstalled": "Die Vase-Browsererweiterung wurde nicht erkannt. Installiere die Vase-Erweiterung oder melde dich mit E-Mail oder Passkey an.",
-    "vaseAuthFailed": "Die Anmeldung mit Vase konnte nicht abgeschlossen werden. Versuche es erneut."
+    "vaseAuthFailed": "Die Anmeldung mit Vase konnte nicht abgeschlossen werden. Versuche es erneut.",
+    "vaseQrTitle": "Mit Vase scannen",
+    "vaseQrDescription": "Öffne Vase oder die Kamera deines Smartphones und scanne diesen QR-Code, um die Anmeldung zu bestätigen.",
+    "vaseQrWaiting": "Warte auf Bestätigung in Vase...",
+    "vaseQrExpired": "Dieser QR-Code ist abgelaufen. Erstelle einen neuen, um es erneut zu versuchen.",
+    "vaseQrRefresh": "Neuen QR erstellen",
+    "vaseQrOpenWeb": "Web-Vase öffnen",
+    "vaseQrCancel": "Abbrechen"
   },
   "navigation": {
     "skip": "Zum Inhalt springen",

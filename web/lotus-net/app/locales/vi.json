@@ -75,7 +75,14 @@
     "trustFootnote": "Khóa của bạn luôn nằm trong Vase trên thiết bị của bạn. Citizens không bao giờ giữ tiền của bạn, và XPI thử nghiệm không có giá trị tiền mặt.",
     "signInWithVase": "Đăng nhập bằng Vase",
     "vaseNotInstalled": "Không phát hiện thấy tiện ích mở rộng Vase trên trình duyệt. Hãy cài đặt tiện ích Vase hoặc đăng nhập bằng email hoặc khóa truy cập.",
-    "vaseAuthFailed": "Không thể hoàn tất đăng nhập bằng Vase. Vui lòng thử lại."
+    "vaseAuthFailed": "Không thể hoàn tất đăng nhập bằng Vase. Vui lòng thử lại.",
+    "vaseQrTitle": "Quét bằng Vase",
+    "vaseQrDescription": "Mở Vase hoặc máy ảnh điện thoại và quét mã QR này để phê duyệt đăng nhập.",
+    "vaseQrWaiting": "Đang chờ phê duyệt trong Vase...",
+    "vaseQrExpired": "Mã QR này đã hết hạn. Hãy tạo mã mới để thử lại.",
+    "vaseQrRefresh": "Tạo mã QR mới",
+    "vaseQrOpenWeb": "Mở Vase trên web",
+    "vaseQrCancel": "Hủy"
   },
   "navigation": {
     "skip": "Chuyển đến nội dung",

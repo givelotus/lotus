@@ -75,7 +75,14 @@
     "trustFootnote": "Kunci Anda tetap berada di Vase pada perangkat Anda. Citizens tidak pernah menyimpan dana Anda, dan test XPI tidak memiliki nilai tunai.",
     "signInWithVase": "Masuk dengan Vase",
     "vaseNotInstalled": "Ekstensi browser Vase tidak terdeteksi. Pasang ekstensi Vase atau masuk dengan email atau passkey.",
-    "vaseAuthFailed": "Proses masuk dengan Vase tidak dapat diselesaikan. Coba lagi."
+    "vaseAuthFailed": "Proses masuk dengan Vase tidak dapat diselesaikan. Coba lagi.",
+    "vaseQrTitle": "Pindai dengan Vase",
+    "vaseQrDescription": "Buka Vase atau kamera ponsel Anda lalu pindai kode QR ini untuk menyetujui masuk.",
+    "vaseQrWaiting": "Menunggu persetujuan di Vase...",
+    "vaseQrExpired": "Kode QR ini sudah kedaluwarsa. Buat kode baru untuk mencoba lagi.",
+    "vaseQrRefresh": "Buat QR baru",
+    "vaseQrOpenWeb": "Buka Vase Web",
+    "vaseQrCancel": "Batal"
   },
   "navigation": {
     "skip": "Langsung ke konten",
