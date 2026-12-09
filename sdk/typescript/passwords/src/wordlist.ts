@@ -1,0 +1,38 @@
+/**
+ * Built-in 256-word curated English wordlist for deterministic passphrase generation
+ * (8 bits of entropy per word, zero external dependencies).
+ */
+export const PASSPHRASE_WORDLIST: readonly string[] = Object.freeze([
+  "acorn", "agate", "alder", "amber", "anchor", "anise", "anvil", "apple",
+  "apron", "arbor", "arrow", "aspen", "atlas", "attic", "avocado", "azure",
+  "badge", "baker", "balsa", "bamboo", "banjo", "barge", "barley", "basalt",
+  "basil", "basin", "beacon", "beech", "berry", "birch", "bison", "blade",
+  "bloom", "bluff", "board", "boulder", "bounty", "braid", "branch", "brass",
+  "breeze", "brick", "bridge", "briar", "brook", "brush", "buckle", "cabin",
+  "cable", "cactus", "cairn", "camel", "canal", "candle", "cannon", "canopy",
+  "canyon", "caper", "carob", "carpet", "carrot", "castle", "cedar", "celery",
+  "chalk", "charm", "chime", "cider", "cinder", "citrus", "clasp", "cliff",
+  "cloak", "clover", "cobalt", "cocoa", "comet", "compass", "condor", "copper",
+  "coral", "cornet", "cotton", "cougar", "cradle", "crane", "creek", "crest",
+  "crocus", "crown", "crystal", "cypress", "dagger", "dahlia", "daisy", "delta",
+  "denim", "desert", "diadem", "dimple", "dolphin", "domino", "donkey", "drift",
+  "drizzle", "drum", "dune", "eagle", "earth", "ebony", "echo", "eclipse",
+  "egret", "elder", "elm", "ember", "emerald", "enamel", "engine", "ermine",
+  "falcon", "fennel", "fern", "ferry", "fiddle", "field", "fig", "finch",
+  "fjord", "flannel", "flint", "flora", "flute", "forest", "forge", "fossil",
+  "fountain", "fox", "fresco", "frost", "gable", "galaxy", "garden", "garnet",
+  "gazelle", "gecko", "geyser", "ginger", "glacier", "glade", "glider", "globe",
+  "gopher", "granite", "grape", "gravel", "griffin", "grove", "guitar", "harbor",
+  "harvest", "hawk", "hazel", "heather", "helmet", "heron", "hickory", "hilltop",
+  "hollow", "honey", "horizon", "hornet", "husk", "ibex", "icicle", "iguana",
+  "indigo", "inlet", "iris", "iron", "island", "ivory", "jackal", "jade",
+  "jaguar", "jasmine", "jasper", "juniper", "kayak", "kelp", "kernel", "kestrel",
+  "kettle", "kiwifruit", "knoll", "koala", "lagoon", "lantern", "larch", "lark",
+  "laurel", "lava", "lavender", "ledger", "lemon", "lemur", "lentil", "leopard",
+  "lichen", "lilac", "linden", "linen", "linnet", "lizard", "locket", "locust",
+  "lotus", "lumber", "lunar", "lupine", "lynx", "magpie", "mahogany", "mallet",
+  "mango", "mantle", "maple", "marble", "marigold", "marina", "marmot", "marsh",
+  "marten", "meadow", "melon", "mercury", "mesa", "meteor", "mica", "millet",
+  "mineral", "mint", "mirage", "mistle", "mitten", "monarch", "monsoon", "moose",
+  "mortar", "mosaic", "moss", "moth", "mountain", "mulberry", "mustard", "myrtle",
+]);
