@@ -29,6 +29,7 @@ import {
   type CurrencyCompTick,
   type NeighborComparison,
 } from "../sim/currencyCompetitionAbm";
+import precalcCurrencyEnsembles from "../data/currency-comp-presets.json";
 import {
   ARGENTINA_2015_2025_PP_M,
   REAL_WORLD_CURRENCY_BENCHMARKS,
@@ -118,13 +119,40 @@ async function handleShare() {
   }
 }
 
-// Deterministic synchronous SSR & initial hydration snapshot at Month 120.
-// Precompute the 11-seed ensemble ONCE through MAX_MONTHS (360) so playback ticks never freeze.
+function lookupPrecalcEnsemble(p: CurrencyCompParams): CurrencyCompEnsembleResult | null {
+  const presets = precalcCurrencyEnsembles as Record<string, CurrencyCompEnsembleResult>;
+  for (const [id, preset] of Object.entries(CURRENCY_COMP_PRESETS)) {
+    const bp = preset.params;
+    if (
+      p.usdInflationRate === bp.usdInflationRate &&
+      p.capitalControls === bp.capitalControls &&
+      p.seedMiningGifting === bp.seedMiningGifting &&
+      p.btcVolatility === bp.btcVolatility &&
+      p.networkStickiness === bp.networkStickiness &&
+      p.socialStubbornness === bp.socialStubbornness &&
+      p.externalOnboarding === bp.externalOnboarding &&
+      (p.legalTenderEnforcement ?? 35) === (bp.legalTenderEnforcement ?? 35) &&
+      (p.intransigentMinorityPct ?? 2) === (bp.intransigentMinorityPct ?? 2) &&
+      (p.lotusEnabled !== false) === (bp.lotusEnabled !== false) &&
+      (p.agentCount ?? DEFAULT_CURRENCY_COMP_PARAMS.agentCount) ===
+        (bp.agentCount ?? DEFAULT_CURRENCY_COMP_PARAMS.agentCount) &&
+      p.seed === bp.seed
+    ) {
+      return presets[id] ?? null;
+    }
+  }
+  return null;
+}
+
+// Deterministic synchronous SSR & initial hydration snapshot.
+// Uses precalculated 11-seed x 600-month ensemble for default presets (0ms on mobile);
+// custom slider edits seamlessly compute live.
 const rawSnapshot = ref<CurrencyCompSnapshot>(
   runCurrencyCompSim(DEFAULT_CURRENCY_COMP_PARAMS, INITIAL_MONTHS),
 );
 const ensembleResult = ref<CurrencyCompEnsembleResult>(
-  runCurrencyCompEnsemble(DEFAULT_CURRENCY_COMP_PARAMS, MAX_MONTHS, ENSEMBLE_SEEDS),
+  lookupPrecalcEnsemble(DEFAULT_CURRENCY_COMP_PARAMS) ??
+    runCurrencyCompEnsemble(DEFAULT_CURRENCY_COMP_PARAMS, MAX_MONTHS, ENSEMBLE_SEEDS),
 );
 
 const ENSEMBLE_DEBOUNCE_MS = 180;
@@ -140,6 +168,11 @@ function clearEnsembleDebounce() {
 
 function scheduleEnsembleRefresh(delayMs = ENSEMBLE_DEBOUNCE_MS) {
   clearEnsembleDebounce();
+  const cached = lookupPrecalcEnsemble(params.value);
+  if (cached) {
+    ensembleResult.value = cached;
+    return;
+  }
   ensembleDebounceTimer = setTimeout(() => {
     ensembleDebounceTimer = null;
     ensembleResult.value = runCurrencyCompEnsemble(params.value, MAX_MONTHS, ENSEMBLE_SEEDS);
@@ -158,7 +191,9 @@ function recompute(refreshEnsemble = false) {
   rawSnapshot.value = runCurrencyCompSim(params.value, currentStep.value);
   if (refreshEnsemble) {
     clearEnsembleDebounce();
-    ensembleResult.value = runCurrencyCompEnsemble(params.value, MAX_MONTHS, ENSEMBLE_SEEDS);
+    ensembleResult.value =
+      lookupPrecalcEnsemble(params.value) ??
+      runCurrencyCompEnsemble(params.value, MAX_MONTHS, ENSEMBLE_SEEDS);
   }
 }
 
