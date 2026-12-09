@@ -152,7 +152,7 @@ func TestStaticAssetsSecurityHeadersAndSPAFallback(t *testing.T) {
 		{"/blocks", http.StatusOK, "text/html; charset=utf-8", "LOTUS EXPLORER"}, // SPA fallback
 		{"/missing.js", http.StatusNotFound, "", ""},
 		{"/dist/missing.js", http.StatusNotFound, "", ""},
-		{"/../etc/passwd", http.StatusNotFound, "", ""},
+		{"/../etc/passwd", http.StatusBadRequest, "", ""},
 	}
 
 	for _, tc := range tests {
@@ -539,6 +539,62 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 	// 8. Strict price rejects noncommercial testnet reference with 503.
 	if w := doCanon(http.MethodGet, "/v1/explorer/price?window_blocks=1&strict=true", nil); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected strict=true to return 503, got %d", w.Code)
+	}
+}
+
+func TestProxyRejectsPathTraversalAndSmuggling(t *testing.T) {
+	id, headerWire, cbTxID := testBindingAndHeader(t)
+	inner := makeSyntheticChronik(t, id, headerWire, cbTxID)
+	defer inner.Close()
+
+	var adminHit atomic.Int32
+	var smuggledQuery atomic.Int32
+	chronik := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/admin" || strings.Contains(r.URL.Path, "admin") {
+			adminHit.Add(1)
+		}
+		if r.URL.Query().Get("foo") == "bar" {
+			smuggledQuery.Add(1)
+		}
+		inner.Config.Handler.ServeHTTP(w, r)
+	}))
+	defer chronik.Close()
+	chronikURL, _ := url.Parse(chronik.URL)
+
+	// Deployed (non-canonicalHost) mode matching Dockerfile CMD ["web", "--deployed"].
+	cfg := webConfig{
+		deployed:       true,
+		canonicalHost:  false,
+		pinned:         true,
+		chronikOrigin:  chronikURL,
+		binding:        id.Binding,
+		statsIdentity:  id,
+		checkpointWire: id.BlockOne,
+	}
+	handler := newExplorerHandler(cfg, fstest.MapFS{"index.html": {Data: []byte("ok")}}, nil)
+
+	maliciousTargets := []string{
+		"/v1/explorer/../../admin",
+		"/v1/explorer/%2e%2e/%2e%2e/admin",
+		"/v1/explorer/%2E%2E/admin",
+		"/v1/explorer/status%3Ffoo=bar",
+		"/v1/explorer/status%3ffoo=bar",
+		"/v1/explorer/status%23frag",
+		"/v1/explorer/blocks%5c..%5cadmin",
+	}
+	for _, target := range maliciousTargets {
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+target, nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest && rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s: expected 400 or 404, got %d", target, rec.Code)
+		}
+	}
+	if adminHit.Load() != 0 {
+		t.Fatalf("traversal request reached upstream /admin (%d times)", adminHit.Load())
+	}
+	if smuggledQuery.Load() != 0 {
+		t.Fatalf("percent-encoded query smuggled to upstream (%d times)", smuggledQuery.Load())
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -249,13 +250,26 @@ func (p *chronikProxy) setActivePrefix(prefix string) {
 	p.prefixMu.Unlock()
 }
 
-func readBoundedHTTP(ctx context.Context, client *http.Client, origin *url.URL, path, method string, body []byte, maxBytes int64) (upstreamResponse, error) {
-	target := origin.String() + path
+func readBoundedHTTP(ctx context.Context, client *http.Client, origin *url.URL, pathAndQuery, method string, body []byte, maxBytes int64) (upstreamResponse, error) {
+	u := *origin
+	if p, q, ok := strings.Cut(pathAndQuery, "?"); ok {
+		u.Path = p
+		u.RawQuery = q
+	} else {
+		u.Path = pathAndQuery
+		u.RawQuery = ""
+	}
+	u.RawPath = ""
+	u.Fragment = ""
+	return readBoundedURL(ctx, client, &u, method, body, maxBytes)
+}
+
+func readBoundedURL(ctx context.Context, client *http.Client, target *url.URL, method string, body []byte, maxBytes int64) (upstreamResponse, error) {
 	var bodyReader io.Reader
 	if method == http.MethodPost && body != nil {
 		bodyReader = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, target, bodyReader)
+	req, err := http.NewRequestWithContext(ctx, method, target.String(), bodyReader)
 	if err != nil {
 		return upstreamResponse{}, err
 	}
@@ -275,6 +289,24 @@ func readBoundedHTTP(ctx context.Context, client *http.Client, origin *url.URL, 
 		return upstreamResponse{}, errUpstreamResponseLimit
 	}
 	return upstreamResponse{status: resp.StatusCode, bytes: data}, nil
+}
+
+func (p *chronikProxy) readUpstreamURL(ctx context.Context, upstreamPath, rawQuery, method string, body []byte) (upstreamResponse, error) {
+	u := *p.origin
+	u.Path = upstreamPath
+	u.RawPath = ""
+	u.RawQuery = rawQuery
+	u.Fragment = ""
+	if !p.pinned {
+		return readBoundedURL(ctx, p.client, &u, method, body, proxyMaxResponseBytes)
+	}
+	var out upstreamResponse
+	err := p.gate.run(ctx, func() error {
+		var readErr error
+		out, readErr = readBoundedURL(ctx, p.client, &u, method, body, proxyMaxResponseBytes)
+		return readErr
+	})
+	return out, err
 }
 
 func (p *chronikProxy) readUpstream(ctx context.Context, path, method string, body []byte) (upstreamResponse, error) {
@@ -455,12 +487,8 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 	if p.pinned && readyState.prefix != "" {
 		upstreamPrefix = readyState.prefix
 	}
-	querySuffix := ""
-	if r.URL.RawQuery != "" {
-		querySuffix = "?" + r.URL.RawQuery
-	}
 
-	remote, err := p.readUpstream(upstreamCtx, upstreamPrefix+routePath+querySuffix, r.Method, reqBody)
+	remote, err := p.readUpstreamURL(upstreamCtx, upstreamPrefix+routePath, r.URL.RawQuery, r.Method, reqBody)
 	if err != nil {
 		writeUnavailableJSON(w, "Explorer proxy unavailable", "index_unavailable")
 		return
@@ -468,7 +496,7 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 	if !p.pinned && p.configuredPrefix == "" && remote.status == http.StatusNotFound {
 		resolvedPrefix, resolvedStatus, resolveErr := p.readStatusWithPrefix(upstreamCtx)
 		if resolveErr == nil && resolvedStatus.status == http.StatusOK && resolvedPrefix != upstreamPrefix {
-			remote, err = p.readUpstream(upstreamCtx, resolvedPrefix+routePath+querySuffix, r.Method, reqBody)
+			remote, err = p.readUpstreamURL(upstreamCtx, resolvedPrefix+routePath, r.URL.RawQuery, r.Method, reqBody)
 			if err != nil {
 				writeUnavailableJSON(w, "Explorer proxy unavailable", "index_unavailable")
 				return

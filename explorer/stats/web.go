@@ -443,7 +443,11 @@ func (s *explorerServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reqPath := r.URL.Path
+	if hasUnsafeRequestPath(r.URL) {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	reqPath := path.Clean(r.URL.Path)
 
 	if r.Method == http.MethodGet && s.cfg.pinned {
 		switch reqPath {
@@ -594,6 +598,21 @@ func (s *explorerServer) handleDailyStats(w http.ResponseWriter, r *http.Request
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(raw)
+}
+
+func hasUnsafeRequestPath(u *url.URL) bool {
+	if strings.ContainsAny(u.Path, "\x00\\?#") || strings.Contains(u.Path, "..") {
+		return true
+	}
+	if u.RawPath != "" {
+		lower := strings.ToLower(u.RawPath)
+		for _, bad := range []string{"%2e", "%2f", "%5c", "%3f", "%23", "%00", "..", "\\"} {
+			if strings.Contains(lower, bad) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *explorerServer) serveStatic(w http.ResponseWriter, r *http.Request, reqPath string) {
