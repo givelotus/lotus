@@ -118,4 +118,60 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'RPN expression sits in a fixed-height slot below the hero result with no STACK pill or vertical jump',
+    (tester) async {
+      final wallet = CalculatorWallet()
+        ..balance = WalletBalance(balance: lotusToSats('100'));
+      final model = NumpadModel();
+      final send = SendModel();
+      addTearDown(wallet.dispose);
+      addTearDown(model.dispose);
+      addTearDown(send.dispose);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<WalletModel>.value(value: wallet),
+            ChangeNotifierProvider<NumpadModel>.value(value: model),
+            ChangeNotifierProvider<SendModel>.value(value: send),
+          ],
+          child: const MaterialApp(home: Scaffold(body: NumpadView())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final resultFinder = find.byKey(const ValueKey('calculator-result'));
+      final exprFinder = find.byKey(const ValueKey('calculator-expression'));
+      final initialResultRect = tester.getRect(resultFinder);
+      final initialExprRect = tester.getRect(exprFinder);
+
+      expect(find.byKey(const ValueKey('calculator-stack')), findsNothing);
+      expect(find.textContaining('STACK:'), findsNothing);
+      expect(initialResultRect.bottom, lessThanOrEqualTo(initialExprRect.top));
+
+      // Enter 3 ENTER 4 + -> 7 XPI with RPN expression "3 4 +" below it.
+      model.addValue('3');
+      model.enter();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('calculator-stack')), findsNothing);
+      expect(tester.getRect(resultFinder).top, initialResultRect.top);
+      expect(tester.getRect(resultFinder).bottom, initialResultRect.bottom);
+
+      model.addValue('4');
+      model.applyOp('+');
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('calculator-stack')), findsNothing);
+      expect(tester.widget<Text>(resultFinder).data, '7 XPI');
+      expect(tester.widget<Text>(exprFinder).data, '3 4 +');
+      expect(tester.getRect(resultFinder).top, initialResultRect.top);
+      expect(tester.getRect(resultFinder).bottom, initialResultRect.bottom);
+      expect(
+        tester.getRect(resultFinder).bottom,
+        lessThanOrEqualTo(tester.getRect(exprFinder).top),
+      );
+    },
+  );
 }

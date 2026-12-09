@@ -73,7 +73,6 @@ class NumpadView extends HookWidget {
           Expanded(
             child: Consumer<NumpadModel>(
               builder: (context, numpadModel, widget) {
-                final stack = numpadModel.stackDisplay;
                 return AnimatedBuilder(
                   animation: controller,
                   builder: (context, child) {
@@ -82,51 +81,6 @@ class NumpadView extends HookWidget {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          if (stack.isNotEmpty)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 4,
-                              ),
-                              margin: const EdgeInsets.only(bottom: 4),
-                              decoration: BoxDecoration(
-                                color: LotusTokens.darkSurfaceSubtle,
-                                borderRadius: BorderRadius.circular(
-                                  LotusTokens.radiusPill,
-                                ),
-                                border: Border.all(
-                                  color: LotusTokens.darkBorderDefault,
-                                ),
-                              ),
-                              child: SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                reverse: true,
-                                child: Text(
-                                  'STACK: ${stack.join('  ·  ')}',
-                                  key: const ValueKey('calculator-stack'),
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: LotusTokens.darkInkSecondary,
-                                    letterSpacing: 0.4,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          Flexible(
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              reverse: true,
-                              child: Text(
-                                numpadModel.expression,
-                                key: const ValueKey('calculator-expression'),
-                                style: const TextStyle(
-                                  fontSize: 20,
-                                  color: LotusTokens.darkInkMuted,
-                                ),
-                              ),
-                            ),
-                          ),
                           Expanded(
                             flex: 3,
                             child: FittedBox(
@@ -140,6 +94,26 @@ class NumpadView extends HookWidget {
                                   fontSize: 60,
                                   fontWeight: FontWeight.w700,
                                   color: LotusTokens.darkInkPrimary,
+                                ),
+                              ),
+                            ),
+                          ),
+                          // Fixed-height RPN expression slot directly below the
+                          // evaluated hero number so the display never shifts.
+                          SizedBox(
+                            height: 28,
+                            child: Center(
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                reverse: true,
+                                child: Text(
+                                  numpadModel.expression,
+                                  key: const ValueKey('calculator-expression'),
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    fontSize: 18,
+                                    color: LotusTokens.darkInkMuted,
+                                  ),
                                 ),
                               ),
                             ),
