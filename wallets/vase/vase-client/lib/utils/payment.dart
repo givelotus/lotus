@@ -3,6 +3,15 @@ import 'package:lotus_dart/nakamoto.dart'
     show LotusPaymentCodeNetwork, decodeLotusPaymentCodeAddress;
 import 'package:vase/config/constants.dart' as constants;
 
+/// Formats a long Lotus payment code or address on a single line with a middle
+/// ellipsis (`head…tail`), e.g. `txpi1zaks6wy92…5kgvk9c9l`, so long codes
+/// never wrap or clip vertically.
+String formatMiddleEllipsis(String value, {int head = 14, int tail = 10}) {
+  final trimmed = value.trim();
+  if (trimmed.length <= head + tail + 1) return trimmed;
+  return '${trimmed.substring(0, head)}…${trimmed.substring(trimmed.length - tail)}';
+}
+
 /// A scanned or pasted payment: the canonical address text and atoms (zero
 /// when the request names no amount).
 class ParsedPayment {

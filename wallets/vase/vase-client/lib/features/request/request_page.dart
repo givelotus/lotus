@@ -15,6 +15,7 @@ import 'package:vase/config/colors.dart';
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/utils/currency.dart';
+import 'package:vase/utils/payment.dart' show formatMiddleEllipsis;
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/recovery_material.dart';
 
@@ -68,8 +69,32 @@ class RequestPage extends HookWidget {
     final shownAddress = showingPaymentCode
         ? paymentCodeAddress
         : address;
-    final addressController = useTextEditingController(text: address);
-    addressController.text = shownAddress;
+    final hasExplicitAmount =
+        !showingPaymentCode &&
+        !hideAmount.value &&
+        requestAmount.value > BigInt.zero;
+    final copyPayload = hasExplicitAmount
+        ? buildShortUniversalSendUrl(
+            to: shownAddress,
+            amountAtoms: requestAmount.value,
+          )
+        : shownAddress;
+    void copyDestination() {
+      HapticFeedback.selectionClick();
+      Clipboard.setData(ClipboardData(text: copyPayload));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            showingPaymentCode
+                ? 'Copied payment code to Clipboard'
+                : hasExplicitAmount
+                ? 'Copied payment request to Clipboard'
+                : 'Copied address to Clipboard',
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -241,60 +266,85 @@ class RequestPage extends HookWidget {
                           'This code does not include a requested amount.',
                         ),
                       ),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            minLines: 1,
-                            maxLines: 2,
-                            readOnly: true,
-                            decoration: InputDecoration(
-                              labelText: showingPaymentCode
-                                  ? 'Payment code'
-                                  : 'Address',
-                              labelStyle: const TextStyle(
-                                color: AppColors.lotusPink,
-                              ),
-                              border: InputBorder.none,
-                            ),
-                            controller: addressController,
-                          ),
+                    Material(
+                      color: LotusTokens.darkSurfacePaper,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          LotusTokens.radiusLg,
                         ),
-                        const SizedBox(width: 16),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            backgroundColor: Colors.white24,
-                            shape: const CircleBorder(),
-                            padding: const EdgeInsets.all(12),
-                            elevation: 0,
+                        side: BorderSide(
+                          color: showingPaymentCode
+                              ? LotusTokens.darkAccentBorder
+                              : LotusTokens.darkBorderDefault,
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: const ValueKey('receive-destination-card'),
+                        onTap: copyDestination,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LotusTokens.space4,
+                            vertical: LotusTokens.space3,
                           ),
-                          onPressed: () {
-                            Clipboard.setData(
-                              ClipboardData(
-                                text: buildShortUniversalSendUrl(
-                                  to: shownAddress,
-                                  amountAtoms:
-                                      showingPaymentCode ||
-                                          hideAmount.value ||
-                                          requestAmount.value == BigInt.zero
-                                      ? null
-                                      : requestAmount.value,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      showingPaymentCode
+                                          ? 'Payment code'
+                                          : 'Address',
+                                      style: const TextStyle(
+                                        color: LotusTokens.darkAccentText,
+                                        fontSize: LotusTokens.fontSizeXs,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: LotusTokens.space1),
+                                    Text(
+                                      formatMiddleEllipsis(shownAddress),
+                                      key: const ValueKey(
+                                        'receive-destination-text',
+                                      ),
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: LotusTokens.darkInkPrimary,
+                                        fontSize: LotusTokens.fontSizeSm,
+                                        fontFamily: 'monospace',
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            );
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Copied payment request to Clipboard',
+                              const SizedBox(width: LotusTokens.space3),
+                              IconButton(
+                                key: const ValueKey('receive-copy-button'),
+                                tooltip: showingPaymentCode
+                                    ? 'Copy payment code'
+                                    : 'Copy address',
+                                style: IconButton.styleFrom(
+                                  backgroundColor:
+                                      LotusTokens.darkSurfaceElevated,
+                                  foregroundColor: LotusTokens.darkInkPrimary,
+                                  padding: const EdgeInsets.all(10),
                                 ),
-                                duration: Duration(seconds: 3),
+                                onPressed: copyDestination,
+                                icon: const Icon(Icons.copy, size: 18),
                               ),
-                            );
-                          },
-                          child: const Icon(Icons.copy, color: Colors.white),
+                            ],
+                          ),
                         ),
-                      ],
+                      ),
                     ),
                   ],
                 ),
