@@ -66,7 +66,6 @@ const sectionLabel = computed(() => sections.value.find(([panel]) => panel === a
 const accountClient = createSharedAccountClient()
 const passkeyAvailable = ref(false)
 onMounted(() => { passkeyAvailable.value = supportsPasskey() })
-const legacyMigration = ref(false)
 const mode = ref(publicCitizens ? 'signin' : 'signup')
 const dualEntry = computed(() => false)
 const signupEmail = ref('')
@@ -588,7 +587,6 @@ function clearTradeInvitation() {
 
 function setMode(next) {
   mode.value = next
-  legacyMigration.value = false
   enrollmentToken = ''
   enrollmentEmail.value = ''
   showPassword.value = false
@@ -683,11 +681,8 @@ async function submit(event, signupCard = false) {
       setMode('signin')
       message.value = 'Follow the verification link before signing in.'
     } else {
-      if (sharedAccountAuth && !legacyMigration.value) {
+      if (sharedAccountAuth) {
         const session = await accountClient.loginOpaque(email.value, password.value)
-        session.exportKey.fill(0)
-      } else if (sharedAccountAuth) {
-        const session = await accountClient.migrateLegacy(email.value, password.value)
         session.exportKey.fill(0)
       } else {
         await $fetch('/api/auth/sign-in/email', {
@@ -1507,7 +1502,7 @@ async function changeSponsorRecognition(event) {
           recover: 'Request a reset link',
           verify: 'Send verification link',
           signup: mailboxEnrollment ? t('citizensAuth.emailLink') : 'Create account',
-          signin: legacyMigration ? t('accountSecurity.migrate') : t('citizensAuth.signInWithPassword'),
+          signin: t('citizensAuth.signInWithPassword'),
           enroll: 'Create account',
         })[mode] }}</button>
 
@@ -1532,15 +1527,6 @@ async function changeSponsorRecognition(event) {
         <details v-if="mode === 'signin'" class="auth-disclosure">
           <summary>{{ t('citizensAuth.helpDisclosure') }}</summary>
           <div class="auth-disclosure-body">
-            <button
-              v-if="sharedAccountAuth"
-              class="auth-secondary-btn"
-              type="button"
-              :aria-pressed="legacyMigration"
-              :disabled="busy"
-              @click="legacyMigration = !legacyMigration"
-            >{{ t(legacyMigration ? 'accountSecurity.useOpaque' : 'accountSecurity.legacySignin') }}</button>
-            <p v-if="legacyMigration" class="auth-card-note">{{ t('accountSecurity.legacyWarning') }}</p>
             <button
               class="auth-secondary-btn"
               type="button"

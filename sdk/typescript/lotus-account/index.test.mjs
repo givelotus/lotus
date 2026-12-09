@@ -171,3 +171,29 @@ test('account and wallet assertion must identify the exact current session UUID'
   await assert.rejects(client.account(), TypeError)
   await assert.rejects(client.assertion(['wallet-backup:read']), TypeError)
 })
+
+test('AccountError surfaces sanitized server error messages instead of generic failure', async () => {
+  const client = createAccountClient({
+    credentials: { get: async () => null },
+    fetchImpl: async url => {
+      if (url.endsWith('/passkey/login/begin')) {
+        return Response.json({ error: 'Passkey sign-in is not enabled on the Lotus account service.' }, { status: 404 })
+      }
+      return Response.json({ code: 'PASSKEY_UNAVAILABLE' }, { status: 400 })
+    },
+  })
+  await assert.rejects(client.loginPasskey(), error => {
+    assert.equal(error.name, 'AccountError')
+    assert.equal(error.statusCode, 404)
+    assert.equal(error.message, 'Passkey sign-in is not enabled on the Lotus account service.')
+    assert.equal(error.data.error, 'Passkey sign-in is not enabled on the Lotus account service.')
+    return true
+  })
+  await assert.rejects(client.account(), error => {
+    assert.equal(error.name, 'AccountError')
+    assert.equal(error.statusCode, 400)
+    assert.equal(error.message, 'Account request failed')
+    assert.equal(error.data.code, 'PASSKEY_UNAVAILABLE')
+    return true
+  })
+})

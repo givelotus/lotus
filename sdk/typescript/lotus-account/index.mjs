@@ -42,13 +42,23 @@ function validFlow(value) {
   return value
 }
 
+function safeServerError(value) {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim().replace(/[\r\n\t]+/g, ' ')
+  if (!trimmed || trimmed.length > 240) return undefined
+  return trimmed
+}
+
 export class AccountError extends Error {
-  constructor(statusCode, code) {
-    super('Account request failed')
+  constructor(statusCode, code, detail) {
+    const safeDetail = safeServerError(detail)
+    super(safeDetail || 'Account request failed')
     this.name = 'AccountError'
     this.statusCode = statusCode
-    // Never copy server error messages or credentials to exceptions, analytics or logs.
-    this.data = { code: typeof code === 'string' && /^[A-Z0-9_]{1,64}$/.test(code) ? code : undefined }
+    this.data = {
+      code: typeof code === 'string' && /^[A-Z0-9_]{1,64}$/.test(code) ? code : undefined,
+      ...(safeDetail ? { error: safeDetail } : {}),
+    }
   }
 }
 function sanitizedExtensions(credential, registration) {
@@ -141,7 +151,7 @@ export function createAccountClient({
       } catch { throw new AccountError(503, 'ACCOUNT_UNAVAILABLE') }
       let result
       try { result = await response.json() } catch {}
-      if (!response.ok) throw new AccountError(response.status, result?.code)
+      if (!response.ok) throw new AccountError(response.status, result?.code, result?.error || result?.message)
       if (!result || typeof result !== 'object') throw new AccountError(502, 'ACCOUNT_UNAVAILABLE')
       return result
     } finally {

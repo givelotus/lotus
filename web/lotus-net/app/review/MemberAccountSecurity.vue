@@ -16,7 +16,6 @@ const passkeyAvailable = ref(false)
 const busy = ref(false)
 const status = ref('')
 const error = ref('')
-const migrateError = ref('')
 const emailError = ref('')
 const passkeyError = ref('')
 const removePasskeyError = ref('')
@@ -42,7 +41,6 @@ function formatSessionDate(value) {
 
 function clearErrors() {
   error.value = ''
-  migrateError.value = ''
   emailError.value = ''
   passkeyError.value = ''
   removePasskeyError.value = ''
@@ -155,14 +153,6 @@ async function revokeSelectedSession() {
     status.value = t('accountSecurity.sessionRevoked')
   })
 }
-async function migrateExistingAccount() {
-  await perform(async () => {
-    const session = await client.migrateLegacy(props.email, currentPassword.value, account.value.accountId)
-    session.exportKey.fill(0)
-    await refresh()
-    status.value = t('accountSecurity.enrolled')
-  }, migrateError)
-}
 async function addPasskey() {
   await perform(async () => {
     await reauthenticate()
@@ -214,34 +204,6 @@ async function confirmEmailChange() {
     <UiAlert v-if="error" tone="danger">{{ error }}</UiAlert>
     <UiAlert v-if="busy && !account" tone="info" role="status">{{ t('accountSecurity.loading') }}</UiAlert>
     <template v-if="account">
-      <UiCard v-if="account.hasLegacyPassword && !account.opaqueCredentialId" tone="tinted">
-        <form class="security-form" @submit.prevent="migrateExistingAccount">
-          <p>{{ t('accountSecurity.legacyWarning') }}</p>
-          <UiFormField
-            id="security-migrate-password"
-            :label="t('accountSecurity.currentPassword')"
-            :error="migrateError"
-          >
-            <template #default="{ describedBy, invalid }">
-              <input
-                id="security-migrate-password"
-                v-model="currentPassword"
-                type="password"
-                autocomplete="current-password"
-                required
-                :disabled="busy"
-                :aria-invalid="invalid ? 'true' : undefined"
-                :aria-describedby="describedBy"
-                @input="migrateError = ''"
-              >
-            </template>
-          </UiFormField>
-          <div class="security-actions">
-            <UiButton variant="primary" type="submit" :disabled="busy">{{ t('accountSecurity.migrate') }}</UiButton>
-          </div>
-        </form>
-      </UiCard>
-
       <UiCard
         as="section"
         aria-labelledby="security-password"
