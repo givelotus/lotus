@@ -128,7 +128,8 @@
     "currencyCompLab": "通貨競争ラボ",
     "economicRapture": "普及と供給モデル",
     "whatIsCrypto": "暗号資産とは？",
-    "mineFree": "無料でマイニング"
+    "mineFree": "無料でマイニング",
+    "brand": "ブランド＆メディアキット"
   },
   "language": {
     "label": "言語",
@@ -500,7 +501,7 @@
       "sourceBuild": "macOS / ARM64 ビルド"
     },
     "compiler": {
-      "tag": "コンパイラ · v0.2.0 · エディション \"2026.2\"",
+      "tag": "コンパイラ · v0.3.0 · エディション \"2026.3\"",
       "titlePrefix": "Lotus Compiler（",
       "titleSuffix": "）",
       "bodyBefore": "Lotus Language のコントラクトとトークンポリシーを、静的な ",
@@ -986,7 +987,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · 言語＆VM",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · 言語＆VM",
         "body": "公称ハッシュ型、宣言的状態、静的計算上限、監査済み標準テンプレートを備えた edition 2026.2 のコベナンツをコンパイルします。",
         "primaryLink": "npm でインストール ↗",
         "secondaryLink": "言語リファレンス"
@@ -1641,7 +1642,8 @@
     "hero": {
       "languageRef": "Lotus 言語リファレンス",
       "vmSpec": "Lotus VM 仕様",
-      "exchangeIntegration": "取引所連携"
+      "exchangeIntegration": "取引所連携",
+      "playground": "コントラクトプレイグラウンドを開く"
     },
     "showcase": {
       "aria": "Lotus Language edition 2026.2 の例",
@@ -1699,7 +1701,7 @@
       "heading": "プロトコルスタック",
       "compiler": {
         "title": "Lotus Compiler & Standard Contracts",
-        "meta": "{'@'}givelotus/compiler v0.2.0 · edition \"2026.2\"",
+        "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
         "body": "Stack + MAST バイトコード（Spec P03）、ポリシーツリー、型付き ABI バインディングへコンパイルする静的型付けコントラクト言語。npm またはスタンドアロン tarball で導入でき、コンパイル時に staticInvocationCu 上限を検証済みの std/ テンプレートを備えています。",
         "linkLabel": "言語リファレンス"
       },
@@ -3295,6 +3297,296 @@
         "tab": "サイファーパンク＆ビルダー（ハイエク）",
         "bestFor": "ハッカースペース、オープンソースの勉強会、プライバシー愛好家、健全通貨グループに最適。誰にも止められない貨幣を導入することについて語ったフリードリヒ・ハイエク（1984年）の言葉を引用し、QR → lotus.net/?for=builders を掲載。",
         "alt": "フリードリヒ・ハイエクの引用とスキャン可能な QR コードを掲載した Lotus (XPI) サイファーパンク＆ビルダー大判チラシ"
+      }
+    }
+  },
+  "playground": {
+    "metaTitle": "Lotus コントラクトプレイグラウンド",
+    "metaDescription": "Lotus スマートコントラクトと Edition 2026.3 の契約による設計（DbC）句をブラウザ上で直接記述・コンパイル・検査できます。",
+    "backToDevelopers": "開発者ページに戻る",
+    "eyebrow": "ブラウザ内コンパイラ · {name} v{version}",
+    "heading": "Lotus コントラクトプレイグラウンド",
+    "lead": "インストール不要・サーバー通信なしで、Lotus コントラクトをブラウザ上で記述・リント・P03 バイトコード、BranchRoot MAST ツリー、DbC セマンティクスへコンパイルできます。",
+    "languageSpecLink": "Lotus 言語リファレンス",
+    "controls": {
+      "presetLabel": "プリセット",
+      "presetAria": "コントラクトプリセットを選択",
+      "contractLabel": "対象コントラクト",
+      "contractAria": "ソース内の対象コントラクトを選択",
+      "editionLabel": "エディション",
+      "editionAria": "コンパイラエディションを選択",
+      "editionAuto": "pragma に従う ({edition})",
+      "optimizerLabel": "オプティマイザ",
+      "optimizerAria": "オプティマイザバージョンを選択",
+      "optimizerAuto": "pragma / デフォルト",
+      "shareButton": "URL で共有",
+      "shareCopied": "共有リンクをコピーしました",
+      "resetButton": "リセット"
+    },
+    "presets": {
+      "vaultDbc": "Vault (2026.3 DbC)",
+      "passkeyGuard": "PasskeyGuard (P-256)",
+      "htlc": "HTLC",
+      "fungibleToken": "代替可能トークン",
+      "upgradableTokenRules": "アップグレード可能トークンルール"
+    },
+    "editor": {
+      "heading": "コントラクトソース",
+      "sourceAria": "Lotus コントラクトのソースコード",
+      "bindingsHeading": "コンストラクタ束縛",
+      "noBindings": "このコントラクトにはコンストラクタ引数がありません。",
+      "bindingInputAria": "{name} ({type}) の束縛値",
+      "copySource": "ソースをコピー",
+      "copied": "コピーしました",
+      "loadingCompiler": "ブラウザ内コンパイラを読み込み中…",
+      "compilerLoadError": "ブラウザ内コンパイラを読み込めませんでした。"
+    },
+    "status": {
+      "compiling": "コンパイル中…",
+      "compiledClean": "クリーンにコンパイル完了",
+      "compiledWarnings": "{count} 件のリント警告",
+      "compileFailed": "{count} 件のコンパイルエラー",
+      "summaryMeta": "エディション {edition} · オプティマイザ {optimizer} · {methods} メソッド"
+    },
+    "tabs": {
+      "ariaLabel": "コンパイラ出力パネル",
+      "diagnostics": "診断とリント",
+      "bytecode": "BranchRoot とバイトコード",
+      "semantics": "セマンティクス JSON",
+      "walletChecks": "ウォレットチェック"
+    },
+    "diagnosticsTab": {
+      "cleanTitle": "エラー・リント警告ともにゼロ",
+      "cleanBody": "静的型チェック、マージ安全性リント、契約による設計（DbC）ルールがすべて合格しました。",
+      "verifyTitle": "アーティファクトソース検証",
+      "verifyPassed": "verifyArtifactSource() 合格 — 埋め込みソースと束縛値からこのアーティファクトがバイト単位で完全に再現されます。",
+      "verifyFailed": "検証エラー: {message}",
+      "clangOutput": "コンパイラ＆リント出力",
+      "helpLabel": "ヘルプ"
+    },
+    "bytecodeTab": {
+      "policyRoot": "ポリシー BranchRoot",
+      "treeRecipe": "ツリー構成",
+      "maxCu": "最大 cu",
+      "maxBytes": "最大スクリプト",
+      "maxStack": "最大スタック",
+      "methodsHeading": "コンパイル済みメソッド",
+      "arguments": "引数",
+      "noArgs": "なし",
+      "methodLeaf": "メソッドリーフ",
+      "merkleProof": "MAST 証明",
+      "emptyProof": "単一リーフツリー（兄弟ノードなし）",
+      "scriptHex": "P03 スクリプト Hex",
+      "copyHex": "Hex をコピー",
+      "staticCu": "{cu} cu",
+      "bytesCount": "{bytes} B",
+      "opcodesCount": "{count} 命令",
+      "stackCount": "スタック {count}",
+      "sigsCount": "署名検証 {count} 回",
+      "unavailable": "BranchRoot と P03 バイトコードを確認するには、「診断とリント」のコンパイルエラーを修正してください。"
+    },
+    "semanticsTab": {
+      "schemaLabel": "スキーマ",
+      "semanticsHash": "セマンティクス BLAKE3 ハッシュ",
+      "assumptions": "前提条件 ({count})",
+      "copyJson": "JSON をコピー",
+      "emptyTitle": "契約による設計のセマンティクスは出力されませんでした",
+      "emptyBody": "/// 来歴アノテーション（{'@'}entity、{'@'}notice、{'@'}assumption）または Edition 2026.3 の invariant / in / out / wallet 句を追加すると lotus/contract-semantics/1 が出力されます。",
+      "unavailable": "セマンティクス JSON を確認するには、「診断とリント」のコンパイルエラーを修正してください。"
+    },
+    "walletChecksTab": {
+      "proofBannerTitle": "0 コンセンサスバイト · 0 コンセンサス cu",
+      "proofBannerBody": "wallet 句は artifact.semantics 内の P03 バイトコードとしてコンパイルされ、署名前にクライアント SDK VM で実行されます—policy.root とオンチェーンのメソッド scriptHex はバイト単位で一切変わりません。",
+      "clauseKindInvariant": "wallet invariant",
+      "clauseKindIn": "wallet in",
+      "clauseKindOut": "wallet out",
+      "readsLabel": "読み取り",
+      "scriptHexLabel": "事前チェック用 P03 scriptHex",
+      "bytesLabel": "オフチェーン {bytes} B",
+      "emptyTitle": "このコントラクトに wallet 句はありません",
+      "emptyBody": "Edition 2026.3 で wallet invariant、wallet in、wallet out ブロックを宣言すると、オンチェーンコストゼロの事前クライアント VM チェックを生成できます。",
+      "unavailable": "ウォレットチェックを確認するには、「診断とリント」のコンパイルエラーを修正してください。"
+    }
+  },
+  "brand": {
+    "metaTitle": "Lotus ブランド＆メディアキット",
+    "metaDescription": "Lotus (XPI) 公式ロゴ、ベクターマーク、カラーパレット、表記ガイドライン、プレス向け紹介文。",
+    "eyebrow": "メディアキット",
+    "heading": "Lotus ブランド＆メディアキット",
+    "lead": "ディレクトリ掲載、報道機関、取引所、コミュニティ主催者向けの公式マーク、カラー定義、表記ルール、コピー用紹介文をまとめました。",
+    "downloadKitCta": "メディアキット一式をダウンロード (.zip)",
+    "stickersCta": "印刷用 QR ステッカー",
+    "copied": "コピーしました",
+    "copiedAnnouncement": "クリップボードにコピーしました。",
+    "logos": {
+      "heading": "ロゴ＆マーク",
+      "intro": "公式の Lotus ワードマークと蓮の花マークは、明るい背景または暗い背景上で十分な余白を確保して使用してください。引き伸ばし、色変更、花弁形状の改変は禁止です。",
+      "lightPreview": "ライト",
+      "darkPreview": "ダーク",
+      "downloadAsset": "{format} をダウンロード",
+      "items": {
+        "primary": {
+          "title": "プライマリワードマーク",
+          "description": "ヘッダー、プレスキット、パートナー掲載向けの横長 Lotus マーク＆ロゴ。"
+        },
+        "markSvg": {
+          "title": "ベクターフラワーマーク",
+          "description": "印刷、Web、高 DPI ディスプレイ向けに鮮明に拡大縮小できる SVG 蓮花シルエット。"
+        },
+        "iconPng": {
+          "title": "スクエアアイコン",
+          "description": "アプリバッジ、ファビコン、ディレクトリ用サムネイル向けの標準透過 PNG アイコン。"
+        },
+        "icon512": {
+          "title": "高解像度アプリアイコン (512×512)",
+          "description": "アプリストア、ウォレット、取引所掲載に適した大型正方形 PNG アイコン。"
+        },
+        "shareCard": {
+          "title": "ソーシャルシェアカード (1200×630)",
+          "description": "Lotus マークとタグラインを配した公式 OpenGraph・SNS プレビューカード。"
+        }
+      }
+    },
+    "palette": {
+      "heading": "カラーパレット",
+      "intro": "Lotus は深いプラムとパープルのアクセントに、高コントラストなインクと柔らかなペーパー面を組み合わせています。",
+      "copyHex": "{hex} をコピー",
+      "swatches": {
+        "purple": {
+          "name": "Lotus パープル",
+          "role": "メインアクセント＆インタラクティブ CTA"
+        },
+        "plum": {
+          "name": "ディーププラム",
+          "role": "サブアクセント＆立体シャドウ"
+        },
+        "ink": {
+          "name": "インク",
+          "role": "本文テキスト＆ダークプレビュー面"
+        },
+        "tint": {
+          "name": "ソフトティント",
+          "role": "強調枠＆カード背景"
+        },
+        "paper": {
+          "name": "ペーパー",
+          "role": "メインライトページ背景"
+        }
+      }
+    },
+    "rules": {
+      "heading": "表記＆商標ルール",
+      "intro": "一貫した表記により、技術文書、ディレクトリ掲載、翻訳の明確さを保ちます。",
+      "namingTitle": "プロトコル＆プロダクト表記",
+      "namingAlways": "現行プロトコルおよび通貨単位を指す際は、常に「Lotus」および「XPI」と表記してください。",
+      "namingNever": "Lotus やツール、パッケージに「V2」「v2」などの接頭辞を絶対に付けないでください。",
+      "namingUntranslated": "プロダクト名・プロトコル名は翻訳せずそのまま表記してください：Lotus、XPI、Vase、Rapture、Explorer、Snowstorm、Lotusia。",
+      "trademarkTitle": "商標帰属",
+      "trademarkBody": "「Lotus」は Shammah Chancellor が所有する商標です。givelotus/ 配下のすべてのリポジトリと公式配布物は許可を得てこの商標を使用しています。",
+      "usageNote": "サードパーティのディレクトリ、ウォレット、取引所、報道機関は、Lotus (XPI) を正確に示すためにこれらのアセットを使用できます。"
+    },
+    "press": {
+      "heading": "プレス＆ディレクトリ向け定型文",
+      "intro": "ソフトウェアディレクトリ、リリースノート、メディア記事向けにそのままコピーできる概要文です。",
+      "copyButton": "テキストをコピー",
+      "items": {
+        "oneSentence": {
+          "title": "一文サマリー",
+          "body": "Lotus (XPI) は、1秒未満の Snowstorm ファイナリティ、ネイティブトークン、多分岐 MAST コベナンツを備えた、ゼロベース設計・トラスト最小化の P2P Proof-of-Work 通貨プロトコルです。"
+        },
+        "shortParagraph": {
+          "title": "短い紹介文",
+          "body": "Lotus (XPI) は日常の決済とプログラム可能な契約のために設計された P2P デジタルキャッシュです。発行量は敵対的シグナルとしてのマイニング難易度で調整され、Snowstorm が Proof-of-Work の上に 1 秒未満のファイナリティを重ね、ネイティブトークン、Bech32m アドレス (xpi1...)、オープンソースの Vase ウォレットと連携します。"
+        },
+        "technicalSummary": {
+          "title": "技術サマリー",
+          "body": "Lotus (XPI) は 134 バイトのブロックヘッダとプレフィックス圧縮 UTXO ツリーコミットメント (utxo_root) に、Snowstorm の 1 秒未満ファイナリティ、ネイティブトークン、静的計算単位 (cu) ベースの多分岐 MAST コベナント VM を統合しています。開発者は {'@'}givelotus/compiler でコントラクトをコンパイル・検証し、ノード内蔵の Rust/C++ Chronik インデクサや NNG pub/sub 経由でチェーン状態を取得し、Nakamoto TypeScript / Dart SDK でアプリを構築できます。"
+        }
+      }
+    },
+    "stickersCallout": {
+      "heading": "印刷用ステッカーやチラシをお探しですか？",
+      "body": "ミートアップ、店舗、コミュニティイベント向けに、すぐ切って使える QR ステッカーシートやチラシを印刷できます。",
+      "cta": "印刷用ステッカーを開く",
+      "communityCta": "コミュニティハブを見る"
+    }
+  },
+  "pulse": {
+    "ariaLabel": "Lotus テストネットのライブ状況とプロトコル仕様",
+    "liveLabel": "ライブテストネット",
+    "fallbackLabel": "検証済みプロトコル",
+    "heightLabel": "ブロック高",
+    "heightValue": "#{height}",
+    "heightFallback": "PoW チェーン",
+    "finalityLabel": "Snowstorm ファイナリティ",
+    "finalityValue": "<1s",
+    "headerLabel": "ブロックヘッダ",
+    "headerValue": "{bytes} B",
+    "explorerLink": "Explorer を開く ↗"
+  },
+  "paymentWalkthrough": {
+    "eyebrow": "インタラクティブ体験 · 登録不要",
+    "heading": "1秒で完了する Lotus 決済を体験",
+    "lead": "ウォレット設定もアカウント登録もフォーセット待機もなしで、実際の Lotus 決済ライフサイクルをここでステップ体験できます。",
+    "simulateCta": "1秒ファイナリティタイマーを実行",
+    "simulatingCta": "ファイナライズ中…",
+    "replayCta": "1秒タイマーをもう一度実行",
+    "timerLabel": "ファイナリティタイマー",
+    "timerIdle": "準備完了 ({ms} ms)",
+    "timerRunning": "{ms} ms · Snowstorm ポーリング中",
+    "timerFinalized": "{ms} ms · 確定 (<1s)",
+    "progressAria": "決済シミュレーションの進行状況",
+    "tabsAria": "Lotus 決済ライフサイクルの手順",
+    "explorerCta": "Explorer でライブブロックを見る ↗",
+    "openVaseCta": "Vase で試す",
+    "steps": {
+      "preview": {
+        "short": "1. Vase で出力をプレビュー",
+        "title": "Vase で正確な出力を構築・検証",
+        "badge": "署名前チェック",
+        "summary": "署名する前に、Vase がすべての入力、正確な送金額、お釣りアドレス、静的実行コスト (cu) を検証するため、ブラインド承認や予期せぬ手数料流出がありません。",
+        "field1Label": "使用 UTXO",
+        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field2Label": "受取人とお釣り",
+        "field2Value": "1.000000 XPI → txpi1q…9v4k · お釣り 0.249713 XPI",
+        "field3Label": "保存則と手数料",
+        "field3Value": "0.000287 XPI 手数料 · 50% 焼却 · リバートリスク 0"
+      },
+      "sign": {
+        "short": "2. BIP-340 Schnorr 署名",
+        "title": "BIP-340 Schnorr でローカル署名",
+        "badge": "鍵は端末内に保持",
+        "summary": "選択した MAST コベナント分岐に対し、端末上でコンパクトな 64 バイト BIP-340 Schnorr 署名を行います—秘密鍵がサーバーへ送信されることは一切ありません。",
+        "field1Label": "コベナント経路",
+        "field1Value": "path[0] → spend(sig)",
+        "field2Label": "署名方式",
+        "field2Value": "64 B BIP-340 Schnorr (SIGHASH_ALL)",
+        "field3Label": "静的計算予算",
+        "field3Value": "有界 cu · ブロードキャスト前に検証済み"
+      },
+      "snowstorm": {
+        "short": "3. Snowstorm <1秒確定",
+        "title": "Snowstorm でサブ秒ファイナリティを確定",
+        "badge": "1秒未満の決済",
+        "summary": "バリデータが Proof-of-Work 上の並列 Snowstorm ラウンドでピアをサンプリングし、10 分待つ代わりに 1 秒未満で競合のない決済をロックします。",
+        "field1Label": "コンセンサス層",
+        "field1Value": "PoW 上の Snowstorm ファイナリティ投票",
+        "field2Label": "観測された確定時間",
+        "field2Value": "{ms} ms (目標 <1s)",
+        "field3Label": "二重支払い耐性",
+        "field3Value": "ピアクorum確定後は不可逆"
+      },
+      "confirmed": {
+        "short": "4. Explorer で確認",
+        "title": "134 バイトヘッダに記録され Explorer に索引付け",
+        "badge": "確定済み",
+        "summary": "確定したトランザクションは、プレフィックス圧縮 UTXO 状態とともにコンパクトな 134 バイト Proof-of-Work ブロックヘッダへ記録され、Lotus Explorer で即座に検証できます。",
+        "field1Label": "トランザクション ID",
+        "field1Value": "1dbb9f9d…d1e151fc (マークル化 TxId)",
+        "field2Label": "ヘッダコミットメント",
+        "field2Value": "134 B ヘッダ + utxo_root",
+        "field3Label": "公開検証",
+        "field3Value": "Explorer および Chronik で検証可能"
       }
     }
   }

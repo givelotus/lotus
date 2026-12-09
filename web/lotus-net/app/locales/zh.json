@@ -128,7 +128,8 @@
     "currencyCompLab": "货币竞争实验室",
     "economicRapture": "采用与供给模型",
     "whatIsCrypto": "什么是加密货币？",
-    "mineFree": "免费挖矿"
+    "mineFree": "免费挖矿",
+    "brand": "品牌与媒体资料包"
   },
   "language": {
     "label": "语言",
@@ -500,7 +501,7 @@
       "sourceBuild": "macOS / ARM64 源码构建"
     },
     "compiler": {
-      "tag": "编译器 · v0.2.0 · 版本 \"2026.2\"",
+      "tag": "编译器 · v0.3.0 · 版本 \"2026.3\"",
       "titlePrefix": "Lotus Compiler（",
       "titleSuffix": "）",
       "bodyBefore": "将 Lotus Language 合约与代币策略编译为 Lotus VM P03 字节码、MAST 树及带静态 ",
@@ -986,7 +987,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · 语言与虚拟机",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · 语言与虚拟机",
         "body": "编译 2026.2 版契约，具备名义哈希类型、声明式状态、静态计算边界以及经过审计的标准模板。",
         "primaryLink": "通过 npm 安装 ↗",
         "secondaryLink": "语言参考"
@@ -1641,7 +1642,8 @@
     "hero": {
       "languageRef": "Lotus 语言参考",
       "vmSpec": "Lotus 虚拟机规范",
-      "exchangeIntegration": "交易所接入"
+      "exchangeIntegration": "交易所接入",
+      "playground": "打开合约演练场"
     },
     "showcase": {
       "aria": "Lotus Language 2026.2 版示例",
@@ -1699,7 +1701,7 @@
       "heading": "协议技术栈",
       "compiler": {
         "title": "Lotus Compiler 与标准合约",
-        "meta": "{'@'}givelotus/compiler v0.2.0 · edition \"2026.2\"",
+        "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
         "body": "静态类型合约语言，编译为 Stack + MAST 字节码（Spec P03）、策略树与强类型 ABI 绑定。可通过 npm 或独立 tarball 安装，内置经编译校验的 std/ 模板及编译期 staticInvocationCu 上界检查。",
         "linkLabel": "语言参考"
       },
@@ -3295,6 +3297,296 @@
         "tab": "密码朋克与建设者版（哈耶克）",
         "bestFor": "最适合黑客空间、开源聚会、隐私小组与健全货币社群。引用弗里德里希·哈耶克（1984）关于引入无法被阻止之货币的论述，附二维码 → lotus.net/?for=builders。",
         "alt": "Lotus (XPI) 密码朋克与建设者大开本传单，附弗里德里希·哈耶克名言与可扫描二维码"
+      }
+    }
+  },
+  "playground": {
+    "metaTitle": "Lotus 合约演练场",
+    "metaDescription": "直接在浏览器中编写、编译并检查 Lotus 智能合约与 2026.3 版契约式设计（DbC）子句。",
+    "backToDevelopers": "返回开发者页面",
+    "eyebrow": "浏览器内置编译器 · {name} v{version}",
+    "heading": "Lotus 合约演练场",
+    "lead": "在浏览器中直接编写、静态检查并编译 Lotus 合约为 P03 字节码、BranchRoot MAST 树与 DbC 语义——无需安装，无需服务端往返。",
+    "languageSpecLink": "Lotus 语言参考",
+    "controls": {
+      "presetLabel": "预设模板",
+      "presetAria": "选择合约预设模板",
+      "contractLabel": "目标合约",
+      "contractAria": "在源码中选择目标合约",
+      "editionLabel": "语言版本",
+      "editionAria": "选择编译器版本",
+      "editionAuto": "来自 pragma ({edition})",
+      "optimizerLabel": "优化器",
+      "optimizerAria": "选择优化器版本",
+      "optimizerAuto": "来自 pragma / 默认",
+      "shareButton": "通过 URL 分享",
+      "shareCopied": "已复制分享链接",
+      "resetButton": "重置"
+    },
+    "presets": {
+      "vaultDbc": "Vault (2026.3 DbC)",
+      "passkeyGuard": "PasskeyGuard (P-256)",
+      "htlc": "HTLC",
+      "fungibleToken": "同质化代币",
+      "upgradableTokenRules": "可升级代币规则"
+    },
+    "editor": {
+      "heading": "合约源码",
+      "sourceAria": "Lotus 合约源代码",
+      "bindingsHeading": "构造函数参数绑定",
+      "noBindings": "此合约没有构造函数参数。",
+      "bindingInputAria": "{name} ({type}) 的绑定值",
+      "copySource": "复制源码",
+      "copied": "已复制",
+      "loadingCompiler": "正在加载浏览器编译器…",
+      "compilerLoadError": "无法加载浏览器编译器。"
+    },
+    "status": {
+      "compiling": "正在编译…",
+      "compiledClean": "编译通过（无警告）",
+      "compiledWarnings": "{count} 条 lint 警告",
+      "compileFailed": "{count} 个编译错误",
+      "summaryMeta": "版本 {edition} · 优化器 {optimizer} · {methods} 个方法"
+    },
+    "tabs": {
+      "ariaLabel": "编译器输出面板",
+      "diagnostics": "诊断与 Lint",
+      "bytecode": "BranchRoot 与字节码",
+      "semantics": "语义 JSON",
+      "walletChecks": "钱包检查"
+    },
+    "diagnosticsTab": {
+      "cleanTitle": "零错误且零 lint 警告",
+      "cleanBody": "所有静态类型检查、分支合并安全 lint 与契约式设计（DbC）规则均已通过。",
+      "verifyTitle": "产物源码一致性验证",
+      "verifyPassed": "verifyArtifactSource() 已通过 — 内嵌源码与参数可按字节完全复现此产物。",
+      "verifyFailed": "验证失败：{message}",
+      "clangOutput": "编译器与 Lint 输出",
+      "helpLabel": "帮助"
+    },
+    "bytecodeTab": {
+      "policyRoot": "策略 BranchRoot",
+      "treeRecipe": "树结构配方",
+      "maxCu": "最大 cu",
+      "maxBytes": "最大脚本",
+      "maxStack": "最大栈深",
+      "methodsHeading": "已编译方法",
+      "arguments": "参数",
+      "noArgs": "无",
+      "methodLeaf": "方法叶子",
+      "merkleProof": "MAST 证明",
+      "emptyProof": "单叶树（无兄弟节点）",
+      "scriptHex": "P03 脚本十六进制",
+      "copyHex": "复制 Hex",
+      "staticCu": "{cu} cu",
+      "bytesCount": "{bytes} B",
+      "opcodesCount": "{count} 条指令",
+      "stackCount": "栈深 {count}",
+      "sigsCount": "{count} 次签名检查",
+      "unavailable": "请先修复“诊断与 Lint”中的编译错误以查看 BranchRoot 和 P03 字节码。"
+    },
+    "semanticsTab": {
+      "schemaLabel": "Schema",
+      "semanticsHash": "语义 BLAKE3 哈希",
+      "assumptions": "前置假设 ({count})",
+      "copyJson": "复制 JSON",
+      "emptyTitle": "未生成契约式设计语义",
+      "emptyBody": "添加 /// 溯源注解（{'@'}entity、{'@'}notice、{'@'}assumption）或 2026.3 版 invariant / in / out / wallet 子句即可生成 lotus/contract-semantics/1。",
+      "unavailable": "请先修复“诊断与 Lint”中的编译错误以查看语义 JSON。"
+    },
+    "walletChecksTab": {
+      "proofBannerTitle": "0 共识字节 · 0 共识 cu",
+      "proofBannerBody": "wallet 子句会编译为 artifact.semantics 内的 P03 字节码，并在签名前于客户端 SDK 虚拟机中执行——使 policy.root 与链上方法 scriptHex 按字节保持完全不变。",
+      "clauseKindInvariant": "wallet invariant",
+      "clauseKindIn": "wallet in",
+      "clauseKindOut": "wallet out",
+      "readsLabel": "读取字段",
+      "scriptHexLabel": "预检 P03 scriptHex",
+      "bytesLabel": "链下 {bytes} B",
+      "emptyTitle": "此合约不包含 wallet 子句",
+      "emptyBody": "在 2026.3 版中声明 wallet invariant、wallet in 或 wallet out 块，即可生成零链上开销的客户端预检虚拟机校验。",
+      "unavailable": "请先修复“诊断与 Lint”中的编译错误以查看钱包检查。"
+    }
+  },
+  "brand": {
+    "metaTitle": "Lotus 品牌与媒体资料包",
+    "metaDescription": "Lotus (XPI) 官方标识、矢量图标、配色方案、命名规范及媒体简介模板。",
+    "eyebrow": "媒体资料包",
+    "heading": "Lotus 品牌与媒体资料包",
+    "lead": "面向目录收录站点、媒体记者、交易平台与社区主办方的官方标识、色彩规范、命名准则与一键复制介绍文案。",
+    "downloadKitCta": "下载完整媒体资料包 (.zip)",
+    "stickersCta": "可打印二维码贴纸",
+    "copied": "已复制",
+    "copiedAnnouncement": "已复制到剪贴板。",
+    "logos": {
+      "heading": "标识与徽标",
+      "intro": "请在浅色或深色背景上为官方 Lotus 文字标识与莲花徽标保留充足留白。切勿拉伸、改色或改变花瓣几何比例。",
+      "lightPreview": "浅色背景",
+      "darkPreview": "深色背景",
+      "downloadAsset": "下载 {format}",
+      "items": {
+        "primary": {
+          "title": "主文字标识",
+          "description": "横向 Lotus 莲花徽标与文字标识，适用于页眉、新闻稿与合作展示。"
+        },
+        "markSvg": {
+          "title": "矢量莲花徽标",
+          "description": "清晰可缩放的 SVG 莲花轮廓图形，适用于印刷、网页及高分屏界面。"
+        },
+        "iconPng": {
+          "title": "方形图标",
+          "description": "标准透明背景 PNG 图标，适用于应用徽章、网站图标及目录缩略图。"
+        },
+        "icon512": {
+          "title": "高清应用图标 (512×512)",
+          "description": "大尺寸方形 PNG 图标，适用于应用商店、钱包及交易平台收录。"
+        },
+        "shareCard": {
+          "title": "社交分享卡片 (1200×630)",
+          "description": "包含 Lotus 标识与标语的官方 OpenGraph 及社交预览卡片。"
+        }
+      }
+    },
+    "palette": {
+      "heading": "配色方案",
+      "intro": "Lotus 将深梅紫与紫色点缀与高对比度墨色及柔和纸面背景相结合。",
+      "copyHex": "复制 {hex}",
+      "swatches": {
+        "purple": {
+          "name": "Lotus 紫",
+          "role": "主强调色与交互按钮"
+        },
+        "plum": {
+          "name": "深梅紫",
+          "role": "次强调色与立体阴影"
+        },
+        "ink": {
+          "name": "墨黑",
+          "role": "主要文字与深色预览底色"
+        },
+        "tint": {
+          "name": "柔紫底",
+          "role": "重点提示框与卡片表面"
+        },
+        "paper": {
+          "name": "纸白",
+          "role": "主浅色页面背景"
+        }
+      }
+    },
+    "rules": {
+      "heading": "命名与商标规范",
+      "intro": "统一的命名规范有助于保持技术文档、平台收录与多语言翻译清晰准确。",
+      "namingTitle": "协议与产品命名",
+      "namingAlways": "提及当前协议与货币单位时，请始终使用“Lotus”和“XPI”。",
+      "namingNever": "切勿为 Lotus、工具或软件包添加“V2”或“v2”前缀。",
+      "namingUntranslated": "请保持以下产品与协议专有名称不翻译：Lotus、XPI、Vase、Rapture、Explorer、Snowstorm 与 Lotusia。",
+      "trademarkTitle": "商标归属说明",
+      "trademarkBody": "“Lotus”为 Shammah Chancellor 拥有的注册商标。givelotus/ 下的所有代码库与官方发行版均经授权使用该商标。",
+      "usageNote": "第三方导航目录、钱包、交易平台与新闻媒体均可使用这些素材准确指代 Lotus (XPI)。"
+    },
+    "press": {
+      "heading": "媒体与目录简介文案",
+      "intro": "可直接复制使用的标准简介，适用于软件目录、版本发布说明与媒体报道。",
+      "copyButton": "复制文本",
+      "items": {
+        "oneSentence": {
+          "title": "一句话简介",
+          "body": "Lotus (XPI) 是一个全新构建、信任最小化的点对点工作量证明（PoW）货币协议，具备亚秒级 Snowstorm 最终性、原生代币与多分支 MAST 契约。"
+        },
+        "shortParagraph": {
+          "title": "简短介绍",
+          "body": "Lotus (XPI) 是专为日常支付与可编程协议设计的点对点数字现金。其发行量由挖矿难度作为对抗性信号进行调节，同时 Snowstorm 在工作量证明之上叠加了亚秒级最终性，并配备原生代币、Bech32m 地址 (xpi1...) 以及开源 Vase 钱包。"
+        },
+        "technicalSummary": {
+          "title": "技术摘要",
+          "body": "Lotus (XPI) 将 134 字节区块头和前缀压缩 UTXO 树承诺 (utxo_root) 与 Snowstorm 亚秒级最终性、原生代币以及具备静态计算单元 (cu) 预算的多分支 MAST 契约虚拟机结合在一起。开发者可使用 {'@'}givelotus/compiler 编译和验证合约，通过内置 Rust/C++ Chronik 索引器及 NNG 发布/订阅接口查询链状态，并使用 Nakamoto TypeScript 和 Dart SDK 构建网页或移动应用。"
+        }
+      }
+    },
+    "stickersCallout": {
+      "heading": "需要可打印贴纸与宣传单吗？",
+      "body": "打印即裁即用的二维码贴纸页与线下聚会、商户及社区活动宣传单。",
+      "cta": "打开可打印贴纸",
+      "communityCta": "探索社区中心"
+    }
+  },
+  "pulse": {
+    "ariaLabel": "Lotus 实时测试网状态与协议参数",
+    "liveLabel": "实时测试网",
+    "fallbackLabel": "已验证协议",
+    "heightLabel": "区块高度",
+    "heightValue": "#{height}",
+    "heightFallback": "PoW 链",
+    "finalityLabel": "Snowstorm 最终性",
+    "finalityValue": "<1s",
+    "headerLabel": "区块头大小",
+    "headerValue": "{bytes} B",
+    "explorerLink": "打开 Explorer ↗"
+  },
+  "paymentWalkthrough": {
+    "eyebrow": "交互演示 · 无需注册",
+    "heading": "体验 1 秒完成的 Lotus 支付",
+    "lead": "在此直接分步体验真实的 Lotus 支付全流程——无需安装钱包、注册账号或领取水龙头。",
+    "simulateCta": "运行 1 秒最终性计时器",
+    "simulatingCta": "正在确认最终性…",
+    "replayCta": "重播 1 秒计时器",
+    "timerLabel": "最终性计时器",
+    "timerIdle": "就绪 ({ms} ms)",
+    "timerRunning": "{ms} ms · 正在进行 Snowstorm 轮询",
+    "timerFinalized": "{ms} ms · 已最终确认 (<1s)",
+    "progressAria": "支付模拟进度",
+    "tabsAria": "Lotus 支付生命周期步骤",
+    "explorerCta": "在 Explorer 查看实时区块 ↗",
+    "openVaseCta": "在 Vase 中试用",
+    "steps": {
+      "preview": {
+        "short": "1. 在 Vase 预览输出",
+        "title": "在 Vase 中构建并核验精确输出",
+        "badge": "签名前预检",
+        "summary": "在签名之前，Vase 会核验每一笔输入、精确收款金额、找零地址及静态执行开销 (cu)，彻底杜绝盲签授权与意外高额手续费。",
+        "field1Label": "花费的 UTXO",
+        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field2Label": "收款方与找零",
+        "field2Value": "1.000000 XPI → txpi1q…9v4k · 找零 0.249713 XPI",
+        "field3Label": "守恒与手续费",
+        "field3Value": "0.000287 XPI 手续费 · 销毁 50% · 零回滚风险"
+      },
+      "sign": {
+        "short": "2. BIP-340 Schnorr 签名",
+        "title": "使用 BIP-340 Schnorr 本地签名",
+        "badge": "私钥永不离开设备",
+        "summary": "你的私钥在本地设备上使用紧凑的 64 字节 BIP-340 Schnorr 签名对所选 MAST 契约分支签名——绝不向任何服务器暴露私钥。",
+        "field1Label": "契约分支路径",
+        "field1Value": "path[0] → spend(sig)",
+        "field2Label": "签名方案",
+        "field2Value": "64 B BIP-340 Schnorr (SIGHASH_ALL)",
+        "field3Label": "静态计算预算",
+        "field3Value": "有界 cu · 广播前已验证"
+      },
+      "snowstorm": {
+        "short": "3. Snowstorm <1 秒最终性",
+        "title": "通过 Snowstorm 锁定亚秒级最终性",
+        "badge": "亚秒级结算",
+        "summary": "验证节点在工作量证明之上并发执行多轮 Snowstorm 对等抽样，无需等待十分钟，不到一秒即可锁定无冲突的最终结算。",
+        "field1Label": "共识层",
+        "field1Value": "PoW 之上的 Snowstorm 最终性抽样",
+        "field2Label": "实测结算耗时",
+        "field2Value": "{ms} ms (目标 <1s)",
+        "field3Label": "抗双花保证",
+        "field3Value": "达到节点法定人数确认即不可逆转"
+      },
+      "confirmed": {
+        "short": "4. Explorer 确认上链",
+        "title": "写入 134 字节区块头并由 Explorer 索引",
+        "badge": "已最终确认",
+        "summary": "已确认的交易被写入紧凑的 134 字节 PoW 区块头与前缀压缩 UTXO 状态中，并可立即在 Lotus Explorer 上公开验证。",
+        "field1Label": "交易 ID",
+        "field1Value": "1dbb9f9d…d1e151fc (默克尔化 TxId)",
+        "field2Label": "区块头承诺",
+        "field2Value": "134 B 区块头 + utxo_root",
+        "field3Label": "公开验证",
+        "field3Value": "可通过 Explorer 与 Chronik 验证"
       }
     }
   }

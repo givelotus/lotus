@@ -128,7 +128,8 @@
     "currencyCompLab": "Currency Competition Lab",
     "economicRapture": "Adoption & Supply Model",
     "whatIsCrypto": "What is Cryptocurrency?",
-    "mineFree": "Mine Free"
+    "mineFree": "Mine Free",
+    "brand": "Brand & Media Kit"
   },
   "language": {
     "label": "Language",
@@ -500,7 +501,7 @@
       "sourceBuild": "macOS / ARM64 build"
     },
     "compiler": {
-      "tag": "Compiler · v0.2.0 · edition \"2026.2\"",
+      "tag": "Compiler · v0.3.0 · edition \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Compiles Lotus Language contracts and token policies to Lotus VM P03 bytecode, MAST trees, and typed ABI bindings with static ",
@@ -986,7 +987,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · Language & VM",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · Language & VM",
         "body": "Compile edition 2026.2 covenants with nominal hash types, declarative state, static compute bounds, and audited standard templates.",
         "primaryLink": "Install on npm ↗",
         "secondaryLink": "Language reference"
@@ -1641,7 +1642,8 @@
     "hero": {
       "languageRef": "Lotus Language Reference",
       "vmSpec": "Lotus VM Spec",
-      "exchangeIntegration": "Exchange integration"
+      "exchangeIntegration": "Exchange integration",
+      "playground": "Open Contract Playground"
     },
     "showcase": {
       "aria": "Lotus Language edition 2026.2 example",
@@ -1699,7 +1701,7 @@
       "heading": "Protocol stack",
       "compiler": {
         "title": "Lotus Compiler & Standard Contracts",
-        "meta": "{'@'}givelotus/compiler v0.2.0 · edition \"2026.2\"",
+        "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
         "body": "Statically typed contract language compiling to Stack + MAST bytecode (Spec P03), policy trees, and typed ABI bindings. Install via npm or standalone tarball, including compile-verified std/ templates with compile-time staticInvocationCu bounds.",
         "linkLabel": "Language reference"
       },
@@ -3295,6 +3297,296 @@
         "tab": "Cypherpunk & Builder (Hayek)",
         "bestFor": "Best for hackerspaces, open-source meetups, privacy circles, and sound-money groups. Quotes Friedrich Hayek (1984) on introducing money that cannot be stopped, with QR → lotus.net/?for=builders.",
         "alt": "Lotus (XPI) Cypherpunk and Builder Broadsheet Flyer with Friedrich Hayek quote and scannable QR code"
+      }
+    }
+  },
+  "playground": {
+    "metaTitle": "Lotus Contract Playground",
+    "metaDescription": "Write, compile, and inspect Lotus smart contracts and Edition 2026.3 Design-by-Contract clauses directly in your browser.",
+    "backToDevelopers": "Back to Developers",
+    "eyebrow": "In-Browser Compiler · {name} v{version}",
+    "heading": "Lotus Contract Playground",
+    "lead": "Write, lint, and compile Lotus contracts to P03 bytecode, BranchRoot MAST trees, and Design-by-Contract semantics in your browser—zero install, zero server round-trips.",
+    "languageSpecLink": "Lotus Language Reference",
+    "controls": {
+      "presetLabel": "Preset",
+      "presetAria": "Select contract preset",
+      "contractLabel": "Target contract",
+      "contractAria": "Select target contract in source",
+      "editionLabel": "Edition",
+      "editionAria": "Select compiler edition",
+      "editionAuto": "From pragma ({edition})",
+      "optimizerLabel": "Optimizer",
+      "optimizerAria": "Select optimizer version",
+      "optimizerAuto": "From pragma / default",
+      "shareButton": "Share via URL",
+      "shareCopied": "Share link copied",
+      "resetButton": "Reset"
+    },
+    "presets": {
+      "vaultDbc": "Vault (2026.3 DbC)",
+      "passkeyGuard": "PasskeyGuard (P-256)",
+      "htlc": "HTLC",
+      "fungibleToken": "Fungible Token",
+      "upgradableTokenRules": "Upgradable Token Rules"
+    },
+    "editor": {
+      "heading": "Contract Source",
+      "sourceAria": "Lotus contract source code",
+      "bindingsHeading": "Constructor Bindings",
+      "noBindings": "This contract has no constructor parameters.",
+      "bindingInputAria": "Binding value for {name} ({type})",
+      "copySource": "Copy source",
+      "copied": "Copied",
+      "loadingCompiler": "Loading in-browser compiler…",
+      "compilerLoadError": "Could not load the in-browser compiler."
+    },
+    "status": {
+      "compiling": "Compiling…",
+      "compiledClean": "Compiled cleanly",
+      "compiledWarnings": "{count} lint warning(s)",
+      "compileFailed": "{count} compile error(s)",
+      "summaryMeta": "Edition {edition} · Optimizer {optimizer} · {methods} method(s)"
+    },
+    "tabs": {
+      "ariaLabel": "Compiler output panels",
+      "diagnostics": "Diagnostics & Lints",
+      "bytecode": "BranchRoot & Bytecode",
+      "semantics": "Semantics JSON",
+      "walletChecks": "Wallet Checks"
+    },
+    "diagnosticsTab": {
+      "cleanTitle": "Zero errors and zero lint warnings",
+      "cleanBody": "All static type checks, merge-safety lints, and Design-by-Contract rules passed.",
+      "verifyTitle": "Artifact source verification",
+      "verifyPassed": "verifyArtifactSource() passed — embedded source and bindings reproduce this artifact byte-for-byte.",
+      "verifyFailed": "Verification error: {message}",
+      "clangOutput": "Compiler & Lint Output",
+      "helpLabel": "Help"
+    },
+    "bytecodeTab": {
+      "policyRoot": "Policy BranchRoot",
+      "treeRecipe": "Tree recipe",
+      "maxCu": "Max cu",
+      "maxBytes": "Max script",
+      "maxStack": "Max stack",
+      "methodsHeading": "Compiled Methods",
+      "arguments": "Arguments",
+      "noArgs": "None",
+      "methodLeaf": "Method Leaf",
+      "merkleProof": "MAST Proof",
+      "emptyProof": "Single-leaf tree (no siblings)",
+      "scriptHex": "P03 Script Hex",
+      "copyHex": "Copy hex",
+      "staticCu": "{cu} cu",
+      "bytesCount": "{bytes} B",
+      "opcodesCount": "{count} ops",
+      "stackCount": "stack {count}",
+      "sigsCount": "{count} sig check(s)",
+      "unavailable": "Fix the compile error in Diagnostics & Lints to inspect BranchRoot and P03 bytecode."
+    },
+    "semanticsTab": {
+      "schemaLabel": "Schema",
+      "semanticsHash": "Semantics BLAKE3 Hash",
+      "assumptions": "Assumptions ({count})",
+      "copyJson": "Copy JSON",
+      "emptyTitle": "No Design-by-Contract semantics emitted",
+      "emptyBody": "Add /// provenance annotations ({'@'}entity, {'@'}notice, {'@'}assumption) or Edition 2026.3 invariant / in / out / wallet clauses to emit lotus/contract-semantics/1.",
+      "unavailable": "Fix the compile error in Diagnostics & Lints to inspect Semantics JSON."
+    },
+    "walletChecksTab": {
+      "proofBannerTitle": "0 consensus bytes · 0 consensus cu",
+      "proofBannerBody": "Wallet clauses compile to P03 bytecode inside artifact.semantics and execute in the client SDK VM before signing—leaving policy.root and on-chain method scriptHex byte-for-byte unchanged.",
+      "clauseKindInvariant": "wallet invariant",
+      "clauseKindIn": "wallet in",
+      "clauseKindOut": "wallet out",
+      "readsLabel": "Reads",
+      "scriptHexLabel": "Pre-flight P03 scriptHex",
+      "bytesLabel": "{bytes} B off-chain",
+      "emptyTitle": "No wallet clauses in this contract",
+      "emptyBody": "Declare wallet invariant, wallet in, or wallet out blocks in Edition 2026.3 to generate pre-flight client VM checks with zero on-chain cost.",
+      "unavailable": "Fix the compile error in Diagnostics & Lints to inspect Wallet Checks."
+    }
+  },
+  "brand": {
+    "metaTitle": "Lotus Brand & Media Kit",
+    "metaDescription": "Official Lotus (XPI) logos, vector mark, color palette, naming guidelines, and press boilerplate.",
+    "eyebrow": "Media Kit",
+    "heading": "Lotus Brand & Media Kit",
+    "lead": "Official marks, color tokens, naming guidelines, and ready-to-copy descriptions for directories, journalists, exchanges, and community hosts.",
+    "downloadKitCta": "Download Full Media Kit (.zip)",
+    "stickersCta": "Printable QR Stickers",
+    "copied": "Copied",
+    "copiedAnnouncement": "Copied to clipboard.",
+    "logos": {
+      "heading": "Logos & Marks",
+      "intro": "Use the official Lotus wordmark and flower mark with generous clear space on light or dark backgrounds. Do not stretch, recolor, or alter the petal geometry.",
+      "lightPreview": "Light",
+      "darkPreview": "Dark",
+      "downloadAsset": "Download {format}",
+      "items": {
+        "primary": {
+          "title": "Primary Wordmark",
+          "description": "Horizontal Lotus flower mark and wordmark for headers, press kits, and partner listings."
+        },
+        "markSvg": {
+          "title": "Vector Flower Mark",
+          "description": "Crisp, scalable SVG of the Lotus flower silhouette for print, web, and high-DPI surfaces."
+        },
+        "iconPng": {
+          "title": "Square Icon",
+          "description": "Standard transparent PNG icon for app badges, favicons, and directory thumbnails."
+        },
+        "icon512": {
+          "title": "High-Res App Icon (512×512)",
+          "description": "Large square PNG icon suited for app stores, wallets, and exchange listings."
+        },
+        "shareCard": {
+          "title": "Social Share Card (1200×630)",
+          "description": "Official OpenGraph and social preview card featuring the Lotus mark and tagline."
+        }
+      }
+    },
+    "palette": {
+      "heading": "Color Palette",
+      "intro": "Lotus pairs deep plum and purple accents with high-contrast ink and soft paper surfaces.",
+      "copyHex": "Copy {hex}",
+      "swatches": {
+        "purple": {
+          "name": "Lotus Purple",
+          "role": "Primary accent & interactive CTAs"
+        },
+        "plum": {
+          "name": "Deep Plum",
+          "role": "Secondary accent & elevated shadows"
+        },
+        "ink": {
+          "name": "Ink",
+          "role": "Primary text & dark preview surface"
+        },
+        "tint": {
+          "name": "Soft Tint",
+          "role": "Tinted callouts & card surfaces"
+        },
+        "paper": {
+          "name": "Paper",
+          "role": "Primary light page background"
+        }
+      }
+    },
+    "rules": {
+      "heading": "Naming & Trademark Rules",
+      "intro": "Consistent naming keeps technical docs, listings, and translations clear.",
+      "namingTitle": "Protocol & Product Naming",
+      "namingAlways": "Always write \"Lotus\" and \"XPI\" when referring to the current protocol and monetary unit.",
+      "namingNever": "Never prefix Lotus, tools, or packages with \"V2\" or \"v2\".",
+      "namingUntranslated": "Keep product and protocol names untranslated: Lotus, XPI, Vase, Rapture, Explorer, Snowstorm, and Lotusia.",
+      "trademarkTitle": "Trademark Attribution",
+      "trademarkBody": "\"Lotus\" is a trademark owned by Shammah Chancellor. All repositories and official distributions under givelotus/ use the mark with permission.",
+      "usageNote": "Third-party directories, wallets, exchanges, and press outlets may use these assets to refer accurately to Lotus (XPI)."
+    },
+    "press": {
+      "heading": "Press & Directory Boilerplate",
+      "intro": "Copy-ready summaries for software directories, release notes, and media coverage.",
+      "copyButton": "Copy text",
+      "items": {
+        "oneSentence": {
+          "title": "One-sentence summary",
+          "body": "Lotus (XPI) is a clean-slate, trust-minimized peer-to-peer Proof-of-Work monetary protocol featuring sub-second Snowstorm finality, native tokens, and multi-branch MAST covenants."
+        },
+        "shortParagraph": {
+          "title": "Short paragraph",
+          "body": "Lotus (XPI) is peer-to-peer digital cash designed for everyday payments and programmable agreements. Its issuance is governed by mining difficulty as an adversarially-revealed signal, while Snowstorm layers sub-second finality over Proof-of-Work alongside native tokens, Bech32m addresses (xpi1...), and the open-source Vase wallet."
+        },
+        "technicalSummary": {
+          "title": "Technical summary",
+          "body": "Lotus (XPI) combines a 134-byte block header and prefix-compressed UTXO tree commitment (utxo_root) with Snowstorm sub-second finality, native tokens, and a static compute-unit (cu) multi-branch MAST covenant VM. Developers compile and verify contracts with {'@'}givelotus/compiler, inspect chain state via the in-process Rust/C++ Chronik indexer and NNG pub/sub interface, and build web or mobile apps with the Nakamoto TypeScript and Dart SDKs."
+        }
+      }
+    },
+    "stickersCallout": {
+      "heading": "Looking for printable stickers & flyers?",
+      "body": "Print ready-to-cut QR sticker sheets and local outreach flyers for meetups, merchants, and community events.",
+      "cta": "Open Printable Stickers",
+      "communityCta": "Explore Community Hub"
+    }
+  },
+  "pulse": {
+    "ariaLabel": "Live Lotus testnet status and protocol specs",
+    "liveLabel": "Live testnet",
+    "fallbackLabel": "Verified protocol",
+    "heightLabel": "Block height",
+    "heightValue": "#{height}",
+    "heightFallback": "PoW chain",
+    "finalityLabel": "Snowstorm finality",
+    "finalityValue": "<1s",
+    "headerLabel": "Block headers",
+    "headerValue": "{bytes} B",
+    "explorerLink": "Open Explorer ↗"
+  },
+  "paymentWalkthrough": {
+    "eyebrow": "Interactive walkthrough · Zero signup",
+    "heading": "Experience a 1-second Lotus payment",
+    "lead": "Step through a real Lotus payment lifecycle right here—no wallet setup, account, or faucet drip required.",
+    "simulateCta": "Run 1s finality timer",
+    "simulatingCta": "Finalizing…",
+    "replayCta": "Replay 1s timer",
+    "timerLabel": "Finality timer",
+    "timerIdle": "Ready ({ms} ms)",
+    "timerRunning": "{ms} ms · Polling Snowstorm",
+    "timerFinalized": "{ms} ms · Finalized (<1s)",
+    "progressAria": "Payment simulation progress",
+    "tabsAria": "Lotus payment lifecycle steps",
+    "explorerCta": "Inspect live blocks on Explorer ↗",
+    "openVaseCta": "Try it in Vase",
+    "steps": {
+      "preview": {
+        "short": "1. Preview outputs in Vase",
+        "title": "Construct & verify exact outputs in Vase",
+        "badge": "Pre-flight check",
+        "summary": "Before signing anything, Vase verifies every input, exact destination amount, change address, and static execution cost (cu) so there are zero blind approvals or surprise fee drains.",
+        "field1Label": "Spend UTXO",
+        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field2Label": "Recipient & change",
+        "field2Value": "1.000000 XPI → txpi1q…9v4k · 0.249713 XPI change",
+        "field3Label": "Conservation & fee",
+        "field3Value": "0.000287 XPI fee · 50% burned · 0 revert risk"
+      },
+      "sign": {
+        "short": "2. BIP-340 Schnorr sign",
+        "title": "Sign locally with BIP-340 Schnorr",
+        "badge": "Keys stay on device",
+        "summary": "Your key signs the selected MAST covenant branch on your own device using a compact 64-byte BIP-340 Schnorr signature—never exposing private keys to any server.",
+        "field1Label": "Covenant path",
+        "field1Value": "path[0] → spend(sig)",
+        "field2Label": "Signature scheme",
+        "field2Value": "64 B BIP-340 Schnorr (SIGHASH_ALL)",
+        "field3Label": "Static compute budget",
+        "field3Value": "Bounded cu · verified before broadcast"
+      },
+      "snowstorm": {
+        "short": "3. Snowstorm <1s finality",
+        "title": "Lock sub-second finality via Snowstorm",
+        "badge": "Sub-second settlement",
+        "summary": "Validators sample peers in parallel Snowstorm rounds layered over Proof-of-Work, locking conflict-free settlement in under one second instead of waiting ten minutes.",
+        "field1Label": "Consensus layer",
+        "field1Value": "Snowstorm finality polling over PoW",
+        "field2Label": "Observed settlement",
+        "field2Value": "{ms} ms (<1s target)",
+        "field3Label": "Double-spend resistance",
+        "field3Value": "Irreversible once finalized by peer quorum"
+      },
+      "confirmed": {
+        "short": "4. Confirmed on Explorer",
+        "title": "Committed in a 134-byte header & indexed on Explorer",
+        "badge": "Finalized",
+        "summary": "The finalized transaction is committed into a compact 134-byte Proof-of-Work block header with prefix-compressed UTXO state and immediately verifiable on Lotus Explorer.",
+        "field1Label": "Transaction ID",
+        "field1Value": "1dbb9f9d…d1e151fc (Merkleized TxId)",
+        "field2Label": "Header commitment",
+        "field2Value": "134 B header + utxo_root",
+        "field3Label": "Public verification",
+        "field3Value": "Verifiable via Explorer & Chronik"
       }
     }
   }

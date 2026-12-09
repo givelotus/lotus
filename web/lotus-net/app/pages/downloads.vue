@@ -158,10 +158,10 @@ const compilerBuild = [
       see <NuxtLink :to="lp('/developers/#testnet-api')">the developer API guide</NuxtLink>.
     </p>
 
-    <h2 id="compiler" tabindex="-1">Install the Lotus Compiler (<code>@givelotus/compiler</code> v0.2.0)</h2>
+    <h2 id="compiler" tabindex="-1">Install the Lotus Compiler (<code>@givelotus/compiler</code> v0.3.0)</h2>
     <p>
       Install the published <a href="https://www.npmjs.com/package/@givelotus/compiler" target="_blank" rel="noopener noreferrer"><code>@givelotus/compiler</code></a>
-      (<code>v0.2.0</code>) CLI from npm (Node.js 20+), which provides <code>lotus-contract-compile</code>, <code>lotus-compile</code>,
+      (<code>v0.3.0</code>) CLI from npm (Node.js 20+), which provides <code>lotus-contract-compile</code>, <code>lotus-compile</code>,
       the <code>lotus-token</code> CLI, and the built-in Edition 2026.2 <code>std@0.2.0</code> package. Browse complete examples in the
       <a href="https://github.com/givelotus/lotus/blob/main/tools/lotus-compiler/examples/gallery/README.md" target="_blank" rel="noopener noreferrer">Contract Gallery</a>:
     </p>

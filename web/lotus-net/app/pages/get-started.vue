@@ -3,6 +3,7 @@ const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 import LotusButton from '../components/ui/LotusButton.vue'
 import LotusCard from '../components/ui/LotusCard.vue'
+import PaymentWalkthrough from '../components/PaymentWalkthrough.vue'
 
 const { t } = useI18n({ useScope: 'global' })
 const localReview = useLocalReview()
@@ -26,6 +27,8 @@ useHead({
     <p class="lead">{{ t('getStarted.lead') }}</p>
 
     <PrivateTestnetLinks />
+
+    <PaymentWalkthrough />
 
     <ol class="steps">
       <LotusCard as="li" tone="tinted" padding="spacious" class="step-card">

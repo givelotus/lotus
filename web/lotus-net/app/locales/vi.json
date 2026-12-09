@@ -128,7 +128,8 @@
     "currencyCompLab": "Phòng thí nghiệm Cạnh tranh Tiền tệ",
     "economicRapture": "Mô hình Chấp nhận & Nguồn cung",
     "whatIsCrypto": "Tiền mã hóa là gì?",
-    "mineFree": "Đào miễn phí"
+    "mineFree": "Đào miễn phí",
+    "brand": "Thương hiệu & Tài liệu truyền thông"
   },
   "language": {
     "label": "Ngôn ngữ",
@@ -500,7 +501,7 @@
       "sourceBuild": "Biên dịch macOS / ARM64"
     },
     "compiler": {
-      "tag": "Trình biên dịch · v0.2.0 · ấn bản \"2026.2\"",
+      "tag": "Trình biên dịch · v0.3.0 · ấn bản \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Biên dịch hợp đồng Lotus Language và chính sách token thành bytecode Lotus VM P03, cây MAST và giao diện ABI định kiểu với giới hạn ",
@@ -986,7 +987,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · Ngôn ngữ & VM",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · Ngôn ngữ & VM",
         "body": "Biên dịch các covenant ấn bản 2026.2 với kiểu băm định danh, trạng thái khai báo, giới hạn chi phí tính toán tĩnh và các mẫu chuẩn đã được kiểm toán.",
         "primaryLink": "Cài đặt trên npm ↗",
         "secondaryLink": "Tài liệu tham khảo ngôn ngữ"
@@ -1641,7 +1642,8 @@
     "hero": {
       "languageRef": "Tài liệu tham khảo ngôn ngữ Lotus",
       "vmSpec": "Đặc tả Lotus VM",
-      "exchangeIntegration": "Tích hợp cho sàn giao dịch"
+      "exchangeIntegration": "Tích hợp cho sàn giao dịch",
+      "playground": "Mở Playground Hợp đồng"
     },
     "showcase": {
       "aria": "Ví dụ ngôn ngữ Lotus ấn bản 2026.2",
@@ -1699,7 +1701,7 @@
       "heading": "Ngăn xếp giao thức",
       "compiler": {
         "title": "Lotus Compiler & Hợp đồng Chuẩn",
-        "meta": "{'@'}givelotus/compiler v0.2.0 · edition \"2026.2\"",
+        "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
         "body": "Ngôn ngữ hợp đồng định kiểu tĩnh biên dịch sang bytecode Stack + MAST (Spec P03), cây chính sách và các binding ABI có kiểu. Cài đặt qua npm hoặc gói tarball độc lập, kèm các mẫu std/ đã được kiểm chứng biên dịch với giới hạn staticInvocationCu tại thời điểm biên dịch.",
         "linkLabel": "Tài liệu tham khảo ngôn ngữ"
       },
@@ -3295,6 +3297,296 @@
         "tab": "Cypherpunk & Nhà xây dựng (Hayek)",
         "bestFor": "Phù hợp nhất cho hackerspace, buổi gặp gỡ mã nguồn mở, nhóm quyền riêng tư và các nhóm tiền tệ lành mạnh. Trích dẫn Friedrich Hayek (1984) về việc đưa ra một loại tiền không thể bị ngăn chặn, kèm QR → lotus.net/?for=builders.",
         "alt": "Tờ rơi khổ lớn Lotus (XPI) phiên bản Cypherpunk & Nhà xây dựng kèm trích dẫn của Friedrich Hayek và mã QR có thể quét"
+      }
+    }
+  },
+  "playground": {
+    "metaTitle": "Lotus Contract Playground",
+    "metaDescription": "Viết, biên dịch và kiểm tra hợp đồng thông minh Lotus cùng các mệnh đề Thiết kế theo Hợp đồng (DbC) ấn bản 2026.3 ngay trên trình duyệt.",
+    "backToDevelopers": "Quay lại Nhà phát triển",
+    "eyebrow": "Trình biên dịch trên trình duyệt · {name} v{version}",
+    "heading": "Lotus Contract Playground",
+    "lead": "Viết, kiểm tra lint và biên dịch hợp đồng Lotus sang bytecode P03, cây MAST BranchRoot và ngữ nghĩa DbC ngay trong trình duyệt—không cần cài đặt, không gửi dữ liệu lên máy chủ.",
+    "languageSpecLink": "Tài liệu tham khảo ngôn ngữ Lotus",
+    "controls": {
+      "presetLabel": "Mẫu có sẵn",
+      "presetAria": "Chọn mẫu hợp đồng",
+      "contractLabel": "Hợp đồng đích",
+      "contractAria": "Chọn hợp đồng đích trong mã nguồn",
+      "editionLabel": "Ấn bản",
+      "editionAria": "Chọn ấn bản trình biên dịch",
+      "editionAuto": "Theo pragma ({edition})",
+      "optimizerLabel": "Trình tối ưu",
+      "optimizerAria": "Chọn phiên bản trình tối ưu",
+      "optimizerAuto": "Theo pragma / mặc định",
+      "shareButton": "Chia sẻ qua URL",
+      "shareCopied": "Đã sao chép liên kết",
+      "resetButton": "Đặt lại"
+    },
+    "presets": {
+      "vaultDbc": "Vault (2026.3 DbC)",
+      "passkeyGuard": "PasskeyGuard (P-256)",
+      "htlc": "HTLC",
+      "fungibleToken": "Token có thể thay thế",
+      "upgradableTokenRules": "Quy tắc Token nâng cấp được"
+    },
+    "editor": {
+      "heading": "Mã nguồn hợp đồng",
+      "sourceAria": "Mã nguồn hợp đồng Lotus",
+      "bindingsHeading": "Tham số khởi tạo",
+      "noBindings": "Hợp đồng này không có tham số khởi tạo.",
+      "bindingInputAria": "Giá trị gán cho {name} ({type})",
+      "copySource": "Sao chép mã",
+      "copied": "Đã sao chép",
+      "loadingCompiler": "Đang tải trình biên dịch trên trình duyệt…",
+      "compilerLoadError": "Không thể tải trình biên dịch trên trình duyệt."
+    },
+    "status": {
+      "compiling": "Đang biên dịch…",
+      "compiledClean": "Biên dịch sạch",
+      "compiledWarnings": "{count} cảnh báo lint",
+      "compileFailed": "{count} lỗi biên dịch",
+      "summaryMeta": "Ấn bản {edition} · Tối ưu {optimizer} · {methods} phương thức"
+    },
+    "tabs": {
+      "ariaLabel": "Các bảng kết quả biên dịch",
+      "diagnostics": "Chẩn đoán & Lint",
+      "bytecode": "BranchRoot & Bytecode",
+      "semantics": "JSON Ngữ nghĩa",
+      "walletChecks": "Kiểm tra Ví"
+    },
+    "diagnosticsTab": {
+      "cleanTitle": "Không có lỗi và không có cảnh báo lint",
+      "cleanBody": "Mọi kiểm tra kiểu tĩnh, lint an toàn gộp nhánh và quy tắc Thiết kế theo Hợp đồng đều đạt.",
+      "verifyTitle": "Xác minh mã nguồn tạo phẩm",
+      "verifyPassed": "verifyArtifactSource() đạt — mã nguồn và tham số nhúng tái tạo chính xác từng byte.",
+      "verifyFailed": "Lỗi xác minh: {message}",
+      "clangOutput": "Kết quả biên dịch & lint",
+      "helpLabel": "Trợ giúp"
+    },
+    "bytecodeTab": {
+      "policyRoot": "Policy BranchRoot",
+      "treeRecipe": "Cấu trúc cây",
+      "maxCu": "cu tối đa",
+      "maxBytes": "Script tối đa",
+      "maxStack": "Ngăn xếp tối đa",
+      "methodsHeading": "Phương thức đã biên dịch",
+      "arguments": "Tham số",
+      "noArgs": "Không có",
+      "methodLeaf": "Lá phương thức",
+      "merkleProof": "Bằng chứng MAST",
+      "emptyProof": "Cây một lá (không có nhánh anh em)",
+      "scriptHex": "Hex Script P03",
+      "copyHex": "Sao chép hex",
+      "staticCu": "{cu} cu",
+      "bytesCount": "{bytes} B",
+      "opcodesCount": "{count} lệnh",
+      "stackCount": "ngăn xếp {count}",
+      "sigsCount": "{count} kiểm tra chữ ký",
+      "unavailable": "Hãy sửa lỗi biên dịch trong Chẩn đoán & Lint để xem BranchRoot và bytecode P03."
+    },
+    "semanticsTab": {
+      "schemaLabel": "Lược đồ",
+      "semanticsHash": "Mã băm BLAKE3 ngữ nghĩa",
+      "assumptions": "Giả định ({count})",
+      "copyJson": "Sao chép JSON",
+      "emptyTitle": "Không có ngữ nghĩa DbC được xuất ra",
+      "emptyBody": "Thêm chú thích /// ({'@'}entity, {'@'}notice, {'@'}assumption) hoặc mệnh đề invariant / in / out / wallet của ấn bản 2026.3 để xuất lotus/contract-semantics/1.",
+      "unavailable": "Hãy sửa lỗi biên dịch trong Chẩn đoán & Lint để xem JSON ngữ nghĩa."
+    },
+    "walletChecksTab": {
+      "proofBannerTitle": "0 byte đồng thuận · 0 cu đồng thuận",
+      "proofBannerBody": "Các mệnh đề wallet được biên dịch sang bytecode P03 trong artifact.semantics và chạy trong VM của SDK phía máy khách trước khi ký—giữ nguyên từng byte của policy.root và scriptHex trên chuỗi.",
+      "clauseKindInvariant": "wallet invariant",
+      "clauseKindIn": "wallet in",
+      "clauseKindOut": "wallet out",
+      "readsLabel": "Đọc",
+      "scriptHexLabel": "scriptHex P03 tiền kiểm",
+      "bytesLabel": "{bytes} B ngoài chuỗi",
+      "emptyTitle": "Hợp đồng này không có mệnh đề wallet",
+      "emptyBody": "Khai báo các khối wallet invariant, wallet in hoặc wallet out trong ấn bản 2026.3 để tạo kiểm tra VM phía ví với chi phí trên chuỗi bằng 0.",
+      "unavailable": "Hãy sửa lỗi biên dịch trong Chẩn đoán & Lint để xem Kiểm tra Ví."
+    }
+  },
+  "brand": {
+    "metaTitle": "Bộ nhận diện thương hiệu & Truyền thông Lotus",
+    "metaDescription": "Logo chính thức của Lotus (XPI), biểu tượng vector, bảng màu, quy tắc đặt tên và nội dung giới thiệu báo chí.",
+    "eyebrow": "Tài liệu truyền thông",
+    "heading": "Thương hiệu & Tài liệu truyền thông Lotus",
+    "lead": "Biểu tượng chính thức, bảng màu, quy tắc tên gọi và mô tả sẵn sàng sao chép cho danh bạ, nhà báo, sàn giao dịch và cộng đồng.",
+    "downloadKitCta": "Tải toàn bộ Bộ thương hiệu (.zip)",
+    "stickersCta": "Nhãn dán QR bản in",
+    "copied": "Đã sao chép",
+    "copiedAnnouncement": "Đã sao chép vào khay nhớ tạm.",
+    "logos": {
+      "heading": "Logo & Biểu tượng",
+      "intro": "Sử dụng chữ Lotus và biểu tượng hoa sen chính thức với khoảng trống thoáng trên nền sáng hoặc tối. Không kéo giãn, đổi màu hay biến dạng cánh hoa.",
+      "lightPreview": "Nền sáng",
+      "darkPreview": "Nền tối",
+      "downloadAsset": "Tải {format}",
+      "items": {
+        "primary": {
+          "title": "Logo chữ chính",
+          "description": "Biểu tượng hoa sen và chữ Lotus nằm ngang cho tiêu đề, bộ tài liệu báo chí và đối tác."
+        },
+        "markSvg": {
+          "title": "Biểu tượng hoa vector",
+          "description": "File SVG sắc nét, co giãn không giới hạn cho in ấn, web và màn hình độ phân giải cao."
+        },
+        "iconPng": {
+          "title": "Biểu tượng vuông",
+          "description": "Icon PNG nền trong suốt tiêu chuẩn cho huy hiệu ứng dụng, favicon và ảnh thu nhỏ."
+        },
+        "icon512": {
+          "title": "Icon ứng dụng nét cao (512×512)",
+          "description": "Icon PNG vuông cỡ lớn phù hợp cho kho ứng dụng, ví và sàn giao dịch."
+        },
+        "shareCard": {
+          "title": "Thẻ chia sẻ mạng xã hội (1200×630)",
+          "description": "Thẻ OpenGraph và xem trước mạng xã hội chính thức kèm biểu tượng và khẩu hiệu Lotus."
+        }
+      }
+    },
+    "palette": {
+      "heading": "Bảng màu",
+      "intro": "Lotus kết hợp sắc tím đậm và tím mận với màu mực tương phản cao trên nền giấy dịu mắt.",
+      "copyHex": "Sao chép {hex}",
+      "swatches": {
+        "purple": {
+          "name": "Tím Lotus",
+          "role": "Màu nhấn chính & nút tương tác"
+        },
+        "plum": {
+          "name": "Tím mận đậm",
+          "role": "Màu nhấn phụ & đổ bóng nổi"
+        },
+        "ink": {
+          "name": "Mực",
+          "role": "Chữ chính & nền xem trước tối"
+        },
+        "tint": {
+          "name": "Phủ dịu",
+          "role": "Khung nổi bật & bề mặt thẻ"
+        },
+        "paper": {
+          "name": "Giấy",
+          "role": "Nền trang sáng chính"
+        }
+      }
+    },
+    "rules": {
+      "heading": "Quy tắc Tên gọi & Nhãn hiệu",
+      "intro": "Tên gọi nhất quán giúp tài liệu kỹ thuật, danh sách niêm yết và bản dịch luôn rõ ràng.",
+      "namingTitle": "Tên gọi giao thức & sản phẩm",
+      "namingAlways": "Luôn viết \"Lotus\" và \"XPI\" khi đề cập đến giao thức hiện tại và đơn vị tiền tệ.",
+      "namingNever": "Không bao giờ gắn tiền tố \"V2\" hay \"v2\" vào Lotus, công cụ hay gói phần mềm.",
+      "namingUntranslated": "Giữ nguyên không dịch tên sản phẩm và giao thức: Lotus, XPI, Vase, Rapture, Explorer, Snowstorm và Lotusia.",
+      "trademarkTitle": "Quyền sở hữu nhãn hiệu",
+      "trademarkBody": "\"Lotus\" là nhãn hiệu thuộc sở hữu của Shammah Chancellor. Mọi kho mã nguồn và bản phân phối chính thức dưới givelotus/ sử dụng nhãn hiệu này với sự cho phép.",
+      "usageNote": "Các danh bạ bên thứ ba, ví, sàn giao dịch và cơ quan báo chí có thể dùng bộ tài nguyên này để dẫn chiếu chính xác về Lotus (XPI)."
+    },
+    "press": {
+      "heading": "Nội dung mẫu cho Báo chí & Danh bạ",
+      "intro": "Các đoạn tóm tắt sẵn sàng sao chép cho danh bạ phần mềm, ghi chú phát hành và bài viết truyền thông.",
+      "copyButton": "Sao chép văn bản",
+      "items": {
+        "oneSentence": {
+          "title": "Tóm tắt một câu",
+          "body": "Lotus (XPI) là giao thức tiền tệ Proof-of-Work ngang hàng thiết kế mới, tối giản niềm tin, sở hữu tính hoàn tất Snowstorm dưới một giây, token gốc và covenant MAST đa nhánh."
+        },
+        "shortParagraph": {
+          "title": "Đoạn văn ngắn",
+          "body": "Lotus (XPI) là tiền mặt kỹ thuật số ngang hàng được thiết kế cho thanh toán hằng ngày và các thỏa thuận lập trình được. Lượng phát hành được điều tiết bởi độ khó khai thác như một tín hiệu đối kháng, trong khi Snowstorm bổ sung tính hoàn tất dưới một giây trên nền Proof-of-Work cùng token gốc, địa chỉ Bech32m (xpi1...) và ví mã nguồn mở Vase."
+        },
+        "technicalSummary": {
+          "title": "Tóm tắt kỹ thuật",
+          "body": "Lotus (XPI) kết hợp tiêu đề khối 134 byte và cam kết cây UTXO nén tiền tố (utxo_root) với tính hoàn tất Snowstorm dưới một giây, token gốc và máy ảo covenant MAST đa nhánh có đơn vị tính toán tĩnh (cu). Nhà phát triển biên dịch và xác minh hợp đồng bằng {'@'}givelotus/compiler, truy vấn trạng thái chuỗi qua trình lập chỉ mục tích hợp Rust/C++ Chronik cùng giao diện NNG pub/sub, và xây dựng ứng dụng web hay di động với SDK Nakamoto TypeScript và Dart."
+        }
+      }
+    },
+    "stickersCallout": {
+      "heading": "Cần nhãn dán và tờ rơi để in?",
+      "body": "Tải các tờ nhãn dán QR sẵn sàng cắt và tờ rơi giới thiệu cho buổi gặp mặt, cửa hàng và sự kiện cộng đồng.",
+      "cta": "Mở nhãn dán bản in",
+      "communityCta": "Khám phá Cộng đồng"
+    }
+  },
+  "pulse": {
+    "ariaLabel": "Trạng thái testnet Lotus trực tiếp và thông số giao thức",
+    "liveLabel": "Testnet trực tiếp",
+    "fallbackLabel": "Giao thức đã xác minh",
+    "heightLabel": "Chiều cao khối",
+    "heightValue": "#{height}",
+    "heightFallback": "Chuỗi PoW",
+    "finalityLabel": "Hoàn tất Snowstorm",
+    "finalityValue": "<1s",
+    "headerLabel": "Tiêu đề khối",
+    "headerValue": "{bytes} B",
+    "explorerLink": "Mở Explorer ↗"
+  },
+  "paymentWalkthrough": {
+    "eyebrow": "Hướng dẫn tương tác · Không cần đăng ký",
+    "heading": "Trải nghiệm thanh toán Lotus trong 1 giây",
+    "lead": "Theo dõi từng bước vòng đời một giao dịch Lotus thực tế ngay tại đây—không cần cài ví, tạo tài khoản hay nhận faucet.",
+    "simulateCta": "Chạy bộ đếm hoàn tất 1s",
+    "simulatingCta": "Đang hoàn tất…",
+    "replayCta": "Chạy lại bộ đếm 1s",
+    "timerLabel": "Bộ đếm hoàn tất",
+    "timerIdle": "Sẵn sàng ({ms} ms)",
+    "timerRunning": "{ms} ms · Đang thăm dò Snowstorm",
+    "timerFinalized": "{ms} ms · Đã hoàn tất (<1s)",
+    "progressAria": "Tiến trình mô phỏng thanh toán",
+    "tabsAria": "Các bước vòng đời thanh toán Lotus",
+    "explorerCta": "Xem khối trực tiếp trên Explorer ↗",
+    "openVaseCta": "Dùng thử trong Vase",
+    "steps": {
+      "preview": {
+        "short": "1. Xem trước đầu ra trong Vase",
+        "title": "Khởi tạo & xác minh chính xác đầu ra trong Vase",
+        "badge": "Kiểm tra tiền ký",
+        "summary": "Trước khi ký bất kỳ thứ gì, Vase xác minh từng đầu vào, số tiền nhận chính xác, địa chỉ tiền thừa và chi phí thực thi tĩnh (cu) để không có phê duyệt mù hay mất phí bất ngờ.",
+        "field1Label": "UTXO chi tiêu",
+        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field2Label": "Người nhận & tiền thừa",
+        "field2Value": "1.000000 XPI → txpi1q…9v4k · 0.249713 XPI tiền thừa",
+        "field3Label": "Bảo toàn & phí",
+        "field3Value": "0.000287 XPI phí · đốt 50% · 0 rủi ro hoàn tác"
+      },
+      "sign": {
+        "short": "2. Ký Schnorr BIP-340",
+        "title": "Ký cục bộ bằng BIP-340 Schnorr",
+        "badge": "Khóa luôn ở trên thiết bị",
+        "summary": "Khóa của bạn ký nhánh covenant MAST đã chọn ngay trên thiết bị bằng chữ ký Schnorr BIP-340 gọn nhẹ 64 byte—không bao giờ lộ khóa riêng tư ra bất kỳ máy chủ nào.",
+        "field1Label": "Nhánh covenant",
+        "field1Value": "path[0] → spend(sig)",
+        "field2Label": "Chuẩn chữ ký",
+        "field2Value": "64 B BIP-340 Schnorr (SIGHASH_ALL)",
+        "field3Label": "Ngân sách tính toán tĩnh",
+        "field3Value": "cu giới hạn · xác minh trước khi phát tán"
+      },
+      "snowstorm": {
+        "short": "3. Hoàn tất Snowstorm <1s",
+        "title": "Khóa tính hoàn tất dưới một giây qua Snowstorm",
+        "badge": "Quyết toán dưới 1 giây",
+        "summary": "Các trình xác thực lấy mẫu ngang hàng qua các vòng Snowstorm song song trên lớp Proof-of-Work, chốt giao dịch không xung đột trong chưa đầy một giây thay vì chờ mười phút.",
+        "field1Label": "Lớp đồng thuận",
+        "field1Value": "Thăm dò hoàn tất Snowstorm trên PoW",
+        "field2Label": "Thời gian ghi nhận",
+        "field2Value": "{ms} ms (mục tiêu <1s)",
+        "field3Label": "Chống chi tiêu lặp",
+        "field3Value": "Không thể đảo ngược khi đủ túc số ngang hàng"
+      },
+      "confirmed": {
+        "short": "4. Xác nhận trên Explorer",
+        "title": "Ghi vào tiêu đề 134 byte & lập chỉ mục trên Explorer",
+        "badge": "Đã hoàn tất",
+        "summary": "Giao dịch đã hoàn tất được ghi vào tiêu đề khối Proof-of-Work gọn nhẹ 134 byte cùng trạng thái UTXO nén tiền tố và có thể kiểm chứng ngay trên Lotus Explorer.",
+        "field1Label": "Mã giao dịch",
+        "field1Value": "1dbb9f9d…d1e151fc (TxId dạng Merkle)",
+        "field2Label": "Cam kết tiêu đề",
+        "field2Value": "Tiêu đề 134 B + utxo_root",
+        "field3Label": "Xác minh công khai",
+        "field3Value": "Kiểm chứng qua Explorer & Chronik"
       }
     }
   }

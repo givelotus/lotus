@@ -2,6 +2,7 @@
 const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
 import { TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
+import NetworkPulse from '../components/NetworkPulse.vue'
 
 const { t } = useI18n({ useScope: 'global' })
 const route = useRoute()
@@ -146,6 +147,8 @@ useSeoMeta({
         <figcaption><a :href="currentLensMeta.topQuote.wiki" target="_blank" rel="noopener noreferrer"><strong>{{ t(`home.quotes.${currentLensMeta.topQuote.key}.author`) }}</strong></a> · {{ t(`home.quotes.${currentLensMeta.topQuote.key}.source`) }}</figcaption>
       </figure>
     </section>
+
+    <NetworkPulse />
 
     <section class="next mission-statement" aria-labelledby="mission-heading">
       <h2 id="mission-heading">{{ t(`home.lenses.${activeLens}.missionHeading`) }}</h2>

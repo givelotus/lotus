@@ -128,7 +128,8 @@
     "currencyCompLab": "Lab ng Kumpetisyon ng Salapi",
     "economicRapture": "Modelo ng Adopsyon at Suplay",
     "whatIsCrypto": "Ano ang Cryptocurrency?",
-    "mineFree": "Mag-mine nang Libre"
+    "mineFree": "Mag-mine nang Libre",
+    "brand": "Tatak at Media Kit"
   },
   "language": {
     "label": "Wika",
@@ -500,7 +501,7 @@
       "sourceBuild": "Pag-build sa macOS / ARM64"
     },
     "compiler": {
-      "tag": "Compiler · v0.2.0 · edisyon \"2026.2\"",
+      "tag": "Compiler · v0.3.0 · edisyon \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Kino-compile ang mga kontrata ng Lotus Language at mga patakaran ng token sa Lotus VM P03 bytecode, mga MAST tree, at typed ABI bindings na may static na hangganan ng ",
@@ -986,7 +987,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · Wika at VM",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · Wika at VM",
         "body": "Mag-compile ng mga covenant ng edisyon 2026.2 na may mga nominal na uri ng hash, deklaratibong estado, static na hangganan ng compute, at mga na-audit na karaniwang template.",
         "primaryLink": "I-install sa npm ↗",
         "secondaryLink": "Sanggunian ng wika"
@@ -1641,7 +1642,8 @@
     "hero": {
       "languageRef": "Sanggunian ng Wika ng Lotus",
       "vmSpec": "Espesipikasyon ng Lotus VM",
-      "exchangeIntegration": "Integrasyon ng exchange"
+      "exchangeIntegration": "Integrasyon ng exchange",
+      "playground": "Buksan ang Contract Playground"
     },
     "showcase": {
       "aria": "Halimbawa ng Wika ng Lotus edisyon 2026.2",
@@ -1699,7 +1701,7 @@
       "heading": "Stack ng protocol",
       "compiler": {
         "title": "Lotus Compiler at Standard Contracts",
-        "meta": "{'@'}givelotus/compiler v0.2.0 · edisyon \"2026.2\"",
+        "meta": "{'@'}givelotus/compiler v0.3.0 · edisyon \"2026.3\"",
         "body": "Statically typed na wika ng kontrata na nagko-compile sa Stack + MAST bytecode (Spec P03), mga policy tree, at typed ABI bindings. I-install gamit ang npm o standalone tarball, kasama ang mga compile-verified na std/ template na may compile-time na hangganang staticInvocationCu.",
         "linkLabel": "Sanggunian ng wika"
       },
@@ -3295,6 +3297,296 @@
         "tab": "Cypherpunk & Tagapagtayo (Hayek)",
         "bestFor": "Pinakamainam para sa mga hackerspace, open-source meetup, mga grupo para sa privacy, at mga samahan para sa matatag na salapi. Sumisipi kay Friedrich Hayek (1984) tungkol sa pagpapakilala ng perang hindi mapipigilan, may QR → lotus.net/?for=builders.",
         "alt": "Lotus (XPI) Cypherpunk at Tagapagtayo Broadsheet Flyer na may sipi mula kay Friedrich Hayek at mai-scan na QR code"
+      }
+    }
+  },
+  "playground": {
+    "metaTitle": "Lotus Contract Playground",
+    "metaDescription": "Magsulat, mag-compile, at magsuri ng mga Lotus smart contract at mga sugnay na Design-by-Contract ng Edition 2026.3 direkta sa iyong browser.",
+    "backToDevelopers": "Bumalik sa Mga Developer",
+    "eyebrow": "Browser Compiler · {name} v{version}",
+    "heading": "Lotus Contract Playground",
+    "lead": "Magsulat, mag-lint, at mag-compile ng mga kontratang Lotus sa P03 bytecode, BranchRoot MAST tree, at semantikong DbC sa iyong browser—walang install, walang server round-trip.",
+    "languageSpecLink": "Sanggunian ng Wika ng Lotus",
+    "controls": {
+      "presetLabel": "Preset",
+      "presetAria": "Pumili ng preset ng kontrata",
+      "contractLabel": "Target na kontrata",
+      "contractAria": "Pumili ng target na kontrata sa source",
+      "editionLabel": "Edisyon",
+      "editionAria": "Pumili ng edisyon ng compiler",
+      "editionAuto": "Mula sa pragma ({edition})",
+      "optimizerLabel": "Optimizer",
+      "optimizerAria": "Pumili ng bersyon ng optimizer",
+      "optimizerAuto": "Mula sa pragma / default",
+      "shareButton": "Ibahagi sa URL",
+      "shareCopied": "Nakopya ang link",
+      "resetButton": "I-reset"
+    },
+    "presets": {
+      "vaultDbc": "Vault (2026.3 DbC)",
+      "passkeyGuard": "PasskeyGuard (P-256)",
+      "htlc": "HTLC",
+      "fungibleToken": "Fungible Token",
+      "upgradableTokenRules": "Mga Panuntunan ng Upgradable Token"
+    },
+    "editor": {
+      "heading": "Source ng Kontrata",
+      "sourceAria": "Source code ng kontratang Lotus",
+      "bindingsHeading": "Mga Constructor Binding",
+      "noBindings": "Walang parameter ng constructor ang kontratang ito.",
+      "bindingInputAria": "Halaga para sa {name} ({type})",
+      "copySource": "Kopyahin ang code",
+      "copied": "Nakopya",
+      "loadingCompiler": "Ikinakarga ang compiler sa browser…",
+      "compilerLoadError": "Hindi maikarga ang compiler sa browser."
+    },
+    "status": {
+      "compiling": "Nagko-compile…",
+      "compiledClean": "Malinis na na-compile",
+      "compiledWarnings": "{count} babala sa lint",
+      "compileFailed": "{count} error sa compile",
+      "summaryMeta": "Edisyon {edition} · Optimizer {optimizer} · {methods} method"
+    },
+    "tabs": {
+      "ariaLabel": "Mga panel ng output ng compiler",
+      "diagnostics": "Mga Diagnostic at Lint",
+      "bytecode": "BranchRoot at Bytecode",
+      "semantics": "Semantics JSON",
+      "walletChecks": "Mga Pagsusuri ng Wallet"
+    },
+    "diagnosticsTab": {
+      "cleanTitle": "Walang error at walang babala sa lint",
+      "cleanBody": "Pumasa ang lahat ng static type check, merge-safety lint, at mga panuntunan ng Design-by-Contract.",
+      "verifyTitle": "Beripikasyon ng source ng artifact",
+      "verifyPassed": "Pumasa ang verifyArtifactSource() — muling nalilikha ng naka-embed na source at bindings ang artifact na ito byte-for-byte.",
+      "verifyFailed": "Error sa beripikasyon: {message}",
+      "clangOutput": "Output ng Compiler at Lint",
+      "helpLabel": "Tulong"
+    },
+    "bytecodeTab": {
+      "policyRoot": "Policy BranchRoot",
+      "treeRecipe": "Resipe ng puno",
+      "maxCu": "Max cu",
+      "maxBytes": "Max script",
+      "maxStack": "Max stack",
+      "methodsHeading": "Mga Na-compile na Method",
+      "arguments": "Mga Argumento",
+      "noArgs": "Wala",
+      "methodLeaf": "Method Leaf",
+      "merkleProof": "Patunay ng MAST",
+      "emptyProof": "Punong may iisang dahon (walang kapatid)",
+      "scriptHex": "P03 Script Hex",
+      "copyHex": "Kopyahin ang hex",
+      "staticCu": "{cu} cu",
+      "bytesCount": "{bytes} B",
+      "opcodesCount": "{count} ops",
+      "stackCount": "stack {count}",
+      "sigsCount": "{count} sig check",
+      "unavailable": "Ayusin muna ang compile error sa Mga Diagnostic at Lint upang masuri ang BranchRoot at P03 bytecode."
+    },
+    "semanticsTab": {
+      "schemaLabel": "Schema",
+      "semanticsHash": "Semantics BLAKE3 Hash",
+      "assumptions": "Mga Pagpapalagay ({count})",
+      "copyJson": "Kopyahin ang JSON",
+      "emptyTitle": "Walang inilabas na semantikong Design-by-Contract",
+      "emptyBody": "Magdagdag ng mga /// anotasyon ({'@'}entity, {'@'}notice, {'@'}assumption) o mga sugnay na invariant / in / out / wallet ng Edition 2026.3 upang maglabas ng lotus/contract-semantics/1.",
+      "unavailable": "Ayusin muna ang compile error sa Mga Diagnostic at Lint upang masuri ang Semantics JSON."
+    },
+    "walletChecksTab": {
+      "proofBannerTitle": "0 consensus byte · 0 consensus cu",
+      "proofBannerBody": "Ang mga sugnay ng wallet ay nako-compile sa P03 bytecode sa loob ng artifact.semantics at tumatakbo sa client SDK VM bago pumirma—nananatiling eksakto byte-for-byte ang policy.root at on-chain scriptHex.",
+      "clauseKindInvariant": "wallet invariant",
+      "clauseKindIn": "wallet in",
+      "clauseKindOut": "wallet out",
+      "readsLabel": "Binabasa",
+      "scriptHexLabel": "Pre-flight P03 scriptHex",
+      "bytesLabel": "{bytes} B off-chain",
+      "emptyTitle": "Walang mga sugnay na wallet sa kontratang ito",
+      "emptyBody": "Magdeklara ng mga bloke ng wallet invariant, wallet in, o wallet out sa Edition 2026.3 upang makabuo ng pre-flight client VM check na walang gastos on-chain.",
+      "unavailable": "Ayusin muna ang compile error sa Mga Diagnostic at Lint upang masuri ang Mga Pagsusuri ng Wallet."
+    }
+  },
+  "brand": {
+    "metaTitle": "Lotus Brand at Media Kit",
+    "metaDescription": "Opisyal na mga logo ng Lotus (XPI), vector mark, palette ng kulay, mga gabay sa pagpapangalan, at mga teksto para sa press.",
+    "eyebrow": "Media Kit",
+    "heading": "Lotus Brand at Media Kit",
+    "lead": "Opisyal na mga marka, kulay, gabay sa pagpapangalan, at handang-kopyahing paglalarawan para sa mga direktoryo, mamamahayag, exchange, at host ng komunidad.",
+    "downloadKitCta": "I-download ang Buong Media Kit (.zip)",
+    "stickersCta": "Mga Naililimbag na QR Sticker",
+    "copied": "Nakopya",
+    "copiedAnnouncement": "Nakopya sa clipboard.",
+    "logos": {
+      "heading": "Mga Logo at Marka",
+      "intro": "Gamitin ang opisyal na wordmark at marka ng bulaklak ng Lotus nang may sapat na espasyo sa maliwanag o madilim na background. Huwag banatin, palitan ng kulay, o baguhin ang hugis ng talulot.",
+      "lightPreview": "Maliwanag",
+      "darkPreview": "Madilim",
+      "downloadAsset": "I-download ({format})",
+      "items": {
+        "primary": {
+          "title": "Pangunahing Wordmark",
+          "description": "Pahalang na marka ng bulaklak at wordmark ng Lotus para sa mga header, press kit, at listahan ng partner."
+        },
+        "markSvg": {
+          "title": "Vector na Marka ng Bulaklak",
+          "description": "Malinaw at nasusukat na SVG ng silweta ng bulaklak ng Lotus para sa print, web, at high-DPI screen."
+        },
+        "iconPng": {
+          "title": "Parisukat na Icon",
+          "description": "Karaniwang transparent na PNG icon para sa mga badge ng app, favicon, at thumbnail sa direktoryo."
+        },
+        "icon512": {
+          "title": "High-Res na App Icon (512×512)",
+          "description": "Malaking parisukat na PNG icon na akma para sa mga app store, wallet, at exchange."
+        },
+        "shareCard": {
+          "title": "Social Share Card (1200×630)",
+          "description": "Opisyal na OpenGraph at social preview card na nagtatampok sa marka at tagline ng Lotus."
+        }
+      }
+    },
+    "palette": {
+      "heading": "Palette ng Kulay",
+      "intro": "Pinagpapares ng Lotus ang malalim na plum at lila sa mataas-na-contrast na tinta at malambot na ibabaw ng papel.",
+      "copyHex": "Kopyahin ang {hex}",
+      "swatches": {
+        "purple": {
+          "name": "Lilang Lotus",
+          "role": "Pangunahing accent at mga interactive na CTA"
+        },
+        "plum": {
+          "name": "Malalim na Plum",
+          "role": "Pangalawang accent at mga anino"
+        },
+        "ink": {
+          "name": "Tinta",
+          "role": "Pangunahing teksto at madilim na preview"
+        },
+        "tint": {
+          "name": "Banayad na Tint",
+          "role": "Mga callout at ibabaw ng card"
+        },
+        "paper": {
+          "name": "Papel",
+          "role": "Pangunahing maliwanag na background ng pahina"
+        }
+      }
+    },
+    "rules": {
+      "heading": "Mga Panuntunan sa Pangalan at Trademark",
+      "intro": "Pinananatiling malinaw ng pare-parehong pagpapangalan ang mga teknikal na dokumento, listahan, at salin.",
+      "namingTitle": "Pagpapangalan ng Protocol at Produkto",
+      "namingAlways": "Laging isulat ang \"Lotus\" at \"XPI\" kapag tinutukoy ang kasalukuyang protocol at yunit ng salapi.",
+      "namingNever": "Huwag kailanman lagyan ng unlaping \"V2\" o \"v2\" ang Lotus, mga tool, o mga pakete.",
+      "namingUntranslated": "Panatilihing hindi isinasalin ang mga pangalan ng produkto at protocol: Lotus, XPI, Vase, Rapture, Explorer, Snowstorm, at Lotusia.",
+      "trademarkTitle": "Atribusyon ng Trademark",
+      "trademarkBody": "Ang \"Lotus\" ay isang trademark na pagmamay-ari ni Shammah Chancellor. Lahat ng repositoryo at opisyal na distribusyon sa ilalim ng givelotus/ ay gumagamit ng marka nang may pahintulot.",
+      "usageNote": "Maaaring gamitin ng mga third-party na direktoryo, wallet, exchange, at press outlet ang mga asset na ito upang tumpak na tukuyin ang Lotus (XPI)."
+    },
+    "press": {
+      "heading": "Teksto para sa Press at Direktoryo",
+      "intro": "Mga handang-kopyahing buod para sa mga direktoryo ng software, tala ng paglabas, at pag-uulat sa media.",
+      "copyButton": "Kopyahin ang teksto",
+      "items": {
+        "oneSentence": {
+          "title": "Isang-pangungusap na buod",
+          "body": "Ang Lotus (XPI) ay isang bagong-simulang, trust-minimized na peer-to-peer Proof-of-Work monetary protocol na may sub-second na Snowstorm finality, mga katutubong token, at multi-branch MAST covenant."
+        },
+        "shortParagraph": {
+          "title": "Maikling talata",
+          "body": "Ang Lotus (XPI) ay peer-to-peer digital cash na idinisenyo para sa pang-araw-araw na pagbabayad at mga programmable na kasunduan. Ang pagpapalabas nito ay pinamamahalaan ng kahirapan sa pagmimina bilang signal, habang nagdaragdag ang Snowstorm ng sub-second finality sa ibabaw ng Proof-of-Work kasama ang mga katutubong token, mga address na Bech32m (xpi1...), at ang open-source na Vase wallet."
+        },
+        "technicalSummary": {
+          "title": "Teknikal na buod",
+          "body": "Pinagsasama ng Lotus (XPI) ang 134-byte na block header at prefix-compressed na UTXO tree commitment (utxo_root) sa sub-second na Snowstorm finality, mga katutubong token, at static compute-unit (cu) multi-branch MAST covenant VM. Nagko-compile at nagbe-verify ng mga kontrata ang mga developer gamit ang {'@'}givelotus/compiler, sinusuri ang chain sa pamamagitan ng naka-embed na Rust/C++ Chronik indexer at NNG pub/sub interface, at gumagawa ng mga app gamit ang Nakamoto TypeScript at Dart SDK."
+        }
+      }
+    },
+    "stickersCallout": {
+      "heading": "Naghahanap ng mga naililimbag na sticker at flyer?",
+      "body": "Mag-print ng mga handang-gupiting QR sticker sheet at lokal na flyer para sa mga meetup, tindahan, at kaganapan sa komunidad.",
+      "cta": "Buksan ang Mga Naililimbag na Sticker",
+      "communityCta": "Tuklasin ang Community Hub"
+    }
+  },
+  "pulse": {
+    "ariaLabel": "Live na katayuan ng Lotus testnet at mga detalye ng protocol",
+    "liveLabel": "Live na testnet",
+    "fallbackLabel": "Naberipikang protocol",
+    "heightLabel": "Taas ng block",
+    "heightValue": "#{height}",
+    "heightFallback": "PoW chain",
+    "finalityLabel": "Snowstorm finality",
+    "finalityValue": "<1s",
+    "headerLabel": "Mga block header",
+    "headerValue": "{bytes} B",
+    "explorerLink": "Buksan ang Explorer ↗"
+  },
+  "paymentWalkthrough": {
+    "eyebrow": "Interaktibong gabay · Walang pag-sign up",
+    "heading": "Subukan ang 1-segundong bayad sa Lotus",
+    "lead": "Hakbang-hakbang na makita ang totoong daloy ng pagbabayad sa Lotus dito mismo—walang setup ng wallet, account, o faucet na kailangan.",
+    "simulateCta": "Patakbuhin ang 1s finality timer",
+    "simulatingCta": "Pinapinal…",
+    "replayCta": "Ulitin ang 1s timer",
+    "timerLabel": "Timer ng finality",
+    "timerIdle": "Handa ({ms} ms)",
+    "timerRunning": "{ms} ms · Sumusuri sa Snowstorm",
+    "timerFinalized": "{ms} ms · Pinal na (<1s)",
+    "progressAria": "Progreso ng simulasyon ng bayad",
+    "tabsAria": "Mga hakbang ng bayad sa Lotus",
+    "explorerCta": "Suriin ang mga live block sa Explorer ↗",
+    "openVaseCta": "Subukan sa Vase",
+    "steps": {
+      "preview": {
+        "short": "1. I-preview ang mga output sa Vase",
+        "title": "Bumuo at i-verify ang eksaktong mga output sa Vase",
+        "badge": "Pre-flight check",
+        "summary": "Bago pumirma, sinusuri ng Vase ang bawat input, eksaktong halaga para sa tatanggap, address ng sukli, at static execution cost (cu) upang walang blind approval o sorpresang bayarin.",
+        "field1Label": "Ginastos na UTXO",
+        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field2Label": "Tatanggap at sukli",
+        "field2Value": "1.000000 XPI → txpi1q…9v4k · 0.249713 XPI sukli",
+        "field3Label": "Konserbasyon at bayarin",
+        "field3Value": "0.000287 XPI bayarin · 50% sinunog · 0 panganib ng revert"
+      },
+      "sign": {
+        "short": "2. BIP-340 Schnorr na lagda",
+        "title": "Pumirma nang lokal gamit ang BIP-340 Schnorr",
+        "badge": "Nasa device ang mga key",
+        "summary": "Pinipirmahan ng iyong key ang napiling MAST covenant branch sa sarili mong device gamit ang siksik na 64-byte na BIP-340 Schnorr signature—hindi kailanman inilalantad ang private key sa anumang server.",
+        "field1Label": "Landas ng covenant",
+        "field1Value": "path[0] → spend(sig)",
+        "field2Label": "Uri ng lagda",
+        "field2Value": "64 B BIP-340 Schnorr (SIGHASH_ALL)",
+        "field3Label": "Static compute budget",
+        "field3Value": "May hangganang cu · naberipika bago i-broadcast"
+      },
+      "snowstorm": {
+        "short": "3. Snowstorm <1s finality",
+        "title": "I-lock ang sub-second finality sa Snowstorm",
+        "badge": "Sub-second na pagtatapos",
+        "summary": "Nagsa-sample ang mga validator ng mga peer sa sabay-sabay na round ng Snowstorm sa ibabaw ng Proof-of-Work, na nagla-lock ng walang-salungat na transaksyon sa wala pang isang segundo.",
+        "field1Label": "Layer ng konsensus",
+        "field1Value": "Snowstorm finality polling sa ibabaw ng PoW",
+        "field2Label": "Naobserbahang pagtatapos",
+        "field2Value": "{ms} ms (target <1s)",
+        "field3Label": "Proteksyon sa double-spend",
+        "field3Value": "Hindi na mababawi kapag pinal na sa peer quorum"
+      },
+      "confirmed": {
+        "short": "4. Kumpirmado sa Explorer",
+        "title": "Nakatala sa 134-byte header at naka-index sa Explorer",
+        "badge": "Pinal na",
+        "summary": "Ang pinal na transaksyon ay nakatala sa isang siksik na 134-byte Proof-of-Work block header na may prefix-compressed UTXO state at agad na masusuri sa Lotus Explorer.",
+        "field1Label": "ID ng Transaksyon",
+        "field1Value": "1dbb9f9d…d1e151fc (Merkleized TxId)",
+        "field2Label": "Pangako ng header",
+        "field2Value": "134 B header + utxo_root",
+        "field3Label": "Pampublikong beripikasyon",
+        "field3Value": "Maberipika sa Explorer at Chronik"
       }
     }
   }

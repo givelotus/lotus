@@ -128,7 +128,8 @@
     "currencyCompLab": "मुद्रा प्रतिस्पर्धा लैब",
     "economicRapture": "अपनाने और आपूर्ति का मॉडल",
     "whatIsCrypto": "क्रिप्टोकरेंसी क्या है?",
-    "mineFree": "मुफ़्त माइन करें"
+    "mineFree": "मुफ़्त माइन करें",
+    "brand": "ब्रांड और मीडिया किट"
   },
   "language": {
     "label": "भाषा",
@@ -500,7 +501,7 @@
       "sourceBuild": "macOS / ARM64 बिल्ड"
     },
     "compiler": {
-      "tag": "कम्पाइलर · v0.2.0 · संस्करण \"2026.2\"",
+      "tag": "कम्पाइलर · v0.3.0 · संस्करण \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Lotus भाषा के कॉन्ट्रैक्ट्स और टोकन नीतियों को स्थिर ",
@@ -986,7 +987,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · भाषा और VM",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · भाषा और VM",
         "body": "नॉमिनल हैश टाइप्स, डिक्लेरेटिव स्टेट, स्थिर कंप्यूट सीमाओं और ऑडिट किए गए मानक टेम्पलेट्स के साथ edition 2026.2 कॉवनेंट्स कंपाइल करें।",
         "primaryLink": "npm पर इंस्टॉल करें ↗",
         "secondaryLink": "भाषा संदर्भ"
@@ -1641,7 +1642,8 @@
     "hero": {
       "languageRef": "Lotus भाषा संदर्भ",
       "vmSpec": "Lotus VM स्पेसिफिकेशन",
-      "exchangeIntegration": "एक्सचेंज इंटीग्रेशन"
+      "exchangeIntegration": "एक्सचेंज इंटीग्रेशन",
+      "playground": "कॉन्ट्रैक्ट प्लेग्राउंड खोलें"
     },
     "showcase": {
       "aria": "Lotus Language edition 2026.2 उदाहरण",
@@ -1699,7 +1701,7 @@
       "heading": "प्रोटोकॉल स्टैक",
       "compiler": {
         "title": "Lotus Compiler और मानक कॉन्ट्रैक्ट्स",
-        "meta": "{'@'}givelotus/compiler v0.2.0 · edition \"2026.2\"",
+        "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
         "body": "स्टैटिकली टाइप्ड कॉन्ट्रैक्ट भाषा जो Stack + MAST बाइटकोड (Spec P03), पॉलिसी ट्री और टाइप्ड ABI बाइंडिंग्स में कंपाइल होती है। npm या स्टैंडअलोन टारबॉल से इंस्टॉल करें, जिसमें कंपाइल-सत्यापित std/ टेम्पलेट्स और कंपाइल-टाइम staticInvocationCu सीमाएँ शामिल हैं।",
         "linkLabel": "भाषा संदर्भ"
       },
@@ -3295,6 +3297,296 @@
         "tab": "साइफ़रपंक और बिल्डर (Hayek)",
         "bestFor": "हैकरस्पेस, ओपन-सोर्स मीटअप, गोपनीयता समूहों और सुदृढ़ मुद्रा समूहों के लिए सर्वोत्तम। ऐसी मुद्रा लाने पर फ़्रीड्रिख़ हायेक (1984) के उद्धरण जिसे रोका न जा सके, और QR → lotus.net/?for=builders के साथ।",
         "alt": "फ़्रीड्रिख़ हायेक के उद्धरण और स्कैन करने योग्य QR कोड के साथ Lotus (XPI) साइफ़रपंक और बिल्डर ब्रॉडशीट फ़्लायर"
+      }
+    }
+  },
+  "playground": {
+    "metaTitle": "Lotus कॉन्ट्रैक्ट प्लेग्राउंड",
+    "metaDescription": "सीधे अपने ब्राउज़र में Lotus स्मार्ट कॉन्ट्रैक्ट और Edition 2026.3 डिज़ाइन-बाय-कॉन्ट्रैक्ट (DbC) क्लॉज़ लिखें, संकलित करें और जांचें।",
+    "backToDevelopers": "डेवलपर्स पर लौटें",
+    "eyebrow": "ब्राउज़र कंपाइलर · {name} v{version}",
+    "heading": "Lotus कॉन्ट्रैक्ट प्लेग्राउंड",
+    "lead": "बिना इंस्टॉलेशन और बिना सर्वर राउंड-ट्रिप के अपने ब्राउज़र में Lotus कॉन्ट्रैक्ट लिखें, लिंट करें और P03 बाइटकोड, BranchRoot MAST ट्री व DbC अर्थशास्त्र में संकलित करें।",
+    "languageSpecLink": "Lotus भाषा संदर्भ",
+    "controls": {
+      "presetLabel": "प्रीसेट",
+      "presetAria": "कॉन्ट्रैक्ट प्रीसेट चुनें",
+      "contractLabel": "लक्ष्य कॉन्ट्रैक्ट",
+      "contractAria": "सोर्स में लक्ष्य कॉन्ट्रैक्ट चुनें",
+      "editionLabel": "संस्करण",
+      "editionAria": "कंपाइलर संस्करण चुनें",
+      "editionAuto": "pragma से ({edition})",
+      "optimizerLabel": "ऑप्टिमाइज़र",
+      "optimizerAria": "ऑप्टिमाइज़र संस्करण चुनें",
+      "optimizerAuto": "pragma / डिफ़ॉल्ट से",
+      "shareButton": "URL से साझा करें",
+      "shareCopied": "लिंक कॉपी हुआ",
+      "resetButton": "रीसेट करें"
+    },
+    "presets": {
+      "vaultDbc": "Vault (2026.3 DbC)",
+      "passkeyGuard": "PasskeyGuard (P-256)",
+      "htlc": "HTLC",
+      "fungibleToken": "फंजीबल टोकन",
+      "upgradableTokenRules": "अपग्रेड करने योग्य टोकन नियम"
+    },
+    "editor": {
+      "heading": "कॉन्ट्रैक्ट सोर्स",
+      "sourceAria": "Lotus कॉन्ट्रैक्ट सोर्स कोड",
+      "bindingsHeading": "कंस्ट्रक्टर बाइंडिंग्स",
+      "noBindings": "इस कॉन्ट्रैक्ट में कोई कंस्ट्रक्टर पैरामीटर नहीं है।",
+      "bindingInputAria": "{name} ({type}) के लिए मान",
+      "copySource": "सोर्स कॉपी करें",
+      "copied": "कॉपी हो गया",
+      "loadingCompiler": "ब्राउज़र कंपाइलर लोड हो रहा है…",
+      "compilerLoadError": "ब्राउज़र कंपाइलर लोड नहीं हो सका।"
+    },
+    "status": {
+      "compiling": "संकलित हो रहा है…",
+      "compiledClean": "त्रुटि-रहित संकलित",
+      "compiledWarnings": "{count} लिंट चेतावनी",
+      "compileFailed": "{count} संकलन त्रुटि",
+      "summaryMeta": "संस्करण {edition} · ऑप्टिमाइज़र {optimizer} · {methods} मेथड"
+    },
+    "tabs": {
+      "ariaLabel": "कंपाइलर आउटपुट पैनल",
+      "diagnostics": "डायग्नॉस्टिक्स और लिंट",
+      "bytecode": "BranchRoot और बाइटकोड",
+      "semantics": "सीमैंटिक्स JSON",
+      "walletChecks": "वॉलेट जांच"
+    },
+    "diagnosticsTab": {
+      "cleanTitle": "शून्य त्रुटियां और शून्य लिंट चेतावनियां",
+      "cleanBody": "सभी स्टैटिक टाइप जांच, मर्ज-सुरक्षा लिंट और डिज़ाइन-बाय-कॉन्ट्रैक्ट नियम सफल रहे।",
+      "verifyTitle": "आर्टिफैक्ट सोर्स सत्यापन",
+      "verifyPassed": "verifyArtifactSource() सफल — एम्बेड सोर्स और बाइंडिंग्स इस आर्टिफैक्ट को बाइट-दर-बाइट पुनः निर्मित करते हैं।",
+      "verifyFailed": "सत्यापन त्रुटि: {message}",
+      "clangOutput": "कंपाइलर और लिंट आउटपुट",
+      "helpLabel": "सहायता"
+    },
+    "bytecodeTab": {
+      "policyRoot": "पॉलिसी BranchRoot",
+      "treeRecipe": "ट्री संरचना",
+      "maxCu": "अधिकतम cu",
+      "maxBytes": "अधिकतम स्क्रिप्ट",
+      "maxStack": "अधिकतम स्टैक",
+      "methodsHeading": "संकलित मेथड्स",
+      "arguments": "तर्क",
+      "noArgs": "कोई नहीं",
+      "methodLeaf": "मेथड लीफ",
+      "merkleProof": "MAST प्रमाण",
+      "emptyProof": "एकल-पत्ती ट्री (कोई सहोदर नहीं)",
+      "scriptHex": "P03 स्क्रिप्ट Hex",
+      "copyHex": "Hex कॉपी करें",
+      "staticCu": "{cu} cu",
+      "bytesCount": "{bytes} B",
+      "opcodesCount": "{count} ऑप्स",
+      "stackCount": "स्टैक {count}",
+      "sigsCount": "{count} सिग जांच",
+      "unavailable": "BranchRoot और P03 बाइटकोड देखने के लिए डायग्नॉस्टिक्स और लिंट में संकलन त्रुटि ठीक करें।"
+    },
+    "semanticsTab": {
+      "schemaLabel": "स्कीमा",
+      "semanticsHash": "सीमैंटिक्स BLAKE3 हैश",
+      "assumptions": "मान्यताएं ({count})",
+      "copyJson": "JSON कॉपी करें",
+      "emptyTitle": "कोई डिज़ाइन-बाय-कॉन्ट्रैक्ट सीमैंटिक्स नहीं बना",
+      "emptyBody": "lotus/contract-semantics/1 उत्सर्जित करने के लिए /// एनोटेशन ({'@'}entity, {'@'}notice, {'@'}assumption) या Edition 2026.3 invariant / in / out / wallet क्लॉज़ जोड़ें।",
+      "unavailable": "सीमैंटिक्स JSON देखने के लिए डायग्नॉस्टिक्स और लिंट में संकलन त्रुटि ठीक करें।"
+    },
+    "walletChecksTab": {
+      "proofBannerTitle": "0 सर्वसम्मति बाइट्स · 0 सर्वसम्मति cu",
+      "proofBannerBody": "wallet क्लॉज़ artifact.semantics के भीतर P03 बाइटकोड में संकलित होते हैं और हस्ताक्षर से पहले क्लाइंट SDK VM में चलते हैं—जिससे policy.root और ऑन-चेन scriptHex बाइट-दर-बाइट अपरिवर्तित रहते हैं।",
+      "clauseKindInvariant": "wallet invariant",
+      "clauseKindIn": "wallet in",
+      "clauseKindOut": "wallet out",
+      "readsLabel": "पठन",
+      "scriptHexLabel": "प्री-फ्लाइट P03 scriptHex",
+      "bytesLabel": "{bytes} B ऑफ-चेन",
+      "emptyTitle": "इस कॉन्ट्रैक्ट में कोई wallet क्लॉज़ नहीं है",
+      "emptyBody": "शून्य ऑन-चेन लागत के साथ प्री-फ्लाइट क्लाइंट VM जांच बनाने के लिए Edition 2026.3 में wallet invariant, wallet in या wallet out ब्लॉक घोषित करें।",
+      "unavailable": "वॉलेट जांच देखने के लिए डायग्नॉस्टिक्स और लिंट में संकलन त्रुटि ठीक करें।"
+    }
+  },
+  "brand": {
+    "metaTitle": "Lotus ब्रांड और मीडिया किट",
+    "metaDescription": "आधिकारिक Lotus (XPI) लोगो, वेक्टर चिह्न, रंग पैलेट, नामकरण नियम और प्रेस विवरण।",
+    "eyebrow": "मीडिया किट",
+    "heading": "Lotus ब्रांड और मीडिया किट",
+    "lead": "निर्देशिकाओं, पत्रकारों, एक्सचेंजों और समुदाय आयोजकों के लिए आधिकारिक चिह्न, रंग टोकन, नामकरण नियम और कॉपी करने योग्य विवरण।",
+    "downloadKitCta": "पूरा मीडिया किट डाउनलोड करें (.zip)",
+    "stickersCta": "प्रिंट करने योग्य QR स्टिकर",
+    "copied": "कॉपी किया गया",
+    "copiedAnnouncement": "क्लिपबोर्ड पर कॉपी हो गया।",
+    "logos": {
+      "heading": "लोगो और चिह्न",
+      "intro": "हल्की या गहरी पृष्ठभूमि पर पर्याप्त खाली स्थान के साथ आधिकारिक Lotus वर्डमार्क और कमल चिह्न का उपयोग करें। पंखुड़ियों की ज्यामिति को न खींचें, न रंग बदलें और न विकृत करें।",
+      "lightPreview": "हल्का",
+      "darkPreview": "गहरा",
+      "downloadAsset": "{format} डाउनलोड करें",
+      "items": {
+        "primary": {
+          "title": "मुख्य वर्डमार्क",
+          "description": "हेडर, प्रेस किट और भागीदार सूचियों के लिए क्षैतिज Lotus पुष्प चिह्न और वर्डमार्क।"
+        },
+        "markSvg": {
+          "title": "वेक्टर पुष्प चिह्न",
+          "description": "प्रिंट, वेब और हाई-DPI स्क्रीन के लिए स्पष्ट, स्केलेबल SVG Lotus सिल्हूट।"
+        },
+        "iconPng": {
+          "title": "वर्गाकार आइकन",
+          "description": "ऐप बैज, फ़ेविकॉन और निर्देशिका थंबनेल के लिए मानक पारदर्शी PNG आइकन।"
+        },
+        "icon512": {
+          "title": "हाई-रेज़ ऐप आइकन (512×512)",
+          "description": "ऐप स्टोर, वॉलेट और एक्सचेंज लिस्टिंग के लिए उपयुक्त बड़ा वर्गाकार PNG आइकन।"
+        },
+        "shareCard": {
+          "title": "सोशल शेयर कार्ड (1200×630)",
+          "description": "Lotus चिह्न और टैगलाइन वाला आधिकारिक OpenGraph और सोशल प्रीव्यू कार्ड।"
+        }
+      }
+    },
+    "palette": {
+      "heading": "रंग पैलेट",
+      "intro": "Lotus गहरे प्लम और बैंगनी एक्सेंट को उच्च-कंट्रास्ट स्याही और नरम पेपर सतहों के साथ जोड़ता है।",
+      "copyHex": "{hex} कॉपी करें",
+      "swatches": {
+        "purple": {
+          "name": "Lotus बैंगनी",
+          "role": "प्राथमिक एक्सेंट और इंटरैक्टिव बटन"
+        },
+        "plum": {
+          "name": "गहरा प्लम",
+          "role": "द्वितीयक एक्सेंट और उभरी छायाएं"
+        },
+        "ink": {
+          "name": "स्याही",
+          "role": "मुख्य पाठ और गहरी प्रीव्यू सतह"
+        },
+        "tint": {
+          "name": "सॉफ्ट टिंट",
+          "role": "हाइलाइट बॉक्स और कार्ड सतह"
+        },
+        "paper": {
+          "name": "पेपर",
+          "role": "प्राथमिक हल्का पृष्ठभूमि रंग"
+        }
+      }
+    },
+    "rules": {
+      "heading": "नामकरण और ट्रेडमार्क नियम",
+      "intro": "सुसंगत नामकरण तकनीकी दस्तावेज़ों, सूचियों और अनुवादों को स्पष्ट रखता है।",
+      "namingTitle": "प्रोटोकॉल और उत्पाद नामकरण",
+      "namingAlways": "वर्तमान प्रोटोकॉल और मुद्रा इकाई के लिए हमेशा \"Lotus\" और \"XPI\" लिखें।",
+      "namingNever": "Lotus, टूल या पैकेज के आगे कभी भी \"V2\" या \"v2\" उपसर्ग न लगाएं।",
+      "namingUntranslated": "उत्पाद और प्रोटोकॉल के नाम अनूदित न करें: Lotus, XPI, Vase, Rapture, Explorer, Snowstorm, और Lotusia।",
+      "trademarkTitle": "ट्रेडमार्क स्वामित्व",
+      "trademarkBody": "\"Lotus\" Shammah Chancellor के स्वामित्व वाला ट्रेडमार्क है। givelotus/ के अंतर्गत सभी रिपॉजिटरी और आधिकारिक वितरण अनुमति के साथ इस चिह्न का उपयोग करते हैं।",
+      "usageNote": "तृतीय-पक्ष निर्देशिकाएं, वॉलेट, एक्सचेंज और प्रेस आउटलेट Lotus (XPI) का सटीक संदर्भ देने के लिए इन संपत्तियों का उपयोग कर सकते हैं।"
+    },
+    "press": {
+      "heading": "प्रेस और निर्देशिका सारांश",
+      "intro": "सॉफ़्टवेयर निर्देशिकाओं, रिलीज़ नोट्स और मीडिया कवरेज के लिए तुरंत कॉपी करने योग्य सारांश।",
+      "copyButton": "पाठ कॉपी करें",
+      "items": {
+        "oneSentence": {
+          "title": "एक-वाक्य सारांश",
+          "body": "Lotus (XPI) एक नए सिरे से निर्मित, न्यूनतम-विश्वास वाला पीयर-टू-पीयर Proof-of-Work मौद्रिक प्रोटोकॉल है जिसमें सब-सेकंड Snowstorm फाइनलिटी, मूल टोकन और बहु-शाखा MAST कोवेनेंट्स हैं।"
+        },
+        "shortParagraph": {
+          "title": "संक्षिप्त अनुच्छेद",
+          "body": "Lotus (XPI) रोज़मर्रा के भुगतान और प्रोग्रामेबल समझौतों के लिए डिज़ाइन किया गया पीयर-टू-पीयर डिजिटल कैश है। इसका उत्सर्जन खनन कठिनाई द्वारा नियंत्रित होता है, जबकि Snowstorm Proof-of-Work के ऊपर सब-सेकंड फाइनलिटी जोड़ता है और इसके साथ मूल टोकन, Bech32m पते (xpi1...) तथा ओपन-सोर्स Vase वॉलेट आते हैं।"
+        },
+        "technicalSummary": {
+          "title": "तकनीकी सारांश",
+          "body": "Lotus (XPI) 134-बाइट ब्लॉक हेडर और प्रीफ़िक्स-संपीड़ित UTXO ट्री प्रतिबद्धता (utxo_root) को Snowstorm सब-सेकंड फाइनलिटी, मूल टोकन और स्टैटिक कंप्यूट-यूनिट (cu) बहु-शाखा MAST कोवेनेंट VM के साथ जोड़ता है। डेवलपर्स {'@'}givelotus/compiler से कॉन्ट्रैक्ट संकलित व सत्यापित करते हैं, अंतर्निहित Rust/C++ Chronik इंडेक्सर व NNG pub/sub के माध्यम से चेन स्थिति जांचते हैं, और Nakamoto TypeScript व Dart SDK से वेब या मोबाइल ऐप बनाते हैं।"
+        }
+      }
+    },
+    "stickersCallout": {
+      "heading": "प्रिंट करने योग्य स्टिकर और फ़्लायर खोज रहे हैं?",
+      "body": "मीटअप, व्यापारियों और सामुदायिक आयोजनों के लिए काटने को तैयार QR स्टिकर शीट और स्थानीय फ़्लायर प्रिंट करें।",
+      "cta": "प्रिंट करने योग्य स्टिकर खोलें",
+      "communityCta": "समुदाय हब देखें"
+    }
+  },
+  "pulse": {
+    "ariaLabel": "लाइव Lotus टेस्टनेट स्थिति और प्रोटोकॉल विवरण",
+    "liveLabel": "लाइव टेस्टनेट",
+    "fallbackLabel": "सत्यापित प्रोटोकॉल",
+    "heightLabel": "ब्लॉक ऊंचाई",
+    "heightValue": "#{height}",
+    "heightFallback": "PoW चेन",
+    "finalityLabel": "Snowstorm फाइनलिटी",
+    "finalityValue": "<1s",
+    "headerLabel": "ब्लॉक हेडर",
+    "headerValue": "{bytes} B",
+    "explorerLink": "Explorer खोलें ↗"
+  },
+  "paymentWalkthrough": {
+    "eyebrow": "इंटरैक्टिव परिचय · बिना साइन-अप",
+    "heading": "1 सेकंड का Lotus भुगतान अनुभव करें",
+    "lead": "बिना वॉलेट सेटअप, खाता बनाए या फॉसेट की प्रतीक्षा किए यहीं वास्तविक Lotus भुगतान चक्र का चरण-दर-चरण अनुभव लें।",
+    "simulateCta": "1 सेकंड फाइनलिटी टाइमर चलाएं",
+    "simulatingCta": "पुष्टि हो रही है…",
+    "replayCta": "1 सेकंड टाइमर फिर चलाएं",
+    "timerLabel": "फाइनलिटी टाइमर",
+    "timerIdle": "तैयार ({ms} ms)",
+    "timerRunning": "{ms} ms · Snowstorm जांच जारी",
+    "timerFinalized": "{ms} ms · अंतिम पुष्टि (<1s)",
+    "progressAria": "भुगतान सिमुलेशन प्रगति",
+    "tabsAria": "Lotus भुगतान जीवनचक्र के चरण",
+    "explorerCta": "Explorer पर लाइव ब्लॉक देखें ↗",
+    "openVaseCta": "Vase में आज़माएं",
+    "steps": {
+      "preview": {
+        "short": "1. Vase में आउटपुट पूर्वावलोकन",
+        "title": "Vase में सटीक आउटपुट बनाएं और सत्यापित करें",
+        "badge": "पूर्व-जांच",
+        "summary": "हस्ताक्षर करने से पहले Vase हर इनपुट, सटीक प्राप्तकर्ता राशि, शेष पता और स्टैटिक निष्पादन लागत (cu) की पुष्टि करता है ताकि कोई अंधी स्वीकृति या अप्रत्याशित शुल्क न हो।",
+        "field1Label": "खर्च UTXO",
+        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field2Label": "प्राप्तकर्ता और शेष",
+        "field2Value": "1.000000 XPI → txpi1q…9v4k · 0.249713 XPI शेष",
+        "field3Label": "संरक्षण और शुल्क",
+        "field3Value": "0.000287 XPI शुल्क · 50% बर्न · 0 रिवर्ट जोखिम"
+      },
+      "sign": {
+        "short": "2. BIP-340 Schnorr हस्ताक्षर",
+        "title": "BIP-340 Schnorr से स्थानीय हस्ताक्षर करें",
+        "badge": "कुंजियां डिवाइस पर सुरक्षित",
+        "summary": "आपकी कुंजी आपके अपने डिवाइस पर कॉम्पैक्ट 64-बाइट BIP-340 Schnorr हस्ताक्षर से चुनी गई MAST कोवेनेंट शाखा पर हस्ताक्षर करती है—निजी कुंजियां कभी किसी सर्वर पर नहीं जातीं।",
+        "field1Label": "कोवेनेंट पथ",
+        "field1Value": "path[0] → spend(sig)",
+        "field2Label": "हस्ताक्षर योजना",
+        "field2Value": "64 B BIP-340 Schnorr (SIGHASH_ALL)",
+        "field3Label": "स्टैटिक कंप्यूट बजट",
+        "field3Value": "सीमित cu · प्रसारण से पहले सत्यापित"
+      },
+      "snowstorm": {
+        "short": "3. Snowstorm <1s फाइनलिटी",
+        "title": "Snowstorm से सब-सेकंड फाइनलिटी लॉक करें",
+        "badge": "सब-सेकंड निपटान",
+        "summary": "वैलिडेटर Proof-of-Work के ऊपर समानांतर Snowstorm राउंड में पियर्स का नमूना लेते हैं और दस मिनट प्रतीक्षा करने के बजाय एक सेकंड से कम समय में विवाद-मुक्त निपटान लॉक कर देते हैं।",
+        "field1Label": "सर्वसम्मति परत",
+        "field1Value": "PoW के ऊपर Snowstorm फाइनलिटी पोलिंग",
+        "field2Label": "देखा गया निपटान समय",
+        "field2Value": "{ms} ms (लक्ष्य <1s)",
+        "field3Label": "डबल-स्पेंड सुरक्षा",
+        "field3Value": "पियर कोरम द्वारा पुष्टि के बाद अपरिवर्तनीय"
+      },
+      "confirmed": {
+        "short": "4. Explorer पर पुष्ट",
+        "title": "134-बाइट हेडर में दर्ज और Explorer पर इंडेक्स्ड",
+        "badge": "अंतिम पुष्ट",
+        "summary": "अंतिम पुष्ट लेनदेन प्रीफ़िक्स-संपीड़ित UTXO स्थिति के साथ कॉम्पैक्ट 134-बाइट Proof-of-Work ब्लॉक हेडर में दर्ज होता है और Lotus Explorer पर तुरंत सत्यापित किया जा सकता है।",
+        "field1Label": "लेनदेन ID",
+        "field1Value": "1dbb9f9d…d1e151fc (मर्कलाइज़्ड TxId)",
+        "field2Label": "हेडर प्रतिबद्धता",
+        "field2Value": "134 B हेडर + utxo_root",
+        "field3Label": "सार्वजनिक सत्यापन",
+        "field3Value": "Explorer और Chronik से सत्यापन योग्य"
       }
     }
   }

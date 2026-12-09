@@ -128,7 +128,8 @@
     "currencyCompLab": "Lab Persaingan Mata Uang",
     "economicRapture": "Model Adopsi & Pasokan",
     "whatIsCrypto": "Apa itu Mata Uang Kripto?",
-    "mineFree": "Tambang Gratis"
+    "mineFree": "Tambang Gratis",
+    "brand": "Merek & Kit Media"
   },
   "language": {
     "label": "Bahasa",
@@ -500,7 +501,7 @@
       "sourceBuild": "Build macOS / ARM64"
     },
     "compiler": {
-      "tag": "Kompiler · v0.2.0 · edisi \"2026.2\"",
+      "tag": "Kompiler · v0.3.0 · edisi \"2026.3\"",
       "titlePrefix": "Kompiler Lotus (",
       "titleSuffix": ")",
       "bodyBefore": "Mengompilasi kontrak Lotus Language dan kebijakan token menjadi bytecode Lotus VM P03, pohon MAST, serta binding ABI bertipe dengan batas ",
@@ -986,7 +987,7 @@
       },
       "compiler": {
         "title": "Kompiler Lotus",
-        "subtitle": "{'@'}givelotus/compiler v0.2.0 · Bahasa & VM",
+        "subtitle": "{'@'}givelotus/compiler v0.3.0 · Bahasa & VM",
         "body": "Kompilasi covenant edisi 2026.2 dengan tipe hash nominal, status deklaratif, batas komputasi statis, dan templat standar yang telah diaudit.",
         "primaryLink": "Pasang di npm ↗",
         "secondaryLink": "Referensi bahasa"
@@ -1641,7 +1642,8 @@
     "hero": {
       "languageRef": "Referensi Bahasa Lotus",
       "vmSpec": "Spesifikasi Lotus VM",
-      "exchangeIntegration": "Integrasi bursa"
+      "exchangeIntegration": "Integrasi bursa",
+      "playground": "Buka Contract Playground"
     },
     "showcase": {
       "aria": "Contoh Lotus Language edisi 2026.2",
@@ -1699,7 +1701,7 @@
       "heading": "Tumpukan protokol",
       "compiler": {
         "title": "Kompiler Lotus & Kontrak Standar",
-        "meta": "{'@'}givelotus/compiler v0.2.0 · edisi \"2026.2\"",
+        "meta": "{'@'}givelotus/compiler v0.3.0 · edisi \"2026.3\"",
         "body": "Bahasa kontrak bertipe statis yang dikompilasi ke bytecode Stack + MAST (Spesifikasi P03), pohon kebijakan, dan binding ABI bertipe. Pasang melalui npm atau tarball mandiri, termasuk templat std/ terverifikasi kompilasi dengan batas staticInvocationCu saat kompilasi.",
         "linkLabel": "Referensi bahasa"
       },
@@ -3295,6 +3297,296 @@
         "tab": "Cypherpunk & Pembangun (Hayek)",
         "bestFor": "Cocok untuk hackerspace, pertemuan sumber terbuka, lingkaran privasi, dan kelompok uang sehat. Mengutip Friedrich Hayek (1984) tentang memperkenalkan uang yang tidak dapat dihentikan, dengan QR → lotus.net/?for=builders.",
         "alt": "Selebaran Cypherpunk dan Pembangun Lotus (XPI) dengan kutipan Friedrich Hayek dan kode QR yang dapat dipindai"
+      }
+    }
+  },
+  "playground": {
+    "metaTitle": "Lotus Contract Playground",
+    "metaDescription": "Tulis, kompilasi, dan periksa smart contract Lotus serta klausa Design-by-Contract Edisi 2026.3 langsung di browser Anda.",
+    "backToDevelopers": "Kembali ke Pengembang",
+    "eyebrow": "Kompiler di Browser · {name} v{version}",
+    "heading": "Lotus Contract Playground",
+    "lead": "Tulis, lint, dan kompilasi kontrak Lotus menjadi bytecode P03, pohon MAST BranchRoot, dan semantik Design-by-Contract di browser Anda—tanpa instalasi, tanpa bolak-balik server.",
+    "languageSpecLink": "Referensi Bahasa Lotus",
+    "controls": {
+      "presetLabel": "Preset",
+      "presetAria": "Pilih preset kontrak",
+      "contractLabel": "Kontrak target",
+      "contractAria": "Pilih kontrak target di sumber",
+      "editionLabel": "Edisi",
+      "editionAria": "Pilih edisi kompiler",
+      "editionAuto": "Dari pragma ({edition})",
+      "optimizerLabel": "Pengoptimal",
+      "optimizerAria": "Pilih versi pengoptimal",
+      "optimizerAuto": "Dari pragma / bawaan",
+      "shareButton": "Bagikan lewat URL",
+      "shareCopied": "Tautan disalin",
+      "resetButton": "Atur ulang"
+    },
+    "presets": {
+      "vaultDbc": "Vault (2026.3 DbC)",
+      "passkeyGuard": "PasskeyGuard (P-256)",
+      "htlc": "HTLC",
+      "fungibleToken": "Token Fungible",
+      "upgradableTokenRules": "Aturan Token Dapat Ditingkatkan"
+    },
+    "editor": {
+      "heading": "Sumber Kontrak",
+      "sourceAria": "Kode sumber kontrak Lotus",
+      "bindingsHeading": "Binding Konstruktor",
+      "noBindings": "Kontrak ini tidak memiliki parameter konstruktor.",
+      "bindingInputAria": "Nilai binding untuk {name} ({type})",
+      "copySource": "Salin sumber",
+      "copied": "Disalin",
+      "loadingCompiler": "Memuat kompiler di browser…",
+      "compilerLoadError": "Tidak dapat memuat kompiler di browser."
+    },
+    "status": {
+      "compiling": "Mengompilasi…",
+      "compiledClean": "Dikompilasi bersih",
+      "compiledWarnings": "{count} peringatan lint",
+      "compileFailed": "{count} galat kompilasi",
+      "summaryMeta": "Edisi {edition} · Pengoptimal {optimizer} · {methods} metode"
+    },
+    "tabs": {
+      "ariaLabel": "Panel keluaran kompiler",
+      "diagnostics": "Diagnostik & Lint",
+      "bytecode": "BranchRoot & Bytecode",
+      "semantics": "JSON Semantik",
+      "walletChecks": "Pemeriksaan Dompet"
+    },
+    "diagnosticsTab": {
+      "cleanTitle": "Nol galat dan nol peringatan lint",
+      "cleanBody": "Semua pemeriksaan tipe statis, lint keamanan penggabungan, dan aturan Design-by-Contract lulus.",
+      "verifyTitle": "Verifikasi sumber artefak",
+      "verifyPassed": "verifyArtifactSource() lulus — sumber dan binding tertanam mereproduksi artefak ini byte demi byte.",
+      "verifyFailed": "Galat verifikasi: {message}",
+      "clangOutput": "Keluaran Kompiler & Lint",
+      "helpLabel": "Bantuan"
+    },
+    "bytecodeTab": {
+      "policyRoot": "BranchRoot Kebijakan",
+      "treeRecipe": "Resep pohon",
+      "maxCu": "Maks cu",
+      "maxBytes": "Maks skrip",
+      "maxStack": "Maks tumpukan",
+      "methodsHeading": "Metode Terkompilasi",
+      "arguments": "Argumen",
+      "noArgs": "Tidak ada",
+      "methodLeaf": "Daun Metode",
+      "merkleProof": "Bukti MAST",
+      "emptyProof": "Pohon daun tunggal (tanpa saudara)",
+      "scriptHex": "Hex Skrip P03",
+      "copyHex": "Salin hex",
+      "staticCu": "{cu} cu",
+      "bytesCount": "{bytes} B",
+      "opcodesCount": "{count} op",
+      "stackCount": "tumpukan {count}",
+      "sigsCount": "{count} cek tanda tangan",
+      "unavailable": "Perbaiki galat kompilasi di Diagnostik & Lint untuk memeriksa BranchRoot dan bytecode P03."
+    },
+    "semanticsTab": {
+      "schemaLabel": "Skema",
+      "semanticsHash": "Hash BLAKE3 Semantik",
+      "assumptions": "Asumsi ({count})",
+      "copyJson": "Salin JSON",
+      "emptyTitle": "Tidak ada semantik Design-by-Contract yang dihasilkan",
+      "emptyBody": "Tambahkan anotasi /// ({'@'}entity, {'@'}notice, {'@'}assumption) atau klausa invariant / in / out / wallet Edisi 2026.3 untuk menghasilkan lotus/contract-semantics/1.",
+      "unavailable": "Perbaiki galat kompilasi di Diagnostik & Lint untuk memeriksa JSON Semantik."
+    },
+    "walletChecksTab": {
+      "proofBannerTitle": "0 byte konsensus · 0 cu konsensus",
+      "proofBannerBody": "Klausa wallet dikompilasi menjadi bytecode P03 di dalam artifact.semantics dan dijalankan di VM SDK klien sebelum menandatangani—membiarkan policy.root dan scriptHex on-chain tidak berubah byte demi byte.",
+      "clauseKindInvariant": "wallet invariant",
+      "clauseKindIn": "wallet in",
+      "clauseKindOut": "wallet out",
+      "readsLabel": "Membaca",
+      "scriptHexLabel": "P03 scriptHex pra-eksekusi",
+      "bytesLabel": "{bytes} B off-chain",
+      "emptyTitle": "Tidak ada klausa wallet dalam kontrak ini",
+      "emptyBody": "Deklarasikan blok wallet invariant, wallet in, atau wallet out di Edisi 2026.3 untuk menghasilkan pemeriksaan VM klien pra-eksekusi tanpa biaya on-chain.",
+      "unavailable": "Perbaiki galat kompilasi di Diagnostik & Lint untuk memeriksa Pemeriksaan Dompet."
+    }
+  },
+  "brand": {
+    "metaTitle": "Merek & Kit Media Lotus",
+    "metaDescription": "Logo resmi Lotus (XPI), marka vektor, palet warna, panduan penamaan, dan teks siap pakai untuk pers.",
+    "eyebrow": "Kit Media",
+    "heading": "Merek & Kit Media Lotus",
+    "lead": "Marka resmi, token warna, panduan penamaan, dan deskripsi siap salin untuk direktori, jurnalis, bursa, dan penyelenggara komunitas.",
+    "downloadKitCta": "Unduh Kit Media Lengkap (.zip)",
+    "stickersCta": "Stiker QR Siap Cetak",
+    "copied": "Disalin",
+    "copiedAnnouncement": "Disalin ke papan klip.",
+    "logos": {
+      "heading": "Logo & Marka",
+      "intro": "Gunakan wordmark dan marka bunga Lotus resmi dengan ruang kosong yang cukup pada latar terang atau gelap. Jangan meregangkan, mewarnai ulang, atau mengubah geometri kelopak.",
+      "lightPreview": "Terang",
+      "darkPreview": "Gelap",
+      "downloadAsset": "Unduh {format}",
+      "items": {
+        "primary": {
+          "title": "Wordmark Utama",
+          "description": "Marka bunga dan wordmark horizontal Lotus untuk header, kit pers, dan daftar mitra."
+        },
+        "markSvg": {
+          "title": "Marka Bunga Vektor",
+          "description": "SVG siluet bunga Lotus yang tajam dan terukur untuk cetak, web, dan layar DPI tinggi."
+        },
+        "iconPng": {
+          "title": "Ikon Persegi",
+          "description": "Ikon PNG transparan standar untuk lencana aplikasi, favicon, dan gambar mini direktori."
+        },
+        "icon512": {
+          "title": "Ikon Aplikasi Resolusi Tinggi (512×512)",
+          "description": "Ikon PNG persegi besar yang cocok untuk toko aplikasi, dompet, dan daftar bursa."
+        },
+        "shareCard": {
+          "title": "Kartu Berbagi Sosial (1200×630)",
+          "description": "Kartu OpenGraph dan pratinjau sosial resmi dengan marka dan slogan Lotus."
+        }
+      }
+    },
+    "palette": {
+      "heading": "Palet Warna",
+      "intro": "Lotus memadukan aksen plum tua dan ungu dengan tinta kontras tinggi serta permukaan kertas lembut.",
+      "copyHex": "Salin {hex}",
+      "swatches": {
+        "purple": {
+          "name": "Ungu Lotus",
+          "role": "Aksen utama & tombol CTA interaktif"
+        },
+        "plum": {
+          "name": "Plum Tua",
+          "role": "Aksen sekunder & bayangan terangkat"
+        },
+        "ink": {
+          "name": "Tinta",
+          "role": "Teks utama & permukaan pratinjau gelap"
+        },
+        "tint": {
+          "name": "Semburat Lembut",
+          "role": "Sorotan & permukaan kartu"
+        },
+        "paper": {
+          "name": "Kertas",
+          "role": "Latar belakang halaman terang utama"
+        }
+      }
+    },
+    "rules": {
+      "heading": "Aturan Penamaan & Merek Dagang",
+      "intro": "Penamaan yang konsisten menjaga dokumen teknis, pencatatan, dan terjemahan tetap jelas.",
+      "namingTitle": "Penamaan Protokol & Produk",
+      "namingAlways": "Selalu tulis \"Lotus\" dan \"XPI\" saat merujuk pada protokol dan satuan moneter saat ini.",
+      "namingNever": "Jangan pernah menambahkan awalan \"V2\" atau \"v2\" pada Lotus, alat, atau paket.",
+      "namingUntranslated": "Biarkan nama produk dan protokol tidak diterjemahkan: Lotus, XPI, Vase, Rapture, Explorer, Snowstorm, dan Lotusia.",
+      "trademarkTitle": "Atribusi Merek Dagang",
+      "trademarkBody": "\"Lotus\" adalah merek dagang milik Shammah Chancellor. Semua repositori dan distribusi resmi di bawah givelotus/ menggunakan merek ini dengan izin.",
+      "usageNote": "Direktori pihak ketiga, dompet, bursa, dan media pers dapat menggunakan aset ini untuk merujuk secara akurat kepada Lotus (XPI)."
+    },
+    "press": {
+      "heading": "Teks Standar Pers & Direktori",
+      "intro": "Ringkasan siap salin untuk direktori perangkat lunak, catatan rilis, dan liputan media.",
+      "copyButton": "Salin teks",
+      "items": {
+        "oneSentence": {
+          "title": "Ringkasan satu kalimat",
+          "body": "Lotus (XPI) adalah protokol moneter Proof-of-Work peer-to-peer rancang ulang yang meminimalkan kepercayaan dengan finalitas Snowstorm di bawah satu detik, token bawaan, dan kovenan MAST bercabang banyak."
+        },
+        "shortParagraph": {
+          "title": "Paragraf singkat",
+          "body": "Lotus (XPI) adalah uang tunai digital peer-to-peer yang dirancang untuk pembayaran harian dan perjanjian terprogram. Penerbitannya diatur oleh kesulitan penambangan sebagai sinyal adversarial, sementara Snowstorm melapisi finalitas di bawah satu detik di atas Proof-of-Work bersama token bawaan, alamat Bech32m (xpi1...), dan dompet sumber terbuka Vase."
+        },
+        "technicalSummary": {
+          "title": "Ringkasan teknis",
+          "body": "Lotus (XPI) menggabungkan header blok 134-byte dan komitmen pohon UTXO terkompresi prefiks (utxo_root) dengan finalitas Snowstorm sub-detik, token bawaan, serta VM kovenan MAST bercabang banyak beranggaran unit komputasi statis (cu). Pengembang mengompilasi dan memverifikasi kontrak dengan {'@'}givelotus/compiler, memeriksa status rantai lewat pengindeks Chronik Rust/C++ bawaan serta antarmuka NNG pub/sub, dan membangun aplikasi web atau seluler dengan SDK Nakamoto TypeScript dan Dart."
+        }
+      }
+    },
+    "stickersCallout": {
+      "heading": "Mencari stiker & selebaran siap cetak?",
+      "body": "Cetak lembar stiker QR siap potong dan selebaran lokal untuk meetup, pedagang, dan acara komunitas.",
+      "cta": "Buka Stiker Siap Cetak",
+      "communityCta": "Jelajahi Pusat Komunitas"
+    }
+  },
+  "pulse": {
+    "ariaLabel": "Status langsung testnet Lotus dan spesifikasi protokol",
+    "liveLabel": "Testnet langsung",
+    "fallbackLabel": "Protokol terverifikasi",
+    "heightLabel": "Tinggi blok",
+    "heightValue": "#{height}",
+    "heightFallback": "Rantai PoW",
+    "finalityLabel": "Finalitas Snowstorm",
+    "finalityValue": "<1s",
+    "headerLabel": "Header blok",
+    "headerValue": "{bytes} B",
+    "explorerLink": "Buka Explorer ↗"
+  },
+  "paymentWalkthrough": {
+    "eyebrow": "Panduan interaktif · Tanpa daftar",
+    "heading": "Rasakan pembayaran Lotus 1 detik",
+    "lead": "Ikuti siklus pembayaran Lotus nyata langkah demi langkah di sini—tanpa pasang dompet, buat akun, atau menunggu faucet.",
+    "simulateCta": "Jalankan pengatur waktu finalitas 1d",
+    "simulatingCta": "Memfinalisasi…",
+    "replayCta": "Putar ulang pengatur waktu 1d",
+    "timerLabel": "Pengatur waktu finalitas",
+    "timerIdle": "Siap ({ms} ms)",
+    "timerRunning": "{ms} ms · Memantau Snowstorm",
+    "timerFinalized": "{ms} ms · Final (<1s)",
+    "progressAria": "Progres simulasi pembayaran",
+    "tabsAria": "Langkah siklus pembayaran Lotus",
+    "explorerCta": "Lihat blok langsung di Explorer ↗",
+    "openVaseCta": "Coba di Vase",
+    "steps": {
+      "preview": {
+        "short": "1. Pratinjau keluaran di Vase",
+        "title": "Susun & verifikasi keluaran tepat di Vase",
+        "badge": "Pemeriksaan awal",
+        "summary": "Sebelum menandatangani apa pun, Vase memverifikasi setiap masukan, jumlah tujuan yang tepat, alamat kembalian, dan biaya eksekusi statis (cu) sehingga tidak ada persetujuan buta atau biaya tak terduga.",
+        "field1Label": "UTXO dibelanjakan",
+        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field2Label": "Penerima & kembalian",
+        "field2Value": "1.000000 XPI → txpi1q…9v4k · 0.249713 XPI kembalian",
+        "field3Label": "Konservasi & biaya",
+        "field3Value": "Biaya 0.000287 XPI · 50% dibakar · 0 risiko revert"
+      },
+      "sign": {
+        "short": "2. Tanda tangan Schnorr BIP-340",
+        "title": "Tandatangani secara lokal dengan BIP-340 Schnorr",
+        "badge": "Kunci tetap di perangkat",
+        "summary": "Kunci Anda menandatangani cabang kovenan MAST terpilih di perangkat Anda sendiri memakai tanda tangan ringkas 64-byte BIP-340 Schnorr—tanpa pernah membuka kunci privat ke server mana pun.",
+        "field1Label": "Jalur kovenan",
+        "field1Value": "path[0] → spend(sig)",
+        "field2Label": "Skema tanda tangan",
+        "field2Value": "64 B BIP-340 Schnorr (SIGHASH_ALL)",
+        "field3Label": "Anggaran komputasi statis",
+        "field3Value": "cu terikat · diverifikasi sebelum siar"
+      },
+      "snowstorm": {
+        "short": "3. Finalitas Snowstorm <1s",
+        "title": "Kunci finalitas sub-detik lewat Snowstorm",
+        "badge": "Penyelesaian sub-detik",
+        "summary": "Validator menyampel rekan secara paralel dalam putaran Snowstorm di atas Proof-of-Work, mengunci penyelesaian bebas konflik dalam kurang dari satu detik alih-alih menunggu sepuluh menit.",
+        "field1Label": "Lapisan konsensus",
+        "field1Value": "Jajak finalitas Snowstorm di atas PoW",
+        "field2Label": "Waktu penyelesaian teramati",
+        "field2Value": "{ms} ms (target <1s)",
+        "field3Label": "Ketahanan belanja ganda",
+        "field3Value": "Tidak dapat dibatalkan setelah kuorum rekan final"
+      },
+      "confirmed": {
+        "short": "4. Terkonfirmasi di Explorer",
+        "title": "Tercatat di header 134-byte & terindeks di Explorer",
+        "badge": "Final",
+        "summary": "Transaksi yang telah final dicatat ke dalam header blok Proof-of-Work 134-byte yang ringkas bersama status UTXO terkompresi prefiks dan langsung dapat diverifikasi di Lotus Explorer.",
+        "field1Label": "ID Transaksi",
+        "field1Value": "1dbb9f9d…d1e151fc (TxId ter-Merkle)",
+        "field2Label": "Komitmen header",
+        "field2Value": "Header 134 B + utxo_root",
+        "field3Label": "Verifikasi publik",
+        "field3Value": "Terverifikasi lewat Explorer & Chronik"
       }
     }
   }

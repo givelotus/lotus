@@ -21,9 +21,11 @@ if (process.env.LOTUS_PUBLIC_BUILD === '1') {
     '/faq/',
     '/downloads/',
     '/research/',
+    '/brand/',
+    '/developers/playground/',
   ]);
   const publicSections = new Set([
-    'bitcoin-economics', 'community', 'credit-money', 'currency-competition', 'developers', 'downloads', 'economic-rapture', 'ecosystem', 'faq', 'gameplan', 'get-started',
+    'bitcoin-economics', 'brand', 'community', 'credit-money', 'currency-competition', 'developers', 'downloads', 'economic-rapture', 'ecosystem', 'faq', 'gameplan', 'get-started',
     'history', 'learn', 'legacy', 'rapture', 'research', 'shop', 'updates',
     'wallets', 'tour', 'vision', 'why-lotus', 'writing',
   ]);
