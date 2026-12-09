@@ -11,11 +11,22 @@ class QRView extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
+    final controller = useMemoized(
+      () => MobileScannerController(
+        formats: const [BarcodeFormat.qrCode],
+        detectionSpeed: DetectionSpeed.noDuplicates,
+        autoStart: true,
+      ),
+      const [],
+    );
+    useEffect(() => controller.dispose, [controller]);
+
     final throttledOnScanResult = useMemoized(
       () => throttle(onScanResult, 1000),
       [onScanResult],
     );
     return MobileScanner(
+      controller: controller,
       fit: BoxFit.cover,
       onDetect: (capture) {
         final barcodes = capture.barcodes;
