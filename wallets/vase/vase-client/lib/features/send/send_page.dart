@@ -14,6 +14,8 @@ import 'package:vase/features/contacts/contacts_model.dart';
 import 'package:vase/features/contacts/device_contacts.dart';
 import 'package:vase/features/contacts/save_after_send_sheet.dart';
 import 'package:vase/features/numpad/numpad_view.dart';
+import 'package:vase/features/payreq/payreq_client.dart';
+import 'package:vase/features/payreq/payreq_crypto.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/wallet/tx_notes_store.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
@@ -49,11 +51,13 @@ class SendPage extends HookWidget {
     this.notesStore,
     this.contactsModel,
     this.deviceContacts,
+    this.payreqClient,
   }) : super(key: key);
 
   final TxNotesStore? notesStore;
   final ContactsModel? contactsModel;
   final DeviceContacts? deviceContacts;
+  final PayreqClient? payreqClient;
 
   @override
   Widget build(BuildContext context) {
@@ -62,10 +66,26 @@ class SendPage extends HookWidget {
     final addressCtrl = useTextEditingController();
     final noteCtrl = useTextEditingController();
     final selectedTag = useState('');
+    final noteHasText = useState(false);
+    final shareReceiptOverride = useState<bool?>(null);
     final verifiedHandle = useState<VaseHandleRecord?>(null);
     final handleLoading = useState(false);
     final handleError = useState<String?>(null);
     final lookupGeneration = useRef(0);
+
+    useEffect(() {
+      void listener() {
+        final hasText = noteCtrl.text.trim().isNotEmpty;
+        if (noteHasText.value != hasText) {
+          noteHasText.value = hasText;
+        }
+      }
+
+      noteCtrl.addListener(listener);
+      return () => noteCtrl.removeListener(listener);
+    }, [noteCtrl]);
+
+    final shareReceiptEnabled = shareReceiptOverride.value ?? noteHasText.value;
 
     amountCtrl.text = sendModel.amount > BigInt.zero
         ? formatAmount(amount: sendModel.amount)
@@ -396,6 +416,41 @@ class SendPage extends HookWidget {
                               ),
                             ),
                           ),
+                          if (verifiedHandle.value != null ||
+                              (!isHandle &&
+                                  sendModel.isPaymentCode(
+                                    network: context
+                                        .read<WalletModel>()
+                                        .network,
+                                  ))) ...[
+                            const SizedBox(height: 6),
+                            SwitchListTile.adaptive(
+                              key: const ValueKey('send-share-receipt-toggle'),
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              value: shareReceiptEnabled,
+                              activeThumbColor: LotusTokens.darkAccentPrimary,
+                              title: const Text(
+                                'Share note & my payment code with recipient',
+                                style: TextStyle(
+                                  color: LotusTokens.darkInkSecondary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              subtitle: const Text(
+                                'End-to-end encrypted receipt via Lotus blind inbox',
+                                style: TextStyle(
+                                  color: LotusTokens.darkInkMuted,
+                                  fontSize: 11,
+                                ),
+                              ),
+                              onChanged: (value) {
+                                HapticFeedback.selectionClick();
+                                shareReceiptOverride.value = value;
+                              },
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -446,7 +501,10 @@ class SendPage extends HookWidget {
                       verifiedHandle: currentHandle?.handle,
                       privateNote: noteCtrl.text,
                       privateTag: selectedTag.value,
+                      shareReceiptWithRecipient:
+                          paymentCode != null && shareReceiptEnabled,
                       notesStore: notesStore,
+                      payreqClient: payreqClient,
                       onSent: (txid) {
                         sentTxid = txid;
                       },
@@ -457,6 +515,7 @@ class SendPage extends HookWidget {
                           sendModel.clear();
                           noteCtrl.clear();
                           selectedTag.value = '';
+                          shareReceiptOverride.value = null;
                         }
                       },
                     ),
@@ -497,7 +556,9 @@ class TransactionModal extends HookWidget {
     this.verifiedHandle,
     this.privateNote = '',
     this.privateTag = '',
+    this.shareReceiptWithRecipient = false,
     this.notesStore,
+    this.payreqClient,
   });
 
   final String address;
@@ -508,7 +569,9 @@ class TransactionModal extends HookWidget {
   final String? verifiedHandle;
   final String privateNote;
   final String privateTag;
+  final bool shareReceiptWithRecipient;
   final TxNotesStore? notesStore;
+  final PayreqClient? payreqClient;
 
   @override
   Widget build(BuildContext context) {
@@ -519,7 +582,8 @@ class TransactionModal extends HookWidget {
     final recovered = useState(false);
     final closed = useState(false);
     final txid = transactionId.value;
-    final wallet = context.watch<WalletModel>().wallet;
+    final walletModel = context.watch<WalletModel>();
+    final wallet = walletModel.wallet;
 
     void consume(String? paymentId, {bool earlier = false}) {
       if (!context.mounted) return;
@@ -538,6 +602,35 @@ class TransactionModal extends HookWidget {
               tag: privateTag,
             ),
           ),
+        );
+      }
+      if (!earlier &&
+          paymentId != null &&
+          paymentId.isNotEmpty &&
+          paymentCode != null &&
+          shareReceiptWithRecipient) {
+        final senderPaymentCode = walletModel.paymentCodeAddress;
+        final envelope = PayreqEnvelope.paymentReceipt(
+          id: generatePayreqId(),
+          amountSats: amount.toInt(),
+          txid: paymentId,
+          note: privateNote.trim(),
+          tag: privateTag.trim(),
+          replyDestination: senderPaymentCode,
+          sender: PayreqSender(paymentCode: senderPaymentCode),
+        );
+        final client = payreqClient ?? PayreqClient();
+        final ownsClient = payreqClient == null;
+        unawaited(
+          client
+              .sendEnvelope(
+                recipientPaymentCode: paymentCode!,
+                envelope: envelope,
+              )
+              .then<void>((_) {}, onError: (Object _) {})
+              .whenComplete(() {
+                if (ownsClient) client.close();
+              }),
         );
       }
       if (!earlier && paymentId != null && paymentId.isNotEmpty) {

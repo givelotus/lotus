@@ -5,16 +5,23 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/lotus_tokens.dart';
+import 'package:vase/features/contacts/contacts_model.dart';
+import 'package:vase/features/contacts/device_contacts.dart';
+import 'package:vase/features/contacts/save_after_send_sheet.dart';
 import 'package:vase/features/notifications/inbox_controller.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/utils/currency.dart';
 
 /// Opens the [LotusTokens] Inbox / Activity bottom sheet showing actionable
-/// payment requests & security alerts alongside dismissible Lotus updates.
+/// payment requests, E2E payment receipts & security alerts alongside
+/// dismissible Lotus updates.
 Future<void> showInboxSheet(
   BuildContext context, {
   required InboxController controller,
   ValueChanged<InboxItem>? onPayRequest,
+  ValueChanged<InboxItem>? onSaveContact,
+  ContactsModel? contactsModel,
+  DeviceContacts deviceContacts = const DeviceContacts(),
 }) {
   controller.markAllRead();
   return showModalBottomSheet<void>(
@@ -29,6 +36,9 @@ Future<void> showInboxSheet(
     builder: (_) => _InboxSheetBody(
       controller: controller,
       onPayRequest: onPayRequest,
+      onSaveContact: onSaveContact,
+      contactsModel: contactsModel,
+      deviceContacts: deviceContacts,
     ),
   );
 }
@@ -37,10 +47,36 @@ class _InboxSheetBody extends StatelessWidget {
   const _InboxSheetBody({
     required this.controller,
     this.onPayRequest,
+    this.onSaveContact,
+    this.contactsModel,
+    this.deviceContacts = const DeviceContacts(),
   });
 
   final InboxController controller;
   final ValueChanged<InboxItem>? onPayRequest;
+  final ValueChanged<InboxItem>? onSaveContact;
+  final ContactsModel? contactsModel;
+  final DeviceContacts deviceContacts;
+
+  Future<void> _handleSaveContact(BuildContext context, InboxItem item) async {
+    HapticFeedback.lightImpact();
+    if (onSaveContact != null) {
+      onSaveContact!(item);
+      return;
+    }
+    final destination = (item.senderPaymentCode ?? item.destination)?.trim();
+    if (destination == null || destination.isEmpty) return;
+    final contacts =
+        contactsModel ?? Provider.of<ContactsModel?>(context, listen: false);
+    if (contacts == null) return;
+    await showSaveAfterSendSheet(
+      context,
+      destination: destination,
+      contactsModel: contacts,
+      deviceContacts: deviceContacts,
+      suggestedName: item.senderName,
+    );
+  }
 
   void _handlePay(BuildContext context, InboxItem item) {
     HapticFeedback.lightImpact();
@@ -172,6 +208,22 @@ class _InboxSheetBody extends StatelessWidget {
                                   onPay: item.kind == InboxItemKind.paymentRequest
                                       ? () => _handlePay(context, item)
                                       : null,
+                                  onSaveContact:
+                                      item.kind ==
+                                                  InboxItemKind
+                                                      .paymentReceipt &&
+                                              ((item.senderPaymentCode ??
+                                                          item.destination)
+                                                      ?.trim()
+                                                      .isNotEmpty ??
+                                                  false)
+                                          ? () => unawaited(
+                                                _handleSaveContact(
+                                                  context,
+                                                  item,
+                                                ),
+                                              )
+                                          : null,
                                   onDismiss: () {
                                     HapticFeedback.lightImpact();
                                     unawaited(controller.dismissItem(item.id));
@@ -263,23 +315,35 @@ class _NeedsActionCard extends StatelessWidget {
     required this.item,
     required this.onDismiss,
     this.onPay,
+    this.onSaveContact,
   });
 
   final InboxItem item;
   final VoidCallback? onPay;
+  final VoidCallback? onSaveContact;
   final VoidCallback onDismiss;
 
   @override
   Widget build(BuildContext context) {
     final isPayment = item.kind == InboxItemKind.paymentRequest;
+    final isReceipt = item.kind == InboxItemKind.paymentReceipt;
     final accent = isPayment
         ? LotusTokens.darkAccentPrimary
+        : isReceipt
+        ? LotusTokens.darkSemanticSuccess
         : LotusTokens.darkSemanticWarning;
     final accentBg = isPayment
         ? LotusTokens.darkAccentBg
+        : isReceipt
+        ? LotusTokens.darkSemanticSuccessBg
         : LotusTokens.darkSemanticWarningBg;
+    final borderColor = isPayment
+        ? LotusTokens.darkAccentBorder
+        : isReceipt
+        ? LotusTokens.darkSemanticSuccessBorder
+        : LotusTokens.darkSemanticWarningBorder;
     final amountText = item.amountSats != null && item.amountSats! > BigInt.zero
-        ? formatAmount(amount: item.amountSats!, maximumFractionDigits: 6)
+        ? '${isReceipt ? '+' : ''}${formatAmount(amount: item.amountSats!, maximumFractionDigits: 6)}'
         : null;
 
     return Container(
@@ -288,11 +352,7 @@ class _NeedsActionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: LotusTokens.darkSurfaceSubtle,
         borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
-        border: Border.all(
-          color: isPayment
-              ? LotusTokens.darkAccentBorder
-              : LotusTokens.darkSemanticWarningBorder,
-        ),
+        border: Border.all(color: borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -310,6 +370,8 @@ class _NeedsActionCard extends StatelessWidget {
                 child: Icon(
                   isPayment
                       ? Icons.request_quote_rounded
+                      : isReceipt
+                      ? Icons.call_received_rounded
                       : Icons.shield_outlined,
                   size: 18,
                   color: accent,
@@ -335,8 +397,10 @@ class _NeedsActionCard extends StatelessWidget {
                         if (amountText != null)
                           Text(
                             amountText,
-                            style: const TextStyle(
-                              color: LotusTokens.darkAccentText,
+                            style: TextStyle(
+                              color: isReceipt
+                                  ? LotusTokens.darkSemanticSuccessText
+                                  : LotusTokens.darkAccentText,
                               fontSize: LotusTokens.fontSizeSm,
                               fontWeight: FontWeight.w700,
                             ),
@@ -350,6 +414,32 @@ class _NeedsActionCard extends StatelessWidget {
                         style: const TextStyle(
                           color: LotusTokens.darkInkSecondary,
                           fontSize: 13,
+                        ),
+                      ),
+                    ],
+                    if (item.tag != null && item.tag!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: LotusTokens.darkSurfacePaper,
+                          borderRadius: BorderRadius.circular(
+                            LotusTokens.radiusPill,
+                          ),
+                          border: Border.all(
+                            color: LotusTokens.darkBorderDefault,
+                          ),
+                        ),
+                        child: Text(
+                          item.tag!.trim(),
+                          style: const TextStyle(
+                            color: LotusTokens.darkInkSecondary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
@@ -376,6 +466,27 @@ class _NeedsActionCard extends StatelessWidget {
                 ),
                 child: const Text('Dismiss'),
               ),
+              if (onSaveContact != null) ...[
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  key: ValueKey('inbox-save-contact-${item.id}'),
+                  onPressed: onSaveContact,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: LotusTokens.darkAccentPrimary,
+                    foregroundColor: LotusTokens.darkInkOnAccent,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                  ),
+                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+                  label: const Text(
+                    'Add to Contacts',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
               if (onPay != null) ...[
                 const SizedBox(width: 8),
                 FilledButton(
