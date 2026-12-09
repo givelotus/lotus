@@ -200,6 +200,7 @@ const moreLinks = [
   { to: "/rapture/", label: "rapture" },
   { to: "/gameplan/", label: "gameplan" },
   { to: "/community/", label: "community" },
+  { to: "/brand/", label: "brand" },
   { to: "/updates/", label: "updates" },
   { to: "/research/", label: "research" },
   { to: "/writing/", label: "writing" },

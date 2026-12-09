@@ -87,6 +87,7 @@ useHead({
           <p class="hub-links">
             <NuxtLink :to="lp('/community/flyers/')">{{ t('flyersPage.flyersCta') }}</NuxtLink> ·
             <NuxtLink :to="lp('/community/stickers/')">{{ t('communityPage.getInvolved.stickers.sheet') }}</NuxtLink> ·
+            <NuxtLink :to="lp('/brand/')">{{ t('navigation.brand') }}</NuxtLink> ·
             <a href="/assets/lotus-primary.png" download>{{ t('communityPage.getInvolved.stickers.wordmark') }}</a> ·
             <a href="/assets/lotus-icon.png" download>{{ t('communityPage.getInvolved.stickers.icon') }}</a>
           </p>

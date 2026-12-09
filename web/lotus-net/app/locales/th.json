@@ -128,7 +128,8 @@
     "currencyCompLab": "ห้องทดลองการแข่งขันสกุลเงิน",
     "economicRapture": "แบบจำลองการยอมรับและอุปทาน",
     "whatIsCrypto": "คริปโทเคอร์เรนซีคืออะไร?",
-    "mineFree": "ขุดฟรี"
+    "mineFree": "ขุดฟรี",
+    "brand": "ชุดแบรนด์และสื่อ"
   },
   "language": {
     "label": "ภาษา",
@@ -500,7 +501,7 @@
       "sourceBuild": "การคอมไพล์บน macOS / ARM64"
     },
     "compiler": {
-      "tag": "คอมไพเลอร์ · v0.2.0 · รุ่น \"2026.2\"",
+      "tag": "คอมไพเลอร์ · v0.3.0 · รุ่น \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "คอมไพล์สัญญา Lotus Language และนโยบายโทเคนเป็นไบต์โค้ด Lotus VM P03, โครงสร้าง MAST และ ABI bindings แบบมีชนิดข้อมูล พร้อมขอบเขตค่า ",
@@ -1641,7 +1642,8 @@
     "hero": {
       "languageRef": "คู่มืออ้างอิงภาษา Lotus",
       "vmSpec": "ข้อกำหนด Lotus VM",
-      "exchangeIntegration": "การเชื่อมต่อสำหรับกระดานเทรด"
+      "exchangeIntegration": "การเชื่อมต่อสำหรับกระดานเทรด",
+      "playground": "เปิด Playground สัญญา"
     },
     "showcase": {
       "aria": "ตัวอย่างภาษา Lotus รุ่น 2026.2",
@@ -1699,7 +1701,7 @@
       "heading": "สถาปัตยกรรมโปรโตคอล",
       "compiler": {
         "title": "Lotus Compiler และสัญญามาตรฐาน",
-        "meta": "{'@'}givelotus/compiler v0.2.0 · รุ่น \"2026.2\"",
+        "meta": "{'@'}givelotus/compiler v0.3.0 · รุ่น \"2026.3\"",
         "body": "ภาษาสัญญาแบบกำหนดชนิดข้อมูลคงที่ที่คอมไพล์เป็นไบต์โค้ด Stack + MAST (Spec P03) ต้นไม้นโยบาย และ ABI binding แบบมีชนิดข้อมูล ติดตั้งผ่าน npm หรือ tarball แบบสแตนด์อโลน พร้อมเทมเพลต std/ ที่ผ่านการตรวจสอบการคอมไพล์และมีขอบเขต staticInvocationCu ตั้งแต่ตอนคอมไพล์",
         "linkLabel": "คู่มืออ้างอิงภาษา"
       },
@@ -3295,6 +3297,296 @@
         "tab": "Cypherpunk & นักสร้าง (Hayek)",
         "bestFor": "เหมาะสำหรับ hackerspace มีตอัปโอเพนซอร์ส กลุ่มความเป็นส่วนตัว และกลุ่มเงินที่มั่นคง ยกคำกล่าวของ Friedrich Hayek (1984) เรื่องการนำเสนอเงินที่ไม่มีใครหยุดได้ พร้อม QR → lotus.net/?for=builders",
         "alt": "ใบปลิวขนาดใหญ่ Lotus (XPI) รุ่น Cypherpunk และนักพัฒนา พร้อมคำกล่าวของ Friedrich Hayek และคิวอาร์โค้ดที่สแกนได้"
+      }
+    }
+  },
+  "playground": {
+    "metaTitle": "Lotus Contract Playground",
+    "metaDescription": "เขียน คอมไพล์ และตรวจสอบสมาร์ตคอนแทรกต์ Lotus พร้อมเงื่อนไข Design-by-Contract รุ่น 2026.3 ได้โดยตรงในเบราว์เซอร์",
+    "backToDevelopers": "กลับไปหน้านักพัฒนา",
+    "eyebrow": "คอมไพเลอร์ในเบราว์เซอร์ · {name} v{version}",
+    "heading": "Lotus Contract Playground",
+    "lead": "เขียน ตรวจ lint และคอมไพล์สัญญา Lotus เป็นไบต์โค้ด P03 ต้นไม้ MAST BranchRoot และความหมายเชิง DbC ในเบราว์เซอร์—ไม่ต้องติดตั้ง ไม่ต้องส่งข้อมูลไปเซิร์ฟเวอร์",
+    "languageSpecLink": "คู่มืออ้างอิงภาษา Lotus",
+    "controls": {
+      "presetLabel": "ตัวอย่างสำเร็จรูป",
+      "presetAria": "เลือกตัวอย่างสัญญา",
+      "contractLabel": "สัญญาเป้าหมาย",
+      "contractAria": "เลือกสัญญาเป้าหมายในโค้ด",
+      "editionLabel": "รุ่นภาษา",
+      "editionAria": "เลือกรุ่นคอมไพเลอร์",
+      "editionAuto": "ตาม pragma ({edition})",
+      "optimizerLabel": "ตัวปรับแต่งโค้ด",
+      "optimizerAria": "เลือกรุ่นตัวปรับแต่งโค้ด",
+      "optimizerAuto": "ตาม pragma / ค่าเริ่มต้น",
+      "shareButton": "แชร์ผ่าน URL",
+      "shareCopied": "คัดลอกลิงก์แล้ว",
+      "resetButton": "รีเซ็ต"
+    },
+    "presets": {
+      "vaultDbc": "Vault (2026.3 DbC)",
+      "passkeyGuard": "PasskeyGuard (P-256)",
+      "htlc": "HTLC",
+      "fungibleToken": "โทเค็นที่ใช้แทนกันได้",
+      "upgradableTokenRules": "กฎโทเค็นที่อัปเกรดได้"
+    },
+    "editor": {
+      "heading": "ซอร์สโค้ดสัญญา",
+      "sourceAria": "ซอร์สโค้ดสัญญา Lotus",
+      "bindingsHeading": "ค่าพารามิเตอร์ตัวสร้าง",
+      "noBindings": "สัญญานี้ไม่มีพารามิเตอร์ตัวสร้าง",
+      "bindingInputAria": "ค่าสำหรับ {name} ({type})",
+      "copySource": "คัดลอกโค้ด",
+      "copied": "คัดลอกแล้ว",
+      "loadingCompiler": "กำลังโหลดคอมไพเลอร์ในเบราว์เซอร์…",
+      "compilerLoadError": "ไม่สามารถโหลดคอมไพเลอร์ในเบราว์เซอร์ได้"
+    },
+    "status": {
+      "compiling": "กำลังคอมไพล์…",
+      "compiledClean": "คอมไพล์ผ่านสมบูรณ์",
+      "compiledWarnings": "คำเตือน lint {count} รายการ",
+      "compileFailed": "ข้อผิดพลาดการคอมไพล์ {count} รายการ",
+      "summaryMeta": "รุ่น {edition} · ตัวปรับแต่ง {optimizer} · {methods} เมธอด"
+    },
+    "tabs": {
+      "ariaLabel": "แท็บผลลัพธ์คอมไพเลอร์",
+      "diagnostics": "ผลวินิจฉัยและ Lint",
+      "bytecode": "BranchRoot และไบต์โค้ด",
+      "semantics": "JSON ความหมาย",
+      "walletChecks": "การตรวจในกระเป๋าเงิน"
+    },
+    "diagnosticsTab": {
+      "cleanTitle": "ไม่มีข้อผิดพลาดและไม่มีคำเตือน lint",
+      "cleanBody": "การตรวจชนิดข้อมูลแบบสถิต lint ความปลอดภัยในการรวมแขนง และกฎ Design-by-Contract ผ่านทั้งหมด",
+      "verifyTitle": "การตรวจสอบซอร์สของอาร์ติแฟกต์",
+      "verifyPassed": "verifyArtifactSource() ผ่าน — ซอร์สโค้ดและค่าที่ฝังไว้สร้างอาร์ติแฟกต์นี้ซ้ำได้ตรงทุกไบต์",
+      "verifyFailed": "การตรวจสอบล้มเหลว: {message}",
+      "clangOutput": "ผลลัพธ์คอมไพเลอร์และ lint",
+      "helpLabel": "คำแนะนำ"
+    },
+    "bytecodeTab": {
+      "policyRoot": "Policy BranchRoot",
+      "treeRecipe": "สูตรโครงสร้างต้นไม้",
+      "maxCu": "cu สูงสุด",
+      "maxBytes": "ขนาดสคริปต์สูงสุด",
+      "maxStack": "สแต็กสูงสุด",
+      "methodsHeading": "เมธอดที่คอมไพล์แล้ว",
+      "arguments": "อาร์กิวเมนต์",
+      "noArgs": "ไม่มี",
+      "methodLeaf": "ใบของเมธอด",
+      "merkleProof": "หลักฐาน MAST",
+      "emptyProof": "ต้นไม้ใบเดียว (ไม่มีโหนดพี่น้อง)",
+      "scriptHex": "P03 Script Hex",
+      "copyHex": "คัดลอก hex",
+      "staticCu": "{cu} cu",
+      "bytesCount": "{bytes} B",
+      "opcodesCount": "{count} คำสั่ง",
+      "stackCount": "สแต็ก {count}",
+      "sigsCount": "ตรวจลายเซ็น {count} จุด",
+      "unavailable": "แก้ไขข้อผิดพลาดในแท็บผลวินิจฉัยและ Lint ก่อนเพื่อดู BranchRoot และไบต์โค้ด P03"
+    },
+    "semanticsTab": {
+      "schemaLabel": "สคีมา",
+      "semanticsHash": "แฮช BLAKE3 ของความหมาย",
+      "assumptions": "สมมติฐาน ({count})",
+      "copyJson": "คัดลอก JSON",
+      "emptyTitle": "ไม่มีข้อมูลความหมาย Design-by-Contract",
+      "emptyBody": "เพิ่มคำอธิบาย /// ({'@'}entity, {'@'}notice, {'@'}assumption) หรือเงื่อนไข invariant / in / out / wallet รุ่น 2026.3 เพื่อสร้าง lotus/contract-semantics/1",
+      "unavailable": "แก้ไขข้อผิดพลาดในแท็บผลวินิจฉัยและ Lint ก่อนเพื่อดู JSON ความหมาย"
+    },
+    "walletChecksTab": {
+      "proofBannerTitle": "0 ไบต์บนฉันทามติ · 0 cu บนฉันทามติ",
+      "proofBannerBody": "เงื่อนไข wallet คอมไพล์เป็นไบต์โค้ด P03 ภายใน artifact.semantics และรันใน VM ของ client SDK ก่อนลงนาม—ทำให้ policy.root และ scriptHex บนเชนคงเดิมทุกไบต์",
+      "clauseKindInvariant": "wallet invariant",
+      "clauseKindIn": "wallet in",
+      "clauseKindOut": "wallet out",
+      "readsLabel": "ค่าที่อ่าน",
+      "scriptHexLabel": "P03 scriptHex ตรวจล่วงหน้า",
+      "bytesLabel": "{bytes} B นอกเชน",
+      "emptyTitle": "สัญญานี้ไม่มีเงื่อนไข wallet",
+      "emptyBody": "ประกาศบล็อก wallet invariant, wallet in หรือ wallet out ในรุ่น 2026.3 เพื่อสร้างการตรวจสอบบน client VM ล่วงหน้าโดยไม่มีค่าใช้จ่ายบนเชน",
+      "unavailable": "แก้ไขข้อผิดพลาดในแท็บผลวินิจฉัยและ Lint ก่อนเพื่อดูการตรวจในกระเป๋าเงิน"
+    }
+  },
+  "brand": {
+    "metaTitle": "ชุดแบรนด์และสื่อของ Lotus",
+    "metaDescription": "โลโก้อย่างเป็นทางการของ Lotus (XPI) เครื่องหมายเวกเตอร์ ชุดสี หลักเกณฑ์การเรียกชื่อ และข้อความสำหรับสื่อมวลชน",
+    "eyebrow": "ชุดสื่อประชาสัมพันธ์",
+    "heading": "ชุดแบรนด์และสื่อของ Lotus",
+    "lead": "เครื่องหมายอย่างเป็นทางการ ค่าสี หลักเกณฑ์การเรียกชื่อ และคำอธิบายพร้อมคัดลอกสำหรับไดเรกทอรี นักข่าว กระดานเทรด และผู้จัดกิจกรรมชุมชน",
+    "downloadKitCta": "ดาวน์โหลดชุดสื่อทั้งหมด (.zip)",
+    "stickersCta": "สติกเกอร์ QR สำหรับพิมพ์",
+    "copied": "คัดลอกแล้ว",
+    "copiedAnnouncement": "คัดลอกไปยังคลิปบอร์ดแล้ว",
+    "logos": {
+      "heading": "โลโก้และเครื่องหมาย",
+      "intro": "ใช้โลโก้และสัญลักษณ์ดอกบัว Lotus อย่างเป็นทางการโดยเว้นพื้นที่ว่างรอบข้างอย่างเหมาะสมทั้งบนพื้นสว่างและพื้นมืด ห้ามยืด เปลี่ยนสี หรือแก้ไขรูปทรงกลีบดอก",
+      "lightPreview": "พื้นสว่าง",
+      "darkPreview": "พื้นมืด",
+      "downloadAsset": "ดาวน์โหลด {format}",
+      "items": {
+        "primary": {
+          "title": "โลโก้หลักพร้อมข้อความ",
+          "description": "เครื่องหมายดอกบัวและชื่อ Lotus แนวนอนสำหรับส่วนหัว ชุดสื่อ และรายชื่อพันธมิตร"
+        },
+        "markSvg": {
+          "title": "สัญลักษณ์ดอกบัวเวกเตอร์",
+          "description": "ไฟล์ SVG คมชัด ปรับขนาดได้อิสระสำหรับงานพิมพ์ เว็บ และหน้าจอความละเอียดสูง"
+        },
+        "iconPng": {
+          "title": "ไอคอนสี่เหลี่ยมจัตุรัส",
+          "description": "ไอคอน PNG พื้นหลังโปร่งใสมาตรฐานสำหรับแอป favicon และภาพย่อ"
+        },
+        "icon512": {
+          "title": "ไอคอนแอปความละเอียดสูง (512×512)",
+          "description": "ไอคอน PNG ขนาดใหญ่สำหรับสโตร์แอป กระเป๋าเงิน และกระดานเทรด"
+        },
+        "shareCard": {
+          "title": "การ์ดแชร์โซเชียล (1200×630)",
+          "description": "การ์ด OpenGraph และตัวอย่างโซเชียลอย่างเป็นทางการพร้อมโลโก้และสโลแกน Lotus"
+        }
+      }
+    },
+    "palette": {
+      "heading": "ชุดสี",
+      "intro": "Lotus ผสานโทนสีม่วงพลัมและม่วงเข้มเข้ากับสีหมึกความคมชัดสูงและพื้นผิวกระดาษนุ่มนวล",
+      "copyHex": "คัดลอก {hex}",
+      "swatches": {
+        "purple": {
+          "name": "ม่วง Lotus",
+          "role": "สีเน้นหลักและปุ่มโต้ตอบ"
+        },
+        "plum": {
+          "name": "พลัมเข้ม",
+          "role": "สีเน้นรองและเงาเสริมมิติ"
+        },
+        "ink": {
+          "name": "หมึก",
+          "role": "ข้อความหลักและพื้นผิวตัวอย่างโทนมืด"
+        },
+        "tint": {
+          "name": "พื้นแต้มสีอ่อน",
+          "role": "กล่องเน้นข้อความและพื้นหลังการ์ด"
+        },
+        "paper": {
+          "name": "กระดาษ",
+          "role": "พื้นหลังหน้าเว็บโทนสว่างหลัก"
+        }
+      }
+    },
+    "rules": {
+      "heading": "หลักเกณฑ์ชื่อและเครื่องหมายการค้า",
+      "intro": "การเรียกชื่ออย่างสม่ำเสมอช่วยให้เอกสารทางเทคนิค รายชื่อ และคำแปลชัดเจนตรงกัน",
+      "namingTitle": "การเรียกชื่อโปรโตคอลและผลิตภัณฑ์",
+      "namingAlways": "ใช้คำว่า \"Lotus\" และ \"XPI\" เสมอเมื่อกล่าวถึงโปรโตคอลปัจจุบันและหน่วยเงินตรา",
+      "namingNever": "ห้ามเติมคำนำหน้า \"V2\" หรือ \"v2\" หน้า Lotus เครื่องมือ หรือแพ็กเกจใดๆ",
+      "namingUntranslated": "คงชื่อผลิตภัณฑ์และโปรโตคอลโดยไม่แปล: Lotus, XPI, Vase, Rapture, Explorer, Snowstorm และ Lotusia",
+      "trademarkTitle": "การระบุสิทธิ์เครื่องหมายการค้า",
+      "trademarkBody": "\"Lotus\" เป็นเครื่องหมายการค้าของ Shammah Chancellor คลังโค้ดและการเผยแพร่อย่างเป็นทางการทั้งหมดภายใต้ givelotus/ ใช้เครื่องหมายนี้โดยได้รับอนุญาต",
+      "usageNote": "ไดเรกทอรี กระเป๋าเงิน กระดานเทรด และสื่อมวลชนสามารถใช้ไฟล์เหล่านี้เพื่ออ้างถึง Lotus (XPI) ได้อย่างถูกต้อง"
+    },
+    "press": {
+      "heading": "ข้อความแนะนำสำหรับสื่อและไดเรกทอรี",
+      "intro": "คำอธิบายพร้อมคัดลอกสำหรับไดเรกทอรีซอฟต์แวร์ บันทึกการเผยแพร่ และข่าวประชาสัมพันธ์",
+      "copyButton": "คัดลอกข้อความ",
+      "items": {
+        "oneSentence": {
+          "title": "สรุปหนึ่งประโยค",
+          "body": "Lotus (XPI) คือโปรโตคอลเงินตรา Proof-of-Work แบบเพียร์ทูเพียร์ที่ออกแบบใหม่โดยลดการพึ่งพาความไว้วางใจ พร้อมความสมบูรณ์แบบ Snowstorm ต่ำกว่าหนึ่งวินาที โทเค็นในตัว และโคเวแนนต์ MAST หลายแขนง"
+        },
+        "shortParagraph": {
+          "title": "ย่อหน้าสั้น",
+          "body": "Lotus (XPI) คือเงินสดดิจิทัลแบบเพียร์ทูเพียร์สำหรับการใช้จ่ายประจำวันและข้อตกลงที่ตั้งโปรแกรมได้ การออกเหรียญกำหนดโดยความยากในการขุดเป็นสัญญาณเชิงปฏิปักษ์ ขณะที่ Snowstorm เพิ่มความสมบูรณ์ระดับต่ำกว่าหนึ่งวินาทีบน Proof-of-Work พร้อมโทเค็นในตัว ที่อยู่ Bech32m (xpi1...) และกระเป๋าเงินโอเพนซอร์ส Vase"
+        },
+        "technicalSummary": {
+          "title": "สรุปเชิงเทคนิค",
+          "body": "Lotus (XPI) ผสานส่วนหัวบล็อกขนาด 134 ไบต์และการผูกมัดต้นไม้ UTXO แบบบีบอัดคำนำหน้า (utxo_root) เข้ากับความสมบูรณ์แบบ Snowstorm ต่ำกว่าหนึ่งวินาที โทเค็นในตัว และ VM โคเวแนนต์ MAST หลายแขนงที่มีหน่วยประมวลผลคงที่ (cu) นักพัฒนาสามารถคอมไพล์และตรวจยืนยันสัญญาด้วย {'@'}givelotus/compiler ตรวจสอบสถานะเชนผ่านตัวจัดดัชนี Chronik ที่ทำงานร่วมในโหนด (Rust/C++) และอินเทอร์เฟซ NNG pub/sub พร้อมสร้างแอปเว็บและมือถือด้วย Nakamoto TypeScript และ Dart SDK"
+        }
+      }
+    },
+    "stickersCallout": {
+      "heading": "กำลังมองหาสติกเกอร์และใบปลิวสำหรับพิมพ์?",
+      "body": "พิมพ์แผ่นสติกเกอร์ QR พร้อมตัดและใบปลิวประชาสัมพันธ์สำหรับงานมีตอัป ร้านค้า และกิจกรรมชุมชน",
+      "cta": "เปิดหน้าสติกเกอร์สำหรับพิมพ์",
+      "communityCta": "สำรวจศูนย์ชุมชน"
+    }
+  },
+  "pulse": {
+    "ariaLabel": "สถานะเทสต์เน็ต Lotus แบบเรียลไทม์และสเปกโปรโตคอล",
+    "liveLabel": "เทสต์เน็ตสด",
+    "fallbackLabel": "โปรโตคอลยืนยันแล้ว",
+    "heightLabel": "ความสูงบล็อก",
+    "heightValue": "#{height}",
+    "heightFallback": "เชน PoW",
+    "finalityLabel": "ความสมบูรณ์ Snowstorm",
+    "finalityValue": "<1s",
+    "headerLabel": "ส่วนหัวบล็อก",
+    "headerValue": "{bytes} B",
+    "explorerLink": "เปิด Explorer ↗"
+  },
+  "paymentWalkthrough": {
+    "eyebrow": "ตัวอย่างโต้ตอบ · ไม่ต้องสมัครสมาชิก",
+    "heading": "สัมผัสการชำระเงิน Lotus ภายใน 1 วินาที",
+    "lead": "ลองไล่ดูวงจรการชำระเงิน Lotus จริงได้ที่นี่—ไม่ต้องตั้งค่ากระเป๋าเงิน สร้างบัญชี หรือขอเหรียญทดสอบ",
+    "simulateCta": "เริ่มตัวจับเวลา 1 วินาที",
+    "simulatingCta": "กำลังยืนยันผล…",
+    "replayCta": "เล่นตัวจับเวลา 1 วินาทีซ้ำ",
+    "timerLabel": "ตัวจับเวลาความสมบูรณ์",
+    "timerIdle": "พร้อม ({ms} ms)",
+    "timerRunning": "{ms} ms · กำลังสอบถาม Snowstorm",
+    "timerFinalized": "{ms} ms · สมบูรณ์แล้ว (<1s)",
+    "progressAria": "ความคืบหน้าการจำลองการชำระเงิน",
+    "tabsAria": "ขั้นตอนวงจรการชำระเงิน Lotus",
+    "explorerCta": "ตรวจดูบล็อกสดบน Explorer ↗",
+    "openVaseCta": "ลองใช้งานใน Vase",
+    "steps": {
+      "preview": {
+        "short": "1. ตรวจดูเอาต์พุตใน Vase",
+        "title": "สร้างและตรวจสอบเอาต์พุตที่แน่นอนใน Vase",
+        "badge": "ตรวจสอบก่อนลงนาม",
+        "summary": "ก่อนลงนามใดๆ Vase จะตรวจสอบทุกอินพุต จำนวนเงินปลายทางที่แน่นอน ที่อยู่เงินทอน และต้นทุนการประมวลผลสถิต (cu) เพื่อไม่ให้มีการอนุมัติแบบมืดบอดหรือค่าธรรมเนียมรั่วไหล",
+        "field1Label": "UTXO ที่ใช้จ่าย",
+        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field2Label": "ผู้รับและเงินทอน",
+        "field2Value": "1.000000 XPI → txpi1q…9v4k · เงินทอน 0.249713 XPI",
+        "field3Label": "สมดุลและค่าธรรมเนียม",
+        "field3Value": "ค่าธรรมเนียม 0.000287 XPI · เผา 50% · ไม่มีความเสี่ยง revert"
+      },
+      "sign": {
+        "short": "2. ลงนาม BIP-340 Schnorr",
+        "title": "ลงนามบนอุปกรณ์ด้วย BIP-340 Schnorr",
+        "badge": "คีย์อยู่บนอุปกรณ์เสมอ",
+        "summary": "คีย์ของคุณลงนามแขนงโคเวแนนต์ MAST ที่เลือกบนอุปกรณ์ของคุณเองด้วยลายเซ็น BIP-340 Schnorr ขนาดกะทัดรัด 64 ไบต์—ไม่เปิดเผยคีย์ส่วนตัวต่อเซิร์ฟเวอร์ใดๆ",
+        "field1Label": "เส้นทางโคเวแนนต์",
+        "field1Value": "path[0] → spend(sig)",
+        "field2Label": "รูปแบบลายเซ็น",
+        "field2Value": "64 B BIP-340 Schnorr (SIGHASH_ALL)",
+        "field3Label": "งบประมาณการประมวลผลสถิต",
+        "field3Value": "cu จำกัดขอบเขต · ตรวจสอบก่อนกระจายข้อมูล"
+      },
+      "snowstorm": {
+        "short": "3. ความสมบูรณ์ Snowstorm <1s",
+        "title": "ล็อกความสมบูรณ์ต่ำกว่าหนึ่งวินาทีผ่าน Snowstorm",
+        "badge": "ปิดยอดต่ำกว่าหนึ่งวินาที",
+        "summary": "ผู้ตรวจสอบสุ่มถามเพื่อนร่วมเครือข่ายในรอบ Snowstorm แบบขนานบน Proof-of-Work เพื่อล็อกธุรกรรมที่ไร้ความขัดแย้งภายในไม่ถึงหนึ่งวินาทีแทนการรอสิบนาที",
+        "field1Label": "ชั้นฉันทามติ",
+        "field1Value": "การสุ่มยืนยัน Snowstorm บน PoW",
+        "field2Label": "เวลาปิดยอดที่สังเกตได้",
+        "field2Value": "{ms} ms (เป้าหมาย <1s)",
+        "field3Label": "การป้องกันการใช้ซ้ำ",
+        "field3Value": "เปลี่ยนแปลงไม่ได้เมื่อองค์ประชุมเครือข่ายยืนยันแล้ว"
+      },
+      "confirmed": {
+        "short": "4. ยืนยันบน Explorer",
+        "title": "บันทึกลงส่วนหัว 134 ไบต์และจัดดัชนีบน Explorer",
+        "badge": "สมบูรณ์แล้ว",
+        "summary": "ธุรกรรมที่สมบูรณ์แล้วถูกบันทึกลงในส่วนหัวบล็อก Proof-of-Work ขนาด 134 ไบต์พร้อมสถานะ UTXO แบบบีบอัดคำนำหน้า และตรวจสอบได้ทันทีบน Lotus Explorer",
+        "field1Label": "รหัสธุรกรรม",
+        "field1Value": "1dbb9f9d…d1e151fc (TxId แบบ Merkle)",
+        "field2Label": "การผูกมัดส่วนหัว",
+        "field2Value": "ส่วนหัว 134 B + utxo_root",
+        "field3Label": "การตรวจสอบสาธารณะ",
+        "field3Value": "ตรวจสอบได้ผ่าน Explorer และ Chronik"
       }
     }
   }
