@@ -138,10 +138,10 @@
       "eyebrow": "Free to join · Mine on your own computer · Zero buy-in",
       "headingPrefix": "Money is what ",
       "headingEmphasis": "we make it.",
-      "tagline": "Open, peer-to-peer digital cash—built so ordinary people can walk out of a rigged system together.",
+      "tagline": "Open, peer-to-peer digital cash—built to be something that can’t be printed, frozen, or stopped.",
       "missionHeading": "You haven’t failed—the system has failed you.",
       "promise": "You work full-time, do everything right, and still find yourself worrying if you can make ends meet—while the people closest to the money printer buy up everything in sight. You haven’t failed—the system has failed you. Our financial system itself is rigged: big finance prints and gives itself new money first—enriching themselves and their friends—while you bleed out working two jobs. The reason there will be no change is because the people who stand to lose from change have all the power. And the people who stand to gain from change have none of the power. Lotus gives us power back.",
-      "promise2": "Bitcoin gave us the tools to refuse an unfair economic system, but Satoshi vanished before it was complete. Instead of granting freedom, Bitcoin itself was co-opted by the financial powers who control the existing systems. Lotus finishes Satoshi’s vision—the idea that any two people should be able to transact without an intermediary, and that nobody should sit in a privileged position over how new money is created. Zero pre-mine, zero VCs, zero buy-in: mine it on your own computer in your spare time, pass it around, and walk out of a broken system together.",
+      "promise2": "Bitcoin gave us the tools to refuse an unfair economic system, but Satoshi vanished before it was complete. Instead of granting freedom, Bitcoin itself was co-opted by the financial powers who control the existing systems. Lotus finishes Satoshi’s vision—the idea that any two people should be able to transact without an intermediary, and that nobody should sit in a privileged position over how new money is created. Zero pre-mine, zero VCs, zero buy-in: you don’t need inherited wealth or Wall Street access to be early this time. The people who show up with time, attention, a computer, and willingness to actually use and build it—young people priced out of a future, and people in the Global South locked out of Western finance—are the early holders. When this tips the scales, it isn’t just “better payments”—it’s a peaceful, bottom-up generational and global wealth transfer away from the money-printer class and back to the people who actually showed up and built it. Mine your own coins on your own computer, use them with the people you trust, and build something that can’t be printed, frozen, or stopped.",
       "ctaWallet": "Vase Wallet",
       "ctaWhy": "Why Lotus?",
       "ctaDevelopers": "For Developers",
@@ -154,8 +154,60 @@
       "quote2": "When communication is mediated through centralized platforms, censorship is easy. When money is mediated through centralized rails, exclusion is trivial.",
       "quote2Title": "What Comes After Bitcoin"
     },
+    "lenses": {
+      "forLabel": "For:",
+      "ariaLabel": "Choose your perspective",
+      "everyone": {
+        "label": "Everyone",
+        "eyebrow": "Free to join · Mine on your PC · Zero buy-in",
+        "tagline": "Open, peer-to-peer digital cash—built to be something that can’t be printed, frozen, or stopped.",
+        "missionHeading": "You haven’t failed—the system has failed you.",
+        "promise": "You work full-time, do everything right, and still find yourself worrying if you can make ends meet—while the people closest to the money printer buy up everything in sight. You haven’t failed—the system has failed you. Our financial system itself is rigged: big finance prints and gives itself new money first—enriching themselves and their friends—while you bleed out working two jobs. The reason there will be no change is because the people who stand to lose from change have all the power. And the people who stand to gain from change have none of the power. Lotus gives us power back.",
+        "promise2": "Bitcoin gave us the tools to refuse an unfair economic system, but Satoshi vanished before it was complete. Instead of granting freedom, Bitcoin itself was co-opted by the financial powers who control the existing systems. Lotus finishes Satoshi’s vision—the idea that any two people should be able to transact without an intermediary, and that nobody should sit in a privileged position over how new money is created. Zero pre-mine, zero VCs, zero buy-in: you don’t need inherited wealth or Wall Street access to be early this time. The people who show up with time, attention, a computer, and willingness to actually use and build it—young people priced out of a future, and people in the Global South locked out of Western finance—are the early holders. When this tips the scales, it isn’t just “better payments”—it’s a peaceful, bottom-up generational and global wealth transfer away from the money-printer class and back to the people who actually showed up and built it. Mine your own coins on your own computer, use them with the people you trust, and build something that can’t be printed, frozen, or stopped."
+      },
+      "builders": {
+        "label": "Builders",
+        "eyebrow": "C++ & Rust · Adaptive PoW · MAST Covenants",
+        "tagline": "Open-source Proof-of-Work digital cash built to scale on-chain—zero pre-mine, zero VC cap table, verifiable from genesis.",
+        "primaryCta": "Developer portal →",
+        "missionHeading": "Real protocol engineering, not another VC token.",
+        "promise": "Bitcoin proved permissionless digital cash works, then froze at tiny blocks, 4-year halving shocks, and custodial L2s. Almost everything built since has been VC pre-mines, insider unlocks, or centralized sequencers dressed up as innovation. Lotus is a clean-slate Proof-of-Work engine built to finish the whitepaper: difficulty-anchored Adaptive PoW issuance with no price oracles, sub-second Snowstorm finality, native tokens, and statically bounded MAST covenants.",
+        "promise2": "Every line of lotusd, the embedded Chronik indexer, the lotus-compiler toolchain, and the Vase wallet is open source with published SHA256SUMS, protocol test vectors, and Linux/macOS/ARM64 builds. Public-goods funding is governed openly by users who can redirect it by voting. Inspect the code, run a node, and ship on rails nobody can pull out from under you."
+      },
+      "communities": {
+        "label": "Communities",
+        "eyebrow": "Zero usury · Local circles · Multi-sig",
+        "tagline": "Peaceable, person-to-person cash for neighbors, co-ops, homesteads, and fellowships—with no bank in the middle.",
+        "primaryCta": "Print broadsheet flyers →",
+        "missionHeading": "Build a decent local economy right where you live.",
+        "promise": "When money enters the world as interest-bearing debt from privileged banks, big finance buys up family homes and funds endless wars while honest labor barely covers food and shelter. Voting won’t heal a rigged monetary system—but a small, committed circle of neighbors who actually trade with one another can build a peaceable exit in plain sight.",
+        "promise2": "Lotus has no founders’ stash, no Wall Street backers, and zero buy-in. No one is asking for your savings. Mine your own coins on your own computer, gift 1% a month to friends or neighbors, hold shared community funds in non-custodial multi-sig treasuries, and build a local economy that can’t be printed, frozen, or stopped."
+      },
+      "global": {
+        "label": "Borderless",
+        "eyebrow": "Sub-second · No bank · No USDT freeze key",
+        "tagline": "Unfreezable cross-border cash for freelancers, families sending money home, and savers living under inflation.",
+        "primaryCta": "Open Vase Web →",
+        "missionHeading": "Keep what you earn—across every border.",
+        "promise": "Whether your local currency is losing half its value a year, a wire transfer skims 7% off money sent home to family, or a payment processor freezes an invoice for 180 days, you don’t need a lecture—you need spendable cash nobody can print away, skim, or lock you out of. Even dollar stablecoins like USDT and USDC carry issuer freeze keys and still bleed USD inflation.",
+        "promise2": "Vase runs straight in any browser with zero app store, zero bank account, and keys that stay on your device. Send or receive across borders in under a second for fractions of a cent, use reusable payment codes for privacy, top up mobile airtime, data, eSIMs, and gift cards directly on Lotus Top Up, and hold money that can’t be printed, frozen, or stopped."
+      },
+      "christians": {
+        "label": "Christians",
+        "eyebrow": "Zero usury · Peaceable mutual aid · No buy-in",
+        "tagline": "Plain, debt-free digital cash for families, parishes, and neighbors who want honest money outside war-finance.",
+        "missionHeading": "Why money is a moral question, not just a technical one.",
+        "promise": "For two thousand years, Christians recognized usury and debased weights as a quiet theft from working families. Today, almost all new money enters the world as interest-bearing debt from privileged banks—pricing families out of homes, straining marriages under two-job exhaustion, and funding endless wars without anyone’s consent.",
+        "promise2": "There is no founders’ stash, no Wall Street backing, and zero buy-in—no one is asking for your savings. Mine your own coins on your own computer, send to family or sister churches across borders without middlemen taking a cut, hold transparent multi-sig parish treasuries, and build something that can’t be printed, frozen, or stopped."
+      }
+    },
     "quotes": {
       "nextQuote": "Next quote",
+      "maurin": {
+        "text": "We must build a new society within the shell of the old, a society in which it is easier for people to be good.",
+        "author": "Peter Maurin",
+        "source": "Co-founder of the Catholic Worker"
+      },
       "satoshi2008": {
         "text": "What is needed is an electronic payment system based on cryptographic proof instead of trust, allowing any two willing parties to transact directly with each other without the need for a trusted third party.",
         "author": "Satoshi Nakamoto",
@@ -193,7 +245,7 @@
       "more": "Read the full case →",
       "card1": {
         "title": "Zero pre-mine. Zero VCs. Zero buy-in.",
-        "body": "Nobody is asking for your paycheck or selling you bags. Mine your own coins on your own computer—Lotus is worth whatever the people using it value it at."
+        "body": "No one is asking for your savings. Mine your own coins on your own computer—Lotus is worth whatever the people using it value it at."
       },
       "card2": {
         "title": "Tested against real history",
@@ -201,11 +253,11 @@
       },
       "card3": {
         "title": "Real engineering, built in the open",
-        "body": "Every line of lotusd, the Chronik indexer, the smart-contract compiler, and Vase wallet is open source. No vaporware. No black boxes."
+        "body": "Every line of lotusd, the Chronik indexer, the smart-contract compiler, and Vase wallet is open source—with published SHA256SUMS, protocol test vectors, Linux/macOS/ARM64 builds, and our open Adaptive PoW research paper, engineered to start grassroots and scale on-chain to global volume."
       },
       "card4": {
         "title": "Verify with your own hands",
-        "body": "Open Vase in your browser—no app store, no custodian, no bank account, no freeze key like USDT. Sub-second settlement, payment codes for privacy, and every rule and fee verified before you click Send."
+        "body": "Open Vase in your browser—no app store, no custodian, no bank account, no freeze key like USDT. Sub-second settlement, reusable payment codes, zero phone or email ID in Rapture, browser-local keys you can point at your own node, and native multi-sig covenants verified before you click Send."
       }
     },
     "whatComes": {
@@ -295,15 +347,16 @@
       "build": {
         "eyebrow": "02 · Build in the open",
         "title": "Ship on open-source rails—zero VC cap table",
-        "body": "Build wallets, local commerce tools, native tokens, and covenants on lotusd, Chronik, and our static-cost compiler. No permission, no foundation gatekeepers, zero protocol dev tax.",
+        "body": "Build wallets, local commerce tools, native tokens, and covenants on lotusd, Chronik, and our static-cost compiler. No permission, no VC cap table, and public-goods funding that users can redirect by voting.",
         "ctaPortal": "Developer portal",
         "ctaQuickstart": "Run the quickstart"
       },
       "seed": {
         "eyebrow": "03 · Seed a local circle",
         "title": "Start with 3–5 people you actually know",
-        "body": "Money only lives when it moves. Gift 1% a month to friends or neighbors, settle a real favor or freelance invoice in Vase, print stickers, and build the first real local loop in your city.",
-        "cta": "Read the Gameplan →"
+        "body": "Money only lives when it moves. Gift 1% a month to neighbors or your fellowship, run a shared multi-sig community treasury, print flyers and stickers for in-person handoffs, and build the first real local loop in your city.",
+        "cta": "Read the Gameplan →",
+        "flyersCta": "Print flyers & stickers"
       },
       "rally": {
         "eyebrow": "04 · Show up",
@@ -3215,6 +3268,40 @@
       "historyCta": "Read the History of Money",
       "whyLotusCta": "Why Lotus",
       "tourCta": "Take the 2-Minute Tour"
+    }
+  },
+  "flyersPage": {
+    "metaTitle": "Printable Broadsheet Flyers · Lotus (XPI)",
+    "metaDescription": "Download and print 8.5×11 Lotus (XPI) broadsheet flyers in three tailored editions—Universal (Keynes), Local Commons (Maurin), and Cypherpunk & Builder (Hayek).",
+    "backToCommunity": "← Back to Community",
+    "eyebrow": "8.5 × 11 in · Print-ready PDF & SVG",
+    "heading": "Printable broadsheet flyers",
+    "lead": "Pick the edition that fits your community—each includes a scannable QR code to lotus.net/tour and prints cleanly in color or cheap black-and-white photocopy.",
+    "tabsAria": "Choose broadsheet flyer edition",
+    "printTip": "Sized for US Letter (8.5 × 11 in) with generous margins—prints cleanly on standard office or home laser printers.",
+    "downloadPdf": "Download Print PDF",
+    "downloadSvg": "Download Vector SVG",
+    "flyersCta": "Printable broadsheet flyers →",
+    "nextHeading": "Need stickers or a local circle guide?",
+    "nextBody": "Pair these flyers with 24-up scannable QR stickers or read the Gameplan for seeding a local 3–5 person circle.",
+    "stickersCta": "Printable QR stickers",
+    "gameplanCta": "Read the Gameplan",
+    "editions": {
+      "broadsheet": {
+        "tab": "Keynes (1919)",
+        "bestFor": "Same broadsheet copy with John Maynard Keynes (1919) on how inflation secretly confiscates the wealth of citizens.",
+        "alt": "Lotus (XPI) Broadsheet Flyer — Keynes 1919 Edition"
+      },
+      "commons": {
+        "tab": "Hayek (1984)",
+        "bestFor": "Same broadsheet copy with Friedrich Hayek (1984) on introducing a money that governments cannot stop.",
+        "alt": "Lotus (XPI) Broadsheet Flyer — Hayek 1984 Edition"
+      },
+      "cypherpunk": {
+        "tab": "Satoshi (2008)",
+        "bestFor": "Same broadsheet copy with Satoshi Nakamoto (2008) on peer-to-peer electronic cash without trusted third parties.",
+        "alt": "Lotus (XPI) Broadsheet Flyer — Satoshi 2008 Edition"
+      }
     }
   },
   "simulationsPage": {

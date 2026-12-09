@@ -1,14 +1,63 @@
 <script setup>
 const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
+import { TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 
 const { t } = useI18n({ useScope: 'global' })
+const route = useRoute()
+const router = useRouter()
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 const vaseUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/live.html')
 const explorerUrl = computed(() => config.publicExplorer || 'https://explorer.lotus.net/')
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 const canJoin = computed(() => config.publicCitizens || (localReview.value && config.memberPilot))
+
+const VALID_LENSES = ['everyone', 'builders', 'communities', 'global', 'christians']
+function normalizeLens(val) {
+  const s = Array.isArray(val) ? val[0] : val
+  return VALID_LENSES.includes(s) ? s : 'everyone'
+}
+const activeLens = ref(normalizeLens(route.query.for))
+watch(() => route.query.for, (q) => {
+  const next = normalizeLens(q)
+  if (next !== activeLens.value) activeLens.value = next
+})
+function onSelectLens(next) {
+  const valid = normalizeLens(next)
+  activeLens.value = valid
+  const nextQuery = { ...route.query }
+  if (valid === 'everyone') {
+    delete nextQuery.for
+  } else {
+    nextQuery.for = valid
+  }
+  router.replace({ query: nextQuery })
+}
+
+const LENS_CONFIG = {
+  everyone: {
+    topQuote: { key: 'satoshi2008', wiki: 'https://en.wikipedia.org/wiki/Satoshi_Nakamoto' },
+    closingQuote: { key: 'hayek1984', wiki: 'https://en.wikipedia.org/wiki/Friedrich_Hayek' },
+  },
+  builders: {
+    topQuote: { key: 'satoshi2008', wiki: 'https://en.wikipedia.org/wiki/Satoshi_Nakamoto' },
+    closingQuote: { key: 'hayek1984', wiki: 'https://en.wikipedia.org/wiki/Friedrich_Hayek' },
+  },
+  communities: {
+    topQuote: { key: 'maurin', wiki: 'https://en.wikipedia.org/wiki/Peter_Maurin' },
+    closingQuote: { key: 'keynes1919', wiki: 'https://en.wikipedia.org/wiki/John_Maynard_Keynes' },
+  },
+  global: {
+    topQuote: { key: 'keynes1919', wiki: 'https://en.wikipedia.org/wiki/John_Maynard_Keynes' },
+    closingQuote: { key: 'hughes1993', wiki: 'https://en.wikipedia.org/wiki/Eric_Hughes_(cypherpunk)' },
+  },
+  christians: {
+    topQuote: { key: 'maurin', wiki: 'https://en.wikipedia.org/wiki/Peter_Maurin' },
+    closingQuote: { key: 'keynes1919', wiki: 'https://en.wikipedia.org/wiki/John_Maynard_Keynes' },
+  },
+}
+const currentLensMeta = computed(() => LENS_CONFIG[activeLens.value] || LENS_CONFIG.everyone)
 const homepage = 'https://lotus.net/'
 const title = computed(() => t('home.metaTitle'))
 const description = computed(() => t('home.metaDescription'))
@@ -42,13 +91,47 @@ useSeoMeta({
 <template>
   <main id="content" tabindex="-1" class="home">
     <section class="hero">
+      <div class="lens-bar-wrap">
+        <TabsRoot :model-value="activeLens" class="lens-bar" @update:model-value="onSelectLens">
+          <span class="lens-bar-label">{{ t('home.lenses.forLabel') }}</span>
+          <TabsList class="lens-bar-list" :aria-label="t('home.lenses.ariaLabel')">
+            <TabsTrigger
+              v-for="lens in VALID_LENSES"
+              :key="lens"
+              :value="lens"
+              class="lens-pill"
+            >
+              {{ t(`home.lenses.${lens}.label`) }}
+            </TabsTrigger>
+          </TabsList>
+        </TabsRoot>
+      </div>
       <div class="hero-stage">
         <div class="hero-text">
-          <p class="eyebrow hero-eyebrow">{{ t('home.hero.eyebrow') }}</p>
+          <p class="eyebrow hero-eyebrow">{{ t(`home.lenses.${activeLens}.eyebrow`) }}</p>
           <h1>{{ t('home.hero.headingPrefix') }}<em>{{ t('home.hero.headingEmphasis') }}</em></h1>
-          <p class="hero-tagline">{{ t('home.hero.tagline') }}</p>
+          <p class="hero-tagline">{{ t(`home.lenses.${activeLens}.tagline`) }}</p>
           <div class="actions">
-            <NuxtLink class="button" :to="lp('/tour/')">{{ t('home.hero.ctaTour') }}</NuxtLink>
+            <NuxtLink
+              v-if="activeLens === 'builders'"
+              class="button"
+              :to="lp('/developers/')"
+            >{{ t('home.lenses.builders.primaryCta') }}</NuxtLink>
+            <NuxtLink
+              v-else-if="activeLens === 'communities'"
+              class="button"
+              :to="lp('/community/flyers/')"
+            >{{ t('home.lenses.communities.primaryCta') }}</NuxtLink>
+            <NuxtLink
+              v-else-if="activeLens === 'global'"
+              class="button"
+              :to="lp('/wallets/#vase')"
+            >{{ t('home.lenses.global.primaryCta') }}</NuxtLink>
+            <NuxtLink
+              v-else
+              class="button"
+              :to="lp('/tour/')"
+            >{{ t('home.hero.ctaTour') }}</NuxtLink>
             <NuxtLink class="secondary-cta" :to="canJoin ? '/citizens/' : lp('/get-started/#get-xpi')">{{ t('navigation.mineFree') }}</NuxtLink>
             <a v-if="config.publicWallet" class="text-cta" :href="config.publicWallet">{{ t('home.hero.ctaWallet') }}</a>
             <NuxtLink v-else class="text-cta" :to="lp('/wallets/#vase')">{{ t('home.hero.ctaWallet') }}</NuxtLink>
@@ -58,22 +141,16 @@ useSeoMeta({
           <img src="/assets/lotus-hero-editorial.jpg" alt="" width="1024" height="768" fetchpriority="high" />
         </div>
       </div>
-      <div class="quote-pair">
-        <figure class="historical-quote">
-          <blockquote>“{{ t('home.quotes.satoshi2008.text') }}”</blockquote>
-          <figcaption><a href="https://en.wikipedia.org/wiki/Satoshi_Nakamoto" target="_blank" rel="noopener noreferrer"><strong>{{ t('home.quotes.satoshi2008.author') }}</strong></a> · {{ t('home.quotes.satoshi2008.source') }}</figcaption>
-        </figure>
-        <figure class="historical-quote">
-          <blockquote>“{{ t('home.quotes.keynes1919.text') }}”</blockquote>
-          <figcaption><a href="https://en.wikipedia.org/wiki/John_Maynard_Keynes" target="_blank" rel="noopener noreferrer"><strong>{{ t('home.quotes.keynes1919.author') }}</strong></a> · {{ t('home.quotes.keynes1919.source') }}</figcaption>
-        </figure>
-      </div>
+      <figure class="historical-quote">
+        <blockquote>“{{ t(`home.quotes.${currentLensMeta.topQuote.key}.text`) }}”</blockquote>
+        <figcaption><a :href="currentLensMeta.topQuote.wiki" target="_blank" rel="noopener noreferrer"><strong>{{ t(`home.quotes.${currentLensMeta.topQuote.key}.author`) }}</strong></a> · {{ t(`home.quotes.${currentLensMeta.topQuote.key}.source`) }}</figcaption>
+      </figure>
     </section>
 
     <section class="next mission-statement" aria-labelledby="mission-heading">
-      <h2 id="mission-heading">{{ t('home.hero.missionHeading') }}</h2>
-      <p class="mission-p">{{ t('home.hero.promise') }}</p>
-      <p class="mission-p">{{ t('home.hero.promise2') }}</p>
+      <h2 id="mission-heading">{{ t(`home.lenses.${activeLens}.missionHeading`) }}</h2>
+      <p class="mission-p">{{ t(`home.lenses.${activeLens}.promise`) }}</p>
+      <p class="mission-p">{{ t(`home.lenses.${activeLens}.promise2`) }}</p>
     </section>
 
     <section class="next what-comes-strip" aria-labelledby="what-comes-heading">
@@ -108,8 +185,8 @@ useSeoMeta({
         <NuxtLink class="secondary-cta" :to="canJoin ? '/citizens/' : lp('/get-started/#get-xpi')">{{ t('navigation.mineFree') }}</NuxtLink>
       </div>
       <figure class="historical-quote">
-        <blockquote>“{{ t('home.quotes.hayek1984.text') }}”</blockquote>
-        <figcaption><a href="https://en.wikipedia.org/wiki/Friedrich_Hayek" target="_blank" rel="noopener noreferrer"><strong>{{ t('home.quotes.hayek1984.author') }}</strong></a> · {{ t('home.quotes.hayek1984.source') }}</figcaption>
+        <blockquote>“{{ t(`home.quotes.${currentLensMeta.closingQuote.key}.text`) }}”</blockquote>
+        <figcaption><a :href="currentLensMeta.closingQuote.wiki" target="_blank" rel="noopener noreferrer"><strong>{{ t(`home.quotes.${currentLensMeta.closingQuote.key}.author`) }}</strong></a> · {{ t(`home.quotes.${currentLensMeta.closingQuote.key}.source`) }}</figcaption>
       </figure>
     </section>
 
@@ -245,6 +322,7 @@ useSeoMeta({
           <p>{{ t('home.bridge.seed.body') }}</p>
           <div class="bridge-links">
             <NuxtLink class="secondary-cta" :to="lp('/gameplan/')">{{ t('home.bridge.seed.cta') }}</NuxtLink>
+            <NuxtLink :to="lp('/community/flyers/')">{{ t('home.bridge.seed.flyersCta') }}</NuxtLink>
           </div>
         </article>
         <article class="why-card">
@@ -275,7 +353,68 @@ useSeoMeta({
 }
 
 .hero {
-  padding-block: clamp(1.15rem, 3.2vw, 3.5rem);
+  padding-top: clamp(0.75rem, 1.5vw, 1.15rem);
+  padding-bottom: clamp(1.15rem, 3.2vw, 3.5rem);
+}
+
+.lens-bar-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 0.85rem;
+}
+
+.lens-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem 0.65rem;
+  padding: 0.4rem 0.65rem 0.4rem 1.05rem;
+  border-radius: 999px;
+  border: 1px solid #e4d7e7;
+  background: #ffffff;
+  box-shadow: 0 0.45rem 1.2rem -0.7rem #54244e26;
+}
+
+.lens-bar-label {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.lens-bar-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.lens-pill {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.48rem 1rem;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: #f5eef7;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.lens-pill:hover {
+  background: #ebdced;
+}
+
+.lens-pill[data-state="active"] {
+  background: var(--purple, #6b1d7e);
+  color: #ffffff;
+  box-shadow: 0 0.25rem 0.7rem -0.25rem #6b1d7e80;
+}
+
+.lens-pill:focus-visible {
+  outline: 2px solid var(--purple, #6b1d7e);
+  outline-offset: 2px;
 }
 
 .hero-stage {
@@ -297,18 +436,18 @@ useSeoMeta({
 
 .hero-eyebrow {
   margin: 0 0 0.6rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hero-tagline {
   font-size: clamp(1.06rem, 1.45vw, 1.2rem);
   line-height: 1.5;
+  min-height: 3em;
   max-width: 32rem;
   color: var(--muted);
   margin: 0.75rem 0 0;
-}
-
-.mission-statement {
-  max-width: 50rem;
 }
 
 .mission-statement h2 {
@@ -319,6 +458,7 @@ useSeoMeta({
 }
 
 .mission-p {
+  max-width: 52rem;
   font-size: clamp(1.05rem, 1.3vw, 1.15rem);
   line-height: 1.72;
   color: var(--ink);
@@ -452,6 +592,8 @@ useSeoMeta({
 }
 
 .why-card {
+  display: flex;
+  flex-direction: column;
   padding: clamp(1.1rem, 2.2vw, 1.6rem);
   border: 1px solid var(--line);
   border-radius: 1rem;
@@ -497,24 +639,28 @@ useSeoMeta({
 }
 
 .historical-quote {
-  margin: 1.5rem 0 0;
-  padding: clamp(1rem, 2vw, 1.35rem) clamp(1.15rem, 2.2vw, 1.65rem);
-  border: 1px solid #e4d7e7;
-  border-inline-start: 4px solid var(--purple);
-  border-radius: 1rem;
-  background: #fcf9fd;
+  display: flex;
+  flex-direction: column;
+  margin: 1.75rem 0 0;
+  padding: 0.35rem 0 0.35rem 1.25rem;
+  border: 0;
+  border-inline-start: 3px solid var(--purple);
+  border-radius: 0;
+  background: transparent;
 }
 
 .historical-quote blockquote {
   margin: 0;
-  font-size: clamp(0.96rem, 1.2vw, 1.05rem);
-  line-height: 1.58;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(1rem, 1.25vw, 1.08rem);
+  line-height: 1.62;
   color: var(--ink);
   font-style: italic;
 }
 
 .historical-quote figcaption {
-  margin-block-start: 0.65rem;
+  margin-block-start: auto;
+  padding-top: 0.7rem;
   font-size: 0.88rem;
   color: var(--muted);
 }
@@ -628,6 +774,8 @@ useSeoMeta({
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem 1.2rem;
+  margin-top: auto;
+  padding-top: 1.15rem;
 }
 
 .ecosystem-intro {

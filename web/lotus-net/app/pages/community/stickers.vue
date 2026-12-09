@@ -161,8 +161,9 @@ function printSheet() {
         {{ t('stickersPage.cta.body') }}
       </p>
       <div class="sticker-cta-actions">
-        <LotusButton to="/get-started/" variant="primary">{{ t('stickersPage.cta.getStarted') }}</LotusButton>
-        <LotusButton to="/community/" variant="secondary">{{ t('stickersPage.cta.backToCommunity') }}</LotusButton>
+        <LotusButton :to="lp('/community/flyers/')" variant="primary">{{ t('flyersPage.flyersCta') }}</LotusButton>
+        <LotusButton :to="lp('/get-started/')" variant="secondary">{{ t('stickersPage.cta.getStarted') }}</LotusButton>
+        <LotusButton :to="lp('/community/')" variant="secondary">{{ t('stickersPage.cta.backToCommunity') }}</LotusButton>
       </div>
     </LotusCard>
   </main>
