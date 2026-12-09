@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/payreq"
 	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/push"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -154,6 +155,7 @@ func runMigrations(ctx context.Context) error {
 		{"profile v2", citizenProfileV2Migration},
 		{"vase auth", vaseAuthMigration},
 		{"push subscriptions", push.SchemaSQL},
+		{"payreq inbox", payreq.SchemaSQL},
 	} {
 		if _, err := pool.Exec(ctx, step.sql); err != nil {
 			return errors.New("Citizens " + step.name + " schema migration failed")
@@ -189,12 +191,14 @@ func buildPublicRoutes(ctx context.Context, trustEdgeHeader bool, vaseStaticDir 
 	bouncer.register(routes)
 	bouncer.startCleanup(ctx)
 
-	pushHandler, err := pushHandlerFromEnvironment(nil, trustEdgeHeader)
+	pushHandler, payreqHandler, err := pushAndPayreqHandlersFromEnvironment(nil, trustEdgeHeader)
 	if err != nil {
 		return nil, err
 	}
 	pushHandler.Register(routes)
 	pushHandler.StartPruner(ctx)
+	payreqHandler.Register(routes)
+	payreqHandler.StartPruner(ctx)
 
 	if strings.TrimSpace(vaseStaticDir) != "" {
 		staticHandler, err := newVaseStaticHandler(vaseStaticDir)
@@ -403,12 +407,14 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 			}
 		}
 	}
-	pushHandler, err := pushHandlerFromEnvironment(pool, hosted != nil)
+	pushHandler, payreqHandler, err := pushAndPayreqHandlersFromEnvironment(pool, hosted != nil)
 	if err != nil {
 		return err
 	}
 	pushHandler.Register(routes)
 	pushHandler.StartPruner(ctx)
+	payreqHandler.Register(routes)
+	payreqHandler.StartPruner(ctx)
 	if mode == serverModeAll {
 		bouncer := pairBouncerFromEnvironment(hosted != nil)
 		bouncer.register(routes)

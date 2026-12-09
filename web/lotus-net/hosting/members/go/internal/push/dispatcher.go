@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 )
 
 type Dispatcher struct {
@@ -112,4 +113,17 @@ func (d *Dispatcher) FanOut(ctx context.Context, subs []Subscription, payload No
 	}
 	wg.Wait()
 	return summary
+}
+
+// NotifyTopic sends a strictly blind wake-up nudge to every active subscription
+// registered for topicHash.
+func (d *Dispatcher) NotifyTopic(ctx context.Context, topicHash string, kind NotifyKind) (NotifySummary, error) {
+	if d == nil || d.Store == nil {
+		return NotifySummary{}, nil
+	}
+	subs, err := d.Store.ListByTopic(ctx, topicHash, time.Now().UTC())
+	if err != nil {
+		return NotifySummary{}, err
+	}
+	return d.FanOut(ctx, subs, NotifyPayload{Kind: kind}), nil
 }

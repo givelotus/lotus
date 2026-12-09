@@ -1,19 +1,27 @@
 package main
 
 import (
+	"context"
 	"os"
 	"strings"
+	"time"
 
+	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/payreq"
 	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/push"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func pushHandlerFromEnvironment(pool *pgxpool.Pool, trustEdgeHeader bool) (*push.Handler, error) {
-	var store push.Store
+func pushAndPayreqHandlersFromEnvironment(pool *pgxpool.Pool, trustEdgeHeader bool) (*push.Handler, *payreq.Handler, error) {
+	var (
+		pushStore   push.Store
+		payreqStore payreq.Store
+	)
 	if pool != nil {
-		store = push.NewPostgresStore(pool)
+		pushStore = push.NewPostgresStore(pool)
+		payreqStore = payreq.NewPostgresStore(pool)
 	} else {
-		store = push.NewMemoryStore()
+		pushStore = push.NewMemoryStore()
+		payreqStore = payreq.NewMemoryStore()
 	}
 
 	vapid, err := push.NewVAPIDDispatcher(push.VAPIDConfig{
@@ -22,7 +30,7 @@ func pushHandlerFromEnvironment(pool *pgxpool.Pool, trustEdgeHeader bool) (*push
 		Subject:    os.Getenv("LOTUS_PUSH_VAPID_SUBJECT"),
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	apns, err := push.NewAPNSDispatcher(push.APNSConfig{
 		KeyPEM:   os.Getenv("APNS_KEY_PEM"),
@@ -31,19 +39,19 @@ func pushHandlerFromEnvironment(pool *pgxpool.Pool, trustEdgeHeader bool) (*push
 		BundleID: os.Getenv("APNS_BUNDLE_ID"),
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	fcm, err := push.NewFCMDispatcher(push.FCMConfig{
 		ProjectID:          os.Getenv("FCM_PROJECT_ID"),
 		ServiceAccountJSON: os.Getenv("FCM_SERVICE_ACCOUNT_JSON"),
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	up := push.NewUnifiedPushDispatcher(push.UnifiedPushConfig{})
 
 	dispatcher := &push.Dispatcher{
-		Store:       store,
+		Store:       pushStore,
 		VAPID:       vapid,
 		APNS:        apns,
 		FCM:         fcm,
@@ -59,11 +67,24 @@ func pushHandlerFromEnvironment(pool *pgxpool.Pool, trustEdgeHeader bool) (*push
 		}
 	}
 
-	return push.NewHandler(push.HandlerConfig{
-		Store:           store,
+	pushHandler := push.NewHandler(push.HandlerConfig{
+		Store:           pushStore,
 		Dispatcher:      dispatcher,
 		NotifyToken:     os.Getenv("LOTUS_PUSH_NOTIFY_TOKEN"),
 		AllowedOrigins:  allowedOrigins,
 		TrustEdgeHeader: trustEdgeHeader,
-	}), nil
+		ProtectedTopic: func(ctx context.Context, topicHash string) bool {
+			has, err := payreqStore.HasTopic(ctx, topicHash, time.Now().UTC())
+			return err == nil && has
+		},
+	})
+
+	payreqHandler := payreq.NewHandler(payreq.HandlerConfig{
+		Store:           payreqStore,
+		Notifier:        dispatcher,
+		AllowedOrigins:  allowedOrigins,
+		TrustEdgeHeader: trustEdgeHeader,
+	})
+
+	return pushHandler, payreqHandler, nil
 }

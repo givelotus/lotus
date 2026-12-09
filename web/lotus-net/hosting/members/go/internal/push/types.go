@@ -35,6 +35,7 @@ const (
 	KindAccount NotifyKind = "account"
 	KindSync    NotifyKind = "sync"
 	KindEvent   NotifyKind = "event"
+	KindPayReq  NotifyKind = "payreq"
 )
 
 const (
@@ -180,10 +181,10 @@ func HaversineMeters(lat1, lon1, lat2, lon2 float64) float64 {
 
 func ValidateNotifyKind(kind NotifyKind) error {
 	switch kind {
-	case KindACN, KindAccount, KindSync, KindEvent:
+	case KindACN, KindAccount, KindSync, KindEvent, KindPayReq:
 		return nil
 	default:
-		return errors.New("kind must be one of: acn, account, sync, event")
+		return errors.New("kind must be one of: acn, account, sync, event, payreq")
 	}
 }
 
