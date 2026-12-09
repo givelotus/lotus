@@ -35,6 +35,11 @@ useSeoMeta({
     <p class="epigraph">{{ t('visionPage.hero.epigraph') }}</p>
     <p class="lead">{{ t('visionPage.hero.opening') }}</p>
 
+    <figure class="vision-quote">
+      <blockquote>“{{ t('home.quotes.keynes1919.text') }}”</blockquote>
+      <figcaption><a href="https://en.wikipedia.org/wiki/John_Maynard_Keynes" target="_blank" rel="noopener noreferrer"><strong>{{ t('home.quotes.keynes1919.author') }}</strong></a> · {{ t('home.quotes.keynes1919.source') }}</figcaption>
+    </figure>
+
     <LotusCard as="section" tone="tinted" padding="spacious" class="fred-callout" aria-labelledby="fred-callout-heading">
       <p class="eyebrow">{{ t('visionPage.fredCallout.eyebrow') }}</p>
       <h2 id="fred-callout-heading">{{ t('visionPage.fredCallout.heading') }}</h2>
@@ -66,6 +71,10 @@ useSeoMeta({
       <p class="eyebrow">{{ t('visionPage.machine.eyebrow') }}</p>
       <h2 id="same-machine">{{ t('visionPage.machine.heading') }}</h2>
       <p>{{ t('visionPage.machine.intro') }}</p>
+      <figure class="vision-quote">
+        <blockquote>“{{ t('home.quotes.hayek1984.text') }}”</blockquote>
+        <figcaption><a href="https://en.wikipedia.org/wiki/Friedrich_Hayek" target="_blank" rel="noopener noreferrer"><strong>{{ t('home.quotes.hayek1984.author') }}</strong></a> · {{ t('home.quotes.hayek1984.source') }}</figcaption>
+      </figure>
 
       <div class="tribe-grid">
         <LotusCard as="article" padding="default" class="tribe-card">
@@ -340,5 +349,27 @@ useSeoMeta({
   flex-wrap: wrap;
   gap: 0.75rem;
   margin-top: 0.45rem;
+}
+.vision-quote {
+  margin: 1.35rem 0 1.5rem;
+  padding: 1rem 1.3rem;
+  border: 1px solid #e4d7e7;
+  border-inline-start: 4px solid var(--purple);
+  border-radius: 0.85rem;
+  background: #fcf9fd;
+}
+.vision-quote blockquote {
+  margin: 0;
+  font-style: italic;
+  line-height: 1.58;
+  color: var(--ink);
+}
+.vision-quote figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.vision-quote figcaption strong {
+  color: var(--purple);
 }
 </style>

@@ -14,20 +14,6 @@ const title = computed(() => t('home.metaTitle'))
 const description = computed(() => t('home.metaDescription'))
 const shareImage = homepage + 'assets/lotus-share-card.png'
 const shareImageAlt = 'Lotus flower mark beside the words “Money is what we make it.”'
-const founderQuotes = computed(() => [
-  { text: t('home.founder.quote1') },
-  {
-    text: t('home.founder.quote2'),
-    source: '/writing/what-comes-after-bitcoin/',
-    title: t('home.founder.quote2Title'),
-  },
-])
-const activeQuote = ref(0)
-const founderQuote = computed(() => founderQuotes.value[activeQuote.value])
-
-function nextQuote() {
-  activeQuote.value = (activeQuote.value + 1) % founderQuotes.value.length
-}
 
 useHead({
   title: () => t('home.metaTitle'),
@@ -60,31 +46,71 @@ useSeoMeta({
         <div class="hero-text">
           <p class="eyebrow hero-eyebrow">{{ t('home.hero.eyebrow') }}</p>
           <h1>{{ t('home.hero.headingPrefix') }}<em>{{ t('home.hero.headingEmphasis') }}</em></h1>
-          <p class="hero-promise">{{ t('home.hero.promise') }}</p>
+          <p class="hero-tagline">{{ t('home.hero.tagline') }}</p>
           <div class="actions">
             <NuxtLink class="button" :to="lp('/tour/')">{{ t('home.hero.ctaTour') }}</NuxtLink>
             <NuxtLink class="secondary-cta" :to="canJoin ? '/citizens/' : lp('/get-started/#get-xpi')">{{ t('navigation.mineFree') }}</NuxtLink>
             <a v-if="config.publicWallet" class="text-cta" :href="config.publicWallet">{{ t('home.hero.ctaWallet') }}</a>
             <NuxtLink v-else class="text-cta" :to="lp('/wallets/#vase')">{{ t('home.hero.ctaWallet') }}</NuxtLink>
-            <NuxtLink class="text-cta" :to="lp('/developers/')">{{ t('home.hero.ctaDevelopers') }}</NuxtLink>
           </div>
-          <p class="hero-status">{{ t('home.hero.testnetNote') }}</p>
         </div>
         <div class="hero-brand-art" aria-hidden="true">
-          <img src="/assets/lotus-icon.png" alt="" width="192" height="192" fetchpriority="high" />
+          <img src="/assets/lotus-hero-editorial.jpg" alt="" width="1024" height="768" fetchpriority="high" />
         </div>
       </div>
-      <div class="founder">
-        <span class="founder-photo"><img src="/assets/shammah-chancellor.jpg" alt="" width="80" height="80" /></span>
-        <div class="founder-copy">
-          <div aria-live="polite" aria-atomic="true">
-            <blockquote>“{{ founderQuote.text }}”</blockquote>
-            <p class="founder-credit">Shammah Chancellor <span>{{ t('home.founder.role') }}</span></p>
-            <NuxtLink v-if="founderQuote.source" class="founder-source" :to="founderQuote.source">{{ founderQuote.title }}</NuxtLink>
-          </div>
-          <button type="button" class="next-quote" @click="nextQuote">{{ t('home.founder.nextQuote') }}</button>
-        </div>
+      <div class="quote-pair">
+        <figure class="historical-quote">
+          <blockquote>“{{ t('home.quotes.satoshi2008.text') }}”</blockquote>
+          <figcaption><a href="https://en.wikipedia.org/wiki/Satoshi_Nakamoto" target="_blank" rel="noopener noreferrer"><strong>{{ t('home.quotes.satoshi2008.author') }}</strong></a> · {{ t('home.quotes.satoshi2008.source') }}</figcaption>
+        </figure>
+        <figure class="historical-quote">
+          <blockquote>“{{ t('home.quotes.keynes1919.text') }}”</blockquote>
+          <figcaption><a href="https://en.wikipedia.org/wiki/John_Maynard_Keynes" target="_blank" rel="noopener noreferrer"><strong>{{ t('home.quotes.keynes1919.author') }}</strong></a> · {{ t('home.quotes.keynes1919.source') }}</figcaption>
+        </figure>
       </div>
+    </section>
+
+    <section class="next mission-statement" aria-labelledby="mission-heading">
+      <h2 id="mission-heading">{{ t('home.hero.missionHeading') }}</h2>
+      <p class="mission-p">{{ t('home.hero.promise') }}</p>
+      <p class="mission-p">{{ t('home.hero.promise2') }}</p>
+    </section>
+
+    <section class="next what-comes-strip" aria-labelledby="what-comes-heading">
+      <div class="section-head">
+        <h2 id="what-comes-heading">{{ t('home.whatComes.heading') }}</h2>
+        <NuxtLink class="section-more" :to="lp('/vision/')">{{ t('home.whatComes.more') }}</NuxtLink>
+      </div>
+      <p class="why-intro">{{ t('home.whatComes.intro') }}</p>
+      <div class="why-grid">
+        <article class="why-card">
+          <h3>{{ t('home.whatComes.card1.title') }}</h3>
+          <p>{{ t('home.whatComes.card1.body') }}</p>
+        </article>
+        <article class="why-card">
+          <h3>{{ t('home.whatComes.card2.title') }}</h3>
+          <p>{{ t('home.whatComes.card2.body') }}</p>
+        </article>
+        <article class="why-card">
+          <h3>{{ t('home.whatComes.card3.title') }}</h3>
+          <p>{{ t('home.whatComes.card3.body') }}</p>
+        </article>
+        <article class="why-card">
+          <h3>{{ t('home.whatComes.card4.title') }}</h3>
+          <p>{{ t('home.whatComes.card4.body') }}</p>
+        </article>
+      </div>
+      <p class="what-comes-join">
+        <strong>{{ t('home.whatComes.joinLine') }}</strong>
+      </p>
+      <div class="actions what-comes-actions">
+        <NuxtLink class="button" :to="lp('/tour/')">{{ t('home.hero.ctaTour') }}</NuxtLink>
+        <NuxtLink class="secondary-cta" :to="canJoin ? '/citizens/' : lp('/get-started/#get-xpi')">{{ t('navigation.mineFree') }}</NuxtLink>
+      </div>
+      <figure class="historical-quote">
+        <blockquote>“{{ t('home.quotes.hayek1984.text') }}”</blockquote>
+        <figcaption><a href="https://en.wikipedia.org/wiki/Friedrich_Hayek" target="_blank" rel="noopener noreferrer"><strong>{{ t('home.quotes.hayek1984.author') }}</strong></a> · {{ t('home.quotes.hayek1984.source') }}</figcaption>
+      </figure>
     </section>
 
     <section class="next why-strip" aria-labelledby="why-lotus-heading">
@@ -92,12 +118,11 @@ useSeoMeta({
         <h2 id="why-lotus-heading">{{ t('home.why.heading') }}</h2>
         <NuxtLink class="section-more" :to="lp('/why-lotus/')">{{ t('home.why.more') }}</NuxtLink>
       </div>
+      <p class="why-intro">{{ t('home.why.intro') }}</p>
       <div class="why-grid">
         <article class="why-card">
           <h3>{{ t('home.why.card1.title') }}</h3>
-          <p>
-            {{ t('home.why.card1.bodyBefore') }}<strong>{{ t('home.why.card1.bodyStrong') }}</strong>{{ t('home.why.card1.bodyAfter') }}
-          </p>
+          <p>{{ t('home.why.card1.body') }}</p>
         </article>
         <article class="why-card">
           <h3>{{ t('home.why.card2.title') }}</h3>
@@ -107,13 +132,17 @@ useSeoMeta({
           <h3>{{ t('home.why.card3.title') }}</h3>
           <p>{{ t('home.why.card3.body') }}</p>
         </article>
+        <article class="why-card">
+          <h3>{{ t('home.why.card4.title') }}</h3>
+          <p>{{ t('home.why.card4.body') }}</p>
+        </article>
       </div>
     </section>
 
     <section class="next labs-strip" aria-labelledby="labs-strip-heading">
       <div class="section-head">
         <h2 id="labs-strip-heading">{{ t('home.labs.heading') }}</h2>
-        <NuxtLink class="section-more" :to="lp('/currency-competition/')">{{ t('home.labs.more') }}</NuxtLink>
+        <NuxtLink class="section-more" :to="lp('/simulations/')">{{ t('home.labs.more') }}</NuxtLink>
       </div>
       <p class="labs-intro">{{ t('home.labs.intro') }}</p>
       <div class="labs-grid">
@@ -158,15 +187,6 @@ useSeoMeta({
           <p class="card-body">{{ t('home.products.rapture.body') }}</p>
           <NuxtLink :to="lp('/rapture/')">{{ t('home.products.rapture.cta') }}</NuxtLink>
         </article>
-        <article>
-          <div class="card-head">
-            <h3><a :href="explorerUrl" target="_blank" rel="noopener noreferrer">Explorer ↗</a></h3>
-            <p class="card-subtitle">{{ t('home.products.explorer.subtitle') }}</p>
-          </div>
-          <p class="card-body">{{ t('home.products.explorer.body') }}</p>
-          <a v-if="config.publicExplorer" :href="config.publicExplorer">{{ t('home.products.explorer.ctaPublic') }}</a>
-          <NuxtLink v-else :to="lp('/learn/payment/')">{{ t('home.products.explorer.ctaRecorded') }}</NuxtLink>
-        </article>
       </div>
     </section>
 
@@ -197,34 +217,51 @@ useSeoMeta({
     </section>
 
     <section class="next bridge-section" aria-labelledby="next-step-heading">
+      <p class="eyebrow">{{ t('home.bridge.eyebrow') }}</p>
       <h2 id="next-step-heading">{{ t('home.bridge.heading') }}</h2>
-      <div class="twocol bridge-grid">
-        <div class="bridge-card">
+      <p class="why-intro">{{ t('home.bridge.intro') }}</p>
+      <div class="why-grid">
+        <article class="why-card">
           <p class="eyebrow">{{ t('home.bridge.try.eyebrow') }}</p>
           <h3>{{ t('home.bridge.try.title') }}</h3>
           <p>{{ t('home.bridge.try.body') }}</p>
           <div class="bridge-links">
             <NuxtLink class="button" :to="lp('/get-started/')">{{ t('home.bridge.try.ctaStart') }}</NuxtLink>
-            <NuxtLink v-if="canJoin" to="/citizens/">{{ t('home.bridge.try.ctaJoin') }}</NuxtLink>
-            <NuxtLink v-else-if="canTryPayment" :to="lp('/get-started/#get-xpi')">{{ t('home.bridge.try.ctaClaim') }}</NuxtLink>
-            <NuxtLink v-else :to="lp('/learn/payment/')">{{ t('home.bridge.try.ctaRecorded') }}</NuxtLink>
+            <NuxtLink :to="lp('/downloads/')">{{ t('home.resources.downloads') }}</NuxtLink>
           </div>
-        </div>
-        <div class="bridge-card">
+        </article>
+        <article class="why-card">
           <p class="eyebrow">{{ t('home.bridge.build.eyebrow') }}</p>
           <h3>{{ t('home.bridge.build.title') }}</h3>
           <p>{{ t('home.bridge.build.body') }}</p>
           <div class="bridge-links">
             <NuxtLink class="secondary-cta" :to="lp('/developers/')">{{ t('home.bridge.build.ctaPortal') }}</NuxtLink>
-            <NuxtLink :to="lp('/developers/#quickstart')">{{ t('home.bridge.build.ctaQuickstart') }}</NuxtLink>
+            <a href="https://github.com/givelotus/lotus" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
           </div>
-        </div>
+        </article>
+        <article class="why-card">
+          <p class="eyebrow">{{ t('home.bridge.seed.eyebrow') }}</p>
+          <h3>{{ t('home.bridge.seed.title') }}</h3>
+          <p>{{ t('home.bridge.seed.body') }}</p>
+          <div class="bridge-links">
+            <NuxtLink class="secondary-cta" :to="lp('/gameplan/')">{{ t('home.bridge.seed.cta') }}</NuxtLink>
+          </div>
+        </article>
+        <article class="why-card">
+          <p class="eyebrow">{{ t('home.bridge.rally.eyebrow') }}</p>
+          <h3>{{ t('home.bridge.rally.title') }}</h3>
+          <p>{{ t('home.bridge.rally.body') }}</p>
+          <div class="bridge-links">
+            <NuxtLink class="secondary-cta" :to="lp('/community/')">{{ t('home.bridge.rally.cta') }}</NuxtLink>
+            <a href="https://discord.gg/KECbh3JEmm" target="_blank" rel="noopener noreferrer">Discord ↗</a>
+          </div>
+        </article>
       </div>
       <div class="resources">
         <NuxtLink :to="lp('/what-is-cryptocurrency/')">{{ t('navigation.whatIsCrypto') }}</NuxtLink>
         <NuxtLink :to="lp('/history/')">{{ t('home.resources.history') }}</NuxtLink>
         <NuxtLink :to="lp('/gameplan/')">{{ t('home.resources.gameplan') }}</NuxtLink>
-        <NuxtLink :to="lp('/learn/')">{{ t('home.resources.learn') }}</NuxtLink>
+        <NuxtLink :to="lp('/research/')">{{ t('navigation.research') }}</NuxtLink>
         <NuxtLink :to="lp('/community/')">{{ t('home.resources.community') }}</NuxtLink>
         <NuxtLink :to="lp('/downloads/')">{{ t('home.resources.downloads') }}</NuxtLink>
       </div>
@@ -262,11 +299,34 @@ useSeoMeta({
   margin: 0 0 0.6rem;
 }
 
-.hero-promise {
-  font-size: clamp(1.08rem, 1.55vw, 1.24rem);
-  line-height: 1.56;
-  max-width: 36rem;
+.hero-tagline {
+  font-size: clamp(1.06rem, 1.45vw, 1.2rem);
+  line-height: 1.5;
+  max-width: 32rem;
+  color: var(--muted);
+  margin: 0.75rem 0 0;
+}
+
+.mission-statement {
+  max-width: 50rem;
+}
+
+.mission-statement h2 {
+  font-size: clamp(1.65rem, 2.8vw, 2.25rem);
+  line-height: 1.18;
   color: var(--ink);
+  margin: 0 0 1.15rem;
+}
+
+.mission-p {
+  font-size: clamp(1.05rem, 1.3vw, 1.15rem);
+  line-height: 1.72;
+  color: var(--ink);
+  margin: 0 0 1.1rem;
+}
+
+.mission-p:last-child {
+  margin-bottom: 0;
 }
 
 .hero .actions {
@@ -309,30 +369,18 @@ useSeoMeta({
 
 .hero-brand-art {
   isolation: isolate;
-  display: grid;
   position: relative;
-  place-items: center;
-  min-block-size: clamp(17rem, 34vw, 29rem);
+  min-block-size: clamp(16rem, 30vw, 24rem);
   overflow: hidden;
-  background: radial-gradient(ellipse at 58% 45%, #6b0080 0%, #411651 50%, #25152e 100%);
-}
-
-.hero-brand-art::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    repeating-radial-gradient(ellipse at 55% 58%, transparent 0 2.2rem, #f2aefa33 2.25rem 2.3rem),
-    radial-gradient(ellipse at 53% 65%, #25152e 10%, transparent 47%);
-  mask-image: radial-gradient(ellipse at 50% 52%, #000 38%, transparent 90%);
+  background: #230d2e;
 }
 
 .hero-brand-art img {
-  z-index: 1;
   display: block;
-  inline-size: min(55%, 13.5rem);
-  block-size: auto;
-  filter: drop-shadow(0 .9rem 1.2rem #180d25aa);
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: center;
 }
 
 .hero .founder {
@@ -388,9 +436,17 @@ useSeoMeta({
   font-size: 1.02rem;
 }
 
+.why-intro {
+  margin: 0.7rem 0 0;
+  max-inline-size: 62ch;
+  color: var(--muted);
+  font-size: 1.05rem;
+  line-height: 1.55;
+}
+
 .why-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.15rem;
   margin-block-start: 1.5rem;
 }
@@ -414,9 +470,62 @@ useSeoMeta({
   line-height: 1.56;
 }
 
+.what-comes-join {
+  margin: 1.5rem 0 0;
+  font-size: clamp(1.05rem, 1.4vw, 1.18rem);
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+.what-comes-actions {
+  margin-block-start: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.15rem;
+  align-items: center;
+}
+
+.quote-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem;
+  margin-block-start: 1.5rem;
+}
+
+.quote-pair .historical-quote {
+  margin: 0;
+}
+
+.historical-quote {
+  margin: 1.5rem 0 0;
+  padding: clamp(1rem, 2vw, 1.35rem) clamp(1.15rem, 2.2vw, 1.65rem);
+  border: 1px solid #e4d7e7;
+  border-inline-start: 4px solid var(--purple);
+  border-radius: 1rem;
+  background: #fcf9fd;
+}
+
+.historical-quote blockquote {
+  margin: 0;
+  font-size: clamp(0.96rem, 1.2vw, 1.05rem);
+  line-height: 1.58;
+  color: var(--ink);
+  font-style: italic;
+}
+
+.historical-quote figcaption {
+  margin-block-start: 0.65rem;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.historical-quote figcaption strong {
+  color: var(--purple);
+}
+
 .product-links {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
   margin-block-start: 1.5rem;
 }
@@ -528,26 +637,17 @@ useSeoMeta({
 
 .ecosystem-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.1rem;
 }
 
 .ecosystem-card {
-  grid-column: span 2;
   display: flex;
   flex-direction: column;
   padding: 1.3rem 1.4rem;
   border: 1px solid var(--line);
   border-radius: 0.9rem;
   background: #fcf9fd;
-}
-
-.ecosystem-card:nth-child(4) {
-  grid-column: 2 / span 2;
-}
-
-.ecosystem-card:nth-child(5) {
-  grid-column: 4 / span 2;
 }
 
 .ecosystem-card .eyebrow {
@@ -572,18 +672,6 @@ useSeoMeta({
 .ecosystem-card a {
   font-weight: 700;
   align-self: flex-start;
-}
-
-@container lotus-home (max-width: 56rem) {
-  .ecosystem-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .ecosystem-card,
-  .ecosystem-card:nth-child(4),
-  .ecosystem-card:nth-child(5) {
-    grid-column: auto;
-  }
 }
 
 .labs-intro {
@@ -654,6 +742,8 @@ useSeoMeta({
 
 @container lotus-home (max-width: 46rem) {
   .hero-stage,
+  .quote-pair,
+  .why-grid,
   .product-links,
   .ecosystem-grid,
   .labs-grid {
@@ -661,11 +751,12 @@ useSeoMeta({
   }
 
   .hero-brand-art {
-    min-block-size: clamp(6rem, 28vw, 13rem);
+    min-block-size: clamp(11rem, 48vw, 16rem);
   }
 
   .hero-brand-art img {
-    inline-size: min(38%, 8.75rem);
+    inline-size: 100%;
+    block-size: 100%;
   }
 
   .hero .actions {

@@ -37,6 +37,10 @@ const objections = ['crime', 'scams', 'banks', 'energy']
       <h2 id="policy-heading">{{ t('cryptoGuide.policy.heading') }}</h2>
       <p>{{ t('cryptoGuide.policy.p1') }}</p>
       <p>{{ t('cryptoGuide.policy.p2') }}</p>
+      <figure class="cg-quote">
+        <blockquote>“{{ t('home.quotes.satoshi2009.text') }}”</blockquote>
+        <figcaption><a href="https://en.wikipedia.org/wiki/Satoshi_Nakamoto" target="_blank" rel="noopener noreferrer"><strong>{{ t('home.quotes.satoshi2009.author') }}</strong></a> · {{ t('home.quotes.satoshi2009.source') }}</figcaption>
+      </figure>
     </section>
 
     <section aria-labelledby="how-heading" class="cg-section">
@@ -80,6 +84,10 @@ const objections = ['crime', 'scams', 'banks', 'energy']
       <h2 id="principle-heading">{{ t('cryptoGuide.principle.heading') }}</h2>
       <p class="cg-principle-lead">{{ t('cryptoGuide.principle.p1') }}</p>
       <p>{{ t('cryptoGuide.principle.p2') }}</p>
+      <figure class="cg-quote cg-quote--inline">
+        <blockquote>“{{ t('home.quotes.hughes1993.text') }}”</blockquote>
+        <figcaption><a href="https://en.wikipedia.org/wiki/Eric_Hughes_(cypherpunk)" target="_blank" rel="noopener noreferrer"><strong>{{ t('home.quotes.hughes1993.author') }}</strong></a> · {{ t('home.quotes.hughes1993.source') }}</figcaption>
+      </figure>
     </LotusCard>
 
     <section aria-labelledby="lotus-fit-heading" class="cg-next">
@@ -92,6 +100,10 @@ const objections = ['crime', 'scams', 'banks', 'energy']
       <p>{{ t('cryptoGuide.lotusFit.p2') }}</p>
       <p>{{ t('cryptoGuide.lotusFit.p3') }}</p>
       <p>{{ t('cryptoGuide.lotusFit.p4') }}</p>
+      <figure class="cg-quote">
+        <blockquote>“{{ t('home.quotes.friedman1999.text') }}”</blockquote>
+        <figcaption><a href="https://en.wikipedia.org/wiki/Milton_Friedman" target="_blank" rel="noopener noreferrer"><strong>{{ t('home.quotes.friedman1999.author') }}</strong></a> · {{ t('home.quotes.friedman1999.source') }}</figcaption>
+      </figure>
       <div class="cg-actions">
         <LotusButton :to="lp('/tour/')" variant="primary">{{ t('cryptoGuide.lotusFit.tourCta') }}</LotusButton>
         <LotusButton :to="lp('/history/')" variant="secondary">{{ t('cryptoGuide.lotusFit.historyCta') }}</LotusButton>
@@ -160,5 +172,29 @@ const objections = ['crime', 'scams', 'banks', 'energy']
   flex-wrap: wrap;
   gap: 0.75rem;
   margin-top: 1.1rem;
+}
+.cg-quote {
+  margin: 1.35rem 0 0;
+  padding: 0.95rem 1.2rem;
+  border-inline-start: 3px solid var(--purple);
+  background: #fcf9fd;
+  border-radius: 0.65rem;
+}
+.cg-quote--inline {
+  background: rgba(255, 255, 255, 0.72);
+}
+.cg-quote blockquote {
+  margin: 0;
+  font-style: italic;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.cg-quote figcaption {
+  margin-top: 0.45rem;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.cg-quote figcaption strong {
+  color: var(--purple);
 }
 </style>

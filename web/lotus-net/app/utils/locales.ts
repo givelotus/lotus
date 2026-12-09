@@ -49,6 +49,7 @@ export const LOCALIZED_PATHS: readonly string[] = [
   "/tour/",
   "/why-lotus/",
   "/vision/",
+  "/simulations/",
   "/economic-rapture/",
   "/credit-money/",
   "/bitcoin-economics/",
