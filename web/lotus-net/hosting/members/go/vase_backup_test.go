@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -388,5 +389,69 @@ func TestAuthorityRotationClientInProcessBackupStore(t *testing.T) {
 	}
 	if err := client.operation(ctx, flow, "check"); err != errRotationNotReady {
 		t.Fatalf("expected cancelled rotation to return errRotationNotReady, got %v", err)
+	}
+}
+
+func TestParseServerModeBackupOnly(t *testing.T) {
+	t.Setenv("VASE_BACKUP_ONLY", "true")
+	mode, err := parseServerMode("")
+	if err != nil {
+		t.Fatalf("parseServerMode with VASE_BACKUP_ONLY=true: %v", err)
+	}
+	if mode != serverModeBackup {
+		t.Fatalf("expected serverModeBackup, got %q", mode)
+	}
+	mode, err = parseServerMode("backup")
+	if err != nil || mode != serverModeBackup {
+		t.Fatalf("expected explicit backup mode, got mode=%q err=%v", mode, err)
+	}
+}
+
+func TestBuildBackupOnlyHandlerRoutesAndHealth(t *testing.T) {
+	store := newMemoryBackupStore()
+	readyErr := error(nil)
+	svc, err := newBackupService(backupServiceConfig{
+		Store:                store,
+		Auth:                 &fakeBackupAuthorizer{err: errBackupUnauthorized},
+		Profiles:             []backupProfile{testBackupProfileFixture()},
+		Ready:                func(context.Context) error { return readyErr },
+		RotationServiceToken: strings.Repeat("a", 43),
+	})
+	if err != nil {
+		t.Fatalf("newBackupService: %v", err)
+	}
+	h := buildBackupOnlyHandler(svc)
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("expected /healthz 204, got %d", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("expected /readyz 204, got %d", rec.Code)
+	}
+
+	readyErr = errors.New("db down")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected /readyz 503 when store unhealthy, got %d", rec.Code)
+	}
+
+	// Unauthenticated /api/v1/backups must reject with 401
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/backups", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected /api/v1/backups 401, got %d", rec.Code)
+	}
+
+	// Internal rotation endpoint is registered and rejects missing bearer token
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/internal/credential-rotation/check", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected rotation check 401, got %d", rec.Code)
 	}
 }
