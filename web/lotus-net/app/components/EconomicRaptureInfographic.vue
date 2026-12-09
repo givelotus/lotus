@@ -41,6 +41,21 @@ const targetSeeds = computed(() => {
   return 15
 })
 
+let precalcPresetsCache = null
+
+function triggerInitialAutoplay() {
+  if (firstLoadDone) return
+  firstLoadDone = true
+  const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+  if (!reduceMotion) {
+    playheadYear.value = data.launch
+    startDelayTimer = setTimeout(() => {
+      startDelayTimer = null
+      startPlayback()
+    }, 350)
+  }
+}
+
 async function runProxySimulation() {
   if (typeof window === "undefined" || props.embedded) return
   runSeq += 1
@@ -52,6 +67,26 @@ async function runProxySimulation() {
     years: data.horizonYears,
     seeds: targetSeeds.value,
   }
+
+  // Instant 0ms replay for default regime presets (slow / modest / fast at 1,024 cohorts & 6% minority)
+  if (!highResCohorts.value && abmMinorityPct.value === 6) {
+    try {
+      if (!precalcPresetsCache) {
+        const mod = await import("../data/economic-rapture-presets.json")
+        precalcPresetsCache = mod.default ?? mod
+      }
+      const presetSnap = precalcPresetsCache?.[simRegime.value]
+      if (presetSnap && myRunId === runSeq) {
+        liveProxyEnsemble.value = presetSnap
+        workerBusy.value = false
+        triggerInitialAutoplay()
+        return
+      }
+    } catch {
+      // Fall through to live Web Worker if precalc chunk is unavailable.
+    }
+  }
+
   workerBusy.value = true
 
   if (!simWorker && typeof Worker !== "undefined") {
@@ -63,17 +98,7 @@ async function runProxySimulation() {
         if (runId !== runSeq) return
         liveProxyEnsemble.value = result
         if (done) workerBusy.value = false
-        if (!firstLoadDone) {
-          firstLoadDone = true
-          const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
-          if (!reduceMotion) {
-            playheadYear.value = data.launch
-            startDelayTimer = setTimeout(() => {
-              startDelayTimer = null
-              startPlayback()
-            }, 350)
-          }
-        }
+        triggerInitialAutoplay()
       })
     } catch {
       simWorker = null
@@ -90,14 +115,7 @@ async function runProxySimulation() {
   if (myRunId !== runSeq) return
   liveProxyEnsemble.value = runGlobalProxyAbmEnsemble({ ...opts, seeds: 3 })
   workerBusy.value = false
-  if (!firstLoadDone) {
-    firstLoadDone = true
-    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
-    if (!reduceMotion) {
-      playheadYear.value = data.launch
-      startPlayback()
-    }
-  }
+  triggerInitialAutoplay()
 }
 
 function scheduleSimRun() {
