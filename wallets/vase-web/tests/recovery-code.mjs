@@ -15,7 +15,15 @@ globalThis.localStorage = {
   },
 };
 try {
-  const { encodeRecoveryCode, decodeRecoveryCode, encodeRecoveryShares } = await server.ssrLoadModule('/src/recovery-code.js');
+  const {
+    RECOVERY_SHARE_PRESETS,
+    decodeRecoveryCode,
+    encodeRecoveryCode,
+    encodeRecoveryShares,
+    inspectRecoveryInput,
+    nextRecoverySharePresetIndex,
+    verifyRecoveryMatchesSeed,
+  } = await server.ssrLoadModule('/src/recovery-code.js');
   const cryptoModule = await server.ssrLoadModule('/src/account-wallet-envelope.js');
   const account = await server.ssrLoadModule('/src/account-wallet-local.js');
   const { archiveVault, backup, openVault, vaultStatus } = await server.ssrLoadModule('/src/vault.js');
@@ -32,6 +40,68 @@ try {
   assert.throws(() => decodeRecoveryCode(shares.slice(0, 2).join('\n'), checkpoint), /valid Vase recovery code/);
   assert.throws(() => decodeRecoveryCode([shares[0], shares[0], shares[2]].join('\n'), checkpoint), /valid Vase recovery code/);
   assert.throws(() => decodeRecoveryCode(shares.slice(0, 3).join('\n'), '32'.repeat(32)), /different Lotus test network/);
+
+  // Tap-to-cycle share presets: 2 of 3 -> 3 of 5 -> 5 of 7 -> 6 of 10 -> 2 of 3
+  assert.deepEqual(
+    RECOVERY_SHARE_PRESETS.map(p => [p.threshold, p.count, p.label]),
+    [
+      [2, 3, '2 of 3'],
+      [3, 5, '3 of 5'],
+      [5, 7, '5 of 7'],
+      [6, 10, '6 of 10'],
+    ],
+  );
+  let presetIdx = 0;
+  const cycledLabels = [];
+  for (let i = 0; i < 5; i++) {
+    cycledLabels.push(RECOVERY_SHARE_PRESETS[presetIdx].label);
+    presetIdx = nextRecoverySharePresetIndex(presetIdx);
+  }
+  assert.deepEqual(cycledLabels, ['2 of 3', '3 of 5', '5 of 7', '6 of 10', '2 of 3']);
+
+  // All presets (including 6 of 10) and arbitrary k = 2..9 encode, auto-detect, and recover cleanly.
+  for (const { threshold, count } of [...RECOVERY_SHARE_PRESETS, { threshold: 9, count: 10 }]) {
+    const presetShares = encodeRecoveryShares(seed, checkpoint, threshold, count);
+    assert.equal(presetShares.length, count);
+    const partial = inspectRecoveryInput(presetShares.slice(0, threshold - 1).join('\n'), checkpoint);
+    assert.equal(partial.state, 'incomplete');
+    assert.equal(partial.kind, 'shares');
+    assert.equal(partial.threshold, threshold);
+    assert.equal(partial.entered, threshold - 1);
+    assert.match(partial.message, new RegExp(`^${threshold - 1} of ${threshold} Recovery Shares entered`));
+
+    const ready = inspectRecoveryInput(presetShares.slice(0, threshold).join('\n'), checkpoint);
+    assert.equal(ready.state, 'valid');
+    assert.equal(ready.kind, 'shares');
+    assert.equal(ready.threshold, threshold);
+    assert.equal(ready.entered, threshold);
+    assert.match(ready.message, new RegExp(`^${threshold} of ${threshold} Recovery Shares ready`));
+    assert.deepEqual(decodeRecoveryCode(presetShares.slice(0, threshold).join('\n'), checkpoint), seed);
+  }
+
+  // Incremental live auto-detection edge cases
+  assert.equal(inspectRecoveryInput('   ', checkpoint).state, 'empty');
+  assert.equal(inspectRecoveryInput(code, checkpoint).state, 'valid');
+  assert.equal(inspectRecoveryInput(code.toUpperCase(), checkpoint).state, 'valid');
+  assert.equal(inspectRecoveryInput(code, '32'.repeat(32)).state, 'invalid');
+  assert.match(inspectRecoveryInput(code, '32'.repeat(32)).message, /different Lotus test network/);
+  assert.equal(inspectRecoveryInput(code.slice(0, -1) + '!', checkpoint).state, 'invalid');
+  assert.match(inspectRecoveryInput(code.slice(0, -1) + '!', checkpoint).message, /Invalid Recovery Code checksum/);
+  assert.equal(inspectRecoveryInput([code, shares[0]].join('\n'), checkpoint).state, 'invalid');
+  assert.match(inspectRecoveryInput([code, shares[0]].join('\n'), checkpoint).message, /cannot be combined/);
+  assert.equal(inspectRecoveryInput([shares[0], shares[0]].join('\n'), checkpoint).state, 'invalid');
+  assert.match(inspectRecoveryInput([shares[0], shares[0]].join('\n'), checkpoint).message, /Duplicate share index/);
+  const otherShares = encodeRecoveryShares(seed, checkpoint, 3, 5);
+  assert.equal(inspectRecoveryInput([shares[0], otherShares[1]].join('\n'), checkpoint).state, 'invalid');
+  assert.match(inspectRecoveryInput([shares[0], otherShares[1]].join('\n'), checkpoint).message, /Mismatched share ID/);
+  assert.equal(inspectRecoveryInput(shares.slice(0, 4).join('\n'), checkpoint).state, 'invalid');
+  assert.match(inspectRecoveryInput(shares.slice(0, 4).join('\n'), checkpoint).message, /Too many shares/);
+
+  // Constant-time seed match verification
+  assert.equal(verifyRecoveryMatchesSeed(code, checkpoint, seed), true);
+  assert.equal(verifyRecoveryMatchesSeed(shares.slice(0, 3).join('\n'), checkpoint, seed), true);
+  assert.equal(verifyRecoveryMatchesSeed(code, checkpoint, new Uint8Array(32).fill(9)), false);
+  assert.equal(verifyRecoveryMatchesSeed('invalid', checkpoint, seed), false);
   const password = 'Disposable test password';
   assert.deepEqual(await openVault(checkpoint, password, 'recover', code), seed);
   assert.equal(vaultStatus(checkpoint), 'unlock');
@@ -116,7 +186,7 @@ try {
   assert.ok([...storage.values()].every(value => !value.includes('2a'.repeat(32))));
   resumed.seed.fill(0); resumed.dek.fill(0);
 
-  console.log('Codex32 single and threshold recovery, network/checksum rejection, encrypted restore, non-destructive archive, and account wallet migration/recovery passed');
+  console.log('Lotus Recovery Code (LRC-1) single and threshold recovery, preset cycling, auto-detection, network/checksum rejection, encrypted restore, non-destructive archive, and account wallet migration/recovery passed');
 } finally {
   await server.close();
 }
