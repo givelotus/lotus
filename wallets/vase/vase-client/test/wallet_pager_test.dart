@@ -259,13 +259,21 @@ void main() {
   }
 
   testWidgets(
-    'Settings scrolls before dismissing on a compact screen and links are disabled',
+    'Settings scrolls before dismissing on a compact screen and Help & Community links are enabled',
     (tester) async {
       tester.view.physicalSize = const Size(390, 480);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await launch(tester, location: '/settings');
+      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await tester.pumpAndSettle();
+      expect(location(), '/settings');
+
+      await tester.tap(
+        find.byKey(const ValueKey('settings-help-community-row')),
+      );
+      await tester.pumpAndSettle();
       for (final entry in {
         'Help': 'lotus.net/help',
         'Website': 'lotus.net',
@@ -278,9 +286,9 @@ void main() {
         expect(tile.onTap, isNotNull);
         expect(find.text(entry.value), findsOneWidget);
       }
-      await tester.drag(find.byType(ListView), const Offset(0, -500));
+
+      await tester.tap(find.byIcon(Icons.navigate_before));
       await tester.pumpAndSettle();
-      expect(location(), '/settings');
       await tester.drag(find.byType(ListView), const Offset(0, -180));
       await tester.pumpAndSettle();
       expect(location(), '/');
