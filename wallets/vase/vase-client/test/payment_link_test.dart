@@ -24,6 +24,9 @@ void main() {
   test('native handoff accepts current Lotus and exact payable XPI only', () {
     expect(parseLotusAppLink(fixtureUri(1000001)).amount, BigInt.from(1000001));
     expect(parseLotusAppLink(fixtureUri(1000000)).amount, BigInt.from(1000000));
+    final otherNetwork = config.v2Network == V2Network.testnet
+        ? V2Network.regtest
+        : V2Network.testnet;
     for (final invalid in [
       fixtureAddress,
       'lotus:$fixtureAddress',
@@ -31,7 +34,7 @@ void main() {
       'lotus:$fixtureAddress?amount=NaN',
       'lotus:lotus_16PSJNexample?amount=1',
       'xpi:$fixtureAddress?amount=1',
-      'lotus:${V2Address.root(V2Network.testnet, Uint8List(32))}?amount=1',
+      'lotus:${V2Address.root(otherNetwork, Uint8List(32))}?amount=1',
     ]) {
       expect(
         () => parseLotusAppLink(invalid),
@@ -51,9 +54,12 @@ void main() {
       );
       expect(request.address, address.encode());
       expect(request.amount, BigInt.from(1000001));
+      final regtestAddress = fixtureKey(3).address(V2Network.regtest).encode();
       expect(
-        () =>
-            parseLotusAppLink(fixtureUri(1000001), network: V2Network.testnet),
+        () => parseLotusAppLink(
+          'lotus:$regtestAddress?amount=1.000001',
+          network: V2Network.testnet,
+        ),
         throwsA(isA<Exception>()),
       );
     },
@@ -175,7 +181,7 @@ void main() {
       expect(find.text('1.000001 XPI'), findsOneWidget);
       expect(chronik.broadcasts, isEmpty);
 
-      final warm = fixtureKey(4).address(V2Network.regtest).encode();
+      final warm = fixtureKey(4).address(config.v2Network).encode();
       links.add('lotus:$warm?amount=1.250001');
       await tester.pumpAndSettle();
       expect(send.address, warm);
@@ -266,7 +272,7 @@ void main() {
         find.byKey(const ValueKey('camera'), skipOffstage: false),
         findsNothing,
       );
-      final unrelated = fixtureKey(4).address(V2Network.regtest).encode();
+      final unrelated = fixtureKey(4).address(config.v2Network).encode();
       coveredCamera('lotus:$unrelated?amount=1');
       await tester.pumpAndSettle();
       expect(send.address, fixtureAddress);

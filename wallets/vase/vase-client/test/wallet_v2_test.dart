@@ -79,11 +79,11 @@ void main() {
   late FakeSocket socket;
   late Wallet wallet;
   late List<WalletBalance> updates;
-  final payee = fixtureKey(3).address(V2Network.regtest);
+  final payee = fixtureKey(3).address(config.v2Network);
   final xpi = atomsPerXpi;
 
   test('only admitted test networks can open the native preview', () {
-    expect(config.v2Network, V2Network.regtest);
+    expect(config.v2Network, V2Network.testnet);
     config.checkV2NetworkSelector('regtest');
     config.checkV2NetworkSelector('testnet');
     final chronik = config.configuredChronik(network: V2Network.testnet)!;
@@ -254,7 +254,11 @@ void main() {
   test('recovered payment-code output is added as a spendable coin', () async {
     await wallet.close();
     final paymentKeys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);
-    keys = fixtureKeys(paymentCodeKeys: paymentKeys);
+    chronik = FakeChronik(network: V2Network.regtest);
+    keys = fixtureKeys(
+      network: V2Network.regtest,
+      paymentCodeKeys: paymentKeys,
+    );
     wallet = Wallet(
       keys,
       chronik: chronik.client,
@@ -308,7 +312,9 @@ void main() {
     final recovered = wallet.spendableCoins.single;
     expect(recovered.key.branchRoot, target.destinationRoot);
     expect(recovered.outpointKey, '${txidToRpcHex(_txid(55))}:1');
-    final payment = wallet.constructTransaction([V2Recipient(payee, xpi)]);
+    final payment = wallet.constructTransaction([
+      V2Recipient(fixtureKey(3).address(V2Network.regtest), xpi),
+    ]);
     expect(payment.spent.single.key.branchRoot, target.destinationRoot);
     expect(
       chronik.requestedRoots.last,
@@ -324,7 +330,11 @@ void main() {
   test('notification cache is replaced when a reorg removes a burn', () async {
     await wallet.close();
     final paymentKeys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);
-    keys = fixtureKeys(paymentCodeKeys: paymentKeys);
+    chronik = FakeChronik(network: V2Network.regtest);
+    keys = fixtureKeys(
+      network: V2Network.regtest,
+      paymentCodeKeys: paymentKeys,
+    );
     final storage = _MemoryPaymentStorage();
     wallet = Wallet(
       keys,
@@ -432,8 +442,17 @@ void main() {
       addTearDown(testWallet.close);
       final asymmetrical = Uint8List(32)..[0] = 0x01;
       asymmetrical[31] = 0xfe;
+      final regtestWallet = Wallet(
+        fixtureKeys(network: V2Network.regtest),
+        chronik: FakeChronik(network: V2Network.regtest).client,
+        auxRand: () => Uint8List(32),
+      );
+      addTearDown(regtestWallet.close);
       expect(testWallet.receiptTransactionId(asymmetrical), '01${'00' * 30}fe');
-      expect(wallet.receiptTransactionId(asymmetrical), 'fe${'00' * 30}01');
+      expect(
+        regtestWallet.receiptTransactionId(asymmetrical),
+        'fe${'00' * 30}01',
+      );
       testChronik.confirmed.add(
         coinTo(testKeys.receiveKey, xpi * BigInt.from(5)),
       );
@@ -626,9 +645,12 @@ void main() {
   test('an address for another network is refused before signing', () async {
     chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.two));
     await refresh();
+    final otherNetwork = config.v2Network == V2Network.testnet
+        ? V2Network.regtest
+        : V2Network.testnet;
     await expectLater(
       wallet.sendTransaction(
-        fixtureKey(3).address(V2Network.testnet),
+        fixtureKey(3).address(otherNetwork),
         BigInt.one,
       ),
       throwsArgumentError,

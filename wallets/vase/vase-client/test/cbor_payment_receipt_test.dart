@@ -10,7 +10,9 @@ import 'package:lotus_dart/nakamoto.dart'
         LotusPaymentCodeNetwork,
         deriveLotusPaymentCodeKeys,
         encodeLotusPaymentCodeAddress;
+import 'package:lotus_dart/v2.dart' show V2Network;
 import 'package:provider/provider.dart';
+import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
 import 'package:vase/features/contacts/device_contacts.dart';
@@ -105,7 +107,9 @@ void main() {
       });
 
       final senderCode = encodeLotusPaymentCodeAddress(
-        LotusPaymentCodeNetwork.regtest,
+        constants.v2Network == V2Network.testnet
+            ? LotusPaymentCodeNetwork.testnet
+            : LotusPaymentCodeNetwork.regtest,
         sender.code,
       );
       final txidHex = HEX.encode(List<int>.generate(32, (i) => i + 1));
@@ -250,7 +254,9 @@ void main() {
       });
 
       final senderCode = encodeLotusPaymentCodeAddress(
-        LotusPaymentCodeNetwork.regtest,
+        constants.v2Network == V2Network.testnet
+            ? LotusPaymentCodeNetwork.testnet
+            : LotusPaymentCodeNetwork.regtest,
         sender.code,
       );
       final txidHex = HEX.encode(List<int>.filled(32, 0xab));
@@ -315,7 +321,9 @@ void main() {
         final sender = _keys(61);
         addTearDown(sender.destroy);
         final senderCode = encodeLotusPaymentCodeAddress(
-          LotusPaymentCodeNetwork.regtest,
+          constants.v2Network == V2Network.testnet
+            ? LotusPaymentCodeNetwork.testnet
+            : LotusPaymentCodeNetwork.regtest,
           sender.code,
         );
         final txidHex = HEX.encode(List<int>.filled(32, 0xcd));
@@ -403,7 +411,9 @@ void main() {
         final recipient = _keys(71);
         addTearDown(recipient.destroy);
         final recipientCode = encodeLotusPaymentCodeAddress(
-          LotusPaymentCodeNetwork.regtest,
+          constants.v2Network == V2Network.testnet
+            ? LotusPaymentCodeNetwork.testnet
+            : LotusPaymentCodeNetwork.regtest,
           recipient.code,
         );
 

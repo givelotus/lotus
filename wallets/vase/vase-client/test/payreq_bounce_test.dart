@@ -13,6 +13,7 @@ import 'package:lotus_dart/nakamoto.dart'
         deriveLotusPaymentCodeKeys,
         encodeLotusPaymentCodeAddress;
 import 'package:lotus_dart/v2.dart' show V2Network;
+import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
 import 'package:vase/features/contacts/contacts_page.dart';
@@ -43,7 +44,9 @@ void main() {
         addTearDown(sender.destroy);
 
         final senderCode = encodeLotusPaymentCodeAddress(
-          LotusPaymentCodeNetwork.regtest,
+          constants.v2Network == V2Network.testnet
+              ? LotusPaymentCodeNetwork.testnet
+              : LotusPaymentCodeNetwork.regtest,
           sender.code,
         );
         final envelope = PayreqEnvelope.paymentRequest(
@@ -333,7 +336,9 @@ void main() {
         final recipient = _fixturePayCodeKeys(41);
         addTearDown(recipient.destroy);
         final recipientPayCode = encodeLotusPaymentCodeAddress(
-          LotusPaymentCodeNetwork.regtest,
+          constants.v2Network == V2Network.testnet
+              ? LotusPaymentCodeNetwork.testnet
+              : LotusPaymentCodeNetwork.regtest,
           recipient.code,
         );
         final storage = MemoryStorage({});
@@ -391,7 +396,7 @@ void main() {
                       result = await showRequestFromContactSheet(
                         context: context,
                         contact: contactsModel.contacts.single,
-                        network: V2Network.regtest,
+                        network: constants.v2Network,
                         replyDestination: fixtureAddress,
                         senderName: 'Alice',
                         payreqClient: payreqClient,

@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/nakamoto.dart' show LotusPaymentCodeNetwork;
 import 'package:lotus_dart/v2.dart';
+import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/wallet/wallet.dart';
 
 class FakeCoin {
@@ -29,7 +30,7 @@ class FakeChronik {
   final broadcasts = <Uint8List>[];
   final requestedRoots = <Set<String>>[];
   final explorerHistory = <String, List<Map<String, Object?>>>{};
-  FakeChronik({this.network = V2Network.regtest});
+  FakeChronik({this.network = constants.v2Network});
   final V2Network network;
   int tipHeight = 200;
   bool failUtxos = false;

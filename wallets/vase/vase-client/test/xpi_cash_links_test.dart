@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lotus_dart/v2.dart';
 import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/features/connect/browser_connect.dart';
 import 'package:vase/features/payreq/payreq_client.dart';
@@ -20,21 +19,21 @@ void main() {
 
       final parsedShort = parseUniversalSendRequest(
         shortUrl,
-        network: V2Network.regtest,
+        network: constants.v2Network,
       );
       expect(parsedShort.payment.address, fixtureAddress);
       expect(parsedShort.payment.amount, BigInt.from(12500000));
 
       final parsedAppLink = parseLotusAppLink(
         shortUrl,
-        network: V2Network.regtest,
+        network: constants.v2Network,
       );
       expect(parsedAppLink.address, fixtureAddress);
       expect(parsedAppLink.amount, BigInt.from(12500000));
 
       final parsedLongAppLink = parseLotusAppLink(
         longShortHostUrl,
-        network: V2Network.regtest,
+        network: constants.v2Network,
       );
       expect(parsedLongAppLink.address, fixtureAddress);
       expect(parsedLongAppLink.amount, BigInt.from(12500000));
@@ -95,7 +94,7 @@ void main() {
       expect(isUniversalSendLink(bare), isTrue);
       final parsedBare = parseUniversalSendRequest(
         bare,
-        network: V2Network.regtest,
+        network: constants.v2Network,
       );
       expect(parsedBare.payment.address, fixtureAddress);
       expect(parsedBare.payment.amount, BigInt.zero);
