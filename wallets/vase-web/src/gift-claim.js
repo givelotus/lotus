@@ -1,4 +1,5 @@
-import { compileContract } from '@givelotus/compiler/generic';
+import { instantiateContractArtifact } from '@givelotus/compiler/template';
+import giftClaimTemplate from '@givelotus/compiler/gift-claim-template.json';
 import {
   SPEC_FEE_PARAMETERS,
   contractSpendIntent,
@@ -115,8 +116,8 @@ export function assertGiftClaimNetwork(linkNetwork, activeNetwork) {
 }
 
 /**
- * Compiles `GiftClaim<claim_key, refund_key, refund_height>` into a `lotus/contract-artifact/2`
- * artifact using `@givelotus/compiler/generic` (zero hardcoded script bytes).
+ * Instantiates `GiftClaim<claim_key, refund_key, refund_height>` into a `lotus/contract-artifact/2`
+ * artifact using zero-compiler `@givelotus/compiler/template` + `gift-claim-template.json`.
  */
 export function buildGiftClaimArtifact({ claimKeyHex, refundKeyHex, refundHeight }) {
   const cleanClaim = typeof claimKeyHex === 'string' ? claimKeyHex.trim().toLowerCase() : '';
@@ -131,15 +132,10 @@ export function buildGiftClaimArtifact({ claimKeyHex, refundKeyHex, refundHeight
   if (height <= 0n) {
     throw new RangeError('refund_height must be a positive block height.');
   }
-  return compileContract(GIFT_CLAIM_LOTUS_SOURCE, {
-    contract: 'GiftClaim',
-    bindings: {
-      GiftClaim: {
-        claim_key: cleanClaim,
-        refund_key: cleanRefund,
-        refund_height: height,
-      },
-    },
+  return instantiateContractArtifact(giftClaimTemplate, {
+    claim_key: cleanClaim,
+    refund_key: cleanRefund,
+    refund_height: height,
   });
 }
 
@@ -245,7 +241,7 @@ export function assertGiftFundingAmount(
 
 /**
  * Builds the canonical server-blind Universal Link:
- * `https://xpi.cash/c#v=1&n=<network>&k=<32B-b64url>&r=<32B-b64url>&h=<height>&o=<txid:vout>[&m=<note>]`
+ * `https://xpi.cash/c#v=1&n=<network>&k=<32B-b64url>&r=<32B-b64url>&h=<height>&o=<txid:vout>[&p=<sender-payment-code>][&fn=<sender-name>][&m=<note>]`
  */
 export function buildGiftClaimUrl({
   network,
@@ -255,6 +251,8 @@ export function buildGiftClaimUrl({
   txid,
   vout = 0,
   note = '',
+  senderPaymentCode = '',
+  senderName = '',
   origin = GIFT_CLAIM_ORIGIN,
 }) {
   if (!GIFT_CLAIM_VALID_NETWORKS.includes(network)) {
@@ -288,6 +286,14 @@ export function buildGiftClaimUrl({
   const cleanNote = typeof note === 'string' ? note.trim().slice(0, GIFT_CLAIM_NOTE_MAX_LENGTH) : '';
   if (cleanNote) {
     params.set('m', cleanNote);
+  }
+  const cleanSenderCode = typeof senderPaymentCode === 'string' ? senderPaymentCode.trim() : '';
+  if (cleanSenderCode) {
+    params.set('p', cleanSenderCode);
+  }
+  const cleanSenderName = typeof senderName === 'string' ? senderName.trim().slice(0, 40) : '';
+  if (cleanSenderName) {
+    params.set('fn', cleanSenderName);
   }
   const baseOrigin = String(origin || GIFT_CLAIM_ORIGIN).replace(/\/+$/, '');
   return `${baseOrigin}${GIFT_CLAIM_PATH}#${params.toString()}`;
@@ -348,6 +354,8 @@ export function parseGiftClaimFragment(rawInput) {
   }
 
   const note = (params.get('m') || '').trim().slice(0, GIFT_CLAIM_NOTE_MAX_LENGTH);
+  const senderPaymentCode = (params.get('p') || '').trim();
+  const senderName = (params.get('fn') || '').trim().slice(0, 40);
 
   return {
     version,
@@ -360,6 +368,8 @@ export function parseGiftClaimFragment(rawInput) {
     txid,
     vout,
     note,
+    senderPaymentCode,
+    senderName,
   };
 }
 
@@ -497,6 +507,8 @@ export async function createAndFundGift({
   expiryBlocks = GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS,
   note = '',
   recipientLabel = '',
+  senderPaymentCode = '',
+  senderName = '',
   feeParameters = SPEC_FEE_PARAMETERS,
   storage,
   origin = GIFT_CLAIM_ORIGIN,
@@ -691,6 +703,8 @@ export async function createAndFundGift({
       txid: signed.txid,
       vout: 0,
       note: cleanNote,
+      senderPaymentCode,
+      senderName,
       origin,
     });
 

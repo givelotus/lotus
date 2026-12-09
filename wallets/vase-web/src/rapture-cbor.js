@@ -12,11 +12,17 @@ export const PAYREQ_KIND_CODE_PAYMENT_REQUEST = 1;
 /** Compact CBOR `type_id` for peer-to-peer E2E payment receipts. */
 export const PAYREQ_KIND_CODE_PAYMENT_RECEIPT = 2;
 
+/** Compact CBOR `type_id` for GiftClaim claimed notifications. */
+export const PAYREQ_KIND_CODE_GIFT_CLAIMED = 3;
+
 /** Human-readable kind string for peer-to-peer payment requests. */
 export const PAYREQ_KIND_PAYMENT_REQUEST = 'payment_request';
 
 /** Human-readable kind string for peer-to-peer payment receipts. */
 export const PAYREQ_KIND_PAYMENT_RECEIPT = 'payment_receipt';
+
+/** Human-readable kind string for GiftClaim claimed notifications. */
+export const PAYREQ_KIND_GIFT_CLAIMED = 'gift_claimed';
 
 /** Binary ECIES ciphertext format version prefix. */
 export const PAYREQ_CIPHER_VERSION = 1;
@@ -640,12 +646,14 @@ export function generatePayreqId() {
 function kindStringToCode(kind) {
   if (kind === PAYREQ_KIND_PAYMENT_REQUEST) return PAYREQ_KIND_CODE_PAYMENT_REQUEST;
   if (kind === PAYREQ_KIND_PAYMENT_RECEIPT) return PAYREQ_KIND_CODE_PAYMENT_RECEIPT;
+  if (kind === PAYREQ_KIND_GIFT_CLAIMED) return PAYREQ_KIND_CODE_GIFT_CLAIMED;
   return null;
 }
 
 function kindCodeToString(code) {
   if (code === PAYREQ_KIND_CODE_PAYMENT_REQUEST) return PAYREQ_KIND_PAYMENT_REQUEST;
   if (code === PAYREQ_KIND_CODE_PAYMENT_RECEIPT) return PAYREQ_KIND_PAYMENT_RECEIPT;
+  if (code === PAYREQ_KIND_CODE_GIFT_CLAIMED) return PAYREQ_KIND_GIFT_CLAIMED;
   return `kind_${code}`;
 }
 
@@ -789,6 +797,57 @@ export function createPaymentReceiptEnvelope({
 }
 
 /**
+ * Constructs a `gift_claimed` envelope (`type_id = 3`) for bi-directional contact
+ * pairing when a recipient sweeps a GiftClaim link.
+ */
+export function createGiftClaimedEnvelope({
+  id = generatePayreqId(),
+  claimTxid,
+  fundingTxid = '',
+  recipientPaymentCode,
+  recipientName = '',
+  createdAt = new Date(),
+  ttlSeconds = PAYREQ_DEFAULT_TTL_SECONDS,
+}) {
+  const cleanClaimTxid = typeof claimTxid === 'string' ? claimTxid.trim().toLowerCase() : '';
+  if (!HEX64_RE.test(cleanClaimTxid)) {
+    throw new Error('claimTxid must be a 64-char hex string');
+  }
+  const cleanRecipientCode = typeof recipientPaymentCode === 'string' ? recipientPaymentCode.trim() : '';
+  if (!cleanRecipientCode) {
+    throw new Error('recipientPaymentCode is required');
+  }
+  const cleanFundingTxid = typeof fundingTxid === 'string' ? fundingTxid.trim().toLowerCase() : '';
+  const created = toDate(createdAt);
+  const expires = new Date(created.getTime() + ttlSeconds * 1000);
+  const body = {
+    txid: cleanClaimTxid,
+    replyDestination: cleanRecipientCode,
+  };
+  if (HEX64_RE.test(cleanFundingTxid)) body.fundingTxid = cleanFundingTxid;
+  if (typeof recipientName === 'string' && recipientName.trim()) {
+    body.recipientName = recipientName.trim().slice(0, 40);
+  }
+  return {
+    v: PAYREQ_ENVELOPE_VERSION,
+    minReaderVersion: PAYREQ_ENVELOPE_VERSION,
+    kind: PAYREQ_KIND_GIFT_CLAIMED,
+    kindCode: PAYREQ_KIND_CODE_GIFT_CLAIMED,
+    id: String(id).trim(),
+    createdAt: created,
+    expiresAt: expires,
+    sender: {
+      name: typeof recipientName === 'string' && recipientName.trim() ? recipientName.trim().slice(0, 40) : undefined,
+      paymentCode: cleanRecipientCode,
+    },
+    body,
+    stamp: '',
+    senderVerified: false,
+    senderSignature: null,
+  };
+}
+
+/**
  * Encodes an envelope into Rapture deterministic CBOR v1 framing:
  * `{ 0: type_id, 1: schema_version, 2: min_reader_version, 3: bstr(innerPayload), 4?: bstr64(sealedSenderSig) }`.
  *
@@ -817,6 +876,14 @@ export function encodePayreqEnvelopeCbor(envelope, { senderSecretKey, sigAuxRand
           cborBody.set(4, lower);
         }
       }
+    } else if (key === 'fundingTxid') {
+      if (typeof value === 'string') {
+        const lower = value.trim().toLowerCase();
+        if (HEX64_RE.test(lower)) cborBody.set(5, hexToBytes(lower));
+        else if (lower.length > 0) cborBody.set(5, lower);
+      }
+    } else if (key === 'recipientName') {
+      if (typeof value === 'string' && value.length > 0) cborBody.set(6, value);
     } else if (/^(0|[1-9][0-9]*)$/.test(key)) {
       const numKey = Number(key);
       if (numKey >= 5) cborBody.set(numKey, value);
@@ -949,6 +1016,17 @@ export function decodePayreqEnvelopeCbor(bytes, { supportedVersion = PAYREQ_ENVE
         } else {
           parsedBody.txid = val;
         }
+      } else if (k === 5) {
+        if (val instanceof Uint8Array) {
+          if (val.length !== 32) {
+            throw new Error('fundingTxid must be a 32-byte digest-32');
+          }
+          parsedBody.fundingTxid = bytesToHex(val);
+        } else {
+          parsedBody.fundingTxid = val;
+        }
+      } else if (k === 6) {
+        parsedBody.recipientName = val;
       }
       // Additive unknown unsigned-int keys are ignored cleanly.
     }
