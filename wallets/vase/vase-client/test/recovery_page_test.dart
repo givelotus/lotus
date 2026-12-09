@@ -45,7 +45,7 @@ Future<BackupWallet> mount(WidgetTester tester, {bool restore = true}) async {
 
 void main() {
   testWidgets(
-    'single Codex32 Recovery Code shows live valid checksum and restores exact wallet seed',
+    'single Lotus Recovery Code shows live valid checksum and restores exact wallet seed',
     (tester) async {
       final wallet = await mount(tester);
       final code = encodeWalletRecoveryCode(legacyWords, 'Secret');
@@ -76,7 +76,7 @@ void main() {
     tester,
   ) async {
     final wallet = await mount(tester);
-    final shares = encodeWalletCodex32Shares(
+    final shares = encodeWalletRecoveryShares(
       legacyWords,
       'Secret',
       threshold: 4,
@@ -116,7 +116,7 @@ void main() {
     tester,
   ) async {
     final wallet = await mount(tester);
-    final share = encodeWalletCodex32Shares(
+    final share = encodeWalletRecoveryShares(
       legacyWords,
       '',
       threshold: 2,
@@ -146,15 +146,15 @@ void main() {
   });
 
   testWidgets(
-    'backup reveals Codex32 Recovery Code on demand, generates Shamir shares, and verifies them',
+    'backup reveals Lotus Recovery Code on demand, generates Recovery Shares, and verifies them',
     (tester) async {
       final wallet = await mount(tester, restore: false);
-      expect(find.byKey(const ValueKey('codex32-recovery-code')), findsNothing);
+      expect(find.byKey(const ValueKey('lotus-recovery-code')), findsNothing);
       expect(find.textContaining('BIP39'), findsNothing);
 
       await tester.tap(find.byKey(const ValueKey('reveal-recovery-code')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('codex32-recovery-code')), findsOneWidget);
+      expect(find.byKey(const ValueKey('lotus-recovery-code')), findsOneWidget);
 
       // Tap-to-cycle clicker pill rolls through 2 of 3 -> 3 of 5 -> 5 of 7 -> 6 of 10 -> 2 of 3
       final cyclePill = find.byKey(const ValueKey('scheme-cycle-pill'));
@@ -181,7 +181,7 @@ void main() {
 
       await tester.tap(find.text('Verify saved shares'));
       await tester.pumpAndSettle();
-      final shares = encodeWalletCodex32Shares(
+      final shares = encodeWalletRecoveryShares(
         legacyWords,
         'Secret',
         threshold: 2,
@@ -205,11 +205,11 @@ void main() {
     await mount(tester, restore: false);
     await tester.tap(find.byKey(const ValueKey('reveal-recovery-code')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('codex32-recovery-code')), findsOneWidget);
+    expect(find.byKey(const ValueKey('lotus-recovery-code')), findsOneWidget);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('codex32-recovery-code')), findsNothing);
+    expect(find.byKey(const ValueKey('lotus-recovery-code')), findsNothing);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.tap(find.text('Restore'));

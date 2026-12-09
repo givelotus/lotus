@@ -3,7 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'package:lotus_dart/bip39/bip39.dart';
 import 'package:lotus_dart/codex32.dart';
-import 'package:vase/crypto/codex32.dart' as bip93;
+import 'package:vase/crypto/recovery_code.dart' as lrc;
 
 const _rootPrefix = 'vase-frank-root-v1:';
 const _seedPrefix = 'vase-bip32-seed-v1:';
@@ -87,16 +87,16 @@ List<String> backupWalletMaterial(
   }
 }
 
-/// Encodes the active wallet material as a single BIP-93 Codex32 Recovery Code (`ms10vase...`).
+/// Encodes the active wallet material as a single Lotus Recovery Code (LRC-1) (`ms10vase...`).
 String encodeWalletRecoveryCode(String material, String passphrase) {
   final secret = material.startsWith(_rootPrefix)
       ? _unhex(material.substring(_rootPrefix.length), 32)
       : walletSeedBytes(material, passphrase);
   try {
-    return bip93.encodeCodex32(
+    return lrc.encodeRecoveryCode(
       threshold: 0,
-      identifier: bip93.vaseRecoveryIdentifier,
-      index: bip93.codex32SecretIndex,
+      identifier: lrc.vaseRecoveryIdentifier,
+      index: lrc.recoveryCodeSecretIndex,
       secret: secret,
     );
   } finally {
@@ -104,8 +104,8 @@ String encodeWalletRecoveryCode(String material, String passphrase) {
   }
 }
 
-/// Encodes the active wallet material as `k`-of-`n` BIP-93 Codex32 Shamir Recovery Shares.
-List<String> encodeWalletCodex32Shares(
+/// Encodes the active wallet material as `k`-of-`n` Lotus Recovery Shares (LRC-1).
+List<String> encodeWalletRecoveryShares(
   String material,
   String passphrase, {
   int threshold = 2,
@@ -119,12 +119,12 @@ List<String> encodeWalletCodex32Shares(
   try {
     final groupId = identifier ??
         String.fromCharCodes(
-          randomBytes(4).map((b) => bip93.codex32Charset.codeUnitAt(b & 31)),
+          randomBytes(4).map((b) => lrc.recoveryCodeCharset.codeUnitAt(b & 31)),
         );
-    return bip93.splitCodex32(
+    return lrc.splitRecoveryShares(
       threshold: threshold,
       identifier: groupId,
-      indices: bip93.codex32ShareIndices.sublist(0, shareCount),
+      indices: lrc.recoveryCodeShareIndices.sublist(0, shareCount),
       secret: secret,
       randomBytes: randomBytes,
     );
@@ -133,19 +133,19 @@ List<String> encodeWalletCodex32Shares(
   }
 }
 
-/// Decodes either a single BIP-93 Codex32 Recovery Code (`ms10...`) or `k`
-/// BIP-93 Shamir Recovery Shares (`ms12...`..`ms19...`) into wallet storage material.
-String materialFromCodex32Input(String input) {
+/// Decodes either a single Lotus Recovery Code (LRC-1) (`ms10...`) or `k`
+/// Lotus Recovery Shares (LRC-1) (`ms12...`..`ms19...`) into wallet storage material.
+String materialFromRecoveryInput(String input) {
   final tokens =
       input.trim().split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
   if (tokens.isEmpty) {
-    throw const FormatException('Enter a valid Codex32 recovery code or shares');
+    throw const FormatException('Enter a valid Lotus recovery code or shares');
   }
   Uint8List secret;
   if (tokens.length == 1) {
-    final decoded = bip93.decodeCodex32(tokens.first);
+    final decoded = lrc.decodeRecoveryCode(tokens.first);
     if (decoded.threshold != 0 ||
-        decoded.index != bip93.codex32SecretIndex ||
+        decoded.index != lrc.recoveryCodeSecretIndex ||
         decoded.seed == null) {
       throw const FormatException(
         'A single share cannot restore a split backup; enter all required shares',
@@ -153,7 +153,7 @@ String materialFromCodex32Input(String input) {
     }
     secret = decoded.seed!;
   } else {
-    secret = bip93.recoverCodex32(tokens);
+    secret = lrc.recoverRecoveryShares(tokens);
   }
   try {
     if (secret.length == 32) {
@@ -162,7 +162,7 @@ String materialFromCodex32Input(String input) {
     if (secret.length == 64) {
       return '$_seedPrefix${_hex(secret)}';
     }
-    throw const FormatException('Unsupported Codex32 wallet secret length');
+    throw const FormatException('Unsupported Lotus recovery wallet secret length');
   } finally {
     secret.fillRange(0, secret.length, 0);
   }
