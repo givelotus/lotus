@@ -170,7 +170,7 @@ const stack = computed(() => [
     </p>
     <pre tabindex="0" :aria-label="t('developersPage.quickstart.step1.preAria')"><code>npm install -g @givelotus/compiler
 lotus-contract-compile --explain W0701
-lotus-token init my-token
+lotus-token init --name "My Token" --symbol MYT --decimals 2 --issuer "Example" --out my-token.json
 
 # Or run without a global install:
 npx -p @givelotus/compiler lotus-contract-compile --explain W0701</code></pre>
@@ -191,7 +191,7 @@ ls std/</code></pre>
       {{ t('developersPage.quickstart.step3.p2') }}<NuxtLink :to="lp('/downloads/#linux-testnet')">{{ t('developersPage.quickstart.step3.downloadVerifyLink') }}</NuxtLink>{{ t('developersPage.quickstart.step3.p3') }}
     </p>
     <pre tabindex="0" :aria-label="t('developersPage.quickstart.step3.preAria1')"><code>mkdir -p api-testnet-data
-./lotusd -testnet -datadir="$PWD/api-testnet-data" -listen=0 -networkactive=0 \
+./lotusd -testnet -datadir="$PWD/api-testnet-data" \
   -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 \
   -chronik=1 -chronikbind=127.0.0.1:18331 -chronikpubliconrpcport=0</code></pre>
     <p>{{ t('developersPage.quickstart.step3.secondTerminal') }}</p>

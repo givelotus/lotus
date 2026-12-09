@@ -98,7 +98,7 @@
     "citizensTitle": "Citizens",
     "siteLinks": "Jelajahi Lotus",
     "moreLinks": "Lainnya dari Lotus",
-    "rapture": "Rapture",
+    "rapture": "Rapture Messenger",
     "research": "Riset",
     "writing": "Tulisan",
     "history": "Sejarah",
@@ -114,10 +114,14 @@
     "tour": "Tur",
     "useGroup": "Pakai",
     "buildGroup": "Bangun",
+    "simulationsGroup": "Lab & Riset",
+    "learnQuick": "Lotus dalam 3 Menit",
     "creditMoneyLab": "Lab Uang Kredit",
     "bitcoinEconLab": "Lab Ekonomi Bitcoin",
     "currencyCompLab": "Lab Persaingan Mata Uang",
-    "economicRapture": "Rapture Ekonomi"
+    "economicRapture": "Model Adopsi & Pasokan",
+    "whatIsCrypto": "Apa itu Mata Uang Kripto?",
+    "mineFree": "Tambang Gratis"
   },
   "language": {
     "label": "Bahasa",
@@ -126,16 +130,17 @@
   "home": {
     "pageTitle": "Beranda",
     "metaTitle": "Lotus (XPI) · Uang adalah apa yang kita buat sendiri.",
-    "metaDescription": "Uang tunai digital yang Anda pegang sendiri—instan, aman diklik, mustahil mengalami inflasi diam-diam, dan dimulai dengan membagikannya secara gratis.",
+    "metaDescription": "Uang tunai digital Proof-of-Work tanpa premine dan tanpa modal ventura yang bisa Anda ikuti gratis di waktu luang—bahkan cukup dengan menambang di komputer Anda sendiri.",
     "hero": {
-      "eyebrow": "Uang berbasis kerja nyata yang tidak menghukum penabung",
+      "eyebrow": "Gratis bergabung · Tambang di komputer sendiri · Tanpa modal awal",
       "headingPrefix": "Uang adalah apa yang ",
       "headingEmphasis": "kita buat sendiri.",
-      "promise": "Uang kredit menjebak rumah tangga pekerja dalam utang berbunga dan inflasi senyap; koin batas tetap mengubah belanja harian menjadi penimbunan. Lotus (XPI) adalah uang tunai digital terbuka yang bertumpu pada kerja nyata.",
+      "promise": "Sistem moneter sedang rusak—menjebak rumah tangga pekerja dalam utang dan inflasi diam-diam. Lotus (XPI) adalah jalan keluar damai yang bisa diikuti orang biasa secara gratis di waktu luang (bahkan cukup dengan menambang di komputer sendiri) untuk bersatu dan mengembalikan ekonomi ke tatanan yang masuk akal—di mana upah jujur, rumah terjangkau, dan tabungan sederhana kembali berfungsi.",
       "ctaWallet": "Buka Vase Web",
       "ctaWhy": "Mengapa Lotus?",
       "ctaDevelopers": "Untuk Pengembang",
-      "ctaTour": "Ikuti Tur 3 Menit →"
+      "ctaTour": "Ikuti Tur 2 Menit →",
+      "testnetNote": "Testnet Publik sudah aktif hari ini—berlatih pembayaran dan penambangan di waktu luang tanpa risiko sebelum peluncuran mainnet tanpa premine kami (koin uji direset saat genesis agar tidak ada orang dalam yang mencuri start)."
     },
     "founder": {
       "role": "Pendiri Lotus",
@@ -166,7 +171,7 @@
       "heading": "Bayar, berbincang, dan periksa bukti transaksi.",
       "vase": {
         "subtitle": "Pembayaran sehari-hari",
-        "body": "Kesederhanaan setara Cash App untuk pembayaran konsumen sehari-hari tanpa perantara bank atau umpan sosial publik—memverifikasi secara tepat apa yang keluar dari dompet Anda sebelum Anda mengklik Kirim.",
+        "body": "Pembayaran QR dan tautan instan untuk uang tunai sehari-hari tanpa penjaga gerbang bank atau umpan sosial publik—memverifikasi secara persis apa yang keluar dari dompet Anda sebelum mengeklik Kirim.",
         "cta": "Buka Vase Web"
       },
       "rapture": {
@@ -266,9 +271,9 @@
     "metaDescription": "Mengapa Lotus (XPI) adalah mata uang kripto Proof-of-Work dan uang tunai digital yang benar-benar bisa dipilih orang: instan, aman diklik, mustahil diinflasi diam-diam, dan dimulai dengan berbagi.",
     "status": "Testnet publik · XPI uji tidak memiliki nilai tunai",
     "heading": "Mengapa Lotus?",
-    "lead1": "Sebagian besar uang hari ini lahir sebagai pinjaman bank berbunga, memaksa keluarga pekerja bertahan dari minggu ke minggu. Koin batas tetap menghindari pencetakan bank sentral, tetapi menciptakan penimbunan dan dinding biaya di kasir harian.",
-    "lead2Strong": "Lotus (XPI) dibangun untuk tujuh generasi, bukan hanya siklus berikutnya",
-    "lead2After": "—menggabungkan penerbitan Proof-of-Work terverifikasi, finalitas Snowstorm sub-detik, dan kepastian dompet sebelum menandatangani.",
+    "lead1": "Sebagian besar uang hari ini masuk ke peredaran sebagai pinjaman bank berbunga, diam-diam memajaki rumah tangga pekerja hingga hanya bisa bertahan sampai hari Jumat. Bitcoin membuktikan bahwa uang tanpa izin bisa bekerja, tetapi batas blok yang sangat kecil dan pemotongan halving yang mendadak mengubahnya menjadi sesuatu yang ditimbun alih-alih dibelanjakan.",
+    "lead2Strong": "Lotus (XPI) adalah jalan keluar damai tanpa premine dan tanpa modal ventura yang bisa Anda ikuti gratis di waktu luang",
+    "lead2After": "—bahkan cukup dengan menambang di komputer Anda sendiri—menggabungkan penerbitan Proof-of-Work yang ditambatkan pada kerja, finalitas Snowstorm di bawah satu detik, dan kepastian dompet agar kerja jujur dan tabungan yang sabar mempertahankan nilainya.",
     "cta": {
       "tryVase": "Buka Vase Web ↗",
       "whyNotBitcoin": "Mengapa bukan Bitcoin?",
@@ -442,20 +447,20 @@
     "step1": {
       "title": "Buka Vase Web di peramban Anda",
       "bodyStrong": "Vase Web",
-      "bodyAfter": " adalah dompet peramban resmi untuk Lotus—tidak perlu mengunduh atau memasang apa pun. Buka di peramban desktop atau seluler modern mana saja, buat dompet Anda, lalu simpan cadangan pemulihan agar Anda dapat terhubung ke Citizens, PadmaSwap, dan Rapture.",
+      "bodyAfter": " adalah dompet peramban resmi untuk Lotus—berjalan langsung di peramban Anda tanpa perlu mengunduh apa pun. Buka di tab normal (bukan Penyamaran/Incognito), catat kode pemulihan kertas Anda (Codex32) sebelum menghapus data peramban, dan berlatihlah tanpa risiko (kunci Anda tetap tersimpan secara lokal di peramban; login Citizens opsional Anda tidak pernah menyimpan atau memulihkannya).",
       "ctaOpen": "Buka Vase Web ↗",
       "ctaCompare": "Bandingkan dompet",
       "previewCloud": "Buka pratinjau cloud Vase Web",
       "previewLocal": "Buka pratinjau lokal Vase Web"
     },
     "step2": {
-      "title": "Dapatkan XPI dengan menambang di Citizens",
-      "bodyBefore": "Daftar di ",
+      "title": "Tambang XPI uji gratis di komputer Anda sendiri",
+      "bodyBefore": "Daftar akun ",
       "bodyCitizens": "Citizens",
-      "bodyMiddle": ", hubungkan alamat ",
+      "bodyMiddle": " gratis, hubungkan alamat ",
       "bodyVase": "Vase",
-      "bodyAfter": " Anda, lalu mulai menambang XPI uji langsung di peramban menggunakan perangkat keras grafis perangkat Anda. Imbalan penambangan dikirim langsung ke dompet Vase Anda dan otomatis terbuka setelah jaringan memfinalisasi blok yang ditambang.",
-      "ctaSignUp": "Daftar Citizens & tambang XPI",
+      "bodyAfter": " Anda, lalu tambang XPI uji langsung di peramban desktop atau laptop Anda (memerlukan WebGPU; pengguna ponsel bisa menerima hadiah awal). Citizens hanyalah alat bantu testnet opsional dan non-kustodial (perlindungan anti-bot untuk penambangan peramban; penambangan node mandiri/PoW dan penyimpanan mandiri di mainnet tidak memerlukan akun sama sekali). XPI uji direset saat genesis mainnet agar tidak ada orang dalam yang mendapat keuntungan awal.",
+      "ctaSignUp": "Gabung Citizens & tambang XPI uji gratis",
       "ctaConnect": "Hubungkan alamat Vase",
       "friendLabel": "Atau minta ke teman:",
       "friendBody": "salin alamat penerima dari Vase dan bagikan kepada seseorang yang sudah memiliki XPI uji.",
@@ -489,15 +494,27 @@
       },
       "howToGetXpi": {
         "question": "Bagaimana cara mendapatkan atau menambang XPI?",
-        "body": "Di testnet publik, Anda dapat menerima hadiah test XPI pertama dari teman di Vase Web, atau mendaftar akun Citizens gratis untuk menambang test XPI langsung di browser Anda. Pengembang dan operator node juga dapat menjalankan node Lotus sumber terbuka dari halaman Unduhan."
+        "body": "Hari ini di Testnet Publik, Anda bisa berlatih gratis dengan menerima XPI uji dari teman di Vase Web, menggunakan penambang peramban Citizens yang opsional dan non-kustodial di desktop/laptop ber-WebGPU, atau menjalankan node sumber terbuka Lotus dari halaman Unduhan tanpa perlu akun sama sekali. XPI uji direset saat genesis mainnet agar mainnet meluncur secara adil tanpa premine dan tanpa alokasi VC."
       },
       "whichWallet": {
         "question": "Dompet apa yang sebaiknya saya gunakan untuk Lotus (XPI)?",
         "body": "Vase Web berjalan langsung di browser modern mana pun tanpa instalasi dan menyimpan kunci Anda di perangkat sendiri. Vase Mobile (iOS dan Android) serta Rapture (desktop dan web) sedang dikembangkan secara aktif—lihat halaman Dompet untuk status terbaru."
       },
+      "vsStablecoins": {
+        "question": "Mengapa Lotus dibandingkan USDT atau USDC?",
+        "body": "Stablecoin dolar mewarisi baik inflasi dolar AS maupun kunci pembekuan korporasi—penerbit dapat memblokir alamat mana pun atas perintah, dan jaringan seperti Tron mengharuskan Anda menyimpan token gas terpisah sekadar untuk memindahkan uang sendiri. Lotus adalah uang tunai peer-to-peer asli yang tahan pembekuan, tanpa penerbit, tanpa token gas terpisah, dan dengan Proof-of-Work tanpa premine yang bisa ditambang gratis oleh siapa saja."
+      },
+      "miningSafety": {
+        "question": "Apakah menambang di waktu luang akan merusak komputer atau membuat tagihan listrik melonjak?",
+        "body": "Tidak—penambangan peramban di Testnet Publik berjalan di dalam tab WebGPU terisolasi di peramban Anda dan langsung berhenti begitu Anda menutup tab tersebut. Anda sendiri yang mengontrol kapan ia berjalan, dengan risiko paling banyak sedikit listrik cadangan sambil berlatih untuk peluncuran mainnet tanpa premine kami."
+      },
+      "scamsAndRecovery": {
+        "question": "Bagaimana cara menghindari penipuan, dan bagaimana jika saya menghapus peramban atau kehilangan ponsel?",
+        "body": "Tiga aturan sederhana: jangan pernah membagikan kode pemulihan kertas Anda (Codex32) kepada siapa pun, abaikan semua DM yang menawarkan “dukungan” atau imbal hasil pasti, dan latihlah menghapus serta memulihkan dompet Anda dengan XPI uji tak bernilai terlebih dahulu. Karena Vase menyimpan kunci secara lokal di peramban Anda (login Citizens opsional tidak dapat memulihkannya), selalu catat kode pemulihan Codex32 sebelum menghapus data peramban atau berganti perangkat."
+      },
       "cashOut": {
         "question": "Bisakah saya menukar Lotus menjadi uang tunai?",
-        "body": "Testnet publik digunakan untuk mencoba dompet, pembayaran, dan aplikasi—tidak ada penukaran tunai untuk XPI uji. Saat bertransaksi barang atau jasa nyata dengan tetangga, sepakati sejak awal bagian mana yang dibayar dengan Lotus dan bagian mana yang memerlukan mata uang lokal untuk bahan atau suku cadang."
+        "body": "Hari ini (Testnet Publik): XPI uji adalah arena latihan gratis tanpa nilai uang dan akan direset saat peluncuran mainnet. Setelah peluncuran mainnet: Lotus tidak memiliki skema pembelian kembali oleh yayasan—orang menggunakannya langsung untuk perdagangan lokal peer-to-peer, barang dan jasa, atau pertukaran non-kustodial, dengan menyepakati sejak awal berapa bagian pekerjaan yang dibayar dalam XPI versus mata uang lokal."
       },
       "lotusLegacy": {
         "question": "Bagaimana jika saya sudah memiliki XPI di Lotus Legacy?",
@@ -565,13 +582,13 @@
   },
   "raptureInfographic": {
     "eyebrow": "Lotus · rancangan moneter dalam gambar",
-    "title": "Cara kerja lepas landas ekonomi",
+    "title": "Model Adopsi & Pasokan",
     "sub": "Uang sehat tanpa izin yang bisa didapatkan siapa saja sebelum dunia menyadarinya—tumbuh perlahan, lalu serentak sekaligus.",
     "open": "Lihat layar penuh",
     "highlight": {
       "free": "Lotus masih hampir gratis—tanpa bank, tanpa izin, tanpa modal.",
       "act": "Tambang sejak dini. Bayar tetanggamu. Ajak semua orang yang kamu kenal.",
-      "body": "Tanpa pre-mine, tanpa VC, tanpa penjaga gerbang: siapa pun di mana pun dengan ponsel atau laptop bisa menambang sejak awal memakai daya komputasi menganggur—risiko terbatas pada sedikit listrik, dengan potensi asimetris luar biasa saat adopsi global mencapai titik balik. Keluarga, lingkungan, dan bangsa yang lebih dulu memakai uang sehat akan memegang pasokan awal—membangun daya beli nyata yang tak bisa dicetak dan digerus bank sentral mana pun.",
+      "body": "Tanpa premine, tanpa VC, tanpa penjaga gerbang: siapa saja di mana saja bisa bergabung gratis di waktu luang—bahkan cukup dengan menambang di komputer sendiri, mempertaruhkan paling banyak sedikit listrik cadangan untuk membantu membangun jaringan pembayaran bersama dengan penyimpanan mandiri. Keluarga, lingkungan, dan bangsa yang lebih dulu mengadopsi uang yang sehat mempertahankan pasokan awal—membangun daya beli nyata yang tidak bisa dicetak habis oleh bank sentral mana pun.",
       "disclaimer": "Ini adalah simulasi, bukan nasihat keuangan atau jaminan keuntungan.",
       "startCta": "Mulai gratis (tanpa modal) →",
       "shareCta": "Bagikan ke teman",
@@ -579,9 +596,9 @@
     },
     "units": {
       "cents": "{n}¢",
+      "avu": "{n} AVU",
       "under": "< {value}",
-      "about": "≈ {value}",
-      "avu": "{n} AVU"
+      "about": "≈ {value}"
     },
     "stats": {
       "reserve": "XPI untuk peserta awal. Separuhnya dibayarkan dalam sebelas tahun pertama.",
@@ -604,6 +621,33 @@
       "late": "Lambat",
       "note": "Diukur dalam AVU (1 AVU = 1 kWh ≈ {rate} dalam USD 2026). Mencakup pembakaran biaya plus pembakaran sukarela konservatif 0–0,5%/thn, stabil di sekitar {avu} ({usd} USD 2026); pada pembakaran sukarela 1–2%/thn, inflasi bersih mendekati nol atau menjadi deflasi. Setiap tingkat naik sepuluh kali lipat.",
       "alt": "Grafik garis nilai riil simulasi satu XPI dalam AVU pada skala sepuluh kali lipat per langkah. Dimulai jauh di bawah {start}, mencapai sekitar {tip} pada titik balik tipikal, memuncak dekat {peak}, lalu stabil di sekitar {settle}."
+    },
+    "inflation": {
+      "title": "Harga USD nominal saat inflasi & hiperinflasi dolar",
+      "real": "0%/thn (USD 2026 = AVU)",
+      "moderate": "3%/thn (USD historis)",
+      "high": "8%/thn (inflasi tinggi)",
+      "hyper": "50%/thn (hiperinflasi)",
+      "note": "Jalur tipikal dalam dolar AS nominal. Nilai riil tetap tertambat dekat {avu}, sementara inflasi fiat mendorong harga dolar naik—dan hiperinflasi melejitkannya keluar grafik.",
+      "alt": "Grafik garis harga XPI tipikal dalam dolar AS nominal pada empat skenario inflasi dolar. Pada tahun ke-40 sekitar {real} pada 0%, {moderate} pada 3%, {high} pada 8%, dan {hyper} pada 50% per tahun, sementara daya beli riil tetap dekat {avu}."
+    },
+    "avu": {
+      "title": "Apa itu AVU?",
+      "eq": "1 AVU = 1 kWh listrik.",
+      "def": "Arbitrary Value Unit (≈ {rate} dalam USD 2026) adalah satuan nilai fundamental dalam ekonomi yang mendasari semua produk lain, mengukur uang terhadap energi fisik alih-alih mata uang fiat yang tergerus inflasi.",
+      "why": "Bank sentral bisa mencetak dolar, bukan kilowatt-jam. Kebijakan PoW adaptif Lotus menambatkan daya beli riil pada AVU—sehingga bahkan saat inflasi berat atau hiperinflasi, XPI menjaga nilai energinya sementara harga USD nominalnya naik.",
+      "tableCaption": "Harga stabil per XPI di Tahun 40 (2067)",
+      "colScenario": "Inflasi USD",
+      "colAvu": "Riil (AVU)",
+      "colUsd": "USD nominal",
+      "rows": {
+        "real": "0%/thn (USD 2026)",
+        "moderate": "3%/thn (historis)",
+        "high": "8%/thn (tinggi)",
+        "hyper": "50%/thn (hiperinflasi)",
+        "cagan": "50%/bln (kolaps Cagan)"
+      },
+      "caganValue": "bertambah nol tiap bulan"
     },
     "issuance": {
       "title": "Siapa yang dibayar, dan kapan",
@@ -678,9 +722,9 @@
       "body": "Skenario model berdasarkan aturan penerbitan yang diterima pada 5 Desember 2026. Sekitar separuh jalur adopsi sedang dan sepersepuluh jalur cepat tidak pernah mencapai titik balik; jalur-jalur itu tidak digambar."
     },
     "page": {
-      "title": "Cara kerja lepas landas ekonomi",
-      "description": "Rancangan moneter Lotus dalam gambar: jalur adopsi dan harga hasil simulasi, siapa yang dibayar dan kapan, serta mengapa terobosan cip tidak dapat mendilusi pemegang. Simulasi, bukan nasihat keuangan.",
-      "back": "Kembali ke Mengapa Lotus",
+      "title": "Model Adopsi & Pasokan",
+      "description": "Desain moneter Lotus dalam gambar: adopsi rumah tangga interaktif, penerbitan yang ditambatkan pada kerja, dan mengapa Proof-of-Work tanpa premine beradaptasi mulus tanpa komite bank sentral. Simulasi edukatif, bukan nasihat keuangan.",
+      "back": "Kembali ke Lab & Riset",
       "enterFullscreen": "Masuk layar penuh",
       "exitFullscreen": "Keluar dari layar penuh",
       "paper": "Baca makalah di balik diagram ini",
@@ -689,33 +733,6 @@
       "labsEyebrow": "Simulasi Interaktif",
       "labsHeading": "Uji sendiri ekonominya",
       "labsCta": "Buka Simulasi"
-    },
-    "inflation": {
-      "title": "Harga USD nominal saat inflasi & hiperinflasi dolar",
-      "real": "0%/thn (USD 2026 = AVU)",
-      "moderate": "3%/thn (USD historis)",
-      "high": "8%/thn (inflasi tinggi)",
-      "hyper": "50%/thn (hiperinflasi)",
-      "note": "Jalur tipikal dalam dolar AS nominal. Nilai riil tetap tertambat dekat {avu}, sementara inflasi fiat mendorong harga dolar naik—dan hiperinflasi melejitkannya keluar grafik.",
-      "alt": "Grafik garis harga XPI tipikal dalam dolar AS nominal pada empat skenario inflasi dolar. Pada tahun ke-40 sekitar {real} pada 0%, {moderate} pada 3%, {high} pada 8%, dan {hyper} pada 50% per tahun, sementara daya beli riil tetap dekat {avu}."
-    },
-    "avu": {
-      "title": "Apa itu AVU?",
-      "eq": "1 AVU = 1 kWh listrik.",
-      "def": "Arbitrary Value Unit (≈ {rate} dalam USD 2026) adalah satuan nilai fundamental dalam ekonomi yang mendasari semua produk lain, mengukur uang terhadap energi fisik alih-alih mata uang fiat yang tergerus inflasi.",
-      "why": "Bank sentral bisa mencetak dolar, bukan kilowatt-jam. Kebijakan PoW adaptif Lotus menambatkan daya beli riil pada AVU—sehingga bahkan saat inflasi berat atau hiperinflasi, XPI menjaga nilai energinya sementara harga USD nominalnya naik.",
-      "tableCaption": "Harga stabil per XPI di Tahun 40 (2067)",
-      "colScenario": "Inflasi USD",
-      "colAvu": "Riil (AVU)",
-      "colUsd": "USD nominal",
-      "rows": {
-        "real": "0%/thn (USD 2026)",
-        "moderate": "3%/thn (historis)",
-        "high": "8%/thn (tinggi)",
-        "hyper": "50%/thn (hiperinflasi)",
-        "cagan": "50%/bln (kolaps Cagan)"
-      },
-      "caganValue": "bertambah nol tiap bulan"
     },
     "safetyNet": {
       "title": "Jaring pengaman moneter global:",
@@ -754,8 +771,8 @@
     "vase": {
       "eyebrow": "Direkomendasikan · Tanpa instalasi · Berfungsi seperti aplikasi",
       "heading": "Gunakan Vase Web sekarang",
-      "bodyTestXpi": "Vase Web adalah dompet browser resmi untuk Lotus. Berjalan langsung di browser desktop atau ponsel modern mana saja tanpa perlu mengunduh atau sideload—buka, cadangkan kode pemulihan Anda, lalu kirim atau terima XPI uji dalam hitungan detik.",
-      "bodyTestnet": "Vase Web adalah dompet browser resmi untuk Lotus. Berjalan langsung di browser desktop atau ponsel modern mana saja tanpa perlu mengunduh atau sideload—buka, cadangkan kode pemulihan Anda, lalu kirim atau terima di testnet publik Lotus.",
+      "bodyTestXpi": "Vase Web adalah dompet peramban resmi untuk Lotus—berjalan langsung di peramban Anda tanpa perlu mengunduh apa pun. Karena Vase menyimpan kunci Anda secara lokal di peramban (tidak pernah di server, dan login Citizens opsional Anda tidak dapat memulihkannya), catat kode pemulihan kertas Anda (Codex32) sebelum menghapus cookie atau menggunakan tab Privat/Penyamaran, lalu berlatihlah dengan XPI uji tak bernilai dalam hitungan detik.",
+      "bodyTestnet": "Vase Web adalah dompet peramban resmi untuk Lotus—berjalan langsung di peramban Anda tanpa perlu mengunduh apa pun. Karena Vase menyimpan kunci Anda secara lokal di peramban (tidak pernah di server, dan login Citizens opsional Anda tidak dapat memulihkannya), catat kode pemulihan kertas Anda (Codex32) sebelum menghapus cookie atau menggunakan tab Privat/Penyamaran, lalu berlatihlah di testnet publik Lotus.",
       "ctaOpen": "Buka Vase Web ↗",
       "ctaGetXpi": "Dapatkan XPI uji",
       "ctaRecorded": "Ikuti pembayaran terekam",
@@ -844,7 +861,7 @@
       "vase": {
         "title": "Vase",
         "subtitle": "Pembayaran sehari-hari · Dompet peramban & seluler",
-        "body": "Kesederhanaan setara Cash App untuk pembayaran konsumen sehari-hari tanpa perantara bank atau umpan sosial publik. Non-kustodian, memverifikasi input, output, dan biaya maksimum secara persis sebelum Anda menandatangani—tanpa perlu pemasangan di Vase Web.",
+        "body": "Pembayaran QR dan tautan instan untuk uang tunai peer-to-peer sehari-hari tanpa penjaga gerbang bank atau umpan sosial publik. Non-kustodial, memverifikasi input, output, dan biaya maksimum secara persis sebelum Anda menandatangani—tidak ada yang perlu diunduh di Vase Web.",
         "primaryLink": "Buka Vase Web ↗",
         "secondaryLink": "Bandingkan dompet →"
       },
@@ -952,7 +969,7 @@
     "headingJoin": "Gabung Lotusia",
     "headingWelcome": "Selamat datang di komunitas Lotus",
     "communityLead": "Uang yang jujur dimulai dari orang-orang yang memilih untuk membangun, memberi, dan berdagang bersama.",
-    "lead": "Baik Anda datang untuk mencoba pembayaran XPI uji pertama, berbincang dengan tetangga di Rapture, mencetak stiker untuk pertemuan lokal, maupun menulis kontrak pintar, selalu ada tempat bagi Anda di Lotusia.",
+    "lead": "Baik Anda di sini untuk menambang XPI uji gratis di komputer sendiri di waktu luang, mencoba pembayaran, mengobrol dengan tetangga di Rapture, mencetak stiker untuk pertemuan lokal, atau menulis kontrak pintar, ada tempat untuk Anda di sini.",
     "actions": {
       "createCitizens": "Buat akun Citizens",
       "signIn": "Masuk",
@@ -961,7 +978,7 @@
       "followUpdates": "Ikuti Pembaruan Lotus",
       "subscribeRss": "Berlangganan via RSS"
     },
-    "citizensNote": "Keanggotaan Citizens gratis—atur preferensi buletin Anda, tautkan alamat penerima Vase saat Anda siap, dan ikut serta dalam proposal komunitas mendatang.",
+    "citizensNote": "Citizens adalah alat bantu gratis, opsional, dan non-kustodial untuk penambangan peramban testnet dan kabar komunitas—kunci dompet Anda tetap berada di Vase, dan penambangan node mandiri atau penyimpanan mandiri di mainnet tidak pernah memerlukan akun.",
     "getInvolved": {
       "heading": "Cara ikut terlibat",
       "rapture": {
@@ -1051,7 +1068,7 @@
     "step1": {
       "heading": "Apa itu XPI?",
       "p1After": "adalah uang tunai digital native dari jaringan Lotus. Anda dapat mengirimkannya langsung kepada siapa saja di dunia—untuk segelas kopi, sepeda bekas, atau pekerjaan lepas—tanpa bank, pemroses pembayaran, atau platform di tengahnya.",
-      "p2": "XPI baru masuk ke peredaran berdasarkan aturan publik yang dapat diaudit dan ditambatkan pada kerja penambangan terverifikasi, serta sebagian dari setiap biaya transaksi dibakar secara permanen. Tidak ada yang mengendalikan mesin cetak, dan tidak ada yang dapat membekukan saldo Anda."
+      "p2": "XPI baru masuk ke peredaran berdasarkan aturan publik yang dapat diaudit dan ditambatkan pada kerja penambangan yang dapat diverifikasi, dan sebagian dari setiap biaya transaksi dibakar secara permanen. Tidak ada yang mengendalikan mesin cetak uang, tidak ada yang dapat membekukan saldo Anda, dan Anda tidak perlu membeli apa pun untuk bergabung—Anda bisa menambang koin pertama di komputer sendiri di waktu luang atau menerima hadiah awal."
     },
     "step2": {
       "heading": "Mengapa mengungguli Venmo dan kripto generasi pertama",
@@ -1228,10 +1245,10 @@
   "gameplanPage": {
     "meta": {
       "title": "Rencana Aksi Lotus",
-      "description": "Peta jalan publik dan manifesto untuk menjadikan Lotus uang tunai digital sehari-hari—mulai dari pesan dan iklan baris lokal hingga lingkaran perdagangan global."
+      "description": "Peta jalan komunitas untuk menjadikan Lotus uang tunai digital sehari-hari—dari penambangan gratis di waktu luang dan lingkaran lokal hingga perdagangan peer-to-peer global."
     },
     "hero": {
-      "eyebrow": "Peta jalan publik & manifesto",
+      "eyebrow": "Peta jalan komunitas",
       "title": "Rencana Aksi Lotus",
       "opening": "Beri orang alasan untuk datang, lalu beri mereka sesuatu yang layak dibayar.",
       "lead": "Uang tidak menjadi nyata hanya karena seseorang meluncurkan token. Uang menjadi nyata ketika tetangga, kreator, dan toko lokal memiliki alasan untuk menerimanya—dan tempat yang bermakna untuk membelanjakan apa yang baru mereka hasilkan. Beginilah Lotus tumbuh dari hadiah pertama menjadi ekonomi yang mandiri.",
@@ -1386,7 +1403,7 @@
     },
     "cta": {
       "heading": "Mulai lingkaran pertama di tempat Anda tinggal",
-      "body": "Buka Vase Web di testnet publik untuk mencoba pembayaran pertama Anda, atau cetak lembar gratis stiker Lotus untuk pertemuan lokal atau meja kasir toko Anda berikutnya.",
+      "body": "Buka Vase Web di testnet publik, tambang XPI uji gratis pertama Anda di komputer sendiri di waktu luang, atau cetak gratis selembar stiker Lotus untuk pertemuan lokal atau meja kasir Anda berikutnya.",
       "getStarted": "Mulai",
       "printStickers": "Cetak lembar stiker",
       "readVision": "Baca Visinya"
@@ -1449,7 +1466,7 @@
           "saved": "22–25 tahun lebih cepat",
           "yr10": "~3,4 AVU",
           "title": "Bagikan ~1% saldo/bulan ke 1–2 orang baru",
-          "body": "Jumlah orang baru jauh lebih berpengaruh daripada besar tiap hadiah. Menyisihkan ~1% per bulan (total 10–20% sebelum titik balik) menyisakan 80–90% koin Anda dan memajukan adopsi massal ke awal 2030-an."
+          "body": "Siapa yang Anda ajak bergabung jauh lebih penting daripada seberapa besar tiap hadiahnya. Menyisihkan sekitar 1% per bulan (total 10–20% sebelum titik balik) menyisakan 80–90% koin Anda sambil menarik titik balik global ke awal 2030-an—menghadirkan daya beli sehari-hari dan perdagangan sirkular lokal puluhan tahun lebih cepat."
         },
         "heavy": {
           "tipping": "~2030",
@@ -1628,7 +1645,7 @@
       "compiler": {
         "title": "Kompiler Lotus & Kontrak Standar",
         "meta": "{'@'}givelotus/compiler v0.2.0 · edisi \"2026.2\"",
-        "body": "Bahasa kontrak bertipe statis yang dikompilasi menjadi bytecode P03, pohon kebijakan MAST, dan binding ABI bertipe. Pasang lewat npm atau tarball mandiri, termasuk templat std/ yang telah diaudit dengan batas staticInvocationCu pada waktu kompilasi.",
+        "body": "Bahasa kontrak bertipe statis yang dikompilasi ke bytecode Stack + MAST (Spesifikasi P03), pohon kebijakan, dan binding ABI bertipe. Pasang melalui npm atau tarball mandiri, termasuk templat std/ terverifikasi kompilasi dengan batas staticInvocationCu saat kompilasi.",
         "linkLabel": "Referensi bahasa"
       },
       "vm": {
@@ -1725,7 +1742,7 @@
     "metaDescription": "Integrasikan setoran, penarikan, pengindeksan Chronik, dan pin jaringan Lotus (XPI) untuk bursa dan kustodian.",
     "backToDevelopers": "Pengembang",
     "heading": "Integrasi bursa Lotus",
-    "leadBefore": "Semua yang dibutuhkan tim rekayasa bursa atau kustodi untuk meninjau dan memenuhi syarat setoran, penarikan, dan rekonsiliasi Lotus (XPI)—menggunakan",
+    "leadBefore": "Draf pra-mainnet (khusus Testnet Publik—jangan aktifkan setoran mainnet terlebih dahulu). Semua yang dibutuhkan tim rekayasa bursa atau kustodian untuk memetakan dan menguji setoran, penarikan, dan rekonsiliasi Lotus (XPI) (Bech32m txpi1 testnet / target xpi1 mainnet, sepenuhnya terpisah dari alamat lotus_ Lotus Legacy)—menggunakan",
     "leadAfter": "node dan pengindeks Chronik tersemat yang sama.",
     "parameters": {
       "heading": "Parameter jaringan & pin integrasi",
@@ -1882,7 +1899,7 @@
       "or": "atau"
     },
     "heading": "Lotus Legacy",
-    "lead": "Perangkat lunak node arsip, checksum, dan spesifikasi protokol untuk Lotus Legacy (Lotus v1).",
+    "lead": "Perangkat lunak node arsip, checksum, dan spesifikasi protokol untuk Lotus Legacy (Lotus v1). Saldo rantai Legacy lotus_ tetap berada di v1 dan tidak terbawa atau bermigrasi ke mainnet baru xpi1.",
     "releases": {
       "heading": "Rilis node · v11.6.1",
       "intro": "Diterbitkan oleh Give Lotus pada 14 Oktober 2026 untuk operator node Lotus Legacy. Verifikasi checksum SHA-256 terhadap daftar penerbit sebelum menjalankan biner.",
@@ -1919,7 +1936,7 @@
     },
     "backToLegacy": "Lotus Legacy",
     "heading": "Panduan cepat SDK Legacy",
-    "intro": "Verifikasi alamat atau blok Lotus Legacy yang tercatat sebelum menghubungkan dompet ke node. Contoh-contoh ini berjalan terhadap SDK Lotus v1 pada revisi publik yang disematkan.",
+    "intro": "Verifikasi alamat atau blok Lotus Legacy yang tercatat sebelum menghubungkan dompet ke node. Contoh arsip ini hanya menargetkan Lotus Legacy (v1)—untuk SDK protokol xpi1 saat ini, kunjungi halaman Pengembang.",
     "getSourceHeading": "Dapatkan kode sumber",
     "dart": {
       "heading": "Panduan cepat SDK Dart",
@@ -2767,7 +2784,7 @@
       "pillarXpiTitle": "Lotus (XPI): Perdagangan Peer-to-Peer Sehari-hari",
       "pillarXpiBody": "Dengan biaya rendah, finalitas di bawah satu detik Snowstorm, dan orientasi akar rumput tanpa modal, Lotus XPI bersaing secara khusus untuk klaster pedagang lokal dan pembayaran harian begitu cukup banyak tetangga dapat memperoleh sekaligus membelanjakannya.",
       "limitsHeading": "Keterbatasan Model yang Jujur",
-      "limitsBody": "Ini adalah model berbasis agen edukatif, bukan perkiraan harga. Transisi mata uang nyata juga bergantung pada aturan pajak, likuiditas lintas batas, dan guncangan geopolitik yang disederhanakan ke dalam sembilan penggeser di atas.",
+      "limitsBody": "Ini adalah model edukatif berbasis agen, bukan ramalan harga. Transisi mata uang di dunia nyata juga bergantung pada aturan pajak, likuiditas lintas batas, dan guncangan geopolitik yang disederhanakan ke dalam sepuluh penggeser di atas.",
       "ctaHeading": "Lanjutkan Menjelajahi Ekonomi Lotus",
       "ctaCreditMoney": "Lab Uang Kredit",
       "ctaBitcoin": "Lab Ekonomi Bitcoin",
@@ -2818,12 +2835,12 @@
   },
   "visionPage": {
     "meta": {
-      "title": "Anda Sudah Melakukan Semuanya dengan Benar. Uangnya yang Tidak.",
+      "title": "Seperti Apa Hidup Saat Gaji Anda Mempertahankan Nilainya",
       "description": "Apa yang mungkin terwujud ketika uang tunai biasa berhenti meleleh, menabung tidak lagi memerlukan tiket kasino, dan tak seorang pun bisa mencetak habis hasil kerja Anda."
     },
     "hero": {
       "eyebrow": "Jika uang yang jujur bekerja",
-      "title": "Anda Sudah Melakukan Semuanya dengan Benar. Uangnya yang Tidak.",
+      "title": "Seperti Apa Hidup Saat Gaji Anda Mempertahankan Nilainya",
       "epigraph": "Mimpi apa yang mungkin terwujud—ketika uang tunai biasa berhenti meleleh, menabung tidak lagi memerlukan tiket kasino, dan tak seorang pun bisa mencetak habis hasil kerja Anda.",
       "opening": "Anda bekerja penuh waktu, menghindari utang sembrono, dan menabung uang tunai—namun alat ukurnya terus menyusut. Anda tidak gagal berhitung. Satuan tempat Anda dibayar memang dirancang untuk kalah terhadap kredit bank yang baru diciptakan."
     },
@@ -2943,7 +2960,7 @@
     "s1": {
       "eyebrow": "1 · Diagnosis",
       "title": "Anda Sudah Melakukan Segalanya dengan Benar. Uangnya yang Tidak.",
-      "lead": "Anda bekerja penuh waktu, menghindari utang sembarangan, dan menabung uang tunai—namun belanja harian dan sewa rumah terus menjauh. Geser penggeser untuk melihat apa yang sebenarnya terjadi pada 1 dolar AS tahun 1971.",
+      "lead": "Anda bekerja penuh waktu, menghindari utang serampangan, dan menabung uang tunai—namun rumah dan kebutuhan pokok terus menjauh dari ekonomi tahun 1960-an dan 70-an tempat orang tua Anda tumbuh besar. Sistem moneter sedang rusak. Geser pengatur untuk melihat apa yang sebenarnya terjadi pada satu dolar AS tahun 1971.",
       "prompt": "Geser ke 2025 (data aktual AS)",
       "dollarLabel": "Nilai $1,00 dari tahun 1971",
       "dollarSub": "{pct}% dari daya beli belanja harian awal",
@@ -2967,14 +2984,14 @@
       "metricPp": "Daya Beli Belanja Harian",
       "metricTop10": "Porsi Kekayaan 10% Teratas",
       "metricPlanners": "Perencana Jangka Panjang",
-      "citation": "Simulasi langsung menjalankan app/sim/creditMoneyAbm.ts terhadap FRED FEDFUNDS, M2SL, GDP & kelompok DFA resmi Fed.",
+      "citation": "Model ekonomi sumber terbuka yang dikalibrasi dengan 30 tahun data resmi Federal Reserve AS & kekayaan rumah tangga (simulasi kontrafaktual bebas utang vs. garis dasar uang-kredit yang teramati).",
       "takeaway": "Pekerja sama, guncangan sama—hanya aturan moneternya yang berubah. Menghapus rente kredit bersubsidi meratakan konsentrasi kekayaan tanpa perencanaan terpusat.",
-      "deepLink": "Jelajahi 4 negara (AS, Jepang, Turki) di Lab Uang Kredit →"
+      "deepLink": "Jelajahi semua 7 negara di Lab Uang Kredit →"
     },
     "s3": {
       "eyebrow": "3 · Mengapa Bitcoin Macet di Kedai Kopi",
       "title": "Emas Digital Bukanlah Uang Tunai Harian",
-      "lead": "Bitcoin membuktikan uang tanpa izin bekerja—dan El Salvador membuktikan aset berbatas tetap yang bergejolak tidak akan dibelanjakan di kasir meski diwajibkan undang-undang.",
+      "lead": "Bitcoin adalah sebuah terobosan—ia membuktikan bahwa uang tanpa izin bekerja dan memberi kita peralatannya. Namun ia belum benar-benar memperbaiki ekonomi yang rusak: El Salvador membuktikan bahwa aset volatil berbatas tetap tidak akan dibelanjakan di kasir bahkan ketika hukum mewajibkannya.",
       "prompt": "El Salvador (2021–2025) & realitas ritel Bitcoin global",
       "barTrial": "Uji coba merchant awal (peluncuran Chivo)",
       "barActive": "Transaksi ritel harian aktif di kasir",
@@ -3005,7 +3022,7 @@
         },
         "lotus": {
           "title": "Bootstrap Meluruh + Ekor Bergerak √Work − 50% Pembakaran Biaya",
-          "body": "Penerbitan menyesuaikan diri secara mulus dengan permintaan penambangan nyata tanpa campur tangan manusia—berfungsi sebagai umpan balik terbuka yang menstabilkan harga koin untuk kebutuhan sehari-hari, sementara finalitas PoS Snowstorm mengonfirmasi pembayaran L1 dalam kurang dari satu detik.",
+          "body": "Penerbitan beradaptasi mulus terhadap permintaan penambangan dunia nyata tanpa diskresi manusia—meredam guncangan pasokan naik-turun dari batas tetap sementara finalitas Snowstorm mengonfirmasi pembayaran L1 dalam waktu kurang dari satu detik.",
           "verdict": "Uang tunai terprediksi berbiaya rendah yang bisa ditabung sekaligus dibelanjakan orang biasa."
         }
       },
@@ -3018,7 +3035,7 @@
     "s5": {
       "eyebrow": "5 · Bisakah Uang Jujur Benar-Benar Menang?",
       "title": "Tidak Perlu Semua Orang Beralih Sekaligus",
-      "lead": "Minoritas berkomitmen adalah sekelompok kecil warga yang konsisten membayar dan menerima pembayaran dalam XPI kapan pun memungkinkan—memilih toko XPI dan memberi saldo awal kepada teman. Toko yang fleksibel tidak ingin kehilangan pelanggan tetap, sehingga begitu 5–10% warga meminta XPI, pedagang menambahkannya dan seluruh kota ikut beralih.",
+      "lead": "Ini adalah revolusi damai yang bisa dilakukan orang biasa di waktu luang mereka. Minoritas berkomitmen hanyalah sekelompok kecil tetangga yang menghasilkan, menambang, dan membelanjakan XPI kapan pun bisa—mengutamakan pedagang XPI dan menghadiahkan saldo awal kepada 1–2 teman setiap bulan. Toko yang fleksibel tidak akan menolak pelanggan tetap, jadi begitu 5–10% warga kota meminta XPI, para pedagang menambahkannya dan seluruh kota pun mengikuti.",
       "prompt": "Geser minoritas XPI berkomitmen (0% → 15%)",
       "xpiAcceptLabel": "Kota Menerima XPI (Tahun 10)",
       "xpiAcceptSub": "Rumah tangga & toko lokal",
@@ -3027,7 +3044,7 @@
       "argLabel": "Argentina ARS (2015–2025)",
       "argSub": "Daya beli fiat dunia nyata yang hilang",
       "citation": "Simulasi langsung menjalankan app/sim/currencyCompetitionAbm.ts (Kiyotaki-Wright & aturan minoritas Taleb) + CPI Argentina INDEC / Bank Dunia.",
-      "takeaway": "Begitu lingkaran kecil yang berkomitmen menerima dan membelanjakan langsung dalam XPI, pedagang punya alasan nyata untuk menerimanya—dan putarannya bertahan sendiri.",
+      "takeaway": "Jika cukup banyak orang biasa yang lelah mau bersatu—bahkan dengan sebagian kecil waktu luang mereka—kita bisa mendorong ekonomi kembali ke tatanan yang masuk akal, di mana kerja jujur kembali membangun kehidupan.",
       "deepLink": "Jalankan skenario Argentina 2015–2025 & titik balik di Lab Mata Uang →",
       "chenowethTitle": "Preseden nyata — aturan 3,5%:",
       "chenowethBody": "Ilmuwan politik Harvard Erica Chenoweth menemukan bahwa gerakan damai yang memobilisasi setidaknya 3,5% populasi secara historis berhasil mendorong perubahan sistemik besar—dari Filipina (1986) dan Cekoslowakia (1989) hingga Georgia (2003).",
@@ -3036,16 +3053,91 @@
     "s6": {
       "eyebrow": "6 · Tempat Kami Memulai",
       "title": "Mulai Kecil. Tutup Lingkaran. Tumbuh Bersama.",
-      "lead": "Adopsi dimulai di tempat rasa sakit paling tajam—koridor inflasi tinggi, lingkaran gotong royong & koperasi lokal, serta toko independen yang tertekan biaya. Pilih cara Anda berperan:",
+      "lead": "Anda tidak butuh uang untuk bergabung dalam jalan keluar ini—tidak ada premine, tidak ada VC, dan tidak ada modal awal. Anda benar-benar bisa menambang XPI pertama Anda di komputer sendiri di waktu luang, atau pilih cara Anda ingin ikut serta:",
       "citizensTitle": "Gabung Citizens",
-      "citizensSub": "Pusat komunitas gratis Lotusia & pembaruan",
+      "citizensSub": "Gratis bergabung · tambang XPI uji di komputer sendiri di waktu luang",
       "vaseTitle": "Dapatkan Vase Wallet",
-      "vaseSub": "Dompet ponsel & web sederhana untuk XPI",
+      "vaseSub": "Dompet peramban (PWA desktop & seluler; aplikasi native dalam pengembangan)",
       "gameplanTitle": "Baca Rencana Aksi Lengkap",
       "gameplanSub": "Peta jalan langkah demi langkah lokal & global",
       "devsTitle": "Audit Kode Terbuka",
       "devsSub": "Periksa lotusd, spesifikasi & sumber simulasi",
       "takeaway": "Aturan moneter yang lebih baik tidak menciptakan utopia—ia hanya memberi orang biasa tolok ukur yang jujur agar kerja keras bisa membangun hidup kembali."
+    }
+  },
+  "cryptoGuide": {
+    "meta": {
+      "title": "Apa itu Mata Uang Kripto? · Panduan Sederhana · Lotus",
+      "description": "Bagaimana mata uang kripto menciptakan aset digital pertama yang tak dapat disalin, membuka kebijakan moneter bagi semua orang, mengapa penipuan bermunculan, dan mengapa memiliki uang sendiri itu penting."
+    },
+    "hero": {
+      "eyebrow": "Panduan Sederhana",
+      "title": "Apa itu mata uang kripto?",
+      "lead": "Untuk pertama kalinya dalam sejarah, Anda dapat menyimpan dan mengirim sesuatu yang langka lewat internet—langsung ke orang lain, tanpa bank, perusahaan, atau pemerintah di tengahnya.",
+      "beforePdf": "Sebelum ada mata uang kripto, apa pun di komputer atau internet—foto, lagu, dokumen—bisa dengan mudah «disalin dan ditempel». Tidak ada cara untuk memiliki sesuatu yang benar-benar langka di komputer tanpa memercayai bank atau perusahaan untuk mencatatnya. Pada Oktober 2008, sebuah makalah sembilan halaman berjudul",
+      "afterPdf": "(Bitcoin: A Peer-to-Peer Electronic Cash System) memecahkan masalah itu untuk pertama kalinya—menciptakan uang tunai digital yang tidak dapat disalin, dipalsukan, atau dibelanjakan dua kali."
+    },
+    "policy": {
+      "heading": "Lebih dari sekadar pembayaran: kebijakan moneter terbuka",
+      "p1": "Pembayaran langsung antar-pengguna baru setengah dari terobosannya. Yang lebih penting, mata uang kripto mengambil kuasa menerbitkan uang dari tangan-tangan istimewa dan menjadikan kebijakan moneter sesuatu yang terbuka serta dipilih oleh semua orang. Setiap aturan—bagaimana koin baru tercipta, bagaimana pembayaran diverifikasi, dan bagaimana kelangkaan dijaga—adalah perangkat lunak publik yang bisa diperiksa dan dijalankan siapa saja.",
+      "p2": "Tidak ada yang bisa diam-diam menulis ulang aturan di belakang Anda. Siapa pun yang menginginkan aturan berbeda harus memisahkan jaringan dan meyakinkan pengguna serta operator node untuk ikut secara sukarela. Mata uang kripto tidak lahir dari skema cepat kaya—ia tumbuh dari gerakan kebebasan digital selama puluhan tahun, membangun alat agar orang biasa bisa memiliki uangnya sendiri tanpa meminta izin."
+    },
+    "how": {
+      "heading": "Cara kerjanya tanpa bank",
+      "intro": "Jika menyingkirkan istilah pemasaran yang rumit, mata uang kripto bertumpu pada tiga gagasan sederhana:",
+      "cards": {
+        "keys": {
+          "title": "Dompet & Kunci",
+          "body": "Dompet Anda menyimpan kunci kriptografi rahasia yang membuat hanya Anda yang bisa mengesahkan pembayaran dari saldo Anda. Dengan penyimpanan mandiri sejati, tidak ada pihak ketiga yang dapat membekukan dompet Anda—pembekuan rekening terjadi di bank, bursa, dan token terbitan perusahaan, bukan pada mata uang kripto peer-to-peer yang terbuka itu sendiri. Tidak ada bank yang bisa membatalkan kesalahan atau memulihkan cadangan yang hilang—Anda memegang kuncinya, dan Anda memegang tanggung jawabnya."
+        },
+        "ledger": {
+          "title": "Buku Besar Publik Bersama",
+          "body": "Alih-alih catatan pribadi milik satu bank, ribuan komputer independen menyimpan buku tanda terima publik yang sama dan memeriksa setiap aturan. Siapa pun bisa memverifikasi bahwa suatu saldo benar-benar ada dan belum dibelanjakan dua kali."
+        },
+        "pow": {
+          "title": "Penambangan Proof-of-Work",
+          "body": "Para penambang menggunakan listrik dan kerja komputasi nyata untuk menyegel blok baru ke dalam buku besar. Biaya fisik itu menambatkan kelangkaan digital ke dunia nyata—membuat penulisan ulang sejarah menjadi terlalu mahal untuk dilakukan tanpa perlu ada bos yang berkuasa."
+        }
+      }
+    },
+    "objections": {
+      "heading": "Menjawab keberatan yang nyata",
+      "intro": "Jika Anda selama ini skeptis terhadap kripto—atau bahkan tidak menyukainya—kemungkinan Anda punya alasan yang kuat. Berikut jawaban jujur atas empat keberatan terbesar:",
+      "items": {
+        "crime": {
+          "q": "“Bukankah kripto dipakai penjahat? Bukankah semuanya harus dilacak?”",
+          "a": "Sebagian besar kejahatan, pencucian uang, dan keuangan ilegal di dunia masih dilakukan dengan uang kertas dolar AS dan bank tradisional. Namun tidak ada yang mengusulkan penghapusan uang tunai fisik atau pemasangan chip pelacak di setiap lembar uang $20—karena orang biasa yang taat hukum berhak bertransaksi tanpa bank atau pialang data melacak setiap pembelian mereka. Ironisnya, sebagian besar blockchain publik justru jauh lebih mudah dilacak daripada uang kertas—penggunaan ulang alamat atau transaksi melalui bursa berverifikasi identitas tetap dapat menautkan aktivitas di buku besar publik—meski uang tunai fisik tetap menjadi alat utama kejahatan."
+        },
+        "scams": {
+          "q": "“Lalu mengapa ada begitu banyak penipuan, koin meme, dan kasus FTX?”",
+          "a": "Karena perangkat lunak terbuka menyingkirkan penjaga gerbang tradisional, siapa pun bisa meluncurkan token dalam hitungan menit tanpa masa tunggu sebelum orang dalam mencairkan dana dan tanpa penghalang untuk memasarkannya kepada pembeli awam. Hal itu menarik promotor tidak etis yang mencetak token untuk diri sendiri, menggembar-gemborkannya secara daring, lalu menjualnya kepada pendatang baru yang berharap masuk lebih awal ke “Bitcoin berikutnya”—tanpa dorongan untuk benar-benar membangun produk yang mereka iklankan. Sementara itu, FTX dan Celsius bukanlah kegagalan mata uang kripto; itu adalah perantara terpusat yang gagal dengan cara paling tua di dunia perbankan—diam-diam berjudi memakai simpanan nasabah di balik pintu tertutup."
+        },
+        "banks": {
+          "q": "“Aplikasi bank dan kartu debit saya sudah bekerja dengan baik—mengapa ini penting?”",
+          "a": "Semuanya berjalan lancar sampai tiba-tiba tidak lagi: sampai pemroses pembayaran membekukan rekening pekerja lepas tanpa penjelasan, transfer lintas negara memotong 7% untuk mengirim uang ke keluarga, atau pemerintah diam-diam mencetak uang hingga separuh daya beli tabungan Anda menguap. Mata uang terbuka memang masih berfluktuasi dalam jangka pendek karena tidak ada bank sentral yang mematok harganya—dan perhatikan di mana sebagian besar hambatan sehari-hari itu sebenarnya berada: di perbatasan tempat kripto bersentuhan dengan bank tradisional, tempat pemeriksaan identitas dan pembekuan rekening mendadak melindungi monopoli lama dalam menerbitkan uang."
+        },
+        "energy": {
+          "q": "“Bukankah Proof-of-Work memboroskan listrik?”",
+          "a": "Listrik itu tidak terbuang sia-sia—itulah anggaran keamanan fisik yang menggantikan brankas, lembaga kliring, dan bank sentral dengan matematika yang terbuka dan dapat diverifikasi. Tidak ada yang bisa mencetak koin secara gratis, dan karena imbalan penambangan mengalir kepada siapa pun yang memperoleh biaya listrik terendah, para penambang memburu daya termurah yang bisa mereka temukan—baik surplus di luar jam sibuk maupun listrik jaringan biasa—menambatkan kelangkaan digital pada biaya fisik yang nyata."
+        }
+      }
+    },
+    "principle": {
+      "eyebrow": "Mengapa Ini Penting",
+      "heading": "Miliki apa yang Anda hasilkan.",
+      "p1": "Singkirkan token kasino, para influencer, dan kebisingannya, maka mata uang kripto bermuara pada satu batas abadi: uang Anda adalah milik Anda.",
+      "p2": "Uang bukan sekadar angka di server bank—uang adalah jam-jam hidup Anda yang tersimpan, hasil kerja keras Anda, dan masa depan keluarga Anda. Tidak seorang pun seharusnya memegang tombol pemutus atas apa yang Anda bangun, menentukan siapa yang boleh Anda bayar, atau duduk di posisi istimewa untuk mencetak uang baru dan diam-diam menggerus hasil kerja Anda di belakang punggung Anda. Dan mata uang kripto bahkan tidak perlu menggantikan setiap mata uang nasional untuk mengubah dunia: sekadar memberi masyarakat biasa jalan keluar moneter yang kredibel dan dapat dibelanjakan sudah cukup memaksa disiplin kembali ke setiap pemerintah dan bank di muka bumi. Itulah yang dibuka oleh uang tunai digital terbuka yang matang—dunia tempat Anda bisa menabung dalam uang tunai biasa tanpa dirampok secara diam-diam, merencanakan sepuluh tahun ke depan alih-alih hidup dari gaji ke gaji, dan bertransaksi dengan siapa pun di dunia tanpa meminta izin."
+    },
+    "lotusFit": {
+      "heading": "Di mana posisi Lotus",
+      "p1": "Bitcoin membuktikan bahwa uang digital yang tak dapat disalin bisa bekerja dan mengubah dunia selamanya—namun seiring waktu, batas blok yang sangat kecil menyingkirkan orang biasa dari lapisan dasar karena biaya mahal dan mendorong pembayaran kembali ke perantara kustodian, sementara siklus naik-turun dari pasokan tetap menjadikannya sesuatu yang ditimbun alih-alih dibelanjakan. Komunitas di balik Lotus terdiri dari para veteran Bitcoin lama yang menyaksikan kekurangan itu dari dekat dan menghabiskan satu dekade terakhir menelaah seluruh lanskap untuk meneruskan visi awal Satoshi tentang uang tunai peer-to-peer. Untuk memahami mengapa, di balik kecintaan kami pada Bitcoin, kami merasa perlu meluncurkan Lotus, baca {whyNotBitcoinLink}.",
+      "whyNotBitcoinLink": "Mengapa bukan Bitcoin?",
+      "p2": "Meski Lotus adalah jaringan yang lebih baru, ia adalah keturunan langsung Bitcoin—dibangun di atas basis kode Bitcoin dan menyatukan satu dekade rekayasa teruji dari seluruh dunia kripto (pembayaran yang tuntas di bawah satu detik, penskalaan langsung di rantai, biaya sepersekian sen, pasokan yang diatur oleh kerja penambangan nyata, token asli, serta uang pintar yang dapat diprogram yang memperbaiki kekeliruan skrip awal Satoshi) agar pembayaran sehari-hari tetap berada di rantai alih-alih memaksa orang kembali ke kustodian—membangun Bitcoin++: yang mudah-mudahan menjadi mata uang kripto terakhir yang dibutuhkan.",
+      "p3": "Dan karena penyimpanan mandiri hanya berhasil jika orang biasa bisa menggunakannya dengan mudah, dompet Lotus seperti Vase dirancang agar sangat sederhana digunakan sambil menerapkan praktik keamanan yang ketat—menjaga kunci tetap terisolasi di perangkat Anda sendiri, menjalankan kode sumber terbuka, dan menampilkan konfirmasi penandatanganan yang jelas untuk mengurangi paparan kunci serta membantu Anda mengenali penipuan, didukung perlindungan passkey dan cadangan pemulihan terbagi Codex32.",
+      "p4": "Tanpa premine, tanpa VC, tanpa prapenjualan orang dalam. Lotus saat ini aktif di Testnet Publik—kami tidak meminta Anda menginvestasikan uang ke koin baru; kami meminta Anda menginvestasikan sebagian kecil waktu dan perhatian Anda (Anda bahkan bisa menambang koin pertama di komputer sendiri). Hari ini, Lotus tidak bernilai apa-apa; seperti setiap uang sejati dalam sejarah, nilainya hanya tumbuh jika cukup banyak orang bersatu, memperhatikannya, dan menggunakannya bersama. Masa depan uang tidak seharusnya dimiliki para penjaga gerbang—ikuti tur 2 menit, telusuri sejarah uang, atau periksa kode sumber terbukanya, dan lihat apa yang terjadi ketika orang biasa mengembalikan ekonomi ke tatanan yang masuk akal.",
+      "historyCta": "Baca Sejarah Uang",
+      "whyLotusCta": "Mengapa Lotus",
+      "tourCta": "Ikuti Tur 2 Menit"
     }
   }
 }

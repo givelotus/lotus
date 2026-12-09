@@ -47,38 +47,10 @@ useHead({
       <NuxtLink class="btn-secondary" :to="lp('/vision/')">{{ t('gameplanPage.hero.readVision') }}</NuxtLink>
     </div>
 
-    <section aria-labelledby="lotusia" class="lotusia-card">
-      <p class="eyebrow">{{ t('gameplanPage.lotusia.eyebrow') }}</p>
-      <h2 id="lotusia">{{ t('gameplanPage.lotusia.heading') }}</h2>
-      <p>
-        {{ t('gameplanPage.lotusia.p1') }}
-      </p>
-      <p>
-        {{ t('gameplanPage.lotusia.p2') }}
-      </p>
-      <figure class="spotlight-quote">
-        <blockquote>{{ t('gameplanPage.lotusia.quote') }}</blockquote>
-        <figcaption>
-          {{ t('gameplanPage.lotusia.quoteAuthor') }} ·
-          <NuxtLink to="/writing/money-allegiance-and-the-kingdom/">{{ t('gameplanPage.lotusia.quoteLink') }}</NuxtLink>
-        </figcaption>
-      </figure>
-    </section>
-
     <section aria-labelledby="try-today">
       <h2 id="try-today">{{ t('gameplanPage.tryToday.heading') }}</h2>
       <ul class="join-paths">
         <li>
-          <h3>{{ t('gameplanPage.tryToday.follow.title') }}</h3>
-          <p>{{ t('gameplanPage.tryToday.follow.body') }}</p>
-          <NuxtLink :to="lp('/updates/')">{{ t('gameplanPage.tryToday.follow.updatesLink') }}</NuxtLink> · <NuxtLink :to="lp('/rapture/')">{{ t('gameplanPage.tryToday.follow.raptureLink') }}</NuxtLink>
-        </li>
-        <li>
-          <h3>{{ t('gameplanPage.tryToday.payment.title') }}</h3>
-          <p>{{ t('gameplanPage.tryToday.payment.body') }}</p>
-          <NuxtLink :to="lp('/learn/payment/')">{{ t('gameplanPage.tryToday.payment.link') }}</NuxtLink>
-        </li>
-        <li v-if="config.publicWallet">
           <h3>{{ t('gameplanPage.tryToday.testXpi.title') }}</h3>
           <p>
             {{ t('gameplanPage.tryToday.testXpi.body') }}
@@ -86,9 +58,19 @@ useHead({
           <NuxtLink :to="lp('/get-started/#get-xpi')">{{ t('gameplanPage.tryToday.testXpi.link') }}</NuxtLink>
         </li>
         <li>
+          <h3>{{ t('gameplanPage.tryToday.payment.title') }}</h3>
+          <p>{{ t('gameplanPage.tryToday.payment.body') }}</p>
+          <NuxtLink :to="lp('/learn/payment/')">{{ t('gameplanPage.tryToday.payment.link') }}</NuxtLink>
+        </li>
+        <li>
           <h3>{{ t('gameplanPage.tryToday.neighborhood.title') }}</h3>
           <p>{{ t('gameplanPage.tryToday.neighborhood.body') }}</p>
           <NuxtLink :to="lp('/community/')">{{ t('gameplanPage.tryToday.neighborhood.link') }}</NuxtLink>
+        </li>
+        <li>
+          <h3>{{ t('gameplanPage.tryToday.follow.title') }}</h3>
+          <p>{{ t('gameplanPage.tryToday.follow.body') }}</p>
+          <NuxtLink :to="lp('/updates/')">{{ t('gameplanPage.tryToday.follow.updatesLink') }}</NuxtLink> · <NuxtLink :to="lp('/rapture/')">{{ t('gameplanPage.tryToday.follow.raptureLink') }}</NuxtLink>
         </li>
       </ul>
     </section>
@@ -131,6 +113,24 @@ useHead({
         {{ t('gameplanPage.giftingRule.footnote') }}
         <NuxtLink :to="lp('/economic-rapture/')">{{ t('gameplanPage.giftingRule.simLink') }} →</NuxtLink>
       </p>
+    </section>
+
+    <section aria-labelledby="lotusia" class="lotusia-card">
+      <p class="eyebrow">{{ t('gameplanPage.lotusia.eyebrow') }}</p>
+      <h2 id="lotusia">{{ t('gameplanPage.lotusia.heading') }}</h2>
+      <p>
+        {{ t('gameplanPage.lotusia.p1') }}
+      </p>
+      <p>
+        {{ t('gameplanPage.lotusia.p2') }}
+      </p>
+      <figure class="spotlight-quote">
+        <blockquote>{{ t('gameplanPage.lotusia.quote') }}</blockquote>
+        <figcaption>
+          {{ t('gameplanPage.lotusia.quoteAuthor') }} ·
+          <NuxtLink :to="lp('/writing/money-allegiance-and-the-kingdom/')">{{ t('gameplanPage.lotusia.quoteLink') }}</NuxtLink>
+        </figcaption>
+      </figure>
     </section>
 
     <section aria-labelledby="real-world-flywheel" class="flywheel-section">

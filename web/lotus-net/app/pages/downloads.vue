@@ -39,7 +39,7 @@ const linuxStart = [
   'tar -xzf ' + testnetArchiveName + ' &&',
   'cd ' + linuxDirectory + ' &&',
   'mkdir -p testnet-data &&',
-  './lotusd -testnet -datadir="$PWD/testnet-data" -listen=0',
+  './lotusd -testnet -datadir="$PWD/testnet-data"',
 ].join('\n')
 
 const linuxCheck = [
@@ -55,7 +55,7 @@ const buildFromSource = [
 ].join('\n')
 
 const compilerRepo = 'https://github.com/givelotus/lotus/releases'
-const compilerVersion = 'lotus-compiler-v0.1.0'
+const compilerVersion = 'lotus-compiler-v0.2.0'
 const compilerRelease = compilerRepo + '/tag/' + compilerVersion
 const compilerAssets = compilerRepo + '/download/' + compilerVersion
 const compilerArchiveName = compilerVersion + '.tar.gz'

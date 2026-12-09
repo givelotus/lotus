@@ -117,6 +117,11 @@ function onKeyDown(ev: KeyboardEvent) {
 }
 
 function onTouchStart(ev: TouchEvent) {
+  const target = ev.target as HTMLElement | null;
+  if (target?.closest("input, button, a, select, textarea")) {
+    touchStartX = null;
+    return;
+  }
   touchStartX = ev.touches[0]?.clientX ?? null;
 }
 
@@ -907,6 +912,13 @@ watch(currentSlide, (idx) => {
         </div>
       </div>
 
+      <div class="tour-precedent-box">
+        <p>
+          <strong>{{ t("tourPage.s4.caveatTitle") }}:</strong>
+          {{ t("tourPage.s4.caveatBody") }}
+        </p>
+      </div>
+
       <p class="tour-deep-link">
         <NuxtLink :to="lp('/economic-rapture/')">{{ t("tourPage.s4.deepLink") }}</NuxtLink>
       </p>
@@ -932,7 +944,7 @@ watch(currentSlide, (idx) => {
             >
               {{ slide5Playing ? "❚❚" : "▶" }}
             </button>
-            <span class="tour-year-pill">{{ slide5MinorityPct }}%</span>
+            <span class="tour-year-pill">{{ slide5MinorityPct.toFixed(1) }}%</span>
           </div>
         </div>
         <input
@@ -996,7 +1008,7 @@ watch(currentSlide, (idx) => {
       <p class="tour-lead">{{ t("tourPage.s6.lead") }}</p>
 
       <div class="tour-action-grid">
-        <NuxtLink v-if="canJoin" to="/citizens/" class="tour-action-card tour-action-card--primary">
+        <NuxtLink :to="canJoin ? '/citizens/' : lp('/get-started/#get-xpi')" class="tour-action-card tour-action-card--primary">
           <h3>{{ t("tourPage.s6.citizensTitle") }}</h3>
           <p>{{ t("tourPage.s6.citizensSub") }}</p>
         </NuxtLink>
@@ -1040,10 +1052,10 @@ watch(currentSlide, (idx) => {
       </button>
       <NuxtLink
         v-else
-        :to="canJoin ? '/citizens/' : lp('/gameplan/')"
+        :to="canJoin ? '/citizens/' : lp('/get-started/#get-xpi')"
         class="tour-nav-btn tour-nav-btn--next"
       >
-        {{ canJoin ? t("navigation.citizens") : t("navigation.gameplan") }} →
+        {{ canJoin ? t("navigation.citizens") : t("navigation.mineFree") }} →
       </NuxtLink>
     </nav>
   </main>
@@ -1199,6 +1211,10 @@ watch(currentSlide, (idx) => {
 }
 
 .tour-year-pill {
+  display: inline-block;
+  min-width: 4.75rem;
+  box-sizing: border-box;
+  text-align: center;
   padding: 0.2rem 0.7rem;
   border-radius: 999px;
   background: var(--purple);

@@ -363,7 +363,7 @@ onMounted(() => {
       params.value = { ...params.value, lotusEnabled: false };
     }
     const tabParam = sp.get("tab");
-    if (tabParam && ["map", "adoption", "profiles", "gresham"].includes(tabParam)) {
+    if (tabParam && ["map", "share", "forces", "neighbors"].includes(tabParam)) {
       activeTab.value = tabParam;
     }
     const m = parseQueryNumber(sp, "m", 0, MAX_MONTHS);

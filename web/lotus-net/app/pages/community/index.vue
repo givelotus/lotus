@@ -116,7 +116,7 @@ useHead({
       </div>
     </section>
 
-    <CitizenTierGallery initial-tier="patron" />
+    <CitizenTierGallery initial-tier="citizen" />
 
     <p v-if="localReview && config.integratedReview">
       <NuxtLink to="/review/merch/">{{ t('communityPage.previewMerch') }}</NuxtLink>

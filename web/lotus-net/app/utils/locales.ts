@@ -64,6 +64,7 @@ export const LOCALIZED_PATHS: readonly string[] = [
   "/community/stickers/",
   "/learn/",
   "/learn/payment/",
+  "/what-is-cryptocurrency/",
   "/gameplan/",
   "/history/",
   "/shop/",

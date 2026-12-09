@@ -248,25 +248,35 @@ const navGroups = computed(() => [
   {
     label: t('navigation.learn'),
     items: [
-      { label: t('navigation.vision'), href: toLocale('/vision/'), active: basePath.value === '/vision/' },
+      { label: t('navigation.learnQuick'), href: toLocale('/learn/'), active: basePath.value === '/learn/' },
+      { label: t('navigation.whatIsCrypto'), href: toLocale('/what-is-cryptocurrency/'), active: basePath.value === '/what-is-cryptocurrency/' },
       { label: t('navigation.whyLotus'), href: toLocale('/why-lotus/'), active: basePath.value === '/why-lotus/' },
-      { label: t('navigation.creditMoneyLab'), href: toLocale('/credit-money/'), active: basePath.value === '/credit-money/' },
-      { label: t('navigation.bitcoinEconLab'), href: toLocale('/bitcoin-economics/'), active: basePath.value === '/bitcoin-economics/' },
-      { label: t('navigation.currencyCompLab'), href: toLocale('/currency-competition/'), active: basePath.value === '/currency-competition/' },
-      { label: t('navigation.economicRapture'), href: toLocale('/economic-rapture/'), active: basePath.value === '/economic-rapture/' },
-      { label: t('navigation.research'), href: toLocale('/research/'), active: basePath.value === '/research/' },
-      { label: t('navigation.learn'), href: toLocale('/learn/'), active: basePath.value === '/learn/' },
+      { label: t('navigation.vision'), href: toLocale('/vision/'), active: basePath.value === '/vision/' },
+      { label: t('navigation.history'), href: toLocale('/history/'), active: basePath.value === '/history/' },
+      { label: t('navigation.faq'), href: toLocale('/faq/'), active: basePath.value === '/faq/' },
+      { label: t('navigation.writing'), href: toLocale('/writing/'), active: basePath.value === '/writing/' },
     ],
   },
   {
     label: t('navigation.useGroup'),
     items: [
-      { label: t('navigation.wallets'), href: toLocale('/wallets/'), active: basePath.value === '/wallets/' },
       { label: t('navigation.getStarted'), href: toLocale('/get-started/'), active: basePath.value === '/get-started/' },
-      { label: t('navigation.rapture'), href: toLocale('/rapture/'), active: basePath.value === '/rapture/' },
+      { label: t('navigation.mineFree'), href: toLocale('/get-started/#get-xpi'), active: false },
+      { label: t('navigation.wallets'), href: toLocale('/wallets/'), active: basePath.value === '/wallets/' },
       { label: t('navigation.gameplan'), href: toLocale('/gameplan/'), active: basePath.value === '/gameplan/' },
-      { label: t('navigation.shop'), href: toLocale('/shop/'), active: basePath.value === '/shop/' },
+      { label: t('navigation.rapture'), href: toLocale('/rapture/'), active: basePath.value === '/rapture/' },
+      { label: t('navigation.ecosystem'), href: toLocale('/ecosystem/'), active: basePath.value === '/ecosystem/' },
       { label: t('navigation.community'), href: toLocale('/community/'), active: basePath.value === '/community/' },
+    ],
+  },
+  {
+    label: t('navigation.simulationsGroup'),
+    items: [
+      { label: t('navigation.economicRapture'), href: toLocale('/economic-rapture/'), active: basePath.value === '/economic-rapture/' },
+      { label: t('navigation.creditMoneyLab'), href: toLocale('/credit-money/'), active: basePath.value === '/credit-money/' },
+      { label: t('navigation.bitcoinEconLab'), href: toLocale('/bitcoin-economics/'), active: basePath.value === '/bitcoin-economics/' },
+      { label: t('navigation.currencyCompLab'), href: toLocale('/currency-competition/'), active: basePath.value === '/currency-competition/' },
+      { label: t('navigation.research'), href: toLocale('/research/'), active: basePath.value === '/research/' },
     ],
   },
   {
@@ -281,15 +291,50 @@ const navGroups = computed(() => [
 ])
 const footerColumns = computed(() => [
   {
-    title: t('navigation.siteLinks'),
-    links: siteLinks.value.map(link => ({ label: t('navigation.' + link.label), href: navHref(link), external: link.external })),
+    title: t('navigation.learn'),
+    links: [
+      { label: t('navigation.tour'), href: toLocale('/tour/') },
+      { label: t('navigation.learnQuick'), href: toLocale('/learn/') },
+      { label: t('navigation.whatIsCrypto'), href: toLocale('/what-is-cryptocurrency/') },
+      { label: t('navigation.whyLotus'), href: toLocale('/why-lotus/') },
+      { label: t('navigation.vision'), href: toLocale('/vision/') },
+      { label: t('navigation.history'), href: toLocale('/history/') },
+      { label: t('navigation.faq'), href: toLocale('/faq/') },
+      { label: t('navigation.writing'), href: toLocale('/writing/') },
+    ],
   },
   {
-    title: t('navigation.moreLinks'),
+    title: t('navigation.useGroup'),
     links: [
-      ...footerMoreLinks.value.map(link => ({ label: t('navigation.' + link.label), href: toLocale(link.to) })),
-      { label: t('navigation.faq'), href: toLocale('/faq/') },
-      { label: t('navigation.ecosystem'), href: '/ecosystem/' },
+      { label: t('navigation.getStarted'), href: toLocale('/get-started/') },
+      { label: t('navigation.mineFree'), href: toLocale('/get-started/#get-xpi') },
+      { label: t('navigation.wallets'), href: toLocale('/wallets/') },
+      { label: t('navigation.gameplan'), href: toLocale('/gameplan/') },
+      { label: t('navigation.rapture'), href: toLocale('/rapture/') },
+      { label: t('navigation.ecosystem'), href: toLocale('/ecosystem/') },
+      { label: t('navigation.community'), href: toLocale('/community/') },
+      { label: t('navigation.shop'), href: toLocale('/shop/') },
+      ...(canJoin.value ? [{ label: t('navigation.citizens'), href: citizensLink.to }] : []),
+    ],
+  },
+  {
+    title: t('navigation.simulationsGroup'),
+    links: [
+      { label: t('navigation.economicRapture'), href: toLocale('/economic-rapture/') },
+      { label: t('navigation.creditMoneyLab'), href: toLocale('/credit-money/') },
+      { label: t('navigation.bitcoinEconLab'), href: toLocale('/bitcoin-economics/') },
+      { label: t('navigation.currencyCompLab'), href: toLocale('/currency-competition/') },
+      { label: t('navigation.research'), href: toLocale('/research/') },
+    ],
+  },
+  {
+    title: t('navigation.buildGroup'),
+    links: [
+      { label: t('navigation.developers'), href: toLocale('/developers/') },
+      { label: t('navigation.downloads'), href: toLocale('/downloads/') },
+      ...explorerMenuItems.value.map(item => ({ label: item.label, href: item.href, external: item.external })),
+      { label: t('navigation.updates'), href: toLocale('/updates/') },
+      { label: t('navigation.legacy'), href: toLocale('/legacy/') },
     ],
   },
   {
@@ -335,7 +380,7 @@ const footerColumns = computed(() => [
         <template #mobile-actions="{ close }">
           <div class="account-links account-links--drawer">
             <NuxtLink v-if="canJoin" :to="citizensLink.to" class="citizens-link" @click="close">{{ t('navigation.citizens') }}</NuxtLink>
-            <a :href="patreonUrl" class="support-link" target="_blank" rel="noopener noreferrer" @click="close">{{ t('navigation.support') }}</a>
+            <NuxtLink :to="toLocale('/get-started/#get-xpi')" class="support-link" @click="close">{{ t('navigation.mineFree') }}</NuxtLink>
           </div>
           <LotusSelect
             :model-value="locale"
@@ -347,7 +392,7 @@ const footerColumns = computed(() => [
         <template #actions>
           <div class="account-links">
             <NuxtLink v-if="canJoin" :to="citizensLink.to" class="citizens-link">{{ t('navigation.citizens') }}</NuxtLink>
-            <a :href="patreonUrl" class="support-link" target="_blank" rel="noopener noreferrer">{{ t('navigation.support') }}</a>
+            <NuxtLink :to="toLocale('/get-started/#get-xpi')" class="support-link">{{ t('navigation.mineFree') }}</NuxtLink>
           </div>
           <LotusSelect
             :model-value="locale"
