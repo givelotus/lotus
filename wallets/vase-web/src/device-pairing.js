@@ -1,10 +1,13 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import {
   encodePairingQrUri,
+  encodeUniversalPairUrl,
   formatDisplayPin,
   formatManualPairingCode,
+  isUniversalPairUrl,
   parsePairingCode,
   parsePairingCodeResult,
+  parseUniversalPairUrl,
   receiveAccountOverRelay,
   sanitizeRelayBaseUrl,
   sendAccountOverRelay,
@@ -12,6 +15,15 @@ import {
   startCrossDevicePairingSession,
   SYNC_PAIRING_TTL_MS,
 } from '@lotus/sync-pairing';
+import {
+  DEFAULT_VASE_SERVER_ORIGIN,
+  LEGACY_PAIRING_BOUNCER_STORAGE_KEY,
+  formatVaseServerDisplayHost,
+  getVaseServerOrigin,
+  resetVaseServerOrigin,
+  sanitizeVaseServerOrigin,
+  setVaseServerOrigin,
+} from './server-config.js';
 import { normalizeContactLabel, saveContact } from './contacts.js';
 import { normalizeCustomerInfo, saveCustomerProfile } from './customer-profile.js';
 import {
@@ -23,8 +35,8 @@ import { getRawExtensionApi, sendRuntimeMessage } from '../extension/runtime-ada
 
 export const VASE_PAIRING_APP_DOMAIN = 'vase-pair/v1';
 export const VASE_PAIRING_SCHEME = 'vase-pair:v1';
-export const DEFAULT_BOUNCER_BASE_URL = 'https://wallet.lotus.net';
-export const BOUNCER_URL_STORAGE_KEY = 'vase-pairing-bouncer-url:1';
+export const DEFAULT_BOUNCER_BASE_URL = DEFAULT_VASE_SERVER_ORIGIN;
+export const BOUNCER_URL_STORAGE_KEY = LEGACY_PAIRING_BOUNCER_STORAGE_KEY;
 export const VASE_PAIRING_BUNDLE_FORMAT = 'vase-device-pairing-bundle/1';
 export const VASE_EXTENSION_PAIR_CHANNEL = 'vase-extension-pair/1';
 
@@ -32,48 +44,12 @@ const SEED_HEX_REGEX = /^[0-9a-f]{64}$/;
 const MAX_PAIRED_CONTACTS = 500;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
-function resolveStorage(storage) {
-  if (storage !== undefined) return storage;
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
-}
-
 export function getStoredBouncerBaseUrl(storage) {
-  const store = resolveStorage(storage);
-  try {
-    const raw = store?.getItem?.(BOUNCER_URL_STORAGE_KEY);
-    const clean = sanitizeRelayBaseUrl(raw);
-    if (clean) return clean;
-  } catch {
-    // Ignore storage access failures.
-  }
-  return DEFAULT_BOUNCER_BASE_URL;
+  return getVaseServerOrigin(storage);
 }
 
 export function setStoredBouncerBaseUrl(rawUrl, storage) {
-  const store = resolveStorage(storage);
-  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
-  if (!trimmed) {
-    try {
-      store?.removeItem?.(BOUNCER_URL_STORAGE_KEY);
-    } catch {
-      // Ignore storage access failures.
-    }
-    return DEFAULT_BOUNCER_BASE_URL;
-  }
-  const clean = sanitizeRelayBaseUrl(trimmed);
-  if (!clean) {
-    throw new Error('Enter a valid http:// or https:// bouncer URL.');
-  }
-  try {
-    store?.setItem?.(BOUNCER_URL_STORAGE_KEY, clean);
-  } catch {
-    // Ignore storage access failures.
-  }
-  return clean;
+  return setVaseServerOrigin(rawUrl, storage);
 }
 
 export function generatePairingSessionId() {
@@ -134,7 +110,7 @@ export class BouncerPairingClient {
       return { messages: [], status: 400 };
     }
     const res = await this.fetchImpl(
-      `${this.relayBaseUrl}/api/v1/pair/${encodeURIComponent(sessionId)}?after=${after}`,
+      `${this.relayBaseUrl}/api/v1/pair/${encodeURIComponent(sessionId)}?role=${encodeURIComponent(role)}&after=${after}`,
       {
         method: 'GET',
         headers: { Accept: 'application/json' },
@@ -282,10 +258,33 @@ export async function applyVasePairingBundleData(
 }
 
 /**
- * Scanner validator for `Scanner.vue`: accepts only `vase-pair:v1` QR URIs
- * and throws a clear error on cross-app domain mismatch or invalid QR data.
+ * Scanner validator for `Scanner.vue`: accepts zero-secret Lotus Universal
+ * pairing links (`https://xpi.cash/p?...`, `https://wallet.lotus.net/pair?...`)
+ * as well as `vase-pair:v1` QR URIs, and throws a clear error on cross-app
+ * domain mismatch, embedded secrets in universal links, or invalid QR data.
  */
 export function parseVasePairingScan(rawText) {
+  if (isUniversalPairUrl(rawText)) {
+    const universal = parseUniversalPairUrl(rawText, { scheme: VASE_PAIRING_SCHEME });
+    if (!universal.ok) {
+      if (universal.reason === 'domain-mismatch') {
+        throw new Error(
+          `This QR code belongs to another app (${universal.actualScheme}) and cannot be paired with Vase.`,
+        );
+      }
+      if (universal.reason === 'secret-in-url') {
+        throw new Error('This pairing link embeds a PIN in the URL and was rejected for safety.');
+      }
+      throw new Error('Not a valid Vase pairing QR code.');
+    }
+    return {
+      sessionId: universal.value.sessionId,
+      pin: '',
+      scheme: universal.value.scheme ?? VASE_PAIRING_SCHEME,
+      ...(universal.value.relayBaseUrl ? { relayBaseUrl: universal.value.relayBaseUrl } : {}),
+      isUniversalLink: true,
+    };
+  }
   const res = parsePairingCodeResult(rawText, { scheme: VASE_PAIRING_SCHEME });
   if (!res.ok) {
     if (res.reason === 'domain-mismatch') {
@@ -457,9 +456,17 @@ export function handleWebPairingNavigationMessage(event, onOpenPairing, win = gl
 
 export {
   encodePairingQrUri,
+  encodeUniversalPairUrl,
   formatDisplayPin,
   formatManualPairingCode,
+  formatVaseServerDisplayHost,
+  getVaseServerOrigin,
+  isUniversalPairUrl,
   parsePairingCode,
   parsePairingCodeResult,
+  parseUniversalPairUrl,
+  resetVaseServerOrigin,
   sanitizeRelayBaseUrl,
+  sanitizeVaseServerOrigin,
+  setVaseServerOrigin,
 };
