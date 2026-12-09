@@ -621,7 +621,13 @@ func (h *Handler) handleNotify(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		subs, err = h.store.ListByTopic(r.Context(), req.TopicHash, now)
+		summary, err := h.dispatcher.NotifyTopic(r.Context(), req.TopicHash, req.Kind)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not query push subscriptions")
+			return
+		}
+		writeJSON(w, http.StatusOK, summary)
+		return
 	}
 
 	if err != nil {

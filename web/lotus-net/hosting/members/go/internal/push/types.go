@@ -99,10 +99,11 @@ type NotifyPayload struct {
 }
 
 type NotifySummary struct {
-	Sent    int `json:"sent"`
-	Pruned  int `json:"pruned"`
-	Skipped int `json:"skipped"`
-	Failed  int `json:"failed"`
+	Sent      int `json:"sent"`
+	Pruned    int `json:"pruned"`
+	Skipped   int `json:"skipped"`
+	Failed    int `json:"failed"`
+	Throttled int `json:"throttled,omitempty"`
 }
 
 var (

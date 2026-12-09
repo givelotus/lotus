@@ -7,13 +7,93 @@ import (
 	"time"
 )
 
+const (
+	// DefaultTopicCooldown enforces at most 1 blind push wake-up per 30 seconds
+	// per topicHash so bursts (even from distributed IPs) coalesce cleanly.
+	DefaultTopicCooldown = 30 * time.Second
+	// DefaultTopicHourlyCap enforces a hard ceiling of 12 blind pushes per hour
+	// per topicHash so no recipient's phone can ever be flooded.
+	DefaultTopicHourlyCap = 12
+)
+
 type Dispatcher struct {
-	Store       Store
-	VAPID       *VAPIDDispatcher
-	APNS        *APNSDispatcher
-	FCM         *FCMDispatcher
-	UnifiedPush *UnifiedPushDispatcher
-	MaxWorkers  int
+	Store          Store
+	VAPID          *VAPIDDispatcher
+	APNS           *APNSDispatcher
+	FCM            *FCMDispatcher
+	UnifiedPush    *UnifiedPushDispatcher
+	MaxWorkers     int
+	TopicCooldown  time.Duration
+	TopicHourlyCap int
+	Now            func() time.Time
+
+	throttleMu   sync.Mutex
+	topicHistory map[string][]time.Time
+}
+
+func (d *Dispatcher) nowUTC() time.Time {
+	if d.Now != nil {
+		return d.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+func (d *Dispatcher) cooldownDuration() time.Duration {
+	if d.TopicCooldown > 0 {
+		return d.TopicCooldown
+	}
+	return DefaultTopicCooldown
+}
+
+func (d *Dispatcher) hourlyCapLimit() int {
+	if d.TopicHourlyCap > 0 {
+		return d.TopicHourlyCap
+	}
+	return DefaultTopicHourlyCap
+}
+
+// allowTopicPush enforces the per-topicHash cooldown and rolling 1-hour hard cap.
+func (d *Dispatcher) allowTopicPush(topicHash string, now time.Time) bool {
+	cooldown := d.cooldownDuration()
+	hourlyCap := d.hourlyCapLimit()
+	cutoff := now.Add(-time.Hour)
+
+	d.throttleMu.Lock()
+	defer d.throttleMu.Unlock()
+
+	if d.topicHistory == nil {
+		d.topicHistory = make(map[string][]time.Time)
+	} else if len(d.topicHistory) > 4096 {
+		for k, stamps := range d.topicHistory {
+			if len(stamps) == 0 || !stamps[len(stamps)-1].After(cutoff) {
+				delete(d.topicHistory, k)
+			}
+		}
+	}
+
+	stamps := d.topicHistory[topicHash]
+	// Prune timestamps older than 1 hour.
+	kept := stamps[:0]
+	for _, ts := range stamps {
+		if ts.After(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+	if len(kept) > 0 {
+		last := kept[len(kept)-1]
+		if now.Sub(last) < cooldown {
+			d.topicHistory[topicHash] = kept
+			return false
+		}
+		if len(kept) >= hourlyCap {
+			d.topicHistory[topicHash] = kept
+			return false
+		}
+	}
+
+	kept = append(kept, now)
+	d.topicHistory[topicHash] = kept
+	return true
 }
 
 func (d *Dispatcher) ConfiguredTransports() []Transport {
@@ -116,14 +196,22 @@ func (d *Dispatcher) FanOut(ctx context.Context, subs []Subscription, payload No
 }
 
 // NotifyTopic sends a strictly blind wake-up nudge to every active subscription
-// registered for topicHash.
+// registered for topicHash, enforcing per-topic cooldown coalescing (default 30s)
+// and rolling hourly cap (default 12/hr).
 func (d *Dispatcher) NotifyTopic(ctx context.Context, topicHash string, kind NotifyKind) (NotifySummary, error) {
 	if d == nil || d.Store == nil {
 		return NotifySummary{}, nil
 	}
-	subs, err := d.Store.ListByTopic(ctx, topicHash, time.Now().UTC())
+	now := d.nowUTC()
+	subs, err := d.Store.ListByTopic(ctx, topicHash, now)
 	if err != nil {
 		return NotifySummary{}, err
+	}
+	if len(subs) == 0 {
+		return NotifySummary{}, nil
+	}
+	if !d.allowTopicPush(topicHash, now) {
+		return NotifySummary{Throttled: len(subs)}, nil
 	}
 	return d.FanOut(ctx, subs, NotifyPayload{Kind: kind}), nil
 }
