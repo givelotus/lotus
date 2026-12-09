@@ -13,7 +13,9 @@ import {
 import {
   MAX_METHODS,
   MAX_SOURCE,
+  type ClauseDecl,
   type Contract,
+  type DocMetadata,
   type Expr,
   type Helper,
   type HelperStmt,
@@ -68,7 +70,11 @@ export function lex(source: string, file: string, bag: DiagnosticBag): Token[] {
       if (source.startsWith('"', pos) || source.startsWith("'", pos)) bag.raise('E0004', 'unterminated string literal', spanAt(file, start, encoded.length));
       bag.raise('E0001', 'unsupported character', spanAt(file, start, utf8Offset(source, pos + width)));
     }
-    if (!/^\s|^\/\/|^\/\*/.test(m[0])) out.push({ text: m[0], span: spanAt(file, utf8Offset(source, pos), utf8Offset(source, re.lastIndex)) });
+    if (/^\/\/\/(?![/])/.test(m[0])) {
+      out.push({ text: m[0].slice(3).replace(/\r$/, ''), span: spanAt(file, utf8Offset(source, pos), utf8Offset(source, re.lastIndex)), kind: 'doc' });
+    } else if (!/^\s|^\/\/|^\/\*/.test(m[0])) {
+      out.push({ text: m[0], span: spanAt(file, utf8Offset(source, pos), utf8Offset(source, re.lastIndex)) });
+    }
     pos = re.lastIndex;
   }
   out.push({ text: '<eof>', span: spanAt(file, utf8Offset(source, pos), utf8Offset(source, pos)) });
@@ -77,18 +83,109 @@ export function lex(source: string, file: string, bag: DiagnosticBag): Token[] {
 
 export class Parser {
   private i = 0;
+  private lastSpan: Span = { start: 0, end: 0 };
   constructor(
     private readonly tokens: Token[],
     private readonly bag: DiagnosticBag,
     private readonly languageVersion: LanguageVersion = 0,
   ) {}
 
-  private peek(): Token { return this.tokens[this.i]!; }
+  private collectDoc(): Token[] {
+    const docs: Token[] = [];
+    while (this.tokens[this.i]?.kind === 'doc') {
+      docs.push(this.tokens[this.i++]!);
+    }
+    return docs;
+  }
+  private parseDoc(docs: Token[], declaredParams?: Param[], itemName?: string): DocMetadata | undefined {
+    if (!docs.length) return undefined;
+    const meta: DocMetadata = {};
+    let hasAny = false;
+    for (const tok of docs) {
+      const line = tok.text.trim();
+      if (!line.startsWith('@')) continue;
+      const spaceIdx = line.search(/\s/);
+      const tag = spaceIdx < 0 ? line : line.slice(0, spaceIdx);
+      const rest = spaceIdx < 0 ? '' : line.slice(spaceIdx + 1).trim();
+      if (tag === '@entity') {
+        if (!rest) this.fatal('E0141', '@entity requires an identifier', tok.span);
+        if (meta.entityId !== undefined) this.fatal('E0141', 'duplicate @entity annotation', tok.span);
+        meta.entityId = rest;
+        meta.entitySpan = tok.span;
+        hasAny = true;
+      } else if (tag === '@supersedes') {
+        if (!/^[0-9a-f]{64}$/.test(rest)) {
+          this.fatal('E0142', '@supersedes must be a 64-character lowercase hex BranchRoot', tok.span);
+        }
+        meta.supersedes = rest;
+        meta.supersedesSpan = tok.span;
+        hasAny = true;
+      } else if (tag === '@intent') {
+        if (rest) {
+          meta.intent = meta.intent ? `${meta.intent} ${rest}` : rest;
+          hasAny = true;
+        }
+      } else if (tag === '@assumption') {
+        const eqIdx = rest.indexOf('=');
+        if (eqIdx < 0) {
+          this.fatal('E0143', 'malformed @assumption; expected "@assumption key = value" or "@assumption key = value (note)"', tok.span);
+        }
+        const key = rest.slice(0, eqIdx).trim();
+        const rhs = rest.slice(eqIdx + 1).trim();
+        if (!key || !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(key) || !rhs) {
+          this.fatal('E0143', 'malformed @assumption; expected "@assumption key = value" or "@assumption key = value (note)"', tok.span);
+        }
+        const noteMatch = /^(.*?)\s*\(([^()]+)\)$/.exec(rhs);
+        const value = noteMatch && noteMatch[1]!.trim() ? noteMatch[1]!.trim() : rhs;
+        const note = noteMatch && noteMatch[1]!.trim() ? noteMatch[2]!.trim() : undefined;
+        if (!meta.assumptions) meta.assumptions = [];
+        if (meta.assumptions.length >= 32) {
+          this.fatal('E0143', 'too many @assumption annotations (maximum 32)', tok.span);
+        }
+        meta.assumptions.push({ key, value, ...(note !== undefined ? { note } : {}), span: tok.span });
+        hasAny = true;
+      } else if (tag === '@notice') {
+        if (rest) {
+          meta.notice = meta.notice ? `${meta.notice} ${rest}` : rest;
+          hasAny = true;
+        }
+      } else if (tag === '@param') {
+        const m = /^([A-Za-z_][A-Za-z_0-9]*)\s+(.+)$/.exec(rest);
+        if (!m) this.fatal('E0144', 'malformed @param; expected "@param <name> <description>"', tok.span);
+        const pname = m[1]!;
+        const pdesc = m[2]!.trim();
+        if (declaredParams && !declaredParams.some(p => p.name === pname)) {
+          this.fatal('E0144', `@param "${pname}" does not match any parameter${itemName ? ` of ${itemName}` : ''}`, tok.span);
+        }
+        if (!meta.params) meta.params = {};
+        if (!meta.paramSpans) meta.paramSpans = {};
+        meta.params[pname] = pdesc;
+        meta.paramSpans[pname] = tok.span;
+        hasAny = true;
+      }
+    }
+    return hasAny ? meta : undefined;
+  }
+  private peek(ahead = 0): Token {
+    let idx = this.i;
+    let seen = 0;
+    while (idx < this.tokens.length) {
+      const t = this.tokens[idx]!;
+      if (t.kind !== 'doc') {
+        if (seen === ahead) return t;
+        seen++;
+      }
+      idx++;
+    }
+    return this.tokens[this.tokens.length - 1]!;
+  }
   private fatal(code: string, message: string, span?: Span): never { this.bag.raise(code, message, span); }
   private take(expected?: string): Token {
-    const t = this.peek();
+    while (this.tokens[this.i]?.kind === 'doc') this.i++;
+    const t = this.tokens[this.i]!;
     if (expected && t.text !== expected) this.fatal('E0101', `expected ${expected}`, t.span);
     this.i++;
+    this.lastSpan = t.span;
     return t;
   }
   private ident(): Token {
@@ -165,7 +262,7 @@ export class Parser {
       const end = this.take(')');
       return { kind: 'call', value, args, span: cover(name.span, end.span) };
     }
-    return { kind: 'name', value, span: cover(name.span, this.tokens[this.i - 1]!.span) };
+    return { kind: 'name', value, span: cover(name.span, this.lastSpan) };
   }
 
   /** Left binding power for Pratt `led` (infix and postfix tokens). */
@@ -232,13 +329,13 @@ export class Parser {
       } else if (start.text === 'if') {
         const expr = this.expression(); const then = this.statements(depth + 1, loops);
         const otherwise = this.peek().text === 'else' ? (this.take('else'), this.statements(depth + 1, loops)) : [];
-        out.push({ kind: 'if', expr, then, otherwise, span: cover(start.span, this.tokens[this.i - 1]!.span) });
+        out.push({ kind: 'if', expr, then, otherwise, span: cover(start.span, this.lastSpan) });
       } else if (start.text === 'for') {
         if (loops >= 2) this.fatal('E0108', 'loop nesting exceeds two', start.span);
         const variable = this.ident(); this.take('in'); const collection = this.ident().text + '.' + (this.take('.'), this.ident().text);
         if (collection !== 'tx.inputs' && collection !== 'tx.outputs') this.fatal('E0109', `unsupported collection ${collection}`, start.span);
         const then = this.statements(depth + 1, loops + 1);
-        out.push({ kind: 'for', variable: variable.text, collection, then, span: cover(start.span, this.tokens[this.i - 1]!.span) });
+        out.push({ kind: 'for', variable: variable.text, collection, then, span: cover(start.span, this.lastSpan) });
       } else if (start.text === 'break') {
         if (loops === 0) this.fatal('E0124', 'break is only allowed inside a for loop', start.span);
         const end = this.take(';');
@@ -297,7 +394,7 @@ export class Parser {
       } else if (start.text === 'if') {
         this.take(); const expr = this.expression(); const then = this.helperBody(depth + 1, true);
         const otherwise = this.peek().text === 'else' ? (this.take('else'), this.helperBody(depth + 1, true)) : [];
-        out.push({ kind: 'if', expr, then, otherwise, span: cover(start.span, this.tokens[this.i - 1]!.span) });
+        out.push({ kind: 'if', expr, then, otherwise, span: cover(start.span, this.lastSpan) });
       } else if (start.text === 'for') this.fatal('E0122', 'for is not allowed inside a helper', start.span);
       else if (start.text === 'return') {
         if (nested) this.fatal('E0123', 'return must be the final statement of the helper', start.span);
@@ -356,6 +453,8 @@ export class Parser {
     let edition: CompilerEdition | undefined;
     let optimizerVersion: OptimizerVersion | undefined;
     while (this.peek().text !== '<eof>') {
+      const topDocs = this.collectDoc();
+      if (this.peek().text === '<eof>') break;
       let start = this.take();
       if (start.text === 'pragma') {
         if (imports.length || states.size || helpers.size || contracts.size) this.fatal('E0135', 'pragma must precede imports and declarations', start.span);
@@ -395,7 +494,7 @@ export class Parser {
       }
       if (start.text === 'state') {
         let mode: StateMode = 'separate';
-        if ((this.peek().text === 'separate' || this.peek().text === 'inline') && this.tokens[this.i + 1]?.text !== '{') {
+        if ((this.peek().text === 'separate' || this.peek().text === 'inline') && this.peek(1).text !== '{') {
           mode = this.take().text as StateMode;
         }
         const name = this.ident();
@@ -414,30 +513,118 @@ export class Parser {
         }
         const end = this.take('}');
         if (!fields.length || fields.length > 64) this.fatal('E0107', 'state declaration must have 1..64 fields', name.span);
-        states.set(name.text, { name: name.text, mode, fields, span: cover(start.span, end.span), visibility });
+        const doc = this.parseDoc(topDocs);
+        states.set(name.text, { name: name.text, mode, fields, ...(doc ? { doc } : {}), span: cover(start.span, end.span), visibility });
       } else if (start.text === 'function') {
         const name = this.ident(); this.take('('); const params = this.params(')'); this.take(':'); const result = this.type(); const body = this.helperBody();
         bindName(name.text, name.span, this.bag);
         if (helpers.has(name.text)) this.fatal('E0202', `duplicate helper ${name.text}`, name.span);
-        helpers.set(name.text, { name: name.text, params, result, body, span: cover(start.span, this.tokens[this.i - 1]!.span), visibility });
+        const doc = this.parseDoc(topDocs, params, name.text);
+        helpers.set(name.text, { name: name.text, params, result, body, ...(doc ? { doc } : {}), span: cover(start.span, this.lastSpan), visibility });
       } else if (start.text === 'contract' || start.text === 'token') {
+        const contractDoc = this.parseDoc(topDocs);
         const name = this.ident(); bindName(name.text, name.span, this.bag); const params = this.peek().text === '<' ? (this.take('<'), this.params('>')) : [];
-        this.take('{'); const methods: Method[] = [];
+        this.take('{');
+        const invariants: ClauseDecl[] = [];
+        const methods: Method[] = [];
         while (this.peek().text !== '}') {
+          const memberDocs = this.collectDoc();
+          if (this.peek().text === '}') break;
+          if (this.peek().text === 'invariant' && this.peek(1).text === '{') {
+            const kw = this.take('invariant');
+            const invBody = this.statements();
+            if (!invBody.length) this.fatal('E0119', 'empty invariant block', kw.span);
+            invariants.push({ enforcement: 'consensus', body: invBody, span: cover(kw.span, this.lastSpan) });
+            continue;
+          }
+          if (this.peek().text === 'wallet' && this.peek(1).text === 'invariant' && this.peek(2).text === '{') {
+            const kw = this.take('wallet');
+            this.take('invariant');
+            const invBody = this.statements();
+            if (!invBody.length) this.fatal('E0119', 'empty wallet invariant block', kw.span);
+            invariants.push({ enforcement: 'wallet', body: invBody, span: cover(kw.span, this.lastSpan) });
+            continue;
+          }
           const marker = this.take();
           const invocation = start.text === 'token' ? 'mint' as const : 'spend' as const;
           if (this.languageVersion === 1) {
             const expected = invocation === 'mint' ? 'mint' : 'entry';
             if (marker.text !== expected) this.fatal('E0130', `LC-1 ${start.text} methods require ${expected}; move utilities to a free helper`, marker.span);
           } else if (marker.text !== 'function') this.fatal('E0101', 'expected function (entry/mint requires languageVersion 1)', marker.span);
-          const method = this.ident(); bindName(method.text, method.span, this.bag); this.take('('); const args = this.params(')'); const body = this.statements();
+          const method = this.ident(); bindName(method.text, method.span, this.bag); this.take('('); const args = this.params(')');
+          const inClauses: ClauseDecl[] = [];
+          const outClauses: ClauseDecl[] = [];
+          while (this.peek().text !== '{') {
+            if (this.peek().text === 'in' && this.peek(1).text === '{') {
+              const kw = this.take('in');
+              const clauseBody = this.statements();
+              if (!clauseBody.length) this.fatal('E0119', 'empty in clause', kw.span);
+              inClauses.push({ enforcement: 'consensus', body: clauseBody, span: cover(kw.span, this.lastSpan) });
+            } else if (this.peek().text === 'wallet' && this.peek(1).text === 'in' && this.peek(2).text === '{') {
+              const kw = this.take('wallet');
+              this.take('in');
+              const clauseBody = this.statements();
+              if (!clauseBody.length) this.fatal('E0119', 'empty wallet in clause', kw.span);
+              inClauses.push({ enforcement: 'wallet', body: clauseBody, span: cover(kw.span, this.lastSpan) });
+            } else if (this.peek().text === 'out' && this.peek(1).text === '{') {
+              const kw = this.take('out');
+              const clauseBody = this.statements();
+              if (!clauseBody.length) this.fatal('E0119', 'empty out clause', kw.span);
+              outClauses.push({ enforcement: 'consensus', body: clauseBody, span: cover(kw.span, this.lastSpan) });
+            } else if (this.peek().text === 'wallet' && this.peek(1).text === 'out' && this.peek(2).text === '{') {
+              const kw = this.take('wallet');
+              this.take('out');
+              const clauseBody = this.statements();
+              if (!clauseBody.length) this.fatal('E0119', 'empty wallet out clause', kw.span);
+              outClauses.push({ enforcement: 'wallet', body: clauseBody, span: cover(kw.span, this.lastSpan) });
+            } else {
+              break;
+            }
+          }
+          const body = this.statements();
+          while (
+            (this.peek().text === 'out' && this.peek(1).text === '{') ||
+            (this.peek().text === 'wallet' && this.peek(1).text === 'out' && this.peek(2).text === '{')
+          ) {
+            if (this.peek().text === 'out') {
+              const kw = this.take('out');
+              const clauseBody = this.statements();
+              if (!clauseBody.length) this.fatal('E0119', 'empty out clause', kw.span);
+              outClauses.push({ enforcement: 'consensus', body: clauseBody, span: cover(kw.span, this.lastSpan) });
+            } else {
+              const kw = this.take('wallet');
+              this.take('out');
+              const clauseBody = this.statements();
+              if (!clauseBody.length) this.fatal('E0119', 'empty wallet out clause', kw.span);
+              outClauses.push({ enforcement: 'wallet', body: clauseBody, span: cover(kw.span, this.lastSpan) });
+            }
+          }
           if (!body.length || methods.some(x => x.name.toLowerCase() === method.text.toLowerCase())) this.fatal('E0203', `empty or duplicate method ${method.text}`, method.span);
           if (start.text === 'token' && (args[0]?.type !== 'Amount')) this.fatal('E0118', `token method ${method.text} first parameter must be Amount`, args[0]?.span ?? method.span);
-          methods.push({ ...(this.languageVersion === 1 ? { invocation } : {}), name: method.text, params: args, body, span: cover(method.span, this.tokens[this.i - 1]!.span) });
+          const methodDoc = this.parseDoc(memberDocs, args, method.text);
+          methods.push({
+            ...(this.languageVersion === 1 ? { invocation } : {}),
+            name: method.text,
+            params: args,
+            ...(inClauses.length ? { inClauses } : {}),
+            ...(outClauses.length ? { outClauses } : {}),
+            body,
+            ...(methodDoc ? { doc: methodDoc } : {}),
+            span: cover(method.span, this.lastSpan),
+          });
           if (methods.length > MAX_METHODS) this.fatal('E0117', 'more than 16 methods', method.span);
         }
         const end = this.take('}'); if (!methods.length || contracts.has(name.text)) this.fatal('E0204', `empty or duplicate contract ${name.text}`, name.span);
-        contracts.set(name.text, { name: name.text, kind: start.text as 'contract' | 'token', params, methods, span: cover(start.span, end.span), visibility });
+        contracts.set(name.text, {
+          name: name.text,
+          kind: start.text as 'contract' | 'token',
+          params,
+          ...(invariants.length ? { invariants } : {}),
+          methods,
+          ...(contractDoc ? { doc: contractDoc } : {}),
+          span: cover(start.span, end.span),
+          visibility,
+        });
       } else this.fatal('E0101', 'expected contract or helper', start.span);
     }
     if (requireContract && !contracts.size) this.fatal('E0116', 'source has no contract', this.peek().span);

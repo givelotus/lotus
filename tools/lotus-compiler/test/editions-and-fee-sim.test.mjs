@@ -67,7 +67,7 @@ const VAULT_BINDINGS = {
 };
 
 test("immutable compiler editions and versioned optimizer pass table", () => {
-  assert.deepEqual(SUPPORTED_COMPILER_EDITIONS, ["2026.2"]);
+  assert.deepEqual(SUPPORTED_COMPILER_EDITIONS, ["2026.2", "2026.3"]);
   assert.equal(DEFAULT_COMPILER_EDITION, "2026.2");
   assert.deepEqual(SUPPORTED_OPTIMIZER_VERSIONS, ["none", "v1", "v2"]);
   assert.equal(DEFAULT_OPTIMIZER_VERSION, "v1");
