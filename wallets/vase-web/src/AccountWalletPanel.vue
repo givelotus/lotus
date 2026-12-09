@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { clearAuthMaterial, newAccountClient, inspectCloudWallets, walletCredential } from './account-wallet-flow.js';
+import { inspectRecoveryInput } from './recovery-code.js';
 import { supportsPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
 
 const props=defineProps({record:Object,chain:Object,unlocked:Boolean,legacy:Boolean,previous:Boolean,busy:Boolean,perform:Function});
@@ -45,6 +46,7 @@ const localWallet=computed(()=>Boolean(props.record));
 const availableBackups=computed(()=>backups.value.filter(row=>!row.deleted));
 const selectedBackup=computed(()=>(recovering.value?backups.value:availableBackups.value).find(row=>row.scope.WalletID===selected.value));
 const localWraps=computed(()=>props.record?.envelope?.Wraps?.filter(w=>w.Kind==='webauthn-prf') || []);
+const recoveryStatus=computed(()=>inspectRecoveryInput(recoveryCode.value, props.chain?.Checkpoint ?? ''));
 const canPasskey=supportsPasskey();
 
 function clearCredentials() {
@@ -318,9 +320,16 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
               <option v-for="item in backups" :key="item.scope.WalletID" :value="item.scope.WalletID">Wallet {{ item.scope.WalletID.slice(0,8) }} · revision {{ item.revision }}{{item.deleted?' · deleted backup':''}}</option>
             </select>
           </template>
-          <p>Your recovery code or shares are never sent to the account service. Recovery preserves the encrypted prior record, and does not replace an unrelated wallet.</p>
+          <p>Your Recovery Code or Recovery Shares are never sent to the account service. Recovery preserves the encrypted prior record, and does not replace an unrelated wallet.</p>
           <label for="lotus-private-recovery-code">Vase recovery code</label>
-          <textarea id="lotus-private-recovery-code" v-model="recoveryCode" rows="3" maxlength="1629" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+          <textarea id="lotus-private-recovery-code" v-model="recoveryCode" rows="4" maxlength="1629" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ms10vases… or one Recovery Share per line"></textarea>
+          <p
+            v-if="recoveryStatus.state !== 'empty'"
+            role="status"
+            data-testid="account-recovery-status"
+            class="recovery-status"
+            :class="'is-' + recoveryStatus.state"
+          >{{ recoveryStatus.message }}</p>
           <button type="button" data-testid="lotus-wallet-recover" :disabled="busy||!recoveryCode||(!record&&!selectedBackup)" @click="action('recover-account')">Recover account wallet from code</button>
           <p class="small muted">This first option recovers locally without changing your server backup. After an account reset, a newer encrypted server copy may still need updating with your new credential.</p>
           <details>
@@ -429,4 +438,27 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
 .backup-consent {display:flex;align-items:start;gap:.5rem}
 .backup-consent input {flex:none}
 .account-wallet-panel a {overflow-wrap:anywhere}
+.recovery-status {
+  margin: 0;
+  padding: .5rem .7rem;
+  border-radius: .6rem;
+  font-size: .85rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+.recovery-status.is-valid {
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.35);
+  color: var(--status-ok);
+}
+.recovery-status.is-incomplete {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+.recovery-status.is-invalid {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+}
 </style>
