@@ -67,6 +67,11 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
         "In Practice: Websites can't secretly fingerprint your wallet or balances until you click Connect, and you see clear human-readable intent before signing.",
         "Under the Hood: Capability-scoped W3C MessageChannel (browser-connect/1) transport with native Lotus contract/branch invocation descriptors.",
     ),
+    "guides/mobile-deep-links-and-extensions.md": (
+        "Why: Give mobile users one-tap Lotus payments, sign-in, and payout sharing without vendor lock-in or broken custom-scheme errors.",
+        "In Practice: Tapping a wallet.lotus.net link opens native Dart Vase if installed, or falls back smoothly to Web Vase PWA—while QR codes use neutral lotus: and lotus-auth: schemes for any wallet.",
+        "Under the Hood: .well-known/apple-app-site-association and assetlinks.json manifests, same-origin HTTPS callback validation for browser-connect/1 payout/auth flows, iOS Safari Web Extension native messaging to Keychain, and Android Chrome App Link fallback.",
+    ),
     "peering.md": (
         "Why: Propagate blocks and reconcile high-throughput mempools in sub-second round trips.",
         "In Practice: Payments reach the whole network and lock in via Avalanche pre-consensus in under a second.",
@@ -126,6 +131,7 @@ NAV_SECTIONS: List[Tuple[str, List[Tuple[str, str]]]] = [
             ("message-signing.md", "Message Signing & Proofs"),
             ("psbt.md", "Native PSBT Profile"),
             ("browser-connect.md", "Browser Connect (browser-connect/1)"),
+            ("guides/mobile-deep-links-and-extensions.md", "Mobile Deep Links & Extensions"),
             ("explorer-api.md", "Explorer API, Stats & Price Oracle"),
             ("examples/README.md", "Smart Contract Examples"),
             ("examples/evm-porting/README.md", "EVM-to-Lotus Porting Guide"),

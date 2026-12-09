@@ -1,0 +1,42 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "APPLE_TEAM_ID_PLACEHOLDER.org.cryptonumismatics.cashew"
+        ],
+        "components": [
+          {
+            "/": "/send",
+            "comment": "Lotus payment intent Universal Link (falls back to Web Vase PWA if Dart Vase is not installed)."
+          },
+          {
+            "/": "/send/*",
+            "comment": "Lotus payment intent subpaths."
+          },
+          {
+            "/": "/auth",
+            "comment": "Sign in with Vase and payout-address return Universal Link."
+          },
+          {
+            "/": "/auth/*",
+            "comment": "Sign in with Vase and payout-address return subpaths."
+          },
+          {
+            "/": "/pair",
+            "comment": "Vase device pairing Universal Link (vase-pair:v1)."
+          },
+          {
+            "/": "/pair/*",
+            "comment": "Vase device pairing subpaths."
+          }
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": [
+      "APPLE_TEAM_ID_PLACEHOLDER.org.cryptonumismatics.cashew"
+    ]
+  }
+}

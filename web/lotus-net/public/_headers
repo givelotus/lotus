@@ -1,6 +1,14 @@
 /updates/feed.xml
   Content-Type: application/rss+xml; charset=utf-8
 
+/.well-known/apple-app-site-association
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: public, max-age=3600
+
+/.well-known/assetlinks.json
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: public, max-age=3600
+
 /review
   X-Robots-Tag: noindex, nofollow
 /review/*
