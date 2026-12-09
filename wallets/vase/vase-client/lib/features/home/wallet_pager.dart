@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/features/contacts/contacts_page.dart';
+import 'package:vase/features/dashboard/dashboard_view.dart';
 import 'package:vase/features/home/home_page.dart';
 import 'package:vase/features/request/request_page.dart';
 import 'package:vase/features/settings/settings_page.dart';
@@ -30,6 +31,29 @@ List<RouteBase> walletPageRoutes({
         ),
       ),
     ),
+  GoRoute(
+    path: '/history',
+    pageBuilder: (context, state) => CustomTransitionPage<void>(
+      key: state.pageKey,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('History'),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => context.canPop() ? context.pop() : context.go('/'),
+          ),
+        ),
+        body: const DashboardView(),
+      ),
+      transitionsBuilder: (_, animation, _, child) => SlideTransition(
+        position: Tween(
+          begin: const Offset(0, 1),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+        child: child,
+      ),
+    ),
+  ),
   GoRoute(
     path: '/settings',
     pageBuilder: (context, state) => CustomTransitionPage<void>(

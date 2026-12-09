@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/features/send/send_model.dart';
+import 'package:vase/features/wallet/tx_csv_export.dart';
+import 'package:vase/features/wallet/tx_notes_store.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/features/wallet/wallet_view.dart';
 import 'package:vase/utils/currency.dart';
@@ -13,17 +15,21 @@ class DashboardView extends HookWidget {
   const DashboardView({
     super.key,
     this.entries = const [],
+    this.notesStore,
     this.hasMore = false,
     this.loadingMore = false,
     this.onLoadMore,
     this.onEntryTap,
+    this.onExportCsv,
   });
 
   final List<WalletLedgerEntry> entries;
+  final TxNotesStore? notesStore;
   final bool hasMore;
   final bool loadingMore;
   final VoidCallback? onLoadMore;
   final ValueChanged<WalletLedgerEntry>? onEntryTap;
+  final Future<bool> Function(String filePath, String csv)? onExportCsv;
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +39,21 @@ class DashboardView extends HookWidget {
     final walletError = context.select<WalletModel, dynamic>(
       (model) => model.balance?.error,
     );
+    final ownedNotesStore = useMemoized(
+      () => notesStore == null ? TxNotesStore() : null,
+      [notesStore],
+    );
+    useEffect(() {
+      if (ownedNotesStore != null) {
+        ownedNotesStore.load();
+        return ownedNotesStore.dispose;
+      }
+      return null;
+    }, [ownedNotesStore]);
+
+    final activeNotesStore = notesStore ?? ownedNotesStore;
+    final searchQuery = useState('');
+
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -141,27 +162,113 @@ class DashboardView extends HookWidget {
           ),
           if (entries.isNotEmpty) ...[
             const SizedBox(height: 16),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'RECENT ACTIVITY',
-                style: TextStyle(
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'RECENT ACTIVITY',
+                  style: TextStyle(
+                    color: LotusTokens.darkInkMuted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+                TextButton.icon(
+                  key: const ValueKey('history-export-csv-btn'),
+                  onPressed: () async {
+                    HapticFeedback.lightImpact();
+                    final result = await exportTransactionsCsv(
+                      entries,
+                      notesStore: activeNotesStore,
+                      onShareFile: onExportCsv,
+                    );
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          result.method == TxCsvExportMethod.shareSheet
+                              ? 'Exported ${entries.length} transactions to CSV'
+                              : 'Copied CSV (${entries.length} transactions) to clipboard',
+                        ),
+                      ),
+                    );
+                  },
+                  style: TextButton.styleFrom(
+                    foregroundColor: LotusTokens.darkAccentPrimary,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    minimumSize: const Size(0, 32),
+                  ),
+                  icon: const Icon(Icons.ios_share_rounded, size: 16),
+                  label: const Text(
+                    'Export CSV',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const ValueKey('history-search-input'),
+              onChanged: (value) => searchQuery.value = value,
+              style: const TextStyle(color: LotusTokens.darkInkPrimary),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
                   color: LotusTokens.darkInkMuted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.2,
+                  size: 20,
+                ),
+                hintText: 'Search transactions, contacts, or notes…',
+                hintStyle: const TextStyle(color: LotusTokens.darkInkMuted),
+                filled: true,
+                fillColor: LotusTokens.darkSurfaceSubtle,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+                  borderSide: const BorderSide(
+                    color: LotusTokens.darkBorderDefault,
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+                  borderSide: const BorderSide(
+                    color: LotusTokens.darkBorderDefault,
+                  ),
                 ),
               ),
             ),
             const SizedBox(height: 8),
             Expanded(
-              child: WalletLedgerList(
-                entries: entries,
-                hasMore: hasMore,
-                loadingMore: loadingMore,
-                onLoadMore: onLoadMore,
-                onEntryTap: onEntryTap,
-              ),
+              child: activeNotesStore == null
+                  ? WalletLedgerList(
+                      entries: filterLedgerEntries(entries, searchQuery.value),
+                      hasMore: hasMore,
+                      loadingMore: loadingMore,
+                      onLoadMore: onLoadMore,
+                      onEntryTap: onEntryTap,
+                    )
+                  : ListenableBuilder(
+                      listenable: activeNotesStore,
+                      builder: (context, _) => WalletLedgerList(
+                        entries: filterLedgerEntries(
+                          entries,
+                          searchQuery.value,
+                          notesStore: activeNotesStore,
+                        ),
+                        notesStore: activeNotesStore,
+                        hasMore: hasMore,
+                        loadingMore: loadingMore,
+                        onLoadMore: onLoadMore,
+                        onEntryTap: onEntryTap,
+                      ),
+                    ),
             ),
           ],
         ],

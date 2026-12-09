@@ -12,6 +12,7 @@ import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/numpad/numpad_view.dart';
 import 'package:vase/features/send/send_model.dart';
+import 'package:vase/features/wallet/tx_notes_store.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:lotus_dart/chronik_v2.dart' show ChronikV2Exception;
 import 'package:lotus_dart/v2.dart';
@@ -40,13 +41,17 @@ LotusPaymentCode? _decodePaymentCode(
 }
 
 class SendPage extends HookWidget {
-  const SendPage({Key? key}) : super(key: key);
+  const SendPage({Key? key, this.notesStore}) : super(key: key);
+
+  final TxNotesStore? notesStore;
 
   @override
   Widget build(BuildContext context) {
     final sendModel = context.watch<SendModel>();
     final amountCtrl = useTextEditingController();
     final addressCtrl = useTextEditingController();
+    final noteCtrl = useTextEditingController();
+    final selectedTag = useState('');
     final verifiedHandle = useState<VaseHandleRecord?>(null);
     final handleLoading = useState(false);
     final handleError = useState<String?>(null);
@@ -298,6 +303,92 @@ class SendPage extends HookWidget {
                           ),
                         ),
                       ),
+                    const SizedBox(height: 12),
+                    Theme(
+                      data: Theme.of(context).copyWith(
+                        dividerColor: Colors.transparent,
+                      ),
+                      child: ExpansionTile(
+                        key: const ValueKey('send-annotation-tile'),
+                        tilePadding: EdgeInsets.zero,
+                        childrenPadding: const EdgeInsets.only(bottom: 8),
+                        title: Text(
+                          selectedTag.value.isNotEmpty ||
+                                  noteCtrl.text.trim().isNotEmpty
+                              ? 'Private Note & Tag (${selectedTag.value.isNotEmpty ? selectedTag.value : 'Note'})'
+                              : 'Private Note & Tag (optional)',
+                          style: const TextStyle(
+                            color: LotusTokens.darkInkSecondary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        children: [
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                for (final preset in txAnnotationPresetTags)
+                                  ChoiceChip(
+                                    label: Text(preset),
+                                    selected: selectedTag.value == preset,
+                                    selectedColor: LotusTokens.darkAccentBg,
+                                    backgroundColor:
+                                        LotusTokens.darkSurfaceSubtle,
+                                    labelStyle: TextStyle(
+                                      color: selectedTag.value == preset
+                                          ? LotusTokens.darkAccentPrimary
+                                          : LotusTokens.darkInkSecondary,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    side: BorderSide(
+                                      color: selectedTag.value == preset
+                                          ? LotusTokens.darkAccentPrimary
+                                          : LotusTokens.darkBorderDefault,
+                                    ),
+                                    onSelected: (isSelected) {
+                                      HapticFeedback.selectionClick();
+                                      selectedTag.value =
+                                          isSelected ? preset : '';
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            key: const ValueKey('send-note-field'),
+                            controller: noteCtrl,
+                            maxLength: txNoteMaxLength,
+                            maxLines: 2,
+                            style: const TextStyle(
+                              color: LotusTokens.darkInkPrimary,
+                            ),
+                            decoration: InputDecoration(
+                              hintText:
+                                  'Private note (stored only on this device)…',
+                              hintStyle: const TextStyle(
+                                color: LotusTokens.darkInkMuted,
+                              ),
+                              isDense: true,
+                              filled: true,
+                              fillColor: LotusTokens.darkSurfaceSubtle,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(
+                                  LotusTokens.radiusMd,
+                                ),
+                                borderSide: const BorderSide(
+                                  color: LotusTokens.darkBorderDefault,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -342,11 +433,16 @@ class SendPage extends HookWidget {
                       amount: amount,
                       paymentCode: paymentCode,
                       verifiedHandle: currentHandle?.handle,
+                      privateNote: noteCtrl.text,
+                      privateTag: selectedTag.value,
+                      notesStore: notesStore,
                       onConsumed: () {
                         if (context.mounted &&
                             sendModel.address == address &&
                             sendModel.amount == amount) {
                           sendModel.clear();
+                          noteCtrl.clear();
+                          selectedTag.value = '';
                         }
                       },
                     ),
@@ -370,6 +466,9 @@ class TransactionModal extends HookWidget {
     required this.onConsumed,
     this.paymentCode,
     this.verifiedHandle,
+    this.privateNote = '',
+    this.privateTag = '',
+    this.notesStore,
   });
 
   final String address;
@@ -377,6 +476,9 @@ class TransactionModal extends HookWidget {
   final VoidCallback onConsumed;
   final LotusPaymentCode? paymentCode;
   final String? verifiedHandle;
+  final String privateNote;
+  final String privateTag;
+  final TxNotesStore? notesStore;
 
   @override
   Widget build(BuildContext context) {
@@ -394,6 +496,20 @@ class TransactionModal extends HookWidget {
       closed.value = true;
       recovered.value = earlier;
       transactionId.value = paymentId;
+      if (paymentId != null &&
+          paymentId.isNotEmpty &&
+          (privateNote.trim().isNotEmpty || privateTag.trim().isNotEmpty)) {
+        final store = notesStore ?? TxNotesStore();
+        unawaited(
+          (store.loaded ? Future<void>.value() : store.load()).then(
+            (_) => store.setAnnotation(
+              paymentId,
+              note: privateNote,
+              tag: privateTag,
+            ),
+          ),
+        );
+      }
       onConsumed();
     }
 
