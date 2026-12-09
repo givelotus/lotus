@@ -117,7 +117,10 @@ async function backupSettings(page) {
 }
 async function receive(page) {
   await home(page);
-  await exact(page, 'Receive').click(); await exact(page, 'Show full address').click();
+  await exact(page, 'Receive').click();
+  const addressTab = page.getByRole('tab', { name: 'Address', exact: true });
+  if (await addressTab.isVisible()) await addressTab.click();
+  await exact(page, 'Show full address').click();
   const address = await page.getByLabel('Full receiving address').inputValue();
   assert.match(address, /^txpi1[a-z0-9]+$/, 'Smoke wallet must be on testnet.');
   await home(page);
@@ -188,8 +191,9 @@ try {
   assert.ok(recovery.length > 20);
   a.secrets.push(recovery);
   await exact(a.page, 'Hide recovery code').click();
-  await a.page.getByLabel('Required shares').fill('2');
-  await a.page.getByLabel('Total shares').fill('3');
+  const schemePill = a.page.getByTestId('scheme-cycle-pill');
+  await schemePill.waitFor();
+  assert.match(await schemePill.textContent(), /2 of 3/);
   await exact(a.page, 'Generate private recovery shares').click();
   const shares = [];
   for (const index of [1, 2, 3]) shares.push(await a.page.getByLabel('Recovery share ' + index, { exact: true }).inputValue());
@@ -221,7 +225,7 @@ try {
   await lock(b.page); await unlock(b.page);
   assert.ok((await receive(b.page)) === identity, 'Device B unlock changed identity.');
 
-  stage = 'independent Codex32 wallet recovery';
+  stage = 'independent Recovery code wallet recovery';
   const c = await newDevice();
   const localPassword = randomUUID() + '!smoke';
   c.secrets.push(localPassword, recovery, ...shares);
@@ -231,7 +235,7 @@ try {
   await c.page.getByLabel('Wallet password').fill(localPassword);
   await c.page.getByLabel('Confirm password').fill(localPassword);
   await exact(c.page, 'Restore from code').click();
-  assert.ok((await receive(c.page)) === identity, 'Codex32 restore changed wallet identity.');
+  assert.ok((await receive(c.page)) === identity, 'Recovery code restore changed wallet identity.');
 
   if (citizensOrigin) {
     stage = 'Citizens shared account sign-in';
