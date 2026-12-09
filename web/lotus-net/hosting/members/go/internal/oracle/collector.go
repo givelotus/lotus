@@ -173,6 +173,43 @@ func (c *Collector) fetchCoinbaseQuotes(ctx context.Context, url string) (map[st
 	return out, nil
 }
 
+type lotusXpiFields struct {
+	AvuPerXpi      json.RawMessage `json:"avuPerXpi"`
+	UsdPerXpi      json.RawMessage `json:"usdPerXpi"`
+	AvuPerXpiSnake json.RawMessage `json:"avu_per_xpi"`
+	UsdPerXpiSnake json.RawMessage `json:"usd_per_xpi"`
+}
+
+func parseFlexiblePositiveFloat(raw json.RawMessage) float64 {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return 0
+	}
+	var f float64
+	if err := json.Unmarshal(raw, &f); err == nil {
+		if isPositiveFinite(f) {
+			return f
+		}
+		return 0
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		if parsed, err := strconv.ParseFloat(strings.TrimSpace(s), 64); err == nil && isPositiveFinite(parsed) {
+			return parsed
+		}
+	}
+	return 0
+}
+
+func firstPositiveFloat(candidates ...json.RawMessage) float64 {
+	for _, raw := range candidates {
+		if v := parseFlexiblePositiveFloat(raw); isPositiveFinite(v) {
+			return v
+		}
+	}
+	return 0
+}
+
 func (c *Collector) fetchLotusXpiInput(ctx context.Context, url string) (avuPerXpi float64, usdPerXpi float64, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -187,11 +224,17 @@ func (c *Collector) fetchLotusXpiInput(ctx context.Context, url string) (avuPerX
 		return 0, 0, http.ErrNotSupported
 	}
 	var payload struct {
-		AvuPerXpi float64 `json:"avuPerXpi"`
-		UsdPerXpi float64 `json:"usdPerXpi"`
+		lotusXpiFields
+		Data *lotusXpiFields `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		return 0, 0, err
 	}
-	return payload.AvuPerXpi, payload.UsdPerXpi, nil
+	avuCandidates := []json.RawMessage{payload.AvuPerXpi, payload.AvuPerXpiSnake}
+	usdCandidates := []json.RawMessage{payload.UsdPerXpi, payload.UsdPerXpiSnake}
+	if payload.Data != nil {
+		avuCandidates = append(avuCandidates, payload.Data.AvuPerXpi, payload.Data.AvuPerXpiSnake)
+		usdCandidates = append(usdCandidates, payload.Data.UsdPerXpi, payload.Data.UsdPerXpiSnake)
+	}
+	return firstPositiveFloat(avuCandidates...), firstPositiveFloat(usdCandidates...), nil
 }
