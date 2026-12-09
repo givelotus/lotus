@@ -25,7 +25,6 @@ import {
 import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
 import WalletPairing from './WalletPairing.vue';
-import WalletPasswords from './WalletPasswords.vue';
 import { handleWebPairingNavigationMessage } from './device-pairing.js';
 import { loadEncryptedRecipeVault } from './password-vault.js';
 import { parseLotusPaymentUri, rememberSubmittedReceipt } from './payment-intent.js';
@@ -380,7 +379,6 @@ const screenTitle = computed(() => ({
   'more-shipping': 'Shipping & Contact',
   'more-account': 'Account & Security',
   'more-backup': 'Recovery & Backup',
-  'more-passwords': 'Passwords',
   'more-pairing': 'Pair / Add Device',
   'more-install': 'App installation',
   'more-network': 'Network & Status',
@@ -1856,19 +1854,6 @@ onBeforeUnmount(() => {
             </span>
           </button>
 
-          <button type="button" class="more-row" data-testid="more-passwords" @click="show('more-passwords')">
-            <span class="more-row-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
-            </span>
-            <span class="more-row-text">
-              <span class="more-row-title">Passwords</span>
-              <span class="more-row-subtitle">Seed-derived site passwords &amp; recipes</span>
-            </span>
-            <span class="more-row-chevron" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-            </span>
-          </button>
-
           <button type="button" class="more-row" data-testid="more-pair-device" @click="show('more-pairing')">
             <span class="more-row-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="12" x="2" y="6" rx="1.5"/><rect width="7" height="12" x="15" y="6" rx="1.5"/><path d="M9 12h6"/><path d="m12 9 3 3-3 3"/></svg>
@@ -1959,14 +1944,6 @@ onBeforeUnmount(() => {
       <template v-else-if="screen === 'more-backup'">
         <slot name="settings-backup" />
       </template>
-
-      <section v-else-if="screen === 'more-passwords'" class="exact-balance-card" aria-label="Deterministic passwords">
-        <WalletPasswords
-          :seed="seed"
-          :checkpoint="checkpoint"
-          @updated="refreshPasswordRecipesVault"
-        />
-      </section>
 
       <section v-else-if="screen === 'more-pairing'" class="exact-balance-card" aria-label="Pair or add device">
         <WalletPairing

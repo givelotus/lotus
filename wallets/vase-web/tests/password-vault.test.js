@@ -13,7 +13,7 @@ import {
   savePasswordRecipes,
   upsertPasswordRecipe,
 } from '../src/password-vault.js';
-import { backAriaLabelForScreen, backTargetForScreen, isMoreTabScreen } from '../src/wallet-nav.js';
+import { isMoreTabScreen } from '../src/wallet-nav.js';
 
 function createMemoryStorage() {
   const map = new Map();
@@ -91,8 +91,6 @@ test('encrypted recipe vault persists to localStorage with zero plaintext passwo
   assert.equal(remaining[0].origin, 'lotus.net');
 });
 
-test('wallet-nav routes more-passwords under More', () => {
-  assert.equal(isMoreTabScreen('more-passwords'), true);
-  assert.equal(backTargetForScreen('more-passwords'), 'more');
-  assert.equal(backAriaLabelForScreen('more-passwords'), 'Back to More');
+test('wallet-nav keeps Passwords UI deferred out of More menu', () => {
+  assert.equal(isMoreTabScreen('more-passwords'), false);
 });
