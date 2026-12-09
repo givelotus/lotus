@@ -111,7 +111,7 @@ class _RecoveryPageState extends State<RecoveryPage>
       });
     } catch (_) {
       setState(
-        () => _error = 'Unable to derive your Codex32 recovery code.',
+        () => _error = 'Unable to derive your Recovery Code.',
       );
     }
   }
@@ -171,7 +171,7 @@ class _RecoveryPageState extends State<RecoveryPage>
       if (!bip93.validateCodex32Checksum(token)) {
         return (
           state: _ChecksumState.invalid,
-          message: 'Invalid BIP-93 Codex32 checksum',
+          message: 'Invalid recovery code checksum',
         );
       }
       try {
@@ -179,7 +179,7 @@ class _RecoveryPageState extends State<RecoveryPage>
         if (decoded.threshold == 0 && decoded.index == bip93.codex32SecretIndex) {
           return (
             state: _ChecksumState.valid,
-            message: 'Valid BIP-93 Codex32 Recovery Code',
+            message: 'Valid Recovery Code',
           );
         }
         return (
@@ -190,7 +190,7 @@ class _RecoveryPageState extends State<RecoveryPage>
       } catch (_) {
         return (
           state: _ChecksumState.invalid,
-          message: 'Invalid Codex32 Recovery Code format',
+          message: 'Invalid Recovery Code format',
         );
       }
     }
@@ -199,7 +199,7 @@ class _RecoveryPageState extends State<RecoveryPage>
       if (!bip93.validateCodex32Checksum(tokens[i])) {
         return (
           state: _ChecksumState.invalid,
-          message: 'Share ${i + 1} has an invalid BIP-93 checksum',
+          message: 'Share ${i + 1} has an invalid checksum',
         );
       }
     }
@@ -283,7 +283,7 @@ class _RecoveryPageState extends State<RecoveryPage>
     } catch (_) {
       setState(
         () => _error =
-            'Enter a valid BIP-93 Codex32 Recovery Code (ms10...) or matching Shamir Recovery Shares.',
+            'Enter a valid Recovery Code or matching Recovery Shares.',
       );
       return;
     }
@@ -413,7 +413,7 @@ class _RecoveryPageState extends State<RecoveryPage>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Text(
-                    'Codex32 Recovery Code',
+                    'Recovery Code',
                     style: TextStyle(
                       color: LotusTokens.darkInkPrimary,
                       fontSize: LotusTokens.fontSizeBase,
@@ -422,7 +422,7 @@ class _RecoveryPageState extends State<RecoveryPage>
                   ),
                   const SizedBox(height: LotusTokens.space1),
                   const Text(
-                    'Store this BIP-93 Codex32 Recovery Code offline. Anyone with this code can restore your wallet.',
+                    'Store this Recovery Code offline. Anyone with this code can restore your wallet.',
                     style: TextStyle(
                       color: LotusTokens.darkInkMuted,
                       fontSize: LotusTokens.fontSizeSm,
@@ -504,7 +504,7 @@ class _RecoveryPageState extends State<RecoveryPage>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Text(
-                    'Shamir Recovery Shares (Optional)',
+                    'Recovery Shares (Optional)',
                     style: TextStyle(
                       color: LotusTokens.darkInkPrimary,
                       fontSize: LotusTokens.fontSizeBase,
@@ -513,7 +513,7 @@ class _RecoveryPageState extends State<RecoveryPage>
                   ),
                   const SizedBox(height: LotusTokens.space1),
                   const Text(
-                    'Split your wallet into k-of-n BIP-93 Codex32 shares stored in separate places.',
+                    'Split your wallet into k-of-n Recovery Shares stored in separate places.',
                     style: TextStyle(
                       color: LotusTokens.darkInkMuted,
                       fontSize: LotusTokens.fontSizeSm,
@@ -637,7 +637,7 @@ class _RecoveryPageState extends State<RecoveryPage>
             ),
           ] else ...[
             const Text(
-              'Paste a single Codex32 Recovery Code (ms10...) or your required Shamir Recovery Shares (one per line).',
+              'Paste a single Recovery Code or your required Recovery Shares (one per line).',
               style: TextStyle(
                 color: LotusTokens.darkInkSecondary,
                 fontSize: LotusTokens.fontSizeSm,
@@ -654,7 +654,7 @@ class _RecoveryPageState extends State<RecoveryPage>
               enableIMEPersonalizedLearning: false,
               style: const TextStyle(fontFamily: 'monospace'),
               decoration: InputDecoration(
-                labelText: 'Codex32 Recovery Code or Recovery Shares',
+                labelText: 'Recovery Code or Recovery Shares',
                 filled: true,
                 fillColor: LotusTokens.darkSurfacePaper,
                 border: OutlineInputBorder(
@@ -771,7 +771,7 @@ class _VerifySharesDialogState extends State<_VerifySharesDialog>
               enableSuggestions: false,
               enableIMEPersonalizedLearning: false,
               decoration: const InputDecoration(
-                labelText: 'Paste saved Codex32 shares',
+                labelText: 'Paste saved Recovery Shares',
               ),
             ),
             if (_invalid)

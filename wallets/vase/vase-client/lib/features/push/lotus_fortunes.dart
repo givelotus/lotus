@@ -24,7 +24,7 @@ class LotusFortune {
 const List<LotusFortune> lotusFortunes = <LotusFortune>[
   LotusFortune(
     id: 0,
-    text: 'A calm wallet is a backed-up wallet. Keep your Codex32 Recovery Code somewhere safe offline.',
+    text: 'A calm wallet is a backed-up wallet. Keep your Recovery Code somewhere safe offline.',
   ),
   LotusFortune(
     id: 1,
@@ -56,7 +56,7 @@ const List<LotusFortune> lotusFortunes = <LotusFortune>[
   ),
   LotusFortune(
     id: 8,
-    text: 'Split your backup into Codex32 Recovery Shares so no single mishap costs your wallet.',
+    text: 'Split your backup into Recovery Shares so no single mishap costs your wallet.',
   ),
   LotusFortune(
     id: 9,
