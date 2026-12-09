@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
+import 'package:vase/features/payreq/payreq_crypto.dart';
+import 'package:vase/features/wallet/tx_notes_store.dart';
 
 enum InboxItemKind {
   paymentRequest,
+  paymentReceipt,
   securityAlert,
   lotusEvent,
   lotusFortune,
@@ -23,6 +26,9 @@ class InboxItem {
     this.amountSats,
     this.destination,
     this.memo,
+    this.txid,
+    this.tag,
+    this.senderPaymentCode,
   });
 
   final String id;
@@ -32,14 +38,18 @@ class InboxItem {
   final DateTime createdAt;
   final bool read;
 
-  /// Payment-request metadata (used when [kind] == [InboxItemKind.paymentRequest]).
+  /// Payment-request / receipt metadata.
   final String? senderName;
   final BigInt? amountSats;
   final String? destination;
   final String? memo;
+  final String? txid;
+  final String? tag;
+  final String? senderPaymentCode;
 
   bool get isNeedsAction =>
       kind == InboxItemKind.paymentRequest ||
+      kind == InboxItemKind.paymentReceipt ||
       kind == InboxItemKind.securityAlert;
 
   bool get isUpdate =>
@@ -56,6 +66,9 @@ class InboxItem {
     BigInt? amountSats,
     String? destination,
     String? memo,
+    String? txid,
+    String? tag,
+    String? senderPaymentCode,
   }) {
     return InboxItem(
       id: id ?? this.id,
@@ -68,6 +81,9 @@ class InboxItem {
       amountSats: amountSats ?? this.amountSats,
       destination: destination ?? this.destination,
       memo: memo ?? this.memo,
+      txid: txid ?? this.txid,
+      tag: tag ?? this.tag,
+      senderPaymentCode: senderPaymentCode ?? this.senderPaymentCode,
     );
   }
 }
@@ -144,15 +160,95 @@ class InboxController extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
-  /// Immediately removes an item (e.g. spam payment request, security alert,
-  /// or Lotus update) and invokes [onRemoteDeletePaymentRequest] when relevant.
+  /// Ingests a decrypted E2E inbox [envelope] (`payment_request` or
+  /// `payment_receipt`). For `payment_receipt`, automatically attaches the
+  /// sender's note/tag to [TxNotesStore] under `txid` when [notesStore] is
+  /// supplied. Unknown future kinds are ignored cleanly.
+  Future<InboxItem?> ingestEncryptedEnvelope(
+    PayreqEnvelope envelope, {
+    String? remoteId,
+    TxNotesStore? notesStore,
+  }) async {
+    final itemId = (remoteId != null && remoteId.isNotEmpty)
+        ? remoteId
+        : envelope.id;
+    if (envelope.isPaymentRequest) {
+      final body = envelope.paymentRequestBody;
+      if (body == null) return null;
+      final senderLabel = (envelope.sender.name?.trim().isNotEmpty ?? false)
+          ? envelope.sender.name!.trim()
+          : 'Lotus contact';
+      final item = InboxItem(
+        id: itemId,
+        kind: InboxItemKind.paymentRequest,
+        title: 'Payment request from $senderLabel',
+        body: body.memo,
+        createdAt: envelope.createdAt,
+        senderName: envelope.sender.name,
+        amountSats: BigInt.from(body.amountSats),
+        destination: body.replyDestination,
+        memo: body.memo,
+        tag: body.tag.isNotEmpty ? body.tag : null,
+        senderPaymentCode: envelope.sender.paymentCode,
+      );
+      addItem(item);
+      return item;
+    }
+
+    if (envelope.isPaymentReceipt) {
+      final receipt = envelope.paymentReceiptBody;
+      if (receipt == null) return null;
+      if (notesStore != null &&
+          receipt.txid.isNotEmpty &&
+          (receipt.note.trim().isNotEmpty || receipt.tag.trim().isNotEmpty)) {
+        if (!notesStore.loaded) {
+          await notesStore.load();
+        }
+        await notesStore.setAnnotation(
+          receipt.txid,
+          note: receipt.note,
+          tag: receipt.tag,
+        );
+      }
+      final senderLabel = (envelope.sender.name?.trim().isNotEmpty ?? false)
+          ? envelope.sender.name!.trim()
+          : 'Lotus payment received';
+      final contactDest =
+          envelope.sender.paymentCode ?? receipt.replyDestination;
+      final item = InboxItem(
+        id: itemId,
+        kind: InboxItemKind.paymentReceipt,
+        title: (envelope.sender.name?.trim().isNotEmpty ?? false)
+            ? 'Payment from $senderLabel'
+            : senderLabel,
+        body: receipt.note,
+        createdAt: envelope.createdAt,
+        senderName: envelope.sender.name,
+        amountSats: BigInt.from(receipt.amountSats),
+        destination: contactDest,
+        memo: receipt.note,
+        txid: receipt.txid,
+        tag: receipt.tag.isNotEmpty ? receipt.tag : null,
+        senderPaymentCode: contactDest,
+      );
+      addItem(item);
+      return item;
+    }
+
+    return null;
+  }
+
+  /// Immediately removes an item (e.g. spam payment request, payment receipt,
+  /// security alert, or Lotus update) and invokes [onRemoteDeletePaymentRequest]
+  /// when the item came from the blind inbox.
   Future<void> dismissItem(String id) async {
     final index = _items.indexWhere((item) => item.id == id);
     if (index < 0) return;
     final removed = _items.removeAt(index);
     notifyListeners();
 
-    if (removed.kind == InboxItemKind.paymentRequest &&
+    if ((removed.kind == InboxItemKind.paymentRequest ||
+            removed.kind == InboxItemKind.paymentReceipt) &&
         onRemoteDeletePaymentRequest != null) {
       try {
         await onRemoteDeletePaymentRequest!(removed);

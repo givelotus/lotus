@@ -7,11 +7,22 @@ import 'package:lotus_dart/nakamoto.dart'
     show LotusPaymentCode, ecdh, signSchnorrBip340, verifySchnorrBip340;
 import 'package:pointycastle/export.dart';
 
-/// Current version of the extensible E2E encrypted inbox envelope.
+import 'cbor.dart';
+
+/// Current supported Frank deterministic CBOR schema version for blind inbox envelopes.
 const int payreqEnvelopeVersion = 1;
 
-/// Envelope `kind` for peer-to-peer payment requests.
+/// Compact CBOR `type_id` for peer-to-peer payment requests.
+const int payreqKindCodePaymentRequest = 1;
+
+/// Compact CBOR `type_id` for peer-to-peer E2E payment receipts.
+const int payreqKindCodePaymentReceipt = 2;
+
+/// Human-readable kind string for peer-to-peer payment requests.
 const String payreqKindPaymentRequest = 'payment_request';
+
+/// Human-readable kind string for peer-to-peer payment receipts.
+const String payreqKindPaymentReceipt = 'payment_receipt';
 
 /// Binary ECIES ciphertext format version prefix.
 const int payreqCipherVersion = 1;
@@ -19,7 +30,26 @@ const int payreqCipherVersion = 1;
 /// Maximum serialized ciphertext payload accepted by the blind inbox (8 KiB).
 const int payreqMaxCiphertextBytes = 8 * 1024;
 
+const int _maxUint32 = 0xffffffff;
+const int _maxTimestampNanos = 999999999;
+
+/// Thrown when an incoming Frank CBOR envelope declares a `min_reader_version`
+/// greater than this reader's supported schema version.
+class PayreqUnsupportedVersionException extends FormatException {
+  const PayreqUnsupportedVersionException({
+    required this.minReaderVersion,
+    required this.supportedVersion,
+  }) : super(
+         'Envelope requires reader version $minReaderVersion '
+         '(this wallet supports up to v$supportedVersion)',
+       );
+
+  final int minReaderVersion;
+  final int supportedVersion;
+}
+
 final _secp256k1 = ECDomainParameters('secp256k1');
+final _hex32Pattern = RegExp(r'^[0-9a-f]{32}$');
 final _hex64Pattern = RegExp(r'^[0-9a-f]{64}$');
 final _hex128Pattern = RegExp(r'^[0-9a-f]{128}$');
 
@@ -268,21 +298,24 @@ class PayreqSender {
   }
 }
 
-/// Typed body for `kind == "payment_request"` envelopes.
+/// Typed body for `type_id == 1` (`payment_request`) envelopes.
 class PaymentRequestBody {
   const PaymentRequestBody({
     required this.amountSats,
     required this.replyDestination,
     this.memo = '',
+    this.tag = '',
   });
 
   final int amountSats;
   final String memo;
+  final String tag;
   final String replyDestination;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'amountSats': amountSats,
-    'memo': memo,
+    if (memo.isNotEmpty) 'memo': memo,
+    if (tag.isNotEmpty) 'tag': tag,
     'replyDestination': replyDestination,
   };
 
@@ -290,6 +323,7 @@ class PaymentRequestBody {
     final amountRaw = map['amountSats'];
     final replyRaw = map['replyDestination'];
     final memoRaw = map['memo'];
+    final tagRaw = map['tag'];
     if (amountRaw is! int || amountRaw <= 0) {
       throw const FormatException('amountSats must be a positive integer');
     }
@@ -299,19 +333,134 @@ class PaymentRequestBody {
     return PaymentRequestBody(
       amountSats: amountRaw,
       memo: memoRaw is String ? memoRaw : '',
+      tag: tagRaw is String ? tagRaw : '',
       replyDestination: replyRaw.trim(),
     );
   }
 }
 
-/// Versioned, extensible E2E encrypted message envelope.
+/// Typed body for `type_id == 2` (`payment_receipt`) envelopes.
+class PaymentReceiptBody {
+  const PaymentReceiptBody({
+    required this.amountSats,
+    required this.txid,
+    this.note = '',
+    this.tag = '',
+    this.replyDestination,
+  });
+
+  final int amountSats;
+  final String txid;
+  final String note;
+  final String tag;
+  final String? replyDestination;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'amountSats': amountSats,
+    'txid': txid,
+    if (note.isNotEmpty) 'memo': note,
+    if (tag.isNotEmpty) 'tag': tag,
+    if (replyDestination != null && replyDestination!.isNotEmpty)
+      'replyDestination': replyDestination,
+  };
+
+  factory PaymentReceiptBody.fromMap(Map<String, Object?> map) {
+    final amountRaw = map['amountSats'];
+    final txidRaw = map['txid'];
+    final noteRaw = map['memo'] ?? map['note'];
+    final tagRaw = map['tag'];
+    final replyRaw = map['replyDestination'];
+    if (amountRaw is! int || amountRaw <= 0) {
+      throw const FormatException('amountSats must be a positive integer');
+    }
+    if (txidRaw is! String || txidRaw.trim().isEmpty) {
+      throw const FormatException('txid must be a non-empty string');
+    }
+    return PaymentReceiptBody(
+      amountSats: amountRaw,
+      txid: txidRaw.trim().toLowerCase(),
+      note: noteRaw is String ? noteRaw : '',
+      tag: tagRaw is String ? tagRaw : '',
+      replyDestination: replyRaw is String && replyRaw.trim().isNotEmpty
+          ? replyRaw.trim()
+          : null,
+    );
+  }
+}
+
+int? _kindStringToCode(String kind) => switch (kind) {
+  payreqKindPaymentRequest => payreqKindCodePaymentRequest,
+  payreqKindPaymentReceipt => payreqKindCodePaymentReceipt,
+  _ => null,
+};
+
+String _kindCodeToString(int code) => switch (code) {
+  payreqKindCodePaymentRequest => payreqKindPaymentRequest,
+  payreqKindCodePaymentReceipt => payreqKindPaymentReceipt,
+  _ => 'kind_$code',
+};
+
+Map<int, Object?> _encodeFrankTimestamp(DateTime dt) {
+  final utc = dt.toUtc();
+  final totalMicros = utc.microsecondsSinceEpoch;
+  final secs = totalMicros >= 0
+      ? totalMicros ~/ 1000000
+      : ((totalMicros - 999999) ~/ 1000000);
+  final nanos = (totalMicros - secs * 1000000) * 1000;
+  return <int, Object?>{0: secs, 1: nanos};
+}
+
+DateTime _decodeFrankTimestamp(Object? value) {
+  if (value is Map<int, Object?>) {
+    final secs = value[0];
+    final nanos = value[1];
+    if (secs is! int ||
+        nanos is! int ||
+        nanos < 0 ||
+        nanos > _maxTimestampNanos) {
+      throw const FormatException('Invalid Frank CBOR timestamp');
+    }
+    return DateTime.fromMicrosecondsSinceEpoch(
+      secs * 1000000 + nanos ~/ 1000,
+      isUtc: true,
+    );
+  }
+  if (value is String) {
+    return DateTime.parse(value).toUtc();
+  }
+  if (value is int) {
+    return DateTime.fromMillisecondsSinceEpoch(value * 1000, isUtc: true);
+  }
+  throw const FormatException('Invalid envelope timestamp');
+}
+
+/// Versioned, extensible E2E encrypted message envelope aligned with Frank
+/// deterministic CBOR v1 (`common.cddl`):
 ///
-/// Unknown future `kind` values decode cleanly without throwing so older clients
-/// can ignore or gracefully surface them.
+/// Outer decrypted CBOR envelope (`frank-envelope`):
+/// ```cddl
+/// {
+///   0: uint .le 4294967295, ; type_id (1=payment_request, 2=payment_receipt)
+///   1: 1..4294967295,       ; schema_version
+///   2: 1..4294967295,       ; min_reader_version
+///   3: bstr,                ; canonical-CBOR inner payload bytes
+/// }
+/// ```
+///
+/// Inner payload (`key 3` `bstr`, 0-indexed unsigned integer keys):
+/// - `0`: `id` (`uuid-16` 16-byte `bstr` when 32-hex, else `tstr`)
+/// - `1`: `createdAt` (`timestamp = { 0: secs, 1: nanos }`)
+/// - `2`: `expiresAt` (`timestamp = { 0: secs, 1: nanos }`)
+/// - `3`: `senderName` (`tstr`, optional)
+/// - `4`: `senderPaymentCode` (`tstr`, optional)
+/// - `5`: `body` (0-indexed `uint` map: `0: amountSats`, `1: memo/note`,
+///        `2: tag`, `3: replyDestination`, `4: txid` as `digest-32` 32B `bstr`)
 class PayreqEnvelope {
   const PayreqEnvelope({
     this.v = payreqEnvelopeVersion,
+    this.minReaderVersion = payreqEnvelopeVersion,
     required this.kind,
+    this.kindCode,
     required this.id,
     required this.createdAt,
     required this.expiresAt,
@@ -320,19 +469,34 @@ class PayreqEnvelope {
   });
 
   final int v;
+  final int minReaderVersion;
   final String kind;
+  final int? kindCode;
   final String id;
   final DateTime createdAt;
   final DateTime expiresAt;
   final PayreqSender sender;
   final Map<String, Object?> body;
 
-  bool get isPaymentRequest => kind == payreqKindPaymentRequest;
+  int get resolvedKindCode => kindCode ?? _kindStringToCode(kind) ?? 0;
+
+  bool get isPaymentRequest =>
+      resolvedKindCode == payreqKindCodePaymentRequest ||
+      kind == payreqKindPaymentRequest;
+
+  bool get isPaymentReceipt =>
+      resolvedKindCode == payreqKindCodePaymentReceipt ||
+      kind == payreqKindPaymentReceipt;
 
   /// Parses [body] as a [PaymentRequestBody] when [isPaymentRequest] is true,
-  /// or returns `null` for unknown future `kind` values.
+  /// or returns `null` for other/unknown future `type_id` values.
   PaymentRequestBody? get paymentRequestBody =>
       isPaymentRequest ? PaymentRequestBody.fromMap(body) : null;
+
+  /// Parses [body] as a [PaymentReceiptBody] when [isPaymentReceipt] is true,
+  /// or returns `null` for other/unknown future `type_id` values.
+  PaymentReceiptBody? get paymentReceiptBody =>
+      isPaymentReceipt ? PaymentReceiptBody.fromMap(body) : null;
 
   bool isExpired({DateTime? now}) =>
       (now ?? DateTime.now().toUtc()).isAfter(expiresAt);
@@ -342,6 +506,7 @@ class PayreqEnvelope {
     required int amountSats,
     required String replyDestination,
     String memo = '',
+    String tag = '',
     PayreqSender sender = const PayreqSender(),
     DateTime? createdAt,
     Duration ttl = const Duration(days: 7),
@@ -349,7 +514,9 @@ class PayreqEnvelope {
     final created = (createdAt ?? DateTime.now()).toUtc();
     return PayreqEnvelope(
       v: payreqEnvelopeVersion,
+      minReaderVersion: payreqEnvelopeVersion,
       kind: payreqKindPaymentRequest,
+      kindCode: payreqKindCodePaymentRequest,
       id: id,
       createdAt: created,
       expiresAt: created.add(ttl),
@@ -357,6 +524,38 @@ class PayreqEnvelope {
       body: PaymentRequestBody(
         amountSats: amountSats,
         memo: memo,
+        tag: tag,
+        replyDestination: replyDestination,
+      ).toJson(),
+    );
+  }
+
+  factory PayreqEnvelope.paymentReceipt({
+    required String id,
+    required int amountSats,
+    required String txid,
+    String note = '',
+    String tag = '',
+    String? replyDestination,
+    PayreqSender sender = const PayreqSender(),
+    DateTime? createdAt,
+    Duration ttl = const Duration(days: 7),
+  }) {
+    final created = (createdAt ?? DateTime.now()).toUtc();
+    return PayreqEnvelope(
+      v: payreqEnvelopeVersion,
+      minReaderVersion: payreqEnvelopeVersion,
+      kind: payreqKindPaymentReceipt,
+      kindCode: payreqKindCodePaymentReceipt,
+      id: id,
+      createdAt: created,
+      expiresAt: created.add(ttl),
+      sender: sender,
+      body: PaymentReceiptBody(
+        amountSats: amountSats,
+        txid: txid,
+        note: note,
+        tag: tag,
         replyDestination: replyDestination,
       ).toJson(),
     );
@@ -371,6 +570,180 @@ class PayreqEnvelope {
     'sender': sender.toJson(),
     'body': body,
   };
+
+  /// Encodes this envelope into Frank deterministic CBOR v1 framing:
+  /// `{ 0: type_id, 1: schema_version, 2: min_reader_version, 3: bstr(innerPayload) }`.
+  Uint8List toCbor() {
+    final cborBody = <int, Object?>{};
+    body.forEach((key, value) {
+      if (value == null) return;
+      switch (key) {
+        case 'amountSats':
+          cborBody[0] = value;
+        case 'memo':
+        case 'note':
+          if (value is String && value.isNotEmpty) cborBody[1] = value;
+        case 'tag':
+          if (value is String && value.isNotEmpty) cborBody[2] = value;
+        case 'replyDestination':
+          if (value is String && value.isNotEmpty) cborBody[3] = value;
+        case 'txid':
+          if (value is String) {
+            final lower = value.trim().toLowerCase();
+            if (_hex64Pattern.hasMatch(lower)) {
+              cborBody[4] = Uint8List.fromList(HEX.decode(lower));
+            } else if (lower.isNotEmpty) {
+              cborBody[4] = lower;
+            }
+          }
+        default:
+          // Preserve custom integer keys if encoded as stringified uint, else skip.
+          final maybeInt = int.tryParse(key);
+          if (maybeInt != null && maybeInt >= 5) {
+            cborBody[maybeInt] = value;
+          }
+      }
+    });
+
+    final lowerId = id.trim().toLowerCase();
+    final Object encodedId = _hex32Pattern.hasMatch(lowerId)
+        ? Uint8List.fromList(HEX.decode(lowerId))
+        : id;
+
+    final innerPayload = <int, Object?>{
+      0: encodedId,
+      1: _encodeFrankTimestamp(createdAt),
+      2: _encodeFrankTimestamp(expiresAt),
+      if (sender.name != null && sender.name!.isNotEmpty) 3: sender.name,
+      if (sender.paymentCode != null && sender.paymentCode!.isNotEmpty)
+        4: sender.paymentCode,
+      5: cborBody,
+    };
+
+    final innerBytes = cborEncode(innerPayload);
+    final outerEnvelope = <int, Object?>{
+      0: resolvedKindCode,
+      1: v,
+      2: minReaderVersion,
+      3: innerBytes,
+    };
+    return cborEncode(outerEnvelope);
+  }
+
+  /// Decodes a Frank deterministic CBOR v1 envelope.
+  ///
+  /// Enforces `min_reader_version <= supportedVersion` (default
+  /// [payreqEnvelopeVersion]); throws [PayreqUnsupportedVersionException] when
+  /// the envelope requires a newer reader. When `min_reader_version <= supportedVersion`,
+  /// unknown additive unsigned-int keys and unknown `type_id` values decode
+  /// cleanly without crashing.
+  factory PayreqEnvelope.fromCbor(
+    Uint8List bytes, {
+    int supportedVersion = payreqEnvelopeVersion,
+  }) {
+    final decoded = cborDecode(bytes);
+    if (decoded is! Map<int, Object?>) {
+      throw const FormatException('Frank CBOR envelope must be a uint-keyed map');
+    }
+
+    final typeIdRaw = decoded[0];
+    final schemaVersionRaw = decoded[1];
+    final minReaderVersionRaw = decoded[2];
+    final payloadBytesRaw = decoded[3];
+
+    if (typeIdRaw is! int || typeIdRaw < 0 || typeIdRaw > _maxUint32) {
+      throw const FormatException('Invalid Frank CBOR type_id');
+    }
+    if (schemaVersionRaw is! int ||
+        schemaVersionRaw < 1 ||
+        schemaVersionRaw > _maxUint32) {
+      throw const FormatException('Invalid Frank CBOR schema_version');
+    }
+    if (minReaderVersionRaw is! int ||
+        minReaderVersionRaw < 1 ||
+        minReaderVersionRaw > _maxUint32 ||
+        minReaderVersionRaw > schemaVersionRaw) {
+      throw const FormatException('Invalid Frank CBOR min_reader_version');
+    }
+    if (minReaderVersionRaw > supportedVersion) {
+      throw PayreqUnsupportedVersionException(
+        minReaderVersion: minReaderVersionRaw,
+        supportedVersion: supportedVersion,
+      );
+    }
+    if (payloadBytesRaw is! Uint8List || payloadBytesRaw.isEmpty) {
+      throw const FormatException('Frank CBOR envelope payload must be bstr');
+    }
+
+    final innerDecoded = cborDecode(payloadBytesRaw);
+    if (innerDecoded is! Map<int, Object?>) {
+      throw const FormatException('Frank CBOR payload must be a uint-keyed map');
+    }
+
+    final idRaw = innerDecoded[0];
+    final createdRaw = innerDecoded[1];
+    final expiresRaw = innerDecoded[2];
+    final senderNameRaw = innerDecoded[3];
+    final senderPayCodeRaw = innerDecoded[4];
+    final bodyRaw = innerDecoded[5];
+
+    final String idStr;
+    if (idRaw is Uint8List && idRaw.length == 16) {
+      idStr = HEX.encode(idRaw).toLowerCase();
+    } else if (idRaw is String && idRaw.trim().isNotEmpty) {
+      idStr = idRaw.trim();
+    } else {
+      throw const FormatException('Invalid Frank CBOR uuid-16 id');
+    }
+
+    final createdAt = _decodeFrankTimestamp(createdRaw);
+    final expiresAt = _decodeFrankTimestamp(expiresRaw);
+
+    final parsedBody = <String, Object?>{};
+    if (bodyRaw is Map<int, Object?>) {
+      bodyRaw.forEach((k, val) {
+        switch (k) {
+          case 0:
+            parsedBody['amountSats'] = val;
+          case 1:
+            parsedBody['memo'] = val;
+          case 2:
+            parsedBody['tag'] = val;
+          case 3:
+            parsedBody['replyDestination'] = val;
+          case 4:
+            if (val is Uint8List) {
+              if (val.length != 32) {
+                throw const FormatException('txid must be a 32-byte digest-32');
+              }
+              parsedBody['txid'] = HEX.encode(val).toLowerCase();
+            } else {
+              parsedBody['txid'] = val;
+            }
+          default:
+            // Additive unknown unsigned-int keys are ignored cleanly.
+            break;
+        }
+      });
+    } else if (bodyRaw != null) {
+      throw const FormatException('Frank CBOR payload body must be a map');
+    }
+
+    return PayreqEnvelope(
+      v: schemaVersionRaw,
+      minReaderVersion: minReaderVersionRaw,
+      kind: _kindCodeToString(typeIdRaw),
+      kindCode: typeIdRaw,
+      id: idStr,
+      createdAt: createdAt,
+      expiresAt: expiresAt,
+      sender: PayreqSender(
+        name: senderNameRaw is String ? senderNameRaw : null,
+        paymentCode: senderPayCodeRaw is String ? senderPayCodeRaw : null,
+      ),
+      body: parsedBody,
+    );
+  }
 
   factory PayreqEnvelope.fromJson(Object? raw) {
     if (raw is! Map) {
@@ -391,8 +764,8 @@ class PayreqEnvelope {
     if (id is! String || id.trim().isEmpty) {
       throw const FormatException('Invalid envelope id');
     }
-    final createdAt = _parseTimestamp(createdAtRaw);
-    final expiresAt = _parseTimestamp(expiresAtRaw);
+    final createdAt = _decodeFrankTimestamp(createdAtRaw);
+    final expiresAt = _decodeFrankTimestamp(expiresAtRaw);
     if (bodyRaw is! Map) {
       throw const FormatException('Envelope body must be a JSON object');
     }
@@ -402,7 +775,9 @@ class PayreqEnvelope {
     });
     return PayreqEnvelope(
       v: v,
+      minReaderVersion: payreqEnvelopeVersion,
       kind: kind.trim(),
+      kindCode: _kindStringToCode(kind.trim()),
       id: id.trim(),
       createdAt: createdAt,
       expiresAt: expiresAt,
@@ -410,21 +785,11 @@ class PayreqEnvelope {
       body: body,
     );
   }
-
-  static DateTime _parseTimestamp(Object? value) {
-    if (value is String) {
-      return DateTime.parse(value).toUtc();
-    }
-    if (value is int) {
-      return DateTime.fromMillisecondsSinceEpoch(value * 1000, isUtc: true);
-    }
-    throw const FormatException('Invalid envelope timestamp');
-  }
 }
 
-/// Encrypts [envelope] to [recipientXOnlyPubkey] using ephemeral secp256k1 ECDH +
-/// HKDF-SHA256 + AES-256-GCM, returning base64 ciphertext.
-String encryptPayreqEnvelope({
+/// Encrypts [envelope] as Frank deterministic CBOR v1 into a raw binary ECIES blob:
+/// `[0x01][33-byte compressed ephemeral pubkey][12-byte GCM nonce][ciphertext + 16-byte tag]`.
+Uint8List encryptPayreqEnvelopeBytes({
   required PayreqEnvelope envelope,
   required Uint8List recipientXOnlyPubkey,
   Uint8List? ephemeralSecret,
@@ -452,7 +817,7 @@ String encryptPayreqEnvelope({
     ...ephPub33,
     ...recipientXOnlyPubkey,
   ]);
-  final plaintext = Uint8List.fromList(utf8.encode(jsonEncode(envelope.toJson())));
+  final plaintext = envelope.toCbor();
   final cipher = GCMBlockCipher(AESEngine())
     ..init(true, AEADParameters(KeyParameter(aesKey), 128, iv, aad));
   final encrypted = cipher.process(plaintext);
@@ -475,23 +840,37 @@ String encryptPayreqEnvelope({
       'Encrypted envelope exceeds 8 KiB blind inbox limit',
     );
   }
-  return base64Encode(blob);
+  return blob;
 }
 
-/// Decrypts a base64 ECIES ciphertext using [recipientSecretKey] and [recipientXOnlyPubkey].
-PayreqEnvelope decryptPayreqEnvelope({
-  required String ciphertextBase64,
+/// Encrypts [envelope] to [recipientXOnlyPubkey] using compact binary ECIES +
+/// Frank deterministic CBOR v1, returning base64 ciphertext for HTTP transport.
+String encryptPayreqEnvelope({
+  required PayreqEnvelope envelope,
+  required Uint8List recipientXOnlyPubkey,
+  Uint8List? ephemeralSecret,
+  Uint8List? nonce,
+}) => base64Encode(
+  encryptPayreqEnvelopeBytes(
+    envelope: envelope,
+    recipientXOnlyPubkey: recipientXOnlyPubkey,
+    ephemeralSecret: ephemeralSecret,
+    nonce: nonce,
+  ),
+);
+
+/// Decrypts a raw binary ECIES blob into a [PayreqEnvelope].
+///
+/// Decodes Frank deterministic CBOR v1 payloads (and falls back cleanly if a
+/// legacy UTF-8 JSON object payload starting with `{` is encountered).
+PayreqEnvelope decryptPayreqEnvelopeBytes({
+  required Uint8List blob,
   required Uint8List recipientSecretKey,
   required Uint8List recipientXOnlyPubkey,
+  int supportedVersion = payreqEnvelopeVersion,
 }) {
   if (recipientSecretKey.length != 32 || recipientXOnlyPubkey.length != 32) {
     throw const FormatException('Expected 32-byte recipient keypair');
-  }
-  final Uint8List blob;
-  try {
-    blob = Uint8List.fromList(base64Decode(ciphertextBase64.trim()));
-  } catch (_) {
-    throw const FormatException('Invalid base64 ciphertext');
   }
   // Minimum: 1 version + 33 ephemeral pubkey + 12 nonce + 16 GCM tag = 62 bytes.
   if (blob.length < 62 || blob.length > payreqMaxCiphertextBytes) {
@@ -530,8 +909,32 @@ PayreqEnvelope decryptPayreqEnvelope({
     aesKey.fillRange(0, aesKey.length, 0);
   }
 
-  final decoded = jsonDecode(utf8.decode(plaintext));
-  return PayreqEnvelope.fromJson(decoded);
+  if (plaintext.isNotEmpty && plaintext[0] == 0x7b) {
+    // Graceful fallback if a legacy JSON object payload is received.
+    return PayreqEnvelope.fromJson(jsonDecode(utf8.decode(plaintext)));
+  }
+  return PayreqEnvelope.fromCbor(plaintext, supportedVersion: supportedVersion);
+}
+
+/// Decrypts a base64 ECIES ciphertext using [recipientSecretKey] and [recipientXOnlyPubkey].
+PayreqEnvelope decryptPayreqEnvelope({
+  required String ciphertextBase64,
+  required Uint8List recipientSecretKey,
+  required Uint8List recipientXOnlyPubkey,
+  int supportedVersion = payreqEnvelopeVersion,
+}) {
+  final Uint8List blob;
+  try {
+    blob = Uint8List.fromList(base64Decode(ciphertextBase64.trim()));
+  } catch (_) {
+    throw const FormatException('Invalid base64 ciphertext');
+  }
+  return decryptPayreqEnvelopeBytes(
+    blob: blob,
+    recipientSecretKey: recipientSecretKey,
+    recipientXOnlyPubkey: recipientXOnlyPubkey,
+    supportedVersion: supportedVersion,
+  );
 }
 
 /// Generates a random 16-byte lowercase hex message identifier.

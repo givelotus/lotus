@@ -130,14 +130,14 @@ void main() {
 
       final futureEnvelope = PayreqEnvelope(
         v: 1,
-        kind: 'split_bill',
+        kind: 'kind_99',
+        kindCode: 99,
         id: 'split-99',
         createdAt: DateTime.utc(2026, 12, 9, 12, 0, 0),
         expiresAt: DateTime.utc(2026, 12, 16, 12, 0, 0),
         sender: const PayreqSender(name: 'Bob'),
         body: const <String, Object?>{
-          'totalSats': 90000000,
-          'participants': 3,
+          'amountSats': 90000000,
         },
       );
       final ciphertext = encryptPayreqEnvelope(
@@ -149,11 +149,11 @@ void main() {
         recipientSecretKey: recipient.scanSecret,
         recipientXOnlyPubkey: recipient.code.scanPublicKey,
       );
-      expect(decrypted.kind, 'split_bill');
+      expect(decrypted.resolvedKindCode, 99);
+      expect(decrypted.kind, 'kind_99');
       expect(decrypted.isPaymentRequest, isFalse);
       expect(decrypted.paymentRequestBody, isNull);
-      expect(decrypted.body['totalSats'], 90000000);
-      expect(decrypted.body['participants'], 3);
+      expect(decrypted.body['amountSats'], 90000000);
     });
   });
 
