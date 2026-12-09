@@ -63,10 +63,12 @@ class WalletContact {
     required this.address,
     this.deviceContactId,
     this.note,
+    this.updatedAtUnixMs = 0,
   });
   final String id, name, address;
   final String? deviceContactId;
   final String? note;
+  final int updatedAtUnixMs;
 
   bool isPaymentCode({V2Network network = constants.v2Network}) =>
       isPaymentCodeContact(address, network: network);
@@ -79,6 +81,7 @@ class WalletContact {
     ],
     if (deviceContactId != null) 'deviceContactId': deviceContactId,
     if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
+    if (updatedAtUnixMs > 0) 'updatedAtUnixMs': updatedAtUnixMs,
   };
 
   factory WalletContact.fromJson(
@@ -91,7 +94,8 @@ class WalletContact {
         value['addresses'] is! List ||
         value['deviceContactId'] != null &&
             value['deviceContactId'] is! String ||
-        value['note'] != null && value['note'] is! String) {
+        value['note'] != null && value['note'] is! String ||
+        value['updatedAtUnixMs'] != null && value['updatedAtUnixMs'] is! num) {
       throw const FormatException('Invalid contact record');
     }
     final addresses = value['addresses'] as List;
@@ -106,6 +110,7 @@ class WalletContact {
       throw const FormatException('Invalid contact identity');
     }
     final rawNote = (value['note'] as String?)?.trim();
+    final updatedAtRaw = value['updatedAtUnixMs'];
     return WalletContact(
       id: id,
       name: name,
@@ -115,6 +120,7 @@ class WalletContact {
       ),
       deviceContactId: value['deviceContactId'] as String?,
       note: (rawNote != null && rawNote.isNotEmpty) ? rawNote : null,
+      updatedAtUnixMs: updatedAtRaw is num ? updatedAtRaw.toInt() : 0,
     );
   }
 }
@@ -181,6 +187,7 @@ class ContactsModel extends ChangeNotifier {
     required String address,
     String? deviceContactId,
     String? note,
+    int? updatedAtUnixMs,
   }) async {
     final cleanName = name.trim();
     if (cleanName.isEmpty || cleanName.length > 120) {
@@ -207,8 +214,85 @@ class ContactsModel extends ChangeNotifier {
       address: cleanAddress,
       deviceContactId: deviceContactId,
       note: cleanNote,
+      updatedAtUnixMs:
+          updatedAtUnixMs ?? DateTime.now().toUtc().millisecondsSinceEpoch,
     );
     await _write([..._contacts.where((c) => c.id != contactId), updated]);
+  }
+
+  /// Merges [incoming] contacts by `id` (or normalized address for legacy
+  /// imports) + `updatedAtUnixMs`, keeping newer local entries untouched.
+  /// Returns the number of contacts added or updated.
+  Future<int> mergeRecords(Iterable<WalletContact> incoming) async {
+    if (!loaded) await load();
+    if (!loaded || unavailable || _disposed) {
+      throw StateError('Contacts unavailable');
+    }
+    final byId = <String, WalletContact>{
+      for (final c in _contacts) c.id: c,
+    };
+    final idByAddress = <String, String>{
+      for (final c in _contacts) c.address.toLowerCase(): c.id,
+    };
+    var changed = 0;
+
+    for (final candidate in incoming) {
+      final cleanName = candidate.name.trim();
+      if (cleanName.isEmpty || cleanName.length > 120) continue;
+      final String cleanAddress;
+      try {
+        cleanAddress = contactAddress(candidate.address, network: network);
+      } on FormatException {
+        continue;
+      }
+      final trimmedNote = candidate.note?.trim();
+      final cleanNote = (trimmedNote != null && trimmedNote.isNotEmpty)
+          ? trimmedNote
+          : null;
+
+      final existingById = byId[candidate.id];
+      final existingIdForAddr = idByAddress[cleanAddress.toLowerCase()];
+      final existing =
+          existingById ??
+          (existingIdForAddr != null ? byId[existingIdForAddr] : null);
+
+      if (existing != null) {
+        if (candidate.updatedAtUnixMs > existing.updatedAtUnixMs) {
+          final merged = WalletContact(
+            id: existing.id,
+            name: cleanName,
+            address: cleanAddress,
+            deviceContactId:
+                candidate.deviceContactId ?? existing.deviceContactId,
+            note: cleanNote ?? existing.note,
+            updatedAtUnixMs: candidate.updatedAtUnixMs,
+          );
+          byId[existing.id] = merged;
+          idByAddress[cleanAddress.toLowerCase()] = existing.id;
+          changed++;
+        }
+      } else {
+        final normalizedId = candidate.id.trim().isNotEmpty
+            ? candidate.id.trim()
+            : 'paired:${cleanAddress.toLowerCase()}';
+        final created = WalletContact(
+          id: normalizedId,
+          name: cleanName,
+          address: cleanAddress,
+          deviceContactId: candidate.deviceContactId,
+          note: cleanNote,
+          updatedAtUnixMs: candidate.updatedAtUnixMs,
+        );
+        byId[normalizedId] = created;
+        idByAddress[cleanAddress.toLowerCase()] = normalizedId;
+        changed++;
+      }
+    }
+
+    if (changed > 0) {
+      await _write(byId.values.toList());
+    }
+    return changed;
   }
 
   Future<void> remove(String id) =>

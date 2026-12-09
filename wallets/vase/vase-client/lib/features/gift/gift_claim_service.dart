@@ -459,6 +459,47 @@ class PendingGiftsStore extends ChangeNotifier {
     await _persist();
     notifyListeners();
   }
+
+  /// Merges [incoming] pending gifts by `id` (or `txid:vout`), preserving
+  /// existing local records and updating only when the incoming record is newer.
+  Future<int> mergeRecords(Iterable<PendingGiftRecord> incoming) async {
+    if (!_loaded) await load();
+    final byId = <String, PendingGiftRecord>{
+      for (final r in _records) r.id: r,
+    };
+    final idByOutpoint = <String, String>{
+      for (final r in _records) '${r.txid.toLowerCase()}:${r.vout}': r.id,
+    };
+    var changed = 0;
+
+    for (final candidate in incoming) {
+      final outpointKey = '${candidate.txid.toLowerCase()}:${candidate.vout}';
+      final existing =
+          byId[candidate.id] ??
+          (idByOutpoint[outpointKey] != null
+              ? byId[idByOutpoint[outpointKey]!]
+              : null);
+      if (existing != null) {
+        if (candidate.createdAt.isAfter(existing.createdAt)) {
+          byId[existing.id] = candidate;
+          idByOutpoint[outpointKey] = existing.id;
+          changed++;
+        }
+      } else {
+        byId[candidate.id] = candidate;
+        idByOutpoint[outpointKey] = candidate.id;
+        changed++;
+      }
+    }
+
+    if (changed > 0) {
+      _records = byId.values.toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      await _persist();
+      notifyListeners();
+    }
+    return changed;
+  }
 }
 
 // ---------------------------------------------------------------------------

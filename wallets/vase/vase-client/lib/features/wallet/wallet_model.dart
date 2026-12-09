@@ -35,6 +35,7 @@ class WalletModel with ChangeNotifier {
   bool _initialized = false;
   bool _opening = false;
   bool _disposed = false;
+  bool _createdFreshWallet = false;
   String? _seed;
   String? _password;
   WalletBalance? balance = WalletBalance();
@@ -90,6 +91,7 @@ class WalletModel with ChangeNotifier {
         password = record['password'] as String?;
       } else if (network == V2Network.testnet) {
         seed = Mnemonic().generateMnemonic();
+        _createdFreshWallet = true;
       } else {
         final currentBalanceMarker = await _storage.read(
           key: storageBalanceKey,
@@ -108,6 +110,7 @@ class WalletModel with ChangeNotifier {
             throw StateError('Stored wallet seed is unavailable');
           }
           seed = Mnemonic().generateMnemonic();
+          _createdFreshWallet = true;
         }
       }
       final opened = await _buildWallet(seed, password);
@@ -214,6 +217,9 @@ class WalletModel with ChangeNotifier {
   }
 
   bool get initialized => _initialized;
+
+  /// True when [initializeModel] generated a brand-new wallet on this launch.
+  bool get createdFreshWallet => _createdFreshWallet;
 
   Wallet? get wallet => _wallet;
 

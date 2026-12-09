@@ -5,6 +5,9 @@ import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
 import 'package:vase/config/constants.dart' as constants;
 
+export 'package:lotus_dart/wallet_state_bundle.dart';
+export 'package:vase/features/pairing/wallet_state_sync.dart';
+
 /// Mandatory Vase pairing QR URI scheme (never shared with other apps).
 const vasePairingScheme = 'vase-pair:v1';
 

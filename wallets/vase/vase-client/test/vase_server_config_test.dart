@@ -130,6 +130,10 @@ void main() {
         final config = VaseServerConfig(storage: storage);
         await config.load();
         addTearDown(config.dispose);
+        tester.view.physicalSize = const Size(800, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
         await tester.pumpWidget(
           MaterialApp(home: SettingsPage(serverConfig: config)),
@@ -153,9 +157,12 @@ void main() {
         expect(find.textContaining('wallet.lotus.net · '), findsOneWidget);
 
         // Push Network & Server sub-screen, verify validation error, then save valid HTTPS
-        await tester.tap(
-          find.byKey(const ValueKey('settings-network-server-row')),
+        final networkRow = find.byKey(
+          const ValueKey('settings-network-server-row'),
         );
+        await tester.ensureVisible(networkRow);
+        await tester.pumpAndSettle();
+        await tester.tap(networkRow);
         await tester.pumpAndSettle();
         expect(find.text('Active Network'), findsOneWidget);
 
@@ -180,9 +187,9 @@ void main() {
         expect(find.textContaining('node.example.org · '), findsOneWidget);
 
         // Reopen Network & Server and reset to default
-        await tester.tap(
-          find.byKey(const ValueKey('settings-network-server-row')),
-        );
+        await tester.ensureVisible(networkRow);
+        await tester.pumpAndSettle();
+        await tester.tap(networkRow);
         await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('settings-server-reset-btn')),

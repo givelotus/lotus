@@ -21,6 +21,7 @@ import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/send/send_page.dart';
 import 'package:vase/features/wallet/wallet_lifecycle_watcher.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
+import 'package:vase/services/biometric_lock_service.dart';
 import 'package:vase/utils/payment.dart';
 
 Future<void> main() async {
@@ -40,12 +41,17 @@ Future<void> main() async {
     // Listen for the native stream even if cold-link lookup is unavailable.
   }
   final chronik = configuredChronik();
+  final biometricLock = BiometricLockService();
+  await biometricLock.load();
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => WalletModel(chronik)),
         ChangeNotifierProvider(create: (_) => SendModel()),
         ChangeNotifierProvider(create: (_) => NumpadModel()),
+        ChangeNotifierProvider<BiometricLockService>.value(
+          value: biometricLock,
+        ),
       ],
       child: VaseApp(
         initialPaymentLink: initialLink,
@@ -76,6 +82,8 @@ class _VaseAppState extends State<VaseApp> {
   late final GoRouter _router;
   StreamSubscription<String>? _links;
   bool _openingSend = false;
+  bool _checkedFreshWalletOnboarding = false;
+  WalletModel? _observedWallet;
 
   @override
   void initState() {
@@ -155,6 +163,35 @@ class _VaseAppState extends State<VaseApp> {
         DeviceOrientation.portraitDown,
       ]),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final wallet = Provider.of<WalletModel?>(context, listen: false);
+    if (!identical(wallet, _observedWallet)) {
+      _observedWallet?.removeListener(_onWalletChanged);
+      _observedWallet = wallet;
+      _observedWallet?.addListener(_onWalletChanged);
+      _onWalletChanged();
+    }
+  }
+
+  void _onWalletChanged() {
+    final wallet = _observedWallet;
+    if (_checkedFreshWalletOnboarding ||
+        wallet == null ||
+        !wallet.initialized ||
+        !wallet.createdFreshWallet) {
+      return;
+    }
+    _checkedFreshWalletOnboarding = true;
+    _afterFrame(() {
+      final ctx = _router.routerDelegate.navigatorKey.currentContext;
+      if (ctx != null && ctx.mounted) {
+        unawaited(maybeShowBiometricOnboardingPrompt(ctx));
+      }
+    });
   }
 
   void _receiveLink(String link) {
@@ -242,6 +279,7 @@ class _VaseAppState extends State<VaseApp> {
 
   @override
   void dispose() {
+    _observedWallet?.removeListener(_onWalletChanged);
     unawaited(_links?.cancel());
     _router.dispose();
     super.dispose();
@@ -249,12 +287,14 @@ class _VaseAppState extends State<VaseApp> {
 
   @override
   Widget build(BuildContext context) => WalletLifecycleWatcher(
-    child: MaterialApp.router(
-      title: 'Vase',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lotusTheme,
-      routerConfig: _router,
-      scaffoldMessengerKey: _messenger,
+    child: BiometricLockGate(
+      child: MaterialApp.router(
+        title: 'Vase',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.lotusTheme,
+        routerConfig: _router,
+        scaffoldMessengerKey: _messenger,
+      ),
     ),
   );
 }

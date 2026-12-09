@@ -5,11 +5,17 @@ import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/widgets/lotus_segmented_pill.dart';
 import 'package:vase/crypto/recovery_code.dart' as lrc;
 import 'package:vase/features/wallet/wallet_model.dart';
+import 'package:vase/services/biometric_lock_service.dart';
 import 'package:vase/wallet/recovery_material.dart';
 
 class RecoveryPage extends StatefulWidget {
-  const RecoveryPage({super.key, this.initialRestore = false});
+  const RecoveryPage({
+    super.key,
+    this.initialRestore = false,
+    this.biometricLockService,
+  });
   final bool initialRestore;
+  final BiometricLockService? biometricLockService;
 
   @override
   State<RecoveryPage> createState() => _RecoveryPageState();
@@ -91,13 +97,32 @@ class _RecoveryPageState extends State<RecoveryPage>
     super.dispose();
   }
 
-  void _toggleRevealRecoveryCode() {
+  BiometricLockService? _resolveBiometricService() =>
+      widget.biometricLockService ??
+      Provider.of<BiometricLockService?>(context, listen: false);
+
+  Future<void> _toggleRevealRecoveryCode() async {
     if (_revealed) {
       setState(() {
         _revealed = false;
         _recoveryCode = null;
       });
       return;
+    }
+    final bio = _resolveBiometricService();
+    if (bio != null && bio.enabled) {
+      final ok = await bio.authenticateForAction(
+        SensitiveWalletAction.revealRecoveryCode,
+      );
+      if (!mounted) return;
+      if (!ok) {
+        setState(
+          () => _error =
+              bio.lastError ??
+              'Authentication required to reveal your Recovery Code.',
+        );
+        return;
+      }
     }
     try {
       final material = _wallet?.seed;
@@ -117,7 +142,22 @@ class _RecoveryPageState extends State<RecoveryPage>
     }
   }
 
-  void _generateShares() {
+  Future<void> _generateShares() async {
+    final bio = _resolveBiometricService();
+    if (bio != null && bio.enabled) {
+      final ok = await bio.authenticateForAction(
+        SensitiveWalletAction.revealRecoveryCode,
+      );
+      if (!mounted) return;
+      if (!ok) {
+        setState(
+          () => _error =
+              bio.lastError ??
+              'Authentication required to create recovery shares.',
+        );
+        return;
+      }
+    }
     setState(() {
       _shares = [];
       _verified = false;
@@ -328,6 +368,10 @@ class _RecoveryPageState extends State<RecoveryPage>
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Wallet restored')));
+      await maybeShowBiometricOnboardingPrompt(
+        context,
+        service: _resolveBiometricService(),
+      );
     } catch (_) {
       if (mounted) {
         setState(

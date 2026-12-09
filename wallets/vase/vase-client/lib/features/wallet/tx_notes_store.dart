@@ -53,6 +53,7 @@ class TxAnnotation {
     this.referenceUsdPerXpi,
     this.referenceAvuPerXpi,
     this.referenceAvuPerUsd,
+    this.updatedAtUnixMs = 0,
   });
 
   final String note;
@@ -60,6 +61,7 @@ class TxAnnotation {
   final double? referenceUsdPerXpi;
   final double? referenceAvuPerXpi;
   final double? referenceAvuPerUsd;
+  final int updatedAtUnixMs;
 
   /// Effective USD per 1 XPI, derived via `referenceAvuPerXpi / referenceAvuPerUsd`
   /// when both AVU basis rates are present, falling back to [referenceUsdPerXpi].
@@ -89,6 +91,7 @@ class TxAnnotation {
     if (referenceUsdPerXpi != null) 'referenceUsdPerXpi': referenceUsdPerXpi,
     if (referenceAvuPerXpi != null) 'referenceAvuPerXpi': referenceAvuPerXpi,
     if (referenceAvuPerUsd != null) 'referenceAvuPerUsd': referenceAvuPerUsd,
+    if (updatedAtUnixMs > 0) 'updatedAtUnixMs': updatedAtUnixMs,
   };
 
   @override
@@ -186,12 +189,17 @@ class TxNotesStore extends ChangeNotifier {
               final avuPerUsd = avuPerUsdRaw is num
                   ? normalizeReferenceRate(avuPerUsdRaw.toDouble())
                   : null;
+              final updatedAtRaw = val['updatedAtUnixMs'];
+              final updatedAtUnixMs = updatedAtRaw is num
+                  ? updatedAtRaw.toInt()
+                  : 0;
               final ann = TxAnnotation(
                 note: note,
                 tag: tag,
                 referenceUsdPerXpi: rate,
                 referenceAvuPerXpi: avuPerXpi,
                 referenceAvuPerUsd: avuPerUsd,
+                updatedAtUnixMs: updatedAtUnixMs,
               );
               if (ann.isNotEmpty) {
                 _annotations[txid] = ann;
@@ -215,6 +223,7 @@ class TxNotesStore extends ChangeNotifier {
     double? referenceUsdPerXpi,
     double? referenceAvuPerXpi,
     double? referenceAvuPerUsd,
+    int? updatedAtUnixMs,
   }) async {
     final key = _normalizeTxid(txid);
     if (key.isEmpty) return null;
@@ -224,6 +233,8 @@ class TxNotesStore extends ChangeNotifier {
       referenceUsdPerXpi: normalizeReferenceUsdPerXpi(referenceUsdPerXpi),
       referenceAvuPerXpi: normalizeReferenceRate(referenceAvuPerXpi),
       referenceAvuPerUsd: normalizeReferenceRate(referenceAvuPerUsd),
+      updatedAtUnixMs:
+          updatedAtUnixMs ?? DateTime.now().toUtc().millisecondsSinceEpoch,
     );
     if (clean.isEmpty) {
       await clearAnnotation(key);
@@ -233,6 +244,53 @@ class TxNotesStore extends ChangeNotifier {
     await _persist();
     notifyListeners();
     return clean;
+  }
+
+  /// Merges [incoming] annotations by normalized `txid` + `updatedAtUnixMs`,
+  /// preserving newer local annotations. Returns the number of added/updated entries.
+  Future<int> mergeAnnotations(Map<String, TxAnnotation> incoming) async {
+    if (!_loaded) await load();
+    var changed = 0;
+    for (final entry in incoming.entries) {
+      final key = _normalizeTxid(entry.key);
+      if (key.isEmpty) continue;
+      final candidate = TxAnnotation(
+        note: normalizeTxNote(entry.value.note),
+        tag: normalizeTxTag(entry.value.tag),
+        referenceUsdPerXpi: normalizeReferenceUsdPerXpi(
+          entry.value.referenceUsdPerXpi,
+        ),
+        referenceAvuPerXpi: normalizeReferenceRate(
+          entry.value.referenceAvuPerXpi,
+        ),
+        referenceAvuPerUsd: normalizeReferenceRate(
+          entry.value.referenceAvuPerUsd,
+        ),
+        updatedAtUnixMs: entry.value.updatedAtUnixMs,
+      );
+      if (candidate.isEmpty) continue;
+      final existing = _annotations[key];
+      if (existing == null ||
+          candidate.updatedAtUnixMs > existing.updatedAtUnixMs) {
+        _annotations[key] = TxAnnotation(
+          note: candidate.note,
+          tag: candidate.tag,
+          referenceUsdPerXpi:
+              candidate.referenceUsdPerXpi ?? existing?.referenceUsdPerXpi,
+          referenceAvuPerXpi:
+              candidate.referenceAvuPerXpi ?? existing?.referenceAvuPerXpi,
+          referenceAvuPerUsd:
+              candidate.referenceAvuPerUsd ?? existing?.referenceAvuPerUsd,
+          updatedAtUnixMs: candidate.updatedAtUnixMs,
+        );
+        changed++;
+      }
+    }
+    if (changed > 0) {
+      await _persist();
+      notifyListeners();
+    }
+    return changed;
   }
 
   Future<String> setNote(String txid, String rawNote) async {
