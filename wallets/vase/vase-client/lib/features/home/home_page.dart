@@ -24,6 +24,7 @@ class HomePage extends StatefulWidget {
     this.scannerBuilder,
     this.active = true,
     this.onSettings,
+    this.onBalanceTap,
     this.onReceive,
     this.onContacts,
   });
@@ -31,6 +32,7 @@ class HomePage extends StatefulWidget {
   final ScannerBuilder? scannerBuilder;
   final bool active;
   final VoidCallback? onSettings;
+  final VoidCallback? onBalanceTap;
   final VoidCallback? onReceive;
   final VoidCallback? onContacts;
 
@@ -128,12 +130,20 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
         onVerticalDragStart: (_) => _verticalDrag = 0,
         onVerticalDragUpdate: (details) => _verticalDrag += details.delta.dy,
         onVerticalDragEnd: (_) {
           if (_scannerActive && _verticalDrag >= 64) {
             HapticFeedback.lightImpact();
             _openPage('/settings');
+          } else if (_scannerActive && _verticalDrag <= -64) {
+            HapticFeedback.lightImpact();
+            if (widget.onBalanceTap != null) {
+              widget.onBalanceTap!();
+            } else {
+              _openPage('/history');
+            }
           }
           _verticalDrag = 0;
         },
@@ -235,49 +245,64 @@ class _HomePageState extends State<HomePage> {
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                    child: _FrostedPill(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 10,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            margin: const EdgeInsets.only(right: 10),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: balance != null
-                                  ? LotusTokens.darkSemanticSuccess
-                                  : walletError != null
-                                  ? LotusTokens.darkSemanticDanger
-                                  : LotusTokens.darkAccentPrimary,
-                            ),
+                    child: Semantics(
+                      button: true,
+                      label: 'Open balance and transaction history',
+                      child: GestureDetector(
+                        key: const ValueKey('home-balance-pill'),
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          if (widget.onBalanceTap != null) {
+                            widget.onBalanceTap!();
+                          } else {
+                            _openPage('/history');
+                          }
+                        },
+                        child: _FrostedPill(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 10,
                           ),
-                          Text(
-                            balance == null
-                                ? (walletError == null
-                                      ? 'Loading balance…'
-                                      : initialized
-                                      ? 'Balance unavailable'
-                                      : 'Wallet unavailable')
-                                : formatAmount(amount: balance),
-                            style: const TextStyle(
-                              color: LotusTokens.darkInkPrimary,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.2,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                margin: const EdgeInsets.only(right: 10),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: balance != null
+                                      ? LotusTokens.darkSemanticSuccess
+                                      : walletError != null
+                                      ? LotusTokens.darkSemanticDanger
+                                      : LotusTokens.darkAccentPrimary,
+                                ),
+                              ),
+                              Text(
+                                balance == null
+                                    ? (walletError == null
+                                          ? 'Loading balance…'
+                                          : initialized
+                                          ? 'Balance unavailable'
+                                          : 'Wallet unavailable')
+                                    : formatAmount(amount: balance),
+                                style: const TextStyle(
+                                  color: LotusTokens.darkInkPrimary,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                   const Spacer(),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
                     child: _FrostedPill(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -343,6 +368,36 @@ class _HomePageState extends State<HomePage> {
                               (widget.onReceive ??
                                   () => _openPage('/request'))();
                             },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    child: IgnorePointer(
+                      child: Column(
+                        key: const ValueKey('home-swipeup-indicator'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.keyboard_arrow_up_rounded,
+                            size: 16,
+                            color: LotusTokens.darkInkMuted.withValues(
+                              alpha: 0.55,
+                            ),
+                          ),
+                          Container(
+                            width: 36,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: LotusTokens.darkInkMuted.withValues(
+                                alpha: 0.45,
+                              ),
+                              borderRadius: BorderRadius.circular(
+                                LotusTokens.radiusPill,
+                              ),
+                            ),
                           ),
                         ],
                       ),

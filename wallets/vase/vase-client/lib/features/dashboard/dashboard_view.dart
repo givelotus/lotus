@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/features/send/send_model.dart';
+import 'package:vase/features/wallet/tx_notes_store.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/features/wallet/wallet_view.dart';
 import 'package:vase/utils/currency.dart';
@@ -13,6 +14,7 @@ class DashboardView extends HookWidget {
   const DashboardView({
     super.key,
     this.entries = const [],
+    this.notesStore,
     this.hasMore = false,
     this.loadingMore = false,
     this.onLoadMore,
@@ -20,6 +22,7 @@ class DashboardView extends HookWidget {
   });
 
   final List<WalletLedgerEntry> entries;
+  final TxNotesStore? notesStore;
   final bool hasMore;
   final bool loadingMore;
   final VoidCallback? onLoadMore;
@@ -33,6 +36,21 @@ class DashboardView extends HookWidget {
     final walletError = context.select<WalletModel, dynamic>(
       (model) => model.balance?.error,
     );
+    final ownedNotesStore = useMemoized(
+      () => notesStore == null ? TxNotesStore() : null,
+      [notesStore],
+    );
+    useEffect(() {
+      if (ownedNotesStore != null) {
+        ownedNotesStore.load();
+        return ownedNotesStore.dispose;
+      }
+      return null;
+    }, [ownedNotesStore]);
+
+    final activeNotesStore = notesStore ?? ownedNotesStore;
+    final searchQuery = useState('');
+
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -154,14 +172,64 @@ class DashboardView extends HookWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Expanded(
-              child: WalletLedgerList(
-                entries: entries,
-                hasMore: hasMore,
-                loadingMore: loadingMore,
-                onLoadMore: onLoadMore,
-                onEntryTap: onEntryTap,
+            TextField(
+              key: const ValueKey('history-search-input'),
+              onChanged: (value) => searchQuery.value = value,
+              style: const TextStyle(color: LotusTokens.darkInkPrimary),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  color: LotusTokens.darkInkMuted,
+                  size: 20,
+                ),
+                hintText: 'Search transactions, contacts, or notes…',
+                hintStyle: const TextStyle(color: LotusTokens.darkInkMuted),
+                filled: true,
+                fillColor: LotusTokens.darkSurfaceSubtle,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+                  borderSide: const BorderSide(
+                    color: LotusTokens.darkBorderDefault,
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+                  borderSide: const BorderSide(
+                    color: LotusTokens.darkBorderDefault,
+                  ),
+                ),
               ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: activeNotesStore == null
+                  ? WalletLedgerList(
+                      entries: filterLedgerEntries(entries, searchQuery.value),
+                      hasMore: hasMore,
+                      loadingMore: loadingMore,
+                      onLoadMore: onLoadMore,
+                      onEntryTap: onEntryTap,
+                    )
+                  : ListenableBuilder(
+                      listenable: activeNotesStore,
+                      builder: (context, _) => WalletLedgerList(
+                        entries: filterLedgerEntries(
+                          entries,
+                          searchQuery.value,
+                          notesStore: activeNotesStore,
+                        ),
+                        notesStore: activeNotesStore,
+                        hasMore: hasMore,
+                        loadingMore: loadingMore,
+                        onLoadMore: onLoadMore,
+                        onEntryTap: onEntryTap,
+                      ),
+                    ),
             ),
           ],
         ],
