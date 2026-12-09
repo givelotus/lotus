@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
@@ -12,32 +11,29 @@ import 'package:test/test.dart';
 
 String _h(List<int> b) => HEX.encode(b);
 
-Map<String, Object?> _record(
+LotusOutputRecord _record(
   String txid,
   int idx,
   String root,
   String value, {
   int txIndex = 0,
-  String height = '5',
-}) => {
-  'txid': txid,
-  'out_idx': idx,
-  'flags': 0,
-  'value': value,
-  'token_id': '00' * 32,
-  'branches': [root],
-  'paths': [
-    [0],
-  ],
-  'creation': {
-    'block_id': 'bb' * 32,
-    'height': height,
-    'tx_index': txIndex,
-    'txid': txid,
-    'txhash': 'cc' * 32,
-  },
-  'spend': null,
-};
+  int height = 5,
+}) => LotusOutputRecord(
+  txid: HEX.decode(txid),
+  outIdx: idx,
+  flags: 0,
+  value: Int64.parseInt(value),
+  tokenId: List.filled(32, 0),
+  branches: [HEX.decode(root)],
+  paths: [LotusBranchPath(indices: [0])],
+  creation: LotusTxLocation(
+    blockId: HEX.decode('bb' * 32),
+    height: Int64(height),
+    txIndex: txIndex,
+    txid: HEX.decode(txid),
+    txhash: HEX.decode('cc' * 32),
+  ),
+);
 
 void main() {
   final root = 'ab' * 32;
@@ -64,21 +60,20 @@ void main() {
         client: MockClient((request) async {
           visited.add(request.url.path);
           expect(request.followRedirects, isFalse);
-          if (request.url.path == '/v2/explorer/v1/status') {
-            return http.Response(
-              jsonEncode({
-                'api_version': '1',
-                'ready': true,
-                'binding': {
-                  'chain_id': regtestSigningDomain,
-                  'genesis': regtestGenesisChronik,
-                  'profile_id': bindingMatches
-                      ? regtestChronikIndexProfile
-                      : 'aa' * 32,
-                },
-              }),
-              200,
+          expect(request.headers['accept'], 'application/x-protobuf');
+          if (request.url.path == '/status') {
+            final resp = LotusStatusResponse(
+              ready: true,
+              reason: 'ready',
+              binding: LotusBinding(
+                chainId: HEX.decode(regtestSigningDomain),
+                genesis: HEX.decode(regtestGenesisChronik),
+                profileId: HEX.decode(
+                  bindingMatches ? regtestChronikIndexProfile : 'aa' * 32,
+                ),
+              ),
             );
+            return http.Response.bytes(resp.writeToBuffer(), 200);
           }
           final height = int.parse(request.url.pathSegments.last);
           final block = Block(
@@ -97,61 +92,60 @@ void main() {
         }),
       );
       await client.verifyIdentity();
-      expect(visited, ['/v2/explorer/v1/status', '/block/0', '/block/1']);
+      expect(visited, ['/status', '/block/0', '/block/1']);
       checkpointMatches = false;
       await expectLater(client.verifyIdentity(), throwsStateError);
       bindingMatches = false;
       visited.clear();
       await expectLater(client.verifyIdentity(), throwsStateError);
-      expect(visited, ['/v2/explorer/v1/status']);
+      expect(visited, ['/status']);
     },
   );
 
   test('branchUtxos pages through cursors and builds exact outputs', () async {
-    final bodies = <Map<String, dynamic>>[];
+    final bodies = <BranchQueryRequest>[];
     final client = MockClient((req) async {
       expect(req.method, 'POST');
-      expect(req.url.path, '/v2/branches/utxos');
-      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      expect(req.url.path, '/branches/utxos');
+      expect(req.headers['content-type'], 'application/x-protobuf');
+      expect(req.headers['accept'], 'application/x-protobuf');
+      final body = BranchQueryRequest.fromBuffer(req.bodyBytes);
       bodies.add(body);
-      final first = body['cursor'] == null;
-      return http.Response(
-        jsonEncode({
-          'version': 2,
-          'confirmed_only': true,
-          'snapshot': {
-            'chain_id': '00' * 32,
-            'profile_id': '11' * 32,
-            'tip': 'dd' * 32,
-            'height': '109',
-          },
-          'outputs': [
-            {
-              'record': _record(
-                first ? '01' * 32 : '02' * 32,
-                first ? 0 : 3,
-                root,
-                first ? '5000000000' : '42',
-                txIndex: first ? 0 : 2,
-              ),
-              'matching_positions': [0],
-            },
-          ],
-          'cursor': first ? 'ee' * 174 : null,
-          'generation': '7',
-        }),
-        200,
+      final first = body.cursor.isEmpty;
+      final resp = BranchQueryResponse(
+        snapshotToken: 'aa',
+        snapshot: LotusSnapshot(
+          chainId: HEX.decode('00' * 32),
+          genesis: HEX.decode('00' * 32),
+          profileId: HEX.decode('11' * 32),
+          tip: HEX.decode('dd' * 32),
+          height: Int64(109),
+          generation: Int64(7),
+        ),
+        items: [
+          BranchMatch(
+            record: _record(
+              first ? '01' * 32 : '02' * 32,
+              first ? 0 : 3,
+              root,
+              first ? '5000000000' : '42',
+              txIndex: first ? 0 : 2,
+            ),
+            matchingPositions: [0],
+          ),
+        ],
+        nextCursor: first ? 'ee' * 174 : '',
+        exhausted: !first,
       );
+      return http.Response.bytes(resp.writeToBuffer(), 200);
     });
     final chronik = ChronikV2Client('http://127.0.0.1:18442', client: client);
     final page = await chronik.branchUtxos([HEX.decode(root)]);
     expect(bodies.length, 2);
-    expect(bodies.first, {
-      'any_branch': [root],
-      'page_size': 100,
-      'cursor': null,
-    });
-    expect(bodies.last['cursor'], 'ee' * 174);
+    expect(bodies.first.anyBranch, [HEX.decode(root)]);
+    expect(bodies.first.pageSize, 100);
+    expect(bodies.first.cursor, isEmpty);
+    expect(bodies.last.cursor, 'ee' * 174);
     expect(page.tipHeight, 109);
     expect(page.utxos.length, 2);
     final u = page.utxos.first;
@@ -170,31 +164,35 @@ void main() {
     var calls = 0;
     final client = MockClient((req) async {
       calls++;
-      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      final body = BranchQueryRequest.fromBuffer(req.bodyBytes);
       if (calls == 2) {
-        return http.Response(jsonEncode({'error': 'stale_cursor'}), 409);
+        return http.Response.bytes(
+          LotusError(
+            code: 'stale_cursor',
+            message: 'cursor expired',
+          ).writeToBuffer(),
+          409,
+        );
       }
-      return http.Response(
-        jsonEncode({
-          'version': 2,
-          'confirmed_only': true,
-          'snapshot': {
-            'chain_id': '00' * 32,
-            'profile_id': '11' * 32,
-            'tip': 'dd' * 32,
-            'height': '9',
-          },
-          'outputs': [
-            {
-              'record': _record('01' * 32, 0, root, '7'),
-              'matching_positions': [0],
-            },
-          ],
-          'cursor': body['cursor'] == null && calls == 1 ? 'ee' * 174 : null,
-          'generation': '1',
-        }),
-        200,
+      final resp = BranchQueryResponse(
+        snapshotToken: 'aa',
+        snapshot: LotusSnapshot(
+          chainId: HEX.decode('00' * 32),
+          profileId: HEX.decode('11' * 32),
+          tip: HEX.decode('dd' * 32),
+          height: Int64(9),
+          generation: Int64(1),
+        ),
+        items: [
+          BranchMatch(
+            record: _record('01' * 32, 0, root, '7'),
+            matchingPositions: [0],
+          ),
+        ],
+        nextCursor: body.cursor.isEmpty && calls == 1 ? 'ee' * 174 : '',
+        exhausted: !(body.cursor.isEmpty && calls == 1),
       );
+      return http.Response.bytes(resp.writeToBuffer(), 200);
     });
     final page = await ChronikV2Client(
       'http://h',
@@ -204,10 +202,15 @@ void main() {
     expect(page.utxos.length, 1);
   });
 
-  test('JSON errors surface as ChronikV2Exception with the code', () async {
+  test('LotusError protobuf surfaces as ChronikV2Exception with the code', () async {
     final client = MockClient(
-      (_) async =>
-          http.Response(jsonEncode({'error': 'index_unavailable'}), 503),
+      (_) async => http.Response.bytes(
+        LotusError(
+          code: 'index_unavailable',
+          message: 'reorg in flight',
+        ).writeToBuffer(),
+        503,
+      ),
     );
     expect(
       () => ChronikV2Client('http://h', client: client).status(),
@@ -223,18 +226,13 @@ void main() {
     var requests = 0;
     final client = MockClient((req) async {
       requests++;
-      final roots = (jsonDecode(req.body)['any_branch'] as List);
-      expect(roots.length, lessThanOrEqualTo(256));
-      return http.Response(
-        jsonEncode({
-          'version': 2,
-          'confirmed_only': true,
-          'snapshot': {'height': '1'},
-          'outputs': [],
-          'cursor': null,
-        }),
-        200,
+      final body = BranchQueryRequest.fromBuffer(req.bodyBytes);
+      expect(body.anyBranch.length, lessThanOrEqualTo(256));
+      final resp = BranchQueryResponse(
+        snapshot: LotusSnapshot(height: Int64(1)),
+        exhausted: true,
       );
+      return http.Response.bytes(resp.writeToBuffer(), 200);
     });
     final c = ChronikV2Client('http://h', client: client);
     await c.branchUtxos([
@@ -260,36 +258,32 @@ void main() {
       final client = ChronikV2Client(
         'http://localhost',
         client: MockClient((request) async {
-          final body = jsonDecode(request.body) as Map;
-          final branch = (body['any_branch'] as List).first as String;
-          final batch = body['any_branch'].length as int;
+          final body = BranchQueryRequest.fromBuffer(request.bodyBytes);
+          final branch = HEX.encode(body.anyBranch.first);
+          final batch = body.anyBranch.length;
           visited.add(batch);
           final current = visited.length == 1 ? 10 : 11;
-          return http.Response(
-            jsonEncode({
-              'version': 2,
-              'confirmed_only': true,
-              'snapshot': {
-                'chain_id': '00' * 32,
-                'profile_id': '11' * 32,
-                'height': '$current',
-                'tip': current == 10 ? 'dd' * 32 : 'ee' * 32,
-              },
-              'generation': '$current',
-              'outputs': [
-                {
-                  'record': _record(
-                    batch == 256 ? '01' * 32 : '02' * 32,
-                    0,
-                    branch,
-                    '$current',
-                  ),
-                },
-              ],
-              'cursor': null,
-            }),
-            200,
+          final resp = BranchQueryResponse(
+            snapshot: LotusSnapshot(
+              chainId: HEX.decode('00' * 32),
+              profileId: HEX.decode('11' * 32),
+              height: Int64(current),
+              tip: HEX.decode(current == 10 ? 'dd' * 32 : 'ee' * 32),
+              generation: Int64(current),
+            ),
+            items: [
+              BranchMatch(
+                record: _record(
+                  batch == 256 ? '01' * 32 : '02' * 32,
+                  0,
+                  branch,
+                  '$current',
+                ),
+              ),
+            ],
+            exhausted: true,
           );
+          return http.Response.bytes(resp.writeToBuffer(), 200);
         }),
       );
       final page = await client.branchUtxos(roots);

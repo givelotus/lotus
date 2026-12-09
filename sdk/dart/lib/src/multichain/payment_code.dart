@@ -4,11 +4,11 @@
 /// The code's scan and spend keys are hardened descendants of the wallet seed.
 library;
 
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../chronik/lotus_index.pb.dart' as li;
 import 'hd.dart';
 import 'keys.dart';
 import 'curve.dart' as curve;
@@ -398,34 +398,40 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
   }
   try {
     final statusResponse = await httpClient
-        .get(base.resolve('/v2/explorer/v1/status'))
+        .get(
+          base.resolve('status'),
+          headers: const {'accept': 'application/x-protobuf'},
+        )
         .timeout(timeout);
     if (statusResponse.statusCode < 200 || statusResponse.statusCode >= 300) {
       throw StateError(
         'Chronik status failed: HTTP ${statusResponse.statusCode}',
       );
     }
-    final status = _jsonObject(statusResponse.bodyBytes, 'Chronik status');
-    final statusBinding = status['binding'];
-    final capabilities = status['capabilities'];
-    if (status['ready'] != true ||
-        statusBinding is! Map ||
-        capabilities is! Map ||
-        capabilities['branches'] != true ||
-        capabilities['outputs'] != true ||
-        statusBinding['chain_id'] != binding.chainId ||
-        statusBinding['genesis'] != binding.genesis) {
+    final li.LotusStatusResponse status;
+    try {
+      status = li.LotusStatusResponse.fromBuffer(statusResponse.bodyBytes);
+    } catch (_) {
+      throw FormatException('Chronik status must be a valid protobuf message');
+    }
+    if (!status.ready ||
+        !status.hasBinding() ||
+        !status.hasCapabilities() ||
+        !status.capabilities.branches ||
+        !status.capabilities.outputs ||
+        _hex(Uint8List.fromList(status.binding.chainId)) != binding.chainId ||
+        _hex(Uint8List.fromList(status.binding.genesis)) != binding.genesis) {
       throw FormatException(
         'Chronik belongs to a different Lotus chain or lacks indexed branch history',
       );
     }
 
-    final outputsUri = base.resolve('/v2/explorer/v1/branches/outputs');
-    final marker = _hex(lotusPaymentCodeNotificationMarker(binding));
+    final outputsUri = base.resolve('branches/outputs');
+    final markerBytes = lotusPaymentCodeNotificationMarker(binding);
     final notificationHistory = await _fetchPaymentCodeHistory(
       httpClient,
       outputsUri,
-      [marker],
+      [markerBytes],
       includeBurn: true,
       timeout: timeout,
     );
@@ -438,27 +444,19 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
     final active = <String>{};
     final uncachedTargets = <String>{};
     for (final item in notificationHistory.items) {
-      final record = item['record'];
-      if (record is! Map || record['is_burn'] != true) continue;
-      final branches = record['branches'];
-      if (branches is! List ||
-          branches.length != 3 ||
-          branches[0] != marker ||
-          branches[1] is! String ||
-          branches[2] is! String) {
+      if (!item.hasRecord()) continue;
+      final record = item.record;
+      if (!record.isBurn) continue;
+      if (record.branches.length != 3 ||
+          !_equal(Uint8List.fromList(record.branches[0]), markerBytes) ||
+          record.branches[1].length != 32 ||
+          record.branches[2].length != 32) {
         continue;
       }
-      final outpoint = _paymentCodeOutpoint(record['txid'], record['out_idx']);
+      final outpoint = _paymentCodeOutpointBytes(record.txid, record.outIdx);
       if (outpoint == null) continue;
-      final Uint8List ephemeral;
-      final Uint8List recognition;
-      try {
-        ephemeral = _fromHex(branches[1] as String);
-        recognition = _fromHex(branches[2] as String);
-      } on FormatException {
-        continue;
-      }
-      if (ephemeral.length != 32 || recognition.length != 32) continue;
+      final ephemeral = Uint8List.fromList(record.branches[1]);
+      final recognition = Uint8List.fromList(record.branches[2]);
       final scanScalar = _evenSecret(keys.scanSecret);
       final Uint8List shared;
       try {
@@ -500,7 +498,7 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
           uncachedTargets.add(_hex(target.destinationRoot));
         }
         targets.add(targetWithOutpoint);
-        notifications.add(item);
+        notifications.add(_branchMatchToMap(item));
       } finally {
         target.destroy();
       }
@@ -514,18 +512,20 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
       final history = await _fetchPaymentCodeHistory(
         httpClient,
         outputsUri,
-        roots,
+        [for (final root in roots) _fromHex(root)],
         snapshotToken: notificationHistory.snapshotToken,
         includeBurn: false,
         timeout: timeout,
       );
       final rootSet = roots.toSet();
       for (final item in history.items) {
-        final record = item['record'];
-        if (record is! Map || record['is_burn'] == true) continue;
-        final branches = record['branches'];
-        if (branches is List && branches.any(rootSet.contains)) {
-          recoveredOutputs.add(item);
+        if (!item.hasRecord()) continue;
+        final record = item.record;
+        if (record.isBurn) continue;
+        if (record.branches.any(
+          (branch) => rootSet.contains(_hex(Uint8List.fromList(branch))),
+        )) {
+          recoveredOutputs.add(_branchMatchToMap(item));
         }
       }
     }
@@ -542,7 +542,7 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
 }
 
 class _PaymentCodeHistoryPage {
-  final List<Map<String, Object?>> items;
+  final List<li.BranchMatch> items;
   final String snapshotToken;
   _PaymentCodeHistoryPage(this.items, this.snapshotToken);
 }
@@ -550,7 +550,7 @@ class _PaymentCodeHistoryPage {
 Future<_PaymentCodeHistoryPage> _fetchPaymentCodeHistory(
   http.Client client,
   Uri uri,
-  List<String> branches, {
+  List<Uint8List> branches, {
   String? snapshotToken,
   required bool includeBurn,
   required Duration timeout,
@@ -559,7 +559,7 @@ Future<_PaymentCodeHistoryPage> _fetchPaymentCodeHistory(
   String? cursor;
   final seenCursors = <String>{};
   String? pinnedToken = snapshotToken;
-  final items = <Map<String, Object?>>[];
+  final items = <li.BranchMatch>[];
   do {
     final requestUri = pinnedToken == null
         ? uri
@@ -569,19 +569,20 @@ Future<_PaymentCodeHistoryPage> _fetchPaymentCodeHistory(
               'snapshot_token': pinnedToken,
             },
           );
+    final reqBody = li.BranchQueryRequest(
+      anyBranch: branches,
+      pageSize: 100,
+      includeBurn: includeBurn,
+      cursor: cursor ?? '',
+    ).writeToBuffer();
     final response = await client
         .post(
           requestUri,
-          headers: {
-            'accept': 'application/json',
-            'content-type': 'application/json',
+          headers: const {
+            'accept': 'application/x-protobuf',
+            'content-type': 'application/x-protobuf',
           },
-          body: jsonEncode({
-            'any_branch': branches,
-            'page_size': '100',
-            'include_burn': includeBurn,
-            'cursor': ?cursor,
-          }),
+          body: reqBody,
         )
         .timeout(timeout);
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -589,32 +590,27 @@ Future<_PaymentCodeHistoryPage> _fetchPaymentCodeHistory(
         'Chronik payment-code scan failed: HTTP ${response.statusCode}',
       );
     }
-    final envelope = _jsonObject(
-      response.bodyBytes,
-      'Chronik branch-history page',
-    );
-    final responseToken = envelope['snapshot_token'];
-    if (responseToken is! String ||
-        responseToken.isEmpty ||
+    final li.BranchQueryResponse page;
+    try {
+      page = li.BranchQueryResponse.fromBuffer(response.bodyBytes);
+    } catch (_) {
+      throw FormatException('Chronik returned an invalid branch-history page');
+    }
+    final responseToken = page.snapshotToken;
+    if (responseToken.isEmpty ||
         (pinnedToken != null && responseToken != pinnedToken)) {
       throw FormatException(
         'Chronik changed or omitted the pinned snapshot token',
       );
     }
     pinnedToken ??= responseToken;
-    final data = envelope['data'];
-    if (data is! Map || data['items'] is! List || data['exhausted'] is! bool) {
-      throw FormatException('Chronik returned an invalid branch-history page');
-    }
-    for (final item in data['items'] as List) {
-      if (item is Map) items.add(Map<String, Object?>.from(item));
-    }
-    final exhausted = data['exhausted'] as bool;
-    final nextCursor = data['next_cursor'];
-    if (!exhausted && (nextCursor is! String || nextCursor.isEmpty)) {
+    items.addAll(page.items);
+    final exhausted = page.exhausted;
+    final nextCursor = page.nextCursor;
+    if (!exhausted && nextCursor.isEmpty) {
       throw FormatException('Chronik page omitted its continuation cursor');
     }
-    cursor = exhausted ? null : nextCursor as String;
+    cursor = exhausted ? null : nextCursor;
     if (cursor != null && !seenCursors.add(cursor)) {
       throw FormatException('Chronik repeated a payment-code scan cursor');
     }
@@ -622,10 +618,30 @@ Future<_PaymentCodeHistoryPage> _fetchPaymentCodeHistory(
   return _PaymentCodeHistoryPage(items, pinnedToken);
 }
 
-Map<String, Object?> _jsonObject(List<int> bytes, String label) {
-  final decoded = jsonDecode(utf8.decode(bytes));
-  if (decoded is! Map) throw FormatException('$label must be a JSON object');
-  return Map<String, Object?>.from(decoded);
+Map<String, Object?> _branchMatchToMap(li.BranchMatch item) {
+  final r = item.record;
+  final txidHex = _hex(Uint8List.fromList(r.txid));
+  return {
+    'outpoint': {'txid': txidHex, 'out_idx': r.outIdx},
+    'record': {
+      'txid': txidHex,
+      'out_idx': r.outIdx,
+      'flags': r.flags,
+      'value': r.value.toStringUnsigned(),
+      'has_token': r.hasToken,
+      'token_id': _hex(Uint8List.fromList(r.tokenId)),
+      'is_burn': r.isBurn,
+      'has_state': r.hasState,
+      'branches': [
+        for (final b in r.branches) _hex(Uint8List.fromList(b)),
+      ],
+    },
+  };
+}
+
+String? _paymentCodeOutpointBytes(List<int> txid, int outIdx) {
+  if (txid.length != 32 || outIdx < 0 || outIdx > 0xffffffff) return null;
+  return '${_hex(Uint8List.fromList(txid))}:$outIdx';
 }
 
 Uint8List _tweak(LotusPaymentCodeBinding binding, Uint8List shared) {
@@ -721,23 +737,6 @@ void _validatePaymentCodeKeys(LotusPaymentCodeKeys keys) {
       !_equal(keys.code.spendPublicKey, _publicX(keys.spendSecret))) {
     throw FormatException('Payment-code secrets do not match public code');
   }
-}
-
-String? _paymentCodeOutpoint(Object? txid, Object? outIdx) {
-  if (txid is! String || !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(txid)) {
-    return null;
-  }
-  final String index;
-  if (outIdx is int) {
-    if (outIdx < 0 || outIdx > 0xffffffff) return null;
-    index = '$outIdx';
-  } else if (outIdx is String && RegExp(r'^(0|[1-9][0-9]*)$').hasMatch(outIdx)) {
-    if (BigInt.parse(outIdx) > BigInt.from(0xffffffff)) return null;
-    index = outIdx;
-  } else {
-    return null;
-  }
-  return '${txid.toLowerCase()}:$index';
 }
 
 Uint8List _publicX(Uint8List secret) =>

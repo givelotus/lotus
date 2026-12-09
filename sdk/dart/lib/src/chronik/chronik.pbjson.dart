@@ -378,6 +378,7 @@ const ScriptUtxo$json = {
       '6': '.chronik.ScriptUtxo.PluginsEntry',
       '10': 'plugins'
     },
+    {'1': 'is_legacy', '3': 13, '4': 1, '5': 8, '10': 'isLegacy'},
   ],
   '3': [ScriptUtxo_PluginsEntry$json],
 };
@@ -405,9 +406,9 @@ final $typed_data.Uint8List scriptUtxoDescriptor = $convert.base64Decode(
     '9pbnQSIQoMYmxvY2tfaGVpZ2h0GAIgASgFUgtibG9ja0hlaWdodBIfCgtpc19jb2luYmFzZRgD'
     'IAEoCFIKaXNDb2luYmFzZRISCgRzYXRzGAUgASgDUgRzYXRzEhkKCGlzX2ZpbmFsGAogASgIUg'
     'dpc0ZpbmFsEiQKBXRva2VuGAsgASgLMg4uY2hyb25pay5Ub2tlblIFdG9rZW4SOgoHcGx1Z2lu'
-    'cxgMIAMoCzIgLmNocm9uaWsuU2NyaXB0VXR4by5QbHVnaW5zRW50cnlSB3BsdWdpbnMaUAoMUG'
-    'x1Z2luc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EioKBXZhbHVlGAIgASgLMhQuY2hyb25pay5Q'
-    'bHVnaW5FbnRyeVIFdmFsdWU6AjgB');
+    'cxgMIAMoCzIgLmNocm9uaWsuU2NyaXB0VXR4by5QbHVnaW5zRW50cnlSB3BsdWdpbnMSGwoJaX'
+    'NfbGVnYWN5GA0gASgIUghpc0xlZ2FjeRpQCgxQbHVnaW5zRW50cnkSEAoDa2V5GAEgASgJUgNr'
+    'ZXkSKgoFdmFsdWUYAiABKAsyFC5jaHJvbmlrLlBsdWdpbkVudHJ5UgV2YWx1ZToCOAE=');
 
 @$core.Deprecated('Use utxoDescriptor instead')
 const Utxo$json = {
@@ -442,6 +443,7 @@ const Utxo$json = {
       '6': '.chronik.Utxo.PluginsEntry',
       '10': 'plugins'
     },
+    {'1': 'is_legacy', '3': 9, '4': 1, '5': 8, '10': 'isLegacy'},
   ],
   '3': [Utxo_PluginsEntry$json],
 };
@@ -470,8 +472,9 @@ final $typed_data.Uint8List utxoDescriptor = $convert.base64Decode(
     'aXNDb2luYmFzZRISCgRzYXRzGAQgASgDUgRzYXRzEhYKBnNjcmlwdBgFIAEoDFIGc2NyaXB0Eh'
     'kKCGlzX2ZpbmFsGAYgASgIUgdpc0ZpbmFsEiQKBXRva2VuGAcgASgLMg4uY2hyb25pay5Ub2tl'
     'blIFdG9rZW4SNAoHcGx1Z2lucxgIIAMoCzIaLmNocm9uaWsuVXR4by5QbHVnaW5zRW50cnlSB3'
-    'BsdWdpbnMaUAoMUGx1Z2luc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EioKBXZhbHVlGAIgASgL'
-    'MhQuY2hyb25pay5QbHVnaW5FbnRyeVIFdmFsdWU6AjgB');
+    'BsdWdpbnMSGwoJaXNfbGVnYWN5GAkgASgIUghpc0xlZ2FjeRpQCgxQbHVnaW5zRW50cnkSEAoD'
+    'a2V5GAEgASgJUgNrZXkSKgoFdmFsdWUYAiABKAsyFC5jaHJvbmlrLlBsdWdpbkVudHJ5UgV2YW'
+    'x1ZToCOAE=');
 
 @$core.Deprecated('Use outPointDescriptor instead')
 const OutPoint$json = {
@@ -533,6 +536,7 @@ const TxInput$json = {
       '6': '.chronik.TxInput.PluginsEntry',
       '10': 'plugins'
     },
+    {'1': 'is_legacy', '3': 10, '4': 1, '5': 8, '10': 'isLegacy'},
   ],
   '3': [TxInput_PluginsEntry$json],
 };
@@ -560,9 +564,9 @@ final $typed_data.Uint8List txInputDescriptor = $convert.base64Decode(
     'IhCgxpbnB1dF9zY3JpcHQYAiABKAxSC2lucHV0U2NyaXB0EiMKDW91dHB1dF9zY3JpcHQYAyAB'
     'KAxSDG91dHB1dFNjcmlwdBISCgRzYXRzGAQgASgDUgRzYXRzEh8KC3NlcXVlbmNlX25vGAUgAS'
     'gNUgpzZXF1ZW5jZU5vEiQKBXRva2VuGAggASgLMg4uY2hyb25pay5Ub2tlblIFdG9rZW4SNwoH'
-    'cGx1Z2lucxgJIAMoCzIdLmNocm9uaWsuVHhJbnB1dC5QbHVnaW5zRW50cnlSB3BsdWdpbnMaUA'
-    'oMUGx1Z2luc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EioKBXZhbHVlGAIgASgLMhQuY2hyb25p'
-    'ay5QbHVnaW5FbnRyeVIFdmFsdWU6AjgB');
+    'cGx1Z2lucxgJIAMoCzIdLmNocm9uaWsuVHhJbnB1dC5QbHVnaW5zRW50cnlSB3BsdWdpbnMSGw'
+    'oJaXNfbGVnYWN5GAogASgIUghpc0xlZ2FjeRpQCgxQbHVnaW5zRW50cnkSEAoDa2V5GAEgASgJ'
+    'UgNrZXkSKgoFdmFsdWUYAiABKAsyFC5jaHJvbmlrLlBsdWdpbkVudHJ5UgV2YWx1ZToCOAE=');
 
 @$core.Deprecated('Use txOutputDescriptor instead')
 const TxOutput$json = {
@@ -594,6 +598,8 @@ const TxOutput$json = {
       '6': '.chronik.TxOutput.PluginsEntry',
       '10': 'plugins'
     },
+    {'1': 'state_root', '3': 7, '4': 1, '5': 12, '10': 'stateRoot'},
+    {'1': 'is_legacy', '3': 8, '4': 1, '5': 8, '10': 'isLegacy'},
   ],
   '3': [TxOutput_PluginsEntry$json],
 };
@@ -620,9 +626,10 @@ final $typed_data.Uint8List txOutputDescriptor = $convert.base64Decode(
     'CghUeE91dHB1dBISCgRzYXRzGAEgASgDUgRzYXRzEiMKDW91dHB1dF9zY3JpcHQYAiABKAxSDG'
     '91dHB1dFNjcmlwdBIrCghzcGVudF9ieRgEIAEoCzIQLmNocm9uaWsuU3BlbnRCeVIHc3BlbnRC'
     'eRIkCgV0b2tlbhgFIAEoCzIOLmNocm9uaWsuVG9rZW5SBXRva2VuEjgKB3BsdWdpbnMYBiADKA'
-    'syHi5jaHJvbmlrLlR4T3V0cHV0LlBsdWdpbnNFbnRyeVIHcGx1Z2lucxpQCgxQbHVnaW5zRW50'
-    'cnkSEAoDa2V5GAEgASgJUgNrZXkSKgoFdmFsdWUYAiABKAsyFC5jaHJvbmlrLlBsdWdpbkVudH'
-    'J5UgV2YWx1ZToCOAE=');
+    'syHi5jaHJvbmlrLlR4T3V0cHV0LlBsdWdpbnNFbnRyeVIHcGx1Z2lucxIdCgpzdGF0ZV9yb290'
+    'GAcgASgMUglzdGF0ZVJvb3QSGwoJaXNfbGVnYWN5GAggASgIUghpc0xlZ2FjeRpQCgxQbHVnaW'
+    '5zRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSKgoFdmFsdWUYAiABKAsyFC5jaHJvbmlrLlBsdWdp'
+    'bkVudHJ5UgV2YWx1ZToCOAE=');
 
 @$core.Deprecated('Use blockMetadataDescriptor instead')
 const BlockMetadata$json = {

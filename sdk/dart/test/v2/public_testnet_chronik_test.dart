@@ -1,17 +1,13 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:fixnum/fixnum.dart';
+import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/src/v2/public_testnet.dart';
 import 'package:test/test.dart';
 
-const binding = {
-  'genesis': publicTestnetGenesis,
-  'chain_id': publicTestnetChainId,
-  'profile_id': publicTestnetIndexProfile,
-};
 const root = '1414141414141414141414141414141414141414141414141414141414141414';
 const tip = '6161616161616161616161616161616161616161616161616161616161616161';
 const token = 'abcd';
@@ -19,121 +15,132 @@ const token = 'abcd';
 void main() {
   final branch = Uint8List(32)..fillRange(0, 32, 0x14);
   late List<http.Request> captured;
-  late Map<String, dynamic> statusBinding;
+  late String statusProfileId;
   late String checkpoint;
   late String branchToken;
   late bool stopAfterFirstPage;
   late int staleResponses;
   late int pages;
-  late String pageSize;
+  late int pageSize;
   late String branchTip;
   late bool repeatCursor;
 
   setUp(() {
     captured = [];
-    statusBinding = {...binding};
+    statusProfileId = publicTestnetIndexProfile;
     checkpoint = publicTestnetBlockOne;
     branchToken = token;
     stopAfterFirstPage = false;
     staleResponses = 0;
     pages = 2;
-    pageSize = '100';
+    pageSize = 100;
     branchTip = tip;
     repeatCursor = false;
   });
+
+  LotusSnapshot makeSnapshot(String tipHex) => LotusSnapshot(
+    genesis: HEX.decode(publicTestnetGenesis),
+    chainId: HEX.decode(publicTestnetChainId),
+    profileId: HEX.decode(publicTestnetIndexProfile),
+    tip: HEX.decode(tipHex),
+    height: Int64(400),
+  );
 
   ChronikV2Client create() => ChronikV2Client.publicTestnet(
     client: MockClient((request) async {
       captured.add(request);
       expect(request.url.origin, ChronikV2Client.publicTestnetGateway);
       final path = request.url.path;
-      expect(path, startsWith('/chronik/'));
-      http.Response json(Object? object, {int status = 200}) =>
-          http.Response(jsonEncode(object), status);
-      if (path.endsWith('/status')) {
-        return json({
-          'api_version': '1',
-          'ready': true,
-          'binding': statusBinding,
-        });
+      expect(path, startsWith('/api/v1/chronik/'));
+      expect(request.headers['accept'], 'application/x-protobuf');
+      if (path == '/api/v1/chronik/status') {
+        final resp = LotusStatusResponse(
+          ready: true,
+          reason: 'ready',
+          binding: LotusBinding(
+            genesis: HEX.decode(publicTestnetGenesis),
+            chainId: HEX.decode(publicTestnetChainId),
+            profileId: HEX.decode(statusProfileId),
+          ),
+        );
+        return http.Response.bytes(resp.writeToBuffer(), 200);
       }
-      final snapshot = {
-        'api_version': '1',
-        'snapshot_token': token,
-        'snapshot': {...binding, 'tip': tip, 'height': '400'},
-      };
-      if (path.contains('/blocks/by-height/')) {
+      if (path.startsWith('/api/v1/chronik/explorer/blocks/by-height/')) {
         expect(request.url.hasQuery, false);
-        final height = request.url.pathSegments.last;
-        return json({
-          ...snapshot,
-          'data': {
-            'height': height,
-            'block_id': height == '0' ? publicTestnetGenesis : checkpoint,
-            'status': 'confirmed',
-          },
-        });
+        final height = int.parse(request.url.pathSegments.last);
+        final resp = LotusBlockResponse(
+          snapshotToken: token,
+          snapshot: makeSnapshot(tip),
+          block: LotusBlockDetail(
+            summary: LotusBlockSummary(
+              height: Int64(height),
+              blockId: HEX.decode(
+                height == 0 ? publicTestnetGenesis : checkpoint,
+              ),
+              status: 'confirmed',
+            ),
+          ),
+        );
+        return http.Response.bytes(resp.writeToBuffer(), 200);
       }
-      if (path.endsWith('/branches/utxos')) {
+      if (path == '/api/v1/chronik/branches/utxos') {
         expect(request.method, 'POST');
         expect(request.headers['origin'], ChronikV2Client.publicTestnetGateway);
+        expect(request.headers['content-type'], 'application/x-protobuf');
         expect(request.url.queryParameters, {'snapshot_token': token});
-        final body = jsonDecode(request.body) as Map;
-        expect(body['page_size'], pageSize);
-        expect(body['any_branch'], [root]);
+        final body = BranchQueryRequest.fromBuffer(request.bodyBytes);
+        expect(body.pageSize, pageSize);
+        expect(body.anyBranch, [HEX.decode(root)]);
         if (staleResponses > 0) {
           staleResponses--;
-          return json({
-            'error': {'code': 'stale_snapshot'},
-          }, status: 409);
+          return http.Response.bytes(
+            LotusError(
+              code: 'stale_snapshot',
+              message: 'tip changed',
+            ).writeToBuffer(),
+            409,
+          );
         }
-        final pageIndex = body['cursor'] == null
-            ? 0
-            : int.parse(body['cursor'] as String);
+        final pageIndex = body.cursor.isEmpty ? 0 : int.parse(body.cursor);
         final exhausted = stopAfterFirstPage || pageIndex + 1 == pages;
-        return json({
-          ...snapshot,
-          'snapshot_token': branchToken,
-          'snapshot': {...binding, 'tip': branchTip, 'height': '400'},
-          'coverage': {
-            'complete': true,
-            'scope': 'canonical_confirmed',
-            'from_height': '0',
-            'through_height': '400',
-          },
-          'data': {
-            'exhausted': exhausted,
-            'next_cursor': exhausted
-                ? null
-                : repeatCursor
-                ? '1'
-                : '${pageIndex + 1}',
-            'items': [
-              {
-                'record': {
-                  'txid': pageIndex.toRadixString(16).padLeft(64, '0'),
-                  'out_idx': '2',
-                  'value': '2000001',
-                  'flags': '0',
-                  'token_id': '00' * 32,
-                  'has_token': false,
-                  'has_state': false,
-                  'is_burn': false,
-                  'spend': null,
-                  'branches': [root],
-                  'paths': [
-                    ['0'],
-                  ],
-                  'creation': {
-                    'height': '10',
-                    'block_id': tip,
-                    'tx_index': '1',
-                  },
-                },
-              },
-            ],
-          },
-        });
+        final resp = BranchQueryResponse(
+          snapshotToken: branchToken,
+          snapshot: makeSnapshot(branchTip),
+          coverage: LotusCoverage(
+            complete: true,
+            scope: 'canonical_confirmed',
+            fromHeight: Int64(0),
+            throughHeight: Int64(400),
+          ),
+          exhausted: exhausted,
+          nextCursor: exhausted
+              ? ''
+              : repeatCursor
+              ? '1'
+              : '${pageIndex + 1}',
+          items: [
+            BranchMatch(
+              record: LotusOutputRecord(
+                txid: HEX.decode(pageIndex.toRadixString(16).padLeft(64, '0')),
+                outIdx: 2,
+                value: Int64(2000001),
+                flags: 0,
+                tokenId: List.filled(32, 0),
+                hasToken: false,
+                hasState: false,
+                isBurn: false,
+                branches: [HEX.decode(root)],
+                paths: [LotusBranchPath(indices: [0])],
+                creation: LotusTxLocation(
+                  height: Int64(10),
+                  blockId: HEX.decode(tip),
+                  txIndex: 1,
+                ),
+              ),
+            ),
+          ],
+        );
+        return http.Response.bytes(resp.writeToBuffer(), 200);
       }
       fail('Unexpected gateway request: $path');
     }),
@@ -162,10 +169,10 @@ void main() {
     'wrong network and checkpoint are rejected before branch roots leave',
     () async {
       final client = create();
-      statusBinding['profile_id'] = '0' * 64;
+      statusProfileId = '0' * 64;
       await expectLater(client.branchUtxos([branch]), throwsStateError);
       expect(captured.map((request) => request.method), ['GET']);
-      statusBinding['profile_id'] = publicTestnetIndexProfile;
+      statusProfileId = publicTestnetIndexProfile;
       checkpoint = '0' * 64;
       await expectLater(client.branchUtxos([branch]), throwsStateError);
       expect(captured.map((request) => request.method), everyElement('GET'));
@@ -199,7 +206,7 @@ void main() {
   );
   test('large inventory is not capped at 100 pages', () async {
     pages = 101;
-    pageSize = '25';
+    pageSize = 25;
     final page = await create().branchUtxos([branch, branch], pageSize: 25);
     expect(page.utxos, hasLength(101));
     expect(captured.where((r) => r.method == 'POST'), hasLength(101));

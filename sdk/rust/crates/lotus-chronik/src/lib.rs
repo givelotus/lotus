@@ -1,22 +1,52 @@
-//! Async HTTP client for the Lotus Explorer (`/v1/explorer/*`) API.
+//! Async binary Protobuf HTTP client for the unified bare-root Lotus Chronik API.
 //!
-//! Specification: `docs/lotus/explorer-api.md`.
+//! Covers:
+//! - Lotus confirmed index: `GET /status`, `POST /branches/utxos`,
+//!   `POST /branches/outputs`, `GET /outputs/:txid/:out_idx`
+//! - Lotus confirmed explorer: `GET /explorer/blocks*`,
+//!   `GET /explorer/transactions*`, `GET /explorer/assets*`
+//! - Core Chronik: `GET /blockchain-info`, `GET /tx/:txid`, `POST /broadcast-tx`
+//!
+//! All requests negotiate binary Protobuf (`application/x-protobuf`) using
+//! generated `prost` bindings from `chronik.proto` and `lotus_index.proto`.
 
+use prost::Message;
+use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use reqwest::{Client, StatusCode};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use serde_json::Value;
 use thiserror::Error;
+
+/// Generated `prost` bindings for `chronik.proto` and `lotus_index.proto` (package `chronik`).
+#[allow(clippy::all)]
+pub mod proto {
+    include!(concat!(env!("OUT_DIR"), "/chronik.rs"));
+}
+
+pub use proto::{
+    BlockchainInfo, BranchMatch, BranchPositionClause, BranchQueryRequest, BranchQueryResponse,
+    BroadcastTxRequest, BroadcastTxResponse, LotusAnchor, LotusAssetEvent,
+    LotusAssetEventsResponse, LotusAssetMetadata, LotusAssetOutputsResponse, LotusAssetResponse,
+    LotusAssetSummary, LotusAssetSupply, LotusAssetsResponse, LotusBinding, LotusBlockDetail,
+    LotusBlockHeader, LotusBlockResponse, LotusBlockSummary, LotusBlockTxLocation,
+    LotusBlockTxsResponse, LotusBlocksResponse, LotusBranchPath, LotusCapabilities,
+    LotusCoinbaseData, LotusCoverage, LotusError, LotusLimits, LotusOutputRecord,
+    LotusOutputResponse, LotusResolvedCoin, LotusSnapshot, LotusSpendInfo, LotusStatusResponse,
+    LotusTxDetail, LotusTxInputRecord, LotusTxInputsResponse, LotusTxLocation,
+    LotusTxOutputsResponse, LotusTxResponse, LotusTxSummary, LotusTxWireResponse,
+    LotusTxWitnessesResponse, LotusWireRange, LotusWitnessRecord, LotusWitnessTableRef,
+};
+
+const PROTOBUF_MIME: &str = "application/x-protobuf";
 
 /// Typed errors returned by [`ChronikClient`].
 #[derive(Debug, Error)]
 pub enum ChronikError {
-    /// HTTP 409: pinned `snapshot_token` was invalidated by a reorg or finalized-boundary advance.
+    /// HTTP 409: pinned `snapshot_token` or cursor was invalidated by a tip change.
     #[error("stale snapshot (409): {message}")]
     StaleSnapshot {
         code: Option<String>,
         message: String,
     },
-    /// HTTP 404: requested block, transaction, or output was not found.
+    /// HTTP 404: requested block, transaction, asset, or output was not found.
     #[error("not found (404): {message}")]
     NotFound {
         code: Option<String>,
@@ -29,57 +59,18 @@ pub enum ChronikError {
         message: String,
     },
     /// Any other non-success HTTP status code.
-    #[error("unexpected HTTP status {status}: {body}")]
-    HttpStatus { status: u16, body: String },
+    #[error("unexpected HTTP status {status}: {message}")]
+    HttpStatus {
+        status: u16,
+        code: Option<String>,
+        message: String,
+    },
     /// Underlying HTTP transport error.
     #[error("transport error: {0}")]
     Transport(#[from] reqwest::Error),
-    /// JSON decoding error.
-    #[error("response decode error: {0}")]
-    Decode(#[from] serde_json::Error),
-}
-
-/// Snapshot metadata returned in every Explorer API envelope.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SnapshotInfo {
-    pub chain_id: String,
-    pub genesis: String,
-    pub profile_id: String,
-    pub tip: String,
-    pub height: String,
-    pub service_epoch: String,
-    pub generation: String,
-}
-
-/// Index coverage metadata returned in every Explorer API envelope.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CoverageInfo {
-    pub from_height: String,
-    pub through_height: String,
-    pub complete: bool,
-    pub scope: String,
-}
-
-/// Common success envelope for `/v1/explorer/*` responses.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ExplorerEnvelope<T> {
-    pub api_version: String,
-    pub snapshot_token: String,
-    pub snapshot: SnapshotInfo,
-    pub coverage: CoverageInfo,
-    pub data: T,
-}
-
-/// Request body for `POST /v1/explorer/branches/outputs`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BranchOutputsRequest {
-    pub branch_root: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub snapshot_token: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub page_size: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<String>,
+    /// Protobuf decoding error.
+    #[error("protobuf decode error: {0}")]
+    Decode(#[from] prost::DecodeError),
 }
 
 /// Optional pagination and snapshot pinning parameters for list routes.
@@ -90,18 +81,7 @@ pub struct QueryOptions<'a> {
     pub cursor: Option<&'a str>,
 }
 
-#[derive(Debug, Deserialize)]
-struct ErrorBody {
-    error: Option<ErrorDetail>,
-}
-
-#[derive(Debug, Deserialize)]
-struct ErrorDetail {
-    code: Option<String>,
-    message: Option<String>,
-}
-
-/// Async client for the Lotus Explorer (`/v1/explorer`) API.
+/// Async binary Protobuf client for the unified bare-root Lotus Chronik API.
 #[derive(Debug, Clone)]
 pub struct ChronikClient {
     base_url: String,
@@ -109,147 +89,347 @@ pub struct ChronikClient {
 }
 
 impl ChronikClient {
-    /// Create a new client targeting `base_url` (e.g. `https://explorer.givelotus.org`).
-    /// Trailing slashes are stripped automatically; `/v1/explorer` is appended to routes
-    /// unless already present at the end of `base_url`.
+    /// Create a new client targeting a Chronik root `base_url`
+    /// (e.g. `http://127.0.0.1:19444` or `https://node.example/chronik`).
+    /// Trailing slashes are stripped automatically.
     pub fn new(base_url: impl Into<String>) -> Self {
         Self::with_client(base_url, Client::new())
     }
 
     /// Create a new client using a caller-supplied [`reqwest::Client`].
     pub fn with_client(base_url: impl Into<String>, http: Client) -> Self {
-        let trimmed = base_url.into().trim_end_matches('/').to_string();
-        let api_base = if trimmed.ends_with("/v1/explorer") {
-            trimmed
-        } else {
-            format!("{trimmed}/v1/explorer")
+        let base_url = base_url.into().trim_end_matches('/').to_string();
+        Self { base_url, http }
+    }
+
+    /// Return the normalized base URL (without trailing slash).
+    pub fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
+    // ---- Core Chronik routes ----
+
+    /// `GET /blockchain-info`
+    pub async fn blockchain_info(&self) -> Result<BlockchainInfo, ChronikError> {
+        self.get_proto("/blockchain-info", &[]).await
+    }
+
+    /// `GET /tx/:txid`
+    pub async fn core_tx(&self, txid_rpc_hex: &str) -> Result<proto::Tx, ChronikError> {
+        self.get_proto(&format!("/tx/{txid_rpc_hex}"), &[]).await
+    }
+
+    /// `POST /broadcast-tx`
+    pub async fn broadcast_tx(&self, raw_tx: Vec<u8>) -> Result<BroadcastTxResponse, ChronikError> {
+        let req = BroadcastTxRequest {
+            raw_tx,
+            ..Default::default()
         };
-        Self {
-            base_url: api_base,
-            http,
-        }
+        self.post_proto("/broadcast-tx", &req, &[]).await
     }
 
-    /// `GET /v1/explorer/status`
-    pub async fn status(&self) -> Result<ExplorerEnvelope<Value>, ChronikError> {
-        self.get_json("/status", None).await
+    // ---- Lotus confirmed-index routes (bare root) ----
+
+    /// `GET /status`
+    pub async fn status(&self) -> Result<LotusStatusResponse, ChronikError> {
+        self.get_proto("/status", &[]).await
     }
 
-    /// `GET /v1/explorer/blocks/by-height/:height`
-    pub async fn block_by_height(
+    /// `POST /branches/utxos` with optional `snapshot_token` query parameter.
+    pub async fn branch_utxos(
         &self,
-        height: u64,
+        request: &BranchQueryRequest,
         snapshot_token: Option<&str>,
-    ) -> Result<ExplorerEnvelope<Value>, ChronikError> {
-        self.get_json(&format!("/blocks/by-height/{height}"), snapshot_token)
-            .await
+    ) -> Result<BranchQueryResponse, ChronikError> {
+        let params = snapshot_params(snapshot_token);
+        self.post_proto("/branches/utxos", request, &params).await
     }
 
-    /// `GET /v1/explorer/blocks/:block_id`
-    pub async fn block_by_id(
+    /// `POST /branches/outputs` with optional `snapshot_token` query parameter.
+    pub async fn branch_outputs(
         &self,
-        block_id: &str,
+        request: &BranchQueryRequest,
         snapshot_token: Option<&str>,
-    ) -> Result<ExplorerEnvelope<Value>, ChronikError> {
-        self.get_json(&format!("/blocks/{block_id}"), snapshot_token)
-            .await
+    ) -> Result<BranchQueryResponse, ChronikError> {
+        let params = snapshot_params(snapshot_token);
+        self.post_proto("/branches/outputs", request, &params).await
     }
 
-    /// `GET /v1/explorer/transactions/by-id/:txid`
-    pub async fn transaction_by_id(
-        &self,
-        txid: &str,
-        snapshot_token: Option<&str>,
-    ) -> Result<ExplorerEnvelope<Value>, ChronikError> {
-        self.get_json(&format!("/transactions/by-id/{txid}"), snapshot_token)
-            .await
-    }
-
-    /// `GET /v1/explorer/transactions/by-id/:txid/outputs`
-    pub async fn transaction_outputs(
-        &self,
-        txid: &str,
-        opts: QueryOptions<'_>,
-    ) -> Result<ExplorerEnvelope<Value>, ChronikError> {
-        let mut params: Vec<(&str, String)> = Vec::new();
-        if let Some(tok) = opts.snapshot_token {
-            params.push(("snapshot_token", tok.to_string()));
-        }
-        if let Some(ps) = opts.page_size {
-            params.push(("page_size", ps.to_string()));
-        }
-        if let Some(cur) = opts.cursor {
-            params.push(("cursor", cur.to_string()));
-        }
-        let url = format!("{}/transactions/by-id/{txid}/outputs", self.base_url);
-        let resp = self.http.get(&url).query(&params).send().await?;
-        decode_response(resp).await
-    }
-
-    /// `GET /v1/explorer/outputs/:txid/:out_idx`
+    /// `GET /outputs/:txid/:out_idx`
     pub async fn output_by_outpoint(
         &self,
         txid: &str,
         out_idx: u32,
         snapshot_token: Option<&str>,
-    ) -> Result<ExplorerEnvelope<Value>, ChronikError> {
-        self.get_json(&format!("/outputs/{txid}/{out_idx}"), snapshot_token)
+    ) -> Result<LotusOutputResponse, ChronikError> {
+        let params = snapshot_params(snapshot_token);
+        self.get_proto(&format!("/outputs/{txid}/{out_idx}"), &params)
             .await
     }
 
-    /// `POST /v1/explorer/branches/outputs` with optional snapshot pinning.
-    pub async fn branch_outputs(
+    // ---- Lotus confirmed explorer routes (/explorer/*) ----
+
+    /// `GET /explorer/blocks`
+    pub async fn blocks(&self, opts: QueryOptions<'_>) -> Result<LotusBlocksResponse, ChronikError> {
+        let params = query_params(opts);
+        self.get_proto("/explorer/blocks", &params).await
+    }
+
+    /// `GET /explorer/blocks/by-height/:height`
+    pub async fn block_by_height(
         &self,
-        request: &BranchOutputsRequest,
-    ) -> Result<ExplorerEnvelope<Value>, ChronikError> {
-        let url = format!("{}/branches/outputs", self.base_url);
-        let mut builder = self.http.post(&url).json(request);
-        if let Some(tok) = request.snapshot_token.as_deref() {
-            builder = builder.query(&[("snapshot_token", tok)]);
+        height: u64,
+        snapshot_token: Option<&str>,
+    ) -> Result<LotusBlockResponse, ChronikError> {
+        let params = snapshot_params(snapshot_token);
+        self.get_proto(&format!("/explorer/blocks/by-height/{height}"), &params)
+            .await
+    }
+
+    /// `GET /explorer/blocks/:block_id`
+    pub async fn block_by_id(
+        &self,
+        block_id: &str,
+        snapshot_token: Option<&str>,
+    ) -> Result<LotusBlockResponse, ChronikError> {
+        let params = snapshot_params(snapshot_token);
+        self.get_proto(&format!("/explorer/blocks/{block_id}"), &params)
+            .await
+    }
+
+    /// `GET /explorer/blocks/:block_id/transactions`
+    pub async fn block_transactions(
+        &self,
+        block_id: &str,
+        opts: QueryOptions<'_>,
+    ) -> Result<LotusBlockTxsResponse, ChronikError> {
+        let params = query_params(opts);
+        self.get_proto(&format!("/explorer/blocks/{block_id}/transactions"), &params)
+            .await
+    }
+
+    /// `GET /explorer/transactions/by-id/:txid`
+    pub async fn transaction_by_id(
+        &self,
+        txid: &str,
+        snapshot_token: Option<&str>,
+    ) -> Result<LotusTxResponse, ChronikError> {
+        let params = snapshot_params(snapshot_token);
+        self.get_proto(&format!("/explorer/transactions/by-id/{txid}"), &params)
+            .await
+    }
+
+    /// `GET /explorer/transactions/by-hash/:txhash`
+    pub async fn transaction_by_hash(
+        &self,
+        txhash: &str,
+        snapshot_token: Option<&str>,
+    ) -> Result<LotusTxResponse, ChronikError> {
+        let params = snapshot_params(snapshot_token);
+        self.get_proto(&format!("/explorer/transactions/by-hash/{txhash}"), &params)
+            .await
+    }
+
+    /// `GET /explorer/transactions/by-id/:txid/inputs`
+    pub async fn transaction_inputs(
+        &self,
+        txid: &str,
+        opts: QueryOptions<'_>,
+    ) -> Result<LotusTxInputsResponse, ChronikError> {
+        let params = query_params(opts);
+        self.get_proto(
+            &format!("/explorer/transactions/by-id/{txid}/inputs"),
+            &params,
+        )
+        .await
+    }
+
+    /// `GET /explorer/transactions/by-id/:txid/outputs`
+    pub async fn transaction_outputs(
+        &self,
+        txid: &str,
+        opts: QueryOptions<'_>,
+    ) -> Result<LotusTxOutputsResponse, ChronikError> {
+        let params = query_params(opts);
+        self.get_proto(
+            &format!("/explorer/transactions/by-id/{txid}/outputs"),
+            &params,
+        )
+        .await
+    }
+
+    /// `GET /explorer/transactions/by-id/:txid/witnesses`
+    pub async fn transaction_witnesses(
+        &self,
+        txid: &str,
+        opts: QueryOptions<'_>,
+    ) -> Result<LotusTxWitnessesResponse, ChronikError> {
+        let params = query_params(opts);
+        self.get_proto(
+            &format!("/explorer/transactions/by-id/{txid}/witnesses"),
+            &params,
+        )
+        .await
+    }
+
+    /// `GET /explorer/transactions/by-id/:txid/wire`
+    pub async fn transaction_wire(
+        &self,
+        txid: &str,
+        offset: Option<u64>,
+        length: Option<u64>,
+        snapshot_token: Option<&str>,
+    ) -> Result<LotusTxWireResponse, ChronikError> {
+        let mut params = snapshot_params(snapshot_token);
+        if let Some(off) = offset {
+            params.push(("offset", off.to_string()));
         }
-        let resp = builder.send().await?;
+        if let Some(len) = length {
+            params.push(("length", len.to_string()));
+        }
+        self.get_proto(&format!("/explorer/transactions/by-id/{txid}/wire"), &params)
+            .await
+    }
+
+    /// `GET /explorer/assets`
+    pub async fn assets(&self, opts: QueryOptions<'_>) -> Result<LotusAssetsResponse, ChronikError> {
+        let params = query_params(opts);
+        self.get_proto("/explorer/assets", &params).await
+    }
+
+    /// `GET /explorer/assets/:token_id`
+    pub async fn asset_by_id(
+        &self,
+        token_id: &str,
+        snapshot_token: Option<&str>,
+    ) -> Result<LotusAssetResponse, ChronikError> {
+        let params = snapshot_params(snapshot_token);
+        self.get_proto(&format!("/explorer/assets/{token_id}"), &params)
+            .await
+    }
+
+    /// `GET /explorer/assets/:token_id/events`
+    pub async fn asset_events(
+        &self,
+        token_id: &str,
+        opts: QueryOptions<'_>,
+    ) -> Result<LotusAssetEventsResponse, ChronikError> {
+        let params = query_params(opts);
+        self.get_proto(&format!("/explorer/assets/{token_id}/events"), &params)
+            .await
+    }
+
+    /// `GET /explorer/assets/:token_id/outputs`
+    pub async fn asset_outputs(
+        &self,
+        token_id: &str,
+        opts: QueryOptions<'_>,
+    ) -> Result<LotusAssetOutputsResponse, ChronikError> {
+        let params = query_params(opts);
+        self.get_proto(&format!("/explorer/assets/{token_id}/outputs"), &params)
+            .await
+    }
+
+    async fn get_proto<T: Message + Default>(
+        &self,
+        path: &str,
+        params: &[(&str, String)],
+    ) -> Result<T, ChronikError> {
+        let url = format!("{}{}", self.base_url, path);
+        let mut req = self.http.get(&url).header(ACCEPT, PROTOBUF_MIME);
+        if !params.is_empty() {
+            req = req.query(params);
+        }
+        let resp = req.send().await?;
         decode_response(resp).await
     }
 
-    async fn get_json<T: DeserializeOwned>(
+    async fn post_proto<Req: Message, Resp: Message + Default>(
         &self,
         path: &str,
-        snapshot_token: Option<&str>,
-    ) -> Result<T, ChronikError> {
+        body: &Req,
+        params: &[(&str, String)],
+    ) -> Result<Resp, ChronikError> {
         let url = format!("{}{}", self.base_url, path);
-        let mut req = self.http.get(&url);
-        if let Some(tok) = snapshot_token {
-            req = req.query(&[("snapshot_token", tok)]);
+        let mut req = self
+            .http
+            .post(&url)
+            .header(ACCEPT, PROTOBUF_MIME)
+            .header(CONTENT_TYPE, PROTOBUF_MIME)
+            .body(body.encode_to_vec());
+        if !params.is_empty() {
+            req = req.query(params);
         }
         let resp = req.send().await?;
         decode_response(resp).await
     }
 }
 
-async fn decode_response<T: DeserializeOwned>(resp: reqwest::Response) -> Result<T, ChronikError> {
+fn snapshot_params(snapshot_token: Option<&str>) -> Vec<(&'static str, String)> {
+    match snapshot_token {
+        Some(tok) => vec![("snapshot_token", tok.to_string())],
+        None => Vec::new(),
+    }
+}
+
+fn query_params(opts: QueryOptions<'_>) -> Vec<(&'static str, String)> {
+    let mut params = Vec::new();
+    if let Some(tok) = opts.snapshot_token {
+        params.push(("snapshot_token", tok.to_string()));
+    }
+    if let Some(ps) = opts.page_size {
+        params.push(("page_size", ps.to_string()));
+    }
+    if let Some(cur) = opts.cursor {
+        params.push(("cursor", cur.to_string()));
+    }
+    params
+}
+
+async fn decode_response<T: Message + Default>(
+    resp: reqwest::Response,
+) -> Result<T, ChronikError> {
     let status = resp.status();
-    let body = resp.text().await?;
+    let bytes = resp.bytes().await?;
     if status.is_success() {
-        return Ok(serde_json::from_str(&body)?);
+        return Ok(T::decode(bytes.as_ref())?);
     }
 
-    let parsed = serde_json::from_str::<ErrorBody>(&body)
-        .ok()
-        .and_then(|e| e.error);
-    let code = parsed.as_ref().and_then(|d| d.code.clone());
-    let message = parsed
-        .and_then(|d| d.message)
-        .unwrap_or_else(|| body.clone());
-
+    let (code, message) = decode_error_payload(bytes.as_ref());
     match status {
         StatusCode::CONFLICT => Err(ChronikError::StaleSnapshot { code, message }),
         StatusCode::NOT_FOUND => Err(ChronikError::NotFound { code, message }),
         StatusCode::SERVICE_UNAVAILABLE => Err(ChronikError::Unavailable { code, message }),
         other => Err(ChronikError::HttpStatus {
             status: other.as_u16(),
-            body,
+            code,
+            message,
         }),
     }
+}
+
+fn decode_error_payload(bytes: &[u8]) -> (Option<String>, String) {
+    if let Ok(err) = LotusError::decode(bytes) {
+        if !err.code.is_empty() || !err.message.is_empty() {
+            let code = if err.code.is_empty() {
+                None
+            } else {
+                Some(err.code)
+            };
+            let message = if err.message.is_empty() {
+                code.clone().unwrap_or_default()
+            } else {
+                err.message
+            };
+            return (code, message);
+        }
+    }
+    if let Ok(err) = proto::Error::decode(bytes) {
+        if !err.msg.is_empty() {
+            return (None, err.msg);
+        }
+    }
+    (None, String::from_utf8_lossy(bytes).into_owned())
 }
 
 #[cfg(test)]
@@ -258,33 +438,36 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
-    fn sample_envelope(data: Value) -> String {
-        serde_json::json!({
-            "api_version": "1",
-            "snapshot_token": "snap-42",
-            "snapshot": {
-                "chain_id": "960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597",
-                "genesis": "0000000000000000000000000000000000000000000000000000000000000001",
-                "profile_id": "0000000000000000000000000000000000000000000000000000000000000002",
-                "tip": "0000000000000000000000000000000000000000000000000000000000000003",
-                "height": "100",
-                "service_epoch": "epoch-1",
-                "generation": "42"
-            },
-            "coverage": {
-                "from_height": "0",
-                "through_height": "100",
-                "complete": true,
-                "scope": "canonical_confirmed"
-            },
-            "data": data
-        })
-        .to_string()
+    fn sample_snapshot() -> LotusSnapshot {
+        LotusSnapshot {
+            chain_id: vec![0x96; 32],
+            genesis: vec![0x01; 32],
+            profile_id: vec![0x02; 32],
+            tip: vec![0x03; 32],
+            height: 100,
+            service_epoch: vec![0xaa; 16],
+            generation: 42,
+        }
+    }
+
+    fn sample_coverage() -> LotusCoverage {
+        LotusCoverage {
+            from_height: 0,
+            through_height: 100,
+            complete: true,
+            scope: "canonical_confirmed".into(),
+        }
+    }
+
+    struct RawRequest {
+        first_line: String,
+        headers: String,
+        body: Vec<u8>,
     }
 
     async fn spawn_mock_server<F>(handler: F) -> String
     where
-        F: Fn(String) -> (u16, String) + Send + Sync + 'static,
+        F: Fn(RawRequest) -> (u16, Vec<u8>) + Send + Sync + 'static,
     {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -294,25 +477,59 @@ mod tests {
             while let Ok((mut stream, _)) = listener.accept().await {
                 let h = handler.clone();
                 tokio::spawn(async move {
-                    let mut buf = vec![0u8; 8192];
-                    let n = stream.read(&mut buf).await.unwrap_or(0);
-                    if n == 0 {
-                        return;
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    let header_end = loop {
+                        let n = stream.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            return;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                            break pos + 4;
+                        }
+                    };
+                    let head_str = String::from_utf8_lossy(&buf[..header_end]).to_string();
+                    let content_length: usize = head_str
+                        .lines()
+                        .find_map(|l| {
+                            let (k, v) = l.split_once(':')?;
+                            if k.eq_ignore_ascii_case("content-length") {
+                                v.trim().parse().ok()
+                            } else {
+                                None
+                            }
+                        })
+                        .unwrap_or(0);
+                    while buf.len() < header_end + content_length {
+                        let n = stream.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
                     }
-                    let req = String::from_utf8_lossy(&buf[..n]).to_string();
-                    let (status, body) = h(req);
+                    let first_line = head_str.lines().next().unwrap_or("").to_string();
+                    let body = buf[header_end..header_end + content_length].to_vec();
+                    let (status, resp_body) = h(RawRequest {
+                        first_line,
+                        headers: head_str,
+                        body,
+                    });
                     let reason = match status {
                         200 => "OK",
+                        400 => "Bad Request",
                         404 => "Not Found",
                         409 => "Conflict",
                         503 => "Service Unavailable",
                         _ => "Error",
                     };
-                    let resp = format!(
-                        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                        body.len()
-                    );
-                    let _ = stream.write_all(resp.as_bytes()).await;
+                    let mut resp = format!(
+                        "HTTP/1.1 {status} {reason}\r\nContent-Type: {PROTOBUF_MIME}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        resp_body.len()
+                    )
+                    .into_bytes();
+                    resp.extend_from_slice(&resp_body);
+                    let _ = stream.write_all(&resp).await;
                 });
             }
         });
@@ -321,75 +538,209 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn snapshot_pinning_and_error_mapping() {
+    async fn bare_root_protobuf_routes_and_error_mapping() {
         let base_url = spawn_mock_server(|req| {
-            let first_line = req.lines().next().unwrap_or("");
-            if first_line.starts_with("GET /v1/explorer/status ") {
-                return (200, sample_envelope(serde_json::json!({"ready": true})));
+            let lower_headers = req.headers.to_ascii_lowercase();
+            assert!(
+                lower_headers.contains("accept: application/x-protobuf"),
+                "expected protobuf Accept header, got: {}",
+                req.headers
+            );
+            if req.first_line.starts_with("GET /status ") {
+                let msg = LotusStatusResponse {
+                    ready: true,
+                    reason: "ready".into(),
+                    service_epoch: vec![0xaa; 16],
+                    generation: Some(42),
+                    binding: Some(LotusBinding {
+                        chain_id: vec![0x96; 32],
+                        genesis: vec![0x01; 32],
+                        profile_id: vec![0x02; 32],
+                    }),
+                    coverage: Some(sample_coverage()),
+                    ..Default::default()
+                };
+                return (200, msg.encode_to_vec());
             }
-            if first_line.starts_with("GET /v1/explorer/blocks/by-height/100?snapshot_token=snap-42 ")
+            if req
+                .first_line
+                .starts_with("GET /explorer/blocks/by-height/100?snapshot_token=snap-42 ")
             {
-                return (
-                    200,
-                    sample_envelope(serde_json::json!({"height": "100"})),
-                );
+                let msg = LotusBlockResponse {
+                    snapshot_token: "snap-42".into(),
+                    snapshot: Some(sample_snapshot()),
+                    coverage: Some(sample_coverage()),
+                    block: Some(LotusBlockDetail {
+                        summary: Some(LotusBlockSummary {
+                            block_id: vec![0x03; 32],
+                            height: 100,
+                            status: "confirmed".into(),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }),
+                };
+                return (200, msg.encode_to_vec());
             }
-            if first_line.starts_with("POST /v1/explorer/branches/outputs?snapshot_token=snap-42 ")
+            if req
+                .first_line
+                .starts_with("POST /branches/outputs?snapshot_token=snap-42 ")
             {
-                assert!(req.contains("\"branch_root\":\"aa\""));
-                assert!(req.contains("\"snapshot_token\":\"snap-42\""));
-                return (
-                    200,
-                    sample_envelope(serde_json::json!({"items": []})),
-                );
+                assert!(lower_headers.contains("content-type: application/x-protobuf"));
+                let decoded = BranchQueryRequest::decode(req.body.as_slice()).unwrap();
+                assert_eq!(decoded.any_branch, vec![vec![0xaa; 32]]);
+                assert_eq!(decoded.page_size, Some(25));
+                assert_eq!(decoded.include_burn, Some(true));
+                let msg = BranchQueryResponse {
+                    snapshot_token: "snap-42".into(),
+                    snapshot: Some(sample_snapshot()),
+                    coverage: Some(sample_coverage()),
+                    items: vec![],
+                    next_cursor: String::new(),
+                    exhausted: true,
+                    posting_reads: 1,
+                    work: 1,
+                };
+                return (200, msg.encode_to_vec());
             }
-            if first_line.contains("snapshot_token=stale-1") {
-                return (
-                    409,
-                    serde_json::json!({"error": {"code": "stale_snapshot", "message": "tip changed"}})
-                        .to_string(),
-                );
+            if req.first_line.starts_with("POST /branches/utxos ") {
+                let decoded = BranchQueryRequest::decode(req.body.as_slice()).unwrap();
+                assert_eq!(decoded.any_branch, vec![vec![0xbb; 32]]);
+                let msg = BranchQueryResponse {
+                    snapshot_token: "snap-42".into(),
+                    snapshot: Some(sample_snapshot()),
+                    coverage: Some(sample_coverage()),
+                    items: vec![BranchMatch {
+                        record: Some(LotusOutputRecord {
+                            txid: vec![0x11; 32],
+                            out_idx: 2,
+                            value: 5_000_000,
+                            branches: vec![vec![0xbb; 32]],
+                            ..Default::default()
+                        }),
+                        matching_positions: vec![0],
+                    }],
+                    next_cursor: String::new(),
+                    exhausted: true,
+                    posting_reads: 1,
+                    work: 1,
+                };
+                return (200, msg.encode_to_vec());
             }
-            if first_line.starts_with("GET /v1/explorer/outputs/missing/0 ") {
-                return (
-                    404,
-                    serde_json::json!({"error": {"code": "not_found", "message": "output missing"}})
-                        .to_string(),
-                );
+            if req
+                .first_line
+                .starts_with("GET /explorer/transactions/by-id/abcd/outputs?snapshot_token=snap-42&page_size=10&cursor=c1 ")
+            {
+                let msg = LotusTxOutputsResponse {
+                    snapshot_token: "snap-42".into(),
+                    snapshot: Some(sample_snapshot()),
+                    coverage: Some(sample_coverage()),
+                    items: vec![],
+                    exhausted: true,
+                    ..Default::default()
+                };
+                return (200, msg.encode_to_vec());
             }
-            if first_line.starts_with("GET /v1/explorer/transactions/by-id/reorging ") {
-                return (
-                    503,
-                    serde_json::json!({"error": {"code": "index_unavailable", "message": "reorg in progress"}})
-                        .to_string(),
-                );
+            if req.first_line.starts_with("GET /blockchain-info ") {
+                let msg = BlockchainInfo {
+                    tip_hash: vec![0x03; 32],
+                    tip_height: 100,
+                };
+                return (200, msg.encode_to_vec());
             }
-            (404, "{}".to_string())
+            if req.first_line.contains("snapshot_token=stale-1") {
+                let err = LotusError {
+                    code: "stale_snapshot".into(),
+                    message: "tip changed".into(),
+                    ..Default::default()
+                };
+                return (409, err.encode_to_vec());
+            }
+            if req.first_line.starts_with("GET /outputs/missing/0 ") {
+                let err = LotusError {
+                    code: "not_in_covered_chain".into(),
+                    message: "output missing".into(),
+                    ..Default::default()
+                };
+                return (404, err.encode_to_vec());
+            }
+            if req
+                .first_line
+                .starts_with("GET /explorer/transactions/by-id/reorging ")
+            {
+                let err = LotusError {
+                    code: "index_unavailable".into(),
+                    message: "reorg in progress".into(),
+                    ..Default::default()
+                };
+                return (503, err.encode_to_vec());
+            }
+            (
+                404,
+                LotusError {
+                    code: "not_found".into(),
+                    message: format!("unhandled: {}", req.first_line),
+                    ..Default::default()
+                }
+                .encode_to_vec(),
+            )
         })
         .await;
 
-        let client = ChronikClient::new(base_url);
+        let client = ChronikClient::new(format!("{base_url}/"));
+        assert_eq!(client.base_url(), base_url);
 
         let st = client.status().await.unwrap();
-        assert_eq!(st.snapshot_token, "snap-42");
-        assert_eq!(st.data["ready"], true);
+        assert!(st.ready);
+        assert_eq!(st.generation, Some(42));
 
-        let blk = client
-            .block_by_height(100, Some(&st.snapshot_token))
-            .await
-            .unwrap();
-        assert_eq!(blk.data["height"], "100");
+        let blk = client.block_by_height(100, Some("snap-42")).await.unwrap();
+        assert_eq!(blk.snapshot_token, "snap-42");
+        assert_eq!(blk.block.unwrap().summary.unwrap().height, 100);
 
         let branch = client
-            .branch_outputs(&BranchOutputsRequest {
-                branch_root: "aa".into(),
-                snapshot_token: Some("snap-42".into()),
-                page_size: Some(25),
-                cursor: None,
-            })
+            .branch_outputs(
+                &BranchQueryRequest {
+                    any_branch: vec![vec![0xaa; 32]],
+                    page_size: Some(25),
+                    include_burn: Some(true),
+                    ..Default::default()
+                },
+                Some("snap-42"),
+            )
             .await
             .unwrap();
-        assert_eq!(branch.data["items"], serde_json::json!([]));
+        assert!(branch.exhausted);
+        assert!(branch.items.is_empty());
+
+        let utxos = client
+            .branch_utxos(
+                &BranchQueryRequest {
+                    any_branch: vec![vec![0xbb; 32]],
+                    ..Default::default()
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        assert_eq!(utxos.items.len(), 1);
+        assert_eq!(utxos.items[0].record.as_ref().unwrap().value, 5_000_000);
+
+        let tx_outs = client
+            .transaction_outputs(
+                "abcd",
+                QueryOptions {
+                    snapshot_token: Some("snap-42"),
+                    page_size: Some(10),
+                    cursor: Some("c1"),
+                },
+            )
+            .await
+            .unwrap();
+        assert!(tx_outs.exhausted);
+
+        let info = client.blockchain_info().await.unwrap();
+        assert_eq!(info.tip_height, 100);
 
         // 409 StaleSnapshot
         let err_409 = client
@@ -402,14 +753,23 @@ mod tests {
         ));
 
         // 404 NotFound
-        let err_404 = client.output_by_outpoint("missing", 0, None).await.unwrap_err();
-        assert!(matches!(err_404, ChronikError::NotFound { .. }));
+        let err_404 = client
+            .output_by_outpoint("missing", 0, None)
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            err_404,
+            ChronikError::NotFound { code: Some(ref c), .. } if c == "not_in_covered_chain"
+        ));
 
         // 503 Unavailable
         let err_503 = client
             .transaction_by_id("reorging", None)
             .await
             .unwrap_err();
-        assert!(matches!(err_503, ChronikError::Unavailable { .. }));
+        assert!(matches!(
+            err_503,
+            ChronikError::Unavailable { code: Some(ref c), .. } if c == "index_unavailable"
+        ));
     }
 }
