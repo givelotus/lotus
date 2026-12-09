@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:vase/features/home/home_page.dart';
+import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/features/contacts/contacts_page.dart';
+import 'package:vase/features/home/home_page.dart';
 import 'package:vase/features/request/request_page.dart';
 import 'package:vase/features/settings/settings_page.dart';
 
@@ -95,6 +97,9 @@ class _WalletPagerState extends State<WalletPager> {
   }
 
   void _pageChanged(int index) {
+    if (_index != index) {
+      HapticFeedback.selectionClick();
+    }
     setState(() => _index = index);
     // A route-driven transition may cross the scanner; don't replace the
     // requested URL with that intermediate page.
@@ -114,29 +119,80 @@ class _WalletPagerState extends State<WalletPager> {
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop && _index != 1) context.go('/');
     },
-    child: PageView(
-      key: const ValueKey('wallet-pages'),
-      controller: _controller,
-      onPageChanged: _pageChanged,
+    child: Stack(
       children: [
-        _KeptPage(
-          child:
-              widget.contactsBuilder?.call(() => context.go('/')) ??
-              ContactsPage(
-                active: _index == 0 && widget.location == '/contacts',
+        PageView(
+          key: const ValueKey('wallet-pages'),
+          controller: _controller,
+          onPageChanged: _pageChanged,
+          children: [
+            _KeptPage(
+              child:
+                  widget.contactsBuilder?.call(() => context.go('/')) ??
+                  ContactsPage(
+                    active: _index == 0 && widget.location == '/contacts',
+                    onBack: () => context.go('/'),
+                  ),
+            ),
+            HomePage(
+              active: _index == 1,
+              scannerBuilder: widget.scannerBuilder,
+              onContacts: () => context.go('/contacts'),
+              onReceive: () => context.go('/request'),
+            ),
+            _KeptPage(
+              child: RequestPage(
                 onBack: () => context.go('/'),
+                initialAmount: widget.initialRequestAmount,
               ),
+            ),
+          ],
         ),
-        HomePage(
-          active: _index == 1,
-          scannerBuilder: widget.scannerBuilder,
-          onContacts: () => context.go('/contacts'),
-          onReceive: () => context.go('/request'),
-        ),
-        _KeptPage(
-          child: RequestPage(
-            onBack: () => context.go('/'),
-            initialAmount: widget.initialRequestAmount,
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 8,
+          child: SafeArea(
+            top: false,
+            child: IgnorePointer(
+              child: Center(
+                child: Container(
+                  key: const ValueKey('wallet-pager-indicator'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: LotusTokens.darkSurfaceOverlay,
+                    borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+                    border: Border.all(color: LotusTokens.darkBorderDefault),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < _paths.length; i++)
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          curve: Curves.easeOutCubic,
+                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                          width: i == _index ? 18 : 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(
+                              LotusTokens.radiusPill,
+                            ),
+                            color: i == _index
+                                ? LotusTokens.darkAccentPrimary
+                                : LotusTokens.darkInkMuted.withValues(
+                                    alpha: 0.55,
+                                  ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ],
