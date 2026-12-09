@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/lotus_tokens.dart';
+import 'package:vase/widgets/lotus_segmented_pill.dart';
 import 'package:vase/crypto/recovery_code.dart' as lrc;
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/recovery_material.dart';
@@ -387,17 +388,18 @@ class _RecoveryPageState extends State<RecoveryPage>
       body: ListView(
         padding: const EdgeInsets.all(LotusTokens.space4),
         children: [
-          SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, label: Text('Recovery Code')),
-              ButtonSegment(value: true, label: Text('Restore')),
+          LotusSegmentedPill<bool>(
+            key: const ValueKey('recovery-mode-pill'),
+            selected: _restore,
+            options: const [
+              LotusSegmentedOption<bool>(value: false, label: 'Recovery Code'),
+              LotusSegmentedOption<bool>(value: true, label: 'Restore'),
             ],
-            selected: {_restore},
-            onSelectionChanged: _busy
+            onChanged: _busy
                 ? null
-                : (selection) {
+                : (next) {
                     _clearSecrets();
-                    setState(() => _restore = selection.first);
+                    setState(() => _restore = next);
                   },
           ),
           const SizedBox(height: LotusTokens.space5),

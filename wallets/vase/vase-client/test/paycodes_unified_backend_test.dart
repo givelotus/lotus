@@ -193,13 +193,23 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.text('Set request amount'), findsNothing);
+        expect(
+          find.byKey(const ValueKey('receive-set-amount-pill')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('This code does not include a requested amount.'),
+          findsNothing,
+        );
         expect(find.textContaining('ACN'), findsNothing);
 
         // Tap Address segment in the segmented pill
         await tester.tap(find.text('Address'));
         await tester.pumpAndSettle();
-        expect(find.text('Set request amount'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('receive-set-amount-pill')),
+          findsOneWidget,
+        );
       },
     );
 

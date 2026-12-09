@@ -155,8 +155,10 @@ void main() {
       wallet.balance = WalletBalance(balance: BigInt.zero);
       send.setPayment('unchanged', BigInt.from(7));
       await tester.pumpWidget(app(const RequestPage()));
-      await tester.ensureVisible(find.text('Set request amount'));
-      await tester.tap(find.text('Set request amount'));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('receive-set-amount-pill')),
+      );
+      await tester.tap(find.byKey(const ValueKey('receive-set-amount-pill')));
       await tester.pumpAndSettle();
       for (final label in ['1', '+', '2']) {
         await key(tester, label);
@@ -164,7 +166,7 @@ void main() {
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(find.byType(QrImageView), findsOneWidget);
-      expect(find.text('3 XPI'), findsOneWidget);
+      expect(find.text('Requesting 3 XPI'), findsOneWidget);
       expect(send.amount, BigInt.from(7));
       expect(send.address, 'unchanged');
       await tester.ensureVisible(find.byIcon(Icons.copy));
