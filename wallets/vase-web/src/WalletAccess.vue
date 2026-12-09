@@ -254,6 +254,7 @@ async function completePairedImport(payload) {
       await applyVasePairingBundleData(checkpoint.value, opened, {
         contacts: payload.contacts,
         shippingProfile: payload.shippingProfile,
+        passwordRecipesVault: payload.passwordRecipesVault,
       }).catch(() => {});
       password.value = confirmation.value = '';
       file.value = undefined;

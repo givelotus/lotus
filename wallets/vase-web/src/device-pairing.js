@@ -14,6 +14,11 @@ import {
 } from '@lotus/sync-pairing';
 import { normalizeContactLabel, saveContact } from './contacts.js';
 import { normalizeCustomerInfo, saveCustomerProfile } from './customer-profile.js';
+import {
+  decryptRecipeVault,
+  isValidEncryptedRecipeVault,
+  saveEncryptedRecipeVault,
+} from './password-vault.js';
 import { getRawExtensionApi, sendRuntimeMessage } from '../extension/runtime-adapter.js';
 
 export const VASE_PAIRING_APP_DOMAIN = 'vase-pair/v1';
@@ -182,6 +187,7 @@ export function buildVasePairingBundle({
   checkpoint,
   contacts = {},
   shippingProfile = null,
+  passwordRecipesVault = null,
   exportedAtMs = Date.now(),
 }) {
   if (!(seed instanceof Uint8Array) || seed.byteLength !== 32) {
@@ -192,6 +198,15 @@ export function buildVasePairingBundle({
   }
   const cleanContacts = sanitizeContactsRecord(contacts);
   const cleanShipping = normalizeCustomerInfo(shippingProfile);
+  const cleanRecipesVault = isValidEncryptedRecipeVault(passwordRecipesVault)
+    ? {
+        version: passwordRecipesVault.version,
+        domain: passwordRecipesVault.domain,
+        alg: passwordRecipesVault.alg,
+        iv: passwordRecipesVault.iv,
+        ciphertext: passwordRecipesVault.ciphertext,
+      }
+    : null;
   return {
     format: VASE_PAIRING_BUNDLE_FORMAT,
     version: 1,
@@ -200,6 +215,7 @@ export function buildVasePairingBundle({
     seedHex: bytesToHex(seed),
     ...(Object.keys(cleanContacts).length > 0 ? { contacts: cleanContacts } : {}),
     ...(Object.keys(cleanShipping).length > 0 ? { shippingProfile: cleanShipping } : {}),
+    ...(cleanRecipesVault ? { passwordRecipesVault: cleanRecipesVault } : {}),
   };
 }
 
@@ -219,18 +235,28 @@ export function parseVasePairingBundle(raw, expectedCheckpoint) {
   if (expectedCheckpoint && raw.checkpoint.trim() !== expectedCheckpoint.trim()) {
     throw new Error('This paired wallet belongs to a different Lotus network.');
   }
+  const passwordRecipesVault = isValidEncryptedRecipeVault(raw.passwordRecipesVault)
+    ? {
+        version: raw.passwordRecipesVault.version,
+        domain: raw.passwordRecipesVault.domain,
+        alg: raw.passwordRecipesVault.alg,
+        iv: raw.passwordRecipesVault.iv,
+        ciphertext: raw.passwordRecipesVault.ciphertext,
+      }
+    : null;
   return {
     seed: hexToBytes(raw.seedHex),
     checkpoint: raw.checkpoint.trim(),
     contacts: sanitizeContactsRecord(raw.contacts),
     shippingProfile: normalizeCustomerInfo(raw.shippingProfile),
+    ...(passwordRecipesVault ? { passwordRecipesVault } : {}),
   };
 }
 
 export async function applyVasePairingBundleData(
   checkpoint,
   seed,
-  { contacts = {}, shippingProfile = {} } = {},
+  { contacts = {}, shippingProfile = {}, passwordRecipesVault = null } = {},
   storage,
 ) {
   let contactsImported = 0;
@@ -245,7 +271,14 @@ export async function applyVasePairingBundleData(
     await saveCustomerProfile(seed, checkpoint, normalizedShipping, storage);
     shippingImported = true;
   }
-  return { contactsImported, shippingImported };
+  let passwordRecipesImported = false;
+  if (isValidEncryptedRecipeVault(passwordRecipesVault)) {
+    // Verify the encrypted recipe vault decrypts cleanly under the paired seed before storing.
+    await decryptRecipeVault(seed, passwordRecipesVault);
+    saveEncryptedRecipeVault(checkpoint, passwordRecipesVault, storage);
+    passwordRecipesImported = true;
+  }
+  return { contactsImported, shippingImported, passwordRecipesImported };
 }
 
 /**
@@ -291,6 +324,7 @@ export async function sendVaseDeviceBundle({
   checkpoint,
   contacts,
   shippingProfile,
+  passwordRecipesVault,
   signal,
   pollIntervalMs,
   timeoutMs,
@@ -302,6 +336,7 @@ export async function sendVaseDeviceBundle({
     checkpoint,
     contacts,
     shippingProfile,
+    passwordRecipesVault,
   });
   return sendAccountOverRelay({
     client,
