@@ -1,0 +1,280 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createServer } from 'vite';
+
+const bytes = (fill) => new Uint8Array(32).fill(fill);
+
+function makeMemoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => { map.set(k, String(v)); },
+    removeItem: (k) => { map.delete(k); },
+  };
+}
+
+async function withViteModules(fn) {
+  const server = await createServer({
+    configFile: 'vite.live.config.js',
+    server: { middlewareMode: true, watch: null, hmr: false },
+    appType: 'custom',
+  });
+  try {
+    const giftMod = await server.ssrLoadModule('/src/gift-claim.js');
+    const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');
+    const networkMod = await server.ssrLoadModule('/src/lotus-wallet/network.ts');
+    const sdkMod = await server.ssrLoadModule('#lotus-sdk/lotus-v2.ts');
+    await fn({ giftMod, walletMod, networkMod, sdkMod });
+  } finally {
+    await server.close();
+  }
+}
+
+test('GiftClaim compiles real lotus/contract-artifact/2, enforces dust + claim fee, and strips #k from location', async () => {
+  await withViteModules(async ({ giftMod, sdkMod }) => {
+    const {
+      GIFT_CLAIM_DUST_LIMIT_ATOMS,
+      assertGiftClaimNetwork,
+      assertGiftFundingAmount,
+      buildGiftClaimArtifact,
+      buildGiftClaimUrl,
+      consumeClaimHashFromLocation,
+      estimateGiftClaimFeeAtoms,
+      parseGiftClaimFragment,
+      redactGiftSecret,
+    } = giftMod;
+    const { LOTUS_V2_REGTEST } = sdkMod;
+
+    const claimKeyHex = 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9';
+    const refundKeyHex = 'e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13';
+    const artifact = buildGiftClaimArtifact({
+      claimKeyHex,
+      refundKeyHex,
+      refundHeight: 5000n,
+    });
+    assert.equal(artifact.schema, 'lotus/contract-artifact/2');
+    assert.equal(artifact.contract, 'GiftClaim');
+    assert.deepEqual(artifact.methods.map((m) => m.name), ['claim', 'refund']);
+
+    const claimFee = estimateGiftClaimFeeAtoms({
+      chain: LOTUS_V2_REGTEST,
+      artifact,
+      giftAtoms: 100_000n,
+    });
+    assert.ok(claimFee > 0n);
+
+    // Reject gift below dust + claimFee
+    assert.throws(
+      () => assertGiftFundingAmount(GIFT_CLAIM_DUST_LIMIT_ATOMS + claimFee - 1n, claimFee, GIFT_CLAIM_DUST_LIMIT_ATOMS),
+      /at least/,
+    );
+    assertGiftFundingAmount(GIFT_CLAIM_DUST_LIMIT_ATOMS + claimFee, claimFee, GIFT_CLAIM_DUST_LIMIT_ATOMS);
+
+    // Build & parse URL + immediate replaceState hash stripping
+    const claimSecret = bytes(7);
+    const refundPub = bytes(9);
+    const txid = 'ab'.repeat(32);
+    const url = buildGiftClaimUrl({
+      network: 'regtest',
+      claimSecretBytes: claimSecret,
+      refundPubkeyBytes: refundPub,
+      refundHeight: 5000n,
+      txid,
+      vout: 0,
+      note: 'Happy birthday!',
+    });
+    assert.match(url, /^https:\/\/xpi\.cash\/c#v=1&/);
+
+    const hashPart = url.slice(url.indexOf('#'));
+    const replaceCalls = [];
+    const fakeLocation = { pathname: '/claim', search: '', hash: hashPart };
+    const fakeHistory = {
+      replaceState: (_state, _title, nextUrl) => {
+        replaceCalls.push(nextUrl);
+        fakeLocation.hash = '';
+      },
+    };
+    const parsed = consumeClaimHashFromLocation(fakeLocation, fakeHistory);
+    assert.equal(replaceCalls.length, 1);
+    assert.equal(replaceCalls[0], '/claim');
+    assert.equal(fakeLocation.hash, '');
+    assert.equal(parsed.network, 'regtest');
+    assert.equal(parsed.txid, txid);
+    assert.equal(parsed.vout, 0);
+    assert.equal(parsed.refundHeight, 5000n);
+    assert.equal(parsed.note, 'Happy birthday!');
+
+    // Network mismatch & #fragment-only enforcement fail closed
+    assert.throws(() => assertGiftClaimNetwork('testnet', 'mainnet'), /This gift is for testnet/);
+    assert.throws(() => parseGiftClaimFragment('https://xpi.cash/c#v=2&n=regtest'), /Unsupported gift claim version/);
+    assert.throws(() => parseGiftClaimFragment(`?${hashPart.slice(1)}`), /#fragment/);
+    assert.throws(() => parseGiftClaimFragment(`https://xpi.cash/c?${hashPart.slice(1)}`), /#fragment/);
+
+    // Redaction scrubs #k from logs/errors
+    const redacted = redactGiftSecret(`Error opening ${url}`);
+    assert.equal(redacted.includes(bytes(7).toString()), false);
+    assert.match(redacted, /k=\[REDACTED\]/);
+  });
+});
+
+test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >= refund_height', async () => {
+  await withViteModules(async ({ giftMod, walletMod, networkMod, sdkMod }) => {
+    const {
+      buildGiftClaimArtifact,
+      claimGift,
+      createAndFundGift,
+      listPendingGifts,
+      parseGiftClaimFragment,
+      refundGift,
+    } = giftMod;
+    const { LotusV2Wallet, memoryLotusV2WalletStore } = walletMod;
+    const { lotusV2AddressRoot } = networkMod;
+    const { LOTUS_V2_REGTEST, decodeLotusV2Transaction } = sdkMod;
+
+    const checkpoint = { height: 0, hash: '11'.repeat(32) };
+    let senderFirstAddress = '';
+    let tipHeightValue = 200;
+    const broadcastedRaw = [];
+    const contractUtxos = new Map();
+
+    const indexer = {
+      listUnspent: async (root) => {
+        if (root === lotusV2AddressRoot('regtest', senderFirstAddress)) {
+          return [{ txid: '22'.repeat(32), outIdx: 0, value: 20_000_000n, height: 1, coinbase: false }];
+        }
+        return contractUtxos.get(root) ?? [];
+      },
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      transactionState: async (id) => (
+        broadcastedRaw.some((entry) => entry.txid === id) ? 'confirmed' : 'unknown'
+      ),
+      broadcast: async (raw) => {
+        const decoded = decodeLotusV2Transaction(LOTUS_V2_REGTEST, networkMod.fromHex(raw));
+        // Compute txid via networkMod or store raw; we'll track the last broadcasted raw
+        broadcastedRaw.push({ raw, decoded, txid: '' });
+      },
+      blockHash: async () => checkpoint.hash,
+      tipHeight: async () => tipHeightValue,
+    };
+
+    const seed = bytes(55);
+    const senderWallet = await LotusV2Wallet.create({
+      chainIdentifier: 'lotus-v2-regtest',
+      seed,
+      indexer,
+      checkpoint,
+      storeFor: (addr) => {
+        senderFirstAddress = addr;
+        return memoryLotusV2WalletStore();
+      },
+    });
+
+    const storage = makeMemoryStorage();
+    const created = await createAndFundGift({
+      wallet: senderWallet,
+      chain: LOTUS_V2_REGTEST,
+      seed,
+      checkpoint: checkpoint.hash,
+      giftAtoms: 2_000_000n,
+      expiryBlocks: 100,
+      note: 'For Alice',
+      recipientLabel: 'Alice',
+      storage,
+    });
+
+    assert.equal(broadcastedRaw.length, 1);
+    broadcastedRaw[0].txid = created.gift.txid;
+    const fundingBytes = networkMod.fromHex(broadcastedRaw[0].raw).length;
+    assert.ok(
+      created.feeAtoms >= BigInt(fundingBytes) * walletMod.LOTUS_V2_FEE_PER_BYTE,
+      `Funding fee ${created.feeAtoms} must cover ${fundingBytes} bytes`,
+    );
+
+    // Pending Gifts persisted BEFORE returning shareUrl, and contains zero #k secret
+    const pending = listPendingGifts(checkpoint.hash, storage);
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].txid, created.gift.txid);
+    assert.equal(pending[0].refundHeight, '300');
+    assert.equal(JSON.stringify(pending).includes('claimSecret'), false);
+
+    const parsed = parseGiftClaimFragment(created.shareUrl);
+    const artifact = buildGiftClaimArtifact({
+      claimKeyHex: parsed.claimPubkeyHex,
+      refundKeyHex: parsed.refundPubkeyHex,
+      refundHeight: parsed.refundHeight,
+    });
+
+    // Seed contract UTXO in mock Chronik
+    contractUtxos.set(artifact.policy.root, [
+      { txid: created.gift.txid, outIdx: 0, value: 2_000_000n, height: 201, coinbase: false },
+    ]);
+
+    // Recipient claims
+    const recipientWallet = await LotusV2Wallet.create({
+      chainIdentifier: 'lotus-v2-regtest',
+      seed: bytes(66),
+      indexer: { ...indexer, listUnspent: async () => [] },
+      checkpoint,
+      storeFor: () => memoryLotusV2WalletStore(),
+    });
+    const destAddr = recipientWallet.localReceiveAddress().raw;
+
+    const claimed = await claimGift({
+      chain: LOTUS_V2_REGTEST,
+      indexer,
+      parsedLink: parsed,
+      destinationAddress: destAddr,
+    });
+    assert.equal(broadcastedRaw.length, 2);
+    assert.ok(claimed.sweptAtoms > 1_900_000n);
+    assert.equal(claimed.sweptAtoms + claimed.feeAtoms, 2_000_000n);
+
+    // Once UTXO is spent, opening the same link fails cleanly with "This gift has already been claimed"
+    contractUtxos.set(artifact.policy.root, []);
+    const reparsed = parseGiftClaimFragment(created.shareUrl);
+    await assert.rejects(
+      () => claimGift({
+        chain: LOTUS_V2_REGTEST,
+        indexer,
+        parsedLink: reparsed,
+        destinationAddress: destAddr,
+      }),
+      /This gift has already been claimed/,
+    );
+
+    // Test refund branch: restore UTXO, verify refund fails before height 300 and succeeds at 300
+    contractUtxos.set(artifact.policy.root, [
+      { txid: created.gift.txid, outIdx: 0, value: 2_000_000n, height: 201, coinbase: false },
+    ]);
+    tipHeightValue = 299;
+    await assert.rejects(
+      () => refundGift({
+        chain: LOTUS_V2_REGTEST,
+        indexer,
+        seed,
+        giftRecord: pending[0],
+        destinationAddress: senderFirstAddress,
+        checkpoint: checkpoint.hash,
+        storage,
+      }),
+      /Reclaimable at block 300/,
+    );
+
+    tipHeightValue = 300;
+    const refunded = await refundGift({
+      chain: LOTUS_V2_REGTEST,
+      indexer,
+      seed,
+      giftRecord: pending[0],
+      destinationAddress: senderFirstAddress,
+      checkpoint: checkpoint.hash,
+      storage,
+    });
+    assert.equal(broadcastedRaw.length, 3);
+    assert.deepEqual(broadcastedRaw[2].decoded.lock, { kind: 1, value: 300n });
+    assert.ok(refunded.refundedAtoms > 1_900_000n);
+    const updatedPending = listPendingGifts(checkpoint.hash, storage);
+    assert.equal(updatedPending[0].status, 'refunded');
+  });
+});
