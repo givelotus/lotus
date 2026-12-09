@@ -10,8 +10,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
+
+var claimPathIDRe = regexp.MustCompile(`^/claim/[A-Za-z0-9_-]{6,32}$`)
 
 // newVaseStaticHandler serves a built Vase web/PWA static directory with
 // Safari-safe caching headers, `/live.html` root aliasing, `sw.js` &
@@ -60,10 +63,10 @@ func newVaseStaticHandler(dir string) (http.Handler, error) {
 
 		var rel string
 		var noStoreEntry bool
-		switch cleanPath {
-		case "/", "/live.html":
+		switch {
+		case cleanPath == "/" || cleanPath == "/live.html":
 			rel = "index.html"
-		case "/send", "/auth", "/pair", "/claim":
+		case cleanPath == "/send" || cleanPath == "/auth" || cleanPath == "/pair" || cleanPath == "/claim" || claimPathIDRe.MatchString(cleanPath):
 			rel = "index.html"
 			noStoreEntry = true
 		default:
