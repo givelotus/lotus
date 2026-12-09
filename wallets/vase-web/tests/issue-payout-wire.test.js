@@ -5,6 +5,7 @@ import {
   encodeLotusV2Transaction, lotusV2TransactionIdentities,
 } from '@frank/nakamoto/lotus-v2'
 import review from '../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
+import networkProfiles from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' }
 import vectors from '../../../sdk/fixtures/vase-v2-regtest/lotus_v2_address.json' with { type: 'json' }
 import { parseLiveRecipient } from '../src/live-payment.js'
 import { qualifiedHostedPaymentChain } from '../src/payment-chain.js'
@@ -85,4 +86,16 @@ test('the wire matcher requires every output to be an exact recipient or the sin
   assert.throws(() => shared.assertRecipients([alice], amount), /outputs differ/)
   const conditional = { ...output(alice), stateRoot: new Uint8Array(32).fill(9) }
   assert.throws(() => inspectIssuePayout(wire([conditional, output(bob)]), change), /plain native address/)
+})
+
+test('qualifiedHostedPaymentChain maps canonical lotus-public-testnet-2 to the frozen SDK protocolId', () => {
+  const id = 'lotus-public-testnet-2'
+  const expectedProfile = networkProfiles.profiles[id]
+  assert.ok(expectedProfile, 'Expected lotus-public-testnet-2 in docs/lotus/network-profiles/v1.json')
+  const { chain, profile } = qualifiedHostedPaymentChain(id, expectedProfile.block_1_rpc_hex, networkProfiles)
+  assert.equal(profile.signing_chain_id_hex, expectedProfile.signing_chain_id_hex)
+  assert.equal(chain.protocolId, 'lotus-v2-public-testnet-2')
+  assert.equal(chain.chainId, expectedProfile.signing_chain_id_hex)
+  assert.equal(chain.address.hrp, 'txpi')
+  assert.ok(Object.isFrozen(chain))
 })
