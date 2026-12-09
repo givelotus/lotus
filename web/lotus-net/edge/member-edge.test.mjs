@@ -1019,3 +1019,165 @@ test('AASA manifest uses real Apple Team ID and public _headers/_redirects suppo
   assert.match(redirects, /^\/c\s+https:\/\/wallet\.lotus\.net\/claim\s+302$/m)
   assert.match(redirects, /^\/c\/\*\s+https:\/\/wallet\.lotus\.net\/claim\/:splat\s+302$/m)
 })
+
+test('GET /api/network-pulse rejects non-GET with 405 and unexpected query params with 404 without calling upstream', async () => {
+  let upstreamCalled = false
+  await withMockFetch(async () => {
+    upstreamCalled = true
+    return Response.json({ height: 1 })
+  }, async () => {
+    for (const method of ['POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']) {
+      const res = await worker.fetch(
+        new Request(`${SITE_ORIGIN}/api/network-pulse`, { method }),
+        {},
+      )
+      assert.equal(res.status, 405, `expected 405 for ${method}`)
+      assert.equal(res.headers.get('allow'), 'GET')
+      assert.equal(res.headers.get('cache-control'), 'no-store')
+      assert.equal(res.headers.get('x-content-type-options'), 'nosniff')
+    }
+
+    const queryRes = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/api/network-pulse?foo=bar`),
+      {},
+    )
+    assert.equal(queryRes.status, 404)
+    assert.equal(queryRes.headers.get('cache-control'), 'no-store')
+    assert.equal(upstreamCalled, false)
+  })
+})
+
+test('GET /api/network-pulse parses Explorer status JSON, strips cookies/auth, and sets public cache headers', async () => {
+  let capturedUrl = null
+  let capturedInit = null
+  await withMockFetch(async (url, init) => {
+    capturedUrl = String(url)
+    capturedInit = init
+    const headers = new Headers({
+      'content-type': 'application/json; charset=utf-8',
+      'set-cookie': 'evil=1; Path=/; HttpOnly',
+    })
+    return new Response(JSON.stringify({
+      api_version: '1',
+      ready: true,
+      indexed_anchor: { block_id: 'a'.repeat(64), height: '14829' },
+    }), { status: 200, headers })
+  }, async () => {
+    const res = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/api/network-pulse`, {
+        method: 'GET',
+        headers: {
+          cookie: '__Host-lotus.citizens_session=secret_tok',
+          authorization: 'Bearer secret_bearer',
+          origin: 'https://lotus.net',
+          'x-lotus-citizens-edge': 'spoofed',
+        },
+      }),
+      { LOTUS_MEMBER_EDGE_ENABLED: '0' },
+    )
+
+    assert.equal(capturedUrl, 'https://explorer.lotus.net/v1/explorer/status')
+    assert.equal(capturedInit.method, 'GET')
+    assert.equal(capturedInit.redirect, 'manual')
+    assert.ok(capturedInit.signal instanceof AbortSignal)
+    assert.equal(capturedInit.headers.get('cookie'), null)
+    assert.equal(capturedInit.headers.get('authorization'), null)
+    assert.equal(capturedInit.headers.get('origin'), null)
+    assert.equal(capturedInit.headers.get('x-lotus-citizens-edge'), null)
+    assert.equal(capturedInit.headers.get('accept'), 'application/json')
+
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('cache-control'), 'public, max-age=15, s-maxage=30')
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff')
+    assert.equal(res.headers.get('referrer-policy'), 'no-referrer')
+    assert.deepEqual(res.headers.getSetCookie(), [])
+
+    const body = await res.json()
+    assert.equal(body.live, true)
+    assert.equal(body.height, 14829)
+    assert.equal(body.finalityLabel, '<1s')
+    assert.equal(body.headerBytes, 134)
+    assert.equal(Number.isNaN(Date.parse(body.updatedAt)), false)
+  })
+})
+
+test('GET /api/network-pulse supports custom LOTUS_EXPLORER_ORIGIN, /v2/explorer/v1 fallback, and HTML height parsing', async () => {
+  const seenUrls = []
+  await withMockFetch(async (url) => {
+    seenUrls.push(String(url))
+    if (String(url).endsWith('/v1/explorer/status')) {
+      return new Response('Not found', { status: 404 })
+    }
+    return Response.json({ height: 9001 })
+  }, async () => {
+    const res = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/api/network-pulse`),
+      { LOTUS_EXPLORER_ORIGIN: 'https://testnet-explorer.lotus.net/' },
+    )
+    assert.equal(res.status, 200)
+    assert.deepEqual(seenUrls, [
+      'https://testnet-explorer.lotus.net/v1/explorer/status',
+      'https://testnet-explorer.lotus.net/v2/explorer/v1/status',
+    ])
+    const body = await res.json()
+    assert.equal(body.live, true)
+    assert.equal(body.height, 9001)
+    assert.equal(body.finalityLabel, '<1s')
+    assert.equal(body.headerBytes, 134)
+  })
+
+  await withMockFetch(async () => {
+    return new Response('<html><body><span>Block #777</span></body></html>', {
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    })
+  }, async () => {
+    const res = await worker.fetch(new Request(`${SITE_ORIGIN}/api/network-pulse`), {})
+    assert.equal(res.status, 200)
+    const body = await res.json()
+    assert.equal(body.live, true)
+    assert.equal(body.height, 777)
+  })
+})
+
+test('GET /api/network-pulse always returns 200 graceful { live: false } fallback on upstream error, timeout, unready, or invalid origin', async () => {
+  const errorMocks = [
+    async () => Response.json({ api_version: '1', ready: false, indexed_anchor: { height: '50' } }),
+    async () => new Response('Server error', { status: 500 }),
+    async () => new Response(null, { status: 302, headers: { location: 'https://evil.example/' } }),
+    async () => new Response('{not valid json', { status: 200, headers: { 'content-type': 'application/json' } }),
+    async () => { throw new DOMException('The operation was aborted due to timeout', 'TimeoutError') },
+    async () => { throw new TypeError('fetch failed') },
+  ]
+
+  for (const mock of errorMocks) {
+    await withMockFetch(mock, async () => {
+      const res = await worker.fetch(new Request(`${SITE_ORIGIN}/api/network-pulse`), {})
+      assert.equal(res.status, 200)
+      assert.equal(res.headers.get('cache-control'), 'public, max-age=15, s-maxage=30')
+      assert.equal(res.headers.get('x-content-type-options'), 'nosniff')
+      const body = await res.json()
+      assert.equal(body.live, false)
+      assert.equal(body.height, null)
+      assert.equal(body.finalityLabel, '<1s')
+      assert.equal(body.headerBytes, 134)
+      assert.equal(Number.isNaN(Date.parse(body.updatedAt)), false)
+    })
+  }
+
+  let upstreamCalled = false
+  await withMockFetch(async () => {
+    upstreamCalled = true
+    return Response.json({ height: 1 })
+  }, async () => {
+    const badOriginRes = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/api/network-pulse`),
+      { LOTUS_EXPLORER_ORIGIN: 'http://127.0.0.1:8080' },
+    )
+    assert.equal(badOriginRes.status, 200)
+    const body = await badOriginRes.json()
+    assert.equal(body.live, false)
+    assert.equal(body.height, null)
+    assert.equal(upstreamCalled, false)
+  })
+})

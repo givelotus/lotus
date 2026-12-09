@@ -1,4 +1,8 @@
 const DEFAULT_SITE_ORIGIN = 'https://lotus.net'
+const DEFAULT_EXPLORER_ORIGIN = 'https://explorer.lotus.net'
+const NETWORK_PULSE_TIMEOUT_MS = 2500
+const NETWORK_PULSE_HEADER_BYTES = 134
+const NETWORK_PULSE_FINALITY_LABEL = '<1s'
 const SESSION_COOKIE_NAME = '__Host-lotus.citizens_session'
 const PASSKEY_COOKIE_NAME = '__Host-lotus.passkey_ceremony'
 const VASE_POLL_COOKIE_NAME = '__Host-lotus.vase_poll'
@@ -144,6 +148,134 @@ function apiHeaders() {
 
 function jsonError(status, message) {
   return Response.json({ error: message }, { status, headers: apiHeaders() })
+}
+
+function parseNonNegativeSafeInt(value) {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? value : null
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!/^(0|[1-9]\d{0,15})$/.test(trimmed)) return null
+    const parsed = Number(trimmed)
+    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null
+  }
+  return null
+}
+
+function extractExplorerHeight(payload) {
+  if (typeof payload === 'string') {
+    const trimmed = payload.trim()
+    if (trimmed.startsWith('{')) {
+      try {
+        return extractExplorerHeight(JSON.parse(trimmed))
+      } catch {
+        // Fall through to text/HTML pattern matching.
+      }
+    }
+    const jsonLike = trimmed.match(/"(?:indexed_anchor|authoritative_anchor)"\s*:\s*\{[^}]{0,240}?"height"\s*:\s*"?(0|[1-9]\d{0,11})"?/i)
+      ?? trimmed.match(/"?(?:height|blockHeight|tipHeight|blocks)"?\s*:\s*"?(0|[1-9]\d{0,11})"?/i)
+      ?? trimmed.match(/\bblock\s*#\s*(0|[1-9]\d{0,11})\b/i)
+    return jsonLike ? parseNonNegativeSafeInt(jsonLike[1]) : null
+  }
+
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return null
+  }
+
+  const candidates = [
+    payload.indexed_anchor?.height,
+    payload.authoritative_anchor?.height,
+    payload.snapshot?.height,
+    payload.data?.height,
+    payload.chain?.height,
+    payload.height,
+    payload.blockHeight,
+    payload.tipHeight,
+    payload.blocks,
+  ]
+  for (const candidate of candidates) {
+    const parsed = parseNonNegativeSafeInt(candidate)
+    if (parsed !== null) return parsed
+  }
+  return null
+}
+
+function networkPulseResponse(live, height) {
+  const headers = new Headers({
+    'cache-control': 'public, max-age=15, s-maxage=30',
+    'referrer-policy': 'no-referrer',
+    'x-content-type-options': 'nosniff',
+  })
+  return Response.json(
+    {
+      live: Boolean(live),
+      height: parseNonNegativeSafeInt(height),
+      finalityLabel: NETWORK_PULSE_FINALITY_LABEL,
+      headerBytes: NETWORK_PULSE_HEADER_BYTES,
+      updatedAt: new Date().toISOString(),
+    },
+    { status: 200, headers },
+  )
+}
+
+async function handleNetworkPulse(request, env, url) {
+  if (request.method !== 'GET') {
+    const headers = apiHeaders()
+    headers.set('allow', 'GET')
+    return Response.json({ error: 'Method not allowed.' }, { status: 405, headers })
+  }
+
+  if (url.search) {
+    return jsonError(404, 'Route unavailable.')
+  }
+
+  const rawExplorerOrigin = typeof env.LOTUS_EXPLORER_ORIGIN === 'string'
+    ? env.LOTUS_EXPLORER_ORIGIN.replace(/\/+$/, '')
+    : DEFAULT_EXPLORER_ORIGIN
+  const explorerOrigin = parseExactHttpsOrigin(rawExplorerOrigin)
+  if (!explorerOrigin) {
+    return networkPulseResponse(false, null)
+  }
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), NETWORK_PULSE_TIMEOUT_MS)
+  try {
+    const upstreamHeaders = new Headers({ accept: 'application/json' })
+    let upstream = await fetch(new URL('/v1/explorer/status', explorerOrigin), {
+      method: 'GET',
+      headers: upstreamHeaders,
+      redirect: 'manual',
+      signal: controller.signal,
+    })
+    if (upstream.status === 404) {
+      upstream = await fetch(new URL('/v2/explorer/v1/status', explorerOrigin), {
+        method: 'GET',
+        headers: upstreamHeaders,
+        redirect: 'manual',
+        signal: controller.signal,
+      })
+    }
+    if (!upstream.ok) {
+      return networkPulseResponse(false, null)
+    }
+
+    const type = mediaType(upstream.headers.get('content-type'))
+    if (type === 'application/json' || type === 'text/json') {
+      const data = await upstream.json()
+      if (data && typeof data === 'object' && data.ready === false) {
+        return networkPulseResponse(false, null)
+      }
+      return networkPulseResponse(true, extractExplorerHeight(data))
+    }
+
+    const text = await upstream.text()
+    return networkPulseResponse(true, extractExplorerHeight(text))
+  } catch {
+    return networkPulseResponse(false, null)
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 function extractSessionCookie(cookieHeader) {
@@ -682,6 +814,10 @@ export default {
     const siteOrigin = parseExactHttpsOrigin(env.LOTUS_SITE_ORIGIN ?? DEFAULT_SITE_ORIGIN)
     if (!siteOrigin || url.origin !== siteOrigin) {
       return jsonError(404, 'Account route unavailable.')
+    }
+
+    if (url.pathname === '/api/network-pulse') {
+      return handleNetworkPulse(request, env, url)
     }
 
     const matched = matchAllowedRoute(url, request.method, env)
