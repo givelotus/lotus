@@ -1,9 +1,16 @@
 export const CONTACT_LABEL_MAX_LENGTH = 40;
+export const CONTACT_NOTES_MAX_LENGTH = 500;
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const LOTUS_ADDRESS_RE = /^(xpi|txpi|rxpi)1[023456789acdefghjklmnpqrstuvwxyz]{38,90}$/;
+const BIP47_PAYMENT_CODE_RE = /^PM8T[1-9A-HJ-NP-Za-km-z]{108,116}$/;
 
 export function contactsStorageKey(checkpoint) {
   return typeof checkpoint === 'string' && checkpoint ? `vase-contacts:1:${checkpoint}` : '';
+}
+
+export function contactNotesStorageKey(checkpoint) {
+  return typeof checkpoint === 'string' && checkpoint ? `vase-contact-notes:1:${checkpoint}` : '';
 }
 
 function normalizeAddress(address) {
@@ -16,6 +23,16 @@ export function normalizeContactLabel(label) {
     .replace(/[\u0000-\u001f\u007f]+/g, ' ')
     .trim()
     .slice(0, CONTACT_LABEL_MAX_LENGTH)
+    .trim();
+}
+
+export function normalizeContactNotes(notes) {
+  if (typeof notes !== 'string') return '';
+  return notes
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+/g, '')
+    .trim()
+    .slice(0, CONTACT_NOTES_MAX_LENGTH)
     .trim();
 }
 
@@ -73,14 +90,87 @@ function writeContactMap(checkpoint, map, storage) {
   }
 }
 
+function readNotesMap(checkpoint, storage) {
+  const key = contactNotesStorageKey(checkpoint);
+  const store = resolveStorage(storage);
+  if (!key || !store) return Object.create(null);
+  try {
+    const raw = store.getItem(key);
+    if (!raw) return Object.create(null);
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return Object.create(null);
+    }
+    const clean = Object.create(null);
+    for (const [rawAddress, rawNotes] of Object.entries(parsed)) {
+      const address = normalizeAddress(rawAddress);
+      const notes = normalizeContactNotes(rawNotes);
+      if (!address || !notes || FORBIDDEN_KEYS.has(address)) continue;
+      clean[address] = notes;
+    }
+    return clean;
+  } catch {
+    return Object.create(null);
+  }
+}
+
+function writeNotesMap(checkpoint, map, storage) {
+  const key = contactNotesStorageKey(checkpoint);
+  const store = resolveStorage(storage);
+  if (!key || !store) return false;
+  try {
+    const entries = Object.entries(map);
+    if (entries.length === 0) {
+      store.removeItem(key);
+    } else {
+      const plain = {};
+      for (const [address, notes] of entries) {
+        if (!FORBIDDEN_KEYS.has(address)) plain[address] = notes;
+      }
+      store.setItem(key, JSON.stringify(plain));
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function getContactsMap(checkpoint, storage) {
   return readContactMap(checkpoint, storage);
 }
 
+export function getContactNotes(checkpoint, address, storage) {
+  const normalized = normalizeAddress(address);
+  if (!normalized || FORBIDDEN_KEYS.has(normalized)) return '';
+  const map = readNotesMap(checkpoint, storage);
+  return map[normalized] ?? '';
+}
+
+export function saveContactNotes(checkpoint, address, notes, storage) {
+  const normalized = normalizeAddress(address);
+  if (!normalized || FORBIDDEN_KEYS.has(normalized) || !contactNotesStorageKey(checkpoint)) return '';
+  const cleaned = normalizeContactNotes(notes);
+  const map = readNotesMap(checkpoint, storage);
+  if (!cleaned) {
+    if (Object.prototype.hasOwnProperty.call(map, normalized)) {
+      delete map[normalized];
+      writeNotesMap(checkpoint, map, storage);
+    }
+    return '';
+  }
+  map[normalized] = cleaned;
+  writeNotesMap(checkpoint, map, storage);
+  return cleaned;
+}
+
 export function listContacts(checkpoint, storage) {
   const map = readContactMap(checkpoint, storage);
+  const notesMap = readNotesMap(checkpoint, storage);
   return Object.entries(map)
-    .map(([address, label]) => ({ address, label }))
+    .map(([address, label]) => {
+      const notes = notesMap[address];
+      return notes ? { address, label, notes } : { address, label };
+    })
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })
       || a.address.localeCompare(b.address));
 }
@@ -115,10 +205,15 @@ export function removeContact(checkpoint, address, storage) {
   const map = readContactMap(checkpoint, storage);
   if (!Object.prototype.hasOwnProperty.call(map, normalized)) return false;
   delete map[normalized];
+  const notesMap = readNotesMap(checkpoint, storage);
+  if (Object.prototype.hasOwnProperty.call(notesMap, normalized)) {
+    delete notesMap[normalized];
+    writeNotesMap(checkpoint, notesMap, storage);
+  }
   return writeContactMap(checkpoint, map, storage);
 }
 
-export function updateContact(checkpoint, oldAddress, newAddress, newLabel, storage) {
+export function updateContact(checkpoint, oldAddress, newAddress, newLabel, storage, notes) {
   const normalizedOld = normalizeAddress(oldAddress);
   const normalizedNew = normalizeAddress(newAddress);
   const cleaned = normalizeContactLabel(newLabel);
@@ -131,6 +226,8 @@ export function updateContact(checkpoint, oldAddress, newAddress, newLabel, stor
     return null;
   }
   const map = readContactMap(checkpoint, storage);
+  const notesMap = readNotesMap(checkpoint, storage);
+  const existingNote = normalizedOld && !FORBIDDEN_KEYS.has(normalizedOld) ? notesMap[normalizedOld] : '';
   if (
     normalizedOld
     && normalizedOld !== normalizedNew
@@ -138,21 +235,48 @@ export function updateContact(checkpoint, oldAddress, newAddress, newLabel, stor
     && Object.prototype.hasOwnProperty.call(map, normalizedOld)
   ) {
     delete map[normalizedOld];
+    if (Object.prototype.hasOwnProperty.call(notesMap, normalizedOld)) {
+      delete notesMap[normalizedOld];
+    }
   }
   map[normalizedNew] = cleaned;
   writeContactMap(checkpoint, map, storage);
-  return { address: normalizedNew, label: cleaned };
+  let savedNotes = '';
+  if (notes !== undefined) {
+    savedNotes = normalizeContactNotes(notes);
+    if (savedNotes) notesMap[normalizedNew] = savedNotes;
+    else delete notesMap[normalizedNew];
+    writeNotesMap(checkpoint, notesMap, storage);
+  } else if (existingNote) {
+    savedNotes = existingNote;
+    notesMap[normalizedNew] = existingNote;
+    writeNotesMap(checkpoint, notesMap, storage);
+  }
+  return savedNotes
+    ? { address: normalizedNew, label: cleaned, notes: savedNotes }
+    : { address: normalizedNew, label: cleaned };
 }
 
 export function isPaymentCodeAddress(address) {
   if (typeof address !== 'string') return false;
-  const text = address.trim().toLowerCase();
+  const trimmed = address.trim();
+  if (BIP47_PAYMENT_CODE_RE.test(trimmed)) return true;
+  const text = trimmed.toLowerCase();
   const split = text.lastIndexOf('1');
   if (split <= 0) return false;
   const hrp = text.slice(0, split);
   if (hrp !== 'xpi' && hrp !== 'txpi' && hrp !== 'rxpi') return false;
   const body = text.slice(split + 1);
   return body.length === 112 && body[0] === 'z';
+}
+
+export function detectContactAddressKind(address) {
+  if (typeof address !== 'string') return null;
+  const trimmed = address.trim();
+  if (!trimmed) return null;
+  if (isPaymentCodeAddress(trimmed)) return 'payment-code';
+  if (LOTUS_ADDRESS_RE.test(trimmed.toLowerCase())) return 'address';
+  return null;
 }
 
 export function contactInitials(label) {
@@ -179,7 +303,8 @@ export function filterContacts(contacts, query) {
   return contacts.filter((contact) => {
     const label = typeof contact?.label === 'string' ? contact.label.toLowerCase() : '';
     const address = typeof contact?.address === 'string' ? contact.address.toLowerCase() : '';
-    return label.includes(needle) || address.includes(needle);
+    const notes = typeof contact?.notes === 'string' ? contact.notes.toLowerCase() : '';
+    return label.includes(needle) || address.includes(needle) || notes.includes(needle);
   });
 }
 
