@@ -1213,6 +1213,60 @@ Uses the exact canonical BIP-340 test vector from
    }
    ```
 
+### 6. Relying party reference flow (Extension -> Mobile Fragment -> Desktop QR + Poll)
+
+A relying party SHOULD present a single **Sign in with Vase** button that
+automatically selects the optimal transport without forcing users to know
+whether they have a browser extension or native mobile app installed:
+
+1. **Step 1 — Stealth extension probe (`300`–`500 ms`):**
+   - On explicit user click, attempt `connectWallet({ timeoutMs: 400 })` over
+     W3C `MessageChannel`.
+   - If the browser extension replies with `handshake-ack`, run
+     `session.authenticate({ nonce, issuedAt, expiresAt, action })` directly
+     over `MessagePort` and submit the signed proof to the RP's `verify`
+     endpoint.
+2. **Step 2 — Same-device mobile fallback (`responseMode=fragment`):**
+   - If the extension probe times out on a mobile device (or when the user
+     clicks *"Open Web Vase in this browser"*), navigate the top-level window
+     to `https://xpi.cash/a?v=1&action=login&origin=...&nonce=...&issuedAt=...&expiresAt=...&callback=...&responseMode=fragment&state=...`.
+   - Native Dart Vase intercepts via Universal Link / App Link if installed;
+     otherwise `xpi.cash/a` redirects (`302`) to Web Vase PWA at
+     `https://wallet.lotus.net/auth?...`.
+   - Upon redirect back to `callback`, the RP client parses
+     `#state=...&status=ok&result=<base64url-json>`, immediately clears
+     `location.hash` via `history.replaceState`, verifies `state`, and POSTs
+     the proof to its backend.
+3. **Step 3 — Desktop cross-device QR + browser-bound poll (`responseMode=post`):**
+   - If the extension probe times out on a desktop browser, the RP calls its
+     own `POST /challenge` endpoint, which creates:
+     - a single-use `challengeId` and `nonce` (`>= 128` bits entropy) with
+       short `expiresAt` (`<= 5` minutes),
+     - a browser-bound `pollToken` delivered in an
+       `HttpOnly; Secure; SameSite=Lax` cookie (or equivalent session-bound
+       secret) attached **only** to the initiating desktop browser, and
+     - a `qrUrl` encoding
+       `https://xpi.cash/a?v=1&action=login&origin=...&nonce=...&issuedAt=...&expiresAt=...&state=<challengeId>&responseMode=post&callback=https://<rp-host>/api/.../verify`.
+   - The desktop UI displays a QR code for `qrUrl`, starts polling
+     `GET /status?challengeId=<challengeId>` (RECOMMENDED interval
+     `1500`–`2000 ms`, stopping on `approved`, `expired`, or modal close), and
+     also renders an **"Open Web Vase in this browser"** link (using
+     `responseMode=fragment`) for users without a mobile phone handy.
+   - When the user scans the QR with Dart Vase (or any compliant mobile
+     wallet), the phone signs the canonical `browser-connect-auth/1` challenge
+     and sends an unauthenticated HTTPS `POST` (`credentials: "omit"`) to
+     `callback`. The RP backend verifies the BIP-340 signature and marks
+     `challengeId` as `approved` without issuing a session cookie to the phone.
+   - On the desktop browser's next `GET /status` poll, the RP backend MUST
+     verify that the desktop browser presents the exact matching `pollToken`
+     cookie/secret, atomically mark `challengeId` as `consumed`, and set the
+     desktop browser's authenticated session cookie.
+   - **Anti-session-fixation & anti-QR-phishing invariant:** Binding `GET /status`
+     to the initiating browser's `HttpOnly` `pollToken` and consuming
+     `challengeId` atomically ensures that an attacker who observes
+     `challengeId` cannot claim the approved session, and that cross-device
+     approval can only complete in the exact browser that initiated the flow.
+
 ## Legacy compatibility shims
 
 While native Lotus and privacy-first multi-chain applications communicate

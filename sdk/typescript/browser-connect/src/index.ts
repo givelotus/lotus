@@ -32,3 +32,19 @@ export {
 
 export { buildAuthChallenge, normalizeAuthOrigin, validateAuthNonce } from './challenge.js';
 export { authenticate, connectWallet, fulfillIntent, pay } from './client.js';
+export {
+  DEFAULT_AUTH_UNIVERSAL_BASE,
+  DEFAULT_PAYMENT_UNIVERSAL_BASE,
+  DEFAULT_UNIVERSAL_LINK_ORIGIN,
+  MAX_UNIVERSAL_LINK_BYTES,
+  MAX_UNIVERSAL_TTL_MS,
+  buildAuthUniversalLink,
+  buildPaymentUniversalLink,
+  parseAuthFragmentResponse,
+  type BuildAuthUniversalLinkOptions,
+  type BuildPaymentUniversalLinkOptions,
+  type ParsedAuthFragmentResponse,
+  type UniversalAuthAction,
+  type UniversalDestinationKind,
+  type UniversalResponseMode,
+} from './universal-links.js';
