@@ -856,3 +856,51 @@ test('HEAD /citizens/@handle returns empty body with no-store and no etag/conten
     assert.equal(upstreamCalled, false)
   })
 })
+
+test('forwards blind pairing bouncer /api/pair/v1/* without cookies and preserves CORS headers', async () => {
+  const sid = '0123456789abcdef0123456789abcdef'
+  const env = enabledEnv()
+
+  // Invalid session id or unknown query param rejected with 404
+  for (const badPath of ['/api/pair/v1/not-hex', `/api/pair/v1/${sid}?bogus=1`]) {
+    const res = await worker.fetch(
+      new Request(`${SITE_ORIGIN}${badPath}`, {
+        method: 'GET',
+        headers: { 'cf-connecting-ip': '203.0.113.40' },
+      }),
+      env,
+    )
+    assert.equal(res.status, 404)
+  }
+
+  let capturedHeaders
+  await withMockFetch(async (_url, init) => {
+    capturedHeaders = new Headers(init.headers)
+    return new Response(JSON.stringify({ messages: [] }), {
+      status: 200,
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'access-control-allow-origin': 'https://wallet.lotus.net',
+        vary: 'Origin',
+      },
+    })
+  }, async () => {
+    const res = await worker.fetch(
+      new Request(`${SITE_ORIGIN}/api/pair/v1/${sid}?after=0&role=receiver`, {
+        method: 'GET',
+        headers: {
+          origin: 'https://wallet.lotus.net',
+          'cf-connecting-ip': '203.0.113.40',
+          cookie: '__Host-lotus.citizens_session=must_not_forward',
+        },
+      }),
+      env,
+    )
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('access-control-allow-origin'), 'https://wallet.lotus.net')
+    assert.equal(res.headers.get('cache-control'), 'no-store')
+    assert.equal(capturedHeaders.get('cookie'), null)
+    assert.equal(capturedHeaders.get('origin'), 'https://wallet.lotus.net')
+    assert.equal(capturedHeaders.get('x-lotus-client-ip'), '203.0.113.40')
+  })
+})

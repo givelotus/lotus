@@ -17,31 +17,74 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+type serverMode string
+
+const (
+	serverModeAll     serverMode = "all"
+	serverModePublic  serverMode = "public"
+	serverModeAccount serverMode = "account"
+)
+
+func parseServerMode(raw string) (serverMode, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", string(serverModeAll):
+		return serverModeAll, nil
+	case string(serverModePublic):
+		return serverModePublic, nil
+	case string(serverModeAccount):
+		return serverModeAccount, nil
+	default:
+		return "", errors.New("server mode must be one of: all, public, account")
+	}
+}
+
+func parseRunModeArgs(args []string) (serverMode, bool, error) {
+	switch {
+	case len(args) == 0:
+		mode, err := parseServerMode(os.Getenv("LOTUS_SERVER_MODE"))
+		return mode, true, err
+	case len(args) == 1 && strings.HasPrefix(args[0], "--mode="):
+		mode, err := parseServerMode(strings.TrimPrefix(args[0], "--mode="))
+		return mode, true, err
+	case len(args) == 2 && args[0] == "--mode":
+		mode, err := parseServerMode(args[1])
+		return mode, true, err
+	default:
+		return "", false, nil
+	}
+}
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var err error
-	switch {
-	case len(os.Args) == 1:
-		err = run(ctx)
-	case len(os.Args) == 3 && os.Args[1] == "opaque-public-key":
-		err = opaquePublicKey(os.Args[2])
-	case len(os.Args) == 3 && os.Args[1] == "generate-opaque-setup":
-		err = generateOpaqueSetup(os.Args[2])
-	case len(os.Args) == 2 && os.Args[1] == "migrate":
-		err = runMigrations(ctx)
-	case len(os.Args) == 2 && os.Args[1] == "migrate-test-funds":
-		err = runTestFundsMigration(ctx)
-	case len(os.Args) == 2 && os.Args[1] == "migrate-patreon":
-		err = runPatreonMigration(ctx)
-	case len(os.Args) == 2 && os.Args[1] == "migrate-profile":
-		err = runProfileMigration(ctx)
-	case len(os.Args) == 2 && os.Args[1] == "migrate-card-orders":
-		err = runCardOrdersMigration(ctx)
-	case len(os.Args) == 2 && os.Args[1] == "reconcile-newsletter":
-		err = runNewsletterWorker(ctx)
-	default:
-		err = errors.New("usage: citizens [migrate|migrate-test-funds|migrate-patreon|migrate-profile|migrate-card-orders|reconcile-newsletter|generate-opaque-setup <new-file>]")
+	if mode, isRun, parseErr := parseRunModeArgs(os.Args[1:]); isRun {
+		if parseErr != nil {
+			err = parseErr
+		} else {
+			err = runWithMode(ctx, mode)
+		}
+	} else {
+		switch {
+		case len(os.Args) == 3 && os.Args[1] == "opaque-public-key":
+			err = opaquePublicKey(os.Args[2])
+		case len(os.Args) == 3 && os.Args[1] == "generate-opaque-setup":
+			err = generateOpaqueSetup(os.Args[2])
+		case len(os.Args) == 2 && os.Args[1] == "migrate":
+			err = runMigrations(ctx)
+		case len(os.Args) == 2 && os.Args[1] == "migrate-test-funds":
+			err = runTestFundsMigration(ctx)
+		case len(os.Args) == 2 && os.Args[1] == "migrate-patreon":
+			err = runPatreonMigration(ctx)
+		case len(os.Args) == 2 && os.Args[1] == "migrate-profile":
+			err = runProfileMigration(ctx)
+		case len(os.Args) == 2 && os.Args[1] == "migrate-card-orders":
+			err = runCardOrdersMigration(ctx)
+		case len(os.Args) == 2 && os.Args[1] == "reconcile-newsletter":
+			err = runNewsletterWorker(ctx)
+		default:
+			err = errors.New("usage: citizens [--mode=all|public|account|migrate|migrate-test-funds|migrate-patreon|migrate-profile|migrate-card-orders|reconcile-newsletter|generate-opaque-setup <new-file>]")
+		}
 	}
 	if err != nil {
 		log.Print(err)
@@ -107,14 +150,78 @@ func miningPoolConfig(config *pgxpool.Config) (*pgxpool.Config, error) {
 }
 
 func run(ctx context.Context) error {
-	databaseConfig, err := databaseConfigFromEnvironment()
+	mode, err := parseServerMode(os.Getenv("LOTUS_SERVER_MODE"))
 	if err != nil {
 		return err
 	}
+	return runWithMode(ctx, mode)
+}
 
+func buildPublicRoutes(ctx context.Context, trustEdgeHeader bool, vaseStaticDir string) (*http.ServeMux, error) {
+	routes := http.NewServeMux()
+	bouncer := pairBouncerFromEnvironment(trustEdgeHeader)
+	bouncer.register(routes)
+	bouncer.startCleanup(ctx)
+
+	if strings.TrimSpace(vaseStaticDir) != "" {
+		staticHandler, err := newVaseStaticHandler(vaseStaticDir)
+		if err != nil {
+			return nil, err
+		}
+		routes.Handle("/", staticHandler)
+	}
+
+	routes.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
+	})
+	routes.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
+	})
+	routes.HandleFunc("GET /gateway-readyz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+	})
+	return routes, nil
+}
+
+func runWithMode(ctx context.Context, mode serverMode) error {
 	listen := os.Getenv("LOTUS_CITIZENS_LISTEN")
 	if listen == "" {
 		listen = "127.0.0.1:8080"
+	}
+
+	if mode == serverModePublic {
+		routes, err := buildPublicRoutes(ctx, false, os.Getenv("LOTUS_VASE_STATIC_DIR"))
+		if err != nil {
+			return err
+		}
+		server := &http.Server{
+			Addr: listen, Handler: routes,
+			ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
+			WriteTimeout: 10 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
+		}
+		result := make(chan error, 1)
+		go func() { result <- server.ListenAndServe() }()
+		defer server.Close()
+		select {
+		case err := <-result:
+			return err
+		case <-ctx.Done():
+			shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := server.Shutdown(shutdown); err != nil {
+				_ = server.Close()
+				return err
+			}
+			return nil
+		}
+	}
+
+	databaseConfig, err := databaseConfigFromEnvironment()
+	if err != nil {
+		return err
 	}
 	hosted, err := hostedCitizensFromEnvironment()
 	if err != nil {
@@ -245,6 +352,18 @@ func run(ctx context.Context) error {
 		}
 		if err := authority.registerPasskeys(routes, shared, passkeyRPID); err != nil {
 			return err
+		}
+	}
+	if mode == serverModeAll {
+		bouncer := pairBouncerFromEnvironment(hosted != nil)
+		bouncer.register(routes)
+		bouncer.startCleanup(ctx)
+		if staticDir := strings.TrimSpace(os.Getenv("LOTUS_VASE_STATIC_DIR")); staticDir != "" {
+			staticHandler, err := newVaseStaticHandler(staticDir)
+			if err != nil {
+				return err
+			}
+			routes.Handle("/", staticHandler)
 		}
 	}
 	routes.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
