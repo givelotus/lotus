@@ -2,6 +2,7 @@ package push
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -13,12 +14,16 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/bip340"
 )
 
 const (
 	maxSubscriptionBodyBytes = 32 << 10
 	maxNotifyBodyBytes       = 16 << 10
 	defaultRateLimitPerMin   = 30
+	defaultChallengeTTL      = 5 * time.Minute
+	maxActiveChallenges      = 10000
 )
 
 type HandlerConfig struct {
@@ -29,8 +34,10 @@ type HandlerConfig struct {
 	TrustEdgeHeader       bool
 	AllowPrivateEndpoints bool
 	SubscriptionTTL       time.Duration
+	ChallengeTTL          time.Duration
 	RateLimitPerMinute    int
 	Now                   func() time.Time
+	ProtectedTopic        func(ctx context.Context, topicHash string) bool
 }
 
 type Handler struct {
@@ -41,11 +48,19 @@ type Handler struct {
 	trustEdgeHeader bool
 	allowPrivate    bool
 	subscriptionTTL time.Duration
+	challengeTTL    time.Duration
 	now             func() time.Time
+	protectedTopic  func(ctx context.Context, topicHash string) bool
 
 	rateMu    sync.Mutex
 	rateLimit int
 	rateState map[string]*ipWindow
+
+	challengeMu sync.Mutex
+	challenges  map[string]time.Time
+
+	boundMu     sync.RWMutex
+	boundTopics map[string]string // topicHash -> pubkeyXOnly
 }
 
 type ipWindow struct {
@@ -57,6 +72,10 @@ func NewHandler(cfg HandlerConfig) *Handler {
 	ttl := cfg.SubscriptionTTL
 	if ttl <= 0 {
 		ttl = DefaultSubscriptionTTL
+	}
+	challengeTTL := cfg.ChallengeTTL
+	if challengeTTL <= 0 {
+		challengeTTL = defaultChallengeTTL
 	}
 	limit := cfg.RateLimitPerMinute
 	if limit <= 0 {
@@ -80,15 +99,22 @@ func NewHandler(cfg HandlerConfig) *Handler {
 		trustEdgeHeader: cfg.TrustEdgeHeader,
 		allowPrivate:    cfg.AllowPrivateEndpoints,
 		subscriptionTTL: ttl,
+		challengeTTL:    challengeTTL,
 		now:             nowFn,
+		protectedTopic:  cfg.ProtectedTopic,
 		rateLimit:       limit,
 		rateState:       make(map[string]*ipWindow),
+		challenges:      make(map[string]time.Time),
+		boundTopics:     make(map[string]string),
 	}
 }
 
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("OPTIONS /api/push/v1/vapid-public-key", h.handleCORS)
 	mux.HandleFunc("GET /api/push/v1/vapid-public-key", h.handleVAPIDPublicKey)
+	mux.HandleFunc("OPTIONS /api/push/v1/challenge", h.handleCORS)
+	mux.HandleFunc("GET /api/push/v1/challenge", h.handleChallenge)
+	mux.HandleFunc("POST /api/push/v1/challenge", h.handleChallenge)
 	mux.HandleFunc("OPTIONS /api/push/v1/subscriptions", h.handleCORS)
 	mux.HandleFunc("POST /api/push/v1/subscriptions", h.handleUpsertSubscriptions)
 	mux.HandleFunc("OPTIONS /api/push/v1/subscriptions/{deviceId}", h.handleCORS)
@@ -214,15 +240,111 @@ func (h *Handler) handleVAPIDPublicKey(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// TopicProof proves possession of the BIP-340 x-only private key backing a
+// pubkey-bound push topic (e.g. sha256("payreq:" + pubkeyXOnly) or sha256("acn:" + pubkeyXOnly)).
+type TopicProof struct {
+	PubkeyXOnly string `json:"pubkeyXOnly"`
+	Nonce       string `json:"nonce"`
+	Signature   string `json:"signature"`
+	TopicHash   string `json:"topicHash,omitempty"`
+}
+
 type upsertSubscriptionRequest struct {
-	DeviceID    string    `json:"deviceId"`
-	Transport   Transport `json:"transport"`
-	Endpoint    string    `json:"endpoint"`
-	P256DH      string    `json:"p256dh,omitempty"`
-	AuthSecret  string    `json:"authSecret,omitempty"`
-	APNSSandbox bool      `json:"apnsSandbox,omitempty"`
-	Topics      []string  `json:"topics,omitempty"`
-	Location    *Location `json:"location,omitempty"`
+	DeviceID    string       `json:"deviceId"`
+	Transport   Transport    `json:"transport"`
+	Endpoint    string       `json:"endpoint"`
+	P256DH      string       `json:"p256dh,omitempty"`
+	AuthSecret  string       `json:"authSecret,omitempty"`
+	APNSSandbox bool         `json:"apnsSandbox,omitempty"`
+	Topics      []string     `json:"topics,omitempty"`
+	Location    *Location    `json:"location,omitempty"`
+	Proof       *TopicProof  `json:"proof,omitempty"`
+	TopicProofs []TopicProof `json:"topicProofs,omitempty"`
+}
+
+// SubscribeProofDigest computes sha256("lotus/push/v1:subscribe:" + deviceId + ":" + topicHash + ":" + nonce).
+func SubscribeProofDigest(deviceID, topicHash, nonce string) [32]byte {
+	return sha256.Sum256([]byte("lotus/push/v1:subscribe:" + deviceID + ":" + topicHash + ":" + nonce))
+}
+
+func (h *Handler) handleChallenge(w http.ResponseWriter, r *http.Request) {
+	h.applyCORS(w, r)
+	if !h.allowIP(r) {
+		writeError(w, http.StatusTooManyRequests, "rate limit exceeded")
+		return
+	}
+	var raw [32]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not generate challenge nonce")
+		return
+	}
+	nonce := hex.EncodeToString(raw[:])
+	now := h.now()
+	expiresAt := now.Add(h.challengeTTL)
+
+	h.challengeMu.Lock()
+	if len(h.challenges) >= maxActiveChallenges {
+		for k, exp := range h.challenges {
+			if !exp.After(now) {
+				delete(h.challenges, k)
+			}
+		}
+	}
+	h.challenges[nonce] = expiresAt
+	h.challengeMu.Unlock()
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"nonce":     nonce,
+		"expiresAt": expiresAt.Format(time.RFC3339),
+	})
+}
+
+func (h *Handler) consumeChallenge(nonce string, now time.Time) bool {
+	if nonce == "" {
+		return false
+	}
+	h.challengeMu.Lock()
+	defer h.challengeMu.Unlock()
+	exp, ok := h.challenges[nonce]
+	if !ok {
+		return false
+	}
+	delete(h.challenges, nonce)
+	return exp.After(now)
+}
+
+func (h *Handler) isBoundTopic(ctx context.Context, topicHash string) (string, bool) {
+	h.boundMu.RLock()
+	pk, ok := h.boundTopics[topicHash]
+	h.boundMu.RUnlock()
+	if ok {
+		return pk, true
+	}
+	if h.protectedTopic != nil && h.protectedTopic(ctx, topicHash) {
+		return "", true
+	}
+	return "", false
+}
+
+func (h *Handler) recordBoundTopic(topicHash, pubkeyXOnly string) {
+	h.boundMu.Lock()
+	h.boundTopics[topicHash] = pubkeyXOnly
+	h.boundMu.Unlock()
+}
+
+// parsePubkeyBoundTopic parses an explicit "payreq:<64-hex>" or "acn:<64-hex>" topic specifier
+// and returns (topicHash, pubkeyXOnly, isBound, err).
+func parsePubkeyBoundTopic(raw string) (string, string, bool, error) {
+	for _, prefix := range []string{"payreq:", "acn:"} {
+		if strings.HasPrefix(raw, prefix) {
+			pk := strings.TrimPrefix(raw, prefix)
+			if !bip340.ValidXOnlyPubkeyHex(pk) {
+				return "", "", true, errors.New("invalid pubkey in pubkey-bound topic")
+			}
+			return bip340.TopicHash(strings.TrimSuffix(prefix, ":"), pk), pk, true, nil
+		}
+	}
+	return "", "", false, nil
 }
 
 func locationFallbackTopicHash(deviceID string) string {
@@ -262,8 +384,17 @@ func (h *Handler) handleUpsertSubscriptions(w http.ResponseWriter, r *http.Reque
 
 	seen := make(map[string]struct{}, len(req.Topics))
 	topics := make([]string, 0, len(req.Topics))
-	for _, topic := range req.Topics {
-		if err := ValidateTopicHash(topic); err != nil {
+	requiredPubkeys := make(map[string]string) // topicHash -> required pubkeyXOnly (empty if any valid owner)
+	for _, rawTopic := range req.Topics {
+		topic := rawTopic
+		if boundHash, boundPK, isBound, err := parsePubkeyBoundTopic(rawTopic); isBound {
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			topic = boundHash
+			requiredPubkeys[topic] = boundPK
+		} else if err := ValidateTopicHash(topic); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -282,6 +413,87 @@ func (h *Handler) handleUpsertSubscriptions(w http.ResponseWriter, r *http.Reque
 	}
 
 	now := h.now()
+
+	// Verify any provided BIP-340 proofs of possession.
+	var proofs []TopicProof
+	if req.Proof != nil {
+		proofs = append(proofs, *req.Proof)
+	}
+	proofs = append(proofs, req.TopicProofs...)
+
+	verifiedTopics := make(map[string]string, len(proofs)) // topicHash -> pubkeyXOnly
+	for _, proof := range proofs {
+		pk := strings.ToLower(strings.TrimSpace(proof.PubkeyXOnly))
+		sig := strings.ToLower(strings.TrimSpace(proof.Signature))
+		nonce := strings.TrimSpace(proof.Nonce)
+		if !bip340.ValidXOnlyPubkeyHex(pk) || nonce == "" || sig == "" {
+			writeError(w, http.StatusUnauthorized, "invalid topic proof")
+			return
+		}
+		payreqHash := bip340.TopicHash("payreq", pk)
+		acnHash := bip340.TopicHash("acn", pk)
+
+		var candidates []string
+		if proof.TopicHash != "" {
+			th := strings.ToLower(strings.TrimSpace(proof.TopicHash))
+			if th != payreqHash && th != acnHash {
+				writeError(w, http.StatusUnauthorized, "proof topicHash does not match pubkey")
+				return
+			}
+			if _, ok := seen[th]; !ok {
+				writeError(w, http.StatusUnauthorized, "proof topicHash is not in subscribed topics")
+				return
+			}
+			candidates = []string{th}
+		} else {
+			if _, ok := seen[payreqHash]; ok {
+				candidates = append(candidates, payreqHash)
+			}
+			if _, ok := seen[acnHash]; ok {
+				candidates = append(candidates, acnHash)
+			}
+		}
+		if len(candidates) == 0 {
+			writeError(w, http.StatusUnauthorized, "proof pubkey does not match any subscribed topic")
+			return
+		}
+		if !h.consumeChallenge(nonce, now) {
+			writeError(w, http.StatusUnauthorized, "invalid, expired, or replayed challenge nonce")
+			return
+		}
+		matchedTopic := ""
+		for _, candidate := range candidates {
+			digest := SubscribeProofDigest(req.DeviceID, candidate, nonce)
+			if bip340.VerifyHex(pk, digest, sig) {
+				matchedTopic = candidate
+				break
+			}
+		}
+		if matchedTopic == "" {
+			writeError(w, http.StatusUnauthorized, "invalid BIP-340 topic proof signature")
+			return
+		}
+		verifiedTopics[matchedTopic] = pk
+	}
+
+	// Enforce proof-of-possession for every pubkey-bound or previously claimed topic.
+	for _, topic := range topics {
+		if reqPK, mustProve := requiredPubkeys[topic]; mustProve {
+			gotPK, ok := verifiedTopics[topic]
+			if !ok || (reqPK != "" && gotPK != reqPK) {
+				writeError(w, http.StatusUnauthorized, "BIP-340 proof of possession required for pubkey-bound topic")
+				return
+			}
+		}
+		if existingPK, bound := h.isBoundTopic(r.Context(), topic); bound {
+			gotPK, ok := verifiedTopics[topic]
+			if !ok || (existingPK != "" && gotPK != existingPK) {
+				writeError(w, http.StatusUnauthorized, "BIP-340 proof of possession required for protected topic")
+				return
+			}
+		}
+	}
+
 	expiresAt := now.Add(h.subscriptionTTL)
 	sub := Subscription{
 		DeviceID:    req.DeviceID,
@@ -298,6 +510,9 @@ func (h *Handler) handleUpsertSubscriptions(w http.ResponseWriter, r *http.Reque
 	if err := h.store.UpsertDevice(r.Context(), sub, topics); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not store push subscription")
 		return
+	}
+	for topicHash, pk := range verifiedTopics {
+		h.recordBoundTopic(topicHash, pk)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"deviceId":  req.DeviceID,
