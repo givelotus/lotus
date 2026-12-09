@@ -201,8 +201,67 @@ function getSetCookies(headers) {
 
 const CITIZEN_HANDLE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,22}[a-z0-9]$/
 const CITIZEN_PROFILE_PAGE_PATTERN = /^\/citizens\/@([a-z0-9][a-z0-9_-]{1,22}[a-z0-9])\/?$/i
+const PAIRING_DIRECT_PATH_PATTERN = /^\/api\/pair\/v1\/[0-9a-f]{32}$/
+const PAIRING_SESSION_PATH_PATTERN = /^\/api\/pair\/v1\/sessions\/[0-9a-f]{32}$/
+const PAIRING_SESSION_MESSAGES_PATH_PATTERN = /^\/api\/pair\/v1\/sessions\/[0-9a-f]{32}\/messages$/
+
+function isValidPairingPollQuery(url) {
+  if (!url.search) return true
+  const entries = Array.from(url.searchParams)
+  if (entries.length > 2) return false
+  let hasAfter = false
+  let hasRole = false
+  for (const [k, v] of entries) {
+    if (k === 'after' && !hasAfter && /^\d{1,6}$/.test(v)) {
+      hasAfter = true
+    } else if (k === 'role' && !hasRole && (v === 'sender' || v === 'receiver')) {
+      hasRole = true
+    } else {
+      return false
+    }
+  }
+  return true
+}
+
+function matchPairingRoute(url, method) {
+  const { pathname } = url
+  if (pathname === '/api/pair/v1/sessions') {
+    if ((method === 'POST' || method === 'OPTIONS') && !url.search) {
+      return { kind: 'pairing', route: `${method} ${pathname}` }
+    }
+    return null
+  }
+  if (PAIRING_SESSION_PATH_PATTERN.test(pathname)) {
+    if ((method === 'DELETE' || method === 'OPTIONS') && !url.search) {
+      return { kind: 'pairing', route: `${method} /api/pair/v1/sessions/:sessionId` }
+    }
+    return null
+  }
+  if (PAIRING_SESSION_MESSAGES_PATH_PATTERN.test(pathname)) {
+    if ((method === 'POST' || method === 'OPTIONS') && !url.search) {
+      return { kind: 'pairing', route: `${method} /api/pair/v1/sessions/:sessionId/messages` }
+    }
+    if (method === 'GET' && isValidPairingPollQuery(url)) {
+      return { kind: 'pairing', route: 'GET /api/pair/v1/sessions/:sessionId/messages' }
+    }
+    return null
+  }
+  if (PAIRING_DIRECT_PATH_PATTERN.test(pathname)) {
+    if ((method === 'POST' || method === 'DELETE' || method === 'OPTIONS') && !url.search) {
+      return { kind: 'pairing', route: `${method} /api/pair/v1/:sessionId` }
+    }
+    if (method === 'GET' && isValidPairingPollQuery(url)) {
+      return { kind: 'pairing', route: 'GET /api/pair/v1/:sessionId' }
+    }
+    return null
+  }
+  return null
+}
 
 function matchAllowedRoute(url, method, env) {
+  const pairing = matchPairingRoute(url, method)
+  if (pairing) return pairing
+
   const route = `${method} ${url.pathname}`
 
   if (route === 'GET /api/citizens/profile') {
@@ -301,6 +360,14 @@ function buildUpstreamHeaders(request, env, matched, clientIp) {
     return headers
   }
 
+  if (matched.kind === 'pairing') {
+    for (const name of ['accept', 'origin', 'content-type', 'access-control-request-method', 'access-control-request-headers']) {
+      const value = request.headers.get(name)
+      if (value) headers.set(name, value)
+    }
+    return headers
+  }
+
   for (const name of ['accept', 'origin', 'content-type', 'user-agent']) {
     const value = request.headers.get(name)
     if (value) headers.set(name, value)
@@ -356,6 +423,19 @@ function buildApiResponse(upstream, requestUrl, siteOrigin, matched) {
     const retryAfter = upstream.headers.get('retry-after') ?? upstream.headers.get('x-retry-after')
     if (/^\d{1,4}$/.test(retryAfter ?? '')) {
       headers.set('retry-after', retryAfter)
+    }
+  }
+
+  if (matched.kind === 'pairing') {
+    for (const name of [
+      'access-control-allow-origin',
+      'access-control-allow-methods',
+      'access-control-allow-headers',
+      'access-control-max-age',
+      'vary',
+    ]) {
+      const value = upstream.headers.get(name)
+      if (value) headers.set(name, value)
     }
   }
 
@@ -602,6 +682,14 @@ export default {
         || mediaType(request.headers.get('content-type')) !== 'application/json'
       ) {
         return jsonError(400, 'An authenticated Stripe webhook event is required.')
+      }
+    } else if (matched.kind === 'pairing') {
+      if (
+        request.method === 'POST'
+        && url.pathname !== '/api/pair/v1/sessions'
+        && mediaType(request.headers.get('content-type')) !== 'application/json'
+      ) {
+        return jsonError(400, 'Pairing envelopes must use application/json.')
       }
     }
 
