@@ -129,12 +129,13 @@ async function checkRegtestWallet() {
   assert.ok((await node.rpc('getblock', [mined])).tx.includes(rpcId));
   await press('Refresh receipt');
   await waitText('Confirmed');
-  const native = await fetch(node.chronikUrl + '/v2/explorer/v1/transactions/by-id/' + txid).then(response => response.json());
-  assert.equal(native.data.location.block_id, reverse(mined));
-  const indexed = await fetch(node.chronikUrl + '/v2/explorer/v1/outputs/' + txid + '/0').then(response => response.json());
-  assert.equal(indexed.data.value, '1234567');
+  const b64ToHex = (value) => Buffer.from(value, 'base64').toString('hex');
+  const native = await fetch(node.chronikUrl + '/explorer/transactions/by-id/' + txid, { headers: { Accept: 'application/json' } }).then(response => response.json());
+  assert.equal(b64ToHex(native.tx.summary.location.block_id), reverse(mined));
+  const indexed = await fetch(node.chronikUrl + '/outputs/' + txid + '/0', { headers: { Accept: 'application/json' } }).then(response => response.json());
+  assert.equal(indexed.output.value, '1234567');
   const validated = await node.rpc('validateaddress', [recipient]);
-  assert.deepEqual(indexed.data.branches, [validated.scriptPubKey.slice(20, 84)]);
+  assert.deepEqual(indexed.output.branches.map(b64ToHex), [validated.scriptPubKey.slice(20, 84)]);
   const transactionUrl = new URL('#/transactions/by-id/' + txid, explorer).href;
   const link = await locate('link text', 'Open in private explorer');
   assert.equal(await command(session + '/element/' + link + '/attribute/href'), transactionUrl);

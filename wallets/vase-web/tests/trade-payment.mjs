@@ -171,14 +171,14 @@ export async function openTradePaymentProof() {
     assert.equal(await filter.inputValue(), txid);
 
     const release = Promise.withResolvers();
-    await sellerPage.route('**/chronik/**', async route => {
+    await sellerPage.route('**/api/v1/chronik/**', async route => {
       await release.promise;
       await route.continue();
     }, { times: 1 });
     try {
       await refresh.focus();
       await Promise.all([
-        sellerPage.waitForRequest('**/chronik/**', { timeout: 5000 }),
+        sellerPage.waitForRequest('**/api/v1/chronik/**', { timeout: 5000 }),
         sellerPage.keyboard.press('Enter'),
       ]);
       await status(sellerPage, 'Checking for payments…').waitFor();

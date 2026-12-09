@@ -75,7 +75,7 @@ try {
   await page.getByText('Local diagnostic · NATIVE_INTENT_UNAVAILABLE', { exact: true }).waitFor({ timeout: 10_000 });
   assert.equal(await page.locator('#connect-identities').isVisible(), false);
   assert.ok(paths.includes('/node-profile'));
-  assert.ok(!paths.includes('/chronik/broadcast-tx'));
+  assert.ok(!paths.includes('/api/v1/chronik/broadcast-tx'));
   assert.equal(context.pages().length, 1, 'Rejected connection never opens wallet or approval UI');
 
   async function launchProbe(url, requestedChains = [caip2]) {
@@ -143,7 +143,7 @@ try {
     assert.ok(refusedFixture.every(response => response.type !== 'handshake-ack'));
   }
   assert.equal(context.pages().length, 1);
-  assert.ok(!paths.includes('/chronik/broadcast-tx'));
+  assert.ok(!paths.includes('/api/v1/chronik/broadcast-tx'));
   console.log(`Chromium verified ${fixtureGateway ? 'synthetic gateway' : 'real gateway'} identity match, injected mismatch, absent gesture, forged claims, unsupported chains, exact origin and path, and no wallet grant or broadcast.`);
 } finally {
   await context?.close();

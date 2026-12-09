@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve } from 'node:path';
 import { LOTUS_V2_REGTEST, decodeLotusV2Address } from '@givelotus/nakamoto/lotus-v2';
+import { LotusProto, PROTOBUF_CONTENT_TYPE, fromHex, toHex } from '@lotus/chronik-client';
 import { chromium, webkit } from 'playwright';
 import { fixtureIdentity } from './connect-fixture.js';
 
@@ -12,10 +13,19 @@ const origin = `http://127.0.0.1:${port}`;
 const output = resolve(process.env.VASE_LIVE_OUT_DIR ?? 'dist-live');
 const identity = fixtureIdentity();
 const blockOne = Buffer.from(identity.checkpoint.hash, 'hex').reverse().toString('hex');
-const view = { ...identity.explorer.binding, generation: '1', service_epoch: 'responsive',
-  height: '2', tip: identity.snapshot.snapshot.tip };
-const observation = { api_version: '1', snapshot_token: 'responsive-view', snapshot: view,
-  coverage: { complete: true, scope: 'canonical_confirmed', from_height: '0', through_height: view.height } };
+const protoSnapshot = {
+  chainId: fromHex(identity.explorer.binding.chain_id),
+  genesis: fromHex(identity.explorer.binding.genesis),
+  profileId: fromHex(identity.explorer.binding.profile_id),
+  tip: fromHex(identity.snapshot.snapshot.tip),
+  height: 2n,
+  serviceEpoch: Buffer.from('responsive000000', 'utf8'),
+  generation: 1n,
+};
+const protoCoverage = { complete: true, scope: 'canonical_confirmed', fromHeight: 0n, throughHeight: 2n };
+const protoMeta = { snapshotToken: 'responsive-view', snapshot: protoSnapshot, coverage: protoCoverage };
+const protoReply = (response, bytes) =>
+  response.writeHead(200, { 'content-type': PROTOBUF_CONTENT_TYPE }).end(Buffer.from(bytes));
 const incomingAddress = 'rxpi1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0s5npts63v';
 const password = 'Disposable responsive wallet fixture';
 const shop = 'http://localhost:42733';
@@ -44,42 +54,62 @@ const server = createServer(async (request, response) => {
     return response.writeHead(200, { 'content-type': types[extname(pathname)] ?? 'application/octet-stream' }).end(file);
   }
   if (pathname === '/node-profile') return json(response, identity);
-  if (pathname === '/chronik/v2/explorer/v1/blocks/by-height/1') {
-    return json(response, { ...observation, data: { height: '1', block_id: blockOne, status: 'confirmed' } });
+  if (pathname === '/api/v1/chronik/explorer/blocks/by-height/1') {
+    return protoReply(response, LotusProto.LotusBlockResponse.encode({
+      ...protoMeta,
+      block: {
+        summary: {
+          blockId: fromHex(blockOne), prevId: new Uint8Array(32), height: 1n,
+          time: 0n, size: 0n, txCount: 1, status: 'confirmed', confirmations: 2n,
+        },
+        headerWire: new Uint8Array(0), bodyAvailability: 'complete', finality: 'none',
+      },
+    }).finish());
   }
-  if (pathname === '/chronik/broadcast-tx') {
+  if (pathname === '/api/v1/chronik/broadcast-tx') {
     fixture.broadcasts += 1;
     return response.writeHead(405).end();
   }
-  if (/^\/chronik\/v2\/explorer\/v1\/branches\/(utxos|outputs)$/.test(pathname)) {
-    let text = '';
-    for await (const chunk of request) text += chunk;
-    const { any_branch: [root], page_size: pageSize, cursor } = JSON.parse(text);
-    if (pageSize === '1') {
+  if (/^\/api\/v1\/chronik\/branches\/(utxos|outputs)$/.test(pathname)) {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const req = LotusProto.BranchQueryRequest.decode(Buffer.concat(chunks));
+    const root = toHex(req.anyBranch[0]);
+    const pageSize = req.pageSize;
+    const cursor = req.cursor;
+    if (pageSize === 1) {
       if (fixture.discovery) {
         fixture.discovery.started.resolve();
         await fixture.discovery.release.promise;
       }
-      return json(response, { ...observation, data: { exhausted: true, items: [], next_cursor: null } });
+      return protoReply(response, LotusProto.BranchQueryResponse.encode({
+        ...protoMeta, exhausted: true, items: [], nextCursor: '', postingReads: 0n, work: 0n,
+      }).finish());
     }
     const control = pathname.endsWith('/utxos') ? fixture.coins : fixture.history;
     if (!fixture.root) fixture.root = root;
     control.started.resolve();
     await control.release.promise;
+    const txidBytes = fromHex((cursor ? '35' : '24').repeat(32));
     const items = fixture.root === root ? [{
       record: {
-        txid: (cursor ? '35' : '24').repeat(32), out_idx: '0', value: fixture.coinValue ?? '3000000', flags: '0',
-        token_id: '0'.repeat(64), has_token: false, has_state: false, is_burn: false, spend: null,
-        branches: [root], paths: [['0']], creation: { height: '1', block_id: blockOne, tx_index: '1' },
+        txid: txidBytes, outIdx: 0, value: BigInt(fixture.coinValue ?? '3000000'), flags: 0,
+        tokenId: new Uint8Array(32), hasToken: false, hasState: false, isBurn: false, isLegacy: false,
+        stateRoot: new Uint8Array(32), legacyScript: new Uint8Array(0),
+        branches: [fromHex(root)], paths: [{ indices: [0] }],
+        creation: { height: 1n, blockId: fromHex(blockOne), txIndex: 1, txid: txidBytes, txhash: txidBytes },
       },
+      matchingPositions: [0],
     }] : [];
     if (control.failed) return response.writeHead(400).end();
     if (cursor && pathname.endsWith('/utxos') && fixture.nextPage) {
       fixture.nextPage.started.resolve();
       await fixture.nextPage.release.promise;
     }
-    const next = items.length && !cursor ? 'continued' : null;
-    return json(response, { ...observation, data: { exhausted: !next, next_cursor: next, items } });
+    const next = items.length && !cursor ? 'continued' : '';
+    return protoReply(response, LotusProto.BranchQueryResponse.encode({
+      ...protoMeta, exhausted: !next, nextCursor: next, items, postingReads: 0n, work: 0n,
+    }).finish());
   }
   fixture.unexpected.push(pathname);
   response.writeHead(404).end();

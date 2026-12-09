@@ -100,7 +100,7 @@ class Tests(unittest.TestCase):
         result = self.client(q, retries=6, retry_wait=waits.append).discover([H(9)])
         self.assertEqual(result.candidates, ())
         self.assertEqual(waits, [.05, .1, .2, .4, .5, .5])
-        self.assertTrue(all(path == '/v2/status' and payload is None for path, payload in q.calls[:7]))
+        self.assertTrue(all(path == '/status' and payload is None for path, payload in q.calls[:7]))
 
     def test_wait_cancellation_and_transport_failure_are_not_retried(self):
         def cancelled(delay):
@@ -150,7 +150,7 @@ class Tests(unittest.TestCase):
             def do_GET(self):
                 code, body = self.server.reply
                 self.send_response(code)
-                self.send_header('Location', '/v2/status')
+                self.send_header('Location', '/status')
                 self.end_headers()
                 self.wfile.write(body)
         server = HTTPServer(('127.0.0.1', 0), Handler)
@@ -161,7 +161,7 @@ class Tests(unittest.TestCase):
             for code, body, error in [(409,b'{}',m.RetryDiscovery), (503,b'{}',m.RetryDiscovery), (302,b'',m.DiscoveryError), (400,b'{}',m.DiscoveryError), (200,b'x'*51,m.DiscoveryError), (200,b'{',m.DiscoveryError), (200,b'{"x":1,"x":2}',m.DiscoveryError)]:
                 server.reply = code, body
                 with self.assertRaises(error):
-                    transport('/v2/status', None)
+                    transport('/status', None)
         finally:
             server.shutdown()
             server.server_close()

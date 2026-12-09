@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { ChronikClient, ChronikStaleSnapshotError } from '@lotus/chronik-client';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 import { startSyntheticWalletReads } from './shared-account-node-fixture.mjs';
 
@@ -20,13 +21,18 @@ test('synthetic wallet fixture returns only bounded empty network reads and neve
     assert.equal((await rpc('getblockhash', [1], 'invalid')).status, 403);
     // Unsupported operations are explicit deny-only fixture invariants.
     assert.equal((await rpc('unsupported-fixture-operation')).status, 403);
-    const base = `http://127.0.0.1:${fixture.chronikPort}/v2/explorer/v1/`;
-    const branch = await (await fetch(base + 'branches/utxos', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ any_branch: ['01'.repeat(32)], page_size: '100' }) })).json();
-    assert.deepEqual(branch.data, { items: [], next_cursor: null, exhausted: true });
-    assert.equal(branch.snapshot.service_epoch, 'synthetic-only');
-    assert.equal((await fetch(base + 'status', { method: 'POST' })).status, 403);
-    assert.equal((await fetch(base + 'blocks/by-height/1?snapshot_token=notfixture')).status, 409);
+    const base = `http://127.0.0.1:${fixture.chronikPort}`;
+    const chronik = new ChronikClient({ baseUrl: base });
+    const branch = await chronik.branchUtxos({ anyBranch: ['01'.repeat(32)], pageSize: 100 });
+    assert.deepEqual(branch.items, []);
+    assert.equal(branch.nextCursor, '');
+    assert.equal(branch.exhausted, true);
+    assert.equal(branch.snapshot?.serviceEpoch, Buffer.from('synthetic-only00', 'utf8').toString('hex'));
+    assert.equal((await fetch(`${base}/status`, { method: 'POST' })).status, 403);
+    await assert.rejects(
+      () => chronik.explorerBlockByHeight(1, { snapshotToken: 'notfixture' }),
+      (err) => err instanceof ChronikStaleSnapshotError,
+    );
   } finally {
     await Promise.all((fixture?.servers ?? []).map(server => new Promise(resolve => server.close(resolve))));
     await rm(root, { recursive: true, force: true });

@@ -1,4 +1,4 @@
-import { ChronikClient } from 'chronik-client';
+import { ChronikClient } from '@lotus/chronik-client';
 
 const DEFAULT_INITIAL_DELAY_MS = 2_000;
 const DEFAULT_MAX_DELAY_MS = 60_000;
@@ -14,14 +14,14 @@ export function validatedSameOriginChronikUrl(origin, currentOrigin = globalThis
   if (currentOrigin !== undefined && parsed.origin !== currentOrigin) {
     throw new Error('Chronik WebSocket must connect strictly to the same origin.');
   }
-  return `${parsed.origin}/chronik`;
+  return `${parsed.origin}/api/v1/chronik`;
 }
 
 export function subscribeChronikBlocks({
   origin,
   onBlock,
   onReconnect,
-  clientFactory = (url) => new ChronikClient([url]),
+  clientFactory = (url) => new ChronikClient({ baseUrl: url }),
   initialDelayMs = DEFAULT_INITIAL_DELAY_MS,
   maxDelayMs = DEFAULT_MAX_DELAY_MS,
   currentOrigin = globalThis.location?.origin,

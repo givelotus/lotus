@@ -202,7 +202,7 @@ test('LotusV2Wallet recovers payment-code outputs, spends them, clears reorged t
 
     const fetcher = async (input, init) => {
       const url = String(input);
-      if (url.endsWith('/v2/explorer/v1/status')) {
+      if (url.endsWith('/status')) {
         return new Response(JSON.stringify({
           ready: true,
           capabilities: { branches: true, outputs: true },
@@ -364,7 +364,7 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
       fetch: async () => new Response(JSON.stringify({ error: { code: 'stale_snapshot' } }), { status: 409 }),
     });
     await assert.rejects(
-      () => staleIndexer.paymentCodeApi.fetcher('https://chronik.example/v2/explorer/v1/branches/outputs'),
+      () => staleIndexer.paymentCodeApi.fetcher('https://chronik.example/branches/outputs'),
       (err) => err instanceof LotusV2SnapshotExpired
     );
 
@@ -413,7 +413,7 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
     const dupTxid = 'aa'.repeat(32);
 
     const fetcher = async (url, init) => {
-      if (url.endsWith('/v2/explorer/v1/status')) {
+      if (url.endsWith('/status')) {
         return {
           ok: true,
           status: 200,

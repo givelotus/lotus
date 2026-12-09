@@ -83,7 +83,7 @@ const server = createServer(async (request, response) => {
     response.writeHead(404).end();
     return;
   }
-  if (walletUpstream && (path === '/node-profile' || path.startsWith('/chronik/'))) {
+  if (walletUpstream && (path === '/node-profile' || path.startsWith('/api/v1/chronik/'))) {
     const headers = {};
     if (request.method === 'POST' && request.headers.origin === origin) {
       headers.origin = walletUpstream.origin;
@@ -176,7 +176,7 @@ async function assertNewCache(page) {
   const paths = await page.evaluate(async name =>
     (await (await caches.open(name)).keys()).map(request => new URL(request.url).pathname), newCache);
   assert.ok(paths.includes('/'));
-  assert.ok(paths.every(path => !path.startsWith('/chronik') && path !== '/node-profile'));
+  assert.ok(paths.every(path => !path.startsWith('/api/v1/chronik') && path !== '/node-profile'));
   return paths;
 }
 
@@ -244,7 +244,7 @@ async function fundWallet(page) {
   await press(page, 'Back to balance');
   await press(page, 'Refresh balance');
   await assertWalletPayment(page, txid);
-  const response = await fetch(walletNode.chronikUrl + '/v2/explorer/v1/transactions/by-id/' + txid);
+  const response = await fetch(walletNode.chronikUrl + '/explorer/transactions/by-id/' + txid, { headers: { Accept: 'application/json' } });
   assert.equal(response.ok, true);
   const { data } = await response.json();
   assert.equal(data.location.block_id, Buffer.from(rpcBlock, 'hex').reverse().toString('hex'));
@@ -489,7 +489,7 @@ try {
     await assertPeerView(updated, currentBuild);
     assert.ok(verifiedReads > beforeReconnect, 'Reconnecting must use a fresh live identity read');
     const unavailable = await fetch(new URL('/connect.html', app));
-    const broadcast = await fetch(new URL('/chronik/broadcast-tx', app), { method: 'POST' });
+    const broadcast = await fetch(new URL('/api/v1/chronik/broadcast-tx', app), { method: 'POST' });
     assert.equal(unavailable.status, 404);
     assert.equal(broadcast.status, 404);
     if (applyInWindow && broken) {

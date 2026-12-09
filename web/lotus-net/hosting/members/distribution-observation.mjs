@@ -1,8 +1,22 @@
 import { createHash } from 'node:crypto'
 
 const isHash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
+const b64ToHex = value => typeof value === 'string' && value.length > 0 ? Buffer.from(value, 'base64').toString('hex') : ''
 const snapshotFields = ['chain_id', 'profile_id', 'genesis', 'height', 'tip', 'generation', 'service_epoch']
 const sameSnapshot = (a, b) => a && b && snapshotFields.every(key => a[key] === b[key])
+
+function normalizeProtoSnapshot(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  return {
+    chain_id: b64ToHex(raw.chain_id),
+    profile_id: b64ToHex(raw.profile_id),
+    genesis: b64ToHex(raw.genesis),
+    height: raw.height,
+    tip: b64ToHex(raw.tip),
+    generation: raw.generation,
+    service_epoch: b64ToHex(raw.service_epoch),
+  }
+}
 
 function explorerSnapshot({ explorer, rpcAfter }, rpcHash) {
   const { generation, service_epoch, binding, indexed_anchor, authoritative_anchor } = explorer
@@ -39,9 +53,10 @@ export async function observeIssueDistribution({ txid, sha256 }, { identity, rpc
   if ((rpcHashOrder === 'native' || before.nativeCheckpoints) && !/^[a-f0-9]{322}$/.test(token ?? '')) {
     throw new Error('Chronik did not supply the pinned checkpoint token.')
   }
-  const url = chronikUrl + '/v2/explorer/v1/transactions/by-id/' + txid
+  const url = chronikUrl + '/explorer/transactions/by-id/' + txid
     + (token ? '?' + new URLSearchParams({ snapshot_token: token }) : '')
   const response = await fetchRequest(url, {
+    headers: { Accept: 'application/json' },
     cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000),
   })
   if (response.status !== 200 && response.status !== 404) {
@@ -49,7 +64,8 @@ export async function observeIssueDistribution({ txid, sha256 }, { identity, rpc
   }
   const result = await response.json()
   const coverage = result.coverage
-  if (result.api_version !== '1' || !sameSnapshot(snapshot, result.snapshot)
+  const observedSnapshot = normalizeProtoSnapshot(result.snapshot)
+  if (!sameSnapshot(snapshot, observedSnapshot)
       || (token && response.status === 200 && result.snapshot_token !== token)
       || coverage?.complete !== true || coverage.scope !== 'canonical_confirmed'
       || coverage.from_height !== '0' || coverage.through_height !== snapshot.height) {
@@ -58,12 +74,12 @@ export async function observeIssueDistribution({ txid, sha256 }, { identity, rpc
 
   let observation
   if (response.status === 200) {
-    const { data } = result
-    const height = Number(data?.location?.height)
-    const blockId = data?.location?.block_id
-    if (data?.txid !== txid || data.status !== 'confirmed' || !isHash(blockId)
+    const summary = result.tx?.summary
+    const height = Number(summary?.location?.height)
+    const blockId = b64ToHex(summary?.location?.block_id)
+    if (b64ToHex(summary?.txid) !== txid || summary.status !== 'confirmed' || !isHash(blockId)
         || !Number.isSafeInteger(height) || height < 1 || height > before.rpcAfter.blocks
-        || String(height) !== data.location.height) {
+        || String(height) !== summary.location.height) {
       throw new Error('Chronik did not identify the prepared transaction in a canonical block.')
     }
     const blockhash = rpcHash(blockId)
@@ -73,7 +89,7 @@ export async function observeIssueDistribution({ txid, sha256 }, { identity, rpc
     const wire = await rpc('getrawtransaction', [rpcTxid, false, blockhash])
     observation = { state: observedWire(wire, sha256) ? 'confirmed' : 'wire-mismatch', height, blockId }
   } else {
-    if (result.error?.code !== 'not_in_covered_chain') {
+    if (result.code !== 'not_in_covered_chain') {
       throw new Error('Chronik could not establish whether the prepared transaction is confirmed.')
     }
     const mempool = await rpc('getrawmempool')

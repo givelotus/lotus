@@ -28,7 +28,7 @@ async function address(page) {
     unexpectedReads++;
     return route.abort();
   };
-  await page.route('**/chronik/**', blockReads);
+  await page.route('**/api/v1/chronik/**', blockReads);
   try {
     await button(page, 'Receive').click();
     const qr = page.getByRole('img', { name: 'QR code for the regtest receive address' });
@@ -37,7 +37,7 @@ async function address(page) {
     assert.equal(unexpectedReads, 0);
     return page.getByRole('textbox', { name: 'Full receiving address' }).inputValue();
   } finally {
-    await page.unroute('**/chronik/**', blockReads);
+    await page.unroute('**/api/v1/chronik/**', blockReads);
   }
 }
 
@@ -79,7 +79,7 @@ try {
     blockedReads++;
     return route.abort();
   };
-  await first.route('**/chronik/**', failRead);
+  await first.route('**/api/v1/chronik/**', failRead);
   await button(first, 'Refresh balance').click();
   const staleEmptyHistory = first.getByText('Couldn’t refresh. The last check found no payments.', { exact: true });
   await staleEmptyHistory.waitFor();
@@ -88,7 +88,7 @@ try {
   await button(first, 'All payments').click();
   await staleEmptyHistory.waitFor();
   assert.equal(await emptyHistory.count(), 0);
-  await first.unroute('**/chronik/**', failRead);
+  await first.unroute('**/api/v1/chronik/**', failRead);
   await button(first, 'Refresh payments').click();
   await emptyHistory.waitFor();
   assert.equal(await staleEmptyHistory.count(), 0);
