@@ -35,6 +35,7 @@ export {
   type SyncConfirmReply,
   type SyncConfirmRequest,
   type SyncHelloReply,
+  type SyncPairingBundlePayload,
   type SyncPairingCipher,
   type SyncPairingCryptoOptions,
   type SyncPairingFailure,
@@ -92,3 +93,24 @@ export {
   type PortableSyncSettings,
   type SanitizePortableSyncSettingsOptions,
 } from './sync-bundle.ts'
+
+export {
+  decodeWalletStateBundle,
+  decodeWalletStateBundleFramed,
+  encodeWalletStateBundle,
+  encodeWalletStateBundleFramed,
+  isWalletStateBundleFramed,
+  MAX_WALLET_STATE_BUNDLE_BYTES,
+  WALLET_STATE_BUNDLE_MAGIC,
+  WALLET_STATE_BUNDLE_MIN_READER_VERSION,
+  WALLET_STATE_BUNDLE_SCHEMA_VERSION,
+  WalletStateBundleVersionError,
+  type ContactRecord,
+  type CustomerProfile,
+  type DecodeWalletStateBundleOptions,
+  type PendingGiftRecord,
+  type TxNoteRecord,
+  type WalletPreferences,
+  type WalletStateBundle,
+  type WalletStateBundleInput,
+} from './wallet-state-bundle.ts'

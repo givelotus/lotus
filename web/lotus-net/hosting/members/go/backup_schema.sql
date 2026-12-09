@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS public.wallet_backups (
     checkpoint text NOT NULL CHECK (checkpoint ~ '^[0-9a-f]{64}$'),
     revision bigint NOT NULL CHECK (revision BETWEEN 1 AND 9007199254740991),
     auth_epoch bigint NOT NULL CHECK (auth_epoch BETWEEN 1 AND 9007199254740991),
-    envelope jsonb CHECK (jsonb_typeof(envelope) = 'object' AND octet_length(envelope::text) <= 16384),
+    envelope jsonb CHECK (jsonb_typeof(envelope) = 'object' AND octet_length(envelope::text) <= 524288),
     PRIMARY KEY (account_id, wallet_id, profile_id, chain_id, genesis, checkpoint)
 );
 -- NULL denotes a deleted envelope, preserving the scope/revision tombstone.

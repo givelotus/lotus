@@ -4,8 +4,11 @@ import { registerHooks } from 'node:module';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { listContacts } from '../src/contacts.js';
+import { listContacts, getContactNotes } from '../src/contacts.js';
 import { loadCustomerProfile } from '../src/customer-profile.js';
+import { getAllPaymentAnnotations } from '../src/notes.js';
+import { listPendingGifts } from '../src/pending-gifts-store.js';
+import { getBlockedSenders } from '../src/payreq-inbox.js';
 import {
   createPasswordRecipe,
   encryptRecipeVault,
@@ -37,11 +40,14 @@ registerHooks({
 
 const {
   applyVasePairingBundleData,
+  buildVasePairingBundle,
   DEFAULT_BOUNCER_BASE_URL,
   encodePairingQrUri,
   encodeUniversalPairUrl,
   getStoredBouncerBaseUrl,
   handleWebPairingNavigationMessage,
+  isWalletStateBundleFramed,
+  parseVasePairingBundle,
   parseVasePairingScan,
   receiveVaseDeviceBundle,
   requestWebPairingNavigation,
@@ -49,6 +55,7 @@ const {
   setStoredBouncerBaseUrl,
   startVasePairingSenderSession,
   VASE_EXTENSION_PAIR_CHANNEL,
+  VASE_PAIRING_BUNDLE_FORMAT,
   VASE_PAIRING_SCHEME,
 } = await import('../src/device-pairing.js');
 
@@ -262,6 +269,9 @@ test('full Vase encrypted device pairing transfers seed, contacts, and Shipping 
   );
   assert.deepEqual(applied, {
     contactsImported: 2,
+    txNotesImported: 0,
+    pendingGiftsImported: 0,
+    blockedSendersImported: 0,
     shippingImported: true,
     passwordRecipesImported: true,
   });
@@ -350,4 +360,133 @@ test('WalletPairing.vue renders Send Wallet | Receive Wallet toggle, overwrite w
   assert.match(vue, /data-testid="pairing-overwrite-confirm"/);
   assert.match(vue, /session\.universalPairUrl/);
   assert.equal(/Pairing bouncer URL/i.test(vue), false);
+});
+
+test('pairing encodes VSB\\x01 protobuf with full state and falls back cleanly to legacy JSON', async () => {
+  const checkpoint = 'b'.repeat(64);
+  const seed = new Uint8Array(32).map((_, i) => (i + 19) & 0xff);
+  const txid = '1'.repeat(64);
+  const giftTxid = '2'.repeat(64);
+  const framed = buildVasePairingBundle({
+    seed,
+    checkpoint,
+    contactRecords: [
+      {
+        id: 'xpi1qalice',
+        name: 'Alice',
+        paymentCode: 'PM8TJTLJbPRGxSbc8EJi42Wrr6QbNSaSSvj5Y3E4pbCYiTHUskHg13935Ubb7q8tx9GVbh2UuRnBc3WSyJHhUrw8KhprKnn9eDznYGieTzFcwQRya4GA',
+        addresses: ['xpi1qalice'],
+        notes: 'Coffee buddy',
+        updatedAtUnixMs: 2000,
+      },
+    ],
+    txNotes: [
+      {
+        txid,
+        note: 'Lunch split',
+        tags: ['Expense'],
+        updatedAtUnixMs: 2000,
+      },
+    ],
+    pendingGifts: [
+      {
+        claimId: `${giftTxid}:0`,
+        txid: giftTxid,
+        vout: 0,
+        amountAtoms: 5000000n,
+        refundHeight: 123456,
+        note: 'Happy bday',
+        createdAtUnixMs: 2000,
+      },
+    ],
+    blockedSenders: ['txpi1spammer000000000000000000000000000000000000000000000000'],
+    preferences: { activeNetwork: checkpoint, displayUnit: 'XPI', customServerUrl: '' },
+    exportedAtMs: 2000,
+  });
+
+  assert.equal(isWalletStateBundleFramed(framed), true);
+  assert.deepEqual([...framed.subarray(0, 4)], [0x56, 0x53, 0x42, 0x01]);
+
+  const parsedProto = parseVasePairingBundle(framed, checkpoint);
+  assert.deepEqual(parsedProto.seed, seed);
+  assert.equal(parsedProto.contactRecords[0].notes, 'Coffee buddy');
+  assert.equal(parsedProto.txNotes[0].note, 'Lunch split');
+  assert.equal(parsedProto.pendingGifts[0].amountAtoms, 5000000n);
+  assert.deepEqual(parsedProto.blockedSenders, [
+    'txpi1spammer000000000000000000000000000000000000000000000000',
+  ]);
+
+  // Legacy JSON fallback (both Uint8Array starting with '{' and plain object)
+  const legacyObj = {
+    format: VASE_PAIRING_BUNDLE_FORMAT,
+    version: 1,
+    exportedAtMs: 1500,
+    checkpoint,
+    seedHex: Buffer.from(seed).toString('hex'),
+    contacts: { xpi1qlegacy: 'Legacy Contact' },
+  };
+  const legacyBytes = new TextEncoder().encode(JSON.stringify(legacyObj));
+  assert.equal(legacyBytes[0], 0x7b);
+  const parsedFromBytes = parseVasePairingBundle(legacyBytes, checkpoint);
+  assert.deepEqual(parsedFromBytes.seed, seed);
+  assert.deepEqual(parsedFromBytes.contacts, { xpi1qlegacy: 'Legacy Contact' });
+
+  const parsedFromObj = parseVasePairingBundle(legacyObj, checkpoint);
+  assert.deepEqual(parsedFromObj.seed, seed);
+  assert.deepEqual(parsedFromObj.contacts, { xpi1qlegacy: 'Legacy Contact' });
+
+  // Merge by ID + updated_at_unix_ms never clobbers newer entries unless replaceWallet: true
+  const destStorage = createMemoryStorage();
+  const firstApply = await applyVasePairingBundleData(checkpoint, seed, parsedProto, destStorage);
+  assert.equal(firstApply.contactsImported, 1);
+  assert.equal(firstApply.txNotesImported, 1);
+  assert.equal(firstApply.pendingGiftsImported, 1);
+  assert.equal(firstApply.blockedSendersImported, 1);
+  assert.equal(getContactNotes(checkpoint, 'xpi1qalice', destStorage), 'Coffee buddy');
+  assert.equal(getAllPaymentAnnotations(checkpoint, destStorage)[txid].note, 'Lunch split');
+  assert.equal(listPendingGifts(checkpoint, destStorage).length, 1);
+  assert.equal(getBlockedSenders(checkpoint, destStorage).length, 1);
+
+  // Older incoming update (updatedAtUnixMs = 1000 < 2000) MUST NOT overwrite newer local entry
+  await applyVasePairingBundleData(
+    checkpoint,
+    seed,
+    {
+      contactRecords: [
+        {
+          id: 'xpi1qalice',
+          name: 'Stale Alice',
+          addresses: ['xpi1qalice'],
+          notes: 'Stale note',
+          updatedAtUnixMs: 1000,
+        },
+      ],
+      txNotes: [{ txid, note: 'Stale lunch', tags: ['Gift'], updatedAtUnixMs: 1000 }],
+    },
+    destStorage,
+  );
+  assert.equal(listContacts(checkpoint, destStorage)[0].label, 'Alice');
+  assert.equal(getAllPaymentAnnotations(checkpoint, destStorage)[txid].note, 'Lunch split');
+
+  // Newer incoming update (updatedAtUnixMs = 3000 > 2000) DOES update
+  await applyVasePairingBundleData(
+    checkpoint,
+    seed,
+    {
+      contactRecords: [
+        {
+          id: 'xpi1qalice',
+          name: 'Alice Updated',
+          addresses: ['xpi1qalice'],
+          notes: 'Updated note',
+          updatedAtUnixMs: 3000,
+        },
+      ],
+      txNotes: [{ txid, note: 'Updated lunch', tags: ['Business'], updatedAtUnixMs: 3000 }],
+    },
+    destStorage,
+  );
+  assert.equal(listContacts(checkpoint, destStorage)[0].label, 'Alice Updated');
+  assert.equal(getContactNotes(checkpoint, 'xpi1qalice', destStorage), 'Updated note');
+  assert.equal(getAllPaymentAnnotations(checkpoint, destStorage)[txid].note, 'Updated lunch');
 });

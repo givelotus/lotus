@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	maxBackupRequestSize      int64 = 16384
+	maxBackupRequestSize      int64 = 512 * 1024
 	defaultBackupGlobalRate         = 100.0
 	defaultBackupGlobalBurst        = 200.0
 	defaultBackupAccountRate        = 5.0

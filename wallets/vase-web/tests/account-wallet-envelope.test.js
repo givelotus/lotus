@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCipheriv, createHmac, hkdfSync, createHash } from 'node:crypto';
 import {
-  createWalletEnvelope, unlockWalletEnvelope, deriveAccountWalletId, enrollWalletWrap,
-  removeWalletWrap, rotateWalletWrap, walletEnvelopeDigest, validateWalletEnvelope,
-  decodeOpaqueExportKey, walletPrfInput,
+  createWalletEnvelope, unlockWalletEnvelope, updateWalletEnvelopeState,
+  deriveAccountWalletId, enrollWalletWrap, removeWalletWrap, rotateWalletWrap,
+  walletEnvelopeDigest, validateWalletEnvelope, decodeOpaqueExportKey, walletPrfInput,
+  MAX_STATE_CIPHERTEXT_BYTES, MAX_STATE_PLAINTEXT_BYTES,
 } from '../src/account-wallet-envelope.js';
 
 const seed = new Uint8Array(32).fill(42); // Synthetic fixtures only.
@@ -191,4 +192,74 @@ test('caller-owned Buffer subclasses are copied rather than accidentally zeroed'
   const envelope = await createWalletEnvelope(scope, supplied, first);
   assert.deepEqual(supplied, Buffer.alloc(32, 42));
   clear(await unlockWalletEnvelope(scope, envelope, first));
+});
+
+test('optional StateNonce + StateCiphertext encrypts WalletStateBundle under DEK with lotus/vase/state-envelope/v1 AAD', async () => {
+  const stateBundle = new Uint8Array([0x08, 0x01, 0x10, 0x01, 0x58, 0xe8, 0x90, 0xde, 0xe1, 0xa5, 0x34]);
+  const envelope = await createWalletEnvelope(scope, seed, first, { stateBundle });
+  assert.ok(envelope.StateNonce);
+  assert.ok(envelope.StateCiphertext);
+
+  // Unlocking returns seed, dek, AND decrypted stateBundle
+  const unlocked = await unlockWalletEnvelope(scope, envelope, first);
+  assert.deepEqual(unlocked.seed, seed);
+  assert.deepEqual(unlocked.stateBundle, stateBundle);
+
+  // Independently verify AES-256-GCM AAD matches lotus/vase/state-envelope/v1
+  const stateNonceBytes = unB64(envelope.StateNonce);
+  const expectedStateCipher = seal(
+    Buffer.from(unlocked.dek),
+    Buffer.from(stateNonceBytes),
+    utf8(['lotus/vase/state-envelope/v1', 1, ...values(scope), envelope.StateNonce]),
+    Buffer.from(stateBundle),
+  );
+  assert.equal(envelope.StateCiphertext, expectedStateCipher);
+
+  // Updating state preserves SeedCiphertext & Wraps; clearing restores v1-only shape
+  const updatedState = new Uint8Array(1024).fill(0xab);
+  const updated = await updateWalletEnvelopeState(scope, envelope, unlocked, updatedState);
+  assert.equal(updated.SeedCiphertext, envelope.SeedCiphertext);
+  const reopened = await unlockWalletEnvelope(scope, updated, first);
+  assert.deepEqual(reopened.stateBundle, updatedState);
+
+  const cleared = await updateWalletEnvelopeState(scope, updated, unlocked, null);
+  assert.equal(Object.hasOwn(cleared, 'StateNonce'), false);
+  assert.equal(Object.hasOwn(cleared, 'StateCiphertext'), false);
+  const reopenedCleared = await unlockWalletEnvelope(scope, cleared, first);
+  assert.equal(Object.hasOwn(reopenedCleared, 'stateBundle'), false);
+
+  // Tampered StateCiphertext or StateNonce fails closed
+  const tamperedCipher = copy(envelope);
+  const rawCipher = unB64(tamperedCipher.StateCiphertext);
+  rawCipher[0] ^= 1;
+  tamperedCipher.StateCiphertext = b64(rawCipher);
+  await assert.rejects(unlockWalletEnvelope(scope, tamperedCipher, first), invalid);
+
+  // Partial state fields or >256 KiB rejected by validateWalletEnvelope
+  const onlyNonce = copy(envelope);
+  delete onlyNonce.StateCiphertext;
+  assert.throws(() => validateWalletEnvelope(onlyNonce), invalid);
+
+  const onlyCipher = copy(envelope);
+  delete onlyCipher.StateNonce;
+  assert.throws(() => validateWalletEnvelope(onlyCipher), invalid);
+
+  await assert.rejects(
+    createWalletEnvelope(scope, seed, first, {
+      stateBundle: new Uint8Array(MAX_STATE_PLAINTEXT_BYTES + 1),
+    }),
+    invalid,
+  );
+
+  // Max-size 256 KiB ciphertext boundary succeeds without stack overflow in base64
+  const maxPlain = new Uint8Array(MAX_STATE_PLAINTEXT_BYTES).fill(0x5a);
+  const maxEnv = await createWalletEnvelope(scope, seed, first, { stateBundle: maxPlain });
+  assert.equal(unB64(maxEnv.StateCiphertext).byteLength, MAX_STATE_CIPHERTEXT_BYTES);
+  const maxOpened = await unlockWalletEnvelope(scope, maxEnv, first);
+  assert.equal(maxOpened.stateBundle.byteLength, MAX_STATE_PLAINTEXT_BYTES);
+
+  clear(unlocked);
+  clear(reopened);
+  clear(reopenedCleared);
+  clear(maxOpened);
 });
