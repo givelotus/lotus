@@ -2,7 +2,7 @@
   "accountSecurity": {
     "heading": "Bảo mật và thiết bị",
     "sharedAccount": "Cùng một tài khoản Lotus dùng được trên Citizens và Vase.",
-    "walletWarning": "Truy cập tài khoản và khôi phục ví là hai việc khác nhau. Hãy giữ an toàn các phần khôi phục Codex32.",
+    "walletWarning": "Truy cập tài khoản và khôi phục ví là hai việc khác nhau. Hãy giữ an toàn các Phần khôi phục của bạn.",
     "loading": "Đang tải bảo mật tài khoản…",
     "passwordHeading": "Mật khẩu",
     "changeInVase": "Để đổi mật khẩu bảo vệ bản sao lưu ví, hãy mở Vase và làm theo các bước khôi phục hoặc bọc khóa.",
@@ -25,7 +25,7 @@
     "enrolled": "Tài khoản của bạn đã sẵn sàng.",
     "signinFailed": "Đăng nhập thất bại. Kiểm tra email và mật khẩu.",
     "passkeyFailed": "Không thể đăng nhập bằng khóa truy cập. Hãy thử lại.",
-    "resetWarning": "Đặt lại mật khẩu tài khoản không thể mở khóa bản sao lưu ví hiện có. Để khôi phục ví, hãy dùng thiết bị đã mở khóa trước đó hoặc các phần khôi phục Codex32.",
+    "resetWarning": "Đặt lại mật khẩu tài khoản không thể mở khóa bản sao lưu ví hiện có. Để khôi phục ví, hãy dùng thiết bị đã mở khóa trước đó hoặc các Phần khôi phục của bạn.",
     "emailHeading": "Địa chỉ email",
     "newEmail": "Địa chỉ email mới",
     "requestEmailChange": "Yêu cầu đổi email",
@@ -454,7 +454,7 @@
     "step1": {
       "title": "Mở Vase Web trên trình duyệt của bạn",
       "bodyStrong": "Vase Web",
-      "bodyAfter": " là ví trình duyệt chính thức của Lotus—chạy trực tiếp ngay trên trình duyệt mà không cần tải về. Hãy mở ví trong một tab thông thường (không dùng chế độ Ẩn danh), ghi chép mã khôi phục giấy (Codex32) trước khi xóa dữ liệu trình duyệt, và thực hành không rủi ro (khóa của bạn chỉ nằm cục bộ trên trình duyệt; tài khoản Citizens tùy chọn không bao giờ giữ hay khôi phục được khóa).",
+      "bodyAfter": " là ví trình duyệt chính thức của Lotus—chạy trực tiếp ngay trên trình duyệt mà không cần tải về. Hãy mở ví trong một tab thông thường (không dùng chế độ Ẩn danh), ghi chép mã khôi phục giấy trước khi xóa dữ liệu trình duyệt, và thực hành không rủi ro (khóa của bạn chỉ nằm cục bộ trên trình duyệt; tài khoản Citizens tùy chọn không bao giờ giữ hay khôi phục được khóa).",
       "ctaOpen": "Mở Vase Web ↗",
       "ctaCompare": "So sánh các ví",
       "previewCloud": "Mở bản xem trước đám mây Vase Web",
@@ -517,7 +517,7 @@
       },
       "scamsAndRecovery": {
         "question": "Làm sao để tránh lừa đảo, và chuyện gì xảy ra nếu tôi xóa trình duyệt hoặc mất điện thoại?",
-        "body": "Ba quy tắc đơn giản: không bao giờ chia sẻ mã khôi phục viết trên giấy (Codex32) với bất kỳ ai, phớt lờ mọi tin nhắn riêng mời chào 'hỗ trợ' hay cam kết lợi nhuận, và hãy tập xóa rồi khôi phục ví trước bằng XPI thử nghiệm không có giá trị tiền tệ. Vì Vase giữ khóa cục bộ trên trình duyệt của bạn (tài khoản Citizens tùy chọn không thể khôi phục chúng), hãy luôn ghi chép mã khôi phục Codex32 trước khi xóa dữ liệu trình duyệt hoặc đổi thiết bị."
+        "body": "Ba quy tắc đơn giản: không bao giờ chia sẻ mã khôi phục viết trên giấy với bất kỳ ai, phớt lờ mọi tin nhắn riêng mời chào 'hỗ trợ' hay cam kết lợi nhuận, và hãy tập xóa rồi khôi phục ví trước bằng XPI thử nghiệm không có giá trị tiền tệ. Vì Vase giữ khóa cục bộ trên trình duyệt của bạn (tài khoản Citizens tùy chọn không thể khôi phục chúng), hãy luôn ghi chép Mã khôi phục trước khi xóa dữ liệu trình duyệt hoặc đổi thiết bị."
       },
       "cashOut": {
         "question": "Tôi có thể đổi Lotus ra tiền mặt không?",
@@ -778,8 +778,8 @@
     "vase": {
       "eyebrow": "Khuyên dùng · Không cần cài đặt · Hoạt động như ứng dụng",
       "heading": "Dùng Vase Web ngay bây giờ",
-      "bodyTestXpi": "Vase Web là ví trình duyệt chính thức của Lotus—chạy trực tiếp trong trình duyệt mà không cần tải xuống. Vì Vase lưu khóa cục bộ trên trình duyệt của bạn (không bao giờ lưu trên máy chủ, và tài khoản Citizens tùy chọn không thể khôi phục được), hãy ghi lại mã khôi phục giấy (Codex32) trước khi xóa cookie hoặc dùng tab Riêng tư/Ẩn danh, rồi thực hành với XPI thử nghiệm không giá trị chỉ trong vài giây.",
-      "bodyTestnet": "Vase Web là ví trình duyệt chính thức của Lotus—chạy trực tiếp trong trình duyệt mà không cần tải xuống. Vì Vase lưu khóa cục bộ trên trình duyệt của bạn (không bao giờ lưu trên máy chủ, và tài khoản Citizens tùy chọn không thể khôi phục được), hãy ghi lại mã khôi phục giấy (Codex32) trước khi xóa cookie hoặc dùng tab Riêng tư/Ẩn danh, rồi thực hành trên Public Testnet của Lotus.",
+      "bodyTestXpi": "Vase Web là ví trình duyệt chính thức của Lotus—chạy trực tiếp trong trình duyệt mà không cần tải xuống. Vì Vase lưu khóa cục bộ trên trình duyệt của bạn (không bao giờ lưu trên máy chủ, và tài khoản Citizens tùy chọn không thể khôi phục được), hãy ghi lại mã khôi phục giấy trước khi xóa cookie hoặc dùng tab Riêng tư/Ẩn danh, rồi thực hành với XPI thử nghiệm không giá trị chỉ trong vài giây.",
+      "bodyTestnet": "Vase Web là ví trình duyệt chính thức của Lotus—chạy trực tiếp trong trình duyệt mà không cần tải xuống. Vì Vase lưu khóa cục bộ trên trình duyệt của bạn (không bao giờ lưu trên máy chủ, và tài khoản Citizens tùy chọn không thể khôi phục được), hãy ghi lại mã khôi phục giấy trước khi xóa cookie hoặc dùng tab Riêng tư/Ẩn danh, rồi thực hành trên Public Testnet của Lotus.",
       "ctaOpen": "Mở Vase Web ↗",
       "ctaGetXpi": "Nhận XPI thử nghiệm",
       "ctaRecorded": "Theo dõi một giao dịch mẫu",
@@ -3140,7 +3140,7 @@
       "p1": "Bitcoin đã chứng minh tiền số không thể sao chép hoạt động hiệu quả và làm thay đổi thế giới mãi mãi—nhưng theo thời gian, giới hạn kích thước khối quá nhỏ đã đẩy người dùng bình thường ra khỏi tầng nền tảng và đưa hoạt động thanh toán quay lại tay các trung gian lưu ký, trong khi chu kỳ tăng giảm của nguồn cung cố định biến nó thành thứ để tích trữ thay vì chi tiêu. Cộng đồng quanh Lotus là những người gắn bó lâu năm với Bitcoin, từng tận mắt chứng kiến những thất bại đó và dành suốt thập kỷ qua để quan sát toàn bộ bức tranh nhằm tiếp nối tầm nhìn tiền mặt ngang hàng ban đầu của Satoshi. Để hiểu vì sao, bất chấp tình yêu dành cho Bitcoin, chúng tôi thấy cần thiết phải ra mắt Lotus, hãy xem {whyNotBitcoinLink}.",
       "whyNotBitcoinLink": "Vì sao không phải Bitcoin?",
       "p2": "Dù Lotus là một mạng lưới mới hơn, nó là hậu duệ trực tiếp của Bitcoin—được xây dựng trên chính nền tảng mã nguồn Bitcoin và hội tụ một thập kỷ kỹ thuật đã được kiểm chứng từ khắp thế giới tiền mã hóa (thanh toán hoàn tất trong chưa đầy một giây, mở rộng trực tiếp trên chuỗi, phí chỉ bằng một phần nhỏ của một xu, nguồn cung điều tiết bằng công sức đào thực tế, token gốc và tiền thông minh có thể lập trình giúp khắc phục những thiếu sót ban đầu trong hệ thống script của Satoshi) để các giao dịch thường ngày luôn ở lại trên chuỗi thay vì ép người dùng quay về với các bên lưu ký—kiến tạo Bitcoin++: hy vọng sẽ là đồng tiền mã hóa cuối cùng mà nhân loại cần đến.",
-      "p3": "Và bởi tự lưu ký chỉ hiệu quả khi người bình thường có thể sử dụng thật nhẹ nhàng, các ví Lotus như Vase được thiết kế để sử dụng đơn giản đến bất ngờ đồng thời tuân thủ các chuẩn bảo mật nghiêm ngặt—giữ khóa tách biệt ngay trên thiết bị của bạn, chạy mã nguồn mở và hiển thị thông báo ký giao dịch rõ ràng nhằm giảm nguy cơ lộ khóa cũng như giúp bạn nhận diện lừa đảo, được bảo vệ bởi passkey và bản sao lưu khôi phục chia mảnh Codex32.",
+      "p3": "Và bởi tự lưu ký chỉ hiệu quả khi người bình thường có thể sử dụng thật nhẹ nhàng, các ví Lotus như Vase được thiết kế để sử dụng đơn giản đến bất ngờ đồng thời tuân thủ các chuẩn bảo mật nghiêm ngặt—giữ khóa tách biệt ngay trên thiết bị của bạn, chạy mã nguồn mở và hiển thị thông báo ký giao dịch rõ ràng nhằm giảm nguy cơ lộ khóa cũng như giúp bạn nhận diện lừa đảo, được bảo vệ bởi passkey và bản sao lưu Phần khôi phục chia mảnh.",
       "p4": "Không đào trước, không quỹ VC, không mở bán nội bộ. Lotus hiện đang chạy trên Public Testnet—chúng tôi không yêu cầu bạn đầu tư tiền vào một đồng coin mới; chúng tôi mời bạn đầu tư một phần nhỏ thời gian và sự chú ý (bạn thậm chí có thể đào những đồng đầu tiên trên chính máy tính của mình). Hôm nay, Lotus chẳng đáng giá một xu; cũng như mọi đồng tiền thực sự trong lịch sử, nó chỉ có giá trị nếu đủ nhiều người cùng chung tay, chú ý đến nó và sử dụng nó cùng nhau. Tương lai của tiền tệ không nên thuộc về những người gác cổng—hãy tham gia chuyến tham quan 2 phút, lần theo lịch sử tiền tệ hoặc kiểm tra mã nguồn mở, và xem điều gì xảy ra khi người bình thường buộc nền kinh tế quay lại một cấu hình hợp lý.",
       "historyCta": "Đọc Lịch sử Tiền tệ",
       "whyLotusCta": "Vì sao chọn Lotus",
@@ -3149,10 +3149,10 @@
   },
   "help": {
     "pageTitle": "Trợ giúp & Hỗ trợ — Lotus (XPI)",
-    "metaDescription": "Hướng dẫn bắt đầu với Vase, sử dụng mã thanh toán riêng tư, sao lưu Mã khôi phục và Phần khôi phục Codex32, và ghép nối thiết bị.",
+    "metaDescription": "Hướng dẫn bắt đầu với Vase, sử dụng mã thanh toán riêng tư, sao lưu Mã khôi phục và Phần khôi phục, và ghép nối thiết bị.",
     "eyebrow": "Trung tâm trợ giúp",
     "heading": "Trợ giúp Lotus & Vase",
-    "lead": "Hướng dẫn từng bước sử dụng Vase trên web và di động, nhận thanh toán XPI riêng tư, sao lưu với Codex32 và ghép nối thiết bị của bạn.",
+    "lead": "Hướng dẫn từng bước sử dụng Vase trên web và di động, nhận thanh toán XPI riêng tư, sao lưu với Mã khôi phục và ghép nối thiết bị của bạn.",
     "quickLinks": {
       "wallets": "Xem Ví",
       "faq": "Đọc Câu hỏi thường gặp",
@@ -3168,7 +3168,7 @@
         "summary": "Chia sẻ một mã thanh toán tái sử dụng tạo địa chỉ riêng tư mới cho mỗi lần nhận tiền."
       },
       "recoveryCodes": {
-        "title": "Khôi phục Codex32",
+        "title": "Mã khôi phục",
         "summary": "Sao lưu ví bằng một Mã khôi phục duy nhất hoặc chia thành các Phần khôi phục theo ngưỡng."
       },
       "devicePairing": {
@@ -3192,11 +3192,11 @@
         "qrStep": "Quét QR một chạm: Hướng máy quét Vase vào bất kỳ liên kết thanh toán Lotus, mã thanh toán, yêu cầu đăng nhập Vase hoặc mã QR ghép nối thiết bị nào."
       },
       "recoveryCodes": {
-        "title": "Mã khôi phục & Phần khôi phục Codex32",
-        "body": "Vase sử dụng chuẩn BIP-93 Codex32 có kiểm tra lỗi tích hợp thay cho danh sách từ cũ.",
-        "singleStep": "Mã khôi phục: Một mã Codex32 duy nhất khôi phục toàn bộ ví của bạn. Hãy ghi chép ngoại tuyến và không bao giờ chia sẻ.",
+        "title": "Mã khôi phục & Phần khôi phục",
+        "body": "Vase sử dụng Mã khôi phục có kiểm tra lỗi tích hợp thay cho danh sách từ cũ.",
+        "singleStep": "Mã khôi phục: Một Mã khôi phục duy nhất khôi phục toàn bộ ví của bạn. Hãy ghi chép ngoại tuyến và không bao giờ chia sẻ.",
         "sharesStep": "Phần khôi phục: Chia ví thành các phần theo ngưỡng (như 2 trên 3, 3 trên 5, 5 trên 7 hoặc 6 trên 10) và cất giữ ở những nơi an toàn riêng biệt.",
-        "restoreStep": "Khôi phục tự động: Nhập một Mã khôi phục hoặc đủ số Phần khôi phục Codex32 hợp lệ — Vase tự động nhận diện ngưỡng và xác minh mã kiểm tra khi bạn nhập."
+        "restoreStep": "Khôi phục tự động: Nhập một Mã khôi phục hoặc đủ số Phần khôi phục hợp lệ — Vase tự động nhận diện ngưỡng và xác minh mã kiểm tra khi bạn nhập."
       },
       "devicePairing": {
         "title": "Ghép nối thiết bị (Send Wallet / Receive Wallet)",

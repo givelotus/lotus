@@ -2,7 +2,7 @@
   "accountSecurity": {
     "heading": "Segurança e dispositivos",
     "sharedAccount": "A mesma conta Lotus funciona no Citizens e no Vase.",
-    "walletWarning": "O acesso à conta e a recuperação da carteira são diferentes. Guarde suas partes de recuperação Codex32 em segurança.",
+    "walletWarning": "O acesso à conta e a recuperação da carteira são diferentes. Guarde suas Partes de Recuperação em segurança.",
     "loading": "Carregando a segurança da conta…",
     "passwordHeading": "Senha",
     "changeInVase": "Para alterar a senha que protege um backup da carteira, abra o Vase e siga as etapas de recuperação ou proteção de chaves.",
@@ -25,7 +25,7 @@
     "enrolled": "Sua conta está pronta.",
     "signinFailed": "Falha ao entrar. Confira o e-mail e a senha.",
     "passkeyFailed": "Não foi possível entrar com a chave de acesso. Tente novamente.",
-    "resetWarning": "Redefinir a senha da conta não desbloqueia um backup existente da carteira. Para recuperá-la, use um dispositivo desbloqueado anteriormente ou suas partes de recuperação Codex32.",
+    "resetWarning": "Redefinir a senha da conta não desbloqueia um backup existente da carteira. Para recuperá-la, use um dispositivo desbloqueado anteriormente ou suas Partes de Recuperação.",
     "emailHeading": "Endereço de e-mail",
     "newEmail": "Novo endereço de e-mail",
     "requestEmailChange": "Solicitar alteração de e-mail",
@@ -454,7 +454,7 @@
     "step1": {
       "title": "Abra a Vase Web no seu navegador",
       "bodyStrong": "Vase Web",
-      "bodyAfter": " é a carteira de navegador oficial do Lotus — roda diretamente no seu navegador sem nada para baixar. Abra-a em uma aba normal (não anônima), anote seu código de recuperação em papel (Codex32) antes de limpar os dados do navegador e pratique sem risco (suas chaves ficam localmente no seu navegador; seu login opcional no Citizens nunca as guarda nem as recupera).",
+      "bodyAfter": " é a carteira de navegador oficial do Lotus — roda diretamente no seu navegador sem nada para baixar. Abra-a em uma aba normal (não anônima), anote seu código de recuperação em papel antes de limpar os dados do navegador e pratique sem risco (suas chaves ficam localmente no seu navegador; seu login opcional no Citizens nunca as guarda nem as recupera).",
       "ctaOpen": "Abrir Vase Web ↗",
       "ctaCompare": "Comparar carteiras",
       "previewCloud": "Abrir prévia na nuvem da Vase Web",
@@ -517,7 +517,7 @@
       },
       "scamsAndRecovery": {
         "question": "Como evito golpes e o que acontece se eu limpar o navegador ou perder o celular?",
-        "body": "Três regras simples: nunca compartilhe seu código de recuperação em papel (Codex32) com ninguém, ignore qualquer mensagem direta oferecendo “suporte” ou retornos garantidos e pratique primeiro apagando e restaurando sua carteira com XPI de teste sem valor. Como a Vase mantém as chaves localmente no navegador (seu login opcional no Citizens não pode recuperá-las), anote sempre seu código de recuperação Codex32 antes de limpar dados do navegador ou trocar de dispositivo."
+        "body": "Três regras simples: nunca compartilhe seu código de recuperação em papel com ninguém, ignore qualquer mensagem direta oferecendo “suporte” ou retornos garantidos e pratique primeiro apagando e restaurando sua carteira com XPI de teste sem valor. Como a Vase mantém as chaves localmente no navegador (seu login opcional no Citizens não pode recuperá-las), anote sempre seu Código de Recuperação antes de limpar dados do navegador ou trocar de dispositivo."
       },
       "cashOut": {
         "question": "Posso trocar Lotus por dinheiro?",
@@ -778,8 +778,8 @@
     "vase": {
       "eyebrow": "Recomendada · Sem instalação · Funciona como app",
       "heading": "Use a Vase Web agora mesmo",
-      "bodyTestXpi": "A Vase Web é a carteira de navegador oficial do Lotus — ela roda diretamente no seu navegador sem nada para baixar. Como a Vase mantém suas chaves localmente no navegador (nunca em um servidor, e seu login opcional no Citizens não pode recuperá-las), anote seu código de recuperação em papel (Codex32) antes de limpar cookies ou usar abas privadas/anônimas e pratique com XPI de teste sem valor em segundos.",
-      "bodyTestnet": "A Vase Web é a carteira de navegador oficial do Lotus — ela roda diretamente no seu navegador sem nada para baixar. Como a Vase mantém suas chaves localmente no navegador (nunca em um servidor, e seu login opcional no Citizens não pode recuperá-las), anote seu código de recuperação em papel (Codex32) antes de limpar cookies ou usar abas privadas/anônimas e pratique na testnet pública do Lotus.",
+      "bodyTestXpi": "A Vase Web é a carteira de navegador oficial do Lotus — ela roda diretamente no seu navegador sem nada para baixar. Como a Vase mantém suas chaves localmente no navegador (nunca em um servidor, e seu login opcional no Citizens não pode recuperá-las), anote seu código de recuperação em papel antes de limpar cookies ou usar abas privadas/anônimas e pratique com XPI de teste sem valor em segundos.",
+      "bodyTestnet": "A Vase Web é a carteira de navegador oficial do Lotus — ela roda diretamente no seu navegador sem nada para baixar. Como a Vase mantém suas chaves localmente no navegador (nunca em um servidor, e seu login opcional no Citizens não pode recuperá-las), anote seu código de recuperação em papel antes de limpar cookies ou usar abas privadas/anônimas e pratique na testnet pública do Lotus.",
       "ctaOpen": "Abrir Vase Web ↗",
       "ctaGetXpi": "Obter XPI de teste",
       "ctaRecorded": "Acompanhar um pagamento registrado",
@@ -3140,7 +3140,7 @@
       "p1": "O Bitcoin provou que dinheiro digital não copiável funciona e mudou o mundo para sempre — mas, com o tempo, limites minúsculos de bloco afastaram pessoas comuns da camada base pelo custo e empurraram os pagamentos de volta para intermediários custodiais, enquanto ciclos de euforia e queda de uma oferta fixa o transformaram em algo que se acumula em vez de gastar. A comunidade em torno da Lotus é formada por veteranos de longa data do Bitcoin que viram essas falhas de perto e passaram a última década analisando todo o ecossistema para dar continuidade à visão original de Satoshi de dinheiro ponto a ponto. Para entender por que, apesar do nosso carinho pelo Bitcoin, sentimos que era necessário lançar a Lotus, veja {whyNotBitcoinLink}.",
       "whyNotBitcoinLink": "Por que não o Bitcoin?",
       "p2": "Embora a Lotus seja uma rede mais recente, ela é descendente direta do Bitcoin — construída sobre a base de código do Bitcoin e reunindo uma década de engenharia comprovada em todo o universo cripto (pagamentos que liquidam em menos de um segundo, escalabilidade na cadeia, taxas de frações de centavo, oferta regida por trabalho real de mineração, tokens nativos e dinheiro inteligente programável que corrige descuidos iniciais de script de Satoshi) para que os pagamentos do dia a dia permaneçam na cadeia em vez de forçar as pessoas de volta aos custodiantes — construindo o Bitcoin++: aquela que, com sorte, será a última criptomoeda necessária.",
-      "p3": "E como a autocustódia só funciona se pessoas comuns puderem usá-la sem esforço, carteiras do Lotus como a Vase foram projetadas para ser notavelmente simples de usar enquanto seguem práticas rigorosas de segurança — mantendo as chaves isoladas no seu próprio dispositivo, rodando código aberto e exibindo avisos claros de assinatura para reduzir a exposição das chaves e ajudar você a identificar golpes, com proteção por passkey e backups de recuperação dividida Codex32.",
+      "p3": "E como a autocustódia só funciona se pessoas comuns puderem usá-la sem esforço, carteiras do Lotus como a Vase foram projetadas para ser notavelmente simples de usar enquanto seguem práticas rigorosas de segurança — mantendo as chaves isoladas no seu próprio dispositivo, rodando código aberto e exibindo avisos claros de assinatura para reduzir a exposição das chaves e ajudar você a identificar golpes, com proteção por passkey e backups divididos em Partes de Recuperação.",
       "p4": "Sem pré-mineração, sem VCs, sem pré-venda para insiders. O Lotus está atualmente no ar na testnet pública — não estamos pedindo que você invista seu dinheiro em uma nova moeda; estamos pedindo que invista uma pequena fatia do seu tempo e atenção (você pode até minerar suas primeiras moedas no seu próprio computador). Hoje, o Lotus não vale nada; como todo dinheiro verdadeiro na história, ele só ganha valor se pessoas suficientes se unirem, prestarem atenção nele e o usarem juntas. O futuro do dinheiro não deveria pertencer aos donos das portas — faça o tour de 2 minutos, percorra a história do dinheiro ou inspecione o código aberto, e veja o que acontece quando pessoas comuns forçam a economia de volta a uma configuração razoável.",
       "historyCta": "Ler a História do Dinheiro",
       "whyLotusCta": "Por que Lotus",
@@ -3149,10 +3149,10 @@
   },
   "help": {
     "pageTitle": "Ajuda e Suporte — Lotus (XPI)",
-    "metaDescription": "Saiba como começar com a Vase, usar códigos de pagamento privados, fazer backup com Códigos e Partes de Recuperação Codex32 e parear dispositivos.",
+    "metaDescription": "Saiba como começar com a Vase, usar códigos de pagamento privados, fazer backup com Códigos e Partes de Recuperação e parear dispositivos.",
     "eyebrow": "Central de Ajuda",
     "heading": "Ajuda Lotus e Vase",
-    "lead": "Guias passo a passo para usar a Vase na web e no celular, receber pagamentos privados em XPI, fazer backup com Codex32 e parear seus dispositivos.",
+    "lead": "Guias passo a passo para usar a Vase na web e no celular, receber pagamentos privados em XPI, fazer backup com Códigos de Recuperação e parear seus dispositivos.",
     "quickLinks": {
       "wallets": "Explorar Carteiras",
       "faq": "Ler as Perguntas Frequentes",
@@ -3168,7 +3168,7 @@
         "summary": "Compartilhe um código de pagamento reutilizável que gera um endereço privado novo a cada pagamento."
       },
       "recoveryCodes": {
-        "title": "Recuperação Codex32",
+        "title": "Códigos de Recuperação",
         "summary": "Faça backup com um único Código de Recuperação ou divida em Partes de Recuperação por quórum."
       },
       "devicePairing": {
@@ -3192,11 +3192,11 @@
         "qrStep": "Leitura QR instantânea: Aponte o leitor da Vase para qualquer URI de pagamento Lotus, código de pagamento, login com Vase ou QR de pareamento."
       },
       "recoveryCodes": {
-        "title": "Códigos de Recuperação e Partes de Recuperação Codex32",
-        "body": "A Vase usa o padrão BIP-93 Codex32 com detecção integrada de erros em vez de listas antigas de palavras.",
-        "singleStep": "Código de Recuperação: Um único código Codex32 restaura toda a carteira. Anote-o offline e nunca compartilhe com ninguém.",
+        "title": "Códigos de Recuperação e Partes de Recuperação",
+        "body": "A Vase usa Códigos de Recuperação com detecção integrada de erros em vez de listas antigas de palavras.",
+        "singleStep": "Código de Recuperação: Um único Código de Recuperação restaura toda a carteira. Anote-o offline e nunca compartilhe com ninguém.",
         "sharesStep": "Partes de Recuperação: Divida a carteira em partes com quórum (como 2 de 3, 3 de 5, 5 de 7 ou 6 de 10) e guarde-as em locais seguros separados.",
-        "restoreStep": "Restauração automática: Informe um Código de Recuperação ou o quórum válido de Partes Codex32 — a Vase detecta o quórum e valida o checksum automaticamente."
+        "restoreStep": "Restauração automática: Informe um Código de Recuperação ou o quórum válido de Partes de Recuperação — a Vase detecta o quórum e valida o checksum automaticamente."
       },
       "devicePairing": {
         "title": "Pareamento de dispositivos (Send Wallet / Receive Wallet)",

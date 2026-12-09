@@ -2,7 +2,7 @@
   "accountSecurity": {
     "heading": "Sicherheit und Geräte",
     "sharedAccount": "Dasselbe Lotus-Konto funktioniert in Citizens und Vase.",
-    "walletWarning": "Kontozugriff und Wallet-Wiederherstellung sind verschieden. Bewahre deine Codex32-Wiederherstellungsanteile sicher auf.",
+    "walletWarning": "Kontozugriff und Wallet-Wiederherstellung sind verschieden. Bewahre deine Wiederherstellungsanteile sicher auf.",
     "loading": "Kontosicherheit wird geladen…",
     "passwordHeading": "Passwort",
     "changeInVase": "Um ein Passwort zum Schutz einer Wallet-Sicherung zu ändern, öffne Vase und folge den Schritten zur Wiederherstellung oder Schlüsselverschlüsselung.",
@@ -25,7 +25,7 @@
     "enrolled": "Dein Konto ist bereit.",
     "signinFailed": "Anmeldung fehlgeschlagen. Prüfe E-Mail und Passwort.",
     "passkeyFailed": "Passkey-Anmeldung konnte nicht abgeschlossen werden. Versuche es erneut.",
-    "resetWarning": "Das Zurücksetzen deines Kontopassworts kann eine vorhandene Wallet-Sicherung nicht entsperren. Nutze zur Wiederherstellung ein zuvor entsperrtes Gerät oder deine Codex32-Wiederherstellungsanteile.",
+    "resetWarning": "Das Zurücksetzen deines Kontopassworts kann eine vorhandene Wallet-Sicherung nicht entsperren. Nutze zur Wiederherstellung ein zuvor entsperrtes Gerät oder deine Wiederherstellungsanteile.",
     "emailHeading": "E-Mail-Adresse",
     "newEmail": "Neue E-Mail-Adresse",
     "requestEmailChange": "E-Mail-Änderung anfordern",
@@ -454,7 +454,7 @@
     "step1": {
       "title": "Vase Web im Browser öffnen",
       "bodyStrong": "Vase Web",
-      "bodyAfter": " ist die offizielle Browser-Wallet für Lotus — läuft direkt in deinem Browser, ohne dass du etwas herunterladen musst. Öffne sie in einem normalen (nicht privaten/Inkognito-) Tab, schreibe deinen Papier-Wiederherstellungscode (Codex32) auf, bevor du Browserdaten löschst, und übe risikofrei (deine Schlüssel bleiben lokal in deinem Browser; dein optionaler Citizens-Login speichert oder stellt sie niemals wieder her).",
+      "bodyAfter": " ist die offizielle Browser-Wallet für Lotus — läuft direkt in deinem Browser, ohne dass du etwas herunterladen musst. Öffne sie in einem normalen (nicht privaten/Inkognito-) Tab, schreibe deinen Papier-Wiederherstellungscode auf, bevor du Browserdaten löschst, und übe risikofrei (deine Schlüssel bleiben lokal in deinem Browser; dein optionaler Citizens-Login speichert oder stellt sie niemals wieder her).",
       "ctaOpen": "Vase Web öffnen ↗",
       "ctaCompare": "Wallets vergleichen",
       "previewCloud": "Vase Web Cloud-Vorschau öffnen",
@@ -517,7 +517,7 @@
       },
       "scamsAndRecovery": {
         "question": "Wie vermeide ich Betrug, und was passiert, wenn ich meinen Browser lösche oder mein Handy verliere?",
-        "body": "Drei einfache Regeln: Teile deinen aufgeschriebenen Papier-Wiederherstellungscode (Codex32) niemals mit irgendjemandem, ignoriere jede Direktnachricht mit „Support“-Angeboten oder garantierten Renditen und übe zuerst das Löschen und Wiederherstellen deiner Wallet mit wertlosen Test-XPI. Da Vase Schlüssel lokal in deinem Browser speichert (dein optionaler Citizens-Login kann sie nicht wiederherstellen), schreibe deinen Codex32-Wiederherstellungscode immer auf, bevor du Browserdaten löschst oder das Gerät wechselst."
+        "body": "Drei einfache Regeln: Teile deinen aufgeschriebenen Papier-Wiederherstellungscode niemals mit irgendjemandem, ignoriere jede Direktnachricht mit „Support“-Angeboten oder garantierten Renditen und übe zuerst das Löschen und Wiederherstellen deiner Wallet mit wertlosen Test-XPI. Da Vase Schlüssel lokal in deinem Browser speichert (dein optionaler Citizens-Login kann sie nicht wiederherstellen), schreibe deinen Wiederherstellungscode immer auf, bevor du Browserdaten löschst oder das Gerät wechselst."
       },
       "cashOut": {
         "question": "Kann ich Lotus in Bargeld umtauschen?",
@@ -778,8 +778,8 @@
     "vase": {
       "eyebrow": "Empfohlen · Keine Installation · Funktioniert wie eine App",
       "heading": "Vase Web sofort nutzen",
-      "bodyTestXpi": "Vase Web ist die offizielle Browser-Wallet für Lotus — sie läuft direkt in deinem Browser ohne Download. Da Vase deine Schlüssel lokal im Browser speichert (niemals auf einem Server, und dein optionaler Citizens-Login kann sie nicht wiederherstellen), schreibe deinen Papier-Wiederherstellungscode (Codex32) auf, bevor du Cookies löschst oder private/Inkognito-Tabs nutzt, und übe in Sekunden mit wertlosen Test-XPI.",
-      "bodyTestnet": "Vase Web ist die offizielle Browser-Wallet für Lotus — sie läuft direkt in deinem Browser ohne Download. Da Vase deine Schlüssel lokal im Browser speichert (niemals auf einem Server, und dein optionaler Citizens-Login kann sie nicht wiederherstellen), schreibe deinen Papier-Wiederherstellungscode (Codex32) auf, bevor du Cookies löschst oder private/Inkognito-Tabs nutzt, und übe im öffentlichen Lotus-Testnet.",
+      "bodyTestXpi": "Vase Web ist die offizielle Browser-Wallet für Lotus — sie läuft direkt in deinem Browser ohne Download. Da Vase deine Schlüssel lokal im Browser speichert (niemals auf einem Server, und dein optionaler Citizens-Login kann sie nicht wiederherstellen), schreibe deinen Papier-Wiederherstellungscode auf, bevor du Cookies löschst oder private/Inkognito-Tabs nutzt, und übe in Sekunden mit wertlosen Test-XPI.",
+      "bodyTestnet": "Vase Web ist die offizielle Browser-Wallet für Lotus — sie läuft direkt in deinem Browser ohne Download. Da Vase deine Schlüssel lokal im Browser speichert (niemals auf einem Server, und dein optionaler Citizens-Login kann sie nicht wiederherstellen), schreibe deinen Papier-Wiederherstellungscode auf, bevor du Cookies löschst oder private/Inkognito-Tabs nutzt, und übe im öffentlichen Lotus-Testnet.",
       "ctaOpen": "Vase Web öffnen ↗",
       "ctaGetXpi": "Test-XPI erhalten",
       "ctaRecorded": "Aufgezeichnete Zahlung verfolgen",
@@ -3140,7 +3140,7 @@
       "p1": "Bitcoin hat bewiesen, dass nicht kopierbares digitales Geld funktioniert, und die Welt für immer verändert – doch mit der Zeit drängten winzige Blocklimits ganz normale Menschen über hohe Gebühren von der Basisschicht weg und trieben Zahlungen zurück zu verwahrenden Mittelsmännern, während Boom-und-Bust-Zyklen eines starren Angebots es zu etwas machten, das man eher hortet als ausgibt. Die Gemeinschaft rund um Lotus besteht aus langjährigen Bitcoin-Veteranen, die diese Schwächen aus nächster Nähe erlebt haben und das letzte Jahrzehnt damit verbracht haben, die gesamte Landschaft auszuwerten, um Satoshis ursprüngliche Vision von Peer-to-Peer-Bargeld weiterzuführen. Um zu verstehen, warum wir es trotz unserer Liebe zu Bitcoin für notwendig hielten, Lotus zu starten, lies {whyNotBitcoinLink}.",
       "whyNotBitcoinLink": "Warum nicht Bitcoin?",
       "p2": "Obwohl Lotus ein neueres Netzwerk ist, stammt es direkt von Bitcoin ab – aufgebaut auf der Bitcoin-Codebasis und vereint ein Jahrzehnt bewährter Ingenieurskunst aus der gesamten Krypto-Welt (Zahlungen, die in unter einer Sekunde endgültig sind, Skalierung direkt auf der Chain, Gebühren im Bruchteil eines Cents, eine durch echte Mining-Arbeit gesteuerte Geldmenge, native Token und programmierbares intelligentes Geld, das Satoshis frühe Skript-Versäumnisse behebt), damit alltägliche Zahlungen auf der Chain bleiben, statt Menschen zurück zu Verwahrern zu drängen – und baut Bitcoin++: hoffentlich die letzte Kryptowährung, die je gebraucht wird.",
-      "p3": "Und weil Selbstverwahrung nur funktioniert, wenn normale Menschen sie mühelos nutzen können, sind Lotus-Wallets wie Vase so gestaltet, dass sie bemerkenswert einfach zu bedienen sind und zugleich strenge Sicherheitspraktiken einhalten — Schlüssel bleiben auf dem eigenen Gerät isoliert, Open-Source-Code läuft transparent, und klare Signaturabfragen verringern das Risiko und helfen dir, Betrug zu erkennen, abgesichert durch Passkey-Schutz und geteilte Codex32-Wiederherstellungsbackups.",
+      "p3": "Und weil Selbstverwahrung nur funktioniert, wenn normale Menschen sie mühelos nutzen können, sind Lotus-Wallets wie Vase so gestaltet, dass sie bemerkenswert einfach zu bedienen sind und zugleich strenge Sicherheitspraktiken einhalten — Schlüssel bleiben auf dem eigenen Gerät isoliert, Open-Source-Code läuft transparent, und klare Signaturabfragen verringern das Risiko und helfen dir, Betrug zu erkennen, abgesichert durch Passkey-Schutz und geteilte Wiederherstellungsanteile.",
       "p4": "Kein Pre-Mine, keine VCs, kein Insider-Vorverkauf. Lotus ist derzeit im öffentlichen Testnet live — wir bitten dich nicht, dein Geld in eine neue Münze zu investieren; wir bitten dich, einen kleinen Teil deiner Zeit und Aufmerksamkeit zu investieren (du kannst deine ersten Münzen sogar auf deinem eigenen Computer minen). Heute ist Lotus nichts wert; wie jedes echte Geld der Geschichte gewinnt es nur Wert, wenn sich genug Menschen zusammenschließen, darauf achten und es gemeinsam nutzen. Die Zukunft des Geldes sollte nicht Gatekeepern gehören — mach die 2-Minuten-Tour, verfolge die Geschichte des Geldes oder prüfe den Open-Source-Code und sieh, was passiert, wenn normale Menschen die Wirtschaft wieder in eine vernünftige Ordnung zwingen.",
       "historyCta": "Geschichte des Geldes lesen",
       "whyLotusCta": "Warum Lotus",
@@ -3149,10 +3149,10 @@
   },
   "help": {
     "pageTitle": "Hilfe & Support — Lotus (XPI)",
-    "metaDescription": "Erfahre, wie du mit Vase startest, private Zahlungscodes nutzt, Codex32-Wiederherstellungscodes und -Anteile sicherst und Geräte koppelst.",
+    "metaDescription": "Erfahre, wie du mit Vase startest, private Zahlungscodes nutzt, Wiederherstellungscodes und -Anteile sicherst und Geräte koppelst.",
     "eyebrow": "Hilfecenter",
     "heading": "Lotus & Vase Hilfe",
-    "lead": "Schritt-für-Schritt-Anleitungen für Vase im Web und mobil, private XPI-Zahlungen, Codex32-Backups und die Gerätekopplung.",
+    "lead": "Schritt-für-Schritt-Anleitungen für Vase im Web und mobil, private XPI-Zahlungen, Wiederherstellungs-Backups und die Gerätekopplung.",
     "quickLinks": {
       "wallets": "Wallets ansehen",
       "faq": "FAQ lesen",
@@ -3168,7 +3168,7 @@
         "summary": "Teile einen wiederverwendbaren Zahlungscode, der für jede Zahlung eine neue private Adresse erzeugt."
       },
       "recoveryCodes": {
-        "title": "Codex32-Wiederherstellung",
+        "title": "Wiederherstellungscodes",
         "summary": "Sichere deine Wallet mit einem einzelnen Wiederherstellungscode oder teile sie in Schwellenwert-Anteile auf."
       },
       "devicePairing": {
@@ -3192,11 +3192,11 @@
         "qrStep": "Ein-Tipp-QR-Scan: Richte den Vase-Scanner auf beliebige Lotus-Zahlungs-URIs, Zahlungscodes, Sign-in-with-Vase-Anfragen oder Kopplungs-QR-Codes."
       },
       "recoveryCodes": {
-        "title": "Codex32-Wiederherstellungscodes & -Anteile",
-        "body": "Vase nutzt BIP-93 Codex32 mit integrierter Fehlererkennung statt herkömmlicher Wortlisten.",
-        "singleStep": "Wiederherstellungscode: Ein einziger Codex32-Code stellt deine gesamte Wallet wieder her. Notiere ihn offline und teile ihn niemals.",
+        "title": "Wiederherstellungscodes & Wiederherstellungsanteile",
+        "body": "Vase nutzt Wiederherstellungscodes mit integrierter Fehlererkennung statt herkömmlicher Wortlisten.",
+        "singleStep": "Wiederherstellungscode: Ein einziger Wiederherstellungscode stellt deine gesamte Wallet wieder her. Notiere ihn offline und teile ihn niemals.",
         "sharesStep": "Wiederherstellungsanteile: Teile deine Wallet in Schwellenwert-Anteile (z. B. 2 von 3, 3 von 5, 5 von 7 oder 6 von 10) und bewahre sie getrennt sicher auf.",
-        "restoreStep": "Automatische Wiederherstellung: Gib einen Wiederherstellungscode oder genügend Codex32-Anteile ein — Vase erkennt Schwellenwert und Prüfsumme automatisch."
+        "restoreStep": "Automatische Wiederherstellung: Gib einen Wiederherstellungscode oder genügend Wiederherstellungsanteile ein — Vase erkennt Schwellenwert und Prüfsumme automatisch."
       },
       "devicePairing": {
         "title": "Gerätekopplung (Send Wallet / Receive Wallet)",

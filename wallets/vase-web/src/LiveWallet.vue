@@ -1847,7 +1847,7 @@ onBeforeUnmount(() => {
             </span>
             <span class="more-row-text">
               <span class="more-row-title">Recovery &amp; Backup</span>
-              <span class="more-row-subtitle">Encrypted backup &amp; Codex32 code</span>
+              <span class="more-row-subtitle">Encrypted backup &amp; Recovery Code</span>
             </span>
             <span class="more-row-chevron" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
