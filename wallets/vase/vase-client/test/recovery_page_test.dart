@@ -57,7 +57,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Valid BIP-93 Codex32 Recovery Code'), findsOneWidget);
+      expect(find.text('Valid Recovery Code'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Restore'));
       await tester.pumpAndSettle();
       expect(wallet.imports, isEmpty);

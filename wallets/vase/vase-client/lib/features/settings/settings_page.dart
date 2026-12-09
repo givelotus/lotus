@@ -121,7 +121,7 @@ class SettingsPage extends HookWidget {
                   dense: true,
                   title: const Text('Recovery Code'),
                   subtitle: const Text(
-                    'Codex32 backup & Shamir Recovery Shares',
+                    'Back up code & recovery shares',
                   ),
                   leading: const Icon(
                     Icons.key_outlined,
@@ -139,7 +139,7 @@ class SettingsPage extends HookWidget {
                   dense: true,
                   title: const Text('Restore Recovery Code'),
                   subtitle: const Text(
-                    'Restore from Codex32 code or Recovery Shares',
+                    'From recovery code or shares',
                   ),
                   leading: const Icon(
                     Icons.upload,
