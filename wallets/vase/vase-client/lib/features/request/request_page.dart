@@ -11,8 +11,8 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:vase/features/connect/browser_connect.dart'
     show buildShortUniversalSendUrl;
 import 'package:vase/features/numpad/numpad_view.dart';
-import 'package:vase/config/colors.dart';
 import 'package:vase/config/lotus_tokens.dart';
+import 'package:vase/widgets/lotus_segmented_pill.dart';
 import 'package:vase/config/theme.dart';
 import 'package:vase/utils/currency.dart';
 import 'package:vase/utils/payment.dart' show formatMiddleEllipsis;
@@ -54,41 +54,52 @@ class RequestPage extends HookWidget {
       walletModel.password,
       walletModel.network,
     ]);
-    final hasInitialAmount =
-        initialAmount != null && initialAmount! > BigInt.zero;
-    final paymentCodeMode = useState(!hasInitialAmount);
+    final paymentCodeMode = useState(true);
     final showingPaymentCode =
         paymentCodeMode.value && paymentCodeAddress != null;
     final requestAmount = useState(initialAmount ?? BigInt.zero);
     final amount = satsToLotus(requestAmount.value);
-    final hideAmount = useState(requestAmount.value == BigInt.zero);
-    final amountController = useTextEditingController(text: '$amount XPI');
-    amountController.text = '$amount XPI';
 
     final address = receive?.address.encode() ?? '';
-    final shownAddress = showingPaymentCode
-        ? paymentCodeAddress
-        : address;
-    final hasExplicitAmount =
-        !showingPaymentCode &&
-        !hideAmount.value &&
-        requestAmount.value > BigInt.zero;
-    final copyPayload = hasExplicitAmount
-        ? buildShortUniversalSendUrl(
-            to: shownAddress,
-            amountAtoms: requestAmount.value,
-          )
-        : shownAddress;
+    final shownAddress = showingPaymentCode ? paymentCodeAddress : address;
+    final hasExplicitAmount = requestAmount.value > BigInt.zero;
+    final qrPayload = buildShortUniversalSendUrl(
+      to: shownAddress,
+      amountAtoms: hasExplicitAmount ? requestAmount.value : null,
+    );
+    final copyPayload = hasExplicitAmount ? qrPayload : shownAddress;
+
+    Future<void> editAmount() async {
+      final result = await showAmountCalculator(
+        context,
+        initialAmount: requestAmount.value,
+        requireBalance: false,
+      );
+      if (!context.mounted || result == null) return;
+      final minimum = V2FeePolicy.recommended.dustLimit;
+      if (result < minimum || result > maxNativePaymentAtoms) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Enter a payable amount of at least ${atomsToXpi(minimum)} XPI.',
+            ),
+          ),
+        );
+        return;
+      }
+      requestAmount.value = result;
+    }
+
     void copyDestination() {
       HapticFeedback.selectionClick();
       Clipboard.setData(ClipboardData(text: copyPayload));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            showingPaymentCode
-                ? 'Copied payment code to Clipboard'
-                : hasExplicitAmount
+            hasExplicitAmount
                 ? 'Copied payment request to Clipboard'
+                : showingPaymentCode
+                ? 'Copied payment code to Clipboard'
                 : 'Copied address to Clipboard',
           ),
           duration: const Duration(seconds: 3),
@@ -114,22 +125,30 @@ class RequestPage extends HookWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _ReceiveModePill(
-                      paymentCodeSelected: showingPaymentCode,
-                      paymentCodeEnabled: paymentCodeAddress != null,
+                    LotusSegmentedPill<bool>(
+                      key: const ValueKey('receive-mode-pill'),
+                      selected: showingPaymentCode,
+                      options: [
+                        LotusSegmentedOption<bool>(
+                          value: true,
+                          label: 'Payment code',
+                          enabled: paymentCodeAddress != null,
+                        ),
+                        const LotusSegmentedOption<bool>(
+                          value: false,
+                          label: 'Address',
+                        ),
+                      ],
                       onChanged: (selected) {
                         if (selected && paymentCodeAddress == null) return;
-                        if (paymentCodeMode.value != selected) {
-                          HapticFeedback.selectionClick();
-                          paymentCodeMode.value = selected;
-                        }
+                        paymentCodeMode.value = selected;
                       },
                     ),
                     const SizedBox(height: LotusTokens.space2),
                     Text(
                       showingPaymentCode
                           ? 'Reusable private payment code — fresh address for every payment.'
-                          : 'Direct Lotus address — supports optional requested amounts.',
+                          : 'Direct Lotus address for one-time payments.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: LotusTokens.darkInkMuted,
@@ -161,15 +180,8 @@ class RequestPage extends HookWidget {
                               ),
                             ),
                             child: QrImageView(
-                              data: buildShortUniversalSendUrl(
-                                to: shownAddress,
-                                amountAtoms:
-                                    showingPaymentCode ||
-                                        hideAmount.value ||
-                                        requestAmount.value == BigInt.zero
-                                    ? null
-                                    : requestAmount.value,
-                              ),
+                              key: const ValueKey('receive-qr-image'),
+                              data: qrPayload,
                               version: QrVersions.auto,
                               size: 260,
                             ),
@@ -203,69 +215,96 @@ class RequestPage extends HookWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    if (!showingPaymentCode)
-                      TextButton(
-                        onPressed: () async {
-                          final result = await showAmountCalculator(
-                            context,
-                            initialAmount: requestAmount.value,
-                            requireBalance: false,
-                          );
-                          if (!context.mounted || result == null) return;
-                          final minimum = V2FeePolicy.recommended.dustLimit;
-                          if (result < minimum ||
-                              result > maxNativePaymentAtoms) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Enter a payable amount of at least ${atomsToXpi(minimum)} XPI.',
-                                ),
-                              ),
-                            );
-                            return;
-                          }
-                          requestAmount.value = result;
-                          hideAmount.value = false;
-                        },
-                        child: const Text('Set request amount'),
-                      ),
-                    if (!showingPaymentCode && !hideAmount.value)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: IntrinsicWidth(
-                          child: TextField(
-                            minLines: 1,
-                            maxLines: 2,
-                            readOnly: true,
-                            decoration: InputDecoration(
-                              labelText: 'Amount',
-                              labelStyle: const TextStyle(
-                                color: AppColors.lotusPink,
-                              ),
-                              border: InputBorder.none,
-                              suffixIcon: IconButton(
-                                splashRadius: AppTheme.splashRadius,
-                                icon: const Icon(
-                                  Icons.close,
-                                  color: Colors.white70,
-                                ),
-                                onPressed: () {
-                                  hideAmount.value = true;
-                                },
-                              ),
+                    const SizedBox(height: LotusTokens.space4),
+                    if (!hasExplicitAmount)
+                      OutlinedButton.icon(
+                        key: const ValueKey('receive-set-amount-pill'),
+                        onPressed: editAmount,
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: LotusTokens.darkSurfacePaper,
+                          foregroundColor: LotusTokens.darkInkSecondary,
+                          side: const BorderSide(
+                            color: LotusTokens.darkBorderDefault,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              LotusTokens.radiusPill,
                             ),
-                            controller: amountController,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LotusTokens.space4,
+                            vertical: LotusTokens.space2,
+                          ),
+                        ),
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text(
+                          'Set amount',
+                          style: TextStyle(
+                            fontSize: LotusTokens.fontSizeSm,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      )
+                    else
+                      Material(
+                        key: const ValueKey('receive-active-amount-pill'),
+                        color: LotusTokens.darkAccentBg,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            LotusTokens.radiusPill,
+                          ),
+                          side: const BorderSide(
+                            color: LotusTokens.darkAccentBorder,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: editAmount,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              LotusTokens.space4,
+                              LotusTokens.space1,
+                              LotusTokens.space1,
+                              LotusTokens.space1,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Requesting $amount XPI',
+                                  style: const TextStyle(
+                                    color: LotusTokens.darkAccentText,
+                                    fontSize: LotusTokens.fontSizeSm,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: LotusTokens.space1),
+                                IconButton(
+                                  key: const ValueKey(
+                                    'receive-clear-amount-button',
+                                  ),
+                                  tooltip: 'Clear requested amount',
+                                  constraints: const BoxConstraints(
+                                    minWidth: 32,
+                                    minHeight: 32,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                  icon: const Icon(
+                                    Icons.close,
+                                    size: 16,
+                                    color: LotusTokens.darkAccentText,
+                                  ),
+                                  onPressed: () {
+                                    HapticFeedback.selectionClick();
+                                    requestAmount.value = BigInt.zero;
+                                  },
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    if (showingPaymentCode)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
-                        child: Text(
-                          'This code does not include a requested amount.',
-                        ),
-                      ),
+                    const SizedBox(height: LotusTokens.space3),
                     Material(
                       color: LotusTokens.darkSurfacePaper,
                       shape: RoundedRectangleBorder(
@@ -353,96 +392,4 @@ class RequestPage extends HookWidget {
       ),
     );
   }
-}
-
-class _ReceiveModePill extends StatelessWidget {
-  const _ReceiveModePill({
-    required this.paymentCodeSelected,
-    required this.paymentCodeEnabled,
-    required this.onChanged,
-  });
-
-  final bool paymentCodeSelected;
-  final bool paymentCodeEnabled;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    key: const ValueKey('receive-mode-pill'),
-    height: 44,
-    padding: const EdgeInsets.all(LotusTokens.space1),
-    decoration: BoxDecoration(
-      color: LotusTokens.darkSurfaceSubtle,
-      borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
-      border: Border.all(color: LotusTokens.darkBorderDefault),
-    ),
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final segmentWidth = constraints.maxWidth / 2;
-        return Stack(
-          children: [
-            AnimatedAlign(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              alignment: paymentCodeSelected
-                  ? Alignment.centerLeft
-                  : Alignment.centerRight,
-              child: Container(
-                width: segmentWidth,
-                height: double.infinity,
-                decoration: BoxDecoration(
-                  color: LotusTokens.darkAccentPrimary,
-                  borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
-                ),
-              ),
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: paymentCodeEnabled ? () => onChanged(true) : null,
-                    child: Center(
-                      child: Text(
-                        'Payment code',
-                        style: TextStyle(
-                          color: paymentCodeSelected
-                              ? LotusTokens.darkInkOnAccent
-                              : (paymentCodeEnabled
-                                    ? LotusTokens.darkInkMuted
-                                    : LotusTokens.darkInkMuted.withValues(
-                                        alpha: 0.45,
-                                      )),
-                          fontSize: LotusTokens.fontSizeSm,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => onChanged(false),
-                    child: Center(
-                      child: Text(
-                        'Address',
-                        style: TextStyle(
-                          color: !paymentCodeSelected
-                              ? LotusTokens.darkInkOnAccent
-                              : LotusTokens.darkInkMuted,
-                          fontSize: LotusTokens.fontSizeSm,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        );
-      },
-    ),
-  );
 }
