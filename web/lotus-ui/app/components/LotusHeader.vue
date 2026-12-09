@@ -46,6 +46,10 @@ const hasNav = computed(() => props.navGroups.length > 0 || Boolean(slots.nav));
 
 const mobileOpen = ref(false);
 
+function isGroupActive(group: LotusNavGroup): boolean {
+  return Boolean(group.active || group.items?.some((item) => item.active));
+}
+
 function closeMobile() {
   mobileOpen.value = false;
 }
@@ -84,7 +88,11 @@ function closeMobile() {
                 class="lotus-nav__item"
               >
                 <template v-if="group.items && group.items.length > 0">
-                  <NavigationMenuTrigger class="lotus-nav__trigger">
+                  <NavigationMenuTrigger
+                    class="lotus-nav__trigger"
+                    :class="{ 'lotus-nav__trigger--active': isGroupActive(group) }"
+                    :data-active="isGroupActive(group) ? '' : undefined"
+                  >
                     <span>{{ group.label }}</span>
                     <svg
                       class="lotus-nav__chevron"
@@ -197,7 +205,10 @@ function closeMobile() {
                     v-if="group.items && group.items.length > 0"
                     class="lotus-mobile-drawer__group"
                   >
-                    <div class="lotus-mobile-drawer__group-label">
+                    <div
+                      class="lotus-mobile-drawer__group-label"
+                      :class="{ 'lotus-mobile-drawer__group-label--active': isGroupActive(group) }"
+                    >
                       {{ group.label }}
                     </div>
                     <a
@@ -206,7 +217,9 @@ function closeMobile() {
                       :href="link.href"
                       :target="link.external ? '_blank' : undefined"
                       :rel="link.external ? 'noopener noreferrer' : undefined"
+                      :aria-current="link.active ? 'page' : undefined"
                       class="lotus-mobile-drawer__link lotus-mobile-drawer__link--nested"
+                      :class="{ 'lotus-mobile-drawer__link--active': link.active }"
                       @click="closeMobile"
                     >
                       {{ link.label }}
@@ -217,7 +230,9 @@ function closeMobile() {
                     :href="group.href ?? '#'"
                     :target="group.external ? '_blank' : undefined"
                     :rel="group.external ? 'noopener noreferrer' : undefined"
+                    :aria-current="group.active ? 'page' : undefined"
                     class="lotus-mobile-drawer__link"
+                    :class="{ 'lotus-mobile-drawer__link--active': group.active }"
                     @click="closeMobile"
                   >
                     {{ group.label }}
@@ -324,10 +339,17 @@ function closeMobile() {
 }
 
 .lotus-nav__trigger:hover,
+.lotus-nav__trigger--active,
 .lotus-nav__link:hover,
 .lotus-nav__link[data-active] {
   background-color: var(--lotus-accent-bg, #f7eefa);
   color: var(--lotus-accent-text, #6b0080);
+}
+
+.lotus-nav__trigger--active,
+.lotus-nav__link[data-active] {
+  font-weight: var(--lotus-weight-bold, 700);
+  box-shadow: inset 0 0 0 1px rgba(107, 0, 128, 0.16);
 }
 
 .lotus-nav__trigger:focus-visible,
@@ -386,6 +408,14 @@ function closeMobile() {
 .lotus-nav__dropdown-link[data-active] {
   background-color: var(--lotus-accent-bg, #f7eefa);
   color: var(--lotus-accent-text, #6b0080);
+}
+
+.lotus-nav__dropdown-link[data-active] {
+  box-shadow: inset 3px 0 0 var(--lotus-accent-text, #6b0080);
+}
+
+.lotus-nav__dropdown-link[data-active] .lotus-nav__dropdown-label {
+  font-weight: var(--lotus-weight-bold, 700);
 }
 
 .lotus-nav__dropdown-label {
@@ -530,9 +560,19 @@ function closeMobile() {
   padding-left: 1.25rem;
 }
 
-.lotus-mobile-drawer__link:hover {
+.lotus-mobile-drawer__group-label--active {
+  color: var(--lotus-accent-text, #6b0080);
+}
+
+.lotus-mobile-drawer__link:hover,
+.lotus-mobile-drawer__link--active {
   background-color: var(--lotus-accent-bg, #f7eefa);
   color: var(--lotus-accent-text, #6b0080);
+}
+
+.lotus-mobile-drawer__link--active {
+  font-weight: var(--lotus-weight-bold, 700);
+  box-shadow: inset 3px 0 0 var(--lotus-accent-text, #6b0080);
 }
 
 .lotus-mobile-drawer__actions {

@@ -75,7 +75,6 @@ useHead({
             {{ t('communityPage.getInvolved.payment.body') }}
           </p>
           <p class="hub-links">
-            <NuxtLink :to="lp('/learn/payment/')">{{ t('communityPage.getInvolved.payment.inspect') }}</NuxtLink> ·
             <NuxtLink :to="lp('/wallets/#vase')">{{ t('communityPage.getInvolved.payment.openVase') }}</NuxtLink>
           </p>
         </LotusCard>
@@ -86,6 +85,7 @@ useHead({
             {{ t('communityPage.getInvolved.stickers.body') }}
           </p>
           <p class="hub-links">
+            <NuxtLink :to="lp('/community/flyers/')">{{ t('flyersPage.flyersCta') }}</NuxtLink> ·
             <NuxtLink :to="lp('/community/stickers/')">{{ t('communityPage.getInvolved.stickers.sheet') }}</NuxtLink> ·
             <a href="/assets/lotus-primary.png" download>{{ t('communityPage.getInvolved.stickers.wordmark') }}</a> ·
             <a href="/assets/lotus-icon.png" download>{{ t('communityPage.getInvolved.stickers.icon') }}</a>

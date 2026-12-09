@@ -137,17 +137,19 @@
   "home": {
     "pageTitle": "Home",
     "metaTitle": "Lotus (XPI) · Money is what we make it.",
-    "metaDescription": "Zero-premine, zero-VC Proof-of-Work digital cash you can join for free in your spare time—even just by mining on your own computer.",
+    "metaDescription": "Open, peer-to-peer Proof-of-Work digital cash—zero pre-mine, zero VCs, zero buy-in. Mine on your own computer and build money that can’t be printed, frozen, or stopped.",
     "hero": {
       "eyebrow": "Free to join · Mine on your own computer · Zero buy-in",
       "headingPrefix": "Money is what ",
       "headingEmphasis": "we make it.",
-      "promise": "The monetary system is broken—trapping working households in debt and quiet inflation. Lotus (XPI) is a non-violent exit ordinary people can join for free in their spare time (even just by mining on your own computer) to band together and force the economy back into a reasonable configuration—where honest wages, affordable homes, and plain savings work again.",
-      "ctaWallet": "Open Vase Web",
+      "tagline": "Open, peer-to-peer digital cash that can’t be printed, frozen, or stopped.",
+      "missionHeading": "You haven’t failed—the system has failed you.",
+      "promise": "You work full-time, do everything right, and still find yourself worrying if you can make ends meet—while the people closest to the money printer buy up everything in sight. Our financial system itself is rigged: big finance prints and gives itself new money first—enriching themselves and their friends—while you bleed out working two jobs. The reason there will be no change is because the people who stand to lose from change have all the power. And the people who stand to gain from change have none of the power. Lotus gives us power back.",
+      "promise2": "Bitcoin gave us the tools to refuse an unfair economic system, but Satoshi vanished before it was complete. Instead of granting freedom, Bitcoin itself was co-opted by the financial powers who control the existing systems. Lotus finishes Satoshi’s vision—the idea that any two people should be able to transact without an intermediary, and that nobody should sit in a privileged position over how new money is created. Zero pre-mine, zero VCs, zero buy-in: you don’t need inherited wealth or Wall Street access to be early this time. The people who show up with time, attention, a computer, and willingness to actually use and build it—young people priced out of a future, and people in the Global South locked out of Western finance—are the early holders. When this tips the scales, it isn’t just “better payments”—it’s a peaceful, bottom-up generational and global wealth transfer away from the money-printer class and back to the people who actually showed up and built it. Mine your own coins on your own computer, use them with the people you trust, and build something that can’t be printed, frozen, or stopped.",
+      "ctaWallet": "Vase Wallet",
       "ctaWhy": "Why Lotus?",
       "ctaDevelopers": "For Developers",
-      "ctaTour": "Take the 2-Minute Tour →",
-      "testnetNote": "Public Testnet is live today—practice payments and spare-time mining risk-free before our zero-premine mainnet launch (test coins reset at genesis so no insider gets a head start)."
+      "ctaTour": "Take the 2-Minute Tour →"
     },
     "founder": {
       "role": "Founder of Lotus",
@@ -156,39 +158,141 @@
       "quote2": "When communication is mediated through centralized platforms, censorship is easy. When money is mediated through centralized rails, exclusion is trivial.",
       "quote2Title": "What Comes After Bitcoin"
     },
-    "why": {
-      "heading": "Why Lotus?",
-      "more": "Read the full case →",
-      "card1": {
-        "title": "Wallet certainty before you sign",
-        "bodyBefore": "Every coin’s spending rules, outputs, and maximum fee are verified ",
-        "bodyStrong": "before",
-        "bodyAfter": " you approve. No blind approvals, no surprise drains, and you never pay fees for a failed transaction."
+    "lenses": {
+      "forLabel": "For:",
+      "ariaLabel": "Choose your perspective",
+      "everyone": {
+        "label": "Everyone",
+        "eyebrow": "Free to join · Mine on your PC · Zero buy-in",
+        "tagline": "Open, peer-to-peer digital cash that can’t be printed, frozen, or stopped.",
+        "missionHeading": "You haven’t failed—the system has failed you.",
+        "promise": "You work full-time, do everything right, and still find yourself worrying if you can make ends meet—while the people closest to the money printer buy up everything in sight. Our financial system itself is rigged: big finance prints and gives itself new money first—enriching themselves and their friends—while you bleed out working two jobs. The reason there will be no change is because the people who stand to lose from change have all the power. And the people who stand to gain from change have none of the power. Lotus gives us power back.",
+        "promise2": "Bitcoin gave us the tools to refuse an unfair economic system, but Satoshi vanished before it was complete. Instead of granting freedom, Bitcoin itself was co-opted by the financial powers who control the existing systems. Lotus finishes Satoshi’s vision—the idea that any two people should be able to transact without an intermediary, and that nobody should sit in a privileged position over how new money is created. Zero pre-mine, zero VCs, zero buy-in: you don’t need inherited wealth or Wall Street access to be early this time. The people who show up with time, attention, a computer, and willingness to actually use and build it—young people priced out of a future, and people in the Global South locked out of Western finance—are the early holders. When this tips the scales, it isn’t just “better payments”—it’s a peaceful, bottom-up generational and global wealth transfer away from the money-printer class and back to the people who actually showed up and built it. Mine your own coins on your own computer, use them with the people you trust, and build something that can’t be printed, frozen, or stopped."
       },
-      "card2": {
-        "title": "Planetary-scale parallel payments",
-        "body": "Independent payments verify in parallel across CPU cores and settle in seconds with fast finality polling—so everyday checkout never waits behind someone else’s traffic."
+      "builders": {
+        "label": "Builders",
+        "eyebrow": "C++ & Rust · Adaptive PoW · MAST Covenants",
+        "tagline": "Open-source Proof-of-Work digital cash built to scale on-chain—zero pre-mine, zero VC cap table, verifiable from genesis.",
+        "primaryCta": "Developer portal →",
+        "missionHeading": "Real protocol engineering, not another VC token.",
+        "promise": "Bitcoin proved permissionless digital cash works, then froze at tiny blocks, 4-year halving shocks, and custodial L2s. Almost everything built since has been VC-funded or pre-mined, with insider unlocks or centralized sequencers dressed up as innovation. Lotus is a clean-slate Proof-of-Work engine built to finish the whitepaper: difficulty-anchored Adaptive PoW issuance with no price oracles, sub-second Snowstorm finality, native tokens, and statically bounded MAST covenants.",
+        "promise2": "Every line of lotusd, the embedded Chronik indexer, the lotus-compiler toolchain, and the Vase wallet is open source with published SHA256SUMS, protocol test vectors, and Linux/macOS/ARM64 builds. Public-goods funding is governed openly by users who can redirect it by voting. Inspect the code, run a node, and ship on rails nobody can pull out from under you."
       },
-      "card3": {
-        "title": "Open supply anchored to real work",
-        "body": "New XPI follows an open rule tied directly to verifiable mining work, with part of every fee permanently burned. No central bank, no monetary committee, and no hidden printer."
+      "communities": {
+        "label": "Communities",
+        "eyebrow": "Zero usury · Local circles · Real trade",
+        "tagline": "Peaceable, person-to-person cash for neighbors, co-ops, homesteads, and fellowships—with no bank in the middle.",
+        "primaryCta": "Print broadsheet flyers →",
+        "missionHeading": "Build a decent local economy right where you live.",
+        "promise": "When money enters the world as interest-bearing debt from privileged banks, big finance buys up family homes and funds endless wars while honest labor barely covers food and shelter. Voting won’t fix a rigged monetary system—the people with the printers own the political system. Neighbors who actually trade with one another can build a real exit in plain sight.",
+        "promise2": "Lotus has no founders’ stash, no Wall Street backers, and zero buy-in. No one is asking for your savings. Mine your own coins on your own computer, gift 1% a month to friends or neighbors, and build a local economy that can’t be printed, frozen, or stopped."
+      },
+      "global": {
+        "label": "Borderless",
+        "eyebrow": "Sub-second · No bank · No USDT freeze key",
+        "tagline": "Unfreezable cross-border cash for freelancers, families sending money home, and savers living under inflation.",
+        "primaryCta": "Open Vase Web →",
+        "missionHeading": "Keep what you earn—across every border.",
+        "promise": "When your local currency loses half its value in a year, a wire skims 7% off money sent home, or a processor freezes your invoice for 180 days, you need cash nobody can print away, skim, or lock you out of. Even dollar stablecoins like USDT and USDC carry issuer freeze keys and still bleed USD inflation.",
+        "promise2": "Vase runs straight in any browser with zero app store, zero bank account, and keys that stay on your device. Send or receive across borders in under a second for fractions of a cent, use reusable payment codes for privacy, top up mobile airtime, data, eSIMs, and gift cards directly on Lotus Top Up, and hold money that can’t be printed, frozen, or stopped."
       }
     },
+    "quotes": {
+      "nextQuote": "Next quote",
+      "maurin": {
+        "text": "We must build a new society within the shell of the old, a society in which it is easier for people to be good.",
+        "author": "Peter Maurin",
+        "source": "Co-founder of the Catholic Worker"
+      },
+      "satoshi2008": {
+        "text": "What is needed is an electronic payment system based on cryptographic proof instead of trust, allowing any two willing parties to transact directly with each other without the need for a trusted third party.",
+        "author": "Satoshi Nakamoto",
+        "source": "Bitcoin whitepaper, 2008"
+      },
+      "satoshi2009": {
+        "text": "The root problem with conventional currency is all the trust that’s required to make it work. The central bank must be trusted not to debase the currency, but the history of fiat currencies is full of breaches of that trust.",
+        "author": "Satoshi Nakamoto",
+        "source": "P2P Foundation forum, 2009"
+      },
+      "keynes1919": {
+        "text": "By a continuing process of inflation, governments can confiscate, secretly and unobserved, an important part of the wealth of their citizens.",
+        "author": "John Maynard Keynes",
+        "source": "The Economic Consequences of the Peace, 1919"
+      },
+      "hayek1984": {
+        "text": "I don’t believe we shall ever have a good money again before we take the thing out of the hands of government—that is, we can’t take it violently out of the hands of government, all we can do is by some sly roundabout way introduce something that they can’t stop.",
+        "author": "Friedrich Hayek",
+        "source": "Nobel Laureate in Economics, 1984"
+      },
+      "hughes1993": {
+        "text": "Privacy is necessary for an open society in the electronic age. Privacy is not secrecy.",
+        "author": "Eric Hughes",
+        "source": "A Cypherpunk’s Manifesto, 1993"
+      },
+      "friedman1999": {
+        "text": "The one thing that’s missing, but that will soon be developed, is a reliable e-cash—a method whereby on the Internet you can transfer funds from A to B without A knowing B or B knowing A.",
+        "author": "Milton Friedman",
+        "source": "Nobel Laureate in Economics, 1999"
+      }
+    },
+    "why": {
+      "heading": "Don’t Trust; Verify",
+      "intro": "Run your own node. Mine your own coins. Read the source. Try our simulations. This is what we’ve built.",
+      "more": "Read the full case →",
+      "card1": {
+        "title": "Zero pre-mine. Zero VCs. Zero buy-in.",
+        "body": "No one is asking for your savings. Mine your own coins on your own computer—Lotus is worth whatever the people using it value it at."
+      },
+      "card2": {
+        "title": "Tested against real history",
+        "body": "Our open-source economic simulations are calibrated and blind-tested against official FRED, World Bank, and WID.world data across 7 countries. Break every slider yourself."
+      },
+      "card3": {
+        "title": "Real engineering, built in the open",
+        "body": "Open Vase in your browser—no app store, no custodian, no bank account, no freeze key like USDT. Sub-second settlement, reusable payment codes, zero phone or email ID in Rapture, and browser-local keys you can point at your own node."
+      },
+      "card4": {
+        "title": "Verify with your own hands",
+        "body": "Open Vase in your browser—no app store, no custodian, no bank account, no freeze key like USDT. Sub-second settlement, reusable payment codes, zero phone or email ID in Rapture, browser-local keys you can point at your own node, and native multi-sig covenants verified before you click Send."
+      }
+    },
+    "whatComes": {
+      "heading": "What Comes When We Pull This Off",
+      "intro": "You can already taste it.",
+      "more": "Read the full Vision →",
+      "card1": {
+        "title": "A paycheck that builds a life again",
+        "body": "One honest job covering a home, groceries, and real breathing room—without working two jobs, gambling your savings on Kalshi, or drowning in debt just to stand still."
+      },
+      "card2": {
+        "title": "Savings that don’t evaporate—and money nobody can freeze",
+        "body": "Your currency shouldn’t lose value while you sleep, and sending money home shouldn’t lose a cut off the top. Cash nobody can print away, skim, or freeze."
+      },
+      "card3": {
+        "title": "A monetary exit that forces discipline",
+        "body": "Lotus doesn’t need to replace every national currency to change everything. Once enough ordinary people have a real, spendable exit—with no bank in the middle and no corporate kill-switch—governments can no longer quietly drain your paycheck to fund endless deficits and wars."
+      },
+      "card4": {
+        "title": "A longer horizon for families, communities, and the planet",
+        "body": "Debt-money forces endless credit-fueled overconsumption, disposable junk built to break, and desperate short-term extraction. Proof-of-Work anchors money to physical reality. When people stop working two jobs just to pay rent and put food on the table, families eat dinner together, build things meant to last, crime drops, never-ending debt-funded wars lose their blank check, and people actually care for clean air, water, and land."
+      },
+      "joinLine": "We want you to join us—your participation is critical to accomplishing the mission."
+    },
     "products": {
-      "heading": "Pay, talk, and check a receipt.",
+      "heading": "Pay and talk—without gatekeepers.",
       "vase": {
-        "subtitle": "Everyday payments",
-        "body": "Instant QR and link payments for everyday consumer cash without bank gatekeepers or public social feeds—verifying exactly what leaves your wallet before you click Send.",
+        "subtitle": "Everyday payments & remittances",
+        "body": "Instant QR, payment-code, and remittance payments for everyday peer-to-peer cash—including freeze-proof freelance pay without bank gatekeepers or public social feeds. Verifies exact rules and maximum fees before you click Send.",
         "cta": "Open Vase Web"
       },
       "rapture": {
         "subtitle": "Private chat & money",
-        "body": "Private encrypted messaging and forums with native XPI payments and anti-spam stamps.",
+        "body": "Private encrypted messaging and community forums with native XPI payments and anti-spam stamps—zero ads, zero corporate surveillance, zero kill-switch.",
         "cta": "Explore Rapture"
       },
       "explorer": {
         "subtitle": "Follow a payment",
-        "body": "Inspect live testnet payments—check the exact amount, fee, and block confirmation.",
+        "body": "Inspect live Lotus payments—check the exact amount, fee, and block confirmation.",
         "ctaPublic": "Open Lotus Explorer",
         "ctaRecorded": "Follow a recorded payment"
       }
@@ -196,17 +300,7 @@
     "ecosystem": {
       "heading": "Built on Lotus",
       "more": "View full ecosystem →",
-      "intro": "Real applications already building on Lotus payments, native tokens, and covenants—from non-custodial exchanges and prediction markets to learning, mobile top-ups, and private messaging.",
-      "padmaswap": {
-        "subtitle": "Tokens & spot · Staging",
-        "body": "Launch native Lotus tokens and trade on non-custodial constant-product pools and limit orders—enforced directly by Lotus covenants with zero wrapper contracts.",
-        "cta": "Open staging preview ↗"
-      },
-      "clearforecasts": {
-        "subtitle": "Prediction markets · Staging",
-        "body": "Non-custodial binary forecasts and bounded futures settled automatically by on-chain spending rules—no operator keys and no middleman holding funds.",
-        "cta": "Open staging preview ↗"
-      },
+      "intro": "Real applications already building on Lotus payments, native tokens, and smart contracts—from learning and mobile top-ups to private messaging and non-custodial swaps.",
       "learngains": {
         "subtitle": "Learn & earn XPI",
         "body": "Free adaptive learning powered by spaced repetition and procedural math—with an optional Earn XPI mode that rewards learners directly in Lotus as they study.",
@@ -218,28 +312,43 @@
         "cta": "Explore Rapture →"
       },
       "topup": {
-        "subtitle": "Airtime, data & gift cards · Coming soon",
+        "subtitle": "Airtime, data & gift cards",
         "body": "Account-free storefront for prepaid mobile airtime, data, utilities, travel eSIMs, and closed-loop gift cards—paid directly in XPI via Vase.",
-        "cta": "Coming soon"
+        "cta": "Pay directly in XPI via Vase"
       }
     },
     "bridge": {
-      "heading": "Ready to try it—or build on it?",
+      "eyebrow": "Help make this real",
+      "heading": "We don’t need millions of spectators. We need the first few hundred.",
+      "intro": "Every real shift starts with a small, stubborn minority who refuse to accept the rigged game—miners, engineers, organizers, and builders willing to put real hours into making this undeniable.",
       "try": {
-        "eyebrow": "Start in 30 seconds",
-        "title": "Send your first payment",
-        "body": "Open Vase Web in any browser with zero install and zero signup. To get test XPI, ask a friend for a first gift or sign up for a free Citizens account to mine—then watch a payment settle in seconds.",
-        "ctaStart": "Get started",
-        "ctaJoin": "Join Lotusia",
-        "ctaClaim": "Claim test XPI",
+        "eyebrow": "01 · Mine & verify",
+        "title": "Run a node and mine your own coins",
+        "body": "Open Vase in your browser or run lotusd on your own hardware. Put real hashpower on the network, hold your own keys, and verify every rule yourself.",
+        "ctaStart": "Start mining free",
+        "ctaJoin": "Join Citizens",
+        "ctaClaim": "Start mining",
         "ctaRecorded": "Follow a recorded payment"
       },
       "build": {
-        "eyebrow": "Built for builders",
-        "title": "Ship wallets, tokens, and covenants",
-        "body": "Build with the same SDKs, Chronik indexer, and static-cost smart contract language that power Vase. Inspect every consensus rule in the open specification.",
+        "eyebrow": "02 · Build in the open",
+        "title": "Ship on open-source rails—zero VC cap table",
+        "body": "Build wallets, local commerce tools, native tokens, and covenants on lotusd, Chronik, and our static-cost compiler. No permission, no VC cap table, and public-goods funding that users can redirect by voting.",
         "ctaPortal": "Developer portal",
         "ctaQuickstart": "Run the quickstart"
+      },
+      "seed": {
+        "eyebrow": "03 · Seed a local circle",
+        "title": "Start with 3–5 people you actually know",
+        "body": "Money only lives when it moves. Gift 1% a month to neighbors or your fellowship, print flyers and stickers for in-person handoffs, and build the first real local loop in your city.",
+        "cta": "Read the Gameplan →",
+        "flyersCta": "Print flyers & stickers"
+      },
+      "rally": {
+        "eyebrow": "04 · Show up",
+        "title": "Find the others building this right now",
+        "body": "Pick up a real piece of the work with us on Discord, Telegram, or GitHub.",
+        "cta": "Join the community"
       }
     },
     "resources": {
@@ -252,7 +361,7 @@
     "labs": {
       "heading": "Test the math yourself",
       "more": "Open 3-way competition lab →",
-      "intro": "Don’t take our word for it. Run three open-source agent-based economics labs in your browser—including honest presets where Lotus fails to tip.",
+      "intro": "Don’t take our word for it. Run three open-source economic simulations in your browser—including honest presets where Lotus fails to tip.",
       "credit": {
         "eyebrow": "400-Household Lab",
         "title": "Why Credit-Money Traps People in Debt",
@@ -262,13 +371,13 @@
       "bitcoin": {
         "eyebrow": "Main Street Lab",
         "title": "Why a Fixed-Cap Coin Freezes Everyday Shops",
-        "body": "Compare a rigid 21M cap, 4-year halving cliffs, and L1 fee walls against productivity deflation and Lotus’s bootstrap + moving-reference √work tail.",
+        "body": "Compare Bitcoin’s rigid 21M cap, 4-year halving shocks, and high base-layer fees against Lotus’s adaptive, difficulty-anchored issuance built for everyday spending.",
         "cta": "Run Bitcoin Economics Lab →"
       },
       "competition": {
         "eyebrow": "USD vs. BTC vs. XPI",
         "title": "When Does Everyday Money Actually Tip?",
-        "body": "Start today at 0% XPI. Adjust inflation, Granovetter social stubbornness, and outside onboarding to see when pairwise trade flips—and when fiat holds.",
+        "body": "Start today at 0% XPI. Adjust inflation, how stubbornly people stick to habit, and how fast newcomers join to see when everyday trade flips—and when fiat holds.",
         "cta": "Run Currency Competition Lab →"
       }
     }
@@ -276,10 +385,10 @@
   "whyLotus": {
     "pageTitle": "Why Lotus (XPI)",
     "metaDescription": "Why Lotus (XPI) is a Proof-of-Work cryptocurrency and digital cash people can actually choose: instant, safe to click, impossible to silently inflate, and started by giving it away.",
-    "status": "Public testnet · test XPI has no cash value",
+    "status": "Peer-to-peer Proof-of-Work digital cash",
     "heading": "Why Lotus?",
     "lead1": "Most money today enters circulation as an interest-bearing bank loan, quietly taxing working households into surviving until Friday. Bitcoin proved permissionless money works, but tiny block limits and abrupt halving cliffs turned it into something people hold instead of spend.",
-    "lead2Strong": "Lotus (XPI) is a zero-premine, zero-VC non-violent exit you can join for free in your spare time",
+    "lead2Strong": "Lotus (XPI) is a zero-premine, zero-VC exit anyone can join for free",
     "lead2After": "—even just by mining on your own computer—combining work-anchored Proof-of-Work issuance, sub-second Snowstorm finality, and wallet certainty so honest work and patient saving keep their value.",
     "cta": {
       "tryVase": "Open Vase Web ↗",
@@ -352,7 +461,7 @@
       "heading": "Feel it in 30 seconds",
       "bodyBefore": "Reading about better money only goes so far. Open ",
       "bodyStrong": "Vase Web",
-      "bodyAfter": " in any browser with zero install and zero signup. To get test XPI, ask a friend for a first gift or sign up for a free Citizens account to mine—then watch it settle in Explorer.",
+      "bodyAfter": " in any browser with zero install and zero signup. Mine on your own computer, ask a friend for a starter gift, or run a full node from source.",
       "openVase": "Open Vase Web ↗",
       "getStarted": "Get started guide"
     },
@@ -376,9 +485,9 @@
   },
   "downloads": {
     "pageTitle": "Download Lotus (XPI) Node & Tools",
-    "metaDescription": "Download the Lotus (XPI) cryptocurrency testnet node for Linux x86-64, Lotus Compiler, Vase Web Wallet, and protocol test vectors—or build from source on macOS and ARM64.",
+    "metaDescription": "Download the Lotus (XPI) node, Lotus Compiler, Vase Web Wallet, and protocol test vectors—or build from source.",
     "heading": "Downloads",
-    "lead": "Run a Lotus testnet node, compile smart contracts, open Vase Web, or verify your implementation against published protocol test vectors.",
+    "lead": "Run a Lotus node, compile smart contracts, open Vase Web, or verify your implementation against published protocol test vectors.",
     "node": {
       "tag": "Node · 0.34.1-testnet.1",
       "titlePrefix": "Lotus Node (",
@@ -405,9 +514,9 @@
       "contractGallery": "Contract gallery ↗"
     },
     "wallet": {
-      "tag": "Wallet · Testnet",
+      "tag": "Wallet · Web",
       "title": "Vase Web Wallet",
-      "body": "Send and receive test XPI directly in the browser. Native iOS and Android builds are in development.",
+      "body": "Send and receive XPI directly in the browser. Native iOS and Android builds are in development.",
       "ctaOpen": "Open Vase Web",
       "ctaStatus": "Vase Web status",
       "ctaNative": "Vase Native"
@@ -447,8 +556,8 @@
   },
   "getStarted": {
     "pageTitle": "Get started",
-    "metaDescription": "Open Vase Web in your browser, sign up for Citizens to mine test XPI, and send your first Lotus payment.",
-    "status": "Public testnet · test XPI has no cash value",
+    "metaDescription": "Open Vase Web in your browser, mine XPI on your own computer, and send your first Lotus payment.",
+    "status": "Open-source · self-custodial · zero buy-in",
     "heading": "Get started with Lotus",
     "lead": "You don’t need savings, a bank account, or permission to start. Open Vase in any browser, receive a first gift or mine with spare compute, and test a payment in seconds.",
     "step1": {
@@ -461,19 +570,19 @@
       "previewLocal": "Open Vase Web local preview"
     },
     "step2": {
-      "title": "Mine free test XPI on your own computer",
+      "title": "Mine XPI on your own computer",
       "bodyBefore": "Sign up for a free ",
       "bodyCitizens": "Citizens",
       "bodyMiddle": " account, connect your ",
       "bodyVase": "Vase",
-      "bodyAfter": " address, and mine test XPI directly in your desktop or laptop browser (requires WebGPU; mobile users can receive a starter gift). Citizens is just an optional, non-custodial testnet helper (anti-bot protection for browser mining; standalone node/PoW mining and mainnet self-custody require zero account). Test XPI resets at mainnet genesis so nobody gets an insider head start.",
-      "ctaSignUp": "Join Citizens & mine free test XPI",
+      "bodyAfter": " address, and mine XPI directly in your desktop or laptop browser (requires WebGPU; mobile users can receive a starter gift). Citizens is completely optional—it’s our network-state app for liquid voting, member perks, and supporting core developers. Standalone node and PoW mining require zero account.",
+      "ctaSignUp": "Join Citizens & start mining",
       "ctaConnect": "Connect Vase address",
       "friendLabel": "Or ask a friend:",
-      "friendBody": "copy your receiving address from Vase and share it with someone who already has test XPI.",
+      "friendBody": "copy your receiving address from Vase and share it with someone who already has XPI.",
       "nodeLabel": "Or run a full node:",
-      "nodeLink": "download and run a Lotus testnet node",
-      "requestReview": "Request test XPI from your review account",
+      "nodeLink": "run a node",
+      "requestReview": "Request XPI from your review account",
       "tradeLink": "Try a direct trade with your group",
       "tradeAfter": " once your balance arrives."
     },
@@ -482,15 +591,15 @@
       "bodyBefore": "Ask a friend for their Lotus receiving address and paste or scan it into ",
       "bodySend": "Send",
       "bodyAfter": ". Vase verifies the exact amount they will receive and the maximum network fee before you approve. Once confirmed on-chain, the payment is final.",
-      "ctaExplorer": "Watch it settle in Explorer",
-      "ctaLearn": "See how a payment settles"
+      "ctaExplorer": "Watch it settle in Explorer"
     },
     "faq": {
       "pageTitle": "Frequently Asked Questions",
-      "metaDescription": "Answers to common questions about Lotus (XPI), wallets, testnet, quantum resistance, monetary policy, and Lotus Legacy.",
+      "metaDescription": "Answers to common questions about Lotus (XPI), wallets, mining, quantum resistance, monetary policy, and Lotus Legacy.",
       "eyebrow": "Answers",
       "heading": "Frequently asked questions",
-      "lead": "Straight answers about using Lotus, trying the public testnet, quantum resistance, and how the protocol works.",
+      "readFaq": "Read the FAQ",
+      "lead": "Straight answers about using Lotus, mining on your own computer, quantum resistance, and how the protocol works.",
       "whatIsLotus": {
         "question": "What is Lotus (XPI)?",
         "body": "Lotus (XPI) is a peer-to-peer Proof-of-Work digital cash network built for everyday payments, native tokens, and safe smart contracts. Transactions reach sub-second finality through Snowstorm, issuance is governed by mining difficulty rather than a central committee, and your wallet verifies every spending rule before you sign."
@@ -501,7 +610,7 @@
       },
       "howToGetXpi": {
         "question": "How do I get or mine XPI?",
-        "body": "Today on the Public Testnet, you can practice for free by receiving test XPI from a friend in Vase Web, using the optional non-custodial Citizens browser miner on a WebGPU desktop/laptop, or running the open-source Lotus node from the Downloads page with zero account required. Test XPI resets at mainnet genesis so mainnet launches fairly with zero premine and zero VC allocation."
+        "body": "Receive XPI from a friend in Vase Web, mine directly in a WebGPU browser via the optional non-custodial Citizens miner, or run the open-source Lotus node from the Downloads page with zero account required. Zero pre-mine, zero VC allocation."
       },
       "whichWallet": {
         "question": "What wallet should I use for Lotus (XPI)?",
@@ -513,19 +622,19 @@
       },
       "miningSafety": {
         "question": "Will spare-time mining hurt my computer or spike my electric bill?",
-        "body": "No—browser mining on Public Testnet runs inside your browser’s sandboxed WebGPU tab and stops the instant you close the tab. You control when it runs, risking at most a tiny amount of spare electricity while practicing for our zero-premine mainnet launch."
+        "body": "No—browser mining runs inside your browser’s sandboxed WebGPU tab and stops the instant you close the tab. You control when it runs, using only a bit of spare electricity on hardware you already own."
       },
       "scamsAndRecovery": {
         "question": "How do I avoid scams, and what if I clear my browser or lose my phone?",
-        "body": "Three simple rules: never share your written paper Recovery Code with anyone, ignore any DM offering ‘support’ or guaranteed returns, and practice wiping and restoring your wallet with zero-value test XPI first. Because Vase keeps keys locally in your browser (your optional Citizens login cannot recover them), always write down your Recovery Code before clearing browser data or switching devices."
+        "body": "Three simple rules: never share your written paper Recovery Code with anyone, ignore any DM offering ‘support’ or guaranteed returns, and test restoring your wallet before holding large balances. Because Vase keeps keys locally on your device, always write down your Recovery Code before clearing browser data or switching devices."
       },
       "cashOut": {
         "question": "Can I turn Lotus into cash?",
-        "body": "Today (Public Testnet): test XPI is a free practice sandbox with no cash value and resets at mainnet launch. After mainnet launch: Lotus has no foundation buyback—people use it directly for peer-to-peer local trade, goods, and services, or non-custodial swaps, agreeing up front on what part of a job is paid in XPI versus local currency."
+        "body": "Lotus is peer-to-peer cash—there is no company or foundation buyback. You spend it directly with people and shops that accept XPI, trade it person-to-person, or swap it on open markets and non-custodial exchanges."
       },
       "lotusLegacy": {
         "question": "What if I already hold XPI on Lotus Legacy?",
-        "body": "Any XPI you already hold on Lotus Legacy stays on that network. The current Lotus testnet runs its own independent ledger, so always check that both wallets are on the same network before sharing a receiving address."
+        "body": "Any XPI you already hold on Lotus Legacy stays on that network. Current Lotus runs its own independent ledger, so always check that both wallets are on the same network before sharing a receiving address."
       },
       "quantum": {
         "question": "Is Lotus quantum resistant?",
@@ -567,7 +676,7 @@
       },
       "cta": {
         "heading": "Ready to try Lotus in 30 seconds?",
-        "body": "Open Vase Web in any browser with zero install and zero signup. To get test XPI, ask a friend for a first gift or sign up for a free Citizens account to mine—then watch a payment settle in seconds.",
+        "body": "Open Vase Web in any browser with zero install and zero signup—then mine on your own computer or ask a friend for a starter gift.",
         "primary": "Get started",
         "secondary": "Why Lotus"
       }
@@ -593,13 +702,13 @@
     "sub": "Permissionless sound money anyone can earn before the world catches on—growing slowly, then all at once.",
     "open": "View full screen",
     "highlight": {
-      "free": "Lotus is still essentially free—no bank, no permission, no capital needed.",
+      "free": "Mine on your own computer before ASICs arrive.",
       "act": "Mine early. Pay your neighbors. Bring everyone you know.",
-      "body": "No pre-mine, no VCs, no gatekeepers: anyone anywhere can join for free in their spare time—even just by mining on their own computer, risking at most a bit of spare electricity to help build a shared, self-custodial payment network. The families, neighborhoods, and nations that adopt sound money first keep the bootstrap supply—building real purchasing power no central bank can print away.",
+      "body": "No pre-mine, no VCs, no gatekeepers. Right now, Lotus can be mined on an ordinary computer until dedicated ASICs arrive—making it nearly free to obtain without needing an intermediary exchange. Mine early, build local loops, and keep the bootstrap supply as Lotus reaches takeoff.",
       "disclaimer": "These are simulations, not financial advice or a guarantee of returns.",
-      "startCta": "Start free (no capital) →",
-      "shareCta": "Share with a friend",
-      "shared": "Link copied — send it!"
+      "startCta": "Start mining →",
+      "shareCta": "Share this page",
+      "shared": "Link copied!"
     },
     "units": {
       "cents": "{n}¢",
@@ -772,17 +881,16 @@
   "wallets": {
     "pageTitle": "Lotus (XPI) Wallets",
     "metaDescription": "Use Vase Web right in your browser to send and receive Lotus (XPI) digital cash, or follow Vase Mobile and Rapture cryptocurrency wallet development.",
-    "status": "Public testnet · test XPI has no cash value",
+    "status": "Self-custodial · open-source wallets",
     "heading": "Lotus wallets",
     "lead": "Your wallet holds your keys and verifies every spending rule, output, and maximum fee before you click Send—no custodian, no blind approvals.",
     "vase": {
       "eyebrow": "Recommended · Zero install · Works as an app",
       "heading": "Use Vase Web right now",
-      "bodyTestXpi": "Vase Web is the official browser wallet for Lotus—it runs directly in your browser with nothing to download. Because Vase keeps your keys locally in your browser (never on a server, and your optional Citizens login cannot recover them), write down your paper Recovery Code before clearing cookies or using Private/Incognito tabs, then practice with zero-value test XPI in seconds.",
-      "bodyTestnet": "Vase Web is the official browser wallet for Lotus—it runs directly in your browser with nothing to download. Because Vase keeps your keys locally in your browser (never on a server, and your optional Citizens login cannot recover them), write down your paper Recovery Code before clearing cookies or using Private/Incognito tabs, then practice on the Lotus public testnet.",
+      "bodyTestXpi": "Vase Web is the official browser wallet for Lotus—it runs directly in your browser with nothing to download. Vase keeps your keys locally on your device and verifies exact outputs and maximum fees before you sign.",
+      "bodyTestnet": "Vase Web is the official browser wallet for Lotus—it runs directly in your browser with nothing to download. Vase keeps your keys locally on your device and verifies exact outputs and maximum fees before you sign.",
       "ctaOpen": "Open Vase Web ↗",
-      "ctaGetXpi": "Get test XPI",
-      "ctaRecorded": "Follow a recorded payment",
+      "ctaGetXpi": "Get started with XPI",
       "pwaTitle": "Want an app icon on your phone or desktop?",
       "pwaBody": "Open Vase Web and choose {addToHome} (iOS Safari Share menu or Android Chrome menu) or {installApp} in your desktop browser’s address bar. Your keys stay locally on your device.",
       "pwaAddToHome": "Add to Home Screen",
@@ -813,7 +921,6 @@
     "tagline": "Send a message. Send something with it.",
     "lead": "Rapture brings private chat, community forums, and a built-in Lotus wallet together in one place. Agree on a job, pay for the work, and keep the conversation going—without switching apps or handing your inbox over to advertisers.",
     "heroVisit": "Visit Rapture.im",
-    "heroPayment": "See a live testnet payment",
     "preview": {
       "ariaLabel": "Example of a stamped Rapture message",
       "lock": "End-to-end encrypted",
@@ -847,8 +954,7 @@
     },
     "cta": {
       "heading": "See how Lotus payments settle",
-      "body": "Curious what happens under the hood when a payment moves across Lotus? Inspect a real confirmed Vase payment on the public testnet—amount, tiny fee, and block confirmation included.",
-      "followPayment": "Follow a recorded Vase payment",
+      "body": "Send encrypted messages with native XPI payments and anti-spam stamps—no central server, no platform gatekeeper.",
       "openRapture": "Open Rapture.im"
     }
   },
@@ -976,7 +1082,7 @@
     "headingJoin": "Join Lotusia",
     "headingWelcome": "Welcome to the Lotus community",
     "communityLead": "Honest money starts with people who choose to build, give, and trade together.",
-    "lead": "Whether you’re here to mine free test XPI on your own computer in your spare time, try a payment, talk with neighbors on Rapture, print stickers for a local meetup, or write smart contracts, there’s a place for you here.",
+    "lead": "Whether you’re here to mine on your own computer, send a payment, talk with neighbors on Rapture, print flyers and stickers, or write code—here is where to plug in.",
     "actions": {
       "createCitizens": "Create a Citizens account",
       "signIn": "Sign in",
@@ -985,7 +1091,7 @@
       "followUpdates": "Follow Lotus Updates",
       "subscribeRss": "Subscribe via RSS"
     },
-    "citizensNote": "Citizens is a free, optional, non-custodial helper for testnet browser mining and community updates—your wallet keys stay in Vase, and standalone node mining or mainnet self-custody never requires an account.",
+    "citizensNote": "Citizens is completely optional—our network-state app for liquid voting, member perks, browser mining, and supporting core developers. Your wallet keys stay in Vase, and standalone node mining requires zero account.",
     "getInvolved": {
       "heading": "Ways to get involved",
       "rapture": {
@@ -1001,8 +1107,7 @@
       },
       "payment": {
         "title": "Try a payment in 30 seconds",
-        "body": "Follow a real confirmed testnet payment step by step, or open Vase Web and send free test XPI with a friend.",
-        "inspect": "Inspect a payment",
+        "body": "Open Vase Web in any browser and send your first peer-to-peer XPI payment to a friend or neighbor.",
         "openVase": "Open Vase Web"
       },
       "stickers": {
@@ -1014,14 +1119,14 @@
       },
       "social": {
         "title": "Join our social channels",
-        "body": "Connect with Lotusia across Discord, Telegram, and Reddit for announcements, testnet help, and community discussion.",
+        "body": "Connect with Lotusia across Discord, Telegram, and Reddit for announcements, node help, and community discussion.",
         "discord": "Discord (Lotusia) ↗",
         "telegram": "Telegram ({'@'}TheLotusNetwork) ↗",
         "reddit": "Reddit (r/lotusproject) ↗"
       },
       "patreon": {
         "title": "Support Lotus on Patreon",
-        "body": "Back independent, open-source Lotus engineering, testnet infrastructure, and documentation—with Patron dev notes, engraved Citizen card editions, and optional Lotusia Discord role sync.",
+        "body": "Back independent, open-source Lotus engineering, network infrastructure, and documentation—with Patron dev notes and engraved Citizen card editions.",
         "link": "Support on Patreon ↗"
       }
     },
@@ -1061,7 +1166,7 @@
     "qrAriaLabel": "QR code for {url}",
     "cta": {
       "heading": "Ready to share Lotus locally?",
-      "body": "Try a test XPI payment in Vase Web, or connect with neighbors and builders across Lotusia.",
+      "body": "Try an XPI payment in Vase Web, print flyers for your neighborhood, or connect with builders across Lotusia.",
       "getStarted": "Get started",
       "backToCommunity": "Back to Community"
     }
@@ -1075,7 +1180,7 @@
     "step1": {
       "heading": "What is XPI?",
       "p1After": "is the native digital cash of the Lotus network. You can send it directly to anyone in the world—for a coffee, a used bike, or a freelance job—without a bank, payment processor, or platform sitting in the middle.",
-      "p2": "New XPI enters circulation under a public, auditable rule anchored to verifiable mining work, and part of every transaction fee is permanently burned. Nobody controls a printing press, nobody can freeze your balance, and you don’t have to buy anything to join—you can mine your first coins on your own computer in your free time or receive a starter gift."
+      "p2": "New XPI enters circulation under a public, auditable rule anchored to verifiable mining work, and part of every transaction fee is permanently burned. Nobody controls a printing press, nobody can freeze your balance, and you don’t have to buy anything to join—mine your first coins on your own computer or receive a starter gift."
     },
     "step2": {
       "heading": "Why it beats both Venmo and first-gen crypto",
@@ -1085,7 +1190,7 @@
       },
       "crypto": {
         "title": "Compared to first-gen crypto",
-        "bodyBefore": "Older networks made everyday payments painful: ten-minute waits, unpredictable fee spikes, gas lost on failed transactions, and deceptive “blind signatures” that could drain an entire wallet. Lotus verifies independent payments in parallel and checks every coin’s exact outputs and maximum fee",
+        "bodyBefore": "Older networks made everyday payments painful: ten-minute waits, unpredictable fee spikes, gas lost on failed transactions, and opaque blind signing that could drain an entire wallet. Lotus verifies independent payments in parallel and checks every coin’s exact outputs and maximum fee",
         "bodyStrong": "before",
         "bodyAfter": "you click Send."
       }
@@ -1107,9 +1212,8 @@
       }
     },
     "step4": {
-      "heading": "See a real payment on the network",
-      "body": "The fastest way for everything above to click is to look at a real confirmed Vase payment—exact amount sent, tiny fee, block confirmation, and change returned cleanly to the sender.",
-      "inspectCta": "Inspect a real payment",
+      "heading": "Try your first payment",
+      "body": "Open Vase Web in any browser—no app store, no signup, keys stay on your device. Send a payment and watch it settle in under a second.",
       "vaseCta": "Try Vase Web"
     },
     "furtherReading": {
@@ -1118,57 +1222,6 @@
       "essay": "Read Shammah Chancellor’s essay on Bitcoin and everyday payments",
       "research": "Explore the research papers behind Lotus",
       "developers": "Browse the Lotus protocol specifications & developer tools"
-    }
-  },
-  "learnPaymentPage": {
-    "metaTitle": "Follow a Vase payment",
-    "metaDescription": "Inspect a real confirmed Vase Web payment on the Lotus public testnet—amount sent, tiny network fee, block confirmation, and change output.",
-    "eyebrow": "Public testnet · Confirmed payment",
-    "heading": "Follow a Vase payment",
-    "lead": "Here is what a real Lotus payment looks like from the moment you hit Send in Vase Web to confirmation on the public testnet—with every coin accounted for.",
-    "receipt": {
-      "heading": "Confirmed Vase payment",
-      "testXpiUnit": "test XPI",
-      "statusPill": "Confirmed · Block #{blockHeight}",
-      "amountSentLabel": "Amount sent",
-      "amountSentValue": "{amount} test XPI",
-      "outputNote": "(Output {output})",
-      "feeLabel": "Tiny network fee",
-      "feeValue": "{amount} test XPI",
-      "totalLabel": "Total spent by sender",
-      "totalValue": "{amount} test XPI",
-      "blockLabel": "Confirmed block",
-      "blockValue": "Block {blockHeight} on Lotus public testnet",
-      "changeLabel": "Change returned cleanly",
-      "changeValue": "Output 1 returned the remaining balance straight back to the sender’s wallet",
-      "openExplorer": "Open confirmed payment in Explorer",
-      "backToLearn": "Back to Lotus in 3 Minutes"
-    },
-    "howToRead": {
-      "heading": "How to read this in Explorer",
-      "beforeOutputRecipient": "Open the payment in Explorer and look at the two outputs:",
-      "outputRecipient": "Output {output}",
-      "betweenOutputs": "is the exact amount delivered to the recipient, and",
-      "outputChange": "Output 1",
-      "afterOutputChange": "is the sender’s change—just like handing over a larger bill at a coffee shop and getting exact change back automatically. The difference between what went in and what came out is the tiny {fee} test XPI network fee."
-    },
-    "proof": {
-      "summary": "Inspect the raw cryptographic proof",
-      "txidLabel": "Transaction ID",
-      "blockHashLabel": "Block hash (#{blockHeight})",
-      "exactAmountsLabel": "Exact amounts (atoms)",
-      "sentUnit": "sent",
-      "feeUnit": "fee",
-      "atomsPerXpiUnit": "atoms / XPI",
-      "downloadJson": "Download the public payment receipt (JSON)"
-    },
-    "cta": {
-      "heading": "Send one yourself",
-      "bodyPublicWallet": "Open Vase Web, share your testnet receiving address with a friend, and watch your own payment confirm in Explorer in seconds. Test XPI has no cash value.",
-      "bodyDefault": "Ready to try a payment on the public testnet? Grab free test XPI or dive into the protocol documentation and SDKs.",
-      "getTestXpi": "Get free test XPI",
-      "protocolDocs": "Protocol documentation",
-      "indexerSdk": "Indexer & SDK source"
     }
   },
   "updatesPage": {
@@ -1281,11 +1334,6 @@
         "updatesLink": "Read Lotus Updates",
         "raptureLink": "Explore Rapture"
       },
-      "payment": {
-        "title": "Inspect a real payment",
-        "body": "Walk through a confirmed Vase payment from amount sent and tiny fee to on-chain confirmation—no wallet required.",
-        "link": "See what a payment looks like"
-      },
       "testXpi": {
         "title": "Send test XPI with a friend",
         "body": "Open Vase Web, mine free test XPI in Citizens or ask a friend for a first gift, and feel how fast a payment settles. Test XPI has no cash value.",
@@ -1347,7 +1395,7 @@
         }
       },
       "honestLimitsLabel": "Honest limits:",
-      "honestLimitsBody": "XPI’s buying power varies, test XPI has no cash value, and learning pools float with actual research or sponsor funding rather than promising a fixed wage. Every app listed above is independent or open-source software; Lotus.net never holds your keys and makes no price forecasts."
+      "honestLimitsBody": "XPI’s buying power floats with real adoption, and learning pools scale with actual community resources—nothing here is a guaranteed return."
     },
     "stages": {
       "heading": "The six stages of the Gameplan",
@@ -1410,7 +1458,7 @@
     },
     "cta": {
       "heading": "Start the first circle where you live",
-      "body": "Open Vase Web on the public testnet, mine your first free test XPI on your own computer in your spare time, or print a free sheet of Lotus stickers for your next local meetup or shop counter.",
+      "body": "Open Vase Web, mine your first XPI on your own computer, or print a free sheet of Lotus flyers and stickers for your neighborhood.",
       "getStarted": "Get started",
       "printStickers": "Print the sticker sheet",
       "readVision": "Read the Vision"
@@ -1687,10 +1735,7 @@
       "p1Mid": "defines",
       "p1After": ": an app declares requested capabilities and target network, then opens a private message channel after an explicit user gesture. Lotus, Bitcoin-family, Ethereum, and Solana requests share one typed envelope while preserving each chain’s native signing rules.",
       "p2Before": "Try direct payments with",
-      "vaseWeb": "Vase Web",
-      "onPublicTestnet": "on the public Lotus testnet",
-      "p2Or": ", or",
-      "receiptLink": "inspect a recorded Vase transaction receipt"
+      "vaseWeb": "Vase Web"
     },
     "tools": {
       "heading": "Compiler, indexer & SDK sources",
@@ -1869,10 +1914,6 @@
       "budgetValue": "410 cu · 287 bytes",
       "settlementLabel": "Settlement",
       "settlementValue": "Snowstorm pre-consensus + PoW block"
-    },
-    "walkthrough": {
-      "prompt": "Want a full walkthrough of a live payment record?",
-      "link": "See how Explorer records a Vase test payment"
     },
     "exposes": {
       "heading": "What every transaction exposes",
@@ -2971,10 +3012,10 @@
       "prompt": "Drag to 2025 (actual U.S. data)",
       "dollarLabel": "Value of $1.00 from 1971",
       "dollarSub": "{pct}% of original grocery buying power",
-      "top10Label": "Top 10% Wealth Share",
-      "top10Sub": "Richest 1 in 10 households",
-      "bottom50Label": "Bottom 50% Wealth Share",
-      "bottom50Sub": "Half of all households combined",
+      "top10Label": "Top 1% Wealth Share",
+      "top10Sub": "Richest 1 in 100 households",
+      "bottom50Label": "Top 0.1% Wealth Share",
+      "bottom50Sub": "Richest 1 in 1,000 households",
       "citation": "Sources: FRED CPIAUCSL (BLS CPI-U, 1971–2025) & World Inequality Database (WID.world).",
       "takeaway": "Saving plain cash shouldn't require a casino ticket in stocks or leveraged real estate just to stand still.",
       "deepLink": "Read the full vision essay →"
@@ -3042,17 +3083,17 @@
     "s5": {
       "eyebrow": "5 · Can Honest Money Actually Win?",
       "title": "You Don't Need Everyone to Switch at Once",
-      "lead": "This is a non-violent revolution ordinary people can do in their free time. A committed minority is just a small group of neighbors who earn, mine, and spend XPI whenever they can—preferring XPI merchants and gifting a starter balance to 1–2 friends a month. Flexible shops won’t turn away steady customers, so once even 5–10% of a town asks for XPI, merchants add it and the rest of the town follows.",
-      "prompt": "Slide committed XPI minority (0% → 15%)",
-      "xpiAcceptLabel": "Town Accepting XPI (Year 10)",
-      "xpiAcceptSub": "Households & local shops",
-      "bilateralLabel": "Direct XPI-to-XPI Trades",
-      "bilateralSub": "Circular earn-and-spend loop",
-      "argLabel": "Argentina ARS (2015–2025)",
-      "argSub": "Real-world fiat purchasing power lost",
-      "citation": "Live simulation running app/sim/currencyCompetitionAbm.ts (Kiyotaki-Wright & Taleb minority rule) + INDEC / World Bank Argentina CPI.",
-      "takeaway": "If enough weary, ordinary people band together—even with a small slice of their free time—we can tip the economy back into a reasonable configuration, where honest work builds a life again.",
-      "deepLink": "Run Argentina 2015–2025 & tipping-point scenarios in the Currency Lab →",
+      "lead": "A committed minority is just a small group of neighbors who earn, mine, and spend XPI whenever they can—preferring XPI merchants and gifting a starter balance to 1–2 friends a month. Flexible shops won’t turn away steady customers, so once even a few percent of a town asks for XPI, merchants add it and the rest of the town follows.",
+      "prompt": "Global adoption & 1 XPI value across the tipping point (2027 → 2087)",
+      "xpiAcceptLabel": "Global Adoption",
+      "xpiAcceptSub": "People who can pay or be paid in XPI",
+      "bilateralLabel": "Value of 1 XPI",
+      "bilateralSub": "1 AVU = 1 kWh ≈ 10¢ (2026 USD)",
+      "argLabel": "Tipping Point",
+      "argSub": "Slowly, then all at once",
+      "citation": "Exact dataset from Economic Rapture (app/data/economic-rapture-presets.json · 32-miner AVU equilibrium).",
+      "takeaway": "If enough weary, ordinary people band together, we can tip the economy back into a reasonable configuration—where honest work builds a life again.",
+      "deepLink": "Explore the full Economic Rapture model →",
       "chenowethTitle": "Real-world precedent — the 3.5% rule:",
       "chenowethBody": "Harvard political scientist Erica Chenoweth found that nonviolent movements mobilizing at least 3.5% of a population have historically forced sweeping systemic change—from the Philippines (1986) and Czechoslovakia (1989) to Georgia (2003).",
       "chenowethLink": "Harvard Kennedy School →"
@@ -3060,9 +3101,9 @@
     "s6": {
       "eyebrow": "6 · Where We Start",
       "title": "Start Small. Close the Loop. Grow Together.",
-      "lead": "You don’t need money to join the exit—there is no pre-mine, no VCs, and no buy-in. You can literally mine your first XPI on your own computer in your free time, or pick how you want to take part:",
+      "lead": "You don’t need money to join the exit—there is no pre-mine, no VCs, and no buy-in. Mine your first XPI on your own computer, or pick how you want to take part:",
       "citizensTitle": "Join Citizens",
-      "citizensSub": "Free to join · mine test XPI on your own computer in your spare time",
+      "citizensSub": "Free to join · mine XPI on your own computer",
       "vaseTitle": "Get Vase Wallet",
       "vaseSub": "Browser wallet (desktop & mobile PWA; native apps in dev)",
       "gameplanTitle": "Read the Full Gameplan",
@@ -3141,7 +3182,7 @@
       "whyNotBitcoinLink": "Why not Bitcoin?",
       "p2": "While Lotus is a newer network, it is a direct descendant of Bitcoin—built on the Bitcoin codebase and pulling together a decade of proven engineering from across crypto (payments that settle in under a second, on-chain scaling, fractions-of-a-cent fees, supply governed by real mining work, native tokens, and programmable smart money that fixes Satoshi’s early scripting oversights) so everyday payments stay on-chain instead of forcing people back to custodians—building Bitcoin++: what is, hopefully, the last cryptocurrency needed.",
       "p3": "And because self-custody only works if everyday people can use it effortlessly, Lotus wallets like Vase are designed to be remarkably simple to use while following strict security practices—keeping keys isolated on your own device, running open-source code, and showing clear signing prompts to reduce key exposure and help you spot scams, backed by passkey protection and split Recovery Shares.",
-      "p4": "No pre-mine, no VCs, no insider presale. Lotus is currently live on Public Testnet—we are not asking you to invest your money in a new coin; we are asking you to invest a small slice of your time and attention (you can even mine your first coins on your own computer). Today, Lotus is worth nothing; like every real money in history, it only gains value if enough people band together, pay attention to it, and use it together. The future of money shouldn’t belong to gatekeepers—take the 2-minute tour, trace the history of money, or inspect the open-source code, and see what happens when ordinary people force the economy back into a reasonable configuration.",
+      "p4": "No pre-mine, no VCs, no insider presale. Open Vase in any browser, mine on your own computer, and verify every rule in the open-source code.",
       "historyCta": "Read the History of Money",
       "whyLotusCta": "Why Lotus",
       "tourCta": "Take the 2-Minute Tour"
@@ -3221,6 +3262,40 @@
       "faq": "Visit FAQ",
       "community": "Open Community",
       "wallets": "View Wallets"
+    }
+  },
+  "flyersPage": {
+    "metaTitle": "Printable Broadsheet Flyers · Lotus (XPI)",
+    "metaDescription": "Download and print 8.5×11 Lotus (XPI) broadsheet flyers in three tailored editions—Borderless (Keynes), Local Commons (Maurin), and Cypherpunk & Builder (Hayek).",
+    "backToCommunity": "← Back to Community",
+    "eyebrow": "8.5 × 11 in · Print-ready PDF & SVG",
+    "heading": "Printable broadsheet flyers",
+    "lead": "Pick the edition that fits your community—each includes a scannable QR code matching its homepage lens and prints cleanly in color or cheap black-and-white photocopy.",
+    "tabsAria": "Choose broadsheet flyer edition",
+    "printTip": "Available in both US Letter (8.5 × 11 in) and A4 (210 × 297 mm) with crisp black-and-white contrast for cheap photocopying. Your regional paper size is pre-selected below.",
+    "downloadPdf": "Download Print PDF",
+    "downloadSvg": "Download Vector SVG",
+    "flyersCta": "Printable broadsheet flyers →",
+    "nextHeading": "Need stickers or a local circle guide?",
+    "nextBody": "Pair these flyers with 24-up scannable QR stickers or read the Gameplan for seeding a local 3–5 person circle.",
+    "stickersCta": "Printable QR stickers",
+    "gameplanCta": "Read the Gameplan",
+    "editions": {
+      "broadsheet": {
+        "tab": "Borderless (Keynes)",
+        "bestFor": "Best for coffee shops, campuses, freelancers, and remittance communities. Quotes John Maynard Keynes (1919) on inflation as hidden confiscation, with QR → lotus.net/?for=global.",
+        "alt": "Lotus (XPI) Borderless Broadsheet Flyer with John Maynard Keynes quote and scannable QR code"
+      },
+      "commons": {
+        "tab": "Local Commons (Maurin)",
+        "bestFor": "Best for peace churches, Catholic Worker houses, mutual-aid tables, and local co-ops. Quotes Peter Maurin on building a new society within the shell of the old, with QR → lotus.net/?for=communities.",
+        "alt": "Lotus (XPI) Local Commons Broadsheet Flyer with Peter Maurin quote and scannable QR code"
+      },
+      "cypherpunk": {
+        "tab": "Cypherpunk & Builder (Hayek)",
+        "bestFor": "Best for hackerspaces, open-source meetups, privacy circles, and sound-money groups. Quotes Friedrich Hayek (1984) on introducing money that cannot be stopped, with QR → lotus.net/?for=builders.",
+        "alt": "Lotus (XPI) Cypherpunk and Builder Broadsheet Flyer with Friedrich Hayek quote and scannable QR code"
+      }
     }
   }
 }

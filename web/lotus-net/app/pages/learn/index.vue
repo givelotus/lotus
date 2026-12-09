@@ -83,8 +83,8 @@ useHead({
         {{ t('learnPage.step4.body') }}
       </p>
       <div class="hero-actions">
-        <NuxtLink class="btn-primary" :to="lp('/learn/payment/')">{{ t('learnPage.step4.inspectCta') }}</NuxtLink>
-        <NuxtLink class="btn-secondary" :to="lp('/get-started/')">{{ t('learnPage.step4.vaseCta') }}</NuxtLink>
+        <NuxtLink class="btn-primary" :to="lp('/get-started/')">{{ t('learnPage.step4.vaseCta') }}</NuxtLink>
+        <NuxtLink class="btn-secondary" :to="lp('/wallets/')">{{ t('navigation.wallets') }}</NuxtLink>
       </div>
     </section>
 

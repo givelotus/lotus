@@ -93,11 +93,6 @@ node server.mjs --port 32181 --api http://127.0.0.1:18331`
       </div>
     </section>
 
-    <p>
-      {{ t('explorerPage.walkthrough.prompt') }}
-      <NuxtLink :to="lp('/learn/payment/')">{{ t('explorerPage.walkthrough.link') }}</NuxtLink>.
-    </p>
-
     <h2>{{ t('explorerPage.exposes.heading') }}</h2>
     <dl class="transaction-fields">
       <div>

@@ -7,6 +7,7 @@ import {
   localizePath,
 } from "../utils/locales"
 import LotusButton from "../components/ui/LotusButton.vue"
+import LotusShareButton from "../components/ui/LotusShareButton.vue"
 
 // The full-viewport view of the economic-rapture infographic. It is an ordinary
 // route, not an overlay: the site masthead and footer step aside and the bar
@@ -95,6 +96,7 @@ async function toggleFullscreen() {
         <span aria-hidden="true">←</span> {{ t("raptureInfographic.page.back") }}
       </NuxtLink>
       <div class="rapture-bar-controls">
+        <LotusShareButton />
         <LotusSelect
           :model-value="locale"
           :options="localeOptions"

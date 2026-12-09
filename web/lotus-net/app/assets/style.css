@@ -11,6 +11,9 @@
 * {
   box-sizing: border-box;
 }
+[id] {
+  scroll-margin-top: 5.5rem;
+}
 body,
 figure,
 dd {

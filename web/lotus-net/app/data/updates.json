@@ -78,11 +78,6 @@
         "text": "Print and share a free sheet of 24 Lotus stickers at your next local meetup or storefront.",
         "label": "Get the sticker sheet",
         "path": "/community/stickers/"
-      },
-      {
-        "text": "Vase Web is sending confirmed payments on the public Lotus testnet, with community tools and Citizens accounts rolling out next.",
-        "label": "Follow a recorded Vase payment",
-        "path": "/learn/payment/"
       }
     ]
   }

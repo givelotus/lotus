@@ -115,7 +115,7 @@ const networkPins = computed(() => [
     <section class="callout">
       <h3>{{ t('exchangesPage.callout.heading') }}</h3>
       <p>
-        <NuxtLink :to="lp('/downloads/#linux-testnet')">{{ t('exchangesPage.callout.downloadLink') }}</NuxtLink>{{ t('exchangesPage.callout.then') }}
+        <NuxtLink :to="lp('/downloads/')">{{ t('exchangesPage.callout.downloadLink') }}</NuxtLink>{{ t('exchangesPage.callout.then') }}
         <NuxtLink :to="lp('/developers/#testnet-api')">{{ t('exchangesPage.callout.rpcLink') }}</NuxtLink>{{ t('exchangesPage.callout.after') }}
       </p>
       <p class="callout-links">
