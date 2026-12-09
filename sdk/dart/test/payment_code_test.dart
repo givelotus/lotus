@@ -1,6 +1,6 @@
 import 'dart:typed_data';
-import 'dart:convert';
 
+import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/nakamoto.dart';
 import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
@@ -361,82 +361,78 @@ void main() {
       final client = MockClient((request) async {
         calls.add(request);
         if (request.method == 'GET') {
-          return http.Response(
-            jsonEncode({
-              'ready': true,
-              'binding': {
-                'chain_id': binding.chainId,
-                'genesis': binding.genesis,
-              },
-              'capabilities': {'branches': true, 'outputs': true},
-            }),
+          expect(request.url.path, '/status');
+          return http.Response.bytes(
+            LotusStatusResponse(
+              ready: true,
+              binding: LotusBinding(
+                chainId: bytes(binding.chainId),
+                genesis: bytes(binding.genesis),
+              ),
+              capabilities: LotusCapabilities(branches: true, outputs: true),
+            ).writeToBuffer(),
             200,
           );
         }
-        final body = jsonDecode(request.body) as Map<String, dynamic>;
-        final branches = (body['any_branch'] as List).cast<String>();
+        expect(request.url.path, '/branches/outputs');
+        final body = BranchQueryRequest.fromBuffer(request.bodyBytes);
+        final branches = [for (final b in body.anyBranch) hex(b)];
         if (branches.single == marker) {
           notificationPage++;
-          expect(body['include_burn'], isTrue);
+          expect(body.includeBurn, isTrue);
           if (notificationPage == 1) {
             expect(request.url.queryParameters, isEmpty);
-            return http.Response(
-              jsonEncode({
-                'snapshot_token': 'snapshot-a',
-                'data': {
-                  'items': [],
-                  'exhausted': false,
-                  'next_cursor': 'cursor-a',
-                },
-              }),
+            return http.Response.bytes(
+              BranchQueryResponse(
+                snapshotToken: 'snapshot-a',
+                exhausted: false,
+                nextCursor: 'cursor-a',
+              ).writeToBuffer(),
               200,
             );
           }
           expect(request.url.queryParameters['snapshot_token'], 'snapshot-a');
-          expect(body['cursor'], 'cursor-a');
-          return http.Response(
-            jsonEncode({
-              'snapshot_token': 'snapshot-a',
-              'data': {
-                'items': [
-                  {
-                    'outpoint': {'txid': '01' * 32, 'out_idx': 0},
-                    'record': {
-                      'is_burn': true,
-                      'txid': '01' * 32,
-                      'out_idx': 0,
-                      'branches': [
-                        marker,
-                        hex(sender.ephemeralPublicKey),
-                        hex(sender.recognitionTag),
-                      ],
-                    },
-                  },
-                ],
-                'exhausted': true,
-                'next_cursor': null,
-              },
-            }),
+          expect(body.cursor, 'cursor-a');
+          return http.Response.bytes(
+            BranchQueryResponse(
+              snapshotToken: 'snapshot-a',
+              items: [
+                BranchMatch(
+                  record: LotusOutputRecord(
+                    isBurn: true,
+                    txid: bytes('01' * 32),
+                    outIdx: 0,
+                    branches: [
+                      bytes(marker),
+                      sender.ephemeralPublicKey,
+                      sender.recognitionTag,
+                    ],
+                  ),
+                ),
+              ],
+              exhausted: true,
+            ).writeToBuffer(),
             200,
           );
         }
-        expect(body['include_burn'], isFalse);
+        expect(body.includeBurn, isFalse);
         expect(request.url.queryParameters['snapshot_token'], 'snapshot-a');
         expect(branches, [hex(sender.destinationRoot)]);
-        return http.Response(
-          jsonEncode({
-            'snapshot_token': 'snapshot-a',
-            'data': {
-              'items': [
-                {
-                  'outpoint': {'txid': '01' * 32, 'out_idx': 1},
-                  'record': {'is_burn': false, 'branches': branches},
-                },
-              ],
-              'exhausted': true,
-              'next_cursor': null,
-            },
-          }),
+        return http.Response.bytes(
+          BranchQueryResponse(
+            snapshotToken: 'snapshot-a',
+            items: [
+              BranchMatch(
+                record: LotusOutputRecord(
+                  txid: bytes('01' * 32),
+                  outIdx: 1,
+                  isBurn: false,
+                  branches: [for (final b in branches) bytes(b)],
+                ),
+              ),
+            ],
+            exhausted: true,
+          ).writeToBuffer(),
           200,
         );
       });
@@ -472,28 +468,25 @@ void main() {
       var pageCalls = 0;
       final snapshotDriftClient = MockClient((request) async {
         if (request.method == 'GET') {
-          return http.Response(
-            jsonEncode({
-              'ready': true,
-              'binding': {
-                'chain_id': binding.chainId,
-                'genesis': binding.genesis,
-              },
-              'capabilities': {'branches': true, 'outputs': true},
-            }),
+          return http.Response.bytes(
+            LotusStatusResponse(
+              ready: true,
+              binding: LotusBinding(
+                chainId: bytes(binding.chainId),
+                genesis: bytes(binding.genesis),
+              ),
+              capabilities: LotusCapabilities(branches: true, outputs: true),
+            ).writeToBuffer(),
             200,
           );
         }
         pageCalls++;
-        return http.Response(
-          jsonEncode({
-            'snapshot_token': pageCalls == 1 ? 'snap-1' : 'snap-2',
-            'data': {
-              'items': [],
-              'exhausted': pageCalls != 1,
-              'next_cursor': pageCalls == 1 ? 'cursor-2' : null,
-            },
-          }),
+        return http.Response.bytes(
+          BranchQueryResponse(
+            snapshotToken: pageCalls == 1 ? 'snap-1' : 'snap-2',
+            exhausted: pageCalls != 1,
+            nextCursor: pageCalls == 1 ? 'cursor-2' : '',
+          ).writeToBuffer(),
           200,
         );
       });
@@ -513,28 +506,25 @@ void main() {
       var cursorCalls = 0;
       final repeatedCursorClient = MockClient((request) async {
         if (request.method == 'GET') {
-          return http.Response(
-            jsonEncode({
-              'ready': true,
-              'binding': {
-                'chain_id': binding.chainId,
-                'genesis': binding.genesis,
-              },
-              'capabilities': {'branches': true, 'outputs': true},
-            }),
+          return http.Response.bytes(
+            LotusStatusResponse(
+              ready: true,
+              binding: LotusBinding(
+                chainId: bytes(binding.chainId),
+                genesis: bytes(binding.genesis),
+              ),
+              capabilities: LotusCapabilities(branches: true, outputs: true),
+            ).writeToBuffer(),
             200,
           );
         }
         cursorCalls++;
-        return http.Response(
-          jsonEncode({
-            'snapshot_token': 'snap-1',
-            'data': {
-              'items': [],
-              'exhausted': false,
-              'next_cursor': 'same-cursor',
-            },
-          }),
+        return http.Response.bytes(
+          BranchQueryResponse(
+            snapshotToken: 'snap-1',
+            exhausted: false,
+            nextCursor: 'same-cursor',
+          ).writeToBuffer(),
           200,
         );
       });
@@ -603,73 +593,74 @@ void main() {
         bytes('00' * 31 + '07'),
       );
       final marker = hex(lotusPaymentCodeNotificationMarker(binding));
-      final stageBodies = <Map<String, dynamic>>[];
+      final stageBodies = <BranchQueryRequest>[];
 
       final client = MockClient((request) async {
         if (request.method == 'GET') {
-          return http.Response(
-            jsonEncode({
-              'ready': true,
-              'binding': {
-                'chain_id': binding.chainId,
-                'genesis': binding.genesis,
-              },
-              'capabilities': {'branches': true, 'outputs': true},
-            }),
+          return http.Response.bytes(
+            LotusStatusResponse(
+              ready: true,
+              binding: LotusBinding(
+                chainId: bytes(binding.chainId),
+                genesis: bytes(binding.genesis),
+              ),
+              capabilities: LotusCapabilities(branches: true, outputs: true),
+            ).writeToBuffer(),
             200,
           );
         }
-        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final body = BranchQueryRequest.fromBuffer(request.bodyBytes);
         stageBodies.add(body);
-        final branches = (body['any_branch'] as List).cast<String>();
+        final branches = [for (final b in body.anyBranch) hex(b)];
         final isNotification = branches.single == marker;
-        return http.Response(
-          jsonEncode({
-            'snapshot_token': 'snap-burn-filter',
-            'data': {
-              'items': isNotification
-                  ? [
-                      // Invalid secp256k1 point (all 0xff) must be skipped, not fail recovery.
-                      {
-                        'record': {
-                          'is_burn': true,
-                          'txid': 'de' * 32,
-                          'out_idx': '2',
-                          'branches': [marker, 'ff' * 32, '00' * 32],
-                        },
-                      },
-                      {
-                        'record': {
-                          'is_burn': true,
-                          'txid': 'ab' * 32,
-                          'out_idx': '0',
-                          'branches': [
-                            marker,
-                            hex(sent.ephemeralPublicKey),
-                            hex(sent.recognitionTag),
-                          ],
-                        },
-                      },
-                    ]
-                  : [
-                      // Burn output returned by a misbehaving indexer must be filtered out.
-                      {
-                        'record': {
-                          'is_burn': true,
-                          'branches': [hex(sent.destinationRoot)],
-                        },
-                      },
-                      {
-                        'record': {
-                          'is_burn': false,
-                          'branches': [hex(sent.destinationRoot)],
-                        },
-                      },
-                    ],
-              'exhausted': true,
-              'next_cursor': null,
-            },
-          }),
+        return http.Response.bytes(
+          BranchQueryResponse(
+            snapshotToken: 'snap-burn-filter',
+            items: isNotification
+                ? [
+                    // Invalid secp256k1 point (all 0xff) must be skipped, not fail recovery.
+                    BranchMatch(
+                      record: LotusOutputRecord(
+                        isBurn: true,
+                        txid: bytes('de' * 32),
+                        outIdx: 2,
+                        branches: [
+                          bytes(marker),
+                          bytes('ff' * 32),
+                          bytes('00' * 32),
+                        ],
+                      ),
+                    ),
+                    BranchMatch(
+                      record: LotusOutputRecord(
+                        isBurn: true,
+                        txid: bytes('ab' * 32),
+                        outIdx: 0,
+                        branches: [
+                          bytes(marker),
+                          sent.ephemeralPublicKey,
+                          sent.recognitionTag,
+                        ],
+                      ),
+                    ),
+                  ]
+                : [
+                    // Burn output returned by a misbehaving indexer must be filtered out.
+                    BranchMatch(
+                      record: LotusOutputRecord(
+                        isBurn: true,
+                        branches: [sent.destinationRoot],
+                      ),
+                    ),
+                    BranchMatch(
+                      record: LotusOutputRecord(
+                        isBurn: false,
+                        branches: [sent.destinationRoot],
+                      ),
+                    ),
+                  ],
+            exhausted: true,
+          ).writeToBuffer(),
           200,
         );
       });
@@ -681,8 +672,8 @@ void main() {
         keys,
         client: client,
       );
-      expect(stageBodies[0]['include_burn'], isTrue);
-      expect(stageBodies[1]['include_burn'], isFalse);
+      expect(stageBodies[0].includeBurn, isTrue);
+      expect(stageBodies[1].includeBurn, isFalse);
       expect(first.outputs, hasLength(1));
       expect(first.activeNotificationOutpoints, ['${'ab' * 32}:0']);
 

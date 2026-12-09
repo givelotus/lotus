@@ -1,31 +1,32 @@
 /// Chronik client for Lotus V2 wallets.
 ///
-/// Uses the daemon's `/v2` JSON routes for confirmed branch outputs, the
-/// protobuf `/tx/:txid` and `/broadcast-tx` routes for pending transactions
-/// and broadcast, and protobuf WebSocket subscriptions (`v2-branch`) for
-/// change notifications. Browser safe; no `dart:io`.
+/// Uses the daemon's unified bare-root binary Protobuf routes (`/status`,
+/// `/branches/utxos`, `/branches/outputs`, `/explorer/blocks/by-height/:height`,
+/// `/tx/:txid`, `/broadcast-tx`) and protobuf WebSocket subscriptions
+/// (`v2-branch`) for change notifications. Browser safe; no `dart:io`.
 ///
-/// Byte order: `/v2` JSON hex, protobuf byte fields and every `Uint8List`
-/// here are wire order. Only the `/tx/:txid` path uses the reversed RPC hex.
+/// Byte order: protobuf byte fields and every `Uint8List` here are wire order.
+/// Only the `/tx/:txid` path uses the reversed RPC hex.
 library;
 
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
 
 import 'src/chronik/chronik.pb.dart' as pb;
+import 'src/chronik/lotus_index.pb.dart' as li;
 import 'src/v2/bytes.dart';
 import 'src/v2/public_testnet.dart';
 import 'src/v2/regtest.g.dart';
 import 'src/v2/transaction.dart';
 
 export 'src/chronik/chronik.pb.dart';
+export 'src/chronik/lotus_index.pb.dart';
 
-/// A non-successful Chronik response. [code] is the `/v2` JSON error code
-/// (for example `stale_cursor`), or null for protobuf routes, whose daemon
-/// message is in [message].
+/// A non-successful Chronik response. [code] is the `LotusError.code`
+/// (for example `stale_cursor` or `stale_snapshot`), or null for core Chronik
+/// protobuf routes, whose daemon message is in [message].
 class ChronikV2Exception implements Exception {
   final int statusCode;
   final String? code;
@@ -36,7 +37,7 @@ class ChronikV2Exception implements Exception {
       'ChronikV2Exception($statusCode${code == null ? '' : ' $code'}): $message';
 }
 
-/// A confirmed, unspent V2 output from `/v2/branches/utxos`.
+/// A confirmed, unspent V2 output from `/branches/utxos`.
 class V2ChronikUtxo {
   final Uint8List txid;
   final int outIndex;
@@ -63,8 +64,8 @@ class V2UtxoPage {
   final List<V2ChronikUtxo> utxos;
 
   /// Records Chronik returned that this client cannot rebuild exactly (for
-  /// example `HAS_STATE`, whose state root `/v2` does not report). They are
-  /// never spendable by this wallet but are counted so callers can tell.
+  /// example `HAS_STATE` or legacy outputs). They are never spendable by this
+  /// wallet but are counted so callers can tell.
   final int unsupported;
   V2UtxoPage(this.tipHeight, this.tip, this.utxos, this.unsupported);
 }
@@ -94,25 +95,23 @@ class V2ChronikTx {
 class _UtxoView {
   final int height;
   final String? tip;
-  final Object? chainId;
-  final Object? profileId;
-  final Object? genesis;
-  final Object? generation;
-  final Object? serviceEpoch;
+  final String chainId;
+  final String profileId;
+  final String genesis;
+  final int generation;
+  final String serviceEpoch;
 
-  _UtxoView.fromPage(Map page, {required bool native})
-    : height = int.parse((page['snapshot'] as Map)['height'] as String),
-      tip = (page['snapshot'] as Map)['tip'] as String?,
-      chainId = (page['snapshot'] as Map)['chain_id'],
-      profileId = (page['snapshot'] as Map)['profile_id'],
-      genesis = (page['snapshot'] as Map)['genesis'],
-      generation = native
-          ? (page['snapshot'] as Map)['generation']
-          : page['generation'],
-      serviceEpoch = (page['snapshot'] as Map)['service_epoch'] {
+  _UtxoView.fromSnapshot(li.LotusSnapshot snapshot, {required bool requireTip})
+    : height = snapshot.height.toInt(),
+      tip = snapshot.tip.isEmpty ? null : HEX.encode(snapshot.tip),
+      chainId = HEX.encode(snapshot.chainId),
+      profileId = HEX.encode(snapshot.profileId),
+      genesis = HEX.encode(snapshot.genesis),
+      generation = snapshot.generation.toInt(),
+      serviceEpoch = HEX.encode(snapshot.serviceEpoch) {
     if (height < 0 ||
         (tip != null && !ChronikV2Client._hexHash.hasMatch(tip!)) ||
-        (native && tip == null)) {
+        (requireTip && tip == null)) {
       throw StateError('Chronik returned an invalid output view');
     }
   }
@@ -136,15 +135,15 @@ class ChronikV2Client {
   final bool isPublicTestnet;
 
   static const publicTestnetGateway = 'https://wallet.lotus.net';
-  static const _native = 'v2/explorer/v1';
+  static const _publicTestnetPath = '/api/v1/chronik/';
   static final _snapshotHex = RegExp(r'^[0-9a-f]{2,2048}$');
+  static final _hexHash = RegExp(r'^[0-9a-f]{64}$');
 
   String? get checkpoint =>
       isPublicTestnet ? publicTestnetBlockOne : regtestCheckpointRpc;
-  String get nativeExplorerBase =>
-      isPublicTestnet ? publicTestnetGateway : _base.origin;
 
-  static final _hexHash = RegExp(r'^[0-9a-f]{64}$');
+  String get nativeExplorerBase =>
+      _base.toString().replaceFirst(RegExp(r'/$'), '');
 
   ChronikV2Client(
     String url, {
@@ -170,14 +169,15 @@ class ChronikV2Client {
     }
   }
 
-  /// The approved public testnet's wallet gateway exposes native explorer
-  /// reads and protobuf broadcast. The trust origin cannot be overridden.
+  /// The approved public testnet's wallet gateway exposes bare-root Chronik
+  /// protobuf reads and broadcast at `/api/v1/chronik/`. The trust origin
+  /// cannot be overridden.
   ChronikV2Client.publicTestnet({
     http.Client? client,
     this.timeout = const Duration(seconds: 30),
   }) : isPublicTestnet = true,
        regtestCheckpointRpc = null,
-       _base = Uri.parse('$publicTestnetGateway/chronik/'),
+       _base = Uri.parse('$publicTestnetGateway$_publicTestnetPath'),
        _http = client ?? http.Client(),
        _ownsHttp = client == null;
 
@@ -196,14 +196,13 @@ class ChronikV2Client {
     }
     final checkpoint = regtestCheckpointRpc;
     if (checkpoint == null) return;
-    final state = await _json('v2/explorer/v1/status');
-    final binding = state['binding'];
-    if (state['api_version'] != '1' ||
-        state['ready'] != true ||
-        binding is! Map ||
-        binding['chain_id'] != regtestSigningDomain ||
-        binding['genesis'] != regtestGenesisChronik ||
-        binding['profile_id'] != regtestChronikIndexProfile) {
+    final state = await status();
+    final binding = state.binding;
+    if (!state.ready ||
+        !state.hasBinding() ||
+        HEX.encode(binding.chainId) != regtestSigningDomain ||
+        HEX.encode(binding.genesis) != regtestGenesisChronik ||
+        HEX.encode(binding.profileId) != regtestChronikIndexProfile) {
       throw StateError(
         'Connected node does not match the Lotus regtest profile',
       );
@@ -223,35 +222,24 @@ class ChronikV2Client {
     }
   }
 
-  static bool _matchesPublicBinding(Object? fields) =>
-      fields is Map &&
-      fields['chain_id'] == publicTestnetChainId &&
-      fields['genesis'] == publicTestnetGenesis &&
-      fields['profile_id'] == publicTestnetIndexProfile;
+  static bool _matchesPublicBinding(li.LotusBinding binding) =>
+      HEX.encode(binding.chainId) == publicTestnetChainId &&
+      HEX.encode(binding.genesis) == publicTestnetGenesis &&
+      HEX.encode(binding.profileId) == publicTestnetIndexProfile;
 
-  Future<Map<String, dynamic>> _snapshotPage(
-    String route, {
-    Object? body,
-    String? token,
-  }) async {
-    final path =
-        '$_native/$route${token == null ? '' : '?snapshot_token=$token'}';
-    final page = await _json(path, body: body);
-    if (page['api_version'] != '1' ||
-        !_matchesPublicBinding(page['snapshot']) ||
-        page['snapshot_token'] is! String ||
-        !_snapshotHex.hasMatch(page['snapshot_token'] as String) ||
-        (token != null && page['snapshot_token'] != token)) {
-      throw StateError('The Chronik snapshot does not match Lotus testnet');
-    }
-    return page;
-  }
+  static bool _matchesPublicSnapshot(li.LotusSnapshot snapshot) =>
+      HEX.encode(snapshot.chainId) == publicTestnetChainId &&
+      HEX.encode(snapshot.genesis) == publicTestnetGenesis &&
+      HEX.encode(snapshot.profileId) == publicTestnetIndexProfile;
+
+  static bool _matchesRegtestSnapshot(li.LotusSnapshot snapshot) =>
+      HEX.encode(snapshot.chainId) == regtestSigningDomain &&
+      HEX.encode(snapshot.genesis) == regtestGenesisChronik &&
+      HEX.encode(snapshot.profileId) == regtestChronikIndexProfile;
 
   Future<({String token, _UtxoView view})> _publicTestnetSnapshot() async {
-    final status = await _json('$_native/status');
-    if (status['api_version'] != '1' ||
-        status['ready'] != true ||
-        !_matchesPublicBinding(status['binding'])) {
+    final st = await status();
+    if (!st.ready || !st.hasBinding() || !_matchesPublicBinding(st.binding)) {
       throw StateError(
         'Connected node does not match the Lotus testnet profile',
       );
@@ -259,29 +247,37 @@ class ChronikV2Client {
     String? token;
     _UtxoView? view;
     for (final (height, expected) in [
-      ('0', publicTestnetGenesis),
-      ('1', publicTestnetBlockOne),
+      (0, publicTestnetGenesis),
+      (1, publicTestnetBlockOne),
     ]) {
-      final page = await _snapshotPage('blocks/by-height/$height');
-      final block = page['data'];
-      final nextView = _UtxoView.fromPage(page, native: true);
-      if (block is! Map ||
-          block['height'] != height ||
-          block['block_id'] != expected ||
-          block['status'] != 'confirmed') {
+      final resp = li.LotusBlockResponse.fromBuffer(
+        await _protobuf('explorer/blocks/by-height/$height'),
+      );
+      if (!resp.hasSnapshot() ||
+          !_matchesPublicSnapshot(resp.snapshot) ||
+          !_snapshotHex.hasMatch(resp.snapshotToken)) {
+        throw StateError('The Chronik snapshot does not match Lotus testnet');
+      }
+      final nextView = _UtxoView.fromSnapshot(resp.snapshot, requireTip: true);
+      final summary = resp.block.summary;
+      if (!resp.hasBlock() ||
+          !resp.block.hasSummary() ||
+          summary.height.toInt() != height ||
+          HEX.encode(summary.blockId) != expected ||
+          summary.status != 'confirmed') {
         throw StateError(
           'Connected node does not match the Lotus testnet checkpoint',
         );
       }
       if (token != null &&
-          (page['snapshot_token'] != token || !view!.matches(nextView))) {
+          (resp.snapshotToken != token || !view!.matches(nextView))) {
         throw ChronikV2Exception(
           409,
           'stale_snapshot',
           'Network advanced during checkpoint verification',
         );
       }
-      token = page['snapshot_token'] as String;
+      token = resp.snapshotToken;
       view = nextView;
     }
     return (token: token!, view: view!);
@@ -303,41 +299,6 @@ class ChronikV2Client {
     return _http.send(request).then(http.Response.fromStream).timeout(timeout);
   }
 
-  Future<Map<String, dynamic>> _json(String path, {Object? body}) async {
-    final headers = {
-      'accept': 'application/json',
-      if (body != null) 'content-type': 'application/json',
-    };
-    final r = await _request(
-      path,
-      headers,
-      body: body == null ? null : utf8.encode(jsonEncode(body)),
-    );
-    Object? decoded;
-    try {
-      decoded = jsonDecode(utf8.decode(r.bodyBytes));
-    } catch (_) {
-      decoded = null;
-    }
-    if (r.statusCode < 200 || r.statusCode >= 300) {
-      final error = decoded is Map ? decoded['error'] : null;
-      final code = switch (error) {
-        String value => value,
-        {'code': final String value} => value,
-        _ => null,
-      };
-      throw ChronikV2Exception(
-        r.statusCode,
-        code,
-        code ?? 'Invalid error response',
-      );
-    }
-    if (decoded is! Map<String, dynamic>) {
-      throw FormatException('Expected a JSON object from $path');
-    }
-    return decoded;
-  }
-
   Future<List<int>> _protobuf(String path, {List<int>? body}) async {
     final headers = {
       'accept': 'application/x-protobuf',
@@ -345,19 +306,33 @@ class ChronikV2Client {
     };
     final r = await _request(path, headers, body: body);
     if (r.statusCode < 200 || r.statusCode >= 300) {
-      String message;
+      String? code;
+      String? message;
       try {
-        message = pb.Error.fromBuffer(r.bodyBytes).msg;
-      } catch (_) {
-        message = 'Invalid error response';
+        final err = li.LotusError.fromBuffer(r.bodyBytes);
+        if (err.code.isNotEmpty || err.message.isNotEmpty) {
+          code = err.code.isEmpty ? null : err.code;
+          message = err.message.isNotEmpty ? err.message : code;
+        }
+      } catch (_) {}
+      if (message == null) {
+        try {
+          final err = pb.Error.fromBuffer(r.bodyBytes);
+          if (err.msg.isNotEmpty) message = err.msg;
+        } catch (_) {}
       }
-      throw ChronikV2Exception(r.statusCode, null, message);
+      throw ChronikV2Exception(
+        r.statusCode,
+        code,
+        message ?? 'Invalid error response',
+      );
     }
     return r.bodyBytes;
   }
 
-  /// `GET /v2/status`.
-  Future<Map<String, dynamic>> status() => _json('v2/status');
+  /// `GET /status`.
+  Future<li.LotusStatusResponse> status() async =>
+      li.LotusStatusResponse.fromBuffer(await _protobuf('status'));
 
   /// `GET /blockchain-info`.
   Future<pb.BlockchainInfo> blockchainInfo() async =>
@@ -384,17 +359,24 @@ class ChronikV2Client {
       100000,
       'maxPagesPerBatch',
     );
-    final roots = <String>{};
+    final roots = <String, List<int>>{};
     for (final r in branchRoots) {
       if (r.length != 32 || r.any((byte) => byte < 0 || byte > 255)) {
         throw ArgumentError('branch roots are 32 bytes');
       }
-      roots.add(HEX.encode(r));
+      roots[HEX.encode(r)] = Uint8List.fromList(r);
     }
     if (roots.isEmpty) return V2UtxoPage(0, null, [], 0);
+    final uniqueHex = roots.keys.toList();
+    final uniqueBytes = [for (final h in uniqueHex) roots[h]!];
     for (var attempt = 0; ; attempt++) {
       try {
-        return await _scanUtxos(roots.toList(), pageSize, maxPagesPerBatch);
+        return await _scanUtxos(
+          uniqueHex,
+          uniqueBytes,
+          pageSize,
+          maxPagesPerBatch,
+        );
       } on ChronikV2Exception catch (error) {
         if (attempt >= maxRestarts ||
             !const {
@@ -409,7 +391,7 @@ class ChronikV2Client {
     }
   }
 
-  /// Queries spendable UTXOs at a caller-selected explorer snapshot. Used when
+  /// Queries spendable UTXOs at a caller-selected snapshot. Used when
   /// a multi-step discovery flow must read notifications and destinations from
   /// the same canonical view.
   Future<V2UtxoPage> branchUtxosAtSnapshot(
@@ -428,42 +410,44 @@ class ChronikV2Client {
     var unsupported = 0;
     int? tipHeight;
     Uint8List? tip;
-    final roots = branchRoots.map(HEX.encode).toSet().toList();
-    for (var start = 0; start < roots.length; start += 100) {
-      final batch = roots.sublist(start, (start + 100).clamp(0, roots.length));
+    final uniqueMap = <String, List<int>>{
+      for (final r in branchRoots) HEX.encode(r): Uint8List.fromList(r),
+    };
+    final uniqueHex = uniqueMap.keys.toList();
+    for (var start = 0; start < uniqueHex.length; start += 100) {
+      final batchHex = uniqueHex.sublist(
+        start,
+        (start + 100).clamp(0, uniqueHex.length),
+      );
+      final batchBytes = [for (final h in batchHex) uniqueMap[h]!];
       String? cursor;
       final seenCursors = <String>{};
       for (var pageNumber = 0; pageNumber < 10000; pageNumber++) {
-        final path = '/$_native/branches/utxos?snapshot_token=$snapshotToken';
-        final page = await _json(
-          path,
-          body: {
-            'any_branch': batch,
-            'page_size': '100',
-            'include_burn': false,
-            'cursor': ?cursor,
-          },
+        final req = li.BranchQueryRequest(
+          anyBranch: batchBytes,
+          pageSize: 100,
+          includeBurn: false,
+          cursor: cursor ?? '',
         );
-        final snapshot = page['snapshot'];
-        final snapshotMatches = isPublicTestnet
-            ? _matchesPublicBinding(snapshot)
-            : snapshot is Map &&
-                  snapshot['chain_id'] == regtestSigningDomain &&
-                  snapshot['genesis'] == regtestGenesisChronik &&
-                  snapshot['profile_id'] == regtestChronikIndexProfile;
-        if (page['api_version'] != '1' ||
-            page['snapshot_token'] != snapshotToken ||
-            !snapshotMatches) {
+        final page = li.BranchQueryResponse.fromBuffer(
+          await _protobuf(
+            'branches/utxos?snapshot_token=$snapshotToken',
+            body: req.writeToBuffer(),
+          ),
+        );
+        final snapshotMatches =
+            page.hasSnapshot() &&
+            (isPublicTestnet
+                ? _matchesPublicSnapshot(page.snapshot)
+                : _matchesRegtestSnapshot(page.snapshot));
+        if (page.snapshotToken != snapshotToken || !snapshotMatches) {
           throw StateError('Chronik changed the pinned payment-code snapshot');
         }
-        final data = page['data'];
-        if (snapshot is! Map || data is! Map || data['items'] is! List) {
-          throw const FormatException('Invalid Chronik UTXO snapshot page');
+        final thisHeight = page.snapshot.height.toInt();
+        final thisTip = Uint8List.fromList(page.snapshot.tip);
+        if (thisTip.length != 32) {
+          throw const FormatException('Invalid Chronik UTXO snapshot tip');
         }
-        final thisHeight = int.parse(snapshot['height'] as String);
-        final thisTip = Uint8List.fromList(
-          HEX.decode(snapshot['tip'] as String),
-        );
         if (tipHeight != null &&
             (thisHeight != tipHeight ||
                 HEX.encode(thisTip) != HEX.encode(tip!))) {
@@ -471,21 +455,21 @@ class ChronikV2Client {
         }
         tipHeight = thisHeight;
         tip = thisTip;
-        for (final item in data['items'] as List) {
-          if (item is! Map || item['record'] is! Map) {
+        for (final item in page.items) {
+          if (!item.hasRecord()) {
             throw const FormatException('Invalid Chronik UTXO record');
           }
-          final record = Map<String, dynamic>.from(item['record'] as Map);
-          final recordBranches = record['branches'];
-          if (recordBranches is! List || recordBranches.isEmpty) continue;
+          final record = item.record;
+          if (record.branches.isEmpty) continue;
           String? root;
-          for (final branch in recordBranches) {
-            if (batch.contains(branch)) {
-              root = branch as String?;
+          for (final branch in record.branches) {
+            final branchHex = HEX.encode(branch);
+            if (batchHex.contains(branchHex)) {
+              root = branchHex;
               break;
             }
           }
-          if (root is! String) continue;
+          if (root == null) continue;
           final utxo = _nativeCoin(record, root, thisHeight);
           if (utxo == null) {
             unsupported++;
@@ -497,13 +481,9 @@ class ChronikV2Client {
           }
           all.add(utxo);
         }
-        final exhausted = data['exhausted'];
-        final next = data['next_cursor'];
-        if (exhausted == true && next == null) break;
-        if (next is! String ||
-            next.isEmpty ||
-            next.length > 2048 ||
-            !seenCursors.add(next)) {
+        final next = page.nextCursor;
+        if (page.exhausted && next.isEmpty) break;
+        if (next.isEmpty || next.length > 2048 || !seenCursors.add(next)) {
           throw const FormatException('Invalid Chronik UTXO page cursor');
         }
         cursor = next;
@@ -516,41 +496,57 @@ class ChronikV2Client {
   }
 
   Future<V2UtxoPage> _scanUtxos(
-    List<String> roots,
+    List<String> rootsHex,
+    List<List<int>> rootsBytes,
     int pageSize,
     int maxPagesPerBatch,
   ) async {
     final snapshot = isPublicTestnet ? await _publicTestnetSnapshot() : null;
     // The hosted wallet gateway admits one root per query. A directly
-    // connected regtest instance supports the original 256-root filter.
+    // connected regtest instance supports up to 256 roots per filter.
     final batchSize = isPublicTestnet ? 1 : 256;
     final all = <String, V2ChronikUtxo>{};
     var view = snapshot?.view;
     var unsupported = 0;
-    for (var start = 0; start < roots.length; start += batchSize) {
-      final batch = roots.sublist(
-        start,
-        start + batchSize > roots.length ? roots.length : start + batchSize,
-      );
+    for (var start = 0; start < rootsHex.length; start += batchSize) {
+      final end = start + batchSize > rootsHex.length
+          ? rootsHex.length
+          : start + batchSize;
+      final batchHex = rootsHex.sublist(start, end);
+      final batchBytes = rootsBytes.sublist(start, end);
       String? cursor;
       final cursors = <String>{};
       for (var count = 0; ; count++) {
         if (count == maxPagesPerBatch) {
           throw StateError('Chronik returned too many pages');
         }
-        final body = {
-          'any_branch': batch,
-          'page_size': isPublicTestnet ? '$pageSize' : pageSize,
-          if (!isPublicTestnet || cursor != null) 'cursor': cursor,
-        };
-        final page = isPublicTestnet
-            ? await _snapshotPage(
-                'branches/utxos',
-                token: snapshot!.token,
-                body: body,
-              )
-            : await _json('v2/branches/utxos', body: body);
-        final nextView = _UtxoView.fromPage(page, native: isPublicTestnet);
+        final req = li.BranchQueryRequest(
+          anyBranch: batchBytes,
+          pageSize: pageSize,
+          cursor: cursor ?? '',
+        );
+        final path = isPublicTestnet
+            ? 'branches/utxos?snapshot_token=${snapshot!.token}'
+            : 'branches/utxos';
+        final page = li.BranchQueryResponse.fromBuffer(
+          await _protobuf(path, body: req.writeToBuffer()),
+        );
+        if (isPublicTestnet) {
+          if (!page.hasSnapshot() ||
+              !_matchesPublicSnapshot(page.snapshot) ||
+              !_snapshotHex.hasMatch(page.snapshotToken) ||
+              page.snapshotToken != snapshot!.token) {
+            throw StateError(
+              'The Chronik snapshot does not match Lotus testnet',
+            );
+          }
+        } else if (!page.hasSnapshot()) {
+          throw StateError('Chronik returned an invalid output view');
+        }
+        final nextView = _UtxoView.fromSnapshot(
+          page.snapshot,
+          requireTip: isPublicTestnet,
+        );
         if (regtestCheckpointRpc != null &&
             (nextView.chainId != regtestSigningDomain ||
                 nextView.profileId != regtestChronikIndexProfile ||
@@ -570,33 +566,23 @@ class ChronikV2Client {
           );
         }
         view = nextView;
-        final List items;
-        final Object? next;
         if (isPublicTestnet) {
-          final coverage = page['coverage'] as Map;
-          final data = page['data'] as Map;
-          if (coverage['complete'] != true ||
-              coverage['scope'] != 'canonical_confirmed' ||
-              coverage['from_height'] != '0' ||
-              coverage['through_height'] != '${view.height}') {
+          final coverage = page.coverage;
+          if (!page.hasCoverage() ||
+              !coverage.complete ||
+              coverage.scope != 'canonical_confirmed' ||
+              coverage.fromHeight.toInt() != 0 ||
+              coverage.throughHeight.toInt() != view.height) {
             throw StateError('Chronik returned incomplete payment data');
           }
-          items = data['items'] as List;
-          next = data['next_cursor'];
-          if (data['exhausted'] != (next == null)) {
+          if (page.exhausted != page.nextCursor.isEmpty) {
             throw StateError('Chronik returned inconsistent page exhaustion');
           }
-        } else {
-          if (page['version'] != 2 || page['confirmed_only'] != true) {
-            throw StateError('Chronik returned incomplete payment data');
-          }
-          items = page['outputs'] as List;
-          next = page['cursor'];
         }
-        for (final item in items) {
-          final record = (item as Map)['record'] as Map<String, dynamic>;
+        for (final item in page.items) {
+          final record = item.record;
           final coin = isPublicTestnet
-              ? _nativeCoin(record, batch.single, view.height)
+              ? _nativeCoin(record, batchHex.single, view.height)
               : _utxo(record);
           if (coin == null) {
             unsupported++;
@@ -609,13 +595,13 @@ class ChronikV2Client {
               coin.txid.length != 32 ||
               coin.blockId.length != 32 ||
               !coin.output.branches.any(
-                (root) => batch.contains(HEX.encode(root)),
+                (root) => batchHex.contains(HEX.encode(root)),
               )) {
             throw StateError('Chronik returned a malformed unspent output');
           }
           final key = '${HEX.encode(coin.txid)}:${coin.outIndex}';
           if (all[key] case final previous?) {
-            // A legacy multi-branch output can match different root batches;
+            // A multi-branch output can match different root batches;
             // retain it once only if the full record agrees.
             if (isPublicTestnet ||
                 previous.height != coin.height ||
@@ -631,11 +617,9 @@ class ChronikV2Client {
           }
           all[key] = coin;
         }
-        if (next == null) break;
-        if (next is! String ||
-            next.isEmpty ||
-            next.length > 2048 ||
-            !cursors.add(next)) {
+        final next = page.nextCursor;
+        if (next.isEmpty) break;
+        if (next.length > 2048 || !cursors.add(next)) {
           throw StateError('Chronik returned an invalid page cursor');
         }
         cursor = next;
@@ -649,46 +633,45 @@ class ChronikV2Client {
     );
   }
 
-  static V2ChronikUtxo? _nativeCoin(Map record, String root, int tipHeight) {
-    if (record['flags'] != '0' ||
-        record['has_token'] != false ||
-        record['has_state'] != false ||
-        record['is_burn'] != false ||
-        record['spend'] != null) {
+  static V2ChronikUtxo? _nativeCoin(
+    li.LotusOutputRecord record,
+    String root,
+    int tipHeight,
+  ) {
+    if (record.flags != 0 ||
+        record.hasToken ||
+        record.hasState ||
+        record.isBurn ||
+        record.isLegacy ||
+        record.hasSpend()) {
       return null;
     }
-    final paths = record['paths'];
-    final branches = record['branches'];
-    if (paths is! List ||
-        paths.length != 1 ||
-        paths.single is! List ||
-        (paths.single as List).length != 1 ||
-        (paths.single as List).single != '0' ||
-        branches is! List ||
-        branches.length != 1 ||
-        branches.single != root ||
-        record['token_id'] != '0' * 64) {
+    if (record.paths.length != 1 ||
+        record.paths.single.indices.length != 1 ||
+        record.paths.single.indices.single != 0 ||
+        record.branches.length != 1 ||
+        HEX.encode(record.branches.single) != root ||
+        (record.tokenId.isNotEmpty &&
+            record.tokenId.any((byte) => byte != 0))) {
       return null;
     }
-    final creation = record['creation'] as Map;
-    final height = int.parse(creation['height'] as String);
-    final index = int.parse(record['out_idx'] as String);
-    final txIndex = int.parse(creation['tx_index'] as String);
-    final value = BigInt.parse(record['value'] as String);
-    final txid = record['txid'] as String;
-    final block = creation['block_id'] as String;
+    final creation = record.creation;
+    final height = creation.height.toInt();
+    final index = record.outIdx;
+    final txIndex = creation.txIndex;
+    final value = BigInt.parse(record.value.toStringUnsigned());
     if (height < 0 ||
         height > tipHeight ||
         index < 0 ||
         index > 0xffffffff ||
         txIndex < 0 ||
         value < BigInt.zero ||
-        !_hexHash.hasMatch(txid) ||
-        !_hexHash.hasMatch(block)) {
+        record.txid.length != 32 ||
+        creation.blockId.length != 32) {
       throw StateError('Chronik returned a malformed unspent output');
     }
     return V2ChronikUtxo(
-      Uint8List.fromList(HEX.decode(txid)),
+      Uint8List.fromList(record.txid),
       index,
       V2Output(
         flags: 0,
@@ -699,33 +682,35 @@ class ChronikV2Client {
         ],
       ),
       height,
-      Uint8List.fromList(HEX.decode(block)),
+      Uint8List.fromList(creation.blockId),
       txIndex == 0,
     );
   }
 
-  static V2ChronikUtxo? _utxo(Map<String, dynamic> r) {
-    final flags = r['flags'] as int;
-    // The record omits state_root, so HAS_STATE outputs cannot be rebuilt.
-    if (flags & V2OutputFlags.hasState != 0) return null;
-    final token = r['token_id'] as String;
+  static V2ChronikUtxo? _utxo(li.LotusOutputRecord record) {
+    final flags = record.flags;
+    if (record.isLegacy ||
+        record.hasState ||
+        (flags & V2OutputFlags.hasState != 0)) {
+      return null;
+    }
     final output = V2Output(
       flags: flags,
-      value: BigInt.parse(r['value'] as String),
-      tokenId: flags & V2OutputFlags.hasToken != 0 ? HEX.decode(token) : null,
-      branches: [
-        for (final b in (r['branches'] as List).cast<String>()) HEX.decode(b),
-      ],
-      paths: [for (final p in (r['paths'] as List)) (p as List).cast<int>()],
+      value: BigInt.parse(record.value.toStringUnsigned()),
+      tokenId: flags & V2OutputFlags.hasToken != 0
+          ? Uint8List.fromList(record.tokenId)
+          : null,
+      branches: [for (final b in record.branches) Uint8List.fromList(b)],
+      paths: [for (final p in record.paths) p.indices.toList()],
     );
-    final creation = r['creation'] as Map<String, dynamic>;
+    final creation = record.creation;
     return V2ChronikUtxo(
-      Uint8List.fromList(HEX.decode(r['txid'] as String)),
-      r['out_idx'] as int,
+      Uint8List.fromList(record.txid),
+      record.outIdx,
       output,
-      int.parse(creation['height'] as String),
-      Uint8List.fromList(HEX.decode(creation['block_id'] as String)),
-      creation['tx_index'] == 0,
+      creation.height.toInt(),
+      Uint8List.fromList(creation.blockId),
+      creation.txIndex == 0,
     );
   }
 
@@ -769,14 +754,6 @@ class ChronikV2Client {
   void close() {
     if (_ownsHttp) _http.close();
   }
-}
-
-extension on pb.TxOutput {
-  // Field 8 in the daemon's V2 proto; this SDK's generated V1 bindings keep
-  // it as an unknown field.
-  bool get isLegacy =>
-      unknownFields.hasField(8) &&
-      unknownFields.getField(8)!.varints.any((v) => v != 0);
 }
 
 /// WebSocket subscription to a V2 branch root (both receives and spends).
