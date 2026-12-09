@@ -1,5 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
+import { saveContact } from './contacts.js';
+import { DEFAULT_PAYREQ_SERVER_ORIGIN, sendGiftClaimedReceipt } from './payreq-inbox.js';
 import { formatGroupedExactXpi } from './display-xpi.js';
 import { parseLiveAmount } from './live-amount.js';
 import { convertAvuToAtoms, convertUsdToAtoms, formatXpiUsdEstimate } from './price-reference.js';
@@ -31,6 +33,12 @@ const props = defineProps({
   checkpoint: { type: String, default: '' },
   spendableAtoms: { type: BigInt, default: 0n },
   priceReference: { type: Object, default: null },
+  initialAmount: { type: String, default: '' },
+  initialNote: { type: String, default: '' },
+  senderPaymentCode: { type: String, default: '' },
+  senderName: { type: String, default: '' },
+  senderKeys: { type: Object, default: null },
+  payreqServerOrigin: { type: String, default: '' },
   busy: { type: Boolean, default: false },
 });
 
@@ -52,6 +60,7 @@ const currentTipHeight = ref(null);
 // Claim Gift state
 const utxoStatus = ref(null);
 const claimResult = ref(null);
+const pairContacts = ref(true);
 
 const activeNetwork = computed(() => chainNetworkName(props.chain));
 
@@ -202,6 +211,8 @@ async function handleCreateGift() {
       expiryBlocks: expiryBlocks.value,
       note: giftNote.value,
       recipientLabel: recipientLabel.value.trim(),
+      senderPaymentCode: props.senderPaymentCode,
+      senderName: props.senderName,
     });
     createdShareUrl.value = outcome.shareUrl;
     amountInput.value = '';
@@ -256,6 +267,26 @@ async function handleClaim() {
       parsedLink: props.parsedClaim,
       destinationAddress: dest,
     });
+    if (pairContacts.value && props.parsedClaim.senderPaymentCode) {
+      if (props.checkpoint) {
+        saveContact(
+          props.checkpoint,
+          props.parsedClaim.senderPaymentCode,
+          props.parsedClaim.senderName || 'Link Sender',
+        );
+      }
+      if (props.senderKeys?.scanSecret && props.senderPaymentCode) {
+        void sendGiftClaimedReceipt({
+          serverOrigin: props.payreqServerOrigin || DEFAULT_PAYREQ_SERVER_ORIGIN,
+          senderPaymentCode: props.parsedClaim.senderPaymentCode,
+          claimTxid: result.txid,
+          fundingTxid: props.parsedClaim.txid,
+          recipientName: props.senderName,
+          recipientPaymentCode: props.senderPaymentCode,
+          recipientSecretKey: props.senderKeys.scanSecret,
+        }).catch(() => {});
+      }
+    }
     claimResult.value = result;
     emit('complete', result);
   } catch (failure) {
@@ -302,8 +333,11 @@ watch(
     error.value = '';
     copyStatus.value = '';
     if (props.mode === 'claim') {
+      pairContacts.value = true;
       void inspectIncomingClaim();
     } else {
+      if (props.initialAmount && !amountInput.value) amountInput.value = props.initialAmount;
+      if (props.initialNote && !giftNote.value) giftNote.value = props.initialNote;
       refreshPendingGifts();
       void refreshTipHeight();
     }
@@ -333,11 +367,11 @@ onMounted(() => {
     <div class="gift-sheet-card">
       <header class="gift-sheet-header">
         <div>
-          <h2 id="gift-claim-title">{{ mode === 'claim' ? 'Claim Lotus Gift' : 'Gift a Friend' }}</h2>
+          <h2 id="gift-claim-title">{{ mode === 'claim' ? 'Claim Lotus Payment' : 'Send via Link' }}</h2>
           <p class="small muted">
             {{ mode === 'claim'
-              ? 'Server-blind GiftClaim covenant link (xpi.cash/c)'
-              : 'Lock XPI in a GiftClaim contract and share a private claim link.' }}
+              ? 'Server-blind Claim Link (xpi.cash/c)'
+              : 'Lock XPI in a Claim Link and share it via any messaging app.' }}
           </p>
         </div>
         <button type="button" class="icon-action-btn" aria-label="Close Gift view" @click="closeSheet">✕</button>
@@ -367,6 +401,12 @@ onMounted(() => {
               {{ formatGroupedExactXpi(utxoStatus.valueAtoms) }}
             </p>
             <p v-if="parsedClaim.note" class="gift-note-box">“{{ parsedClaim.note }}”</p>
+            <label v-if="parsedClaim.senderPaymentCode && wallet" class="gift-pair-toggle small">
+              <input v-model="pairContacts" type="checkbox">
+              <span>
+                Add {{ parsedClaim.senderName || 'sender' }} to Contacts &amp; share my Payment Code
+              </span>
+            </label>
           </div>
 
           <p v-if="error" role="alert" class="error small" data-testid="gift-claim-error">{{ error }}</p>
@@ -487,8 +527,8 @@ onMounted(() => {
           </div>
         </form>
 
-        <section v-if="pendingGifts.length > 0" class="gift-pending-section" aria-label="Pending Gifts">
-          <h3>Pending Gifts</h3>
+        <section v-if="pendingGifts.length > 0" class="gift-pending-section" aria-label="Pending Claim Links">
+          <h3>Pending Claim Links</h3>
           <ul class="gift-pending-list">
             <li v-for="item in pendingGifts" :key="item.id" class="gift-pending-item">
               <div>

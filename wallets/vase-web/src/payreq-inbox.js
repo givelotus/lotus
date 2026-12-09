@@ -1,9 +1,12 @@
 import {
   PAYREQ_DEFAULT_TTL_SECONDS,
+  PAYREQ_KIND_CODE_GIFT_CLAIMED,
   PAYREQ_KIND_CODE_PAYMENT_RECEIPT,
   PAYREQ_KIND_CODE_PAYMENT_REQUEST,
+  PAYREQ_KIND_GIFT_CLAIMED,
   PAYREQ_KIND_PAYMENT_RECEIPT,
   PAYREQ_KIND_PAYMENT_REQUEST,
+  createGiftClaimedEnvelope,
   createPaymentReceiptEnvelope,
   createPaymentRequestEnvelope,
   decodePaymentCodeAddress,
@@ -373,6 +376,43 @@ export async function sendPaymentReceipt({
   });
 }
 
+/**
+ * Bounces a sealed-sender E2E `gift_claimed` receipt to the GiftClaim sender's
+ * `/api/v1/payreq/inbox` for bi-directional contact pairing.
+ */
+export async function sendGiftClaimedReceipt({
+  serverOrigin = DEFAULT_PAYREQ_SERVER_ORIGIN,
+  senderPaymentCode,
+  claimTxid,
+  fundingTxid = '',
+  recipientName = '',
+  recipientPaymentCode,
+  recipientSecretKey,
+  contactToken = '',
+  stamp = '',
+  ttlSeconds = PAYREQ_DEFAULT_TTL_SECONDS,
+  fetchImpl = globalThis.fetch,
+}) {
+  const envelope = createGiftClaimedEnvelope({
+    id: generatePayreqId(),
+    claimTxid,
+    fundingTxid,
+    recipientPaymentCode,
+    recipientName,
+    ttlSeconds,
+  });
+  return sendPayreqEnvelope({
+    serverOrigin,
+    recipientPaymentCode: senderPaymentCode,
+    envelope,
+    senderSecretKey: recipientSecretKey,
+    contactToken,
+    stamp,
+    ttlSeconds,
+    fetchImpl,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Local Sender Blocklist (persisted in localStorage per wallet checkpoint)
 // ---------------------------------------------------------------------------
@@ -566,6 +606,7 @@ export async function ingestDecryptedInboxItems({
     const kindCode = envelope.kindCode;
     const isRequest = kindCode === PAYREQ_KIND_CODE_PAYMENT_REQUEST || envelope.kind === PAYREQ_KIND_PAYMENT_REQUEST;
     const isReceipt = kindCode === PAYREQ_KIND_CODE_PAYMENT_RECEIPT || envelope.kind === PAYREQ_KIND_PAYMENT_RECEIPT;
+    const isGiftClaimed = kindCode === PAYREQ_KIND_CODE_GIFT_CLAIMED || envelope.kind === PAYREQ_KIND_GIFT_CLAIMED;
 
     if (isRequest) {
       const amountSats = Number(envelope.body?.amountSats);
@@ -643,6 +684,48 @@ export async function ingestDecryptedInboxItems({
         destination: replyDestination || senderPaymentCode || '',
         senderName,
         senderPaymentCode: senderPaymentCode || '',
+        senderVerified: Boolean(envelope.senderVerified),
+        createdAt: envelope.createdAt instanceof Date ? envelope.createdAt : new Date(envelope.createdAt),
+        read: false,
+      });
+      continue;
+    }
+
+    if (isGiftClaimed) {
+      const claimTxid = typeof envelope.body?.txid === 'string' ? envelope.body.txid.trim().toLowerCase() : '';
+      const fundingTxid = typeof envelope.body?.fundingTxid === 'string'
+        ? envelope.body.fundingTxid.trim().toLowerCase()
+        : '';
+      const recipientPaymentCode = typeof envelope.body?.replyDestination === 'string'
+        ? envelope.body.replyDestination.trim()
+        : (envelope.sender?.paymentCode || '');
+      if (!claimTxid || !recipientPaymentCode) continue;
+      if (isSenderBlocked(checkpoint, recipientPaymentCode, storage)) {
+        blockedIds.push(itemId);
+        if (typeof onRemoteDelete === 'function') {
+          try { await onRemoteDelete({ id: itemId, kind: PAYREQ_KIND_GIFT_CLAIMED, senderPaymentCode: recipientPaymentCode }); } catch { /* ignore */ }
+        }
+        continue;
+      }
+      const recipientName = typeof envelope.body?.recipientName === 'string' && envelope.body.recipientName.trim()
+        ? envelope.body.recipientName.trim()
+        : (typeof envelope.sender?.name === 'string' ? envelope.sender.name.trim() : '');
+      ingested.push({
+        id: itemId,
+        kind: PAYREQ_KIND_GIFT_CLAIMED,
+        section: 'updates',
+        title: recipientName ? `${recipientName} claimed your link` : 'Claim link claimed',
+        memo: '',
+        tag: '',
+        amountSats: 0n,
+        txid: claimTxid,
+        claimTxid,
+        fundingTxid,
+        destination: recipientPaymentCode,
+        recipientPaymentCode,
+        recipientName,
+        senderName: recipientName,
+        senderPaymentCode: recipientPaymentCode,
         senderVerified: Boolean(envelope.senderVerified),
         createdAt: envelope.createdAt instanceof Date ? envelope.createdAt : new Date(envelope.createdAt),
         read: false,

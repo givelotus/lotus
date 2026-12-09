@@ -24,7 +24,9 @@ async function withViteModules(fn) {
     const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');
     const networkMod = await server.ssrLoadModule('/src/lotus-wallet/network.ts');
     const sdkMod = await server.ssrLoadModule('#lotus-sdk/lotus-v2.ts');
-    await fn({ giftMod, walletMod, networkMod, sdkMod });
+    const cborMod = await server.ssrLoadModule('/src/rapture-cbor.js');
+    const inboxMod = await server.ssrLoadModule('/src/payreq-inbox.js');
+    await fn({ giftMod, walletMod, networkMod, sdkMod, cborMod, inboxMod });
   } finally {
     await server.close();
   }
@@ -82,6 +84,8 @@ test('GiftClaim compiles real lotus/contract-artifact/2, enforces dust + claim f
       txid,
       vout: 0,
       note: 'Happy birthday!',
+      senderPaymentCode: 'rxpi1senderpaymentcodeexample',
+      senderName: 'Alice',
     });
     assert.match(url, /^https:\/\/xpi\.cash\/c#v=1&/);
 
@@ -103,6 +107,8 @@ test('GiftClaim compiles real lotus/contract-artifact/2, enforces dust + claim f
     assert.equal(parsed.vout, 0);
     assert.equal(parsed.refundHeight, 5000n);
     assert.equal(parsed.note, 'Happy birthday!');
+    assert.equal(parsed.senderPaymentCode, 'rxpi1senderpaymentcodeexample');
+    assert.equal(parsed.senderName, 'Alice');
 
     // Network mismatch & #fragment-only enforcement fail closed
     assert.throws(() => assertGiftClaimNetwork('testnet', 'mainnet'), /This gift is for testnet/);
@@ -276,5 +282,67 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     assert.ok(refunded.refundedAtoms > 1_900_000n);
     const updatedPending = listPendingGifts(checkpoint.hash, storage);
     assert.equal(updatedPending[0].status, 'refunded');
+  });
+});
+
+test('gift_claimed Rapture CBOR v1 receipt enables verified bi-directional contact pairing', async () => {
+  await withViteModules(async ({ sdkMod, cborMod, inboxMod }) => {
+    const { LOTUS_V2_REGTEST, deriveLotusPaymentCodeKeys, encodeLotusPaymentCodeAddress } = sdkMod;
+    const { PAYREQ_KIND_GIFT_CLAIMED, decryptPayreqEnvelope } = cborMod;
+    const { ingestDecryptedInboxItems, sendGiftClaimedReceipt } = inboxMod;
+
+    const senderKeys = deriveLotusPaymentCodeKeys(bytes(12));
+    const senderCode = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, senderKeys.code);
+    const recipientKeys = deriveLotusPaymentCodeKeys(bytes(34));
+    const recipientCode = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, recipientKeys.code);
+
+    const posted = [];
+    const mockFetch = async (_url, init) => {
+      posted.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ id: 'gift-claimed-1', created_at: Date.now() }), {
+        status: 201,
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+
+    const claimTxid = 'cc'.repeat(32);
+    const fundingTxid = 'dd'.repeat(32);
+    await sendGiftClaimedReceipt({
+      serverOrigin: 'https://wallet.lotus.net',
+      senderPaymentCode: senderCode,
+      claimTxid,
+      fundingTxid,
+      recipientName: 'Bob',
+      recipientPaymentCode: recipientCode,
+      recipientSecretKey: recipientKeys.scanSecret,
+      fetchImpl: mockFetch,
+    });
+
+    assert.equal(posted.length, 1);
+    const envelope = decryptPayreqEnvelope({
+      ciphertextBase64: posted[0].ciphertext,
+      recipientSecretKey: senderKeys.scanSecret,
+      recipientXOnlyPubkey: senderKeys.code.scanPublicKey,
+    });
+    assert.equal(envelope.kind, PAYREQ_KIND_GIFT_CLAIMED);
+    assert.equal(envelope.senderVerified, true);
+
+    const { items } = await ingestDecryptedInboxItems({
+      items: [{ id: 'gift-claimed-1', envelope }],
+      checkpoint: '11'.repeat(32),
+      storage: makeMemoryStorage(),
+    });
+    assert.equal(items.length, 1);
+    assert.equal(items[0].kind, PAYREQ_KIND_GIFT_CLAIMED);
+    assert.equal(items[0].senderVerified, true);
+    assert.equal(items[0].claimTxid, claimTxid);
+    assert.equal(items[0].fundingTxid, fundingTxid);
+    assert.equal(items[0].recipientPaymentCode, recipientCode);
+    assert.equal(items[0].recipientName, 'Bob');
+
+    senderKeys.scanSecret.fill(0);
+    senderKeys.spendSecret.fill(0);
+    recipientKeys.scanSecret.fill(0);
+    recipientKeys.spendSecret.fill(0);
   });
 });

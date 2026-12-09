@@ -44,6 +44,8 @@ export default defineConfig({
       '@lotus/recovery-code': resolve('../../sdk/typescript/recovery-code/src/index.ts'),
       '@lotus/sync-pairing': resolve('../../sdk/typescript/sync-pairing/src/index.ts'),
       '@givelotus/compiler/transaction-runtime': resolve('../../tools/lotus-compiler/src/transaction-runtime.ts'),
+      '@givelotus/compiler/template': resolve('../../tools/lotus-compiler/src/template.ts'),
+      '@givelotus/compiler/gift-claim-template.json': resolve('../../tools/lotus-compiler/fixtures/gift-claim-template.json'),
       '@givelotus/compiler/generic': resolve('../../tools/lotus-compiler/src/generic.ts'),
       '@givelotus/compiler/call-runtime': resolve('../../tools/lotus-compiler/src/call-runtime.ts'),
       '@givelotus/compiler/fees': resolve('../../tools/lotus-compiler/src/fees.ts'),

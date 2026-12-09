@@ -30,6 +30,8 @@ import WalletPairing from './WalletPairing.vue';
 import WalletSettingsPanel from './WalletSettingsPanel.vue';
 import RainSheet from './RainSheet.vue';
 import GiftClaimView from './GiftClaimView.vue';
+import { listPendingGifts, updatePendingGiftStatus } from './gift-claim.js';
+import { PAYREQ_KIND_GIFT_CLAIMED } from './rapture-cbor.js';
 import { handleWebPairingNavigationMessage } from './device-pairing.js';
 import { formatVaseServerDisplayHost, getVaseServerOrigin } from './server-config.js';
 import { loadEncryptedRecipeVault } from './password-vault.js';
@@ -282,6 +284,20 @@ async function refreshInbox({ background = false } = {}) {
       },
     });
     if (!mounted) return;
+    for (const item of items) {
+      if (item.kind === PAYREQ_KIND_GIFT_CLAIMED && item.senderVerified && item.recipientPaymentCode) {
+        const pending = listPendingGifts(props.checkpoint);
+        const match = pending.find(
+          (g) => (item.fundingTxid && g.txid === item.fundingTxid) || g.txid === item.claimTxid,
+        );
+        if (match) {
+          updatePendingGiftStatus(props.checkpoint, match.id, 'claimed');
+        }
+        const label = item.recipientName || match?.recipientLabel || 'Claim Link Recipient';
+        saveContact(props.checkpoint, item.recipientPaymentCode, label);
+        contactsByAddress.value = getContactsMap(props.checkpoint);
+      }
+    }
     const existingRead = new Map(inboxItems.value.map(item => [item.id, Boolean(item.read)]));
     inboxItems.value = items.map(item => ({
       ...item,
@@ -1648,7 +1664,6 @@ onBeforeUnmount(() => {
             <button type="button" :disabled="!walletReady || busy || !!unresolved" @click="compose()">Send XPI</button>
             <button type="button" class="secondary" :disabled="!walletReady || busy" @click="receive">Receive XPI</button>
             <button type="button" class="secondary" :disabled="!walletReady || busy || !!unresolved" data-testid="open-rain-btn" @click="rainOpen = true">Lotus Rain</button>
-            <button type="button" class="secondary" :disabled="!walletReady || busy || !!unresolved" data-testid="open-gift-btn" @click="giftMode = 'create'; giftOpen = true">Gift XPI</button>
           </div>
         </div>
         <p v-if="error || syncError" role="alert" class="error">{{ error || syncError }}</p>
@@ -1813,6 +1828,14 @@ onBeforeUnmount(() => {
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <div class="venmo-actions">
           <button type="submit" class="venmo-pay-btn" :disabled="chainBusy || !!unresolved || recipientNeedsHandleResolution || !amount.trim() || !recipient.trim()">{{ busy ? 'Checking fee…' : 'Review payment' }}</button>
+          <button
+            v-if="!recipient.trim()"
+            type="button"
+            class="secondary"
+            :disabled="!walletReady || busy || !!unresolved"
+            data-testid="send-via-link-btn"
+            @click="giftMode = 'create'; giftOpen = true"
+          >Send via link (no address needed)</button>
           <button type="button" class="text-button venmo-cancel-btn" :disabled="busy" @click="home">Cancel</button>
         </div>
       </form>
@@ -2451,9 +2474,15 @@ onBeforeUnmount(() => {
       :checkpoint="props.checkpoint"
       :spendable-atoms="balance ?? 0n"
       :price-reference="priceReference"
+      :initial-amount="amount"
+      :initial-note="paymentNote"
+      :sender-payment-code="paymentCodeAddress"
+      :sender-name="shippingName"
+      :sender-keys="getWalletPaymentCodeKeys()"
+      :payreq-server-origin="payreqServerOrigin"
       :busy="busy"
       @close="giftOpen = false; if (giftMode === 'claim') emit('consume-claim-entry')"
-      @complete="() => void sync()"
+      @complete="() => { contactsByAddress = getContactsMap(props.checkpoint); void sync(); }"
     />
 
     <div
