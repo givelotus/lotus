@@ -5,7 +5,14 @@ import { matchWalletChain } from './account-backup-client.js';
 import { inspectAccountWallet, inspectPreviousAccountWallet } from './account-wallet-local.js';
 import { clearUnlocked, openAccountWallet, manageAccountWallet, openLocalPasskeyWallet } from './account-wallet-flow.js';
 import AccountWalletPanel from './AccountWalletPanel.vue';
-import { encodeRecoveryCode, encodeRecoveryShares } from './recovery-code.js';
+import {
+  RECOVERY_SHARE_PRESETS,
+  encodeRecoveryCode,
+  encodeRecoveryShares,
+  inspectRecoveryInput,
+  nextRecoverySharePresetIndex,
+  verifyRecoveryMatchesSeed,
+} from './recovery-code.js';
 import { useTestnetAppUpdate } from './testnet-app-update.js';
 import { extractPaymentRequestHash } from './pay-request.js';
 import { submittedReceipt } from './payment-intent.js';
@@ -47,9 +54,22 @@ const password = ref('');
 const confirmation = ref('');
 const file = ref();
 const recoveryCode = ref('');
-const recoveryThreshold = ref(2);
-const recoveryShareCount = ref(3);
+const recoveryTab = ref('code');
+const sharePresetIndex = ref(0);
+const currentSharePreset = computed(() => RECOVERY_SHARE_PRESETS[sharePresetIndex.value]);
 const recoveryShares = ref([]);
+const recoveryCopyStatus = ref('');
+const settingsRestoreInput = ref('');
+const settingsVerifyStatus = ref('');
+const settingsVerifyError = ref('');
+const onboardingRecoveryStatus = computed(() =>
+  mode.value === 'recover'
+    ? inspectRecoveryInput(recoveryCode.value, checkpoint.value)
+    : { state: 'empty', message: '' },
+);
+const settingsRecoveryStatus = computed(() =>
+  inspectRecoveryInput(settingsRestoreInput.value, checkpoint.value),
+);
 const eraseConfirm = ref('');
 const pendingPaymentRequest = ref(props.paymentEntry?.request ?? null);
 const paymentLinkError = ref(props.paymentEntry?.error ?? '');
@@ -356,21 +376,66 @@ function updateWhenLocked() {
   if (seed.value) lock();
   return applyUpdate();
 }
-function clearSettings() {
-  recoveryShares.value=[];
+function clearRecoverySecrets() {
+  recoveryShares.value = [];
   recoveryCode.value = '';
+  recoveryCopyStatus.value = '';
+  settingsRestoreInput.value = '';
+  settingsVerifyStatus.value = '';
+  settingsVerifyError.value = '';
   backupError.value = '';
+}
+function clearSettings() {
+  recoveryTab.value = 'code';
+  clearRecoverySecrets();
   localPasskeyLabel.value = '';
   localPasskeyError.value = '';
   localPasskeyStatus.value = '';
 }
+function setRecoveryTab(nextTab) {
+  if (recoveryTab.value === nextTab) return;
+  recoveryTab.value = nextTab;
+  clearRecoverySecrets();
+}
+function cycleSharePreset() {
+  sharePresetIndex.value = nextRecoverySharePresetIndex(sharePresetIndex.value);
+  recoveryShares.value = [];
+  recoveryCopyStatus.value = '';
+  backupError.value = '';
+}
 function toggleRecoveryCode() {
+  recoveryCopyStatus.value = '';
   recoveryCode.value = recoveryCode.value ? '' : encodeRecoveryCode(seed.value, checkpoint.value);
 }
 function generateRecoveryShares() {
-  recoveryShares.value=[];
-  try{recoveryShares.value=encodeRecoveryShares(seed.value,checkpoint.value,recoveryThreshold.value,recoveryShareCount.value);}
-  catch{backupError.value='Vase could not generate recovery shares. Check the selected threshold.';}
+  recoveryShares.value = [];
+  recoveryCopyStatus.value = '';
+  backupError.value = '';
+  try {
+    const { threshold, count } = currentSharePreset.value;
+    recoveryShares.value = encodeRecoveryShares(seed.value, checkpoint.value, threshold, count);
+  } catch {
+    backupError.value = 'Vase could not generate recovery shares. Check the selected scheme.';
+  }
+}
+async function copyRecoveryText(value, label) {
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    recoveryCopyStatus.value = `${label} copied.`;
+  } catch {
+    recoveryCopyStatus.value = `Select and copy the ${label.toLowerCase()}.`;
+  }
+}
+function verifySettingsRecoveryBackup() {
+  settingsVerifyStatus.value = '';
+  settingsVerifyError.value = '';
+  if (!seed.value || settingsRecoveryStatus.value.state !== 'valid') return;
+  if (verifyRecoveryMatchesSeed(settingsRestoreInput.value, checkpoint.value, seed.value)) {
+    settingsVerifyStatus.value = 'Backup verified: matches this wallet.';
+  } else {
+    settingsVerifyError.value = 'This Recovery Code or share set belongs to a different wallet.';
+  }
 }
 function download() {
   backupError.value = '';
@@ -501,31 +566,117 @@ onBeforeUnmount(() => {
 
           <details class="recovery-options" @toggle="!$event.target.open && clearSettings()">
             <summary>Recovery code</summary>
-            <p>This single Recovery Code restores your wallet without its old password. Anyone with the code can spend your funds. Keep it private.</p>
-            <button type="button" class="secondary" :disabled="walletBusy" :aria-expanded="Boolean(recoveryCode)"
-              aria-controls="wallet-recovery-code" @click="toggleRecoveryCode">
-              {{ recoveryCode ? 'Hide recovery code' : 'Show recovery code' }}
-            </button>
-            <div id="wallet-recovery-code">
-              <label v-if="recoveryCode" class="recovery-code">Vase recovery code
-                <textarea readonly rows="4" autocomplete="off" spellcheck="false" :value="recoveryCode"></textarea>
-              </label>
+            <div class="segmented-pill" role="tablist" aria-label="Recovery mode" data-testid="recovery-mode-pill">
+              <span class="segmented-pill-thumb" :class="{ 'is-right': recoveryTab === 'restore' }" aria-hidden="true"></span>
+              <button
+                type="button"
+                role="tab"
+                class="segmented-pill-btn"
+                :class="{ active: recoveryTab === 'code' }"
+                :aria-selected="recoveryTab === 'code'"
+                data-testid="recovery-tab-code"
+                @click="setRecoveryTab('code')"
+              >Recovery Code</button>
+              <button
+                type="button"
+                role="tab"
+                class="segmented-pill-btn"
+                :class="{ active: recoveryTab === 'restore' }"
+                :aria-selected="recoveryTab === 'restore'"
+                data-testid="recovery-tab-restore"
+                @click="setRecoveryTab('restore')"
+              >Restore</button>
             </div>
-            <div class="recovery-options">
-              <p>You can instead generate multiple Recovery Shares. Keep them in separate safe places. Any required threshold of shares can recover your wallet; fewer shares cannot.</p>
-              <label>Required shares
-                <input type="number" min="2" max="9" v-model.number="recoveryThreshold">
-              </label>
-              <label>Total shares
-                <input type="number" :min="recoveryThreshold" max="9" v-model.number="recoveryShareCount">
-              </label>
-              <button type="button" class="secondary"
-                :disabled="walletBusy||accountBusy||recoveryThreshold<2||recoveryThreshold>9||recoveryShareCount<recoveryThreshold||recoveryShareCount>9"
-                @click="generateRecoveryShares">Generate private recovery shares</button>
-              <button v-if="recoveryShares.length" type="button" class="secondary" @click="recoveryShares=[]">Hide recovery shares</button>
-              <label v-for="(share,index) in recoveryShares" :key="index">Recovery share {{index+1}}
-                <textarea readonly rows="3" autocomplete="off" spellcheck="false" :value="share"></textarea>
-              </label>
+
+            <div v-if="recoveryTab === 'code'" class="recovery-panel" role="tabpanel">
+              <div class="recovery-card">
+                <p>This single Recovery Code restores your wallet without its old password. Anyone with the code can spend your funds. Keep it private.</p>
+                <div class="actions">
+                  <button type="button" class="secondary" :disabled="walletBusy" :aria-expanded="Boolean(recoveryCode)"
+                    aria-controls="wallet-recovery-code" @click="toggleRecoveryCode">
+                    {{ recoveryCode ? 'Hide recovery code' : 'Show recovery code' }}
+                  </button>
+                  <button v-if="recoveryCode" type="button" class="secondary" data-testid="copy-recovery-code"
+                    @click="copyRecoveryText(recoveryCode, 'Recovery Code')">Copy recovery code</button>
+                </div>
+                <div id="wallet-recovery-code">
+                  <label v-if="recoveryCode" class="recovery-code">Vase recovery code
+                    <textarea readonly rows="4" autocomplete="off" spellcheck="false" :value="recoveryCode"></textarea>
+                  </label>
+                </div>
+              </div>
+
+              <div class="recovery-card">
+                <h3>Recovery Shares (Optional)</h3>
+                <p>Split your wallet into k-of-n Recovery Shares stored in separate places. Any required threshold of shares recovers your wallet; fewer shares cannot.</p>
+                <div class="recovery-scheme-row">
+                  <span class="recovery-scheme-label">Recovery scheme</span>
+                  <button
+                    type="button"
+                    class="scheme-cycle-pill"
+                    data-testid="scheme-cycle-pill"
+                    :disabled="walletBusy || accountBusy"
+                    :aria-label="`Recovery scheme ${currentSharePreset.label}. Tap to cycle preset.`"
+                    @click="cycleSharePreset"
+                  >
+                    <span>{{ currentSharePreset.label }}</span>
+                    <span class="scheme-cycle-hint" aria-hidden="true">↻</span>
+                  </button>
+                </div>
+                <div class="actions">
+                  <button type="button" class="secondary" data-testid="generate-recovery-shares"
+                    :disabled="walletBusy || accountBusy"
+                    @click="generateRecoveryShares">Generate private recovery shares</button>
+                  <button v-if="recoveryShares.length" type="button" class="secondary" @click="recoveryShares = []">Hide recovery shares</button>
+                </div>
+                <div v-for="(share, index) in recoveryShares" :key="index" class="recovery-share-item">
+                  <label>Recovery share {{ index + 1 }}
+                    <textarea readonly rows="3" autocomplete="off" spellcheck="false" :value="share"></textarea>
+                  </label>
+                  <button type="button" class="text-button" @click="copyRecoveryText(share, `Share ${index + 1}`)">
+                    Copy share {{ index + 1 }} of {{ recoveryShares.length }}
+                  </button>
+                </div>
+              </div>
+
+              <p v-if="recoveryCopyStatus" role="status" class="small muted" data-testid="recovery-copy-status">{{ recoveryCopyStatus }}</p>
+            </div>
+
+            <div v-else class="recovery-panel" role="tabpanel">
+              <div class="recovery-card">
+                <p>Paste a single Recovery Code or your required Recovery Shares (one per line). Vase verifies every checksum and automatically detects the threshold.</p>
+                <label for="settings-restore-input">Recovery Code or Recovery Shares
+                  <textarea
+                    id="settings-restore-input"
+                    v-model="settingsRestoreInput"
+                    data-testid="settings-restore-input"
+                    rows="4"
+                    maxlength="1629"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    placeholder="ms10vases… or one Recovery Share per line"
+                    @input="settingsVerifyStatus = ''; settingsVerifyError = ''"
+                  ></textarea>
+                </label>
+                <p
+                  v-if="settingsRecoveryStatus.state !== 'empty'"
+                  role="status"
+                  data-testid="settings-recovery-status"
+                  class="recovery-status"
+                  :class="'is-' + settingsRecoveryStatus.state"
+                >{{ settingsRecoveryStatus.message }}</p>
+                <button
+                  type="button"
+                  class="secondary"
+                  data-testid="verify-recovery-backup"
+                  :disabled="walletBusy || accountBusy || settingsRecoveryStatus.state !== 'valid'"
+                  @click="verifySettingsRecoveryBackup"
+                >Verify backup matches this wallet</button>
+                <p v-if="settingsVerifyStatus" role="status" class="recovery-status is-valid" data-testid="settings-verify-status">{{ settingsVerifyStatus }}</p>
+                <p v-if="settingsVerifyError" role="alert" class="recovery-status is-invalid" data-testid="settings-verify-error">{{ settingsVerifyError }}</p>
+                <p class="small muted">To restore a different wallet on this device, lock this wallet and use “Switch or reset wallet”, or open Vase in a separate browser profile.</p>
+              </div>
             </div>
           </details>
         </section>
@@ -580,7 +731,14 @@ onBeforeUnmount(() => {
       <p v-else-if="mode === 'create' || mode === 'migrate'" class="muted">Vase keeps your Lotus keys encrypted on this device. Choose a password to protect your wallet.</p>
       <p v-if="['restore', 'recover'].includes(mode)" class="small muted">Restoring brings back your balance and confirmed payments. For a sent payment, Vase can show how much left your wallet. The original recipient and fee breakdown are kept in the browser you sent it from.</p>
       <label v-if="mode === 'restore'">Backup file<input type="file" required accept=".json,application/json" @change="file = $event.target.files[0]"></label>
-      <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required rows="3" maxlength="1629" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ms10vases…"></textarea></label>
+      <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required rows="4" maxlength="1629" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ms10vases… or one Recovery Share per line"></textarea></label>
+      <p
+        v-if="mode === 'recover' && onboardingRecoveryStatus.state !== 'empty'"
+        role="status"
+        data-testid="onboarding-recovery-status"
+        class="recovery-status"
+        :class="'is-' + onboardingRecoveryStatus.state"
+      >{{ onboardingRecoveryStatus.message }}</p>
       <label for="vase-password">Wallet password</label>
       <input id="vase-password" v-model="password" name="local-vault-passphrase" type="password" required
         autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true">
@@ -618,6 +776,8 @@ onBeforeUnmount(() => {
 </template>
 <style scoped>
 .update-notice {
+  position: relative;
+  z-index: 10;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -694,8 +854,115 @@ onBeforeUnmount(() => {
 .local-passkey-remove { flex: none; width: auto; }
 .local-passkey-enroll { display: grid; gap: .5rem; }
 .local-passkey-enroll label { margin: 0; }
-.recovery-options { margin-top: .75rem; }
+.recovery-options { margin-top: .75rem; display: grid; gap: .75rem; }
 .recovery-code textarea { resize: none; }
+.segmented-pill {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+.segmented-pill-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 999px;
+  background: var(--accent);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.segmented-pill-thumb.is-right { transform: translateX(100%); }
+.segmented-pill-btn {
+  position: relative;
+  z-index: 1;
+  min-height: 38px;
+  padding: .4rem .75rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: .9rem;
+  font-weight: 650;
+  box-shadow: none;
+}
+.segmented-pill-btn:hover:not(:disabled) {
+  background: transparent;
+  transform: none;
+  box-shadow: none;
+  color: var(--text-primary);
+}
+.segmented-pill-btn.active { color: #0b0e14; }
+.segmented-pill-btn.active:hover:not(:disabled) { color: #0b0e14; }
+.recovery-panel { display: grid; gap: .75rem; }
+.recovery-card {
+  display: grid;
+  gap: .6rem;
+  padding: .85rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: .8rem;
+  background: var(--bg-surface-elevated);
+}
+.recovery-card h3 { margin: 0; font-size: .98rem; color: var(--text-primary); }
+.recovery-card p { margin: 0; }
+.recovery-scheme-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+.recovery-scheme-label { font-size: .9rem; font-weight: 600; color: var(--text-label); }
+.scheme-cycle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 38px;
+  padding: .35rem .9rem;
+  border-radius: 999px;
+  background: rgba(232, 93, 153, 0.14);
+  color: var(--accent-soft);
+  border: 1px solid rgba(232, 93, 153, 0.45);
+  font-weight: 700;
+  font-size: .9rem;
+  box-shadow: none;
+}
+.scheme-cycle-pill:hover:not(:disabled) {
+  background: rgba(232, 93, 153, 0.24);
+  color: #ffffff;
+  border-color: var(--accent);
+  box-shadow: none;
+}
+.scheme-cycle-hint { font-size: .85rem; opacity: .85; }
+.recovery-share-item { display: grid; gap: .25rem; }
+.recovery-share-item .text-button { justify-self: start; min-height: 34px; padding: .2rem .4rem; font-size: .84rem; }
+.recovery-status {
+  margin: 0;
+  padding: .5rem .7rem;
+  border-radius: .6rem;
+  font-size: .85rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+.recovery-status.is-valid {
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.35);
+  color: var(--status-ok);
+}
+.recovery-status.is-incomplete {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+.recovery-status.is-invalid {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+}
 .unlock-help {
   margin-top: 1.1rem;
   padding-top: .75rem;

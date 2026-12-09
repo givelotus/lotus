@@ -2,8 +2,87 @@ import { formatAtomsInput, parseLiveAmount } from './live-amount.js';
 
 // A 32-byte, unpadded base64url token uses four data bits in its final character.
 const receiptPath = /^\/r\/[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
-const addressText = /^[A-Za-z0-9]{1,90}$/;
+const addressText = /^[A-Za-z0-9]{1,128}$/;
 const amountText = /^\d{1,13}(?:\.\d{1,6})?$/;
+const lotusRawAddressRe = /^(xpi|txpi|rxpi)1[023456789acdefghjklmnpqrstuvwxyz]{38,118}$/;
+const bip47PaymentCodeRe = /^PM8T[1-9A-HJ-NP-Za-km-z]{108,116}$/;
+const pairSessionRe = /^[0-9a-f]{32}$/i;
+const urlSafeTokenRe = /^[A-Za-z0-9._~-]+$/;
+
+export const MAX_UNIVERSAL_LINK_BYTES = 2048;
+export const MAX_UNIVERSAL_TTL_MS = 10 * 60_000;
+export const UNIVERSAL_LINK_HOSTS = Object.freeze({
+  'xpi.cash': Object.freeze({ '/s': 'send', '/a': 'auth', '/p': 'pair' }),
+  'wallet.lotus.net': Object.freeze({ '/send': 'send', '/auth': 'auth', '/pair': 'pair' }),
+});
+const ALLOWED_AUTH_ACTIONS = new Set(['login', 'signup', 'link', 'payout', 'login+payout']);
+const ALLOWED_RESPONSE_MODES = new Set(['fragment', 'post']);
+const ALLOWED_DESTINATION_KINDS = new Set(['address', 'payment-code']);
+const FORBIDDEN_PAIR_PARAMS = new Set(['pin', 'seed', 'mnemonic', 'privkey', 'privatekey', 'secret', 'key']);
+
+function createIntentError(code, message) {
+  const err = new Error(message);
+  err.code = code;
+  return err;
+}
+
+function isLoopbackHost(hostname) {
+  const lower = String(hostname ?? '').toLowerCase();
+  return lower === 'localhost' || lower === '127.0.0.1';
+}
+
+function isPermittedHttpsUrl(url, allowLoopback = false) {
+  return url.protocol === 'https:'
+    || (allowLoopback && url.protocol === 'http:' && isLoopbackHost(url.hostname));
+}
+
+function classifyRecipient(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 128) return null;
+  if (bip47PaymentCodeRe.test(trimmed)) return 'payment-code';
+  const lower = trimmed.toLowerCase();
+  if (!lotusRawAddressRe.test(lower)) return null;
+  const split = lower.lastIndexOf('1');
+  const body = lower.slice(split + 1);
+  return body.length === 112 && body[0] === 'z' ? 'payment-code' : 'address';
+}
+
+function parseStrictOrigin(rawOrigin, allowLoopback = false) {
+  if (typeof rawOrigin !== 'string' || !rawOrigin.trim() || rawOrigin.trim().length > 256) {
+    throw createIntentError('ORIGIN_MISMATCH', 'A valid HTTPS origin is required.');
+  }
+  const trimmed = rawOrigin.trim();
+  const url = absoluteURL(trimmed);
+  if (!url || url.username || url.password || !isPermittedHttpsUrl(url, allowLoopback) || trimmed !== url.origin) {
+    throw createIntentError('ORIGIN_MISMATCH', 'Origin must be a canonical HTTPS origin.');
+  }
+  return url;
+}
+
+function parseStrictCallback(rawCallback, originUrl, allowLoopback = false) {
+  if (typeof rawCallback !== 'string' || !rawCallback.trim() || rawCallback.trim().length > 512) {
+    throw createIntentError('CALLBACK_REJECTED', 'A valid HTTPS callback URL is required.');
+  }
+  const trimmed = rawCallback.trim();
+  const url = absoluteURL(trimmed);
+  if (
+    !url
+    || url.username
+    || url.password
+    || url.hash
+    || !isPermittedHttpsUrl(url, allowLoopback)
+    || url.origin !== originUrl.origin
+  ) {
+    throw createIntentError('CALLBACK_REJECTED', 'Callback URL must be an HTTPS URL matching the requesting origin.');
+  }
+  return url.toString();
+}
+
+function splitCsvParam(value) {
+  if (typeof value !== 'string' || !value.trim()) return [];
+  return value.split(',').map((item) => item.trim()).filter(Boolean);
+}
 
 function readFields(query, allowed) {
   if (!query || query.length > 2048) throw new Error('Open the payment link again from checkout.');
@@ -71,10 +150,336 @@ export function parseSendPaymentIntent(search, hasFragment, origins) {
 export function parseLotusPaymentUri(raw) {
   const uri = raw.trim();
   if (!/^lotus:/i.test(uri)) return null;
-  const match = /^lotus:([A-Za-z0-9]{1,90})(?:\?([^#]+))?$/i.exec(uri);
+  const match = /^lotus:([A-Za-z0-9]{1,128})(?:\?([^#]+))?$/i.exec(uri);
   if (!match) throw new Error('Paste a valid Lotus address or payment link.');
   if (!match[2]) return { recipient: match[1], amount: '' };
   return readPayment(match[1], readFields(match[2], ['amount']).get('amount'));
+}
+
+export function parseSendUniversalLink(url, options = {}) {
+  const { allowLoopback = false, now = Date.now() } = options;
+  const params = url.searchParams;
+  const toParam = params.get('to')?.trim() ?? '';
+  const addrParam = params.get('address')?.trim() ?? '';
+  if (toParam && addrParam && toParam !== addrParam) {
+    throw createIntentError('INVALID_REQUEST', 'Payment link has conflicting recipient fields.');
+  }
+  const recipient = toParam || addrParam;
+  const recipientKind = classifyRecipient(recipient);
+  if (!recipient || !recipientKind) {
+    throw createIntentError('INVALID_REQUEST', 'Enter a valid Lotus address or payment code.');
+  }
+
+  let amount = '';
+  const rawAmount = params.get('amount');
+  if (rawAmount !== null && rawAmount.trim() !== '') {
+    const cleanAmount = rawAmount.trim();
+    if (!amountText.test(cleanAmount)) {
+      throw createIntentError('INVALID_REQUEST', 'Enter an amount in XPI with up to six decimal places.');
+    }
+    amount = formatAtomsInput(parseLiveAmount(cleanAmount));
+  }
+
+  const chainId = params.get('chainId')?.trim() || undefined;
+  const memo = params.get('memo')?.trim() || params.get('label')?.trim() || undefined;
+  if (memo && memo.length > 140) {
+    throw createIntentError('INVALID_REQUEST', 'Payment memo must be at most 140 characters.');
+  }
+
+  const rawBroadcast = params.get('broadcast')?.trim();
+  if (rawBroadcast !== undefined && rawBroadcast !== '' && rawBroadcast !== 'true' && rawBroadcast !== 'false') {
+    throw createIntentError('INVALID_REQUEST', 'broadcast must be true or false.');
+  }
+  const broadcast = rawBroadcast !== 'false';
+
+  const intentId = params.get('intentId')?.trim() || undefined;
+  if (intentId && (intentId.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(intentId))) {
+    throw createIntentError('INVALID_REQUEST', 'Invalid intentId.');
+  }
+
+  const expiresAt = params.get('expiresAt')?.trim() || undefined;
+  if (expiresAt) {
+    const expiresMs = Date.parse(expiresAt);
+    if (Number.isNaN(expiresMs)) {
+      throw createIntentError('INVALID_REQUEST', 'expiresAt must be a valid RFC 3339 timestamp.');
+    }
+    if (now > expiresMs) {
+      throw createIntentError('EXPIRED_REQUEST', 'This payment request has expired.');
+    }
+  }
+
+  const rawCallback = params.get('callback')?.trim() || '';
+  const rawOrigin = params.get('origin')?.trim() || '';
+  let origin;
+  let callback;
+  let state;
+  let responseMode;
+  if (rawCallback) {
+    const originUrl = parseStrictOrigin(rawOrigin, allowLoopback);
+    origin = originUrl.origin;
+    callback = parseStrictCallback(rawCallback, originUrl, allowLoopback);
+    state = params.get('state')?.trim() || '';
+    if (!state || state.length > 128 || !urlSafeTokenRe.test(state)) {
+      throw createIntentError('INVALID_REQUEST', 'A valid state token is required when callback is set.');
+    }
+    responseMode = params.get('responseMode')?.trim() || 'fragment';
+    if (!ALLOWED_RESPONSE_MODES.has(responseMode)) {
+      throw createIntentError('INVALID_REQUEST', `Unsupported responseMode: ${responseMode}`);
+    }
+  } else if (rawOrigin) {
+    origin = parseStrictOrigin(rawOrigin, allowLoopback).origin;
+  }
+
+  const requestedCustomerInfo = splitCsvParam(params.get('requestedCustomerInfo'));
+
+  return Object.freeze({
+    kind: 'send',
+    recipient,
+    recipientKind,
+    amount,
+    chainId,
+    memo,
+    origin,
+    callback,
+    responseMode,
+    state,
+    broadcast,
+    intentId,
+    expiresAt,
+    requestedCustomerInfo: requestedCustomerInfo.length ? Object.freeze(requestedCustomerInfo) : undefined,
+    source: 'universal-link',
+  });
+}
+
+export function parseAuthUniversalLink(url, options = {}) {
+  const { allowLoopback = false, now = Date.now(), defaultResponseMode = 'fragment' } = options;
+  const params = url.searchParams;
+
+  const v = params.get('v')?.trim();
+  if (v !== '1') {
+    throw createIntentError('INVALID_REQUEST', 'Unsupported authentication link version.');
+  }
+
+  const action = params.get('action')?.trim();
+  if (!action || !ALLOWED_AUTH_ACTIONS.has(action)) {
+    throw createIntentError('INVALID_REQUEST', `Unsupported authentication action: ${action ?? ''}`);
+  }
+
+  const originUrl = parseStrictOrigin(params.get('origin'), allowLoopback);
+  const origin = originUrl.origin;
+  const callback = parseStrictCallback(params.get('callback'), originUrl, allowLoopback);
+
+  const responseMode = params.get('responseMode')?.trim() || defaultResponseMode;
+  if (!ALLOWED_RESPONSE_MODES.has(responseMode)) {
+    throw createIntentError('INVALID_REQUEST', `Unsupported responseMode: ${responseMode}`);
+  }
+
+  const state = params.get('state')?.trim() || '';
+  if (!state || state.length > 128 || !urlSafeTokenRe.test(state)) {
+    throw createIntentError('INVALID_REQUEST', 'A valid state parameter is required.');
+  }
+
+  const requiresSignature = action !== 'payout';
+  const nonce = params.get('nonce')?.trim() || undefined;
+  if (requiresSignature && !nonce) {
+    throw createIntentError('INVALID_REQUEST', `action=${action} requires a nonce.`);
+  }
+  if (nonce && (nonce.length < 16 || nonce.length > 128 || !urlSafeTokenRe.test(nonce))) {
+    throw createIntentError('INVALID_REQUEST', 'Authentication nonce must be 16–128 URL-safe characters.');
+  }
+
+  const issuedAt = params.get('issuedAt')?.trim() || undefined;
+  if (requiresSignature && !issuedAt) {
+    throw createIntentError('INVALID_REQUEST', `action=${action} requires issuedAt.`);
+  }
+  const issuedMs = issuedAt ? Date.parse(issuedAt) : undefined;
+  if (issuedAt && Number.isNaN(issuedMs)) {
+    throw createIntentError('INVALID_REQUEST', 'issuedAt must be a valid RFC 3339 timestamp.');
+  }
+
+  const expiresAt = params.get('expiresAt')?.trim() || '';
+  const expiresMs = Date.parse(expiresAt);
+  if (!expiresAt || Number.isNaN(expiresMs)) {
+    throw createIntentError('INVALID_REQUEST', 'expiresAt must be a valid RFC 3339 timestamp.');
+  }
+  if (issuedMs !== undefined) {
+    if (expiresMs <= issuedMs || expiresMs - issuedMs > MAX_UNIVERSAL_TTL_MS) {
+      throw createIntentError('EXPIRED_REQUEST', 'Authentication request expiry window is invalid.');
+    }
+  }
+  if (now > expiresMs) {
+    throw createIntentError('EXPIRED_REQUEST', 'This sign-in request has expired.');
+  }
+
+  const statement = params.get('statement') ?? undefined;
+  if (statement !== undefined && (statement.length > 280 || /[\r\n\x00-\x1f]/.test(statement))) {
+    throw createIntentError('INVALID_REQUEST', 'statement must be single-line UTF-8 up to 280 characters.');
+  }
+
+  const chainId = params.get('chainId')?.trim() || undefined;
+  const requestedChains = splitCsvParam(params.get('requestedChains'));
+  if (requestedChains.length > 8) {
+    throw createIntentError('INVALID_REQUEST', 'requestedChains may contain at most 8 chains.');
+  }
+  if ((action === 'payout' || action === 'login+payout') && !chainId && requestedChains.length === 0) {
+    throw createIntentError('INVALID_REQUEST', `action=${action} requires chainId or requestedChains.`);
+  }
+
+  const destinationKind = params.get('destinationKind')?.trim() || 'address';
+  if (!ALLOWED_DESTINATION_KINDS.has(destinationKind)) {
+    throw createIntentError('INVALID_REQUEST', `Unsupported destinationKind: ${destinationKind}`);
+  }
+
+  const requestedFields = splitCsvParam(params.get('requestedFields'));
+  const requiredFields = splitCsvParam(params.get('requiredFields'));
+  for (const field of requiredFields) {
+    if (!requestedFields.includes(field)) {
+      throw createIntentError('INVALID_REQUEST', 'requiredFields must be a subset of requestedFields.');
+    }
+  }
+
+  return Object.freeze({
+    kind: 'auth',
+    v: '1',
+    action,
+    origin,
+    callback,
+    responseMode,
+    state,
+    nonce,
+    issuedAt,
+    expiresAt,
+    statement,
+    chainId,
+    requestedChains: requestedChains.length ? Object.freeze(requestedChains) : undefined,
+    destinationKind,
+    requestedFields: requestedFields.length ? Object.freeze(requestedFields) : undefined,
+    requiredFields: requiredFields.length ? Object.freeze(requiredFields) : undefined,
+    source: url.protocol === 'lotus-auth:' ? 'lotus-auth-uri' : 'universal-link',
+  });
+}
+
+export function parsePairUniversalLink(url, options = {}) {
+  const { allowLoopback = false } = options;
+  const params = url.searchParams;
+  for (const key of params.keys()) {
+    if (FORBIDDEN_PAIR_PARAMS.has(key.toLowerCase())) {
+      throw createIntentError('INVALID_REQUEST', 'Pairing links must never contain secrets or PINs.');
+    }
+  }
+
+  const isScheme = url.protocol === 'vase-pair:';
+  let session;
+  let bouncer;
+  if (isScheme) {
+    session = params.get('s')?.trim() || '';
+    bouncer = params.get('b')?.trim() || undefined;
+  } else {
+    const v = params.get('v')?.trim();
+    const scheme = params.get('scheme')?.trim();
+    if (v !== '1' || scheme !== 'vase-pair:v1') {
+      throw createIntentError('INVALID_REQUEST', 'Unsupported device pairing link.');
+    }
+    session = params.get('session')?.trim() || '';
+    bouncer = params.get('bouncer')?.trim() || undefined;
+  }
+
+  if (!pairSessionRe.test(session)) {
+    throw createIntentError('INVALID_REQUEST', 'Pairing link is missing a valid 32-hex session ID.');
+  }
+
+  let canonicalBouncer;
+  if (bouncer) {
+    canonicalBouncer = parseStrictOrigin(bouncer, allowLoopback).origin;
+  }
+
+  return Object.freeze({
+    kind: 'pair',
+    scheme: 'vase-pair:v1',
+    session: session.toLowerCase(),
+    bouncer: canonicalBouncer,
+    source: isScheme ? 'vase-pair-uri' : 'universal-link',
+  });
+}
+
+export function parseUniversalLink(raw, options = {}) {
+  if (typeof raw !== 'string') {
+    throw createIntentError('INVALID_REQUEST', 'Scan or paste a valid Lotus link, address, or payment code.');
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw createIntentError('INVALID_REQUEST', 'Scan or paste a valid Lotus link, address, or payment code.');
+  }
+  if (new TextEncoder().encode(trimmed).length > MAX_UNIVERSAL_LINK_BYTES) {
+    throw createIntentError('INVALID_REQUEST', 'Link exceeds the 2048-byte limit.');
+  }
+
+  // 1. lotus-auth://auth/v1?...
+  if (/^lotus-auth:/i.test(trimmed)) {
+    const url = absoluteURL(trimmed);
+    if (!url || url.hostname.toLowerCase() !== 'auth' || url.pathname !== '/v1') {
+      throw createIntentError('INVALID_REQUEST', 'Invalid lotus-auth:// link.');
+    }
+    return parseAuthUniversalLink(url, { ...options, defaultResponseMode: 'post' });
+  }
+
+  // 2. vase-pair:v1?s=...
+  if (/^vase-pair:/i.test(trimmed)) {
+    const url = absoluteURL(trimmed);
+    if (!url || url.pathname !== 'v1') {
+      throw createIntentError('INVALID_REQUEST', 'Invalid vase-pair:v1 link.');
+    }
+    return parsePairUniversalLink(url, options);
+  }
+
+  // 3. lotus:<address-or-payment-code>[?amount=...]
+  if (/^lotus:/i.test(trimmed)) {
+    const parsed = parseLotusPaymentUri(trimmed);
+    const recipientKind = classifyRecipient(parsed.recipient);
+    if (!recipientKind) {
+      throw createIntentError('INVALID_REQUEST', 'Enter a valid Lotus address or payment code.');
+    }
+    return Object.freeze({
+      kind: 'send',
+      recipient: parsed.recipient,
+      recipientKind,
+      amount: parsed.amount,
+      source: 'lotus-uri',
+    });
+  }
+
+  // 4. HTTPS Universal Links: https://xpi.cash/{s,a,p} and https://wallet.lotus.net/{send,auth,pair}
+  if (/^https?:\/\//i.test(trimmed)) {
+    const url = absoluteURL(trimmed);
+    if (!url || !isPermittedHttpsUrl(url, Boolean(options.allowLoopback))) {
+      throw createIntentError('INVALID_REQUEST', 'Unsupported link URL.');
+    }
+    const host = url.hostname.toLowerCase();
+    const path = url.pathname.replace(/\/+$/, '') || '/';
+    const routeTable = UNIVERSAL_LINK_HOSTS[host]
+      ?? (Array.isArray(options.extraHosts) && options.extraHosts.includes(host)
+        ? { '/send': 'send', '/auth': 'auth', '/pair': 'pair', '/s': 'send', '/a': 'auth', '/p': 'pair' }
+        : null);
+    const route = routeTable?.[path];
+    if (route === 'send') return parseSendUniversalLink(url, options);
+    if (route === 'auth') return parseAuthUniversalLink(url, { ...options, defaultResponseMode: 'fragment' });
+    if (route === 'pair') return parsePairUniversalLink(url, options);
+    throw createIntentError('INVALID_REQUEST', 'Unrecognized Lotus Universal Link route.');
+  }
+
+  // 5. Raw Payment Code or Lotus address
+  const recipientKind = classifyRecipient(trimmed);
+  if (recipientKind) {
+    return Object.freeze({
+      kind: 'send',
+      recipient: trimmed,
+      recipientKind,
+      amount: '',
+      source: 'raw',
+    });
+  }
+
+  throw createIntentError('INVALID_REQUEST', 'Unrecognized QR code or Lotus link.');
 }
 
 

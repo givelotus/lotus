@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
@@ -38,6 +39,7 @@ const {
   applyVasePairingBundleData,
   DEFAULT_BOUNCER_BASE_URL,
   encodePairingQrUri,
+  encodeUniversalPairUrl,
   getStoredBouncerBaseUrl,
   handleWebPairingNavigationMessage,
   parseVasePairingScan,
@@ -114,20 +116,20 @@ function createMockBouncerFetch() {
   return { mockFetch, sessions, wireLog };
 }
 
-test('bouncer URL defaults to wallet.lotus.net, persists sanitized custom URLs, and rejects unsafe schemes', () => {
+test('bouncer URL defaults to wallet.lotus.net, persists sanitized unified server origins, and rejects unsafe schemes', () => {
   const storage = createMemoryStorage();
   assert.equal(getStoredBouncerBaseUrl(storage), DEFAULT_BOUNCER_BASE_URL);
 
   assert.equal(
-    setStoredBouncerBaseUrl('https://pair.example.org/bouncer///', storage),
-    'https://pair.example.org/bouncer',
+    setStoredBouncerBaseUrl('https://pair.example.org///', storage),
+    'https://pair.example.org',
   );
-  assert.equal(getStoredBouncerBaseUrl(storage), 'https://pair.example.org/bouncer');
+  assert.equal(getStoredBouncerBaseUrl(storage), 'https://pair.example.org');
 
-  assert.throws(() => setStoredBouncerBaseUrl('javascript:alert(1)', storage), /valid http/);
+  assert.throws(() => setStoredBouncerBaseUrl('javascript:alert(1)', storage), /HTTPS server URL/);
   assert.throws(
     () => setStoredBouncerBaseUrl('https://user:pass@pair.example.org', storage),
-    /valid http/,
+    /HTTPS server URL/,
   );
 
   // Clearing restores default
@@ -135,8 +137,30 @@ test('bouncer URL defaults to wallet.lotus.net, persists sanitized custom URLs, 
   assert.equal(getStoredBouncerBaseUrl(storage), DEFAULT_BOUNCER_BASE_URL);
 });
 
-test('parseVasePairingScan accepts vase-pair:v1 QR URIs and rejects cross-app schemes with clear domain mismatch', () => {
+test('parseVasePairingScan accepts https://xpi.cash/p short links and vase-pair:v1 URIs while rejecting secrets-in-URL and cross-app schemes', () => {
   const sid = '0123456789abcdef0123456789abcdef';
+  const shortUrl = encodeUniversalPairUrl({
+    sessionId: sid,
+    bouncerUrl: 'https://pair.example.org',
+  });
+  assert.equal(
+    shortUrl,
+    `https://xpi.cash/p?v=1&s=${sid}&b=https%3A%2F%2Fpair.example.org`,
+  );
+  assert.deepEqual(parseVasePairingScan(shortUrl), {
+    sessionId: sid,
+    pin: '',
+    scheme: 'vase-pair:v1',
+    relayBaseUrl: 'https://pair.example.org',
+    isUniversalLink: true,
+  });
+
+  // Zero-secret invariant on universal links
+  assert.throws(
+    () => parseVasePairingScan(`https://xpi.cash/p?v=1&s=${sid}&p=482910`),
+    /embeds a PIN in the URL/,
+  );
+
   const vaseQr = encodePairingQrUri({
     scheme: VASE_PAIRING_SCHEME,
     sessionId: sid,
@@ -189,6 +213,7 @@ test('full Vase encrypted device pairing transfers seed, contacts, and Shipping 
     fetchImpl: mockFetch,
   });
   assert.ok(session.qrUri.startsWith('vase-pair:v1?'));
+  assert.equal(session.universalPairUrl, `https://xpi.cash/p?v=1&s=${session.sessionId}`);
 
   const [sendRes, recvRes] = await Promise.all([
     sendVaseDeviceBundle({
@@ -315,4 +340,14 @@ test('wallet-nav routes more-pairing under More', () => {
   assert.equal(isMoreTabScreen('more-pairing'), true);
   assert.equal(backTargetForScreen('more-pairing'), 'more');
   assert.equal(backAriaLabelForScreen('more-pairing'), 'Back to More');
+});
+
+test('WalletPairing.vue renders Send Wallet | Receive Wallet toggle, overwrite warning, and zero per-screen bouncer URL input', () => {
+  const vue = readFileSync(resolve(APP_DIR, 'src/WalletPairing.vue'), 'utf8');
+  assert.match(vue, /Send Wallet/);
+  assert.match(vue, /Receive Wallet/);
+  assert.match(vue, /data-testid="pairing-overwrite-warning"/);
+  assert.match(vue, /data-testid="pairing-overwrite-confirm"/);
+  assert.match(vue, /session\.universalPairUrl/);
+  assert.equal(/Pairing bouncer URL/i.test(vue), false);
 });

@@ -16,9 +16,33 @@ import {
 
 export const CROSS_DEVICE_POLL_INTERVAL_MS = 1_000
 export const DEFAULT_RELAY_PAIRING_PATH = '/pairing/v1'
+export const DEFAULT_UNIVERSAL_PAIR_ORIGIN = 'https://xpi.cash'
+export const DEFAULT_VASE_PAIR_BOUNCER_ORIGIN = 'https://wallet.lotus.net'
 export const SESSION_ID_HEX_REGEX = /^[0-9a-f]{32}$/
 
 const QR_URI_SCHEME_PREFIX_REGEX = /^([a-zA-Z][a-zA-Z0-9+.:/-]{0,127})\?/
+const FORBIDDEN_PAIR_URL_SECRET_PARAMS = ['p', 'pin', 'secret', 'seed', 'password']
+
+export interface ParsedUniversalPairUrl {
+  sessionId: string
+  relayBaseUrl?: string
+  scheme?: string
+}
+
+export type ParseUniversalPairUrlResult =
+  | { ok: true; value: ParsedUniversalPairUrl }
+  | {
+      ok: false
+      reason: 'domain-mismatch'
+      expectedScheme: string
+      actualScheme: string
+      message: string
+    }
+  | {
+      ok: false
+      reason: 'secret-in-url' | 'invalid'
+      message: string
+    }
 
 export type CrossDevicePairingRole = 'sender' | 'receiver'
 export type CrossDeviceQrHostRole = 's' | 'r'
@@ -96,6 +120,126 @@ function requirePairingScheme(scheme: string): string {
   return trimmed
 }
 
+/**
+ * Returns true when `raw` is a Lotus Universal Link for device pairing
+ * (`https://xpi.cash/p?...`, `https://xpi.cash/pair?...`, or
+ * `https://wallet.lotus.net/pair?...`).
+ */
+export function isUniversalPairUrl(raw: string): boolean {
+  const trimmed = String(raw ?? '').trim()
+  if (!trimmed || trimmed.length > 1024) return false
+  const lower = trimmed.toLowerCase()
+  return (
+    lower.startsWith(`${DEFAULT_UNIVERSAL_PAIR_ORIGIN}/p?`) ||
+    lower.startsWith(`${DEFAULT_UNIVERSAL_PAIR_ORIGIN}/pair?`) ||
+    lower.startsWith(`${DEFAULT_VASE_PAIR_BOUNCER_ORIGIN}/pair?`)
+  )
+}
+
+/**
+ * Builds a zero-secret short Universal Link for device pairing
+ * (`https://xpi.cash/p?v=1&s=<32-hex>[&b=<custom-server>]`).
+ * Never embeds the 6-digit PIN or any wallet secret in the URL.
+ * Byte-for-byte compatible with Dart Vase's `buildShortUniversalPairUrl`.
+ */
+export function encodeUniversalPairUrl(input: {
+  sessionId: string
+  bouncerUrl?: string
+  origin?: string
+}): string {
+  const sessionId = String(input.sessionId ?? '').trim().toLowerCase()
+  if (!SESSION_ID_HEX_REGEX.test(sessionId)) {
+    throw new Error('Pairing sessionId must be 32 lowercase hex characters')
+  }
+  const cleanOrigin = (input.origin ?? DEFAULT_UNIVERSAL_PAIR_ORIGIN)
+    .trim()
+    .replace(/\/+$/, '')
+  const path = cleanOrigin === DEFAULT_UNIVERSAL_PAIR_ORIGIN ? '/p' : '/pair'
+  const params = new URLSearchParams()
+  params.set('v', '1')
+  params.set('s', sessionId)
+  const cleanBouncer = sanitizeRelayBaseUrl(input.bouncerUrl)
+  if (cleanBouncer && cleanBouncer !== DEFAULT_VASE_PAIR_BOUNCER_ORIGIN) {
+    params.set('b', cleanBouncer)
+  }
+  return `${cleanOrigin}${path}?${params.toString()}`
+}
+
+/**
+ * Parses a zero-secret Lotus Universal Link for device pairing
+ * (`https://xpi.cash/p?...`, `https://xpi.cash/pair?...`, or
+ * `https://wallet.lotus.net/pair?...`).
+ * Enforces the zero-secret invariant (rejects URLs containing `p`/`pin`/`secret`/`seed`).
+ */
+export function parseUniversalPairUrl(
+  raw: string,
+  options?: { scheme?: string },
+): ParseUniversalPairUrlResult {
+  const trimmed = String(raw ?? '').trim()
+  if (!isUniversalPairUrl(trimmed)) {
+    return { ok: false, reason: 'invalid', message: 'Not a Lotus universal pairing link' }
+  }
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  } catch {
+    return { ok: false, reason: 'invalid', message: 'Malformed pairing URL' }
+  }
+  if (parsed.hash) {
+    return { ok: false, reason: 'invalid', message: 'Pairing URL must not contain a fragment' }
+  }
+  for (const forbidden of FORBIDDEN_PAIR_URL_SECRET_PARAMS) {
+    if (parsed.searchParams.has(forbidden)) {
+      return {
+        ok: false,
+        reason: 'secret-in-url',
+        message: 'Pairing link must not embed a PIN or secret in the URL',
+      }
+    }
+  }
+  const version = parsed.searchParams.get('v')
+  if (version !== null && version !== '1') {
+    return { ok: false, reason: 'invalid', message: `Unsupported pairing link version: ${version}` }
+  }
+  const actualScheme = parsed.searchParams.get('scheme')?.trim()
+  if (actualScheme && options?.scheme && actualScheme !== options.scheme) {
+    return {
+      ok: false,
+      reason: 'domain-mismatch',
+      expectedScheme: options.scheme,
+      actualScheme,
+      message: `Pairing QR domain mismatch: expected "${options.scheme}", got "${actualScheme}"`,
+    }
+  }
+  const sessionId = (
+    parsed.searchParams.get('s') ??
+    parsed.searchParams.get('session') ??
+    ''
+  )
+    .trim()
+    .toLowerCase()
+  if (!SESSION_ID_HEX_REGEX.test(sessionId)) {
+    return { ok: false, reason: 'invalid', message: 'Pairing link is missing a valid 32-hex session ID' }
+  }
+  const rawBouncer =
+    parsed.searchParams.get('b') ??
+    parsed.searchParams.get('bouncer') ??
+    parsed.searchParams.get('r') ??
+    undefined
+  const relayBaseUrl = rawBouncer ? sanitizeRelayBaseUrl(rawBouncer) : undefined
+  if (rawBouncer && !relayBaseUrl) {
+    return { ok: false, reason: 'invalid', message: 'Pairing link contains an invalid server URL' }
+  }
+  return {
+    ok: true,
+    value: {
+      sessionId,
+      ...(relayBaseUrl ? { relayBaseUrl } : {}),
+      ...(actualScheme ? { scheme: actualScheme } : {}),
+    },
+  }
+}
+
 /** Encodes a pairing session into a compact domain-separated QR URI (`<scheme>?...`). */
 export function encodePairingQrUri(input: {
   scheme: string
@@ -137,6 +281,35 @@ export function parsePairingCodeResult(
   const trimmed = String(rawCode ?? '').trim()
   if (!trimmed || trimmed.length > 1024) {
     return { ok: false, reason: 'invalid', message: 'Empty or oversized pairing code' }
+  }
+
+  if (isUniversalPairUrl(trimmed)) {
+    const universal = parseUniversalPairUrl(trimmed, { scheme: expectedScheme })
+    if (!universal.ok) {
+      if (universal.reason === 'domain-mismatch') {
+        return universal
+      }
+      return { ok: false, reason: 'invalid', message: universal.message }
+    }
+    const pin = normalizeSyncPin(options.separatePin ?? '')
+    if (!pin) {
+      return {
+        ok: false,
+        reason: 'invalid',
+        message: 'Enter the 6-digit PIN shown on the sending device',
+      }
+    }
+    return {
+      ok: true,
+      value: {
+        sessionId: universal.value.sessionId,
+        pin,
+        scheme: universal.value.scheme ?? expectedScheme,
+        ...(universal.value.relayBaseUrl
+          ? { relayBaseUrl: universal.value.relayBaseUrl }
+          : {}),
+      },
+    }
   }
 
   const schemeMatch = QR_URI_SCHEME_PREFIX_REGEX.exec(trimmed)
@@ -652,6 +825,7 @@ export async function startCrossDevicePairingSession(options: {
   pin: string
   scheme: string
   qrUri: string
+  universalPairUrl: string
   manualCode: string
   expiresInSecs: number
 }> {
@@ -667,6 +841,18 @@ export async function startCrossDevicePairingSession(options: {
     host: options.host,
     relayBaseUrl: options.client.relayBaseUrl,
   })
+  const universalPairUrl = encodeUniversalPairUrl({
+    sessionId,
+    bouncerUrl: options.client.relayBaseUrl,
+  })
   const manualCode = formatManualPairingCode(sessionId, pin)
-  return { sessionId, pin, scheme, qrUri, manualCode, expiresInSecs }
+  return {
+    sessionId,
+    pin,
+    scheme,
+    qrUri,
+    universalPairUrl,
+    manualCode,
+    expiresInSecs,
+  }
 }

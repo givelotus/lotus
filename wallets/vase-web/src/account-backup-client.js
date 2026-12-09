@@ -1,6 +1,7 @@
 // Browser boundary for the separate encrypted Vase backup service. All paths
-// are same-origin, bearer-only, and never cached. Authority/session cookies
-// are deliberately omitted. The caller retains custody of wrapping keys.
+// use canonical `/api/v1/backups*` endpoints, bearer-only, and never cached.
+// Authority/session cookies are deliberately omitted. The caller retains custody of wrapping keys.
+import { sanitizeVaseServerOrigin } from './server-config.js';
 const actionScope = {
   list: 'wallet-backup:read', profiles: 'wallet-backup:read', get: 'wallet-backup:read',
   put: 'wallet-backup:write', delete: 'wallet-backup:delete',
@@ -165,15 +166,22 @@ export function createBackupRequestPacer({
     },
   });
 }
-export function createBackupClient(authority, identity, chain, {fetchImpl = globalThis.fetch, assertionPool, requestPacer} = {}) {
+export function createBackupClient(authority, identity, chain, {fetchImpl = globalThis.fetch, assertionPool, requestPacer, serverOrigin} = {}) {
   const pool = assertionPool ?? createBackupAssertionPool(authority, identity);
   if (!pool.matches(authority,identity)) throw new Error('Invalid account assertion scope.');
+  let basePrefix = '';
+  if (serverOrigin !== undefined && serverOrigin !== null && String(serverOrigin).trim() !== '') {
+    const clean = sanitizeVaseServerOrigin(String(serverOrigin));
+    if (!clean) throw new Error('Invalid backup server origin.');
+    basePrefix = clean;
+  }
 
   async function request(action, path, method='GET', body) {
     const token = await pool.get(actionScope[action]);
+    const url = basePrefix ? `${basePrefix}${path}` : path;
     const dispatch = async () => {
       try {
-        return await fetchImpl(path, { method, cache:'no-store', credentials:'omit', redirect:'error', signal:AbortSignal.timeout(20_000),
+        return await fetchImpl(url, { method, cache:'no-store', credentials:'omit', redirect:'error', signal:AbortSignal.timeout(20_000),
           headers:{Authorization:'Bearer '+token,...(body && {'Content-Type':'application/json'})},
           ...(body && {body:JSON.stringify(body)}) });
       } catch { throw new Error('The encrypted backup service is unavailable.'); }

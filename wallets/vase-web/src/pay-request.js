@@ -1,3 +1,7 @@
+import { formatAtomsInput } from './live-amount.js';
+
+export const SHORT_PAYMENT_LINK_ORIGIN = 'https://xpi.cash';
+
 /**
  * Parse a shareable `#pay=<address>&amount=<xpi>` hash fragment.
  * Explicitly ignores any URL-supplied `label`, `memo`, or other untrusted
@@ -10,4 +14,35 @@ export function extractPaymentRequestHash(hash) {
   if (!recipient) return null;
   const amount = (params.get('amount') ?? '').trim();
   return { recipient, amount };
+}
+
+/**
+ * Builds a shareable fallback payment request link (`https://xpi.cash/s?to=...`)
+ * for contacts that only have a plain one-time `xpi1...` address.
+ */
+export function buildShareablePaymentRequestUrl({
+  to,
+  amountAtoms = 0n,
+  memo = '',
+  walletOrigin = SHORT_PAYMENT_LINK_ORIGIN,
+}) {
+  const cleanTo = typeof to === 'string' ? to.trim() : '';
+  if (!cleanTo) {
+    throw new Error('Destination address must not be empty');
+  }
+  const cleanOrigin = (typeof walletOrigin === 'string' && walletOrigin.trim()
+    ? walletOrigin.trim()
+    : SHORT_PAYMENT_LINK_ORIGIN).replace(/\/+$/, '');
+  const path = cleanOrigin === SHORT_PAYMENT_LINK_ORIGIN ? '/s' : '/send';
+  const url = new URL(`${cleanOrigin}${path}`);
+  url.searchParams.set('to', cleanTo);
+  const atoms = typeof amountAtoms === 'bigint' ? amountAtoms : BigInt(amountAtoms || 0);
+  if (atoms > 0n) {
+    url.searchParams.set('amount', formatAtomsInput(atoms));
+  }
+  const cleanMemo = typeof memo === 'string' ? memo.trim() : '';
+  if (cleanMemo) {
+    url.searchParams.set('memo', cleanMemo);
+  }
+  return url.toString();
 }

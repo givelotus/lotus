@@ -3,7 +3,8 @@ import {
 } from '@frank/nakamoto/lotus-v2';
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { formatAtomsInput, parseLiveAmount } from './live-amount.js';
-export { extractPaymentRequestHash } from './pay-request.js';
+export { buildShareablePaymentRequestUrl, extractPaymentRequestHash } from './pay-request.js';
+export { decodePaymentCodeAddress } from './rapture-cbor.js';
 export { formatAtomsInput, parseLiveAmount };
 
 const CASHADDR_CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';

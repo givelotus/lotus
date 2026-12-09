@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   MORE_SUB_SCREENS,
   PRIMARY_NAV_TABS,
+  SETTINGS_COMMUNITY_LINKS,
+  SETTINGS_GROUPS,
   backAriaLabelForScreen,
   backTargetForScreen,
   detectExtensionRuntime,
@@ -29,8 +31,11 @@ test('More menu recognizes all grouped sub-screens and routes Back to More', () 
     'more-shipping',
     'more-account',
     'more-backup',
+    'more-pairing',
+    'more-notifications',
     'more-install',
     'more-network',
+    'more-help',
   ]) {
     assert.equal(MORE_SUB_SCREENS.has(sub), true, `${sub} should be a More sub-screen`);
     assert.equal(isMoreTabScreen(sub), true, `${sub} should highlight the More tab`);
@@ -70,4 +75,18 @@ test('Browser extensions and App installation entries hide in extension runtime'
   assert.equal(shouldShowAppInstallation({ isExtension: false, canInstall: true }), true);
   assert.equal(shouldShowAppInstallation({ isExtension: false, canInstall: false }), false);
   assert.equal(shouldShowAppInstallation({ isExtension: true, canInstall: true }), false);
+});
+
+test('Settings grouping and community links align with Dart Vase with zero direct Telegram links', () => {
+  assert.deepEqual(
+    SETTINGS_GROUPS.map((g) => g.title),
+    ['Wallet & Security', 'Notifications', 'More'],
+  );
+  assert.deepEqual(
+    SETTINGS_COMMUNITY_LINKS.map((l) => l.url),
+    ['https://lotus.net/help', 'https://lotus.net', 'https://lotus.net/community'],
+  );
+  for (const link of SETTINGS_COMMUNITY_LINKS) {
+    assert.equal(/t\.me|telegram/i.test(link.url), false);
+  }
 });

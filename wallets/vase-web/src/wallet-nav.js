@@ -7,8 +7,55 @@ export const MORE_SUB_SCREENS = new Set([
   'more-account',
   'more-backup',
   'more-pairing',
+  'more-notifications',
   'more-install',
   'more-network',
+  'more-help',
+]);
+
+/**
+ * Canonical Settings / More section grouping aligned with Dart Vase.
+ */
+export const SETTINGS_GROUPS = Object.freeze([
+  Object.freeze({
+    id: 'wallet-security',
+    title: 'Wallet & Security',
+    screens: Object.freeze(['more-account', 'more-backup', 'more-pairing', 'more-shipping']),
+  }),
+  Object.freeze({
+    id: 'notifications',
+    title: 'Notifications',
+    screens: Object.freeze(['more-notifications']),
+  }),
+  Object.freeze({
+    id: 'more',
+    title: 'More',
+    screens: Object.freeze(['more-network', 'more-help', 'more-install', 'plugins', 'mine']),
+  }),
+]);
+
+/**
+ * External Help & Community links aligned with Dart Vase (never direct Telegram links).
+ */
+export const SETTINGS_COMMUNITY_LINKS = Object.freeze([
+  Object.freeze({
+    id: 'help',
+    label: 'Help',
+    subtitle: 'lotus.net/help',
+    url: 'https://lotus.net/help',
+  }),
+  Object.freeze({
+    id: 'website',
+    label: 'Website',
+    subtitle: 'lotus.net',
+    url: 'https://lotus.net',
+  }),
+  Object.freeze({
+    id: 'community',
+    label: 'Community',
+    subtitle: 'lotus.net/community',
+    url: 'https://lotus.net/community',
+  }),
 ]);
 
 export function detectExtensionRuntime(loc = globalThis.location, doc = globalThis.document) {

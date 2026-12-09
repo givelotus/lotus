@@ -2,15 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CONTACT_LABEL_MAX_LENGTH,
+  CONTACT_NOTES_MAX_LENGTH,
   contactInitials,
   contactsStorageKey,
+  detectContactAddressKind,
   filterContacts,
   getContactLabel,
+  getContactNotes,
   getContactsMap,
   isPaymentCodeAddress,
   listContacts,
+  normalizeContactNotes,
   removeContact,
   saveContact,
+  saveContactNotes,
   suggestContactsForRecipient,
   truncateContactAddress,
   updateContact,
@@ -189,4 +194,32 @@ test('identifies payment codes, generates initials, and truncates long addresses
 
   assert.equal(truncateContactAddress('shortaddr'), 'shortaddr');
   assert.equal(truncateContactAddress(ADDR_1, 10, 8), `${ADDR_1.slice(0, 10)}…${ADDR_1.slice(-8)}`);
+});
+
+test('stores multiline contact notes, detects recipient kind, and migrates/cleans up notes', () => {
+  const storage = createMemoryStorage();
+  const fakePaymentCode = `xpi1z${'q'.repeat(111)}`;
+  const validAddr = `txpi1p${'q'.repeat(58)}`;
+  assert.equal(CONTACT_NOTES_MAX_LENGTH, 500);
+  assert.equal(detectContactAddressKind(fakePaymentCode), 'payment-code');
+  assert.equal(detectContactAddressKind(validAddr), 'address');
+  assert.equal(detectContactAddressKind('invalid-input'), null);
+
+  saveContact(CP_A, ADDR_1, 'Alice', storage);
+  const savedNote = saveContactNotes(CP_A, ADDR_1, 'Line 1\r\nLine 2\u0007', storage);
+  assert.equal(savedNote, 'Line 1\nLine 2');
+  assert.equal(getContactNotes(CP_A, ADDR_1, storage), 'Line 1\nLine 2');
+  assert.equal(normalizeContactNotes('x'.repeat(600)).length, 500);
+
+  const listed = listContacts(CP_A, storage);
+  assert.deepEqual(listed, [{ address: ADDR_1, label: 'Alice', notes: 'Line 1\nLine 2' }]);
+  assert.deepEqual(filterContacts(listed, 'line 2'), listed);
+
+  const moved = updateContact(CP_A, ADDR_1, ADDR_2, 'Alice Updated', storage, 'Moved note');
+  assert.deepEqual(moved, { address: ADDR_2, label: 'Alice Updated', notes: 'Moved note' });
+  assert.equal(getContactNotes(CP_A, ADDR_1, storage), '');
+  assert.equal(getContactNotes(CP_A, ADDR_2, storage), 'Moved note');
+
+  assert.equal(removeContact(CP_A, ADDR_2, storage), true);
+  assert.equal(getContactNotes(CP_A, ADDR_2, storage), '');
 });

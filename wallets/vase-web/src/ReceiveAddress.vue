@@ -1,56 +1,147 @@
 <script setup>
 import QRCode from 'qrcode';
-import { nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import CompactAddress from './CompactAddress.vue';
-import { createPaymentRequestLink, splitBillAmount } from './request-link.js';
+import { createUniversalPaymentLink, splitBillAmount } from './request-link.js';
 import { formatAtomsInput, parseLiveAmount } from './live-amount.js';
 
 const props = defineProps({
-  address: { type: String, required: true },
-  label: { type: String, required: true },
-  qrLabel: { type: String, required: true },
-  itemName: { type: String, default: 'address' },
-  fullLabel: { type: String, default: 'Full receiving address' },
+  address: { type: String, default: '' },
+  paymentCode: { type: String, default: '' },
+  mode: { type: String, default: '' },
+  label: { type: String, default: '' },
+  qrLabel: { type: String, default: 'QR code for receiving Lotus XPI' },
+  itemName: { type: String, default: '' },
+  fullLabel: { type: String, default: '' },
   showQrByDefault: { type: Boolean, default: true },
 });
+
+const emit = defineEmits(['update:mode']);
+
+const hasPaymentCode = computed(() => Boolean(props.paymentCode?.trim()));
+const hasDirectAddress = computed(() => Boolean(props.address?.trim()));
+const showToggle = computed(() => hasPaymentCode.value && hasDirectAddress.value);
+
+const internalMode = ref(hasPaymentCode.value ? 'payment-code' : 'address');
+
+watch(() => props.mode, (incoming) => {
+  if (incoming === 'payment-code' && hasPaymentCode.value) {
+    internalMode.value = 'payment-code';
+  } else if (incoming === 'address' || incoming === 'standard') {
+    internalMode.value = 'address';
+  }
+}, { immediate: true });
+
+watch(hasPaymentCode, (available) => {
+  if (!available) {
+    internalMode.value = 'address';
+  } else if (!props.mode) {
+    internalMode.value = 'payment-code';
+  }
+});
+
+const activeMode = computed(() => (
+  hasPaymentCode.value && internalMode.value === 'payment-code' ? 'payment-code' : 'address'
+));
+
+const activeAddress = computed(() => (
+  activeMode.value === 'payment-code' ? props.paymentCode.trim() : props.address.trim()
+));
+
+const activeItemName = computed(() => {
+  if (props.itemName && !showToggle.value) return props.itemName;
+  return activeMode.value === 'payment-code' ? 'payment code' : 'address';
+});
+
+const activeLabel = computed(() => {
+  if (props.label && !showToggle.value) return props.label;
+  return activeMode.value === 'payment-code' ? 'Reusable private payment code' : 'Receiving address';
+});
+
+const activeFullLabel = computed(() => {
+  if (props.fullLabel && !showToggle.value) return props.fullLabel;
+  return activeMode.value === 'payment-code' ? 'Full payment code' : 'Full receiving address';
+});
+
+const activeQrLabel = computed(() => {
+  if (appliedAmount.value) return `QR code requesting ${appliedAmount.value} XPI`;
+  if (!showToggle.value && props.qrLabel) return props.qrLabel;
+  return activeMode.value === 'payment-code'
+    ? 'QR code for your Lotus payment code'
+    : 'QR code for your Lotus receiving address';
+});
+
 const qr = ref('');
 const copyStatus = ref('');
 const qrStatus = ref('');
 const showQr = ref(props.showQrByDefault);
 const showFull = ref(false);
 const fullAddress = ref(null);
-const amountEnabled = ref(false);
+const amountEditorOpen = ref(false);
 const requestedAmount = ref('');
+const appliedAmount = ref('');
 const splitPeople = ref('2');
 const requestError = ref('');
 const splitStatus = ref('');
 const shareStatus = ref('');
-const paymentHash = ref('');
-const qrValue = ref(props.address);
-const paymentUri = ref(props.address);
+const amountInput = ref(null);
 
-function updatePaymentRequest({ requireAmount = false } = {}) {
+const qrValue = computed(() => {
+  if (!activeAddress.value) return '';
+  try {
+    return createUniversalPaymentLink(activeAddress.value, appliedAmount.value);
+  } catch {
+    return activeAddress.value;
+  }
+});
+
+function selectMode(nextMode) {
+  if (nextMode === activeMode.value) return;
+  internalMode.value = nextMode;
+  copyStatus.value = '';
+  shareStatus.value = '';
+  showFull.value = false;
+  emit('update:mode', nextMode);
+}
+
+function updateRequestedAmount({ requireAmount = false } = {}) {
   requestError.value = '';
   shareStatus.value = '';
-  try {
-    const cleanAmount = amountEnabled.value ? requestedAmount.value.trim() : '';
-    if (amountEnabled.value && !cleanAmount) {
-      if (requireAmount) throw new Error('Enter the amount you want to request.');
-      paymentHash.value = createPaymentRequestLink(props.address, '');
-      paymentUri.value = `${location.origin}/${paymentHash.value}`;
-      qrValue.value = props.address;
-      return;
-    }
-    const formattedAmount = cleanAmount ? formatAtomsInput(parseLiveAmount(cleanAmount)) : '';
-    paymentHash.value = createPaymentRequestLink(props.address, formattedAmount);
-    paymentUri.value = `${location.origin}/${paymentHash.value}`;
-    qrValue.value = formattedAmount ? `lotus:${props.address}?amount=${formattedAmount}` : props.address;
-  } catch (error) {
-    requestError.value = error.message;
-    paymentHash.value = '';
-    paymentUri.value = props.address;
-    qrValue.value = props.address;
+  const clean = requestedAmount.value.trim();
+  if (!clean) {
+    appliedAmount.value = '';
+    if (requireAmount) requestError.value = 'Enter the amount you want to request.';
+    return;
   }
+  try {
+    appliedAmount.value = formatAtomsInput(parseLiveAmount(clean));
+  } catch (error) {
+    appliedAmount.value = '';
+    requestError.value = error.message;
+  }
+}
+
+async function openAmountEditor() {
+  amountEditorOpen.value = true;
+  requestError.value = '';
+  await nextTick();
+  amountInput.value?.focus();
+}
+
+function closeAmountEditor() {
+  updateRequestedAmount();
+  if (!requestError.value) {
+    amountEditorOpen.value = false;
+  }
+}
+
+function clearAmount() {
+  requestedAmount.value = '';
+  appliedAmount.value = '';
+  requestError.value = '';
+  splitStatus.value = '';
+  shareStatus.value = '';
+  amountEditorOpen.value = false;
 }
 
 function divideBill() {
@@ -60,112 +151,212 @@ function divideBill() {
     const share = splitBillAmount(requestedAmount.value, people);
     const remainder = totalAtoms % BigInt(people);
     requestedAmount.value = formatAtomsInput(share);
-    splitStatus.value = remainder ? `${remainder} base unit${remainder === 1n ? '' : 's'} left for the final share.` : 'Even split.';
+    splitStatus.value = remainder
+      ? `${remainder} base unit${remainder === 1n ? '' : 's'} left for the final share.`
+      : 'Even split.';
     requestError.value = '';
-    updatePaymentRequest();
-  } catch (error) { requestError.value = error.message; splitStatus.value = ''; }
+    updateRequestedAmount();
+  } catch (error) {
+    requestError.value = error.message;
+    splitStatus.value = '';
+  }
 }
 
 async function shareRequest() {
-  updatePaymentRequest({ requireAmount: amountEnabled.value });
-  if (requestError.value) return;
+  if (amountEditorOpen.value) updateRequestedAmount();
+  if (requestError.value || !qrValue.value) return;
+  const text = appliedAmount.value
+    ? `Pay me ${appliedAmount.value} XPI with Lotus Vase`
+    : 'Pay me with Lotus Vase';
   try {
-    if (navigator.share) await navigator.share({ title: 'Pay me with Vase', text: 'Payment request', url: paymentUri.value });
-    else await navigator.clipboard.writeText(paymentUri.value);
-    shareStatus.value = navigator.share ? 'Request shared.' : 'Request link copied.';
+    if (navigator.share) {
+      await navigator.share({ title: 'Lotus payment request', text, url: qrValue.value });
+      shareStatus.value = 'Request shared.';
+    } else {
+      await navigator.clipboard.writeText(qrValue.value);
+      shareStatus.value = 'Request link copied.';
+    }
   } catch (error) {
     if (error.name !== 'AbortError') {
-      try { await navigator.clipboard.writeText(paymentUri.value); shareStatus.value = 'Request link copied.'; }
-      catch { shareStatus.value = 'Copy this link: ' + paymentUri.value; }
+      try {
+        await navigator.clipboard.writeText(qrValue.value);
+        shareStatus.value = 'Request link copied.';
+      } catch {
+        shareStatus.value = 'Copy this link: ' + qrValue.value;
+      }
     }
   }
 }
 
-watch(() => props.address, () => {
+watch(activeAddress, () => {
   copyStatus.value = '';
   showFull.value = false;
   showQr.value = props.showQrByDefault;
-  updatePaymentRequest();
 });
-watch([qrValue, showQr], async ([address, visible], _, onCleanup) => {
+
+watch([qrValue, showQr], async ([payload, visible], _, onCleanup) => {
   let current = true;
   onCleanup(() => { current = false; });
   qrStatus.value = '';
-  if (!visible) {
+  if (!visible || !payload) {
     qr.value = '';
     return;
   }
   try {
-    const rendered = await QRCode.toDataURL(address, { errorCorrectionLevel: 'M', width: 256 });
+    const rendered = await QRCode.toDataURL(payload, { errorCorrectionLevel: 'M', width: 256 });
     if (current) qr.value = rendered;
   } catch {
     if (current) {
       qr.value = '';
-      qrStatus.value = `QR code unavailable. You can still copy the ${props.itemName}.`;
+      qrStatus.value = `QR code unavailable. You can still copy the ${activeItemName.value}.`;
     }
   }
 }, { immediate: true });
 
-updatePaymentRequest();
-
 async function copyAddress() {
+  if (!activeAddress.value) return;
   try {
-    await navigator.clipboard.writeText(props.address);
-    copyStatus.value = `${props.itemName[0].toUpperCase()}${props.itemName.slice(1)} copied.`;
+    await navigator.clipboard.writeText(activeAddress.value);
+    copyStatus.value = `${activeItemName.value[0].toUpperCase()}${activeItemName.value.slice(1)} copied.`;
   } catch {
     showFull.value = true;
     await nextTick();
     fullAddress.value?.focus();
-    copyStatus.value = `Select and copy the full ${props.itemName}.`;
+    copyStatus.value = `Select and copy the full ${activeItemName.value}.`;
   }
 }
 </script>
 
 <template>
-  <section class="receive-address" aria-label="Receiving address">
-    <div v-if="showQr" class="receive-code">
-      <div class="qr-frame">
-        <img v-if="qr" :src="qr" :alt="amountEnabled ? 'QR code for an XPI payment request' : qrLabel" class="qr" width="192" height="192">
-        <p v-else-if="qrStatus" role="status" class="small">{{ qrStatus }}</p>
-        <p v-else role="status" class="small muted">Preparing QR code…</p>
+  <section class="receive-address" aria-label="Receive Lotus XPI">
+    <div v-if="showToggle" class="receive-mode-bar">
+      <div class="segmented-slider" role="tablist" aria-label="Receive format">
+        <span
+          class="segmented-thumb"
+          :class="{ 'segmented-thumb--right': activeMode === 'address' }"
+          aria-hidden="true"
+        ></span>
+        <button
+          type="button"
+          role="tab"
+          class="segmented-option"
+          :class="{ 'segmented-option--active': activeMode === 'payment-code' }"
+          :aria-selected="activeMode === 'payment-code'"
+          @click="selectMode('payment-code')"
+        >
+          Payment code
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="segmented-option"
+          :class="{ 'segmented-option--active': activeMode === 'address' }"
+          :aria-selected="activeMode === 'address'"
+          @click="selectMode('address')"
+        >
+          Address
+        </button>
       </div>
     </div>
-    <div class="address-details">
-      <p class="address-label">{{ label }}</p>
-      <div class="address-value">
-        <CompactAddress v-if="!showFull" :address="address" />
-        <textarea v-else id="receive-address" ref="fullAddress" :value="address" readonly rows="3"
-          :aria-label="fullLabel" @focus="$event.target.select()"></textarea>
-      </div>
-      <p v-if="copyStatus" role="status" aria-live="polite" class="small receive-status">{{ copyStatus }}</p>
-      <div class="actions">
-        <button type="button" @click="copyAddress">Copy {{ itemName }}</button>
-        <button type="button" class="text-button" :aria-expanded="showFull" @click="showFull = !showFull">
-          {{ showFull ? `Show shortened ${itemName}` : `Show full ${itemName}` }}
-        </button>
-        <button v-if="!showQrByDefault" type="button" class="text-button" :aria-expanded="showQr" @click="showQr = !showQr">
-          {{ showQr ? 'Hide QR code' : 'Show QR code' }}
-        </button>
-      </div>
-      <details class="request-amount" :open="amountEnabled || Boolean(shareStatus) || Boolean(requestError)">
-        <summary class="request-summary">Request a specific amount or share link</summary>
-        <div class="request-amount-body">
-          <label class="request-toggle"><input v-model="amountEnabled" type="checkbox" @change="updatePaymentRequest"> Request a specific amount</label>
-          <template v-if="amountEnabled">
-            <label for="request-amount-xpi">Amount in XPI</label>
-            <input id="request-amount-xpi" v-model="requestedAmount" inputmode="decimal" autocomplete="off" placeholder="25" @input="updatePaymentRequest">
-            <div class="split-helper">
-              <label for="split-people">Split ÷ people</label>
-              <input id="split-people" v-model="splitPeople" type="number" min="1" max="1000" inputmode="numeric">
-              <button type="button" class="secondary" @click="divideBill">Calculate share</button>
-            </div>
-            <p v-if="splitStatus" class="small muted request-feedback" role="status">{{ splitStatus }}</p>
-            <p v-if="requestError" class="error request-feedback" role="alert">{{ requestError }}</p>
-          </template>
-          <button type="button" class="secondary" :disabled="!paymentHash" @click="shareRequest">Share Vase request</button>
-          <p v-if="shareStatus" class="small request-feedback" role="status">{{ shareStatus }}</p>
+
+    <div class="receive-layout">
+      <div v-if="showQr" class="receive-code">
+        <div class="qr-frame">
+          <img v-if="qr" :src="qr" :alt="activeQrLabel" class="qr" width="192" height="192">
+          <p v-else-if="qrStatus" role="status" class="small">{{ qrStatus }}</p>
+          <p v-else role="status" class="small muted">Preparing QR code…</p>
         </div>
-      </details>
+
+        <div class="amount-pill-row">
+          <div v-if="appliedAmount" class="amount-active-chip">
+            <button
+              type="button"
+              class="amount-chip-edit"
+              @click="openAmountEditor"
+            >
+              Requesting {{ appliedAmount }} XPI
+            </button>
+            <button
+              type="button"
+              class="amount-chip-clear"
+              aria-label="Clear requested amount"
+              @click="clearAmount"
+            >
+              ×
+            </button>
+          </div>
+          <button
+            v-else
+            type="button"
+            class="amount-pill-btn"
+            :aria-expanded="amountEditorOpen"
+            @click="openAmountEditor"
+          >
+            + Set amount
+          </button>
+        </div>
+      </div>
+
+      <div class="address-details">
+        <p class="address-label">{{ activeLabel }}</p>
+        <div class="address-value" @click="!showFull && copyAddress()">
+          <CompactAddress v-if="!showFull" :address="activeAddress" :leading-chars="10" :trailing-chars="8" />
+          <textarea
+            v-else
+            id="receive-address"
+            ref="fullAddress"
+            :value="activeAddress"
+            readonly
+            rows="3"
+            :aria-label="activeFullLabel"
+            @focus="$event.target.select()"
+          ></textarea>
+        </div>
+        <p v-if="copyStatus" role="status" aria-live="polite" class="small receive-status">{{ copyStatus }}</p>
+
+        <div class="actions">
+          <button type="button" @click="copyAddress">Copy {{ activeItemName }}</button>
+          <button type="button" class="secondary" :disabled="!qrValue || Boolean(requestError)" @click="shareRequest">
+            Share link
+          </button>
+          <button type="button" class="text-button" :aria-expanded="showFull" @click="showFull = !showFull">
+            {{ showFull ? `Shorten ${activeItemName}` : `Show full` }}
+          </button>
+          <button v-if="!showQrByDefault" type="button" class="text-button" :aria-expanded="showQr" @click="showQr = !showQr">
+            {{ showQr ? 'Hide QR code' : 'Show QR code' }}
+          </button>
+        </div>
+
+        <p v-if="shareStatus" class="small request-feedback" role="status">{{ shareStatus }}</p>
+
+        <div v-if="amountEditorOpen" class="amount-editor-card">
+          <div class="amount-editor-header">
+            <label for="request-amount-xpi">Request amount (XPI)</label>
+            <button type="button" class="text-button" @click="closeAmountEditor">Done</button>
+          </div>
+          <input
+            id="request-amount-xpi"
+            ref="amountInput"
+            v-model="requestedAmount"
+            inputmode="decimal"
+            autocomplete="off"
+            placeholder="25"
+            @input="updateRequestedAmount"
+            @keydown.enter.prevent="closeAmountEditor"
+          >
+          <div class="split-helper">
+            <label for="split-people">Split ÷ people</label>
+            <input id="split-people" v-model="splitPeople" type="number" min="1" max="1000" inputmode="numeric">
+            <button type="button" class="secondary" @click="divideBill">Calculate share</button>
+          </div>
+          <p v-if="splitStatus" class="small muted request-feedback" role="status">{{ splitStatus }}</p>
+          <p v-if="requestError" class="error request-feedback" role="alert">{{ requestError }}</p>
+        </div>
+
+        <p v-if="activeMode === 'payment-code'" class="small muted payment-code-hint">
+          Share this reusable payment code for repeat payments. Senders derive a fresh private destination for each payment automatically.
+        </p>
+      </div>
     </div>
   </section>
 </template>
@@ -177,8 +368,120 @@ async function copyAddress() {
   min-inline-size: 0;
   max-inline-size: 100%;
 }
+.receive-mode-bar {
+  display: flex;
+  justify-content: center;
+}
+.segmented-slider {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  inline-size: min(100%, 19rem);
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+}
+.segmented-thumb {
+  position: absolute;
+  inset-block: 3px;
+  inset-inline-start: 3px;
+  inline-size: calc(50% - 3px);
+  border-radius: 999px;
+  background: var(--accent, #e84393);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.segmented-thumb--right {
+  transform: translateX(100%);
+}
+.segmented-option {
+  position: relative;
+  z-index: 1;
+  min-block-size: 2.25rem;
+  padding: .35rem .85rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: .88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+.segmented-option--active {
+  color: #fff;
+}
+.receive-layout {
+  display: grid;
+  gap: .95rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
 .address-details { min-inline-size: 0; max-inline-size: 100%; }
-.receive-code { display: grid; justify-items: center; margin: 0; padding: .1rem 0 0; }
+.receive-code {
+  display: grid;
+  justify-items: center;
+  gap: .65rem;
+  margin: 0;
+  padding: .1rem 0 0;
+}
+.amount-pill-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.amount-pill-btn {
+  min-block-size: 2.1rem;
+  padding: .3rem .85rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-label, inherit);
+  font-size: .85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.amount-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.amount-active-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  padding: .15rem .35rem .15rem .75rem;
+  border-radius: 999px;
+  border: 1px solid var(--accent, #e84393);
+  background: rgba(232, 67, 147, 0.14);
+}
+.amount-chip-edit {
+  min-block-size: 1.9rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: .85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.amount-chip-clear {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.65rem;
+  block-size: 1.65rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.amount-chip-clear:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
 .address-value {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -194,41 +497,27 @@ async function copyAddress() {
 .address-label { margin: 0 0 .35rem; font-size: .88rem; color: var(--text-secondary); }
 .receive-address textarea { resize: none; block-size: 4.5rem; }
 .receive-status, .request-feedback { margin: .35rem 0 0; }
-.request-amount {
+.payment-code-hint { margin: .75rem 0 0; }
+.amount-editor-card {
+  display: grid;
+  gap: .55rem;
   margin-top: .75rem;
-  padding: .3rem .85rem;
+  padding: .75rem .85rem;
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.02);
+  background: rgba(255, 255, 255, 0.03);
 }
-.request-summary {
+.amount-editor-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 40px;
-  padding: .25rem 0;
+  gap: .5rem;
+}
+.amount-editor-header label {
+  margin: 0;
   font-size: .88rem;
   font-weight: 600;
-  color: var(--text-label);
-  list-style: none;
 }
-.request-summary::-webkit-details-marker { display: none; }
-.request-summary::after {
-  content: '›';
-  font-size: 1.15rem;
-  color: var(--text-secondary);
-  transition: transform 140ms ease;
-}
-.request-amount[open] .request-summary::after {
-  transform: rotate(90deg);
-}
-.request-amount-body {
-  display: grid;
-  gap: .55rem;
-  padding: .35rem 0 .6rem;
-  border-top: 1px solid var(--border-subtle);
-}
-.request-toggle { display: inline-flex; align-items: center; gap: .6rem; margin: 0; cursor: pointer; font-weight: 500; }
 .split-helper { display: flex; align-items: end; flex-wrap: wrap; gap: .45rem; }
 .split-helper label { width: 100%; }
 .split-helper input { max-width: 7rem; }
@@ -252,7 +541,7 @@ async function copyAddress() {
 .qr-frame .qr { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; margin: 0; }
 .qr-frame p { margin: .5rem; }
 @media (min-width: 52rem) {
-  :global(.live-wallet .receive-address) {
+  :global(.live-wallet .receive-layout) {
     display: grid;
     grid-template-columns: 12rem minmax(0, 1fr);
     gap: 1.35rem;

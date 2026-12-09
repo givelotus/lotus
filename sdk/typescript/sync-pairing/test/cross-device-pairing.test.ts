@@ -2,10 +2,13 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   encodePairingQrUri,
+  encodeUniversalPairUrl,
   formatManualPairingCode,
   isCrossDevicePairingQr,
+  isUniversalPairUrl,
   parsePairingCode,
   parsePairingCodeResult,
+  parseUniversalPairUrl,
   receiveAccountOverRelay,
   RelayPairingClient,
   sendAccountOverRelay,
@@ -383,5 +386,66 @@ describe('cross-device QR + PIN pairing codec and relay transport', () => {
       pollIntervalMs: 5,
     })
     assert.deepEqual(result, { ok: false, reason: 'expired' })
+  })
+
+  it('encodes and parses zero-secret https://xpi.cash/p short pairing URLs compatible with Dart Vase', () => {
+    const defaultUrl = encodeUniversalPairUrl({
+      sessionId: sampleSid,
+      bouncerUrl: 'https://wallet.lotus.net',
+    })
+    assert.equal(defaultUrl, `https://xpi.cash/p?v=1&s=${sampleSid}`)
+    assert.equal(isUniversalPairUrl(defaultUrl), true)
+    assert.deepEqual(parseUniversalPairUrl(defaultUrl), {
+      ok: true,
+      value: { sessionId: sampleSid },
+    })
+
+    const customUrl = encodeUniversalPairUrl({
+      sessionId: sampleSid,
+      bouncerUrl: 'https://pair.example.org/',
+    })
+    assert.equal(
+      customUrl,
+      `https://xpi.cash/p?v=1&s=${sampleSid}&b=https%3A%2F%2Fpair.example.org`,
+    )
+    assert.deepEqual(parseUniversalPairUrl(customUrl), {
+      ok: true,
+      value: {
+        sessionId: sampleSid,
+        relayBaseUrl: 'https://pair.example.org',
+      },
+    })
+
+    // Long universal link form with scheme and session params
+    const longLink = `https://wallet.lotus.net/pair?v=1&scheme=${encodeURIComponent(VASE_SCHEME)}&session=${sampleSid}&bouncer=https%3A%2F%2Fpair.example.org`
+    assert.equal(isUniversalPairUrl(longLink), true)
+    assert.deepEqual(
+      parsePairingCodeResult(longLink, { scheme: VASE_SCHEME, separatePin: '482 910' }),
+      {
+        ok: true,
+        value: {
+          sessionId: sampleSid,
+          pin: '482910',
+          scheme: VASE_SCHEME,
+          relayBaseUrl: 'https://pair.example.org',
+        },
+      },
+    )
+
+    // Rejects any secret/PIN embedded in universal link URL
+    const withPin = `https://xpi.cash/p?v=1&s=${sampleSid}&p=123456`
+    const secretRes = parseUniversalPairUrl(withPin)
+    assert.equal(secretRes.ok, false)
+    assert.equal(secretRes.reason, 'secret-in-url')
+    assert.equal(
+      parsePairingCodeResult(withPin, { scheme: VASE_SCHEME, separatePin: '123456' }).ok,
+      false,
+    )
+
+    // Rejects mismatched scheme parameter
+    const wrongScheme = `https://xpi.cash/p?v=1&s=${sampleSid}&scheme=other-app:v1`
+    const mismatch = parseUniversalPairUrl(wrongScheme, { scheme: VASE_SCHEME })
+    assert.equal(mismatch.ok, false)
+    assert.equal(mismatch.reason, 'domain-mismatch')
   })
 })
