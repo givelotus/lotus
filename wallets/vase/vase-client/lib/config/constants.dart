@@ -100,6 +100,15 @@ class UnifiedBackendEndpoints {
     }
     return Uri.parse(base);
   }
+
+  /// Unified AVU / USD / XPI oracle rates endpoint (`GET /api/oracle/v1/rates`).
+  Uri oracleRatesUri({int? atUnixSec}) {
+    final uri = Uri.parse('${_trimSlash(walletOrigin)}/api/oracle/v1/rates');
+    if (atUnixSec != null) {
+      return uri.replace(queryParameters: {'at': atUnixSec.toString()});
+    }
+    return uri;
+  }
 }
 
 const unifiedBackendEndpoints = UnifiedBackendEndpoints();

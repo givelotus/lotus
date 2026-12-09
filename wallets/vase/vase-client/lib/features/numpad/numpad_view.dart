@@ -86,9 +86,11 @@ class NumpadView extends HookWidget {
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                unit.value == AmountUnit.xpi
-                                    ? '${numpadModel.value} XPI'
-                                    : '\$${numpadModel.value} USD',
+                                switch (unit.value) {
+                                  AmountUnit.xpi => '${numpadModel.value} XPI',
+                                  AmountUnit.avu => '${numpadModel.value} AVU',
+                                  AmountUnit.usd => '\$${numpadModel.value} USD',
+                                },
                                 key: const ValueKey('calculator-result'),
                                 style: const TextStyle(
                                   fontSize: 60,
@@ -166,9 +168,7 @@ class NumpadView extends HookWidget {
                         unit: unit.value,
                         onToggle: () {
                           HapticFeedback.selectionClick();
-                          unit.value = unit.value == AmountUnit.xpi
-                              ? AmountUnit.usd
-                              : AmountUnit.xpi;
+                          unit.value = unit.value.next;
                         },
                       ),
                       const SizedBox(width: 8),
@@ -410,7 +410,7 @@ class NumpadView extends HookWidget {
 }
 
 /// Resolves the current calculator entry into Lotus base units (atoms),
-/// converting from USD using [rate] when [unit] is [AmountUnit.usd].
+/// converting from AVU (`1 AVU ≡ 1 kWh`) or USD (via AVU) using [rate].
 BigInt? resolveNumpadAmountAtoms(
   NumpadModel numpadModel,
   AmountUnit unit,
@@ -420,9 +420,13 @@ BigInt? resolveNumpadAmountAtoms(
     return numpadModel.amount;
   }
   if (numpadModel.error != null || rate == null) return null;
-  final usdValue = double.tryParse(numpadModel.value);
-  if (usdValue == null || !usdValue.isFinite || usdValue < 0) return null;
-  return rate.usdToAtoms(usdValue);
+  final entered = double.tryParse(numpadModel.value);
+  if (entered == null || !entered.isFinite || entered < 0) return null;
+  return switch (unit) {
+    AmountUnit.xpi => numpadModel.amount,
+    AmountUnit.avu => rate.avuToAtoms(entered),
+    AmountUnit.usd => rate.usdToAtoms(entered),
+  };
 }
 
 class _UnitTogglePill extends StatelessWidget {
@@ -433,12 +437,31 @@ class _UnitTogglePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isXpi = unit == AmountUnit.xpi;
+    Widget label(String text, AmountUnit target) => Text(
+      text,
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        color: unit == target
+            ? LotusTokens.darkAccentPrimary
+            : LotusTokens.darkInkMuted,
+      ),
+    );
+    const sep = Padding(
+      padding: EdgeInsets.symmetric(horizontal: 3),
+      child: Text(
+        '·',
+        style: TextStyle(
+          fontSize: 12,
+          color: LotusTokens.darkInkSecondary,
+        ),
+      ),
+    );
     return Material(
       color: LotusTokens.darkSurfaceSubtle,
       shape: StadiumBorder(
         side: BorderSide(
-          color: isXpi
+          color: unit == AmountUnit.xpi
               ? LotusTokens.darkBorderDefault
               : LotusTokens.darkAccentPrimary,
         ),
@@ -448,40 +471,15 @@ class _UnitTogglePill extends StatelessWidget {
         onTap: onToggle,
         customBorder: const StadiumBorder(),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'XPI',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: isXpi
-                      ? LotusTokens.darkAccentPrimary
-                      : LotusTokens.darkInkMuted,
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  '⇄',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: LotusTokens.darkInkSecondary,
-                  ),
-                ),
-              ),
-              Text(
-                'USD',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: !isXpi
-                      ? LotusTokens.darkAccentPrimary
-                      : LotusTokens.darkInkMuted,
-                ),
-              ),
+              label('XPI', AmountUnit.xpi),
+              sep,
+              label('AVU', AmountUnit.avu),
+              sep,
+              label('USD', AmountUnit.usd),
             ],
           ),
         ),
@@ -507,24 +505,54 @@ class _ConvertedEquivalentRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final rateLabel = isStale ? 'Stale rate' : 'Reference rate';
     String? line;
-    if (unit == AmountUnit.usd) {
-      if (rate == null) {
-        line = 'Rate unavailable · Switch to XPI to send';
+    final snap = rate;
+    if (unit == AmountUnit.xpi) {
+      if (snap == null || (!snap.hasAvuRate && !snap.hasUsdRate)) {
+        line = 'Rates unavailable';
       } else {
-        final atoms = resolveNumpadAmountAtoms(numpadModel, unit, rate);
-        final formatted = formatAmount(
+        final atoms = numpadModel.amount ?? BigInt.zero;
+        final parts = <String>[];
+        final avu = snap.atomsToAvu(atoms);
+        if (avu != null) parts.add('≈ ${AvuRateSnapshot.formatAvu(avu)}');
+        final usd = snap.atomsToUsd(atoms);
+        if (usd != null) parts.add('≈ ${AvuRateSnapshot.formatUsd(usd)} USD');
+        line = '${parts.join(' · ')} · $rateLabel';
+      }
+    } else if (unit == AmountUnit.avu) {
+      if (snap == null || !snap.hasAvuRate) {
+        line = 'Rates unavailable · Switch to XPI to send';
+      } else {
+        final atoms = resolveNumpadAmountAtoms(numpadModel, unit, snap);
+        final formattedXpi = formatAmount(
           amount: atoms ?? BigInt.zero,
           maximumFractionDigits: 6,
         );
-        line = '≈ $formatted · $rateLabel';
+        final enteredAvu = double.tryParse(numpadModel.value) ?? 0;
+        final usd = snap.avuToUsd(enteredAvu);
+        final parts = <String>[
+          '≈ $formattedXpi',
+          if (usd != null) '≈ ${AvuRateSnapshot.formatUsd(usd)} USD',
+        ];
+        line = '${parts.join(' · ')} · $rateLabel';
       }
-    } else if (rate != null) {
-      final atoms = numpadModel.amount ?? BigInt.zero;
-      final usdText = AvuRateSnapshot.formatUsd(rate!.atomsToUsd(atoms));
-      line = '≈ $usdText USD · $rateLabel';
+    } else {
+      if (snap == null || !snap.hasUsdRate) {
+        line = 'Rates unavailable · Switch to XPI to send';
+      } else {
+        final atoms = resolveNumpadAmountAtoms(numpadModel, unit, snap);
+        final formattedXpi = formatAmount(
+          amount: atoms ?? BigInt.zero,
+          maximumFractionDigits: 6,
+        );
+        final enteredUsd = double.tryParse(numpadModel.value) ?? 0;
+        final avu = snap.usdToAvu(enteredUsd);
+        final parts = <String>[
+          '≈ $formattedXpi',
+          if (avu != null) '≈ ${AvuRateSnapshot.formatAvu(avu)}',
+        ];
+        line = '${parts.join(' · ')} · $rateLabel';
+      }
     }
-
-    if (line == null) return const SizedBox.shrink();
 
     return Padding(
       padding: const EdgeInsets.only(top: 2),
@@ -536,7 +564,7 @@ class _ConvertedEquivalentRow extends StatelessWidget {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w500,
-            color: isStale
+            color: (snap == null || isStale)
                 ? LotusTokens.darkSemanticWarning
                 : LotusTokens.darkInkSecondary,
           ),

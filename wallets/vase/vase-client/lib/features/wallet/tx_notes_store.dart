@@ -36,33 +36,59 @@ String normalizeTxTag(String raw) {
 
 String _normalizeTxid(String txid) => txid.trim().toLowerCase();
 
-double? normalizeReferenceUsdPerXpi(double? raw) {
+double? normalizeReferenceRate(double? raw) {
   if (raw == null || !raw.isFinite || raw <= 0) return null;
   return raw;
 }
 
+double? normalizeReferenceUsdPerXpi(double? raw) => normalizeReferenceRate(raw);
+
 /// Private per-transaction metadata (`note`, optional `tag`, and optional
-/// `referenceUsdPerXpi` fair-market basis) kept strictly on device and never
-/// broadcast on-chain.
+/// AVU/USD fair-market basis) kept strictly on device and never broadcast
+/// on-chain.
 class TxAnnotation {
   const TxAnnotation({
     this.note = '',
     this.tag = '',
     this.referenceUsdPerXpi,
+    this.referenceAvuPerXpi,
+    this.referenceAvuPerUsd,
   });
 
   final String note;
   final String tag;
   final double? referenceUsdPerXpi;
+  final double? referenceAvuPerXpi;
+  final double? referenceAvuPerUsd;
+
+  /// Effective USD per 1 XPI, derived via `referenceAvuPerXpi / referenceAvuPerUsd`
+  /// when both AVU basis rates are present, falling back to [referenceUsdPerXpi].
+  double? get effectiveUsdPerXpi {
+    if (referenceAvuPerXpi != null &&
+        referenceAvuPerUsd != null &&
+        referenceAvuPerXpi!.isFinite &&
+        referenceAvuPerUsd!.isFinite &&
+        referenceAvuPerXpi! > 0 &&
+        referenceAvuPerUsd! > 0) {
+      return referenceAvuPerXpi! / referenceAvuPerUsd!;
+    }
+    return referenceUsdPerXpi;
+  }
 
   bool get isEmpty =>
-      note.isEmpty && tag.isEmpty && referenceUsdPerXpi == null;
+      note.isEmpty &&
+      tag.isEmpty &&
+      referenceUsdPerXpi == null &&
+      referenceAvuPerXpi == null &&
+      referenceAvuPerUsd == null;
   bool get isNotEmpty => !isEmpty;
 
   Map<String, dynamic> toJson() => {
     if (note.isNotEmpty) 'note': note,
     if (tag.isNotEmpty) 'tag': tag,
     if (referenceUsdPerXpi != null) 'referenceUsdPerXpi': referenceUsdPerXpi,
+    if (referenceAvuPerXpi != null) 'referenceAvuPerXpi': referenceAvuPerXpi,
+    if (referenceAvuPerUsd != null) 'referenceAvuPerUsd': referenceAvuPerUsd,
   };
 
   @override
@@ -70,10 +96,18 @@ class TxAnnotation {
       other is TxAnnotation &&
       other.note == note &&
       other.tag == tag &&
-      other.referenceUsdPerXpi == referenceUsdPerXpi;
+      other.referenceUsdPerXpi == referenceUsdPerXpi &&
+      other.referenceAvuPerXpi == referenceAvuPerXpi &&
+      other.referenceAvuPerUsd == referenceAvuPerUsd;
 
   @override
-  int get hashCode => Object.hash(note, tag, referenceUsdPerXpi);
+  int get hashCode => Object.hash(
+    note,
+    tag,
+    referenceUsdPerXpi,
+    referenceAvuPerXpi,
+    referenceAvuPerUsd,
+  );
 }
 
 /// Strictly private, device-local per-transaction annotations (`{ note, tag }`).
@@ -144,10 +178,20 @@ class TxNotesStore extends ChangeNotifier {
               final rate = rateRaw is num
                   ? normalizeReferenceUsdPerXpi(rateRaw.toDouble())
                   : null;
+              final avuPerXpiRaw = val['referenceAvuPerXpi'];
+              final avuPerXpi = avuPerXpiRaw is num
+                  ? normalizeReferenceRate(avuPerXpiRaw.toDouble())
+                  : null;
+              final avuPerUsdRaw = val['referenceAvuPerUsd'];
+              final avuPerUsd = avuPerUsdRaw is num
+                  ? normalizeReferenceRate(avuPerUsdRaw.toDouble())
+                  : null;
               final ann = TxAnnotation(
                 note: note,
                 tag: tag,
                 referenceUsdPerXpi: rate,
+                referenceAvuPerXpi: avuPerXpi,
+                referenceAvuPerUsd: avuPerUsd,
               );
               if (ann.isNotEmpty) {
                 _annotations[txid] = ann;
@@ -169,6 +213,8 @@ class TxNotesStore extends ChangeNotifier {
     String note = '',
     String tag = '',
     double? referenceUsdPerXpi,
+    double? referenceAvuPerXpi,
+    double? referenceAvuPerUsd,
   }) async {
     final key = _normalizeTxid(txid);
     if (key.isEmpty) return null;
@@ -176,6 +222,8 @@ class TxNotesStore extends ChangeNotifier {
       note: normalizeTxNote(note),
       tag: normalizeTxTag(tag),
       referenceUsdPerXpi: normalizeReferenceUsdPerXpi(referenceUsdPerXpi),
+      referenceAvuPerXpi: normalizeReferenceRate(referenceAvuPerXpi),
+      referenceAvuPerUsd: normalizeReferenceRate(referenceAvuPerUsd),
     );
     if (clean.isEmpty) {
       await clearAnnotation(key);
@@ -194,6 +242,8 @@ class TxNotesStore extends ChangeNotifier {
       note: rawNote,
       tag: existing?.tag ?? '',
       referenceUsdPerXpi: existing?.referenceUsdPerXpi,
+      referenceAvuPerXpi: existing?.referenceAvuPerXpi,
+      referenceAvuPerUsd: existing?.referenceAvuPerUsd,
     );
     return updated?.note ?? '';
   }

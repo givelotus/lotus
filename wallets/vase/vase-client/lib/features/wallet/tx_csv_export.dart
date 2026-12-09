@@ -6,7 +6,7 @@ import 'package:vase/features/wallet/wallet_view.dart';
 import 'package:vase/utils/currency.dart';
 
 const txCsvHeader =
-    'date_utc,date_local,direction,amount_xpi,status,counterparty,tag,note,txid,reference_usd_per_xpi,value_usd';
+    'date_utc,date_local,direction,amount_xpi,status,counterparty,tag,note,txid,reference_avu_per_xpi,value_avu,reference_avu_per_usd,reference_usd_per_xpi,value_usd';
 
 const _shareChannel = MethodChannel('net.lotus.vase/share');
 const _formulaPrefixChars = {'=', '+', '-', '@', '\t', '\r'};
@@ -59,12 +59,26 @@ String buildTransactionsCsv(
     final ann = notesStore?.annotationFor(entry.txid);
     final tag = ann?.tag ?? '';
     final note = ann?.note ?? entry.memo ?? '';
-    final rate = ann?.referenceUsdPerXpi;
-    final hasRate = rate != null && rate.isFinite && rate > 0;
-    final refRateStr = hasRate ? _formatReferenceRate(rate) : '';
-    final valueUsdStr = hasRate
-        ? ((entry.amountAtoms.toDouble() / lotusUnit.toDouble()) * rate)
-              .toStringAsFixed(2)
+    final signedXpi = entry.amountAtoms.toDouble() / lotusUnit.toDouble();
+    final avuPerXpi = ann?.referenceAvuPerXpi;
+    final hasAvuPerXpi =
+        avuPerXpi != null && avuPerXpi.isFinite && avuPerXpi > 0;
+    final refAvuPerXpiStr = hasAvuPerXpi ? _formatReferenceRate(avuPerXpi) : '';
+    final valueAvuStr = hasAvuPerXpi
+        ? _formatReferenceRate(signedXpi * avuPerXpi)
+        : '';
+
+    final avuPerUsd = ann?.referenceAvuPerUsd;
+    final hasAvuPerUsd =
+        avuPerUsd != null && avuPerUsd.isFinite && avuPerUsd > 0;
+    final refAvuPerUsdStr = hasAvuPerUsd ? _formatReferenceRate(avuPerUsd) : '';
+
+    final usdPerXpi = ann?.effectiveUsdPerXpi;
+    final hasUsdRate =
+        usdPerXpi != null && usdPerXpi.isFinite && usdPerXpi > 0;
+    final refUsdPerXpiStr = hasUsdRate ? _formatReferenceRate(usdPerXpi) : '';
+    final valueUsdStr = hasUsdRate
+        ? (signedXpi * usdPerXpi).toStringAsFixed(2)
         : '';
 
     final row = [
@@ -77,7 +91,10 @@ String buildTransactionsCsv(
       escapeCsvField(tag),
       escapeCsvField(note),
       escapeCsvField(entry.txid, preventFormulaInjection: false),
-      escapeCsvField(refRateStr, preventFormulaInjection: false),
+      escapeCsvField(refAvuPerXpiStr, preventFormulaInjection: false),
+      escapeCsvField(valueAvuStr, preventFormulaInjection: false),
+      escapeCsvField(refAvuPerUsdStr, preventFormulaInjection: false),
+      escapeCsvField(refUsdPerXpiStr, preventFormulaInjection: false),
       escapeCsvField(valueUsdStr, preventFormulaInjection: false),
     ].join(',');
     buffer.write('$row\r\n');
