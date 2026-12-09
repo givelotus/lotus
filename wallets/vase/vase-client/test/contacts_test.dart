@@ -16,6 +16,11 @@ import 'package:vase/features/send/send_model.dart';
 import 'secure_storage_test.dart' show MemoryStorage;
 
 import 'package:lotus_dart/lotus.dart' show Address, NetworkType;
+import 'package:lotus_dart/nakamoto.dart'
+    show
+        LotusPaymentCodeNetwork,
+        deriveLotusPaymentCodeKeys,
+        encodeLotusPaymentCodeAddress;
 import 'package:lotus_dart/v2.dart' show V2Network;
 
 import 'support/v2_fixture.dart';
@@ -133,20 +138,27 @@ void main() {
       expect(phone.requests, [true]);
       expect(find.text('Phone Alice'), findsOneWidget);
 
-      // Saving a linked phone contact stays local to Vase with no OS write-back option.
+      // Saving a linked phone contact shows the sync helper and writes back cleanly.
       await tester.tap(find.text('Phone Alice'));
       await tester.pumpAndSettle();
       expect(find.byType(CheckboxListTile), findsNothing);
       expect(find.text('Also update phone contact'), findsNothing);
+      expect(
+        find.text('Saves to Vase and updates this phone contact.'),
+        findsOneWidget,
+      );
       await tester.enterText(
-        find.widgetWithText(TextField, 'Lotus address'),
+        find.widgetWithText(TextField, 'Payment code or address'),
         address,
       );
-      await tester.tap(find.widgetWithText(TextButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lotus address'), findsOneWidget);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
       await tester.pumpAndSettle();
       expect(find.text('Save address to phone contact?'), findsNothing);
       expect(model.contacts.single.address, address);
       expect(model.contacts.single.deviceContactId, 'phone-a');
+      expect(phone.writes, [('phone-a', address)]);
       expect(storage.values['seed'], 'untouched wallet fixture');
 
       // Saved contact popup menu must not offer OS write-back.
@@ -379,7 +391,9 @@ void main() {
       await tester.pump();
       expect(
         tester
-            .widget<TextField>(find.widgetWithText(TextField, 'Lotus address'))
+            .widget<TextField>(
+              find.widgetWithText(TextField, 'Payment code or address'),
+            )
             .controller!
             .text,
         address,
@@ -388,8 +402,8 @@ void main() {
       addTearDown(tester.view.resetViewInsets);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.ensureVisible(find.widgetWithText(TextButton, 'Save'));
-      await tester.tap(find.widgetWithText(TextButton, 'Save'));
+      await tester.ensureVisible(find.widgetWithText(OutlinedButton, 'Save'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
       await tester.pumpAndSettle();
       expect(model.contacts.single.name, 'Keyboard Alice');
       expect(model.contacts.single.address, address);
@@ -433,10 +447,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Alice');
       await tester.enterText(
-        find.widgetWithText(TextField, 'Lotus address'),
+        find.widgetWithText(TextField, 'Payment code or address'),
         address,
       );
-      await tester.tap(find.widgetWithText(TextButton, 'Save'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
       await tester.pumpAndSettle();
       expect(find.text('Alice'), findsOneWidget);
       expect(find.byTooltip('Import phone contact'), findsNothing);
@@ -460,6 +474,106 @@ void main() {
         jsonDecode(storage.values[contactsStorageKey]!)['contacts'],
         hasLength(1),
       );
+    },
+  );
+
+  testWidgets(
+    'contact bottom sheet supports Paste, live Payment code badge, initials avatar, and Save & Pay',
+    (tester) async {
+      await model.load();
+      final payCodeKeys = deriveLotusPaymentCodeKeys(
+        Uint8List.fromList(List.filled(64, 7)),
+      );
+      final payCode = encodeLotusPaymentCodeAddress(
+        LotusPaymentCodeNetwork.regtest,
+        payCodeKeys.code,
+      );
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            if (call.method == 'Clipboard.getData') {
+              return <String, dynamic>{'text': payCode};
+            }
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      final send = SendModel()..setPayment('stale', BigInt.from(123));
+      final router = GoRouter(
+        initialLocation: '/contacts',
+        routes: [
+          GoRoute(
+            path: '/contacts',
+            builder: (_, _) =>
+                ContactsPage(model: model, deviceContacts: _DeviceContacts()),
+          ),
+          GoRoute(
+            path: '/send',
+            builder: (_, _) => const Scaffold(body: Text('Send flow')),
+          ),
+        ],
+      );
+      addTearDown(() {
+        router.dispose();
+        send.dispose();
+      });
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<SendModel>.value(
+          value: send,
+          child: MaterialApp.router(
+            routerConfig: router,
+            theme: AppTheme.lotusTheme,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Add contact'));
+      await tester.pumpAndSettle();
+
+      // Modal bottom sheet (not AlertDialog), no phone sync helper for standalone contact.
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Add contact'), findsOneWidget);
+      expect(
+        find.text('Saves to Vase and updates this phone contact.'),
+        findsNothing,
+      );
+
+      // Save & Pay is disabled until a valid destination is entered.
+      final saveAndPayFinder = find.widgetWithText(ElevatedButton, 'Save & Pay');
+      expect(
+        tester.widget<ElevatedButton>(saveAndPayFinder).onPressed,
+        isNull,
+      );
+
+      // Typing a name updates the initials avatar badge live.
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Name'),
+        'Alice Smith',
+      );
+      await tester.pump();
+      expect(find.text('AS'), findsOneWidget);
+
+      // Inline Paste fills the destination and activates the live Payment code badge + Save & Pay.
+      await tester.tap(find.widgetWithText(TextButton, 'Paste'));
+      await tester.pumpAndSettle();
+      expect(find.text('Payment code'), findsOneWidget);
+      expect(
+        tester.widget<ElevatedButton>(saveAndPayFinder).onPressed,
+        isNotNull,
+      );
+
+      // Tapping Save & Pay saves the contact and navigates directly to /send prefilled.
+      await tester.tap(saveAndPayFinder);
+      await tester.pumpAndSettle();
+      expect(find.text('Send flow'), findsOneWidget);
+      expect(model.contacts.single.name, 'Alice Smith');
+      expect(model.contacts.single.address, payCode);
+      expect(send.address, payCode);
+      expect(send.amount, BigInt.zero);
     },
   );
 }
