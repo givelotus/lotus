@@ -99,6 +99,13 @@ Lotus owns the Nakamoto TypeScript SDK. CashWeb and the web/desktop wallet live 
 
 ---
 
+## CI & Deployment Ownership (TeamCity)
+
+- **`web/lotus-net/` & `web/lotus-ui/` (`lotus.net`):** TeamCity (`chancellordev/chancellor.dev` → `Lotus_WebSitePromoteProd`) automatically builds, stages, smoke-tests, and promotes to Cloudflare Pages production (`lotus.net`) on merge to `main`. **Do NOT run manual `wrangler pages deploy` commands unless the user explicitly asks.**
+- **Vase / Explorer / Citizens (`Lotus_AppsPromoteProd`):** TeamCity owns image builds and GKE/Pages promotion; production promotion is operator-gated. Do not manually push or deploy production services.
+
+---
+
 ## Historical notes
 
 Earlier findings live in `docs/archive/project-notes-2026-10.md`. They cover the Lotus V1
