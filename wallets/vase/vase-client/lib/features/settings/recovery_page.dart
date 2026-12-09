@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/lotus_tokens.dart';
-import 'package:vase/crypto/codex32.dart' as bip93;
+import 'package:vase/crypto/recovery_code.dart' as lrc;
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/recovery_material.dart';
 
@@ -128,7 +128,7 @@ class _RecoveryPageState extends State<RecoveryPage>
         throw StateError('Wallet unavailable');
       }
       final scheme = _schemes[_scheme];
-      final shares = encodeWalletCodex32Shares(
+      final shares = encodeWalletRecoveryShares(
         material,
         _wallet!.password ?? '',
         threshold: scheme.$1,
@@ -168,15 +168,15 @@ class _RecoveryPageState extends State<RecoveryPage>
     }
     if (tokens.length == 1) {
       final token = tokens.first;
-      if (!bip93.validateCodex32Checksum(token)) {
+      if (!lrc.validateRecoveryCodeChecksum(token)) {
         return (
           state: _ChecksumState.invalid,
           message: 'Invalid recovery code checksum',
         );
       }
       try {
-        final decoded = bip93.decodeCodex32(token);
-        if (decoded.threshold == 0 && decoded.index == bip93.codex32SecretIndex) {
+        final decoded = lrc.decodeRecoveryCode(token);
+        if (decoded.threshold == 0 && decoded.index == lrc.recoveryCodeSecretIndex) {
           return (
             state: _ChecksumState.valid,
             message: 'Valid Recovery Code',
@@ -196,7 +196,7 @@ class _RecoveryPageState extends State<RecoveryPage>
     }
 
     for (var i = 0; i < tokens.length; i++) {
-      if (!bip93.validateCodex32Checksum(tokens[i])) {
+      if (!lrc.validateRecoveryCodeChecksum(tokens[i])) {
         return (
           state: _ChecksumState.invalid,
           message: 'Share ${i + 1} has an invalid checksum',
@@ -204,8 +204,8 @@ class _RecoveryPageState extends State<RecoveryPage>
       }
     }
     try {
-      final parsed = <bip93.Codex32Share>[
-        for (final t in tokens) bip93.decodeCodex32(t),
+      final parsed = <lrc.RecoveryShare>[
+        for (final t in tokens) lrc.decodeRecoveryCode(t),
       ];
       final first = parsed.first;
       if (first.threshold == 0) {
@@ -225,7 +225,7 @@ class _RecoveryPageState extends State<RecoveryPage>
                 'Mismatched share ID "${share.identifier}" (expected ID ${first.identifier})',
           );
         }
-        if (share.index == bip93.codex32SecretIndex) {
+        if (share.index == lrc.recoveryCodeSecretIndex) {
           return (
             state: _ChecksumState.invalid,
             message: 'Unexpected secret share index "s"',
@@ -252,7 +252,7 @@ class _RecoveryPageState extends State<RecoveryPage>
               'Too many shares: enter exactly ${first.threshold} shares (ID ${first.identifier})',
         );
       }
-      materialFromCodex32Input(raw);
+      materialFromRecoveryInput(raw);
       return (
         state: _ChecksumState.valid,
         message:
@@ -278,7 +278,7 @@ class _RecoveryPageState extends State<RecoveryPage>
           text.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList(),
         );
       } else {
-        material = materialFromCodex32Input(text);
+        material = materialFromRecoveryInput(text);
       }
     } catch (_) {
       setState(
@@ -347,7 +347,7 @@ class _RecoveryPageState extends State<RecoveryPage>
               ? materialFromShares(
                   text.trim().split(RegExp(r'\s+')),
                 )
-              : materialFromCodex32Input(text);
+              : materialFromRecoveryInput(text);
           final expected = walletSeedBytes(_material!, _password ?? '');
           final actual = walletSeedBytes(restored, '');
           try {
@@ -440,7 +440,7 @@ class _RecoveryPageState extends State<RecoveryPage>
                       ),
                       child: SelectableText(
                         _recoveryCode!,
-                        key: const ValueKey('codex32-recovery-code'),
+                        key: const ValueKey('lotus-recovery-code'),
                         style: const TextStyle(
                           fontFamily: 'monospace',
                           color: LotusTokens.darkInkPrimary,

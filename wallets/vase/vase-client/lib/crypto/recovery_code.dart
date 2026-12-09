@@ -1,11 +1,11 @@
-// Byte-for-byte BIP-93 Codex32 codec and GF(32) Shamir secret sharing in Dart,
-// matching `sdk/typescript/codex32/` and `wallets/vase-web/src/recovery-code.js`.
+// Lotus Recovery Code (LRC-1) codec and GF(32) threshold recovery-share engine in Dart,
+// matching `sdk/typescript/recovery-code/` and `wallets/vase-web/src/recovery-code.js`.
 
 import 'dart:math';
 import 'dart:typed_data';
 
-const String codex32Charset = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
-const String codex32SecretIndex = 's';
+const String recoveryCodeCharset = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+const String recoveryCodeSecretIndex = 's';
 const String vaseRecoveryIdentifier = 'vase';
 
 const int _regularChecksumLength = 13;
@@ -37,18 +37,18 @@ final List<BigInt> _longGenerators = <BigInt>[
   BigInt.parse('1887f74f8dc71b10651', radix: 16),
 ];
 
-final List<String> codex32ShareIndices = <String>[
-  for (var i = 0; i < codex32Charset.length; i++)
-    if (codex32Charset[i] != codex32SecretIndex) codex32Charset[i],
+final List<String> recoveryCodeShareIndices = <String>[
+  for (var i = 0; i < recoveryCodeCharset.length; i++)
+    if (recoveryCodeCharset[i] != recoveryCodeSecretIndex) recoveryCodeCharset[i],
 ];
 
-class Codex32FormatException extends FormatException {
-  const Codex32FormatException(this.code, super.message);
+class RecoveryCodeFormatException extends FormatException {
+  const RecoveryCodeFormatException(this.code, super.message);
   final String code;
 }
 
-class Codex32Share {
-  const Codex32Share({
+class RecoveryShare {
+  const RecoveryShare({
     required this.threshold,
     required this.identifier,
     required this.index,
@@ -63,7 +63,7 @@ class Codex32Share {
   final Uint8List? seed;
 }
 
-int _valueOf(String ch) => codex32Charset.indexOf(ch);
+int _valueOf(String ch) => recoveryCodeCharset.indexOf(ch);
 
 bool _validIdentifier(String id) {
   if (id.length != 4) return false;
@@ -178,9 +178,9 @@ Uint8List _groupsToBytes(List<int> groups) {
     }
   }
   if (!_supportedSecretBytes.contains(out.length)) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'unsupported-length',
-      'Unsupported Codex32 secret length',
+      'Unsupported Recovery Code secret length',
     );
   }
   return Uint8List.fromList(out);
@@ -246,48 +246,48 @@ String _encodeGroups(
   final check = _computeChecksum(values);
   final sb = StringBuffer('ms1');
   for (final v in values) {
-    sb.write(codex32Charset[v]);
+    sb.write(recoveryCodeCharset[v]);
   }
   for (final v in check) {
-    sb.write(codex32Charset[v]);
+    sb.write(recoveryCodeCharset[v]);
   }
   final encoded = sb.toString();
   if (encoded.length > _maxStringLength) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'unsupported-length',
-      'Encoded Codex32 string exceeds maximum length',
+      'Encoded Recovery Code string exceeds maximum length',
     );
   }
   return encoded;
 }
 
-/// Encodes a pinned BIP-93 secret (16, 20, 24, 28, 32, or 64 bytes) at index `s`.
-String encodeCodex32({
+/// Encodes a Lotus Recovery Code (LRC-1) secret (16, 20, 24, 28, 32, or 64 bytes) at index `s`.
+String encodeRecoveryCode({
   required int threshold,
   required String identifier,
-  String index = codex32SecretIndex,
+  String index = recoveryCodeSecretIndex,
   required Uint8List secret,
 }) {
   if (!_supportedSecretBytes.contains(secret.length)) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'unsupported-length',
       'Secret must be 16, 20, 24, 28, 32, or 64 bytes',
     );
   }
   if (_parseThreshold('$threshold') != threshold) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'invalid-threshold',
       'Threshold must be 0 or 2..9',
     );
   }
   if (!_validIdentifier(identifier)) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'invalid-identifier',
       'Identifier must be 4 valid Bech32 characters',
     );
   }
-  if (index != codex32SecretIndex) {
-    throw const Codex32FormatException(
+  if (index != recoveryCodeSecretIndex) {
+    throw const RecoveryCodeFormatException(
       'invalid-index',
       'Raw secret encoding requires share index "s"',
     );
@@ -296,8 +296,8 @@ String encodeCodex32({
   return _encodeGroups(threshold, identifier, index, groups);
 }
 
-/// Validates a BIP-93 regular (13-char) or long (15-char) Codex32 checksum.
-bool validateCodex32Checksum(String text) {
+/// Validates a Lotus Recovery Code (LRC-1) regular (13-char) or long (15-char) checksum.
+bool validateRecoveryCodeChecksum(String text) {
   final checksumLength = _checksumLengthForEncodedLength(text.length);
   if (checksumLength == null) return false;
   if (text != text.toLowerCase() && text != text.toUpperCase()) return false;
@@ -314,78 +314,78 @@ bool validateCodex32Checksum(String text) {
       _validChecksum(values, checksumLength);
 }
 
-/// Strictly decodes one uniformly-cased pinned BIP-93 Codex32 string.
-Codex32Share decodeCodex32(String text) {
+/// Strictly decodes one uniformly-cased pinned Lotus Recovery Code (LRC-1) string.
+RecoveryShare decodeRecoveryCode(String text) {
   final checksumLength = _checksumLengthForEncodedLength(text.length);
   if (checksumLength == null ||
       text.length > _maxStringLength ||
       !_supportedEncodedLengths.contains(text.length)) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'unsupported-length',
-      'Unsupported Codex32 string length',
+      'Unsupported Recovery Code string length',
     );
   }
   if (text != text.toLowerCase() && text != text.toUpperCase()) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'bad-format',
-      'Mixed-case Codex32 string is invalid',
+      'Mixed-case Recovery Code string is invalid',
     );
   }
   final canonical = text.toLowerCase();
   if (!canonical.startsWith('ms1')) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'bad-format',
-      'Codex32 string must start with "ms1"',
+      'Recovery Code string must start with "ms1"',
     );
   }
   final data = canonical.substring(3);
   if (data.length < 6 + checksumLength) {
-    throw const Codex32FormatException('bad-format', 'Codex32 string too short');
+    throw const RecoveryCodeFormatException('bad-format', 'Recovery Code string too short');
   }
   final values = <int>[];
   for (var i = 0; i < data.length; i++) {
     final v = _valueOf(data[i]);
     if (v < 0) {
-      throw const Codex32FormatException(
+      throw const RecoveryCodeFormatException(
         'bad-format',
-        'Invalid character in Codex32 string',
+        'Invalid character in Recovery Code string',
       );
     }
     values.add(v);
   }
   if (!_validChecksum(values, checksumLength)) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'bad-checksum',
-      'Invalid BIP-93 Codex32 checksum',
+      'Invalid Lotus Recovery Code (LRC-1) checksum',
     );
   }
   final threshold = _parseThreshold(data[0]);
   if (threshold == null) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'invalid-threshold',
       'Invalid threshold digit',
     );
   }
   final identifier = data.substring(1, 5);
   if (!_validIdentifier(identifier)) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'invalid-identifier',
       'Invalid identifier',
     );
   }
   final index = data[5];
-  if (!_validIndex(index) || (threshold == 0 && index != codex32SecretIndex)) {
-    throw const Codex32FormatException('invalid-index', 'Invalid share index');
+  if (!_validIndex(index) || (threshold == 0 && index != recoveryCodeSecretIndex)) {
+    throw const RecoveryCodeFormatException('invalid-index', 'Invalid share index');
   }
   final payload = values.sublist(6, values.length - checksumLength);
   if (!_supportedPayloadGroups.contains(payload.length)) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'unsupported-length',
       'Unsupported payload group count',
     );
   }
-  final seed = index == codex32SecretIndex ? _groupsToBytes(payload) : null;
-  return Codex32Share(
+  final seed = index == recoveryCodeSecretIndex ? _groupsToBytes(payload) : null;
+  return RecoveryShare(
     threshold: threshold,
     identifier: identifier,
     index: index,
@@ -399,8 +399,8 @@ Uint8List _defaultRandomBytes(int length) {
   return Uint8List.fromList(List<int>.generate(length, (_) => rng.nextInt(256)));
 }
 
-/// Splits [secret] into BIP-93 Codex32 Shamir threshold shares (`2 <= threshold <= 9`).
-List<String> splitCodex32({
+/// Splits [secret] into Lotus Recovery Shares (LRC-1) (`2 <= threshold <= 9`).
+List<String> splitRecoveryShares({
   required int threshold,
   required String identifier,
   required List<String> indices,
@@ -408,36 +408,36 @@ List<String> splitCodex32({
   Uint8List Function(int length)? randomBytes,
 }) {
   if (!_supportedSecretBytes.contains(secret.length)) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'unsupported-length',
       'Secret must be 16, 20, 24, 28, 32, or 64 bytes',
     );
   }
   if (threshold < 2 || threshold > 9) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'invalid-threshold',
-      'Shamir threshold must be between 2 and 9',
+      'Recovery share threshold must be between 2 and 9',
     );
   }
   if (!_validIdentifier(identifier)) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'invalid-identifier',
       'Identifier must be 4 valid Bech32 characters',
     );
   }
   if (indices.length < threshold || indices.length > 31) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'insufficient-shares',
       'Need at least threshold shares (max 31)',
     );
   }
   final seen = <String>{};
   for (final idx in indices) {
-    if (!_validIndex(idx) || idx == codex32SecretIndex) {
-      throw const Codex32FormatException('invalid-index', 'Invalid share index');
+    if (!_validIndex(idx) || idx == recoveryCodeSecretIndex) {
+      throw const RecoveryCodeFormatException('invalid-index', 'Invalid share index');
     }
     if (!seen.add(idx)) {
-      throw const Codex32FormatException('duplicate-share', 'Duplicate share index');
+      throw const RecoveryCodeFormatException('duplicate-share', 'Duplicate share index');
     }
   }
 
@@ -446,10 +446,10 @@ List<String> splitCodex32({
   final rng = randomBytes ?? _defaultRandomBytes;
   final random = rng(randomLen);
   if (random.length != randomLen) {
-    throw const Codex32FormatException('rng-failed', 'Unexpected random byte count');
+    throw const RecoveryCodeFormatException('rng-failed', 'Unexpected random byte count');
   }
 
-  final secretX = _valueOf(codex32SecretIndex);
+  final secretX = _valueOf(recoveryCodeSecretIndex);
   final shareGroups = List<List<int>>.generate(
     indices.length,
     (_) => List<int>.filled(secretGroups.length, 0),
@@ -472,44 +472,44 @@ List<String> splitCodex32({
   ];
 }
 
-/// Recovers seed bytes from exactly `k` consistent BIP-93 Codex32 Shamir shares.
-({Uint8List secret, Uint8List payloadSymbols}) recoverCodex32Exact(
+/// Recovers seed bytes from exactly `k` consistent Lotus Recovery Code (LRC-1) Recovery Shares.
+({Uint8List secret, Uint8List payloadSymbols}) recoverRecoverySharesExact(
   List<String> encodedShares,
 ) {
   if (encodedShares.isEmpty || encodedShares.length > 31) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'insufficient-shares',
       'Invalid share count',
     );
   }
-  final parsed = <Codex32Share>[
-    for (final s in encodedShares) decodeCodex32(s),
+  final parsed = <RecoveryShare>[
+    for (final s in encodedShares) decodeRecoveryCode(s),
   ];
   final first = parsed.first;
   if (first.threshold == 0) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'invalid-threshold',
       'Cannot interpolate threshold-0 shares',
     );
   }
   if (parsed.length != first.threshold) {
-    throw Codex32FormatException(
+    throw RecoveryCodeFormatException(
       'wrong-share-count',
       'Expected exactly ${first.threshold} shares, got ${parsed.length}',
     );
   }
   final seen = <String>{};
   for (final share in parsed) {
-    if (share.index == codex32SecretIndex) {
-      throw const Codex32FormatException('invalid-index', 'Unexpected secret index');
+    if (share.index == recoveryCodeSecretIndex) {
+      throw const RecoveryCodeFormatException('invalid-index', 'Unexpected secret index');
     }
     if (!seen.add(share.index)) {
-      throw const Codex32FormatException('duplicate-share', 'Duplicate share index');
+      throw const RecoveryCodeFormatException('duplicate-share', 'Duplicate share index');
     }
     if (share.threshold != first.threshold ||
         share.identifier != first.identifier ||
         share.payload.length != first.payload.length) {
-      throw const Codex32FormatException(
+      throw const RecoveryCodeFormatException(
         'inconsistent-share',
         'Shares do not belong to the same backup group',
       );
@@ -517,7 +517,7 @@ List<String> splitCodex32({
   }
 
   final len = first.payload.length;
-  final target = _valueOf(codex32SecretIndex);
+  final target = _valueOf(recoveryCodeSecretIndex);
   final secretGroups = List<int>.filled(len, 0);
   for (var col = 0; col < len; col++) {
     final pts = <({int x, int y})>[
@@ -531,13 +531,13 @@ List<String> splitCodex32({
   );
 }
 
-/// Recovers only the secret bytes from `k` consistent BIP-93 Codex32 shares.
-Uint8List recoverCodex32(List<String> encodedShares) =>
-    recoverCodex32Exact(encodedShares).secret;
+/// Recovers only the secret bytes from `k` consistent Lotus Recovery Code (LRC-1) shares.
+Uint8List recoverRecoveryShares(List<String> encodedShares) =>
+    recoverRecoverySharesExact(encodedShares).secret;
 
 Uint8List _hexToBytes32(String hex) {
   if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(hex)) {
-    throw const Codex32FormatException('bad-format', 'Invalid 32-byte hex');
+    throw const RecoveryCodeFormatException('bad-format', 'Invalid 32-byte hex');
   }
   return Uint8List.fromList(<int>[
     for (var i = 0; i < 64; i += 2) int.parse(hex.substring(i, i + 2), radix: 16),
@@ -551,20 +551,20 @@ String _bytesToHex(Uint8List bytes) =>
 /// `seed32 || checkpoint32`), matching `wallets/vase-web/src/recovery-code.js`.
 String encodeVaseRecoveryCode(Uint8List seed32, String checkpointHex) {
   if (seed32.length != 32) {
-    throw const Codex32FormatException('unsupported-length', 'Seed must be 32 bytes');
+    throw const RecoveryCodeFormatException('unsupported-length', 'Seed must be 32 bytes');
   }
   final payload = Uint8List(64)
     ..setRange(0, 32, seed32)
     ..setRange(32, 64, _hexToBytes32(checkpointHex));
-  return encodeCodex32(
+  return encodeRecoveryCode(
     threshold: 0,
     identifier: vaseRecoveryIdentifier,
-    index: codex32SecretIndex,
+    index: recoveryCodeSecretIndex,
     secret: payload,
   );
 }
 
-/// Encodes network-bound Vase Shamir Recovery Shares matching `recovery-code.js`.
+/// Encodes network-bound Vase Recovery Shares matching `recovery-code.js`.
 List<String> encodeVaseRecoveryShares(
   Uint8List seed32,
   String checkpointHex, {
@@ -574,7 +574,7 @@ List<String> encodeVaseRecoveryShares(
   Uint8List Function(int length)? randomBytes,
 }) {
   if (seed32.length != 32) {
-    throw const Codex32FormatException('unsupported-length', 'Seed must be 32 bytes');
+    throw const RecoveryCodeFormatException('unsupported-length', 'Seed must be 32 bytes');
   }
   final payload = Uint8List(64)
     ..setRange(0, 32, seed32)
@@ -582,42 +582,42 @@ List<String> encodeVaseRecoveryShares(
   final rng = randomBytes ?? _defaultRandomBytes;
   final groupId = identifier ??
       String.fromCharCodes(
-        rng(4).map((b) => codex32Charset.codeUnitAt(b & 31)),
+        rng(4).map((b) => recoveryCodeCharset.codeUnitAt(b & 31)),
       );
-  return splitCodex32(
+  return splitRecoveryShares(
     threshold: threshold,
     identifier: groupId,
-    indices: codex32ShareIndices.sublist(0, count),
+    indices: recoveryCodeShareIndices.sublist(0, count),
     secret: payload,
     randomBytes: rng,
   );
 }
 
-/// Decodes either a single `ms10vase...` Vase Recovery Code or `k` Shamir shares,
+/// Decodes either a single `ms10vase...` Vase Recovery Code or `k` Recovery Shares,
 /// verifying the embedded 32-byte network checkpoint.
 Uint8List decodeVaseRecoveryCode(String text, String checkpointHex) {
   final codes = text.trim().split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
   if (codes.isEmpty || codes.length > 9) {
-    throw const Codex32FormatException('bad-format', 'Invalid recovery code input');
+    throw const RecoveryCodeFormatException('bad-format', 'Invalid recovery code input');
   }
   Uint8List payload;
   if (codes.length == 1) {
-    final decoded = decodeCodex32(codes.first);
+    final decoded = decodeRecoveryCode(codes.first);
     if (decoded.threshold != 0 ||
         decoded.identifier != vaseRecoveryIdentifier ||
-        decoded.index != codex32SecretIndex ||
+        decoded.index != recoveryCodeSecretIndex ||
         decoded.seed == null) {
-      throw const Codex32FormatException('bad-format', 'Invalid Vase recovery code');
+      throw const RecoveryCodeFormatException('bad-format', 'Invalid Vase recovery code');
     }
     payload = decoded.seed!;
   } else {
-    payload = recoverCodex32(codes);
+    payload = recoverRecoveryShares(codes);
   }
   if (payload.length != 64) {
-    throw const Codex32FormatException('unsupported-length', 'Invalid payload length');
+    throw const RecoveryCodeFormatException('unsupported-length', 'Invalid payload length');
   }
   if (_bytesToHex(Uint8List.sublistView(payload, 32, 64)) != checkpointHex) {
-    throw const Codex32FormatException(
+    throw const RecoveryCodeFormatException(
       'wrong-network',
       'This code belongs to a different Lotus network.',
     );
