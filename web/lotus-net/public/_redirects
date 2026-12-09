@@ -9,6 +9,15 @@
 /vase https://wallet.lotus.net/ 301
 /vase/ https://wallet.lotus.net/ 301
 /vase/index.html https://wallet.lotus.net/ 301
+/s https://wallet.lotus.net/send 302
+/s/ https://wallet.lotus.net/send 302
+/s/* https://wallet.lotus.net/send/:splat 302
+/a https://wallet.lotus.net/auth 302
+/a/ https://wallet.lotus.net/auth 302
+/a/* https://wallet.lotus.net/auth/:splat 302
+/p https://wallet.lotus.net/pair 302
+/p/ https://wallet.lotus.net/pair 302
+/p/* https://wallet.lotus.net/pair/:splat 302
 /developers/specs/00505898/* /developers/specs/:splat 301
 /developers/specs/177e6e4a/* /developers/specs/:splat 301
 /legacy/specs/00505898/* /legacy/specs/:splat 301

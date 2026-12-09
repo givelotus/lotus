@@ -28,6 +28,9 @@ func createTestVaseDir(t *testing.T) string {
 	mustWrite("wallet.webmanifest", `{"name":"Vase"}`)
 	mustWrite("assets/app-abc123.js", "console.log('vase');")
 	mustWrite("downloads/vase-extension-0.1.0.zip", "PK\x03\x04dummy-zip")
+	mustWrite(".well-known/apple-app-site-association", `{"applinks":{"details":[{"appIDs":["86TJ5856DD.org.cryptonumismatics.cashew"]}]}}`)
+	mustWrite(".well-known/assetlinks.json", `[{"relation":["delegate_permission/common.handle_all_urls"]}]`)
+	mustWrite(".well-known/other.json", `{"secret":true}`)
 	mustWrite(".env", "SECRET=nope")
 	return dir
 }
@@ -85,12 +88,71 @@ func TestVaseStaticHandlerServesShellAssetsDownloadsAndBlocksTraversal(t *testin
 		t.Fatalf("unexpected zip response: code=%d ct=%q cd=%q", zipRes.Code, zipRes.Header().Get("Content-Type"), zipRes.Header().Get("Content-Disposition"))
 	}
 
-	// Blocked paths: dotfiles, traversal, /api/*
-	for _, blocked := range []string{"/.env", "/../etc/passwd", "/api/unknown"} {
+	// Blocked paths: dotfiles, non-allowlisted .well-known, traversal, /api/*
+	for _, blocked := range []string{"/.env", "/.well-known/other.json", "/../etc/passwd", "/api/unknown"} {
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, blocked, nil))
 		if res.Code != http.StatusNotFound {
 			t.Fatalf("expected 404 for %s, got %d", blocked, res.Code)
+		}
+	}
+
+	// Well-known AASA and assetlinks.json served directly with 200 OK and application/json (zero redirect)
+	for _, wk := range []string{"/.well-known/apple-app-site-association", "/.well-known/assetlinks.json"} {
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, wk, nil))
+		if res.Code != http.StatusOK {
+			t.Fatalf("GET %s: expected 200, got %d", wk, res.Code)
+		}
+		if got := res.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
+			t.Fatalf("GET %s: expected application/json; charset=utf-8, got %q", wk, got)
+		}
+		if got := res.Header().Get("Location"); got != "" {
+			t.Fatalf("GET %s: expected no redirect, got Location %q", wk, got)
+		}
+	}
+
+	// SPA Universal Link entry routes serve index.html with no-store + noindex
+	for _, entry := range []string{"/send?to=xpi1test&amount=10", "/auth?v=1&action=login", "/pair?v=1&s=deadbeef"} {
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, entry, nil))
+		if res.Code != http.StatusOK {
+			t.Fatalf("GET %s: expected 200, got %d", entry, res.Code)
+		}
+		if !strings.Contains(res.Body.String(), "<title>Vase</title>") {
+			t.Fatalf("GET %s: expected index.html body, got %q", entry, res.Body.String())
+		}
+		if got := res.Header().Get("Cache-Control"); got != "no-store" {
+			t.Fatalf("GET %s: expected Cache-Control no-store, got %q", entry, got)
+		}
+		if got := res.Header().Get("X-Robots-Tag"); got != "noindex" {
+			t.Fatalf("GET %s: expected X-Robots-Tag noindex, got %q", entry, got)
+		}
+	}
+
+	// Short xpi.cash Universal Link fallbacks redirect 302 to wallet.lotus.net preserving query params
+	for _, tc := range []struct {
+		req  string
+		want string
+	}{
+		{"/s?to=xpi1test&amount=12.5", "https://wallet.lotus.net/send?to=xpi1test&amount=12.5"},
+		{"/s/?to=xpi1test", "https://wallet.lotus.net/send?to=xpi1test"},
+		{"/s/sub?x=1", "https://wallet.lotus.net/send/sub?x=1"},
+		{"/a?v=1&action=login&state=abc", "https://wallet.lotus.net/auth?v=1&action=login&state=abc"},
+		{"/a/v1?state=abc", "https://wallet.lotus.net/auth/v1?state=abc"},
+		{"/p?v=1&s=0123456789abcdef", "https://wallet.lotus.net/pair?v=1&s=0123456789abcdef"},
+		{"/p/", "https://wallet.lotus.net/pair"},
+	} {
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, tc.req, nil))
+		if res.Code != http.StatusFound {
+			t.Fatalf("GET %s: expected 302, got %d", tc.req, res.Code)
+		}
+		if got := res.Header().Get("Location"); got != tc.want {
+			t.Fatalf("GET %s: expected Location %q, got %q", tc.req, tc.want, got)
+		}
+		if got := res.Header().Get("Cache-Control"); got != "no-store" {
+			t.Fatalf("GET %s: expected Cache-Control no-store, got %q", tc.req, got)
 		}
 	}
 

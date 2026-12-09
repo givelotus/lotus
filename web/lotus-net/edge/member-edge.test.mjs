@@ -986,3 +986,28 @@ test('forwards GET /api/member/vase-auth/status with poll cookie and allows nati
   )
   assert.equal(evilRes.status, 403)
 })
+
+test('AASA manifest uses real Apple Team ID and public _headers/_redirects support xpi.cash fallback', async () => {
+  const aasaRaw = await readFile(new URL('../public/.well-known/apple-app-site-association', import.meta.url), 'utf8')
+  assert.equal(aasaRaw.includes('APPLE_TEAM_ID_PLACEHOLDER'), false)
+  const aasa = JSON.parse(aasaRaw)
+  assert.deepEqual(aasa.applinks.details[0].appIDs, ['86TJ5856DD.org.cryptonumismatics.cashew'])
+  assert.deepEqual(aasa.webcredentials.apps, ['86TJ5856DD.org.cryptonumismatics.cashew'])
+  const componentPaths = new Set(aasa.applinks.details[0].components.map(c => c['/']))
+  for (const required of ['/s', '/s/*', '/a', '/a/*', '/p', '/p/*']) {
+    assert.equal(componentPaths.has(required), true, `missing AASA path ${required}`)
+  }
+
+  const headers = await readFile(new URL('../public/_headers', import.meta.url), 'utf8')
+  assert.match(headers, /\/\.well-known\/apple-app-site-association[\s\S]*Content-Type:\s*application\/json;\s*charset=utf-8/)
+  assert.match(headers, /\/\.well-known\/assetlinks\.json[\s\S]*Content-Type:\s*application\/json;\s*charset=utf-8/)
+
+  const redirects = await readFile(new URL('../public/_redirects', import.meta.url), 'utf8')
+  assert.equal(redirects.includes('/.well-known/'), false)
+  assert.match(redirects, /^\/s\s+https:\/\/wallet\.lotus\.net\/send\s+302$/m)
+  assert.match(redirects, /^\/s\/\*\s+https:\/\/wallet\.lotus\.net\/send\/:splat\s+302$/m)
+  assert.match(redirects, /^\/a\s+https:\/\/wallet\.lotus\.net\/auth\s+302$/m)
+  assert.match(redirects, /^\/a\/\*\s+https:\/\/wallet\.lotus\.net\/auth\/:splat\s+302$/m)
+  assert.match(redirects, /^\/p\s+https:\/\/wallet\.lotus\.net\/pair\s+302$/m)
+  assert.match(redirects, /^\/p\/\*\s+https:\/\/wallet\.lotus\.net\/pair\/:splat\s+302$/m)
+})

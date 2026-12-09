@@ -1,0 +1,66 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "86TJ5856DD.org.cryptonumismatics.cashew"
+        ],
+        "components": [
+          {
+            "/": "/s",
+            "comment": "Short Lotus payment intent Universal Link on xpi.cash (aliases /send)."
+          },
+          {
+            "/": "/s/*",
+            "comment": "Short Lotus payment intent subpaths."
+          },
+          {
+            "/": "/a",
+            "comment": "Short Sign in with Vase / payout-address Universal Link on xpi.cash (aliases /auth)."
+          },
+          {
+            "/": "/a/*",
+            "comment": "Short Sign in with Vase / payout-address subpaths."
+          },
+          {
+            "/": "/p",
+            "comment": "Short Vase device pairing Universal Link on xpi.cash (aliases /pair)."
+          },
+          {
+            "/": "/p/*",
+            "comment": "Short Vase device pairing subpaths."
+          },
+          {
+            "/": "/send",
+            "comment": "Lotus payment intent Universal Link (falls back to Web Vase PWA if Dart Vase is not installed)."
+          },
+          {
+            "/": "/send/*",
+            "comment": "Lotus payment intent subpaths."
+          },
+          {
+            "/": "/auth",
+            "comment": "Sign in with Vase and payout-address return Universal Link."
+          },
+          {
+            "/": "/auth/*",
+            "comment": "Sign in with Vase and payout-address return subpaths."
+          },
+          {
+            "/": "/pair",
+            "comment": "Vase device pairing Universal Link (vase-pair:v1)."
+          },
+          {
+            "/": "/pair/*",
+            "comment": "Vase device pairing subpaths."
+          }
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": [
+      "86TJ5856DD.org.cryptonumismatics.cashew"
+    ]
+  }
+}

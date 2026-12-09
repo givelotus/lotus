@@ -3,7 +3,7 @@
     "details": [
       {
         "appIDs": [
-          "APPLE_TEAM_ID_PLACEHOLDER.org.cryptonumismatics.cashew"
+          "86TJ5856DD.org.cryptonumismatics.cashew"
         ],
         "components": [
           {
@@ -60,7 +60,7 @@
   },
   "webcredentials": {
     "apps": [
-      "APPLE_TEAM_ID_PLACEHOLDER.org.cryptonumismatics.cashew"
+      "86TJ5856DD.org.cryptonumismatics.cashew"
     ]
   }
 }

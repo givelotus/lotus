@@ -49,15 +49,28 @@ func newVaseStaticHandler(dir string) (http.Handler, error) {
 		}
 		cleanPath := path.Clean("/" + reqPath)
 
+		if target, ok := shortUniversalLinkRedirect(cleanPath, r.URL.RawQuery); ok {
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("Referrer-Policy", "no-referrer")
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Location", target)
+			w.WriteHeader(http.StatusFound)
+			return
+		}
+
 		var rel string
+		var noStoreEntry bool
 		switch cleanPath {
 		case "/", "/live.html":
 			rel = "index.html"
+		case "/send", "/auth", "/pair":
+			rel = "index.html"
+			noStoreEntry = true
 		default:
 			rel = strings.TrimPrefix(cleanPath, "/")
 		}
 
-		if rel == "" || rel == "." || strings.HasPrefix(rel, "..") || !fs.ValidPath(rel) || hasHiddenSegment(rel) {
+		if rel == "" || rel == "." || strings.HasPrefix(rel, "..") || !fs.ValidPath(rel) || (hasHiddenSegment(rel) && !isAllowedWellKnown(rel)) {
 			http.NotFound(w, r)
 			return
 		}
@@ -83,9 +96,40 @@ func newVaseStaticHandler(dir string) (http.Handler, error) {
 
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		setVaseStaticHeaders(w, cleanPath, rel)
+		setVaseStaticHeaders(w, cleanPath, rel, noStoreEntry)
 		http.ServeContent(w, r, path.Base(rel), stat.ModTime(), rs)
 	}), nil
+}
+
+const vaseWalletOrigin = "https://wallet.lotus.net"
+
+func shortUniversalLinkRedirect(cleanPath, rawQuery string) (string, bool) {
+	var dest string
+	switch {
+	case cleanPath == "/s":
+		dest = "/send"
+	case strings.HasPrefix(cleanPath, "/s/"):
+		dest = "/send" + strings.TrimPrefix(cleanPath, "/s")
+	case cleanPath == "/a":
+		dest = "/auth"
+	case strings.HasPrefix(cleanPath, "/a/"):
+		dest = "/auth" + strings.TrimPrefix(cleanPath, "/a")
+	case cleanPath == "/p":
+		dest = "/pair"
+	case strings.HasPrefix(cleanPath, "/p/"):
+		dest = "/pair" + strings.TrimPrefix(cleanPath, "/p")
+	default:
+		return "", false
+	}
+	target := vaseWalletOrigin + dest
+	if rawQuery != "" {
+		target += "?" + rawQuery
+	}
+	return target, true
+}
+
+func isAllowedWellKnown(rel string) bool {
+	return rel == ".well-known/apple-app-site-association" || rel == ".well-known/assetlinks.json"
 }
 
 func hasHiddenSegment(rel string) bool {
@@ -97,11 +141,19 @@ func hasHiddenSegment(rel string) bool {
 	return false
 }
 
-func setVaseStaticHeaders(w http.ResponseWriter, cleanPath, rel string) {
+func setVaseStaticHeaders(w http.ResponseWriter, cleanPath, rel string, noStoreEntry bool) {
 	switch {
+	case isAllowedWellKnown(rel):
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=3600")
 	case rel == "index.html":
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-cache")
+		if noStoreEntry {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("X-Robots-Tag", "noindex")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 	case rel == "sw.js":
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
