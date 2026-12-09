@@ -55,13 +55,11 @@ try {
     localStorage.setItem('vase-regtest-disposable-seed:' + hash, key);
   }, checkpoint.hash);
   await first.reload();
-  const firstWalletId = first.locator('#vase-username');
-  const identity = await firstWalletId.inputValue();
-  assert.match(identity, /^Vase wallet [a-f0-9]{6}-[a-f0-9]{6}$/);
-  assert.equal(await firstWalletId.getAttribute('autocomplete'), 'username');
-  assert.equal(await firstWalletId.getAttribute('aria-hidden'), 'true');
-  assert.equal(await firstWalletId.getAttribute('tabindex'), '-1');
-  assert.equal(await firstWalletId.evaluate(input => input.readOnly), true);
+  // Local device vault unlock must not expose a synthetic username field that
+  // collides with Lotus account entries in 1Password / Apple Passwords.
+  assert.equal(await first.locator('#vase-username').count(), 0);
+  assert.equal(await first.locator('#vase-password').getAttribute('name'), 'local-vault-passphrase');
+  assert.equal(await first.locator('#vase-password').getAttribute('autocomplete'), 'off');
   await fillPassword(first);
   await first.getByLabel('Confirm password').fill(pass);
   await button(first, 'Protect wallet').click();
@@ -133,7 +131,7 @@ try {
 
   const otherTab = await open(original);
   await fillPassword(otherTab);
-  assert.equal(await otherTab.locator('#vase-username').inputValue(), identity);
+  assert.equal(await otherTab.locator('#vase-username').count(), 0);
   await button(otherTab, 'Unlock wallet').click();
   await otherTab.getByRole('alert').filter({ hasText: 'other tab' }).waitFor();
   await recoveryOptions.click();

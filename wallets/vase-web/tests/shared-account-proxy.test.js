@@ -20,6 +20,12 @@ test('shared accounts are qualified by the hosted wallet build and exact route',
   assert.equal(sharedRoute('POST', '/api/auth/opaque/register/cancel'), 'auth');
   assert.equal(sharedRoute('GET', '/api/auth/sessions'), 'auth');
   assert.equal(sharedRoute('POST', '/api/auth/sessions/revoke'), 'auth');
+  assert.equal(sharedRoute('POST', '/api/auth/passkey/login/begin'), 'auth');
+  assert.equal(sharedRoute('POST', '/api/auth/passkey/login/finish'), 'auth');
+  assert.equal(sharedRoute('POST', '/api/auth/passkey/register/begin'), 'auth');
+  assert.equal(sharedRoute('POST', '/api/auth/passkey/register/finish'), 'auth');
+  assert.equal(sharedRoute('GET', '/api/auth/passkey/list'), 'auth');
+  assert.equal(sharedRoute('POST', '/api/auth/passkey/remove'), 'auth');
   assert.equal(sharedRoute('GET', '/api/member'), null);
   assert.equal(sharedRoute('GET', '/api/member', true), 'auth');
   assert.equal(sharedRoute('GET', '/api/v1/backup-profiles'), 'backup');
@@ -99,6 +105,10 @@ test('private HTTPS BFF binds authority, strips unrelated client headers, reject
       if (redirect) { res.writeHead(302, { location: '/elsewhere' }).end(); return; }
       if (upstreamStatus === 503) {
         res.writeHead(503, { 'content-type': 'application/json' }).end('{"error":"internal-corrupt-detail"}');
+        return;
+      }
+      if (upstreamStatus === 404) {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('404 page not found\n');
         return;
       }
       res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': [
@@ -194,6 +204,11 @@ test('private HTTPS BFF binds authority, strips unrelated client headers, reject
     out = response();
     await proxySharedAccount(request('GET', '/api/auth/account', headers), out, runtime);
     assert.equal(out.code, 502);
+    upstreamStatus = 404;
+    out = response();
+    await proxySharedAccount(request('POST', '/api/auth/passkey/login/begin', headers, '{}'), out, runtime);
+    assert.equal(out.code, 404);
+    assert.equal(JSON.parse(out.payload).error, 'Passkey sign-in is not enabled on the Lotus account service.');
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     await rm(dir, { recursive: true, force: true });

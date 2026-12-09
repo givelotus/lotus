@@ -309,6 +309,17 @@ export async function proxySharedAccount(request, response, runtime) {
       json(response, 502, 'Account service unavailable.');
       return;
     }
+    const upstreamType = incoming.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
+    if (upstreamType !== 'application/json') {
+      if (incoming.statusCode === 404) {
+        json(response, 404, request.url.startsWith('/api/auth/passkey/')
+          ? 'Passkey sign-in is not enabled on the Lotus account service.'
+          : 'Account route is not available on the Lotus account service.');
+        return;
+      }
+      json(response, 502, 'Account service unavailable.');
+      return;
+    }
     const outgoingHeaders = { 'cache-control': 'no-store', 'content-type': 'application/json' };
     const cookies = route === 'auth' ? onlyAccountSetCookies(incoming.headers['set-cookie']) : [];
     if (cookies.length) outgoingHeaders['set-cookie'] = cookies;

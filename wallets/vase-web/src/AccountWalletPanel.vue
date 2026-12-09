@@ -73,12 +73,16 @@ function dispose() {
   backups.value=[];
 }
 function showError(failure) {
-  // SDK errors never include server-supplied messages or secret material.
   const code=failure?.data?.code;
-  if(failure?.statusCode===429 || failure?.status===429) error.value='The Lotus account service is temporarily rate limited. Wait before trying again.';
-  else if(code==='AUTHENTICATION_FAILED') error.value='Could not sign in. Check your Lotus account credentials.';
-  else if(code==='ACCOUNT_UNAVAILABLE') error.value='The Lotus account service is unavailable.';
-  else if(code?.startsWith('PASSKEY_')) error.value='Could not use this passkey. Use your Lotus account password or recovery code.';
+  const serverMessage=typeof failure?.data?.error==='string' ? failure.data.error.trim() : '';
+  const statusCode=failure?.statusCode ?? failure?.status;
+  if(statusCode===429) error.value=serverMessage || 'The Lotus account service is temporarily rate limited. Wait before trying again.';
+  else if(code==='AUTHENTICATION_FAILED') error.value=serverMessage || 'Could not sign in. Check your Lotus account credentials.';
+  else if(code==='ACCOUNT_UNAVAILABLE') error.value=serverMessage || 'The Lotus account service is unavailable.';
+  else if(code?.startsWith('PASSKEY_')) error.value=serverMessage || 'Could not use this passkey. Use your Lotus account password or recovery code.';
+  else if(serverMessage) error.value=serverMessage;
+  else if(statusCode===404) error.value='This Lotus account feature is not available on the server yet.';
+  else if(statusCode===401 || statusCode===403) error.value='Could not authorize this Lotus account request. Sign in again.';
   else error.value=failure instanceof Error ? failure.message : 'Could not complete the wallet action.';
 }
 let activeBusyOwner;
@@ -112,7 +116,7 @@ function authenticate(method) {
     try {
       const client=accountClient();
       result=method==='password'?await client.loginOpaque(email.value,pwd)
-        :method==='legacy'?await client.migrateLegacy(email.value,pwd):await client.loginPasskey();
+        :await client.loginPasskey();
       check();
       freshPassword.value=method!=='passkey';
       auth.value=result;result=undefined;
@@ -269,20 +273,15 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
       @click="expanded=true;error='';status=''">Use Lotus account</button>
     <template v-else>
       <p v-if="record" data-testid="lotus-wallet-record">This wallet is connected to a Lotus account. Local revision: {{ record.revision }}.</p>
-      <form v-if="!auth" @submit.prevent="authenticate('password')" autocomplete="on">
+      <form v-if="!auth" name="lotus-account-signin" @submit.prevent="authenticate('password')" autocomplete="on">
         <label for="lotus-wallet-email">Lotus account email</label>
-        <input id="lotus-wallet-email" v-model="email" name="username" type="email" required autocomplete="username" :disabled="pending||busy">
+        <input id="lotus-wallet-email" v-model="email" name="lotus-account-email" type="email" required autocomplete="username" :disabled="pending||busy">
         <label for="lotus-wallet-account-password">Lotus account password</label>
-        <input id="lotus-wallet-account-password" v-model="password" name="password" type="password" required autocomplete="current-password" :disabled="pending||busy">
+        <input id="lotus-wallet-account-password" v-model="password" name="lotus-account-password" type="password" required autocomplete="current-password" :disabled="pending||busy">
         <div class="actions">
           <button type="submit" data-testid="lotus-account-sign-in" :disabled="pending||busy">Sign in to Lotus</button>
           <button v-if="canPasskey" type="button" class="secondary" :disabled="pending||busy" data-testid="lotus-wallet-passkey-unlock" @click="authenticate('passkey')">Sign in with passkey</button>
         </div>
-        <details v-if="!record">
-          <summary>Upgrade an existing Lotus password account</summary>
-          <p>If your existing account still uses the older password sign-in, deliberately upgrade it here or in Citizens. Only this migration sends the old password to the existing account service; the new password protocol does not.</p>
-          <button type="button" class="secondary" :disabled="pending||busy||!email||!password" @click="authenticate('legacy')">Upgrade old account sign-in</button>
-        </details>
         <template v-if="!unlocked && record && canPasskey && !previous && !refreshingLocked && !recovering && record.passkeyCredentials.length">
           <p class="small muted">Use a locally enrolled wallet passkey without signing in to Lotus. This only opens the encrypted local key and cannot authorize account backup actions.</p>
           <button v-for="(mapping,index) in record.passkeyCredentials" :key="mapping.credentialId" type="button" class="secondary"
@@ -336,7 +335,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
         <template v-if="walletKeyAvailable && unlocked && !record && freshPassword">
           <p>Connect this already-unlocked wallet to your Lotus account without changing its keys. Your existing wallet password is required.</p>
           <label for="lotus-existing-wallet-password">Existing wallet password</label>
-          <input id="lotus-existing-wallet-password" v-model="legacyPassword" type="password" autocomplete="off">
+          <input id="lotus-existing-wallet-password" v-model="legacyPassword" name="local-vault-passphrase" type="password" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true">
           <button type="button" :disabled="busy||!legacyPassword" data-testid="lotus-wallet-migrate" @click="action('migrate')">Connect existing wallet</button>
         </template>
         <template v-if="walletKeyAvailable && unlocked && record">

@@ -498,22 +498,20 @@ onBeforeUnmount(() => {
       </button>
       <p class="passkey-divider" aria-hidden="true"><span>or use your password</span></p>
     </div>
-    <form v-if="mode && !mode.startsWith('account-')" method="post" autocomplete="on" @submit.prevent="submit">
+    <form v-if="mode && !mode.startsWith('account-')" autocomplete="off" data-form-type="other" @submit.prevent="submit">
       <p v-if="mode === 'restore'" class="muted">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
       <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code or the required number of shares for this network, then choose a new password to protect the wallet on this device.</p>
       <p v-else-if="mode === 'create' || mode === 'migrate'" class="muted">Vase keeps your Lotus keys encrypted on this device. Choose a password to protect your wallet.</p>
       <p v-if="['restore', 'recover'].includes(mode)" class="small muted">Restoring brings back your balance and confirmed payments. For a sent payment, Vase can show how much left your wallet. The original recipient and fee breakdown are kept in the browser you sent it from.</p>
       <label v-if="mode === 'restore'">Backup file<input type="file" required accept=".json,application/json" @change="file = $event.target.files[0]"></label>
       <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required rows="3" maxlength="1629" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ms10vases…"></textarea></label>
-      <input id="vase-username" class="sr-only" name="username" type="text" readonly tabindex="-1"
-        aria-hidden="true" :value="walletIdentifier" autocomplete="username">
       <label for="vase-password">Wallet password</label>
-      <input id="vase-password" v-model="password" name="password" type="password" required
-        :autocomplete="['create','migrate','recover'].includes(mode) ? 'new-password' : 'current-password'">
+      <input id="vase-password" v-model="password" name="local-vault-passphrase" type="password" required
+        autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true">
       <template v-if="['create','migrate','recover'].includes(mode)">
         <label for="vase-password-confirmation">Confirm password</label>
-        <input id="vase-password-confirmation" v-model="confirmation" name="password-confirmation"
-          type="password" required autocomplete="new-password">
+        <input id="vase-password-confirmation" v-model="confirmation" name="local-vault-passphrase-confirmation"
+          type="password" required autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true">
       </template>
       <div class="actions" :class="{ 'unlock-actions': mode === 'unlock' }"><button :disabled="busy || applying || accountBusy">{{ { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
       <button v-if="['create','restore','recover'].includes(mode)" type="button" class="secondary" :disabled="busy" @click="mode = mode === 'create' ? 'restore' : 'create'; error = ''; password = confirmation = recoveryCode = ''">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button>
