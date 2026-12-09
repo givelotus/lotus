@@ -32,6 +32,7 @@ class _ContactsPageState extends State<ContactsPage>
   bool _deviceBusy = false;
   List<DeviceContactLink> _phoneContacts = [];
   PermissionStatus? _permission;
+  bool _canWritePhoneContacts = false;
   String? _syncError;
   bool _syncing = false,
       _syncAgain = false,
@@ -79,6 +80,7 @@ class _ContactsPageState extends State<ContactsPage>
         if (!mounted) return;
         setState(() {
           _permission = snapshot.status;
+          _canWritePhoneContacts = snapshot.canWrite;
           _phoneContacts = snapshot.contacts;
           _syncError = null;
         });
@@ -127,8 +129,12 @@ class _ContactsPageState extends State<ContactsPage>
   Future<void> _edit({WalletContact? contact, DeviceContactLink? link}) async {
     await showDialog<void>(
       context: context,
-      builder: (_) =>
-          _ContactEditor(model: _model, contact: contact, link: link),
+      builder: (_) => _ContactEditor(
+        model: _model,
+        deviceContacts: widget.deviceContacts,
+        contact: contact,
+        link: link,
+      ),
     );
   }
 
@@ -381,7 +387,7 @@ class _ContactsPageState extends State<ContactsPage>
                               'Import / Sync from phone contacts',
                             ),
                             subtitle: const Text(
-                              'Read-only. Vase never writes to phone contacts.',
+                              'Sync Lotus addresses and payment codes with phone contacts.',
                             ),
                             trailing: const Icon(Icons.sync),
                             onTap: enabled ? _enablePhoneSync : null,
@@ -393,7 +399,9 @@ class _ContactsPageState extends State<ContactsPage>
                                   (_permission == PermissionStatus.limited
                                       ? 'Showing selected phone contacts'
                                       : _permission == PermissionStatus.granted
-                                      ? 'Phone contacts synced (read-only)'
+                                      ? (_canWritePhoneContacts
+                                            ? 'Phone contacts synced'
+                                            : 'Phone contacts synced (read-only)')
                                       : _syncing
                                       ? 'Loading phone contacts…'
                                       : 'Allow Contacts access in Settings to sync your phone contacts'),
@@ -645,8 +653,14 @@ class _ContactsPageState extends State<ContactsPage>
 }
 
 class _ContactEditor extends StatefulWidget {
-  const _ContactEditor({required this.model, this.contact, this.link});
+  const _ContactEditor({
+    required this.model,
+    required this.deviceContacts,
+    this.contact,
+    this.link,
+  });
   final ContactsModel model;
+  final DeviceContacts deviceContacts;
   final WalletContact? contact;
   final DeviceContactLink? link;
   @override
@@ -685,12 +699,23 @@ class _ContactEditorState extends State<_ContactEditor> {
       _error = null;
     });
     try {
+      final linkedId = widget.link?.id ?? widget.contact?.deviceContactId;
       await widget.model.save(
         id: widget.contact?.id,
         name: _name.text,
         address: _address.text,
-        deviceContactId: widget.link?.id ?? widget.contact?.deviceContactId,
+        deviceContactId: linkedId,
       );
+      if (linkedId != null && widget.deviceContacts.supported) {
+        try {
+          await widget.deviceContacts.writeLotusWebsite(
+            linkedId,
+            contactAddress(_address.text, network: widget.model.network),
+          );
+        } catch (_) {
+          // Graceful fallback to local-only when OS write permission is denied.
+        }
+      }
       if (mounted) Navigator.pop(context);
     } catch (_) {
       if (mounted) {

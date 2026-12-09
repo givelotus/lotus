@@ -58,12 +58,18 @@ void main() {
         'permissions.check',
         'permissions.request',
         'crud.getAll',
+        'permissions.check',
       ]);
       expect(calls[1].arguments, {'type': 'read'});
-      expect(calls.last.arguments['properties'], ['website']);
+      expect(calls[2].arguments['properties'], ['website']);
+      expect(calls[3].arguments, {'type': 'readWrite'});
       calls.clear();
       await device.read(requestPermission: true);
-      expect(calls.map((c) => c.method), ['permissions.check', 'crud.getAll']);
+      expect(calls.map((c) => c.method), [
+        'permissions.check',
+        'crud.getAll',
+        'permissions.check',
+      ]);
     },
   );
 
@@ -90,4 +96,108 @@ void main() {
       expect(calls.map((c) => c.method), ['permissions.check']);
     }
   });
+
+  test(
+    'mergeLotusWebsite preserves non-Lotus websites and updates Lotus URL in place without duplicates',
+    () {
+      const personal = Website(url: 'https://alice.example');
+      const work = Website(url: 'https://work.example');
+      final oldLotus = Website(url: 'lotus:$address');
+      const dupLotus = Website(
+        url: 'lotus:rxpi1oldduplicate',
+        label: Label(WebsiteLabel.custom, 'Lotus'),
+      );
+
+      // Appends when no Lotus website exists yet
+      final appended = mergeLotusWebsite([personal, work], address);
+      expect(appended.map((w) => w.url).toList(), [
+        'https://alice.example',
+        'https://work.example',
+        'lotus:$address',
+      ]);
+      expect(appended.last.label, const Label(WebsiteLabel.custom, 'Lotus'));
+
+      // Updates first Lotus entry in place and strips duplicates
+      final updated = mergeLotusWebsite(
+        [personal, oldLotus, work, dupLotus],
+        'lotus:$address',
+      );
+      expect(updated.map((w) => w.url).toList(), [
+        'https://alice.example',
+        'lotus:$address',
+        'https://work.example',
+      ]);
+      expect(updated[1].label, const Label(WebsiteLabel.custom, 'Lotus'));
+    },
+  );
+
+  test(
+    'writeLotusWebsite requests readWrite, preserves existing websites, and updates OS contact',
+    () async {
+      var writeStatus = 'notDetermined';
+      Map<Object?, Object?>? updatedContact;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            switch (call.method) {
+              case 'permissions.check':
+                return writeStatus;
+              case 'permissions.request':
+                return writeStatus = 'granted';
+              case 'crud.get':
+                return const Contact(
+                  id: 'a',
+                  displayName: 'Alice',
+                  websites: [Website(url: 'https://alice.example')],
+                ).toJson();
+              case 'crud.update':
+                updatedContact = call.arguments as Map<Object?, Object?>;
+                return null;
+              default:
+                throw StateError('Unexpected native operation ${call.method}');
+            }
+          });
+
+      final wrote = await const DeviceContacts().writeLotusWebsite(
+        'a',
+        address,
+      );
+      expect(wrote, isTrue);
+      expect(calls.map((c) => c.method), [
+        'permissions.check',
+        'permissions.request',
+        'crud.get',
+        'crud.update',
+      ]);
+      expect(calls[1].arguments, {'type': 'readWrite'});
+      expect(updatedContact, isNotNull);
+      final contactJson = updatedContact!['contact'] as Map<Object?, Object?>;
+      final websites = (contactJson['websites'] as List)
+          .cast<Map<Object?, Object?>>();
+      expect(websites.map((w) => w['url']).toList(), [
+        'https://alice.example',
+        'lotus:$address',
+      ]);
+    },
+  );
+
+  test(
+    'writeLotusWebsite falls back cleanly to local-only when write permission is denied',
+    () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            if (call.method == 'permissions.check') return 'denied';
+            throw StateError('Unexpected native operation ${call.method}');
+          });
+
+      final wrote = await const DeviceContacts().writeLotusWebsite(
+        'a',
+        address,
+      );
+      expect(wrote, isFalse);
+      expect(calls.map((c) => c.method), ['permissions.check']);
+      expect(calls.single.arguments, {'type': 'readWrite'});
+    },
+  );
 }

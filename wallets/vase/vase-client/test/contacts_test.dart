@@ -52,12 +52,23 @@ class _SyncDeviceContacts extends DeviceContacts {
     [DeviceContactLink('phone-a', 'Phone Alice', null)],
   );
   final requests = <bool>[];
+  final writes = <(String, String)>[];
+  bool allowWrite = true;
   bool fail = false;
 
   @override
   bool get supported => true;
   @override
   Stream<void> get changes => events.stream;
+  @override
+  Future<bool> writeLotusWebsite(
+    String contactId,
+    String addressOrPaymentCode,
+  ) async {
+    if (!allowWrite) return false;
+    writes.add((contactId, addressOrPaymentCode));
+    return true;
+  }
   @override
   Future<DeviceContactsSnapshot> read({bool requestPermission = false}) async {
     requests.add(requestPermission);

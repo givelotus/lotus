@@ -43,8 +43,11 @@ String contactAddress(String text, {V2Network network = constants.v2Network}) {
       'Expected a contact address without parameters',
     );
   }
-  if (isPaymentCodeContact(value, network: network)) {
-    return value;
+  final stripped = value.toLowerCase().startsWith('lotus:')
+      ? value.substring(6).trim()
+      : value;
+  if (isPaymentCodeContact(stripped, network: network)) {
+    return stripped;
   }
   try {
     return parseV2PaymentUri(value, network: network).address.encode();
