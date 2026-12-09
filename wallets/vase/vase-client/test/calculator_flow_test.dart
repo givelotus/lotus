@@ -172,8 +172,9 @@ void main() {
       await tester.tap(find.byIcon(Icons.copy));
       await tester.pump();
       final uri = Uri.parse(copied!);
-      expect(uri.scheme, 'lotus');
-      expect(uri.path, fixtureKeys().receiveKey.address.encode());
+      expect(uri.origin, 'https://xpi.cash');
+      expect(uri.path, '/s');
+      expect(uri.queryParameters['to'], fixtureKeys().receiveKey.address.encode());
       expect(uri.queryParameters['amount'], '3');
     },
   );

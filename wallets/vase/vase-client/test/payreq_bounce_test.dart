@@ -318,8 +318,8 @@ void main() {
         memo: 'Coffee',
       );
       final parsed = Uri.parse(url);
-      expect(parsed.origin, 'https://wallet.lotus.net');
-      expect(parsed.path, '/send');
+      expect(parsed.origin, 'https://xpi.cash');
+      expect(parsed.path, '/s');
       expect(parsed.queryParameters['to'], fixtureAddress);
       expect(parsed.queryParameters['amount'], '12.5');
       expect(parsed.queryParameters['memo'], 'Coffee');

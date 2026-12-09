@@ -7,6 +7,9 @@ const walletNetworkSelector = String.fromEnvironment(
   defaultValue: 'regtest',
 );
 
+/// Canonical short Universal Link / App Link origin (`https://xpi.cash/{s,a,p}`).
+const shortUniversalLinkOrigin = 'https://xpi.cash';
+
 /// Canonical unified Lotus web wallet & bouncer origin.
 const unifiedWalletOrigin = 'https://wallet.lotus.net';
 

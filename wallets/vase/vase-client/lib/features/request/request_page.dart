@@ -4,18 +4,12 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:lotus_dart/nakamoto.dart'
-    show
-        LotusPaymentCodeNetwork,
-        deriveLotusPaymentCodeKeys,
-        encodeLotusPaymentCodeAddress;
+    show deriveLotusPaymentCodeKeys, encodeLotusPaymentCodeAddress;
 import 'package:lotus_dart/v2.dart'
-    show
-        atomsToXpi,
-        maxNativePaymentAtoms,
-        V2FeePolicy,
-        V2Network,
-        v2PaymentUri;
+    show atomsToXpi, maxNativePaymentAtoms, V2FeePolicy;
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:vase/features/connect/browser_connect.dart'
+    show buildShortUniversalSendUrl;
 import 'package:vase/features/numpad/numpad_view.dart';
 import 'package:vase/config/colors.dart';
 import 'package:vase/config/lotus_tokens.dart';
@@ -25,8 +19,7 @@ import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/recovery_material.dart';
 
 class RequestPage extends HookWidget {
-  const RequestPage({Key? key, this.initialAmount, this.onBack})
-    : super(key: key);
+  const RequestPage({super.key, this.initialAmount, this.onBack});
 
   final BigInt? initialAmount;
 
@@ -143,16 +136,15 @@ class RequestPage extends HookWidget {
                               ),
                             ),
                             child: QrImageView(
-                              data: showingPaymentCode
-                                  ? shownAddress
-                                  : v2PaymentUri(
-                                      receive!.address,
-                                      amount:
-                                          hideAmount.value ||
-                                              requestAmount.value == BigInt.zero
-                                          ? null
-                                          : requestAmount.value,
-                                    ),
+                              data: buildShortUniversalSendUrl(
+                                to: shownAddress,
+                                amountAtoms:
+                                    showingPaymentCode ||
+                                        hideAmount.value ||
+                                        requestAmount.value == BigInt.zero
+                                    ? null
+                                    : requestAmount.value,
+                              ),
                               version: QrVersions.auto,
                               size: 260,
                             ),
@@ -280,17 +272,15 @@ class RequestPage extends HookWidget {
                           onPressed: () {
                             Clipboard.setData(
                               ClipboardData(
-                                text: showingPaymentCode
-                                    ? shownAddress
-                                    : v2PaymentUri(
-                                        receive!.address,
-                                        amount:
-                                            hideAmount.value ||
-                                                requestAmount.value ==
-                                                    BigInt.zero
-                                            ? null
-                                            : requestAmount.value,
-                                      ),
+                                text: buildShortUniversalSendUrl(
+                                  to: shownAddress,
+                                  amountAtoms:
+                                      showingPaymentCode ||
+                                          hideAmount.value ||
+                                          requestAmount.value == BigInt.zero
+                                      ? null
+                                      : requestAmount.value,
+                                ),
                               ),
                             );
                             ScaffoldMessenger.of(context).showSnackBar(
