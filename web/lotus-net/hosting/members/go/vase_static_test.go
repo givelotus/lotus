@@ -88,8 +88,8 @@ func TestVaseStaticHandlerServesShellAssetsDownloadsAndBlocksTraversal(t *testin
 		t.Fatalf("unexpected zip response: code=%d ct=%q cd=%q", zipRes.Code, zipRes.Header().Get("Content-Type"), zipRes.Header().Get("Content-Disposition"))
 	}
 
-	// Blocked paths: dotfiles, non-allowlisted .well-known, traversal, /api/*
-	for _, blocked := range []string{"/.env", "/.well-known/other.json", "/../etc/passwd", "/api/unknown"} {
+	// Blocked paths: dotfiles, non-allowlisted .well-known, traversal, /api/*, invalid /claim/* paths
+	for _, blocked := range []string{"/.env", "/.well-known/other.json", "/../etc/passwd", "/api/unknown", "/claim/a/b", "/claim/bad!"} {
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, blocked, nil))
 		if res.Code != http.StatusNotFound {
@@ -113,7 +113,7 @@ func TestVaseStaticHandlerServesShellAssetsDownloadsAndBlocksTraversal(t *testin
 	}
 
 	// SPA Universal Link entry routes serve index.html with no-store + noindex
-	for _, entry := range []string{"/send?to=xpi1test&amount=10", "/auth?v=1&action=login", "/pair?v=1&s=deadbeef", "/claim"} {
+	for _, entry := range []string{"/send?to=xpi1test&amount=10", "/auth?v=1&action=login", "/pair?v=1&s=deadbeef", "/claim", "/claim/abcDEF0123_-"} {
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, entry, nil))
 		if res.Code != http.StatusOK {
