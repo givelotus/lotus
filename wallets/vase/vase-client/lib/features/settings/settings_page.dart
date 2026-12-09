@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:vase/config/constants.dart';
@@ -14,6 +15,7 @@ import 'package:vase/features/push/lotus_fortunes.dart';
 import 'package:vase/features/push/push_client.dart';
 import 'package:vase/features/settings/recovery_page.dart';
 import 'package:vase/screens/cloud_backup_screen.dart';
+import 'package:vase/services/biometric_lock_service.dart';
 
 final packageInfoFuture = PackageInfo.fromPlatform();
 
@@ -31,15 +33,30 @@ Future<void> _launchExternalUrl(String url) async {
 }
 
 class SettingsPage extends HookWidget {
-  const SettingsPage({super.key, this.onBack, this.serverConfig});
+  const SettingsPage({
+    super.key,
+    this.onBack,
+    this.serverConfig,
+    this.biometricLockService,
+  });
 
   final VoidCallback? onBack;
   final VaseServerConfig? serverConfig;
+  final BiometricLockService? biometricLockService;
 
   @override
   Widget build(BuildContext context) {
     final activeServerConfig = serverConfig ?? vaseServerConfig;
     useListenable(activeServerConfig);
+    final providedBio =
+        biometricLockService ??
+        Provider.of<BiometricLockService?>(context, listen: false);
+    final fallbackBio = useMemoized(
+      () => providedBio == null ? BiometricLockService() : null,
+      [providedBio],
+    );
+    final activeBio = providedBio ?? fallbackBio!;
+    useListenable(activeBio);
     final scrollController = useScrollController();
     final swipeStart = useRef<Offset?>(null);
     void dismiss() => onBack != null
@@ -61,6 +78,9 @@ class SettingsPage extends HookWidget {
       var active = true;
       if (!activeServerConfig.loaded) {
         activeServerConfig.load();
+      }
+      if (!activeBio.loaded) {
+        activeBio.load();
       }
       pushPrefs.getCoarseLocationConsent().then((value) {
         if (active && value != null) {
@@ -191,6 +211,35 @@ class SettingsPage extends HookWidget {
                           PairingPage(serverConfig: activeServerConfig),
                     ),
                   ),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  key: const ValueKey('settings-biometric-lock-toggle'),
+                  dense: true,
+                  secondary: Icon(
+                    activeBio.capabilityIcon,
+                    color: LotusTokens.darkAccentPrimary,
+                  ),
+                  title: Text('${activeBio.capabilityLabel} Lock'),
+                  subtitle: Text(
+                    activeBio.isSupported
+                        ? 'Lock app & confirm Send, Recovery, and Pairing'
+                        : 'Not available on this device',
+                  ),
+                  activeThumbColor: LotusTokens.darkAccentPrimary,
+                  value: activeBio.enabled,
+                  onChanged: activeBio.isSupported || activeBio.enabled
+                      ? (next) async {
+                          final ok = await activeBio.setEnabled(next);
+                          if (!ok &&
+                              context.mounted &&
+                              activeBio.lastError != null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(activeBio.lastError!)),
+                            );
+                          }
+                        }
+                      : null,
                 ),
               ],
             ),

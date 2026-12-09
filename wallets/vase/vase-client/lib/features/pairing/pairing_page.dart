@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/widgets/lotus_segmented_pill.dart';
@@ -9,6 +10,7 @@ import 'package:vase/config/vase_server_config.dart';
 import 'package:vase/features/connect/browser_connect.dart'
     show buildShortUniversalPairUrl;
 import 'package:vase/features/pairing/vase_pairing.dart';
+import 'package:vase/services/biometric_lock_service.dart';
 
 /// Pair / Add Device screen supporting domain-separated `vase-pair:v1` QR
 /// pairing using the shared [VaseServerConfig].
@@ -18,11 +20,13 @@ class PairingPage extends StatefulWidget {
     this.initialPairingCode,
     this.initialBouncerUrl,
     this.serverConfig,
+    this.biometricLockService,
   });
 
   final String? initialPairingCode;
   final String? initialBouncerUrl;
   final VaseServerConfig? serverConfig;
+  final BiometricLockService? biometricLockService;
 
   @override
   State<PairingPage> createState() => _PairingPageState();
@@ -37,8 +41,39 @@ class _PairingPageState extends State<PairingPage> {
 
   String? _parsedCodeBouncerUrl;
   bool _receiving = false;
+  bool _sendWalletAuthorized = false;
   String? _statusMessage;
   String? _errorMessage;
+
+  BiometricLockService? _resolveBiometricService() =>
+      widget.biometricLockService ??
+      Provider.of<BiometricLockService?>(context, listen: false);
+
+  bool get _requiresSendAuth {
+    final bio = _resolveBiometricService();
+    return bio != null && bio.enabled && !_sendWalletAuthorized;
+  }
+
+  Future<void> _authorizeSendWallet() async {
+    final bio = _resolveBiometricService();
+    if (bio == null || !bio.enabled) {
+      setState(() => _sendWalletAuthorized = true);
+      return;
+    }
+    final ok = await bio.authenticateForAction(
+      SensitiveWalletAction.pairDevice,
+    );
+    if (!mounted) return;
+    setState(() {
+      if (ok) {
+        _sendWalletAuthorized = true;
+        _errorMessage = null;
+      } else {
+        _errorMessage =
+            bio.lastError ?? 'Authentication required to share your wallet.';
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -215,7 +250,63 @@ class _PairingPageState extends State<PairingPage> {
             ),
           const SizedBox(height: LotusTokens.space4),
           if (!_receiving) ...[
-            Container(
+            if (_requiresSendAuth)
+              Container(
+                key: const ValueKey('pairing-send-biometric-gate'),
+                padding: const EdgeInsets.all(LotusTokens.space5),
+                decoration: BoxDecoration(
+                  color: LotusTokens.darkSurfacePaper,
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
+                  border: Border.all(color: LotusTokens.darkBorderDefault),
+                ),
+                child: Column(
+                  children: [
+                    Icon(
+                      _resolveBiometricService()?.capabilityIcon ??
+                          Icons.lock_outline,
+                      size: 40,
+                      color: LotusTokens.darkAccentPrimary,
+                    ),
+                    const SizedBox(height: LotusTokens.space3),
+                    const Text(
+                      'Authentication required',
+                      style: TextStyle(
+                        color: LotusTokens.darkInkPrimary,
+                        fontSize: LotusTokens.fontSizeLg,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: LotusTokens.space2),
+                    Text(
+                      'Confirm with ${_resolveBiometricService()?.capabilityLabel ?? 'Biometrics'} to reveal your Send Wallet pairing QR and PIN.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: LotusTokens.darkInkMuted,
+                        fontSize: LotusTokens.fontSizeXs,
+                      ),
+                    ),
+                    const SizedBox(height: LotusTokens.space4),
+                    FilledButton.icon(
+                      key: const ValueKey('pairing-send-unlock-button'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: LotusTokens.darkAccentPrimary,
+                        foregroundColor: LotusTokens.darkInkOnAccent,
+                      ),
+                      onPressed: _authorizeSendWallet,
+                      icon: Icon(
+                        _resolveBiometricService()?.capabilityIcon ??
+                            Icons.lock_open,
+                        size: 18,
+                      ),
+                      label: Text(
+                        'Unlock with ${_resolveBiometricService()?.capabilityLabel ?? 'Biometrics'}',
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Container(
               padding: const EdgeInsets.all(LotusTokens.space4),
               decoration: BoxDecoration(
                 color: LotusTokens.darkSurfacePaper,

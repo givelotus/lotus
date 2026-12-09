@@ -159,6 +159,24 @@ class InboxController extends ChangeNotifier {
     }
   }
 
+  /// Unions [incoming] sender payment codes into the local blocklist and
+  /// persists if any new entries were added.
+  Future<int> mergeBlockedSenders(Iterable<String> incoming) async {
+    if (!_blocklistLoaded) await loadBlockedSenders();
+    var added = 0;
+    for (final raw in incoming) {
+      final normalized = _normalizeSender(raw);
+      if (normalized.isNotEmpty && _blockedSenders.add(normalized)) {
+        added++;
+      }
+    }
+    if (added > 0) {
+      await _persistBlockedSenders();
+      notifyListeners();
+    }
+    return added;
+  }
+
   Future<void> _persistBlockedSenders() async {
     try {
       final sorted = _blockedSenders.toList()..sort();

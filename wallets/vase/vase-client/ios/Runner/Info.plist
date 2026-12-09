@@ -60,6 +60,8 @@
 	<string>Optionally read phone contacts in Vase so you can import or link contacts locally. Vase never modifies your phone contacts.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Vase needs to use the Camera to scan QR codes</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Vase uses Face ID to lock your wallet and confirm sensitive actions such as sending XPI, viewing your Recovery Code, and pairing devices.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Your location is needed to find nearby events</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

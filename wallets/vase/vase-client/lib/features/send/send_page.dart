@@ -21,6 +21,7 @@ import 'package:vase/features/payreq/payreq_crypto.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/wallet/tx_notes_store.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
+import 'package:vase/services/biometric_lock_service.dart';
 import 'package:lotus_dart/chronik_v2.dart' show ChronikV2Exception;
 import 'package:lotus_dart/v2.dart';
 import 'package:lotus_dart/nakamoto.dart'
@@ -606,6 +607,7 @@ class TransactionModal extends HookWidget {
     this.shareReceiptWithRecipient = false,
     this.notesStore,
     this.payreqClient,
+    this.biometricLockService,
   });
 
   final String address;
@@ -619,6 +621,7 @@ class TransactionModal extends HookWidget {
   final bool shareReceiptWithRecipient;
   final TxNotesStore? notesStore;
   final PayreqClient? payreqClient;
+  final BiometricLockService? biometricLockService;
 
   @override
   Widget build(BuildContext context) {
@@ -689,6 +692,21 @@ class TransactionModal extends HookWidget {
 
     Future<void> confirm() async {
       if (loading.value || closed.value || wallet == null) return;
+      final bio =
+          biometricLockService ??
+          Provider.of<BiometricLockService?>(context, listen: false);
+      if (bio != null && bio.enabled && !checking.value) {
+        final authenticated = await bio.authenticateForAction(
+          SensitiveWalletAction.sendPayment,
+        );
+        if (!authenticated) {
+          if (context.mounted) {
+            failure.value =
+                bio.lastError ?? 'Authentication required to send XPI.';
+          }
+          return;
+        }
+      }
       loading.value = true;
       failure.value = null;
       try {
