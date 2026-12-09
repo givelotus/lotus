@@ -295,6 +295,38 @@ class _ContactsPageState extends State<ContactsPage>
                   ),
                 ),
               ),
+              if (contact.note != null && contact.note!.trim().isNotEmpty) ...[
+                const SizedBox(height: LotusTokens.space3),
+                Container(
+                  padding: const EdgeInsets.all(LotusTokens.space3),
+                  decoration: BoxDecoration(
+                    color: LotusTokens.darkSurfacePaper,
+                    borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+                    border: Border.all(color: LotusTokens.darkBorderDefault),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Notes',
+                        style: TextStyle(
+                          color: LotusTokens.darkInkMuted,
+                          fontSize: LotusTokens.fontSizeXs,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        contact.note!.trim(),
+                        style: const TextStyle(
+                          color: LotusTokens.darkInkSecondary,
+                          fontSize: LotusTokens.fontSizeSm,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: LotusTokens.space4),
               Row(
                 children: [
@@ -768,7 +800,12 @@ class _ContactEditorSheetState extends State<_ContactEditorSheet> {
   late final _address = TextEditingController(
     text: widget.contact?.address ?? widget.link?.address,
   );
+  late final _note = TextEditingController(
+    text: widget.contact?.note ?? widget.link?.note,
+  );
+  final _nameFocus = FocusNode();
   final _addressFocus = FocusNode();
+  final _noteFocus = FocusNode();
   bool _saving = false;
   String? _error;
 
@@ -798,7 +835,10 @@ class _ContactEditorSheetState extends State<_ContactEditorSheet> {
   void dispose() {
     _name.dispose();
     _address.dispose();
+    _note.dispose();
+    _nameFocus.dispose();
     _addressFocus.dispose();
+    _noteFocus.dispose();
     super.dispose();
   }
 
@@ -842,12 +882,14 @@ class _ContactEditorSheetState extends State<_ContactEditorSheet> {
         name: _name.text,
         address: normalizedAddress,
         deviceContactId: linkedId,
+        note: _note.text,
       );
       if (linkedId != null && widget.deviceContacts.supported) {
         try {
-          await widget.deviceContacts.writeLotusWebsite(
+          await widget.deviceContacts.writeLotusContact(
             linkedId,
             normalizedAddress,
+            note: _note.text,
           );
         } catch (_) {
           // Graceful fallback to local-only when OS write permission is denied.
@@ -1051,31 +1093,15 @@ class _ContactEditorSheetState extends State<_ContactEditorSheet> {
                 ),
                 const SizedBox(height: LotusTokens.space4),
                 TextField(
-                  controller: _name,
-                  enabled: !_saving,
-                  autofocus: widget.contact == null && widget.link == null,
-                  maxLength: 120,
-                  textInputAction: TextInputAction.next,
-                  onChanged: (_) => _clearErrorIfNeeded(),
-                  onSubmitted: (_) => _addressFocus.requestFocus(),
-                  textCapitalization: TextCapitalization.words,
-                  style: const TextStyle(color: LotusTokens.darkInkPrimary),
-                  decoration: _inputDecoration(
-                    labelText: 'Name',
-                    hintText: 'Alice',
-                  ),
-                ),
-                const SizedBox(height: LotusTokens.space3),
-                TextField(
                   controller: _address,
                   focusNode: _addressFocus,
                   enabled: !_saving,
                   autofocus: widget.link != null,
                   maxLines: 1,
                   keyboardType: TextInputType.text,
-                  textInputAction: TextInputAction.done,
+                  textInputAction: TextInputAction.next,
                   onChanged: (_) => _clearErrorIfNeeded(),
-                  onSubmitted: (_) => _save(),
+                  onSubmitted: (_) => _nameFocus.requestFocus(),
                   autocorrect: false,
                   enableSuggestions: false,
                   style: const TextStyle(
@@ -1113,6 +1139,43 @@ class _ContactEditorSheetState extends State<_ContactEditorSheet> {
                         ),
                       ),
                     ),
+                  ),
+                ),
+                const SizedBox(height: LotusTokens.space3),
+                TextField(
+                  controller: _name,
+                  focusNode: _nameFocus,
+                  enabled: !_saving,
+                  autofocus: widget.contact == null && widget.link == null,
+                  maxLength: 120,
+                  textInputAction: TextInputAction.next,
+                  onChanged: (_) => _clearErrorIfNeeded(),
+                  onSubmitted: (_) => _noteFocus.requestFocus(),
+                  textCapitalization: TextCapitalization.words,
+                  style: const TextStyle(color: LotusTokens.darkInkPrimary),
+                  decoration: _inputDecoration(
+                    labelText: 'Name',
+                    hintText: 'Alice',
+                  ),
+                ),
+                const SizedBox(height: LotusTokens.space3),
+                TextField(
+                  controller: _note,
+                  focusNode: _noteFocus,
+                  enabled: !_saving,
+                  minLines: 2,
+                  maxLines: 4,
+                  maxLength: 1000,
+                  textInputAction: TextInputAction.newline,
+                  textCapitalization: TextCapitalization.sentences,
+                  onChanged: (_) => _clearErrorIfNeeded(),
+                  style: const TextStyle(
+                    color: LotusTokens.darkInkPrimary,
+                    fontSize: LotusTokens.fontSizeSm,
+                  ),
+                  decoration: _inputDecoration(
+                    labelText: 'Notes',
+                    hintText: 'Met at Lotus meetup, favorite coffee, etc.',
                   ),
                 ),
                 if (_isLinkedPhoneContact) ...[

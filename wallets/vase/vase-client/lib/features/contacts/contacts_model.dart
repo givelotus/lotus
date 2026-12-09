@@ -62,9 +62,11 @@ class WalletContact {
     required this.name,
     required this.address,
     this.deviceContactId,
+    this.note,
   });
   final String id, name, address;
   final String? deviceContactId;
+  final String? note;
 
   bool isPaymentCode({V2Network network = constants.v2Network}) =>
       isPaymentCodeContact(address, network: network);
@@ -76,6 +78,7 @@ class WalletContact {
       {'chain': 'XPI', 'network': _recordNetwork(network), 'address': address},
     ],
     if (deviceContactId != null) 'deviceContactId': deviceContactId,
+    if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
   };
 
   factory WalletContact.fromJson(
@@ -87,7 +90,8 @@ class WalletContact {
         value['name'] is! String ||
         value['addresses'] is! List ||
         value['deviceContactId'] != null &&
-            value['deviceContactId'] is! String) {
+            value['deviceContactId'] is! String ||
+        value['note'] != null && value['note'] is! String) {
       throw const FormatException('Invalid contact record');
     }
     final addresses = value['addresses'] as List;
@@ -101,6 +105,7 @@ class WalletContact {
     if (id.isEmpty || name.trim().isEmpty || name.length > 120) {
       throw const FormatException('Invalid contact identity');
     }
+    final rawNote = (value['note'] as String?)?.trim();
     return WalletContact(
       id: id,
       name: name,
@@ -109,6 +114,7 @@ class WalletContact {
         network: network,
       ),
       deviceContactId: value['deviceContactId'] as String?,
+      note: (rawNote != null && rawNote.isNotEmpty) ? rawNote : null,
     );
   }
 }
@@ -174,12 +180,17 @@ class ContactsModel extends ChangeNotifier {
     required String name,
     required String address,
     String? deviceContactId,
+    String? note,
   }) async {
     final cleanName = name.trim();
     if (cleanName.isEmpty || cleanName.length > 120) {
       throw const FormatException('Enter a name of up to 120 characters');
     }
     final cleanAddress = contactAddress(address, network: network);
+    final trimmedNote = note?.trim();
+    final cleanNote = (trimmedNote != null && trimmedNote.isNotEmpty)
+        ? trimmedNote
+        : null;
     final random = Random.secure();
     final contactId =
         id ??
@@ -195,6 +206,7 @@ class ContactsModel extends ChangeNotifier {
       name: cleanName,
       address: cleanAddress,
       deviceContactId: deviceContactId,
+      note: cleanNote,
     );
     await _write([..._contacts.where((c) => c.id != contactId), updated]);
   }
