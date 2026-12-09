@@ -369,3 +369,25 @@ export async function unlockWithLocalPasskey(
     prfBytes.fill(0);
   }
 }
+
+export function passkeyPromptDismissedKey(checkpoint) {
+  return `vase.passkeyPromptDismissed:${checkpoint}`;
+}
+
+export function isPasskeyPromptDismissed(checkpoint, storage = globalThis.localStorage) {
+  if (!checkpoint || !storage) return false;
+  try {
+    return storage.getItem(passkeyPromptDismissedKey(checkpoint)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function dismissPasskeyPrompt(checkpoint, storage = globalThis.localStorage) {
+  if (!checkpoint || !storage) return;
+  try {
+    storage.setItem(passkeyPromptDismissedKey(checkpoint), '1');
+  } catch {
+    // Ignore storage write errors.
+  }
+}

@@ -5,6 +5,11 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { listContacts } from '../src/contacts.js';
 import { loadCustomerProfile } from '../src/customer-profile.js';
+import {
+  createPasswordRecipe,
+  encryptRecipeVault,
+  loadPasswordRecipes,
+} from '../src/password-vault.js';
 import { backAriaLabelForScreen, backTargetForScreen, isMoreTabScreen } from '../src/wallet-nav.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -175,6 +180,10 @@ test('full Vase encrypted device pairing transfers seed, contacts, and Shipping 
     },
   };
 
+  const passwordRecipesVault = await encryptRecipeVault(seed, [
+    createPasswordRecipe({ origin: 'github.com', username: 'alice@lotus.net' }),
+  ]);
+
   const session = await startVasePairingSenderSession({
     bouncerBaseUrl: 'https://wallet.lotus.net',
     fetchImpl: mockFetch,
@@ -190,6 +199,7 @@ test('full Vase encrypted device pairing transfers seed, contacts, and Shipping 
       checkpoint,
       contacts,
       shippingProfile,
+      passwordRecipesVault,
       pollIntervalMs: 5,
     }),
     receiveVaseDeviceBundle({
@@ -217,7 +227,7 @@ test('full Vase encrypted device pairing transfers seed, contacts, and Shipping 
   assert.equal(wireText.includes('xpi1qalicecontact'), false);
   assert.equal(wireText.includes('0708090a'), false);
 
-  // Applying bundle data saves contacts + encrypted shipping profile
+  // Applying bundle data saves contacts + encrypted shipping profile + encrypted password recipes
   const destStorage = createMemoryStorage();
   const applied = await applyVasePairingBundleData(
     checkpoint,
@@ -225,11 +235,18 @@ test('full Vase encrypted device pairing transfers seed, contacts, and Shipping 
     recvRes,
     destStorage,
   );
-  assert.deepEqual(applied, { contactsImported: 2, shippingImported: true });
+  assert.deepEqual(applied, {
+    contactsImported: 2,
+    shippingImported: true,
+    passwordRecipesImported: true,
+  });
   assert.equal(listContacts(checkpoint, destStorage).length, 2);
   const loadedProfile = await loadCustomerProfile(recvRes.seed, checkpoint, destStorage);
   assert.equal(loadedProfile.name, 'Alice Lotus');
   assert.equal(loadedProfile.shippingAddress.city, 'Austin');
+  const loadedRecipes = await loadPasswordRecipes(recvRes.seed, checkpoint, destStorage);
+  assert.equal(loadedRecipes.length, 1);
+  assert.equal(loadedRecipes[0].origin, 'github.com');
 });
 
 test('navigation-only extension pairing hint validates origin and top-frame', async () => {

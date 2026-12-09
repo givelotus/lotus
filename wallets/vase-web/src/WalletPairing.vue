@@ -22,6 +22,7 @@ const props = defineProps({
   checkpoint: { type: String, required: true },
   contacts: { type: Object, default: () => ({}) },
   shippingProfile: { type: Object, default: null },
+  passwordRecipesVault: { type: Object, default: null },
   isExtension: { type: Boolean, default: false },
   busy: { type: Boolean, default: false },
 });
@@ -145,6 +146,7 @@ async function startSending() {
       checkpoint: props.checkpoint,
       contacts: props.contacts,
       shippingProfile: props.shippingProfile,
+      passwordRecipesVault: props.passwordRecipesVault,
       signal,
       onPhase: (next) => {
         phase.value = next;
@@ -255,6 +257,7 @@ async function startReceiving() {
       seed: result.seed,
       contacts: result.contacts,
       shippingProfile: result.shippingProfile,
+      passwordRecipesVault: result.passwordRecipesVault ?? null,
     };
     phase.value = 'paired';
     statusText.value = 'Wallet received! Choose a password to protect it on this device.';
@@ -283,6 +286,7 @@ function submitPairedPassword() {
     seed: new Uint8Array(receivedBundle.value.seed),
     contacts: receivedBundle.value.contacts,
     shippingProfile: receivedBundle.value.shippingProfile,
+    passwordRecipesVault: receivedBundle.value.passwordRecipesVault ?? null,
     password: password.value,
   };
   clearReceivedSeed();
