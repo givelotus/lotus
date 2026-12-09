@@ -1028,6 +1028,53 @@ AEAD with mandatory application domain separation `appDomain: "vase-pair/v1"`):
 
 #### 2.4 Route 4: `/claim` (`xpi.cash/c`) (Server-Blind Gift / Claim Universal Link)
 
+`/claim` (`xpi.cash/c`) supports two server-blind link modes:
+
+1. **Preferred Short Blind-Blob Link (`https://xpi.cash/c/<id>#<16B-url-secret-b64url>`):**
+   Compact (~48-character) Universal Link backed by `/api/v1/claims/{id}` with
+   two-layer client-side E2E encryption so the storage server never sees any
+   plaintext metadata, theme, sender, amount, note, or `claim_key`.
+2. **Serverless Fallback Link (`https://xpi.cash/c#v=1&...`):**
+   Self-contained link requiring zero backend storage (basic, no theme), used
+   when `/api/v1/claims` is unreachable or when the sender selects an
+   offline/basic link.
+
+##### Mode A: Preferred Short Blind-Blob Link (`https://xpi.cash/c/<id>#<url-secret>`)
+
+```abnf
+claim-blob-short-uri     = "https://xpi.cash/c/" claim-id "#" b64url-16B
+claim-blob-universal-uri = "https://" wallet-host "/claim/" claim-id "#" b64url-16B
+claim-id                 = 10*24( ALPHA / DIGIT / "-" / "_" )
+b64url-16B               = 22( ALPHA / DIGIT / "-" / "_" ) ; unpadded 16-byte CSPRNG url-secret
+```
+
+Canonical example:
+
+```text
+https://xpi.cash/c/<id>#<16B-url-secret-b64url>
+```
+
+Two-layer E2E envelope stored as an opaque binary blob at `POST /api/v1/claims`
+(fetched via `GET /api/v1/claims/{id}`):
+
+- **Outer layer** (HKDF(`urlSecret`, `"lotus/claim-outer/v1"`) + AES-256-GCM):
+  `{ v: 2, theme, senderName, amountAtoms, messagePreview, pinRequired }`.
+  Decrypted immediately on `/claim` using `#<url-secret>` to render the themed
+  envelope (`lotus`, `red-envelope`, `gold-seal`, `celebration`) and preview
+  before PIN entry.
+- **Inner layer** (PBKDF2/HKDF(`urlSecret || pin`, `"lotus/claim-inner/v1"`) +
+  AES-256-GCM):
+  `{ network, claimKey, refundPubKey, refundHeight, outpoint, senderPaymentCode, senderName, note }`.
+  Decrypted only after the recipient enters the 4-digit PIN (when `pinRequired`
+  is `true`), unlocking `claimKey`, `outpoint`, sender Payment Code, and note.
+- **Native share message:** By default, the native share text carries the
+  4-digit PIN outside the URL (e.g.,
+  `"I sent you <amount> XPI on Lotus — tap to open: <url>\nPIN: <4-digit-pin>"`),
+  with an option to omit the PIN from the share text so the sender can deliver
+  the PIN out-of-band.
+
+##### Mode B: Serverless Fallback Link (`https://xpi.cash/c#v=1&...`)
+
 ```abnf
 claim-short-uri     = "https://xpi.cash/c#" claim-fragment
 claim-universal-uri = "https://" wallet-host "/claim#" claim-fragment
@@ -1053,27 +1100,32 @@ https://xpi.cash/c#v=1&n=<mainnet|testnet|regtest>&k=<32B-claim-privkey-b64url>&
 | `fn` | Percent-encoded UTF-8 string (`encodeURIComponent`) | 64 bytes (decoded) | OPTIONAL | Sender's display name for contact pairing. Wallets MUST treat `fn` as untrusted plain text. |
 | `m` | Percent-encoded UTF-8 string (`encodeURIComponent`) | 140 bytes (decoded) | OPTIONAL | Untrusted display note from the sender. Wallets MUST treat `m` as untrusted plain text. |
 
-Mandatory Gift / Claim security invariants:
+##### Mandatory Gift / Claim security invariants (both modes)
 
-1. **`#fragment`-only secret transport:** All Gift / Claim parameters—especially
-   `k` (the 32-byte `claim_key` private key)—MUST be encoded strictly in the
-   URL `#fragment` and MUST NEVER be placed in the URL path or query string
-   (`?`). URL fragments are never sent in HTTP requests, server/CDN access logs,
-   or `Referer` headers, and standard browsers preserve `#fragment` client-side
-   across the `302 Found` redirect from `https://xpi.cash/c` to
-   `https://wallet.lotus.net/claim`.
+1. **`#fragment`-only secret transport:** All secret material—both
+   `#<16B-url-secret-b64url>` (Mode A) and `#k` (Mode B)—MUST be encoded
+   strictly in the URL `#fragment` and MUST NEVER be placed in the URL path or
+   query string (`?`). URL fragments are never sent in HTTP requests,
+   server/CDN access logs, or `Referer` headers, and standard browsers preserve
+   `#fragment` client-side across the `302 Found` redirect from
+   `https://xpi.cash/c` (or `/c/<id>`) to `https://wallet.lotus.net/claim` (or
+   `/claim/<id>`).
 2. **Immediate `history.replaceState` hash stripping on web `/claim`:** Upon
-   loading `/claim`, the Web Vase PWA MUST parse `window.location.hash` into
-   ephemeral in-memory state and immediately clear the fragment via
-   `history.replaceState(null, "", location.pathname + location.search)` so `#k`
-   cannot linger in browser history or leak to subsequent scripts.
-3. **Zero logging or Sentry breadcrumbs of `#k`:** Both native and web wallets
-   MUST redact `#k` (and the full `#fragment` of `/c` and `/claim` URIs) from
-   all logs, error strings, diagnostics, and Sentry breadcrumbs.
-4. **Fail-closed `n=<network>` check:** `n=<network>` is REQUIRED; wallets MUST
-   fail closed with `UNSUPPORTED_CHAIN` (and present a clear network-mismatch
-   banner) whenever `n` is missing, unrecognized, or does not match the
-   wallet's active Lotus network (`mainnet`, `testnet`, or `regtest`).
+   loading `/claim` (or `/claim/<id>`), the Web Vase PWA MUST parse
+   `window.location.hash` into ephemeral in-memory state and immediately clear
+   the fragment via
+   `history.replaceState(null, "", location.pathname + location.search)` so
+   `#<url-secret>` / `#k` cannot linger in browser history or leak to subsequent
+   scripts.
+3. **Zero logging or Sentry breadcrumbs of `#<url-secret>` / `#k`:** Both native
+   and web wallets MUST redact `#<url-secret>`, `#k`, and the full `#fragment`
+   of `/c` and `/claim` URIs from all logs, error strings, diagnostics, and
+   Sentry breadcrumbs.
+4. **Fail-closed `n=<network>` check:** `n=<network>` (or inner `network` in
+   Mode A) is REQUIRED; wallets MUST fail closed with `UNSUPPORTED_CHAIN` (and
+   present a clear network-mismatch banner) whenever the network is missing,
+   unrecognized, or does not match the wallet's active Lotus network
+   (`mainnet`, `testnet`, or `regtest`).
 5. **Dust + claim fee floor (`giftAtoms >= dustLimitAtoms + estimateTransactionCuAndFee(claimIntent)`):**
    Before broadcasting the funding transaction, the sender wallet MUST evaluate
    `estimateTransactionCuAndFee(claimIntent)` on the projected `claim` spend
