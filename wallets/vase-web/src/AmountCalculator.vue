@@ -1,135 +1,295 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import {
-  createRpnState,
+  DEFAULT_ORACLE_ORIGIN,
+  convertAtomsToAvu,
+  convertAtomsToUsd,
+  fetchOracleRates,
+} from './price-reference.js';
+import {
+  CALC_UNITS,
+  calcBackspace,
+  calcClear,
+  calcDigit,
+  calcEquals,
+  calcOp,
+  convertCalcDisplayToXpiAtoms,
+  createCalcState,
+  evaluateCalcState,
   formatCalcAtoms,
-  formatRpnTape,
-  rpnApplyOp,
-  rpnBackspace,
-  rpnDigit,
-  rpnEnter,
-  rpnSwap,
+  formatSecondaryConversions,
+  nextCalcUnit,
+  parseCalcAtoms,
+  setCalcValue,
 } from './rpn-calc.js';
 
 const amount = defineModel({ type: String, required: true });
 const props = defineProps({
   disabled: Boolean,
   canMax: Boolean,
+  oracleRate: { type: Object, default: null },
+  oracleOrigin: { type: String, default: DEFAULT_ORACLE_ORIGIN },
+  autoFetchRate: { type: Boolean, default: true },
 });
-const emit = defineEmits(['max']);
+const emit = defineEmits(['max', 'unit-change']);
 
-const rpn = ref(createRpnState(amount.value));
+const unit = ref('XPI');
+const calc = ref(createCalcState(amount.value));
+const fetchedRate = ref(null);
 let internalSync = false;
+
+const activeRate = computed(() => props.oracleRate ?? fetchedRate.value);
+const evaluated = computed(() => evaluateCalcState(calc.value));
+const secondaryConversion = computed(() =>
+  formatSecondaryConversions(evaluated.value, unit.value, activeRate.value),
+);
+
+const heroDisplay = computed(() => {
+  const val = evaluated.value.value || '0';
+  if (unit.value === 'USD') return `$${val} USD`;
+  return `${val} ${unit.value}`;
+});
+
+const expressionDisplay = computed(() => {
+  if (!evaluated.value.isExpression) return '';
+  return evaluated.value.expression;
+});
+
+function formatConvertedForInput(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '0';
+  return value.toFixed(6).replace(/\.?0+$/, '') || '0';
+}
+
+function syncModelFromCalc(nextState, targetUnit = unit.value) {
+  const evalRes = evaluateCalcState(nextState);
+  const xpiAtoms = convertCalcDisplayToXpiAtoms(evalRes, targetUnit, activeRate.value);
+  internalSync = true;
+  if (xpiAtoms === null || xpiAtoms <= 0n) {
+    amount.value = '';
+  } else {
+    amount.value = formatCalcAtoms(xpiAtoms);
+  }
+  queueMicrotask(() => { internalSync = false; });
+}
 
 watch(amount, (val) => {
   if (internalSync) return;
   const trimmed = String(val ?? '').trim();
-  if (trimmed !== rpn.value.entry) {
-    const nextTape = (rpn.value.replaceOnDigit || rpn.value.liftOnDigit)
-      ? rpn.value.stack.map(formatCalcAtoms)
-      : rpn.value.tape;
-    rpn.value = {
-      ...rpn.value,
-      entry: trimmed,
-      replaceOnDigit: false,
-      liftOnDigit: false,
-      tape: nextTape,
-      error: '',
-    };
+  if (unit.value === 'XPI') {
+    const current = evaluated.value;
+    if (trimmed !== (current.value === '0' ? '' : current.value)) {
+      calc.value = setCalcValue(trimmed);
+    }
+    return;
+  }
+  const atoms = parseCalcAtoms(trimmed);
+  if (atoms === null || atoms <= 0n) {
+    calc.value = calcClear();
+    return;
+  }
+  const rate = activeRate.value;
+  if (unit.value === 'AVU') {
+    const avu = convertAtomsToAvu(atoms, rate);
+    if (avu !== null) {
+      calc.value = setCalcValue(formatConvertedForInput(avu));
+      return;
+    }
+  } else if (unit.value === 'USD') {
+    const usd = convertAtomsToUsd(atoms, rate);
+    if (usd !== null) {
+      calc.value = setCalcValue(formatConvertedForInput(usd));
+      return;
+    }
+  }
+  // If oracle rate is unavailable when an external XPI amount arrives (e.g. Max),
+  // switch back to XPI so the exact XPI amount is preserved without distortion.
+  unit.value = 'XPI';
+  calc.value = setCalcValue(trimmed);
+  emit('unit-change', 'XPI');
+});
+
+watch(activeRate, () => {
+  if (unit.value !== 'XPI') {
+    syncModelFromCalc(calc.value, unit.value);
+  }
+});
+
+onMounted(async () => {
+  if (props.oracleRate || !props.autoFetchRate) return;
+  try {
+    fetchedRate.value = await fetchOracleRates(props.oracleOrigin);
+  } catch {
+    // Graceful offline fallback: calculator remains usable in XPI without blocking.
   }
 });
 
 function commit(next) {
-  rpn.value = next;
-  internalSync = true;
-  amount.value = next.entry === '0' ? '' : next.entry;
-  queueMicrotask(() => { internalSync = false; });
+  calc.value = next;
+  syncModelFromCalc(next, unit.value);
 }
 
 function onDigit(key) {
   if (props.disabled) return;
-  commit(rpnDigit(rpn.value, key));
-}
-
-function onBackspace() {
-  if (props.disabled) return;
-  commit(rpnBackspace(rpn.value));
-}
-
-function onEnter() {
-  if (props.disabled) return;
-  commit(rpnEnter(rpn.value));
-}
-
-function onSwap() {
-  if (props.disabled) return;
-  commit(rpnSwap(rpn.value));
+  commit(calcDigit(calc.value, key));
 }
 
 function onOp(op) {
   if (props.disabled) return;
-  commit(rpnApplyOp(rpn.value, op));
+  commit(calcOp(calc.value, op));
 }
 
-const tapeText = computed(() => formatRpnTape(rpn.value));
+function onBackspace() {
+  if (props.disabled) return;
+  commit(calcBackspace(calc.value));
+}
+
+function onClear() {
+  if (props.disabled) return;
+  commit(calcClear());
+}
+
+function onEquals() {
+  if (props.disabled) return;
+  commit(calcEquals(calc.value));
+}
+
+function onCycleUnit() {
+  if (props.disabled) return;
+  const currentXpiAtoms = convertCalcDisplayToXpiAtoms(evaluated.value, unit.value, activeRate.value);
+  const nextUnit = nextCalcUnit(unit.value);
+  unit.value = nextUnit;
+  emit('unit-change', nextUnit);
+
+  if (currentXpiAtoms !== null && currentXpiAtoms > 0n) {
+    if (nextUnit === 'XPI') {
+      commit(setCalcValue(formatCalcAtoms(currentXpiAtoms)));
+      return;
+    }
+    const rate = activeRate.value;
+    if (nextUnit === 'AVU') {
+      const avu = convertAtomsToAvu(currentXpiAtoms, rate);
+      if (avu !== null) {
+        commit(setCalcValue(formatConvertedForInput(avu)));
+        return;
+      }
+    } else if (nextUnit === 'USD') {
+      const usd = convertAtomsToUsd(currentXpiAtoms, rate);
+      if (usd !== null) {
+        commit(setCalcValue(formatConvertedForInput(usd)));
+        return;
+      }
+    }
+  }
+  syncModelFromCalc(calc.value, nextUnit);
+}
 </script>
 
 <template>
-  <section class="rpn-keypad" aria-label="RPN amount calculator">
-    <div
-      class="rpn-tape"
-      :class="{ 'rpn-tape--error': Boolean(rpn.error), 'rpn-tape--empty': !rpn.error && !tapeText }"
-      :role="rpn.error ? 'alert' : 'status'"
-      aria-label="Calculator expression"
-      aria-live="polite"
-    >
-      <span class="rpn-tape-text">{{ rpn.error || tapeText || '\u00A0' }}</span>
+  <section class="calc-keypad" aria-label="Amount calculator">
+    <div class="calc-display">
+      <div class="calc-hero" data-testid="calculator-result" aria-live="polite">
+        {{ heroDisplay }}
+      </div>
+      <div
+        class="calc-expression"
+        :class="{ 'calc-expression--error': Boolean(evaluated.error) }"
+        :role="evaluated.error ? 'alert' : 'status'"
+        data-testid="calculator-expression"
+        aria-label="Calculator expression"
+        aria-live="polite"
+      >
+        <span class="calc-expression-text">{{ evaluated.error || expressionDisplay || '\u00A0' }}</span>
+      </div>
+      <div
+        class="calc-secondary"
+        :class="{ 'calc-secondary--unavailable': secondaryConversion.unavailable }"
+        data-testid="calculator-secondary"
+        aria-live="polite"
+      >
+        <span v-if="secondaryConversion.text">{{ secondaryConversion.text }}</span>
+        <span v-else>&nbsp;</span>
+        <span v-if="secondaryConversion.stale && secondaryConversion.text" class="calc-stale-badge">Stale</span>
+      </div>
     </div>
-    <div class="rpn-util-row">
-      <button type="button" class="rpn-util-btn rpn-enter-btn" :disabled="disabled" @click="onEnter">Enter ↵</button>
-      <button type="button" class="rpn-util-btn" :disabled="disabled || !rpn.stack.length" aria-label="Swap X and Y" @click="onSwap">Swap ⇅</button>
-      <button type="button" class="rpn-util-btn rpn-max-btn" :disabled="disabled || !canMax" @click="emit('max')">Max</button>
+
+    <div class="calc-util-row">
+      <button
+        type="button"
+        class="calc-util-btn calc-unit-btn"
+        :disabled="disabled"
+        :aria-label="`Cycle input unit (${CALC_UNITS.join(' ⇄ ')}), current ${unit}`"
+        data-testid="calculator-unit-toggle"
+        @click="onCycleUnit"
+      >
+        <span class="calc-unit-active">{{ unit }}</span>
+        <span class="calc-unit-hint" aria-hidden="true">⇄ {{ nextCalcUnit(unit) }}</span>
+      </button>
+      <button
+        type="button"
+        class="calc-util-btn calc-max-btn"
+        :disabled="disabled || !canMax"
+        @click="emit('max')"
+      >Max</button>
     </div>
-    <div class="rpn-grid">
-      <button type="button" class="rpn-key" :disabled="disabled" @click="onDigit('7')">7</button>
-      <button type="button" class="rpn-key" :disabled="disabled" @click="onDigit('8')">8</button>
-      <button type="button" class="rpn-key" :disabled="disabled" @click="onDigit('9')">9</button>
-      <button type="button" class="rpn-key rpn-op" :disabled="disabled" aria-label="Divide" @click="onOp('÷')">÷</button>
 
-      <button type="button" class="rpn-key" :disabled="disabled" @click="onDigit('4')">4</button>
-      <button type="button" class="rpn-key" :disabled="disabled" @click="onDigit('5')">5</button>
-      <button type="button" class="rpn-key" :disabled="disabled" @click="onDigit('6')">6</button>
-      <button type="button" class="rpn-key rpn-op" :disabled="disabled" aria-label="Multiply" @click="onOp('×')">×</button>
+    <div class="calc-grid">
+      <button type="button" class="calc-key" :disabled="disabled" @click="onDigit('7')">7</button>
+      <button type="button" class="calc-key" :disabled="disabled" @click="onDigit('8')">8</button>
+      <button type="button" class="calc-key" :disabled="disabled" @click="onDigit('9')">9</button>
+      <button type="button" class="calc-key calc-op" :disabled="disabled" aria-label="Divide" @click="onOp('÷')">÷</button>
 
-      <button type="button" class="rpn-key" :disabled="disabled" @click="onDigit('1')">1</button>
-      <button type="button" class="rpn-key" :disabled="disabled" @click="onDigit('2')">2</button>
-      <button type="button" class="rpn-key" :disabled="disabled" @click="onDigit('3')">3</button>
-      <button type="button" class="rpn-key rpn-op" :disabled="disabled" aria-label="Subtract" @click="onOp('−')">−</button>
+      <button type="button" class="calc-key" :disabled="disabled" @click="onDigit('4')">4</button>
+      <button type="button" class="calc-key" :disabled="disabled" @click="onDigit('5')">5</button>
+      <button type="button" class="calc-key" :disabled="disabled" @click="onDigit('6')">6</button>
+      <button type="button" class="calc-key calc-op" :disabled="disabled" aria-label="Multiply" @click="onOp('×')">×</button>
 
-      <button type="button" class="rpn-key" :disabled="disabled" aria-label="Decimal point" @click="onDigit('.')">.</button>
-      <button type="button" class="rpn-key" :disabled="disabled" @click="onDigit('0')">0</button>
-      <button type="button" class="rpn-key rpn-back" :disabled="disabled" aria-label="Backspace" @click="onBackspace">⌫</button>
-      <button type="button" class="rpn-key rpn-op" :disabled="disabled" aria-label="Add" @click="onOp('+')">+</button>
+      <button type="button" class="calc-key" :disabled="disabled" @click="onDigit('1')">1</button>
+      <button type="button" class="calc-key" :disabled="disabled" @click="onDigit('2')">2</button>
+      <button type="button" class="calc-key" :disabled="disabled" @click="onDigit('3')">3</button>
+      <button type="button" class="calc-key calc-op" :disabled="disabled" aria-label="Subtract" @click="onOp('−')">−</button>
+
+      <button type="button" class="calc-key" :disabled="disabled" aria-label="Decimal point" @click="onDigit('.')">.</button>
+      <button type="button" class="calc-key" :disabled="disabled" @click="onDigit('0')">0</button>
+      <button type="button" class="calc-key calc-back" :disabled="disabled" aria-label="Backspace" @click="onBackspace">&lt;</button>
+      <button type="button" class="calc-key calc-op" :disabled="disabled" aria-label="Add" @click="onOp('+')">+</button>
+
+      <button type="button" class="calc-key calc-ac" :disabled="disabled" aria-label="Clear" @click="onClear">AC</button>
+      <button type="button" class="calc-key calc-equals" :disabled="disabled" aria-label="Equals" @click="onEquals">=</button>
     </div>
   </section>
 </template>
 
 <style scoped>
-.rpn-keypad {
+.calc-keypad {
   display: grid;
   gap: .35rem;
   margin-top: .1rem;
 }
-.rpn-tape {
+.calc-display {
+  display: grid;
+  gap: .15rem;
+  padding: .45rem .65rem .35rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle);
+  text-align: right;
+}
+.calc-hero {
+  font-size: 1.85rem;
+  line-height: 1.15;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calc-expression {
   display: flex;
   align-items: center;
-  height: 30px;
-  min-height: 30px;
-  padding: 0 .65rem;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--border-subtle);
-  font-size: .82rem;
+  height: 26px;
+  min-height: 26px;
+  font-size: .85rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
@@ -138,33 +298,45 @@ const tapeText = computed(() => formatRpnTape(rpn.value));
   white-space: nowrap;
   scrollbar-width: none;
 }
-.rpn-tape::-webkit-scrollbar {
+.calc-expression::-webkit-scrollbar {
   display: none;
 }
-.rpn-tape--error {
-  justify-content: center;
+.calc-expression--error {
   color: #fca5a5;
-  border-color: rgba(252, 165, 165, 0.3);
-  background: rgba(252, 165, 165, 0.06);
 }
-.rpn-tape--empty {
-  background: rgba(255, 255, 255, 0.015);
-}
-.rpn-tape-text {
+.calc-expression-text {
   flex: 0 0 auto;
   margin-left: auto;
 }
-.rpn-tape--error .rpn-tape-text {
-  margin-left: 0;
+.calc-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .4rem;
+  min-height: 20px;
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
 }
-.rpn-util-row {
+.calc-secondary--unavailable {
+  color: #fcd34d;
+}
+.calc-stale-badge {
+  padding: .05rem .35rem;
+  border-radius: 999px;
+  font-size: .68rem;
+  font-weight: 650;
+  background: rgba(251, 191, 36, 0.16);
+  color: #fde68a;
+}
+.calc-util-row {
   display: grid;
-  grid-template-columns: 1.35fr 1fr .85fr;
+  grid-template-columns: 1fr auto;
   gap: .35rem;
 }
-.rpn-util-btn {
+.calc-util-btn {
   min-height: 36px;
-  padding: .25rem .45rem;
+  padding: .25rem .75rem;
   border-radius: 10px;
   border: 1px solid var(--border-subtle);
   background: rgba(255, 255, 255, 0.04);
@@ -174,26 +346,31 @@ const tapeText = computed(() => formatRpnTape(rpn.value));
   box-shadow: none;
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
-.rpn-util-btn:hover:not(:disabled) {
+.calc-util-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.09);
   color: var(--text-primary);
   border-color: var(--border-strong);
 }
-.rpn-enter-btn {
-  background: rgba(232, 93, 153, 0.14);
-  border-color: rgba(232, 93, 153, 0.34);
-  color: #f9a8d4;
+.calc-unit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
 }
-.rpn-enter-btn:hover:not(:disabled) {
-  background: rgba(232, 93, 153, 0.22);
-  color: #fff;
+.calc-unit-active {
+  color: var(--text-primary);
+  font-weight: 750;
 }
-.rpn-grid {
+.calc-unit-hint {
+  opacity: .75;
+  font-size: .75rem;
+}
+.calc-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: .35rem;
 }
-.rpn-key {
+.calc-key {
   min-height: 46px;
   padding: .3rem;
   border-radius: 12px;
@@ -206,25 +383,37 @@ const tapeText = computed(() => formatRpnTape(rpn.value));
   box-shadow: none;
   transition: background-color 100ms ease, transform 80ms ease;
 }
-.rpn-key:hover:not(:disabled) {
+.calc-key:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.1);
 }
-.rpn-key:active:not(:disabled) {
+.calc-key:active:not(:disabled) {
   transform: scale(0.96);
   background: rgba(255, 255, 255, 0.15);
 }
-.rpn-op {
+.calc-op {
   background: rgba(232, 93, 153, 0.12);
   color: #f472b6;
   font-size: 1.4rem;
   font-weight: 700;
 }
-.rpn-op:hover:not(:disabled) {
+.calc-op:hover:not(:disabled) {
   background: rgba(232, 93, 153, 0.22);
   color: #fbcfe8;
 }
-.rpn-back {
-  font-size: 1.15rem;
+.calc-back,
+.calc-ac {
+  font-size: 1.05rem;
   color: var(--text-secondary);
+}
+.calc-equals {
+  grid-column: span 3;
+  background: rgba(232, 93, 153, 0.22);
+  border-color: rgba(232, 93, 153, 0.42);
+  color: #fff;
+  font-size: 1.4rem;
+  font-weight: 750;
+}
+.calc-equals:hover:not(:disabled) {
+  background: rgba(232, 93, 153, 0.34);
 }
 </style>

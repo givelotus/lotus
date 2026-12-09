@@ -1,6 +1,16 @@
 <script setup>
+import { computed, ref } from 'vue';
 import CompactAddress from './CompactAddress.vue';
 import { formatGroupedExactXpi, formatWholeXpi } from './display-xpi.js';
+import {
+  ANNOTATION_PRESET_TAGS,
+  NOTE_MAX_LENGTH,
+  TAG_MAX_LENGTH,
+  buildTransactionsCsv,
+  downloadTransactionsCsv,
+  getAllPaymentAnnotations,
+  savePaymentAnnotation,
+} from './notes.js';
 import { formatPaymentTimestamp, paymentTimestampMs } from './payment-time.js';
 
 const props = defineProps({
@@ -9,10 +19,99 @@ const props = defineProps({
   unresolvedPayment: String,
   contacts: { type: Object, default: () => ({}) },
   notes: { type: Object, default: () => ({}) },
+  annotations: { type: Object, default: () => ({}) },
+  checkpoint: { type: String, default: 'default' },
+  oracleRate: { type: Object, default: null },
+  showExport: { type: Boolean, default: true },
+  allowAnnotate: { type: Boolean, default: true },
 });
-defineEmits(['open', 'pay-again']);
+const emit = defineEmits(['open', 'pay-again', 'update-annotation', 'export-csv']);
 
 const statuses = { pending: 'Pending', confirmed: 'Confirmed', simulated: 'Practice' };
+
+const storageRevision = ref(0);
+const editingTxid = ref('');
+const draftNote = ref('');
+const draftTag = ref('');
+const exportStatus = ref('');
+
+const storedAnnotations = computed(() => {
+  void storageRevision.value;
+  return getAllPaymentAnnotations(props.checkpoint);
+});
+
+function annotationFor(txid) {
+  if (!txid) return { note: '', tag: '' };
+  const key = txid.toLowerCase();
+  const propAnn = props.annotations?.[txid] ?? props.annotations?.[key];
+  const storedAnn = storedAnnotations.value[key];
+  const propNote = props.notes?.[txid] ?? props.notes?.[key] ?? '';
+  return {
+    note: propAnn?.note ?? storedAnn?.note ?? propNote ?? '',
+    tag: propAnn?.tag ?? storedAnn?.tag ?? '',
+    referenceAvuPerXpi: propAnn?.referenceAvuPerXpi ?? storedAnn?.referenceAvuPerXpi ?? null,
+    referenceAvuPerUsd: propAnn?.referenceAvuPerUsd ?? storedAnn?.referenceAvuPerUsd ?? null,
+    referenceUsdPerXpi: propAnn?.referenceUsdPerXpi ?? storedAnn?.referenceUsdPerXpi ?? null,
+  };
+}
+
+const mergedAnnotations = computed(() => {
+  const merged = { ...storedAnnotations.value };
+  for (const record of props.records) {
+    const key = record.txid?.toLowerCase();
+    if (!key) continue;
+    const ann = annotationFor(record.txid);
+    if (ann.note || ann.tag || ann.referenceAvuPerXpi || ann.referenceAvuPerUsd || ann.referenceUsdPerXpi) {
+      merged[key] = ann;
+    }
+  }
+  return merged;
+});
+
+function openAnnotationEditor(record) {
+  const existing = annotationFor(record.txid);
+  editingTxid.value = record.txid;
+  draftNote.value = existing.note;
+  draftTag.value = existing.tag;
+}
+
+function cancelAnnotationEditor() {
+  editingTxid.value = '';
+  draftNote.value = '';
+  draftTag.value = '';
+}
+
+function togglePresetTag(tag) {
+  draftTag.value = draftTag.value === tag ? '' : tag;
+}
+
+function submitAnnotation(record) {
+  const existing = annotationFor(record.txid);
+  const next = {
+    note: draftNote.value,
+    tag: draftTag.value,
+    referenceAvuPerXpi: existing.referenceAvuPerXpi ?? null,
+    referenceAvuPerUsd: existing.referenceAvuPerUsd ?? null,
+    referenceUsdPerXpi: existing.referenceUsdPerXpi ?? null,
+  };
+  savePaymentAnnotation(props.checkpoint, record.txid, next);
+  storageRevision.value += 1;
+  emit('update-annotation', { txid: record.txid, ...next });
+  cancelAnnotationEditor();
+}
+
+function onExportCsv() {
+  if (!props.records.length) return;
+  const csv = buildTransactionsCsv(props.records, {
+    annotations: mergedAnnotations.value,
+    notes: props.notes,
+    contacts: props.contacts,
+    oracleRate: props.oracleRate,
+  });
+  const downloaded = downloadTransactionsCsv(csv);
+  exportStatus.value = downloaded ? `Exported ${props.records.length} rows to CSV.` : 'CSV ready.';
+  emit('export-csv', { csv, count: props.records.length, downloaded });
+}
 
 function monogram(name) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
@@ -58,64 +157,147 @@ function signedAmount(record) {
 
 <template>
   <p v-if="!records.length" class="muted empty-activity">No payments yet.</p>
-  <ul v-else class="payment-history ledger-list">
-    <li v-for="record in records" :key="record.txid" class="ledger-row">
-      <button type="button" class="payment-card" :disabled="disabled" @click="$emit('open', record.txid)">
-        <span v-if="contactFor(record.recipient)" class="contact-avatar" aria-hidden="true">{{ monogram(contactFor(record.recipient)) }}</span>
-        <span
-          v-else
-          class="direction-badge"
-          :class="record.direction === 'sent' ? 'is-sent' : record.maturing ? 'is-maturing' : 'is-received'"
-          aria-hidden="true"
-        >
-          <svg v-if="record.direction === 'sent'" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
-          <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
-        </span>
-
-        <span class="payment-main">
-          <strong class="payment-title">{{ rowTitle(record) }}</strong>
-          <span class="payment-meta">
-            <span class="payment-status" :class="statusClass(record)">{{ statusLabel(record) }}</span>
-            <template v-if="formattedTime(record).short">
-              <span class="meta-dot" aria-hidden="true">·</span>
-              <time
-                class="payment-timestamp"
-                :datetime="formattedTime(record).iso"
-                :title="formattedTime(record).full"
-              >{{ formattedTime(record).short }}</time>
-            </template>
-            <template v-if="notes[record.txid]">
-              <span class="meta-dot" aria-hidden="true">·</span>
-              <span class="private-note">{{ notes[record.txid] }}</span>
-            </template>
-          </span>
-          <CompactAddress v-if="record.recipient && !contactFor(record.recipient)" :address="record.recipient" />
-        </span>
-
-        <span class="payment-amount-col">
-          <strong
-            class="payment-amount"
-            :class="record.direction === 'sent' ? 'amount-sent' : record.maturing ? 'amount-maturing' : 'amount-received'"
-            :title="formatGroupedExactXpi(record.value)"
-          >{{ signedAmount(record) }}</strong>
-          <span class="row-chevron" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
-          </span>
-        </span>
-      </button>
+  <div v-else class="activity-wrapper">
+    <div v-if="showExport" class="activity-toolbar">
+      <span v-if="exportStatus" role="status" class="export-status">{{ exportStatus }}</span>
       <button
-        v-if="record.direction === 'sent' && record.recipient && record.valueKind !== 'net-wallet-debit'"
         type="button"
-        class="text-button pay-again"
+        class="text-button export-csv-btn"
+        data-testid="export-tax-csv"
         :disabled="disabled"
-        @click="$emit('pay-again', record)"
-      >Pay again</button>
-    </li>
-  </ul>
+        @click="onExportCsv"
+      >Export Tax CSV</button>
+    </div>
+
+    <ul class="payment-history ledger-list">
+      <li v-for="record in records" :key="record.txid" class="ledger-row">
+        <button type="button" class="payment-card" :disabled="disabled" @click="$emit('open', record.txid)">
+          <span v-if="contactFor(record.recipient)" class="contact-avatar" aria-hidden="true">{{ monogram(contactFor(record.recipient)) }}</span>
+          <span
+            v-else
+            class="direction-badge"
+            :class="record.direction === 'sent' ? 'is-sent' : record.maturing ? 'is-maturing' : 'is-received'"
+            aria-hidden="true"
+          >
+            <svg v-if="record.direction === 'sent'" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
+            <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
+          </span>
+
+          <span class="payment-main">
+            <strong class="payment-title">{{ rowTitle(record) }}</strong>
+            <span class="payment-meta">
+              <span class="payment-status" :class="statusClass(record)">{{ statusLabel(record) }}</span>
+              <template v-if="formattedTime(record).short">
+                <span class="meta-dot" aria-hidden="true">·</span>
+                <time
+                  class="payment-timestamp"
+                  :datetime="formattedTime(record).iso"
+                  :title="formattedTime(record).full"
+                >{{ formattedTime(record).short }}</time>
+              </template>
+              <span v-if="annotationFor(record.txid).tag" class="private-tag" data-testid="tx-tag-badge">{{ annotationFor(record.txid).tag }}</span>
+              <template v-if="annotationFor(record.txid).note">
+                <span class="meta-dot" aria-hidden="true">·</span>
+                <span class="private-note">{{ annotationFor(record.txid).note }}</span>
+              </template>
+            </span>
+            <CompactAddress v-if="record.recipient && !contactFor(record.recipient)" :address="record.recipient" />
+          </span>
+
+          <span class="payment-amount-col">
+            <strong
+              class="payment-amount"
+              :class="record.direction === 'sent' ? 'amount-sent' : record.maturing ? 'amount-maturing' : 'amount-received'"
+              :title="formatGroupedExactXpi(record.value)"
+            >{{ signedAmount(record) }}</strong>
+            <span class="row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+            </span>
+          </span>
+        </button>
+
+        <div class="row-actions">
+          <button
+            v-if="record.direction === 'sent' && record.recipient && record.valueKind !== 'net-wallet-debit'"
+            type="button"
+            class="text-button pay-again"
+            :disabled="disabled"
+            @click="$emit('pay-again', record)"
+          >Pay again</button>
+          <button
+            v-if="allowAnnotate"
+            type="button"
+            class="text-button annotate-btn"
+            data-testid="tx-annotate-btn"
+            :disabled="disabled"
+            @click="editingTxid === record.txid ? cancelAnnotationEditor() : openAnnotationEditor(record)"
+          >{{ annotationFor(record.txid).note || annotationFor(record.txid).tag ? 'Edit note / tag' : 'Add note / tag' }}</button>
+        </div>
+
+        <form
+          v-if="allowAnnotate && editingTxid === record.txid"
+          class="annotation-editor"
+          data-testid="tx-annotation-editor"
+          @submit.prevent="submitAnnotation(record)"
+        >
+          <div class="tag-chips" role="group" aria-label="Preset tags">
+            <button
+              v-for="preset in ANNOTATION_PRESET_TAGS"
+              :key="preset"
+              type="button"
+              class="tag-chip"
+              :class="{ 'tag-chip--active': draftTag === preset }"
+              :disabled="disabled"
+              @click="togglePresetTag(preset)"
+            >{{ preset }}</button>
+          </div>
+          <div class="annotation-fields">
+            <input
+              v-model="draftTag"
+              type="text"
+              class="annotation-input"
+              :maxlength="TAG_MAX_LENGTH"
+              placeholder="Custom tag (optional)"
+              aria-label="Private transaction tag"
+              :disabled="disabled"
+            >
+            <input
+              v-model="draftNote"
+              type="text"
+              class="annotation-input"
+              :maxlength="NOTE_MAX_LENGTH"
+              placeholder="Private note (kept locally on this device)"
+              aria-label="Private transaction note"
+              :disabled="disabled"
+            >
+          </div>
+          <div class="annotation-actions">
+            <button type="submit" class="annotation-save-btn" :disabled="disabled">Save</button>
+            <button type="button" class="text-button" :disabled="disabled" @click="cancelAnnotationEditor">Cancel</button>
+          </div>
+        </form>
+      </li>
+    </ul>
+  </div>
 </template>
 
 <style scoped>
 .empty-activity { padding: 2rem 0; margin: 0; font-size: .92rem; text-align: center; }
+.activity-wrapper { display: grid; gap: .35rem; }
+.activity-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .65rem;
+}
+.export-status {
+  font-size: .78rem;
+  color: var(--text-secondary);
+}
+.export-csv-btn {
+  font-size: .8rem;
+  font-weight: 600;
+}
 .payment-history { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .payment-history li {
   min-inline-size: 0;
@@ -222,6 +404,16 @@ function signedAmount(record) {
   font-weight: 750;
   font-size: .82rem;
 }
+.private-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: .05rem .42rem;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 650;
+  background: rgba(232, 93, 153, 0.16);
+  color: #f9a8d4;
+}
 .payment-history .private-note {
   color: var(--text-primary);
   overflow: hidden;
@@ -230,5 +422,69 @@ function signedAmount(record) {
   max-inline-size: 16rem;
 }
 .row-chevron { color: var(--text-secondary); opacity: .6; display: inline-flex; }
-.payment-history .pay-again { min-block-size: 2.25rem; margin: -.15rem 0 .45rem 3.1rem; font-size: .8rem; }
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  margin: -.15rem 0 .45rem 3.1rem;
+}
+.payment-history .pay-again,
+.payment-history .annotate-btn {
+  min-block-size: 2rem;
+  margin: 0;
+  font-size: .8rem;
+}
+.annotation-editor {
+  display: grid;
+  gap: .45rem;
+  margin: 0 .65rem .65rem 3.1rem;
+  padding: .6rem .7rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+}
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+}
+.tag-chip {
+  padding: .18rem .55rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: .75rem;
+  font-weight: 600;
+  box-shadow: none;
+}
+.tag-chip--active {
+  background: rgba(232, 93, 153, 0.22);
+  border-color: rgba(232, 93, 153, 0.5);
+  color: #fff;
+}
+.annotation-fields {
+  display: grid;
+  gap: .35rem;
+}
+.annotation-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: .85rem;
+}
+.annotation-actions {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.annotation-save-btn {
+  padding: .3rem .75rem;
+  border-radius: 8px;
+  border: 1px solid rgba(232, 93, 153, 0.45);
+  background: rgba(232, 93, 153, 0.2);
+  color: #fff;
+  font-size: .8rem;
+  font-weight: 650;
+}
 </style>

@@ -1,239 +1,170 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  createRpnState,
+  CALC_UNITS,
+  calcBackspace,
+  calcClear,
+  calcDigit,
+  calcEquals,
+  calcInputKey,
+  calcOp,
+  convertCalcDisplayToXpiAtoms,
+  createCalcState,
+  evaluateCalcState,
   formatCalcAtoms,
-  formatRpnTape,
+  formatSecondaryConversions,
+  nextCalcUnit,
   parseCalcAtoms,
-  rpnApplyOp,
-  rpnBackspace,
-  rpnClear,
-  rpnDigit,
-  rpnEnter,
-  rpnSwap,
+  setCalcExpression,
 } from '../src/rpn-calc.js';
 
-test('RPN stack evaluates +, −, ×, ÷ with exact 6-decimal atom precision', () => {
-  let s = createRpnState();
-  s = rpnDigit(s, '2');
-  s = rpnDigit(s, '5');
-  s = rpnEnter(s);
-  assert.deepEqual(s.stack, [25_000_000n]);
-  assert.equal(s.entry, '25');
+test('infix calculator uses standard operator precedence (×/÷ before +/−) and exact rational math', () => {
+  let s = setCalcExpression('2+5*3');
+  let ev = evaluateCalcState(s);
+  assert.equal(ev.expression, '2 + 5 × 3');
+  assert.equal(ev.value, '17');
+  assert.equal(ev.atoms, 17_000_000n);
+  assert.equal(ev.error, '');
 
-  // 25 Enter 3 × => 75
-  s = rpnDigit(s, '3');
-  assert.equal(s.entry, '3');
-  s = rpnApplyOp(s, '×');
-  assert.deepEqual(s.stack, []);
-  assert.equal(s.entry, '75');
+  // Pressing = collapses to 17 and is idempotent
+  s = calcEquals(s);
+  ev = evaluateCalcState(s);
+  assert.equal(ev.expression, '17');
+  assert.equal(ev.value, '17');
+  assert.equal(ev.isExpression, false);
+  s = calcEquals(calcEquals(s));
+  assert.equal(evaluateCalcState(s).value, '17');
 
-  // 75 Enter 15 + => 90
-  s = rpnEnter(s);
-  s = rpnDigit(s, '1');
-  s = rpnDigit(s, '5');
-  s = rpnApplyOp(s, '+');
-  assert.equal(s.entry, '90');
+  // Chained: 8 - 2 + 3 * 4 => 18
+  const chained = evaluateCalcState(setCalcExpression('8-2+3*4'));
+  assert.equal(chained.expression, '8 − 2 + 3 × 4');
+  assert.equal(chained.value, '18');
+  assert.equal(chained.atoms, 18_000_000n);
 
-  // 90 Enter 4 ÷ => 22.5
-  s = rpnEnter(s);
-  s = rpnDigit(s, '4');
-  s = rpnApplyOp(s, '÷');
-  assert.equal(s.entry, '22.5');
+  // Exact intermediate rational: 1 / 3 * 3 => 1 (no float drift)
+  const exact = evaluateCalcState(setCalcExpression('1/3*3'));
+  assert.equal(exact.value, '1');
+  assert.equal(exact.atoms, 1_000_000n);
+  assert.equal(exact.error, '');
 
-  // 22.5 Enter 2.5 − => 20
-  s = rpnEnter(s);
-  s = rpnDigit(s, '2');
-  s = rpnDigit(s, '.');
-  s = rpnDigit(s, '5');
-  s = rpnApplyOp(s, '−');
-  assert.equal(s.entry, '20');
+  // Single base unit precision preserved
+  const tiny = evaluateCalcState(setCalcExpression('1.000001-1'));
+  assert.equal(tiny.value, '0.000001');
+  assert.equal(tiny.atoms, 1n);
 });
 
-test('RPN swap, backspace, clear, and error guards work safely', () => {
-  let s = createRpnState('10');
-  s = rpnEnter(s);
-  s = rpnDigit(s, '4');
-  s = rpnSwap(s);
-  assert.equal(s.entry, '10');
-  assert.deepEqual(s.stack, [4_000_000n]);
-  assert.deepEqual(s.tape, ['10', '4', '⇅']);
-  assert.equal(formatRpnTape(s), '10 4 ⇅');
+test('infix calculator key entry, operator replacement, < backspace, and AC clear work cleanly', () => {
+  let s = createCalcState();
+  for (const k of ['8', '+', '*', '2']) s = calcInputKey(s, k);
+  assert.equal(evaluateCalcState(s).expression, '8 × 2');
+  assert.equal(evaluateCalcState(s).value, '16');
+  assert.equal(evaluateCalcState(s).atoms, 16_000_000n);
 
-  // Negative subtraction blocked cleanly
-  const neg = rpnApplyOp(s, '−');
-  assert.match(neg.error, /negative/i);
-  assert.equal(neg.entry, '10');
+  // Backspace '<' removes '2', leaving trailing operator with preview hero '8' and error
+  s = calcInputKey(s, '<');
+  let ev = evaluateCalcState(s);
+  assert.equal(ev.expression, '8 ×');
+  assert.equal(ev.value, '8');
+  assert.equal(ev.atoms, null);
+  assert.match(ev.error, /complete/i);
 
-  // Divide by zero blocked cleanly
-  const zero = rpnApplyOp({ ...s, entry: '0' }, '÷');
-  assert.match(zero.error, /zero/i);
+  // Backspace again removes '×' -> '8'
+  s = calcBackspace(s);
+  ev = evaluateCalcState(s);
+  assert.equal(ev.expression, '8');
+  assert.equal(ev.value, '8');
+  assert.equal(ev.atoms, 8_000_000n);
+  assert.equal(ev.error, '');
 
-  // Backspace pops stack when entry is empty
-  const popped = rpnBackspace({ ...s, entry: '', replaceOnDigit: false, liftOnDigit: false });
-  assert.equal(popped.entry, '4');
-  assert.deepEqual(popped.stack, []);
+  // AC resets to 0
+  s = calcInputKey(s, 'AC');
+  assert.deepEqual(s, calcClear());
+  assert.equal(evaluateCalcState(s).value, '0');
+  assert.equal(evaluateCalcState(s).atoms, 0n);
 
-  // Exact atom conversion without float loss
+  // Typing a digit right after = starts a fresh operand
+  s = calcInputKey(calcEquals(setCalcExpression('4+5')), '3');
+  assert.equal(evaluateCalcState(s).value, '3');
+  assert.equal(evaluateCalcState(s).expression, '3');
+
+  // Typing an operator right after = continues from the result
+  s = calcOp(calcEquals(setCalcExpression('4+5')), '+');
+  s = calcDigit(s, '1');
+  assert.equal(evaluateCalcState(s).expression, '9 + 1');
+  assert.equal(evaluateCalcState(s).value, '10');
+});
+
+test('unpayable expressions report clean errors without exposing stale atoms', () => {
+  for (const expr of ['8/0', '1/3', '0.000001/2', '2-8', '8+']) {
+    const ev = evaluateCalcState(setCalcExpression(expr));
+    assert.equal(ev.atoms, null, `expected null atoms for ${expr}`);
+    assert.ok(ev.error.length > 0, `expected error for ${expr}`);
+  }
+  // Recoverable intermediate: 2 - 8 + 10 => 4
+  const recovered = evaluateCalcState(setCalcExpression('2-8+10'));
+  assert.equal(recovered.atoms, 4_000_000n);
+  assert.equal(recovered.error, '');
+
+  // Exact parse/format roundtrip
   assert.equal(parseCalcAtoms('1.000001'), 1_000_001n);
   assert.equal(formatCalcAtoms(1_000_001n), '1.000001');
-  assert.deepEqual(rpnClear(), createRpnState(''));
 });
 
-test('RPN expression tape tracks full multi-op expressions with HP stack lift', () => {
-  let s = createRpnState();
-  assert.equal(formatRpnTape(s), '');
+test('3-mode XPI ⇄ AVU ⇄ USD unit cycle converts USD -> AVU -> XPI and formats secondary display', () => {
+  assert.deepEqual(CALC_UNITS, ['XPI', 'AVU', 'USD']);
+  assert.equal(nextCalcUnit('XPI'), 'AVU');
+  assert.equal(nextCalcUnit('AVU'), 'USD');
+  assert.equal(nextCalcUnit('USD'), 'XPI');
 
-  s = rpnDigit(s, '5');
-  s = rpnDigit(s, '9');
-  assert.equal(formatRpnTape(s), '');
+  const rate = {
+    avuPerUsd: 6.25,
+    avuPerXpi: 0.125,
+    xpiPerAvu: 8,
+    usdPerXpi: 0.02,
+    xpiAvailable: true,
+    stale: false,
+  };
 
-  s = rpnEnter(s);
-  assert.deepEqual(s.stack, [59_000_000n]);
-  assert.deepEqual(s.tape, ['59']);
-  assert.equal(s.entry, '59');
-  assert.equal(s.replaceOnDigit, true);
-  assert.equal(s.liftOnDigit, false);
-  assert.equal(formatRpnTape(s), '59');
+  // USD mode: $10 -> 62.5 AVU -> 500 XPI
+  const tenEval = evaluateCalcState(createCalcState('10'));
+  assert.equal(convertCalcDisplayToXpiAtoms(tenEval, 'USD', rate), 500_000_000n);
+  const usdSecondary = formatSecondaryConversions(tenEval, 'USD', rate);
+  assert.equal(usdSecondary.text, '≈ 62.50 AVU · 500 XPI');
+  assert.equal(usdSecondary.unavailable, false);
+  assert.equal(usdSecondary.stale, false);
 
-  s = rpnDigit(s, '2');
-  assert.equal(s.entry, '2');
-  assert.equal(s.replaceOnDigit, false);
-  assert.equal(formatRpnTape(s), '59 2');
+  // AVU mode: 62.5 AVU -> 500 XPI, $10.00
+  const avuEval = evaluateCalcState(createCalcState('62.5'));
+  assert.equal(convertCalcDisplayToXpiAtoms(avuEval, 'AVU', rate), 500_000_000n);
+  const avuSecondary = formatSecondaryConversions(avuEval, 'AVU', rate);
+  assert.equal(avuSecondary.text, '≈ 500 XPI · $10.00');
 
-  s = rpnApplyOp(s, '+');
-  assert.deepEqual(s.stack, []);
-  assert.equal(s.entry, '61');
-  assert.deepEqual(s.tape, ['59', '2', '+']);
-  assert.equal(s.liftOnDigit, true);
-  assert.equal(s.replaceOnDigit, false);
-  assert.equal(formatRpnTape(s), '59 2 +');
+  // XPI mode: 500 XPI -> 62.50 AVU · $10.00
+  const xpiEval = evaluateCalcState(createCalcState('500'));
+  assert.equal(convertCalcDisplayToXpiAtoms(xpiEval, 'XPI', rate), 500_000_000n);
+  const xpiSecondary = formatSecondaryConversions(xpiEval, 'XPI', rate);
+  assert.equal(xpiSecondary.text, '≈ 62.50 AVU · $10.00');
 
-  // Typing a digit right after an operator auto-lifts 61 onto the stack (no extra Enter needed!)
-  let lifted = rpnDigit(s, '3');
-  assert.deepEqual(lifted.stack, [61_000_000n]);
-  assert.equal(lifted.entry, '3');
-  assert.equal(formatRpnTape(lifted), '59 2 + 3');
-
-  lifted = rpnApplyOp(lifted, '×');
-  assert.equal(lifted.entry, '183');
-  assert.deepEqual(lifted.tape, ['59', '2', '+', '3', '×']);
-  assert.equal(formatRpnTape(lifted), '59 2 + 3 ×');
-
-  // Continue chaining without Enter: 59 2 + 3 × 7 + => 190
-  lifted = rpnDigit(lifted, '7');
-  lifted = rpnApplyOp(lifted, '+');
-  assert.equal(lifted.entry, '190');
-  assert.equal(formatRpnTape(lifted), '59 2 + 3 × 7 +');
-
-  // Deep stack RPN expression: 2 Enter 3 Enter 4 + × => 14
-  let deep = createRpnState();
-  deep = rpnDigit(deep, '2');
-  deep = rpnEnter(deep);
-  deep = rpnDigit(deep, '3');
-  deep = rpnEnter(deep);
-  deep = rpnDigit(deep, '4');
-  deep = rpnApplyOp(deep, '+');
-  assert.equal(deep.entry, '7');
-  assert.deepEqual(deep.stack, [2_000_000n]);
-  assert.equal(formatRpnTape(deep), '2 3 4 +');
-  deep = rpnApplyOp(deep, '×');
-  assert.equal(deep.entry, '14');
-  assert.deepEqual(deep.stack, []);
-  assert.equal(formatRpnTape(deep), '2 3 4 + ×');
-
-  // Pressing Enter after a result also still works cleanly
-  let chained = rpnEnter(s);
-  assert.deepEqual(chained.stack, [61_000_000n]);
-  assert.deepEqual(chained.tape, ['59', '2', '+']);
-  assert.equal(formatRpnTape(chained), '59 2 +');
-
-  chained = rpnDigit(chained, '3');
-  assert.equal(formatRpnTape(chained), '59 2 + 3');
-
-  chained = rpnApplyOp(chained, '×');
-  assert.equal(chained.entry, '183');
-  assert.deepEqual(chained.tape, ['59', '2', '+', '3', '×']);
-  assert.equal(formatRpnTape(chained), '59 2 + 3 ×');
+  // When xpiAvailable is false, never fabricate XPI amounts
+  const unavailableRate = { ...rate, avuPerXpi: null, xpiPerAvu: null, usdPerXpi: null, xpiAvailable: false, stale: true };
+  assert.equal(convertCalcDisplayToXpiAtoms(tenEval, 'USD', unavailableRate), null);
+  assert.equal(convertCalcDisplayToXpiAtoms(avuEval, 'AVU', unavailableRate), null);
+  const unavailSecondary = formatSecondaryConversions(tenEval, 'USD', unavailableRate);
+  assert.equal(unavailSecondary.unavailable, true);
+  assert.equal(unavailSecondary.stale, true);
+  assert.match(unavailSecondary.text, /XPI rate unavailable/);
 });
 
-test('RPN backspace deletes one symbol at a time across numbers, Enter, and operators', () => {
-  // Build: 59 Enter 2 + 3 × => 59 2 + 3 × (183)
-  let s = createRpnState();
-  for (const ch of ['5', '9']) s = rpnDigit(s, ch);
-  s = rpnEnter(s);
-  s = rpnDigit(s, '2');
-  s = rpnApplyOp(s, '+');
-  s = rpnDigit(s, '3');
-  s = rpnApplyOp(s, '×');
-  assert.equal(formatRpnTape(s), '59 2 + 3 ×');
-  assert.equal(s.entry, '183');
-
-  // Delete × -> restores 59 2 + 3 with entry '3' and stack [61]
-  s = rpnBackspace(s);
-  assert.equal(s.entry, '3');
-  assert.deepEqual(s.stack, [61_000_000n]);
-  assert.equal(formatRpnTape(s), '59 2 + 3');
-
-  // Delete '3' -> entry '' with tape 59 2 +
-  s = rpnBackspace(s);
-  assert.equal(s.entry, '');
-  assert.deepEqual(s.stack, [61_000_000n]);
-  assert.equal(formatRpnTape(s), '59 2 +');
-
-  // Delete lifted 61 -> restores 59 2 + with entry '61' and stack []
-  s = rpnBackspace(s);
-  assert.equal(s.entry, '61');
-  assert.deepEqual(s.stack, []);
-  assert.equal(formatRpnTape(s), '59 2 +');
-
-  // Delete + -> restores 59 2 with entry '2' and stack [59]
-  s = rpnBackspace(s);
-  assert.equal(s.entry, '2');
-  assert.deepEqual(s.stack, [59_000_000n]);
-  assert.equal(formatRpnTape(s), '59 2');
-
-  // Delete '2' -> entry '' with tape 59
-  s = rpnBackspace(s);
-  assert.equal(s.entry, '');
-  assert.deepEqual(s.stack, [59_000_000n]);
-  assert.equal(formatRpnTape(s), '59');
-
-  // Delete Enter -> pops 59 into editable entry
-  s = rpnBackspace(s);
-  assert.equal(s.entry, '59');
-  assert.deepEqual(s.stack, []);
-  assert.equal(formatRpnTape(s), '');
-
-  // Delete '9', then '5' -> empty
-  s = rpnBackspace(s);
-  assert.equal(s.entry, '5');
-  s = rpnBackspace(s);
-  assert.equal(s.entry, '');
-  assert.deepEqual(s.tape, []);
-  assert.deepEqual(s.stack, []);
-
-  // Also verify single-symbol deletion through −, ÷, and ⇅
-  let ops = createRpnState('20');
-  ops = rpnEnter(ops);
-  ops = rpnDigit(ops, '5');
-  ops = rpnApplyOp(ops, '−');
-  assert.equal(formatRpnTape(ops), '20 5 −');
-  ops = rpnBackspace(ops);
-  assert.equal(formatRpnTape(ops), '20 5');
-  assert.equal(ops.entry, '5');
-
-  ops = rpnApplyOp(ops, '÷');
-  assert.equal(formatRpnTape(ops), '20 5 ÷');
-  ops = rpnBackspace(ops);
-  assert.equal(formatRpnTape(ops), '20 5');
-  assert.equal(ops.entry, '5');
-
-  ops = rpnSwap(ops);
-  assert.equal(formatRpnTape(ops), '20 5 ⇅');
-  assert.equal(ops.entry, '20');
-  ops = rpnBackspace(ops);
-  assert.equal(formatRpnTape(ops), '20 5');
-  assert.equal(ops.entry, '5');
-  assert.deepEqual(ops.stack, [20_000_000n]);
+test('AmountCalculator.vue aligns with Dart Vase infix layout without RPN STACK/Enter/Swap', () => {
+  const source = readFileSync(new URL('../src/AmountCalculator.vue', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /STACK:/i);
+  assert.doesNotMatch(source, /Enter ↵/);
+  assert.doesNotMatch(source, /Swap ⇅/);
+  assert.match(source, /data-testid="calculator-result"/);
+  assert.match(source, /data-testid="calculator-expression"/);
+  assert.match(source, /data-testid="calculator-unit-toggle"/);
+  assert.match(source, />AC<\/button>/);
+  assert.match(source, />=<\/button>/);
+  assert.match(source, />&lt;<\/button>/);
 });
