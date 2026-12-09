@@ -1,0 +1,376 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+/// Minimum and maximum random delay between weekly Lotus Fortune reminders (~1x/week).
+const int minFortuneDelayDays = 5;
+const int maxFortuneDelayDays = 9;
+
+/// Daytime local delivery window (10:00 through 19:00 local time — never buzzes at night).
+const int fortuneEarliestHour = 10;
+const int fortuneLatestHour = 19;
+
+const int _recentHistoryLimit = 8;
+
+class LotusFortune {
+  const LotusFortune({required this.id, required this.text});
+
+  final int id;
+  final String text;
+}
+
+/// 28 curated, tasteful, concise Lotus / sound-money / Vase fortunes & gentle reminders.
+const List<LotusFortune> lotusFortunes = <LotusFortune>[
+  LotusFortune(
+    id: 0,
+    text: 'A calm wallet is a backed-up wallet. Keep your Codex32 Recovery Code somewhere safe offline.',
+  ),
+  LotusFortune(
+    id: 1,
+    text: 'Sound money needs no permission — only keys you hold yourself.',
+  ),
+  LotusFortune(
+    id: 2,
+    text: 'Share your Lotus payment code once; every payment arrives at a fresh private address.',
+  ),
+  LotusFortune(
+    id: 3,
+    text: 'Proof of Work turns energy into verifiable scarcity, block by steady block.',
+  ),
+  LotusFortune(
+    id: 4,
+    text: 'Small habits compound. Check your recovery shares once a season.',
+  ),
+  LotusFortune(
+    id: 5,
+    text: 'Your Lotus keys belong to you — never to a custodian or a middleman.',
+  ),
+  LotusFortune(
+    id: 6,
+    text: 'A single scan sends XPI across the room or across the world.',
+  ),
+  LotusFortune(
+    id: 7,
+    text: 'Good money is boring, predictable, and always there when you need it.',
+  ),
+  LotusFortune(
+    id: 8,
+    text: 'Split your backup into Codex32 Recovery Shares so no single mishap costs your wallet.',
+  ),
+  LotusFortune(
+    id: 9,
+    text: 'Privacy is not secrecy — it is ordinary dignity in everyday payments.',
+  ),
+  LotusFortune(
+    id: 10,
+    text: 'Lotus issuance follows real-world difficulty, not committee promises.',
+  ),
+  LotusFortune(
+    id: 11,
+    text: 'Pair a second device anytime with Send Wallet — your keys travel end-to-end encrypted.',
+  ),
+  LotusFortune(
+    id: 12,
+    text: 'Sub-second finality, settled on Proof of Work: fast enough for coffee, strong enough for savings.',
+  ),
+  LotusFortune(
+    id: 13,
+    text: 'The best time to verify your Recovery Code is long before you ever need it.',
+  ),
+  LotusFortune(
+    id: 14,
+    text: 'Open protocols outlast closed platforms. Build and save on open rails.',
+  ),
+  LotusFortune(
+    id: 15,
+    text: 'Every Satoshi-inspired step forward begins with holding your own keys.',
+  ),
+  LotusFortune(
+    id: 16,
+    text: 'Need to split a bill? Vase’s RPN calculator is one swipe away.',
+  ),
+  LotusFortune(
+    id: 17,
+    text: 'Resilient networks grow quietly from people who value reliability over noise.',
+  ),
+  LotusFortune(
+    id: 18,
+    text: 'Verify, don’t trust — your wallet checks every checksum before it moves a single XPI.',
+  ),
+  LotusFortune(
+    id: 19,
+    text: 'A lotus blooms cleanly above muddy water; keep your finances just as clear.',
+  ),
+  LotusFortune(
+    id: 20,
+    text: 'Keep one Recovery Share at home and one with someone you trust.',
+  ),
+  LotusFortune(
+    id: 21,
+    text: 'Peer-to-peer cash works best when sending feels as natural as handing over a note.',
+  ),
+  LotusFortune(
+    id: 22,
+    text: 'Long-term thinking beats short-term noise.',
+  ),
+  LotusFortune(
+    id: 23,
+    text: 'Tip a creator, pay a friend, or save for tomorrow — XPI is ready when you are.',
+  ),
+  LotusFortune(
+    id: 24,
+    text: 'Simple tools endure. Vase keeps your Lotus wallet fast, private, and self-custodial.',
+  ),
+  LotusFortune(
+    id: 25,
+    text: 'True ownership means nobody can freeze, dilute, or revoke your savings.',
+  ),
+  LotusFortune(
+    id: 26,
+    text: 'Curious what the community is building? Drop by lotus.net/community anytime.',
+  ),
+  LotusFortune(
+    id: 27,
+    text: 'Patience and steady work build things that last.',
+  ),
+];
+
+abstract class LotusFortuneStore {
+  Future<bool> getFortunesEnabled();
+  Future<void> setFortunesEnabled(bool enabled);
+  Future<DateTime?> getNextFortuneAt();
+  Future<void> setNextFortuneAt(DateTime? timestamp);
+  Future<List<int>> getRecentFortuneIds();
+  Future<void> setRecentFortuneIds(List<int> ids);
+}
+
+class MemoryLotusFortuneStore implements LotusFortuneStore {
+  MemoryLotusFortuneStore({
+    bool initialEnabled = true,
+    DateTime? initialNextFortuneAt,
+    List<int> recentIds = const <int>[],
+  })  : _enabled = initialEnabled,
+        _nextFortuneAt = initialNextFortuneAt,
+        _recentIds = List<int>.from(recentIds);
+
+  bool _enabled;
+  DateTime? _nextFortuneAt;
+  List<int> _recentIds;
+
+  @override
+  Future<bool> getFortunesEnabled() async => _enabled;
+
+  @override
+  Future<void> setFortunesEnabled(bool enabled) async {
+    _enabled = enabled;
+  }
+
+  @override
+  Future<DateTime?> getNextFortuneAt() async => _nextFortuneAt;
+
+  @override
+  Future<void> setNextFortuneAt(DateTime? timestamp) async {
+    _nextFortuneAt = timestamp;
+  }
+
+  @override
+  Future<List<int>> getRecentFortuneIds() async => List<int>.from(_recentIds);
+
+  @override
+  Future<void> setRecentFortuneIds(List<int> ids) async {
+    _recentIds = List<int>.from(ids);
+  }
+}
+
+class SecureLotusFortuneStore implements LotusFortuneStore {
+  SecureLotusFortuneStore([FlutterSecureStorage? storage])
+      : _storage = storage ?? const FlutterSecureStorage();
+
+  static const _enabledKey = 'vase.fortunes.enabled';
+  static const _nextAtKey = 'vase.fortunes.nextFortuneAt';
+  static const _recentKey = 'vase.fortunes.recentIds';
+
+  final FlutterSecureStorage _storage;
+
+  @override
+  Future<bool> getFortunesEnabled() async {
+    final raw = await _storage.read(key: _enabledKey);
+    // Default ON unless explicitly disabled.
+    return raw != 'false';
+  }
+
+  @override
+  Future<void> setFortunesEnabled(bool enabled) async {
+    await _storage.write(key: _enabledKey, value: enabled ? 'true' : 'false');
+  }
+
+  @override
+  Future<DateTime?> getNextFortuneAt() async {
+    final raw = await _storage.read(key: _nextAtKey);
+    if (raw == null || raw.isEmpty) return null;
+    return DateTime.tryParse(raw);
+  }
+
+  @override
+  Future<void> setNextFortuneAt(DateTime? timestamp) async {
+    if (timestamp == null) {
+      await _storage.delete(key: _nextAtKey);
+    } else {
+      await _storage.write(key: _nextAtKey, value: timestamp.toIso8601String());
+    }
+  }
+
+  @override
+  Future<List<int>> getRecentFortuneIds() async {
+    final raw = await _storage.read(key: _recentKey);
+    if (raw == null || raw.isEmpty) return <int>[];
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      return decoded.map((e) => (e as num).toInt()).toList();
+    } catch (_) {
+      return <int>[];
+    }
+  }
+
+  @override
+  Future<void> setRecentFortuneIds(List<int> ids) async {
+    await _storage.write(key: _recentKey, value: jsonEncode(ids));
+  }
+}
+
+/// Schedules weekly (~5-9 days) daytime (10:00-19:00 local) Lotus Fortune reminders
+/// without repeating recent fortunes.
+class LotusFortuneScheduler {
+  LotusFortuneScheduler({
+    LotusFortuneStore? store,
+    Random? random,
+    DateTime Function()? now,
+    this.onDeliver,
+    this.onSchedule,
+    this.onCancelScheduled,
+  })  : _store = store ?? SecureLotusFortuneStore(),
+        _random = random ?? Random.secure(),
+        _now = now ?? DateTime.now;
+
+  final LotusFortuneStore _store;
+  final Random _random;
+  final DateTime Function() _now;
+  final Future<void> Function(LotusFortune fortune)? onDeliver;
+  final Future<void> Function(DateTime scheduledAt, LotusFortune preview)?
+      onSchedule;
+  final Future<void> Function()? onCancelScheduled;
+
+  /// Picks a random local timestamp 5 to 9 days after [from], clamped to
+  /// daytime local hours (10:00–19:00, never buzzing at night).
+  DateTime computeNextFortuneTime(DateTime from) {
+    final local = from.toLocal();
+    final minSeconds = minFortuneDelayDays * 24 * 3600;
+    final maxSeconds = maxFortuneDelayDays * 24 * 3600;
+    final offsetSeconds =
+        minSeconds + _random.nextInt(maxSeconds - minSeconds + 1);
+    final candidate = local.add(Duration(seconds: offsetSeconds));
+    return clampToDaytimeLocal(candidate);
+  }
+
+  /// Clamps a local [DateTime] into [10:00, 19:00] local time.
+  /// - Before 10:00 -> 10:00 plus a random 0..59 minute offset on the same day.
+  /// - After 19:00 -> 10:00 plus a random 0..59 minute offset on the next day
+  ///   (or 18:00–18:59 on the same day if bumping would exceed day 9).
+  DateTime clampToDaytimeLocal(DateTime candidate) {
+    final local = candidate.toLocal();
+    if (local.hour >= fortuneEarliestHour && local.hour < fortuneLatestHour) {
+      return local;
+    }
+    if (local.hour == fortuneLatestHour &&
+        local.minute == 0 &&
+        local.second == 0) {
+      return local;
+    }
+    final minuteOffset = _random.nextInt(60);
+    if (local.hour < fortuneEarliestHour) {
+      return DateTime(
+        local.year,
+        local.month,
+        local.day,
+        fortuneEarliestHour,
+        minuteOffset,
+      );
+    }
+    // Evening (> 19:00): pull back into [18:00, 18:59] same day to keep within 5-9 day window.
+    return DateTime(
+      local.year,
+      local.month,
+      local.day,
+      fortuneLatestHour - 1,
+      minuteOffset,
+    );
+  }
+
+  /// Selects a fortune uniformly from fortunes not in [recentIds].
+  LotusFortune selectFortune(List<int> recentIds) {
+    final recentSet = recentIds.toSet();
+    final eligible = lotusFortunes
+        .where((f) => !recentSet.contains(f.id))
+        .toList(growable: false);
+    final pool = eligible.isNotEmpty ? eligible : lotusFortunes;
+    return pool[_random.nextInt(pool.length)];
+  }
+
+  /// Checks whether a weekly fortune is due, delivers it via [onDeliver],
+  /// and persists the next daytime schedule. Returns the delivered fortune if due.
+  Future<LotusFortune?> checkAndSchedule() async {
+    final enabled = await _store.getFortunesEnabled();
+    if (!enabled) {
+      await _store.setNextFortuneAt(null);
+      await onCancelScheduled?.call();
+      return null;
+    }
+
+    final current = _now();
+    final nextAt = await _store.getNextFortuneAt();
+    if (nextAt == null) {
+      final scheduled = computeNextFortuneTime(current);
+      await _store.setNextFortuneAt(scheduled);
+      final recent = await _store.getRecentFortuneIds();
+      await onSchedule?.call(scheduled, selectFortune(recent));
+      return null;
+    }
+
+    if (current.isBefore(nextAt)) {
+      return null;
+    }
+
+    final recent = await _store.getRecentFortuneIds();
+    final fortune = selectFortune(recent);
+    final updatedRecent = <int>[...recent, fortune.id];
+    if (updatedRecent.length > _recentHistoryLimit) {
+      updatedRecent.removeRange(0, updatedRecent.length - _recentHistoryLimit);
+    }
+    await _store.setRecentFortuneIds(updatedRecent);
+
+    final nextScheduled = computeNextFortuneTime(current);
+    await _store.setNextFortuneAt(nextScheduled);
+    await onDeliver?.call(fortune);
+    await onSchedule?.call(nextScheduled, selectFortune(updatedRecent));
+    return fortune;
+  }
+
+  /// Enables or disables Weekly Lotus Fortunes. Disabling clears the schedule
+  /// and invokes [onCancelScheduled].
+  Future<void> setEnabled(bool enabled) async {
+    await _store.setFortunesEnabled(enabled);
+    if (!enabled) {
+      await _store.setNextFortuneAt(null);
+      await onCancelScheduled?.call();
+      return;
+    }
+    final existing = await _store.getNextFortuneAt();
+    if (existing == null) {
+      final scheduled = computeNextFortuneTime(_now());
+      await _store.setNextFortuneAt(scheduled);
+      final recent = await _store.getRecentFortuneIds();
+      await onSchedule?.call(scheduled, selectFortune(recent));
+    }
+  }
+}

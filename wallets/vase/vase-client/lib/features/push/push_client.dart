@@ -164,11 +164,25 @@ class PushClient {
 abstract class PushPreferencesStore {
   Future<bool?> getCoarseLocationConsent();
   Future<void> setCoarseLocationConsent(bool enabled);
+  Future<DateTime?> getFirstSeenAt();
+  Future<void> setFirstSeenAt(DateTime timestamp);
+  Future<bool> getConsentPrompted();
+  Future<void> setConsentPrompted(bool prompted);
   Future<String> getOrCreateDeviceId();
 }
 
 class MemoryPushPreferencesStore implements PushPreferencesStore {
+  MemoryPushPreferencesStore({
+    bool? initialConsent,
+    DateTime? initialFirstSeenAt,
+    bool initialConsentPrompted = false,
+  })  : _consent = initialConsent,
+        _firstSeenAt = initialFirstSeenAt,
+        _consentPrompted = initialConsentPrompted;
+
   bool? _consent;
+  DateTime? _firstSeenAt;
+  bool _consentPrompted;
   String? _deviceId;
 
   @override
@@ -177,6 +191,23 @@ class MemoryPushPreferencesStore implements PushPreferencesStore {
   @override
   Future<void> setCoarseLocationConsent(bool enabled) async {
     _consent = enabled;
+    _consentPrompted = true;
+  }
+
+  @override
+  Future<DateTime?> getFirstSeenAt() async => _firstSeenAt;
+
+  @override
+  Future<void> setFirstSeenAt(DateTime timestamp) async {
+    _firstSeenAt = timestamp;
+  }
+
+  @override
+  Future<bool> getConsentPrompted() async => _consentPrompted;
+
+  @override
+  Future<void> setConsentPrompted(bool prompted) async {
+    _consentPrompted = prompted;
   }
 
   @override
@@ -191,6 +222,8 @@ class SecurePushPreferencesStore implements PushPreferencesStore {
       : _storage = storage ?? const FlutterSecureStorage();
 
   static const _consentKey = 'vase.push.coarseLocationConsent';
+  static const _firstSeenKey = 'vase.push.firstSeenAt';
+  static const _consentPromptedKey = 'vase.push.consentPrompted';
   static const _deviceIdKey = 'vase.push.deviceId';
 
   final FlutterSecureStorage _storage;
@@ -206,6 +239,35 @@ class SecurePushPreferencesStore implements PushPreferencesStore {
   @override
   Future<void> setCoarseLocationConsent(bool enabled) async {
     await _storage.write(key: _consentKey, value: enabled ? 'true' : 'false');
+    await _storage.write(key: _consentPromptedKey, value: 'true');
+  }
+
+  @override
+  Future<DateTime?> getFirstSeenAt() async {
+    final raw = await _storage.read(key: _firstSeenKey);
+    if (raw == null || raw.isEmpty) return null;
+    return DateTime.tryParse(raw);
+  }
+
+  @override
+  Future<void> setFirstSeenAt(DateTime timestamp) async {
+    await _storage.write(
+      key: _firstSeenKey,
+      value: timestamp.toUtc().toIso8601String(),
+    );
+  }
+
+  @override
+  Future<bool> getConsentPrompted() async {
+    return (await _storage.read(key: _consentPromptedKey)) == 'true';
+  }
+
+  @override
+  Future<void> setConsentPrompted(bool prompted) async {
+    await _storage.write(
+      key: _consentPromptedKey,
+      value: prompted ? 'true' : 'false',
+    );
   }
 
   @override
