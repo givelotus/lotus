@@ -284,7 +284,7 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | Builtin | Signature | Return Type | Emitted P03 Opcode(s) | Notes |
 | --- | --- | --- | --- | --- |
 | `checksig(sig, pk)` | `(Signature, PublicKey)` | `Bool` | `CHECKSIG` (`0xbb`) | BIP-340 Schnorr transaction signature verification. Fuses with `VERIFY` → `CHECKSIGVERIFY` (`0xbc`). 64 zero bytes (`ABSTAIN`) returns `false` without aborting. |
-| `checkdatasig(sig, msg, pk, alg)` | `(Bytes, Bytes, Bytes, Int)` | `Bool` | `CHECKDATASIG` (`0xbd`) | Verifies signature over arbitrary data (`alg = 0` for BIP-340 Schnorr). Used for oracle attestations and off-chain mint vouchers. |
+| `checkdatasig(sig, msg, pk, alg)` | `(Bytes, Bytes, Bytes, Int)` | `Bool` | `CHECKDATASIG` (`0xbd`) | Verifies a signature over a 32-byte message using profile `alg` (`0`..`3`, see below). Used for oracle attestations, off-chain vouchers, and non-BIP-340 transaction signers (P-256 passkeys, Ed25519, HSM ECDSA) paired with `sighash(mode)`. |
 | `sighash(mode)` | `(Int)` | `SigHash` | `SIGHASH` (`0xc2`) | Computes the active input's transaction sighash digest for `mode` (`0` = `FULL`, `1` = `OWN_INPUT_ALL_OUTPUTS`, `2` = `OWN_INPUT_ONE_OUTPUT`). |
 | `sha256(b)` / `hash256(b)` / `blake3(b)` | `(Bytes)` | `Bytes32` | `SHA256` (`0xb8`) / `HASH256` (`0xb9`) / `BLAKE3` (`0xba`) | Standard cryptographic digests (`hash256` = double SHA-256). |
 | `leaf_hash(Contract.method)` | Compile-time symbol | `MethodLeafHash` | `PUSH_32 <hash>` | Compile-time P02 method leaf hash of `Contract.method`; schedules dependency compilation. |
@@ -293,6 +293,31 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `merkle_root_sorted(leaf, proof, sel)` | `(Bytes32, Bytes, Int)` | `Bytes32` | `MERKLEROOT_SORTED` (`0xc0`) | Computes sorted Merkle root from `leaf`, concatenated 32-byte sibling `proof`, and domain `sel`. |
 | `merkle_root_indexed(leaf, key, proof, sel)` | `(Bytes32, Bytes, Bytes, Int)` | `Bytes32` | `MERKLEROOT_INDEXED` (`0xc1`) | Computes indexed/keyed Merkle root from `leaf`, `key`, `proof`, and domain `sel`. |
 | `contract_root(Tree)` / `merkle_root(Tree)` | Compile-time symbol | `ContractRootHash` / `TokenId` | `PUSH_32 <root>` | Compile-time MAST root of `contract` or `token` `Tree`. |
+
+#### `checkdatasig` algorithm profiles & hardware / passkey signers
+
+Native `checksig` always uses unmodified **BIP-340 Schnorr** (`210 cu`). To authorize spends with other curves—such as **P-256** (WebAuthn passkeys, Apple Secure Enclave, Android Keystore), **Ed25519**, or **secp256k1 ECDSA** (legacy HSMs / signing cards)—pair `checkdatasig` with `sighash(mode)`:
+
+| `alg` | Profile | Public Key | Signature | Message | Charge (`cu`) | Typical Use |
+| --- | --- | --- | --- | --- | --- | --- |
+| `0` | **BIP-340 Schnorr** (`secp256k1`) | 32-byte x-only | 64-byte `(R_x \|\| s)` | 32 bytes | `210` | Oracle attestations, off-chain vouchers, preferred default. |
+| `1` | **ECDSA P-256** (`secp256r1`) | 33-byte SEC1 compressed | 64-byte compact low-$S$ `r \|\| s` (no DER / high-$S$) | 32-byte pre-hashed digest | `620` | WebAuthn passkeys, Apple Secure Enclave, Android Keystore. |
+| `2` | **Strict Ed25519** (prime-order subgroup) | 32-byte canonical point | 64-byte `R \|\| S` (`S < L`) | 32 bytes | `49,400` | Ed25519 hardware signers and cross-ecosystem keys. |
+| `3` | **ECDSA `secp256k1`** | 33-byte SEC1 compressed | 64-byte compact low-$S$ `r \|\| s` (no DER / high-$S$) | 32-byte pre-hashed digest | `210` | Legacy HSMs and signing cards without BIP-340 support. |
+
+Every `alg` outside `0..3` is a script error. For devices that SHA-256-hash the input internally (such as WebAuthn / Secure Enclave P-256), hash the payload with `sha256(...)` in script before passing the 32-byte digest to `checkdatasig`:
+
+```lotus
+pragma edition "2026.2";
+
+contract PasskeyGuard<p256_pk: Bytes(33)> {
+    // Authorizes a spend using a P-256 hardware-enclave / WebAuthn signature (alg = 1)
+    // bound directly to this transaction's FULL sighash.
+    function spend(sig: Bytes(64)) {
+        require(checkdatasig(sig, sha256(bytes32(sighash(0))), p256_pk, 1));
+    }
+}
+```
 
 ### 5.5 Time locks
 
