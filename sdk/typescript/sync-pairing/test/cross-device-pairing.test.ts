@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
-  DEFAULT_PAIRING_SCHEME,
   encodePairingQrUri,
   formatManualPairingCode,
   isCrossDevicePairingQr,
   parsePairingCode,
+  parsePairingCodeResult,
   receiveAccountOverRelay,
   RelayPairingClient,
   sendAccountOverRelay,
@@ -13,6 +13,9 @@ import {
   type CrossDevicePairingPhase,
 } from '../src/cross-device-pairing.ts'
 import { formatDisplayPin } from '../src/sync-pairing.ts'
+
+const VASE_SCHEME = 'vase-pair/v1'
+const OTHER_SCHEME = 'frank-pair/v1'
 
 /**
  * In-memory mock implementing the pairing relay HTTP contract.
@@ -101,67 +104,100 @@ function createMockRelayFetch(pathPrefix = '/pairing/v1') {
 describe('cross-device QR + PIN pairing codec and relay transport', () => {
   const sampleSid = '0123456789abcdef0123456789abcdef'
 
-  it('encodes and parses default vase-pair:v1 QR URIs, manual codes, and separate PIN inputs', () => {
+  it('encodes and parses domain-separated QR URIs, manual codes, and separate PIN inputs', () => {
     const uri = encodePairingQrUri({
+      scheme: VASE_SCHEME,
       sessionId: sampleSid,
       pin: '482910',
       host: 'r',
       relayBaseUrl: 'https://relay.lotus.net/',
     })
-    assert.ok(uri.startsWith(`${DEFAULT_PAIRING_SCHEME}?`))
-    assert.equal(isCrossDevicePairingQr(uri), true)
-    assert.deepEqual(parsePairingCode(uri), {
+    assert.ok(uri.startsWith(`${VASE_SCHEME}?`))
+    assert.equal(isCrossDevicePairingQr(uri, { scheme: VASE_SCHEME }), true)
+    assert.deepEqual(parsePairingCode(uri, { scheme: VASE_SCHEME }), {
       sessionId: sampleSid,
       pin: '482910',
-      scheme: 'vase-pair:v1',
+      scheme: VASE_SCHEME,
       host: 'r',
       relayBaseUrl: 'https://relay.lotus.net',
     })
 
     const manual = formatManualPairingCode(sampleSid, '482910')
-    assert.deepEqual(parsePairingCode(manual), {
+    assert.deepEqual(parsePairingCode(manual, { scheme: VASE_SCHEME }), {
       sessionId: sampleSid,
       pin: '482910',
     })
 
-    assert.deepEqual(parsePairingCode(sampleSid, '482 910'), {
-      sessionId: sampleSid,
-      pin: '482910',
-    })
-
-    assert.equal(formatDisplayPin('482910'), '482 910')
-    assert.equal(parsePairingCode('not-a-valid-code'), null)
-    assert.equal(parsePairingCode('https://evil.example/phish'), null)
-    assert.equal(isCrossDevicePairingQr('https://evil.example/phish'), false)
-  })
-
-  it('supports configurable QR URI schemes and multi-scheme parsing', () => {
-    const customUri = encodePairingQrUri({
-      sessionId: sampleSid,
-      pin: '112233',
-      host: 's',
-      relayBaseUrl: 'https://relay.rapture.app',
-      scheme: 'rapture-pair:v1',
-    })
-    assert.ok(customUri.startsWith('rapture-pair:v1?'))
-    // Default parser rejects unknown schemes
-    assert.equal(parsePairingCode(customUri), null)
-    // Explicit scheme or multi-scheme allowlist accepts it
     assert.deepEqual(
-      parsePairingCode(customUri, undefined, {
-        scheme: ['vase-pair:v1', 'rapture-pair:v1'],
+      parsePairingCode(sampleSid, {
+        scheme: VASE_SCHEME,
+        separatePin: '482 910',
       }),
       {
         sessionId: sampleSid,
-        pin: '112233',
-        scheme: 'rapture-pair:v1',
-        host: 's',
-        relayBaseUrl: 'https://relay.rapture.app',
+        pin: '482910',
       },
+    )
+
+    assert.equal(formatDisplayPin('482910'), '482 910')
+    assert.equal(parsePairingCode('not-a-valid-code', { scheme: VASE_SCHEME }), null)
+    assert.equal(
+      parsePairingCode('https://evil.example/phish', { scheme: VASE_SCHEME }),
+      null,
+    )
+    assert.equal(
+      isCrossDevicePairingQr('https://evil.example/phish', { scheme: VASE_SCHEME }),
+      false,
     )
   })
 
-  it('rejects invalid relay base URLs in RelayPairingClient', () => {
+  it('immediately rejects cross-app QR URIs (vase-pair/v1 vs frank-pair/v1) with domain-mismatch', () => {
+    const vaseUri = encodePairingQrUri({
+      scheme: VASE_SCHEME,
+      sessionId: sampleSid,
+      pin: '112233',
+      host: 's',
+      relayBaseUrl: 'https://relay.lotus.net',
+    })
+    const otherUri = encodePairingQrUri({
+      scheme: OTHER_SCHEME,
+      sessionId: sampleSid,
+      pin: '112233',
+      host: 's',
+      relayBaseUrl: 'https://relay.lotus.net',
+    })
+
+    const vaseScanningOther = parsePairingCodeResult(otherUri, {
+      scheme: VASE_SCHEME,
+    })
+    assert.equal(vaseScanningOther.ok, false)
+    assert.equal(vaseScanningOther.reason, 'domain-mismatch')
+    if (vaseScanningOther.reason === 'domain-mismatch') {
+      assert.equal(vaseScanningOther.expectedScheme, VASE_SCHEME)
+      assert.equal(vaseScanningOther.actualScheme, OTHER_SCHEME)
+      assert.match(vaseScanningOther.message, /domain mismatch/i)
+    }
+
+    const otherScanningVase = parsePairingCodeResult(vaseUri, {
+      scheme: OTHER_SCHEME,
+    })
+    assert.equal(otherScanningVase.ok, false)
+    assert.equal(otherScanningVase.reason, 'domain-mismatch')
+    assert.equal(parsePairingCode(otherUri, { scheme: VASE_SCHEME }), null)
+    assert.equal(isCrossDevicePairingQr(otherUri, { scheme: VASE_SCHEME }), false)
+  })
+
+  it('rejects empty or malformed schemes and invalid relay base URLs', () => {
+    assert.throws(
+      () =>
+        encodePairingQrUri({
+          scheme: '',
+          sessionId: sampleSid,
+          pin: '123456',
+          host: 'r',
+        }),
+      /Invalid pairing QR URI scheme/,
+    )
     assert.throws(
       () => new RelayPairingClient('javascript:alert(1)'),
       /Invalid pairing relay base URL/,
@@ -175,8 +211,12 @@ describe('cross-device QR + PIN pairing codec and relay transport', () => {
   it('completes a full CPace + AES-256-GCM encrypted round-trip over the relay and cleans up', async () => {
     const { mockFetch, sessions } = createMockRelayFetch()
     const client = new RelayPairingClient('https://relay.lotus.net', mockFetch)
-    const session = await startCrossDevicePairingSession({ client, host: 'r' })
-    assert.ok(session.qrUri.startsWith('vase-pair:v1?'))
+    const session = await startCrossDevicePairingSession({
+      client,
+      host: 'r',
+      scheme: VASE_SCHEME,
+    })
+    assert.ok(session.qrUri.startsWith(`${VASE_SCHEME}?`))
 
     const bundle = {
       version: 1,
@@ -198,6 +238,7 @@ describe('cross-device QR + PIN pairing codec and relay transport', () => {
         sessionId: session.sessionId,
         pin: session.pin,
         bundle,
+        appDomain: VASE_SCHEME,
         pollIntervalMs: 5,
         onPhase: p => senderPhases.push(p),
       }),
@@ -205,6 +246,7 @@ describe('cross-device QR + PIN pairing codec and relay transport', () => {
         client,
         sessionId: session.sessionId,
         pin: session.pin,
+        appDomain: VASE_SCHEME,
         pollIntervalMs: 5,
         onPhase: p => receiverPhases.push(p),
       }),
@@ -220,6 +262,39 @@ describe('cross-device QR + PIN pairing codec and relay transport', () => {
     assert.equal(sessions.has(session.sessionId), false)
   })
 
+  it('rejects cross-app manual PIN pairing over the relay when sender and receiver appDomains differ', async () => {
+    const { mockFetch } = createMockRelayFetch()
+    const client = new RelayPairingClient('https://relay.lotus.net', mockFetch)
+    const session = await startCrossDevicePairingSession({
+      client,
+      host: 's',
+      scheme: VASE_SCHEME,
+    })
+
+    const senderAbort = new AbortController()
+    const sendPromise = sendAccountOverRelay({
+      client,
+      sessionId: session.sessionId,
+      pin: session.pin,
+      bundle: { backupShares: ['ms12secret'] },
+      appDomain: VASE_SCHEME,
+      pollIntervalMs: 5,
+      signal: senderAbort.signal,
+      onNewPin: () => senderAbort.abort(),
+    })
+
+    const recvResult = await receiveAccountOverRelay({
+      client,
+      sessionId: session.sessionId,
+      pin: session.pin, // exact same 6-digit PIN, different appDomain!
+      appDomain: OTHER_SCHEME,
+      pollIntervalMs: 5,
+    })
+
+    await sendPromise
+    assert.deepEqual(recvResult, { ok: false, reason: 'pin-mismatch' })
+  })
+
   it('supports custom relay pathPrefix and XChaCha20-Poly1305 cipher', async () => {
     const { mockFetch } = createMockRelayFetch('/api/sync-pair')
     const client = new RelayPairingClient('https://relay.lotus.net', {
@@ -229,7 +304,7 @@ describe('cross-device QR + PIN pairing codec and relay transport', () => {
     const session = await startCrossDevicePairingSession({
       client,
       host: 's',
-      scheme: 'custom-pair:v1',
+      scheme: 'vase-pair:v1',
     })
     const bundle = { displayName: 'Carol', backupShares: ['ms12shareC'] }
 
@@ -239,6 +314,7 @@ describe('cross-device QR + PIN pairing codec and relay transport', () => {
         sessionId: session.sessionId,
         pin: session.pin,
         bundle,
+        appDomain: 'vase-pair:v1',
         cipher: 'xchacha20-poly1305',
         pollIntervalMs: 5,
       }),
@@ -246,6 +322,7 @@ describe('cross-device QR + PIN pairing codec and relay transport', () => {
         client,
         sessionId: session.sessionId,
         pin: session.pin,
+        appDomain: 'vase-pair:v1',
         cipher: 'xchacha20-poly1305',
         pollIntervalMs: 5,
       }),
@@ -258,7 +335,11 @@ describe('cross-device QR + PIN pairing codec and relay transport', () => {
   it('rejects a wrong PIN without leaking ciphertext and rotates the sender PIN', async () => {
     const { mockFetch } = createMockRelayFetch()
     const client = new RelayPairingClient('https://relay.lotus.net', mockFetch)
-    const session = await startCrossDevicePairingSession({ client, host: 's' })
+    const session = await startCrossDevicePairingSession({
+      client,
+      host: 's',
+      scheme: VASE_SCHEME,
+    })
     const wrongPin = session.pin === '000000' ? '111111' : '000000'
 
     const senderAbort = new AbortController()
@@ -268,6 +349,7 @@ describe('cross-device QR + PIN pairing codec and relay transport', () => {
       sessionId: session.sessionId,
       pin: session.pin,
       bundle: { backupShares: ['s1', 's2'] },
+      appDomain: VASE_SCHEME,
       pollIntervalMs: 5,
       signal: senderAbort.signal,
       onNewPin: next => {
@@ -280,6 +362,7 @@ describe('cross-device QR + PIN pairing codec and relay transport', () => {
       client,
       sessionId: session.sessionId,
       pin: wrongPin,
+      appDomain: VASE_SCHEME,
       pollIntervalMs: 5,
     })
 
@@ -296,6 +379,7 @@ describe('cross-device QR + PIN pairing codec and relay transport', () => {
       client,
       sessionId: 'ffffffffffffffffffffffffffffffff',
       pin: '123456',
+      appDomain: VASE_SCHEME,
       pollIntervalMs: 5,
     })
     assert.deepEqual(result, { ok: false, reason: 'expired' })

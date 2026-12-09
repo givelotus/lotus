@@ -14,13 +14,15 @@ export {
 } from './cpace.ts'
 
 export {
+  buildBundleAad,
   createSyncSender,
   DEFAULT_PAIRING_CIPHER,
-  DEFAULT_PAIRING_PROTOCOL,
+  deriveBundleKey,
   formatDisplayPin,
   generateSyncPin,
   normalizeSyncPin,
   receiveSyncBundle,
+  requireAppDomain,
   SYNC_PAIRING_MAX_FAILURES,
   SYNC_PAIRING_TTL_MS,
   SYNC_PIN_DIGITS,
@@ -44,14 +46,13 @@ export {
 } from './sync-pairing.ts'
 
 export {
-  CROSS_DEVICE_PAIRING_SCHEME,
   CROSS_DEVICE_POLL_INTERVAL_MS,
-  DEFAULT_PAIRING_SCHEME,
   DEFAULT_RELAY_PAIRING_PATH,
   encodePairingQrUri,
   formatManualPairingCode,
   isCrossDevicePairingQr,
   parsePairingCode,
+  parsePairingCodeResult,
   receiveAccountOverRelay,
   RelayPairingClient,
   sendAccountOverRelay,
@@ -64,6 +65,7 @@ export {
   type FetchLike,
   type ParsedPairingCode,
   type ParsePairingCodeOptions,
+  type ParsePairingCodeResult,
   type RelayPairingClientOptions,
   type RelayPairingMessage,
 } from './cross-device-pairing.ts'

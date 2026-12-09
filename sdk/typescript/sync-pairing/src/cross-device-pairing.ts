@@ -4,6 +4,7 @@ import {
   generateSyncPin,
   normalizeSyncPin,
   receiveSyncBundle,
+  requireAppDomain,
   SYNC_PAIRING_TTL_MS,
   syncSenderConfirm,
   syncSenderHello,
@@ -13,11 +14,11 @@ import {
   type SyncReceiveResult,
 } from './sync-pairing.ts'
 
-export const DEFAULT_PAIRING_SCHEME = 'vase-pair:v1'
-export const CROSS_DEVICE_PAIRING_SCHEME = DEFAULT_PAIRING_SCHEME
 export const CROSS_DEVICE_POLL_INTERVAL_MS = 1_000
 export const DEFAULT_RELAY_PAIRING_PATH = '/pairing/v1'
 export const SESSION_ID_HEX_REGEX = /^[0-9a-f]{32}$/
+
+const QR_URI_SCHEME_PREFIX_REGEX = /^([a-zA-Z][a-zA-Z0-9+.:/-]{0,127})\?/
 
 export type CrossDevicePairingRole = 'sender' | 'receiver'
 export type CrossDeviceQrHostRole = 's' | 'r'
@@ -44,6 +45,21 @@ export interface ParsedPairingCode {
   relayBaseUrl?: string
 }
 
+export type ParsePairingCodeResult =
+  | { ok: true; value: ParsedPairingCode }
+  | {
+      ok: false
+      reason: 'domain-mismatch'
+      expectedScheme: string
+      actualScheme: string
+      message: string
+    }
+  | {
+      ok: false
+      reason: 'invalid'
+      message: string
+    }
+
 export interface RelayPairingMessage {
   seq: number
   role: CrossDevicePairingRole
@@ -55,10 +71,10 @@ export type FetchLike = typeof fetch
 
 export interface ParsePairingCodeOptions {
   /**
-   * Accepted QR URI scheme or list of schemes (e.g. `'vase-pair:v1'`).
-   * Defaults to `DEFAULT_PAIRING_SCHEME` (`'vase-pair:v1'`).
+   * Mandatory expected QR URI scheme (e.g. `'vase-pair/v1'` or `'vase-pair:v1'`).
+   * Never defaults to a shared cross-app scheme so cross-app QR scans reject immediately.
    */
-  scheme?: string | readonly string[]
+  scheme: string
 }
 
 export interface RelayPairingClientOptions {
@@ -67,18 +83,28 @@ export interface RelayPairingClientOptions {
   pathPrefix?: string
 }
 
-/** Encodes a pairing session into a compact QR URI (`vase-pair:v1?...` or custom scheme). */
+function requirePairingScheme(scheme: string): string {
+  if (typeof scheme !== 'string') {
+    throw new Error('scheme is required for pairing QR domain separation')
+  }
+  const trimmed = scheme.trim()
+  if (!trimmed || trimmed.length > 128 || /[\s?&]/.test(trimmed)) {
+    throw new Error(
+      'Invalid pairing QR URI scheme: must be a non-empty string without whitespace, "?", or "&"',
+    )
+  }
+  return trimmed
+}
+
+/** Encodes a pairing session into a compact domain-separated QR URI (`<scheme>?...`). */
 export function encodePairingQrUri(input: {
+  scheme: string
   sessionId: string
   pin: string
   host: CrossDeviceQrHostRole
   relayBaseUrl?: string
-  scheme?: string
 }): string {
-  const scheme = (input.scheme ?? DEFAULT_PAIRING_SCHEME).trim()
-  if (!scheme) {
-    throw new Error('Invalid pairing QR URI scheme')
-  }
+  const scheme = requirePairingScheme(input.scheme)
   const params = new URLSearchParams()
   params.set('s', input.sessionId)
   params.set('p', input.pin)
@@ -99,46 +125,56 @@ export function formatManualPairingCode(
 }
 
 /**
- * Parses either:
- * 1. A QR URI (`<scheme>?s=<32-hex>&p=<6-digits>&m=r|s&r=<url>`)
- * 2. A manual combined pairing code (`<32-hex>-<6-digits>` or `<32-hex> <6-digits>`)
- * 3. Separate `rawCode` (sessionId) + `separatePin`
+ * Parses a QR URI, combined manual code, or separate sessionId + PIN, returning
+ * a structured result that explicitly distinguishes cross-app `domain-mismatch`
+ * from malformed inputs.
  */
-export function parsePairingCode(
+export function parsePairingCodeResult(
   rawCode: string,
-  separatePin?: string,
-  options: ParsePairingCodeOptions = {},
-): ParsedPairingCode | null {
+  options: ParsePairingCodeOptions & { separatePin?: string },
+): ParsePairingCodeResult {
+  const expectedScheme = requirePairingScheme(options.scheme)
   const trimmed = String(rawCode ?? '').trim()
-  if (!trimmed || trimmed.length > 1024) return null
+  if (!trimmed || trimmed.length > 1024) {
+    return { ok: false, reason: 'invalid', message: 'Empty or oversized pairing code' }
+  }
 
-  const schemes =
-    options.scheme === undefined
-      ? [DEFAULT_PAIRING_SCHEME]
-      : typeof options.scheme === 'string'
-        ? [options.scheme]
-        : [...options.scheme]
-
-  for (const scheme of schemes) {
-    if (!scheme) continue
-    const prefix = `${scheme}?`
-    if (trimmed.startsWith(prefix)) {
-      const queryStr = trimmed.slice(prefix.length)
-      const params = new URLSearchParams(queryStr)
-      const sessionId = (params.get('s') ?? '').trim().toLowerCase()
-      const pin = normalizeSyncPin(params.get('p') ?? separatePin ?? '')
-      if (!SESSION_ID_HEX_REGEX.test(sessionId) || !pin) return null
-      const hostParam = params.get('m')
-      const host: CrossDeviceQrHostRole | undefined =
-        hostParam === 'r' || hostParam === 's' ? hostParam : undefined
-      const relayBaseUrl = sanitizeRelayBaseUrl(params.get('r') ?? undefined)
+  const schemeMatch = QR_URI_SCHEME_PREFIX_REGEX.exec(trimmed)
+  if (schemeMatch) {
+    const actualScheme = schemeMatch[1]!
+    if (actualScheme !== expectedScheme) {
       return {
+        ok: false,
+        reason: 'domain-mismatch',
+        expectedScheme,
+        actualScheme,
+        message: `Pairing QR domain mismatch: expected "${expectedScheme}", got "${actualScheme}"`,
+      }
+    }
+    const queryStr = trimmed.slice(actualScheme.length + 1)
+    const params = new URLSearchParams(queryStr)
+    const sessionId = (params.get('s') ?? '').trim().toLowerCase()
+    const pin = normalizeSyncPin(params.get('p') ?? options.separatePin ?? '')
+    if (!SESSION_ID_HEX_REGEX.test(sessionId) || !pin) {
+      return {
+        ok: false,
+        reason: 'invalid',
+        message: 'Pairing QR URI is missing a valid sessionId or 6-digit PIN',
+      }
+    }
+    const hostParam = params.get('m')
+    const host: CrossDeviceQrHostRole | undefined =
+      hostParam === 'r' || hostParam === 's' ? hostParam : undefined
+    const relayBaseUrl = sanitizeRelayBaseUrl(params.get('r') ?? undefined)
+    return {
+      ok: true,
+      value: {
         sessionId,
         pin,
-        scheme,
+        scheme: actualScheme,
         ...(host ? { host } : {}),
         ...(relayBaseUrl ? { relayBaseUrl } : {}),
-      }
+      },
     }
   }
 
@@ -147,25 +183,37 @@ export function parsePairingCode(
   if (combinedMatch) {
     const sessionId = combinedMatch[1]!.toLowerCase()
     const pin = normalizeSyncPin(combinedMatch[2]!)
-    if (pin) return { sessionId, pin }
+    if (pin) return { ok: true, value: { sessionId, pin } }
   }
 
   // Session ID alone with separate PIN input
   const lower = trimmed.toLowerCase()
   if (SESSION_ID_HEX_REGEX.test(lower)) {
-    const pin = normalizeSyncPin(separatePin ?? '')
-    if (pin) return { sessionId: lower, pin }
+    const pin = normalizeSyncPin(options.separatePin ?? '')
+    if (pin) return { ok: true, value: { sessionId: lower, pin } }
   }
 
-  return null
+  return { ok: false, reason: 'invalid', message: 'Unrecognized pairing code format' }
 }
 
-/** Quick check for QR camera scanners. */
+/**
+ * Convenience wrapper around `parsePairingCodeResult` returning the parsed code
+ * or `null` on invalid input / domain mismatch.
+ */
+export function parsePairingCode(
+  rawCode: string,
+  options: ParsePairingCodeOptions & { separatePin?: string },
+): ParsedPairingCode | null {
+  const res = parsePairingCodeResult(rawCode, options)
+  return res.ok ? res.value : null
+}
+
+/** Quick check for QR camera scanners. Requires the caller's expected `scheme`. */
 export function isCrossDevicePairingQr(
   raw: string,
-  options?: ParsePairingCodeOptions,
+  options: ParsePairingCodeOptions,
 ): boolean {
-  return parsePairingCode(raw, undefined, options) !== null
+  return parsePairingCodeResult(raw, options).ok
 }
 
 export class RelayPairingClient {
@@ -363,20 +411,21 @@ async function waitForMessageKind(
 
 /**
  * Runs the **receiver** side of cross-device CPace pairing over the relay
- * rendezvous. Works identically whether the receiver created the session (and
- * showed a QR code) or joined a session created by the sender.
+ * rendezvous. Requires `appDomain` for mandatory cryptographic domain separation.
  */
 export async function receiveAccountOverRelay(options: {
   client: RelayPairingClient
   sessionId: string
   pin: string
-  protocol?: string
+  /** Mandatory application domain separator (e.g. `"vase-pair/v1"`). */
+  appDomain: string
   cipher?: SyncPairingCipher
   signal?: AbortSignal
   pollIntervalMs?: number
   timeoutMs?: number
   onPhase?: (phase: CrossDevicePairingPhase) => void
 }): Promise<SyncReceiveResult> {
+  const appDomain = requireAppDomain(options.appDomain)
   const pollIntervalMs = options.pollIntervalMs ?? CROSS_DEVICE_POLL_INTERVAL_MS
   const deadlineMs = Date.now() + (options.timeoutMs ?? SYNC_PAIRING_TTL_MS)
   const cursor = { lastSeq: 0 }
@@ -439,7 +488,7 @@ export async function receiveAccountOverRelay(options: {
       }
       return waited.message.envelope
     },
-    { protocol: options.protocol, cipher: options.cipher },
+    { appDomain, cipher: options.cipher },
   )
 
   if (result.ok) {
@@ -465,15 +514,17 @@ export interface CrossDeviceSenderResult {
 
 /**
  * Runs the **sender** side of cross-device CPace pairing over the relay
- * rendezvous. Encrypts and sends `bundle` ONLY after the receiver proves
- * knowledge of `pin` via CPace key confirmation.
+ * rendezvous. Requires `appDomain` for mandatory cryptographic domain separation.
+ * Encrypts and sends `bundle` ONLY after the receiver proves knowledge of `pin`
+ * under the same `appDomain`.
  */
 export async function sendAccountOverRelay(options: {
   client: RelayPairingClient
   sessionId: string
   pin: string
   bundle: Record<string, unknown>
-  protocol?: string
+  /** Mandatory application domain separator (e.g. `"vase-pair/v1"`). */
+  appDomain: string
   cipher?: SyncPairingCipher
   signal?: AbortSignal
   pollIntervalMs?: number
@@ -481,12 +532,13 @@ export async function sendAccountOverRelay(options: {
   onPhase?: (phase: CrossDevicePairingPhase) => void
   onNewPin?: (pin: string) => void
 }): Promise<CrossDeviceSenderResult> {
+  const appDomain = requireAppDomain(options.appDomain)
   const pollIntervalMs = options.pollIntervalMs ?? CROSS_DEVICE_POLL_INTERVAL_MS
   const deadlineMs = Date.now() + (options.timeoutMs ?? SYNC_PAIRING_TTL_MS)
   let state = createSyncSender(options.bundle, {
+    appDomain,
     now: Date.now(),
     pin: options.pin,
-    protocol: options.protocol,
     cipher: options.cipher,
   })
   const cursor = { lastSeq: 0 }
@@ -592,26 +644,29 @@ export async function sendAccountOverRelay(options: {
 export async function startCrossDevicePairingSession(options: {
   client: RelayPairingClient
   host: CrossDeviceQrHostRole
-  scheme?: string
+  /** Mandatory QR URI scheme (e.g. `"vase-pair/v1"` or `"vase-pair:v1"`). */
+  scheme: string
   signal?: AbortSignal
 }): Promise<{
   sessionId: string
   pin: string
+  scheme: string
   qrUri: string
   manualCode: string
   expiresInSecs: number
 }> {
+  const scheme = requirePairingScheme(options.scheme)
   const { sessionId, expiresInSecs } = await options.client.createSession(
     options.signal,
   )
   const pin = generateSyncPin()
   const qrUri = encodePairingQrUri({
+    scheme,
     sessionId,
     pin,
     host: options.host,
     relayBaseUrl: options.client.relayBaseUrl,
-    scheme: options.scheme,
   })
   const manualCode = formatManualPairingCode(sessionId, pin)
-  return { sessionId, pin, qrUri, manualCode, expiresInSecs }
+  return { sessionId, pin, scheme, qrUri, manualCode, expiresInSecs }
 }

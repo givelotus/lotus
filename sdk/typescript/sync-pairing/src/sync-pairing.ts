@@ -29,6 +29,13 @@ import {
  * encrypts the bundle with AES-256-GCM (or XChaCha20-Poly1305) ONLY after the
  * receiver proves it derived the same key; a wrong PIN receives no ciphertext.
  *
+ * Application domain separation (`appDomain`, e.g. `"vase-pair/v1"`) is
+ * mandatory and NEVER defaults to a shared cross-app value. `appDomain` is
+ * bound into:
+ *   1. CPace channel identifier `CI` and role associated data (`ADa`, `ADb`)
+ *   2. HKDF-SHA512 salt (`${appDomain}|` || sid) and info (`${appDomain}|bundle`)
+ *   3. AEAD associated data (`${appDomain}|` || sid || Ya || Yb)
+ *
  *   receiver -> sender  pair-hello
  *   sender   -> receiver  { sid, Ya }                    (fresh sid and ya)
  *   receiver -> sender  pair-confirm { sid, Yb, Tb }
@@ -43,7 +50,6 @@ import {
 export const SYNC_PAIRING_TTL_MS = 2 * 60_000
 export const SYNC_PAIRING_MAX_FAILURES = 3
 export const SYNC_PIN_DIGITS = 6
-export const DEFAULT_PAIRING_PROTOCOL = 'vase-sync-pairing-v1'
 export const DEFAULT_PAIRING_CIPHER: SyncPairingCipher = 'aes-256-gcm'
 
 export type SyncPairingCipher = 'aes-256-gcm' | 'xchacha20-poly1305'
@@ -54,17 +60,64 @@ const TAG_BYTES = 64
 const AES_GCM_NONCE_BYTES = 12
 const XCHACHA_NONCE_BYTES = 24
 
-function protocolContext(protocol: string) {
+/**
+ * Validates a mandatory application domain separator (e.g. `"vase-pair/v1"`).
+ * Throws if empty or containing whitespace/control characters.
+ */
+export function requireAppDomain(appDomain: string): string {
+  if (typeof appDomain !== 'string') {
+    throw new Error('appDomain is required for pairing domain separation')
+  }
+  const trimmed = appDomain.trim()
+  if (!trimmed || trimmed.length > 128 || /[\s|]/.test(trimmed)) {
+    throw new Error(
+      'Invalid appDomain: must be a non-empty string (<=128 chars) without whitespace or "|"',
+    )
+  }
+  return trimmed
+}
+
+function domainContext(appDomain: string) {
+  const domain = requireAppDomain(appDomain)
   return {
+    domain,
     ci: lvCat(
-      utf8ToBytes(protocol),
+      utf8ToBytes(domain),
       utf8ToBytes('A_sender'),
       utf8ToBytes('B_receiver'),
     ),
-    adSender: utf8ToBytes(`${protocol}:sender`),
-    adReceiver: utf8ToBytes(`${protocol}:receiver`),
-    bundleInfo: utf8ToBytes(`${protocol}:bundle`),
+    adSender: utf8ToBytes(`${domain}:sender`),
+    adReceiver: utf8ToBytes(`${domain}:receiver`),
+    saltPrefix: utf8ToBytes(`${domain}|`),
+    bundleInfo: utf8ToBytes(`${domain}|bundle`),
   }
+}
+
+/** Derives the 32-byte AEAD bundle key bound to `appDomain` in both HKDF salt and info. */
+export function deriveBundleKey(
+  appDomain: string,
+  sid: Uint8Array,
+  isk: Uint8Array,
+): Uint8Array {
+  const ctx = domainContext(appDomain)
+  return hkdf(
+    sha512,
+    isk,
+    concatBytes(ctx.saltPrefix, sid),
+    ctx.bundleInfo,
+    32,
+  )
+}
+
+/** Builds the AEAD associated data (`${appDomain}|` || sid || Ya || Yb). */
+export function buildBundleAad(
+  appDomain: string,
+  sid: Uint8Array,
+  Ya: Uint8Array,
+  Yb: Uint8Array,
+): Uint8Array {
+  const ctx = domainContext(appDomain)
+  return concatBytes(ctx.saltPrefix, sid, Ya, Yb)
 }
 
 function nonceLengthFor(cipher: SyncPairingCipher): number {
@@ -125,7 +178,8 @@ export interface SyncSenderState {
   bundle: Record<string, unknown>
   createdAt: number
   failures: number
-  protocol: string
+  /** Mandatory application domain separator (e.g. `"vase-pair/v1"`). */
+  appDomain: string
   cipher: SyncPairingCipher
   /** The pending exchange: the latest hello's sid and ephemeral scalar. */
   attempt: { sid: string; ya: string; Ya: string } | null
@@ -140,14 +194,16 @@ export type SyncSenderOutcome =
   | 'stale'
 
 export interface CreateSyncSenderOptions {
+  /** Mandatory application domain separator (e.g. `"vase-pair/v1"`). */
+  appDomain: string
   now?: number
   pin?: string
-  protocol?: string
   cipher?: SyncPairingCipher
 }
 
 export interface SyncPairingCryptoOptions {
-  protocol?: string
+  /** Mandatory application domain separator (e.g. `"vase-pair/v1"`). */
+  appDomain: string
   cipher?: SyncPairingCipher
 }
 
@@ -156,7 +212,7 @@ export interface SyncReceiverPending {
   Ya: Uint8Array
   Yb: Uint8Array
   isk: Uint8Array
-  protocol: string
+  appDomain: string
   cipher: SyncPairingCipher
 }
 
@@ -188,22 +244,18 @@ export function formatDisplayPin(pin: string): string {
 
 export function createSyncSender(
   bundle: Record<string, unknown>,
-  nowOrOptions: number | CreateSyncSenderOptions = Date.now(),
-  pin?: string,
+  options: CreateSyncSenderOptions,
 ): SyncSenderState {
-  const opts: CreateSyncSenderOptions =
-    typeof nowOrOptions === 'number'
-      ? { now: nowOrOptions, pin }
-      : nowOrOptions
+  const appDomain = requireAppDomain(options.appDomain)
   const normalizedPin =
-    opts.pin !== undefined ? normalizeSyncPin(opts.pin) : null
+    options.pin !== undefined ? normalizeSyncPin(options.pin) : null
   return {
     pin: normalizedPin ?? generateSyncPin(),
     bundle,
-    createdAt: opts.now ?? Date.now(),
+    createdAt: options.now ?? Date.now(),
     failures: 0,
-    protocol: opts.protocol ?? DEFAULT_PAIRING_PROTOCOL,
-    cipher: opts.cipher ?? DEFAULT_PAIRING_CIPHER,
+    appDomain,
+    cipher: options.cipher ?? DEFAULT_PAIRING_CIPHER,
     attempt: null,
   }
 }
@@ -217,14 +269,6 @@ export function syncSenderExpired(
 
 function generator(pin: string, ci: Uint8Array, sid: Uint8Array) {
   return calculateGenerator(utf8ToBytes(pin), ci, sid)
-}
-
-function bundleKey(
-  sid: Uint8Array,
-  isk: Uint8Array,
-  bundleInfo: Uint8Array,
-): Uint8Array {
-  return hkdf(sha512, isk, sid, bundleInfo, 32)
 }
 
 function hexBytes(value: unknown, length: number): Uint8Array | null {
@@ -244,7 +288,7 @@ export function syncSenderHello(
   if (syncSenderExpired(state, now)) {
     return { state: null, reply: { ok: false, reason: 'expired' } }
   }
-  const ctx = protocolContext(state.protocol)
+  const ctx = domainContext(state.appDomain)
   const sid = randomBytes(SID_BYTES)
   const ya = sampleScalar()
   const Ya = scalarMult(ya, generator(state.pin, ctx.ci, sid))
@@ -285,7 +329,7 @@ export function syncSenderConfirm(
     return { state, reply: { ok: false, reason: 'stale' }, outcome: 'stale' }
   }
 
-  const ctx = protocolContext(state.protocol)
+  const ctx = domainContext(state.appDomain)
   const sid = hexToBytes(attempt.sid)
   const Ya = hexToBytes(attempt.Ya)
   const Yb = hexBytes(req.Yb, POINT_BYTES)
@@ -314,9 +358,9 @@ export function syncSenderConfirm(
   const nonce = randomBytes(nonceLengthFor(state.cipher))
   const ciphertext = encryptBundle(
     state.cipher,
-    bundleKey(sid, isk, ctx.bundleInfo),
+    deriveBundleKey(ctx.domain, sid, isk),
     nonce,
-    concatBytes(sid, Ya, Yb),
+    buildBundleAad(ctx.domain, sid, Ya, Yb),
     utf8ToBytes(JSON.stringify(state.bundle)),
   )
   return {
@@ -351,17 +395,18 @@ function failureOf(reply: unknown): SyncPairingFailure {
 }
 
 /**
- * Pure receiver step 1: given the sender's `pair-hello` reply and the 6-digit
- * PIN, derives the ephemeral key share `Yb`, shared session key `ISK`, and
- * receiver confirmation tag `Tb`.
+ * Pure receiver step 1: given the sender's `pair-hello` reply, the 6-digit
+ * PIN, and mandatory `appDomain`, derives the ephemeral key share `Yb`,
+ * shared session key `ISK`, and receiver confirmation tag `Tb`.
  */
 export function syncReceiverCreateConfirm(
   pin: string,
   hello: SyncHelloReply | null | undefined,
-  options: SyncPairingCryptoOptions = {},
+  options: SyncPairingCryptoOptions,
 ):
   | { ok: true; request: SyncConfirmRequest; pending: SyncReceiverPending }
   | { ok: false; reason: SyncPairingFailure } {
+  const appDomain = requireAppDomain(options.appDomain)
   if (!hello || hello.ok !== true) {
     return { ok: false, reason: failureOf(hello) }
   }
@@ -372,9 +417,8 @@ export function syncReceiverCreateConfirm(
   const Ya = hexBytes(hello.Ya, POINT_BYTES)
   if (!sid || !Ya) return { ok: false, reason: 'failed' }
 
-  const protocol = options.protocol ?? DEFAULT_PAIRING_PROTOCOL
   const cipher = options.cipher ?? DEFAULT_PAIRING_CIPHER
-  const ctx = protocolContext(protocol)
+  const ctx = domainContext(appDomain)
 
   const yb = sampleScalar()
   const Yb = scalarMult(yb, generator(normalizedPin, ctx.ci, sid))
@@ -391,13 +435,13 @@ export function syncReceiverCreateConfirm(
       Yb: bytesToHex(Yb),
       Tb: bytesToHex(Tb),
     },
-    pending: { sid, Ya, Yb, isk, protocol, cipher },
+    pending: { sid, Ya, Yb, isk, appDomain, cipher },
   }
 }
 
 /**
  * Pure receiver step 2: verifies the sender's confirmation tag `Ta` and
- * decrypts the AEAD-protected JSON bundle.
+ * decrypts the AEAD-protected JSON bundle bound to `pending.appDomain`.
  */
 export function syncReceiverDecrypt(
   pending: SyncReceiverPending,
@@ -406,7 +450,7 @@ export function syncReceiverDecrypt(
   if (!reply || reply.ok !== true) {
     return { ok: false, reason: failureOf(reply) }
   }
-  const ctx = protocolContext(pending.protocol)
+  const ctx = domainContext(pending.appDomain)
   const Ta = hexBytes(reply.Ta, TAG_BYTES)
   const nonce = hexBytes(reply.nonce, nonceLengthFor(pending.cipher))
   if (
@@ -423,9 +467,9 @@ export function syncReceiverDecrypt(
   try {
     const plaintext = decryptBundle(
       pending.cipher,
-      bundleKey(pending.sid, pending.isk, ctx.bundleInfo),
+      deriveBundleKey(ctx.domain, pending.sid, pending.isk),
       nonce,
-      concatBytes(pending.sid, pending.Ya, pending.Yb),
+      buildBundleAad(ctx.domain, pending.sid, pending.Ya, pending.Yb),
       hexToBytes(reply.ciphertext),
     )
     const bundle: unknown = JSON.parse(new TextDecoder().decode(plaintext))
@@ -442,8 +486,10 @@ export function syncReceiverDecrypt(
 export async function receiveSyncBundle(
   pin: string,
   send: SyncPairingSend,
-  options: SyncPairingCryptoOptions = {},
+  options: SyncPairingCryptoOptions,
 ): Promise<SyncReceiveResult> {
+  // Fail fast if appDomain is missing/invalid before touching the transport.
+  requireAppDomain(options.appDomain)
   const hello = (await send('pair-hello')) as SyncHelloReply | null
   const step1 = syncReceiverCreateConfirm(pin, hello, options)
   if (!step1.ok) return step1

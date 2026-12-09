@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+import { gcm } from '@noble/ciphers/aes.js'
+import { bytesToHex, hexToBytes, randomBytes, utf8ToBytes } from '@noble/hashes/utils.js'
 import {
+  buildBundleAad,
   createSyncSender,
+  deriveBundleKey,
   formatDisplayPin,
   generateSyncPin,
   normalizeSyncPin,
   receiveSyncBundle,
+  requireAppDomain,
   SYNC_PAIRING_MAX_FAILURES,
   SYNC_PAIRING_TTL_MS,
   syncReceiverCreateConfirm,
@@ -18,6 +22,8 @@ import {
   type SyncSenderState,
 } from '../src/sync-pairing.ts'
 
+const VASE_DOMAIN = 'vase-pair/v1'
+const OTHER_DOMAIN = 'frank-pair/v1'
 const SHARES = ['ms12lotusshareone', 'ms12lotussharetwo']
 const bundle = () => ({ displayName: 'Ann', backupShares: [...SHARES] })
 
@@ -83,11 +89,28 @@ describe('sync PIN pairing (CPace + AES-256-GCM / XChaCha20-Poly1305)', () => {
     assert.equal(formatDisplayPin('bad'), 'bad')
   })
 
+  it('requires a valid non-empty appDomain with no silent cross-app default', () => {
+    assert.throws(() => requireAppDomain(''), /Invalid appDomain/)
+    assert.throws(() => requireAppDomain('   '), /Invalid appDomain/)
+    assert.throws(() => requireAppDomain('bad|domain'), /Invalid appDomain/)
+    assert.throws(() => requireAppDomain('bad domain'), /Invalid appDomain/)
+    assert.throws(
+      () => createSyncSender(bundle(), { appDomain: '' }),
+      /Invalid appDomain/,
+    )
+  })
+
   for (const cipher of ['aes-256-gcm', 'xchacha20-poly1305'] as SyncPairingCipher[]) {
-    it(`delivers the bundle over ${cipher} when both sides use the same PIN, then ends the session`, async () => {
-      const sender = createSyncSender(bundle(), { cipher })
+    it(`delivers the bundle over ${cipher} when both sides use the same PIN and appDomain, then ends the session`, async () => {
+      const sender = createSyncSender(bundle(), {
+        appDomain: VASE_DOMAIN,
+        cipher,
+      })
       const ch = channel(sender)
-      const result = await receiveSyncBundle(sender.pin, ch.send, { cipher })
+      const result = await receiveSyncBundle(sender.pin, ch.send, {
+        appDomain: VASE_DOMAIN,
+        cipher,
+      })
       assert.deepEqual(result, { ok: true, bundle: bundle() })
       assert.deepEqual(ch.outcomes, ['sent'])
       assert.equal(ch.state(), null)
@@ -99,11 +122,13 @@ describe('sync PIN pairing (CPace + AES-256-GCM / XChaCha20-Poly1305)', () => {
   }
 
   it('supports pure synchronous receiver state-machine steps', () => {
-    const sender = createSyncSender(bundle())
+    const sender = createSyncSender(bundle(), { appDomain: VASE_DOMAIN })
     const h = syncSenderHello(sender)
     assert.ok(h.state && h.reply.ok)
 
-    const r1 = syncReceiverCreateConfirm(sender.pin, h.reply)
+    const r1 = syncReceiverCreateConfirm(sender.pin, h.reply, {
+      appDomain: VASE_DOMAIN,
+    })
     assert.ok(r1.ok)
 
     const c = syncSenderConfirm(h.state, r1.request)
@@ -114,20 +139,52 @@ describe('sync PIN pairing (CPace + AES-256-GCM / XChaCha20-Poly1305)', () => {
     assert.deepEqual(r2, { ok: true, bundle: bundle() })
   })
 
-  it('rejects mismatched protocol domain separators', async () => {
-    const sender = createSyncSender(bundle(), { protocol: 'custom-proto-a' })
+  it('rejects cross-app pairing (vase-pair/v1 vs frank-pair/v1) in both CPace handshake and HKDF/AES-GCM verification', async () => {
+    // 1. End-to-end handshake with identical 6-digit PIN across different appDomains fails closed with zero ciphertext
+    const sender = createSyncSender(bundle(), { appDomain: VASE_DOMAIN })
     const ch = channel(sender)
     const result = await receiveSyncBundle(sender.pin, ch.send, {
-      protocol: 'custom-proto-b',
+      appDomain: OTHER_DOMAIN,
     })
     assert.deepEqual(result, { ok: false, reason: 'pin-mismatch' })
+    assert.equal(JSON.stringify(ch.wire).includes('ciphertext'), false)
+
+    // 2. Direct HKDF key derivation + AES-256-GCM AAD domain separation check:
+    // Even if an attacker held identical (sid, isk, Ya, Yb), different appDomains
+    // produce distinct HKDF keys and distinct AADs so AES-GCM decryption fails closed.
+    const sid = randomBytes(16)
+    const isk = randomBytes(64)
+    const Ya = randomBytes(32)
+    const Yb = randomBytes(32)
+    const nonce = randomBytes(12)
+    const plaintext = utf8ToBytes(JSON.stringify(bundle()))
+
+    const keyVase = deriveBundleKey(VASE_DOMAIN, sid, isk)
+    const keyOther = deriveBundleKey(OTHER_DOMAIN, sid, isk)
+    assert.notEqual(bytesToHex(keyVase), bytesToHex(keyOther))
+
+    const aadVase = buildBundleAad(VASE_DOMAIN, sid, Ya, Yb)
+    const aadOther = buildBundleAad(OTHER_DOMAIN, sid, Ya, Yb)
+    assert.notEqual(bytesToHex(aadVase), bytesToHex(aadOther))
+
+    const ct = gcm(keyVase, nonce, aadVase).encrypt(plaintext)
+    // Wrong HKDF key + wrong AAD fails
+    assert.throws(() => gcm(keyOther, nonce, aadOther).decrypt(ct))
+    // Even with the right key, wrong AAD fails
+    assert.throws(() => gcm(keyVase, nonce, aadOther).decrypt(ct))
+    // Even with the right AAD, wrong HKDF key fails
+    assert.throws(() => gcm(keyOther, nonce, aadVase).decrypt(ct))
+    // Matching appDomain succeeds
+    assert.deepEqual(gcm(keyVase, nonce, aadVase).decrypt(ct), plaintext)
   })
 
   it('sends no ciphertext for a wrong PIN, and replaces the PIN', async () => {
-    const sender = createSyncSender(bundle())
+    const sender = createSyncSender(bundle(), { appDomain: VASE_DOMAIN })
     const wrong = sender.pin === '000000' ? '000001' : '000000'
     const ch = channel(sender)
-    const result = await receiveSyncBundle(wrong, ch.send)
+    const result = await receiveSyncBundle(wrong, ch.send, {
+      appDomain: VASE_DOMAIN,
+    })
     assert.deepEqual(result, { ok: false, reason: 'pin-mismatch' })
     assert.deepEqual(ch.outcomes, ['new-pin'])
     const confirmReply = ch.wire.at(-1) as { reply: Record<string, unknown> }
@@ -137,36 +194,45 @@ describe('sync PIN pairing (CPace + AES-256-GCM / XChaCha20-Poly1305)', () => {
     const next = ch.state()!
     assert.match(next.pin, /^\d{6}$/)
     assert.equal(next.failures, 1)
-    assert.deepEqual(await receiveSyncBundle(next.pin, ch.send), {
-      ok: true,
-      bundle: bundle(),
-    })
+    assert.deepEqual(
+      await receiveSyncBundle(next.pin, ch.send, { appDomain: VASE_DOMAIN }),
+      {
+        ok: true,
+        bundle: bundle(),
+      },
+    )
   })
 
   it(`ends the session after ${SYNC_PAIRING_MAX_FAILURES} wrong PINs`, async () => {
-    const ch = channel(createSyncSender(bundle()))
+    const ch = channel(createSyncSender(bundle(), { appDomain: VASE_DOMAIN }))
     for (let i = 0; i < SYNC_PAIRING_MAX_FAILURES; i++) {
       const pin = ch.state()!.pin === '999999' ? '999998' : '999999'
-      await receiveSyncBundle(pin, ch.send)
+      await receiveSyncBundle(pin, ch.send, { appDomain: VASE_DOMAIN })
     }
     assert.deepEqual(ch.outcomes, ['new-pin', 'new-pin', 'ended'])
     assert.equal(ch.state(), null)
-    assert.deepEqual(await receiveSyncBundle('123456', ch.send), {
-      ok: false,
-      reason: 'no-sender',
-    })
+    assert.deepEqual(
+      await receiveSyncBundle('123456', ch.send, { appDomain: VASE_DOMAIN }),
+      {
+        ok: false,
+        reason: 'no-sender',
+      },
+    )
   })
 
   it('refuses an expired session', async () => {
-    const sender = createSyncSender(
-      bundle(),
-      Date.now() - SYNC_PAIRING_TTL_MS - 1,
-    )
-    const ch = channel(sender)
-    assert.deepEqual(await receiveSyncBundle(sender.pin, ch.send), {
-      ok: false,
-      reason: 'expired',
+    const sender = createSyncSender(bundle(), {
+      appDomain: VASE_DOMAIN,
+      now: Date.now() - SYNC_PAIRING_TTL_MS - 1,
     })
+    const ch = channel(sender)
+    assert.deepEqual(
+      await receiveSyncBundle(sender.pin, ch.send, { appDomain: VASE_DOMAIN }),
+      {
+        ok: false,
+        reason: 'expired',
+      },
+    )
     assert.equal(JSON.stringify(ch.wire).includes('ciphertext'), false)
   })
 
@@ -186,17 +252,19 @@ describe('sync PIN pairing (CPace + AES-256-GCM / XChaCha20-Poly1305)', () => {
       ['pair-confirm:reply', m => ({ ...m, ciphertext: flip(m.ciphertext) })],
     ]
     for (const [where, change] of cases) {
-      const sender = createSyncSender(bundle())
+      const sender = createSyncSender(bundle(), { appDomain: VASE_DOMAIN })
       const ch = channel(sender, (at, msg) =>
         at === where && msg?.ok !== false ? change(msg) : msg,
       )
-      const result = await receiveSyncBundle(sender.pin, ch.send)
+      const result = await receiveSyncBundle(sender.pin, ch.send, {
+        appDomain: VASE_DOMAIN,
+      })
       assert.equal(result.ok, false)
     }
   })
 
   it('gives each attempt a fresh session id and key share', () => {
-    const sender = createSyncSender(bundle())
+    const sender = createSyncSender(bundle(), { appDomain: VASE_DOMAIN })
     const a = syncSenderHello(sender).reply
     const b = syncSenderHello(sender).reply
     assert.equal(a.ok && b.ok, true)
@@ -215,7 +283,7 @@ describe('sync PIN pairing (CPace + AES-256-GCM / XChaCha20-Poly1305)', () => {
     }
 
     it('a stale or swapped sid is not a guess and leaves the PIN unchanged', () => {
-      const h = hello(createSyncSender(bundle()))
+      const h = hello(createSyncSender(bundle(), { appDomain: VASE_DOMAIN }))
       for (const req of [
         { sid: '11'.repeat(16), Yb: h.Ya, Tb: T0 },
         { Yb: h.Ya, Tb: T0 },
@@ -230,7 +298,7 @@ describe('sync PIN pairing (CPace + AES-256-GCM / XChaCha20-Poly1305)', () => {
     })
 
     it('the identity point as Yb counts as a wrong PIN', () => {
-      const h = hello(createSyncSender(bundle()))
+      const h = hello(createSyncSender(bundle(), { appDomain: VASE_DOMAIN }))
       const next = syncSenderConfirm(h.state, {
         sid: h.sid,
         Yb: '00'.repeat(32),
@@ -243,24 +311,28 @@ describe('sync PIN pairing (CPace + AES-256-GCM / XChaCha20-Poly1305)', () => {
     })
 
     it('Ya reflected back as Yb counts as a wrong PIN', () => {
-      const h = hello(createSyncSender(bundle()))
+      const h = hello(createSyncSender(bundle(), { appDomain: VASE_DOMAIN }))
       const next = syncSenderConfirm(h.state, { sid: h.sid, Yb: h.Ya, Tb: T0 })
       assert.equal(next.outcome, 'new-pin')
       assert.equal(next.reply.ok, false)
     })
 
     it('a valid (Yb, Tb) for attempt N does not open attempt N+1', async () => {
-      let state = createSyncSender(bundle())
+      let state = createSyncSender(bundle(), { appDomain: VASE_DOMAIN })
       let captured: any
-      await receiveSyncBundle(state.pin, async (type, payload) => {
-        if (type === 'pair-hello') {
-          const n = syncSenderHello(state)
-          state = n.state!
-          return n.reply
-        }
-        captured = payload
-        return { ok: false, reason: 'failed' }
-      })
+      await receiveSyncBundle(
+        state.pin,
+        async (type, payload) => {
+          if (type === 'pair-hello') {
+            const n = syncSenderHello(state)
+            state = n.state!
+            return n.reply
+          }
+          captured = payload
+          return { ok: false, reason: 'failed' }
+        },
+        { appDomain: VASE_DOMAIN },
+      )
       const next = hello(state)
       const replayed = syncSenderConfirm(next.state, {
         ...captured,
