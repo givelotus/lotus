@@ -38,6 +38,16 @@
 				<string>lotus</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>org.cryptonumismatics.cashew.auth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>lotus-auth</string>
+			</array>
+		</dict>
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>

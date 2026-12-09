@@ -69,9 +69,12 @@ ParsedPayment parseLotusAppLink(
     if (embedded != null && embedded.isNotEmpty) {
       payment = parsePayment(embedded, network: network);
     } else {
-      final address =
-          (uri.queryParameters['address'] ?? uri.queryParameters['to'] ?? '')
-              .trim();
+      final to = (uri.queryParameters['to'] ?? '').trim();
+      final addr = (uri.queryParameters['address'] ?? '').trim();
+      if (to.isNotEmpty && addr.isNotEmpty && to != addr) {
+        throw const FormatException('Conflicting to and address parameters');
+      }
+      final address = to.isNotEmpty ? to : addr;
       final amount = uri.queryParameters['amount']?.trim();
       if (address.isEmpty || amount == null || amount.isEmpty) {
         throw const FormatException('Payment link has no amount');
