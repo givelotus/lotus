@@ -156,6 +156,26 @@ signs, and broadcasts or returns the finalized transaction.
 ```ts
 export type CustomerInfoField = "name" | "email" | "phone" | "shippingAddress";
 
+export type CustomFieldType =
+  | "text"
+  | "handle"
+  | "email"
+  | "tel"
+  | "url"
+  | "date"
+  | "boolean"
+  | "select";
+
+export type CustomFieldSpec = {
+  key: string;             // ^[a-zA-Z][a-zA-Z0-9_-]{0,31}$ (unique within customFields)
+  label: string;           // plain-text display label (1..48 UTF-8 chars, single-line)
+  type: CustomFieldType;   // drives native control; password/secret/recovery types are FORBIDDEN
+  required?: boolean;      // default false
+  placeholder?: string;    // optional plain-text hint (<= 64 UTF-8 chars)
+  options?: string[];      // REQUIRED iff type === "select" (1..20 plain-text items, <= 48 chars each)
+  maxLength?: number;      // optional bound for text/handle/email/tel/url (1..280, default 140)
+};
+
 export type CustomerShippingAddress = {
   line1: string;
   line2?: string;
@@ -170,11 +190,13 @@ export type CustomerInfoPayload = {
   email?: string;
   phone?: string;
   shippingAddress?: CustomerShippingAddress;
+  custom?: Record<string, string | boolean>; // present iff customFields requested & approved
 };
 
 export type RequestedCustomerInfo = {
-  fields: CustomerInfoField[];    // fields the merchant asks to receive off-chain
-  required?: CustomerInfoField[]; // subset of `fields` that MUST be non-empty on approval
+  fields?: CustomerInfoField[];     // standard auto-filled Vase profile fields
+  required?: CustomerInfoField[];   // subset of `fields` that MUST be non-empty on approval
+  customFields?: CustomFieldSpec[]; // optional site-defined typed fields (max 8)
 };
 
 export type WalletFulfillIntentRequest = {
@@ -252,10 +274,40 @@ payment and release shipping/contact details in a single confirmation prompt:
    merchant only (off-chain)"*, allow inline editing before approval, and reject
    requests where `required` contains any field not listed in `fields` or any
    unknown field name.
-3. **Encrypted local storage**:
-   Any locally saved customer profile MUST be stored encrypted at rest under the
-   wallet's vault encryption key (never plaintext in `localStorage` or unencrypted
-   extension storage).
+3. **Encrypted local storage & origin scoping**:
+   Any locally saved standard customer profile (`name`, `email`, `phone`,
+   `shippingAddress`) MUST be stored encrypted at rest under the wallet's vault
+   encryption key (never plaintext in `localStorage` or unencrypted extension
+   storage). Values entered for `customFields` MAY be pre-filled on repeat
+   requests ONLY for the exact same canonical `origin` — wallets MUST NEVER
+   auto-fill one site's custom field values into a different origin.
+4. **Typed `customFields` validation & anti-phishing guardrails**:
+   - At most **8** entries in `customFields`; every `key` MUST be unique and
+     match `^[a-zA-Z][a-zA-Z0-9_-]{0,31}$`.
+   - `type` MUST be one of `"text" | "handle" | "email" | "tel" | "url" | "date" | "boolean" | "select"`.
+     Wallets MUST reject unknown types and MUST NEVER support `password`,
+     `secret`, `seed`, or `recovery` input types so no site can spoof a
+     credential or recovery-code prompt inside the wallet.
+   - `label` (`1..48` chars), `placeholder` (`<= 64` chars), and `options`
+     (`1..20` entries, `<= 48` chars each, allowed only when `type === "select"`)
+     MUST be rendered as plain text (zero HTML/Markdown).
+   - At least one of `fields` (non-empty) or `customFields` (non-empty) MUST be
+     present when `requestedCustomerInfo` is supplied.
+5. **Site-driven login vs. signup flow (no silent wallet consent cache)**:
+   Avoiding re-prompting returning users is the **relying party's**
+   responsibility, not the wallet's:
+   - For returning-user login, the site sends `wallet_authenticate` with
+     `action: "login"` and **omits `requestedCustomerInfo`**. If the returned
+     BIP-340 `pubkey` is already registered, the site issues a session
+     immediately with zero profile prompt.
+   - If the `pubkey` is not yet registered (first-time visitor), the site
+     initiates a follow-up `wallet_authenticate` with `action: "signup"` and
+     `requestedCustomerInfo` (or exposes separate *"Sign in"* vs. *"Sign up"*
+     buttons).
+   - Wallets stay stateless and transparent: whenever `requestedCustomerInfo` is
+     present, both web/extension and mobile (Dart Vase) wallets MUST display the
+     requested fields (marking required vs. optional) and require explicit user
+     confirmation on that request.
 
 ### Merchant-broadcast mode (`broadcast: false`) and local UTXO/nonce reservation
 
@@ -918,8 +970,9 @@ auth-query         = param *( "&" param )
 | `chainId` | Single CAIP-2 chain ID (e.g. `bip122:000000000abc0cde58ee7e919d3d4de1`) | 64 | OMITTED | REQUIRED (if `requestedChains` omitted) | OPTIONAL | Primary target chain for single payout destination return. |
 | `requestedChains` | Comma-separated CAIP-2 chain IDs (1..8 entries) | 512 | OPTIONAL (MUST be omitted for identity-only login) | OPTIONAL (alternative to `chainId`) | REQUIRED (if `chainId` omitted) | Chains for which the RP requests origin-isolated payout/persona destinations. |
 | `destinationKind` | Enum: `"address"` \| `"payment-code"` | 12 | OMITTED | OPTIONAL (default `"address"`) | OPTIONAL (default `"address"`) | Requests a fresh receive address (`xpi1...`) or reusable BIP-47 payment code (`PM8T...`). |
-| `requestedFields` | Comma-separated customer profile field names | 256 | OPTIONAL | OPTIONAL | OPTIONAL | Optional off-chain profile fields (`email`, `name`, `shippingAddress`). |
+| `requestedFields` | Comma-separated standard customer profile field names (`name,email,phone,shippingAddress`) | 256 | OPTIONAL | OPTIONAL | OPTIONAL | Optional off-chain standard profile fields. |
 | `requiredFields` | Comma-separated subset of `requestedFields` | 256 | OPTIONAL | OPTIONAL | OPTIONAL | Subset of `requestedFields` required by the RP. |
+| `customFields` | Base64url-encoded JSON array of `CustomFieldSpec` (max 8 entries) | 2048 | OPTIONAL | OPTIONAL | OPTIONAL | Site-defined typed off-chain fields (no `password`/`secret` types); returned under `customerInfo.custom`. |
 
 Normative action rules:
 
@@ -994,6 +1047,8 @@ send-scheme-uri    = "lotus:" lotus-address [ "?" send-query ]
 | `intentId` | Opaque RP invoice/intent ID (`[A-Za-z0-9._:-]`) | 128 | OPTIONAL | Echoed in receipt for merchant reconciliation. |
 | `expiresAt` | RFC 3339 UTC timestamp (`TTL <= 600 s`) | 32 | OPTIONAL (RECOMMENDED for checkout intents) | Wallet MUST reject expired payment intents with `EXPIRED_REQUEST`. |
 | `requestedCustomerInfo` | Comma-separated profile fields (`email,name,shippingAddress`) | 256 | OPTIONAL | Off-chain checkout fulfillment fields returned only on explicit user approval. |
+| `requiredCustomerInfo` | Comma-separated subset of `requestedCustomerInfo` | 256 | OPTIONAL | Subset of `requestedCustomerInfo` that MUST be non-empty on approval (must be a subset of `requestedCustomerInfo`). |
+| `customFields` | Base64url-encoded JSON array of `CustomFieldSpec` (max 8 entries) | 2048 | OPTIONAL | Site-defined typed off-chain checkout fields returned under `customerInfo.custom`. |
 
 Payment return result JSON schema:
 
