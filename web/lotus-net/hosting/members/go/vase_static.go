@@ -53,11 +53,7 @@ func newVaseStaticHandler(dir string) (http.Handler, error) {
 		cleanPath := path.Clean("/" + reqPath)
 
 		if target, ok := shortUniversalLinkRedirect(cleanPath, r.URL.RawQuery); ok {
-			w.Header().Set("X-Content-Type-Options", "nosniff")
-			w.Header().Set("Referrer-Policy", "no-referrer")
-			w.Header().Set("Cache-Control", "no-store")
-			w.Header().Set("Location", target)
-			w.WriteHeader(http.StatusFound)
+			writeShortUniversalLinkRedirect(w, target)
 			return
 		}
 
@@ -105,6 +101,14 @@ func newVaseStaticHandler(dir string) (http.Handler, error) {
 }
 
 const vaseWalletOrigin = "https://wallet.lotus.net"
+
+func writeShortUniversalLinkRedirect(w http.ResponseWriter, target string) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Location", target)
+	w.WriteHeader(http.StatusFound)
+}
 
 func shortUniversalLinkRedirect(cleanPath, rawQuery string) (string, bool) {
 	var dest string
