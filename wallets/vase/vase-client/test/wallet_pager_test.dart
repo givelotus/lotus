@@ -7,6 +7,7 @@ import 'package:vase/wallet/keys.dart';
 import 'support/v2_fixture.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:vase/config/theme.dart';
+import 'package:vase/features/dashboard/dashboard_view.dart';
 import 'package:vase/features/home/wallet_pager.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
 import 'package:vase/features/contacts/contacts_page.dart';
@@ -311,4 +312,27 @@ void main() {
     expect(location(), '/');
     expect(find.byKey(const ValueKey('scanner')), findsOneWidget);
   });
+
+  testWidgets(
+    'pulling down on empty History DashboardView body dismisses /history back to scanner',
+    (tester) async {
+      await launch(tester);
+      await tester.tap(find.byKey(const ValueKey('home-balance-pill')));
+      await tester.pumpAndSettle();
+      expect(find.text('History'), findsOneWidget);
+      expect(find.byKey(const ValueKey('scanner')), findsNothing);
+      expect(find.byType(DashboardView), findsOneWidget);
+
+      // Drag downward directly on the empty DashboardView body
+      await tester.drag(
+        find.byType(DashboardView),
+        const Offset(0, 140),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('History'), findsNothing);
+      expect(location(), '/');
+      expect(find.byKey(const ValueKey('scanner')), findsOneWidget);
+    },
+  );
 }

@@ -269,9 +269,9 @@ class _KeptPageState extends State<_KeptPage>
 
 /// Interactive pull-down-to-dismiss wrapper for push-up routes like `/history`.
 ///
-/// Responds to downward drags on the header/non-scrollable surface as well as
-/// top-of-list overscroll/bounce on both iOS and Android, translating the page
-/// downward and snapping smoothly back when released short of the threshold.
+/// Uses a raw [Listener] alongside a vertical [ScrollNotification] observer so
+/// downward drags work reliably from the AppBar, grabber, empty body, or top
+/// of a scrollable list without losing to Flutter's GestureArena.
 class _PullDownDismissPage extends StatefulWidget {
   const _PullDownDismissPage({
     required this.onDismiss,
@@ -287,13 +287,20 @@ class _PullDownDismissPage extends StatefulWidget {
 
 class _PullDownDismissPageState extends State<_PullDownDismissPage>
     with SingleTickerProviderStateMixin {
-  static const double _dismissDistance = 80.0;
-  static const double _dismissVelocity = 400.0;
+  static const double _dragSlop = 8.0;
+  static const double _dismissDistance = 72.0;
+  static const double _dismissVelocity = 350.0;
 
   late final AnimationController _snapController;
   Animation<double>? _snapAnimation;
   double _dragOffset = 0;
+  bool _atTop = true;
   bool _dismissed = false;
+
+  int? _activePointer;
+  Offset? _startPosition;
+  Duration? _startTimestamp;
+  bool _dragging = false;
 
   @override
   void initState() {
@@ -329,7 +336,7 @@ class _PullDownDismissPageState extends State<_PullDownDismissPage>
   void _finishDrag({double velocity = 0}) {
     if (_dismissed) return;
     if (_dragOffset >= _dismissDistance ||
-        (_dragOffset > 12 && velocity > _dismissVelocity)) {
+        (_dragOffset > 16 && velocity > _dismissVelocity)) {
       _dismissed = true;
       HapticFeedback.lightImpact();
       widget.onDismiss();
@@ -343,30 +350,69 @@ class _PullDownDismissPageState extends State<_PullDownDismissPage>
     }
   }
 
+  void _resetPointer() {
+    _activePointer = null;
+    _startPosition = null;
+    _startTimestamp = null;
+    _dragging = false;
+  }
+
+  void _onPointerDown(PointerDownEvent event) {
+    if (_dismissed || _activePointer != null || !_atTop) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    _activePointer = event.pointer;
+    _startPosition = event.position;
+    _startTimestamp = event.timeStamp;
+    _dragging = false;
+    if (_snapController.isAnimating) {
+      _snapController.stop();
+    }
+  }
+
+  void _onPointerMove(PointerMoveEvent event) {
+    if (_dismissed ||
+        event.pointer != _activePointer ||
+        _startPosition == null) {
+      return;
+    }
+    if (!_dragging) {
+      if (!_atTop) {
+        _resetPointer();
+        return;
+      }
+      final total = event.position - _startPosition!;
+      if (total.distance < _dragSlop) return;
+      if (total.dy > 0 && total.dy.abs() > total.dx.abs()) {
+        _dragging = true;
+        _updateDrag(total.dy);
+      } else {
+        _resetPointer();
+      }
+      return;
+    }
+    _updateDrag(event.delta.dy);
+  }
+
+  void _onPointerEnd(PointerEvent event) {
+    if (event.pointer != _activePointer) return;
+    var velocity = 0.0;
+    if (_startTimestamp != null && _startPosition != null) {
+      final dtSeconds =
+          (event.timeStamp - _startTimestamp!).inMicroseconds / 1000000.0;
+      if (dtSeconds > 0.001) {
+        velocity = (event.position.dy - _startPosition!.dy) / dtSeconds;
+      }
+    }
+    final wasDragging = _dragging || _dragOffset > 0;
+    _resetPointer();
+    if (wasDragging) {
+      _finishDrag(velocity: velocity);
+    }
+  }
+
   bool _handleScrollNotification(ScrollNotification notification) {
-    if (_dismissed) return false;
-    if (notification is OverscrollNotification) {
-      // Android ClampingScrollPhysics: negative overscroll at top means pulling down.
-      if (notification.metrics.axis == Axis.vertical &&
-          notification.metrics.pixels <= 0 &&
-          notification.overscroll < 0) {
-        _updateDrag(-notification.overscroll);
-      }
-    } else if (notification is ScrollUpdateNotification) {
-      // iOS BouncingScrollPhysics: negative pixels while dragging downward at top.
-      if (notification.metrics.axis == Axis.vertical &&
-          notification.metrics.pixels <= 0 &&
-          notification.dragDetails != null) {
-        final dy = notification.dragDetails!.delta.dy;
-        if (dy > 0 || _dragOffset > 0) {
-          _updateDrag(dy);
-        }
-      }
-    } else if (notification is ScrollEndNotification) {
-      if (_dragOffset > 0) {
-        final velocity = notification.dragDetails?.primaryVelocity ?? 0;
-        _finishDrag(velocity: velocity);
-      }
+    if (notification.metrics.axis == Axis.vertical) {
+      _atTop = notification.metrics.pixels <= 0.5;
     }
     return false;
   }
@@ -376,22 +422,13 @@ class _PullDownDismissPageState extends State<_PullDownDismissPage>
     final radius = _dragOffset > 0 ? LotusTokens.radiusXl : 0.0;
     return NotificationListener<ScrollNotification>(
       onNotification: _handleScrollNotification,
-      child: GestureDetector(
+      child: Listener(
         key: const ValueKey('history-pulldown-dismiss'),
         behavior: HitTestBehavior.translucent,
-        onVerticalDragStart: (_) {
-          if (_snapController.isAnimating) {
-            _snapController.stop();
-          }
-        },
-        onVerticalDragUpdate: (details) {
-          if (details.delta.dy > 0 || _dragOffset > 0) {
-            _updateDrag(details.delta.dy);
-          }
-        },
-        onVerticalDragEnd: (details) =>
-            _finishDrag(velocity: details.primaryVelocity ?? 0),
-        onVerticalDragCancel: () => _finishDrag(),
+        onPointerDown: _onPointerDown,
+        onPointerMove: _onPointerMove,
+        onPointerUp: _onPointerEnd,
+        onPointerCancel: _onPointerEnd,
         child: Transform.translate(
           offset: Offset(0, _dragOffset),
           child: ClipRRect(
