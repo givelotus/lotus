@@ -3,21 +3,35 @@
 // WebAuthn PRF results, seed and DEK stay on the caller's device.
 const VERSION = 1;
 const MAX_WRAPS = 16;
+export const MAX_STATE_CIPHERTEXT_BYTES = 256 * 1024;
+export const MAX_STATE_PLAINTEXT_BYTES = MAX_STATE_CIPHERTEXT_BYTES - 16;
 const encoder = new TextEncoder();
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const digestPattern = /^[0-9a-f]{64}$/;
 const profilePattern = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 const scopeKeys = ['AccountID', 'WalletID', 'ProfileID', 'ChainID', 'Genesis', 'Checkpoint'];
-const envelopeKeys = ['Version', 'SeedNonce', 'SeedCiphertext', 'Wraps'];
+const requiredEnvelopeKeys = ['Version', 'SeedNonce', 'SeedCiphertext', 'Wraps'];
+const optionalEnvelopeKeys = ['StateNonce', 'StateCiphertext'];
 const wrapKeys = ['Kind', 'CredentialID', 'KeyEpoch', 'Salt', 'Nonce', 'Ciphertext'];
 const opaque = 'opaque-export';
 const prf = 'webauthn-prf';
 const seedContext = 'lotus/vase/seed-envelope/v1';
+const stateContext = 'lotus/vase/state-envelope/v1';
 const wrapContext = 'lotus/vase/dek-wrap/v1';
 const derivationContext = 'lotus/vase/dek-wrap-key/v1';
 
 const sameKeys = (value, keys) => value && typeof value === 'object' && !Array.isArray(value)
   && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+const validEnvelopeKeys = (value) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const keys = Object.keys(value);
+  if (!requiredEnvelopeKeys.every(key => Object.hasOwn(value, key))) return false;
+  const hasStateNonce = Object.hasOwn(value, 'StateNonce') && value.StateNonce !== undefined;
+  const hasStateCiphertext = Object.hasOwn(value, 'StateCiphertext') && value.StateCiphertext !== undefined;
+  if (hasStateNonce !== hasStateCiphertext) return false;
+  const allowed = new Set([...requiredEnvelopeKeys, ...(hasStateNonce ? optionalEnvelopeKeys : [])]);
+  return keys.every(key => allowed.has(key));
+};
 const validUUID = value => typeof value === 'string' && uuidPattern.test(value)
   && value !== '00000000-0000-0000-0000-000000000000';
 const validDigest = value => typeof value === 'string' && digestPattern.test(value);
@@ -32,7 +46,12 @@ function requireBytes(value, length) {
 }
 
 function toB64(bytes) {
-  return btoa(String.fromCharCode(...bytes));
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.byteLength; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
 }
 
 function fromB64(text, length) {
@@ -41,6 +60,24 @@ function fromB64(text, length) {
   try { value = Uint8Array.from(atob(text), c => c.charCodeAt(0)); } catch { throw invalid(); }
   // Reject noncanonical encodings, ignored whitespace, or truncated values.
   if (value.byteLength !== length || toB64(value) !== text) throw invalid();
+  return value;
+}
+
+function fromB64Bounded(text, minLength, maxLength) {
+  const maxEncodedLen = Math.ceil(maxLength / 3) * 4;
+  if (typeof text !== 'string' || !text.length || text.length > maxEncodedLen || text.length % 4 !== 0) {
+    throw invalid();
+  }
+  let value;
+  try {
+    const binary = atob(text);
+    if (binary.length < minLength || binary.length > maxLength) throw invalid();
+    value = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) value[i] = binary.charCodeAt(i);
+  } catch {
+    throw invalid();
+  }
+  if (toB64(value) !== text) throw invalid();
   return value;
 }
 
@@ -95,10 +132,15 @@ export async function deriveAccountWalletId(networkScope, seed) {
 }
 
 export function validateWalletEnvelope(envelope) {
-  if (!sameKeys(envelope, envelopeKeys) || envelope.Version !== VERSION
+  if (!validEnvelopeKeys(envelope) || envelope.Version !== VERSION
       || !Array.isArray(envelope.Wraps) || !envelope.Wraps.length || envelope.Wraps.length > MAX_WRAPS) throw invalid();
   fromB64(envelope.SeedNonce, 12);
   fromB64(envelope.SeedCiphertext, 48);
+  const hasState = Object.hasOwn(envelope, 'StateNonce') && envelope.StateNonce !== undefined;
+  if (hasState) {
+    fromB64(envelope.StateNonce, 12);
+    fromB64Bounded(envelope.StateCiphertext, 16, MAX_STATE_CIPHERTEXT_BYTES);
+  }
   const seen = new Set();
   const wraps = envelope.Wraps.map(wrap => {
     if (!sameKeys(wrap, wrapKeys) || !validKind(wrap.Kind) || !validUUID(wrap.CredentialID)
@@ -110,7 +152,13 @@ export function validateWalletEnvelope(envelope) {
     return Object.fromEntries(wrapKeys.map(key => [key, wrap[key]]));
   });
   if (!wraps.some(wrap => wrap.Kind === opaque)) throw invalid();
-  return { Version: VERSION, SeedNonce: envelope.SeedNonce, SeedCiphertext: envelope.SeedCiphertext, Wraps: wraps };
+  return {
+    Version: VERSION,
+    SeedNonce: envelope.SeedNonce,
+    SeedCiphertext: envelope.SeedCiphertext,
+    Wraps: wraps,
+    ...(hasState ? { StateNonce: envelope.StateNonce, StateCiphertext: envelope.StateCiphertext } : {}),
+  };
 }
 
 function validateCredential(credential) {
@@ -125,6 +173,7 @@ function context(tag, scope, ...fields) {
 }
 
 const seedAAD = (scope, seedNonce) => context(seedContext, scope, seedNonce);
+const stateAAD = (scope, stateNonce) => context(stateContext, scope, stateNonce);
 const wrapAAD = (scope, envelope, kind, id, epoch) => context(wrapContext, scope,
   envelope.SeedNonce, envelope.SeedCiphertext, kind, id, epoch);
 const keyInfo = (scope, kind, id, epoch) => context(derivationContext, scope, kind, id, epoch);
@@ -161,15 +210,49 @@ async function decryptSeed(scope, envelope, dek) {
   ));
 }
 
+async function encryptState(scope, dek, stateBytes) {
+  if (!(stateBytes instanceof Uint8Array) || stateBytes.byteLength > MAX_STATE_PLAINTEXT_BYTES) {
+    throw invalid();
+  }
+  const nonce = random(12);
+  const encodedNonce = toB64(nonce);
+  const key = await seedKey(dek, ['encrypt']);
+  const ciphertext = await crypto.subtle.encrypt(
+    gcm(nonce, stateAAD(scope, encodedNonce)),
+    key,
+    stateBytes,
+  );
+  return {
+    StateNonce: encodedNonce,
+    StateCiphertext: toB64(new Uint8Array(ciphertext)),
+  };
+}
+
+async function decryptState(scope, envelope, dek) {
+  if (!Object.hasOwn(envelope, 'StateNonce') || envelope.StateNonce === undefined) {
+    return undefined;
+  }
+  const key = await seedKey(dek, ['decrypt']);
+  return new Uint8Array(await crypto.subtle.decrypt(
+    gcm(fromB64(envelope.StateNonce, 12), stateAAD(scope, envelope.StateNonce)),
+    key,
+    fromB64Bounded(envelope.StateCiphertext, 16, MAX_STATE_CIPHERTEXT_BYTES),
+  ));
+}
+
 async function assertWalletIdentity(scope, seed) {
   if (scope.WalletID !== await deriveAccountWalletId(scope, seed)) throw invalid();
 }
 
-export async function createWalletEnvelope(scope, seed, credential) {
+export async function createWalletEnvelope(scope, seed, credential, options = {}) {
   scope = validateWalletScope(scope);
   requireBytes(seed, 32);
   validateCredential(credential);
   if (credential.kind !== opaque) throw invalid();
+  const hasStateBundle = options?.stateBundle !== undefined && options?.stateBundle !== null;
+  if (hasStateBundle && (!(options.stateBundle instanceof Uint8Array) || options.stateBundle.byteLength > MAX_STATE_PLAINTEXT_BYTES)) {
+    throw invalid();
+  }
   // Copy caller-owned bytes before the first async operation; caller owns its
   // original seed lifetime. The temporary copy is cleaned on every exit.
   const secretSeed = new Uint8Array(seed);
@@ -180,7 +263,17 @@ export async function createWalletEnvelope(scope, seed, credential) {
     const encodedNonce = toB64(nonce);
     const key = await seedKey(dek, ['encrypt']);
     const ciphertext = await crypto.subtle.encrypt(gcm(nonce, seedAAD(scope, encodedNonce)), key, secretSeed);
-    const envelope = { Version: VERSION, SeedNonce: encodedNonce, SeedCiphertext: toB64(new Uint8Array(ciphertext)), Wraps: [] };
+    const envelope = {
+      Version: VERSION,
+      SeedNonce: encodedNonce,
+      SeedCiphertext: toB64(new Uint8Array(ciphertext)),
+      Wraps: [],
+    };
+    if (hasStateBundle) {
+      const sealedState = await encryptState(scope, dek, options.stateBundle);
+      envelope.StateNonce = sealedState.StateNonce;
+      envelope.StateCiphertext = sealedState.StateCiphertext;
+    }
     envelope.Wraps.push(await makeWrap(scope, envelope, dek, credential));
     return verifyNewWrap(scope, envelope, credential);
   } finally {
@@ -190,9 +283,10 @@ export async function createWalletEnvelope(scope, seed, credential) {
 }
 
 /**
- * This returns the local plaintext seed and DEK. Only the calling unlocked
- * wallet may retain them in memory, and it must zero them on lock/pagehide.
- * Do not forward or serialize either value.
+ * This returns the local plaintext seed and DEK (plus optional `stateBundle`
+ * protobuf bytes when `StateNonce`/`StateCiphertext` are present). Only the
+ * calling unlocked wallet may retain them in memory, and it must zero them on
+ * lock/pagehide. Do not forward or serialize either value.
  */
 export async function unlockWalletEnvelope(scope, envelope, credential) {
   scope = validateWalletScope(scope);
@@ -211,7 +305,8 @@ export async function unlockWalletEnvelope(scope, envelope, credential) {
     ));
     seed = await decryptSeed(scope, envelope, dek);
     await assertWalletIdentity(scope, seed);
-    return { seed, dek };
+    const stateBundle = await decryptState(scope, envelope, dek);
+    return stateBundle !== undefined ? { seed, dek, stateBundle } : { seed, dek };
   } catch {
     seed?.fill(0);
     dek?.fill(0);
@@ -232,6 +327,26 @@ async function verifyUnlocked(scope, envelope, unlocked) {
   } catch {
     throw unlockFailure();
   } finally { plaintext?.fill(0); }
+}
+
+/**
+ * Attaches or updates the optional AES-256-GCM encrypted `WalletStateBundle`
+ * (`StateNonce` + `StateCiphertext`) on an unlocked envelope without rotating
+ * the seed or credential wraps. Pass `null` to clear state ciphertext.
+ */
+export async function updateWalletEnvelopeState(scope, envelope, unlocked, stateBytes) {
+  scope = validateWalletScope(scope);
+  envelope = validateWalletEnvelope(envelope);
+  await verifyUnlocked(scope, envelope, unlocked);
+  if (stateBytes === null) {
+    delete envelope.StateNonce;
+    delete envelope.StateCiphertext;
+    return validateWalletEnvelope(envelope);
+  }
+  const sealedState = await encryptState(scope, unlocked.dek, stateBytes);
+  envelope.StateNonce = sealedState.StateNonce;
+  envelope.StateCiphertext = sealedState.StateCiphertext;
+  return validateWalletEnvelope(envelope);
 }
 
 /** Add an independent wrap without mutating the original envelope. */

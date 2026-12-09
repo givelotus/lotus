@@ -19,6 +19,7 @@ import {
   scalarMult,
   scalarMultVfy,
 } from './cpace.ts'
+import { isWalletStateBundleFramed } from './wallet-state-bundle.ts'
 
 /**
  * PIN-authenticated encrypted bundle transfer for cross-device Lotus / Vase
@@ -173,9 +174,11 @@ export type SyncConfirmReply =
   | { ok: true; Ta: string; nonce: string; ciphertext: string }
   | { ok: false; reason: SyncPairingFailure }
 
+export type SyncPairingBundlePayload = Record<string, unknown> | Uint8Array
+
 export interface SyncSenderState {
   pin: string
-  bundle: Record<string, unknown>
+  bundle: SyncPairingBundlePayload
   createdAt: number
   failures: number
   /** Mandatory application domain separator (e.g. `"vase-pair/v1"`). */
@@ -243,7 +246,7 @@ export function formatDisplayPin(pin: string): string {
 }
 
 export function createSyncSender(
-  bundle: Record<string, unknown>,
+  bundle: SyncPairingBundlePayload,
   options: CreateSyncSenderOptions,
 ): SyncSenderState {
   const appDomain = requireAppDomain(options.appDomain)
@@ -356,12 +359,16 @@ export function syncSenderConfirm(
   }
 
   const nonce = randomBytes(nonceLengthFor(state.cipher))
+  const plaintext =
+    state.bundle instanceof Uint8Array
+      ? state.bundle
+      : utf8ToBytes(JSON.stringify(state.bundle))
   const ciphertext = encryptBundle(
     state.cipher,
     deriveBundleKey(ctx.domain, sid, isk),
     nonce,
     buildBundleAad(ctx.domain, sid, Ya, Yb),
-    utf8ToBytes(JSON.stringify(state.bundle)),
+    plaintext,
   )
   return {
     state: null,
@@ -381,7 +388,7 @@ export type SyncPairingSend = (
 ) => Promise<unknown>
 
 export type SyncReceiveResult =
-  | { ok: true; bundle: Record<string, unknown> }
+  | { ok: true; bundle: SyncPairingBundlePayload }
   | { ok: false; reason: SyncPairingFailure }
 
 function failureOf(reply: unknown): SyncPairingFailure {
@@ -472,6 +479,9 @@ export function syncReceiverDecrypt(
       buildBundleAad(ctx.domain, pending.sid, pending.Ya, pending.Yb),
       hexToBytes(reply.ciphertext),
     )
+    if (isWalletStateBundleFramed(plaintext)) {
+      return { ok: true, bundle: plaintext }
+    }
     const bundle: unknown = JSON.parse(new TextDecoder().decode(plaintext))
     if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle)) {
       return { ok: false, reason: 'failed' }

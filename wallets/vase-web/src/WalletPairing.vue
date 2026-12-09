@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import QRCode from 'qrcode';
 import Scanner from './Scanner.vue';
 import {
+  collectLocalWalletState,
   formatDisplayPin,
   formatVaseServerDisplayHost,
   getVaseServerOrigin,
@@ -160,6 +161,10 @@ async function startSending() {
       color: { dark: '#111827', light: '#ffffff' },
     });
 
+    const localState = collectLocalWalletState(props.checkpoint, undefined, {
+      shippingProfile: props.shippingProfile,
+      passwordRecipesVault: props.passwordRecipesVault,
+    });
     const result = await sendVaseDeviceBundle({
       client: session.client,
       sessionId: session.sessionId,
@@ -167,8 +172,13 @@ async function startSending() {
       seed: props.seed,
       checkpoint: props.checkpoint,
       contacts: props.contacts,
-      shippingProfile: props.shippingProfile,
-      passwordRecipesVault: props.passwordRecipesVault,
+      contactRecords: localState.contactRecords,
+      txNotes: localState.txNotes,
+      shippingProfile: localState.shippingProfile,
+      pendingGifts: localState.pendingGifts,
+      blockedSenders: localState.blockedSenders,
+      preferences: localState.preferences,
+      passwordRecipesVault: localState.passwordRecipesVault,
       signal,
       onPhase: (next) => {
         phase.value = next;
@@ -277,8 +287,15 @@ async function startReceiving() {
     receivedBundle.value = {
       seed: result.seed,
       contacts: result.contacts,
+      contactRecords: result.contactRecords ?? [],
+      txNotes: result.txNotes ?? [],
       shippingProfile: result.shippingProfile,
+      pendingGifts: result.pendingGifts ?? [],
+      blockedSenders: result.blockedSenders ?? [],
+      preferences: result.preferences ?? null,
+      exportedAtUnixMs: result.exportedAtUnixMs ?? 0,
       passwordRecipesVault: result.passwordRecipesVault ?? null,
+      replaceWallet: Boolean(walletExistsLocally.value && overwriteConfirmed.value),
     };
     phase.value = 'paired';
     statusText.value = 'Wallet received! Choose a password to protect it on this device.';
@@ -306,8 +323,15 @@ function submitPairedPassword() {
   const payload = {
     seed: new Uint8Array(receivedBundle.value.seed),
     contacts: receivedBundle.value.contacts,
+    contactRecords: receivedBundle.value.contactRecords ?? [],
+    txNotes: receivedBundle.value.txNotes ?? [],
     shippingProfile: receivedBundle.value.shippingProfile,
+    pendingGifts: receivedBundle.value.pendingGifts ?? [],
+    blockedSenders: receivedBundle.value.blockedSenders ?? [],
+    preferences: receivedBundle.value.preferences ?? null,
+    exportedAtUnixMs: receivedBundle.value.exportedAtUnixMs ?? 0,
     passwordRecipesVault: receivedBundle.value.passwordRecipesVault ?? null,
+    replaceWallet: Boolean(receivedBundle.value.replaceWallet),
     password: password.value,
   };
   clearReceivedSeed();

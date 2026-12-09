@@ -20,8 +20,9 @@ import (
 var vaseBackupSchemaSQL string
 
 const (
-	backupFormatVersion = 1
-	maxBackupWraps      = 16
+	backupFormatVersion           = 1
+	maxBackupWraps                = 16
+	maxBackupStateCiphertextBytes = 256 * 1024
 	// maxBackupInteger keeps versions and epochs exactly representable by browser clients.
 	maxBackupInteger int64 = 1<<53 - 1
 	// maxBackupsPerAccount bounds metadata and ciphertext storage, including tombstones.
@@ -81,19 +82,31 @@ type backupWrap struct {
 	Ciphertext   []byte
 }
 
-// backupEnvelope is the typed ciphertext representation of one seed and its
-// independent unlock wrappers.
+// backupEnvelope is the typed ciphertext representation of one seed, its
+// optional encrypted WalletStateBundle, and its independent unlock wrappers.
 type backupEnvelope struct {
-	Version        int
-	SeedNonce      []byte
-	SeedCiphertext []byte
-	Wraps          []backupWrap
+	Version         int
+	SeedNonce       []byte
+	SeedCiphertext  []byte
+	Wraps           []backupWrap
+	StateNonce      []byte `json:",omitempty"`
+	StateCiphertext []byte `json:",omitempty"`
 }
 
 func (e backupEnvelope) validate() error {
 	if e.Version != backupFormatVersion || len(e.SeedNonce) != 12 ||
 		len(e.SeedCiphertext) != 48 || len(e.Wraps) < 1 || len(e.Wraps) > maxBackupWraps {
 		return errInvalidBackup
+	}
+	hasStateNonce := len(e.StateNonce) > 0
+	hasStateCiphertext := len(e.StateCiphertext) > 0
+	if hasStateNonce != hasStateCiphertext {
+		return errInvalidBackup
+	}
+	if hasStateNonce {
+		if len(e.StateNonce) != 12 || len(e.StateCiphertext) < 16 || len(e.StateCiphertext) > maxBackupStateCiphertextBytes {
+			return errInvalidBackup
+		}
 	}
 	seen := make(map[string]bool, len(e.Wraps))
 	hasOpaque := false
@@ -116,6 +129,16 @@ func (e backupEnvelope) validate() error {
 func cloneBackupEnvelope(e backupEnvelope) backupEnvelope {
 	e.SeedNonce = append([]byte(nil), e.SeedNonce...)
 	e.SeedCiphertext = append([]byte(nil), e.SeedCiphertext...)
+	if len(e.StateNonce) > 0 {
+		e.StateNonce = append([]byte(nil), e.StateNonce...)
+	} else {
+		e.StateNonce = nil
+	}
+	if len(e.StateCiphertext) > 0 {
+		e.StateCiphertext = append([]byte(nil), e.StateCiphertext...)
+	} else {
+		e.StateCiphertext = nil
+	}
 	e.Wraps = append([]backupWrap(nil), e.Wraps...)
 	for i := range e.Wraps {
 		w := &e.Wraps[i]

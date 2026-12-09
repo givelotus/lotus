@@ -9,6 +9,7 @@ import {
   syncSenderConfirm,
   syncSenderHello,
   type SyncConfirmRequest,
+  type SyncPairingBundlePayload,
   type SyncPairingCipher,
   type SyncPairingFailure,
   type SyncReceiveResult,
@@ -695,7 +696,7 @@ export async function sendAccountOverRelay(options: {
   client: RelayPairingClient
   sessionId: string
   pin: string
-  bundle: Record<string, unknown>
+  bundle: SyncPairingBundlePayload
   /** Mandatory application domain separator (e.g. `"vase-pair/v1"`). */
   appDomain: string
   cipher?: SyncPairingCipher

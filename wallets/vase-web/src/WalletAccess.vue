@@ -316,8 +316,15 @@ async function completePairedImport(payload) {
       if (opening !== generation) { opened.fill(0); return; }
       await applyVasePairingBundleData(checkpoint.value, opened, {
         contacts: payload.contacts,
+        contactRecords: payload.contactRecords,
+        txNotes: payload.txNotes,
         shippingProfile: payload.shippingProfile,
+        pendingGifts: payload.pendingGifts,
+        blockedSenders: payload.blockedSenders,
+        preferences: payload.preferences,
+        exportedAtUnixMs: payload.exportedAtUnixMs,
         passwordRecipesVault: payload.passwordRecipesVault,
+        replaceWallet: payload.replaceWallet,
       }).catch(() => {});
       password.value = confirmation.value = '';
       file.value = undefined;

@@ -39,6 +39,10 @@
     "./sync-bundle": {
       "types": "./dist/sync-bundle.d.ts",
       "default": "./dist/sync-bundle.js"
+    },
+    "./wallet-state-bundle": {
+      "types": "./dist/wallet-state-bundle.d.ts",
+      "default": "./dist/wallet-state-bundle.js"
     }
   },
   "files": [

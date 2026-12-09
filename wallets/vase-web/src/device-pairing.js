@@ -1,10 +1,15 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import {
+  decodeWalletStateBundle,
+  decodeWalletStateBundleFramed,
   encodePairingQrUri,
   encodeUniversalPairUrl,
+  encodeWalletStateBundle,
+  encodeWalletStateBundleFramed,
   formatDisplayPin,
   formatManualPairingCode,
   isUniversalPairUrl,
+  isWalletStateBundleFramed,
   parsePairingCode,
   parsePairingCodeResult,
   parseUniversalPairUrl,
@@ -14,6 +19,10 @@ import {
   SESSION_ID_HEX_REGEX,
   startCrossDevicePairingSession,
   SYNC_PAIRING_TTL_MS,
+  WALLET_STATE_BUNDLE_MAGIC,
+  WALLET_STATE_BUNDLE_MIN_READER_VERSION,
+  WALLET_STATE_BUNDLE_SCHEMA_VERSION,
+  WalletStateBundleVersionError,
 } from '@lotus/sync-pairing';
 import {
   DEFAULT_VASE_SERVER_ORIGIN,
@@ -24,13 +33,29 @@ import {
   sanitizeVaseServerOrigin,
   setVaseServerOrigin,
 } from './server-config.js';
-import { normalizeContactLabel, saveContact } from './contacts.js';
+import {
+  listContacts,
+  normalizeContactLabel,
+  normalizeContactNotes,
+  saveContact,
+  saveContactNotes,
+} from './contacts.js';
 import { normalizeCustomerInfo, saveCustomerProfile } from './customer-profile.js';
 import {
   decryptRecipeVault,
   isValidEncryptedRecipeVault,
+  loadEncryptedRecipeVault,
   saveEncryptedRecipeVault,
 } from './password-vault.js';
+import {
+  cleanNote,
+  cleanTag,
+  getAllPaymentAnnotations,
+  getPaymentAnnotation,
+  savePaymentAnnotation,
+} from './notes.js';
+import { listPendingGifts, savePendingGift } from './pending-gifts-store.js';
+import { blockSender, getBlockedSenders } from './payreq-inbox.js';
 import { getRawExtensionApi, sendRuntimeMessage } from '../extension/runtime-adapter.js';
 
 export const VASE_PAIRING_APP_DOMAIN = 'vase-pair/v1';
@@ -41,8 +66,77 @@ export const VASE_PAIRING_BUNDLE_FORMAT = 'vase-device-pairing-bundle/1';
 export const VASE_EXTENSION_PAIR_CHANNEL = 'vase-extension-pair/1';
 
 const SEED_HEX_REGEX = /^[0-9a-f]{64}$/;
+const TXID_HEX_REGEX = /^[0-9a-f]{64}$/i;
 const MAX_PAIRED_CONTACTS = 500;
+const MAX_PAIRED_TX_NOTES = 1000;
+const MAX_PAIRED_PENDING_GIFTS = 200;
+const MAX_PAIRED_BLOCKED_SENDERS = 500;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder('utf-8', { fatal: true });
+
+function contactTimestampsStorageKey(checkpoint) {
+  return typeof checkpoint === 'string' && checkpoint
+    ? `vase-contact-timestamps:1:${checkpoint}`
+    : '';
+}
+
+function txNoteTimestampsStorageKey(checkpoint) {
+  return typeof checkpoint === 'string' && checkpoint
+    ? `vase-payment-note-timestamps:1:${checkpoint}`
+    : '';
+}
+
+function resolveStorage(storage) {
+  if (storage !== undefined) return storage;
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function readTimestampMap(key, storage) {
+  const store = resolveStorage(storage);
+  if (!key || !store) return Object.create(null);
+  try {
+    const raw = store.getItem(key);
+    if (!raw) return Object.create(null);
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return Object.create(null);
+    }
+    const clean = Object.create(null);
+    for (const [k, v] of Object.entries(parsed)) {
+      if (FORBIDDEN_KEYS.has(k)) continue;
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+        clean[k] = Math.trunc(v);
+      }
+    }
+    return clean;
+  } catch {
+    return Object.create(null);
+  }
+}
+
+function writeTimestampMap(key, map, storage) {
+  const store = resolveStorage(storage);
+  if (!key || !store) return;
+  try {
+    const entries = Object.entries(map);
+    if (entries.length === 0) {
+      store.removeItem(key);
+    } else {
+      const plain = {};
+      for (const [k, v] of entries) {
+        if (!FORBIDDEN_KEYS.has(k)) plain[k] = v;
+      }
+      store.setItem(key, JSON.stringify(plain));
+    }
+  } catch {
+    // Ignore storage quota errors for auxiliary merge metadata.
+  }
+}
 
 export function getStoredBouncerBaseUrl(storage) {
   return getVaseServerOrigin(storage);
@@ -158,11 +252,378 @@ function sanitizeContactsRecord(contacts) {
   return clean;
 }
 
+function sanitizeContactRecords(contacts, contactRecords, contactNotes, defaultTimestampMs) {
+  const byId = new Map();
+  const addRecord = (rec) => {
+    if (byId.size >= MAX_PAIRED_CONTACTS) return;
+    const name = normalizeContactLabel(rec.name ?? rec.label ?? '');
+    const paymentCode = typeof rec.paymentCode === 'string' ? rec.paymentCode.trim() : '';
+    const rawAddresses = Array.isArray(rec.addresses)
+      ? rec.addresses
+      : typeof rec.address === 'string'
+        ? [rec.address]
+        : [];
+    const addresses = [];
+    for (const rawAddr of rawAddresses) {
+      const addr = typeof rawAddr === 'string' ? rawAddr.trim().toLowerCase() : '';
+      if (addr && !FORBIDDEN_KEYS.has(addr) && !addresses.includes(addr)) {
+        addresses.push(addr);
+      }
+    }
+    const id =
+      typeof rec.id === 'string' && rec.id.trim()
+        ? rec.id.trim()
+        : addresses[0] || paymentCode;
+    if (!id || (!name && addresses.length === 0 && !paymentCode)) return;
+    const notes = normalizeContactNotes(rec.notes ?? '');
+    const updatedAtUnixMs =
+      typeof rec.updatedAtUnixMs === 'number' && Number.isFinite(rec.updatedAtUnixMs) && rec.updatedAtUnixMs > 0
+        ? Math.trunc(rec.updatedAtUnixMs)
+        : defaultTimestampMs;
+    byId.set(id, {
+      id,
+      name,
+      paymentCode,
+      addresses,
+      notes,
+      updatedAtUnixMs,
+    });
+  };
+
+  if (Array.isArray(contactRecords)) {
+    for (const item of contactRecords) {
+      if (item && typeof item === 'object') addRecord(item);
+    }
+  }
+  if (Array.isArray(contacts)) {
+    for (const item of contacts) {
+      if (item && typeof item === 'object') addRecord(item);
+    }
+  } else if (contacts && typeof contacts === 'object') {
+    const notesMap =
+      contactNotes && typeof contactNotes === 'object' && !Array.isArray(contactNotes)
+        ? contactNotes
+        : {};
+    for (const [address, label] of Object.entries(sanitizeContactsRecord(contacts))) {
+      if (byId.has(address)) continue;
+      addRecord({
+        id: address,
+        name: label,
+        addresses: [address],
+        notes: typeof notesMap[address] === 'string' ? notesMap[address] : '',
+        updatedAtUnixMs: defaultTimestampMs,
+      });
+    }
+  }
+  return [...byId.values()];
+}
+
+function sanitizeTxNoteRecords(txNotes, defaultTimestampMs) {
+  const records = [];
+  if (!txNotes) return records;
+  if (Array.isArray(txNotes)) {
+    for (const item of txNotes) {
+      if (records.length >= MAX_PAIRED_TX_NOTES) break;
+      if (!item || typeof item !== 'object') continue;
+      const txid = typeof item.txid === 'string' ? item.txid.trim().toLowerCase() : '';
+      if (!TXID_HEX_REGEX.test(txid) || FORBIDDEN_KEYS.has(txid)) continue;
+      const note = cleanNote(item.note);
+      const rawTags = Array.isArray(item.tags)
+        ? item.tags
+        : typeof item.tag === 'string' && item.tag
+          ? [item.tag]
+          : [];
+      const tags = rawTags.map(cleanTag).filter(Boolean);
+      if (!note && tags.length === 0) continue;
+      const updatedAtUnixMs =
+        typeof item.updatedAtUnixMs === 'number' && Number.isFinite(item.updatedAtUnixMs) && item.updatedAtUnixMs > 0
+          ? Math.trunc(item.updatedAtUnixMs)
+          : defaultTimestampMs;
+      records.push({ txid, note, tags, updatedAtUnixMs });
+    }
+  } else if (typeof txNotes === 'object') {
+    for (const [rawTxid, entry] of Object.entries(txNotes)) {
+      if (records.length >= MAX_PAIRED_TX_NOTES) break;
+      const txid = typeof rawTxid === 'string' ? rawTxid.trim().toLowerCase() : '';
+      if (!TXID_HEX_REGEX.test(txid) || FORBIDDEN_KEYS.has(txid)) continue;
+      if (!entry || typeof entry !== 'object') continue;
+      const note = cleanNote(entry.note);
+      const rawTags = Array.isArray(entry.tags)
+        ? entry.tags
+        : typeof entry.tag === 'string' && entry.tag
+          ? [entry.tag]
+          : [];
+      const tags = rawTags.map(cleanTag).filter(Boolean);
+      if (!note && tags.length === 0) continue;
+      const updatedAtUnixMs =
+        typeof entry.updatedAtUnixMs === 'number' && Number.isFinite(entry.updatedAtUnixMs) && entry.updatedAtUnixMs > 0
+          ? Math.trunc(entry.updatedAtUnixMs)
+          : defaultTimestampMs;
+      records.push({ txid, note, tags, updatedAtUnixMs });
+    }
+  }
+  return records;
+}
+
+function sanitizePendingGiftRecords(pendingGifts) {
+  const records = [];
+  if (!Array.isArray(pendingGifts)) return records;
+  for (const item of pendingGifts) {
+    if (records.length >= MAX_PAIRED_PENDING_GIFTS) break;
+    if (!item || typeof item !== 'object') continue;
+    const txid = typeof item.txid === 'string' ? item.txid.trim().toLowerCase() : '';
+    if (!TXID_HEX_REGEX.test(txid)) continue;
+    const vout = Number.isInteger(item.vout) && item.vout >= 0 ? item.vout : 0;
+    const claimId =
+      typeof item.claimId === 'string' && item.claimId.trim()
+        ? item.claimId.trim()
+        : typeof item.id === 'string' && item.id.trim()
+          ? item.id.trim()
+          : `${txid}:${vout}`;
+    let amountAtoms = 0n;
+    try {
+      const rawAmt = item.amountAtoms ?? item.giftAtoms ?? 0n;
+      amountAtoms = typeof rawAmt === 'bigint' ? rawAmt : BigInt(rawAmt);
+      if (amountAtoms < 0n) amountAtoms = 0n;
+    } catch {
+      amountAtoms = 0n;
+    }
+    const rawHeight = Number(item.refundHeight ?? 0);
+    const refundHeight = Number.isFinite(rawHeight) && rawHeight > 0 ? Math.trunc(rawHeight) : 0;
+    const refundPrivkey =
+      item.refundPrivkey instanceof Uint8Array
+        ? item.refundPrivkey
+        : new Uint8Array(0);
+    const createdAtUnixMs =
+      typeof item.createdAtUnixMs === 'number' && Number.isFinite(item.createdAtUnixMs) && item.createdAtUnixMs > 0
+        ? Math.trunc(item.createdAtUnixMs)
+        : typeof item.createdAt === 'number' && Number.isFinite(item.createdAt) && item.createdAt > 0
+          ? Math.trunc(item.createdAt)
+          : 0;
+    records.push({
+      claimId,
+      txid,
+      vout,
+      amountAtoms,
+      refundHeight,
+      refundPrivkey,
+      theme: typeof item.theme === 'string' ? item.theme.trim().slice(0, 64) : '',
+      note: cleanNote(item.note ?? ''),
+      deleteToken: typeof item.deleteToken === 'string' ? item.deleteToken.trim().slice(0, 128) : '',
+      createdAtUnixMs,
+    });
+  }
+  return records;
+}
+
+function sanitizeBlockedSendersList(blockedSenders) {
+  if (!Array.isArray(blockedSenders)) return [];
+  const seen = new Set();
+  for (const raw of blockedSenders) {
+    if (seen.size >= MAX_PAIRED_BLOCKED_SENDERS) break;
+    const clean = typeof raw === 'string' ? raw.trim() : '';
+    if (!clean || FORBIDDEN_KEYS.has(clean)) continue;
+    seen.add(clean);
+  }
+  return [...seen].sort();
+}
+
+function customerInfoToProto(profile) {
+  const clean = normalizeCustomerInfo(profile);
+  if (Object.keys(clean).length === 0) return undefined;
+  return {
+    name: clean.name ?? '',
+    email: clean.email ?? '',
+    phone: clean.phone ?? '',
+    shippingLine1: clean.shippingAddress?.line1 ?? '',
+    shippingLine2: clean.shippingAddress?.line2 ?? '',
+    shippingCity: clean.shippingAddress?.city ?? '',
+    shippingRegion: clean.shippingAddress?.region ?? '',
+    shippingPostalCode: clean.shippingAddress?.postalCode ?? '',
+    shippingCountry: clean.shippingAddress?.country ?? '',
+  };
+}
+
+function protoToCustomerInfo(profile) {
+  if (!profile) return {};
+  return normalizeCustomerInfo({
+    name: profile.name,
+    email: profile.email,
+    phone: profile.phone,
+    shippingAddress: {
+      line1: profile.shippingLine1,
+      line2: profile.shippingLine2,
+      city: profile.shippingCity,
+      region: profile.shippingRegion,
+      postalCode: profile.shippingPostalCode,
+      country: profile.shippingCountry,
+    },
+  });
+}
+
+function serializeRecipeVaultBytes(passwordRecipesVault) {
+  if (passwordRecipesVault instanceof Uint8Array) {
+    return passwordRecipesVault.byteLength > 0 ? passwordRecipesVault : undefined;
+  }
+  if (!isValidEncryptedRecipeVault(passwordRecipesVault)) return undefined;
+  const clean = {
+    version: passwordRecipesVault.version,
+    domain: passwordRecipesVault.domain,
+    alg: passwordRecipesVault.alg,
+    iv: passwordRecipesVault.iv,
+    ciphertext: passwordRecipesVault.ciphertext,
+  };
+  return textEncoder.encode(JSON.stringify(clean));
+}
+
+function parseRecipeVaultBytes(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) return null;
+  try {
+    const parsed = JSON.parse(textDecoder.decode(bytes));
+    if (!isValidEncryptedRecipeVault(parsed)) return null;
+    return {
+      version: parsed.version,
+      domain: parsed.domain,
+      alg: parsed.alg,
+      iv: parsed.iv,
+      ciphertext: parsed.ciphertext,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Collects all local wallet state for `checkpoint` so both Device Pairing and
+ * Encrypted Cloud Backup (`StateCiphertext`) export the exact same rich bundle.
+ */
+export function collectLocalWalletState(checkpoint, storage, overrides = {}) {
+  const contactList = listContacts(checkpoint, storage);
+  const contactTs = readTimestampMap(contactTimestampsStorageKey(checkpoint), storage);
+  const contactRecords = contactList.map((c) => ({
+    id: c.address,
+    name: c.label,
+    paymentCode: '',
+    addresses: [c.address],
+    notes: c.notes ?? '',
+    updatedAtUnixMs: contactTs[c.address] ?? 0,
+  }));
+
+  const annotations = getAllPaymentAnnotations(checkpoint, storage);
+  const noteTs = readTimestampMap(txNoteTimestampsStorageKey(checkpoint), storage);
+  const txNotes = Object.entries(annotations).map(([txid, ann]) => ({
+    txid,
+    note: ann.note ?? '',
+    tags: ann.tag ? [ann.tag] : [],
+    updatedAtUnixMs: noteTs[txid] ?? 0,
+  }));
+
+  const pendingGifts = listPendingGifts(checkpoint, storage);
+  const blockedSenders = getBlockedSenders(checkpoint, storage);
+  const customServerUrl = getVaseServerOrigin(storage);
+  const passwordRecipesVault =
+    overrides.passwordRecipesVault !== undefined
+      ? overrides.passwordRecipesVault
+      : loadEncryptedRecipeVault(checkpoint, storage);
+
+  return {
+    checkpoint,
+    contactRecords: overrides.contactRecords ?? contactRecords,
+    txNotes: overrides.txNotes ?? txNotes,
+    shippingProfile: overrides.shippingProfile ?? null,
+    pendingGifts: overrides.pendingGifts ?? pendingGifts,
+    blockedSenders: overrides.blockedSenders ?? blockedSenders,
+    preferences: {
+      activeNetwork: checkpoint || '',
+      displayUnit: overrides.preferences?.displayUnit ?? 'XPI',
+      customServerUrl:
+        overrides.preferences?.customServerUrl ??
+        (customServerUrl === DEFAULT_VASE_SERVER_ORIGIN ? '' : customServerUrl),
+    },
+    passwordRecipesVault,
+  };
+}
+
+/**
+ * Builds a raw `WalletStateBundle` protobuf payload (without the `"VSB\x01"`
+ * pairing header). Used for Cloud Backup `StateCiphertext` (where `seed` is
+ * optional because `SeedCiphertext` already carries it).
+ */
+export function buildVaseStateBundleBytes({
+  seed = undefined,
+  checkpoint = '',
+  contacts = {},
+  contactRecords = null,
+  contactNotes = {},
+  txNotes = [],
+  shippingProfile = null,
+  pendingGifts = [],
+  blockedSenders = [],
+  preferences = null,
+  passwordRecipesVault = null,
+  exportedAtMs = Date.now(),
+}) {
+  const cleanContacts = sanitizeContactRecords(
+    contacts,
+    contactRecords,
+    contactNotes,
+    exportedAtMs,
+  );
+  const cleanTxNotes = sanitizeTxNoteRecords(txNotes, exportedAtMs);
+  const cleanProfile = customerInfoToProto(shippingProfile);
+  const cleanPendingGifts = sanitizePendingGiftRecords(pendingGifts);
+  const cleanBlocked = sanitizeBlockedSendersList(blockedSenders);
+  const activeNetwork =
+    typeof preferences?.activeNetwork === 'string' && preferences.activeNetwork.trim()
+      ? preferences.activeNetwork.trim()
+      : typeof checkpoint === 'string'
+        ? checkpoint.trim()
+        : '';
+  const cleanPrefs =
+    activeNetwork || preferences?.displayUnit || preferences?.customServerUrl
+      ? {
+          activeNetwork,
+          displayUnit:
+            typeof preferences?.displayUnit === 'string'
+              ? preferences.displayUnit.trim()
+              : '',
+          customServerUrl:
+            typeof preferences?.customServerUrl === 'string'
+              ? sanitizeVaseServerOrigin(preferences.customServerUrl) || ''
+              : '',
+        }
+      : undefined;
+  const recipeVaultBytes = serializeRecipeVaultBytes(passwordRecipesVault);
+
+  return encodeWalletStateBundle({
+    schemaVersion: WALLET_STATE_BUNDLE_SCHEMA_VERSION,
+    minReaderVersion: WALLET_STATE_BUNDLE_MIN_READER_VERSION,
+    seed,
+    contacts: cleanContacts,
+    txNotes: cleanTxNotes,
+    customerProfile: cleanProfile,
+    pendingGifts: cleanPendingGifts,
+    blockedSenders: cleanBlocked,
+    preferences: cleanPrefs,
+    encryptedRecipeVault: recipeVaultBytes,
+    exportedAtUnixMs: exportedAtMs,
+  });
+}
+
+/**
+ * Encodes a Device Pairing payload as `"VSB\x01"` + `WalletStateBundle` protobuf bytes.
+ */
 export function buildVasePairingBundle({
   seed,
   checkpoint,
   contacts = {},
+  contactRecords = null,
+  contactNotes = {},
+  txNotes = [],
   shippingProfile = null,
+  pendingGifts = [],
+  blockedSenders = [],
+  preferences = null,
   passwordRecipesVault = null,
   exportedAtMs = Date.now(),
 }) {
@@ -172,81 +633,325 @@ export function buildVasePairingBundle({
   if (typeof checkpoint !== 'string' || !checkpoint.trim()) {
     throw new Error('Network checkpoint is required for pairing.');
   }
-  const cleanContacts = sanitizeContactsRecord(contacts);
-  const cleanShipping = normalizeCustomerInfo(shippingProfile);
-  const cleanRecipesVault = isValidEncryptedRecipeVault(passwordRecipesVault)
-    ? {
-        version: passwordRecipesVault.version,
-        domain: passwordRecipesVault.domain,
-        alg: passwordRecipesVault.alg,
-        iv: passwordRecipesVault.iv,
-        ciphertext: passwordRecipesVault.ciphertext,
-      }
-    : null;
-  return {
-    format: VASE_PAIRING_BUNDLE_FORMAT,
-    version: 1,
+  const cleanContacts = sanitizeContactRecords(
+    contacts,
+    contactRecords,
+    contactNotes,
     exportedAtMs,
-    checkpoint: checkpoint.trim(),
-    seedHex: bytesToHex(seed),
-    ...(Object.keys(cleanContacts).length > 0 ? { contacts: cleanContacts } : {}),
-    ...(Object.keys(cleanShipping).length > 0 ? { shippingProfile: cleanShipping } : {}),
-    ...(cleanRecipesVault ? { passwordRecipesVault: cleanRecipesVault } : {}),
+  );
+  const cleanTxNotes = sanitizeTxNoteRecords(txNotes, exportedAtMs);
+  const cleanProfile = customerInfoToProto(shippingProfile);
+  const cleanPendingGifts = sanitizePendingGiftRecords(pendingGifts);
+  const cleanBlocked = sanitizeBlockedSendersList(blockedSenders);
+  const cleanPrefs = {
+    activeNetwork:
+      typeof preferences?.activeNetwork === 'string' && preferences.activeNetwork.trim()
+        ? preferences.activeNetwork.trim()
+        : checkpoint.trim(),
+    displayUnit:
+      typeof preferences?.displayUnit === 'string' ? preferences.displayUnit.trim() : '',
+    customServerUrl:
+      typeof preferences?.customServerUrl === 'string'
+        ? sanitizeVaseServerOrigin(preferences.customServerUrl) || ''
+        : '',
   };
+  const recipeVaultBytes = serializeRecipeVaultBytes(passwordRecipesVault);
+
+  return encodeWalletStateBundleFramed({
+    schemaVersion: WALLET_STATE_BUNDLE_SCHEMA_VERSION,
+    minReaderVersion: WALLET_STATE_BUNDLE_MIN_READER_VERSION,
+    seed,
+    contacts: cleanContacts,
+    txNotes: cleanTxNotes,
+    customerProfile: cleanProfile,
+    pendingGifts: cleanPendingGifts,
+    blockedSenders: cleanBlocked,
+    preferences: cleanPrefs,
+    encryptedRecipeVault: recipeVaultBytes,
+    exportedAtUnixMs: exportedAtMs,
+  });
 }
 
-export function parseVasePairingBundle(raw, expectedCheckpoint) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new Error('Received an invalid Vase pairing bundle.');
-  }
-  if (raw.format !== VASE_PAIRING_BUNDLE_FORMAT || raw.version !== 1) {
-    throw new Error('Unsupported Vase pairing bundle format.');
-  }
-  if (typeof raw.seedHex !== 'string' || !SEED_HEX_REGEX.test(raw.seedHex)) {
+function parsedFromProtoBundle(decoded, expectedCheckpoint, { requireSeed = true } = {}) {
+  if (requireSeed && (!(decoded.seed instanceof Uint8Array) || decoded.seed.byteLength !== 32)) {
     throw new Error('Paired bundle is missing a valid wallet seed.');
   }
-  if (typeof raw.checkpoint !== 'string' || !raw.checkpoint.trim()) {
-    throw new Error('Paired bundle is missing its network checkpoint.');
-  }
-  if (expectedCheckpoint && raw.checkpoint.trim() !== expectedCheckpoint.trim()) {
+  const activeNetwork = decoded.preferences?.activeNetwork?.trim() || '';
+  if (
+    expectedCheckpoint &&
+    activeNetwork &&
+    SEED_HEX_REGEX.test(activeNetwork) &&
+    SEED_HEX_REGEX.test(expectedCheckpoint.trim()) &&
+    activeNetwork !== expectedCheckpoint.trim()
+  ) {
     throw new Error('This paired wallet belongs to a different Lotus network.');
   }
-  const passwordRecipesVault = isValidEncryptedRecipeVault(raw.passwordRecipesVault)
-    ? {
-        version: raw.passwordRecipesVault.version,
-        domain: raw.passwordRecipesVault.domain,
-        alg: raw.passwordRecipesVault.alg,
-        iv: raw.passwordRecipesVault.iv,
-        ciphertext: raw.passwordRecipesVault.ciphertext,
+  const contactsMap = {};
+  const contactRecords = [];
+  for (const c of decoded.contacts ?? []) {
+    if (contactRecords.length >= MAX_PAIRED_CONTACTS) break;
+    const name = normalizeContactLabel(c.name);
+    const notes = normalizeContactNotes(c.notes);
+    const addresses = (c.addresses ?? [])
+      .map((a) => (typeof a === 'string' ? a.trim().toLowerCase() : ''))
+      .filter((a) => a && !FORBIDDEN_KEYS.has(a));
+    contactRecords.push({
+      id: c.id || addresses[0] || c.paymentCode || '',
+      name,
+      paymentCode: c.paymentCode || '',
+      addresses,
+      notes,
+      updatedAtUnixMs: c.updatedAtUnixMs || 0,
+    });
+    if (name) {
+      for (const addr of addresses) {
+        if (!FORBIDDEN_KEYS.has(addr) && Object.keys(contactsMap).length < MAX_PAIRED_CONTACTS) {
+          contactsMap[addr] = name;
+        }
       }
-    : null;
+    }
+  }
+  const passwordRecipesVault = parseRecipeVaultBytes(decoded.encryptedRecipeVault);
   return {
-    seed: hexToBytes(raw.seedHex),
-    checkpoint: raw.checkpoint.trim(),
-    contacts: sanitizeContactsRecord(raw.contacts),
-    shippingProfile: normalizeCustomerInfo(raw.shippingProfile),
+    ...(decoded.seed ? { seed: decoded.seed } : {}),
+    checkpoint: activeNetwork || expectedCheckpoint?.trim() || '',
+    contacts: contactsMap,
+    contactRecords,
+    txNotes: sanitizeTxNoteRecords(decoded.txNotes, decoded.exportedAtUnixMs || 0),
+    shippingProfile: protoToCustomerInfo(decoded.customerProfile),
+    pendingGifts: sanitizePendingGiftRecords(decoded.pendingGifts),
+    blockedSenders: sanitizeBlockedSendersList(decoded.blockedSenders),
+    preferences: decoded.preferences ?? null,
+    exportedAtUnixMs: decoded.exportedAtUnixMs || 0,
     ...(passwordRecipesVault ? { passwordRecipesVault } : {}),
   };
 }
 
+/**
+ * Decodes a raw `WalletStateBundle` protobuf payload (without the `"VSB\x01"`
+ * pairing header), e.g. from Cloud Backup `StateCiphertext`.
+ */
+export function parseVaseStateBundleBytes(bytes, expectedCheckpoint = '') {
+  const decoded = decodeWalletStateBundle(bytes);
+  return parsedFromProtoBundle(decoded, expectedCheckpoint, { requireSeed: false });
+}
+
+/**
+ * Decodes either a `"VSB\x01"`-framed `WalletStateBundle` protobuf payload OR
+ * a legacy JSON (`{` / `0x7b`) pairing bundle for full backwards compatibility.
+ */
+export function parseVasePairingBundle(raw, expectedCheckpoint) {
+  // 1. New `"VSB\x01"` protobuf wire format
+  if (isWalletStateBundleFramed(raw)) {
+    const decoded = decodeWalletStateBundleFramed(raw);
+    return parsedFromProtoBundle(decoded, expectedCheckpoint, { requireSeed: true });
+  }
+
+  // 2. Legacy JSON fallback (either raw UTF-8 bytes starting with '{' (0x7b) or already parsed object)
+  let obj = raw;
+  if (raw instanceof Uint8Array) {
+    if (raw.byteLength === 0 || raw[0] !== 0x7b) {
+      throw new Error('Unsupported Vase pairing bundle format.');
+    }
+    try {
+      obj = JSON.parse(textDecoder.decode(raw));
+    } catch {
+      throw new Error('Received an invalid Vase pairing bundle.');
+    }
+  }
+
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+    throw new Error('Received an invalid Vase pairing bundle.');
+  }
+  if (obj.format !== VASE_PAIRING_BUNDLE_FORMAT || obj.version !== 1) {
+    throw new Error('Unsupported Vase pairing bundle format.');
+  }
+  if (typeof obj.seedHex !== 'string' || !SEED_HEX_REGEX.test(obj.seedHex)) {
+    throw new Error('Paired bundle is missing a valid wallet seed.');
+  }
+  if (typeof obj.checkpoint !== 'string' || !obj.checkpoint.trim()) {
+    throw new Error('Paired bundle is missing its network checkpoint.');
+  }
+  if (expectedCheckpoint && obj.checkpoint.trim() !== expectedCheckpoint.trim()) {
+    throw new Error('This paired wallet belongs to a different Lotus network.');
+  }
+  const passwordRecipesVault = isValidEncryptedRecipeVault(obj.passwordRecipesVault)
+    ? {
+        version: obj.passwordRecipesVault.version,
+        domain: obj.passwordRecipesVault.domain,
+        alg: obj.passwordRecipesVault.alg,
+        iv: obj.passwordRecipesVault.iv,
+        ciphertext: obj.passwordRecipesVault.ciphertext,
+      }
+    : null;
+  const cleanContacts = sanitizeContactsRecord(obj.contacts);
+  const exportedAtUnixMs =
+    typeof obj.exportedAtMs === 'number' && Number.isFinite(obj.exportedAtMs)
+      ? Math.trunc(obj.exportedAtMs)
+      : 0;
+  const contactRecords = Object.entries(cleanContacts).map(([address, label]) => ({
+    id: address,
+    name: label,
+    paymentCode: '',
+    addresses: [address],
+    notes: '',
+    updatedAtUnixMs: exportedAtUnixMs,
+  }));
+  return {
+    seed: hexToBytes(obj.seedHex),
+    checkpoint: obj.checkpoint.trim(),
+    contacts: cleanContacts,
+    contactRecords,
+    txNotes: [],
+    shippingProfile: normalizeCustomerInfo(obj.shippingProfile),
+    pendingGifts: [],
+    blockedSenders: [],
+    preferences: { activeNetwork: obj.checkpoint.trim(), displayUnit: '', customServerUrl: '' },
+    exportedAtUnixMs,
+    ...(passwordRecipesVault ? { passwordRecipesVault } : {}),
+  };
+}
+
+/**
+ * Merges imported wallet state into local storage by ID + `updated_at_unix_ms`.
+ * Never silently clobbers newer local entries unless `replaceWallet: true`.
+ */
 export async function applyVasePairingBundleData(
   checkpoint,
   seed,
-  { contacts = {}, shippingProfile = {}, passwordRecipesVault = null } = {},
+  {
+    contacts = {},
+    contactRecords = null,
+    txNotes = [],
+    shippingProfile = {},
+    pendingGifts = [],
+    blockedSenders = [],
+    preferences = null,
+    passwordRecipesVault = null,
+    exportedAtUnixMs = 0,
+    replaceWallet = false,
+  } = {},
   storage,
 ) {
   let contactsImported = 0;
-  for (const [address, label] of Object.entries(sanitizeContactsRecord(contacts))) {
-    if (saveContact(checkpoint, address, label, storage)) {
-      contactsImported += 1;
+  const contactTsKey = contactTimestampsStorageKey(checkpoint);
+  const contactTsMap = readTimestampMap(contactTsKey, storage);
+  let contactTsDirty = false;
+
+  const incomingContacts = sanitizeContactRecords(
+    contacts,
+    contactRecords,
+    {},
+    exportedAtUnixMs || 0,
+  );
+  for (const record of incomingContacts) {
+    const primaryAddresses = record.addresses.length > 0 ? record.addresses : [];
+    for (const address of primaryAddresses) {
+      const localTs = contactTsMap[address] ?? 0;
+      const incomingTs = record.updatedAtUnixMs || 0;
+      if (!replaceWallet && localTs > 0 && incomingTs > 0 && incomingTs < localTs) {
+        continue;
+      }
+      if (record.name && saveContact(checkpoint, address, record.name, storage)) {
+        contactsImported += 1;
+        if (incomingTs > 0) {
+          contactTsMap[address] = incomingTs;
+          contactTsDirty = true;
+        }
+      }
+      if (record.notes) {
+        saveContactNotes(checkpoint, address, record.notes, storage);
+      }
     }
   }
+  if (contactTsDirty) {
+    writeTimestampMap(contactTsKey, contactTsMap, storage);
+  }
+
+  let txNotesImported = 0;
+  const noteTsKey = txNoteTimestampsStorageKey(checkpoint);
+  const noteTsMap = readTimestampMap(noteTsKey, storage);
+  let noteTsDirty = false;
+  for (const record of sanitizeTxNoteRecords(txNotes, exportedAtUnixMs || 0)) {
+    const existing = getPaymentAnnotation(checkpoint, record.txid, storage);
+    const localTs = noteTsMap[record.txid] ?? 0;
+    const incomingTs = record.updatedAtUnixMs || 0;
+    if (!replaceWallet && existing && localTs > 0 && incomingTs > 0 && incomingTs < localTs) {
+      continue;
+    }
+    const ok = savePaymentAnnotation(
+      checkpoint,
+      record.txid,
+      {
+        note: record.note || existing?.note || '',
+        tag: record.tags[0] || existing?.tag || '',
+        referenceAvuPerXpi: existing?.referenceAvuPerXpi ?? null,
+        referenceAvuPerUsd: existing?.referenceAvuPerUsd ?? null,
+        referenceUsdPerXpi: existing?.referenceUsdPerXpi ?? null,
+      },
+      storage,
+    );
+    if (ok) {
+      txNotesImported += 1;
+      if (incomingTs > 0) {
+        noteTsMap[record.txid] = incomingTs;
+        noteTsDirty = true;
+      }
+    }
+  }
+  if (noteTsDirty) {
+    writeTimestampMap(noteTsKey, noteTsMap, storage);
+  }
+
+  let pendingGiftsImported = 0;
+  const existingGifts = new Map(
+    listPendingGifts(checkpoint, storage).map((g) => [g.id, g]),
+  );
+  for (const gift of sanitizePendingGiftRecords(pendingGifts)) {
+    const local = existingGifts.get(gift.claimId);
+    if (
+      !replaceWallet &&
+      local &&
+      typeof local.createdAt === 'number' &&
+      gift.createdAtUnixMs > 0 &&
+      gift.createdAtUnixMs <= local.createdAt
+    ) {
+      continue;
+    }
+    const saved = savePendingGift(
+      checkpoint,
+      {
+        id: gift.claimId,
+        txid: gift.txid,
+        vout: gift.vout,
+        giftAtoms: gift.amountAtoms.toString(),
+        refundHeight: String(gift.refundHeight),
+        note: gift.note,
+        createdAt: gift.createdAtUnixMs || Date.now(),
+        status: local?.status || 'pending',
+      },
+      storage,
+    );
+    if (saved) pendingGiftsImported += 1;
+  }
+
+  let blockedSendersImported = 0;
+  const existingBlocked = new Set(getBlockedSenders(checkpoint, storage));
+  for (const sender of sanitizeBlockedSendersList(blockedSenders)) {
+    if (!existingBlocked.has(sender)) {
+      blockSender(checkpoint, sender, storage);
+      existingBlocked.add(sender);
+      blockedSendersImported += 1;
+    }
+  }
+
   let shippingImported = false;
   const normalizedShipping = normalizeCustomerInfo(shippingProfile);
   if (Object.keys(normalizedShipping).length > 0) {
     await saveCustomerProfile(seed, checkpoint, normalizedShipping, storage);
     shippingImported = true;
   }
+
   let passwordRecipesImported = false;
   if (isValidEncryptedRecipeVault(passwordRecipesVault)) {
     // Verify the encrypted recipe vault decrypts cleanly under the paired seed before storing.
@@ -254,7 +959,26 @@ export async function applyVasePairingBundleData(
     saveEncryptedRecipeVault(checkpoint, passwordRecipesVault, storage);
     passwordRecipesImported = true;
   }
-  return { contactsImported, shippingImported, passwordRecipesImported };
+
+  if (preferences?.customServerUrl) {
+    const cleanServer = sanitizeVaseServerOrigin(preferences.customServerUrl);
+    if (cleanServer) {
+      try {
+        setVaseServerOrigin(cleanServer, storage);
+      } catch {
+        // Ignore invalid server preference.
+      }
+    }
+  }
+
+  return {
+    contactsImported,
+    txNotesImported,
+    pendingGiftsImported,
+    blockedSendersImported,
+    shippingImported,
+    passwordRecipesImported,
+  };
 }
 
 /**
@@ -322,7 +1046,13 @@ export async function sendVaseDeviceBundle({
   seed,
   checkpoint,
   contacts,
+  contactRecords,
+  contactNotes,
+  txNotes,
   shippingProfile,
+  pendingGifts,
+  blockedSenders,
+  preferences,
   passwordRecipesVault,
   signal,
   pollIntervalMs,
@@ -334,7 +1064,13 @@ export async function sendVaseDeviceBundle({
     seed,
     checkpoint,
     contacts,
+    contactRecords,
+    contactNotes,
+    txNotes,
     shippingProfile,
+    pendingGifts,
+    blockedSenders,
+    preferences,
     passwordRecipesVault,
   });
   return sendAccountOverRelay({
@@ -385,7 +1121,10 @@ export async function receiveVaseDeviceBundle({
   } catch (error) {
     return {
       ok: false,
-      reason: 'invalid-bundle',
+      reason:
+        error instanceof WalletStateBundleVersionError
+          ? 'unsupported-version'
+          : 'invalid-bundle',
       message: error instanceof Error ? error.message : 'Invalid Vase pairing bundle.',
     };
   }
@@ -455,13 +1194,18 @@ export function handleWebPairingNavigationMessage(event, onOpenPairing, win = gl
 }
 
 export {
+  decodeWalletStateBundle,
+  decodeWalletStateBundleFramed,
   encodePairingQrUri,
   encodeUniversalPairUrl,
+  encodeWalletStateBundle,
+  encodeWalletStateBundleFramed,
   formatDisplayPin,
   formatManualPairingCode,
   formatVaseServerDisplayHost,
   getVaseServerOrigin,
   isUniversalPairUrl,
+  isWalletStateBundleFramed,
   parsePairingCode,
   parsePairingCodeResult,
   parseUniversalPairUrl,
@@ -469,4 +1213,6 @@ export {
   sanitizeRelayBaseUrl,
   sanitizeVaseServerOrigin,
   setVaseServerOrigin,
+  WALLET_STATE_BUNDLE_MAGIC,
+  WalletStateBundleVersionError,
 };

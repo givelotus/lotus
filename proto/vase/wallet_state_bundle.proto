@@ -1,0 +1,68 @@
+syntax = "proto3";
+package lotus.vase.v1;
+
+message WalletStateBundle {
+  // Explicit version floor: readers with version < min_reader_version MUST warn/refuse.
+  uint32 schema_version = 1;      // current: 1
+  uint32 min_reader_version = 2;  // current: 1
+
+  // 32-byte master wallet seed (required for Device Pairing; optional in Cloud Backup
+  // StateCiphertext where SeedCiphertext already carries the seed).
+  bytes seed = 3;
+
+  repeated ContactRecord contacts = 4;
+  repeated TxNoteRecord tx_notes = 5;
+  CustomerProfile customer_profile = 6;
+  repeated PendingGiftRecord pending_gifts = 7;
+  repeated string blocked_senders = 8;
+  WalletPreferences preferences = 9;
+  bytes encrypted_recipe_vault = 10; // opaque, already encrypted under seed
+  int64 exported_at_unix_ms = 11;
+}
+
+message ContactRecord {
+  string id = 1;
+  string name = 2;
+  string payment_code = 3;
+  repeated string addresses = 4;
+  string notes = 5;
+  int64 updated_at_unix_ms = 6;
+}
+
+message TxNoteRecord {
+  string txid = 1;
+  string note = 2;
+  repeated string tags = 3;
+  int64 updated_at_unix_ms = 4;
+}
+
+message CustomerProfile {
+  string name = 1;
+  string email = 2;
+  string phone = 3;
+  string shipping_line1 = 4;
+  string shipping_line2 = 5;
+  string shipping_city = 6;
+  string shipping_region = 7;
+  string shipping_postal_code = 8;
+  string shipping_country = 9; // ISO 3166-1 alpha-2
+}
+
+message PendingGiftRecord {
+  string claim_id = 1;
+  string txid = 2;
+  uint32 vout = 3;
+  uint64 amount_atoms = 4;
+  uint32 refund_height = 5;
+  bytes refund_privkey = 6;     // or derivation index
+  string theme = 7;
+  string note = 8;
+  string delete_token = 9;
+  int64 created_at_unix_ms = 10;
+}
+
+message WalletPreferences {
+  string active_network = 1;    // e.g. "lotus-public-testnet-2"
+  string display_unit = 2;      // "XPI" | "AVU" | "USD"
+  string custom_server_url = 3; // empty = default https://wallet.lotus.net
+}

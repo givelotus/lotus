@@ -455,3 +455,120 @@ func TestBuildBackupOnlyHandlerRoutesAndHealth(t *testing.T) {
 		t.Fatalf("expected rotation check 401, got %d", rec.Code)
 	}
 }
+
+func TestBackupEnvelopeOptionalStateCiphertext(t *testing.T) {
+	now := time.Now().UTC()
+	pending := false
+	store := newMemoryBackupStore()
+	svc, err := newBackupService(backupServiceConfig{
+		Store: store,
+		Auth: &fakeBackupAuthorizer{
+			claims: backupClaims{
+				Issuer:          backupIssuer,
+				Audience:        backupAudience,
+				Subject:         testBackupAccountID,
+				CredentialEpoch: 1,
+				ExpiresAt:       now.Add(2 * time.Minute),
+				AuthenticatedAt: now.Add(-10 * time.Second),
+				Scopes:          []string{backupReadScope, backupWriteScope},
+				Credentials: []backupCredentialClaim{
+					{
+						Kind:         string(backupWrapOpaque),
+						CredentialID: testBackupOpaqueCredID,
+						KeyEpoch:     1,
+						Pending:      &pending,
+					},
+				},
+			},
+		},
+		Profiles:             []backupProfile{testBackupProfileFixture()},
+		Now:                  func() time.Time { return now },
+		Ready:                func(context.Context) error { return nil },
+		RotationServiceToken: testBackupRotationToken,
+	})
+	if err != nil {
+		t.Fatalf("newBackupService: %v", err)
+	}
+	h := buildBackupOnlyHandler(svc)
+	path := "/api/v1/backups/" + testBackupProfileID + "/" + testBackupWalletID
+
+	// 1. Valid envelope with optional StateNonce + StateCiphertext (including max 256 KiB boundary)
+	envWithState := testBackupEnvelopeFixture(testBackupOpaqueCredID, 1)
+	envWithState.StateNonce = bytes.Repeat([]byte{0x66}, 12)
+	envWithState.StateCiphertext = bytes.Repeat([]byte{0x77}, maxBackupStateCiphertextBytes)
+
+	rev0 := int64(0)
+	putBody, err := json.Marshal(putBackupRequest{
+		ExpectedRevision: &rev0,
+		Envelope:         envWithState,
+		Consent:          true,
+	})
+	if err != nil {
+		t.Fatalf("marshal put request: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPut, path, bytes.NewReader(putBody))
+	req.Header.Set("Authorization", "Bearer test-token")
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for valid 256 KiB StateCiphertext, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// GET returns exact StateNonce + StateCiphertext
+	getReq := httptest.NewRequest(http.MethodGet, path, nil)
+	getReq.Header.Set("Authorization", "Bearer test-token")
+	getRec := httptest.NewRecorder()
+	h.ServeHTTP(getRec, getReq)
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on GET, got %d", getRec.Code)
+	}
+	var got backupResponse
+	if err := json.Unmarshal(getRec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal GET response: %v", err)
+	}
+	if !bytes.Equal(got.Envelope.StateNonce, envWithState.StateNonce) ||
+		!bytes.Equal(got.Envelope.StateCiphertext, envWithState.StateCiphertext) {
+		t.Fatalf("StateNonce/StateCiphertext mismatch after round-trip")
+	}
+
+	// 2. Invalid state combinations MUST fail validation
+	invalidCases := []struct {
+		name   string
+		mutate func(*backupEnvelope)
+	}{
+		{"only_state_nonce", func(e *backupEnvelope) { e.StateNonce = bytes.Repeat([]byte{0x66}, 12) }},
+		{"only_state_ciphertext", func(e *backupEnvelope) { e.StateCiphertext = bytes.Repeat([]byte{0x77}, 32) }},
+		{"short_state_nonce", func(e *backupEnvelope) {
+			e.StateNonce = bytes.Repeat([]byte{0x66}, 11)
+			e.StateCiphertext = bytes.Repeat([]byte{0x77}, 32)
+		}},
+		{"short_state_ciphertext", func(e *backupEnvelope) {
+			e.StateNonce = bytes.Repeat([]byte{0x66}, 12)
+			e.StateCiphertext = bytes.Repeat([]byte{0x77}, 15)
+		}},
+		{"oversized_state_ciphertext", func(e *backupEnvelope) {
+			e.StateNonce = bytes.Repeat([]byte{0x66}, 12)
+			e.StateCiphertext = bytes.Repeat([]byte{0x77}, maxBackupStateCiphertextBytes+1)
+		}},
+	}
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := testBackupEnvelopeFixture(testBackupOpaqueCredID, 1)
+			tc.mutate(&e)
+			if err := e.validate(); !errors.Is(err, errInvalidBackup) {
+				t.Fatalf("expected errInvalidBackup for %s, got %v", tc.name, err)
+			}
+		})
+	}
+
+	// 3. v1-only envelope without StateNonce/StateCiphertext omits those JSON keys
+	v1Only := testBackupEnvelopeFixture(testBackupOpaqueCredID, 1)
+	rawV1, err := json.Marshal(v1Only)
+	if err != nil {
+		t.Fatalf("marshal v1 envelope: %v", err)
+	}
+	if strings.Contains(string(rawV1), "StateNonce") || strings.Contains(string(rawV1), "StateCiphertext") {
+		t.Fatalf("v1-only envelope should omit StateNonce/StateCiphertext, got %s", string(rawV1))
+	}
+}
