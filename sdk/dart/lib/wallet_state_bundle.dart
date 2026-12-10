@@ -591,24 +591,60 @@ class CustomerProfile {
   };
 
   factory CustomerProfile.fromJson(Map<String, dynamic> json) {
-    String str(List<String> keys) {
+    String strFrom(Map<Object?, Object?>? map, List<String> keys) {
+      if (map == null) return '';
       for (final k in keys) {
-        final v = json[k];
+        final v = map[k];
         if (v is String && v.trim().isNotEmpty) return v.trim();
       }
       return '';
     }
 
+    final rawNested = json['shippingAddress'] ?? json['shipping_address'];
+    final Map<Object?, Object?>? nested =
+        rawNested is Map<Object?, Object?> ? rawNested : null;
+
+    String addr(List<String> keys) {
+      final flat = strFrom(json, keys);
+      if (flat.isNotEmpty) return flat;
+      return strFrom(nested, keys);
+    }
+
     return CustomerProfile(
-      name: str(const ['name', 'fullName']),
-      email: str(const ['email']),
-      phone: str(const ['phone']),
-      shippingLine1: str(const ['shippingLine1', 'shipping_line1', 'addressLine1', 'line1']),
-      shippingLine2: str(const ['shippingLine2', 'shipping_line2', 'addressLine2', 'line2']),
-      shippingCity: str(const ['shippingCity', 'shipping_city', 'city']),
-      shippingRegion: str(const ['shippingRegion', 'shipping_region', 'region', 'state']),
-      shippingPostalCode: str(const ['shippingPostalCode', 'shipping_postal_code', 'postalCode', 'zip']),
-      shippingCountry: str(const ['shippingCountry', 'shipping_country', 'country']),
+      name: strFrom(json, const ['name', 'fullName']),
+      email: strFrom(json, const ['email']),
+      phone: strFrom(json, const ['phone']),
+      shippingLine1: addr(const [
+        'shippingLine1',
+        'shipping_line1',
+        'addressLine1',
+        'line1',
+      ]),
+      shippingLine2: addr(const [
+        'shippingLine2',
+        'shipping_line2',
+        'addressLine2',
+        'line2',
+      ]),
+      shippingCity: addr(const ['shippingCity', 'shipping_city', 'city']),
+      shippingRegion: addr(const [
+        'shippingRegion',
+        'shipping_region',
+        'region',
+        'state',
+      ]),
+      shippingPostalCode: addr(const [
+        'shippingPostalCode',
+        'shipping_postal_code',
+        'postalCode',
+        'postal_code',
+        'zip',
+      ]),
+      shippingCountry: addr(const [
+        'shippingCountry',
+        'shipping_country',
+        'country',
+      ]),
     );
   }
 

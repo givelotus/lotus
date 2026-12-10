@@ -166,10 +166,32 @@ export class BouncerPairingClient {
     this.fetchImpl = fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   }
 
-  async createSession() {
+  async createSession(signal) {
+    const res = await this.fetchImpl(
+      `${this.relayBaseUrl}/api/v1/pair/sessions`,
+      {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        signal,
+      },
+    );
+    if (!res.ok) {
+      throw new Error(`Failed to create pairing session (${res.status}).`);
+    }
+    const data = await res.json().catch(() => ({}));
+    if (
+      typeof data?.session_id !== 'string' ||
+      !SESSION_ID_HEX_REGEX.test(data.session_id)
+    ) {
+      throw new Error('Pairing bouncer returned a malformed session id.');
+    }
+    const expiresInSecs =
+      typeof data.expires_in_secs === 'number' && data.expires_in_secs > 0
+        ? data.expires_in_secs
+        : Math.round(SYNC_PAIRING_TTL_MS / 1000);
     return {
-      sessionId: generatePairingSessionId(),
-      expiresInSecs: Math.round(SYNC_PAIRING_TTL_MS / 1000),
+      sessionId: data.session_id,
+      expiresInSecs,
     };
   }
 
