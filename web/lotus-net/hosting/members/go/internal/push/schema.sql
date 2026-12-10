@@ -1,5 +1,3 @@
-CREATE EXTENSION IF NOT EXISTS postgis;
-
 CREATE TABLE IF NOT EXISTS push_subscriptions (
     id UUID PRIMARY KEY,
     topic_hash TEXT NOT NULL,
@@ -28,15 +26,17 @@ CREATE INDEX IF NOT EXISTS idx_push_subscriptions_expires_at
     ON push_subscriptions (expires_at);
 
 -- Client-noised device locations for radius bat-signal queries (joined to push_subscriptions by device_id).
+-- Stored as pure Postgres DOUBLE PRECISION lat/lon (zero external extensions required).
 CREATE TABLE IF NOT EXISTS push_device_locations (
     device_id TEXT PRIMARY KEY,
-    location geography(Point, 4326) NOT NULL,
+    lat DOUBLE PRECISION NOT NULL,
+    lon DOUBLE PRECISION NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     expires_at TIMESTAMPTZ NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_push_device_locations_gist
-    ON push_device_locations USING GIST (location);
+CREATE INDEX IF NOT EXISTS idx_push_device_locations_lat_lon
+    ON push_device_locations (lat, lon);
 
 CREATE INDEX IF NOT EXISTS idx_push_device_locations_expires_at
     ON push_device_locations (expires_at);
