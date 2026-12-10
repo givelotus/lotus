@@ -138,15 +138,15 @@
   "home": {
     "pageTitle": "Trang chủ",
     "metaTitle": "Lotus (XPI) · Tiền tệ do chính chúng ta định nghĩa.",
-    "metaDescription": "Tiền mặt kỹ thuật số Proof-of-Work mở, ngang hàng—không đào trước, không VC, không cần bỏ vốn. Đào trên chính máy tính của bạn và xây dựng thứ tiền không thể bị in thêm, đóng băng hay ngăn chặn.",
+    "metaDescription": "Tiền mặt Proof-of-Work mở mà bạn có thể tự đào trên máy tính của mình với 0 USD, không đào trước, không quỹ VC chống lưng. Tự giữ khóa riêng và tiêu đồng tiền mà không ai có thể in thêm, đóng băng hay chặn đứng.",
     "hero": {
       "eyebrow": "Tham gia miễn phí · Đào trên máy tính của bạn · Không cần bỏ vốn",
       "headingPrefix": "Tiền tệ do chính ",
       "headingEmphasis": "chúng ta định nghĩa.",
-      "tagline": "Biến laptop của bạn thành máy in tiền chỉ mình bạn kiểm soát. Tiền mặt số ngang hàng mở—0 USD để bắt đầu.",
-      "missionHeading": "Bạn không hề thất bại—chính hệ thống đã phản bội bạn.",
-      "promise": "Bạn làm việc 40 giờ mỗi tuần mà vẫn phải mở app ngân hàng kiểm tra số dư trước khi đi chợ. Những người đứng gần máy in tiền không bao giờ phải làm vậy. Bản thân hệ thống tài chính của chúng ta bị gian lận: giới tài chính lớn tự in và nhận tiền mới đầu tiên—làm giàu cho chính họ và bạn bè—còn bạn kiệt sức với hai công việc. Lý do không có gì thay đổi là vì những kẻ sẽ mất lợi ích nếu thay đổi đang nắm toàn bộ quyền lực. Còn những người được lợi từ sự thay đổi lại không có chút quyền lực nào. Lotus trả lại quyền lực đó cho chúng ta.",
-      "promise2": "Bitcoin đã trao cho chúng ta công cụ để từ chối một hệ thống kinh tế bất công, nhưng Satoshi biến mất trước khi nó hoàn thiện. Thay vì mang lại tự do, chính Bitcoin lại bị các thế lực tài chính kiểm soát hệ thống cũ thâu tóm. Lotus hoàn thành tầm nhìn của Satoshi—ý tưởng rằng bất kỳ hai người nào cũng có thể giao dịch mà không cần trung gian, và không ai được ngồi ở vị trí đặc quyền để quyết định cách tiền mới được tạo ra. Không đào trước, không VC, không cần bỏ vốn mua vào: lần này bạn không cần tài sản thừa kế hay cửa vào Phố Wall để trở thành người đi sớm. Những người góp mặt bằng thời gian, sự chú tâm, một chiếc máy tính và thiện chí thực sự sử dụng, xây dựng—những người trẻ bị đẩy ra khỏi tương lai, và người dân ở Nam bán cầu bị khóa ngoài hệ thống tài chính phương Tây—chính là những người nắm giữ đầu tiên. Khi cán cân đảo chiều, đây không chỉ là “thanh toán tốt hơn”—mà là một cuộc chuyển dịch tài sản hòa bình từ dưới lên, xuyên thế hệ và toàn cầu, rời khỏi tầng lớp in tiền để trở về tay những người thực sự có mặt và xây dựng nó. Hãy tự đào đồng tiền của bạn trên chính máy tính của mình, dùng nó với những người bạn tin tưởng, và xây dựng thứ gì đó không thể bị in thêm, đóng băng hay ngăn chặn.",
+      "tagline": "Biến chiếc laptop của bạn thành máy in tiền do duy nhất bạn kiểm soát. Tiền mặt kỹ thuật số mở, ngang hàng, vào cuộc với 0 USD.",
+      "missionHeading": "Bạn không hề thất bại. Chính hệ thống đã phản bội bạn.",
+      "promise": "Bạn làm việc 40 tiếng mỗi tuần mà vẫn phải mở app ngân hàng kiểm tra số dư trước khi đi chợ. Những kẻ ngồi sát máy in tiền chưa bao giờ phải làm thế. Hệ thống tài chính hiện tại đã bị gian lận từ gốc: giới tài chính lớn in tiền mới rồi chia cho chính mình và phe cánh trước tiên, trong khi bạn kiệt sức cày hai công việc. Chẳng có gì thay đổi bởi vì những kẻ sẽ mất lợi ích khi đổi mới lại nắm toàn bộ quyền lực, còn những người đáng lẽ được hưởng lợi thì trắng tay. Lotus trao quyền lực đó trở lại vào tay chúng ta.",
+      "promise2": "Bitcoin từng trao cho ta công cụ để bước ra khỏi một hệ thống bất công, nhưng rồi Satoshi biến mất trước khi công việc hoàn tất. Thay vì giải phóng con người, Bitcoin lại bị kéo ngược vào lòng những thế lực tài chính đang vận hành cuộc chơi cũ. Lotus hoàn thành điều Satoshi đã khởi xướng: bất kỳ hai người nào cũng có thể thanh toán trực tiếp cho nhau, và không một ai được ngồi ở vị trí đặc quyền để quyết định cách tiền mới được tạo ra. Vì Lotus khởi chạy không đào trước, không quỹ đầu tư mạo hiểm và không tốn phí tham gia, lần này bạn không cần gia sản thừa kế hay quan hệ Phố Wall để đi sớm. Những người nắm giữ sớm đơn giản là những người có mặt với thời gian, một chiếc máy tính và ý chí hành động: những người trẻ bị gạt khỏi tương lai, và những gia đình khắp Nam bán cầu bị khóa ngoài hệ thống ngân hàng phương Tây. Khi mạng lưới đó lan rộng, nó không chỉ là thanh toán nhanh hơn. Đó là một cuộc chuyển dịch của cải ôn hòa, từ dưới lên, rời khỏi tầng lớp nắm máy in tiền để trở về tay những người thực sự xây dựng nên nó. Hãy tự đào coin trên máy tính của bạn, chi tiêu cùng những người bạn tin tưởng, và chung tay xây dựng thứ tiền mà không ai có thể in thêm, đóng băng hay tắt ngúm.",
       "ctaWallet": "Ví Vase",
       "ctaWhy": "Vì sao chọn Lotus?",
       "ctaDevelopers": "Dành cho nhà phát triển",
@@ -167,35 +167,35 @@
       "everyone": {
         "label": "Mọi người",
         "eyebrow": "Tham gia miễn phí · Đào trên PC · Không cần bỏ vốn",
-        "tagline": "Biến laptop của bạn thành máy in tiền chỉ mình bạn kiểm soát. Tiền mặt số ngang hàng mở—0 USD để bắt đầu.",
-        "missionHeading": "Bạn không hề thất bại—chính hệ thống đã phản bội bạn.",
-        "promise": "Bạn làm việc 40 giờ mỗi tuần mà vẫn phải mở app ngân hàng kiểm tra số dư trước khi đi chợ. Những người đứng gần máy in tiền không bao giờ phải làm vậy. Bản thân hệ thống tài chính của chúng ta bị gian lận: giới tài chính lớn tự in và nhận tiền mới đầu tiên—làm giàu cho chính họ và bạn bè—còn bạn kiệt sức với hai công việc. Lý do không có gì thay đổi là vì những kẻ sẽ mất lợi ích nếu thay đổi đang nắm toàn bộ quyền lực. Còn những người được lợi từ sự thay đổi lại không có chút quyền lực nào. Lotus trả lại quyền lực đó cho chúng ta.",
-        "promise2": "Bitcoin đã trao cho chúng ta công cụ để từ chối một hệ thống kinh tế bất công, nhưng Satoshi biến mất trước khi nó hoàn thiện. Thay vì mang lại tự do, chính Bitcoin lại bị các thế lực tài chính kiểm soát hệ thống cũ thâu tóm. Lotus hoàn thành tầm nhìn của Satoshi—ý tưởng rằng bất kỳ hai người nào cũng có thể giao dịch mà không cần trung gian, và không ai được ngồi ở vị trí đặc quyền để quyết định cách tiền mới được tạo ra. Không đào trước, không VC, không cần bỏ vốn mua vào: lần này bạn không cần tài sản thừa kế hay cửa vào Phố Wall để trở thành người đi sớm. Những người góp mặt bằng thời gian, sự chú tâm, một chiếc máy tính và thiện chí thực sự sử dụng, xây dựng—những người trẻ bị đẩy ra khỏi tương lai, và người dân ở Nam bán cầu bị khóa ngoài hệ thống tài chính phương Tây—chính là những người nắm giữ đầu tiên. Khi cán cân đảo chiều, đây không chỉ là “thanh toán tốt hơn”—mà là một cuộc chuyển dịch tài sản hòa bình từ dưới lên, xuyên thế hệ và toàn cầu, rời khỏi tầng lớp in tiền để trở về tay những người thực sự có mặt và xây dựng nó. Hãy tự đào đồng tiền của bạn trên chính máy tính của mình, dùng nó với những người bạn tin tưởng, và xây dựng thứ gì đó không thể bị in thêm, đóng băng hay ngăn chặn."
+        "tagline": "Biến chiếc laptop của bạn thành máy in tiền do duy nhất bạn kiểm soát. Tiền mặt kỹ thuật số mở, ngang hàng, vào cuộc với 0 USD.",
+        "missionHeading": "Bạn không hề thất bại. Chính hệ thống đã phản bội bạn.",
+        "promise": "Bạn làm việc 40 tiếng mỗi tuần mà vẫn phải mở app ngân hàng kiểm tra số dư trước khi đi chợ. Những kẻ ngồi sát máy in tiền chưa bao giờ phải làm thế. Hệ thống tài chính hiện tại đã bị gian lận từ gốc: giới tài chính lớn in tiền mới rồi chia cho chính mình và phe cánh trước tiên, trong khi bạn kiệt sức cày hai công việc. Chẳng có gì thay đổi bởi vì những kẻ sẽ mất lợi ích khi đổi mới lại nắm toàn bộ quyền lực, còn những người đáng lẽ được hưởng lợi thì trắng tay. Lotus trao quyền lực đó trở lại vào tay chúng ta.",
+        "promise2": "Bitcoin từng trao cho ta công cụ để bước ra khỏi một hệ thống bất công, nhưng rồi Satoshi biến mất trước khi công việc hoàn tất. Thay vì giải phóng con người, Bitcoin lại bị kéo ngược vào lòng những thế lực tài chính đang vận hành cuộc chơi cũ. Lotus hoàn thành điều Satoshi đã khởi xướng: bất kỳ hai người nào cũng có thể thanh toán trực tiếp cho nhau, và không một ai được ngồi ở vị trí đặc quyền để quyết định cách tiền mới được tạo ra. Vì Lotus khởi chạy không đào trước, không quỹ đầu tư mạo hiểm và không tốn phí tham gia, lần này bạn không cần gia sản thừa kế hay quan hệ Phố Wall để đi sớm. Những người nắm giữ sớm đơn giản là những người có mặt với thời gian, một chiếc máy tính và ý chí hành động: những người trẻ bị gạt khỏi tương lai, và những gia đình khắp Nam bán cầu bị khóa ngoài hệ thống ngân hàng phương Tây. Khi mạng lưới đó lan rộng, nó không chỉ là thanh toán nhanh hơn. Đó là một cuộc chuyển dịch của cải ôn hòa, từ dưới lên, rời khỏi tầng lớp nắm máy in tiền để trở về tay những người thực sự xây dựng nên nó. Hãy tự đào coin trên máy tính của bạn, chi tiêu cùng những người bạn tin tưởng, và chung tay xây dựng thứ tiền mà không ai có thể in thêm, đóng băng hay tắt ngúm."
       },
       "builders": {
         "label": "Nhà xây dựng",
         "eyebrow": "C++ & Rust · Adaptive PoW · MAST Covenants",
-        "tagline": "Tiền mặt kỹ thuật số Proof-of-Work mã nguồn mở thiết kế để mở rộng trên chuỗi—không đào trước, không bảng cổ đông VC, kiểm chứng được từ khối khởi thủy.",
+        "tagline": "Tiền mặt Proof-of-Work mã nguồn mở được xây dựng để mở rộng trực tiếp trên chuỗi, không đào trước, không danh sách cổ đông VC và có thể kiểm chứng trọn vẹn từ khối khởi thủy.",
         "primaryCta": "Cổng nhà phát triển →",
         "missionHeading": "Kỹ thuật giao thức thực thụ, không phải thêm một token của quỹ VC.",
-        "promise": "Bitcoin chứng minh tiền mặt kỹ thuật số không cần cấp phép hoàn toàn khả thi, rồi đóng băng với khối nhỏ, cú sốc halving 4 năm và các L2 lưu ký. Hầu hết mọi thứ ra đời sau đó đều do VC tài trợ hoặc đào trước, với lịch mở khóa cho nội bộ hay bộ sắp xếp tập trung được tô vẽ thành đổi mới. Lotus là một động cơ Proof-of-Work xây mới từ đầu để hoàn thành bản cáo bạch: phát hành Adaptive PoW neo theo độ khó không cần oracle giá, tính chung kết Snowstorm dưới một giây, token gốc và MAST covenant có giới hạn chi phí tĩnh.",
-        "promise2": "Từng dòng mã của lotusd, trình lập chỉ mục Chronik tích hợp sẵn, bộ công cụ lotus-compiler và ví Vase đều là mã nguồn mở kèm SHA256SUMS công bố công khai, các vector kiểm thử giao thức và bản dựng Linux/macOS/ARM64. Quỹ hàng hóa công được quản trị công khai bởi người dùng, những người có thể điều hướng lại bằng lá phiếu. Hãy kiểm tra mã nguồn, chạy một node và xây dựng trên hạ tầng không ai có thể rút khỏi chân bạn."
+        "promise": "Bitcoin đã chứng minh tiền mặt kỹ thuật số không cần xin phép là khả thi, nhưng rồi đóng băng ở những khối tí hon, những cú sốc halving 4 năm và các L2 lưu ký. Gần như mọi chuỗi ra đời sau đó đều dựa dẫm vào phân bổ VC, lịch mở khóa cho người trong cuộc hoặc sequencer tập trung được tô vẽ như bước tiến. Lotus là một cỗ máy Proof-of-Work xây mới hoàn toàn để hoàn thiện bản cáo bạch: phát hành Adaptive PoW neo theo độ khó không cần oracle giá, độ hoàn tất dưới một giây với Snowstorm, token gốc và các hợp đồng covenant MAST giới hạn tài nguyên tĩnh.",
+        "promise2": "Từng dòng mã của lotusd, trình lập chỉ mục Chronik nhúng sẵn, bộ công cụ lotus-compiler và ví Vase đều là mã nguồn mở với SHA256SUMS công khai, bộ vector kiểm thử giao thức cùng bản dựng cho Linux, macOS và ARM64. Nguồn tài trợ cho hàng hóa công được cộng đồng quản trị công khai và người dùng có thể bỏ phiếu điều hướng lại. Hãy đọc mã nguồn, chạy một node và xây dựng trên hạ tầng không ai có thể rút ván dưới chân bạn."
       },
       "communities": {
         "label": "Cộng đồng",
         "eyebrow": "Không cho vay nặng lãi · Vòng tròn địa phương · Giao thương thực",
-        "tagline": "Tiền mặt hòa bình, trực tiếp giữa người với người cho hàng xóm, hợp tác xã, trang trại gia đình và hội nhóm—không ngân hàng đứng giữa.",
+        "tagline": "Tiền mặt ôn hòa, trao tay trực tiếp cho hàng xóm, hợp tác xã, khu tự cung tự cấp và cộng đồng gắn kết, không có ngân hàng chen ngang ở giữa.",
         "primaryCta": "In tờ rơi khổ lớn →",
         "missionHeading": "Xây dựng một nền kinh tế địa phương tử tế ngay nơi bạn sống.",
-        "promise": "Khi tiền bước vào thế giới dưới dạng nợ sinh lãi từ các ngân hàng đặc quyền, giới tài chính lớn mua sạch nhà ở của các gia đình và tài trợ cho những cuộc chiến bất tận, trong khi lao động lương thiện chật vật mới đủ ăn và chỗ ở. Bỏ phiếu sẽ không sửa được một hệ thống tiền tệ bị gian lận—những kẻ nắm máy in tiền cũng sở hữu luôn hệ thống chính trị. Những người hàng xóm thực sự giao thương với nhau có thể xây dựng một lối thoát thực thụ ngay giữa thanh thiên bạch nhật.",
-        "promise2": "Lotus không có kho dự trữ của nhà sáng lập, không có thế lực Phố Wall chống lưng và không cần bỏ vốn mua vào. Không ai hỏi xin tiền tiết kiệm của bạn. Hãy tự đào đồng tiền của bạn trên chính máy tính của mình, tặng 1% mỗi tháng cho bạn bè hoặc hàng xóm, và xây dựng một nền kinh tế địa phương không thể bị in thêm, đóng băng hay ngăn chặn."
+        "promise": "Khi tiền bước vào thế giới dưới dạng nợ có lãi từ các ngân hàng đặc quyền, giới tài chính lớn thu gom nhà cửa của các gia đình và tài trợ cho những cuộc chiến bất tận, trong khi lao động lương thiện khó lòng trang trải nổi cơm ăn chỗ ở. Đi bầu sẽ không sửa được một hệ thống tiền tệ đã bị sắp đặt, vì chính những kẻ nắm máy in tiền lại sở hữu hệ thống chính trị. Những người hàng xóm thực sự giao thương với nhau có thể dựng nên một lối thoát thực thụ ngay trước mắt mọi người.",
+        "promise2": "Lotus khởi chạy không có quỹ riêng cho nhà sáng lập, không Phố Wall chống lưng và không yêu cầu bỏ vốn. Chẳng ai đòi bạn bỏ tiền tiết kiệm vào đây. Hãy tự đào coin trên máy tính của bạn, tặng 1% mỗi tháng cho bạn bè hay hàng xóm, và gây dựng một nền kinh tế địa phương mà không ai có thể in loãng, đóng băng hay đóng cửa."
       },
       "global": {
         "label": "Không biên giới",
         "eyebrow": "Dưới một giây · Không ngân hàng · Không khóa đóng băng như USDT",
         "tagline": "Tiền mặt xuyên biên giới không thể bị đóng băng cho người làm việc tự do, gia đình gửi tiền về quê và người tiết kiệm sống giữa lạm phát.",
         "primaryCta": "Mở Vase Web →",
-        "missionHeading": "Giữ trọn những gì bạn kiếm được—vượt qua mọi biên giới.",
+        "missionHeading": "Giữ trọn thành quả lao động, vượt qua mọi biên giới.",
         "promise": "Khi đồng nội tệ mất một nửa giá trị chỉ trong một năm, chuyển khoản quốc tế cắt xén 7% tiền gửi về nhà, hoặc cổng thanh toán đóng băng hóa đơn của bạn suốt 180 ngày, bạn cần thứ tiền mặt không ai có thể in cho mất giá, cắt phế hay khóa bạn ở ngoài. Ngay cả các đồng stablecoin USD như USDT và USDC cũng mang khóa đóng băng của tổ chức phát hành và vẫn bào mòn theo lạm phát đồng USD.",
         "promise2": "Vase chạy thẳng trên mọi trình duyệt mà không cần kho ứng dụng, không cần tài khoản ngân hàng và khóa luôn nằm trên thiết bị của bạn. Gửi hoặc nhận xuyên biên giới trong chưa đầy một giây với phí chỉ bằng một phần nhỏ của một xu, dùng mã thanh toán tái sử dụng để bảo vệ quyền riêng tư, nạp tiền điện thoại, dữ liệu, eSIM và thẻ quà tặng trực tiếp trên Lotus Top Up, và nắm giữ thứ tiền không thể bị in thêm, đóng băng hay ngăn chặn."
       }
@@ -243,8 +243,8 @@
       "intro": "Tự chạy node của bạn. Tự đào đồng tiền của bạn. Đọc mã nguồn. Thử các mô phỏng của chúng tôi. Đây là những gì chúng tôi đã xây dựng.",
       "more": "Đọc phân tích đầy đủ →",
       "card1": {
-        "title": "Không đào trước. Không VC. Không cần bỏ vốn.",
-        "body": "Không ai hỏi xin tiền tiết kiệm của bạn. Hãy tự đào đồng tiền của bạn trên chính máy tính của mình—Lotus có giá trị đúng bằng mức mà những người sử dụng nó định giá."
+        "title": "Đào miễn phí, công bằng ngay từ khối đầu tiên",
+        "body": "Chẳng ai ở đây bảo bạn mua token hay giao nộp tiền tiết kiệm. Hãy tự đào những đồng XPI đầu tiên trên chính máy tính của bạn. Giá trị của nó đến thẳng từ những con người chấp nhận và tiêu dùng nó."
       },
       "card2": {
         "title": "Kiểm chứng trên lịch sử thực tế",
@@ -252,11 +252,11 @@
       },
       "card3": {
         "title": "Kỹ thuật thực thụ, xây dựng công khai",
-        "body": "Mở Vase ngay trên trình duyệt—không kho ứng dụng, không bên lưu ký, không tài khoản ngân hàng, không khóa đóng băng như USDT. Thanh toán dưới một giây, mã thanh toán tái sử dụng, không yêu cầu số điện thoại hay email trên Rapture, và khóa lưu cục bộ trên trình duyệt mà bạn có thể trỏ thẳng về node của riêng mình."
+        "body": "Tự mình đọc và biên dịch toàn bộ hạ tầng: lotusd (C++ và Rust), trình lập chỉ mục Chronik nhúng sẵn, lotus-compiler và Vase. Kiểm tra SHA256SUMS công khai, chạy các vector kiểm thử giao thức, hoặc tự biên dịch từ mã nguồn trên Linux, macOS hay ARM64."
       },
       "card4": {
         "title": "Tự tay kiểm chứng",
-        "body": "Mở Vase ngay trên trình duyệt—không kho ứng dụng, không bên lưu ký, không tài khoản ngân hàng, không khóa đóng băng như USDT. Thanh toán dưới một giây, mã thanh toán tái sử dụng, không yêu cầu số điện thoại hay email trên Rapture, khóa lưu cục bộ trên trình duyệt trỏ về node của riêng bạn, và các covenant đa chữ ký gốc được xác minh trước khi bạn bấm Gửi."
+        "body": "Mở Vase trực tiếp trong trình duyệt mà không cần kho ứng dụng, tài khoản ngân hàng, bên lưu ký hay khóa đóng băng kiểu USDT. Bạn có thanh toán hoàn tất dưới một giây, mã thanh toán tái sử dụng, khóa lưu cục bộ trên trình duyệt trỏ về node riêng của bạn, và các covenant đa chữ ký gốc được kiểm tra trước khi bạn bấm Gửi."
       }
     },
     "whatComes": {
@@ -265,15 +265,15 @@
       "more": "Đọc toàn bộ Tầm nhìn →",
       "card1": {
         "title": "Một khoản lương đủ xây dựng cuộc sống trở lại",
-        "body": "Một công việc lương thiện đủ lo nhà cửa, thực phẩm và khoảng thở thực sự—không phải làm hai việc một lúc, đánh cược tiền tiết kiệm trên Kalshi hay ngập trong nợ nần chỉ để đứng yên tại chỗ."
+        "body": "Một công việc lương thiện đủ lo nhà cửa, thực phẩm và khoảng thở thực sự cho cuộc sống. Không ai đáng phải cày hai việc cùng một tài khoản Kalshi chỉ để chạy kịp tiền thuê nhà."
       },
       "card2": {
-        "title": "Khoản tiết kiệm không bốc hơi—và đồng tiền không ai có thể đóng băng",
+        "title": "Tiết kiệm giữ nguyên giá trị, và tiền mặt không ai đóng băng được",
         "body": "Đồng tiền của bạn không nên bốc hơi giá trị trong lúc bạn ngủ, và việc gửi tiền về nhà không nên bị cắt phế ngay từ đầu. Tiền mặt không ai có thể in cho mất giá, cắt xén hay đóng băng."
       },
       "card3": {
         "title": "Một lối thoát tiền tệ buộc hệ thống phải kỷ luật",
-        "body": "Lotus không cần thay thế mọi đồng tiền quốc gia để thay đổi tất cả. Một khi đủ nhiều người dân bình thường có một lối thoát thực sự, chi tiêu được ngay—không ngân hàng đứng giữa, không nút tắt nguồn của tập đoàn—chính phủ không còn có thể âm thầm hút cạn tiền lương của bạn để nuôi thâm hụt và chiến tranh bất tận."
+        "body": "Lotus không cần thay thế mọi đồng nội tệ mới trở nên quan trọng. Một khi đủ nhiều người bình thường nắm trong tay một lối thoát có thể chi tiêu ngay mà không có ngân hàng chắn giữa hay công tắc tắt từ doanh nghiệp, các chính phủ không còn có thể âm thầm rút ruột đồng lương của bạn để nuôi thâm hụt và chiến tranh bất tận."
       },
       "card4": {
         "title": "Một tầm nhìn dài hơn cho gia đình, cộng đồng và hành tinh",
@@ -282,20 +282,20 @@
       "joinLine": "Chúng tôi không cần một triệu người đứng xem. Chúng tôi cần 300 người đầu tiên cùng xây dựng. Một trong số đó có thể là bạn."
     },
     "products": {
-      "heading": "Thanh toán và trò chuyện—không qua kẻ gác cổng.",
+      "heading": "Thanh toán và trò chuyện không cần người gác cổng.",
       "vase": {
         "subtitle": "Thanh toán hằng ngày & kiều hối",
-        "body": "Thanh toán tức thì bằng mã QR, mã thanh toán và chuyển tiền kiều hối cho giao dịch tiền mặt ngang hàng hằng ngày—bao gồm cả thu nhập tự do không thể bị đóng băng mà không cần ngân hàng gác cổng hay bảng tin mạng xã hội công khai. Tự động xác minh chính xác quy tắc và phí tối đa trước khi bạn bấm Gửi.",
+        "body": "Thanh toán tức thì bằng mã QR, mã thanh toán và chuyển tiền xuyên biên giới cho chi tiêu hằng ngày, bao gồm cả thu nhập làm tự do không lo bị đóng băng mà chẳng cần ngân hàng gác cổng hay bảng tin mạng xã hội công khai. Vase xác minh chính xác các quy tắc và mức phí tối đa trước khi bạn bấm Gửi.",
         "cta": "Mở Vase Web"
       },
       "rapture": {
         "subtitle": "Trò chuyện riêng tư & tiền tệ",
-        "body": "Nhắn tin mã hóa riêng tư và diễn đàn cộng đồng tích hợp thanh toán XPI gốc cùng tem chống thư rác—không quảng cáo, không giám sát doanh nghiệp, không nút tắt nguồn.",
+        "body": "Nhắn tin mã hóa riêng tư và diễn đàn cộng đồng tích hợp thanh toán XPI gốc cùng tem chống rác, xây dựng hoàn toàn không quảng cáo, không giám sát doanh nghiệp và không công tắc tắt.",
         "cta": "Khám phá Rapture"
       },
       "explorer": {
         "subtitle": "Theo dõi giao dịch",
-        "body": "Kiểm tra trực tiếp các giao dịch Lotus—xem chính xác số tiền, mức phí và xác nhận khối.",
+        "body": "Tự mình tra cứu các giao dịch Lotus trực tiếp và kiểm chứng chính xác số tiền, mức phí cùng xác nhận khối.",
         "ctaPublic": "Mở Lotus Explorer",
         "ctaRecorded": "Xem một giao dịch mẫu"
       }
@@ -303,27 +303,27 @@
     "ecosystem": {
       "heading": "Xây dựng trên Lotus",
       "more": "Xem toàn bộ hệ sinh thái →",
-      "intro": "Các ứng dụng thực tế đang được xây dựng trên thanh toán Lotus, token gốc và hợp đồng thông minh—từ học tập, nạp điện thoại đến nhắn tin riêng tư và hoán đổi không lưu ký.",
+      "intro": "Các ứng dụng thực tế đã và đang được xây dựng trên nền thanh toán, token gốc và hợp đồng thông minh của Lotus, từ học tập lặp lại ngắt quãng, nạp thẻ điện thoại cho đến nhắn tin riêng tư và hoán đổi không lưu ký.",
       "learngains": {
         "subtitle": "Học tập & nhận XPI",
-        "body": "Nền tảng học thích ứng miễn phí với lặp lại ngắt quãng và toán học tương tác—có chế độ tùy chọn thưởng trực tiếp bằng XPI khi bạn học.",
+        "body": "Học tập thích ứng miễn phí dựa trên phương pháp lặp lại ngắt quãng và toán học sinh tự động. Bật chế độ Kiếm XPI để được trả trực tiếp bằng Lotus trong lúc học.",
         "cta": "Truy cập learngains.com ↗"
       },
       "rapture": {
         "subtitle": "Nhắn tin riêng tư & tiền tệ",
-        "body": "Nhắn tin mã hóa riêng tư và diễn đàn cộng đồng theo phong cách Signal/Telegram với thanh toán XPI bản địa cùng tem chống spam — loại bỏ thư rác mà không cần quảng cáo hay thuật toán.",
+        "body": "Nhắn tin mã hóa và diễn đàn cộng đồng theo phong cách Signal và Telegram, tích hợp thanh toán XPI gốc cùng tem chống rác, chặn đứng tin rác mà không cần quảng cáo hay thuật toán.",
         "cta": "Khám phá Rapture →"
       },
       "topup": {
         "subtitle": "Nạp điện thoại, dữ liệu & thẻ quà tặng",
-        "body": "Cửa hàng không cần tài khoản để nạp tiền điện thoại, gói dữ liệu, hóa đơn trả trước, eSIM du lịch và thẻ quà tặng—thanh toán trực tiếp bằng XPI qua Vase.",
+        "body": "Cửa hàng không cần tài khoản để nạp tiền điện thoại trả trước, dữ liệu di động, hóa đơn tiện ích, eSIM du lịch và thẻ quà tặng khép kín, thanh toán trực tiếp bằng XPI qua Vase.",
         "cta": "Thanh toán trực tiếp bằng XPI qua Vase"
       }
     },
     "bridge": {
       "eyebrow": "Cùng biến điều này thành hiện thực",
       "heading": "Chúng tôi không cần hàng triệu khán giả. Chúng tôi cần vài trăm người đầu tiên.",
-      "intro": "Mọi bước ngoặt thực sự đều bắt đầu từ một thiểu số nhỏ kiên định, không chấp nhận cuộc chơi bị gian lận—những người đào, kỹ sư, người tổ chức và nhà xây dựng sẵn sàng bỏ thời gian thực để biến điều này thành điều không thể phủ nhận.",
+      "intro": "Mọi chuyển dịch thực sự đều bắt đầu từ một thiểu số nhỏ bé nhưng kiên định, từ chối chơi theo luật bịp: những thợ đào, kỹ sư, người tổ chức cộng đồng và hàng xóm sẵn sàng bỏ công sức thực sự để biến điều này thành không thể chối cãi.",
       "try": {
         "eyebrow": "01 · Đào & kiểm chứng",
         "title": "Chạy một node và tự đào đồng tiền của bạn",
@@ -335,22 +335,22 @@
       },
       "build": {
         "eyebrow": "02 · Xây dựng công khai",
-        "title": "Phát triển trên hạ tầng mã nguồn mở—không cổ đông VC",
-        "body": "Xây dựng ví, công cụ thương mại địa phương, token gốc và covenant trên lotusd, Chronik và trình biên dịch chi phí tĩnh của chúng tôi. Không cần xin phép, không bảng cổ đông VC, và quỹ hàng hóa công do chính người dùng điều hướng bằng lá phiếu.",
+        "title": "Xây dựng trên hạ tầng mã nguồn mở không có danh sách cổ đông VC",
+        "body": "Xây dựng ví, công cụ thương mại địa phương, token gốc và covenant trên lotusd, Chronik cùng trình biên dịch chi phí tĩnh của chúng tôi. Bất kỳ ai cũng có thể xây dựng không cần xin phép, không dính cổ đông VC, và người dùng trực tiếp bỏ phiếu điều hướng nguồn tài trợ hàng hóa công.",
         "ctaPortal": "Cổng nhà phát triển",
         "ctaQuickstart": "Chạy hướng dẫn nhanh"
       },
       "seed": {
         "eyebrow": "03 · Gieo mầm vòng tròn địa phương",
-        "title": "Bắt đầu với 3–5 người bạn thực sự quen biết",
-        "body": "Tiền chỉ sống khi nó lưu thông. Tặng 1% mỗi tháng cho hàng xóm hoặc hội nhóm của bạn, in tờ rơi và nhãn dán để trao tận tay, và dựng nên vòng tuần hoàn địa phương thực sự đầu tiên ngay tại thành phố của bạn.",
+        "title": "Bắt đầu với 3 đến 5 người bạn thực sự quen",
+        "body": "Tiền chỉ thực sự sống dậy khi nó được trao tay. Hãy tặng 1% mỗi tháng cho hàng xóm hoặc nhóm sinh hoạt của bạn. In tờ rơi để trao tay trực tiếp và khởi động một vòng tuần hoàn địa phương thực thụ ngay tại thành phố của bạn.",
         "cta": "Đọc Kế hoạch hành động →",
         "flyersCta": "In tờ rơi & nhãn dán"
       },
       "rally": {
         "eyebrow": "04 · Có mặt",
         "title": "Tìm những người khác đang xây dựng điều này ngay lúc này",
-        "body": "Cùng chúng tôi đảm nhận một phần việc thực tế trên Discord, Telegram hoặc GitHub.",
+        "body": "Chúng tôi phối hợp trên Discord, Telegram và GitHub. Hãy ghé vào, kể cho chúng tôi biết bạn đang xây dựng hay tổ chức điều gì, và nhận lấy một phần việc.",
         "cta": "Tham gia cộng đồng"
       }
     },
@@ -364,11 +364,11 @@
     "labs": {
       "heading": "Tự kiểm chứng bài toán",
       "more": "Mở phòng thí nghiệm cạnh tranh →",
-      "intro": "Đừng tin lời chúng tôi. Tự chạy 3 mô phỏng tiền tệ của chúng tôi. Dữ liệu thực từ 7 quốc gia. Chúng tôi thậm chí đã tạo sẵn các kịch bản mà Lotus thất bại.",
+      "intro": "Đừng chỉ tin lời chúng tôi. Hãy tự mình chạy cả 3 mô phỏng tiền tệ trên dữ liệu thực từ 7 quốc gia, bao gồm cả những kịch bản cài sẵn mà ở đó Lotus thua cuộc.",
       "credit": {
         "eyebrow": "Mô phỏng 400 hộ gia đình",
         "title": "Vì sao tiền tín dụng tạo bẫy nợ",
-        "body": "Điều chỉnh lãi suất, thâm hụt và độ trễ chính sách để quan sát các hộ gia đình mô phỏng giao dịch song song với Lotus—ngay cả khi ngân hàng chi tiêu lại 100% lợi nhuận.",
+        "body": "Điều chỉnh lãi suất, thâm hụt và độ trễ chính sách để quan sát các hộ gia đình mô phỏng giao thương song song với Lotus, ngay cả khi ngân hàng chi tiêu ngược lại 100% lợi nhuận của họ.",
         "cta": "Mở phòng thí nghiệm tín dụng →"
       },
       "bitcoin": {
@@ -380,24 +380,24 @@
       "competition": {
         "eyebrow": "USD vs. BTC vs. XPI",
         "title": "Khi nào tiền tiêu dùng thực sự đổi ngôi?",
-        "body": "Bắt đầu hôm nay từ 0% XPI. Điều chỉnh lạm phát, mức độ bám chặt thói quen của mọi người và tốc độ người mới tham gia để thấy khi nào giao dịch hằng ngày đảo chiều—và khi nào tiền pháp định vẫn giữ thế.",
+        "body": "Bắt đầu ngay hôm nay từ mức 0% XPI. Điều chỉnh lạm phát, mức độ bám víu thói quen của mọi người và tốc độ người mới tham gia để xem khi nào giao dịch hằng ngày đảo chiều và khi nào tiền pháp định vẫn trụ vững.",
         "cta": "Mở phòng thí nghiệm cạnh tranh →"
       }
     },
     "closing": {
       "line": "Không tường thu phí. Không đào trước, không quỹ VC, không phí tham gia. Bạn tự đào, bạn tự giữ khóa.",
-      "sub": "Mainnet ra mắt vào tiết Đông chí—21/12/2026 lúc 20:50 UTC. Mở Vase ngay hôm nay để đào trên testnet công khai chỉ trong ~5 phút.",
+      "sub": "Mainnet khởi chạy vào ngày Đông Chí, 21 tháng 12 năm 2026 lúc 20:50 UTC. Mở Vase ngay hôm nay và đào thử trên testnet công khai trong khoảng 5 phút.",
       "ctaMine": "Bắt đầu đào miễn phí trên Vase (~5 phút) →"
     }
   },
   "whyLotus": {
     "pageTitle": "Vì sao chọn Lotus (XPI)",
-    "metaDescription": "Vì sao Lotus (XPI) là đồng tiền mã hóa Proof-of-Work và tiền mặt số mà mọi người thực sự có thể chọn: tức thì, an toàn khi bấm, không thể âm thầm lạm phát và khởi đầu bằng việc trao tặng.",
+    "metaDescription": "Vì sao Lotus (XPI) là tiền mặt kỹ thuật số Proof-of-Work mà người bình thường thực sự dùng được: hoàn tất dưới một giây, đầu ra ví được xác minh sẵn, nguồn cung neo theo công sức và vào cuộc với 0 USD.",
     "status": "Tiền mặt kỹ thuật số Proof-of-Work ngang hàng",
     "heading": "Vì sao chọn Lotus?",
     "lead1": "Phần lớn tiền tệ ngày nay đi vào lưu thông dưới dạng khoản vay ngân hàng có lãi suất, âm thầm đánh thuế các gia đình lao động đến mức chỉ đủ sống qua từng cuối tuần. Bitcoin đã chứng minh tiền tệ không cần xin phép có thể vận hành, nhưng giới hạn khối nhỏ hẹp và các cú cắt giảm phần thưởng đột ngột đã biến nó thành thứ người ta tích trữ thay vì chi tiêu.",
     "lead2Strong": "Lotus (XPI) là lối thoát không đào trước, không VC mà ai cũng có thể tham gia miễn phí",
-    "lead2After": "—thậm chí chỉ bằng cách đào trên máy tính của bạn—kết hợp phát hành Proof-of-Work neo theo công sức thực, độ hoàn tất dưới một giây của Snowstorm và sự chắc chắn ở cấp ví để lao động chân chính cùng tiết kiệm bền bỉ giữ nguyên giá trị.",
+    "lead2After": ", bắt đầu ngay trên chính máy tính của bạn. Giao thức kết hợp cơ chế phát hành Proof-of-Work neo theo công sức, độ hoàn tất dưới một giây của Snowstorm và bước xác minh ví ngay từ đầu để lao động chân chính cùng khoản tiết kiệm bền bỉ giữ nguyên giá trị.",
     "cta": {
       "tryVase": "Mở Vase Web ↗",
       "whyNotBitcoin": "Vì sao không phải Bitcoin?",
@@ -406,16 +406,16 @@
       "vision": "Đọc Tầm nhìn"
     },
     "promises": {
-      "heading": "Điều làm Lotus khác biệt bằng ngôn ngữ dễ hiểu",
+      "heading": "Điều làm nên sự khác biệt của Lotus, nói thẳng không thuật ngữ",
       "card1": {
         "title": "Ví của bạn nói đúng sự thật",
-        "bodyBefore": "Quy tắc chi tiêu, đầu ra và phí tối đa của từng đồng coin được xác minh ",
+        "bodyBefore": "Ví của bạn kiểm tra quy tắc chi tiêu, đầu ra chính xác và mức phí tối đa ",
         "bodyStrong": "trước khi",
-        "bodyAfter": " bạn bấm Gửi. Không ký mù, không bị rút cạn bất ngờ."
+        "bodyAfter": " bạn bấm Gửi. Bạn thấy rõ mình đang ký điều gì ngay từ đầu, nên không gì có thể bất ngờ rút cạn số dư của bạn."
       },
       "card2": {
         "title": "Không bao giờ mất phí cho giao dịch lỗi",
-        "body": "Giới hạn thực thi tĩnh giúp ví biết giao dịch có thành công hay không trước khi phát lên mạng—không mất phí gas cho giao dịch bị hoàn tác."
+        "body": "Giới hạn thực thi tĩnh cho phép ví chứng minh giao dịch sẽ thành công trước khi phát lên mạng. Bạn không bao giờ bị đốt phí cho một lệnh hoàn tác dang dở."
       },
       "card3": {
         "title": "Không ai kiểm soát máy in tiền",
@@ -423,7 +423,7 @@
       },
       "card4": {
         "title": "Ly cà phê của bạn không phải chờ",
-        "body": "Các giao dịch độc lập được xác minh song song trên nhiều nhân CPU và hoàn tất trong vài giây nhờ cơ chế hoàn tất nhanh—không phải mười phút."
+        "body": "Các node xác minh song song những giao dịch độc lập trên nhiều nhân CPU, và độ hoàn tất Snowstorm xác nhận chúng trong vài giây thay vì mười phút."
       },
       "card5": {
         "title": "Phí dưới một xu, kể cả giờ cao điểm",
@@ -431,25 +431,25 @@
       },
       "card6": {
         "title": "Bắt đầu bằng trao tặng, không xả hàng",
-        "body": "Thay vì bắt bạn mua trước, Lotus bắt đầu bằng món quà—đưa số dư đầu tiên vào tay mọi người để xây dựng vòng trao đổi thực tế từ ngày đầu."
+        "body": "Không ai bảo bạn phải chuyển tiền lên sàn trước. Lotus lan tỏa qua việc tự đào trên phần cứng của chính bạn và tặng số dư khởi đầu cho hàng xóm để giao thương địa phương thực sự diễn ra ngay từ ngày đầu."
       }
     },
     "whyNotBitcoin": {
       "eyebrow": "Kỹ thuật giao thức",
       "heading": "Vì sao không phải Bitcoin?",
-      "intro": "Bitcoin đã chứng minh tiền mặt điện tử ngang hàng có thể vận hành không cần ngân hàng trung ương. Lotus giữ lại nền tảng vững chắc nhất của Bitcoin — Proof-of-Work không cần cấp phép và mô hình UTXO — đồng thời giải quyết tận gốc những giới hạn cấu trúc mà Bitcoin không thể thay đổi nếu không phá vỡ tương thích ngược:",
+      "intro": "Bitcoin đã chứng minh tiền mặt điện tử ngang hàng hoạt động được mà không cần ngân hàng trung ương. Lotus giữ lại những nền tảng vững chắc nhất của Bitcoin (Proof-of-Work không cần xin phép và hạch toán UTXO) đồng thời khắc phục những giới hạn cấu trúc mà Bitcoin không thể sửa nếu không phá vỡ tính tương thích ngược:",
       "card6": {
         "label": "Điều gì đã thay đổi và vì sao:",
-        "body": "Các lần giảm một nửa cố định bốn năm một lần của Bitcoin đẩy trợ cấp khối về không bất kể nhu cầu của mạng, khiến chuỗi dễ bị fee-sniping và mất ổn định an ninh về lâu dài khi phí chiếm phần lớn phần thưởng. Lotus trả một phần thưởng đuôi lâu dài dựa trên căn bậc hai của bằng chứng công việc, đo so với đường trung bình động hai năm của chính nó, nên phần thưởng đuôi đi ngược các dao động của công việc khai thác mà không tăng vĩnh viễn khi phần cứng cải tiến, đồng thời đốt 50% phí cơ bản cùng các khoản phụ phí tắc nghẽn {cu} tăng theo đường parabol — gắn động lực của thợ đào với chi phí xác minh mà không cần ủy ban trung ương hay nguồn cấp giá nào."
+        "body": "Chu kỳ halving 4 năm cố định của Bitcoin kéo phần thưởng khối về 0 bất chấp nhu cầu mạng lưới, đẩy chuỗi vào nguy cơ tranh phí (fee-sniping) và bất ổn bảo mật dài hạn khi phí giao dịch chiếm ưu thế. Lotus trả một phần thưởng đuôi bền vững theo căn bậc hai của lượng proof-of-work đo so với đường trung bình động hai năm của chính nó, nhờ vậy phần thưởng đuôi tự tiết chế trước biến động công suất đào mà không tăng vĩnh viễn khi phần cứng mạnh lên. Giao thức đồng thời đốt 50% phí cơ bản cộng với phụ phí tắc nghẽn parabol theo {cu}, gắn kết động lực thợ đào với chi phí xác minh mà không cần ủy ban trung ương hay oracle giá."
       },
       "card7": {
         "label": "Điều gì đã thay đổi và vì sao:",
-        "body": "Ví nhẹ của Bitcoin phải tải toàn bộ header theo thứ tự hoặc tin vào các checkpoint ghi cứng trong mã, còn bụi bị bỏ quên thì nằm mãi trong tập UTXO. Mỗi khối Lotus, thông qua state root trong header 134 byte, cam kết với một cây Merkle duy nhất có hình dạng cố định bao trùm mọi hash khối trước đó ({historyRoot}), nên bất kỳ khối nào trong quá khứ cũng được chứng minh bằng một đường dẫn logarit, không cần các bằng chứng gộp đỉnh mà Merkle Mountain Range đòi hỏi. Mỗi đầu ra còn mang một tuổi thọ được trả bằng phí của giao dịch tạo ra nó, nên bụi không được gia hạn sẽ hết hạn và bị quét khỏi tập."
+        "body": "Ứng dụng nhẹ của Bitcoin buộc phải tải tuần tự mọi tiêu đề khối hoặc tin vào các mốc kiểm tra mã hóa cứng, còn những khoản bụi (dust) bị bỏ rơi thì nằm mãi trong tập UTXO. Mỗi khối Lotus cam kết, thông qua gốc trạng thái trong tiêu đề 134 byte của nó, vào một cây Merkle cố định hình dạng bao trùm toàn bộ mã băm của các khối trước đó ({historyRoot}), nên bất kỳ khối quá khứ nào cũng có thể được chứng minh bằng một đường dẫn logarit duy nhất mà không cần các bằng chứng gom đỉnh như Merkle Mountain Range. Mỗi đầu ra cũng có thời hạn tồn tại được trả bằng phí của giao dịch tạo ra nó, vì thế bụi không được gia hạn sẽ hết hạn và tự động dọn sạch khỏi tập UTXO."
       }
     },
     "chainMatrix": {
       "heading": "So sánh Lotus với các chuỗi khối khác",
-      "intro": "Mỗi chuỗi khối đều có những đánh đổi kỹ thuật thực tế. Dưới đây là so sánh khách quan giữa Lotus với Bitcoin, Ethereum, Solana và Bitcoin Cash / eCash trên các tiêu chí quan trọng nhất cho thanh toán hằng ngày, ví và hợp đồng thông minh:",
+      "intro": "Chọn bất kỳ mạng thanh toán nào là bạn thừa kế toàn bộ đánh đổi thiết kế của nó. Dưới đây là so sánh trực diện giữa Lotus với Bitcoin, Ethereum, Solana và Bitcoin Cash / eCash về phí, độ hoàn tất, độ an toàn ví và nguồn cung tiền tệ:",
       "columns": {
         "network": "Mạng lưới / hệ thống",
         "tps": "TPS lý thuyết",
@@ -469,12 +469,12 @@
       "heading": "Trải nghiệm trong 30 giây",
       "bodyBefore": "Đọc về một đồng tiền tốt hơn chỉ giúp bạn hiểu một phần. Hãy mở ",
       "bodyStrong": "Vase Web",
-      "bodyAfter": " trên bất kỳ trình duyệt nào mà không cần cài đặt hay đăng ký. Đào trên chính máy tính của bạn, nhờ một người bạn tặng số dư khởi đầu hoặc tự chạy full node từ mã nguồn.",
+      "bodyAfter": " trực tiếp trong trình duyệt mà không cần cài ứng dụng hay tạo tài khoản. Tự đào trên máy tính của bạn, nhờ bạn bè tặng số dư khởi đầu, hoặc tự biên dịch full node từ mã nguồn.",
       "openVase": "Mở Vase Web ↗",
       "getStarted": "Hướng dẫn bắt đầu"
     },
     "closingCta": {
-      "heading": "Đừng chỉ nghe chúng tôi nói — hãy tự thử trong 30 giây",
+      "heading": "Đừng chỉ tin lời chúng tôi. Tự thử trong 30 giây.",
       "body": "Mở Vase Web ngay trên trình duyệt mà không cần cài đặt hay đăng ký, kiểm tra từng đầu ra và phí trước khi ký, hoặc đọc toàn bộ đặc tả giao thức.",
       "openVase": "Mở Vase Web ↗",
       "getStarted": "Hướng dẫn bắt đầu",
@@ -483,9 +483,9 @@
     "stakes": {
       "eyebrow": "Vì sao tiền hỏng gây hại sâu hơn chiếc ví của bạn",
       "heading": "Thiếu thốn thu hẹp tầm nhìn con người",
-      "body1": "Các nghiên cứu bình duyệt trên Science (Mani et al. 2013; Haushofer & Fehr 2014) và Quarterly Journal of Economics (Becker & Mulligan 1997; Falk et al. 2018) cho thấy áp lực tài chính kéo dài và lạm phát rút ngắn tầm nhìn thời gian.",
-      "body2": "Khi hệ thống tiền tệ đẩy gia đình vào bấp bênh kéo dài, hệ quả vượt xa tài khoản ngân hàng: niềm tin xã hội giảm, lập gia đình chậm lại, áp lực tội phạm tăng, sức khỏe trẻ sơ sinh kém hơn và khai thác môi trường ngắn hạn.",
-      "honest": "Giới hạn trung thực: tiền lành mạnh không tự giải quyết mọi vấn đề nhân loại, nhưng gỡ bỏ lực cản âm thầm chống lại người sống bằng lao động.",
+      "body1": "Các nghiên cứu bình duyệt trên Science (Mani et al. 2013, Haushofer & Fehr 2014) và Quarterly Journal of Economics (Becker & Mulligan 1997, Falk et al. 2018) chỉ ra rằng áp lực tài chính kéo dài và lạm phát trực tiếp rút ngắn tầm nhìn thời gian, buộc các gia đình phải đánh đổi ngày mai chỉ để sống sót qua tuần này.",
+      "body2": "Khi hệ thống tiền tệ cứ ghì chặt các hộ lao động bên bờ vực, tổn hại lan rộng vượt xa con số trong tài khoản ngân hàng. Niềm tin xã hội xói mòn, các gia đình trì hoãn kết hôn và sinh con, áp lực tội phạm gia tăng, tỷ lệ sống sót của trẻ sơ sinh suy giảm và tình trạng khai thác sinh thái ngắn hạn tăng tốc.",
+      "honest": "Tiền tệ lành mạnh tự nó sẽ không giải quyết mọi vấn đề của nhân loại, và chúng tôi sẽ không giả vờ như vậy. Điều một quy tắc tiền tệ mở, neo theo công sức có thể làm là chấm dứt việc âm thầm chống lại những người kiếm sống bằng sức lao động.",
       "ctaCredit": "Khám phá mô phỏng tín dụng",
       "ctaBitcoin": "Khám phá mô phỏng Bitcoin",
       "ctaCompetition": "Khám phá USD vs. BTC vs. XPI"
@@ -571,7 +571,7 @@
     "step1": {
       "title": "Mở Vase Web trên trình duyệt của bạn",
       "bodyStrong": "Vase Web",
-      "bodyAfter": " là ví trình duyệt chính thức của Lotus—chạy trực tiếp ngay trên trình duyệt mà không cần tải về. Hãy mở ví trong một tab thông thường (không dùng chế độ Ẩn danh), ghi chép mã khôi phục giấy trước khi xóa dữ liệu trình duyệt, và thực hành không rủi ro (khóa của bạn chỉ nằm cục bộ trên trình duyệt; tài khoản Citizens tùy chọn không bao giờ giữ hay khôi phục được khóa).",
+      "bodyAfter": " là ví trình duyệt chính thức của Lotus. Không cần tải gì cả, chỉ mở trong một thẻ trình duyệt. Hãy dùng cửa sổ thường (không ẩn danh), chép Mã khôi phục ra giấy trước khi xóa dữ liệu trình duyệt, và trải nghiệm thoải mái mà không rủi ro tiền bạc. Khóa riêng nằm gọn trên máy của bạn, và đăng nhập Citizens (tùy chọn) không bao giờ chạm tới hay khôi phục được chúng.",
       "ctaOpen": "Mở Vase Web ↗",
       "ctaCompare": "So sánh các ví",
       "previewCloud": "Mở bản xem trước đám mây Vase Web",
@@ -583,7 +583,7 @@
       "bodyCitizens": "Citizens",
       "bodyMiddle": " miễn phí, kết nối địa chỉ ",
       "bodyVase": "Vase",
-      "bodyAfter": " và đào XPI trực tiếp trên trình duyệt máy tính bàn hoặc laptop của bạn (yêu cầu WebGPU; người dùng di động có thể nhận quà khởi đầu). Citizens hoàn toàn tùy chọn—đây là ứng dụng network-state của chúng tôi cho biểu quyết linh hoạt, quyền lợi thành viên và hỗ trợ nhà phát triển cốt lõi. Chạy node độc lập và đào PoW không cần bất kỳ tài khoản nào.",
+      "bodyAfter": " của bạn, rồi đào XPI ngay từ trình duyệt máy tính để bàn hoặc laptop (cần WebGPU; trên điện thoại bạn có thể nhờ bạn bè tặng số dư khởi đầu). Citizens là tùy chọn. Đó là ứng dụng network-state của chúng tôi để bỏ phiếu ủy quyền linh hoạt, nhận quyền lợi thành viên và ủng hộ đội ngũ phát triển lõi. Chạy node độc lập hay đào PoW hoàn toàn không cần tài khoản.",
       "ctaSignUp": "Tham gia Citizens & bắt đầu đào",
       "ctaConnect": "Kết nối địa chỉ Vase",
       "friendLabel": "Hoặc nhờ một người bạn:",
@@ -600,19 +600,19 @@
       "title": "Gửi thanh toán cho bạn bè (hoặc xem giao dịch hoàn tất)",
       "bodyBefore": "Xin địa chỉ nhận Lotus của bạn bè rồi dán hoặc quét mã vào mục ",
       "bodySend": "Gửi",
-      "bodyAfter": ". Vase sẽ xác minh chính xác số tiền họ nhận được và mức phí mạng tối đa trước khi bạn đồng ý. Khi đã xác nhận trên chuỗi, giao dịch là hoàn tất vĩnh viễn.",
+      "bodyAfter": ". Trước khi bất kỳ đồng nào rời khỏi ví, Vase hiển thị chính xác khoản tiền đi ra và giới hạn trần phí mạng. Một khi đã xác nhận trên chuỗi, giao dịch đó là hoàn tất.",
       "ctaExplorer": "Theo dõi xác nhận trên Explorer"
     },
     "faq": {
       "pageTitle": "Câu hỏi thường gặp",
-      "metaDescription": "Giải đáp các câu hỏi thường gặp về Lotus (XPI), ví, đào coin, kháng lượng tử, chính sách tiền tệ và Lotus Legacy.",
+      "metaDescription": "Những câu hỏi thường gặp về Lotus (XPI): ví, đào trên trình duyệt, kháng lượng tử, chính sách tiền tệ và Lotus Legacy.",
       "eyebrow": "Giải đáp",
       "heading": "Câu hỏi thường gặp",
       "readFaq": "Đọc Câu hỏi thường gặp",
-      "lead": "Câu trả lời thẳng thắn về cách sử dụng Lotus, đào trên máy tính của bạn, khả năng kháng lượng tử và cách giao thức hoạt động.",
+      "lead": "Những điều mọi người thực sự hay hỏi về cách dùng Lotus, đào trên phần cứng nhàn rỗi, khả năng kháng lượng tử và cách giao thức vận hành.",
       "whatIsLotus": {
         "question": "Lotus (XPI) là gì?",
-        "body": "Lotus (XPI) là mạng tiền mặt kỹ thuật số ngang hàng dùng Proof-of-Work, được xây dựng cho thanh toán hằng ngày, token gốc và hợp đồng thông minh an toàn. Giao dịch đạt tính chung cuộc dưới một giây nhờ Snowstorm, nguồn cung được điều tiết theo độ khó khai thác thay vì ủy ban trung ương, và ví của bạn xác minh mọi quy tắc chi tiêu trước khi ký."
+        "body": "Lotus (XPI) là tiền mặt Proof-of-Work cho chi tiêu hằng ngày, token gốc và hợp đồng thông minh an toàn. Snowstorm hoàn tất giao dịch trong chưa đầy một giây, độ khó đào quyết định mức phát hành thay cho ủy ban, và ví của bạn kiểm tra mọi quy tắc chi tiêu trước khi bạn ký."
       },
       "vsBitcoin": {
         "question": "Lotus khác gì so với Bitcoin?",
@@ -620,27 +620,27 @@
       },
       "howToGetXpi": {
         "question": "Làm sao để nhận hoặc khai thác XPI?",
-        "body": "Nhận XPI từ một người bạn trong Vase Web, đào trực tiếp trên trình duyệt hỗ trợ WebGPU qua trình đào Citizens không lưu ký (tùy chọn), hoặc chạy node Lotus mã nguồn mở từ trang Tải xuống mà không cần tài khoản. Không đào trước, không phân bổ cho VC."
+        "body": "Nhờ một người bạn gửi XPI vào địa chỉ Vase Web của bạn, hoặc đào trên trình duyệt hỗ trợ WebGPU qua trình đào Citizens không lưu ký (tùy chọn). Muốn hoàn toàn không cần tài khoản? Tải node Lotus mã nguồn mở tại mục Tải xuống và tự đào trực tiếp. Không hề có đào trước hay phần chia cho VC."
       },
       "whichWallet": {
         "question": "Tôi nên dùng ví nào cho Lotus (XPI)?",
-        "body": "Vase Web chạy trực tiếp trên mọi trình duyệt hiện đại mà không cần cài đặt và giữ khóa ngay trên thiết bị của bạn. Vase Mobile (iOS và Android) cùng Rapture (máy tính và web) đang được phát triển tích cực—xem trang Ví để biết trạng thái mới nhất."
+        "body": "Vase Web chạy ngay trong mọi trình duyệt hiện đại mà không cần cài đặt, giữ khóa hoàn toàn trên thiết bị của bạn. Vase Mobile (iOS và Android) cùng Rapture (máy tính và web) vẫn đang được phát triển. Xem trang Ví để theo dõi tiến độ hiện tại."
       },
       "vsStablecoins": {
         "question": "Tại sao chọn Lotus thay vì USDT hay USDC?",
-        "body": "Stablecoin neo theo USD thừa hưởng cả lạm phát của đồng đô la Mỹ lẫn quyền đóng băng của doanh nghiệp—nhà phát hành có thể đưa bất kỳ địa chỉ nào vào danh sách đen theo lệnh, và các mạng như Tron còn bắt bạn nắm giữ thêm một token phí gas riêng chỉ để chuyển chính tiền của mình. Lotus là tiền mặt ngang hàng gốc, không thể đóng băng, không có nhà phát hành, không cần token gas riêng, với cơ chế Proof-of-Work không đào trước mà ai cũng có thể đào miễn phí."
+        "body": "Stablecoin neo theo đô la thừa hưởng cả lạm phát đồng USD lẫn khóa đóng băng của doanh nghiệp. Đơn vị phát hành có thể đưa địa chỉ vào danh sách đen theo lệnh, còn các chuỗi như Tron buộc bạn giữ thêm một token gas riêng chỉ để tiêu tiền của chính mình. Lotus là đồng tiền gốc không thể đóng băng với cơ chế đào Proof-of-Work mở mà ai cũng chạy được, không cần bên phát hành hay token gas riêng."
       },
       "miningSafety": {
         "question": "Đào trong thời gian rảnh có làm hỏng máy tính hay khiến hóa đơn tiền điện tăng vọt không?",
-        "body": "Không—việc đào trên trình duyệt chạy bên trong tab WebGPU được cô lập của trình duyệt và dừng ngay lập tức khi bạn đóng tab. Bạn toàn quyền kiểm soát thời điểm chạy, chỉ dùng một phần điện năng nhàn rỗi trên phần cứng bạn đã có sẵn."
+        "body": "Không. Việc đào trên trình duyệt nằm gọn trong một thẻ WebGPU cách ly và dừng ngay lập tức khi bạn đóng thẻ. Bạn tự chọn lúc chạy, chỉ tiêu hao một chút điện năng dư trên phần cứng bạn sẵn có."
       },
       "scamsAndRecovery": {
         "question": "Làm sao để tránh lừa đảo, và chuyện gì xảy ra nếu tôi xóa trình duyệt hoặc mất điện thoại?",
-        "body": "Ba quy tắc đơn giản: không bao giờ chia sẻ Mã khôi phục viết trên giấy với bất kỳ ai, bỏ qua mọi tin nhắn riêng mời chào ‘hỗ trợ’ hoặc cam kết lợi nhuận, và thử khôi phục ví trước khi giữ số dư lớn. Vì Vase lưu khóa cục bộ trên thiết bị của bạn, hãy luôn ghi lại Mã khôi phục trước khi xóa dữ liệu trình duyệt hoặc đổi thiết bị."
+        "body": "Chép Mã khôi phục ra giấy và cất giữ riêng tư. Bỏ qua mọi tin nhắn riêng mời chào 'hỗ trợ' hay cam kết lợi nhuận, và tập khôi phục ví trước khi cất giữ số dư thực. Vì Vase lưu khóa cục bộ trong bộ nhớ trình duyệt, hãy sao lưu mã đó trước khi xóa dữ liệu trang web hoặc đổi thiết bị."
       },
       "cashOut": {
         "question": "Tôi có thể đổi Lotus ra tiền mặt không?",
-        "body": "Lotus là tiền mặt ngang hàng—không có công ty hay quỹ nào đứng ra mua lại. Bạn chi tiêu trực tiếp với những người và cửa hàng chấp nhận XPI, giao dịch trực tiếp giữa người với người hoặc hoán đổi trên các thị trường mở và sàn không lưu ký."
+        "body": "Lotus là tiền mặt ngang hàng, không phải giấy ghi nợ của một công ty có quầy mua lại. Hãy tiêu nó cùng những người và cửa hàng chấp nhận XPI, trao đổi trực tiếp ngoài đời, hoặc hoán đổi trên các thị trường mở và sàn không lưu ký."
       },
       "lotusLegacy": {
         "question": "Nếu tôi đã có XPI trên Lotus Legacy thì sao?",
@@ -655,7 +655,7 @@
         },
         "signatures": {
           "label": "Chữ ký hiện nay.",
-          "body": "Lotus ký bằng chữ ký Schnorr, vốn không kháng lượng tử. Chưa có lược đồ thay thế nào được chọn; đến nay vẫn chưa có giải pháp rõ ràng."
+          "body": "Hiện tại Lotus dùng chữ ký Schnorr, vốn chưa kháng lượng tử. Chúng tôi chưa chốt phương án thay thế vì hiện chưa có ứng viên nào thực sự nổi bật thành chuẩn mực ổn định."
         },
         "largeNumbers": {
           "label": "Số lớn trong script.",
@@ -675,18 +675,18 @@
       },
       "tryWithSomeone": {
         "question": "Làm sao để bắt đầu một vòng trao đổi địa phương với người quen?",
-        "body": "Hãy bắt đầu từ một giao dịch bạn vốn đã làm cùng nhau — chẳng hạn hàng xóm sửa xe đạp hoặc chia sẻ nông sản tươi. Hỏi xem họ có muốn nhận Lotus không và họ có thể tiêu nó ở đâu tiếp theo. {gameplanLink} để xem các cách thực tế giúp nhóm địa phương xây dựng vòng trao đổi.",
+        "body": "Chọn một khoản thanh toán bạn vốn định trả, như trả tiền cho hàng xóm sửa giúp xe đạp hoặc mua rau vườn nhà. Hỏi xem họ có muốn nhận XPI không và tiếp theo họ có thể tiêu nó vào việc gì. {gameplanLink} để xem những cách cụ thể giúp khởi động vòng giao thương địa phương.",
         "gameplanLink": "Đọc Kế hoạch hành động của Lotus"
       },
       "communityHelp": {
         "question": "Tôi có thể gặp gỡ mọi người hoặc theo dõi tiến độ ở đâu?",
-        "body": "{communityLink} để kết nối với các cộng tác viên và người thử nghiệm khác, hoặc {updatesLink} để xem các ghi chú phát hành mới nhất.",
+        "body": "{communityLink} để trò chuyện cùng những người đóng góp và thử nghiệm, hoặc {updatesLink} để xem ghi chú phát hành mới nhất.",
         "communityLink": "Tham gia cộng đồng Lotus",
         "updatesLink": "đọc Cập nhật Lotus"
       },
       "cta": {
         "heading": "Sẵn sàng thử Lotus trong 30 giây?",
-        "body": "Mở Vase Web trên bất kỳ trình duyệt nào mà không cần cài đặt hay đăng ký—sau đó đào trên máy tính của bạn hoặc nhờ một người bạn tặng số dư khởi đầu.",
+        "body": "Mở Vase Web trên bất kỳ trình duyệt nào mà không cần cài đặt hay tạo tài khoản. Tự đào một ít trên máy của bạn hoặc nhờ một người bạn tặng số dư khởi đầu.",
         "primary": "Bắt đầu",
         "secondary": "Vì sao chọn Lotus"
       }
@@ -890,19 +890,19 @@
   },
   "wallets": {
     "pageTitle": "Ví Lotus (XPI)",
-    "metaDescription": "Dùng Vase Web ngay trên trình duyệt để gửi và nhận tiền mặt số Lotus (XPI), hoặc theo dõi tiến độ phát triển ví tiền mã hóa Vase Mobile và Rapture.",
+    "metaDescription": "Mở Vase Web trên trình duyệt để gửi và nhận Lotus (XPI), hoặc theo dõi tiến độ phát triển của Vase Mobile và Rapture.",
     "status": "Ví tự lưu ký · mã nguồn mở",
     "heading": "Ví Lotus",
-    "lead": "Ví của bạn giữ khóa riêng và xác minh mọi quy tắc chi tiêu, đầu ra cùng mức phí tối đa trước khi bạn bấm Gửi — không bên lưu ký, không ký mù.",
+    "lead": "Khóa riêng luôn ở lại với bạn. Trước khi bạn bấm Gửi, ví kiểm tra các quy tắc chi tiêu cùng đầu ra chính xác và mức trần phí để bạn thực sự biết mình đang ký điều gì.",
     "vase": {
       "eyebrow": "Khuyên dùng · Không cần cài đặt · Hoạt động như ứng dụng",
       "heading": "Dùng Vase Web ngay bây giờ",
-      "bodyTestXpi": "Vase Web là ví trình duyệt chính thức của Lotus—chạy trực tiếp trên trình duyệt của bạn mà không cần tải xuống gì cả. Vase giữ khóa cục bộ trên thiết bị của bạn và xác minh chính xác đầu ra cùng phí tối đa trước khi bạn ký.",
-      "bodyTestnet": "Vase Web là ví trình duyệt chính thức của Lotus—chạy trực tiếp trên trình duyệt của bạn mà không cần tải xuống gì cả. Vase giữ khóa cục bộ trên thiết bị của bạn và xác minh chính xác đầu ra cùng phí tối đa trước khi bạn ký.",
+      "bodyTestXpi": "Vase Web là ví trình duyệt chính thức của Lotus. Không cần cài đặt, chỉ cần mở một thẻ. Khóa nằm gọn trên thiết bị của bạn, và Vase kiểm tra chính xác khoản chi trả cùng mức trần phí trước khi bạn xác nhận.",
+      "bodyTestnet": "Vase Web là ví trình duyệt chính thức của Lotus. Không cần cài đặt, chỉ cần mở một thẻ. Khóa nằm gọn trên thiết bị của bạn, và Vase kiểm tra chính xác khoản chi trả cùng mức trần phí trước khi bạn xác nhận.",
       "ctaOpen": "Mở Vase Web ↗",
       "ctaGetXpi": "Bắt đầu với XPI",
       "pwaTitle": "Muốn có biểu tượng ứng dụng trên điện thoại hoặc máy tính?",
-      "pwaBody": "Mở Vase Web và chọn {addToHome} (menu Chia sẻ trên Safari iOS hoặc menu Chrome trên Android) hoặc {installApp} trên thanh địa chỉ trình duyệt máy tính. Khóa của bạn luôn nằm cục bộ trên thiết bị.",
+      "pwaBody": "Mở Vase Web và nhấn {addToHome} trong menu Chia sẻ của iOS Safari hoặc menu của Android Chrome, hoặc nhấn {installApp} trên thanh địa chỉ máy tính. Khóa không bao giờ rời khỏi thiết bị của bạn.",
       "pwaAddToHome": "Thêm vào Màn hình chính",
       "pwaInstallApp": "Cài đặt ứng dụng",
       "previewCloud": "Mở bản xem trước đám mây của Vase Web",
@@ -912,13 +912,13 @@
     "mobile": {
       "badge": "Đang phát triển tích cực",
       "heading": "Vase Mobile (iOS & Android)",
-      "body": "Ví di động gốc của Lotus đang được xây dựng bằng Dart và Flutter cho iOS và Android, mang cùng khả năng tự lưu ký và xác minh giao dịch lên phần cứng điện thoại trước khi phát hành trên App Store và Google Play.",
+      "body": "Chúng tôi đang xây dựng ví điện thoại gốc bằng Dart và Flutter cho iOS và Android, đưa trọn vẹn cơ chế tự lưu ký cục bộ và kiểm tra trước khi ký lên thiết bị di động trước ngày phát hành trên App Store và Google Play.",
       "link": "Theo dõi tiến độ trên GitHub →"
     },
     "rapture": {
       "badge": "Trò chuyện, diễn đàn & thanh toán",
       "heading": "Rapture",
-      "body": "Nhắn tin riêng tư mã hóa, diễn đàn cộng đồng và thanh toán Lotus tích hợp sẵn — sử dụng các tem nhỏ trên chuỗi để giữ cuộc trò chuyện không bị spam mà không cần người kiểm duyệt trung tâm.",
+      "body": "Nhắn tin mã hóa, diễn đàn cộng đồng và thanh toán Lotus tích hợp sẵn trong một ứng dụng duy nhất. Những con tem on-chain siêu nhỏ giúp chặn tin rác mà không phải trao quyền kiểm duyệt cho người gác cổng trung ương.",
       "explore": "Khám phá Rapture",
       "visit": "Truy cập Rapture.im"
     }
@@ -2895,47 +2895,47 @@
   "visionPage": {
     "meta": {
       "title": "Cuộc sống sẽ ra sao khi đồng lương của bạn giữ nguyên giá trị",
-      "description": "Những ước mơ nào có thể thành hiện thực khi tiền mặt bình thường ngừng mất giá, tiết kiệm không cần vé sòng bạc và không ai có thể in tiền để pha loãng công sức của bạn."
+      "description": "Điều gì sẽ xảy ra khi tiền mặt thông thường giữ nguyên giá trị, tiết kiệm không còn ép bạn lao vào thị trường tài chính, và không ai có thể in tiền xóa sổ công sức của bạn."
     },
     "hero": {
       "eyebrow": "Nếu tiền trung thực hoạt động",
       "title": "Cuộc sống sẽ ra sao khi đồng lương của bạn giữ nguyên giá trị",
-      "epigraph": "Những ước mơ nào có thể thành hiện thực—khi tiền mặt bình thường ngừng mất giá, tiết kiệm không cần vé sòng bạc và không ai có thể in tiền để pha loãng công sức của bạn.",
-      "opening": "Bạn làm việc toàn thời gian, tránh nợ nần liều lĩnh và tiết kiệm tiền mặt—nhưng thước đo giá trị cứ liên tục co lại. Bạn không tính sai. Chính đơn vị tiền tệ trả công cho bạn đã được thiết kế để mất giá trước dòng tín dụng ngân hàng mới tạo ra."
+      "epigraph": "Những giấc mơ nào sẽ thành hình khi tiền mặt thông thường giữ nguyên giá trị và không ai có thể in tiền xóa sổ công sức của bạn hay đẩy khoản tiết kiệm của bạn vào sòng bạc.",
+      "opening": "Bạn làm việc toàn thời gian và giữ tiền mặt tránh xa nợ nần liều lĩnh, vậy mà cây thước đo cứ teo tóp mãi. Bạn không hề yếu toán. Đơn vị trên bảng lương của bạn được thiết kế để mất giá mỗi lần ngân hàng tạo thêm tín dụng mới."
     },
     "fredCallout": {
-      "eyebrow": "Cơ sở thực nghiệm · Mô phỏng FRED Hoa Kỳ 1995–2025",
+      "eyebrow": "Mốc thực nghiệm · Tái hiện dữ liệu FRED Hoa Kỳ 1995–2025",
       "heading": "Y tá Maya đối mặt với đường ống tiền tín dụng",
-      "intro": "Hãy xét một nữ y tá làm việc đều đặn từ năm 1995 đến 2025, sống trong khả năng thu nhập và giữ khoản tiết kiệm tiền mặt thận trọng. Trong dữ liệu chính thức của Cục Dự trữ Liên bang Mỹ (FRED), chính đồng tiền đã âm thầm dời vạch đích ra xa:",
+      "intro": "Giả sử một nữ y tá làm việc toàn thời gian từ 1995 đến 2025, chi tiêu gọn trong đồng lương và giữ tiết kiệm bằng tiền mặt. Dữ liệu Cục Dự trữ Liên bang (FRED) cho thấy chính đồng đô la đã tự dời vạch đích ra xa:",
       "stats": {
         "lossLabel": "Sức mua của tiền mặt",
         "lossValue": "−53%",
         "lossNote": "Bị bào mòn khỏi khoản tiết kiệm tiền mặt của Maya sau 30 năm mở rộng cung tiền rộng.",
         "top10Label": "Thị phần tài sản của nhóm 10% giàu nhất",
         "top10Value": "67%+",
-        "top10Note": "Tỷ trọng tài sản hộ gia đình Mỹ tập trung vào nhóm 10% cao nhất khi giá tài sản bỏ xa tiền lương.",
+        "top10Note": "Tỷ trọng tài sản hộ gia đình Hoa Kỳ nằm trong tay nhóm 10% giàu nhất sau ba mươi năm lạm phát tài sản bỏ xa tiền lương.",
         "giniLabel": "So sánh hệ số Gini tài sản",
         "giniValue": "~0,85 so với ~0,36",
         "giniNote": "Mức độ tập trung quan sát được của tiền tín dụng so với mô phỏng tiền lành mạnh trên cùng nhóm hộ gia đình."
       },
-      "link": "Xem mô phỏng FRED Hoa Kỳ 1995–2025 trong Phòng thí nghiệm Tiền tín dụng →"
+      "link": "Xem lại dữ liệu FRED Hoa Kỳ 1995–2025 trong Phòng thí nghiệm Tiền Tín dụng →"
     },
     "machine": {
       "eyebrow": "Cùng một hệ thống ống dẫn, khác góc nhìn",
       "heading": "Vì sao mỗi người nhìn thấy một bộ mặt khác của cùng một cỗ máy",
-      "intro": "Người ở các phía khác nhau trên bản đồ chính trị tranh cãi về nhãn mác trong khi đều bị siết chặt bởi đúng một cơ chế: ngân hàng tư nhân tạo tín dụng, lạm phát giá tài sản và các gói cứu trợ cho những bảng cân đối kế toán lớn nhất.",
+      "intro": "Người ta ở mọi phe phái chính trị cứ tranh cãi nhau về nhãn mác trong khi cùng bị siết bởi một hệ thống ống dẫn duy nhất: các ngân hàng tư nhân biến hóa ra tín dụng để đẩy giá tài sản, rồi nhận gói cứu trợ mỗi khi bảng cân đối kế toán phình to gặp sự cố.",
       "cards": {
         "families": {
           "title": "Các gia đình lao động",
-          "body": "Thấy nhà ở, thực phẩm và chi phí chăm sóc con cái ngày càng vượt xa đồng lương chân chính—buộc người tiết kiệm bình thường phải lao vào thị trường biến động chỉ để đứng yên tại chỗ. Tiết kiệm không nên cần đến một tấm vé sòng bạc."
+          "body": "Tiền thuê nhà, thực phẩm và chi phí nuôi con cứ vượt xa tiền lương, ép những người tiết kiệm cẩn trọng phải lao vào chứng khoán và bất động sản chỉ để hòa vốn. Giữ tiền mặt không đáng phải mua vé vào sòng bạc."
         },
         "antiRentier": {
           "title": "Người phê phán chủ nghĩa trục lợi địa tô",
-          "body": "Thấy ngân hàng thương mại tạo ra tín dụng từ không khí để đẩy giá tài sản sẵn có, nhốt các hộ gia đình vào vòng trả nợ lãi kép trong khi đẩy thua lỗ của định chế sang toàn xã hội. Chấm dứt dòng chuyển dịch âm thầm từ tiền lương sang chủ sở hữu tài sản bắt đầu từ việc xóa bỏ đặc quyền tạo tín dụng tư nhân."
+          "body": "Các ngân hàng thương mại tạo ra tín dụng để thổi giá tài sản sẵn có, trói chặt các hộ gia đình vào vòng trả lãi kép trong khi đẩy phần thua lỗ của định chế sang xã hội gánh. Chấm dứt dòng chảy ngầm từ tiền lương sang giới chủ tài sản bắt đầu bằng việc xóa bỏ đặc quyền tín dụng tư nhân."
         },
         "soundMoney": {
           "title": "Người ủng hộ tiền tệ lành mạnh",
-          "body": "Thấy sự tùy nghi của ngân hàng trung ương, đặc quyền Cantillon dành cho ai chạm vào tín dụng mới đầu tiên, và Bitcoin bị kéo vào các quỹ ETF Phố Wall cùng Cái bẫy Quán cà phê (El Salvador 2021–2025), nơi thanh toán bán lẻ hằng ngày chững lại ở mức 1–2%."
+          "body": "Sự tùy tiện của ngân hàng trung ương, đặc quyền Cantillon dành cho kẻ chạm vào dòng tín dụng mới đầu tiên, và Bitcoin bị kéo vào các quỹ ETF Phố Wall cùng Cái bẫy Quán Cà phê (El Salvador, 2021 đến 2025), nơi thanh toán bán lẻ hằng ngày giậm chân ở mức 1% đến 2%."
         }
       },
       "receipt": {
@@ -2949,53 +2949,53 @@
     "outcomes": {
       "eyebrow": "Kết quả thực tế",
       "heading": "Điều gì thực sự thay đổi nếu Lotus thành công",
-      "intro": "Lotus (XPI) là lựa chọn thứ ba: tiền mặt kỹ thuật số ngang hàng với cơ chế phát hành Proof-of-Work có thể kiểm chứng, độ hoàn tất Snowstorm dưới một giây, và không có ủy ban hay bàn cứu trợ. Không phải không tưởng—chỉ là hạch toán trung thực:",
+      "intro": "Lotus (XPI) mở ra con đường thứ ba. Đó là tiền mặt ngang hàng với phát hành Proof-of-Work, độ hoàn tất dưới một giây của Snowstorm, không có ủy ban trung ương hay bàn cứu trợ. Chẳng ai hứa hẹn thiên đường ở đây, chỉ có sự hạch toán trung thực:",
       "cards": {
         "plainCash": {
           "title": "Tiền mặt bình thường lại phát huy tác dụng",
-          "body": "Giữ quỹ khẩn cấp sáu tháng hay khoản trả trước mua nhà bằng tiền mặt thông thường mà không cần thức nửa đêm xem biểu đồ thị trường hay mua vé sòng bạc chỉ để theo kịp giá cả."
+          "body": "Giữ sáu tháng sinh hoạt phí hoặc khoản tiền đặt cọc mua nhà bằng tiền mặt thuần túy. Bạn không đáng phải dán mắt vào biểu đồ thị trường lúc nửa đêm chỉ để bảo vệ thành quả lao động của mình."
         },
         "firstRelief": {
           "title": "Lối thoát đầu tiên ở nơi đồng tiền đổ vỡ",
-          "body": "Phao cứu sinh có thể chi tiêu và không thể bị đóng băng cho một đến hai tỷ người tại các nền kinh tế lạm phát cao—như Thổ Nhĩ Kỳ, Argentina và Nigeria—những người không thể dựa vào ngân hàng địa phương hay stablecoin doanh nghiệp có thể bị phong tỏa."
+          "body": "Một phao cứu sinh có thể chi tiêu ngay và không thể bị đóng băng cho một đến hai tỷ người đang sống dưới những đồng nội tệ rệu rã như ở Thổ Nhĩ Kỳ, Argentina hay Nigeria, nơi ngân hàng địa phương và các stablecoin doanh nghiệp có thể đóng băng đều phụ lòng họ."
         },
         "earnedWealth": {
           "title": "Tài sản từ lao động, không phải đặc quyền in tiền",
-          "body": "Không có cỗ máy cứu trợ Phố Wall. Không có liên minh độc quyền tín dụng ngân hàng tư nhân. Khi không còn đòn bẩy được trợ cấp, phân bổ tài sản tự nhiên phẳng hơn rất nhiều (Gini ~0,36 so với ~0,80+ trong mô phỏng cùng hộ gia đình)—như hệ quả tự nhiên của việc bỏ luật chơi thiên vị, không phải kế hoạch hóa tập trung."
+          "body": "Không còn cỗ máy cứu trợ Phố Wall hay liên minh tín dụng ngân hàng tư nhân trợ giá cho đòn bẩy, của cải ít tập trung hơn hẳn (hệ số Gini ~0,36 so với ~0,80+ trong các lần chạy mô phỏng cùng nhóm hộ gia đình). Sự phân bổ phẳng hơn đó đến từ việc gỡ bỏ luật bịp, chứ không phải từ kinh tế kế hoạch tập trung."
         },
         "peacefulDiscipline": {
           "title": "Kỷ luật ôn hòa đối với chính phủ",
-          "body": "Chỉ cần 5–15% mức sử dụng tuần hoàn toàn cầu cũng đủ khôi phục một lối thoát tiền tệ thực sự và ôn hòa—khiến việc tiền tệ hóa thâm hụt triền miên khó có thể duy trì mà không dẫn đến sụp đổ dữ dội."
+          "body": "Ngay cả mức sử dụng tuần hoàn toàn cầu 5% đến 15% cũng đủ khôi phục một lối thoát tiền tệ ôn hòa, khiến việc tiền tệ hóa thâm hụt triền miên trở nên khó duy trì mà không cần một cú sụp đổ bạo liệt."
         }
       }
     },
     "objections": {
       "eyebrow": "Đánh đổi thẳng thắn",
-      "heading": "Ba phản biện hóc búa—trả lời thẳng thắn",
-      "intro": "Sự hoài nghi là hoàn toàn xác đáng. Mọi thiết kế tiền tệ đều có những đánh đổi thực sự, và không điều nào nên bị che giấu sau khẩu hiệu.",
+      "heading": "Những phản biện gai góc, trả lời thẳng thắn",
+      "intro": "Đừng tin lời bất kỳ ai về thiết kế tiền tệ. Hệ thống nào cũng có sự đánh đổi thực sự, và chúng tôi thà đặt thẳng những giới hạn đó lên bàn còn hơn giấu chúng sau những khẩu hiệu.",
       "items": {
         "bitcoiners": {
           "audience": "Gửi cộng đồng Bitcoin",
           "question": "“Nguồn cung không giới hạn trần chẳng phải chỉ là một máy in tiền khác sao?”",
-          "answer": "Hãy nhìn thực tế thanh toán bán lẻ 1–2% ở El Salvador: trần cứng 21 triệu kết hợp lớp nền 7 TPS đã biến Bitcoin thành tài sản cất két mà mọi người ngại chi tiêu, trong khi chu kỳ halving mỗi bốn năm đẩy ngân sách bảo mật của thợ đào về gần số 0. Lotus tách phần dự trữ ban đầu giảm dần khỏi phần đuôi dưới tuyến tính √work được đo theo trung bình động hai năm của chính nó, trừ đi cơ chế đốt 50% phí vĩnh viễn—tiền cứng 100% theo thuật toán, không ủy ban, không vực thẳm bảo mật và không bẫy tích trữ."
+          "answer": "Hãy nhìn thực tế thanh toán bán lẻ chỉ đạt 1% đến 2% tại El Salvador. Trần cứng 21 triệu kết hợp lớp nền 7 TPS đã biến Bitcoin thành tài sản cất két mà ai cũng ngại tiêu, trong khi các đợt halving 4 năm đẩy ngân sách bảo mật của thợ đào về sát 0. Lotus kết hợp phần dự trữ ban đầu giảm dần với phần thưởng đuôi dưới tuyến tính theo √work đo trên trung bình động hai năm của chính nó, trừ đi cơ chế đốt vĩnh viễn 50% phí. Kết quả là đồng tiền cứng bằng thuật toán không cần ủy ban trung ương, không vách đá bảo mật và không rơi vào bẫy tích trữ."
         },
         "socialists": {
           "audience": "Gửi những người theo chủ nghĩa xã hội & ủng hộ hàng hóa công",
           "question": "“Ai sẽ tài trợ cho hàng hóa công? Và Proof-of-Work chẳng phải đốt năng lượng sao?”",
-          "answer": "Thiết kế tiền tệ không thay thế thuế dân chủ hay cung ứng dịch vụ công—và không nên giả vờ làm điều đó. Tiền trung thực chặn đứng dòng chuyển dịch ngầm từ tiền lương sang những người nắm giữ tài sản dùng đòn bẩy, để cộng đồng tự quyết định công khai cách tài trợ cho trường học, phòng khám và tài nguyên chung. Và đúng vậy, Proof-of-Work tiêu thụ năng lượng vật lý thực: chi phí hữu hình, không thể làm giả đó chính là mỏ neo ngăn chặn tín dụng giả mạo, nhỏ hơn rất nhiều so với sự tiêu hao tài nguyên khổng lồ của bộ máy rút trích nợ ở Phố Wall."
+          "answer": "Thiết kế tiền tệ không thay thế thuế dân chủ hay dịch vụ công, và nó không nên giả vờ làm điều đó. Tiền trung thực chặn đứng dòng chuyển dịch ngầm từ tiền lương sang giới nắm tài sản dùng đòn bẩy, để cộng đồng có thể quyết định công khai cách tài trợ cho trường học, phòng khám và không gian chung. Proof-of-Work thực sự tiêu tốn năng lượng vật lý, bởi chính chi phí hữu hình, không thể làm giả đó mới ngăn được tín dụng giả mạo. Ngay cả vậy, mức tiêu thụ ấy vẫn vô cùng nhỏ bé so với cỗ máy hút nguồn lực từ hệ thống khai thác nợ của Phố Wall."
         },
         "skeptics": {
           "audience": "Gửi những người hoài nghi",
           "question": "“Tiền trung thực có tạo ra một xã hội không tưởng không?”",
-          "answer": "Không. “Luật chơi tốt hơn phục vụ cộng đồng; chúng không tạo ra những tấm lòng trung tín.” Tín dụng tư nhân, quyết định sai lầm và sự khác biệt về năng lực vẫn sẽ tồn tại—chúng chỉ đơn giản là không còn được trợ cấp bằng cách âm thầm pha loãng mọi người tiết kiệm trên Trái đất."
+          "answer": "Không. Quy tắc tốt hơn phục vụ cộng đồng chứ không đúc ra những tấm lòng trung tín. Tín dụng tư nhân, phán đoán sai lầm và chênh lệch năng lực vẫn sẽ tồn tại. Chúng chỉ không còn được trợ cấp bằng cách âm thầm pha loãng mọi người tiết kiệm trên Trái Đất."
         }
       }
     },
     "cta": {
       "eyebrow": "Những ước mơ nào có thể thành hiện thực",
       "heading": "Từ chẩn đoán đến hành động",
-      "body": "Tự kiểm chứng bằng chứng lịch sử trong các phòng thí nghiệm tương tác, hoặc đọc lộ trình từng bước để xây dựng các nền kinh tế địa phương tuần hoàn nơi mọi người kiếm và chi tiêu XPI.",
-      "gameplan": "Xem cách chúng ta đi tới đó — Lộ trình",
+      "body": "Mở các phòng thí nghiệm để tự kiểm chứng chuỗi dữ liệu lịch sử, hoặc đọc Kế hoạch hành động để xem hàng xóm có thể bắt đầu kiếm và tiêu XPI tại địa phương như thế nào.",
+      "gameplan": "Xem cách chúng ta đi tới đó trong Kế hoạch hành động",
       "creditMoney": "Phòng thí nghiệm Tiền tín dụng",
       "bitcoinEconomics": "Phòng thí nghiệm Kinh tế Bitcoin",
       "currencyCompetition": "Phòng thí nghiệm Cạnh tranh tiền tệ"
@@ -3004,7 +3004,7 @@
   "tourPage": {
     "meta": {
       "title": "Tour Tương tác · Lotus",
-      "description": "Hành trình tương tác 6 bước lý giải vì sao tiền tệ hiện đại làm kiệt quệ các gia đình lao động, vì sao Bitcoin chững lại tại quầy thu ngân và cách Lotus (XPI) khắc phục điều đó."
+      "description": "Hành trình tương tác 6 bước chỉ ra cách tiền tệ dựa trên nợ bóp nghẹt các hộ lao động, vì sao Bitcoin khựng lại ở quầy thanh toán, và cách Lotus (XPI) khắc phục tiền mặt kỹ thuật số hằng ngày."
     },
     "chrome": {
       "stepOf": "Bước {current} / {total}",
@@ -3019,7 +3019,7 @@
     "s1": {
       "eyebrow": "1 · Chẩn đoán",
       "title": "Bạn Đã Làm Đúng Mọi Thứ. Đồng Tiền Thì Không.",
-      "lead": "Bạn làm việc toàn thời gian, tránh nợ nần liều lĩnh và tiết kiệm tiền mặt—nhưng nhà ở và thực phẩm vẫn cứ rời xa khỏi nền kinh tế thập niên 1960 và 1970 mà cha mẹ bạn lớn lên. Hệ thống tiền tệ đã hỏng. Kéo thanh trượt để xem điều gì thực sự xảy ra với một đồng đô la Mỹ năm 1971.",
+      "lead": "Bạn làm việc toàn thời gian và cố gắng tiết kiệm tiền mặt, vậy mà tiền thuê nhà và thực phẩm vẫn leo thang nhanh hơn đồng lương của bạn. Cha mẹ bạn từng mua được nhà chỉ bằng một nguồn thu nhập vào thập niên 1960 và 1970. Đó không phải lỗi của cá nhân bạn. Bản thân đồng tiền đang rò rỉ giá trị. Hãy kéo thanh trượt để xem chuyện gì đã xảy ra với đồng đô la Mỹ năm 1971.",
       "prompt": "Kéo đến năm 2025 (dữ liệu thực tế tại Mỹ)",
       "dollarLabel": "Giá trị của $1.00 từ năm 1971",
       "dollarSub": "{pct}% sức mua nhu yếu phẩm ban đầu",
@@ -3027,14 +3027,14 @@
       "top10Sub": "1 hộ giàu nhất trong mỗi 100 hộ gia đình",
       "bottom50Label": "Tỷ trọng tài sản của top 0,1%",
       "bottom50Sub": "1 hộ giàu nhất trong mỗi 1.000 hộ gia đình",
-      "citation": "Nguồn: FRED CPIAUCSL (BLS CPI-U, 1971–2025) & World Inequality Database (WID.world).",
+      "citation": "Nguồn: FRED CPIAUCSL (BLS CPI-U, 1971 đến 2025) & World Inequality Database (WID.world).",
       "takeaway": "Tiết kiệm tiền mặt bình thường không nên bắt bạn phải mua vé vào sòng bạc chứng khoán hay bất động sản đòn bẩy chỉ để đứng yên tại chỗ.",
       "deepLink": "Đọc trọn vẹn bài luận tầm nhìn →"
     },
     "s2": {
       "eyebrow": "2 · Vì sao tiền nợ làm tập trung hóa của cải",
       "title": "Khi Tiền Được Tạo Ra Như Khoản Nợ, Người Tiết Kiệm Thua Hai Lần",
-      "lead": "Trong hệ thống tiền tín dụng, tiền mới đi qua các khoản vay ngân hàng và thị trường tài sản trước tiên. Nhấn bên dưới để chạy mô phỏng mã nguồn mở 30 năm trên những hộ gia đình giống hệt nhau.",
+      "lead": "Khi ngân hàng phát hành tiền dưới dạng các khoản vay có lãi, lượng tiền mới thổi giá cổ phiếu và bất động sản từ rất lâu trước khi kịp chạm tới bảng lương của bạn. Nhấn bên dưới để chạy mô phỏng mã nguồn mở 30 năm trên hai nhóm hộ gia đình giống hệt nhau.",
       "prompt": "Nhấn để so sánh Năm 0 và Năm 30",
       "btnStart": "Năm 0 (1995)",
       "btnEnd": "Năm 30 (2025)",
@@ -3044,14 +3044,14 @@
       "metricTop10": "Thị phần Tài sản Top 10%",
       "metricPlanners": "Người Hoạch Định Dài Hạn",
       "citation": "Mô hình kinh tế mã nguồn mở được hiệu chuẩn theo 30 năm dữ liệu chính thức của Cục Dự trữ Liên bang Mỹ và tài sản hộ gia đình (mô phỏng kịch bản đối chứng không nợ so với đường cơ sở tiền tín dụng thực tế).",
-      "takeaway": "Cùng những người lao động ấy, cùng những cú sốc ấy—chỉ thay đổi quy tắc tiền tệ. Loại bỏ đặc quyền tín dụng được trợ cấp giúp làm phẳng sự tập trung của cải mà không cần kế hoạch hóa tập trung.",
+      "takeaway": "Cùng những người lao động, cùng các cú sốc, chỉ khác quy tắc tiền tệ. Gỡ bỏ đặc quyền thu địa tô tín dụng được trợ cấp, sự tập trung của cải tự phẳng lại mà chẳng cần nhà hoạch định trung ương nào.",
       "deepLink": "Khám phá cả 7 quốc gia trong Phòng thí nghiệm Tiền Tín Dụng →"
     },
     "s3": {
       "eyebrow": "3 · Vì sao Bitcoin chững lại ở tiệm cà phê",
       "title": "Vàng Số Không Phải Tiền Mặt Hằng Ngày",
-      "lead": "Bitcoin là một bước đột phá—nó chứng minh tiền tệ không cần xin phép hoạt động được và trao cho chúng ta công cụ. Nhưng nó chưa thực sự sửa được nền kinh tế hỏng hóc: El Salvador đã chứng minh một tài sản giới hạn cứng và biến động mạnh sẽ không được chi tiêu tại quầy thu ngân ngay cả khi luật pháp bắt buộc.",
-      "prompt": "El Salvador (2021–2025) & thực tế thanh toán bán lẻ Bitcoin toàn cầu",
+      "lead": "Bitcoin thực sự là một bước đột phá. Nó chứng minh tiền không cần xin phép là khả thi và trao công cụ vào tay ta. Nhưng nó chưa bao giờ giải quyết được giao thương hằng ngày, và El Salvador đã cho thấy lý do: ngay cả khi luật pháp yêu cầu, người dân vẫn không chịu tiêu một đồng coin biến động mạnh có trần cứng ngay tại quầy thu ngân.",
+      "prompt": "El Salvador (2021 đến 2025) & thực tế thanh toán bán lẻ bằng Bitcoin toàn cầu",
       "barTrial": "Thử nghiệm thương nhân ban đầu (ra mắt Chivo)",
       "barActive": "Thanh toán bán lẻ hằng ngày thực sự",
       "barHoard": "Nắm giữ đầu cơ / tích trữ giá trị dài hạn",
@@ -3062,7 +3062,7 @@
     "s4": {
       "eyebrow": "4 · Kiến trúc",
       "title": "Cách Lotus Khắc Phục Tiền Mặt Số Hằng Ngày",
-      "lead": "Lotus sử dụng quy tắc cung ứng thuật toán mở được điều tiết bởi công sức khai thác thực tế kết hợp tính tất định dưới một giây của Snowstorm—nhờ đó luôn sẵn sàng chi tiêu mà không cần ủy ban ngân hàng trung ương.",
+      "lead": "Lotus kết hợp quy tắc nguồn cung mở, neo theo công sức với độ hoàn tất dưới một giây của Snowstorm. Thanh toán hằng ngày luôn nhanh chóng và dễ đoán mà không phải giao quyền kiểm soát cho một ủy ban ngân hàng trung ương.",
       "prompt": "Nhấn để so sánh ba quy tắc tiền tệ",
       "tabFiat": "Đoán mò của Ngân hàng Trung ương",
       "tabBtc": "Trần Cố Định 21M",
@@ -3071,22 +3071,22 @@
       "rules": {
         "fiat": {
           "title": "Tiền Tín Dụng Tùy Nghi",
-          "body": "Các ủy ban ấn định lãi suất với độ trễ 9–18 tháng trong khi ngân hàng thương mại và thâm hụt ngân sách làm pha loãng người giữ tiền mặt và thổi phồng giá tài sản.",
+          "body": "Các ủy ban điều chỉnh lãi suất với độ trễ 9 đến 18 tháng, trong khi ngân hàng thương mại và thâm hụt ngân sách pha loãng người giữ tiền mặt và thổi phồng giá tài sản.",
           "verdict": "Sức mua bị bào mòn đều đặn và các chu kỳ bùng nổ – sụp đổ."
         },
         "btc": {
           "title": "Trần Cung Cố Định + Vực Thẳm Halving",
-          "body": "Giới hạn cứng thưởng cho người tích trữ sớm, tạo ra chu kỳ 4 năm khốc liệt và cuối cùng làm cạn kiệt bảo mật lớp nền trừ khi phí giao dịch đẩy các khoản thanh toán thông thường ra ngoài.",
+          "body": "Trần cứng thưởng cho người tích trữ sớm và tạo ra những chu kỳ 4 năm dữ dội. Khi phần thưởng khối cạn dần, bảo mật lớp nền phụ thuộc vào mức phí cao khiến các khoản thanh toán thông thường bị đẩy ra ngoài.",
           "verdict": "Vàng số tuyệt vời, nhưng bị kẹt trong các quỹ ETF và L2 lưu ký."
         },
         "lotus": {
           "title": "Khởi Tạo Suy Giảm + Đuôi √Công Sức Tham Chiếu Động − Đốt 50% Phí",
-          "body": "Việc phát hành tự điều chỉnh mượt mà theo nhu cầu đào thực tế mà không cần sự tùy tiện của con người—làm dịu các cú sốc nguồn cung bùng nổ-sụp đổ của mức trần cố định, trong khi độ hoàn tất Snowstorm xác nhận thanh toán L1 dưới một giây.",
+          "body": "Lượng phát hành tự thích nghi mượt mà theo nhu cầu đào thực tế mà không có sự tùy tiện của con người. Điều đó làm dịu đi các cú sốc nguồn cung bùng nổ rồi đổ vỡ của trần cứng, trong khi độ hoàn tất Snowstorm xác nhận giao dịch L1 trong chưa đầy một giây.",
           "verdict": "Tiền mặt dễ dự đoán, phí thấp mà người bình thường vừa có thể tiết kiệm vừa có thể chi tiêu."
         }
       },
       "caveatTitle": "Những Đánh Đổi Thẳng Thắn & Nơi Lotus Vẫn Có Thể Thất Bại",
-      "caveatBody": "Không giao thức nào bảo đảm được sự đón nhận. Lotus vẫn đối mặt với khoảng trống thanh khoản khởi đầu khốc liệt trước các stablecoin USD, nguy cơ sốc ASIC/tốc độ băm trong giai đoạn tăng trưởng đầu, và ma sát chuyển đổi tiền pháp định nếu nhà nước phản ứng. Tiền tệ lành mạnh cũng không thay thế các dịch vụ công dân chủ—nó chỉ chặn đứng sự pha loãng ngầm.",
+      "caveatBody": "Không giao thức nào bảo đảm được sự đón nhận. Lotus vẫn đối mặt với vực sâu thanh khoản khởi đầu đầy khắc nghiệt trước các stablecoin USD, những cú sốc ASIC và hashrate tiềm ẩn trong giai đoạn tăng trưởng sớm, cùng rào cản nạp/rút tiền pháp định nếu nhà nước siết chặt. Tiền tệ lành mạnh cũng không thay thế các hàng hóa công dân chủ. Nhiệm vụ của nó là chấm dứt sự pha loãng ngầm.",
       "deepLink": "Đọc toàn bộ kiến trúc Rapture Kinh tế →",
       "chartPrompt": "Giá ly cà phê $5 trong làn sóng phổ cập gấp 5 lần (mô phỏng 10 năm)",
       "yearLabel": "Năm {n}"
@@ -3094,25 +3094,25 @@
     "s5": {
       "eyebrow": "5 · Tiền Trung Thực Có Thực Sự Thắng Được Không?",
       "title": "Bạn Không Cần Mọi Người Phải Đổi Cùng Một Lúc",
-      "lead": "Một thiểu số kiên định chỉ đơn giản là một nhóm nhỏ hàng xóm kiếm, đào và chi tiêu XPI bất cứ khi nào có thể—ưu tiên các cửa hàng nhận XPI và tặng số dư khởi đầu cho 1–2 người bạn mỗi tháng. Các cửa hàng linh hoạt sẽ không từ chối khách quen ổn định, nên chỉ cần vài phần trăm cư dân thị trấn hỏi thanh toán bằng XPI, các cửa hàng sẽ bổ sung nó và phần còn lại của thị trấn sẽ làm theo.",
-      "prompt": "Mức độ chấp nhận toàn cầu & giá trị 1 XPI qua điểm bùng phát (2027 → 2087)",
+      "lead": "Một thiểu số kiên định đơn giản là một vòng tròn nhỏ những người hàng xóm cùng kiếm, đào và tiêu XPI bất cứ khi nào có thể, ưu tiên các cửa hàng nhận XPI và tặng số dư khởi đầu cho 1 đến 2 người bạn mỗi tháng. Những chủ tiệm linh hoạt sẽ không từ chối khách quen đều đặn, nên chỉ cần vài phần trăm cư dân trong thị trấn hỏi trả bằng XPI, các cửa hàng sẽ tích hợp nó và phần còn lại của thị trấn sẽ đi theo.",
+      "prompt": "Mức độ phổ cập toàn cầu & giá trị 1 XPI khi vượt ngưỡng chuyển đổi (2027 → 2087)",
       "xpiAcceptLabel": "Mức độ chấp nhận toàn cầu",
       "xpiAcceptSub": "Những người có thể trả hoặc nhận thanh toán bằng XPI",
       "bilateralLabel": "Giá trị của 1 XPI",
       "bilateralSub": "1 AVU = 1 kWh ≈ 10¢ (USD 2026)",
-      "argLabel": "Điểm bùng phát",
+      "argLabel": "Điểm đảo chiều phổ cập",
       "argSub": "Ban đầu chậm rãi, rồi bùng nổ đồng loạt",
       "citation": "Bộ dữ liệu chính xác từ Economic Rapture (app/data/economic-rapture-presets.json · cân bằng AVU 32 thợ đào).",
-      "takeaway": "Nếu đủ nhiều người bình thường đã thấm mệt cùng chung tay, chúng ta có thể đẩy nền kinh tế trở lại một trạng thái hợp lý—nơi lao động lương thiện xây dựng lại cuộc sống.",
+      "takeaway": "Chúng ta không cần thuyết phục cả đất nước trước. Chỉ cần đủ nhiều người bình thường cùng giao thương bằng đồng tiền trung thực, phần còn lại của nền kinh tế sẽ phải bước tới gặp chúng ta.",
       "deepLink": "Khám phá đầy đủ mô hình Economic Rapture →",
-      "chenowethTitle": "Tiền lệ lịch sử — quy tắc 3,5%:",
-      "chenowethBody": "Nhà khoa học chính trị Erica Chenoweth (Harvard) chỉ ra rằng các phong trào bất bạo động huy động tối thiểu 3,5% dân số trong lịch sử đã tạo ra thay đổi hệ thống sâu rộng—từ Philippines (1986), Tiệp Khắc (1989) đến Gruzia (2003).",
+      "chenowethTitle": "Bằng chứng lịch sử: quy tắc 3,5%",
+      "chenowethBody": "Nhà khoa học chính trị Erica Chenoweth của Đại học Harvard phát hiện rằng các phong trào bất bạo động huy động được tối thiểu 3,5% dân số trong lịch sử đều tạo ra thay đổi hệ thống sâu rộng, bao gồm Philippines (1986), Tiệp Khắc (1989) và Gruzia (2003).",
       "chenowethLink": "Harvard Kennedy School →"
     },
     "s6": {
       "eyebrow": "6 · Chúng Ta Bắt Đầu Từ Đâu",
       "title": "Bắt Đầu Nhỏ. Khép Kín Vòng Lặp. Cùng Nhau Lớn Mạnh.",
-      "lead": "Bạn không cần tiền để bước vào lối thoát này—không đào trước, không VC và không cần bỏ vốn mua vào. Hãy đào những đồng XPI đầu tiên trên máy tính của bạn, hoặc chọn cách bạn muốn tham gia:",
+      "lead": "Tham gia tốn 0 USD, không đào trước và không chia phần cho VC. Hãy tự đào những đồng XPI đầu tiên trên máy tính của bạn, hoặc chọn cách bạn muốn bắt đầu:",
       "citizensTitle": "Tham gia Citizens",
       "citizensSub": "Tham gia miễn phí · đào XPI trên chính máy tính của bạn",
       "vaseTitle": "Tải Ví Vase",
@@ -3121,7 +3121,7 @@
       "gameplanSub": "Lộ trình từng bước ở cấp địa phương & toàn cầu",
       "devsTitle": "Kiểm Toán Mã Nguồn Mở",
       "devsSub": "Kiểm tra lotusd, đặc tả & mã nguồn mô phỏng",
-      "takeaway": "Quy tắc tiền tệ tốt hơn không tạo ra thiên đường không tưởng—chúng chỉ trả lại cho người bình thường một thước đo trung thực để lao động chăm chỉ có thể gây dựng cuộc sống trở lại."
+      "takeaway": "Quy tắc tiền tệ tốt hơn sẽ không dựng nên thiên đường không tưởng. Chúng chỉ trao lại cho người bình thường một thước đo trung thực để lao động chăm chỉ một lần nữa xây dựng được cuộc đời."
     }
   },
   "cryptoGuide": {

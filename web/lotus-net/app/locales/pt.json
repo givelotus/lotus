@@ -138,15 +138,15 @@
   "home": {
     "pageTitle": "Início",
     "metaTitle": "Lotus (XPI) · O dinheiro é o que fazemos dele.",
-    "metaDescription": "Dinheiro digital Proof-of-Work aberto e ponto a ponto: zero pré-mineração, zero capital de risco, zero aporte inicial. Minere no seu próprio computador e construa dinheiro que não pode ser impresso, congelado nem interrompido.",
+    "metaDescription": "Dinheiro aberto em Proof-of-Work que você pode minerar no seu próprio computador por $0, sem pré-mineração nem fundos de capital de risco. Guarde suas próprias chaves e gaste um dinheiro que ninguém pode imprimir, congelar ou barrar.",
     "hero": {
       "eyebrow": "Grátis para participar · Minere no seu próprio computador · Sem aporte inicial",
       "headingPrefix": "O dinheiro é o que ",
       "headingEmphasis": "fazemos dele.",
-      "tagline": "Transforme seu notebook em uma máquina de dinheiro que só você controla. Dinheiro digital aberto ponto a ponto—R$ 0 para começar.",
-      "missionHeading": "Você não falhou — o sistema falhou com você.",
-      "promise": "Você trabalha 40 horas por semana e ainda confere o aplicativo do banco antes de comprar comida. Quem está perto da impressora de dinheiro nunca precisa fazer isso. Nosso sistema financeiro é viciado na origem: as grandes finanças imprimem e ficam com o dinheiro novo primeiro — enriquecendo a si mesmas e aos amigos — enquanto você se esgota em dois empregos. O motivo pelo qual não haverá mudança é que quem tem tudo a perder com a mudança detém todo o poder. E quem tem tudo a ganhar com a mudança não tem poder nenhum. O Lotus nos devolve o poder.",
-      "promise2": "O Bitcoin nos deu as ferramentas para recusar um sistema econômico injusto, mas Satoshi desapareceu antes de concluí-lo. Em vez de trazer liberdade, o próprio Bitcoin foi cooptado pelos poderes financeiros que controlam os sistemas atuais. O Lotus conclui a visão de Satoshi: a ideia de que quaisquer duas pessoas possam transacionar sem intermediários e de que ninguém ocupe uma posição privilegiada sobre como o dinheiro novo é criado. Zero pré-mineração, zero capital de risco, zero aporte inicial: desta vez você não precisa de riqueza herdada nem acesso a Wall Street para chegar cedo. Quem chega com tempo, atenção, um computador e disposição para usar e construir de verdade — jovens excluídos de um futuro e pessoas no Sul Global excluídas das finanças ocidentais — são os primeiros detentores. Quando isso virar a balança, não será apenas \"pagamentos melhores\": será uma transferência pacífica de riqueza, geracional e global, de baixo para cima, tirando poder da classe que imprime dinheiro e devolvendo-o a quem realmente apareceu e construiu. Minere suas próprias moedas no seu próprio computador, use-as com quem você confia e construa algo que não pode ser impresso, congelado nem interrompido.",
+      "tagline": "Transforme seu notebook em uma impressora de dinheiro que só você controla. Dinheiro digital aberto, de pessoa para pessoa, com $0 de entrada.",
+      "missionHeading": "Você não falhou. O sistema falhou com você.",
+      "promise": "Você trabalha 40 horas por semana e ainda confere o app do banco antes de fazer compras no mercado. Quem está perto da impressora de dinheiro nunca precisa fazer isso. Nosso sistema financeiro é viciado na raiz: as grandes finanças imprimem dinheiro novo e entregam primeiro para si mesmas e seus amigos, enquanto você se esgota em dois empregos. Nada muda porque quem tem a perder com a mudança concentra todo o poder, e quem tem a ganhar não tem nenhum. Lotus coloca esse poder de volta nas nossas mãos.",
+      "promise2": "O Bitcoin nos deu as ferramentas para sair de um sistema injusto, mas Satoshi desapareceu antes de terminar o trabalho. Em vez de libertar as pessoas, o Bitcoin acabou absorvido de volta pelos poderes financeiros que comandam o velho jogo. Lotus termina o que Satoshi começou: duas pessoas quaisquer devem poder se pagar diretamente, e ninguém deve ocupar um assento privilegiado sobre como dinheiro novo é criado. Como Lotus nasce sem pré-mineração, sem investidores de risco nem taxa de entrada, desta vez você não precisa de riqueza herdada nem contatos em Wall Street para chegar cedo. Os primeiros detentores são simplesmente quem aparece com tempo, um computador e vontade de usar: jovens excluídos de um futuro e famílias de todo o Sul Global barradas pelos bancos ocidentais. Quando essa rede ganha tração, não é apenas passar no caixa mais rápido. É uma transferência pacífica de riqueza de baixo para cima, tirando poder da classe da impressora de dinheiro e devolvendo a quem realmente construiu isso. Minere suas próprias moedas no seu próprio computador, gaste com quem você confia e ajude a construir um dinheiro que ninguém pode imprimir, congelar ou desligar.",
       "ctaWallet": "Carteira Vase",
       "ctaWhy": "Por que Lotus?",
       "ctaDevelopers": "Para desenvolvedores",
@@ -167,35 +167,35 @@
       "everyone": {
         "label": "Todos",
         "eyebrow": "Grátis para entrar · Minere no seu PC · Zero aporte inicial",
-        "tagline": "Transforme seu notebook em uma máquina de dinheiro que só você controla. Dinheiro digital aberto ponto a ponto—R$ 0 para começar.",
-        "missionHeading": "Você não falhou — o sistema falhou com você.",
-        "promise": "Você trabalha 40 horas por semana e ainda confere o aplicativo do banco antes de comprar comida. Quem está perto da impressora de dinheiro nunca precisa fazer isso. Nosso sistema financeiro é viciado na origem: as grandes finanças imprimem e ficam com o dinheiro novo primeiro — enriquecendo a si mesmas e aos amigos — enquanto você se esgota em dois empregos. O motivo pelo qual não haverá mudança é que quem tem tudo a perder com a mudança detém todo o poder. E quem tem tudo a ganhar com a mudança não tem poder nenhum. O Lotus nos devolve o poder.",
-        "promise2": "O Bitcoin nos deu as ferramentas para recusar um sistema econômico injusto, mas Satoshi desapareceu antes de concluí-lo. Em vez de trazer liberdade, o próprio Bitcoin foi cooptado pelos poderes financeiros que controlam os sistemas atuais. O Lotus conclui a visão de Satoshi: a ideia de que quaisquer duas pessoas possam transacionar sem intermediários e de que ninguém ocupe uma posição privilegiada sobre como o dinheiro novo é criado. Zero pré-mineração, zero capital de risco, zero aporte inicial: desta vez você não precisa de riqueza herdada nem acesso a Wall Street para chegar cedo. Quem chega com tempo, atenção, um computador e disposição para usar e construir de verdade — jovens excluídos de um futuro e pessoas no Sul Global excluídas das finanças ocidentais — são os primeiros detentores. Quando isso virar a balança, não será apenas \"pagamentos melhores\": será uma transferência pacífica de riqueza, geracional e global, de baixo para cima, tirando poder da classe que imprime dinheiro e devolvendo-o a quem realmente apareceu e construiu. Minere suas próprias moedas no seu próprio computador, use-as com quem você confia e construa algo que não pode ser impresso, congelado nem interrompido."
+        "tagline": "Transforme seu notebook em uma impressora de dinheiro que só você controla. Dinheiro digital aberto, de pessoa para pessoa, com $0 de entrada.",
+        "missionHeading": "Você não falhou. O sistema falhou com você.",
+        "promise": "Você trabalha 40 horas por semana e ainda confere o app do banco antes de fazer compras no mercado. Quem está perto da impressora de dinheiro nunca precisa fazer isso. Nosso sistema financeiro é viciado na raiz: as grandes finanças imprimem dinheiro novo e entregam primeiro para si mesmas e seus amigos, enquanto você se esgota em dois empregos. Nada muda porque quem tem a perder com a mudança concentra todo o poder, e quem tem a ganhar não tem nenhum. Lotus coloca esse poder de volta nas nossas mãos.",
+        "promise2": "O Bitcoin nos deu as ferramentas para sair de um sistema injusto, mas Satoshi desapareceu antes de terminar o trabalho. Em vez de libertar as pessoas, o Bitcoin acabou absorvido de volta pelos poderes financeiros que comandam o velho jogo. Lotus termina o que Satoshi começou: duas pessoas quaisquer devem poder se pagar diretamente, e ninguém deve ocupar um assento privilegiado sobre como dinheiro novo é criado. Como Lotus nasce sem pré-mineração, sem investidores de risco nem taxa de entrada, desta vez você não precisa de riqueza herdada nem contatos em Wall Street para chegar cedo. Os primeiros detentores são simplesmente quem aparece com tempo, um computador e vontade de usar: jovens excluídos de um futuro e famílias de todo o Sul Global barradas pelos bancos ocidentais. Quando essa rede ganha tração, não é apenas passar no caixa mais rápido. É uma transferência pacífica de riqueza de baixo para cima, tirando poder da classe da impressora de dinheiro e devolvendo a quem realmente construiu isso. Minere suas próprias moedas no seu próprio computador, gaste com quem você confia e ajude a construir um dinheiro que ninguém pode imprimir, congelar ou desligar."
       },
       "builders": {
         "label": "Construtores",
         "eyebrow": "C++ e Rust · PoW adaptativo · Covenants MAST",
-        "tagline": "Dinheiro digital Proof-of-Work de código aberto feito para escalar em cadeia: zero pré-mineração, zero capital de risco, verificável desde o gênesis.",
+        "tagline": "Dinheiro Proof-of-Work de código aberto feito para escalar on-chain, sem pré-mineração, sem capital de risco no cap table e com verificação completa desde o gênesis.",
         "primaryCta": "Portal de desenvolvedores →",
         "missionHeading": "Engenharia de protocolo de verdade, não mais um token de capital de risco.",
-        "promise": "O Bitcoin provou que dinheiro digital sem permissão funciona, mas congelou em blocos minúsculos, choques de halving a cada 4 anos e L2s custodiais. Quase tudo construído desde então foi financiado por capital de risco ou pré-minerado, com desbloqueios para privilegiados ou sequenciadores centralizados disfarçados de inovação. O Lotus é um motor Proof-of-Work feito do zero para concluir o whitepaper: emissão PoW adaptativa ancorada na dificuldade sem oráculos de preço, finalidade subsegundo com Snowstorm, tokens nativos e covenants MAST com custo estaticamente limitado.",
-        "promise2": "Cada linha do lotusd, do indexador integrado Chronik, da cadeia de ferramentas lotus-compiler e da carteira Vase é código aberto com SHA256SUMS publicados, vetores de teste do protocolo e compilações para Linux/macOS/ARM64. O financiamento de bens públicos é governado abertamente por usuários que podem redirecioná-lo por voto. Inspecione o código, execute um nó e construa sobre trilhos que ninguém pode puxar debaixo dos seus pés."
+        "promise": "O Bitcoin provou que dinheiro digital sem permissão funciona, mas congelou em blocos minúsculos, choques de halving a cada 4 anos e L2s custodiais. Quase toda rede criada desde então se apoiou em alocações para VCs, desbloqueios de insiders ou sequenciadores centralizados vendidos como progresso. Lotus é um motor Proof-of-Work criado do zero para concluir o whitepaper: emissão PoW adaptativa ancorada na dificuldade sem oráculos de preço, finalidade Snowstorm abaixo de um segundo, tokens nativos e covenants MAST com custo estaticamente limitado.",
+        "promise2": "Cada linha do lotusd, do indexador embarcado Chronik, do conjunto de ferramentas lotus-compiler e da carteira Vase é de código aberto, com SHA256SUMS publicados, vetores de teste do protocolo e builds para Linux, macOS e ARM64. O financiamento de bens públicos é governado abertamente pelos usuários, que podem redirecioná-lo por voto. Inspecione o código, rode um nó e construa sobre trilhos que ninguém pode puxar debaixo dos seus pés."
       },
       "communities": {
         "label": "Comunidades",
         "eyebrow": "Zero usura · Círculos locais · Comércio real",
-        "tagline": "Dinheiro pacífico e pessoa a pessoa para vizinhos, cooperativas, sítios e comunidades — sem banco no meio.",
+        "tagline": "Dinheiro pacífico, de pessoa para pessoa, para vizinhos, cooperativas, sítios e comunidades, sem nenhum banco no meio.",
         "primaryCta": "Imprimir panfletos →",
         "missionHeading": "Construa uma economia local digna exatamente onde você mora.",
-        "promise": "Quando o dinheiro entra no mundo como dívida com juros emitida por bancos privilegiados, as grandes finanças compram casas de família e financiam guerras intermináveis enquanto o trabalho honesto mal cobre comida e moradia. Votar não vai consertar um sistema monetário viciado — quem tem as impressoras é dono do sistema político. Vizinhos que realmente negociam entre si podem construir uma saída real à luz do dia.",
-        "promise2": "O Lotus não tem reserva de fundadores, nem financiadores de Wall Street, nem aporte inicial. Ninguém está pedindo suas economias. Minere suas próprias moedas no seu próprio computador, presenteie 1% ao mês a amigos ou vizinhos e construa uma economia local que não pode ser impressa, congelada nem interrompida."
+        "promise": "Quando o dinheiro entra no mundo como dívida com juros emitida por bancos privilegiados, as grandes finanças compram casas de famílias e financiam guerras intermináveis enquanto o trabalho honesto mal paga comida e moradia. Votar não vai consertar um sistema monetário viciado porque quem controla as impressoras é dono do sistema político. Vizinhos que realmente negociam entre si podem construir uma saída real à vista de todos.",
+        "promise2": "Lotus nasce sem reserva para fundadores, sem patrocinadores de Wall Street nem exigência de entrada. Ninguém está pedindo suas economias. Minere suas próprias moedas no seu próprio computador, presenteie 1% por mês para amigos ou vizinhos e construa uma economia local que ninguém pode diluir, congelar ou desligar."
       },
       "global": {
         "label": "Sem fronteiras",
         "eyebrow": "Subsegundo · Sem banco · Sem chave de congelamento tipo USDT",
         "tagline": "Dinheiro transfronteiriço incongelável para freelancers, famílias que enviam remessas e poupadores sob inflação.",
         "primaryCta": "Abrir Vase Web →",
-        "missionHeading": "Fique com o que você ganha — em qualquer fronteira.",
+        "missionHeading": "Fique com o que você ganha, através de qualquer fronteira.",
         "promise": "Quando sua moeda local perde metade do valor em um ano, uma remessa come 7% do dinheiro enviado para casa ou um processador congela sua fatura por 180 dias, você precisa de dinheiro que ninguém possa diluir imprimindo, abocanhar ou bloquear. Até stablecoins de dólar como USDT e USDC têm chaves de congelamento do emissor e continuam sangrando a inflação do dólar.",
         "promise2": "O Vase roda direto em qualquer navegador sem loja de aplicativos, sem conta bancária e com chaves que ficam no seu dispositivo. Envie ou receba através de fronteiras em menos de um segundo por frações de centavo, use códigos de pagamento reutilizáveis para privacidade, recarregue créditos de celular, dados, eSIMs e vales-presente direto no Lotus Top Up e guarde dinheiro que não pode ser impresso, congelado nem interrompido."
       }
@@ -243,8 +243,8 @@
       "intro": "Execute seu próprio nó. Minere suas próprias moedas. Leia o código-fonte. Teste nossas simulações. É isso que construímos.",
       "more": "Ler a argumentação completa →",
       "card1": {
-        "title": "Zero pré-mineração. Zero capital de risco. Zero aporte inicial.",
-        "body": "Ninguém está pedindo suas economias. Minere suas próprias moedas no seu próprio computador — o Lotus vale exatamente o que as pessoas que o usam atribuem a ele."
+        "title": "Grátis para minerar, justo desde o primeiro bloco",
+        "body": "Aqui ninguém está pedindo para você comprar um token ou entregar suas economias. Minere seus primeiros XPI no seu próprio computador. O valor deles vem diretamente das pessoas que aceitam e gastam a moeda."
       },
       "card2": {
         "title": "Testado contra a história real",
@@ -252,11 +252,11 @@
       },
       "card3": {
         "title": "Engenharia de verdade, feita em aberto",
-        "body": "Abra o Vase no navegador — sem loja de aplicativos, sem custodiante, sem conta bancária, sem chave de congelamento como o USDT. Liquidação subsegundo, códigos de pagamento reutilizáveis, zero telefone ou e-mail no Rapture e chaves locais no navegador que você pode apontar para o seu próprio nó."
+        "body": "Leia e compile toda a pilha você mesmo: lotusd (C++ e Rust), o indexador embarcado Chronik, lotus-compiler e Vase. Confira nossos SHA256SUMS publicados, rode os vetores de teste do protocolo ou compile a partir do código-fonte em Linux, macOS ou ARM64."
       },
       "card4": {
         "title": "Verifique com as próprias mãos",
-        "body": "Abra o Vase no navegador — sem loja de aplicativos, sem custodiante, sem conta bancária, sem chave de congelamento como o USDT. Liquidação subsegundo, códigos de pagamento reutilizáveis, zero telefone ou e-mail no Rapture, chaves locais no navegador que você pode apontar para o seu próprio nó e covenants multiassinatura nativos verificados antes de clicar em Enviar."
+        "body": "Abra a Vase direto no navegador sem loja de apps, conta bancária, custodiante ou chave de congelamento no estilo USDT. Você tem liquidação abaixo de um segundo, códigos de pagamento reutilizáveis, chaves locais no navegador apontando para o seu próprio nó e covenants multisig nativos verificados antes de clicar em Enviar."
       }
     },
     "whatComes": {
@@ -265,15 +265,15 @@
       "more": "Ler a Visão completa →",
       "card1": {
         "title": "Um salário que volta a construir uma vida",
-        "body": "Um único emprego honesto cobrindo moradia, mercado e fôlego de verdade — sem precisar de dois empregos, apostar suas economias na Kalshi ou se afogar em dívidas só para não sair do lugar."
+        "body": "Um único trabalho honesto que pague moradia, mercado e fôlego de verdade. Ninguém deveria precisar de dois empregos e uma conta na Kalshi só para não atrasar o aluguel."
       },
       "card2": {
-        "title": "Economias que não evaporam — e dinheiro que ninguém pode congelar",
+        "title": "Poupança que mantém valor e dinheiro que ninguém pode congelar",
         "body": "Sua moeda não deveria perder valor enquanto você dorme, e mandar dinheiro para casa não deveria perder uma fatia no caminho. Dinheiro que ninguém pode diluir imprimindo, abocanhar ou congelar."
       },
       "card3": {
         "title": "Uma saída monetária que impõe disciplina",
-        "body": "O Lotus não precisa substituir todas as moedas nacionais para mudar tudo. Assim que pessoas comuns suficientes tiverem uma saída real e gastável — sem banco no meio e sem botão corporativo de desligamento — os governos não poderão mais drenar silenciosamente seu salário para financiar déficits e guerras sem fim."
+        "body": "Lotus não precisa substituir todas as moedas nacionais para fazer diferença. Quando gente comum suficiente tiver uma saída gastável sem um banco no meio nem botão corporativo de desligar, os governos não poderão mais drenar seu salário em silêncio para bancar déficits e guerras sem fim."
       },
       "card4": {
         "title": "Um horizonte mais longo para famílias, comunidades e o planeta",
@@ -282,20 +282,20 @@
       "joinLine": "Não precisamos de um milhão de espectadores. Precisamos dos primeiros 300 que construam isso. Um deles pode ser você."
     },
     "products": {
-      "heading": "Pague e converse — sem intermediários.",
+      "heading": "Pague e converse sem intermediários.",
       "vase": {
         "subtitle": "Pagamentos diários e remessas",
-        "body": "Pagamentos instantâneos por QR, códigos de pagamento e remessas para dinheiro cotidiano ponto a ponto — incluindo pagamentos freelance à prova de congelamento sem bancos no meio nem feeds sociais públicos. Verifica regras exatas e taxas máximas antes de clicar em Enviar.",
+        "body": "Pagamentos instantâneos por QR, códigos de pagamento e transferências internacionais para o dia a dia, incluindo recebimentos freelance à prova de congelamento sem bancos intermediários nem feeds sociais públicos. A Vase verifica as regras exatas e a taxa máxima antes de você clicar em Enviar.",
         "cta": "Abrir Vase Web"
       },
       "rapture": {
         "subtitle": "Chat privado e dinheiro",
-        "body": "Mensagens privadas criptografadas e fóruns comunitários com pagamentos nativos em XPI e selos antispam: zero anúncios, zero vigilância corporativa, zero botão de desligamento.",
+        "body": "Mensagens privadas criptografadas e fóruns comunitários com pagamentos nativos em XPI e selos antispam, construídos sem anúncios, vigilância corporativa ou botão de desligar.",
         "cta": "Explorar Rapture"
       },
       "explorer": {
         "subtitle": "Acompanhe um pagamento",
-        "body": "Inspecione pagamentos Lotus ao vivo: confira o valor exato, a taxa e a confirmação do bloco.",
+        "body": "Inspecione pagamentos Lotus ao vivo e confira você mesmo o valor exato, a taxa e a confirmação em bloco.",
         "ctaPublic": "Abrir Lotus Explorer",
         "ctaRecorded": "Acompanhar um pagamento registrado"
       }
@@ -303,27 +303,27 @@
     "ecosystem": {
       "heading": "Construído no Lotus",
       "more": "Ver todo o ecossistema →",
-      "intro": "Aplicações reais já construídas sobre pagamentos em Lotus, tokens nativos e contratos inteligentes — de aprendizado e recargas de celular a mensagens privadas e trocas sem custódia.",
+      "intro": "Aplicativos reais já estão sendo construídos sobre pagamentos Lotus, tokens nativos e contratos inteligentes — do aprendizado por repetição espaçada e recargas de celular até mensagens privadas e trocas sem custódia.",
       "learngains": {
         "subtitle": "Aprenda e ganhe XPI",
-        "body": "Aprendizado adaptativo gratuito com repetição espaçada e matemática procedural—com modo opcional para ganhar XPI diretamente em Lotus enquanto estuda.",
+        "body": "Aprendizado adaptativo gratuito baseado em repetição espaçada e matemática procedural. Ative o modo Earn XPI para receber diretamente em Lotus enquanto estuda.",
         "cta": "Visitar learngains.com ↗"
       },
       "rapture": {
         "subtitle": "Mensagens privadas e dinheiro",
-        "body": "Mensagens criptografadas e fóruns comunitários no estilo Signal/Telegram com pagamentos nativos em XPI e selos antispam — eliminando o spam sem anúncios nem algoritmos.",
+        "body": "Mensagens criptografadas no estilo Signal e Telegram e fóruns comunitários com pagamentos nativos em XPI e selos antispam, barrando spam sem anúncios nem algoritmos.",
         "cta": "Explorar Rapture →"
       },
       "topup": {
         "subtitle": "Créditos, dados e vales-presente",
-        "body": "Loja sem conta para recargas de celular, pacotes de dados, serviços pré-pagos, eSIMs de viagem e cartões-presente—pagos diretamente em XPI pelo Vase.",
+        "body": "Loja sem cadastro para recarga pré-paga de celular, dados, contas de consumo, eSIMs de viagem e cartões-presente fechados, pagos diretamente em XPI via Vase.",
         "cta": "Pague direto em XPI via Vase"
       }
     },
     "bridge": {
       "eyebrow": "Ajude a tornar isso real",
       "heading": "Não precisamos de milhões de espectadores. Precisamos das primeiras centenas.",
-      "intro": "Toda mudança real começa com uma minoria pequena e teimosa que se recusa a aceitar o jogo viciado: mineradores, engenheiros, organizadores e construtores dispostos a investir horas reais para tornar isso inegável.",
+      "intro": "Toda mudança real começa com uma minoria pequena e teimosa que se recusa a jogar um jogo viciado: mineradores, engenheiros, organizadores e vizinhos dispostos a dedicar horas reais para tornar isso inegável.",
       "try": {
         "eyebrow": "01 · Minere e verifique",
         "title": "Execute um nó e minere suas próprias moedas",
@@ -335,22 +335,22 @@
       },
       "build": {
         "eyebrow": "02 · Construa em aberto",
-        "title": "Construa sobre trilhos abertos — sem capital de risco",
-        "body": "Construa carteiras, ferramentas de comércio local, tokens nativos e covenants sobre lotusd, Chronik e nosso compilador de custo estático. Sem permissão, sem tabela societária de capital de risco e com financiamento de bens públicos que os usuários podem redirecionar por voto.",
+        "title": "Construa sobre trilhos abertos sem capital de risco",
+        "body": "Crie carteiras, ferramentas de comércio local, tokens nativos e covenants sobre lotusd, Chronik e nosso compilador de custo estático. Qualquer pessoa pode construir sem permissão e sem VCs no cap table, e os usuários votam diretamente para redirecionar o financiamento de bens públicos.",
         "ctaPortal": "Portal do desenvolvedor",
         "ctaQuickstart": "Executar o guia rápido"
       },
       "seed": {
         "eyebrow": "03 · Semeie um círculo local",
-        "title": "Comece com 3 a 5 pessoas que você conhece de verdade",
-        "body": "O dinheiro só vive quando circula. Presenteie 1% ao mês para vizinhos ou sua comunidade, imprima panfletos e adesivos para entregas presenciais e construa o primeiro circuito local real na sua cidade.",
+        "title": "Comece com 3 a 5 pessoas que você realmente conhece",
+        "body": "Dinheiro só ganha vida quando muda de mãos. Presenteie 1% ao mês para vizinhos ou sua comunidade. Imprima panfletos para encontros presenciais e dê partida a um circuito local real na sua cidade.",
         "cta": "Ler o Plano de Ação →",
         "flyersCta": "Imprimir panfletos e adesivos"
       },
       "rally": {
         "eyebrow": "04 · Compareça",
         "title": "Encontre quem já está construindo isso agora",
-        "body": "Assuma uma parte real do trabalho conosco no Discord, Telegram ou GitHub.",
+        "body": "Nós nos coordenamos no Discord, Telegram e GitHub. Apareça, conte o que você constrói ou organiza e assuma uma parte do trabalho.",
         "cta": "Entrar na comunidade"
       }
     },
@@ -364,11 +364,11 @@
     "labs": {
       "heading": "Teste a matemática você mesmo",
       "more": "Abrir laboratório de competição →",
-      "intro": "Não acredite na nossa palavra. Rode você mesmo nossas 3 simulações monetárias. Dados reais de 7 países. Incluímos até cenários em que o Lotus falha.",
+      "intro": "Não acredite só na nossa palavra. Rode você mesmo as 3 simulações monetárias com dados reais de 7 países, incluindo os cenários prontos que criamos onde Lotus perde.",
       "credit": {
         "eyebrow": "Lab de 400 famílias",
         "title": "Por que o dinheiro-crédito prende em dívidas",
-        "body": "Ajuste juros, déficits e atraso de política para ver famílias simuladas negociarem lado a lado contra o Lotus—mesmo quando bancos reinjetam 100% dos lucros.",
+        "body": "Ajuste taxas de juros, déficits e defasagem de política para ver famílias simuladas negociarem lado a lado contra Lotus, mesmo quando os bancos gastam de volta 100% dos seus lucros.",
         "cta": "Abrir lab de crédito →"
       },
       "bitcoin": {
@@ -380,24 +380,24 @@
       "competition": {
         "eyebrow": "USD vs. BTC vs. XPI",
         "title": "Quando o dinheiro cotidiano realmente vira?",
-        "body": "Comece hoje em 0% de XPI. Ajuste a inflação, a resistência das pessoas em mudar de hábito e a velocidade de adesão de novos usuários para ver quando o comércio cotidiano vira — e quando a moeda fiduciária resiste.",
+        "body": "Comece hoje com 0% de XPI. Ajuste a inflação, o quanto as pessoas se apegam ao hábito e a velocidade de chegada de novatos para ver quando o comércio diário vira e quando o dinheiro fiduciário resiste.",
         "cta": "Abrir lab de competição →"
       }
     },
     "closing": {
       "line": "Sem paywall. Sem pré-mineração, sem VCs, sem taxa de entrada. Você minera, você guarda as chaves.",
-      "sub": "A mainnet entra no ar no solstício de inverno—21 de dezembro de 2026 às 20:50 UTC. Abra o Vase hoje e comece a minerar na testnet pública em ~5 minutos.",
+      "sub": "A mainnet é lançada no Solstício de Inverno, em 21 de dezembro de 2026 às 20:50 UTC. Abra a Vase hoje e minere na testnet pública em cerca de 5 minutos.",
       "ctaMine": "Começar a minerar grátis no Vase (~5 min) →"
     }
   },
   "whyLotus": {
     "pageTitle": "Por que Lotus (XPI)",
-    "metaDescription": "Por que Lotus (XPI) é uma criptomoeda Proof-of-Work e dinheiro digital que as pessoas realmente podem escolher: instantâneo, seguro ao clicar, impossível de inflacionar silenciosamente e iniciado sendo doado.",
+    "metaDescription": "Por que Lotus (XPI) é dinheiro digital Proof-of-Work que pessoas comuns conseguem realmente usar: liquidação abaixo de um segundo, saídas verificadas na carteira, oferta ancorada em trabalho e $0 de entrada.",
     "status": "Dinheiro digital Proof-of-Work ponto a ponto",
     "heading": "Por que Lotus?",
     "lead1": "Hoje a maior parte do dinheiro entra em circulação como um empréstimo bancário com juros, tributando silenciosamente famílias trabalhadoras até sobreviverem só até sexta-feira. O Bitcoin provou que dinheiro sem permissão funciona, mas limites minúsculos de bloco e cortes abruptos de halving o transformaram em algo que as pessoas guardam em vez de gastar.",
     "lead2Strong": "Lotus (XPI) é uma saída sem pré-mineração e sem capital de risco na qual qualquer pessoa pode entrar de graça",
-    "lead2After": " — até mesmo minerando no seu próprio computador — combinando emissão Proof-of-Work ancorada em trabalho, finalidade abaixo de um segundo com Snowstorm e certeza na carteira para que o trabalho honesto e a poupança paciente preservem seu valor.",
+    "lead2After": ", começando direto no seu próprio computador. Ele combina emissão Proof-of-Work ancorada em trabalho, finalidade Snowstorm abaixo de um segundo e verificação prévia na carteira para que o trabalho honesto e a poupança paciente conservem seu valor.",
     "cta": {
       "tryVase": "Abrir Vase Web ↗",
       "whyNotBitcoin": "Por que não o Bitcoin?",
@@ -406,16 +406,16 @@
       "vision": "Ler a Visão"
     },
     "promises": {
-      "heading": "O que torna o Lotus diferente em português claro",
+      "heading": "O que torna Lotus diferente, sem jargão",
       "card1": {
         "title": "Sua carteira diz a verdade exata",
-        "bodyBefore": "As regras de gasto, as saídas e a taxa máxima de cada moeda são verificadas ",
+        "bodyBefore": "Sua carteira verifica as regras de gasto, as saídas exatas e a taxa máxima ",
         "bodyStrong": "antes",
-        "bodyAfter": " de você clicar em Enviar. Sem aprovações às cegas e sem drenagens inesperadas."
+        "bodyAfter": " de você clicar em Enviar. Você vê de antemão o que está assinando, então nada pode drenar seu saldo de surpresa."
       },
       "card2": {
         "title": "Nunca pague por uma transação que falhou",
-        "body": "Limites estáticos de execução significam que sua carteira sabe se um pagamento vai funcionar antes de transmiti-lo — nunca perca taxas em uma reversão pela metade."
+        "body": "Limites estáticos de execução permitem que sua carteira prove que um pagamento vai dar certo antes da transmissão. Você nunca queima taxas em uma reversão pela metade."
       },
       "card3": {
         "title": "Ninguém controla a impressora",
@@ -423,7 +423,7 @@
       },
       "card4": {
         "title": "Seu café nunca fica na fila",
-        "body": "Pagamentos independentes são verificados em paralelo nos núcleos de CPU e liquidados em segundos com sondagem rápida de finalidade — não em dez minutos."
+        "body": "Os nós verificam pagamentos independentes em paralelo em múltiplos núcleos de CPU, e a finalidade Snowstorm os confirma em segundos em vez de dez minutos."
       },
       "card5": {
         "title": "Taxas abaixo de um centavo, mesmo sob carga",
@@ -431,25 +431,25 @@
       },
       "card6": {
         "title": "Iniciado doando, não despejando",
-        "body": "Em vez de pedir que você compre primeiro, o Lotus começa com um presente — colocando um primeiro saldo nas mãos das pessoas para construir comércio local real desde o primeiro dia."
+        "body": "Ninguém pede para você transferir dinheiro para uma corretora primeiro. Lotus se espalha minerando no seu próprio equipamento e presenteando saldos iniciais a vizinhos para que o comércio local real comece no primeiro dia."
       }
     },
     "whyNotBitcoin": {
       "eyebrow": "Engenharia de protocolo",
       "heading": "Por que não o Bitcoin?",
-      "intro": "O Bitcoin provou que dinheiro eletrônico ponto a ponto funciona sem um banco central. O Lotus mantém os alicerces mais fortes do Bitcoin — Proof-of-Work sem permissão e contabilidade UTXO — enquanto faz correções do zero nos limites estruturais que o Bitcoin não pode mudar sem quebrar a retrocompatibilidade:",
+      "intro": "O Bitcoin provou que dinheiro eletrônico ponto a ponto funciona sem um banco central. Lotus mantém os alicerces mais fortes do Bitcoin (Proof-of-Work sem permissão e contabilidade UTXO) enquanto corrige os limites estruturais que o Bitcoin não pode alterar sem quebrar a compatibilidade retroativa:",
       "card6": {
         "label": "O que mudou e por quê:",
-        "body": "Os halvings fixos do Bitcoin, a cada quatro anos, levam o subsídio de bloco a zero independentemente da demanda da rede, expondo a rede ao fee sniping e a uma segurança instável no longo prazo quando as taxas passam a pesar mais que as recompensas. O Lotus paga uma recompensa de cauda permanente, calculada sobre a raiz quadrada do proof-of-work medido em relação à própria média móvel de dois anos, de modo que a cauda amortece as oscilações do trabalho de mineração sem subir para sempre quando o hardware melhora, e queima 50% das taxas base mais cobranças parabólicas de congestionamento em {cu} — alinhando os incentivos dos mineradores aos custos de verificação sem nenhum comitê central nem oráculo de preços."
+        "body": "Os halvings fixos de quatro anos do Bitcoin levam os subsídios de bloco a zero independentemente da demanda da rede, expondo a cadeia ao roubo de taxas e à instabilidade de segurança no longo prazo quando as taxas dominam as recompensas. Lotus paga uma recompensa de cauda duradoura sobre a raiz quadrada da prova de trabalho medida contra sua própria média móvel de dois anos, de modo que a cauda amortiza oscilações no trabalho de mineração sem subir permanentemente quando o hardware melhora. Ele também queima 50% das taxas base mais cobranças parabólicas de congestionamento de {cu}, alinhando incentivos dos mineradores aos custos de verificação sem comitê central nem oráculo de preço."
       },
       "card7": {
         "label": "O que mudou e por quê:",
-        "body": "Os clientes leves do Bitcoin precisam baixar todos os cabeçalhos em sequência ou confiar em checkpoints fixos no código, e a poeira abandonada fica para sempre no conjunto UTXO. Cada bloco do Lotus se compromete, por meio da raiz de estado do seu cabeçalho de 134 bytes, com uma única árvore de Merkle de formato fixo sobre todos os hashes de blocos anteriores ({historyRoot}); assim, qualquer bloco passado é provado com um único caminho logarítmico, sem as provas de agrupamento de picos que uma Merkle Mountain Range exige. Cada saída também carrega um tempo de vida pago pela taxa da transação que a criou, de modo que a poeira não renovada expira e é varrida do conjunto."
+        "body": "Clientes leves de Bitcoin precisam baixar todos os cabeçalhos em sequência ou confiar em checkpoints fixos no código, e poeira abandonada fica no conjunto UTXO para sempre. Cada bloco Lotus compromete-se, pela raiz de estado em seu cabeçalho de 134 bytes, com uma única árvore de Merkle de formato fixo sobre todos os hashes de blocos anteriores ({historyRoot}), permitindo provar qualquer bloco passado com um único caminho logarítmico e sem as provas de agrupamento de picos exigidas por uma Merkle Mountain Range. Cada saída também tem um prazo de vida pago pela taxa da transação que a criou, de modo que poeira não renovada expira e é varrida do conjunto."
       }
     },
     "chainMatrix": {
       "heading": "Como o Lotus se compara a outras redes",
-      "intro": "Toda blockchain faz concessões reais de engenharia. Veja como o Lotus se compara objetivamente a Bitcoin, Ethereum, Solana e Bitcoin Cash / eCash nas propriedades que importam para pagamentos cotidianos, carteiras e contratos inteligentes:",
+      "intro": "Escolha qualquer rede de pagamentos e você herda as decisões de design dela. Abaixo está uma comparação direta de Lotus com Bitcoin, Ethereum, Solana e Bitcoin Cash / eCash em taxas, finalidade, segurança da carteira e oferta monetária:",
       "columns": {
         "network": "Rede / sistema",
         "tps": "TPS teórico",
@@ -469,12 +469,12 @@
       "heading": "Sinta na prática em 30 segundos",
       "bodyBefore": "Ler sobre um dinheiro melhor só vai até certo ponto. Abra a ",
       "bodyStrong": "Vase Web",
-      "bodyAfter": " em qualquer navegador sem instalar nada e sem cadastro. Minere no seu próprio computador, peça um presente inicial a um amigo ou execute um nó completo a partir do código-fonte.",
+      "bodyAfter": " direto no seu navegador sem instalar aplicativo nem criar conta. Minere no seu próprio computador, peça um presente inicial a um amigo ou compile um nó completo a partir do código-fonte.",
       "openVase": "Abrir Vase Web ↗",
       "getStarted": "Guia de início"
     },
     "closingCta": {
-      "heading": "Não acredite só na nossa palavra—experimente em 30 segundos",
+      "heading": "Não acredite só na nossa palavra. Teste em 30 segundos.",
       "body": "Abra a Vase Web no navegador sem instalar nada e sem cadastro, verifique cada saída e taxa antes de assinar, ou leia a especificação completa do protocolo.",
       "openVase": "Abrir Vase Web ↗",
       "getStarted": "Guia de início",
@@ -483,9 +483,9 @@
     "stakes": {
       "eyebrow": "Por que dinheiro quebrado fere além do bolso",
       "heading": "A escassez encurta o horizonte humano",
-      "body1": "Pesquisas revisadas por pares na Science (Mani et al. 2013; Haushofer & Fehr 2014) e no Quarterly Journal of Economics (Becker & Mulligan 1997; Falk et al. 2018) mostram que estresse financeiro crônico e inflação encurtam a preferência temporal.",
-      "body2": "Quando o sistema monetário mantém famílias em precariedade, o impacto vai além do saldo bancário: menor confiança cívica, adiamento de famílias, maior pressão criminal, pior sobrevivência infantil e imediatismo ecológico.",
-      "honest": "Limite honesto: dinheiro sólido não resolve todos os problemas humanos sozinho—mas remove um vento contrário silencioso contra quem vive do próprio trabalho.",
+      "body1": "Pesquisas revisadas por pares na Science (Mani et al. 2013, Haushofer & Fehr 2014) e no Quarterly Journal of Economics (Becker & Mulligan 1997, Falk et al. 2018) mostram que o estresse financeiro crônico e a inflação encurtam diretamente a preferência temporal, forçando famílias a trocar o amanhã apenas para sobreviver a esta semana.",
+      "body2": "Quando um sistema monetário mantém famílias trabalhadoras no limite, o dano transborda muito além dos saldos bancários. A confiança cívica se corrói, famílias adiam casamento e filhos, a pressão da criminalidade sobe, a sobrevivência infantil piora e a extração ecológica de curto prazo acelera.",
+      "honest": "Dinheiro sólido não resolve todos os problemas humanos sozinho, e não vamos fingir que resolve. O que uma regra monetária aberta e lastreada em trabalho pode fazer é parar de trabalhar em silêncio contra quem ganha a vida trabalhando.",
       "ctaCredit": "Explorar lab de crédito",
       "ctaBitcoin": "Explorar lab de Bitcoin",
       "ctaCompetition": "Explorar USD vs. BTC vs. XPI"
@@ -571,7 +571,7 @@
     "step1": {
       "title": "Abra a Vase Web no seu navegador",
       "bodyStrong": "Vase Web",
-      "bodyAfter": " é a carteira de navegador oficial do Lotus — roda diretamente no seu navegador sem nada para baixar. Abra-a em uma aba normal (não anônima), anote seu código de recuperação em papel antes de limpar os dados do navegador e pratique sem risco (suas chaves ficam localmente no seu navegador; seu login opcional no Citizens nunca as guarda nem as recupera).",
+      "bodyAfter": " é a carteira oficial de navegador do Lotus. Nada para baixar, ela roda direto em uma aba. Use uma janela normal (não anônima), copie seu Código de Recuperação no papel antes de limpar os dados do navegador e teste tudo sem dinheiro em risco. Suas chaves ficam na sua máquina, e um login opcional no Citizens nunca as toca nem as recupera.",
       "ctaOpen": "Abrir Vase Web ↗",
       "ctaCompare": "Comparar carteiras",
       "previewCloud": "Abrir prévia na nuvem da Vase Web",
@@ -583,7 +583,7 @@
       "bodyCitizens": "Citizens",
       "bodyMiddle": ", conecte seu endereço ",
       "bodyVase": "Vase",
-      "bodyAfter": " e minere XPI diretamente no navegador do seu desktop ou notebook (requer WebGPU; usuários de celular podem receber um presente inicial). O Citizens é totalmente opcional: é nosso aplicativo de estado-rede para votação líquida, benefícios para membros e apoio aos desenvolvedores principais. Nó independente e mineração PoW não exigem nenhuma conta.",
+      "bodyAfter": " e minere XPI direto do navegador no desktop ou notebook (precisa de WebGPU; no celular, peça um presente inicial a um amigo). O Citizens é opcional: é nosso app de estado-rede para votação líquida, vantagens para membros e apoio aos desenvolvedores principais. Rodar um nó independente ou minerador PoW não exige conta nenhuma.",
       "ctaSignUp": "Entrar no Citizens e começar a minerar",
       "ctaConnect": "Conectar endereço Vase",
       "friendLabel": "Ou peça a um amigo:",
@@ -600,19 +600,19 @@
       "title": "Envie um pagamento a um amigo (ou acompanhe a liquidação)",
       "bodyBefore": "Peça a um amigo o endereço de recebimento Lotus dele e cole ou escaneie em ",
       "bodySend": "Enviar",
-      "bodyAfter": ". A Vase verifica o valor exato que ele receberá e a taxa máxima da rede antes de você aprovar. Assim que confirmado on-chain, o pagamento é final.",
+      "bodyAfter": ". Antes de qualquer coisa sair da sua carteira, a Vase mostra o valor exato enviado e limita a taxa de rede. Depois de confirmado on-chain, esse pagamento é definitivo.",
       "ctaExplorer": "Acompanhar liquidação no Explorer"
     },
     "faq": {
       "pageTitle": "Perguntas frequentes",
-      "metaDescription": "Respostas às perguntas frequentes sobre Lotus (XPI), carteiras, mineração, resistência quântica, política monetária e Lotus Legacy.",
+      "metaDescription": "Perguntas frequentes sobre Lotus (XPI): carteiras, mineração no navegador, resistência quântica, política monetária e Lotus Legacy.",
       "eyebrow": "Respostas",
       "heading": "Perguntas frequentes",
       "readFaq": "Ler as perguntas frequentes",
-      "lead": "Respostas diretas sobre como usar o Lotus, minerar no seu próprio computador, resistência quântica e como o protocolo funciona.",
+      "lead": "O que as pessoas realmente perguntam sobre usar Lotus, minerar em equipamentos parados, resistência quântica e como o protocolo se sustenta.",
       "whatIsLotus": {
         "question": "O que é o Lotus (XPI)?",
-        "body": "Lotus (XPI) é uma rede de dinheiro digital peer-to-peer com Proof-of-Work criada para pagamentos do dia a dia, tokens nativos e contratos inteligentes seguros. As transações atingem finalidade em menos de um segundo com o Snowstorm, a emissão é regida pela dificuldade de mineração em vez de um comitê central, e sua carteira verifica cada regra de gasto antes de você assinar."
+        "body": "Lotus (XPI) é dinheiro Proof-of-Work para gastos do dia a dia, tokens nativos e contratos inteligentes seguros. O Snowstorm liquida pagamentos em menos de um segundo, a dificuldade de mineração define a emissão em vez de um comitê e sua carteira verifica cada regra de gasto antes de você assinar."
       },
       "vsBitcoin": {
         "question": "Como o Lotus é diferente do Bitcoin?",
@@ -620,27 +620,27 @@
       },
       "howToGetXpi": {
         "question": "Como posso obter ou minerar XPI?",
-        "body": "Receba XPI de um amigo no Vase Web, minere diretamente em um navegador com WebGPU usando o minerador opcional sem custódia do Citizens, ou execute o nó de código aberto do Lotus na página de Downloads sem precisar de conta. Zero pré-mineração, zero alocação para capital de risco."
+        "body": "Peça a um amigo para enviar XPI para o seu endereço Vase Web, ou minere em um navegador com WebGPU pelo minerador opcional e sem custódia do Citizens. Prefere zero contas? Baixe o nó aberto do Lotus em Downloads e minere diretamente. Não houve pré-mineração nem fatia para VCs."
       },
       "whichWallet": {
         "question": "Qual carteira devo usar para o Lotus (XPI)?",
-        "body": "O Vase Web funciona diretamente em qualquer navegador moderno sem instalação e mantém suas chaves no seu próprio dispositivo. O Vase Mobile (iOS e Android) e o Rapture (desktop e web) estão em desenvolvimento ativo — veja a página de Carteiras para acompanhar o status atual."
+        "body": "A Vase Web roda em qualquer navegador moderno sem instalar nada, mantendo as chaves estritamente no seu dispositivo. A Vase Mobile (iOS e Android) e o Rapture (desktop e web) seguem em desenvolvimento. Veja a página Carteiras para o andamento atual."
       },
       "vsStablecoins": {
         "question": "Por que Lotus em vez de USDT ou USDC?",
-        "body": "Stablecoins em dólar herdam tanto a inflação do dólar americano quanto chaves corporativas de congelamento — emissores podem bloquear qualquer endereço sob ordem, e redes como a Tron exigem manter um token de gás separado só para movimentar seu próprio dinheiro. O Lotus é dinheiro nativo ponto a ponto à prova de congelamento, sem emissor, sem token de gás separado e com Proof-of-Work sem pré-mineração que qualquer pessoa pode minerar de graça."
+        "body": "Stablecoins de dólar herdam a inflação do dólar americano junto com chaves corporativas de congelamento. Emissores colocam endereços em listas negras sob comando, e redes como a Tron obrigam você a manter um token de gás separado só para gastar seu próprio dinheiro. Lotus é dinheiro nativo à prova de congelamento com mineração Proof-of-Work aberta que qualquer um pode rodar, sem emissor nem token de gás separado."
       },
       "miningSafety": {
         "question": "Minerar no tempo livre vai estragar meu computador ou disparar minha conta de luz?",
-        "body": "Não: a mineração no navegador roda dentro da aba isolada com WebGPU do seu navegador e para no instante em que você fecha a aba. Você controla quando ela roda, usando apenas um pouco de eletricidade sobressalente no equipamento que você já possui."
+        "body": "Não. A mineração no navegador fica contida em uma aba WebGPU isolada e para no instante em que você a fecha. Você decide quando ela roda, usando apenas um pouco de energia sobrando no equipamento que já possui."
       },
       "scamsAndRecovery": {
         "question": "Como evito golpes e o que acontece se eu limpar o navegador ou perder o celular?",
-        "body": "Três regras simples: nunca compartilhe seu Código de Recuperação escrito em papel com ninguém, ignore qualquer mensagem direta oferecendo \"suporte\" ou retornos garantidos e teste restaurar sua carteira antes de guardar saldos altos. Como o Vase mantém as chaves localmente no seu dispositivo, anote sempre seu Código de Recuperação antes de limpar dados do navegador ou trocar de dispositivo."
+        "body": "Anote seu Código de Recuperação no papel e mantenha-o em sigilo. Ignore mensagens diretas oferecendo «suporte» ou retornos garantidos, e pratique restaurar sua carteira antes de guardar saldos reais. Como a Vase guarda as chaves localmente no armazenamento do navegador, faça backup desse código antes de limpar dados do site ou trocar de dispositivo."
       },
       "cashOut": {
         "question": "Posso trocar Lotus por dinheiro?",
-        "body": "O Lotus é dinheiro ponto a ponto: não existe empresa nem fundação fazendo recompra. Você gasta diretamente com pessoas e comércios que aceitam XPI, negocia pessoa a pessoa ou troca em mercados abertos e corretoras sem custódia."
+        "body": "Lotus é dinheiro de pessoa para pessoa, não uma nota promissória de empresa com balcão de recompra. Gaste com pessoas e lojas que aceitam XPI, negocie pessoalmente ou troque em mercados abertos e corretoras sem custódia."
       },
       "lotusLegacy": {
         "question": "E se eu já tiver XPI na Lotus Legacy?",
@@ -655,7 +655,7 @@
         },
         "signatures": {
           "label": "As assinaturas de hoje.",
-          "body": "O Lotus assina com assinaturas Schnorr, que não são pós-quânticas. Ainda não foi escolhido um esquema substituto; por enquanto não há uma solução clara."
+          "body": "Hoje o Lotus assina com Schnorr, que não é pós-quântico. Ainda não travamos um substituto porque nenhum candidato se consolidou como padrão definitivo."
         },
         "largeNumbers": {
           "label": "Números grandes no script.",
@@ -675,18 +675,18 @@
       },
       "tryWithSomeone": {
         "question": "Como começo um círculo local com pessoas que conheço?",
-        "body": "Comece por um pagamento que vocês já fazem entre si—por exemplo, um vizinho que conserta sua bicicleta ou compartilha alimentos frescos. Pergunte se aceitaria Lotus e onde poderia gastar depois. {gameplanLink} para ver maneiras práticas de um grupo local construir um círculo de trocas.",
+        "body": "Escolha um pagamento que você já faria de qualquer jeito, como pagar um vizinho por consertar sua bicicleta ou trazer verduras da horta. Pergunte se ele aceitaria XPI e em que poderia gastar depois. {gameplanLink} para formas concretas de colocar um círculo local de comércio para girar.",
         "gameplanLink": "Leia o plano de ação da Lotus"
       },
       "communityHelp": {
         "question": "Onde posso conhecer outras pessoas ou acompanhar o progresso?",
-        "body": "{communityLink} para se conectar com colaboradores e outros testadores, ou {updatesLink} para conferir as notas de lançamento mais recentes.",
+        "body": "{communityLink} para conversar com colaboradores e testadores, ou confira {updatesLink} para as notas de lançamento recentes.",
         "communityLink": "Visite a comunidade Lotus",
         "updatesLink": "leia as atualizações da Lotus"
       },
       "cta": {
         "heading": "Pronto para experimentar a Lotus em 30 segundos?",
-        "body": "Abra o Vase Web em qualquer navegador sem instalar nada e sem cadastro; depois minere no seu próprio computador ou peça um presente inicial a um amigo.",
+        "body": "Abra a Vase Web em qualquer navegador sem instalar nada e sem precisar de conta. Minere um pouco na sua própria máquina ou peça um presente inicial a um amigo.",
         "primary": "Começar",
         "secondary": "Por que Lotus"
       }
@@ -890,19 +890,19 @@
   },
   "wallets": {
     "pageTitle": "Carteiras Lotus (XPI)",
-    "metaDescription": "Use a Vase Web direto no navegador para enviar e receber dinheiro digital Lotus (XPI), ou acompanhe o desenvolvimento das carteiras cripto Vase Mobile e Rapture.",
+    "metaDescription": "Abra a Vase Web no navegador para enviar e receber Lotus (XPI), ou acompanhe o avanço da Vase Mobile e do Rapture.",
     "status": "Autocustódia · carteiras de código aberto",
     "heading": "Carteiras Lotus",
-    "lead": "Sua carteira guarda suas chaves e verifica cada regra de gasto, saída e taxa máxima antes de você clicar em Enviar—sem custodiante, sem aprovações às cegas.",
+    "lead": "Suas chaves ficam com você. Antes de clicar em Enviar, a carteira verifica as regras de gasto junto com as saídas exatas e o teto de taxa para você saber de verdade o que está assinando.",
     "vase": {
       "eyebrow": "Recomendada · Sem instalação · Funciona como app",
       "heading": "Use a Vase Web agora mesmo",
-      "bodyTestXpi": "O Vase Web é a carteira oficial de navegador do Lotus — funciona diretamente no seu navegador sem precisar baixar nada. O Vase mantém suas chaves localmente no seu dispositivo e verifica as saídas exatas e as taxas máximas antes de você assinar.",
-      "bodyTestnet": "O Vase Web é a carteira oficial de navegador do Lotus — funciona diretamente no seu navegador sem precisar baixar nada. O Vase mantém suas chaves localmente no seu dispositivo e verifica as saídas exatas e as taxas máximas antes de você assinar.",
+      "bodyTestXpi": "A Vase Web é a carteira oficial de navegador do Lotus. Nada para instalar, basta abrir uma aba. As chaves ficam no seu dispositivo e a Vase confere os valores exatos e os limites de taxa antes de você confirmar.",
+      "bodyTestnet": "A Vase Web é a carteira oficial de navegador do Lotus. Nada para instalar, basta abrir uma aba. As chaves ficam no seu dispositivo e a Vase confere os valores exatos e os limites de taxa antes de você confirmar.",
       "ctaOpen": "Abrir Vase Web ↗",
       "ctaGetXpi": "Começar com XPI",
       "pwaTitle": "Quer um ícone de aplicativo no seu celular ou computador?",
-      "pwaBody": "Abra a Vase Web e escolha {addToHome} (menu Compartilhar do Safari no iOS ou menu do Chrome no Android) ou {installApp} na barra de endereços do navegador no computador. Suas chaves permanecem armazenadas localmente no seu dispositivo.",
+      "pwaBody": "Abra a Vase Web e toque em {addToHome} no menu Compartilhar do Safari no iOS ou no menu do Chrome no Android, ou clique em {installApp} na barra de endereços do desktop. Suas chaves nunca saem do seu dispositivo.",
       "pwaAddToHome": "Adicionar à Tela Inicial",
       "pwaInstallApp": "Instalar aplicativo",
       "previewCloud": "Abrir prévia na nuvem da Vase Web",
@@ -912,13 +912,13 @@
     "mobile": {
       "badge": "Em desenvolvimento ativo",
       "heading": "Vase Mobile (iOS e Android)",
-      "body": "A carteira móvel nativa da Lotus está sendo construída com Dart e Flutter para iOS e Android, levando a mesma autocustódia e verificação de transações ao hardware nativo do telefone antes do lançamento na App Store e no Google Play.",
+      "body": "Estamos construindo a carteira nativa de celular em Dart e Flutter para iOS e Android, levando a mesma custódia local e verificações antes da assinatura para o smartphone antes do lançamento na App Store e no Google Play.",
       "link": "Acompanhar o progresso no GitHub →"
     },
     "rapture": {
       "badge": "Chat, fóruns e pagamentos",
       "heading": "Rapture",
-      "body": "Mensagens privadas criptografadas, fóruns comunitários e pagamentos nativos em Lotus—usando pequenos selos on-chain para manter as conversas livres de spam sem um moderador central.",
+      "body": "Chat criptografado, fóruns comunitários e pagamentos Lotus integrados em um só aplicativo. Pequenos selos on-chain mantêm o spam longe sem entregar a moderação a um intermediário central.",
       "explore": "Explorar Rapture",
       "visit": "Visitar Rapture.im"
     }
@@ -2895,47 +2895,47 @@
   "visionPage": {
     "meta": {
       "title": "Como é a vida quando o seu salário mantém o valor",
-      "description": "O que pode se tornar possível quando o dinheiro comum para de derreter, poupar deixa de exigir um bilhete de cassino e ninguém pode imprimir o valor do seu trabalho."
+      "description": "O que acontece quando o dinheiro comum preserva valor, poupar deixa de empurrar você para o mercado financeiro e ninguém consegue imprimir para corroer seu trabalho."
     },
     "hero": {
       "eyebrow": "Se o dinheiro honesto funcionar",
       "title": "Como é a vida quando o seu salário mantém o valor",
-      "epigraph": "Que sonhos podem se realizar — quando o dinheiro comum para de derreter, poupar deixa de exigir um bilhete de cassino e ninguém pode imprimir o valor do seu trabalho.",
-      "opening": "Você trabalhou em tempo integral, evitou dívidas imprudentes e guardou dinheiro — e a régua continuou encolhendo. Você não falhou em matemática. A unidade em que você foi pago foi construída para perder terreno para o crédito bancário recém-criado."
+      "epigraph": "Que sonhos podem nascer quando o dinheiro comum guarda valor e ninguém pode imprimir para apagar seu trabalho nem forçar suas economias a entrar num cassino.",
+      "opening": "Você trabalhou em tempo integral e manteve seu dinheiro longe de dívidas imprudentes, mas a régua continuou encolhendo. Você não errou nas contas. A unidade do seu salário foi feita para perder terreno toda vez que bancos criam crédito novo."
     },
     "fredCallout": {
-      "eyebrow": "Base empírica · Simulação FRED EUA 1995–2025",
+      "eyebrow": "Base empírica · Simulação FRED EUA 1995-2025",
       "heading": "Maya, a enfermeira, contra o duto do dinheiro de crédito",
-      "intro": "Considere uma enfermeira que trabalhou de forma constante de 1995 a 2025, viveu dentro de suas possibilidades e manteve reservas prudentes em dinheiro. Nos dados oficiais do Federal Reserve (FRED), o próprio dinheiro moveu silenciosamente a linha de chegada:",
+      "intro": "Imagine uma enfermeira que trabalhou em tempo integral de 1995 a 2025, viveu dentro do salário e guardou suas economias em dinheiro. Os números do Federal Reserve (FRED) mostram o próprio dólar empurrando a linha de chegada:",
       "stats": {
         "lossLabel": "Poder de compra do dinheiro",
         "lossValue": "−53%",
         "lossNote": "Perdidos da poupança em dinheiro de Maya ao longo de 30 anos de expansão monetária ampla.",
         "top10Label": "Fatia de riqueza dos 10% mais ricos",
         "top10Value": "67%+",
-        "top10Note": "Parcela da riqueza das famílias dos EUA concentrada no decil superior enquanto preços de ativos superaram salários.",
+        "top10Note": "Parcela da riqueza das famílias dos EUA nas mãos do decil mais rico após trinta anos de inflação de ativos superando os salários.",
         "giniLabel": "Comparação do Gini de riqueza",
         "giniValue": "~0,85 vs. ~0,36",
         "giniNote": "Concentração observada no dinheiro de crédito versus simulações de dinheiro sólido com famílias idênticas."
       },
-      "link": "Inspecionar a simulação FRED EUA 1995–2025 no Laboratório de Dinheiro de Crédito →"
+      "link": "Inspecione a simulação FRED EUA 1995-2025 no Laboratório de Dinheiro-Crédito →"
     },
     "machine": {
       "eyebrow": "Mesma engrenagem, ângulos diferentes",
       "heading": "Por que cada pessoa vê uma face diferente da mesma máquina",
-      "intro": "Pessoas em todo o mapa político discutem rótulos enquanto são espremidas exatamente pelo mesmo mecanismo: criação privada de crédito bancário, inflação de ativos e resgates para os maiores balanços.",
+      "intro": "Pessoas de todo o espectro político discutem rótulos enquanto são espremidas pelo mesmo encanamento: bancos privados conjuram crédito para inflar ativos e depois recebem resgates sempre que grandes balanços racham.",
       "cards": {
         "families": {
           "title": "Famílias trabalhadoras",
-          "body": "Veem moradia, alimentação e creche se distanciarem cada vez mais de salários honestos — forçando poupadores comuns a entrar em mercados voláteis apenas para ficar no mesmo lugar. Poupar não deveria exigir um bilhete de cassino."
+          "body": "Aluguel, mercado e creche continuam disparando à frente dos salários, empurrando poupadores cuidadosos para ações e imóveis só para empatar. Guardar dinheiro não deveria exigir ingresso de cassino."
         },
         "antiRentier": {
           "title": "Críticos antirrentistas",
-          "body": "Veem bancos comerciais conjurando crédito para inflar ativos existentes, prendendo famílias no serviço composto da dívida enquanto socializam perdas institucionais. Interromper a transferência silenciosa dos salários para detentores de ativos começa com o fim do privilégio privado de crédito."
+          "body": "Bancos comerciais conjuram crédito para comprar ativos existentes, prendendo famílias no pagamento composto de dívidas enquanto socializam perdas institucionais. Encerrar essa transferência silenciosa dos salários para donos de ativos começa por encerrar o privilégio do crédito privado."
         },
         "soundMoney": {
           "title": "Defensores do dinheiro sólido",
-          "body": "Veem discricionariedade de bancos centrais, privilégio Cantillon para quem toca o novo crédito primeiro e o Bitcoin puxado para ETFs de Wall Street e a Armadilha da Cafeteria (El Salvador 2021–2025), onde o pagamento cotidiano no varejo estagnou em 1–2%."
+          "body": "Discricionariedade de bancos centrais, privilégio Cantillon para quem toca o crédito novo primeiro e o Bitcoin puxado para ETFs de Wall Street e para a Armadilha da Cafeteria (El Salvador, 2021 a 2025), onde o pagamento diário no varejo estagnou em 1% a 2%."
         }
       },
       "receipt": {
@@ -2949,53 +2949,53 @@
     "outcomes": {
       "eyebrow": "Resultados pé no chão",
       "heading": "O que realmente muda se o Lotus funcionar",
-      "intro": "O Lotus (XPI) é a terceira opção: dinheiro digital ponto a ponto com emissão verificável por Prova de Trabalho, finalidade Snowstorm abaixo de um segundo e zero comitês ou mesas de resgate. Sem utopia — apenas contabilidade honesta:",
+      "intro": "Lotus (XPI) oferece um terceiro caminho. É dinheiro de pessoa para pessoa com emissão Proof-of-Work, finalidade Snowstorm abaixo de um segundo e sem comitê central nem balcão de resgates. Ninguém promete utopia aqui, apenas contabilidade honesta:",
       "cards": {
         "plainCash": {
           "title": "O dinheiro comum volta a funcionar",
-          "body": "Guarde uma reserva de emergência de seis meses ou a entrada de uma casa em dinheiro comum, sem conferir gráficos de mercado à meia-noite nem comprar um bilhete de cassino apenas para acompanhar."
+          "body": "Guarde seis meses de despesas ou a entrada de uma casa em dinheiro simples. Você não deveria precisar encarar gráficos do mercado à meia-noite só para proteger o fruto do seu trabalho."
         },
         "firstRelief": {
           "title": "Primeiro alívio onde o dinheiro está quebrado",
-          "body": "Uma tábua de salvação gastável e incongelável para o um a dois bilhões de pessoas em economias de alta inflação — como Turquia, Argentina e Nigéria — que não podem depender de bancos locais nem de stablecoins corporativas congeláveis."
+          "body": "Uma tábua de salvação gastável e impossível de congelar para o um a dois bilhões de pessoas vivendo sob moedas quebradas em lugares como Turquia, Argentina e Nigéria, onde bancos locais e stablecoins corporativas congeláveis falham com elas."
         },
         "earnedWealth": {
           "title": "Riqueza conquistada, não privilégio impresso",
-          "body": "Sem máquina de resgates de Wall Street. Sem cartel privado de crédito bancário. Sem alavancagem subsidiada, a distribuição de riqueza permanece drasticamente mais plana (~0,36 de Gini contra ~0,80+ em simulações com famílias idênticas) como consequência natural de encerrar regras viciadas — não por planejamento central."
+          "body": "Sem uma máquina de resgates de Wall Street nem um cartel bancário privado subsidiando alavancagem, a riqueza fica muito menos concentrada (~0,36 de Gini contra ~0,80+ em simulações com famílias idênticas). Essa distribuição mais equilibrada vem de remover regras viciadas, não de planejamento central."
         },
         "peacefulDiscipline": {
           "title": "Disciplina pacífica sobre governos",
-          "body": "Mesmo 5–15% de uso circular global restaura uma saída monetária real e pacífica — tornando difícil sustentar a monetização crônica de déficits sem colapso violento."
+          "body": "Mesmo 5% a 15% de uso circular global restauram uma saída monetária pacífica, tornando difícil sustentar a monetização crônica de déficits sem provocar um colapso violento."
         }
       }
     },
     "objections": {
       "eyebrow": "Compromissos honestos",
-      "heading": "Três objeções difíceis — respondidas com honestidade",
-      "intro": "O ceticismo é merecido. Todo desenho monetário carrega compromissos reais, e nenhum deles deve ser escondido atrás de slogans.",
+      "heading": "Objeções duras, respondidas com franqueza",
+      "intro": "Não aceite a palavra de ninguém sobre desenho monetário. Todo sistema faz concessões reais, e preferimos colocar esses limites na mesa em vez de escondê-los atrás de slogans.",
       "items": {
         "bitcoiners": {
           "audience": "Aos bitcoiners",
           "question": "“Uma oferta sem teto não é apenas outra impressora?”",
-          "answer": "Olhe para a realidade de 1–2% no varejo em El Salvador: um teto rígido de 21 milhões somado a uma camada base de 7 TPS transformou o Bitcoin em um ativo de cofre que as pessoas hesitam em gastar, enquanto halvings quadrienais levam a segurança dos mineradores rumo a zero. O Lotus separa uma reserva inicial decrescente de uma cauda sublinear √work medida contra sua própria média móvel de dois anos, menos uma queima permanente de 50% das taxas — dinheiro forte 100% algorítmico e sem comitês, sem abismo de segurança e sem armadilha de entesouramento."
+          "answer": "Olhe para a realidade de 1% a 2% no varejo de El Salvador. Um teto rígido de 21 milhões somado a uma camada base de 7 TPS transformou o Bitcoin em um ativo de cofre que as pessoas hesitam em gastar, enquanto os halvings de quatro anos empurram a segurança dos mineradores para zero. Lotus combina uma reserva inicial decrescente com uma cauda sublinear √trabalho medida contra sua própria média móvel de dois anos, menos uma queima permanente de 50% das taxas. O resultado é dinheiro duro algorítmico sem comitê central, sem abismo de segurança e sem armadilha de entesouramento."
         },
         "socialists": {
           "audience": "Aos socialistas e defensores de bens públicos",
           "question": "“Quem financia os bens públicos? A Prova de Trabalho não consome energia?”",
-          "answer": "O desenho monetário não substitui a tributação democrática nem a provisão pública — e não deve fingir que o faz. Dinheiro honesto interrompe a transferência silenciosa dos salários para detentores de ativos alavancados para que as comunidades decidam abertamente como financiar escolas, clínicas e bens comuns. E sim, a Prova de Trabalho consome energia física real: esse custo visível e infalsificável é a âncora que impede o crédito falsificado, muito menor do que a vasta drenagem de recursos do aparato de extração de dívida de Wall Street."
+          "answer": "O desenho monetário não substitui tributação democrática nem provisão pública, e não deveria fingir que substitui. Dinheiro honesto estanca a transferência sorrateira dos salários para detentores de ativos alavancados para que as comunidades decidam abertamente como financiar escolas, clínicas e bens comuns. Proof-of-Work gasta sim energia física real, porque esse custo visível e impossível de falsificar é o que impede crédito falso. Ainda assim, é minúsculo perto do dreno de recursos do aparato de extração de dívida de Wall Street."
         },
         "skeptics": {
           "audience": "Aos céticos",
           "question": "“O dinheiro honesto criará uma utopia?”",
-          "answer": "Não. “Regras melhores servem à comunidade; elas não criam corações fiéis.” Crédito privado, más decisões e diferenças de habilidade continuarão existindo — eles simplesmente deixam de ser subsidiados diluindo silenciosamente cada poupador na Terra."
+          "answer": "Não. Regras melhores servem a uma comunidade, não fabricam corações fiéis. Crédito privado, escolhas ruins e diferenças de habilidade continuarão existindo. Eles apenas deixam de ser subsidiados diluindo silenciosamente cada poupador na Terra."
         }
       }
     },
     "cta": {
       "eyebrow": "Que sonhos podem se realizar",
       "heading": "Do diagnóstico à ação",
-      "body": "Teste você mesmo a prova histórica nos laboratórios interativos ou leia o plano de ação passo a passo para construir economias locais circulares onde as pessoas ganham e gastam XPI.",
-      "gameplan": "Veja como chegamos lá — O Plano de ação",
+      "body": "Abra os laboratórios e confira as séries históricas você mesmo, ou leia o Plano de Ação para ver como vizinhos podem começar a ganhar e gastar XPI localmente.",
+      "gameplan": "Veja como chegamos lá no Plano de Ação",
       "creditMoney": "Laboratório de Dinheiro de Crédito",
       "bitcoinEconomics": "Laboratório de Economia do Bitcoin",
       "currencyCompetition": "Laboratório de Competição Monetária"
@@ -3004,7 +3004,7 @@
   "tourPage": {
     "meta": {
       "title": "Tour Interativo · Lotus",
-      "description": "Um guia interativo em 6 etapas sobre por que o dinheiro moderno prejudica famílias trabalhadoras, por que o Bitcoin travou no caixa e como o Lotus (XPI) resolve isso."
+      "description": "Um guia interativo em 6 passos mostrando como o dinheiro baseado em dívida espreme famílias trabalhadoras, por que o Bitcoin travou no caixa e como Lotus (XPI) conserta o dinheiro digital do dia a dia."
     },
     "chrome": {
       "stepOf": "Etapa {current} de {total}",
@@ -3019,7 +3019,7 @@
     "s1": {
       "eyebrow": "1 · O Diagnóstico",
       "title": "Você fez tudo certo. O dinheiro, não.",
-      "lead": "Você trabalhou em tempo integral, evitou dívidas imprudentes e guardou dinheiro — e ainda assim moradia e supermercado continuaram se afastando da economia dos anos 1960 e 70 em que seus pais cresceram. O sistema monetário está quebrado. Arraste o controle para ver o que realmente aconteceu com um dólar americano de 1971.",
+      "lead": "Você trabalhou em tempo integral e tentou guardar dinheiro, mas o aluguel e o mercado continuaram subindo mais rápido que o seu salário. Seus pais compraram uma casa com uma única renda nos anos 1960 e 70. Isso não é falha pessoal. O próprio dinheiro está vazando valor. Arraste o controle para ver o que aconteceu com um dólar americano de 1971.",
       "prompt": "Arraste até 2025 (dados reais dos EUA)",
       "dollarLabel": "Valor de $1,00 de 1971",
       "dollarSub": "{pct}% do poder de compra original em alimentos",
@@ -3027,14 +3027,14 @@
       "top10Sub": "1 em cada 100 lares mais ricos",
       "bottom50Label": "Parcela de riqueza do 0,1% mais rico",
       "bottom50Sub": "1 em cada 1.000 lares mais ricos",
-      "citation": "Fontes: FRED CPIAUCSL (BLS CPI-U, 1971–2025) e World Inequality Database (WID.world).",
+      "citation": "Fontes: FRED CPIAUCSL (BLS CPI-U, 1971 a 2025) e World Inequality Database (WID.world).",
       "takeaway": "Poupar dinheiro vivo não deveria exigir um bilhete de cassino em ações ou imóveis alavancados só para ficar no mesmo lugar.",
       "deepLink": "Ler o ensaio completo de Visão →"
     },
     "s2": {
       "eyebrow": "2 · Por que o dinheiro-dívida concentra riqueza",
       "title": "Quando o dinheiro nasce como dívida, quem poupa perde duas vezes",
-      "lead": "Em um sistema de dinheiro-crédito, o dinheiro novo entra primeiro via empréstimos bancários e mercados de ativos. Toque abaixo para rodar nossa simulação open-source de 30 anos com famílias idênticas.",
+      "lead": "Quando bancos emitem dinheiro como empréstimos com juros, o dinheiro novo infla ações e imóveis muito antes de chegar a um holerite. Toque abaixo para rodar nossa simulação aberta de 30 anos em dois grupos idênticos de famílias.",
       "prompt": "Toque para comparar Ano 0 vs. Ano 30",
       "btnStart": "Ano 0 (1995)",
       "btnEnd": "Ano 30 (2025)",
@@ -3044,14 +3044,14 @@
       "metricTop10": "Fatia de riqueza dos 10% mais ricos",
       "metricPlanners": "Planejadores de Longo Prazo",
       "citation": "Modelo econômico de código aberto calibrado com 30 anos de dados oficiais do Federal Reserve e de riqueza das famílias dos EUA (contrafactual simulado sem dívida vs. linha de base observada de dinheiro-crédito).",
-      "takeaway": "Mesmos trabalhadores, mesmos choques — apenas a regra monetária mudou. Remover a renda de crédito subsidiada achata a concentração sem planejamento central.",
+      "takeaway": "Mesmos trabalhadores, mesmos choques, regra monetária diferente. Retire a renda de crédito subsidiada e a concentração de riqueza se achata sem nenhum planejador central.",
       "deepLink": "Explore todos os 7 países no Lab. Dinheiro-Crédito →"
     },
     "s3": {
       "eyebrow": "3 · Por que o Bitcoin travou na cafeteria",
       "title": "Ouro digital não é dinheiro do dia a dia",
-      "lead": "O Bitcoin foi um marco — provou que dinheiro sem permissão funciona e nos entregou as ferramentas. Mas não consertou de fato a economia quebrada: El Salvador provou que um ativo volátil de teto fixo não é gasto no caixa nem quando a lei obriga.",
-      "prompt": "El Salvador (2021–2025) e a realidade global do Bitcoin no varejo",
+      "lead": "O Bitcoin foi um avanço real. Provou que dinheiro sem permissão funciona e nos entregou as ferramentas. Mesmo assim, nunca resolveu o comércio diário, e El Salvador mostrou por quê: mesmo quando a lei exigia, as pessoas não gastavam no caixa uma moeda volátil de teto fixo.",
+      "prompt": "El Salvador (2021 a 2025) e a realidade global do Bitcoin no varejo",
       "barTrial": "Teste inicial de lojistas (lançamento da Chivo)",
       "barActive": "Pagamentos cotidianos ativos no varejo",
       "barHoard": "Mantido como reserva de valor especulativa / longo prazo",
@@ -3062,7 +3062,7 @@
     "s4": {
       "eyebrow": "4 · A Arquitetura",
       "title": "Como o Lotus conserta o dinheiro digital cotidiano",
-      "lead": "O Lotus usa uma regra de oferta aberta e algorítmica regida por trabalho real de mineração mais finalidade em menos de um segundo do Snowstorm — permanecendo gastável sem um comitê de banco central.",
+      "lead": "Lotus combina uma regra de oferta aberta ancorada em trabalho com finalidade Snowstorm abaixo de um segundo. Os pagamentos do dia a dia continuam rápidos e previsíveis sem entregar o controle a um comitê de banco central.",
       "prompt": "Toque para comparar as três regras monetárias",
       "tabFiat": "Chute do Banco Central",
       "tabBtc": "Teto Fixo de 21M",
@@ -3071,22 +3071,22 @@
       "rules": {
         "fiat": {
           "title": "Dinheiro-Crédito Discricionário",
-          "body": "Comitês definem juros com atrasos de 9–18 meses enquanto bancos comerciais e déficits diluem quem guarda dinheiro e inflam preços de ativos.",
+          "body": "Comitês definem juros com atrasos de 9 a 18 meses enquanto bancos comerciais e déficits diluem quem guarda dinheiro e inflam preços de ativos.",
           "verdict": "Erosão constante do poder de compra e ciclos de euforia e colapso."
         },
         "btc": {
           "title": "Teto de Oferta Fixo + Abismos de Halving",
-          "body": "O limite rígido premia entesouradores iniciais, cria ciclos violentos de 4 anos e acaba sufocando a segurança da camada base, a menos que taxas expulsem pagamentos comuns.",
+          "body": "Um teto rígido recompensa acumuladores iniciais e gera ciclos violentos de 4 anos. Quando os subsídios de bloco somem, a segurança da camada base passa a depender de taxas altas que expulsam pagamentos comuns.",
           "verdict": "Ótimo ouro digital, preso em ETFs e L2s custodiais."
         },
         "lotus": {
           "title": "Bootstrap decrescente + cauda móvel √Work − queima de 50% das taxas",
-          "body": "A emissão se adapta suavemente à demanda real de mineração sem discricionariedade humana — amortecendo os choques de oferta de alta e queda dos tetos fixos enquanto a finalidade Snowstorm confirma pagamentos na camada 1 em menos de um segundo.",
+          "body": "A emissão se adapta suavemente à demanda real de mineração com zero discrição humana. Isso amortece os choques de euforia e colapso dos tetos fixos enquanto a finalidade Snowstorm confirma pagamentos L1 em menos de um segundo.",
           "verdict": "Dinheiro previsível e de taxas baixas que pessoas comuns podem poupar e gastar."
         }
       },
       "caveatTitle": "Trade-offs honestos e onde o Lotus ainda pode falhar",
-      "caveatBody": "Nenhum protocolo garante adoção. O Lotus ainda enfrenta um abismo severo de liquidez inicial contra stablecoins em USD, possíveis choques de ASIC/hashrate no crescimento inicial e atrito nas rampas fiat caso Estados reajam. Dinheiro sólido também não substitui bens públicos democráticos — apenas interrompe a diluição oculta.",
+      "caveatBody": "Nenhum protocolo garante adoção. Lotus ainda enfrenta um abismo brutal de liquidez inicial frente a stablecoins em USD, possíveis choques de ASIC e hashrate no início do crescimento e atrito nas entradas fiduciárias se governos reagirem. Dinheiro sólido tampouco substitui bens públicos democráticos. O papel dele é acabar com a diluição silenciosa.",
       "deepLink": "Ler toda a arquitetura Rapture Econômico →",
       "chartPrompt": "Preço de um café de $5 durante uma onda de adoção 5× (sim. 10 anos)",
       "yearLabel": "Ano {n}"
@@ -3094,25 +3094,25 @@
     "s5": {
       "eyebrow": "5 · Dinheiro honesto pode mesmo vencer?",
       "title": "Não é preciso que todos mudem ao mesmo tempo",
-      "lead": "Uma minoria comprometida é apenas um pequeno grupo de vizinhos que ganham, mineram e gastam XPI sempre que podem — dando preferência a comércios que aceitam XPI e presenteando um saldo inicial a 1 ou 2 amigos por mês. Comércios flexíveis não recusam clientes fiéis; assim que uma pequena parcela da cidade pede para pagar em XPI, os lojistas aderem e o resto da cidade acompanha.",
-      "prompt": "Adoção global e valor de 1 XPI através do ponto de virada (2027 → 2087)",
+      "lead": "Uma minoria comprometida é simplesmente um pequeno círculo de vizinhos que ganham, mineram e gastam XPI sempre que podem, dando preferência a comércios que aceitam XPI e presenteando um saldo inicial a 1 ou 2 amigos por mês. Lojas flexíveis não recusam clientes fiéis, então assim que até uma pequena porcentagem de uma cidade pede para pagar em XPI, os comerciantes adotam e o resto da cidade acompanha.",
+      "prompt": "Adoção global e valor de 1 XPI ao cruzar o limiar de adoção (2027 → 2087)",
       "xpiAcceptLabel": "Adoção global",
       "xpiAcceptSub": "Pessoas que podem pagar ou receber em XPI",
       "bilateralLabel": "Valor de 1 XPI",
       "bilateralSub": "1 AVU = 1 kWh ≈ 10¢ (USD 2026)",
-      "argLabel": "Ponto de virada",
+      "argLabel": "Virada de adoção",
       "argSub": "Devagar, e depois de uma vez",
       "citation": "Conjunto de dados exato do Economic Rapture (app/data/economic-rapture-presets.json · equilíbrio AVU de 32 mineradores).",
-      "takeaway": "Se pessoas comuns e cansadas suficientes se unirem, podemos inclinar a economia de volta a uma configuração razoável — onde o trabalho honesto volta a construir uma vida.",
+      "takeaway": "Não precisamos convencer o país inteiro primeiro. Se gente comum suficiente negociar em dinheiro honesto junto, o resto da economia terá que vir ao nosso encontro.",
       "deepLink": "Explorar o modelo completo Economic Rapture →",
-      "chenowethTitle": "Precedente real — a regra dos 3,5%:",
-      "chenowethBody": "A cientista política de Harvard Erica Chenoweth mostrou que movimentos pacíficos que mobilizam ao menos 3,5% da população historicamente produziram mudanças sistêmicas profundas — das Filipinas (1986) e Tchecoslováquia (1989) à Geórgia (2003).",
+      "chenowethTitle": "Evidência histórica: a regra dos 3,5%",
+      "chenowethBody": "A cientista política de Harvard Erica Chenoweth descobriu que movimentos não violentos que mobilizam pelo menos 3,5% de uma população historicamente forçaram mudanças sistêmicas profundas, incluindo Filipinas (1986), Tchecoslováquia (1989) e Geórgia (2003).",
       "chenowethLink": "Harvard Kennedy School →"
     },
     "s6": {
       "eyebrow": "6 · Por onde começamos",
       "title": "Comece pequeno. Feche o ciclo. Cresçam juntos.",
-      "lead": "Você não precisa de dinheiro para entrar nessa saída — não há pré-mineração, nem capital de risco, nem aporte inicial. Minere seus primeiros XPI no seu próprio computador ou escolha como quer participar:",
+      "lead": "Entrar custa $0, sem pré-mineração e sem alocação para VCs. Minere seus primeiros XPI no seu próprio computador ou escolha como começar:",
       "citizensTitle": "Entrar no Citizens",
       "citizensSub": "Grátis para entrar · minere XPI no seu próprio computador",
       "vaseTitle": "Baixar a Vase Wallet",
@@ -3121,7 +3121,7 @@
       "gameplanSub": "Roteiro passo a passo local e global",
       "devsTitle": "Auditar o código aberto",
       "devsSub": "Inspecione lotusd, especificações e código da simulação",
-      "takeaway": "Regras monetárias melhores não criam uma utopia — apenas devolvem às pessoas comuns uma régua honesta para que o trabalho duro volte a construir uma vida."
+      "takeaway": "Regras monetárias melhores não constroem uma utopia. Elas apenas dão às pessoas comuns uma régua honesta para que o trabalho duro volte a construir uma vida."
     }
   },
   "cryptoGuide": {

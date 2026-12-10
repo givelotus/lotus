@@ -138,15 +138,15 @@
   "home": {
     "pageTitle": "Tahanan",
     "metaTitle": "Lotus (XPI) · Ang pera ay kung ano ang ginagawa natin dito.",
-    "metaDescription": "Bukas at peer-to-peer na Proof-of-Work digital na salapi—walang pre-mine, walang VC, walang puhunan. Magmina sa sarili mong computer at bumuo ng perang hindi maiimprenta, hindi mapi-freeze, at hindi mapipigilan.",
+    "metaDescription": "Bukas na Proof-of-Work na cash na maaari mong minahin sa sarili mong computer nang $0, walang pre-mine at walang VC backers. Hawakan ang sarili mong mga susi at gumastos ng perang walang sinumang makakapag-imprenta, makakapag-freeze, o makakapagpatigil.",
     "hero": {
       "eyebrow": "Libreng sumali · Mag-mine sa sariling computer · Walang puhunan",
       "headingPrefix": "Ang pera ay kung ano ang ",
       "headingEmphasis": "ginagawa natin dito.",
-      "tagline": "Gawing sarili mong money printer ang laptop mo na ikaw lang ang may kontrol. Bukas na peer-to-peer digital cash—$0 para magsimula.",
-      "missionHeading": "Hindi ikaw ang nabigo—ang sistema ang bumigo sa iyo.",
-      "promise": "Nagtatrabaho ka ng 40 oras bawat linggo pero chine-check mo pa rin ang bank app mo bago bumili ng groceries. Hindi iyon ginagawa ng mga malapit sa money printer. Nakadisenyong madaya ang mismong sistemang pinansyal natin: ang malalaking institusyon ang unang nag-iimprenta at kumukuha ng bagong pera—pinapayaman ang sarili at ang mga kaibigan nila—habang nauubos ka sa dalawang trabaho. Ang dahilan kung bakit walang pagbabago ay dahil nasa kamay ng mga mawawalan sa pagbabago ang lahat ng kapangyarihan. At walang kapangyarihan ang mga makikinabang sa pagbabago. Ibinabalik ng Lotus ang kapangyarihan sa atin.",
-      "promise2": "Binigyan tayo ng Bitcoin ng kasangkapan upang tanggihan ang hindi patas na sistemang pang-ekonomiya, ngunit naglaho si Satoshi bago ito natapos. Sa halip na magdulot ng kalayaan, inangkin mismo ang Bitcoin ng mga kapangyarihang pinansyal na kumokontrol sa kasalukuyang sistema. Tinatapos ng Lotus ang pananaw ni Satoshi—ang ideya na sinumang dalawang tao ay makapagtransaksyon nang walang tagapamagitan, at walang sinuman ang may pribilehiyong posisyon sa paglikha ng bagong pera. Walang pre-mine, walang VC, walang puhunan: sa pagkakataong ito hindi mo kailangan ng minanang yaman o koneksyon sa Wall Street para mauna. Ang mga taong dumarating na may dalang oras, atensyon, computer, at kahandaang aktwal na gamitin at itayo ito—mga kabataang napagkaitan ng kinabukasan, at mga tao sa Global South na sarado sa kanluraning pananalapi—ang mga unang may hawak. Kapag bumaligtad ang timbangan, hindi lang ito “mas maayos na bayaran”—ito ay mapayapa at mula-sa-ibabang paglilipat ng yaman sa pagitan ng mga henerasyon at bansa, palayo sa uring nag-iimprenta ng pera at pabalik sa mga taong totoong kumilos at nagtayo nito. Minahin ang sarili mong barya sa sarili mong computer, gamitin ito sa mga taong pinagkakatiwalaan mo, at bumuo ng bagay na hindi maiimprenta, hindi mapi-freeze, at hindi mapipigilan.",
+      "tagline": "Gawing money printer ang laptop mo na ikaw lang ang may kontrol. Bukas at peer-to-peer na digital cash na $0 ang puhunan.",
+      "missionHeading": "Hindi ka nabigo. Ang sistema ang bumigo sa iyo.",
+      "promise": "Nagtatrabaho ka nang 40 oras bawat linggo pero chine-check mo pa rin ang bank app mo bago mamili ng groceries. Ang mga malapit sa money printer, hindi kailanman ginagawa iyon. Nakadaya sa ugat ang ating sistemang pinansyal: nag-iimprenta ang malalaking institusyong pinansyal ng bagong pera at ibinibigay muna ito sa sarili nila at sa mga kaalyado nila, habang nauubos ka kakatrabaho ng dalawang trabaho. Walang nagbabago dahil ang mga mawawalan kapag nagbago ang sistema ang may hawak ng lahat ng kapangyarihan, at ang mga makikinabang ang walang hawak kahit kaunti. Ibinabalik ng Lotus ang kapangyarihang iyon sa ating mga kamay.",
+      "promise2": "Ibinigay sa atin ng Bitcoin ang mga kasangkapan para talikuran ang isang hindi patas na sistema, ngunit nawala si Satoshi bago pa matapos ang gawain. Sa halip na palayain ang mga tao, naibalik ang Bitcoin sa kamay ng mga kapangyarihang pinansyal na nagpapatakbo ng lumang laro. Tinatapos ng Lotus ang sinimulan ni Satoshi: dapat kayang magbayaran nang direkta ng sinumang dalawang tao, at walang sinuman ang dapat umupo sa pribadong upuan ng kapangyarihan kung paano nalilikha ang bagong pera. Dahil inilulunsad ang Lotus nang walang pre-mine, walang venture backers, at walang bayad para makasali, hindi mo kailangan ng minanang yaman o koneksyon sa Wall Street para mauna sa pagkakataong ito. Ang mga unang may hawak ay ang mga taong simpleng dumating nang may oras, isang computer, at determinasyong gamitin ito: mga kabataang hindi na kayang abutin ang sariling kinabukasan, at mga pamilya sa Global South na nakasara ang pinto ng Western banking. Kapag lumawak ang network na iyon, hindi lang ito mas mabilis na bayaran. Isa itong mapayapa at mula-sa-ibaba na paglipat ng yaman palayo sa uri ng mga may hawak ng money printer at pabalik sa mga taong tunay na nagtayo nito. Minahin ang sarili mong coins sa sarili mong computer, gastusin ito kasama ang mga taong pinagkakatiwalaan mo, at tumulong magtayo ng perang walang sinumang makakapag-imprenta, makakapag-freeze, o makakapagpatay.",
       "ctaWallet": "Vase Wallet",
       "ctaWhy": "Bakit Lotus?",
       "ctaDevelopers": "Para sa mga Developer",
@@ -167,35 +167,35 @@
       "everyone": {
         "label": "Lahat",
         "eyebrow": "Libreng sumali · Magmina sa PC · Walang puhunan",
-        "tagline": "Gawing sarili mong money printer ang laptop mo na ikaw lang ang may kontrol. Bukas na peer-to-peer digital cash—$0 para magsimula.",
-        "missionHeading": "Hindi ikaw ang nabigo—ang sistema ang bumigo sa iyo.",
-        "promise": "Nagtatrabaho ka ng 40 oras bawat linggo pero chine-check mo pa rin ang bank app mo bago bumili ng groceries. Hindi iyon ginagawa ng mga malapit sa money printer. Nakadisenyong madaya ang mismong sistemang pinansyal natin: ang malalaking institusyon ang unang nag-iimprenta at kumukuha ng bagong pera—pinapayaman ang sarili at ang mga kaibigan nila—habang nauubos ka sa dalawang trabaho. Ang dahilan kung bakit walang pagbabago ay dahil nasa kamay ng mga mawawalan sa pagbabago ang lahat ng kapangyarihan. At walang kapangyarihan ang mga makikinabang sa pagbabago. Ibinabalik ng Lotus ang kapangyarihan sa atin.",
-        "promise2": "Binigyan tayo ng Bitcoin ng kasangkapan upang tanggihan ang hindi patas na sistemang pang-ekonomiya, ngunit naglaho si Satoshi bago ito natapos. Sa halip na magdulot ng kalayaan, inangkin mismo ang Bitcoin ng mga kapangyarihang pinansyal na kumokontrol sa kasalukuyang sistema. Tinatapos ng Lotus ang pananaw ni Satoshi—ang ideya na sinumang dalawang tao ay makapagtransaksyon nang walang tagapamagitan, at walang sinuman ang may pribilehiyong posisyon sa paglikha ng bagong pera. Walang pre-mine, walang VC, walang puhunan: sa pagkakataong ito hindi mo kailangan ng minanang yaman o koneksyon sa Wall Street para mauna. Ang mga taong dumarating na may dalang oras, atensyon, computer, at kahandaang aktwal na gamitin at itayo ito—mga kabataang napagkaitan ng kinabukasan, at mga tao sa Global South na sarado sa kanluraning pananalapi—ang mga unang may hawak. Kapag bumaligtad ang timbangan, hindi lang ito “mas maayos na bayaran”—ito ay mapayapa at mula-sa-ibabang paglilipat ng yaman sa pagitan ng mga henerasyon at bansa, palayo sa uring nag-iimprenta ng pera at pabalik sa mga taong totoong kumilos at nagtayo nito. Minahin ang sarili mong barya sa sarili mong computer, gamitin ito sa mga taong pinagkakatiwalaan mo, at bumuo ng bagay na hindi maiimprenta, hindi mapi-freeze, at hindi mapipigilan."
+        "tagline": "Gawing money printer ang laptop mo na ikaw lang ang may kontrol. Bukas at peer-to-peer na digital cash na $0 ang puhunan.",
+        "missionHeading": "Hindi ka nabigo. Ang sistema ang bumigo sa iyo.",
+        "promise": "Nagtatrabaho ka nang 40 oras bawat linggo pero chine-check mo pa rin ang bank app mo bago mamili ng groceries. Ang mga malapit sa money printer, hindi kailanman ginagawa iyon. Nakadaya sa ugat ang ating sistemang pinansyal: nag-iimprenta ang malalaking institusyong pinansyal ng bagong pera at ibinibigay muna ito sa sarili nila at sa mga kaalyado nila, habang nauubos ka kakatrabaho ng dalawang trabaho. Walang nagbabago dahil ang mga mawawalan kapag nagbago ang sistema ang may hawak ng lahat ng kapangyarihan, at ang mga makikinabang ang walang hawak kahit kaunti. Ibinabalik ng Lotus ang kapangyarihang iyon sa ating mga kamay.",
+        "promise2": "Ibinigay sa atin ng Bitcoin ang mga kasangkapan para talikuran ang isang hindi patas na sistema, ngunit nawala si Satoshi bago pa matapos ang gawain. Sa halip na palayain ang mga tao, naibalik ang Bitcoin sa kamay ng mga kapangyarihang pinansyal na nagpapatakbo ng lumang laro. Tinatapos ng Lotus ang sinimulan ni Satoshi: dapat kayang magbayaran nang direkta ng sinumang dalawang tao, at walang sinuman ang dapat umupo sa pribadong upuan ng kapangyarihan kung paano nalilikha ang bagong pera. Dahil inilulunsad ang Lotus nang walang pre-mine, walang venture backers, at walang bayad para makasali, hindi mo kailangan ng minanang yaman o koneksyon sa Wall Street para mauna sa pagkakataong ito. Ang mga unang may hawak ay ang mga taong simpleng dumating nang may oras, isang computer, at determinasyong gamitin ito: mga kabataang hindi na kayang abutin ang sariling kinabukasan, at mga pamilya sa Global South na nakasara ang pinto ng Western banking. Kapag lumawak ang network na iyon, hindi lang ito mas mabilis na bayaran. Isa itong mapayapa at mula-sa-ibaba na paglipat ng yaman palayo sa uri ng mga may hawak ng money printer at pabalik sa mga taong tunay na nagtayo nito. Minahin ang sarili mong coins sa sarili mong computer, gastusin ito kasama ang mga taong pinagkakatiwalaan mo, at tumulong magtayo ng perang walang sinumang makakapag-imprenta, makakapag-freeze, o makakapagpatay."
       },
       "builders": {
         "label": "Mga Tagapagtayo",
         "eyebrow": "C++ & Rust · Adaptive PoW · MAST Covenants",
-        "tagline": "Open-source na Proof-of-Work digital na salapi na ginawa upang lumawak on-chain—walang pre-mine, walang VC cap table, mabeberipika mula genesis.",
+        "tagline": "Open-source na Proof-of-Work cash na ginawa para mag-scale on-chain, walang pre-mine, walang VC cap table, at buong beripikasyon mula genesis.",
         "primaryCta": "Portal ng developer →",
         "missionHeading": "Totoong inhinyeriya ng protocol, hindi isa pang VC token.",
-        "promise": "Pinatunayan ng Bitcoin na gumagana ang permissionless na digital na pera, ngunit nanigas sa maliliit na block, halving shock tuwing 4 na taon, at mga custodial na L2. Halos lahat ng itinayo mula noon ay pinondohan ng VC o may pre-mine, na may insider unlock o sentralisadong sequencer na pinalalabas na inobasyon. Ang Lotus ay bagong Proof-of-Work engine na itinayo mula sa simula upang tapusin ang whitepaper: adaptive na PoW issuance na nakatali sa difficulty nang walang price oracle, sub-second na Snowstorm finality, native tokens, at statically bounded na MAST covenants.",
-        "promise2": "Bawat linya ng lotusd, nakapaloob na Chronik indexer, lotus-compiler toolchain, at Vase wallet ay open source na may nakalathalang SHA256SUMS, mga protocol test vector, at mga build para sa Linux/macOS/ARM64. Bukas na pinamamahalaan ng mga user ang pondo para sa public goods at maaari nila itong ilihis sa pamamagitan ng pagboto. Suriin ang code, magpatakbo ng node, at bumuo sa imprastrukturang hindi maaalis ng kahit sino sa ilalim mo."
+        "promise": "Pinatunayan ng Bitcoin na gumagana ang permissionless digital cash, ngunit nanigas ito sa maliliit na block, mga shock ng 4-year halving, at custodial na L2. Halos lahat ng chain na itinayo mula noon ay umasa sa alokasyon ng VC, insider unlocks, o sentralisadong sequencer na ibinenta bilang pag-unlad. Ang Lotus ay isang bagong-tayong Proof-of-Work engine para tapusin ang whitepaper: Adaptive PoW issuance na nakatali sa difficulty nang walang price oracles, wala pang isang segundong Snowstorm finality, native tokens, at MAST covenants na may static execution bounds.",
+        "promise2": "Bawat linya ng lotusd, ang nakapaloob na Chronik indexer, ang lotus-compiler toolchain, at ang Vase wallet ay open source na may nakalathalang SHA256SUMS, protocol test vectors, at mga build para sa Linux, macOS, at ARM64. Bukas na pinamamahalaan ang pondo para sa public goods ng mga gumagamit na maaaring ilihis ito sa pamamagitan ng pagboto. Suriin ang code, magpatakbo ng node, at bumuo sa imprastrukturang walang sinumang makakabawi sa ilalim ng iyong mga paa."
       },
       "communities": {
         "label": "Mga Komunidad",
         "eyebrow": "Walang patubo · Lokal na grupo · Totoong kalakalan",
-        "tagline": "Mapayapa at tao-sa-taong salapi para sa mga kapitbahay, kooperatiba, sakahan, at samahan—walang bangko sa gitna.",
+        "tagline": "Mapayapa at direktang cash mula tao sa tao para sa mga kapitbahay, kooperatiba, homestead, at samahan, nang walang bangkong nakapagitna.",
         "primaryCta": "Mag-print ng flyers →",
         "missionHeading": "Magtayo ng disenteng lokal na ekonomiya kung saan ka mismo nakatira.",
-        "promise": "Kapag pumapasok sa mundo ang pera bilang utang na may interes mula sa mga pribilehiyadong bangko, binibili ng malalaking institusyon ang mga tahanan ng pamilya at pinopondohan ang walang katapusang digmaan habang halos hindi sumasapat ang marangal na trabaho para sa pagkain at tirahan. Hindi maaayos ng pagboto ang madayang sistemang pananalapi—ang may hawak ng imprenta ang may-ari ng sistemang pampulitika. Ang mga kapitbahay na totoong nakikipagkalakalan sa isa’t isa ay makapagtatayo ng tunay na labasan nang lantad.",
-        "promise2": "Walang nakatagong bahagi ng tagapagtatag ang Lotus, walang tagapondo sa Wall Street, at walang puhunan. Walang humihingi ng iyong ipon. Minahin ang sarili mong barya sa sarili mong computer, magregalo ng 1% bawat buwan sa mga kaibigan o kapitbahay, at bumuo ng lokal na ekonomiyang hindi maiimprenta, hindi mapi-freeze, at hindi mapipigilan."
+        "promise": "Kapag pumapasok ang pera sa mundo bilang utang na may interes mula sa mga pribadong bangko, binibili ng malalaking kapitalista ang mga tahanan ng pamilya at pinopondohan ang walang katapusang digmaan habang halos hindi na sapat ang marangal na trabaho para sa pagkain at tirahan. Hindi aayusin ng pagboto ang isang nakadayang sistemang pinansyal dahil ang mga may hawak ng printer ang may-ari ng sistemang pampulitika. Ang mga kapitbahay na tunay na nakikipagkalakalan sa isa't isa ang makakapagtayo ng totoong labasan sa harap mismo ng lahat.",
+        "promise2": "Inilulunsad ang Lotus nang walang nakatagong pondo ng mga founder, walang suporta ng Wall Street, at walang kailangang ipasok na puhunan. Walang humihingi ng ipon mo. Minahin ang sarili mong coins sa sarili mong computer, magregalo ng 1% bawat buwan sa mga kaibigan o kapitbahay, at magtayo ng lokal na ekonomiyang walang sinumang makakapag-imprenta hanggang mawalan ng halaga, makakapag-freeze, o makakapagsara."
       },
       "global": {
         "label": "Walang Hangganan",
         "eyebrow": "Wala pang 1 segundo · Walang bangko · Walang freeze key tulad ng USDT",
         "tagline": "Hindi mapi-freeze na salaping pandaigdig para sa mga freelancer, pamilyang nagpapadala pauwi, at mga nag-iipon sa ilalim ng implasyon.",
         "primaryCta": "Buksan ang Vase Web →",
-        "missionHeading": "Panatilihin ang pinaghirapan mo—sa kabila ng bawat hangganan.",
+        "missionHeading": "Itabi ang pinaghirapan mo, sa kabila ng bawat hangganan.",
         "promise": "Kapag nawalan ng kalahating halaga ang lokal mong pera sa loob ng isang taon, kumakaltas ng 7% ang padala pauwi, o iniipit ng processor ang bayad mo nang 180 araw, kailangan mo ng salaping hindi maiimprenta nang walang hanggan, hindi makakaltasan, at hindi maisasara sa iyo. Kahit ang mga dollar stablecoin tulad ng USDT at USDC ay may issuer freeze key at kinakain pa rin ng implasyon ng dolyar.",
         "promise2": "Direktang gumagana ang Vase sa kahit anong browser nang walang app store, walang bank account, at nananatili sa device mo ang mga susi. Magpadala o tumanggap sa kabila ng mga hangganan sa loob ng wala pang isang segundo sa halagang kakarampot na sentimo, gumamit ng nagagamit-muling payment code para sa privacy, mag-load ng airtime, data, eSIM, at gift card nang direkta sa Lotus Top Up, at humawak ng perang hindi maiimprenta, hindi mapi-freeze, at hindi mapipigilan."
       }
@@ -243,8 +243,8 @@
       "intro": "Magpatakbo ng sariling node. Minahin ang sariling barya. Basahin ang source code. Subukan ang mga simulation namin. Ito ang itinayo namin.",
       "more": "Basahin ang buong paliwanag →",
       "card1": {
-        "title": "Walang pre-mine. Walang VC. Walang puhunan.",
-        "body": "Walang humihingi ng iyong ipon. Minahin ang sarili mong barya sa sarili mong computer—ang halaga ng Lotus ay kung ano mismo ang pagpapahalaga ng mga gumagamit nito."
+        "title": "Libreng minahin, patas mula unang block",
+        "body": "Walang nag-uutos sa iyong bumili ng token o isuko ang ipon mo. Minahin ang unang XPI mo sa sarili mong computer. Direkta itong humuhugot ng halaga mula sa mga taong tumatanggap at gumagastos nito."
       },
       "card2": {
         "title": "Sinubok laban sa tunay na kasaysayan",
@@ -252,11 +252,11 @@
       },
       "card3": {
         "title": "Totoong inhinyeriya, itinayo nang bukas",
-        "body": "Buksan ang Vase sa iyong browser—walang app store, walang custodian, walang bank account, walang freeze key tulad ng USDT. Wala pang isang segundong pagbabayad, nagagamit-muling payment code, walang numero ng telepono o email sa Rapture, at mga lokal na susi sa browser na maaari mong ituro sa sarili mong node."
+        "body": "Basahin at i-build mismo ang buong stack: lotusd (C++ at Rust), ang nakapaloob na Chronik indexer, lotus-compiler, at Vase. Suriin ang aming nakalathalang SHA256SUMS, patakbuhin ang mga protocol test vector, o mag-compile mula sa source sa Linux, macOS, o ARM64."
       },
       "card4": {
         "title": "Beripikahin gamit ang sarili mong mga kamay",
-        "body": "Buksan ang Vase sa iyong browser—walang app store, walang custodian, walang bank account, walang freeze key tulad ng USDT. Wala pang isang segundong pagbabayad, nagagamit-muling payment code, walang numero ng telepono o email sa Rapture, mga lokal na susi sa browser para sa sarili mong node, at mga native na multi-sig covenant na bineberipika bago ka pumindot ng Send."
+        "body": "Buksan ang Vase direkta sa iyong browser nang walang app store, bank account, custodian, o freeze key na tulad ng USDT. Makukuha mo ang wala pang isang segundong settlement, paulit-ulit na payment codes, mga susing nakatabi lang sa browser mo na nakaturo sa sarili mong node, at native multi-sig covenants na sinusuri bago ka mag-click ng Ipadala."
       }
     },
     "whatComes": {
@@ -265,15 +265,15 @@
       "more": "Basahin ang buong Pananaw →",
       "card1": {
         "title": "Sahod na muling nakapagtatayo ng buhay",
-        "body": "Isang marangal na trabaho na sapat para sa bahay, pagkain, at totoong pahinga—nang hindi kumakayod sa dalawang trabaho, hindi isinusugal ang ipon sa Kalshi, at hindi nalulunod sa utang para lang makatayo sa kinatatayuan."
+        "body": "Isang marangal na trabaho na sapat para sa bahay, pagkain, at totoong pahinga. Hindi dapat kailanganin ninuman ang dalawang trabaho at isang Kalshi account para lang makahabol sa renta."
       },
       "card2": {
-        "title": "Ipong hindi naglalaho—at perang hindi mapi-freeze ng kahit sino",
+        "title": "Ipong nananatili ang halaga, at cash na walang makakapag-freeze",
         "body": "Hindi dapat nababawasan ang halaga ng pera mo habang natutulog ka, at hindi dapat nakakaltasan ang padala mo pauwi. Salaping hindi maiimprenta nang walang hanggan, hindi makakaltasan, at hindi mapi-freeze ng kahit sino."
       },
       "card3": {
         "title": "Isang labasang pananalapi na nagtutulak ng disiplina",
-        "body": "Hindi kailangang palitan ng Lotus ang bawat pambansang pera upang mabago ang lahat. Kapag sapat na bilang ng mga karaniwang tao ang may tunay at magagastos na labasan—walang bangko sa gitna at walang kill-switch ng korporasyon—hindi na tahimik na mauubos ng mga gobyerno ang sahod mo para pondohan ang walang katapusang depisit at digmaan."
+        "body": "Hindi kailangang palitan ng Lotus ang bawat pambansang salapi para magkaroon ng bigat. Kapag sapat na dami ng karaniwang tao ang may hawak na nagagastos na labasan nang walang bangkong nakapagitna o kill-switch ng korporasyon, hindi na tahimik na mauubos ng mga gobyerno ang sahod mo para pondohan ang walang katapusang depisit at digmaan."
       },
       "card4": {
         "title": "Mas mahabang abot-tanaw para sa pamilya, komunidad, at mundo",
@@ -282,20 +282,20 @@
       "joinLine": "Hindi natin kailangan ng isang milyong manonood. Kailangan natin ang unang 300 na magtatayo nito. Maaaring isa ka sa kanila."
     },
     "products": {
-      "heading": "Magbayad at makipag-usap—nang walang tagabantay.",
+      "heading": "Magbayad at makipag-usap nang walang gatekeeper.",
       "vase": {
         "subtitle": "Araw-araw na bayad at padala",
-        "body": "Agarang bayad gamit ang QR, payment code, at padala para sa pang-araw-araw na peer-to-peer na salapi—kabilang ang bayad sa freelance na hindi mapi-freeze nang walang bangkong humaharang o pampublikong social feed. Bineberipika ang eksaktong patakaran at pinakamataas na bayad bago ka pumindot ng Send.",
+        "body": "Mabilisang bayaran sa QR, payment-code, at cross-border para sa araw-araw na cash, kabilang ang freelance pay na hindi ma-freeze nang walang gatekeeper ng bangko o pampublikong social feed. Sinusuri ng Vase ang eksaktong panuntunan at pinakamataas na bayarin bago ka mag-click ng Ipadala.",
         "cta": "Buksan ang Vase Web"
       },
       "rapture": {
         "subtitle": "Pribadong chat at pera",
-        "body": "Pribado at naka-encrypt na pagmemensahe at mga forum ng komunidad na may native na bayad sa XPI at anti-spam stamp—walang ad, walang pagmamatyag ng korporasyon, walang kill-switch.",
+        "body": "Pribado at naka-encrypt na pagmemensahe at mga forum ng komunidad na may built-in na bayarang XPI at anti-spam stamps, ginawa nang walang ads, walang pagmamanman ng korporasyon, at walang kill-switch.",
         "cta": "Tuklasin ang Rapture"
       },
       "explorer": {
         "subtitle": "Sundan ang isang pagbabayad",
-        "body": "Suriin nang live ang mga bayad sa Lotus—tingnan ang eksaktong halaga, bayad, at kumpirmasyon ng block.",
+        "body": "Suriin mismo nang live ang mga bayarang Lotus at beripikahin ang eksaktong halaga, bayarin, at kumpirmasyon ng block.",
         "ctaPublic": "Buksan ang Lotus Explorer",
         "ctaRecorded": "Sundan ang nakarekord na pagbabayad"
       }
@@ -303,27 +303,27 @@
     "ecosystem": {
       "heading": "Itinayo sa Lotus",
       "more": "Tingnan ang buong ecosystem →",
-      "intro": "Mga totoong app na ginagawa na ngayon sa ibabaw ng mga bayad sa Lotus, native tokens, at smart contracts—mula sa pag-aaral at load sa cellphone hanggang sa pribadong pagmemensahe at non-custodial na palitan.",
+      "intro": "May mga totoong app nang itinatayo sa ibabaw ng Lotus payments, native tokens, at smart contracts, mula spaced-repetition learning at mobile top-ups hanggang pribadong pagmemensahe at non-custodial swaps.",
       "learngains": {
         "subtitle": "Matuto at kumita ng XPI",
-        "body": "Libreng adaptive na pag-aaral na may spaced repetition at procedural math—may opsyonal na Earn XPI mode na direktang nagbibigay ng Lotus habang nag-aaral ka.",
+        "body": "Libreng adaptive learning na nakabatay sa spaced repetition at procedural math. I-on ang Earn XPI mode para direktang mabayaran sa Lotus habang nag-aaral ka.",
         "cta": "Bisitahin ang learngains.com ↗"
       },
       "rapture": {
         "subtitle": "Pribadong pagmemensahe at pera",
-        "body": "Pribadong naka-encrypt na pagmemensahe at mga forum ng komunidad na parang Signal/Telegram na may native XPI na pagbabayad at anti-spam stamp—tinatanggal ang spam nang walang mga ad o algorithm.",
+        "body": "Naka-encrypt na pagmemensahe at mga forum ng komunidad na parang Signal at Telegram na may built-in na bayarang XPI at anti-spam stamps, na pumipigil sa spam nang walang ads o algorithm.",
         "cta": "Tuklasin ang Rapture →"
       },
       "topup": {
         "subtitle": "Load, data at gift cards",
-        "body": "Tindahang walang account para sa prepaid mobile load, data, utilities, travel eSIM, at gift card—direktang binabayaran gamit ang XPI sa Vase.",
+        "body": "Tindahang hindi kailangan ng account para sa prepaid mobile load, data, utilities, travel eSIMs, at closed-loop gift cards, na direktang binabayaran ng XPI gamit ang Vase.",
         "cta": "Magbayad nang direkta sa XPI gamit ang Vase"
       }
     },
     "bridge": {
       "eyebrow": "Tumulong upang mangyari ito",
       "heading": "Hindi natin kailangan ng milyun-milyong nanonood. Kailangan natin ang unang ilang daan.",
-      "intro": "Bawat tunay na pagbabago ay nagsisimula sa maliit at matatag na minoryang tumatangging tanggapin ang dayang laro—mga minero, inhinyero, organisador, at tagapagtayo na handang maglaan ng totoong oras upang hindi na ito maitanggi.",
+      "intro": "Bawat tunay na pagbabago ay nagsisimula sa maliit pero matibay na minoryang tumatangging makipaglaro sa dayaan: mga minero, inhinyero, organizer, at kapitbahay na handang magbuhos ng totoong oras para gawin itong hindi maitatanggi.",
       "try": {
         "eyebrow": "01 · Magmina at magberipika",
         "title": "Magpatakbo ng node at minahin ang sarili mong barya",
@@ -335,22 +335,22 @@
       },
       "build": {
         "eyebrow": "02 · Bumuo nang bukas",
-        "title": "Maglunsad sa open-source na imprastraktura—walang VC cap table",
-        "body": "Bumuo ng mga wallet, kasangkapan sa lokal na kalakalan, native tokens, at covenants sa ibabaw ng lotusd, Chronik, at aming static-cost compiler. Walang pahintulot na kailangan, walang VC cap table, at may pondo para sa public goods na maaaring ilihis ng mga user sa pamamagitan ng pagboto.",
+        "title": "Bumuo sa open-source na imprastrakturang walang VC cap table",
+        "body": "Bumuo ng mga wallet, kasangkapan para sa lokal na kalakalan, native tokens, at covenants sa lotusd, Chronik, at sa aming static-cost compiler. Kahit sino ay maaaring bumuo nang walang paalam at walang VC cap table, at direktang bumoboto ang mga gumagamit upang ilihis ang pondo para sa public goods.",
         "ctaPortal": "Portal ng developer",
         "ctaQuickstart": "Patakbuhin ang quickstart"
       },
       "seed": {
         "eyebrow": "03 · Magsimula ng lokal na grupo",
-        "title": "Magsimula sa 3–5 taong kilala mo talaga",
-        "body": "Nabubuhay lamang ang pera kapag gumagalaw ito. Magregalo ng 1% bawat buwan sa mga kapitbahay o kasamahan, mag-print ng mga flyer at sticker para sa personal na abutan, at itayo ang unang tunay na lokal na ikot sa iyong lungsod.",
+        "title": "Magsimula sa 3 hanggang 5 taong tunay mong kilala",
+        "body": "Nabubuhay lang ang pera kapag nagpapalipat-lipat ito ng kamay. Magregalo ng 1% bawat buwan sa mga kapitbahay o sa iyong samahan. Mag-print ng mga flyer para sa personal na abutan at simulan ang totoong lokal na ikot sa iyong lungsod.",
         "cta": "Basahin ang Plano →",
         "flyersCta": "Mag-print ng flyers & stickers"
       },
       "rally": {
         "eyebrow": "04 · Makiisa",
         "title": "Hanapin ang iba pang nagtatayo nito ngayon",
-        "body": "Kumuha ng totoong bahagi ng trabaho kasama namin sa Discord, Telegram, o GitHub.",
+        "body": "Nag-uugnayan kami sa Discord, Telegram, at GitHub. Sumali ka, sabihin mo kung ano ang binubuo o inoorganisa mo, at kumuha ng bahagi sa trabaho.",
         "cta": "Sumali sa komunidad"
       }
     },
@@ -364,11 +364,11 @@
     "labs": {
       "heading": "Subukan ang matematika mismo",
       "more": "Buksan ang competition lab →",
-      "intro": "Huwag kang basta magtiwala sa amin. Patakbuhin mo mismo ang aming 3 money simulations. Totoong data mula sa 7 bansa. Naglagay pa kami ng mga preset kung saan nabibigo ang Lotus.",
+      "intro": "Huwag mo lang kaming paniwalaan. Patakbuhin mo mismo ang lahat ng 3 money simulation gamit ang totoong datos mula sa 7 bansa, kabilang ang mga preset na ginawa namin kung saan natatalo ang Lotus.",
       "credit": {
         "eyebrow": "400-Household Lab",
         "title": "Bakit Nakukulong sa Utang ang Credit-Money",
-        "body": "I-adjust ang interes, depisit, at policy lag upang panoorin ang mga sinimuladong sambahayan na makipagkalakalan katabi ng Lotus—kahit ibalik ng mga bangko ang 100% ng kita.",
+        "body": "Ayusin ang interest rates, depisit, at pagkaantala ng polisiya para panoorin ang mga simulated na pamilya na nakikipagkalakalan nang sabay laban sa Lotus, kahit pa ibalik ng mga bangko sa gastos ang 100% ng kita nila.",
         "cta": "Buksan ang Credit-Money Lab →"
       },
       "bitcoin": {
@@ -380,24 +380,24 @@
       "competition": {
         "eyebrow": "USD vs. BTC vs. XPI",
         "title": "Kailan Talaga Nagbabago ang Araw-araw na Pera?",
-        "body": "Magsimula ngayon sa 0% XPI. Ayusin ang implasyon, gaano katigas ang nakasanayan ng mga tao, at gaano kabilis pumasok ang mga baguhan upang makita kung kailan bumabaligtad ang araw-araw na kalakalan—at kailan nananatili ang fiat.",
+        "body": "Magsimula ngayon sa 0% XPI. Ayusin ang implasyon, gaano katigas ang pagkapit ng tao sa nakasanayan, at gaano kabilis sumali ang mga baguhan para makita kung kailan bumabaligtad ang araw-araw na kalakalan at kung kailan nananatili ang fiat.",
         "cta": "Buksan ang Currency Competition Lab →"
       }
     },
     "closing": {
       "line": "Walang paywall. Walang pre-mine, walang VC, walang buy-in. Ikaw ang magmi-mine, ikaw ang may hawak ng susi.",
-      "sub": "Ilulunsad ang Mainnet sa Winter Solstice—Disyembre 21, 2026 nang 20:50 UTC. Buksan ang Vase ngayon at mag-mine sa pampublikong testnet sa loob ng ~5 minuto.",
+      "sub": "Ilulunsad ang Mainnet sa Winter Solstice, Disyembre 21, 2026 sa 20:50 UTC. Buksan ang Vase ngayon at magmina sa pampublikong testnet sa loob lang ng mga 5 minuto.",
       "ctaMine": "Magsimulang Mag-mine nang Libre sa Vase (~5 min) →"
     }
   },
   "whyLotus": {
     "pageTitle": "Bakit Lotus (XPI)",
-    "metaDescription": "Bakit ang Lotus (XPI) ay isang Proof-of-Work cryptocurrency at digital cash na talagang mapipili ng mga tao: mabilis, ligtas i-click, hindi maaaring palihim na i-inflate, at sinimulan sa pamamagitan ng pamimigay.",
+    "metaDescription": "Bakit ang Lotus (XPI) ay Proof-of-Work digital cash na tunay na magagamit ng karaniwang tao: wala pang isang segundong settlement, beripikadong wallet outputs, suplay na nakabatay sa trabaho, at $0 puhunan.",
     "status": "Peer-to-peer na Proof-of-Work digital na salapi",
     "heading": "Bakit Lotus?",
     "lead1": "Karamihan ng pera ngayon ay pumapasok sa sirkulasyon bilang utang sa bangko na may interes, na tahimik na pumapataw ng buwis sa mga nagtatrabahong pamilya hanggang sa nabubuhay na lang sila mula Biyernes hanggang Biyernes. Pinatunayan ng Bitcoin na gumagana ang perang walang hinihinging pahintulot, ngunit ang maliliit na block limit at biglaang pagbagsak ng halving ay ginawa itong bagay na itinatago sa halip na ginagastos.",
     "lead2Strong": "Ang Lotus (XPI) ay isang labasang walang pre-mine at walang VC na maaaring salihan ng kahit sino nang libre",
-    "lead2After": "—kahit sa pagmimina lang sa sarili mong computer—na pinagsasama ang Proof-of-Work na paglabas ng suplay na nakabatay sa trabaho, wala pang isang segundong Snowstorm finality, at katiyakan sa wallet upang mapanatili ng marangal na trabaho at matiyagang pag-iipon ang halaga nito.",
+    "lead2After": ", na nagsisimula mismo sa sarili mong computer. Pinagsasama nito ang Proof-of-Work issuance na nakabatay sa trabaho, wala pang isang segundong Snowstorm finality, at maagang beripikasyon sa wallet para mapanatili ng marangal na trabaho at matiyagang pag-iipon ang halaga nito.",
     "cta": {
       "tryVase": "Buksan ang Vase Web ↗",
       "whyNotBitcoin": "Bakit hindi Bitcoin?",
@@ -406,16 +406,16 @@
       "vision": "Basahin ang Bisyon"
     },
     "promises": {
-      "heading": "Ano ang nagpapaiba sa Lotus sa simpleng salita",
+      "heading": "Ano ang nagpapaiba sa Lotus, nang walang paligoy-ligoy na jargon",
       "card1": {
         "title": "Sinasabi ng wallet mo ang eksaktong katotohanan",
-        "bodyBefore": "Sinusuri ang mga panuntunan sa paggastos, output, at pinakamataas na bayarin ng bawat coin ",
+        "bodyBefore": "Sinusuri ng iyong wallet ang mga panuntunan sa paggastos, eksaktong outputs, at pinakamataas na bayarin ",
         "bodyStrong": "bago",
-        "bodyAfter": " mo i-click ang Ipadala. Walang bulag na pag-apruba, walang biglaang pagkaubos ng pondo."
+        "bodyAfter": " mo i-click ang Ipadala. Kitang-kita mo nang maaga ang pinipirmahan mo, kaya walang makakaubos ng balanse mo nang biglaan."
       },
       "card2": {
         "title": "Huwag kailanman magbayad para sa nabigong transaksyon",
-        "body": "Dahil sa mga static na hangganan ng pagpapatupad, alam na ng wallet mo kung magtatagumpay ang pagbabayad bago pa ito i-broadcast—hindi ka na mawawalan ng bayarin dahil sa naputol na revert."
+        "body": "Pinapayagan ng static execution bounds ang iyong wallet na patunayang magtatagumpay ang bayad bago pa ito i-broadcast. Hindi ka kailanman magsusunog ng bayarin sa kalahating nabigong transaksyon."
       },
       "card3": {
         "title": "Walang may kontrol sa imprenta",
@@ -423,7 +423,7 @@
       },
       "card4": {
         "title": "Hindi kailangang pumila ng kape mo",
-        "body": "Sabayang bineberipika ang mga independiyenteng pagbabayad sa iba't ibang CPU core at natatapos sa loob ng ilang segundo gamit ang mabilis na finality polling—hindi sampung minuto."
+        "body": "Sabay-sabay na bineberipika ng mga node ang magkakahiwalay na bayaran sa maraming CPU core, at kinukumpirma ito ng Snowstorm finality sa loob ng ilang segundo sa halip na sampung minuto."
       },
       "card5": {
         "title": "Mas mababa sa isang sentimo ang bayarin, kahit abala ang network",
@@ -431,25 +431,25 @@
       },
       "card6": {
         "title": "Nagsimula sa pamimigay, hindi sa pagbebenta agad",
-        "body": "Sa halip na pilitin kang bumili muna, nagsisimula ang Lotus sa isang regalo—naglalagay ng unang balanse sa kamay ng mga tao upang makabuo ng totoong lokal na kalakalan mula sa unang araw."
+        "body": "Walang nag-uutos sa iyong magpadala muna ng pera sa exchange. Kumakalat ang Lotus sa pamamagitan ng pagmimina sa sarili mong hardware at pagbibigay ng panimulang balanse sa mga kapitbahay para magsimula ang totoong lokal na kalakalan sa unang araw pa lang."
       }
     },
     "whyNotBitcoin": {
       "eyebrow": "Inhinyeriya ng protocol",
       "heading": "Bakit hindi Bitcoin?",
-      "intro": "Pinatunayan ng Bitcoin na gumagana ang peer-to-peer na elektronikong pera nang walang bangko sentral. Pinapanatili ng Lotus ang pinakamatibay na pundasyon ng Bitcoin—ang walang-pahintulot na Proof-of-Work at UTXO accounting—habang gumagawa ng malinis na solusyon mula sa simula para sa mga limitasyong pang-istruktura na hindi kayang baguhin ng Bitcoin nang hindi nasisira ang backwards compatibility:",
+      "intro": "Pinatunayan ng Bitcoin na gumagana ang peer-to-peer electronic cash nang walang sentral na bangko. Pinapanatili ng Lotus ang pinakamatibay na pundasyon ng Bitcoin (permissionless Proof-of-Work at UTXO accounting) habang inaayos ang mga istruktural na limitasyong hindi kayang baguhin ng Bitcoin nang hindi sinisira ang backwards compatibility:",
       "card6": {
         "label": "Ano ang nagbago at bakit:",
-        "body": "Itinutulak ng nakapirming paghahati ng Bitcoin tuwing apat na taon ang block subsidy pababa sa zero anuman ang demand sa network, kaya nalalantad ang chain sa fee-sniping at sa pangmatagalang kawalang-tatag ng seguridad kapag bayarin na ang nangingibabaw sa gantimpala. Nagbabayad ang Lotus ng nananatiling tail na gantimpala batay sa square root ng proof-of-work na sinusukat laban sa sarili nitong dalawang-taong moving average, kaya sinasalungat ng tail ang pag-alon ng mining work nang hindi permanenteng tumataas kapag humusay ang hardware, at sinusunog nito ang 50% ng base fee at ang parabolikong singil sa congestion ng {cu}—iniaayon ang insentibo ng mga minero sa gastos ng beripikasyon nang walang sentral na komite o price oracle."
+        "body": "Pinapabagsak ng nakapirming apat-na-taong halving ng Bitcoin ang block subsidies patungong zero anuman ang demand ng network, na naglalantad sa chain sa fee-sniping at pangmatagalang kawalan ng katatagan sa seguridad kapag bayarin na ang pangunahing gantimpala. Nagbabayad ang Lotus ng pangmatagalang tail reward batay sa square root ng proof-of-work na sinusukat laban sa sarili nitong dalawang-taong moving average, kaya sumasangga ito sa biglaang pagbabago ng mining work nang hindi permanenteng tumataas kapag bumilis ang hardware. Sinusnog din nito ang 50% ng base fees dagdag pa ang parabolic na {cu} congestion charges, na nagtutugma sa insentibo ng minero sa gastos ng beripikasyon nang walang sentral na komite o price oracle."
       },
       "card7": {
         "label": "Ano ang nagbago at bakit:",
-        "body": "Kailangang i-download ng mga light client ng Bitcoin ang lahat ng header nang sunud-sunod o magtiwala sa mga checkpoint na naka-hardcode, at ang iniwang dust ay nananatili sa UTXO set habambuhay. Bawat block ng Lotus ay nagko-commit, sa pamamagitan ng state root sa 134-byte na header nito, sa iisang Merkle tree na may nakapirming hugis at sumasaklaw sa lahat ng naunang block hash ({historyRoot}), kaya mapapatunayan ang anumang nakaraang block gamit ang iisang logarithmic na path, nang wala ang mga peak-bagging proof na kailangan ng Merkle Mountain Range. Bawat output ay may lifespan din na binayaran ng fee ng transaksyong lumikha rito, kaya ang dust na hindi na-renew ay nag-e-expire at inaalis sa set."
+        "body": "Kailangang i-download nang sunod-sunod ng mga Bitcoin light client ang bawat header o magtiwala sa mga hard-coded checkpoint, at nananatili magpakailanman sa UTXO set ang pinabayaang dust. Bawat block ng Lotus ay nagko-commit, sa pamamagitan ng state root sa 134-byte header nito, sa iisang fixed-shape Merkle tree para sa lahat ng naunang block hash ({historyRoot}), kaya maaaring patunayan ang alinmang nakaraang block gamit ang iisang logarithmic path nang walang peak-bagging proofs na kailangan ng Merkle Mountain Range. May lifespan din ang bawat output na binabayaran ng bayarin ng transaksyong lumikha rito, kaya nag-e-expire at awtomatikong nawawalis mula sa set ang hindi nire-renew na dust."
       }
     },
     "chainMatrix": {
       "heading": "Paano maihahambing ang Lotus sa ibang mga chain",
-      "intro": "Bawat blockchain ay may totoong engineering tradeoff. Narito ang patas na paghahambing ng Lotus laban sa Bitcoin, Ethereum, Solana, at Bitcoin Cash / eCash sa mga katangiang mahalaga para sa pang-araw-araw na pagbabayad, wallet, at smart contract:",
+      "intro": "Pumili ka ng alinmang payment network at mamamana mo ang mga desisyon sa disenyo nito. Nasa ibaba ang direktang paghahambing ng Lotus laban sa Bitcoin, Ethereum, Solana, at Bitcoin Cash / eCash pagdating sa bayarin, finality, kaligtasan ng wallet, at suplay ng salapi:",
       "columns": {
         "network": "Network / sistema",
         "tps": "Teoretikal na TPS",
@@ -469,12 +469,12 @@
       "heading": "Subukan ito sa loob ng 30 segundo",
       "bodyBefore": "Hanggang dito lang ang mararating ng pagbabasa tungkol sa mas maayos na pera. Buksan ang ",
       "bodyStrong": "Vase Web",
-      "bodyAfter": " sa kahit anong browser nang walang install at walang signup. Magmina sa sarili mong computer, humingi ng panimulang regalo sa kaibigan, o magpatakbo ng full node mula sa source code.",
+      "bodyAfter": " direkta sa iyong browser nang hindi nag-i-install ng app o gumagawa ng account. Magmina sa sarili mong computer, humingi sa kaibigan ng panimulang regalo, o mag-compile ng full node mula sa source.",
       "openVase": "Buksan ang Vase Web ↗",
       "getStarted": "Gabay sa pagsisimula"
     },
     "closingCta": {
-      "heading": "Huwag lang umasa sa salita namin—subukan ito sa loob ng 30 segundo",
+      "heading": "Huwag mo lang kaming paniwalaan. Subukan ito sa loob ng 30 segundo.",
       "body": "Buksan ang Vase Web sa iyong browser nang walang install at walang signup, i-verify ang bawat output at fee bago ka pumirma, o basahin ang buong protocol specification.",
       "openVase": "Buksan ang Vase Web ↗",
       "getStarted": "Gabay sa pagsisimula",
@@ -483,9 +483,9 @@
     "stakes": {
       "eyebrow": "Bakit mas malalim pa sa pitaka ang pinsala ng sirang pera",
       "heading": "Pinapaikli ng kakulangan ang pananaw ng tao",
-      "body1": "Ipinapakita ng mga pag-aaral sa Science (Mani et al. 2013; Haushofer & Fehr 2014) at Quarterly Journal of Economics (Becker & Mulligan 1997; Falk et al. 2018) na ang tuloy-tuloy na gipit at inflation ay nagpapaikli sa time preference.",
-      "body2": "Kapag pinapanatili ng sistema ng pera ang mga pamilya sa gipit, lumalampas ang epekto sa bangko: bumababa ang tiwala sa komunidad, naaantala ang pagpapamilya, tumataas ang krimen, humihina ang kalusugan ng sanggol, at nasisira ang kalikasan.",
-      "honest": "Tapat na hangganan: hindi kayang ayusin ng maayos na pera mag-isa ang lahat ng problema ng tao—pero inaalis nito ang tahimik na pabigat laban sa mga nagtatrabaho nang patas.",
+      "body1": "Ipinapakita ng mga peer-reviewed na pag-aaral sa Science (Mani et al. 2013, Haushofer & Fehr 2014) at Quarterly Journal of Economics (Becker & Mulligan 1997, Falk et al. 2018) na ang matagalang stress sa pera at implasyon ay direktang nagpapaikli sa pananaw sa hinaharap, na pumipilit sa mga pamilyang isakripisyo ang bukas para lang makatawid ngayong linggo.",
+      "body2": "Kapag pinapanatili ng sistemang pinansyal ang mga nagtatrabahong pamilya sa bingit, lumalampas ang pinsala sa laman ng bank account. Humihina ang tiwala sa lipunan, ipinagpapaliban ng mga pamilya ang kasal at pagkakaroon ng anak, tumataas ang presyon ng krimen, lumalala ang kaligtasan ng mga sanggol, at bumibilis ang panandaliang pagsira sa kalikasan.",
+      "honest": "Hindi malulutas ng matatag na pera ang bawat problema ng tao nang mag-isa, at hindi kami magpapanggap na kaya nito. Ang kayang gawin ng isang bukas at work-backed na tuntunin sa salapi ay itigil ang tahimik na paglaban sa mga taong nabubuhay sa marangal na trabaho.",
       "ctaCredit": "Buksan ang Credit-Money Lab",
       "ctaBitcoin": "Buksan ang Bitcoin Lab",
       "ctaCompetition": "Buksan ang USD vs. BTC vs. XPI"
@@ -571,7 +571,7 @@
     "step1": {
       "title": "Buksan ang Vase Web sa iyong browser",
       "bodyStrong": "Vase Web",
-      "bodyAfter": " ang opisyal na browser wallet para sa Lotus—direktang gumagana sa iyong browser nang walang kailangang i-download. Buksan ito sa normal (hindi Incognito) na tab, isulat ang iyong papel na Recovery Code bago magbura ng data sa browser, at magsanay nang walang panganib (nananatiling lokal sa iyong browser ang mga susi mo; hindi kailanman itinatago o nababawi ng opsyonal mong Citizens login ang mga ito).",
+      "bodyAfter": " ang opisyal na browser wallet para sa Lotus. Walang kailangang i-download, gumagana agad ito sa isang tab. Gumamit ng normal (hindi Incognito) na window, isulat sa papel ang iyong Recovery Code bago magbura ng browser storage, at subukan ito nang walang perang nakataya. Nananatili ang iyong mga susi sa iyong device, at ang opsyonal na pag-login sa Citizens ay hindi kailanman humahawak o nakakabawi ng mga ito.",
       "ctaOpen": "Buksan ang Vase Web ↗",
       "ctaCompare": "Ihambing ang mga wallet",
       "previewCloud": "Buksan ang cloud preview ng Vase Web",
@@ -583,7 +583,7 @@
       "bodyCitizens": "Citizens",
       "bodyMiddle": " account, ikonekta ang iyong ",
       "bodyVase": "Vase",
-      "bodyAfter": " address, at magmina ng XPI nang direkta sa browser ng iyong desktop o laptop (kailangan ng WebGPU; maaaring tumanggap ng panimulang regalo ang mga gumagamit ng cellphone). Ganap na opsyonal ang Citizens—ito ang aming network-state app para sa liquid voting, mga benepisyo ng miyembro, at pagsuporta sa mga pangunahing developer. Walang kinakailangang account sa sariling node at PoW mining.",
+      "bodyAfter": " address, saka magmina ng XPI direkta mula sa browser ng desktop o laptop (kailangan ng WebGPU, o humingi sa kaibigan ng panimulang regalo kung naka-mobile). Opsyonal ang Citizens. Ito ang aming network-state app para sa liquid voting, benepisyo ng miyembro, at pagsuporta sa core devs. Hindi kailangan ng account kung magpapatakbo ka ng sariling node o PoW miner.",
       "ctaSignUp": "Sumali sa Citizens at magsimulang magmina",
       "ctaConnect": "Ikonekta ang Vase address",
       "friendLabel": "O humingi sa isang kaibigan:",
@@ -600,19 +600,19 @@
       "title": "Magpadala ng bayad sa isang kaibigan (o panoorin itong ma-settle)",
       "bodyBefore": "Hingin ang Lotus receiving address ng isang kaibigan at i-paste o i-scan ito sa ",
       "bodySend": "Ipadala",
-      "bodyAfter": ". Sinusuri ng Vase ang eksaktong halagang matatanggap nila at ang pinakamataas na bayarin sa network bago mo ito aprubahan. Kapag nakumpirma na on-chain, pinal na ang pagbabayad.",
+      "bodyAfter": ". Bago may lumabas sa iyong wallet, ipinapakita ng Vase ang eksaktong bayad at nililimitahan ang network fee. Kapag nakumpirma na on-chain, pinal na ang bayad na iyon.",
       "ctaExplorer": "Panoorin itong ma-settle sa Explorer"
     },
     "faq": {
       "pageTitle": "Mga Madalas Itanong",
-      "metaDescription": "Mga sagot sa mga karaniwang tanong tungkol sa Lotus (XPI), mga wallet, pagmimina, quantum resistance, patakarang pananalapi, at Lotus Legacy.",
+      "metaDescription": "Mga karaniwang tanong tungkol sa Lotus (XPI): mga wallet, browser mining, quantum resistance, patakaran sa salapi, at Lotus Legacy.",
       "eyebrow": "Mga Sagot",
       "heading": "Mga madalas itanong",
       "readFaq": "Basahin ang FAQ",
-      "lead": "Diretsahang sagot tungkol sa paggamit ng Lotus, pagmimina sa sarili mong computer, quantum resistance, at kung paano gumagana ang protocol.",
+      "lead": "Ang talagang itinatanong ng mga tao tungkol sa paggamit ng Lotus, pagmimina sa bakanteng hardware, quantum resistance, at kung paano gumagana ang buong protocol.",
       "whatIsLotus": {
         "question": "Ano ang Lotus (XPI)?",
-        "body": "Ang Lotus (XPI) ay isang peer-to-peer Proof-of-Work digital cash network na ginawa para sa pang-araw-araw na bayaran, native tokens, at ligtas na smart contracts. Umaabot sa wala pang isang segundong finality ang mga transaksyon sa pamamagitan ng Snowstorm, pinamamahalaan ng mining difficulty ang issuance sa halip na isang sentral na komite, at sinusuri ng iyong wallet ang bawat spending rule bago ka pumirma."
+        "body": "Ang Lotus (XPI) ay Proof-of-Work cash para sa araw-araw na paggastos, native tokens, at ligtas na smart contracts. Tinatapos ng Snowstorm ang bayaran sa wala pang isang segundo, ang mining difficulty ang nagtatakda ng issuance sa halip na isang komite, at sinusuri ng iyong wallet ang bawat panuntunan sa paggastos bago ka pumirma."
       },
       "vsBitcoin": {
         "question": "Paano naiiba ang Lotus sa Bitcoin?",
@@ -620,27 +620,27 @@
       },
       "howToGetXpi": {
         "question": "Paano ako makakakuha o makakapag-mine ng XPI?",
-        "body": "Tumanggap ng XPI mula sa kaibigan sa Vase Web, magmina nang direkta sa WebGPU browser gamit ang opsyonal at non-custodial na Citizens miner, o magpatakbo ng open-source na Lotus node mula sa pahina ng Downloads nang walang kailangang account. Walang pre-mine, walang alokasyon sa VC."
+        "body": "Humingi sa kaibigan na magpadala ng XPI sa iyong Vase Web address, o magmina sa WebGPU browser gamit ang opsyonal at non-custodial na Citizens miner. Mas gusto mong walang account? Kunin ang open-source na Lotus node sa Downloads at magmina nang direkta. Walang pre-mine at walang parte ang VC."
       },
       "whichWallet": {
         "question": "Anong wallet ang dapat kong gamitin para sa Lotus (XPI)?",
-        "body": "Direktang tumatakbo ang Vase Web sa anumang modernong browser nang walang kailangang i-install at nananatili ang iyong mga susi sa sarili mong device. Nasa aktibong pag-develop ang Vase Mobile (iOS at Android) at Rapture (desktop at web)—tingnan ang pahina ng Wallets para sa kasalukuyang estado."
+        "body": "Gumagana ang Vase Web sa anumang modernong browser nang walang kailangang i-install, at pinapanatili ang mga susi sa iyong device lang. Kasalukuyan pang ginagawa ang Vase Mobile (iOS at Android) at Rapture (desktop at web). Tingnan ang pahina ng Mga Wallet para sa kasalukuyang usad."
       },
       "vsStablecoins": {
         "question": "Bakit Lotus sa halip na USDT o USDC?",
-        "body": "Namamana ng mga dollar stablecoin pareho ang implasyon ng dolyar ng U.S. at ang mga corporate freeze key—maaaring i-blacklist ng mga nag-isyu ang anumang address anumang oras, at ang mga network tulad ng Tron ay nangangailangan pa ng hiwalay na gas token para lang mailipat ang sarili mong pera. Ang Lotus ay katutubo at hindi napi-freeze na peer-to-peer na pera na walang nag-isyu, walang hiwalay na gas token, at may zero-premine Proof-of-Work na maaaring i-mine ng kahit sino nang libre."
+        "body": "Minamana ng mga dollar stablecoin ang implasyon ng U.S. dollar kasama ang corporate freeze keys. Maaaring mag-blacklist ng address ang mga issuer kapag inutusan, at pinipilit ka ng mga chain gaya ng Tron na magtabi ng hiwalay na gas token para lang gastusin ang sarili mong pera. Ang Lotus ay katutubo at hindi ma-freeze na pera na may bukas na Proof-of-Work mining na kayang patakbuhin ng kahit sino, walang issuer at walang hiwalay na gas token."
       },
       "miningSafety": {
         "question": "Makakasira ba sa computer ko o magpapataas nang husto sa bill ng kuryente ang pagmimina sa libreng oras?",
-        "body": "Hindi—tumatakbo ang browser mining sa loob ng naka-sandbox na WebGPU tab ng iyong browser at humihinto agad pagkasara mo ng tab. Ikaw ang may kontrol kung kailan ito tumatakbo, gamit lamang ang kaunting sobrang kuryente sa hardware na pag-aari mo na."
+        "body": "Hindi. Nanatili ang browser mining sa loob ng naka-sandbox na WebGPU tab at tumitigil agad kapag isinara mo ito. Ikaw ang pipili kung kailan ito tatakbo, na kumukunsumo lang ng kaunting sobrang kuryente sa hardware na pag-aari mo na."
       },
       "scamsAndRecovery": {
         "question": "Paano ko maiiwasan ang mga scam, at paano kung mabura ko ang browser o mawala ang telepono ko?",
-        "body": "Tatlong simpleng tuntunin: huwag kailanman ibahagi sa kahit sino ang nakasulat mong Recovery Code, huwag pansinin ang anumang DM na nag-aalok ng 'support' o garantisadong kita, at subukan munang i-restore ang wallet mo bago magtabi ng malalaking balanse. Dahil lokal na itinatago ng Vase ang mga susi sa iyong device, laging isulat ang iyong Recovery Code bago burahin ang data ng browser o lumipat ng device."
+        "body": "Isulat sa papel ang iyong Recovery Code at itago ito nang pribado. Huwag pansinin ang mga DM na nag-aalok ng 'support' o garantisadong kita, at magsanay munang mag-restore ng wallet bago magtabi ng totoong balanse. Dahil lokal na itinatabi ng Vase ang mga susi sa browser storage, i-backup ang code na iyon bago magbura ng site data o lumipat ng device."
       },
       "cashOut": {
         "question": "Maipapalit ko ba ang Lotus sa cash?",
-        "body": "Peer-to-peer na pera ang Lotus—walang kumpanya o pundasyong bumibili nito pabalik. Ginagastos mo ito nang direkta sa mga tao at tindahang tumatanggap ng XPI, ipinagpapalit nang tao-sa-tao, o ipinapalit sa mga bukas na merkado at non-custodial na palitan."
+        "body": "Ang Lotus ay peer-to-peer cash, hindi IOU ng kumpanyang may buyback desk. Gastusin ito sa mga tao at tindahang tumatanggap ng XPI, makipagpalitan nang personal, o mag-swap sa mga bukas na merkado at non-custodial exchanges."
       },
       "lotusLegacy": {
         "question": "Paano kung may hawak na akong XPI sa Lotus Legacy?",
@@ -655,7 +655,7 @@
         },
         "signatures": {
           "label": "Ang mga lagda ngayon.",
-          "body": "Mga Schnorr signature ang gamit ng Lotus sa paglagda, at hindi post-quantum ang mga iyon. Wala pang napipiling kapalit na scheme; sa ngayon ay wala pang malinaw na solusyon."
+          "body": "Schnorr ang gamit na lagda ng Lotus sa ngayon, na hindi pa post-quantum. Hindi pa kami nagla-lock ng kapalit dahil wala pang kandidatong malinaw na nangingibabaw bilang matatag na pamantayan."
         },
         "largeNumbers": {
           "label": "Malalaking numero sa script.",
@@ -675,18 +675,18 @@
       },
       "tryWithSomeone": {
         "question": "Paano ako magsisimula ng lokal na grupo kasama ang mga kakilala ko?",
-        "body": "Magsimula sa bayaran na ginagawa na ninyo—halimbawa, kapag may kapitbahay na nag-ayos ng bisikleta mo o nagbahagi ng sariwang ani. Tanungin kung tatanggap sila ng Lotus at kung saan nila ito maaaring gastusin susunod. {gameplanLink} para sa mga praktikal na paraan upang makabuo ang lokal na grupo ng sirkulo ng kalakalan.",
+        "body": "Pumili ng bayaring gagawin mo rin naman, gaya ng pagbabayad sa kapitbahay na nag-ayos ng bisikleta mo o naghatid ng gulay mula sa bakuran. Tanungin kung tatanggap sila ng XPI at kung saan nila ito puwedeng gastusin kasunod. {gameplanLink} para sa mga konkretong paraan upang masimulan ang lokal na ikot ng kalakalan.",
         "gameplanLink": "Basahin ang Lotus Gameplan"
       },
       "communityHelp": {
         "question": "Saan ako makakakilala ng iba o makakasubaybay sa progreso?",
-        "body": "{communityLink} para makipag-ugnayan sa mga contributor at iba pang tester, o {updatesLink} para sa pinakabagong release notes.",
+        "body": "{communityLink} para makihalubilo sa mga contributor at tester, o tingnan ang {updatesLink} para sa pinakabagong release notes.",
         "communityLink": "Bisitahin ang komunidad ng Lotus",
         "updatesLink": "basahin ang Lotus Updates"
       },
       "cta": {
         "heading": "Handa ka na bang subukan ang Lotus sa loob ng 30 segundo?",
-        "body": "Buksan ang Vase Web sa kahit anong browser nang walang install at walang signup—pagkatapos ay magmina sa sarili mong computer o humingi ng panimulang regalo sa isang kaibigan.",
+        "body": "Buksan ang Vase Web sa anumang browser nang walang kailangang i-install at walang account. Magmina ng kaunti sa sarili mong computer o humingi sa kaibigan ng panimulang regalo.",
         "primary": "Magsimula",
         "secondary": "Bakit Lotus"
       }
@@ -890,19 +890,19 @@
   },
   "wallets": {
     "pageTitle": "Mga Wallet ng Lotus (XPI)",
-    "metaDescription": "Gamitin ang Vase Web sa iyong browser para magpadala at tumanggap ng Lotus (XPI) digital cash, o sundan ang pagbuo ng Vase Mobile at Rapture cryptocurrency wallet.",
+    "metaDescription": "Buksan ang Vase Web sa browser para magpadala at tumanggap ng Lotus (XPI), o subaybayan ang pag-usad ng Vase Mobile at Rapture.",
     "status": "Sariling kustodiya · open-source na mga wallet",
     "heading": "Mga wallet ng Lotus",
-    "lead": "Ang wallet mo ang may hawak ng iyong mga susi at nagbe-verify ng bawat tuntunin sa paggastos, output, at pinakamataas na fee bago ka pumindot ng Send—walang custodian, walang blind approval.",
+    "lead": "Nananatili sa iyo ang mga susi mo. Bago ka pumindot ng Ipadala, sinusuri ng wallet ang mga panuntunan sa paggastos kasama ang eksaktong outputs at limitasyon sa bayarin para alam mo talaga ang pinipirmahan mo.",
     "vase": {
       "eyebrow": "Inirerekomenda · Walang install · Gumagana tulad ng app",
       "heading": "Gamitin ang Vase Web ngayon na",
-      "bodyTestXpi": "Ang Vase Web ang opisyal na browser wallet para sa Lotus—direkta itong tumatakbo sa iyong browser nang walang kailangang i-download. Lokal na itinatago ng Vase ang mga susi sa iyong device at bineberipika ang eksaktong output at pinakamataas na bayad bago ka pumirma.",
-      "bodyTestnet": "Ang Vase Web ang opisyal na browser wallet para sa Lotus—direkta itong tumatakbo sa iyong browser nang walang kailangang i-download. Lokal na itinatago ng Vase ang mga susi sa iyong device at bineberipika ang eksaktong output at pinakamataas na bayad bago ka pumirma.",
+      "bodyTestXpi": "Ang Vase Web ang opisyal na browser wallet ng Lotus. Walang kailangang i-install, magbukas lang ng tab. Nananatili sa device mo ang mga susi, at sinusuri ng Vase ang eksaktong bayad at limitasyon sa bayarin bago ka pumirma.",
+      "bodyTestnet": "Ang Vase Web ang opisyal na browser wallet ng Lotus. Walang kailangang i-install, magbukas lang ng tab. Nananatili sa device mo ang mga susi, at sinusuri ng Vase ang eksaktong bayad at limitasyon sa bayarin bago ka pumirma.",
       "ctaOpen": "Buksan ang Vase Web ↗",
       "ctaGetXpi": "Magsimula sa XPI",
       "pwaTitle": "Gusto mo ba ng app icon sa iyong telepono o desktop?",
-      "pwaBody": "Buksan ang Vase Web at piliin ang {addToHome} (iOS Safari Share menu o Android Chrome menu) o {installApp} sa address bar ng iyong desktop browser. Mananatili ang iyong mga susi nang lokal sa iyong device.",
+      "pwaBody": "Buksan ang Vase Web at i-tap ang {addToHome} sa Share menu ng iOS Safari o sa menu ng Android Chrome, o pindutin ang {installApp} sa address bar ng iyong desktop. Hindi kailanman umaalis ang mga susi sa iyong device.",
       "pwaAddToHome": "Add to Home Screen",
       "pwaInstallApp": "Install app",
       "previewCloud": "Buksan ang Vase Web cloud preview",
@@ -912,13 +912,13 @@
     "mobile": {
       "badge": "Aktibong binubuo",
       "heading": "Vase Mobile (iOS at Android)",
-      "body": "Binubuo ang native Lotus mobile wallet gamit ang Dart at Flutter para sa iOS at Android, upang dalhin ang parehong self-custody at pag-verify ng transaksyon sa native phone hardware bago ang paglabas sa App Store at Google Play.",
+      "body": "Binubuo namin ang native na phone wallet gamit ang Dart at Flutter para sa iOS at Android, na nagdadala ng parehong lokal na pag-iingat ng susi at pre-sign checks sa mobile hardware bago ang paglabas sa App Store at Google Play.",
       "link": "Subaybayan ang progreso sa GitHub →"
     },
     "rapture": {
       "badge": "Chat, mga forum at bayaran",
       "heading": "Rapture",
-      "body": "Pribadong naka-encrypt na pagmemensahe, mga forum ng komunidad, at built-in na bayaran sa Lotus—gamit ang maliliit na on-chain stamp upang mapanatiling walang spam ang mga usapan nang walang sentral na moderator.",
+      "body": "Naka-encrypt na chat, mga forum ng komunidad, at built-in na bayarang Lotus sa iisang app. Pinipigilan ng maliliit na on-chain stamps ang spam nang hindi ipinapasa ang moderasyon sa isang sentral na gatekeeper.",
       "explore": "Tuklasin ang Rapture",
       "visit": "Bisitahin ang Rapture.im"
     }
@@ -2895,47 +2895,47 @@
   "visionPage": {
     "meta": {
       "title": "Ano ang Hitsura ng Buhay Kapag Nananatili ang Halaga ng Sahod Mo",
-      "description": "Ano ang posibleng mangyari kapag tumigil nang matunaw ang karaniwang pera, hindi na kailangan ng tiket sa casino para mag-ipon, at walang sinumang makakapag-imprenta palayo sa pinagpaguran mo."
+      "description": "Ano ang mangyayari kapag nananatili ang halaga ng karaniwang cash, hindi ka na pinipilit ng pag-iipon na pumasok sa mga pamilihang pinansyal, at walang makakapag-imprenta para ubusin ang pinaghirapan mo."
     },
     "hero": {
       "eyebrow": "Kung gagana ang tapat na pera",
       "title": "Ano ang Hitsura ng Buhay Kapag Nananatili ang Halaga ng Sahod Mo",
-      "epigraph": "Anong mga pangarap ang maaaring matupad—kapag tumigil nang matunaw ang karaniwang pera, hindi na kailangan ng tiket sa casino para mag-ipon, at walang sinumang makakapag-imprenta palayo sa pinagpaguran mo.",
-      "opening": "Nagtrabaho ka nang full-time, umiwas sa pabayang utang, at nag-ipon ng cash—pero patuloy na lumiit ang panukat. Hindi ka bumagsak sa matematika. Ang yunit na ibinayad sa iyo ay itinayo upang matalo laban sa bagong likhang kredito ng bangko."
+      "epigraph": "Anong mga pangarap ang maaaring matupad kapag nananatili ang halaga ng karaniwang cash at walang makakapag-imprenta para ubusin ang pinaghirapan mo o pilitin ang ipon mong pumasok sa sugalan.",
+      "opening": "Nagtrabaho ka nang full-time at inilayo ang cash mo sa walang ingat na utang, pero patuloy pa ring lumiit ang panukat. Hindi ka mahina sa math. Ang yunit sa payslip mo mismo ang idinisenyong mawalan ng halaga sa tuwing lumilikha ng bagong kredito ang mga bangko."
     },
     "fredCallout": {
-      "eyebrow": "Empirikal na batayan · U.S. 1995–2025 FRED replay",
+      "eyebrow": "Empirikal na batayan · U.S. 1995-2025 FRED replay",
       "heading": "Si Maya na Nars laban sa tubo ng credit-money",
-      "intro": "Isipin ang isang nars na tuloy-tuloy na nagtrabaho mula 1995 hanggang 2025, namuhay nang naaayon sa kita, at maingat na nagtabi ng cash. Sa opisyal na datos ng Federal Reserve (FRED), ang pera mismo ang tahimik na nag-usog ng finish line:",
+      "intro": "Halimbawang may isang nurse na nagtrabaho nang full-time mula 1995 hanggang 2025, namuhay nang ayon sa sahod niya, at itinabi ang ipon niya bilang cash. Ipinapakita ng datos ng Federal Reserve (FRED) na ang dolyar mismo ang naglilipat palayo ng finish line:",
       "stats": {
         "lossLabel": "Kapangyarihang bumili ng cash",
         "lossValue": "−53%",
         "lossNote": "Nawala mula sa ipong cash ni Maya sa loob ng 30 taon ng malawakang paglawak ng suplay ng pera.",
         "top10Label": "Bahagi ng yaman ng nangungunang 10%",
         "top10Value": "67%+",
-        "top10Note": "Bahagi ng yaman ng mga sambahayan sa U.S. na naipon sa nangungunang decile habang naungusan ng presyo ng asset ang sahod.",
+        "top10Note": "Bahagi ng yaman ng mga pamilyang U.S. na hawak ng pinakamayamang 10% matapos ang tatlumpung taon na mas mabilis tumaas ang presyo ng mga ari-arian kaysa sahod.",
         "giniLabel": "Paghahambing ng Wealth Gini",
         "giniValue": "~0.85 laban sa ~0.36",
         "giniNote": "Naobserbahang konsentrasyon sa credit-money kumpara sa mga sound-money replay ng magkatulad na sambahayan."
       },
-      "link": "Suriin ang U.S. 1995–2025 FRED replay sa Credit-Money Lab →"
+      "link": "Suriin ang U.S. 1995-2025 FRED replay sa Credit-Money Lab →"
     },
     "machine": {
       "eyebrow": "Parehong tubo, magkaibang pananaw",
       "heading": "Bakit magkaibang mukha ng iisang makina ang nakikita ng lahat",
-      "intro": "Nagtatalo sa mga etiketa ang mga tao sa buong politikal na espektro habang parehong mekanismo ang pumipiga sa kanila: pribadong paglikha ng kredito ng bangko, implasyon ng asset, at mga bailout para sa pinakamalalaking balanse.",
+      "intro": "Nagtatalo ang mga tao sa magkabilang panig ng pulitika tungkol sa mga bansag habang sabay-sabay silang iniipit ng iisang tubo: gumagawa ng kredito ang mga pribadong bangko para itaas ang presyo ng mga ari-arian, saka kumukuha ng bailout tuwing bumibigay ang malalaking balance sheet.",
       "cards": {
         "families": {
           "title": "Mga pamilyang nagtatrabaho",
-          "body": "Nakikita nilang lalong lumalayo ang pabahay, pagkain, at pag-aalaga ng bata mula sa tapat na sahod—kaya napipilitang pumasok ang karaniwang nag-iipon sa pabagu-bagong merkado para lang hindi mapag-iwanan. Hindi dapat mangailangan ng tiket sa casino ang pag-iipon."
+          "body": "Patuloy na nauuna ang renta, pagkain, at pag-aalaga ng bata kaysa sahod, na nagtutulak sa mga maingat mag-ipon patungong stocks at real estate para lang hindi malugi. Hindi dapat kailangan ng tiket sa casino para lang humawak ng cash."
         },
         "antiRentier": {
           "title": "Mga kritikong kontra-rentier",
-          "body": "Nakikita nila ang mga komersyal na bangko na lumilikha ng kredito para itaas ang presyo ng mga umiiral na asset, ikinukulong ang mga sambahayan sa patong-patong na bayad sa utang habang ipinapasa sa publiko ang lugi ng mga institusyon. Ang pagtigil sa tahimik na paglipat ng yaman mula sa sahod patungo sa mga may-ari ng asset ay nagsisimula sa pagwakas ng pribadong pribilehiyo sa kredito."
+          "body": "Gumagawa ng kredito ang mga komersyal na bangko para bilhin pataas ang mga umiiral na ari-arian, na nagtatali sa mga pamilya sa patong-patong na bayad-utang habang ipinapasa sa publiko ang lugi ng mga institusyon. Ang pagwawakas sa tahimik na paglipat ng yaman mula sahod patungong may-ari ng ari-arian ay nagsisimula sa pagwakas ng pribilehiyo ng pribadong kredito."
         },
         "soundMoney": {
           "title": "Mga tagapagtaguyod ng matatag na pera",
-          "body": "Nakikita nila ang pagpapasya ng bangko sentral, ang pribilehiyong Cantillon para sa unang nakakahawak ng bagong kredito, at ang Bitcoin na nahila sa mga ETF ng Wall Street at sa Coffee-Shop Trap (El Salvador 2021–2025), kung saan natigil sa 1–2% ang pang-araw-araw na bayaran sa tindahan."
+          "body": "Sariling pasya ng sentral na bangko, pribilehiyong Cantillon para sa unang makahawak ng bagong kredito, at Bitcoin na nahila sa Wall Street ETFs at sa Coffee-Shop Trap (El Salvador, 2021 hanggang 2025), kung saan naipit sa 1% hanggang 2% ang araw-araw na retail checkout."
         }
       },
       "receipt": {
@@ -2949,53 +2949,53 @@
     "outcomes": {
       "eyebrow": "Makatotohanang bunga",
       "heading": "Ano talaga ang magbabago kung gagana ang Lotus",
-      "intro": "Ang Lotus (XPI) ang ikatlong opsyon: peer-to-peer na digital cash na may nasusuring Proof-of-Work na paglabas, Snowstorm finality na wala pang isang segundo, at walang komite o bailout desk. Walang utopya—tapat na pagtutuos lang:",
+      "intro": "Nag-aalok ang Lotus (XPI) ng ikatlong daan. Isa itong peer-to-peer cash na may Proof-of-Work issuance, wala pang isang segundong Snowstorm finality, at walang sentral na komite o bailout desk. Walang nangangako ng utopia rito, tapat na pagtutuos lang:",
       "cards": {
         "plainCash": {
           "title": "Gumagana ulit ang simpleng cash",
-          "body": "Magtabi ng anim-na-buwang emergency fund o pang-down payment sa bahay sa karaniwang cash nang hindi nagbabantay ng tsart ng merkado sa hatinggabi o bumibili ng tiket sa casino para lang makasabay."
+          "body": "Magtabi ng anim na buwang gastusin o down payment sa bahay bilang simpleng cash. Hindi mo dapat kailangang tumitig sa market charts nang hatinggabi para lang protektahan ang pinaghirapan mo."
         },
         "firstRelief": {
           "title": "Unang ginhawa kung saan sira ang pera",
-          "body": "Nagagastos at hindi ma-freeze na tulong para sa isa hanggang dalawang bilyong tao sa mga ekonomiyang may mataas na implasyon—tulad ng Turkey, Argentina, at Nigeria—na hindi makakaasa sa mga lokal na bangko o sa mga corporate stablecoin na maaaring i-freeze."
+          "body": "Isang nagagastos at hindi ma-freeze na salbabida para sa isa hanggang dalawang bilyong taong nabubuhay sa ilalim ng sirang salapi sa mga lugar tulad ng Turkey, Argentina, at Nigeria, kung saan nabibigo sila ng mga lokal na bangko at mga corporate stablecoin na maaaring i-freeze."
         },
         "earnedWealth": {
           "title": "Pinaghirapang yaman, hindi inimprentang pribilehiyo",
-          "body": "Walang makinang pang-bailout ng Wall Street. Walang pribadong kartel ng kredito ng bangko. Kung walang subsidiyadong leverage, nananatiling mas pantay ang pamamahagi ng yaman (~0.36 Gini kumpara sa ~0.80+ sa mga replay ng magkatulad na sambahayan) bilang natural na bunga ng pagtigil sa dinayang patakaran—hindi sentral na pagpaplano."
+          "body": "Kung walang makinang taga-bailout ng Wall Street o kartel ng pribadong kredito na nagbibigay-subsidiya sa utang, mas hindi nagkukumpol ang yaman (~0.36 Gini kumpara sa ~0.80+ sa magkaparehong household replay). Ang mas pantay na hatian na iyon ay bunga ng pag-alis sa dayang tuntunin, hindi ng central planning."
         },
         "peacefulDiscipline": {
           "title": "Mapayapang disiplina sa mga pamahalaan",
-          "body": "Kahit 5–15% lamang na pandaigdigang paikot na paggamit ay nagbabalik ng tunay at mapayapang labasan sa pera—kaya nagiging mahirap ipagpatuloy ang talamak na pag-imprenta para sa depisit nang walang marahas na pagguho."
+          "body": "Kahit 5% hanggang 15% na pandaigdigang paikot na paggamit ay nagbabalik na ng mapayapang monetary exit, na nagpapahirap sa tuloy-tuloy na pag-imprenta para sa depisit nang hindi nagtutulak ng marahas na pagbagsak."
         }
       }
     },
     "objections": {
       "eyebrow": "Tapat na pagtimbang",
-      "heading": "Tatlong mabibigat na pagtutol—tapat na sinagot",
-      "intro": "Karapat-dapat ang pag-aalinlangan. Bawat disenyo ng pera ay may tunay na kapalit, at wala sa mga ito ang dapat itago sa likod ng mga islogan.",
+      "heading": "Matitinding pagtutol, sinagot nang diretso",
+      "intro": "Huwag basta magtiwala kaninuman pagdating sa disenyo ng salapi. Bawat sistema ay may totoong kapalit, at mas gusto naming ilatag nang hayagan ang mga limitasyong iyon kaysa itago sa likod ng mga islogan.",
       "items": {
         "bitcoiners": {
           "audience": "Para sa mga Bitcoiner",
           "question": "“Hindi ba isa ring printer ang suplay na walang cap?”",
-          "answer": "Tingnan ang 1–2% na realidad sa tindahan sa El Salvador: ang matigas na 21-milyong cap kasabay ng 7 TPS na base layer ay ginawang vault asset ang Bitcoin na nag-aalangan ang mga taong gastusin, habang itinutulak ng halving tuwing apat na taon ang seguridad ng miner patungong zero. Pinaghihiwalay ng Lotus ang humihinang maagang reserba mula sa sub-linear na √work tail na sinusukat laban sa sarili nitong dalawang-taong moving average, bawas ang permanenteng 50% fee burn—100% algorithmic at walang-komiteng matatag na pera na walang security cliff at walang hoarding trap."
+          "answer": "Tingnan ang 1% hanggang 2% na realidad ng retail checkout sa El Salvador. Ang matigas na 21-milyong cap kasabay ng 7 TPS base layer ay ginawang vault asset ang Bitcoin na nag-aatubiling gastusin ng tao, habang tinutulak ng apat-na-taong halvings patungong zero ang seguridad ng minero. Pinagsasama ng Lotus ang unti-unting kumokonting maagang reserba at ang sub-linear na √work tail na sinusukat laban sa sarili nitong dalawang-taong moving average, bawas ang permanenteng 50% fee burn. Ang resulta ay algorithmic na matatag na pera na walang sentral na komite, walang bangin sa seguridad, at walang bitag ng pag-iimbak."
         },
         "socialists": {
           "audience": "Para sa mga sosyalista at tagapagtaguyod ng pampublikong serbisyo",
           "question": "“Sino ang popondo sa mga pampublikong serbisyo? Hindi ba nagsusunog ng enerhiya ang Proof-of-Work?”",
-          "answer": "Hindi pinapalitan ng disenyo ng pera ang demokratikong pagbubuwis o pampublikong serbisyo—at hindi ito dapat magpanggap. Pinipigilan ng tapat na pera ang palihim na paglipat paakyat mula sa sahod patungo sa mga may-ari ng asset na gumagamit ng utang upang hayagang makapagpasya ang mga komunidad kung paano popondohan ang mga paaralan, klinika, at pampublikong yaman. At oo, gumagamit ng tunay na pisikal na enerhiya ang Proof-of-Work: ang nakikita at hindi madadayang gastos na iyon ang angklang pumipigil sa pekeng kredito, mas maliit kaysa sa napakalaking pag-ubos ng yaman ng sistema ng paghuthot ng utang sa Wall Street."
+          "answer": "Hindi pinapalitan ng disenyo ng pera ang demokratikong pagbubuwis o serbisyong pampubliko, at hindi ito dapat magpanggap. Pinipigil ng tapat na pera ang patagong paglipat ng yaman mula sahod patungong may-ari ng ari-ariang nakasandal sa utang, para bukas na makapagpasya ang mga komunidad kung paano popondohan ang mga paaralan, klinika, at pampublikong espasyo. Gumagamit nga ng totoong pisikal na enerhiya ang Proof-of-Work, dahil ang nakikita at hindi mapepeskeng gastos na iyon ang pumipigil sa pekeng kredito. Kahit ganoon, napakaliit pa rin nito kumpara sa paghigop ng yaman ng makinarya ng utang ng Wall Street."
         },
         "skeptics": {
           "audience": "Para sa mga nagdududa",
           "question": "“Lilikha ba ng utopya ang tapat na pera?”",
-          "answer": "Hindi. “Ang mas mabuting patakaran ay nagsisilbi sa komunidad; hindi ito lumilikha ng tapat na puso.” Mananatili pa rin ang pribadong kredito, maling desisyon, at pagkakaiba sa kakayahan—titigil lang silang bigyan ng subsidyo sa pamamagitan ng tahimik na pagbabawas ng halaga ng bawat nag-iipon sa mundo."
+          "answer": "Hindi. Ang mas mabuting tuntunin ay nagsisilbi sa komunidad, hindi gumagawa ng tapat na puso. Mananatili pa rin ang pribadong utang, maling desisyon, at pagkakaiba ng kakayahan. Titigil lang itong makatanggap ng subsidiya mula sa tahimik na pagbabawas ng halaga ng bawat nag-iipon sa mundo."
         }
       }
     },
     "cta": {
       "eyebrow": "Anong mga pangarap ang maaaring matupad",
       "heading": "Mula sa pagsusuri tungo sa pagkilos",
-      "body": "Subukan mismo ang historikal na patunay sa mga interactive lab, o basahin ang sunud-sunod na plano para sa pagbuo ng mga paikot na lokal na ekonomiya kung saan kumikita at gumagastos ng XPI ang mga tao.",
-      "gameplan": "Tingnan kung paano tayo makakarating doon — Ang Plano",
+      "body": "Buksan ang mga lab at suriin mismo ang mga historikal na datos, o basahin ang Gameplan para makita kung paano makakapagsimula ang mga kapitbahay na kumita at gumastos ng XPI nang lokal.",
+      "gameplan": "Tingnan kung paano natin ito maaabot sa Gameplan",
       "creditMoney": "Credit-Money Lab",
       "bitcoinEconomics": "Bitcoin Economics Lab",
       "currencyCompetition": "Currency Competition Lab"
@@ -3004,7 +3004,7 @@
   "tourPage": {
     "meta": {
       "title": "Interaktibong Tour · Lotus",
-      "description": "Isang 6-hakbang na interaktibong gabay kung bakit pinapahirapan ng makabagong pera ang mga pamilyang nagtatrabaho, bakit natigil ang Bitcoin sa kahera, at paano ito inaayos ng Lotus (XPI)."
+      "description": "Isang 6-hakbang na interactive walkthrough na nagpapakita kung paano iniipit ng perang nakabatay sa utang ang mga nagtatrabahong pamilya, bakit naipit ang Bitcoin sa checkout, at paano inaayos ng Lotus (XPI) ang araw-araw na digital cash."
     },
     "chrome": {
       "stepOf": "Hakbang {current} ng {total}",
@@ -3019,7 +3019,7 @@
     "s1": {
       "eyebrow": "1 · Ang Diyagnosis",
       "title": "Ginawa Mo ang Lahat nang Tama. Ang Pera Hindi.",
-      "lead": "Nagtrabaho ka nang full-time, umiwas sa walang ingat na utang, at nag-ipon ng pera—ngunit lalo pang lumayo ang presyo ng bahay at bilihin mula sa ekonomiya ng dekada 1960 at 70 kung saan lumaki ang mga magulang mo. Sira na ang sistemang pananalapi. I-drag ang slider upang makita kung ano talaga ang nangyari sa isang dolyar ng U.S. noong 1971.",
+      "lead": "Nagtrabaho ka nang full-time at sinubukang mag-ipon ng cash, pero mas mabilis pa ring tumaas ang renta at pagkain kaysa sa sahod mo. Nakabili ng bahay ang mga magulang mo sa iisang kita lang noong 1960s at 70s. Hindi mo iyon personal na pagkabigo. Ang pera mismo ang tumatagas ng halaga. Hilahin ang slider para makita ang nangyari sa isang 1971 U.S. dollar.",
       "prompt": "Hilahin hanggang 2025 (totoong data ng U.S.)",
       "dollarLabel": "Halaga ng $1.00 mula 1971",
       "dollarSub": "{pct}% ng orihinal na kakayahang bumili ng groseri",
@@ -3027,14 +3027,14 @@
       "top10Sub": "Pinakamayamang 1 sa bawat 100 sambahayan",
       "bottom50Label": "Bahagi ng Yaman ng Pinakamayamang 0.1%",
       "bottom50Sub": "Pinakamayamang 1 sa bawat 1,000 sambahayan",
-      "citation": "Mga Pinagmulan: FRED CPIAUCSL (BLS CPI-U, 1971–2025) & World Inequality Database (WID.world).",
+      "citation": "Mga Pinagmulan: FRED CPIAUCSL (BLS CPI-U, 1971 hanggang 2025) & World Inequality Database (WID.world).",
       "takeaway": "Hindi dapat kailanganin ng simpleng pag-iipon ng cash ang tiket sa casino ng stocks o inutang na real estate para lang hindi mapag-iwanan.",
       "deepLink": "Basahin ang buong sanaysay ng Bisyon →"
     },
     "s2": {
       "eyebrow": "2 · Bakit Kinokonsentra ng Debt-Money ang Yaman",
       "title": "Kapag Nilikha ang Pera Bilang Utang, Dalawang Beses Talo ang Nag-iipon",
-      "lead": "Sa sistemang credit-money, unang pumapasok ang bagong pera sa mga pautang ng bangko at merkado ng asset. I-tap sa ibaba para patakbuhin ang aming open-source na 30-taong simulasyon sa magkatulad na sambahayan.",
+      "lead": "Kapag naglalabas ang mga bangko ng pera bilang utang na may interes, pinapataas muna ng bagong cash ang presyo ng stocks at real estate bago pa ito umabot sa sahod mo. I-tap sa ibaba para patakbuhin ang aming open-source na 30-taong simulation sa dalawang magkaparehong grupo ng mga pamilya.",
       "prompt": "I-tap para ihambing ang Taon 0 vs. Taon 30",
       "btnStart": "Taon 0 (1995)",
       "btnEnd": "Taon 30 (2025)",
@@ -3044,14 +3044,14 @@
       "metricTop10": "Bahagi sa Yaman ng Top 10%",
       "metricPlanners": "Pangmatagalang Tagaplano",
       "citation": "Open-source na modelong pang-ekonomiya na naka-calibrate sa 30 taon ng opisyal na datos ng U.S. Federal Reserve at yaman ng mga sambahayan (simulated na counterfactual na walang utang kumpara sa naobserbahang credit-money baseline).",
-      "takeaway": "Parehong manggagawa, parehong pagyanig—ang tuntunin lang sa pera ang nagbago. Ang pagtanggal sa pinondohang upa sa utang ay nagpapapantay sa konsentrasyon nang walang sentral na pagpaplano.",
+      "takeaway": "Parehong manggagawa, parehong pagsubok, magkaibang tuntunin sa salapi. Tanggalin ang may subsidiyang credit-rent at pumapatag ang konsentrasyon ng yaman nang walang sinumang central planner.",
       "deepLink": "Tuklasin ang lahat ng 7 bansa sa Lab ng Credit-Money →"
     },
     "s3": {
       "eyebrow": "3 · Bakit Natigil ang Bitcoin sa Kapihan",
       "title": "Ang Digital Gold ay Hindi Pang-araw-araw na Cash",
-      "lead": "Isang pambihirang tagumpay ang Bitcoin—pinatunayan nitong gumagana ang perang walang pahintulot at ibinigay sa atin ang mga kasangkapan. Ngunit hindi talaga nito naayos ang sirang ekonomiya: pinatunayan ng El Salvador na hindi ginagastos sa kahera ang pabago-bagong asset na may nakapirming limitasyon kahit pa iutos ito ng batas.",
-      "prompt": "El Salvador (2021–2025) & pandaigdigang realidad ng Bitcoin sa tingian",
+      "lead": "Totoong tagumpay ang Bitcoin. Pinatunayan nitong gumagana ang permissionless money at ibinigay nito sa atin ang mga kasangkapan. Pero hindi nito kailanman naayos ang araw-araw na kalakalan, at ipinakita ng El Salvador kung bakit: kahit ipinag-utos ng batas, ayaw pa ring gumastos ng mga tao ng pabago-bago at fixed-cap na coin sa kahera.",
+      "prompt": "El Salvador (2021 hanggang 2025) & pandaigdigang realidad ng Bitcoin sa retail",
       "barTrial": "Paunang pagsubok ng mga tindahan (paglunsad ng Chivo)",
       "barActive": "Aktibong pang-araw-araw na bayad sa tindahan",
       "barHoard": "Itinago bilang espekulatibo / pangmatagalang imbakan ng halaga",
@@ -3062,7 +3062,7 @@
     "s4": {
       "eyebrow": "4 · Ang Arkitektura",
       "title": "Paano Inaayos ng Lotus ang Pang-araw-araw na Digital Cash",
-      "lead": "Gumagamit ang Lotus ng bukas at algoritmikong tuntunin ng suplay na pinapatakbo ng totoong trabaho sa pagmimina at wala pang isang segundong pinalidad ng Snowstorm—kaya nananatiling nagagastos nang walang komite ng bangko sentral.",
+      "lead": "Pinagsasama ng Lotus ang bukas at work-anchored na tuntunin ng suplay at ang wala pang isang segundong Snowstorm finality. Mabilis at mahuhulaan ang araw-araw na bayaran nang hindi ipinapasa ang kontrol sa komite ng sentral na bangko.",
       "prompt": "I-tap para ihambing ang tatlong tuntunin ng salapi",
       "tabFiat": "Hula ng Bangko Sentral",
       "tabBtc": "Nakapirming 21M Cap",
@@ -3071,22 +3071,22 @@
       "rules": {
         "fiat": {
           "title": "Diskresyonaryong Credit-Money",
-          "body": "Nagtatakda ng rates ang mga komite nang may 9–18 buwang pagkaantala habang pinapababa ng mga komersyal na bangko at depisit ang halaga ng cash at pinapataas ang presyo ng mga asset.",
+          "body": "Nagtatakda ang mga komite ng rates na huli nang 9 hanggang 18 buwan habang binabawasan ng mga komersyal na bangko at depisit ang halaga ng may hawak ng cash at pinapataas ang presyo ng mga ari-arian.",
           "verdict": "Tuloy-tuloy na pagkaubos ng kakayahang bumili at mga siklo ng paglobo at pagbagsak."
         },
         "btc": {
           "title": "Nakapirming Cap ng Suplay + Mga Halving Cliff",
-          "body": "Pinapaburan ng matigas na cap ang mga naunang nag-imbak, lumilikha ng marahas na 4-taong siklo, at kalauna’y pinapagutom ang seguridad ng base layer maliban na lang kung itaboy ng bayarin ang karaniwang bayad.",
+          "body": "Pinapaboran ng hard cap ang mga unang nag-imbak at nagtutulak ng mararahas na 4-taong siklo. Kapag humina na ang block subsidies, nakasalalay ang seguridad ng base layer sa matataas na bayarin na nagpapalayas sa karaniwang bayaran.",
           "verdict": "Mahusay na digital gold, nakakulong sa mga ETF at kustodyal na L2."
         },
         "lotus": {
           "title": "Humuhupang Bootstrap + Gumagalaw na √Work Tail − 50% Sunog sa Bayarin",
-          "body": "Maayos na umaangkop ang paglabas ng suplay sa totoong demand sa pagmimina nang walang pagpapasya ng tao—pinapahina ang mga boom-bust na pagyanig sa suplay ng mga nakapirming limitasyon habang kinukumpirma ng Snowstorm finality ang mga bayad sa L1 sa wala pang isang segundo.",
+          "body": "Maayos na umaangkop ang issuance sa totoong demand ng pagmimina nang walang pakikialam ng tao. Pinapakalma nito ang boom-bust supply shocks ng mga hard cap habang kinukumpirma ng Snowstorm finality ang mga L1 payment sa wala pang isang segundo.",
           "verdict": "Mahuhulaan, mababang-bayaring cash na puwedeng ipunin at gastusin ng karaniwang tao."
         }
       },
       "caveatTitle": "Tapat na Trade-Offs & Kung Saan Puwede Pa Ring Mabigo ang Lotus",
-      "caveatBody": "Walang protokol na nakakagarantiya ng pagtanggap. Hinaharap pa rin ng Lotus ang matinding kakulangan sa paunang liquidity laban sa USD stablecoins, posibleng pagyanig ng ASIC/hashrate sa maagang paglago, at sagabal sa fiat on-ramp kung kumontra ang mga estado. Hindi rin pinapalitan ng matatag na pera ang demokratikong serbisyong pampubliko—pinapatigil lang nito ang palihim na pagpapalabnaw.",
+      "caveatBody": "Walang protocol na nakakagarantiya ng pagtanggap ng publiko. Haharapin pa rin ng Lotus ang matinding cold-start liquidity chasm laban sa USD stablecoins, posibleng ASIC at hashrate shocks sa maagang paglago, at sagabal sa fiat on-ramp kung tututol ang mga estado. Hindi rin papalitan ng matatag na pera ang mga demokratikong public goods. Ang trabaho nito ay itigil ang patagong pagbabawas ng halaga.",
       "deepLink": "Basahin ang buong arkitektura ng Pang-ekonomiyang Rapture →",
       "chartPrompt": "Presyo ng $5 na kape sa 5× na pagdagsa ng demand (10-taong sim)",
       "yearLabel": "Taon {n}"
@@ -3094,25 +3094,25 @@
     "s5": {
       "eyebrow": "5 · Kaya Ba Talagang Manalo ng Tapat na Pera?",
       "title": "Hindi Kailangang Lumipat ang Lahat nang Sabay-Sabay",
-      "lead": "Ang nakatuong minorya ay simpleng maliit na grupo ng mga kapitbahay na kumikita, nagmimina, at gumagastos ng XPI kailanman maaari—pinipili ang mga tindahang tumatanggap ng XPI at nagbibigay ng panimulang balanse sa 1–2 kaibigan bawat buwan. Hindi tinatanggihan ng mga bukas na tindahan ang mga regular na mamimili, kaya kapag kahit ilang porsyento ng isang bayan ang humiling ng XPI, idaragdag ito ng mga negosyante at susunod ang buong bayan.",
-      "prompt": "Pandaigdigang paggamit at halaga ng 1 XPI sa pagtawid ng tipping point (2027 → 2087)",
+      "lead": "Ang isang tapat na minorya ay simpleng maliit na bilog ng mga kapitbahay na kumikita, nagmimina, at gumagastos ng XPI kailanman nila kaya, pinapaboran ang mga tindahang tumatanggap ng XPI at nagbibigay ng panimulang balanse sa 1 o 2 kaibigan bawat buwan. Hindi tatanggihan ng mga praktikal na tindahan ang tuloy-tuloy na suki, kaya kapag kahit ilang porsyento lang ng isang bayan ang humiling magbayad ng XPI, idaragdag ito ng mga tindahan at susunod ang buong bayan.",
+      "prompt": "Pandaigdigang pagtanggap & halaga ng 1 XPI sa pagtawid ng adoption threshold (2027 → 2087)",
       "xpiAcceptLabel": "Pandaigdigang Paggamit",
       "xpiAcceptSub": "Mga taong maaaring magbayad o mabayaran sa XPI",
       "bilateralLabel": "Halaga ng 1 XPI",
       "bilateralSub": "1 AVU = 1 kWh ≈ 10¢ (2026 USD)",
-      "argLabel": "Tipping Point",
+      "argLabel": "Pagbaligtad ng Pagtanggap",
       "argSub": "Dahan-dahan, pagkatapos sabay-sabay",
       "citation": "Eksaktong dataset mula sa Economic Rapture (app/data/economic-rapture-presets.json · 32-miner AVU equilibrium).",
-      "takeaway": "Kapag sapat na bilang ng mga pagod at karaniwang tao ang nagsama-sama, maibabalik natin ang ekonomiya sa makatuwirang ayos—kung saan muling nakapagtatayo ng buhay ang marangal na trabaho.",
+      "takeaway": "Hindi natin kailangang kumbinsihin muna ang buong bansa. Kapag sapat na dami ng karaniwang tao ang sabay-sabay na nakikipagkalakalan sa tapat na pera, mapipilitang sumabay sa atin ang natitirang bahagi ng ekonomiya.",
       "deepLink": "Suriin ang buong modelong Economic Rapture →",
-      "chenowethTitle": "Tunay na halimbawa sa kasaysayan — ang 3.5% rule:",
-      "chenowethBody": "Natuklasan ng political scientist ng Harvard na si Erica Chenoweth na ang mapayapang kilusang may hindi bababa sa 3.5% ng populasyon ay nagbunsod ng malalaking pagbabago—mula Pilipinas (1986) at Czechoslovakia (1989) hanggang Georgia (2003).",
+      "chenowethTitle": "Patunay sa kasaysayan: ang 3.5% na tuntunin",
+      "chenowethBody": "Natuklasan ng political scientist ng Harvard na si Erica Chenoweth na ang mga mapayapang kilusan na nakapagpakilos ng hindi bababa sa 3.5% ng populasyon ay palaging nakapagtulak ng malawakang pagbabago sa sistema sa kasaysayan, kabilang ang Pilipinas (1986), Czechoslovakia (1989), at Georgia (2003).",
       "chenowethLink": "Harvard Kennedy School →"
     },
     "s6": {
       "eyebrow": "6 · Kung Saan Tayo Magsisimula",
       "title": "Magsimula nang Maliit. Isara ang Ikot. Sabay-Sabay Lumago.",
-      "lead": "Hindi mo kailangan ng pera para sumali sa labasang ito—walang pre-mine, walang VC, at walang puhunan. Minahin ang unang XPI mo sa sarili mong computer, o piliin kung paano ka makikilahok:",
+      "lead": "Ang pagsali ay $0 ang gastos, walang pre-mine at walang alokasyon para sa VC. Minahin ang unang XPI mo sa sarili mong computer, o pumili kung paano mo gustong magsimula:",
       "citizensTitle": "Sumali sa Citizens",
       "citizensSub": "Libreng sumali · magmina ng XPI sa sarili mong computer",
       "vaseTitle": "Kunin ang Vase Wallet",
@@ -3121,7 +3121,7 @@
       "gameplanSub": "Hakbang-hakbang na lokal & pandaigdigang gabay",
       "devsTitle": "Suriin ang Bukas na Code",
       "devsSub": "Suriin ang lotusd, mga detalye & source ng simulasyon",
-      "takeaway": "Hindi lumilikha ng utopya ang mas maayos na tuntunin sa pera—binibigyan lang nito ang karaniwang tao ng tapat na panukat upang makabuo muli ng buhay ang sipag."
+      "takeaway": "Hindi gagawa ng utopia ang mas mabuting tuntunin sa salapi. Simpleng ibinabalik lang nito sa karaniwang tao ang isang tapat na panukat para muling makabuo ng buhay ang sipag at tiyaga."
     }
   },
   "cryptoGuide": {
