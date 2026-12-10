@@ -345,7 +345,7 @@ const slide4Rule = ref<"fiat" | "btc" | "lotus">("lotus");
 const SLIDE4_COFFEE = {
   fiat: [5.0, 5.2, 5.45, 5.8, 6.2, 6.6, 6.95, 7.25, 7.55, 7.85, 8.15],
   btc: [5.0, 3.8, 1.45, 2.95, 4.4, 1.15, 2.6, 0.95, 3.4, 1.75, 2.85],
-  lotus: [5.0, 4.82, 4.42, 4.68, 4.92, 4.58, 4.85, 4.78, 4.96, 4.9, 4.95],
+  lotus: [5.0, 4.1, 3.35, 2.85, 2.55, 2.35, 2.22, 2.15, 2.1, 2.08, 2.05],
 } as const;
 const slide4Year = ref<number>(0);
 const slide4Playing = ref<boolean>(false);
@@ -671,13 +671,6 @@ watch(currentSlide, (idx) => {
               : t("tourPage.chrome.copySlide")
           }}
         </button>
-        <NuxtLink
-          v-if="canJoin"
-          to="/citizens/"
-          class="tour-ghost-btn tour-ghost-btn--accent"
-        >
-          {{ t("navigation.citizens") }}
-        </NuxtLink>
       </div>
 
       <button
@@ -688,12 +681,21 @@ watch(currentSlide, (idx) => {
       >
         {{ t("tourPage.chrome.next") }} →
       </button>
-      <NuxtLink
-        v-else
-        :to="canJoin ? '/citizens/' : lp('/get-started/')"
+      <a
+        v-else-if="config.publicWallet"
+        :href="`${config.publicWallet}#mine`"
+        target="_blank"
+        rel="noopener noreferrer"
         class="tour-nav-btn tour-nav-btn--next"
       >
-        {{ canJoin ? t("navigation.citizens") : t("navigation.mineFree") }} →
+        {{ t("navigation.mineFree") }} →
+      </a>
+      <NuxtLink
+        v-else
+        :to="lp('/get-started/')"
+        class="tour-nav-btn tour-nav-btn--next"
+      >
+        {{ t("navigation.mineFree") }} →
       </NuxtLink>
     </nav>
 
