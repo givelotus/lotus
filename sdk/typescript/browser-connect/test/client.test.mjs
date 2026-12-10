@@ -7,6 +7,7 @@ import {
   CAIP2_CHAINS,
   authenticate,
   burn,
+  callContract,
   connectWallet,
   formatLotusTokenCaip19,
   pay,
@@ -350,5 +351,89 @@ describe('browser-connect/1 client', () => {
     } finally {
       session.close();
     }
+  });
+
+  it('supports session.callContract() and one-shot callContract() with contractInputs, outputs, and maxFeeAtoms', async () => {
+    const receivedRequests = [];
+    const { targetWindow } = createMockWalletWindow((_msg, _origin, port2) => {
+      port2.start?.();
+      port2.onmessage = (event) => {
+        receivedRequests.push(event.data);
+        port2.postMessage({
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id: event.data.id,
+          result: { txid: 'dd'.repeat(32), broadcast: event.data.broadcast !== false },
+        });
+      };
+      port2.postMessage({
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        type: 'handshake-ack',
+        walletId: 'vase-web',
+        name: 'Vase',
+      });
+    });
+
+    const mockArtifact = {
+      schema: 'lotus/contract-artifact/2',
+      target: 'P01-P02-P03-candidate-2026-10-14',
+      contract: 'UsdlVault',
+      constructor: [],
+      bindings: [],
+      methods: [{ name: 'mintUsdl', args: [], scriptHex: '60', leaf: '11'.repeat(32), proof: [], root: 'aa'.repeat(32) }],
+      policy: { branches: ['aa'.repeat(32)], paths: [[0]], root: 'aa'.repeat(32), treeRecipe: 'sorted-leaves-largest-power-split-v1' },
+    };
+
+    const session = await connectWallet({ targetWindow, timeoutMs: 500 });
+    try {
+      const res = await session.callContract({
+        caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+        artifact: mockArtifact,
+        method: 'mintUsdl',
+        args: { signature: null, collateralAtoms: 500_000_000n },
+        contractInputs: [
+          {
+            prevTxid: '11'.repeat(32),
+            prevIndex: 0,
+            coin: { value: 500_000_000n, branches: ['AA'.repeat(32)], paths: [[0]] },
+          },
+        ],
+        outputs: [{ value: 499_999_000n, recipient: 'xpi1qexample' }],
+        maxFeeAtoms: 2_000n,
+        memo: 'Mint 100 USDL',
+      });
+      assert.equal(res.txid, 'dd'.repeat(32));
+      assert.equal(receivedRequests[0].method, 'wallet_fulfillIntent');
+      assert.equal(receivedRequests[0].intent.kind, 'contractCall');
+      assert.equal(receivedRequests[0].intent.method, 'mintUsdl');
+      assert.equal(receivedRequests[0].intent.args.collateralAtoms, 500_000_000n);
+      assert.equal(receivedRequests[0].intent.contractInputs[0].coin.branches[0], 'aa'.repeat(32));
+      assert.equal(receivedRequests[0].intent.maxFeeAtoms, 2_000n);
+
+      // Rejects invalid artifact schema before sending over port
+      assert.throws(
+        () =>
+          session.callContract({
+            caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+            artifact: { schema: 'lotus/payment-artifact/1', contract: 'Bad', methods: [{}], policy: { root: 'aa'.repeat(32) } },
+            method: 'spend',
+          }),
+        (err) => err instanceof BrowserConnectError && err.code === 'INVALID_REQUEST',
+      );
+    } finally {
+      session.close();
+    }
+
+    const oneShot = await callContract({
+      targetWindow,
+      timeoutMs: 500,
+      caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+      artifact: mockArtifact,
+      method: 'mintUsdl',
+      outputs: [{ value: 100_000n, branches: ['aa'.repeat(32)] }],
+      broadcast: false,
+    });
+    assert.equal(oneShot.txid, 'dd'.repeat(32));
+    assert.equal(oneShot.broadcast, false);
+    assert.equal(receivedRequests[1].broadcast, false);
   });
 });

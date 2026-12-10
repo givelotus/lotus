@@ -60,6 +60,7 @@ export default defineConfig({
       '@givelotus/compiler/gift-claim-template.json': resolve('../../tools/lotus-compiler/fixtures/gift-claim-template.json'),
       '@givelotus/compiler/generic': resolve('../../tools/lotus-compiler/src/generic.ts'),
       '@givelotus/compiler/call-runtime': resolve('../../tools/lotus-compiler/src/call-runtime.ts'),
+      '@givelotus/compiler/browser': resolve('../../tools/lotus-compiler/src/browser.ts'),
       '@givelotus/compiler/fees': resolve('../../tools/lotus-compiler/src/fees.ts'),
       '@givelotus/compiler/runtime': resolve('../../tools/lotus-compiler/src/runtime.ts'),
       '@noble/ciphers': resolve('node_modules/@noble/ciphers/esm'),

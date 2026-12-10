@@ -27,6 +27,7 @@
   "dependencies": {
     "@givelotus/browser-connect": "file:../../sdk/typescript/browser-connect",
     "@givelotus/chronik": "file:../../sdk/typescript/chronik",
+    "@givelotus/compiler": "file:../../tools/lotus-compiler",
     "@givelotus/lotus-wallet": "file:../../sdk/typescript/lotus-wallet",
     "@givelotus/nakamoto": "file:../../sdk/typescript/nakamoto",
     "@givelotus/open-handle": "file:../../sdk/typescript/open-handle",

@@ -744,6 +744,7 @@ onBeforeUnmount(() => {
       :asset="connectIntentApproval.asset || ''"
       :token-id="connectIntentApproval.tokenId || ''"
       :commitment-hex="connectIntentApproval.commitmentHex || ''"
+      :contract-call="connectIntentApproval.contractCall || null"
       :memo="connectIntentApproval.memo || ''"
       :order-id="connectIntentApproval.orderId || ''"
       :broadcast="connectIntentApproval.broadcast !== false"

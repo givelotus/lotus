@@ -6,6 +6,7 @@ import {
   validateAssetIdentifier,
   validateCaip2ChainId,
   validateCommitmentHex,
+  validateContractCallIntent,
   validateRequestedChains,
   validateRequestedCustomerInfo,
 } from './protocol.js'
@@ -17,7 +18,9 @@ import {
   type BrowserConnectWindowTarget,
   type BurnIntentPayload,
   type BurnOptions,
+  type CallContractOptions,
   type ConnectWalletOptions,
+  type ContractCallIntentPayload,
   type FulfillIntentOptions,
   type HandshakeAck,
   type PaymentIntentPayload,
@@ -266,6 +269,78 @@ function buildBurnIntent(options: BurnOptions): BurnIntentPayload {
   return intent
 }
 
+function buildContractCallIntent(options: CallContractOptions): ContractCallIntentPayload {
+  let validated
+  try {
+    validated = validateContractCallIntent(
+      {
+        kind: 'contractCall',
+        artifact: options.artifact,
+        method: options.method,
+        ...(options.args !== undefined ? { args: options.args } : {}),
+        ...(options.contractInputs !== undefined ? { contractInputs: options.contractInputs } : {}),
+        ...(options.outputs !== undefined ? { outputs: options.outputs } : {}),
+        ...(options.lock !== undefined ? { lock: options.lock } : {}),
+        ...(options.maxFeeAtoms !== undefined ? { maxFeeAtoms: options.maxFeeAtoms } : {}),
+        ...(options.memo !== undefined ? { memo: options.memo } : {}),
+        ...(options.orderId !== undefined ? { orderId: options.orderId } : {}),
+        ...(options.expiresAt !== undefined ? { expiresAt: options.expiresAt } : {}),
+      },
+      options.caip2,
+    )
+  } catch (err) {
+    throw new BrowserConnectError(
+      'INVALID_REQUEST',
+      err instanceof Error ? err.message : 'Invalid contractCall intent.',
+    )
+  }
+  const intent: ContractCallIntentPayload = {
+    kind: 'contractCall',
+    artifact: validated.artifact,
+    method: validated.method,
+    args: { ...validated.args },
+  }
+  if (validated.contractInputs !== undefined) {
+    intent.contractInputs = validated.contractInputs.map((input) => ({
+      prevTxid: input.prevTxid,
+      prevIndex: input.prevIndex,
+      sequence: input.sequence,
+      ...(input.coin !== undefined
+        ? {
+            coin: {
+              value: input.coin.value,
+              ...(input.coin.branches !== undefined ? { branches: [...input.coin.branches] } : {}),
+              ...(input.coin.paths !== undefined
+                ? { paths: input.coin.paths.map((p) => [...p]) }
+                : {}),
+              ...(input.coin.recipient !== undefined ? { recipient: input.coin.recipient } : {}),
+              ...(input.coin.asset !== undefined ? { asset: input.coin.asset } : {}),
+              ...(input.coin.stateRoot !== undefined ? { stateRoot: input.coin.stateRoot } : {}),
+              ...(input.coin.burn !== undefined ? { burn: input.coin.burn } : {}),
+            },
+          }
+        : {}),
+    }))
+  }
+  if (validated.outputs !== undefined) {
+    intent.outputs = validated.outputs.map((out) => ({
+      value: out.value,
+      ...(out.branches !== undefined ? { branches: [...out.branches] } : {}),
+      ...(out.paths !== undefined ? { paths: out.paths.map((p) => [...p]) } : {}),
+      ...(out.recipient !== undefined ? { recipient: out.recipient } : {}),
+      ...(out.asset !== undefined ? { asset: out.asset } : {}),
+      ...(out.stateRoot !== undefined ? { stateRoot: out.stateRoot } : {}),
+      ...(out.burn !== undefined ? { burn: out.burn } : {}),
+    }))
+  }
+  if (validated.lock !== undefined) intent.lock = validated.lock
+  if (validated.maxFeeAtoms !== undefined) intent.maxFeeAtoms = validated.maxFeeAtoms
+  if (validated.memo !== undefined) intent.memo = validated.memo
+  if (validated.orderId !== undefined) intent.orderId = validated.orderId
+  if (validated.expiresAt !== undefined) intent.expiresAt = validated.expiresAt
+  return intent
+}
+
 function buildFulfillIntentRequest(
   id: string,
   options: FulfillIntentOptions,
@@ -497,6 +572,16 @@ export function connectWallet(options: ConnectWalletOptions = {}): Promise<Brows
             timeoutMs: burnOptions.timeoutMs,
           })
         },
+        callContract(callOptions: CallContractOptions): Promise<WalletFulfillIntentResult> {
+          const intent = buildContractCallIntent(callOptions)
+          return fulfillIntentMethod({
+            caip2: callOptions.caip2,
+            intent,
+            broadcast: callOptions.broadcast,
+            requestedCustomerInfo: callOptions.requestedCustomerInfo,
+            timeoutMs: callOptions.timeoutMs,
+          })
+        },
         fulfillIntent: fulfillIntentMethod,
         close() {
           closeSession('Session closed by client.')
@@ -686,6 +771,29 @@ export async function burn(
   })
   try {
     return await session.burn(options)
+  } finally {
+    session.close()
+  }
+}
+
+/**
+ * One-shot helper: open a stealth `browser-connect/1` session, submit a
+ * general Lotus smart-contract call intent (`wallet_fulfillIntent` with
+ * `kind: "contractCall"`), and close the session.
+ */
+export async function callContract(
+  options: CallContractOptions & ConnectWalletOptions,
+): Promise<WalletFulfillIntentResult> {
+  const session = await connectWallet({
+    timeoutMs: options.timeoutMs,
+    requestTimeoutMs: options.requestTimeoutMs,
+    origin: options.origin,
+    requestedChains: options.requestedChains ?? [options.caip2],
+    targetWindow: options.targetWindow,
+    createMessageChannel: options.createMessageChannel,
+  })
+  try {
+    return await session.callContract(options)
   } finally {
     session.close()
   }

@@ -11,6 +11,7 @@
  *   coins known spent by a mined send, what each pending or mined send paid for History, and
  *   public payment-code derivation metadata (never private keys).
  */
+import { schnorr } from "@noble/curves/secp256k1";
 import { LOTUS_ACCOUNT_PATH } from "@givelotus/lotus-wallet";
 import {
   deriveHdPath,
@@ -1355,6 +1356,180 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       return this.finalizeUnbroadcastSigned(signed, params.onSigned);
     }
     return this.broadcastSigned(signed, params.onSigned);
+  }
+
+  /** 32-byte lowercase hex chain ID for this wallet's Lotus network. */
+  get chainId(): string {
+    return this.chain.chainId;
+  }
+
+  /** Primary BIP-340 x-only public key (32-byte lowercase hex) at receive index 0. */
+  get primaryPublicKeyHex(): string {
+    return toHex(lotusXOnlyKey(this.secretAt(0, 0)));
+  }
+
+  /** Check whether a 32-byte branch root belongs to any derived address of this wallet. */
+  ownsBranchRoot(rootHex: string): boolean {
+    const normalized = rootHex.toLowerCase();
+    for (let index = 0; index <= this.state.receiveIndex; index++) {
+      if (this.rootAt(0, index) === normalized) return true;
+    }
+    for (let index = 0; index <= this.state.changeIndex; index++) {
+      if (this.rootAt(1, index) === normalized) return true;
+    }
+    return false;
+  }
+
+  /** Parse a direct Lotus Bech32m address on this wallet's network and return its 32-byte branch root. */
+  resolveRecipientRoot(address: string): string {
+    const parsed = this.parseRecipientOrThrow(address);
+    if (!parsed.root) {
+      throw new Error("Contract outputs require a direct Lotus address");
+    }
+    return parsed.root;
+  }
+
+  /**
+   * Sign a 32-byte P01 BIP-340 Schnorr digest for a smart-contract call.
+   * When `publicKeyHex` is provided, locates the matching derived key (receive or change)
+   * and fails closed if this wallet does not control that key; otherwise signs with receive index 0.
+   */
+  signContractDigest(digestHex: string, publicKeyHex?: string): Uint8Array {
+    const digest = fromHex(digestHex, 32);
+    if (publicKeyHex !== undefined) {
+      const target = publicKeyHex.toLowerCase();
+      for (let index = 0; index <= this.state.receiveIndex; index++) {
+        const secret = this.secretAt(0, index);
+        if (toHex(lotusXOnlyKey(secret)) === target) {
+          return schnorr.sign(digest, secret, randomBytes(32));
+        }
+      }
+      for (let index = 0; index <= this.state.changeIndex; index++) {
+        const secret = this.secretAt(1, index);
+        if (toHex(lotusXOnlyKey(secret)) === target) {
+          return schnorr.sign(digest, secret, randomBytes(32));
+        }
+      }
+      throw new Error(`Wallet does not control signing key ${target.slice(0, 12)}…`);
+    }
+    return schnorr.sign(digest, this.secretAt(0, 0), randomBytes(32));
+  }
+
+  /** Plan funding arbitrary Lotus outputs (e.g. deploying or funding a contract covenant) from wallet UTXOs. */
+  async planOutputs(outputs: readonly LotusOutputSpec[]): Promise<LotusSendPlan> {
+    if (outputs.length === 0) {
+      throw new RangeError("At least one output is required");
+    }
+    await this.sync();
+    return planLotusOutputs(this.coinList, outputs);
+  }
+
+  /** Construct, sign, and optionally broadcast a transaction funding arbitrary Lotus outputs. */
+  async sendOutputs(params: {
+    readonly outputs: readonly LotusOutputSpec[];
+    readonly maxFee?: bigint;
+    readonly expectedFee?: bigint;
+    readonly broadcast?: boolean;
+    readonly memoLabel?: string;
+    readonly onSigned?: (signed: ChainTransaction) => Promise<void>;
+  }): Promise<ChainTransaction> {
+    if (params.outputs.length === 0) {
+      throw new RangeError("At least one output is required");
+    }
+    await this.finishPending();
+    await this.sync();
+    const signed = await this.exclusive(async () => {
+      const plan = planLotusOutputs(this.coinList, params.outputs);
+      if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
+        throw new LotusFeeChangedError(plan.fee);
+      if (params.maxFee !== undefined && plan.fee > params.maxFee)
+        throw new NativeFeeExceededError(plan.fee);
+      const changeIndex = this.state.changeIndex;
+      const outputs: LotusOutputSpec[] = [...params.outputs];
+      let usedChange = false;
+      if (plan.tokenChanges) {
+        for (const [tokenId, changeAtoms] of Object.entries(plan.tokenChanges)) {
+          if (changeAtoms > 0n) {
+            outputs.push({
+              kind: "spendable",
+              value: changeAtoms,
+              root: this.rootAt(1, changeIndex),
+              tokenId,
+            });
+            usedChange = true;
+          }
+        }
+      }
+      if (plan.change !== undefined) {
+        outputs.push({
+          kind: "spendable",
+          value: plan.change,
+          root: this.rootAt(1, changeIndex),
+        });
+        usedChange = true;
+      }
+      const tx = this.withResolvedInputSecrets(plan.inputs, (inputs) =>
+        this.paymentCodec.signTransaction({ inputs, outputs })
+      );
+      const nativeTotal = params.outputs
+        .filter((o) => !o.tokenId)
+        .reduce((sum, o) => sum + o.value, 0n);
+      this.persist({
+        ...this.state,
+        changeIndex: usedChange ? changeIndex + 1 : changeIndex,
+        pending: [
+          ...this.state.pending,
+          {
+            txid: tx.txid,
+            raw: tx.raw,
+            inputs: plan.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
+          },
+        ],
+        sends: [
+          ...this.state.sends,
+          {
+            txid: tx.txid,
+            recipient: params.memoLabel ?? "contract",
+            value: nativeTotal.toString(),
+            fee: plan.fee.toString(),
+            recordedAt: Date.now(),
+          },
+        ],
+      });
+      this.inFlight.add(tx.txid);
+      this.markClaims();
+      return tx;
+    });
+    if (params.broadcast === false) {
+      return this.finalizeUnbroadcastSigned(signed, params.onSigned);
+    }
+    return this.broadcastSigned(signed, params.onSigned);
+  }
+
+  /** Broadcast (or return unbroadcast) an already-finalized P01 contract transaction. */
+  async broadcastRawTransaction(params: {
+    readonly txid: string;
+    readonly rawHex: string;
+    readonly broadcast?: boolean;
+  }): Promise<ChainTransaction> {
+    const rawTx = hexToBytes(params.rawHex);
+    if (params.broadcast === false) {
+      return {
+        txHash: params.txid,
+        txid: params.txid,
+        rawTransactions: [params.rawHex],
+        rawTx,
+        broadcast: false,
+      };
+    }
+    await this.indexer.broadcast(params.rawHex);
+    return {
+      txHash: params.txid,
+      txid: params.txid,
+      rawTransactions: [params.rawHex],
+      rawTx,
+      broadcast: true,
+    };
   }
 
   private async finalizeUnbroadcastSigned(

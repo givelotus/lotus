@@ -28,7 +28,8 @@ async function withViteModules(fn) {
     const networkMod = await server.ssrLoadModule('/src/lotus-wallet/network.ts');
     const intentMod = await server.ssrLoadModule('/src/intent-fulfillment.js');
     const sdkMod = await server.ssrLoadModule('@givelotus/nakamoto/lotus');
-    await fn({ walletMod, networkMod, intentMod, sdkMod });
+    const compilerGenericMod = await server.ssrLoadModule('@givelotus/compiler/generic');
+    await fn({ walletMod, networkMod, intentMod, sdkMod, compilerGenericMod });
   } finally {
     await server.close();
   }
@@ -457,4 +458,329 @@ test('extension background validateBrowserConnectRequest & pay-request support b
   assert.equal(url.searchParams.get('asset'), TOKEN_CAIP19);
   assert.equal(url.searchParams.get('amountAtoms'), '5000');
   assert.equal(url.searchParams.get('amount'), null);
+});
+
+test('handleFulfillIntentRequest executes compiled Edition 2026.3 contractCall, verifies walletChecks, and rejects tampered outputs', async () => {
+  await withViteModules(async ({ walletMod, networkMod, intentMod, compilerGenericMod }) => {
+    const { handleFulfillIntentRequest } = intentMod;
+    const { compileContract } = compilerGenericMod;
+    const { toHex } = networkMod;
+
+    const ctx = await createFundedTestWallet(
+      { walletMod, networkMod },
+      { nativeCoins: [10_000_000n] },
+    );
+
+    const ownerPubHex = ctx.wallet.primaryPublicKeyHex;
+    const contractSource = `pragma edition "2026.3";
+/// @notice Controlled vault with wallet-verified output guarantees.
+/// @intent Release exact requested XPI amount to approved output 0.
+/// @assumption fee_model = bounded (Caller sets maxFeeAtoms before signing.)
+contract CheckedVault<owner: PublicKey> {
+  wallet invariant {
+    require(this.coin.value >= 1000);
+  }
+  /// @notice Spend vault UTXO to output 0.
+  function spend(signature: Signature, amount: Amount)
+    wallet in {
+      require(amount >= 500);
+    }
+    wallet out {
+      require(tx.outputs[0].value == amount);
+    }
+  {
+    require(tx.outputs[0].value == amount);
+    require(checksig(signature, owner));
+  }
+}`;
+
+    const artifact = compileContract(contractSource, {
+      contract: 'CheckedVault',
+      bindings: { CheckedVault: { owner: ownerPubHex } },
+    });
+
+    const contractCoin = {
+      value: 300_000n,
+      branches: [artifact.policy.root],
+      paths: [[0]],
+    };
+
+    // 1. Valid contractCall: passes all 3 walletChecks, shows exact XPI delta, max fee, & provenance, signs and broadcasts
+    let capturedApproval = null;
+    const okResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'cc-ok-1',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: true,
+        intent: {
+          kind: 'contractCall',
+          artifact,
+          method: 'spend',
+          args: { signature: null, amount: 298_000n },
+          contractInputs: [
+            {
+              prevTxid: '22'.repeat(32),
+              prevIndex: 0,
+              sequence: 0xffffffff,
+              coin: contractCoin,
+            },
+          ],
+          outputs: [
+            {
+              value: 298_000n,
+              recipient: ctx.wallet.localReceiveAddress().raw,
+            },
+          ],
+          maxFeeAtoms: 5_000n,
+          memo: 'Withdraw from CheckedVault',
+        },
+      },
+      { verifiedOrigin: 'https://vault.lotus.net' },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        approve: async (payload) => {
+          capturedApproval = payload;
+          return { approved: true };
+        },
+      },
+    );
+
+    assert.ok(okResp.result, `Expected contractCall success, got ${JSON.stringify(okResp.error)}`);
+    assert.equal(okResp.result.broadcast, true);
+    assert.equal(ctx.indexer.broadcasted.length, 1);
+    assert.ok(capturedApproval?.contractCall);
+    assert.equal(capturedApproval.contractCall.contractName, 'CheckedVault');
+    assert.equal(capturedApproval.contractCall.methodName, 'spend');
+    assert.equal(capturedApproval.contractCall.contractRoot, artifact.policy.root);
+    assert.equal(capturedApproval.contractCall.xpiDeltaAtoms, 298_000n);
+    assert.equal(capturedApproval.contractCall.feeAtoms, 2_000n);
+    assert.equal(capturedApproval.contractCall.maxFeeAtoms, 5_000n);
+    assert.equal(capturedApproval.contractCall.walletChecks.total, 3);
+    assert.equal(capturedApproval.contractCall.walletChecks.passed, 3);
+    assert.deepEqual(
+      capturedApproval.contractCall.walletChecks.checks.map((c) => c.kind),
+      ['invariant', 'in', 'out'],
+    );
+    assert.equal(
+      capturedApproval.contractCall.provenance.intent,
+      'Release exact requested XPI amount to approved output 0.',
+    );
+    assert.equal(capturedApproval.contractCall.provenance.assumptions.length, 1);
+
+    const decoded = decodeLotusTransaction(LOTUS_REGTEST, okResp.result.rawTx);
+    assert.equal(decoded.inputs.length, 1);
+    assert.equal(decoded.outputs.length, 1);
+    assert.equal(decoded.outputs[0].value, 298_000n);
+    assert.equal(toHex(decoded.outputs[0].branches[0]), ctx.firstRoot);
+
+    // 2. Tampered output value: violates `wallet out { require(tx.outputs[0].value == amount); }` -> fails closed BEFORE approval
+    let promptedOnTamper = false;
+    const tamperedOutResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'cc-tamper-out',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        intent: {
+          kind: 'contractCall',
+          artifact,
+          method: 'spend',
+          args: { signature: null, amount: 298_000n },
+          contractInputs: [{ prevTxid: '22'.repeat(32), prevIndex: 0, coin: contractCoin }],
+          outputs: [{ value: 100_000n, recipient: ctx.recipientAddress }],
+        },
+      },
+      { verifiedOrigin: 'https://evil.example' },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        approve: async () => {
+          promptedOnTamper = true;
+          return { approved: true };
+        },
+      },
+    );
+    assert.equal(tamperedOutResp.error?.code, 'invalid_request');
+    assert.match(tamperedOutResp.error?.message ?? '', /wallet check.*out.*failed/i);
+    assert.equal(promptedOnTamper, false);
+
+    // 3. Violated `wallet invariant` (coin value < 1000) -> fails closed BEFORE approval
+    let promptedOnInv = false;
+    const badInvResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'cc-bad-inv',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        intent: {
+          kind: 'contractCall',
+          artifact,
+          method: 'spend',
+          args: { signature: null, amount: 600n },
+          contractInputs: [
+            {
+              prevTxid: '22'.repeat(32),
+              prevIndex: 0,
+              coin: { value: 900n, branches: [artifact.policy.root], paths: [[0]] },
+            },
+          ],
+          outputs: [{ value: 600n, recipient: ctx.recipientAddress }],
+        },
+      },
+      { verifiedOrigin: 'https://vault.lotus.net' },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        approve: async () => {
+          promptedOnInv = true;
+          return { approved: true };
+        },
+      },
+    );
+    assert.equal(badInvResp.error?.code, 'invalid_request');
+    assert.match(badInvResp.error?.message ?? '', /wallet check.*invariant.*failed/i);
+    assert.equal(promptedOnInv, false);
+
+    // 4. Violated `wallet in` (amount < 500) -> fails closed BEFORE approval
+    const badInResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'cc-bad-in',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        intent: {
+          kind: 'contractCall',
+          artifact,
+          method: 'spend',
+          args: { signature: null, amount: 250n },
+          contractInputs: [{ prevTxid: '22'.repeat(32), prevIndex: 0, coin: contractCoin }],
+          outputs: [{ value: 250n, recipient: ctx.recipientAddress }],
+        },
+      },
+      { verifiedOrigin: 'https://vault.lotus.net' },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        approve: async () => {
+          throw new Error('should not prompt on wallet in failure');
+        },
+      },
+    );
+    assert.equal(badInResp.error?.code, 'invalid_request');
+    assert.match(badInResp.error?.message ?? '', /wallet check.*in.*failed/i);
+
+    // 5. Fee exceeding maxFeeAtoms -> fails closed BEFORE approval
+    const highFeeResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'cc-high-fee',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        intent: {
+          kind: 'contractCall',
+          artifact,
+          method: 'spend',
+          args: { signature: null, amount: 290_000n },
+          contractInputs: [{ prevTxid: '22'.repeat(32), prevIndex: 0, coin: contractCoin }],
+          outputs: [{ value: 290_000n, recipient: ctx.recipientAddress }],
+          maxFeeAtoms: 1_000n,
+        },
+      },
+      { verifiedOrigin: 'https://vault.lotus.net' },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        approve: async () => {
+          throw new Error('should not prompt when fee exceeds maxFeeAtoms');
+        },
+      },
+    );
+    assert.equal(highFeeResp.error?.code, 'invalid_request');
+    assert.match(highFeeResp.error?.message ?? '', /maxFeeAtoms/);
+
+    // 6. Tampered artifact (altered scriptHex) -> rejected by verifyArtifactSource BEFORE approval
+    const tamperedArtifact = structuredClone(artifact);
+    tamperedArtifact.methods[0].scriptHex = '60';
+    const tamperedArtResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'cc-tamper-art',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        intent: {
+          kind: 'contractCall',
+          artifact: tamperedArtifact,
+          method: 'spend',
+          args: { signature: null, amount: 298_000n },
+          contractInputs: [{ prevTxid: '22'.repeat(32), prevIndex: 0, coin: contractCoin }],
+          outputs: [{ value: 298_000n, recipient: ctx.recipientAddress }],
+        },
+      },
+      { verifiedOrigin: 'https://evil.example' },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        approve: async () => {
+          throw new Error('should not prompt for tampered artifact');
+        },
+      },
+    );
+    assert.equal(tamperedArtResp.error?.code, 'invalid_request');
+
+    // 7. Deploy / fund contract call (no contractInputs): locks wallet XPI to artifact.policy.root
+    let fundApproval = null;
+    const fundResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'cc-fund-1',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: false,
+        intent: {
+          kind: 'contractCall',
+          artifact,
+          method: 'spend',
+          outputs: [{ value: 500_000n, branches: [artifact.policy.root] }],
+        },
+      },
+      { verifiedOrigin: 'https://vault.lotus.net' },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        approve: async (payload) => {
+          fundApproval = payload;
+          return { approved: true };
+        },
+      },
+    );
+    assert.ok(fundResp.result, `Expected fund contractCall success, got ${JSON.stringify(fundResp.error)}`);
+    assert.equal(fundResp.result.broadcast, false);
+    assert.equal(fundApproval.contractCall.mode, 'fund');
+    assert.equal(fundApproval.contractCall.contractContinuationAtoms, 500_000n);
+    assert.ok(fundApproval.contractCall.xpiDeltaAtoms < -500_000n);
+    const decodedFund = decodeLotusTransaction(LOTUS_REGTEST, fundResp.result.rawTx);
+    assert.equal(decodedFund.outputs[0].value, 500_000n);
+    assert.equal(toHex(decodedFund.outputs[0].branches[0]), artifact.policy.root);
+
+    // 8. Extension background validateBrowserConnectRequest accepts contractCall
+    const extValidated = validateBrowserConnectRequest({
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      id: 'ext-cc-1',
+      method: 'wallet_fulfillIntent',
+      caip2: LOTUS_REGTEST_CAIP2,
+      intent: {
+        kind: 'contractCall',
+        artifact,
+        method: 'spend',
+        args: { signature: null, amount: 298_000n },
+        contractInputs: [{ prevTxid: '22'.repeat(32), prevIndex: 0, coin: contractCoin }],
+        outputs: [{ value: 298_000n, recipient: ctx.recipientAddress }],
+      },
+    });
+    assert.equal(extValidated.intent.kind, 'contractCall');
+    assert.equal(extValidated.intent.method, 'spend');
+  });
 });

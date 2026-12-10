@@ -28,6 +28,7 @@ import {
   validateCaip2ChainId,
   validateChainAddresses,
   validateCommitmentHex,
+  validateContractCallIntent,
   validateCustomerInfo,
   validateFulfillIntentRequest,
   validatePaymentIntent,
@@ -293,5 +294,100 @@ describe('protocol invariants (C1, C7)', () => {
     assert.equal(req.intent.kind, 'burn')
     assert.equal(req.intent.amountAtoms, 1_000_000n)
     assert.equal(req.intent.asset, caip19)
+  })
+
+  it('validates contractCall intents and rejects malformed artifacts, methods, inputs, and cross-chain assets', () => {
+    const now = 1_700_000_000_000
+    const tokenCaip19 = formatLotusTokenCaip19(LOTUS_MAINNET_CAIP2, 'cd'.repeat(32))
+    const artifact = {
+      schema: 'lotus/contract-artifact/2',
+      target: 'P01-P02-P03-candidate-2026-10-14',
+      contract: 'EscrowVault',
+      methods: [{ name: 'release' }],
+      policy: { root: 'EE'.repeat(32) },
+    }
+
+    const validated = validateContractCallIntent(
+      {
+        kind: 'contractCall',
+        artifact,
+        method: 'release',
+        args: { signature: null, amount: 5000n, tag: new Uint8Array([1, 2, 3]), flag: true },
+        contractInputs: [
+          {
+            prevTxid: 'AB'.repeat(32),
+            prevIndex: 1,
+            coin: { value: '10000', branches: ['EE'.repeat(32)], paths: [[0]] },
+          },
+        ],
+        outputs: [
+          { value: 5000, recipient: 'xpi1qexample', asset: tokenCaip19 },
+        ],
+        lock: 0n,
+        maxFeeAtoms: '2500',
+        memo: 'Release escrow',
+        expiresAt: now + 60_000,
+      },
+      LOTUS_MAINNET_CAIP2,
+      now,
+    )
+    assert.equal(validated.kind, 'contractCall')
+    assert.equal(validated.method, 'release')
+    assert.equal(validated.contractInputs[0].prevTxid, 'ab'.repeat(32))
+    assert.equal(validated.contractInputs[0].sequence, 0xffffffff)
+    assert.equal(validated.contractInputs[0].coin.value, 10_000n)
+    assert.equal(validated.outputs[0].value, 5_000n)
+    assert.equal(validated.outputs[0].asset, tokenCaip19)
+    assert.equal(validated.maxFeeAtoms, 2_500n)
+
+    const env = validateFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'req-cc-1',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_MAINNET_CAIP2,
+        intent: {
+          kind: 'contractCall',
+          artifact,
+          method: 'release',
+          outputs: [{ value: 1000n, branches: ['ee'.repeat(32)] }],
+        },
+      },
+      now,
+    )
+    assert.equal(env.intent.kind, 'contractCall')
+
+    // Rejects invalid schema, invalid method identifier, cross-chain asset, missing branches+recipient
+    assert.throws(
+      () => validateContractCallIntent({ kind: 'contractCall', artifact: { ...artifact, schema: 'bad' }, method: 'release' }),
+      WalletConnectError,
+    )
+    assert.throws(
+      () => validateContractCallIntent({ kind: 'contractCall', artifact, method: 'bad-method!' }),
+      WalletConnectError,
+    )
+    assert.throws(
+      () =>
+        validateContractCallIntent(
+          {
+            kind: 'contractCall',
+            artifact,
+            method: 'release',
+            outputs: [{ value: 100n, recipient: 'txpi1qexample', asset: tokenCaip19 }],
+          },
+          LOTUS_TESTNET_CAIP2,
+        ),
+      WalletConnectError,
+    )
+    assert.throws(
+      () =>
+        validateContractCallIntent({
+          kind: 'contractCall',
+          artifact,
+          method: 'release',
+          outputs: [{ value: 100n }],
+        }),
+      WalletConnectError,
+    )
   })
 })

@@ -17,6 +17,7 @@ const props = defineProps({
   asset: { type: String, default: '' },
   tokenId: { type: String, default: '' },
   commitmentHex: { type: String, default: '' },
+  contractCall: { type: Object, default: null },
   memo: { type: String, default: '' },
   orderId: { type: String, default: '' },
   broadcast: { type: Boolean, default: true },
@@ -42,6 +43,7 @@ const requiredFields = computed(() => {
 
 const hasRequestedInfo = computed(() => requestedFields.value.length > 0);
 const isBurn = computed(() => props.kind === 'burn');
+const isContractCall = computed(() => props.kind === 'contractCall' && Boolean(props.contractCall));
 const isToken = computed(() => Boolean(props.tokenId || props.asset));
 const totalAtoms = computed(() => (isToken.value ? props.feeAtoms : props.amountAtoms + props.feeAtoms));
 const displayTokenLabel = computed(() => {
@@ -56,6 +58,38 @@ const displayCommitment = computed(() => {
     ? `${props.commitmentHex.slice(0, 12)}…${props.commitmentHex.slice(-8)}`
     : props.commitmentHex;
 });
+const displayContractRoot = computed(() => {
+  const root = props.contractCall?.contractRoot ?? '';
+  return root.length >= 24 ? `${root.slice(0, 12)}…${root.slice(-8)}` : root;
+});
+const contractXpiDeltaText = computed(() => {
+  if (!isContractCall.value) return '';
+  const delta = props.contractCall.xpiDeltaAtoms ?? 0n;
+  if (delta === 0n) return '0 XPI';
+  const sign = delta > 0n ? '+' : '-';
+  const abs = delta > 0n ? delta : -delta;
+  return `${sign}${formatGroupedExactXpi(abs)}`;
+});
+const contractTokenDeltas = computed(() => {
+  if (!isContractCall.value || !Array.isArray(props.contractCall.tokenDeltas)) return [];
+  return props.contractCall.tokenDeltas.map((entry) => {
+    const delta = entry.deltaAtoms ?? 0n;
+    const sign = delta > 0n ? '+' : '-';
+    const abs = delta > 0n ? delta : -delta;
+    const label =
+      entry.tokenId && entry.tokenId.length >= 20
+        ? `${entry.tokenId.slice(0, 10)}…${entry.tokenId.slice(-8)}`
+        : entry.tokenId;
+    return {
+      tokenId: entry.tokenId,
+      label,
+      deltaText: `${sign}${abs.toLocaleString('en-US')} token atoms`,
+      positive: delta > 0n,
+    };
+  });
+});
+const contractWalletChecks = computed(() => props.contractCall?.walletChecks ?? { total: 0, passed: 0, checks: [] });
+const contractProvenance = computed(() => props.contractCall?.provenance ?? null);
 const formattedAmount = computed(() => {
   if (isToken.value) {
     return `${props.amountAtoms.toLocaleString('en-US')} token atoms`;
@@ -63,12 +97,18 @@ const formattedAmount = computed(() => {
   return formatGroupedExactXpi(props.amountAtoms);
 });
 const approvalHeading = computed(() => {
+  if (isContractCall.value) {
+    return `Approve ${props.contractCall.contractName}.${props.contractCall.methodName}()`;
+  }
   if (isBurn.value) {
     return isToken.value ? 'Approve Lotus token burn' : 'Approve Lotus burn';
   }
   return isToken.value ? 'Approve Lotus token payment' : 'Approve Lotus payment';
 });
 const primaryButtonLabel = computed(() => {
+  if (isContractCall.value) {
+    return hasRequestedInfo.value ? 'Approve & Share' : 'Approve';
+  }
   if (isBurn.value) {
     return hasRequestedInfo.value ? 'Burn & Share' : 'Burn';
   }
@@ -157,7 +197,90 @@ function submitApproval() {
       <h2>{{ approvalHeading }}</h2>
     </header>
 
-    <div class="checkout-summary-card">
+    <div v-if="isContractCall" class="checkout-summary-card">
+      <div class="checkout-row">
+        <span class="muted">Contract</span>
+        <strong class="mono">{{ contractCall.contractName }}.{{ contractCall.methodName }}()</strong>
+      </div>
+      <div class="checkout-row">
+        <span class="muted">Branch root</span>
+        <span class="mono checkout-recipient" :title="contractCall.contractRoot">{{ displayContractRoot }}</span>
+      </div>
+      <div class="checkout-row">
+        <span class="muted">Your XPI change</span>
+        <strong :class="contractCall.xpiDeltaAtoms > 0n ? 'checkout-delta-pos' : ''">
+          {{ contractXpiDeltaText }}
+        </strong>
+      </div>
+      <div v-for="td in contractTokenDeltas" :key="td.tokenId" class="checkout-row">
+        <span class="muted mono" :title="td.tokenId">Token {{ td.label }}</span>
+        <strong :class="td.positive ? 'checkout-delta-pos' : ''">{{ td.deltaText }}</strong>
+      </div>
+      <div v-if="contractCall.contractSpendAtoms > 0n" class="checkout-row">
+        <span class="muted">Contract UTXO input</span>
+        <span>{{ formatGroupedExactXpi(contractCall.contractSpendAtoms) }}</span>
+      </div>
+      <div v-if="contractCall.contractContinuationAtoms > 0n" class="checkout-row">
+        <span class="muted">Kept in contract</span>
+        <span>{{ formatGroupedExactXpi(contractCall.contractContinuationAtoms) }}</span>
+      </div>
+      <div class="checkout-row">
+        <span class="muted">Network fee</span>
+        <span>{{ formatGroupedExactXpi(contractCall.feeAtoms) }}</span>
+      </div>
+      <div class="checkout-row">
+        <span class="muted">Max fee</span>
+        <span>{{ formatGroupedExactXpi(contractCall.maxFeeAtoms) }}</span>
+      </div>
+      <div class="checkout-row checkout-row--total">
+        <span class="muted">Contract guarantees</span>
+        <strong class="checkout-checks-badge">
+          {{
+            contractWalletChecks.total > 0
+              ? `✓ ${contractWalletChecks.passed}/${contractWalletChecks.total} wallet checks passed`
+              : '✓ Artifact source verified'
+          }}
+        </strong>
+      </div>
+      <details
+        v-if="contractWalletChecks.total > 0 || contractProvenance"
+        class="checkout-contract-details"
+      >
+        <summary class="small muted">Inspect verified checks &amp; contract intent</summary>
+        <ul v-if="contractWalletChecks.checks.length > 0" class="checkout-check-list small">
+          <li v-for="chk in contractWalletChecks.checks" :key="chk.id">
+            <span>✓</span>
+            <span class="mono">{{ chk.id }}</span>
+            <span class="muted">({{ chk.kind }})</span>
+          </li>
+        </ul>
+        <p v-if="contractProvenance?.intent" class="small">
+          <strong>Intent:</strong> {{ contractProvenance.intent }}
+        </p>
+        <p v-if="contractProvenance?.methodNotice || contractProvenance?.notice" class="small muted">
+          {{ contractProvenance.methodNotice || contractProvenance.notice }}
+        </p>
+        <ul v-if="contractProvenance?.assumptions?.length" class="checkout-check-list small">
+          <li v-for="a in contractProvenance.assumptions" :key="`${a.key}:${a.value}`">
+            <span class="mono">@assumption {{ a.key }}={{ a.value }}</span>
+            <span v-if="a.note" class="muted"> — {{ a.note }}</span>
+          </li>
+        </ul>
+      </details>
+      <div v-if="memo" class="checkout-row">
+        <span class="muted">Memo</span>
+        <span>{{ memo }}</span>
+      </div>
+      <div v-if="orderId" class="checkout-row">
+        <span class="muted">Order</span>
+        <span class="mono">{{ orderId }}</span>
+      </div>
+      <p class="small muted checkout-broadcast-note">
+        {{ broadcast ? 'Vase signs and broadcasts this Lotus contract transaction.' : 'Vase signs this Lotus contract transaction and returns it to the requesting site to broadcast.' }}
+      </p>
+    </div>
+
+    <div v-else class="checkout-summary-card">
       <p v-if="isBurn" class="small checkout-burn-note">
         {{
           amountAtoms > 0n
@@ -319,6 +442,27 @@ function submitApproval() {
   border-radius: 0.5rem;
   background: rgba(217, 119, 6, 0.14);
   color: inherit;
+}
+.checkout-delta-pos {
+  color: var(--status-success, #15803d);
+}
+.checkout-checks-badge {
+  color: var(--status-success, #15803d);
+  font-size: 0.88rem;
+}
+.checkout-contract-details {
+  display: grid;
+  gap: 0.35rem;
+  padding-top: 0.25rem;
+}
+.checkout-contract-details summary {
+  cursor: pointer;
+}
+.checkout-check-list {
+  margin: 0.25rem 0 0;
+  padding-left: 1rem;
+  display: grid;
+  gap: 0.2rem;
 }
 .checkout-customer-header {
   display: flex;
