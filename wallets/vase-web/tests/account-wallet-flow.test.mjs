@@ -351,3 +351,142 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   await server.close();
  }
 });
+
+test('adversarial backup/restore: CAS 409 conflict, wrong OPAQUE/PRF keys, and StateCiphertext round-trip/tamper fail closed',async ()=>{
+ const server=await createServer({configFile:'vite.live.config.js',server:{middlewareMode:true,watch:null,hmr:false},appType:'custom'});
+ const originalFetch=globalThis.fetch;
+ const originalStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ const storage=localStorageFixture();
+ Object.defineProperty(globalThis,'localStorage',{value:storage,configurable:true,writable:true});
+ const records=new Map();
+ const passkeyId='55555555-5555-4555-a555-555555555555';
+ const passkeySecret=new Uint8Array(32).fill(9);
+ const sessionId='dddddddd-dddd-4ddd-dddd-dddddddddddd';
+ let issued=0,putAttempts=0;
+ const authority={
+  assertion:async scopes=>({token:'synthetic-'+(++issued),accountId,sessionId,credentialEpoch:1,expiresAt:new Date(Date.now()+300_000).toISOString(),scopes}),
+  account:async()=>({accountId,sessionId,credentialEpoch:1,opaqueCredentialId:oldId,authenticatedAt:new Date().toISOString()}),
+  listPasskeys:async()=>[{credentialId:passkeyId}],
+  registerPasskey:async()=>({accountId,credentialEpoch:1,credentialId:passkeyId,publicCredentialId:'YQ',keyEpoch:1,prfKey:passkeySecret.slice()}),
+  evaluatePasskeyPRF:async()=>undefined,
+ };
+ const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
+ globalThis.fetch=async(path,options)=>{
+  if(path==='/api/v1/backup-profiles')return json({profiles:[chain]});
+  if(path==='/api/v1/backups')return json({backups:[...records.values()].map(({envelope,...record})=>({...record,deleted:record.deleted??false}))});
+  if(!path.startsWith('/api/v1/backups/'))throw new Error('Unexpected route: '+path);
+  const walletId=path.split('/').at(-1);
+  const existing=records.get(walletId);
+  if(options.method==='GET'){
+    if(!existing)return json({},404);
+    return json(existing);
+  }
+  if(options.method==='PUT'){
+    putAttempts++;
+    const body=JSON.parse(options.body);
+    if(body.expectedRevision!==(existing?.revision??0))return json({},409);
+    const record={scope:{...chain,WalletID:walletId,AccountID:accountId},revision:body.expectedRevision+1,credentialEpoch:1,envelope:body.envelope};
+    records.set(walletId,record);
+    return json(record);
+  }
+  throw new Error('Unexpected method: '+options.method);
+ };
+ const snapshotStorage=store=>Object.fromEntries(store.keys().sort().map(k=>[k,store.getItem(k)]));
+ try{
+  const flow=await server.ssrLoadModule('/src/account-wallet-flow.js');
+  const local=await server.ssrLoadModule('/src/account-wallet-local.js');
+  const envelopeModule=await server.ssrLoadModule('/src/account-wallet-envelope.js');
+  const pairingModule=await server.ssrLoadModule('/src/device-pairing.js');
+
+  const credential=flow.walletCredential(auth,'opaque-export');
+  const base={auth,credential,authority,chain,checkpoint:chain.Checkpoint,ensureCurrent:()=>{}};
+
+  // 1. Create wallet, enroll passkey, attach full WalletStateBundle in StateCiphertext, and back up at rev 1
+  const created=await flow.openAccountWallet({...base,action:'create'});
+  const seed=created.seed.slice();
+  const txid='fe'.repeat(32);
+  const giftTxid='dc'.repeat(32);
+  const stateBundleBytes=pairingModule.buildVaseStateBundleBytes({
+    checkpoint:chain.Checkpoint,
+    contactRecords:[{id:'xpi1qalice',name:'Alice',addresses:['xpi1qalice'],notes:'VIP',updatedAtUnixMs:1765300100000}],
+    txNotes:[{txid,note:'Coffee',tags:['Food'],updatedAtUnixMs:1765300101000}],
+    pendingGifts:[{claimId:`${giftTxid}:0`,txid:giftTxid,vout:0,amountAtoms:1000000n,refundHeight:12345,note:'Hi',createdAtUnixMs:1765300102000}],
+    blockedSenders:['txpi1spam00000000000000000000000000000000000000000000000000'],
+    preferences:{activeNetwork:chain.Checkpoint,displayUnit:'XPI',customServerUrl:'https://custom.wallet.example'},
+    exportedAtMs:1765300103000,
+  });
+  const localBeforeState=local.inspectAccountWallet(chain.Checkpoint);
+  const envWithState=await envelopeModule.updateWalletEnvelopeState(localBeforeState.scope,localBeforeState.envelope,created,stateBundleBytes);
+  const savedWithState=await local.saveAccountWallet(localBeforeState.scope,envWithState,credential,{expected:localBeforeState,revision:0,synced:false});
+  flow.clearUnlocked(created);
+  flow.clearUnlocked(savedWithState);
+
+  assert.match(await flow.manageAccountWallet({...base,action:'enroll-passkey',seed}),/unlock is set up/);
+  assert.equal(await flow.manageAccountWallet({...base,action:'backup',seed,confirm:true}),1);
+  const walletId=local.inspectAccountWallet(chain.Checkpoint).scope.WalletID;
+
+  // 2. Wrong OPAQUE export key and wrong WebAuthn PRF output fail closed without mutating localStorage
+  const beforeWrongAuth=snapshotStorage(globalThis.localStorage);
+  const wrongOpaqueCred={...credential,secret:new Uint8Array(64).fill(0x55)};
+  await assert.rejects(flow.openAccountWallet({...base,credential:wrongOpaqueCred,action:'unlock'}));
+  const wrongPrfCred={kind:'webauthn-prf',credentialId:passkeyId,keyEpoch:1,secret:new Uint8Array(32).fill(0xaa)};
+  await assert.rejects(flow.openAccountWallet({...base,credential:wrongPrfCred,action:'unlock'}));
+  assert.deepEqual(snapshotStorage(globalThis.localStorage),beforeWrongAuth,'failed unlock must never mutate localStorage');
+
+  // 3. CAS 409 Conflict: newer server revision 2 must NOT be overwritten by stale local revision 1
+  const serverRecordRev1=records.get(walletId);
+  const newerStateBytes=pairingModule.buildVaseStateBundleBytes({
+    checkpoint:chain.Checkpoint,
+    contactRecords:[{id:'xpi1qbob',name:'Bob Newer Device',addresses:['xpi1qbob'],notes:'Rev2',updatedAtUnixMs:1765300200000}],
+    exportedAtMs:1765300200000,
+  });
+  const openedForRev2=await envelopeModule.unlockWalletEnvelope(serverRecordRev1.scope,serverRecordRev1.envelope,credential);
+  const envRev2=await envelopeModule.updateWalletEnvelopeState(serverRecordRev1.scope,serverRecordRev1.envelope,openedForRev2,newerStateBytes);
+  flow.clearUnlocked(openedForRev2);
+  records.set(walletId,{...serverRecordRev1,revision:2,envelope:envRev2});
+
+  const beforeConflictStorage=snapshotStorage(globalThis.localStorage);
+  const putsBeforeConflict=putAttempts;
+  await assert.rejects(
+    flow.manageAccountWallet({...base,action:'backup',seed,confirm:true}),
+    /changed on another device/,
+  );
+  assert.equal(putAttempts-putsBeforeConflict,1,'CAS 409 must never retry or blindly overwrite');
+  assert.equal(records.get(walletId).revision,2,'newer server revision must remain intact');
+  assert.deepEqual(records.get(walletId).envelope,envRev2,'newer server envelope must remain intact');
+  assert.deepEqual(snapshotStorage(globalThis.localStorage),beforeConflictStorage,'CAS 409 must not mutate local wallet');
+
+  // 4. Clean device restore with StateCiphertext round-trips seed + WalletStateBundle
+  const cleanStorage=localStorageFixture();
+  globalThis.localStorage=cleanStorage;
+  // Wrong credential on clean device restore fails closed and leaves storage completely empty
+  await assert.rejects(flow.openAccountWallet({...base,credential:wrongOpaqueCred,action:'restore',selected:records.get(walletId)}));
+  assert.deepEqual(cleanStorage.keys(),[],'failed clean-device restore must not write local state');
+
+  // Tampered StateCiphertext on server fails closed and leaves clean device storage empty
+  const validRev2=records.get(walletId);
+  const tamperedEnv=JSON.parse(JSON.stringify(validRev2.envelope));
+  const rawStateCipher=Uint8Array.from(Buffer.from(tamperedEnv.StateCiphertext,'base64'));
+  rawStateCipher[0]^=0xff;
+  tamperedEnv.StateCiphertext=Buffer.from(rawStateCipher).toString('base64');
+  records.set(walletId,{...validRev2,envelope:tamperedEnv});
+  await assert.rejects(flow.openAccountWallet({...base,action:'restore',selected:records.get(walletId)}));
+  assert.deepEqual(cleanStorage.keys(),[],'tampered StateCiphertext restore must fail closed without writing local state');
+
+  // Restore valid rev 2 succeeds and preserves full WalletStateBundle
+  records.set(walletId,validRev2);
+  const restored=await flow.openAccountWallet({...base,action:'restore',selected:validRev2});
+  assert.deepEqual(restored.seed,seed);
+  const parsedRestored=pairingModule.parseVaseStateBundleBytes(restored.stateBundle,chain.Checkpoint);
+  assert.equal(parsedRestored.contactRecords.length,1);
+  assert.equal(parsedRestored.contactRecords[0].name,'Bob Newer Device');
+  assert.equal(parsedRestored.contactRecords[0].notes,'Rev2');
+  flow.clearUnlocked(restored);
+  seed.fill(0);
+ }finally{
+  globalThis.fetch=originalFetch;
+  if(originalStorage)Object.defineProperty(globalThis,'localStorage',originalStorage);
+  else delete globalThis.localStorage;
+  await server.close();
+ }
+});

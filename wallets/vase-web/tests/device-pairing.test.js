@@ -490,3 +490,243 @@ test('pairing encodes VSB\\x01 protobuf with full state and falls back cleanly t
   assert.equal(getContactNotes(checkpoint, 'xpi1qalice', destStorage), 'Updated note');
   assert.equal(getAllPaymentAnnotations(checkpoint, destStorage)[txid].note, 'Updated lunch');
 });
+
+test('wrong 6-digit PIN fails cleanly without mutating local wallet', async () => {
+  const { mockFetch } = createMockBouncerFetch();
+  const checkpoint = 'c'.repeat(64);
+  const seed = new Uint8Array(32).map((_, i) => (i + 31) & 0xff);
+  const txid = '3'.repeat(64);
+
+  // Pre-populate destination wallet storage so we can prove zero mutation on failed PIN.
+  const destStorage = createMemoryStorage();
+  await applyVasePairingBundleData(
+    checkpoint,
+    seed,
+    {
+      contactRecords: [
+        { id: 'xpi1qexisting', name: 'Existing Contact', addresses: ['xpi1qexisting'], notes: 'Keep me', updatedAtUnixMs: 4000 },
+      ],
+      txNotes: [{ txid, note: 'Keep tx note', tags: ['Income'], updatedAtUnixMs: 4000 }],
+    },
+    destStorage,
+  );
+  const beforeContacts = listContacts(checkpoint, destStorage);
+  const beforeNote = getAllPaymentAnnotations(checkpoint, destStorage)[txid];
+
+  const session = await startVasePairingSenderSession({
+    bouncerBaseUrl: 'https://wallet.lotus.net',
+    fetchImpl: mockFetch,
+  });
+  const wrongPin = `${(Number(session.pin) + 1) % 1000000}`.padStart(6, '0');
+  const senderAbort = new AbortController();
+
+  const senderPromise = sendVaseDeviceBundle({
+    client: session.client,
+    sessionId: session.sessionId,
+    pin: session.pin,
+    seed,
+    checkpoint,
+    contacts: { xpi1qattacker: 'Should Not Import' },
+    pollIntervalMs: 5,
+    signal: senderAbort.signal,
+  });
+
+  const recvRes = await receiveVaseDeviceBundle({
+    bouncerBaseUrl: 'https://wallet.lotus.net',
+    sessionId: session.sessionId,
+    pin: wrongPin,
+    expectedCheckpoint: checkpoint,
+    fetchImpl: mockFetch,
+    pollIntervalMs: 5,
+    timeoutMs: 2000,
+  });
+  senderAbort.abort();
+  await senderPromise;
+
+  assert.equal(recvRes.ok, false);
+  assert.equal('seed' in recvRes, false);
+  assert.deepEqual(listContacts(checkpoint, destStorage), beforeContacts);
+  assert.deepEqual(getAllPaymentAnnotations(checkpoint, destStorage)[txid], beforeNote);
+});
+
+test('tampered CPace confirm-reply ciphertext is rejected cleanly without mutating local wallet', async () => {
+  const { mockFetch: baseFetch } = createMockBouncerFetch();
+  let tamperedCount = 0;
+
+  const tamperingFetch = async (input, init = {}) => {
+    if ((init.method ?? 'GET').toUpperCase() === 'POST' && init.body) {
+      const parsed = JSON.parse(String(init.body));
+      if (parsed.kind === 'confirm-reply' && parsed.envelope && typeof parsed.envelope === 'object') {
+        // Flip a byte inside the base64/hex encrypted bundle payload carried by confirm-reply.
+        for (const key of ['ciphertext', 'bundleCiphertext', 'payload', 'encryptedBundle']) {
+          const val = parsed.envelope[key];
+          if (typeof val === 'string' && val.length > 4) {
+            const bytes = Buffer.from(val, 'base64');
+            if (bytes.length > 0 && bytes.toString('base64') === val) {
+              bytes[0] ^= 0xff;
+              parsed.envelope[key] = bytes.toString('base64');
+            } else {
+              parsed.envelope[key] = (val[0] === 'a' ? 'b' : 'a') + val.slice(1);
+            }
+            tamperedCount += 1;
+            break;
+          }
+        }
+        return baseFetch(input, { ...init, body: JSON.stringify(parsed) });
+      }
+    }
+    return baseFetch(input, init);
+  };
+
+  const checkpoint = 'd'.repeat(64);
+  const seed = new Uint8Array(32).map((_, i) => (i + 55) & 0xff);
+  const session = await startVasePairingSenderSession({
+    bouncerBaseUrl: 'https://wallet.lotus.net',
+    fetchImpl: tamperingFetch,
+  });
+
+  const [, recvRes] = await Promise.all([
+    sendVaseDeviceBundle({
+      client: session.client,
+      sessionId: session.sessionId,
+      pin: session.pin,
+      seed,
+      checkpoint,
+      contacts: { xpi1qalice: 'Alice' },
+      pollIntervalMs: 5,
+      timeoutMs: 2000,
+    }),
+    receiveVaseDeviceBundle({
+      bouncerBaseUrl: 'https://wallet.lotus.net',
+      sessionId: session.sessionId,
+      pin: session.pin,
+      expectedCheckpoint: checkpoint,
+      fetchImpl: tamperingFetch,
+      pollIntervalMs: 5,
+      timeoutMs: 2000,
+    }),
+  ]);
+
+  assert.equal(tamperedCount, 1, 'expected to intercept and tamper confirm-reply ciphertext');
+  assert.equal(recvRes.ok, false);
+  assert.equal('seed' in recvRes, false);
+});
+
+test('merge conflict regression: older paired bundle preserves newer local notes, while replaceWallet: true replaces cleanly', async () => {
+  const checkpoint = 'e'.repeat(64);
+  const seed = new Uint8Array(32).fill(0x33);
+  const txid = '4'.repeat(64);
+  const destStorage = createMemoryStorage();
+
+  // Local device has newer contact note and newer tx note (updatedAtUnixMs = 5000).
+  await applyVasePairingBundleData(
+    checkpoint,
+    seed,
+    {
+      contactRecords: [
+        {
+          id: 'xpi1qalice',
+          name: 'Alice Local Newer',
+          addresses: ['xpi1qalice'],
+          notes: 'Newer local contact note',
+          updatedAtUnixMs: 5000,
+        },
+      ],
+      txNotes: [
+        {
+          txid,
+          note: 'Newer local tx note',
+          tags: ['Income'],
+          updatedAtUnixMs: 5000,
+        },
+      ],
+    },
+    destStorage,
+  );
+
+  // Build an older VSB\x01 paired bundle (updatedAtUnixMs = 2000).
+  const olderFramed = buildVasePairingBundle({
+    seed,
+    checkpoint,
+    contactRecords: [
+      {
+        id: 'xpi1qalice',
+        name: 'Alice Older Remote',
+        addresses: ['xpi1qalice'],
+        notes: 'Older remote contact note',
+        updatedAtUnixMs: 2000,
+      },
+    ],
+    txNotes: [
+      {
+        txid,
+        note: 'Older remote tx note',
+        tags: ['Expense'],
+        updatedAtUnixMs: 2000,
+      },
+    ],
+    exportedAtMs: 2000,
+  });
+  const olderParsed = parseVasePairingBundle(olderFramed, checkpoint);
+
+  // Default merge (replaceWallet: false) MUST NOT clobber newer local contact note or tx note.
+  const mergedResult = await applyVasePairingBundleData(checkpoint, seed, olderParsed, destStorage);
+  assert.equal(mergedResult.contactsImported, 0);
+  assert.equal(mergedResult.txNotesImported, 0);
+  assert.equal(listContacts(checkpoint, destStorage)[0].label, 'Alice Local Newer');
+  assert.equal(getContactNotes(checkpoint, 'xpi1qalice', destStorage), 'Newer local contact note');
+  assert.equal(getAllPaymentAnnotations(checkpoint, destStorage)[txid].note, 'Newer local tx note');
+  assert.equal(getAllPaymentAnnotations(checkpoint, destStorage)[txid].tag, 'Income');
+
+  // Explicit replaceWallet: true MUST replace cleanly even with older timestamp.
+  const replacedResult = await applyVasePairingBundleData(
+    checkpoint,
+    seed,
+    { ...olderParsed, replaceWallet: true },
+    destStorage,
+  );
+  assert.equal(replacedResult.contactsImported, 1);
+  assert.equal(replacedResult.txNotesImported, 1);
+  assert.equal(listContacts(checkpoint, destStorage)[0].label, 'Alice Older Remote');
+  assert.equal(getContactNotes(checkpoint, 'xpi1qalice', destStorage), 'Older remote contact note');
+  assert.equal(getAllPaymentAnnotations(checkpoint, destStorage)[txid].note, 'Older remote tx note');
+  assert.equal(getAllPaymentAnnotations(checkpoint, destStorage)[txid].tag, 'Expense');
+});
+
+test('legacy JSON ({...}) and VSB\\x01 protobuf pairing payloads decode cleanly side-by-side and reject invalid magic', () => {
+  const checkpoint = 'f'.repeat(64);
+  const seed = new Uint8Array(32).map((_, i) => (i * 3 + 1) & 0xff);
+
+  const protoFramed = buildVasePairingBundle({
+    seed,
+    checkpoint,
+    contacts: { xpi1qproto: 'Proto Alice' },
+    exportedAtMs: 9000,
+  });
+  const legacyJsonBytes = new TextEncoder().encode(
+    JSON.stringify({
+      format: VASE_PAIRING_BUNDLE_FORMAT,
+      version: 1,
+      exportedAtMs: 8000,
+      checkpoint,
+      seedHex: Buffer.from(seed).toString('hex'),
+      contacts: { xpi1qjson: 'Legacy JSON Bob' },
+    }),
+  );
+
+  assert.equal(isWalletStateBundleFramed(protoFramed), true);
+  assert.equal(isWalletStateBundleFramed(legacyJsonBytes), false);
+
+  const parsedProto = parseVasePairingBundle(protoFramed, checkpoint);
+  const parsedLegacy = parseVasePairingBundle(legacyJsonBytes, checkpoint);
+  assert.deepEqual(parsedProto.seed, seed);
+  assert.deepEqual(parsedLegacy.seed, seed);
+  assert.deepEqual(parsedProto.contacts, { xpi1qproto: 'Proto Alice' });
+  assert.deepEqual(parsedLegacy.contacts, { xpi1qjson: 'Legacy JSON Bob' });
+
+  // Corrupted magic bytes (neither VSB\x01 nor '{') fail closed.
+  assert.throws(
+    () => parseVasePairingBundle(new Uint8Array([0x56, 0x53, 0x42, 0x02, 0x00]), checkpoint),
+    /Unsupported Vase pairing bundle format/,
+  );
+});

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { resolve } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createCipheriv, createHmac, hkdfSync, createHash } from 'node:crypto';
 import {
   createWalletEnvelope, unlockWalletEnvelope, updateWalletEnvelopeState,
@@ -7,6 +10,36 @@ import {
   walletEnvelopeDigest, validateWalletEnvelope, decodeOpaqueExportKey, walletPrfInput,
   MAX_STATE_CIPHERTEXT_BYTES, MAX_STATE_PLAINTEXT_BYTES,
 } from '../src/account-wallet-envelope.js';
+
+const __dirname = fileURLToPath(new URL('.', import.meta.url));
+const APP_DIR = resolve(__dirname, '..');
+const baseUrl = pathToFileURL(resolve(APP_DIR, 'package.json')).href;
+const syncPairingEntry = pathToFileURL(
+  resolve(APP_DIR, '../../sdk/typescript/sync-pairing/src/index.ts'),
+).href;
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === '@givelotus/sync-pairing') {
+      return { url: syncPairingEntry, shortCircuit: true };
+    }
+    if (
+      specifier.startsWith('@noble/') &&
+      context.parentURL?.includes('/sdk/typescript/sync-pairing/')
+    ) {
+      return nextResolve(specifier, { ...context, parentURL: baseUrl });
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const {
+  buildVaseStateBundleBytes,
+  parseVaseStateBundleBytes,
+  encodeWalletStateBundle,
+  decodeWalletStateBundle,
+  WalletStateBundleVersionError,
+} = await import('../src/device-pairing.js');
 
 const seed = new Uint8Array(32).fill(42); // Synthetic fixtures only.
 const network = { AccountID: '11111111-1111-4111-8111-111111111111', ProfileID: 'lotus-devnet',
@@ -262,4 +295,233 @@ test('optional StateNonce + StateCiphertext encrypts WalletStateBundle under DEK
   clear(reopened);
   clear(reopenedCleared);
   clear(maxOpened);
+});
+
+test('full StateCiphertext round-trip preserves seed and full WalletStateBundle (contacts, tx notes, pending gifts, blocklist, prefs)', async () => {
+  const txid = 'ab'.repeat(32);
+  const giftTxid = 'cd'.repeat(32);
+  const stateBytes = buildVaseStateBundleBytes({
+    checkpoint: scope.Checkpoint,
+    contactRecords: [
+      {
+        id: 'xpi1qalice',
+        name: 'Alice',
+        paymentCode: 'PM8TJTLJbPRGxSbc8EJi42Wrr6QbNSaSSvj5Y3E4pbCYiTHUskHg13935Ubb7q8tx9GVbh2UuRnBc3WSyJHhUrw8KhprKnn9eDznYGieTzFcwQRya4GA',
+        addresses: ['xpi1qalice'],
+        notes: 'Coffee buddy',
+        updatedAtUnixMs: 1765300001000,
+      },
+      {
+        id: 'xpi1qbob',
+        name: 'Bob',
+        addresses: ['xpi1qbob'],
+        notes: 'Landlord',
+        updatedAtUnixMs: 1765300002000,
+      },
+    ],
+    txNotes: [
+      { txid, note: 'Rent payment', tags: ['Expense'], updatedAtUnixMs: 1765300003000 },
+    ],
+    pendingGifts: [
+      {
+        claimId: `${giftTxid}:0`,
+        txid: giftTxid,
+        vout: 0,
+        amountAtoms: 2500000n,
+        refundHeight: 250000,
+        note: 'Birthday gift',
+        createdAtUnixMs: 1765300004000,
+      },
+    ],
+    blockedSenders: [
+      'txpi1spammer000000000000000000000000000000000000000000000000',
+      'txpi1phisher000000000000000000000000000000000000000000000000',
+    ],
+    preferences: {
+      activeNetwork: scope.Checkpoint,
+      displayUnit: 'XPI',
+      customServerUrl: 'https://custom.wallet.example',
+    },
+    exportedAtMs: 1765300005000,
+  });
+
+  const envelope = await createWalletEnvelope(scope, seed, first, { stateBundle: stateBytes });
+  const unlockedOpaque = await unlockWalletEnvelope(scope, envelope, first);
+  const withPrf = await enrollWalletWrap(scope, envelope, unlockedOpaque, second);
+  const unlockedPrf = await unlockWalletEnvelope(scope, withPrf, second);
+
+  for (const opened of [unlockedOpaque, unlockedPrf]) {
+    assert.deepEqual(opened.seed, seed);
+    assert.deepEqual(opened.stateBundle, stateBytes);
+    const parsed = parseVaseStateBundleBytes(opened.stateBundle, scope.Checkpoint);
+    assert.equal(parsed.contactRecords.length, 2);
+    assert.equal(parsed.contactRecords[0].name, 'Alice');
+    assert.equal(parsed.contactRecords[0].notes, 'Coffee buddy');
+    assert.equal(parsed.contactRecords[1].name, 'Bob');
+    assert.equal(parsed.txNotes.length, 1);
+    assert.equal(parsed.txNotes[0].txid, txid);
+    assert.equal(parsed.txNotes[0].note, 'Rent payment');
+    assert.deepEqual(parsed.txNotes[0].tags, ['Expense']);
+    assert.equal(parsed.pendingGifts.length, 1);
+    assert.equal(parsed.pendingGifts[0].claimId, `${giftTxid}:0`);
+    assert.equal(parsed.pendingGifts[0].amountAtoms, 2500000n);
+    assert.equal(parsed.pendingGifts[0].note, 'Birthday gift');
+    assert.deepEqual(parsed.blockedSenders, [
+      'txpi1phisher000000000000000000000000000000000000000000000000',
+      'txpi1spammer000000000000000000000000000000000000000000000000',
+    ]);
+    assert.equal(parsed.preferences.activeNetwork, scope.Checkpoint);
+    assert.equal(parsed.preferences.displayUnit, 'XPI');
+    assert.equal(parsed.preferences.customServerUrl, 'https://custom.wallet.example');
+  }
+
+  clear(unlockedOpaque);
+  clear(unlockedPrf);
+});
+
+test('tampered StateCiphertext, tampered StateNonce, wrong scope AAD, and wrong OPAQUE/PRF keys fail AES-GCM authentication', async () => {
+  const stateBytes = buildVaseStateBundleBytes({
+    checkpoint: scope.Checkpoint,
+    contacts: { xpi1qalice: 'Alice' },
+    exportedAtMs: 1765300010000,
+  });
+  const baseEnv = await createWalletEnvelope(scope, seed, first, { stateBundle: stateBytes });
+  const unlocked = await unlockWalletEnvelope(scope, baseEnv, first);
+  const envelope = await enrollWalletWrap(scope, baseEnv, unlocked, second);
+
+  // 1. Tampered StateCiphertext payload byte and auth-tag byte
+  for (const offset of [0, unB64(envelope.StateCiphertext).byteLength - 1]) {
+    const tampered = copy(envelope);
+    const bytes = unB64(tampered.StateCiphertext);
+    bytes[offset] ^= 0x01;
+    tampered.StateCiphertext = b64(bytes);
+    await assert.rejects(unlockWalletEnvelope(scope, tampered, first), invalid);
+  }
+
+  // 2. Tampered StateNonce
+  const tamperedNonce = copy(envelope);
+  const nonceBytes = unB64(tamperedNonce.StateNonce);
+  nonceBytes[0] ^= 0x80;
+  tamperedNonce.StateNonce = b64(nonceBytes);
+  await assert.rejects(unlockWalletEnvelope(scope, tamperedNonce, first), invalid);
+
+  // 3. Wrong scope AAD spliced into StateCiphertext (valid DEK, wrong scope in AAD)
+  const wrongScopes = [
+    { ...scope, AccountID: '99999999-9999-4999-8999-999999999999' },
+    { ...scope, WalletID: '99999999-9999-8999-8999-999999999999' },
+    { ...scope, ProfileID: 'lotus-other' },
+    { ...scope, ChainID: 'ee'.repeat(32) },
+    { ...scope, Genesis: 'dd'.repeat(32) },
+    { ...scope, Checkpoint: 'cc'.repeat(32) },
+  ];
+  for (const wrongScope of wrongScopes) {
+    const forgedStateNonce = Buffer.alloc(12, 0x33);
+    const forgedStateNonceB64 = b64(forgedStateNonce);
+    const forgedStateCiphertext = seal(
+      Buffer.from(unlocked.dek),
+      forgedStateNonce,
+      utf8(['lotus/vase/state-envelope/v1', 1, ...values(wrongScope), forgedStateNonceB64]),
+      Buffer.from(stateBytes),
+    );
+    const spliced = {
+      ...copy(envelope),
+      StateNonce: forgedStateNonceB64,
+      StateCiphertext: forgedStateCiphertext,
+    };
+    await assert.rejects(unlockWalletEnvelope(scope, spliced, first), invalid);
+  }
+
+  // 4. Wrong OPAQUE export key (1-bit flip) and wrong PRF output (1-bit flip)
+  const badOpaqueSecret = first.secret.slice();
+  badOpaqueSecret[0] ^= 0x01;
+  await assert.rejects(
+    unlockWalletEnvelope(scope, envelope, { ...first, secret: badOpaqueSecret }),
+    invalid,
+  );
+  const badPrfSecret = second.secret.slice();
+  badPrfSecret[0] ^= 0x01;
+  await assert.rejects(
+    unlockWalletEnvelope(scope, envelope, { ...second, secret: badPrfSecret }),
+    invalid,
+  );
+
+  clear(unlocked);
+});
+
+test('oversized StateCiphertext (> 256 KiB) rejected cleanly in create, update, validate, and unlock', async () => {
+  const envelope = await createWalletEnvelope(scope, seed, first);
+  const unlocked = await unlockWalletEnvelope(scope, envelope, first);
+  const oversizedPlain = new Uint8Array(MAX_STATE_PLAINTEXT_BYTES + 1).fill(0x42);
+
+  await assert.rejects(
+    createWalletEnvelope(scope, seed, first, { stateBundle: oversizedPlain }),
+    invalid,
+  );
+  await assert.rejects(
+    updateWalletEnvelopeState(scope, envelope, unlocked, oversizedPlain),
+    invalid,
+  );
+
+  // Raw wire envelope carrying > 256 KiB StateCiphertext
+  const oversizedWire = {
+    ...copy(envelope),
+    StateNonce: b64(new Uint8Array(12).fill(0x11)),
+    StateCiphertext: b64(new Uint8Array(MAX_STATE_CIPHERTEXT_BYTES + 1).fill(0x22)),
+  };
+  assert.throws(() => validateWalletEnvelope(oversizedWire), invalid);
+  await assert.rejects(unlockWalletEnvelope(scope, oversizedWire, first), invalid);
+
+  clear(unlocked);
+});
+
+test('unknown protobuf field #99 inside StateCiphertext skipped cleanly; min_reader_version > 1 rejected cleanly', async () => {
+  const baseBytes = buildVaseStateBundleBytes({
+    checkpoint: scope.Checkpoint,
+    contactRecords: [
+      { id: 'xpi1qalice', name: 'Alice', addresses: ['xpi1qalice'], notes: 'VIP', updatedAtUnixMs: 5000 },
+    ],
+    blockedSenders: ['txpi1spam00000000000000000000000000000000000000000000000000'],
+    exportedAtMs: 5000,
+  });
+
+  // Append unknown field #99 (wire type 0 varint = 42, and wire type 2 length-delimited = "v2ok").
+  // Tag (99 << 3) | 0 = 792 -> varint [0x98, 0x06]
+  // Tag (99 << 3) | 2 = 794 -> varint [0x9a, 0x06]
+  const unknownField99 = new Uint8Array([
+    0x98, 0x06, 0x2a,
+    0x9a, 0x06, 0x04, 0x76, 0x32, 0x6f, 0x6b,
+  ]);
+  const withUnknown99 = new Uint8Array(baseBytes.byteLength + unknownField99.byteLength);
+  withUnknown99.set(baseBytes, 0);
+  withUnknown99.set(unknownField99, baseBytes.byteLength);
+
+  const envWithUnknown = await createWalletEnvelope(scope, seed, first, { stateBundle: withUnknown99 });
+  const openedUnknown = await unlockWalletEnvelope(scope, envWithUnknown, first);
+  const parsedUnknown = parseVaseStateBundleBytes(openedUnknown.stateBundle, scope.Checkpoint);
+  assert.equal(parsedUnknown.contactRecords.length, 1);
+  assert.equal(parsedUnknown.contactRecords[0].name, 'Alice');
+  assert.equal(parsedUnknown.contactRecords[0].notes, 'VIP');
+  assert.deepEqual(parsedUnknown.blockedSenders, [
+    'txpi1spam00000000000000000000000000000000000000000000000000',
+  ]);
+  clear(openedUnknown);
+
+  // min_reader_version > 1 (== 2) must fail closed on decode after StateCiphertext decrypts
+  const futureBundleBytes = encodeWalletStateBundle({
+    schemaVersion: 2,
+    minReaderVersion: 2,
+    contacts: [{ id: 'xpi1qfuture', name: 'Future', addresses: ['xpi1qfuture'] }],
+    exportedAtUnixMs: 6000,
+  });
+  const envFuture = await createWalletEnvelope(scope, seed, first, { stateBundle: futureBundleBytes });
+  const openedFuture = await unlockWalletEnvelope(scope, envFuture, first);
+  assert.throws(
+    () => decodeWalletStateBundle(openedFuture.stateBundle),
+    (err) => err instanceof WalletStateBundleVersionError && err.minReaderVersion === 2,
+  );
+  assert.throws(
+    () => parseVaseStateBundleBytes(openedFuture.stateBundle, scope.Checkpoint),
+    (err) => err instanceof WalletStateBundleVersionError && err.minReaderVersion === 2,
+  );
+  clear(openedFuture);
 });
