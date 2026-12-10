@@ -15,11 +15,34 @@ import {
   type SyncReceiveResult,
 } from './sync-pairing.ts'
 
+export const LOTUS_PAIR_QR_SCHEME = 'lotus-pair:v1'
+export const LOTUS_DEVICE_PAIR_PROTOCOL = 'lotus-device-pair-v1'
 export const CROSS_DEVICE_POLL_INTERVAL_MS = 1_000
 export const DEFAULT_RELAY_PAIRING_PATH = '/pairing/v1'
 export const DEFAULT_UNIVERSAL_PAIR_ORIGIN = 'https://xpi.cash'
 export const DEFAULT_VASE_PAIR_BOUNCER_ORIGIN = 'https://wallet.lotus.net'
 export const SESSION_ID_HEX_REGEX = /^[0-9a-f]{32}$/
+
+/** Injectable rendezvous transport implemented by `RelayPairingClient` or custom transports. */
+export interface PairingTransport {
+  createSession(signal?: AbortSignal): Promise<{ sessionId: string; expiresInSecs: number }>
+  postMessage(
+    sessionId: string,
+    body: {
+      role: CrossDevicePairingRole
+      kind: 'pair-hello' | 'hello-reply' | 'pair-confirm' | 'confirm-reply'
+      envelope: unknown
+    },
+    signal?: AbortSignal,
+  ): Promise<{ seq: number; status: number }>
+  pollMessages(
+    sessionId: string,
+    role: CrossDevicePairingRole,
+    after: number,
+    signal?: AbortSignal,
+  ): Promise<{ messages: RelayPairingMessage[]; status: number }>
+  deleteSession(sessionId: string): Promise<void>
+}
 
 const QR_URI_SCHEME_PREFIX_REGEX = /^([a-zA-Z][a-zA-Z0-9+.:/-]{0,127})\?/
 const FORBIDDEN_PAIR_URL_SECRET_PARAMS = ['p', 'pin', 'secret', 'seed', 'password']
