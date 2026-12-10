@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { ChronikClient } from '@lotus/chronik-client';
+import { ChronikClient } from '@givelotus/chronik-client';
 import { profileIdentityFailure, regtestIdentityFailure } from '../src/connect-check.js';
 import { selectVaseTestnetProfile } from '../src/testnet-review-profile.js';
 import { fetchLoopbackNode } from './loopback-node-fetch.mjs';

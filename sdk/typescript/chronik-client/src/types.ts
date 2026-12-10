@@ -1,4 +1,4 @@
-// Ergonomic TypeScript types for @lotus/chronik-client
+// Ergonomic TypeScript types for @givelotus/chronik-client
 // (hex strings for hashes/bytes, native bigint for 64-bit integers).
 
 // --- Core Chronik Types ---

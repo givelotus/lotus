@@ -35,7 +35,7 @@
     "@givelotus/recovery-code": "file:../../sdk/typescript/recovery-code",
     "@givelotus/sync-pairing": "file:../../sdk/typescript/sync-pairing",
     "@givelotus/wallet-core": "file:../../sdk/typescript/wallet-core",
-    "@lotus/chronik-client": "file:../../sdk/typescript/chronik-client",
+    "@givelotus/chronik-client": "file:../../sdk/typescript/chronik-client",
     "@metamask/browser-passworder": "6.0.0",
     "@noble/ciphers": "1.3.0",
     "@noble/curves": "1.9.1",

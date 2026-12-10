@@ -6,7 +6,7 @@
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
-import { LotusProto, PROTOBUF_CONTENT_TYPE, fromHex } from '@lotus/chronik-client';
+import { LotusProto, PROTOBUF_CONTENT_TYPE, fromHex } from '@givelotus/chronik-client';
 
 function json(response, status, value) {
   response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
