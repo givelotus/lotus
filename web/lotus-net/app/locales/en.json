@@ -699,9 +699,9 @@
       "title": "Adaptive Proof-of-Work & Monetary Policy",
       "authors": "Shammah Chancellor · Version 1.3 · December 2026",
       "thesisLabel": "Core thesis:",
-      "thesis": "Issuance that responds to mining work measured against its own two-year average, paired with fee burning, damps supply shocks without relying on external price oracles.",
+      "thesis": "Lotus adjusts new coin issuance based on mining work compared against its own two-year average, and burns part of every fee. That damps supply shocks on-chain without trusting any external price feed.",
       "resultLabel": "Key result:",
-      "result": "Version 1.3 adds a moving reference for work and the simulation findings. The tail reward is bounded without clipping, and a 100× gain in hardware efficiency moves the simulated long-run price by about 2%, where a fixed reference cut it tenfold.",
+      "result": "Version 1.3 introduces a moving work reference alongside full simulation results. Tail issuance stays bounded without artificial clipping, and a 100× leap in mining hardware efficiency shifts simulated long-run price by only about 2%, compared to a tenfold drop under a fixed reference.",
       "readPdf": "Read PDF (EN, v1.3)",
       "translation": "{language} (PDF)",
       "infographic": "See it in pictures"
@@ -710,13 +710,13 @@
   "raptureInfographic": {
     "eyebrow": "Lotus · the monetary design in pictures",
     "title": "Adoption & Supply Model",
-    "sub": "Permissionless sound money anyone can earn before the world catches on—growing slowly, then all at once.",
+    "sub": "Open money you can mine at home before big players show up. Adoption creeps along for years, then spikes all at once.",
     "open": "View full screen",
     "highlight": {
-      "free": "Mine on your own computer before ASICs arrive.",
-      "act": "Mine early. Pay your neighbors. Bring everyone you know.",
-      "body": "No pre-mine, no VCs, no gatekeepers. Right now, Lotus can be mined on an ordinary computer until dedicated ASICs arrive—making it nearly free to obtain without needing an intermediary exchange. Mine early, build local loops, and keep the bootstrap supply as Lotus reaches takeoff.",
-      "disclaimer": "These are simulations, not financial advice or a guarantee of returns.",
+      "free": "Mine on your own computer before dedicated ASICs arrive.",
+      "act": "Mine some on your own machine, send a little to your neighbors, and get the people around you using it.",
+      "body": "XPI enters circulation strictly through Proof-of-Work, with zero pre-mine and zero VC cut. Right now you can mine Lotus on a regular home computer before custom ASICs arrive, so earning your first coins costs pennies and skips exchange accounts altogether. Mine early, spend locally with friends, and hang onto part of the bootstrap supply as the network grows.",
+      "disclaimer": "Educational economic simulations only. Nothing here is financial advice or a promise of returns.",
       "startCta": "Start mining →",
       "shareCta": "Share this page",
       "shared": "Link copied!"
@@ -728,26 +728,26 @@
       "about": "≈ {value}"
     },
     "stats": {
-      "reserve": "XPI for early participants. Half is paid out in the first eleven years.",
-      "window": "when the tipping point most often comes in the simulations.",
-      "before": "what one XPI is worth before the first million people (< {usd} in 2026 USD).",
-      "after": "where real value settles (≈ {usd} in 2026 USD; nominal USD climbs with inflation)."
+      "reserve": "XPI set aside for early miners, with half paid out in the first eleven years.",
+      "window": "when the adoption surge usually kicks in across the simulated runs.",
+      "before": "roughly what one XPI goes for before a million people use the network (< {usd} in 2026 USD).",
+      "after": "where purchasing power settles in kilowatt-hours (≈ {usd} in 2026 USD, though the dollar figure keeps climbing as fiat inflates)."
     },
     "adoption": {
       "title": "Adoption: slowly, then all at once",
       "early": "Early ({year})",
       "typical": "Typical ({year})",
       "late": "Late ({year})",
-      "note": "People you can pay or be paid by. Dot: the tipping point.",
-      "alt": "Line chart of people using Lotus in three simulated scenarios. Each line stays near zero for years, then climbs within a few years to about {users} people. The tipping point falls in {early}, {typical} or {late}."
+      "note": "People you can pay or get paid by. The dot marks where adoption breaks out.",
+      "alt": "Chart plotting how many people use Lotus in three simulated paths. All three curves sit near zero for years before shooting up toward {users} people, breaking out in {early}, {typical}, or {late}."
     },
     "price": {
       "title": "Value of one XPI as adoption takes off",
       "early": "Early",
       "typical": "Typical",
       "late": "Late",
-      "note": "Measured in AVU (1 AVU = 1 kWh ≈ {rate} in 2026 USD). Includes fee burns plus conservative 0–0.5%/yr voluntary burns, settling near {avu} ({usd} in 2026 USD); at 1–2%/yr voluntary burns, net inflation nears zero or turns deflationary. Each step up is ten times the last.",
-      "alt": "Line chart of the simulated real value of one XPI in AVU, on a scale where each step is ten times the last. It starts far below {start}, reaches about {tip} at the typical tipping point, peaks near {peak} and settles near {settle}."
+      "note": "Priced in AVU (1 AVU = 1 kWh ≈ {rate} in 2026 USD). Includes fee burns plus conservative 0 to 0.5%/yr voluntary burns, settling near {avu} ({usd} in 2026 USD). At 1 to 2%/yr voluntary burns, net issuance approaches zero or turns deflationary. Each grid step multiplies by ten.",
+      "alt": "Chart of simulated XPI purchasing power in AVU on a log scale where each step multiplies by ten. One XPI starts well below {start} and reaches about {tip} during the typical breakout. From there it peaks near {peak} before settling around {settle}."
     },
     "inflation": {
       "title": "Nominal USD price under dollar inflation & hyperinflation",
@@ -755,14 +755,14 @@
       "moderate": "3%/yr (historical USD)",
       "high": "8%/yr (high inflation)",
       "hyper": "50%/yr (hyperinflation)",
-      "note": "Typical path in nominal US dollars. Real value stays anchored near {avu}, while fiat inflation pushes the dollar price up—and hyperinflation sends it off the chart.",
-      "alt": "Line chart of the typical XPI price in nominal US dollars under four dollar-inflation paths. At year 40 it is about {real} at 0%, {moderate} at 3%, {high} at 8%, and {hyper} at 50% a year, while real purchasing power stays near {avu}."
+      "note": "Typical path priced in nominal US dollars. Purchasing power holds steady near {avu}, while dollar inflation drives the nominal price higher and hyperinflation pushes it off the chart.",
+      "alt": "Chart of the typical nominal US dollar price of one XPI under four inflation paths. By year 40 it reaches about {real} at 0%, {moderate} at 3%, {high} at 8%, and {hyper} at 50% per year, while energy purchasing power holds near {avu}."
     },
     "avu": {
       "title": "What is an AVU?",
       "eq": "1 AVU = 1 kWh of electricity.",
-      "def": "An Arbitrary Value Unit (≈ {rate} in 2026 USD) is the fundamental unit of value in the economy underneath all other products, pricing money against physical energy rather than an inflating fiat currency.",
-      "why": "Central banks can print dollars, not kilowatt-hours. Lotus’s adaptive PoW policy anchors real purchasing power in AVU—so even under severe inflation or hyperinflation, XPI holds its energy value while its nominal USD price rises.",
+      "def": "An Arbitrary Value Unit (about {rate} in 2026 USD) prices money in kilowatt-hours of electricity instead of depreciating fiat paper. Every physical product takes energy to make, which makes kilowatt-hours a stubbornly honest ruler.",
+      "why": "Central banks print dollars whenever politics demands it, whereas nobody can print a kilowatt-hour. Lotus anchors its adaptive Proof-of-Work supply to physical energy in AVU. Even when fiat currencies inflate hard or collapse, XPI keeps its purchasing power in energy while its dollar price climbs.",
       "tableCaption": "Year 40 (2067) settled price per XPI",
       "colScenario": "USD inflation",
       "colAvu": "Real (AVU)",
@@ -781,20 +781,20 @@
       "bootstrap": "Bootstrap: the early distribution",
       "tail": "Tail: pays for security, for good",
       "half": "Half the reserve paid out",
-      "note": "XPI per block. The bootstrap hands {reserve} XPI to early participants.",
-      "alt": "Area chart of XPI paid per block. The bootstrap starts at about {first} XPI per block and halves roughly every eleven years. The tail stays at {tail} XPI per block."
+      "note": "XPI issued per block. The bootstrap reserve puts {reserve} XPI into early hands.",
+      "alt": "Area chart of XPI paid per block over time. Bootstrap rewards begin around {first} XPI per block and halve roughly every eleven years, while the tail stays at {tail} XPI per block."
     },
     "leap": {
       "title": "A chip breakthrough cannot dilute holders",
       "moving": "Moving reference (accepted)",
       "fixed": "Fixed reference (replaced)",
       "event": "Chips get 100× more efficient",
-      "note": "Price after a 100× chip leap, as a share of the price without it.",
-      "alt": "Line chart of the simulated price after chips become 100 times more efficient, as a share of the price without that leap. With the moving reference it stays near {moving}. With the fixed reference it falls to about {fixed}."
+      "note": "Simulated XPI price after a 100× jump in chip efficiency, shown as a share of the baseline price without that jump.",
+      "alt": "Line chart comparing simulated XPI price after mining chips get 100 times more efficient, expressed as a share of the price without that jump. Under the moving reference it holds near {moving}, whereas under the old fixed reference it drops to about {fixed}."
     },
     "loop": {
       "label": "The loop that feeds itself",
-      "centre": "Tipping point",
+      "centre": "Takeoff",
       "centreBody": "the loop feeds itself",
       "step1": {
         "title": "A first balance",
@@ -829,28 +829,28 @@
         "name": "Spark",
         "when": "{from} to {to}",
         "point1": "One million people, then ten, then a hundred",
-        "point2": "Real value passes {first} ({firstUsd}), then {second} ({secondUsd}) in 2026 USD"
+        "point2": "Purchasing power crosses {first} ({firstUsd}), then {second} ({secondUsd}) in 2026 USD"
       },
       "rapture": {
         "name": "Rapture",
         "when": "around {year}",
-        "point1": "{users} people at the tipping point",
-        "point2": "Value {price} and climbing; peak near {peak} about {years} years later"
+        "point1": "{users} people active as growth breaks out",
+        "point2": "Hits {price} at breakout, then climbs to a peak around {peak} roughly {years} years later"
       },
       "settle": {
         "name": "Settle",
         "when": "The decades after",
-        "point1": "Real value holds near {price} ({usd} in 2026 USD)",
-        "point2": "The bootstrap has faded; the tail anchors a stable AVU value while helping fund security"
+        "point1": "Purchasing power holds near {price} ({usd} in 2026 USD)",
+        "point2": "Bootstrap issuance tapers off while the tail keeps AVU value anchored and funds ongoing security"
       }
     },
     "foot": {
-      "lead": "Simulations, not financial advice.",
-      "body": "Model scenarios on the issuance rules accepted on 5 December 2026. About half of the modest-adoption paths and a tenth of the fast ones never tip; those are not drawn."
+      "lead": "Illustrative simulations, for education only.",
+      "body": "Scenarios modeled under the issuance rules accepted on 5 December 2026. Roughly half of modest-adoption runs and a tenth of fast runs never reach takeoff. Those non-takeoff runs are omitted from the plots."
     },
     "page": {
       "title": "Adoption & Supply Model",
-      "description": "The Lotus monetary design in pictures: interactive household adoption, work-anchored issuance, and why zero-premine Proof-of-Work adapts smoothly without a central-bank committee. Educational simulations, not financial advice.",
+      "description": "The Lotus monetary design in pictures: household adoption, work-anchored issuance, and how zero-premine Proof-of-Work adapts without a central-bank committee. Educational simulations only.",
       "back": "Back to Labs & Research",
       "enterFullscreen": "Enter full screen",
       "exitFullscreen": "Exit full screen",
@@ -863,7 +863,7 @@
     },
     "safetyNet": {
       "title": "A global monetary safety net:",
-      "body": "When the US dollar weakens, debt-linked reserve currencies (euro, yuan, ruble) wobble with it. Lotus is engineered as an independent, Proof-of-Work backup anyone can hold and spend without permission."
+      "body": "When the US dollar slips, debt-backed currencies like the euro, yuan, and ruble slip with it. We built Lotus as a Proof-of-Work alternative outside that debt system so anyone can hold and spend money without asking permission."
     },
     "live": {
       "title": "Live 21-path reflexive monetary simulation (hover any chart for values)",
@@ -874,7 +874,7 @@
       "kpiUsers": "Global Users",
       "kpiPrice": "XPI Price (AVU)",
       "kpiTown": "Share of 1B Target Ceiling",
-      "townAria": "Live 150-agent neighborhood adoption grid",
+      "townAria": "Live adoption grid of 150 simulated neighborhood agents",
       "kpiGlobalShare": "Share of 7B Global Pop",
       "noTipShort": "No tipping",
       "noTipBadge": "No global tipping in 60y",
@@ -1151,21 +1151,21 @@
   },
   "stickersPage": {
     "metaTitle": "Printable Lotus (XPI) QR Stickers",
-    "metaDescription": "Print a free sheet of 24 scannable Lotus (XPI) QR stickers—six high-contrast designs for laptops, storefronts, and local meetups.",
+    "metaDescription": "Print a free sheet of 24 scannable Lotus (XPI) QR stickers with six high-contrast designs for laptops, shop windows, and local meetups.",
     "backToCommunity": "← Back to Community",
     "heading": "Printable Lotus QR stickers",
-    "lead": "Put Lotus (XPI) in the real world—every sticker includes a scannable QR code that lands directly on lotus.net, built for laptops, storefronts, and local meetups.",
-    "instructions": "Pick a mixed variety sheet or 24× of a single design (like a storefront badge), print at 100% scale on sticker paper, and cut along the dotted lines.",
+    "lead": "Put Lotus (XPI) where people actually see it. Every sticker prints a scannable QR code straight to lotus.net, sized for laptops, shop windows, and local meetups.",
+    "instructions": "Choose a mixed variety sheet or 24 copies of one design (such as a storefront badge), print at 100% scale on sticker paper, and cut along the dotted lines.",
     "packLabel": "Sticker sheet layout",
     "packAriaLabel": "Choose sticker sheet layout",
     "printButton": "Print 24-sticker sheet",
-    "mixedPackOption": "Mixed Pack — 4× of all 6 designs (24 stickers)",
+    "mixedPackOption": "Mixed Pack: 4× of all 6 designs (24 stickers)",
     "singlePackOption": "24× \"{headline}\"",
     "designs": {
       "moneyWeMake": "Money is what we make it.",
       "nobodyPrinter": "Nobody controls the printer.",
       "acceptedHere": "Lotus (XPI) Accepted Here",
-      "digitalCash": "Digital cash. Zero banks. Zero blind signing.",
+      "digitalCash": "Peer-to-peer cash. Clear signing, your keys.",
       "givingNotDumping": "Started by giving, not dumping.",
       "honestMoney": "Scan for honest money."
     },
@@ -1177,7 +1177,7 @@
     "qrAriaLabel": "QR code for {url}",
     "cta": {
       "heading": "Ready to share Lotus locally?",
-      "body": "Try an XPI payment in Vase Web, print flyers for your neighborhood, or connect with builders across Lotusia.",
+      "body": "Try a fast XPI payment in Vase Web, grab neighborhood flyers to photocopy, or say hello to builders across Lotusia.",
       "getStarted": "Get started",
       "backToCommunity": "Back to Community"
     }
@@ -1951,24 +1951,24 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Archival software releases, checksums, and protocol specifications for Lotus Legacy (Lotus v1).",
+    "metaDescription": "Archive of node releases, SHA-256 checksums, and v1 protocol specs for Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Archival notice",
       "strong": "Archival documentation:",
-      "text": "You are viewing the Lotus Legacy (v1) archive. Building something new? Go to",
+      "text": "You are on the Lotus Legacy (v1) archive. Starting something new? Head to",
       "or": "or"
     },
     "heading": "Lotus Legacy",
-    "lead": "Archival node software, checksums, and protocol specifications for Lotus Legacy (Lotus v1). Legacy lotus_ chain balances remain on v1 and do not carry over or migrate to the clean-slate xpi1 mainnet.",
+    "lead": "Node binaries, checksums, and protocol specs archived for Lotus Legacy (Lotus v1). Old lotus_ chain balances stay on v1 and do not carry over to the clean-slate xpi1 mainnet.",
     "releases": {
       "heading": "Node release · v11.6.1",
-      "intro": "Published by Give Lotus on October 14, 2026 for Lotus Legacy node operators. Verify the SHA-256 checksum against the publisher’s list before running a binary.",
+      "intro": "Published by Give Lotus on October 14, 2026 for anyone still running a Lotus Legacy node. Always check the SHA-256 hash against the publisher's list before launching a binary.",
       "macosLink": "Lotus Legacy v11.6.1 · macOS for Apple silicon (.tar.gz)",
       "linuxLink": "Lotus Legacy v11.6.1 · Linux for x86-64 (.tar.gz)",
       "releaseNotesLink": "Lotus Legacy v11.6.1 · release notes and source archive",
       "checksumsLink": "SHA-256 checksums",
       "verifyHeading": "Verify a download",
-      "verifyBefore": "Compare the checksum of your downloaded archive with its matching entry in",
+      "verifyBefore": "Check your downloaded archive's SHA-256 hash against the matching line in",
       "verifyAfter": ". On macOS, run from the download directory:"
     },
     "specs": {
@@ -1982,30 +1982,30 @@
     },
     "marketNote": {
       "heading": "Exchange status note",
-      "body": "Exbitron previously listed Lotus Legacy XPI and announced its shutdown. No replacement exchange has been verified for buying, withdrawing, or selling Lotus Legacy XPI."
+      "body": "Exbitron used to list Lotus Legacy XPI, then announced its shutdown. We have not verified any replacement exchange for buying, withdrawing, or selling Lotus Legacy XPI."
     }
   },
   "legacySdkPage": {
     "metaTitle": "Legacy SDK quickstarts",
-    "metaDescription": "Archival Dart and Rust SDK quickstarts for Lotus Legacy (Lotus v1).",
+    "metaDescription": "Archived Dart and Rust SDK quickstarts for Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Archival notice",
       "strong": "Archival documentation:",
-      "text": "You are viewing the Lotus Legacy (v1) archive. Building something new? Go to",
+      "text": "You are on the Lotus Legacy (v1) archive. Starting something new? Head to",
       "or": "or"
     },
     "backToLegacy": "Lotus Legacy",
     "heading": "Legacy SDK quickstarts",
-    "intro": "Verify a recorded Lotus Legacy address or block before connecting a wallet to a node. These archival examples target Lotus Legacy (v1) only—for current xpi1 protocol SDKs, visit the Developers page.",
+    "intro": "Verify a recorded Lotus Legacy address or block before pointing a wallet at a node. These archived examples are strictly for Lotus Legacy (v1). If you want current xpi1 protocol SDKs, head to the Developers page.",
     "getSourceHeading": "Get the source",
     "dart": {
       "heading": "Dart SDK quickstart",
-      "body": "With Dart 3.11 or newer installed, run from the repository root. The test encodes a Lotus Legacy address and confirms decoding recovers the same network, type, and payload.",
+      "body": "With Dart 3.11 or newer installed, run this from the repository root. The test encodes a Lotus Legacy address and confirms decoding returns the exact same network, type, and payload.",
       "link": "Dart signing, address, and Chronik examples"
     },
     "rust": {
       "heading": "Rust SDK quickstart",
-      "body": "From the repository root, run the mainnet fixture tests to verify recorded Lotus Legacy blocks and transactions offline. The workspace pins Rust 1.93.0; check the SDK README for native build prerequisites.",
+      "body": "From the repository root, run the mainnet fixture tests to check recorded Lotus Legacy blocks and transactions offline. The workspace pins Rust 1.93.0, so read the SDK README for native build prerequisites.",
       "link": "Rust prerequisites and SDK reference"
     }
   },
@@ -2237,16 +2237,16 @@
   "creditMoney": {
     "meta": {
       "title": "Why Credit-Money Traps People in Debt",
-      "description": "Interactive agent-based model showing why debt-based money forces a trade-off between mass household debt and grocery inflation, and how lagged central-bank policy amplifies cycles."
+      "description": "Interactive agent-based model testing why debt-issued money forces an ugly trade-off between household solvency and grocery prices, and why slow central-bank rate moves widen boom-bust swings."
     },
     "hero": {
       "eyebrow": "Interactive Economics Lab · Credit-Money",
       "title": "Why Credit-Money Traps People in Debt",
-      "lead": "Most modern money enters circulation as an interest-bearing bank loan. Adjust interest rates, deficits, banker spend-back, and central-bank policy lag to watch simulated households trade over 10 years—and see why the trap persists even when banks spend back 100% of their profits."
+      "lead": "Almost every dollar in your wallet started as an interest-bearing bank loan. Move the sliders for interest rates, government deficits, banker spend-back, and policy lag to watch a simulated town trade for 10 years. Even if bankers spend 100% of their profits right back into circulation, households still end up trapped in debt."
     },
     "challenge": {
       "title": "30-Second Challenge",
-      "body": "Try to keep 'People Underwater' below 30% for 10 years without doubling grocery prices—even with 100% banker spend-back."
+      "body": "See if you can hold 'People Underwater' below 30% over 10 years without groceries doubling. Try cranking banker spend-back to 100% too."
     },
     "controls": {
       "play": "Play",
@@ -2259,20 +2259,20 @@
       "presetNote": "Active scenario: {label}",
       "customPreset": "Custom settings",
       "interestRateLabel": "Interest Rate",
-      "interestRateHint": "Cost of borrowing across the economy. Econ nerd: sets loan compounding rate and capital rent share in the closed-loop spending pool.",
+      "interestRateHint": "Cost of borrowing across town. For econ nerds, this drives loan compounding and how much of the closed-loop spending pool goes to capital rent.",
       "growthRateLabel": "Economic Growth",
-      "growthRateHint": "Real annual productivity growth. Econ nerd: offsets deficit-driven price pressure and raises real wages in the paired Lotus baseline.",
+      "growthRateHint": "Real yearly productivity growth. For econ nerds, faster growth absorbs deficit price pressure and lifts real wages in the paired Lotus economy.",
       "govDeficitLabel": "Government Deficit Spending",
-      "govDeficitHint": "Net fiscal injection as a share of income. Econ nerd: the only outside nominal liquidity source; cushions defaults at the direct cost of purchasing-power erosion.",
+      "govDeficitHint": "Net fiscal spending as a share of income. For econ nerds, this is the only outside source of nominal cash, cushioning defaults while chewing up what a dollar buys.",
       "bankerSpendBackLabel": "Bank Profit Spend-Back Rate",
-      "bankerSpendBackHint": "Share of bank interest income spent right back into circulation. Even at 100% spend-back, compounding debt and shocks still push a large share of households into net debt.",
+      "bankerSpendBackHint": "How much of bank interest income flows straight back into circulation. Even at 100%, ordinary emergencies and compounding loans still drag a large slice of households underwater.",
       "policyLagLabel": "Central Bank Policy Lag",
       "policyLagUnit": " mo",
-      "policyLagHint": "Delay between an economic shock and rate changes taking effect. Econ nerd: Friedman's long-and-variable lag turns counter-cyclical policy into pro-cyclical oscillation and widens CPI drift.",
+      "policyLagHint": "Months between a shock and a rate hike or cut actually landing. Friedman called this the long and variable lag, and it turns rate committees into an oscillator.",
       "householdsLabel": "Households Simulated",
       "householdsHint": "Scale the economy from a small 50-household village up to a 1,000-household town.",
       "lotusMonopolyLabel": "Start Lotus at 100% monopoly",
-      "lotusMonopolyHint": "Off (default): Lotus starts from the exact same historical wealth distribution as fiat. On: 1 holder starts with 100% of Lotus supply to stress-test organic decentralization."
+      "lotusMonopolyHint": "Off by default, so Lotus inherits the exact same starting wealth spread as fiat. Flip it on to hand 1 holder 100% of all XPI and see if mining and trade break up the monopoly."
     },
     "presets": {
       "current_2026": "2026 Current",
@@ -2304,7 +2304,7 @@
     },
     "grid": {
       "ariaLabel": "Simulated households colored by balance-sheet solvency",
-      "intro": "Each tile is a simulated household facing identical real-world income and emergency shocks. Click or arrow-key any tile to inspect its balance sheet; Maya (Nurse) is pinned at tile 1.",
+      "intro": "Every square is a household hit by the exact same paychecks and surprise emergencies. Click any tile, or move with arrow keys, to inspect its balance sheet. Maya (a nurse) stays pinned at tile 1.",
       "legendCreditor": "Strong Saver (1yr+ reserve)",
       "legendSolvent": "Solvent (Moderate Savings)",
       "legendTight": "Tight / Paycheck-to-Paycheck",
@@ -2312,7 +2312,7 @@
       "cellLabel": "Household #{id} ({status}): Cash {cash}, Debt {debt}, Net Worth {netWorth} (Y0 real)",
       "mayaCellLabel": "Maya, Nurse (Pinned, {status}): Cash {cash}, Debt {debt}, Net Capital/Interest {interest}, Net Worth {netWorth} (Y0 real)",
       "mayaTitle": "Pinned Household: Maya, Nurse",
-      "mayaSubtitle": "Starts with 100 cash and 0 debt—just like every other household. All figures in Year-0 real purchasing power.",
+      "mayaSubtitle": "Maya starts with 100 cash and 0 debt, identical to every neighbor. Figures use Year-0 buying power.",
       "mayaCash": "Cash on Hand",
       "mayaDebt": "Total Debt",
       "mayaInterest": "Monthly Capital / Interest Net",
@@ -2327,7 +2327,7 @@
       "compareNote": "Both economies experience the exact same deterministic sequence of income and emergency shocks."
     },
     "pie": {
-      "intro": "The Lorenz curve shows what share of total net wealth is held by the bottom X% of households. The farther the curve sags below the dashed equality line, the more wealth has concentrated at the top.",
+      "intro": "This Lorenz curve tracks how much total net wealth belongs to the bottom X% of town. The further it droops below the dashed equality line, the more wealth has pooled at the top.",
       "svgAriaLabel": "Lorenz curve comparing household wealth concentration under credit-money and equality baseline",
       "axisX": "Cumulative % of Households (Poorest to Richest)",
       "axisY": "Cumulative % of Net Wealth",
@@ -2338,24 +2338,24 @@
       "bottom60Label": "Bottom 60% Hold",
       "giniLabel": "Gini Coefficient",
       "lotusGiniLabel": "Lotus Gini",
-      "explainer": "Even when banks spend 100% of their interest profits back into the economy, households hit by ordinary emergencies must borrow at compounding interest while surplus households capture capital returns—producing a persistent Boltzmann-Pareto wealth tail.",
+      "explainer": "Suppose bankers spend 100% of their interest income right back into the local economy. Households struck by routine medical bills or car repairs still have to borrow at compounding interest, while cash-rich neighbors collect returns on their capital. Over a decade, that asymmetry carves out a steep Boltzmann-Pareto wealth tail.",
       "top1Label": "Top 1% Hold",
       "top01Label": "Top 0.1% Hold",
       "usActualBenchmark": "Real-world U.S. benchmark (Federal Reserve DFA {year}): Top 10% hold {top10}%, Top 1% hold {top1}%, Top 0.1% hold {top01}%, Wealth Gini {gini}.",
       "legendUsActual": "Actual U.S. (Fed DFA {year})"
     },
     "choices": {
-      "intro": "In a debt-based monetary system, policymakers are trapped between two bad choices: restrain deficits and watch households sink underwater, or run large deficits to keep debts serviced and watch grocery purchasing power collapse.",
+      "intro": "Debt-based money leaves central banks with two ugly options. Keep deficits tight and regular families sink underwater. Run big deficits so debts stay serviced, and watch your grocery bill explode.",
       "primaryTitle": "People Underwater vs. Grocery Purchasing Power",
       "primaryAriaLabel": "Time series of people underwater percentage and grocery purchasing power index over simulated months",
-      "primaryCaption": "Purchasing power starts at 100 (month 0). Below 50 means groceries cost more than double.",
+      "primaryCaption": "Buying power starts at 100 in month 0. Below 50, your weekly grocery run costs more than double.",
       "seriesUnderwater": "People Underwater (%)",
       "seriesPurchasingPower": "Grocery Purchasing Power (100 = Start) (Sim)",
       "seriesLotusUnderwater": "Lotus Underwater (%)",
       "seriesLotusPurchasingPower": "Lotus Purchasing Power (100 = Start)",
       "lagTitle": "Central Bank Policy Lag & CPI Drift vs. Real Cost Index",
       "lagAriaLabel": "Time series comparing real living cost index against official reported CPI over simulated months",
-      "lagCaption": "Official CPI systematically lags true living-cost inflation as basket substitutions and policy lag accumulate.",
+      "lagCaption": "Reported CPI trails real household expenses once basket substitutions and rate delays stack up.",
       "seriesRealCost": "Real Living Cost Index (Sim)",
       "seriesReportedCpi": "Reported CPI (Sim)",
       "cycleAmpLabel": "Credit-Money Cycle Swing",
@@ -2365,7 +2365,7 @@
       "seriesUsActualCpi": "Actual U.S. CPI-U (FRED, 1995=100)"
     },
     "horizon": {
-      "intro": "Sound money is a time-preference technology. To plan 7+ years ahead—raising a family, learning a craft, or stewarding land—households need a liquid buffer that is not constantly eaten by compounding interest, boom-bust layoffs, or eroding purchasing power.",
+      "intro": "Healthy money gives you breathing room. Planning 7+ years ahead for a family or a craft takes a liquid cushion that isn't constantly chewed away by compounding interest, boom-bust layoffs, and shrinking dollars.",
       "ariaLabel": "Time series of households able to plan 7+ years ahead versus trapped paycheck-to-paycheck",
       "caption": "Long-Term Planners hold an adequate liquid buffer relative to living costs and cycle uncertainty with low debt burden.",
       "seriesLongHorizon": "Long-Term Planners (%)",
@@ -2373,32 +2373,32 @@
       "seriesLotusLongHorizon": "Lotus Long-Term Planners (%)",
       "creditShareLabel": "Credit-Money Long-Term Planners",
       "lotusShareLabel": "Lotus Long-Term Planners",
-      "takeaway": "When a majority of households are trapped surviving until Friday, society systematically under-invests in durable craft, preventive health, and 7th-generation ecological stewardship—not because people are short-sighted, but because their money punishes patience."
+      "takeaway": "When half a town is barely scraping by until Friday, nobody has the headroom for durable craft, preventive health, or 7th-generation land care. People aren't born reckless. Their money punishes anyone who tries to be patient."
     },
     "equations": {
       "title": "Model Equations & Open-Source Code",
-      "intro": "This simulation is a deterministic, client-and-SSR identical agent-based model (adjustable 50–1,000 households) using a seeded mulberry32 PRNG. Every household starts with identical cash (100) and zero debt, and both Credit-Money and Lotus run on the exact same closed-loop wage pool and shocks.",
+      "intro": "Everything here runs deterministically (50 to 1,000 households) on a seeded mulberry32 PRNG, producing identical numbers in your browser and during SSR. Every household begins with 100 cash and 0 debt, and Credit-Money and Lotus share the exact same closed-loop wage pool and shock sequence.",
       "code": "N = 50..1,000 households (default 400); Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed); Horizon <= 360 mo\nCycle[t] = 0.12 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.03*lag) + 0.0008*lag*sin(2*pi*t/(18+1.4*lag))) / 0.12)  // g(0) = 0\nPrice[t] = Price[t-1] * (1 + broadMoneyGrowth - rateCooling(r, lag) - realOutputGrowth + cyclePressure)  // Lotus: rateCooling = 0, no credit overhang\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\nClosed-loop spend pool: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
       "sourceLabel": "Inspect creditMoneyAbm.ts on GitHub"
     },
     "after": {
-      "cyclesHeading": "Why Discretionary Rate Cuts & CPI Adjustments Make Cycles Worse",
-      "cyclesP1": "Central-bank committees do not see the economy in real time. By the time a slowdown appears in backward-looking statistics, a committee meets, votes on a rate change, and waits 9 to 18 months for credit conditions to transmit through mortgages and payrolls, the economy has already shifted. As Milton Friedman demonstrated, discretionary policy with long and variable lags regularly injects stimulus into a recovery and tightens into a slump—amplifying the very boom-bust cycles it tries to smooth.",
-      "cyclesP2": "Meanwhile, headline CPI is not an immutable physical constant; it is a committee-curated index subject to basket substitutions, weighting revisions, and hedonic adjustments. When reported inflation understates real household living costs, wage adjustments lag reality and policy stays looser than savers expect, quietly transferring purchasing power away from working households.",
-      "cyclesP3": "Lotus takes the opposite architectural path: no monetary committee, no discretionary rate-setting, and no index to rewrite. Issuance is governed by an open, verifiable Proof-of-Work schedule—a decaying bootstrap reserve plus a moving-reference √work tail—with zero political lag, letting ordinary people plan years ahead with confidence.",
+      "cyclesHeading": "Why Rate Committees and CPI Revisions Amplify Swings",
+      "cyclesP1": "Central-bank committees are always driving by the rearview mirror. First a downturn has to show up in backward-looking reports. Then a committee meets and votes, and another 9 to 18 months pass before new rates actually hit mortgages and payrolls. By then the economy has already turned. As Milton Friedman warned decades ago, discretionary policy with long and variable lags regularly stimulates a recovery and tightens straight into a slump, making boom-bust cycles worse than if nobody touched the dial.",
+      "cyclesP2": "Headline CPI isn't a physical constant either. A committee picks what goes in the basket and swaps cheaper substitutes whenever beef or rent spikes. Because reported inflation understates what families actually pay at the checkout counter, wages lag reality and rate policy stays looser than savers realize. Working people quietly bleed purchasing power while the official chart looks tame.",
+      "cyclesP3": "Lotus takes the opposite route. No monetary committee sets rates, and nobody gets to rewrite an official price basket. Supply follows an open, verifiable Proof-of-Work schedule combining a decaying bootstrap reserve with a tail anchored to recent network work, without any political delay, so families can plan years out.",
       "healthyHeading": "What Healthy Money Needs",
-      "healthyLead": "Before naming any protocol or coin, three structural properties separate money that lets communities thrive from money that traps them on a debt treadmill:",
+      "healthyLead": "Forget tickers and coin logos for a second. Healthy money has a few structural traits that keep a town off the debt treadmill:",
       "rule1Title": "1. Debt-Free Base Issuance",
-      "rule1Body": "Pure debt-free paper printing fails historically (like imperial paper dynasties) because zero-cost issuance invites runaway inflation. Credit money uses interest rates to impose a cost on issuance—but traps society in compounding debt. Lotus imposes real physical cost without debt: Proof-of-Work energy expenditure and competitive mining ensure nobody can issue XPI for free.",
+      "rule1Body": "History is full of debt-free paper currencies that collapsed because printing money at zero cost always ends in runaway inflation. Credit-money tries to fix that by attaching interest rates, which traps regular people in compounding debt instead. Lotus puts a real physical floor under issuance without debt. Competitive Proof-of-Work mining burns real electricity so nobody can conjure XPI out of thin air.",
       "rule2Title": "2. Objective, Zero-Lag Rules",
-      "rule2Body": "Supply should follow a transparent, auditable rule anchored to real-world scarcity—not closed-door committees reacting months late to revised price baskets.",
+      "rule2Body": "Issuance ought to obey an open, auditable rule tied to real-world scarcity, rather than closed-door committees reacting a year late to massaged price indices.",
       "rule3Title": "3. Durable Purchasing Power for Long Horizons",
-      "rule3Body": "Ordinary savers should be able to hold cash across years without watching groceries double or taking on financialized leverage just to stand still.",
-      "lotusNote": "Lotus (XPI) is designed directly around these three rules: debt-free Proof-of-Work issuance governed by mining difficulty as an adversarially-revealed signal, sub-second Snowstorm finality, and no central committee capable of diluting savers.",
+      "rule3Body": "A nurse or a mechanic ought to be able to park savings in cash for five years without groceries doubling or being forced into leveraged stocks just to tread water.",
+      "lotusNote": "We designed Lotus (XPI) straight around those three rules: debt-free Proof-of-Work issuance governed by mining difficulty, sub-second Snowstorm finality, and no central committee able to dilute savers.",
       "limitsHeading": "Honest Limitations of This Model",
-      "limitsBody": "No small-scale agent-based simulation can capture every detail of a global economy. This model abstracts away international trade, foreign-exchange reserves, banking capital ratios, and fiscal tax incidence, and it represents Lotus as a mature, liquid monetary network rather than an early-stage asset still experiencing adoption volatility. Its purpose is structural clarity: to isolate the mathematical mechanics of compounding debt-money, spend-back conservation, and policy lag.",
+      "limitsBody": "No browser simulation captures a whole global economy, and we won't pretend this one does. It leaves out international trade and FX reserves, along with bank capital ratios and tax rules. It also models Lotus as an already liquid monetary network rather than an early-stage asset still riding adoption volatility. We built this lab to isolate compounding debt-money and policy lag in clean math so you can poke at the assumptions yourself.",
       "ctaHeading": "Continue Exploring",
-      "ctaBitcoin": "Wait — doesn't Bitcoin fix this?",
+      "ctaBitcoin": "Wait, doesn't Bitcoin fix this?",
       "ctaRapture": "See the Economic Rapture Infographic",
       "ctaGetStarted": "Get Started with Lotus",
       "refsHeading": "Verified Peer-Reviewed References",
@@ -2418,7 +2418,7 @@
       "lotusCellLabel": "Household #{id} in Lotus ({status}): Cash {cash}, Debt {debt}, Net Worth {netWorth} (Y0 real)",
       "lotusMayaCellLabel": "Maya, Nurse in Lotus (Pinned, {status}): Cash {cash}, Debt {debt}, Capital Return {interest}, Net Worth {netWorth} (Y0 real)",
       "mayaCompareTitle": "Pinned Household: Maya, Nurse — Parallel Universes",
-      "mayaCompareSubtitle": "Same job, same emergencies, same starting 100 cash and 0 debt—only the monetary system changed. All figures in Year-0 real purchasing power.",
+      "mayaCompareSubtitle": "Same nursing job, same surprise bills, same 100 cash and 0 debt on day one. Only the money changed. All figures are in Year-0 buying power.",
       "mayaCreditHeading": "Credit-Money Maya",
       "mayaLotusHeading": "Same Maya in Lotus",
       "mayaLotusCapital": "Monthly Capital Return",
@@ -2429,7 +2429,7 @@
     },
     "social": {
       "heading": "Downstream Social Indicators (Empirical Elasticity Estimates)",
-      "intro": "Indexed to 100 at baseline. Peer-reviewed studies in Science, QJE, JLE, and JPubE link financial scarcity, inequality, and shortened time preference directly to crime, family formation, infant survival, and ecological stewardship (Mani et al. 2013; Haushofer & Fehr 2014; Axelrod 1984).",
+      "intro": "Indexed to 100 at month 0. Empirical papers in Science, QJE, JLE, and JPubE tie financial scarcity, steep inequality, and short time horizons directly to crime rates, delayed family formation, infant health, and neglect of shared commons (Mani et al. 2013, Haushofer & Fehr 2014, Axelrod 1984).",
       "crimeLabel": "Crime Pressure Index (lower is safer)",
       "familyLabel": "Family Formation Index (marriage & births)",
       "infantLabel": "Infant Survival & Health Index",
@@ -2447,14 +2447,14 @@
   "bitcoinEconomics": {
     "meta": {
       "title": "Bitcoin Economics Lab — Fixed-Cap Deflation, Halving Cliffs & Lightning Centralization | Lotus",
-      "description": "Interactive agent-based simulation of Bitcoin's 21M cap, 4-year halving cliffs, the coffee-shop hurdle-rate trap, and Lightning L1 fee walls contrasted with Productivity Deflation and Lotus."
+      "description": "Interactive agent-based lab modeling Bitcoin's 21M cap, 4-year halving cliffs, the coffee-shop hurdle-rate trap, and Lightning L1 fee walls alongside productivity deflation and Lotus."
     },
     "hero": {
       "eyebrow": "Interactive Agent-Based Lab",
       "title": "Why a Fixed-Cap Coin Breaks Everyday Commerce",
-      "lead": "Explore how a rigid 21M supply cap, 4-year halving cliffs, and L1 channel-open fee walls turn money into a hoarding asset—and compare monetary deflation directly against productivity deflation and Lotus’s bootstrap + moving-reference √work tail.",
+      "lead": "Watch what happens when a hard 21M supply cap, 4-year halving cliffs, and L1 channel-open fees turn a currency into a hoarding asset. Pit monetary deflation directly against productivity deflation and Lotus's decaying bootstrap reserve plus moving-reference √work tail.",
       "challengeTitle": "30-Second Micro-Challenge",
-      "challengeBody": "A halving just cut miner pay in half and BTC is surging. Try to keep 75% of shops open and pricing in BTC—even with Lightning turned up."
+      "challengeBody": "A halving just sliced miner pay in half while BTC is ripping upward. See if you can keep 75% of Main Street shops open and pricing in BTC, even with Lightning cranked to the max."
     },
     "toolbar": {
       "play": "Play",
@@ -2477,8 +2477,8 @@
       "modeAria": "Choose deflation regime",
       "modeMonetary": "Monetary Hoarding Deflation (21M Cap)",
       "modeProductivity": "Productivity Deflation (Cheaper TVs Control)",
-      "modeMonetaryNote": "Fixed supply forces rising demand into price appreciation. Hoarding out-earns productive work, freezing retail commerce.",
-      "modeProductivityNote": "Control experiment: goods like TVs get cheaper from real efficiency gains while predictable money keeps merchant margins healthy.",
+      "modeMonetaryNote": "With supply bolted shut, rising demand dumps straight into price spikes. Sitting on coins beats running a shop, and retail trade freezes up.",
+      "modeProductivityNote": "Control experiment: TVs get cheaper because factories get smarter, while predictable money keeps merchant margins intact.",
       "demandGrowthLabel": "Adoption / Demand Growth",
       "demandGrowthHint": "Annualized demand growth hitting a fixed supply schedule (5% to 60%).",
       "speculativeWaveLabel": "Speculative Wave",
@@ -2486,7 +2486,7 @@
       "merchantMarginLabel": "Coffee-Shop Margin",
       "merchantMarginHint": "Target operating margin for Sam's Coffee Shop and Main Street peers (default 21%).",
       "l2ScalingLabel": "Lightning / L2 Scaling",
-      "l2ScalingHint": "Even at high L2 usage, L1 channel-open fee walls push small users into custodial hubs while the monetary hurdle-rate trap persists.",
+      "l2ScalingHint": "Even with heavy L2 adoption, L1 channel-open fees price small balances into custodial hubs, and the hoarding hurdle rate doesn't budge.",
       "agentCountLabel": "Households & Shops Simulated",
       "agentCountHint": "Scales total agents (50–500): {consumers} consumers, {shops} shops, plus miners."
     },
@@ -2506,8 +2506,8 @@
       "commerce": "Real Commerce & Lightning"
     },
     "grid": {
-      "title": "Main Street Grid: Self-Custody vs. Custodial Stagnation",
-      "subtitle": "Simulated small businesses decide each month whether to operate in self-custodial base-layer BTC, stay open via custodial L2 / IOU hubs to cover living expenses, or park capital in HODL once they have ≥24 months of runway. Click any tile to inspect.",
+      "title": "Main Street Grid (Self-Custody vs. Custodial Hubs)",
+      "subtitle": "Every month, simulated shops decide whether to stay on self-custodial L1 BTC or fall back to custodial L2 / IOU hubs just to cover rent and payroll. Once an owner has ≥24 months of runway saved up, they can also close the doors and park everything in HODL. Click any tile to inspect.",
       "ariaLabel": "Simulated Main Street shops grid",
       "legendOpen": "Open · Self-Custodial BTC",
       "legendUsd": "Open · Custodial L2 / IOU",
@@ -2520,9 +2520,9 @@
       "selectedMargin": "Target Margin",
       "selectedSales": "Monthly Sales Index",
       "samCardTitle": "Sam's Coffee Shop (Live Status)",
-      "samCardBodyOpen": "Sam is open and pricing lattes directly in BTC because expected operating margin beats the monetary hurdle rate.",
-      "samCardBodyUsd": "Volatility and L1 fee friction pushed Sam off base-layer self-custody onto custodial L2 / IOU hubs to keep paying living expenses.",
-      "samCardBodyHodl": "Holding 1.00 BTC beats roasting beans by {loss} BTC this cycle. Sam shuttered the roaster to hodl instead of risking working capital.",
+      "samCardBodyOpen": "Sam keeps the espresso machine running and prices lattes in BTC because his shop margin beats what he would make just holding coins.",
+      "samCardBodyUsd": "Wild price swings and L1 fees forced Sam off base-layer self-custody and onto custodial L2 / IOU hubs so he can keep paying rent.",
+      "samCardBodyHodl": "Holding 1.00 BTC out-earned roasting beans by {loss} BTC this cycle. Sam shut the roaster down to hodl rather than risk working capital.",
       "consumersStripTitle": "Households / Consumers ({count})",
       "consumersSpending": "Spending: {count}",
       "consumersCustodial": "Custodial L2: {count}",
@@ -2530,9 +2530,9 @@
     },
     "ledger": {
       "title": "Sam's Coffee-Shop Ledger",
-      "subtitle": "Follow 1.00 BTC of working capital through a single roasting cycle. When the money itself appreciates faster than a real business margin, rational merchants stop producing.",
+      "subtitle": "Follow 1.00 BTC of working capital through one roasting cycle to see why rational owners quit roasting once the currency climbs faster than a real business margin.",
       "step1Label": "1. Green Beans Bought",
-      "step1Desc": "Working capital spent upfront to buy and ship raw coffee beans.",
+      "step1Desc": "Working capital spent upfront to buy green coffee beans and haul them in.",
       "step2Label": "2. Expected Roasted Revenue",
       "step2Desc": "Target revenue at Sam's {margin}% operating margin if the unit of account stays stable.",
       "step3Label": "3. BTC Appreciation During Cycle",
@@ -2540,26 +2540,26 @@
       "step4Label": "4. Actual Revenue Realized",
       "step4Desc": "Net BTC recovered after price appreciation and hoarding demand friction.",
       "netResultLabel": "Net Operating Result",
-      "verdictHodlTitle": "Verdict: Hodling Beats Productive Work",
-      "verdictHodlBody": "Sam ends the cycle with fewer coins than he started ({actual} BTC vs. 1.00 BTC). Working hard destroyed BTC capital compared to doing nothing.",
-      "verdictUsdTitle": "Verdict: Forced Into Custodial L2 / IOU",
-      "verdictUsdBody": "Margins are compressed and L1 fees and volatility are too high for self-custodial BTC inventory risk. Sam stays open via custodial L2 / IOU hubs to pay living expenses.",
-      "verdictProfitableTitle": "Verdict: Productive Work Stays Profitable",
-      "verdictProfitableBody": "With a steady unit of account, Sam's {margin}% craftsmanship earns real surplus ({actual} BTC) and keeps the shop open.",
+      "verdictHodlTitle": "Verdict: hodling beats productive work",
+      "verdictHodlBody": "Sam ends the month with {actual} BTC instead of the 1.00 BTC he started with. Running a roaster all week left him poorer in BTC than sitting on his hands.",
+      "verdictUsdTitle": "Verdict: pushed into custodial L2 / IOU",
+      "verdictUsdBody": "Margins are squeezed and L1 fees plus volatility make self-custodial BTC inventory too dangerous. Sam stays open via custodial L2 / IOU hubs just to cover living costs.",
+      "verdictProfitableTitle": "Verdict: productive work stays profitable",
+      "verdictProfitableBody": "With a steady unit of account, Sam's {margin}% craft margin produces {actual} BTC in real surplus and keeps the espresso machine running.",
       "contrastHeading": "Why \"People Still Buy TVs!\" Doesn't Save a Fixed-Cap Currency",
       "contrastMonetaryTitle": "Current Run (Monetary Deflation)",
-      "contrastMonetaryBody": "Fixed 21M cap creates a negative price elasticity of supply. Money itself appreciates faster than business margins, turning every purchase into regret.",
+      "contrastMonetaryBody": "A hard 21M cap gives supply negative price elasticity: when demand spikes, new coins cannot answer it. Because the coin itself climbs faster than a merchant's margin, buyers kick themselves every time they spend.",
       "contrastProductivityTitle": "Productivity Deflation (Cheaper TVs)",
-      "contrastProductivityBody": "TVs get cheaper because factories improve—not because money is scarce. Merchant costs fall alongside prices, so margins and output expand.",
+      "contrastProductivityBody": "TVs drop in price when factories get better at building them. Wholesale costs drop right alongside the sticker price, so shop margins and unit sales grow together.",
       "contrastLotusTitle": "Lotus (Bootstrap + Moving-Reference Tail)",
-      "contrastLotusBody": "Bootstrap decay plus a moving-reference √work tail and 50% fee burns keep issuance predictable without halving cliffs, so shops stay open ({shopsOpen}% self-custodial).",
-      "contrastLotusBodyStressed": "Under extreme demand waves or rapid early supply dilution, even Lotus’s schedule faces margin compression ({shopsOpen}% self-custodial) while avoiding L1 fee walls and custodial capture."
+      "contrastLotusBody": "A decaying bootstrap reserve, a Proof-of-Work tail tied to recent network work, and 50% fee burns keep issuance predictable with zero halving cliffs, so shops stay open ({shopsOpen}% self-custodial).",
+      "contrastLotusBodyStressed": "During extreme demand waves or fast early supply dilution, even Lotus faces margin compression ({shopsOpen}% self-custodial), though shops still dodge L1 fee walls and custodial capture."
     },
     "halving": {
       "title": "Halving Cliffs & Negative PES Volatility",
-      "subtitle": "Every 48 months the block subsidy drops 50% overnight, creating supply shocks that amplify speculative boom-bust cycles while Lotus’s bootstrap decay and moving-reference √work tail stay smooth.",
+      "subtitle": "Every 48 months Bitcoin hacks the block subsidy in half overnight, triggering supply shocks that feed speculative boom-bust cycles. Lotus skips those cliffs with a decaying bootstrap reserve and a tail tied to recent Proof-of-Work.",
       "priceChartAria": "BTC Price Index versus Lotus Price Index across 4-year halving cliffs",
-      "priceChartCaption": "Indexed to 100 at Month 0. Vertical markers show 4-year 50% halving cliffs. Under monetary deflation, hoarding shrinks active float and magnifies demand waves.",
+      "priceChartCaption": "Indexed to 100 at Month 0. Vertical markers show 4-year 50% halving cliffs. Under monetary deflation, hoarding shrinks active float and magnifies every demand wave.",
       "seriesBtcPrice": "BTC Price Index",
       "seriesLotusPrice": "Lotus Price Index",
       "subsidyChartAria": "Block subsidy halving cliffs and annualized volatility",
@@ -2574,7 +2574,7 @@
     },
     "commerce": {
       "title": "Real Commerce & Lightning Custodial Shift",
-      "subtitle": "Lightning reduces off-chain payment friction, but opening, rebalancing, and closing channels still require L1 block space. Rising L1 fees price small balances into custodial hubs while shrinking subsidies raise post-subsidy security risk.",
+      "subtitle": "Lightning speeds up off-chain payments, yet opening, rebalancing, and closing channels still eat L1 block space. Climbing L1 fees price small balances into custodial hubs while shrinking subsidies raise post-subsidy security risk.",
       "commerceChartAria": "Real commerce index over time",
       "commerceChartCaption": "Real goods produced and traded across all simulated shops (indexed to 100 at Month 0).",
       "seriesBtcCommerce": "Real Commerce Index",
@@ -2593,39 +2593,39 @@
     },
     "equations": {
       "title": "Under the Hood: Equations & Agent Rules",
-      "intro": "This simulation runs deterministically in TypeScript with adjustable households, shops, and miners (default 140 consumers, 40 shops, 20 miners) starting at Month 0 (up to 360 monthly ticks) using a seeded Mulberry32 PRNG.",
+      "intro": "This deterministic TypeScript model runs up to 360 monthly ticks on a seeded Mulberry32 PRNG, with adjustable consumers, shops, and miners (default 140 consumers, 40 shops, 20 miners).",
       "code": "halvings = floor(month / 48); blockSubsidy = 50 / 2^halvings\neffectiveDemandGrowth = logistic(secularDemandGrowth -> 3%/yr, midpoint M120)\nhurdleRatePct = ramp(m) * (0.40 * emaAnnualizedReturn + 0.60 * (effectiveDemandGrowth - chainNetIssuancePct))  // identical for BTC & Lotus\neffectiveRevenue = ((1 + marginPct/100) / (1 + abs(hurdleRatePct)/100 + 0.28*vol/100)) * demandFriction  // 2-mo hysteresis\nchannelLifecycleCost = 2.5 * l1FeeUsd  // if > 5% of balance -> custodial hub\nsecurityInstability = f(feeShareOfReward, subsidyCompression, stressedHashShare, volatility)  // Horizon <= 360 mo",
       "sourceLabel": "Inspect full simulation source (bitcoinEconomicsAbm.ts)"
     },
     "after": {
       "stablecoinEyebrow": "The Stablecoin Pincer",
-      "stablecoinTitle": "Wait — What About Stablecoins (USDC / USDT)?",
-      "stablecoinBody": "A common rebuttal is: \"We'll just hold Bitcoin as savings and spend USDC or USDT for coffee!\" Look closely at the balance sheet: 1 USDC = $1 of U.S. Treasury Bills + issuer freeze keys. That means stablecoins inherit 100% of the credit-money debt treadmill—inflation, bailouts, and sovereign default risk—while adding centralized blacklist censorship on top. You did not escape fiat; you just wrapped it in a token.",
+      "stablecoinTitle": "Wait, What About Stablecoins (USDC / USDT)?",
+      "stablecoinBody": "Every Bitcoiner eventually says: \"We'll just save in BTC and buy coffee with USDC or USDT!\" Look at the actual balance sheet. 1 USDC is $1 of U.S. Treasury Bills plus issuer freeze keys. That means you inherit 100% of the credit-money treadmill (inflation, bailouts, and sovereign debt risk) and then bolt centralized blacklist censorship on top. You are still using fiat, just wrapped inside a token.",
       "stablecoinEquation": "1 USDC = $1 of T-Bills (Credit-Money Debt) + Centralized Issuer Freeze Keys",
       "stablecoinLink": "Explore the Credit-Money Debt Lab",
       "lotusEyebrow": "Thermodynamic Issuance",
       "lotusTitle": "Why Lotus's Adaptive Issuance Isn't Fiat Printing",
-      "lotusIntro": "Critics often conflate any non-zero issuance with central-bank money printing. In reality, the difference is thermodynamic cost and open competition.",
+      "lotusIntro": "Critics love lumping any ongoing issuance together with central-bank money printing. Real thermodynamic cost and open mining competition make them completely different animals.",
       "lotusCardFiatTitle": "Fiat & Credit-Money Printing",
-      "lotusCardFiatBody": "Created at near-zero marginal cost by commercial banks and central banks, handed first to politically favored borrowers (Cantillon effect), with no physical anchor.",
+      "lotusCardFiatBody": "Commercial and central banks conjure it at near-zero marginal cost and hand it to politically favored borrowers first (the Cantillon effect), backed by zero physical work.",
       "lotusCardWorkTitle": "Lotus: 1 AVU = 1 kWh Real Work",
-      "lotusCardWorkBody": "Every new XPI requires real Proof-of-Work energy expenditure. Issuance follows a decaying 42T bootstrap reserve (~11-year half-life) plus a moving-reference √work tail (2-year work average)—no one can print coins for free.",
+      "lotusCardWorkBody": "Every new XPI requires real Proof-of-Work electricity. Issuance pairs a finite 42T bootstrap reserve (~11-year half-life) with a Proof-of-Work tail anchored to the 2-year moving average of network work, so nobody can mint coins for free.",
       "lotusCardBurnTitle": "50% Fee Burns & Smooth Stability",
-      "lotusCardBurnBody": "Half of every transaction fee is burned permanently, offsetting issuance during high commerce. Without 4-year halving cliffs, miners keep predictable security pay without abrupt reward drops.",
+      "lotusCardBurnBody": "Every transaction permanently burns half its fee, soaking up new supply when real commerce picks up. Because there are no 4-year halving cliffs, miners earn steadier security pay without sudden revenue drops.",
       "healthyEyebrow": "Design Principles",
       "healthyTitle": "What Healthy Money Needs",
       "healthyRule1Title": "1. Predictable Proof-of-Work Issuance",
-      "healthyRule1Body": "Supply should follow an open, verifiable Proof-of-Work schedule—eliminating both zero-cost fiat debasement and rigid halving cliffs.",
+      "healthyRule1Body": "Issuance should follow an open Proof-of-Work schedule that skips free fiat printing and abrupt 4-year halving cliffs.",
       "healthyRule2Title": "2. Reliable Unit of Account for Commerce",
-      "healthyRule2Body": "Businesses like Sam's Coffee Shop need operating margins to beat sitting idle. Money must reward building real goods, not punishing spending.",
+      "healthyRule2Body": "A neighborhood roaster like Sam needs his shop margin to beat doing nothing with his cash. If holding coins out-earns making real goods, commerce dries up.",
       "healthyRule3Title": "3. Non-Custodial L1 Scale & Perpetual Security",
-      "healthyRule3Body": "Everyday users shouldn't be priced into custodial hubs by L1 fee walls, and chain security shouldn't gamble on an untested post-subsidy fee market.",
+      "healthyRule3Body": "Regular people shouldn't get priced into custodial hubs by L1 fee walls, and network security shouldn't depend on an untested fee-only market.",
       "ctaRapture": "View Economic Rapture Infographic",
       "ctaWhyLotus": "Read Why Lotus",
       "ctaGetStarted": "Get Started with Lotus",
       "ctaCreditMoney": "Compare with Credit-Money Lab",
       "refsTitle": "Verified Peer-Reviewed References",
-      "refsIntro": "The mechanisms modeled above draw directly on empirical and theoretical findings in monetary economics and cryptocurrency security:",
+      "refsIntro": "We built the rules above straight from peer-reviewed work in monetary economics and Proof-of-Work security:",
       "ref1Citation": "Yermack, D. (2015). \"Is Bitcoin a Real Currency? An Economic Appraisal.\" NBER Working Paper 19747; Handbook of Digital Currency (Elsevier).",
       "ref1Note": "Documents Bitcoin's extreme volatility and failure to function as a unit of account or medium of exchange.",
       "ref2Citation": "Alvarez, F., Argente, D., & Van Patten, D. (2023). \"Are Cryptocurrencies Currencies? Bitcoin as Legal Tender in El Salvador.\" Science, 382(6677).",
@@ -2637,9 +2637,9 @@
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
       "ref5Note": "Measures extreme hub concentration in the Lightning Network (channel-capacity Gini ≈ 0.88), showing structural centralization pressures.",
       "notInfiniteEyebrow": "Addressing the Hardest Counter-Argument",
-      "notInfiniteTitle": "Why Lotus isn’t “infinite inflation” — and how to verify live",
-      "notInfiniteBody1": "A sharp Bitcoiner asks: what stops the market from discounting an uncapped supply in a bear market? Lotus splits issuance into a finite 42T bootstrap reserve with an 11.1-year half-life plus a 2-year moving-reference PoW tail that contracts automatically when hashpower drops—and permanently burns 50% of all transaction fees.",
-      "notInfiniteBody2": "Simulations only earn permission to be taken seriously; real-world proof closes the case. Inspect live Lotus blocks, issuance, and fee burns on Explorer, or try Vase yourself.",
+      "notInfiniteTitle": "Why Lotus isn't \"infinite inflation\" and how to verify live",
+      "notInfiniteBody1": "A sharp Bitcoiner will immediately ask what stops the market from dumping an uncapped coin in a bear market. Lotus splits issuance into a finite 42T bootstrap reserve (11.1-year half-life) plus a 2-year moving-reference PoW tail that contracts automatically whenever hashpower drops, and it permanently burns 50% of every transaction fee.",
+      "notInfiniteBody2": "Simulations only earn a hearing. Live chain data makes the case. Inspect real Lotus blocks, issuance, and fee burns on Explorer, or try Vase yourself.",
       "ctaExplorer": "Inspect Live Chain on Explorer",
       "ctaVase": "Try Vase Wallet",
       "ctaCurrencyComp": "Test Currency Competition"
@@ -2655,28 +2655,28 @@
       "samDualTitle": "Sam's Coffee Shop — Parallel Universes",
       "samBtcHeading": "In Bitcoin (21M Cap)",
       "samLotusHeading": "Same Sam in Lotus",
-      "samLotusBody": "Bootstrap decay plus Lotus’s moving-reference √work tail and abundant L1 capacity keep fees minimal. Sam stays open in self-custodial XPI with a monthly sales index of {sales}.",
+      "samLotusBody": "Bootstrap decay, a Proof-of-Work tail anchored to recent work, and plenty of L1 capacity keep fees tiny. Sam stays open in self-custodial XPI with a monthly sales index of {sales}.",
       "lotusStatusFallback": "Open · Margin-Compressed / Hedged",
       "lotusLegendFallback": "Open · Margin-Compressed / Hedged",
       "lotusStatusHodl": "Closed · Capital Parked in XPI",
       "lotusLegendHodl": "Closed · Capital Parked in XPI",
-      "samLotusBodyFallback": "Price volatility or supply dilution compressed Sam’s XPI margin; Sam stays open while hedging working capital (monthly sales index {sales}).",
-      "samLotusBodyHodl": "Rapid XPI appreciation outpaced Sam’s operating margin; with sufficient runway, Sam paused roasting to hold XPI."
+      "samLotusBodyFallback": "Price swings or early supply dilution squeezed Sam's XPI margin. Sam stays open by hedging working capital (monthly sales index {sales}).",
+      "samLotusBodyHodl": "Rapid XPI price gains outran Sam's shop margin. With enough runway banked, Sam paused roasting to hold XPI."
     }
   },
   "currencyComp": {
     "meta": {
-      "title": "Currency Competition & Thiers' Law Lab — Lotus (XPI)",
-      "description": "Interactive agent-based simulation where USD, Bitcoin (BTC), and Lotus (XPI) compete head-to-head inside the same economy. Test when network effects lock in fiat and when Thiers’ Law tips everyday commerce."
+      "title": "Currency Competition & Thiers' Law Lab | Lotus (XPI)",
+      "description": "Pit USD, Bitcoin (BTC), and Lotus (XPI) against each other in one town. See when daily habit keeps dollars entrenched, and when Thiers' Law flips local trade."
     },
     "hero": {
       "eyebrow": "Interactive Monetary Lab · Thiers' Law",
-      "title": "USD vs. Bitcoin vs. Lotus: When Does Money Tip?",
-      "lead": "{count} households and merchants start with 0% Lotus (XPI), 95% USD, and 5% BTC. Adjust inflation, banking friction, grassroots mining & gifting, and network stickiness to see when incumbent fiat holds—and when everyday commerce flips."
+      "title": "USD vs. Bitcoin vs. Lotus: when does money flip?",
+      "lead": "Start {count} households and local shops at 0% Lotus (XPI), 95% USD, and 5% BTC. Push inflation, bank friction, spare-compute mining, and fiat habit up or down to see when dollars hold the street and when people walk away."
     },
     "challenge": {
       "title": "30-Second Challenge",
-      "body": "Everyone starts with 0% XPI. Try the 'Calm USD' preset to see XPI fail—then find the real-world inflation or grassroots-gifting threshold where Thiers' Law tips everyday commerce."
+      "body": "Every citizen starts with zero XPI. Try the 'Calm USD' preset first so you can watch XPI fail to take off, then raise inflation or local gifting until Thiers' Law turns everyday checkout."
     },
     "controls": {
       "play": "Play",
@@ -2689,25 +2689,25 @@
       "presetNote": "Active scenario: {label}",
       "customPreset": "Custom parameters",
       "usdInflationLabel": "USD Inflation",
-      "usdInflationHint": "Annual fiat purchasing-power erosion (0–30%/yr).",
+      "usdInflationHint": "Yearly loss in fiat buying power (0% to 30%/yr).",
       "capitalControlsLabel": "Capital Controls & Bank Friction",
-      "capitalControlsHint": "Wire freezes, remittance tolls, and merchant settlement drag (0–100%).",
+      "capitalControlsHint": "Frozen wires, remittance fees, and slow merchant settlement (0% to 100%).",
       "seedMiningLabel": "Zero-Capital Mining & Gifting Outreach",
-      "seedMiningHint": "Grassroots spare-compute mining and peer-to-peer XPI onboarding (0–100%).",
+      "seedMiningHint": "Spare-hardware mining and neighbor-to-neighbor XPI gifting (0% to 100%).",
       "btcVolatilityLabel": "BTC Volatility & Fee Friction",
-      "btcVolatilityHint": "Boom-bust price swings and base-layer checkout fees (20–100%).",
+      "btcVolatilityHint": "Wild BTC price swings and base-layer checkout fees (20% to 100%).",
       "networkStickinessLabel": "USD Network Stickiness",
-      "networkStickinessHint": "Payroll, rent, tax, and habit inertia keeping commerce on fiat rails (0–100%).",
+      "networkStickinessHint": "Paychecks, rent, taxes, and sheer habit keeping people on USD (0% to 100%).",
       "socialStubbornnessLabel": "Social Stubbornness (Granovetter θ)",
-      "socialStubbornnessHint": "How many direct trading partners must adopt XPI before conformists flip (Granovetter 1978).",
+      "socialStubbornnessHint": "Share of direct trading partners who must accept XPI before conformists follow (Granovetter 1978).",
       "externalOnboardingLabel": "Outside Network Growth",
-      "externalOnboardingHint": "Pace of new global participants joining XPI, driving endogenous purchasing power against the Lotus consensus issuance schedule.",
+      "externalOnboardingHint": "Rate of new users joining XPI worldwide, pushing real demand against Lotus consensus issuance.",
       "agentCountLabel": "Households & Shops Simulated",
-      "agentCountHint": "Scale the town from 50 to 1,000 citizens & merchants (90% households, 10% shops).",
+      "agentCountHint": "Resize the town anywhere from 50 to 1,000 people (90% households, 10% shops).",
       "legalTenderLabel": "Legal Tender & Tax Friction (Gresham’s Law)",
-      "legalTenderHint": "Fixed-rate legal-tender enforcement triggers Gresham’s Law (spend USD at par at checkout, hoard XPI/BTC in savings); low enforcement allows floating-rate Thiers’ Law (good money drives out bad).",
+      "legalTenderHint": "Strict fixed-rate legal-tender rules trigger Gresham's Law: people spend bad USD face-to-face and stash XPI or BTC. Loose rules allow floating-rate Thiers' Law, where better money wins the register.",
       "minorityLabel": "Committed XPI Minority (Taleb Rule)",
-      "minorityHint": "Share of Lotusians who strictly prefer XPI and reject USD/BTC whenever possible, prompting flexible merchants to add XPI to capture their business."
+      "minorityHint": "Share of committed Lotusians who ask for XPI and skip USD or BTC when they can, nudging flexible shops to add XPI so they do not lose the sale."
     },
     "presets": {
       "emergingCrisis": "Emerging Market Crisis",
@@ -2743,7 +2743,7 @@
       "dualXpiUsd": "USD + XPI (Dual)"
     },
     "map": {
-      "intro": "Each tile is a simulated household (90%) or merchant (10%) across local trade clusters, colored by the currency used for everyday checkout.",
+      "intro": "Each square is one household (90%) or neighborhood shop (10%) inside local trade clusters, colored by what it actually takes at the register.",
       "gridAriaLabel": "Simulated citizens currency map colored by primary everyday currency",
       "roleHousehold": "Household",
       "roleMerchant": "Merchant",
@@ -2756,44 +2756,44 @@
       "legendXpi": "Lotus XPI",
       "tippingStart": "Month 0 baseline · 0.0% XPI",
       "tippingCrossed": "Thiers' Law Tipped · Month {month} (Year {year})",
-      "tippingFailed": "No Tipping Point · XPI at {share}%",
-      "explainer": "Click or use arrow keys on any tile to inspect that citizen's role, primary checkout currency, real wealth index, and switch month. Notice how Lotus XPI spreads in dense local trade clusters before spilling economy-wide—or stalls completely when USD stays calm.",
+      "tippingFailed": "No Flip · XPI at {share}%",
+      "explainer": "Click any square (or move with arrow keys) to check that person's role, register currency, real wealth index, and switch month. Notice how XPI grows inside tight neighborhood clusters before spilling across town, or stalls dead in its tracks whenever USD stays calm.",
       "cellMeta": "{belief} · θ={threshold}% · {switched}",
       "legendDual": "Dual: USD + XPI"
     },
     "share": {
-      "intro": "Households choose two things separately: what they spend at the register and where they park long-term savings. Watch BTC and Lotus XPI diverge.",
+      "intro": "People split money into two jobs: what they hand over at the counter, and where they park savings for next year. Watch BTC and XPI pull apart.",
       "seriesUsd": "USD",
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
-      "tippingMarker": "Thiers' Law tipping point (Month {month})",
+      "tippingMarker": "Thiers' Law flip (Month {month})",
       "checkoutTitle": "Currency Acceptance Rates (Can Exceed 100% Combined)",
       "checkoutAriaLabel": "Time series of everyday checkout acceptance rates for USD, BTC, and Lotus XPI",
-      "checkoutCaption": "Share of simulated citizens accepting each currency for everyday checkout. Dual-currency users accept both USD and XPI, so lines can sum above 100%.",
+      "checkoutCaption": "Share of the town accepting each currency at checkout. Dual-currency users take both USD and XPI, so these lines can add up past 100%.",
       "savingsTitle": "Household Savings Share (%)",
       "savingsAriaLabel": "Time series of household savings share percentage for USD, BTC, and Lotus XPI",
-      "savingsCaption": "Share of citizens holding long-term savings in USD, BTC, or Lotus XPI. High-conviction savers often park wealth in BTC even when they refuse to spend it at checkout.",
-      "explainer": "Under fiat stress, savers flee into BTC as a speculative store of value while avoiding BTC at the register due to volatility and L1 fees. When grassroots clusters reach critical mass, Lotus XPI captures everyday checkout.",
-      "bandLegend": "XPI p10–p90 Band (11 seeds)",
-      "bandSummary": "Multi-seed band: {rate}% of 11 seeds tip · Month {month} XPI range {p10}%–{p90}%",
-      "empiricalBenchmark": "Real-world benchmark: Argentina (2015–2025, INDEC/IMF) lost {arsLoss}% of fiat purchasing power over 10 years, while global BTC everyday retail checkout remains ~{btcCheckout}% (Fed SHED / River 2024) despite high store-of-value holding."
+      "savingsCaption": "Where households park long-term savings: USD, BTC, or Lotus XPI. Plenty of stubborn savers hold BTC for years without ever buying groceries with it.",
+      "explainer": "When fiat erodes, savers run to BTC as a store of value while skipping it at the coffee shop because of price swings and L1 fees. Once local clusters get dense enough, Lotus XPI picks up the register.",
+      "bandLegend": "XPI p10 to p90 Band (11 seeds)",
+      "bandSummary": "Multi-seed band: {rate}% of 11 seeds flip · Month {month} XPI range {p10}% to {p90}%",
+      "empiricalBenchmark": "In Argentina, fiat lost {arsLoss}% of its buying power from 2015 to 2025 (INDEC/IMF). Over that same period, everyday retail BTC spending worldwide hovered near {btcCheckout}% (Fed SHED / River 2024), even with widespread savings adoption."
     },
     "forces": {
-      "intro": "Every month, citizens weigh four competing pressures before deciding whether to stay on USD rails, pay with BTC, or switch to Lotus XPI.",
+      "intro": "Every simulated month, each person weighs four real pressures when choosing among USD, BTC, and Lotus XPI.",
       "usdNetworkLabel": "USD Network Effect",
-      "usdNetworkDesc": "Incumbent convenience from employers, landlords, and neighbors still quoting prices in USD.",
+      "usdNetworkDesc": "Sheer convenience when bosses, landlords, and neighbors still price everything in dollars.",
       "inflationPainLabel": "Inflation & Control Pain",
-      "inflationPainDesc": "Purchasing-power erosion plus banking freezes, wire delays, and capital-control tolls.",
+      "inflationPainDesc": "Shrinking buying power combined with frozen wires, bank delays, and capital-control tolls.",
       "btcFrictionLabel": "BTC Checkout Friction",
-      "btcFrictionDesc": "Price swings and base-layer fee spikes that discourage spending BTC on groceries or coffee.",
+      "btcFrictionDesc": "Price swings and L1 fee spikes that make paying in BTC for lunch or groceries a headache.",
       "xpiPullLabel": "XPI Zero-Capital Pull",
-      "xpiPullDesc": "Spare-compute mining, peer gifting, and growing local merchant clusters lowering the barrier to try XPI.",
-      "chartTitle": "Competing Forces Over Time (0–100)",
+      "xpiPullDesc": "Spare-hardware mining, peer gifting, and nearby shops taking XPI so trying it costs nothing upfront.",
+      "chartTitle": "Competing Forces Over Time (0 to 100)",
       "chartAriaLabel": "Time series of the four competing monetary forces from 0 to 100",
-      "chartCaption": "Tracks the four competing forces on a 0–100 scale. Even when USD remains broadly accepted via dual use, rising Inflation Pain and local XPI Pull can tip everyday commerce into XPI."
+      "chartCaption": "Plots all four pressures on a 0 to 100 scale. Even while shops keep taking USD alongside XPI, rising fiat pain and nearby XPI clusters can swing the register."
     },
     "neighbors": {
-      "intro": "Three neighbors live in the exact same economy under your current sliders. Compare their real purchasing power (starting at 100) and everyday usability.",
+      "intro": "Watch Maya, David, and Alex live through the exact same economy under your sliders. All three begin at 100 real buying power.",
       "powerLabel": "Real Purchasing Power",
       "baselineLabel": "Started at {start} in Month 0",
       "usabilityLabel": "Everyday Usability",
@@ -2803,48 +2803,48 @@
       "davidStrategy": "USD Holdout",
       "alexName": "Alex",
       "alexStrategy": "BTC-Only Hodler",
-      "mayaMonthZero": "Starting at Month 0 on USD before grassroots mining and gifting introduce Lotus XPI.",
-      "mayaTipped": "Switched to XPI in Month {month}. With {merchants}% of local merchants accepting XPI, Maya outperformed the USD holdout.",
-      "mayaNotTipped": "Tested XPI early, but XPI stayed at {share}% checkout share—thin local merchant acceptance left Maya facing liquidity friction.",
-      "davidMonthZero": "Starting at Month 0 with 100% of wages and savings in USD.",
-      "davidNote": "Stayed on USD rails through {inflation}%/yr inflation and {controls}% capital-control friction.",
-      "alexMonthZero": "Starting at Month 0 holding and spending BTC exclusively.",
-      "alexNote": "Hedged fiat inflation in BTC savings, while absorbing {volatility}% volatility and base-layer fee friction on everyday spending.",
-      "usabilityHighXpi": "High — {pct}% of local merchants accept XPI directly with sub-second finality.",
-      "usabilityGrowingXpi": "Growing — {pct}% of local merchants accept XPI; usable in seed clusters, patchy elsewhere.",
-      "usabilityThinXpi": "Thin — only {pct}% of merchants accept XPI; hard to spend outside a small niche.",
-      "usabilityUsdRestricted": "Constrained — accepted everywhere, but wire freezes and bank tolls erode daily use.",
-      "usabilityUsdBroad": "Universal — accepted by nearly every merchant, landlord, and payroll system.",
-      "usabilityBtcFrictionHigh": "Low at checkout — high price swings and L1 fees make daily spending painful.",
-      "usabilityBtcFrictionModerate": "Niche at checkout — workable for larger purchases, still awkward for small daily items.",
-      "takeaway": "Notice that Maya does not win automatically: in Calm USD, early XPI adoption underperforms because thin merchant acceptance hurts liquidity. Thiers' Law only rewards the early switcher once real fiat pain or dense grassroots clusters tip the local economy.",
+      "mayaMonthZero": "Starts at Month 0 on dollars, before local mining and gifting bring XPI into the neighborhood.",
+      "mayaTipped": "Moved to XPI in Month {month}. Once {merchants}% of nearby shops took XPI, Maya beat the USD holdout.",
+      "mayaNotTipped": "Tried XPI early, yet XPI stalled at {share}% of daily checkouts. Too few local shops accepted it, so Maya ate the liquidity cost.",
+      "davidMonthZero": "Starts at Month 0 earning and saving 100% in USD.",
+      "davidNote": "Stuck with USD through {inflation}%/yr inflation and {controls}% banking and control friction.",
+      "alexMonthZero": "Starts at Month 0 holding and spending only BTC.",
+      "alexNote": "Shielded savings from inflation in BTC, while absorbing {volatility}% price swings and L1 fee friction on daily purchases.",
+      "usabilityHighXpi": "High. {pct}% of nearby shops take XPI directly with sub-second finality.",
+      "usabilityGrowingXpi": "Growing. {pct}% of nearby shops take XPI, easy inside seed clusters and spotty outside them.",
+      "usabilityThinXpi": "Thin. Only {pct}% of shops take XPI, so spending it outside a small circle gets awkward.",
+      "usabilityUsdRestricted": "Constrained. Taken everywhere, yet wire freezes and bank tolls chew into daily trade.",
+      "usabilityUsdBroad": "Universal. Accepted by almost every shop, landlord, and payroll run.",
+      "usabilityBtcFrictionHigh": "Low at the register. Sharp price swings and L1 fees make small purchases rough.",
+      "usabilityBtcFrictionModerate": "Niche at the register. Workable for bigger buys, still clunky for coffee or groceries.",
+      "takeaway": "Maya does not win automatically. Under Calm USD, jumping into XPI early actually loses ground because too few local shops take it yet. Thiers' Law pays off for early switchers only when fiat pain gets real or grassroots clusters grow thick enough to turn the neighborhood.",
       "mayaRealStrategy": "Real Early Adopter (Household #{id})",
       "mayaNoAdopterStrategy": "No XPI Adopter in This Run",
-      "mayaNoAdopter": "No household adopted XPI for checkout in this scenario, so Maya remained on USD rails.",
-      "usabilityNoXpi": "None — Lotus XPI was not adopted in this baseline; everyday checkout stayed on USD.",
-      "mayaTippedLagged": "Switched to XPI in Month {month}. Even though XPI reached {merchants}% of local merchants, early price volatility and partial USD holdings left Maya behind David."
+      "mayaNoAdopter": "No household switched to XPI for checkout in this run, so Maya stayed on dollars.",
+      "usabilityNoXpi": "None. Nobody adopted XPI in this run, so checkout stayed on USD.",
+      "mayaTippedLagged": "Moved to XPI in Month {month}. Even though {merchants}% of shops eventually took XPI, early swings and leftover USD balances left Maya behind David."
     },
     "equations": {
       "title": "Model Equations & Source Code",
-      "intro": "This deterministic agent-based model simulates adjustable households (90%) and merchants (10%) across local trade clusters (50–1,000 agents). Every run starts with 0% XPI, 5% BTC, and 95% USD, evaluating checkout utility separately from savings utility.",
+      "intro": "This deterministic agent-based model simulates 50 to 1,000 households (90%) and shops (10%) across neighborhood clusters. Every run starts at 0% XPI, 5% BTC, and 95% USD, scoring checkout utility separately from savings.",
       "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nX -> Y bilateral trade settles in XPI iff both accept XPI (Kiyotaki-Wright)\nFixed-rate legal tender -> Gresham hoarding (spend USD, save XPI/BTC); floating rate -> Thiers adoption\nLotus consensus: R_0 = 42T (k_boot=22, ~11.1yr half-life) + T = T_g*sqrt(W/A) (k_ref=19, ~2yr EMA) - 50% fee burn\nMulti-seed uncertainty: log-normal onboarding/cold-start draws + AR(1) sentiment shock",
       "sourceLabel": "Inspect currencyCompetitionAbm.ts on GitHub"
     },
     "after": {
-      "thiersHeading": "Thiers' Law vs. Network-Effect Lock-In",
-      "thiersP1": "Gresham’s Law (bad money drives out good from checkout) applies when legal-tender laws enforce a fixed exchange rate at par. Under floating exchange rates, the opposite holds—Thiers’ Law (good money drives out bad): once inflation, capital controls, or banking friction cross a local threshold, merchants and households abandon depreciating fiat for sounder money.",
-      "thiersP2": "Just as importantly, network effects work in reverse when fiat stays calm. Under the Calm USD preset (2% inflation, minimal controls), Lotus XPI rarely crosses critical mass across most seeds. Cold-start friction and payroll lock-in keep nearly everyone on USD rails. A serious monetary model must show both sides: sound money does not win by wishful thinking.",
-      "thiersP3": "Crossing the tipping point requires two ingredients working together: real-world friction in the incumbent currency and a zero-capital on-ramp—such as spare-compute mining and peer-to-peer gifting—that seeds dense local merchant clusters rather than scattering isolated holders across the map.",
-      "splitHeading": "Why Bitcoin and Lotus Split Savings vs. Checkout",
-      "splitLead": "Real economies rarely converge on a single tool for every monetary job. Separating checkout utility from savings utility reveals why three currencies can coexist in distinct niches:",
-      "pillarUsdTitle": "USD: Incumbent Rails & Debt Lock-In",
-      "pillarUsdBody": "Taxes, mortgages, and institutional payrolls create sticky demand for fiat even under high inflation. Households carrying heavy fiat obligations can become debt-trapped on USD rails long after savers have exited.",
-      "pillarBtcTitle": "Bitcoin (BTC): Speculative Savings",
-      "pillarBtcBody": "High-conviction savers treat BTC as digital gold to hedge fiat debasement, yet boom-bust volatility and base-layer fee friction keep BTC in savings rather than everyday retail checkout.",
-      "pillarXpiTitle": "Lotus (XPI): Everyday Peer-to-Peer Commerce",
-      "pillarXpiBody": "With low fees, Snowstorm sub-second finality, and zero-capital grassroots onboarding, Lotus XPI competes specifically for local merchant clusters and everyday checkout once enough neighbors can both earn and spend it.",
+      "thiersHeading": "Thiers' Law vs. Incumbent Lock-In",
+      "thiersP1": "Gresham's Law happens when legal-tender laws force people to accept bad money at face value, so everyone spends the bad money and hides the good. Drop the fixed rate and Thiers' Law runs in reverse: once inflation or bank friction crosses what a neighborhood can stomach, people and shops dump failing fiat for sounder money.",
+      "thiersP2": "However, habit works the other way whenever fiat stays calm. Under the Calm USD preset (2% inflation, minimal controls), XPI barely moves in most seeds. Payrolls, rent, and cold-start friction keep almost everyone on dollars. Any honest model has to show that failure mode, because sound money never wins on wishful thinking.",
+      "thiersP3": "Why do some towns flip while others stall? It takes two pieces together: real pain in the incumbent currency, and a zero-capital way in (spare-hardware mining and peer gifting) that builds dense local shop clusters rather than scattering lonely holders across the map.",
+      "splitHeading": "Why Bitcoin and Lotus Split Savings and Checkout",
+      "splitLead": "Real towns rarely use one currency for every job. Once you separate the cash register from the piggy bank, three distinct niches show up:",
+      "pillarUsdTitle": "USD: incumbent rails and debt lock-in",
+      "pillarUsdBody": "Taxes, mortgages, and corporate paychecks keep demand for dollars stubborn even during steep inflation. Families carrying heavy dollar debts often stay trapped on USD rails long after savers have walked out.",
+      "pillarBtcTitle": "Bitcoin (BTC): speculative savings",
+      "pillarBtcBody": "High-conviction savers treat BTC as digital gold against debasement. Unfortunately, sharp price swings and L1 fees keep BTC sitting in cold storage rather than crossing the checkout counter.",
+      "pillarXpiTitle": "Lotus (XPI): everyday peer-to-peer trade",
+      "pillarXpiBody": "Tiny fees, Snowstorm sub-second finality, and zero-capital grassroots onboarding let XPI compete for neighborhood shops and daily checkout once enough people nearby can both earn and spend it.",
       "limitsHeading": "Honest Model Limitations",
-      "limitsBody": "This is an educational agent-based model, not a price forecast. Real currency transitions also depend on tax rules, cross-border liquidity, and geopolitical shocks that are simplified into the ten sliders above.",
+      "limitsBody": "Treat this lab as an educational model for testing monetary incentives rather than a price forecast. Real currency shifts also depend on tax rules, cross-border liquidity, and political shocks that we compress into ten sliders.",
       "ctaHeading": "Continue Exploring Lotus Economics",
       "ctaCreditMoney": "Credit-Money Lab",
       "ctaBitcoin": "Bitcoin Economics Lab",
@@ -2867,17 +2867,17 @@
       "participantsLabel": "Active Global XPI Network",
       "participantsHint": "Expanding participant pool from 1,000 early pioneers.",
       "priceLabel": "Endogenous XPI Value Index",
-      "priceHint": "100 at Month 0; floats freely from demand vs. Lotus consensus supply.",
+      "priceHint": "Starts at 100 in Month 0 and floats freely from user demand against Lotus consensus supply.",
       "issuanceLabel": "Net XPI Issuance (Bootstrap + Moving Tail − Burn)",
-      "issuanceHint": "Starts at 12-month chain age; 42T bootstrap (~11.1yr half-life) + 2yr moving-reference tail − 50% fee burn; BTC issuance: {btc}%/yr.",
+      "issuanceHint": "Starts at 12-month chain age: 42T bootstrap (~11.1yr half-life) plus 2yr moving-reference tail minus 50% fee burn. BTC issuance: {btc}%/yr.",
       "btcBilateralLabel": "Pairwise X → Y BTC Trades",
-      "btcBilateralHint": "Share of direct bilateral trades settled in BTC (Kiyotaki-Wright); Lotus is disabled.",
+      "btcBilateralHint": "Share of direct neighbor trades settled in BTC (Kiyotaki-Wright) with Lotus turned off.",
       "btcCheckoutSavingsLabel": "BTC Checkout vs. Savings",
-      "btcCheckoutSavingsHint": "Everyday checkout share vs. store-of-value hoarding share.",
+      "btcCheckoutSavingsHint": "Everyday checkout share compared with store-of-value hoarding.",
       "btcPriceLabel": "BTC Real Value Index",
-      "btcPriceHint": "100 at Month 0; tracks BTC real purchasing power through halvings and volatility.",
+      "btcPriceHint": "Starts at 100 in Month 0 and follows BTC real buying power through halvings and swings.",
       "btcIssuanceLabel": "BTC Annualized Issuance",
-      "btcIssuanceHint": "Fixed-cap block subsidy halving every 4 years; XPI is disabled in this run."
+      "btcIssuanceHint": "Fixed-cap block subsidy halving every 4 years. XPI stays disabled here."
     }
   },
   "abmSwitcher": {
@@ -3128,19 +3128,19 @@
   "cryptoGuide": {
     "meta": {
       "title": "What is Cryptocurrency? · Plain-English Guide · Lotus",
-      "description": "How cryptocurrency created the first non-copyable digital asset, opened monetary policy to everyone, why scams flooded in, and why owning your own money matters."
+      "description": "How cryptocurrency solved digital scarcity and opened monetary policy to everyone, why scams flooded in, and why owning your money outright matters."
     },
     "hero": {
       "eyebrow": "Plain-English Guide",
       "title": "What is cryptocurrency?",
-      "lead": "For the first time in history, you can hold and send something scarce over the internet—directly to another person, with no bank, company, or government in the middle.",
-      "beforePdf": "Before cryptocurrency, anything on a computer or the internet—a photo, a song, a document—could simply be \"copy and pasted.\" There was no way to own something truly scarce on a computer without trusting a bank or corporation to keep score. In October 2008, a nine-page paper called",
-      "afterPdf": "(Bitcoin: A Peer-to-Peer Electronic Cash System) solved that problem for the first time—creating digital cash that cannot be copied, counterfeited, or spent twice."
+      "lead": "For the first time, you can hold something scarce on a computer and hand it straight to someone else over the internet. There is no bank, company, or government sitting in the middle.",
+      "beforePdf": "Before 2008, copying a photo, an MP3, or a spreadsheet cost nothing. Holding something scarce online meant trusting a bank or corporation to track who owned what. That changed in October 2008 with a nine-page paper titled",
+      "afterPdf": "(Satoshi Nakamoto's whitepaper on electronic cash) cracked that problem, giving us digital money that nobody can duplicate, forge, or double-spend."
     },
     "policy": {
       "heading": "More than payments: open monetary policy",
-      "p1": "Direct peer-to-peer payments were only half of the breakthrough. More importantly, cryptocurrency took the power to issue money out of privileged hands and made monetary policy something open and chosen by everyone. Every rule—how new coins are created, how payments are verified, and how scarcity is enforced—is public software anyone can inspect and run.",
-      "p2": "Nobody can quietly rewrite the rules out from under you. Anyone who wants different rules has to fork the network and convince users and node operators to voluntarily opt in. Cryptocurrency did not come out of get-rich-quick schemes—it grew out of a decades-long movement for digital freedom, building tools so ordinary people can own their own money without asking permission."
+      "p1": "Direct peer-to-peer payments were only half the breakthrough. Just as huge, cryptocurrency took money creation out of privileged hands and turned monetary policy into open software anyone can inspect and run. All the rules for issuing coins and enforcing scarcity sit out in the open.",
+      "p2": "Nobody gets to change the supply rules in secret. If you want different rules, you have to fork the code and convince actual users and node operators to run your version. Crypto wasn't invented for gambling. It came out of decades of cypherpunk work aimed at giving regular people money they control outright."
     },
     "how": {
       "heading": "How it works without a bank",
@@ -3148,53 +3148,53 @@
       "cards": {
         "keys": {
           "title": "Wallets & Keys",
-          "body": "Your wallet holds a secret cryptographic key that lets only you authorize payments from your balance. With real self-custody, no third party can freeze your wallet—account freezes happen at banks, exchanges, and company-issued tokens, not on open peer-to-peer cryptocurrency itself. There is no bank to undo a mistake or reset a lost backup—you hold the keys, and you hold the responsibility."
+          "body": "Your wallet holds a secret cryptographic key that lets only you authorize payments from your balance. True self-custody keeps third parties from freezing your funds. Account freezes happen at banks, exchanges, and company-run tokens, never on open peer-to-peer networks. That freedom comes with real responsibility too, because no bank sits behind you to reverse a mistake or reset a lost backup."
         },
         "ledger": {
           "title": "Shared Public Ledger",
-          "body": "Instead of one bank’s private spreadsheet, thousands of independent computers keep the same public receipt book and check every rule. Anyone can verify that a balance is real and has not been spent twice."
+          "body": "Banks keep their ledgers locked on private servers. Cryptocurrency copies that ledger across thousands of independent machines that all check every rule, so you can verify for yourself that a coin is real and unspent."
         },
         "pow": {
           "title": "Proof-of-Work Mining",
-          "body": "Miners spend real electricity and computing work to seal new blocks into the ledger. That physical cost anchors digital scarcity to the real world—making history prohibitively expensive to rewrite without needing a boss in charge."
+          "body": "Miners spend real electricity and hardware work to seal each new block into the ledger. That physical cost anchors digital scarcity to the real world, making history prohibitively expensive to rewrite without putting any boss in charge."
         }
       }
     },
     "objections": {
       "heading": "Answering the real objections",
-      "intro": "If you have been skeptical of crypto—or even actively disliked it—you probably have good reasons. Here are honest answers to the four biggest objections:",
+      "intro": "Skeptics usually have fair reasons for hating what crypto turned into over the last few years. Here is how I answer the four complaints I hear most often:",
       "items": {
         "crime": {
           "q": "“Isn’t crypto used by criminals? Shouldn’t it all be tracked?”",
-          "a": "The overwhelming majority of crime, money laundering, and illicit finance in the world is still done with paper U.S. dollars and traditional banks. Yet nobody argues we should abolish physical cash or put a surveillance chip in every $20 bill—because ordinary, law-abiding people deserve to transact without a bank or data broker tracking every purchase. Ironically, most public blockchains are already far more traceable than paper cash—reusing addresses or passing through ID-checked exchanges can still link activity on the public ledger—even though physical cash remains the primary tool of crime."
+          "a": "Most crime, money laundering, and illicit finance still runs through paper US dollars and traditional banks. Nobody argues we should outlaw physical cash or wire a tracker into every $20 bill, because law-abiding people deserve to buy groceries or pay a friend without a bank or data broker logging every move. In fact, public blockchains are usually easier to trace than paper bills, since reusing addresses or passing through ID-checked exchanges links activity on the ledger. Physical cash remains the main tool of crime, yet we still defend the right to hold it."
         },
         "scams": {
           "q": "“Then why were there so many scams, meme coins, and FTX?”",
-          "a": "Because open software removed traditional gatekeepers, anyone could launch a token in minutes with no waiting period before insiders could cash out and no barrier stopping them from marketing to everyday buyers. That drew less-than-ethical promoters who minted tokens for themselves, hyped them online, and cashed out on newcomers hoping to get in early on “the next Bitcoin”—leaving them with no incentive to truly build the product they advertised. Meanwhile, FTX and Celsius were not cryptocurrency failing; they were centralized middlemen failing the oldest way in banking—secretly gambling with customer deposits behind closed doors."
+          "a": "Open software tore down the old gatekeepers, which meant anyone could launch a token in five minutes with zero lockup and sell it straight to retail buyers. Unethical promoters jumped in immediately. They minted free coins for themselves and dumped on newcomers hoping to catch the next Bitcoin, leaving themselves zero reason to build anything useful. Meanwhile, FTX and Celsius were never cryptocurrency failing. They were centralized middlemen failing the oldest way in banking, gambling with customer deposits behind closed doors."
         },
         "banks": {
-          "q": "“My bank app and debit card already work fine—why does this matter?”",
-          "a": "They work smoothly right up until they don’t: until a payment processor freezes a freelancer’s account without explanation, a wire transfer takes 7% to send money home to family, or a government quietly prints away half the purchasing power of your savings. Open currencies still fluctuate in the short term because no central bank pegs their price—and notice where most of the everyday friction actually lives: at the border where crypto touches traditional banks, where ID checks and sudden account freezes protect the old monopoly on issuing money."
+          "q": "“My bank app works fine already, so why should I care?”",
+          "a": "They work smoothly right up until the day they lock you out. Ask a freelancer whose payment processor froze their balance with no appeal, a worker losing 7% on a wire transfer home to family, or anyone watching a government print away half their savings. Open currencies still swing in price because no central bank pegs them, yet look closely at where most everyday friction actually lives. It sits at the border where crypto touches legacy banks, where ID walls and sudden account freezes protect the old monopoly on issuing money."
         },
         "energy": {
           "q": "“Doesn’t Proof-of-Work waste electricity?”",
-          "a": "It isn’t wasted—it is the physical security budget that replaces vaults, clearinghouses, and central banks with open, verifiable math. Nobody can print coins for free, and because mining rewards go to whoever secures the lowest electricity costs, miners chase the cheapest power they can find—whether off-peak surplus or regular grid power—anchoring digital scarcity to real physical cost."
+          "a": "That electricity is the physical security budget replacing vaults, clearinghouses, and central banks with open math anyone can check. Nobody can mint coins for free. Because mining rewards go to whoever pays the least for power, miners hunt down cheap stranded or off-peak electricity around the world, tying digital scarcity directly to real physical work."
         }
       }
     },
     "principle": {
       "eyebrow": "Why It Matters",
       "heading": "Own what you earn.",
-      "p1": "Strip away the casino tokens, the influencers, and the noise, and cryptocurrency comes down to one timeless boundary: your money belongs to you.",
-      "p2": "Money is not just numbers on a bank’s server—it is the stored hours of your life, your labor, and your family’s future. Nobody should hold a kill-switch over what you built, decide who you are allowed to pay, or sit in a privileged position to print new money and quietly dilute your work behind your back. And cryptocurrency doesn’t even need to replace every national currency to change the world: simply giving ordinary people a credible, spendable monetary exit forces discipline back onto every government and bank on Earth. That is what mature open digital cash unlocks—a world where you can save in plain cash without being quietly robbed, plan ten years ahead instead of living paycheck-to-paycheck, and transact with anyone on Earth without asking permission."
+      "p1": "Set aside the casino tokens, the paid influencers, and the hype. Cryptocurrency rests on one plain moral boundary: your money belongs to you.",
+      "p2": "Money is not just a row on a bank's server. It is the stored hours of your life, your labor, and your family's future. Nobody should hold a kill-switch over what you earned, or sit in a privileged chair printing new money that dilutes your work behind your back. Cryptocurrency does not even need to replace every national currency to change the world. Simply giving ordinary people a credible, spendable exit puts real discipline back on every government and bank on Earth. Mature digital cash lets you save without inflation eating your paycheck and pay anyone on Earth without asking permission."
     },
     "lotusFit": {
       "heading": "Where Lotus fits in",
-      "p1": "Bitcoin proved non-copyable digital money works and changed the world forever—but over time, tiny block limits priced everyday people off the base layer and pushed payments back into custodial middlemen, while fixed-supply boom-bust cycles turned it into something people hoard rather than spend. The community around Lotus are longtime Bitcoin veterans who saw those failings up close and spent the last decade surveying the entire landscape to carry on Satoshi’s original peer-to-peer cash vision. To understand why, despite our love for Bitcoin, we felt it necessary to launch Lotus, see {whyNotBitcoinLink}.",
+      "p1": "Bitcoin proved non-copyable digital money works and changed history. Over time, though, tiny block limits priced everyday people off the base layer and pushed payments back into custodial apps, while fixed-supply boom-and-bust cycles turned it into something people hoard instead of spend. The builders behind Lotus are longtime Bitcoin veterans who lived through those failures and spent a decade studying the whole field to keep Satoshi's vision of peer-to-peer cash alive. To see why we still love Bitcoin yet felt compelled to launch Lotus, read {whyNotBitcoinLink}.",
       "whyNotBitcoinLink": "Why not Bitcoin?",
-      "p2": "While Lotus is a newer network, it is a direct descendant of Bitcoin—built on the Bitcoin codebase and pulling together a decade of proven engineering from across crypto (payments that settle in under a second, on-chain scaling, fractions-of-a-cent fees, supply governed by real mining work, native tokens, and programmable smart money that fixes Satoshi’s early scripting oversights) so everyday payments stay on-chain instead of forcing people back to custodians—building Bitcoin++: what is, hopefully, the last cryptocurrency needed.",
-      "p3": "And because self-custody only works if everyday people can use it effortlessly, Lotus wallets like Vase are designed to be remarkably simple to use while following strict security practices—keeping keys isolated on your own device, running open-source code, and showing clear signing prompts to reduce key exposure and help you spot scams, backed by passkey protection and split Recovery Shares.",
-      "p4": "No pre-mine, no VCs, no insider presale. Open Vase in any browser, mine on your own computer, and verify every rule in the open-source code.",
+      "p2": "Lotus is a direct descendant of Bitcoin, built on the Bitcoin codebase and pulling together a decade of battle-tested engineering from across crypto. It combines sub-second finality, on-chain scaling, fraction-of-a-cent fees, supply governed by mining work, native tokens, and programmable smart money that fixes Satoshi's early scripting gaps. Everyday payments stay on-chain rather than getting pushed back to custodians. We are building Bitcoin++, what we hope is the last cryptocurrency anyone needs.",
+      "p3": "Self-custody only succeeds when ordinary people can use it without fear. That is why Lotus wallets like Vase stay dead simple on the surface while enforcing strict security underneath. Your keys stay isolated on your own device, every line of code is open source, and clear transaction prompts help you spot scams, backed by passkey protection and split Recovery Shares.",
+      "p4": "Lotus launched with zero pre-mine, zero VC allocation, and zero insider presale. Open Vase in any browser, mine on your own computer, and audit every rule in the open-source code.",
       "historyCta": "Read the History of Money",
       "whyLotusCta": "Why Lotus",
       "tourCta": "Take the 2-Minute Tour"
@@ -3278,18 +3278,18 @@
   },
   "flyersPage": {
     "metaTitle": "Printable Broadsheet Flyers · Lotus (XPI)",
-    "metaDescription": "Download and print 8.5×11 Lotus (XPI) broadsheet flyers in three tailored editions—Borderless (Keynes), Local Commons (Maurin), and Cypherpunk & Builder (Hayek).",
+    "metaDescription": "Download and print 8.5×11 Lotus (XPI) broadsheet flyers across Keynes (Borderless), Maurin (Local Commons), and Hayek (Cypherpunk & Builder) editions.",
     "backToCommunity": "← Back to Community",
     "eyebrow": "8.5 × 11 in · Print-ready PDF & SVG",
     "heading": "Printable broadsheet flyers",
-    "lead": "Pick the edition that fits your community—each includes a scannable QR code matching its homepage lens and prints cleanly in color or cheap black-and-white photocopy.",
+    "lead": "Pick whichever edition fits your crowd. Each broadsheet has a scannable QR code linked to its matching homepage lens, and prints cleanly in color or cheap black-and-white photocopy.",
     "tabsAria": "Choose broadsheet flyer edition",
     "printTip": "Available in both US Letter (8.5 × 11 in) and A4 (210 × 297 mm) with crisp black-and-white contrast for cheap photocopying. Your regional paper size is pre-selected below.",
     "downloadPdf": "Download Print PDF",
     "downloadSvg": "Download Vector SVG",
     "flyersCta": "Printable broadsheet flyers →",
     "nextHeading": "Need stickers or a local circle guide?",
-    "nextBody": "Pair these flyers with 24-up scannable QR stickers or read the Gameplan for seeding a local 3–5 person circle.",
+    "nextBody": "Pair these broadsheets with 24-up QR stickers, or read the Gameplan to start a local circle of 3 to 5 people.",
     "stickersCta": "Printable QR stickers",
     "gameplanCta": "Read the Gameplan",
     "editions": {
@@ -3316,7 +3316,7 @@
     "backToDevelopers": "Back to Developers",
     "eyebrow": "In-Browser Compiler · {name} v{version}",
     "heading": "Lotus Contract Playground",
-    "lead": "Write, lint, and compile Lotus contracts to P03 bytecode, BranchRoot MAST trees, and Design-by-Contract semantics in your browser—zero install, zero server round-trips.",
+    "lead": "Write, lint, and compile Lotus contracts to P03 bytecode, BranchRoot MAST trees, and Design-by-Contract semantics right in your browser. Nothing to install and no server round-trips.",
     "languageSpecLink": "Lotus Language Reference",
     "controls": {
       "presetLabel": "Preset",
@@ -3369,7 +3369,7 @@
       "cleanTitle": "Zero errors and zero lint warnings",
       "cleanBody": "All static type checks, merge-safety lints, and Design-by-Contract rules passed.",
       "verifyTitle": "Artifact source verification",
-      "verifyPassed": "verifyArtifactSource() passed — embedded source and bindings reproduce this artifact byte-for-byte.",
+      "verifyPassed": "verifyArtifactSource() passed: the embedded source and bindings rebuild this artifact byte-for-byte.",
       "verifyFailed": "Verification error: {message}",
       "clangOutput": "Compiler & Lint Output",
       "helpLabel": "Help"
@@ -3406,7 +3406,7 @@
     },
     "walletChecksTab": {
       "proofBannerTitle": "0 consensus bytes · 0 consensus cu",
-      "proofBannerBody": "Wallet clauses compile to P03 bytecode inside artifact.semantics and execute in the client SDK VM before signing—leaving policy.root and on-chain method scriptHex byte-for-byte unchanged.",
+      "proofBannerBody": "Wallet clauses compile to P03 bytecode inside artifact.semantics and run in the client SDK VM before you sign. Your policy.root and the on-chain scriptHex for every method stay byte-for-byte identical.",
       "clauseKindInvariant": "wallet invariant",
       "clauseKindIn": "wallet in",
       "clauseKindOut": "wallet out",
@@ -3537,7 +3537,7 @@
   "paymentWalkthrough": {
     "eyebrow": "Interactive walkthrough · Zero signup",
     "heading": "Experience a 1-second Lotus payment",
-    "lead": "Step through a real Lotus payment lifecycle right here—no wallet setup, account, or faucet drip required.",
+    "lead": "Try a real Lotus payment step by step right here. You don't need a wallet, an account, or test coins to see how it works.",
     "simulateCta": "Run 1s finality timer",
     "simulatingCta": "Finalizing…",
     "replayCta": "Replay 1s timer",
@@ -3554,7 +3554,7 @@
         "short": "1. Preview outputs in Vase",
         "title": "Construct & verify exact outputs in Vase",
         "badge": "Pre-flight check",
-        "summary": "Before signing anything, Vase verifies every input, exact destination amount, change address, and static execution cost (cu) so there are zero blind approvals or surprise fee drains.",
+        "summary": "Before signing, Vase checks every input alongside the destination amount, change address, and static compute cost (cu). You inspect the exact transaction upfront with zero hidden fees.",
         "field1Label": "Spend UTXO",
         "field1Value": "1.250000 XPI (a84c…91e2:0)",
         "field2Label": "Recipient & change",
@@ -3566,7 +3566,7 @@
         "short": "2. BIP-340 Schnorr sign",
         "title": "Sign locally with BIP-340 Schnorr",
         "badge": "Keys stay on device",
-        "summary": "Your key signs the selected MAST covenant branch on your own device using a compact 64-byte BIP-340 Schnorr signature—never exposing private keys to any server.",
+        "summary": "Your device signs the chosen MAST covenant branch locally with a compact 64-byte BIP-340 Schnorr signature. Private keys never leave your hardware or touch any server.",
         "field1Label": "Covenant path",
         "field1Value": "path[0] → spend(sig)",
         "field2Label": "Signature scheme",
@@ -3578,7 +3578,7 @@
         "short": "3. Snowstorm <1s finality",
         "title": "Lock sub-second finality via Snowstorm",
         "badge": "Sub-second settlement",
-        "summary": "Validators sample peers in parallel Snowstorm rounds layered over Proof-of-Work, locking conflict-free settlement in under one second instead of waiting ten minutes.",
+        "summary": "Validators poll peers in parallel Snowstorm rounds layered right over Proof-of-Work, locking in conflict-free settlement in under a second rather than making you wait ten minutes.",
         "field1Label": "Consensus layer",
         "field1Value": "Snowstorm finality polling over PoW",
         "field2Label": "Observed settlement",
@@ -3590,7 +3590,7 @@
         "short": "4. Confirmed on Explorer",
         "title": "Committed in a 134-byte header & indexed on Explorer",
         "badge": "Finalized",
-        "summary": "The finalized transaction is committed into a compact 134-byte Proof-of-Work block header with prefix-compressed UTXO state and immediately verifiable on Lotus Explorer.",
+        "summary": "The settled transaction lands inside a 134-byte Proof-of-Work header with prefix-compressed UTXO state, ready to verify right away on Lotus Explorer.",
         "field1Label": "Transaction ID",
         "field1Value": "1dbb9f9d…d1e151fc (Merkleized TxId)",
         "field2Label": "Header commitment",
