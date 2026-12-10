@@ -1,21 +1,41 @@
-import { schnorr } from '@noble/curves/secp256k1';
-import { sha256 } from '@noble/hashes/sha256';
-import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/utils';
-import { buildAuthChallenge, normalizeAuthOrigin, validateAuthNonce } from './challenge.js';
+import { schnorr } from '@noble/curves/secp256k1.js'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+
+import { buildAuthChallenge, normalizeAuthOrigin, validateAuthNonce } from './challenge.js'
+import {
+  BROWSER_CONNECT_AUTH_TAG,
+  type CustomerInfoPayload,
+  parseTimestamp,
+  taggedHash,
+  validateChainAddresses,
+  validateCustomerInfo,
+} from './protocol.js'
 import {
   ALLOWED_AUTH_ACTIONS,
-  BROWSER_CONNECT_AUTH_TAG,
   type AuthChallengeParams,
   type WalletAuthenticateAction,
   type WalletAuthenticateResponse,
   type WalletAuthenticateResult,
-} from './types.js';
+} from './types.js'
 
-export { ALLOWED_AUTH_ACTIONS, BROWSER_CONNECT_AUTH_TAG, buildAuthChallenge, normalizeAuthOrigin, validateAuthNonce };
-export type { AuthChallengeParams, WalletAuthenticateAction, WalletAuthenticateResponse, WalletAuthenticateResult };
+export {
+  ALLOWED_AUTH_ACTIONS,
+  BROWSER_CONNECT_AUTH_TAG,
+  buildAuthChallenge,
+  normalizeAuthOrigin,
+  taggedHash,
+  validateAuthNonce,
+}
+export type {
+  AuthChallengeParams,
+  CustomerInfoPayload,
+  WalletAuthenticateAction,
+  WalletAuthenticateResponse,
+  WalletAuthenticateResult,
+}
 
-const LOWER_HEX_64_RE = /^[0-9a-f]{64}$/;
-const LOWER_HEX_128_RE = /^[0-9a-f]{128}$/;
+const LOWER_HEX_64_RE = /^[0-9a-f]{64}$/
+const LOWER_HEX_128_RE = /^[0-9a-f]{128}$/
 
 export type VerifyAuthErrorCode =
   | 'INVALID_SCHEME'
@@ -27,85 +47,80 @@ export type VerifyAuthErrorCode =
   | 'TIMESTAMP_MISMATCH'
   | 'INVALID_CHALLENGE'
   | 'EXPIRED'
-  | 'SIGNATURE_INVALID';
+  | 'SIGNATURE_INVALID'
 
 export interface VerifyAuthExpected {
   /** Expected canonical relying-party origin (e.g. `"https://lotus.net"`). */
-  origin: string;
+  origin: string
   /** Expected single-use server challenge nonce. */
-  nonce?: string;
+  nonce?: string
   /** Expected authentication action (`"login" | "signup" | "link"`). */
-  action?: WalletAuthenticateAction;
+  action?: WalletAuthenticateAction
   /** Optional exact `issuedAt` string issued by the server. */
-  issuedAt?: string;
+  issuedAt?: string
   /** Optional exact `expiresAt` string issued by the server. */
-  expiresAt?: string;
+  expiresAt?: string
   /** Current verification timestamp (unix ms or `Date`, defaults to `Date.now()`). */
-  now?: number | Date;
+  now?: number | Date
 }
 
 export type VerifyAuthResult =
   | {
-      ok: true;
-      pubkey: string;
-      origin: string;
-      nonce: string;
-      issuedAt: string;
-      expiresAt: string;
-      action: WalletAuthenticateAction;
-      digestHex: string;
+      ok: true
+      pubkey: string
+      origin: string
+      nonce: string
+      issuedAt: string
+      expiresAt: string
+      action: WalletAuthenticateAction
+      digestHex: string
+      /** Optional UNAUTHENTICATED, wallet-supplied chain addresses outside the BIP-340 signature. */
+      chainAddresses?: Readonly<Record<string, string>>
+      /** Optional UNAUTHENTICATED, wallet-supplied customer info outside the BIP-340 signature. */
+      customerInfo?: Readonly<CustomerInfoPayload>
     }
   | {
-      ok: false;
-      code: VerifyAuthErrorCode;
-      error: string;
-    };
-
-/**
- * Compute a BIP-340 tagged hash: `SHA256(SHA256(tag) || SHA256(tag) || message)`.
- */
-export function taggedHash(tag: string, message: string | Uint8Array): Uint8Array {
-  const tagDigest = sha256(utf8ToBytes(tag));
-  const payload = typeof message === 'string' ? utf8ToBytes(message) : message;
-  return sha256(concatBytes(tagDigest, tagDigest, payload));
-}
+      ok: false
+      code: VerifyAuthErrorCode
+      error: string
+    }
 
 /**
  * Compute the 32-byte `browser-connect-auth/1` BIP-340 tagged challenge digest.
  */
 export function hashAuthChallenge(params: AuthChallengeParams): Uint8Array {
-  return taggedHash(BROWSER_CONNECT_AUTH_TAG, buildAuthChallenge(params));
+  return taggedHash(BROWSER_CONNECT_AUTH_TAG, buildAuthChallenge(params))
 }
 
 /**
  * Compute the lowercase hex string of `hashAuthChallenge(params)`.
  */
 export function hashAuthChallengeHex(params: AuthChallengeParams): string {
-  return bytesToHex(hashAuthChallenge(params));
+  return bytesToHex(hashAuthChallenge(params))
 }
 
 function unwrapResult(
   input: WalletAuthenticateResponse | WalletAuthenticateResult,
 ): WalletAuthenticateResult {
   if (input && typeof input === 'object' && 'result' in input && input.result) {
-    return input.result;
+    return input.result
   }
-  return input as WalletAuthenticateResult;
+  return input as WalletAuthenticateResult
 }
 
 /**
  * Verify a `wallet_authenticate` (`browser-connect-auth/1`) response:
  * - validates scheme, hex encodings, origin match, nonce/action/timestamp bindings
- * - validates nonce entropy and freshness (`expiresAt > issuedAt` and `now <= expiresAt`)
+ * - validates nonce regex/entropy and freshness (`expiresAt > issuedAt`, `<= 10m`, `now <= expiresAt`)
  * - verifies the BIP-340 Schnorr signature over the tagged challenge digest.
  */
 export function verifyAuthResponse(
   response: WalletAuthenticateResponse | WalletAuthenticateResult,
   expected: VerifyAuthExpected,
 ): VerifyAuthResult {
-  const result = unwrapResult(response);
+  const result = unwrapResult(response)
   if (!result || typeof result !== 'object') {
-    return { ok: false, code: 'INVALID_CHALLENGE', error: 'Authentication response is missing.' };
+    return { ok: false, code: 'INVALID_CHALLENGE', error: 'Authentication response is missing.' }
   }
 
   if (result.scheme !== BROWSER_CONNECT_AUTH_TAG) {
@@ -113,7 +128,7 @@ export function verifyAuthResponse(
       ok: false,
       code: 'INVALID_SCHEME',
       error: `Expected scheme "${BROWSER_CONNECT_AUTH_TAG}", received "${String(result.scheme)}".`,
-    };
+    }
   }
 
   if (typeof result.pubkey !== 'string' || !LOWER_HEX_64_RE.test(result.pubkey)) {
@@ -121,7 +136,7 @@ export function verifyAuthResponse(
       ok: false,
       code: 'INVALID_PUBKEY',
       error: 'Public key must be a 64-character lowercase hex BIP-340 x-only key.',
-    };
+    }
   }
 
   if (typeof result.signature !== 'string' || !LOWER_HEX_128_RE.test(result.signature)) {
@@ -129,20 +144,20 @@ export function verifyAuthResponse(
       ok: false,
       code: 'INVALID_SIGNATURE_FORMAT',
       error: 'Signature must be a 128-character lowercase hex BIP-340 Schnorr signature.',
-    };
+    }
   }
 
-  let expectedOrigin: string;
-  let responseOrigin: string;
+  let expectedOrigin: string
+  let responseOrigin: string
   try {
-    expectedOrigin = normalizeAuthOrigin(expected.origin);
-    responseOrigin = normalizeAuthOrigin(result.origin);
+    expectedOrigin = normalizeAuthOrigin(expected.origin)
+    responseOrigin = normalizeAuthOrigin(result.origin)
   } catch (err) {
     return {
       ok: false,
       code: 'ORIGIN_MISMATCH',
       error: err instanceof Error ? err.message : 'Invalid authentication origin.',
-    };
+    }
   }
 
   if (responseOrigin !== expectedOrigin) {
@@ -150,7 +165,7 @@ export function verifyAuthResponse(
       ok: false,
       code: 'ORIGIN_MISMATCH',
       error: `Origin mismatch: expected "${expectedOrigin}", got "${responseOrigin}".`,
-    };
+    }
   }
 
   if (expected.nonce !== undefined && result.nonce !== expected.nonce) {
@@ -158,7 +173,7 @@ export function verifyAuthResponse(
       ok: false,
       code: 'NONCE_MISMATCH',
       error: 'Authentication nonce does not match expected challenge.',
-    };
+    }
   }
 
   if (expected.action !== undefined && result.action !== expected.action) {
@@ -166,7 +181,7 @@ export function verifyAuthResponse(
       ok: false,
       code: 'ACTION_MISMATCH',
       error: `Action mismatch: expected "${expected.action}", got "${String(result.action)}".`,
-    };
+    }
   }
 
   if (expected.issuedAt !== undefined && result.issuedAt !== expected.issuedAt) {
@@ -174,7 +189,7 @@ export function verifyAuthResponse(
       ok: false,
       code: 'TIMESTAMP_MISMATCH',
       error: 'Authentication issuedAt does not match expected challenge.',
-    };
+    }
   }
 
   if (expected.expiresAt !== undefined && result.expiresAt !== expected.expiresAt) {
@@ -182,10 +197,13 @@ export function verifyAuthResponse(
       ok: false,
       code: 'TIMESTAMP_MISMATCH',
       error: 'Authentication expiresAt does not match expected challenge.',
-    };
+    }
   }
 
-  let digest: Uint8Array;
+  let digest: Uint8Array
+  let expiresAtMs: number
+  let chainAddresses: Readonly<Record<string, string>> | undefined
+  let customerInfo: Readonly<CustomerInfoPayload> | undefined
   try {
     digest = hashAuthChallenge({
       origin: responseOrigin,
@@ -193,13 +211,16 @@ export function verifyAuthResponse(
       issuedAt: result.issuedAt,
       expiresAt: result.expiresAt,
       action: result.action,
-    });
+    })
+    expiresAtMs = parseTimestamp(result.expiresAt)
+    chainAddresses = validateChainAddresses(result.chainAddresses)
+    customerInfo = validateCustomerInfo(result.customerInfo)
   } catch (err) {
     return {
       ok: false,
       code: 'INVALID_CHALLENGE',
       error: err instanceof Error ? err.message : 'Invalid authentication challenge.',
-    };
+    }
   }
 
   const nowMs =
@@ -207,21 +228,20 @@ export function verifyAuthResponse(
       ? expected.now.getTime()
       : typeof expected.now === 'number'
         ? expected.now
-        : Date.now();
-  const expiresAtMs = Date.parse(result.expiresAt);
+        : Date.now()
   if (nowMs > expiresAtMs) {
     return {
       ok: false,
       code: 'EXPIRED',
       error: 'Authentication challenge has expired.',
-    };
+    }
   }
 
-  let valid = false;
+  let valid = false
   try {
-    valid = schnorr.verify(hexToBytes(result.signature), digest, hexToBytes(result.pubkey));
+    valid = schnorr.verify(hexToBytes(result.signature), digest, hexToBytes(result.pubkey))
   } catch {
-    valid = false;
+    valid = false
   }
 
   if (!valid) {
@@ -229,7 +249,7 @@ export function verifyAuthResponse(
       ok: false,
       code: 'SIGNATURE_INVALID',
       error: 'BIP-340 Schnorr signature verification failed.',
-    };
+    }
   }
 
   return {
@@ -241,5 +261,7 @@ export function verifyAuthResponse(
     expiresAt: result.expiresAt,
     action: result.action,
     digestHex: bytesToHex(digest),
-  };
+    ...(chainAddresses === undefined ? {} : { chainAddresses }),
+    ...(customerInfo === undefined ? {} : { customerInfo }),
+  }
 }

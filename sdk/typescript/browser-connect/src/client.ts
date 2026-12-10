@@ -1,563 +1,74 @@
-import { validateAuthNonce } from './challenge.js';
-import {
-  ALLOWED_AUTH_ACTIONS,
+// Relying-party browser entry point (`@givelotus/browser-connect/client`).
+
+export {
+  WalletConnectClientError,
+  createLotusAuthUri,
+  createWalletConnectMessages,
+  disconnectWallet,
+  requestWalletAuth,
+  type WalletAuthChallengeInput,
+  type WalletAuthOptions,
+  type WalletConnectErrorCode,
+  type WalletConnectTransport,
+  type WalletDisconnectOptions,
+  type WalletOffer,
+} from './auth-client.js'
+
+export { authenticate, connectWallet, fulfillIntent, pay } from './session-client.js'
+
+export {
+  DEFAULT_AUTH_UNIVERSAL_BASE,
+  DEFAULT_PAYMENT_UNIVERSAL_BASE,
+  DEFAULT_UNIVERSAL_LINK_ORIGIN,
+  MAX_UNIVERSAL_LINK_BYTES,
+  MAX_UNIVERSAL_TTL_MS,
+  buildAuthUniversalLink,
+  buildPaymentUniversalLink,
+  parseAuthFragmentResponse,
+  type BuildAuthUniversalLinkOptions,
+  type BuildPaymentUniversalLinkOptions,
+  type ParsedAuthFragmentResponse,
+  type UniversalAuthAction,
+  type UniversalDestinationKind,
+  type UniversalResponseMode,
+} from './universal-links.js'
+
+export {
+  BROWSER_CONNECT_AUTH_SCHEME,
+  BROWSER_CONNECT_AUTH_TAG,
   BROWSER_CONNECT_PROTOCOL,
+  CAIP2_CHAINS,
+  CUSTOMER_INFO_FIELDS,
+  LOTUS_MAINNET_CAIP2,
+  LOTUS_REGTEST_CAIP2,
+  LOTUS_TESTNET_CAIP2,
+  type AuthAction,
+  type CustomerInfoField,
+  type CustomerInfoPayload,
+  type CustomerShippingAddress,
+  type RequestedCustomerInfo,
+  type WalletAuthenticateAction,
+  type WalletAuthenticateResult,
+} from './protocol.js'
+
+export {
+  ALLOWED_AUTH_ACTIONS,
   BrowserConnectError,
+  type BrowserConnectErrorCode,
   type BrowserConnectSession,
   type BrowserConnectWindowTarget,
   type ConnectWalletOptions,
   type FulfillIntentOptions,
   type HandshakeAck,
-  type PaymentIntentPayload,
+  type HandshakeInitMessage,
   type PayOptions,
+  type PaymentIntentPayload,
   type RequestOptions,
-  type WalletAuthenticateAction,
   type WalletAuthenticateOptions,
   type WalletAuthenticateRequest,
-  type WalletAuthenticateResult,
+  type WalletAuthenticateResponse,
   type WalletFulfillIntentRequest,
+  type WalletFulfillIntentResponse,
   type WalletFulfillIntentResult,
-} from './types.js';
-
-const DEFAULT_HANDSHAKE_TIMEOUT_MS = 3_000;
-const DEFAULT_REQUEST_TIMEOUT_MS = 90_000;
-const DEFAULT_AUTH_TTL_MS = 5 * 60_000;
-const MAX_MEMO_CHARS = 140;
-const MAX_STATEMENT_CHARS = 280;
-
-function generateRequestId(): string {
-  if (typeof globalThis.crypto?.randomUUID === 'function') {
-    return globalThis.crypto.randomUUID();
-  }
-  const bytes = new Uint8Array(16);
-  if (typeof globalThis.crypto?.getRandomValues === 'function') {
-    globalThis.crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i += 1) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
-  }
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-function normalizeAmountAtoms(value: bigint | string | number | undefined): bigint {
-  if (typeof value === 'bigint') {
-    if (value <= 0n) {
-      throw new BrowserConnectError('INVALID_REQUEST', 'Payment amount must be greater than zero.');
-    }
-    return value;
-  }
-  if (typeof value === 'number') {
-    if (!Number.isSafeInteger(value) || value <= 0) {
-      throw new BrowserConnectError(
-        'INVALID_REQUEST',
-        'Numeric payment amount must be a positive safe integer in base units.',
-      );
-    }
-    return BigInt(value);
-  }
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
-    const parsed = BigInt(value.trim());
-    if (parsed <= 0n) {
-      throw new BrowserConnectError('INVALID_REQUEST', 'Payment amount must be greater than zero.');
-    }
-    return parsed;
-  }
-  throw new BrowserConnectError(
-    'INVALID_REQUEST',
-    'Payment amount (amount or amountAtoms) must be a positive integer in chain base units.',
-  );
-}
-
-function buildAuthenticateRequest(
-  id: string,
-  options: WalletAuthenticateOptions,
-): WalletAuthenticateRequest {
-  let nonce: string;
-  try {
-    nonce = validateAuthNonce(options.nonce);
-  } catch (err) {
-    throw new BrowserConnectError(
-      'INVALID_REQUEST',
-      err instanceof Error ? err.message : 'Invalid authentication nonce.',
-    );
-  }
-
-  const nowMs = Date.now();
-  const issuedAt = options.issuedAt ?? new Date(nowMs).toISOString();
-  const issuedAtMs = Date.parse(issuedAt);
-  if (Number.isNaN(issuedAtMs)) {
-    throw new BrowserConnectError('INVALID_REQUEST', 'issuedAt must be a valid RFC 3339 timestamp.');
-  }
-
-  const expiresAt = options.expiresAt ?? new Date(issuedAtMs + DEFAULT_AUTH_TTL_MS).toISOString();
-  const expiresAtMs = Date.parse(expiresAt);
-  if (Number.isNaN(expiresAtMs) || expiresAtMs <= issuedAtMs) {
-    throw new BrowserConnectError(
-      'INVALID_REQUEST',
-      'expiresAt must be a valid RFC 3339 timestamp after issuedAt.',
-    );
-  }
-
-  const action: WalletAuthenticateAction = options.action ?? 'login';
-  if (!ALLOWED_AUTH_ACTIONS.includes(action)) {
-    throw new BrowserConnectError('INVALID_REQUEST', `Unsupported authentication action: ${String(action)}`);
-  }
-
-  if (options.statement !== undefined && options.statement.length > MAX_STATEMENT_CHARS) {
-    throw new BrowserConnectError(
-      'INVALID_REQUEST',
-      `Authentication statement must be at most ${MAX_STATEMENT_CHARS} characters.`,
-    );
-  }
-
-  const request: WalletAuthenticateRequest = {
-    protocol: BROWSER_CONNECT_PROTOCOL,
-    id,
-    method: 'wallet_authenticate',
-    nonce,
-    issuedAt,
-    expiresAt,
-    action,
-  };
-  if (options.statement !== undefined) request.statement = options.statement;
-  if (options.requestedChains !== undefined) request.requestedChains = options.requestedChains;
-  if (options.requestedCustomerInfo !== undefined) {
-    request.requestedCustomerInfo = options.requestedCustomerInfo;
-  }
-  return request;
-}
-
-function buildPaymentIntent(options: PayOptions): PaymentIntentPayload {
-  const recipient = (options.recipient ?? options.to ?? '').trim();
-  if (recipient.length === 0) {
-    throw new BrowserConnectError('INVALID_REQUEST', 'Payment recipient (to or recipient) is required.');
-  }
-  const amountAtoms = normalizeAmountAtoms(options.amountAtoms ?? options.amount);
-  if (options.memo !== undefined && options.memo.length > MAX_MEMO_CHARS) {
-    throw new BrowserConnectError(
-      'INVALID_REQUEST',
-      `Payment memo must be at most ${MAX_MEMO_CHARS} characters.`,
-    );
-  }
-
-  const intent: PaymentIntentPayload = {
-    kind: 'payment',
-    recipient,
-    amountAtoms,
-  };
-  if (options.asset !== undefined) intent.asset = options.asset;
-  if (options.memo !== undefined) intent.memo = options.memo;
-  if (options.orderId !== undefined) intent.orderId = options.orderId;
-  if (options.expiresAt !== undefined) intent.expiresAt = options.expiresAt;
-  return intent;
-}
-
-function buildFulfillIntentRequest(
-  id: string,
-  options: FulfillIntentOptions,
-): WalletFulfillIntentRequest {
-  if (typeof options.caip2 !== 'string' || !options.caip2.includes(':')) {
-    throw new BrowserConnectError('INVALID_REQUEST', 'A valid CAIP-2 chain identifier (caip2) is required.');
-  }
-  const request: WalletFulfillIntentRequest = {
-    protocol: BROWSER_CONNECT_PROTOCOL,
-    id,
-    method: 'wallet_fulfillIntent',
-    caip2: options.caip2,
-    intent: options.intent,
-  };
-  if (options.broadcast !== undefined) request.broadcast = options.broadcast;
-  if (options.requestedCustomerInfo !== undefined) {
-    request.requestedCustomerInfo = options.requestedCustomerInfo;
-  }
-  return request;
-}
-
-function extractErrorMessage(error: unknown, fallback: string): string {
-  if (typeof error === 'string' && error.trim().length > 0) return error;
-  if (error && typeof error === 'object' && 'message' in error) {
-    const message = (error as { message?: unknown }).message;
-    if (typeof message === 'string' && message.trim().length > 0) return message;
-  }
-  return fallback;
-}
-
-function resolveWindowTarget(options: ConnectWalletOptions): BrowserConnectWindowTarget {
-  if (options.targetWindow) return options.targetWindow;
-  if (typeof window === 'undefined' || typeof window.postMessage !== 'function') {
-    throw new BrowserConnectError(
-      'UNSUPPORTED_ENVIRONMENT',
-      'browser-connect/1 requires a browser window with MessageChannel support.',
-    );
-  }
-  return window;
-}
-
-interface PendingRequest {
-  resolve: (value: unknown) => void;
-  reject: (error: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
-}
-
-/**
- * Establish a stealth `browser-connect/1` `MessageChannel` session with a
- * compliant browser wallet extension (such as Vase).
- */
-export function connectWallet(options: ConnectWalletOptions = {}): Promise<BrowserConnectSession> {
-  const targetWindow = resolveWindowTarget(options);
-  const timeoutMs = options.timeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
-  const defaultRequestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
-  const targetOrigin = options.origin ?? targetWindow.location.origin;
-  const requestedChains = options.requestedChains ?? [];
-
-  let channel: MessageChannel;
-  try {
-    channel = options.createMessageChannel
-      ? options.createMessageChannel()
-      : new MessageChannel();
-  } catch (err) {
-    return Promise.reject(
-      new BrowserConnectError(
-        'UNSUPPORTED_ENVIRONMENT',
-        'MessageChannel is not available in this environment.',
-        err,
-      ),
-    );
-  }
-
-  const port = channel.port1;
-
-  return new Promise<BrowserConnectSession>((resolveHandshake, rejectHandshake) => {
-    let handshakeComplete = false;
-    let isClosed = false;
-    const pending = new Map<string, PendingRequest>();
-    const closeListeners = new Set<(reason?: string) => void>();
-
-    const cleanupPort = () => {
-      try {
-        port.onmessage = null;
-        port.onmessageerror = null;
-        port.close();
-      } catch {
-        // Ignore already-closed port errors.
-      }
-    };
-
-    const closeSession = (reason?: string) => {
-      if (isClosed) return;
-      isClosed = true;
-      for (const [id, entry] of pending) {
-        clearTimeout(entry.timer);
-        pending.delete(id);
-        entry.reject(
-          new BrowserConnectError(
-            'CONNECTION_CLOSED',
-            reason ?? 'Wallet connection closed before completing the request.',
-          ),
-        );
-      }
-      cleanupPort();
-      for (const listener of closeListeners) {
-        try {
-          listener(reason);
-        } catch {
-          // Isolate listener errors.
-        }
-      }
-      closeListeners.clear();
-    };
-
-    const handshakeTimer = setTimeout(() => {
-      if (handshakeComplete || isClosed) return;
-      isClosed = true;
-      cleanupPort();
-      rejectHandshake(
-        new BrowserConnectError(
-          'HANDSHAKE_TIMEOUT',
-          'Timed out waiting for a browser-connect/1 wallet handshake-ack. Ensure the wallet extension is installed and invoked from a user gesture.',
-        ),
-      );
-    }, timeoutMs);
-
-    const createSession = (metadata: HandshakeAck): BrowserConnectSession => {
-      const request = <TResult = unknown>(
-        payload: Record<string, unknown>,
-        reqOptions?: RequestOptions,
-      ): Promise<TResult> => {
-        if (isClosed) {
-          return Promise.reject(
-            new BrowserConnectError('CONNECTION_CLOSED', 'Wallet session is closed.'),
-          );
-        }
-        const id =
-          typeof payload.id === 'string' && payload.id.length > 0
-            ? payload.id
-            : generateRequestId();
-        const envelope = {
-          ...payload,
-          protocol: BROWSER_CONNECT_PROTOCOL,
-          id,
-        };
-        const reqTimeoutMs = reqOptions?.timeoutMs ?? defaultRequestTimeoutMs;
-
-        return new Promise<TResult>((resolve, reject) => {
-          const timer = setTimeout(() => {
-            pending.delete(id);
-            reject(
-              new BrowserConnectError(
-                'REQUEST_TIMEOUT',
-                `Wallet request "${String(payload.method ?? 'unknown')}" timed out after ${reqTimeoutMs}ms.`,
-              ),
-            );
-          }, reqTimeoutMs);
-
-          pending.set(id, {
-            resolve: resolve as (value: unknown) => void,
-            reject,
-            timer,
-          });
-
-          try {
-            port.postMessage(envelope);
-          } catch (err) {
-            clearTimeout(timer);
-            pending.delete(id);
-            reject(
-              new BrowserConnectError(
-                'CONNECTION_CLOSED',
-                'Failed to send request over MessagePort.',
-                err,
-              ),
-            );
-          }
-        });
-      };
-
-      const fulfillIntentMethod = (
-        intentOptions: FulfillIntentOptions,
-      ): Promise<WalletFulfillIntentResult> => {
-        const id = generateRequestId();
-        const req = buildFulfillIntentRequest(id, intentOptions);
-        return request<WalletFulfillIntentResult>(
-          req as unknown as Record<string, unknown>,
-          { timeoutMs: intentOptions.timeoutMs },
-        );
-      };
-
-      return {
-        protocol: BROWSER_CONNECT_PROTOCOL,
-        metadata,
-        get closed() {
-          return isClosed;
-        },
-        request,
-        authenticate(authOptions: WalletAuthenticateOptions): Promise<WalletAuthenticateResult> {
-          const id = generateRequestId();
-          const req = buildAuthenticateRequest(id, authOptions);
-          return request<WalletAuthenticateResult>(
-            req as unknown as Record<string, unknown>,
-            { timeoutMs: authOptions.timeoutMs },
-          );
-        },
-        pay(payOptions: PayOptions): Promise<WalletFulfillIntentResult> {
-          const intent = buildPaymentIntent(payOptions);
-          return fulfillIntentMethod({
-            caip2: payOptions.caip2,
-            intent,
-            broadcast: payOptions.broadcast,
-            requestedCustomerInfo: payOptions.requestedCustomerInfo,
-            timeoutMs: payOptions.timeoutMs,
-          });
-        },
-        fulfillIntent: fulfillIntentMethod,
-        close() {
-          closeSession('Session closed by client.');
-        },
-        onClose(callback: (reason?: string) => void): () => void {
-          if (isClosed) {
-            callback('Session already closed.');
-            return () => {};
-          }
-          closeListeners.add(callback);
-          return () => {
-            closeListeners.delete(callback);
-          };
-        },
-      };
-    };
-
-    port.onmessage = (event: MessageEvent) => {
-      const data = event?.data as Record<string, unknown> | undefined;
-      if (!data || data.protocol !== BROWSER_CONNECT_PROTOCOL) return;
-
-      if (!handshakeComplete) {
-        if (data.type === 'handshake-ack') {
-          handshakeComplete = true;
-          clearTimeout(handshakeTimer);
-          resolveHandshake(createSession(data as HandshakeAck));
-          return;
-        }
-        if (data.type === 'handshake-error') {
-          clearTimeout(handshakeTimer);
-          isClosed = true;
-          cleanupPort();
-          rejectHandshake(
-            new BrowserConnectError(
-              'HANDSHAKE_REJECTED',
-              extractErrorMessage(data.error, 'Wallet rejected the browser-connect/1 handshake.'),
-              data.error,
-            ),
-          );
-          return;
-        }
-        if (data.type === 'connection-closed') {
-          clearTimeout(handshakeTimer);
-          isClosed = true;
-          cleanupPort();
-          rejectHandshake(
-            new BrowserConnectError(
-              'CONNECTION_CLOSED',
-              'Wallet closed the connection during handshake.',
-            ),
-          );
-          return;
-        }
-        return;
-      }
-
-      if (data.type === 'connection-closed') {
-        closeSession('Wallet closed the connection.');
-        return;
-      }
-
-      if (typeof data.id === 'string') {
-        const entry = pending.get(data.id);
-        if (!entry) return;
-        clearTimeout(entry.timer);
-        pending.delete(data.id);
-        if (data.error !== undefined && data.error !== null) {
-          entry.reject(
-            new BrowserConnectError(
-              'WALLET_ERROR',
-              extractErrorMessage(data.error, 'Wallet rejected the request.'),
-              data.error,
-            ),
-          );
-        } else {
-          entry.resolve(data.result);
-        }
-      }
-    };
-
-    port.onmessageerror = () => {
-      if (!handshakeComplete) {
-        clearTimeout(handshakeTimer);
-        isClosed = true;
-        cleanupPort();
-        rejectHandshake(
-          new BrowserConnectError(
-            'INVALID_RESPONSE',
-            'Failed to deserialize wallet handshake message.',
-          ),
-        );
-      } else {
-        closeSession('MessagePort deserialization error.');
-      }
-    };
-
-    if (typeof port.start === 'function') {
-      port.start();
-    }
-
-    try {
-      targetWindow.postMessage(
-        {
-          protocol: BROWSER_CONNECT_PROTOCOL,
-          type: 'handshake-init',
-          requestedChains,
-        },
-        targetOrigin,
-        [channel.port2],
-      );
-    } catch (err) {
-      clearTimeout(handshakeTimer);
-      isClosed = true;
-      cleanupPort();
-      rejectHandshake(
-        new BrowserConnectError(
-          'UNSUPPORTED_ENVIRONMENT',
-          'Failed to post browser-connect/1 handshake-init message.',
-          err,
-        ),
-      );
-    }
-  });
-}
-
-/**
- * One-shot helper: open a stealth `browser-connect/1` session, run
- * `wallet_authenticate`, and close the session.
- */
-export async function authenticate(
-  options: WalletAuthenticateOptions & ConnectWalletOptions,
-): Promise<WalletAuthenticateResult> {
-  const session = await connectWallet({
-    timeoutMs: options.timeoutMs,
-    requestTimeoutMs: options.requestTimeoutMs,
-    origin: options.origin,
-    requestedChains: options.requestedChains,
-    targetWindow: options.targetWindow,
-    createMessageChannel: options.createMessageChannel,
-  });
-  try {
-    return await session.authenticate(options);
-  } finally {
-    session.close();
-  }
-}
-
-/**
- * One-shot helper: open a stealth `browser-connect/1` session, submit a
- * chain-agnostic payment intent (`wallet_fulfillIntent` with `kind: "payment"`),
- * and close the session.
- */
-export async function pay(
-  options: PayOptions & ConnectWalletOptions,
-): Promise<WalletFulfillIntentResult> {
-  const session = await connectWallet({
-    timeoutMs: options.timeoutMs,
-    requestTimeoutMs: options.requestTimeoutMs,
-    origin: options.origin,
-    requestedChains: options.requestedChains ?? [options.caip2],
-    targetWindow: options.targetWindow,
-    createMessageChannel: options.createMessageChannel,
-  });
-  try {
-    return await session.pay(options);
-  } finally {
-    session.close();
-  }
-}
-
-/**
- * One-shot helper: open a stealth `browser-connect/1` session, submit a
- * `wallet_fulfillIntent` request, and close the session.
- */
-export async function fulfillIntent(
-  options: FulfillIntentOptions & ConnectWalletOptions,
-): Promise<WalletFulfillIntentResult> {
-  const session = await connectWallet({
-    timeoutMs: options.timeoutMs,
-    requestTimeoutMs: options.requestTimeoutMs,
-    origin: options.origin,
-    requestedChains: options.requestedChains ?? [options.caip2],
-    targetWindow: options.targetWindow,
-    createMessageChannel: options.createMessageChannel,
-  });
-  try {
-    return await session.fulfillIntent(options);
-  } finally {
-    session.close();
-  }
-}
+  type WalletIntentPayload,
+} from './types.js'

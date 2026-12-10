@@ -838,8 +838,10 @@ decouples server-side authentication sessions from wallet availability:
 
 Implementations of `browser-connect-auth/1` (both wallet signers and relying
 party verifiers) MUST reproduce the following deterministic end-to-end test
-vector. Signing uses BIP-340 with 32 zero bytes of auxiliary randomness
-(`aux_rand = 00..00`) so the signature is 100% reproducible across languages:
+vectors. Signing uses BIP-340 with 32 zero bytes of auxiliary randomness
+(`aux_rand = 00..00`) so signatures are 100% reproducible across languages:
+
+#### Vector 1: 64-byte BIP-39 master seed
 
 ```text
 seed (64 bytes hex)   = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f
@@ -865,6 +867,39 @@ action:login
 challenge_digest      = f4cabba396ba0e43a446965cbb6cdc69135b6097125502bcd9fc6034395a0978
 aux_rand (32 bytes)   = 0000000000000000000000000000000000000000000000000000000000000000
 signature (64 bytes)  = c065e3f7d2b1dda7d0fa10f6f6d4a877610dd25233b9e6303ac8e89af660b5c86b1f691b14be533f029bd184cea9cc661cf927fc0626d799aa5cf9f59eab5d2f
+```
+
+#### Vector 2: 32-byte `root32` master seed (Codex32 / cross-wallet parity)
+
+Wallets deriving from a 32-byte raw master seed (`root32`, e.g. Codex32) MUST
+pass the 32 raw bytes directly to BIP-32 `"Bitcoin seed"` master key derivation
+(without any wallet-specific intermediate HKDF) so identical `root32` bytes yield
+the exact same per-origin `pubkey` across Vase, Rapture, and third-party wallets:
+
+```text
+seed (32 bytes hex)   = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+origin                = https://example.org
+index                 = 0
+derivation_path       = m/13'/1487562129'/1744981026'/2145194563'/2089401305'
+privkey (test only)   = 5625fa4f6c532fba755a3013e48ad20c37804f5e09d65de555b2ad6d52976903
+pubkey (BIP-340 x)    = afbbb2a2f08df17c870ca2ad8edea6e0a7c6a5b1c0cda94b588dbb7534bc7d8e
+
+nonce                 = r0ot32_Test-Nonce_0123456789abcdef012345678
+issuedAt              = 2026-12-08T00:00:00Z
+expiresAt             = 2026-12-08T00:05:00Z
+action                = login
+
+canonical_challenge   =
+browser-connect-auth/1
+origin:https://example.org
+nonce:r0ot32_Test-Nonce_0123456789abcdef012345678
+issuedAt:2026-12-08T00:00:00Z
+expiresAt:2026-12-08T00:05:00Z
+action:login
+
+challenge_digest      = dea092c32ade201e1d0406e345bfa4e358c9230e7a45a3d97f48e9d19eda51e6
+aux_rand (32 bytes)   = 0000000000000000000000000000000000000000000000000000000000000000
+signature (64 bytes)  = b48f6341eb49ee75b823f36ed396cc4e0695b313c7f272016bd460f063405f726992242034ba8bd8570db3678411ff6d6fed06fad16be6962e999b9f043f5ce3
 ```
 
 ## Mobile Universal Links, Deep Links, and Callback Transport

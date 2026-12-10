@@ -1,7 +1,7 @@
 {
   "name": "@givelotus/browser-connect",
-  "version": "0.1.0",
-  "description": "Zero-dependency browser-connect/1 client for stealth MessageChannel wallet sessions, Sign in with Vase (browser-connect-auth/1), and Buy with Vase payments.",
+  "version": "0.2.0",
+  "description": "Brand- and chain-neutral browser-connect/1 SDK for stealth MessageChannel wallet sessions, SLIP-0013/BIP-340 authentication (browser-connect-auth/1), Universal Links, and turnkey server verification.",
   "license": "MIT",
   "homepage": "https://lotus.net/developers/",
   "bugs": {
@@ -21,40 +21,70 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./client": {
+      "import": {
+        "types": "./dist/client.d.ts",
+        "default": "./dist/client.js"
+      },
+      "require": {
+        "types": "./dist/cjs/client.d.ts",
+        "default": "./dist/cjs/client.js"
+      }
+    },
+    "./wallet": {
+      "import": {
+        "types": "./dist/wallet-entry.d.ts",
+        "default": "./dist/wallet-entry.js"
+      },
+      "require": {
+        "types": "./dist/cjs/wallet-entry.d.ts",
+        "default": "./dist/cjs/wallet-entry.js"
+      }
+    },
+    "./server": {
+      "import": {
+        "types": "./dist/server.d.ts",
+        "default": "./dist/server.js"
+      },
+      "require": {
+        "types": "./dist/cjs/server.d.ts",
+        "default": "./dist/cjs/server.js"
+      }
     },
     "./verify": {
-      "types": "./dist/verify.d.ts",
-      "import": "./dist/verify.js",
-      "default": "./dist/verify.js"
+      "import": {
+        "types": "./dist/verify.d.ts",
+        "default": "./dist/verify.js"
+      },
+      "require": {
+        "types": "./dist/cjs/verify.d.ts",
+        "default": "./dist/cjs/verify.js"
+      }
     }
   },
   "files": [
     "dist",
     "README.md"
   ],
-  "peerDependencies": {
-    "@noble/curves": "^1.9.1",
-    "@noble/hashes": "^1.8.0"
-  },
-  "peerDependenciesMeta": {
-    "@noble/curves": {
-      "optional": true
-    },
-    "@noble/hashes": {
-      "optional": true
-    }
+  "dependencies": {
+    "@noble/curves": "1.9.1",
+    "@noble/hashes": "1.8.0"
   },
   "devDependencies": {
-    "@noble/curves": "1.9.1",
-    "@noble/hashes": "1.8.0",
     "typescript": "^5.9.3"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json --pretty false",
-    "typecheck": "tsc -p tsconfig.json --noEmit --pretty false",
+    "build": "tsc -p tsconfig.json --pretty false && tsc -p tsconfig.cjs.json --pretty false && node scripts/cjs-package-marker.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit --pretty false && tsc -p tsconfig.cjs.json --noEmit --pretty false",
     "test": "npm run build && node --test test/*.test.mjs"
   }
 }

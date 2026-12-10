@@ -1,0 +1,857 @@
+// browser-connect/1 Core primitive 3: `wallet_authenticate` (`browser-connect-auth/1`)
+// (docs/lotus/browser-connect.md).
+
+import { sha256 } from '@noble/hashes/sha256.js'
+
+import {
+  assertExactObject,
+  assertPlainRecord,
+  DEFAULT_MAX_JSON_BYTES,
+  parseStrictJson,
+  StrictJsonError,
+} from './strict-json.js'
+
+export const BROWSER_CONNECT_PROTOCOL = 'browser-connect/1' as const
+export const BROWSER_CONNECT_AUTH_SCHEME = 'browser-connect-auth/1' as const
+export const BROWSER_CONNECT_AUTH_TAG = BROWSER_CONNECT_AUTH_SCHEME
+
+export const LOTUS_MAINNET_CAIP2 = 'bip122:000000000abc0cde58ee7e919d3d4de1' as const
+export const LOTUS_TESTNET_CAIP2 = 'bip122:00000000080a6c9633aae9d24b9acda1' as const
+export const LOTUS_REGTEST_CAIP2 = 'bip122:b585aa892e1c53863bcb5810074a187f' as const
+
+export const CAIP2_CHAINS = Object.freeze({
+  LOTUS_MAINNET: LOTUS_MAINNET_CAIP2,
+  LOTUS_TESTNET: LOTUS_TESTNET_CAIP2,
+  LOTUS_REGTEST: LOTUS_REGTEST_CAIP2,
+  BITCOIN_MAINNET: 'bip122:000000000019d6689c085ae165831e93',
+  ETHEREUM_MAINNET: 'eip155:1',
+  SOLANA_MAINNET: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+} as const)
+
+export const AUTH_METHODS = Object.freeze([
+  'wallet_authenticate',
+  'wallet_disconnect',
+] as const)
+export type AuthMethod = (typeof AUTH_METHODS)[number]
+
+export const AUTH_ACTIONS = Object.freeze(['login', 'signup', 'link'] as const)
+export type AuthAction = (typeof AUTH_ACTIONS)[number]
+export type WalletAuthenticateAction = AuthAction
+
+export const CUSTOMER_INFO_FIELDS = Object.freeze([
+  'name',
+  'email',
+  'phone',
+  'shippingAddress',
+] as const)
+export type CustomerInfoField = (typeof CUSTOMER_INFO_FIELDS)[number]
+
+export const AUTH_DEFAULT_TTL_MS = 5 * 60 * 1000
+export const AUTH_MAX_LIFETIME_MS = 10 * 60 * 1000
+export const AUTH_FUTURE_SKEW_MS = 60 * 1000
+export const AUTH_STATEMENT_MAX_LENGTH = 280
+export const GRANT_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000
+
+export const AUTH_NONCE_RE = /^[A-Za-z0-9_-]{32,128}$/
+const REQUEST_ID_RE = /^[A-Za-z0-9_-]{1,80}$/
+const RFC3339_UTC_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?Z$/
+const CAIP2_RE = /^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,64}$/
+const FORBIDDEN_TEXT_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/
+const DEPRECATED_CAIP2_SHORTHANDS: ReadonlySet<string> = new Set(['bip122:lotus'])
+
+export type WalletConnectProtocolErrorCode =
+  | 'user_rejected'
+  | 'expired'
+  | 'wallet_locked'
+  | 'origin_mismatch'
+  | 'invalid_request'
+  | 'unsupported_method'
+  | 'unauthorized'
+  | 'disconnected'
+  | 'account_unsupported'
+  | 'busy'
+
+export type WalletConnectErrorCode =
+  | WalletConnectProtocolErrorCode
+  | 'unavailable'
+  | 'popup_blocked'
+  | 'window_closed'
+
+/**
+ * Create localized/branded user-facing messages for all `WalletConnectErrorCode`
+ * values without hardcoding any single wallet brand.
+ */
+export function createWalletConnectMessages(
+  walletName = 'your wallet',
+): Readonly<Record<WalletConnectErrorCode, string>> {
+  const brand = walletName.trim() || 'your wallet'
+  return Object.freeze({
+    user_rejected: `The sign-in request was declined in ${brand}.`,
+    expired: 'The sign-in request expired. Please try again.',
+    wallet_locked: `${brand} is locked. Unlock ${brand} and try again.`,
+    origin_mismatch: 'This sign-in request does not belong to this website.',
+    invalid_request: `${brand} could not read this sign-in request.`,
+    unsupported_method: `This version of ${brand} does not support that request.`,
+    unauthorized: `This website is not signed in to ${brand}.`,
+    disconnected: `The connection to ${brand} closed.`,
+    account_unsupported: `This ${brand} account does not support browser sign-in yet. Follow the recovery steps in ${brand} and try again.`,
+    busy: `Another sign-in request is already in progress in ${brand}.`,
+    unavailable: `${brand} was not found. Install or open ${brand} and try again.`,
+    popup_blocked: `Your browser blocked the ${brand} window. Allow pop-ups for this site and try again.`,
+    window_closed: `The ${brand} window was closed before signing in.`,
+  })
+}
+
+export const WALLET_CONNECT_ERROR_MESSAGES: Readonly<Record<WalletConnectErrorCode, string>> =
+  createWalletConnectMessages()
+
+export const WALLET_CONNECT_PROTOCOL_ERROR_CODES: readonly WalletConnectProtocolErrorCode[] =
+  Object.freeze([
+    'user_rejected',
+    'expired',
+    'wallet_locked',
+    'origin_mismatch',
+    'invalid_request',
+    'unsupported_method',
+    'unauthorized',
+    'disconnected',
+    'account_unsupported',
+    'busy',
+  ] as const)
+
+export const WALLET_CONNECT_ERROR_CODES: readonly WalletConnectErrorCode[] = Object.freeze([
+  ...WALLET_CONNECT_PROTOCOL_ERROR_CODES,
+  'unavailable',
+  'popup_blocked',
+  'window_closed',
+] as const)
+
+export class WalletConnectError extends Error {
+  readonly code: WalletConnectProtocolErrorCode
+  constructor(code: WalletConnectProtocolErrorCode, message?: string) {
+    super(message ?? WALLET_CONNECT_ERROR_MESSAGES[code])
+    this.name = 'WalletConnectError'
+    this.code = code
+  }
+  toJSON(): { code: WalletConnectProtocolErrorCode; message: string } {
+    return { code: this.code, message: this.message }
+  }
+}
+
+export function isWalletConnectProtocolErrorCode(
+  code: unknown,
+): code is WalletConnectProtocolErrorCode {
+  return (
+    typeof code === 'string' &&
+    (WALLET_CONNECT_PROTOCOL_ERROR_CODES as readonly string[]).includes(code)
+  )
+}
+
+export function isWalletConnectErrorCode(code: unknown): code is WalletConnectErrorCode {
+  return (
+    typeof code === 'string' &&
+    (WALLET_CONNECT_ERROR_CODES as readonly string[]).includes(code)
+  )
+}
+
+const invalid = (message?: string) => new WalletConnectError('invalid_request', message)
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+export function isLoopbackOrigin(origin: string): boolean {
+  try {
+    const url = new URL(origin)
+    return url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname)
+  } catch {
+    return false
+  }
+}
+
+export function normalizeOrigin(input: unknown): string {
+  if (typeof input !== 'string' || input.length === 0 || input.length > 255) {
+    throw invalid('Invalid origin.')
+  }
+  let url: URL
+  try {
+    url = new URL(input)
+  } catch {
+    throw invalid('Invalid origin.')
+  }
+  const eligible =
+    url.protocol === 'https:' ||
+    (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname))
+  if (!eligible || url.origin === 'null' || url.origin !== input) {
+    throw invalid('Sign in requires an HTTPS website or a local development address.')
+  }
+  return url.origin
+}
+
+export function originDomain(origin: string): string {
+  return new URL(normalizeOrigin(origin)).host
+}
+
+/**
+ * Validate a canonical CAIP-2 chain identifier (rejecting deprecated shorthands
+ * such as `bip122:lotus`).
+ */
+export function validateCaip2ChainId(value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    !CAIP2_RE.test(value) ||
+    DEPRECATED_CAIP2_SHORTHANDS.has(value)
+  ) {
+    throw invalid(`Invalid or deprecated CAIP-2 chain identifier: ${String(value)}`)
+  }
+  return value
+}
+
+/**
+ * Format a Unix millisecond timestamp as a canonical integer-second RFC 3339
+ * UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ`).
+ */
+export function formatUtcTimestamp(ms: number): string {
+  if (!Number.isFinite(ms)) throw invalid('Invalid timestamp.')
+  const wholeSecondsMs = Math.floor(ms / 1000) * 1000
+  const iso = new Date(wholeSecondsMs).toISOString()
+  return iso.replace('.000Z', 'Z')
+}
+
+/**
+ * Parse a strict RFC 3339 UTC timestamp string with 0..6 fractional digits
+ * (e.g. `2026-12-08T00:00:00Z` or `2026-12-08T00:00:00.123456Z`).
+ * Rejects integer timestamps, timezone offsets, and invalid calendar dates.
+ */
+export function parseTimestamp(value: unknown): number {
+  if (typeof value !== 'string') throw invalid('Invalid timestamp.')
+  const match = RFC3339_UTC_RE.exec(value)
+  if (!match) throw invalid('Invalid timestamp.')
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const hour = Number(match[4])
+  const minute = Number(match[5])
+  const second = Number(match[6])
+  const frac = match[7] ?? ''
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    throw invalid('Invalid timestamp.')
+  }
+  const baseMs = Date.UTC(year, month - 1, day, hour, minute, second)
+  const check = new Date(baseMs)
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() + 1 !== month ||
+    check.getUTCDate() !== day ||
+    check.getUTCHours() !== hour ||
+    check.getUTCMinutes() !== minute ||
+    check.getUTCSeconds() !== second
+  ) {
+    throw invalid('Invalid calendar timestamp.')
+  }
+  const subMs = frac.length > 0 ? Number(frac.padEnd(3, '0').slice(0, 3)) : 0
+  return baseMs + subMs
+}
+
+export function validateNonce(value: unknown): string {
+  if (typeof value !== 'string' || !AUTH_NONCE_RE.test(value)) {
+    throw invalid('Invalid nonce.')
+  }
+  return value
+}
+
+export function validateStatement(value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.length > AUTH_STATEMENT_MAX_LENGTH ||
+    value.trim() !== value ||
+    FORBIDDEN_TEXT_RE.test(value)
+  ) {
+    throw invalid('Invalid statement.')
+  }
+  return value
+}
+
+export interface CustomerShippingAddress {
+  readonly line1: string
+  readonly line2?: string
+  readonly city: string
+  readonly region?: string
+  readonly postalCode: string
+  readonly country: string
+}
+
+export interface CustomerInfoPayload {
+  readonly name?: string
+  readonly email?: string
+  readonly phone?: string
+  readonly shippingAddress?: CustomerShippingAddress
+}
+
+export interface RequestedCustomerInfo {
+  readonly fields: readonly CustomerInfoField[]
+  readonly required?: readonly CustomerInfoField[]
+}
+
+export interface AuthChallengeFields {
+  readonly origin: string
+  readonly nonce: string
+  readonly issuedAt: string
+  readonly expiresAt: string
+  readonly action?: AuthAction
+}
+
+export interface WalletAuthenticateRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: 'wallet_authenticate'
+  readonly nonce: string
+  readonly issuedAt: string
+  readonly expiresAt: string
+  readonly action: AuthAction
+  readonly statement?: string
+  readonly requestedChains?: readonly string[]
+  readonly requestedCustomerInfo?: RequestedCustomerInfo
+}
+
+export interface WalletDisconnectRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: 'wallet_disconnect'
+}
+
+export type BrowserConnectAuthRequest = WalletAuthenticateRequest | WalletDisconnectRequest
+
+export interface WalletAuthenticateResult {
+  readonly scheme: typeof BROWSER_CONNECT_AUTH_SCHEME
+  readonly pubkey: string
+  readonly signature: string
+  readonly origin: string
+  readonly nonce: string
+  readonly issuedAt: string
+  readonly expiresAt: string
+  readonly action: AuthAction
+  /**
+   * Optional UNAUTHENTICATED, wallet-supplied chain addresses (`caip2 -> address`).
+   * Not covered by the 5-field BIP-340 challenge signature.
+   */
+  readonly chainAddresses?: Readonly<Record<string, string>>
+  /**
+   * Optional UNAUTHENTICATED, wallet-supplied customer profile metadata
+   * (`CUSTOMER_INFO_FIELDS` allowlist). Not covered by the 5-field BIP-340 challenge signature.
+   */
+  readonly customerInfo?: Readonly<CustomerInfoPayload>
+}
+
+export type BrowserConnectResponse<R = unknown> =
+  | { readonly protocol: typeof BROWSER_CONNECT_PROTOCOL; readonly id: string; readonly result: R }
+  | {
+      readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+      readonly id: string
+      readonly error: { readonly code: WalletConnectProtocolErrorCode; readonly message: string }
+    }
+
+const encoder = new TextEncoder()
+
+export function taggedHash(tag: string, message: string | Uint8Array): Uint8Array {
+  const tagDigest = sha256(encoder.encode(tag))
+  const payload = typeof message === 'string' ? encoder.encode(message) : message
+  const input = new Uint8Array(tagDigest.length * 2 + payload.length)
+  input.set(tagDigest, 0)
+  input.set(tagDigest, tagDigest.length)
+  input.set(payload, tagDigest.length * 2)
+  return sha256(input)
+}
+
+export function formatAuthChallenge(fields: AuthChallengeFields): string {
+  const origin = normalizeOrigin(fields.origin)
+  const nonce = validateNonce(fields.nonce)
+  const issued = parseTimestamp(fields.issuedAt)
+  const expires = parseTimestamp(fields.expiresAt)
+  if (expires <= issued) throw invalid('Expiration must be after issue time.')
+  if (expires - issued > AUTH_MAX_LIFETIME_MS) {
+    throw invalid('Sign-in requests may last at most 10 minutes.')
+  }
+  const action = fields.action ?? 'login'
+  if (!(AUTH_ACTIONS as readonly string[]).includes(action)) {
+    throw invalid('Invalid authentication action.')
+  }
+  return [
+    BROWSER_CONNECT_AUTH_SCHEME,
+    `origin:${origin}`,
+    `nonce:${nonce}`,
+    `issuedAt:${fields.issuedAt}`,
+    `expiresAt:${fields.expiresAt}`,
+    `action:${action}`,
+  ].join('\n')
+}
+
+export function authChallengeDigest(fields: AuthChallengeFields): Uint8Array {
+  return taggedHash(BROWSER_CONNECT_AUTH_SCHEME, formatAuthChallenge(fields))
+}
+
+function validateTextField(value: unknown, maxLen: number, label: string): string {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.length > maxLen ||
+    FORBIDDEN_TEXT_RE.test(value)
+  ) {
+    throw invalid(`Invalid ${label}.`)
+  }
+  return value
+}
+
+/**
+ * Validate optional unauthenticated `chainAddresses` (`caip2 -> address`).
+ * Rejects deprecated shorthands (e.g. `bip122:lotus`) and non-plain records.
+ */
+export function validateChainAddresses(
+  input: unknown,
+): Readonly<Record<string, string>> | undefined {
+  if (input === undefined) return undefined
+  let record: Record<string, unknown>
+  try {
+    record = assertPlainRecord(input, 'chainAddresses')
+  } catch (err) {
+    throw invalid(err instanceof Error ? err.message : 'Invalid chainAddresses.')
+  }
+  const keys = Object.keys(record)
+  if (keys.length === 0 || keys.length > 16) {
+    throw invalid('chainAddresses must contain between 1 and 16 entries.')
+  }
+  const out: Record<string, string> = Object.create(null)
+  for (const chainId of keys) {
+    validateCaip2ChainId(chainId)
+    out[chainId] = validateTextField(record[chainId], 256, `chainAddresses[${chainId}]`)
+  }
+  return Object.freeze(out)
+}
+
+/**
+ * Validate optional unauthenticated `customerInfo` strictly against
+ * `CUSTOMER_INFO_FIELDS` own-key allowlist.
+ */
+export function validateCustomerInfo(
+  input: unknown,
+): Readonly<CustomerInfoPayload> | undefined {
+  if (input === undefined) return undefined
+  let record: Record<string, unknown>
+  try {
+    record = assertExactObject(
+      input,
+      { optional: CUSTOMER_INFO_FIELDS },
+      'customerInfo',
+    )
+  } catch (err) {
+    throw invalid(err instanceof Error ? err.message : 'Invalid customerInfo.')
+  }
+  const out: {
+    name?: string
+    email?: string
+    phone?: string
+    shippingAddress?: CustomerShippingAddress
+  } = {}
+  if (record.name !== undefined) out.name = validateTextField(record.name, 256, 'customerInfo.name')
+  if (record.email !== undefined) out.email = validateTextField(record.email, 256, 'customerInfo.email')
+  if (record.phone !== undefined) out.phone = validateTextField(record.phone, 64, 'customerInfo.phone')
+  if (record.shippingAddress !== undefined) {
+    let addr: Record<string, unknown>
+    try {
+      addr = assertExactObject(
+        record.shippingAddress,
+        {
+          required: ['line1', 'city', 'postalCode', 'country'],
+          optional: ['line2', 'region'],
+        },
+        'customerInfo.shippingAddress',
+      )
+    } catch (err) {
+      throw invalid(err instanceof Error ? err.message : 'Invalid shippingAddress.')
+    }
+    out.shippingAddress = Object.freeze({
+      line1: validateTextField(addr.line1, 256, 'shippingAddress.line1'),
+      ...(addr.line2 !== undefined
+        ? { line2: validateTextField(addr.line2, 256, 'shippingAddress.line2') }
+        : {}),
+      city: validateTextField(addr.city, 128, 'shippingAddress.city'),
+      ...(addr.region !== undefined
+        ? { region: validateTextField(addr.region, 128, 'shippingAddress.region') }
+        : {}),
+      postalCode: validateTextField(addr.postalCode, 32, 'shippingAddress.postalCode'),
+      country: validateTextField(addr.country, 64, 'shippingAddress.country'),
+    })
+  }
+  return Object.freeze(out)
+}
+
+export function validateRequestedCustomerInfo(
+  input: unknown,
+): RequestedCustomerInfo | undefined {
+  if (input === undefined) return undefined
+  let rec: Record<string, unknown>
+  try {
+    rec = assertExactObject(
+      input,
+      { required: ['fields'], optional: ['required'] },
+      'requestedCustomerInfo',
+    )
+  } catch (err) {
+    throw invalid(err instanceof Error ? err.message : 'Invalid requestedCustomerInfo.')
+  }
+  if (!Array.isArray(rec.fields) || rec.fields.length === 0) {
+    throw invalid('requestedCustomerInfo.fields must be a non-empty array.')
+  }
+  const fieldSet = new Set<string>()
+  for (const field of rec.fields) {
+    if (typeof field !== 'string' || !(CUSTOMER_INFO_FIELDS as readonly string[]).includes(field)) {
+      throw invalid('Unsupported customer info field.')
+    }
+    if (fieldSet.has(field)) {
+      throw invalid('Duplicate customer info field.')
+    }
+    fieldSet.add(field)
+  }
+  let requiredList: readonly CustomerInfoField[] | undefined
+  if (rec.required !== undefined) {
+    if (!Array.isArray(rec.required)) {
+      throw invalid('Invalid requestedCustomerInfo.required.')
+    }
+    const reqSet = new Set<string>()
+    for (const field of rec.required) {
+      if (typeof field !== 'string' || !fieldSet.has(field)) {
+        throw invalid('Required customer info field must be included in requested fields.')
+      }
+      if (reqSet.has(field)) {
+        throw invalid('Duplicate required customer info field.')
+      }
+      reqSet.add(field)
+    }
+    if (rec.required.length > 0) {
+      requiredList = Object.freeze([...(rec.required as CustomerInfoField[])])
+    }
+  }
+  return Object.freeze({
+    fields: Object.freeze([...(rec.fields as CustomerInfoField[])]),
+    ...(requiredList ? { required: requiredList } : {}),
+  })
+}
+
+export function validateRequestedChains(input: unknown): readonly string[] | undefined {
+  if (input === undefined) return undefined
+  if (!Array.isArray(input) || input.length > 8) {
+    throw invalid('Invalid requestedChains.')
+  }
+  if (input.length === 0) return undefined
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const chain of input) {
+    const valid = validateCaip2ChainId(chain)
+    if (seen.has(valid)) throw invalid('Duplicate chain in requestedChains.')
+    seen.add(valid)
+    out.push(valid)
+  }
+  return Object.freeze(out)
+}
+
+/**
+ * Validate a `browser-connect/1` `wallet_authenticate` or `wallet_disconnect`
+ * request. Accepts a plain object OR raw UTF-8 JSON (`string | Uint8Array`),
+ * parsed via `parseStrictJson` and checked against strict own-key allowlists.
+ */
+export function validateAuthRequest(
+  input: unknown,
+  now: number = Date.now(),
+  maxBytes: number = DEFAULT_MAX_JSON_BYTES,
+): BrowserConnectAuthRequest {
+  let rawObj: unknown = input
+  if (typeof input === 'string' || input instanceof Uint8Array) {
+    try {
+      rawObj = parseStrictJson(input, maxBytes)
+    } catch (err) {
+      throw invalid(err instanceof StrictJsonError ? err.message : 'Malformed JSON request.')
+    }
+  }
+  let base: Record<string, unknown>
+  try {
+    base = assertPlainRecord(rawObj, 'authRequest')
+  } catch (err) {
+    throw invalid(err instanceof Error ? err.message : undefined)
+  }
+  if (
+    base.protocol !== BROWSER_CONNECT_PROTOCOL ||
+    typeof base.id !== 'string' ||
+    !REQUEST_ID_RE.test(base.id) ||
+    typeof base.method !== 'string'
+  ) {
+    throw invalid()
+  }
+  if (base.method === 'wallet_disconnect') {
+    try {
+      assertExactObject(base, { required: ['protocol', 'id', 'method'] }, 'wallet_disconnect')
+    } catch (err) {
+      throw invalid(err instanceof Error ? err.message : undefined)
+    }
+    return Object.freeze({
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      id: base.id,
+      method: 'wallet_disconnect',
+    })
+  }
+  if (base.method !== 'wallet_authenticate') {
+    throw new WalletConnectError('unsupported_method')
+  }
+  let rec: Record<string, unknown>
+  try {
+    rec = assertExactObject(
+      base,
+      {
+        required: ['protocol', 'id', 'method', 'nonce', 'issuedAt', 'expiresAt'],
+        optional: ['action', 'statement', 'requestedChains', 'requestedCustomerInfo'],
+      },
+      'wallet_authenticate',
+    )
+  } catch (err) {
+    throw invalid(err instanceof Error ? err.message : undefined)
+  }
+  const nonce = validateNonce(rec.nonce)
+  const issued = parseTimestamp(rec.issuedAt)
+  const expires = parseTimestamp(rec.expiresAt)
+  if (expires <= issued || expires - issued > AUTH_MAX_LIFETIME_MS) {
+    throw invalid('Sign-in requests may last at most 10 minutes.')
+  }
+  if (issued > now + AUTH_FUTURE_SKEW_MS) {
+    throw invalid('The sign-in request is dated in the future.')
+  }
+  if (expires <= now) {
+    throw new WalletConnectError('expired')
+  }
+  const action = rec.action === undefined ? 'login' : rec.action
+  if (typeof action !== 'string' || !(AUTH_ACTIONS as readonly string[]).includes(action)) {
+    throw invalid('Invalid authentication action.')
+  }
+  const statement = rec.statement === undefined ? undefined : validateStatement(rec.statement)
+  const requestedChains = validateRequestedChains(rec.requestedChains)
+  const requestedCustomerInfo = validateRequestedCustomerInfo(rec.requestedCustomerInfo)
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: rec.id as string,
+    method: 'wallet_authenticate',
+    nonce,
+    issuedAt: rec.issuedAt as string,
+    expiresAt: rec.expiresAt as string,
+    action: action as AuthAction,
+    ...(statement === undefined ? {} : { statement }),
+    ...(requestedChains === undefined ? {} : { requestedChains }),
+    ...(requestedCustomerInfo === undefined ? {} : { requestedCustomerInfo }),
+  })
+}
+
+export function successResponse<R>(id: string, result: R): BrowserConnectResponse<R> {
+  return Object.freeze({ protocol: BROWSER_CONNECT_PROTOCOL, id, result })
+}
+
+export function errorResponse(
+  id: string,
+  error: unknown,
+  walletName?: string,
+): BrowserConnectResponse<never> {
+  const messages = walletName ? createWalletConnectMessages(walletName) : WALLET_CONNECT_ERROR_MESSAGES
+  const failure =
+    error instanceof WalletConnectError
+      ? error
+      : new WalletConnectError('invalid_request', messages.invalid_request)
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id,
+    error: Object.freeze({ code: failure.code, message: failure.message }),
+  })
+}
+
+export interface LotusAuthUriParams {
+  readonly origin: string
+  readonly nonce: string
+  readonly issuedAt: string
+  readonly expiresAt: string
+  readonly action?: AuthAction
+  readonly callback: string
+  readonly statement?: string
+  readonly requestedChains?: readonly string[]
+  readonly requestedFields?: readonly CustomerInfoField[]
+  readonly requiredFields?: readonly CustomerInfoField[]
+}
+
+function validateCallbackUrl(
+  callback: unknown,
+  origin: string,
+  allowLoopbackHttp: boolean,
+): string {
+  if (typeof callback !== 'string' || callback.length === 0 || callback.length > 1024) {
+    throw invalid('Invalid callback URL.')
+  }
+  let url: URL
+  try {
+    url = new URL(callback)
+  } catch {
+    throw invalid('Invalid callback URL.')
+  }
+  if (url.username || url.password || url.hash) {
+    throw invalid('Callback URL must not include credentials or a fragment.')
+  }
+  const schemeOk = url.protocol === 'https:' || (allowLoopbackHttp && isLoopbackOrigin(url.origin))
+  if (!schemeOk || url.origin !== origin) {
+    throw new WalletConnectError(
+      'origin_mismatch',
+      'The callback URL must match the website origin over HTTPS.',
+    )
+  }
+  return url.href
+}
+
+function validateUriFieldLists(
+  requestedFields: readonly string[] | undefined,
+  requiredFields: readonly string[] | undefined,
+): {
+  readonly requestedFields?: readonly CustomerInfoField[]
+  readonly requiredFields?: readonly CustomerInfoField[]
+} {
+  if (requiredFields && requiredFields.length > 0 && (!requestedFields || requestedFields.length === 0)) {
+    throw invalid('requiredFields requires requestedFields.')
+  }
+  if (!requestedFields || requestedFields.length === 0) {
+    return {}
+  }
+  const validated = validateRequestedCustomerInfo({
+    fields: requestedFields,
+    ...(requiredFields && requiredFields.length > 0 ? { required: requiredFields } : {}),
+  })!
+  return {
+    requestedFields: validated.fields,
+    ...(validated.required ? { requiredFields: validated.required } : {}),
+  }
+}
+
+/** Build a `lotus-auth://auth/v1?...` URI for mobile QR or deep-link auth. */
+export function createLotusAuthUri(params: LotusAuthUriParams): string {
+  const origin = normalizeOrigin(params.origin)
+  const action = params.action ?? 'login'
+  formatAuthChallenge({
+    origin,
+    nonce: params.nonce,
+    issuedAt: params.issuedAt,
+    expiresAt: params.expiresAt,
+    action,
+  })
+  const callback = validateCallbackUrl(params.callback, origin, isLoopbackOrigin(origin))
+  const chains = validateRequestedChains(params.requestedChains)
+  const fields = validateUriFieldLists(params.requestedFields, params.requiredFields)
+  const search = new URLSearchParams()
+  search.set('origin', origin)
+  search.set('nonce', params.nonce)
+  search.set('issuedAt', params.issuedAt)
+  search.set('expiresAt', params.expiresAt)
+  search.set('action', action)
+  search.set('callback', callback)
+  if (params.statement !== undefined) {
+    search.set('statement', validateStatement(params.statement))
+  }
+  if (chains?.length) search.set('requestedChains', chains.join(','))
+  if (fields.requestedFields?.length) search.set('requestedFields', fields.requestedFields.join(','))
+  if (fields.requiredFields?.length) search.set('requiredFields', fields.requiredFields.join(','))
+  return `lotus-auth://auth/v1?${search.toString()}`
+}
+
+export interface ParsedLotusAuthUri {
+  readonly origin: string
+  readonly nonce: string
+  readonly issuedAt: string
+  readonly expiresAt: string
+  readonly action: AuthAction
+  readonly callback: string
+  readonly statement?: string
+  readonly requestedChains?: readonly string[]
+  readonly requestedFields?: readonly CustomerInfoField[]
+  readonly requiredFields?: readonly CustomerInfoField[]
+}
+
+/** Parse and validate a `lotus-auth://auth/v1?...` URI. */
+export function parseLotusAuthUri(
+  uri: unknown,
+  options: { readonly allowLoopbackHttp?: boolean; readonly now?: number } = {},
+): ParsedLotusAuthUri {
+  if (typeof uri !== 'string' || uri.length > 4096) throw invalid('Invalid lotus-auth URI.')
+  let parsed: URL
+  try {
+    parsed = new URL(uri)
+  } catch {
+    throw invalid('Invalid lotus-auth URI.')
+  }
+  if (parsed.protocol !== 'lotus-auth:' || parsed.host !== 'auth' || parsed.pathname !== '/v1') {
+    throw invalid('Unsupported lotus-auth URI.')
+  }
+  const origin = normalizeOrigin(parsed.searchParams.get('origin'))
+  const allowLoopback = options.allowLoopbackHttp === true && isLoopbackOrigin(origin)
+  const callback = validateCallbackUrl(parsed.searchParams.get('callback'), origin, allowLoopback)
+  const nonce = parsed.searchParams.get('nonce') ?? ''
+  const issuedAt = parsed.searchParams.get('issuedAt') ?? ''
+  const expiresAt = parsed.searchParams.get('expiresAt') ?? ''
+  const action = (parsed.searchParams.get('action') ?? 'login') as AuthAction
+  const statement = parsed.searchParams.get('statement') ?? undefined
+  const chainsRaw = parsed.searchParams.get('requestedChains')
+  const requestedChains = chainsRaw !== null ? chainsRaw.split(',').filter(Boolean) : undefined
+  if (chainsRaw !== null && (!requestedChains || requestedChains.length === 0)) {
+    throw invalid('Invalid requestedChains.')
+  }
+  const fieldsRaw = parsed.searchParams.get('requestedFields')
+  const requiredRaw = parsed.searchParams.get('requiredFields')
+  const rawRequestedFields = fieldsRaw !== null ? fieldsRaw.split(',').filter(Boolean) : undefined
+  const rawRequiredFields = requiredRaw !== null ? requiredRaw.split(',').filter(Boolean) : undefined
+  if (fieldsRaw !== null && (!rawRequestedFields || rawRequestedFields.length === 0)) {
+    throw invalid('Invalid requestedFields.')
+  }
+  if (requiredRaw !== null && (!rawRequiredFields || rawRequiredFields.length === 0)) {
+    throw invalid('Invalid requiredFields.')
+  }
+  const validatedFields = validateUriFieldLists(rawRequestedFields, rawRequiredFields)
+
+  validateAuthRequest(
+    {
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      id: 'uri',
+      method: 'wallet_authenticate',
+      nonce,
+      issuedAt,
+      expiresAt,
+      action,
+      ...(statement === undefined ? {} : { statement }),
+      ...(requestedChains === undefined ? {} : { requestedChains }),
+      ...(validatedFields.requestedFields
+        ? {
+            requestedCustomerInfo: {
+              fields: validatedFields.requestedFields,
+              ...(validatedFields.requiredFields
+                ? { required: validatedFields.requiredFields }
+                : {}),
+            },
+          }
+        : {}),
+    },
+    options.now ?? Date.now(),
+  )
+
+  return Object.freeze({
+    origin,
+    nonce,
+    issuedAt,
+    expiresAt,
+    action,
+    callback,
+    ...(statement === undefined ? {} : { statement }),
+    ...(requestedChains === undefined ? {} : { requestedChains: Object.freeze(requestedChains) }),
+    ...(validatedFields.requestedFields === undefined
+      ? {}
+      : { requestedFields: validatedFields.requestedFields }),
+    ...(validatedFields.requiredFields === undefined
+      ? {}
+      : { requiredFields: validatedFields.requiredFields }),
+  })
+}
