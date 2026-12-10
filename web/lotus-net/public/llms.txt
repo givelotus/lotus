@@ -24,7 +24,7 @@
 
 ## Live Network Tools
 
-- [Vase Web Wallet](https://wallet.lotus.net/live.html): Self-custodial browser wallet for Lotus (XPI).
+- [Vase Web Wallet](https://wallet.lotus.net/): Self-custodial browser wallet for Lotus (XPI).
 - [Block Explorer](https://explorer.lotus.net/): Live Lotus testnet block, transaction, and token explorer.
 - [Rapture](https://rapture.im/): End-to-end encrypted messenger and wallet built on Lotus.
 

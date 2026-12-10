@@ -5,7 +5,7 @@ Ticker: XPI
 GitHub: https://github.com/givelotus/lotus
 Compiler (npm): https://www.npmjs.com/package/@givelotus/compiler
 Block Explorer: https://explorer.lotus.net/
-Web Wallet: https://wallet.lotus.net/live.html
+Web Wallet: https://wallet.lotus.net/
 
 ---
 
@@ -38,7 +38,7 @@ Core protocol properties:
 
 ## 3. Wallets & Getting Started
 
-- **Vase Web Wallet** (https://wallet.lotus.net/live.html): Runs directly in any modern browser with zero installation. Self-custodial—keys stay on your device, and every spending rule, output, and maximum fee is verified before signing.
+- **Vase Web Wallet** (https://wallet.lotus.net/): Runs directly in any modern browser with zero installation. Self-custodial—keys stay on your device, and every spending rule, output, and maximum fee is verified before signing.
 - **Vase Mobile** (iOS & Android) and **Rapture** (desktop/web messenger + wallet, https://rapture.im/) are in active development.
 - **Public Testnet:** Test XPI has no cash value. Newcomers can receive a first gift from a friend in Vase Web or sign up for a free Citizens account at https://lotus.net/get-started/ to mine test XPI in the browser.
 

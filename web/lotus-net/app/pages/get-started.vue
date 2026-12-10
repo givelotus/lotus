@@ -8,7 +8,7 @@ import PaymentWalkthrough from '../components/PaymentWalkthrough.vue'
 const { t } = useI18n({ useScope: 'global' })
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
-const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/live.html')
+const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/')
 const walletMineUrl = computed(() => `${walletUrl.value}#mine`)
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 

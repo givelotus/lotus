@@ -19,7 +19,7 @@ const STEP_MS_MAP: Record<StepId, number> = {
 const { t } = useI18n({ useScope: 'global' })
 const config = useRuntimeConfig().public
 const explorerUrl = computed(() => config.publicExplorer || 'https://explorer.lotus.net/')
-const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/live.html')
+const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/')
 
 const activeStep = ref<StepId>('preview')
 const simState = ref<SimState>('idle')

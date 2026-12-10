@@ -6,7 +6,7 @@ import LotusCard from "../components/ui/LotusCard.vue"
 
 const { t } = useI18n({ useScope: "global" })
 const config = useRuntimeConfig().public
-const vaseUrl = computed(() => config.publicWallet || "https://wallet.lotus.net/live.html")
+const vaseUrl = computed(() => config.publicWallet || "https://wallet.lotus.net/")
 
 useHead({
   title: () => t("whyLotus.pageTitle"),

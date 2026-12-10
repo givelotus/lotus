@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 const { t } = useI18n({ useScope: 'global' })
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
-const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/live.html')
+const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/')
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 
 const walletStructuredData = {
@@ -14,7 +14,7 @@ const walletStructuredData = {
   name: 'Vase Web Wallet',
   applicationCategory: 'FinanceApplication',
   operatingSystem: 'Web, iOS, Android',
-  url: 'https://wallet.lotus.net/live.html',
+  url: 'https://wallet.lotus.net/',
   description: 'Self-custodial browser wallet for Lotus (XPI) digital cash with sub-second Snowstorm finality and human-readable transaction verification.',
   offers: {
     '@type': 'Offer',

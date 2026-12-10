@@ -9,7 +9,7 @@ const route = useRoute()
 const router = useRouter()
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
-const vaseUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/live.html')
+const vaseUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/')
 const vaseMineUrl = computed(() => `${vaseUrl.value}#mine`)
 const explorerUrl = computed(() => config.publicExplorer || 'https://explorer.lotus.net/')
 
