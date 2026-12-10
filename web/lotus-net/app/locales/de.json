@@ -1655,8 +1655,8 @@
       "playground": "Contract-Playground öffnen"
     },
     "showcase": {
-      "aria": "Beispiel der Lotus-Sprache Edition 2026.2",
-      "badgeEdition": "edition \"2026.2\"",
+      "aria": "Beispiel der Lotus-Sprache Edition 2026.3",
+      "badgeEdition": "edition \"2026.3\"",
       "badgeNominal": "nominal BranchRoot",
       "badgeStaticCu": "statische cu-Grenze",
       "preAria": "Beispiel für einen Lotus-Smart-Contract (vault.lotus)",
@@ -1754,7 +1754,7 @@
       "directoryLink": "Tooling-Verzeichnis (JSON)",
       "sourceAt": "Quelle {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Kompiliert Contracts und Token-Policies in Lotus Language (Edition 2026.2) zu Lotus-VM-P03-Bytecode samt MAST-Policy-Trees und typisierten ABI-Bindings mit statischen cu-Grenzen. Bauen und testen unter tools/lotus-compiler.",
+        "lotusCompiler": "Kompiliert Contracts und Token-Policies in Lotus Language (Edition 2026.3) zu Lotus-VM-P03-Bytecode samt MAST-Policy-Trees und typisierten ABI-Bindings mit statischen cu-Grenzen. Bauen und testen unter tools/lotus-compiler.",
         "chronik": "In der Node integrierter Protocol-Buffers-Indexer für Echtzeit-Abfragen zu Blöcken, Transaktionen, UTXOs und nativen Assets über HTTP und WebSocket.",
         "rust": "Zentrale Transaktionsprimitive, Skript-Werkzeuge und Chronik-Client-Crates in bitcoinsuite mit aufgezeichneten Block-Konformitätstests.",
         "typescript": "Nakamoto-SDK für Browser-Wallets, Transaktionserstellung und Verifikation von Chronik-Belegen.",

@@ -59,7 +59,7 @@ const chapters = computed(() => [
   ['decisions', t('developersPage.specs.chapters.decisions')],
 ])
 
-const sampleContract = `pragma edition "2026.2";
+const sampleContract = `pragma edition "2026.3";
 pragma optimizer "v2";
 
 state separate VaultState {

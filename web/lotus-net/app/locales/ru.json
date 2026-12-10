@@ -1655,8 +1655,8 @@
       "playground": "Открыть песочницу контрактов"
     },
     "showcase": {
-      "aria": "Пример на языке Lotus редакции 2026.2",
-      "badgeEdition": "edition \"2026.2\"",
+      "aria": "Пример на языке Lotus редакции 2026.3",
+      "badgeEdition": "edition \"2026.3\"",
       "badgeNominal": "nominal BranchRoot",
       "badgeStaticCu": "static cu bound",
       "preAria": "Пример смарт-контракта Lotus (vault.lotus)",
@@ -1754,7 +1754,7 @@
       "directoryLink": "каталоге инструментов (JSON)",
       "sourceAt": "исходники {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Компилирует контракты и политики токенов Lotus Language (edition 2026.2) в байткод Lotus VM P03 вместе с деревьями политик MAST, типизированными привязками ABI и статическими границами cu. Сборка и тесты — в tools/lotus-compiler.",
+        "lotusCompiler": "Компилирует контракты и политики токенов Lotus Language (edition 2026.3) в байткод Lotus VM P03 вместе с деревьями политик MAST, типизированными привязками ABI и статическими границами cu. Сборка и тесты — в tools/lotus-compiler.",
         "chronik": "Встроенный в узел индексатор на Protocol Buffers, обслуживающий запросы блоков, транзакций, UTXO и нативных активов в реальном времени по HTTP и WebSocket.",
         "rust": "Базовые примитивы транзакций, инструменты скриптов и клиентские крейты Chronik в bitcoinsuite с записанными тестами соответствия блоков.",
         "typescript": "Nakamoto SDK для браузерных кошельков, конструирования транзакций и проверки квитанций Chronik.",

@@ -1655,8 +1655,8 @@
       "playground": "เปิด Playground สัญญา"
     },
     "showcase": {
-      "aria": "ตัวอย่างภาษา Lotus รุ่น 2026.2",
-      "badgeEdition": "edition \"2026.2\"",
+      "aria": "ตัวอย่างภาษา Lotus รุ่น 2026.3",
+      "badgeEdition": "edition \"2026.3\"",
       "badgeNominal": "nominal BranchRoot",
       "badgeStaticCu": "ขอบเขต cu คงที่",
       "preAria": "ตัวอย่างสมาร์ตคอนแทรกต์ Lotus (vault.lotus)",
@@ -1754,7 +1754,7 @@
       "directoryLink": "สารบบเครื่องมือ (JSON)",
       "sourceAt": "ซอร์สโค้ด {'@'} {rev}",
       "items": {
-        "lotusCompiler": "คอมไพล์คอนแทรกต์ Lotus Language (รุ่น 2026.2) และนโยบายโทเคนเป็นไบต์โค้ด Lotus VM P03 พร้อมต้นไม้นโยบาย MAST และไบน์ดิง ABI ที่มีชนิดข้อมูลพร้อมขอบเขต cu แบบคงที่ บิลด์และทดสอบได้จาก tools/lotus-compiler",
+        "lotusCompiler": "คอมไพล์คอนแทรกต์ Lotus Language (รุ่น 2026.3) และนโยบายโทเคนเป็นไบต์โค้ด Lotus VM P03 พร้อมต้นไม้นโยบาย MAST และไบน์ดิง ABI ที่มีชนิดข้อมูลพร้อมขอบเขต cu แบบคงที่ บิลด์และทดสอบได้จาก tools/lotus-compiler",
         "chronik": "ตัวทำดัชนี Protocol Buffers ภายในโหนดที่ให้บริการคิวรีบล็อก ธุรกรรม UTXO และสินทรัพย์เนทีฟแบบเรียลไทม์ผ่าน HTTP และ WebSocket",
         "rust": "โครงสร้างพื้นฐานธุรกรรมหลัก เครื่องมือสคริปต์ และ crates ไคลเอนต์ Chronik ใน bitcoinsuite พร้อมชุดทดสอบความสอดคล้องของบล็อกที่บันทึกไว้",
         "typescript": "Nakamoto SDK สำหรับกระเป๋าเงินบนเบราว์เซอร์ การสร้างธุรกรรม และการตรวจสอบใบเสร็จ Chronik",

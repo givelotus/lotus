@@ -1655,8 +1655,8 @@
       "playground": "Open Contract Playground"
     },
     "showcase": {
-      "aria": "Lotus Language edition 2026.2 example",
-      "badgeEdition": "edition \"2026.2\"",
+      "aria": "Lotus Language edition 2026.3 example",
+      "badgeEdition": "edition \"2026.3\"",
       "badgeNominal": "nominal BranchRoot",
       "badgeStaticCu": "static cu bound",
       "preAria": "Example Lotus smart contract (vault.lotus)",
@@ -1754,7 +1754,7 @@
       "directoryLink": "tooling directory (JSON)",
       "sourceAt": "source {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Compiles Lotus Language (edition 2026.2) contracts and token policies into Lotus VM P03 bytecode alongside MAST policy trees and typed ABI bindings with static cu bounds. Build and test from tools/lotus-compiler.",
+        "lotusCompiler": "Compiles Lotus Language (edition 2026.3) contracts and token policies into Lotus VM P03 bytecode alongside MAST policy trees and typed ABI bindings with static cu bounds. Build and test from tools/lotus-compiler.",
         "chronik": "In-node Protocol Buffers indexer serving real-time block, transaction, UTXO, and native asset queries over HTTP and WebSocket.",
         "rust": "Core transaction primitives, script tooling, and Chronik client crates in bitcoinsuite with recorded block conformance tests.",
         "typescript": "Nakamoto SDK for browser wallets, transaction construction, and Chronik receipt verification.",

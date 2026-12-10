@@ -1655,8 +1655,8 @@
       "playground": "Buka Contract Playground"
     },
     "showcase": {
-      "aria": "Contoh Lotus Language edisi 2026.2",
-      "badgeEdition": "edition \"2026.2\"",
+      "aria": "Contoh Lotus Language edisi 2026.3",
+      "badgeEdition": "edition \"2026.3\"",
       "badgeNominal": "nominal BranchRoot",
       "badgeStaticCu": "batas cu statis",
       "preAria": "Contoh kontrak pintar Lotus (vault.lotus)",
@@ -1754,7 +1754,7 @@
       "directoryLink": "direktori perkakas (JSON)",
       "sourceAt": "sumber {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Mengompilasi kontrak Lotus Language (edisi 2026.2) dan kebijakan token ke bytecode Lotus VM P03 beserta pohon kebijakan MAST dan binding ABI bertipe dengan batas cu statis. Bangun dan uji dari tools/lotus-compiler.",
+        "lotusCompiler": "Mengompilasi kontrak Lotus Language (edisi 2026.3) dan kebijakan token ke bytecode Lotus VM P03 beserta pohon kebijakan MAST dan binding ABI bertipe dengan batas cu statis. Bangun dan uji dari tools/lotus-compiler.",
         "chronik": "Pengindeks Protocol Buffers dalam node yang menyajikan kueri blok, transaksi, UTXO, dan aset native secara waktu nyata melalui HTTP dan WebSocket.",
         "rust": "Primitif transaksi inti, perkakas skrip, dan crate klien Chronik di bitcoinsuite dengan uji kesesuaian blok tercatat.",
         "typescript": "Nakamoto SDK untuk dompet peramban, konstruksi transaksi, dan verifikasi tanda terima Chronik.",

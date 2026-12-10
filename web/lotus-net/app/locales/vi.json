@@ -1655,8 +1655,8 @@
       "playground": "Mở Playground Hợp đồng"
     },
     "showcase": {
-      "aria": "Ví dụ ngôn ngữ Lotus ấn bản 2026.2",
-      "badgeEdition": "edition \"2026.2\"",
+      "aria": "Ví dụ ngôn ngữ Lotus ấn bản 2026.3",
+      "badgeEdition": "edition \"2026.3\"",
       "badgeNominal": "nominal BranchRoot",
       "badgeStaticCu": "giới hạn cu tĩnh",
       "preAria": "Ví dụ hợp đồng thông minh Lotus (vault.lotus)",
@@ -1754,7 +1754,7 @@
       "directoryLink": "danh mục công cụ (JSON)",
       "sourceAt": "mã nguồn {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Biên dịch hợp đồng Lotus Language (phiên bản 2026.2) và chính sách token sang mã byte Lotus VM P03 cùng cây chính sách MAST và ràng buộc ABI có kiểu với giới hạn cu tĩnh. Biên dịch và kiểm thử từ tools/lotus-compiler.",
+        "lotusCompiler": "Biên dịch hợp đồng Lotus Language (phiên bản 2026.3) và chính sách token sang mã byte Lotus VM P03 cùng cây chính sách MAST và ràng buộc ABI có kiểu với giới hạn cu tĩnh. Biên dịch và kiểm thử từ tools/lotus-compiler.",
         "chronik": "Trình lập chỉ mục Protocol Buffers trong nút phục vụ truy vấn khối, giao dịch, UTXO và tài sản bản địa theo thời gian thực qua HTTP và WebSocket.",
         "rust": "Các thành phần giao dịch cốt lõi, công cụ script và các crate trình khách Chronik trong bitcoinsuite kèm các bài kiểm thử tuân thủ trên khối đã ghi nhận.",
         "typescript": "Nakamoto SDK cho ví trình duyệt, khởi tạo giao dịch và xác minh biên nhận Chronik.",
