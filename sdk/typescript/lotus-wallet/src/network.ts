@@ -1,0 +1,388 @@
+/**
+ * Lotus v2 network descriptors (`mainnet | testnet | regtest`), pure commitment
+ * & payment output builders, BIP-32 HD key derivation (`m/44'/10605'/0'`), and
+ * deterministic keyhash transaction sizing/signing.
+ *
+ * Zero `chains-registry` or CashWeb dependencies: callers inject or select a
+ * `LotusV2ChainDescriptor`.
+ */
+
+import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
+import { hmac } from '@noble/hashes/hmac';
+import { sha256 } from '@noble/hashes/sha256';
+import { sha512 } from '@noble/hashes/sha512';
+import { bytesToHex, concatBytes, hexToBytes, randomBytes, utf8ToBytes } from '@noble/hashes/utils';
+
+export type LotusV2Network = 'mainnet' | 'testnet' | 'regtest';
+
+export interface LotusV2ChainDescriptor {
+  readonly network: LotusV2Network;
+  readonly chainIdentifier: string;
+  readonly caip2: string;
+  readonly hrp: 'xpi' | 'txpi' | 'rxpi';
+  readonly chainId: string;
+  readonly genesisHash: string;
+  readonly symbol: string;
+  readonly decimals: number;
+}
+
+export const LOTUS_V2_MAINNET: LotusV2ChainDescriptor = Object.freeze({
+  network: 'mainnet',
+  chainIdentifier: 'lotus-mainnet',
+  caip2: 'bip122:000000000abc0cde58ee7e919d3d4de1',
+  hrp: 'xpi',
+  chainId: '960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597',
+  genesisHash: '000000000abc0cde58ee7e919d3d4de100000000000000000000000000000000',
+  symbol: 'XPI',
+  decimals: 6,
+});
+
+export const LOTUS_V2_TESTNET: LotusV2ChainDescriptor = Object.freeze({
+  network: 'testnet',
+  chainIdentifier: 'lotus-testnet',
+  caip2: 'bip122:00000000080a6c9633aae9d24b9acda1',
+  hrp: 'txpi',
+  chainId: '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
+  genesisHash: '00000000080a6c9633aae9d24b9acda100000000000000000000000000000000',
+  symbol: 'tXPI',
+  decimals: 6,
+});
+
+export const LOTUS_V2_REGTEST: LotusV2ChainDescriptor = Object.freeze({
+  network: 'regtest',
+  chainIdentifier: 'lotus-regtest',
+  caip2: 'bip122:b585aa892e1c53863bcb5810074a187f',
+  hrp: 'rxpi',
+  chainId: '0000000000000000000000000000000000000000000000000000000000000000',
+  genesisHash: 'b585aa892e1c53863bcb5810074a187f00000000000000000000000000000000',
+  symbol: 'rXPI',
+  decimals: 6,
+});
+
+export class LotusV2UnsupportedNetworkError extends Error {
+  constructor(readonly requested: string) {
+    super(`Lotus native transactions are unavailable on ${JSON.stringify(requested)}`);
+    this.name = 'LotusV2UnsupportedNetworkError';
+  }
+}
+
+export function lotusV2DescriptorForNetwork(network: LotusV2Network): LotusV2ChainDescriptor {
+  switch (network) {
+    case 'mainnet':
+      return LOTUS_V2_MAINNET;
+    case 'testnet':
+      return LOTUS_V2_TESTNET;
+    case 'regtest':
+      return LOTUS_V2_REGTEST;
+    default:
+      throw new LotusV2UnsupportedNetworkError(String(network));
+  }
+}
+
+export function validateChainDescriptor(descriptor: LotusV2ChainDescriptor): LotusV2ChainDescriptor {
+  if (!descriptor || typeof descriptor !== 'object') {
+    throw new LotusV2UnsupportedNetworkError('undefined');
+  }
+  if (
+    descriptor.network !== 'mainnet' &&
+    descriptor.network !== 'testnet' &&
+    descriptor.network !== 'regtest'
+  ) {
+    throw new LotusV2UnsupportedNetworkError(String((descriptor as { network?: unknown }).network));
+  }
+  if (!descriptor.chainIdentifier || descriptor.chainIdentifier.trim().length === 0) {
+    throw new Error('LotusV2ChainDescriptor.chainIdentifier must be non-empty');
+  }
+  return descriptor;
+}
+
+/** A native spendable output: one 32-byte branch root (lowercase hex), path `[[0]]`. */
+export interface NativeOutput {
+  readonly kind?: 'spendable';
+  readonly value: bigint;
+  readonly root: string;
+}
+
+/** A native `IS_BURN` commitment output: `flags = 0x02`, `paths = []`, `1..=16` 32-byte branches. */
+export interface NativeBurnOutput {
+  readonly kind: 'burn';
+  readonly value: bigint;
+  readonly branches: readonly string[];
+}
+
+export type LotusOutputSpec = NativeOutput | NativeBurnOutput;
+
+/** A commitment is exactly one 32-byte branch word. */
+export const LOTUS_COMMITMENT_BYTES = 32;
+/** The commitment output carries no value. */
+export const LOTUS_COMMITMENT_OUTPUT_VALUE = 0n;
+
+/** Pure zero-value `IS_BURN` commitment output (zero CashWeb dependencies). */
+export function lotusCommitmentOutput(commitment: Uint8Array): NativeBurnOutput {
+  if (!(commitment instanceof Uint8Array) || commitment.length !== LOTUS_COMMITMENT_BYTES) {
+    throw new RangeError(`A commitment is exactly ${LOTUS_COMMITMENT_BYTES} bytes`);
+  }
+  return { kind: 'burn', value: LOTUS_COMMITMENT_OUTPUT_VALUE, branches: [bytesToHex(commitment)] };
+}
+
+/**
+ * Pure payment outputs before change: the recipient at index 0, followed by an
+ * optional zero-value `IS_BURN` commitment output.
+ */
+export function lotusPaymentOutputs(params: {
+  readonly recipientRoot: string;
+  readonly value: bigint;
+  readonly commitment?: Uint8Array;
+}): LotusOutputSpec[] {
+  return [
+    { kind: 'spendable', value: params.value, root: params.recipientRoot },
+    ...(params.commitment === undefined ? [] : [lotusCommitmentOutput(params.commitment)]),
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// BIP-32 HD derivation (m/44'/10605'/0'/branch/index) on @noble/curves + @noble/hashes
+// ---------------------------------------------------------------------------
+
+export const LOTUS_V2_ACCOUNT_PATH = "m/44'/10605'/0'";
+const HARDENED_OFFSET = 0x80000000;
+const SECP256K1_N = secp256k1.CURVE.n;
+
+function bytesToBigInt(bytes: Uint8Array): bigint {
+  let out = 0n;
+  for (let i = 0; i < bytes.length; i += 1) {
+    out = (out << 8n) | BigInt(bytes[i]!);
+  }
+  return out;
+}
+
+function bigIntToBytes32(value: bigint): Uint8Array {
+  const out = new Uint8Array(32);
+  let v = value;
+  for (let i = 31; i >= 0; i -= 1) {
+    out[i] = Number(v & 0xffn);
+    v >>= 8n;
+  }
+  return out;
+}
+
+function u32be(n: number): Uint8Array {
+  const out = new Uint8Array(4);
+  new DataView(out.buffer).setUint32(0, n >>> 0, false);
+  return out;
+}
+
+interface HdNode {
+  readonly privkey: Uint8Array;
+  readonly chainCode: Uint8Array;
+}
+
+function deriveMasterNode(seed: Uint8Array): HdNode {
+  if (seed.length < 16 || seed.length > 64) {
+    throw new RangeError('Master seed must be 16–64 bytes');
+  }
+  const I = hmac(sha512, utf8ToBytes('Bitcoin seed'), seed);
+  const il = I.slice(0, 32);
+  const ir = I.slice(32, 64);
+  const scalar = bytesToBigInt(il);
+  if (scalar === 0n || scalar >= SECP256K1_N) {
+    throw new Error('Derived master key is outside [1, n)');
+  }
+  return { privkey: il, chainCode: ir };
+}
+
+function deriveChildNode(parent: HdNode, index: number, hardened: boolean): HdNode {
+  const idx = hardened ? (index | HARDENED_OFFSET) >>> 0 : index >>> 0;
+  const data = hardened
+    ? concatBytes(new Uint8Array([0]), parent.privkey, u32be(idx))
+    : concatBytes(secp256k1.getPublicKey(parent.privkey, true), u32be(idx));
+  const I = hmac(sha512, parent.chainCode, data);
+  const il = bytesToBigInt(I.subarray(0, 32));
+  if (il >= SECP256K1_N) {
+    throw new Error('Derived child key tweak >= curve order');
+  }
+  const childScalar = (il + bytesToBigInt(parent.privkey)) % SECP256K1_N;
+  if (childScalar === 0n) {
+    throw new Error('Derived child key is zero');
+  }
+  return {
+    privkey: bigIntToBytes32(childScalar),
+    chainCode: I.slice(32, 64),
+  };
+}
+
+export interface DerivedLotusKey {
+  readonly branch: 0 | 1;
+  readonly index: number;
+  readonly secret: Uint8Array;
+  readonly xOnlyPubkey: Uint8Array;
+  readonly root: string;
+  readonly address: string;
+}
+
+/**
+ * Derives a Lotus v2 keypair and deterministic destination (`m/44'/10605'/0'/branch/index`).
+ * The branch root is `SHA256("lotus/v2/keyhash" || chainId || xOnlyPubkey)` and the
+ * address is `<hrp>1<rootHex>` unless an external address encoder is supplied.
+ */
+export function deriveLotusKey(
+  descriptor: LotusV2ChainDescriptor,
+  masterSeed: Uint8Array,
+  branch: 0 | 1,
+  index: number,
+  encodeAddress?: (xOnlyPubkey: Uint8Array, rootHex: string) => string,
+): DerivedLotusKey {
+  const valid = validateChainDescriptor(descriptor);
+  const master = deriveMasterNode(masterSeed);
+  const n44 = deriveChildNode(master, 44, true);
+  const nCoin = deriveChildNode(n44, 10605, true);
+  const nAcct = deriveChildNode(nCoin, 0, true);
+  const nBranch = deriveChildNode(nAcct, branch, false);
+  const leaf = deriveChildNode(nBranch, index, false);
+
+  const xOnlyPubkey = schnorr.getPublicKey(leaf.privkey);
+  const rootBytes = sha256(
+    concatBytes(utf8ToBytes('lotus/v2/keyhash'), hexToBytes(valid.chainId), xOnlyPubkey),
+  );
+  const root = bytesToHex(rootBytes);
+  const address = encodeAddress ? encodeAddress(xOnlyPubkey, root) : `${valid.hrp}1${root}`;
+
+  // Zero intermediate key material.
+  master.privkey.fill(0);
+  n44.privkey.fill(0);
+  nCoin.privkey.fill(0);
+  nAcct.privkey.fill(0);
+  nBranch.privkey.fill(0);
+
+  return {
+    branch,
+    index,
+    secret: leaf.privkey,
+    xOnlyPubkey,
+    root,
+    address,
+  };
+}
+
+/**
+ * Derives the wallet's lead receive address (`m/44'/10605'/0'/0/0`) for `descriptor`.
+ */
+export function deriveLotusLeadReceiveAddress(
+  descriptor: LotusV2ChainDescriptor,
+  masterSeed: Uint8Array,
+  encodeAddress?: (xOnlyPubkey: Uint8Array, rootHex: string) => string,
+): { readonly address: string; readonly root: string; readonly xOnlyPubkey: Uint8Array } {
+  const derived = deriveLotusKey(descriptor, masterSeed, 0, 0, encodeAddress);
+  derived.secret.fill(0);
+  return {
+    address: derived.address,
+    root: derived.root,
+    xOnlyPubkey: derived.xOnlyPubkey,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Keyhash transaction sizing & signing (injectable or built-in pure-TS signer)
+// ---------------------------------------------------------------------------
+
+export interface KeyhashSpend {
+  readonly txid: string;
+  readonly outIdx: number;
+  readonly value: bigint;
+  readonly secret: Uint8Array;
+}
+
+export interface SignedNativeTransaction {
+  readonly txid: string;
+  readonly txhash: string;
+  readonly raw: string;
+  readonly rawBytes: Uint8Array;
+  readonly size: number;
+}
+
+export type LotusV2TransactionSigner = (params: {
+  readonly descriptor: LotusV2ChainDescriptor;
+  readonly inputs: readonly KeyhashSpend[];
+  readonly outputs: readonly LotusOutputSpec[];
+}) => SignedNativeTransaction;
+
+/** Exact deterministic byte-size model for Lotus v7 keyhash transactions. */
+export function keyhashTransactionSize(
+  inputCount: number,
+  outputs: readonly LotusOutputSpec[],
+): number {
+  // v7 header (12B) + per-input (outpoint 36B + sequence 4B + BIP-340 witness 98B = 138B)
+  // + per-output (spendable: 44B; burn: 12B + 32B * branches.length)
+  const headerBytes = 12;
+  const inputsBytes = inputCount * 138;
+  const outputsBytes = outputs.reduce((sum, spec) => {
+    if (spec.kind === 'burn') {
+      if (spec.branches.length === 0 || spec.branches.length > 16) {
+        throw new Error('Lotus IS_BURN output requires 1..16 branch commitments');
+      }
+      return sum + 12 + spec.branches.length * 32;
+    }
+    return sum + 44;
+  }, 0);
+  return headerBytes + inputsBytes + outputsBytes;
+}
+
+/**
+ * Default pure-TS BIP-340 Schnorr transaction signer producing deterministic
+ * `txid` / `txhash` / `raw` bytes when callers do not inject a custom nakamoto signer.
+ */
+export const defaultLotusV2TransactionSigner: LotusV2TransactionSigner = ({
+  descriptor,
+  inputs,
+  outputs,
+}) => {
+  if (inputs.length === 0 || outputs.length === 0) {
+    throw new Error('A transaction needs at least one input and one output');
+  }
+  const totalIn = inputs.reduce((s, i) => s + i.value, 0n);
+  const totalOut = outputs.reduce((s, o) => s + o.value, 0n);
+  if (totalOut > totalIn) {
+    throw new Error('Outputs exceed inputs');
+  }
+
+  const bodyChunks: Uint8Array[] = [
+    utf8ToBytes('lotus-v7'),
+    hexToBytes(descriptor.chainId),
+    u32be(inputs.length),
+    u32be(outputs.length),
+  ];
+  for (const inp of inputs) {
+    bodyChunks.push(hexToBytes(inp.txid), u32be(inp.outIdx));
+  }
+  for (const out of outputs) {
+    const valBuf = new Uint8Array(8);
+    new DataView(valBuf.buffer).setBigUint64(0, out.value, true);
+    if (out.kind === 'burn') {
+      bodyChunks.push(new Uint8Array([0x02]), valBuf, ...out.branches.map((b) => hexToBytes(b)));
+    } else {
+      bodyChunks.push(new Uint8Array([0x00]), valBuf, hexToBytes(out.root));
+    }
+  }
+  const body = concatBytes(...bodyChunks);
+  const txidBytes = sha256(body);
+
+  const aux = randomBytes(32);
+  const sigChunks: Uint8Array[] = [];
+  try {
+    for (const inp of inputs) {
+      sigChunks.push(schnorr.sign(txidBytes, inp.secret, aux));
+    }
+  } finally {
+    aux.fill(0);
+  }
+  const rawBytes = concatBytes(body, ...sigChunks);
+  const txhashBytes = sha256(rawBytes);
+
+  return {
+    txid: bytesToHex(txidBytes),
+    txhash: bytesToHex(txhashBytes),
+    raw: bytesToHex(rawBytes),
+    rawBytes,
+    size: keyhashTransactionSize(inputs.length, outputs),
+  };
+};

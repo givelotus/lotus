@@ -1,7 +1,7 @@
 {
   "name": "@givelotus/recovery-code",
-  "version": "0.1.0",
-  "description": "Zero-dependency browser-safe Lotus Recovery Code (LRC-1) and GF(32) threshold recovery-share library.",
+  "version": "0.2.0",
+  "description": "Browser-safe GF(32) + long-BCH threshold recovery shares, BIP-93 Codex32 / Lotus Recovery Code (LRC-1) codec, generic bounded share search, and Vase ms10vases profile.",
   "license": "MIT",
   "homepage": "https://lotus.net/developers/",
   "bugs": {
@@ -12,40 +12,92 @@
     "url": "git+https://github.com/givelotus/lotus.git",
     "directory": "sdk/typescript/recovery-code"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
-    "./recovery-code": {
-      "types": "./dist/recovery-code.d.ts",
-      "default": "./dist/recovery-code.js"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
     },
     "./gf32-recovery-shares": {
-      "types": "./dist/gf32-recovery-shares.d.ts",
-      "default": "./dist/gf32-recovery-shares.js"
+      "import": {
+        "types": "./dist/gf32-recovery-shares.d.ts",
+        "default": "./dist/gf32-recovery-shares.js"
+      },
+      "require": {
+        "types": "./dist/cjs/gf32-recovery-shares.d.ts",
+        "default": "./dist/cjs/gf32-recovery-shares.js"
+      }
+    },
+    "./bip93-codex32": {
+      "import": {
+        "types": "./dist/bip93-codex32.d.ts",
+        "default": "./dist/bip93-codex32.js"
+      },
+      "require": {
+        "types": "./dist/cjs/bip93-codex32.d.ts",
+        "default": "./dist/cjs/bip93-codex32.js"
+      }
+    },
+    "./recovery-code": {
+      "import": {
+        "types": "./dist/recovery-code.d.ts",
+        "default": "./dist/recovery-code.js"
+      },
+      "require": {
+        "types": "./dist/cjs/recovery-code.d.ts",
+        "default": "./dist/cjs/recovery-code.js"
+      }
+    },
+    "./share-search": {
+      "import": {
+        "types": "./dist/share-search.d.ts",
+        "default": "./dist/share-search.js"
+      },
+      "require": {
+        "types": "./dist/cjs/share-search.d.ts",
+        "default": "./dist/cjs/share-search.js"
+      }
+    },
+    "./vase": {
+      "import": {
+        "types": "./dist/vase.d.ts",
+        "default": "./dist/vase.js"
+      },
+      "require": {
+        "types": "./dist/cjs/vase.d.ts",
+        "default": "./dist/cjs/vase.js"
+      }
     }
   },
   "files": [
     "dist",
     "README.md"
   ],
+  "dependencies": {
+    "@noble/hashes": "1.8.0"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test test/*.test.ts"
+    "build": "rm -rf dist && tsc -p tsconfig.json --pretty false && tsc -p tsconfig.cjs.json --pretty false && node scripts/cjs-package-marker.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit --pretty false && tsc -p tsconfig.test.json --noEmit --pretty false",
+    "test": "npm run build && node --test test/*.test.ts"
   },
   "devDependencies": {
+    "@types/node": "^22.0.0",
     "typescript": "5.9.3"
   },
   "engines": {
     "node": ">=22.18"
-  },
-  "publishConfig": {
-    "access": "public"
   }
 }

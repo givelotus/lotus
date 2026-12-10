@@ -1,0 +1,79 @@
+{
+  "name": "@givelotus/lotus-wallet",
+  "version": "0.1.0",
+  "description": "Unified Lotus v2 wallet engine, Chronik adapter, failure diagnostics, and ChainWalletAdapter (family: bitcoin, kind: lotus-v2).",
+  "license": "MIT",
+  "homepage": "https://lotus.net/developers/",
+  "bugs": {
+    "url": "https://github.com/givelotus/lotus/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./chronik": {
+      "import": {
+        "types": "./dist/chronik.d.ts",
+        "default": "./dist/chronik.js"
+      },
+      "require": {
+        "types": "./dist/cjs/chronik.d.ts",
+        "default": "./dist/cjs/chronik.js"
+      }
+    },
+    "./wallet-failure": {
+      "import": {
+        "types": "./dist/wallet-failure.d.ts",
+        "default": "./dist/wallet-failure.js"
+      },
+      "require": {
+        "types": "./dist/cjs/wallet-failure.d.ts",
+        "default": "./dist/cjs/wallet-failure.js"
+      }
+    }
+  },
+  "dependencies": {
+    "@noble/curves": "1.9.1",
+    "@noble/hashes": "1.8.0"
+  },
+  "peerDependencies": {
+    "@givelotus/wallet-core": "^0.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@givelotus/wallet-core": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@givelotus/wallet-core": "file:../wallet-core",
+    "typescript": "5.9.3"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --pretty false && tsc -p tsconfig.cjs.json --pretty false && node -e \"require('fs').writeFileSync('dist/cjs/package.json', JSON.stringify({type:'commonjs'}) + '\\n')\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.cjs.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/givelotus/lotus.git",
+    "directory": "sdk/typescript/lotus-wallet"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ]
+}

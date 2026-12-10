@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { randomBytes as nodeRandomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { describe, it } from 'node:test'
 
-import * as recoveryCode from '../src/recovery-code.ts'
-import * as gf32RecoveryShares from '../src/gf32-recovery-shares.ts'
+import * as bip93Codex32 from '../dist/bip93-codex32.js'
+import * as gf32RecoveryShares from '../dist/gf32-recovery-shares.js'
 import {
   bytesToGf32Symbols,
   combineRecoveryShares,
@@ -14,20 +16,45 @@ import {
   splitRecoveryShares,
   verifyLongBchChecksum,
   type RecoveryShareMetadata,
-} from '../src/gf32-recovery-shares.ts'
-import * as recoveryCodePkg from '../src/index.ts'
+} from '../dist/gf32-recovery-shares.js'
+import * as recoveryCodePkg from '../dist/index.js'
 import {
-  recoveryCodeSecretPayloadSymbols,
+  codex32SecretPayloadSymbols,
+  codex32SymbolsToBytes,
   createMasterPayload,
+  decodeCodex32,
   decodeRecoveryCode,
+  decodeVaseRecoveryInput,
+  encodeCodex32,
   encodeRecoveryCode,
+  encodeVaseRecoveryCode,
+  encodeVaseRecoveryShares,
+  GF32_ALPHABET,
+  inspectVaseRecoveryInput,
+  interpolateCodex32Symbols,
+  isVaseRecoveryCode,
+  maxSharesForThreshold,
+  nextRecoverySharePresetIndex,
+  recoverCodex32,
+  recoverCodex32Exact,
   recoverRecoveryCode,
   recoverRecoveryCodeExact,
+  RECOVERY_SHARE_PRESETS,
+  recoveryCodeSecretPayloadSymbols,
+  searchRecoveryShares,
+  splitCodex32,
   splitRecoveryCode,
-  validateRecoveryCodeChecksum,
+  validateCodex32Checksum,
   validateMasterPayload,
-} from '../src/index.ts'
-import { sha256 } from '../src/sha256.ts'
+  validateRecoveryCodeChecksum,
+  VASE_RECOVERY_SHARE_PRESETS,
+  verifyVaseRecoveryMatchesSeed,
+} from '../dist/index.js'
+import * as recoveryCode from '../dist/recovery-code.js'
+import * as shareSearch from '../dist/share-search.js'
+import * as vaseProfile from '../dist/vase.js'
+
+const cjsRequire = createRequire(import.meta.url)
 
 function seed(): Uint8Array {
   return Uint8Array.from({ length: 32 }, (_, index) => index)
@@ -39,31 +66,26 @@ function fromHex(hex: string): Uint8Array {
   )
 }
 
-describe('internal zero-dependency SHA-256', () => {
-  it('matches node:crypto across empty, short, boundary, and multi-block inputs', () => {
-    for (const length of [0, 1, 3, 32, 55, 56, 57, 63, 64, 65, 119, 120, 128, 256]) {
-      const input = Uint8Array.from(
-        { length },
-        (_, index) => (index * 37 + 13) & 0xff,
-      )
-      const expected = new Uint8Array(createHash('sha256').update(input).digest())
-      assert.deepEqual(sha256(input), expected)
-    }
-  })
-})
+function toHex(bytes: Uint8Array): string {
+  return Buffer.from(bytes).toString('hex')
+}
 
-describe('Lotus Recovery Code standard-checksum core', () => {
+const randomBytes = (length: number) => new Uint8Array(nodeRandomBytes(length))
+const NON_SECRET_INDICES = Array.from(GF32_ALPHABET).filter(i => i !== 's')
+
+describe('Codex32 and Lotus Recovery Code standard-checksum core', () => {
   it('supports the pinned 64-byte long vector and uniform uppercase input', () => {
     const encoded =
       'MS100C8VSM32ZXFGUHPCHTLUPZRY9X8GF2TVDW0S3JN54KHCE6MUA7LQPZYGSFJD6AN074RXVCEMLH8WU3TK925ACDEFGHJKLMNPQRSTUVWXY06FHPV80UNDVARHRAK'
     const expected =
       'dc5423251cb87175ff8110c8531d0952d8d73e1194e95b5f19d6f9df7c01111104c9baecdfea8cccc677fb9ddc8aec5553b86e528bcadfdcc201c17c638c47e9'
+    assert.equal(validateCodex32Checksum(encoded), true)
     assert.equal(validateRecoveryCodeChecksum(encoded), true)
-    const decoded = decodeRecoveryCode(encoded)
+    const decoded = decodeCodex32(encoded)
     assert.equal(decoded.ok, true)
     if (!decoded.ok || decoded.value.seed === null) return
     assert.deepEqual(decoded.value.seed, fromHex(expected))
-    const canonical = encodeRecoveryCode({
+    const canonical = encodeCodex32({
       threshold: 0,
       identifier: '0c8v',
       index: 's',
@@ -72,18 +94,18 @@ describe('Lotus Recovery Code standard-checksum core', () => {
     assert.equal(canonical.ok, true)
     if (!canonical.ok) return
     assert.notEqual(canonical.value, encoded.toLowerCase())
-    const redecoded = decodeRecoveryCode(canonical.value)
+    const redecoded = decodeCodex32(canonical.value)
     assert.equal(redecoded.ok, true)
     if (redecoded.ok) {
       assert.deepEqual(redecoded.value.seed, fromHex(expected))
     }
-    assert.deepEqual(decodeRecoveryCode(`mS${encoded.slice(2)}`), {
+    assert.deepEqual(decodeCodex32(`mS${encoded.slice(2)}`), {
       ok: false,
       error: { code: 'bad-format' },
     })
   })
 
-  it('constructs and validates the frozen master payload', () => {
+  it('constructs and validates the frozen master payload via @noble/hashes', () => {
     const root = new Uint8Array(32)
     const created = createMasterPayload(root)
     assert.equal(created.ok, true)
@@ -110,7 +132,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
     const master = createMasterPayload(seed())
     assert.equal(master.ok, true)
     if (!master.ok) return
-    const split = splitRecoveryCode({
+    const split = splitCodex32({
       threshold: 2,
       identifier: 'frnk',
       indices: ['q', 'p', 'z'],
@@ -124,7 +146,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
       split.value.every(value => value.length === 127),
       true,
     )
-    const recovered = recoverRecoveryCodeExact(split.value.slice(0, 2))
+    const recovered = recoverCodex32Exact(split.value.slice(0, 2))
     assert.equal(recovered.ok, true)
     if (!recovered.ok) return
     assert.deepEqual(recovered.value.secret, master.value)
@@ -136,7 +158,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
     const master = createMasterPayload(seed())
     assert.equal(master.ok, true)
     if (!master.ok) return
-    const symbols = recoveryCodeSecretPayloadSymbols(master.value)
+    const symbols = codex32SecretPayloadSymbols(master.value)
     assert.equal(symbols.ok, true)
     if (!symbols.ok) return
     assert.equal(symbols.value.length, 103)
@@ -163,20 +185,20 @@ describe('Lotus Recovery Code standard-checksum core', () => {
       ],
     ] as const
     for (const [vector, expected] of vectors) {
-      assert.equal(validateRecoveryCodeChecksum(vector), true)
-      const decoded = decodeRecoveryCode(vector)
+      assert.equal(validateCodex32Checksum(vector), true)
+      const decoded = decodeCodex32(vector)
       assert.equal(decoded.ok, true)
       if (decoded.ok) {
         assert.deepEqual(decoded.value.seed, fromHex(expected))
       }
     }
     assert.equal(
-      validateRecoveryCodeChecksum(`${vectors[0][0].slice(0, -1)}q`),
+      validateCodex32Checksum(`${vectors[0][0].slice(0, -1)}q`),
       false,
     )
 
     const shareVector = 'ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm'
-    const decoded = decodeRecoveryCode(shareVector)
+    const decoded = decodeCodex32(shareVector)
     assert.equal(decoded.ok, true)
     if (decoded.ok) {
       assert.equal(decoded.value.threshold, 2)
@@ -188,14 +210,14 @@ describe('Lotus Recovery Code standard-checksum core', () => {
 
   it('rejects checksum-valid and generated 17-byte regular material', () => {
     const invalid = 'ms10seedsqqqsyqcyq5rqwzqfpg9scrgwpugqwngczcas22rt6'
-    assert.equal(validateRecoveryCodeChecksum(invalid), true)
-    assert.deepEqual(decodeRecoveryCode(invalid), {
+    assert.equal(validateCodex32Checksum(invalid), true)
+    assert.deepEqual(decodeCodex32(invalid), {
       ok: false,
       error: { code: 'unsupported-length' },
     })
     const seventeen = new Uint8Array(17)
     assert.deepEqual(
-      encodeRecoveryCode({
+      encodeCodex32({
         threshold: 0,
         identifier: 'seed',
         index: 's',
@@ -204,7 +226,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
       { ok: false, error: { code: 'unsupported-length' } },
     )
     assert.deepEqual(
-      splitRecoveryCode({
+      splitCodex32({
         threshold: 2,
         identifier: 'seed',
         indices: ['q', 'p'],
@@ -218,7 +240,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
   it('rejects proxied and intrinsic-oversized seed storage before cloning', () => {
     const proxied = new Proxy(seed(), {})
     assert.deepEqual(
-      encodeRecoveryCode({
+      encodeCodex32({
         threshold: 0,
         identifier: 'cash',
         index: 's',
@@ -231,7 +253,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
     Object.defineProperty(oversized, 'length', { value: 32 })
     assert.equal(oversized.length, 32)
     assert.deepEqual(
-      encodeRecoveryCode({
+      encodeCodex32({
         threshold: 0,
         identifier: 'cash',
         index: 's',
@@ -240,7 +262,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
       { ok: false, error: { code: 'unsupported-length' } },
     )
     assert.deepEqual(
-      splitRecoveryCode({
+      splitCodex32({
         threshold: 2,
         identifier: 'cash',
         indices: ['q', 'p'],
@@ -252,7 +274,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
   })
 
   it('encodes and strictly decodes canonical seed material', () => {
-    const encoded = encodeRecoveryCode({
+    const encoded = encodeCodex32({
       threshold: 0,
       identifier: 'cash',
       index: 's',
@@ -260,14 +282,14 @@ describe('Lotus Recovery Code standard-checksum core', () => {
     })
     assert.equal(encoded.ok, true)
     if (!encoded.ok) return
-    const decoded = decodeRecoveryCode(encoded.value)
+    const decoded = decodeCodex32(encoded.value)
     assert.equal(decoded.ok, true)
     if (!decoded.ok) return
     assert.equal(decoded.value.threshold, 0)
     assert.equal(decoded.value.identifier, 'cash')
     assert.deepEqual(decoded.value.seed, seed())
     assert.deepEqual(
-      encodeRecoveryCode({
+      encodeCodex32({
         threshold: decoded.value.threshold,
         identifier: decoded.value.identifier,
         index: decoded.value.index,
@@ -279,7 +301,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
 
   it('never exposes raw seed bytes at a non-secret share index', () => {
     assert.deepEqual(
-      encodeRecoveryCode({
+      encodeCodex32({
         threshold: 2,
         identifier: 'cash',
         index: 'q',
@@ -288,7 +310,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
       { ok: false, error: { code: 'invalid-index' } },
     )
     assert.equal(
-      encodeRecoveryCode({
+      encodeCodex32({
         threshold: 2,
         identifier: 'cash',
         index: 's',
@@ -300,7 +322,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
 
   it('reads an alternating raw-secret index exactly once', () => {
     let reads = 0
-    const encoded = encodeRecoveryCode({
+    const encoded = encodeCodex32({
       threshold: 2,
       identifier: 'cash',
       get index() {
@@ -312,7 +334,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
     assert.equal(reads, 1)
     assert.equal(encoded.ok, true)
     if (encoded.ok) {
-      const decoded = decodeRecoveryCode(encoded.value)
+      const decoded = decodeCodex32(encoded.value)
       assert.equal(decoded.ok, true)
       if (decoded.ok) {
         assert.equal(decoded.value.index, 's')
@@ -325,13 +347,13 @@ describe('Lotus Recovery Code standard-checksum core', () => {
     const original = seed()
     const shared = new Uint8Array(new SharedArrayBuffer(original.length))
     shared.set(original)
-    const expected = encodeRecoveryCode({
+    const expected = encodeCodex32({
       threshold: 0,
       identifier: 'cash',
       index: 's',
       secret: original,
     })
-    const actual = encodeRecoveryCode({
+    const actual = encodeCodex32({
       secret: shared,
       get threshold() {
         shared.fill(0)
@@ -357,13 +379,13 @@ describe('Lotus Recovery Code standard-checksum core', () => {
     assert.equal(length91.length, 91)
     assert.equal(length92.length, 92)
     assert.equal(length93.length, 93)
-    assert.equal(validateRecoveryCodeChecksum(length91), true)
-    assert.equal(validateRecoveryCodeChecksum(length92), false)
-    assert.equal(validateRecoveryCodeChecksum(length93), false)
+    assert.equal(validateCodex32Checksum(length91), true)
+    assert.equal(validateCodex32Checksum(length92), false)
+    assert.equal(validateCodex32Checksum(length93), false)
   })
 
   it('splits and recovers from every threshold-sized subset', () => {
-    const split = splitRecoveryCode({
+    const split = splitCodex32({
       threshold: 3,
       identifier: 'cash',
       indices: ['q', 'p', 'z', 'r', 'y'],
@@ -379,7 +401,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
       [1, 2, 4],
     ]
     for (const subset of subsets) {
-      const recovered = recoverRecoveryCode(
+      const recovered = recoverCodex32(
         subset.map(index => split.value[index] ?? ''),
       )
       assert.deepEqual(recovered, { ok: true, value: seed() })
@@ -389,7 +411,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
   it('snapshots split buffers and recovery array elements once', () => {
     const original = seed()
     const mutable = new Uint8Array(original)
-    const split = splitRecoveryCode({
+    const split = splitCodex32({
       secret: mutable,
       get threshold() {
         mutable.fill(0)
@@ -416,7 +438,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
         return reads[1] === 1 ? selected[1] : split.value[2]
       },
     })
-    assert.deepEqual(recoverRecoveryCode(alternating), {
+    assert.deepEqual(recoverCodex32(alternating), {
       ok: true,
       value: original,
     })
@@ -432,7 +454,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
         return Reflect.get(target, property, receiver)
       },
     })
-    assert.deepEqual(recoverRecoveryCode(proxied), { ok: true, value: original })
+    assert.deepEqual(recoverCodex32(proxied), { ok: true, value: original })
     assert.equal(lengthReads, 1)
     assert.deepEqual(indexedReads, [1, 1])
   })
@@ -454,7 +476,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
         },
       })
       assert.deepEqual(
-        splitRecoveryCode({
+        splitCodex32({
           threshold: 2,
           identifier: 'cash',
           indices: splitIndices,
@@ -480,7 +502,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
           return Reflect.get(target, property, receiver)
         },
       })
-      assert.deepEqual(recoverRecoveryCode(recoveryShares), {
+      assert.deepEqual(recoverCodex32(recoveryShares), {
         ok: false,
         error: { code: 'insufficient-shares' },
       })
@@ -493,12 +515,12 @@ describe('Lotus Recovery Code standard-checksum core', () => {
     const secret = 'ms13cashsllhdmn9m42vcsamx24zrxgs3qqjzqud4m0d6nln'
     const a = 'ms13casha320zyxwvutsrqpnmlkjhgfedca2a8d0zehn8a0t'
     const c = 'ms13cashcacdefghjklmnpqrstuvwxyz023949xq35my48dr'
-    assert.deepEqual(recoverRecoveryCode([secret, a, c]), {
+    assert.deepEqual(recoverCodex32([secret, a, c]), {
       ok: false,
       error: { code: 'invalid-index' },
     })
     assert.deepEqual(
-      recoverRecoveryCode([
+      recoverCodex32([
         'ms13cashd0wsedstcdcts64cd7wvy4m90lm28w4ffupqs7rm',
         'ms13casheekgpemxzshcrmqhaydlp6yhms3ws7320xyxsar9',
         'ms13cashf8jh6sdrkpyrsp5ut94pj8ktehhw2hfvyrj48704',
@@ -511,7 +533,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
   })
 
   it('contains throwing object getters inside typed failures', () => {
-    const result = encodeRecoveryCode({
+    const result = encodeCodex32({
       threshold: 0,
       identifier: 'cash',
       get index(): string {
@@ -524,7 +546,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
 
   it('rejects corruption, duplicates, inconsistent sets, and weak RNG shapes', () => {
     const make = (identifier: string, material = seed()) =>
-      splitRecoveryCode({
+      splitCodex32({
         threshold: 2,
         identifier,
         indices: ['q', 'p', 'z'],
@@ -537,14 +559,14 @@ describe('Lotus Recovery Code standard-checksum core', () => {
     assert.equal(right.ok, true)
     if (!left.ok || !right.ok) return
     assert.deepEqual(
-      recoverRecoveryCode([left.value[0] ?? '', left.value[0] ?? '']),
+      recoverCodex32([left.value[0] ?? '', left.value[0] ?? '']),
       {
         ok: false,
         error: { code: 'duplicate-share' },
       },
     )
     assert.deepEqual(
-      recoverRecoveryCode([left.value[0] ?? '', right.value[1] ?? '']),
+      recoverCodex32([left.value[0] ?? '', right.value[1] ?? '']),
       {
         ok: false,
         error: { code: 'inconsistent-share' },
@@ -556,7 +578,7 @@ describe('Lotus Recovery Code standard-checksum core', () => {
     assert.equal(other.ok, true)
     if (!other.ok) return
     assert.deepEqual(
-      recoverRecoveryCode([
+      recoverCodex32([
         left.value[0] ?? '',
         left.value[1] ?? '',
         other.value[2] ?? '',
@@ -564,9 +586,9 @@ describe('Lotus Recovery Code standard-checksum core', () => {
       { ok: false, error: { code: 'wrong-share-count' } },
     )
     const corrupted = `${left.value[0]?.slice(0, -1)}q`
-    assert.equal(decodeRecoveryCode(corrupted).ok, false)
+    assert.equal(decodeCodex32(corrupted).ok, false)
     assert.deepEqual(
-      splitRecoveryCode({
+      splitCodex32({
         threshold: 2,
         identifier: 'cash',
         indices: ['q', 'p'],
@@ -582,7 +604,7 @@ describe('interpolating at an arbitrary index', () => {
   const split = (threshold: 2 | 3 | 4) => {
     const secret = Uint8Array.from({ length: 64 }, (_, i) => (i * 7 + 3) & 255)
     let counter = 0
-    const result = recoveryCodePkg.splitRecoveryCode({
+    const result = splitCodex32({
       threshold,
       identifier: 'test',
       indices: ['q', 'p', 'z', 'r', 'y', '9'],
@@ -595,7 +617,7 @@ describe('interpolating at an arbitrary index', () => {
     })
     if (!result.ok) throw new Error(result.error.code)
     const shares = result.value.map(text => {
-      const decoded = recoveryCodePkg.decodeRecoveryCode(text)
+      const decoded = decodeCodex32(text)
       if (!decoded.ok) throw new Error(decoded.error.code)
       return decoded.value
     })
@@ -607,12 +629,12 @@ describe('interpolating at an arbitrary index', () => {
       const { secret, shares } = split(threshold)
       const subset = shares.slice(1, 1 + threshold)
       for (const share of shares) {
-        const derived = recoveryCodePkg.interpolateRecoveryCodeSymbols(subset, share.index)
+        const derived = interpolateCodex32Symbols(subset, share.index)
         assert.deepEqual(derived, { ok: true, value: share.payload })
       }
-      const symbols = recoveryCodePkg.interpolateRecoveryCodeSymbols(subset, 's')
+      const symbols = interpolateCodex32Symbols(subset, 's')
       if (!symbols.ok) throw new Error(symbols.error.code)
-      assert.deepEqual(recoveryCodePkg.recoveryCodeSymbolsToBytes(symbols.value), {
+      assert.deepEqual(codex32SymbolsToBytes(symbols.value), {
         ok: true,
         value: secret,
       })
@@ -624,16 +646,16 @@ describe('interpolating at an arbitrary index', () => {
     const code = (result: { ok: boolean; error?: { code: string } }) =>
       result.ok ? 'ok' : result.error?.code
     assert.equal(
-      code(recoveryCodePkg.interpolateRecoveryCodeSymbols([shares[0]!, shares[0]!], 's')),
+      code(interpolateCodex32Symbols([shares[0]!, shares[0]!], 's')),
       'duplicate-share',
     )
     assert.equal(
-      code(recoveryCodePkg.interpolateRecoveryCodeSymbols(shares.slice(0, 2), 'b')),
+      code(interpolateCodex32Symbols(shares.slice(0, 2), 'b')),
       'invalid-index',
     )
     assert.equal(
       code(
-        recoveryCodePkg.interpolateRecoveryCodeSymbols(
+        interpolateCodex32Symbols(
           [shares[0]!, { index: 'p', payload: new Uint8Array(3) }],
           's',
         ),
@@ -641,45 +663,43 @@ describe('interpolating at an arbitrary index', () => {
       'inconsistent-share',
     )
     assert.equal(
-      code(recoveryCodePkg.interpolateRecoveryCodeSymbols([shares[0]!], 's')),
+      code(interpolateCodex32Symbols([shares[0]!], 's')),
       'wrong-share-count',
     )
   })
 })
 
-describe('application framing primitives preserve standard Lotus Recovery Code', () => {
+describe('application framing primitives preserve standard Codex32', () => {
   it('generalized HRP expansion matches the pinned standard long checksum', () => {
     const text =
       'MS100C8VSM32ZXFGUHPCHTLUPZRY9X8GF2TVDW0S3JN54KHCE6MUA7LQPZYGSFJD6AN074RXVCEMLH8WU3TK925ACDEFGHJKLMNPQRSTUVWXY06FHPV80UNDVARHRAK'.toLowerCase()
     const values = Array.from(text.slice(3), char =>
-      recoveryCodePkg.GF32_ALPHABET.indexOf(char),
+      GF32_ALPHABET.indexOf(char),
     )
-    assert.equal(recoveryCodePkg.verifyLongBchChecksum('ms', values), true)
+    assert.equal(verifyLongBchChecksum('ms', values), true)
     assert.deepEqual(
-      recoveryCodePkg.createLongBchChecksum('ms', values.slice(0, -15)),
+      createLongBchChecksum('ms', values.slice(0, -15)),
       values.slice(-15),
     )
-    assert.equal(recoveryCodePkg.verifyLongBchChecksum('fr', values), false)
-    assert.equal(decodeRecoveryCode(text).ok, true)
-    assert.equal(decodeRecoveryCode(`fr1${text.slice(3)}`).ok, false)
+    assert.equal(verifyLongBchChecksum('fr', values), false)
+    assert.equal(decodeCodex32(text).ok, true)
+    assert.equal(decodeCodex32(`fr1${text.slice(3)}`).ok, false)
   })
 
   it('long BCH enforces expanded length bounds', () => {
-    assert.throws(() => recoveryCodePkg.createLongBchChecksum('fr', Array(75).fill(0)))
+    assert.throws(() => createLongBchChecksum('fr', Array(75).fill(0)))
     const maximum = Array<number>(1003).fill(0)
-    const check = recoveryCodePkg.createLongBchChecksum('fr', maximum)
+    const check = createLongBchChecksum('fr', maximum)
     assert.equal(
-      recoveryCodePkg.verifyLongBchChecksum('fr', [...maximum, ...check]),
+      verifyLongBchChecksum('fr', [...maximum, ...check]),
       true,
     )
-    assert.throws(() =>
-      recoveryCodePkg.createLongBchChecksum('fr', Array(1004).fill(0)),
-    )
+    assert.throws(() => createLongBchChecksum('fr', Array(1004).fill(0)))
   })
 
   it('degree-zero primitive leaves standard share threshold rules unchanged', () => {
     const row = new Uint8Array([1, 2, 3])
-    const primitive = recoveryCodePkg.interpolateGf32Symbols(
+    const primitive = interpolateGf32Symbols(
       [{ index: 'q', payload: row }],
       's',
     )
@@ -689,14 +709,14 @@ describe('application framing primitives preserve standard Lotus Recovery Code',
     )
     if (primitive.ok) primitive.value.fill(0)
     assert.equal(
-      recoveryCodePkg.interpolateRecoveryCodeSymbols([{ index: 'q', payload: row }], 's').ok,
+      interpolateCodex32Symbols([{ index: 'q', payload: row }], 's').ok,
       false,
     )
   })
 })
 
-describe('gf32-recovery-shares and bip93-recovery-code module boundaries', () => {
-  it('re-exports every primitive from index without breaking existing callers', () => {
+describe('module boundaries and dual ESM + CJS subpath exports', () => {
+  it('re-exports every primitive across index, gf32-recovery-shares, bip93-codex32, recovery-code, share-search, and vase', () => {
     assert.equal(recoveryCodePkg.GF32_ALPHABET, gf32RecoveryShares.GF32_ALPHABET)
     assert.equal(recoveryCodePkg.splitGf32Symbols, splitGf32Symbols)
     assert.equal(recoveryCodePkg.interpolateGf32Symbols, interpolateGf32Symbols)
@@ -715,27 +735,40 @@ describe('gf32-recovery-shares and bip93-recovery-code module boundaries', () =>
     assert.equal(recoveryCodePkg.splitRecoveryShares, splitRecoveryShares)
     assert.equal(recoveryCodePkg.combineRecoveryShares, combineRecoveryShares)
 
+    assert.equal(recoveryCodePkg.encodeCodex32, bip93Codex32.encodeCodex32)
+    assert.equal(recoveryCodePkg.decodeCodex32, bip93Codex32.decodeCodex32)
+    assert.equal(
+      recoveryCodePkg.validateCodex32Checksum,
+      bip93Codex32.validateCodex32Checksum,
+    )
+    assert.equal(
+      recoveryCodePkg.codex32SecretPayloadSymbols,
+      bip93Codex32.codex32SecretPayloadSymbols,
+    )
+    assert.equal(
+      recoveryCodePkg.interpolateCodex32Symbols,
+      bip93Codex32.interpolateCodex32Symbols,
+    )
+    assert.equal(
+      recoveryCodePkg.codex32SymbolsToBytes,
+      bip93Codex32.codex32SymbolsToBytes,
+    )
+    assert.equal(recoveryCodePkg.splitCodex32, bip93Codex32.splitCodex32)
+    assert.equal(
+      recoveryCodePkg.recoverCodex32Exact,
+      bip93Codex32.recoverCodex32Exact,
+    )
+    assert.equal(recoveryCodePkg.recoverCodex32, bip93Codex32.recoverCodex32)
+
     assert.equal(recoveryCodePkg.encodeRecoveryCode, recoveryCode.encodeRecoveryCode)
     assert.equal(recoveryCodePkg.decodeRecoveryCode, recoveryCode.decodeRecoveryCode)
+    assert.equal(recoveryCodePkg.encodeRecoveryCode, bip93Codex32.encodeCodex32)
+    assert.equal(recoveryCodePkg.decodeRecoveryCode, bip93Codex32.decodeCodex32)
     assert.equal(
-      recoveryCodePkg.validateRecoveryCodeChecksum,
-      recoveryCode.validateRecoveryCodeChecksum,
+      recoveryCodePkg.recoverRecoveryCodeExact,
+      recoverRecoveryCodeExact,
     )
-    assert.equal(
-      recoveryCodePkg.recoveryCodeSecretPayloadSymbols,
-      recoveryCode.recoveryCodeSecretPayloadSymbols,
-    )
-    assert.equal(
-      recoveryCodePkg.interpolateRecoveryCodeSymbols,
-      recoveryCode.interpolateRecoveryCodeSymbols,
-    )
-    assert.equal(
-      recoveryCodePkg.recoveryCodeSymbolsToBytes,
-      recoveryCode.recoveryCodeSymbolsToBytes,
-    )
-    assert.equal(recoveryCodePkg.splitRecoveryCode, recoveryCode.splitRecoveryCode)
-    assert.equal(recoveryCodePkg.recoverRecoveryCodeExact, recoveryCode.recoverRecoveryCodeExact)
-    assert.equal(recoveryCodePkg.recoverRecoveryCode, recoveryCode.recoverRecoveryCode)
+    assert.equal(recoveryCodePkg.recoverRecoveryCode, recoverRecoveryCode)
     assert.equal(
       recoveryCodePkg.generateRecoveryIdentifier,
       recoveryCode.generateRecoveryIdentifier,
@@ -744,6 +777,61 @@ describe('gf32-recovery-shares and bip93-recovery-code module boundaries', () =>
       recoveryCodePkg.recoverRecoveryCodeFromPool,
       recoveryCode.recoverRecoveryCodeFromPool,
     )
+
+    assert.equal(
+      recoveryCodePkg.maxSharesForThreshold,
+      shareSearch.maxSharesForThreshold,
+    )
+    assert.equal(
+      recoveryCodePkg.searchRecoveryShares,
+      shareSearch.searchRecoveryShares,
+    )
+    assert.equal(
+      recoveryCodePkg.encodeVaseRecoveryCode,
+      vaseProfile.encodeVaseRecoveryCode,
+    )
+    assert.equal(
+      recoveryCodePkg.decodeVaseRecoveryInput,
+      vaseProfile.decodeVaseRecoveryInput,
+    )
+  })
+
+  it('loads all 6 package entrypoints via both ESM import() and CommonJS require()', async () => {
+    const marker = JSON.parse(
+      readFileSync(new URL('../dist/cjs/package.json', import.meta.url), 'utf8'),
+    ) as { type: string }
+    assert.deepEqual(marker, { type: 'commonjs' })
+
+    const subpaths = [
+      '@givelotus/recovery-code',
+      '@givelotus/recovery-code/gf32-recovery-shares',
+      '@givelotus/recovery-code/bip93-codex32',
+      '@givelotus/recovery-code/recovery-code',
+      '@givelotus/recovery-code/share-search',
+      '@givelotus/recovery-code/vase',
+    ] as const
+
+    for (const specifier of subpaths) {
+      const esmMod = (await import(specifier)) as Record<string, unknown>
+      const cjsMod = cjsRequire(specifier) as Record<string, unknown>
+      const esmKeys = Object.keys(esmMod).sort()
+      const cjsKeys = Object.keys(cjsMod).filter(k => k !== '__esModule').sort()
+      assert.deepEqual(cjsKeys, esmKeys, `CJS/ESM key mismatch on ${specifier}`)
+    }
+
+    const cjsRoot = cjsRequire('@givelotus/recovery-code') as typeof recoveryCodePkg
+    const checkpoint = 'ab'.repeat(32)
+    const vaseCode = cjsRoot.encodeVaseRecoveryCode(seed(), checkpoint)
+    assert.equal(vaseCode.ok, true)
+    if (!vaseCode.ok) return
+    assert.match(vaseCode.value, /^ms10vases/)
+    const decoded = decodeVaseRecoveryInput(vaseCode.value, {
+      expectedCheckpoint: checkpoint,
+    })
+    assert.equal(decoded.ok, true)
+    if (decoded.ok) {
+      assert.deepEqual(decoded.value.seed, seed())
+    }
   })
 
   it('supports explicit splitRecoveryShares and combineRecoveryShares aliases for 67-byte threshold payloads', () => {
@@ -794,7 +882,7 @@ describe('multi-generation LRC-1 identifiers and share-pool recovery', () => {
     if (id2.ok) {
       assert.equal(id2.value.length, 4)
       for (const ch of id2.value) {
-        assert.ok(recoveryCodePkg.GF32_ALPHABET.includes(ch))
+        assert.ok(GF32_ALPHABET.includes(ch))
       }
     }
 
@@ -814,7 +902,12 @@ describe('multi-generation LRC-1 identifiers and share-pool recovery', () => {
     const master = createMasterPayload(seed())
     assert.equal(master.ok, true)
     if (!master.ok) return
-    const validateFrank = (secret: Uint8Array) => validateMasterPayload(secret).ok
+    const validateFrank = (secret: Uint8Array) => {
+      const checked = validateMasterPayload(secret)
+      if (!checked.ok) return false
+      checked.value.fill(0)
+      return true
+    }
 
     const single = encodeRecoveryCode({
       threshold: 0,
@@ -825,7 +918,6 @@ describe('multi-generation LRC-1 identifiers and share-pool recovery', () => {
     assert.equal(single.ok, true)
     if (!single.ok) return
 
-    // Single k=0 code with blank lines and duplicate
     const fromSingle = recoveryCodePkg.recoverRecoveryCodeFromPool(
       ['', single.value, '   ', single.value],
       { validateSecret: validateFrank },
@@ -845,7 +937,6 @@ describe('multi-generation LRC-1 identifiers and share-pool recovery', () => {
       ],
     )
 
-    // Two distinct split generations of the same wallet (legacy 'vase' + random ID)
     let counter = 1
     const nextRng = (length: number) =>
       Uint8Array.from({ length }, () => (counter = (counter * 53 + 17) & 0xff))
@@ -868,16 +959,15 @@ describe('multi-generation LRC-1 identifiers and share-pool recovery', () => {
     assert.equal(genB.ok, true)
     if (!genA.ok || !genB.ok) return
 
-    // Pool with 2 shares of Gen A (complete), 1 stray share of Gen B, duplicate, blank line, and bad checksum
     const badShare = `${genA.value[2]!.slice(0, -1)}q`
     const mixed = recoveryCodePkg.recoverRecoveryCodeFromPool(
       [
         '',
-        genB.value[0]!, // unused (incomplete genB)
-        genA.value[0]!, // supports
-        badShare, // invalid
-        genA.value[0]!, // duplicate
-        genA.value[2]!, // supports
+        genB.value[0]!,
+        genA.value[0]!,
+        badShare,
+        genA.value[0]!,
+        genA.value[2]!,
       ],
       { validateSecret: validateFrank },
     )
@@ -899,7 +989,6 @@ describe('multi-generation LRC-1 identifiers and share-pool recovery', () => {
       ],
     )
 
-    // Both Gen A and Gen B complete for the SAME wallet -> succeeds and credits all supporting shares
     const bothComplete = recoveryCodePkg.recoverRecoveryCodeFromPool(
       [genA.value[0]!, genA.value[1]!, genB.value[0]!, genB.value[2]!, genB.value[4]!],
       { validateSecret: validateFrank },
@@ -910,7 +999,6 @@ describe('multi-generation LRC-1 identifiers and share-pool recovery', () => {
     assert.equal(bothComplete.value.usedCount, 5)
     assert.equal(bothComplete.value.ignoredCount, 0)
 
-    // Extra shares in same group (3 of 3 for 2-of-3) without validateSecret -> polynomial consistency succeeds
     const extraNoValidator = recoveryCodePkg.recoverRecoveryCodeFromPool(genA.value)
     assert.equal(extraNoValidator.ok, true)
     if (!extraNoValidator.ok) return
@@ -938,7 +1026,7 @@ describe('multi-generation LRC-1 identifiers and share-pool recovery', () => {
     })
     const splitB = splitRecoveryCode({
       threshold: 2,
-      identifier: 'vase', // same legacy identifier, different wallet!
+      identifier: 'vase',
       indices: ['q', 'p', 'z', 'r'],
       secret: masterB.value,
       randomBytes: length => new Uint8Array(length).fill(29),
@@ -947,8 +1035,6 @@ describe('multi-generation LRC-1 identifiers and share-pool recovery', () => {
     assert.equal(splitB.ok, true)
     if (!splitA.ok || !splitB.ok) return
 
-    // 2 real shares of A + 1 forged share from B (same identifier):
-    // - With validateSecret: recovers A cleanly, marks forged share 'unused'
     const withValidator = recoveryCodePkg.recoverRecoveryCodeFromPool(
       [splitA.value[0]!, splitA.value[1]!, splitB.value[2]!],
       { validateSecret: validateFrank },
@@ -960,7 +1046,6 @@ describe('multi-generation LRC-1 identifiers and share-pool recovery', () => {
     assert.equal(withValidator.value.ignoredCount, 1)
     assert.equal(withValidator.value.shares[2]?.status, 'unused')
 
-    // - Without validateSecret: 2 real + 1 forged cannot be distinguished -> fails closed
     assert.deepEqual(
       recoveryCodePkg.recoverRecoveryCodeFromPool([
         splitA.value[0]!,
@@ -970,7 +1055,6 @@ describe('multi-generation LRC-1 identifiers and share-pool recovery', () => {
       { ok: false, error: { code: 'inconsistent-share' } },
     )
 
-    // - Without validateSecret: 3 real + 1 forged has polynomial confirmation -> recovers A
     const polyConfirmed = recoveryCodePkg.recoverRecoveryCodeFromPool([
       splitA.value[0]!,
       splitA.value[1]!,
@@ -983,7 +1067,6 @@ describe('multi-generation LRC-1 identifiers and share-pool recovery', () => {
     assert.equal(polyConfirmed.value.usedCount, 3)
     assert.equal(polyConfirmed.value.ignoredCount, 1)
 
-    // Two complete groups for DIFFERENT wallets (same legacy ID) -> fails closed with 'conflicting-wallets'
     assert.deepEqual(
       recoveryCodePkg.recoverRecoveryCodeFromPool(
         [splitA.value[0]!, splitA.value[1]!, splitB.value[2]!, splitB.value[3]!],
@@ -991,23 +1074,451 @@ describe('multi-generation LRC-1 identifiers and share-pool recovery', () => {
       ),
       { ok: false, error: { code: 'conflicting-wallets' } },
     )
+  })
+})
 
-    // Two complete groups for DIFFERENT wallets (different IDs) -> fails closed with 'conflicting-wallets'
-    const splitC = splitRecoveryCode({
-      threshold: 2,
-      identifier: 'k7m2',
-      indices: ['q', 'p', 'z'],
-      secret: masterB.value,
-      randomBytes: length => new Uint8Array(length).fill(41),
+describe('generic bounded multi-candidate share search (share-search)', () => {
+  function makeMasterBackup(
+    rootBytes: Uint8Array,
+    threshold: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9,
+    shareCount: number,
+    explicitIdentifier?: string,
+  ): { master: Uint8Array; shares: string[] } {
+    const master = createMasterPayload(rootBytes)
+    if (!master.ok) throw new Error('fixture')
+    const idRes = explicitIdentifier
+      ? { ok: true as const, value: explicitIdentifier }
+      : recoveryCodePkg.generateRecoveryIdentifier(randomBytes)
+    if (!idRes.ok) throw new Error('fixture')
+    const split = splitCodex32({
+      secret: master.value,
+      threshold,
+      identifier: idRes.value,
+      indices: NON_SECRET_INDICES.slice(0, shareCount),
+      randomBytes,
     })
-    assert.equal(splitC.ok, true)
-    if (!splitC.ok) return
+    if (!split.ok) throw new Error('fixture')
+    return { master: master.value, shares: [...split.value] }
+  }
+
+  function poisonedShare(share: string): string {
+    const threshold = Number(share[3]) as 2
+    const identifier = share.slice(4, 8)
+    const idx = share[8]!
+    const split = splitCodex32({
+      threshold,
+      identifier,
+      indices: [idx, ...NON_SECRET_INDICES.filter(i => i !== idx).slice(0, 8)],
+      secret: randomBytes(64),
+      randomBytes,
+    })
+    if (!split.ok) throw new Error(split.error.code)
+    return split.value[0]!
+  }
+
+  it('enforces exact per-threshold maxSharesForThreshold bounds', () => {
+    const expectedBounds: readonly [number, number][] = [
+      [2, 31],
+      [3, 31],
+      [4, 20],
+      [5, 16],
+      [6, 14],
+      [9, 14],
+    ]
+    for (const [threshold, limit] of expectedBounds) {
+      assert.equal(maxSharesForThreshold(threshold), limit)
+      assert.ok(limit >= threshold + 2)
+    }
+  })
+
+  it('isolates two poisoned shares in a 4-of-10 backup with 6 supplied shares', () => {
+    const root = randomBytes(32)
+    const { master, shares: allShares } = makeMasterBackup(root, 4, 10)
+    const subset = allShares.slice(0, 6)
+    subset[1] = poisonedShare(subset[1]!)
+    subset[4] = poisonedShare(subset[4]!)
+
+    const res = searchRecoveryShares(subset)
+    assert.equal(res.ok, true)
+    if (!res.ok) return
+    assert.equal(res.value.candidates.length, 1)
+    assert.deepEqual(res.value.candidates[0]!.secret, master)
+    assert.deepEqual(res.value.candidates[0]!.supporting, [0, 2, 3, 5])
     assert.deepEqual(
-      recoveryCodePkg.recoverRecoveryCodeFromPool(
-        [splitA.value[0]!, splitA.value[1]!, splitC.value[0]!, splitC.value[1]!],
-        { validateSecret: validateFrank },
-      ),
+      res.value.shares.map(s => s.status),
+      [
+        'supports',
+        'inconsistent',
+        'supports',
+        'supports',
+        'inconsistent',
+        'supports',
+      ],
+    )
+  })
+
+  it('returns both candidates when rival/insider shares forge a crossing polynomial through a seen genuine share', () => {
+    const victimRoot = randomBytes(32)
+    const attackerRoot = randomBytes(32)
+    const victim = makeMasterBackup(victimRoot, 3, 5, 'frnk')
+    const seenDecoded = decodeCodex32(victim.shares[1]!)
+    assert.equal(seenDecoded.ok, true)
+    if (!seenDecoded.ok) return
+
+    const attackerMaster = createMasterPayload(attackerRoot)
+    assert.equal(attackerMaster.ok, true)
+    if (!attackerMaster.ok) return
+    const attackerSecretSymbols = codex32SecretPayloadSymbols(attackerMaster.value)
+    assert.equal(attackerSecretSymbols.ok, true)
+    if (!attackerSecretSymbols.ok) return
+
+    // Construct a degree-2 (threshold 3) polynomial passing through `s` (attacker secret),
+    // the seen genuine share (`victim.shares[1]`), and one random point at `'y'`.
+    const filler = {
+      index: 'y',
+      payload: Uint8Array.from(randomBytes(103), b => b & 31),
+    }
+    const basePoints = [
+      { index: 's', payload: attackerSecretSymbols.value },
+      { index: seenDecoded.value.index, payload: seenDecoded.value.payload },
+      filler,
+    ]
+    const forgedIndices = ['9', 'x', '8']
+    const forgedShares = forgedIndices.map(idx => {
+      const derived = interpolateGf32Symbols(basePoints, idx)
+      if (!derived.ok) throw new Error('forge failed')
+      const prefixValues = Array.from(`3frnk${idx}`, ch =>
+        GF32_ALPHABET.indexOf(ch),
+      )
+      const data = [...prefixValues, ...derived.value]
+      const check = createLongBchChecksum('ms', data)
+      return `ms1${[...data, ...check].map(v => GF32_ALPHABET[v]).join('')}`
+    })
+
+    const pile = [
+      forgedShares[0]!,
+      victim.shares[0]!,
+      victim.shares[1]!, // lies on BOTH splits!
+      forgedShares[1]!,
+      victim.shares[2]!,
+      forgedShares[2]!,
+    ]
+
+    const res = searchRecoveryShares(pile)
+    assert.equal(res.ok, true)
+    if (!res.ok) return
+    assert.equal(res.value.candidates.length, 2)
+    const foundHexes = res.value.candidates.map(c => toHex(c.secret)).sort()
+    assert.deepEqual(
+      foundHexes,
+      [toHex(victim.master), toHex(attackerMaster.value)].sort(),
+    )
+    // Position 2 (`victim.shares[1]`) lies on both polynomials and is credited to both candidates!
+    assert.deepEqual(res.value.shares[2]!.candidates, [0, 1])
+  })
+
+  it('reports different-set, duplicate, invalid, insufficientSets, and too-many-shares without leaking secret material', () => {
+    const root = randomBytes(32)
+    const main = makeMasterBackup(root, 3, 5)
+    const stray = makeMasterBackup(randomBytes(32), 4, 5)
+    const typo =
+      main.shares[4]!.slice(0, -1) +
+      (main.shares[4]!.endsWith('q') ? 'p' : 'q')
+
+    const res = searchRecoveryShares([
+      main.shares[0]!,
+      stray.shares[0]!,
+      main.shares[1]!,
+      main.shares[2]!,
+      main.shares[1]!,
+      typo,
+    ])
+    assert.equal(res.ok, true)
+    if (!res.ok) return
+    assert.deepEqual(
+      res.value.shares.map(s => s.status),
+      [
+        'supports',
+        'different-set',
+        'supports',
+        'supports',
+        'duplicate',
+        'invalid',
+      ],
+    )
+    assert.equal(res.value.shares[5]!.code, 'bad-checksum')
+    assert.deepEqual(res.value.insufficientSets, [
+      {
+        identifier: stray.shares[0]!.slice(4, 8),
+        required: 4,
+        available: 1,
+      },
+    ])
+
+    // Over-limit group is refused pre-search with maxShares = 16 for threshold 5
+    const overLimit = makeMasterBackup(root, 5, 17)
+    const refused = searchRecoveryShares(overLimit.shares)
+    assert.deepEqual(refused, {
+      ok: false,
+      error: {
+        code: 'too-many-shares',
+        maxShares: 16,
+      },
+    })
+
+    // Verify verdicts/errors never contain secret hex or share payload tails
+    const failedPoisoned = searchRecoveryShares([
+      poisonedShare(main.shares[0]!),
+      main.shares[1]!,
+      main.shares[2]!,
+    ])
+    assert.equal(failedPoisoned.ok, false)
+    if (failedPoisoned.ok) return
+    assert.equal(failedPoisoned.error.code, 'not-valid-secret')
+    const serialized =
+      JSON.stringify(res.value.shares) + JSON.stringify(failedPoisoned.error)
+    assert.equal(serialized.includes(toHex(root)), false)
+    for (const share of main.shares) {
+      assert.equal(serialized.includes(share.slice(9)), false)
+    }
+  })
+})
+
+describe('Vase ms10vases... single-code and threshold-share profile', () => {
+  it('encodes ms10vases... single codes, threshold shares, presets, live inspection, and cross-wallet checkpoint-less decoding', () => {
+    const vaseSeed = new Uint8Array(32).fill(42)
+    const checkpoint = '23'.repeat(32)
+
+    const encoded = encodeVaseRecoveryCode(vaseSeed, checkpoint)
+    assert.equal(encoded.ok, true)
+    if (!encoded.ok) return
+    const code = encoded.value
+    assert.match(code, /^ms10vases/)
+    assert.equal(isVaseRecoveryCode(code), true)
+    assert.equal(isVaseRecoveryCode(code.toUpperCase()), true)
+    assert.equal(isVaseRecoveryCode(code.slice(0, -1) + 'q'), false)
+
+    // Decode with expectedCheckpoint
+    const decoded = decodeVaseRecoveryInput(code, { expectedCheckpoint: checkpoint })
+    assert.equal(decoded.ok, true)
+    if (decoded.ok) {
+      assert.deepEqual(decoded.value.seed, vaseSeed)
+      assert.equal(decoded.value.checkpoint, checkpoint)
+      assert.equal(decoded.value.threshold, 0)
+      assert.equal(decoded.value.identifier, 'vase')
+    }
+
+    // Decode WITHOUT expectedCheckpoint (cross-wallet import into Rapture)
+    const crossWallet = decodeVaseRecoveryInput(code)
+    assert.equal(crossWallet.ok, true)
+    if (crossWallet.ok) {
+      assert.deepEqual(crossWallet.value.seed, vaseSeed)
+      assert.equal(crossWallet.value.checkpoint, checkpoint)
+    }
+
+    // Non-vase ms10... identifier is rejected in checkpoint-less mode
+    const nonVase64 = encodeCodex32({
+      threshold: 0,
+      identifier: 'cash',
+      index: 's',
+      secret: new Uint8Array(64).fill(7),
+    })
+    assert.equal(nonVase64.ok, true)
+    if (nonVase64.ok) {
+      assert.equal(isVaseRecoveryCode(nonVase64.value), false)
+      assert.deepEqual(decodeVaseRecoveryInput(nonVase64.value), {
+        ok: false,
+        error: { code: 'invalid-identifier' },
+      })
+    }
+
+    // Frank master payload shares are rejected by checkpoint-less Vase decoder
+    const frankMaster = createMasterPayload(vaseSeed)
+    assert.equal(frankMaster.ok, true)
+    if (frankMaster.ok) {
+      const frankSplit = splitCodex32({
+        threshold: 2,
+        identifier: 'frnk',
+        indices: ['q', 'p', 'z'],
+        secret: frankMaster.value,
+        randomBytes,
+      })
+      assert.equal(frankSplit.ok, true)
+      if (frankSplit.ok) {
+        assert.equal(
+          decodeVaseRecoveryInput(frankSplit.value.slice(0, 2).join('\n')).ok,
+          false,
+        )
+      }
+    }
+
+    // Wrong network detection
+    assert.deepEqual(
+      decodeVaseRecoveryInput(code, { expectedCheckpoint: '32'.repeat(32) }),
+      { ok: false, error: { code: 'wrong-network' } },
+    )
+
+    // Preset cycling: 2 of 3 -> 3 of 5 -> 5 of 7 -> 6 of 10 -> 2 of 3
+    assert.equal(RECOVERY_SHARE_PRESETS, VASE_RECOVERY_SHARE_PRESETS)
+    let presetIdx = 0
+    const cycledLabels: string[] = []
+    for (let i = 0; i < 5; i += 1) {
+      cycledLabels.push(VASE_RECOVERY_SHARE_PRESETS[presetIdx]!.label)
+      presetIdx = nextRecoverySharePresetIndex(presetIdx)
+    }
+    assert.deepEqual(cycledLabels, [
+      '2 of 3',
+      '3 of 5',
+      '5 of 7',
+      '6 of 10',
+      '2 of 3',
+    ])
+
+    // All presets + 9-of-10 encode, auto-detect, and recover cleanly
+    for (const { threshold, count } of [
+      ...VASE_RECOVERY_SHARE_PRESETS,
+      { threshold: 9 as const, count: 10 },
+    ]) {
+      const sharesRes = encodeVaseRecoveryShares({
+        seed: vaseSeed,
+        checkpoint,
+        threshold,
+        count,
+        randomBytes,
+      })
+      assert.equal(sharesRes.ok, true)
+      if (!sharesRes.ok) return
+      const presetShares = sharesRes.value
+      assert.equal(presetShares.length, count)
+
+      const partial = inspectVaseRecoveryInput(
+        presetShares.slice(0, threshold - 1).join('\n'),
+        checkpoint,
+      )
+      assert.equal(partial.state, 'incomplete')
+      assert.equal(partial.kind, 'shares')
+      assert.equal(partial.threshold, threshold)
+      assert.equal(partial.entered, threshold - 1)
+
+      const ready = inspectVaseRecoveryInput(
+        presetShares.slice(0, threshold).join('\n'),
+        checkpoint,
+      )
+      assert.equal(ready.state, 'valid')
+      assert.equal(ready.kind, 'shares')
+      assert.equal(ready.threshold, threshold)
+      assert.equal(ready.entered, threshold)
+
+      const recovered = decodeVaseRecoveryInput(
+        presetShares.slice(0, threshold).join('\n'),
+        { expectedCheckpoint: checkpoint },
+      )
+      assert.equal(recovered.ok, true)
+      if (recovered.ok) {
+        assert.deepEqual(recovered.value.seed, vaseSeed)
+      }
+    }
+
+    // Multi-generation pool, legacy 'vase' splits, conflicting wallets, and constant-time verify
+    const sharesA = encodeVaseRecoveryShares({
+      seed: vaseSeed,
+      checkpoint,
+      threshold: 3,
+      count: 5,
+      randomBytes,
+    })
+    const sharesB = encodeVaseRecoveryShares({
+      seed: vaseSeed,
+      checkpoint,
+      threshold: 3,
+      count: 5,
+      randomBytes,
+    })
+    const legacyShares = encodeVaseRecoveryShares({
+      seed: vaseSeed,
+      checkpoint,
+      threshold: 2,
+      count: 3,
+      identifier: 'vase',
+      randomBytes,
+    })
+    const conflictingShares = encodeVaseRecoveryShares({
+      seed: new Uint8Array(32).fill(99),
+      checkpoint,
+      threshold: 2,
+      count: 3,
+      randomBytes,
+    })
+    assert.ok(sharesA.ok && sharesB.ok && legacyShares.ok && conflictingShares.ok)
+    if (!sharesA.ok || !sharesB.ok || !legacyShares.ok || !conflictingShares.ok) {
+      return
+    }
+
+    assert.equal(inspectVaseRecoveryInput('   ', checkpoint).state, 'empty')
+    assert.equal(inspectVaseRecoveryInput(code, checkpoint).state, 'valid')
+    assert.equal(inspectVaseRecoveryInput(code.toUpperCase(), checkpoint).state, 'valid')
+    assert.match(
+      inspectVaseRecoveryInput(code, '32'.repeat(32)).message,
+      /different Lotus test network/,
+    )
+    assert.match(
+      inspectVaseRecoveryInput(`${code.slice(0, -1)}!`, checkpoint).message,
+      /Invalid Recovery Code checksum/,
+    )
+    assert.match(
+      inspectVaseRecoveryInput([sharesA.value[0]!, sharesA.value[0]!].join('\n'), checkpoint).message,
+      /Duplicate share index/,
+    )
+    assert.match(
+      inspectVaseRecoveryInput([sharesA.value[0]!, sharesB.value[1]!].join('\n'), checkpoint).message,
+      /Mismatched share ID/,
+    )
+
+    // Mixed pool with malformed line + legacy 'vase' shares
+    const mixedLegacy = [
+      legacyShares.value[0]!,
+      sharesB.value[0]!,
+      'ms12invalid',
+      legacyShares.value[2]!,
+    ].join('\n')
+    assert.equal(inspectVaseRecoveryInput(mixedLegacy, checkpoint).state, 'valid')
+    const mixedDecoded = decodeVaseRecoveryInput(mixedLegacy, {
+      expectedCheckpoint: checkpoint,
+    })
+    assert.equal(mixedDecoded.ok, true)
+    if (mixedDecoded.ok) assert.deepEqual(mixedDecoded.value.seed, vaseSeed)
+
+    // Conflicting wallets fail closed
+    const conflictingPool = [
+      ...sharesA.value.slice(0, 3),
+      ...conflictingShares.value.slice(0, 2),
+    ].join('\n')
+    assert.equal(
+      inspectVaseRecoveryInput(conflictingPool, checkpoint).state,
+      'invalid',
+    )
+    assert.deepEqual(
+      decodeVaseRecoveryInput(conflictingPool, { expectedCheckpoint: checkpoint }),
       { ok: false, error: { code: 'conflicting-wallets' } },
+    )
+
+    // Constant-time seed match verification
+    assert.equal(verifyVaseRecoveryMatchesSeed(code, checkpoint, vaseSeed), true)
+    assert.equal(
+      verifyVaseRecoveryMatchesSeed(
+        sharesA.value.slice(0, 3).join('\n'),
+        checkpoint,
+        vaseSeed,
+      ),
+      true,
+    )
+    assert.equal(
+      verifyVaseRecoveryMatchesSeed(code, checkpoint, new Uint8Array(32).fill(9)),
+      false,
+    )
+    assert.equal(
+      verifyVaseRecoveryMatchesSeed('invalid', checkpoint, vaseSeed),
+      false,
     )
   })
 })
