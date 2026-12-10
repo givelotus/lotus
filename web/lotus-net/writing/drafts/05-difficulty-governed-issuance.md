@@ -1,8 +1,6 @@
 # Difficulty-Governed Issuance: Why Lotus Uses Mining Work Instead of a Halving Cliff
 
-Every monetary system answers one question. How many new units get created, and who decides?
-
-For a century, people have been handed two broken answers.
+Every currency has to decide who gets to mint new units and what rule stops them from abusing it. For a century, people have been handed two broken answers.
 
 The first is a central bank. A small committee guesses at interest rates and prints credit into existence. Whoever stands closest to the printer buys real assets first. Everyone else works forty hours a week and watches groceries and rent pull away from their paycheck.
 
@@ -32,7 +30,7 @@ Hold mining work steady at its two-year average, and tail issuance holds steady 
 
 This is a real trade-off, and Lotus makes it with eyes open. There is no hard supply cap. In exchange, the network never hits a zero-subsidy cliff where security depends on wishful thinking about future fee markets.
 
-Lotus is not a dollar peg or a stablecoin. The market still sets the price as demand moves, while the curve dampens supply shocks and pays for physical security permanently.
+XPI is not pegged to the dollar, and it is not a stablecoin. The market prices XPI freely while the difficulty curve dampens supply shocks and keeps paying for physical Proof-of-Work security.
 
 ## Usage Burns Supply Back Out
 
