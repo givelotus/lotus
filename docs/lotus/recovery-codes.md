@@ -95,7 +95,7 @@ An encoded `LRC-1` string for a 64-byte master payload is **127 characters** lon
 | :--- | :--- | :--- | :--- |
 | `hrp` + separator | 3 chars | `ms1` | Wire prefix (`ms`) + Bech32 separator (`1`). |
 | `k` (threshold) | 1 char | `'0'` or `'2'`..`'9'` | `'0'` = unsplit single Recovery Code; `'2'`..`'9'` = threshold $k$ required to recover. |
-| `identifier` | 4 chars | 4 alphabet chars | Group identifier binding shares of the same split (e.g. `vase` for single codes or a 4-symbol random group ID for shares). |
+| `identifier` | 4 chars | 4 alphabet chars | Generation/group identifier binding shares of the same split (`vase` for single `k = 0` codes; a fresh cryptographically random 4-symbol Bech32 generation ID with 20 bits of entropy for each new threshold split). |
 | `index` | 1 char | 1 alphabet char | `'s'` (value `16`) for unsplit Recovery Code (`k = 0`); any non-`'s'` alphabet character for Recovery Shares (`k = 2..9`). |
 | `payload` | 103 chars | 103 alphabet chars | 5-bit $\text{GF}(32)$ symbols of the 64-byte master payload (at `'s'`) or polynomial share evaluation (at non-`'s'`). |
 | `checksum` | 15 chars | 15 alphabet chars | 75-bit long BCH checksum over `k || identifier || index || payload`. |
@@ -143,17 +143,18 @@ for i in 0..4:
 
 ### 6.1 Splitting a Master Payload into $n$ Recovery Shares
 
-Given a 64-byte authenticated payload (103 symbols), threshold $k \in \{2 \dots 9\}$, group `identifier`, and $n$ distinct non-`'s'` share indices ($k \le n \le 31$):
+Given a 64-byte authenticated payload (103 symbols), threshold $k \in \{2 \dots 9\}$, and $n$ distinct non-`'s'` share indices ($k \le n \le 31$):
 
-1. Draw $103 \times (k - 1)$ cryptographically secure random bytes (failing closed with `rng-failed` if the CSPRNG fails).
-2. For each symbol column $c \in [0, 102]$:
+1. **Per-Split Random Generation ID:** Generate a fresh 4-character Bech32 `identifier` (`20` bits of entropy, e.g. via `generateRecoveryIdentifier(randomBytes)` drawing 4 CSPRNG bytes masked with `& 31`). Because every split draws a new random polynomial, giving each split generation its own random `identifier` ensures repeated splits of the same wallet never collide and shares from different generations are never mixed during Lagrange interpolation. Legacy shares created with fixed identifiers (such as `vase`) remain 100% recoverable.
+2. Draw $103 \times (k - 1)$ cryptographically secure random bytes (failing closed with `rng-failed` if the CSPRNG fails).
+3. For each symbol column $c \in [0, 102]$:
    - Define the degree-$(k-1)$ polynomial over $\text{GF}(32)$:
      $$P_c(x) = a_0 \oplus a_1 x \oplus a_2 x^2 \oplus \dots \oplus a_{k-1} x^{k-1}$$
      where $a_0 = \text{payload\_symbols}[c]$ and $a_d = \text{random}[c \cdot (k - 1) + d - 1] \mathbin{\&} 31$ for $d \in [1, k - 1]$.
    - For each share index $\text{idx}_i$, evaluate at the shifted coordinate $x_i = \text{val}(\text{idx}_i) \oplus \text{val}(\text{'s'})$:
      $$\text{share}_i[c] = P_c(x_i)$$
-3. Encode each share with header `ms1 || k || identifier || idx_i`, its 103 symbols, and its 15-symbol long BCH checksum.
-4. Zeroize all temporary secret, coefficient, and random buffers.
+4. Encode each share with header `ms1 || k || identifier || idx_i`, its 103 symbols, and its 15-symbol long BCH checksum.
+5. Zeroize all temporary secret, coefficient, identifier-entropy, and random buffers.
 
 ### 6.2 Lagrange Interpolation at Index `'s'`
 
@@ -167,17 +168,24 @@ Given $k$ distinct shares $\{(\text{idx}_1, y_1), \dots, (\text{idx}_k, y_k)\}$ 
 
 ---
 
-## 7. Arbitrary-Threshold Auto-Detection on Restore
+## 7. Arbitrary-Threshold Auto-Detection & Multi-Generation Share-Pool Recovery
 
-Wallets implementing `LRC-1` MUST support seamless restore without asking the user to pre-select whether they have a single Recovery Code or a $k$-of-$n$ set of Recovery Shares:
+Wallets implementing `LRC-1` MUST support seamless restore without asking the user to pre-select whether they have a single Recovery Code, a $k$-of-$n$ set of Recovery Shares, extra shares, or shares gathered across multiple split generations:
 
-1. **Incremental Decoding:** As each code is entered or scanned, normalize case (rejecting mixed case), verify the 15-symbol BCH checksum, and parse `(k, identifier, index, payload)`.
-2. **Single Recovery Code (`k = 0`):** If `k == 0` and `index == 's'`, unpack the 64-byte payload immediately, verify the SHA-256 validation tag, and restore.
-3. **Threshold Recovery Shares (`k = 2..9`):**
-   - Automatically set the required share count to `k` from the first valid share.
-   - Reject duplicates (`duplicate-share`), `'s'` indices (`invalid-index`), or shares with mismatched `k`, `identifier`, or `payload.length` (`inconsistent-share`).
-   - Display progress (`m of k Recovery Shares entered`) until `m == k`.
-   - Once `k` consistent shares are present, interpolate at `'s'`, unpack the 64-byte payload, verify the SHA-256 validation tag, and restore.
+1. **Incremental Parsing & Deduplication:** Trim inputs, skip blank lines, normalize uniform case (rejecting mixed case), verify the 15-symbol BCH checksum, and parse `(k, identifier, index, payload)`. Track malformed/bad-checksum lines (`invalid`) and duplicate identical shares (`duplicate`) without aborting recovery if a valid quorum exists elsewhere in the pool.
+2. **Single Recovery Code (`k = 0`):** Any valid `k == 0` and `index == 's'` entry unpacks its 64-byte payload directly and is validated against the application validator (SHA-256 validation tag or 32-byte network checkpoint suffix).
+3. **Grouping Threshold Shares (`k = 2..9`):**
+   - Group threshold shares strictly by `(identifier, k, payload.length)`. Implementations MUST NEVER interpolate shares across different identifiers, thresholds, or payload lengths.
+   - Reject `'s'`-index entries inside threshold groups (`invalid-index`).
+4. **Exact Quorum & Bounded Extra-Share Verification:**
+   - If a group has exactly `k` distinct shares, interpolate at `'s'`, unpack the payload, and require the payload validator (`validateSecret`, when provided) to pass.
+   - If a group has more than `k` shares (`group.length > k`, e.g., extra shares from the same split or a forged/wrong-wallet share colliding on a legacy `'vase'` identifier), search bounded `k`-sized subsets with distinct indices (capped at `128` combinations per group by default to prevent combinatorial DoS):
+     - **With `validateSecret`:** Require `validateSecret(secret) == true`, then credit every share in the group that lies on the reconstructed polynomial (verified by interpolating the subset at each share's index).
+     - **Without `validateSecret`:** Require polynomial consistency across at least one additional share in the group (`supporting.length > k`); if no subset has polynomial confirmation, fail closed (`inconsistent-share`).
+5. **Multi-Generation Reconciliation & Fail-Closed Conflict Detection:**
+   - If multiple complete groups (or a `k = 0` Recovery Code and one or more complete threshold groups, including legacy `vase` splits alongside newer random-ID splits) recover the **exact same secret bytes** (compared in constant time), recovery MUST succeed cleanly and credit all supporting shares.
+   - If two valid groups reconstruct **different secrets**, implementations MUST fail closed with `conflicting-wallets` and NEVER guess which wallet to restore.
+6. **Zeroization:** Zeroize all intermediate share payloads, interpolated symbol buffers, and non-winning candidate secrets in `finally` blocks before returning or throwing.
 
 ---
 

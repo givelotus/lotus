@@ -535,6 +535,609 @@ List<String> splitRecoveryShares({
 Uint8List recoverRecoveryShares(List<String> encodedShares) =>
     recoverRecoverySharesExact(encodedShares).secret;
 
+enum PoolShareStatus { supports, unused, duplicate, invalid }
+
+class PoolShareVerdict {
+  const PoolShareVerdict({
+    required this.inputIndex,
+    required this.status,
+    this.identifier,
+    this.threshold,
+    this.index,
+    this.errorCode,
+  });
+
+  final int inputIndex;
+  final PoolShareStatus status;
+  final String? identifier;
+  final int? threshold;
+  final String? index;
+  final String? errorCode;
+}
+
+class RecoveredRecoveryCodePool {
+  const RecoveredRecoveryCodePool({
+    required this.secret,
+    required this.payloadSymbols,
+    required this.identifier,
+    required this.threshold,
+    required this.usedCount,
+    required this.ignoredCount,
+    required this.shares,
+  });
+
+  final Uint8List secret;
+  final Uint8List payloadSymbols;
+  final String identifier;
+  final int threshold;
+  final int usedCount;
+  final int ignoredCount;
+  final List<PoolShareVerdict> shares;
+}
+
+const int _defaultMaxCombinationsPerGroup = 128;
+const int _maxCombinationsCap = 5000;
+const int _maxPoolInputs = 128;
+
+/// Generates a random 4-character Bech32 generation ID (20 bits of entropy)
+/// using [Random.secure] by default.
+String generateRecoveryIdentifier({
+  Uint8List Function(int length)? randomBytes,
+}) {
+  final rng = randomBytes ?? _defaultRandomBytes;
+  final bytes = Uint8List.fromList(rng(4));
+  try {
+    if (bytes.length != 4) {
+      throw const RecoveryCodeFormatException(
+        'rng-failed',
+        'Unexpected random byte count for recovery identifier',
+      );
+    }
+    return String.fromCharCodes(
+      bytes.map((b) => recoveryCodeCharset.codeUnitAt(b & 31)),
+    );
+  } finally {
+    bytes.fillRange(0, bytes.length, 0);
+  }
+}
+
+bool _constantTimeEqual(Uint8List left, Uint8List right) {
+  var diff = left.length ^ right.length;
+  final len = left.length > right.length ? left.length : right.length;
+  for (var i = 0; i < len; i++) {
+    final a = i < left.length ? left[i] : 0;
+    final b = i < right.length ? right[i] : 0;
+    diff |= a ^ b;
+  }
+  return diff == 0;
+}
+
+Uint8List _interpolateSymbolsAt(List<RecoveryShare> shares, String targetIndex) {
+  final len = shares.first.payload.length;
+  final target = _valueOf(targetIndex);
+  final out = Uint8List(len);
+  for (var col = 0; col < len; col++) {
+    final pts = <({int x, int y})>[
+      for (final share in shares) (x: _valueOf(share.index), y: share.payload[col]),
+    ];
+    out[col] = _gfInterpolateAt(pts, target);
+  }
+  return out;
+}
+
+bool _liesOn(List<RecoveryShare> subset, RecoveryShare entry) {
+  for (final member in subset) {
+    if (identical(member, entry)) return true;
+  }
+  final expected = _interpolateSymbolsAt(subset, entry.index);
+  try {
+    return _constantTimeEqual(expected, entry.payload);
+  } finally {
+    expected.fillRange(0, expected.length, 0);
+  }
+}
+
+class _PoolEntry {
+  _PoolEntry({
+    required this.verdictIndex,
+    required this.inputIndex,
+    required this.share,
+  });
+
+  final int verdictIndex;
+  final int inputIndex;
+  final RecoveryShare share;
+}
+
+class _PoolCandidate {
+  _PoolCandidate({
+    required this.secret,
+    required this.payloadSymbols,
+    required this.identifier,
+    required this.threshold,
+    required this.supportingVerdictIndices,
+  });
+
+  final Uint8List secret;
+  final Uint8List payloadSymbols;
+  final String identifier;
+  final int threshold;
+  final List<int> supportingVerdictIndices;
+}
+
+class _MutableVerdict {
+  _MutableVerdict({
+    required this.inputIndex,
+    required this.status,
+    this.identifier,
+    this.threshold,
+    this.index,
+    this.errorCode,
+  });
+
+  final int inputIndex;
+  PoolShareStatus status;
+  final String? identifier;
+  final int? threshold;
+  final String? index;
+  final String? errorCode;
+}
+
+/// Recovers a secret from a mixed pool of Recovery Codes and/or multi-generation
+/// Recovery Shares, matching `@givelotus/recovery-code`'s `recoverRecoveryCodeFromPool`.
+RecoveredRecoveryCodePool recoverRecoverySharesFromPool(
+  List<String> encodedShares, {
+  bool Function(Uint8List secret)? validateSecret,
+  int maxCombinationsPerGroup = _defaultMaxCombinationsPerGroup,
+}) {
+  if (encodedShares.isEmpty || encodedShares.length > _maxPoolInputs) {
+    throw const RecoveryCodeFormatException(
+      'insufficient-shares',
+      'Invalid share count',
+    );
+  }
+
+  final maxCombinations = maxCombinationsPerGroup < 1
+      ? _defaultMaxCombinationsPerGroup
+      : (maxCombinationsPerGroup > _maxCombinationsCap
+          ? _maxCombinationsCap
+          : maxCombinationsPerGroup);
+
+  final verdicts = <_MutableVerdict>[];
+  final allEntries = <_PoolEntry>[];
+  final singleCodes = <_PoolEntry>[];
+  final groups = <String, List<_PoolEntry>>{};
+  final seenByGroupIndex = <String, List<_PoolEntry>>{};
+  final winners = <_PoolCandidate>[];
+  var transferred = false;
+  String? firstErrorCode;
+  var reachedQuorum = false;
+
+  bool checkSecret(Uint8List secret) {
+    if (validateSecret == null) return true;
+    try {
+      return validateSecret(secret);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool recordCandidate(_PoolCandidate candidate) {
+    if (winners.isEmpty) {
+      winners.add(candidate);
+      return true;
+    }
+    final existing = winners.first;
+    if (_constantTimeEqual(existing.secret, candidate.secret)) {
+      for (final idx in candidate.supportingVerdictIndices) {
+        if (!existing.supportingVerdictIndices.contains(idx)) {
+          existing.supportingVerdictIndices.add(idx);
+        }
+      }
+      candidate.secret.fillRange(0, candidate.secret.length, 0);
+      candidate.payloadSymbols.fillRange(0, candidate.payloadSymbols.length, 0);
+      return true;
+    }
+    candidate.secret.fillRange(0, candidate.secret.length, 0);
+    candidate.payloadSymbols.fillRange(0, candidate.payloadSymbols.length, 0);
+    return false;
+  }
+
+  try {
+    for (var inputIndex = 0; inputIndex < encodedShares.length; inputIndex++) {
+      final trimmed = encodedShares[inputIndex].trim();
+      if (trimmed.isEmpty) continue;
+
+      RecoveryShare share;
+      try {
+        share = decodeRecoveryCode(trimmed);
+      } on RecoveryCodeFormatException catch (e) {
+        verdicts.add(
+          _MutableVerdict(
+            inputIndex: inputIndex,
+            status: PoolShareStatus.invalid,
+            errorCode: e.code,
+          ),
+        );
+        firstErrorCode ??= e.code;
+        continue;
+      }
+
+      if (share.threshold == 0) {
+        if (share.index != recoveryCodeSecretIndex || share.seed == null) {
+          share.payload.fillRange(0, share.payload.length, 0);
+          share.seed?.fillRange(0, share.seed!.length, 0);
+          verdicts.add(
+            _MutableVerdict(
+              inputIndex: inputIndex,
+              status: PoolShareStatus.invalid,
+              identifier: share.identifier,
+              threshold: share.threshold,
+              index: share.index,
+              errorCode: 'invalid-index',
+            ),
+          );
+          firstErrorCode ??= 'invalid-index';
+          continue;
+        }
+        final isDup = singleCodes.any(
+          (other) =>
+              other.share.identifier == share.identifier &&
+              _constantTimeEqual(other.share.payload, share.payload),
+        );
+        if (isDup) {
+          share.payload.fillRange(0, share.payload.length, 0);
+          share.seed!.fillRange(0, share.seed!.length, 0);
+          verdicts.add(
+            _MutableVerdict(
+              inputIndex: inputIndex,
+              status: PoolShareStatus.duplicate,
+              identifier: share.identifier,
+              threshold: 0,
+              index: share.index,
+            ),
+          );
+          continue;
+        }
+        final verdictIndex = verdicts.length;
+        verdicts.add(
+          _MutableVerdict(
+            inputIndex: inputIndex,
+            status: PoolShareStatus.unused,
+            identifier: share.identifier,
+            threshold: 0,
+            index: share.index,
+          ),
+        );
+        final entry = _PoolEntry(
+          verdictIndex: verdictIndex,
+          inputIndex: inputIndex,
+          share: share,
+        );
+        allEntries.add(entry);
+        singleCodes.add(entry);
+        continue;
+      }
+
+      if (share.index == recoveryCodeSecretIndex) {
+        share.payload.fillRange(0, share.payload.length, 0);
+        share.seed?.fillRange(0, share.seed!.length, 0);
+        verdicts.add(
+          _MutableVerdict(
+            inputIndex: inputIndex,
+            status: PoolShareStatus.invalid,
+            identifier: share.identifier,
+            threshold: share.threshold,
+            index: share.index,
+            errorCode: 'invalid-index',
+          ),
+        );
+        firstErrorCode ??= 'invalid-index';
+        continue;
+      }
+
+      final groupKey =
+          '${share.identifier}/${share.threshold}/${share.payload.length}';
+      final indexKey = '$groupKey/${share.index}';
+      final sameIndex = seenByGroupIndex.putIfAbsent(indexKey, () => <_PoolEntry>[]);
+      if (sameIndex.any((other) => _constantTimeEqual(other.share.payload, share.payload))) {
+        share.payload.fillRange(0, share.payload.length, 0);
+        share.seed?.fillRange(0, share.seed!.length, 0);
+        verdicts.add(
+          _MutableVerdict(
+            inputIndex: inputIndex,
+            status: PoolShareStatus.duplicate,
+            identifier: share.identifier,
+            threshold: share.threshold,
+            index: share.index,
+          ),
+        );
+        continue;
+      }
+
+      final verdictIndex = verdicts.length;
+      verdicts.add(
+        _MutableVerdict(
+          inputIndex: inputIndex,
+          status: PoolShareStatus.unused,
+          identifier: share.identifier,
+          threshold: share.threshold,
+          index: share.index,
+        ),
+      );
+      final entry = _PoolEntry(
+        verdictIndex: verdictIndex,
+        inputIndex: inputIndex,
+        share: share,
+      );
+      sameIndex.add(entry);
+      allEntries.add(entry);
+      groups.putIfAbsent(groupKey, () => <_PoolEntry>[]).add(entry);
+    }
+
+    if (verdicts.isEmpty) {
+      throw const RecoveryCodeFormatException(
+        'insufficient-shares',
+        'No recovery shares provided',
+      );
+    }
+
+    // 1. Evaluate any single k=0 Recovery Codes.
+    for (final entry in singleCodes) {
+      reachedQuorum = true;
+      final seed = entry.share.seed;
+      if (seed == null) continue;
+      final secretCopy = Uint8List.fromList(seed);
+      if (!checkSecret(secretCopy)) {
+        secretCopy.fillRange(0, secretCopy.length, 0);
+        continue;
+      }
+      final payloadCopy = Uint8List.fromList(entry.share.payload);
+      final ok = recordCandidate(
+        _PoolCandidate(
+          secret: secretCopy,
+          payloadSymbols: payloadCopy,
+          identifier: entry.share.identifier,
+          threshold: 0,
+          supportingVerdictIndices: <int>[entry.verdictIndex],
+        ),
+      );
+      if (!ok) {
+        throw const RecoveryCodeFormatException(
+          'conflicting-wallets',
+          'Conflicting recovery shares from different wallets.',
+        );
+      }
+    }
+
+    // 2. Evaluate threshold groups (largest first; Dart sort is not guaranteed
+    // stable, so preserve insertion order explicitly on ties).
+    final indexedGroups = groups.values.toList().asMap().entries.toList()
+      ..sort((a, b) {
+        final byLen = b.value.length.compareTo(a.value.length);
+        return byLen != 0 ? byLen : a.key.compareTo(b.key);
+      });
+
+    for (final item in indexedGroups) {
+      final members = item.value;
+      if (members.isEmpty) continue;
+      final first = members.first.share;
+      final threshold = first.threshold;
+      if (threshold < 2) continue;
+      final distinctIndices = members.map((m) => m.share.index).toSet().length;
+      if (distinctIndices < threshold) continue;
+
+      reachedQuorum = true;
+
+      if (members.length == threshold) {
+        final symbols = _interpolateSymbolsAt(
+          members.map((m) => m.share).toList(),
+          recoveryCodeSecretIndex,
+        );
+        Uint8List secret;
+        try {
+          secret = _groupsToBytes(symbols);
+        } on RecoveryCodeFormatException {
+          symbols.fillRange(0, symbols.length, 0);
+          continue;
+        }
+        if (!checkSecret(secret)) {
+          symbols.fillRange(0, symbols.length, 0);
+          secret.fillRange(0, secret.length, 0);
+          continue;
+        }
+        final ok = recordCandidate(
+          _PoolCandidate(
+            secret: secret,
+            payloadSymbols: symbols,
+            identifier: first.identifier,
+            threshold: threshold,
+            supportingVerdictIndices: members.map((m) => m.verdictIndex).toList(),
+          ),
+        );
+        if (!ok) {
+          throw const RecoveryCodeFormatException(
+            'conflicting-wallets',
+            'Conflicting recovery shares from different wallets.',
+          );
+        }
+        continue;
+      }
+
+      // Bounded subset search when members.length > threshold.
+      final supporters = <Set<_PoolEntry>>[];
+      final picks = List<int>.generate(threshold, (i) => i);
+      var combinationsTried = 0;
+      while (true) {
+        if (combinationsTried >= maxCombinations) break;
+        final subsetEntries = <_PoolEntry>[
+          for (final p in picks) members[p],
+        ];
+        final uniqueInSubset =
+            subsetEntries.map((e) => e.share.index).toSet().length;
+        if (uniqueInSubset == threshold &&
+            !supporters.any((set) => subsetEntries.every(set.contains))) {
+          combinationsTried += 1;
+          final subsetShares = subsetEntries.map((e) => e.share).toList();
+          final symbols = _interpolateSymbolsAt(
+            subsetShares,
+            recoveryCodeSecretIndex,
+          );
+          Uint8List? secret;
+          try {
+            secret = _groupsToBytes(symbols);
+          } on RecoveryCodeFormatException {
+            symbols.fillRange(0, symbols.length, 0);
+          }
+          if (secret != null) {
+            if (validateSecret != null) {
+              if (checkSecret(secret)) {
+                final supporting = members
+                    .where((e) => _liesOn(subsetShares, e.share))
+                    .toList();
+                supporters.add(supporting.toSet());
+                final ok = recordCandidate(
+                  _PoolCandidate(
+                    secret: secret,
+                    payloadSymbols: symbols,
+                    identifier: first.identifier,
+                    threshold: threshold,
+                    supportingVerdictIndices:
+                        supporting.map((e) => e.verdictIndex).toList(),
+                  ),
+                );
+                if (!ok) {
+                  throw const RecoveryCodeFormatException(
+                    'conflicting-wallets',
+                    'Conflicting recovery shares from different wallets.',
+                  );
+                }
+              } else {
+                symbols.fillRange(0, symbols.length, 0);
+                secret.fillRange(0, secret.length, 0);
+              }
+            } else {
+              final supporting = members
+                  .where((e) => _liesOn(subsetShares, e.share))
+                  .toList();
+              if (supporting.length > threshold) {
+                supporters.add(supporting.toSet());
+                final ok = recordCandidate(
+                  _PoolCandidate(
+                    secret: secret,
+                    payloadSymbols: symbols,
+                    identifier: first.identifier,
+                    threshold: threshold,
+                    supportingVerdictIndices:
+                        supporting.map((e) => e.verdictIndex).toList(),
+                  ),
+                );
+                if (!ok) {
+                  throw const RecoveryCodeFormatException(
+                    'conflicting-wallets',
+                    'Conflicting recovery shares from different wallets.',
+                  );
+                }
+              } else {
+                symbols.fillRange(0, symbols.length, 0);
+                secret.fillRange(0, secret.length, 0);
+              }
+            }
+          }
+        }
+
+        var slot = threshold - 1;
+        while (slot >= 0 && picks[slot] == members.length - threshold + slot) {
+          slot -= 1;
+        }
+        if (slot < 0) break;
+        picks[slot] += 1;
+        for (var next = slot + 1; next < threshold; next++) {
+          picks[next] = picks[next - 1] + 1;
+        }
+      }
+    }
+
+    if (winners.isEmpty) {
+      if (reachedQuorum) {
+        throw const RecoveryCodeFormatException(
+          'inconsistent-share',
+          'Shares do not match or cannot be combined',
+        );
+      }
+      if (firstErrorCode != null) {
+        throw RecoveryCodeFormatException(
+          firstErrorCode,
+          'Invalid recovery share ($firstErrorCode)',
+        );
+      }
+      if (verdicts.any((v) => v.status == PoolShareStatus.duplicate) &&
+          groups.length <= 1) {
+        throw const RecoveryCodeFormatException(
+          'duplicate-share',
+          'Duplicate share index',
+        );
+      }
+      if (groups.length > 1) {
+        throw const RecoveryCodeFormatException(
+          'inconsistent-share',
+          'Shares do not belong to the same backup group',
+        );
+      }
+      throw const RecoveryCodeFormatException(
+        'insufficient-shares',
+        'Not enough recovery shares provided',
+      );
+    }
+
+    final winner = winners.first;
+    for (final verdictIndex in winner.supportingVerdictIndices) {
+      verdicts[verdictIndex].status = PoolShareStatus.supports;
+    }
+
+    final finalVerdicts = List<PoolShareVerdict>.unmodifiable(
+      verdicts.map(
+        (v) => PoolShareVerdict(
+          inputIndex: v.inputIndex,
+          status: v.status,
+          identifier: v.identifier,
+          threshold: v.threshold,
+          index: v.index,
+          errorCode: v.errorCode,
+        ),
+      ),
+    );
+    final usedCount = finalVerdicts
+        .where((v) => v.status == PoolShareStatus.supports)
+        .length;
+    final ignoredCount = finalVerdicts.length - usedCount;
+
+    final result = RecoveredRecoveryCodePool(
+      secret: winner.secret,
+      payloadSymbols: winner.payloadSymbols,
+      identifier: winner.identifier,
+      threshold: winner.threshold,
+      usedCount: usedCount,
+      ignoredCount: ignoredCount,
+      shares: finalVerdicts,
+    );
+    transferred = true;
+    return result;
+  } finally {
+    for (final entry in allEntries) {
+      entry.share.payload.fillRange(0, entry.share.payload.length, 0);
+      entry.share.seed?.fillRange(0, entry.share.seed!.length, 0);
+    }
+    if (!transferred) {
+      for (final candidate in winners) {
+        candidate.secret.fillRange(0, candidate.secret.length, 0);
+        candidate.payloadSymbols
+            .fillRange(0, candidate.payloadSymbols.length, 0);
+      }
+    }
+  }
+}
+
 Uint8List _hexToBytes32(String hex) {
   if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(hex)) {
     throw const RecoveryCodeFormatException('bad-format', 'Invalid 32-byte hex');
@@ -543,9 +1146,6 @@ Uint8List _hexToBytes32(String hex) {
     for (var i = 0; i < 64; i += 2) int.parse(hex.substring(i, i + 2), radix: 16),
   ]);
 }
-
-String _bytesToHex(Uint8List bytes) =>
-    bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
 /// Encodes a network-bound Vase Recovery Code (`ms10vase...`, 64-byte payload =
 /// `seed32 || checkpoint32`), matching `wallets/vase-web/src/recovery-code.js`.
@@ -580,47 +1180,60 @@ List<String> encodeVaseRecoveryShares(
     ..setRange(0, 32, seed32)
     ..setRange(32, 64, _hexToBytes32(checkpointHex));
   final rng = randomBytes ?? _defaultRandomBytes;
-  final groupId = identifier ??
-      String.fromCharCodes(
-        rng(4).map((b) => recoveryCodeCharset.codeUnitAt(b & 31)),
-      );
-  return splitRecoveryShares(
-    threshold: threshold,
-    identifier: groupId,
-    indices: recoveryCodeShareIndices.sublist(0, count),
-    secret: payload,
-    randomBytes: rng,
-  );
+  try {
+    final groupId = identifier ?? generateRecoveryIdentifier(randomBytes: rng);
+    return splitRecoveryShares(
+      threshold: threshold,
+      identifier: groupId,
+      indices: recoveryCodeShareIndices.sublist(0, count),
+      secret: payload,
+      randomBytes: rng,
+    );
+  } finally {
+    payload.fillRange(0, payload.length, 0);
+  }
 }
 
-/// Decodes either a single `ms10vase...` Vase Recovery Code or `k` Recovery Shares,
-/// verifying the embedded 32-byte network checkpoint.
+/// Decodes either a single `ms10vase...` Vase Recovery Code or a multi-generation
+/// pool of Recovery Shares, verifying the embedded 32-byte network checkpoint
+/// and failing closed on conflicting wallets.
 Uint8List decodeVaseRecoveryCode(String text, String checkpointHex) {
+  final checkpointBytes = _hexToBytes32(checkpointHex);
   final codes = text.trim().split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
-  if (codes.isEmpty || codes.length > 9) {
+  if (codes.isEmpty || codes.length > _maxPoolInputs) {
     throw const RecoveryCodeFormatException('bad-format', 'Invalid recovery code input');
   }
-  Uint8List payload;
-  if (codes.length == 1) {
-    final decoded = decodeRecoveryCode(codes.first);
-    if (decoded.threshold != 0 ||
-        decoded.identifier != vaseRecoveryIdentifier ||
-        decoded.index != recoveryCodeSecretIndex ||
-        decoded.seed == null) {
-      throw const RecoveryCodeFormatException('bad-format', 'Invalid Vase recovery code');
-    }
-    payload = decoded.seed!;
-  } else {
-    payload = recoverRecoveryShares(codes);
-  }
-  if (payload.length != 64) {
-    throw const RecoveryCodeFormatException('unsupported-length', 'Invalid payload length');
-  }
-  if (_bytesToHex(Uint8List.sublistView(payload, 32, 64)) != checkpointHex) {
-    throw const RecoveryCodeFormatException(
-      'wrong-network',
-      'This code belongs to a different Lotus network.',
+  var wrongNetwork = false;
+  RecoveredRecoveryCodePool recovered;
+  try {
+    recovered = recoverRecoverySharesFromPool(
+      codes,
+      validateSecret: (secret) {
+        if (secret.length != 64) return false;
+        if (!_constantTimeEqual(
+          Uint8List.sublistView(secret, 32, 64),
+          checkpointBytes,
+        )) {
+          wrongNetwork = true;
+          return false;
+        }
+        return true;
+      },
     );
+  } on RecoveryCodeFormatException catch (e) {
+    if (e.code == 'conflicting-wallets') rethrow;
+    if (wrongNetwork) {
+      throw const RecoveryCodeFormatException(
+        'wrong-network',
+        'This code belongs to a different Lotus network.',
+      );
+    }
+    rethrow;
   }
-  return Uint8List.fromList(payload.sublist(0, 32));
+  try {
+    return Uint8List.fromList(recovered.secret.sublist(0, 32));
+  } finally {
+    recovered.secret.fillRange(0, recovered.secret.length, 0);
+    recovered.payloadSymbols.fillRange(0, recovered.payloadSymbols.length, 0);
+  }
 }

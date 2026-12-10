@@ -117,10 +117,8 @@ List<String> encodeWalletRecoveryShares(
       ? _unhex(material.substring(_rootPrefix.length), 32)
       : walletSeedBytes(material, passphrase);
   try {
-    final groupId = identifier ??
-        String.fromCharCodes(
-          randomBytes(4).map((b) => lrc.recoveryCodeCharset.codeUnitAt(b & 31)),
-        );
+    final groupId =
+        identifier ?? lrc.generateRecoveryIdentifier(randomBytes: randomBytes);
     return lrc.splitRecoveryShares(
       threshold: threshold,
       identifier: groupId,
@@ -133,29 +131,18 @@ List<String> encodeWalletRecoveryShares(
   }
 }
 
-/// Decodes either a single Lotus Recovery Code (LRC-1) (`ms10...`) or `k`
-/// Lotus Recovery Shares (LRC-1) (`ms12...`..`ms19...`) into wallet storage material.
+/// Decodes either a single Lotus Recovery Code (LRC-1) (`ms10...`) or a pool of
+/// Lotus Recovery Shares (LRC-1) (`ms12...`..`ms19...`), supporting multiple
+/// split generations and extra shares while failing closed on conflicting wallets.
 String materialFromRecoveryInput(String input) {
   final tokens =
       input.trim().split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
   if (tokens.isEmpty) {
     throw const FormatException('Enter a valid Lotus recovery code or shares');
   }
-  Uint8List secret;
-  if (tokens.length == 1) {
-    final decoded = lrc.decodeRecoveryCode(tokens.first);
-    if (decoded.threshold != 0 ||
-        decoded.index != lrc.recoveryCodeSecretIndex ||
-        decoded.seed == null) {
-      throw const FormatException(
-        'A single share cannot restore a split backup; enter all required shares',
-      );
-    }
-    secret = decoded.seed!;
-  } else {
-    secret = lrc.recoverRecoveryShares(tokens);
-  }
+  final recovered = lrc.recoverRecoverySharesFromPool(tokens);
   try {
+    final secret = recovered.secret;
     if (secret.length == 32) {
       return '$_rootPrefix${_hex(secret)}';
     }
@@ -164,7 +151,8 @@ String materialFromRecoveryInput(String input) {
     }
     throw const FormatException('Unsupported Lotus recovery wallet secret length');
   } finally {
-    secret.fillRange(0, secret.length, 0);
+    recovered.secret.fillRange(0, recovered.secret.length, 0);
+    recovered.payloadSymbols.fillRange(0, recovered.payloadSymbols.length, 0);
   }
 }
 

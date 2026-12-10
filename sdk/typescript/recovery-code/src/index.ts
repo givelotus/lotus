@@ -15,7 +15,11 @@ export type {
 
 export type {
   EncodeRecoveryCodeInput,
+  PoolShareStatus,
+  PoolShareVerdict,
   RecoveredRecoveryCode,
+  RecoveredRecoveryCodePool,
+  RecoverRecoveryCodePoolOptions,
   RecoveryCodeShare,
   SplitRecoveryCodeInput,
 } from './recovery-code.ts'
@@ -41,3 +45,5 @@ export const recoveryCodeSymbolsToBytes = lrc.recoveryCodeSymbolsToBytes
 export const splitRecoveryCode = lrc.splitRecoveryCode
 export const recoverRecoveryCodeExact = lrc.recoverRecoveryCodeExact
 export const recoverRecoveryCode = lrc.recoverRecoveryCode
+export const generateRecoveryIdentifier = lrc.generateRecoveryIdentifier
+export const recoverRecoveryCodeFromPool = lrc.recoverRecoveryCodeFromPool
