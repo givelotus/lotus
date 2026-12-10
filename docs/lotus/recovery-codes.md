@@ -185,7 +185,7 @@ Wallets implementing `LRC-1` MUST support seamless restore without asking the us
 
 | Language | Package / Module | Location |
 | :--- | :--- | :--- |
-| TypeScript | `@lotus/recovery-code` | `sdk/typescript/recovery-code/` |
+| TypeScript | `@givelotus/recovery-code` | `sdk/typescript/recovery-code/` |
 | Dart (Flutter) | `recovery_code.dart` | `wallets/vase/vase-client/` |
 | Rust | `lotus-recovery-code` | `sdk/rust/` |
 

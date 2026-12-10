@@ -1,5 +1,5 @@
 {
-  "name": "@lotus/sync-pairing",
+  "name": "@givelotus/sync-pairing",
   "version": "0.1.0",
   "description": "Browser-safe CPace PAKE + 6-digit PIN + AES-256-GCM cross-device encrypted bundle pairing SDK for Lotus and Vase.",
   "license": "MIT",
@@ -9,7 +9,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/givelotus/lotus.git",
+    "url": "git+https://github.com/givelotus/lotus.git",
     "directory": "sdk/typescript/sync-pairing"
   },
   "publishConfig": {

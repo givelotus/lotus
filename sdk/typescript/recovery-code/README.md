@@ -1,4 +1,4 @@
-# `@lotus/recovery-code`
+# `@givelotus/recovery-code`
 
 Zero-dependency, browser-safe TypeScript implementation of **Lotus Recovery Code (`LRC-1` / `lotus/recovery-code/1`)** and GF(32) threshold recovery shares.
 
@@ -9,9 +9,9 @@ Zero-dependency, browser-safe TypeScript implementation of **Lotus Recovery Code
 
 ## Exports
 
-- `@lotus/recovery-code` (root entry): all `RecoveryCode*` and `RecoveryShare*` codecs, validators, and GF(32) primitives.
-- `@lotus/recovery-code/recovery-code`: single Recovery Code and threshold Recovery Share encode/decode/split/recover functions (`encodeRecoveryCode`, `decodeRecoveryCode`, `validateRecoveryCodeChecksum`, `splitRecoveryCode`, `recoverRecoveryCodeExact`, `recoverRecoveryCode`).
-- `@lotus/recovery-code/gf32-recovery-shares`: GF(32) interpolation, long BCH checksums, master payload validation, and share splitting (`GF32_ALPHABET`, `createMasterPayload`, `validateMasterPayload`, `createLongBchChecksum`, `verifyLongBchChecksum`, `splitRecoveryShares`, `combineRecoveryShares`, `interpolateGf32Symbols`, `bytesToGf32Symbols`, `gf32SymbolsToBytes`).
+- `@givelotus/recovery-code` (root entry): all `RecoveryCode*` and `RecoveryShare*` codecs, validators, and GF(32) primitives.
+- `@givelotus/recovery-code/recovery-code`: single Recovery Code and threshold Recovery Share encode/decode/split/recover functions (`encodeRecoveryCode`, `decodeRecoveryCode`, `validateRecoveryCodeChecksum`, `splitRecoveryCode`, `recoverRecoveryCodeExact`, `recoverRecoveryCode`).
+- `@givelotus/recovery-code/gf32-recovery-shares`: GF(32) interpolation, long BCH checksums, master payload validation, and share splitting (`GF32_ALPHABET`, `createMasterPayload`, `validateMasterPayload`, `createLongBchChecksum`, `verifyLongBchChecksum`, `splitRecoveryShares`, `combineRecoveryShares`, `interpolateGf32Symbols`, `bytesToGf32Symbols`, `gf32SymbolsToBytes`).
 
 ## Development
 

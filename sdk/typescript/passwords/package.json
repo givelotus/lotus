@@ -1,5 +1,5 @@
 {
-  "name": "@lotus/passwords",
+  "name": "@givelotus/passwords",
   "version": "0.1.0",
   "description": "Zero-dependency hybrid deterministic password derivation and seed-encrypted recipe vault SDK using Web Crypto.",
   "license": "MIT",
@@ -9,7 +9,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/givelotus/lotus.git",
+    "url": "git+https://github.com/givelotus/lotus.git",
     "directory": "sdk/typescript/passwords"
   },
   "publishConfig": {

@@ -1,5 +1,5 @@
 /**
- * Shared types, errors, and byte-order helpers for `@lotus/chronik`.
+ * Shared types, errors, and byte-order helpers for `@givelotus/chronik`.
  */
 
 /** Maximum valid native Lotus (XPI) output amount in base units (`1n << 62n`). */

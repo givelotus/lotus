@@ -1,5 +1,5 @@
 /**
- * Shared types and constants for `@lotus/passwords`.
+ * Shared types and constants for `@givelotus/passwords`.
  */
 
 export const PASSWORD_DERIVATION_DOMAIN = "lotus-deterministic-password/v1";

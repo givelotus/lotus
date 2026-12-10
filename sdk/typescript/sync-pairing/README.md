@@ -1,4 +1,4 @@
-# `@lotus/sync-pairing`
+# `@givelotus/sync-pairing`
 
 Browser-safe TypeScript SDK for cross-device encrypted account and wallet bundle pairing in **Lotus** (`XPI`) and **Vase**.
 
@@ -25,7 +25,7 @@ import {
   receiveSyncBundle,
   syncSenderConfirm,
   syncSenderHello,
-} from '@lotus/sync-pairing'
+} from '@givelotus/sync-pairing'
 
 const APP_DOMAIN = 'vase-pair/v1'
 
@@ -64,7 +64,7 @@ import {
   receiveAccountOverRelay,
   sendAccountOverRelay,
   startCrossDevicePairingSession,
-} from '@lotus/sync-pairing'
+} from '@givelotus/sync-pairing'
 
 const APP_DOMAIN = 'vase-pair/v1'
 const client = new RelayPairingClient('https://relay.lotus.net')

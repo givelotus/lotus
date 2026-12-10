@@ -1,4 +1,4 @@
-# `@lotus/electrum`
+# `@givelotus/electrum`
 
 Browser- and Node-safe Electrum JSON-RPC 2.0 WebSocket client and UTXO indexer.
 
@@ -18,7 +18,7 @@ import {
   createElectrumIndexer,
   relayElectrumUrl,
   toElectrumScriptHash,
-} from '@lotus/electrum'
+} from '@givelotus/electrum'
 
 const client = new ElectrumClient({
   endpoints: [relayElectrumUrl('https://relay.lotus.net', 'btc')],

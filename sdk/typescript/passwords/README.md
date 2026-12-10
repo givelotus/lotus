@@ -1,4 +1,4 @@
-# `@lotus/passwords`
+# `@givelotus/passwords`
 
 Zero-dependency hybrid deterministic password derivation and seed-encrypted recipe vault SDK for browsers and Node 20+, powered by Web Crypto (`crypto.subtle`).
 
@@ -19,7 +19,7 @@ import {
   decryptRecipeVault,
   getDefaultSiteRules,
   rotateRecipeCounter,
-} from '@lotus/passwords'
+} from '@givelotus/passwords'
 
 const masterSeed = crypto.getRandomValues(new Uint8Array(32))
 

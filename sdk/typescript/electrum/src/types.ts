@@ -1,5 +1,5 @@
 /**
- * Shared types and errors for `@lotus/electrum`.
+ * Shared types and errors for `@givelotus/electrum`.
  */
 
 export interface ElectrumUtxo {
