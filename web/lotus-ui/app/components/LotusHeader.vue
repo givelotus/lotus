@@ -14,7 +14,6 @@ import {
   NavigationMenuList,
   NavigationMenuRoot,
   NavigationMenuTrigger,
-  NavigationMenuViewport,
 } from "reka-ui";
 import type { LotusNavGroup } from "../../src/types";
 
@@ -143,9 +142,6 @@ function closeMobile() {
                 </NavigationMenuLink>
               </NavigationMenuItem>
             </NavigationMenuList>
-            <div class="lotus-nav__viewport-wrap">
-              <NavigationMenuViewport class="lotus-nav__viewport" />
-            </div>
           </NavigationMenuRoot>
         </slot>
       </div>
@@ -366,15 +362,15 @@ function closeMobile() {
   transform: rotate(180deg);
 }
 
-.lotus-nav__viewport-wrap {
-  position: absolute;
-  top: calc(100% + 0.5rem);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: var(--lotus-z-dropdown, 50);
+.lotus-nav__item {
+  position: relative;
 }
 
-.lotus-nav__viewport {
+.lotus-nav__content {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  z-index: var(--lotus-z-dropdown, 50);
   border-radius: var(--lotus-radius-lg, 0.875rem);
   border: 1px solid var(--lotus-border, #ddd5e0);
   background-color: var(--lotus-surface-elevated, #ffffff);
