@@ -5,7 +5,7 @@ These drafts live outside `web/lotus-net/writing/index.json` so `scripts/writing
 ## Release Queue
 1. `01-why-we-built-browser-connect.md` — `browser-connect/1`, xkcd #927, Stealth MessageChannel, and why SLIP-0013 beats Passkeys
 2. `02-lrc1-recovery-codes.md` — Lotus Recovery Codes (LRC-1), why BIP-39 is fragile, and why hand-computed paper-wheel recovery is pointless
-3. `03-lotus-compiler-zero-blind-signing.md` — Lotus Compiler Edition `2026.3`, Design-by-Contract invariants, provenance, and ending blind signing
+3. `03-lotus-compiler-verified-approvals.md` — Lotus Compiler Edition `2026.3`, Design-by-Contract invariants, provenance, and wallet-verified approvals
 4. `04-open-handle-unified-handles.md` — `open-handle/1`, federated human-readable payments, key pinning, and stealth payment codes
 5. `05-difficulty-governed-issuance.md` — Difficulty-governed issuance: telescoping bootstrap reserve, work-responsive adaptive tail, and 50% fee burning
 6. `06-snowstorm-sub-second-finality.md` — Snowstorm pseudo-consensus: rateless GF(2^64) BCH fountain sketches, 238-byte `SnapBlock`s, and sub-second finality over PoW

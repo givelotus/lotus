@@ -1,14 +1,14 @@
-# Ending Blind Signing: Inside the Lotus Smart-Contract Compiler (Edition 2026.3)
+# No More Opaque Approvals: Inside the Lotus Smart-Contract Compiler (Edition 2026.3)
 
 You click "Swap" on a DeFi site. Your wallet pops up and asks you to sign `0xa9059cbb0000000000000000...`.
 
 You have no idea what those bytes do. Your wallet has no idea either. You click **Confirm** anyway and hope the website wasn't compromised five minutes ago.
 
-That is **blind signing**. It has drained billions of dollars from ordinary people, and the industry treats it like weather.
+Signing opaque calldata has drained billions of dollars from ordinary people, and the industry treats it like weather.
 
 Meanwhile, traditional UTXO chains like Bitcoin Cash avoided some of the EVM's worst traps, then fell into the opposite ditch. Even with real smart-contract opcodes on-chain, building an actual application is miserable. Developers end up hand-rolling raw UTXO selection, manual sighash preimages, and brittle client-side transaction builders from scratch. Powerful opcodes that nobody can safely wire into an app might as well not exist.
 
-We built the **Lotus Compiler** ([`@givelotus/compiler`](https://www.npmjs.com/package/@givelotus/compiler)) because both failure modes are unacceptable. Smart contracts should be clean to write and impossible to blind-sign.
+We built the **Lotus Compiler** ([`@givelotus/compiler`](https://www.npmjs.com/package/@givelotus/compiler)) because both failure modes are unacceptable. Smart contracts should be clean to write and verifiable by your wallet before you ever approve a spend.
 
 ## Static Compute Budgets, Zero Out-of-Gas Reverts
 
@@ -46,6 +46,6 @@ Edition `2026.3` compiles structured `///` provenance annotations (`@entity`, `@
 
 You do not need to install a compiler to check this. The browser-safe bundle (`@givelotus/compiler/browser`) runs live inside the **[Lotus Contract Playground](https://lotus.net/developers/playground/)**. Edit a contract, hit compile, and inspect the MAST branch roots, static compute budgets, and Design-by-Contract semantics right in your tab.
 
-Blind signing is not an unavoidable law of crypto. It is a design failure. We fixed it at the compiler.
+Approving opaque hex blobs is not an unavoidable law of crypto. It is a design failure. We fixed it at the compiler.
 
 *Install `@givelotus/compiler` (`v0.3.0`) from npm or read the [Lotus Language Specification](https://lotus.net/developers/specs/lotus-language/).*
