@@ -867,6 +867,12 @@ const CAIP19_REFERENCE_RE = /^[-.%a-zA-Z0-9]{1,128}$/
 const LOTUS_TOKEN_CAIP19_NAMESPACES: ReadonlySet<string> = new Set(['lrc20', 'token', 'lotus'])
 const MAX_INTENT_MEMO_LENGTH = 140
 const MAX_INTENT_ORDER_ID_LENGTH = 128
+const CONTRACT_IDENTIFIER_RE = /^[A-Za-z_][A-Za-z_0-9]{0,63}$/
+const HEX_32_RE = /^[0-9a-fA-F]{64}$/
+const MAX_CONTRACT_INPUTS = 16
+const MAX_CONTRACT_OUTPUTS = 64
+const MAX_U32 = 0xffffffff
+const MAX_U64 = (1n << 64n) - 1n
 
 export interface ParsedCaip19Asset {
   readonly raw: string
@@ -902,13 +908,48 @@ export interface ValidatedBurnIntent {
   readonly expiresAt?: number
 }
 
+export interface ValidatedContractCallOutput {
+  readonly value: bigint
+  readonly branches?: readonly string[]
+  readonly paths?: readonly (readonly number[])[]
+  readonly recipient?: string
+  readonly asset?: string
+  readonly stateRoot?: string
+  readonly burn?: boolean
+}
+
+export interface ValidatedContractCallInput {
+  readonly prevTxid: string
+  readonly prevIndex: number
+  readonly sequence: number
+  readonly coin?: ValidatedContractCallOutput
+}
+
+export interface ValidatedContractCallIntent {
+  readonly kind: 'contractCall'
+  readonly artifact: Record<string, unknown>
+  readonly method: string
+  readonly args: Record<string, bigint | boolean | number | string | Uint8Array | null>
+  readonly contractInputs?: readonly ValidatedContractCallInput[]
+  readonly outputs?: readonly ValidatedContractCallOutput[]
+  readonly lock?: bigint
+  readonly maxFeeAtoms?: bigint
+  readonly memo?: string
+  readonly orderId?: string
+  readonly expiresAt?: number
+}
+
 export interface ValidatedFulfillIntentRequest {
   readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
   readonly id: string
   readonly method: 'wallet_fulfillIntent'
   readonly caip2: string
   readonly broadcast: boolean
-  readonly intent: ValidatedPaymentIntent | ValidatedBurnIntent | Record<string, unknown>
+  readonly intent:
+    | ValidatedPaymentIntent
+    | ValidatedBurnIntent
+    | ValidatedContractCallIntent
+    | Record<string, unknown>
   readonly requestedCustomerInfo?: RequestedCustomerInfo
 }
 
@@ -1156,9 +1197,235 @@ export function validateBurnIntent(
   })
 }
 
+function validateHex32(value: unknown, label: string): string {
+  if (typeof value !== 'string' || !HEX_32_RE.test(value)) {
+    throw invalid(`${label} must be a 64-character hex string (32 bytes).`)
+  }
+  return value.toLowerCase()
+}
+
+function validateU32(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > MAX_U32) {
+    throw invalid(`${label} must be a 32-bit unsigned integer.`)
+  }
+  return value
+}
+
+function validateContractCallOutput(
+  raw: unknown,
+  expectedCaip2: string | undefined,
+  label: string,
+): ValidatedContractCallOutput {
+  const obj = assertPlainRecord(raw, `Invalid ${label}.`)
+  const value = parseIntentAmountAtoms(obj.value, true, label)
+  let branches: readonly string[] | undefined
+  if (obj.branches !== undefined) {
+    if (!Array.isArray(obj.branches) || obj.branches.length === 0 || obj.branches.length > 16) {
+      throw invalid(`${label} branches must be an array of 1..16 32-byte hex roots.`)
+    }
+    branches = Object.freeze(
+      obj.branches.map((entry, idx) => validateHex32(entry, `${label}.branches[${idx}]`)),
+    )
+  }
+  let recipient: string | undefined
+  if (obj.recipient !== undefined) {
+    if (typeof obj.recipient !== 'string' || obj.recipient.trim().length === 0) {
+      throw invalid(`${label} recipient must be a non-empty string.`)
+    }
+    recipient = obj.recipient.trim()
+  }
+  if (!branches && !recipient) {
+    throw invalid(`${label} must specify either branches or recipient.`)
+  }
+  let paths: readonly (readonly number[])[] | undefined
+  if (obj.paths !== undefined) {
+    if (!Array.isArray(obj.paths) || obj.paths.length > 16) {
+      throw invalid(`${label} paths must be an array of at most 16 branch paths.`)
+    }
+    paths = Object.freeze(
+      obj.paths.map((path, pathIdx) => {
+        if (!Array.isArray(path) || path.length === 0 || path.length > 16) {
+          throw invalid(`${label}.paths[${pathIdx}] must be a non-empty array of branch indices.`)
+        }
+        return Object.freeze(
+          path.map((idx) => {
+            if (typeof idx !== 'number' || !Number.isSafeInteger(idx) || idx < 0 || idx >= 16) {
+              throw invalid(`${label}.paths[${pathIdx}] contains an invalid branch index.`)
+            }
+            return idx
+          }),
+        )
+      }),
+    )
+  }
+  const rawAsset = obj.asset ?? obj.tokenId
+  const asset =
+    rawAsset !== undefined ? validateAssetIdentifier(rawAsset, expectedCaip2) : undefined
+  const stateRoot =
+    obj.stateRoot !== undefined ? validateHex32(obj.stateRoot, `${label}.stateRoot`) : undefined
+  if (obj.burn !== undefined && typeof obj.burn !== 'boolean') {
+    throw invalid(`${label}.burn must be a boolean.`)
+  }
+  return Object.freeze({
+    value,
+    ...(branches !== undefined ? { branches } : {}),
+    ...(paths !== undefined ? { paths } : {}),
+    ...(recipient !== undefined ? { recipient } : {}),
+    ...(asset !== undefined ? { asset } : {}),
+    ...(stateRoot !== undefined ? { stateRoot } : {}),
+    ...(obj.burn !== undefined ? { burn: obj.burn } : {}),
+  })
+}
+
+function validateContractCallInput(
+  raw: unknown,
+  expectedCaip2: string | undefined,
+  index: number,
+): ValidatedContractCallInput {
+  const label = `contractInputs[${index}]`
+  const obj = assertPlainRecord(raw, `Invalid ${label}.`)
+  const prevTxid = validateHex32(obj.prevTxid, `${label}.prevTxid`)
+  const prevIndex = validateU32(obj.prevIndex, `${label}.prevIndex`)
+  const sequence =
+    obj.sequence !== undefined ? validateU32(obj.sequence, `${label}.sequence`) : MAX_U32
+  const coin =
+    obj.coin !== undefined
+      ? validateContractCallOutput(obj.coin, expectedCaip2, `${label}.coin`)
+      : undefined
+  return Object.freeze({
+    prevTxid,
+    prevIndex,
+    sequence,
+    ...(coin !== undefined ? { coin } : {}),
+  })
+}
+
+/**
+ * Validate a `kind: 'contractCall'` intent payload for invoking a compiled
+ * `lotus/contract-artifact/2` smart contract method.
+ */
+export function validateContractCallIntent(
+  intent: unknown,
+  expectedCaip2?: string,
+  now = Date.now(),
+): ValidatedContractCallIntent {
+  const obj = assertPlainRecord(intent, 'Invalid contractCall intent.')
+  if (obj.kind !== 'contractCall') {
+    throw invalid('Contract call intent must have kind: "contractCall".')
+  }
+  const rawArtifact = obj.artifact
+  if (
+    rawArtifact === null ||
+    typeof rawArtifact !== 'object' ||
+    Array.isArray(rawArtifact) ||
+    (Object.getPrototypeOf(rawArtifact) !== Object.prototype &&
+      Object.getPrototypeOf(rawArtifact) !== null)
+  ) {
+    throw invalid('Contract call artifact must be a plain object.')
+  }
+  const artifact = rawArtifact as Record<string, unknown>
+  if (Object.prototype.hasOwnProperty.call(artifact, '__proto__') || Object.prototype.hasOwnProperty.call(artifact, 'prototype')) {
+    throw invalid('Forbidden prototype key in contract call artifact.')
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(artifact, 'constructor') &&
+    !Array.isArray(artifact.constructor)
+  ) {
+    throw invalid('Contract call artifact constructor must be an array.')
+  }
+  if (artifact.schema !== 'lotus/contract-artifact/2') {
+    throw invalid('Contract call artifact must have schema "lotus/contract-artifact/2".')
+  }
+  if (typeof artifact.contract !== 'string' || !CONTRACT_IDENTIFIER_RE.test(artifact.contract)) {
+    throw invalid('Contract call artifact has an invalid contract name.')
+  }
+  if (!Array.isArray(artifact.methods) || artifact.methods.length === 0) {
+    throw invalid('Contract call artifact must declare at least one method.')
+  }
+  const policy = assertPlainRecord(artifact.policy, 'Contract call artifact is missing policy.')
+  validateHex32(policy.root, 'artifact.policy.root')
+
+  if (typeof obj.method !== 'string' || !CONTRACT_IDENTIFIER_RE.test(obj.method)) {
+    throw invalid('Contract call method must be a valid identifier.')
+  }
+
+  const args: Record<string, bigint | boolean | number | string | Uint8Array | null> = {}
+  if (obj.args !== undefined) {
+    const rawArgs = assertPlainRecord(obj.args, 'Contract call args must be a plain object.')
+    for (const [key, value] of Object.entries(rawArgs)) {
+      if (!CONTRACT_IDENTIFIER_RE.test(key)) {
+        throw invalid(`Invalid contract call argument name: ${key}`)
+      }
+      if (
+        value === null ||
+        typeof value === 'bigint' ||
+        typeof value === 'boolean' ||
+        typeof value === 'string' ||
+        value instanceof Uint8Array
+      ) {
+        args[key] = value
+      } else if (typeof value === 'number' && Number.isSafeInteger(value)) {
+        args[key] = value
+      } else {
+        throw invalid(`Unsupported contract call argument value for "${key}".`)
+      }
+    }
+  }
+
+  let contractInputs: readonly ValidatedContractCallInput[] | undefined
+  if (obj.contractInputs !== undefined) {
+    if (!Array.isArray(obj.contractInputs) || obj.contractInputs.length > MAX_CONTRACT_INPUTS) {
+      throw invalid(`contractInputs must be an array of at most ${MAX_CONTRACT_INPUTS} inputs.`)
+    }
+    contractInputs = Object.freeze(
+      obj.contractInputs.map((entry, idx) => validateContractCallInput(entry, expectedCaip2, idx)),
+    )
+  }
+
+  let outputs: readonly ValidatedContractCallOutput[] | undefined
+  if (obj.outputs !== undefined) {
+    if (!Array.isArray(obj.outputs) || obj.outputs.length > MAX_CONTRACT_OUTPUTS) {
+      throw invalid(`outputs must be an array of at most ${MAX_CONTRACT_OUTPUTS} outputs.`)
+    }
+    outputs = Object.freeze(
+      obj.outputs.map((entry, idx) =>
+        validateContractCallOutput(entry, expectedCaip2, `outputs[${idx}]`),
+      ),
+    )
+  }
+
+  let lock: bigint | undefined
+  if (obj.lock !== undefined) {
+    lock = parseIntentAmountAtoms(obj.lock, true, 'Contract call lock')
+    if (lock > MAX_U64) {
+      throw invalid('Contract call lock must fit in uint64.')
+    }
+  }
+
+  let maxFeeAtoms: bigint | undefined
+  if (obj.maxFeeAtoms !== undefined) {
+    maxFeeAtoms = parseIntentAmountAtoms(obj.maxFeeAtoms, true, 'Contract call maxFeeAtoms')
+  }
+
+  const { memo, orderId, expiresAt } = validateIntentCommonMetadata(obj, 'Contract call', now)
+  return Object.freeze({
+    kind: 'contractCall',
+    artifact,
+    method: obj.method,
+    args,
+    ...(contractInputs !== undefined ? { contractInputs } : {}),
+    ...(outputs !== undefined ? { outputs } : {}),
+    ...(lock !== undefined ? { lock } : {}),
+    ...(maxFeeAtoms !== undefined ? { maxFeeAtoms } : {}),
+    ...(memo !== undefined ? { memo } : {}),
+    ...(orderId !== undefined ? { orderId } : {}),
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
+  })
+}
+
 /**
  * Validate a `wallet_fulfillIntent` request envelope and standardized intents
- * (`payment` and `burn`).
+ * (`payment`, `burn`, and `contractCall`).
  */
 export function validateFulfillIntentRequest(
   request: unknown,
@@ -1180,11 +1447,17 @@ export function validateFulfillIntentRequest(
     throw invalid('broadcast must be a boolean.')
   }
   const rawIntent = assertPlainRecord(obj.intent, 'Missing intent payload.')
-  let intent: ValidatedPaymentIntent | ValidatedBurnIntent | Record<string, unknown> = rawIntent
+  let intent:
+    | ValidatedPaymentIntent
+    | ValidatedBurnIntent
+    | ValidatedContractCallIntent
+    | Record<string, unknown> = rawIntent
   if (rawIntent.kind === 'payment') {
     intent = validatePaymentIntent(rawIntent, caip2, now)
   } else if (rawIntent.kind === 'burn') {
     intent = validateBurnIntent(rawIntent, caip2, now)
+  } else if (rawIntent.kind === 'contractCall') {
+    intent = validateContractCallIntent(rawIntent, caip2, now)
   }
   const requestedCustomerInfo = validateRequestedCustomerInfo(obj.requestedCustomerInfo)
   return Object.freeze({

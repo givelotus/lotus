@@ -114,10 +114,103 @@ export interface BurnIntentPayload {
   expiresAt?: number
 }
 
+export type ContractCallArgValue =
+  | bigint
+  | boolean
+  | number
+  | string
+  | Uint8Array
+  | null
+
+export interface ContractCallOutputSpec {
+  /** Output value in atoms (native XPI or token units). */
+  value: bigint | string | number
+  /** Locking branch roots (64-char hex strings). Either `branches` or `recipient` must be supplied. */
+  branches?: string[]
+  /** Allowed branch path combinations (defaults to `[[0]]` for non-burn outputs, `[]` for burns). */
+  paths?: number[][]
+  /** Optional Lotus Bech32m address (wallet resolves to `branches: [root], paths: [[0]]`). */
+  recipient?: string
+  /** Optional CAIP-19 asset or 64-hex token ID for native LRC-20 token outputs. */
+  asset?: string
+  /** Optional 64-hex tokenId (alias for `asset`). */
+  tokenId?: string
+  /** Optional 64-hex state root commitment. */
+  stateRoot?: string
+  /** Whether this is a provable `IS_BURN` output. */
+  burn?: boolean
+}
+
+export interface ContractCallInputSpec {
+  /** Previous transaction ID (64-char hex). */
+  prevTxid: string
+  /** Output index in the previous transaction (u32). */
+  prevIndex: number
+  /** Input sequence number (defaults to `0xffffffff`). */
+  sequence?: number
+  /** Resolved covenant UTXO being spent (optional when resolved by the wallet from Chronik). */
+  coin?: ContractCallOutputSpec
+}
+
+export interface ContractCallIntentPayload {
+  kind: 'contractCall'
+  /** Compiled `lotus/contract-artifact/2` JSON object (with optional `semantics`). */
+  artifact: Record<string, unknown>
+  /** Contract method name to invoke. */
+  method: string
+  /** Named method arguments (`null` for wallet-filled `Signature` slots). */
+  args?: Record<string, ContractCallArgValue>
+  /** Existing covenant UTXO(s) to spend (optional for deploy/fund calls). */
+  contractInputs?: ContractCallInputSpec[]
+  /** Explicit outputs required by the contract call. */
+  outputs?: ContractCallOutputSpec[]
+  /** Optional transaction locktime (uint64 / bigint). */
+  lock?: bigint
+  /** Optional maximum fee in atoms enforced by the wallet before signing. */
+  maxFeeAtoms?: bigint
+  /** Optional off-chain summary (max 140 chars). */
+  memo?: string
+  /** Optional off-chain reference ID. */
+  orderId?: string
+  /** Optional unix ms quote expiry deadline. */
+  expiresAt?: number
+}
+
 export type WalletIntentPayload =
   | PaymentIntentPayload
   | BurnIntentPayload
+  | ContractCallIntentPayload
   | Record<string, unknown>
+
+export interface CallContractOptions {
+  caip2: string
+  /** Compiled `lotus/contract-artifact/2` JSON object (with optional `semantics`). */
+  artifact: Record<string, unknown>
+  /** Contract method name to invoke. */
+  method: string
+  /** Named method arguments (`null` for wallet-filled `Signature` slots). */
+  args?: Record<string, ContractCallArgValue>
+  /** Existing covenant UTXO(s) to spend (optional for deploy/fund calls). */
+  contractInputs?: ContractCallInputSpec[]
+  /** Explicit outputs required by the contract call. */
+  outputs?: ContractCallOutputSpec[]
+  /** Optional transaction locktime (uint64). */
+  lock?: bigint | string | number
+  /** Optional maximum fee in atoms enforced by the wallet before signing. */
+  maxFeeAtoms?: bigint | string | number
+  /** Optional off-chain summary (max 140 chars). */
+  memo?: string
+  /** Optional off-chain reference ID. */
+  orderId?: string
+  /** Optional unix ms quote expiry deadline. */
+  expiresAt?: number
+  /** Whether the wallet broadcasts the finalized transaction (default `true`). */
+  broadcast?: boolean
+  /** Optional off-chain customer profile fields requested at approval. */
+  requestedCustomerInfo?: RequestedCustomerInfo
+  /** Per-request timeout in milliseconds. */
+  timeoutMs?: number
+}
 
 export interface BurnOptions {
   caip2: string
@@ -236,6 +329,7 @@ export interface BrowserConnectSession {
   authenticate(options: WalletAuthenticateOptions): Promise<WalletAuthenticateResult>
   pay(options: PayOptions): Promise<WalletFulfillIntentResult>
   burn(options: BurnOptions): Promise<WalletFulfillIntentResult>
+  callContract(options: CallContractOptions): Promise<WalletFulfillIntentResult>
   fulfillIntent(options: FulfillIntentOptions): Promise<WalletFulfillIntentResult>
   close(): void
   onClose(callback: (reason?: string) => void): () => void

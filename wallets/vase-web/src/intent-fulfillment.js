@@ -7,6 +7,7 @@ import {
   validateCustomerInfo,
   validateFulfillIntentRequest,
 } from '@givelotus/browser-connect/wallet';
+import { prepareVerifiedContractCall } from './contract-call.js';
 
 function extractRequestId(request) {
   return typeof request?.id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(request.id)
@@ -25,8 +26,10 @@ function toProtocolError(error) {
 
 /**
  * Handle a `browser-connect/1` `wallet_fulfillIntent` request for standardized
- * `payment` (native XPI or native LRC-20 token via CAIP-19 / tokenId) and
- * `burn` (`IS_BURN` native XPI or token burn with optional 32-byte commitmentHex).
+ * `payment` (native XPI or native LRC-20 token via CAIP-19 / tokenId),
+ * `burn` (`IS_BURN` native XPI or token burn with optional 32-byte commitmentHex),
+ * and `contractCall` (compiled Lotus smart-contract invocation with local
+ * `prepareContractCall()` + `walletChecks` verification).
  */
 export async function handleFulfillIntentRequest(
   request,
@@ -59,7 +62,7 @@ export async function handleFulfillIntentRequest(
     }
 
     const { intent } = validated;
-    if (intent.kind !== 'payment' && intent.kind !== 'burn') {
+    if (intent.kind !== 'payment' && intent.kind !== 'burn' && intent.kind !== 'contractCall') {
       return errorResponse(
         validated.id,
         new WalletConnectError(
@@ -71,7 +74,7 @@ export async function handleFulfillIntentRequest(
     }
 
     const tokenAsset =
-      intent.asset !== undefined
+      intent.kind !== 'contractCall' && intent.asset !== undefined
         ? parseLotusTokenAsset(intent.asset, validated.caip2)
         : undefined;
 
@@ -86,6 +89,7 @@ export async function handleFulfillIntentRequest(
     }
 
     let plan;
+    let preparedContractCall;
     if (intent.kind === 'payment') {
       plan = tokenAsset
         ? await wallet.planTokenSend({
@@ -97,36 +101,62 @@ export async function handleFulfillIntentRequest(
             recipient: { raw: intent.recipient },
             value: intent.amountAtoms,
           });
-    } else {
+    } else if (intent.kind === 'burn') {
       plan = await wallet.planBurn({
         amountAtoms: intent.amountAtoms,
         ...(tokenAsset ? { tokenId: tokenAsset.tokenId } : {}),
         ...(intent.commitmentHex ? { commitmentHex: intent.commitmentHex } : {}),
       });
+    } else {
+      preparedContractCall = await prepareVerifiedContractCall({
+        intent,
+        caip2: validated.caip2,
+        wallet,
+      });
     }
 
     await assertLive?.();
     const domain = verifiedOrigin ? originDomain(verifiedOrigin) : '';
-    const approvalPayload = {
-      kind: intent.kind,
-      origin: verifiedOrigin ?? '',
-      domain,
-      caip2: validated.caip2,
-      amountAtoms: intent.amountAtoms,
-      feeAtoms: plan.fee,
-      broadcast: validated.broadcast,
-      ...(intent.kind === 'payment' ? { recipient: intent.recipient } : {}),
-      ...(intent.asset ? { asset: intent.asset } : {}),
-      ...(tokenAsset ? { tokenId: tokenAsset.tokenId } : {}),
-      ...(intent.kind === 'burn' && intent.commitmentHex
-        ? { commitmentHex: intent.commitmentHex }
-        : {}),
-      ...(intent.memo ? { memo: intent.memo } : {}),
-      ...(intent.orderId ? { orderId: intent.orderId } : {}),
-      ...(validated.requestedCustomerInfo
-        ? { requestedCustomerInfo: validated.requestedCustomerInfo }
-        : {}),
-    };
+    const approvalPayload =
+      intent.kind === 'contractCall'
+        ? {
+            kind: 'contractCall',
+            origin: verifiedOrigin ?? '',
+            domain,
+            caip2: validated.caip2,
+            amountAtoms:
+              preparedContractCall.summary.xpiDeltaAtoms < 0n
+                ? -preparedContractCall.summary.xpiDeltaAtoms
+                : preparedContractCall.summary.xpiDeltaAtoms,
+            feeAtoms: preparedContractCall.summary.feeAtoms,
+            broadcast: validated.broadcast,
+            contractCall: preparedContractCall.summary,
+            ...(intent.memo ? { memo: intent.memo } : {}),
+            ...(intent.orderId ? { orderId: intent.orderId } : {}),
+            ...(validated.requestedCustomerInfo
+              ? { requestedCustomerInfo: validated.requestedCustomerInfo }
+              : {}),
+          }
+        : {
+            kind: intent.kind,
+            origin: verifiedOrigin ?? '',
+            domain,
+            caip2: validated.caip2,
+            amountAtoms: intent.amountAtoms,
+            feeAtoms: plan.fee,
+            broadcast: validated.broadcast,
+            ...(intent.kind === 'payment' ? { recipient: intent.recipient } : {}),
+            ...(intent.asset ? { asset: intent.asset } : {}),
+            ...(tokenAsset ? { tokenId: tokenAsset.tokenId } : {}),
+            ...(intent.kind === 'burn' && intent.commitmentHex
+              ? { commitmentHex: intent.commitmentHex }
+              : {}),
+            ...(intent.memo ? { memo: intent.memo } : {}),
+            ...(intent.orderId ? { orderId: intent.orderId } : {}),
+            ...(validated.requestedCustomerInfo
+              ? { requestedCustomerInfo: validated.requestedCustomerInfo }
+              : {}),
+          };
 
     const decision = await approve?.(approvalPayload, signal);
     if (signal?.aborted || !decision?.approved) {
@@ -166,12 +196,16 @@ export async function handleFulfillIntentRequest(
             expectedFee: plan.fee,
             broadcast: validated.broadcast,
           });
-    } else {
+    } else if (intent.kind === 'burn') {
       tx = await wallet.sendBurn({
         amountAtoms: intent.amountAtoms,
         ...(tokenAsset ? { tokenId: tokenAsset.tokenId } : {}),
         ...(intent.commitmentHex ? { commitmentHex: intent.commitmentHex } : {}),
         expectedFee: plan.fee,
+        broadcast: validated.broadcast,
+      });
+    } else {
+      tx = await preparedContractCall.execute({
         broadcast: validated.broadcast,
       });
     }

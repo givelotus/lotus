@@ -14,7 +14,12 @@ export {
   type BrowserConnectWindowTarget,
   type BurnIntentPayload,
   type BurnOptions,
+  type CallContractOptions,
   type ConnectWalletOptions,
+  type ContractCallArgValue,
+  type ContractCallInputSpec,
+  type ContractCallIntentPayload,
+  type ContractCallOutputSpec,
   type FulfillIntentOptions,
   type HandshakeAck,
   type HandshakeInitMessage,
@@ -29,7 +34,7 @@ export {
   type WalletIntentPayload,
 } from './types.js'
 export { buildAuthChallenge, normalizeAuthOrigin, validateAuthNonce } from './challenge.js'
-export { authenticate, burn, connectWallet, fulfillIntent, pay } from './session-client.js'
+export { authenticate, burn, callContract, connectWallet, fulfillIntent, pay } from './session-client.js'
 export {
   WalletConnectClientError,
   disconnectWallet,
