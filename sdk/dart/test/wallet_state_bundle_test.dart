@@ -230,6 +230,48 @@ void main() {
       expect(decoded.bundle.encryptedRecipeVault, isNotEmpty);
     });
 
+    test('decodes Vase PWA nested shippingAddress object in legacy JSON pairing payload', () {
+      final seedHex = List<int>.generate(32, (i) => 0x20 + i)
+          .map((b) => b.toRadixString(16).padLeft(2, '0'))
+          .join();
+      final legacyJson = jsonEncode(<String, Object?>{
+        'format': legacyVasePairingBundleFormat,
+        'version': 1,
+        'exportedAtMs': 1765300099999,
+        'checkpoint': 'lotus-public-testnet-2',
+        'seedHex': seedHex,
+        'shippingProfile': <String, Object?>{
+          'name': 'Alice Lotus',
+          'email': 'alice@lotus.net',
+          'phone': '+1-555-0199',
+          'shippingAddress': <String, String>{
+            'line1': '100 Lotus Way',
+            'line2': 'Suite 404',
+            'city': 'Austin',
+            'region': 'TX',
+            'postalCode': '78701',
+            'country': 'US',
+          },
+        },
+      });
+
+      final decoded = decodeVasePairingPayload(
+        Uint8List.fromList(utf8.encode(legacyJson)),
+      );
+      expect(decoded.isLegacyJson, isTrue);
+      final profile = decoded.bundle.customerProfile;
+      expect(profile, isNotNull);
+      expect(profile!.name, 'Alice Lotus');
+      expect(profile.email, 'alice@lotus.net');
+      expect(profile.phone, '+1-555-0199');
+      expect(profile.shippingLine1, '100 Lotus Way');
+      expect(profile.shippingLine2, 'Suite 404');
+      expect(profile.shippingCity, 'Austin');
+      expect(profile.shippingRegion, 'TX');
+      expect(profile.shippingPostalCode, '78701');
+      expect(profile.shippingCountry, 'US');
+    });
+
     test('rejects unknown header bytes', () {
       expect(
         () => decodeVasePairingPayload(Uint8List.fromList(<int>[0x00, 0x01, 0x02, 0x03])),

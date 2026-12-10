@@ -40,10 +40,12 @@ registerHooks({
 
 const {
   applyVasePairingBundleData,
+  BouncerPairingClient,
   buildVasePairingBundle,
   DEFAULT_BOUNCER_BASE_URL,
   encodePairingQrUri,
   encodeUniversalPairUrl,
+  generatePairingSessionId,
   getStoredBouncerBaseUrl,
   handleWebPairingNavigationMessage,
   isWalletStateBundleFramed,
@@ -70,7 +72,8 @@ function createMemoryStorage() {
 
 /**
  * In-memory mock implementing the blind pairing bouncer contract
- * (`POST/GET/DELETE /api/v1/pair/:sessionId`).
+ * (`POST /api/v1/pair/sessions` and `POST/GET/DELETE /api/v1/pair/:sessionId`),
+ * including 404 on GET for unregistered sessions (matching Go `pair_bouncer.go`).
  */
 function createMockBouncerFetch() {
   const sessions = new Map();
@@ -79,6 +82,16 @@ function createMockBouncerFetch() {
   const mockFetch = async (input, init = {}) => {
     const url = new URL(String(input));
     const method = (init.method ?? 'GET').toUpperCase();
+
+    if (url.pathname === '/api/v1/pair/sessions' && method === 'POST') {
+      const sid = generatePairingSessionId();
+      sessions.set(sid, { nextSeq: 1, messages: [] });
+      return new Response(
+        JSON.stringify({ session_id: sid, expires_in_secs: 120 }),
+        { status: 201 },
+      );
+    }
+
     const match = /^\/api\/v1\/pair\/([0-9a-f]{32})$/.exec(url.pathname);
     if (!match) return new Response(null, { status: 404 });
     const sid = match[1];
@@ -105,7 +118,10 @@ function createMockBouncerFetch() {
     if (method === 'GET') {
       const session = sessions.get(sid);
       if (!session) {
-        return new Response(JSON.stringify({ messages: [] }), { status: 200 });
+        return new Response(
+          JSON.stringify({ error: 'pairing session not found or expired' }),
+          { status: 404 },
+        );
       }
       const after = Number(url.searchParams.get('after') ?? '0');
       const messages = session.messages.filter((m) => m.seq > after);
@@ -729,4 +745,33 @@ test('legacy JSON ({...}) and VSB\\x01 protobuf pairing payloads decode cleanly 
     () => parseVasePairingBundle(new Uint8Array([0x56, 0x53, 0x42, 0x02, 0x00]), checkpoint),
     /Unsupported Vase pairing bundle format/,
   );
+});
+
+test('BouncerPairingClient.createSession registers session via POST /api/v1/pair/sessions and fails closed on errors', async () => {
+  const { mockFetch, sessions } = createMockBouncerFetch();
+  const client = new BouncerPairingClient('https://wallet.lotus.net', mockFetch);
+
+  const created = await client.createSession();
+  assert.match(created.sessionId, /^[0-9a-f]{32}$/);
+  assert.equal(created.expiresInSecs, 120);
+  assert.equal(sessions.has(created.sessionId), true);
+
+  // Immediately polling the registered session returns 200 (never 404/expired).
+  const polled = await client.pollMessages(created.sessionId, 'sender', 0);
+  assert.equal(polled.status, 200);
+  assert.deepEqual(polled.messages, []);
+
+  // Non-2xx response throws.
+  const failingClient = new BouncerPairingClient(
+    'https://wallet.lotus.net',
+    async () => new Response(JSON.stringify({ error: 'busy' }), { status: 429 }),
+  );
+  await assert.rejects(() => failingClient.createSession(), /Failed to create pairing session \(429\)/);
+
+  // Malformed session_id throws.
+  const malformedClient = new BouncerPairingClient(
+    'https://wallet.lotus.net',
+    async () => new Response(JSON.stringify({ session_id: 'not-hex' }), { status: 201 }),
+  );
+  await assert.rejects(() => malformedClient.createSession(), /malformed session id/i);
 });

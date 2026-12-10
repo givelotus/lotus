@@ -521,11 +521,10 @@ async function main() {
         const session = await startVasePairingSenderSession({
           bouncerBaseUrl: baseUrl,
         });
-        const sessionId = await createBouncerSession(baseUrl);
 
         const jsSendPromise = sendVaseDeviceBundle({
           client: session.client,
-          sessionId,
+          sessionId: session.sessionId,
           pin: session.pin,
           ...fixture.jsInput,
           pollIntervalMs: 150,
@@ -534,7 +533,7 @@ async function main() {
 
         const dartReceivePromise = runDartCli(dillPath, 'pair-receive', {
           bouncerUrl: baseUrl,
-          sessionId,
+          sessionId: session.sessionId,
           pin: session.pin,
           appDomain: VASE_PAIRING_APP_DOMAIN,
           timeoutMs: 15_000,
@@ -555,7 +554,6 @@ async function main() {
         const session = await startVasePairingSenderSession({
           bouncerBaseUrl: baseUrl,
         });
-        const sessionId = await createBouncerSession(baseUrl);
 
         const legacyPayload = {
           format: VASE_PAIRING_BUNDLE_FORMAT,
@@ -569,19 +567,21 @@ async function main() {
             name: 'Legacy User',
             email: 'legacy@example.com',
             phone: '+1-555-0100',
-            line1: '1 Old Road',
-            line2: '',
-            city: 'Denver',
-            region: 'CO',
-            postalCode: '80202',
-            country: 'US',
+            shippingAddress: {
+              line1: '1 Old Road',
+              line2: 'Apt 2B',
+              city: 'Denver',
+              region: 'CO',
+              postalCode: '80202',
+              country: 'US',
+            },
           },
           exportedAtMs: 1765339000000,
         };
 
         const jsSendPromise = sendAccountOverRelay({
           client: session.client,
-          sessionId,
+          sessionId: session.sessionId,
           pin: session.pin,
           bundle: legacyPayload,
           appDomain: VASE_PAIRING_APP_DOMAIN,
@@ -591,7 +591,7 @@ async function main() {
 
         const dartReceivePromise = runDartCli(dillPath, 'pair-receive', {
           bouncerUrl: baseUrl,
-          sessionId,
+          sessionId: session.sessionId,
           pin: session.pin,
           appDomain: VASE_PAIRING_APP_DOMAIN,
           timeoutMs: 15_000,
@@ -610,7 +610,13 @@ async function main() {
         ]);
         assert.equal(dartRes.bundle.customerProfile.name, 'Legacy User');
         assert.equal(dartRes.bundle.customerProfile.email, 'legacy@example.com');
+        assert.equal(dartRes.bundle.customerProfile.phone, '+1-555-0100');
+        assert.equal(dartRes.bundle.customerProfile.shippingLine1, '1 Old Road');
+        assert.equal(dartRes.bundle.customerProfile.shippingLine2, 'Apt 2B');
         assert.equal(dartRes.bundle.customerProfile.shippingCity, 'Denver');
+        assert.equal(dartRes.bundle.customerProfile.shippingRegion, 'CO');
+        assert.equal(dartRes.bundle.customerProfile.shippingPostalCode, '80202');
+        assert.equal(dartRes.bundle.customerProfile.shippingCountry, 'US');
       });
     });
 
@@ -653,14 +659,13 @@ async function main() {
         const session = await startVasePairingSenderSession({
           bouncerBaseUrl: baseUrl,
         });
-        const sessionId = await createBouncerSession(baseUrl);
         const wrongPin = session.pin === '000000' ? '999999' : '000000';
         const ac = new AbortController();
         let rotatedPin = null;
 
         const jsSendPromise = sendVaseDeviceBundle({
           client: session.client,
-          sessionId,
+          sessionId: session.sessionId,
           pin: session.pin,
           ...fixture.jsInput,
           signal: ac.signal,
@@ -674,7 +679,7 @@ async function main() {
 
         const dartRes = await runDartCli(dillPath, 'pair-receive', {
           bouncerUrl: baseUrl,
-          sessionId,
+          sessionId: session.sessionId,
           pin: wrongPin,
           appDomain: VASE_PAIRING_APP_DOMAIN,
           timeoutMs: 10_000,
