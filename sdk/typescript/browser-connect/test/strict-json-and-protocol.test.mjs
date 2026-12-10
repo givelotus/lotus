@@ -5,21 +5,32 @@ import {
   BROWSER_CONNECT_PROTOCOL,
   CAIP2_CHAINS,
   LOTUS_MAINNET_CAIP2,
+  LOTUS_TESTNET_CAIP2,
+  LOTUS_TOKEN_CAIP19_NAMESPACE,
   StrictJsonError,
   WalletConnectError,
+  ZERO_TOKEN_ID,
   assertExactObject,
   buildAuthUniversalLink,
   createLotusAuthUri,
   createWalletConnectMessages,
+  formatLotusTokenCaip19,
   formatUtcTimestamp,
   normalizeOrigin,
   parseLotusAuthUri,
+  parseLotusTokenAsset,
   parseStrictJson,
   parseTimestamp,
+  validateAssetIdentifier,
   validateAuthRequest,
+  validateBurnIntent,
+  validateCaip19AssetId,
   validateCaip2ChainId,
   validateChainAddresses,
+  validateCommitmentHex,
   validateCustomerInfo,
+  validateFulfillIntentRequest,
+  validatePaymentIntent,
 } from '../dist/index.js'
 
 const VALID_NONCE = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345'
@@ -195,5 +206,92 @@ describe('protocol invariants (C1, C7)', () => {
     assert.ok(raptureMsgs.account_unsupported.includes('Rapture'))
     assert.ok(raptureMsgs.wallet_locked.includes('Rapture'))
     assert.equal(normalizeOrigin('https://rapture.example'), 'https://rapture.example')
+  })
+
+  it('validates CAIP-19 token assets, commitmentHex, and payment/burn fulfillIntent requests', () => {
+    const tokenId = '12'.repeat(32)
+    const upperTokenId = 'AB'.repeat(32)
+    const caip19 = formatLotusTokenCaip19(LOTUS_MAINNET_CAIP2, upperTokenId)
+    assert.equal(caip19, `${LOTUS_MAINNET_CAIP2}/${LOTUS_TOKEN_CAIP19_NAMESPACE}:${'ab'.repeat(32)}`)
+
+    const parsedCaip19 = validateCaip19AssetId(caip19, LOTUS_MAINNET_CAIP2)
+    assert.equal(parsedCaip19.chainId, LOTUS_MAINNET_CAIP2)
+    assert.equal(parsedCaip19.namespace, 'lrc20')
+    assert.equal(parsedCaip19.reference, 'ab'.repeat(32))
+
+    const parsedLotus = parseLotusTokenAsset(caip19, LOTUS_MAINNET_CAIP2)
+    assert.equal(parsedLotus.tokenId, 'ab'.repeat(32))
+    assert.equal(parseLotusTokenAsset(tokenId).tokenId, tokenId)
+
+    // Rejects zero tokenId, cross-chain CAIP-19, malformed CAIP-19, invalid commitmentHex
+    assert.throws(() => formatLotusTokenCaip19(LOTUS_MAINNET_CAIP2, ZERO_TOKEN_ID), WalletConnectError)
+    assert.throws(() => parseLotusTokenAsset(ZERO_TOKEN_ID), WalletConnectError)
+    assert.throws(() => parseLotusTokenAsset(caip19, LOTUS_TESTNET_CAIP2), WalletConnectError)
+    assert.throws(() => validateCaip19AssetId('bip122:lotus/lrc20:' + tokenId), WalletConnectError)
+    assert.throws(() => validateAssetIdentifier('not-a-valid-asset'), WalletConnectError)
+    assert.throws(() => validateCommitmentHex('abcd'), WalletConnectError)
+    assert.equal(validateCommitmentHex('FF'.repeat(32)), 'ff'.repeat(32))
+
+    const now = 1_700_000_000_000
+    const payIntent = validatePaymentIntent(
+      {
+        kind: 'payment',
+        recipient: 'xpi1qexample',
+        amountAtoms: '2500000',
+        asset: caip19,
+        memo: 'USDL payment',
+        expiresAt: now + 60_000,
+      },
+      LOTUS_MAINNET_CAIP2,
+      now,
+    )
+    assert.equal(payIntent.amountAtoms, 2_500_000n)
+    assert.equal(payIntent.asset, caip19)
+
+    const burnIntent = validateBurnIntent(
+      {
+        kind: 'burn',
+        amountAtoms: 0n,
+        commitmentHex: 'DE'.repeat(32),
+        memo: 'Hash commitment',
+      },
+      LOTUS_MAINNET_CAIP2,
+      now,
+    )
+    assert.equal(burnIntent.amountAtoms, 0n)
+    assert.equal(burnIntent.commitmentHex, 'de'.repeat(32))
+
+    // Expired burn quote throws WalletConnectError('expired')
+    assert.throws(
+      () =>
+        validateBurnIntent(
+          { kind: 'burn', amountAtoms: 1000n, expiresAt: now - 1 },
+          LOTUS_MAINNET_CAIP2,
+          now,
+        ),
+      (err) => err instanceof WalletConnectError && err.code === 'expired',
+    )
+
+    // Full wallet_fulfillIntent envelope validation
+    const req = validateFulfillIntentRequest(
+      {
+        protocol: 'browser-connect/1',
+        id: 'burn-1',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_MAINNET_CAIP2,
+        broadcast: false,
+        intent: {
+          kind: 'burn',
+          amountAtoms: '1000000',
+          asset: caip19,
+          commitmentHex: 'aa'.repeat(32),
+        },
+      },
+      now,
+    )
+    assert.equal(req.broadcast, false)
+    assert.equal(req.intent.kind, 'burn')
+    assert.equal(req.intent.amountAtoms, 1_000_000n)
+    assert.equal(req.intent.asset, caip19)
   })
 })

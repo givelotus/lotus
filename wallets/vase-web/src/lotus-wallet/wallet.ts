@@ -305,6 +305,8 @@ export interface LotusCoin {
   readonly txid: string;
   readonly outIdx: number;
   readonly value: bigint;
+  /** Present (64 lowercase hex) for spendable native LRC-20 token UTXOs. */
+  readonly tokenId?: string;
   readonly origin: "receive" | "change" | "payment-code";
   /** `pending` while a recorded send of this wallet claims it. */
   readonly state: "unspent" | "pending";
@@ -322,6 +324,8 @@ export interface LotusSendPlan {
   readonly fee: bigint;
   /** Absent when the remainder is below dust; it then goes to the fee. */
   readonly change?: bigint;
+  /** Per-token change amounts (lowercase 64-hex tokenId -> positive change atoms). */
+  readonly tokenChanges?: Readonly<Record<string, bigint>>;
 }
 
 export class LotusFeeChangedError extends Error {
@@ -337,42 +341,112 @@ const DUMMY_CHANGE_OUTPUT: LotusOutputSpec = {
   root: "00".repeat(32),
 };
 
-/** Largest coins first until arbitrary outputs (spendable + IS_BURN) and fee are covered. */
+export const ZERO_BURN_COMMITMENT = "00".repeat(32);
+const HEX32_RE = /^[0-9a-fA-F]{64}$/;
+
+function normalizeTokenIdHex(tokenId: string): string {
+  if (typeof tokenId !== "string" || !HEX32_RE.test(tokenId)) {
+    throw new RangeError("Token ID must be a 64-character hex string");
+  }
+  const normalized = tokenId.toLowerCase();
+  if (normalized === ZERO_BURN_COMMITMENT) {
+    throw new RangeError("Token ID must be non-zero");
+  }
+  return normalized;
+}
+
+function normalizeCommitmentHex(commitmentHex?: string): string {
+  if (commitmentHex === undefined) return ZERO_BURN_COMMITMENT;
+  if (typeof commitmentHex !== "string" || !HEX32_RE.test(commitmentHex)) {
+    throw new RangeError("Burn commitmentHex must be a 64-character hex string");
+  }
+  return commitmentHex.toLowerCase();
+}
+
+/** Largest coins first until arbitrary outputs (native XPI, native tokens, and/or IS_BURN) and fee are covered. */
 export function planLotusOutputs(
   coins: readonly LotusCoin[],
   outputs: readonly LotusOutputSpec[]
 ): LotusSendPlan {
   if (outputs.length === 0) throw new RangeError("At least one output is required");
-  let targetValue = 0n;
+  let nativeTarget = 0n;
+  const tokenTargets = new Map<string, bigint>();
   for (const output of outputs) {
     if (output.value < 0n) throw new RangeError("Output value must not be negative");
-    if (output.kind !== "burn" && output.value < LOTUS_DUST_ATOMS) {
-      throw new RangeError(`Amount is below the network minimum of ${LOTUS_DUST_ATOMS} atoms`);
+    if (output.tokenId) {
+      const tokenId = normalizeTokenIdHex(output.tokenId);
+      if (output.kind !== "burn" && output.value <= 0n) {
+        throw new RangeError("Token output value must be greater than zero");
+      }
+      tokenTargets.set(tokenId, (tokenTargets.get(tokenId) ?? 0n) + output.value);
+    } else {
+      if (output.kind !== "burn" && output.value < LOTUS_DUST_ATOMS) {
+        throw new RangeError(`Amount is below the network minimum of ${LOTUS_DUST_ATOMS} atoms`);
+      }
+      nativeTarget += output.value;
     }
-    targetValue += output.value;
   }
+
+  const tokenInputs: LotusCoin[] = [];
+  const tokenChanges: Record<string, bigint> = {};
+  const dummyTokenChangeOutputs: LotusOutputSpec[] = [];
+  for (const [tokenId, needed] of tokenTargets) {
+    if (needed === 0n) continue;
+    const tokenCandidates = coins
+      .filter((coin) => coin.state === "unspent" && coin.tokenId === tokenId)
+      .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
+    let tokenTotal = 0n;
+    for (const coin of tokenCandidates) {
+      tokenInputs.push(coin);
+      tokenTotal += coin.value;
+      if (tokenTotal >= needed) break;
+    }
+    if (tokenTotal < needed) {
+      throw recordWalletFailure(new Error(`Insufficient token balance for ${tokenId}`), {
+        diagnosis: "insufficient-funds",
+      });
+    }
+    if (tokenTotal > needed) {
+      tokenChanges[tokenId] = tokenTotal - needed;
+      dummyTokenChangeOutputs.push({
+        kind: "spendable",
+        value: 0n,
+        root: "00".repeat(32),
+        tokenId,
+      });
+    }
+  }
+
+  const plannedOutputs: LotusOutputSpec[] = [...outputs, ...dummyTokenChangeOutputs];
+  const hasTokenChanges = Object.keys(tokenChanges).length > 0;
   const candidates = coins
-    .filter((coin) => coin.state === "unspent")
+    .filter((coin) => coin.state === "unspent" && !coin.tokenId)
     .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
-  const inputs: LotusCoin[] = [];
+  const nativeInputs: LotusCoin[] = [];
   let total = 0n;
   for (const coin of candidates) {
-    inputs.push(coin);
+    nativeInputs.push(coin);
     total += coin.value;
+    const allInputs = [...tokenInputs, ...nativeInputs];
     const feeWithChange =
-      BigInt(keyhashTransactionSize(inputs.length, [...outputs, DUMMY_CHANGE_OUTPUT])) *
+      BigInt(keyhashTransactionSize(allInputs.length, [...plannedOutputs, DUMMY_CHANGE_OUTPUT])) *
       LOTUS_FEE_PER_BYTE;
-    if (total >= targetValue + feeWithChange + LOTUS_DUST_ATOMS) {
+    if (total >= nativeTarget + feeWithChange + LOTUS_DUST_ATOMS) {
       return {
-        inputs,
+        inputs: allInputs,
         fee: feeWithChange,
-        change: total - targetValue - feeWithChange,
+        change: total - nativeTarget - feeWithChange,
+        ...(hasTokenChanges ? { tokenChanges } : {}),
       };
     }
     const feeWithout =
-      BigInt(keyhashTransactionSize(inputs.length, outputs)) * LOTUS_FEE_PER_BYTE;
-    if (total >= targetValue + feeWithout) {
-      return { inputs, fee: total - targetValue };
+      BigInt(keyhashTransactionSize(allInputs.length, plannedOutputs)) * LOTUS_FEE_PER_BYTE;
+    if (total >= nativeTarget + feeWithout) {
+      return {
+        inputs: allInputs,
+        fee: total - nativeTarget,
+        ...(hasTokenChanges ? { tokenChanges } : {}),
+      };
     }
   }
   throw recordWalletFailure(new Error("Insufficient funds for this amount and its network fee"), {
@@ -380,12 +454,12 @@ export function planLotusOutputs(
   });
 }
 
-/** Largest coins first until value and fee are covered. Only `unspent` coins are considered. */
+/** Largest coins first until value and fee are covered. Only `unspent` native XPI coins are considered. */
 export function planLotusSend(coins: readonly LotusCoin[], value: bigint): LotusSendPlan {
   if (value < LOTUS_DUST_ATOMS)
     throw new RangeError(`Amount is below the network minimum of ${LOTUS_DUST_ATOMS} atoms`);
   const candidates = coins
-    .filter((coin) => coin.state === "unspent")
+    .filter((coin) => coin.state === "unspent" && !coin.tokenId)
     .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
   const inputs: LotusCoin[] = [];
   let total = 0n;
@@ -637,7 +711,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   async listUtxos(): Promise<readonly UtxoEntry[]> {
     await this.sync();
     return this.coinList
-      .filter((coin) => coin.state === "unspent")
+      .filter((coin) => coin.state === "unspent" && !coin.tokenId)
       .map((coin) => ({
         txid: coin.txid,
         vout: coin.outIdx,
@@ -732,12 +806,14 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     };
     for (let index = 0; index < changeIndex; index++)
       for (const output of await listOutputs(this.rootAt(1, index))) {
+        if ((output as { tokenId?: string }).tokenId) continue;
         accumulate(output);
         if (own.has(output.txid)) sentHeight.set(output.txid, output.height);
       }
     const received = new Map<string, { value: bigint; height: number; maturing: boolean }>();
     for (let index = 0; index <= receiveIndex; index++)
       for (const output of await listOutputs(this.rootAt(0, index))) {
+        if ((output as { tokenId?: string }).tokenId) continue;
         accumulate(output);
         if (own.has(output.txid)) continue;
         const row = received.get(output.txid);
@@ -851,9 +927,35 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     await this.finishPending().catch(() => undefined);
     await this.readConfirmed((reader, readSignal) => this.sync(reader, readSignal), signal);
     return this.coinList.reduce(
-      (sum, coin) => (coin.state === "unspent" ? sum + coin.value : sum),
+      (sum, coin) => (coin.state === "unspent" && !coin.tokenId ? sum + coin.value : sum),
       0n
     );
+  }
+
+  /** Mined, unclaimed balance for a single native LRC-20 tokenId (64-hex). */
+  async getTokenBalance(tokenId: string, { signal }: { signal?: AbortSignal } = {}): Promise<bigint> {
+    const normalized = normalizeTokenIdHex(tokenId);
+    signal?.throwIfAborted();
+    await this.finishPending().catch(() => undefined);
+    await this.readConfirmed((reader, readSignal) => this.sync(reader, readSignal), signal);
+    return this.coinList.reduce(
+      (sum, coin) =>
+        coin.state === "unspent" && coin.tokenId === normalized ? sum + coin.value : sum,
+      0n
+    );
+  }
+
+  /** Mined, unclaimed balances for all native LRC-20 tokens held by this wallet. */
+  async getTokenBalances({ signal }: { signal?: AbortSignal } = {}): Promise<Map<string, bigint>> {
+    signal?.throwIfAborted();
+    await this.finishPending().catch(() => undefined);
+    await this.readConfirmed((reader, readSignal) => this.sync(reader, readSignal), signal);
+    const balances = new Map<string, bigint>();
+    for (const coin of this.coinList) {
+      if (coin.state !== "unspent" || !coin.tokenId) continue;
+      balances.set(coin.tokenId, (balances.get(coin.tokenId) ?? 0n) + coin.value);
+    }
+    return balances;
   }
 
   async estimateFee(params: { recipient: ChainAddress; value: bigint }): Promise<bigint> {
@@ -1027,6 +1129,234 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return this.broadcastSigned(signed, params.onSigned);
   }
 
+  /** Plan a native LRC-20 token payment (token outputs + XPI fee). */
+  async planTokenSend(params: {
+    readonly recipient: ChainAddress;
+    readonly value: bigint;
+    readonly tokenId: string;
+  }): Promise<LotusSendPlan> {
+    if (params.value <= 0n) throw new RangeError("Token transfer value must be greater than zero");
+    const tokenId = normalizeTokenIdHex(params.tokenId);
+    const parsed = this.parseRecipientOrThrow(params.recipient.raw);
+    if (!parsed.root) {
+      throw new Error("Native token payments require a direct Lotus address");
+    }
+    await this.sync();
+    return planLotusOutputs(this.coinList, [
+      { kind: "spendable", value: params.value, root: parsed.root, tokenId },
+    ]);
+  }
+
+  /**
+   * Send native LRC-20 tokens to a Lotus address. Selects matching token UTXOs
+   * (with token change returned to this wallet's change address) and native XPI
+   * UTXOs to pay the network fee.
+   */
+  async sendToken(params: {
+    readonly recipient: ChainAddress;
+    readonly value: bigint;
+    readonly tokenId: string;
+    readonly maxFee?: bigint;
+    readonly expectedFee?: bigint;
+    readonly broadcast?: boolean;
+    readonly onSigned?: (signed: ChainTransaction) => Promise<void>;
+  }): Promise<ChainTransaction> {
+    if (params.value <= 0n) throw new RangeError("Token transfer value must be greater than zero");
+    const tokenId = normalizeTokenIdHex(params.tokenId);
+    const parsed = this.parseRecipientOrThrow(params.recipient.raw);
+    if (!parsed.root) {
+      throw new Error("Native token payments require a direct Lotus address");
+    }
+    const tokenOutput: LotusOutputSpec = {
+      kind: "spendable",
+      value: params.value,
+      root: parsed.root,
+      tokenId,
+    };
+    await this.finishPending();
+    await this.sync();
+    const signed = await this.exclusive(async () => {
+      const plan = planLotusOutputs(this.coinList, [tokenOutput]);
+      if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
+        throw new LotusFeeChangedError(plan.fee);
+      if (params.maxFee !== undefined && plan.fee > params.maxFee)
+        throw new NativeFeeExceededError(plan.fee);
+      const changeIndex = this.state.changeIndex;
+      const outputs: LotusOutputSpec[] = [tokenOutput];
+      const tokenChange = plan.tokenChanges?.[tokenId];
+      let usedChange = false;
+      if (tokenChange !== undefined && tokenChange > 0n) {
+        outputs.push({
+          kind: "spendable",
+          value: tokenChange,
+          root: this.rootAt(1, changeIndex),
+          tokenId,
+        });
+        usedChange = true;
+      }
+      if (plan.change !== undefined) {
+        outputs.push({
+          kind: "spendable",
+          value: plan.change,
+          root: this.rootAt(1, changeIndex),
+        });
+        usedChange = true;
+      }
+      const tx = this.withResolvedInputSecrets(plan.inputs, (inputs) =>
+        this.paymentCodec.signTransaction({ inputs, outputs })
+      );
+      this.persist({
+        ...this.state,
+        changeIndex: usedChange ? changeIndex + 1 : changeIndex,
+        pending: [
+          ...this.state.pending,
+          {
+            txid: tx.txid,
+            raw: tx.raw,
+            inputs: plan.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
+          },
+        ],
+        sends: [
+          ...this.state.sends,
+          {
+            txid: tx.txid,
+            recipient: parsed.raw,
+            value: params.value.toString(),
+            fee: plan.fee.toString(),
+            recordedAt: Date.now(),
+          },
+        ],
+      });
+      this.inFlight.add(tx.txid);
+      this.markClaims();
+      return tx;
+    });
+    if (params.broadcast === false) {
+      return this.finalizeUnbroadcastSigned(signed, params.onSigned);
+    }
+    return this.broadcastSigned(signed, params.onSigned);
+  }
+
+  /** Plan a native Lotus `IS_BURN` output (XPI or LRC-20 token, with optional 32-byte commitment). */
+  async planBurn(params: {
+    readonly amountAtoms: bigint;
+    readonly tokenId?: string;
+    readonly commitmentHex?: string;
+  }): Promise<LotusSendPlan> {
+    const tokenId = params.tokenId !== undefined ? normalizeTokenIdHex(params.tokenId) : undefined;
+    const branch = normalizeCommitmentHex(params.commitmentHex);
+    const allowZero = params.commitmentHex !== undefined && tokenId === undefined;
+    if (allowZero ? params.amountAtoms < 0n : params.amountAtoms <= 0n) {
+      throw new RangeError(
+        allowZero
+          ? "Burn amount must not be negative"
+          : "Burn amount must be greater than zero"
+      );
+    }
+    const burnOutput: LotusOutputSpec = {
+      kind: "burn",
+      value: params.amountAtoms,
+      branches: [branch],
+      ...(tokenId ? { tokenId } : {}),
+    };
+    await this.sync();
+    return planLotusOutputs(this.coinList, [burnOutput]);
+  }
+
+  /**
+   * Construct, sign, and optionally broadcast a native Lotus `IS_BURN` transaction
+   * (flags = 0x02 for native XPI burn, flags = 0x03 for native token burn), with
+   * optional 32-byte content-hash commitment in `branches[0]`.
+   */
+  async sendBurn(params: {
+    readonly amountAtoms: bigint;
+    readonly tokenId?: string;
+    readonly commitmentHex?: string;
+    readonly maxFee?: bigint;
+    readonly expectedFee?: bigint;
+    readonly broadcast?: boolean;
+    readonly onSigned?: (signed: ChainTransaction) => Promise<void>;
+  }): Promise<ChainTransaction> {
+    const tokenId = params.tokenId !== undefined ? normalizeTokenIdHex(params.tokenId) : undefined;
+    const branch = normalizeCommitmentHex(params.commitmentHex);
+    const allowZero = params.commitmentHex !== undefined && tokenId === undefined;
+    if (allowZero ? params.amountAtoms < 0n : params.amountAtoms <= 0n) {
+      throw new RangeError(
+        allowZero
+          ? "Burn amount must not be negative"
+          : "Burn amount must be greater than zero"
+      );
+    }
+    const burnOutput: LotusOutputSpec = {
+      kind: "burn",
+      value: params.amountAtoms,
+      branches: [branch],
+      ...(tokenId ? { tokenId } : {}),
+    };
+    await this.finishPending();
+    await this.sync();
+    const signed = await this.exclusive(async () => {
+      const plan = planLotusOutputs(this.coinList, [burnOutput]);
+      if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
+        throw new LotusFeeChangedError(plan.fee);
+      if (params.maxFee !== undefined && plan.fee > params.maxFee)
+        throw new NativeFeeExceededError(plan.fee);
+      const changeIndex = this.state.changeIndex;
+      const outputs: LotusOutputSpec[] = [burnOutput];
+      let usedChange = false;
+      const tokenChange = tokenId ? plan.tokenChanges?.[tokenId] : undefined;
+      if (tokenId && tokenChange !== undefined && tokenChange > 0n) {
+        outputs.push({
+          kind: "spendable",
+          value: tokenChange,
+          root: this.rootAt(1, changeIndex),
+          tokenId,
+        });
+        usedChange = true;
+      }
+      if (plan.change !== undefined) {
+        outputs.push({
+          kind: "spendable",
+          value: plan.change,
+          root: this.rootAt(1, changeIndex),
+        });
+        usedChange = true;
+      }
+      const tx = this.withResolvedInputSecrets(plan.inputs, (inputs) =>
+        this.paymentCodec.signTransaction({ inputs, outputs })
+      );
+      this.persist({
+        ...this.state,
+        changeIndex: usedChange ? changeIndex + 1 : changeIndex,
+        pending: [
+          ...this.state.pending,
+          {
+            txid: tx.txid,
+            raw: tx.raw,
+            inputs: plan.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
+          },
+        ],
+        sends: [
+          ...this.state.sends,
+          {
+            txid: tx.txid,
+            recipient: tokenId ? `burn:${tokenId}` : "burn",
+            value: params.amountAtoms.toString(),
+            fee: plan.fee.toString(),
+            recordedAt: Date.now(),
+          },
+        ],
+      });
+      this.inFlight.add(tx.txid);
+      this.markClaims();
+      return tx;
+    });
+    if (params.broadcast === false) {
+      return this.finalizeUnbroadcastSigned(signed, params.onSigned);
+    }
+    return this.broadcastSigned(signed, params.onSigned);
+  }
+
   private async finalizeUnbroadcastSigned(
     signed: { readonly txid: string; readonly raw: string },
     onSigned?: (signed: ChainTransaction) => Promise<void>
@@ -1096,6 +1426,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         readonly txid: string;
         readonly outIdx: number;
         readonly value: bigint;
+        readonly tokenId?: string;
         readonly secret: Uint8Array;
       }[]
     ) => T
@@ -1126,6 +1457,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
             txid: coin.txid,
             outIdx: coin.outIdx,
             value: coin.value,
+            ...(coin.tokenId ? { tokenId: coin.tokenId } : {}),
             secret: recovered.bytes,
           };
         }
@@ -1136,6 +1468,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           txid: coin.txid,
           outIdx: coin.outIdx,
           value: coin.value,
+          ...(coin.tokenId ? { tokenId: coin.tokenId } : {}),
           secret: coin.secret,
         };
       });
@@ -1584,6 +1917,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           txid: coin.txid,
           outIdx: coin.outIdx,
           value: coin.value,
+          ...((coin as { tokenId?: string }).tokenId
+            ? { tokenId: (coin as { tokenId?: string }).tokenId }
+            : {}),
           origin: chain === 0 ? "receive" : "change",
           state: "unspent",
           secret,

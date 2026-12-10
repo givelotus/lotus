@@ -9,9 +9,8 @@
 import {
   LotusUnsupportedNetworkError,
   reverseHex32,
-  type LotusOutputSpec,
-  type NativeBurnOutput,
-  type NativeOutput,
+  type NativeBurnOutput as BaseNativeBurnOutput,
+  type NativeOutput as BaseNativeOutput,
 } from "@givelotus/lotus-wallet";
 import { privateKeyFromSecretBytes, publicFromPrivate, signingKey } from "@givelotus/nakamoto";
 import {
@@ -33,12 +32,21 @@ import {
 } from "@givelotus/nakamoto/lotus";
 import { randomBytes } from "@noble/hashes/utils";
 
+export interface NativeOutput extends BaseNativeOutput {
+  /** Optional 32-byte lowercase hex native tokenId (flags = 0x01). */
+  readonly tokenId?: string;
+}
+
+export interface NativeBurnOutput extends BaseNativeBurnOutput {
+  /** Optional 32-byte lowercase hex native tokenId (flags = 0x03). */
+  readonly tokenId?: string;
+}
+
+export type LotusOutputSpec = NativeOutput | NativeBurnOutput;
+
 export {
   LotusUnsupportedNetworkError,
   lotusTestnetDescriptor,
-  type LotusOutputSpec,
-  type NativeBurnOutput,
-  type NativeOutput,
 };
 
 export type LotusNetwork = "regtest" | "testnet";
@@ -165,6 +173,8 @@ export interface KeyhashSpend {
   readonly txid: string;
   readonly outIdx: number;
   readonly value: bigint;
+  /** Optional 32-byte lowercase hex native tokenId when spending a token UTXO. */
+  readonly tokenId?: string;
   /** 32-byte secp256k1 secret. */
   readonly secret: Uint8Array;
 }
@@ -183,8 +193,19 @@ export function keyhashPaymentSize(inputCount: number, outputCount: number): num
   return lotusTemplatePaymentSize(ANY_KEYHASH_TEMPLATE, inputCount, outputCount);
 }
 
-const oneBranch = (value: bigint, root: string): LotusOutput => ({
+const ZERO_TOKEN_HEX = "00".repeat(32);
+
+function parseTokenIdHex(tokenId: string): Uint8Array {
+  const bytes = fromHex(tokenId, 32);
+  if (tokenId === ZERO_TOKEN_HEX) {
+    throw new Error("Lotus tokenId must be non-zero");
+  }
+  return bytes;
+}
+
+const oneBranch = (value: bigint, root: string, tokenId?: string): LotusOutput => ({
   value,
+  ...(tokenId ? { tokenId: parseTokenIdHex(tokenId) } : {}),
   branches: [fromHex(root, 32)],
   paths: [[0]],
 });
@@ -203,12 +224,13 @@ export function toLotusOutput(spec: LotusOutputSpec): LotusOutput {
     }
     return {
       value: spec.value,
+      ...(spec.tokenId ? { tokenId: parseTokenIdHex(spec.tokenId) } : {}),
       burn: true,
       branches: spec.branches.map((branch) => fromHex(branch, 32)),
       paths: [],
     };
   }
-  return oneBranch(spec.value, spec.root);
+  return oneBranch(spec.value, spec.root, spec.tokenId);
 }
 
 /**
@@ -239,9 +261,26 @@ function signTransaction(
   if (params.inputs.length === 0 || params.outputs.length === 0) {
     throw new Error("A transaction needs an input and an output");
   }
-  const totalIn = params.inputs.reduce((sum, input) => sum + input.value, 0n);
-  const totalOut = params.outputs.reduce((sum, output) => sum + output.value, 0n);
-  if (totalOut > totalIn) throw new Error("Outputs exceed inputs");
+  const nativeIn = params.inputs.reduce((sum, input) => sum + (input.tokenId ? 0n : input.value), 0n);
+  const nativeOut = params.outputs.reduce((sum, output) => sum + (output.tokenId ? 0n : output.value), 0n);
+  if (nativeOut > nativeIn) throw new Error("Outputs exceed inputs");
+  const tokenIn = new Map<string, bigint>();
+  const tokenOut = new Map<string, bigint>();
+  for (const input of params.inputs) {
+    if (input.tokenId) {
+      tokenIn.set(input.tokenId, (tokenIn.get(input.tokenId) ?? 0n) + input.value);
+    }
+  }
+  for (const output of params.outputs) {
+    if (output.tokenId) {
+      tokenOut.set(output.tokenId, (tokenOut.get(output.tokenId) ?? 0n) + output.value);
+    }
+  }
+  for (const [tokenId, outVal] of tokenOut) {
+    if (outVal > (tokenIn.get(tokenId) ?? 0n)) {
+      throw new Error(`Token outputs exceed inputs for ${tokenId}`);
+    }
+  }
   const encodedOutputs = params.outputs.map(toLotusOutput);
   // Fresh BIP340 auxiliary randomness per transaction.
   const aux = randomBytes(32);
@@ -256,7 +295,7 @@ function signTransaction(
       return {
         prevTxid: fromHex(spend.txid, 32),
         prevIndex: spend.outIdx,
-        coin: oneBranch(spend.value, destination.root),
+        coin: oneBranch(spend.value, destination.root, spend.tokenId),
         template: destination.template,
         signer: signer.value,
       };

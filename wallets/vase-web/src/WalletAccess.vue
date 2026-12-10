@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, sha
 import { hostedPayments, isExtensionOrigin, networkLabel, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, expectedCheckpoint } from './wallet-profile.js';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import AuthApproval from './AuthApproval.vue';
+import CheckoutApproval from './CheckoutApproval.vue';
 import { startExtensionApprovalSession, startOpenerAuthSession } from './connect-session.js';
 import {
   clearSignInGrants,
@@ -28,7 +29,7 @@ import { submittedReceipt } from './payment-intent.js';
 import { archiveVault, backup, importPairedSeed, openVault, vaultIdentifier, vaultStatus } from './vault.js';
 import WalletPairing from './WalletPairing.vue';
 import GiftClaimView from './GiftClaimView.vue';
-import { paymentChain } from './live-wallet.js';
+import { openVaseWallet, paymentChain } from './live-wallet.js';
 import { applyVasePairingBundleData } from './device-pairing.js';
 import { detectExtensionRuntime } from './wallet-nav.js';
 import {
@@ -68,6 +69,7 @@ const isAuthFlow = computed(() => Boolean(props.connectEntry || props.extApprova
 const connectMissingOpener = ref(Boolean(props.connectEntry && !props.extApproval && !window.opener));
 const connectOriginInfo = ref(null);
 const connectApproval = ref(null);
+const connectIntentApproval = ref(null);
 const connectBusy = ref(false);
 const connectRemember = ref(false);
 const connectStatus = ref('');
@@ -249,6 +251,31 @@ function decideSignIn(approved, extra = {}) {
     ...(extra?.customerInfo ? { customerInfo: extra.customerInfo } : {}),
   });
 }
+let pendingIntentResolve = null;
+function requestIntentApproval(approval, signal) {
+  return new Promise((resolve) => {
+    connectIntentApproval.value = approval;
+    connectBusy.value = false;
+    const finish = (decision) => {
+      signal?.removeEventListener('abort', onAbort);
+      if (pendingIntentResolve === finish) pendingIntentResolve = null;
+      connectIntentApproval.value = null;
+      resolve(decision);
+    };
+    const onAbort = () => finish({ approved: false });
+    pendingIntentResolve = finish;
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+function decideIntent(approved, extra = {}) {
+  if (!pendingIntentResolve) return;
+  connectBusy.value = true;
+  const finish = pendingIntentResolve;
+  finish({
+    approved,
+    ...(extra?.customerInfo ? { customerInfo: extra.customerInfo } : {}),
+  });
+}
 function closeConnectWindow() {
   connectSession?.close();
   if (typeof window !== 'undefined' && typeof window.close === 'function') {
@@ -267,6 +294,10 @@ function startAuthBridge() {
         if (activeGen !== generation || !seed.value) {
           throw new WalletConnectError('wallet_locked');
         }
+      },
+      fulfillIntent: {
+        getWallet: () => (seed.value ? openVaseWallet(seed.value) : null),
+        approve: requestIntentApproval,
       },
     };
   };
@@ -313,6 +344,10 @@ function lock() {
   pendingApprovalResolve = null;
   pendingApproval?.({ approved: false });
   connectApproval.value = null;
+  const pendingIntent = pendingIntentResolve;
+  pendingIntentResolve = null;
+  pendingIntent?.({ approved: false });
+  connectIntentApproval.value = null;
   connectBusy.value = false;
   accountNotice.value='';
   generation++;
@@ -698,6 +733,25 @@ onBeforeUnmount(() => {
     <div class="actions">
       <button type="button" data-testid="account-unsupported-close" @click="closeConnectWindow">Close</button>
     </div>
+  </main>
+  <main v-else-if="seed && connectIntentApproval" class="wallet panel wallet-access">
+    <CheckoutApproval
+      :kind="connectIntentApproval.kind"
+      :origin="connectIntentApproval.origin"
+      :recipient="connectIntentApproval.recipient || ''"
+      :amount-atoms="connectIntentApproval.amountAtoms"
+      :fee-atoms="connectIntentApproval.feeAtoms"
+      :asset="connectIntentApproval.asset || ''"
+      :token-id="connectIntentApproval.tokenId || ''"
+      :commitment-hex="connectIntentApproval.commitmentHex || ''"
+      :memo="connectIntentApproval.memo || ''"
+      :order-id="connectIntentApproval.orderId || ''"
+      :broadcast="connectIntentApproval.broadcast !== false"
+      :requested-customer-info="connectIntentApproval.requestedCustomerInfo || null"
+      :busy="connectBusy"
+      @approve="decideIntent(true, $event)"
+      @cancel="decideIntent(false)"
+    />
   </main>
   <main v-else-if="seed && connectApproval" class="wallet panel wallet-access">
     <AuthApproval

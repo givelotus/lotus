@@ -20,18 +20,22 @@ import {
   LotusBroadcastRefused,
   LotusSnapshotExpired,
   type LotusCoinReader,
-  type LotusIndexedCoin,
+  type LotusIndexedCoin as BaseLotusIndexedCoin,
   type LotusWalletSnapshot,
 } from "@givelotus/lotus-wallet";
 import { LOTUS_MAX_MONEY } from "@givelotus/nakamoto/lotus";
 
 import { legacyChronikTxid } from "./network";
 
+export interface LotusIndexedCoin extends BaseLotusIndexedCoin {
+  /** Present (64 lowercase hex) for spendable native LRC-20 token UTXOs (`flags === 1`). */
+  readonly tokenId?: string;
+}
+
 export {
   LotusBroadcastRefused,
   LotusSnapshotExpired,
   type LotusCoinReader,
-  type LotusIndexedCoin,
 };
 
 export interface LotusIndexer extends LotusCoinReader {
@@ -192,11 +196,16 @@ export function chronikLotusIndexer(params: {
     viewHeight: bigint,
     outpoints: Set<string>
   ): LotusIndexedCoin | null => {
+    const isNativeXpi =
+      record.flags === 0 && record.tokenId === ZERO_TOKEN && record.hasToken === false;
+    const isNativeToken =
+      record.flags === 1 &&
+      record.hasToken === true &&
+      record.tokenId !== ZERO_TOKEN &&
+      hash.test(record.tokenId);
     if (
       (unspentOnly && record.spend !== undefined) ||
-      record.flags !== 0 ||
-      record.tokenId !== ZERO_TOKEN ||
-      record.hasToken !== false ||
+      (!isNativeXpi && !isNativeToken) ||
       record.hasState !== false ||
       record.isBurn !== false ||
       record.branches.length !== 1 ||
@@ -244,6 +253,7 @@ export function chronikLotusIndexer(params: {
       value: record.value,
       height: safeHeight(record.creation.height),
       coinbase: record.creation.txIndex === 0,
+      ...(isNativeToken ? { tokenId: record.tokenId } : {}),
       ...(spentBy && { spentBy }),
     };
   };

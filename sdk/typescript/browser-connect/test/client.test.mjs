@@ -6,7 +6,9 @@ import {
   BrowserConnectError,
   CAIP2_CHAINS,
   authenticate,
+  burn,
   connectWallet,
+  formatLotusTokenCaip19,
   pay,
 } from '../dist/index.js';
 
@@ -239,5 +241,114 @@ describe('browser-connect/1 client', () => {
     );
     assert.equal(session.closed, true);
     assert.equal(closeCount, 1);
+  });
+
+  it('supports native burn() and LRC-20 token pay() with CAIP-19 asset and commitmentHex', async () => {
+    const receivedRequests = [];
+    const tokenId = 'ab'.repeat(32);
+    const commitmentHex = 'DE9FC7'.padEnd(64, '0');
+    const caip19Asset = formatLotusTokenCaip19(CAIP2_CHAINS.LOTUS_MAINNET, tokenId);
+
+    const { targetWindow } = createMockWalletWindow((_msg, _origin, port2) => {
+      port2.onmessage = ({ data }) => {
+        receivedRequests.push(data);
+        if (data.method === 'wallet_fulfillIntent') {
+          port2.postMessage({
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: data.id,
+            result: { txid: 'cc'.repeat(32), broadcast: true },
+          });
+        }
+      };
+      port2.start();
+      port2.postMessage({ protocol: BROWSER_CONNECT_PROTOCOL, type: 'handshake-ack' });
+    });
+
+    // 1. One-shot burn with value + commitmentHex
+    const burnRes = await burn({
+      targetWindow,
+      caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+      amountAtoms: 1_000_000n,
+      commitmentHex,
+      memo: 'Provable gallery burn',
+    });
+    assert.equal(burnRes.txid, 'cc'.repeat(32));
+    assert.equal(receivedRequests[0].intent.kind, 'burn');
+    assert.equal(receivedRequests[0].intent.amountAtoms, 1_000_000n);
+    assert.equal(receivedRequests[0].intent.commitmentHex, commitmentHex.toLowerCase());
+    assert.equal(receivedRequests[0].intent.memo, 'Provable gallery burn');
+
+    // 2. Zero-value native commitment-only burn
+    await burn({
+      targetWindow,
+      caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+      commitmentHex,
+    });
+    assert.equal(receivedRequests[1].intent.kind, 'burn');
+    assert.equal(receivedRequests[1].intent.amountAtoms, 0n);
+    assert.equal(receivedRequests[1].intent.commitmentHex, commitmentHex.toLowerCase());
+
+    // 3. LRC-20 token payment with CAIP-19 asset
+    await pay({
+      targetWindow,
+      caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+      recipient: 'xpi1qexample',
+      amountAtoms: 10_000_000n,
+      asset: caip19Asset,
+    });
+    assert.equal(receivedRequests[2].intent.kind, 'payment');
+    assert.equal(receivedRequests[2].intent.asset, caip19Asset);
+    assert.equal(receivedRequests[2].intent.amountAtoms, 10_000_000n);
+
+    // 4. LRC-20 token burn with CAIP-19 asset
+    const session = await connectWallet({ targetWindow });
+    try {
+      await session.burn({
+        caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+        amount: 500n,
+        asset: caip19Asset,
+        commitmentHex,
+      });
+      assert.equal(receivedRequests[3].intent.kind, 'burn');
+      assert.equal(receivedRequests[3].intent.asset, caip19Asset);
+      assert.equal(receivedRequests[3].intent.amountAtoms, 500n);
+
+      // 5. Rejects invalid burn & asset inputs before sending over port
+      assert.throws(
+        () => session.burn({ caip2: CAIP2_CHAINS.LOTUS_MAINNET, amountAtoms: 0n }),
+        (err) => err instanceof BrowserConnectError && err.code === 'INVALID_REQUEST',
+      );
+      assert.throws(
+        () =>
+          session.burn({
+            caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+            amountAtoms: 0n,
+            asset: caip19Asset,
+            commitmentHex,
+          }),
+        (err) => err instanceof BrowserConnectError && err.code === 'INVALID_REQUEST',
+      );
+      assert.throws(
+        () =>
+          session.burn({
+            caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+            amountAtoms: 1000n,
+            commitmentHex: 'not-hex',
+          }),
+        (err) => err instanceof BrowserConnectError && err.code === 'INVALID_REQUEST',
+      );
+      assert.throws(
+        () =>
+          session.pay({
+            caip2: CAIP2_CHAINS.LOTUS_TESTNET,
+            recipient: 'txpi1example',
+            amountAtoms: 100n,
+            asset: caip19Asset, // mainnet CAIP-19 on testnet request -> rejected
+          }),
+        (err) => err instanceof BrowserConnectError && err.code === 'INVALID_REQUEST',
+      );
+    } finally {
+      session.close();
+    }
   });
 });
