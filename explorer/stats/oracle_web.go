@@ -57,6 +57,14 @@ type nativeReadFunc func(ctx context.Context, route string) ([]byte, error)
 type statsReadFunc func(ctx context.Context, pathAndQuery string) ([]byte, error)
 type recheckFunc func(ctx context.Context, snap snapshot) bool
 
+type economicEnvelope struct {
+	Version  string          `json:"api_version"`
+	Token    string          `json:"snapshot_token"`
+	Snapshot snapshot        `json:"snapshot"`
+	Coverage coverage        `json:"coverage"`
+	Data     json.RawMessage `json:"data"`
+}
+
 type oracleResponse struct {
 	status int
 	bytes  []byte

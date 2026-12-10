@@ -163,6 +163,23 @@ type upstreamResponse struct {
 	bytes  []byte
 }
 
+type sourceStatus struct {
+	Version    string   `json:"api_version"`
+	Ready      bool     `json:"ready"`
+	Reason     string   `json:"reason"`
+	Indexed    anchor   `json:"indexed_anchor"`
+	Authority  anchor   `json:"authoritative_anchor"`
+	Epoch      string   `json:"service_epoch"`
+	Generation string   `json:"generation"`
+	Binding    binding  `json:"binding"`
+	Coverage   coverage `json:"coverage"`
+	Caps       struct {
+		Blocks       bool `json:"blocks"`
+		Transactions bool `json:"transactions"`
+		Outputs      bool `json:"outputs"`
+	} `json:"capabilities"`
+}
+
 type readyResult struct {
 	state  sourceStatus
 	prefix string

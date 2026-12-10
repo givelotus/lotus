@@ -632,7 +632,7 @@ async function fetchBranchHistory(
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        accept: 'application/json',
+        'accept': 'application/json',
       },
       body: JSON.stringify({
         any_branch: roots.map(root => bytesToBase64(fromHex(root))),
