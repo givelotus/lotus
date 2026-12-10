@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -13,13 +13,15 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/givelotus/lotus/explorer/stats/chronikpb"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
-	sourcePrefix = "/v2/explorer/v1/"
-	maxBody      = 262144
-	pageSize     = 100
-	zeroHash     = "0000000000000000000000000000000000000000000000000000000000000000"
+	maxBody  = 262144
+	pageSize = 100
+	zeroHash = "0000000000000000000000000000000000000000000000000000000000000000"
 )
 
 var (
@@ -74,42 +76,6 @@ type snapshot struct {
 	Generation string `json:"generation"`
 }
 
-type sourceStatus struct {
-	Version    string   `json:"api_version"`
-	Ready      bool     `json:"ready"`
-	Reason     string   `json:"reason"`
-	Indexed    anchor   `json:"indexed_anchor"`
-	Authority  anchor   `json:"authoritative_anchor"`
-	Epoch      string   `json:"service_epoch"`
-	Generation string   `json:"generation"`
-	Binding    binding  `json:"binding"`
-	Coverage   coverage `json:"coverage"`
-	Caps       struct {
-		Blocks       bool `json:"blocks"`
-		Transactions bool `json:"transactions"`
-		Outputs      bool `json:"outputs"`
-	} `json:"capabilities"`
-}
-
-type sourcePage struct {
-	Version  string   `json:"api_version"`
-	Token    string   `json:"snapshot_token"`
-	Snapshot snapshot `json:"snapshot"`
-	Coverage coverage `json:"coverage"`
-	Data     struct {
-		Items []struct {
-			Hash   string `json:"block_id"`
-			Parent string `json:"prev_id"`
-			Height string `json:"height"`
-			Time   string `json:"time"`
-			Txs    string `json:"tx_count"`
-			Status string `json:"status"`
-		} `json:"items"`
-		Next      json.RawMessage `json:"next_cursor"`
-		Exhausted *bool           `json:"exhausted"`
-	} `json:"data"`
-}
-
 type block struct {
 	height, timestamp, txs int64
 	hash, parent           string
@@ -133,7 +99,78 @@ func unsigned(value string, max uint64) (int64, bool) {
 	return int64(n), err == nil && n <= max && digits.MatchString(value)
 }
 
-func (s source) get(ctx context.Context, route string, query url.Values, out any) error {
+func pbHash(b []byte) (string, bool) {
+	if len(b) != 32 {
+		return "", false
+	}
+	return hex.EncodeToString(b), true
+}
+
+func pbEpoch(b []byte) (string, bool) {
+	if len(b) == 0 || len(b) > 1024 {
+		return "", false
+	}
+	return hex.EncodeToString(b), true
+}
+
+func pbBinding(b *chronikpb.LotusBinding) (binding, bool) {
+	if b == nil {
+		return binding{}, false
+	}
+	chainID, ok1 := pbHash(b.GetChainId())
+	genesis, ok2 := pbHash(b.GetGenesis())
+	profileID, ok3 := pbHash(b.GetProfileId())
+	if !ok1 || !ok2 || !ok3 {
+		return binding{}, false
+	}
+	return binding{ChainID: chainID, Genesis: genesis, IndexProfile: profileID}, true
+}
+
+func pbAnchor(a *chronikpb.LotusAnchor) (anchor, bool) {
+	if a == nil {
+		return anchor{}, false
+	}
+	hash, ok := pbHash(a.GetBlockId())
+	if !ok {
+		return anchor{}, false
+	}
+	return anchor{Hash: hash, Height: strconv.FormatUint(a.GetHeight(), 10)}, true
+}
+
+func pbCoverage(c *chronikpb.LotusCoverage) (coverage, bool) {
+	if c == nil {
+		return coverage{}, false
+	}
+	return coverage{
+		From:     strconv.FormatUint(c.GetFromHeight(), 10),
+		Through:  strconv.FormatUint(c.GetThroughHeight(), 10),
+		Complete: c.GetComplete(),
+		Scope:    c.GetScope(),
+	}, true
+}
+
+func pbSnapshot(sn *chronikpb.LotusSnapshot) (snapshot, bool) {
+	if sn == nil {
+		return snapshot{}, false
+	}
+	chainID, ok1 := pbHash(sn.GetChainId())
+	genesis, ok2 := pbHash(sn.GetGenesis())
+	profileID, ok3 := pbHash(sn.GetProfileId())
+	tip, ok4 := pbHash(sn.GetTip())
+	epoch, ok5 := pbEpoch(sn.GetServiceEpoch())
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 {
+		return snapshot{}, false
+	}
+	return snapshot{
+		binding:    binding{ChainID: chainID, Genesis: genesis, IndexProfile: profileID},
+		Tip:        tip,
+		Height:     strconv.FormatUint(sn.GetHeight(), 10),
+		Epoch:      epoch,
+		Generation: strconv.FormatUint(sn.GetGeneration(), 10),
+	}, true
+}
+
+func (s source) get(ctx context.Context, route string, query url.Values, out proto.Message) error {
 	// Native pinned reads are serialized by the index across clients. Brief
 	// contention with the Explorer is retriable within the polling deadline;
 	// never retry a stale pin or convert failed reads into qualified facts.
@@ -152,12 +189,13 @@ func (s source) get(ctx context.Context, route string, query url.Values, out any
 	}
 }
 
-func (s source) getOnce(ctx context.Context, route string, query url.Values, out any) error {
-	u := s.base.ResolveReference(&url.URL{Path: sourcePrefix + route, RawQuery: query.Encode()})
+func (s source) getOnce(ctx context.Context, route string, query url.Values, out proto.Message) error {
+	u := s.base.ResolveReference(&url.URL{Path: route, RawQuery: query.Encode()})
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return err
 	}
+	req.Header.Set("Accept", "application/x-protobuf")
 	res, err := s.http.Do(req)
 	if err != nil {
 		// Transport errors can include a full URL with an opaque source token.
@@ -174,30 +212,43 @@ func (s source) getOnce(ctx context.Context, route string, query url.Values, out
 		return fmt.Errorf("source %s returned HTTP %d", route, res.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
-	if err != nil || len(body) > maxBody || json.Unmarshal(body, out) != nil {
+	if err != nil || len(body) > maxBody || proto.Unmarshal(body, out) != nil {
 		return fmt.Errorf("source %s returned an unreadable or oversized response", route)
 	}
 	return nil
 }
 
 func (s source) open(ctx context.Context) (observation, error) {
-	var status sourceStatus
-	if err := s.get(ctx, "status", nil, &status); err != nil {
+	var status chronikpb.LotusStatusResponse
+	if err := s.get(ctx, "/status", nil, &status); err != nil {
 		return observation{}, err
 	}
-	if status.Binding != s.id.Binding {
+	b, bOK := pbBinding(status.GetBinding())
+	if !bOK || b != s.id.Binding {
 		return observation{}, errIdentity
 	}
-	height, validHeight := unsigned(status.Indexed.Height, math.MaxInt64-1)
-	_, generationErr := strconv.ParseUint(status.Generation, 10, 64)
-	if status.Version != "1" || !status.Ready || status.Reason != "ready" || !status.Caps.Blocks ||
-		status.Indexed != status.Authority || !status.Coverage.covers(status.Indexed.Height) ||
-		!validHeight || height < 1 || !hashPattern.MatchString(status.Indexed.Hash) ||
-		status.Epoch == "" || len(status.Epoch) > 2048 || generationErr != nil || !digits.MatchString(status.Generation) {
+	indexed, idxOK := pbAnchor(status.GetIndexedAnchor())
+	authority, authOK := pbAnchor(status.GetAuthoritativeAnchor())
+	cov, covOK := pbCoverage(status.GetCoverage())
+	epoch, epochOK := pbEpoch(status.GetServiceEpoch())
+	caps := status.GetCapabilities()
+	heightVal := status.GetIndexedAnchor().GetHeight()
+	if !status.GetReady() || status.GetReason() != "ready" || caps == nil || !caps.GetBlocks() ||
+		!idxOK || !authOK || indexed != authority || !covOK || !cov.covers(indexed.Height) ||
+		heightVal < 1 || heightVal > math.MaxInt64-1 || status.Generation == nil || !epochOK {
 		return observation{}, errors.New("source lacks a ready observation covering block one")
 	}
-	obs := observation{snapshot: snapshot{s.id.Binding, status.Indexed.Hash, status.Indexed.Height,
-		status.Epoch, status.Generation}, height: height, economic: status.Caps.Transactions && status.Caps.Outputs}
+	obs := observation{
+		snapshot: snapshot{
+			binding:    s.id.Binding,
+			Tip:        indexed.Hash,
+			Height:     indexed.Height,
+			Epoch:      epoch,
+			Generation: strconv.FormatUint(status.GetGeneration(), 10),
+		},
+		height:   int64(heightVal),
+		economic: caps.GetTransactions() && caps.GetOutputs(),
+	}
 	checkpoint, token, err := s.page(ctx, obs, 1, 2)
 	if err != nil {
 		return observation{}, err
@@ -219,44 +270,50 @@ func (s source) page(ctx context.Context, obs observation, top int64, size int) 
 	if obs.token != "" {
 		query.Set("snapshot_token", obs.token)
 	}
-	var page sourcePage
-	if err := s.get(ctx, "blocks", query, &page); err != nil {
+	var page chronikpb.LotusBlocksResponse
+	if err := s.get(ctx, "/explorer/blocks", query, &page); err != nil {
 		return nil, "", err
 	}
-	if page.Snapshot.binding != s.id.Binding {
+	snap, snapOK := pbSnapshot(page.GetSnapshot())
+	if !snapOK || snap.binding != s.id.Binding {
 		return nil, "", errIdentity
 	}
-	if page.Snapshot != obs.snapshot || (obs.token != "" && page.Token != obs.token) {
+	if snap != obs.snapshot || (obs.token != "" && page.GetSnapshotToken() != obs.token) {
 		return nil, "", errStalePin
 	}
-	if page.Version != "1" || !page.Coverage.covers(obs.snapshot.Height) ||
-		page.Token == "" || len(page.Token) > 2048 || len(page.Data.Items) != size || page.Data.Exhausted == nil {
+	cov, covOK := pbCoverage(page.GetCoverage())
+	token := page.GetSnapshotToken()
+	if !covOK || !cov.covers(obs.snapshot.Height) ||
+		token == "" || len(token) > 2048 || len(page.GetItems()) != size {
 		return nil, "", errors.New("invalid or incomplete source page")
 	}
 	exhausted := top-int64(size)+1 == 0
-	if *page.Data.Exhausted != exhausted || (exhausted && string(page.Data.Next) != "null") {
+	if page.GetExhausted() != exhausted || (exhausted && page.GetNextCursor() != "") {
 		return nil, "", errors.New("contradictory source page exhaustion")
 	}
 	if !exhausted {
-		var next string
-		if json.Unmarshal(page.Data.Next, &next) != nil || strings.TrimSpace(next) == "" || len(next) > 2048 {
+		next := page.GetNextCursor()
+		if strings.TrimSpace(next) == "" || len(next) > 2048 {
 			return nil, "", errors.New("missing source page continuation")
 		}
 	}
 	blocks := make([]block, 0, size)
-	for i, item := range page.Data.Items {
-		height, validHeight := unsigned(item.Height, math.MaxInt64-1)
-		timestamp, validTime := unsigned(item.Time, 1<<48-1)
-		txs, validCount := unsigned(item.Txs, math.MaxUint32)
-		if !validHeight || height != top-int64(i) || !validTime || !validCount || txs == 0 || item.Status != "confirmed" ||
-			!hashPattern.MatchString(item.Hash) || item.Hash == zeroHash || !hashPattern.MatchString(item.Parent) ||
-			(height > 0 && item.Parent == zeroHash) ||
-			(height == obs.height && item.Hash != obs.snapshot.Tip) ||
-			(height == 0 && (item.Hash != s.id.Binding.Genesis || item.Parent != zeroHash)) ||
-			(i > 0 && blocks[i-1].parent != item.Hash) {
+	for i, item := range page.GetItems() {
+		itemHash, hashOK := pbHash(item.GetBlockId())
+		parentHash, parentOK := pbHash(item.GetPrevId())
+		h := item.GetHeight()
+		ts := item.GetTime()
+		txs := item.GetTxCount()
+		if !hashOK || !parentOK || h > math.MaxInt64-1 || int64(h) != top-int64(i) ||
+			ts > (1<<48-1) || txs == 0 || item.GetStatus() != "confirmed" ||
+			itemHash == zeroHash ||
+			(h > 0 && parentHash == zeroHash) ||
+			(int64(h) == obs.height && itemHash != obs.snapshot.Tip) ||
+			(h == 0 && (itemHash != s.id.Binding.Genesis || parentHash != zeroHash)) ||
+			(i > 0 && blocks[i-1].parent != itemHash) {
 			return nil, "", errors.New("source block violates identity, order or ancestry")
 		}
-		blocks = append(blocks, block{height, timestamp, txs, item.Hash, item.Parent})
+		blocks = append(blocks, block{int64(h), int64(ts), int64(txs), itemHash, parentHash})
 	}
-	return blocks, page.Token, nil
+	return blocks, token, nil
 }

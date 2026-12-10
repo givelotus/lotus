@@ -202,23 +202,27 @@ test('LotusV2Wallet recovers payment-code outputs, spends them, clears reorged t
 
     const fetcher = async (input, init) => {
       const url = String(input);
-      if (url.endsWith('/v2/explorer/v1/status')) {
+      if (url.endsWith('/status')) {
         return new Response(JSON.stringify({
           ready: true,
           capabilities: { branches: true, outputs: true },
           binding: { chain_id: binding.chainId, genesis: binding.genesis },
         }));
       }
+      const decodeBranch = (v) => (/^[0-9a-f]{64}$/i.test(v) ? v.toLowerCase() : Buffer.from(v, 'base64').toString('hex'));
       const query = JSON.parse(String(init?.body ?? '{}'));
+      const queryBranches = (query.any_branch ?? []).map(decodeBranch);
       const items =
-        query.any_branch?.[0] === toHex(lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding))
+        queryBranches[0] === toHex(lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding))
           ? notifications
-          : notifications.length > 0 && query.any_branch?.includes(toHex(oneTime.payment.branches[0]))
+          : notifications.length > 0 && queryBranches.includes(toHex(oneTime.payment.branches[0]))
             ? [{ record: validOutput }, { record: spoofedMultiBranchOutput }]
             : [];
       return new Response(JSON.stringify({
         snapshot_token: snapshotToken,
-        data: { items, next_cursor: null, exhausted: true },
+        items,
+        next_cursor: null,
+        exhausted: true,
       }));
     };
 
@@ -364,7 +368,7 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
       fetch: async () => new Response(JSON.stringify({ error: { code: 'stale_snapshot' } }), { status: 409 }),
     });
     await assert.rejects(
-      () => staleIndexer.paymentCodeApi.fetcher('https://chronik.example/v2/explorer/v1/branches/outputs'),
+      () => staleIndexer.paymentCodeApi.fetcher('https://chronik.example/branches/outputs'),
       (err) => err instanceof LotusV2SnapshotExpired
     );
 
@@ -413,7 +417,7 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
     const dupTxid = 'aa'.repeat(32);
 
     const fetcher = async (url, init) => {
-      if (url.endsWith('/v2/explorer/v1/status')) {
+      if (url.endsWith('/status')) {
         return {
           ok: true,
           status: 200,
@@ -428,31 +432,32 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
         };
       }
       const body = JSON.parse(init?.body ?? '{}');
-      const branch = body.any_branch?.[0];
+      const rawBranch = body.any_branch?.[0];
+      const branch = rawBranch
+        ? (/^[0-9a-f]{64}$/i.test(rawBranch) ? rawBranch.toLowerCase() : Buffer.from(rawBranch, 'base64').toString('hex'))
+        : undefined;
       if (branch === burnRoot) {
         return {
           ok: true,
           status: 200,
           json: async () => ({
             snapshot_token: 'snap-strict',
-            data: {
-              items: [{
-                record: {
-                  txid: 'bb'.repeat(32),
-                  out_idx: '0',
-                  value: '0',
-                  flags: '0',
-                  is_burn: true,
-                  token_id: '00'.repeat(32),
-                  branches: created.notification.branches.map((b) => Buffer.from(b).toString('hex')),
-                  paths: [['0']],
-                  spend: null,
-                  creation: { height: '10', tx_index: '1' },
-                },
-              }],
-              next_cursor: null,
-              exhausted: true,
-            },
+            items: [{
+              record: {
+                txid: 'bb'.repeat(32),
+                out_idx: '0',
+                value: '0',
+                flags: '0',
+                is_burn: true,
+                token_id: '00'.repeat(32),
+                branches: created.notification.branches.map((b) => Buffer.from(b).toString('hex')),
+                paths: [['0']],
+                spend: null,
+                creation: { height: '10', tx_index: '1' },
+              },
+            }],
+            next_cursor: null,
+            exhausted: true,
           }),
         };
       }
@@ -479,35 +484,33 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
           status: 200,
           json: async () => ({
             snapshot_token: 'snap-strict',
-            data: {
-              items: [
-                // Valid output that ALSO appears in listUnspent (must be deduplicated)
-                makeRecord(dupTxid, '0'),
-                // Immature coinbase (height 150 at tip 200) -> rejected
-                makeRecord('c1'.repeat(32), '0', { creation: { height: '150', tx_index: '0' } }),
-                // Missing tx_index -> rejected (cannot bypass coinbase maturity)
-                makeRecord('c2'.repeat(32), '0', { creation: { height: '150', tx_index: '' } }),
-                // Height > tip -> rejected
-                makeRecord('c3'.repeat(32), '0', { creation: { height: '201', tx_index: '1' } }),
-                // Zero value -> rejected
-                makeRecord('c4'.repeat(32), '0', { value: '0' }),
-                // Value > LOTUS_V2_MAX_MONEY -> rejected
-                makeRecord('c5'.repeat(32), '0', { value: String(LOTUS_V2_MAX_MONEY + 1n) }),
-                // has_token / has_state / is_burn -> rejected
-                makeRecord('c6'.repeat(32), '0', { has_token: true }),
-                makeRecord('c7'.repeat(32), '0', { has_state: true }),
-                makeRecord('c8'.repeat(32), '0', { is_burn: true }),
-              ],
-              next_cursor: null,
-              exhausted: true,
-            },
+            items: [
+              // Valid output that ALSO appears in listUnspent (must be deduplicated)
+              makeRecord(dupTxid, '0'),
+              // Immature coinbase (height 150 at tip 200) -> rejected
+              makeRecord('c1'.repeat(32), '0', { creation: { height: '150', tx_index: '0' } }),
+              // Missing tx_index -> rejected (cannot bypass coinbase maturity)
+              makeRecord('c2'.repeat(32), '0', { creation: { height: '150', tx_index: '' } }),
+              // Height > tip -> rejected
+              makeRecord('c3'.repeat(32), '0', { creation: { height: '201', tx_index: '1' } }),
+              // Zero value -> rejected
+              makeRecord('c4'.repeat(32), '0', { value: '0' }),
+              // Value > LOTUS_V2_MAX_MONEY -> rejected
+              makeRecord('c5'.repeat(32), '0', { value: String(LOTUS_V2_MAX_MONEY + 1n) }),
+              // has_token / has_state / is_burn -> rejected
+              makeRecord('c6'.repeat(32), '0', { has_token: true }),
+              makeRecord('c7'.repeat(32), '0', { has_state: true }),
+              makeRecord('c8'.repeat(32), '0', { is_burn: true }),
+            ],
+            next_cursor: null,
+            exhausted: true,
           }),
         };
       }
       return {
         ok: true,
         status: 200,
-        json: async () => ({ snapshot_token: 'snap-strict', data: { items: [], next_cursor: null, exhausted: true } }),
+        json: async () => ({ snapshot_token: 'snap-strict', items: [], next_cursor: null, exhausted: true }),
       };
     };
 

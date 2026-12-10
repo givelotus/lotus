@@ -14,7 +14,7 @@ export async function openVaseWallet(seed, onIdentity) {
   }
   const checkpoint = await walletCheckpoint();
   const chainIdentifier = paymentChain.protocolId;
-  const chronikUrl = `${walletOrigin}/chronik`;
+  const chronikUrl = `${walletOrigin}/api/v1/chronik`;
   const storeFor = (firstAddress) => {
     onIdentity?.({ network: chainIdentifier, chainId: paymentChain.chainId,
       checkpoint: checkpoint.hash, address: firstAddress });

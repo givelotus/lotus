@@ -848,6 +848,7 @@ class ScriptUtxo extends $pb.GeneratedMessage {
     $core.bool? isFinal,
     Token? token,
     $core.Iterable<$core.MapEntry<$core.String, PluginEntry>>? plugins,
+    $core.bool? isLegacy,
   }) {
     final result = ScriptUtxo._();
     if (outpoint != null) result.outpoint = outpoint;
@@ -857,6 +858,7 @@ class ScriptUtxo extends $pb.GeneratedMessage {
     if (isFinal != null) result.isFinal = isFinal;
     if (token != null) result.token = token;
     if (plugins != null) result.plugins.addEntries(plugins);
+    if (isLegacy != null) result.isLegacy = isLegacy;
     return result;
   }
 
@@ -888,6 +890,7 @@ class ScriptUtxo extends $pb.GeneratedMessage {
         valueCreator: PluginEntry.$_createMessage,
         valueDefaultOrMaker: PluginEntry.getDefault,
         packageName: const $pb.PackageName('chronik'))
+    ..aOB(13, _omitFieldNames ? '' : 'isLegacy')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -977,6 +980,16 @@ class ScriptUtxo extends $pb.GeneratedMessage {
   /// Data attached to this output by plugins
   @$pb.TagNumber(12)
   $pb.PbMap<$core.String, PluginEntry> get plugins => $_getMap(6);
+
+  /// Whether this output was created by a legacy v1/v2 transaction.
+  @$pb.TagNumber(13)
+  $core.bool get isLegacy => $_getBF(7);
+  @$pb.TagNumber(13)
+  set isLegacy($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(13)
+  $core.bool hasIsLegacy() => $_has(7);
+  @$pb.TagNumber(13)
+  void clearIsLegacy() => $_clearField(13);
 }
 
 /// UTXO, but with a script attached.
@@ -990,6 +1003,7 @@ class Utxo extends $pb.GeneratedMessage {
     $core.bool? isFinal,
     Token? token,
     $core.Iterable<$core.MapEntry<$core.String, PluginEntry>>? plugins,
+    $core.bool? isLegacy,
   }) {
     final result = Utxo._();
     if (outpoint != null) result.outpoint = outpoint;
@@ -1000,6 +1014,7 @@ class Utxo extends $pb.GeneratedMessage {
     if (isFinal != null) result.isFinal = isFinal;
     if (token != null) result.token = token;
     if (plugins != null) result.plugins.addEntries(plugins);
+    if (isLegacy != null) result.isLegacy = isLegacy;
     return result;
   }
 
@@ -1033,6 +1048,7 @@ class Utxo extends $pb.GeneratedMessage {
         valueCreator: PluginEntry.$_createMessage,
         valueDefaultOrMaker: PluginEntry.getDefault,
         packageName: const $pb.PackageName('chronik'))
+    ..aOB(9, _omitFieldNames ? '' : 'isLegacy')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1132,6 +1148,16 @@ class Utxo extends $pb.GeneratedMessage {
   /// Data attached to this output by plugins
   @$pb.TagNumber(8)
   $pb.PbMap<$core.String, PluginEntry> get plugins => $_getMap(7);
+
+  /// Whether this output was created by a legacy v1/v2 transaction.
+  @$pb.TagNumber(9)
+  $core.bool get isLegacy => $_getBF(8);
+  @$pb.TagNumber(9)
+  set isLegacy($core.bool value) => $_setBool(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasIsLegacy() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearIsLegacy() => $_clearField(9);
 }
 
 /// COutPoint, points to a coin being spent by an input.
@@ -1286,6 +1312,7 @@ class TxInput extends $pb.GeneratedMessage {
     $core.int? sequenceNo,
     Token? token,
     $core.Iterable<$core.MapEntry<$core.String, PluginEntry>>? plugins,
+    $core.bool? isLegacy,
   }) {
     final result = TxInput._();
     if (prevOut != null) result.prevOut = prevOut;
@@ -1295,6 +1322,7 @@ class TxInput extends $pb.GeneratedMessage {
     if (sequenceNo != null) result.sequenceNo = sequenceNo;
     if (token != null) result.token = token;
     if (plugins != null) result.plugins.addEntries(plugins);
+    if (isLegacy != null) result.isLegacy = isLegacy;
     return result;
   }
 
@@ -1328,6 +1356,7 @@ class TxInput extends $pb.GeneratedMessage {
         valueCreator: PluginEntry.$_createMessage,
         valueDefaultOrMaker: PluginEntry.getDefault,
         packageName: const $pb.PackageName('chronik'))
+    ..aOB(10, _omitFieldNames ? '' : 'isLegacy')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1417,6 +1446,16 @@ class TxInput extends $pb.GeneratedMessage {
   /// Data attached to this output by plugins
   @$pb.TagNumber(9)
   $pb.PbMap<$core.String, PluginEntry> get plugins => $_getMap(6);
+
+  /// Whether this output was created by a legacy v1/v2 transaction.
+  @$pb.TagNumber(10)
+  $core.bool get isLegacy => $_getBF(7);
+  @$pb.TagNumber(10)
+  set isLegacy($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(10)
+  $core.bool hasIsLegacy() => $_has(7);
+  @$pb.TagNumber(10)
+  void clearIsLegacy() => $_clearField(10);
 }
 
 /// CTxOut, creates a new coin.
@@ -1427,6 +1466,8 @@ class TxOutput extends $pb.GeneratedMessage {
     SpentBy? spentBy,
     Token? token,
     $core.Iterable<$core.MapEntry<$core.String, PluginEntry>>? plugins,
+    $core.List<$core.int>? stateRoot,
+    $core.bool? isLegacy,
   }) {
     final result = TxOutput._();
     if (sats != null) result.sats = sats;
@@ -1434,6 +1475,8 @@ class TxOutput extends $pb.GeneratedMessage {
     if (spentBy != null) result.spentBy = spentBy;
     if (token != null) result.token = token;
     if (plugins != null) result.plugins.addEntries(plugins);
+    if (stateRoot != null) result.stateRoot = stateRoot;
+    if (isLegacy != null) result.isLegacy = isLegacy;
     return result;
   }
 
@@ -1464,6 +1507,9 @@ class TxOutput extends $pb.GeneratedMessage {
         valueCreator: PluginEntry.$_createMessage,
         valueDefaultOrMaker: PluginEntry.getDefault,
         packageName: const $pb.PackageName('chronik'))
+    ..a<$core.List<$core.int>>(
+        7, _omitFieldNames ? '' : 'stateRoot', $pb.PbFieldType.OY)
+    ..aOB(8, _omitFieldNames ? '' : 'isLegacy')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1533,6 +1579,27 @@ class TxOutput extends $pb.GeneratedMessage {
   /// Data attached to this output by plugins
   @$pb.TagNumber(6)
   $pb.PbMap<$core.String, PluginEntry> get plugins => $_getMap(4);
+
+  /// Lotus V2: the 32-byte state root of a HAS_STATE output (native wire
+  /// order), empty for every other output.
+  @$pb.TagNumber(7)
+  $core.List<$core.int> get stateRoot => $_getN(5);
+  @$pb.TagNumber(7)
+  set stateRoot($core.List<$core.int> value) => $_setBytes(5, value);
+  @$pb.TagNumber(7)
+  $core.bool hasStateRoot() => $_has(5);
+  @$pb.TagNumber(7)
+  void clearStateRoot() => $_clearField(7);
+
+  /// Whether this output was created by a legacy v1/v2 transaction.
+  @$pb.TagNumber(8)
+  $core.bool get isLegacy => $_getBF(6);
+  @$pb.TagNumber(8)
+  set isLegacy($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(8)
+  $core.bool hasIsLegacy() => $_has(6);
+  @$pb.TagNumber(8)
+  void clearIsLegacy() => $_clearField(8);
 }
 
 /// Data about a block which a Tx is in.

@@ -184,7 +184,7 @@ for (const engine of selectedEngine ? [engines[selectedEngine]] : Object.values(
       try {
         const payer = await proof.setupWallet(await payerContext.newPage())
         const { rpc, chronikUrl } = await import('../../../../wallets/vase-web/scripts/lab-node.mjs')
-        const { ChronikClient } = await import('../../../../wallets/vase-web/node_modules/chronik-client/dist/index.js')
+        const { ChronikClient } = await import('../../../../wallets/vase-web/node_modules/@lotus/chronik-client/dist/index.js')
         assert.equal(await rpc('getblockhash', [1]), enrollment.profile.checkpoint)
         await rpc('generatetoaddress', [101, payer.address])
         const { txid } = await proof.sendFromVase(payer.page, enrollment.address, '1.25', 1_250_000n)

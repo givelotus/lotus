@@ -6,19 +6,27 @@
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
+import { LotusProto, PROTOBUF_CONTENT_TYPE, fromHex } from '@lotus/chronik-client';
 
 function json(response, status, value) {
   response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
   response.end(JSON.stringify(value));
 }
-async function body(request) {
+function proto(response, status, bytes) {
+  response.writeHead(status, { 'content-type': PROTOBUF_CONTENT_TYPE, 'cache-control': 'no-store' });
+  response.end(Buffer.from(bytes));
+}
+async function rawBody(request) {
   let size = 0; const parts = [];
   for await (const chunk of request) {
     size += chunk.length;
     if (size > 4_096) throw Error('Fixture request too large.');
     parts.push(chunk);
   }
-  return JSON.parse(Buffer.concat(parts).toString('utf8'));
+  return Buffer.concat(parts);
+}
+async function body(request) {
+  return JSON.parse((await rawBody(request)).toString('utf8'));
 }
 async function listen(server) {
   await new Promise((resolve, reject) => server.listen(0, '127.0.0.1', resolve).once('error', reject));
@@ -30,12 +38,17 @@ export async function startSyntheticWalletReads(profile, cookiePath) {
   const cookie = 'fixture:' + randomBytes(24).toString('hex');
   await writeFile(cookiePath, cookie, { mode: 0o600, flag: 'wx' });
   const auth = 'Basic ' + Buffer.from(cookie).toString('base64');
-  const binding = { chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex, profile_id: profile.chronik_index_profile_id };
-  const tip = profile.block_1_rpc_hex, snapshot = { ...binding, tip, height: '1', service_epoch: 'synthetic-only', generation: '1' };
-  const anchor = { block_id: tip, height: '1' };
+  const tip = profile.block_1_rpc_hex;
+  const bindingBytes = {
+    chainId: fromHex(profile.signing_chain_id_hex),
+    genesis: fromHex(profile.genesis_chronik_hex),
+    profileId: fromHex(profile.chronik_index_profile_id),
+  };
+  const serviceEpoch = Buffer.from('synthetic-only00', 'utf8');
+  const snapshot = { ...bindingBytes, tip: fromHex(tip), height: 1n, serviceEpoch, generation: 1n };
+  const anchor = { blockId: fromHex(tip), height: 1n };
   const token = randomBytes(16).toString('hex');
-  const coverage = { complete: true, scope: 'canonical_confirmed', from_height: '0', through_height: '1' };
-  const envelope = data => ({ api_version: '1', snapshot_token: token, snapshot, coverage, data });
+  const coverage = { complete: true, scope: 'canonical_confirmed', fromHeight: 0n, throughHeight: 1n };
   const rpc = createServer(async (request, response) => {
     if (request.method !== 'POST' || request.url !== '/' || request.headers.authorization !== auth) return json(response, 403, {});
     try {
@@ -55,30 +68,51 @@ export async function startSyntheticWalletReads(profile, cookiePath) {
   });
   const chronik = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1');
-    const path = url.pathname.replace(/^\/v2\/explorer\/v1\//, '');
+    const path = url.pathname;
     if (url.searchParams.has('snapshot_token') && url.searchParams.get('snapshot_token') !== token) {
-      return json(response, 409, { error: { code: 'stale_snapshot' } });
+      return proto(response, 409, LotusProto.LotusError.encode({ code: 'stale_snapshot', message: 'stale' }).finish());
     }
-    if (path === 'status' && request.method === 'GET') return json(response, 200, {
-      ready: true, api_version: '1', binding, indexed_anchor: anchor, authoritative_anchor: anchor,
-      service_epoch: snapshot.service_epoch, generation: snapshot.generation,
-    });
-    const height = /^blocks\/by-height\/([01])$/.exec(path)?.[1];
-    if (height !== undefined && request.method === 'GET') return json(response, 200, envelope({
-      block_id: height === '0' ? binding.genesis : tip, height, status: 'confirmed',
-    }));
-    if (/^branches\/(utxos|outputs)$/.test(path) && request.method === 'POST') {
+    if (path === '/status' && request.method === 'GET') {
+      return proto(response, 200, LotusProto.LotusStatusResponse.encode({
+        ready: true, reason: 'ready', binding: bindingBytes,
+        indexedAnchor: anchor, authoritativeAnchor: anchor,
+        serviceEpoch, generation: 1n, coverage,
+      }).finish());
+    }
+    const height = /^\/explorer\/blocks\/by-height\/([01])$/.exec(path)?.[1];
+    if (height !== undefined && request.method === 'GET') {
+      return proto(response, 200, LotusProto.LotusBlockResponse.encode({
+        snapshotToken: token, snapshot, coverage,
+        block: {
+          summary: {
+            blockId: height === '0' ? bindingBytes.genesis : fromHex(tip),
+            prevId: new Uint8Array(32),
+            height: BigInt(height),
+            time: 0n, size: 0n, txCount: 1, status: 'confirmed', confirmations: 1n,
+          },
+          headerWire: new Uint8Array(0), bodyAvailability: 'complete', finality: 'none',
+        },
+      }).finish());
+    }
+    if (/^\/branches\/(utxos|outputs)$/.test(path) && request.method === 'POST') {
       try {
-        const query = await body(request);
-        if (!Array.isArray(query.any_branch) || query.any_branch.length !== 1 || typeof query.any_branch[0] !== 'string'
-          || !/^[a-f0-9]{64}$/.test(query.any_branch[0]) || !['1', '100'].includes(query.page_size)) {
-          return json(response, 400, {});
+        const req = LotusProto.BranchQueryRequest.decode(await rawBody(request));
+        if (req.anyBranch.length !== 1 || req.anyBranch[0].length !== 32
+          || (req.pageSize !== undefined && ![1, 100].includes(req.pageSize))) {
+          return proto(response, 400, LotusProto.LotusError.encode({ code: 'invalid_request', message: 'invalid' }).finish());
         }
-        return json(response, 200, envelope({ items: [], next_cursor: null, exhausted: true }));
-      } catch { return json(response, 400, {}); }
+        return proto(response, 200, LotusProto.BranchQueryResponse.encode({
+          snapshotToken: token, snapshot, coverage,
+          items: [], nextCursor: '', exhausted: true, postingReads: 0n, work: 0n,
+        }).finish());
+      } catch {
+        return proto(response, 400, LotusProto.LotusError.encode({ code: 'invalid_request', message: 'invalid' }).finish());
+      }
     }
-    if (/^transactions\/by-id\/[a-f0-9]{64}$/.test(path) && request.method === 'GET') {
-      return json(response, 404, { ...envelope(null), error: { code: 'not_in_covered_chain' } });
+    if (/^\/explorer\/transactions\/by-id\/[a-f0-9]{64}$/.test(path) && request.method === 'GET') {
+      return proto(response, 404, LotusProto.LotusError.encode({
+        code: 'not_in_covered_chain', message: 'not found', snapshot, coverage,
+      }).finish());
     }
     // No fixture mutation, funding, broadcast or unqualified method.
     json(response, 403, { error: 'Synthetic fixture allows only bounded reads.' });

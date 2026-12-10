@@ -305,16 +305,16 @@
           <p>In Practice: Explorer and downstream apps can query exact native-XPI circulation, protocol burns, mining pool telemetry, and an energy-derived XPI reference price (with optional history) without relying on exchange spot feeds.</p>
         </div>
         <div class="lens-card lens-engineer">
-          <p>Under the Hood: Snapshot-pinned /v1/explorer/* JSON envelopes with decimal-string u64 accounting, /stats + /stats/history (Issue #47), and /price + /price/history (AVU/kWh and USD per XPI from canonical nBits and miner subsidy).</p>
+          <p>Under the Hood: Snapshot-pinned /api/v1/explorer/* JSON envelopes with decimal-string u64 accounting, /stats + /stats/history (Issue #47), and /price + /price/history (AVU/kWh and USD per XPI from canonical nBits and miner subsidy).</p>
         </div>
       </div>
     </div>
 
     <article>
       <h1 id="explorer-api-network-stats-and-energy-spend-price-oracle">Explorer API, network stats, and energy-spend price oracle</h1>
-<p>Status: active development draft, promoting and extending the <code>/v1/explorer</code> contract (<a href="research/plans/lotus-v2-explorer-api.html">implementation plan</a>) with canonical network statistics, circulation/burn accounting, hosted pool telemetry (Issue #47), and the PoW energy-spend XPI price oracle.</p>
+<p>Status: active development draft, promoting and extending the <code>/api/v1/explorer</code> contract (<a href="research/plans/lotus-v2-explorer-api.html">implementation plan</a>) with canonical network statistics, circulation/burn accounting, hosted pool telemetry (Issue #47), and the PoW energy-spend XPI price oracle.</p>
 <h2 id="representation-and-common-envelope">Representation and common envelope</h2>
-<p>All Explorer data endpoints live under <code>/v1/explorer</code> (where <code>v1</code> is the Explorer API major version; Lotus Legacy endpoints, if ever added, use <code>/legacy/explorer</code>).</p>
+<p>All Explorer data endpoints live under <code>/api/v1/explorer</code> (where <code>v1</code> is the Explorer API major version; Lotus Legacy endpoints, if ever added, use <code>/legacy/explorer</code>).</p>
 <ul>
 <li><strong>Hashes:</strong> 64 lowercase hex characters in native digest/wire order (never reversed).</li>
 <li><strong>Integers and amounts:</strong> All integers in new routes (heights, counts, flags, atom amounts) are canonical unsigned decimal strings. Fixed-point ratios and prices (<code>avu_per_xpi</code>, <code>usd_per_xpi</code>, <code>usd_per_kwh</code>, <code>inflation_pct</code>) are canonical decimal strings with explicit units. Booleans remain JSON booleans; unavailable values are <code>null</code> (never <code>0</code>).</li>
@@ -342,7 +342,7 @@
 }</code></pre>
 <p>Every data route accepts optional <code>snapshot_token</code> to pin multi-request views to one canonical tip and Avalanche-finalized boundary. A reorg or finalized-boundary change invalidates stale pins with <code>409</code> (or <code>503</code> while in flight).</p>
 <h3 id="capabilities-status">Capabilities (<code>/status</code>)</h3>
-<p><code>/v1/explorer/status</code> reports <code>capabilities</code> booleans so clients degrade honestly:</p>
+<p><code>/api/v1/explorer/status</code> reports <code>capabilities</code> booleans so clients degrade honestly:</p>
 <p><code>blocks</code>, <code>transactions</code>, <code>transaction_wire</code>, <code>outputs</code>, <code>assets</code>, <code>asset_events</code>, <code>branches</code>, <code>accepted_pool</code>, <code>detached_history</code>, <code>finality</code>, <code>stats</code>, <code>pool_telemetry</code>, <code>price_oracle</code>.</p>
 <h2 id="core-chain-routes">Core chain routes</h2>
 <div class="table-wrap"><table><thead><tr>
@@ -543,7 +543,7 @@
 </ul>
 <p>1 AVU = 1 kWh; 1 XPI = 1,000,000 atoms. Exact integer/rational arithmetic rounds once at output to 24 significant decimal digits, without exponent notation. Returned values are decimal strings, not IEEE754 currency amounts. Historical buckets use all their included work, not a silently truncated trailing window, and use dated applicable source inputs rather than the current value.</p>
 <p>The public testnet uses <code>assumptions.reward_basis = &quot;native_coinbase_payout&quot;</code>, summing qualified gross plain-native coinbase outputs across all recipients. This is a proxy, not qualified miner share, gross issuance or spendable supply. Other profiles use <code>verified_miner_reward</code>; if not proven the reference is null. Missing denominators, energy assumptions or retail rates yield null, never zero. Calculation coverage distinguishes post-genesis included blocks (priced_blocks), known work, known payout and dated hardware/electricity inputs. Source freshness is independent of a missing reward denominator. Current calculation_inputs groups exact work and matching payout atoms by applied efficiency/electricity observation IDs; use their exact rational and decimal values to reproduce the quote without multiplying rounded average fields. Durable bucket rows include exact expected work and matching reward atoms. Current EIA industrial US monthly retail series is attributed to EIA EPM Table 5.3; hardware model scenario is explicitly not a measured benchmark. See <code>/oracle/methodology</code> and observation resources for provenance.</p>
-<h3 id="public-routes-relative-to-v1-explorer">Public routes (relative to /v1/explorer)</h3>
+<h3 id="public-routes-relative-to-api-v1-explorer">Public routes (relative to /api/v1/explorer)</h3>
 <div class="table-wrap"><table><thead><tr>
 <th>GET path</th>
 <th>Query semantics</th>

@@ -1,0 +1,1252 @@
+import * as CoreProto from './proto/chronik.js'
+import * as LotusProto from './proto/lotus_index.js'
+import {
+  convertBlock,
+  convertBlockHeader,
+  convertBlockResponse,
+  convertBlockTxsResponse,
+  convertBlockchainInfo,
+  convertBlocksResponse,
+  convertBranchQueryResponse,
+  convertCoverage,
+  convertOutputResponse,
+  convertScriptUtxos,
+  convertSnapshot,
+  convertStatusResponse,
+  convertTokenInfo,
+  convertTx,
+  convertTxHistoryPage,
+  convertTxInputsResponse,
+  convertTxOutputsResponse,
+  convertTxResponse,
+  convertTxWireResponse,
+  convertTxWitnessesResponse,
+  convertUtxo,
+  convertAssetEventsResponse,
+  convertAssetOutputsResponse,
+  convertAssetResponse,
+  convertAssetsResponse,
+  encodeBranchQueryInput,
+} from './convert.js'
+import {
+  ChronikBroadcastRefusedError,
+  ChronikError,
+} from './errors.js'
+import { fromHex, toReversedHex } from './hex.js'
+import {
+  ChronikTransport,
+  PROTOBUF_CONTENT_TYPE,
+  normalizeBaseUrl,
+  stableCanonicalKey,
+  type ChronikBroadcastStrategy,
+  type ChronikClientConfig,
+  type DecodedErrorPayload,
+  type RawHttpResponse,
+  type RequestOptions,
+} from './transport.js'
+import type {
+  Block,
+  BlockHeader,
+  BlockchainInfo,
+  BranchMatch,
+  BranchQueryInput,
+  BranchQueryResponse,
+  BroadcastTxResponse,
+  BroadcastTxsResponse,
+  ChronikInfo,
+  LotusAssetEventsResponse,
+  LotusAssetOutputsResponse,
+  LotusAssetResponse,
+  LotusAssetsResponse,
+  LotusBlockResponse,
+  LotusBlockTxsResponse,
+  LotusBlocksResponse,
+  LotusListQueryParams,
+  LotusOutputResponse,
+  LotusQueryOptions,
+  LotusSnapshot,
+  LotusStatusResponse,
+  LotusTxInputsResponse,
+  LotusTxOutputsResponse,
+  LotusTxResponse,
+  LotusTxWireResponse,
+  LotusTxWitnessesResponse,
+  LotusWireQueryParams,
+  RawTx,
+  ScriptUtxos,
+  TokenInfo,
+  Tx,
+  TxHistoryPage,
+  Utxo,
+} from './types.js'
+import {
+  ChronikWsEndpoint,
+  type WsEndpointConfig,
+  type WsScriptType,
+} from './ws.js'
+
+function decodeCoreError(resp: RawHttpResponse): DecodedErrorPayload | undefined {
+  if (resp.contentType === PROTOBUF_CONTENT_TYPE && resp.bytes.length > 0) {
+    try {
+      const err = CoreProto.Error.decode(resp.bytes)
+      if (err.msg) return { message: err.msg }
+    } catch {
+      // fall through
+    }
+  }
+  return undefined
+}
+
+function decodeLotusError(resp: RawHttpResponse): DecodedErrorPayload | undefined {
+  if (resp.contentType === PROTOBUF_CONTENT_TYPE && resp.bytes.length > 0) {
+    try {
+      const err = LotusProto.LotusError.decode(resp.bytes)
+      if (err.code || err.message) {
+        return {
+          code: err.code || undefined,
+          message: err.message || err.code,
+          details: {
+            ...(err.snapshot ? { snapshot: convertSnapshot(err.snapshot) } : {}),
+            ...(err.coverage ? { coverage: convertCoverage(err.coverage) } : {}),
+          },
+        }
+      }
+    } catch {
+      // fall through
+    }
+  }
+  if (resp.contentType === 'application/json' && resp.bytes.length > 0) {
+    try {
+      const parsed = JSON.parse(new TextDecoder().decode(resp.bytes)) as {
+        code?: string
+        message?: string
+        error?: { code?: string; message?: string }
+      }
+      const code = parsed.code ?? parsed.error?.code
+      const message = parsed.message ?? parsed.error?.message
+      if (code || message) {
+        return { code, message: message ?? code ?? 'Lotus Chronik error', details: parsed }
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return undefined
+}
+
+function canonicalSnapshotFields(snapshot?: LotusSnapshot): unknown {
+  if (!snapshot) return null
+  // Explicitly compare ONLY canonical chain fields; exclude node-local serviceEpoch & generation.
+  return {
+    chainId: snapshot.chainId,
+    genesis: snapshot.genesis,
+    profileId: snapshot.profileId,
+    tip: snapshot.tip,
+    height: snapshot.height,
+  }
+}
+
+function canonicalStatusKey(status: LotusStatusResponse): string {
+  // Explicitly exclude node-local serviceEpoch, generation, and nodeUrl.
+  return stableCanonicalKey({
+    ready: status.ready,
+    reason: status.reason,
+    indexedAnchor: status.indexedAnchor ?? null,
+    authoritativeAnchor: status.authoritativeAnchor ?? null,
+    binding: status.binding ?? null,
+    coverage: status.coverage ?? null,
+  })
+}
+
+function canonicalLotusEnvelopeKey(
+  resp: { readonly snapshot?: LotusSnapshot; readonly coverage?: unknown },
+  payload: unknown,
+): string {
+  // Explicitly exclude node-local snapshotToken, serviceEpoch, generation, nextCursor, postingReads, work, nodeUrl.
+  return stableCanonicalKey({
+    snapshot: canonicalSnapshotFields(resp.snapshot),
+    coverage: resp.coverage ?? null,
+    payload,
+  })
+}
+
+function buildQuery(params: Record<string, string | number | bigint | undefined>): string {
+  const sp = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== '') {
+      sp.set(k, String(v))
+    }
+  }
+  const qs = sp.toString()
+  return qs ? `?${qs}` : ''
+}
+
+function toRawBytes(input: string | Uint8Array): Uint8Array {
+  return typeof input === 'string' ? fromHex(input) : input
+}
+
+export interface BroadcastOptions extends RequestOptions {
+  readonly broadcastStrategy?: ChronikBroadcastStrategy
+}
+
+export interface SnapshotSessionOptions {
+  /** Pre-existing snapshot token to pin to. */
+  readonly snapshotToken?: string
+  /** Specific node URL to pin to; if omitted, selected via transport strategy. */
+  readonly nodeUrl?: string
+}
+
+export interface CollectBranchOptions {
+  readonly signal?: AbortSignal
+  readonly maxPages?: number
+}
+
+export class ChronikClient {
+  readonly transport: ChronikTransport
+
+  constructor(config: string | readonly string[] | ChronikClientConfig) {
+    const normalizedConfig: ChronikClientConfig =
+      typeof config === 'string'
+        ? { baseUrl: config }
+        : Array.isArray(config)
+        ? { urls: config }
+        : (config as ChronikClientConfig)
+    this.transport = new ChronikTransport(normalizedConfig)
+  }
+
+  get urls(): readonly string[] {
+    return this.transport.urls
+  }
+
+  get baseUrl(): string {
+    return this.transport.urls[0]!
+  }
+
+  // =========================================================================
+  // Core Chronik HTTP Methods (chronik.proto)
+  // =========================================================================
+
+  async blockchainInfo(options?: RequestOptions): Promise<BlockchainInfo> {
+    const { value } = await this.transport.read({
+      path: '/blockchain-info',
+      decode: bytes => convertBlockchainInfo(CoreProto.BlockchainInfo.decode(bytes)),
+      canonicalKey: info => stableCanonicalKey({ tipHash: info.tipHash, tipHeight: info.tipHeight }),
+      decodeError: decodeCoreError,
+      options,
+    })
+    return value
+  }
+
+  async chronikInfo(options?: RequestOptions): Promise<ChronikInfo> {
+    const { value } = await this.transport.read({
+      path: '/chronik-info',
+      decode: bytes => ({ version: CoreProto.ChronikInfo.decode(bytes).version }),
+      canonicalKey: info => stableCanonicalKey(info),
+      decodeError: decodeCoreError,
+      options,
+    })
+    return value
+  }
+
+  async block(hashOrHeight: string | number, options?: RequestOptions): Promise<Block> {
+    const { value } = await this.transport.read({
+      path: `/block/${encodeURIComponent(String(hashOrHeight))}`,
+      decode: bytes => convertBlock(CoreProto.Block.decode(bytes)),
+      canonicalKey: b => stableCanonicalKey(b.blockInfo),
+      decodeError: decodeCoreError,
+      options,
+    })
+    return value
+  }
+
+  async blockHeader(
+    hashOrHeight: string | number,
+    checkpointHeight?: number,
+    options?: RequestOptions,
+  ): Promise<BlockHeader> {
+    const qs = buildQuery({ checkpoint_height: checkpointHeight })
+    const { value } = await this.transport.read({
+      path: `/block-header/${encodeURIComponent(String(hashOrHeight))}${qs}`,
+      decode: bytes => convertBlockHeader(CoreProto.BlockHeader.decode(bytes)),
+      canonicalKey: h => stableCanonicalKey(h),
+      decodeError: decodeCoreError,
+      options,
+    })
+    return value
+  }
+
+  async blockTxs(
+    hashOrHeight: string | number,
+    page?: number,
+    pageSize?: number,
+    options?: RequestOptions,
+  ): Promise<TxHistoryPage> {
+    const qs = buildQuery({ page, page_size: pageSize })
+    const { value } = await this.transport.read({
+      path: `/block-txs/${encodeURIComponent(String(hashOrHeight))}${qs}`,
+      decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+      canonicalKey: p => stableCanonicalKey(p),
+      decodeError: decodeCoreError,
+      options,
+    })
+    return value
+  }
+
+  async blocks(
+    startHeight: number,
+    endHeight: number,
+    options?: RequestOptions,
+  ): Promise<readonly Block['blockInfo'][]> {
+    const { value } = await this.transport.read({
+      path: `/blocks/${startHeight}/${endHeight}`,
+      decode: bytes =>
+        CoreProto.Blocks.decode(bytes).blocks.map(b =>
+          convertBlock({ blockInfo: b }).blockInfo,
+        ),
+      canonicalKey: blocks => stableCanonicalKey(blocks),
+      decodeError: decodeCoreError,
+      options,
+    })
+    return value
+  }
+
+  async blockHeaders(
+    startHeight: number,
+    endHeight: number,
+    checkpointHeight?: number,
+    options?: RequestOptions,
+  ): Promise<readonly BlockHeader[]> {
+    const qs = buildQuery({ checkpoint_height: checkpointHeight })
+    const { value } = await this.transport.read({
+      path: `/block-headers/${startHeight}/${endHeight}${qs}`,
+      decode: bytes =>
+        CoreProto.BlockHeaders.decode(bytes).headers.map(convertBlockHeader),
+      canonicalKey: headers => stableCanonicalKey(headers),
+      decodeError: decodeCoreError,
+      options,
+    })
+    return value
+  }
+
+  async unconfirmedTxs(options?: RequestOptions): Promise<TxHistoryPage> {
+    const { value } = await this.transport.read({
+      path: '/unconfirmed-txs',
+      decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+      canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid).sort()),
+      decodeError: decodeCoreError,
+      options,
+    })
+    return value
+  }
+
+  async tx(txid: string, options?: RequestOptions): Promise<Tx> {
+    const { value } = await this.transport.read({
+      path: `/tx/${encodeURIComponent(txid)}`,
+      decode: bytes => convertTx(CoreProto.Tx.decode(bytes)),
+      canonicalKey: t =>
+        stableCanonicalKey({
+          txid: t.txid,
+          block: t.block ? { hash: t.block.hash, height: t.block.height } : null,
+          inputs: t.inputs,
+          outputs: t.outputs,
+        }),
+      decodeError: decodeCoreError,
+      options,
+    })
+    return value
+  }
+
+  async rawTx(txid: string, options?: RequestOptions): Promise<RawTx> {
+    const { value } = await this.transport.read({
+      path: `/raw-tx/${encodeURIComponent(txid)}`,
+      decode: bytes => {
+        const raw = CoreProto.RawTx.decode(bytes)
+        let hex = ''
+        for (let i = 0; i < raw.rawTx.length; i += 1) {
+          hex += raw.rawTx[i]!.toString(16).padStart(2, '0')
+        }
+        return { rawTx: hex }
+      },
+      canonicalKey: r => r.rawTx,
+      decodeError: decodeCoreError,
+      options,
+    })
+    return value
+  }
+
+  async token(tokenId: string, options?: RequestOptions): Promise<TokenInfo> {
+    const { value } = await this.transport.read({
+      path: `/token/${encodeURIComponent(tokenId)}`,
+      decode: bytes => convertTokenInfo(CoreProto.TokenInfo.decode(bytes)),
+      canonicalKey: t =>
+        stableCanonicalKey({
+          tokenId: t.tokenId,
+          tokenType: t.tokenType,
+          genesisInfo: t.genesisInfo ?? null,
+          block: t.block ? { hash: t.block.hash, height: t.block.height } : null,
+        }),
+      decodeError: decodeCoreError,
+      options,
+    })
+    return value
+  }
+
+  script(scriptType: WsScriptType, payloadHex: string) {
+    const prefix = `/script/${encodeURIComponent(scriptType)}/${encodeURIComponent(payloadHex)}`
+    return {
+      utxos: async (options?: RequestOptions): Promise<ScriptUtxos> => {
+        const { value } = await this.transport.read({
+          path: `${prefix}/utxos`,
+          decode: bytes => convertScriptUtxos(CoreProto.ScriptUtxos.decode(bytes)),
+          canonicalKey: u => stableCanonicalKey(u),
+          decodeError: decodeCoreError,
+          options,
+        })
+        return value
+      },
+      history: async (
+        page?: number,
+        pageSize?: number,
+        options?: RequestOptions,
+      ): Promise<TxHistoryPage> => {
+        const qs = buildQuery({ page, page_size: pageSize })
+        const { value } = await this.transport.read({
+          path: `${prefix}/history${qs}`,
+          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid)),
+          decodeError: decodeCoreError,
+          options,
+        })
+        return value
+      },
+      confirmedTxs: async (
+        page?: number,
+        pageSize?: number,
+        options?: RequestOptions,
+      ): Promise<TxHistoryPage> => {
+        const qs = buildQuery({ page, page_size: pageSize })
+        const { value } = await this.transport.read({
+          path: `${prefix}/confirmed-txs${qs}`,
+          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid)),
+          decodeError: decodeCoreError,
+          options,
+        })
+        return value
+      },
+      unconfirmedTxs: async (options?: RequestOptions): Promise<TxHistoryPage> => {
+        const { value } = await this.transport.read({
+          path: `${prefix}/unconfirmed-txs`,
+          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid).sort()),
+          decodeError: decodeCoreError,
+          options,
+        })
+        return value
+      },
+    }
+  }
+
+  tokenId(tokenId: string) {
+    const prefix = `/token-id/${encodeURIComponent(tokenId)}`
+    return {
+      utxos: async (options?: RequestOptions): Promise<readonly Utxo[]> => {
+        const { value } = await this.transport.read({
+          path: `${prefix}/utxos`,
+          decode: bytes => CoreProto.Utxos.decode(bytes).utxos.map(convertUtxo),
+          canonicalKey: u => stableCanonicalKey(u),
+          decodeError: decodeCoreError,
+          options,
+        })
+        return value
+      },
+      history: async (
+        page?: number,
+        pageSize?: number,
+        options?: RequestOptions,
+      ): Promise<TxHistoryPage> => {
+        const qs = buildQuery({ page, page_size: pageSize })
+        const { value } = await this.transport.read({
+          path: `${prefix}/history${qs}`,
+          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid)),
+          decodeError: decodeCoreError,
+          options,
+        })
+        return value
+      },
+      confirmedTxs: async (
+        page?: number,
+        pageSize?: number,
+        options?: RequestOptions,
+      ): Promise<TxHistoryPage> => {
+        const qs = buildQuery({ page, page_size: pageSize })
+        const { value } = await this.transport.read({
+          path: `${prefix}/confirmed-txs${qs}`,
+          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid)),
+          decodeError: decodeCoreError,
+          options,
+        })
+        return value
+      },
+      unconfirmedTxs: async (options?: RequestOptions): Promise<TxHistoryPage> => {
+        const { value } = await this.transport.read({
+          path: `${prefix}/unconfirmed-txs`,
+          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid).sort()),
+          decodeError: decodeCoreError,
+          options,
+        })
+        return value
+      },
+    }
+  }
+
+  lokadId(lokadIdHex: string) {
+    const prefix = `/lokad-id/${encodeURIComponent(lokadIdHex)}`
+    return {
+      history: async (
+        page?: number,
+        pageSize?: number,
+        options?: RequestOptions,
+      ): Promise<TxHistoryPage> => {
+        const qs = buildQuery({ page, page_size: pageSize })
+        const { value } = await this.transport.read({
+          path: `${prefix}/history${qs}`,
+          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid)),
+          decodeError: decodeCoreError,
+          options,
+        })
+        return value
+      },
+      confirmedTxs: async (
+        page?: number,
+        pageSize?: number,
+        options?: RequestOptions,
+      ): Promise<TxHistoryPage> => {
+        const qs = buildQuery({ page, page_size: pageSize })
+        const { value } = await this.transport.read({
+          path: `${prefix}/confirmed-txs${qs}`,
+          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid)),
+          decodeError: decodeCoreError,
+          options,
+        })
+        return value
+      },
+      unconfirmedTxs: async (options?: RequestOptions): Promise<TxHistoryPage> => {
+        const { value } = await this.transport.read({
+          path: `${prefix}/unconfirmed-txs`,
+          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid).sort()),
+          decodeError: decodeCoreError,
+          options,
+        })
+        return value
+      },
+    }
+  }
+
+  async broadcastTx(
+    rawTx: string | Uint8Array,
+    skipTokenChecks = false,
+    finalizationTimeoutSecs = 0n,
+    options?: BroadcastOptions,
+  ): Promise<BroadcastTxResponse> {
+    const body = CoreProto.BroadcastTxRequest.encode({
+      rawTx: toRawBytes(rawTx),
+      skipTokenChecks,
+      finalizationTimeoutSecs,
+    }).finish()
+    try {
+      const { value } = await this.transport.broadcast({
+        path: '/broadcast-tx',
+        body,
+        decode: bytes => ({
+          txid: toReversedHex(CoreProto.BroadcastTxResponse.decode(bytes).txid),
+        }),
+        decodeError: resp => {
+          const decoded = decodeCoreError(resp)
+          if (resp.status === 400 && decoded?.message) {
+            throw new ChronikBroadcastRefusedError(decoded.message, {
+              status: 400,
+              path: '/broadcast-tx',
+              url: resp.url,
+            })
+          }
+          return decoded
+        },
+        strategy: options?.broadcastStrategy,
+        options,
+      })
+      return value
+    } catch (err) {
+      throw err
+    }
+  }
+
+  async broadcastTxs(
+    rawTxs: readonly (string | Uint8Array)[],
+    skipTokenChecks = false,
+    finalizationTimeoutSecs = 0n,
+    options?: BroadcastOptions,
+  ): Promise<BroadcastTxsResponse> {
+    const body = CoreProto.BroadcastTxsRequest.encode({
+      rawTxs: rawTxs.map(toRawBytes),
+      skipTokenChecks,
+      finalizationTimeoutSecs,
+    }).finish()
+    const { value } = await this.transport.broadcast({
+      path: '/broadcast-txs',
+      body,
+      decode: bytes => ({
+        txids: CoreProto.BroadcastTxsResponse.decode(bytes).txids.map(toReversedHex),
+      }),
+      decodeError: resp => {
+        const decoded = decodeCoreError(resp)
+        if (resp.status === 400 && decoded?.message) {
+          throw new ChronikBroadcastRefusedError(decoded.message, {
+            status: 400,
+            path: '/broadcast-txs',
+            url: resp.url,
+          })
+        }
+        return decoded
+      },
+      strategy: options?.broadcastStrategy,
+      options,
+    })
+    return value
+  }
+
+  async validateRawTx(
+    rawTx: string | Uint8Array,
+    options?: RequestOptions,
+  ): Promise<Tx> {
+    const body = CoreProto.RawTx.encode({ rawTx: toRawBytes(rawTx) }).finish()
+    const { value } = await this.transport.read({
+      path: '/validate-tx',
+      method: 'POST',
+      body,
+      decode: bytes => convertTx(CoreProto.Tx.decode(bytes)),
+      canonicalKey: t => stableCanonicalKey(t),
+      decodeError: decodeCoreError,
+      options,
+    })
+    return value
+  }
+
+  ws(config: WsEndpointConfig & { readonly crossCheckBlocks?: boolean } = {}): ChronikWsEndpoint {
+    const wsImpl = this.transport.wsImpl
+    if (!wsImpl) {
+      throw new ChronikError('No WebSocket implementation available')
+    }
+    const crossCheckBlock =
+      config.crossCheckBlock ??
+      (config.crossCheckBlocks && this.urls.length > 1
+        ? async ({ blockHash, blockHeight, sourceWsUrl }) => {
+            const peers = this.urls.filter(u => {
+              const peerWs = u.replace(/^http/i, 'ws') + '/ws'
+              return peerWs !== sourceWsUrl
+            })
+            if (peers.length === 0) return true
+            const checks = await Promise.allSettled(
+              peers.map(peerUrl =>
+                this.block(blockHeight, { pinnedNodeUrl: peerUrl }).then(
+                  b => b.blockInfo.hash === blockHash,
+                ),
+              ),
+            )
+            return checks.some(c => c.status === 'fulfilled' && c.value === true)
+          }
+        : undefined)
+    return new ChronikWsEndpoint(this.urls, wsImpl, {
+      ...config,
+      ...(crossCheckBlock ? { crossCheckBlock } : {}),
+    })
+  }
+
+  // =========================================================================
+  // Lotus Confirmed-Index Core Routes (bare root, lotus_index.proto)
+  // =========================================================================
+
+  async status(options?: RequestOptions): Promise<LotusStatusResponse> {
+    const { value } = await this.transport.read({
+      path: '/status',
+      decode: (bytes, url) =>
+        convertStatusResponse(LotusProto.LotusStatusResponse.decode(bytes), url),
+      canonicalKey: canonicalStatusKey,
+      decodeError: decodeLotusError,
+      options,
+    })
+    return value
+  }
+
+  async branchUtxos(
+    query: BranchQueryInput,
+    options?: LotusQueryOptions,
+  ): Promise<BranchQueryResponse> {
+    const qs = buildQuery({ snapshot_token: options?.snapshotToken })
+    const body = LotusProto.BranchQueryRequest.encode(
+      encodeBranchQueryInput(query),
+    ).finish()
+    const { value } = await this.transport.read({
+      path: `/branches/utxos${qs}`,
+      method: 'POST',
+      body,
+      decode: (bytes, url) =>
+        convertBranchQueryResponse(LotusProto.BranchQueryResponse.decode(bytes), url),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
+      decodeError: decodeLotusError,
+      options: {
+        signal: options?.signal,
+        pinnedNodeUrl: options?.pinnedNodeUrl,
+        headers: options?.headers,
+      },
+    })
+    return value
+  }
+
+  async branchOutputs(
+    query: BranchQueryInput,
+    options?: LotusQueryOptions,
+  ): Promise<BranchQueryResponse> {
+    const qs = buildQuery({ snapshot_token: options?.snapshotToken })
+    const body = LotusProto.BranchQueryRequest.encode(
+      encodeBranchQueryInput(query),
+    ).finish()
+    const { value } = await this.transport.read({
+      path: `/branches/outputs${qs}`,
+      method: 'POST',
+      body,
+      decode: (bytes, url) =>
+        convertBranchQueryResponse(LotusProto.BranchQueryResponse.decode(bytes), url),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
+      decodeError: decodeLotusError,
+      options: {
+        signal: options?.signal,
+        pinnedNodeUrl: options?.pinnedNodeUrl,
+        headers: options?.headers,
+      },
+    })
+    return value
+  }
+
+  async output(
+    txid: string,
+    outIdx: number,
+    options?: LotusQueryOptions,
+  ): Promise<LotusOutputResponse> {
+    const qs = buildQuery({ snapshot_token: options?.snapshotToken })
+    const { value } = await this.transport.read({
+      path: `/outputs/${encodeURIComponent(txid)}/${outIdx}${qs}`,
+      decode: (bytes, url) =>
+        convertOutputResponse(LotusProto.LotusOutputResponse.decode(bytes), url),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.output ?? null),
+      decodeError: decodeLotusError,
+      options: {
+        signal: options?.signal,
+        pinnedNodeUrl: options?.pinnedNodeUrl,
+        headers: options?.headers,
+      },
+    })
+    return value
+  }
+
+  // =========================================================================
+  // Lotus Confirmed Explorer Routes (/explorer/*, lotus_index.proto)
+  // =========================================================================
+
+  async explorerBlocks(
+    params?: LotusListQueryParams,
+  ): Promise<LotusBlocksResponse> {
+    const qs = buildQuery({
+      snapshot_token: params?.snapshotToken,
+      page_size: params?.pageSize,
+      cursor: params?.cursor,
+    })
+    const { value } = await this.transport.read({
+      path: `/explorer/blocks${qs}`,
+      decode: (bytes, url) =>
+        convertBlocksResponse(LotusProto.LotusBlocksResponse.decode(bytes), url),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
+      decodeError: decodeLotusError,
+      options: {
+        signal: params?.signal,
+        pinnedNodeUrl: params?.pinnedNodeUrl,
+        headers: params?.headers,
+      },
+    })
+    return value
+  }
+
+  async explorerBlockByHeight(
+    height: number | bigint,
+    options?: LotusQueryOptions,
+  ): Promise<LotusBlockResponse> {
+    const qs = buildQuery({ snapshot_token: options?.snapshotToken })
+    const { value } = await this.transport.read({
+      path: `/explorer/blocks/by-height/${String(height)}${qs}`,
+      decode: (bytes, url) =>
+        convertBlockResponse(LotusProto.LotusBlockResponse.decode(bytes), url),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.block ?? null),
+      decodeError: decodeLotusError,
+      options: {
+        signal: options?.signal,
+        pinnedNodeUrl: options?.pinnedNodeUrl,
+        headers: options?.headers,
+      },
+    })
+    return value
+  }
+
+  async explorerBlock(
+    blockId: string,
+    options?: LotusQueryOptions,
+  ): Promise<LotusBlockResponse> {
+    const qs = buildQuery({ snapshot_token: options?.snapshotToken })
+    const { value } = await this.transport.read({
+      path: `/explorer/blocks/${encodeURIComponent(blockId)}${qs}`,
+      decode: (bytes, url) =>
+        convertBlockResponse(LotusProto.LotusBlockResponse.decode(bytes), url),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.block ?? null),
+      decodeError: decodeLotusError,
+      options: {
+        signal: options?.signal,
+        pinnedNodeUrl: options?.pinnedNodeUrl,
+        headers: options?.headers,
+      },
+    })
+    return value
+  }
+
+  async explorerBlockTransactions(
+    blockId: string,
+    params?: LotusListQueryParams,
+  ): Promise<LotusBlockTxsResponse> {
+    const qs = buildQuery({
+      snapshot_token: params?.snapshotToken,
+      page_size: params?.pageSize,
+      cursor: params?.cursor,
+    })
+    const { value } = await this.transport.read({
+      path: `/explorer/blocks/${encodeURIComponent(blockId)}/transactions${qs}`,
+      decode: (bytes, url) =>
+        convertBlockTxsResponse(LotusProto.LotusBlockTxsResponse.decode(bytes), url),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
+      decodeError: decodeLotusError,
+      options: {
+        signal: params?.signal,
+        pinnedNodeUrl: params?.pinnedNodeUrl,
+        headers: params?.headers,
+      },
+    })
+    return value
+  }
+
+  async explorerTxById(
+    txid: string,
+    options?: LotusQueryOptions,
+  ): Promise<LotusTxResponse> {
+    const qs = buildQuery({ snapshot_token: options?.snapshotToken })
+    const { value } = await this.transport.read({
+      path: `/explorer/transactions/by-id/${encodeURIComponent(txid)}${qs}`,
+      decode: (bytes, url) =>
+        convertTxResponse(LotusProto.LotusTxResponse.decode(bytes), url),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.tx ?? null),
+      decodeError: decodeLotusError,
+      options: {
+        signal: options?.signal,
+        pinnedNodeUrl: options?.pinnedNodeUrl,
+        headers: options?.headers,
+      },
+    })
+    return value
+  }
+
+  async explorerTxByHash(
+    txhash: string,
+    options?: LotusQueryOptions,
+  ): Promise<LotusTxResponse> {
+    const qs = buildQuery({ snapshot_token: options?.snapshotToken })
+    const { value } = await this.transport.read({
+      path: `/explorer/transactions/by-hash/${encodeURIComponent(txhash)}${qs}`,
+      decode: (bytes, url) =>
+        convertTxResponse(LotusProto.LotusTxResponse.decode(bytes), url),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.tx ?? null),
+      decodeError: decodeLotusError,
+      options: {
+        signal: options?.signal,
+        pinnedNodeUrl: options?.pinnedNodeUrl,
+        headers: options?.headers,
+      },
+    })
+    return value
+  }
+
+  async explorerTxInputs(
+    txid: string,
+    params?: LotusListQueryParams,
+  ): Promise<LotusTxInputsResponse> {
+    const qs = buildQuery({
+      snapshot_token: params?.snapshotToken,
+      page_size: params?.pageSize,
+      cursor: params?.cursor,
+    })
+    const { value } = await this.transport.read({
+      path: `/explorer/transactions/by-id/${encodeURIComponent(txid)}/inputs${qs}`,
+      decode: (bytes, url) =>
+        convertTxInputsResponse(LotusProto.LotusTxInputsResponse.decode(bytes), url),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
+      decodeError: decodeLotusError,
+      options: {
+        signal: params?.signal,
+        pinnedNodeUrl: params?.pinnedNodeUrl,
+        headers: params?.headers,
+      },
+    })
+    return value
+  }
+
+  async explorerTxOutputs(
+    txid: string,
+    params?: LotusListQueryParams,
+  ): Promise<LotusTxOutputsResponse> {
+    const qs = buildQuery({
+      snapshot_token: params?.snapshotToken,
+      page_size: params?.pageSize,
+      cursor: params?.cursor,
+    })
+    const { value } = await this.transport.read({
+      path: `/explorer/transactions/by-id/${encodeURIComponent(txid)}/outputs${qs}`,
+      decode: (bytes, url) =>
+        convertTxOutputsResponse(LotusProto.LotusTxOutputsResponse.decode(bytes), url),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
+      decodeError: decodeLotusError,
+      options: {
+        signal: params?.signal,
+        pinnedNodeUrl: params?.pinnedNodeUrl,
+        headers: params?.headers,
+      },
+    })
+    return value
+  }
+
+  async explorerTxWitnesses(
+    txid: string,
+    params?: LotusListQueryParams,
+  ): Promise<LotusTxWitnessesResponse> {
+    const qs = buildQuery({
+      snapshot_token: params?.snapshotToken,
+      page_size: params?.pageSize,
+      cursor: params?.cursor,
+    })
+    const { value } = await this.transport.read({
+      path: `/explorer/transactions/by-id/${encodeURIComponent(txid)}/witnesses${qs}`,
+      decode: (bytes, url) =>
+        convertTxWitnessesResponse(
+          LotusProto.LotusTxWitnessesResponse.decode(bytes),
+          url,
+        ),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
+      decodeError: decodeLotusError,
+      options: {
+        signal: params?.signal,
+        pinnedNodeUrl: params?.pinnedNodeUrl,
+        headers: params?.headers,
+      },
+    })
+    return value
+  }
+
+  async explorerTxWire(
+    txid: string,
+    params?: LotusWireQueryParams,
+  ): Promise<LotusTxWireResponse> {
+    const qs = buildQuery({
+      snapshot_token: params?.snapshotToken,
+      offset: params?.offset,
+      length: params?.length,
+    })
+    const { value } = await this.transport.read({
+      path: `/explorer/transactions/by-id/${encodeURIComponent(txid)}/wire${qs}`,
+      decode: (bytes, url) =>
+        convertTxWireResponse(LotusProto.LotusTxWireResponse.decode(bytes), url),
+      canonicalKey: resp =>
+        canonicalLotusEnvelopeKey(resp, {
+          txid: resp.txid,
+          txhash: resp.txhash,
+          totalBytes: resp.totalBytes,
+          offset: resp.offset,
+          wireBytes: resp.wireBytes,
+          nextOffset: resp.nextOffset ?? null,
+        }),
+      decodeError: decodeLotusError,
+      options: {
+        signal: params?.signal,
+        pinnedNodeUrl: params?.pinnedNodeUrl,
+        headers: params?.headers,
+      },
+    })
+    return value
+  }
+
+  async explorerAssets(
+    params?: LotusListQueryParams,
+  ): Promise<LotusAssetsResponse> {
+    const qs = buildQuery({
+      snapshot_token: params?.snapshotToken,
+      page_size: params?.pageSize,
+      cursor: params?.cursor,
+    })
+    const { value } = await this.transport.read({
+      path: `/explorer/assets${qs}`,
+      decode: (bytes, url) =>
+        convertAssetsResponse(LotusProto.LotusAssetsResponse.decode(bytes), url),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
+      decodeError: decodeLotusError,
+      options: {
+        signal: params?.signal,
+        pinnedNodeUrl: params?.pinnedNodeUrl,
+        headers: params?.headers,
+      },
+    })
+    return value
+  }
+
+  async explorerAsset(
+    tokenId: string,
+    options?: LotusQueryOptions,
+  ): Promise<LotusAssetResponse> {
+    const qs = buildQuery({ snapshot_token: options?.snapshotToken })
+    const { value } = await this.transport.read({
+      path: `/explorer/assets/${encodeURIComponent(tokenId)}${qs}`,
+      decode: (bytes, url) =>
+        convertAssetResponse(LotusProto.LotusAssetResponse.decode(bytes), url),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.asset ?? null),
+      decodeError: decodeLotusError,
+      options: {
+        signal: options?.signal,
+        pinnedNodeUrl: options?.pinnedNodeUrl,
+        headers: options?.headers,
+      },
+    })
+    return value
+  }
+
+  async explorerAssetEvents(
+    tokenId: string,
+    params?: LotusListQueryParams,
+  ): Promise<LotusAssetEventsResponse> {
+    const qs = buildQuery({
+      snapshot_token: params?.snapshotToken,
+      page_size: params?.pageSize,
+      cursor: params?.cursor,
+    })
+    const { value } = await this.transport.read({
+      path: `/explorer/assets/${encodeURIComponent(tokenId)}/events${qs}`,
+      decode: (bytes, url) =>
+        convertAssetEventsResponse(
+          LotusProto.LotusAssetEventsResponse.decode(bytes),
+          url,
+        ),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
+      decodeError: decodeLotusError,
+      options: {
+        signal: params?.signal,
+        pinnedNodeUrl: params?.pinnedNodeUrl,
+        headers: params?.headers,
+      },
+    })
+    return value
+  }
+
+  async explorerAssetOutputs(
+    tokenId: string,
+    params?: LotusListQueryParams,
+  ): Promise<LotusAssetOutputsResponse> {
+    const qs = buildQuery({
+      snapshot_token: params?.snapshotToken,
+      page_size: params?.pageSize,
+      cursor: params?.cursor,
+    })
+    const { value } = await this.transport.read({
+      path: `/explorer/assets/${encodeURIComponent(tokenId)}/outputs${qs}`,
+      decode: (bytes, url) =>
+        convertAssetOutputsResponse(
+          LotusProto.LotusAssetOutputsResponse.decode(bytes),
+          url,
+        ),
+      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
+      decodeError: decodeLotusError,
+      options: {
+        signal: params?.signal,
+        pinnedNodeUrl: params?.pinnedNodeUrl,
+        headers: params?.headers,
+      },
+    })
+    return value
+  }
+
+  // =========================================================================
+  // Pinned Snapshot Session (single-node snapshot_token + cursor pagination)
+  // =========================================================================
+
+  openSnapshot(options?: SnapshotSessionOptions): LotusSnapshotSession {
+    const nodeUrl = options?.nodeUrl
+      ? normalizeBaseUrl(options.nodeUrl)
+      : this.transport.pickNodeUrl()
+    return new LotusSnapshotSession(this, nodeUrl, options?.snapshotToken)
+  }
+}
+
+export class LotusSnapshotSession {
+  readonly client: ChronikClient
+  readonly nodeUrl: string
+  private _snapshotToken?: string
+  private _snapshot?: LotusSnapshot
+
+  constructor(client: ChronikClient, nodeUrl: string, snapshotToken?: string) {
+    this.client = client
+    this.nodeUrl = normalizeBaseUrl(nodeUrl)
+    this._snapshotToken = snapshotToken
+  }
+
+  get snapshotToken(): string | undefined {
+    return this._snapshotToken
+  }
+
+  get snapshot(): LotusSnapshot | undefined {
+    return this._snapshot
+  }
+
+  private pinFrom<T extends { readonly snapshotToken: string; readonly snapshot?: LotusSnapshot }>(
+    resp: T,
+  ): T {
+    if (!resp.snapshotToken) {
+      throw new ChronikError('Lotus Chronik omitted snapshot_token on pinned read', {
+        url: this.nodeUrl,
+      })
+    }
+    if (this._snapshotToken !== undefined && resp.snapshotToken !== this._snapshotToken) {
+      throw new ChronikError(
+        `Lotus Chronik changed pinned snapshot_token from ${this._snapshotToken} to ${resp.snapshotToken}`,
+        { code: 'snapshot_changed', url: this.nodeUrl },
+      )
+    }
+    this._snapshotToken = resp.snapshotToken
+    if (resp.snapshot) this._snapshot = resp.snapshot
+    return resp
+  }
+
+  private queryOpts(signal?: AbortSignal): LotusQueryOptions {
+    return {
+      pinnedNodeUrl: this.nodeUrl,
+      ...(this._snapshotToken ? { snapshotToken: this._snapshotToken } : {}),
+      ...(signal ? { signal } : {}),
+    }
+  }
+
+  async branchUtxos(
+    query: BranchQueryInput,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<BranchQueryResponse> {
+    return this.pinFrom(
+      await this.client.branchUtxos(query, this.queryOpts(options?.signal)),
+    )
+  }
+
+  async branchOutputs(
+    query: BranchQueryInput,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<BranchQueryResponse> {
+    return this.pinFrom(
+      await this.client.branchOutputs(query, this.queryOpts(options?.signal)),
+    )
+  }
+
+  async output(
+    txid: string,
+    outIdx: number,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<LotusOutputResponse> {
+    return this.pinFrom(
+      await this.client.output(txid, outIdx, this.queryOpts(options?.signal)),
+    )
+  }
+
+  async collectBranchUtxos(
+    query: Omit<BranchQueryInput, 'cursor'>,
+    options?: CollectBranchOptions,
+  ): Promise<{
+    readonly items: readonly BranchMatch[]
+    readonly snapshotToken: string
+    readonly snapshot?: LotusSnapshot
+  }> {
+    return this.collectBranch('utxos', query, options)
+  }
+
+  async collectBranchOutputs(
+    query: Omit<BranchQueryInput, 'cursor'>,
+    options?: CollectBranchOptions,
+  ): Promise<{
+    readonly items: readonly BranchMatch[]
+    readonly snapshotToken: string
+    readonly snapshot?: LotusSnapshot
+  }> {
+    return this.collectBranch('outputs', query, options)
+  }
+
+  private async collectBranch(
+    kind: 'utxos' | 'outputs',
+    query: Omit<BranchQueryInput, 'cursor'>,
+    options?: CollectBranchOptions,
+  ): Promise<{
+    readonly items: readonly BranchMatch[]
+    readonly snapshotToken: string
+    readonly snapshot?: LotusSnapshot
+  }> {
+    const maxPages = options?.maxPages ?? 100
+    const items: BranchMatch[] = []
+    const seenCursors = new Set<string>()
+    let cursor: string | undefined
+
+    for (let page = 0; page < maxPages; page += 1) {
+      const req: BranchQueryInput = {
+        ...query,
+        ...(cursor ? { cursor } : {}),
+      }
+      const resp =
+        kind === 'utxos'
+          ? await this.branchUtxos(req, { signal: options?.signal })
+          : await this.branchOutputs(req, { signal: options?.signal })
+      items.push(...resp.items)
+      if (resp.exhausted) {
+        return {
+          items,
+          snapshotToken: this._snapshotToken!,
+          ...(this._snapshot ? { snapshot: this._snapshot } : {}),
+        }
+      }
+      if (!resp.nextCursor) {
+        throw new ChronikError('Lotus Chronik page was not exhausted but omitted next_cursor', {
+          url: this.nodeUrl,
+        })
+      }
+      if (seenCursors.has(resp.nextCursor)) {
+        throw new ChronikError('Lotus Chronik repeated a pagination cursor', {
+          url: this.nodeUrl,
+        })
+      }
+      seenCursors.add(resp.nextCursor)
+      cursor = resp.nextCursor
+    }
+
+    throw new ChronikError(
+      `Lotus Chronik branch ${kind} query exceeded maxPages (${maxPages})`,
+      { url: this.nodeUrl },
+    )
+  }
+}

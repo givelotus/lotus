@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"github.com/givelotus/lotus/explorer/stats/chronikpb"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
 	"net/http/httptest"
@@ -49,7 +50,7 @@ func startExplorerE2E(t *testing.T, ctx context.Context, dir, chronik, stats, pr
 			cmd.Env = append(cmd.Env, entry)
 		}
 	}
-	cmd.Env = append(cmd.Env, "LOTUS_PROFILE="+profile, "LOTUS_BLOCK_ONE_RPC="+rpcCheckpoint, "CHRONIK_API_PREFIX=/v2/explorer/v1")
+	cmd.Env = append(cmd.Env, "LOTUS_PROFILE="+profile, "LOTUS_BLOCK_ONE_RPC="+rpcCheckpoint)
 	logfile := filepath.Join(dir, label+"-explorer.log")
 	startRegtestProcess(t, cmd, logfile)
 	endpoint := ""
@@ -133,19 +134,37 @@ func TestCapturedTestnetExplorerE2E(t *testing.T) {
 		}
 	}
 	upstreamHTTP := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, sourcePrefix)
-		w.Header().Set("Content-Type", "application/json")
 		pin := r.URL.Query().Get("snapshot_token")
 		if pin != "" && pin != token {
 			http.Error(w, "stale", 409)
 			return
 		}
-		write := func(data any) {
-			_ = json.NewEncoder(w).Encode(map[string]any{"api_version": "1", "snapshot": snap, "coverage": cover, "snapshot_token": token, "data": data})
+		gen := uint64(1)
+		pbSnap := toPBSnapshot(snap)
+		pbCov := toPBCoverage(cover)
+		if r.URL.Path == "/status" {
+			writeProto(w, &chronikpb.LotusStatusResponse{
+				Ready:               true,
+				Reason:              "ready",
+				IndexedAnchor:       toPBAnchor(tip),
+				AuthoritativeAnchor: toPBAnchor(tip),
+				Binding:             toPBBinding(id.Binding),
+				Coverage:            pbCov,
+				Generation:          &gen,
+				ServiceEpoch:        epochBytes(snap.Epoch),
+				Capabilities: &chronikpb.LotusCapabilities{
+					Blocks: true, Transactions: true, TransactionWire: true,
+					Outputs: true, Assets: true, AssetEvents: true, Branches: true,
+				},
+				Limits: &chronikpb.LotusLimits{
+					CursorBytes: 2048, ExaminedRecords: 1024, KeyReads: 4096,
+					PageSize: 100, RequestBytes: 32768, ResponseBytes: 262144, WireChunkBytes: 32768,
+				},
+			})
+			return
 		}
+		path := strings.TrimPrefix(r.URL.Path, "/explorer/")
 		switch path {
-		case "status":
-			_ = json.NewEncoder(w).Encode(map[string]any{"api_version": "1", "ready": true, "reason": "ready", "indexed_anchor": tip, "authoritative_anchor": tip, "binding": id.Binding, "coverage": cover, "generation": "1", "service_epoch": snap.Epoch, "capabilities": map[string]bool{"blocks": true, "transactions": true, "transaction_wire": true, "outputs": true, "assets": true, "asset_events": true, "branches": true, "accepted_pool": false, "detached_history": false, "finality": false}, "limits": map[string]string{"cursor_bytes": "2048", "examined_records": "1024", "key_reads": "4096", "page_size": "100", "request_bytes": "32768", "response_bytes": "262144", "wire_chunk_bytes": "32768"}})
 		case "blocks":
 			before, _ := strconv.Atoi(r.URL.Query().Get("before_height"))
 			size, _ := strconv.Atoi(r.URL.Query().Get("page_size"))
@@ -154,23 +173,29 @@ func TestCapturedTestnetExplorerE2E(t *testing.T) {
 				return
 			}
 			top := min(1, before-1)
-			items := make([]map[string]any, 0, size)
+			items := make([]*chronikpb.LotusBlockSummary, 0, size)
 			for i := top; i >= 0 && len(items) < size; i-- {
-				items = append(items, captured.Seed.Data.Items[1-i])
+				items = append(items, jsonBlockSummaryToPB(captured.Seed.Data.Items[1-i]))
 			}
 			exhausted := top-len(items)+1 == 0
-			var next any
+			next := ""
 			if !exhausted {
 				next = "more"
 			}
-			write(map[string]any{"items": items, "exhausted": exhausted, "next_cursor": next})
+			writeProto(w, &chronikpb.LotusBlocksResponse{
+				SnapshotToken: token, Snapshot: pbSnap, Coverage: pbCov,
+				Items: items, Exhausted: exhausted, NextCursor: next,
+			})
 		case "blocks/by-height/1":
-			_ = json.NewEncoder(w).Encode(captured.Records["blocks/"+id.BlockOne])
+			rawRec, _ := json.Marshal(captured.Records["blocks/"+id.BlockOne])
+			writeProto(w, capturedRecordToProto("blocks/"+id.BlockOne, rawRec))
 		case "blocks/by-height/0":
-			_ = json.NewEncoder(w).Encode(captured.Records["blocks/"+id.Binding.Genesis])
+			rawRec, _ := json.Marshal(captured.Records["blocks/"+id.Binding.Genesis])
+			writeProto(w, capturedRecordToProto("blocks/"+id.Binding.Genesis, rawRec))
 		default:
 			if record, ok := captured.Records[path]; ok {
-				_ = json.NewEncoder(w).Encode(record)
+				rawRec, _ := json.Marshal(record)
+				writeProto(w, capturedRecordToProto(path, rawRec))
 			} else {
 				http.NotFound(w, r)
 			}

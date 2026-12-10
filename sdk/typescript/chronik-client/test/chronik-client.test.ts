@@ -1,0 +1,586 @@
+import { describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  ChronikBroadcastRefusedError,
+  ChronikClient,
+  ChronikHttpError,
+  ChronikQuorumError,
+  ChronikStaleSnapshotError,
+  CoreProto,
+  LotusProto,
+  PROTOBUF_CONTENT_TYPE,
+  deriveWsUrl,
+  fromHex,
+  fromReversedHex,
+  normalizeBaseUrl,
+} from '../dist/index.js'
+
+function pbResponse(bytes: Uint8Array, status = 200): Response {
+  return new Response(Uint8Array.from(bytes), {
+    status,
+    headers: { 'content-type': PROTOBUF_CONTENT_TYPE },
+  })
+}
+
+const CHAIN_ID = '11'.repeat(32)
+const GENESIS = '22'.repeat(32)
+const PROFILE_ID = '33'.repeat(32)
+const TIP_A = 'aa'.repeat(32)
+const TIP_B = 'bb'.repeat(32)
+const TXID_1 = 'cc'.repeat(32)
+const TXHASH_1 = 'dd'.repeat(32)
+const BRANCH_1 = 'ee'.repeat(32)
+const TOKEN_1 = 'ff'.repeat(32)
+
+function makeSnapshot(overrides: Partial<LotusProto.LotusSnapshot> = {}): LotusProto.LotusSnapshot {
+  return {
+    chainId: fromHex(CHAIN_ID),
+    genesis: fromHex(GENESIS),
+    profileId: fromHex(PROFILE_ID),
+    tip: fromHex(TIP_A),
+    height: 100n,
+    serviceEpoch: fromHex('01'.repeat(16)),
+    generation: 7n,
+    ...overrides,
+  }
+}
+
+function makeCoverage(height = 100n): LotusProto.LotusCoverage {
+  return {
+    fromHeight: 0n,
+    throughHeight: height,
+    complete: true,
+    scope: 'canonical_confirmed',
+  }
+}
+
+function makeOutputRecord(value = 500_000n): LotusProto.LotusOutputRecord {
+  return {
+    txid: fromHex(TXID_1),
+    outIdx: 0,
+    flags: 0,
+    value,
+    hasToken: false,
+    tokenId: new Uint8Array(32),
+    isBurn: false,
+    hasState: false,
+    stateRoot: new Uint8Array(32),
+    branches: [fromHex(BRANCH_1)],
+    paths: [{ indices: [0] }],
+    isLegacy: false,
+    legacyScript: new Uint8Array(0),
+    creation: {
+      blockId: fromHex(TIP_A),
+      height: 100n,
+      txIndex: 1,
+      txid: fromHex(TXID_1),
+      txhash: fromHex(TXHASH_1),
+    },
+  }
+}
+
+describe('URL normalization & WS derivation', () => {
+  test('strips trailing slashes and deduplicates URLs', () => {
+    assert.equal(normalizeBaseUrl('https://chronik.example///'), 'https://chronik.example')
+    assert.equal(deriveWsUrl('http://127.0.0.1:19444/rpc/'), 'ws://127.0.0.1:19444/rpc/ws')
+    assert.equal(deriveWsUrl('https://wallet.lotus.net/api/v1/idx/'), 'wss://wallet.lotus.net/api/v1/idx/ws')
+
+    const client = new ChronikClient({
+      urls: [
+        'https://node1.example/',
+        'https://node1.example///',
+        'https://node2.example/rpc/',
+      ],
+      fetch: async () => pbResponse(new Uint8Array()),
+    })
+    assert.deepEqual(client.urls, [
+      'https://node1.example',
+      'https://node2.example/rpc',
+    ])
+  })
+})
+
+describe('Multi-node strategies: failover, random, quorum', () => {
+  test('failover falls back on 5xx/network error but not on 404', async () => {
+    const seen: string[] = []
+    const client = new ChronikClient({
+      urls: ['https://n1.example/', 'https://n2.example/'],
+      strategy: 'failover',
+      maxTransientRetries: 0,
+      fetch: async input => {
+        const url = String(input)
+        seen.push(url)
+        if (url.startsWith('https://n1.example/blockchain-info')) {
+          throw new Error('ECONNREFUSED')
+        }
+        if (url.startsWith('https://n2.example/blockchain-info')) {
+          return pbResponse(
+            CoreProto.BlockchainInfo.encode({
+              tipHash: fromReversedHex(TIP_A),
+              tipHeight: 42,
+            }).finish(),
+          )
+        }
+        if (url.startsWith('https://n1.example/tx/')) {
+          return pbResponse(
+            CoreProto.Error.encode({ msg: 'tx not found' }).finish(),
+            404,
+          )
+        }
+        throw new Error(`unexpected ${url}`)
+      },
+    })
+
+    const info = await client.blockchainInfo()
+    assert.equal(info.tipHash, TIP_A)
+    assert.equal(info.tipHeight, 42)
+    assert.deepEqual(seen, [
+      'https://n1.example/blockchain-info',
+      'https://n2.example/blockchain-info',
+    ])
+
+    // 404 must NOT failover to n2
+    seen.length = 0
+    await assert.rejects(
+      () => client.tx(TXID_1),
+      (err: unknown) =>
+        err instanceof ChronikHttpError &&
+        err.status === 404 &&
+        err.message === 'tx not found',
+    )
+    assert.deepEqual(seen, [`https://n1.example/tx/${TXID_1}`])
+  })
+
+  test('random strategy samples node using injectable rng', async () => {
+    const seen: string[] = []
+    const client = new ChronikClient({
+      urls: ['https://n1.example', 'https://n2.example', 'https://n3.example'],
+      strategy: 'random',
+      rng: () => 0.0, // Fisher-Yates places n1 at index 2, n2 at 0, n3 at 1
+      fetch: async input => {
+        seen.push(String(input))
+        return pbResponse(
+          CoreProto.ChronikInfo.encode({ version: '2.0.0' }).finish(),
+        )
+      },
+    })
+
+    const info = await client.chronikInfo()
+    assert.equal(info.version, '2.0.0')
+    assert.equal(seen.length, 1)
+    assert.notEqual(seen[0], 'https://n1.example/chronik-info')
+  })
+
+  test('quorum (2-of-3) agrees on canonical chain fields while ignoring node-local service_epoch and snapshot_token', async () => {
+    const client = new ChronikClient({
+      urls: ['https://n1.example', 'https://n2.example', 'https://n3.example'],
+      strategy: 'quorum',
+      quorum: 2,
+      maxTransientRetries: 0,
+      fetch: async input => {
+        const url = String(input)
+        if (url.endsWith('/status')) {
+          if (url.startsWith('https://n1.example')) {
+            return pbResponse(
+              LotusProto.LotusStatusResponse.encode({
+                ready: true,
+                reason: 'ready',
+                serviceEpoch: fromHex('11'.repeat(16)),
+                generation: 10n,
+                binding: {
+                  chainId: fromHex(CHAIN_ID),
+                  genesis: fromHex(GENESIS),
+                  profileId: fromHex(PROFILE_ID),
+                },
+                indexedAnchor: { blockId: fromHex(TIP_A), height: 100n },
+                authoritativeAnchor: { blockId: fromHex(TIP_A), height: 100n },
+                coverage: makeCoverage(100n),
+              }).finish(),
+            )
+          }
+          if (url.startsWith('https://n2.example')) {
+            // Different node-local serviceEpoch & generation, SAME canonical chain fields!
+            return pbResponse(
+              LotusProto.LotusStatusResponse.encode({
+                ready: true,
+                reason: 'ready',
+                serviceEpoch: fromHex('99'.repeat(16)),
+                generation: 999n,
+                binding: {
+                  chainId: fromHex(CHAIN_ID),
+                  genesis: fromHex(GENESIS),
+                  profileId: fromHex(PROFILE_ID),
+                },
+                indexedAnchor: { blockId: fromHex(TIP_A), height: 100n },
+                authoritativeAnchor: { blockId: fromHex(TIP_A), height: 100n },
+                coverage: makeCoverage(100n),
+              }).finish(),
+            )
+          }
+          // n3 is lagging behind at height 99
+          return pbResponse(
+            LotusProto.LotusStatusResponse.encode({
+              ready: true,
+              reason: 'ready',
+              serviceEpoch: fromHex('33'.repeat(16)),
+              generation: 5n,
+              binding: {
+                chainId: fromHex(CHAIN_ID),
+                genesis: fromHex(GENESIS),
+                profileId: fromHex(PROFILE_ID),
+              },
+              indexedAnchor: { blockId: fromHex(TIP_B), height: 99n },
+              authoritativeAnchor: { blockId: fromHex(TIP_B), height: 99n },
+              coverage: makeCoverage(99n),
+            }).finish(),
+          )
+        }
+        if (url.includes('/branches/utxos')) {
+          // n1 and n2 return different snapshot_token & service_epoch & work, same canonical output
+          const isN1 = url.startsWith('https://n1.example')
+          const isN2 = url.startsWith('https://n2.example')
+          return pbResponse(
+            LotusProto.BranchQueryResponse.encode({
+              snapshotToken: isN1 ? 'tok-n1' : isN2 ? 'tok-n2' : 'tok-n3',
+              snapshot: makeSnapshot({
+                tip: fromHex(isN1 || isN2 ? TIP_A : TIP_B),
+                height: isN1 || isN2 ? 100n : 99n,
+                serviceEpoch: fromHex(isN1 ? '01'.repeat(16) : isN2 ? '02'.repeat(16) : '03'.repeat(16)),
+                generation: isN1 ? 1n : isN2 ? 50n : 3n,
+              }),
+              coverage: makeCoverage(isN1 || isN2 ? 100n : 99n),
+              items: [
+                {
+                  record: makeOutputRecord(isN1 || isN2 ? 500_000n : 123n),
+                  matchingPositions: [0],
+                },
+              ],
+              nextCursor: '',
+              exhausted: true,
+              postingReads: isN1 ? 1n : 9n,
+              work: isN1 ? 2n : 20n,
+            }).finish(),
+          )
+        }
+        throw new Error(`unexpected ${url}`)
+      },
+    })
+
+    const status = await client.status()
+    assert.equal(status.ready, true)
+    assert.equal(status.indexedAnchor?.height, 100n)
+
+    const utxos = await client.branchUtxos({ anyBranch: [BRANCH_1] })
+    assert.equal(utxos.items.length, 1)
+    assert.equal(utxos.items[0]!.record.value, 500_000n)
+  })
+
+  test('quorum throws ChronikQuorumError when nodes disagree on canonical chain fields', async () => {
+    const client = new ChronikClient({
+      urls: ['https://n1.example', 'https://n2.example'],
+      strategy: 'quorum',
+      quorum: 2,
+      fetch: async input => {
+        const isN1 = String(input).startsWith('https://n1.example')
+        return pbResponse(
+          CoreProto.BlockchainInfo.encode({
+            tipHash: fromReversedHex(isN1 ? TIP_A : TIP_B),
+            tipHeight: isN1 ? 100 : 101,
+          }).finish(),
+        )
+      },
+    })
+
+    await assert.rejects(
+      () => client.blockchainInfo(),
+      (err: unknown) =>
+        err instanceof ChronikQuorumError &&
+        err.required === 2 &&
+        err.total === 2 &&
+        err.outcomes.length === 2,
+    )
+  })
+})
+
+describe('Pinned snapshot pagination & stale snapshot handling', () => {
+  test('openSnapshot pins all paginated calls to one node even under random/quorum strategy', async () => {
+    const calls: string[] = []
+    const client = new ChronikClient({
+      urls: ['https://n1.example', 'https://n2.example', 'https://n3.example'],
+      strategy: 'quorum',
+      fetch: async (input, init) => {
+        const url = String(input)
+        calls.push(url)
+        const req = LotusProto.BranchQueryRequest.decode(
+          new Uint8Array(init?.body as Uint8Array),
+        )
+        assert.equal(req.anyBranch.length, 1)
+        if (!req.cursor) {
+          return pbResponse(
+            LotusProto.BranchQueryResponse.encode({
+              snapshotToken: 'pin-abc',
+              snapshot: makeSnapshot(),
+              coverage: makeCoverage(),
+              items: [{ record: makeOutputRecord(100n), matchingPositions: [0] }],
+              nextCursor: 'cursor-page-2',
+              exhausted: false,
+              postingReads: 1n,
+              work: 1n,
+            }).finish(),
+          )
+        }
+        assert.equal(req.cursor, 'cursor-page-2')
+        assert.ok(url.includes('snapshot_token=pin-abc'))
+        return pbResponse(
+          LotusProto.BranchQueryResponse.encode({
+            snapshotToken: 'pin-abc',
+            snapshot: makeSnapshot(),
+            coverage: makeCoverage(),
+            items: [{ record: makeOutputRecord(200n), matchingPositions: [0] }],
+            nextCursor: '',
+            exhausted: true,
+            postingReads: 1n,
+            work: 1n,
+          }).finish(),
+        )
+      },
+    })
+
+    const session = client.openSnapshot({ nodeUrl: 'https://n2.example/' })
+    const result = await session.collectBranchOutputs({
+      anyBranch: [BRANCH_1],
+      pageSize: 1,
+      includeBurn: true,
+    })
+
+    assert.equal(result.snapshotToken, 'pin-abc')
+    assert.equal(result.items.length, 2)
+    assert.equal(result.items[0]!.record.value, 100n)
+    assert.equal(result.items[1]!.record.value, 200n)
+    assert.deepEqual(calls, [
+      'https://n2.example/branches/outputs',
+      'https://n2.example/branches/outputs?snapshot_token=pin-abc',
+    ])
+  })
+
+  test('HTTP 409 stale_snapshot throws ChronikStaleSnapshotError', async () => {
+    const client = new ChronikClient({
+      baseUrl: 'https://n1.example',
+      fetch: async () =>
+        pbResponse(
+          LotusProto.LotusError.encode({
+            code: 'stale_snapshot',
+            message: 'snapshot expired',
+            snapshot: makeSnapshot(),
+          }).finish(),
+          409,
+        ),
+    })
+
+    await assert.rejects(
+      () => client.branchUtxos({ anyBranch: [BRANCH_1] }, { snapshotToken: 'old' }),
+      (err: unknown) => err instanceof ChronikStaleSnapshotError && err.status === 409,
+    )
+  })
+})
+
+describe('Broadcast failover and fan-out semantics', () => {
+  test('broadcastTx failover retries next node on 5xx and throws ChronikBroadcastRefusedError on 400', async () => {
+    const seen: string[] = []
+    const client = new ChronikClient({
+      urls: ['https://n1.example', 'https://n2.example'],
+      strategy: 'random', // even if reads are random, broadcast uses failover
+      broadcastStrategy: 'failover',
+      maxTransientRetries: 0,
+      fetch: async input => {
+        const url = String(input)
+        seen.push(url)
+        if (url.startsWith('https://n1.example')) {
+          return new Response(new Uint8Array(), { status: 503 })
+        }
+        return pbResponse(
+          CoreProto.BroadcastTxResponse.encode({
+            txid: fromReversedHex(TXID_1),
+          }).finish(),
+        )
+      },
+    })
+
+    const res = await client.broadcastTx('01020304')
+    assert.equal(res.txid, TXID_1)
+    assert.deepEqual(seen, [
+      'https://n1.example/broadcast-tx',
+      'https://n2.example/broadcast-tx',
+    ])
+
+    const refusingClient = new ChronikClient({
+      urls: ['https://n1.example', 'https://n2.example'],
+      broadcastStrategy: 'failover',
+      fetch: async () =>
+        pbResponse(
+          CoreProto.Error.encode({ msg: 'bad-txns-inputs-missingorspent' }).finish(),
+          400,
+        ),
+    })
+    await assert.rejects(
+      () => refusingClient.broadcastTx('01020304'),
+      (err: unknown) =>
+        err instanceof ChronikBroadcastRefusedError &&
+        err.reason === 'bad-txns-inputs-missingorspent',
+    )
+  })
+
+  test('broadcastTx fanout sends to all nodes in parallel and succeeds if any node accepts', async () => {
+    const seen: string[] = []
+    const client = new ChronikClient({
+      urls: ['https://n1.example', 'https://n2.example', 'https://n3.example'],
+      broadcastStrategy: 'fanout',
+      maxTransientRetries: 0,
+      fetch: async input => {
+        const url = String(input)
+        seen.push(url)
+        if (url.startsWith('https://n2.example')) {
+          return pbResponse(
+            CoreProto.BroadcastTxResponse.encode({
+              txid: fromReversedHex(TXID_1),
+            }).finish(),
+          )
+        }
+        throw new Error('node down')
+      },
+    })
+
+    const res = await client.broadcastTx('deadbeef')
+    assert.equal(res.txid, TXID_1)
+    assert.equal(seen.length, 3)
+  })
+})
+
+describe('All Lotus confirmed-index & explorer routes', () => {
+  test('hits exact bare-root and /explorer/* paths with binary protobuf and decodes hex + bigint', async () => {
+    const paths: string[] = []
+    const client = new ChronikClient({
+      baseUrl: 'https://chronik.example/',
+      fetch: async (input, init) => {
+        const url = new URL(String(input))
+        paths.push(`${init?.method ?? 'GET'} ${url.pathname}${url.search}`)
+        const headers = new Headers(init?.headers)
+        assert.equal(headers.get('accept'), PROTOBUF_CONTENT_TYPE)
+
+        if (url.pathname === `/outputs/${TXID_1}/0`) {
+          return pbResponse(
+            LotusProto.LotusOutputResponse.encode({
+              snapshotToken: 's1',
+              snapshot: makeSnapshot(),
+              coverage: makeCoverage(),
+              output: makeOutputRecord(999n),
+            }).finish(),
+          )
+        }
+        if (url.pathname === '/explorer/blocks') {
+          return pbResponse(
+            LotusProto.LotusBlocksResponse.encode({
+              snapshotToken: 's1',
+              snapshot: makeSnapshot(),
+              coverage: makeCoverage(),
+              items: [
+                {
+                  blockId: fromHex(TIP_A),
+                  prevId: fromHex(TIP_B),
+                  height: 100n,
+                  time: 1700000000n,
+                  size: 1024n,
+                  txCount: 3,
+                  status: 'confirmed',
+                  confirmations: 1n,
+                },
+              ],
+              nextCursor: '',
+              exhausted: true,
+            }).finish(),
+          )
+        }
+        if (url.pathname === '/explorer/blocks/by-height/100') {
+          return pbResponse(
+            LotusProto.LotusBlockResponse.encode({
+              snapshotToken: 's1',
+              snapshot: makeSnapshot(),
+              coverage: makeCoverage(),
+              block: {
+                summary: {
+                  blockId: fromHex(TIP_A),
+                  prevId: fromHex(TIP_B),
+                  height: 100n,
+                  time: 1700000000n,
+                  size: 1024n,
+                  txCount: 1,
+                  status: 'confirmed',
+                  confirmations: 1n,
+                },
+                headerWire: new Uint8Array(134).fill(0xab),
+                bodyAvailability: 'complete',
+                finality: 'none',
+              },
+            }).finish(),
+          )
+        }
+        if (url.pathname === `/explorer/transactions/by-id/${TXID_1}/wire`) {
+          return pbResponse(
+            LotusProto.LotusTxWireResponse.encode({
+              snapshotToken: 's1',
+              snapshot: makeSnapshot(),
+              coverage: makeCoverage(),
+              txid: fromHex(TXID_1),
+              txhash: fromHex(TXHASH_1),
+              totalBytes: 4n,
+              offset: 0n,
+              wireBytes: fromHex('cafebabe'),
+            }).finish(),
+          )
+        }
+        if (url.pathname === `/explorer/assets/${TOKEN_1}`) {
+          return pbResponse(
+            LotusProto.LotusAssetResponse.encode({
+              snapshotToken: 's1',
+              snapshot: makeSnapshot(),
+              coverage: makeCoverage(),
+              asset: {
+                tokenId: fromHex(TOKEN_1),
+                eventCount: 5n,
+                outputCount: 12n,
+              },
+            }).finish(),
+          )
+        }
+        throw new Error(`unexpected route ${url.pathname}`)
+      },
+    })
+
+    const out = await client.output(TXID_1, 0)
+    assert.equal(out.output?.txid, TXID_1)
+    assert.equal(out.output?.value, 999n)
+
+    const blocks = await client.explorerBlocks({ pageSize: 10 })
+    assert.equal(blocks.items[0]?.blockId, TIP_A)
+    assert.equal(blocks.items[0]?.height, 100n)
+
+    const block = await client.explorerBlockByHeight(100)
+    assert.equal(block.block?.headerWire.length, 268)
+
+    const wire = await client.explorerTxWire(TXID_1, { offset: 0, length: 4 })
+    assert.equal(wire.wireBytes, 'cafebabe')
+    assert.equal(wire.totalBytes, 4n)
+
+    const asset = await client.explorerAsset(TOKEN_1)
+    assert.equal(asset.asset?.tokenId, TOKEN_1)
+    assert.equal(asset.asset?.outputCount, 12n)
+
+    assert.deepEqual(paths, [
+      `GET /outputs/${TXID_1}/0`,
+      'GET /explorer/blocks?page_size=10',
+      'GET /explorer/blocks/by-height/100',
+      `GET /explorer/transactions/by-id/${TXID_1}/wire?offset=0&length=4`,
+      `GET /explorer/assets/${TOKEN_1}`,
+    ])
+  })
+})

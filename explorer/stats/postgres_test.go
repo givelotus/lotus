@@ -196,7 +196,7 @@ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION lotus_stats.fence_pu
 	oldDays := []dailyBucket{{"2026-11-28", "3", "7", false}, {"2026-11-29", "1", "8", false}}
 	newDays := []dailyBucket{{"2026-11-28", "2", "3", false}, {"2026-11-29", "1", "7", false}, {"2026-11-30", "1", "9", false}}
 	oldTip, newTip := anchor{digest(4), "3"}, anchor{digest(6), "3"}
-	seriesURL := "/v1/stats/daily?from=2026-11-28&to=2026-12-02"
+	seriesURL := "/api/v1/stats/daily?from=2026-11-28&to=2026-12-02"
 	read := func(handler http.Handler) dailySeries {
 		t.Helper()
 		w := httptest.NewRecorder()

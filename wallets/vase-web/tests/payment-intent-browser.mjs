@@ -53,7 +53,7 @@ try {
   let broadcasts = 0;
   page.on('pageerror', failure => browserErrors.push(failure.message));
   page.on('request', request => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname === '/chronik/broadcast-tx') broadcasts++;
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/chronik/broadcast-tx') broadcasts++;
   });
   const button = name => page.getByRole('button', { name, exact: true });
   const heading = name => page.getByRole('heading', { name, exact: true }).waitFor({ timeout: 30_000 });

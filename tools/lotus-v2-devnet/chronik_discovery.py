@@ -90,7 +90,7 @@ class HttpTransport:
         if data is not None and len(data) > 32 * 1024:
             raise DiscoveryError("request bound exceeded")
         request = urllib.request.Request(self.base + path, data=data,
-                                         headers={"Content-Type": "application/json"})
+                                         headers={"Content-Type": "application/json", "Accept": "application/json"})
         try:
             with self.opener.open(request, timeout=self.timeout) as response:
                 raw = response.read(self.cap + 1)
@@ -158,7 +158,7 @@ class Client:
                 raise DiscoveryError("malformed Chronik response") from error
 
     def _scan(self, roots):
-        status = self.transport("/v2/status", None)
+        status = self.transport("/status", None)
         stamp = self._envelope(status)
         if status.get("ready") is not True:
             raise RetryDiscovery("index not ready")
@@ -166,7 +166,7 @@ class Client:
             raise DiscoveryError("unexpected pool API contract")
         found, cursors, cursor = {}, set(), None
         for _ in range(self.max_pages):
-            page = self.transport("/v2/branches/utxos", {
+            page = self.transport("/branches/utxos", {
                 "any_branch": roots, "page_size": self.page_size, "cursor": cursor})
             if self._envelope(page) != stamp:
                 raise RetryDiscovery("snapshot/generation changed")
@@ -202,7 +202,7 @@ class Client:
             cursor = page["cursor"]
             if cursor is None:
                 # Fence even empty results and last-page transitions.
-                final = self.transport("/v2/status", None)
+                final = self.transport("/status", None)
                 if self._envelope(final) != stamp or final.get("ready") is not True:
                     raise RetryDiscovery("snapshot changed at completion")
                 return Discovery(*stamp, tuple(found[key] for key in sorted(found)))

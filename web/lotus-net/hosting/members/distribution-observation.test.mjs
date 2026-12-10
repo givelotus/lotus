@@ -41,17 +41,31 @@ function fixture({ chain = false, mempool = false, wire = signedHex, status = ch
       assert.fail('Unexpected RPC: ' + method)
     },
   }
-  const fetchRequest = async url => {
-    assert.equal(url, node.chronikUrl + '/v2/explorer/v1/transactions/by-id/' + txid
+  const hexToB64 = value => Buffer.from(value, 'hex').toString('base64')
+  const fetchRequest = async (url, init) => {
+    assert.equal(url, node.chronikUrl + '/explorer/transactions/by-id/' + txid
       + (token ? '?snapshot_token=' + token : ''))
-    const result = { api_version: '1', snapshot: { ...snapshot, service_epoch: epoch },
-      coverage: { complete, scope: 'canonical_confirmed', from_height: '0', through_height: '102' } }
-    if (chain) {
-      result.data = { txid, status: 'confirmed', location: { block_id: blockId, height: '100' } }
-      if (responseToken) result.snapshot_token = responseToken
+    assert.equal(init?.headers?.Accept, 'application/json')
+    const protoSnapshot = {
+      chain_id: hexToB64(snapshot.chain_id),
+      profile_id: hexToB64(snapshot.profile_id),
+      genesis: hexToB64(snapshot.genesis),
+      height: snapshot.height,
+      tip: hexToB64(snapshot.tip),
+      generation: snapshot.generation,
+      service_epoch: hexToB64(epoch),
     }
-    else result.error = { code }
-    return Response.json(result, { status })
+    const coverage = { complete, scope: 'canonical_confirmed', from_height: '0', through_height: '102' }
+    if (chain) {
+      const result = {
+        snapshot: protoSnapshot,
+        coverage,
+        tx: { summary: { txid: hexToB64(txid), status: 'confirmed', location: { block_id: hexToB64(blockId), height: '100', tx_index: 0 } } },
+      }
+      if (responseToken) result.snapshot_token = responseToken
+      return Response.json(result, { status })
+    }
+    return Response.json({ code, message: 'not found', snapshot: protoSnapshot, coverage }, { status })
   }
   return { observe: () => observeIssueDistribution({ txid, sha256 }, node, fetchRequest), calls }
 }

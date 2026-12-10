@@ -163,11 +163,11 @@ final class SafariLauncherTests: XCTestCase {
         let block: [String: Any] = try await rpc("getblock", [blockHash])
         XCTAssertTrue((block["tx"] as? [String])?.contains(rpcId) == true)
 
-        let indexed = try await get(indexNumber, "/v2/explorer/v1/transactions/by-id/" + txid)
+        let indexed = try await get(indexNumber, "/explorer/transactions/by-id/" + txid)
         let details = try XCTUnwrap(indexed["data"] as? [String: Any])
         let location = try XCTUnwrap(details["location"] as? [String: Any])
         XCTAssertEqual(location["block_id"] as? String, reverse(blockHash))
-        let output = try await get(indexNumber, "/v2/explorer/v1/outputs/" + txid + "/0")
+        let output = try await get(indexNumber, "/outputs/" + txid + "/0")
         let paid = try XCTUnwrap(output["data"] as? [String: Any])
         XCTAssertEqual(paid["value"] as? String, "1234567")
         let validated: [String: Any] = try await rpc("validateaddress", [recipient])

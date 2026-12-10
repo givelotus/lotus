@@ -536,7 +536,7 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     const elements = [hero, ...summary, ...(selection.area === 'price' ? [currentCards(env, selection.area, selection)] : []), details];
     if (selection.area === 'price') {
       const method = node('a', 'Versioned methodology API') as HTMLAnchorElement;
-      method.href = '/v1/explorer/oracle/methodology';
+      method.href = '/api/v1/explorer/oracle/methodology';
       details.append(method);
     }
     return elements;

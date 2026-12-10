@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve } from 'node:path';
+import { LotusProto, PROTOBUF_CONTENT_TYPE, fromHex, toHex } from '@lotus/chronik-client';
 import { chromium } from 'playwright';
 import { fixtureIdentity } from './connect-fixture.js';
 
@@ -11,19 +12,19 @@ const origin = `http://127.0.0.1:${port}`;
 const output = resolve(process.env.VASE_LIVE_OUT_DIR ?? 'dist-live');
 const identity = fixtureIdentity();
 const blockOne = Buffer.from(identity.checkpoint.hash, 'hex').reverse().toString('hex');
-const view = {
-  ...identity.explorer.binding,
-  generation: '1',
-  service_epoch: 'polish',
-  height: '2',
-  tip: identity.snapshot.snapshot.tip,
+const protoSnapshot = {
+  chainId: fromHex(identity.explorer.binding.chain_id),
+  genesis: fromHex(identity.explorer.binding.genesis),
+  profileId: fromHex(identity.explorer.binding.profile_id),
+  tip: fromHex(identity.snapshot.snapshot.tip),
+  height: 2n,
+  serviceEpoch: Buffer.from('polish0000000000', 'utf8'),
+  generation: 1n,
 };
-const observation = {
-  api_version: '1',
-  snapshot_token: 'polish-view',
-  snapshot: view,
-  coverage: { complete: true, scope: 'canonical_confirmed', from_height: '0', through_height: view.height },
-};
+const protoCoverage = { complete: true, scope: 'canonical_confirmed', fromHeight: 0n, throughHeight: 2n };
+const protoMeta = { snapshotToken: 'polish-view', snapshot: protoSnapshot, coverage: protoCoverage };
+const protoReply = (response, bytes) =>
+  response.writeHead(200, { 'content-type': PROTOBUF_CONTENT_TYPE }).end(Buffer.from(bytes));
 const types = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -49,39 +50,55 @@ const server = createServer(async (request, response) => {
     return response.writeHead(200, { 'content-type': types[extname(pathname)] ?? 'application/octet-stream' }).end(file);
   }
   if (pathname === '/node-profile') return json(response, identity);
-  if (pathname === '/chronik/v2/explorer/v1/blocks/by-height/1') {
-    return json(response, { ...observation, data: { height: '1', block_id: blockOne, status: 'confirmed' } });
-  }
-  if (/^\/chronik\/v2\/explorer\/v1\/branches\/(utxos|outputs)$/.test(pathname)) {
-    let text = '';
-    for await (const chunk of request) text += chunk;
-    const { any_branch: [root], page_size: pageSize } = JSON.parse(text);
-    if (pageSize === '1') {
-      return json(response, { ...observation, data: { exhausted: true, items: [], next_cursor: null } });
-    }
-    return json(response, {
-      ...observation,
-      data: {
-        exhausted: true,
-        next_cursor: null,
-        items: [{
-          record: {
-            txid: '24'.repeat(32),
-            out_idx: '0',
-            value: '50000000',
-            flags: '0',
-            token_id: '0'.repeat(64),
-            has_token: false,
-            has_state: false,
-            is_burn: false,
-            spend: null,
-            branches: [root],
-            paths: [['0']],
-            creation: { height: '1', block_id: blockOne, tx_index: '1' },
-          },
-        }],
+  if (pathname === '/api/v1/chronik/explorer/blocks/by-height/1') {
+    return protoReply(response, LotusProto.LotusBlockResponse.encode({
+      ...protoMeta,
+      block: {
+        summary: {
+          blockId: fromHex(blockOne), prevId: new Uint8Array(32), height: 1n,
+          time: 0n, size: 0n, txCount: 1, status: 'confirmed', confirmations: 2n,
+        },
+        headerWire: new Uint8Array(0), bodyAvailability: 'complete', finality: 'none',
       },
-    });
+    }).finish());
+  }
+  if (/^\/api\/v1\/chronik\/branches\/(utxos|outputs)$/.test(pathname)) {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const req = LotusProto.BranchQueryRequest.decode(Buffer.concat(chunks));
+    const root = toHex(req.anyBranch[0]);
+    if (req.pageSize === 1) {
+      return protoReply(response, LotusProto.BranchQueryResponse.encode({
+        ...protoMeta, exhausted: true, items: [], nextCursor: '', postingReads: 0n, work: 0n,
+      }).finish());
+    }
+    const txidBytes = fromHex('24'.repeat(32));
+    return protoReply(response, LotusProto.BranchQueryResponse.encode({
+      ...protoMeta,
+      exhausted: true,
+      nextCursor: '',
+      postingReads: 0n,
+      work: 0n,
+      items: [{
+        record: {
+          txid: txidBytes,
+          outIdx: 0,
+          value: 50000000n,
+          flags: 0,
+          tokenId: new Uint8Array(32),
+          hasToken: false,
+          hasState: false,
+          isBurn: false,
+          isLegacy: false,
+          stateRoot: new Uint8Array(32),
+          legacyScript: new Uint8Array(0),
+          branches: [fromHex(root)],
+          paths: [{ indices: [0] }],
+          creation: { height: 1n, blockId: fromHex(blockOne), txIndex: 1, txid: txidBytes, txhash: txidBytes },
+        },
+        matchingPositions: [0],
+      }],
+    }).finish());
   }
   response.writeHead(404).end();
 }).listen(port, '127.0.0.1');

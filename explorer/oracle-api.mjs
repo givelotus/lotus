@@ -79,8 +79,8 @@ async function loadDatasets(context, signal, asKnownAt, sourceRange=null, allRev
   if(allRevisions)query.set('revisions','all');
   const suffix=query.size?'?'+query:'';
   const [electricity,efficiency]=await Promise.all([
-    context.readStats('/v1/stats/sources/electricity'+suffix,signal),
-    context.readStats('/v1/stats/sources/efficiency'+suffix,signal),
+    context.readStats('/api/v1/stats/sources/electricity'+suffix,signal),
+    context.readStats('/api/v1/stats/sources/efficiency'+suffix,signal),
   ]);
   return datasets(electricity,efficiency);
 }
@@ -164,7 +164,7 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
     if(durable){
       const query=new URLSearchParams({from:range.from,to:range.to,interval});
       if(asKnownAt)query.set('as_known_at',asKnownAt);
-      const raw=await context.readStats('/v1/stats/economic?'+query,signal);
+      const raw=await context.readStats('/api/v1/stats/economic?'+query,signal);
       const validated=durableSeries(raw,context.identity,observation.snapshot,range);
       dataset=validated.sourceData;
       historyRevision=raw.revision;
@@ -186,7 +186,7 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
         const to=Math.floor(now/day)*day+day;
         const range={from:iso(to-day),to:iso(to),interval:'1d',limit:1};
         try{
-          const raw=await context.readStats('/v1/stats/economic?'+new URLSearchParams({from:range.from,to:range.to,interval:range.interval}),signal);
+          const raw=await context.readStats('/api/v1/stats/economic?'+new URLSearchParams({from:range.from,to:range.to,interval:range.interval}),signal);
           durableSeries(raw,context.identity,observation.snapshot,range);
           data.accounting={...data.accounting,history_revision:raw.revision,totals:raw.totals??null,scope:'genesis_reconciled_native_facts'};
         }catch(error){

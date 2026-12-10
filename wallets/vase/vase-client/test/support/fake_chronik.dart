@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
@@ -21,9 +20,10 @@ class FakeCoin {
   final int txIndex;
 }
 
-/// An in-memory Chronik with the `/v2/branches/utxos`, `/tx/:txid` and
-/// `/broadcast-tx` routes the wallet uses. Broadcast decodes the wire with
-/// the SDK, so a malformed transaction fails here as it would on a node.
+/// An in-memory Chronik with the bare-root `/status`, `/branches/outputs`,
+/// `/branches/utxos`, `/tx/:txid`, and `/broadcast-tx` binary Protobuf routes
+/// the wallet uses. Broadcast decodes the wire with the SDK, so a malformed
+/// transaction fails here as it would on a node.
 class FakeChronik {
   final confirmed = <FakeCoin>[];
   final mempool = <String, Tx>{};
@@ -37,6 +37,9 @@ class FakeChronik {
   String? rejectBroadcast;
   bool loseBroadcastResponse = false;
 
+  static const _regtestProfileId =
+      '79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96';
+
   late final client = ChronikV2Client(
     'http://chronik.invalid',
     client: MockClient(_handle),
@@ -45,112 +48,115 @@ class FakeChronik {
 
   Future<http.Response> _handle(http.Request req) async {
     final path = req.url.path;
-    if (path == '/v2/explorer/v1/status') {
-      final descriptor = network == V2Network.testnet
-          ? LotusPaymentCodeNetwork.testnet
-          : LotusPaymentCodeNetwork.regtest;
-      return http.Response(
-        jsonEncode({
-          'api_version': '1',
-          'ready': true,
-          'binding': {
-            'chain_id': descriptor.chainId,
-            'genesis': descriptor.genesisHash,
-          },
-          'capabilities': {'branches': true, 'outputs': true},
-        }),
-        200,
+    final descriptor = network == V2Network.testnet
+        ? LotusPaymentCodeNetwork.testnet
+        : LotusPaymentCodeNetwork.regtest;
+
+    if (path == '/status') {
+      final resp = LotusStatusResponse(
+        ready: true,
+        reason: 'ready',
+        binding: LotusBinding(
+          chainId: HEX.decode(descriptor.chainId),
+          genesis: HEX.decode(descriptor.genesisHash),
+          profileId: HEX.decode(_regtestProfileId),
+        ),
+        capabilities: LotusCapabilities(branches: true, outputs: true),
       );
+      return http.Response.bytes(resp.writeToBuffer(), 200);
     }
-    if (path == '/v2/explorer/v1/branches/outputs') {
-      final body = jsonDecode(req.body) as Map<String, dynamic>;
-      final roots = (body['any_branch'] as List).cast<String>();
-      return http.Response(
-        jsonEncode({
-          'snapshot_token': 'aabb',
-          'data': {
-            'items': [for (final root in roots) ...?explorerHistory[root]],
-            'exhausted': true,
-            'next_cursor': null,
-          },
-        }),
-        200,
+
+    if (path == '/branches/outputs') {
+      final body = BranchQueryRequest.fromBuffer(req.bodyBytes);
+      final roots = [for (final r in body.anyBranch) HEX.encode(r)];
+      final items = <BranchMatch>[
+        for (final root in roots)
+          for (final entry in explorerHistory[root] ?? const [])
+            _historyMapToMatch(entry),
+      ];
+      final resp = BranchQueryResponse(
+        snapshotToken: 'aabb',
+        items: items,
+        exhausted: true,
       );
+      return http.Response.bytes(resp.writeToBuffer(), 200);
     }
-    if (path == '/v2/explorer/v1/branches/utxos') {
-      if (req.url.queryParameters['snapshot_token'] != 'aabb') {
-        return http.Response(jsonEncode({'error': 'stale_snapshot'}), 409);
-      }
-      final body = jsonDecode(req.body) as Map<String, dynamic>;
-      final roots = {...(body['any_branch'] as List).cast<String>()};
-      requestedRoots.add(roots);
-      final descriptor = network == V2Network.testnet
-          ? LotusPaymentCodeNetwork.testnet
-          : LotusPaymentCodeNetwork.regtest;
-      return http.Response(
-        jsonEncode({
-          'api_version': '1',
-          'snapshot_token': 'aabb',
-          'snapshot': {
-            'chain_id': descriptor.chainId,
-            'genesis': descriptor.genesisHash,
-            'profile_id':
-                '79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96',
-            'tip': 'dd' * 32,
-            'height': '$tipHeight',
-          },
-          'coverage': {
-            'complete': true,
-            'scope': 'canonical_confirmed',
-            'from_height': '0',
-            'through_height': '$tipHeight',
-          },
-          'data': {
-            'items': [
-              for (final coin in confirmed)
-                if (coin.output.branches.any(
-                  (branch) => roots.contains(HEX.encode(branch)),
-                ))
-                  {'record': _explorerRecord(coin)},
-            ],
-            'exhausted': true,
-            'next_cursor': null,
-          },
-        }),
-        200,
-      );
-    }
-    if (path == '/v2/branches/utxos') {
-      if (failUtxos) {
-        return http.Response(jsonEncode({'error': 'unavailable'}), 503);
-      }
-      final body = jsonDecode(req.body) as Map<String, dynamic>;
-      final roots = {...(body['any_branch'] as List).cast<String>()};
-      requestedRoots.add(roots);
-      return http.Response(
-        jsonEncode({
-          'version': 2,
-          'confirmed_only': true,
-          'snapshot': {
-            'chain_id': '00' * 32,
-            'profile_id': '11' * 32,
-            'tip': 'dd' * 32,
-            'height': '$tipHeight',
-          },
-          'outputs': [
-            for (final c in confirmed)
-              if (roots.contains(HEX.encode(c.output.branches.single)))
-                {
-                  'record': _record(c),
-                  'matching_positions': [0],
-                },
+
+    if (path == '/branches/utxos') {
+      final snapshotToken = req.url.queryParameters['snapshot_token'];
+      if (snapshotToken != null) {
+        if (snapshotToken != 'aabb') {
+          return http.Response.bytes(
+            LotusError(
+              code: 'stale_snapshot',
+              message: 'snapshot expired',
+            ).writeToBuffer(),
+            409,
+          );
+        }
+        final body = BranchQueryRequest.fromBuffer(req.bodyBytes);
+        final roots = {for (final r in body.anyBranch) HEX.encode(r)};
+        requestedRoots.add(roots);
+        final resp = BranchQueryResponse(
+          snapshotToken: 'aabb',
+          snapshot: LotusSnapshot(
+            chainId: HEX.decode(descriptor.chainId),
+            genesis: HEX.decode(descriptor.genesisHash),
+            profileId: HEX.decode(_regtestProfileId),
+            tip: HEX.decode('dd' * 32),
+            height: Int64(tipHeight),
+            generation: Int64(1),
+          ),
+          coverage: LotusCoverage(
+            complete: true,
+            scope: 'canonical_confirmed',
+            fromHeight: Int64(0),
+            throughHeight: Int64(tipHeight),
+          ),
+          items: [
+            for (final coin in confirmed)
+              if (coin.output.branches.any(
+                (branch) => roots.contains(HEX.encode(branch)),
+              ))
+                BranchMatch(record: _record(coin), matchingPositions: [0]),
           ],
-          'cursor': null,
-          'generation': '1',
-        }),
-        200,
+          exhausted: true,
+        );
+        return http.Response.bytes(resp.writeToBuffer(), 200);
+      }
+
+      if (failUtxos) {
+        return http.Response.bytes(
+          LotusError(
+            code: 'unavailable',
+            message: 'indexer unavailable',
+          ).writeToBuffer(),
+          503,
+        );
+      }
+      final body = BranchQueryRequest.fromBuffer(req.bodyBytes);
+      final roots = {for (final r in body.anyBranch) HEX.encode(r)};
+      requestedRoots.add(roots);
+      final resp = BranchQueryResponse(
+        snapshotToken: 'aabb',
+        snapshot: LotusSnapshot(
+          chainId: HEX.decode('00' * 32),
+          genesis: HEX.decode(descriptor.genesisHash),
+          profileId: HEX.decode('11' * 32),
+          tip: HEX.decode('dd' * 32),
+          height: Int64(tipHeight),
+          generation: Int64(1),
+        ),
+        items: [
+          for (final c in confirmed)
+            if (roots.contains(HEX.encode(c.output.branches.single)))
+              BranchMatch(record: _record(c), matchingPositions: [0]),
+        ],
+        exhausted: true,
       );
+      return http.Response.bytes(resp.writeToBuffer(), 200);
     }
+
     if (path.startsWith('/tx/')) {
       final tx = mempool[path.substring(4)];
       if (tx == null) {
@@ -161,6 +167,7 @@ class FakeChronik {
       }
       return http.Response.bytes(tx.writeToBuffer(), 200);
     }
+
     if (path == '/broadcast-tx') {
       final wire = Uint8List.fromList(
         BroadcastTxRequest.fromBuffer(req.bodyBytes).rawTx,
@@ -188,46 +195,48 @@ class FakeChronik {
     return http.Response('not found', 404);
   }
 
-  static Map<String, Object?> _record(FakeCoin c) => {
-    'txid': HEX.encode(c.txid),
-    'out_idx': c.outIndex,
-    'flags': 0,
-    'value': '${c.output.value}',
-    'token_id': '00' * 32,
-    'branches': [HEX.encode(c.output.branches.single)],
-    'paths': [
-      [0],
-    ],
-    'creation': {
-      'block_id': 'bb' * 32,
-      'height': '${c.height}',
-      'tx_index': c.txIndex,
-      'txid': HEX.encode(c.txid),
-      'txhash': 'cc' * 32,
-    },
-    'spend': null,
-  };
+  static BranchMatch _historyMapToMatch(Map<String, Object?> entry) {
+    final rec = (entry['record'] as Map?) ?? const {};
+    final txidHex = rec['txid'] as String?;
+    final outIdxRaw = rec['out_idx'];
+    final outIdx = outIdxRaw is int
+        ? outIdxRaw
+        : outIdxRaw is String
+        ? int.tryParse(outIdxRaw) ?? 0
+        : 0;
+    final branches = (rec['branches'] as List? ?? const [])
+        .cast<String>()
+        .map(HEX.decode)
+        .toList();
+    return BranchMatch(
+      record: LotusOutputRecord(
+        txid: txidHex == null ? const [] : HEX.decode(txidHex),
+        outIdx: outIdx,
+        isBurn: rec['is_burn'] == true,
+        branches: branches,
+      ),
+    );
+  }
 
-  static Map<String, Object?> _explorerRecord(FakeCoin c) => {
-    'txid': HEX.encode(c.txid),
-    'out_idx': '${c.outIndex}',
-    'flags': '0',
-    'has_token': false,
-    'has_state': false,
-    'is_burn': false,
-    'value': '${c.output.value}',
-    'token_id': '0' * 64,
-    'branches': [for (final branch in c.output.branches) HEX.encode(branch)],
-    'paths': [
-      for (final path in c.output.paths) [for (final value in path) '$value'],
-    ],
-    'creation': {
-      'block_id': 'bb' * 32,
-      'height': '${c.height}',
-      'tx_index': '${c.txIndex}',
-    },
-    'spend': null,
-  };
+  static LotusOutputRecord _record(FakeCoin c) => LotusOutputRecord(
+    txid: c.txid,
+    outIdx: c.outIndex,
+    flags: 0,
+    hasToken: false,
+    hasState: false,
+    isBurn: false,
+    value: Int64.parseInt('${c.output.value}'),
+    tokenId: List.filled(32, 0),
+    branches: [for (final branch in c.output.branches) branch],
+    paths: [for (final path in c.output.paths) LotusBranchPath(indices: path)],
+    creation: LotusTxLocation(
+      blockId: HEX.decode('bb' * 32),
+      height: Int64(c.height),
+      txIndex: c.txIndex,
+      txid: c.txid,
+      txhash: HEX.decode('cc' * 32),
+    ),
+  );
 
   static Tx pbTx(
     List<int> txid,

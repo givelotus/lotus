@@ -267,27 +267,27 @@ async function gateway(request, response, next, origin, account, handleMining) {
     return;
   }
   if (testnetProfileId && (request.url.startsWith('/connect.html')
-      || (!paymentMarker && request.url.startsWith('/chronik/')))) {
+      || (!paymentMarker && request.url.startsWith('/api/v1/chronik/')))) {
     send(response, 404, { error: 'This testnet preview serves network status only.' });
     return;
   }
   if (handleMining && await handleMining(request, response)) return;
-  if (request.url.startsWith('/api/')) {
-    await proxySharedAccount(request, response, account);
-    return;
-  }
-  if (!request.url.startsWith('/chronik/')) {
+  if (!request.url.startsWith('/api/v1/chronik/')) {
+    if (request.url.startsWith('/api/')) {
+      await proxySharedAccount(request, response, account);
+      return;
+    }
     next();
     return;
   }
 
-  const path = request.url.slice('/chronik'.length);
+  const path = request.url.slice('/api/v1/chronik'.length);
   const read = request.method === 'GET' &&
-    ((!hosted && /^\/(?:block\/[01]|v2\/status)$/.test(path))
-      || /^\/(?:tx\/[0-9a-f]{64}|v2\/explorer\/v1\/(?:status|blocks\/by-height\/[0-9]{1,10}))$/.test(path)
-      || /^\/v2\/explorer\/v1\/transactions\/by-id\/[0-9a-f]{64}\?snapshot_token=[0-9a-f]{1,2048}$/.test(path));
-  const nativeBranch = /^\/v2\/explorer\/v1\/branches\/(?:outputs|utxos)(?:\?snapshot_token=[0-9a-f]{1,2048})?$/.test(path);
-  const query = request.method === 'POST' && (nativeBranch || (!hosted && /^\/v2\/branches\/(?:outputs|utxos)$/.test(path)));
+    ((!hosted && /^\/block\/[01]$/.test(path))
+      || /^\/(?:tx\/[0-9a-f]{64}|status|explorer\/blocks\/by-height\/[0-9]{1,10}(?:\?snapshot_token=[A-Za-z0-9_-]{1,2048})?)$/.test(path)
+      || /^\/explorer\/transactions\/by-id\/[0-9a-f]{64}\?snapshot_token=[A-Za-z0-9_-]{1,2048}$/.test(path));
+  const query = request.method === 'POST'
+    && /^\/branches\/(?:outputs|utxos)(?:\?snapshot_token=[A-Za-z0-9_-]{1,2048})?$/.test(path);
   const broadcast = request.method === 'POST' && path === '/broadcast-tx'
     && allowQualifiedBroadcast(accountRuntime);
   const cors = extensionCorsHeaders(request);
@@ -295,18 +295,19 @@ async function gateway(request, response, next, origin, account, handleMining) {
     send(response, 404, { error: 'Chronik route unavailable in the lab.' }, cors);
     return;
   }
-  const contentType = request.headers['content-type']?.split(';')[0];
+  const contentType = request.headers['content-type']?.split(';')[0]?.trim();
   const allowedOrigin = request.headers.origin === origin || isBrowserExtensionOrigin(request.headers.origin);
   if (!read && (!allowedOrigin
-      || (query ? contentType !== 'application/json' : contentType !== 'application/x-protobuf'))) {
+      || (query ? !['application/x-protobuf', 'application/json'].includes(contentType)
+        : contentType !== 'application/x-protobuf'))) {
     send(response, 403, { error: 'Invalid lab origin or content type.' }, cors);
     return;
   }
   let body;
   if (!read) {
     try {
-      body = await requestBody(request, query ? nativeBranch ? MAX_NATIVE_BRANCH_BODY_BYTES : 2_048 : 16_384);
-      if (query && !validBranchQuery(body, nativeBranch)) throw new Error('Invalid branch query.');
+      body = await requestBody(request, query ? MAX_NATIVE_BRANCH_BODY_BYTES : 16_384);
+      if (query && !validBranchQuery(body, contentType)) throw new Error('Invalid branch query.');
     } catch {
       send(response, 400, { error: 'Invalid lab request body.' }, cors);
       return;
@@ -315,14 +316,20 @@ async function gateway(request, response, next, origin, account, handleMining) {
   try {
     if (broadcast) await checkIdentity();
     const signal = AbortSignal.timeout(10_000);
+    const upstreamHeaders = {};
+    const accept = request.headers.accept?.split(',')[0]?.split(';')[0]?.trim();
+    if (accept && ['application/x-protobuf', 'application/json', '*/*'].includes(accept)) {
+      upstreamHeaders.accept = accept;
+    }
+    if (!read) upstreamHeaders['content-type'] = contentType;
     const fetchFromNode = () => fetchChronik(path, {
       method: request.method,
       body,
-      headers: read ? undefined : { 'content-type': contentType },
+      headers: Object.keys(upstreamHeaders).length ? upstreamHeaders : undefined,
       redirect: 'error',
       signal,
     });
-    const nativeIndexRead = (read && path.startsWith('/v2/explorer/v1/')) || (query && nativeBranch);
+    const nativeIndexRead = (read && (path === '/status' || path.startsWith('/explorer/'))) || query;
     const upstream = nativeIndexRead ? await retryNativeIndexRead(fetchFromNode, signal) : await fetchFromNode();
     const payload = Buffer.from(await upstream.arrayBuffer());
     response.writeHead(upstream.status, {
@@ -373,7 +380,7 @@ async function stageSiteGateway(request, response, next, account) {
     await proxySharedAccount(request, response, account);
     return;
   }
-  if (!['GET', 'HEAD'].includes(request.method) || request.url.startsWith('/chronik/')) {
+  if (!['GET', 'HEAD'].includes(request.method)) {
     send(response, 404, { error: 'Private qualification route unavailable.' });
     return;
   }
