@@ -285,6 +285,47 @@ useHead({
       <h2 id="why-not-bitcoin">{{ t('whyLotus.whyNotBitcoin.heading') }}</h2>
       <p>{{ t('whyLotus.whyNotBitcoin.intro') }}</p>
 
+      <div class="btc-realworld-card">
+        <p class="eyebrow">{{ t('tourPage.s3.eyebrow') }}</p>
+        <h3>{{ t('tourPage.s3.title') }}</h3>
+        <p class="btc-realworld-lead">{{ t('tourPage.s3.lead') }}</p>
+        <p class="btc-realworld-prompt">{{ t('tourPage.s3.prompt') }}</p>
+        <div class="btc-bar-list">
+          <div class="btc-bar-row">
+            <div class="btc-bar-meta">
+              <span>{{ t('tourPage.s3.barTrial') }}</span>
+              <strong>~20%</strong>
+            </div>
+            <div class="btc-bar-track">
+              <div class="btc-bar-fill btc-bar-fill--muted" style="width: 20%" />
+            </div>
+          </div>
+          <div class="btc-bar-row">
+            <div class="btc-bar-meta">
+              <span>{{ t('tourPage.s3.barActive') }}</span>
+              <strong>~1.5%</strong>
+            </div>
+            <div class="btc-bar-track">
+              <div class="btc-bar-fill btc-bar-fill--warn" style="width: 3%" />
+            </div>
+          </div>
+          <div class="btc-bar-row">
+            <div class="btc-bar-meta">
+              <span>{{ t('tourPage.s3.barHoard') }}</span>
+              <strong>~98%</strong>
+            </div>
+            <div class="btc-bar-track">
+              <div class="btc-bar-fill btc-bar-fill--blue" style="width: 98%" />
+            </div>
+          </div>
+        </div>
+        <p class="btc-realworld-citation">{{ t('tourPage.s3.citation') }}</p>
+        <p class="btc-realworld-takeaway">{{ t('tourPage.s3.takeaway') }}</p>
+        <p class="btc-realworld-link">
+          <NuxtLink :to="lp('/bitcoin-economics/')">{{ t('tourPage.s3.deepLink') }}</NuxtLink>
+        </p>
+      </div>
+
       <ol class="protocol-changes">
         <LotusCard as="li" class="change-card">
           <h3>1. Removing the ~7 TPS throughput ceiling &amp; fee spikes (unified <code>cu</code> parabolic pricing)</h3>
@@ -770,6 +811,74 @@ useHead({
   margin-bottom: 0.55rem;
   font-size: 1.25rem;
 }
+.btc-realworld-card {
+  margin: 1.5rem 0 2rem;
+  padding: clamp(1.25rem, 2.5vw, 1.75rem);
+  border: 1px solid #d9c0e0;
+  border-radius: 1rem;
+  background: linear-gradient(160deg, #ffffff 30%, #faf5fc);
+}
+
+.btc-realworld-card h3 {
+  margin: 0.15rem 0 0.5rem;
+  font-size: 1.25rem;
+  color: #2f1137;
+}
+
+.btc-realworld-lead,
+.btc-realworld-takeaway {
+  margin: 0 0 0.85rem;
+  line-height: 1.55;
+}
+
+.btc-realworld-prompt {
+  margin: 0 0 0.75rem;
+  font-weight: 700;
+  font-size: 0.94rem;
+  color: #3b1644;
+}
+
+.btc-bar-list {
+  display: grid;
+  gap: 0.7rem;
+  margin-bottom: 0.85rem;
+}
+
+.btc-bar-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.92rem;
+  margin-bottom: 0.25rem;
+}
+
+.btc-bar-track {
+  height: 0.65rem;
+  border-radius: 999px;
+  background: #ede4f1;
+  overflow: hidden;
+}
+
+.btc-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.btc-bar-fill--muted { background: #9b88a6; }
+.btc-bar-fill--warn { background: #d55e00; }
+.btc-bar-fill--blue { background: #1768a1; }
+
+.btc-realworld-citation {
+  margin: 0 0 0.85rem;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.btc-realworld-link {
+  margin: 0;
+  font-weight: 700;
+}
+
 .why-not-bitcoin {
   margin: 2.5rem 0;
 }

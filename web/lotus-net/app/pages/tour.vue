@@ -45,7 +45,6 @@ useSeoMeta({
 const SLIDE_IDS = [
   "diagnosis",
   "credit-money",
-  "bitcoin",
   "lotus",
   "tipping-point",
   "join",
@@ -141,9 +140,9 @@ onMounted(() => {
     scheduleSlide1Autoplay();
   } else if (currentSlide.value === 1) {
     scheduleSlide2Autoplay();
-  } else if (currentSlide.value === 3) {
+  } else if (currentSlide.value === 2) {
     scheduleSlide4Autoplay();
-  } else if (currentSlide.value === 4) {
+  } else if (currentSlide.value === 3) {
     scheduleSlide5Autoplay();
   }
 });
@@ -396,7 +395,7 @@ function scheduleSlide4Autoplay() {
   stopSlide4Play();
   slide4StartDelay = setTimeout(() => {
     slide4StartDelay = null;
-    if (currentSlide.value === 3 && slide4Year.value < 10) {
+    if (currentSlide.value === 2 && slide4Year.value < 10) {
       startSlide4Play();
     }
   }, 450);
@@ -501,7 +500,7 @@ function scheduleSlide5Autoplay() {
   stopSlide5Play();
   slide5StartDelay = setTimeout(() => {
     slide5StartDelay = null;
-    if (currentSlide.value === 4 && slide5Year.value < 2087) {
+    if (currentSlide.value === 3 && slide5Year.value < 2087) {
       startSlide5Play();
     }
   }, 450);
@@ -608,9 +607,9 @@ watch(currentSlide, (idx) => {
     scheduleSlide1Autoplay();
   } else if (idx === 1 && slide2Year.value < 2025) {
     scheduleSlide2Autoplay();
-  } else if (idx === 3 && slide4Year.value < 10) {
+  } else if (idx === 2 && slide4Year.value < 10) {
     scheduleSlide4Autoplay();
-  } else if (idx === 4 && slide5Year.value < 2087) {
+  } else if (idx === 3 && slide5Year.value < 2087) {
     scheduleSlide5Autoplay();
   }
 });
@@ -1000,54 +999,8 @@ watch(currentSlide, (idx) => {
       </p>
     </section>
 
-    <!-- SLIDE 3: Why Bitcoin Stalled at the Coffee Shop -->
+    <!-- SLIDE 3: How Lotus Fixes It (Live Demand-Surge Coffee-Price Chart + 3 Rules) -->
     <section v-else-if="currentSlide === 2" class="tour-slide">
-      <p class="tour-eyebrow">{{ t("tourPage.s3.eyebrow") }}</p>
-      <h1 class="tour-h1">{{ t("tourPage.s3.title") }}</h1>
-      <p class="tour-lead">{{ t("tourPage.s3.lead") }}</p>
-
-      <div class="tour-widget">
-        <p class="tour-widget-prompt">{{ t("tourPage.s3.prompt") }}</p>
-        <div class="tour-bar-list">
-          <div class="tour-bar-row">
-            <div class="tour-bar-meta">
-              <span>{{ t("tourPage.s3.barTrial") }}</span>
-              <strong>~20%</strong>
-            </div>
-            <div class="tour-bar-track">
-              <div class="tour-bar-fill tour-bar-fill--muted" style="width: 20%" />
-            </div>
-          </div>
-          <div class="tour-bar-row">
-            <div class="tour-bar-meta">
-              <span>{{ t("tourPage.s3.barActive") }}</span>
-              <strong>~1.5%</strong>
-            </div>
-            <div class="tour-bar-track">
-              <div class="tour-bar-fill tour-bar-fill--warn" style="width: 3%" />
-            </div>
-          </div>
-          <div class="tour-bar-row">
-            <div class="tour-bar-meta">
-              <span>{{ t("tourPage.s3.barHoard") }}</span>
-              <strong>~98%</strong>
-            </div>
-            <div class="tour-bar-track">
-              <div class="tour-bar-fill tour-bar-fill--blue" style="width: 98%" />
-            </div>
-          </div>
-        </div>
-        <p class="tour-citation">{{ t("tourPage.s3.citation") }}</p>
-      </div>
-
-      <p class="tour-takeaway">{{ t("tourPage.s3.takeaway") }}</p>
-      <p class="tour-deep-link">
-        <NuxtLink :to="lp('/bitcoin-economics/')">{{ t("tourPage.s3.deepLink") }}</NuxtLink>
-      </p>
-    </section>
-
-    <!-- SLIDE 4: How Lotus Fixes It (Live Demand-Surge Coffee-Price Chart + 3 Rules) -->
-    <section v-else-if="currentSlide === 3" class="tour-slide">
       <p class="tour-eyebrow">{{ t("tourPage.s4.eyebrow") }}</p>
       <h1 class="tour-h1">{{ t("tourPage.s4.title") }}</h1>
       <p class="tour-lead">{{ t("tourPage.s4.lead") }}</p>
@@ -1195,13 +1148,15 @@ watch(currentSlide, (idx) => {
         </p>
       </div>
 
-      <p class="tour-deep-link">
+      <p class="tour-deep-link tour-deep-link--split">
         <NuxtLink :to="lp('/economic-rapture/')">{{ t("tourPage.s4.deepLink") }}</NuxtLink>
+        <span aria-hidden="true">·</span>
+        <NuxtLink :to="`${lp('/why-lotus/')}#why-not-bitcoin`">{{ t("whyLotus.cta.whyNotBitcoin") }} →</NuxtLink>
       </p>
     </section>
 
-    <!-- SLIDE 5: Can Honest Money Actually Win? (Live Tipping-Point Slider) -->
-    <section v-else-if="currentSlide === 4" class="tour-slide">
+    <!-- SLIDE 4: Can Honest Money Actually Win? (Live Tipping-Point Slider) -->
+    <section v-else-if="currentSlide === 3" class="tour-slide">
       <p class="tour-eyebrow">{{ t("tourPage.s5.eyebrow") }}</p>
       <h1 class="tour-h1">{{ t("tourPage.s5.title") }}</h1>
       <p class="tour-lead">{{ t("tourPage.s5.lead") }}</p>
@@ -1999,6 +1954,14 @@ watch(currentSlide, (idx) => {
   font-weight: 600;
   line-height: 1.55;
   color: #241b2b;
+}
+
+.tour-deep-link--split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 0.75rem;
 }
 
 .tour-deep-link {
