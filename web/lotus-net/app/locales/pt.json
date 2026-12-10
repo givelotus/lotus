@@ -143,14 +143,16 @@
       "eyebrow": "Grátis para participar · Minere no seu próprio computador · Sem aporte inicial",
       "headingPrefix": "O dinheiro é o que ",
       "headingEmphasis": "fazemos dele.",
-      "tagline": "Dinheiro digital aberto e ponto a ponto que não pode ser impresso, congelado nem interrompido.",
+      "tagline": "Transforme seu notebook em uma máquina de dinheiro que só você controla. Dinheiro digital aberto ponto a ponto—R$ 0 para começar.",
       "missionHeading": "Você não falhou — o sistema falhou com você.",
-      "promise": "Você trabalha em tempo integral, faz tudo certo e ainda se preocupa em fechar as contas no fim do mês — enquanto quem está mais perto da impressora de dinheiro compra tudo pela frente. Nosso sistema financeiro é viciado na origem: as grandes finanças imprimem e ficam com o dinheiro novo primeiro — enriquecendo a si mesmas e aos amigos — enquanto você se esgota em dois empregos. O motivo pelo qual não haverá mudança é que quem tem tudo a perder com a mudança detém todo o poder. E quem tem tudo a ganhar com a mudança não tem poder nenhum. O Lotus nos devolve o poder.",
+      "promise": "Você trabalha 40 horas por semana e ainda confere o aplicativo do banco antes de comprar comida. Quem está perto da impressora de dinheiro nunca precisa fazer isso. Nosso sistema financeiro é viciado na origem: as grandes finanças imprimem e ficam com o dinheiro novo primeiro — enriquecendo a si mesmas e aos amigos — enquanto você se esgota em dois empregos. O motivo pelo qual não haverá mudança é que quem tem tudo a perder com a mudança detém todo o poder. E quem tem tudo a ganhar com a mudança não tem poder nenhum. O Lotus nos devolve o poder.",
       "promise2": "O Bitcoin nos deu as ferramentas para recusar um sistema econômico injusto, mas Satoshi desapareceu antes de concluí-lo. Em vez de trazer liberdade, o próprio Bitcoin foi cooptado pelos poderes financeiros que controlam os sistemas atuais. O Lotus conclui a visão de Satoshi: a ideia de que quaisquer duas pessoas possam transacionar sem intermediários e de que ninguém ocupe uma posição privilegiada sobre como o dinheiro novo é criado. Zero pré-mineração, zero capital de risco, zero aporte inicial: desta vez você não precisa de riqueza herdada nem acesso a Wall Street para chegar cedo. Quem chega com tempo, atenção, um computador e disposição para usar e construir de verdade — jovens excluídos de um futuro e pessoas no Sul Global excluídas das finanças ocidentais — são os primeiros detentores. Quando isso virar a balança, não será apenas \"pagamentos melhores\": será uma transferência pacífica de riqueza, geracional e global, de baixo para cima, tirando poder da classe que imprime dinheiro e devolvendo-o a quem realmente apareceu e construiu. Minere suas próprias moedas no seu próprio computador, use-as com quem você confia e construa algo que não pode ser impresso, congelado nem interrompido.",
       "ctaWallet": "Carteira Vase",
       "ctaWhy": "Por que Lotus?",
       "ctaDevelopers": "Para desenvolvedores",
-      "ctaTour": "Faça o tour de 2 minutos →"
+      "ctaTour": "Faça o tour de 2 minutos →",
+      "launchBanner": "Lançamento da mainnet: 21 dez 2026 (20:50 UTC · Solstício de inverno) · Teste hoje a testnet pública",
+      "ctaMineVase": "Minere grátis no Vase (~5 min) →"
     },
     "founder": {
       "role": "Fundador do Lotus",
@@ -165,9 +167,9 @@
       "everyone": {
         "label": "Todos",
         "eyebrow": "Grátis para entrar · Minere no seu PC · Zero aporte inicial",
-        "tagline": "Dinheiro digital aberto e ponto a ponto que não pode ser impresso, congelado nem interrompido.",
+        "tagline": "Transforme seu notebook em uma máquina de dinheiro que só você controla. Dinheiro digital aberto ponto a ponto—R$ 0 para começar.",
         "missionHeading": "Você não falhou — o sistema falhou com você.",
-        "promise": "Você trabalha em tempo integral, faz tudo certo e ainda se preocupa em fechar as contas no fim do mês — enquanto quem está mais perto da impressora de dinheiro compra tudo pela frente. Nosso sistema financeiro é viciado na origem: as grandes finanças imprimem e ficam com o dinheiro novo primeiro — enriquecendo a si mesmas e aos amigos — enquanto você se esgota em dois empregos. O motivo pelo qual não haverá mudança é que quem tem tudo a perder com a mudança detém todo o poder. E quem tem tudo a ganhar com a mudança não tem poder nenhum. O Lotus nos devolve o poder.",
+        "promise": "Você trabalha 40 horas por semana e ainda confere o aplicativo do banco antes de comprar comida. Quem está perto da impressora de dinheiro nunca precisa fazer isso. Nosso sistema financeiro é viciado na origem: as grandes finanças imprimem e ficam com o dinheiro novo primeiro — enriquecendo a si mesmas e aos amigos — enquanto você se esgota em dois empregos. O motivo pelo qual não haverá mudança é que quem tem tudo a perder com a mudança detém todo o poder. E quem tem tudo a ganhar com a mudança não tem poder nenhum. O Lotus nos devolve o poder.",
         "promise2": "O Bitcoin nos deu as ferramentas para recusar um sistema econômico injusto, mas Satoshi desapareceu antes de concluí-lo. Em vez de trazer liberdade, o próprio Bitcoin foi cooptado pelos poderes financeiros que controlam os sistemas atuais. O Lotus conclui a visão de Satoshi: a ideia de que quaisquer duas pessoas possam transacionar sem intermediários e de que ninguém ocupe uma posição privilegiada sobre como o dinheiro novo é criado. Zero pré-mineração, zero capital de risco, zero aporte inicial: desta vez você não precisa de riqueza herdada nem acesso a Wall Street para chegar cedo. Quem chega com tempo, atenção, um computador e disposição para usar e construir de verdade — jovens excluídos de um futuro e pessoas no Sul Global excluídas das finanças ocidentais — são os primeiros detentores. Quando isso virar a balança, não será apenas \"pagamentos melhores\": será uma transferência pacífica de riqueza, geracional e global, de baixo para cima, tirando poder da classe que imprime dinheiro e devolvendo-o a quem realmente apareceu e construiu. Minere suas próprias moedas no seu próprio computador, use-as com quem você confia e construa algo que não pode ser impresso, congelado nem interrompido."
       },
       "builders": {
@@ -277,7 +279,7 @@
         "title": "Um horizonte mais longo para famílias, comunidades e o planeta",
         "body": "O dinheiro-dívida força um consumo excessivo sem fim movido a crédito, produtos descartáveis feitos para quebrar e extração desesperada de curto prazo. Proof-of-Work ancora o dinheiro à realidade física. Quando as pessoas param de trabalhar em dois empregos só para pagar o aluguel e pôr comida na mesa, famílias jantam juntas, constroem coisas feitas para durar, a criminalidade cai, guerras intermináveis financiadas por dívida perdem o cheque em branco e as pessoas realmente cuidam do ar limpo, da água e da terra."
       },
-      "joinLine": "Queremos você conosco — sua participação é essencial para cumprir a missão."
+      "joinLine": "Não precisamos de um milhão de espectadores. Precisamos dos primeiros 300 que construam isso. Um deles pode ser você."
     },
     "products": {
       "heading": "Pague e converse — sem intermediários.",
@@ -362,7 +364,7 @@
     "labs": {
       "heading": "Teste a matemática você mesmo",
       "more": "Abrir laboratório de competição →",
-      "intro": "Não acredite apenas na nossa palavra. Execute três simulações econômicas de código aberto no seu navegador — incluindo cenários honestos em que o Lotus não atinge o ponto de virada.",
+      "intro": "Não acredite na nossa palavra. Rode você mesmo nossas 3 simulações monetárias. Dados reais de 7 países. Incluímos até cenários em que o Lotus falha.",
       "credit": {
         "eyebrow": "Lab de 400 famílias",
         "title": "Por que o dinheiro-crédito prende em dívidas",
@@ -381,6 +383,11 @@
         "body": "Comece hoje em 0% de XPI. Ajuste a inflação, a resistência das pessoas em mudar de hábito e a velocidade de adesão de novos usuários para ver quando o comércio cotidiano vira — e quando a moeda fiduciária resiste.",
         "cta": "Abrir lab de competição →"
       }
+    },
+    "closing": {
+      "line": "Nunca pedimos um único dólar. Sem pré-mineração, sem VCs, sem taxa de entrada. Você minera, você guarda as chaves.",
+      "sub": "A mainnet entra no ar no solstício de inverno—21 de dezembro de 2026 às 20:50 UTC. Abra o Vase hoje e comece a minerar na testnet pública em ~5 minutos.",
+      "ctaMine": "Começar a minerar grátis no Vase (~5 min) →"
     }
   },
   "whyLotus": {
@@ -585,7 +592,9 @@
       "nodeLink": "executar um nó",
       "requestReview": "Solicitar XPI pela sua conta de revisão",
       "tradeLink": "Experimente uma troca direta com seu grupo",
-      "tradeAfter": " assim que seu saldo chegar."
+      "tradeAfter": " assim que seu saldo chegar.",
+      "ctaMineVase": "Minerar no Vase (~5 min) →",
+      "vaseMineNote": "Abre o Vase no seu navegador. Crie sua carteira e o minerador abre automaticamente na tela seguinte (ou acesse Mais → Minerar quando quiser)."
     },
     "step3": {
       "title": "Envie um pagamento a um amigo (ou acompanhe a liquidação)",

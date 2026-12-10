@@ -198,7 +198,16 @@ function clearShippingProfile() {
 watch(() => props.checkpoint, () => { void refreshCustomerProfile(); }, { immediate: true });
 const entry = window.location.hash;
 const reportedPaymentId = /^#payments=([0-9a-f]{64})$/i.exec(entry)?.[1].toLowerCase() ?? '';
-const screen = ref(entry === '#payments' || reportedPaymentId ? 'history' : 'home');
+const screen = ref(
+  entry === '#mine' && miningEnabled
+    ? 'mine'
+    : entry === '#payments' || reportedPaymentId
+      ? 'history'
+      : 'home',
+);
+if (screen.value === 'mine') {
+  miningVisited.value = true;
+}
 const balance = ref();
 const immatureBalance = ref(0n);
 const balanceFresh = ref(false);

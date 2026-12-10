@@ -143,14 +143,16 @@
       "eyebrow": "Gratuit à rejoindre · Minez sur votre ordinateur · Zéro mise de départ",
       "headingPrefix": "La monnaie est ce que ",
       "headingEmphasis": "nous en faisons.",
-      "tagline": "Une monnaie numérique ouverte et pair à pair qu’on ne peut ni imprimer, ni geler, ni arrêter.",
+      "tagline": "Transformez votre ordinateur portable en planche à billets que vous seul contrôlez. Espèces numériques pair-à-pair ouvertes—0 € pour démarrer.",
       "missionHeading": "Vous n’avez pas échoué : c’est le système qui vous a trahi.",
-      "promise": "Vous travaillez à plein temps, vous faites tout correctement, et pourtant vous vous demandez encore comment boucler les fins de mois — pendant que ceux qui sont le plus près de la planche à billets rachètent tout ce qui passe. Notre système financier est truqué à la racine : la haute finance imprime la nouvelle monnaie et se l’attribue en premier — s’enrichissant avec ses proches — pendant que vous vous épuisez sur deux emplois. S’il n’y a aucun changement, c’est parce que ceux qui ont tout à perdre au changement détiennent tout le pouvoir. Et ceux qui ont tout à gagner au changement n’en détiennent aucun. Lotus nous rend ce pouvoir.",
+      "promise": "Vous travaillez 40 heures par semaine et vérifiez encore votre appli bancaire avant de faire vos courses. Ceux qui sont près de la planche à billets ne le font jamais. Notre système financier est truqué à la racine : la haute finance imprime la nouvelle monnaie et se l’attribue en premier — s’enrichissant avec ses proches — pendant que vous vous épuisez sur deux emplois. S’il n’y a aucun changement, c’est parce que ceux qui ont tout à perdre au changement détiennent tout le pouvoir. Et ceux qui ont tout à gagner au changement n’en détiennent aucun. Lotus nous rend ce pouvoir.",
       "promise2": "Bitcoin nous a donné les outils pour refuser un système économique injuste, mais Satoshi a disparu avant de l’achever. Au lieu d’offrir la liberté, Bitcoin lui-même a été récupéré par les puissances financières qui contrôlent les systèmes existants. Lotus achève la vision de Satoshi : l’idée que deux personnes quelconques puissent échanger sans intermédiaire et que personne n’occupe une position privilégiée sur la création de nouvelle monnaie. Zéro préminage, zéro capital-risque, zéro mise de départ : cette fois, vous n’avez besoin ni d’héritage ni d’accès à Wall Street pour arriver tôt. Ceux qui viennent avec du temps, de l’attention, un ordinateur et la volonté de l’utiliser et de le bâtir vraiment — les jeunes privés d’avenir et les habitants du Sud global exclus de la finance occidentale — sont les premiers détenteurs. Quand la balance basculera, il ne s’agira pas seulement de « meilleurs paiements », mais d’un transfert de richesse pacifique, générationnel et mondial, par la base, hors des mains de la classe qui imprime la monnaie et de retour vers ceux qui se sont réellement mobilisés pour le construire. Minez vos propres pièces sur votre propre ordinateur, utilisez-les avec les personnes en qui vous avez confiance et bâtissez quelque chose qu’on ne peut ni imprimer, ni geler, ni arrêter.",
       "ctaWallet": "Portefeuille Vase",
       "ctaWhy": "Pourquoi Lotus ?",
       "ctaDevelopers": "Pour les développeurs",
-      "ctaTour": "Faire le tour en 2 minutes →"
+      "ctaTour": "Faire le tour en 2 minutes →",
+      "launchBanner": "Lancement du mainnet le 21 déc. 2026 (20:50 UTC · Solstice d'hiver) · Essayez le testnet public aujourd'hui",
+      "ctaMineVase": "Miner gratuitement dans Vase (~5 min) →"
     },
     "founder": {
       "role": "Fondateur de Lotus",
@@ -165,9 +167,9 @@
       "everyone": {
         "label": "Tout le monde",
         "eyebrow": "Gratuit · Minez sur votre PC · Zéro mise de départ",
-        "tagline": "Une monnaie numérique ouverte et pair à pair qu’on ne peut ni imprimer, ni geler, ni arrêter.",
+        "tagline": "Transformez votre ordinateur portable en planche à billets que vous seul contrôlez. Espèces numériques pair-à-pair ouvertes—0 € pour démarrer.",
         "missionHeading": "Vous n’avez pas échoué : c’est le système qui vous a trahi.",
-        "promise": "Vous travaillez à plein temps, vous faites tout correctement, et pourtant vous vous demandez encore comment boucler les fins de mois — pendant que ceux qui sont le plus près de la planche à billets rachètent tout ce qui passe. Notre système financier est truqué à la racine : la haute finance imprime la nouvelle monnaie et se l’attribue en premier — s’enrichissant avec ses proches — pendant que vous vous épuisez sur deux emplois. S’il n’y a aucun changement, c’est parce que ceux qui ont tout à perdre au changement détiennent tout le pouvoir. Et ceux qui ont tout à gagner au changement n’en détiennent aucun. Lotus nous rend ce pouvoir.",
+        "promise": "Vous travaillez 40 heures par semaine et vérifiez encore votre appli bancaire avant de faire vos courses. Ceux qui sont près de la planche à billets ne le font jamais. Notre système financier est truqué à la racine : la haute finance imprime la nouvelle monnaie et se l’attribue en premier — s’enrichissant avec ses proches — pendant que vous vous épuisez sur deux emplois. S’il n’y a aucun changement, c’est parce que ceux qui ont tout à perdre au changement détiennent tout le pouvoir. Et ceux qui ont tout à gagner au changement n’en détiennent aucun. Lotus nous rend ce pouvoir.",
         "promise2": "Bitcoin nous a donné les outils pour refuser un système économique injuste, mais Satoshi a disparu avant de l’achever. Au lieu d’offrir la liberté, Bitcoin lui-même a été récupéré par les puissances financières qui contrôlent les systèmes existants. Lotus achève la vision de Satoshi : l’idée que deux personnes quelconques puissent échanger sans intermédiaire et que personne n’occupe une position privilégiée sur la création de nouvelle monnaie. Zéro préminage, zéro capital-risque, zéro mise de départ : cette fois, vous n’avez besoin ni d’héritage ni d’accès à Wall Street pour arriver tôt. Ceux qui viennent avec du temps, de l’attention, un ordinateur et la volonté de l’utiliser et de le bâtir vraiment — les jeunes privés d’avenir et les habitants du Sud global exclus de la finance occidentale — sont les premiers détenteurs. Quand la balance basculera, il ne s’agira pas seulement de « meilleurs paiements », mais d’un transfert de richesse pacifique, générationnel et mondial, par la base, hors des mains de la classe qui imprime la monnaie et de retour vers ceux qui se sont réellement mobilisés pour le construire. Minez vos propres pièces sur votre propre ordinateur, utilisez-les avec les personnes en qui vous avez confiance et bâtissez quelque chose qu’on ne peut ni imprimer, ni geler, ni arrêter."
       },
       "builders": {
@@ -277,7 +279,7 @@
         "title": "Un horizon plus long pour les familles, les communautés et la planète",
         "body": "La monnaie-dette impose une surconsommation sans fin à crédit, des objets jetables conçus pour casser et une extraction désespérée à court terme. Le Proof-of-Work ancre la monnaie dans la réalité physique. Quand les gens cessent de cumuler deux emplois juste pour payer le loyer et remplir le frigo, les familles dînent ensemble, construisent des biens faits pour durer, la criminalité recule, les guerres interminables financées par la dette perdent leur chèque en blanc et chacun reprend soin de l’air pur, de l’eau et de la terre."
       },
-      "joinLine": "Nous voulons que vous nous rejoigniez : votre participation est essentielle pour accomplir la mission."
+      "joinLine": "Nous n’avons pas besoin d’un million de spectateurs. Nous avons besoin des 300 premiers bâtisseurs. L’un d’eux pourrait être vous."
     },
     "products": {
       "heading": "Payez et parlez — sans intermédiaires.",
@@ -362,7 +364,7 @@
     "labs": {
       "heading": "Vérifiez les mathématiques vous-même",
       "more": "Ouvrir le labo de concurrence →",
-      "intro": "Ne nous croyez pas sur parole. Lancez trois simulations économiques open source dans votre navigateur, y compris des scénarios honnêtes où Lotus ne bascule pas.",
+      "intro": "Ne nous croyez pas sur parole. Lancez vous-même nos 3 simulations monétaires. Données réelles de 7 pays. Nous avons même prévu des scénarios où Lotus échoue.",
       "credit": {
         "eyebrow": "Labo 400 ménages",
         "title": "Pourquoi la monnaie-crédit piège dans la dette",
@@ -381,6 +383,11 @@
         "body": "Partez aujourd’hui de 0 % de XPI. Ajustez l’inflation, la ténacité des habitudes et la vitesse d’arrivée des nouveaux venus pour voir quand les échanges quotidiens basculent — et quand la monnaie fiduciaire résiste.",
         "cta": "Lancer le labo concurrence →"
       }
+    },
+    "closing": {
+      "line": "Nous ne demandons jamais un seul dollar. Zéro pré-minage, zéro VC, zéro mise de départ. Vous minez, vous détenez les clés.",
+      "sub": "Le mainnet démarre au solstice d'hiver—le 21 décembre 2026 à 20:50 UTC. Ouvrez Vase aujourd'hui pour miner sur le testnet public en ~5 minutes.",
+      "ctaMine": "Commencer à miner gratuitement dans Vase (~5 min) →"
     }
   },
   "whyLotus": {
@@ -585,7 +592,9 @@
       "nodeLink": "exécuter un nœud",
       "requestReview": "Demander des XPI depuis votre compte d’évaluation",
       "tradeLink": "Essayer un échange direct avec votre groupe",
-      "tradeAfter": " dès que votre solde arrive."
+      "tradeAfter": " dès que votre solde arrive.",
+      "ctaMineVase": "Miner dans Vase (~5 min) →",
+      "vaseMineNote": "Ouvre Vase dans votre navigateur. Créez votre portefeuille et le mineur s'ouvre automatiquement sur l'écran suivant (ou via Plus → Miner à tout moment)."
     },
     "step3": {
       "title": "Envoyez un paiement à un ami (ou suivez sa confirmation)",

@@ -143,14 +143,16 @@
       "eyebrow": "Gratis bergabung · Tambang di komputer sendiri · Tanpa modal awal",
       "headingPrefix": "Uang adalah apa yang ",
       "headingEmphasis": "kita buat sendiri.",
-      "tagline": "Uang tunai digital terbuka dan peer-to-peer yang tidak dapat dicetak, dibekukan, atau dihentikan.",
+      "tagline": "Ubah laptop Anda menjadi mesin cetak uang yang hanya Anda kendalikan. Uang tunai digital peer-to-peer terbuka—Rp0 untuk mulai.",
       "missionHeading": "Bukan Anda yang gagal—sistemnya yang mengecewakan Anda.",
-      "promise": "Anda bekerja penuh waktu, melakukan segalanya dengan benar, tetapi tetap cemas apakah uang cukup sampai akhir bulan—sementara orang-orang yang paling dekat dengan mesin cetak uang memborong segalanya. Sistem keuangan kita sendiri sudah dicurangi: lembaga keuangan besar mencetak dan mengambil uang baru terlebih dahulu—memperkaya diri mereka dan lingkaran mereka—sementara Anda kehabisan tenaga bekerja di dua pekerjaan. Alasan tidak akan ada perubahan adalah karena mereka yang akan rugi dari perubahan memegang seluruh kekuasaan. Dan mereka yang akan diuntungkan dari perubahan tidak memiliki kekuasaan sama sekali. Lotus mengembalikan kekuasaan itu kepada kita.",
+      "promise": "Anda bekerja 40 jam seminggu tetapi masih mengecek aplikasi bank sebelum membeli kebutuhan pokok. Orang-orang di dekat mesin cetak uang tidak pernah melakukannya. Sistem keuangan kita sendiri sudah dicurangi: lembaga keuangan besar mencetak dan mengambil uang baru terlebih dahulu—memperkaya diri mereka dan lingkaran mereka—sementara Anda kehabisan tenaga bekerja di dua pekerjaan. Alasan tidak akan ada perubahan adalah karena mereka yang akan rugi dari perubahan memegang seluruh kekuasaan. Dan mereka yang akan diuntungkan dari perubahan tidak memiliki kekuasaan sama sekali. Lotus mengembalikan kekuasaan itu kepada kita.",
       "promise2": "Bitcoin memberi kita alat untuk menolak sistem ekonomi yang tidak adil, tetapi Satoshi menghilang sebelum sistem itu tuntas. Alih-alih membawa kebebasan, Bitcoin sendiri dikooptasi oleh kekuatan finansial yang mengendalikan sistem lama. Lotus menuntaskan visi Satoshi—gagasan bahwa dua orang mana pun harus bisa bertransaksi tanpa perantara, dan tidak seorang pun boleh duduk di posisi istimewa atas penciptaan uang baru. Nol pre-mine, nol VC, nol biaya masuk: kali ini Anda tidak butuh kekayaan warisan atau akses Wall Street untuk masuk lebih awal. Orang-orang yang hadir membawa waktu, perhatian, komputer, dan kemauan untuk benar-benar menggunakan serta membangunnya—kaum muda yang masa depannya kian tak terjangkau, dan masyarakat di Global South yang terkunci dari keuangan Barat—adalah pemegang awalnya. Ketika ini membalikkan keadaan, ini bukan sekadar “pembayaran yang lebih baik”—melainkan pemindahan kekayaan antargenerasi dan global secara damai dari bawah ke atas, menjauh dari kelas pencetak uang dan kembali kepada mereka yang benar-benar hadir dan membangunnya. Tambang koin Anda sendiri di komputer Anda sendiri, gunakan bersama orang-orang yang Anda percaya, dan bangun sesuatu yang tidak dapat dicetak, dibekukan, atau dihentikan.",
       "ctaWallet": "Dompet Vase",
       "ctaWhy": "Mengapa Lotus?",
       "ctaDevelopers": "Untuk Pengembang",
-      "ctaTour": "Ikuti Tur 2 Menit →"
+      "ctaTour": "Ikuti Tur 2 Menit →",
+      "launchBanner": "Mainnet meluncur 21 Des 2026 (20:50 UTC · Titik Balik Musim Dingin) · Coba testnet publik hari ini",
+      "ctaMineVase": "Tambang Gratis di Vase (~5 mnt) →"
     },
     "founder": {
       "role": "Pendiri Lotus",
@@ -165,9 +167,9 @@
       "everyone": {
         "label": "Semua Orang",
         "eyebrow": "Gratis bergabung · Tambang di PC · Nol biaya masuk",
-        "tagline": "Uang tunai digital terbuka dan peer-to-peer yang tidak dapat dicetak, dibekukan, atau dihentikan.",
+        "tagline": "Ubah laptop Anda menjadi mesin cetak uang yang hanya Anda kendalikan. Uang tunai digital peer-to-peer terbuka—Rp0 untuk mulai.",
         "missionHeading": "Bukan Anda yang gagal—sistemnya yang mengecewakan Anda.",
-        "promise": "Anda bekerja penuh waktu, melakukan segalanya dengan benar, tetapi tetap cemas apakah uang cukup sampai akhir bulan—sementara orang-orang yang paling dekat dengan mesin cetak uang memborong segalanya. Sistem keuangan kita sendiri sudah dicurangi: lembaga keuangan besar mencetak dan mengambil uang baru terlebih dahulu—memperkaya diri mereka dan lingkaran mereka—sementara Anda kehabisan tenaga bekerja di dua pekerjaan. Alasan tidak akan ada perubahan adalah karena mereka yang akan rugi dari perubahan memegang seluruh kekuasaan. Dan mereka yang akan diuntungkan dari perubahan tidak memiliki kekuasaan sama sekali. Lotus mengembalikan kekuasaan itu kepada kita.",
+        "promise": "Anda bekerja 40 jam seminggu tetapi masih mengecek aplikasi bank sebelum membeli kebutuhan pokok. Orang-orang di dekat mesin cetak uang tidak pernah melakukannya. Sistem keuangan kita sendiri sudah dicurangi: lembaga keuangan besar mencetak dan mengambil uang baru terlebih dahulu—memperkaya diri mereka dan lingkaran mereka—sementara Anda kehabisan tenaga bekerja di dua pekerjaan. Alasan tidak akan ada perubahan adalah karena mereka yang akan rugi dari perubahan memegang seluruh kekuasaan. Dan mereka yang akan diuntungkan dari perubahan tidak memiliki kekuasaan sama sekali. Lotus mengembalikan kekuasaan itu kepada kita.",
         "promise2": "Bitcoin memberi kita alat untuk menolak sistem ekonomi yang tidak adil, tetapi Satoshi menghilang sebelum sistem itu tuntas. Alih-alih membawa kebebasan, Bitcoin sendiri dikooptasi oleh kekuatan finansial yang mengendalikan sistem lama. Lotus menuntaskan visi Satoshi—gagasan bahwa dua orang mana pun harus bisa bertransaksi tanpa perantara, dan tidak seorang pun boleh duduk di posisi istimewa atas penciptaan uang baru. Nol pre-mine, nol VC, nol biaya masuk: kali ini Anda tidak butuh kekayaan warisan atau akses Wall Street untuk masuk lebih awal. Orang-orang yang hadir membawa waktu, perhatian, komputer, dan kemauan untuk benar-benar menggunakan serta membangunnya—kaum muda yang masa depannya kian tak terjangkau, dan masyarakat di Global South yang terkunci dari keuangan Barat—adalah pemegang awalnya. Ketika ini membalikkan keadaan, ini bukan sekadar “pembayaran yang lebih baik”—melainkan pemindahan kekayaan antargenerasi dan global secara damai dari bawah ke atas, menjauh dari kelas pencetak uang dan kembali kepada mereka yang benar-benar hadir dan membangunnya. Tambang koin Anda sendiri di komputer Anda sendiri, gunakan bersama orang-orang yang Anda percaya, dan bangun sesuatu yang tidak dapat dicetak, dibekukan, atau dihentikan."
       },
       "builders": {
@@ -277,7 +279,7 @@
         "title": "Cakrawala lebih panjang bagi keluarga, komunitas, dan bumi",
         "body": "Uang-utang memaksa konsumsi berlebih berbasis kredit tanpa henti, barang sekali pakai yang dirancang agar cepat rusak, dan eksploitasi jangka pendek yang putus asa. Proof-of-Work menambatkan uang pada realitas fisik. Ketika orang tidak lagi harus menjalani dua pekerjaan sekadar untuk membayar sewa dan makan, keluarga makan malam bersama, membangun hal-hal yang tahan lama, kejahatan menurun, perang tanpa akhir yang dibiayai utang kehilangan cek kosongnya, dan orang-orang benar-benar merawat udara bersih, air, dan tanah."
       },
-      "joinLine": "Kami ingin Anda bergabung—partisipasi Anda sangat menentukan keberhasilan misi ini."
+      "joinLine": "Kami tidak butuh sejuta penonton. Kami butuh 300 orang pertama yang membangunnya. Salah satunya bisa jadi Anda."
     },
     "products": {
       "heading": "Bayar dan berbicara—tanpa penjaga gerbang.",
@@ -362,7 +364,7 @@
     "labs": {
       "heading": "Uji sendiri matematikanya",
       "more": "Buka lab kompetisi 3 mata uang →",
-      "intro": "Jangan sekadar percaya kata kami. Jalankan tiga simulasi ekonomi sumber terbuka di browser Anda—termasuk skenario jujur saat Lotus gagal mencapai titik balik.",
+      "intro": "Jangan langsung percaya kami. Jalankan sendiri 3 simulasi uang kami. Data nyata dari 7 negara. Kami bahkan menyertakan preset saat Lotus gagal.",
       "credit": {
         "eyebrow": "Lab 400 Rumah Tangga",
         "title": "Mengapa Uang Kredit Menjebak dalam Utang",
@@ -381,6 +383,11 @@
         "body": "Mulai hari ini di 0% XPI. Sesuaikan inflasi, seberapa keras orang bertahan pada kebiasaan, dan seberapa cepat pendatang baru bergabung untuk melihat kapan perdagangan harian berbalik—dan kapan fiat bertahan.",
         "cta": "Jalankan Lab Kompetisi Mata Uang →"
       }
+    },
+    "closing": {
+      "line": "Kami tidak pernah meminta sepeser pun. Tanpa pre-mine, tanpa VC, tanpa modal awal. Anda yang menambang, Anda yang memegang kuncinya.",
+      "sub": "Mainnet meluncur pada Titik Balik Musim Dingin—21 Desember 2026 pukul 20:50 UTC. Buka Vase hari ini untuk menambang di testnet publik dalam ~5 menit.",
+      "ctaMine": "Mulai Tambang Gratis di Vase (~5 mnt) →"
     }
   },
   "whyLotus": {
@@ -585,7 +592,9 @@
       "nodeLink": "menjalankan node",
       "requestReview": "Minta XPI dari akun peninjauan Anda",
       "tradeLink": "Coba transaksi langsung dengan grup Anda",
-      "tradeAfter": " setelah saldo Anda masuk."
+      "tradeAfter": " setelah saldo Anda masuk.",
+      "ctaMineVase": "Tambang di Vase (~5 mnt) →",
+      "vaseMineNote": "Membuka Vase di browser Anda. Buat dompet Anda, lalu penambang browser otomatis terbuka di layar berikutnya (atau buka Lainnya → Tambang kapan saja)."
     },
     "step3": {
       "title": "Kirim pembayaran ke teman (atau saksikan penyelesaiannya)",

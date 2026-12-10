@@ -143,14 +143,16 @@
       "eyebrow": "Tham gia miễn phí · Đào trên máy tính của bạn · Không cần bỏ vốn",
       "headingPrefix": "Tiền tệ do chính ",
       "headingEmphasis": "chúng ta định nghĩa.",
-      "tagline": "Tiền mặt kỹ thuật số mở, ngang hàng—không thể bị in thêm, đóng băng hay ngăn chặn.",
+      "tagline": "Biến laptop của bạn thành máy in tiền chỉ mình bạn kiểm soát. Tiền mặt số ngang hàng mở—0 USD để bắt đầu.",
       "missionHeading": "Bạn không hề thất bại—chính hệ thống đã phản bội bạn.",
-      "promise": "Bạn làm việc toàn thời gian, làm mọi thứ đúng quy củ, vậy mà vẫn lo lắng không biết có đủ trang trải cuối tháng không—trong khi những kẻ đứng sát máy in tiền gom sạch mọi thứ trong tầm mắt. Bản thân hệ thống tài chính của chúng ta bị gian lận: giới tài chính lớn tự in và nhận tiền mới đầu tiên—làm giàu cho chính họ và bạn bè—còn bạn kiệt sức với hai công việc. Lý do không có gì thay đổi là vì những kẻ sẽ mất lợi ích nếu thay đổi đang nắm toàn bộ quyền lực. Còn những người được lợi từ sự thay đổi lại không có chút quyền lực nào. Lotus trả lại quyền lực đó cho chúng ta.",
+      "promise": "Bạn làm việc 40 giờ mỗi tuần mà vẫn phải mở app ngân hàng kiểm tra số dư trước khi đi chợ. Những người đứng gần máy in tiền không bao giờ phải làm vậy. Bản thân hệ thống tài chính của chúng ta bị gian lận: giới tài chính lớn tự in và nhận tiền mới đầu tiên—làm giàu cho chính họ và bạn bè—còn bạn kiệt sức với hai công việc. Lý do không có gì thay đổi là vì những kẻ sẽ mất lợi ích nếu thay đổi đang nắm toàn bộ quyền lực. Còn những người được lợi từ sự thay đổi lại không có chút quyền lực nào. Lotus trả lại quyền lực đó cho chúng ta.",
       "promise2": "Bitcoin đã trao cho chúng ta công cụ để từ chối một hệ thống kinh tế bất công, nhưng Satoshi biến mất trước khi nó hoàn thiện. Thay vì mang lại tự do, chính Bitcoin lại bị các thế lực tài chính kiểm soát hệ thống cũ thâu tóm. Lotus hoàn thành tầm nhìn của Satoshi—ý tưởng rằng bất kỳ hai người nào cũng có thể giao dịch mà không cần trung gian, và không ai được ngồi ở vị trí đặc quyền để quyết định cách tiền mới được tạo ra. Không đào trước, không VC, không cần bỏ vốn mua vào: lần này bạn không cần tài sản thừa kế hay cửa vào Phố Wall để trở thành người đi sớm. Những người góp mặt bằng thời gian, sự chú tâm, một chiếc máy tính và thiện chí thực sự sử dụng, xây dựng—những người trẻ bị đẩy ra khỏi tương lai, và người dân ở Nam bán cầu bị khóa ngoài hệ thống tài chính phương Tây—chính là những người nắm giữ đầu tiên. Khi cán cân đảo chiều, đây không chỉ là “thanh toán tốt hơn”—mà là một cuộc chuyển dịch tài sản hòa bình từ dưới lên, xuyên thế hệ và toàn cầu, rời khỏi tầng lớp in tiền để trở về tay những người thực sự có mặt và xây dựng nó. Hãy tự đào đồng tiền của bạn trên chính máy tính của mình, dùng nó với những người bạn tin tưởng, và xây dựng thứ gì đó không thể bị in thêm, đóng băng hay ngăn chặn.",
       "ctaWallet": "Ví Vase",
       "ctaWhy": "Vì sao chọn Lotus?",
       "ctaDevelopers": "Dành cho nhà phát triển",
-      "ctaTour": "Tham quan 2 phút →"
+      "ctaTour": "Tham quan 2 phút →",
+      "launchBanner": "Mainnet ra mắt 21/12/2026 (20:50 UTC · Đông chí) · Dùng thử testnet công khai ngay hôm nay",
+      "ctaMineVase": "Đào miễn phí trên Vase (~5 phút) →"
     },
     "founder": {
       "role": "Nhà sáng lập Lotus",
@@ -165,9 +167,9 @@
       "everyone": {
         "label": "Mọi người",
         "eyebrow": "Tham gia miễn phí · Đào trên PC · Không cần bỏ vốn",
-        "tagline": "Tiền mặt kỹ thuật số mở, ngang hàng—không thể bị in thêm, đóng băng hay ngăn chặn.",
+        "tagline": "Biến laptop của bạn thành máy in tiền chỉ mình bạn kiểm soát. Tiền mặt số ngang hàng mở—0 USD để bắt đầu.",
         "missionHeading": "Bạn không hề thất bại—chính hệ thống đã phản bội bạn.",
-        "promise": "Bạn làm việc toàn thời gian, làm mọi thứ đúng quy củ, vậy mà vẫn lo lắng không biết có đủ trang trải cuối tháng không—trong khi những kẻ đứng sát máy in tiền gom sạch mọi thứ trong tầm mắt. Bản thân hệ thống tài chính của chúng ta bị gian lận: giới tài chính lớn tự in và nhận tiền mới đầu tiên—làm giàu cho chính họ và bạn bè—còn bạn kiệt sức với hai công việc. Lý do không có gì thay đổi là vì những kẻ sẽ mất lợi ích nếu thay đổi đang nắm toàn bộ quyền lực. Còn những người được lợi từ sự thay đổi lại không có chút quyền lực nào. Lotus trả lại quyền lực đó cho chúng ta.",
+        "promise": "Bạn làm việc 40 giờ mỗi tuần mà vẫn phải mở app ngân hàng kiểm tra số dư trước khi đi chợ. Những người đứng gần máy in tiền không bao giờ phải làm vậy. Bản thân hệ thống tài chính của chúng ta bị gian lận: giới tài chính lớn tự in và nhận tiền mới đầu tiên—làm giàu cho chính họ và bạn bè—còn bạn kiệt sức với hai công việc. Lý do không có gì thay đổi là vì những kẻ sẽ mất lợi ích nếu thay đổi đang nắm toàn bộ quyền lực. Còn những người được lợi từ sự thay đổi lại không có chút quyền lực nào. Lotus trả lại quyền lực đó cho chúng ta.",
         "promise2": "Bitcoin đã trao cho chúng ta công cụ để từ chối một hệ thống kinh tế bất công, nhưng Satoshi biến mất trước khi nó hoàn thiện. Thay vì mang lại tự do, chính Bitcoin lại bị các thế lực tài chính kiểm soát hệ thống cũ thâu tóm. Lotus hoàn thành tầm nhìn của Satoshi—ý tưởng rằng bất kỳ hai người nào cũng có thể giao dịch mà không cần trung gian, và không ai được ngồi ở vị trí đặc quyền để quyết định cách tiền mới được tạo ra. Không đào trước, không VC, không cần bỏ vốn mua vào: lần này bạn không cần tài sản thừa kế hay cửa vào Phố Wall để trở thành người đi sớm. Những người góp mặt bằng thời gian, sự chú tâm, một chiếc máy tính và thiện chí thực sự sử dụng, xây dựng—những người trẻ bị đẩy ra khỏi tương lai, và người dân ở Nam bán cầu bị khóa ngoài hệ thống tài chính phương Tây—chính là những người nắm giữ đầu tiên. Khi cán cân đảo chiều, đây không chỉ là “thanh toán tốt hơn”—mà là một cuộc chuyển dịch tài sản hòa bình từ dưới lên, xuyên thế hệ và toàn cầu, rời khỏi tầng lớp in tiền để trở về tay những người thực sự có mặt và xây dựng nó. Hãy tự đào đồng tiền của bạn trên chính máy tính của mình, dùng nó với những người bạn tin tưởng, và xây dựng thứ gì đó không thể bị in thêm, đóng băng hay ngăn chặn."
       },
       "builders": {
@@ -277,7 +279,7 @@
         "title": "Một tầm nhìn dài hơn cho gia đình, cộng đồng và hành tinh",
         "body": "Tiền nợ ép buộc sự tiêu dùng quá mức bằng tín dụng, đồ dùng một lần sản xuất để sớm hỏng và sự vắt kiệt ngắn hạn tuyệt vọng. Proof-of-Work neo đồng tiền vào thực tại vật lý. Khi con người không còn phải làm hai việc chỉ để trả tiền thuê nhà và mua thức ăn, các gia đình ăn tối cùng nhau, làm ra những thứ bền lâu, tội phạm giảm xuống, những cuộc chiến vô tận nuôi bằng nợ mất đi tấm séc trắng, và con người thực sự chăm lo cho không khí sạch, nguồn nước và đất đai."
       },
-      "joinLine": "Chúng tôi muốn bạn cùng tham gia—sự góp mặt của bạn mang tính quyết định để hoàn thành sứ mệnh này."
+      "joinLine": "Chúng tôi không cần một triệu người đứng xem. Chúng tôi cần 300 người đầu tiên cùng xây dựng. Một trong số đó có thể là bạn."
     },
     "products": {
       "heading": "Thanh toán và trò chuyện—không qua kẻ gác cổng.",
@@ -362,7 +364,7 @@
     "labs": {
       "heading": "Tự kiểm chứng bài toán",
       "more": "Mở phòng thí nghiệm cạnh tranh →",
-      "intro": "Đừng chỉ nghe chúng tôi nói. Hãy chạy ba mô phỏng kinh tế mã nguồn mở ngay trên trình duyệt—bao gồm cả những kịch bản trung thực nơi Lotus không thể đạt điểm bùng phát.",
+      "intro": "Đừng tin lời chúng tôi. Tự chạy 3 mô phỏng tiền tệ của chúng tôi. Dữ liệu thực từ 7 quốc gia. Chúng tôi thậm chí đã tạo sẵn các kịch bản mà Lotus thất bại.",
       "credit": {
         "eyebrow": "Mô phỏng 400 hộ gia đình",
         "title": "Vì sao tiền tín dụng tạo bẫy nợ",
@@ -381,6 +383,11 @@
         "body": "Bắt đầu hôm nay từ 0% XPI. Điều chỉnh lạm phát, mức độ bám chặt thói quen của mọi người và tốc độ người mới tham gia để thấy khi nào giao dịch hằng ngày đảo chiều—và khi nào tiền pháp định vẫn giữ thế.",
         "cta": "Mở phòng thí nghiệm cạnh tranh →"
       }
+    },
+    "closing": {
+      "line": "Chúng tôi không bao giờ xin bạn một đồng nào. Không đào trước, không quỹ VC, không phí tham gia. Bạn tự đào, bạn tự giữ khóa.",
+      "sub": "Mainnet ra mắt vào tiết Đông chí—21/12/2026 lúc 20:50 UTC. Mở Vase ngay hôm nay để đào trên testnet công khai chỉ trong ~5 phút.",
+      "ctaMine": "Bắt đầu đào miễn phí trên Vase (~5 phút) →"
     }
   },
   "whyLotus": {
@@ -585,7 +592,9 @@
       "nodeLink": "chạy một node",
       "requestReview": "Yêu cầu XPI từ tài khoản đánh giá của bạn",
       "tradeLink": "Thử giao dịch trực tiếp với nhóm của bạn",
-      "tradeAfter": " ngay khi số dư về ví."
+      "tradeAfter": " ngay khi số dư về ví.",
+      "ctaMineVase": "Đào trên Vase (~5 phút) →",
+      "vaseMineNote": "Mở Vase trực tiếp trên trình duyệt. Tạo ví của bạn và màn hình đào sẽ tự động mở ngay bước tiếp theo (hoặc vào Thêm → Đào bất cứ lúc nào)."
     },
     "step3": {
       "title": "Gửi thanh toán cho bạn bè (hoặc xem giao dịch hoàn tất)",
