@@ -220,10 +220,6 @@ useSeoMeta({
       <p class="what-comes-join">
         <strong>{{ t('home.whatComes.joinLine') }}</strong>
       </p>
-      <div class="actions what-comes-actions">
-        <a class="button" :href="vaseMineUrl" target="_blank" rel="noopener noreferrer">{{ t('home.closing.ctaMine') }}</a>
-        <NuxtLink class="text-cta" :to="lp('/tour/')">{{ t('home.hero.ctaTour') }}</NuxtLink>
-      </div>
       <figure class="historical-quote">
         <blockquote>“{{ t(`home.quotes.${currentLensMeta.closingQuote.key}.text`) }}”</blockquote>
         <figcaption><a :href="currentLensMeta.closingQuote.wiki" target="_blank" rel="noopener noreferrer"><strong>{{ t(`home.quotes.${currentLensMeta.closingQuote.key}.author`) }}</strong></a> · {{ t(`home.quotes.${currentLensMeta.closingQuote.key}.source`) }}</figcaption>
@@ -265,21 +261,18 @@ useSeoMeta({
       <div class="labs-grid">
         <article class="lab-card">
           <p class="lab-eyebrow">{{ t('home.labs.credit.eyebrow') }}</p>
-          <h3>{{ t('home.labs.credit.title') }}</h3>
+          <h3><NuxtLink class="card-title-link" :to="lp('/credit-money/')">{{ t('home.labs.credit.title') }}</NuxtLink></h3>
           <p class="lab-body">{{ t('home.labs.credit.body') }}</p>
-          <NuxtLink class="lab-cta" :to="lp('/credit-money/')">{{ t('home.labs.credit.cta') }}</NuxtLink>
         </article>
         <article class="lab-card">
           <p class="lab-eyebrow">{{ t('home.labs.bitcoin.eyebrow') }}</p>
-          <h3>{{ t('home.labs.bitcoin.title') }}</h3>
+          <h3><NuxtLink class="card-title-link" :to="lp('/bitcoin-economics/')">{{ t('home.labs.bitcoin.title') }}</NuxtLink></h3>
           <p class="lab-body">{{ t('home.labs.bitcoin.body') }}</p>
-          <NuxtLink class="lab-cta" :to="lp('/bitcoin-economics/')">{{ t('home.labs.bitcoin.cta') }}</NuxtLink>
         </article>
         <article class="lab-card lab-card--featured">
           <p class="lab-eyebrow">{{ t('home.labs.competition.eyebrow') }}</p>
-          <h3>{{ t('home.labs.competition.title') }}</h3>
+          <h3><NuxtLink class="card-title-link" :to="lp('/currency-competition/')">{{ t('home.labs.competition.title') }}</NuxtLink></h3>
           <p class="lab-body">{{ t('home.labs.competition.body') }}</p>
-          <NuxtLink class="lab-cta" :to="lp('/currency-competition/')">{{ t('home.labs.competition.cta') }}</NuxtLink>
         </article>
       </div>
     </section>
@@ -293,8 +286,6 @@ useSeoMeta({
             <p class="card-subtitle">{{ t('home.products.vase.subtitle') }}</p>
           </div>
           <p class="card-body">{{ t('home.products.vase.body') }}</p>
-          <a v-if="config.publicWallet" :href="config.publicWallet">{{ t('home.products.vase.cta') }}</a>
-          <NuxtLink v-else :to="lp('/wallets/#vase')">{{ t('home.products.vase.cta') }}</NuxtLink>
         </article>
         <article>
           <div class="card-head">
@@ -302,7 +293,6 @@ useSeoMeta({
             <p class="card-subtitle">{{ t('home.products.rapture.subtitle') }}</p>
           </div>
           <p class="card-body">{{ t('home.products.rapture.body') }}</p>
-          <NuxtLink :to="lp('/rapture/')">{{ t('home.products.rapture.cta') }}</NuxtLink>
         </article>
       </div>
     </section>
@@ -316,11 +306,10 @@ useSeoMeta({
       <div class="ecosystem-grid">
         <article class="ecosystem-card">
           <div class="card-head">
-            <h3>LearnGains</h3>
+            <h3><a class="card-title-link" href="https://learngains.com" target="_blank" rel="noopener noreferrer">LearnGains ↗</a></h3>
             <p class="card-subtitle">{{ t('home.ecosystem.learngains.subtitle') }}</p>
           </div>
           <p class="card-body">{{ t('home.ecosystem.learngains.body') }}</p>
-          <a href="https://learngains.com" target="_blank" rel="noopener noreferrer">{{ t('home.ecosystem.learngains.cta') }}</a>
         </article>
         <article class="ecosystem-card">
           <div class="card-head">
@@ -913,6 +902,20 @@ useSeoMeta({
   font-size: 1.12rem;
   line-height: 1.3;
   color: #221c25;
+}
+
+.card-title-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: #c5aac9;
+  text-underline-offset: 0.16em;
+  text-decoration-thickness: 1.5px;
+}
+
+.card-title-link:hover,
+.card-title-link:focus-visible {
+  color: var(--purple);
+  text-decoration-color: currentColor;
 }
 
 .lab-body {
