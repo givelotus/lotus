@@ -12,6 +12,38 @@ const config = useRuntimeConfig().public
 const vaseUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/live.html')
 const vaseMineUrl = computed(() => `${vaseUrl.value}#mine`)
 const explorerUrl = computed(() => config.publicExplorer || 'https://explorer.lotus.net/')
+
+// Winter Solstice mainnet launch: 2026-12-21T20:50:00Z (Unix 1797886200)
+const SOLSTICE_LAUNCH_MS = 1797886200 * 1000
+const solsticeCountdown = ref('')
+let solsticeTimer = null
+function updateSolsticeCountdown() {
+  const diff = SOLSTICE_LAUNCH_MS - Date.now()
+  if (diff <= 0) {
+    solsticeCountdown.value = ''
+    if (solsticeTimer) {
+      clearInterval(solsticeTimer)
+      solsticeTimer = null
+    }
+    return
+  }
+  const totalSeconds = Math.floor(diff / 1000)
+  const days = Math.floor(totalSeconds / 86400)
+  const hours = String(Math.floor((totalSeconds % 86400) / 3600)).padStart(2, '0')
+  const minutes = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, '0')
+  const seconds = String(totalSeconds % 60).padStart(2, '0')
+  solsticeCountdown.value = `${days}d ${hours}h ${minutes}m ${seconds}s`
+}
+onMounted(() => {
+  updateSolsticeCountdown()
+  solsticeTimer = setInterval(updateSolsticeCountdown, 1000)
+})
+onBeforeUnmount(() => {
+  if (solsticeTimer) {
+    clearInterval(solsticeTimer)
+    solsticeTimer = null
+  }
+})
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 const canJoin = computed(() => config.publicCitizens || (localReview.value && config.memberPilot))
 
@@ -110,7 +142,10 @@ useSeoMeta({
       </div>
       <div class="hero-stage">
         <div class="hero-text">
-          <p class="solstice-pill">{{ t('home.hero.launchBanner') }}</p>
+          <p class="solstice-pill">
+            <span>{{ t('home.hero.launchBanner') }}</span>
+            <span v-if="solsticeCountdown" class="solstice-countdown" aria-live="off">· {{ solsticeCountdown }}</span>
+          </p>
           <p class="eyebrow hero-eyebrow">{{ t(`home.lenses.${activeLens}.eyebrow`) }}</p>
           <h1>{{ t('home.hero.headingPrefix') }}<em>{{ t('home.hero.headingEmphasis') }}</em></h1>
           <p class="hero-tagline">{{ t(`home.lenses.${activeLens}.tagline`) }}</p>
@@ -298,59 +333,6 @@ useSeoMeta({
       </div>
     </section>
 
-    <section class="next bridge-section" aria-labelledby="next-step-heading">
-      <p class="eyebrow">{{ t('home.bridge.eyebrow') }}</p>
-      <h2 id="next-step-heading">{{ t('home.bridge.heading') }}</h2>
-      <p class="why-intro">{{ t('home.bridge.intro') }}</p>
-      <div class="why-grid">
-        <article class="why-card">
-          <p class="eyebrow">{{ t('home.bridge.try.eyebrow') }}</p>
-          <h3>{{ t('home.bridge.try.title') }}</h3>
-          <p>{{ t('home.bridge.try.body') }}</p>
-          <div class="bridge-links">
-            <NuxtLink class="text-cta" :to="lp('/get-started/')">{{ t('home.bridge.try.ctaStart') }} →</NuxtLink>
-            <NuxtLink :to="lp('/downloads/')">{{ t('home.resources.downloads') }}</NuxtLink>
-          </div>
-        </article>
-        <article class="why-card">
-          <p class="eyebrow">{{ t('home.bridge.build.eyebrow') }}</p>
-          <h3>{{ t('home.bridge.build.title') }}</h3>
-          <p>{{ t('home.bridge.build.body') }}</p>
-          <div class="bridge-links">
-            <NuxtLink class="text-cta" :to="lp('/developers/')">{{ t('home.bridge.build.ctaPortal') }} →</NuxtLink>
-            <a href="/developers/specs/">{{ t('developersPage.specs.heading') }}</a>
-            <a href="https://github.com/givelotus/lotus" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-          </div>
-        </article>
-        <article class="why-card">
-          <p class="eyebrow">{{ t('home.bridge.seed.eyebrow') }}</p>
-          <h3>{{ t('home.bridge.seed.title') }}</h3>
-          <p>{{ t('home.bridge.seed.body') }}</p>
-          <div class="bridge-links">
-            <NuxtLink class="text-cta" :to="lp('/gameplan/')">{{ t('home.bridge.seed.cta') }} →</NuxtLink>
-            <NuxtLink :to="lp('/community/flyers/')">{{ t('home.bridge.seed.flyersCta') }}</NuxtLink>
-          </div>
-        </article>
-        <article class="why-card">
-          <p class="eyebrow">{{ t('home.bridge.rally.eyebrow') }}</p>
-          <h3>{{ t('home.bridge.rally.title') }}</h3>
-          <p>{{ t('home.bridge.rally.body') }}</p>
-          <div class="bridge-links">
-            <NuxtLink class="text-cta" :to="lp('/community/')">{{ t('home.bridge.rally.cta') }} →</NuxtLink>
-            <a href="https://discord.gg/KECbh3JEmm" target="_blank" rel="noopener noreferrer">Discord ↗</a>
-          </div>
-        </article>
-      </div>
-      <div class="resources">
-        <NuxtLink :to="lp('/what-is-cryptocurrency/')">{{ t('navigation.whatIsCrypto') }}</NuxtLink>
-        <NuxtLink :to="lp('/history/')">{{ t('home.resources.history') }}</NuxtLink>
-        <NuxtLink :to="lp('/gameplan/')">{{ t('home.resources.gameplan') }}</NuxtLink>
-        <NuxtLink :to="lp('/research/')">{{ t('navigation.research') }}</NuxtLink>
-        <NuxtLink :to="lp('/community/')">{{ t('home.resources.community') }}</NuxtLink>
-        <NuxtLink :to="lp('/downloads/')">{{ t('home.resources.downloads') }}</NuxtLink>
-      </div>
-    </section>
-
     <section class="next closing-manifesto" aria-labelledby="closing-manifesto-heading">
       <h2 id="closing-manifesto-heading">{{ t('home.closing.line') }}</h2>
       <p class="closing-sub">{{ t('home.closing.sub') }}</p>
@@ -400,7 +382,9 @@ useSeoMeta({
 
 .solstice-pill {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 0.35rem;
   margin: 0 0 0.75rem;
   padding: 0.35rem 0.85rem;
   border-radius: 999px;
@@ -410,6 +394,12 @@ useSeoMeta({
   font-size: 0.84rem;
   font-weight: 700;
   line-height: 1.35;
+}
+
+.solstice-countdown {
+  font-variant-numeric: tabular-nums;
+  color: var(--purple);
+  font-weight: 800;
 }
 
 .closing-manifesto {
