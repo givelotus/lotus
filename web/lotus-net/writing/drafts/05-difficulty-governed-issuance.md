@@ -1,49 +1,47 @@
 # Difficulty-Governed Issuance: Why Lotus Uses Mining Work Instead of a Halving Cliff
 
-Every monetary system answers one question: **how many new units get created, and who gets to decide?**
+Every monetary system answers one question. How many new units get created, and who decides?
 
-For the last century, we have been handed two broken extremes:
+For a century, people have been handed two broken answers.
 
-- **Central-bank committees:** A handful of insiders guess interest rates and print credit into existence. People standing next to the printer buy real assets first. Everyone else works forty hours a week and watches groceries and rent pull away from their paycheck.
-- **Fixed-cap halving schedules:** A hard supply cap stops arbitrary printing, then creates two structural traps of its own. First, sudden four-year halving cliffs and zero supply elasticity turn adoption waves into violent boom-and-bust price swings. Try pricing a loaf of bread or a salary in a unit that whipsaws 60% every cycle. Second, once the block subsidy decays toward zero, chain security rests on an untested hope that transaction fees alone will pay enough miners to defend the network.
+The first is a central bank. A small committee guesses at interest rates and prints credit into existence. Whoever stands closest to the printer buys real assets first. Everyone else works forty hours a week and watches groceries and rent pull away from their paycheck.
 
-Lotus refuses both traps. No central bank. No governance vote. No price oracle.
+The second is a fixed-cap halving schedule. A hard supply cap stops arbitrary printing, which solves one half of the problem while building two structural traps right into the protocol. Every four years, issuance drops off a cliff while supply stays rigid. When adoption surges, price swings 60% in a cycle, making it miserable to price a loaf of bread or a salary in the unit. Worse, once the block subsidy decays toward zero, chain security rests on an untested bet that transaction fees alone will pay enough miners to defend the network.
 
-Issuance is governed directly by **mining difficulty**—an adversarially-revealed physical signal of real economic demand.
+Lotus refuses both traps. Issuance is not set by a committee, a governance vote, or a price feed. It is governed directly by mining difficulty.
 
 ## Proof-of-Work Cannot Be Faked
 
-Anyone can spin up a million fake accounts. Anyone can wash-trade on an exchange or bribe an oracle committee.
+Fake accounts are cheap. Wash-trading on an exchange or bribing an oracle is cheap. Proof-of-Work is different, because nobody can fake it without burning real electricity on real silicon.
 
-Nobody can fake Proof-of-Work without burning real electricity on real silicon.
+When more people want to hold and spend Lotus, XPI becomes more valuable. Miners profitably bring more hardware online, so the network raises difficulty and per-block work climbs. When demand cools, marginal miners unplug and difficulty drops.
 
-When more people want to hold and spend Lotus, XPI becomes more valuable. When XPI becomes more valuable, miners profitably bring more hardware online and authenticated per-block work rises. When demand cools, marginal miners unplug and difficulty drops.
+Mining work is not a perfect mirror of demand, and it is worth saying why up front. Hardware gets faster. A new chip generation can raise total hashpower even when demand sits flat.
 
-Mining work is a permissionless, tamper-proof thermometer of demand. The blockchain already measures it on every single block.
+Lotus accounts for that directly in the issuance curve. Instead of paying out on raw difficulty, the protocol compares current per-block work against a rolling two-year average (524,288 blocks at two-minute intervals). Steady silicon improvements fold into that rolling baseline over time. What moves issuance is a surge or drop in mining work *relative* to the two-year trend.
 
 ## Smooth Bootstrap, Adaptive Tail
 
-Lotus computes every block's subsidy with exact integer arithmetic stored inside the chain's committed `MonetaryState`. Zero floating-point math. Zero subjective inputs.
+Lotus computes every block's subsidy with exact integer arithmetic committed inside each block header's monetary state, with no floating-point math and no external inputs. Each block's subsidy combines two additive parts.
 
-The subsidy has two additive parts:
+The first part is a smooth bootstrap reserve. At launch, a fixed reserve drains continuously on every block. Each block releases one part in roughly four million of whatever remains in the reserve (a 22-bit right shift, with a one-atom minimum so the reserve drains to exact zero instead of stalling on the last dust). That removes four-year supply cliffs and sudden shocks to miners.
 
-1. **Telescoping Bootstrap Reserve (`B_n`):** At launch, a fixed bootstrap reserve decays smoothly on every single block (`B_n = R_n >> 22`, subtracting `B_n` from the remaining reserve `R_n`). No sudden four-year halving cliffs that shock miners and markets. Bootstrap issuance glides down continuously to the exact atom until the reserve reaches zero.
-2. **Work-Responsive Adaptive Tail (`T_n`):** Alongside the bootstrap reserve, Lotus tracks a rolling two-year average of per-block Proof-of-Work (524,288 blocks). Each block's tail issuance scales with the **square root** of current work divided by that rolling average.
+The second part is a work-responsive tail. Alongside the bootstrap reserve, the protocol tracks that rolling two-year average of per-block work, and scales tail issuance with the square root of current work divided by the rolling average.
 
-Look at what the square-root curve actually does:
+Hold mining work steady at its two-year average, and tail issuance holds steady at baseline. Surge adoption until miners deploy 4× as much work, and tail issuance expands by 2×. When demand cools and miners unplug, tail issuance contracts automatically with no artificial floor.
 
-- Hold mining work steady, and tail issuance holds steady at baseline.
-- Surge real adoption so miners deploy 4× as much work, and tail issuance expands smoothly by 2×.
-- Cool demand, and tail issuance contracts automatically.
+This is a real trade-off, and Lotus makes it with eyes open. There is no hard supply cap. In exchange, the network never hits a zero-subsidy cliff where security depends on wishful thinking about future fee markets.
 
-This is not a dollar peg, and Lotus never pretends to be a stablecoin. Purchasing power still appreciates cleanly as the network grows. What disappears is the whipsaw violence of a rigid supply wall and the long-run security gamble of a zero-subsidy chain.
+Lotus is not a dollar peg or a stablecoin. The market still sets the price as demand moves, while the curve dampens supply shocks and pays for physical security permanently.
 
 ## Usage Burns Supply Back Out
 
-Issuance is only half the ledger. Every ordinary Lotus transaction automatically **burns 50% of its native fees** at the consensus layer. Mandatory token-output burns, explicit `IS_BURN` outputs, and expired-UTXO sweeps remove supply alongside it.
+Issuance is only half of the ledger. Consensus also removes supply when people actually use the chain.
 
-Miners never have to guess a consensus fee floor to keep a block valid. Relay fees stay local mempool policy. Consensus simply removes half of whatever fees are paid from circulation forever.
+Every ordinary transaction that creates token outputs pays a mandatory token burn off the top. Of the remaining native transaction fees, consensus burns half forever (with a small share available as a cleaning-crew bounty when a block sweeps expired coins out of the UTXO set). Explicit burn outputs and expired coins remove supply alongside it.
 
-Real work governs what enters supply. Real usage governs what leaves it. No committee required.
+Miners never have to guess a consensus fee floor to keep a block valid. Relay fees stay local mempool policy. Consensus simply takes its burn share out of whatever fees are paid. Early in a chain's life, fee burns are small next to block subsidies; as real transaction volume grows, the burn scales directly with demand for blockspace.
 
-*Read the formal equations in [lotus.net/developers/specs/consensus/](https://lotus.net/developers/specs/consensus/) or break the sliders yourself in the interactive simulations at [lotus.net/labs/](https://lotus.net/labs/).*
+Supply enters through mining work and leaves through actual chain usage. Whether that balance holds under global adoption is an empirical test. You can inspect the math yourself before trusting any of it.
+
+*Read the formal equations in [lotus.net/developers/specs/consensus/](https://lotus.net/developers/specs/consensus/) or stress-test the parameters yourself in the interactive simulations at [lotus.net/labs/](https://lotus.net/labs/).*
