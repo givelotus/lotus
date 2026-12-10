@@ -12,11 +12,11 @@ import {
   hdPrivateFromSeed,
   privateKeyFromSecretBytes,
   signingKey,
-} from '#lotus-sdk/index.ts';
+} from '@givelotus/nakamoto';
 import {
   encodeLotusV2Output,
   signLotusV2Transaction,
-} from '#lotus-sdk/lotus-v2.ts';
+} from '@givelotus/nakamoto/lotus-v2';
 import {
   bindLotusV2PaymentCodec,
   fromHex,

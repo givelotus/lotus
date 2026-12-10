@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { listContacts, getContactNotes } from '../src/contacts.js';
 import { loadCustomerProfile } from '../src/customer-profile.js';
 import { getAllPaymentAnnotations } from '../src/notes.js';
@@ -18,25 +17,6 @@ import { backAriaLabelForScreen, backTargetForScreen, isMoreTabScreen } from '..
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const APP_DIR = resolve(__dirname, '..');
-const baseUrl = pathToFileURL(resolve(APP_DIR, 'package.json')).href;
-const syncPairingEntry = pathToFileURL(
-  resolve(APP_DIR, '../../sdk/typescript/sync-pairing/src/index.ts'),
-).href;
-
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier === '@givelotus/sync-pairing') {
-      return { url: syncPairingEntry, shortCircuit: true };
-    }
-    if (
-      specifier.startsWith('@noble/') &&
-      context.parentURL?.includes('/sdk/typescript/sync-pairing/')
-    ) {
-      return nextResolve(specifier, { ...context, parentURL: baseUrl });
-    }
-    return nextResolve(specifier, context);
-  },
-});
 
 const {
   applyVasePairingBundleData,

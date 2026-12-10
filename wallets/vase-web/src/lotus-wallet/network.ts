@@ -1,12 +1,19 @@
 /**
- * The wallet's boundary to the Lotus chain objects in `#lotus-sdk` (`sdk/typescript/nakamoto`).
+ * The wallet's boundary to the Lotus chain objects in `@givelotus/nakamoto` and `@givelotus/lotus-wallet`.
  *
  * Nakamoto owns every Lotus byte: addresses (type 0, type 1 keyhash, type 2 payment code),
  * the keyhash template, v7 framing, TxID, payment-code derivation, and BIP340 signing.
  * This module adds only hex at storage/indexer boundaries, network validation, output
  * sizing for spendable + IS_BURN outputs, and legacy Chronik / JSON-RPC txid order.
  */
-import { privateKeyFromSecretBytes, publicFromPrivate, signingKey } from "#lotus-sdk/index.ts";
+import {
+  LotusV2UnsupportedNetworkError,
+  reverseHex32,
+  type LotusOutputSpec,
+  type NativeBurnOutput,
+  type NativeOutput,
+} from "@givelotus/lotus-wallet";
+import { privateKeyFromSecretBytes, publicFromPrivate, signingKey } from "@givelotus/nakamoto";
 import {
   decodeLotusPaymentCodeAddress,
   decodeLotusV2Address,
@@ -18,21 +25,23 @@ import {
   lotusV2Keyhash,
   lotusV2KeyhashTemplate,
   lotusV2TemplatePaymentSize,
+  lotusV2TestnetDescriptor,
   signLotusV2Transaction,
   type LotusPaymentCode,
   type LotusV2ChainDescriptor,
   type LotusV2Output,
-} from "#lotus-sdk/lotus-v2.ts";
+} from "@givelotus/nakamoto/lotus-v2";
 import { randomBytes } from "@noble/hashes/utils";
 
-export type LotusV2Network = "regtest" | "testnet";
+export {
+  LotusV2UnsupportedNetworkError,
+  lotusV2TestnetDescriptor,
+  type LotusOutputSpec,
+  type NativeBurnOutput,
+  type NativeOutput,
+};
 
-export class LotusV2UnsupportedNetworkError extends Error {
-  constructor(readonly requested: string) {
-    super(`Lotus native transactions are unavailable on ${JSON.stringify(requested)}`);
-    this.name = "LotusV2UnsupportedNetworkError";
-  }
-}
+export type LotusV2Network = "regtest" | "testnet";
 
 /** Boundary check for any network value that reaches the wallet from outside it. */
 export function requireLotusV2Network(network: string): LotusV2Network {
@@ -46,29 +55,6 @@ export function requireLotusV2Network(network: string): LotusV2Network {
 export function lotusV2Chain(network: LotusV2Network): LotusV2ChainDescriptor {
   requireLotusV2Network(network);
   return network === "testnet" ? LOTUS_V2_TESTNET : LOTUS_V2_REGTEST;
-}
-
-/** Build a frozen testnet descriptor pinned to an explicit profile, chainId, and genesis. */
-export function lotusV2TestnetDescriptor(
-  profileId: string,
-  chainId: string,
-  genesisHash: string = LOTUS_V2_TESTNET.genesisHash
-): LotusV2ChainDescriptor {
-  if (typeof profileId !== "string" || !profileId.trim()) {
-    throw new Error("Lotus testnet profileId must be non-empty");
-  }
-  if (!/^[0-9a-f]{64}$/.test(chainId) || chainId === "0".repeat(64)) {
-    throw new Error("Lotus testnet chainId must be a non-zero 32-byte lowercase hex string");
-  }
-  if (!/^[0-9a-f]{64}$/.test(genesisHash) || genesisHash === "0".repeat(64)) {
-    throw new Error("Lotus testnet genesisHash must be a non-zero 32-byte lowercase hex string");
-  }
-  return Object.freeze({
-    ...LOTUS_V2_TESTNET,
-    protocolId: profileId,
-    chainId,
-    genesisHash,
-  });
 }
 
 export function toHex(bytes: Uint8Array): string {
@@ -86,13 +72,12 @@ export const LOTUS_V2_RPC_REVERSES_HASHES = true;
 
 /** Legacy Chronik routes (`GET /tx/:id`, `POST /broadcast-tx`) use byte-reversed ids. */
 export function legacyChronikTxid(txid: string): string {
-  return toHex(fromHex(txid, 32).reverse());
+  return reverseHex32(txid);
 }
 
 /** Node JSON-RPC order <-> wire (digest) order; its own inverse. */
 export function rpcTxid(txid: string): string {
-  const bytes = fromHex(txid, 32);
-  return toHex(LOTUS_V2_RPC_REVERSES_HASHES ? bytes.reverse() : bytes);
+  return LOTUS_V2_RPC_REVERSES_HASHES ? reverseHex32(txid) : toHex(fromHex(txid, 32));
 }
 
 function addressRoot(chain: LotusV2ChainDescriptor, address: string): string {
@@ -183,24 +168,6 @@ export interface KeyhashSpend {
   /** 32-byte secp256k1 secret. */
   readonly secret: Uint8Array;
 }
-
-/** A native spendable output: one branch root (hex), path `[[0]]`. */
-export interface NativeOutput {
-  readonly value: bigint;
-  readonly root: string;
-}
-
-/** A native `IS_BURN` commitment output: `flags = 0x02`, `paths = []`, `1..=16` distinct 32-byte branches. */
-export interface NativeBurnOutput {
-  readonly kind: "burn";
-  readonly value: bigint;
-  readonly branches: readonly string[];
-}
-
-/** Either a plain spendable native output or a native `IS_BURN` commitment output. */
-export type LotusOutputSpec =
-  | ({ readonly kind?: "spendable" } & NativeOutput)
-  | NativeBurnOutput;
 
 export interface SignedNativeTransaction {
   readonly txid: string;

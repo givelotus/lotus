@@ -1,8 +1,8 @@
 import { constants, openSync, closeSync, fstatSync, readSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { chronikLotusV2Indexer } from '../node_modules/.vase-frank-lab/packages/wallet/lotus-v2/chronik.ts';
-import { LOTUS_V2_COINBASE_MATURITY } from '../node_modules/.vase-frank-lab/packages/wallet/lotus-v2/wallet.ts';
-import { bindLotusV2PaymentCodec, keyhashPaymentSize, lotusV2XOnlyKey } from '../node_modules/.vase-frank-lab/packages/wallet/lotus-v2/network.ts';
+import { chronikLotusV2Indexer } from '../src/lotus-wallet/chronik.ts';
+import { LOTUS_V2_COINBASE_MATURITY } from '../src/lotus-wallet/wallet.ts';
+import { bindLotusV2PaymentCodec, keyhashPaymentSize, lotusV2XOnlyKey } from '../src/lotus-wallet/network.ts';
 import { qualifiedHostedPaymentChain } from '../src/payment-chain.js';
 import { hostedPayoutInspector } from './issue-payout-wire.mjs';
 import { handlePayout } from '../../../web/lotus-net/hosting/members/citizens-test-funds-store.mjs';

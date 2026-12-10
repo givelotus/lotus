@@ -1,31 +1,79 @@
-import { secp256k1 } from '@noble/curves/secp256k1';
-import { sha256 } from '@noble/hashes/sha256';
+import {
+  fetchOpenHandleRecord,
+  normalizeOpenHandle,
+  normalizeOpenHandleDomain,
+  OpenHandleError,
+  resolveOpenHandle,
+  validateOpenHandleRecordSchema,
+  verifyOpenHandlePin,
+  verifyOpenHandleSignature,
+} from '@givelotus/open-handle';
 import { parseLiveRecipient } from './live-payment.js';
 
-const HANDLE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,22}[a-z0-9]$/;
+export const DEFAULT_VASE_HANDLE_DOMAIN = 'lotus.net';
 
-function bytesFromHex(value, field) {
-  if (typeof value !== 'string' || !/^(?:[0-9a-f]{2})+$/i.test(value)) {
-    throw new Error(`Handle record has an invalid ${field}.`);
+function domainFromApiUrl(apiUrl) {
+  if (typeof apiUrl !== 'string' || !apiUrl.trim()) return undefined;
+  try {
+    const parsed = new URL(apiUrl.trim());
+    return normalizeOpenHandleDomain(parsed.hostname);
+  } catch {
+    return undefined;
   }
-  return Uint8Array.from(value.match(/.{2}/g), (byte) => Number.parseInt(byte, 16));
 }
 
-export function canonicalHandleMessage(record) {
-  if (record.version === 2) {
-    return `vase-handle/2\n${record.handle}\n${record.payment_code}\n${record.payment_address}\n${record.seq}\n${record.timestamp}`;
+export function resolveDefaultHandleDomain({ defaultDomain, apiUrl } = {}) {
+  if (typeof defaultDomain === 'string' && defaultDomain.trim()) {
+    try {
+      return normalizeOpenHandleDomain(defaultDomain);
+    } catch {
+      throw new Error('Handle lookup is not configured with a valid default domain.');
+    }
   }
-  return `vase-handle/1\n${record.handle}\n${record.payment_code}\n${record.seq}\n${record.timestamp}`;
+  return domainFromApiUrl(apiUrl) ?? DEFAULT_VASE_HANDLE_DOMAIN;
 }
 
-export function normalizeVaseHandle(raw) {
+/**
+ * Qualifies bare `@alice` / `alice` inputs to `alice@<defaultDomain>` at the
+ * input boundary while preserving full `alice@domain.tld` (`@alice@domain.tld`)
+ * and bare-domain (`domain.tld` -> `_@domain.tld`) `open-handle/1` identifiers.
+ */
+export function qualifyVaseHandle(raw, options = {}) {
   const value = typeof raw === 'string' ? raw.trim() : '';
-  const handle = (value.startsWith('@') ? value.slice(1) : value).toLowerCase();
-  if (!HANDLE_PATTERN.test(handle)) throw new Error('Enter a valid @handle.');
-  return handle;
+  if (!value) throw new Error('Enter a valid @handle.');
+
+  const hasLeadingAt = value.startsWith('@');
+  const stripped = hasLeadingAt ? value.slice(1) : value;
+  if (!stripped) throw new Error('Enter a valid @handle.');
+
+  let candidate;
+  let wasUnqualified = false;
+  if (stripped.includes('@')) {
+    candidate = stripped;
+  } else if (!hasLeadingAt && stripped.includes('.')) {
+    candidate = stripped;
+  } else {
+    const domain = resolveDefaultHandleDomain(options);
+    candidate = `${stripped}@${domain}`;
+    wasUnqualified = true;
+  }
+
+  try {
+    const normalized = normalizeOpenHandle(candidate);
+    return { ...normalized, wasUnqualified };
+  } catch {
+    throw new Error('Enter a valid @handle.');
+  }
+}
+
+export function normalizeVaseHandle(raw, options = {}) {
+  return qualifyVaseHandle(raw, options).handle;
 }
 
 function parseAddress(raw, chain, parseRecipient) {
+  if (typeof raw !== 'string' || !raw.trim() || raw.length > 512 || /[\s\u0000-\u001f\u007f]/u.test(raw)) {
+    throw new Error('Invalid payment address.');
+  }
   if (parseRecipient) {
     const parsed = parseRecipient(raw);
     const address = typeof parsed === 'string' ? parsed : parsed?.raw;
@@ -34,109 +82,281 @@ function parseAddress(raw, chain, parseRecipient) {
   return parseLiveRecipient(raw, chain);
 }
 
-export function verifyHandleRecord(record, requestedHandle, chain, parseRecipient) {
-  const handle = normalizeVaseHandle(requestedHandle);
-  if (!record || typeof record !== 'object' || Array.isArray(record) || record.handle !== handle) {
-    throw new Error('The directory returned a different handle.');
+function candidatePaymentKeysForChain(chain, payments) {
+  const keys = [];
+  const addKey = (key) => {
+    if (typeof key === 'string' && key && !keys.includes(key)) {
+      keys.push(key);
+    }
+  };
+
+  addKey(chain?.caip2);
+  if (
+    typeof chain?.genesisHash === 'string' &&
+    /^[0-9a-f]{64}$/i.test(chain.genesisHash) &&
+    !/^0+$/.test(chain.genesisHash)
+  ) {
+    addKey(`bip122:${chain.genesisHash.slice(0, 32).toLowerCase()}`);
   }
-  const version = record.version ?? 1;
-  if (version !== 1 && version !== 2) throw new Error('The handle directory returned an unsupported record version.');
-  if (typeof record.payment_code !== 'string' || !record.payment_code || record.payment_code.length > 512
-      || /[\s\u0000-\u001f\u007f]/u.test(record.payment_code)) {
-    throw new Error('Handle record has an invalid payment code.');
+  if (chain?.network === 'regtest') {
+    addKey('bip122:lotus-regtest');
+    addKey('bip122:xpi-regtest');
+  } else if (chain?.network === 'testnet') {
+    addKey('bip122:73385671f9a3af0b0f7d2d31b8756ab5');
+    addKey('bip122:00000000080a6c9633aae9d24b9acda1');
+  } else if (chain?.network === 'mainnet') {
+    addKey('bip122:000000000abc0cde58ee7e919d3d4de1');
   }
-  if (version === 1 && record.payment_address !== undefined) {
-    throw new Error('The handle directory returned inconsistent record fields.');
+  addKey(chain?.protocolId);
+  if (typeof chain?.network === 'string' && chain.network) {
+    addKey(`lotus-${chain.network}`);
+    addKey(`xpi-${chain.network}`);
   }
-  if (version === 2 && (typeof record.payment_address !== 'string' || !record.payment_address
-      || record.payment_address.length > 512 || /[\s\u0000-\u001f\u007f]/u.test(record.payment_address))) {
-    throw new Error('Handle record has an invalid payment address.');
+  addKey('lotus');
+
+  if (payments && typeof payments === 'object') {
+    for (const key of Object.keys(payments)) {
+      if (key.startsWith('bip122:')) addKey(key);
+    }
   }
-  if (!Number.isSafeInteger(record.seq) || record.seq < 1
-      || !Number.isSafeInteger(record.timestamp) || record.timestamp < 1) {
-    throw new Error('Handle record has invalid sequence or timestamp fields.');
-  }
-  const publicKey = bytesFromHex(record.pubkey_hex, 'public key');
-  if (publicKey.length !== 33 || (publicKey[0] !== 2 && publicKey[0] !== 3)) {
-    throw new Error('Handle record has an invalid compressed public key.');
-  }
-  const signature = bytesFromHex(record.signature_hex, 'signature');
-  let compactSignature;
+  return keys;
+}
+
+export function verifyHandleRecord(record, requestedHandle, chain, parseRecipient, options = {}) {
+  const qualified = qualifyVaseHandle(requestedHandle, options);
+  let validated;
   try {
-    compactSignature = signature.length === 64
-      ? signature
-      : secp256k1.Signature.fromDER(signature).toCompactRawBytes();
-  } catch {
-    throw new Error('Handle record has an invalid signature.');
+    validated = validateOpenHandleRecordSchema(record, qualified.handle);
+  } catch (error) {
+    if (error instanceof OpenHandleError) {
+      if (error.code === 'HANDLE_MISMATCH') {
+        throw new Error('The directory returned a different handle.');
+      }
+      if (error.code === 'UNSUPPORTED_ALGORITHM') {
+        throw new Error('The handle directory returned an unsupported signature algorithm.');
+      }
+      if (error.code === 'INVALID_SIGNATURE') {
+        throw new Error('Handle record has an invalid signature.');
+      }
+    }
+    throw new Error('The handle directory returned an invalid handle record.');
   }
-  const digest = sha256(new TextEncoder().encode(canonicalHandleMessage(record)));
-  if (!secp256k1.verify(compactSignature, digest, publicKey, { lowS: false })) {
+
+  let validSignature = false;
+  try {
+    validSignature = verifyOpenHandleSignature(validated);
+  } catch (error) {
+    if (error instanceof OpenHandleError && error.code === 'UNSUPPORTED_ALGORITHM') {
+      throw new Error('The handle directory returned an unsupported signature algorithm.');
+    }
+    validSignature = false;
+  }
+  if (!validSignature) {
     throw new Error('Handle signature verification failed.');
   }
 
+  if (validated.status === 'revoked') {
+    throw new Error(`@${qualified.handle} has been revoked.`);
+  }
+
+  const payments = validated.payments;
   let address;
-  const candidates = version === 2 ? [record.payment_code, record.payment_address] : [record.payment_code];
-  for (const candidate of candidates) {
-    try {
-      address = parseAddress(candidate, chain, parseRecipient);
-      break;
-    } catch {
-      // A verified version-2 record may contain an older payment code plus a
-      // separately signed address. Current wallet parsers also accept type 2.
+  let sawLegacyBip47 = false;
+  if (payments && typeof payments === 'object' && !Array.isArray(payments)) {
+    const keys = candidatePaymentKeysForChain(chain, payments);
+    for (const key of keys) {
+      const entry = payments[key];
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      for (const candidate of [entry.stealth_pubkey, entry.silent_payment, entry.address]) {
+        if (typeof candidate !== 'string' || !candidate) continue;
+        if (/^PM8T/i.test(candidate)) sawLegacyBip47 = true;
+        try {
+          address = parseAddress(candidate, chain, parseRecipient);
+          break;
+        } catch {
+          // Continue scanning privacy-preferred and network-matching payment methods.
+        }
+      }
+      if (address) break;
     }
   }
-  if (!address) throw new Error(version === 1 && /^PM8T/i.test(record.payment_code)
-    ? 'This handle uses a reusable payment code that Vase Web cannot pay yet. Its owner needs to add a Lotus payment address.'
-    : 'This handle does not contain a valid Lotus payment address for this network.');
-  return { handle, address, version, seq: record.seq, timestamp: record.timestamp };
+
+  if (!address) {
+    throw new Error(
+      sawLegacyBip47
+        ? 'This handle uses a reusable payment code that Vase Web cannot pay yet. Its owner needs to add a Lotus payment address.'
+        : 'This handle does not contain a valid Lotus payment address for this network.',
+    );
+  }
+
+  return {
+    handle: qualified.handle,
+    local: qualified.local,
+    domain: qualified.domain,
+    address,
+    version: validated.version,
+    seq: validated.seq,
+    updatedAt: validated.updated_at,
+    identity: validated.identity,
+    record: validated,
+  };
 }
 
-function apiEndpoint(apiUrl, handle) {
+function validateConfiguredDirectoryOrigin(apiUrl, allowLocalDev) {
   let base;
-  try { base = new URL(apiUrl); } catch { throw new Error('Handle lookup is not configured with a valid API URL.'); }
-  const isLoopback = ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname);
-  if ((base.protocol !== 'https:' && !(base.protocol === 'http:' && isLoopback))
-      || base.username || base.password || base.search || base.hash) {
+  try {
+    base = new URL(apiUrl);
+  } catch {
+    throw new Error('Handle lookup is not configured with a valid API URL.');
+  }
+  const isLoopback = ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname.toLowerCase());
+  const allowHttp = allowLocalDev || isLoopback;
+  if (
+    base.username ||
+    base.password ||
+    base.search ||
+    base.hash ||
+    (base.pathname !== '/' && base.pathname !== '')
+  ) {
+    throw new Error('Handle lookup is not configured with a valid API URL.');
+  }
+  if (base.protocol !== 'https:' && !(base.protocol === 'http:' && allowHttp)) {
     throw new Error('Handle lookup requires an HTTPS API URL.');
   }
-  return new URL(`/v1/handles/${encodeURIComponent(handle)}`, base.origin);
+  return { origin: base.origin, isLoopback };
 }
 
-export async function resolveVaseHandle(rawHandle, {
-  apiUrl,
-  fetchImpl = globalThis.fetch,
-  chain,
-  parseRecipient,
-  signal,
-} = {}) {
-  const handle = normalizeVaseHandle(rawHandle);
-  if (!apiUrl) throw new Error('Handle lookup is not configured.');
-  if (typeof fetchImpl !== 'function') throw new Error('Handle lookup is unavailable in this browser.');
-  let response;
-  try {
-    response = await fetchImpl(apiEndpoint(apiUrl, handle), {
-      method: 'GET',
-      headers: { accept: 'application/json' },
+function createAbortAwareFetch(fetchImpl, outerSignal) {
+  return async (input, init = {}) => {
+    outerSignal?.throwIfAborted?.();
+    const combinedSignal =
+      outerSignal && init?.signal
+        ? AbortSignal.any([outerSignal, init.signal])
+        : outerSignal ?? init?.signal;
+    return fetchImpl(input, {
+      ...init,
       cache: 'no-store',
       credentials: 'omit',
       redirect: 'error',
-      signal,
+      ...(combinedSignal ? { signal: combinedSignal } : {}),
     });
-  } catch (error) {
-    if (error?.name === 'AbortError') throw error;
-    throw new Error('Could not reach the Vase handle directory.');
+  };
+}
+
+function mapOpenHandleFailure(error, handle, outerSignal) {
+  if (outerSignal?.aborted || error?.name === 'AbortError') {
+    const abortError = new DOMException('The operation was aborted.', 'AbortError');
+    throw abortError;
   }
-  if (!response.ok) {
-    if (response.status === 404) throw new Error(`@${handle} was not found.`);
-    throw new Error(`Handle lookup failed (HTTP ${response.status}).`);
+  if (error instanceof OpenHandleError) {
+    switch (error.code) {
+      case 'NOT_FOUND':
+        return new Error(`@${handle} was not found.`, { cause: error });
+      case 'HANDLE_MISMATCH':
+        return new Error('The directory returned a different handle.', { cause: error });
+      case 'INVALID_SIGNATURE':
+        return new Error('Handle signature verification failed.', { cause: error });
+      case 'UNSUPPORTED_ALGORITHM':
+        return new Error('The handle directory returned an unsupported signature algorithm.', {
+          cause: error,
+        });
+      case 'HANDLE_REVOKED':
+        return new Error(`@${handle} has been revoked.`, { cause: error });
+      case 'KEY_CHANGED':
+        return new Error(`The signing key for @${handle} changed unexpectedly.`, {
+          cause: error,
+        });
+      case 'ERR_SEQ_ROLLBACK':
+        return new Error(`The handle directory returned an older record for @${handle}.`, {
+          cause: error,
+        });
+      case 'INVALID_RECORD':
+      case 'SIZE_LIMIT_EXCEEDED':
+        return new Error('The handle directory returned an invalid response.', { cause: error });
+      case 'DISCOVERY_FAILED': {
+        const httpMatch = /returned HTTP (\d{3})\b/.exec(error.message);
+        if (httpMatch) {
+          return new Error(`Handle lookup failed (HTTP ${httpMatch[1]}).`, { cause: error });
+        }
+        return new Error('Could not reach the handle directory.', { cause: error });
+      }
+      default:
+        return new Error('Could not reach the handle directory.', { cause: error });
+    }
   }
-  let body;
+  return error instanceof Error ? error : new Error('Could not reach the handle directory.');
+}
+
+export async function resolveVaseHandle(
+  rawHandle,
+  {
+    apiUrl,
+    defaultDomain,
+    fetchImpl = globalThis.fetch,
+    dns,
+    dohEndpoint,
+    pinStore,
+    allowLocalDev = false,
+    chain,
+    parseRecipient,
+    signal,
+  } = {},
+) {
+  const qualified = qualifyVaseHandle(rawHandle, { defaultDomain, apiUrl });
+  if (typeof fetchImpl !== 'function') {
+    throw new Error('Handle lookup is unavailable in this browser.');
+  }
+
+  const defaultResolvedDomain = resolveDefaultHandleDomain({ defaultDomain, apiUrl });
+  const useConfiguredDirectory =
+    Boolean(apiUrl) && (qualified.wasUnqualified || qualified.domain === defaultResolvedDomain);
+
+  let directoryConfig;
+  if (useConfiguredDirectory) {
+    directoryConfig = validateConfiguredDirectoryOrigin(apiUrl, allowLocalDev);
+  }
+
+  const wrappedFetch = createAbortAwareFetch(fetchImpl, signal);
+  const effectiveAllowLocalDev = allowLocalDev || Boolean(directoryConfig?.isLoopback);
+
+  let record;
   try {
-    const text = await response.text();
-    if (text.length > 8192) throw new Error('response too large');
-    body = JSON.parse(text);
-  } catch {
-    throw new Error('The handle directory returned an invalid response.');
+    if (directoryConfig) {
+      const discovery = {
+        version: 1,
+        domain: qualified.domain,
+        source: 'well-known-handle',
+        positiveOpenHandle: true,
+        directory: directoryConfig.origin,
+      };
+      record = await fetchOpenHandleRecord(qualified, discovery, {
+        fetch: wrappedFetch,
+        allowLocalDev: effectiveAllowLocalDev,
+      });
+      if (pinStore) {
+        await verifyOpenHandlePin(record, pinStore);
+      } else if (record.status === 'revoked') {
+        throw new OpenHandleError(
+          'HANDLE_REVOKED',
+          `Handle "${qualified.handle}" has been revoked (seq=${record.seq})`,
+        );
+      }
+    } else {
+      const resolved = await resolveOpenHandle(qualified.handle, {
+        fetch: wrappedFetch,
+        dns,
+        dohEndpoint,
+        pinStore,
+        allowLocalDev: effectiveAllowLocalDev,
+      });
+      record = resolved.record;
+    }
+  } catch (error) {
+    throw mapOpenHandleFailure(error, qualified.handle, signal);
   }
-  return verifyHandleRecord(body, handle, chain, parseRecipient);
+
+  return verifyHandleRecord(record, qualified.handle, chain, parseRecipient, {
+    defaultDomain,
+    apiUrl,
+  });
 }

@@ -10,6 +10,11 @@ const modules = new Set(['account-wallet-envelope.js', 'account-wallet-local.js'
 const server = createServer(async (request, response) => {
   const name = request.url?.slice(1);
   try {
+    if (name === 'passkey-envelope.js') {
+      response.writeHead(200, { 'content-type': 'text/javascript' });
+      response.end(await readFile(new URL('../node_modules/@givelotus/passkey-envelope/dist/index.js', import.meta.url)));
+      return;
+    }
     if (modules.has(name)) {
       response.writeHead(200, { 'content-type': 'text/javascript' });
       response.end(await readFile(new URL('../src/' + name, import.meta.url)));
@@ -17,7 +22,7 @@ const server = createServer(async (request, response) => {
     }
     if (request.url === '/') {
       response.writeHead(200, { 'content-type': 'text/html' });
-      response.end('<!doctype html><title>Disposable wallet crypto fixture</title>');
+      response.end('<!doctype html><title>Disposable wallet crypto fixture</title><script type="importmap">{"imports":{"@givelotus/passkey-envelope":"/passkey-envelope.js"}}</script>');
       return;
     }
     response.writeHead(404); response.end();

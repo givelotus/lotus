@@ -5,7 +5,7 @@ import {
   encodeLotusV2KeyhashAddress,
   lotusV2Keyhash,
   lotusV2TestnetDescriptor,
-} from '@frank/nakamoto/lotus-v2';
+} from '@givelotus/nakamoto/lotus-v2';
 import { schnorr } from '@noble/curves/secp256k1';
 import { buildShareablePaymentRequestUrl, extractPaymentRequestHash } from '../src/pay-request.js';
 import { formatAtomsInput, parseLiveAmount, validatePaymentRequest } from '../src/live-payment.js';

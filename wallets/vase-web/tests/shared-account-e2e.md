@@ -25,10 +25,6 @@ Requirements:
 - Go version required by the checked-in modules, Node per both package
   manifests, PostgreSQL `initdb`, `pg_ctl`, `createuser`, `createdb`,
   `psql` (not root), OpenSSL with SAN support, Playwright Chromium.
-- Exact pinned Nakamoto repository/archives available locally, not a fabricated
-  preparation marker. Set either `VASE_NAKAMOTO_ARCHIVE` to the qualified
-  retained source archive or `VASE_NAKAMOTO_REPO` to the exact commit's repository
-  if not at the sibling `../frank` location. Never set both.
 - The launcher constructs an explicit empty synthetic loopback RPC/Chronik
   read fixture from committed profile constants, solely to isolate wallet
   account/backup UI. No actual node or live chain credential is required; the

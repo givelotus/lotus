@@ -8,56 +8,23 @@
  * - Mempool/block tx state and broadcasting use `ChronikClient` (`GET /tx/:id`, `POST /broadcast-tx`).
  */
 import { ChronikClient } from "chronik-client";
-import { LOTUS_V2_MAX_MONEY } from "#lotus-sdk/lotus-v2.ts";
+import {
+  LotusV2BroadcastRefused,
+  LotusV2SnapshotExpired,
+  type LotusCoinReader as LotusV2CoinReader,
+  type LotusIndexedCoin as LotusV2IndexedCoin,
+  type LotusWalletSnapshot as LotusV2WalletSnapshot,
+} from "@givelotus/lotus-wallet";
+import { LOTUS_V2_MAX_MONEY } from "@givelotus/nakamoto/lotus-v2";
 
 import { legacyChronikTxid } from "./network";
 
-export interface LotusV2IndexedCoin {
-  /** Wire-order txid. */
-  readonly txid: string;
-  readonly outIdx: number;
-  readonly value: bigint;
-  readonly height: number;
-  /** A coinbase output (the block's first transaction): spendable only once mature. */
-  readonly coinbase: boolean;
-  /** Confirmed spending transaction in this snapshot, when native read routes are used. */
-  readonly spentBy?: { readonly txid: string; readonly height: number };
-}
-
-/** The node answered and refused the transaction; it was not accepted by this call. */
-export class LotusV2BroadcastRefused extends Error {
-  constructor(readonly reason?: string) {
-    super(
-      reason
-        ? `The network refused the transaction: ${reason}`
-        : "The network refused the transaction"
-    );
-    this.name = "LotusV2BroadcastRefused";
-  }
-}
-
-/** A confirmed read must restart from a new index snapshot. */
-export class LotusV2SnapshotExpired extends Error {
-  constructor(message = "The confirmed index snapshot expired") {
-    super(message);
-    this.name = "LotusV2SnapshotExpired";
-  }
-}
-
-export interface LotusV2CoinReader {
-  /** Opaque identity of the confirmed view shared by this reader's queries. */
-  readonly snapshotIdentity?: string;
-  /** Confirmed unspent native coins locked to exactly `root` (one branch, path `[[0]]`). */
-  listUnspent(root: string): Promise<readonly LotusV2IndexedCoin[]>;
-  /** True once a confirmed output was ever locked to `root`. */
-  hasHistory(root: string): Promise<boolean>;
-  /** Every confirmed native output ever locked to exactly `root`, spent or not (History). */
-  listOutputs(root: string): Promise<readonly LotusV2IndexedCoin[]>;
-  /** Height of the confirmed index tip used for these reads. */
-  tipHeight(): Promise<number>;
-  /** Unix timestamp (seconds) of the confirmed block at `height`, if available. */
-  blockTimestamp?(height: number): Promise<number | undefined>;
-}
+export {
+  LotusV2BroadcastRefused,
+  LotusV2SnapshotExpired,
+  type LotusV2CoinReader,
+  type LotusV2IndexedCoin,
+};
 
 export interface LotusV2Indexer extends LotusV2CoinReader {
   /** Bind independent confirmed-coin queries to the same native index view. */
@@ -76,10 +43,6 @@ export interface LotusV2Indexer extends LotusV2CoinReader {
     readonly base: string;
     readonly fetcher: typeof fetch;
   };
-}
-
-interface LotusV2WalletSnapshot extends LotusV2CoinReader {
-  transactionState(txid: string): ReturnType<LotusV2Indexer["transactionState"]>;
 }
 
 interface V2Record {

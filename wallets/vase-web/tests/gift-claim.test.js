@@ -23,7 +23,7 @@ async function withViteModules(fn) {
     const giftMod = await server.ssrLoadModule('/src/gift-claim.js');
     const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');
     const networkMod = await server.ssrLoadModule('/src/lotus-wallet/network.ts');
-    const sdkMod = await server.ssrLoadModule('#lotus-sdk/lotus-v2.ts');
+    const sdkMod = await server.ssrLoadModule('@givelotus/nakamoto/lotus-v2');
     const cborMod = await server.ssrLoadModule('/src/rapture-cbor.js');
     const inboxMod = await server.ssrLoadModule('/src/payreq-inbox.js');
     const notesMod = await server.ssrLoadModule('/src/notes.js');

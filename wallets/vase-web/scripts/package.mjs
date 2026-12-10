@@ -17,8 +17,8 @@ await rename(join(output, 'preview.html'), join(output, 'index.html'));
 await writeShell(output, 'index.html', siteDemo ? './' : 'index.html');
 
 const licenses = [
-  ['@frank/nakamoto', 'LICENSE'],
-  ['@frank/nakamoto', 'ATTRIBUTION.md'],
+  ['@givelotus/nakamoto', 'LICENSE'],
+  ['@givelotus/nakamoto', 'ATTRIBUTION.md'],
   ['@noble/curves', 'LICENSE'],
   ['@noble/hashes', 'LICENSE'],
 ];

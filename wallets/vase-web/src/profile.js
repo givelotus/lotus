@@ -1,4 +1,4 @@
-import { LOTUS_V2_REGTEST, decodeLotusV2Address, encodeLotusV2Address } from '@frank/nakamoto/lotus-v2';
+import { LOTUS_V2_REGTEST, decodeLotusV2Address, encodeLotusV2Address } from '@givelotus/nakamoto/lotus-v2';
 import { hexToBytes } from '@noble/hashes/utils';
 import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
 

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ChronikClient } from 'chronik-client';
-import { LOTUS_V2_REGTEST, decodeLotusV2Address, decodeLotusV2Transaction, lotusV2TransactionIdentities } from '@frank/nakamoto/lotus-v2';
+import { LOTUS_V2_REGTEST, decodeLotusV2Address, decodeLotusV2Transaction, lotusV2TransactionIdentities } from '@givelotus/nakamoto/lotus-v2';
 import { chromium, devices } from 'playwright';
 import { Client, PinnedView } from '../../../explorer/dist/client.js';
 import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };

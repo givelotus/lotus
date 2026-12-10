@@ -2,17 +2,18 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { privateKeyFromSecretBytes, signingKey } from '@frank/nakamoto';
+import { privateKeyFromSecretBytes, signingKey } from '@givelotus/nakamoto';
 import {
-  LOTUS_V2_MAX_MONEY, LOTUS_V2_REGTEST, LOTUS_V2_REGTEST_PROFILE,
+  LOTUS_V2_MAX_MONEY, LOTUS_V2_REGTEST,
   decodeLotusV2Transaction,
   encodeLotusV2Transaction,
   lotusV2KeyhashTemplate,
   lotusV2SignatureMessage,
   lotusV2TemplatePaymentSize,
   signLotusV2Transaction,
-} from '@frank/nakamoto/lotus-v2';
+} from '@givelotus/nakamoto/lotus-v2';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+import { regtestProfile } from '../src/connect-check.js';
 import { profile } from '../src/profile.js';
 import { parseLiveAmount } from '../src/live-amount.js';
 
@@ -26,11 +27,11 @@ const registry = JSON.parse(await readFile(new URL('../../../docs/lotus/network-
 test('Nakamoto matches the selected Lotus registry byte-for-byte', () => {
   const profileId = registry.active_profiles.regtest;
   const p = registry.profiles[profileId];
-  assert.equal(LOTUS_V2_REGTEST_PROFILE.id, profileId);
-  assert.equal(LOTUS_V2_REGTEST_PROFILE.caip2, p.caip2);
-  assert.equal(LOTUS_V2_REGTEST_PROFILE.genesisRpcHex, p.genesis_rpc_hex);
-  assert.equal(LOTUS_V2_REGTEST_PROFILE.genesisChronikHex, p.genesis_chronik_hex);
-  assert.equal(bytesToHex(hexToBytes(p.genesis_chronik_hex).reverse()), p.genesis_rpc_hex);
+  assert.deepEqual(regtestProfile, p);
+  assert.equal(LOTUS_V2_REGTEST.genesisHash, p.genesis_chronik_hex);
+  const genesisRpcHex = bytesToHex(hexToBytes(LOTUS_V2_REGTEST.genesisHash).reverse());
+  assert.equal(genesisRpcHex, p.genesis_rpc_hex);
+  assert.equal(`bip122:${genesisRpcHex.slice(0, 32)}`, p.caip2);
   assert.equal(LOTUS_V2_REGTEST.chainId, p.signing_chain_id_hex);
   assert.equal(LOTUS_V2_REGTEST.address.hrp, p.native_address_hrp);
 });

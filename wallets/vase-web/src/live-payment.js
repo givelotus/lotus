@@ -1,6 +1,6 @@
 import {
   LOTUS_V2_REGTEST, decodeLotusV2Address, encodeLotusV2Address,
-} from '@frank/nakamoto/lotus-v2';
+} from '@givelotus/nakamoto/lotus-v2';
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { formatAtomsInput, parseLiveAmount } from './live-amount.js';
 export { buildShareablePaymentRequestUrl, extractPaymentRequestHash } from './pay-request.js';

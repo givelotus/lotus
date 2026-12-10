@@ -14,7 +14,7 @@ async function withViteModules(fn) {
     const rainMod = await server.ssrLoadModule('/src/rain.js');
     const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');
     const networkMod = await server.ssrLoadModule('/src/lotus-wallet/network.ts');
-    const sdkMod = await server.ssrLoadModule('#lotus-sdk/lotus-v2.ts');
+    const sdkMod = await server.ssrLoadModule('@givelotus/nakamoto/lotus-v2');
     const cborMod = await server.ssrLoadModule('/src/rapture-cbor.js');
     await fn({ rainMod, walletMod, networkMod, sdkMod, cborMod });
   } finally {

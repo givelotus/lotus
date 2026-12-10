@@ -1,94 +1,286 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { secp256k1 } from '@noble/curves/secp256k1';
-import { sha256 } from '@noble/hashes/sha256';
+import { ed25519 } from '@noble/curves/ed25519';
+import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
+import { bytesToHex } from '@noble/hashes/utils';
 import {
-  LOTUS_V2_REGTEST, encodeLotusV2KeyhashAddress, lotusV2Keyhash,
-} from '@frank/nakamoto/lotus-v2';
-import { canonicalHandleMessage, resolveVaseHandle, verifyHandleRecord } from '../src/handle-resolution.js';
+  InMemoryOpenHandlePinStore,
+  signOpenHandleRecord,
+} from '@givelotus/open-handle';
+import {
+  LOTUS_V2_REGTEST,
+  encodeLotusV2KeyhashAddress,
+  lotusV2Keyhash,
+} from '@givelotus/nakamoto/lotus-v2';
+import {
+  DEFAULT_VASE_HANDLE_DOMAIN,
+  normalizeVaseHandle,
+  qualifyVaseHandle,
+  resolveVaseHandle,
+  verifyHandleRecord,
+} from '../src/handle-resolution.js';
 
-const bytesToHex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-const privateKey = Uint8Array.from({ length: 32 }, (_, index) => index === 31 ? 7 : 0);
-const publicKey = secp256k1.getPublicKey(privateKey, true);
-const address = encodeLotusV2KeyhashAddress(LOTUS_V2_REGTEST, lotusV2Keyhash(publicKey.slice(1)));
+const privateKey = Uint8Array.from({ length: 32 }, (_, index) => (index === 31 ? 7 : 0));
+const schnorrPubHex = bytesToHex(schnorr.getPublicKey(privateKey));
+const ecdsaPubHex = bytesToHex(secp256k1.getPublicKey(privateKey, true));
+const ed25519PubHex = bytesToHex(ed25519.getPublicKey(privateKey));
+const address = encodeLotusV2KeyhashAddress(
+  LOTUS_V2_REGTEST,
+  lotusV2Keyhash(schnorr.getPublicKey(privateKey)),
+);
 
-function signedRecord({ handle = 'alice', paymentCode = address, paymentAddress, version = 1, der = false } = {}) {
-  const record = {
-    ...(version === 2 && { version }),
+function signedOpenHandleRecord({
+  handle = 'alice@handles.example',
+  alg = 'secp256k1-schnorr-bip340',
+  seq = 9,
+  updatedAt = '2026-12-06T00:00:00Z',
+  status,
+  payments = {
+    'bip122:lotus-regtest': {
+      address,
+    },
+  },
+} = {}) {
+  const pubkey =
+    alg === 'secp256k1-schnorr-bip340'
+      ? schnorrPubHex
+      : alg === 'secp256k1-ecdsa-low-s'
+        ? ecdsaPubHex
+        : ed25519PubHex;
+  const unsigned = {
+    version: 1,
     handle,
-    payment_code: paymentCode,
-    ...(version === 2 && { payment_address: paymentAddress ?? address }),
-    pubkey_hex: bytesToHex(publicKey),
-    seq: 9,
-    timestamp: 1_800_000_000,
+    seq,
+    updated_at: updatedAt,
+    identity: { alg, pubkey },
+    payments,
+    ...(status ? { status } : {}),
   };
-  const digest = sha256(new TextEncoder().encode(canonicalHandleMessage(record)));
-  const signature = secp256k1.sign(digest, privateKey);
-  record.signature_hex = bytesToHex(der ? signature.toDERRawBytes() : signature.toCompactRawBytes());
-  return record;
+  return signOpenHandleRecord(unsigned, privateKey);
 }
 
-test('verifies signed compact and DER handle records before returning a chain-validated address', () => {
-  for (const record of [signedRecord(), signedRecord({ der: true })]) {
-    const result = verifyHandleRecord(record, '@Alice', LOTUS_V2_REGTEST);
-    assert.equal(result.handle, 'alice');
+test('qualifies bare @alice handles to alice@<defaultDomain> at the input boundary', () => {
+  assert.equal(normalizeVaseHandle('@Alice'), `alice@${DEFAULT_VASE_HANDLE_DOMAIN}`);
+  assert.equal(
+    normalizeVaseHandle('@Alice', { defaultDomain: 'Handles.Example.' }),
+    'alice@handles.example',
+  );
+  assert.equal(
+    normalizeVaseHandle('alice', { apiUrl: 'https://handles.example' }),
+    'alice@handles.example',
+  );
+  assert.equal(normalizeVaseHandle('Alice@Example.COM'), 'alice@example.com');
+  assert.equal(normalizeVaseHandle('@Alice@Example.COM'), 'alice@example.com');
+  assert.equal(normalizeVaseHandle('example.com'), '_@example.com');
+
+  const qualifiedBare = qualifyVaseHandle('@alice', { defaultDomain: 'handles.example' });
+  assert.equal(qualifiedBare.handle, 'alice@handles.example');
+  assert.equal(qualifiedBare.wasUnqualified, true);
+
+  const qualifiedFull = qualifyVaseHandle('alice@other.example', {
+    defaultDomain: 'handles.example',
+  });
+  assert.equal(qualifiedFull.handle, 'alice@other.example');
+  assert.equal(qualifiedFull.wasUnqualified, false);
+
+  assert.throws(() => normalizeVaseHandle(''), /Enter a valid @handle/);
+  assert.throws(() => normalizeVaseHandle('@'), /Enter a valid @handle/);
+  assert.throws(() => normalizeVaseHandle('a..b'), /Enter a valid @handle/);
+  assert.throws(() => normalizeVaseHandle('alice@bob@example.com'), /Enter a valid @handle/);
+});
+
+test('verifies open-handle/1 JCS records across BIP-340 Schnorr, low-S ECDSA, and Ed25519', () => {
+  for (const alg of ['secp256k1-schnorr-bip340', 'secp256k1-ecdsa-low-s', 'ed25519']) {
+    const record = signedOpenHandleRecord({ alg });
+    const result = verifyHandleRecord(record, '@Alice', LOTUS_V2_REGTEST, undefined, {
+      defaultDomain: 'handles.example',
+    });
+    assert.equal(result.handle, 'alice@handles.example');
     assert.equal(result.address, address);
     assert.equal(result.seq, 9);
+    assert.equal(result.version, 1);
   }
 });
 
-test('verifies version 2 signatures bind the separate Lotus address while retaining the payment code', () => {
-  const record = signedRecord({ version: 2, paymentCode: 'PM8T-reusable-code' });
-  const result = verifyHandleRecord(record, 'alice', LOTUS_V2_REGTEST);
-  assert.equal(result.version, 2);
-  assert.equal(result.address, address);
+test('prefers reusable type-2 payment-code stealth addresses while retaining static address fallback', () => {
+  const paymentCodeAddress = 'rxpi1zpaymentcodeaddressfixture';
+  const recordWithStealth = signedOpenHandleRecord({
+    payments: {
+      'bip122:lotus-regtest': {
+        stealth_pubkey: paymentCodeAddress,
+        address,
+      },
+    },
+  });
+  const stealthResult = verifyHandleRecord(
+    recordWithStealth,
+    'alice@handles.example',
+    LOTUS_V2_REGTEST,
+    (raw) => (raw === paymentCodeAddress ? { raw } : undefined),
+  );
+  assert.equal(stealthResult.address, paymentCodeAddress);
 
-  const substituted = { ...record, payment_address: `${address.slice(0, -1)}q` };
-  assert.throws(() => verifyHandleRecord(substituted, 'alice', LOTUS_V2_REGTEST), /signature verification/);
+  const fallbackRecord = signedOpenHandleRecord({
+    payments: {
+      'bip122:lotus-regtest': {
+        stealth_pubkey: 'PM8T-reusable-legacy-code',
+        address,
+      },
+    },
+  });
+  const fallbackResult = verifyHandleRecord(
+    fallbackRecord,
+    'alice@handles.example',
+    LOTUS_V2_REGTEST,
+  );
+  assert.equal(fallbackResult.address, address);
+
+  const substituted = {
+    ...fallbackRecord,
+    payments: {
+      'bip122:lotus-regtest': {
+        stealth_pubkey: 'PM8T-reusable-legacy-code',
+        address: `${address.slice(0, -1)}q`,
+      },
+    },
+  };
+  assert.throws(
+    () => verifyHandleRecord(substituted, 'alice@handles.example', LOTUS_V2_REGTEST),
+    /signature verification/,
+  );
 });
 
-test('accepts a signed type-2 payment-code address through the wallet network parser', () => {
-  const paymentCodeAddress = 'txpi1paymentcodeaddressfixture';
-  const record = signedRecord({ paymentCode: paymentCodeAddress });
-  const result = verifyHandleRecord(record, 'alice', LOTUS_V2_REGTEST, raw =>
-    raw === paymentCodeAddress ? { raw } : undefined);
-  assert.equal(result.address, paymentCodeAddress);
+test('rejects tampered signatures, mismatched handles, revoked tombstones, and legacy-only PM8T codes', () => {
+  const tampered = signedOpenHandleRecord();
+  const flippedFirstByte = Number.parseInt(tampered.signature.slice(0, 2), 16) ^ 1;
+  tampered.signature = `${flippedFirstByte.toString(16).padStart(2, '0')}${tampered.signature.slice(2)}`;
+  assert.throws(
+    () => verifyHandleRecord(tampered, 'alice@handles.example', LOTUS_V2_REGTEST),
+    /signature verification/,
+  );
+
+  const mismatched = signedOpenHandleRecord({ handle: 'bob@handles.example' });
+  assert.throws(
+    () => verifyHandleRecord(mismatched, 'alice@handles.example', LOTUS_V2_REGTEST),
+    /different handle/,
+  );
+
+  const revoked = signedOpenHandleRecord({ status: 'revoked' });
+  assert.throws(
+    () => verifyHandleRecord(revoked, 'alice@handles.example', LOTUS_V2_REGTEST),
+    /has been revoked/,
+  );
+
+  const legacyOnly = signedOpenHandleRecord({
+    payments: {
+      'bip122:lotus-regtest': {
+        stealth_pubkey: 'PM8T-silent-payment-code',
+      },
+    },
+  });
+  assert.throws(
+    () => verifyHandleRecord(legacyOnly, 'alice@handles.example', LOTUS_V2_REGTEST),
+    /reusable payment code that Vase Web cannot pay/,
+  );
 });
 
-test('rejects tampered signatures and mismatched handles', () => {
-  const tampered = signedRecord();
-  const firstSignatureByte = Number.parseInt(tampered.signature_hex.slice(0, 2), 16) ^ 1;
-  tampered.signature_hex = `${firstSignatureByte.toString(16).padStart(2, '0')}${tampered.signature_hex.slice(2)}`;
-  assert.throws(() => verifyHandleRecord(tampered, 'alice', LOTUS_V2_REGTEST), /signature verification/);
-
-  const mismatched = signedRecord({ handle: 'bob' });
-  assert.throws(() => verifyHandleRecord(mismatched, 'alice', LOTUS_V2_REGTEST), /different handle/);
-});
-
-test('explains that legacy reusable payment codes are not directly payable by Vase Web', () => {
-  const record = signedRecord({ paymentCode: 'PM8T-silent-payment-code' });
-  assert.throws(() => verifyHandleRecord(record, 'alice', LOTUS_V2_REGTEST), /reusable payment code that Vase Web cannot pay/);
-});
-
-test('resolves through the configured API and reports network errors safely', async () => {
-  const record = signedRecord();
-  let requestedUrl;
+test('resolves bare @alice through configured directory API and federated handles via open-handle/1 discovery', async () => {
+  const directoryRecord = signedOpenHandleRecord({ handle: 'alice@handles.example' });
+  const requestedUrls = [];
   const result = await resolveVaseHandle('@alice', {
     apiUrl: 'https://handles.example',
     chain: LOTUS_V2_REGTEST,
     fetchImpl: async (url, options) => {
-      requestedUrl = url;
+      requestedUrls.push(String(url));
       assert.equal(options.credentials, 'omit');
       assert.equal(options.cache, 'no-store');
-      return new Response(JSON.stringify(record), { status: 200, headers: { 'content-type': 'application/json' } });
+      assert.equal(options.redirect, 'error');
+      return new Response(JSON.stringify(directoryRecord), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
     },
   });
-  assert.equal(requestedUrl.href, 'https://handles.example/v1/handles/alice');
+  assert.deepEqual(requestedUrls, ['https://handles.example/api/v1/handles/alice']);
+  assert.equal(result.handle, 'alice@handles.example');
   assert.equal(result.address, address);
 
-  await assert.rejects(resolveVaseHandle('alice', {
+  // Federated foreign domain uses full open-handle/1 Level 1 + Level 2 discovery
+  const federatedRecord = signedOpenHandleRecord({ handle: 'bob@federated.example', seq: 3 });
+  const federatedUrls = [];
+  const pinStore = new InMemoryOpenHandlePinStore();
+  const federatedResult = await resolveVaseHandle('bob@federated.example', {
     apiUrl: 'https://handles.example',
     chain: LOTUS_V2_REGTEST,
-    fetchImpl: async () => { throw new Error('offline'); },
-  }), /Could not reach the Vase handle directory/);
+    pinStore,
+    fetchImpl: async (url) => {
+      const href = String(url);
+      federatedUrls.push(href);
+      if (href === 'https://federated.example/.well-known/handle.json') {
+        return new Response(
+          JSON.stringify({ version: 1, directory: 'https://dir.federated.example' }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (href === 'https://dir.federated.example/api/v1/handles/bob') {
+        return new Response(JSON.stringify(federatedRecord), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response('not found', { status: 404 });
+    },
+  });
+  assert.deepEqual(federatedUrls, [
+    'https://federated.example/.well-known/handle.json',
+    'https://dir.federated.example/api/v1/handles/bob',
+  ]);
+  assert.equal(federatedResult.handle, 'bob@federated.example');
+  assert.equal(federatedResult.address, address);
+  assert.equal(pinStore.get('bob@federated.example')?.max_seq, 3);
+
+  // TOFU anti-rollback rejection when seq regresses
+  const rolledBackRecord = signedOpenHandleRecord({ handle: 'bob@federated.example', seq: 2 });
+  await assert.rejects(
+    resolveVaseHandle('bob@federated.example', {
+      chain: LOTUS_V2_REGTEST,
+      pinStore,
+      fetchImpl: async (url) => {
+        const href = String(url);
+        if (href === 'https://federated.example/.well-known/handle.json') {
+          return new Response(JSON.stringify({ version: 1 }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response(JSON.stringify(rolledBackRecord), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      },
+    }),
+    /older record/,
+  );
+
+  // Offline / transport error
+  await assert.rejects(
+    resolveVaseHandle('alice', {
+      apiUrl: 'https://handles.example',
+      chain: LOTUS_V2_REGTEST,
+      fetchImpl: async () => {
+        throw new Error('offline');
+      },
+    }),
+    /Could not reach the handle directory/,
+  );
+
+  // Non-HTTPS directory URL rejected
+  await assert.rejects(
+    resolveVaseHandle('@alice', {
+      apiUrl: 'http://handles.example',
+      chain: LOTUS_V2_REGTEST,
+      fetchImpl: async () => new Response('{}', { status: 200 }),
+    }),
+    /requires an HTTPS API URL/,
+  );
 });

@@ -7,7 +7,7 @@ import { ChronikClient } from 'chronik-client';
 import {
   LOTUS_V2_REGTEST, decodeLotusV2Address, decodeLotusV2Transaction, encodeLotusV2KeyhashAddress,
   lotusV2Keyhash, lotusV2TransactionIdentities,
-} from '@frank/nakamoto/lotus-v2';
+} from '@givelotus/nakamoto/lotus-v2';
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { chromium, devices } from 'playwright';

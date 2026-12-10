@@ -16,9 +16,10 @@ async function withViteModules(fn) {
     const chronikMod = await server.ssrLoadModule('/src/lotus-wallet/chronik.ts');
     const chainTypesMod = await server.ssrLoadModule('/src/lotus-wallet/chain-types.ts');
     const networkMod = await server.ssrLoadModule('/src/lotus-wallet/network.ts');
-    const sdkMod = await server.ssrLoadModule('#lotus-sdk/lotus-v2.ts');
+    const sdkMod = await server.ssrLoadModule('@givelotus/nakamoto/lotus-v2');
+    const walletCoreMod = await server.ssrLoadModule('@givelotus/wallet-core');
     const immatureMod = await server.ssrLoadModule('/src/immature-balance.js');
-    await fn({ walletMod, chronikMod, chainTypesMod, networkMod, sdkMod, immatureMod });
+    await fn({ walletMod, chronikMod, chainTypesMod, networkMod, sdkMod, walletCoreMod, immatureMod });
   } finally {
     await server.close();
   }
@@ -548,5 +549,42 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
 
     keys.scanSecret.fill(0);
     keys.spendSecret.fill(0);
+  });
+});
+
+test('LotusV2Wallet satisfies @givelotus/wallet-core LotusV2WalletAdapter contract', async () => {
+  await withViteModules(async ({ walletMod, walletCoreMod }) => {
+    const { LotusV2Wallet, memoryLotusV2WalletStore } = walletMod;
+    const { assertValidWalletAdapter, isLotusV2WalletAdapter } = walletCoreMod;
+
+    const checkpoint = { height: 0, hash: '11'.repeat(32) };
+    const wallet = await LotusV2Wallet.create({
+      chainIdentifier: 'lotus-v2-regtest',
+      seed: bytes(0x21),
+      indexer: {
+        listUnspent: async () => [],
+        hasHistory: async () => false,
+        listOutputs: async () => [],
+        transactionState: async () => 'unknown',
+        broadcast: async () => undefined,
+        blockHash: async () => checkpoint.hash,
+        tipHeight: async () => 200,
+      },
+      checkpoint,
+      storeFor: () => memoryLotusV2WalletStore(),
+    });
+
+    assertValidWalletAdapter(wallet);
+    assert.equal(isLotusV2WalletAdapter(wallet), true);
+    assert.equal(wallet.family, 'bitcoin');
+    assert.equal(wallet.kind, 'lotus-v2');
+    assert.equal(wallet.metadata.caip2, 'bip122:lotus-regtest');
+    const bal = await wallet.balance();
+    assert.equal(bal.confirmed, 0n);
+    assert.equal(bal.unit, 'atoms');
+    const recv = await wallet.receiveAddress();
+    assert.match(recv.address, /^rxpi1/);
+    const hist = await wallet.history();
+    assert.deepEqual(hist.items, []);
   });
 });
