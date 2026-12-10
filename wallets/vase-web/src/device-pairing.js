@@ -23,7 +23,7 @@ import {
   WALLET_STATE_BUNDLE_MIN_READER_VERSION,
   WALLET_STATE_BUNDLE_SCHEMA_VERSION,
   WalletStateBundleVersionError,
-} from '@lotus/sync-pairing';
+} from '@givelotus/sync-pairing';
 import {
   DEFAULT_VASE_SERVER_ORIGIN,
   LEGACY_PAIRING_BOUNCER_STORAGE_KEY,
@@ -152,7 +152,7 @@ export function generatePairingSessionId() {
 
 /**
  * Blind ephemeral pairing bouncer client targeting `/api/v1/pair/:sessionId`.
- * Matches the interface expected by `@lotus/sync-pairing`'s
+ * Matches the interface expected by `@givelotus/sync-pairing`'s
  * `startCrossDevicePairingSession`, `sendAccountOverRelay`, and
  * `receiveAccountOverRelay`.
  */

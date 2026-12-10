@@ -1,5 +1,5 @@
 {
-  "name": "@lotus/electrum",
+  "name": "@givelotus/electrum",
   "version": "0.1.0",
   "description": "Browser- and Node-safe Electrum JSON-RPC 2.0 WebSocket client and UTXO indexer with endpoint failover, keep-alive pings, and automatic scripthash re-subscription.",
   "license": "MIT",
@@ -9,7 +9,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/givelotus/lotus.git",
+    "url": "git+https://github.com/givelotus/lotus.git",
     "directory": "sdk/typescript/electrum"
   },
   "publishConfig": {

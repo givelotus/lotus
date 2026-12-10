@@ -25,7 +25,7 @@ const syncPairingEntry = pathToFileURL(
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === '@lotus/sync-pairing') {
+    if (specifier === '@givelotus/sync-pairing') {
       return { url: syncPairingEntry, shortCircuit: true };
     }
     if (

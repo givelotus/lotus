@@ -40,9 +40,9 @@ export default defineConfig({
     alias: {
       '#frank-lotus-wallet': resolve('src/lotus-wallet'),
       '#lotus-sdk': resolve('../../sdk/typescript/nakamoto/src'),
-      '@lotus/passwords': resolve('../../sdk/typescript/passwords/src/index.ts'),
-      '@lotus/recovery-code': resolve('../../sdk/typescript/recovery-code/src/index.ts'),
-      '@lotus/sync-pairing': resolve('../../sdk/typescript/sync-pairing/src/index.ts'),
+      '@givelotus/passwords': resolve('../../sdk/typescript/passwords/src/index.ts'),
+      '@givelotus/recovery-code': resolve('../../sdk/typescript/recovery-code/src/index.ts'),
+      '@givelotus/sync-pairing': resolve('../../sdk/typescript/sync-pairing/src/index.ts'),
       '@givelotus/compiler/transaction-runtime': resolve('../../tools/lotus-compiler/src/transaction-runtime.ts'),
       '@givelotus/compiler/template': resolve('../../tools/lotus-compiler/src/template.ts'),
       '@givelotus/compiler/gift-claim-template.json': resolve('../../tools/lotus-compiler/fixtures/gift-claim-template.json'),

@@ -1,4 +1,4 @@
-# `@lotus/chronik`
+# `@givelotus/chronik`
 
 Native Lotus (`XPI`) Chronik HTTP and WebSocket client for browser and Node runtimes.
 
@@ -18,7 +18,7 @@ Native Lotus (`XPI`) Chronik HTTP and WebSocket client for browser and Node runt
 import {
   createLotusChronikClient,
   runWithSnapshotRetry,
-} from '@lotus/chronik'
+} from '@givelotus/chronik'
 
 const chronik = createLotusChronikClient({
   url: 'https://wallet.lotus.net/chronik',
@@ -42,7 +42,7 @@ const coins = await runWithSnapshotRetry(async () => {
 ### WebSocket Block Subscriptions
 
 ```ts
-import { subscribeChronikBlocks } from '@lotus/chronik'
+import { subscribeChronikBlocks } from '@givelotus/chronik'
 
 const sub = subscribeChronikBlocks({
   origin: window.location.origin,

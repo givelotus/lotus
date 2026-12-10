@@ -5,7 +5,7 @@ import {
   recoverRecoveryCodeExact,
   splitRecoveryCode,
   validateRecoveryCodeChecksum,
-} from '@lotus/recovery-code';
+} from '@givelotus/recovery-code';
 
 const identifier = 'vase';
 const alphabet = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
