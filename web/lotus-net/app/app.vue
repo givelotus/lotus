@@ -205,6 +205,7 @@ const moreLinks = [
   { to: "/updates/", label: "updates" },
   { to: "/research/", label: "research" },
   { to: "/writing/", label: "writing" },
+  { to: "/guides/", label: "guides" },
   { to: "/history/", label: "history" },
   { to: "/legacy/", label: "legacy" },
 ]
@@ -287,6 +288,7 @@ const navGroups = computed(() => [
     label: t('navigation.buildGroup'),
     items: [
       { label: t('navigation.developers'), href: toLocale('/developers/'), active: basePath.value === '/developers/' || (basePath.value.startsWith('/developers/') && basePath.value !== '/developers/explorer/') },
+      { label: t('navigation.guides'), href: toLocale('/guides/'), active: isSection('/guides/') },
       { label: t('navigation.downloads'), href: toLocale('/downloads/'), active: isSection('/downloads/') },
       ...explorerMenuItems.value,
       { label: t('navigation.updates'), href: toLocale('/updates/'), active: isSection('/updates/') },
@@ -336,6 +338,7 @@ const footerColumns = computed(() => [
     title: t('navigation.buildGroup'),
     links: [
       { label: t('navigation.developers'), href: toLocale('/developers/') },
+      { label: t('navigation.guides'), href: toLocale('/guides/') },
       { label: t('navigation.downloads'), href: toLocale('/downloads/') },
       ...explorerMenuItems.value.map(item => ({ label: item.label, href: item.href, external: item.external })),
       { label: t('navigation.updates'), href: toLocale('/updates/') },

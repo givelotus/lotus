@@ -129,7 +129,8 @@
     "economicRapture": "แบบจำลองการยอมรับและอุปทาน",
     "whatIsCrypto": "คริปโทเคอร์เรนซีคืออะไร?",
     "mineFree": "ขุดฟรี",
-    "brand": "ชุดแบรนด์และสื่อ"
+    "brand": "ชุดแบรนด์และสื่อ",
+    "guides": "คู่มือ"
   },
   "language": {
     "label": "ภาษา",
@@ -3597,6 +3598,41 @@
         "field3Label": "การตรวจสอบสาธารณะ",
         "field3Value": "ตรวจสอบได้ผ่าน Explorer และ Chronik"
       }
+    }
+  },
+  "guidesPage": {
+    "metaTitle": "คู่มือผู้ดูแลระบบ",
+    "metaDescription": "คู่มือปฏิบัติสำหรับการสเตก XPI บน Snowstorm การโหวตคลัง การเปิดพูลขุด Lotus การขุดเดี่ยว และการรันฟูลโหนดพร้อม Chronik",
+    "heading": "คู่มือผู้ดูแลระบบ",
+    "lead": "คู่มือลงมือทำจริงสำหรับโครงสร้างพื้นฐาน Lotus: สเตก XPI บน Snowstorm โหวตนโยบายคลัง เปิดพูล PPLNS ขุดเดี่ยวด้วย GPU หรือ CPU และรันฟูลโหนดพร้อม Chronik",
+    "categories": {
+      "staking": {
+        "eyebrow": "Snowstorm และธรรมาภิบาล",
+        "title": "การสเตกและการโหวตคลัง",
+        "description": "เข้าร่วมการยืนยันธุรกรรมระดับเสี้ยววินาทีของ Snowstorm ด้วย UTXO ปกติที่ยืนยันแล้ว มอบสิทธิ์คีย์หลักแบบออฟไลน์ และตั้งค่านโยบายคลัง"
+      },
+      "mining": {
+        "eyebrow": "Proof of Work",
+        "title": "การขุดและพูลขุด",
+        "description": "เปิดพูล PPLNS ที่ติดตั้งมากับ lotusd หรือขุดเดี่ยวด้วย lotus-miner-cli บน GPU และ CPU"
+      },
+      "nodes": {
+        "eyebrow": "โครงสร้างพื้นฐาน",
+        "title": "ฟูลโหนดและการทำดัชนี",
+        "description": "รันโหนด lotusd เพื่อตรวจสอบบล็อกพร้อมตัวทำดัชนี Chronik ในตัว สตรีม WebSocket และแดชบอร์ด Prometheus"
+      }
+    },
+    "bridge": {
+      "heading": "พร้อมรันโหนดแล้วหรือยัง?",
+      "body": "ดาวน์โหลดไฟล์ไบนารี lotusd ล่าสุด ตรวจสอบข้อกำหนดโปรโตคอล หรือพูดคุยกับผู้ดูแลระบบคนอื่นในชุมชน Lotus",
+      "getDownloads": "ดาวน์โหลด",
+      "developerDocs": "เอกสารนักพัฒนา",
+      "joinCommunity": "เข้าร่วมชุมชน"
+    },
+    "article": {
+      "notFound": "ไม่พบคู่มือ",
+      "allGuides": "คู่มือทั้งหมด",
+      "updated": "อัปเดตเมื่อ"
     }
   }
 }

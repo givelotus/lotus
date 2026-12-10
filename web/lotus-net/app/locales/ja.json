@@ -129,7 +129,8 @@
     "economicRapture": "普及と供給モデル",
     "whatIsCrypto": "暗号資産とは？",
     "mineFree": "無料でマイニング",
-    "brand": "ブランド＆メディアキット"
+    "brand": "ブランド＆メディアキット",
+    "guides": "ガイド"
   },
   "language": {
     "label": "言語",
@@ -3597,6 +3598,41 @@
         "field3Label": "公開検証",
         "field3Value": "Explorer および Chronik で検証可能"
       }
+    }
+  },
+  "guidesPage": {
+    "metaTitle": "運用ガイド",
+    "metaDescription": "Snowstorm での XPI ステーキング、トレジャリー投票、Lotus マイニングプール運営、ソロマイニング、Chronik 付きフルノード運用の実践ガイド。",
+    "heading": "運用ガイド",
+    "lead": "Lotus インフラを運用するための実践マニュアルです。Snowstorm での XPI ステーキング、トレジャリー方針の投票、PPLNS プール運営、GPU/CPU ソロマイニング、Chronik 統合フルノード構築を解説します。",
+    "categories": {
+      "staking": {
+        "eyebrow": "Snowstorm とガバナンス",
+        "title": "ステーキングとトレジャリー投票",
+        "description": "通常の承認済み UTXO を使って Snowstorm のサブ秒ファイナリティに参加し、オフラインマスター鍵の委任とトレジャリー方針を設定します。"
+      },
+      "mining": {
+        "eyebrow": "プルーフ・オブ・ワーク",
+        "title": "マイニングとプール",
+        "description": "lotusd 内蔵の PPLNS プールを運営するか、lotus-miner-cli を使って GPU や CPU でソロマイニングを行います。"
+      },
+      "nodes": {
+        "eyebrow": "インフラストラクチャ",
+        "title": "フルノードとインデクシング",
+        "description": "プロセス内 Chronik インデクサー、WebSocket ストリーム、Prometheus ダッシュボードを備えた検証用 lotusd ノードを運用します。"
+      }
+    },
+    "bridge": {
+      "heading": "ノードを立ち上げる準備はできましたか？",
+      "body": "最新の lotusd バイナリを入手し、プロトコル仕様を確認するか、Lotus コミュニティの他の運用者に相談してください。",
+      "getDownloads": "ダウンロード",
+      "developerDocs": "開発者ドキュメント",
+      "joinCommunity": "コミュニティに参加"
+    },
+    "article": {
+      "notFound": "ガイドが見つかりません",
+      "allGuides": "すべてのガイド",
+      "updated": "更新日"
     }
   }
 }

@@ -129,7 +129,8 @@
     "economicRapture": "Adoption & Supply Model",
     "whatIsCrypto": "What is Cryptocurrency?",
     "mineFree": "Mine Free",
-    "brand": "Brand & Media Kit"
+    "brand": "Brand & Media Kit",
+    "guides": "Guides"
   },
   "language": {
     "label": "Language",
@@ -3597,6 +3598,41 @@
         "field3Label": "Public verification",
         "field3Value": "Verifiable via Explorer & Chronik"
       }
+    }
+  },
+  "guidesPage": {
+    "metaTitle": "Operator Guides",
+    "metaDescription": "Practical guides for staking XPI on Snowstorm, treasury voting, running a Lotus mining pool, solo mining, and operating a full node with Chronik.",
+    "heading": "Operator Guides",
+    "lead": "Hands-on manuals for running Lotus infrastructure: staking XPI on Snowstorm, voting on treasury policy, running a PPLNS mining pool, solo mining with GPU or CPU, and operating a full node with Chronik.",
+    "categories": {
+      "staking": {
+        "eyebrow": "Snowstorm & Governance",
+        "title": "Staking & Treasury Voting",
+        "description": "Participate in sub-second Snowstorm finality using ordinary confirmed UTXOs, delegate offline master keys, and configure treasury policy."
+      },
+      "mining": {
+        "eyebrow": "Proof of Work",
+        "title": "Mining & Pools",
+        "description": "Run the built-in PPLNS mining pool in lotusd or mine solo with lotus-miner-cli on GPU and CPU."
+      },
+      "nodes": {
+        "eyebrow": "Infrastructure",
+        "title": "Full Nodes & Indexing",
+        "description": "Operate a verifying lotusd node with the in-process Chronik indexer, WebSocket streams, and Prometheus dashboards."
+      }
+    },
+    "bridge": {
+      "heading": "Ready to run a node?",
+      "body": "Grab the latest lotusd binaries, inspect the protocol specifications, or ask other operators in the Lotus community.",
+      "getDownloads": "Downloads",
+      "developerDocs": "Developer docs",
+      "joinCommunity": "Join the community"
+    },
+    "article": {
+      "notFound": "Guide not found",
+      "allGuides": "All guides",
+      "updated": "Updated"
     }
   }
 }

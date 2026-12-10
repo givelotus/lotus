@@ -129,7 +129,8 @@
     "economicRapture": "Mô hình Chấp nhận & Nguồn cung",
     "whatIsCrypto": "Tiền mã hóa là gì?",
     "mineFree": "Đào miễn phí",
-    "brand": "Thương hiệu & Tài liệu truyền thông"
+    "brand": "Thương hiệu & Tài liệu truyền thông",
+    "guides": "Hướng dẫn"
   },
   "language": {
     "label": "Ngôn ngữ",
@@ -3597,6 +3598,41 @@
         "field3Label": "Xác minh công khai",
         "field3Value": "Kiểm chứng qua Explorer & Chronik"
       }
+    }
+  },
+  "guidesPage": {
+    "metaTitle": "Hướng dẫn vận hành",
+    "metaDescription": "Hướng dẫn thực hành về staking XPI trên Snowstorm, bỏ phiếu ngân quỹ, vận hành pool đào Lotus, đào solo và chạy full node kèm Chronik.",
+    "heading": "Hướng dẫn vận hành",
+    "lead": "Tài liệu thực tế để vận hành hạ tầng Lotus: staking XPI trên Snowstorm, bỏ phiếu chính sách ngân quỹ, chạy pool PPLNS, đào solo bằng GPU hoặc CPU và vận hành full node kèm Chronik.",
+    "categories": {
+      "staking": {
+        "eyebrow": "Snowstorm & Quản trị",
+        "title": "Staking & Bỏ phiếu ngân quỹ",
+        "description": "Tham gia tính hoàn tất dưới một giây của Snowstorm bằng các UTXO thông thường đã xác nhận, ủy quyền khóa chính ngoại tuyến và cấu hình chính sách ngân quỹ."
+      },
+      "mining": {
+        "eyebrow": "Bằng chứng công việc",
+        "title": "Đào coin & Pool đào",
+        "description": "Chạy pool PPLNS tích hợp sẵn trong lotusd hoặc đào solo bằng lotus-miner-cli trên GPU và CPU."
+      },
+      "nodes": {
+        "eyebrow": "Hạ tầng",
+        "title": "Full Node & Lập chỉ mục",
+        "description": "Vận hành node lotusd xác thực độc lập kèm bộ lập chỉ mục Chronik nội bộ, luồng WebSocket và bảng điều khiển Prometheus."
+      }
+    },
+    "bridge": {
+      "heading": "Sẵn sàng chạy một node?",
+      "body": "Tải bản phát hành lotusd mới nhất, xem đặc tả giao thức hoặc trao đổi với các nhà vận hành khác trong cộng đồng Lotus.",
+      "getDownloads": "Tải xuống",
+      "developerDocs": "Tài liệu nhà phát triển",
+      "joinCommunity": "Tham gia cộng đồng"
+    },
+    "article": {
+      "notFound": "Không tìm thấy hướng dẫn",
+      "allGuides": "Tất cả hướng dẫn",
+      "updated": "Cập nhật"
     }
   }
 }

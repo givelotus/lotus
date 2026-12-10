@@ -129,7 +129,8 @@
     "economicRapture": "Modelo ng Adopsyon at Suplay",
     "whatIsCrypto": "Ano ang Cryptocurrency?",
     "mineFree": "Mag-mine nang Libre",
-    "brand": "Tatak at Media Kit"
+    "brand": "Tatak at Media Kit",
+    "guides": "Mga Gabay"
   },
   "language": {
     "label": "Wika",
@@ -3597,6 +3598,41 @@
         "field3Label": "Pampublikong beripikasyon",
         "field3Value": "Maberipika sa Explorer at Chronik"
       }
+    }
+  },
+  "guidesPage": {
+    "metaTitle": "Mga Gabay ng Operator",
+    "metaDescription": "Praktikal na gabay sa pag-stake ng XPI sa Snowstorm, pagboto sa treasury, pagpapatakbo ng Lotus mining pool, solo mining, at full node na may Chronik.",
+    "heading": "Mga Gabay ng Operator",
+    "lead": "Mga praktikal na manwal sa pagpapatakbo ng imprastraktura ng Lotus: staking ng XPI sa Snowstorm, pagboto sa patakaran ng treasury, pagpapatakbo ng PPLNS mining pool, solo mining gamit ang GPU o CPU, at full node na may Chronik.",
+    "categories": {
+      "staking": {
+        "eyebrow": "Snowstorm at Pamamahala",
+        "title": "Staking at Pagboto sa Treasury",
+        "description": "Makilahok sa mabilis na finality ng Snowstorm gamit ang karaniwang kumpirmadong UTXO, mag-delegate ng offline master key, at i-configure ang patakaran sa treasury."
+      },
+      "mining": {
+        "eyebrow": "Proof of Work",
+        "title": "Pagmimina at mga Pool",
+        "description": "Patakbuhin ang built-in na PPLNS mining pool sa lotusd o mag-solo mine gamit ang lotus-miner-cli sa GPU at CPU."
+      },
+      "nodes": {
+        "eyebrow": "Imprastraktura",
+        "title": "Mga Full Node at Indexing",
+        "description": "Magpatakbo ng nagbe-verify na lotusd node na may in-process na Chronik indexer, WebSocket streams, at mga Prometheus dashboard."
+      }
+    },
+    "bridge": {
+      "heading": "Handa ka na bang magpatakbo ng node?",
+      "body": "Kunin ang pinakabagong lotusd binaries, basahin ang mga detalye ng protocol, o magtanong sa ibang operator sa komunidad ng Lotus.",
+      "getDownloads": "Mga Download",
+      "developerDocs": "Mga dokumento ng developer",
+      "joinCommunity": "Sumali sa komunidad"
+    },
+    "article": {
+      "notFound": "Hindi nakita ang gabay",
+      "allGuides": "Lahat ng gabay",
+      "updated": "Na-update"
     }
   }
 }

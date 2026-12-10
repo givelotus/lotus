@@ -129,7 +129,8 @@
     "economicRapture": "Modelo de adopción y oferta",
     "whatIsCrypto": "¿Qué es la criptomoneda?",
     "mineFree": "Mina gratis",
-    "brand": "Marca y Kit de Prensa"
+    "brand": "Marca y Kit de Prensa",
+    "guides": "Guías"
   },
   "language": {
     "label": "Idioma",
@@ -3597,6 +3598,41 @@
         "field3Label": "Verificación pública",
         "field3Value": "Verificable vía Explorer y Chronik"
       }
+    }
+  },
+  "guidesPage": {
+    "metaTitle": "Guías para operadores",
+    "metaDescription": "Guías prácticas para hacer staking de XPI en Snowstorm, votar la tesorería, operar un pool de minería de Lotus, minar en solitario y ejecutar un nodo completo con Chronik.",
+    "heading": "Guías para operadores",
+    "lead": "Manuales prácticos para operar infraestructura de Lotus: staking de XPI en Snowstorm, votación de política de tesorería, pools PPLNS, minería en solitario con GPU o CPU y nodos completos con Chronik.",
+    "categories": {
+      "staking": {
+        "eyebrow": "Snowstorm y gobernanza",
+        "title": "Staking y votación de tesorería",
+        "description": "Participa en la finalidad subsegundo de Snowstorm con UTXO confirmados comunes, delega claves maestras sin conexión y configura la política de tesorería."
+      },
+      "mining": {
+        "eyebrow": "Prueba de trabajo",
+        "title": "Minería y pools",
+        "description": "Opera el pool PPLNS integrado en lotusd o mina en solitario con lotus-miner-cli en GPU y CPU."
+      },
+      "nodes": {
+        "eyebrow": "Infraestructura",
+        "title": "Nodos completos e indexación",
+        "description": "Opera un nodo verificador de lotusd con el indexador Chronik integrado, flujos WebSocket y paneles de Prometheus."
+      }
+    },
+    "bridge": {
+      "heading": "¿Listo para operar un nodo?",
+      "body": "Descarga los binarios más recientes de lotusd, consulta las especificaciones del protocolo o pregunta a otros operadores en la comunidad de Lotus.",
+      "getDownloads": "Descargas",
+      "developerDocs": "Documentación para desarrolladores",
+      "joinCommunity": "Únete a la comunidad"
+    },
+    "article": {
+      "notFound": "Guía no encontrada",
+      "allGuides": "Todas las guías",
+      "updated": "Actualizado"
     }
   }
 }
