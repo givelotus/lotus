@@ -1655,8 +1655,8 @@
       "playground": "कॉन्ट्रैक्ट प्लेग्राउंड खोलें"
     },
     "showcase": {
-      "aria": "Lotus Language edition 2026.2 उदाहरण",
-      "badgeEdition": "edition \"2026.2\"",
+      "aria": "Lotus Language edition 2026.3 उदाहरण",
+      "badgeEdition": "edition \"2026.3\"",
       "badgeNominal": "nominal BranchRoot",
       "badgeStaticCu": "स्थिर cu सीमा",
       "preAria": "उदाहरण Lotus स्मार्ट कॉन्ट्रैक्ट (vault.lotus)",
@@ -1754,7 +1754,7 @@
       "directoryLink": "टूलिंग डायरेक्टरी (JSON)",
       "sourceAt": "सोर्स {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Lotus Language (edition 2026.2) कॉन्ट्रैक्ट और टोकन पॉलिसी को MAST पॉलिसी ट्री, टाइप्ड ABI बाइंडिंग और स्टैटिक cu सीमाओं के साथ Lotus VM P03 बाइटकोड में कंपाइल करता है। tools/lotus-compiler से बिल्ड और टेस्ट करें।",
+        "lotusCompiler": "Lotus Language (edition 2026.3) कॉन्ट्रैक्ट और टोकन पॉलिसी को MAST पॉलिसी ट्री, टाइप्ड ABI बाइंडिंग और स्टैटिक cu सीमाओं के साथ Lotus VM P03 बाइटकोड में कंपाइल करता है। tools/lotus-compiler से बिल्ड और टेस्ट करें।",
         "chronik": "इन-नोड Protocol Buffers इंडेक्सर जो HTTP और WebSocket पर रीयल-टाइम ब्लॉक, लेनदेन, UTXO और नेटिव एसेट क्वेरी सर्व करता है।",
         "rust": "रिकॉर्ड किए गए ब्लॉक कन्फ़ॉर्मेंस टेस्ट्स के साथ bitcoinsuite में मुख्य लेनदेन प्रिमिटिव्स, स्क्रिप्ट टूलिंग और Chronik क्लाइंट क्रेट्स।",
         "typescript": "ब्राउज़र वॉलेट्स, लेनदेन निर्माण और Chronik रसीद सत्यापन के लिए Nakamoto SDK।",

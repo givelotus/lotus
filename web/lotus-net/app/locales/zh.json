@@ -1655,8 +1655,8 @@
       "playground": "打开合约演练场"
     },
     "showcase": {
-      "aria": "Lotus Language 2026.2 版示例",
-      "badgeEdition": "edition \"2026.2\"",
+      "aria": "Lotus Language 2026.3 版示例",
+      "badgeEdition": "edition \"2026.3\"",
       "badgeNominal": "nominal BranchRoot",
       "badgeStaticCu": "静态 cu 上限",
       "preAria": "Lotus 智能合约示例 (vault.lotus)",
@@ -1754,7 +1754,7 @@
       "directoryLink": "工具目录 (JSON)",
       "sourceAt": "源码版本 {'@'} {rev}",
       "items": {
-        "lotusCompiler": "将 Lotus Language（edition 2026.2）合约和代币策略编译为 Lotus VM P03 字节码，同时输出 MAST 策略树、类型化 ABI 绑定与静态 cu 上限。可在 tools/lotus-compiler 中构建和测试。",
+        "lotusCompiler": "将 Lotus Language（edition 2026.3）合约和代币策略编译为 Lotus VM P03 字节码，同时输出 MAST 策略树、类型化 ABI 绑定与静态 cu 上限。可在 tools/lotus-compiler 中构建和测试。",
         "chronik": "节点内嵌的 Protocol Buffers 索引器，通过 HTTP 与 WebSocket 提供实时区块、交易、UTXO 及原生资产查询。",
         "rust": "位于 bitcoinsuite 中的核心交易原语、脚本工具与 Chronik 客户端 crate，附带实录区块一致性测试。",
         "typescript": "Nakamoto SDK，适用于浏览器钱包、交易构造及 Chronik 收据校验。",

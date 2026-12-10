@@ -1655,8 +1655,8 @@
       "playground": "コントラクトプレイグラウンドを開く"
     },
     "showcase": {
-      "aria": "Lotus Language edition 2026.2 の例",
-      "badgeEdition": "edition \"2026.2\"",
+      "aria": "Lotus Language edition 2026.3 の例",
+      "badgeEdition": "edition \"2026.3\"",
       "badgeNominal": "nominal BranchRoot",
       "badgeStaticCu": "静的 cu 上限",
       "preAria": "Lotus スマートコントラクトの例（vault.lotus）",
@@ -1754,7 +1754,7 @@
       "directoryLink": "ツールディレクトリ（JSON）",
       "sourceAt": "ソース {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Lotus Language（edition 2026.2）のコントラクトとトークンポリシーを Lotus VM P03 バイトコードへコンパイルし、MAST ポリシーツリー、型付き ABI バインディング、静的 cu 上限を出力します。tools/lotus-compiler でビルド・テストできます。",
+        "lotusCompiler": "Lotus Language（edition 2026.3）のコントラクトとトークンポリシーを Lotus VM P03 バイトコードへコンパイルし、MAST ポリシーツリー、型付き ABI バインディング、静的 cu 上限を出力します。tools/lotus-compiler でビルド・テストできます。",
         "chronik": "HTTP および WebSocket 経由でリアルタイムのブロック、トランザクション、UTXO、ネイティブ資産クエリを提供するノード内蔵 Protocol Buffers インデクサー。",
         "rust": "記録済みブロック適合性テストを備えた bitcoinsuite 内のコアトランザクションプリミティブ、スクリプトツール、Chronik クライアントクレート。",
         "typescript": "ブラウザウォレット、トランザクション構築、Chronik レシート検証のための Nakamoto SDK。",

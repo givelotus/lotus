@@ -1655,8 +1655,8 @@
       "playground": "Buksan ang Contract Playground"
     },
     "showcase": {
-      "aria": "Halimbawa ng Wika ng Lotus edisyon 2026.2",
-      "badgeEdition": "edition \"2026.2\"",
+      "aria": "Halimbawa ng Wika ng Lotus edisyon 2026.3",
+      "badgeEdition": "edition \"2026.3\"",
       "badgeNominal": "nominal BranchRoot",
       "badgeStaticCu": "static cu bound",
       "preAria": "Halimbawang smart contract ng Lotus (vault.lotus)",
@@ -1754,7 +1754,7 @@
       "directoryLink": "direktoryo ng tooling (JSON)",
       "sourceAt": "source {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Nagko-compile ng mga kontrata ng Lotus Language (edition 2026.2) at token policy sa Lotus VM P03 bytecode kasama ang mga MAST policy tree at typed ABI binding na may static na hangganan ng cu. I-build at i-test mula sa tools/lotus-compiler.",
+        "lotusCompiler": "Nagko-compile ng mga kontrata ng Lotus Language (edition 2026.3) at token policy sa Lotus VM P03 bytecode kasama ang mga MAST policy tree at typed ABI binding na may static na hangganan ng cu. I-build at i-test mula sa tools/lotus-compiler.",
         "chronik": "Nakapaloob na Protocol Buffers indexer sa loob ng node na naghahatid ng real-time na mga query para sa block, transaksyon, UTXO, at native asset sa HTTP at WebSocket.",
         "rust": "Mga pangunahing transaction primitive, script tooling, at mga Chronik client crate sa bitcoinsuite na may mga nakarekord na block conformance test.",
         "typescript": "Nakamoto SDK para sa mga browser wallet, pagbuo ng transaksyon, at beripikasyon ng resibo sa Chronik.",

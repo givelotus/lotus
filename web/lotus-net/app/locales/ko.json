@@ -1655,8 +1655,8 @@
       "playground": "컨트랙트 플레이그라운드 열기"
     },
     "showcase": {
-      "aria": "Lotus Language 에디션 2026.2 예제",
-      "badgeEdition": "edition \"2026.2\"",
+      "aria": "Lotus Language 에디션 2026.3 예제",
+      "badgeEdition": "edition \"2026.3\"",
       "badgeNominal": "nominal BranchRoot",
       "badgeStaticCu": "정적 cu 상한",
       "preAria": "Lotus 스마트 컨트랙트 예제 (vault.lotus)",
@@ -1754,7 +1754,7 @@
       "directoryLink": "도구 디렉터리 (JSON)",
       "sourceAt": "소스 {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Lotus Language(edition 2026.2) 컨트랙트와 토큰 정책을 Lotus VM P03 바이트코드로 컴파일하며 MAST 정책 트리, 타입 지정 ABI 바인딩, 정적 cu 상한을 생성합니다. tools/lotus-compiler에서 빌드하고 테스트하세요.",
+        "lotusCompiler": "Lotus Language(edition 2026.3) 컨트랙트와 토큰 정책을 Lotus VM P03 바이트코드로 컴파일하며 MAST 정책 트리, 타입 지정 ABI 바인딩, 정적 cu 상한을 생성합니다. tools/lotus-compiler에서 빌드하고 테스트하세요.",
         "chronik": "HTTP 및 WebSocket을 통해 실시간 블록, 트랜잭션, UTXO, 네이티브 자산 조회를 제공하는 노드 내장 Protocol Buffers 인덱서입니다.",
         "rust": "기록된 블록 적합성 테스트를 포함한 bitcoinsuite의 핵심 트랜잭션 프리미티브, 스크립트 도구, Chronik 클라이언트 크레이트입니다.",
         "typescript": "브라우저 지갑, 트랜잭션 구성, Chronik 영수증 검증을 위한 Nakamoto SDK입니다.",

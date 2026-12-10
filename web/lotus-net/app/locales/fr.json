@@ -1655,8 +1655,8 @@
       "playground": "Ouvrir le Playground de Contrats"
     },
     "showcase": {
-      "aria": "Exemple de langage Lotus édition 2026.2",
-      "badgeEdition": "edition \"2026.2\"",
+      "aria": "Exemple de langage Lotus édition 2026.3",
+      "badgeEdition": "edition \"2026.3\"",
       "badgeNominal": "nominal BranchRoot",
       "badgeStaticCu": "borne cu statique",
       "preAria": "Exemple de contrat intelligent Lotus (vault.lotus)",
@@ -1754,7 +1754,7 @@
       "directoryLink": "répertoire d’outillage (JSON)",
       "sourceAt": "source {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Compile les contrats et politiques de jetons Lotus Language (édition 2026.2) en bytecode P03 de la Lotus VM avec arbres de politiques MAST et liaisons ABI typées à bornes cu statiques. Compilez et testez depuis tools/lotus-compiler.",
+        "lotusCompiler": "Compile les contrats et politiques de jetons Lotus Language (édition 2026.3) en bytecode P03 de la Lotus VM avec arbres de politiques MAST et liaisons ABI typées à bornes cu statiques. Compilez et testez depuis tools/lotus-compiler.",
         "chronik": "Indexeur Protocol Buffers intégré au nœud servant en temps réel les requêtes de blocs, transactions, UTXO et actifs natifs via HTTP et WebSocket.",
         "rust": "Primitives de transaction, outils de script et crates clients Chronik dans bitcoinsuite avec tests de conformité sur blocs enregistrés.",
         "typescript": "Nakamoto SDK pour portefeuilles navigateur, construction de transactions et vérification de reçus Chronik.",
