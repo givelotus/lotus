@@ -71,6 +71,20 @@ html, body {
   padding: max(14px, env(safe-area-inset-top)) clamp(14px, 5vw, 24px) max(1.25rem, env(safe-area-inset-bottom));
 }
 
+/* Synchronous card geometry for WalletAccess so first paint never bounces from 100svh to centered card. */
+@media (min-width: 36rem) {
+  .wallet.panel.wallet-access {
+    min-height: 0;
+    max-width: 30rem;
+    margin: 2.5rem auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: 1rem;
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-card);
+    padding: 1.65rem 1.75rem;
+  }
+}
+
 .toolbar { position: relative; display: grid; place-items: center; min-height: 52px; }
 .toolbar button {
   position: absolute;

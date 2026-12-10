@@ -16,8 +16,19 @@ function readRelease(worker) {
   });
 }
 
+const CLAIM_PATH_RE = /^\/claim\/[A-Za-z0-9_-]{6,32}$/;
+const UPDATE_POLL_INTERVAL_MS = 5 * 60 * 1000;
+
 export function isUpdatableWalletPath(pathname) {
-  return pathname === '/' || pathname === '/live.html';
+  return (
+    pathname === '/' ||
+    pathname === '/live.html' ||
+    pathname === '/send' ||
+    pathname === '/auth' ||
+    pathname === '/pair' ||
+    pathname === '/claim' ||
+    CLAIM_PATH_RE.test(pathname)
+  );
 }
 
 export function useTestnetAppUpdate(registrationReady, origin) {
@@ -31,6 +42,7 @@ export function useTestnetAppUpdate(registrationReady, origin) {
   let registration;
   let checking = false;
   let applyTimer;
+  let pollTimer;
   let controller;
   let observedWorker;
   let activation;
@@ -140,7 +152,7 @@ export function useTestnetAppUpdate(registrationReady, origin) {
   }
 
   onMounted(async () => {
-    if (!registrationReady || location.origin !== origin || !isUpdatableWalletPath(location.pathname) || location.search) return;
+    if (!registrationReady || location.origin !== origin || !isUpdatableWalletPath(location.pathname)) return;
     registration = await registrationReady;
     if (!registration || signal.aborted) return;
     registration.addEventListener('updatefound', watchInstallation, { signal });
@@ -154,11 +166,13 @@ export function useTestnetAppUpdate(registrationReady, origin) {
     window.addEventListener('online', checkForUpdate, { signal });
     window.addEventListener('focus', checkForUpdate, { signal });
     document.addEventListener('visibilitychange', checkForUpdate, { signal });
+    pollTimer = setInterval(checkForUpdate, UPDATE_POLL_INTERVAL_MS);
     watchInstallation();
     await checkForUpdate();
   });
 
   onBeforeUnmount(() => {
+    clearInterval(pollTimer);
     lifetime.abort();
     stopApplying();
   });

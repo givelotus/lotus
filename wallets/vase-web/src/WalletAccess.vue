@@ -937,12 +937,13 @@ onBeforeUnmount(() => {
         class="recovery-status"
         :class="'is-' + onboardingRecoveryStatus.state"
       >{{ onboardingRecoveryStatus.message }}</p>
+      <input type="text" name="username" autocomplete="username" value="Vase Wallet" readonly tabindex="-1" aria-hidden="true" class="sr-only">
       <label for="vase-password">Wallet password</label>
-      <input id="vase-password" v-model="password" name="local-vault-passphrase" type="password" required
+      <input id="vase-password" v-model="password" name="password" type="password" required
         :autocomplete="['create','migrate','recover'].includes(mode) ? 'new-password' : 'current-password'">
       <template v-if="['create','migrate','recover'].includes(mode)">
         <label for="vase-password-confirmation">Confirm password</label>
-        <input id="vase-password-confirmation" v-model="confirmation" name="local-vault-passphrase-confirmation"
+        <input id="vase-password-confirmation" v-model="confirmation" name="password-confirmation"
           type="password" required autocomplete="new-password">
       </template>
       <div class="actions" :class="{ 'unlock-actions': mode === 'unlock' }"><button :disabled="busy || applying || accountBusy">{{ pendingMineIntent && mode === 'create' ? 'Create wallet & open miner' : pendingMineIntent && mode === 'unlock' ? 'Unlock & open miner' : { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
@@ -1204,17 +1205,7 @@ onBeforeUnmount(() => {
   box-shadow: none;
 }
 .wallet-access .actions.unlock-actions button { width: 100%; }
-@media (min-width: 52rem) {
-  .wallet-access {
-    min-height: 0;
-    max-width: 30rem;
-    margin: 2.5rem auto;
-    border: 1px solid var(--border-subtle);
-    border-radius: 1rem;
-    background: var(--bg-surface);
-    box-shadow: var(--shadow-card);
-    padding: 1.65rem 1.75rem;
-  }
+@media (min-width: 36rem) {
   .wallet-access .actions { display: flex; flex-wrap: wrap; }
   .wallet-access .actions.unlock-actions button { width: 100%; }
 }
