@@ -4,6 +4,7 @@ members = [
     "crates/lotus-core",
     "crates/lotus-chronik",
     "crates/lotus-rpc",
+    "crates/lotus-browser-connect",
 ]
 exclude = ["legacy-v1"]
 
