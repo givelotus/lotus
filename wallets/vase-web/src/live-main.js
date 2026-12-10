@@ -1,5 +1,5 @@
 import { createApp } from 'vue';
-import { parseSendPaymentIntent, paymentReturnOrigins } from './payment-intent.js';
+import { parseSendEntryLocation, paymentReturnOrigins } from './payment-intent.js';
 import { consumeClaimHashFromLocation, redactGiftSecret } from './gift-claim.js';
 import { isExtensionOrigin } from './wallet-profile.js';
 import './style.css';
@@ -12,15 +12,17 @@ const connectEntry = !testnetStatus && !extApproval && /^\/connect(?:\.html)?\/?
 
 let paymentEntry;
 if (!testnetStatus && !extApproval && location.pathname === '/send') {
-  const { search, href } = location;
+  const { search, href, hostname } = location;
   // Keep the handoff in memory only. Reloading this path requires a new checkout link.
   history.replaceState(null, '', '/send');
   try {
     paymentEntry = {
-      request: parseSendPaymentIntent(
-        search,
-        href.includes('#'),
-        paymentReturnOrigins(import.meta.env.VITE_VASE_PAYMENT_RETURN_ORIGINS),
+      request: parseSendEntryLocation(
+        { href, search, hostname },
+        {
+          returnOrigins: paymentReturnOrigins(import.meta.env.VITE_VASE_PAYMENT_RETURN_ORIGINS),
+          allowLoopback: hostname === 'localhost' || hostname === '127.0.0.1',
+        },
       ),
     };
   } catch (error) {
