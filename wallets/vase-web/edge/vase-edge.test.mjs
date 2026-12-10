@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handleVaseEdgeRequest, isApiPassthroughPath, isSpaEntryPath } from './_worker.js';
+
+test('redirects legacy /live.html to / with 301 preserving query string', async () => {
+  const req = new Request('https://wallet.lotus.net/live.html?pair=1');
+  const res = await handleVaseEdgeRequest(req, { ASSETS: { fetch: async () => new Response('nope') } });
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get('location'), 'https://wallet.lotus.net/?pair=1');
+});
+
+test('classifies API and Chronik passthrough routes accurately', () => {
+  for (const p of ['/node-profile', '/readyz', '/chronik', '/chronik/ws', '/chronik/v2/status', '/api/v1/oracle/rates', '/api/auth/sign-in/email', '/api/member']) {
+    assert.equal(isApiPassthroughPath(p), true, `expected passthrough for ${p}`);
+  }
+  for (const p of ['/', '/index.html', '/assets/app.js', '/sw.js', '/send', '/auth', '/pair', '/claim/abc12345']) {
+    assert.equal(isApiPassthroughPath(p), false, `expected static for ${p}`);
+  }
+});
+
+test('serves Universal Link SPA routes from index.html with no-cache', async () => {
+  const fetched = [];
+  const env = {
+    ASSETS: {
+      fetch: async (r) => {
+        fetched.push(new URL(r.url).pathname);
+        return new Response('<!doctype html><html></html>', { status: 200, headers: { 'Content-Type': 'text/html' } });
+      },
+    },
+  };
+  for (const path of ['/send?to=txpi1abc', '/auth?v=1', '/pair?session=abc', '/claim', '/claim/gift_123456']) {
+    assert.equal(isSpaEntryPath(path.split('?')[0]), true);
+    const res = await handleVaseEdgeRequest(new Request(`https://wallet.lotus.net${path}`), env);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'no-cache');
+  }
+  assert.deepEqual(fetched, ['/index.html', '/index.html', '/index.html', '/index.html', '/index.html']);
+});
+
+test('proxies /api/* and /chronik/* to VASE_API_ORIGIN preserving method, path, query, and cookies', async () => {
+  const originalFetch = globalThis.fetch;
+  let captured = null;
+  globalThis.fetch = async (req) => {
+    captured = req;
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json', 'Set-Cookie': 'sid=abc; HttpOnly; Secure' },
+    });
+  };
+  try {
+    const req = new Request('https://wallet.lotus.net/api/v1/oracle/rates?fiat=USD', {
+      method: 'GET',
+      headers: { Cookie: 'lotus_sess=xyz' },
+    });
+    const res = await handleVaseEdgeRequest(req, {
+      VASE_API_ORIGIN: 'https://wallet-origin.lotus.net',
+      ASSETS: { fetch: async () => new Response('unexpected', { status: 500 }) },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(captured.url, 'https://wallet-origin.lotus.net/api/v1/oracle/rates?fiat=USD');
+    assert.equal(captured.headers.get('cookie'), 'lotus_sess=xyz');
+    assert.equal(captured.headers.get('x-forwarded-host'), 'wallet.lotus.net');
+    assert.equal(res.headers.get('set-cookie'), 'sid=abc; HttpOnly; Secure');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
