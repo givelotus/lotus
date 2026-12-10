@@ -114,7 +114,7 @@ const fallbackDefault = props.defaultValue ?? props.items[0]?.value;
 
 .lotus-tabs__trigger[data-state="active"] {
   background-color: var(--lotus-surface, #ffffff);
-  color: var(--lotus-accent-text, #6b0080);
+  color: var(--lotus-accent-text, var(--ui-accent-text));
   border-color: var(--lotus-border, #ddd5e0);
   box-shadow: var(--lotus-shadow-sm, 0 1px 2px rgba(34, 28, 37, 0.06));
 }
@@ -134,7 +134,7 @@ const fallbackDefault = props.defaultValue ?? props.items[0]?.value;
   padding: 0.05rem 0.4rem;
   border-radius: var(--lotus-radius-pill, 9999px);
   background-color: var(--lotus-accent-bg, #f7eefa);
-  color: var(--lotus-accent-text, #6b0080);
+  color: var(--lotus-accent-text, var(--ui-accent-text));
 }
 
 .lotus-tabs__content {

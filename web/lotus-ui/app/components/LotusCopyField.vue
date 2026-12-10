@@ -156,8 +156,8 @@ onBeforeUnmount(() => {
 
 .lotus-copy-field__btn:hover {
   background-color: var(--lotus-accent-bg, #f7eefa);
-  border-color: var(--lotus-accent, #6b0080);
-  color: var(--lotus-accent-text, #6b0080);
+  border-color: var(--lotus-accent, var(--ui-accent));
+  color: var(--lotus-accent-text, var(--ui-accent-text));
 }
 
 .lotus-copy-field__btn:focus-visible {

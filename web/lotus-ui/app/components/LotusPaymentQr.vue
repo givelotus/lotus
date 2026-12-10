@@ -141,7 +141,7 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: var(--lotus-text-lg, 1.125rem);
   font-weight: var(--lotus-weight-bold, 700);
-  color: var(--lotus-accent-text, #6b0080);
+  color: var(--lotus-accent-text, var(--ui-accent-text));
 }
 
 /* Always keep a crisp light quiet-zone around the QR code for dark-mode scan reliability. */
@@ -199,8 +199,8 @@ onBeforeUnmount(() => {
 
 .lotus-payment-qr__copy:hover {
   background-color: var(--lotus-accent-bg, #f7eefa);
-  border-color: var(--lotus-accent-primary, #6b0080);
-  color: var(--lotus-accent-text, #6b0080);
+  border-color: var(--lotus-accent-primary, var(--ui-primary));
+  color: var(--lotus-accent-text, var(--ui-accent-text));
 }
 
 .lotus-payment-qr__copy:focus-visible {

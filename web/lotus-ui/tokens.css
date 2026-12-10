@@ -1,16 +1,95 @@
 /**
- * @lotus/ui — Canonical Lotus Design Tokens (v1.0.0)
+ * @givelotus/ui — Unified Neutral (--ui-*) & Multi-Brand Design Tokens (v1.0.0)
  *
  * AUTO-GENERATED from tokens.json via scripts/generate-tokens.mjs.
  * Do not edit tokens.css directly; update tokens.json and run `npm run tokens:generate`.
  *
- * Supports light mode by default, dark mode via `[data-theme="dark"]` or `.lotus-dark`,
- * and automatic system dark mode via `[data-theme="auto"]`.
+ * Includes AA Light & Dark Mode token slots for:
+ *   - Lotus (default :root / [data-ui-brand="lotus"])
+ *   - Rapture ([data-ui-brand="rapture"] / [data-signet-theme="rapture"])
+ *   - Signet Stone 7-theme palette (carnelian, lapis, bloodstone, onyx, sardonyx, classic, brand)
  */
 
-:root {
+:root,
+[data-ui-brand="lotus"] {
   color-scheme: light;
-  /* Surfaces */
+  /* Neutral --ui-* Surfaces */
+  --ui-surface-bg: #FAF9F6;
+  --ui-surface-paper: #FFFFFF;
+  --ui-surface-subtle: #F6F3F8;
+  --ui-surface-muted: #EFEBF2;
+  --ui-surface-elevated: #FFFFFF;
+  --ui-surface-overlay: rgba(24, 20, 29, 0.56);
+  --ui-bg: var(--ui-surface-bg);
+  --ui-surface: var(--ui-surface-paper);
+  --ui-surface-active: var(--ui-surface-muted);
+
+  /* Neutral --ui-* Ink & Text (AA contrast) */
+  --ui-ink-primary: #221C25;
+  --ui-ink-secondary: #4B4252;
+  --ui-ink-muted: #62586A;
+  --ui-ink-on-accent: #FFFFFF;
+  --ui-ink: var(--ui-ink-primary);
+  --ui-on-accent: var(--ui-ink-on-accent);
+
+  /* Neutral --ui-* Borders */
+  --ui-border-default: #DDD5E0;
+  --ui-border-strong: #BEB2C4;
+  --ui-border-subtle: #EAE4ED;
+  --ui-border: var(--ui-border-default);
+
+  /* Neutral --ui-* Brand & Accent Slots */
+  --ui-accent-primary: #6B0080;
+  --ui-accent-hover: #510063;
+  --ui-accent-text: #6B0080;
+  --ui-accent-bg: #F7EEFA;
+  --ui-accent-border: #D9B3E3;
+  --ui-primary: var(--ui-accent-primary);
+  --ui-secondary: var(--ui-accent-hover);
+  --ui-accent: var(--ui-accent-primary);
+  --ui-primary-text: var(--ui-accent-text);
+  --ui-secondary-text: var(--ui-ink-secondary);
+  --ui-header-bg: var(--ui-surface-paper);
+  --ui-header-ink: var(--ui-ink-primary);
+
+  /* Neutral --ui-* Semantic Status Slots */
+  --ui-success: #2D6A4F;
+  --ui-success-text: #1F513B;
+  --ui-success-bg: #EAF4EF;
+  --ui-success-border: #B7DBC9;
+  --ui-warning: #B45309;
+  --ui-warning-text: #92400E;
+  --ui-warning-bg: #FEF3C7;
+  --ui-warning-border: #F59E0B;
+  --ui-danger: #B91C1C;
+  --ui-danger-text: #991B1B;
+  --ui-danger-bg: #FEE2E2;
+  --ui-danger-border: #FCA5A5;
+  --ui-info: #1768A1;
+  --ui-info-text: #114F7C;
+  --ui-info-bg: #EBF5FC;
+  --ui-info-border: #A6D1F0;
+  --ui-rose: #B85D6E;
+  --ui-rose-text: #8F3D4D;
+  --ui-rose-bg: #F9EFF1;
+  --ui-rose-border: #E5C2C9;
+  --ui-positive: var(--ui-success);
+  --ui-negative: var(--ui-danger);
+  --ui-neutral-bg: var(--ui-surface-subtle);
+  --ui-neutral-text: var(--ui-ink-primary);
+  --ui-neutral-border: var(--ui-border-default);
+
+  /* Neutral --ui-* Focus, Shadows, & Tooltip */
+  --ui-focus-color: #1768A1;
+  --ui-focus-ring: 2px solid #1768A1;
+  --ui-focus-offset: 2px;
+  --ui-shadow-sm: 0 1px 2px rgba(34, 28, 37, 0.06);
+  --ui-shadow-md: 0 6px 20px rgba(34, 28, 37, 0.10);
+  --ui-shadow-lg: 0 16px 40px rgba(34, 28, 37, 0.16);
+  --ui-tooltip-bg: var(--ui-ink-primary);
+  --ui-tooltip-fg: var(--ui-surface-bg);
+
+  /* Canonical --lotus-* Domain Token Aliases */
   --lotus-surface-bg: #FAF9F6;
   --lotus-surface-paper: #FFFFFF;
   --lotus-surface-subtle: #F6F3F8;
@@ -19,30 +98,22 @@
   --lotus-surface-overlay: rgba(24, 20, 29, 0.56);
   --lotus-bg: var(--lotus-surface-bg);
   --lotus-surface: var(--lotus-surface-paper);
-
-  /* Ink & Text */
   --lotus-ink-primary: #221C25;
   --lotus-ink-secondary: #4B4252;
   --lotus-ink-muted: #62586A;
   --lotus-ink-on-accent: #FFFFFF;
   --lotus-ink: var(--lotus-ink-primary);
   --lotus-on-accent: var(--lotus-ink-on-accent);
-
-  /* Borders */
   --lotus-border-default: #DDD5E0;
   --lotus-border-strong: #BEB2C4;
   --lotus-border-subtle: #EAE4ED;
   --lotus-border: var(--lotus-border-default);
-
-  /* Brand Accent (Lotus Purple) */
   --lotus-accent-primary: #6B0080;
   --lotus-accent-hover: #510063;
   --lotus-accent-text: #6B0080;
   --lotus-accent-bg: #F7EEFA;
   --lotus-accent-border: #D9B3E3;
   --lotus-accent: var(--lotus-accent-primary);
-
-  /* Semantic Accents */
   --lotus-success: #2D6A4F;
   --lotus-success-text: #1F513B;
   --lotus-success-bg: #EAF4EF;
@@ -63,69 +134,195 @@
   --lotus-rose-text: #8F3D4D;
   --lotus-rose-bg: #F9EFF1;
   --lotus-rose-border: #E5C2C9;
-
-  /* Focus Ring */
   --lotus-focus-color: #1768A1;
   --lotus-focus-ring: 2px solid #1768A1;
   --lotus-focus-offset: 2px;
-
-  /* Elevation Shadows */
   --lotus-shadow-sm: 0 1px 2px rgba(34, 28, 37, 0.06);
   --lotus-shadow-md: 0 6px 20px rgba(34, 28, 37, 0.10);
   --lotus-shadow-lg: 0 16px 40px rgba(34, 28, 37, 0.16);
 
   /* Typography */
+  --ui-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --lotus-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ui-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
   --lotus-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  --ui-font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   --lotus-font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --ui-text-xs: 0.75rem;
   --lotus-text-xs: 0.75rem;
+  --ui-text-sm: 0.875rem;
   --lotus-text-sm: 0.875rem;
+  --ui-text-base: 1rem;
   --lotus-text-base: 1rem;
+  --ui-text-lg: 1.125rem;
   --lotus-text-lg: 1.125rem;
+  --ui-text-xl: 1.25rem;
   --lotus-text-xl: 1.25rem;
+  --ui-text-2xl: 1.5rem;
   --lotus-text-2xl: 1.5rem;
+  --ui-text-3xl: 1.875rem;
   --lotus-text-3xl: 1.875rem;
+  --ui-text-4xl: 2.25rem;
   --lotus-text-4xl: 2.25rem;
+  --ui-leading-tight: 1.15;
   --lotus-leading-tight: 1.15;
+  --ui-leading-snug: 1.35;
   --lotus-leading-snug: 1.35;
+  --ui-leading-normal: 1.55;
   --lotus-leading-normal: 1.55;
+  --ui-leading-relaxed: 1.65;
   --lotus-leading-relaxed: 1.65;
+  --ui-weight-regular: 400;
   --lotus-weight-regular: 400;
+  --ui-weight-medium: 500;
   --lotus-weight-medium: 500;
+  --ui-weight-semibold: 600;
   --lotus-weight-semibold: 600;
+  --ui-weight-bold: 700;
   --lotus-weight-bold: 700;
+  --ui-weight-black: 900;
   --lotus-weight-black: 900;
 
   /* Spacing */
+  --ui-space-1: 0.25rem;
   --lotus-space-1: 0.25rem;
+  --ui-space-2: 0.5rem;
   --lotus-space-2: 0.5rem;
+  --ui-space-3: 0.75rem;
   --lotus-space-3: 0.75rem;
+  --ui-space-4: 1rem;
   --lotus-space-4: 1rem;
+  --ui-space-5: 1.25rem;
   --lotus-space-5: 1.25rem;
+  --ui-space-6: 1.5rem;
   --lotus-space-6: 1.5rem;
+  --ui-space-8: 2rem;
   --lotus-space-8: 2rem;
+  --ui-space-10: 2.5rem;
   --lotus-space-10: 2.5rem;
+  --ui-space-12: 3rem;
   --lotus-space-12: 3rem;
 
   /* Radii */
+  --ui-radius-sm: 0.375rem;
   --lotus-radius-sm: 0.375rem;
+  --ui-radius-md: 0.625rem;
   --lotus-radius-md: 0.625rem;
+  --ui-radius-lg: 0.875rem;
   --lotus-radius-lg: 0.875rem;
+  --ui-radius-xl: 1.25rem;
   --lotus-radius-xl: 1.25rem;
+  --ui-radius-pill: 9999px;
   --lotus-radius-pill: 9999px;
 
-  /* Z-Index */
+  /* Z-Index & Overlay Portal Layers */
+  --ui-z-header: 40;
   --lotus-z-header: 40;
+  --ui-z-dropdown: 50;
   --lotus-z-dropdown: 50;
+  --ui-z-modal: 60;
   --lotus-z-modal: 60;
+  --ui-z-toast: 70;
   --lotus-z-toast: 70;
+  --ui-z-tooltip: 80;
   --lotus-z-tooltip: 80;
+  --ui-z-dialog-overlay: 7000;
+  --ui-z-dialog-content: 7001;
+  --ui-z-select: 7100;
+  --ui-z-menu: 7100;
+  --ui-z-context-menu: 7100;
+  --ui-z-combobox: 7100;
+  --ui-z-toast-portal: 7200;
+  --ui-z-tooltip-portal: 7200;
+
+  /* Layout & Viewport Slots */
+  --ui-viewport-width: 100%;
+  --ui-viewport-height: 100dvh;
+  --ui-bottom-nav-offset: 0px;
 }
 
 [data-theme="dark"],
-.lotus-dark {
+.ui-dark,
+.lotus-dark,
+body.body--dark {
   color-scheme: dark;
-  /* Surfaces */
+  /* Neutral --ui-* Surfaces */
+  --ui-surface-bg: #0F1115;
+  --ui-surface-paper: #171A21;
+  --ui-surface-subtle: #1C2029;
+  --ui-surface-muted: #232834;
+  --ui-surface-elevated: #1F2430;
+  --ui-surface-overlay: rgba(5, 7, 10, 0.72);
+  --ui-bg: var(--ui-surface-bg);
+  --ui-surface: var(--ui-surface-paper);
+  --ui-surface-active: var(--ui-surface-muted);
+
+  /* Neutral --ui-* Ink & Text (AA contrast) */
+  --ui-ink-primary: #F4F4F5;
+  --ui-ink-secondary: #D4D4D8;
+  --ui-ink-muted: #A1A1AA;
+  --ui-ink-on-accent: #0F1115;
+  --ui-ink: var(--ui-ink-primary);
+  --ui-on-accent: var(--ui-ink-on-accent);
+
+  /* Neutral --ui-* Borders */
+  --ui-border-default: #2A2F3D;
+  --ui-border-strong: #41485C;
+  --ui-border-subtle: #1E222D;
+  --ui-border: var(--ui-border-default);
+
+  /* Neutral --ui-* Brand & Accent Slots */
+  --ui-accent-primary: #C084FC;
+  --ui-accent-hover: #D8B4FE;
+  --ui-accent-text: #D8B4FE;
+  --ui-accent-bg: #2B193D;
+  --ui-accent-border: #6B3899;
+  --ui-primary: var(--ui-accent-primary);
+  --ui-secondary: var(--ui-accent-hover);
+  --ui-accent: var(--ui-accent-primary);
+  --ui-primary-text: var(--ui-accent-text);
+  --ui-secondary-text: var(--ui-ink-secondary);
+  --ui-header-bg: var(--ui-surface-paper);
+  --ui-header-ink: var(--ui-ink-primary);
+
+  /* Neutral --ui-* Semantic Status Slots */
+  --ui-success: #34D399;
+  --ui-success-text: #6EE7B7;
+  --ui-success-bg: #112A22;
+  --ui-success-border: #1E4D3D;
+  --ui-warning: #F59E0B;
+  --ui-warning-text: #FBBF24;
+  --ui-warning-bg: #2B2111;
+  --ui-warning-border: #664912;
+  --ui-danger: #F87171;
+  --ui-danger-text: #FCA5A5;
+  --ui-danger-bg: #2E1518;
+  --ui-danger-border: #7F2930;
+  --ui-info: #38BDF8;
+  --ui-info-text: #7DD3FC;
+  --ui-info-bg: #0F2433;
+  --ui-info-border: #1E4D6B;
+  --ui-rose: #FB7185;
+  --ui-rose-text: #FDA4AF;
+  --ui-rose-bg: #2C181E;
+  --ui-rose-border: #632A39;
+  --ui-positive: var(--ui-success);
+  --ui-negative: var(--ui-danger);
+  --ui-neutral-bg: var(--ui-surface-subtle);
+  --ui-neutral-text: var(--ui-ink-primary);
+  --ui-neutral-border: var(--ui-border-default);
+
+  /* Neutral --ui-* Focus, Shadows, & Tooltip */
+  --ui-focus-color: #38BDF8;
+  --ui-focus-ring: 2px solid #38BDF8;
+  --ui-focus-offset: 2px;
+  --ui-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --ui-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --ui-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --ui-tooltip-bg: var(--ui-ink-primary);
+  --ui-tooltip-fg: var(--ui-surface-bg);
+
+  /* Canonical --lotus-* Domain Token Aliases */
   --lotus-surface-bg: #0F1115;
   --lotus-surface-paper: #171A21;
   --lotus-surface-subtle: #1C2029;
@@ -134,30 +331,22 @@
   --lotus-surface-overlay: rgba(5, 7, 10, 0.72);
   --lotus-bg: var(--lotus-surface-bg);
   --lotus-surface: var(--lotus-surface-paper);
-
-  /* Ink & Text */
   --lotus-ink-primary: #F4F4F5;
   --lotus-ink-secondary: #D4D4D8;
   --lotus-ink-muted: #A1A1AA;
   --lotus-ink-on-accent: #0F1115;
   --lotus-ink: var(--lotus-ink-primary);
   --lotus-on-accent: var(--lotus-ink-on-accent);
-
-  /* Borders */
   --lotus-border-default: #2A2F3D;
   --lotus-border-strong: #41485C;
   --lotus-border-subtle: #1E222D;
   --lotus-border: var(--lotus-border-default);
-
-  /* Brand Accent (Lotus Purple) */
   --lotus-accent-primary: #C084FC;
   --lotus-accent-hover: #D8B4FE;
   --lotus-accent-text: #D8B4FE;
   --lotus-accent-bg: #2B193D;
   --lotus-accent-border: #6B3899;
   --lotus-accent: var(--lotus-accent-primary);
-
-  /* Semantic Accents */
   --lotus-success: #34D399;
   --lotus-success-text: #6EE7B7;
   --lotus-success-bg: #112A22;
@@ -178,13 +367,9 @@
   --lotus-rose-text: #FDA4AF;
   --lotus-rose-bg: #2C181E;
   --lotus-rose-border: #632A39;
-
-  /* Focus Ring */
   --lotus-focus-color: #38BDF8;
   --lotus-focus-ring: 2px solid #38BDF8;
   --lotus-focus-offset: 2px;
-
-  /* Elevation Shadows */
   --lotus-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   --lotus-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
   --lotus-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
@@ -193,7 +378,83 @@
 @media (prefers-color-scheme: dark) {
   [data-theme="auto"] {
     color-scheme: dark;
-    /* Surfaces */
+    /* Neutral --ui-* Surfaces */
+    --ui-surface-bg: #0F1115;
+    --ui-surface-paper: #171A21;
+    --ui-surface-subtle: #1C2029;
+    --ui-surface-muted: #232834;
+    --ui-surface-elevated: #1F2430;
+    --ui-surface-overlay: rgba(5, 7, 10, 0.72);
+    --ui-bg: var(--ui-surface-bg);
+    --ui-surface: var(--ui-surface-paper);
+    --ui-surface-active: var(--ui-surface-muted);
+
+    /* Neutral --ui-* Ink & Text (AA contrast) */
+    --ui-ink-primary: #F4F4F5;
+    --ui-ink-secondary: #D4D4D8;
+    --ui-ink-muted: #A1A1AA;
+    --ui-ink-on-accent: #0F1115;
+    --ui-ink: var(--ui-ink-primary);
+    --ui-on-accent: var(--ui-ink-on-accent);
+
+    /* Neutral --ui-* Borders */
+    --ui-border-default: #2A2F3D;
+    --ui-border-strong: #41485C;
+    --ui-border-subtle: #1E222D;
+    --ui-border: var(--ui-border-default);
+
+    /* Neutral --ui-* Brand & Accent Slots */
+    --ui-accent-primary: #C084FC;
+    --ui-accent-hover: #D8B4FE;
+    --ui-accent-text: #D8B4FE;
+    --ui-accent-bg: #2B193D;
+    --ui-accent-border: #6B3899;
+    --ui-primary: var(--ui-accent-primary);
+    --ui-secondary: var(--ui-accent-hover);
+    --ui-accent: var(--ui-accent-primary);
+    --ui-primary-text: var(--ui-accent-text);
+    --ui-secondary-text: var(--ui-ink-secondary);
+    --ui-header-bg: var(--ui-surface-paper);
+    --ui-header-ink: var(--ui-ink-primary);
+
+    /* Neutral --ui-* Semantic Status Slots */
+    --ui-success: #34D399;
+    --ui-success-text: #6EE7B7;
+    --ui-success-bg: #112A22;
+    --ui-success-border: #1E4D3D;
+    --ui-warning: #F59E0B;
+    --ui-warning-text: #FBBF24;
+    --ui-warning-bg: #2B2111;
+    --ui-warning-border: #664912;
+    --ui-danger: #F87171;
+    --ui-danger-text: #FCA5A5;
+    --ui-danger-bg: #2E1518;
+    --ui-danger-border: #7F2930;
+    --ui-info: #38BDF8;
+    --ui-info-text: #7DD3FC;
+    --ui-info-bg: #0F2433;
+    --ui-info-border: #1E4D6B;
+    --ui-rose: #FB7185;
+    --ui-rose-text: #FDA4AF;
+    --ui-rose-bg: #2C181E;
+    --ui-rose-border: #632A39;
+    --ui-positive: var(--ui-success);
+    --ui-negative: var(--ui-danger);
+    --ui-neutral-bg: var(--ui-surface-subtle);
+    --ui-neutral-text: var(--ui-ink-primary);
+    --ui-neutral-border: var(--ui-border-default);
+
+    /* Neutral --ui-* Focus, Shadows, & Tooltip */
+    --ui-focus-color: #38BDF8;
+    --ui-focus-ring: 2px solid #38BDF8;
+    --ui-focus-offset: 2px;
+    --ui-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --ui-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+    --ui-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+    --ui-tooltip-bg: var(--ui-ink-primary);
+    --ui-tooltip-fg: var(--ui-surface-bg);
+
+    /* Canonical --lotus-* Domain Token Aliases */
     --lotus-surface-bg: #0F1115;
     --lotus-surface-paper: #171A21;
     --lotus-surface-subtle: #1C2029;
@@ -202,30 +463,22 @@
     --lotus-surface-overlay: rgba(5, 7, 10, 0.72);
     --lotus-bg: var(--lotus-surface-bg);
     --lotus-surface: var(--lotus-surface-paper);
-
-    /* Ink & Text */
     --lotus-ink-primary: #F4F4F5;
     --lotus-ink-secondary: #D4D4D8;
     --lotus-ink-muted: #A1A1AA;
     --lotus-ink-on-accent: #0F1115;
     --lotus-ink: var(--lotus-ink-primary);
     --lotus-on-accent: var(--lotus-ink-on-accent);
-
-    /* Borders */
     --lotus-border-default: #2A2F3D;
     --lotus-border-strong: #41485C;
     --lotus-border-subtle: #1E222D;
     --lotus-border: var(--lotus-border-default);
-
-    /* Brand Accent (Lotus Purple) */
     --lotus-accent-primary: #C084FC;
     --lotus-accent-hover: #D8B4FE;
     --lotus-accent-text: #D8B4FE;
     --lotus-accent-bg: #2B193D;
     --lotus-accent-border: #6B3899;
     --lotus-accent: var(--lotus-accent-primary);
-
-    /* Semantic Accents */
     --lotus-success: #34D399;
     --lotus-success-text: #6EE7B7;
     --lotus-success-bg: #112A22;
@@ -246,39 +499,663 @@
     --lotus-rose-text: #FDA4AF;
     --lotus-rose-bg: #2C181E;
     --lotus-rose-border: #632A39;
-
-    /* Focus Ring */
     --lotus-focus-color: #38BDF8;
     --lotus-focus-ring: 2px solid #38BDF8;
     --lotus-focus-offset: 2px;
-
-    /* Elevation Shadows */
     --lotus-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
     --lotus-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
     --lotus-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
   }
 }
 
-/* Shared utility classes */
+/* Rapture Brand (Midnight, ivory, & warm gold) — Light Mode */
+[data-ui-brand="rapture"],
+[data-ui-theme="rapture"],
+[data-signet-theme="rapture"] {
+  --ui-primary: #805612;
+  --ui-secondary: #505663;
+  --ui-accent: #D4A551;
+  --ui-accent-primary: #805612;
+  --ui-accent-hover: #505663;
+  --ui-accent-text: #805612;
+  --ui-primary-text: #805612;
+  --ui-secondary-text: #505663;
+  --ui-surface-bg: #F6F0E5;
+  --ui-bg: #F6F0E5;
+  --ui-surface-paper: #FFFBF3;
+  --ui-surface-elevated: #FFFBF3;
+  --ui-surface: #FFFBF3;
+  --ui-surface-active: #EBDCC0;
+  --ui-surface-subtle: color-mix(in srgb, #F6F0E5 92%, #201C15 8%);
+  --ui-surface-muted: color-mix(in srgb, #F6F0E5 82%, #201C15 18%);
+  --ui-ink-primary: #201C15;
+  --ui-ink: #201C15;
+  --ui-ink-secondary: color-mix(in srgb, #201C15 76%, transparent);
+  --ui-ink-muted: color-mix(in srgb, #201C15 64%, transparent);
+  --ui-ink-on-accent: #FFFFFF;
+  --ui-on-accent: #FFFFFF;
+  --ui-border-default: color-mix(in srgb, #201C15 14%, transparent);
+  --ui-border: var(--ui-border-default);
+  --ui-border-strong: color-mix(in srgb, #201C15 28%, transparent);
+  --ui-border-subtle: color-mix(in srgb, #201C15 8%, transparent);
+  --ui-focus-color: #805612;
+  --ui-focus-ring: 2px solid #805612;
+  --ui-header-bg: #FFFBF3;
+  --ui-header-ink: #201C15;
+  --ui-tooltip-bg: #201C15;
+  --ui-tooltip-fg: #F6F0E5;
+}
+
+/* Rapture Brand (Midnight, ivory, & warm gold) — Dark Mode */
+[data-theme="dark"][data-ui-brand="rapture"],
+[data-theme="dark"] [data-ui-brand="rapture"],
+[data-ui-brand="rapture"].ui-dark,
+[data-ui-brand="rapture"].body--dark,
+.ui-dark [data-ui-brand="rapture"],
+body.body--dark[data-ui-brand="rapture"],
+body.body--dark [data-ui-brand="rapture"],
+[data-theme="dark"][data-ui-theme="rapture"],
+[data-theme="dark"] [data-ui-theme="rapture"],
+[data-ui-theme="rapture"].ui-dark,
+[data-ui-theme="rapture"].body--dark,
+.ui-dark [data-ui-theme="rapture"],
+body.body--dark[data-ui-theme="rapture"],
+body.body--dark [data-ui-theme="rapture"],
+[data-theme="dark"][data-signet-theme="rapture"],
+[data-theme="dark"] [data-signet-theme="rapture"],
+[data-signet-theme="rapture"].ui-dark,
+[data-signet-theme="rapture"].body--dark,
+.ui-dark [data-signet-theme="rapture"],
+body.body--dark[data-signet-theme="rapture"],
+body.body--dark [data-signet-theme="rapture"] {
+  --ui-primary: #805612;
+  --ui-secondary: #505663;
+  --ui-accent: #D4A551;
+  --ui-accent-primary: #805612;
+  --ui-accent-hover: #505663;
+  --ui-accent-text: #E8BC70;
+  --ui-primary-text: #E8BC70;
+  --ui-secondary-text: #B6B4B6;
+  --ui-surface-bg: #0B0F17;
+  --ui-bg: #0B0F17;
+  --ui-surface-paper: #151922;
+  --ui-surface-elevated: #151922;
+  --ui-surface: #151922;
+  --ui-surface-active: #2B251C;
+  --ui-surface-subtle: color-mix(in srgb, #0B0F17 92%, #F6F0E5 8%);
+  --ui-surface-muted: color-mix(in srgb, #0B0F17 82%, #F6F0E5 18%);
+  --ui-ink-primary: #F6F0E5;
+  --ui-ink: #F6F0E5;
+  --ui-ink-secondary: color-mix(in srgb, #F6F0E5 76%, transparent);
+  --ui-ink-muted: color-mix(in srgb, #F6F0E5 64%, transparent);
+  --ui-ink-on-accent: #FFF7E9;
+  --ui-on-accent: #FFF7E9;
+  --ui-border-default: color-mix(in srgb, #F6F0E5 14%, transparent);
+  --ui-border: var(--ui-border-default);
+  --ui-border-strong: color-mix(in srgb, #F6F0E5 28%, transparent);
+  --ui-border-subtle: color-mix(in srgb, #F6F0E5 8%, transparent);
+  --ui-focus-color: #E8BC70;
+  --ui-focus-ring: 2px solid #E8BC70;
+  --ui-header-bg: #0B0F17;
+  --ui-header-ink: #F6F0E5;
+  --ui-tooltip-bg: #F6F0E5;
+  --ui-tooltip-fg: #0B0F17;
+}
+
+/* Signet Stone 1/7 — Carnelian (Warm Roman seal wax & terracotta amber) — Light Mode */
+[data-ui-theme="carnelian"],
+[data-signet-theme="carnelian"] {
+  --ui-primary: #C8431E;
+  --ui-secondary: #9C2E14;
+  --ui-accent: #D97706;
+  --ui-accent-primary: #C8431E;
+  --ui-accent-hover: #9C2E14;
+  --ui-accent-text: #92400E;
+  --ui-primary-text: #A93515;
+  --ui-secondary-text: #9C2E14;
+  --ui-surface-bg: #FAF6F3;
+  --ui-bg: #FAF6F3;
+  --ui-surface-paper: #FFFFFF;
+  --ui-surface-elevated: #FFFFFF;
+  --ui-surface: #FFFFFF;
+  --ui-surface-active: #F0E6E0;
+  --ui-surface-subtle: color-mix(in srgb, #FAF6F3 92%, #1F1612 8%);
+  --ui-surface-muted: color-mix(in srgb, #FAF6F3 82%, #1F1612 18%);
+  --ui-ink-primary: #1F1612;
+  --ui-ink: #1F1612;
+  --ui-ink-secondary: color-mix(in srgb, #1F1612 76%, transparent);
+  --ui-ink-muted: color-mix(in srgb, #1F1612 64%, transparent);
+  --ui-ink-on-accent: #FFFFFF;
+  --ui-on-accent: #FFFFFF;
+  --ui-border-default: color-mix(in srgb, #1F1612 14%, transparent);
+  --ui-border: var(--ui-border-default);
+  --ui-border-strong: color-mix(in srgb, #1F1612 28%, transparent);
+  --ui-border-subtle: color-mix(in srgb, #1F1612 8%, transparent);
+  --ui-focus-color: #A93515;
+  --ui-focus-ring: 2px solid #A93515;
+  --ui-header-bg: #FFFFFF;
+  --ui-header-ink: #1F1612;
+  --ui-tooltip-bg: #1F1612;
+  --ui-tooltip-fg: #FAF6F3;
+}
+
+/* Signet Stone 1/7 — Carnelian (Warm Roman seal wax & terracotta amber) — Dark Mode */
+[data-theme="dark"][data-ui-theme="carnelian"],
+[data-theme="dark"] [data-ui-theme="carnelian"],
+[data-ui-theme="carnelian"].ui-dark,
+[data-ui-theme="carnelian"].body--dark,
+.ui-dark [data-ui-theme="carnelian"],
+body.body--dark[data-ui-theme="carnelian"],
+body.body--dark [data-ui-theme="carnelian"],
+[data-theme="dark"][data-signet-theme="carnelian"],
+[data-theme="dark"] [data-signet-theme="carnelian"],
+[data-signet-theme="carnelian"].ui-dark,
+[data-signet-theme="carnelian"].body--dark,
+.ui-dark [data-signet-theme="carnelian"],
+body.body--dark[data-signet-theme="carnelian"],
+body.body--dark [data-signet-theme="carnelian"] {
+  --ui-primary: #C8431E;
+  --ui-secondary: #9C2E14;
+  --ui-accent: #D97706;
+  --ui-accent-primary: #C8431E;
+  --ui-accent-hover: #9C2E14;
+  --ui-accent-text: #FBBF24;
+  --ui-primary-text: #F07A5B;
+  --ui-secondary-text: #FDBA74;
+  --ui-surface-bg: #130F0E;
+  --ui-bg: #130F0E;
+  --ui-surface-paper: #1E1816;
+  --ui-surface-elevated: #1E1816;
+  --ui-surface: #1E1816;
+  --ui-surface-active: #2A201C;
+  --ui-surface-subtle: color-mix(in srgb, #130F0E 92%, #F4EDE8 8%);
+  --ui-surface-muted: color-mix(in srgb, #130F0E 82%, #F4EDE8 18%);
+  --ui-ink-primary: #F4EDE8;
+  --ui-ink: #F4EDE8;
+  --ui-ink-secondary: color-mix(in srgb, #F4EDE8 76%, transparent);
+  --ui-ink-muted: color-mix(in srgb, #F4EDE8 64%, transparent);
+  --ui-ink-on-accent: #FFFFFF;
+  --ui-on-accent: #FFFFFF;
+  --ui-border-default: color-mix(in srgb, #F4EDE8 14%, transparent);
+  --ui-border: var(--ui-border-default);
+  --ui-border-strong: color-mix(in srgb, #F4EDE8 28%, transparent);
+  --ui-border-subtle: color-mix(in srgb, #F4EDE8 8%, transparent);
+  --ui-focus-color: #F07A5B;
+  --ui-focus-ring: 2px solid #F07A5B;
+  --ui-header-bg: #130F0E;
+  --ui-header-ink: #F4EDE8;
+  --ui-tooltip-bg: #F4EDE8;
+  --ui-tooltip-fg: #130F0E;
+}
+
+/* Signet Stone 2/7 — Lapis Lazuli (Deep celestial ultramarine & golden pyrite) — Light Mode */
+[data-ui-theme="lapis"],
+[data-signet-theme="lapis"] {
+  --ui-primary: #2563EB;
+  --ui-secondary: #1D4ED8;
+  --ui-accent: #EAB308;
+  --ui-accent-primary: #2563EB;
+  --ui-accent-hover: #1D4ED8;
+  --ui-accent-text: #854D0E;
+  --ui-primary-text: #1D4ED8;
+  --ui-secondary-text: #1E40AF;
+  --ui-surface-bg: #F4F7FB;
+  --ui-bg: #F4F7FB;
+  --ui-surface-paper: #FFFFFF;
+  --ui-surface-elevated: #FFFFFF;
+  --ui-surface: #FFFFFF;
+  --ui-surface-active: #E2E8F0;
+  --ui-surface-subtle: color-mix(in srgb, #F4F7FB 92%, #0F172A 8%);
+  --ui-surface-muted: color-mix(in srgb, #F4F7FB 82%, #0F172A 18%);
+  --ui-ink-primary: #0F172A;
+  --ui-ink: #0F172A;
+  --ui-ink-secondary: color-mix(in srgb, #0F172A 76%, transparent);
+  --ui-ink-muted: color-mix(in srgb, #0F172A 64%, transparent);
+  --ui-ink-on-accent: #FFFFFF;
+  --ui-on-accent: #FFFFFF;
+  --ui-border-default: color-mix(in srgb, #0F172A 14%, transparent);
+  --ui-border: var(--ui-border-default);
+  --ui-border-strong: color-mix(in srgb, #0F172A 28%, transparent);
+  --ui-border-subtle: color-mix(in srgb, #0F172A 8%, transparent);
+  --ui-focus-color: #1D4ED8;
+  --ui-focus-ring: 2px solid #1D4ED8;
+  --ui-header-bg: #FFFFFF;
+  --ui-header-ink: #0F172A;
+  --ui-tooltip-bg: #0F172A;
+  --ui-tooltip-fg: #F4F7FB;
+}
+
+/* Signet Stone 2/7 — Lapis Lazuli (Deep celestial ultramarine & golden pyrite) — Dark Mode */
+[data-theme="dark"][data-ui-theme="lapis"],
+[data-theme="dark"] [data-ui-theme="lapis"],
+[data-ui-theme="lapis"].ui-dark,
+[data-ui-theme="lapis"].body--dark,
+.ui-dark [data-ui-theme="lapis"],
+body.body--dark[data-ui-theme="lapis"],
+body.body--dark [data-ui-theme="lapis"],
+[data-theme="dark"][data-signet-theme="lapis"],
+[data-theme="dark"] [data-signet-theme="lapis"],
+[data-signet-theme="lapis"].ui-dark,
+[data-signet-theme="lapis"].body--dark,
+.ui-dark [data-signet-theme="lapis"],
+body.body--dark[data-signet-theme="lapis"],
+body.body--dark [data-signet-theme="lapis"] {
+  --ui-primary: #2563EB;
+  --ui-secondary: #1D4ED8;
+  --ui-accent: #EAB308;
+  --ui-accent-primary: #2563EB;
+  --ui-accent-hover: #1D4ED8;
+  --ui-accent-text: #FACC15;
+  --ui-primary-text: #60A5FA;
+  --ui-secondary-text: #93C5FD;
+  --ui-surface-bg: #0B1120;
+  --ui-bg: #0B1120;
+  --ui-surface-paper: #151F32;
+  --ui-surface-elevated: #151F32;
+  --ui-surface: #151F32;
+  --ui-surface-active: #1E293B;
+  --ui-surface-subtle: color-mix(in srgb, #0B1120 92%, #E2E8F0 8%);
+  --ui-surface-muted: color-mix(in srgb, #0B1120 82%, #E2E8F0 18%);
+  --ui-ink-primary: #E2E8F0;
+  --ui-ink: #E2E8F0;
+  --ui-ink-secondary: color-mix(in srgb, #E2E8F0 76%, transparent);
+  --ui-ink-muted: color-mix(in srgb, #E2E8F0 64%, transparent);
+  --ui-ink-on-accent: #FFFFFF;
+  --ui-on-accent: #FFFFFF;
+  --ui-border-default: color-mix(in srgb, #E2E8F0 14%, transparent);
+  --ui-border: var(--ui-border-default);
+  --ui-border-strong: color-mix(in srgb, #E2E8F0 28%, transparent);
+  --ui-border-subtle: color-mix(in srgb, #E2E8F0 8%, transparent);
+  --ui-focus-color: #60A5FA;
+  --ui-focus-ring: 2px solid #60A5FA;
+  --ui-header-bg: #0B1120;
+  --ui-header-ink: #E2E8F0;
+  --ui-tooltip-bg: #E2E8F0;
+  --ui-tooltip-fg: #0B1120;
+}
+
+/* Signet Stone 3/7 — Bloodstone (Jasper dark green & iron-oxide crimson) — Light Mode */
+[data-ui-theme="bloodstone"],
+[data-signet-theme="bloodstone"] {
+  --ui-primary: #15803D;
+  --ui-secondary: #166534;
+  --ui-accent: #B91C1C;
+  --ui-accent-primary: #15803D;
+  --ui-accent-hover: #166534;
+  --ui-accent-text: #991B1B;
+  --ui-primary-text: #166534;
+  --ui-secondary-text: #14532D;
+  --ui-surface-bg: #F3F8F4;
+  --ui-bg: #F3F8F4;
+  --ui-surface-paper: #FFFFFF;
+  --ui-surface-elevated: #FFFFFF;
+  --ui-surface: #FFFFFF;
+  --ui-surface-active: #E2EEE5;
+  --ui-surface-subtle: color-mix(in srgb, #F3F8F4 92%, #102014 8%);
+  --ui-surface-muted: color-mix(in srgb, #F3F8F4 82%, #102014 18%);
+  --ui-ink-primary: #102014;
+  --ui-ink: #102014;
+  --ui-ink-secondary: color-mix(in srgb, #102014 76%, transparent);
+  --ui-ink-muted: color-mix(in srgb, #102014 64%, transparent);
+  --ui-ink-on-accent: #FFFFFF;
+  --ui-on-accent: #FFFFFF;
+  --ui-border-default: color-mix(in srgb, #102014 14%, transparent);
+  --ui-border: var(--ui-border-default);
+  --ui-border-strong: color-mix(in srgb, #102014 28%, transparent);
+  --ui-border-subtle: color-mix(in srgb, #102014 8%, transparent);
+  --ui-focus-color: #166534;
+  --ui-focus-ring: 2px solid #166534;
+  --ui-header-bg: #FFFFFF;
+  --ui-header-ink: #102014;
+  --ui-tooltip-bg: #102014;
+  --ui-tooltip-fg: #F3F8F4;
+}
+
+/* Signet Stone 3/7 — Bloodstone (Jasper dark green & iron-oxide crimson) — Dark Mode */
+[data-theme="dark"][data-ui-theme="bloodstone"],
+[data-theme="dark"] [data-ui-theme="bloodstone"],
+[data-ui-theme="bloodstone"].ui-dark,
+[data-ui-theme="bloodstone"].body--dark,
+.ui-dark [data-ui-theme="bloodstone"],
+body.body--dark[data-ui-theme="bloodstone"],
+body.body--dark [data-ui-theme="bloodstone"],
+[data-theme="dark"][data-signet-theme="bloodstone"],
+[data-theme="dark"] [data-signet-theme="bloodstone"],
+[data-signet-theme="bloodstone"].ui-dark,
+[data-signet-theme="bloodstone"].body--dark,
+.ui-dark [data-signet-theme="bloodstone"],
+body.body--dark[data-signet-theme="bloodstone"],
+body.body--dark [data-signet-theme="bloodstone"] {
+  --ui-primary: #15803D;
+  --ui-secondary: #166534;
+  --ui-accent: #B91C1C;
+  --ui-accent-primary: #15803D;
+  --ui-accent-hover: #166534;
+  --ui-accent-text: #F87171;
+  --ui-primary-text: #4ADE80;
+  --ui-secondary-text: #86EFAC;
+  --ui-surface-bg: #09140C;
+  --ui-bg: #09140C;
+  --ui-surface-paper: #132217;
+  --ui-surface-elevated: #132217;
+  --ui-surface: #132217;
+  --ui-surface-active: #182C1E;
+  --ui-surface-subtle: color-mix(in srgb, #09140C 92%, #E2ECE4 8%);
+  --ui-surface-muted: color-mix(in srgb, #09140C 82%, #E2ECE4 18%);
+  --ui-ink-primary: #E2ECE4;
+  --ui-ink: #E2ECE4;
+  --ui-ink-secondary: color-mix(in srgb, #E2ECE4 76%, transparent);
+  --ui-ink-muted: color-mix(in srgb, #E2ECE4 64%, transparent);
+  --ui-ink-on-accent: #FFFFFF;
+  --ui-on-accent: #FFFFFF;
+  --ui-border-default: color-mix(in srgb, #E2ECE4 14%, transparent);
+  --ui-border: var(--ui-border-default);
+  --ui-border-strong: color-mix(in srgb, #E2ECE4 28%, transparent);
+  --ui-border-subtle: color-mix(in srgb, #E2ECE4 8%, transparent);
+  --ui-focus-color: #4ADE80;
+  --ui-focus-ring: 2px solid #4ADE80;
+  --ui-header-bg: #09140C;
+  --ui-header-ink: #E2ECE4;
+  --ui-tooltip-bg: #E2ECE4;
+  --ui-tooltip-fg: #09140C;
+}
+
+/* Signet Stone 4/7 — Onyx (High-contrast pitch black & polished silver) — Light Mode */
+[data-ui-theme="onyx"],
+[data-signet-theme="onyx"] {
+  --ui-primary: #475569;
+  --ui-secondary: #334155;
+  --ui-accent: #94A3B8;
+  --ui-accent-primary: #475569;
+  --ui-accent-hover: #334155;
+  --ui-accent-text: #475569;
+  --ui-primary-text: #334155;
+  --ui-secondary-text: #1E293B;
+  --ui-surface-bg: #F8FAFC;
+  --ui-bg: #F8FAFC;
+  --ui-surface-paper: #FFFFFF;
+  --ui-surface-elevated: #FFFFFF;
+  --ui-surface: #FFFFFF;
+  --ui-surface-active: #E2E8F0;
+  --ui-surface-subtle: color-mix(in srgb, #F8FAFC 92%, #0F172A 8%);
+  --ui-surface-muted: color-mix(in srgb, #F8FAFC 82%, #0F172A 18%);
+  --ui-ink-primary: #0F172A;
+  --ui-ink: #0F172A;
+  --ui-ink-secondary: color-mix(in srgb, #0F172A 76%, transparent);
+  --ui-ink-muted: color-mix(in srgb, #0F172A 64%, transparent);
+  --ui-ink-on-accent: #FFFFFF;
+  --ui-on-accent: #FFFFFF;
+  --ui-border-default: color-mix(in srgb, #0F172A 14%, transparent);
+  --ui-border: var(--ui-border-default);
+  --ui-border-strong: color-mix(in srgb, #0F172A 28%, transparent);
+  --ui-border-subtle: color-mix(in srgb, #0F172A 8%, transparent);
+  --ui-focus-color: #334155;
+  --ui-focus-ring: 2px solid #334155;
+  --ui-header-bg: #FFFFFF;
+  --ui-header-ink: #0F172A;
+  --ui-tooltip-bg: #0F172A;
+  --ui-tooltip-fg: #F8FAFC;
+}
+
+/* Signet Stone 4/7 — Onyx (High-contrast pitch black & polished silver) — Dark Mode */
+[data-theme="dark"][data-ui-theme="onyx"],
+[data-theme="dark"] [data-ui-theme="onyx"],
+[data-ui-theme="onyx"].ui-dark,
+[data-ui-theme="onyx"].body--dark,
+.ui-dark [data-ui-theme="onyx"],
+body.body--dark[data-ui-theme="onyx"],
+body.body--dark [data-ui-theme="onyx"],
+[data-theme="dark"][data-signet-theme="onyx"],
+[data-theme="dark"] [data-signet-theme="onyx"],
+[data-signet-theme="onyx"].ui-dark,
+[data-signet-theme="onyx"].body--dark,
+.ui-dark [data-signet-theme="onyx"],
+body.body--dark[data-signet-theme="onyx"],
+body.body--dark [data-signet-theme="onyx"] {
+  --ui-primary: #475569;
+  --ui-secondary: #334155;
+  --ui-accent: #94A3B8;
+  --ui-accent-primary: #475569;
+  --ui-accent-hover: #334155;
+  --ui-accent-text: #E2E8F0;
+  --ui-primary-text: #CBD5E1;
+  --ui-secondary-text: #94A3B8;
+  --ui-surface-bg: #0A0A0C;
+  --ui-bg: #0A0A0C;
+  --ui-surface-paper: #16171B;
+  --ui-surface-elevated: #16171B;
+  --ui-surface: #16171B;
+  --ui-surface-active: #1E2024;
+  --ui-surface-subtle: color-mix(in srgb, #0A0A0C 92%, #F1F5F9 8%);
+  --ui-surface-muted: color-mix(in srgb, #0A0A0C 82%, #F1F5F9 18%);
+  --ui-ink-primary: #F1F5F9;
+  --ui-ink: #F1F5F9;
+  --ui-ink-secondary: color-mix(in srgb, #F1F5F9 76%, transparent);
+  --ui-ink-muted: color-mix(in srgb, #F1F5F9 64%, transparent);
+  --ui-ink-on-accent: #0F172A;
+  --ui-on-accent: #0F172A;
+  --ui-border-default: color-mix(in srgb, #F1F5F9 14%, transparent);
+  --ui-border: var(--ui-border-default);
+  --ui-border-strong: color-mix(in srgb, #F1F5F9 28%, transparent);
+  --ui-border-subtle: color-mix(in srgb, #F1F5F9 8%, transparent);
+  --ui-focus-color: #CBD5E1;
+  --ui-focus-ring: 2px solid #CBD5E1;
+  --ui-header-bg: #0A0A0C;
+  --ui-header-ink: #F1F5F9;
+  --ui-tooltip-bg: #F1F5F9;
+  --ui-tooltip-fg: #0A0A0C;
+}
+
+/* Signet Stone 5/7 — Sardonyx (Banded cameo layers: mahogany & desert cream) — Light Mode */
+[data-ui-theme="sardonyx"],
+[data-signet-theme="sardonyx"] {
+  --ui-primary: #B45309;
+  --ui-secondary: #78350F;
+  --ui-accent: #D97706;
+  --ui-accent-primary: #B45309;
+  --ui-accent-hover: #78350F;
+  --ui-accent-text: #92400E;
+  --ui-primary-text: #92400E;
+  --ui-secondary-text: #78350F;
+  --ui-surface-bg: #FAF6EE;
+  --ui-bg: #FAF6EE;
+  --ui-surface-paper: #FFFFFF;
+  --ui-surface-elevated: #FFFFFF;
+  --ui-surface: #FFFFFF;
+  --ui-surface-active: #F3E9D8;
+  --ui-surface-subtle: color-mix(in srgb, #FAF6EE 92%, #241808 8%);
+  --ui-surface-muted: color-mix(in srgb, #FAF6EE 82%, #241808 18%);
+  --ui-ink-primary: #241808;
+  --ui-ink: #241808;
+  --ui-ink-secondary: color-mix(in srgb, #241808 76%, transparent);
+  --ui-ink-muted: color-mix(in srgb, #241808 64%, transparent);
+  --ui-ink-on-accent: #FFFFFF;
+  --ui-on-accent: #FFFFFF;
+  --ui-border-default: color-mix(in srgb, #241808 14%, transparent);
+  --ui-border: var(--ui-border-default);
+  --ui-border-strong: color-mix(in srgb, #241808 28%, transparent);
+  --ui-border-subtle: color-mix(in srgb, #241808 8%, transparent);
+  --ui-focus-color: #92400E;
+  --ui-focus-ring: 2px solid #92400E;
+  --ui-header-bg: #FFFFFF;
+  --ui-header-ink: #241808;
+  --ui-tooltip-bg: #241808;
+  --ui-tooltip-fg: #FAF6EE;
+}
+
+/* Signet Stone 5/7 — Sardonyx (Banded cameo layers: mahogany & desert cream) — Dark Mode */
+[data-theme="dark"][data-ui-theme="sardonyx"],
+[data-theme="dark"] [data-ui-theme="sardonyx"],
+[data-ui-theme="sardonyx"].ui-dark,
+[data-ui-theme="sardonyx"].body--dark,
+.ui-dark [data-ui-theme="sardonyx"],
+body.body--dark[data-ui-theme="sardonyx"],
+body.body--dark [data-ui-theme="sardonyx"],
+[data-theme="dark"][data-signet-theme="sardonyx"],
+[data-theme="dark"] [data-signet-theme="sardonyx"],
+[data-signet-theme="sardonyx"].ui-dark,
+[data-signet-theme="sardonyx"].body--dark,
+.ui-dark [data-signet-theme="sardonyx"],
+body.body--dark[data-signet-theme="sardonyx"],
+body.body--dark [data-signet-theme="sardonyx"] {
+  --ui-primary: #B45309;
+  --ui-secondary: #78350F;
+  --ui-accent: #D97706;
+  --ui-accent-primary: #B45309;
+  --ui-accent-hover: #78350F;
+  --ui-accent-text: #F59E0B;
+  --ui-primary-text: #FBBF24;
+  --ui-secondary-text: #FCD34D;
+  --ui-surface-bg: #130F0A;
+  --ui-bg: #130F0A;
+  --ui-surface-paper: #201811;
+  --ui-surface-elevated: #201811;
+  --ui-surface: #201811;
+  --ui-surface-active: #2A2015;
+  --ui-surface-subtle: color-mix(in srgb, #130F0A 92%, #FEF3C7 8%);
+  --ui-surface-muted: color-mix(in srgb, #130F0A 82%, #FEF3C7 18%);
+  --ui-ink-primary: #FEF3C7;
+  --ui-ink: #FEF3C7;
+  --ui-ink-secondary: color-mix(in srgb, #FEF3C7 76%, transparent);
+  --ui-ink-muted: color-mix(in srgb, #FEF3C7 64%, transparent);
+  --ui-ink-on-accent: #FFFFFF;
+  --ui-on-accent: #FFFFFF;
+  --ui-border-default: color-mix(in srgb, #FEF3C7 14%, transparent);
+  --ui-border: var(--ui-border-default);
+  --ui-border-strong: color-mix(in srgb, #FEF3C7 28%, transparent);
+  --ui-border-subtle: color-mix(in srgb, #FEF3C7 8%, transparent);
+  --ui-focus-color: #FBBF24;
+  --ui-focus-ring: 2px solid #FBBF24;
+  --ui-header-bg: #130F0A;
+  --ui-header-ink: #FEF3C7;
+  --ui-tooltip-bg: #FEF3C7;
+  --ui-tooltip-fg: #130F0A;
+}
+
+/* Signet Stone 6/7 — Classic (Original Orchid Violet & Mint) — Light Mode */
+[data-ui-theme="classic"],
+[data-signet-theme="classic"] {
+  --ui-primary: #7C3AED;
+  --ui-secondary: #6D28D9;
+  --ui-accent: #0D9488;
+  --ui-accent-primary: #7C3AED;
+  --ui-accent-hover: #6D28D9;
+  --ui-accent-text: #0F766E;
+  --ui-primary-text: #6D28D9;
+  --ui-secondary-text: #5B21B6;
+  --ui-surface-bg: #F7F7FB;
+  --ui-bg: #F7F7FB;
+  --ui-surface-paper: #FFFFFF;
+  --ui-surface-elevated: #FFFFFF;
+  --ui-surface: #FFFFFF;
+  --ui-surface-active: #EBEBF5;
+  --ui-surface-subtle: color-mix(in srgb, #F7F7FB 92%, #1A1A22 8%);
+  --ui-surface-muted: color-mix(in srgb, #F7F7FB 82%, #1A1A22 18%);
+  --ui-ink-primary: #1A1A22;
+  --ui-ink: #1A1A22;
+  --ui-ink-secondary: color-mix(in srgb, #1A1A22 76%, transparent);
+  --ui-ink-muted: color-mix(in srgb, #1A1A22 64%, transparent);
+  --ui-ink-on-accent: #FFFFFF;
+  --ui-on-accent: #FFFFFF;
+  --ui-border-default: color-mix(in srgb, #1A1A22 14%, transparent);
+  --ui-border: var(--ui-border-default);
+  --ui-border-strong: color-mix(in srgb, #1A1A22 28%, transparent);
+  --ui-border-subtle: color-mix(in srgb, #1A1A22 8%, transparent);
+  --ui-focus-color: #6D28D9;
+  --ui-focus-ring: 2px solid #6D28D9;
+  --ui-header-bg: #FFFFFF;
+  --ui-header-ink: #1A1A22;
+  --ui-tooltip-bg: #1A1A22;
+  --ui-tooltip-fg: #F7F7FB;
+}
+
+/* Signet Stone 6/7 — Classic (Original Orchid Violet & Mint) — Dark Mode */
+[data-theme="dark"][data-ui-theme="classic"],
+[data-theme="dark"] [data-ui-theme="classic"],
+[data-ui-theme="classic"].ui-dark,
+[data-ui-theme="classic"].body--dark,
+.ui-dark [data-ui-theme="classic"],
+body.body--dark[data-ui-theme="classic"],
+body.body--dark [data-ui-theme="classic"],
+[data-theme="dark"][data-signet-theme="classic"],
+[data-theme="dark"] [data-signet-theme="classic"],
+[data-signet-theme="classic"].ui-dark,
+[data-signet-theme="classic"].body--dark,
+.ui-dark [data-signet-theme="classic"],
+body.body--dark[data-signet-theme="classic"],
+body.body--dark [data-signet-theme="classic"] {
+  --ui-primary: #7C3AED;
+  --ui-secondary: #6D28D9;
+  --ui-accent: #0D9488;
+  --ui-accent-primary: #7C3AED;
+  --ui-accent-hover: #6D28D9;
+  --ui-accent-text: #2DD4BF;
+  --ui-primary-text: #C4B5FD;
+  --ui-secondary-text: #DDD6FE;
+  --ui-surface-bg: #121218;
+  --ui-bg: #121218;
+  --ui-surface-paper: #242430;
+  --ui-surface-elevated: #242430;
+  --ui-surface: #242430;
+  --ui-surface-active: #26262F;
+  --ui-surface-subtle: color-mix(in srgb, #121218 92%, #ECECF2 8%);
+  --ui-surface-muted: color-mix(in srgb, #121218 82%, #ECECF2 18%);
+  --ui-ink-primary: #ECECF2;
+  --ui-ink: #ECECF2;
+  --ui-ink-secondary: color-mix(in srgb, #ECECF2 76%, transparent);
+  --ui-ink-muted: color-mix(in srgb, #ECECF2 64%, transparent);
+  --ui-ink-on-accent: #0F1115;
+  --ui-on-accent: #0F1115;
+  --ui-border-default: color-mix(in srgb, #ECECF2 14%, transparent);
+  --ui-border: var(--ui-border-default);
+  --ui-border-strong: color-mix(in srgb, #ECECF2 28%, transparent);
+  --ui-border-subtle: color-mix(in srgb, #ECECF2 8%, transparent);
+  --ui-focus-color: #C4B5FD;
+  --ui-focus-ring: 2px solid #C4B5FD;
+  --ui-header-bg: #121218;
+  --ui-header-ink: #ECECF2;
+  --ui-tooltip-bg: #ECECF2;
+  --ui-tooltip-fg: #121218;
+}
+
+/* Signet Stone 7/7 — Dynamic Brand Slot ([data-ui-theme="brand"] / [data-signet-theme="brand"]) */
+[data-ui-theme="brand"],
+[data-signet-theme="brand"] {
+  --ui-primary: var(--ui-brand-primary, var(--ui-accent-primary));
+  --ui-secondary: var(--ui-brand-secondary, var(--ui-accent-hover));
+  --ui-accent: var(--ui-brand-accent, var(--ui-primary));
+  --ui-primary-text: var(--ui-brand-primary-text, var(--ui-primary));
+  --ui-secondary-text: var(--ui-brand-secondary-text, var(--ui-secondary));
+  --ui-accent-text: var(--ui-brand-accent-text, var(--ui-accent));
+  --ui-header-bg: var(--ui-brand-header-bg, var(--ui-surface-paper));
+  --ui-header-ink: var(--ui-brand-header-ink, var(--ui-ink-primary));
+}
+
+/* Shared framework-free utility classes */
+.ui-theme,
 .lotus-theme {
-  background-color: var(--lotus-bg);
-  color: var(--lotus-ink);
-  font-family: var(--lotus-font-sans);
-  line-height: var(--lotus-leading-normal);
+  background-color: var(--ui-bg);
+  color: var(--ui-ink);
+  font-family: var(--ui-font-sans);
+  line-height: var(--ui-leading-normal);
   -webkit-font-smoothing: antialiased;
 }
 
+.ui-theme :focus-visible,
+.ui-focus-ring:focus-visible,
 .lotus-theme :focus-visible,
 .lotus-focus-ring:focus-visible {
-  outline: var(--lotus-focus-ring);
-  outline-offset: var(--lotus-focus-offset);
+  outline: var(--ui-focus-ring);
+  outline-offset: var(--ui-focus-offset);
 }
 
+.ui-tabular,
 .lotus-tabular {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
 }
 
+.ui-sr-only,
 .lotus-sr-only {
   position: absolute;
   width: 1px;
@@ -292,6 +1169,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ui-theme *,
+  .ui-theme *::before,
+  .ui-theme *::after,
   .lotus-theme *,
   .lotus-theme *::before,
   .lotus-theme *::after {

@@ -20,7 +20,7 @@ import {
   LotusTestnetBanner,
   LotusToast,
   LotusTooltip,
-} from "../src/index";
+} from "../src/lotus";
 
 describe("@lotus/ui components", () => {
   it("renders LotusHeader with 3 zones and grouped navigation", () => {

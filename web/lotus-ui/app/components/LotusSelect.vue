@@ -198,7 +198,7 @@ const groupedOptions = computed(() => {
 
 .lotus-select__item[data-highlighted] {
   background-color: var(--lotus-accent-bg, #f7eefa);
-  color: var(--lotus-accent-text, #6b0080);
+  color: var(--lotus-accent-text, var(--ui-accent-text));
 }
 
 .lotus-select__item[data-disabled] {
@@ -208,6 +208,6 @@ const groupedOptions = computed(() => {
 
 .lotus-select__check {
   font-weight: var(--lotus-weight-bold, 700);
-  color: var(--lotus-accent-text, #6b0080);
+  color: var(--lotus-accent-text, var(--ui-accent-text));
 }
 </style>
