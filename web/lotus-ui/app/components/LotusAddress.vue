@@ -120,7 +120,7 @@ onBeforeUnmount(() => {
 }
 
 .lotus-address__link {
-  color: var(--lotus-accent-text, #6b0080);
+  color: var(--lotus-accent-text, var(--ui-accent-text));
   text-decoration: none;
 }
 
@@ -150,7 +150,7 @@ onBeforeUnmount(() => {
 
 .lotus-address__copy:hover {
   background-color: var(--lotus-accent-bg, #f7eefa);
-  border-color: var(--lotus-accent, #6b0080);
-  color: var(--lotus-accent-text, #6b0080);
+  border-color: var(--lotus-accent, var(--ui-accent));
+  color: var(--lotus-accent-text, var(--ui-accent-text));
 }
 </style>

@@ -42,7 +42,7 @@ import { formatPaymentTimestamp, paymentTimestampMs } from './payment-time.js';
 import { isTransientSnapshotError, runWithSnapshotRetry } from './sync-retry.js';
 import { getPaymentNote, savePaymentNote, NOTE_MAX_LENGTH } from './notes.js';
 import { normalizeVaseHandle, resolveVaseHandle } from './handle-resolution.js';
-import { deriveLotusPaymentCodeKeys } from '#lotus-sdk/lotus-v2.ts';
+import { deriveLotusPaymentCodeKeys } from '@givelotus/nakamoto/lotus-v2';
 import {
   formatAtomsInput,
   parseLiveAmount,
@@ -116,6 +116,7 @@ function onMiningStatus(status) {
 }
 const citizensTestXpiUrl = 'https://lotus.net/citizens/#member-mining-heading';
 const handleApiUrl = import.meta.env.VITE_VASE_HANDLE_API ?? '';
+const handleDefaultDomain = import.meta.env.VITE_VASE_HANDLE_DOMAIN ?? '';
 const title = ref(null);
 const shippingName = ref('');
 const shippingEmail = ref('');
@@ -532,27 +533,33 @@ function onRecipientInput() {
   verifiedHandle.value = '';
   handleStatus.value = '';
   const value = recipient.value.trim();
-  if (!value.startsWith('@')) return;
-  if (!handleApiUrl) {
+  if (!value.startsWith('@') && !value.includes('@')) return;
+  const stripped = value.startsWith('@') ? value.slice(1) : value;
+  const hasExplicitDomain = stripped.includes('@');
+  if (!hasExplicitDomain && !handleApiUrl && !handleDefaultDomain) {
     handleStatus.value = 'Handle lookup is not configured.';
     return;
   }
 
   let handle;
   try {
-    handle = normalizeVaseHandle(value);
+    handle = normalizeVaseHandle(value, {
+      defaultDomain: handleDefaultDomain,
+      apiUrl: handleApiUrl,
+    });
   } catch {
     handleStatus.value = 'Enter a valid @handle.';
     return;
   }
   const generation = handleLookupGeneration;
-  handleStatus.value = `Looking up @${handle}…`;
+  handleStatus.value = `Looking up ${handle}…`;
   handleLookupTimer = setTimeout(async () => {
     const controller = new AbortController();
     handleLookupController = controller;
     try {
       const result = await resolveVaseHandle(handle, {
         apiUrl: handleApiUrl,
+        defaultDomain: handleDefaultDomain,
         chain: paymentChain,
         parseRecipient: raw => wallet?.parseRecipient?.(raw),
         signal: controller.signal,
@@ -561,7 +568,7 @@ function onRecipientInput() {
       recipient.value = result.address;
       contactNickname.value = getContactLabel(props.checkpoint, result.address);
       verifiedHandle.value = result.handle;
-      handleStatus.value = `Verified @${result.handle}`;
+      handleStatus.value = `Verified ${result.handle}`;
     } catch (failure) {
       if (generation !== handleLookupGeneration || failure.name === 'AbortError' || !mounted) return;
       handleStatus.value = failure.message;

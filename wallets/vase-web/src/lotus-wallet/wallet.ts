@@ -11,12 +11,13 @@
  *   coins known spent by a mined send, what each pending or mined send paid for History, and
  *   public payment-code derivation metadata (never private keys).
  */
+import { LOTUS_V2_ACCOUNT_PATH } from "@givelotus/lotus-wallet";
 import {
   deriveHdPath,
   deriveHdPrivate,
   hdPrivateFromSeed,
   type HdPrivateNode,
-} from "#lotus-sdk/index.ts";
+} from "@givelotus/nakamoto";
 import {
   createLotusPaymentCodeOutputs,
   deriveLotusPaymentCodeKeys,
@@ -26,7 +27,22 @@ import {
   recoverLotusPaymentCodeSpendKey,
   type LotusPaymentCode,
   type LotusV2ChainDescriptor,
-} from "#lotus-sdk/lotus-v2.ts";
+} from "@givelotus/nakamoto/lotus-v2";
+import type {
+  BalanceQueryOptions,
+  ChainWalletMetadata,
+  FeeEstimate,
+  HistoryPage,
+  HistoryQueryOptions,
+  LotusV2SendRequest,
+  LotusV2SendResult,
+  LotusV2WalletAdapter,
+  ReceiveAddressOptions,
+  ReceiveAddressResult,
+  UtxoEntry,
+  WalletBalance,
+  WalletHistoryItem,
+} from "@givelotus/wallet-core";
 import { hexToBytes, randomBytes } from "@noble/hashes/utils";
 
 import {
@@ -62,8 +78,7 @@ import {
   type LotusV2Network,
 } from "./network";
 
-/** BIP44 account under the Bitcoin-family domain root: SLIP-44 coin type 10605 (Lotus). */
-export const LOTUS_V2_ACCOUNT_PATH = "m/44'/10605'/0'";
+export { LOTUS_V2_ACCOUNT_PATH };
 /** Atoms per byte of the complete signed transaction: the node's minimum relay fee. */
 export const LOTUS_V2_FEE_PER_BYTE = 1n;
 /** No output below this is made (the node's candidate dust limit). */
@@ -402,8 +417,9 @@ interface LotusV2WalletNode {
   readonly checkpoint: { readonly height: number; readonly hash: string };
 }
 
-export class LotusV2Wallet implements NativeWalletHandle {
+export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
   readonly family = "bitcoin" as const;
+  readonly kind = "lotus-v2" as const;
   readonly chainIdentifier: string;
   readonly networkId: string;
   private coinList: LotusV2Coin[] = [];
@@ -530,6 +546,104 @@ export class LotusV2Wallet implements NativeWalletHandle {
   get identity(): NativeWalletHandle["identity"] {
     const address = this.addressAt(0, 0);
     return { address: { raw: address }, displayAddress: address };
+  }
+
+  get metadata(): ChainWalletMetadata {
+    const caip2 =
+      this.chain.network === "regtest"
+        ? "bip122:lotus-regtest"
+        : `bip122:${this.chain.genesisHash.slice(0, 32)}`;
+    return {
+      chainIdentifier: this.chainIdentifier,
+      family: this.family,
+      kind: this.kind,
+      symbol: this.chain.network === "testnet" ? "tXPI" : "rXPI",
+      decimals: 6,
+      caip2,
+    };
+  }
+
+  async balance(_options?: BalanceQueryOptions): Promise<WalletBalance> {
+    const confirmed = await this.getBalance();
+    return {
+      confirmed,
+      unconfirmed: 0n,
+      spendable: confirmed,
+      total: confirmed,
+      unit: "atoms",
+    };
+  }
+
+  async receiveAddress(options?: ReceiveAddressOptions): Promise<ReceiveAddressResult> {
+    if (options?.index !== undefined) {
+      const branch = options.purpose === "change" ? 1 : 0;
+      return {
+        address: this.addressAt(branch, options.index),
+        derivationIndex: options.index,
+      };
+    }
+    const address = await this.getReceiveAddress();
+    return {
+      address: address.raw,
+      derivationIndex: this.state.receiveIndex,
+    };
+  }
+
+  async estimate(request: LotusV2SendRequest): Promise<FeeEstimate> {
+    const plan = await this.planSend({
+      recipient: { raw: request.to },
+      value: request.amount,
+    });
+    return {
+      fee: plan.fee,
+      feeUnit: "atoms",
+      totalCost: request.amount + plan.fee,
+    };
+  }
+
+  async send(request: LotusV2SendRequest): Promise<LotusV2SendResult> {
+    const shouldBroadcast =
+      request.deferBroadcast !== true && request.broadcastMode !== "external";
+    const tx = await this.sendNative({
+      recipient: { raw: request.to },
+      value: request.amount,
+      broadcast: shouldBroadcast,
+    });
+    return {
+      txid: tx.txid ?? tx.txHash,
+      rawTxHex: tx.rawTransactions?.[0],
+      rawTx: tx.rawTx,
+      broadcast: tx.broadcast !== false,
+    };
+  }
+
+  async history(options?: HistoryQueryOptions): Promise<HistoryPage> {
+    const transfers = await this.getNativeTransfers();
+    const mapped: WalletHistoryItem[] = transfers.map((row) => ({
+      txid: row.txid,
+      direction: row.direction === "sent" ? "out" : "in",
+      amount: row.value,
+      ...(row.fee !== undefined ? { fee: row.fee } : {}),
+      confirmations: row.state === "confirmed" ? 1 : 0,
+      ...(row.height !== undefined ? { blockHeight: row.height } : {}),
+      ...(row.timestamp !== undefined ? { timestamp: row.timestamp } : {}),
+      status: row.state,
+    }));
+    const limit = options?.limit;
+    const items = limit !== undefined && limit > 0 ? mapped.slice(0, limit) : mapped;
+    return { items };
+  }
+
+  async listUtxos(): Promise<readonly UtxoEntry[]> {
+    await this.sync();
+    return this.coinList
+      .filter((coin) => coin.state === "unspent")
+      .map((coin) => ({
+        txid: coin.txid,
+        vout: coin.outIdx,
+        value: coin.value,
+        confirmed: true,
+      }));
   }
 
   /** The reusable type-2 receive descriptor derived from the wallet's recovery seed. */

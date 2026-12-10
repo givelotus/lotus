@@ -251,12 +251,12 @@ function onOperator(op: LotusRpnOperator) {
 .lotus-rpn__enter-btn {
   background-color: var(--lotus-accent-bg, #f7eefa);
   border-color: var(--lotus-accent-border, #d9b3e3);
-  color: var(--lotus-accent-text, #6b0080);
+  color: var(--lotus-accent-text, var(--ui-accent-text));
 }
 
 .lotus-rpn__enter-btn:hover:not(:disabled) {
-  background-color: var(--lotus-accent-primary, #6b0080);
-  border-color: var(--lotus-accent-primary, #6b0080);
+  background-color: var(--lotus-accent-primary, var(--ui-primary));
+  border-color: var(--lotus-accent-primary, var(--ui-primary));
   color: var(--lotus-ink-on-accent, #ffffff);
 }
 
@@ -293,14 +293,14 @@ function onOperator(op: LotusRpnOperator) {
 .lotus-rpn__op {
   background-color: var(--lotus-accent-bg, #f7eefa);
   border-color: var(--lotus-accent-border, #d9b3e3);
-  color: var(--lotus-accent-text, #6b0080);
+  color: var(--lotus-accent-text, var(--ui-accent-text));
   font-size: var(--lotus-text-2xl, 1.5rem);
   font-weight: var(--lotus-weight-bold, 700);
 }
 
 .lotus-rpn__op:hover:not(:disabled) {
-  background-color: var(--lotus-accent-primary, #6b0080);
-  border-color: var(--lotus-accent-primary, #6b0080);
+  background-color: var(--lotus-accent-primary, var(--ui-primary));
+  border-color: var(--lotus-accent-primary, var(--ui-primary));
   color: var(--lotus-ink-on-accent, #ffffff);
 }
 

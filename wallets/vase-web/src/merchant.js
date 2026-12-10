@@ -1,34 +1,29 @@
+import {
+  BROWSER_CONNECT_AUTH_SCHEME,
+  BROWSER_CONNECT_PROTOCOL,
+  WalletConnectClientError,
+  connectWallet,
+  formatUtcTimestamp,
+  requestWalletAuth,
+} from '@givelotus/browser-connect';
 import { caip2 } from './protocol.js';
 import { recipientAddress } from './profile.js';
 import './style.css';
-
-const PROTOCOL = 'browser-connect/1';
-const AUTH_TAG = 'browser-connect-auth/1';
-const HANDSHAKE_TIMEOUT_MS = 3_000;
-const REQUEST_TIMEOUT_MS = 90_000;
 
 const buyButton = document.querySelector('#buy-with-vase');
 const authButton = document.querySelector('#sign-in-with-vase');
 const statusEl = document.querySelector('#status');
 const receiptEl = document.querySelector('#receipt');
 
-let activeSession = null;
+let busy = false;
 
-function setBusy(busy) {
-  if (buyButton) buyButton.disabled = busy;
-  if (authButton) authButton.disabled = busy;
+function setBusy(nextBusy) {
+  busy = nextBusy;
+  if (buyButton) buyButton.disabled = nextBusy;
+  if (authButton) authButton.disabled = nextBusy;
 }
 
-function finish(session, message, details) {
-  if (activeSession !== session) return;
-  clearTimeout(session.timer);
-  try {
-    session.port.close();
-  } catch {
-    // Ignore already closed port.
-  }
-  activeSession = null;
-  setBusy(false);
+function showResult(message, details) {
   if (statusEl) statusEl.textContent = message;
   if (receiptEl) {
     if (details) {
@@ -40,135 +35,110 @@ function finish(session, message, details) {
   }
 }
 
-function randomHex(bytes = 16) {
+function randomBase64Url(bytes = 32) {
   const buf = new Uint8Array(bytes);
   crypto.getRandomValues(buf);
-  return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
+  let binary = '';
+  for (const b of buf) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function startBrowserConnectSession(buildRequest, onResult) {
-  if (activeSession || !navigator.userActivation?.isActive) return;
-  const channel = new MessageChannel();
-  const session = { port: channel.port1, ready: false, id: null, timer: null };
-  activeSession = session;
+buyButton?.addEventListener('click', async () => {
+  if (busy || !navigator.userActivation?.isActive) return;
   setBusy(true);
-  if (receiptEl) receiptEl.hidden = true;
-  if (statusEl) statusEl.textContent = 'Connecting to Vase extension…';
-
-  session.timer = setTimeout(
-    () => finish(session, 'Install or enable the Vase browser extension and try again.'),
-    HANDSHAKE_TIMEOUT_MS,
-  );
-
-  session.port.onmessage = ({ data }) => {
-    if (activeSession !== session || data?.protocol !== PROTOCOL) return;
-    if (data.type === 'handshake-ack' && !session.ready) {
-      session.ready = true;
-      clearTimeout(session.timer);
-      session.timer = setTimeout(
-        () => finish(session, 'Request expired. Try again.'),
-        REQUEST_TIMEOUT_MS,
-      );
-      const request = buildRequest();
-      session.id = request.id;
-      if (statusEl) statusEl.textContent = 'Review and approve the request in Vase…';
-      session.port.postMessage(request);
-      return;
-    }
-    if (data.type === 'handshake-error') {
-      finish(session, data.error || 'Vase rejected the connection.');
-      return;
-    }
-    if (data.type === 'connection-closed') {
-      finish(session, 'Vase closed the connection.');
-      return;
-    }
-    if (session.id && data.id === session.id) {
-      if (data.error) {
-        finish(session, data.error);
-        return;
-      }
-      onResult(session, data.result);
-    }
-  };
-
-  window.postMessage(
-    { protocol: PROTOCOL, type: 'handshake-init', requestedChains: [caip2] },
-    window.location.origin,
-    [channel.port2],
-  );
-}
-
-buyButton?.addEventListener('click', () => {
-  startBrowserConnectSession(
-    () => ({
-      protocol: PROTOCOL,
-      id: crypto.randomUUID(),
-      method: 'wallet_fulfillIntent',
+  showResult('Connecting to Vase extension…');
+  let session;
+  try {
+    session = await connectWallet({
+      timeoutMs: 3_000,
+      requestTimeoutMs: 90_000,
+      requestedChains: [caip2],
+    });
+    showResult('Review and approve the payment in Vase…');
+    const result = await session.pay({
       caip2,
+      to: recipientAddress,
+      amount: 1_000_000n,
+      memo: 'Lotus Storefront Demo Order #1001',
+      orderId: 'order-1001',
+      expiresAt: Date.now() + 5 * 60_000,
       broadcast: false,
-      intent: {
-        kind: 'payment',
-        recipient: recipientAddress,
-        amountAtoms: '1000000',
-        memo: 'Lotus Storefront Demo Order #1001',
-        orderId: 'order-1001',
-        expiresAt: Date.now() + 5 * 60_000,
-      },
       requestedCustomerInfo: {
         fields: ['name', 'email', 'shippingAddress'],
         required: ['name', 'email'],
       },
-    }),
-    (session, result) => {
-      const rawTxBytes =
-        result?.rawTx instanceof Uint8Array
-          ? result.rawTx.byteLength
-          : typeof result?.rawTx === 'string'
-            ? result.rawTx.length / 2
-            : 0;
-      const summary = JSON.stringify(
-        {
-          txid: result?.txid ?? null,
-          rawTxBytes,
-          broadcast: result?.broadcast ?? false,
-          customerInfo: result?.customerInfo ?? null,
-        },
-        null,
-        2,
-      );
-      finish(session, 'Payment approved (broadcast: false). Merchant received signed rawTx and off-chain customerInfo.', summary);
-    },
-  );
+    });
+    const rawTxBytes =
+      result?.rawTx instanceof Uint8Array
+        ? result.rawTx.byteLength
+        : typeof result?.rawTx === 'string'
+          ? result.rawTx.length / 2
+          : 0;
+    const summary = JSON.stringify(
+      {
+        txid: result?.txid ?? null,
+        rawTxBytes,
+        broadcast: result?.broadcast ?? false,
+        customerInfo: result?.customerInfo ?? null,
+      },
+      null,
+      2,
+    );
+    showResult(
+      'Payment approved (broadcast: false). Merchant received signed rawTx and off-chain customerInfo.',
+      summary,
+    );
+  } catch (error) {
+    showResult(error instanceof Error ? error.message : 'Vase rejected the payment request.');
+  } finally {
+    session?.close();
+    setBusy(false);
+  }
 });
 
-authButton?.addEventListener('click', () => {
-  const now = Date.now();
-  startBrowserConnectSession(
-    () => ({
-      protocol: PROTOCOL,
-      id: crypto.randomUUID(),
-      method: 'wallet_authenticate',
-      nonce: randomHex(16),
-      issuedAt: new Date(now).toISOString(),
-      expiresAt: new Date(now + 5 * 60_000).toISOString(),
-      action: 'login',
-      statement: `Sign in to ${window.location.origin} with Vase (${AUTH_TAG})`,
+authButton?.addEventListener('click', async () => {
+  if (busy || !navigator.userActivation?.isActive) return;
+  setBusy(true);
+  showResult('Connecting to Vase extension…');
+  try {
+    const now = Math.floor(Date.now() / 1000) * 1000;
+    const result = await requestWalletAuth({
+      transport: 'extension',
+      walletName: 'Vase',
       requestedChains: [caip2],
-    }),
-    (session, result) => {
-      const summary = JSON.stringify(
-        {
-          authTag: AUTH_TAG,
-          origin: result?.origin ?? window.location.origin,
-          pubkey: result?.pubkey ?? null,
-          signature: result?.signature ?? null,
-          nonce: result?.nonce ?? null,
-        },
-        null,
-        2,
-      );
-      finish(session, 'Signed in with Vase (browser-connect-auth/1).', summary);
-    },
-  );
+      challenge: {
+        nonce: randomBase64Url(32),
+        issuedAt: formatUtcTimestamp(now),
+        expiresAt: formatUtcTimestamp(now + 5 * 60_000),
+        action: 'login',
+        statement: `Sign in to ${window.location.origin} with Vase (${BROWSER_CONNECT_AUTH_SCHEME})`,
+      },
+    });
+    const summary = JSON.stringify(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        authTag: BROWSER_CONNECT_AUTH_SCHEME,
+        origin: result.origin,
+        pubkey: result.pubkey,
+        signature: result.signature,
+        nonce: result.nonce,
+        issuedAt: result.issuedAt,
+        expiresAt: result.expiresAt,
+        action: result.action,
+      },
+      null,
+      2,
+    );
+    showResult('Signed in with Vase (browser-connect-auth/1).', summary);
+  } catch (error) {
+    const message =
+      error instanceof WalletConnectClientError && error.code === 'unavailable'
+        ? 'Install or enable the Vase browser extension and try again.'
+        : error instanceof Error
+          ? error.message
+          : 'Sign-in failed.';
+    showResult(message);
+  } finally {
+    setBusy(false);
+  }
 });

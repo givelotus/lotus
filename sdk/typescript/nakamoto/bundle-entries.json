@@ -160,7 +160,7 @@
     {
       "name": "lotus-v2",
       "entry": "src/lotus-v2.ts",
-      "forbid": ["btc-magic", "xpi-port", "xpi-magic"],
+      "forbid": ["btc-magic", "xpi-magic"],
       "absentExports": [
         "BTC_MAINNET",
         "XPI_MAINNET",

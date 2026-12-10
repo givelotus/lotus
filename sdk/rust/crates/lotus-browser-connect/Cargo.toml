@@ -1,0 +1,18 @@
+[package]
+name = "lotus-browser-connect"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-Rust browser-connect/1 (browser-connect-auth/1) server verifier, challenge store, and QR session store."
+
+[dependencies]
+base64 = "0.22"
+getrandom = "0.2"
+hex.workspace = true
+k256.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+thiserror.workspace = true
+url = "2.5"

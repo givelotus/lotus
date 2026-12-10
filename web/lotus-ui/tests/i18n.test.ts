@@ -1,6 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
-import { LotusTestnetBanner, type LotusLocale } from "../src/index";
+import { LotusTestnetBanner, type LotusLocale } from "../src/lotus";
 
 const CANONICAL_LOTUS_LOCALES: readonly LotusLocale[] = [
   "en",

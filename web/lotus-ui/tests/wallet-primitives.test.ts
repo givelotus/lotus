@@ -12,7 +12,7 @@ import {
   detectLotusAddressKind,
   formatLotusRpnTape,
   normalizePinDigits,
-} from "../src/index";
+} from "../src/lotus";
 
 describe("@lotus/ui wallet helpers", () => {
   it("normalizes PIN digits and clamps to requested length", () => {

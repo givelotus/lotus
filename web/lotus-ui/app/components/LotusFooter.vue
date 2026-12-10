@@ -134,7 +134,7 @@ withDefaults(
 }
 
 .lotus-footer__link:hover {
-  color: var(--lotus-accent-text, #6b0080);
+  color: var(--lotus-accent-text, var(--ui-accent-text));
   text-decoration: underline;
 }
 

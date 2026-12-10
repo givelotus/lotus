@@ -1,25 +1,34 @@
 import { createApp } from 'vue';
 import { parseSendPaymentIntent, paymentReturnOrigins } from './payment-intent.js';
 import { consumeClaimHashFromLocation, redactGiftSecret } from './gift-claim.js';
+import { isExtensionOrigin } from './wallet-profile.js';
 import './style.css';
 
 const hostedPayments = import.meta.env.VITE_VASE_HOSTED_PAYMENTS === '1';
-const testnetStatus = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE
+const extApproval = isExtensionOrigin && new URLSearchParams(location.search).get('extMode') === 'approval';
+const testnetStatus = !extApproval && import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE
   && (!hostedPayments || location.pathname === '/testnet-status.html');
+const connectEntry = !testnetStatus && !extApproval && /^\/connect(?:\.html)?\/?$/.test(location.pathname);
+
 let paymentEntry;
-if (!testnetStatus && location.pathname === '/send') {
+if (!testnetStatus && !extApproval && location.pathname === '/send') {
   const { search, href } = location;
   // Keep the handoff in memory only. Reloading this path requires a new checkout link.
   history.replaceState(null, '', '/send');
   try {
-    paymentEntry = { request: parseSendPaymentIntent(search, href.includes('#'),
-      paymentReturnOrigins(import.meta.env.VITE_VASE_PAYMENT_RETURN_ORIGINS)) };
+    paymentEntry = {
+      request: parseSendPaymentIntent(
+        search,
+        href.includes('#'),
+        paymentReturnOrigins(import.meta.env.VITE_VASE_PAYMENT_RETURN_ORIGINS),
+      ),
+    };
   } catch (error) {
     paymentEntry = { error: error.message };
   }
 }
 let claimEntry;
-if (!testnetStatus && /^\/(?:c|claim)(?:\/[A-Za-z0-9_-]{6,32})?\/?$/.test(location.pathname)) {
+if (!testnetStatus && !extApproval && /^\/(?:c|claim)(?:\/[A-Za-z0-9_-]{6,32})?\/?$/.test(location.pathname)) {
   try {
     const parsed = consumeClaimHashFromLocation(location, history);
     if (parsed) {
@@ -31,8 +40,19 @@ if (!testnetStatus && /^\/(?:c|claim)(?:\/[A-Za-z0-9_-]{6,32})?\/?$/.test(locati
     claimEntry = { error: redactGiftSecret(error?.message || 'Invalid gift claim link.') };
   }
 }
-const registration = import.meta.env.PROD && 'serviceWorker' in navigator
-  ? navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => null) : null;
+const registration = import.meta.env.PROD && !isExtensionOrigin && 'serviceWorker' in navigator
+  ? navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => null)
+  : null;
 const screen = testnetStatus ? import('./TestnetStatus.vue') : import('./WalletAccess.vue');
-void screen.then(({ default: view }) => createApp(view,
-  testnetStatus ? { registration } : { registration: hostedPayments ? registration : null, paymentEntry, claimEntry }).mount('#app'));
+void screen.then(({ default: view }) => createApp(
+  view,
+  testnetStatus
+    ? { registration }
+    : {
+        registration: hostedPayments && !isExtensionOrigin ? registration : null,
+        paymentEntry,
+        claimEntry,
+        connectEntry,
+        extApproval,
+      },
+).mount('#app'));

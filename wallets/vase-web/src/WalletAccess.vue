@@ -1,6 +1,15 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
-import { hostedPayments, networkLabel, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, expectedCheckpoint } from './wallet-profile.js';
+import { hostedPayments, isExtensionOrigin, networkLabel, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, expectedCheckpoint } from './wallet-profile.js';
+import { WalletConnectError } from '@givelotus/browser-connect/wallet';
+import AuthApproval from './AuthApproval.vue';
+import { startExtensionApprovalSession, startOpenerAuthSession } from './connect-session.js';
+import {
+  clearSignInGrants,
+  createSeedKeyAccess,
+  createSignInGrantStore,
+  formatGrantExpiry,
+} from './sign-in.js';
 import { matchWalletChain } from './account-backup-client.js';
 import { inspectAccountWallet, inspectPreviousAccountWallet } from './account-wallet-local.js';
 import { clearUnlocked, openAccountWallet, manageAccountWallet, openLocalPasskeyWallet } from './account-wallet-flow.js';
@@ -45,9 +54,28 @@ const LiveWallet = defineAsyncComponent({
   ]),
 });
 
-const props = defineProps({ registration: Promise, paymentEntry: Object, claimEntry: Object });
+const props = defineProps({
+  registration: Promise,
+  paymentEntry: Object,
+  claimEntry: Object,
+  connectEntry: Boolean,
+  extApproval: Boolean,
+});
 const { updateReady, applying, online, updateError, updated, applyUpdate } =
   useTestnetAppUpdate(props.registration, walletOrigin);
+
+const isAuthFlow = computed(() => Boolean(props.connectEntry || props.extApproval));
+const connectMissingOpener = ref(Boolean(props.connectEntry && !props.extApproval && !window.opener));
+const connectOriginInfo = ref(null);
+const connectApproval = ref(null);
+const connectBusy = ref(false);
+const connectRemember = ref(false);
+const connectStatus = ref('');
+const accountUnsupportedMessage = ref('');
+const signedInSites = ref([]);
+let connectSession = null;
+let pendingApprovalResolve = null;
+const sessionLockName = props.extApproval ? 'vase-extension-approval' : 'vase-live-wallet-session';
 
 const checkpoint = ref('');
 const walletIdentifier = ref('');
@@ -113,6 +141,12 @@ function setAccountBusy({owner,busy}) {
   else if(!busy && accountBusyOwner.value===owner)accountBusyOwner.value=null;
 }
 const accountRecord = shallowRef(null);
+const grantWalletId = computed(() => accountRecord.value?.walletId || walletIdentifier.value);
+const canRememberApproval = computed(() => (
+  connectApproval.value?.action === 'login'
+  && !connectApproval.value?.requestedChains?.length
+  && !connectApproval.value?.requestedCustomerInfo?.fields?.length
+));
 const accountNotice = ref('');
 const accountPrevious = ref(false);
 const accountChain = shallowRef(null);
@@ -173,6 +207,91 @@ function inspectMode() {
     if(accountRecord.value&&!matchWalletChain(accountRecord.value.scope,accountChain.value))throw new Error('Account wallet network binding differs from this release.');
   }
 }
+async function refreshSignedInSites() {
+  if (!checkpoint.value || !grantWalletId.value) {
+    signedInSites.value = [];
+    return;
+  }
+  const now = Date.now();
+  const store = createSignInGrantStore(checkpoint.value, grantWalletId.value);
+  signedInSites.value = (await store.list())
+    .filter(grant => Date.parse(grant.expiresAt) > now)
+    .sort((a, b) => a.origin.localeCompare(b.origin));
+}
+async function signOutSite(grant) {
+  if (!checkpoint.value || !grantWalletId.value) return;
+  await createSignInGrantStore(checkpoint.value, grantWalletId.value).delete(grant.origin);
+  await refreshSignedInSites();
+}
+function requestAuthApproval(approval, signal) {
+  return new Promise((resolve) => {
+    connectApproval.value = approval;
+    connectRemember.value = false;
+    connectBusy.value = false;
+    const finish = (decision) => {
+      signal.removeEventListener('abort', onAbort);
+      if (pendingApprovalResolve === finish) pendingApprovalResolve = null;
+      connectApproval.value = null;
+      resolve(decision);
+    };
+    const onAbort = () => finish({ approved: false });
+    pendingApprovalResolve = finish;
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+function decideSignIn(approved, extra = {}) {
+  if (!pendingApprovalResolve) return;
+  connectBusy.value = true;
+  const finish = pendingApprovalResolve;
+  finish({
+    approved,
+    rememberOrigin: approved && canRememberApproval.value && connectRemember.value,
+    ...(extra?.customerInfo ? { customerInfo: extra.customerInfo } : {}),
+  });
+}
+function closeConnectWindow() {
+  connectSession?.close();
+  if (typeof window !== 'undefined' && typeof window.close === 'function') {
+    window.close();
+  }
+}
+function startAuthBridge() {
+  if (connectSession || !checkpoint.value) return;
+  const getOptions = () => {
+    const activeGen = generation;
+    return {
+      grants: createSignInGrantStore(checkpoint.value, grantWalletId.value),
+      keys: createSeedKeyAccess(() => seed.value),
+      approve: requestAuthApproval,
+      assertLive: () => {
+        if (activeGen !== generation || !seed.value) {
+          throw new WalletConnectError('wallet_locked');
+        }
+      },
+    };
+  };
+  const handlers = {
+    getOptions,
+    onOrigin: (info) => { connectOriginInfo.value = info; },
+    onState: (state) => { connectStatus.value = state; },
+    onAccountUnsupported: (err) => {
+      accountUnsupportedMessage.value = err?.message || 'This Vase account does not support browser sign-in yet.';
+    },
+    onClose: (info) => {
+      connectSession = null;
+      if (!info?.keepWindowOpen && !accountUnsupportedMessage.value && isAuthFlow.value) {
+        if (typeof window !== 'undefined' && typeof window.close === 'function') {
+          window.close();
+        }
+      }
+    },
+  };
+  if (props.extApproval) {
+    connectSession = startExtensionApprovalSession(handlers);
+  } else if (props.connectEntry && !connectMissingOpener.value) {
+    connectSession = startOpenerAuthSession({ win: window, ...handlers });
+  }
+}
 async function init() {
   try {
     try {checkpoint.value = (await walletCheckpoint()).hash;}
@@ -184,10 +303,17 @@ async function init() {
     }
     walletIdentifier.value = vaultIdentifier(checkpoint.value);
     inspectMode();
+    void refreshSignedInSites();
+    startAuthBridge();
     error.value = '';
   } catch { mode.value=''; error.value = 'Cannot reach or verify the wallet or its storage. Nothing has been replaced.'; }
 }
 function lock() {
+  const pendingApproval = pendingApprovalResolve;
+  pendingApprovalResolve = null;
+  pendingApproval?.({ approved: false });
+  connectApproval.value = null;
+  connectBusy.value = false;
   accountNotice.value='';
   generation++;
   accountBusyOwner.value=null;
@@ -221,9 +347,9 @@ async function unlockWithPasskey() {
   void loadWallet().catch(() => {});
   try {
     if (!navigator.locks) throw new Error('Open Vase in a browser that supports secure wallet locking.');
-    await navigator.locks.request('vase-live-wallet-session', { ifAvailable: true }, async lease => {
+    await navigator.locks.request(sessionLockName, { ifAvailable: true }, async lease => {
       if (!lease) throw new Error('Lock the wallet in the other tab first.');
-      if (inspectAccountWallet(checkpoint.value)) throw new Error('An account wallet exists. Reload Vase before continuing.');
+      if (!isExtensionOrigin && inspectAccountWallet(checkpoint.value)) throw new Error('An account wallet exists. Reload Vase before continuing.');
       if (vaultStatus(checkpoint.value) !== 'unlock') throw new Error('Wallet storage changed. Reload before continuing.');
       const opened = await unlockWithLocalPasskey(checkpoint.value);
       if (opening !== generation) { opened.fill(0); return; }
@@ -232,6 +358,7 @@ async function unlockWithPasskey() {
       recoveryCode.value = '';
       seed.value = opened;
       resetTimer();
+      connectSession?.notifyUnlocked();
       busy.value = false;
       localPasskeyBusy.value = false;
       await new Promise(resolve => { release = resolve; });
@@ -283,9 +410,9 @@ async function submit() {
   void loadWallet().catch(() => {});
   try {
     if (!navigator.locks) throw new Error('Open Vase in a browser that supports secure wallet locking.');
-    await navigator.locks.request('vase-live-wallet-session', { ifAvailable: true }, async lease => {
+    await navigator.locks.request(sessionLockName, { ifAvailable: true }, async lease => {
       if (!lease) throw new Error('Lock the wallet in the other tab first.');
-      if(inspectAccountWallet(checkpoint.value))throw new Error('An account wallet exists. Reload Vase before continuing.');
+      if(!isExtensionOrigin && inspectAccountWallet(checkpoint.value))throw new Error('An account wallet exists. Reload Vase before continuing.');
       if (selected === 'restore' && (!file.value || file.value.size > 8192)) throw new Error('Choose a Vase backup file.');
       const bytes = selected === 'restore' ? await file.value.text() : recoveryCode.value;
       const opened = await openVault(checkpoint.value, password.value, selected, bytes);
@@ -295,6 +422,7 @@ async function submit() {
       recoveryCode.value = '';
       seed.value = opened;
       resetTimer();
+      connectSession?.notifyUnlocked();
       busy.value = false;
       await new Promise(resolve => { release = resolve; });
     });
@@ -332,6 +460,7 @@ async function completePairedImport(payload) {
       recoveryCode.value = '';
       seed.value = opened;
       resetTimer();
+      connectSession?.notifyUnlocked();
       busy.value = false;
       await new Promise(resolve => { release = resolve; });
     });
@@ -392,6 +521,7 @@ async function performAccount(action,args) {
         opened.dek?.fill(0);
         opened=undefined;
         resetTimer();
+        connectSession?.notifyUnlocked();
         resolve();
         await holding;
       }catch(failure){
@@ -492,6 +622,7 @@ async function resetActiveWallet() {
       if(!lease||inspectAccountWallet(checkpoint.value))throw new Error('Wallet storage changed. Lock other devices and reload.');
       archiveVault(checkpoint.value);
       clearLocalPasskeys(checkpoint.value);
+      await clearSignInGrants(checkpoint.value, grantWalletId.value);
     });
     inspectMode();
     password.value = confirmation.value = '';
@@ -527,6 +658,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('pagehide', onPageHide);
   document.removeEventListener('visibilitychange', onVisible);
+  connectSession?.close({ keepWindowOpen: true, reason: 'closed' });
+  connectSession = null;
   lock();
 });
 </script>
@@ -552,6 +685,36 @@ onBeforeUnmount(() => {
     <h1>Payment link unavailable</h1>
     <p role="alert" class="error">{{ paymentLinkError }}</p>
     <a href="/">Open Vase wallet</a>
+  </main>
+  <main v-else-if="connectMissingOpener" class="wallet panel wallet-access">
+    <h1>Sign-in request expired</h1>
+    <p role="alert" class="error">Return to the website you were signing in to and start the sign-in request again.</p>
+    <a href="/">Open Vase wallet</a>
+  </main>
+  <main v-else-if="accountUnsupportedMessage" class="wallet panel wallet-access" data-testid="account-unsupported-panel">
+    <h1>Account recovery required</h1>
+    <p role="alert" class="error">{{ accountUnsupportedMessage }}</p>
+    <p class="small muted">Recover or upgrade this Vase wallet with your recovery code to enable browser sign-in.</p>
+    <div class="actions">
+      <button type="button" data-testid="account-unsupported-close" @click="closeConnectWindow">Close</button>
+    </div>
+  </main>
+  <main v-else-if="seed && connectApproval" class="wallet panel wallet-access">
+    <AuthApproval
+      :origin="connectApproval.origin"
+      :action="connectApproval.action"
+      :response-mode="extApproval ? 'message-channel' : 'fragment'"
+      :statement="connectApproval.statement || ''"
+      :requested-chains="connectApproval.requestedChains || []"
+      :requested-customer-info="connectApproval.requestedCustomerInfo || null"
+      :busy="connectBusy"
+      @approve="decideSignIn(true, $event)"
+      @cancel="decideSignIn(false)"
+    />
+    <label v-if="canRememberApproval" class="remember-origin-toggle">
+      <input v-model="connectRemember" type="checkbox" :disabled="connectBusy">
+      Remember {{ connectApproval.domain }} for 30 days (identity-only sign-in)
+    </label>
   </main>
   <div v-else-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <p v-if="accountNotice" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>

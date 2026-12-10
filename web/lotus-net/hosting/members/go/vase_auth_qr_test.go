@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/givelotus/lotus/sdk/go/browserconnect"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -155,6 +156,9 @@ func TestCrossDeviceQRVaseAuthFlow(t *testing.T) {
 	if len(chResp.ChallengeID) != 32 || chResp.PollToken == "" {
 		t.Fatalf("expected challengeId and pollToken, got %+v", chResp)
 	}
+	if strings.Contains(chResp.QRURL, chResp.PollToken) {
+		t.Fatalf("qrUrl must NEVER contain pollToken: %q", chResp.QRURL)
+	}
 	qrParsed, err := url.Parse(chResp.QRURL)
 	if err != nil || qrParsed.Host != "xpi.cash" || qrParsed.Path != "/a" {
 		t.Fatalf("unexpected qrUrl: %q", chResp.QRURL)
@@ -197,17 +201,33 @@ func TestCrossDeviceQRVaseAuthFlow(t *testing.T) {
 		t.Fatalf("expected 401 for mismatched pollToken, got %d", badPollRec.Code)
 	}
 
-	// 4. Phone (Dart Vase) POSTs BIP-340 proof directly with NO Origin header and NO cookies.
-	digest := vaseAuthChallengeDigest(chResp.Origin, chResp.Nonce, chResp.IssuedAt, chResp.ExpiresAt, chResp.Action)
+	// 4. Phone POSTs normative browser-connect/1 callback envelope with full WalletAuthenticateResult
+	// and canonical Lotus mainnet CAIP-2 address (NO Origin header and NO cookies).
+	digest, err := browserconnect.ChallengeDigest(chResp.Origin, chResp.Nonce, chResp.IssuedAt, chResp.ExpiresAt, chResp.Action, false)
+	if err != nil {
+		t.Fatalf("ChallengeDigest: %v", err)
+	}
 	sk := sha256.Sum256([]byte("phone-slip13-citizens-key"))
 	pub, sig := signBIP340TestHelper(sk, digest)
 
+	canonicalAddr := "xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n"
 	verifyBody, _ := json.Marshal(map[string]any{
-		"pubkey":    hex.EncodeToString(pub[:]),
-		"signature": hex.EncodeToString(sig[:]),
-		"origin":    chResp.Origin,
-		"nonce":     chResp.Nonce,
-		"state":     chResp.ChallengeID,
+		"protocol": browserconnect.Protocol,
+		"state":    chResp.ChallengeID,
+		"status":   "ok",
+		"result": map[string]any{
+			"scheme":    browserconnect.AuthScheme,
+			"pubkey":    hex.EncodeToString(pub[:]),
+			"signature": hex.EncodeToString(sig[:]),
+			"origin":    chResp.Origin,
+			"nonce":     chResp.Nonce,
+			"issuedAt":  chResp.IssuedAt,
+			"expiresAt": chResp.ExpiresAt,
+			"action":    chResp.Action,
+			"chainAddresses": map[string]string{
+				browserconnect.LotusMainnetCAIP2: canonicalAddr,
+			},
+		},
 	})
 	phoneReq := httptest.NewRequest(http.MethodPost, "https://lotus.net/api/member/vase-auth/verify", bytes.NewReader(verifyBody))
 	phoneReq.Host = "lotus.net"
@@ -219,6 +239,9 @@ func TestCrossDeviceQRVaseAuthFlow(t *testing.T) {
 	}
 	if !strings.Contains(phoneRec.Body.String(), `"crossDevice":true`) {
 		t.Fatalf("expected crossDevice:true on phone verify, got %s", phoneRec.Body.String())
+	}
+	if !strings.Contains(phoneRec.Body.String(), canonicalAddr) {
+		t.Fatalf("expected canonical lotusAddress in response, got %s", phoneRec.Body.String())
 	}
 	for _, c := range phoneRec.Result().Cookies() {
 		if c.Name == s.sessionCookieName() {
@@ -253,5 +276,116 @@ func TestCrossDeviceQRVaseAuthFlow(t *testing.T) {
 	mux.ServeHTTP(reclaimRec, reclaimReq)
 	if reclaimRec.Code != http.StatusOK || !strings.Contains(reclaimRec.Body.String(), `"expired"`) {
 		t.Fatalf("expected expired on second claim, got %d: %s", reclaimRec.Code, reclaimRec.Body.String())
+	}
+}
+
+func TestVaseAuthVerifyRejectsLegacyFieldsAndShorthandCAIP2(t *testing.T) {
+	origin, _ := url.Parse("https://lotus.net")
+	store := newMemVaseAuthStore()
+	s := &signup{
+		origin:    origin,
+		listen:    "127.0.0.1:8080",
+		vaseStore: store,
+	}
+	mux := http.NewServeMux()
+	s.registerVaseAuth(mux)
+
+	issue := func() (nonce, issuedAt, expiresAt, action string) {
+		req := httptest.NewRequest(http.MethodPost, "https://lotus.net/api/member/vase-auth/challenge", strings.NewReader(`{"action":"login"}`))
+		req.Host = "lotus.net"
+		req.Header.Set("Origin", "https://lotus.net")
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("challenge status %d", rec.Code)
+		}
+		var out struct {
+			Nonce     string `json:"nonce"`
+			IssuedAt  string `json:"issuedAt"`
+			ExpiresAt string `json:"expiresAt"`
+			Action    string `json:"action"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return out.Nonce, out.IssuedAt, out.ExpiresAt, out.Action
+	}
+
+	// 1. Legacy lotusAddress field MUST be rejected (unknown key in strict WalletAuthenticateResult).
+	nonce, issuedAt, expiresAt, action := issue()
+	digest, _ := browserconnect.ChallengeDigest("https://lotus.net", nonce, issuedAt, expiresAt, action, false)
+	sk := sha256.Sum256([]byte("direct-key"))
+	pub, sig := signBIP340TestHelper(sk, digest)
+
+	legacyBody, _ := json.Marshal(map[string]any{
+		"scheme":       browserconnect.AuthScheme,
+		"pubkey":       hex.EncodeToString(pub[:]),
+		"signature":    hex.EncodeToString(sig[:]),
+		"origin":       "https://lotus.net",
+		"nonce":        nonce,
+		"issuedAt":     issuedAt,
+		"expiresAt":    expiresAt,
+		"action":       action,
+		"lotusAddress": "xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n",
+	})
+	req1 := httptest.NewRequest(http.MethodPost, "https://lotus.net/api/member/vase-auth/verify", bytes.NewReader(legacyBody))
+	req1.Host = "lotus.net"
+	req1.Header.Set("Origin", "https://lotus.net")
+	req1.Header.Set("Content-Type", "application/json")
+	rec1 := httptest.NewRecorder()
+	mux.ServeHTTP(rec1, req1)
+	if rec1.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 rejecting legacy lotusAddress, got %d: %s", rec1.Code, rec1.Body.String())
+	}
+
+	// 2. Legacy bip122:lotus shorthand in chainAddresses MUST be rejected.
+	shorthandBody, _ := json.Marshal(map[string]any{
+		"scheme":    browserconnect.AuthScheme,
+		"pubkey":    hex.EncodeToString(pub[:]),
+		"signature": hex.EncodeToString(sig[:]),
+		"origin":    "https://lotus.net",
+		"nonce":     nonce,
+		"issuedAt":  issuedAt,
+		"expiresAt": expiresAt,
+		"action":    action,
+		"chainAddresses": map[string]string{
+			"bip122:lotus": "xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n",
+		},
+	})
+	req2 := httptest.NewRequest(http.MethodPost, "https://lotus.net/api/member/vase-auth/verify", bytes.NewReader(shorthandBody))
+	req2.Host = "lotus.net"
+	req2.Header.Set("Origin", "https://lotus.net")
+	req2.Header.Set("Content-Type", "application/json")
+	rec2 := httptest.NewRecorder()
+	mux.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 rejecting bip122:lotus shorthand, got %d: %s", rec2.Code, rec2.Body.String())
+	}
+
+	// 3. Valid direct browser WalletAuthenticateResult with canonical CAIP-2 succeeds and mints session cookie.
+	canonicalAddr := "xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n"
+	validBody, _ := json.Marshal(map[string]any{
+		"scheme":    browserconnect.AuthScheme,
+		"pubkey":    hex.EncodeToString(pub[:]),
+		"signature": hex.EncodeToString(sig[:]),
+		"origin":    "https://lotus.net",
+		"nonce":     nonce,
+		"issuedAt":  issuedAt,
+		"expiresAt": expiresAt,
+		"action":    action,
+		"chainAddresses": map[string]string{
+			browserconnect.LotusMainnetCAIP2: canonicalAddr,
+		},
+	})
+	req3 := httptest.NewRequest(http.MethodPost, "https://lotus.net/api/member/vase-auth/verify", bytes.NewReader(validBody))
+	req3.Host = "lotus.net"
+	req3.Header.Set("Origin", "https://lotus.net")
+	req3.Header.Set("Content-Type", "application/json")
+	rec3 := httptest.NewRecorder()
+	mux.ServeHTTP(rec3, req3)
+	if rec3.Code != http.StatusOK {
+		t.Fatalf("expected 200 on valid direct verify, got %d: %s", rec3.Code, rec3.Body.String())
+	}
+	if !strings.Contains(rec3.Body.String(), canonicalAddr) {
+		t.Fatalf("expected canonical address stored, got %s", rec3.Body.String())
 	}
 }

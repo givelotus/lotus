@@ -7,7 +7,7 @@ import {
   parseApplePasswordRules,
   PASSWORD_RECIPES_DOMAIN,
   rotateRecipeCounter,
-} from '../../../sdk/typescript/passwords/src/index.ts';
+} from '@givelotus/passwords';
 
 const STORAGE_PREFIX = 'vase-password-recipes:1:';
 const MAX_VAULT_JSON_LENGTH = 262_144;

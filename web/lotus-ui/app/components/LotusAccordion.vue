@@ -136,7 +136,7 @@ const emit = defineEmits<{
 
 .lotus-accordion__trigger[data-state="open"] .lotus-accordion__chevron {
   transform: rotate(180deg);
-  color: var(--lotus-accent-text, #6b0080);
+  color: var(--lotus-accent-text, var(--ui-accent-text));
 }
 
 .lotus-accordion__content {

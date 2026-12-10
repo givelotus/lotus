@@ -2,8 +2,23 @@
   const PROTOCOL = 'browser-connect/1';
   const PORT_NAME = 'vase-browser-connect';
   const PAIR_NAV_CHANNEL = 'vase-extension-pair/1';
+  const WALLET_ID = 'vase-extension';
+  const WALLET_NAME = 'Vase';
+  const SUPPORTED_METHODS = ['wallet_fulfillIntent', 'wallet_authenticate', 'wallet_disconnect'];
+  const INSTALL_GUARD = '__vaseBrowserConnectInstalled_v1';
 
   if (typeof window === 'undefined' || window.top !== window) return;
+  if (window[INSTALL_GUARD]) return;
+  try {
+    Object.defineProperty(window, INSTALL_GUARD, {
+      value: true,
+      configurable: false,
+      enumerable: false,
+      writable: false,
+    });
+  } catch {
+    window[INSTALL_GUARD] = true;
+  }
 
   const api =
     typeof globalThis.browser !== 'undefined' && globalThis.browser?.runtime?.connect
@@ -45,16 +60,65 @@
     });
   }
 
+  // Click-only, zero-passive-fingerprint cancelable DOM probe (C5).
+  // Explicitly does NOT check event.isTrusted because pages dispatch `new Event('browser-connect:probe', { cancelable: true })`,
+  // while strictly gating on `navigator.userActivation?.isActive` and `window.top === window`.
+  window.addEventListener('browser-connect:probe', (event) => {
+    if (window.top !== window) return;
+    if (!navigator.userActivation?.isActive) return;
+    if (event.cancelable) event.preventDefault();
+  });
+
   window.addEventListener('message', (event) => {
+    if (event.isTrusted !== true) return;
     const message = event?.data;
     if (
+      window.top !== window ||
       event.source !== window ||
       event.origin !== window.location.origin ||
-      !Array.isArray(event.ports) ||
-      event.ports.length !== 1 ||
       message?.protocol !== PROTOCOL ||
-      message.type !== 'handshake-init' ||
       !navigator.userActivation?.isActive
+    ) {
+      return;
+    }
+
+    // Co-installed extension disambiguation: reply to handshake-discover with
+    // handshake-offer without touching any MessagePort.
+    if (message.type === 'handshake-discover') {
+      if (
+        typeof message.discoveryId !== 'string' ||
+        message.discoveryId.length === 0 ||
+        message.discoveryId.length > 128
+      ) {
+        return;
+      }
+      window.postMessage(
+        {
+          protocol: PROTOCOL,
+          type: 'handshake-offer',
+          discoveryId: message.discoveryId,
+          walletId: WALLET_ID,
+          name: WALLET_NAME,
+          methods: [...SUPPORTED_METHODS],
+        },
+        window.location.origin,
+      );
+      return;
+    }
+
+    if (
+      message.type !== 'handshake-init' ||
+      !Array.isArray(event.ports) ||
+      event.ports.length !== 1
+    ) {
+      return;
+    }
+
+    // Ignore targeted handshakes addressed to a different co-installed extension.
+    if (
+      typeof message.targetWalletId === 'string' &&
+      message.targetWalletId.length > 0 &&
+      message.targetWalletId !== WALLET_ID
     ) {
       return;
     }
@@ -67,36 +131,53 @@
       pagePort.postMessage({
         protocol: PROTOCOL,
         type: 'handshake-error',
-        error: 'Vase extension background is unavailable.',
+        error: {
+          code: 'unavailable',
+          message: 'Vase extension background is unavailable.',
+        },
       });
       pagePort.close();
       return;
     }
 
     let disconnected = false;
-    background.onMessage.addListener((response) => {
-      if (!disconnected) {
-        pagePort.postMessage(response);
-      }
-    });
-    background.onDisconnect.addListener(() => {
+    const navEvents = ['pagehide', 'popstate', 'hashchange'];
+    const teardown = () => {
       if (disconnected) return;
       disconnected = true;
+      for (const evt of navEvents) {
+        window.removeEventListener(evt, onNavAbort);
+      }
       try {
         pagePort.postMessage({ protocol: PROTOCOL, type: 'connection-closed' });
       } catch {
         // Port already closed by page.
       }
-      pagePort.close();
-    });
+      try {
+        pagePort.close();
+      } catch {}
+      try {
+        background.disconnect();
+      } catch {}
+    };
+    const onNavAbort = () => teardown();
+    for (const evt of navEvents) {
+      window.addEventListener(evt, onNavAbort, { once: true });
+    }
 
-    pagePort.onmessage = ({ data }) => {
-      if (disconnected) return;
-      background.postMessage({ type: 'request', request: data });
+    background.onMessage.addListener((response) => {
+      if (!disconnected) {
+        pagePort.postMessage(response);
+      }
+    });
+    background.onDisconnect.addListener(() => teardown());
+
+    pagePort.onmessage = (portEvent) => {
+      if (disconnected || portEvent.isTrusted !== true) return;
+      background.postMessage({ type: 'request', request: portEvent.data });
     };
-    pagePort.onmessageerror = () => {
-      if (!disconnected) background.disconnect();
-    };
+    pagePort.onmessageerror = () => teardown();
+    pagePort.start?.();
 
     background.postMessage({
       type: 'handshake-init',

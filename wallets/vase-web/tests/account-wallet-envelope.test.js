@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
-import { resolve } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createCipheriv, createHmac, hkdfSync, createHash } from 'node:crypto';
 import {
   createWalletEnvelope, unlockWalletEnvelope, updateWalletEnvelopeState,
@@ -10,36 +7,13 @@ import {
   walletEnvelopeDigest, validateWalletEnvelope, decodeOpaqueExportKey, walletPrfInput,
   MAX_STATE_CIPHERTEXT_BYTES, MAX_STATE_PLAINTEXT_BYTES,
 } from '../src/account-wallet-envelope.js';
-
-const __dirname = fileURLToPath(new URL('.', import.meta.url));
-const APP_DIR = resolve(__dirname, '..');
-const baseUrl = pathToFileURL(resolve(APP_DIR, 'package.json')).href;
-const syncPairingEntry = pathToFileURL(
-  resolve(APP_DIR, '../../sdk/typescript/sync-pairing/src/index.ts'),
-).href;
-
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier === '@givelotus/sync-pairing') {
-      return { url: syncPairingEntry, shortCircuit: true };
-    }
-    if (
-      specifier.startsWith('@noble/') &&
-      context.parentURL?.includes('/sdk/typescript/sync-pairing/')
-    ) {
-      return nextResolve(specifier, { ...context, parentURL: baseUrl });
-    }
-    return nextResolve(specifier, context);
-  },
-});
-
-const {
+import {
   buildVaseStateBundleBytes,
   parseVaseStateBundleBytes,
   encodeWalletStateBundle,
   decodeWalletStateBundle,
   WalletStateBundleVersionError,
-} = await import('../src/device-pairing.js');
+} from '../src/device-pairing.js';
 
 const seed = new Uint8Array(32).fill(42); // Synthetic fixtures only.
 const network = { AccountID: '11111111-1111-4111-8111-111111111111', ProfileID: 'lotus-devnet',

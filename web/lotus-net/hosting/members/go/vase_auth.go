@@ -1,22 +1,26 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	_ "embed"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"math/big"
+	"io"
 	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	"github.com/givelotus/lotus/sdk/go/browserconnect"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -27,11 +31,10 @@ import (
 var vaseAuthMigration string
 
 const (
-	vaseAuthProtocol       = "browser-connect/1"
-	vaseAuthTag            = "browser-connect-auth/1"
-	vaseAuthMethod         = "wallet_authenticate"
-	vaseAuthChallengeTTL   = 5 * time.Minute
-	vaseAuthNonceBytes     = 32 // 256 bits (>= 128 bits required)
+	vaseAuthProtocol       = browserconnect.Protocol
+	vaseAuthTag            = browserconnect.AuthScheme
+	vaseAuthMethod         = browserconnect.AuthMethod
+	vaseAuthChallengeTTL   = browserconnect.DefaultChallengeTTL
 	vaseAuthChallengeBytes = 16 // 128-bit challengeId (32 lowercase hex)
 	vasePasswordlessMarker = "!vase-passwordless"
 	vasePollCookieName     = "__Host-lotus.vase_poll"
@@ -40,170 +43,12 @@ const (
 
 var vaseChallengeIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-// secp256k1 curve parameters for BIP-340 Schnorr verification.
-var (
-	secpP, _  = new(big.Int).SetString("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F", 16)
-	secpN, _  = new(big.Int).SetString("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141", 16)
-	secpGx, _ = new(big.Int).SetString("79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798", 16)
-	secpGy, _ = new(big.Int).SetString("483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8", 16)
-	secpExp   = new(big.Int).Rsh(new(big.Int).Add(secpP, big.NewInt(1)), 2) // (p + 1) / 4
-	bigZero   = big.NewInt(0)
-	bigOne    = big.NewInt(1)
-	bigTwo    = big.NewInt(2)
-	bigThree  = big.NewInt(3)
-	bigSeven  = big.NewInt(7)
-)
-
-type secpPoint struct {
-	x, y *big.Int
-	inf  bool
-}
-
-func secpAdd(p1, p2 secpPoint) secpPoint {
-	if p1.inf {
-		return p2
-	}
-	if p2.inf {
-		return p1
-	}
-	if p1.x.Cmp(p2.x) == 0 {
-		if p1.y.Cmp(p2.y) != 0 || p1.y.Sign() == 0 {
-			return secpPoint{inf: true}
-		}
-		// Point doubling: lambda = (3 * x1^2) / (2 * y1) mod p
-		num := new(big.Int).Mul(p1.x, p1.x)
-		num.Mod(num, secpP)
-		num.Mul(num, bigThree)
-		num.Mod(num, secpP)
-		den := new(big.Int).Mul(p1.y, bigTwo)
-		den.Mod(den, secpP)
-		denInv := new(big.Int).ModInverse(den, secpP)
-		if denInv == nil {
-			return secpPoint{inf: true}
-		}
-		lam := new(big.Int).Mul(num, denInv)
-		lam.Mod(lam, secpP)
-		rx := new(big.Int).Mul(lam, lam)
-		rx.Sub(rx, new(big.Int).Mul(bigTwo, p1.x))
-		rx.Mod(rx, secpP)
-		ry := new(big.Int).Sub(p1.x, rx)
-		ry.Mul(lam, ry)
-		ry.Sub(ry, p1.y)
-		ry.Mod(ry, secpP)
-		return secpPoint{x: rx, y: ry}
-	}
-	// Point addition: lambda = (y2 - y1) / (x2 - x1) mod p
-	num := new(big.Int).Sub(p2.y, p1.y)
-	num.Mod(num, secpP)
-	den := new(big.Int).Sub(p2.x, p1.x)
-	den.Mod(den, secpP)
-	denInv := new(big.Int).ModInverse(den, secpP)
-	if denInv == nil {
-		return secpPoint{inf: true}
-	}
-	lam := new(big.Int).Mul(num, denInv)
-	lam.Mod(lam, secpP)
-	rx := new(big.Int).Mul(lam, lam)
-	rx.Sub(rx, p1.x)
-	rx.Sub(rx, p2.x)
-	rx.Mod(rx, secpP)
-	ry := new(big.Int).Sub(p1.x, rx)
-	ry.Mul(lam, ry)
-	ry.Sub(ry, p1.y)
-	ry.Mod(ry, secpP)
-	return secpPoint{x: rx, y: ry}
-}
-
-func secpScalarMul(p secpPoint, k *big.Int) secpPoint {
-	res := secpPoint{inf: true}
-	addend := p
-	for i := 0; i < k.BitLen(); i++ {
-		if k.Bit(i) == 1 {
-			res = secpAdd(res, addend)
-		}
-		addend = secpAdd(addend, addend)
-	}
-	return res
-}
-
-func liftX(x *big.Int) (secpPoint, bool) {
-	if x.Sign() < 0 || x.Cmp(secpP) >= 0 {
-		return secpPoint{inf: true}, false
-	}
-	// c = x^3 + 7 mod p
-	c := new(big.Int).Exp(x, bigThree, secpP)
-	c.Add(c, bigSeven)
-	c.Mod(c, secpP)
-	// y = c^((p+1)/4) mod p
-	y := new(big.Int).Exp(c, secpExp, secpP)
-	// Verify y^2 == c mod p
-	check := new(big.Int).Mul(y, y)
-	check.Mod(check, secpP)
-	if check.Cmp(c) != 0 {
-		return secpPoint{inf: true}, false
-	}
-	if y.Bit(0) != 0 {
-		y.Sub(secpP, y)
-	}
-	return secpPoint{x: new(big.Int).Set(x), y: y}, true
-}
-
-func bip340TaggedHash(tag string, parts ...[]byte) [32]byte {
-	tagHash := sha256.Sum256([]byte(tag))
-	h := sha256.New()
-	h.Write(tagHash[:])
-	h.Write(tagHash[:])
-	for _, part := range parts {
-		h.Write(part)
-	}
-	var out [32]byte
-	copy(out[:], h.Sum(nil))
-	return out
-}
-
-// verifyBIP340 verifies a 64-byte BIP-340 Schnorr signature against a 32-byte
-// x-only secp256k1 public key and a 32-byte message digest.
-func verifyBIP340(pubkey [32]byte, msg32 [32]byte, sig [64]byte) bool {
-	px := new(big.Int).SetBytes(pubkey[:])
-	P, ok := liftX(px)
-	if !ok {
+func isLoopbackOriginURL(u *url.URL) bool {
+	if u == nil || u.Scheme != "http" {
 		return false
 	}
-	r := new(big.Int).SetBytes(sig[:32])
-	s := new(big.Int).SetBytes(sig[32:])
-	if r.Cmp(secpP) >= 0 || s.Cmp(secpN) >= 0 {
-		return false
-	}
-	eHash := bip340TaggedHash("BIP0340/challenge", sig[:32], pubkey[:], msg32[:])
-	e := new(big.Int).SetBytes(eHash[:])
-	e.Mod(e, secpN)
-
-	// R = s*G - e*P = s*G + (n - e)*P
-	G := secpPoint{x: secpGx, y: secpGy}
-	sG := secpScalarMul(G, s)
-	negE := new(big.Int).Sub(secpN, e)
-	negE.Mod(negE, secpN)
-	negEP := secpScalarMul(P, negE)
-	R := secpAdd(sG, negEP)
-	if R.inf || R.y.Bit(0) != 0 || R.x.Cmp(r) != 0 {
-		return false
-	}
-	return true
-}
-
-// canonicalVaseAuthChallenge builds the domain-separated canonical challenge
-// string for browser-connect-auth/1.
-func canonicalVaseAuthChallenge(origin, nonce, issuedAt, expiresAt, action string) string {
-	if action == "" {
-		action = "login"
-	}
-	return fmt.Sprintf("%s\norigin:%s\nnonce:%s\nissuedAt:%s\nexpiresAt:%s\naction:%s",
-		vaseAuthTag, origin, nonce, issuedAt, expiresAt, action)
-}
-
-func vaseAuthChallengeDigest(origin, nonce, issuedAt, expiresAt, action string) [32]byte {
-	canonical := canonicalVaseAuthChallenge(origin, nonce, issuedAt, expiresAt, action)
-	return bip340TaggedHash(vaseAuthTag, []byte(canonical))
+	host := u.Hostname()
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 
 type vaseAuthChallengeRecord struct {
@@ -482,7 +327,7 @@ func (s *signup) setVasePollCookie(w http.ResponseWriter, value string, maxAge i
 }
 
 // protectVaseVerify mirrors s.protect("POST", ...) while allowing absent Origin
-// headers for direct cross-device HTTP POST callbacks from native Dart Vase.
+// headers for direct cross-device HTTP POST callbacks from mobile wallets.
 func (s *signup) protectVaseVerify(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -562,22 +407,29 @@ func (s *signup) vaseAuthChallenge(w http.ResponseWriter, r *http.Request) {
 	}
 	action := strings.TrimSpace(body.Action)
 	if action == "" {
-		action = "login"
+		action = browserconnect.ActionLogin
 	}
-	switch action {
-	case "login", "signup", "link":
-	default:
+	if err := browserconnect.ValidateAction(action); err != nil {
 		authError(w, http.StatusBadRequest, "Invalid authentication action.")
 		return
 	}
 
-	var nonceRaw [vaseAuthNonceBytes]byte
-	var challengeRaw [vaseAuthChallengeBytes]byte
-	var pollRaw [32]byte
-	if _, err := rand.Read(nonceRaw[:]); err != nil {
-		sessionUnavailable(w)
+	origin := s.origin.String()
+	now := time.Now().UTC().Truncate(time.Second)
+	challenge, err := browserconnect.CreateChallenge(browserconnect.CreateChallengeOptions{
+		Origin:            origin,
+		Action:            action,
+		TTL:               vaseAuthChallengeTTL,
+		Now:               now,
+		AllowLoopbackHTTP: isLoopbackOriginURL(s.origin),
+	})
+	if err != nil {
+		authError(w, http.StatusBadRequest, "Invalid authentication challenge parameters.")
 		return
 	}
+
+	var challengeRaw [vaseAuthChallengeBytes]byte
+	var pollRaw [32]byte
 	if _, err := rand.Read(challengeRaw[:]); err != nil {
 		sessionUnavailable(w)
 		return
@@ -586,24 +438,20 @@ func (s *signup) vaseAuthChallenge(w http.ResponseWriter, r *http.Request) {
 		sessionUnavailable(w)
 		return
 	}
-	nonce := hex.EncodeToString(nonceRaw[:])
 	challengeID := hex.EncodeToString(challengeRaw[:])
 	pollToken := tokenEncoding.EncodeToString(pollRaw[:])
 	pollDigest := sha256.Sum256([]byte(pollToken))
 
-	now := time.Now().UTC().Truncate(time.Second)
-	expires := now.Add(vaseAuthChallengeTTL)
-	origin := s.origin.String()
-	issuedStr := now.Format(time.RFC3339)
-	expiresStr := expires.Format(time.RFC3339)
+	issuedTime, _ := browserconnect.ParseTimestamp(challenge.IssuedAt)
+	expiresTime, _ := browserconnect.ParseTimestamp(challenge.ExpiresAt)
 
 	if err := s.getVaseAuthStore().CreateChallenge(r.Context(), vaseAuthChallengeRecord{
-		Nonce:           nonce,
+		Nonce:           challenge.Nonce,
 		ChallengeID:     challengeID,
-		Origin:          origin,
-		Action:          action,
-		IssuedAt:        now,
-		ExpiresAt:       expires,
+		Origin:          challenge.Origin,
+		Action:          challenge.Action,
+		IssuedAt:        issuedTime,
+		ExpiresAt:       expiresTime,
 		PollTokenDigest: pollDigest[:],
 	}); err != nil {
 		sessionUnavailable(w)
@@ -612,122 +460,201 @@ func (s *signup) vaseAuthChallenge(w http.ResponseWriter, r *http.Request) {
 
 	s.setVasePollCookie(w, pollToken, int(vaseAuthChallengeTTL.Seconds()))
 	authJSON(w, http.StatusOK, map[string]any{
-		"protocol":    vaseAuthProtocol,
-		"method":      vaseAuthMethod,
-		"origin":      origin,
-		"nonce":       nonce,
-		"issuedAt":    issuedStr,
-		"expiresAt":   expiresStr,
-		"action":      action,
+		"protocol":    challenge.Protocol,
+		"method":      challenge.Method,
+		"origin":      challenge.Origin,
+		"nonce":       challenge.Nonce,
+		"issuedAt":    challenge.IssuedAt,
+		"expiresAt":   challenge.ExpiresAt,
+		"action":      challenge.Action,
 		"challengeId": challengeID,
 		"pollToken":   pollToken,
-		"qrUrl":       buildVaseAuthQRURL(origin, nonce, issuedStr, expiresStr, action, challengeID),
-		"webVaseUrl":  buildVaseAuthWebURL(origin, nonce, issuedStr, expiresStr, action, challengeID),
+		"qrUrl":       buildVaseAuthQRURL(challenge.Origin, challenge.Nonce, challenge.IssuedAt, challenge.ExpiresAt, challenge.Action, challengeID),
+		"webVaseUrl":  buildVaseAuthWebURL(challenge.Origin, challenge.Nonce, challenge.IssuedAt, challenge.ExpiresAt, challenge.Action, challengeID),
 	})
 }
 
-func (s *signup) vaseAuthVerify(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Pubkey         string            `json:"pubkey"`
-		Signature      string            `json:"signature"`
-		Origin         string            `json:"origin"`
-		Nonce          string            `json:"nonce"`
-		State          string            `json:"state"`
-		ChallengeID    string            `json:"challengeId"`
-		CrossDevice    bool              `json:"crossDevice"`
-		LotusAddress   string            `json:"lotusAddress"`
-		ChainAddresses map[string]string `json:"chainAddresses"`
-	}
-	if !readSignupJSON(w, r, &body) {
-		return
-	}
+// vaseChallengeStoreAdapter bridges vaseAuthStore into browserconnect.ChallengeStore
+// so browserconnect.VerifyAuthWithStore atomically consumes the challenge via
+// ConsumeChallenge BEFORE evaluating the BIP-340 Schnorr signature.
+type vaseChallengeStoreAdapter struct {
+	store          vaseAuthStore
+	expectedOrigin string
+	now            time.Time
+	consumed       *vaseAuthChallengeRecord
+}
 
-	pubkeyHex := strings.ToLower(strings.TrimSpace(body.Pubkey))
-	sigHex := strings.ToLower(strings.TrimSpace(body.Signature))
-	nonce := strings.TrimSpace(body.Nonce)
-	origin := strings.TrimSpace(body.Origin)
-	challengeID := strings.ToLower(strings.TrimSpace(body.ChallengeID))
-	if challengeID == "" {
-		challengeID = strings.ToLower(strings.TrimSpace(body.State))
+func (a *vaseChallengeStoreAdapter) Put(_ context.Context, _ browserconnect.Challenge) error {
+	return errors.New("not supported")
+}
+
+func (a *vaseChallengeStoreAdapter) Take(ctx context.Context, nonce string) (browserconnect.Challenge, bool, error) {
+	rec, err := a.store.ConsumeChallenge(ctx, nonce, a.expectedOrigin, a.now)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return browserconnect.Challenge{}, false, nil
+		}
+		return browserconnect.Challenge{}, false, err
 	}
-	lotusAddress := strings.TrimSpace(body.LotusAddress)
-	if lotusAddress == "" && len(body.ChainAddresses) > 0 {
-		for k, v := range body.ChainAddresses {
-			if strings.HasPrefix(k, "bip122:lotus") && strings.TrimSpace(v) != "" {
-				lotusAddress = strings.TrimSpace(v)
-				break
-			}
+	cp := rec
+	a.consumed = &cp
+	return browserconnect.Challenge{
+		Protocol:  vaseAuthProtocol,
+		Method:    vaseAuthMethod,
+		Origin:    rec.Origin,
+		Nonce:     rec.Nonce,
+		IssuedAt:  browserconnect.FormatTimestamp(rec.IssuedAt),
+		ExpiresAt: browserconnect.FormatTimestamp(rec.ExpiresAt),
+		Action:    rec.Action,
+	}, true, nil
+}
+
+// unwrapVerifyPayload accepts either a direct WalletAuthenticateResult JSON object
+// OR a normative responseMode=post callback envelope:
+//   {"protocol":"browser-connect/1","state":"<challengeId>","status":"ok","result":{...}}
+// It rejects oversized, non-UTF-8, duplicate-key, or unknown-key envelopes strictly.
+func unwrapVerifyPayload(raw []byte) (resultJSON []byte, state string, isCallbackEnvelope bool, err error) {
+	if len(raw) == 0 || len(raw) > browserconnect.MaxJSONBytes || !utf8.Valid(raw) {
+		return nil, "", false, errors.New("invalid JSON payload size or UTF-8 encoding")
+	}
+	// Fast check: try parsing top-level keys without allowing duplicates.
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, "", false, errors.New("malformed JSON payload")
+	}
+	if delim, ok := tok.(json.Delim); !ok || delim != '{' {
+		return nil, "", false, errors.New("JSON payload must be an object")
+	}
+	seen := make(map[string]bool)
+	hasResultKey := false
+	for dec.More() {
+		kTok, err := dec.Token()
+		if err != nil {
+			return nil, "", false, errors.New("malformed JSON key")
+		}
+		key, ok := kTok.(string)
+		if !ok || key == "__proto__" || key == "constructor" || key == "prototype" || seen[key] {
+			return nil, "", false, errors.New("invalid or duplicate JSON key")
+		}
+		seen[key] = true
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return nil, "", false, errors.New("malformed JSON value")
+		}
+		if key == "result" {
+			hasResultKey = true
 		}
 	}
-
-	if len(pubkeyHex) != 64 || len(sigHex) != 128 || len(nonce) < 32 || len(nonce) > 128 {
-		authError(w, http.StatusBadRequest, "Invalid Vase authentication payload.")
-		return
+	if _, err := dec.Token(); err != nil {
+		return nil, "", false, errors.New("unterminated JSON object")
 	}
-	expectedOrigin := s.origin.String()
-	if origin != expectedOrigin {
-		authError(w, http.StatusForbidden, "Authentication origin mismatch.")
-		return
-	}
-	if lotusAddress != "" && (len(lotusAddress) < 14 || len(lotusAddress) > 128) {
-		authError(w, http.StatusBadRequest, "Invalid Lotus address.")
-		return
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, "", false, errors.New("trailing JSON content")
 	}
 
-	pubBytes, err := hex.DecodeString(pubkeyHex)
-	if err != nil || len(pubBytes) != 32 {
-		authError(w, http.StatusBadRequest, "Invalid Vase public key.")
+	if !hasResultKey {
+		// Direct WalletAuthenticateResult JSON — pass raw bytes straight to browserconnect.
+		return raw, "", false, nil
+	}
+
+	// Normative responseMode=post callback envelope.
+	for k := range seen {
+		switch k {
+		case "protocol", "state", "status", "result":
+		default:
+			return nil, "", false, fmt.Errorf("unknown callback envelope field %q", k)
+		}
+	}
+	var env struct {
+		Protocol string          `json:"protocol"`
+		State    string          `json:"state"`
+		Status   string          `json:"status"`
+		Result   json.RawMessage `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &env); err != nil {
+		return nil, "", false, errors.New("malformed callback envelope")
+	}
+	if env.Protocol != vaseAuthProtocol || env.Status != "ok" || len(env.Result) == 0 {
+		return nil, "", false, errors.New("invalid callback envelope")
+	}
+	if env.State != "" && !vaseChallengeIDRe.MatchString(env.State) {
+		return nil, "", false, errors.New("invalid callback state")
+	}
+	return env.Result, env.State, true, nil
+}
+
+func (s *signup) vaseAuthVerify(w http.ResponseWriter, r *http.Request) {
+	rawBody, err := io.ReadAll(io.LimitReader(r.Body, browserconnect.MaxJSONBytes+1))
+	if err != nil || len(rawBody) == 0 || len(rawBody) > browserconnect.MaxJSONBytes {
+		authError(w, http.StatusBadRequest, "Invalid authentication payload.")
 		return
 	}
-	sigBytes, err := hex.DecodeString(sigHex)
-	if err != nil || len(sigBytes) != 64 {
-		authError(w, http.StatusBadRequest, "Invalid Vase signature encoding.")
+
+	resultJSON, callbackState, isCallbackEnvelope, err := unwrapVerifyPayload(rawBody)
+	if err != nil {
+		authError(w, http.StatusBadRequest, "Invalid authentication payload.")
 		return
 	}
-	var pubkey [32]byte
-	var sig [64]byte
-	copy(pubkey[:], pubBytes)
-	copy(sig[:], sigBytes)
 
 	ctx := r.Context()
 	now := time.Now().UTC()
+	expectedOrigin := s.origin.String()
 	store := s.getVaseAuthStore()
-	// Atomically consume the single-use challenge before verifying the signature
-	// so replayed or failed attempts cannot reuse the nonce.
-	rec, err := store.ConsumeChallenge(ctx, nonce, expectedOrigin, now)
+	adapter := &vaseChallengeStoreAdapter{
+		store:          store,
+		expectedOrigin: expectedOrigin,
+		now:            now,
+	}
+
+	verified, err := browserconnect.VerifyAuthWithStore(ctx, adapter, resultJSON, browserconnect.VerifyAuthOptions{
+		ExpectedOrigin:    expectedOrigin,
+		AllowLoopbackHTTP: isLoopbackOriginURL(s.origin),
+		Now:               now,
+		MaxJSONBytes:      browserconnect.MaxJSONBytes,
+	})
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			authError(w, http.StatusUnauthorized, "Authentication challenge is invalid or expired.")
+		code, ok := browserconnect.ErrorCodeOf(err)
+		if !ok {
+			sessionUnavailable(w)
 			return
 		}
-		sessionUnavailable(w)
-		return
-	}
-
-	digest := vaseAuthChallengeDigest(
-		expectedOrigin,
-		nonce,
-		rec.IssuedAt.UTC().Format(time.RFC3339),
-		rec.ExpiresAt.UTC().Format(time.RFC3339),
-		rec.Action,
-	)
-	if !verifyBIP340(pubkey, digest, sig) {
-		authError(w, http.StatusUnauthorized, "Invalid Vase signature.")
-		return
-	}
-
-	// Cross-device QR callback (native Dart Vase HTTP POST without browser Origin
-	// or explicit crossDevice flag): approve the challenge for the polling desktop.
-	isCrossDevice := body.CrossDevice || len(r.Header.Values("Origin")) == 0
-	if isCrossDevice {
-		if challengeID == "" {
-			challengeID = rec.ChallengeID
+		switch code {
+		case browserconnect.ErrOriginMismatch:
+			authError(w, http.StatusForbidden, "Authentication origin mismatch.")
+		case browserconnect.ErrChallengeNotFound, browserconnect.ErrExpired, browserconnect.ErrSignatureInvalid, browserconnect.ErrNonceMismatch, browserconnect.ErrActionMismatch, browserconnect.ErrTimestampMismatch:
+			authError(w, http.StatusUnauthorized, "Authentication proof is invalid or expired.")
+		default:
+			authError(w, http.StatusBadRequest, "Invalid authentication payload.")
 		}
-		if challengeID == "" || challengeID != rec.ChallengeID {
+		return
+	}
+
+	// Read Lotus address solely from canonical CAIP-2 `bip122:000000000abc0cde58ee7e919d3d4de1`
+	// (unauthenticated wallet-supplied metadata outside the BIP-340 signature).
+	lotusAddress := ""
+	if addr, ok := verified.ChainAddresses[browserconnect.LotusMainnetCAIP2]; ok {
+		if len(addr) < 14 || len(addr) > 128 {
+			authError(w, http.StatusBadRequest, "Invalid Lotus address.")
+			return
+		}
+		lotusAddress = addr
+	}
+
+	// Cross-device QR callback (mobile wallet HTTP POST without browser Origin or
+	// normative responseMode=post callback envelope): approve the challenge for the polling desktop.
+	isCrossDevice := isCallbackEnvelope || len(r.Header.Values("Origin")) == 0
+	if isCrossDevice {
+		challengeID := callbackState
+		if challengeID == "" && adapter.consumed != nil {
+			challengeID = adapter.consumed.ChallengeID
+		}
+		if challengeID == "" || adapter.consumed == nil || challengeID != adapter.consumed.ChallengeID {
 			authError(w, http.StatusUnauthorized, "Authentication challenge state mismatch.")
 			return
 		}
-		res, err := store.UpsertIdentityAndApproveChallenge(ctx, nonce, challengeID, pubkeyHex, expectedOrigin, lotusAddress, now)
+		res, err := store.UpsertIdentityAndApproveChallenge(ctx, verified.Nonce, challengeID, verified.Pubkey, expectedOrigin, lotusAddress, now)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				authError(w, http.StatusUnauthorized, "Authentication challenge is invalid or expired.")
@@ -740,7 +667,7 @@ func (s *signup) vaseAuthVerify(w http.ResponseWriter, r *http.Request) {
 			"authenticated": true,
 			"crossDevice":   true,
 			"challengeId":   challengeID,
-			"pubkey":        pubkeyHex,
+			"pubkey":        verified.Pubkey,
 			"created":       res.Created,
 		}
 		if res.StoredAddress != "" {
@@ -758,7 +685,7 @@ func (s *signup) vaseAuthVerify(w http.ResponseWriter, r *http.Request) {
 	tokenDigest := sha256.Sum256(randomToken[:])
 	previous, hasPrevious := s.sessionDigest(r)
 
-	res, err := store.UpsertIdentityAndCreateSession(ctx, pubkeyHex, expectedOrigin, lotusAddress, tokenDigest, previous, hasPrevious, now)
+	res, err := store.UpsertIdentityAndCreateSession(ctx, verified.Pubkey, expectedOrigin, lotusAddress, tokenDigest, previous, hasPrevious, now)
 	if err != nil {
 		sessionUnavailable(w)
 		return
@@ -768,7 +695,7 @@ func (s *signup) vaseAuthVerify(w http.ResponseWriter, r *http.Request) {
 	resp := map[string]any{
 		"authenticated": true,
 		"accountId":     res.AccountID.String(),
-		"pubkey":        pubkeyHex,
+		"pubkey":        verified.Pubkey,
 		"created":       res.Created,
 	}
 	if res.StoredAddress != "" {

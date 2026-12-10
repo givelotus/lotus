@@ -1,6 +1,6 @@
 import {
   createLotusPaymentCodeOutputs,
-} from '#lotus-sdk/lotus-v2.ts';
+} from '@givelotus/nakamoto/lotus-v2';
 import {
   bindLotusV2PaymentCodec,
   toHex,

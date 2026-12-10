@@ -31,6 +31,7 @@ type Config struct {
 	Store        storage.HandleStore
 	Backup       *BackupService
 	BackupOnly   bool
+	Pairing      *PairingRendezvous
 	Now          func() time.Time
 	MaxClockSkew time.Duration
 	MaxBodyBytes int64
@@ -208,6 +209,11 @@ func NewRouter(cfg Config) http.Handler {
 	if cfg.Backup != nil {
 		cfg.Backup.register(mux)
 	}
+	pairing := cfg.Pairing
+	if pairing == nil {
+		pairing = NewPairingRendezvous(DefaultPairingConfig(), cfg.Now)
+	}
+	pairing.register(mux)
 
 	return recoverMiddleware(mux)
 }

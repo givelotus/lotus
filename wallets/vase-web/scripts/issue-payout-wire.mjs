@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import {
   LOTUS_V2_REGTEST, decodeLotusV2Address, decodeLotusV2Transaction, lotusV2TransactionIdentities,
-} from '@frank/nakamoto/lotus-v2'
+} from '@givelotus/nakamoto/lotus-v2'
 import { qualifiedHostedPaymentChain } from '../src/payment-chain.js'
 
 const hex = bytes => Buffer.from(bytes).toString('hex')

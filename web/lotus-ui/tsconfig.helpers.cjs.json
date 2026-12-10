@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "rootDir": ".",
+    "outDir": "dist/cjs",
+    "types": []
+  },
+  "include": [
+    "src/helpers/**/*.ts",
+    "src/types.ts",
+    "src/utils/**/*.ts",
+    "tokens.json"
+  ],
+  "exclude": ["tests", "dist", "node_modules", ".nuxt", "app"]
+}

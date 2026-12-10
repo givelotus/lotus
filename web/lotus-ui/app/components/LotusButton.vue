@@ -124,7 +124,7 @@ const isDisabled = computed(() => props.disabled || props.loading);
 
 /* Variants */
 .lotus-btn--primary {
-  background-color: var(--lotus-accent, #6b0080);
+  background-color: var(--lotus-accent, var(--ui-accent));
   color: var(--lotus-on-accent, #ffffff);
 }
 
@@ -145,13 +145,13 @@ const isDisabled = computed(() => props.disabled || props.loading);
 
 .lotus-btn--outline {
   background-color: transparent;
-  color: var(--lotus-accent-text, #6b0080);
+  color: var(--lotus-accent-text, var(--ui-accent-text));
   border-color: var(--lotus-accent-border, #d9b3e3);
 }
 
 .lotus-btn--outline:hover:not(:disabled) {
   background-color: var(--lotus-accent-bg, #f7eefa);
-  border-color: var(--lotus-accent, #6b0080);
+  border-color: var(--lotus-accent, var(--ui-accent));
 }
 
 .lotus-btn--ghost {

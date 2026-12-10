@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import {
   LOTUS_V2_REGTEST, decodeLotusV2Address, decodeLotusV2Transaction, encodeLotusV2KeyhashAddress, lotusV2Keyhash,
-} from '@frank/nakamoto/lotus-v2';
+} from '@givelotus/nakamoto/lotus-v2';
 import { schnorr } from '@noble/curves/secp256k1';
 import { hexToBytes } from '@noble/hashes/utils';
 import { chromium } from 'playwright';

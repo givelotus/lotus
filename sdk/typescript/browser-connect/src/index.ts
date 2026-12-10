@@ -1,37 +1,43 @@
+// Root entry point (`@givelotus/browser-connect`):
+// Protocol primitives, SLIP-0013/BIP-340 identity, strict JSON helpers,
+// browser auth/session clients, and Universal Link builders.
+
+export * from './strict-json.js'
+export * from './protocol.js'
+export * from './identity.js'
 export {
   ALLOWED_AUTH_ACTIONS,
-  BROWSER_CONNECT_AUTH_TAG,
-  BROWSER_CONNECT_PROTOCOL,
   BrowserConnectError,
-  CAIP2_CHAINS,
   type AuthChallengeParams,
   type BrowserConnectErrorCode,
   type BrowserConnectSession,
   type BrowserConnectWindowTarget,
   type ConnectWalletOptions,
-  type CustomerInfoField,
-  type CustomerInfoPayload,
-  type CustomerShippingAddress,
   type FulfillIntentOptions,
   type HandshakeAck,
   type HandshakeInitMessage,
-  type PaymentIntentPayload,
   type PayOptions,
-  type RequestedCustomerInfo,
+  type PaymentIntentPayload,
   type RequestOptions,
-  type WalletAuthenticateAction,
   type WalletAuthenticateOptions,
-  type WalletAuthenticateRequest,
   type WalletAuthenticateResponse,
-  type WalletAuthenticateResult,
   type WalletFulfillIntentRequest,
   type WalletFulfillIntentResponse,
   type WalletFulfillIntentResult,
   type WalletIntentPayload,
-} from './types.js';
-
-export { buildAuthChallenge, normalizeAuthOrigin, validateAuthNonce } from './challenge.js';
-export { authenticate, connectWallet, fulfillIntent, pay } from './client.js';
+} from './types.js'
+export { buildAuthChallenge, normalizeAuthOrigin, validateAuthNonce } from './challenge.js'
+export { authenticate, connectWallet, fulfillIntent, pay } from './session-client.js'
+export {
+  WalletConnectClientError,
+  disconnectWallet,
+  requestWalletAuth,
+  type WalletAuthChallengeInput,
+  type WalletAuthOptions,
+  type WalletConnectTransport,
+  type WalletDisconnectOptions,
+  type WalletOffer,
+} from './auth-client.js'
 export {
   DEFAULT_AUTH_UNIVERSAL_BASE,
   DEFAULT_PAYMENT_UNIVERSAL_BASE,
@@ -47,4 +53,4 @@ export {
   type UniversalAuthAction,
   type UniversalDestinationKind,
   type UniversalResponseMode,
-} from './universal-links.js';
+} from './universal-links.js'

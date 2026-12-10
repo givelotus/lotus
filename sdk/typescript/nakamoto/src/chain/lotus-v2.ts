@@ -91,3 +91,36 @@ export const LOTUS_V2_TESTNET: LotusV2ChainDescriptor = Object.freeze({
 export const LOTUS_V2_CHAINS: readonly LotusV2ChainDescriptor[] = Object.freeze(
   [LOTUS_V2_REGTEST, LOTUS_V2_TESTNET],
 )
+
+/** Construct a host-qualified Lotus v2 testnet descriptor with a pinned signing ChainID. */
+export function lotusV2TestnetDescriptor(
+  id: string,
+  chainId: string,
+  genesisHash: string = LOTUS_V2_TESTNET.genesisHash,
+): LotusV2ChainDescriptor {
+  if (
+    typeof id !== 'string' ||
+    !/^lotus-v2-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) ||
+    id === LOTUS_V2_REGTEST.protocolId ||
+    typeof chainId !== 'string' ||
+    !/^[0-9a-f]{64}$/.test(chainId) ||
+    chainId === LOTUS_V2_REGTEST.chainId ||
+    typeof genesisHash !== 'string' ||
+    !/^[0-9a-f]{64}$/.test(genesisHash)
+  ) {
+    throw new Error('Select a distinct Lotus V2 testnet signing identity')
+  }
+  return Object.freeze({
+    ...LOTUS_V2_REGTEST,
+    protocolId: id,
+    network: 'testnet' as const,
+    chainId,
+    genesisHash,
+    address: Object.freeze({
+      ...LOTUS_V2_REGTEST.address,
+      hrp: 'txpi',
+      checksumConstant: 0xadda0f1635n,
+    }),
+    sources: Object.freeze([SPEC, 'Host-selected Lotus V2 testnet profile']),
+  })
+}

@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve } from 'node:path';
-import { LOTUS_V2_REGTEST, decodeLotusV2Address } from '@frank/nakamoto/lotus-v2';
+import { LOTUS_V2_REGTEST, decodeLotusV2Address } from '@givelotus/nakamoto/lotus-v2';
 import { chromium, webkit } from 'playwright';
 import { fixtureIdentity } from './connect-fixture.js';
 

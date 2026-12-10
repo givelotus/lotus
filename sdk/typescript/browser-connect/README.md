@@ -1,88 +1,101 @@
 # `@givelotus/browser-connect`
 
-Zero-dependency TypeScript client for the [`browser-connect/1`](../../../docs/lotus/browser-connect.md) stealth `MessageChannel` wallet protocol — supporting **Sign in with Vase** (`wallet_authenticate` / `browser-connect-auth/1`) and **Buy with Vase** (`wallet_fulfillIntent` payments) across Lotus (`XPI`) and multi-chain CAIP-2 networks.
+Brand- and chain-neutral TypeScript SDK for the [`browser-connect/1`](../../../docs/lotus/browser-connect.md) wallet protocol — supporting SLIP-0013 / BIP-340 Schnorr authentication (`browser-connect-auth/1`), stealth `MessageChannel` sessions, hosted `/connect` web popups, mobile `lotus-auth://` QR / Universal Links, wallet-side approval engines, and turnkey relying-party server verification.
 
-## Install
+Ships dual ESM + CommonJS builds (`dist/` + `dist/cjs/`) pinned to `@noble/curves@1.9.1` and `@noble/hashes@1.8.0`.
+
+## Installation
 
 ```bash
 npm install @givelotus/browser-connect
 ```
 
-For server-side or browser-side BIP-340 Schnorr verification (`@givelotus/browser-connect/verify`), also install the optional peer dependencies:
+## Entry Points
 
-```bash
-npm install @noble/curves @noble/hashes
-```
+- `@givelotus/browser-connect` — Protocol primitives, strict JSON validation (`parseStrictJson`), SLIP-0013 / BIP-340 identity (`deriveSlip13Identity`, `signAuthChallenge`, `verifyAuthSignature`), browser auth & session clients (`requestWalletAuth`, `disconnectWallet`, `connectWallet`, `authenticate`, `pay`, `fulfillIntent`), and Universal Link helpers.
+- `@givelotus/browser-connect/client` — Relying-party browser entry point (`requestWalletAuth`, `disconnectWallet`, `WalletConnectClientError`, `createWalletConnectMessages`, `createLotusAuthUri`, `connectWallet`, `pay`, `fulfillIntent`, Universal Links).
+- `@givelotus/browser-connect/wallet` — Wallet-side async custody engine (`handleAuthRequest`, `serveAuthPort`, `acceptOpenerHandshake`, `handshakeAck`, `handshakeOffer`, `storageGrantStore`, `memoryGrantStore`, SLIP-0013 derivation/signing).
+- `@givelotus/browser-connect/server` — Turnkey RP server verifier (`createAuthChallenge`, `verifyAuth`, `verifyAuthWithStore`, `MemoryChallengeStore`, `MemoryQrSessionStore`, `AuthVerificationError`, `parseStrictJson`).
+- `@givelotus/browser-connect/verify` — Stateless BIP-340 challenge verification (`verifyAuthResponse`, `hashAuthChallenge`, `hashAuthChallengeHex`, `taggedHash`).
 
-## Quickstart: Sign in with Vase (`wallet_authenticate`)
+## Quick Start
 
-```ts
-import { authenticate } from '@givelotus/browser-connect';
-
-const auth = await authenticate({
-  nonce: serverChallenge.nonce,       // >= 128-bit single-use server nonce
-  issuedAt: serverChallenge.issuedAt, // RFC 3339 UTC timestamp
-  expiresAt: serverChallenge.expiresAt,
-});
-```
-
-Verify the response on your server with `@givelotus/browser-connect/verify`:
+### 1. Relying Party Server (`@givelotus/browser-connect/server`)
 
 ```ts
-import { verifyAuthResponse } from '@givelotus/browser-connect/verify';
+import {
+  MemoryChallengeStore,
+  createAuthChallenge,
+  verifyAuthWithStore,
+} from '@givelotus/browser-connect/server'
 
-const check = verifyAuthResponse(auth, {
-  origin: 'https://lotus.net',
-  nonce: serverChallenge.nonce,
-});
-if (!check.ok) throw new Error(check.error);
-// Canonical user identity: (check.origin, check.pubkey)
+const store = new MemoryChallengeStore()
+
+// POST /api/auth/challenge
+const challenge = createAuthChallenge({ origin: 'https://app.example', action: 'login' })
+store.put(challenge.nonce, challenge)
+
+// POST /api/auth/verify (accepts raw UTF-8 JSON string/Uint8Array or parsed object)
+const verified = await verifyAuthWithStore({
+  result: rawRequestBody,
+  origin: 'https://app.example',
+  store,
+  key: nonce => nonce,
+})
+// verified.subject => { origin: 'https://app.example', pubkey: '<64-hex BIP-340 x-only>' }
 ```
 
-## Quickstart: Buy with Vase (`wallet_fulfillIntent`)
+> **Security note on optional metadata:** `chainAddresses` and `customerInfo` on
+> `WalletAuthenticateResult` and `VerifiedAuth` are **unauthenticated, wallet-supplied
+> metadata** outside the 5-field BIP-340 challenge signature. Do not treat them as
+> cryptographically attested facts.
+
+### 2. Relying Party Browser (`@givelotus/browser-connect/client`)
 
 ```ts
-import { CAIP2_CHAINS, pay } from '@givelotus/browser-connect';
+import { requestWalletAuth } from '@givelotus/browser-connect/client'
 
-const receipt = await pay({
-  caip2: CAIP2_CHAINS.LOTUS_MAINNET,
-  to: 'xpi1...',
-  amount: 1_000_000n, // 1.00 XPI (1 XPI = 10^6 atoms)
-  memo: 'Order #1001',
-});
+button.addEventListener('click', async () => {
+  const proof = await requestWalletAuth({
+    // Async challenge factory runs after the synchronous click-gated probe / window.open
+    challenge: async () => {
+      const res = await fetch('/api/auth/challenge', { method: 'POST' })
+      return res.json()
+    },
+    walletUrl: 'https://wallet.example',
+  })
+  await fetch('/api/auth/verify', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(proof),
+  })
+})
 ```
 
-## Persistent Sessions (`connectWallet`)
-
-When you need to send multiple requests over a single `MessageChannel` (`MessagePort`) session, use `connectWallet()`:
+### 3. Cross-Device QR Callback + Poll (`MemoryQrSessionStore`)
 
 ```ts
-import { CAIP2_CHAINS, connectWallet } from '@givelotus/browser-connect';
+import { MemoryQrSessionStore } from '@givelotus/browser-connect/server'
 
-const session = await connectWallet({
-  requestedChains: [CAIP2_CHAINS.LOTUS_MAINNET],
-  timeoutMs: 3_000,
-});
+const qrSessions = new MemoryQrSessionStore()
 
-session.onClose(() => console.log('Wallet session closed'));
-const receipt = await session.pay({
-  caip2: CAIP2_CHAINS.LOTUS_MAINNET,
-  to: 'xpi1...',
-  amount: 1_000_000n,
-  broadcast: false, // merchant-broadcast mode returns rawTx + optional customerInfo
-  requestedCustomerInfo: { fields: ['name', 'email'], required: ['email'] },
-});
-session.close();
+// Desktop browser starts QR sign-in:
+// Store `pollToken` in a desktop-only HttpOnly pending-session cookie (NEVER in `uri`).
+const { sessionId, pollToken, uri } = qrSessions.createSession({
+  origin: 'https://app.example',
+  callback: 'https://app.example/api/auth/qr/callback',
+})
+
+// Mobile wallet POSTs signed proof to /api/auth/qr/callback (no desktop cookie required):
+await qrSessions.completeFromCallback({ result: rawBody, origin: 'https://app.example' })
+
+// Initiating desktop browser polls with sessionId + pollToken:
+const status = qrSessions.poll({ sessionId, pollToken })
+if (status.status === 'completed') {
+  const verified = qrSessions.redeem({
+    sessionId,
+    pollToken,
+    completionToken: status.completionToken,
+  })
+}
 ```
-
-## Exports
-
-- `@givelotus/browser-connect` (zero runtime dependencies):
-  - `connectWallet(options?)` — performs the `browser-connect/1` `handshake-init` / `handshake-ack` `MessageChannel` handshake and returns a `BrowserConnectSession` (`request`, `authenticate`, `pay`, `fulfillIntent`, `close`, `onClose`).
-  - `authenticate(options)` — one-shot `wallet_authenticate` helper.
-  - `pay(options)` — one-shot chain-agnostic payment intent helper (`wallet_fulfillIntent`, `kind: "payment"`).
-  - `fulfillIntent(options)` — one-shot generic `wallet_fulfillIntent` helper.
-  - `buildAuthChallenge(params)`, `normalizeAuthOrigin(origin)`, `validateAuthNonce(nonce)`.
-  - `CAIP2_CHAINS`, `BROWSER_CONNECT_PROTOCOL`, `BROWSER_CONNECT_AUTH_TAG`, `BrowserConnectError`.
-- `@givelotus/browser-connect/verify` (uses `@noble/curves` + `@noble/hashes`):
-  - `buildAuthChallenge(params)`, `hashAuthChallenge(params)`, `hashAuthChallengeHex(params)`, `taggedHash(tag, message)`, `verifyAuthResponse(response, expected)`.

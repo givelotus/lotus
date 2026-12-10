@@ -1,4 +1,4 @@
-import { LOTUS_V2_REGTEST } from '@frank/nakamoto/lotus-v2';
+import { LOTUS_V2_REGTEST } from '@givelotus/nakamoto/lotus-v2';
 import { chronikLotusV2Indexer } from '#frank-lotus-wallet/chronik.ts';
 import { LotusV2Wallet, browserLotusV2WalletStore } from '#frank-lotus-wallet/wallet.ts';
 import { qualifiedHostedPaymentChain } from './payment-chain.js';

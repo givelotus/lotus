@@ -75,7 +75,7 @@ withDefaults(
 
 .lotus-badge--accent {
   background-color: var(--lotus-accent-bg, #f7eefa);
-  color: var(--lotus-accent-text, #6b0080);
+  color: var(--lotus-accent-text, var(--ui-accent-text));
   border-color: var(--lotus-accent-border, #d9b3e3);
 }
 
