@@ -2726,7 +2726,9 @@
       "btcCheckoutDelta": "日常決済 {pct}%",
       "merchantsLabel": "XPI 加盟店導入率",
       "merchantsDelta": "{count}/{total} 店舗",
-      "dualDelta": "{pct}% が両方受付"
+      "dualDelta": "{pct}% が両方受付",
+      "xpiPriceLabel": "XPI 価格 (AVU)",
+      "xpiPriceDelta": "開始比 {mult} · {tier}"
     },
     "tabs": {
       "ariaLabel": "通貨競争シミュレーション表示切替",
@@ -2776,7 +2778,10 @@
       "explainer": "法定通貨が傷むと、貯蓄者は価値保存として BTC に逃げ込みますが、値動きと L1 手数料のせいでコーヒーショップでは敬遠します。地元クラスターが十分濃くなると、レジを担うのは Lotus XPI になります。",
       "bandLegend": "XPI p10〜p90 バンド（11シード）",
       "bandSummary": "マルチシード幅：11シード中 {rate}% が転換 · {month}か月目の XPI 範囲 {p10}%〜{p90}%",
-      "empiricalBenchmark": "アルゼンチンでは2015年から2025年にかけて法定通貨の購買力が {arsLoss}% 失われました（INDEC/IMF）。同じ期間、貯蓄としての普及が広がったにもかかわらず、世界の日常小売での BTC 決済は {btcCheckout}% 前後にとどまっています（Fed SHED / River 2024）。"
+      "empiricalBenchmark": "アルゼンチンでは2015年から2025年にかけて法定通貨の購買力が {arsLoss}% 失われました（INDEC/IMF）。同じ期間、貯蓄としての普及が広がったにもかかわらず、世界の日常小売での BTC 決済は {btcCheckout}% 前後にとどまっています（Fed SHED / River 2024）。",
+      "xpiPriceTitle": "XPI 価格の推移 (AVU)",
+      "xpiPriceAriaLabel": "AVU で測定した Lotus XPI の購買力の時系列チャート",
+      "xpiPriceCaption": "地域の取引密度とマイニング機器が GPU から FPGA、ASIC へ拡大するにつれた、インフレ耐性のある AVU 建ての Lotus XPI 価値。"
     },
     "forces": {
       "intro": "模擬された毎月、各住民は USD、BTC、Lotus XPI の中から選ぶ際に4つの現実的な圧力を天秤にかけます。",

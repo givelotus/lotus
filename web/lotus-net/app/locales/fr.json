@@ -2726,7 +2726,9 @@
       "btcCheckoutDelta": "{pct} % des paiements quotidiens",
       "merchantsLabel": "Adoption marchande du XPI",
       "merchantsDelta": "{count}/{total} commerçants",
-      "dualDelta": "{pct}% accepte les deux"
+      "dualDelta": "{pct}% accepte les deux",
+      "xpiPriceLabel": "Prix du XPI (AVU)",
+      "xpiPriceDelta": "{mult} vs départ · {tier}"
     },
     "tabs": {
       "ariaLabel": "Vues de la simulation de concurrence monétaire",
@@ -2776,7 +2778,10 @@
       "explainer": "Quand la monnaie fiduciaire s’érode, les épargnants courent vers le BTC comme réserve de valeur tout en l’évitant au café à cause des variations de prix et des frais L1. Dès que les grappes locales sont assez denses, Lotus XPI prend la caisse.",
       "bandLegend": "Bande p10 à p90 du XPI (11 graines)",
       "bandSummary": "Bande multi-graines : {rate}% des 11 graines basculent · Mois {month} plage XPI de {p10}% à {p90}%",
-      "empiricalBenchmark": "En Argentine, la monnaie fiduciaire a perdu {arsLoss}% de son pouvoir d’achat de 2015 à 2025 (INDEC/FMI). Sur cette même période, les paiements quotidiens de détail en BTC dans le monde ont plafonné près de {btcCheckout}% (Fed SHED / River 2024), malgré une large adoption pour l’épargne."
+      "empiricalBenchmark": "En Argentine, la monnaie fiduciaire a perdu {arsLoss}% de son pouvoir d’achat de 2015 à 2025 (INDEC/FMI). Sur cette même période, les paiements quotidiens de détail en BTC dans le monde ont plafonné près de {btcCheckout}% (Fed SHED / River 2024), malgré une large adoption pour l’épargne.",
+      "xpiPriceTitle": "Prix du XPI dans le temps (AVU)",
+      "xpiPriceAriaLabel": "Série temporelle du pouvoir d’achat de Lotus XPI mesuré en AVU",
+      "xpiPriceCaption": "Valeur de Lotus XPI en AVU protégés contre l’inflation à mesure que le commerce local se densifie et que le minage passe du GPU au FPGA puis à l’ASIC."
     },
     "forces": {
       "intro": "Chaque mois simulé, chaque personne pèse quatre pressions concrètes pour choisir entre USD, BTC et Lotus XPI.",

@@ -2726,7 +2726,9 @@
       "btcCheckoutDelta": "{pct}% everyday checkout",
       "merchantsLabel": "XPI Merchant Adoption",
       "merchantsDelta": "{count}/{total} merchants",
-      "dualDelta": "{pct}% accept both"
+      "dualDelta": "{pct}% accept both",
+      "xpiPriceLabel": "XPI Price (AVU)",
+      "xpiPriceDelta": "{mult} vs start · {tier}"
     },
     "tabs": {
       "ariaLabel": "Currency competition simulation views",
@@ -2776,7 +2778,10 @@
       "explainer": "When fiat erodes, savers run to BTC as a store of value while skipping it at the coffee shop because of price swings and L1 fees. Once local clusters get dense enough, Lotus XPI picks up the register.",
       "bandLegend": "XPI p10 to p90 Band (11 seeds)",
       "bandSummary": "Multi-seed band: {rate}% of 11 seeds flip · Month {month} XPI range {p10}% to {p90}%",
-      "empiricalBenchmark": "In Argentina, fiat lost {arsLoss}% of its buying power from 2015 to 2025 (INDEC/IMF). Over that same period, everyday retail BTC spending worldwide hovered near {btcCheckout}% (Fed SHED / River 2024), even with widespread savings adoption."
+      "empiricalBenchmark": "In Argentina, fiat lost {arsLoss}% of its buying power from 2015 to 2025 (INDEC/IMF). Over that same period, everyday retail BTC spending worldwide hovered near {btcCheckout}% (Fed SHED / River 2024), even with widespread savings adoption.",
+      "xpiPriceTitle": "XPI Price Over Time (AVU)",
+      "xpiPriceAriaLabel": "Time series of Lotus XPI purchasing power measured in AVU",
+      "xpiPriceCaption": "Lotus XPI value in inflation-proof AVU (Apple Value Units) as local trade density and mining hardware scale from GPU to FPGA to ASIC."
     },
     "forces": {
       "intro": "Every simulated month, each person weighs four real pressures when choosing among USD, BTC, and Lotus XPI.",

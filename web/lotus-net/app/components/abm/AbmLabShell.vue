@@ -606,7 +606,7 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
 
 @media (min-width: 82rem) {
   .abm-shell__kpis {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
   }
 }
 

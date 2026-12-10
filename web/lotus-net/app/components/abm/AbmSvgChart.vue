@@ -61,6 +61,7 @@ const props = withDefaults(
     yMin?: number;
     yMax?: number;
     ySuffix?: string;
+    yFormatter?: (value: number) => string;
     vMarkers?: AbmChartMarker[];
     ariaLabel: string;
     caption?: string;
@@ -69,6 +70,7 @@ const props = withDefaults(
     yMin: undefined,
     yMax: undefined,
     ySuffix: "",
+    yFormatter: undefined,
     vMarkers: () => [],
     caption: undefined,
   },
@@ -121,7 +123,7 @@ const maxPoints = computed(() => {
 
 function buildDrawing(width: number, height: number, narrow: boolean) {
   const margin = {
-    left: narrow ? 48 : 58,
+    left: props.yFormatter ? (narrow ? 64 : 76) : narrow ? 48 : 58,
     right: 14,
     top: props.vMarkers.length > 0 ? 22 : 14,
     bottom: 28,
@@ -148,7 +150,9 @@ function buildDrawing(width: number, height: number, narrow: boolean) {
     const v = yLow + (ySpan * i) / ySteps;
     return {
       y: Y(v),
-      label: `${formatNumber(v, ySpan)}${props.ySuffix}`,
+      label: props.yFormatter
+        ? props.yFormatter(v)
+        : `${formatNumber(v, ySpan)}${props.ySuffix}`,
     };
   });
 
@@ -294,7 +298,12 @@ const legendItems = computed(() => {
       dashed: Boolean(item.dashed),
       dashArray: resolveDashArray(item),
       marker: resolveMarker(item, sIdx),
-      latest: val !== null ? `${formatNumber(val, span)}${suffix}` : "—",
+      latest:
+        val !== null
+          ? props.yFormatter
+            ? props.yFormatter(val)
+            : `${formatNumber(val, span)}${suffix}`
+          : "—",
     };
   });
 });

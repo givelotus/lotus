@@ -2726,7 +2726,9 @@
       "btcCheckoutDelta": "일상 결제 {pct}%",
       "merchantsLabel": "XPI 가맹점 채택률",
       "merchantsDelta": "{count}/{total}곳",
-      "dualDelta": "{pct}% 둘 다 수락"
+      "dualDelta": "{pct}% 둘 다 수락",
+      "xpiPriceLabel": "XPI 가격 (AVU)",
+      "xpiPriceDelta": "시작 대비 {mult} · {tier}"
     },
     "tabs": {
       "ariaLabel": "통화 경쟁 시뮬레이션 보기",
@@ -2776,7 +2778,10 @@
       "explainer": "법정화폐가 녹아내리면 저축가들은 가치 저장 수단으로 BTC에 피신하지만, 가격 변동과 L1 수수료 때문에 커피숍에서는 쓰지 않습니다. 지역 클러스터가 충분히 촘촘해지면 계산대는 Lotus XPI가 차지합니다.",
       "bandLegend": "XPI p10~p90 구간 (11개 시드)",
       "bandSummary": "멀티 시드 구간: 11개 시드 중 {rate}% 전환 · {month}개월 차 XPI 범위 {p10}%~{p90}%",
-      "empiricalBenchmark": "아르헨티나에서는 2015년부터 2025년 사이 법정화폐 구매력이 {arsLoss}% 증발했습니다(INDEC/IMF). 같은 기간 저축 채택이 널리 퍼졌는데도 전 세계 일상 소매 BTC 결제는 {btcCheckout}% 안팎에 머물렀습니다(Fed SHED / River 2024)."
+      "empiricalBenchmark": "아르헨티나에서는 2015년부터 2025년 사이 법정화폐 구매력이 {arsLoss}% 증발했습니다(INDEC/IMF). 같은 기간 저축 채택이 널리 퍼졌는데도 전 세계 일상 소매 BTC 결제는 {btcCheckout}% 안팎에 머물렀습니다(Fed SHED / River 2024).",
+      "xpiPriceTitle": "시간에 따른 XPI 가격 (AVU)",
+      "xpiPriceAriaLabel": "AVU 기준으로 측정한 Lotus XPI 구매력 시계열",
+      "xpiPriceCaption": "지역 거래 밀도와 채굴 하드웨어가 GPU에서 FPGA, ASIC으로 확장됨에 따라 인플레이션에 강한 AVU로 표시한 Lotus XPI 가치입니다."
     },
     "forces": {
       "intro": "시뮬레이션된 매달, 각 사람은 USD, BTC, Lotus XPI 중에서 고를 때 네 가지 현실 압력을 저울질합니다.",

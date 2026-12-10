@@ -557,22 +557,84 @@ const charts = computed(() => {
   ]
 })
 
-const loop = computed(() => [1, 2, 3, 4, 5].map((step, i) => {
-  const angle = -Math.PI / 2 + i * 2 * Math.PI / 5
+// Single-source-of-truth pentagon geometry for the 5-step flywheel diagram.
+// All 5 boxes share identical width/height and horizontal symmetry; each curved
+// arc is trimmed mathematically to start 10px outside its source box and end
+// 12px outside its target box (with marker refX=10 so the arrowhead tip stays
+// cleanly outside every box border).
+const RING_W = 620
+const RING_H = 620
+const RING_BW = 184
+const RING_BH = 98
+const RING_CX = RING_W / 2
+const RING_CY = 322
+const RING_RX = 212
+const RING_RY = 232
+
+const ringBoxes = [0, 1, 2, 3, 4].map(i => {
+  const angle = -Math.PI / 2 + (i * 2 * Math.PI) / 5
+  const cx = RING_CX + RING_RX * Math.cos(angle)
+  const cy = RING_CY + RING_RY * Math.sin(angle)
   return {
-    step,
-    title: k(`loop.step${step}.title`),
-    body: k(`loop.step${step}.body`),
-    style: { left: `${50 + 34 * Math.cos(angle)}%`, top: `${50 + 38 * Math.sin(angle)}%` },
+    step: i + 1,
+    angle,
+    cx,
+    cy,
+    left: cx - RING_BW / 2,
+    right: cx + RING_BW / 2,
+    top: cy - RING_BH / 2,
+    bottom: cy + RING_BH / 2,
   }
-}))
-// Arcs between the five loop cards, in a 100 x 115 box matching the ring's aspect ratio.
-const loopArcs = [0, 1, 2, 3, 4].map(i => {
-  const rx = 34, ry = 43.7
-  const point = angle => `${(50 + rx * Math.cos(angle)).toFixed(2)} ${(57.5 + ry * Math.sin(angle)).toFixed(2)}`
-  const from = -Math.PI / 2 + i * 2 * Math.PI / 5 + 0.36
-  const to = -Math.PI / 2 + (i + 1) * 2 * Math.PI / 5 - 0.36
-  return `M${point(from)}A${rx} ${ry} 0 0 1 ${point(to)}`
+})
+
+function distPointToBox(px, py, box) {
+  const dx = Math.max(box.left - px, 0, px - box.right)
+  const dy = Math.max(box.top - py, 0, py - box.bottom)
+  return Math.hypot(dx, dy)
+}
+
+const loop = computed(() => ringBoxes.map(box => ({
+  step: box.step,
+  title: k(`loop.step${box.step}.title`),
+  body: k(`loop.step${box.step}.body`),
+  style: {
+    left: `${(box.cx / RING_W * 100).toFixed(2)}%`,
+    top: `${(box.cy / RING_H * 100).toFixed(2)}%`,
+    width: `${(RING_BW / RING_W * 100).toFixed(2)}%`,
+    height: `${(RING_BH / RING_H * 100).toFixed(2)}%`,
+  },
+})))
+
+const loopArcs = ringBoxes.map((fromBox, i) => {
+  const toBox = ringBoxes[(i + 1) % 5]
+  const thetaA = fromBox.angle
+  const thetaB = thetaA + (2 * Math.PI) / 5
+  const steps = 1000
+  let startTheta = thetaA
+  let endTheta = thetaB
+  for (let s = 0; s <= steps; s += 1) {
+    const th = thetaA + (s / steps) * (thetaB - thetaA)
+    const px = RING_CX + RING_RX * Math.cos(th)
+    const py = RING_CY + RING_RY * Math.sin(th)
+    if (distPointToBox(px, py, fromBox) >= 10) {
+      startTheta = th
+      break
+    }
+  }
+  for (let s = steps; s >= 0; s -= 1) {
+    const th = thetaA + (s / steps) * (thetaB - thetaA)
+    const px = RING_CX + RING_RX * Math.cos(th)
+    const py = RING_CY + RING_RY * Math.sin(th)
+    if (distPointToBox(px, py, toBox) >= 12) {
+      endTheta = th
+      break
+    }
+  }
+  const x1 = (RING_CX + RING_RX * Math.cos(startTheta)).toFixed(1)
+  const y1 = (RING_CY + RING_RY * Math.sin(startTheta)).toFixed(1)
+  const x2 = (RING_CX + RING_RX * Math.cos(endTheta)).toFixed(1)
+  const y2 = (RING_CY + RING_RY * Math.sin(endTheta)).toFixed(1)
+  return `M${x1} ${y1}A${RING_RX} ${RING_RY} 0 0 1 ${x2} ${y2}`
 })
 
 const phases = computed(() => [
@@ -648,13 +710,13 @@ const phases = computed(() => [
 
         <section class="ri-loop" :aria-label="k('loop.label')">
           <div class="ri-ring">
-            <svg viewBox="0 0 100 115" aria-hidden="true" focusable="false">
+            <svg viewBox="0 0 620 620" aria-hidden="true" focusable="false">
               <defs>
-                <marker id="ri-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-                  <path d="M0 0L10 5L0 10z" />
+                <marker id="ri-arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto">
+                  <path d="M0 1L10 5L0 9z" />
                 </marker>
               </defs>
-              <ellipse cx="50" cy="57.5" rx="18" ry="15" />
+              <ellipse cx="310" cy="322" rx="96" ry="74" />
               <path v-for="arc in loopArcs" :key="arc" :d="arc" marker-end="url(#ri-arrow)" />
             </svg>
             <ol>
@@ -1423,6 +1485,8 @@ const phases = computed(() => [
 }
 .ri-ring li {
   position: static !important;
+  width: auto !important;
+  height: auto !important;
   padding: 0.55rem 0.8rem;
   border: 1.5px solid var(--purple);
   border-radius: 0.8rem;
@@ -1457,7 +1521,7 @@ const phases = computed(() => [
 @container riloop (min-width: 19rem) {
   .ri-ring {
     position: relative;
-    aspect-ratio: 100 / 115;
+    aspect-ratio: 620 / 620;
     max-width: 32rem;
     margin: 0 auto;
   }
@@ -1474,7 +1538,7 @@ const phases = computed(() => [
   .ri-ring svg path {
     fill: none;
     stroke: var(--purple);
-    stroke-width: 0.9;
+    stroke-width: 3.2;
     stroke-linecap: round;
   }
   .ri-ring svg marker path {
@@ -1486,27 +1550,36 @@ const phases = computed(() => [
   }
   .ri-ring li {
     position: absolute !important;
-    width: 31%;
-    padding: 0.42rem 0.35rem;
+    width: 29.68% !important;
+    height: 15.81% !important;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 0.1rem;
+    padding: 0.28rem 0.4rem;
     transform: translate(-50%, -50%);
     text-align: center;
+    overflow: hidden;
   }
   .ri-ring li strong,
   .ri-ring-centre strong {
-    font-size: clamp(0.72rem, 3.1cqi, 0.92rem);
+    font-size: clamp(0.66rem, 2.45cqi, 0.84rem);
+    line-height: 1.15;
   }
   .ri-ring li span,
   .ri-ring-centre span {
     display: block;
     color: var(--ri-soft);
-    font-size: clamp(0.64rem, 2.7cqi, 0.8rem);
-    line-height: 1.25;
+    font-size: clamp(0.58rem, 2.05cqi, 0.72rem);
+    line-height: 1.18;
   }
   .ri .ri-ring-centre {
     position: absolute;
     left: 50%;
-    top: 50%;
-    width: 32%;
+    top: 51.94%;
+    width: 29%;
     margin: 0;
     transform: translate(-50%, -50%);
     text-align: center;

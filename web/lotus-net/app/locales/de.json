@@ -2726,7 +2726,9 @@
       "btcCheckoutDelta": "{pct} % im Alltags-Checkout",
       "merchantsLabel": "XPI-Händlerakzeptanz",
       "merchantsDelta": "{count}/{total} Händler",
-      "dualDelta": "{pct}% akzeptiert beide"
+      "dualDelta": "{pct}% akzeptiert beide",
+      "xpiPriceLabel": "XPI-Preis (AVU)",
+      "xpiPriceDelta": "{mult} seit Start · {tier}"
     },
     "tabs": {
       "ariaLabel": "Ansichten der Währungswettbewerb-Simulation",
@@ -2776,7 +2778,10 @@
       "explainer": "Wenn Fiat erodiert, flüchten Sparer in BTC als Wertspeicher, meiden es aber im Café wegen Kursschwankungen und L1-Gebühren. Sobald lokale Cluster dicht genug sind, übernimmt Lotus XPI die Kasse.",
       "bandLegend": "XPI-Band p10 bis p90 (11 Seeds)",
       "bandSummary": "Multi-Seed-Band: {rate} % von 11 Seeds kippen · Monat {month} XPI-Spanne {p10} % bis {p90} %",
-      "empiricalBenchmark": "In Argentinien verlor Fiat von 2015 bis 2025 {arsLoss} % seiner Kaufkraft (INDEC/IWF). Im selben Zeitraum lag der weltweite Alltagszahlungsanteil von BTC im Einzelhandel bei rund {btcCheckout} % (Fed SHED / River 2024), trotz breiter Nutzung zum Sparen."
+      "empiricalBenchmark": "In Argentinien verlor Fiat von 2015 bis 2025 {arsLoss} % seiner Kaufkraft (INDEC/IWF). Im selben Zeitraum lag der weltweite Alltagszahlungsanteil von BTC im Einzelhandel bei rund {btcCheckout} % (Fed SHED / River 2024), trotz breiter Nutzung zum Sparen.",
+      "xpiPriceTitle": "XPI-Preis im Zeitverlauf (AVU)",
+      "xpiPriceAriaLabel": "Zeitreihe der Kaufkraft von Lotus XPI gemessen in AVU",
+      "xpiPriceCaption": "Wert von Lotus XPI in inflationssicheren AVU, während lokale Handelsdichte und Mining-Hardware von GPU über FPGA zu ASIC wachsen."
     },
     "forces": {
       "intro": "Jeden simulierten Monat wägt jede Person vier reale Kräfte ab, wenn sie zwischen USD, BTC und Lotus XPI wählt.",

@@ -2726,7 +2726,9 @@
       "btcCheckoutDelta": "{pct}% en compras cotidianas",
       "merchantsLabel": "Adopción comercial de XPI",
       "merchantsDelta": "{count}/{total} comercios",
-      "dualDelta": "{pct}% acepta ambos"
+      "dualDelta": "{pct}% acepta ambos",
+      "xpiPriceLabel": "Precio de XPI (AVU)",
+      "xpiPriceDelta": "{mult} desde el inicio · {tier}"
     },
     "tabs": {
       "ariaLabel": "Vistas de la simulación de competencia monetaria",
@@ -2776,7 +2778,10 @@
       "explainer": "Cuando el dinero fiduciario se erosiona, los ahorradores corren hacia BTC como reserva de valor pero lo evitan en la cafetería por los vaivenes de precio y las comisiones L1. Una vez que los núcleos locales son bastante densos, Lotus XPI toma la caja.",
       "bandLegend": "Banda p10 a p90 de XPI (11 semillas)",
       "bandSummary": "Banda multisemilla: {rate}% de 11 semillas cambian · Mes {month} rango XPI {p10}% a {p90}%",
-      "empiricalBenchmark": "En Argentina, la moneda fiduciaria perdió {arsLoss}% de su poder adquisitivo de 2015 a 2025 (INDEC/FMI). Durante ese mismo periodo, el gasto minorista cotidiano en BTC a nivel mundial rondó {btcCheckout}% (Fed SHED / River 2024), incluso con una amplia adopción para ahorro."
+      "empiricalBenchmark": "En Argentina, la moneda fiduciaria perdió {arsLoss}% de su poder adquisitivo de 2015 a 2025 (INDEC/FMI). Durante ese mismo periodo, el gasto minorista cotidiano en BTC a nivel mundial rondó {btcCheckout}% (Fed SHED / River 2024), incluso con una amplia adopción para ahorro.",
+      "xpiPriceTitle": "Precio de XPI en el tiempo (AVU)",
+      "xpiPriceAriaLabel": "Serie temporal del poder adquisitivo de Lotus XPI medido en AVU",
+      "xpiPriceCaption": "Valor de Lotus XPI en AVU resistentes a la inflación a medida que crece el comercio local y la minería escala de GPU a FPGA y ASIC."
     },
     "forces": {
       "intro": "Cada mes simulado, cada persona sopesa cuatro presiones reales al elegir entre USD, BTC y Lotus XPI.",
