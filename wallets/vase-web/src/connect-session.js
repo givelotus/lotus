@@ -11,7 +11,16 @@ import {
   originDomain,
 } from '@givelotus/browser-connect/wallet';
 import { getRawExtensionApi } from '../extension/runtime-adapter.js';
-import { handleFulfillIntentRequest } from './intent-fulfillment.js';
+import {
+  handleFulfillIntentRequest,
+  handleSessionAllowanceRequest,
+} from './intent-fulfillment.js';
+
+const SESSION_ALLOWANCE_METHODS = new Set([
+  'wallet_requestSessionAllowance',
+  'wallet_revokeSessionAllowance',
+  'wallet_getSessionAllowanceStatus',
+]);
 
 const VASE_MESSAGES = createWalletConnectMessages('Vase');
 
@@ -73,7 +82,10 @@ export function startOpenerAuthSession({
       }
       pendingRequest = data;
       const options = getOptions();
-      if (data?.method === 'wallet_disconnect' || (await options.keys.isUnlocked())) {
+      const isAllowanceControl =
+        data?.method === 'wallet_revokeSessionAllowance' ||
+        data?.method === 'wallet_getSessionAllowanceStatus';
+      if (data?.method === 'wallet_disconnect' || isAllowanceControl || (await options.keys.isUnlocked())) {
         void processPending();
       } else {
         onState?.('locked');
@@ -119,17 +131,28 @@ export function startOpenerAuthSession({
     try {
       const options = getOptions();
       const response =
-        request?.method === 'wallet_fulfillIntent' && options.fulfillIntent
-          ? await handleFulfillIntentRequest(
+        SESSION_ALLOWANCE_METHODS.has(request?.method) && options.fulfillIntent
+          ? await handleSessionAllowanceRequest(
               request,
               { verifiedOrigin: pendingOrigin, signal: controller.signal },
-              { walletName: 'Vase', assertLive: options.assertLive, ...options.fulfillIntent },
+              {
+                walletName: 'Vase',
+                assertLive: options.assertLive,
+                approveAllowance: options.fulfillIntent.approve,
+                ...options.fulfillIntent,
+              },
             )
-          : await handleAuthRequest(
-              request,
-              { verifiedOrigin: pendingOrigin, signal: controller.signal },
-              { walletName: 'Vase', ...options },
-            );
+          : request?.method === 'wallet_fulfillIntent' && options.fulfillIntent
+            ? await handleFulfillIntentRequest(
+                request,
+                { verifiedOrigin: pendingOrigin, signal: controller.signal },
+                { walletName: 'Vase', assertLive: options.assertLive, ...options.fulfillIntent },
+              )
+            : await handleAuthRequest(
+                request,
+                { verifiedOrigin: pendingOrigin, signal: controller.signal },
+                { walletName: 'Vase', ...options },
+              );
       if (!closed) {
         port.postMessage(response);
       }
@@ -219,17 +242,28 @@ export function startExtensionApprovalSession({
     try {
       const options = getOptions();
       const response =
-        item.request?.method === 'wallet_fulfillIntent' && options.fulfillIntent
-          ? await handleFulfillIntentRequest(
+        SESSION_ALLOWANCE_METHODS.has(item.request?.method) && options.fulfillIntent
+          ? await handleSessionAllowanceRequest(
               item.request,
               { verifiedOrigin: item.origin, signal: controller.signal },
-              { walletName: 'Vase', assertLive: options.assertLive, ...options.fulfillIntent },
+              {
+                walletName: 'Vase',
+                assertLive: options.assertLive,
+                approveAllowance: options.fulfillIntent.approve,
+                ...options.fulfillIntent,
+              },
             )
-          : await handleAuthRequest(
-              item.request,
-              { verifiedOrigin: item.origin, signal: controller.signal },
-              { walletName: 'Vase', ...options },
-            );
+          : item.request?.method === 'wallet_fulfillIntent' && options.fulfillIntent
+            ? await handleFulfillIntentRequest(
+                item.request,
+                { verifiedOrigin: item.origin, signal: controller.signal },
+                { walletName: 'Vase', assertLive: options.assertLive, ...options.fulfillIntent },
+              )
+            : await handleAuthRequest(
+                item.request,
+                { verifiedOrigin: item.origin, signal: controller.signal },
+                { walletName: 'Vase', ...options },
+              );
       if (!closed) {
         if ('result' in response) {
           runtimePort.postMessage({
@@ -268,7 +302,8 @@ export function startExtensionApprovalSession({
       (req) =>
         req?.request?.method === 'wallet_authenticate' ||
         req?.request?.method === 'wallet_disconnect' ||
-        req?.request?.method === 'wallet_fulfillIntent',
+        req?.request?.method === 'wallet_fulfillIntent' ||
+        SESSION_ALLOWANCE_METHODS.has(req?.request?.method),
     );
     if (!next) return;
     pendingItem = next;
@@ -286,7 +321,10 @@ export function startExtensionApprovalSession({
     }
     onOrigin?.({ origin: verifiedOrigin, domain: originDomain(verifiedOrigin) });
     const options = getOptions();
-    if (next.request?.method === 'wallet_disconnect' || (await options.keys.isUnlocked())) {
+    const isAllowanceControl =
+      next.request?.method === 'wallet_revokeSessionAllowance' ||
+      next.request?.method === 'wallet_getSessionAllowanceStatus';
+    if (next.request?.method === 'wallet_disconnect' || isAllowanceControl || (await options.keys.isUnlocked())) {
       void processPending();
     } else {
       onState?.('locked');

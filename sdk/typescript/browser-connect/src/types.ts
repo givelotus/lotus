@@ -262,6 +262,71 @@ export interface PayOptions {
   timeoutMs?: number
 }
 
+export type SessionAllowanceIntentKind = 'payment' | 'burn' | 'contractCall'
+
+export interface SessionAllowanceRequest {
+  /** Optional CAIP-2 chain identifier scoping this allowance. */
+  caip2?: string
+  /** Hard cap in atoms per individual transaction. */
+  maxPerTxAtoms: bigint | string | number
+  /** Hard cumulative cap in atoms across the session. */
+  maxTotalAtoms: bigint | string | number
+  /** Intent kinds eligible for silent execution while inside budget. */
+  allowedKinds: SessionAllowanceIntentKind[]
+  /** Optional allowlist of 32-byte (64-hex) MAST branch roots for `contractCall`. */
+  allowedBranchRoots?: string[]
+  /** Optional epoch ms expiry (clamped/enforced by wallet to <= 24h). */
+  expiresAt?: number
+  /** Optional human-readable reason shown in the 1-time approval screen (max 80 chars). */
+  label?: string
+}
+
+export interface SessionAllowanceOptions extends SessionAllowanceRequest {
+  /** Per-request timeout in milliseconds. */
+  timeoutMs?: number
+}
+
+export interface SessionAllowanceGrant {
+  /** Verified caller origin bound by the wallet (never taken from payload). */
+  origin: string
+  caip2?: string
+  maxPerTxAtoms: bigint
+  maxTotalAtoms: bigint
+  allowedKinds: readonly SessionAllowanceIntentKind[]
+  allowedBranchRoots?: readonly string[]
+  grantedAt: number
+  expiresAt: number
+  label?: string
+}
+
+export interface SessionAllowanceStatus {
+  active: boolean
+  origin: string
+  grant?: SessionAllowanceGrant
+  spentTotalAtoms: bigint
+  remainingAtoms: bigint
+  txCount: number
+  expiresAt?: number
+}
+
+export interface SessionAllowanceRevokeResult {
+  revoked: boolean
+  origin?: string
+}
+
+export interface WalletRequestSessionAllowanceRequest {
+  protocol: typeof BROWSER_CONNECT_PROTOCOL
+  id: string
+  method: 'wallet_requestSessionAllowance'
+  caip2?: string
+  maxPerTxAtoms: bigint
+  maxTotalAtoms: bigint
+  allowedKinds: SessionAllowanceIntentKind[]
+  allowedBranchRoots?: string[]
+  expiresAt?: number
+  label?: string
+}
+
 export interface FulfillIntentOptions {
   caip2: string
   intent: WalletIntentPayload
@@ -331,6 +396,9 @@ export interface BrowserConnectSession {
   burn(options: BurnOptions): Promise<WalletFulfillIntentResult>
   callContract(options: CallContractOptions): Promise<WalletFulfillIntentResult>
   fulfillIntent(options: FulfillIntentOptions): Promise<WalletFulfillIntentResult>
+  requestAllowance(options: SessionAllowanceOptions): Promise<SessionAllowanceStatus>
+  revokeAllowance(options?: RequestOptions): Promise<SessionAllowanceRevokeResult>
+  getAllowanceStatus(options?: RequestOptions): Promise<SessionAllowanceStatus>
   close(): void
   onClose(callback: (reason?: string) => void): () => void
 }

@@ -7,6 +7,7 @@ import {
   LOTUS_MAINNET_CAIP2,
   LOTUS_TESTNET_CAIP2,
   LOTUS_TOKEN_CAIP19_NAMESPACE,
+  SESSION_ALLOWANCE_MAX_TTL_MS,
   StrictJsonError,
   WalletConnectError,
   ZERO_TOKEN_ID,
@@ -32,6 +33,8 @@ import {
   validateCustomerInfo,
   validateFulfillIntentRequest,
   validatePaymentIntent,
+  validateSessionAllowanceControlRequest,
+  validateSessionAllowanceRequest,
 } from '../dist/index.js'
 
 const VALID_NONCE = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345'
@@ -387,6 +390,132 @@ describe('protocol invariants (C1, C7)', () => {
           method: 'release',
           outputs: [{ value: 100n }],
         }),
+      WalletConnectError,
+    )
+  })
+
+  it('validates scoped session allowance requests and rejects invalid caps, kinds, branch roots, and expiry', () => {
+    const now = 1_700_000_000_000
+    const req = validateSessionAllowanceRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'allow-1',
+        method: 'wallet_requestSessionAllowance',
+        caip2: LOTUS_MAINNET_CAIP2,
+        maxPerTxAtoms: '100000',
+        maxTotalAtoms: 1_000_000n,
+        allowedKinds: ['payment', 'burn', 'contractCall', 'payment'],
+        allowedBranchRoots: ['EF'.repeat(32)],
+        expiresAt: now + 3_600_000,
+        label: 'Flappy-Coin Ranked Session',
+      },
+      now,
+    )
+    assert.equal(req.maxPerTxAtoms, 100_000n)
+    assert.equal(req.maxTotalAtoms, 1_000_000n)
+    assert.deepEqual(req.allowedKinds, ['payment', 'burn', 'contractCall'])
+    assert.deepEqual(req.allowedBranchRoots, ['ef'.repeat(32)])
+    assert.equal(req.label, 'Flappy-Coin Ranked Session')
+
+    const revoke = validateSessionAllowanceControlRequest({
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      id: 'rev-1',
+      method: 'wallet_revokeSessionAllowance',
+    })
+    assert.equal(revoke.method, 'wallet_revokeSessionAllowance')
+
+    // Rejects zero/negative caps, perTx > total, bad kinds, bad branch roots, past expiry, > 24h TTL
+    assert.throws(
+      () =>
+        validateSessionAllowanceRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: 'a-bad-1',
+            method: 'wallet_requestSessionAllowance',
+            maxPerTxAtoms: 0n,
+            maxTotalAtoms: 100n,
+            allowedKinds: ['payment'],
+          },
+          now,
+        ),
+      WalletConnectError,
+    )
+    assert.throws(
+      () =>
+        validateSessionAllowanceRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: 'a-bad-2',
+            method: 'wallet_requestSessionAllowance',
+            maxPerTxAtoms: 500n,
+            maxTotalAtoms: 100n,
+            allowedKinds: ['payment'],
+          },
+          now,
+        ),
+      WalletConnectError,
+    )
+    assert.throws(
+      () =>
+        validateSessionAllowanceRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: 'a-bad-3',
+            method: 'wallet_requestSessionAllowance',
+            maxPerTxAtoms: 100n,
+            maxTotalAtoms: 1000n,
+            allowedKinds: ['arbitrarySign'],
+          },
+          now,
+        ),
+      WalletConnectError,
+    )
+    assert.throws(
+      () =>
+        validateSessionAllowanceRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: 'a-bad-4',
+            method: 'wallet_requestSessionAllowance',
+            maxPerTxAtoms: 100n,
+            maxTotalAtoms: 1000n,
+            allowedKinds: ['contractCall'],
+            allowedBranchRoots: ['not-a-root'],
+          },
+          now,
+        ),
+      WalletConnectError,
+    )
+    assert.throws(
+      () =>
+        validateSessionAllowanceRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: 'a-bad-5',
+            method: 'wallet_requestSessionAllowance',
+            maxPerTxAtoms: 100n,
+            maxTotalAtoms: 1000n,
+            allowedKinds: ['payment'],
+            expiresAt: now - 1000,
+          },
+          now,
+        ),
+      (err) => err instanceof WalletConnectError && err.code === 'expired',
+    )
+    assert.throws(
+      () =>
+        validateSessionAllowanceRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: 'a-bad-6',
+            method: 'wallet_requestSessionAllowance',
+            maxPerTxAtoms: 100n,
+            maxTotalAtoms: 1000n,
+            allowedKinds: ['payment'],
+            expiresAt: now + SESSION_ALLOWANCE_MAX_TTL_MS + 1000,
+          },
+          now,
+        ),
       WalletConnectError,
     )
   })

@@ -26,15 +26,32 @@ export {
   type PayOptions,
   type PaymentIntentPayload,
   type RequestOptions,
+  type SessionAllowanceGrant,
+  type SessionAllowanceIntentKind,
+  type SessionAllowanceOptions,
+  type SessionAllowanceRequest,
+  type SessionAllowanceRevokeResult,
+  type SessionAllowanceStatus,
   type WalletAuthenticateOptions,
   type WalletAuthenticateResponse,
   type WalletFulfillIntentRequest,
   type WalletFulfillIntentResponse,
   type WalletFulfillIntentResult,
   type WalletIntentPayload,
+  type WalletRequestSessionAllowanceRequest,
 } from './types.js'
 export { buildAuthChallenge, normalizeAuthOrigin, validateAuthNonce } from './challenge.js'
-export { authenticate, burn, callContract, connectWallet, fulfillIntent, pay } from './session-client.js'
+export {
+  authenticate,
+  burn,
+  callContract,
+  connectWallet,
+  fulfillIntent,
+  getSessionAllowanceStatus,
+  pay,
+  requestSessionAllowance,
+  revokeSessionAllowance,
+} from './session-client.js'
 export {
   WalletConnectClientError,
   disconnectWallet,

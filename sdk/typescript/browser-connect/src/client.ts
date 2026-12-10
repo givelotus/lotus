@@ -14,7 +14,17 @@ export {
   type WalletOffer,
 } from './auth-client.js'
 
-export { authenticate, burn, callContract, connectWallet, fulfillIntent, pay } from './session-client.js'
+export {
+  authenticate,
+  burn,
+  callContract,
+  connectWallet,
+  fulfillIntent,
+  getSessionAllowanceStatus,
+  pay,
+  requestSessionAllowance,
+  revokeSessionAllowance,
+} from './session-client.js'
 
 export {
   DEFAULT_AUTH_UNIVERSAL_BASE,
@@ -43,6 +53,11 @@ export {
   LOTUS_REGTEST_CAIP2,
   LOTUS_TESTNET_CAIP2,
   LOTUS_TOKEN_CAIP19_NAMESPACE,
+  SESSION_ALLOWANCE_ALLOWED_KINDS,
+  SESSION_ALLOWANCE_DEFAULT_TTL_MS,
+  SESSION_ALLOWANCE_MAX_BRANCH_ROOTS,
+  SESSION_ALLOWANCE_MAX_LABEL_LENGTH,
+  SESSION_ALLOWANCE_MAX_TTL_MS,
   ZERO_TOKEN_ID,
   formatLotusTokenCaip19,
   parseLotusTokenAsset,
@@ -53,6 +68,9 @@ export {
   validateContractCallIntent,
   validateFulfillIntentRequest,
   validatePaymentIntent,
+  validateSessionAllowanceControlRequest,
+  validateSessionAllowancePayload,
+  validateSessionAllowanceRequest,
   type AuthAction,
   type CustomerInfoField,
   type CustomerInfoPayload,
@@ -60,12 +78,16 @@ export {
   type ParsedCaip19Asset,
   type ParsedLotusTokenAsset,
   type RequestedCustomerInfo,
+  type SessionAllowanceKind,
   type ValidatedBurnIntent,
   type ValidatedContractCallInput,
   type ValidatedContractCallIntent,
   type ValidatedContractCallOutput,
   type ValidatedFulfillIntentRequest,
   type ValidatedPaymentIntent,
+  type ValidatedSessionAllowanceControlRequest,
+  type ValidatedSessionAllowancePayload,
+  type ValidatedSessionAllowanceRequest,
   type WalletAuthenticateAction,
   type WalletAuthenticateResult,
 } from './protocol.js'
@@ -90,6 +112,12 @@ export {
   type PayOptions,
   type PaymentIntentPayload,
   type RequestOptions,
+  type SessionAllowanceGrant,
+  type SessionAllowanceIntentKind,
+  type SessionAllowanceOptions,
+  type SessionAllowanceRequest,
+  type SessionAllowanceRevokeResult,
+  type SessionAllowanceStatus,
   type WalletAuthenticateOptions,
   type WalletAuthenticateRequest,
   type WalletAuthenticateResponse,
@@ -97,4 +125,5 @@ export {
   type WalletFulfillIntentResponse,
   type WalletFulfillIntentResult,
   type WalletIntentPayload,
+  type WalletRequestSessionAllowanceRequest,
 } from './types.js'

@@ -1,13 +1,17 @@
 import {
   WalletConnectError,
   errorResponse,
+  normalizeOrigin,
   originDomain,
   parseLotusTokenAsset,
   successResponse,
   validateCustomerInfo,
   validateFulfillIntentRequest,
+  validateSessionAllowanceControlRequest,
+  validateSessionAllowanceRequest,
 } from '@givelotus/browser-connect/wallet';
 import { prepareVerifiedContractCall } from './contract-call.js';
+import { defaultSessionAllowanceStore } from './session-allowance.js';
 
 function extractRequestId(request) {
   return typeof request?.id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(request.id)
@@ -39,6 +43,7 @@ export async function handleFulfillIntentRequest(
     expectedCaip2,
     getWallet,
     approve,
+    allowanceStore = defaultSessionAllowanceStore,
     assertLive,
     now = () => Date.now(),
   } = {},
@@ -117,61 +122,118 @@ export async function handleFulfillIntentRequest(
 
     await assertLive?.();
     const domain = verifiedOrigin ? originDomain(verifiedOrigin) : '';
-    const approvalPayload =
-      intent.kind === 'contractCall'
-        ? {
-            kind: 'contractCall',
-            origin: verifiedOrigin ?? '',
-            domain,
-            caip2: validated.caip2,
-            amountAtoms:
-              preparedContractCall.summary.xpiDeltaAtoms < 0n
-                ? -preparedContractCall.summary.xpiDeltaAtoms
-                : preparedContractCall.summary.xpiDeltaAtoms,
-            feeAtoms: preparedContractCall.summary.feeAtoms,
-            broadcast: validated.broadcast,
-            contractCall: preparedContractCall.summary,
-            ...(intent.memo ? { memo: intent.memo } : {}),
-            ...(intent.orderId ? { orderId: intent.orderId } : {}),
-            ...(validated.requestedCustomerInfo
-              ? { requestedCustomerInfo: validated.requestedCustomerInfo }
-              : {}),
-          }
-        : {
-            kind: intent.kind,
-            origin: verifiedOrigin ?? '',
-            domain,
-            caip2: validated.caip2,
-            amountAtoms: intent.amountAtoms,
-            feeAtoms: plan.fee,
-            broadcast: validated.broadcast,
-            ...(intent.kind === 'payment' ? { recipient: intent.recipient } : {}),
-            ...(intent.asset ? { asset: intent.asset } : {}),
-            ...(tokenAsset ? { tokenId: tokenAsset.tokenId } : {}),
-            ...(intent.kind === 'burn' && intent.commitmentHex
-              ? { commitmentHex: intent.commitmentHex }
-              : {}),
-            ...(intent.memo ? { memo: intent.memo } : {}),
-            ...(intent.orderId ? { orderId: intent.orderId } : {}),
-            ...(validated.requestedCustomerInfo
-              ? { requestedCustomerInfo: validated.requestedCustomerInfo }
-              : {}),
-          };
 
-    const decision = await approve?.(approvalPayload, signal);
-    if (signal?.aborted || !decision?.approved) {
-      return errorResponse(validated.id, new WalletConnectError('user_rejected'), walletName);
+    // Evaluate scoped session allowance (fail-closed): only auto-approves silently
+    // when ALL 7 security invariants hold; otherwise falls back to interactive approval.
+    let allowanceReservation = null;
+    if (allowanceStore && verifiedOrigin) {
+      let netOutflowAtoms = 0n;
+      let maxFeeAtoms = 0n;
+      let hasTokenOutflow = false;
+      let branchRoots = [];
+      let walletChecksPassed = true;
+
+      if (intent.kind === 'payment' || intent.kind === 'burn') {
+        hasTokenOutflow = Boolean(tokenAsset);
+        netOutflowAtoms = tokenAsset ? 0n : intent.amountAtoms;
+        maxFeeAtoms = plan.fee;
+      } else {
+        const s = preparedContractCall.summary;
+        const hasNegativeTokenDelta = Array.isArray(s.tokenDeltas) && s.tokenDeltas.some((t) => t.deltaAtoms < 0n);
+        const hasTokenOutput = Array.isArray(intent.outputs) && intent.outputs.some((o) => Boolean(o.asset));
+        hasTokenOutflow = hasNegativeTokenDelta || hasTokenOutput;
+        maxFeeAtoms = s.maxFeeAtoms;
+        if (s.mode === 'fund') {
+          const grossOut = s.xpiDeltaAtoms < 0n ? -s.xpiDeltaAtoms : 0n;
+          netOutflowAtoms = grossOut > s.feeAtoms ? grossOut - s.feeAtoms : 0n;
+        } else {
+          netOutflowAtoms = s.xpiDeltaAtoms < 0n ? -s.xpiDeltaAtoms : 0n;
+        }
+        const roots = new Set([s.contractRoot.toLowerCase()]);
+        for (const ci of intent.contractInputs ?? []) {
+          for (const b of ci.coin?.branches ?? []) {
+            roots.add(b.toLowerCase());
+          }
+        }
+        branchRoots = [...roots];
+        walletChecksPassed = s.walletChecks.passed === s.walletChecks.total;
+      }
+
+      const check = allowanceStore.checkAndConsumeAllowance({
+        origin: verifiedOrigin,
+        caip2: validated.caip2,
+        kind: intent.kind,
+        netOutflowAtoms,
+        maxFeeAtoms,
+        branchRoots,
+        walletChecksPassed,
+        hasTokenOutflow,
+        hasRequestedCustomerInfo: Boolean(validated.requestedCustomerInfo),
+        currentNow: now(),
+      });
+      if (check.allowed) {
+        allowanceReservation = check;
+      }
     }
 
     let customerInfo;
-    if (validated.requestedCustomerInfo && decision.customerInfo !== undefined) {
-      customerInfo = validateCustomerInfo(
-        decision.customerInfo,
-        validated.requestedCustomerInfo,
-      );
+    if (!allowanceReservation) {
+      const approvalPayload =
+        intent.kind === 'contractCall'
+          ? {
+              kind: 'contractCall',
+              origin: verifiedOrigin ?? '',
+              domain,
+              caip2: validated.caip2,
+              amountAtoms:
+                preparedContractCall.summary.xpiDeltaAtoms < 0n
+                  ? -preparedContractCall.summary.xpiDeltaAtoms
+                  : preparedContractCall.summary.xpiDeltaAtoms,
+              feeAtoms: preparedContractCall.summary.feeAtoms,
+              broadcast: validated.broadcast,
+              contractCall: preparedContractCall.summary,
+              ...(intent.memo ? { memo: intent.memo } : {}),
+              ...(intent.orderId ? { orderId: intent.orderId } : {}),
+              ...(validated.requestedCustomerInfo
+                ? { requestedCustomerInfo: validated.requestedCustomerInfo }
+                : {}),
+            }
+          : {
+              kind: intent.kind,
+              origin: verifiedOrigin ?? '',
+              domain,
+              caip2: validated.caip2,
+              amountAtoms: intent.amountAtoms,
+              feeAtoms: plan.fee,
+              broadcast: validated.broadcast,
+              ...(intent.kind === 'payment' ? { recipient: intent.recipient } : {}),
+              ...(intent.asset ? { asset: intent.asset } : {}),
+              ...(tokenAsset ? { tokenId: tokenAsset.tokenId } : {}),
+              ...(intent.kind === 'burn' && intent.commitmentHex
+                ? { commitmentHex: intent.commitmentHex }
+                : {}),
+              ...(intent.memo ? { memo: intent.memo } : {}),
+              ...(intent.orderId ? { orderId: intent.orderId } : {}),
+              ...(validated.requestedCustomerInfo
+                ? { requestedCustomerInfo: validated.requestedCustomerInfo }
+                : {}),
+            };
+
+      const decision = await approve?.(approvalPayload, signal);
+      if (signal?.aborted || !decision?.approved) {
+        return errorResponse(validated.id, new WalletConnectError('user_rejected'), walletName);
+      }
+
+      if (validated.requestedCustomerInfo && decision.customerInfo !== undefined) {
+        customerInfo = validateCustomerInfo(
+          decision.customerInfo,
+          validated.requestedCustomerInfo,
+        );
+      }
     }
 
     if (intent.expiresAt !== undefined && now() > intent.expiresAt) {
+      allowanceReservation?.refund();
       return errorResponse(
         validated.id,
         new WalletConnectError('expired', 'Intent quote expired before signing.'),
@@ -181,33 +243,41 @@ export async function handleFulfillIntentRequest(
 
     await assertLive?.();
     let tx;
-    if (intent.kind === 'payment') {
-      tx = tokenAsset
-        ? await wallet.sendToken({
-            recipient: { raw: intent.recipient },
-            value: intent.amountAtoms,
-            tokenId: tokenAsset.tokenId,
-            expectedFee: plan.fee,
-            broadcast: validated.broadcast,
-          })
-        : await wallet.sendNative({
-            recipient: { raw: intent.recipient },
-            value: intent.amountAtoms,
-            expectedFee: plan.fee,
-            broadcast: validated.broadcast,
-          });
-    } else if (intent.kind === 'burn') {
-      tx = await wallet.sendBurn({
-        amountAtoms: intent.amountAtoms,
-        ...(tokenAsset ? { tokenId: tokenAsset.tokenId } : {}),
-        ...(intent.commitmentHex ? { commitmentHex: intent.commitmentHex } : {}),
-        expectedFee: plan.fee,
-        broadcast: validated.broadcast,
-      });
-    } else {
-      tx = await preparedContractCall.execute({
-        broadcast: validated.broadcast,
-      });
+    try {
+      if (intent.kind === 'payment') {
+        tx = tokenAsset
+          ? await wallet.sendToken({
+              recipient: { raw: intent.recipient },
+              value: intent.amountAtoms,
+              tokenId: tokenAsset.tokenId,
+              expectedFee: plan.fee,
+              broadcast: validated.broadcast,
+            })
+          : await wallet.sendNative({
+              recipient: { raw: intent.recipient },
+              value: intent.amountAtoms,
+              expectedFee: plan.fee,
+              broadcast: validated.broadcast,
+            });
+      } else if (intent.kind === 'burn') {
+        tx = await wallet.sendBurn({
+          amountAtoms: intent.amountAtoms,
+          ...(tokenAsset ? { tokenId: tokenAsset.tokenId } : {}),
+          ...(intent.commitmentHex ? { commitmentHex: intent.commitmentHex } : {}),
+          expectedFee: plan.fee,
+          broadcast: validated.broadcast,
+        });
+      } else {
+        tx = await preparedContractCall.execute({
+          broadcast: validated.broadcast,
+        });
+      }
+    } catch (execError) {
+      // Refund reserved session allowance if signing/broadcast failed before submission
+      if (execError?.name !== 'NativeTransactionSubmissionError') {
+        allowanceReservation?.refund();
+      }
+      throw execError;
     }
 
     await assertLive?.();
@@ -220,6 +290,88 @@ export async function handleFulfillIntentRequest(
       ...(customerInfo ? { customerInfo } : {}),
     };
     return successResponse(validated.id, result);
+  } catch (error) {
+    return errorResponse(id, toProtocolError(error), walletName);
+  }
+}
+
+/**
+ * Handle `wallet_requestSessionAllowance`, `wallet_revokeSessionAllowance`,
+ * and `wallet_getSessionAllowanceStatus` bound strictly to `verifiedOrigin`.
+ */
+export async function handleSessionAllowanceRequest(
+  request,
+  { verifiedOrigin, signal } = {},
+  {
+    walletName = 'Vase',
+    expectedCaip2,
+    allowanceStore = defaultSessionAllowanceStore,
+    approveAllowance,
+    assertLive,
+    now = () => Date.now(),
+  } = {},
+) {
+  const id = extractRequestId(request);
+  try {
+    if (signal?.aborted) {
+      return errorResponse(id, new WalletConnectError('user_rejected'), walletName);
+    }
+    const origin = normalizeOrigin(verifiedOrigin);
+
+    if (request?.method === 'wallet_revokeSessionAllowance') {
+      const validated = validateSessionAllowanceControlRequest(request);
+      const revoked = allowanceStore.revokeAllowance(origin);
+      return successResponse(validated.id, { revoked, origin });
+    }
+
+    if (request?.method === 'wallet_getSessionAllowanceStatus') {
+      const validated = validateSessionAllowanceControlRequest(request);
+      const status = allowanceStore.getAllowanceStatusForOrigin(origin, now());
+      return successResponse(validated.id, status);
+    }
+
+    const validated = validateSessionAllowanceRequest(request, now());
+    if (expectedCaip2 && validated.caip2 && validated.caip2 !== expectedCaip2) {
+      return errorResponse(
+        validated.id,
+        new WalletConnectError(
+          'invalid_request',
+          `Unsupported network ${validated.caip2}; active wallet network is ${expectedCaip2}.`,
+        ),
+        walletName,
+      );
+    }
+
+    await assertLive?.();
+    const approvalPayload = {
+      kind: 'sessionAllowance',
+      origin,
+      domain: originDomain(origin),
+      amountAtoms: validated.maxTotalAtoms,
+      feeAtoms: 0n,
+      broadcast: false,
+      sessionAllowance: {
+        origin,
+        ...(validated.caip2 ? { caip2: validated.caip2 } : {}),
+        maxPerTxAtoms: validated.maxPerTxAtoms,
+        maxTotalAtoms: validated.maxTotalAtoms,
+        allowedKinds: validated.allowedKinds,
+        ...(validated.allowedBranchRoots
+          ? { allowedBranchRoots: validated.allowedBranchRoots }
+          : {}),
+        expiresAt: validated.expiresAt,
+        ...(validated.label ? { label: validated.label } : {}),
+      },
+    };
+
+    const decision = await approveAllowance?.(approvalPayload, signal);
+    if (signal?.aborted || !decision?.approved) {
+      return errorResponse(validated.id, new WalletConnectError('user_rejected'), walletName);
+    }
+
+    await assertLive?.();
+    const status = allowanceStore.grantAllowance(origin, validated, now());
+    return successResponse(validated.id, status);
   } catch (error) {
     return errorResponse(id, toProtocolError(error), walletName);
   }
