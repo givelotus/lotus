@@ -23,7 +23,9 @@
     "build:site-demo": "npm run sdk:prepare && vite build --mode site-demo --outDir dist-practice --emptyOutDir && node scripts/package.mjs --site-demo",
     "test:recovery": "npm run sdk:prepare -- --live && node tests/recovery-code.mjs",
     "test:account-wallet": "node --test tests/account-wallet-envelope.test.js tests/account-wallet-local.test.js",
-    "test:account-wallet-browser": "node tests/account-wallet-browser.mjs"
+    "test:account-wallet-browser": "node tests/account-wallet-browser.mjs",
+    "build:pages": "VITE_VASE_HOSTED_TESTNET=1 npm run build:live && node scripts/install-pages-edge.mjs",
+    "test:pages-edge": "node --test edge/vase-edge.test.mjs"
   },
   "dependencies": {
     "@metamask/browser-passworder": "6.0.0",
