@@ -81,8 +81,8 @@ const controlId = props.id ?? fallbackId;
 }
 
 .lotus-switch[data-state="checked"] {
-  background-color: var(--lotus-accent, #6b0080);
-  border-color: var(--lotus-accent, #6b0080);
+  background-color: var(--lotus-accent, var(--ui-accent));
+  border-color: var(--lotus-accent, var(--ui-accent));
 }
 
 .lotus-switch:focus-visible {

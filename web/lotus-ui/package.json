@@ -1,31 +1,144 @@
 {
-  "name": "@lotus/ui",
-  "version": "1.0.0",
-  "private": true,
+  "name": "@givelotus/ui",
+  "version": "0.2.0",
   "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
   "license": "MIT OR Apache-2.0",
-  "description": "Canonical Lotus design tokens, Nuxt 4 Layer, and Vue 3.5 + Reka UI component library",
+  "description": "Theme-agnostic Vue 3.5 + Reka UI primitives, multi-brand --ui-* design tokens (Lotus, Rapture, Signet Stone 7-theme palette), 195-icon SVG registry, and @givelotus/ui/lotus domain widgets.",
+  "homepage": "https://lotus.net/developers/",
+  "bugs": {
+    "url": "https://github.com/givelotus/lotus/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/givelotus/lotus.git",
+    "directory": "web/lotus-ui"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/src/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/src/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./lotus": {
+      "types": "./dist/src/lotus.d.ts",
+      "import": "./dist/lotus.js",
+      "default": "./dist/lotus.js"
+    },
+    "./helpers": {
+      "import": {
+        "types": "./dist/src/helpers/index.d.ts",
+        "default": "./dist/helpers/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/src/helpers/index.d.ts",
+        "default": "./dist/cjs/src/helpers/index.js"
+      }
+    },
+    "./icon-registry": {
+      "import": {
+        "types": "./dist/src/helpers/icon-registry.d.ts",
+        "default": "./dist/helpers/icon-registry.js"
+      },
+      "require": {
+        "types": "./dist/cjs/src/helpers/icon-registry.d.ts",
+        "default": "./dist/cjs/src/helpers/icon-registry.js"
+      }
+    },
+    "./popup-close": {
+      "import": {
+        "types": "./dist/src/helpers/popup-close.d.ts",
+        "default": "./dist/helpers/popup-close.js"
+      },
+      "require": {
+        "types": "./dist/cjs/src/helpers/popup-close.d.ts",
+        "default": "./dist/cjs/src/helpers/popup-close.js"
+      }
+    },
+    "./toast": {
+      "import": {
+        "types": "./dist/src/helpers/useToast.d.ts",
+        "default": "./dist/helpers/useToast.js"
+      },
+      "require": {
+        "types": "./dist/cjs/src/helpers/useToast.d.ts",
+        "default": "./dist/cjs/src/helpers/useToast.js"
+      }
+    },
+    "./context": {
+      "import": {
+        "types": "./dist/src/helpers/ui-context.d.ts",
+        "default": "./dist/helpers/ui-context.js"
+      },
+      "require": {
+        "types": "./dist/cjs/src/helpers/ui-context.d.ts",
+        "default": "./dist/cjs/src/helpers/ui-context.js"
+      }
+    },
+    "./form-context": {
+      "import": {
+        "types": "./dist/src/helpers/ui-form-context.d.ts",
+        "default": "./dist/helpers/ui-form-context.js"
+      },
+      "require": {
+        "types": "./dist/cjs/src/helpers/ui-form-context.d.ts",
+        "default": "./dist/cjs/src/helpers/ui-form-context.js"
+      }
+    },
+    "./layout-shell": {
+      "import": {
+        "types": "./dist/src/helpers/UiLayoutShell.d.ts",
+        "default": "./dist/helpers/UiLayoutShell.js"
+      },
+      "require": {
+        "types": "./dist/cjs/src/helpers/UiLayoutShell.d.ts",
+        "default": "./dist/cjs/src/helpers/UiLayoutShell.js"
+      }
+    },
+    "./themes": {
+      "import": {
+        "types": "./dist/src/helpers/themes.d.ts",
+        "default": "./dist/helpers/themes.js"
+      },
+      "require": {
+        "types": "./dist/cjs/src/helpers/themes.d.ts",
+        "default": "./dist/cjs/src/helpers/themes.js"
+      }
     },
     "./src": "./src/index.ts",
     "./tokens.css": "./tokens.css",
+    "./primitives.css": "./primitives.css",
     "./tokens.json": "./tokens.json",
     "./tokens.schema.json": "./tokens.schema.json",
     "./style.css": "./dist/style.css",
     "./nuxt": "./nuxt.config.ts",
+    "./components/ui/*": "./app/components/ui/*",
     "./components/*": "./app/components/*"
   },
+  "files": [
+    "dist",
+    "app",
+    "src",
+    "tokens.css",
+    "primitives.css",
+    "tokens.json",
+    "tokens.schema.json",
+    "nuxt.config.ts",
+    "README.md"
+  ],
   "scripts": {
     "tokens:generate": "node scripts/generate-tokens.mjs",
     "tokens:check": "node scripts/generate-tokens.mjs --check",
     "typecheck": "vue-tsc --noEmit",
-    "build": "npm run tokens:check && vite build && vue-tsc --declaration --emitDeclarationOnly --outDir dist --project tsconfig.build.json",
+    "build": "rm -rf dist && npm run tokens:check && vite build && vue-tsc --declaration --emitDeclarationOnly --outDir dist --project tsconfig.build.json && tsc -p tsconfig.helpers.cjs.json --pretty false && node scripts/cjs-package-marker.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },

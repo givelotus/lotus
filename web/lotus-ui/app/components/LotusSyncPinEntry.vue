@@ -242,14 +242,14 @@ onMounted(() => {
 }
 
 .lotus-pin__slot--filled {
-  border-color: var(--lotus-accent-primary, #6b0080);
+  border-color: var(--lotus-accent-primary, var(--ui-primary));
   background-color: var(--lotus-accent-bg, #f7eefa);
 }
 
 .lotus-pin__slot:focus-visible {
   outline: var(--lotus-focus-ring, 2px solid #1768a1);
   outline-offset: var(--lotus-focus-offset, 2px);
-  border-color: var(--lotus-accent-primary, #6b0080);
+  border-color: var(--lotus-accent-primary, var(--ui-primary));
 }
 
 .lotus-pin__slot:disabled {
