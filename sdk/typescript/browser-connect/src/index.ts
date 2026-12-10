@@ -12,6 +12,8 @@ export {
   type BrowserConnectErrorCode,
   type BrowserConnectSession,
   type BrowserConnectWindowTarget,
+  type BurnIntentPayload,
+  type BurnOptions,
   type ConnectWalletOptions,
   type FulfillIntentOptions,
   type HandshakeAck,
@@ -27,7 +29,7 @@ export {
   type WalletIntentPayload,
 } from './types.js'
 export { buildAuthChallenge, normalizeAuthOrigin, validateAuthNonce } from './challenge.js'
-export { authenticate, connectWallet, fulfillIntent, pay } from './session-client.js'
+export { authenticate, burn, connectWallet, fulfillIntent, pay } from './session-client.js'
 export {
   WalletConnectClientError,
   disconnectWallet,

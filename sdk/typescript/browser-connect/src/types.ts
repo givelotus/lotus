@@ -104,7 +104,44 @@ export interface PaymentIntentPayload {
   expiresAt?: number
 }
 
-export type WalletIntentPayload = PaymentIntentPayload | Record<string, unknown>
+export interface BurnIntentPayload {
+  kind: 'burn'
+  amountAtoms: bigint
+  asset?: string
+  commitmentHex?: string
+  memo?: string
+  orderId?: string
+  expiresAt?: number
+}
+
+export type WalletIntentPayload =
+  | PaymentIntentPayload
+  | BurnIntentPayload
+  | Record<string, unknown>
+
+export interface BurnOptions {
+  caip2: string
+  /** Amount in chain base units / atoms (alias for `amountAtoms`). Defaults to `0n` when `commitmentHex` is provided for a native commitment-only burn. */
+  amount?: bigint | string | number
+  /** Amount in chain base units / atoms (spec field name). */
+  amountAtoms?: bigint | string | number
+  /** Optional CAIP-19 asset or 64-hex token ID; omit for native currency. */
+  asset?: string
+  /** Optional 32-byte (64-hex) content-hash commitment written to the `IS_BURN` output branch. */
+  commitmentHex?: string
+  /** Optional off-chain summary (max 140 chars). */
+  memo?: string
+  /** Optional off-chain reference ID. */
+  orderId?: string
+  /** Optional unix ms quote expiry deadline. */
+  expiresAt?: number
+  /** Whether the wallet broadcasts the finalized transaction (default `true`). */
+  broadcast?: boolean
+  /** Optional off-chain customer profile fields requested at approval. */
+  requestedCustomerInfo?: RequestedCustomerInfo
+  /** Per-request timeout in milliseconds. */
+  timeoutMs?: number
+}
 
 export interface PayOptions {
   caip2: string
@@ -198,6 +235,7 @@ export interface BrowserConnectSession {
   ): Promise<TResult>
   authenticate(options: WalletAuthenticateOptions): Promise<WalletAuthenticateResult>
   pay(options: PayOptions): Promise<WalletFulfillIntentResult>
+  burn(options: BurnOptions): Promise<WalletFulfillIntentResult>
   fulfillIntent(options: FulfillIntentOptions): Promise<WalletFulfillIntentResult>
   close(): void
   onClose(callback: (reason?: string) => void): () => void

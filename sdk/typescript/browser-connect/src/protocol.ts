@@ -855,3 +855,345 @@ export function parseLotusAuthUri(
       : { requiredFields: validatedFields.requiredFields }),
   })
 }
+
+export const LOTUS_TOKEN_CAIP19_NAMESPACE = 'lrc20' as const
+export const LOTUS_TOKEN_ID_RE = /^[0-9a-fA-F]{64}$/
+export const BURN_COMMITMENT_HEX_RE = /^[0-9a-fA-F]{64}$/
+export const ZERO_TOKEN_ID =
+  '0000000000000000000000000000000000000000000000000000000000000000' as const
+
+const CAIP19_NAMESPACE_RE = /^[-a-z0-9]{3,8}$/
+const CAIP19_REFERENCE_RE = /^[-.%a-zA-Z0-9]{1,128}$/
+const LOTUS_TOKEN_CAIP19_NAMESPACES: ReadonlySet<string> = new Set(['lrc20', 'token', 'lotus'])
+const MAX_INTENT_MEMO_LENGTH = 140
+const MAX_INTENT_ORDER_ID_LENGTH = 128
+
+export interface ParsedCaip19Asset {
+  readonly raw: string
+  readonly chainId: string
+  readonly namespace: string
+  readonly reference: string
+}
+
+export interface ParsedLotusTokenAsset {
+  readonly tokenId: string
+  readonly caip19?: string
+  readonly chainId?: string
+  readonly namespace?: string
+}
+
+export interface ValidatedPaymentIntent {
+  readonly kind: 'payment'
+  readonly recipient: string
+  readonly amountAtoms: bigint
+  readonly asset?: string
+  readonly memo?: string
+  readonly orderId?: string
+  readonly expiresAt?: number
+}
+
+export interface ValidatedBurnIntent {
+  readonly kind: 'burn'
+  readonly amountAtoms: bigint
+  readonly asset?: string
+  readonly commitmentHex?: string
+  readonly memo?: string
+  readonly orderId?: string
+  readonly expiresAt?: number
+}
+
+export interface ValidatedFulfillIntentRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: 'wallet_fulfillIntent'
+  readonly caip2: string
+  readonly broadcast: boolean
+  readonly intent: ValidatedPaymentIntent | ValidatedBurnIntent | Record<string, unknown>
+  readonly requestedCustomerInfo?: RequestedCustomerInfo
+}
+
+/**
+ * Validate a canonical CAIP-19 asset identifier (`<caip2>/<namespace>:<reference>`).
+ * When `expectedCaip2` is provided, rejects cross-chain asset identifiers.
+ */
+export function validateCaip19AssetId(
+  value: unknown,
+  expectedCaip2?: string,
+): ParsedCaip19Asset {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 256 || value.trim() !== value) {
+    throw invalid('Invalid CAIP-19 asset identifier.')
+  }
+  const slashIdx = value.indexOf('/')
+  if (slashIdx <= 0 || value.indexOf('/', slashIdx + 1) !== -1) {
+    throw invalid('CAIP-19 asset identifier must have the form <caip2>/<namespace>:<reference>.')
+  }
+  const chainId = validateCaip2ChainId(value.slice(0, slashIdx))
+  if (expectedCaip2 !== undefined && chainId !== expectedCaip2) {
+    throw invalid(`CAIP-19 asset chain "${chainId}" does not match request caip2 "${expectedCaip2}".`)
+  }
+  const assetPart = value.slice(slashIdx + 1)
+  const colonIdx = assetPart.indexOf(':')
+  if (colonIdx <= 0 || assetPart.indexOf(':', colonIdx + 1) !== -1) {
+    throw invalid('CAIP-19 asset part must have the form <namespace>:<reference>.')
+  }
+  const namespace = assetPart.slice(0, colonIdx)
+  const reference = assetPart.slice(colonIdx + 1)
+  if (!CAIP19_NAMESPACE_RE.test(namespace) || !CAIP19_REFERENCE_RE.test(reference)) {
+    throw invalid('Invalid CAIP-19 asset namespace or reference.')
+  }
+  return Object.freeze({ raw: value, chainId, namespace, reference })
+}
+
+/**
+ * Format a canonical CAIP-19 asset URI for a Lotus native LRC-20 token:
+ * `<caip2>/lrc20:<64-hex-tokenId>`.
+ */
+export function formatLotusTokenCaip19(caip2: string, tokenId: string): string {
+  const validChain = validateCaip2ChainId(caip2)
+  if (typeof tokenId !== 'string' || !LOTUS_TOKEN_ID_RE.test(tokenId)) {
+    throw invalid('Lotus tokenId must be a 64-character hex string.')
+  }
+  const normalized = tokenId.toLowerCase()
+  if (normalized === ZERO_TOKEN_ID) {
+    throw invalid('Lotus tokenId must be non-zero.')
+  }
+  return `${validChain}/${LOTUS_TOKEN_CAIP19_NAMESPACE}:${normalized}`
+}
+
+/**
+ * Parse a Lotus native token identifier from either a CAIP-19 URI
+ * (`<caip2>/lrc20:<64-hex>` / `<caip2>/token:<64-hex>` / `<caip2>/lotus:<64-hex>`)
+ * or a raw 64-hex non-zero tokenId. Rejects zero tokenIds and cross-chain mismatches.
+ */
+export function parseLotusTokenAsset(
+  value: unknown,
+  expectedCaip2?: string,
+): ParsedLotusTokenAsset {
+  if (typeof value !== 'string' || value.length === 0 || value.trim() !== value) {
+    throw invalid('Invalid Lotus token asset identifier.')
+  }
+  if (value.includes('/')) {
+    const parsed = validateCaip19AssetId(value, expectedCaip2)
+    if (!LOTUS_TOKEN_CAIP19_NAMESPACES.has(parsed.namespace)) {
+      throw invalid(`Unsupported Lotus token CAIP-19 namespace: ${parsed.namespace}`)
+    }
+    if (!LOTUS_TOKEN_ID_RE.test(parsed.reference)) {
+      throw invalid('Lotus token CAIP-19 reference must be a 64-character hex tokenId.')
+    }
+    const tokenId = parsed.reference.toLowerCase()
+    if (tokenId === ZERO_TOKEN_ID) {
+      throw invalid('Lotus tokenId must be non-zero.')
+    }
+    return Object.freeze({
+      tokenId,
+      caip19: `${parsed.chainId}/${parsed.namespace}:${tokenId}`,
+      chainId: parsed.chainId,
+      namespace: parsed.namespace,
+    })
+  }
+  if (!LOTUS_TOKEN_ID_RE.test(value)) {
+    throw invalid('Lotus token asset must be a CAIP-19 URI or a 64-character hex tokenId.')
+  }
+  const tokenId = value.toLowerCase()
+  if (tokenId === ZERO_TOKEN_ID) {
+    throw invalid('Lotus tokenId must be non-zero.')
+  }
+  return Object.freeze({ tokenId })
+}
+
+/**
+ * Validate an optional `asset` field on chain-agnostic `payment` or `burn` intents.
+ * Accepts either a canonical CAIP-19 asset ID (matching `expectedCaip2` when given)
+ * or a raw 64-hex non-zero Lotus tokenId (normalized to lowercase).
+ */
+export function validateAssetIdentifier(value: unknown, expectedCaip2?: string): string {
+  if (typeof value !== 'string' || value.length === 0 || value.trim() !== value) {
+    throw invalid('Asset identifier must be a non-empty string without surrounding whitespace.')
+  }
+  if (value.includes('/')) {
+    const parsed = validateCaip19AssetId(value, expectedCaip2)
+    if (LOTUS_TOKEN_CAIP19_NAMESPACES.has(parsed.namespace)) {
+      return parseLotusTokenAsset(value, expectedCaip2).caip19!
+    }
+    return parsed.raw
+  }
+  return parseLotusTokenAsset(value, expectedCaip2).tokenId
+}
+
+/**
+ * Validate a 32-byte (64-character hex) `IS_BURN` content-hash commitment and
+ * normalize it to lowercase hex.
+ */
+export function validateCommitmentHex(value: unknown): string {
+  if (typeof value !== 'string' || !BURN_COMMITMENT_HEX_RE.test(value)) {
+    throw invalid('Burn commitmentHex must be a 64-character hex string (32 bytes).')
+  }
+  return value.toLowerCase()
+}
+
+function parseIntentAmountAtoms(value: unknown, allowZero: boolean, label: string): bigint {
+  let atoms: bigint | null = null
+  if (typeof value === 'bigint') {
+    atoms = value
+  } else if (typeof value === 'number' && Number.isSafeInteger(value)) {
+    atoms = BigInt(value)
+  } else if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    atoms = BigInt(value.trim())
+  }
+  if (atoms === null || (allowZero ? atoms < 0n : atoms <= 0n)) {
+    throw invalid(
+      allowZero
+        ? `${label} amountAtoms must be a non-negative integer in base units.`
+        : `${label} amountAtoms must be a positive integer in base units.`,
+    )
+  }
+  return atoms
+}
+
+function validateIntentCommonMetadata(
+  obj: Record<string, unknown>,
+  label: string,
+  now: number,
+): { memo?: string; orderId?: string; expiresAt?: number } {
+  let memo: string | undefined
+  if (obj.memo !== undefined) {
+    if (
+      typeof obj.memo !== 'string' ||
+      obj.memo.length > MAX_INTENT_MEMO_LENGTH ||
+      FORBIDDEN_TEXT_RE.test(obj.memo)
+    ) {
+      throw invalid(`${label} memo must be a single-line string of at most ${MAX_INTENT_MEMO_LENGTH} characters.`)
+    }
+    memo = obj.memo
+  }
+  let orderId: string | undefined
+  if (obj.orderId !== undefined) {
+    if (
+      typeof obj.orderId !== 'string' ||
+      obj.orderId.length === 0 ||
+      obj.orderId.length > MAX_INTENT_ORDER_ID_LENGTH ||
+      FORBIDDEN_TEXT_RE.test(obj.orderId)
+    ) {
+      throw invalid(`${label} orderId must be a string of 1..${MAX_INTENT_ORDER_ID_LENGTH} characters.`)
+    }
+    orderId = obj.orderId
+  }
+  let expiresAt: number | undefined
+  if (obj.expiresAt !== undefined) {
+    if (typeof obj.expiresAt !== 'number' || !Number.isFinite(obj.expiresAt)) {
+      throw invalid(`Invalid ${label.toLowerCase()} expiresAt.`)
+    }
+    if (obj.expiresAt <= now) {
+      throw new WalletConnectError('expired', `${label} quote has expired.`)
+    }
+    expiresAt = obj.expiresAt
+  }
+  return { memo, orderId, expiresAt }
+}
+
+/**
+ * Validate a `kind: 'payment'` intent payload (native currency or CAIP-19 / tokenId asset).
+ */
+export function validatePaymentIntent(
+  intent: unknown,
+  expectedCaip2?: string,
+  now = Date.now(),
+): ValidatedPaymentIntent {
+  const obj = assertPlainRecord(intent, 'Invalid payment intent.')
+  if (obj.kind !== 'payment') {
+    throw invalid('Payment intent must have kind: "payment".')
+  }
+  if (typeof obj.recipient !== 'string' || obj.recipient.trim().length === 0) {
+    throw invalid('Missing payment recipient.')
+  }
+  const recipient = obj.recipient.trim()
+  const amountAtoms = parseIntentAmountAtoms(obj.amountAtoms, false, 'Payment')
+  const asset =
+    obj.asset !== undefined ? validateAssetIdentifier(obj.asset, expectedCaip2) : undefined
+  const { memo, orderId, expiresAt } = validateIntentCommonMetadata(obj, 'Payment', now)
+  return Object.freeze({
+    kind: 'payment',
+    recipient,
+    amountAtoms,
+    ...(asset !== undefined ? { asset } : {}),
+    ...(memo !== undefined ? { memo } : {}),
+    ...(orderId !== undefined ? { orderId } : {}),
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
+  })
+}
+
+/**
+ * Validate a `kind: 'burn'` intent payload (`IS_BURN` native XPI or token burn,
+ * with optional 32-byte `commitmentHex`).
+ * Zero-value (`0n`) burns are permitted only for native currency commitments
+ * (when `commitmentHex` is set and `asset` is omitted).
+ */
+export function validateBurnIntent(
+  intent: unknown,
+  expectedCaip2?: string,
+  now = Date.now(),
+): ValidatedBurnIntent {
+  const obj = assertPlainRecord(intent, 'Invalid burn intent.')
+  if (obj.kind !== 'burn') {
+    throw invalid('Burn intent must have kind: "burn".')
+  }
+  const asset =
+    obj.asset !== undefined ? validateAssetIdentifier(obj.asset, expectedCaip2) : undefined
+  const commitmentHex =
+    obj.commitmentHex !== undefined ? validateCommitmentHex(obj.commitmentHex) : undefined
+  const allowZero = commitmentHex !== undefined && asset === undefined
+  const rawAmount = obj.amountAtoms !== undefined ? obj.amountAtoms : allowZero ? 0n : undefined
+  const amountAtoms = parseIntentAmountAtoms(rawAmount, allowZero, 'Burn')
+  const { memo, orderId, expiresAt } = validateIntentCommonMetadata(obj, 'Burn', now)
+  return Object.freeze({
+    kind: 'burn',
+    amountAtoms,
+    ...(asset !== undefined ? { asset } : {}),
+    ...(commitmentHex !== undefined ? { commitmentHex } : {}),
+    ...(memo !== undefined ? { memo } : {}),
+    ...(orderId !== undefined ? { orderId } : {}),
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
+  })
+}
+
+/**
+ * Validate a `wallet_fulfillIntent` request envelope and standardized intents
+ * (`payment` and `burn`).
+ */
+export function validateFulfillIntentRequest(
+  request: unknown,
+  now = Date.now(),
+): ValidatedFulfillIntentRequest {
+  const obj = assertPlainRecord(request, 'Invalid request envelope.')
+  if (
+    obj.protocol !== BROWSER_CONNECT_PROTOCOL ||
+    typeof obj.id !== 'string' ||
+    !REQUEST_ID_RE.test(obj.id)
+  ) {
+    throw invalid('Invalid request envelope.')
+  }
+  if (obj.method !== 'wallet_fulfillIntent') {
+    throw new WalletConnectError('unsupported_method', 'Unsupported method.')
+  }
+  const caip2 = validateCaip2ChainId(obj.caip2)
+  if (obj.broadcast !== undefined && typeof obj.broadcast !== 'boolean') {
+    throw invalid('broadcast must be a boolean.')
+  }
+  const rawIntent = assertPlainRecord(obj.intent, 'Missing intent payload.')
+  let intent: ValidatedPaymentIntent | ValidatedBurnIntent | Record<string, unknown> = rawIntent
+  if (rawIntent.kind === 'payment') {
+    intent = validatePaymentIntent(rawIntent, caip2, now)
+  } else if (rawIntent.kind === 'burn') {
+    intent = validateBurnIntent(rawIntent, caip2, now)
+  }
+  const requestedCustomerInfo = validateRequestedCustomerInfo(obj.requestedCustomerInfo)
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: obj.id,
+    method: 'wallet_fulfillIntent',
+    caip2,
+    broadcast: obj.broadcast !== false,
+    intent,
+    ...(requestedCustomerInfo !== undefined ? { requestedCustomerInfo } : {}),
+  })
+}

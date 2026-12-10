@@ -23,6 +23,7 @@ export function extractPaymentRequestHash(hash) {
 export function buildShareablePaymentRequestUrl({
   to,
   amountAtoms = 0n,
+  asset = '',
   memo = '',
   walletOrigin = SHORT_PAYMENT_LINK_ORIGIN,
 }) {
@@ -37,7 +38,13 @@ export function buildShareablePaymentRequestUrl({
   const url = new URL(`${cleanOrigin}${path}`);
   url.searchParams.set('to', cleanTo);
   const atoms = typeof amountAtoms === 'bigint' ? amountAtoms : BigInt(amountAtoms || 0);
-  if (atoms > 0n) {
+  const cleanAsset = typeof asset === 'string' ? asset.trim() : '';
+  if (cleanAsset) {
+    url.searchParams.set('asset', cleanAsset);
+    if (atoms > 0n) {
+      url.searchParams.set('amountAtoms', atoms.toString());
+    }
+  } else if (atoms > 0n) {
     url.searchParams.set('amount', formatAtomsInput(atoms));
   }
   const cleanMemo = typeof memo === 'string' ? memo.trim() : '';

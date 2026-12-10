@@ -7,8 +7,7 @@ import {
   isWalletConnectProtocolErrorCode,
   normalizeOrigin,
   validateAuthRequest,
-  validateCaip2ChainId,
-  validateRequestedCustomerInfo,
+  validateFulfillIntentRequest,
 } from '@givelotus/browser-connect/wallet';
 import { createApprovalWindow } from './approval-window.js';
 import { getRawExtensionApi } from './runtime-adapter.js';
@@ -135,51 +134,7 @@ export function validateBrowserConnectRequest(request, now = Date.now()) {
   }
 
   if (request.method === 'wallet_fulfillIntent') {
-    validateCaip2ChainId(request.caip2);
-    const intent = request.intent;
-    if (!intent || typeof intent !== 'object' || Array.isArray(intent)) {
-      throw new WalletConnectError('invalid_request', 'Missing intent payload.');
-    }
-    if (intent.kind === 'payment') {
-      if (typeof intent.recipient !== 'string' || !intent.recipient.trim()) {
-        throw new WalletConnectError('invalid_request', 'Missing payment recipient.');
-      }
-      const atoms =
-        typeof intent.amountAtoms === 'bigint'
-          ? intent.amountAtoms
-          : typeof intent.amountAtoms === 'number' && Number.isSafeInteger(intent.amountAtoms)
-            ? BigInt(intent.amountAtoms)
-            : typeof intent.amountAtoms === 'string' && /^\d+$/.test(intent.amountAtoms)
-              ? BigInt(intent.amountAtoms)
-              : null;
-      if (atoms === null || atoms <= 0n) {
-        throw new WalletConnectError('invalid_request', 'Invalid payment amountAtoms.');
-      }
-      if (intent.memo !== undefined && (typeof intent.memo !== 'string' || intent.memo.length > 140)) {
-        throw new WalletConnectError(
-          'invalid_request',
-          'Payment memo must be a string of at most 140 characters.',
-        );
-      }
-      if (intent.expiresAt !== undefined) {
-        if (typeof intent.expiresAt !== 'number' || !Number.isFinite(intent.expiresAt)) {
-          throw new WalletConnectError('invalid_request', 'Invalid payment expiresAt.');
-        }
-        if (intent.expiresAt <= now) {
-          throw new WalletConnectError('expired', 'Payment quote has expired.');
-        }
-      }
-    }
-    const requestedCustomerInfo = validateRequestedCustomerInfo(request.requestedCustomerInfo);
-    return {
-      protocol: PROTOCOL,
-      id: request.id,
-      method: 'wallet_fulfillIntent',
-      caip2: request.caip2,
-      broadcast: request.broadcast !== false,
-      intent,
-      ...(requestedCustomerInfo ? { requestedCustomerInfo } : {}),
-    };
+    return validateFulfillIntentRequest(request, now);
   }
 
   throw new WalletConnectError('unsupported_method', VASE_MESSAGES.unsupported_method);

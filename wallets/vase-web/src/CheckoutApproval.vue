@@ -9,10 +9,14 @@ import {
 import { formatGroupedExactXpi } from './display-xpi.js';
 
 const props = defineProps({
+  kind: { type: String, default: 'payment' },
   origin: { type: String, required: true },
-  recipient: { type: String, required: true },
+  recipient: { type: String, default: '' },
   amountAtoms: { type: BigInt, required: true },
   feeAtoms: { type: BigInt, default: 0n },
+  asset: { type: String, default: '' },
+  tokenId: { type: String, default: '' },
+  commitmentHex: { type: String, default: '' },
   memo: { type: String, default: '' },
   orderId: { type: String, default: '' },
   broadcast: { type: Boolean, default: true },
@@ -37,7 +41,39 @@ const requiredFields = computed(() => {
 });
 
 const hasRequestedInfo = computed(() => requestedFields.value.length > 0);
-const totalAtoms = computed(() => props.amountAtoms + props.feeAtoms);
+const isBurn = computed(() => props.kind === 'burn');
+const isToken = computed(() => Boolean(props.tokenId || props.asset));
+const totalAtoms = computed(() => (isToken.value ? props.feeAtoms : props.amountAtoms + props.feeAtoms));
+const displayTokenLabel = computed(() => {
+  if (props.tokenId && props.tokenId.length >= 20) {
+    return `${props.tokenId.slice(0, 10)}…${props.tokenId.slice(-8)}`;
+  }
+  return props.tokenId || props.asset;
+});
+const displayCommitment = computed(() => {
+  if (!props.commitmentHex) return '';
+  return props.commitmentHex.length >= 24
+    ? `${props.commitmentHex.slice(0, 12)}…${props.commitmentHex.slice(-8)}`
+    : props.commitmentHex;
+});
+const formattedAmount = computed(() => {
+  if (isToken.value) {
+    return `${props.amountAtoms.toLocaleString('en-US')} token atoms`;
+  }
+  return formatGroupedExactXpi(props.amountAtoms);
+});
+const approvalHeading = computed(() => {
+  if (isBurn.value) {
+    return isToken.value ? 'Approve Lotus token burn' : 'Approve Lotus burn';
+  }
+  return isToken.value ? 'Approve Lotus token payment' : 'Approve Lotus payment';
+});
+const primaryButtonLabel = computed(() => {
+  if (isBurn.value) {
+    return hasRequestedInfo.value ? 'Burn & Share' : 'Burn';
+  }
+  return hasRequestedInfo.value ? 'Pay & Share' : 'Pay';
+});
 
 const draft = reactive({
   name: '',
@@ -115,22 +151,37 @@ function submitApproval() {
 </script>
 
 <template>
-  <section class="checkout-approval" aria-label="Approve Lotus checkout payment">
+  <section class="checkout-approval" :aria-label="approvalHeading">
     <header class="checkout-approval-header">
-      <span class="checkout-origin-badge" title="Verified merchant origin">{{ origin }}</span>
-      <h2>Approve Lotus payment</h2>
+      <span class="checkout-origin-badge" title="Verified requesting origin">{{ origin }}</span>
+      <h2>{{ approvalHeading }}</h2>
     </header>
 
     <div class="checkout-summary-card">
+      <p v-if="isBurn" class="small checkout-burn-note">
+        {{
+          amountAtoms > 0n
+            ? 'Burned funds are permanently destroyed on the Lotus blockchain.'
+            : 'Creates an immutable zero-value Lotus burn commitment on-chain.'
+        }}
+      </p>
       <div class="checkout-row">
-        <span class="muted">Amount</span>
-        <strong>{{ formatGroupedExactXpi(amountAtoms) }}</strong>
+        <span class="muted">{{ isBurn ? 'Burn amount' : 'Amount' }}</span>
+        <strong>{{ formattedAmount }}</strong>
+      </div>
+      <div v-if="isToken" class="checkout-row">
+        <span class="muted">Token</span>
+        <span class="mono checkout-recipient" :title="tokenId || asset">{{ displayTokenLabel }}</span>
+      </div>
+      <div v-if="isBurn && commitmentHex" class="checkout-row">
+        <span class="muted">Commitment</span>
+        <span class="mono checkout-recipient" :title="commitmentHex">{{ displayCommitment }}</span>
       </div>
       <div class="checkout-row">
         <span class="muted">Network fee</span>
         <span>{{ formatGroupedExactXpi(feeAtoms) }}</span>
       </div>
-      <div class="checkout-row checkout-row--total">
+      <div v-if="!isToken" class="checkout-row checkout-row--total">
         <span>Total</span>
         <strong>{{ formatGroupedExactXpi(totalAtoms) }}</strong>
       </div>
@@ -142,12 +193,12 @@ function submitApproval() {
         <span class="muted">Order</span>
         <span class="mono">{{ orderId }}</span>
       </div>
-      <div class="checkout-row">
+      <div v-if="!isBurn && recipient" class="checkout-row">
         <span class="muted">Recipient</span>
         <span class="mono checkout-recipient">{{ recipient }}</span>
       </div>
       <p class="small muted checkout-broadcast-note">
-        {{ broadcast ? 'Vase signs and broadcasts this Lotus transaction.' : 'Vase signs this Lotus transaction and returns it to the merchant to broadcast.' }}
+        {{ broadcast ? 'Vase signs and broadcasts this Lotus transaction.' : 'Vase signs this Lotus transaction and returns it to the requesting site to broadcast.' }}
       </p>
     </div>
 
@@ -208,7 +259,7 @@ function submitApproval() {
 
     <div class="actions checkout-actions">
       <button type="button" :disabled="busy" @click="submitApproval">
-        {{ hasRequestedInfo ? 'Pay & Share' : 'Pay' }}
+        {{ primaryButtonLabel }}
       </button>
       <button type="button" class="secondary" :disabled="busy" @click="emit('cancel')">
         Cancel
@@ -261,6 +312,13 @@ function submitApproval() {
 }
 .checkout-broadcast-note {
   margin: 0.25rem 0 0;
+}
+.checkout-burn-note {
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.5rem;
+  background: rgba(217, 119, 6, 0.14);
+  color: inherit;
 }
 .checkout-customer-header {
   display: flex;

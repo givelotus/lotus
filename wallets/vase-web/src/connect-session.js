@@ -11,6 +11,7 @@ import {
   originDomain,
 } from '@givelotus/browser-connect/wallet';
 import { getRawExtensionApi } from '../extension/runtime-adapter.js';
+import { handleFulfillIntentRequest } from './intent-fulfillment.js';
 
 const VASE_MESSAGES = createWalletConnectMessages('Vase');
 
@@ -117,11 +118,18 @@ export function startOpenerAuthSession({
     let keepWindowOpen = false;
     try {
       const options = getOptions();
-      const response = await handleAuthRequest(
-        request,
-        { verifiedOrigin: pendingOrigin, signal: controller.signal },
-        { walletName: 'Vase', ...options },
-      );
+      const response =
+        request?.method === 'wallet_fulfillIntent' && options.fulfillIntent
+          ? await handleFulfillIntentRequest(
+              request,
+              { verifiedOrigin: pendingOrigin, signal: controller.signal },
+              { walletName: 'Vase', assertLive: options.assertLive, ...options.fulfillIntent },
+            )
+          : await handleAuthRequest(
+              request,
+              { verifiedOrigin: pendingOrigin, signal: controller.signal },
+              { walletName: 'Vase', ...options },
+            );
       if (!closed) {
         port.postMessage(response);
       }
@@ -210,11 +218,18 @@ export function startExtensionApprovalSession({
     let keepWindowOpen = false;
     try {
       const options = getOptions();
-      const response = await handleAuthRequest(
-        item.request,
-        { verifiedOrigin: item.origin, signal: controller.signal },
-        { walletName: 'Vase', ...options },
-      );
+      const response =
+        item.request?.method === 'wallet_fulfillIntent' && options.fulfillIntent
+          ? await handleFulfillIntentRequest(
+              item.request,
+              { verifiedOrigin: item.origin, signal: controller.signal },
+              { walletName: 'Vase', assertLive: options.assertLive, ...options.fulfillIntent },
+            )
+          : await handleAuthRequest(
+              item.request,
+              { verifiedOrigin: item.origin, signal: controller.signal },
+              { walletName: 'Vase', ...options },
+            );
       if (!closed) {
         if ('result' in response) {
           runtimePort.postMessage({
@@ -250,7 +265,10 @@ export function startExtensionApprovalSession({
     if (closed || message?.type !== 'pending-requests' || !Array.isArray(message.requests)) return;
     if (processing || pendingItem) return;
     const next = message.requests.find(
-      (req) => req?.request?.method === 'wallet_authenticate' || req?.request?.method === 'wallet_disconnect',
+      (req) =>
+        req?.request?.method === 'wallet_authenticate' ||
+        req?.request?.method === 'wallet_disconnect' ||
+        req?.request?.method === 'wallet_fulfillIntent',
     );
     if (!next) return;
     pendingItem = next;

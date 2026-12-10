@@ -14,7 +14,7 @@ export {
   type WalletOffer,
 } from './auth-client.js'
 
-export { authenticate, connectWallet, fulfillIntent, pay } from './session-client.js'
+export { authenticate, burn, connectWallet, fulfillIntent, pay } from './session-client.js'
 
 export {
   DEFAULT_AUTH_UNIVERSAL_BASE,
@@ -42,11 +42,26 @@ export {
   LOTUS_MAINNET_CAIP2,
   LOTUS_REGTEST_CAIP2,
   LOTUS_TESTNET_CAIP2,
+  LOTUS_TOKEN_CAIP19_NAMESPACE,
+  ZERO_TOKEN_ID,
+  formatLotusTokenCaip19,
+  parseLotusTokenAsset,
+  validateAssetIdentifier,
+  validateBurnIntent,
+  validateCaip19AssetId,
+  validateCommitmentHex,
+  validateFulfillIntentRequest,
+  validatePaymentIntent,
   type AuthAction,
   type CustomerInfoField,
   type CustomerInfoPayload,
   type CustomerShippingAddress,
+  type ParsedCaip19Asset,
+  type ParsedLotusTokenAsset,
   type RequestedCustomerInfo,
+  type ValidatedBurnIntent,
+  type ValidatedFulfillIntentRequest,
+  type ValidatedPaymentIntent,
   type WalletAuthenticateAction,
   type WalletAuthenticateResult,
 } from './protocol.js'
@@ -57,6 +72,8 @@ export {
   type BrowserConnectErrorCode,
   type BrowserConnectSession,
   type BrowserConnectWindowTarget,
+  type BurnIntentPayload,
+  type BurnOptions,
   type ConnectWalletOptions,
   type FulfillIntentOptions,
   type HandshakeAck,

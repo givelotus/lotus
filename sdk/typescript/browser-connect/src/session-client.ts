@@ -3,7 +3,9 @@ import {
   AUTH_MAX_LIFETIME_MS,
   formatUtcTimestamp,
   parseTimestamp,
+  validateAssetIdentifier,
   validateCaip2ChainId,
+  validateCommitmentHex,
   validateRequestedChains,
   validateRequestedCustomerInfo,
 } from './protocol.js'
@@ -13,6 +15,8 @@ import {
   BrowserConnectError,
   type BrowserConnectSession,
   type BrowserConnectWindowTarget,
+  type BurnIntentPayload,
+  type BurnOptions,
   type ConnectWalletOptions,
   type FulfillIntentOptions,
   type HandshakeAck,
@@ -49,32 +53,51 @@ function generateRequestId(): string {
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 }
 
-function normalizeAmountAtoms(value: bigint | string | number | undefined): bigint {
+function normalizeAmountAtoms(
+  value: bigint | string | number | undefined,
+  options: { allowZero?: boolean; label?: string } = {},
+): bigint {
+  const allowZero = options.allowZero === true
+  const label = options.label ?? 'Payment'
   if (typeof value === 'bigint') {
-    if (value <= 0n) {
-      throw new BrowserConnectError('INVALID_REQUEST', 'Payment amount must be greater than zero.')
+    if (allowZero ? value < 0n : value <= 0n) {
+      throw new BrowserConnectError(
+        'INVALID_REQUEST',
+        allowZero
+          ? `${label} amount must be zero or greater.`
+          : `${label} amount must be greater than zero.`,
+      )
     }
     return value
   }
   if (typeof value === 'number') {
-    if (!Number.isSafeInteger(value) || value <= 0) {
+    if (!Number.isSafeInteger(value) || (allowZero ? value < 0 : value <= 0)) {
       throw new BrowserConnectError(
         'INVALID_REQUEST',
-        'Numeric payment amount must be a positive safe integer in base units.',
+        allowZero
+          ? `Numeric ${label.toLowerCase()} amount must be a non-negative safe integer in base units.`
+          : `Numeric ${label.toLowerCase()} amount must be a positive safe integer in base units.`,
       )
     }
     return BigInt(value)
   }
   if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
     const parsed = BigInt(value.trim())
-    if (parsed <= 0n) {
-      throw new BrowserConnectError('INVALID_REQUEST', 'Payment amount must be greater than zero.')
+    if (allowZero ? parsed < 0n : parsed <= 0n) {
+      throw new BrowserConnectError(
+        'INVALID_REQUEST',
+        allowZero
+          ? `${label} amount must be zero or greater.`
+          : `${label} amount must be greater than zero.`,
+      )
     }
     return parsed
   }
   throw new BrowserConnectError(
     'INVALID_REQUEST',
-    'Payment amount (amount or amountAtoms) must be a positive integer in chain base units.',
+    allowZero
+      ? `${label} amount (amount or amountAtoms) must be a non-negative integer in chain base units.`
+      : `${label} amount (amount or amountAtoms) must be a positive integer in chain base units.`,
   )
 }
 
@@ -174,13 +197,69 @@ function buildPaymentIntent(options: PayOptions): PaymentIntentPayload {
       `Payment memo must be at most ${MAX_MEMO_CHARS} characters.`,
     )
   }
+  let asset: string | undefined
+  if (options.asset !== undefined) {
+    try {
+      asset = validateAssetIdentifier(options.asset, options.caip2)
+    } catch (err) {
+      throw new BrowserConnectError(
+        'INVALID_REQUEST',
+        err instanceof Error ? err.message : 'Invalid payment asset identifier.',
+      )
+    }
+  }
 
   const intent: PaymentIntentPayload = {
     kind: 'payment',
     recipient,
     amountAtoms,
   }
-  if (options.asset !== undefined) intent.asset = options.asset
+  if (asset !== undefined) intent.asset = asset
+  if (options.memo !== undefined) intent.memo = options.memo
+  if (options.orderId !== undefined) intent.orderId = options.orderId
+  if (options.expiresAt !== undefined) intent.expiresAt = options.expiresAt
+  return intent
+}
+
+function buildBurnIntent(options: BurnOptions): BurnIntentPayload {
+  let asset: string | undefined
+  if (options.asset !== undefined) {
+    try {
+      asset = validateAssetIdentifier(options.asset, options.caip2)
+    } catch (err) {
+      throw new BrowserConnectError(
+        'INVALID_REQUEST',
+        err instanceof Error ? err.message : 'Invalid burn asset identifier.',
+      )
+    }
+  }
+  let commitmentHex: string | undefined
+  if (options.commitmentHex !== undefined) {
+    try {
+      commitmentHex = validateCommitmentHex(options.commitmentHex)
+    } catch (err) {
+      throw new BrowserConnectError(
+        'INVALID_REQUEST',
+        err instanceof Error ? err.message : 'Invalid burn commitmentHex.',
+      )
+    }
+  }
+  const allowZero = commitmentHex !== undefined && asset === undefined
+  const rawAmount = options.amountAtoms ?? options.amount ?? (allowZero ? 0n : undefined)
+  const amountAtoms = normalizeAmountAtoms(rawAmount, { allowZero, label: 'Burn' })
+  if (options.memo !== undefined && options.memo.length > MAX_MEMO_CHARS) {
+    throw new BrowserConnectError(
+      'INVALID_REQUEST',
+      `Burn memo must be at most ${MAX_MEMO_CHARS} characters.`,
+    )
+  }
+
+  const intent: BurnIntentPayload = {
+    kind: 'burn',
+    amountAtoms,
+  }
+  if (asset !== undefined) intent.asset = asset
+  if (commitmentHex !== undefined) intent.commitmentHex = commitmentHex
   if (options.memo !== undefined) intent.memo = options.memo
   if (options.orderId !== undefined) intent.orderId = options.orderId
   if (options.expiresAt !== undefined) intent.expiresAt = options.expiresAt
@@ -408,6 +487,16 @@ export function connectWallet(options: ConnectWalletOptions = {}): Promise<Brows
             timeoutMs: payOptions.timeoutMs,
           })
         },
+        burn(burnOptions: BurnOptions): Promise<WalletFulfillIntentResult> {
+          const intent = buildBurnIntent(burnOptions)
+          return fulfillIntentMethod({
+            caip2: burnOptions.caip2,
+            intent,
+            broadcast: burnOptions.broadcast,
+            requestedCustomerInfo: burnOptions.requestedCustomerInfo,
+            timeoutMs: burnOptions.timeoutMs,
+          })
+        },
         fulfillIntent: fulfillIntentMethod,
         close() {
           closeSession('Session closed by client.')
@@ -574,6 +663,29 @@ export async function pay(
   })
   try {
     return await session.pay(options)
+  } finally {
+    session.close()
+  }
+}
+
+/**
+ * One-shot helper: open a stealth `browser-connect/1` session, submit a
+ * native burn intent (`wallet_fulfillIntent` with `kind: "burn"`),
+ * and close the session.
+ */
+export async function burn(
+  options: BurnOptions & ConnectWalletOptions,
+): Promise<WalletFulfillIntentResult> {
+  const session = await connectWallet({
+    timeoutMs: options.timeoutMs,
+    requestTimeoutMs: options.requestTimeoutMs,
+    origin: options.origin,
+    requestedChains: options.requestedChains ?? [options.caip2],
+    targetWindow: options.targetWindow,
+    createMessageChannel: options.createMessageChannel,
+  })
+  try {
+    return await session.burn(options)
   } finally {
     session.close()
   }
