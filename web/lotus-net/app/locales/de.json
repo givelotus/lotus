@@ -129,7 +129,8 @@
     "economicRapture": "Adoptions- & Angebotsmodell",
     "whatIsCrypto": "Was ist Kryptowährung?",
     "mineFree": "Kostenlos minen",
-    "brand": "Marken- & Pressekit"
+    "brand": "Marken- & Pressekit",
+    "guides": "Anleitungen"
   },
   "language": {
     "label": "Sprache",
@@ -3597,6 +3598,41 @@
         "field3Label": "Öffentliche Prüfung",
         "field3Value": "Über Explorer & Chronik überprüfbar"
       }
+    }
+  },
+  "guidesPage": {
+    "metaTitle": "Betreiber-Anleitungen",
+    "metaDescription": "Praxisnahe Anleitungen für XPI-Staking auf Snowstorm, Treasury-Abstimmungen, einen Lotus-Mining-Pool, Solo-Mining und Full Nodes mit Chronik.",
+    "heading": "Betreiber-Anleitungen",
+    "lead": "Praxisnahe Handbücher für Lotus-Infrastruktur: XPI-Staking auf Snowstorm, Abstimmung über die Treasury-Richtlinie, integrierter PPLNS-Mining-Pool, Solo-Mining per GPU oder CPU und Full Nodes mit Chronik.",
+    "categories": {
+      "staking": {
+        "eyebrow": "Snowstorm & Governance",
+        "title": "Staking & Treasury-Abstimmung",
+        "description": "Beteiligen Sie sich mit normalen bestätigten UTXOs an der Sub-Sekunden-Finalität von Snowstorm, delegieren Sie Offline-Master-Keys und konfigurieren Sie die Treasury-Richtlinie."
+      },
+      "mining": {
+        "eyebrow": "Proof of Work",
+        "title": "Mining & Pools",
+        "description": "Betreiben Sie den integrierten PPLNS-Mining-Pool in lotusd oder minen Sie solo mit lotus-miner-cli auf GPU und CPU."
+      },
+      "nodes": {
+        "eyebrow": "Infrastruktur",
+        "title": "Full Nodes & Indexierung",
+        "description": "Betreiben Sie eine validierende lotusd-Node mit integriertem Chronik-Indexer, WebSocket-Streams und Prometheus-Dashboards."
+      }
+    },
+    "bridge": {
+      "heading": "Bereit für eine eigene Node?",
+      "body": "Laden Sie die aktuellen lotusd-Binaries herunter, lesen Sie die Protokollspezifikationen oder tauschen Sie sich in der Lotus-Community mit anderen Betreibern aus.",
+      "getDownloads": "Downloads",
+      "developerDocs": "Entwickler-Doku",
+      "joinCommunity": "Community beitreten"
+    },
+    "article": {
+      "notFound": "Anleitung nicht gefunden",
+      "allGuides": "Alle Anleitungen",
+      "updated": "Aktualisiert"
     }
   }
 }

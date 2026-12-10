@@ -1,0 +1,47 @@
+[
+  {
+    "slug": "staking",
+    "title": "Staking & Snowstorm Validator Guide",
+    "summary": "Stake confirmed XPI from standard UTXOs, delegate an offline master key, run a Snowstorm validator, and collect the 25% coinbase staking reward.",
+    "category": "staking",
+    "audience": "Validators & XPI holders",
+    "updated": "2026-12-10",
+    "readTime": "8 min read"
+  },
+  {
+    "slug": "treasury-voting",
+    "title": "Treasury Address Voting Guide",
+    "summary": "How Snowstorm validators govern the 25% treasury coinbase split, why we recommend keeping the default developer treasury, and how key rotation avoids scheduled hardforks.",
+    "category": "staking",
+    "audience": "Validators & node operators",
+    "updated": "2026-12-10",
+    "readTime": "7 min read"
+  },
+  {
+    "slug": "mining-pool",
+    "title": "Running a Lotus Mining Pool",
+    "summary": "Why Bitcoin Stratum extranonce breaks under Lotus state-root commitments, and how to run the built-in PPLNS pool in lotusd over JSON-RPC and HTTP/SSE.",
+    "category": "mining",
+    "audience": "Pool operators",
+    "updated": "2026-12-10",
+    "readTime": "9 min read"
+  },
+  {
+    "slug": "solo-mining",
+    "title": "Solo Mining Lotus (GPU & CPU)",
+    "summary": "Build lotus-miner-cli from source, benchmark your hardware offline, configure solo or pool mining, and test on regtest or testnet.",
+    "category": "mining",
+    "audience": "Miners",
+    "updated": "2026-12-10",
+    "readTime": "7 min read"
+  },
+  {
+    "slug": "full-node-chronik",
+    "title": "Running a Full Node & Chronik Indexer",
+    "summary": "Network ports, Chronik indexing flags, real-time WebSocket and SSE streams, and Prometheus monitoring with the three Grafana dashboards.",
+    "category": "nodes",
+    "audience": "Node operators & developers",
+    "updated": "2026-12-10",
+    "readTime": "8 min read"
+  }
+]

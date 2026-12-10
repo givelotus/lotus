@@ -129,7 +129,8 @@
     "economicRapture": "Model Adopsi & Pasokan",
     "whatIsCrypto": "Apa itu Mata Uang Kripto?",
     "mineFree": "Tambang Gratis",
-    "brand": "Merek & Kit Media"
+    "brand": "Merek & Kit Media",
+    "guides": "Panduan"
   },
   "language": {
     "label": "Bahasa",
@@ -3597,6 +3598,41 @@
         "field3Label": "Verifikasi publik",
         "field3Value": "Terverifikasi lewat Explorer & Chronik"
       }
+    }
+  },
+  "guidesPage": {
+    "metaTitle": "Panduan Operator",
+    "metaDescription": "Panduan praktis staking XPI di Snowstorm, pemungutan suara treasury, menjalankan pool mining Lotus, solo mining, dan mengoperasikan full node dengan Chronik.",
+    "heading": "Panduan Operator",
+    "lead": "Manual praktis untuk mengoperasikan infrastruktur Lotus: staking XPI di Snowstorm, pemungutan suara kebijakan treasury, menjalankan pool PPLNS, solo mining dengan GPU atau CPU, dan mengoperasikan full node dengan Chronik.",
+    "categories": {
+      "staking": {
+        "eyebrow": "Snowstorm & Tata Kelola",
+        "title": "Staking & Pemungutan Suara Treasury",
+        "description": "Berpartisipasi dalam finalitas subdetik Snowstorm menggunakan UTXO terkonfirmasi biasa, mendelegasikan kunci master offline, dan mengatur kebijakan treasury."
+      },
+      "mining": {
+        "eyebrow": "Proof of Work",
+        "title": "Mining & Pool",
+        "description": "Jalankan pool PPLNS bawaan di lotusd atau lakukan solo mining dengan lotus-miner-cli di GPU dan CPU."
+      },
+      "nodes": {
+        "eyebrow": "Infrastruktur",
+        "title": "Full Node & Pengindeksan",
+        "description": "Operasikan node verifikasi lotusd dengan pengindeks Chronik bawaan, aliran WebSocket, dan dasbor Prometheus."
+      }
+    },
+    "bridge": {
+      "heading": "Siap menjalankan node?",
+      "body": "Unduh biner lotusd terbaru, baca spesifikasi protokol, atau berdiskusi dengan operator lain di komunitas Lotus.",
+      "getDownloads": "Unduhan",
+      "developerDocs": "Dokumentasi pengembang",
+      "joinCommunity": "Gabung komunitas"
+    },
+    "article": {
+      "notFound": "Panduan tidak ditemukan",
+      "allGuides": "Semua panduan",
+      "updated": "Diperbarui"
     }
   }
 }

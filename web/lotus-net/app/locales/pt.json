@@ -129,7 +129,8 @@
     "economicRapture": "Modelo de adoção e oferta",
     "whatIsCrypto": "O que é criptomoeda?",
     "mineFree": "Minere grátis",
-    "brand": "Marca e Kit de Mídia"
+    "brand": "Marca e Kit de Mídia",
+    "guides": "Guias"
   },
   "language": {
     "label": "Idioma",
@@ -3597,6 +3598,41 @@
         "field3Label": "Verificação pública",
         "field3Value": "Verificável via Explorer e Chronik"
       }
+    }
+  },
+  "guidesPage": {
+    "metaTitle": "Guias de operação",
+    "metaDescription": "Guias práticos para staking de XPI no Snowstorm, votação do tesouro, operação de pool de mineração Lotus, mineração solo e nó completo com Chronik.",
+    "heading": "Guias de operação",
+    "lead": "Manuais práticos para operar a infraestrutura do Lotus: staking de XPI no Snowstorm, votação de política do tesouro, pool PPLNS integrado, mineração solo em GPU ou CPU e nó completo com Chronik.",
+    "categories": {
+      "staking": {
+        "eyebrow": "Snowstorm e governança",
+        "title": "Staking e votação do tesouro",
+        "description": "Participe da finalidade em fração de segundo do Snowstorm usando UTXOs confirmados comuns, delegue chaves mestras offline e configure a política do tesouro."
+      },
+      "mining": {
+        "eyebrow": "Prova de trabalho",
+        "title": "Mineração e pools",
+        "description": "Opere o pool PPLNS integrado ao lotusd ou minere solo com lotus-miner-cli em GPU e CPU."
+      },
+      "nodes": {
+        "eyebrow": "Infraestrutura",
+        "title": "Nós completos e indexação",
+        "description": "Opere um nó verificador lotusd com o indexador Chronik integrado, fluxos WebSocket e painéis do Prometheus."
+      }
+    },
+    "bridge": {
+      "heading": "Pronto para operar um nó?",
+      "body": "Baixe os binários mais recentes do lotusd, consulte as especificações do protocolo ou tire dúvidas com outros operadores na comunidade Lotus.",
+      "getDownloads": "Downloads",
+      "developerDocs": "Documentação para desenvolvedores",
+      "joinCommunity": "Entrar na comunidade"
+    },
+    "article": {
+      "notFound": "Guia não encontrado",
+      "allGuides": "Todos os guias",
+      "updated": "Atualizado em"
     }
   }
 }

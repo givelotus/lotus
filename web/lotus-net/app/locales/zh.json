@@ -129,7 +129,8 @@
     "economicRapture": "采用与供给模型",
     "whatIsCrypto": "什么是加密货币？",
     "mineFree": "免费挖矿",
-    "brand": "品牌与媒体资料包"
+    "brand": "品牌与媒体资料包",
+    "guides": "指南"
   },
   "language": {
     "label": "语言",
@@ -3597,6 +3598,41 @@
         "field3Label": "公开验证",
         "field3Value": "可通过 Explorer 与 Chronik 验证"
       }
+    }
+  },
+  "guidesPage": {
+    "metaTitle": "运维指南",
+    "metaDescription": "面向 Lotus 运维人员的实用指南：Snowstorm 质押 XPI、国库投票、运行矿池、独立挖矿以及部署带 Chronik 索引器的全节点。",
+    "heading": "运维指南",
+    "lead": "Lotus 基础设施实操手册：在 Snowstorm 上质押 XPI、参与国库策略投票、运行内置 PPLNS 矿池、使用 GPU 或 CPU 独立挖矿，以及运行带 Chronik 的全节点。",
+    "categories": {
+      "staking": {
+        "eyebrow": "Snowstorm 与治理",
+        "title": "质押与国库投票",
+        "description": "使用普通已确认 UTXO 参与 Snowstorm 亚秒级最终确认，通过离线主密钥委托保障安全，并配置国库策略。"
+      },
+      "mining": {
+        "eyebrow": "工作量证明",
+        "title": "挖矿与矿池",
+        "description": "运行 lotusd 内置的 PPLNS 矿池，或使用 lotus-miner-cli 在 GPU 和 CPU 上独立挖矿。"
+      },
+      "nodes": {
+        "eyebrow": "基础设施",
+        "title": "全节点与索引",
+        "description": "运行自主验证的 lotusd 节点，启用进程内 Chronik 索引器、WebSocket 推送和 Prometheus 监控面板。"
+      }
+    },
+    "bridge": {
+      "heading": "准备好运行节点了吗？",
+      "body": "下载最新的 lotusd 二进制文件、查阅协议规范，或在 Lotus 社区与其他节点运维者交流。",
+      "getDownloads": "下载",
+      "developerDocs": "开发者文档",
+      "joinCommunity": "加入社区"
+    },
+    "article": {
+      "notFound": "未找到该指南",
+      "allGuides": "全部指南",
+      "updated": "更新于"
     }
   }
 }
