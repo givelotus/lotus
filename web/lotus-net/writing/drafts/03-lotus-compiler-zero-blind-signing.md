@@ -1,39 +1,51 @@
 # Ending Blind Signing: Inside the Lotus Smart-Contract Compiler (Edition 2026.3)
 
-Ask anyone who has used DeFi on Ethereum what the scariest moment in crypto is, and they will give you the same answer: clicking **"Confirm"** in a wallet popup that shows a wall of meaningless hexadecimal calldata (`0xa9059cbb000000...`).
+You click "Swap" on a DeFi site. Your wallet pops up and asks you to sign `0xa9059cbb0000000000000000...`.
 
-That is called **blind signing**. Billions of dollars have been drained from ordinary users because wallets literally cannot prove what an arbitrary smart contract will do when executed. Meanwhile, on traditional UTXO chains like Bitcoin Cash, smart contracts avoided some EVM pitfalls—but at a brutal cost to developer usability. Writing a real application meant hand-rolling raw UTXO selection, manual sighash preimages, and brittle client-side transaction builders from scratch.
+You have no idea what those bytes do. Your wallet has no idea either. You click **Confirm** anyway and hope the website wasn't compromised five minutes ago.
 
-We built the **Lotus Compiler** ([`@givelotus/compiler`](https://www.npmjs.com/package/@givelotus/compiler)) to solve both problems at once: **expressive smart contracts that are a joy to write and impossible to blind-sign.**
+That is **blind signing**. It has drained billions of dollars from ordinary people, and the industry treats it like weather.
 
-## Static Compute Budgets, Not Unpredictable Gas Auctions
+Meanwhile, traditional UTXO chains like Bitcoin Cash avoided some of the EVM's worst traps, then fell into the opposite ditch. Even with real smart-contract opcodes on-chain, building an actual application is miserable. Developers end up hand-rolling raw UTXO selection, manual sighash preimages, and brittle client-side transaction builders from scratch. Powerful opcodes that nobody can safely wire into an app might as well not exist.
 
-Every Lotus contract compiles down to a clean, deterministic stack VM with **static compute-unit (`cu`) bounds**. Before a transaction ever hits the network, both the compiler and your wallet know its exact execution cost—eliminating out-of-gas failures where you pay fees for a transaction that reverts.
+We built the **Lotus Compiler** ([`@givelotus/compiler`](https://www.npmjs.com/package/@givelotus/compiler)) because both failure modes are unacceptable. Smart contracts should be clean to write and impossible to blind-sign.
 
-Each contract compiles into a multi-branch MAST covenant (`lotus/contract-artifact/2`), so only the branch you actually execute is ever revealed on-chain. Unused recovery paths or governance branches stay private and cost zero bytes.
+## Static Compute Budgets, Zero Out-of-Gas Reverts
 
-## Design by Contract: Consensus Checks *and* Wallet Checks
+Every Lotus contract compiles to a deterministic stack VM with **static compute-unit (`cu`) bounds**. Loops are bounded. Nesting depth is capped at two.
 
-In **Edition `2026.3`**, we brought D-style **Design by Contract (DbC)** directly into the Lotus language:
+Before a transaction ever leaves your device, the compiler and the node compute its exact upper-bound execution cost in a single pass over the syntax tree. There is no runtime "out of gas" revert that burns your fee and leaves you empty-handed.
 
-- **`invariant` / `in` / `out`:** Consensus-enforced preconditions, postconditions, and contract-wide invariants compiled directly into on-chain VM bytecode.
-- **`wallet invariant` / `wallet in` / `wallet out`:** Guarantees that do **not** bloat on-chain block space—instead, the compiler emits them into a deterministic `artifact.semantics` section (`lotus/contract-semantics/1`) with compiled VM bytecode and structured IR.
+Every contract compiles into a multi-branch MAST covenant (`lotus/contract-artifact/2`). Only the branch you actually execute ever touches the blockchain. Unused recovery paths and emergency branches stay private and cost zero bytes.
 
-Why does that matter? Because a wallet like Vase runs `prepareContractCall()` and executes every `wallet` check locally before showing you the confirmation screen. Instead of asking you to trust a website's UI, your wallet independently verifies:
+## Design by Contract: On-Chain Rules and Wallet Rules
 
-- Exact XPI and native token amounts leaving your keys
-- Exact outputs and tokens returning to you
-- Exact maximum network fee
-- Every declared contract guarantee (`walletChecks`) passing locally
+In **Edition `2026.3`**, we brought D-style **Design by Contract** straight into the Lotus language. We split guarantees into two explicit layers:
+
+- **Consensus checks (`invariant`, `in`, `out`):** Preconditions, postconditions, and contract-wide invariants compiled directly into on-chain VM bytecode. Nodes enforce them on every spend.
+- **Wallet checks (`wallet invariant`, `wallet in`, `wallet out`):** Guarantees that do not waste a single byte of block space. The compiler emits them into a deterministic `artifact.semantics` section (`lotus/contract-semantics/1`) with compiled VM bytecode and structured IR.
+
+This is not cosmetic. When a site asks Vase to interact with a contract, Vase runs `prepareContractCall()` and executes every `wallet` check locally before showing you a button.
+
+You do not trust the website's UI. Your wallet independently proves four things before your key touches anything:
+
+- The exact XPI and native tokens leaving your wallet.
+- The exact outputs and tokens coming back to you.
+- The exact maximum network fee.
+- Every declared contract guarantee passing locally.
+
+If the website lies, the wallet catches it.
 
 ## Machine-Readable Provenance
 
-Real financial software evolves over time—auditors, wallets, and automated tools need to know *why* a contract changed and what environmental assumptions it relies on.
+Real financial code gets upgraded. Auditors, wallets, and automated tools need to know *why* a contract changed and what assumptions it rests on.
 
-Edition `2026.3` introduces structured `///` provenance annotations (`@entity`, `@supersedes`, `@intent`, `@assumption`) compiled straight into the artifact alongside optional BIP-340 cryptographic attestations (`lotus/contract-attestation/1`). External diff and audit tools can compare two versions of a contract, track its lineage across upgrades, and immediately flag if a declared guarantee or environmental assumption changed—even when a single line of code looks innocent.
+Edition `2026.3` compiles structured `///` provenance annotations (`@entity`, `@supersedes`, `@intent`, `@assumption`) directly into the artifact alongside optional BIP-340 attestations (`lotus/contract-attestation/1`). Diff tools can trace a contract's lineage across versions and flag the exact moment a guarantee or environmental assumption shifts, even when the source diff looks harmless.
 
-## Try It in Your Browser Right Now
+## Verify It Yourself in Ten Seconds
 
-You do not need to install a toolchain to verify any of this. Our browser-safe compiler bundle (`@givelotus/compiler/browser`) powers the live **[Lotus Contract Playground](https://lotus.net/developers/playground/)**, where you can edit, compile, and inspect MAST branch roots, compute budgets, and Design-by-Contract semantics in real time.
+You do not need to install a compiler to check this. The browser-safe bundle (`@givelotus/compiler/browser`) runs live inside the **[Lotus Contract Playground](https://lotus.net/developers/playground/)**. Edit a contract, hit compile, and inspect the MAST branch roots, static compute budgets, and Design-by-Contract semantics right in your tab.
+
+Blind signing is not an unavoidable law of crypto. It is a design failure. We fixed it at the compiler.
 
 *Install `@givelotus/compiler` (`v0.3.0`) from npm or read the [Lotus Language Specification](https://lotus.net/developers/specs/lotus-language/).*
