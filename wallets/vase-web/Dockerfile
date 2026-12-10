@@ -21,7 +21,7 @@ RUN chmod 0755 /app /app/wallets /app/wallets/vase-web scripts src \
     && chmod -R a+rX /app/sdk
 USER node
 RUN node --check scripts/live-server.mjs && node --check scripts/lab-node.mjs \
-    && node --check scripts/shared-account-proxy.mjs && node --check scripts/branch-query.mjs && node --check scripts/private-node-relay.mjs && node --check scripts/chronik-ws-proxy.mjs && node --check scripts/mining-proxy.mjs && node -e "import('./scripts/mining-proxy.mjs'); import('./scripts/lab-node.mjs')" && test -r dist-live/index.html
+    && node --check scripts/shared-account-proxy.mjs && node --check scripts/branch-query.mjs && node --check scripts/private-node-relay.mjs && node --check scripts/chronik-ws-proxy.mjs && node --check scripts/mining-proxy.mjs && node -e "import('./scripts/mining-proxy.mjs'); import('@givelotus/chronik-client')" && test -r dist-live/index.html
 EXPOSE 8080
 CMD ["node", "scripts/live-server.mjs"]
 
