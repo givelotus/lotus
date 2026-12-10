@@ -59,7 +59,7 @@ try {
   // collides with Lotus account entries in 1Password / Apple Passwords.
   assert.equal(await first.locator('#vase-username').count(), 0);
   assert.equal(await first.locator('#vase-password').getAttribute('name'), 'local-vault-passphrase');
-  assert.equal(await first.locator('#vase-password').getAttribute('autocomplete'), 'off');
+  assert.equal(await first.locator('#vase-password').getAttribute('autocomplete'), 'new-password');
   await fillPassword(first);
   await first.getByLabel('Confirm password').fill(pass);
   await button(first, 'Protect wallet').click();
