@@ -187,6 +187,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
       expiryBlocks: 100,
       note: 'For Alice',
       recipientLabel: 'Alice',
+      serverOrigin: '',
       storage,
     });
 
@@ -352,6 +353,7 @@ test('4-digit PIN encryption, theme parsing, wrong-PIN rejection, and History no
       note: 'Gong Xi Fa Cai!',
       theme: 'red-envelope',
       pin: '1357',
+      serverOrigin: '',
       storage: senderStorage,
     });
     assert.equal(created.pin, '1357');
