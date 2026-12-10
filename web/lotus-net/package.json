@@ -12,7 +12,7 @@
     "test:citizens-edge": "node --test edge/member-edge.test.mjs scripts/install-citizens-edge.test.mjs",
     "predev": "npm run prepare:site",
     "prebuild": "npm run prepare:site",
-    "prepare:site": "node scripts/check-i18n.mjs && node scripts/brand-kit.mjs && node scripts/precalc-sim-presets.mjs && node scripts/specs.mjs && node scripts/writing.mjs && node scripts/releases.mjs && node scripts/updates.mjs --feed",
+    "prepare:site": "node scripts/ensure-compiler.mjs && node scripts/check-i18n.mjs && node scripts/brand-kit.mjs && node scripts/precalc-sim-presets.mjs && node scripts/specs.mjs && node scripts/writing.mjs && node scripts/releases.mjs && node scripts/updates.mjs --feed",
     "precalc:sim": "node scripts/precalc-sim-presets.mjs",
     "email:draft": "node scripts/updates.mjs --email",
     "email:brevo-draft": "node scripts/updates.mjs --brevo-draft",
