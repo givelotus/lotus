@@ -699,9 +699,9 @@
       "title": "Adaptive na Proof-of-Work at Patakarang Pananalapi",
       "authors": "Shammah Chancellor · Bersyon 1.3 · Disyembre 2026",
       "thesisLabel": "Pangunahing tesis:",
-      "thesis": "Ang paglalabas ng coin na tumutugon sa mining work na sinusukat laban sa sarili nitong dalawang-taong average, kasabay ng pagsunog ng bayarin, ay nagpapahupa sa mga biglaang pagbabago sa supply nang hindi umaasa sa mga panlabas na price oracle.",
+      "thesis": "Inaayos ng Lotus ang pag-isyu ng bagong barya batay sa trabaho sa pagmimina kumpara sa sarili nitong dalawang-taong average, at sinusunog ang bahagi ng bawat bayarin. Pinapahina nito ang mga supply shock nang on-chain nang hindi umaasa sa anumang panlabas na price feed.",
       "resultLabel": "Pangunahing resulta:",
-      "result": "Idinagdag ng Bersyon 1.3 ang gumagalaw na batayan para sa mining work at ang mga natuklasan sa simulation. May hangganan ang tail na gantimpala nang walang sapilitang pagputol, at ang 100× na pag-angat sa husay ng hardware ay gumagalaw lang nang mga 2% sa pangmatagalang presyo sa simulation, samantalang sa nakapirming batayan ay bumagsak ito sa ikasampung bahagi.",
+      "result": "Ipinapakilala ng Bersyon 1.3 ang moving work reference kasama ang buong resulta ng simulasyon. Nananatiling kontrolado ang tail issuance nang walang artipisyal na pagputol, at ang 100× na pagtalon sa husay ng mining hardware ay nagbabago lang ng simuladong pangmatagalang presyo nang halos 2%, kumpara sa sampung-beses na pagbagsak sa fixed reference.",
       "readPdf": "Basahin ang PDF (EN, v1.3)",
       "translation": "{language} (PDF)",
       "infographic": "Tingnan sa mga larawan"
@@ -710,13 +710,13 @@
   "raptureInfographic": {
     "eyebrow": "Lotus · ang disenyo ng pananalapi sa mga larawan",
     "title": "Modelo ng Adopsyon at Suplay",
-    "sub": "Matatag at walang-pahintulot na salapi na maaaring kitain ng kahit sino bago pa magising ang mundo—dahan-dahang lumalago, saka sabay-sabay na sumasabog.",
+    "sub": "Bukas na perang puwede mong minahin sa bahay bago pa pumasok ang malalaking manlalaro. Mabagal ang pag-usad ng paggamit nang ilang taon, tapos sabay-sabay na sumisirit.",
     "open": "Tingnan nang full screen",
     "highlight": {
-      "free": "Magmina sa sarili mong computer bago dumating ang mga ASIC.",
-      "act": "Mag-mine nang maaga. Magbayaran sa kapitbahayan. Isama ang lahat ng kakilala mo.",
-      "body": "Walang pre-mine, walang VC, walang tagabantay. Sa ngayon, maaaring minahin ang Lotus sa karaniwang computer bago dumating ang mga dedikadong ASIC—kaya halos libre itong makuha nang hindi dumadaan sa exchange. Magmina nang maaga, bumuo ng mga lokal na ikot, at hawakan ang panimulang suplay habang umaangat ang Lotus.",
-      "disclaimer": "Mga simulasyon ito, hindi payong pinansyal o garantiya ng kita.",
+      "free": "Magmina sa sarili mong computer bago dumating ang mga dedikadong ASIC.",
+      "act": "Magmina ng kaunti sa sarili mong makina, magpadala ng kaunti sa mga kapitbahay, at hikayatin ang mga tao sa paligid mo na gamitin ito.",
+      "body": "Pumapasok sa sirkulasyon ang XPI sa pamamagitan lang ng Proof-of-Work, walang pre-mine at walang parte para sa VC. Sa ngayon puwede kang magmina ng Lotus sa karaniwang computer sa bahay bago dumating ang mga custom na ASIC, kaya barya lang ang gastos para makuha ang mga unang barya mo at hindi mo na kailangan ng account sa exchange. Magmina nang maaga, gumastos nang lokal kasama ang mga kaibigan, at itabi ang bahagi ng bootstrap supply habang lumalaki ang network.",
+      "disclaimer": "Mga pang-edukasyong simulasyong pang-ekonomiya lamang. Walang anumang payong pinansyal o pangako ng kita rito.",
       "startCta": "Magsimulang magmina →",
       "shareCta": "Ibahagi ang pahinang ito",
       "shared": "Nakopya ang link!"
@@ -728,26 +728,26 @@
       "about": "≈ {value}"
     },
     "stats": {
-      "reserve": "XPI para sa mga maagang kalahok. Kalahati ang naibibigay sa unang labing-isang taon.",
-      "window": "kung kailan pinakamadalas dumating ang tipping point sa mga simulation.",
-      "before": "halaga ng isang XPI bago umabot sa unang isang milyong tao (< {usd} sa 2026 USD).",
-      "after": "kung saan pumapanatag ang tunay na halaga (≈ {usd} sa 2026 USD; tumataas ang nominal na USD habang may implasyon)."
+      "reserve": "XPI na nakalaan para sa mga maagang minero, kung saan kalahati ang ibinabayad sa unang labing-isang taon.",
+      "window": "kung kailan karaniwang nagsisimula ang bugso ng paggamit sa mga ginawang simulasyon.",
+      "before": "tinatayang halaga ng isang XPI bago umabot sa isang milyong tao ang gumagamit ng network (< {usd} sa 2026 USD).",
+      "after": "kung saan pumapantay ang lakas ng pagbili sa kilowatt-hours (≈ {usd} sa 2026 USD, bagama't patuloy na tumataas ang halaga sa dolyar habang bumabagsak ang halaga ng fiat)."
     },
     "adoption": {
       "title": "Paggamit: dahan-dahan, saka sabay-sabay",
       "early": "Maaga ({year})",
       "typical": "Karaniwan ({year})",
       "late": "Huli ({year})",
-      "note": "Mga taong mababayaran mo o makakapagbayad sa iyo. Tuldok: ang tipping point.",
-      "alt": "Line chart ng mga taong gumagamit ng Lotus sa tatlong simulated na senaryo. Bawat linya ay nananatiling malapit sa zero nang ilang taon, tapos umaakyat sa loob ng ilang taon hanggang humigit-kumulang {users} katao. Ang tipping point ay tumatama sa {early}, {typical} o {late}."
+      "note": "Mga taong puwede mong bayaran o puwedeng magbayad sa iyo. Ipinapakita ng tuldok kung saan sumisirit ang paggamit.",
+      "alt": "Tsart na nagpapakita kung ilang tao ang gumagamit ng Lotus sa tatlong simuladong landas. Nananatiling malapit sa zero ang tatlong kurba sa loob ng maraming taon bago sumirit patungong {users} tao, na pumipitik sa {early}, {typical}, o {late}."
     },
     "price": {
       "title": "Halaga ng isang XPI habang lumilipad ang paggamit",
       "early": "Maaga",
       "typical": "Karaniwan",
       "late": "Huli",
-      "note": "Sinusukat sa AVU (1 AVU = 1 kWh ≈ {rate} sa 2026 USD). Kasama ang fee burns at konserbatibong 0–0.5%/taon na boluntaryong burn, pumapanatag malapit sa {avu} ({usd} sa 2026 USD); sa 1–2%/taon na boluntaryong burn, lumalapit sa zero o nagiging deflationary ang net inflation. Bawat hakbang pataas ay sampung beses ng nauna.",
-      "alt": "Line chart ng kunwang tunay na halaga ng isang XPI sa AVU, sa eskalang sampung beses ang bawat hakbang. Nagsisimula itong mas mababa sa {start}, umaabot sa humigit-kumulang {tip} sa karaniwang tipping point, tumataas malapit sa {peak}, at pumapanatag malapit sa {settle}."
+      "note": "Nakapresyo sa AVU (1 AVU = 1 kWh ≈ {rate} sa 2026 USD). Kasama rito ang pagsunog ng bayarin at konserbatibong 0 hanggang 0.5%/taon na boluntaryong pagsunog, na pumapantay malapit sa {avu} ({usd} sa 2026 USD). Sa 1 hanggang 2%/taon na boluntaryong pagsunog, lumalapit sa zero o nagiging deflationary ang netong pag-isyu. Bawat hakbang ng grid ay dumodoble ng sampung beses.",
+      "alt": "Tsart ng simuladong lakas ng pagbili ng XPI sa AVU sa log scale kung saan bawat hakbang ay sampung beses ang laki. Nagsisimula ang isang XPI nang mas mababa sa {start} at umaabot sa halos {tip} sa karaniwang pag-arangkada. Mula roon ay umaakyat ito sa rurok malapit sa {peak} bago pumantay sa bandang {settle}."
     },
     "inflation": {
       "title": "Nominal na presyo sa USD sa implasyon at hyperinflation",
@@ -755,14 +755,14 @@
       "moderate": "3%/taon (makasaysayang USD)",
       "high": "8%/taon (mataas na implasyon)",
       "hyper": "50%/taon (hyperinflation)",
-      "note": "Karaniwang landas sa nominal na US dollars. Nananatiling nakaangkla ang tunay na halaga malapit sa {avu}, habang itinataas ng implasyon ang presyo sa dolyar—at lampas sa tsart sa hyperinflation.",
-      "alt": "Line chart ng karaniwang presyo ng XPI sa nominal na US dollars sa apat na senaryo ng implasyon. Sa ika-40 taon ito ay humigit-kumulang {real} sa 0%, {moderate} sa 3%, {high} sa 8%, at {hyper} sa 50% bawat taon, habang nananatiling malapit sa {avu} ang tunay na halaga."
+      "note": "Karaniwang landas na nakapresyo sa nominal na US dollars. Matatag ang lakas ng pagbili malapit sa {avu}, habang itinutulak pataas ng implasyon ng dolyar ang nominal na presyo at inilalampas ito ng hyperinflation sa tsart.",
+      "alt": "Tsart ng karaniwang nominal na presyo sa US dollar ng isang XPI sa apat na landas ng implasyon. Pagsapit ng taon 40, umaabot ito sa halos {real} sa 0%, {moderate} sa 3%, {high} sa 8%, at {hyper} sa 50% bawat taon, habang nananatiling malapit sa {avu} ang lakas ng pagbili sa enerhiya."
     },
     "avu": {
       "title": "Ano ang AVU?",
       "eq": "1 AVU = 1 kWh ng kuryente.",
-      "def": "Ang Arbitrary Value Unit (≈ {rate} sa 2026 USD) ay ang pangunahing yunit ng halaga sa ekonomiya sa ilalim ng lahat ng iba pang produkto, na nagtatakda ng halaga ng pera batay sa pisikal na enerhiya sa halip na lumulobong fiat currency.",
-      "why": "Kayang mag-imprenta ng dolyar ang mga bangko sentral, pero hindi ng kilowatt-hours. Inaangkla ng adaptive PoW policy ng Lotus ang tunay na purchasing power sa AVU—kaya kahit sa matinding implasyon o hyperinflation, nananatili ang halagang pang-enerhiya ng XPI habang tumataas ang nominal na presyo nito sa USD.",
+      "def": "Ang Arbitrary Value Unit (halos {rate} sa 2026 USD) ay nagpepresyo ng pera sa kilowatt-hours ng kuryente sa halip na sa bumababang papel na fiat. Bawat pisikal na produkto ay nangangailangan ng enerhiya upang gawin, kaya ang kilowatt-hours ay isang tapat at matigas na panukat.",
+      "why": "Nag-iimprenta ng dolyar ang mga sentral na bangko tuwing hinihingi ng pulitika, pero walang makapag-iimprenta ng isang kilowatt-hour. Ikinakabit ng Lotus ang adaptive Proof-of-Work supply nito sa pisikal na enerhiya sa AVU. Kahit lumala ang implasyon o bumagsak ang mga fiat currency, pinapanatili ng XPI ang lakas ng pagbili nito sa enerhiya habang tumataas ang presyo nito sa dolyar.",
       "tableCaption": "Pumapanatag na presyo bawat XPI sa Taon 40 (2067)",
       "colScenario": "Implasyon ng USD",
       "colAvu": "Tunay (AVU)",
@@ -781,20 +781,20 @@
       "bootstrap": "Bootstrap: ang maagang pamamahagi",
       "tail": "Tail: bayad sa seguridad, panghabambuhay",
       "half": "Naibigay na ang kalahati ng reserba",
-      "note": "XPI bawat block. Ipinamamahagi ng bootstrap ang {reserve} XPI sa mga maagang kalahok.",
-      "alt": "Area chart ng XPI na ibinabayad bawat block. Nagsisimula ang bootstrap sa mga {first} XPI bawat block at nangangalahati halos tuwing labing-isang taon. Nananatili ang tail sa {tail} XPI bawat block."
+      "note": "XPI na inilalabas bawat block. Inilalagay ng bootstrap reserve ang {reserve} XPI sa kamay ng mga maagang kalahok.",
+      "alt": "Area chart ng XPI na ibinabayad bawat block sa paglipas ng panahon. Nagsisimula ang bootstrap rewards sa bandang {first} XPI bawat block at nahahati sa kalahati halos tuwing labing-isang taon, habang nananatili ang tail sa {tail} XPI bawat block."
     },
     "leap": {
       "title": "Hindi kayang palabnawin ng chip breakthrough ang hawak ng mga may-ari",
       "moving": "Gumagalaw na batayan (tinanggap)",
       "fixed": "Nakapirming batayan (pinalitan)",
       "event": "Nagiging 100× na mas mahusay ang mga chip",
-      "note": "Presyo pagkatapos ng 100× na lukso ng chip, bilang bahagi ng presyo kung wala ito.",
-      "alt": "Line chart ng simulated na presyo matapos maging 100 beses na mas mahusay ang mga chip, bilang bahagi ng presyo kung wala ang luksong iyon. Sa gumagalaw na batayan, nananatili ito malapit sa {moving}. Sa nakapirming batayan, bumabagsak ito sa mga {fixed}."
+      "note": "Simuladong presyo ng XPI matapos ang 100× na pagtalon sa husay ng chip, na ipinapakita bilang bahagi ng baseline na presyo kung wala ang pagtalong iyon.",
+      "alt": "Line chart na nagkukumpara sa simuladong presyo ng XPI matapos maging 100 beses na mas mahusay ang mga mining chip, bilang bahagi ng presyo nang walang pagtalong iyon. Sa moving reference nananatili itong malapit sa {moving}, samantalang sa lumang fixed reference bumabagsak ito sa halos {fixed}."
     },
     "loop": {
       "label": "Ang ikot na nagpapakain sa sarili",
-      "centre": "Tipping point",
+      "centre": "Paglipad",
       "centreBody": "pinapakain ng ikot ang sarili",
       "step1": {
         "title": "Unang balanse",
@@ -829,28 +829,28 @@
         "name": "Siklab",
         "when": "{from} hanggang {to}",
         "point1": "Isang milyong tao, tapos sampu, tapos isandaan",
-        "point2": "Lumalampas ang tunay na halaga sa {first} ({firstUsd}), pagkatapos ay {second} ({secondUsd}) sa 2026 USD"
+        "point2": "Lumalampas ang lakas ng pagbili sa {first} ({firstUsd}), saka sa {second} ({secondUsd}) sa 2026 USD"
       },
       "rapture": {
         "name": "Arangkada",
         "when": "bandang {year}",
-        "point1": "{users} katao sa tipping point",
-        "point2": "Halaga na {price} at umaakyat; tuktok malapit sa {peak} makalipas ang humigit-kumulang {years} taon"
+        "point1": "{users} tao ang aktibo habang sumisirit ang paglago",
+        "point2": "Umaabot sa {price} sa pag-arangkada, saka umaakyat sa rurok malapit sa {peak} halos {years} taon pagkatapos"
       },
       "settle": {
         "name": "Pagpirmi",
         "when": "Ang mga sumunod na dekada",
-        "point1": "Nananatili ang tunay na halaga malapit sa {price} ({usd} sa 2026 USD)",
-        "point2": "Humupa na ang bootstrap; pinapanatili ng tail ang matatag na halaga ng AVU habang tumutulong sa pagpondo ng seguridad"
+        "point1": "Pumapantay ang lakas ng pagbili malapit sa {price} ({usd} sa 2026 USD)",
+        "point2": "Unti-unting humuhupa ang bootstrap issuance habang pinapanatili ng tail ang halagang AVU at pinopondohan ang tuloy-tuloy na seguridad"
       }
     },
     "foot": {
-      "lead": "Mga simulation, hindi payong pampinansyal.",
-      "body": "Mga senaryo ng modelo batay sa mga panuntunan sa paglalabas ng coin na tinanggap noong Disyembre 5, 2026. Mga kalahati ng mga landas na katamtaman ang paglaganap at ikasampung bahagi ng mabibilis ang hindi kailanman umaabot sa tipping point; hindi iginuhit ang mga iyon."
+      "lead": "Mga simulasyong pang-ilustrasyon, para sa edukasyon lamang.",
+      "body": "Mga senaryong hinubog sa ilalim ng mga patakaran sa pag-isyu na tinanggap noong 5 Disyembre 2026. Halos kalahati ng mga banayad na takbo at ikasampung bahagi ng mga mabilis na takbo ay hindi kailanman nakakalipad. Hindi isinama sa mga tsart ang mga takbong hindi lumipad."
     },
     "page": {
       "title": "Modelo ng Adopsyon at Suplay",
-      "description": "Ang disenyong pananalapi ng Lotus sa mga larawan: interactive na adopsyon ng mga sambahayan, paglabas ng suplay na nakabatay sa trabaho, at kung bakit maayos na umaangkop ang zero-premine Proof-of-Work nang walang komite ng bangko sentral. Mga simulation na pang-edukasyon, hindi payong pinansyal.",
+      "description": "Ang disenyong pang-salapi ng Lotus sa larawan: paggamit sa mga tahanan, pag-isyung nakaangkla sa trabaho, at kung paano umaangkop ang zero-premine Proof-of-Work nang walang komite ng sentral na bangko. Mga simulasyong pang-edukasyon lamang.",
       "back": "Bumalik sa Mga Lab at Pananaliksik",
       "enterFullscreen": "Pumasok sa full screen",
       "exitFullscreen": "Lumabas sa full screen",
@@ -863,7 +863,7 @@
     },
     "safetyNet": {
       "title": "Pandaigdigang monetary safety net:",
-      "body": "Kapag humina ang dolyar ng US, gumagalaw din ang mga salaping nakatali sa utang. Dinisenyo ang Lotus bilang malayang Proof-of-Work backup na maaaring hawakan at gastusin nang walang pahintulot."
+      "body": "Kapag dumulas ang US dollar, nadudulas din ang mga salaping nakaangkla sa utang tulad ng euro, yuan, at ruble. Binuo namin ang Lotus bilang alternatibong Proof-of-Work sa labas ng sistemang iyon ng utang upang makapag-ipon at makagastos ang kahit sino nang hindi humihingi ng pahintulot."
     },
     "live": {
       "title": "Live 21-path reflexive monetary simulation (i-hover ang chart para sa mga halaga)",
@@ -874,7 +874,7 @@
       "kpiUsers": "Pandaigdigang Gumagamit",
       "kpiPrice": "Presyo ng XPI (AVU)",
       "kpiTown": "Bahagi ng 1B Target",
-      "townAria": "Live na 150-agent adoption grid",
+      "townAria": "Live na grid ng paggamit ng 150 simuladong ahente sa kapitbahayan",
       "kpiGlobalShare": "Bahagi ng 7B Populasyon",
       "noTipShort": "Walang tipping",
       "noTipBadge": "Walang global tipping sa 60 taon",
@@ -1151,21 +1151,21 @@
   },
   "stickersPage": {
     "metaTitle": "Napi-print na mga QR Sticker ng Lotus (XPI)",
-    "metaDescription": "Mag-print ng libreng papel ng 24 na na-scan na QR sticker ng Lotus (XPI)—anim na high-contrast na disenyo para sa mga laptop, tindahan, at lokal na pagtitipon.",
+    "metaDescription": "Mag-print ng libreng pahina ng 24 na mai-scan na QR sticker ng Lotus (XPI) na may anim na high-contrast na disenyo para sa mga laptop, bintana ng tindahan, at lokal na pagtitipon.",
     "backToCommunity": "← Bumalik sa Komunidad",
     "heading": "Napi-print na mga QR sticker ng Lotus",
-    "lead": "Ilagay ang Lotus (XPI) sa totoong mundo—bawat sticker ay may na-scan na QR code na direktang nagbubukas sa lotus.net, ginawa para sa mga laptop, tindahan, at lokal na pagtitipon.",
-    "instructions": "Pumili ng halong disenyo o 24× ng iisang disenyo (tulad ng badge sa tindahan), i-print sa 100% na sukat sa sticker paper, at gupitin sa mga tuldok-tuldok na linya.",
+    "lead": "Ilagay ang Lotus (XPI) kung saan ito talaga nakikita ng mga tao. Bawat sticker ay may mai-scan na QR code direkta sa lotus.net, akma sa sukat para sa mga laptop, bintana ng tindahan, at lokal na pagtitipon.",
+    "instructions": "Pumili ng halong pahina o 24 na kopya ng isang disenyo (tulad ng badge sa harap ng tindahan), i-print sa 100% scale sa sticker paper, at gupitin sa putol-putol na linya.",
     "packLabel": "Layout ng sticker sheet",
     "packAriaLabel": "Piliin ang layout ng sticker sheet",
     "printButton": "I-print ang 24-sticker sheet",
-    "mixedPackOption": "Halong Pack — 4× ng lahat ng 6 na disenyo (24 na sticker)",
+    "mixedPackOption": "Halong Pack: 4× ng lahat ng 6 na disenyo (24 stickers)",
     "singlePackOption": "24× \"{headline}\"",
     "designs": {
       "moneyWeMake": "Ang pera ay kung ano ang ginagawa natin dito.",
       "nobodyPrinter": "Walang may kontrol sa imprenta.",
       "acceptedHere": "Tumatanggap ng Lotus (XPI) Dito",
-      "digitalCash": "Digital na pera. Walang bangko. Walang bulag na pagpirma.",
+      "digitalCash": "Peer-to-peer na cash. Malinaw na pagpirma, sarili mong susi.",
       "givingNotDumping": "Nagsimula sa pamimigay, hindi sa pagbebenta.",
       "honestMoney": "I-scan para sa tapat na pera."
     },
@@ -1177,7 +1177,7 @@
     "qrAriaLabel": "QR code para sa {url}",
     "cta": {
       "heading": "Handa ka nang ibahagi ang Lotus sa inyong lugar?",
-      "body": "Subukan ang bayad sa XPI sa Vase Web, mag-print ng mga flyer para sa iyong komunidad, o makipag-ugnayan sa mga tagapagtayo sa buong Lotusia.",
+      "body": "Subukan ang mabilis na bayad ng XPI sa Vase Web, kumuha ng mga flyer para sa kapitbahayan na puwedeng ipa-photocopy, o batiin ang mga builder sa buong Lotusia.",
       "getStarted": "Magsimula",
       "backToCommunity": "Bumalik sa Komunidad"
     }
@@ -1951,24 +1951,24 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Mga pang-arkibong software release, checksum, at espesipikasyon ng protocol para sa Lotus Legacy (Lotus v1).",
+    "metaDescription": "Arsibo ng mga node release, SHA-256 checksum, at mga v1 protocol spec para sa Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Abiso ng arkibo",
       "strong": "Pang-arkibong dokumentasyon:",
-      "text": "Tinitingnan mo ang arkibo ng Lotus Legacy (v1). Gumagawa ng bago? Pumunta sa",
+      "text": "Nasa arsibo ka ng Lotus Legacy (v1). Nagsisimula ng bago? Pumunta sa",
       "or": "o"
     },
     "heading": "Lotus Legacy",
-    "lead": "Archival node software, mga checksum, at mga detalye ng protocol para sa Lotus Legacy (Lotus v1). Nananatili sa v1 ang mga balanse sa Legacy lotus_ chain at hindi naililipat o nami-migrate sa bagong xpi1 mainnet.",
+    "lead": "Mga node binary, checksum, at protocol spec na naka-arsibo para sa Lotus Legacy (Lotus v1). Nananatili sa v1 ang mga lumang balanse sa lotus_ chain at hindi inililipat sa bagong-simulang xpi1 mainnet.",
     "releases": {
       "heading": "Release ng node · v11.6.1",
-      "intro": "Inilathala ng Give Lotus noong Oktubre 14, 2026 para sa mga operator ng Lotus Legacy node. I-verify ang SHA-256 checksum laban sa listahan ng tagapaglathala bago magpatakbo ng binary.",
+      "intro": "Inilathala ng Give Lotus noong Oktubre 14, 2026 para sa sinumang nagpapatakbo pa ng node ng Lotus Legacy. Laging ihambing ang SHA-256 hash sa listahan ng naglathala bago patakbuhin ang anumang binary.",
       "macosLink": "Lotus Legacy v11.6.1 · macOS para sa Apple silicon (.tar.gz)",
       "linuxLink": "Lotus Legacy v11.6.1 · Linux para sa x86-64 (.tar.gz)",
       "releaseNotesLink": "Lotus Legacy v11.6.1 · mga tala ng release at source archive",
       "checksumsLink": "Mga SHA-256 checksum",
       "verifyHeading": "I-verify ang isang download",
-      "verifyBefore": "Ikumpara ang checksum ng na-download mong archive sa katugmang entry nito sa",
+      "verifyBefore": "Ihambing ang SHA-256 hash ng na-download mong archive sa katugmang linya sa",
       "verifyAfter": ". Sa macOS, patakbuhin mula sa folder ng download:"
     },
     "specs": {
@@ -1982,30 +1982,30 @@
     },
     "marketNote": {
       "heading": "Tala sa status ng exchange",
-      "body": "Dati nang inilista ng Exbitron ang Lotus Legacy XPI at nag-anunsyo ng pagsasara nito. Walang kapalit na exchange ang naberipika para sa pagbili, pag-withdraw, o pagbebenta ng Lotus Legacy XPI."
+      "body": "Dati ay nakalista sa Exbitron ang Lotus Legacy XPI, ngunit inanunsyo nito ang pagsasara. Wala pa kaming napatunayang kapalit na exchange para sa pagbili, pag-withdraw, o pagbebenta ng Lotus Legacy XPI."
     }
   },
   "legacySdkPage": {
     "metaTitle": "Mga quickstart ng Legacy SDK",
-    "metaDescription": "Mga pang-arkibong quickstart ng Dart at Rust SDK para sa Lotus Legacy (Lotus v1).",
+    "metaDescription": "Mga naka-arsibong quickstart ng Dart at Rust SDK para sa Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Abiso ng arkibo",
       "strong": "Pang-arkibong dokumentasyon:",
-      "text": "Tinitingnan mo ang arkibo ng Lotus Legacy (v1). Gumagawa ng bago? Pumunta sa",
+      "text": "Nasa arsibo ka ng Lotus Legacy (v1). Nagsisimula ng bago? Pumunta sa",
       "or": "o"
     },
     "backToLegacy": "Lotus Legacy",
     "heading": "Mga quickstart ng Legacy SDK",
-    "intro": "Suriin ang nakatalang Lotus Legacy address o block bago ikonekta ang wallet sa isang node. Ang mga archival na halimbawang ito ay para lamang sa Lotus Legacy (v1)—para sa kasalukuyang xpi1 protocol SDK, bisitahin ang pahina ng Mga Developer.",
+    "intro": "Patunayan ang isang nakatalang address o block ng Lotus Legacy bago ituro ang wallet sa isang node. Ang mga naka-arsibong halimbawang ito ay para lamang sa Lotus Legacy (v1). Kung kailangan mo ng kasalukuyang xpi1 protocol SDKs, pumunta sa pahina ng Mga Developer.",
     "getSourceHeading": "Kunin ang source",
     "dart": {
       "heading": "Quickstart ng Dart SDK",
-      "body": "Kapag naka-install ang Dart 3.11 o mas bago, patakbuhin mula sa ugat ng repository. Ine-encode ng pagsubok ang isang address ng Lotus Legacy at kinukumpirmang naibabalik ng pag-decode ang parehong network, uri, at payload.",
+      "body": "Kung may naka-install nang Dart 3.11 o mas bago, patakbuhin ito mula sa root ng repository. Ine-encode ng test ang isang address ng Lotus Legacy at pinapatunayang eksaktong parehong network, uri, at payload ang ibinabalik ng pag-decode.",
       "link": "Mga halimbawa sa Dart ng pagpirma, address, at Chronik"
     },
     "rust": {
       "heading": "Quickstart ng Rust SDK",
-      "body": "Mula sa ugat ng repository, patakbuhin ang mga mainnet fixture test upang ma-verify offline ang mga nakarekord na block at transaksyon ng Lotus Legacy. Naka-pin ang workspace sa Rust 1.93.0; tingnan ang SDK README para sa mga kinakailangan sa native build.",
+      "body": "Mula sa root ng repository, patakbuhin ang mga mainnet fixture test upang suriin nang offline ang mga nakatalang block at transaksyon ng Lotus Legacy. Naka-pin ang workspace sa Rust 1.93.0, kaya basahin ang SDK README para sa mga kailangan sa native build.",
       "link": "Mga kinakailangan sa Rust at sanggunian ng SDK"
     }
   },
@@ -2237,16 +2237,16 @@
   "creditMoney": {
     "meta": {
       "title": "Bakit Ikinukulong ng Credit-Money ang mga Tao sa Utang",
-      "description": "Interactive na agent-based model na nagpapakita kung bakit nagdudulot ng utang o implasyon ang credit-money at paano pinapalaki ng policy lag ang mga siklo."
+      "description": "Interaktibong agent-based model na sumusubok kung bakit pinipilit ng perang mula sa utang ang pangit na kapalit sa pagitan ng kakayahang magbayad ng pamilya at presyo ng groseri, at kung bakit pinalalala ng mabagal na galaw ng interes ng sentral na bangko ang boom-bust."
     },
     "hero": {
       "eyebrow": "Interactive Economics Lab · Credit-Money",
       "title": "Bakit Ikinukulong ng Credit-Money ang mga Tao sa Utang",
-      "lead": "Karamihan sa modernong salapi ay pumapasok bilang utang sa bangko na may interes. I-adjust ang interes, depisit, banker spend-back, at policy lag sa loob ng 10 taon."
+      "lead": "Halos bawat dolyar sa pitaka mo ay nagsimula bilang utang sa bangko na may interes. Galawin ang mga slider para sa interest rates, depisit ng gobyerno, muling paggastos ng bangkero, at pagkaantala ng patakaran upang panoorin ang isang simuladong bayan na magkalakalan nang 10 taon. Kahit gastusin pabalik ng mga bangkero ang 100% ng kita nila sa sirkulasyon, nababaon pa rin sa utang ang mga tahanan."
     },
     "challenge": {
       "title": "30-Segundong Hamon",
-      "body": "Subukang panatilihin ang 'Mga Taong Lubog sa Utang' sa ibaba ng 30% sa loob ng 10 taon nang hindi nadodoble ang presyo ng mga bilihin—kahit na 100% ang muling paggastos ng tubo ng mga bangko."
+      "body": "Tingnan kung kaya mong panatilihing mababa sa 30% ang 'Mga Lubog sa Utang' sa loob ng 10 taon nang hindi dumodoble ang presyo ng groseri. Subukan ding itodo sa 100% ang muling paggastos ng bangkero."
     },
     "controls": {
       "play": "I-play",
@@ -2259,20 +2259,20 @@
       "presetNote": "Aktibong senaryo: {label}",
       "customPreset": "Mga pasadyang setting",
       "interestRateLabel": "Rate ng Interes",
-      "interestRateHint": "Gastos ng panghihiram sa buong ekonomiya. Para sa mahilig sa ekonomiks: nagtatakda ng compounding rate ng pautang at bahagi ng kita sa kapital sa closed-loop na pool ng paggastos.",
+      "interestRateHint": "Gastos sa pangungutang sa buong bayan. Para sa mga mahilig sa ekonomiks, ito ang nagpapatakbo ng compounding ng utang at kung gaano kalaking bahagi ng paikot na gastos ang napupunta sa kita ng kapital.",
       "growthRateLabel": "Paglago ng Ekonomiya",
-      "growthRateHint": "Tunay na taunang paglago ng produktibidad. Para sa mahilig sa ekonomiks: binabalanse ang presyur sa presyo na dulot ng depisit at pinatataas ang tunay na sahod sa katambal na baseline ng Lotus.",
+      "growthRateHint": "Tunay na taunang paglago ng produktibidad. Para sa mga mahilig sa ekonomiks, sinasalo ng mas mabilis na paglago ang pressure sa presyo mula sa depisit at pinapataas ang tunay na sahod sa katambal na ekonomiya ng Lotus.",
       "govDeficitLabel": "Paggastos na Depisit ng Pamahalaan",
-      "govDeficitHint": "Netong piskal na pagdaragdag bilang bahagi ng kita. Para sa mahilig sa ekonomiks: ang nag-iisang panlabas na pinagmumulan ng nominal na likididad; pinapagaan ang mga pagpalya sa bayad kapalit ng direktang pagguho ng kakayahang bumili.",
+      "govDeficitHint": "Netong paggastos ng gobyerno bilang bahagi ng kita. Para sa mga mahilig sa ekonomiks, ito lang ang panlabas na pinagmumulan ng nominal na cash, na sumasalo sa mga default habang kinakain ang nabibili ng dolyar.",
       "bankerSpendBackLabel": "Rate ng Muling Paggastos ng Tubo ng Bangko",
-      "bankerSpendBackHint": "Bahagi ng kita sa interes ng bangko na ibinabalik sa sirkulasyon. Kahit sa 100%, itinutulak pa rin ng compounding debt at shocks ang malaking bahagi ng sambahayan sa net debt.",
+      "bankerSpendBackHint": "Gaano kalaking bahagi ng kita sa interes ng bangko ang dumadaloy agad pabalik sa sirkulasyon. Kahit sa 100%, hinihila pa rin ng mga karaniwang emerhensiya at lumolobong utang ang malaking bahagi ng mga tahanan pababa.",
       "policyLagLabel": "Pagkaantala ng Polisiya ng Bangko Sentral",
       "policyLagUnit": " buwan",
-      "policyLagHint": "Pagkaantala sa pagitan ng isang dagok sa ekonomiya at ng pagkakaroon ng bisa ng mga pagbabago sa rate. Para sa mahilig sa ekonomiks: ginagawa ng mahaba at pabago-bagong lag ni Friedman ang counter-cyclical na polisiya bilang pro-cyclical na pag-ugoy at pinalalawak ang paglihis ng CPI.",
+      "policyLagHint": "Mga buwan sa pagitan ng isang shock at ng aktwal na pagtama ng pagtaas o pagbaba ng interes. Tinawag ito ni Friedman na mahaba at pabago-bagong pagkaantala, na ginagawang tagapagpauga ang mga komite ng interes.",
       "householdsLabel": "Mga sambahayang sinimula",
       "householdsHint": "Palakihin mula 50 sambahayan hanggang 1,000 sambahayan.",
       "lotusMonopolyLabel": "Simulan ang Lotus sa 100% monopolyo",
-      "lotusMonopolyHint": "Naka-off (default): Nagsisimula ang Lotus sa kaparehong makasaysayang distribusyon ng yaman ng fiat. Naka-on: 1 may hawak ang nagsisimula sa 100% ng supply ng Lotus."
+      "lotusMonopolyHint": "Naka-off bilang default upang manahin ng Lotus ang eksaktong panimulang hati ng yaman ng fiat. I-on ito para ibigay sa 1 tao ang 100% ng lahat ng XPI at tingnan kung wawasakin ng pagmimina at kalakalan ang monopolyo."
     },
     "presets": {
       "current_2026": "Kasalukuyan ng 2026",
@@ -2304,7 +2304,7 @@
     },
     "grid": {
       "ariaLabel": "Mga sinimuladong sambahayan na may kulay ayon sa solvency",
-      "intro": "Bawat tile ay isang sinimuladong sambahayan na may parehong kita at emergency shocks. I-click ang anumang tile upang suriin; naka-pin si Maya (Nars) sa tile 1.",
+      "intro": "Bawat parisukat ay isang tahanan na tinatamaan ng eksaktong parehong sahod at biglaang emerhensiya. I-click ang anumang tile, o gumalaw gamit ang arrow keys, upang suriin ang balance sheet nito. Naka-pin si Maya (isang nurse) sa tile 1.",
       "legendCreditor": "Matatag ang Ipon (1+ taon reserba)",
       "legendSolvent": "Solvent (Katamtamang Ipon)",
       "legendTight": "Gipit / Sakto sa Sahod",
@@ -2312,7 +2312,7 @@
       "cellLabel": "Kabahayan #{id} ({status}): Pera {cash}, Utang {debt}, Netong Yaman {netWorth} (Y0 real)",
       "mayaCellLabel": "Maya, Nars (Naka-pin, {status}): Cash {cash}, Utang {debt}, Netong Kapital/Interes {interest}, Net Worth {netWorth} (Y0 real)",
       "mayaTitle": "Naka-pin na Kabahayan: Maya, Nars",
-      "mayaSubtitle": "Nagsisimula sa 100 pera at 0 utang—tulad ng bawat ibang kabahayan. Lahat ng halaga ay nasa Year-0 real purchasing power.",
+      "mayaSubtitle": "Nagsisimula si Maya na may 100 cash at 0 utang, kapareho ng bawat kapitbahay. Nakabatay ang mga numero sa lakas ng pagbili sa Taon 0.",
       "mayaCash": "Hawak na Pera",
       "mayaDebt": "Kabuuang Utang",
       "mayaInterest": "Buwanang Netong Kapital / Interes",
@@ -2327,7 +2327,7 @@
       "compareNote": "Ang parehong ekonomiya ay nakakaranas ng eksaktong parehong deterministikong pagkakasunod-sunod ng kita at mga biglaang pangangailangan."
     },
     "pie": {
-      "intro": "Ipinapakita ng kurba ng Lorenz kung gaano kalaking bahagi ng kabuuang netong yaman ang hawak ng pinakamababang X% ng mga kabahayan. Habang mas bumababa ang kurba mula sa putol-putol na linya ng pagkakapantay-pantay, mas nagtitipon ang yaman sa itaas.",
+      "intro": "Sinusundan ng Lorenz curve na ito kung gaano kalaking kabuuang netong yaman ang pagmamay-ari ng pinakamababang X% ng bayan. Habang mas lumulundo ito sa ibaba ng putol-putol na linya ng pagkakapantay-pantay, mas naipon ang yaman sa itaas.",
       "svgAriaLabel": "Kurba ng Lorenz na naghahambing ng konsentrasyon ng yaman ng kabahayan sa ilalim ng credit-money at baseline ng pagkakapantay-pantay",
       "axisX": "Pinagsama-samang % ng mga Kabahayan (Pinakamahirap hanggang Pinakamayaman)",
       "axisY": "Pinagsama-samang % ng Netong Yaman",
@@ -2338,24 +2338,24 @@
       "bottom60Label": "Hawak ng Pinakamababang 60%",
       "giniLabel": "Koepisyenteng Gini",
       "lotusGiniLabel": "Gini ng Lotus",
-      "explainer": "Kahit na gastusin pabalik ng mga bangko ang 100% ng kanilang kita mula sa interes sa ekonomiya, ang mga kabahayang tinamaan ng mga karaniwang emerhensiya ay kailangang manghiram sa lumalagong interes habang kinukuha ng mga kabahayang may labis na pondo ang kita sa kapital—na lumilikha ng matagalang Boltzmann-Pareto na buntot ng yaman.",
+      "explainer": "Ipagpalagay na ginagastos pabalik ng mga bangkero ang 100% ng kita nila sa interes sa lokal na ekonomiya. Ang mga tahanang tinamaan ng karaniwang bayarin sa ospital o pagpapagawa ng sasakyan ay kailangan pa ring mangutang na may compounding na interes, habang kumikita naman sa kapital ang mga kapitbahay na may sobrang cash. Sa loob ng isang dekada, uukit ang hindi patas na iyon ng matarik na Boltzmann-Pareto wealth tail.",
       "top1Label": "Hawak ng Top 1%",
       "top01Label": "Hawak ng Top 0.1%",
       "usActualBenchmark": "Tunay na benchmark sa U.S. (Fed DFA {year}): Top 10% ay {top10}%, Top 1% ay {top1}%, Top 0.1% ay {top01}%, Wealth Gini {gini}.",
       "legendUsActual": "Tunay na U.S. (Fed DFA {year})"
     },
     "choices": {
-      "intro": "Sa isang sistemang pananalapi na nakabatay sa utang, ang mga gumagawa ng polisiya ay nakukulong sa pagitan ng dalawang masamang pagpipilian: higpitan ang mga depisit at panoorin ang paglubog ng mga kabahayan sa utang, o magpatakbo ng malalaking depisit upang mabayaran ang mga utang at panoorin ang pagbagsak ng kakayahang bumili ng bilihin.",
+      "intro": "Dalawang pangit na pagpipilian lang ang iniiwan ng perang nakabatay sa utang sa mga sentral na bangko. Higpitan ang depisit at malulubog sa utang ang mga karaniwang pamilya. Palakihin ang depisit para mabayaran ang mga utang, at panooring sumabog ang bayarin mo sa groseri.",
       "primaryTitle": "Mga Taong Lubog sa Utang vs. Kakayahang Bumili ng Bilihin",
       "primaryAriaLabel": "Time series ng porsyento ng mga taong lubog sa utang at indeks ng kakayahang bumili ng bilihin sa mga isinagawang buwan",
-      "primaryCaption": "Nagsisimula ang kakayahang bumili sa 100 (buwan 0). Kapag bumaba sa 50, higit sa doble na ang presyo ng mga bilihin.",
+      "primaryCaption": "Nagsisimula ang lakas ng pagbili sa 100 sa buwan 0. Sa ibaba ng 50, mahigit doble na ang gastos ng lingguhang pamimili mo ng groseri.",
       "seriesUnderwater": "Mga Taong Lubog sa Utang (%)",
       "seriesPurchasingPower": "Kakayahang Bumili ng Bilihin (100 = Simula) (Sim)",
       "seriesLotusUnderwater": "Lubog sa Utang sa Lotus (%)",
       "seriesLotusPurchasingPower": "Kakayahang Bumili ng Lotus (100 = Simula)",
       "lagTitle": "Pagkaantala ng Polisiya ng Bangko Sentral at Paglihis ng CPI vs. Tunay na Indeks ng Gastos",
       "lagAriaLabel": "Time series na naghahambing ng tunay na indeks ng gastos sa pamumuhay laban sa opisyal na iniulat na CPI sa mga isinagawang buwan",
-      "lagCaption": "Ang opisyal na CPI ay sistematikong nahuhuli sa tunay na implasyon ng gastos sa pamumuhay habang naiipon ang pagpapalit ng basket at pagkaantala ng polisiya.",
+      "lagCaption": "Nahuhuli ang iniuulat na CPI sa totoong gastos ng pamilya kapag nagpatong-patong ang pagpapalit ng laman ng basket at pagkaantala ng interes.",
       "seriesRealCost": "Tunay na Indeks ng Gastos sa Pamumuhay (Sim)",
       "seriesReportedCpi": "Iniulat na CPI (Sim)",
       "cycleAmpLabel": "Pag-ugoy ng Siklo ng Credit-Money",
@@ -2365,7 +2365,7 @@
       "seriesUsActualCpi": "Tunay na U.S. CPI-U (FRED, 1995=100)"
     },
     "horizon": {
-      "intro": "Ang matatag na pera ay isang teknolohiya ng kagustuhan sa oras. Upang makapagplano ng 7+ taon pasulong—pagpapalaki ng pamilya, pag-aaral ng isang kasanayan, o pangangalaga sa lupa—kailangan ng mga kabahayan ng likidong reserba na hindi palaging kinakain ng lumalagong interes, pagkatanggal sa trabaho mula sa boom-bust, o pagguho ng kakayahang bumili.",
+      "intro": "Nagbibigay ng luwag sa paghinga ang malusog na pera. Ang pagpaplano nang 7+ taon para sa pamilya o hanapbuhay ay nangangailangan ng madaling maabot na ipon na hindi laging kinakain ng compounding na interes, sunod-sunod na tanggalan, at lumiliit na dolyar.",
       "ariaLabel": "Time series ng mga kabahayang nakakapagplano ng 7+ taon pasulong kumpara sa mga nakukulong sa sahod hanggang Biyernes",
       "caption": "Ang mga Pangmatagalang Tagaplano ay may sapat na liquid na ipon laban sa gastusin at pabago-bagong ekonomiya na may mababang utang.",
       "seriesLongHorizon": "Pangmatagalang Tagaplano (%)",
@@ -2373,32 +2373,32 @@
       "seriesLotusLongHorizon": "Lotus Pangmatagalang Tagaplano (%)",
       "creditShareLabel": "Credit-Money Pangmatagalang Tagaplano",
       "lotusShareLabel": "Lotus Pangmatagalang Tagaplano",
-      "takeaway": "Kapag ang nakararaming kabahayan ay nakakulong sa pagsisikap na makaraos hanggang Biyernes, sistematikong kulang ang pamumuhunan ng lipunan sa matibay na sining, pang-iwas na kalusugan, at pangangalagang ekolohikal para sa ika-7 henerasyon—hindi dahil makitid ang pananaw ng mga tao, kundi dahil pinaparusahan ng kanilang pera ang pagtitiyaga."
+      "takeaway": "Kapag halos kalahati ng bayan ay nagkakasya lang hanggang Biyernes, walang may puwang para sa matibay na kasanayan, pangangalaga sa kalusugan, o pag-aalaga ng lupa para sa ikapitong henerasyon. Hindi ipinanganak na pabaya ang mga tao. Pinaparusahan lang ng pera nila ang sinumang nagtatangkang maging matiyaga."
     },
     "equations": {
       "title": "Mga Ekwasyon ng Modelo at Open-Source na Code",
-      "intro": "Deterministikong agent-based model (adjustable 50–1,000 sambahayan) gamit ang mulberry32 PRNG. Parehong tumatakbo ang Credit-Money at Lotus sa iisang closed-loop wage pool.",
+      "intro": "Tumatakbo nang deterministic ang lahat dito (50 hanggang 1,000 tahanan) sa isang seeded na Mulberry32 PRNG, na nagbibigay ng eksaktong parehong numero sa browser mo at sa SSR. Nagsisimula ang bawat tahanan na may 100 cash at 0 utang, at iisa ang closed-loop wage pool at sunod-sunod na shock ng Credit-Money at Lotus.",
       "code": "N = 50..1,000 households (default 400); Cash[0] = 100, Debt[0] = 0; PRNG = mulberry32(seed); Horizon <= 360 mo\nCycle[t] = 0.12 * tanh((0.86*Cycle[t-1] - g(lag)*Cycle[t-1-lag] + shock[t]*(1+0.03*lag) + 0.0008*lag*sin(2*pi*t/(18+1.4*lag))) / 0.12)  // g(0) = 0\nPrice[t] = Price[t-1] * (1 + broadMoneyGrowth - rateCooling(r, lag) - realOutputGrowth + cyclePressure)  // Lotus: rateCooling = 0, no credit overhang\nReportedCPI[t] = ReportedCPI[t-1] * (1 + inflation[t] * clamp(0.76 - 0.007*lag - 0.12*deficit, 0.54, 0.80))\nClosed-loop spend pool: Wages = Pool*(1 - rentShare), Capital = Pool*rentShare; BankerSpendBack = InterestCollected * spendBackRate",
       "sourceLabel": "Suriin ang creditMoneyAbm.ts sa GitHub"
     },
     "after": {
-      "cyclesHeading": "Bakit Pinalalala ng mga Diskresyonaryong Pagbaba ng Rate at Pagbabago sa CPI ang mga Siklo",
-      "cyclesP1": "Hindi nakikita ng mga komite ng bangko sentral ang ekonomiya sa real time. Sa oras na lumitaw ang pagbagal sa mga atrasadong estadistika, magpulong ang komite, bumoto sa pagbabago ng rate, at maghintay ng 9 hanggang 18 buwan bago maramdaman ang kondisyon ng pautang sa mga sangla at pasahod, nagbago na ang ekonomiya. Tulad ng ipinakita ni Milton Friedman, ang diskresyonaryong polisiya na may mahaba at pabago-bagong pagkaantala ay regular na nagbubuhos ng stimulus sa gitna ng pagbangon at naghihigpit sa gitna ng pagbagsak—na nagpapalala sa mismong mga siklong boom-bust na sinusubukan nitong pakinisin.",
-      "cyclesP2": "Samantala, ang pangunahing CPI ay hindi isang hindi mababagong batas ng pisika; ito ay isang indeks na pinangangasiwaan ng komite na sumasailalim sa pagpapalit ng basket, pagbabago ng timbang, at mga hedonic na pag-aayos. Kapag minamaliit ng iniulat na implasyon ang tunay na gastos sa pamumuhay ng kabahayan, nahuhuli sa realidad ang pagtaas ng sahod at nananatiling mas maluwag ang polisiya kaysa sa inaasahan ng mga nag-iipon, na tahimik na naglilipat ng kakayahang bumili palayo sa mga nagtatrabahong kabahayan.",
-      "cyclesP3": "Kabaligtaran ang arkitektura ng Lotus: walang komite ng pananalapi, walang diskresyonaryong pagtatakda ng interes, at walang index na binabago. Ang paglabas ng barya ay sumusunod sa bukas at napapatunayang Proof-of-Work schedule—pababang bootstrap reserve at moving-reference √work tail—nang walang politikal na pagkaantala.",
+      "cyclesHeading": "Bakit Pinalalaki ng mga Komite ng Interes at Rebisyon sa CPI ang Pag-uga",
+      "cyclesP1": "Laging nakatingin sa rearview mirror ang mga komite ng sentral na bangko habang nagmamaneho. Kailangan munang lumabas ang pagbagsak sa mga ulat ng nakaraan. Saka pa lang magpupulong at boboto ang komite, at dadaan pa ang 9 hanggang 18 buwan bago talaga tumama ang bagong interes sa mga pautang sa bahay at pasahod. Pagsapit noon, umikot na ang ekonomiya. Tulad ng babala ni Milton Friedman ilang dekada na ang nakalipas, ang patakarang may mahaba at pabago-bagong pagkaantala ay madalas nagpapasigla sa gitna ng pagbangon at naghihigpit sa gitna mismo ng pagbagsak, kaya mas lumalala ang boom-bust kaysa kung walang ginalaw.",
+      "cyclesP2": "Hindi rin pisikal na batas ang headline CPI. Pinipili ng komite kung ano ang kasama sa basket at ipinapalit ang mas murang pamalit tuwing tumataas ang baka o upa. Dahil mas mababa ang iniuulat na implasyon kaysa totoong binabayaran ng mga pamilya sa kahera, nahuhuli ang sahod sa realidad at mas maluwag ang interes kaysa inaakala ng mga nag-iipon. Tahimik na nauubos ang lakas ng pagbili ng mga manggagawa habang mukhang kalmado ang opisyal na tsart.",
+      "cyclesP3": "Kabaligtaran ang daan ng Lotus. Walang komite sa pananalapi na nagtatakda ng interes, at walang puwedeng magsulat ulit ng opisyal na basket ng presyo. Sumusunod ang supply sa bukas at masusuring iskedyul ng Proof-of-Work na pinagsasama ang humuhupang bootstrap reserve at tail na nakaangkla sa kamakailang trabaho ng network, nang walang pulitikal na pagkaantala, upang makapagplano ang mga pamilya nang maraming taon.",
       "healthyHeading": "Ano ang Kailangan ng Malusog na Pera",
-      "healthyLead": "Bago pangalanan ang anumang protocol o coin, tatlong istruktural na katangian ang naghihiwalay sa perang nagpapalago ng komunidad mula sa perang ikinukulong sila sa walang katapusang utang:",
+      "healthyLead": "Kalimutan muna sandali ang mga ticker at logo ng barya. May ilang katangiang estruktural ang malusog na pera na naglalayo sa isang bayan mula sa gilingan ng utang:",
       "rule1Title": "1. Pagpapalabas ng Batayang Pera na Walang Utang",
-      "rule1Body": "Nabibigo sa kasaysayan ang libreng pag-imprenta ng perang papel nang walang utang (tulad ng mga imperyal na dinastiya) dahil ang walang-gastos na pag-isyu ay nagdudulot ng hyperinflation. Gumagamit ang credit money ng interest rates para magpataw ng gastos—ngunit ibinabaon nito ang lipunan sa lumolobong utang. Nagpapataw ang Lotus ng tunay na pisikal na gastos nang walang utang: tinitiyak ng enerhiya ng Proof-of-Work at bukas na kumpetisyon ng mga minero na walang makakapag-isyu ng XPI nang libre.",
+      "rule1Body": "Puno ang kasaysayan ng mga papel na salaping walang utang na bumagsak dahil ang pag-iimprenta ng pera nang walang gastos ay laging nauuwi sa walang pigil na implasyon. Sinusubukan itong ayusin ng credit-money sa pagkakabit ng interes, pero ibinabaon naman nito ang karaniwang tao sa lumolobong utang. Naglalagay ang Lotus ng tunay na pisikal na sahig sa ilalim ng pag-isyu nang walang utang. Gumagastos ng totoong kuryente ang kompetitibong pagmimina ng Proof-of-Work kaya walang makakagawa ng XPI mula sa hangin.",
       "rule2Title": "2. Obhetibo at Walang-Antalang mga Panuntunan",
-      "rule2Body": "Ang suplay ay dapat sumunod sa isang malinaw at maa-audit na panuntunan na nakatali sa tunay na kakulangan—hindi sa mga saradong komite na huli nang ilang buwan kung tumugon sa mga binagong basket ng presyo.",
+      "rule2Body": "Dapat sumunod ang pag-isyu sa bukas at masusuring patakaran na nakatali sa tunay na kakapusan, sa halip na mga lihim na komiteng huli nang isang taon sa pagtugon sa mga inayos na indeks ng presyo.",
       "rule3Title": "3. Matibay na Kakayahang Bumili para sa Mahabang Panahon",
-      "rule3Body": "Ang mga karaniwang nag-iipon ay dapat makapagtabi ng pera sa loob ng maraming taon nang hindi pinapanood ang pagdoble ng presyo ng bilihin o pagpasok sa matinding pangungutang para lamang makasabay.",
-      "lotusNote": "Ang Lotus (XPI) ay direktang idinisenyo sa paligid ng tatlong panuntunang ito: pagpapalabas sa Proof-of-Work na walang utang na pinamamahalaan ng kahirapan ng pagmimina bilang isang signal na ipinapakita nang adversarial, sub-second na pinalidad ng Snowstorm, at walang sentral na komite na kayang magpababa ng halaga ng ipon.",
+      "rule3Body": "Dapat makapagtabi ng ipong cash ang isang nurse o mekaniko sa loob ng limang taon nang hindi dumodoble ang groseri o mapilitang sumugal sa leveraged stocks para lang makasabay.",
+      "lotusNote": "Idinisenyo namin ang Lotus (XPI) nang direkta sa tatlong patakarang iyon: walang-utang na Proof-of-Work issuance na pinapatakbo ng kahirapan sa pagmimina, wala pang isang segundong Snowstorm finality, at walang sentral na komiteng makakapagpalabnaw sa mga nag-iipon.",
       "limitsHeading": "Mga Tapat na Limitasyon ng Modelong Ito",
-      "limitsBody": "Walang maliit na simulasyon ang makakakuha ng lahat ng detalye ng pandaigdigang ekonomiya. Layunin nitong ihiwalay ang matematika ng compounding debt-money at policy lag.",
+      "limitsBody": "Walang simulasyon sa browser ang makakakuha ng buong pandaigdigang ekonomiya, at hindi kami magpapanggap na nagagawa ito ng modelong ito. Hindi kasama rito ang pandaigdigang kalakalan at FX reserves, pati na ang bank capital ratios at batas sa buwis. Iminomodelo rin nito ang Lotus bilang isang maluwag nang monetary network sa halip na maagang asset na dumadaan pa sa paggalaw ng paggamit. Binuo namin ang lab na ito upang ihiwalay ang compounding debt-money at policy lag sa malinaw na matematika para ikaw mismo ang sumubok sa mga palagay.",
       "ctaHeading": "Magpatuloy sa Pagtuklas",
-      "ctaBitcoin": "Teka — hindi ba inaayos ito ng Bitcoin?",
+      "ctaBitcoin": "Teka, hindi ba inaayos ito ng Bitcoin?",
       "ctaRapture": "Tingnan ang Infographic ng Economic Rapture",
       "ctaGetStarted": "Magsimula sa Lotus",
       "refsHeading": "Mga Napatunayang Peer-Reviewed na Sanggunian",
@@ -2418,7 +2418,7 @@
       "lotusCellLabel": "Sambahayan #{id} sa Lotus ({status}): Cash {cash}, Utang {debt}, Net Worth {netWorth} (Y0 real)",
       "lotusMayaCellLabel": "Maya, Nars sa Lotus (Naka-pin, {status}): Cash {cash}, Utang {debt}, Kita sa Kapital {interest}, Net Worth {netWorth} (Y0 real)",
       "mayaCompareTitle": "Naka-pin na Sambahayan: Maya, Nars — Magkatulad na Mundo",
-      "mayaCompareSubtitle": "Parehong trabaho, parehong mga emerhensiya, parehong panimulang 100 cash at 0 utang—ang sistemang pananalapi lang ang nagbago. Lahat ng halaga ay nasa tunay na kapangyarihang bumili ng Taon 0.",
+      "mayaCompareSubtitle": "Parehong trabaho bilang nurse, parehong biglaang bayarin, parehong 100 cash at 0 utang sa unang araw. Ang pera lang ang nagbago. Lahat ng numero ay nasa lakas ng pagbili sa Taon 0.",
       "mayaCreditHeading": "Si Maya sa Credit-Money",
       "mayaLotusHeading": "Parehong Maya sa Lotus",
       "mayaLotusCapital": "Buwanang Kita sa Kapital",
@@ -2429,7 +2429,7 @@
     },
     "social": {
       "heading": "Mga Panlipunang Indikador (Empirikal na Tantiya)",
-      "intro": "Naka-index sa 100 sa simula. Ipinapakita ng mga pag-aaral sa Science, QJE, JLE, at JPubE ang ugnayan ng kakapusan, hindi pagkakapantay-pantay, at maikling pananaw sa krimen, pagpapamilya, kaligtasan ng sanggol, at kalikasan (Mani et al. 2013; Haushofer & Fehr 2014; Axelrod 1984).",
+      "intro": "Naka-index sa 100 sa buwan 0. Direktang iniuugnay ng mga pag-aaral sa Science, QJE, JLE, at JPubE ang kakapusan sa pera, matarik na hindi pagkakapantay-pantay, at maikling abot-tanaw sa krimen, pagkaantala ng pagpapamilya, kalusugan ng sanggol, at pagpapabaya sa pampublikong yaman (Mani et al. 2013, Haushofer & Fehr 2014, Axelrod 1984).",
       "crimeLabel": "Indise ng Presyon ng Krimen (mas mababa, mas ligtas)",
       "familyLabel": "Indise ng Pagbuo ng Pamilya (kasal at panganganak)",
       "infantLabel": "Indise ng Kaligtasan at Kalusugan ng Sanggol",
@@ -2447,14 +2447,14 @@
   "bitcoinEconomics": {
     "meta": {
       "title": "Lab ng Ekonomiks ng Bitcoin — Deplasyon ng Nakapirming Cap, Mga Halving Cliff at Sentralisasyon ng Lightning | Lotus",
-      "description": "Interaktibong agent-based simulation ng 21M cap ng Bitcoin, 4-taong halving cliffs, bitag ng hurdle-rate ng kapehan, at pader ng bayarin sa L1 ng Lightning na inihambing sa Productivity Deflation at Lotus."
+      "description": "Interaktibong agent-based lab na nagmomodelo sa 21M cap ng Bitcoin, 4-taong halving cliffs, bitag ng hurdle-rate sa kapehan, at pader ng bayarin sa L1 ng Lightning kasama ang productivity deflation at Lotus."
     },
     "hero": {
       "eyebrow": "Interaktibong Agent-Based Lab",
       "title": "Bakit Sinisira ng Coin na May Nakapirming Cap ang Pang-araw-araw na Komersyo",
-      "lead": "Tuklasin kung paano ginagawang hoarding asset ng 21M cap, 4-taong halving cliffs, at L1 fee walls ang pera—kumpara sa productivity deflation at bootstrap + moving-reference √work tail ng Lotus.",
+      "lead": "Panoorin ang nangyayari kapag ginawa ng matigas na 21M supply cap, 4-taong halving cliffs, at bayarin sa pagbubukas ng L1 channel ang isang salapi bilang bagay na iniimbak lang. Itapat nang direkta ang monetary deflation laban sa productivity deflation at sa humuhupang bootstrap reserve plus moving-reference √work tail ng Lotus.",
       "challengeTitle": "30-Segundong Micro-Hamon",
-      "challengeBody": "Kalahati na lang ang bayad sa minero dahil sa isang halving at mabilis na tumataas ang BTC. Subukang panatilihing bukas at nagpepresyo sa BTC ang 75% ng mga tindahan—kahit na nakataas ang paggamit ng Lightning."
+      "challengeBody": "Kakalahati lang ng halving ang bayad sa mga minero habang sumisirit pataas ang BTC. Tingnan kung mapapanatili mong bukas at nakapresyo sa BTC ang 75% ng mga tindahan sa Main Street, kahit nakatodo na ang Lightning."
     },
     "toolbar": {
       "play": "I-play",
@@ -2477,8 +2477,8 @@
       "modeAria": "Pumili ng rehimen ng deplasyon",
       "modeMonetary": "Deplasyon ng Pag-iimbak ng Pera (21M Cap)",
       "modeProductivity": "Productivity Deflation (Kontrol sa Mas Murang TV)",
-      "modeMonetaryNote": "Pinipilit ng nakapirming suplay ang tumataas na demand tungo sa pagtaas ng presyo. Mas malaki ang kita sa pag-iimbak kaysa sa produktibong trabaho, na nagpapatigil sa tingiang komersyo.",
-      "modeProductivityNote": "Kontrol na eksperimento: nagmumura ang mga TV dahil sa totoong husay habang pinananatiling malusog ng predictable na salapi ang kita ng tindahan.",
+      "modeMonetaryNote": "Dahil nakakandado ang supply, dumidiretso sa biglaang pagtaas ng presyo ang lumalaking demand. Mas kumikita ang pag-upo sa barya kaysa pagpapatakbo ng tindahan, at naninigas ang lokal na kalakalan.",
+      "modeProductivityNote": "Kontrol na eksperimento: nagmumura ang mga TV dahil mas matalino na ang mga pabrika, habang pinapanatili ng matatag na pera ang kita ng mga tindahan.",
       "demandGrowthLabel": "Paglago ng Pag-ampon / Demand",
       "demandGrowthHint": "Taunang paglago ng demand na tumatama sa isang nakapirming iskedyul ng suplay (5% hanggang 60%).",
       "speculativeWaveLabel": "Alon ng Espekulasyon",
@@ -2486,7 +2486,7 @@
       "merchantMarginLabel": "Margin ng Kapehan",
       "merchantMarginHint": "Target na margin sa operasyon para sa Sam's Coffee Shop at mga katulad na negosyo sa Main Street (default 21%).",
       "l2ScalingLabel": "Pagpapalawak ng Lightning / L2",
-      "l2ScalingHint": "Kahit sa mataas na paggamit ng L2, itinutulak ng mga pader ng bayarin sa pagbubukas ng L1 channel ang maliliit na gumagamit sa mga custodial hub habang nananatili ang bitag ng monetary hurdle-rate.",
+      "l2ScalingHint": "Kahit malawak ang paggamit ng L2, itinutulak pa rin ng bayarin sa pagbubukas ng L1 channel ang maliliit na balanse sa mga custodial hub, at hindi natitinag ang hurdle rate ng pag-iimbak.",
       "agentCountLabel": "Mga Sambahayan at Tindahan",
       "agentCountHint": "Iniaangkop ang kabuuang ahente (50–500): {consumers} mamimili, {shops} tindahan, at mga minero."
     },
@@ -2506,8 +2506,8 @@
       "commerce": "Tunay na Komersyo at Lightning"
     },
     "grid": {
-      "title": "Main Street: Self-Custody vs. Custodial Stagnation",
-      "subtitle": "Nagpapasya ang mga sinimuladong negosyo bawat buwan kung magpapatakbo sa self-custodial L1 BTC, mananatiling bukas sa custodial L2 / IOU hubs para sa gastusin, o ipaparada ang kapital sa HODL kapag may ≥24 buwang reserba.",
+      "title": "Grid ng Main Street (Self-Custody laban sa Custodial Hubs)",
+      "subtitle": "Bawat buwan, nagpapasya ang mga simuladong tindahan kung mananatili sa self-custodial L1 BTC o lilipat sa custodial L2 / IOU hubs para lang makabayad ng upa at pasahod. Kapag nakaipon na ang may-ari ng ≥24 buwan na pondo, puwede rin silang magsara at ilagay ang lahat sa HODL. I-click ang anumang tile upang suriin.",
       "ariaLabel": "Grid ng mga sinimuladong tindahan",
       "legendOpen": "Bukas · Self-Custodial BTC",
       "legendUsd": "Bukas · Custodial L2 / IOU",
@@ -2520,9 +2520,9 @@
       "selectedMargin": "Target na Margin",
       "selectedSales": "Buwanang Indeks ng Benta",
       "samCardTitle": "Sam's Coffee Shop (Live na Katayuan)",
-      "samCardBodyOpen": "Bukas si Sam at direktang nagpepresyo ng mga latte sa BTC dahil tinalo ng inaasahang margin sa operasyon ang monetary hurdle rate.",
-      "samCardBodyUsd": "Itinulak ng pabago-bagong presyo at L1 fees si Sam palayo sa self-custody patungo sa custodial L2 / IOU hubs upang patuloy na mabayaran ang gastusin sa pamumuhay.",
-      "samCardBodyHodl": "Ang paghawak ng 1.00 BTC ay mas kumikita kaysa sa pagsasangag ng butil ng kape nang {loss} BTC sa siklong ito. Isinara ni Sam ang sangagan upang mag-hodl sa halip na ipagsapalaran ang puhunan.",
+      "samCardBodyOpen": "Pinapanatili ni Sam na umaandar ang espresso machine at nakapresyo sa BTC ang mga latte dahil mas mataas ang kita ng tindahan kaysa sa basta paghawak lang ng barya.",
+      "samCardBodyUsd": "Pinilit ng matinding galaw ng presyo at bayarin sa L1 si Sam na iwan ang base-layer self-custody at lumipat sa custodial L2 / IOU hubs para makapagbayad pa rin ng upa.",
+      "samCardBodyHodl": "Mas kumita ng {loss} BTC ang basta paghawak ng 1.00 BTC kaysa pag-iihaw ng kape sa siklong ito. Pinatay ni Sam ang roaster para mag-hodl sa halip na itaya ang puhunan.",
       "consumersStripTitle": "Mga Sambahayan / Mamimili ({count})",
       "consumersSpending": "Gumagastos: {count}",
       "consumersCustodial": "Custodial L2: {count}",
@@ -2530,9 +2530,9 @@
     },
     "ledger": {
       "title": "Ledger ng Sam's Coffee Shop",
-      "subtitle": "Sundan ang 1.00 BTC ng puhunan sa loob ng isang siklo ng pagsasangag. Kapag mas mabilis tumaas ang halaga ng mismong pera kaysa sa tunay na margin ng negosyo, tumitigil sa paggawa ang mga makatwirang mangangalakal.",
+      "subtitle": "Sundan ang 1.00 BTC na puhunan sa isang siklo ng pag-iihaw upang makita kung bakit humihinto sa pag-iihaw ang matinong may-ari kapag mas mabilis tumaas ang salapi kaysa sa tunay na kita ng negosyo.",
       "step1Label": "1. Biniling Hilaw na Butil ng Kape",
-      "step1Desc": "Puhunang ginastos nang pauna upang bumili at magpadala ng hilaw na butil ng kape.",
+      "step1Desc": "Puhunang ginastos nang pauna upang bumili ng hilaw na butil ng kape at dalhin ito sa tindahan.",
       "step2Label": "2. Inaasahang Kita sa Sinangag na Kape",
       "step2Desc": "Target na kita sa {margin}% margin sa operasyon ni Sam kung mananatiling matatag ang yunit ng pagtutuos.",
       "step3Label": "3. Pagtaas ng Halaga ng BTC Habang Nasa Siklo",
@@ -2540,26 +2540,26 @@
       "step4Label": "4. Aktwal na Kitang Nakuha",
       "step4Desc": "Netong BTC na nabawi pagkatapos ng pagtaas ng presyo at paghihigpit ng demand dahil sa pag-iimbak.",
       "netResultLabel": "Netong Resulta sa Operasyon",
-      "verdictHodlTitle": "Hatol: Tinalo ng Pagho-Hodl ang Produktibong Trabaho",
-      "verdictHodlBody": "Natapos ni Sam ang siklo na may mas kaunting coin kaysa sa kanyang sinimulan ({actual} BTC vs. 1.00 BTC). Sinira ng pagsusumikap ang kapital sa BTC kumpara sa walang ginagawa.",
-      "verdictUsdTitle": "Hatol: Napilitang Gumamit ng Custodial L2 / IOU",
-      "verdictUsdBody": "Napiit ang tubo at masyadong mataas ang L1 fees at volatility para sa self-custodial BTC. Nananatiling bukas si Sam sa custodial L2 / IOU hubs para sa araw-araw na gastusin.",
-      "verdictProfitableTitle": "Hatol: Nananatiling Kumikita ang Produktibong Trabaho",
-      "verdictProfitableBody": "Sa matatag na yunit ng pagtutuos, ang {margin}% na husay ni Sam ay kumikita ng tunay na labis ({actual} BTC) at pinananatiling bukas ang tindahan.",
+      "verdictHodlTitle": "Hatol: talo ng pag-iimbak ang produktibong trabaho",
+      "verdictHodlBody": "Nagtatapos ang buwan ni Sam na may {actual} BTC sa halip na ang 1.00 BTC na sinimulan niya. Mas nabawasan pa ang BTC niya sa buong linggong pagpapatakbo ng roaster kaysa sa walang ginawa.",
+      "verdictUsdTitle": "Hatol: itinulak sa custodial L2 / IOU",
+      "verdictUsdBody": "Naiipit ang kita at masyadong mapanganib ang self-custodial na imbentaryong BTC dahil sa bayarin sa L1 at paggalaw ng presyo. Nananatiling bukas si Sam sa pamamagitan ng custodial L2 / IOU hubs para lang may panggastos sa araw-araw.",
+      "verdictProfitableTitle": "Hatol: nananatiling kumikita ang produktibong trabaho",
+      "verdictProfitableBody": "Sa matatag na panukat ng halaga, ang {margin}% na kita sa galing ni Sam ay nagbubunga ng {actual} BTC na tunay na tubo at pinapanatiling umaandar ang espresso machine.",
       "contrastHeading": "Bakit Hindi Naisasalba ng \"Bumibili Pa Rin ng TV ang mga Tao!\" ang Perang May Nakapirming Cap",
       "contrastMonetaryTitle": "Kasalukuyang Takbo (Monetary Deflation)",
-      "contrastMonetaryBody": "Lumilikha ang nakapirming 21M cap ng negatibong price elasticity ng suplay. Mas mabilis tumaas ang halaga ng pera kaysa sa margin ng negosyo, na ginagawang pagsisisi ang bawat pagbili.",
+      "contrastMonetaryBody": "Nagbibigay ng negatibong price elasticity sa supply ang matigas na 21M cap: kapag sumirit ang demand, walang bagong baryang makakasagot. Dahil mas mabilis tumaas ang barya kaysa kita ng tindero, nagsisisi ang mga mamimili sa tuwing gumagastos.",
       "contrastProductivityTitle": "Productivity Deflation (Mas Murang mga TV)",
-      "contrastProductivityBody": "Nagiging mas mura ang mga TV dahil gumagaling ang mga pabrika—hindi dahil kulang ang pera. Bumababa ang gastos ng mangangalakal kasabay ng mga presyo, kaya lumalago ang margin at produksyon.",
+      "contrastProductivityBody": "Bumababa ang presyo ng mga TV kapag mas humuhusay ang mga pabrika sa paggawa nito. Bumababa ang pakyawang gastos kasabay ng presyo sa tindahan, kaya sabay na lumalaki ang kita ng tindahan at dami ng benta.",
       "contrastLotusTitle": "Lotus (Bootstrap + Moving-Reference Tail)",
-      "contrastLotusBody": "Pinananatiling predictable ng bootstrap decay, moving-reference √work tail, at 50% fee burns ang suplay nang walang halving cliffs ({shopsOpen}% self-custodial).",
-      "contrastLotusBodyStressed": "Sa matinding demand waves o maagang supply dilution, nakakaranas din ng margin compression ang Lotus ({shopsOpen}% self-custodial) habang iniiwasan ang L1 fee walls at custodial capture."
+      "contrastLotusBody": "Pinapanatiling matatag at walang halving cliffs ang pag-isyu ng humuhupang bootstrap reserve, Proof-of-Work tail na nakatali sa kamakailang trabaho ng network, at 50% pagsunog ng bayarin, kaya nananatiling bukas ang mga tindahan ({shopsOpen}% self-custodial).",
+      "contrastLotusBodyStressed": "Sa matinding alon ng demand o mabilis na maagang paglabnaw ng supply, kahit ang Lotus ay dumaranas ng pagliit ng kita ({shopsOpen}% self-custodial), bagama't nakakaiwas pa rin ang mga tindahan sa pader ng bayarin sa L1 at pagkubkob ng mga custodian."
     },
     "halving": {
       "title": "Mga Halving Cliff at Negatibong PES Volatility",
-      "subtitle": "Tuwing 48 buwan bumabagsak nang 50% ang block subsidy, na nagpapalaki ng boom-bust cycles habang nananatiling banayad ang bootstrap decay at moving-reference √work tail ng Lotus.",
+      "subtitle": "Tuwing 48 buwan, hinahati ng Bitcoin sa kalahati ang block subsidy sa isang gabi, na nagpapasimula ng mga supply shock na nagpapalaki sa mga spekulatibong boom-bust. Nilalaktawan ng Lotus ang mga bangin na iyon gamit ang humuhupang bootstrap reserve at tail na nakatali sa kamakailang Proof-of-Work.",
       "priceChartAria": "Indeks ng Presyo ng BTC laban sa Indeks ng Presyo ng Lotus sa 4-taong halving cliffs",
-      "priceChartCaption": "Naka-index sa 100 sa Buwan 0. Ipinapakita ng mga patayong pananda ang 4-taong 50% halving cliffs. Sa ilalim ng monetary deflation, pinapaliit ng pag-iimbak ang aktibong sirkulasyon at pinalalaki ang mga alon ng demand.",
+      "priceChartCaption": "Naka-index sa 100 sa Buwan 0. Ipinapakita ng patayong marka ang 4-taong 50% halving cliffs. Sa monetary deflation, pinaliliit ng pag-iimbak ang umiikot na barya at pinalalaki ang bawat alon ng demand.",
       "seriesBtcPrice": "Indeks ng Presyo ng BTC",
       "seriesLotusPrice": "Indeks ng Presyo ng Lotus",
       "subsidyChartAria": "Mga halving cliff ng block subsidy at taunang volatility",
@@ -2574,7 +2574,7 @@
     },
     "commerce": {
       "title": "Tunay na Komersyo at Paglipat sa Custodial ng Lightning",
-      "subtitle": "Binabawasan ng Lightning ang abala sa pagbabayad na off-chain, ngunit ang pagbubukas, pagbabalanse muli, at pagsasara ng mga channel ay nangangailangan pa rin ng espasyo sa L1 block. Itinutulak ng tumataas na bayarin sa L1 ang maliliit na balanse patungo sa mga custodial hub habang itinataas ng lumiliit na subsidiya ang panganib sa seguridad pagkatapos ng subsidiya.",
+      "subtitle": "Pinapabilis ng Lightning ang off-chain na bayaran, ngunit kumakain pa rin ng L1 block space ang pagbubukas, pagbabalanse, at pagsasara ng channel. Itinutulak ng tumataas na bayarin sa L1 ang maliliit na balanse sa mga custodial hub habang pinalalaki ng lumiliit na subsidy ang panganib sa seguridad kapag wala nang subsidy.",
       "commerceChartAria": "Indeks ng tunay na komersyo sa paglipas ng panahon",
       "commerceChartCaption": "Mga totoong produktong nagawa at naibenta sa lahat ng sinimuladong tindahan (naka-index sa 100 sa Buwan 0).",
       "seriesBtcCommerce": "Indeks ng Tunay na Komersyo",
@@ -2593,39 +2593,39 @@
     },
     "equations": {
       "title": "Sa Ilalim ng Sistema: Mga Ekwasyon at Panuntunan ng Agent",
-      "intro": "Deterministikong simulasyon sa TypeScript na may adjustable na sambahayan, tindahan, at minero (default 140 mamimili, 40 tindahan, 20 minero), nagsisimula sa Buwan 0 (hanggang 360 buwanang hakbang).",
+      "intro": "Tumatakbo ang deterministic na modelong TypeScript na ito nang hanggang 360 buwanang hakbang sa isang seeded na Mulberry32 PRNG, na may nababagong bilang ng mamimili, tindahan, at minero (default 140 mamimili, 40 tindahan, 20 minero).",
       "code": "halvings = floor(month / 48); blockSubsidy = 50 / 2^halvings\neffectiveDemandGrowth = logistic(secularDemandGrowth -> 3%/yr, midpoint M120)\nhurdleRatePct = ramp(m) * (0.40 * emaAnnualizedReturn + 0.60 * (effectiveDemandGrowth - chainNetIssuancePct))  // identical for BTC & Lotus\neffectiveRevenue = ((1 + marginPct/100) / (1 + abs(hurdleRatePct)/100 + 0.28*vol/100)) * demandFriction  // 2-mo hysteresis\nchannelLifecycleCost = 2.5 * l1FeeUsd  // if > 5% of balance -> custodial hub\nsecurityInstability = f(feeShareOfReward, subsidyCompression, stressedHashShare, volatility)  // Horizon <= 360 mo",
       "sourceLabel": "Suriin ang buong source ng simulasyon (bitcoinEconomicsAbm.ts)"
     },
     "after": {
       "stablecoinEyebrow": "Ang Sipit ng Stablecoin",
-      "stablecoinTitle": "Teka — Paano Naman ang mga Stablecoin (USDC / USDT)?",
-      "stablecoinBody": "Isang karaniwang sagot ay: \"Itatabi na lang namin ang Bitcoin bilang ipon at gagastos ng USDC o USDT para sa kape!\" Tingnang mabuti ang balance sheet: 1 USDC = $1 ng U.S. Treasury Bills + mga susi ng tagapaglabas para i-freeze ang pondo. Nangangahulugan iyon na minamana ng mga stablecoin ang 100% ng walang katapusang utang ng credit-money—implasyon, bailout, at panganib ng pagpalya ng estado—habang nagdadagdag ng sentralisadong censorship ng blacklist sa ibabaw nito. Hindi ka nakatakas sa fiat; binalot mo lang ito sa isang token.",
+      "stablecoinTitle": "Teka, Paano Naman ang mga Stablecoin (USDC / USDT)?",
+      "stablecoinBody": "Lahat ng Bitcoiner ay nauuwi sa pagsasabing: \"Mag-ipon na lang tayo sa BTC at bumili ng kape gamit ang USDC o USDT!\" Tingnan ang totoong balance sheet. Ang 1 USDC ay $1 ng U.S. Treasury Bills plus freeze keys ng nag-isyu. Ibig sabihin, minamana mo ang 100% ng gilingan ng credit-money (implasyon, bailout, at panganib ng utang ng estado) tapos pinapatungan pa ng sentralisadong blacklist censorship. Fiat pa rin ang gamit mo, nakabalot lang sa token.",
       "stablecoinEquation": "1 USDC = $1 ng T-Bills (Utang ng Credit-Money) + Mga Susi ng Sentralisadong Tagapaglabas para Mag-freeze",
       "stablecoinLink": "Tuklasin ang Lab ng Utang ng Credit-Money",
       "lotusEyebrow": "Termodinamikong Pagpapalabas",
       "lotusTitle": "Bakit Hindi Pag-iimprenta ng Fiat ang Umaangkop na Pagpapalabas ng Lotus",
-      "lotusIntro": "Madalas ipinagpapalit ng mga kritiko ang anumang pagpapalabas na hindi zero sa pag-iimprenta ng pera ng bangko sentral. Sa realidad, ang pagkakaiba ay ang gastos sa termodinamika at bukas na kumpetisyon.",
+      "lotusIntro": "Mahilig ipagsama ng mga kritiko ang anumang tuloy-tuloy na pag-isyu sa pag-iimprenta ng pera ng sentral na bangko. Ginagawa silang ganap na magkaibang nilalang ng totoong gastos na termodinamiko at bukas na kompetisyon sa pagmimina.",
       "lotusCardFiatTitle": "Pag-iimprenta ng Fiat at Credit-Money",
-      "lotusCardFiatBody": "Nilikha sa halos zero na marginal na gastos ng mga komersyal na bangko at bangko sentral, unang ibinibigay sa mga pinapaborang nanghihiram sa politika (epekto ng Cantillon), nang walang pisikal na angkla.",
+      "lotusCardFiatBody": "Ginagawa ito ng mga komersyal at sentral na bangko nang halos walang gastos at ibinibigay muna sa mga pinapaborang nangungutang (Cantillon effect), nang walang anumang pisikal na trabahong nakasandal.",
       "lotusCardWorkTitle": "Lotus: 1 AVU = 1 kWh Tunay na Trabaho",
-      "lotusCardWorkBody": "Bawat bagong XPI ay nangangailangan ng totoong Proof-of-Work energy. Sumusunod ang paglabas sa 42T bootstrap reserve (~11-taong half-life) at moving-reference √work tail (2-taong average)—walang makakapag-imprenta nang libre.",
+      "lotusCardWorkBody": "Bawat bagong XPI ay nangangailangan ng totoong kuryente sa Proof-of-Work. Pinagtatambal ng pag-isyu ang limitadong 42T bootstrap reserve (~11-taong half-life) at Proof-of-Work tail na nakaangkla sa 2-taong moving average ng trabaho ng network, kaya walang makakagawa ng barya nang libre.",
       "lotusCardBurnTitle": "50% Pagsunog ng Bayarin at Maayos na Katatagan",
-      "lotusCardBurnBody": "Kalahati ng bawat bayad sa transaksyon ay permanenteng sinusunog. Nang walang 4-taong halving cliffs, mas predictable ang kita ng mga minero.",
+      "lotusCardBurnBody": "Permanenteng sinusunog ng bawat transaksyon ang kalahati ng bayarin nito, na sumisipsip ng bagong supply kapag sumisigla ang totoong kalakalan. Dahil walang 4-taong halving cliffs, mas matatag ang kita ng mga minero para sa seguridad nang walang biglaang bagsak ng kita.",
       "healthyEyebrow": "Mga Prinsipyo ng Disenyo",
       "healthyTitle": "Ano ang Kailangan ng Malusog na Pera",
       "healthyRule1Title": "1. Predictable na Proof-of-Work Issuance",
-      "healthyRule1Body": "Dapat sumunod ang suplay sa bukas at napapatunayang Proof-of-Work schedule—tinatanggal ang libreng fiat printing at biglaang halving cliffs.",
+      "healthyRule1Body": "Dapat sumunod ang pag-isyu sa bukas na iskedyul ng Proof-of-Work na umiiwas sa libreng pag-iimprenta ng fiat at biglaang 4-taong halving cliffs.",
       "healthyRule2Title": "2. Maaasahang Yunit ng Pagtutuos para sa Komersyo",
-      "healthyRule2Body": "Kailangan ng mga negosyong tulad ng Sam's Coffee Shop na talunin ng margin sa operasyon ang pag-upo nang walang ginagawa. Dapat gantimpalaan ng pera ang paglikha ng tunay na kalakal, hindi parusahan ang paggastos.",
+      "healthyRule2Body": "Kailangan ng lokal na roaster tulad ni Sam na matalo ng kita ng tindahan ang walang ginagawa sa cash niya. Kapag mas kumikita ang paghawak ng barya kaysa paggawa ng totoong produkto, natutuyo ang kalakalan.",
       "healthyRule3Title": "3. Non-Custodial na Laki sa L1 at Walang-Hanggang Seguridad",
-      "healthyRule3Body": "Hindi dapat maitulak ang mga karaniwang gumagamit sa mga custodial hub ng mga pader ng bayarin sa L1, at hindi dapat isugal ang seguridad ng chain sa isang hindi pa nasusubukang merkado ng bayarin pagkatapos ng subsidiya.",
+      "healthyRule3Body": "Hindi dapat maitulak ang karaniwang tao sa mga custodial hub dahil sa pader ng bayarin sa L1, at hindi dapat umasa ang seguridad ng network sa hindi pa nasusubukang fee-only market.",
       "ctaRapture": "Tingnan ang Infographic ng Economic Rapture",
       "ctaWhyLotus": "Basahin ang Bakit Lotus",
       "ctaGetStarted": "Magsimula sa Lotus",
       "ctaCreditMoney": "Ikumpara sa Lab ng Credit-Money",
       "refsTitle": "Mga Napatunayang Peer-Reviewed na Sanggunian",
-      "refsIntro": "Ang mga mekanismong minodelo sa itaas ay direktang nakabatay sa mga empirikal at teoretikal na natuklasan sa ekonomiks ng pananalapi at seguridad ng cryptocurrency:",
+      "refsIntro": "Direkta naming binuo ang mga patakaran sa itaas mula sa mga peer-reviewed na pag-aaral sa monetary economics at seguridad ng Proof-of-Work:",
       "ref1Citation": "Yermack, D. (2015). \"Is Bitcoin a Real Currency? An Economic Appraisal.\" NBER Working Paper 19747; Handbook of Digital Currency (Elsevier).",
       "ref1Note": "Nagdodokumento ng matinding volatility ng Bitcoin at kabiguan nitong gumana bilang yunit ng pagtutuos o daluyan ng palitan.",
       "ref2Citation": "Alvarez, F., Argente, D., & Van Patten, D. (2023). \"Are Cryptocurrencies Currencies? Bitcoin as Legal Tender in El Salvador.\" Science, 382(6677).",
@@ -2637,9 +2637,9 @@
       "ref5Citation": "Lin, J.-H., Primicerio, K., Squartini, T., Decker, C., & Tessone, C. J. (2020). \"Lightning Network: A Second Path Towards Centralisation of the Bitcoin Economy.\" New Journal of Physics, 22(8), 083022.",
       "ref5Note": "Sinusukat ang matinding konsentrasyon ng hub sa Lightning Network (Gini ng kapasidad ng channel ≈ 0.88), na nagpapakita ng mga istruktural na presyur ng sentralisasyon.",
       "notInfiniteEyebrow": "Pagsagot sa Pinakamabigat na Kontra-Argumento",
-      "notInfiniteTitle": "Bakit hindi “walang hanggang implasyon” ang Lotus — at paano ito i-verify nang live",
-      "notInfiniteBody1": "Tanong ng mga Bitcoiner: ano ang pipigil sa merkado na ibaba ang halaga ng walang cap na supply sa bear market? Hinahati ng Lotus ang issuance sa limitadong 42T bootstrap reserve na may 11.1-taong half-life at 2-taong moving-reference PoW tail na awtomatikong lumiliit, habang sinusunog ang 50% ng lahat ng bayarin.",
-      "notInfiniteBody2": "Ang mga simulation ay panimula lamang; ang totoong patunay ang nagpapasya. Suriin ang live na mga block at burn sa Explorer o subukan ang Vase.",
+      "notInfiniteTitle": "Bakit hindi \"walang katapusang implasyon\" ang Lotus at paano ito patutunayan nang live",
+      "notInfiniteBody1": "Agad tatanungin ng matalas na Bitcoiner kung ano ang pipigil sa merkado na ibagsak ang baryang walang cap sa bear market. Hinahati ng Lotus ang pag-isyu sa limitadong 42T bootstrap reserve (11.1-taong half-life) plus 2-taong moving-reference PoW tail na kusang lumiliit tuwing bumababa ang hashpower, at permanenteng sinusunog nito ang 50% ng bawat bayarin sa transaksyon.",
+      "notInfiniteBody2": "Nakakakuha lang ng atensyon ang mga simulasyon. Live na datos sa chain ang nagpapatunay. Suriin ang mga totoong block, pag-isyu, at pagsunog ng bayarin ng Lotus sa Explorer, o subukan mismo ang Vase.",
       "ctaExplorer": "Suriin ang Live Chain sa Explorer",
       "ctaVase": "Subukan ang Vase",
       "ctaCurrencyComp": "Subukan ang Currency Competition"
@@ -2655,28 +2655,28 @@
       "samDualTitle": "Tindahan ng Kape ni Sam — Magkatulad na Mundo",
       "samBtcHeading": "Sa Bitcoin (21M Cap)",
       "samLotusHeading": "Parehong Sam sa Lotus",
-      "samLotusBody": "Pinananatiling mababa ng bootstrap decay, moving-reference √work tail ng Lotus, at malawak na L1 capacity ang fees. Bukas si Sam sa self-custodial XPI na may buwanang sales index na {sales}.",
+      "samLotusBody": "Pinapanatiling napakaliit ng bayarin ng paghupa ng bootstrap, Proof-of-Work tail na nakaangkla sa kamakailang trabaho, at maluwag na kapasidad ng L1. Nananatiling bukas si Sam sa self-custodial XPI na may buwanang sales index na {sales}.",
       "lotusStatusFallback": "Bukas · Napiit ang Tubo / Hedged",
       "lotusLegendFallback": "Bukas · Napiit ang Tubo / Hedged",
       "lotusStatusHodl": "Sarado · Nakapark sa XPI",
       "lotusLegendHodl": "Sarado · Nakapark sa XPI",
-      "samLotusBodyFallback": "Pinaliit ng volatility o supply dilution ang XPI margin ni Sam; nananatili siyang bukas habang naghe-hedge ng kapital (sales index {sales}).",
-      "samLotusBodyHodl": "Nilampasan ng mabilis na pagtaas ng XPI ang tubo ni Sam; dahil may sapat na reserba, tumigil muna siya sa pag-roast upang mag-hold ng XPI."
+      "samLotusBodyFallback": "Inipit ng paggalaw ng presyo o maagang paglabnaw ng supply ang kita ni Sam sa XPI. Nananatiling bukas si Sam sa pamamagitan ng pag-hedge ng puhunan (buwanang sales index {sales}).",
+      "samLotusBodyHodl": "Naunahan ng mabilis na pagtaas ng presyo ng XPI ang kita ng tindahan ni Sam. Dahil may sapat nang naipong pondo, huminto muna si Sam sa pag-iihaw upang hawakan ang XPI."
     }
   },
   "currencyComp": {
     "meta": {
-      "title": "Kumpetisyon ng Salapi at Lab ng Batas ni Thiers — Lotus (XPI)",
-      "description": "Interactive na agent-based simulation kung saan naglalaban ang USD, Bitcoin (BTC), at Lotus (XPI) sa iisang ekonomiya."
+      "title": "Lab ng Kompetisyon ng Salapi at Batas ni Thiers | Lotus (XPI)",
+      "description": "Pagtapatin ang USD, Bitcoin (BTC), at Lotus (XPI) sa iisang bayan. Tingnan kung kailan pinapanatili ng nakasanayan ang dolyar, at kung kailan binabaligtad ng Batas ni Thiers ang lokal na kalakalan."
     },
     "hero": {
       "eyebrow": "Interaktibong Lab ng Pananalapi · Batas ni Thiers",
-      "title": "USD vs. Bitcoin vs. Lotus: Kailan Bumabaliktad ang Pera?",
-      "lead": "{count} sambahayan at tindahan ang nagsisimula sa 0% Lotus (XPI), 95% USD, at 5% BTC. I-adjust ang inflation, bank friction, grassroots mining & gifting, at network stickiness upang makita kung kailan nananatili ang fiat—at kung kailan lumilipat ang pang-araw-araw na kalakalan."
+      "title": "USD laban sa Bitcoin laban sa Lotus: kailan bumabaligtad ang pera?",
+      "lead": "Simulan ang {count} tahanan at lokal na tindahan sa 0% Lotus (XPI), 95% USD, at 5% BTC. Itaas o ibaba ang implasyon, abala sa bangko, pagmimina gamit ang sobrang compute, at nakasanayang fiat upang makita kung kailan hawak pa rin ng dolyar ang kalye at kung kailan umaalis ang mga tao."
     },
     "challenge": {
       "title": "30-Segundong Hamon",
-      "body": "Nagsisimula ang lahat sa 0% XPI. Subukan ang preset na 'Kalmadong USD' para makitang mabigo ang XPI—pagkatapos ay hanapin ang totoong hangganan ng implasyon o pamimigay sa komunidad kung saan ibinabaling ng Batas ni Thiers ang pang-araw-araw na kalakalan."
+      "body": "Nagsisimula ang bawat mamamayan na may zero XPI. Subukan muna ang preset na 'Kalmado ang USD' upang makita mong hindi makalipad ang XPI, saka itaas ang implasyon o lokal na pagbibigayan hanggang sa baligtarin ng Batas ni Thiers ang araw-araw na kahera."
     },
     "controls": {
       "play": "I-play",
@@ -2689,25 +2689,25 @@
       "presetNote": "Aktibong senaryo: {label}",
       "customPreset": "Pasadyang mga parameter",
       "usdInflationLabel": "Implasyon ng USD",
-      "usdInflationHint": "Taunang pagkabawas ng kakayahang bumili ng fiat (0–30%/taon).",
+      "usdInflationHint": "Taunang pagkawala ng lakas ng pagbili ng fiat (0% hanggang 30%/taon).",
       "capitalControlsLabel": "Mga Kontrol sa Kapital at Hadlang sa Bangko",
-      "capitalControlsHint": "Mga pag-freeze ng wire transfer, singil sa padala, at pagbagal ng settlement ng mangangalakal (0–100%).",
+      "capitalControlsHint": "Na-freeze na padala, bayarin sa remittance, at mabagal na pagpasok ng bayad sa tindahan (0% hanggang 100%).",
       "seedMiningLabel": "Zero-Capital na Pagmimina at Pamimigay",
-      "seedMiningHint": "Pagmimina gamit ang sobrang kakayahan ng kompyuter sa komunidad at peer-to-peer na pagpapakilala ng XPI (0–100%).",
+      "seedMiningHint": "Pagmimina gamit ang sobrang hardware at pagbibigayan ng XPI sa pagitan ng mga kapitbahay (0% hanggang 100%).",
       "btcVolatilityLabel": "Pagbabago-bago ng BTC at Hadlang sa Bayarin",
-      "btcVolatilityHint": "Biglaang pagtaas-baba ng presyo at mga bayarin sa pagbabayad sa base-layer (20–100%).",
+      "btcVolatilityHint": "Matinding paggalaw ng presyo ng BTC at bayarin sa base-layer na kahera (20% hanggang 100%).",
       "networkStickinessLabel": "Kapit ng Network ng USD",
-      "networkStickinessHint": "Pasahod, upa, buwis, at nakasanayang gawi na nagpapanatili ng kalakalan sa sistema ng fiat (0–100%).",
+      "networkStickinessHint": "Sahod, upa, buwis, at puro nakasanayan na nagpapanatili sa mga tao sa USD (0% hanggang 100%).",
       "socialStubbornnessLabel": "Katigasan ng loob sa lipunan (Granovetter θ)",
-      "socialStubbornnessHint": "Ilang direktang ka-transaksyon ang kailangang gumamit ng XPI bago lumipat ang mga sumusunod sa nakararami (Granovetter 1978).",
+      "socialStubbornnessHint": "Bahagi ng direktang kausap sa kalakalan na dapat tumanggap ng XPI bago sumunod ang nakararami (Granovetter 1978).",
       "externalOnboardingLabel": "Paglago ng panlabas na network",
-      "externalOnboardingHint": "Bilis ng mga bagong kalahok sa buong mundo sa XPI na nagpapagalaw sa purchasing power laban sa consensus issuance schedule ng Lotus.",
+      "externalOnboardingHint": "Bilis ng mga bagong user sa buong mundo na pumapasok sa XPI, na nagtutulak ng totoong demand laban sa consensus issuance ng Lotus.",
       "agentCountLabel": "Bilang ng pamilya at tindahan",
-      "agentCountHint": "Baguhin ang laki ng bayan mula 50 hanggang 1,000 (90% pamilya, 10% tindahan).",
+      "agentCountHint": "Baguhin ang laki ng bayan mula 50 hanggang 1,000 tao (90% tahanan, 10% tindahan).",
       "legalTenderLabel": "Legal tender at buwis (Batas ni Gresham)",
-      "legalTenderHint": "Ang fixed-rate legal-tender enforcement ay nagpapairal ng Batas ni Gresham (gastusin ang USD, itabi ang XPI/BTC); ang floating exchange rate ay nagpapairal ng Batas ni Thiers (pinapalitan ng mabuting pera ang masama).",
+      "legalTenderHint": "Pinapagana ng mahigpit na fixed-rate legal-tender rules ang Batas ni Gresham: ginagastos ng mga tao ang mahinang USD nang harapan at itinatago ang XPI o BTC. Pinapayagan ng maluwag na patakaran ang floating-rate na Batas ni Thiers, kung saan ang mas maayos na pera ang nananalo sa kahera.",
       "minorityLabel": "Nakatuong Minorya sa XPI (Taleb Rule)",
-      "minorityHint": "Bahagi ng mga gumagamit ng Lotus na mas pinipili ang XPI at tumatanggi sa USD/BTC hangga’t maaari, kaya nagdaragdag ng XPI ang mga tindahan."
+      "minorityHint": "Bahagi ng mga tapat na taga-Lotus na humihingi ng XPI at umiiwas sa USD o BTC hangga't maaari, na nagtutulak sa mga maluwag na tindahan na magdagdag ng XPI para hindi mawalan ng benta."
     },
     "presets": {
       "emergingCrisis": "Krisis sa Umuusbong na Merkado",
@@ -2743,7 +2743,7 @@
       "dualXpiUsd": "USD + XPI (Pareho)"
     },
     "map": {
-      "intro": "Bawat tile ay isang sinimuladong sambahayan (90%) o mangangalakal (10%) sa mga lokal na cluster, na may kulay ayon sa pangunahing salaping pang-araw-araw.",
+      "intro": "Bawat parisukat ay isang tahanan (90%) o tindahan sa kapitbahayan (10%) sa loob ng lokal na grupo ng kalakalan, na nakakulay ayon sa kung ano talaga ang tinatanggap nito sa kahera.",
       "gridAriaLabel": "Mapa ng salapi ng mga sinimuladong mamamayan ayon sa pangunahing salapi",
       "roleHousehold": "Sambahayan",
       "roleMerchant": "Mangangalakal",
@@ -2756,44 +2756,44 @@
       "legendXpi": "Lotus XPI",
       "tippingStart": "Batayan sa Buwan 0 · 0.0% XPI",
       "tippingCrossed": "Bumaling ang Batas ni Thiers · Buwan {month} (Taon {year})",
-      "tippingFailed": "Walang Tipping Point · XPI nasa {share}%",
-      "explainer": "I-click o gamitin ang mga arrow key sa anumang tile upang suriin ang papel ng mamamayang iyon, pangunahing salapi sa pagbabayad, index ng tunay na yaman, at buwan ng paglipat. Pansinin kung paano kumakalat ang Lotus XPI sa masisinsing lokal na kumpol ng kalakalan bago kumalat sa buong ekonomiya—o tuluyang humihinto kapag nananatiling kalmado ang USD.",
+      "tippingFailed": "Walang Pagbaligtad · XPI nasa {share}%",
+      "explainer": "I-click ang anumang parisukat (o gumalaw gamit ang arrow keys) upang tingnan ang papel ng taong iyon, salapi sa kahera, tunay na indeks ng yaman, at buwan ng paglipat. Pansinin kung paano lumalaki ang XPI sa loob ng siksik na grupo ng kapitbahayan bago kumalat sa buong bayan, o humihinto nang tuluyan tuwing nananatiling kalmado ang USD.",
       "cellMeta": "{belief} · θ={threshold}% · {switched}",
       "legendDual": "Pareho: USD + XPI"
     },
     "share": {
-      "intro": "Magkahiwalay na pumipili ang mga sambahayan ng dalawang bagay: kung ano ang ginagastos nila sa kahera at kung saan nila inilalagay ang pangmatagalang ipon. Panoorin ang paghihiwalay ng BTC at Lotus XPI.",
+      "intro": "Hinahati ng mga tao ang pera sa dalawang trabaho: ang inaabot sa kahera, at ang pinagtataguan ng ipon para sa susunod na taon. Panooring maghiwalay ang BTC at XPI.",
       "seriesUsd": "USD",
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
-      "tippingMarker": "Tipping point ng Batas ni Thiers (Buwan {month})",
+      "tippingMarker": "Pagbaligtad ng Batas ni Thiers (Buwan {month})",
       "checkoutTitle": "Antas ng Pagtanggap (maaaring lumampas sa 100% pinagsama)",
       "checkoutAriaLabel": "Time series ng mga rate ng pagtanggap sa pang-araw-araw na bayad para sa USD, BTC, at Lotus XPI",
-      "checkoutCaption": "Bahagi ng mga simulated citizen na tumatanggap ng bawat pera para sa pang-araw-araw na bayad. Tumatanggap ang mga dual-currency user ng parehong USD at XPI, kaya maaaring lumampas sa 100% ang kabuuan.",
+      "checkoutCaption": "Bahagi ng bayan na tumatanggap ng bawat salapi sa kahera. Tumatanggap ng parehong USD at XPI ang mga dual-currency user, kaya puwedeng lumampas sa 100% ang kabuuan ng mga linyang ito.",
       "savingsTitle": "Bahagi sa Pag-iimpok ng Sambahayan (%)",
       "savingsAriaLabel": "Time series ng porsyento ng bahagi sa pag-iimpok ng sambahayan para sa USD, BTC, at Lotus XPI",
-      "savingsCaption": "Bahagi ng mga mamamayan na nagtatago ng pangmatagalang ipon sa USD, BTC, o Lotus XPI. Kadalasang inilalagay ng mga determinadong nag-iimpok ang yaman sa BTC kahit ayaw nila itong gastusin sa kahera.",
-      "explainer": "Sa ilalim ng gipit sa fiat, tumatakas ang mga nag-iimpok papunta sa BTC bilang espekulatibong imbakan ng halaga habang iniiwasan ang BTC sa kahera dahil sa pagbabago-bago ng presyo at bayarin sa L1. Kapag umabot sa kritikal na dami ang mga kumpol sa komunidad, nasasakop ng Lotus XPI ang pang-araw-araw na pagbabayad.",
-      "bandLegend": "XPI p10–p90 Band (11 seeds)",
-      "bandSummary": "Multi-seed band: {rate}% ng 11 seeds ang nag-tip · Buwan {month} XPI {p10}%–{p90}%",
-      "empiricalBenchmark": "Tunay na benchmark: Nawala ng Argentina (2015–2025, INDEC/IMF) ang {arsLoss}% ng halaga sa loob ng 10 taon, habang ~{btcCheckout}% lamang ang araw-araw na retail checkout sa BTC (Fed SHED / River 2024)."
+      "savingsCaption": "Kung saan itinatabi ng mga tahanan ang pangmatagalang ipon: USD, BTC, o Lotus XPI. Maraming matigas ang ulong nag-iipon ang humahawak ng BTC nang ilang taon nang hindi kailanman bumibili ng groseri gamit ito.",
+      "explainer": "Kapag naaagnas ang fiat, tumatakbo ang mga nag-iipon sa BTC bilang imbakan ng halaga habang iniiwasan ito sa kapehan dahil sa paggalaw ng presyo at bayarin sa L1. Kapag naging sapat ang kapal ng mga lokal na grupo, kinukuha ng Lotus XPI ang kahera.",
+      "bandLegend": "Saklaw ng XPI p10 hanggang p90 (11 seeds)",
+      "bandSummary": "Saklaw ng maraming seed: {rate}% ng 11 seeds ang bumaligtad · Buwan {month} saklaw ng XPI {p10}% hanggang {p90}%",
+      "empiricalBenchmark": "Sa Argentina, nawalan ang fiat ng {arsLoss}% ng lakas ng pagbili nito mula 2015 hanggang 2025 (INDEC/IMF). Sa parehong panahon, umikot lang sa bandang {btcCheckout}% ang araw-araw na retail na paggastos ng BTC sa buong mundo (Fed SHED / River 2024), kahit malawak ang pag-iipon dito."
     },
     "forces": {
-      "intro": "Bawat buwan, tinitimbang ng mga mamamayan ang apat na nagtutunggaliang pwersa bago magpasyang manatili sa sistema ng USD, magbayad gamit ang BTC, o lumipat sa Lotus XPI.",
+      "intro": "Bawat simuladong buwan, tinitimbang ng bawat tao ang apat na totoong presyon sa pagpili sa pagitan ng USD, BTC, at Lotus XPI.",
       "usdNetworkLabel": "Epekto ng Network ng USD",
-      "usdNetworkDesc": "Nakasanayang ginhawa mula sa mga employer, nagpapaupa, at kapitbahay na nagpepresyo pa rin sa USD.",
+      "usdNetworkDesc": "Purong ginhawa kapag nakapresyo pa rin sa dolyar ang lahat mula sa mga amo, nagpapaupa, at kapitbahay.",
       "inflationPainLabel": "Pasakit ng Implasyon at Kontrol",
-      "inflationPainDesc": "Pagkabawas ng kakayahang bumili kasama ang pag-freeze ng bangko, pagkaantala ng wire transfer, at singil sa kontrol ng kapital.",
+      "inflationPainDesc": "Lumiliit na lakas ng pagbili kasama ang na-freeze na padala, pagkaantala ng bangko, at singil ng capital controls.",
       "btcFrictionLabel": "Hadlang ng BTC sa Pagbabayad",
-      "btcFrictionDesc": "Matinding paggalaw ng presyo at biglaang pagtaas ng bayarin sa base-layer na nakapagpapahina ng loob sa paggastos ng BTC para sa groseri o kape.",
+      "btcFrictionDesc": "Paggalaw ng presyo at biglang pagtaas ng bayarin sa L1 na nagpapasakit ng ulo kapag nagbabayad ng tanghalian o groseri gamit ang BTC.",
       "xpiPullLabel": "Zero-Capital na Hila ng XPI",
-      "xpiPullDesc": "Pagmimina gamit ang sobrang kakayahan ng kompyuter, pamimigay ng kapwa, at lumalagong mga lokal na kumpol ng mangangalakal na nagpapababa sa hadlang upang subukan ang XPI.",
-      "chartTitle": "Mga Nagtutunggaliang Pwersa sa Paglipas ng Panahon (0–100)",
+      "xpiPullDesc": "Pagmimina gamit ang sobrang hardware, pagbibigayan ng kapwa, at mga kalapit na tindahang tumatanggap ng XPI kaya walang paunang gastos ang pagsubok nito.",
+      "chartTitle": "Mga Naglalabang Puwersa sa Paglipas ng Panahon (0 hanggang 100)",
       "chartAriaLabel": "Time series ng apat na nagtutunggaliang pwersang pananalapi mula 0 hanggang 100",
-      "chartCaption": "Sinusubaybayan ang apat na magkakalabang puwersa sa 0–100 scale. Kahit malawak pa ring tinatanggap ang USD sa dual use, ang lumalalang Inflation Pain at lokal na XPI Pull ay maaaring magpabaling sa pang-araw-araw na kalakalan patungong XPI."
+      "chartCaption": "Ipinapakita ang apat na presyon sa sukat na 0 hanggang 100. Kahit patuloy na tumatanggap ng USD kasabay ng XPI ang mga tindahan, kaya pa ring ibaligtad ng tumataas na sakit ng fiat at mga kalapit na grupo ng XPI ang kahera."
     },
     "neighbors": {
-      "intro": "Tatlong magkapitbahay ang nakatira sa parehong-parehong ekonomiya sa ilalim ng iyong kasalukuyang mga slider. Ihambing ang kanilang tunay na kakayahang bumili (nagsisimula sa 100) at pang-araw-araw na gamit.",
+      "intro": "Panoorin sina Maya, David, at Alex na mabuhay sa eksaktong parehong ekonomiya sa ilalim ng mga slider mo. Pare-parehong nagsisimula ang tatlo sa 100 tunay na lakas ng pagbili.",
       "powerLabel": "Tunay na Kakayahang Bumili",
       "baselineLabel": "Nagsimula sa {start} noong Buwan 0",
       "usabilityLabel": "Pang-araw-araw na Gamit",
@@ -2803,48 +2803,48 @@
       "davidStrategy": "Nanatili sa USD",
       "alexName": "Alex",
       "alexStrategy": "Nagtatago ng BTC Lamang",
-      "mayaMonthZero": "Nagsisimula sa Buwan 0 gamit ang USD bago ipakilala ng pagmimina at pamimigay sa komunidad ang Lotus XPI.",
-      "mayaTipped": "Lumipat sa XPI noong Buwan {month}. Dahil {merchants}% ng mga lokal na tindahan ay tumatanggap ng XPI, nahigitan ni Maya ang nanatili sa USD.",
-      "mayaNotTipped": "Maagang sinubukan ang XPI, ngunit nanatili ang XPI sa {share}% bahagi ng pagbabayad—iniwan ng kakaunting pagtanggap ng lokal na mangangalakal si Maya na may hadlang sa likididad.",
-      "davidMonthZero": "Nagsisimula sa Buwan 0 na ang 100% ng sahod at ipon ay nasa USD.",
-      "davidNote": "Nanatili sa sistema ng USD sa kabila ng {inflation}%/taon na implasyon at {controls}% na hadlang ng kontrol sa kapital.",
-      "alexMonthZero": "Nagsisimula sa Buwan 0 na puro BTC lamang ang hawak at ginagastos.",
-      "alexNote": "Nagsangga laban sa implasyon ng fiat sa pamamagitan ng ipon sa BTC, habang sinasalo ang {volatility}% na pagbabago-bago ng presyo at hadlang sa bayarin sa base-layer sa pang-araw-araw na paggastos.",
-      "usabilityHighXpi": "Mataas — {pct}% ng mga lokal na mangangalakal ang direktang tumatanggap ng XPI nang may finality sa loob ng wala pang isang segundo.",
-      "usabilityGrowingXpi": "Lumalago — {pct}% ng mga lokal na mangangalakal ang tumatanggap ng XPI; magagamit sa mga panimulang kumpol, pabago-bago sa iba pang lugar.",
-      "usabilityThinXpi": "Manipis — {pct}% lamang ng mga mangangalakal ang tumatanggap ng XPI; mahirap gastusin sa labas ng maliit na grupo.",
-      "usabilityUsdRestricted": "Limitado — tinatanggap kahit saan, ngunit sinisira ng mga pag-freeze ng wire transfer at singil ng bangko ang pang-araw-araw na paggamit.",
-      "usabilityUsdBroad": "Pangkalahatan — tinatanggap ng halos lahat ng mangangalakal, nagpapaupa, at sistema ng pasahod.",
-      "usabilityBtcFrictionHigh": "Mababa sa kahera — ginagawang masakit ng matataas na paggalaw ng presyo at bayarin sa L1 ang araw-araw na paggastos.",
-      "usabilityBtcFrictionModerate": "Niche sa kahera — maaaring gamitin para sa mas malalaking bilihin, ngunit mahirap pa rin para sa maliliit na pang-araw-araw na bagay.",
-      "takeaway": "Pansinin na hindi awtomatikong nananalo si Maya: sa Kalmadong USD, mas mahina ang maagang paglipat sa XPI dahil nakakasama sa likididad ang kakaunting mangangalakal na tumatanggap nito. Ginagantimpalaan lamang ng Batas ni Thiers ang maagang lumipat kapag ibinaling na ng totoong pasakit ng fiat o masisinsing kumpol sa komunidad ang lokal na ekonomiya.",
+      "mayaMonthZero": "Nagsisimula sa Buwan 0 sa dolyar, bago dalhin ng lokal na pagmimina at pagbibigayan ang XPI sa kapitbahayan.",
+      "mayaTipped": "Lumipat sa XPI sa Buwan {month}. Nang tumanggap na ng XPI ang {merchants}% ng mga kalapit na tindahan, tinalo ni Maya ang nanatili sa USD.",
+      "mayaNotTipped": "Maagang sumubok ng XPI, ngunit natigil ang XPI sa {share}% ng araw-araw na bayaran. Masyadong kakaunting lokal na tindahan ang tumanggap nito, kaya sinalo ni Maya ang gastos sa liquidity.",
+      "davidMonthZero": "Nagsisimula sa Buwan 0 na kumikita at nag-iipon nang 100% sa USD.",
+      "davidNote": "Nanatili sa USD sa kabila ng {inflation}%/taon na implasyon at {controls}% na abala sa bangko at kontrol.",
+      "alexMonthZero": "Nagsisimula sa Buwan 0 na puro BTC lang ang hawak at ginagastos.",
+      "alexNote": "Naprotektahan ang ipon laban sa implasyon sa BTC, ngunit sinalo ang {volatility}% na paggalaw ng presyo at abala ng bayarin sa L1 sa araw-araw na pamimili.",
+      "usabilityHighXpi": "Mataas. Direkta nang tumatanggap ng XPI ang {pct}% ng mga kalapit na tindahan na may wala pang isang segundong finality.",
+      "usabilityGrowingXpi": "Lumalago. Tumatanggap ng XPI ang {pct}% ng mga kalapit na tindahan, madali sa loob ng mga seed cluster at putol-putol sa labas.",
+      "usabilityThinXpi": "Manipis. {pct}% lang ng mga tindahan ang tumatanggap ng XPI, kaya alanganin pang gastusin sa labas ng maliit na grupo.",
+      "usabilityUsdRestricted": "Limitado. Tinatanggap kahit saan, ngunit kinakain ng mga na-freeze na padala at singil ng bangko ang araw-araw na kalakalan.",
+      "usabilityUsdBroad": "Pangkalahatan. Tinatanggap ng halos bawat tindahan, nagpapaupa, at pasahod.",
+      "usabilityBtcFrictionHigh": "Mababa sa kahera. Pinahihirap ng matinding galaw ng presyo at bayarin sa L1 ang maliliit na bilihin.",
+      "usabilityBtcFrictionModerate": "Piling gamit sa kahera. Puwede sa malalaking bilihin, pero mabigat pa rin para sa kape o groseri.",
+      "takeaway": "Hindi awtomatikong nananalo si Maya. Sa ilalim ng Kalmado ang USD, natatalo pa ang maagang pagtalon sa XPI dahil masyadong kakaunting lokal na tindahan ang tumatanggap nito. Binabayaran lang ng Batas ni Thiers ang mga maagang lumipat kapag naging totoo na ang sakit ng fiat o naging sapat ang kapal ng mga grupo sa komunidad para ibaligtad ang kapitbahayan.",
       "mayaRealStrategy": "Tunay na Maagang Gumamit (Sambahayan #{id})",
       "mayaNoAdopterStrategy": "Walang Gumamit ng XPI sa Run na Ito",
-      "mayaNoAdopter": "Walang sambahayan ang gumamit ng XPI sa pagbabayad sa senaryong ito, kaya nanatili si Maya sa USD.",
-      "usabilityNoXpi": "Wala — hindi ginamit ang Lotus XPI sa baseline na ito; nanatili sa USD ang pang-araw-araw na bayaran.",
-      "mayaTippedLagged": "Lumipat sa XPI noong Buwan {month}. Bagama’t umabot ang XPI sa {merchants}% ng mga lokal na tindahan, ang maagang pabago-bagong presyo at bahagyang hawak na USD ay nag-iwan kay Maya sa likod ni David."
+      "mayaNoAdopter": "Walang tahanang lumipat sa XPI para sa bayaran sa takbong ito, kaya nanatili si Maya sa dolyar.",
+      "usabilityNoXpi": "Wala. Walang gumamit ng XPI sa takbong ito, kaya nanatili sa USD ang kahera.",
+      "mayaTippedLagged": "Lumipat sa XPI sa Buwan {month}. Kahit kalaunan ay tumanggap ng XPI ang {merchants}% ng mga tindahan, naiwan si Maya kay David dahil sa maagang paggalaw at natirang balanse sa USD."
     },
     "equations": {
       "title": "Mga Ekwasyon ng Modelo at Source Code",
-      "intro": "Ang deterministikong modelong ito ay nagsisimula ng adjustable na sambahayan (90%) at mangangalakal (10%) (50–1,000 ahente), simula sa 0% XPI, 5% BTC, at 95% USD.",
+      "intro": "Iminomodelo ng deterministic na agent-based model na ito ang 50 hanggang 1,000 tahanan (90%) at tindahan (10%) sa iba't ibang grupo ng kapitbahayan. Nagsisimula ang bawat takbo sa 0% XPI, 5% BTC, at 95% USD, na magkahiwalay na sumusukat sa silbi sa kahera at sa ipon.",
       "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nBilateral na kalakalan X -> Y sa XPI kung parehong tumatanggap ng XPI (Kiyotaki-Wright)\nFixed-rate legal tender -> Gresham hoarding (gastusin USD, itabi XPI/BTC); floating rate -> Thiers\nLotus consensus: R_0 = 42T (k_boot=22, ~11.1yr) + T = T_g*sqrt(W/A) (k_ref=19, ~2yr EMA) - 50% fee burn\nMulti-seed uncertainty: log-normal onboarding/cold-start + AR(1) sentiment shock",
       "sourceLabel": "Suriin ang currencyCompetitionAbm.ts sa GitHub"
     },
     "after": {
-      "thiersHeading": "Batas ni Thiers vs. Pagkakakulong sa Network Effect",
-      "thiersP1": "Ang Batas ni Gresham (itinataboy ng masamang pera ang mabuti sa bayaran) ay umiiral kapag ipinipilit ng batas ang fixed exchange rate. Sa floating exchange rate, kabaligtaran ang nangyayari—Batas ni Thiers (pinapalitan ng mabuting pera ang masama): kapag tumindi ang inflation at capital controls, iniiwan ng mga tindahan at pamilya ang humihinang fiat.",
-      "thiersP2": "Gumagana rin pabaliktad ang network effects kapag kalmado ang fiat. Sa Calm USD preset (2% implasyon, minimal na kontrol), bihirang lumampas sa critical mass ang Lotus XPI sa karamihan ng seeds.",
-      "thiersP3": "Ang pagtawid sa tipping point ay nangangailangan ng dalawang sangkap na nagtutulungan: totoong hadlang sa nakasanayang salapi at isang zero-capital na daan papasok—gaya ng pagmimina gamit ang sobrang kakayahan ng kompyuter at peer-to-peer na pamimigay—na nagtatanim ng masisinsing lokal na kumpol ng mangangalakal sa halip na magkalat ng mga nag-iisang may hawak sa mapa.",
-      "splitHeading": "Bakit Hinahati ng Bitcoin at Lotus ang Pag-iimpok vs. Pagbabayad",
-      "splitLead": "Bihirang magtagpo ang mga totoong ekonomiya sa iisang kasangkapan para sa bawat tungkulin ng pera. Ipinapakita ng paghihiwalay ng pakinabang sa pagbabayad mula sa pakinabang sa pag-iimpok kung bakit maaaring magkasabay na umiral ang tatlong salapi sa magkakaibang espasyo:",
-      "pillarUsdTitle": "USD: Nakasanayang Sistema at Pagkakakulong sa Utang",
-      "pillarUsdBody": "Lumilikha ang mga buwis, sangla, at pasahod ng mga institusyon ng matinding pangangailangan para sa fiat kahit sa gitna ng mataas na implasyon. Ang mga sambahayang may mabibigat na obligasyon sa fiat ay maaaring makulong sa utang sa sistema ng USD nang matagal pagkatapos umalis ng mga nag-iimpok.",
-      "pillarBtcTitle": "Bitcoin (BTC): Espekulatibong Pag-iimpok",
-      "pillarBtcBody": "Ginagamit ng mga nag-iipon ang BTC bilang digital gold laban sa inflation, ngunit ang volatility at L1 fees ang nagpapanatili sa BTC sa ipon kaysa sa pang-araw-araw na bayaran.",
-      "pillarXpiTitle": "Lotus (XPI): Pang-araw-araw na Peer-to-Peer na Kalakalan",
-      "pillarXpiBody": "Sa pamamagitan ng mabababang bayarin, Snowstorm finality sa loob ng wala pang isang segundo, at zero-capital na pagpapakilala sa komunidad, nakikipagpaligsahan ang Lotus XPI partikular para sa mga lokal na kumpol ng mangangalakal at pang-araw-araw na pagbabayad kapag sapat na ang mga kapitbahay na parehong nakakakuha at nakakagastos nito.",
+      "thiersHeading": "Batas ni Thiers laban sa Pagkakakulong sa Lumang Salapi",
+      "thiersP1": "Nangyayari ang Batas ni Gresham kapag pinipilit ng batas na legal-tender ang mga tao na tanggapin ang mahinang pera sa nakasulat nitong halaga, kaya ginagastos ng lahat ang mahinang pera at itinatago ang maganda. Alisin ang nakapirming palitan at babaligtad ang Batas ni Thiers: kapag lumampas na ang implasyon o abala sa bangko sa kayang tiisin ng kapitbahayan, tinatalikuran ng mga tao at tindahan ang bumabagsak na fiat para sa mas matatag na pera.",
+      "thiersP2": "Gayunpaman, humihila pabalik ang nakasanayan tuwing nananatiling kalmado ang fiat. Sa preset na Kalmado ang USD (2% implasyon, kaunting kontrol), halos hindi gumagalaw ang XPI sa karamihan ng seeds. Pinapanatili ng pasahod, upa, at cold-start friction ang halos lahat sa dolyar. Kailangang ipakita ng anumang tapat na modelo ang kabiguang iyon, dahil hindi kailanman nananalo ang matatag na pera sa puro pangarap.",
+      "thiersP3": "Bakit bumabaligtad ang ilang bayan habang natitigil ang iba? Kailangan ang dalawang pirasong magkasama: totoong sakit sa lumang salapi, at walang-puhunang pasukan (pagmimina gamit ang sobrang hardware at pagbibigayan) na nagtatayo ng siksik na lokal na grupo ng tindahan sa halip na magkalat ng malulungkot na may-hawak sa mapa.",
+      "splitHeading": "Bakit Pinaghihiwalay ng Bitcoin at Lotus ang Ipon at Kahera",
+      "splitLead": "Bihirang gumamit ng iisang salapi para sa lahat ng trabaho ang mga totoong bayan. Kapag pinaghiwalay mo ang kahera at ang alkansiya, lumilitaw ang tatlong malinaw na puwesto:",
+      "pillarUsdTitle": "USD: lumang riles at pagkakakulong sa utang",
+      "pillarUsdBody": "Pinapanatiling matigas ang demand para sa dolyar ng mga buwis, pautang sa bahay, at pasahod ng kumpanya kahit sa matinding implasyon. Ang mga pamilyang may mabibigat na utang sa dolyar ay madalas nakakulong sa riles ng USD matagal matapos umalis ang mga nag-iipon.",
+      "pillarBtcTitle": "Bitcoin (BTC): spekulatibong ipon",
+      "pillarBtcBody": "Tinuturing ng mga matibay ang paniniwalang nag-iipon ang BTC bilang digital na ginto laban sa pagbababa ng halaga. Sa kasamaang palad, pinapanatili ng matinding galaw ng presyo at bayarin sa L1 ang BTC sa cold storage sa halip na dumaan sa kahera.",
+      "pillarXpiTitle": "Lotus (XPI): araw-araw na peer-to-peer na kalakalan",
+      "pillarXpiBody": "Pinapayagan ng maliliit na bayarin, wala pang isang segundong Snowstorm finality, at walang-puhunang pagpapalaganap sa komunidad ang XPI na makipagsabayan sa mga tindahan sa kapitbahayan at araw-araw na kahera kapag sapat na ang mga tao sa paligid na parehong kumikita at gumagastos nito.",
       "limitsHeading": "Mga Matapat na Limitasyon ng Modelo",
-      "limitsBody": "Isa itong pang-edukasyong agent-based model, hindi hula ng presyo. Nakadepende rin ang totoong paglipat ng salapi sa mga tuntunin sa buwis, cross-border liquidity, at geopolitical shocks na pinasimple sa sampung slider sa itaas.",
+      "limitsBody": "Ituring ang lab na ito bilang pang-edukasyong modelo para subukan ang mga insentibong pang-salapi at hindi bilang hula sa presyo. Nakasalalay din ang totoong paglipat ng salapi sa batas sa buwis, cross-border liquidity, at mga pulitikal na shock na isiniksik namin sa sampung slider.",
       "ctaHeading": "Magpatuloy sa Pagtuklas ng Ekonomiya ng Lotus",
       "ctaCreditMoney": "Lab ng Credit-Money",
       "ctaBitcoin": "Lab ng Ekonomiya ng Bitcoin",
@@ -2867,17 +2867,17 @@
       "participantsLabel": "Aktibong global na XPI network",
       "participantsHint": "Lumalawak na bilang ng kalahok mula sa 1,000 pioneer.",
       "priceLabel": "Endogenous na XPI Value Index",
-      "priceHint": "100 sa Buwan 0; malayang gumagalaw batay sa demand laban sa consensus supply ng Lotus.",
+      "priceHint": "Nagsisimula sa 100 sa Buwan 0 at malayang lumulutang mula sa demand ng user laban sa consensus supply ng Lotus.",
       "issuanceLabel": "Net XPI Issuance (Bootstrap + Moving Tail − Burn)",
-      "issuanceHint": "Nagsisimula sa 12-buwang edad ng chain; 42T bootstrap (~11.1 taong half-life) + 2-taong moving-reference tail − 50% fee burn; BTC issuance: {btc}%/taon.",
+      "issuanceHint": "Nagsisimula sa 12-buwang edad ng chain: 42T bootstrap (~11.1 taong half-life) plus 2-taong moving-reference tail bawas ang 50% fee burn. Pag-isyu ng BTC: {btc}%/taon.",
       "btcBilateralLabel": "Pairwise X → Y na Kalakalan sa BTC",
-      "btcBilateralHint": "Bahagi ng direktang bilateral na kalakalan na binayaran sa BTC (Kiyotaki-Wright); naka-off ang Lotus.",
+      "btcBilateralHint": "Bahagi ng direktang kalakalan ng magkakapitbahay na binayaran sa BTC (Kiyotaki-Wright) kapag naka-off ang Lotus.",
       "btcCheckoutSavingsLabel": "BTC Checkout vs. Ipon",
-      "btcCheckoutSavingsHint": "Bahagi ng pang-araw-araw na pagbabayad kumpara sa pag-iimpok.",
+      "btcCheckoutSavingsHint": "Bahagi ng araw-araw na bayaran kumpara sa pag-iimbak bilang store of value.",
       "btcPriceLabel": "BTC Real Value Index",
-      "btcPriceHint": "100 sa Buwan 0; sinusubaybayan ang tunay na purchasing power ng BTC sa halvings at volatility.",
+      "btcPriceHint": "Nagsisimula sa 100 sa Buwan 0 at sumusunod sa tunay na lakas ng pagbili ng BTC sa mga halving at paggalaw ng presyo.",
       "btcIssuanceLabel": "Taunang Issuance ng BTC",
-      "btcIssuanceHint": "Fixed-cap block subsidy na nahahati tuwing 4 na taon; naka-off ang XPI sa run na ito."
+      "btcIssuanceHint": "Fixed-cap block subsidy na nahahati sa kalahati tuwing 4 na taon. Naka-disable ang XPI rito."
     }
   },
   "abmSwitcher": {
@@ -3128,19 +3128,19 @@
   "cryptoGuide": {
     "meta": {
       "title": "Ano ang Cryptocurrency? · Malinaw na Gabay · Lotus",
-      "description": "Paano nilikha ng cryptocurrency ang unang digital asset na hindi makokopya, binuksan ang patakaran sa pera para sa lahat, bakit dumagsa ang mga scam, at bakit mahalagang hawak mo ang sarili mong pera."
+      "description": "Paano nalutas ng cryptocurrency ang digital na kakapusan at binuksan ang patakarang pang-salapi sa lahat, bakit dumagsa ang mga scam, at bakit mahalagang ikaw mismo ang may-ari ng pera mo."
     },
     "hero": {
       "eyebrow": "Malinaw na Gabay",
       "title": "Ano ang cryptocurrency?",
-      "lead": "Sa kauna-unahang pagkakataon sa kasaysayan, maaari kang magtago at magpadala ng isang bagay na may limitadong suplay sa internet—direkta sa ibang tao, nang walang bangko, kumpanya, o gobyerno sa gitna.",
-      "beforePdf": "Bago ang cryptocurrency, kahit ano sa kompyuter o internet—isang larawan, kanta, o dokumento—ay madali lang na «i-copy and paste». Walang paraan para magmay-ari ng isang bagay na tunay na limitado sa kompyuter nang hindi nagtitiwala sa isang bangko o korporasyon na magtatala ng balanse. Noong Oktubre 2008, isang siyam-na-pahinang papel na tinatawag na",
-      "afterPdf": "(Bitcoin: A Peer-to-Peer Electronic Cash System) ang lumutas sa problemang iyon sa unang pagkakataon—lumikha ng digital cash na hindi makokopya, mapepeke, o magagastos nang dalawang beses."
+      "lead": "Sa unang pagkakataon, puwede kang humawak ng isang bagay na limitado sa computer at iabot ito nang direkta sa ibang tao sa internet. Walang bangko, kumpanya, o gobyernong nakagitna.",
+      "beforePdf": "Bago ang 2008, walang gastos ang pagkopya ng larawan, MP3, o spreadsheet. Ang paghawak ng limitadong bagay online ay nangangahulugang kailangan mong magtiwala sa bangko o korporasyon para maglista kung sino ang may-ari ng ano. Nagbago iyon noong Oktubre 2008 dahil sa siyam-na-pahinang papel na pinamagatang",
+      "afterPdf": "(ang whitepaper ni Satoshi Nakamoto tungkol sa electronic cash) ang lumutas sa problemang iyon, at nagbigay sa atin ng digital na perang walang makakakopya, makakapeke, o makakagastos nang dalawang beses."
     },
     "policy": {
       "heading": "Higit pa sa bayaran: bukas na patakaran sa pera",
-      "p1": "Kalahati pa lang ng tagumpay ang direktang bayaran mula tao sa tao. Mas mahalaga, kinuha ng cryptocurrency ang kapangyarihang maglabas ng pera mula sa piling mga kamay at ginawa nitong bukas at pinipili ng lahat ang patakaran sa pera. Bawat tuntunin—paano nililikha ang bagong barya, paano tinitiyak ang bayad, at paano pinananatili ang kakapusan—ay pampublikong software na maaaring suriin at patakbuhin ng kahit sino.",
-      "p2": "Walang sinuman ang tahimik na makapagpapalit ng mga tuntunin sa ilalim mo. Sinumang gustong mag-iba ng tuntunin ay kailangang i-fork ang network at kumbinsihin ang mga user at operator ng node na kusang sumali. Hindi nagmula ang cryptocurrency sa mga pakulo para yumaman agad—umusbong ito mula sa dekada nang kilusan para sa digital na kalayaan, na gumagawa ng mga kasangkapan upang ang karaniwang tao ay makapagmay-ari ng sarili niyang pera nang hindi humihingi ng pahintulot."
+      "p1": "Kalahati lang ng tagumpay ang direktang peer-to-peer na bayaran. Kasing-laki rin nito, kinuha ng cryptocurrency ang paggawa ng pera mula sa mga piling kamay at ginawang bukas na software ang patakarang pang-salapi na masusuri at mapapatakbo ng kahit sino. Nakalantad sa publiko ang lahat ng patakaran sa pag-isyu ng barya at pagpapanatili ng kakapusan.",
+      "p2": "Walang puwedeng magbago ng patakaran sa supply nang palihim. Kung gusto mo ng ibang patakaran, kailangan mong i-fork ang code at kumbinsihin ang mga totoong user at node operator na patakbuhin ang bersyon mo. Hindi ginawa ang crypto para sa sugal. Nagmula ito sa dekadang trabaho ng mga cypherpunk upang bigyan ang ordinaryong tao ng perang ganap nilang kontrolado."
     },
     "how": {
       "heading": "Paano ito gumagana nang walang bangko",
@@ -3148,53 +3148,53 @@
       "cards": {
         "keys": {
           "title": "Mga Wallet at Susi",
-          "body": "Nasa wallet mo ang isang lihim na cryptographic key na tanging ikaw lang ang pinapayagang mag-apruba ng bayad mula sa balanse mo. Sa tunay na self-custody, walang ikatlong partido ang makapagpapatigil o makapag-freeze ng wallet mo—ang pag-freeze ng account ay nangyayari sa mga bangko, palitan, at token na inisyu ng kumpanya, hindi sa mismong bukas na peer-to-peer cryptocurrency. Walang bangko na magbabalik ng pagkakamali o magre-reset ng nawalang backup—hawak mo ang mga susi, at hawak mo rin ang pananagutan."
+          "body": "Hawak ng wallet mo ang lihim na cryptographic key na ikaw lang ang makapagpapahintulot ng bayad mula sa balanse mo. Pinipigilan ng tunay na self-custody ang mga third party na i-freeze ang pondo mo. Nangyayari ang pag-freeze ng account sa mga bangko, exchange, at token na kontrolado ng kumpanya, hindi kailanman sa bukas na peer-to-peer network. May tunay na responsibilidad din ang kalayaang iyon, dahil walang bangkong nasa likod mo para bawiin ang pagkakamali o ibalik ang nawalang backup."
         },
         "ledger": {
           "title": "Pinagsasaluhang Pampublikong Ledger",
-          "body": "Sa halip na pribadong talaan ng iisang bangko, libo-libong malalayang kompyuter ang nagtatago ng iisang pampublikong aklat ng resibo at sumusuri sa bawat tuntunin. Kahit sino ay maaaring magberipika na totoo ang isang balanse at hindi pa ito nagastos nang dalawang beses."
+          "body": "Ikinakandado ng mga bangko ang ledger nila sa pribadong server. Kinokopya ng cryptocurrency ang ledger na iyon sa libo-libong malayang makina na sabay-sabay sumusuri sa bawat patakaran, kaya ikaw mismo ang makakapagpatunay na totoo at hindi pa nagagastos ang isang barya."
         },
         "pow": {
           "title": "Proof-of-Work Mining",
-          "body": "Gumugugol ang mga minero ng totoong kuryente at trabaho ng kompyuter para iselyo ang mga bagong bloke sa ledger. Ang pisikal na gastos na iyon ang nag-aangkla ng digital na kakapusan sa totoong mundo—kaya nagiging sobrang mahal baguhin ang kasaysayan nang hindi kailangan ng boss na namumuno."
+          "body": "Gumagastos ang mga minero ng totoong kuryente at trabaho ng hardware para isara ang bawat bagong block sa ledger. Ikinakabit ng pisikal na gastos na iyon ang digital na kakapusan sa totoong mundo, kaya napakamahal baguhin ang kasaysayan nang walang boss na nagdidikta."
         }
       }
     },
     "objections": {
       "heading": "Pagsagot sa mga totoong pagtutol",
-      "intro": "Kung nagdududa ka sa crypto—o ayaw mo pa nga rito—malamang ay may mabubuti kang dahilan. Narito ang tapat na sagot sa apat na pinakamalaking pagtutol:",
+      "intro": "Karaniwang may matinong dahilan ang mga nagdududa kung bakit nila kinamumuhian ang kinahinatnan ng crypto nitong mga nakaraang taon. Ganito ko sinasagot ang apat na reklamong pinakamadalas kong marinig:",
       "items": {
         "crime": {
           "q": "“Hindi ba ginagamit ng mga kriminal ang crypto? Hindi ba dapat subaybayan ang lahat?”",
-          "a": "Ang napakalaking bahagi ng krimen, money laundering, at ilegal na pananalapi sa mundo ay ginagawa pa rin gamit ang papel na dolyar ng U.S. at tradisyonal na bangko. Ngunit walang nagsasabing tanggalin ang pisikal na pera o maglagay ng surveillance chip sa bawat $20 na papel—dahil ang mga karaniwan at masunuring mamamayan ay may karapatang makipagtransaksyon nang walang bangko o data broker na sumusubaybay sa bawat binibili nila. Kakatwa nga, mas madaling masundan ang karamihan ng pampublikong blockchain kaysa papel na pera—ang muling paggamit ng mga address o pagdaan sa mga palitang may ID check ay makapag-uugnay pa rin ng aktibidad sa pampublikong ledger—kahit na pisikal na pera pa rin ang pangunahing kasangkapan ng krimen."
+          "a": "Karamihan sa krimen, money laundering, at iligal na pananalapi ay dumadaan pa rin sa papel na US dollars at tradisyonal na bangko. Walang nagsasabing ipagbawal ang pisikal na cash o magkabit ng tracker sa bawat $20 bill, dahil karapatan ng matitinong tao ang bumili ng groseri o magbayad sa kaibigan nang walang bangko o data broker na nagtatala ng bawat galaw. Sa totoo lang, mas madaling sundan ang pampublikong blockchain kaysa papel na pera, dahil ang paulit-ulit na paggamit ng address o pagdaan sa mga exchange na may ID ay nagdurugtong sa aktibidad sa ledger. Pisikal na cash pa rin ang pangunahing kasangkapan ng krimen, pero ipinagtatanggol pa rin natin ang karapatang humawak nito."
         },
         "scams": {
           "q": "“Kung ganoon, bakit napakaraming scam, meme coin, at gaya ng FTX?”",
-          "a": "Dahil inalis ng bukas na software ang mga tradisyonal na tagapagbantay, kahit sino ay nakapaglunsad ng token sa loob ng ilang minuto nang walang panahon ng paghihintay bago makapag-cash out ang mga insider at walang hadlang sa pag-aalok nito sa karaniwang mamimili. Umakit iyon ng mga mapagsamantalang promoter na gumawa ng token para sa sarili nila, pinalaki ang ingay online, at ibinenta sa mga baguhang umaasang mauna sa “susunod na Bitcoin”—nang walang anumang insentibo na buuin talaga ang produktong ipinagmamalaki nila. Samantala, ang FTX at Celsius ay hindi pagkabigo ng cryptocurrency; mga sentralisadong tagapamagitan sila na bumagsak sa pinakamatandang paraan sa pagbabangko—palihim na isinusugal ang deposito ng mga kliyente sa likod ng nakasarang pinto."
+          "a": "Binuwag ng bukas na software ang lumang gatekeepers, kaya kahit sino ay puwedeng maglabas ng token sa loob ng limang minuto nang walang lockup at ibenta agad sa publiko. Sumugod agad ang mga walang konsensyang promoter. Gumawa sila ng libreng barya para sa sarili nila at ibinagsak sa mga baguhan na umaasang makahuli ng susunod na Bitcoin, kaya wala silang dahilan para gumawa ng anumang kapaki-pakinabang. Samantala, hindi kailanman pagkabigo ng cryptocurrency ang FTX at Celsius. Pagkabigo iyon ng mga sentralisadong tagapamagitan sa pinakalumang paraan sa pagbabangko: ang pagsusugal sa deposito ng kliyente sa likod ng nakasarang pinto."
         },
         "banks": {
-          "q": "“Maayos namang gumagana ang bank app at debit card ko—bakit pa ito mahalaga?”",
-          "a": "Maayos silang gumagana hanggang sa hindi na: hanggang sa i-freeze ng isang payment processor ang account ng isang freelancer nang walang paliwanag, kumuha ng 7% ang wire transfer para magpadala ng pera sa pamilya, o tahimik na mag-imprenta ang gobyerno hanggang mawala ang kalahati ng kakayahang bumili ng ipon mo. Nagbabago-bago pa rin ang presyo ng mga bukas na pera sa maikling panahon dahil walang bangko sentral na nagtatakda ng halaga nito—at pansinin kung saan talaga naroon ang karamihan ng abala sa araw-araw: sa hangganan kung saan nagtatagpo ang crypto at tradisyonal na bangko, kung saan ang mga ID check at biglaang pag-freeze ng account ang nagtatanggol sa lumang monopolyo sa paglikha ng pera."
+          "q": "“Maayos naman ang bank app ko, bakit pa ako makikialam?”",
+          "a": "Maayos silang gumagana hanggang sa araw na isara ka nila sa labas. Tanungin ang freelancer na na-freeze ang balanse sa payment processor nang walang apela, ang manggagawang nawawalan ng 7% sa padala sa pamilya, o ang sinumang nanonood habang nilulustay ng gobyerno sa pag-iimprenta ang kalahati ng ipon nila. Gumagalaw pa rin ang presyo ng bukas na salapi dahil walang sentral na bangkong nagtatali rito, pero tingnan nang mabuti kung saan talaga nakatira ang abala araw-araw. Nasa hangganan ito kung saan dumidikit ang crypto sa lumang bangko, kung saan pinoprotektahan ng mga harang sa ID at biglaang pag-freeze ng account ang lumang monopolyo sa paggawa ng pera."
         },
         "energy": {
           "q": "“Hindi ba nagsasayang ng kuryente ang Proof-of-Work?”",
-          "a": "Hindi ito nasasayang—ito ang pisikal na badyet sa seguridad na pumapalit sa mga vault, clearinghouse, at bangko sentral gamit ang bukas at nasusuring matematika. Walang makapag-iimprenta ng barya nang libre, at dahil napupunta ang gantimpala ng pagmimina sa sinumang makakakuha ng pinakamababang gastos sa kuryente, hinahanap ng mga minero ang pinakamurang kuryenteng matatagpuan nila—maging sobrang kuryente sa labas ng peak hours o karaniwang kuryente sa grid—na nag-aangkla sa digital na kakapusan sa tunay na pisikal na gastos."
+          "a": "Ang kuryenteng iyon ang pisikal na badyet sa seguridad na pumapalit sa mga vault, clearinghouse, at sentral na bangko gamit ang bukas na matematika na masusuri ng lahat. Walang makakagawa ng barya nang libre. Dahil napupunta ang gantimpala sa pagmimina sa may pinakamurang kuryente, hinahanap ng mga minero ang murang sobrang kuryente o off-peak na enerhiya sa buong mundo, kaya direktang nakatali ang digital na kakapusan sa totoong pisikal na trabaho."
         }
       }
     },
     "principle": {
       "eyebrow": "Bakit Ito Mahalaga",
       "heading": "Angkinin ang pinaghirapan mo.",
-      "p1": "Tanggalin ang mga token na parang sugalan, ang mga influencer, at ang ingay, at nauuwi ang cryptocurrency sa iisang walang-kupas na hangganan: sa iyo ang pera mo.",
-      "p2": "Hindi lang basta mga numero sa server ng bangko ang pera—ito ang naipong oras ng buhay mo, ang pinagpaguran mo, at ang kinabukasan ng pamilya mo. Walang sinuman ang dapat may hawak ng switch na puwedeng pumatay sa pinaghirapan mo, magpasya kung sino ang puwede mong bayaran, o maupo sa pribilehiyong posisyon para mag-imprenta ng bagong pera at tahimik na bawasan ang halaga ng trabaho mo sa likod mo. At hindi man kailangan ng cryptocurrency na palitan ang bawat pambansang pera para baguhin ang mundo: ang simpleng pagbibigay sa karaniwang tao ng kapani-paniwala at nagagastos na alternatibong pera ay nagbabalik ng disiplina sa bawat gobyerno at bangko sa mundo. Iyan ang binubuksan ng hinog at bukas na digital cash—isang mundo kung saan makakapag-ipon ka sa simpleng pera nang hindi tahimik na ninanakawan, makakapagplano ng sampung taon sa hinaharap sa halip na mabuhay mula sahod hanggang sahod, at makikipagtransaksyon sa kahit sino sa mundo nang hindi humihingi ng pahintulot."
+      "p1": "Isantabi ang mga casino token, bayarang influencer, at ingay. Nakatayo ang cryptocurrency sa isang simpleng hangganang moral: sa iyo ang pera mo.",
+      "p2": "Hindi lang hilera sa server ng bangko ang pera. Ito ang naipong oras ng buhay mo, ang pawis mo, at ang kinabukasan ng pamilya mo. Walang dapat humawak ng kill-switch sa pinaghirapan mo, o umupo sa piling upuan para mag-imprenta ng bagong perang nagpapalabnaw sa trabaho mo nang patalikod. Hindi man lang kailangang palitan ng cryptocurrency ang bawat pambansang salapi para baguhin ang mundo. Ang pagbibigay lang sa karaniwang tao ng kapani-paniwala at nagagamit na labasan ay nagbabalik ng tunay na disiplina sa bawat gobyerno at bangko sa mundo. Sa hinog na digital cash, makakapag-ipon ka nang hindi kinakain ng implasyon ang sahod mo at makakapagbayad ka sa kahit sino sa mundo nang walang paalam."
     },
     "lotusFit": {
       "heading": "Saan pumapasok ang Lotus",
-      "p1": "Pinatunayan ng Bitcoin na gumagana ang digital na perang hindi makokopya at binago nito ang mundo magpakailanman—ngunit sa paglipas ng panahon, dahil sa napakaliit na limitasyon ng block ay naging mahal ito para sa karaniwang tao sa base layer at naitulak muli ang mga bayad sa mga custodial na tagapamagitan, habang ang siklo ng pagtaas-pagbaba ng nakapirming suplay ay ginawa itong iniimbak sa halip na ginagastos. Ang komunidad sa paligid ng Lotus ay mga matagal nang beterano ng Bitcoin na nakita nang malapitan ang mga pagkukulang na iyon at ginugol ang nakaraang dekada sa pagsusuri ng buong larangan upang ipagpatuloy ang orihinal na bisyon ni Satoshi ng peer-to-peer cash. Upang maunawaan kung bakit, sa kabila ng pagmamahal namin sa Bitcoin, naramdaman naming kailangang ilunsad ang Lotus, basahin ang {whyNotBitcoinLink}.",
+      "p1": "Pinatunayan ng Bitcoin na gumagana ang digital na perang hindi makokopya at binago nito ang kasaysayan. Ngunit sa paglipas ng panahon, itinaboy ng maliit na limitasyon sa block ang karaniwang tao palabas ng base layer at ibinalik ang bayaran sa mga custodial app, habang ginawa itong iniipon sa halip na ginagastos dahil sa boom-and-bust na siklo ng nakapirming supply. Ang mga nagtatayo ng Lotus ay mga beteranong matagal na sa Bitcoin na dumaan sa mga pagkabigong iyon at gumugol ng isang dekada sa pag-aaral ng buong larangan para panatilihing buhay ang pananaw ni Satoshi ng peer-to-peer cash. Para malaman kung bakit mahal pa rin namin ang Bitcoin pero kinailangang ilunsad ang Lotus, basahin ang {whyNotBitcoinLink}.",
       "whyNotBitcoinLink": "Bakit hindi Bitcoin?",
-      "p2": "Bagama’t mas bagong network ang Lotus, direktang inapo ito ng Bitcoin—itinayo sa codebase ng Bitcoin at pinagsama-sama ang isang dekada ng napatunayang inhinyeriya mula sa buong crypto (mga bayad na naaayos nang wala pang isang segundo, on-chain scaling, bayaring mas mababa pa sa isang sentimo, suplay na pinamamahalaan ng tunay na trabaho sa pagmimina, mga katutubong token, at programmable smart money na nagtatama sa maagang kakulangan sa scripting ni Satoshi) upang manatili sa chain ang pang-araw-araw na bayaran sa halip na itulak muli ang mga tao sa mga custodian—binubuo ang Bitcoin++: ang inaasahang huling cryptocurrency na kakailanganin.",
-      "p3": "At dahil gagana lang ang self-custody kung madaling magagamit ito ng karaniwang tao, ang mga Lotus wallet tulad ng Vase ay idinisenyo upang maging kapansin-pansing simple gamitin habang sumusunod sa mahigpit na pamantayan sa seguridad—pinananatiling hiwalay ang mga susi sa sarili mong device, gumagamit ng open-source code, at nagpapakita ng malilinaw na signing prompt upang mabawasan ang pagkakalantad ng susi at matulungan kang makita ang mga scam, na sinusuportahan ng proteksyon ng passkey at pinaghatid-hatid na Recovery Shares.",
-      "p4": "Walang pre-mine, walang VC, walang insider presale. Buksan ang Vase sa kahit anong browser, magmina sa sarili mong computer, at beripikahin ang bawat patakaran sa open-source na code.",
+      "p2": "Direktang supling ng Bitcoin ang Lotus, itinayo sa codebase ng Bitcoin at pinagsama-sama ang isang dekada ng subok na engineering mula sa buong crypto. Pinagsasama nito ang wala pang isang segundong finality, on-chain scaling, bayaring mas maliit pa sa isang sentimo, supply na pinapatakbo ng trabaho sa pagmimina, native tokens, at programmable smart money na nag-aayos sa mga unang puwang sa scripting ni Satoshi. Nananatiling on-chain ang pang-araw-araw na bayaran sa halip na itulak pabalik sa mga custodian. Binubuo namin ang Bitcoin++, ang inaasahan naming huling cryptocurrency na kakailanganin ng sinuman.",
+      "p3": "Nagtatagumpay lang ang self-custody kapag nagagamit ito ng ordinaryong tao nang walang takot. Kaya nananatiling napakasimple sa ibabaw ang mga Lotus wallet tulad ng Vase habang mahigpit ang seguridad sa ilalim. Nananatiling nakahiwalay ang mga susi mo sa sarili mong device, open source ang bawat linya ng code, at tinutulungan ka ng malinaw na prompt ng transaksyon na makakita ng scam, suportado ng proteksyong passkey at hinati-hating Recovery Shares.",
+      "p4": "Inilunsad ang Lotus nang walang pre-mine, walang alokasyon sa VC, at walang presale sa loob. Buksan ang Vase sa anumang browser, magmina sa sarili mong computer, at suriin ang bawat patakaran sa open-source code.",
       "historyCta": "Basahin ang Kasaysayan ng Pera",
       "whyLotusCta": "Bakit Lotus",
       "tourCta": "Kunin ang 2-Minutong Tour"
@@ -3278,18 +3278,18 @@
   },
   "flyersPage": {
     "metaTitle": "Mga Mai-print na Flyer · Lotus (XPI)",
-    "metaDescription": "Mag-download at mag-print ng 8.5×11 Lotus (XPI) broadsheet flyer sa tatlong edisyon—Walang Hangganan (Keynes), Lokal na Komunidad (Maurin), at Cypherpunk & Tagapagtayo (Hayek).",
+    "metaDescription": "I-download at i-print ang 8.5×11 na broadsheet flyer ng Lotus (XPI) sa mga edisyong Keynes (Walang Hangganan), Maurin (Lokal na Komunidad), at Hayek (Cypherpunk at Builder).",
     "backToCommunity": "← Bumalik sa Komunidad",
     "eyebrow": "8.5 × 11 in · Handang i-print na PDF & SVG",
     "heading": "Mga mai-print na broadsheet flyer",
-    "lead": "Piliin ang edisyong bagay sa iyong komunidad—bawat isa ay may mai-scan na QR code na tugma sa pananaw nito sa homepage at malinaw na nai-print sa kulay o murang itim-at-puti na photocopy.",
+    "lead": "Piliin kung aling edisyon ang babagay sa grupo mo. Bawat broadsheet ay may mai-scan na QR code na nakaturo sa katugmang lente sa homepage, at malinaw i-print sa kulay o murang itim-at-puti na photocopy.",
     "tabsAria": "Piliin ang edisyon ng broadsheet flyer",
     "printTip": "Magagamit sa parehong US Letter (8.5 × 11 in) at A4 (210 × 297 mm) na may malinaw na itim-at-puti na contrast para sa murang pag-photocopy. Nakapili na sa ibaba ang sukat ng papel sa iyong rehiyon.",
     "downloadPdf": "I-download ang Print PDF",
     "downloadSvg": "I-download ang Vector SVG",
     "flyersCta": "Mga mai-print na flyer →",
     "nextHeading": "Kailangan ng sticker o gabay sa lokal na grupo?",
-    "nextBody": "Ipares ang mga flyer na ito sa 24-up na mai-scan na QR sticker o basahin ang Plano upang magsimula ng lokal na grupong may 3–5 katao.",
+    "nextBody": "Itambal ang mga broadsheet na ito sa 24-up na QR stickers, o basahin ang Gameplan upang magsimula ng lokal na grupo ng 3 hanggang 5 tao.",
     "stickersCta": "Mga mai-print na QR sticker",
     "gameplanCta": "Basahin ang Plano",
     "editions": {
@@ -3316,7 +3316,7 @@
     "backToDevelopers": "Bumalik sa Mga Developer",
     "eyebrow": "Browser Compiler · {name} v{version}",
     "heading": "Lotus Contract Playground",
-    "lead": "Magsulat, mag-lint, at mag-compile ng mga kontratang Lotus sa P03 bytecode, BranchRoot MAST tree, at semantikong DbC sa iyong browser—walang install, walang server round-trip.",
+    "lead": "Magsulat, mag-lint, at mag-compile ng mga kontrata ng Lotus sa P03 bytecode, mga punong BranchRoot MAST, at semantikang Design-by-Contract sa browser mo mismo. Walang kailangang i-install at walang balik-balikan sa server.",
     "languageSpecLink": "Sanggunian ng Wika ng Lotus",
     "controls": {
       "presetLabel": "Preset",
@@ -3369,7 +3369,7 @@
       "cleanTitle": "Walang error at walang babala sa lint",
       "cleanBody": "Pumasa ang lahat ng static type check, merge-safety lint, at mga panuntunan ng Design-by-Contract.",
       "verifyTitle": "Beripikasyon ng source ng artifact",
-      "verifyPassed": "Pumasa ang verifyArtifactSource() — muling nalilikha ng naka-embed na source at bindings ang artifact na ito byte-for-byte.",
+      "verifyPassed": "Pumasa ang verifyArtifactSource(): binubuo muli ng naka-embed na source at bindings ang artifact na ito nang eksakto bawat byte.",
       "verifyFailed": "Error sa beripikasyon: {message}",
       "clangOutput": "Output ng Compiler at Lint",
       "helpLabel": "Tulong"
@@ -3406,7 +3406,7 @@
     },
     "walletChecksTab": {
       "proofBannerTitle": "0 consensus byte · 0 consensus cu",
-      "proofBannerBody": "Ang mga sugnay ng wallet ay nako-compile sa P03 bytecode sa loob ng artifact.semantics at tumatakbo sa client SDK VM bago pumirma—nananatiling eksakto byte-for-byte ang policy.root at on-chain scriptHex.",
+      "proofBannerBody": "Nagko-compile ang mga sugnay ng wallet sa P03 bytecode sa loob ng artifact.semantics at tumatakbo sa client SDK VM bago ka pumirma. Eksaktong magkapareho bawat byte ang policy.root mo at ang on-chain scriptHex para sa bawat method.",
       "clauseKindInvariant": "wallet invariant",
       "clauseKindIn": "wallet in",
       "clauseKindOut": "wallet out",
@@ -3537,7 +3537,7 @@
   "paymentWalkthrough": {
     "eyebrow": "Interaktibong gabay · Walang pag-sign up",
     "heading": "Subukan ang 1-segundong bayad sa Lotus",
-    "lead": "Hakbang-hakbang na makita ang totoong daloy ng pagbabayad sa Lotus dito mismo—walang setup ng wallet, account, o faucet na kailangan.",
+    "lead": "Subukan ang totoong bayad sa Lotus nang hakbang-hakbang dito mismo. Hindi mo kailangan ng wallet, account, o test coins para makita kung paano ito gumagana.",
     "simulateCta": "Patakbuhin ang 1s finality timer",
     "simulatingCta": "Pinapinal…",
     "replayCta": "Ulitin ang 1s timer",
@@ -3554,7 +3554,7 @@
         "short": "1. I-preview ang mga output sa Vase",
         "title": "Bumuo at i-verify ang eksaktong mga output sa Vase",
         "badge": "Pre-flight check",
-        "summary": "Bago pumirma, sinusuri ng Vase ang bawat input, eksaktong halaga para sa tatanggap, address ng sukli, at static execution cost (cu) upang walang blind approval o sorpresang bayarin.",
+        "summary": "Bago pumirma, sinusuri ng Vase ang bawat input kasama ang halagang padadalhan, address ng sukli, at static compute cost (cu). Nakikita mo agad ang eksaktong transaksyon nang walang nakatagong bayarin.",
         "field1Label": "Ginastos na UTXO",
         "field1Value": "1.250000 XPI (a84c…91e2:0)",
         "field2Label": "Tatanggap at sukli",
@@ -3566,7 +3566,7 @@
         "short": "2. BIP-340 Schnorr na lagda",
         "title": "Pumirma nang lokal gamit ang BIP-340 Schnorr",
         "badge": "Nasa device ang mga key",
-        "summary": "Pinipirmahan ng iyong key ang napiling MAST covenant branch sa sarili mong device gamit ang siksik na 64-byte na BIP-340 Schnorr signature—hindi kailanman inilalantad ang private key sa anumang server.",
+        "summary": "Lokal na pinipirmahan ng device mo ang napiling sangay ng MAST covenant gamit ang siksik na 64-byte na BIP-340 Schnorr signature. Hindi kailanman umaalis sa hardware mo o dumidikit sa anumang server ang private keys.",
         "field1Label": "Landas ng covenant",
         "field1Value": "path[0] → spend(sig)",
         "field2Label": "Uri ng lagda",
@@ -3578,7 +3578,7 @@
         "short": "3. Snowstorm <1s finality",
         "title": "I-lock ang sub-second finality sa Snowstorm",
         "badge": "Sub-second na pagtatapos",
-        "summary": "Nagsa-sample ang mga validator ng mga peer sa sabay-sabay na round ng Snowstorm sa ibabaw ng Proof-of-Work, na nagla-lock ng walang-salungat na transaksyon sa wala pang isang segundo.",
+        "summary": "Sabay-sabay na nagtatanong ang mga validator sa mga peer sa magkakasabay na round ng Snowstorm sa ibabaw mismo ng Proof-of-Work, kaya nasasara ang malinis na bayaran nang wala pang isang segundo sa halip na maghintay ng sampung minuto.",
         "field1Label": "Layer ng konsensus",
         "field1Value": "Snowstorm finality polling sa ibabaw ng PoW",
         "field2Label": "Naobserbahang pagtatapos",
@@ -3590,7 +3590,7 @@
         "short": "4. Kumpirmado sa Explorer",
         "title": "Nakatala sa 134-byte header at naka-index sa Explorer",
         "badge": "Pinal na",
-        "summary": "Ang pinal na transaksyon ay nakatala sa isang siksik na 134-byte Proof-of-Work block header na may prefix-compressed UTXO state at agad na masusuri sa Lotus Explorer.",
+        "summary": "Pumapasok ang naisarang transaksyon sa loob ng 134-byte na Proof-of-Work header na may prefix-compressed UTXO state, handa nang patunayan agad sa Lotus Explorer.",
         "field1Label": "ID ng Transaksyon",
         "field1Value": "1dbb9f9d…d1e151fc (Merkleized TxId)",
         "field2Label": "Pangako ng header",
