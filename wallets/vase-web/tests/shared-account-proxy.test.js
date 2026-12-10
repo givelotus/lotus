@@ -209,6 +209,30 @@ test('private HTTPS BFF binds authority, strips unrelated client headers, reject
     await proxySharedAccount(request('POST', '/api/auth/passkey/login/begin', headers, '{}'), out, runtime);
     assert.equal(out.code, 404);
     assert.equal(JSON.parse(out.payload).error, 'Passkey sign-in is not enabled on the Lotus account service.');
+
+    const prodRuntime = await sharedAccountRuntime({
+      VASE_SHARED_ACCOUNT_ENABLED: '1',
+      VASE_ACCOUNT_ENV: 'prod',
+      VASE_ACCOUNT_GATEWAY_IP: '136.82.142.135',
+      VASE_ACCOUNT_AUTH_ORIGIN: 'https://citizens-account-private.lotus-staging.svc.cluster.local:8443',
+      VASE_BACKUP_ORIGIN: 'https://vase-backup.lotus-staging.svc.cluster.local:8080',
+      VASE_ACCOUNT_EDGE_SECRET: Buffer.alloc(32, 7).toString('base64url'),
+      VASE_ACCOUNT_UPSTREAM_HOST: 'citizens-origin.lotus.net,wallet.lotus.net',
+      VASE_ACCOUNT_AUTH_CA_FILE: certFile,
+      VASE_BACKUP_CA_FILE: certFile,
+    }, { hosted: true, paymentMarker: true, bindHost: '0.0.0.0', port: 8080 });
+    assert.equal(prodRuntime.upstreamHost, 'wallet.lotus.net');
+    await assert.rejects(() => sharedAccountRuntime({
+      VASE_SHARED_ACCOUNT_ENABLED: '1',
+      VASE_ACCOUNT_ENV: 'prod',
+      VASE_ACCOUNT_GATEWAY_IP: '136.82.142.135',
+      VASE_ACCOUNT_AUTH_ORIGIN: 'https://citizens-account-private.lotus-staging.svc.cluster.local:8443',
+      VASE_BACKUP_ORIGIN: 'https://vase-backup.lotus-staging.svc.cluster.local:8080',
+      VASE_ACCOUNT_EDGE_SECRET: Buffer.alloc(32, 7).toString('base64url'),
+      VASE_ACCOUNT_UPSTREAM_HOST: 'citizens-origin.lotus.net,',
+      VASE_ACCOUNT_AUTH_CA_FILE: certFile,
+      VASE_BACKUP_CA_FILE: certFile,
+    }, { hosted: true, paymentMarker: true, bindHost: '0.0.0.0', port: 8080 }), /Invalid shared account edge credentials/);
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     await rm(dir, { recursive: true, force: true });

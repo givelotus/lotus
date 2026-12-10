@@ -102,6 +102,16 @@ function validSecret(value) {
 function qualifiedHost(value) {
   return typeof value === 'string' && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(value);
 }
+function parseUpstreamHost(raw, mode, authHost, browserHost) {
+  if (typeof raw !== 'string') return '';
+  const hosts = raw.split(',').map(part => part.trim());
+  if (!hosts.length || hosts.some(h => !h)) return '';
+  const ok = hosts.every(h => (mode === 'local'
+    ? (qualifiedHost(h) || h === authHost || h === browserHost)
+    : qualifiedHost(h)));
+  if (!ok) return '';
+  return hosts.includes(browserHost) ? browserHost : hosts[0];
+}
 
 export async function sharedAccountRuntime(env, { hosted, paymentMarker, bindHost, port }) {
   if (env.VASE_SHARED_ACCOUNT_ENABLED !== '1') return null;
@@ -137,8 +147,8 @@ export async function sharedAccountRuntime(env, { hosted, paymentMarker, bindHos
   const auth = privateOrigin(env.VASE_ACCOUNT_AUTH_ORIGIN, mode, 'citizens-account-private');
   const backup = privateOrigin(env.VASE_BACKUP_ORIGIN, mode, 'vase-backup');
   const edgeSecret = env.VASE_ACCOUNT_EDGE_SECRET;
-  const upstreamHost = env.VASE_ACCOUNT_UPSTREAM_HOST;
-  if (!validSecret(edgeSecret) || !(mode === 'local' ? (qualifiedHost(upstreamHost) || upstreamHost === auth.host || upstreamHost === new URL(browserOrigin).host) : qualifiedHost(upstreamHost))) throw new Error('Invalid shared account edge credentials.');
+  const upstreamHost = parseUpstreamHost(env.VASE_ACCOUNT_UPSTREAM_HOST, mode, auth.host, new URL(browserOrigin).host);
+  if (!validSecret(edgeSecret) || !upstreamHost) throw new Error('Invalid shared account edge credentials.');
   const authCA = await requiredFile(env, 'VASE_ACCOUNT_AUTH_CA_FILE');
   const backupCA = await requiredFile(env, 'VASE_BACKUP_CA_FILE');
   return { mode, browserOrigin, tls, stagePort, stageSitePort, auth, backup, edgeSecret, upstreamHost,
