@@ -33,7 +33,7 @@ function onSelectLocale(next) {
   }
 }
 const config = useRuntimeConfig().public
-const vaseUrl = computed(() => config.publicWallet || "https://wallet.lotus.net/live.html")
+const vaseUrl = computed(() => config.publicWallet || "https://wallet.lotus.net/")
 
 useHead({
   title: () => t("raptureInfographic.page.title"),

@@ -213,7 +213,7 @@ async function confirmEmailChange() {
       >
         <p>{{ t('accountSecurity.changeInVase') }}</p>
         <div class="security-actions">
-          <UiButton variant="secondary" href="https://wallet.lotus.net/live.html" rel="noopener noreferrer">
+          <UiButton variant="secondary" href="https://wallet.lotus.net/" rel="noopener noreferrer">
             {{ t('accountSecurity.openVase') }}
           </UiButton>
         </div>

@@ -12,7 +12,7 @@ for (const [origin, pin] of Object.entries(opaqueServerKeys)) {
   const parsed = new URL(origin)
   if (parsed.origin !== origin || (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1')) || typeof pin !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(pin)) throw new Error('Invalid OPAQUE server key configuration.')
 }
-const hostedWallet = 'https://wallet.lotus.net/live.html'
+const hostedWallet = 'https://wallet.lotus.net/'
 const hostedExplorer = 'https://explorer.lotus.net/'
 const peerTestnetReview = integratedReview && process.env.LOTUS_PEER_TESTNET_REVIEW === "1"
 const memberPilot = publicCitizens || hostedReview || (integratedReview && process.env.LOTUS_MEMBER_PILOT === "1")

@@ -35,7 +35,7 @@ useHead({
             {{ t("ecosystemPage.cards.vase.body") }}
           </p>
           <div class="card-links">
-            <a href="https://wallet.lotus.net/live.html" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.vase.primaryLink") }}</a>
+            <a href="https://wallet.lotus.net/" target="_blank" rel="noopener noreferrer">{{ t("ecosystemPage.cards.vase.primaryLink") }}</a>
             <NuxtLink class="secondary-link" :to="lp('/wallets/')">{{ t("ecosystemPage.cards.vase.secondaryLink") }}</NuxtLink>
           </div>
         </LotusCard>

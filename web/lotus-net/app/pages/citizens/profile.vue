@@ -47,8 +47,8 @@ const customTipInvalid = computed(() => tipMode.value === 'custom' && Boolean(cu
 
 const vasePayUrl = computed(() => {
   const addr = profile.value?.receiveAddress
-  if (!addr) return 'https://wallet.lotus.net/live.html'
-  const base = `https://wallet.lotus.net/live.html#pay=${encodeURIComponent(addr)}`
+  if (!addr) return 'https://wallet.lotus.net/'
+  const base = `https://wallet.lotus.net/#pay=${encodeURIComponent(addr)}`
   return validTipAmount.value ? `${base}&amount=${encodeURIComponent(validTipAmount.value)}` : base
 })
 
