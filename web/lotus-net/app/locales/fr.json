@@ -925,11 +925,11 @@
   },
   "rapturePage": {
     "metaTitle": "Rapture",
-    "metaDescription": "Envoyez un message. Envoyez quelque chose avec. Rapture associe messagerie chiffrée et forums à une boîte de réception sans spam grâce à de minuscules timbres en XPI.",
+    "metaDescription": "Lassé des boîtes de réception noyées sous le spam et des messageries financées par la pub ? Rapture réunit messagerie chiffrée, forums et portefeuille Lotus où les inconnus joignent de minuscules timbres en XPI pour vous écrire.",
     "eyebrow": "Messagerie chiffrée · Conçue pour Lotus",
     "heading": "Rapture",
     "tagline": "Envoyez un message. Envoyez quelque chose avec.",
-    "lead": "Rapture réunit messagerie privée, forums communautaires et portefeuille Lotus intégré au même endroit. Mettez-vous d’accord sur une mission, payez le travail et poursuivez la conversation — sans changer d’application ni livrer votre boîte de réception aux annonceurs.",
+    "lead": "La plupart des messageries imposent un mauvais compromis : soit le spam et la publicité envahissent votre boîte, soit vous jonglez entre plusieurs applis juste pour payer quelqu’un en qui vous avez déjà confiance. Rapture réunit chat privé, forums communautaires et portefeuille Lotus au même endroit, pour convenir d’un service et payer en XPI directement dans la discussion sans livrer votre boîte aux annonceurs.",
     "heroVisit": "Visiter Rapture.im",
     "preview": {
       "ariaLabel": "Exemple de message Rapture affranchi d’un timbre",
@@ -937,14 +937,14 @@
       "stampPill": "Timbre +0,05 XPI",
       "senderName": "Maya Chen",
       "senderMeta": "Nouveau contact · À l’instant",
-      "text": "Bonjour ! J’ai vu votre annonce de réparation de vélos — seriez-vous disponible jeudi après-midi pour dévoiler une roue arrière ? Je peux vous régler en XPI au retrait.",
+      "text": "Bonjour ! J’ai vu votre annonce de réparation de vélos. Êtes-vous disponible jeudi après-midi pour dévoiler une roue arrière ? Je règle volontiers en XPI au retrait.",
       "settled": "Timbre de 0,05 XPI réglé directement dans votre portefeuille",
       "badge": "Boîte sans spam"
     },
     "stamps": {
       "heading": "Une boîte de réception sans spam qui vous rémunère",
-      "p1": "Ni publicité, ni algorithmes, ni spam — les inconnus joignent un minuscule timbre en XPI pour vous joindre, et vous le gardez.",
-      "p2": "Les personnes que vous connaissez déjà vous écrivent gratuitement. Lorsqu’un nouveau contact sollicite votre attention — un client, un collaborateur ou un voisin avec une vraie question — il joint un petit timbre en XPI vérifiable directement à son message. Pour un être humain sincère, quelques centimes ne coûtent presque rien. Pour un spammeur qui tente d’inonder dix mille boîtes de réception, son modèle économique s’effondre instantanément."
+      "p1": "Les inconnus joignent un minuscule timbre en XPI pour vous écrire, et vous gardez chaque pièce au lieu de nourrir une régie publicitaire.",
+      "p2": "Vos amis et contacts connus vous écrivent gratuitement. Quand quelqu’un de nouveau veut votre attention — un client, un collaborateur ou un voisin qui demande un coup de main —, il joint un petit timbre en XPI à son message. Pour une personne ordinaire, quelques centimes ne comptent pas. Pour un spammeur qui arrose dix mille boîtes de réception, le modèle économique s’effondre du jour au lendemain."
     },
     "privacy": {
       "heading": "Messages privés, paiements vérifiables",
@@ -954,17 +954,17 @@
       "stampsBody": "Votre client peut vérifier qu’un paiement correspond bien à un message précis sans jamais exposer ce que dit ce message. Dès que le timbre est réglé sur la chaîne, les XPI sont immédiatement à vous."
     },
     "history": {
-      "summary": "D’où vient cette idée",
+      "summary": "De Hashcash et RPOW à CashWeb",
       "p1": "En 2004, Hal Finney a conçu un prototype de jetons réutilisables adossés à du travail informatique, pensés comme des timbres-poste numériques. Bitcoin a ensuite rendu la valeur issue d’une preuve de travail réutilisable sans serveur central, et en 2020 Stamp a expérimenté l’utilisation de Bitcoin Cash comme affranchissement pour des messages chiffrés.",
-      "p2": "CashWeb a formalisé la manière dont un destinataire peut vérifier qu’un paiement appartient à un message précis sans publier le texte du message sur la chaîne. Rapture prolonge cette lignée sur Lotus — où des frais infimes et la vérification parallèle des transactions rendent l’affranchissement quotidien des boîtes de réception viable à grande échelle.",
+      "p2": "CashWeb a formalisé comment un destinataire peut vérifier qu’un paiement correspond à un message précis sans inscrire le texte du message sur la chaîne. Rapture prolonge cette lignée sur Lotus, où des frais infimes et la vérification parallèle des transactions rendent l’affranchissement quotidien de votre boîte de réception concret.",
       "linkStamp": "Découvrir la place de Stamp dans l’histoire de Bitcoin",
       "linkIdentities": "Lire Reprendre nos identités",
       "linkResearch": "Lire les travaux de recherche CashWeb",
       "linkDevelopers": "Parcourir les spécifications Lotus et les outils développeurs"
     },
     "cta": {
-      "heading": "Voyez comment se règlent les paiements Lotus",
-      "body": "Envoyez des messages chiffrés avec paiements natifs en XPI et timbres antispam : aucun serveur central, aucun intermédiaire de plateforme.",
+      "heading": "Essayez Rapture sur Lotus",
+      "body": "Ouvrez votre boîte sur Rapture.im pour envoyer des messages chiffrés avec paiements en XPI et timbres anti-spam intégrés, directement de pair à pair.",
       "openRapture": "Ouvrir Rapture.im"
     }
   },
@@ -1315,13 +1315,13 @@
   "gameplanPage": {
     "meta": {
       "title": "La feuille de route Lotus",
-      "description": "La feuille de route communautaire pour faire de Lotus une monnaie numérique du quotidien — du minage gratuit sur son temps libre et des cercles locaux au commerce mondial pair-à-pair."
+      "description": "Comment Lotus devient de la monnaie du quotidien, en partant du minage sur temps libre et de petits cercles locaux jusqu’aux échanges de pair à pair."
     },
     "hero": {
       "eyebrow": "Feuille de route communautaire",
       "title": "La feuille de route Lotus",
-      "opening": "Donner aux gens une raison de venir, puis leur offrir quelque chose qui vaille la peine d’être payé.",
-      "lead": "Une monnaie ne devient pas réelle parce que quelqu’un lance un jeton. Elle devient réelle lorsque voisins, créateurs et commerces de proximité ont une bonne raison de l’accepter — puis un endroit concret où dépenser ce qu’ils viennent de gagner. Voici comment Lotus passe d’un premier don à une économie autonome.",
+      "opening": "Venez pour quelque chose d’utile, puis restez parce que vous pouvez vraiment dépenser ce que vous gagnez.",
+      "lead": "Lancer une pièce sur Internet n’en fait pas de la monnaie. La monnaie commence à marcher quand votre voisin accepte des XPI pour un vieux vélo, que le réparateur du coin les accepte pour une révision, et que tous les deux savent déjà où ils les dépenseront demain. Voici notre plan communautaire pour faire passer Lotus d’un premier don à un vrai commerce local.",
       "joinLotusia": "Rejoindre Lotusia",
       "meetCommunity": "Rencontrer la communauté Lotus",
       "whyLotus": "Pourquoi Lotus ?",
@@ -1330,8 +1330,8 @@
     "lotusia": {
       "eyebrow": "La communauté derrière la monnaie",
       "heading": "Qu’est-ce que Lotusia ?",
-      "p1": "Lotusia est la communauté ouverte qui construit et met en pratique la vision derrière Lotus. Elle s’inspire de l’idée biblique du Royaume des Cieux comme d’une réalité que l’on peut commencer à vivre ici et maintenant : prêter attention à l’effet de nos choix sur nos voisins et se demander ce que nous pouvons bâtir pour eux avec ce que nous avons déjà.",
-      "p2": "Concrètement, cela signifie donner librement à qui a besoin d’un coup de pouce pour démarrer, rémunérer justement chacun pour son travail et donner aux communautés une vraie voix dans les outils dont elles dépendent. Lotus est notre instrument commun pour donner, échanger et décider ensemble — et tout le monde est bienvenu.",
+      "p1": "Lotusia est la communauté derrière Lotus. Le nom vient du Royaume des Cieux biblique, compris ici comme une habitude quotidienne plutôt qu’une promesse lointaine : regarder l’effet de vos choix économiques sur ceux qui vous entourent et bâtir de meilleurs outils avec ce que vous avez entre les mains.",
+      "p2": "Nous offrons des pièces de départ aux nouveaux venus et rémunérons justement le travail sur le code ouvert. Vous n’avez pas besoin de partager notre foi pour participer. Toute personne qui souhaite bâtir ou échanger avec Lotus est la bienvenue.",
       "quote": "« De meilleures règles servent la communauté ; elles ne fabriquent pas des cœurs fidèles. »",
       "quoteAuthor": "Shammah Chancellor",
       "quoteLink": "Lire Monnaie, allégeance et Royaume des Cieux"
@@ -1340,13 +1340,13 @@
       "heading": "Où participer dès aujourd’hui",
       "follow": {
         "title": "Suivre le développement et rejoindre la discussion",
-        "body": "Lisez ce qui vient d’être livré sur le testnet public, ou passez sur Rapture pour rencontrer celles et ceux qui construisent sur Lotus.",
+        "body": "Découvrez ce que nous venons de publier sur le testnet public, ou rejoignez Rapture pour rencontrer ceux qui construisent sur Lotus.",
         "updatesLink": "Lire les actualités Lotus",
         "raptureLink": "Découvrir Rapture"
       },
       "testXpi": {
         "title": "Envoyer des XPI de test avec un ami",
-        "body": "Ouvrez Vase Web, minez des XPI de test gratuits dans Citizens ou demandez un premier don à un ami, et constatez à quelle vitesse un paiement se règle. Les XPI de test n’ont aucune valeur marchande.",
+        "body": "Ouvrez Vase Web, minez quelques XPI de test gratuits dans Citizens ou demandez un don de départ à un ami, et constatez la vitesse d’un paiement. Les XPI de test n’ont aucune valeur monétaire.",
         "link": "Obtenir des XPI de test"
       },
       "neighborhood": {
@@ -1358,15 +1358,15 @@
     "flywheel": {
       "eyebrow": "L’utilité ouverte en pratique",
       "heading": "Comment Lotus fonctionne dans le monde réel",
-      "intro": "Une monnaie ouverte s’impose lorsqu’une personne peut gagner un premier solde sur un téléphone ordinaire, détenir ses propres clés sans compte bancaire et dépenser ce solde pour quelque chose dont elle a vraiment besoin. Des applications indépendantes et des outils open source de l’écosystème Lotus relient ces quatre étapes :",
-      "diagramAlt": "Schéma du fonctionnement de Lotus dans le monde réel : 1. Gagner en apprenant et en contribuant sur des applications comme LearnGains ; 2. Détenir et payer en un clic avec les portefeuilles non dépositaires Lotus Vase ; 3. Dépenser dans des biens prépayés du quotidien comme la data mobile, l’électricité et les eSIM de voyage ; 4. Commerce web ouvert et API d’IA x402 à paiement à l’appel.",
-      "diagramCaption": "Quatre étapes d’une économie numérique ouverte et quotidienne bâtie autour du réseau Lotus — chaque outil étant indépendant ou open source pour que chacun puisse l’exploiter ou l’intégrer.",
+      "intro": "Une monnaie ouverte s’impose quand quelqu’un peut gagner un petit solde sur un téléphone ordinaire, garder ses propres clés sans compte bancaire, puis dépenser ce solde pour quelque chose d’utile. Des applis indépendantes et des outils open source autour de Lotus relient ces étapes :",
+      "diagramAlt": "Schéma du fonctionnement réel de Lotus. Étape 1 : gagner en apprenant et en contribuant sur des applis comme LearnGains. Étape 2 : conserver et payer en un geste avec les portefeuilles non dépositaires Lotus Vase. Étape 3 : dépenser pour des essentiels prépayés du quotidien comme les données mobiles, l’électricité et les eSIM de voyage. Étape 4 : commerce web ouvert et API d’IA payées à l’appel via x402.",
+      "diagramCaption": "Des applis indépendantes et des outils open source assurent chaque maillon de cette boucle, afin que n’importe quelle ville ou développeur puisse héberger sa propre copie.",
       "transcriptSummary": "Lire la description textuelle complète du schéma",
       "transcript": {
         "step1Label": "Gagner en apprenant et en contribuant :",
         "step1Body": "Des applications d’apprentissage gratuites optimisées 3G comme LearnGains récompensent les élèves en XPI lorsqu’ils maîtrisent les mathématiques, l’anglais et les compétences numériques, grâce au financement de sponsors d’études, de recherches volontaires et de jeux de données d’IA.",
         "step2Label": "Détenir et payer en 1 clic :",
-        "step2Body": "Les portefeuilles non dépositaires (Lotus Vase sur le web et sur mobile) conservent les clés sur le téléphone même de l’utilisateur — sans compte bancaire ni carte Visa internationale.",
+        "step2Body": "Les portefeuilles non dépositaires (Lotus Vase sur le web et mobile) gardent vos clés sur votre propre téléphone, sans compte bancaire ni carte Visa internationale.",
         "step3Label": "Dépenser pour les besoins essentiels du quotidien :",
         "step3Body": "Des outils marchands open source en marque blanche permettent à des opérateurs indépendants de vendre de la data mobile et du crédit téléphonique prépayés (comme Econet, Roshan et Safaricom), de l’électricité prépayée (comme ZESA) et des eSIM de voyage contre des XPI.",
         "step4Label": "Commerce web ouvert et API d’IA :",
@@ -1381,7 +1381,7 @@
       "cards": {
         "earn": {
           "title": "1. Gagner en apprenant et en contribuant",
-          "afterLink": "est une application web gratuite et légère (compatible 3G) à répétition espacée couvrant les mathématiques, l’anglais, les sciences et la culture numérique. Les apprenants qui choisissent d’y participer gagnent une part variable de XPI financée par des tâches de recherche, des jeux de données d’annotation IA et des sponsors éducatifs — jamais de mur payant pour apprendre."
+          "afterLink": "est une appli web gratuite et légère de répétition espacée adaptée à la 3G, couvrant les maths, l’anglais, les sciences et la culture numérique. Les apprenants volontaires gagnent une part variable de XPI financée par des tâches de recherche, des jeux de données d’annotation IA et des mécènes communautaires, tandis que l’apprentissage reste gratuit."
         },
         "hold": {
           "title": "2. Détenir et payer sur un téléphone ordinaire",
@@ -1391,80 +1391,80 @@
         },
         "spend": {
           "title": "3. Dépenser dans des essentiels numériques du quotidien",
-          "body": "Une application de recharge open source en marque blanche et auto-hébergeable (double licence MIT/Apache-2.0) est en cours de développement afin que des marchands indépendants puissent vendre directement contre des XPI de la data mobile prépayée, du crédit d’appel, des jetons d’électricité prépayée et des eSIM de voyage — strictement des biens numériques prépayés, jamais de transfert d’espèces."
+          "body": "Nous développons une appli de recharge en marque blanche, open source et auto-hébergeable (double licence MIT/Apache-2.0), pour permettre aux commerçants indépendants de vendre des données mobiles prépayées, du crédit téléphonique, des jetons d’électricité et des eSIM de voyage directement en XPI. Elle couvre strictement les biens numériques prépayés, jamais les transferts d’espèces."
         },
         "commerce": {
           "title": "4. Commerce web ouvert et API à paiement à l’appel",
           "beforeBidEnvelope": "Parmi les applications indépendantes déjà en ligne aujourd’hui figurent",
           "betweenBidEnvelopeAndCode": "(enchères sous pli fermé avec règlement optionnel en XPI via",
           "betweenCodeAndFairGazette": ") et",
-          "betweenFairGazetteAndClassifieds": "(actualités mondiales et locales sans pistage ; prise en charge optionnelle du XPI sur la feuille de route). En cours :",
-          "betweenClassifiedsAndX402": "(bêta, avec remise pour les annonces en XPI) et",
+          "betweenFairGazetteAndClassifieds": "(actualités locales et mondiales sans pistage, avec prise en charge optionnelle de XPI prévue). À venir :",
+          "betweenClassifiedsAndX402": "(bêta, avec annonces à tarif réduit en XPI) et",
           "x402Label": "intergiciel de paiement à l’appel",
           "afterX402": "afin que développeurs et agents d’IA puissent payer par requête API en XPI sans compte ni carte bancaire."
         }
       },
       "honestLimitsLabel": "Limites honnêtes :",
-      "honestLimitsBody": "Le pouvoir d’achat de XPI flotte selon l’adoption réelle, et les fonds d’apprentissage évoluent avec les ressources effectives de la communauté : rien ici n’est un rendement garanti."
+      "honestLimitsBody": "Le pouvoir d’achat du XPI fluctue selon l’adoption réelle, et les enveloppes d’apprentissage évoluent avec le financement communautaire effectif. Rien ici ne promet de rendement fixe."
     },
     "stages": {
-      "heading": "Les six étapes de la feuille de route",
+      "heading": "Du premier message au commerce local",
       "stage1": {
         "title": "Commencer par des conversations vraiment souhaitées",
-        "body": "Tout réseau solide commence par une attention accordée librement. Actualités Lotus partage des avancées claires qui méritent d’être lues, et Rapture offre aux communautés un espace privé pour échanger et s’organiser. Grâce aux timbres-poste optionnels en XPI, contacter quelqu’un de nouveau s’accompagne d’un minuscule paiement vérifiable remis directement au destinataire — éliminant le spam tout en mettant un premier solde entre les mains de chacun."
+        "body": "Tout réseau commence par une attention accordée librement. Lotus Updates partage des avancées claires qui méritent d’être lues, et Rapture offre aux communautés un espace privé pour discuter et s’organiser. Avec les timbres XPI optionnels, contacter une nouvelle personne envoie un minuscule paiement directement au destinataire, éliminant le spam tout en mettant un premier solde dans des mains ordinaires."
       },
       "stage2": {
         "title": "Des annonces locales sans spam qui récompensent les abonnés",
-        "body": "Lorsque des lecteurs locaux se rassemblent déjà autour d’une lettre d’information ou d’un forum, un magasin de vélos de quartier a une vraie raison de publier une annonce. De petits frais de publication transparents en XPI écartent le spam tout en gardant des tarifs honnêtes. Sur les plateformes exploitées par Lotus.net, les frais d’annonce sont mis en commun et redistribués aux abonnés payants — alignant lecteurs, commerces locaux et plateforme au lieu de vendre l’attention à des pisteurs publicitaires."
+        "body": "Dès que des lecteurs locaux se rassemblent autour d’une lettre d’information ou d’un forum, le vélociste du quartier a une raison concrète d’acheter une annonce. De petits frais de publication en XPI écartent le spam et gardent des tarifs honnêtes. Sur les sites gérés par Lotus.net, ces frais alimentent un pot commun redistribué aux abonnés payants au lieu de vendre votre attention à des traqueurs publicitaires."
       },
       "stage3": {
         "title": "Achat et vente de proximité avec FairClassifieds",
-        "body": "FairClassifieds met en relation acheteurs et vendeurs quartier par quartier et catégorie par catégorie — en commençant par des biens du quotidien comme les vélos d’occasion. La consultation est toujours gratuite ; les vendeurs publient avec photos, coordonnées et de modestes frais d’annonce en XPI, puis conviennent directement de la remise en main propre sans intermédiaire prélevant une commission sur la vente."
+        "body": "FairClassifieds relie acheteurs et vendeurs locaux quartier par quartier et catégorie par catégorie, en commençant par des biens utiles comme les vélos d’occasion. La consultation reste gratuite. Les vendeurs publient photos, coordonnées et de petits frais d’annonce en XPI, puis conviennent de la remise en main propre sans intermédiaire qui prélève sa dîme."
       },
       "stage4": {
-        "title": "Passer de la remise en main propre aux envois et aux enchères",
-        "body": "Une fois que le commerce local prend son élan, la place de marché s’étend aux articles expédiés, aux ventes à prix fixe et aux enchères en XPI avec des conditions d’expédition et de retour claires dès le départ. Les vendeurs peuvent fixer un prix de réserve dans la devise locale avec laquelle ils paient leurs factures pendant que les acheteurs enchérissent en XPI, avec un paiement classique par carte proposé en parallèle du XPI afin que personne ne reste bloqué pendant la transition."
+        "title": "Passer de la remise en main propre aux envois postaux et enchères",
+        "body": "Une fois la remise locale lancée, la place de marché s’ouvre aux envois postaux, aux articles à prix fixe et aux enchères en XPI avec des conditions claires de livraison et de retour dès le départ. Les vendeurs peuvent fixer un prix de réserve dans la devise locale qui paie leurs factures pendant que les acheteurs enchérissent en XPI, avec le paiement classique par carte à côté de XPI pour n’exclure personne pendant la transition."
       },
       "stage5": {
         "title": "Boucler la boucle : gagner des XPI, dépenser des XPI",
-        "body": "L’argent liquide numérique prend vie dès la deuxième transaction. Un voisin vend un vélo en XPI, en utilise une partie pour une révision, et le mécanicien dépense ces XPI pour promouvoir son prochain atelier du week-end ou acheter des pièces à un autre vendeur local. Chaque nouvel endroit où dépenser des XPI encourage la personne suivante à les accepter avec confiance.",
-        "labBefore": "Découvrez pourquoi la dépense circulaire est le point de bascule décisif dans le ",
-        "currencyCompLink": "Laboratoire de concurrence monétaire (point de bascule de Kiyotaki–Wright)",
+        "body": "L’argent numérique prend vie à la deuxième transaction. Un voisin vend un vieux vélo en XPI, en dépense une partie pour une révision, et le mécanicien utilise ces mêmes XPI pour annoncer un atelier du week-end ou acheter des pièces à un autre vendeur. Chaque nouvel endroit où dépenser des XPI rend le « oui » plus facile pour la personne suivante.",
+        "labBefore": "Découvrez pourquoi la dépense circulaire est le seuil décisif dans le ",
+        "currencyCompLink": "Laboratoire de concurrence monétaire (modèle de Kiyotaki et Wright)",
         "labBetween": " et pourquoi les monnaies à plafond rigide ont stagné en caisse au quotidien dans le ",
         "bitcoinEconLink": "Laboratoire d’économie Bitcoin (leçon du café au Salvador)",
         "labAfter": "."
       },
       "stage6": {
         "title": "Reproduire de ville en ville, puis les relier",
-        "body": "Ce qui réussit dans une ville devient un manuel ouvert pour la suivante. Toute communauté peut adopter les mêmes outils d’annonces, des frais transparents et la prise en charge des portefeuilles pour les biens qu’elle échange déjà — puis se connecter d’une région à l’autre à mesure que les cercles locaux se recoupent. C’est ainsi qu’une monnaie honnête grandit d’un simple quartier jusqu’à devenir une monnaie utilisée dans le monde entier."
+        "body": "Ce qui fonctionne dans une ville devient un mode d’emploi ouvert pour la suivante. N’importe quelle communauté peut reprendre les mêmes outils d’annonces et la même configuration de portefeuille pour les biens qu’elle échange déjà, puis se relier aux villes voisines au fil des cercles locaux qui se recoupent. C’est ainsi qu’une monnaie honnête passe d’un quartier à une monnaie mondiale."
       }
     },
     "otherUses": {
       "heading": "Au-delà des objets : créateurs et primes communautaires",
-      "body": "Les mêmes rails de paiement permettent aux créateurs indépendants de vendre directement des guides de réparation, des patrons ou des outils numériques — et aux communautés de financer des traductions, de la documentation ou des chantiers locaux grâce à des primes ouvertes, sans perdre une part de chaque paiement en frais de plateforme."
+      "body": "Ces mêmes rails de paiement permettent aux créateurs indépendants de vendre directement des guides de réparation, des patrons de couture ou de petits logiciels, et aux communautés de financer des traductions, de la documentation ou des tâches locales par primes ouvertes sans céder une part de chaque paiement à une plateforme."
     },
     "browserConnect": {
       "heading": "Paiement en un clic avec Browser Connect",
-      "body": "Payer en ligne en XPI devrait être aussi fluide que poser une carte sans contact — sans confier vos clés privées à une boutique. Avec Browser Connect, vous pouvez enregistrer votre nom et votre adresse de livraison dans Vase ou Rapture, vérifier le total exact de la commande et les champs demandés dans une seule fenêtre, et approuver à la fois le paiement et les informations de livraison en une unique confirmation. Vos données de livraison vont directement au marchand et ne touchent jamais le registre public.",
+      "body": "Payer en ligne en XPI devrait être aussi simple que poser sa carte, sans confier vos clés privées à une boutique. Avec Browser Connect, votre nom et votre adresse de livraison restent enregistrés dans Vase ou Rapture. Au moment de payer, une seule fenêtre affiche le montant exact et les champs demandés pour valider paiement et livraison d’un coup. Votre adresse va directement au commerçant et ne touche jamais le registre public.",
       "link": "En savoir plus sur Browser Connect"
     },
     "sustainability": {
       "eyebrow": "Ouvert et autonome",
       "heading": "Comment les services Lotus s’autofinancent",
-      "intro": "L’adhésion à Citizens est toujours gratuite. Pour préserver l’indépendance de l’hébergement, des outils et du développement continu, nous prévoyons de proposer des niveaux de soutien mensuels optionnels en USD en parallèle du mécénat ouvert — offrant aux particuliers comme aux entreprises des outils pratiques tout en finançant l’écosystème commun :",
+      "intro": "L’adhésion à Citizens reste gratuite. Pour garder l’hébergement, les outils et le développement indépendants, nous prévoyons des paliers optionnels de soutien mensuel en USD aux côtés du parrainage ouvert, offrant des options utiles aux particuliers et commerçants locaux tout en finançant la pile commune :",
       "tiers": {
         "individualLabel": "Soutien individuel.",
         "individualBody": "Alertes personnalisées et synthèses régulières pour les annonces ou paiements que vous suivez.",
         "powerLabel": "Utilisateur avancé.",
-        "powerBody": "Recherches enregistrées, suivi étendu des paiements et règles de notification sur mesure.",
+        "powerBody": "Recherches enregistrées, suivi de paiements avancé et règles de notification personnalisées.",
         "businessLabel": "Soutien entreprise.",
-        "businessBody": "Publication programmée d’annonces, statistiques de demandes et outils pour commerces locaux (chaque annonce reste soumise à ses frais transparents en XPI)."
+        "businessBody": "Annonces programmées, statistiques de demandes et outils pour commerçants locaux (chaque annonce conserve ses frais de publication transparents en XPI)."
       },
-      "blockReward": "Le développement initial du protocole est financé par une part transparente et vérifiable de la récompense de bloc, avec un plan explicite de retrait progressif à mesure que les services communautaires et le soutien public prennent le relais. Aucun pré-minage caché, aucun blocage d’initiés et aucune taxe permanente sur les utilisateurs.",
-      "governance": "Le mécénat public et le vote des citoyens sur les propositions figurent sur la feuille de route afin que les utilisateurs de Lotus participent aux orientations futures.",
+      "blockReward": "Les premiers travaux sur le protocole sont financés par une part vérifiable de la récompense de bloc, avec un plan explicite d’extinction progressive à mesure que les services communautaires et le parrainage public prennent le relais. Le lancement n’a comporté aucun pré-minage, aucun blocage réservé aux initiés, et le protocole ne prélève aucune taxe permanente sur les utilisateurs.",
+      "governance": "Le vote des Citizens sur les propositions et le parrainage public sont les prochaines étapes de la feuille de route, afin que les utilisateurs actifs orientent ce qui est construit.",
       "previewSponsorship": "Découvrir le mécénat dans Citizens",
       "previewMembership": "Aperçu d’une carte de membre Lotusia",
-      "resilience": "Chaque outil de l’écosystème Lotus est open source et auto-hébergeable : portefeuilles, encaissement marchand, petites annonces et explorateurs peuvent être opérés indépendamment par n’importe quelle communauté. Il n’existe aucun domaine unique, aucun magasin d’applications ni aucun processeur de cartes servant de goulot d’étranglement à capturer ou fermer."
+      "resilience": "Chaque outil de la pile Lotus est open source et auto-hébergeable. Toute communauté peut faire tourner ses propres portefeuilles, caisses marchandes, petites annonces et explorateurs, afin qu’aucun nom de domaine, magasin d’applis ni processeur de cartes ne puisse capturer ou couper le réseau."
     },
     "cta": {
       "heading": "Lancez le premier cercle là où vous vivez",
@@ -1474,13 +1474,13 @@
       "readVision": "Lire la Vision"
     },
     "wedges": {
-      "eyebrow": "Points d’entrée concrets",
+      "eyebrow": "Où commence l’adoption",
       "heading": "Où l’adoption circulaire démarre le plus vite",
-      "intro": "Une monnaie honnête n’attend pas qu’un quartier entier bascule du jour au lendemain. L’échange circulaire prend racine le plus vite là où les rails de paiement existants sont déjà défaillants, coûteux ou excluants :",
+      "intro": "Pas besoin d’attendre qu’une ville entière bascule du jour au lendemain. Les gens se tournent d’abord vers Lotus là où les banques et les processeurs de cartes les saignent déjà ou leur ferment la porte :",
       "cards": {
         "corridors": {
           "title": "Corridors d’inflation élevée et de transferts",
-          "body": "En Argentine, en Turquie, au Nigeria et dans les corridors de travail indépendant transfrontalier, l’érosion de la monnaie locale et les frais élevés font d’un espèces numérique dépensable et impossible à geler un besoin quotidien urgent — pas une théorie."
+          "body": "En Argentine, en Turquie, au Nigeria et dans le travail indépendant transfrontalier, l’érosion monétaire rapide et les frais de virement prohibitifs font d’un cash dépensable et ingelable un besoin quotidien."
         },
         "mutualAid": {
           "title": "Caisses d’entraide, coopératives et cercles locaux",
@@ -1488,22 +1488,22 @@
         },
         "merchants": {
           "title": "Commerçants indépendants étranglés par les frais ou débancarisés",
-          "body": "Les petites boutiques et vendeurs en ligne lassés des frais de carte de 2 à 3 %, des réserves bloquées et des rétrofacturations frauduleuses peuvent opérer un règlement Snowstorm auto-hébergé avec finalité sous la seconde et frais inférieurs au centime."
+          "body": "Les petits commerçants et vendeurs en ligne lassés des frais de carte de 2 à 3 %, des réserves bloquées et des rétrofacturations abusives peuvent déployer un règlement Snowstorm auto-hébergé avec finalité sous la seconde et frais inférieurs au centime."
         }
       },
-      "honestLimitsBody": "Le pouvoir d’achat de XPI varie, le XPI de test n’a aucune valeur monétaire et les cagnottes d’apprentissage dépendent du financement réel de la recherche ou des sponsors plutôt que d’un salaire fixe. Les applications ci-dessus sont des applications indépendantes de l’écosystème — certaines open source, d’autres propriétaires ; Lotus.net ne détient jamais vos clés et ne fait aucune prévision de prix."
+      "honestLimitsBody": "Le pouvoir d’achat du XPI varie, les XPI de test n’ont aucune valeur monétaire et les enveloppes d’apprentissage suivent le financement réel de la recherche ou des sponsors sans promettre de salaire fixe. Les applis citées ci-dessus sont des applis indépendantes de l’écosystème (certaines open source, d’autres propriétaires). Lotus.net ne détient jamais vos clés et ne fait aucune prévision de prix."
     },
     "giftingRule": {
       "eyebrow": "Faire grandir le réseau",
       "heading": "La règle du don mensuel de 1 %",
-      "intro": "Lotus est singulier : offrir une petite part de vos XPI à vos proches augmente la valeur des pièces que vous conservez, car chaque nouveau portefeuille élargit le nombre de personnes avec qui vous pouvez réellement payer et être payé.",
-      "whyItWorks": "Dans notre simulation mondiale de 1 024 cohortes, initier 1 à 2 nouvelles personnes par mois avec ~1 % de votre solde (~10–20 % au total durant l’amorçage) atteint le point optimal : vous gardez 80–90 % de vos pièces tout en avançant le point de bascule de plus de vingt ans.",
+      "intro": "Lotus fonctionne différemment de la plupart des actifs : offrir une petite part de vos XPI à vos amis et voisins aide concrètement les pièces que vous conservez. Chaque nouveau portefeuille ajoute une personne de plus que vous pouvez payer ou qui peut vous payer.",
+      "whyItWorks": "Dans notre simulation mondiale de 1 024 cohortes (mesurée en AVU, où 1 AVU vaut 1 kWh d’électricité), intégrer 1 ou 2 nouvelles personnes par mois avec environ 1 % de votre réserve touche le point d’équilibre idéal. Vous distribuez environ 10 à 20 % pendant l’amorçage tout en gardant 80 à 90 % de vos pièces, ce qui avance l’adoption large de plus de deux décennies.",
       "tabsAria": "Scénarios de rythme de don",
       "recommendedBadge": "Optimal",
       "tabs": {
         "hoard": "Thésauriser (0/mois)",
         "quarterly": "Trimestriel (~1/3 mois)",
-        "monthly": "1 %/mois (1–2 amis)",
+        "monthly": "1 %/mois (1 à 2 amis)",
         "heavy": "Intensif (4/mois)"
       },
       "kpi": {
@@ -1516,32 +1516,32 @@
           "tipping": "~2056",
           "saved": "0 an",
           "yr10": "< 0,001 AVU",
-          "title": "Garder 100 % de vos pièces et attendre trente ans",
-          "body": "Si les premiers détenteurs gardent chaque pièce en attendant que d’autres agissent, l’adoption rampe. Vous conservez 100 %, mais à l’an 10 chaque XPI ne vaut encore qu’une infime fraction d’AVU."
+          "title": "Garder 100 % de ses pièces, attendre trois décennies",
+          "body": "Si les premiers détenteurs restent assis sur toutes leurs pièces en attendant que des inconnus découvrent Lotus tout seuls, l’adoption rampe. Vous gardez 100 % de votre réserve, mais en année 10 chaque XPI vaut encore moins de 0,001 AVU."
         },
         "quarterly": {
           "tipping": "~2043",
           "saved": "13 ans plus tôt",
           "yr10": "~0,005 AVU",
-          "title": "Dons occasionnels (~3–4 personnes/an)",
-          "body": "Initier un ami tous les quelques mois réduit l’attente de plus d’une décennie. Le réseau bascule au début des années 2040, tout en restant sous 0,01 AVU presque toute la première décennie."
+          "title": "Dons occasionnels (environ 3 ou 4 personnes par an)",
+          "body": "Intégrer un ami tous les quelques mois retire plus d’une décennie d’attente. Malgré tout, le réseau met jusqu’au début des années 2040 pour décoller, et les premiers détenteurs passent presque toute la première décennie sous 0,01 AVU."
         },
         "monthly": {
-          "tipping": "~2031–2034",
-          "saved": "22–25 ans plus tôt",
+          "tipping": "~2031 à 2034",
+          "saved": "22 à 25 ans plus tôt",
           "yr10": "~3,4 AVU",
-          "title": "Offrir ~1 % de votre solde par mois à 1–2 nouveaux proches",
-          "body": "Les personnes que vous initiez comptent bien plus que la taille de chaque cadeau. Mettre de côté environ 1 % par mois (10 à 20 % au total avant le basculement) vous laisse 80 à 90 % de vos pièces tout en ramenant le basculement mondial au début des années 2030 — apportant un pouvoir d’achat quotidien et un commerce circulaire local des décennies plus tôt."
+          "title": "Offrez ~1 % de votre réserve chaque mois à 1 ou 2 nouvelles personnes",
+          "body": "Qui vous faites entrer compte bien plus que la taille de chaque don. Mettre de côté environ 1 % par mois (soit 10 à 20 % au total avant l’adoption de masse) vous laisse 80 à 90 % de vos pièces tout en ramenant l’essor mondial au début des années 2030, et le commerce local des décennies plus tôt."
         },
         "heavy": {
           "tipping": "~2030",
           "saved": "26 ans plus tôt",
           "yr10": "~3,3 AVU",
           "title": "Rendements décroissants au-delà de 2 amis/mois",
-          "body": "Doubler l’effort de 2 à 4 personnes par mois n’avance la bascule que de ~1,5 an de plus. Un rythme régulier de 1–2 amis par mois capture presque tout l’avantage sans entamer votre réserve."
+          "body": "Doubler le rythme de 2 à 4 nouvelles personnes par mois n’avance l’adoption que d’environ 1,5 an supplémentaire. Un rythme régulier d’un ou deux amis par mois apporte presque tout le gain sans vous épuiser ni vider votre réserve."
         }
       },
-      "footnote": "Simulations, pas un conseil financier. Une personne seule ne fait pas basculer 7 milliards d’humains : cela fonctionne quand les premiers détenteurs en font une habitude commune.",
+      "footnote": "Ces chiffres proviennent de simulations et ne constituent pas un conseil financier. Une seule personne qui donne ne peut pas embarquer 7 milliards d’habitants. Cela marche quand les premiers détenteurs font du don une habitude partagée.",
       "simLink": "Explorer la simulation mondiale en direct"
     }
   },
@@ -1571,7 +1571,7 @@
     },
     "beforeBitcoin": {
       "heading": "Avant Bitcoin",
-      "p1": "Personne ne sait quand ni où la monnaie est née. Le récit habituel commence avec des gens qui pratiquent le troc, puis inventent la monnaie pour faciliter les échanges. Or les plus anciens registres dont nous disposons montrent déjà des personnes tenant des comptes.",
+      "p1": "Personne ne sait quand ni où la monnaie est née. La plupart des manuels affirment que les gens ont commencé par le troc et inventé les pièces par commodité, alors que les plus anciens écrits dont nous disposons montrent déjà des registres écrits et des dettes.",
       "p2": "Voici comment la monnaie a pu naître du renvoi de services. Dans un village, si vous aidez à réparer le toit d’un voisin, vous savez qu’il vous aidera en retour plus tard. Dans une ville remplie d’inconnus, il faut un moyen d’emporter ce service avec soi. Un compte, un billet ou une pièce permet de le transporter."
     },
     "prologue": {
@@ -1579,9 +1579,9 @@
       "listLabel": "Une brève histoire de la monnaie"
     },
     "transition": {
-      "takeaway": "La monnaie peut porter la valeur d’un travail déjà accompli. Un dépôt bancaire est une créance sur une banque. Un billet de papier peut promettre des pièces. La créance peut faire défaut alors même que le chiffre sur le compte reste inchangé. Avec une monnaie détenue directement, le pouvoir d’achat peut tout de même baisser. Les chapitres suivants retracent qui peut émettre de nouvelles unités, ce que chacun peut vérifier par soi-même et où retombent les pertes.",
+      "takeaway": "La monnaie peut transporter la valeur du travail que vous avez déjà accompli, mais toutes ses formes ne fonctionnent pas de la même façon. Un dépôt bancaire est une créance sur une banque, et un billet de papier peut ne promettre que des pièces, si bien que cette créance peut faire défaut alors même que le chiffre sur votre compte ne change pas. Même avec une monnaie que vous détenez directement, le pouvoir d’achat peut encore chuter. Les chapitres suivants suivent qui a le pouvoir de créer de nouvelles unités et ce que des citoyens ordinaires peuvent vérifier eux-mêmes quand les pertes surviennent.",
       "heading": "Comment envoyer de l’argent via un ordinateur ?",
-      "body": "Certains ont travaillé sur la confidentialité, d’autres sur la rareté ou sur un registre que personne ne puisse réécrire discrètement. Leurs idées aident à comprendre ce que Satoshi a assemblé."
+      "body": "Certains ont travaillé sur la confidentialité, d’autres sur la rareté ou sur un registre que personne ne pourrait réécrire dans le dos de tous. Leurs idées aident à comprendre ce que Satoshi a assemblé."
     },
     "moneyBeforeBitcoin": {
       "heading": "Qu’est-ce qui fait qu’une chose devient monnaie ?",
@@ -1593,20 +1593,20 @@
         "debtAfterGraeber": "a remis en cause le récit selon lequel la monnaie aurait commencé par le troc.",
         "debtAfterDunbar": "a étudié combien de relations une personne peut entretenir.",
         "debtResearchersLink": "Des chercheurs ultérieurs ont questionné",
-        "debtAfterResearchers": "l’existence d’une limite unique.",
+        "debtAfterResearchers": "s’il existe vraiment une limite fixe unique.",
         "pricesTitle": "Ce que les prix nous disent.",
         "pricesLink": "Ludwig von Mises a soutenu",
-        "pricesAfter": "que sans prix de marché pour des biens comme les outils et les machines, les planificateurs perdent le moyen de comparer les coûts des différents projets.",
+        "pricesAfter": "que sans prix réels pour les machines et les matières premières, les planificateurs ne peuvent pas savoir quels projets gaspillent des ressources.",
         "creationTitle": "Qui peut créer davantage de monnaie ?",
         "creationBeforeLink1": "Les banques commerciales",
         "creationLink1": "créent des dépôts lorsqu’elles prêtent",
         "creationLink2": "L. Randall Wray explique",
-        "creationAfterLink2": "que les États qui émettent leur propre monnaie font face à une limite différente : ils peuvent émettre plus de monnaie, mais l’offre de travailleurs, de nourriture et de carburant met du temps à croître.",
+        "creationAfterLink2": "que les États qui émettent leur propre monnaie se heurtent à un autre mur. Ils peuvent émettre plus de monnaie, alors que l’offre réelle de main-d’œuvre et d’énergie prend du temps à croître.",
         "inflationTitle": "Qu’est-ce qui rend l’attente plus difficile ?",
         "inflationLink1": "Une expérience",
         "inflationBetweenLinks": "et une",
         "inflationLink2": "étude portant sur 61 pays",
-        "inflationAfterLinks": "ont associé une inflation plus élevée à une préférence pour l’argent reçu plus tôt. Savoir si cette préférence persiste une fois l’inflation retombée reste une question ouverte."
+        "inflationAfterLinks": "ont relié une inflation plus élevée au désir d’obtenir du liquide plus vite. Savoir si cette habitude persiste quand l’inflation retombe reste une question ouverte."
       }
     },
     "junction": {
@@ -1638,7 +1638,7 @@
   },
   "developersPage": {
     "metaTitle": "Développeurs",
-    "metaDescription": "Construisez sur Lotus : contrats intelligents typés statiquement avec bornes cu déterministes, MAST multibranches, jetons natifs et indexeur Chronik intégré.",
+    "metaDescription": "Développez sur Lotus avec des contrats intelligents à typage statique, des bornes cu à la compilation, du MAST multi-branches, des jetons natifs et un indexeur Chronik intégré au nœud.",
     "heading": "Développeurs",
     "sectionsAria": "Sections développeurs",
     "sections": {
@@ -1646,8 +1646,8 @@
       "spec": "Spécification du protocole",
       "search": "Recherche dans la documentation"
     },
-    "leadBefore": "Écrivez des contrats intelligents natifs UTXO avec typage nominal strict des hachages, état déclaratif et bornes",
-    "leadAfter": "à la compilation — appuyés sur un indexeur Chronik intégré et des jetons natifs garantis par le consensus.",
+    "leadBefore": "Écrivez des contrats intelligents natifs UTXO avec typage nominal des hachages, état explicite et bornes",
+    "leadAfter": "à la compilation afin que chaque dépense ait un coût connu dans le pire cas avant diffusion. Appuyé sur un indexeur Chronik intégré au nœud et des jetons natifs garantis par le consensus.",
     "hero": {
       "languageRef": "Référence du langage Lotus",
       "vmSpec": "Spécification Lotus VM",
@@ -1669,7 +1669,7 @@
     "quickstart": {
       "heading": "Démarrage rapide",
       "introBefore": "Installez Lotus Compiler en quelques secondes, inspectez les coûts",
-      "introAfter": "déterministes et interrogez Chronik en local.",
+      "introAfter": "exacts et interrogez Chronik en local.",
       "step1": {
         "headingBefore": "1. Installer Lotus Compiler",
         "p1": "Installez",
@@ -1680,14 +1680,14 @@
         "p6": ") et la bibliothèque de contrats standard intégrée",
         "p7": ". Parcourez des exemples complets dans la",
         "galleryLink": "Galerie de contrats",
-        "p8": "ou consultez les instructions de compilation depuis les sources sur",
+        "p8": "ou consultez comment compiler depuis les sources sur",
         "downloadsLink": "Téléchargements",
         "preAria": "Installer {'@'}givelotus/compiler depuis npm"
       },
       "step2": {
         "headingBefore": "2. Inspecter les contrats standard et les coûts",
         "headingAfter": "statiques",
-        "p1": "Chaque contrat se compile de manière déterministe en bytecode P03, racines MAST et schémas ABI typés avec des bornes",
+        "p1": "Chaque contrat compile de façon déterministe en bytecode P03 avec racines MAST et schémas ABI typés, vous donnant des bornes",
         "p2": "exactes dans le pire cas. Clonez le dépôt pour exécuter toute la suite de tests et inspecter la bibliothèque de contrats auditée",
         "p3": " :",
         "preAria": "Cloner, tester et inspecter les contrats standard"
@@ -1697,12 +1697,12 @@
         "p1": "Démarrez un nœud testnet local isolé à partir de la version Linux x86-64",
         "p2": "(",
         "downloadVerifyLink": "télécharger et vérifier",
-        "p3": "). Réseau désactivé, le nœud expose immédiatement l’interface JSON-RPC ainsi que l’API Protocol Buffers Chronik intégrée.",
+        "p3": "). Même hors ligne, le nœud sert JSON-RPC et l’API Protocol Buffers intégrée de Chronik sur localhost.",
         "preAria1": "Démarrer un nœud testnet isolé avec Chronik local",
-        "secondTerminal": "Depuis un second terminal dans le dossier extrait, lisez l’état de la chaîne via RPC et Chronik :",
+        "secondTerminal": "Ouvrez un autre terminal dans le dossier extrait et interrogez à la fois RPC et Chronik :",
         "preAria2": "Lire l’état du testnet via RPC et Chronik",
         "noteBefore": "RPC renvoie du JSON (",
-        "noteMid": ") ; Chronik sert du Protocol Buffers. Notez que RPC affiche les hachages de blocs dans l’ordre d’octets inversé par rapport à Chronik. Prêt à rejoindre des pairs ? Suivez les",
+        "noteMid": "). Chronik parle Protocol Buffers, et RPC affiche les hachages de blocs dans l’ordre inverse d’octets par rapport à Chronik. Besoin de pairs testnet en direct ? Suivez les",
         "peeringLink": "étapes d’appairage testnet"
       }
     },
@@ -1711,25 +1711,25 @@
       "compiler": {
         "title": "Lotus Compiler et contrats standard",
         "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
-        "body": "Langage de contrats à typage statique compilant vers du bytecode Stack + MAST (Spec P03), des arbres de politiques et des bindings ABI typés. Installation via npm ou archive autonome, avec des modèles std/ vérifiés à la compilation et des bornes staticInvocationCu calculées à la compilation.",
+        "body": "Langage de contrats à typage statique ciblant le bytecode Stack + MAST (Spec P03), accompagné d’arbres de politiques et de liaisons ABI typées. Installez-le via npm ou archive tar pour obtenir des modèles std/ vérifiés à la compilation avec bornes staticInvocationCu à la construction.",
         "linkLabel": "Référence du langage"
       },
       "vm": {
         "title": "Lotus VM et tarification cu",
         "meta": "Bytecode P03 · Modèle de frais P05",
-        "body": "Machine virtuelle UTXO déterministe avec chemins de dépense MAST à 16 branches, validité monotone et boucles bornées. Chaque chemin d’exécution dispose d’un coût maximal en cu connu avant la diffusion.",
+        "body": "Machine virtuelle UTXO déterministe avec chemins de dépense MAST à 16 branches, validité monotone et boucles bornées. Chaque chemin d’exécution dispose d’un coût cu exact dans le pire cas avant diffusion.",
         "linkLabel": "Spécification VM"
       },
       "chronik": {
         "title": "Indexeur Chronik",
         "meta": "Intégré à lotusd · HTTP et WebSocket",
-        "body": "Indexeur Protocol Buffers natif fonctionnant à l’intérieur du nœud. Interrogez les blocs, UTXO, soldes de jetons natifs et flux de transactions sans synchroniser de base de données externe.",
+        "body": "Indexeur Protocol Buffers intégré directement dans lotusd. Interrogez blocs, UTXO, soldes de jetons natifs et flux de transactions en temps réel sans maintenir un Postgres ni une pile d’indexation séparée.",
         "linkLabel": "Interroger Chronik en local"
       },
       "walletConnect": {
         "title": "Connexion de portefeuille multichaîne",
         "meta": "browser-connect/1",
-        "body": "Enveloppe unifiée de connexion navigateur couvrant les flux de signature Lotus, famille Bitcoin, Ethereum et Solana via un canal privé initié par l’utilisateur.",
+        "body": "Une seule enveloppe navigateur typée couvrant les flux de signature Lotus, famille Bitcoin, Ethereum et Solana. Les canaux privés ne s’ouvrent que sur un clic direct de l’utilisateur.",
         "linkLabel": "Spécification de connexion"
       },
       "sdks": {
@@ -1750,11 +1750,11 @@
     },
     "tools": {
       "heading": "Sources du compilateur, de l’indexeur et des SDK",
-      "introBefore": "Épinglez ces répertoires sources pour vos compilations locales et tests d’intégration. Les métadonnées lisibles par machine sont publiées dans le",
+      "introBefore": "Épinglez ces chemins sources pour vos compilations locales et tests d’intégration. Les métadonnées lisibles par machine se trouvent dans le",
       "directoryLink": "répertoire d’outillage (JSON)",
       "sourceAt": "source {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Compile les contrats Lotus Language (édition 2026.2) et les politiques de jetons en bytecode Lotus VM P03, arbres de politique MAST et liaisons ABI typées avec bornes cu statiques. Compilation et tests depuis tools/lotus-compiler.",
+        "lotusCompiler": "Compile les contrats et politiques de jetons Lotus Language (édition 2026.2) en bytecode P03 de la Lotus VM avec arbres de politiques MAST et liaisons ABI typées à bornes cu statiques. Compilez et testez depuis tools/lotus-compiler.",
         "chronik": "Indexeur Protocol Buffers intégré au nœud servant en temps réel les requêtes de blocs, transactions, UTXO et actifs natifs via HTTP et WebSocket.",
         "rust": "Primitives de transaction, outils de script et crates clients Chronik dans bitcoinsuite avec tests de conformité sur blocs enregistrés.",
         "typescript": "Nakamoto SDK pour portefeuilles navigateur, construction de transactions et vérification de reçus Chronik.",
@@ -2014,7 +2014,7 @@
     "testXpiUnit": "XPI de test",
     "loading": "Chargement du profil Citizen…",
     "notFoundTitle": "Profil Citizen introuvable",
-    "notFoundBody": "Ce pseudonyme n’existe pas ou n’a pas encore publié de page publique de liens Citizen.",
+    "notFoundBody": "Aucun profil public Citizen n’existe encore pour cet identifiant.",
     "notFoundCta": "Ouvrir Lotusia Citizens",
     "badgesAria": "Badges Citizen et timbres obtenus",
     "acceptsXpi": "Accepte Lotus (XPI)",
@@ -2033,8 +2033,8 @@
     "copyAddress": "Copier l’adresse XPI",
     "hidePayQr": "Masquer le QR de paiement",
     "showPayQr": "Afficher le QR de paiement",
-    "payQrAmountAria": "QR code de paiement Vase pour {amount} {unit}",
-    "payQrAddressAria": "QR code d’adresse de paiement Lotus",
+    "payQrAmountAria": "Code QR pour payer {amount} {unit} dans Vase",
+    "payQrAddressAria": "Code QR pour cette adresse Lotus",
     "payQrAmountNote": "Paiement Vase Web · {amount} {unit}",
     "payQrScanNote": "Scannez pour payer ({unit})",
     "linksAria": "Liens Citizen",
@@ -2072,12 +2072,12 @@
   "citizenTiers": {
     "eyebrow": "Lotusia Citizens · Éditions de cartes",
     "heading": "Dans Lotusia, tout le monde est Citizen",
-    "leadBefore": "L’adhésion est gratuite — votre carte Citizen, le minage dans le navigateur et les groupes locaux ne demandent jamais aucun paiement, et chaque Citizen dispose de la même voix. Le mécénat mensuel optionnel sur Patreon finance le développement open source (",
-    "leadAfter": ", Vase, Explorer et le compilateur), donne accès aux notes techniques d’ingénierie (jamais d’informations privilégiées de marché) et débloque différentes éditions gravées de votre carte d’identité Citizen.",
+    "leadBefore": "L’adhésion est gratuite. Votre carte Citizen, le minage navigateur et les groupes locaux ne demandent jamais de paiement, et chaque Citizen dispose de la même voix. Le mécénat mensuel optionnel sur Patreon finance le travail open source (",
+    "leadAfter": ", Vase, Explorer et le compilateur), donne accès aux notes techniques d’ingénierie (jamais d’information privilégiée sur le marché) et débloque des éditions gravées de votre carte d’identité Citizen.",
     "tabsAria": "Niveaux de carte Citizen",
     "editionHeading": "Édition {edition}",
     "yourTier": "Votre niveau",
-    "privacyNote": "Les niveaux payants peuvent afficher n’importe quelle édition débloquée ou masquer complètement le mécénat afin que votre carte soit identique à celle de tout autre Citizen.",
+    "privacyNote": "Les mécènes peuvent afficher n’importe quelle édition débloquée ou masquer totalement leur palier, afin que votre carte soit identique à celle de tout autre Citizen.",
     "joinPatreon": "Rejoindre {tier} sur Patreon ({price}) ↗",
     "freeNote": "Inclus gratuitement avec chaque compte Citizens.",
     "tiers": {
@@ -2090,7 +2090,7 @@
         "summary": "Adhésion complète, voix égale, minage dans le navigateur, groupes locaux et la carte Citizen gravée classique.",
         "perk1": "Carte d’identité Citizen gravée classique Lin Prune + fichiers d’impression MOO 300 DPI",
         "perk2": "Pool de minage navigateur et groupes communautaires locaux",
-        "perk3": "Voix égale — protocole et règles de minage identiques pour tous"
+        "perk3": "Même voix, avec des règles de protocole et de minage identiques pour tous"
       },
       "supporter": {
         "name": "Supporter",
@@ -2098,7 +2098,7 @@
         "edition": "Étain Brossé",
         "sealLabel": "Presse d’étain · Soutien du développement",
         "altMaterial": "Carte métallique étain brossé avec guillochis d’ondes argentées entrelacées et blason lotus frappé argent",
-        "summary": "Soutenez le développement indépendant de Lotus avec les notes techniques d’ingénierie, la synchronisation du rôle Discord et l’édition Étain Brossé.",
+        "summary": "Soutenez le développement indépendant de Lotus avec des notes techniques d’ingénierie, une synchronisation optionnelle de rôle Discord et l’édition Étain Brossé.",
         "perk1": "Carte d’identité Citizen métallique Étain Brossé + fichiers d’impression MOO 300 DPI",
         "perk2": "Notes techniques de conception réservées aux mécènes et rétrospectives de développement",
         "perk3": "Synchronisation optionnelle du rôle Discord et édition Lin Prune incluse"
@@ -2109,9 +2109,9 @@
         "edition": "Bronze Bruni",
         "sealLabel": "Atelier taille-douce · Intendant des communs",
         "altMaterial": "Carte bronze bruni chaleureux avec guillochis double anneau au tour et médaillon lotus en taille-douce",
-        "summary": "Soutenez durablement les travaux centraux du protocole sur lotusd, Vase et Explorer — inclut un lot de 50 cartes recto-verso brillantes offert par Lotus tous les 6 mois.",
+        "summary": "Soutenez le travail cœur de protocole sur lotusd, Vase et Explorer, avec un lot de 50 cartes brillantes recto-verso financé par Lotus tous les 6 mois.",
         "perk1": "Carte d’identité Citizen en taille-douce édition Bronze Bruni",
-        "perk2": "50 cartes physiques recto-verso brillantes expédiées gratuitement tous les 6 mois (ou auto-impression MOO à tout moment)",
+        "perk2": "50 cartes physiques brillantes recto-verso expédiées gratuitement tous les 6 mois (ou impression libre chez MOO à tout moment)",
         "perk3": "Tout le niveau Supporter, ainsi que toutes les éditions de cartes inférieures"
       },
       "patron": {
@@ -2120,9 +2120,9 @@
         "edition": "Améthyste Impériale et Or",
         "sealLabel": "Feuille d’or · Mécène du protocole",
         "altMaterial": "Carte velours améthyste impériale avec filigrane doré champagne et sceau lotus soleil rayonnant",
-        "summary": "Financez les grands jalons open source — inclut un lot de 100 cartes recto-verso brillantes offert par Lotus tous les 3 mois.",
+        "summary": "Financez des jalons open source majeurs, avec un lot de 100 cartes brillantes recto-verso financé par Lotus tous les 3 mois.",
         "perk1": "Carte d’identité Citizen dorée à la feuille édition Améthyste Impériale et Or",
-        "perk2": "100 cartes physiques recto-verso brillantes expédiées gratuitement tous les 3 mois (ou auto-impression MOO à tout moment)",
+        "perk2": "100 cartes physiques brillantes recto-verso expédiées gratuitement tous les 3 mois (ou impression libre chez MOO à tout moment)",
         "perk3": "Mention optionnelle de votre nom ou pseudonyme dans les remerciements de version"
       },
       "benefactor": {
@@ -2131,9 +2131,9 @@
         "edition": "Obsidienne Frappée",
         "sealLabel": "Obsidienne Frappée · Kinégramme holographique",
         "altMaterial": "Carte titane obsidienne mate avec bande de sécurité kinégramme holographique iridescente et reflets prismatiques",
-        "summary": "Mécénat phare du développement open source — inclut un lot de 100 cartes recto-verso brillantes offert par Lotus tous les 2 mois.",
+        "summary": "Mécénat open source de plus haut niveau, avec un lot de 100 cartes brillantes recto-verso financé par Lotus tous les 2 mois.",
         "perk1": "Carte édition Obsidienne Frappée avec bande kinégramme holographique",
-        "perk2": "100 cartes physiques recto-verso brillantes expédiées gratuitement tous les 2 mois (ou auto-impression MOO à tout moment)",
+        "perk2": "100 cartes physiques brillantes recto-verso expédiées gratuitement tous les 2 mois (ou impression libre chez MOO à tout moment)",
         "perk3": "Inscription prioritaire dans les remerciements optionnels de version"
       }
     }
@@ -3200,11 +3200,11 @@
     }
   },
   "help": {
-    "pageTitle": "Aide et support — Lotus (XPI)",
-    "metaDescription": "Découvrez comment démarrer avec Vase, utiliser des codes de paiement privés, sauvegarder vos codes et parts de récupération et associer vos appareils.",
+    "pageTitle": "Aide et support · Lotus (XPI)",
+    "metaDescription": "Comment installer Vase, accepter des paiements privés en XPI avec des codes de paiement, sauvegarder des Codes de récupération ou Parts de récupération et transférer un portefeuille d’un appareil à l’autre.",
     "eyebrow": "Centre d’aide",
     "heading": "Aide Lotus & Vase",
-    "lead": "Guides pas à pas pour utiliser Vase sur le web et mobile, recevoir des paiements XPI privés, sauvegarder vos codes de récupération et associer vos appareils.",
+    "lead": "Guides pas à pas pour Vase sur le web et sur mobile. Maîtrisez les paiements privés en XPI, les Codes de récupération et l’association d’appareils.",
     "quickLinks": {
       "wallets": "Voir les portefeuilles",
       "faq": "Lire la FAQ",
@@ -3213,63 +3213,63 @@
     "cards": {
       "gettingStarted": {
         "title": "Démarrer avec Vase",
-        "summary": "Configurez Vase en application web, extension de navigateur ou portefeuille mobile en quelques minutes."
+        "summary": "Utilisez Vase sur wallet.lotus.net, en extension navigateur, ou sur iOS et Android."
       },
       "paymentCodes": {
         "title": "Codes de paiement et QR",
-        "summary": "Partagez un code de paiement réutilisable qui génère une nouvelle adresse privée pour chaque paiement."
+        "summary": "Publiez un seul code de paiement réutilisable. Chaque expéditeur paie vers une nouvelle adresse privée."
       },
       "recoveryCodes": {
         "title": "Codes de récupération",
-        "summary": "Sauvegardez votre portefeuille avec un seul code de récupération ou divisez-le en parts à seuil."
+        "summary": "Sauvegardez votre portefeuille avec un Code de récupération unique, ou répartissez la garde en Parts de récupération à seuil."
       },
       "devicePairing": {
         "title": "Association d’appareils",
-        "summary": "Transférez votre portefeuille chiffré entre appareils via un QR code et un code PIN à 6 chiffres à usage unique."
+        "summary": "Copiez votre portefeuille chiffré sur un autre appareil grâce à un scan QR et un code PIN unique à 6 chiffres."
       }
     },
     "guidesHeading": "Guides détaillés",
     "guides": {
       "gettingStarted": {
         "title": "Démarrer avec Vase (Web PWA et Mobile)",
-        "body": "Vase est un portefeuille Lotus (XPI) en auto-garde conçu pour les paiements quotidiens sur ordinateur, extension et mobile.",
-        "webStep": "Web et extension : Ouvrez wallet.lotus.net pour créer ou restaurer un portefeuille, installer Vase en application (PWA) ou ajouter l’extension Chrome, Firefox ou Safari.",
-        "mobileStep": "Mobile : Ouvrez Vase sur iOS ou Android directement sur le scanner QR, glissez à gauche pour les Contacts ou à droite pour Recevoir.",
-        "securityStep": "Déverrouillage rapide : Enregistrez une clé d’accès (Touch ID, Face ID ou clé de sécurité) en complément de votre mot de passe local."
+        "body": "Vase est un portefeuille Lotus (XPI) en garde autonome conçu pour les dépenses du quotidien sur le web, en extension et sur mobile.",
+        "webStep": "Web et extension : rendez-vous sur wallet.lotus.net pour créer ou restaurer un portefeuille. Installez Vase en PWA autonome ou ajoutez l’extension Chrome, Firefox ou Safari.",
+        "mobileStep": "Mobile (iOS et Android) : ouvrez l’appli pour arriver directement sur le scanner QR. Glissez vers la gauche pour Contacts ou vers la droite pour Recevoir.",
+        "securityStep": "Déverrouillage par passkey. Enregistrez Touch ID, Face ID ou une clé de sécurité matérielle en complément du mot de passe local de votre portefeuille."
       },
       "paymentCodes": {
         "title": "Codes de paiement et scan QR",
-        "body": "Vase rend l’envoi et la réception de XPI simples et confidentiels, sans exposer tout votre historique.",
-        "reusableStep": "Codes de paiement privés réutilisables : Partagez votre code de paiement — Vase dérive automatiquement une nouvelle adresse pour chaque paiement entrant.",
-        "qrStep": "Scan QR instantané : Pointez le scanner Vase vers n’importe quel lien de paiement Lotus, code de paiement, demande Sign in with Vase ou QR d’association."
+        "body": "Réutiliser une adresse crypto publique expose tout votre historique de paiements. Les codes de paiement Vase règlent ce problème en dérivant une nouvelle adresse à chaque paiement.",
+        "reusableStep": "Codes de paiement réutilisables : publiez votre code ou donnez-le à vos contacts, et Vase dérive une nouvelle adresse de réception chaque fois qu’on vous paie.",
+        "qrStep": "Scanner QR intégré : scannez des URI de paiement et codes de paiement Lotus, ainsi que les connexions Sign in with Vase ou codes d’association d’appareils."
       },
       "recoveryCodes": {
         "title": "Codes de récupération et parts de récupération",
-        "body": "Vase utilise des codes de récupération avec détection d’erreurs intégrée plutôt que d’anciennes listes de mots.",
-        "singleStep": "Code de récupération : Un seul code de récupération restaure l’intégralité de votre portefeuille. Notez-le hors ligne et ne le partagez jamais.",
-        "sharesStep": "Parts de récupération : Divisez votre portefeuille en parts à seuil (comme 2 sur 3, 3 sur 5, 5 sur 7 ou 6 sur 10) et conservez-les dans des lieux sûrs distincts.",
-        "restoreStep": "Restauration automatique : Saisissez un code de récupération ou un nombre suffisant de parts de récupération — Vase détecte automatiquement le seuil et vérifie la somme de contrôle."
+        "body": "Les anciennes phrases de récupération de 12 mots sont fragiles : un seul mot mal lu peut vous bloquer l’accès. Vase utilise des Codes de récupération avec sommes de contrôle intégrées pour repérer les fautes de frappe avant qu’elles ne vous coûtent votre portefeuille.",
+        "singleStep": "Code de récupération : un seul code restaure tout votre portefeuille ; notez-le sur papier hors ligne et ne le partagez jamais.",
+        "sharesStep": "Parts de récupération : découpez votre sauvegarde en parts à seuil comme 2 sur 3 ou 3 sur 5 (jusqu’à 6 sur 10) et rangez-les dans des lieux distincts.",
+        "restoreStep": "Restauration automatique : saisissez soit un Code de récupération, soit n’importe quel seuil valide de Parts de récupération. Vase détecte le seuil et vérifie les fautes de frappe au fil de la saisie."
       },
       "devicePairing": {
         "title": "Association d’appareils (Send Wallet / Receive Wallet)",
-        "body": "Associez un nouveau téléphone, navigateur ou extension en toute sécurité via un canal chiffré authentifié par un PIN à 6 chiffres à usage unique.",
+        "body": "Transférez votre portefeuille vers un autre téléphone, navigateur ou extension via un canal chiffré verrouillé par un code PIN unique à 6 chiffres.",
         "sendLabel": "Send Wallet :",
         "sendBody": "Copie le portefeuille de cet appareil vers un autre appareil. Votre portefeuille reste sur cet appareil.",
         "receiveLabel": "Receive Wallet :",
         "receiveBody": "Importe un portefeuille depuis un autre appareil. Attention : cela remplace le portefeuille actuel de cet appareil.",
-        "pinStep": "Chiffrement de bout en bout : Scannez le QR d’association et confirmez le PIN à 6 chiffres. Seuls des messages chiffrés transitent par le relais, et vous pouvez utiliser votre propre URL de relais."
+        "pinStep": "Chiffrement de bout en bout : scannez le QR d’association et vérifiez que le code PIN à 6 chiffres correspond sur les deux appareils. Le relais ne transmet que du texte chiffré, et vous pouvez faire pointer Vase vers votre propre URL de relais."
       },
       "mining": {
         "title": "Comment miner ?",
-        "body": "Le minage dans le navigateur est disponible sur le web via Vase PWA ou l’application web Citizens, et les mineurs dédiés peuvent également utiliser le mineur GPU autonome.",
-        "pwaStep": "Vase PWA : ouvrez wallet.lotus.net dans votre navigateur pour miner du XPI directement vers votre portefeuille en auto-garde.",
-        "citizensStep": "Application Citizens : ouvrez lotus.net/citizens dans votre navigateur pour miner avec votre compte Lotus Citizens.",
-        "mobileNote": "Mobile et extensions de navigateur : conformément aux règles des boutiques d’applications et des extensions, les applications mobiles Vase (iOS/Android) et les extensions n’intègrent pas de minage — utilisez wallet.lotus.net ou lotus.net/citizens sur le web."
+        "body": "Vous pouvez miner du XPI dans un navigateur via Vase PWA ou l’appli web Citizens, ou connecter un mineur GPU autonome au réseau.",
+        "pwaStep": "Vase PWA : ouvrez wallet.lotus.net dans un navigateur pour miner du XPI directement dans votre portefeuille en garde autonome.",
+        "citizensStep": "Appli Citizens : ouvrez lotus.net/citizens dans n’importe quel navigateur pour miner avec votre compte Lotus Citizens.",
+        "mobileNote": "Mobile et extensions : les règles des magasins d’applis et d’extensions de navigateur interdisent les mineurs intégrés ; Vase sur iOS/Android et les extensions n’incluent donc pas le minage. Utilisez wallet.lotus.net ou lotus.net/citizens sur le web à la place."
       }
     },
     "cta": {
       "heading": "Besoin d’aide supplémentaire ?",
-      "body": "Consultez la FAQ, échangez avec la communauté Lotus ou découvrez les portefeuilles disponibles.",
+      "body": "Consultez la FAQ pour les réponses courantes, posez vos questions aux contributeurs et utilisateurs Lotus dans la communauté, ou comparez les portefeuilles.",
       "faq": "Voir la FAQ",
       "community": "Ouvrir la communauté",
       "wallets": "Voir les portefeuilles"

@@ -925,11 +925,11 @@
   },
   "rapturePage": {
     "metaTitle": "Rapture",
-    "metaDescription": "Magpadala ng mensahe. Maglakip ng halaga. Pinagsasama ng Rapture ang naka-encrypt na pagmemensahe at mga forum sa isang inbox na walang spam gamit ang maliliit na XPI stamp.",
+    "metaDescription": "Sawa na sa inbox na puno ng spam at chat app na nabubuhay sa mga ad? Pinagsasama ng Rapture ang naka-encrypt na pagmemensahe, mga forum, at Lotus wallet kung saan naglalakip ang mga estranghero ng maliit na XPI stamp para makontak ka.",
     "eyebrow": "Naka-encrypt na pagmemensahe · Ginawa para sa Lotus",
     "heading": "Rapture",
     "tagline": "Magpadala ng mensahe. Maglakip ng halaga.",
-    "lead": "Pinagsasama-sama ng Rapture ang pribadong chat, mga forum ng komunidad, at isang built-in na Lotus wallet sa iisang lugar. Magkasundo sa trabaho, magbayad para sa serbisyo, at ituloy ang usapan—nang hindi nagpapalit ng app o ibinibigay ang inbox mo sa mga advertiser.",
+    "lead": "Pinipilit ka ng karamihan sa mga messaging app sa pangit na kapalit: alinman sa baha ng spam at ad ang inbox mo, o palipat-lipat ka ng app para lang mabayaran ang taong pinagkakatiwalaan mo na. Pinagsasama ng Rapture ang pribadong chat, community forum, at Lotus wallet sa iisang lugar, kaya puwede kang magkasundo sa trabaho at magbayad ng XPI direkta sa usapan nang hindi isinusuko ang inbox mo sa mga advertiser.",
     "heroVisit": "Bisitahin ang Rapture.im",
     "preview": {
       "ariaLabel": "Halimbawa ng isang naka-stamp na mensahe sa Rapture",
@@ -937,14 +937,14 @@
       "stampPill": "+0.05 XPI stamp",
       "senderName": "Maya Chen",
       "senderMeta": "Bagong contact · Ngayon lang",
-      "text": "Hi! Nakita ko ang post mo tungkol sa pagkumpuni ng bisikleta—libre ka ba sa Huwebes ng hapon para magpa-align ng gulong sa likod? Masaya akong magbayad sa XPI pagkuha.",
+      "text": "Hi! Nakita ko ang post mo tungkol sa pag-aayos ng bisikleta. Libre ka ba sa Huwebes ng hapon para magpa-align ng gulong sa likod? Handang magbayad sa XPI pagkuha.",
       "settled": "Direktang pumasok ang 0.05 XPI stamp sa iyong wallet",
       "badge": "Inbox na walang spam"
     },
     "stamps": {
       "heading": "Isang inbox na walang spam na nagbabayad pa sa iyo",
-      "p1": "Walang ad, walang algorithm, walang spam—naglalakip ang mga hindi kakilala ng maliit na XPI stamp para makausap ka, at sa iyo na iyon.",
-      "p2": "Libreng nakakapagmensahe sa iyo ang mga taong kilala mo na. Kapag may bagong taong gustong kumuha ng atensyon mo—isang kliyente, katrabaho, o kapitbahay na may totoong tanong—naglalakip sila ng maliit at nabeberipikang XPI stamp kasama ng kanilang mensahe. Para sa totoong tao, barya lang ang halaga nito. Para sa spammer na gustong magpadala sa sampung libong inbox, agad nitong pinapatay ang ganoong negosyo."
+      "p1": "Naglalakip ang mga estranghero ng maliit na XPI stamp para makontak ka, at sa iyo mapupunta ang bawat barya sa halip na pakainin ang isang ad network.",
+      "p2": "Libre lang magmensahe sa iyo ang mga kaibigan at taong kilala mo na. Kapag may bagong taong gustong kunin ang atensyon mo — gaya ng kliyente, katuwang, o kapitbahay na nagtatanong tungkol sa trabaho — naglalakip sila ng maliit na XPI stamp sa mensahe nila. Para sa karaniwang tao, balewala lang ang ilang sentimo. Para sa spammer na nagbabato ng sampung libong mensahe, agad na guguho ang kita nila."
     },
     "privacy": {
       "heading": "Mga pribadong mensahe, nabeberipikang pagbabayad",
@@ -954,17 +954,17 @@
       "stampsBody": "Kayang i-verify ng iyong client na nakaugnay ang isang pagbabayad sa partikular na mensahe nang hindi ibinubunyag ang nilalaman nito. Kapag na-settle ang stamp on-chain, agad na sa iyo ang XPI."
     },
     "history": {
-      "summary": "Saan nagmula ang ideyang ito",
+      "summary": "Mula Hashcash at RPOW hanggang CashWeb",
       "p1": "Noong 2004, gumawa si Hal Finney ng prototype para sa mga magagamit muling token na nakabatay sa trabaho na idinisenyo upang umikot bilang digital na selyo. Kalaunan, ginawang magagamit muli ng Bitcoin ang halagang nakabatay sa trabaho nang walang sentral na server, at noong 2020 nag-eksperimento ang Stamp sa paggamit ng Bitcoin Cash bilang selyo para sa mga naka-encrypt na mensahe.",
-      "p2": "Binuo ng CashWeb ang pormal na paraan kung paano mabeberipika ng tatanggap na ang isang bayad ay para sa partikular na mensahe nang hindi inilalathala ang nilalaman ng mensahe on-chain. Ipinagpapatuloy ng Rapture ang linya ng ideyang iyon sa Lotus—kung saan ginagawang praktikal ng napakaliit na bayarin at sabayang beripikasyon ng transaksyon ang pang-araw-araw na selyo sa inbox sa malawakang antas.",
+      "p2": "Ginawang pormal ng CashWeb kung paano mapapatunayan ng tatanggap na nakakabit ang bayad sa isang partikular na mensahe nang hindi inilalagay sa chain ang mismong teksto ng mensahe. Pinapalawak iyon ng Rapture sa Lotus, kung saan ginagawang praktikal araw-araw ang selyo sa inbox dahil sa napakababang bayarin at sabayang beripikasyon ng mga transaksyon.",
       "linkStamp": "Tingnan kung saan pumapasok ang Stamp sa kasaysayan ng Bitcoin",
       "linkIdentities": "Basahin ang Pagbawi sa Ating mga Pagkakakilanlan",
       "linkResearch": "Basahin ang pananaliksik sa CashWeb",
       "linkDevelopers": "Tingnan ang mga espesipikasyon at developer tool ng Lotus"
     },
     "cta": {
-      "heading": "Tingnan kung paano nase-settle ang mga pagbabayad sa Lotus",
-      "body": "Magpadala ng naka-encrypt na mensahe na may native na bayad sa XPI at anti-spam stamp—walang sentral na server, walang tagabantay ng platform.",
+      "heading": "Subukan ang Rapture sa Lotus",
+      "body": "Buksan ang inbox mo sa Rapture.im para magpadala ng naka-encrypt na mensahe na may built-in na bayad sa XPI at anti-spam stamp, direkta sa pagitan ng mga peer.",
       "openRapture": "Buksan ang Rapture.im"
     }
   },
@@ -1315,13 +1315,13 @@
   "gameplanPage": {
     "meta": {
       "title": "Ang Plano ng Lotus",
-      "description": "Ang roadmap ng komunidad upang gawing pang-araw-araw na digital na pera ang Lotus—mula sa libreng pagmimina sa libreng oras at mga lokal na grupo hanggang sa pandaigdigang peer-to-peer na kalakalan."
+      "description": "Kung paano lumalago ang Lotus bilang pang-araw-araw na pera, simula sa libreng-oras na pagmimina at maliliit na lokal na sirkulo hanggang sa peer-to-peer na kalakalan."
     },
     "hero": {
       "eyebrow": "Roadmap ng komunidad",
       "title": "Ang Plano ng Lotus",
-      "opening": "Bigyan ang mga tao ng dahilan upang dumalo, pagkatapos ay bigyan sila ng bagay na sulit bayaran.",
-      "lead": "Hindi nagiging totoo ang pera dahil lang may naglunsad ng token. Nagiging totoo ito kapag may dahilan ang mga kapitbahay, creator, at lokal na tindahan upang tanggapin ito—at may makabuluhang mapaggagastusan ng kanilang kinita. Narito kung paano lumalago ang Lotus mula sa unang regalo tungo sa isang ekonomiyang kayang tumayo sa sarili.",
+      "opening": "Dumating dahil may pakinabang, at manatili dahil talagang nagagastos mo ang kinikita mo.",
+      "lead": "Hindi nagiging pera ang isang coin dahil lang inilunsad ito sa internet. Nagsisimulang gumana ang pera kapag tumanggap ang kapitbahay mo ng XPI para sa lumang bisikleta, tinanggap ito ng talyer sa kanto para sa tune-up, at alam na nilang dalawa kung saan nila ito gagastusin kinabukasan. Ito ang plano ng aming komunidad para palaguin ang Lotus mula sa unang regalo hanggang sa gumaganang lokal na kalakalan.",
       "joinLotusia": "Sumali sa Lotusia",
       "meetCommunity": "Kilalanin ang komunidad ng Lotus",
       "whyLotus": "Bakit Lotus?",
@@ -1330,8 +1330,8 @@
     "lotusia": {
       "eyebrow": "Ang komunidad sa likod ng pera",
       "heading": "Ano ang Lotusia?",
-      "p1": "Ang Lotusia ay ang bukas na komunidad na bumubuo at nagsasabuhay ng bisyon sa likod ng Lotus. Humuhugot ito sa ideya ng Bibliya tungkol sa Kaharian ng Langit bilang isang bagay na maaari na nating simulan ngayon dito mismo: pagbibigay-pansin sa kung paano naaapektuhan ng ating mga pasya ang ating kapwa, at pagtatanong kung ano ang maitatayo natin para sa kanila gamit ang kung ano ang mayroon na tayo.",
-      "p2": "Sa gawa, nangangahulugan iyon ng bukas-palad na pagbibigay sa isang taong nangangailangan ng simula, makatarungang pagbabayad sa mga tao para sa kanilang trabaho, at pagbibigay sa mga komunidad ng totoong boses sa mga tool na inaasahan nila. Ang Lotus ay ang ating pinagsasaluhang kasangkapan para sa pagbibigay, pakikipagkalakalan, at pagpapasya nang magkasama—at bukas ang pinto para makilahok ang sinuman.",
+      "p1": "Ang Lotusia ang komunidad sa likod ng Lotus. Galing ang pangalan sa Kaharian ng Langit sa Bibliya, na inuunawa rito bilang araw-araw na gawi sa halip na malayong pangako: tingnan kung ano ang epekto ng iyong mga pasyang pang-ekonomiya sa mga tao sa paligid mo, at bumuo ng mas mahusay na kasangkapan gamit ang nasa kamay mo.",
+      "p2": "Nagbibigay kami ng panimulang coin sa mga baguhan at nagbabayad nang patas para sa trabaho sa open code. Hindi mo kailangang kapareho namin ng pananampalataya para sumali. Bukas ito sa sinumang gustong bumuo o makipagkalakalan gamit ang Lotus.",
       "quote": "“Ang mas mabuting mga panuntunan ay naglilingkod sa komunidad; hindi sila lumilikha ng tapat na puso.”",
       "quoteAuthor": "Shammah Chancellor",
       "quoteLink": "Basahin ang Pera, Katapatan, at ang Kaharian ng Langit"
@@ -1340,13 +1340,13 @@
       "heading": "Kung saan ka maaaring makilahok ngayon",
       "follow": {
         "title": "Sundan ang pagbuo at sumali sa chat",
-        "body": "Basahin ang kaka-release lang sa pampublikong testnet, o tumalon sa Rapture upang makilala ang mga taong bumubuo sa Lotus.",
+        "body": "Tingnan ang bago naming inilabas sa pampublikong testnet, o sumilip sa Rapture para makilala ang mga taong bumubuo sa Lotus.",
         "updatesLink": "Basahin ang Lotus Updates",
         "raptureLink": "Tuklasin ang Rapture"
       },
       "testXpi": {
         "title": "Magpadala ng test XPI sa isang kaibigan",
-        "body": "Buksan ang Vase Web, magmina ng libreng test XPI sa Citizens o humingi sa kaibigan ng unang regalo, at damhin kung gaano kabilis ma-settle ang bayad. Walang halagang pera ang test XPI.",
+        "body": "Buksan ang Vase Web, magmina ng libreng test XPI sa Citizens o humingi sa kaibigan ng panimulang regalo, at tingnan kung gaano kabilis pumasok ang bayad. Walang halagang salapi ang test XPI.",
         "link": "Kumuha ng test XPI"
       },
       "neighborhood": {
@@ -1358,15 +1358,15 @@
     "flywheel": {
       "eyebrow": "Bukas na gamit sa praktika",
       "heading": "Paano gumagana ang Lotus sa totoong mundo",
-      "intro": "Tumatagal ang isang bukas na pera kapag nakakakuha ang isang tao ng maliit na balanse sa isang ordinaryong telepono, nahahawakan ang sarili niyang mga key nang walang bank account, at nagagastos ang balanseng iyon sa bagay na talagang kailangan niya. Pinag-uugnay ng mga independiyenteng app at open-source tool sa buong ecosystem ng Lotus ang apat na hakbang na iyon:",
-      "diagramAlt": "Dayagram kung paano gumagana ang Lotus sa totoong mundo: 1. Kumita sa pag-aaral at pag-aambag sa mga app tulad ng LearnGains; 2. Magtago at magbayad sa isang tap gamit ang non-custodial na Lotus Vase wallet; 3. Gumastos sa pang-araw-araw na prepaid na pangangailangan tulad ng mobile data, kuryente, at travel eSIM; 4. Bukas na komersyo sa web at x402 pay-per-call AI API.",
-      "diagramCaption": "Apat na yugto ng isang bukas at pang-araw-araw na digital na ekonomiya na itinayo sa paligid ng network ng Lotus—bawat tool ay independiyente o open-source upang mapatakbo o maisama ng sinuman.",
+      "intro": "Tumatagal ang isang bukas na pera kapag kaya ng sinuman na kumita ng maliit na balanse sa karaniwang telepono, hawakan ang sarili niyang key nang walang bank account, at gastusin ang balanseng iyon sa isang bagay na kapaki-pakinabang. Pinagdurugtong ng mga independiyenteng app at open-source na kasangkapan sa paligid ng Lotus ang mga hakbang na iyon:",
+      "diagramAlt": "Dayagram kung paano gumagana ang Lotus sa totoong mundo. Hakbang 1: kumita sa pag-aaral at pag-aambag sa mga app tulad ng LearnGains. Hakbang 2: magtago at magbayad sa isang tap gamit ang non-custodial na Lotus Vase wallet. Hakbang 3: gumastos sa pang-araw-araw na prepaid na pangangailangan gaya ng mobile data, kuryente, at travel eSIM. Hakbang 4: bukas na web commerce at x402 pay-per-call AI API.",
+      "diagramCaption": "Mga independiyenteng app at open-source na kasangkapan ang nagpapatakbo sa bawat bahagi ng ikot na ito, kaya kahit anong bayan o developer ay puwedeng magpatakbo ng sarili nilang kopya.",
       "transcriptSummary": "Basahin ang buong paglalarawan ng dayagram",
       "transcript": {
         "step1Label": "Kumita sa pag-aaral at pag-aambag:",
         "step1Body": "Ang mga libreng 3G learning app tulad ng LearnGains ay nagbibigay ng gantimpala sa XPI sa mga mag-aaral na nagpapakadalubhasa sa matematika, Ingles, at digital na kasanayan, na pinopondohan ng mga sponsor ng pag-aaral, opt-in na pananaliksik, at mga AI dataset.",
         "step2Label": "Magtago at magbayad sa 1 tap:",
-        "step2Body": "Pinapanatili ng mga non-custodial wallet (Lotus Vase sa web at mobile) ang mga key sa sariling telepono ng user—walang kailangang bank account o international Visa card.",
+        "step2Body": "Pinapanatili ng mga non-custodial wallet (Lotus Vase sa web at mobile) ang mga key sa sarili mong telepono, nang hindi kailangan ng bank account o international na Visa card.",
         "step3Label": "Gumastos sa pang-araw-araw na pangangailangan:",
         "step3Body": "Pinahihintulutan ng mga open-source at white-label na merchant tool ang mga independiyenteng operator na magbenta ng prepaid mobile data at load (tulad ng Econet, Roshan, at Safaricom), prepaid na kuryente (tulad ng ZESA), at mga travel eSIM para sa XPI.",
         "step4Label": "Bukas na komersyo sa web at AI API:",
@@ -1381,7 +1381,7 @@
       "cards": {
         "earn": {
           "title": "1. Kumita sa pag-aaral at pag-aambag",
-          "afterLink": "ay isang libre at magaan na 3G spaced-repetition web app (matematika, Ingles, agham, at digital literacy). Ang mga mag-aaral na nag-opt in ay kumikita ng pabago-bagong bahagi ng XPI na pinopondohan ng mga gawain sa pananaliksik, AI labeling dataset, at mga sponsor ng pag-aaral sa komunidad—hindi kailanman may bayad ang pagkatuto."
+          "afterLink": "ay isang libre at magaan na 3G spaced-repetition web app na sumasaklaw sa math, English, science, at digital literacy. Ang mga mag-aaral na sasali ay kumikita ng nagbabagong bahagi ng XPI na pinopondohan ng mga research task, AI labeling dataset, at community study sponsor, habang nananatiling libre ang mismong pag-aaral."
         },
         "hold": {
           "title": "2. Magtago at magbayad sa ordinaryong telepono",
@@ -1391,80 +1391,80 @@
         },
         "spend": {
           "title": "3. Gumastos sa pang-araw-araw na digital na pangangailangan",
-          "body": "Isang open-source at self-hostable na white-label top-up app (dual MIT/Apache-2.0) ang binubuo upang makapagbenta ang mga independiyenteng merchant ng prepaid mobile data, load, prepaid electricity token, at travel eSIM nang direkta para sa XPI—puro prepaid digital goods lamang, hindi kailanman cash remittance."
+          "body": "Bumubuo kami ng open-source, self-hostable na white-label top-up app (dual MIT/Apache-2.0) para makapagbenta ang mga independiyenteng merchant ng prepaid mobile data, load, prepaid electricity token, at travel eSIM direkta para sa XPI. Eksklusibo ito para sa prepaid na digital goods at hinding-hindi para sa cash remittance."
         },
         "commerce": {
           "title": "4. Bukas na komersyo sa web at pay-per-call API",
           "beforeBidEnvelope": "Kabilang sa mga independiyenteng app na live na ngayon ang",
           "betweenBidEnvelopeAndCode": "(mga sealed-bid auction na may opsyonal na XPI settlement gamit ang",
           "betweenCodeAndFairGazette": ") at ang",
-          "betweenFairGazetteAndClassifieds": "(pandaigdigan at lokal na balitang walang tracking; nasa roadmap ang opsyonal na suporta sa XPI). Kasalukuyang ginagawa: ang",
-          "betweenClassifiedsAndX402": "(beta, may diskwento sa XPI listing) at ang",
+          "betweenFairGazetteAndClassifieds": "(lokal at pandaigdigang balita nang walang tracking, nagpaplanong magdagdag ng opsyonal na suporta sa XPI). Susunod na darating:",
+          "betweenClassifiedsAndX402": "(beta, nag-aalok ng may diskwentong listing sa XPI) at",
           "x402Label": "pay-per-call middleware",
           "afterX402": "upang makapagbayad ang mga developer at AI agent bawat API request gamit ang XPI nang walang account o credit card."
         }
       },
       "honestLimitsLabel": "Tapat na mga limitasyon:",
-      "honestLimitsBody": "Nagbabago ang halaga ng XPI kasabay ng tunay na paggamit, at lumalaki ang mga learning pool ayon sa aktwal na yaman ng komunidad—walang garantisadong kita rito."
+      "honestLimitsBody": "Nagbabago ang kakayahang bumili ng XPI kasabay ng totoong paggamit, at umaayon ang mga learning pool sa aktwal na pondo ng komunidad. Walang anumang pangako rito ng nakapirming kita."
     },
     "stages": {
-      "heading": "Ang anim na yugto ng Plano",
+      "heading": "Mula unang mensahe hanggang lokal na kalakalan",
       "stage1": {
         "title": "Magsimula sa mga usapang talagang gusto ng mga tao",
-        "body": "Nagsisimula ang bawat matibay na network sa atensyong kusang-loob na ibinibigay ng mga tao. Nagbabahagi ang Lotus Updates ng malinaw na pag-unlad na sulit basahin, at binibigyan ng Rapture ang mga komunidad ng pribadong lugar upang mag-usap at mag-organisa. Gamit ang opsyonal na mga XPI postage stamp, ang pakikipag-ugnayan sa bagong tao ay may kasamang maliit at nabeberipikang bayad na dumidiretso sa tatanggap—tinatanggal ang spam habang naglalagay ng unang balanse sa kamay ng mga tao."
+        "body": "Bawat network ay nagsisimula sa atensyong kusang ibinibigay ng mga tao. Nagbabahagi ang Lotus Updates ng malinaw na pag-usad na sulit basahin, at binibigyan ng Rapture ang mga komunidad ng pribadong lugar para mag-usap at mag-organisa. Gamit ang opsyonal na XPI postage stamp, ang paglapit sa bagong tao ay nagpapadala ng maliit na bayad direkta sa tatanggap — pinapatay ang spam habang naglalagay ng panimulang balanse sa kamay ng karaniwang tao."
       },
       "stage2": {
         "title": "Mga lokal na ad na walang spam na nagbibigay-gantimpala sa mga subscriber",
-        "body": "Kapag nagtitipon na ang mga lokal na mambabasa sa paligid ng isang newsletter o forum, may totoong dahilan ang isang tindahan ng bisikleta sa lugar upang maglagay ng ad. Pinapanatili ng maliit at malinaw na bayarin sa pag-post ng XPI na labas ang spam habang nananatiling tapat ang presyo. Sa mga platform na pinatatakbo ng Lotus.net, pinagsasama-sama ang mga bayarin sa pag-post at ibinabahagi pabalik sa mga nagbabayad na subscriber—pinag-iisa ang interes ng mga mambabasa, lokal na negosyo, at platform sa halip na ibenta ang atensyon sa mga ad tracker."
+        "body": "Kapag nagtipon na ang mga lokal na mambabasa sa isang newsletter o forum, may malinaw nang dahilan ang tindahan ng bisikleta sa barangay para magpa-ad. Pinapanatili ng maliit na XPI posting fee na walang spam at tapat ang presyuhan. Sa mga site na pinapatakbo ng Lotus.net, napupunta ang mga bayaring iyon sa pondo na ibinabalik sa mga nagbabayad na subscriber sa halip na ibenta ang atensyon sa mga ad tracker."
       },
       "stage3": {
         "title": "Lokal na pagbili at pagbebenta gamit ang FairClassifieds",
-        "body": "Pinagtatagpo ng FairClassifieds ang mga mamimili at nagbebenta sa bawat lugar at bawat kategorya—nagsisimula sa mga pang-araw-araw na gamit tulad ng segunda-manong bisikleta. Laging libre ang pag-browse; naglalathala ang mga nagbebenta kasama ng mga larawan, detalye ng pakikipag-ugnayan, at maliit na bayarin sa pag-list sa XPI, pagkatapos ay direktang inaayos ang pagkikita nang walang tagapamagitan na kumukuha ng porsyento sa benta."
+        "body": "Pinag-uugnay ng FairClassifieds ang mga lokal na mamimili at nagbebenta bawat kapitbahayan at bawat kategorya, simula sa praktikal na gamit tulad ng segunda-manong bisikleta. Libre ang pagtingin. Nagpo-post ang nagbebenta ng mga larawan, detalye ng kontak, at maliit na XPI listing fee, tapos direkta nang nag-uusap para sa pagkikita nang walang middleman na kumukubra sa benta."
       },
       "stage4": {
-        "title": "Lumawak mula sa lokal na pick-up tungo sa mga pinapadalang produkto at subasta",
-        "body": "Kapag umusad na ang lokal na kalakalan, lumalawak ang pamilihan sa mga produktong ipinapadala, mga item na may nakapirming presyo, at mga subasta sa XPI na may malinaw na patakaran sa pagpapadala at pagbabalik mula sa simula. Maaaring magtakda ang mga nagbebenta ng reserve floor sa lokal na perang ginagamit nila para sa mga bayarin habang nagbi-bid sa XPI ang mga mamimili, na may karaniwang pagbabayad gamit ang card kasabay ng XPI upang walang maiwan habang lumilipat sila."
+        "title": "Palawakin mula lokal na pickup tungo sa pinapadalang paninda at subasta",
+        "body": "Kapag umuusad na ang lokal na pickup, nagbubukas ang pamilihan sa mga panindang ipinapadala sa koreo, fixed-price na gamit, at XPI auction na may malinaw na tuntunin sa pagpapadala at pagsasauli sa simula pa lang. Puwedeng magtakda ang nagbebenta ng reserve floor sa lokal na perang pambayad nila ng bayarin habang tumatawad ang mamimili sa XPI, kasabay ng karaniwang card checkout sa tabi ng XPI para walang mapag-iwanan habang lumilipat."
       },
       "stage5": {
         "title": "Isara ang ikot: kumita ng XPI, gumastos ng XPI",
-        "body": "Nabubuhay ang digital na pera sa pangalawang transaksyon. Nagbebenta ng bisikleta ang isang kapitbahay kapalit ng XPI, ginagamit ang bahagi nito para sa pagpapaayos, at ginagastos ng mekaniko ang XPI na iyon upang i-promote ang susunod niyang weekend clinic o bumili ng piyesa mula sa isa pang lokal na nagbebenta. Bawat bagong lugar na mapaggagastusan ng XPI ay mas nagpapadali para sa susunod na tao na tanggapin ito nang may kumpiyansa.",
-        "labBefore": "Tingnan kung bakit ang paikot na paggastos ang mapagpasyang tipping point sa ",
-        "currencyCompLink": "Currency Competition Lab (Kiyotaki–Wright tipping point)",
+        "body": "Nagkakabuhay ang digital na pera sa ikalawang transaksyon. Nagbenta ang kapitbahay ng lumang bisikleta para sa XPI, ginastos ang bahagi nito sa tune-up, at ginamit ng mekaniko ang parehong XPI para magpa-ad ng weekend clinic o bumili ng piyesa sa ibang nagbebenta. Bawat bagong lugar na tumatanggap ng XPI ay nagpapadali sa susunod na taong magsabi ng oo.",
+        "labBefore": "Tingnan kung bakit ang paikot na paggastos ang mapagpasyang hangganan sa ",
+        "currencyCompLink": "Currency Competition Lab (modelong Kiyotaki at Wright)",
         "labBetween": " at kung bakit natigil sa pang-araw-araw na bayaran ang mga coin na may matigas na cap sa ",
         "bitcoinEconLink": "Bitcoin Economics Lab (aral sa coffee-shop ng El Salvador)",
         "labAfter": "."
       },
       "stage6": {
         "title": "Ulitin sa iba't ibang bayan, pagkatapos ay pagdugtungin sila",
-        "body": "Ang gumagana sa isang bayan ay nagiging bukas na gabay para sa susunod. Maaaring gamitin ng alinmang komunidad ang parehong mga tool sa pag-list, malinaw na bayarin, at suporta ng wallet para sa mga produktong ipinagpapalit na nila—pagkatapos ay magdugtong-dugtong sa mga rehiyon habang nagtatagpo ang mga lokal na bilog. Ganyan lumalago ang tapat na pera mula sa iisang kapitbahayan tungo sa perang ginagamit ng mga tao sa buong mundo."
+        "body": "Anumang gumana sa isang bayan ay nagiging bukas na gabay para sa susunod. Puwedeng kopyahin ng kahit anong komunidad ang parehong mga kasangkapan sa pag-list at setup ng wallet para sa mga kalakal na dati na nilang ipinagpapalit, tapos makipag-ugnay sa mga kalapit na bayan habang nagtatagpo ang mga lokal na sirkulo. Ganyan lumalaki ang tapat na pera mula sa isang kapitbahayan tungo sa pandaigdigang salapi."
       }
     },
     "otherUses": {
       "heading": "Higit pa sa mga produkto: mga creator at bounty sa komunidad",
-      "body": "Ang parehong mga riles ng pagbabayad ay nagbibigay-daan sa mga independiyenteng creator na direktang magbenta ng mga gabay sa pagkumpuni, pattern, o digital na tool—at nagpapahintulot sa mga komunidad na pondohan ang mga pagsasalin, dokumentasyon, o lokal na gawain sa pamamagitan ng mga bukas na bounty nang hindi nababawasan ng malaking bayarin ng platform ang bawat bayad."
+      "body": "Ang parehong payment rails na iyon ang nagpapahintulot sa mga independiyenteng creator na magbenta nang direkta ng mga gabay sa pagkukumpuni, padron sa pananahi, o maliliit na software tool, at sa mga komunidad na pondohan ang pagsasalin, dokumentasyon, o lokal na gawain sa pamamagitan ng bukas na bounty nang hindi nagbibigay ng porsyento sa isang platform."
     },
     "browserConnect": {
       "heading": "Isang-tap na pagbabayad gamit ang Browser Connect",
-      "body": "Ang pagbabayad online gamit ang XPI ay dapat kasingdali ng pag-tap ng card—nang hindi ibinibigay ang iyong mga private key sa tindahan. Gamit ang Browser Connect, maaari mong itago ang iyong pangalan at shipping address sa Vase o Rapture, suriin ang eksaktong kabuuan ng order at mga hinihinging detalye sa iisang prompt, at aprubahan ang parehong bayad at detalye ng paghahatid sa iisang kumpirmasyon. Dumidiretso ang iyong impormasyon sa pagpapadala sa merchant at hindi kailanman napupunta sa pampublikong ledger.",
+      "body": "Dapat kasing-dali ng pag-tap ng card ang pagbabayad online sa XPI, nang hindi ibinibigay ang iyong private key sa tindahan. Sa Browser Connect, naka-save ang pangalan at delivery address mo sa loob ng Vase o Rapture. Sa checkout, isang prompt lang ang nagpapakita ng eksaktong kabuuan ng order at hinihinging detalye para maaprubahan mo nang sabay ang bayad at pagpapadala. Direkta sa merchant mapupunta ang address mo at hinding-hindi ito sasayad sa pampublikong ledger.",
       "link": "Basahin ang tungkol sa Browser Connect"
     },
     "sustainability": {
       "eyebrow": "Bukas at kayang tustusan ang sarili",
       "heading": "Paano pinapanatili ng mga serbisyo ng Lotus ang sarili nila",
-      "intro": "Laging libre ang Citizens membership. Upang manatiling independiyente ang hosting, mga tool, at tuloy-tuloy na pag-develop, plano naming mag-alok ng mga opsyonal na buwanang tier ng tagasuporta sa USD kasama ang bukas na sponsorship—nagbibigay sa mga indibidwal at negosyo ng kapaki-pakinabang na mga tool habang pinopondohan ang pinagsasaluhang ecosystem:",
+      "intro": "Nananatiling libre ang pagiging miyembro ng Citizens. Para mapanatiling independiyente ang hosting, mga kasangkapan, at tuloy-tuloy na trabaho, plano naming mag-alok ng opsyonal na buwanang supporter tier sa USD kasabay ng bukas na sponsorship, na nagbibigay ng kapaki-pakinabang na dagdag para sa mga tao at lokal na tindahan habang pinopondohan ang pinagsasaluhang stack:",
       "tiers": {
         "individualLabel": "Indibidwal na tagasuporta.",
         "individualBody": "Mga custom na alerto at regular na buod para sa mga listing o pagbabayad na sinusubaybayan mo.",
         "powerLabel": "Power user.",
-        "powerBody": "Mga naka-save na paghahanap, pinalawak na pagsubaybay sa pagbabayad, at naka-customize na panuntunan sa abiso.",
+        "powerBody": "Mga naka-save na paghahanap, dagdag na pagsubaybay sa bayad, at sariling patakaran sa notification.",
         "businessLabel": "Negosyong tagasuporta.",
-        "businessBody": "Mga naka-iskedyul na listing, impormasyon sa mga nagtatanong, at mga tool para sa mga lokal na merchant (mayroon pa ring malinaw na bayarin sa pag-post sa XPI ang bawat ad)."
+        "businessBody": "Naka-iskedyul na mga listing, insight sa mga nagtatanong, at mga kasangkapan para sa lokal na merchant (may malinaw pa ring XPI posting fee ang bawat ad)."
       },
-      "blockReward": "Sinusuportahan ang maagang pagbuo ng protocol ng malinaw at masusuring bahagi ng block reward, na may hayagang plano ng unti-unting pag-alis habang sinasalo ng mga serbisyo sa komunidad at pampublikong sponsorship ang tuloy-tuloy na gawain. Walang nakatagong pre-mine, walang insider lockup, at walang permanenteng buwis sa mga gumagamit.",
-      "governance": "Nasa roadmap ang pampublikong sponsorship at pagboto sa mga panukala ng citizen upang ang mga taong gumagamit ng Lotus ay makatulong sa paghubog ng susunod na itatayo.",
+      "blockReward": "Pinopondohan ang maagang trabaho sa protocol ng isang maaaring i-audit na bahagi ng block reward, na may malinaw na planong unti-unting itigil ito habang pumapalit ang mga serbisyo ng komunidad at pampublikong sponsorship. Zero pre-mine, zero insider lockup ang paglulunsad, at hindi kumukolekta ang protocol ng permanenteng buwis mula sa mga user.",
+      "governance": "Ang pagboto ng Citizen sa mga panukala at pampublikong sponsorship ang susunod sa roadmap, para makatulong ang mga aktibong user sa pagtutok kung ano ang susunod na bubuuin.",
       "previewSponsorship": "Silipin ang sponsorship sa Citizens",
       "previewMembership": "Silipin ang isang Lotusia membership card",
-      "resilience": "Bawat kasangkapan sa stack ng Lotus ay open source at maaaring i-self-host—ang mga wallet, bayaran ng tindahan, classifieds, at explorer ay maaaring patakbuhin nang malaya ng sinumang komunidad. Walang iisang domain, app store, o card processor na maaaring sakupin o isara."
+      "resilience": "Bawat kasangkapan sa Lotus stack ay open source at puwedeng i-self-host. Puwedeng magpatakbo ang kahit anong komunidad ng sarili nilang wallet, merchant checkout, classifieds, at explorer, kaya walang domain, app store, o card processor ang makakaangkin o makakapagpasara sa network."
     },
     "cta": {
       "heading": "Simulan ang unang bilog sa lugar ninyo",
@@ -1474,13 +1474,13 @@
       "readVision": "Basahin ang Bisyon"
     },
     "wedges": {
-      "eyebrow": "Mga tunay na panimula",
+      "eyebrow": "Kung saan nagsisimula ang paggamit",
       "heading": "Saan pinakamabilis nagsisimula ang paikot na paggamit",
-      "intro": "Hindi naghihintay ang tapat na pera na magbago ang isang buong barangay nang magdamag. Pinakamabilis nag-uugat ang paikot na kalakalan saanman sira na, mahal, o mapang-eksklusibo ang kasalukuyang mga sistema ng bayaran:",
+      "intro": "Hindi natin kailangang hintaying lumipat ang buong bayan sa isang gabi. Unang inaabot ng mga tao ang Lotus kung saan sinisingil sila nang sobra o sinasaraduhan ng mga bangko at card processor:",
       "cards": {
         "corridors": {
           "title": "Mga koridor ng mataas na implasyon at padala",
-          "body": "Sa Argentina, Turkey, Nigeria, at mga cross-border na freelance corridor, ginagawang agarang pang-araw-araw na pangangailangan—hindi teorya—ng pagbagsak ng lokal na pera at mabibigat na singil sa padala ang nagagastos at hindi ma-freeze na cash."
+          "body": "Sa Argentina, Turkey, Nigeria, at cross-border na freelance work, ang mabilis na pagbagsak ng halaga ng pera at mabibigat na bayarin sa pagpapadala ay ginagawang pang-araw-araw na pangangailangan ang perang magagastos at hindi ma-freeze."
         },
         "mutualAid": {
           "title": "Mga pondo ng bayanihan, kooperatiba at lokal na grupo",
@@ -1488,22 +1488,22 @@
         },
         "merchants": {
           "title": "Mga independiyenteng tindahang gipit sa singil o na-debank",
-          "body": "Ang maliliit na tindahan at online seller na pagod na sa 2–3% na singil ng card, nakabinbing pondo, at mapanlinlang na chargeback ay makakapagpatakbo ng self-hosted na Snowstorm settlement na wala pang isang segundo ang pinalidad at wala pang isang sentimo ang bayad."
+          "body": "Ang maliliit na tindahan at online seller na sawa na sa 2 hanggang 3% na bayarin sa card, rolling reserve, at pekeng chargeback ay puwedeng magpatakbo ng self-hosted na Snowstorm settlement na may sub-second finality at mas mababa sa isang sentimong bayarin."
         }
       },
-      "honestLimitsBody": "Nagbabago ang purchasing power ng XPI, walang halagang pera ang test XPI, at nakabatay ang learning pools sa aktwal na pondo ng pananaliksik o sponsor sa halip na garantisadong sahod. Ang mga app sa itaas ay mga independent ecosystem app—ang ilan ay open-source at ang ilan ay proprietary; hindi kailanman hinahawakan ng Lotus.net ang iyong mga susi at hindi ito gumagawa ng price forecast."
+      "honestLimitsBody": "Nagbabago ang kakayahang bumili ng XPI, walang halagang salapi ang test XPI, at sumasabay ang mga learning pool sa aktwal na pondo mula sa pananaliksik o sponsor sa halip na mangako ng nakapirming sahod. Ang mga app sa itaas ay mga independiyenteng ecosystem app (may mga open source, may mga proprietary). Hindi kailanman hinahawakan ng Lotus.net ang iyong mga key at hindi ito nagbibigay ng hula sa presyo."
     },
     "giftingRule": {
       "eyebrow": "Palaguin ang Network",
       "heading": "Ang 1% buwanang patakaran sa pagbibigay",
-      "intro": "Kakaiba ang Lotus: ang pagbibigay ng maliit na bahagi ng iyong XPI sa mga kaibigan at kapitbahay ay nagpapataas ng halaga ng natitira mong barya, dahil bawat bagong wallet ay nagpaparami ng taong puwede mong bayaran at makabayad sa iyo.",
-      "whyItWorks": "Sa aming 1,024-cohort na pandaigdigang simulasyon, ang pag-onboard ng 1–2 bagong tao bawat buwan gamit ang ~1% ng iyong hawak (~10–20% kabuuan sa simula) ang pinakamainam na punto: mananatili sa iyo ang 80–90% ng iyong barya habang napapaaga ang global tipping point nang mahigit dalawang dekada.",
+      "intro": "Iba ang takbo ng Lotus kaysa sa karamihan ng asset: ang pagbibigay ng maliit na bahagi ng XPI mo sa mga kaibigan at kapitbahay ay nakakatulong mismo sa mga baryang itinabi mo. Bawat bagong wallet ay dagdag na taong puwede mong bayaran o magbayad sa iyo.",
+      "whyItWorks": "Sa aming 1,024-cohort na pandaigdigang simulation (sinusukat sa AVU, kung saan ang 1 AVU ay katumbas ng 1 kWh ng kuryente), ang pag-akay ng 1 o 2 bagong tao bawat buwan gamit ang humigit-kumulang 1% ng hawak mo ang tamang timpla. Nagbabahagi ka ng mga 10 hanggang 20% sa panahon ng bootstrap habang nananatili sa iyo ang 80 hanggang 90% ng mga coin mo, at napapaaga nito ang malawakang paggamit nang higit sa dalawang dekada.",
       "tabsAria": "Mga senaryo ng bilis ng pagbibigay",
       "recommendedBadge": "Pinakamainam",
       "tabs": {
         "hoard": "Itago 100% (0/buwan)",
         "quarterly": "Quarterly (~1/3 buwan)",
-        "monthly": "1%/buwan (1–2 kaibigan)",
+        "monthly": "1%/buwan (1 hanggang 2 kaibigan)",
         "heavy": "Mabigat (4/buwan)"
       },
       "kpi": {
@@ -1516,32 +1516,32 @@
           "tipping": "~2056",
           "saved": "0 taon",
           "yr10": "< 0.001 AVU",
-          "title": "Itago ang 100% ng barya — maghintay ng tatlong dekada",
-          "body": "Kung itatago ng mga naunang may hawak ang bawat barya, mabagal ang pagkalat. Hawak mo pa rin ang 100%, ngunit sa ika-10 taon ay maliit na bahagi pa rin ng isang AVU ang bawat XPI."
+          "title": "Itabi ang 100% ng coin mo, maghintay ng tatlong dekada",
+          "body": "Kung uupuan ng mga naunang may hawak ang bawat coin at maghihintay na kusa na lang matutunan ng mga estranghero ang Lotus, uusad nang pagong ang adoption. Nasa iyo pa rin ang 100% ng hawak mo, pero sa Taon 10 ay mas mababa pa rin sa 0.001 AVU ang bawat XPI."
         },
         "quarterly": {
           "tipping": "~2043",
           "saved": "13 taon mas maaga",
           "yr10": "~0.005 AVU",
-          "title": "Kaswal na pagbibigay (~3–4 tao/taon)",
-          "body": "Ang pagpapakilala sa isang kaibigan bawat ilang buwan ay nagbabawas ng mahigit isang dekada sa paghihintay. Aabot sa tipping point sa unang bahagi ng 2040s."
+          "title": "Paminsan-minsang pagbibigay (mga 3 o 4 na tao kada taon)",
+          "body": "Ang pag-akay ng isang kaibigan bawat ilang buwan ay nakakabawas ng higit sa isang dekadang paghihintay. Ganoon pa man, aabutin pa rin hanggang unang bahagi ng 2040s bago umarangkada ang network, at halos buong unang dekada ay nasa ibaba ng 0.01 AVU ang hawak ng mga nauna."
         },
         "monthly": {
-          "tipping": "~2031–2034",
-          "saved": "22–25 taon mas maaga",
+          "tipping": "~2031 hanggang 2034",
+          "saved": "Mas maaga nang 22 hanggang 25 taon",
           "yr10": "~3.4 AVU",
-          "title": "Magbigay ng ~1% ng iyong hawak/buwan sa 1–2 bagong tao",
-          "body": "Mas mahalaga kung sino ang ipinapasok mo kaysa kung gaano kalaki ang bawat regalo. Ang paglalaan ng ~1% bawat buwan (10–20% kabuuan bago ang tipping point) ay nag-iiwan sa iyo ng 80–90% ng iyong mga barya habang hinihila ang pandaigdigang tipping point sa unang bahagi ng dekada 2030—na nagdadala ng pang-araw-araw na kapangyarihang bumili at lokal na paikot na kalakalan nang mas maaga nang ilang dekada."
+          "title": "Magbigay ng ~1% ng hawak mo bawat buwan sa 1 o 2 bagong tao",
+          "body": "Mas mahalaga kung sino ang inaakay mo kaysa lakihan nang sobra ang bawat regalo. Ang paglalaan ng humigit-kumulang 1% kada buwan (mga 10 hanggang 20% kabuuan bago ang malawakang paggamit) ay nag-iiwan sa iyo ng 80 hanggang 90% ng coin mo habang hinihila ang pandaigdigang pagtanggap sa unang bahagi ng 2030s, na nagpapalapit ng lokal na kalakalan nang ilang dekada."
         },
         "heavy": {
           "tipping": "~2030",
           "saved": "26 taon mas maaga",
           "yr10": "~3.3 AVU",
           "title": "Mabilis na pagbaba ng dagdag na balik lampas 2 kaibigan/buwan",
-          "body": "Ang pagdoble mula 2 hanggang 4 na bagong tao bawat buwan ay ~1.5 taon lang ang idinaragdag na bilis. Ang tuloy-tuloy na 1–2 kaibigan kada buwan ang nakakakuha ng halos buong pakinabang."
+          "body": "Ang pagdoble ng bilis mula 2 tungo sa 4 na bagong tao kada buwan ay nagpapaaga lang ng adoption nang mga 1.5 taon. Ang tuloy-tuloy na 1 o 2 kaibigan bawat buwan ay nakukuha na halos ang buong pakinabang nang hindi ka napapagod o nauubusan ng coin."
         }
       },
-      "footnote": "Mga simulasyon, hindi payong pinansyal. Hindi kaya ng isang tao lang na ilipat ang 7 bilyong tao—gumagana ito kapag naging sama-samang ugali ng mga naunang may hawak.",
+      "footnote": "Galing sa mga simulation ang mga numerong ito, hindi payong pinansyal. Hindi kayang ipasok ng isang taong nagbibigay mag-isa ang 7 bilyong tao. Gumagana ito kapag ginawang sama-samang kaugalian ng mga naunang may hawak ang pagbibigay.",
       "simLink": "Tuklasin ang live na pandaigdigang simulasyon"
     }
   },
@@ -1571,7 +1571,7 @@
     },
     "beforeBitcoin": {
       "heading": "Bago ang Bitcoin",
-      "p1": "Walang nakakaalam kung kailan o saan nagsimula ang pera. Ang pamilyar na kuwento ay nagsisimula sa pakikipagpalitan ng mga tao ng produkto, tapos naimbento ang pera upang gawing mas madali ang kalakalan. Ang mga pinakaunang talaang mayroon tayo ay nagpapakita na ng mga taong naglilista ng mga utang at bayarin.",
+      "p1": "Walang nakakaalam kung kailan o saan nagsimula ang pera. Sinasabi ng karamihan sa mga aklat-aralin na nagsimula ang tao sa barter at nag-imbento ng barya para madali, kahit na nakasulat na ledger at utang na ang ipinapakita ng pinakamatatandang tala na hawak natin.",
       "p2": "Narito ang isang paraan kung paano maaaring umusbong ang pera mula sa pagsusukli ng pabor. Sa isang nayon, kung tinulungan mong kumpunihin ang bubong ng kapitbahay, mapagkakatiwalaan mong tutulungan ka niya balang araw. Sa isang bayang puno ng mga hindi kakilala, kailangan mo ng paraan upang madala ang pabor na iyon. Makakatulong ang isang talaan, sulat o barya na bitbitin ito."
     },
     "prologue": {
@@ -1579,9 +1579,9 @@
       "listLabel": "Maikling kasaysayan ng pera"
     },
     "transition": {
-      "takeaway": "Kayang dalhin ng pera ang halaga ng trabahong nagawa mo na. Ang deposito sa bangko ay isang habol sa bangko. Ang papel na pera ay maaaring mangako ng barya. Maaaring mabigo ang habol kahit nananatiling pareho ang numero sa account. Kahit sa perang direktang hawak ng mga tao, maaari pa ring bumaba ang kakayahang bumili. Sinusundan ng mga susunod na kabanata kung sino ang makakapaglabas ng bagong pera, ano ang kayang patunayan ng mga tao para sa sarili nila, at kung kanino napupunta ang pagkalugi.",
+      "takeaway": "Kayang dalhin ng pera ang halaga ng trabahong nagawa mo na, pero hindi pare-pareho ang takbo ng bawat anyo nito. Ang deposito sa bangko ay habol lang sa bangko, at ang perang papel ay maaaring pangako lang ng barya, kaya puwedeng mabigo ang habol kahit hindi nagbago ang numero sa account mo. Kahit sa perang hawak mo nang direkta, puwede pa ring bumaba ang kakayahang bumili. Sinusundan ng mga kabanata sa ibaba kung sino ang may karapatang gumawa ng bagong yunit at ano ang kayang patunayan ng karaniwang tao nang mag-isa kapag dumating ang pagkalugi.",
       "heading": "Paano ka magpapadala ng pera gamit ang computer?",
-      "body": "May mga nagtrabaho sa pagkapribado, ang iba naman sa kakapusan o sa isang talaang hindi kayang tahimik na baguhin ninuman. Tumutulong ang kanilang mga ideya na ipaliwanag ang binuo ni Satoshi."
+      "body": "May mga nagtuon sa privacy, ang iba sa kakapusan o sa talang hindi puwedeng baguhin nang palihim sa likod ng lahat. Nakakatulong ang mga ideya nila para maunawaan kung ano ang pinagsama ni Satoshi."
     },
     "moneyBeforeBitcoin": {
       "heading": "Ano ang nagpapagawa sa isang bagay na pera?",
@@ -1593,20 +1593,20 @@
         "debtAfterGraeber": "ay kinuwestiyon ang kuwentong nagsimula sa barter ang pera.",
         "debtAfterDunbar": "ay pinag-aralan kung ilang relasyon ang kayang panatilihin ng mga tao.",
         "debtResearchersLink": "Kinuwestiyon ng mga sumunod na mananaliksik",
-        "debtAfterResearchers": "kung may iisang hangganan lamang.",
+        "debtAfterResearchers": "kung mayroon nga bang iisang nakapirming limitasyon.",
         "pricesTitle": "Ano ang sinasabi ng mga presyo sa atin.",
         "pricesLink": "Ikinatuwiran ni Ludwig von Mises",
-        "pricesAfter": "na kung walang presyo sa merkado para sa mga bagay tulad ng mga kagamitan at makinarya, nawawalan ng paraan ang mga tagaplano upang ikumpara ang gastos ng iba't ibang proyekto.",
+        "pricesAfter": "na kung walang totoong presyo para sa makinarya at hilaw na materyales, hindi malalaman ng mga tagaplano kung aling proyekto ang nagsasayang ng yaman.",
         "creationTitle": "Sino ang makakagawa ng mas maraming pera?",
         "creationBeforeLink1": "Ang mga komersyal na bangko ay",
         "creationLink1": "gumagawa ng mga deposito kapag nagpapautang",
         "creationLink2": "Ikinakatuwiran ni L. Randall Wray",
-        "creationAfterLink2": "na ang mga gobyernong naglalabas ng sarili nilang pera ay nahaharap sa ibang limitasyon. Kaya nilang maglabas ng mas maraming pera, habang ang suplay ng mga manggagawa, pagkain at panggatong ay nangangailangan ng oras upang lumago.",
+        "creationAfterLink2": "na ibang pader ang binabangga ng mga gobyernong naglalabas ng sarili nilang pera. Kaya nilang maglabas ng mas maraming pera, pero nangangailangan ng oras para lumago ang totoong suplay ng paggawa at panggatong.",
         "inflationTitle": "Ano ang nagpapahirap sa paghihintay?",
         "inflationLink1": "Isang eksperimento",
         "inflationBetweenLinks": "at isang",
         "inflationLink2": "pag-aaral sa 61 bansa",
-        "inflationAfterLinks": "ang nag-ugnay sa mas mataas na implasyon sa pagkagusto sa mas maagang pagtanggap ng pera. Kung nagtatagal ang gawing iyon matapos bumaba ang implasyon ay nananatiling bukas na tanong."
+        "inflationAfterLinks": "ang mas mataas na implasyon sa pagnanais na makuha agad ang pera. Bukas pa rin ang tanong kung nananatili ang ugaling iyon kapag bumaba na ang implasyon."
       }
     },
     "junction": {
@@ -1638,7 +1638,7 @@
   },
   "developersPage": {
     "metaTitle": "Mga Developer",
-    "metaDescription": "Bumuo sa Lotus: mga statically typed na smart contract na may deterministikong hangganan ng cu, multi-branch MAST, mga native token, at nakapaloob na Chronik indexer.",
+    "metaDescription": "Bumuo sa Lotus gamit ang statically typed na smart contract, compile-time na hangganan ng cu, multi-branch na MAST, native token, at in-node na Chronik indexer.",
     "heading": "Mga Developer",
     "sectionsAria": "Mga seksyon ng Mga Developer",
     "sections": {
@@ -1646,8 +1646,8 @@
       "spec": "Espesipikasyon ng protocol",
       "search": "Paghahanap sa dokumentasyon"
     },
-    "leadBefore": "Sumulat ng mga UTXO-native na smart contract na may mahigpit na nominal hash typing, deklaratibong estado, at compile-time na hangganan ng",
-    "leadAfter": "—sinusuportahan ng nakapaloob na Chronik indexer at mga native token na ipinatutupad ng consensus.",
+    "leadBefore": "Sumulat ng UTXO-native na smart contract na may nominal hash typing, malinaw na estado, at compile-time na hangganan ng",
+    "leadAfter": "para alam na ang eksaktong worst-case na gastos ng bawat paggastos bago pa i-broadcast. Sinusuportahan ng in-node na Chronik indexer at native token na ipinapatupad ng consensus.",
     "hero": {
       "languageRef": "Sanggunian ng Wika ng Lotus",
       "vmSpec": "Espesipikasyon ng Lotus VM",
@@ -1668,7 +1668,7 @@
     },
     "quickstart": {
       "heading": "Quickstart",
-      "introBefore": "I-install ang nakalathalang Lotus Compiler sa loob ng ilang segundo, suriin ang mga deterministikong gastos sa",
+      "introBefore": "I-install ang Lotus Compiler sa loob ng ilang segundo, suriin ang eksaktong gastos ng",
       "introAfter": ", at mag-query sa Chronik nang lokal.",
       "step1": {
         "headingBefore": "1. I-install ang Lotus Compiler",
@@ -1680,14 +1680,14 @@
         "p6": "), at ang built-in na",
         "p7": "standard contract library. Tingnan ang kumpletong mga halimbawa sa",
         "galleryLink": "Galeriya ng Kontrata",
-        "p8": "o tingnan ang mga tagubilin sa pag-build mula sa source sa",
+        "p8": "o basahin kung paano mag-build mula sa source sa",
         "downloadsLink": "Mga Download",
         "preAria": "I-install ang {'@'}givelotus/compiler mula sa npm"
       },
       "step2": {
         "headingBefore": "2. Suriin ang Standard Contracts at static",
         "headingAfter": "na gastos",
-        "p1": "Bawat kontrata ay deterministikong kino-compile sa P03 bytecode, mga MAST root, at mga typed ABI schema na may eksaktong worst-case na hangganan ng",
+        "p1": "Bawat kontrata ay deterministikong nako-compile sa P03 bytecode kasama ang mga MAST root at typed ABI schema, na nagbibigay sa iyo ng eksaktong worst-case na",
         "p2": ". I-clone ang repo upang patakbuhin ang buong test suite at suriin ang na-audit na",
         "p3": "contract library:",
         "preAria": "I-clone, i-test, at suriin ang mga standard contract"
@@ -1697,12 +1697,12 @@
         "p1": "Magpatakbo ng nakahiwalay na local testnet node mula sa Linux x86-64 na",
         "p2": "release (",
         "downloadVerifyLink": "i-download at i-verify",
-        "p3": "). Kapag naka-disable ang networking, agad na ibinubukas ng node ang parehong JSON-RPC at ang nakapaloob na Chronik Protocol Buffers API.",
+        "p3": "). Kahit offline, nagsisilbi ang node ng JSON-RPC at ng nakapaloob na Chronik Protocol Buffers API sa localhost.",
         "preAria1": "Magpatakbo ng nakahiwalay na testnet node na may lokal na Chronik",
-        "secondTerminal": "Mula sa pangalawang terminal sa na-extract na folder, basahin ang estado ng chain gamit ang RPC at Chronik:",
+        "secondTerminal": "Magbukas ng isa pang terminal sa na-extract na direktoryo at subukan pareho ang RPC at Chronik:",
         "preAria2": "Basahin ang estado ng testnet gamit ang RPC at Chronik",
         "noteBefore": "Nagbabalik ang RPC ng JSON (",
-        "noteMid": "); naghahatid ang Chronik ng Protocol Buffers. Tandaan na ipinapakita ng RPC ang mga block hash sa baligtad na byte order kumpara sa Chronik. Handa nang sumali sa mga peer? Sundin ang",
+        "noteMid": "). Protocol Buffers ang gamit ng Chronik, at naka-reverse byte order ang block hash na ipinapakita ng RPC kumpara sa Chronik. Kailangan ng live na testnet peer? Sundin ang",
         "peeringLink": "mga hakbang sa testnet peering"
       }
     },
@@ -1711,25 +1711,25 @@
       "compiler": {
         "title": "Lotus Compiler at Standard Contracts",
         "meta": "{'@'}givelotus/compiler v0.3.0 · edisyon \"2026.3\"",
-        "body": "Statically typed na wika ng kontrata na nagko-compile sa Stack + MAST bytecode (Spec P03), mga policy tree, at typed ABI bindings. I-install gamit ang npm o standalone tarball, kasama ang mga compile-verified na std/ template na may compile-time na hangganang staticInvocationCu.",
+        "body": "Statically typed na wika ng kontrata na naka-target sa Stack + MAST bytecode (Spec P03) kasama ang mga policy tree at typed ABI binding. Kunin ito sa npm o tarball para sa mga compile-verified na std/ template na may build-time na hangganang staticInvocationCu.",
         "linkLabel": "Sanggunian ng wika"
       },
       "vm": {
         "title": "Lotus VM at Pagpepresyo ng cu",
         "meta": "P03 bytecode · P05 na modelo ng bayarin",
-        "body": "Deterministikong UTXO virtual machine na may 16-branch MAST spending path, monotone validity, at mga limitadong loop. Bawat daan ng pagpapatupad ay may alam nang worst-case na gastos sa cu bago i-broadcast.",
+        "body": "Deterministikong UTXO virtual machine na may 16-branch na MAST spending path, monotone validity, at limitadong loop. Bawat execution path ay may eksaktong worst-case na gastos sa cu bago i-broadcast.",
         "linkLabel": "Espesipikasyon ng VM"
       },
       "chronik": {
         "title": "Chronik Indexer",
         "meta": "Nakapaloob sa lotusd · HTTP at WebSocket",
-        "body": "Unang-klaseng Protocol Buffers indexer na tumatakbo sa loob ng node. Mag-query ng mga block, UTXO, balanse ng native token, at stream ng transaksyon nang walang panlabas na database sync.",
+        "body": "Protocol Buffers indexer na nakapaloob mismo sa loob ng lotusd. Mag-query ng mga block, UTXO, balanse ng native token, at live na transaction stream nang hindi nagpapatakbo ng hiwalay na Postgres o indexer stack.",
         "linkLabel": "Mag-query sa Chronik nang lokal"
       },
       "walletConnect": {
         "title": "Multi-Chain Wallet Connect",
         "meta": "browser-connect/1",
-        "body": "Pinag-isang browser connection envelope na sumasaklaw sa mga daloy ng pagpirma ng Lotus, pamilyang Bitcoin, Ethereum, at Solana sa isang pribadong channel na sinimulan ng user.",
+        "body": "Iisang typed browser envelope na sumasaklaw sa mga signing flow ng Lotus, pamilya ng Bitcoin, Ethereum, at Solana. Nagbubukas lang ang mga pribadong channel sa direktang pag-click ng user.",
         "linkLabel": "Espesipikasyon ng koneksyon"
       },
       "sdks": {
@@ -1750,11 +1750,11 @@
     },
     "tools": {
       "heading": "Mga source ng compiler, indexer at SDK",
-      "introBefore": "I-pin ang mga source directory na ito para sa mga lokal na build at integration testing. Nakalathala ang metadata na nababasa ng makina sa",
+      "introBefore": "I-pin ang mga source path na ito para sa lokal na build at integration test. Nasa loob ng",
       "directoryLink": "direktoryo ng tooling (JSON)",
       "sourceAt": "source {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Kino-compile ang mga kontrata at patakaran ng token ng Wika ng Lotus (edisyon 2026.2) sa Lotus VM P03 bytecode, mga MAST policy tree, at typed ABI bindings na may static na hangganan ng cu. Mag-build at mag-test mula sa tools/lotus-compiler.",
+        "lotusCompiler": "Nagko-compile ng mga kontrata ng Lotus Language (edition 2026.2) at token policy sa Lotus VM P03 bytecode kasama ang mga MAST policy tree at typed ABI binding na may static na hangganan ng cu. I-build at i-test mula sa tools/lotus-compiler.",
         "chronik": "Nakapaloob na Protocol Buffers indexer sa loob ng node na naghahatid ng real-time na mga query para sa block, transaksyon, UTXO, at native asset sa HTTP at WebSocket.",
         "rust": "Mga pangunahing transaction primitive, script tooling, at mga Chronik client crate sa bitcoinsuite na may mga nakarekord na block conformance test.",
         "typescript": "Nakamoto SDK para sa mga browser wallet, pagbuo ng transaksyon, at beripikasyon ng resibo sa Chronik.",
@@ -1786,7 +1786,7 @@
       "p1": "Gamitin ang",
       "registryLink": "nabuong network registry",
       "p2": "at",
-      "vectorsLink": "mga network identity test vector",
+      "vectorsLink": "mga test vector para sa identidad ng network",
       "p3": "upang i-verify kung aling network ang binabasa ng iyong wallet o explorer. Bawat pribadong regtest instance ay may sariling block-one checkpoint."
     },
     "explore": {
@@ -2014,7 +2014,7 @@
     "testXpiUnit": "test XPI",
     "loading": "Nilo-load ang profile ng Citizen…",
     "notFoundTitle": "Hindi nahanap ang profile ng Citizen",
-    "notFoundBody": "Ang handle na ito ay maaaring hindi umiiral o hindi pa naglathala ng pampublikong Citizen link page.",
+    "notFoundBody": "Wala pang pampublikong profile ng Citizen para sa handle na ito.",
     "notFoundCta": "Buksan ang Lotusia Citizens",
     "badgesAria": "Mga badge ng Citizen at nakuhang stamp",
     "acceptsXpi": "Tumatanggap ng Lotus (XPI)",
@@ -2033,8 +2033,8 @@
     "copyAddress": "Kopyahin ang XPI address",
     "hidePayQr": "Itago ang QR sa pagbabayad",
     "showPayQr": "Ipakita ang QR sa pagbabayad",
-    "payQrAmountAria": "QR code ng pagbabayad sa Vase para sa {amount} {unit}",
-    "payQrAddressAria": "QR code ng Lotus payment address",
+    "payQrAmountAria": "QR code para magbayad ng {amount} {unit} sa Vase",
+    "payQrAddressAria": "QR code para sa Lotus address na ito",
     "payQrAmountNote": "Pagbabayad sa Vase Web · {amount} {unit}",
     "payQrScanNote": "I-scan upang magbayad ({unit})",
     "linksAria": "Mga link ng Citizen",
@@ -2072,12 +2072,12 @@
   "citizenTiers": {
     "eyebrow": "Lotusia Citizens · Mga Edisyon ng Card",
     "heading": "Bawat isa sa Lotusia ay isang Citizen",
-    "leadBefore": "Libre ang membership—hindi kailanman nangangailangan ng bayad ang iyong Citizen card, pagmimina sa browser, at mga lokal na grupo, at pantay ang boses ng bawat Citizen. Ang opsyonal na buwanang suporta sa Patreon ay nagpopondo sa open-source na pagpapaunlad (",
-    "leadAfter": ", Vase, Explorer, at ang compiler), may kasamang mga tala sa engineering build (hindi kailanman maagang market alpha), at nagbubukas ng mga natatanging nakaukit na edisyon ng iyong Citizen ID card.",
+    "leadBefore": "Libre ang pagiging miyembro. Hindi kailanman kailangan ng bayad para sa iyong Citizen card, browser mining, at mga lokal na grupo, at pantay-pantay ang boses ng bawat Citizen. Pinopondohan ng opsyonal na buwanang suporta sa Patreon ang open-source na trabaho (",
+    "leadAfter": ", Vase, Explorer, at ang compiler), may kasamang engineering build notes (hinding-hindi maagang market alpha), at nagbubukas ng mga naka-ukit na edisyon ng iyong Citizen ID card.",
     "tabsAria": "Mga tier ng Citizen card",
     "editionHeading": "Edisyong {edition}",
     "yourTier": "Iyong tier",
-    "privacyNote": "Maaaring isuot ng mga may bayad na tier ang alinmang nabuksang edisyon o ganap na itago ang pagsuporta upang magmukhang kapareho ang iyong card ng bawat isa pang Citizen.",
+    "privacyNote": "Puwedeng ipakita ng mga patron ang alinmang na-unlock na edisyon o itago nang tuluyan ang kanilang tier, para magmukhang eksaktong katulad ng sa bawat ibang Citizen ang card mo.",
     "joinPatreon": "Sumali sa {tier} sa Patreon ({price}) ↗",
     "freeNote": "Kasama nang libre sa bawat Citizens account.",
     "tiers": {
@@ -2090,7 +2090,7 @@
         "summary": "Buong membership, pantay na boses, pagmimina sa browser, mga lokal na grupo, at ang klasikong nakaukit na Citizen card.",
         "perk1": "Klasikong Plum Linen na nakaukit na Citizen ID card + MOO 300-DPI print file",
         "perk2": "Browser mining pool at mga lokal na grupo ng komunidad",
-        "perk3": "Pantay na boses — pare-parehong panuntunan ng protocol at pagmimina para sa lahat"
+        "perk3": "Pantay na boses, na may parehong patakaran sa protocol at pagmimina para sa lahat"
       },
       "supporter": {
         "name": "Supporter",
@@ -2098,7 +2098,7 @@
         "edition": "Brushed Pewter",
         "sealLabel": "Pewter Press · Tagasuporta ng Pagbuo",
         "altMaterial": "Brushed pewter na metalikong card na may magkakaugnay na pilak na alon ng guilloché at sagisag ng lotus na pilak",
-        "summary": "Suportahan ang independiyenteng pagpapaunlad ng Lotus na may mga tala sa engineering build, pag-sync ng role sa Discord, at edisyong Brushed Pewter.",
+        "summary": "Suportahan ang independiyenteng pagpapaunlad ng Lotus na may engineering build notes, opsyonal na pag-sync ng role sa Discord, at ang edisyong Brushed Pewter.",
         "perk1": "Brushed Pewter na metalikong Citizen ID card + MOO 300-DPI print file",
         "perk2": "Mga tala sa engineering build at dev retrospective para sa Patron",
         "perk3": "Opsyonal na pag-sync ng role sa Discord at kasama ang edisyong Plum Linen"
@@ -2109,9 +2109,9 @@
         "edition": "Burnished Bronze",
         "sealLabel": "Copperplate Mint · Tagapangasiwa ng Komunidad",
         "altMaterial": "Mainit na burnished bronze card na may dual-ring lathe guilloché at copperplate na medalyon ng lotus",
-        "summary": "Panatilihin ang pangunahing gawain sa protocol sa lotusd, Vase, at Explorer—may kasamang 50-pack ng makintab na 2-sided card na sagot ng Lotus tuwing 6 na buwan.",
+        "summary": "Itaguyod ang pangunahing trabaho sa protocol sa lotusd, Vase, at Explorer, na may 50-pack ng makintab at 2-sided na card na sagot ng Lotus tuwing 6 na buwan.",
         "perk1": "Burnished Bronze na copperplate na edisyon ng Citizen ID card",
-        "perk2": "50 makintab na 2-sided na pisikal na card na libreng ipinapadala tuwing 6 na buwan (o MOO self-print anumang oras)",
+        "perk2": "50 makintab at 2-sided na pisikal na card na ipinapadala nang libre tuwing 6 na buwan (o sariling pag-print sa MOO kahit kailan)",
         "perk3": "Lahat ng nasa Supporter, kasama ang lahat ng mas mababang edisyon ng card"
       },
       "patron": {
@@ -2120,9 +2120,9 @@
         "edition": "Imperial Amethyst & Gold",
         "sealLabel": "Gold Leaf · Patron ng Protocol",
         "altMaterial": "Imperial amethyst velvet card na may champagne-gold foil filigree at maningning na selyo ng lotus",
-        "summary": "Pondohan ang mga malalaking open-source milestone—may kasamang 100-pack ng makintab na 2-sided card na sagot ng Lotus tuwing 3 buwan.",
+        "summary": "Pangunahan ang malalaking open-source milestone, na may 100-pack ng makintab at 2-sided na card na sagot ng Lotus tuwing 3 buwan.",
         "perk1": "Imperial Amethyst & Gold foil na edisyon ng Citizen ID card",
-        "perk2": "100 makintab na 2-sided na pisikal na card na libreng ipinapadala tuwing 3 buwan (o MOO self-print anumang oras)",
+        "perk2": "100 makintab at 2-sided na pisikal na card na ipinapadala nang libre tuwing 3 buwan (o sariling pag-print sa MOO kahit kailan)",
         "perk3": "Opsyonal na pagkilala sa pangalan o handle sa mga tala ng release"
       },
       "benefactor": {
@@ -2131,9 +2131,9 @@
         "edition": "Obsidian Mint",
         "sealLabel": "Obsidian Mint · Holographic Kinegram",
         "altMaterial": "Matte obsidian titanium card na may kumikinang na holographic kinegram security strip at prismatic foil sheen",
-        "summary": "Pangunahing open-source patronage—may kasamang 100-pack ng makintab na 2-sided card na sagot ng Lotus tuwing 2 buwan.",
+        "summary": "Pinakamataas na antas ng suportang open-source, na may 100-pack ng makintab at 2-sided na card na sagot ng Lotus tuwing 2 buwan.",
         "perk1": "Edisyong Obsidian Mint card na may holographic kinegram strip",
-        "perk2": "100 makintab na 2-sided na pisikal na card na libreng ipinapadala tuwing 2 buwan (o MOO self-print anumang oras)",
+        "perk2": "100 makintab at 2-sided na pisikal na card na ipinapadala nang libre tuwing 2 buwan (o sariling pag-print sa MOO kahit kailan)",
         "perk3": "Prayoridad na paglilista sa opsyonal na mga pagkilala sa release"
       }
     }
@@ -3200,11 +3200,11 @@
     }
   },
   "help": {
-    "pageTitle": "Tulong at Suporta — Lotus (XPI)",
-    "metaDescription": "Alamin kung paano magsimula sa Vase, gumamit ng pribadong payment codes, mag-backup ng Recovery Codes at Recovery Shares, at mag-pair ng mga device.",
+    "pageTitle": "Tulong at Suporta · Lotus (XPI)",
+    "metaDescription": "Paano i-install ang Vase, tumanggap ng pribadong bayad sa XPI gamit ang payment code, mag-backup ng Recovery Codes o Recovery Shares, at maglipat ng wallet sa ibang device.",
     "eyebrow": "Sentro ng Tulong",
     "heading": "Tulong sa Lotus at Vase",
-    "lead": "Mga gabay na hakbang-hakbang sa paggamit ng Vase sa web at mobile, pagtanggap ng pribadong bayad sa XPI, pag-backup gamit ang Recovery Codes, at pag-pair ng iyong mga device.",
+    "lead": "Mga gabay para sa Vase sa web at mobile. Alamin ang pribadong bayad sa XPI, Recovery Codes, at pag-pair ng device.",
     "quickLinks": {
       "wallets": "Tingnan ang mga Wallet",
       "faq": "Basahin ang FAQ",
@@ -3213,63 +3213,63 @@
     "cards": {
       "gettingStarted": {
         "title": "Pagsisimula sa Vase",
-        "summary": "I-set up ang Vase bilang web app, browser extension, o mobile wallet sa loob ng ilang minuto."
+        "summary": "Gamitin ang Vase sa wallet.lotus.net, bilang browser extension, o sa iOS at Android."
       },
       "paymentCodes": {
         "title": "Payment Codes at QR",
-        "summary": "Magbahagi ng isang reusable na payment code na gumagawa ng bagong pribadong address sa bawat bayad."
+        "summary": "Maglathala ng isang magagamit-muling payment code. Bawat nagpapadala ay nagbabayad sa bagong pribadong address."
       },
       "recoveryCodes": {
         "title": "Recovery Codes",
-        "summary": "I-backup ang iyong wallet gamit ang isang Recovery Code o hatiin ito sa threshold Recovery Shares."
+        "summary": "I-backup ang iyong wallet gamit ang isang Recovery Code, o hatiin ang pag-iingat sa threshold Recovery Shares."
       },
       "devicePairing": {
         "title": "Pag-pair ng Device",
-        "summary": "Ilipat ang naka-encrypt mong wallet sa ibang device gamit ang QR code at isang beses na 6-digit PIN."
+        "summary": "Kopyahin ang naka-encrypt mong wallet sa ibang device gamit ang pag-scan ng QR at isahang 6-digit PIN."
       }
     },
     "guidesHeading": "Mga Gabay",
     "guides": {
       "gettingStarted": {
         "title": "Pagsisimula sa Vase (Web PWA at Mobile)",
-        "body": "Ang Vase ay isang self-custodial na Lotus (XPI) wallet para sa pang-araw-araw na bayaran sa desktop, browser extensions, at mobile.",
-        "webStep": "Web at Extension: Buksan ang wallet.lotus.net upang gumawa o mag-restore ng wallet, i-install ang Vase bilang app (PWA), o idagdag ang Chrome, Firefox, o Safari extension.",
-        "mobileStep": "Mobile: Buksan ang Vase sa iOS o Android para dumiretso sa QR scanner, mag-swipe pakaliwa para sa Contacts, o pakanan para sa Receive.",
-        "securityStep": "Mas mabilis na unlock: Magrehistro ng passkey (Touch ID, Face ID, o security key) kasama ng iyong lokal na password."
+        "body": "Ang Vase ay isang self-custodial na Lotus (XPI) wallet na ginawa para sa pang-araw-araw na paggastos sa web, mga extension, at mobile.",
+        "webStep": "Web at Extension: pumunta sa wallet.lotus.net para gumawa o mag-restore ng wallet. I-install ang Vase bilang standalone PWA o idagdag ang extension sa Chrome, Firefox, o Safari.",
+        "mobileStep": "Mobile (iOS at Android): buksan ang app para dumiretso agad sa QR scanner. Mag-swipe pakaliwa para sa Mga Kontak, o pakanan para sa Tumanggap.",
+        "securityStep": "Pag-unlock gamit ang Passkey. Irehistro ang Touch ID, Face ID, o hardware security key kasabay ng lokal mong password ng wallet."
       },
       "paymentCodes": {
         "title": "Payment codes at QR scanning",
-        "body": "Ginagawang pribado at madali ng Vase ang pagtanggap at pagpapadala ng XPI nang hindi ibinubunyag ang buong kasaysayan ng transaksyon.",
-        "reusableStep": "Reusable na pribadong payment codes: Ibahagi ang iyong payment code — awtomatikong gumagawa ang Vase ng bagong address para sa bawat papasok na bayad.",
-        "qrStep": "Isang tap na QR scanning: Itutok ang Vase scanner sa anumang Lotus payment URI, payment code, Sign in with Vase request, o pairing QR."
+        "body": "Inilalantad ng paulit-ulit na paggamit ng iisang pampublikong crypto address ang buo mong kasaysayan ng bayad. Inaayos iyon ng mga payment code ng Vase sa pamamagitan ng pagbuo ng bagong address para sa bawat bayad.",
+        "reusableStep": "Magagamit-muling payment code: i-post nang pampubliko o ibigay sa mga kontak ang code mo, at bubuo ang Vase ng bagong receive address sa tuwing may magbabayad sa iyo.",
+        "qrStep": "Built-in na QR scanner: mag-scan ng Lotus payment URI at payment code, pati na rin ng Sign in with Vase login o device pairing code."
       },
       "recoveryCodes": {
         "title": "Recovery Codes at Recovery Shares",
-        "body": "Gumagamit ang Vase ng Recovery Codes na may built-in na error detection sa halip na lumang listahan ng salita.",
-        "singleStep": "Recovery Code: Isang Recovery Code ang nagre-restore ng buong wallet mo. Isulat ito nang offline at huwag kailanman ibahagi.",
-        "sharesStep": "Recovery Shares: Hatiin ang wallet sa threshold shares (tulad ng 2 of 3, 3 of 5, 5 of 7, o 6 of 10) at itago sa magkakahiwalay na ligtas na lugar.",
-        "restoreStep": "Awtomatikong restore: Maglagay ng isang Recovery Code o sapat na Recovery Shares — awtomatikong nade-detect ng Vase ang threshold at checksum."
+        "body": "Marupok ang lumang 12-word seed phrase: isang maling nabasang salita lang ay puwede ka nang ma-lock out. Gumagamit ang Vase ng Recovery Codes na may built-in na checksum para mahuli agad ang typo bago pa ito makasira sa wallet mo.",
+        "singleStep": "Recovery Code: isang code lang ang magbabalik sa buo mong wallet, kaya isulat ito sa papel offline at huwag kailanman ibahagi.",
+        "sharesStep": "Recovery Shares: hatiin ang backup mo sa mga threshold share gaya ng 2 sa 3 o 3 sa 5 (hanggang 6 sa 10) at itago ang mga ito sa magkakahiwalay na lugar.",
+        "restoreStep": "Awtomatikong pag-restore: mag-type ng isang Recovery Code o kahit anong balidong threshold ng Recovery Shares. Kusang nakikilala ng Vase ang threshold at sinusuri ang typo habang nagta-type ka."
       },
       "devicePairing": {
         "title": "Pag-pair ng device (Send Wallet / Receive Wallet)",
-        "body": "Ligtas na mag-pair ng bagong telepono, browser, o extension gamit ang naka-encrypt na channel na may isang beses na 6-digit PIN.",
+        "body": "Ilipat ang wallet mo sa ibang telepono, browser, o extension sa pamamagitan ng naka-encrypt na channel na nakakandado ng isahang 6-digit PIN.",
         "sendLabel": "Send Wallet:",
         "sendBody": "Kopyahin ang wallet ng device na ito sa ibang device. Mananatili ang wallet mo sa device na ito.",
         "receiveLabel": "Receive Wallet:",
         "receiveBody": "Mag-import ng wallet mula sa ibang device. Babala: papalitan nito ang kasalukuyang wallet sa device na ito.",
-        "pinStep": "End-to-end encrypted: I-scan ang pairing QR at kumpirmahin ang 6-digit PIN. Naka-encrypt na mensahe lang ang dumadaan sa bouncer, at puwede kang gumamit ng sariling bouncer URL."
+        "pinStep": "End-to-end encrypted: i-scan ang pairing QR at itugma ang 6-digit PIN sa dalawang device. Ciphertext lang ang ipinapasa ng bouncer, at puwede mong ituro ang Vase sa sarili mong bouncer URL."
       },
       "mining": {
         "title": "Paano ako magmina?",
-        "body": "Available ang browser mining sa web sa pamamagitan ng Vase PWA o Citizens web app, at maaari ring gumamit ng standalone GPU miner ang mga dedikadong minero.",
-        "pwaStep": "Vase PWA: Buksan ang wallet.lotus.net sa iyong browser upang magmina ng XPI nang direkta sa iyong self-custodial na wallet.",
-        "citizensStep": "Citizens app: Buksan ang lotus.net/citizens sa iyong browser upang magmina gamit ang iyong Lotus Citizens account.",
-        "mobileNote": "Mobile at Browser Extensions: Bilang pagsunod sa mga patakaran ng app store at extension, walang built-in na pagmimina ang mga Vase app sa iOS/Android at mga browser extension — gamitin na lang ang wallet.lotus.net o lotus.net/citizens sa web."
+        "body": "Puwede kang magmina ng XPI sa browser gamit ang Vase PWA o ang Citizens web app, o itutok ang standalone GPU miner sa network.",
+        "pwaStep": "Vase PWA: buksan ang wallet.lotus.net sa browser para magmina ng XPI direkta sa self-custodial mong wallet.",
+        "citizensStep": "Citizens app: buksan ang lotus.net/citizens sa kahit anong browser para magmina gamit ang iyong Lotus Citizens account.",
+        "mobileNote": "Mobile at mga extension: ipinagbabawal ng mga patakaran ng app store at browser extension ang mga built-in na miner, kaya walang pagmimina sa Vase sa iOS/Android at sa mga browser extension. Gamitin na lang ang wallet.lotus.net o lotus.net/citizens sa web."
       }
     },
     "cta": {
       "heading": "Kailangan pa ng tulong?",
-      "body": "Tingnan ang mga karaniwang tanong sa FAQ, makipag-ugnayan sa komunidad ng Lotus, o silipin ang mga wallet.",
+      "body": "Basahin ang FAQ para sa mga karaniwang sagot, magtanong sa mga contributor at user ng Lotus sa komunidad, o ihambing ang mga wallet.",
       "faq": "Pumunta sa FAQ",
       "community": "Buksan ang Komunidad",
       "wallets": "Tingnan ang mga Wallet"

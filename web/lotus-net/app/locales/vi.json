@@ -925,11 +925,11 @@
   },
   "rapturePage": {
     "metaTitle": "Rapture",
-    "metaDescription": "Gửi một tin nhắn. Gửi kèm giá trị thực. Rapture kết hợp nhắn tin mã hóa và diễn đàn với hộp thư không thư rác nhờ các tem XPI siêu nhỏ.",
+    "metaDescription": "Chán ngấy hộp thư đầy rác và ứng dụng nhắn tin sống nhờ quảng cáo? Rapture kết hợp nhắn tin mã hóa, diễn đàn và ví Lotus, nơi người lạ đính kèm tem XPI nhỏ xíu để liên hệ với bạn.",
     "eyebrow": "Nhắn tin mã hóa · Xây dựng cho Lotus",
     "heading": "Rapture",
     "tagline": "Gửi một tin nhắn. Gửi kèm giá trị thực.",
-    "lead": "Rapture gom trò chuyện riêng tư, diễn đàn cộng đồng và ví Lotus tích hợp vào cùng một nơi. Thỏa thuận công việc, thanh toán tiền công và giữ liền mạch cuộc trò chuyện—không cần chuyển ứng dụng hay giao nộp hộp thư của bạn cho các nhà quảng cáo.",
+    "lead": "Hầu hết ứng dụng nhắn tin đều ép bạn đánh đổi: hoặc hộp thư ngập rác và quảng cáo, hoặc phải nhảy qua lại giữa nhiều ứng dụng chỉ để trả tiền cho người mình đã tin tưởng. Rapture gộp trò chuyện riêng tư, diễn đàn cộng đồng và ví Lotus vào cùng một chỗ, giúp bạn chốt việc và trả bằng XPI ngay trong cuộc trò chuyện mà không nộp hộp thư cho bên quảng cáo.",
     "heroVisit": "Truy cập Rapture.im",
     "preview": {
       "ariaLabel": "Ví dụ về một tin nhắn Rapture có gắn tem",
@@ -937,14 +937,14 @@
       "stampPill": "+0.05 XPI tem",
       "senderName": "Maya Chen",
       "senderMeta": "Liên hệ mới · Vừa xong",
-      "text": "Chào bạn! Mình thấy bài đăng sửa xe đạp của bạn—chiều thứ Năm bạn có rảnh để cân vành bánh sau không? Mình có thể trả bằng XPI khi qua lấy xe.",
+      "text": "Chào bạn! Mình thấy bài đăng sửa xe đạp của bạn. Chiều thứ Năm bạn có rảnh để cân vành bánh sau không? Mình trả bằng XPI khi qua lấy xe nhé.",
       "settled": "Tem 0.05 XPI đã tất toán trực tiếp vào ví của bạn",
       "badge": "Hộp thư không thư rác"
     },
     "stamps": {
       "heading": "Hộp thư không thư rác, lại còn trả tiền cho bạn",
-      "p1": "Không quảng cáo, không thuật toán, không thư rác—người lạ gắn kèm một tem XPI siêu nhỏ để tiếp cận bạn, và bạn giữ trọn số tiền đó.",
-      "p2": "Những người bạn đã quen biết có thể nhắn tin miễn phí. Khi một người mới muốn bạn chú ý—một khách hàng, cộng tác viên hay hàng xóm có câu hỏi thực sự—họ gắn kèm một tem XPI nhỏ có thể xác minh ngay bên cạnh lời nhắn. Với người dùng thật, vài xu chẳng đáng là bao. Còn với kẻ phát tán thư rác muốn gửi hàng loạt vào mười nghìn hộp thư, mô hình kinh doanh đó sẽ sụp đổ chỉ sau một đêm."
+      "p1": "Người lạ đính kèm một tem XPI nhỏ xíu để liên hệ với bạn, và bạn giữ trọn từng đồng thay vì nuôi mạng quảng cáo.",
+      "p2": "Bạn bè và người quen nhắn tin cho bạn hoàn toàn miễn phí. Khi một người mới muốn bạn chú ý — như khách hàng, cộng tác viên hay hàng xóm hỏi việc — họ gửi kèm một tem XPI nhỏ theo tin nhắn. Với người bình thường, vài xu chẳng đáng là bao. Còn với kẻ gửi rác bắn tin tới mười nghìn hộp thư, bài toán chi phí sụp đổ ngay lập tức."
     },
     "privacy": {
       "heading": "Tin nhắn riêng tư, thanh toán có thể xác minh",
@@ -954,17 +954,17 @@
       "stampsBody": "Ứng dụng khách của bạn có thể xác minh rằng khoản thanh toán thuộc về một tin nhắn cụ thể mà không làm lộ nội dung tin nhắn. Khi tem tất toán trên chuỗi, số XPI đó lập tức thuộc về bạn."
     },
     "history": {
-      "summary": "Ý tưởng này bắt nguồn từ đâu",
+      "summary": "Từ Hashcash và RPOW đến CashWeb",
       "p1": "Năm 2004, Hal Finney xây dựng một nguyên mẫu cho các token tái sử dụng được bảo chứng bằng công sức tính toán để lưu thông như tem thư kỹ thuật số. Sau đó Bitcoin giúp giá trị bảo chứng bằng công sức có thể tái sử dụng mà không cần máy chủ trung tâm, và đến năm 2020 Stamp đã thử nghiệm dùng Bitcoin Cash làm tem thư cho tin nhắn mã hóa.",
-      "p2": "CashWeb đã chuẩn hóa cách người nhận xác minh một khoản thanh toán thuộc về một tin nhắn cụ thể mà không công bố nội dung tin nhắn lên chuỗi. Rapture tiếp nối mạch nguồn đó trên Lotus—nơi mức phí siêu nhỏ và khả năng xác minh giao dịch song song giúp tem bưu chính cho hộp thư hằng ngày trở nên khả thi ở quy mô lớn.",
+      "p2": "CashWeb chuẩn hóa cách người nhận xác minh khoản thanh toán gắn với một tin nhắn cụ thể mà không cần đưa nội dung tin nhắn lên chuỗi. Rapture kế thừa nền tảng đó trên Lotus, nơi phí siêu nhỏ và xác minh giao dịch song song giúp tem bưu chính hộp thư trở nên thực tế trong đời sống hằng ngày.",
       "linkStamp": "Xem Stamp nằm ở đâu trong lịch sử Bitcoin",
       "linkIdentities": "Đọc bài Lấy lại danh tính của chúng ta",
       "linkResearch": "Đọc nghiên cứu về CashWeb",
       "linkDevelopers": "Xem đặc tả Lotus và công cụ cho nhà phát triển"
     },
     "cta": {
-      "heading": "Xem cách thanh toán Lotus tất toán",
-      "body": "Gửi tin nhắn mã hóa kèm thanh toán XPI gốc và tem chống thư rác—không máy chủ trung tâm, không nền tảng gác cổng.",
+      "heading": "Thử Rapture trên Lotus",
+      "body": "Mở hộp thư của bạn trên Rapture.im để gửi tin nhắn mã hóa tích hợp thanh toán XPI và tem chống rác, trực tiếp ngang hàng.",
       "openRapture": "Mở Rapture.im"
     }
   },
@@ -1315,13 +1315,13 @@
   "gameplanPage": {
     "meta": {
       "title": "Lộ trình Lotus",
-      "description": "Lộ trình cộng đồng đưa Lotus thành tiền mặt kỹ thuật số hằng ngày—từ đào miễn phí trong thời gian rảnh và các vòng tròn địa phương đến giao thương ngang hàng toàn cầu."
+      "description": "Cách Lotus lớn dần thành tiền mặt hằng ngày, bắt đầu từ việc đào rảnh tay và những vòng kết nối nhỏ tại địa phương rồi mở rộng sang giao thương ngang hàng."
     },
     "hero": {
       "eyebrow": "Lộ trình cộng đồng",
       "title": "Lộ trình Lotus",
-      "opening": "Hãy cho mọi người lý do để xuất hiện, rồi mang đến cho họ thứ xứng đáng để chi trả.",
-      "lead": "Tiền tệ không trở nên có thật chỉ vì ai đó tung ra một token. Nó trở nên có thật khi hàng xóm, người sáng tạo và các cửa hàng địa phương có lý do để chấp nhận nó—và có nơi ý nghĩa để tiêu tiếp số tiền họ vừa kiếm được. Đây là cách Lotus lớn lên từ một món quà đầu tiên thành một nền kinh tế tự vận hành.",
+      "opening": "Đến vì một thứ hữu ích, rồi ở lại vì bạn thực sự tiêu được những gì mình kiếm ra.",
+      "lead": "Tung một đồng coin lên mạng không tự biến nó thành tiền. Tiền chỉ thực sự vận hành khi hàng xóm nhận XPI để bán chiếc xe đạp cũ, tiệm sửa xe cuối phố nhận XPI để bảo dưỡng nó, và cả hai đều biết sẵn ngày mai sẽ tiêu số tiền ấy ở đâu. Đây là kế hoạch cộng đồng để đưa Lotus từ món quà đầu tiên thành giao thương địa phương thực thụ.",
       "joinLotusia": "Tham gia Lotusia",
       "meetCommunity": "Gặp gỡ cộng đồng Lotus",
       "whyLotus": "Vì sao chọn Lotus?",
@@ -1330,8 +1330,8 @@
     "lotusia": {
       "eyebrow": "Cộng đồng đằng sau đồng tiền",
       "heading": "Lotusia là gì?",
-      "p1": "Lotusia là cộng đồng mở cùng xây dựng và sống theo tầm nhìn đằng sau Lotus. Cộng đồng lấy cảm hứng từ ý niệm trong Kinh Thánh về Vương quốc Thiên đàng như điều chúng ta có thể bắt đầu thực hành ngay tại đây và lúc này: chú tâm tới việc lựa chọn của mình ảnh hưởng ra sao đến người xung quanh, và tự hỏi mình có thể xây dựng điều gì cho họ từ những gì sẵn có.",
-      "p2": "Trong thực tế, điều đó có nghĩa là trao tặng rộng rãi cho người cần khởi đầu, trả công xứng đáng cho lao động của mọi người và trao cho cộng đồng tiếng nói thực chất đối với các công cụ họ tin dùng. Lotus là phương tiện chung của chúng ta để trao tặng, giao thương và cùng nhau quyết định—và bất kỳ ai cũng được chào đón tham gia.",
+      "p1": "Lotusia là cộng đồng đứng sau Lotus. Tên gọi bắt nguồn từ Vương quốc Thiên Đàng trong Kinh Thánh, được hiểu ở đây như một thói quen hằng ngày thay vì lời hứa xa vời: hãy nhìn xem lựa chọn kinh tế của bạn tác động thế nào tới những người xung quanh, và dùng những gì trong tay để tạo ra công cụ tốt hơn.",
+      "p2": "Chúng tôi tặng coin khởi đầu cho người mới và trả thù lao xứng đáng cho công việc trên mã nguồn mở. Bạn không cần cùng đức tin để tham gia. Bất kỳ ai muốn xây dựng hoặc giao thương bằng Lotus đều được chào đón.",
       "quote": "“Luật lệ tốt hơn phục vụ cộng đồng; chúng không tự tạo ra những tấm lòng trung tín.”",
       "quoteAuthor": "Shammah Chancellor",
       "quoteLink": "Đọc bài Tiền bạc, Lòng trung thành và Vương quốc Thiên đàng"
@@ -1340,13 +1340,13 @@
       "heading": "Nơi bạn có thể tham gia ngay hôm nay",
       "follow": {
         "title": "Theo dõi quá trình xây dựng & trò chuyện",
-        "body": "Đọc những gì vừa ra mắt trên testnet công khai, hoặc ghé vào Rapture để gặp gỡ những người đang xây dựng trên Lotus.",
+        "body": "Xem những gì chúng tôi vừa phát hành trên mạng thử nghiệm công khai, hoặc ghé Rapture để gặp gỡ những người đang xây dựng trên Lotus.",
         "updatesLink": "Đọc Lotus Updates",
         "raptureLink": "Khám phá Rapture"
       },
       "testXpi": {
         "title": "Gửi XPI thử nghiệm cùng bạn bè",
-        "body": "Mở Vase Web, khai thác XPI thử nghiệm miễn phí trong Citizens hoặc nhờ bạn bè tặng món quà đầu tiên và cảm nhận tốc độ tất toán. XPI thử nghiệm không có giá trị tiền mặt.",
+        "body": "Mở Vase Web, đào ít XPI thử nghiệm miễn phí trong Citizens hoặc xin bạn bè một món quà khởi đầu, rồi xem giao dịch hoàn tất nhanh đến mức nào. XPI thử nghiệm không có giá trị tiền mặt.",
         "link": "Nhận XPI thử nghiệm"
       },
       "neighborhood": {
@@ -1358,15 +1358,15 @@
     "flywheel": {
       "eyebrow": "Tiện ích mở trong thực tế",
       "heading": "Cách Lotus vận hành ngoài đời thực",
-      "intro": "Một đồng tiền mở chỉ bén rễ khi ai đó có thể kiếm một số dư nhỏ trên chiếc điện thoại bình thường, tự giữ khóa của mình mà không cần tài khoản ngân hàng, rồi tiêu số dư đó cho thứ họ thực sự cần. Các ứng dụng độc lập và công cụ mã nguồn mở khắp hệ sinh thái Lotus kết nối bốn bước đó lại với nhau:",
-      "diagramAlt": "Sơ đồ cách Lotus vận hành ngoài đời thực: 1. Kiếm bằng cách học và đóng góp trên các ứng dụng như LearnGains; 2. Nắm giữ và thanh toán một chạm bằng các ví Lotus Vase phi lưu ký; 3. Chi tiêu cho nhu cầu thiết yếu trả trước hằng ngày như dữ liệu di động, điện và eSIM du lịch; 4. Thương mại web mở và API AI trả phí theo từng lượt gọi x402.",
-      "diagramCaption": "Bốn giai đoạn của một nền kinh tế số mở, gần gũi đời sống xoay quanh mạng Lotus—mỗi công cụ đều độc lập hoặc mã nguồn mở để bất kỳ ai cũng có thể vận hành hoặc tích hợp.",
+      "intro": "Một đồng tiền mở chỉ bền vững khi ai đó có thể kiếm một khoản số dư nhỏ trên chiếc điện thoại bình thường, tự giữ khóa mà không cần tài khoản ngân hàng, rồi tiêu khoản tiền đó vào thứ thiết thực. Các ứng dụng độc lập và công cụ mã nguồn mở quanh Lotus kết nối trọn vẹn các bước đó:",
+      "diagramAlt": "Sơ đồ cách Lotus vận hành ngoài đời thực. Bước 1: kiếm XPI qua việc học và đóng góp trên các ứng dụng như LearnGains. Bước 2: lưu giữ và thanh toán một chạm bằng ví Lotus Vase tự quản lý khóa. Bước 3: chi tiêu cho nhu yếu phẩm trả trước hằng ngày như dữ liệu di động, tiền điện và eSIM du lịch. Bước 4: thương mại web mở và API AI trả tiền theo lượt gọi x402.",
+      "diagramCaption": "Các ứng dụng độc lập và công cụ mã nguồn mở đảm nhận từng mắt xích của vòng lặp này, nên bất kỳ thị trấn hay lập trình viên nào cũng có thể tự vận hành bản riêng.",
       "transcriptSummary": "Đọc mô tả văn bản đầy đủ của sơ đồ",
       "transcript": {
         "step1Label": "Kiếm bằng cách học & đóng góp:",
         "step1Body": "Các ứng dụng học tập 3G miễn phí như LearnGains thưởng cho học viên bằng XPI khi thành thạo toán học, tiếng Anh và kỹ năng số, được tài trợ bởi các nhà tài trợ học tập, nghiên cứu tự nguyện tham gia và tập dữ liệu AI.",
         "step2Label": "Nắm giữ & thanh toán chỉ với 1 chạm:",
-        "step2Body": "Các ví phi lưu ký (Lotus Vase trên web và di động) giữ khóa ngay trên điện thoại của chính người dùng—không cần tài khoản ngân hàng hay thẻ Visa quốc tế.",
+        "step2Body": "Ví tự quản lý khóa (Lotus Vase trên web và di động) giữ khóa ngay trên điện thoại của bạn, không cần tài khoản ngân hàng hay thẻ Visa quốc tế.",
         "step3Label": "Chi tiêu cho nhu cầu thiết yếu hằng ngày:",
         "step3Body": "Các công cụ bán hàng nhãn trắng mã nguồn mở cho phép nhà vận hành độc lập bán dữ liệu và cước di động trả trước (như Econet, Roshan và Safaricom), điện trả trước (như ZESA) và eSIM du lịch bằng XPI.",
         "step4Label": "Thương mại web mở & API AI:",
@@ -1381,7 +1381,7 @@
       "cards": {
         "earn": {
           "title": "1. Kiếm bằng cách học & đóng góp",
-          "afterLink": "là một ứng dụng web học tập lặp lại ngắt quãng 3G nhẹ, miễn phí (toán, tiếng Anh, khoa học và hiểu biết số). Người học chọn tham gia sẽ nhận phần XPI biến động được tài trợ bởi các tác vụ nghiên cứu, tập dữ liệu gán nhãn AI và nhà tài trợ học tập cộng đồng—không bao giờ dựng tường thu phí đối với việc học."
+          "afterLink": "là ứng dụng web học lặp lại ngắt quãng miễn phí, nhẹ chạy tốt trên 3G, bao gồm toán, tiếng Anh, khoa học và kỹ năng số. Người học tự chọn tham gia có thể nhận phần XPI linh hoạt từ các tác vụ nghiên cứu, bộ dữ liệu gán nhãn AI và nhà tài trợ học tập cộng đồng, trong khi bản thân việc học luôn miễn phí."
         },
         "hold": {
           "title": "2. Nắm giữ & thanh toán trên điện thoại thường",
@@ -1391,80 +1391,80 @@
         },
         "spend": {
           "title": "3. Chi tiêu cho nhu cầu số thiết yếu hằng ngày",
-          "body": "Một ứng dụng nạp tiền nhãn trắng mã nguồn mở, có thể tự lưu trữ (cấp phép kép MIT/Apache-2.0) đang được phát triển để các tiểu thương độc lập có thể bán dữ liệu di động trả trước, cước gọi, mã nạp điện trả trước và eSIM du lịch trực tiếp bằng XPI—chỉ dành cho hàng hóa số trả trước, tuyệt đối không phải chuyển tiền mặt."
+          "body": "Chúng tôi đang phát triển ứng dụng nạp tiền trả trước mã nguồn mở, tự lưu trữ và gắn thương hiệu riêng (giấy phép kép MIT/Apache-2.0) để các điểm bán độc lập có thể bán trực tiếp gói dữ liệu di động, thẻ nạp, mã điện trả trước và eSIM du lịch bằng XPI. Ứng dụng chỉ phục vụ hàng hóa số trả trước, tuyệt đối không làm chuyển tiền mặt."
         },
         "commerce": {
           "title": "4. Thương mại web mở & API trả theo lượt gọi",
           "beforeBidEnvelope": "Các ứng dụng độc lập đang hoạt động ngay hôm nay gồm",
           "betweenBidEnvelopeAndCode": "(đấu giá bỏ phiếu kín hỗ trợ tất toán XPI tùy chọn qua",
           "betweenCodeAndFairGazette": ") và",
-          "betweenFairGazetteAndClassifieds": "(tin tức toàn cầu & địa phương không theo dõi; hỗ trợ XPI tùy chọn đang trên lộ trình). Đang hoàn thiện:",
-          "betweenClassifiedsAndX402": "(beta, kèm ưu đãi giảm phí đăng tin khi dùng XPI) và",
+          "betweenFairGazetteAndClassifieds": "(tin tức địa phương và toàn cầu không theo dõi, dự kiến hỗ trợ XPI tùy chọn). Tiếp theo sẽ có:",
+          "betweenClassifiedsAndX402": "(bản beta, giảm phí đăng tin khi trả bằng XPI) và",
           "x402Label": "phần mềm trung gian trả theo lượt gọi",
           "afterX402": "để nhà phát triển và tác tử AI có thể thanh toán cho từng yêu cầu API bằng XPI mà không cần tài khoản hay thẻ tín dụng."
         }
       },
       "honestLimitsLabel": "Giới hạn thẳng thắn:",
-      "honestLimitsBody": "Sức mua của XPI biến động theo mức độ chấp nhận thực tế, và các quỹ học tập mở rộng theo nguồn lực thực của cộng đồng—không có gì ở đây là lợi nhuận cam kết."
+      "honestLimitsBody": "Sức mua của XPI thả nổi theo mức độ chấp nhận thực tế, và quỹ học tập tăng giảm theo nguồn tài trợ cộng đồng thực có. Không có gì ở đây hứa hẹn lợi nhuận cố định."
     },
     "stages": {
-      "heading": "Sáu giai đoạn của Lộ trình",
+      "heading": "Từ tin nhắn đầu tiên đến giao thương địa phương",
       "stage1": {
         "title": "Bắt đầu bằng những cuộc trò chuyện mà mọi người thực sự muốn",
-        "body": "Mọi mạng lưới vững mạnh đều khởi đầu từ sự chú ý mà con người tự nguyện trao đi. Lotus Updates chia sẻ tiến độ rõ ràng đáng đọc, còn Rapture mang lại cho cộng đồng một không gian riêng tư để trò chuyện và tổ chức. Với tem bưu chính XPI tùy chọn, việc tiếp cận người lạ đi kèm một khoản thanh toán nhỏ có thể kiểm chứng chuyển thẳng tới người nhận—loại bỏ thư rác đồng thời đưa số dư đầu tiên vào tay mọi người."
+        "body": "Mọi mạng lưới đều bắt đầu từ sự chú ý tự nguyện của con người. Lotus Updates chia sẻ tiến độ rõ ràng đáng đọc, còn Rapture mang lại không gian riêng tư để cộng đồng trò chuyện và tổ chức. Với tem bưu chính XPI tùy chọn, liên hệ người mới sẽ gửi một khoản thanh toán nhỏ thẳng tới người nhận — chặn đứng thư rác đồng thời đưa số dư khởi đầu vào tay người dùng bình thường."
       },
       "stage2": {
         "title": "Quảng cáo địa phương không thư rác, chia thưởng cho người theo dõi",
-        "body": "Khi độc giả địa phương đã quây quần quanh một bản tin hay diễn đàn, cửa hàng xe đạp trong khu phố có lý do thực sự để đặt quảng cáo. Một khoản phí đăng tin XPI nhỏ, minh bạch giúp chặn đứng thư rác mà vẫn giữ mức giá hợp lý. Trên các nền tảng do Lotus.net vận hành, phí đăng tin được gom chung và chia lại cho người đăng ký trả phí—gắn kết lợi ích của độc giả, doanh nghiệp địa phương và nền tảng thay vì bán sự chú ý cho trình theo dõi quảng cáo."
+        "body": "Khi độc giả địa phương đã tụ họp quanh một bản tin hay diễn đàn, tiệm xe đạp trong khu phố có lý do cụ thể để đặt quảng cáo. Phí đăng tin nhỏ bằng XPI giúp chặn rác và giữ giá minh bạch. Trên các trang do Lotus.net vận hành, khoản phí đó chảy vào quỹ chia lại cho người đăng ký trả phí thay vì bán lượt xem cho trình theo dõi quảng cáo."
       },
       "stage3": {
         "title": "Mua bán địa phương với FairClassifieds",
-        "body": "FairClassifieds kết nối người mua và người bán tại từng khu phố và từng danh mục một—bắt đầu từ những món đồ quen thuộc như xe đạp cũ. Xem tin luôn miễn phí; người bán đăng ảnh, thông tin liên hệ kèm một khoản phí đăng XPI nhỏ, rồi trực tiếp hẹn giao nhận mà không có bên trung gian nào trích phần trăm từ giao dịch."
+        "body": "FairClassifieds kết nối người mua và người bán địa phương từng khu phố, từng danh mục một — bắt đầu với đồ thiết thực như xe đạp cũ. Xem tin hoàn toàn miễn phí. Người bán đăng ảnh, thông tin liên hệ kèm một khoản phí đăng tin XPI nhỏ, rồi tự hẹn giao nhận trực tiếp mà không qua trung gian cắt phế."
       },
       "stage4": {
-        "title": "Mở rộng từ giao nhận tại chỗ sang hàng gửi vận chuyển & đấu giá",
-        "body": "Khi giao thương địa phương đã có đà, chợ mở rộng sang hàng hóa vận chuyển, sản phẩm giá cố định và đấu giá bằng XPI với điều khoản giao hàng và đổi trả rõ ràng ngay từ đầu. Người bán có thể đặt mức giá sàn bằng đồng tiền địa phương họ dùng chi trả hóa đơn trong khi người mua trả giá bằng XPI, kèm thanh toán thẻ thông thường song song với XPI để không ai bị gạt ra ngoài trong giai đoạn chuyển đổi."
+        "title": "Mở rộng từ giao trực tiếp sang hàng gửi bưu điện & đấu giá",
+        "body": "Khi giao dịch gặp mặt địa phương đã có đà, chợ mở rộng sang hàng gửi bưu điện, hàng giá cố định và đấu giá bằng XPI với điều khoản giao hàng và đổi trả rõ ràng ngay từ đầu. Người bán có thể đặt giá sàn bằng đồng nội tệ dùng để trả hóa đơn, trong khi người mua đấu giá bằng XPI, đi kèm thanh toán thẻ bình thường ngay cạnh XPI để không ai bị bỏ lại trong giai đoạn chuyển đổi."
       },
       "stage5": {
         "title": "Khép kín vòng tuần hoàn: kiếm XPI, tiêu XPI",
-        "body": "Tiền mặt kỹ thuật số thực sự sống dậy ở giao dịch thứ hai. Một người hàng xóm bán chiếc xe đạp lấy XPI, dùng một phần số đó để bảo dưỡng xe, và người thợ sửa xe lại tiêu số XPI ấy để quảng bá buổi hướng dẫn cuối tuần hoặc mua phụ tùng từ một người bán khác gần đó. Mỗi điểm chấp nhận chi tiêu XPI mới lại giúp người tiếp theo yên tâm chấp nhận nó hơn.",
-        "labBefore": "Xem vì sao chi tiêu tuần hoàn là bước ngoặt quyết định trong ",
-        "currencyCompLink": "Phòng thí nghiệm Cạnh tranh tiền tệ (điểm bùng phát Kiyotaki–Wright)",
+        "body": "Tiền mặt số chỉ thực sự sống dậy từ giao dịch thứ hai. Hàng xóm bán chiếc xe đạp cũ lấy XPI, trích một phần trả tiền bảo dưỡng, rồi thợ sửa dùng chính số XPI đó đăng quảng cáo buổi hướng dẫn cuối tuần hoặc mua phụ tùng từ người bán khác. Mỗi điểm tiêu XPI mới lại khiến người tiếp theo dễ gật đầu hơn.",
+        "labBefore": "Xem vì sao chi tiêu tuần hoàn là ngưỡng quyết định trong ",
+        "currencyCompLink": "Phòng thí nghiệm Cạnh tranh Tiền tệ (mô hình Kiyotaki và Wright)",
         "labBetween": " và vì sao các đồng tiền trần cố định bị chững lại ở thanh toán hằng ngày trong ",
         "bitcoinEconLink": "Phòng thí nghiệm Kinh tế Bitcoin (bài học quán cà phê El Salvador)",
         "labAfter": "."
       },
       "stage6": {
         "title": "Nhân rộng qua các thị trấn, rồi kết nối chúng lại",
-        "body": "Những gì hiệu quả ở một thị trấn sẽ trở thành cẩm nang mở cho thị trấn kế tiếp. Bất kỳ cộng đồng nào cũng có thể áp dụng cùng bộ công cụ đăng tin, mức phí minh bạch và hỗ trợ ví cho những mặt hàng họ vốn đã trao đổi—rồi kết nối liên vùng khi các vòng tròn địa phương giao thoa. Đó là cách đồng tiền trung thực lớn lên từ một khu phố nhỏ thành đồng tiền được sử dụng khắp thế giới."
+        "body": "Bất cứ cách làm nào hiệu quả ở một thị trấn đều trở thành cẩm nang mở cho thị trấn tiếp theo. Mọi cộng đồng đều có thể sao chép đúng bộ công cụ đăng tin và thiết lập ví cho những mặt hàng họ vốn đang trao đổi, rồi kết nối với thị trấn lân cận khi các vòng tròn địa phương giao nhau. Đó là cách đồng tiền trung thực lớn lên từ một khu phố thành tiền tệ toàn cầu."
       }
     },
     "otherUses": {
       "heading": "Vượt ra ngoài hàng hóa: nhà sáng tạo & tiền thưởng cộng đồng",
-      "body": "Chính hạ tầng thanh toán đó cho phép nhà sáng tạo độc lập bán trực tiếp tài liệu hướng dẫn sửa chữa, bản mẫu hay công cụ số—và giúp cộng đồng tài trợ cho dịch thuật, tài liệu hoặc công việc địa phương qua các khoản thưởng mở mà không mất một phần lớn mỗi giao dịch cho phí nền tảng."
+      "body": "Chính hạ tầng thanh toán ấy giúp nhà sáng tạo độc lập bán trực tiếp tài liệu sửa chữa, rập may hay công cụ phần mềm nhỏ, đồng thời cho phép cộng đồng tài trợ dịch thuật, tài liệu hoặc việc địa phương qua tiền thưởng mở mà không phải nộp phần trăm cho nền tảng trung gian."
     },
     "browserConnect": {
       "heading": "Thanh toán một chạm với Browser Connect",
-      "body": "Thanh toán trực tuyến bằng XPI phải mượt mà như chạm thẻ—mà không giao khóa riêng tư của bạn cho cửa hàng. Với Browser Connect, bạn có thể lưu tên và địa chỉ giao hàng trong Vase hoặc Rapture, xem lại chính xác tổng đơn hàng và các trường được yêu cầu trong một hộp thoại, rồi phê duyệt cả thanh toán lẫn thông tin giao hàng chỉ bằng một lần xác nhận. Thông tin giao hàng của bạn đi thẳng tới người bán và không bao giờ chạm tới sổ cái công khai.",
+      "body": "Thanh toán trực tuyến bằng XPI nên dễ như chạm thẻ, mà không phải giao khóa riêng cho cửa hàng. Với Browser Connect, tên và địa chỉ giao hàng của bạn được lưu ngay trong Vase hoặc Rapture. Khi thanh toán, một hộp thoại duy nhất hiển thị đúng tổng đơn và các thông tin được yêu cầu để bạn duyệt cả thanh toán lẫn giao hàng cùng lúc. Địa chỉ của bạn đi thẳng tới người bán và không bao giờ chạm vào sổ cái công khai.",
       "link": "Đọc về Browser Connect"
     },
     "sustainability": {
       "eyebrow": "Mở & tự duy trì",
       "heading": "Cách các dịch vụ Lotus tự nuôi mình",
-      "intro": "Tư cách thành viên Citizens luôn miễn phí. Để giữ cho hạ tầng lưu trữ, công cụ và quá trình phát triển liên tục luôn độc lập, chúng tôi dự kiến cung cấp các hạng ủng hộ hằng tháng tùy chọn bằng USD song song với tài trợ công khai—mang lại công cụ hữu ích cho cá nhân và doanh nghiệp đồng thời cấp kinh phí cho hệ sinh thái chung:",
+      "intro": "Tư cách thành viên Citizens luôn miễn phí. Để giữ cho hạ tầng lưu trữ, công cụ và công việc phát triển được độc lập, chúng tôi dự kiến cung cấp các gói ủng hộ hàng tháng tùy chọn bằng USD song song với tài trợ công khai, mang lại tiện ích thiết thực cho cá nhân và cửa hàng địa phương đồng thời nuôi dưỡng nền tảng chung:",
       "tiers": {
         "individualLabel": "Người ủng hộ cá nhân.",
         "individualBody": "Thông báo tùy chỉnh và bản tóm tắt định kỳ cho các tin đăng hoặc khoản thanh toán bạn theo dõi.",
         "powerLabel": "Người dùng nâng cao.",
-        "powerBody": "Lưu truy vấn tìm kiếm, theo dõi thanh toán mở rộng và quy tắc thông báo tùy biến.",
+        "powerBody": "Tìm kiếm đã lưu, theo dõi thanh toán nâng cao và quy tắc thông báo tùy chỉnh.",
         "businessLabel": "Doanh nghiệp ủng hộ.",
-        "businessBody": "Lên lịch đăng tin, thống kê lượt hỏi mua và công cụ cho tiểu thương địa phương (mỗi tin quảng cáo vẫn giữ nguyên mức phí đăng XPI minh bạch)."
+        "businessBody": "Lên lịch đăng tin, thống kê lượt hỏi mua và công cụ cho cửa hàng địa phương (mỗi quảng cáo vẫn áp dụng phí đăng XPI minh bạch)."
       },
-      "blockReward": "Quá trình phát triển giao thức giai đoạn đầu được hỗ trợ bởi một phần phần thưởng khối minh bạch và có thể kiểm toán, đi kèm kế hoạch giảm dần rõ ràng khi dịch vụ cộng đồng và tài trợ công khai đảm nhận công việc dài hạn. Không khai thác trước ẩn giấu, không khóa token nội bộ và không áp thuế vĩnh viễn lên người dùng.",
-      "governance": "Tài trợ công khai và bỏ phiếu đề xuất của công dân đã nằm trên lộ trình để chính những người đang sử dụng Lotus góp phần định hướng điều gì sẽ được xây dựng tiếp theo.",
+      "blockReward": "Công việc phát triển giao thức giai đoạn đầu được tài trợ từ một phần có thể kiểm toán của phần thưởng khối, kèm lộ trình cắt giảm rõ ràng khi dịch vụ cộng đồng và tài trợ công khai tiếp quản. Đợt ra mắt không đào trước, không khóa coin cho nội bộ, và giao thức không thu thuế vĩnh viễn từ người dùng.",
+      "governance": "Biểu quyết của Công dân về các đề xuất và chương trình tài trợ công khai là bước tiếp theo trên lộ trình, để người dùng tích cực cùng định hướng những gì sẽ được xây dựng.",
       "previewSponsorship": "Xem trước chương trình tài trợ trong Citizens",
       "previewMembership": "Xem trước thẻ thành viên Lotusia",
-      "resilience": "Mọi công cụ trong hệ sinh thái Lotus đều là mã nguồn mở và có thể tự lưu trữ—ví, cổng thanh toán cho cửa hàng, trang rao vặt và trình khám phá đều có thể do bất kỳ cộng đồng nào tự vận hành độc lập. Không có tên miền duy nhất, kho ứng dụng hay đơn vị xử lý thẻ nào làm điểm nghẽn để bị thâu tóm hay đóng cửa."
+      "resilience": "Mọi công cụ trong hệ thống Lotus đều mã nguồn mở và tự lưu trữ được. Bất kỳ cộng đồng nào cũng có thể tự chạy ví, cổng thanh toán cho cửa hàng, trang rao vặt và trình khám phá của riêng mình, nên không tên miền, kho ứng dụng hay đơn vị xử lý thẻ nào có thể thâu tóm hoặc đánh sập mạng lưới."
     },
     "cta": {
       "heading": "Khởi tạo vòng tròn đầu tiên ngay nơi bạn sống",
@@ -1474,13 +1474,13 @@
       "readVision": "Đọc Tầm nhìn"
     },
     "wedges": {
-      "eyebrow": "Điểm khởi đầu thực tế",
+      "eyebrow": "Nơi sự phổ cập bắt đầu",
       "heading": "Nơi lưu thông tuần hoàn bắt đầu nhanh nhất",
-      "intro": "Tiền trung thực không chờ một khu phố thay đổi chỉ sau một đêm. Giao dịch tuần hoàn bén rễ nhanh nhất ở những nơi hạ tầng thanh toán hiện tại đã hỏng hóc, đắt đỏ hoặc loại trừ người dùng:",
+      "intro": "Chúng ta không cần chờ cả một thị trấn đổi tiền chỉ sau một đêm. Mọi người tìm đến Lotus trước tiên ở những nơi ngân hàng và đơn vị xử lý thẻ đang cắt cổ hoặc đóng cửa với họ:",
       "cards": {
         "corridors": {
           "title": "Hành lang lạm phát cao & kiều hối",
-          "body": "Tại Argentina, Thổ Nhĩ Kỳ, Nigeria và các hành lang làm việc tự do xuyên biên giới, đồng nội tệ mất giá cùng phí chuyển tiền đắt đỏ khiến tiền mặt tiêu được và không thể bị đóng băng trở thành nhu cầu cấp thiết hằng ngày—chứ không phải lý thuyết."
+          "body": "Tại Argentina, Thổ Nhĩ Kỳ, Nigeria và giới làm việc tự do xuyên biên giới, đồng tiền mất giá nhanh và phí chuyển tiền cắt cổ biến tiền mặt tiêu được, không thể bị đóng băng thành nhu cầu hằng ngày."
         },
         "mutualAid": {
           "title": "Quỹ tương trợ, hợp tác xã lao động & vòng trao đổi địa phương",
@@ -1488,22 +1488,22 @@
         },
         "merchants": {
           "title": "Tiểu thương độc lập bị ép phí hoặc bị cắt dịch vụ ngân hàng",
-          "body": "Các cửa hàng nhỏ và người bán trực tuyến mệt mỏi với phí thẻ 2–3%, tiền giữ lại định kỳ và gian lận hoàn tiền có thể tự chạy thanh toán Snowstorm với độ hoàn tất dưới một giây và mức phí dưới một xu."
+          "body": "Các cửa hàng nhỏ và người bán trực tuyến chán ngấy phí thẻ 2 đến 3%, khoản giữ lại quay vòng và hoàn tiền gian lận có thể tự chạy hệ thống thanh toán Snowstorm với độ hoàn tất dưới một giây và mức phí chưa tới một xu."
         }
       },
-      "honestLimitsBody": "Sức mua của XPI có thể biến động, XPI thử nghiệm không có giá trị tiền mặt, và quỹ học tập thay đổi theo nguồn tài trợ nghiên cứu hoặc nhà tài trợ thực tế thay vì hứa hẹn mức lương cố định. Các ứng dụng trên là ứng dụng độc lập trong hệ sinh thái—một số mã nguồn mở, một số độc quyền; Lotus.net không bao giờ giữ khóa của bạn và không đưa ra dự báo giá."
+      "honestLimitsBody": "Sức mua của XPI biến động, XPI thử nghiệm không có giá trị tiền mặt, và quỹ học tập thay đổi theo nguồn tài trợ nghiên cứu hoặc nhà tài trợ thực tế chứ không cam kết mức lương cố định. Các ứng dụng liệt kê ở trên là ứng dụng độc lập trong hệ sinh thái (có cái mã nguồn mở, có cái đóng). Lotus.net không bao giờ giữ khóa của bạn và không đưa ra dự báo giá."
     },
     "giftingRule": {
       "eyebrow": "Mở rộng mạng lưới",
       "heading": "Quy tắc tặng 1% mỗi tháng",
-      "intro": "Lotus rất đặc biệt: tặng một phần nhỏ XPI cho bạn bè và hàng xóm lại làm số coin còn lại của bạn giá trị hơn, vì mỗi ví mới đều mở rộng số người bạn có thể thực sự thanh toán và nhận tiền.",
-      "whyItWorks": "Trong mô phỏng toàn cầu 1.024 nhóm của chúng tôi, giới thiệu 1–2 người mới mỗi tháng với ~1% số dư (~10–20% tổng cộng trong giai đoạn khởi động) đạt điểm tối ưu: bạn giữ lại 80–90% số coin trong khi kéo điểm bùng phát toàn cầu sớm hơn hơn hai thập kỷ.",
+      "intro": "Lotus vận hành khác hẳn hầu hết tài sản khác: tặng một phần nhỏ XPI cho bạn bè và hàng xóm thực ra lại giúp số coin bạn giữ trở nên giá trị hơn. Mỗi chiếc ví mới là thêm một người bạn có thể trả tiền hoặc nhận tiền.",
+      "whyItWorks": "Trong mô phỏng toàn cầu 1.024 nhóm của chúng tôi (đo bằng AVU, với 1 AVU bằng 1 kWh điện), việc dẫn dắt 1 đến 2 người mới mỗi tháng bằng khoảng 1% số coin bạn có đạt đúng điểm ngọt. Bạn tặng ra khoảng 10 đến 20% trong giai đoạn khởi động mà vẫn giữ 80 đến 90% số coin, đồng thời kéo mốc phổ cập rộng rãi sớm hơn hơn hai thập kỷ.",
       "tabsAria": "Các kịch bản tốc độ tặng",
       "recommendedBadge": "Tối ưu",
       "tabs": {
         "hoard": "Giữ 100% (0/tháng)",
         "quarterly": "Hàng quý (~1/3 tháng)",
-        "monthly": "1%/tháng (1–2 bạn)",
+        "monthly": "1%/tháng (1 đến 2 bạn)",
         "heavy": "Mạnh (4/tháng)"
       },
       "kpi": {
@@ -1516,32 +1516,32 @@
           "tipping": "~2056",
           "saved": "0 năm",
           "yr10": "< 0,001 AVU",
-          "title": "Giữ 100% coin — chờ ba thập kỷ",
-          "body": "Nếu người nắm giữ sớm giữ chặt từng coin và chờ người lạ tự tìm hiểu, tốc độ lan tỏa rất chậm. Bạn giữ 100% số dư, nhưng đến năm thứ 10 mỗi XPI vẫn chưa tới 0,001 AVU."
+          "title": "Giữ 100% số coin, chờ ba thập kỷ",
+          "body": "Nếu người nắm giữ sớm ôm khư khư từng đồng và chờ người lạ tự mày mò ra Lotus, tốc độ phổ cập sẽ lê lết. Bạn giữ nguyên 100% lượng coin, nhưng đến Năm thứ 10 mỗi XPI vẫn dưới 0,001 AVU."
         },
         "quarterly": {
           "tipping": "~2043",
           "saved": "Sớm hơn 13 năm",
           "yr10": "~0,005 AVU",
-          "title": "Tặng thong thả (~3–4 người/năm)",
-          "body": "Mời một người bạn sau mỗi vài tháng đã rút ngắn hơn một thập kỷ chờ đợi. Mạng lưới bùng phát vào đầu thập niên 2040, dù phần lớn thập kỷ đầu vẫn dưới 0,01 AVU."
+          "title": "Tặng thong thả (khoảng 3 đến 4 người mỗi năm)",
+          "body": "Cứ vài tháng dẫn thêm một người bạn giúp rút ngắn hơn một thập kỷ chờ đợi. Dù vậy, mạng lưới vẫn phải chờ đến đầu thập niên 2040 mới cất cánh, và người nắm giữ sớm trải qua phần lớn thập kỷ đầu dưới mức 0,01 AVU."
         },
         "monthly": {
-          "tipping": "~2031–2034",
-          "saved": "Sớm hơn 22–25 năm",
+          "tipping": "~2031 đến 2034",
+          "saved": "Sớm hơn 22 đến 25 năm",
           "yr10": "~3,4 AVU",
-          "title": "Tặng ~1% số dư mỗi tháng cho 1–2 người mới",
-          "body": "Bạn giới thiệu ai quan trọng hơn nhiều so với mỗi món quà lớn đến đâu. Dành ra khoảng 1% mỗi tháng (tổng cộng 10–20% trước điểm bùng phát) vẫn giữ lại cho bạn 80–90% số coin trong khi kéo điểm bùng phát toàn cầu về đầu thập niên 2030—đưa sức mua hằng ngày và thương mại tuần hoàn địa phương đến sớm hơn hàng thập kỷ."
+          "title": "Tặng ~1% số coin mỗi tháng cho 1 đến 2 người mới",
+          "body": "Bạn dẫn ai vào quan trọng hơn nhiều so với việc tặng thật lớn. Trích khoảng 1% mỗi tháng (tổng khoảng 10 đến 20% trước khi phổ cập đại trà) giúp bạn vẫn giữ 80 đến 90% số coin mà kéo đà lan tỏa toàn cầu về đầu thập niên 2030, đưa giao thương địa phương tới sớm hơn hàng chục năm."
         },
         "heavy": {
           "tipping": "~2030",
           "saved": "Sớm hơn 26 năm",
           "yr10": "~3,3 AVU",
           "title": "Lợi ích giảm dần mạnh khi vượt 2 bạn/tháng",
-          "body": "Tăng gấp đôi từ 2 lên 4 người mới mỗi tháng chỉ kéo sớm thêm ~1,5 năm. Nhịp đều 1–2 người bạn mỗi tháng thu gần trọn lợi ích mà không làm hao hụt kho coin chính."
+          "body": "Tăng gấp đôi nhịp độ từ 2 lên 4 người mới mỗi tháng chỉ kéo mốc phổ cập sớm hơn khoảng 1,5 năm. Nhịp đều đặn 1 đến 2 người bạn mỗi tháng đã mang lại gần như toàn bộ lợi ích mà không khiến bạn kiệt sức hay hao hụt kho coin."
         }
       },
-      "footnote": "Đây là mô phỏng, không phải lời khuyên tài chính. Một người tặng đơn lẻ không thể xoay chuyển 7 tỷ người—nó hiệu quả khi cộng đồng sớm coi đây là thói quen chung.",
+      "footnote": "Những con số này đến từ mô phỏng, không phải lời khuyên tài chính. Một mình một người tặng quà không thể đưa 7 tỷ người vào mạng lưới. Cách này chỉ phát huy khi những người đi trước cùng biến việc tặng quà thành thói quen chung.",
       "simLink": "Khám phá mô phỏng toàn cầu trực tiếp"
     }
   },
@@ -1571,7 +1571,7 @@
     },
     "beforeBitcoin": {
       "heading": "Trước thời Bitcoin",
-      "p1": "Không ai biết tiền tệ bắt đầu từ khi nào và ở đâu. Câu chuyện quen thuộc khởi đầu bằng việc người ta trao đổi hàng hóa trực tiếp, rồi phát minh ra tiền để việc mua bán dễ dàng hơn. Nhưng những ghi chép sớm nhất chúng ta còn lưu lại đã cho thấy con người biết ghi sổ công nợ.",
+      "p1": "Không ai biết tiền bắt đầu từ lúc nào hay ở đâu. Hầu hết sách giáo khoa cho rằng con người khởi đầu bằng hàng đổi hàng rồi phát minh ra tiền xu cho tiện, dù những ghi chép cổ nhất chúng ta có đã cho thấy sổ cái viết tay và nợ nần.",
       "p2": "Đây là một cách giải thích tiền có thể đã lớn lên từ việc trả ơn lẫn nhau. Trong một ngôi làng, nếu bạn giúp hàng xóm lợp lại mái nhà, bạn có thể tin họ sẽ giúp lại mình sau này. Còn ở một thị trấn toàn người lạ, bạn cần một cách để mang theo món nợ ân tình đó bên mình. Một trang sổ, một tờ giấy nợ hay một đồng xu có thể giúp mang nó đi."
     },
     "prologue": {
@@ -1579,9 +1579,9 @@
       "listLabel": "Lược sử ngắn gọn về tiền tệ"
     },
     "transition": {
-      "takeaway": "Tiền có thể chuyên chở giá trị của công sức bạn đã bỏ ra. Tiền gửi ngân hàng là một quyền đòi nợ đối với ngân hàng. Một tờ tiền giấy có thể hứa hẹn quy đổi ra kim loại. Quyền đòi nợ ấy vẫn có thể đổ vỡ ngay cả khi con số trên tài khoản giữ nguyên. Với tiền mà người dân tự nắm giữ trực tiếp, sức mua vẫn có thể sụt giảm. Các chương tiếp theo lần theo xem ai có quyền phát hành thêm đơn vị mới, người dân tự kiểm chứng được gì, và tổn thất rơi về đâu.",
+      "takeaway": "Tiền có thể mang theo giá trị từ công sức bạn đã bỏ ra, nhưng không phải dạng tiền nào cũng vận hành giống nhau. Tiền gửi ngân hàng chỉ là quyền đòi nợ đối với ngân hàng, còn tiền giấy đôi khi chỉ là lời hứa đổi lấy xu, nên quyền đòi đó có thể đổ vỡ ngay cả khi con số trên tài khoản vẫn y nguyên. Ngay cả với tiền bạn tự cầm trực tiếp, sức mua vẫn có thể sụt giảm. Các chương dưới đây lần theo xem ai có quyền tạo thêm đơn vị mới và người bình thường có thể tự xác minh điều gì khi tổn thất ập đến.",
       "heading": "Làm sao để gửi tiền qua máy tính?",
-      "body": "Có người nghiên cứu về quyền riêng tư, người khác tìm cách tạo ra sự khan hiếm hay một sổ cái mà không ai có thể âm thầm sửa lại. Những ý tưởng của họ giúp lý giải những gì Satoshi đã ghép nối lại với nhau."
+      "body": "Có người tập trung vào quyền riêng tư, người khác theo đuổi sự khan hiếm hoặc một sổ cái không ai sửa lén sau lưng được. Ý tưởng của họ giúp lý giải những gì Satoshi đã ghép lại."
     },
     "moneyBeforeBitcoin": {
       "heading": "Điều gì làm nên tiền tệ?",
@@ -1593,20 +1593,20 @@
         "debtAfterGraeber": "đã phản biện câu chuyện cho rằng tiền tệ khởi nguồn từ hàng đổi hàng.",
         "debtAfterDunbar": "nghiên cứu xem con người có thể duy trì tối đa bao nhiêu mối quan hệ.",
         "debtResearchersLink": "Các nhà nghiên cứu sau này đặt câu hỏi",
-        "debtAfterResearchers": "liệu có tồn tại một giới hạn duy nhất nào hay không.",
+        "debtAfterResearchers": "liệu có tồn tại một giới hạn cố định duy nhất hay không.",
         "pricesTitle": "Giá cả cho chúng ta biết điều gì.",
         "pricesLink": "Ludwig von Mises lập luận",
-        "pricesAfter": "rằng nếu thiếu giá cả thị trường cho những thứ như công cụ và máy móc, nhà hoạch định sẽ mất đi thước đo để so sánh chi phí của các dự án khác nhau.",
+        "pricesAfter": "rằng nếu thiếu giá cả thực tế cho máy móc và nguyên liệu thô, người lập kế hoạch không thể biết dự án nào đang lãng phí nguồn lực.",
         "creationTitle": "Ai có thể tạo ra thêm tiền?",
         "creationBeforeLink1": "Các ngân hàng thương mại",
         "creationLink1": "tạo ra tiền gửi khi họ cho vay",
         "creationLink2": "L. Randall Wray lập luận",
-        "creationAfterLink2": "rằng các chính phủ tự phát hành đồng tiền riêng phải đối mặt với một giới hạn khác. Họ có thể phát hành thêm tiền, trong khi nguồn cung nhân công, lương thực và nhiên liệu cần thời gian mới tăng lên được.",
+        "creationAfterLink2": "rằng chính phủ tự phát hành đồng tiền riêng sẽ đụng phải một bức tường khác. Họ có thể phát hành thêm tiền, trong khi nguồn cung thực tế về lao động và nhiên liệu cần thời gian để tăng lên.",
         "inflationTitle": "Điều gì khiến việc chờ đợi trở nên khó khăn hơn?",
         "inflationLink1": "Một thí nghiệm",
         "inflationBetweenLinks": "và một",
         "inflationLink2": "nghiên cứu tại 61 quốc gia",
-        "inflationAfterLinks": "đã liên hệ mức lạm phát cao hơn với xu hướng muốn nhận tiền sớm hơn. Liệu xu hướng đó có còn kéo dài sau khi lạm phát hạ nhiệt hay không vẫn là một câu hỏi mở."
+        "inflationAfterLinks": "chỉ ra mối liên hệ giữa lạm phát cao hơn và tâm lý muốn cầm tiền mặt sớm hơn. Liệu thói quen đó có còn giữ nguyên khi lạm phát hạ nhiệt hay không vẫn là câu hỏi mở."
       }
     },
     "junction": {
@@ -1638,7 +1638,7 @@
   },
   "developersPage": {
     "metaTitle": "Nhà phát triển",
-    "metaDescription": "Xây dựng trên Lotus: hợp đồng thông minh định kiểu tĩnh với giới hạn cu tất định, MAST đa nhánh, token bản địa và trình lập chỉ mục Chronik tích hợp sẵn.",
+    "metaDescription": "Xây dựng trên Lotus với hợp đồng thông minh kiểu tĩnh, giới hạn cu tại thời điểm biên dịch, MAST đa nhánh, token bản địa và trình lập chỉ mục Chronik tích hợp sẵn trong nút.",
     "heading": "Nhà phát triển",
     "sectionsAria": "Các mục dành cho nhà phát triển",
     "sections": {
@@ -1646,8 +1646,8 @@
       "spec": "Đặc tả giao thức",
       "search": "Tìm kiếm tài liệu"
     },
-    "leadBefore": "Viết hợp đồng thông minh thuần UTXO với kiểu băm định danh nghiêm ngặt, trạng thái khai báo và giới hạn",
-    "leadAfter": "tại thời điểm biên dịch—được hậu thuẫn bởi trình lập chỉ mục Chronik tích hợp sẵn và token bản địa thực thi ở tầng đồng thuận.",
+    "leadBefore": "Viết hợp đồng thông minh thuần UTXO với kiểu băm định danh, trạng thái tường minh và giới hạn",
+    "leadAfter": "tại thời điểm biên dịch để mọi giao dịch chi tiêu đều biết trước chi phí xấu nhất trước khi phát đi. Được hậu thuẫn bởi trình lập chỉ mục Chronik tích hợp sẵn trong nút và token bản địa thực thi ở tầng đồng thuận.",
     "hero": {
       "languageRef": "Tài liệu tham khảo ngôn ngữ Lotus",
       "vmSpec": "Đặc tả Lotus VM",
@@ -1668,26 +1668,26 @@
     },
     "quickstart": {
       "heading": "Hướng dẫn nhanh",
-      "introBefore": "Cài đặt Lotus Compiler đã phát hành chỉ trong vài giây, kiểm tra chi phí",
-      "introAfter": "tất định và truy vấn Chronik ngay tại máy cục bộ.",
+      "introBefore": "Cài đặt Lotus Compiler trong vài giây, kiểm tra chính xác chi phí",
+      "introAfter": "và truy vấn Chronik ngay trên máy.",
       "step1": {
         "headingBefore": "1. Cài đặt Lotus Compiler",
         "p1": "Cài đặt",
         "p2": "toàn cục từ npm (Node.js 20+), hoặc chạy trực tiếp bằng",
-        "p3": ". Gói này cung cấp",
+        "p3": ". Gói này bao gồm",
         "p4": ", công cụ dòng lệnh",
         "p5": "(khởi tạo dự án mẫu với",
         "p6": "), và thư viện hợp đồng chuẩn tích hợp sẵn",
         "p7": ". Xem các ví dụ hoàn chỉnh trong",
         "galleryLink": "Thư viện hợp đồng mẫu",
-        "p8": "hoặc xem hướng dẫn biên dịch từ mã nguồn tại",
+        "p8": "hoặc xem cách biên dịch từ mã nguồn tại",
         "downloadsLink": "Tải xuống",
         "preAria": "Cài đặt {'@'}givelotus/compiler từ npm"
       },
       "step2": {
         "headingBefore": "2. Kiểm tra Hợp đồng Chuẩn & chi phí",
         "headingAfter": "tĩnh",
-        "p1": "Mỗi hợp đồng đều biên dịch tất định ra bytecode P03, gốc MAST và lược đồ ABI định kiểu với giới hạn",
+        "p1": "Mọi hợp đồng đều biên dịch tất định ra mã byte P03 cùng gốc MAST và lược đồ ABI có kiểu, cho bạn biết chính xác trường hợp xấu nhất về",
         "p2": "trường hợp xấu nhất chính xác. Nhân bản kho mã nguồn để chạy toàn bộ bộ kiểm thử và kiểm tra thư viện hợp đồng",
         "p3": "đã được kiểm toán:",
         "preAria": "Nhân bản, kiểm thử và kiểm tra các hợp đồng chuẩn"
@@ -1697,12 +1697,12 @@
         "p1": "Khởi chạy một nút testnet cục bộ cô lập từ bản phát hành Linux x86-64",
         "p2": "(",
         "downloadVerifyLink": "tải xuống & kiểm chứng",
-        "p3": "). Khi tắt kết nối mạng ngoài, nút sẽ mở ngay cả JSON-RPC lẫn API Protocol Buffers của Chronik tích hợp sẵn.",
+        "p3": "). Ngay cả khi ngoại tuyến, nút vẫn phục vụ JSON-RPC và API Chronik Protocol Buffers tích hợp sẵn trên localhost.",
         "preAria1": "Khởi chạy một nút testnet cô lập với Chronik cục bộ",
-        "secondTerminal": "Từ một cửa sổ dòng lệnh thứ hai trong thư mục đã giải nén, đọc trạng thái chuỗi qua RPC và Chronik:",
+        "secondTerminal": "Mở thêm một cửa sổ dòng lệnh trong thư mục vừa giải nén và gọi cả RPC lẫn Chronik:",
         "preAria2": "Đọc trạng thái testnet qua RPC và Chronik",
         "noteBefore": "RPC trả về JSON (",
-        "noteMid": "); Chronik phục vụ Protocol Buffers. Lưu ý rằng RPC hiển thị mã băm khối theo thứ tự byte đảo ngược so với Chronik. Sẵn sàng kết nối với các nút ngang hàng? Làm theo",
+        "noteMid": "). Chronik giao tiếp bằng Protocol Buffers, còn RPC hiển thị mã băm khối theo thứ tự byte đảo ngược so với Chronik. Cần kết nối nút testnet trực tiếp? Làm theo",
         "peeringLink": "các bước kết nối mạng ngang hàng testnet"
       }
     },
@@ -1711,25 +1711,25 @@
       "compiler": {
         "title": "Lotus Compiler & Hợp đồng Chuẩn",
         "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
-        "body": "Ngôn ngữ hợp đồng định kiểu tĩnh biên dịch sang bytecode Stack + MAST (Spec P03), cây chính sách và các binding ABI có kiểu. Cài đặt qua npm hoặc gói tarball độc lập, kèm các mẫu std/ đã được kiểm chứng biên dịch với giới hạn staticInvocationCu tại thời điểm biên dịch.",
+        "body": "Ngôn ngữ hợp đồng kiểu tĩnh biên dịch ra mã byte Stack + MAST (Spec P03) kèm cây chính sách và ràng buộc ABI có kiểu. Tải qua npm hoặc tarball để dùng các mẫu std/ đã kiểm chứng biên dịch với giới hạn staticInvocationCu ngay lúc build.",
         "linkLabel": "Tài liệu tham khảo ngôn ngữ"
       },
       "vm": {
         "title": "Lotus VM & Định giá cu",
         "meta": "Bytecode P03 · Mô hình phí P05",
-        "body": "Máy ảo UTXO tất định với 16 nhánh chi tiêu MAST, tính hợp lệ đơn điệu và vòng lặp có giới hạn. Mọi nhánh thực thi đều có chi phí cu trường hợp xấu nhất xác định trước khi phát lên mạng.",
+        "body": "Máy ảo UTXO tất định với 16 nhánh chi tiêu MAST, tính hợp lệ đơn điệu và vòng lặp có giới hạn. Mọi nhánh thực thi đều có chi phí cu xấu nhất chính xác trước khi phát đi.",
         "linkLabel": "Đặc tả VM"
       },
       "chronik": {
         "title": "Trình lập chỉ mục Chronik",
         "meta": "Tích hợp trong lotusd · HTTP & WebSocket",
-        "body": "Trình lập chỉ mục Protocol Buffers hạng nhất chạy ngay bên trong nút. Truy vấn khối, UTXO, số dư token bản địa và luồng giao dịch mà không cần đồng bộ cơ sở dữ liệu bên ngoài.",
+        "body": "Trình lập chỉ mục Protocol Buffers tích hợp trực tiếp bên trong lotusd. Truy vấn khối, UTXO, số dư token bản địa và luồng giao dịch trực tiếp mà không cần vận hành riêng Postgres hay cụm lập chỉ mục.",
         "linkLabel": "Truy vấn Chronik cục bộ"
       },
       "walletConnect": {
         "title": "Kết nối ví đa chuỗi",
         "meta": "browser-connect/1",
-        "body": "Khung kết nối trình duyệt thống nhất bao phủ luồng ký trên Lotus, họ Bitcoin, Ethereum và Solana qua một kênh riêng tư do người dùng chủ động mở.",
+        "body": "Một phong bì trình duyệt có kiểu duy nhất bao phủ các luồng ký Lotus, họ Bitcoin, Ethereum và Solana. Kênh riêng tư chỉ mở khi có thao tác nhấp trực tiếp của người dùng.",
         "linkLabel": "Đặc tả kết nối"
       },
       "sdks": {
@@ -1750,11 +1750,11 @@
     },
     "tools": {
       "heading": "Mã nguồn trình biên dịch, trình lập chỉ mục & SDK",
-      "introBefore": "Ghim các thư mục mã nguồn sau cho việc biên dịch cục bộ và kiểm thử tích hợp. Siêu dữ liệu máy đọc được được công bố tại",
+      "introBefore": "Ghim các đường dẫn mã nguồn này cho bản dựng nội bộ và kiểm thử tích hợp. Siêu dữ liệu máy đọc được nằm trong",
       "directoryLink": "danh mục công cụ (JSON)",
       "sourceAt": "mã nguồn {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Biên dịch hợp đồng Lotus Language (ấn bản 2026.2) và chính sách token ra bytecode Lotus VM P03, cây chính sách MAST và liên kết ABI định kiểu với giới hạn cu tĩnh. Biên dịch và kiểm thử từ tools/lotus-compiler.",
+        "lotusCompiler": "Biên dịch hợp đồng Lotus Language (phiên bản 2026.2) và chính sách token sang mã byte Lotus VM P03 cùng cây chính sách MAST và ràng buộc ABI có kiểu với giới hạn cu tĩnh. Biên dịch và kiểm thử từ tools/lotus-compiler.",
         "chronik": "Trình lập chỉ mục Protocol Buffers trong nút phục vụ truy vấn khối, giao dịch, UTXO và tài sản bản địa theo thời gian thực qua HTTP và WebSocket.",
         "rust": "Các thành phần giao dịch cốt lõi, công cụ script và các crate trình khách Chronik trong bitcoinsuite kèm các bài kiểm thử tuân thủ trên khối đã ghi nhận.",
         "typescript": "Nakamoto SDK cho ví trình duyệt, khởi tạo giao dịch và xác minh biên nhận Chronik.",
@@ -1786,7 +1786,7 @@
       "p1": "Sử dụng",
       "registryLink": "sổ đăng ký mạng được tạo tự động",
       "p2": "và",
-      "vectorsLink": "các vector kiểm thử danh tính mạng",
+      "vectorsLink": "bộ kiểm thử định danh mạng",
       "p3": "để xác minh xem ví hoặc trình khám phá của bạn đang đọc mạng nào. Mỗi phiên bản regtest riêng tư mang điểm kiểm tra block-one riêng."
     },
     "explore": {
@@ -2014,7 +2014,7 @@
     "testXpiUnit": "XPI thử nghiệm",
     "loading": "Đang tải hồ sơ Công dân…",
     "notFoundTitle": "Không tìm thấy hồ sơ Công dân",
-    "notFoundBody": "Tên định danh này không tồn tại hoặc chưa công bố trang liên kết Công dân công khai.",
+    "notFoundBody": "Chưa có hồ sơ Công dân công khai nào cho tên định danh này.",
     "notFoundCta": "Mở Lotusia Citizens",
     "badgesAria": "Huy hiệu Công dân và các tem đã đạt",
     "acceptsXpi": "Chấp nhận Lotus (XPI)",
@@ -2033,8 +2033,8 @@
     "copyAddress": "Sao chép địa chỉ XPI",
     "hidePayQr": "Ẩn mã QR thanh toán",
     "showPayQr": "Hiện mã QR thanh toán",
-    "payQrAmountAria": "Mã QR thanh toán Vase cho {amount} {unit}",
-    "payQrAddressAria": "Mã QR địa chỉ thanh toán Lotus",
+    "payQrAmountAria": "Mã QR để thanh toán {amount} {unit} trong Vase",
+    "payQrAddressAria": "Mã QR cho địa chỉ Lotus này",
     "payQrAmountNote": "Thanh toán Vase Web · {amount} {unit}",
     "payQrScanNote": "Quét để thanh toán ({unit})",
     "linksAria": "Liên kết của Công dân",
@@ -2072,12 +2072,12 @@
   "citizenTiers": {
     "eyebrow": "Lotusia Citizens · Các phiên bản thẻ",
     "heading": "Mọi người tại Lotusia đều là Công dân",
-    "leadBefore": "Tư cách thành viên hoàn toàn miễn phí—thẻ Công dân, khai thác trên trình duyệt và các nhóm địa phương không bao giờ yêu cầu trả phí, và mọi Công dân đều có tiếng nói ngang nhau. Sự bảo trợ hằng tháng tùy chọn trên Patreon giúp tài trợ cho hoạt động phát triển mã nguồn mở (",
-    "leadAfter": ", Vase, Explorer và trình biên dịch), kèm theo ghi chú kỹ thuật từ đội ngũ phát triển (không bao giờ là thông tin thị trường nội bộ sớm) và mở khóa các phiên bản khắc nổi riêng cho thẻ căn cước Công dân của bạn.",
+    "leadBefore": "Tư cách thành viên miễn phí. Thẻ Công dân, đào tiền trên trình duyệt và các nhóm địa phương không bao giờ thu phí, và mọi Công dân đều có tiếng nói ngang nhau. Gói bảo trợ hàng tháng tùy chọn trên Patreon tài trợ cho công việc mã nguồn mở (",
+    "leadAfter": ", Vase, Explorer và trình biên dịch), kèm ghi chú kỹ thuật từ quá trình phát triển (không bao giờ có tin nội bộ thị trường sớm), và mở khóa các phiên bản khắc nổi cho thẻ ID Công dân của bạn.",
     "tabsAria": "Các hạng thẻ Công dân",
     "editionHeading": "Phiên bản {edition}",
     "yourTier": "Hạng của bạn",
-    "privacyNote": "Các hạng trả phí có thể dùng bất kỳ phiên bản nào đã mở khóa hoặc ẩn hoàn toàn trạng thái bảo trợ để chiếc thẻ của bạn trông giống hệt mọi Công dân khác.",
+    "privacyNote": "Người bảo trợ có thể trưng bất kỳ phiên bản nào đã mở khóa hoặc ẩn hoàn toàn bậc của mình, để thẻ của bạn trông giống hệt mọi Công dân khác.",
     "joinPatreon": "Tham gia hạng {tier} trên Patreon ({price}) ↗",
     "freeNote": "Được tặng kèm miễn phí với mọi tài khoản Citizens.",
     "tiers": {
@@ -2090,7 +2090,7 @@
         "summary": "Tư cách thành viên đầy đủ, tiếng nói bình đẳng, khai thác trên trình duyệt, nhóm địa phương và chiếc thẻ Công dân khắc nổi cổ điển.",
         "perk1": "Thẻ căn cước Công dân khắc nổi bản Vải Lanh Mận Chín cổ điển + tệp in MOO 300-DPI",
         "perk2": "Nhóm khai thác trên trình duyệt & các nhóm cộng đồng địa phương",
-        "perk3": "Tiếng nói bình đẳng — quy tắc giao thức & khai thác giống hệt nhau cho tất cả mọi người"
+        "perk3": "Tiếng nói bình đẳng, áp dụng cùng quy tắc giao thức và đào tiền cho tất cả mọi người"
       },
       "supporter": {
         "name": "Supporter",
@@ -2098,7 +2098,7 @@
         "edition": "Thiếc Chải Xước",
         "sealLabel": "Bản In Thiếc · Người Ủng Hộ Phát Triển",
         "altMaterial": "Thẻ kim loại thiếc chải xước với hoa văn guilloché sóng bạc đan xen và phù hiệu hoa sen dập bạc",
-        "summary": "Ủng hộ phát triển Lotus độc lập kèm ghi chú kỹ thuật từ đội ngũ, đồng bộ vai trò Discord và phiên bản Thiếc Chải Xước.",
+        "summary": "Ủng hộ phát triển Lotus độc lập kèm ghi chú kỹ thuật từ quá trình xây dựng, đồng bộ vai trò Discord tùy chọn và phiên bản Thiếc Chải Xước.",
         "perk1": "Thẻ căn cước Công dân kim loại bản Thiếc Chải Xước + tệp in MOO 300-DPI",
         "perk2": "Ghi chú kỹ thuật & tổng kết phát triển dành cho nhà bảo trợ",
         "perk3": "Tùy chọn đồng bộ vai trò Discord & đi kèm phiên bản Vải Lanh Mận Chín"
@@ -2109,9 +2109,9 @@
         "edition": "Đồng Đánh Bóng",
         "sealLabel": "Xưởng Đúc Bản Đồng · Người Quản Thủ Chung",
         "altMaterial": "Thẻ đồng đánh bóng ấm áp với hoa văn guilloché tiện hai vòng và huy hiệu hoa sen bản đồng",
-        "summary": "Duy trì công việc giao thức cốt lõi trên lotusd, Vase và Explorer—bao gồm gói 50 thẻ bóng 2 mặt do Lotus tài trợ gửi mỗi 6 tháng.",
+        "summary": "Duy trì công việc giao thức cốt lõi trên lotusd, Vase và Explorer, kèm bộ 50 thẻ cứng bóng 2 mặt do Lotus chi trả mỗi 6 tháng.",
         "perk1": "Thẻ căn cước Công dân bản khắc đồng Đồng Đánh Bóng",
-        "perk2": "50 thẻ vật lý bóng 2 mặt giao miễn phí mỗi 6 tháng (hoặc tự in qua MOO bất cứ lúc nào)",
+        "perk2": "50 thẻ cứng bóng 2 mặt gửi miễn phí mỗi 6 tháng (hoặc tự in qua MOO bất cứ lúc nào)",
         "perk3": "Đầy đủ quyền lợi của Supporter, cộng thêm mọi phiên bản thẻ cấp thấp hơn"
       },
       "patron": {
@@ -2120,9 +2120,9 @@
         "edition": "Thạch Anh Tím Hoàng Gia & Vàng",
         "sealLabel": "Dát Vàng · Nhà Bảo Trợ Giao Thức",
         "altMaterial": "Thẻ nhung thạch anh tím hoàng gia với hoa văn chỉ vàng champagne và ấn tín hoa sen tia nắng rạng rỡ",
-        "summary": "Bảo trợ cho các cột mốc mã nguồn mở trọng yếu—bao gồm gói 100 thẻ bóng 2 mặt do Lotus tài trợ gửi mỗi 3 tháng.",
+        "summary": "Tài trợ các cột mốc mã nguồn mở lớn, kèm bộ 100 thẻ cứng bóng 2 mặt do Lotus chi trả mỗi 3 tháng.",
         "perk1": "Thẻ căn cước Công dân ép kim bản Thạch Anh Tím Hoàng Gia & Vàng",
-        "perk2": "100 thẻ vật lý bóng 2 mặt giao miễn phí mỗi 3 tháng (hoặc tự in qua MOO bất cứ lúc nào)",
+        "perk2": "100 thẻ cứng bóng 2 mặt gửi miễn phí mỗi 3 tháng (hoặc tự in qua MOO bất cứ lúc nào)",
         "perk3": "Tùy chọn ghi tên hoặc tên định danh trong phần tri ân bản phát hành"
       },
       "benefactor": {
@@ -2131,9 +2131,9 @@
         "edition": "Hắc Diện Thạch Đúc",
         "sealLabel": "Hắc Diện Thạch · Kinegram Toàn Ảnh",
         "altMaterial": "Thẻ titan hắc diện thạch nhám với dải bảo mật kinegram toàn ảnh ngũ sắc và ánh nhũ lăng kính",
-        "summary": "Hạng bảo trợ mã nguồn mở cao cấp nhất—bao gồm gói 100 thẻ bóng 2 mặt do Lotus tài trợ gửi mỗi 2 tháng.",
+        "summary": "Bậc bảo trợ mã nguồn mở cao nhất, kèm bộ 100 thẻ cứng bóng 2 mặt do Lotus chi trả mỗi 2 tháng.",
         "perk1": "Thẻ phiên bản Hắc Diện Thạch Đúc với dải kinegram toàn ảnh",
-        "perk2": "100 thẻ vật lý bóng 2 mặt giao miễn phí mỗi 2 tháng (hoặc tự in qua MOO bất cứ lúc nào)",
+        "perk2": "100 thẻ cứng bóng 2 mặt gửi miễn phí mỗi 2 tháng (hoặc tự in qua MOO bất cứ lúc nào)",
         "perk3": "Ưu tiên liệt kê trong phần tri ân bản phát hành tùy chọn"
       }
     }
@@ -3200,11 +3200,11 @@
     }
   },
   "help": {
-    "pageTitle": "Trợ giúp & Hỗ trợ — Lotus (XPI)",
-    "metaDescription": "Hướng dẫn bắt đầu với Vase, sử dụng mã thanh toán riêng tư, sao lưu Mã khôi phục và Phần khôi phục, và ghép nối thiết bị.",
+    "pageTitle": "Trợ giúp & Hỗ trợ · Lotus (XPI)",
+    "metaDescription": "Cách cài đặt Vase, nhận thanh toán XPI riêng tư bằng mã thanh toán, sao lưu Mã khôi phục hoặc Phần khôi phục, và chuyển ví giữa các thiết bị.",
     "eyebrow": "Trung tâm trợ giúp",
     "heading": "Trợ giúp Lotus & Vase",
-    "lead": "Hướng dẫn từng bước sử dụng Vase trên web và di động, nhận thanh toán XPI riêng tư, sao lưu với Mã khôi phục và ghép nối thiết bị của bạn.",
+    "lead": "Hướng dẫn từng bước cho Vase trên web và di động. Tìm hiểu thanh toán XPI riêng tư, Mã khôi phục và ghép nối thiết bị.",
     "quickLinks": {
       "wallets": "Xem Ví",
       "faq": "Đọc Câu hỏi thường gặp",
@@ -3213,63 +3213,63 @@
     "cards": {
       "gettingStarted": {
         "title": "Bắt đầu với Vase",
-        "summary": "Thiết lập Vase dưới dạng ứng dụng web, tiện ích trình duyệt hoặc ví di động trong vài phút."
+        "summary": "Chạy Vase tại wallet.lotus.net, dưới dạng tiện ích trình duyệt hoặc trên iOS và Android."
       },
       "paymentCodes": {
         "title": "Mã thanh toán & QR",
-        "summary": "Chia sẻ một mã thanh toán tái sử dụng tạo địa chỉ riêng tư mới cho mỗi lần nhận tiền."
+        "summary": "Công bố một mã thanh toán dùng lại được. Mỗi người gửi sẽ thanh toán vào một địa chỉ riêng tư mới."
       },
       "recoveryCodes": {
         "title": "Mã khôi phục",
-        "summary": "Sao lưu ví bằng một Mã khôi phục duy nhất hoặc chia thành các Phần khôi phục theo ngưỡng."
+        "summary": "Sao lưu ví bằng một Mã khôi phục duy nhất, hoặc chia quyền lưu giữ thành các Phần khôi phục theo ngưỡng."
       },
       "devicePairing": {
         "title": "Ghép nối thiết bị",
-        "summary": "Chuyển ví đã mã hóa giữa các thiết bị bằng mã QR và mã PIN 6 chữ số dùng một lần."
+        "summary": "Sao chép ví đã mã hóa sang thiết bị khác bằng cách quét QR và mã PIN 6 chữ số dùng một lần."
       }
     },
     "guidesHeading": "Hướng dẫn chi tiết",
     "guides": {
       "gettingStarted": {
         "title": "Bắt đầu với Vase (Web PWA & Di động)",
-        "body": "Vase là ví Lotus (XPI) tự lưu ký được thiết kế cho thanh toán hằng ngày trên máy tính, tiện ích trình duyệt và di động.",
-        "webStep": "Web & Tiện ích: Mở wallet.lotus.net để tạo hoặc khôi phục ví, cài đặt Vase dưới dạng ứng dụng độc lập (PWA) hoặc thêm tiện ích Chrome, Firefox, Safari.",
-        "mobileStep": "Di động: Mở Vase trên iOS hoặc Android để vào thẳng trình quét QR, vuốt sang trái để mở Danh bạ hoặc vuốt sang phải để Nhận tiền.",
-        "securityStep": "Mở khóa nhanh hơn: Đăng ký passkey trên thiết bị (Touch ID, Face ID hoặc khóa bảo mật) song song với mật khẩu cục bộ."
+        "body": "Vase là ví Lotus (XPI) tự quản lý khóa được thiết kế cho chi tiêu hằng ngày trên web, tiện ích trình duyệt và di động.",
+        "webStep": "Web & Tiện ích: truy cập wallet.lotus.net để tạo hoặc khôi phục ví. Cài Vase như ứng dụng PWA độc lập hoặc thêm tiện ích Chrome, Firefox hay Safari.",
+        "mobileStep": "Di động (iOS & Android): mở ứng dụng để vào thẳng máy quét QR. Vuốt sang trái để mở Danh bạ, hoặc vuốt sang phải để mở Nhận tiền.",
+        "securityStep": "Mở khóa bằng Passkey. Đăng ký Touch ID, Face ID hoặc khóa bảo mật phần cứng bên cạnh mật khẩu ví cục bộ của bạn."
       },
       "paymentCodes": {
         "title": "Mã thanh toán & quét QR",
-        "body": "Vase giúp nhận và gửi XPI riêng tư, dễ dàng mà không làm lộ toàn bộ lịch sử giao dịch.",
-        "reusableStep": "Mã thanh toán riêng tư tái sử dụng: Chia sẻ mã thanh toán công khai hoặc với bạn bè — Vase tự động tạo địa chỉ mới cho mỗi khoản thanh toán đến.",
-        "qrStep": "Quét QR một chạm: Hướng máy quét Vase vào bất kỳ liên kết thanh toán Lotus, mã thanh toán, yêu cầu đăng nhập Vase hoặc mã QR ghép nối thiết bị nào."
+        "body": "Dùng đi dùng lại một địa chỉ tiền mã hóa công khai sẽ làm lộ toàn bộ lịch sử thanh toán của bạn. Mã thanh toán Vase giải quyết việc đó bằng cách tạo địa chỉ mới cho từng khoản thanh toán.",
+        "reusableStep": "Mã thanh toán dùng lại được: đăng mã của bạn công khai hoặc đưa cho người quen, Vase sẽ tự tạo địa chỉ nhận mới mỗi khi có người thanh toán cho bạn.",
+        "qrStep": "Máy quét QR tích hợp: quét URI thanh toán và mã thanh toán Lotus, cùng mã đăng nhập bằng Vase hoặc mã ghép nối thiết bị."
       },
       "recoveryCodes": {
         "title": "Mã khôi phục & Phần khôi phục",
-        "body": "Vase sử dụng Mã khôi phục có kiểm tra lỗi tích hợp thay cho danh sách từ cũ.",
-        "singleStep": "Mã khôi phục: Một Mã khôi phục duy nhất khôi phục toàn bộ ví của bạn. Hãy ghi chép ngoại tuyến và không bao giờ chia sẻ.",
-        "sharesStep": "Phần khôi phục: Chia ví thành các phần theo ngưỡng (như 2 trên 3, 3 trên 5, 5 trên 7 hoặc 6 trên 10) và cất giữ ở những nơi an toàn riêng biệt.",
-        "restoreStep": "Khôi phục tự động: Nhập một Mã khôi phục hoặc đủ số Phần khôi phục hợp lệ — Vase tự động nhận diện ngưỡng và xác minh mã kiểm tra khi bạn nhập."
+        "body": "Cụm hạt giống 12 từ kiểu cũ rất mong manh: đọc nhầm một từ cũng có thể khiến bạn mất quyền truy cập. Vase dùng Mã khôi phục có tích hợp mã kiểm tra lỗi để phát hiện ngay lỗi gõ trước khi bạn đánh mất ví.",
+        "singleStep": "Mã khôi phục: một mã duy nhất khôi phục toàn bộ ví của bạn, nên hãy chép ra giấy ngoại tuyến và tuyệt đối không chia sẻ.",
+        "sharesStep": "Phần khôi phục: chia bản sao lưu thành các phần theo ngưỡng như 2/3 hoặc 3/5 (tối đa 6/10) và cất ở nhiều nơi khác nhau.",
+        "restoreStep": "Khôi phục tự động: nhập một Mã khôi phục hoặc bất kỳ số lượng Phần khôi phục hợp lệ nào đạt ngưỡng. Vase tự nhận diện ngưỡng và kiểm tra lỗi gõ ngay khi bạn nhập."
       },
       "devicePairing": {
         "title": "Ghép nối thiết bị (Send Wallet / Receive Wallet)",
-        "body": "Ghép nối điện thoại, trình duyệt hoặc tiện ích mới an toàn qua kênh mã hóa được xác thực bằng mã PIN 6 chữ số dùng một lần.",
+        "body": "Chuyển ví sang điện thoại, trình duyệt hoặc tiện ích khác qua kênh mã hóa khóa bằng mã PIN 6 chữ số dùng một lần.",
         "sendLabel": "Send Wallet:",
         "sendBody": "Sao chép ví từ thiết bị này sang thiết bị khác. Ví của bạn vẫn được giữ nguyên trên thiết bị này.",
         "receiveLabel": "Receive Wallet:",
         "receiveBody": "Nhập ví từ thiết bị khác. Cảnh báo: thao tác này sẽ thay thế ví hiện có trên thiết bị này.",
-        "pinStep": "Mã hóa đầu cuối: Quét mã QR ghép nối và xác nhận PIN 6 chữ số. Chỉ dữ liệu đã mã hóa đi qua máy chủ chuyển tiếp và bạn có thể tự chọn URL chuyển tiếp riêng."
+        "pinStep": "Mã hóa đầu cuối: quét mã QR ghép nối và đối chiếu mã PIN 6 chữ số trên cả hai thiết bị. Máy chủ chuyển tiếp chỉ chuyển dữ liệu đã mã hóa, và bạn có thể trỏ Vase về URL máy chủ chuyển tiếp của riêng mình."
       },
       "mining": {
         "title": "Làm thế nào để đào Lotus (XPI)?",
-        "body": "Đào trên trình duyệt có sẵn trên web thông qua Vase PWA hoặc ứng dụng web Citizens, ngoài ra người đào chuyên dụng có thể chạy trình đào GPU độc lập.",
-        "pwaStep": "Vase PWA: Mở wallet.lotus.net trên trình duyệt để đào XPI trực tiếp vào ví tự lưu ký của bạn.",
-        "citizensStep": "Ứng dụng Citizens: Mở lotus.net/citizens trên trình duyệt để đào bằng tài khoản Lotus Citizens của bạn.",
-        "mobileNote": "Di động & tiện ích trình duyệt: Để tuân thủ chính sách của cửa hàng ứng dụng và tiện ích mở rộng, ứng dụng Vase trên iOS/Android và các tiện ích trình duyệt không tích hợp tính năng đào — hãy dùng wallet.lotus.net hoặc lotus.net/citizens trên web."
+        "body": "Bạn có thể đào XPI ngay trên trình duyệt qua Vase PWA hoặc ứng dụng web Citizens, hoặc trỏ máy đào GPU độc lập vào mạng lưới.",
+        "pwaStep": "Vase PWA: mở wallet.lotus.net trong trình duyệt để đào XPI thẳng vào ví tự quản lý khóa của bạn.",
+        "citizensStep": "Ứng dụng Citizens: mở lotus.net/citizens trên bất kỳ trình duyệt nào để đào bằng tài khoản Lotus Citizens của bạn.",
+        "mobileNote": "Di động & tiện ích: chính sách của kho ứng dụng và tiện ích trình duyệt cấm tích hợp trình đào, nên Vase trên iOS/Android và các tiện ích trình duyệt không có tính năng đào. Hãy dùng wallet.lotus.net hoặc lotus.net/citizens trên web thay thế."
       }
     },
     "cta": {
       "heading": "Vẫn cần trợ giúp?",
-      "body": "Xem các câu hỏi phổ biến trong mục FAQ, kết nối với cộng đồng Lotus hoặc xem các ví khả dụng.",
+      "body": "Đọc phần Câu hỏi thường gặp để xem câu trả lời phổ biến, hỏi các thành viên và người đóng góp Lotus trong cộng đồng, hoặc so sánh các loại ví.",
       "faq": "Mở FAQ",
       "community": "Mở Cộng đồng",
       "wallets": "Xem Ví"
