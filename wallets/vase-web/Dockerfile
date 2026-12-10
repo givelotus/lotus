@@ -1,7 +1,7 @@
 FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS runtime
 WORKDIR /app/wallets/vase-web
 
-COPY --chmod=0644 sdk/typescript /app/sdk/typescript
+COPY sdk/typescript /app/sdk/typescript
 COPY --chmod=0644 wallets/vase-web/package.json wallets/vase-web/package-lock.json ./
 RUN npm ci --include=dev --ignore-scripts
 
@@ -17,7 +17,8 @@ ENV VASE_BIND_HOST=0.0.0.0 VITE_VASE_LIVE_PORT=8080
 RUN chmod 0755 /app /app/wallets /app/wallets/vase-web scripts src \
     /app/docs /app/docs/lotus /app/docs/lotus/network-profiles \
     /app/docs/lotus/network-profiles/release-testnet-review \
-    /app/wallets/node-pwa /app/wallets/node-pwa/src /app/wallets/node-pwa/src/lib
+    /app/wallets/node-pwa /app/wallets/node-pwa/src /app/wallets/node-pwa/src/lib \
+    && chmod -R a+rX /app/sdk
 USER node
 RUN node --check scripts/live-server.mjs && node --check scripts/lab-node.mjs \
     && node --check scripts/shared-account-proxy.mjs && node --check scripts/branch-query.mjs && node --check scripts/private-node-relay.mjs && node --check scripts/chronik-ws-proxy.mjs && node --check scripts/mining-proxy.mjs && node -e "import('./scripts/mining-proxy.mjs')" && test -r dist-live/index.html
