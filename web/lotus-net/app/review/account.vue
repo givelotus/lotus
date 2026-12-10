@@ -11,6 +11,12 @@ import {
   DialogTitle,
 } from 'reka-ui'
 import { createSharedAccountClient, supportsPasskey } from './shared-account.mjs'
+import {
+  LOTUS_MAINNET_CAIP2,
+  WalletConnectClientError,
+  parseAuthFragmentResponse,
+  requestWalletAuth,
+} from '../../../../sdk/typescript/browser-connect/src/client.ts'
 import MemberAccountSecurity from './MemberAccountSecurity.vue'
 import LotusiaCard from './LotusiaCard.vue'
 import CitizenTierGallery from './CitizenTierGallery.vue'
@@ -754,82 +760,6 @@ async function signInPasskey() {
   }
 }
 
-function connectVaseExtensionPort(timeoutMs = 1500) {
-  return new Promise((resolve, reject) => {
-    if (typeof window === 'undefined' || typeof MessageChannel === 'undefined') {
-      reject(new Error('VASE_NOT_INSTALLED'))
-      return
-    }
-    const channel = new MessageChannel()
-    const requestId = typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(16).slice(2)}`
-    let settled = false
-    const timer = window.setTimeout(() => {
-      if (settled) return
-      settled = true
-      channel.port1.close()
-      reject(new Error('VASE_NOT_INSTALLED'))
-    }, timeoutMs)
-
-    channel.port1.onmessage = (event) => {
-      const msg = event?.data
-      if (!msg || msg.protocol !== 'browser-connect/1' || msg.type !== 'handshake-ack') return
-      if (settled) return
-      settled = true
-      window.clearTimeout(timer)
-      resolve(channel.port1)
-    }
-    channel.port1.start()
-    window.postMessage(
-      { protocol: 'browser-connect/1', type: 'handshake-init', id: requestId },
-      window.location.origin,
-      [channel.port2],
-    )
-  })
-}
-
-function sendVaseAuthenticate(port, challenge, timeoutMs = 60000) {
-  return new Promise((resolve, reject) => {
-    const id = typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(16).slice(2)}`
-    let settled = false
-    const timer = window.setTimeout(() => {
-      if (settled) return
-      settled = true
-      port.close()
-      reject(new Error('VASE_AUTH_TIMEOUT'))
-    }, timeoutMs)
-
-    port.onmessage = (event) => {
-      const msg = event?.data
-      if (!msg || msg.protocol !== 'browser-connect/1' || msg.id !== id) return
-      if (settled) return
-      settled = true
-      window.clearTimeout(timer)
-      port.close()
-      if (msg.error) {
-        reject(new Error(msg.error.message || 'VASE_AUTH_REJECTED'))
-        return
-      }
-      resolve(msg.result || msg)
-    }
-
-    port.postMessage({
-      protocol: 'browser-connect/1',
-      id,
-      method: 'wallet_authenticate',
-      nonce: challenge.nonce,
-      issuedAt: challenge.issuedAt,
-      expiresAt: challenge.expiresAt,
-      action: challenge.action || 'login',
-      statement: 'Sign in to Lotusia Citizens',
-      requestedChains: ['bip122:lotus'],
-    })
-  })
-}
-
 const vaseQrOpen = ref(false)
 const vaseQrChallenge = ref(null)
 const vaseQrStatus = ref('pending')
@@ -918,24 +848,36 @@ async function refreshVaseQrChallenge() {
 
 async function consumeVaseFragmentAuth() {
   if (typeof window === 'undefined' || !window.location.hash) return
-  const params = new URLSearchParams(window.location.hash.slice(1))
-  const pubkey = params.get('pubkey')?.trim() || ''
-  const signature = params.get('signature')?.trim() || ''
-  const nonce = params.get('nonce')?.trim() || ''
-  const origin = params.get('origin')?.trim() || window.location.origin
-  if (!pubkey || !signature || !nonce) return
+  let parsed
+  try {
+    parsed = parseAuthFragmentResponse(window.location.hash)
+  } catch {
+    return
+  }
   window.history.replaceState(null, '', window.location.pathname + window.location.search)
+  if (parsed.status !== 'ok' || !parsed.result || typeof parsed.result !== 'object') {
+    if (parsed.status === 'error') {
+      error.value = t('citizensAuth.vaseAuthFailed')
+    }
+    return
+  }
+  const authResult = parsed.result
+  if (!authResult.scheme || !authResult.pubkey || !authResult.signature || !authResult.nonce) return
   busy.value = true
   error.value = ''
   try {
     await $fetch('/api/member/vase-auth/verify', {
       method: 'POST',
       body: {
-        pubkey,
-        signature,
-        origin,
-        nonce,
-        lotusAddress: params.get('address')?.trim() || undefined,
+        scheme: authResult.scheme,
+        pubkey: authResult.pubkey,
+        signature: authResult.signature,
+        origin: authResult.origin,
+        nonce: authResult.nonce,
+        issuedAt: authResult.issuedAt,
+        expiresAt: authResult.expiresAt,
+        action: authResult.action || 'login',
+        ...(authResult.chainAddresses ? { chainAddresses: authResult.chainAddresses } : {}),
       },
       retry: 0,
     })
@@ -954,31 +896,56 @@ async function signInWithVase() {
   if (busy.value) return
   busy.value = true
   error.value = ''
+  let challenge = null
+  const fetchChallenge = async () => {
+    if (!challenge) {
+      challenge = await $fetch('/api/member/vase-auth/challenge', {
+        method: 'POST',
+        body: { action: 'login' },
+        retry: 0,
+      })
+    }
+    return challenge
+  }
   try {
-    const challenge = await $fetch('/api/member/vase-auth/challenge', {
-      method: 'POST',
-      body: { action: 'login' },
-      retry: 0,
-    })
-    let port
+    let authResult
     try {
-      port = await connectVaseExtensionPort(400)
+      authResult = await requestWalletAuth({
+        transport: 'extension',
+        requestedChains: [LOTUS_MAINNET_CAIP2],
+        challenge: async () => {
+          const ch = await fetchChallenge()
+          return {
+            nonce: ch.nonce,
+            issuedAt: ch.issuedAt,
+            expiresAt: ch.expiresAt,
+            action: ch.action || 'login',
+            statement: 'Sign in to Lotusia Citizens',
+          }
+        },
+      })
     } catch (extErr) {
-      if (extErr instanceof Error && extErr.message === 'VASE_NOT_INSTALLED' && challenge?.qrUrl) {
-        startVaseQrPolling(challenge)
-        return
+      if (extErr instanceof WalletConnectClientError && extErr.code === 'unavailable') {
+        const ch = await fetchChallenge()
+        if (ch?.qrUrl) {
+          startVaseQrPolling(ch)
+          return
+        }
       }
       throw extErr
     }
-    const authResult = await sendVaseAuthenticate(port, challenge)
     await $fetch('/api/member/vase-auth/verify', {
       method: 'POST',
       body: {
+        scheme: authResult.scheme,
         pubkey: authResult.pubkey,
         signature: authResult.signature,
-        origin: authResult.origin || challenge.origin,
-        nonce: authResult.nonce || challenge.nonce,
-        chainAddresses: authResult.chainAddresses,
+        origin: authResult.origin,
+        nonce: authResult.nonce,
+        issuedAt: authResult.issuedAt,
+        expiresAt: authResult.expiresAt,
+        action: authResult.action,
+        ...(authResult.chainAddresses ? { chainAddresses: authResult.chainAddresses } : {}),
       },
       retry: 0,
     })
@@ -987,7 +954,7 @@ async function signInWithVase() {
     await nextTick()
     if (accountDestination.value) focusAccountDestination()
   } catch (err) {
-    if (err instanceof Error && err.message === 'VASE_NOT_INSTALLED') {
+    if (err instanceof WalletConnectClientError && err.code === 'unavailable') {
       error.value = t('citizensAuth.vaseNotInstalled')
     } else {
       error.value = t('citizensAuth.vaseAuthFailed')

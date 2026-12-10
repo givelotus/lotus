@@ -1,0 +1,300 @@
+import {
+  BROWSER_CONNECT_PROTOCOL,
+  WalletConnectError,
+  acceptOpenerHandshake,
+  createWalletConnectMessages,
+  errorResponse,
+  handleAuthRequest,
+  handshakeAck,
+  isTrustedPortEvent,
+  normalizeOrigin,
+  originDomain,
+} from '@givelotus/browser-connect/wallet';
+import { getRawExtensionApi } from '../extension/runtime-adapter.js';
+
+const VASE_MESSAGES = createWalletConnectMessages('Vase');
+
+function extractRequestId(data) {
+  return typeof data?.id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(data.id) ? data.id : '';
+}
+
+/**
+ * Coordinates one hosted Web Vase `/connect` popup session for `browser-connect/1`
+ * `wallet_authenticate` and `wallet_disconnect` (C5, C6, C8).
+ */
+export function startOpenerAuthSession({
+  win = window,
+  getOptions,
+  onOrigin,
+  onState,
+  onAccountUnsupported,
+  onClose,
+}) {
+  const controller = new AbortController();
+  let closed = false;
+  let activePort = null;
+  let openerWatch = null;
+  let pendingRequest = null;
+  let pendingOrigin = '';
+  let processing = false;
+
+  const stopHandshake = acceptOpenerHandshake(win, ({ origin, port }) => {
+    if (closed) {
+      try { port.close(); } catch {}
+      return;
+    }
+    activePort = port;
+    let verifiedOrigin;
+    try {
+      verifiedOrigin = normalizeOrigin(origin);
+    } catch {
+      port.postMessage({
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        type: 'handshake-error',
+        error: { code: 'origin_mismatch', message: VASE_MESSAGES.origin_mismatch },
+      });
+      closeSoon();
+      return;
+    }
+
+    pendingOrigin = verifiedOrigin;
+    onOrigin?.({ origin: verifiedOrigin, domain: originDomain(verifiedOrigin) });
+
+    port.onmessage = async (event) => {
+      if (!isTrustedPortEvent(event)) return;
+      const { data } = event;
+      if (closed) return;
+      if (processing || pendingRequest !== null) {
+        port.postMessage(
+          errorResponse(extractRequestId(data), new WalletConnectError('busy', VASE_MESSAGES.busy), 'Vase'),
+        );
+        return;
+      }
+      pendingRequest = data;
+      const options = getOptions();
+      if (data?.method === 'wallet_disconnect' || (await options.keys.isUnlocked())) {
+        void processPending();
+      } else {
+        onState?.('locked');
+      }
+    };
+    port.onmessageerror = () => close();
+    port.start();
+    port.postMessage(handshakeAck({ walletId: 'vase-web', name: 'Vase' }));
+  });
+
+  function closePortOnly() {
+    if (openerWatch !== null) {
+      clearInterval(openerWatch);
+      openerWatch = null;
+    }
+    stopHandshake();
+    if (activePort) {
+      try { activePort.close(); } catch {}
+      activePort = null;
+    }
+  }
+
+  function close(info = { keepWindowOpen: false, reason: 'closed' }) {
+    if (closed) return;
+    closed = true;
+    closePortOnly();
+    controller.abort();
+    onClose?.(info);
+  }
+
+  function closeSoon() {
+    if (closed) return;
+    setTimeout(() => close({ keepWindowOpen: false, reason: 'complete' }), 40);
+  }
+
+  async function processPending() {
+    if (closed || processing || pendingRequest === null || !activePort) return;
+    processing = true;
+    onState?.('processing');
+    const request = pendingRequest;
+    const port = activePort;
+    let keepWindowOpen = false;
+    try {
+      const options = getOptions();
+      const response = await handleAuthRequest(
+        request,
+        { verifiedOrigin: pendingOrigin, signal: controller.signal },
+        { walletName: 'Vase', ...options },
+      );
+      if (!closed) {
+        port.postMessage(response);
+      }
+      if ('error' in response && response.error.code === 'account_unsupported') {
+        keepWindowOpen = true;
+        onState?.('account_unsupported');
+        onAccountUnsupported?.(response.error);
+      }
+    } finally {
+      processing = false;
+      if (keepWindowOpen) {
+        // C5/C6: resolve RP port immediately while keeping /connect window open
+        // until the user explicitly closes it.
+        setTimeout(() => close({ keepWindowOpen: true, reason: 'account_unsupported' }), 0);
+      } else {
+        closeSoon();
+      }
+    }
+  }
+
+  if (win.opener) {
+    openerWatch = setInterval(() => {
+      try {
+        if (!win.opener || win.opener.closed) close();
+      } catch {
+        close();
+      }
+    }, 300);
+  }
+
+  return {
+    notifyUnlocked() {
+      if (!closed && pendingRequest !== null && !processing) {
+        void processPending();
+      }
+    },
+    rejectLocked() {
+      if (!closed && pendingRequest !== null && !processing) {
+        void processPending();
+      } else {
+        close();
+      }
+    },
+    close,
+  };
+}
+
+/**
+ * Coordinates the extension `extMode=approval` runtime port (`'vase-approval'`)
+ * for `browser-connect/1` `wallet_authenticate` and `wallet_disconnect` (C6, C8).
+ */
+export function startExtensionApprovalSession({
+  api = getRawExtensionApi(),
+  getOptions,
+  onOrigin,
+  onState,
+  onAccountUnsupported,
+  onClose,
+}) {
+  if (!api?.runtime?.connect) {
+    return {
+      notifyUnlocked() {},
+      rejectLocked() {},
+      close() {},
+    };
+  }
+  const controller = new AbortController();
+  const runtimePort = api.runtime.connect({ name: 'vase-approval' });
+  let closed = false;
+  let pendingItem = null;
+  let processing = false;
+
+  function close(info = { keepWindowOpen: false, reason: 'closed' }) {
+    if (closed) return;
+    closed = true;
+    controller.abort();
+    try { runtimePort.disconnect(); } catch {}
+    onClose?.(info);
+  }
+
+  async function processPending() {
+    if (closed || processing || !pendingItem) return;
+    processing = true;
+    onState?.('processing');
+    const item = pendingItem;
+    let keepWindowOpen = false;
+    try {
+      const options = getOptions();
+      const response = await handleAuthRequest(
+        item.request,
+        { verifiedOrigin: item.origin, signal: controller.signal },
+        { walletName: 'Vase', ...options },
+      );
+      if (!closed) {
+        if ('result' in response) {
+          runtimePort.postMessage({
+            id: item.id,
+            approved: true,
+            result: response.result,
+          });
+        } else {
+          const isUnsupported = response.error.code === 'account_unsupported';
+          keepWindowOpen = isUnsupported;
+          runtimePort.postMessage({
+            id: item.id,
+            approved: false,
+            error: response.error,
+            keepWindowOpen: isUnsupported,
+          });
+          if (isUnsupported) {
+            onState?.('account_unsupported');
+            onAccountUnsupported?.(response.error);
+          }
+        }
+      }
+    } finally {
+      pendingItem = null;
+      processing = false;
+      if (keepWindowOpen) {
+        onClose?.({ keepWindowOpen: true, reason: 'account_unsupported' });
+      }
+    }
+  }
+
+  runtimePort.onMessage.addListener(async (message) => {
+    if (closed || message?.type !== 'pending-requests' || !Array.isArray(message.requests)) return;
+    if (processing || pendingItem) return;
+    const next = message.requests.find(
+      (req) => req?.request?.method === 'wallet_authenticate' || req?.request?.method === 'wallet_disconnect',
+    );
+    if (!next) return;
+    pendingItem = next;
+    let verifiedOrigin;
+    try {
+      verifiedOrigin = normalizeOrigin(next.origin);
+    } catch {
+      runtimePort.postMessage({
+        id: next.id,
+        approved: false,
+        error: { code: 'origin_mismatch', message: VASE_MESSAGES.origin_mismatch },
+      });
+      pendingItem = null;
+      return;
+    }
+    onOrigin?.({ origin: verifiedOrigin, domain: originDomain(verifiedOrigin) });
+    const options = getOptions();
+    if (next.request?.method === 'wallet_disconnect' || (await options.keys.isUnlocked())) {
+      void processPending();
+    } else {
+      onState?.('locked');
+    }
+  });
+
+  runtimePort.onDisconnect.addListener(() => {
+    if (!closed) {
+      closed = true;
+      controller.abort();
+    }
+  });
+
+  return {
+    notifyUnlocked() {
+      if (!closed && pendingItem && !processing) {
+        void processPending();
+      }
+    },
+    rejectLocked() {
+      if (!closed && pendingItem && !processing) {
+        void processPending();
+      } else {
+        close();
+      }
+    },
+    close,
+  };
+}

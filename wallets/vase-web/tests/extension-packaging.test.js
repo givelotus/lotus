@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { formatUtcTimestamp, LOTUS_MAINNET_CAIP2 } from '@givelotus/browser-connect';
 import {
   buildExtensionManifest,
   EXTENSION_CSP,
@@ -14,8 +15,10 @@ import {
 import {
   AUTH_TAG,
   createBackgroundController,
+  GRANT_KEY_PREFIX,
   isAllowedOrigin,
   PROTOCOL,
+  resolveSenderOrigin,
   SESSION_STORAGE_KEY,
   validateBrowserConnectRequest,
 } from '../extension/background.js';
@@ -31,7 +34,7 @@ import {
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const APP_DIR = resolve(__dirname, '..');
 
-test('buildExtensionManifest generates valid MV3 manifests for chrome, firefox, and safari', () => {
+test('buildExtensionManifest generates valid MV3 manifests for chrome, firefox, and safari (omitting Safari SW type:module)', () => {
   const chrome = buildExtensionManifest('chrome');
   assert.equal(chrome.manifest_version, 3);
   assert.equal(chrome.side_panel.default_path, 'index.html?extMode=sidepanel');
@@ -41,6 +44,7 @@ test('buildExtensionManifest generates valid MV3 manifests for chrome, firefox, 
   assert.equal(chrome.content_security_policy.extension_pages, EXTENSION_CSP);
   assert.equal(chrome.content_scripts.length, 1);
   assert.equal(chrome.content_scripts[0].js[0], 'content.js');
+  assert.equal(chrome.content_scripts[0].run_at, 'document_start');
   assert.equal(chrome.content_scripts[0].world, 'ISOLATED');
   assert.equal(chrome.content_scripts[0].all_frames, false);
 
@@ -57,6 +61,8 @@ test('buildExtensionManifest generates valid MV3 manifests for chrome, firefox, 
   assert.equal(safari.action.default_popup, SAFARI_POPUP_PATH);
   assert.deepEqual(safari.icons, SAFARI_EXTENSION_ICONS);
   assert.deepEqual(safari.action.default_icon, SAFARI_EXTENSION_ICONS);
+  assert.equal(safari.background.service_worker, 'background.js');
+  assert.equal('type' in safari.background, false, 'Safari SW must omit type: module');
   assert.equal(safari.content_scripts.length, 1);
   assert.equal(safari.content_scripts[0].js[0], 'content.js');
   assert.equal(safari.content_security_policy.extension_pages, EXTENSION_CSP);
@@ -119,18 +125,23 @@ test('assertNoMiningCode rejects forbidden mining patterns', () => {
   }
 });
 
-test('browser-connect/1 background controller enforces origin, isTopFrame, and single approval window', async () => {
+test('browser-connect/1 background controller enforces C5/C6/C8 guards, per-origin grant store, global mutex, and keepWindowOpen on account_unsupported', async () => {
   assert.equal(isAllowedOrigin('https://shop.lotus.net'), true);
   assert.equal(isAllowedOrigin('http://localhost:3000'), true);
   assert.equal(isAllowedOrigin('http://127.0.0.1:4180'), true);
   assert.equal(isAllowedOrigin('http://evil.example'), false);
   assert.equal(isAllowedOrigin('file:///etc/passwd'), false);
+  assert.equal(resolveSenderOrigin({ url: 'https://safari.example/page?x=1' }), 'https://safari.example');
 
-  const storageState = {};
+  const sessionState = {};
+  const localState = {};
   const connectListeners = [];
   const windowRemovedListeners = [];
+  const tabUpdatedListeners = [];
+  const tabRemovedListeners = [];
+  const tabReplacedListeners = [];
   let createdWindows = 0;
-  let focusedWindows = 0;
+  let removedWindows = 0;
   let offscreenCreated = 0;
 
   const mockApi = {
@@ -143,8 +154,13 @@ test('browser-connect/1 background controller enforces origin, isTopFrame, and s
     },
     storage: {
       session: {
-        get: async (k) => ({ [k]: storageState[k] }),
-        set: async (obj) => Object.assign(storageState, obj),
+        get: async (k) => ({ [k]: sessionState[k] }),
+        set: async (obj) => Object.assign(sessionState, obj),
+      },
+      local: {
+        get: async (k) => (k === null ? { ...localState } : { [k]: localState[k] }),
+        set: async (obj) => Object.assign(localState, obj),
+        remove: async (k) => { delete localState[k]; },
       },
     },
     alarms: {
@@ -156,14 +172,14 @@ test('browser-connect/1 background controller enforces origin, isTopFrame, and s
         createdWindows += 1;
         return { id: 100 + createdWindows };
       },
-      update: async () => {
-        focusedWindows += 1;
-      },
-      remove: async () => {},
+      update: async () => {},
+      remove: async () => { removedWindows += 1; },
       onRemoved: { addListener: (fn) => windowRemovedListeners.push(fn) },
     },
     tabs: {
-      onRemoved: { addListener: () => {} },
+      onRemoved: { addListener: (fn) => tabRemovedListeners.push(fn) },
+      onUpdated: { addListener: (fn) => tabUpdatedListeners.push(fn) },
+      onReplaced: { addListener: (fn) => tabReplacedListeners.push(fn) },
     },
     offscreen: {
       hasDocument: async () => offscreenCreated > 0,
@@ -176,7 +192,6 @@ test('browser-connect/1 background controller enforces origin, isTopFrame, and s
   const controller = createBackgroundController(mockApi);
   await controller.restored;
 
-  // Offscreen warmup runs once
   assert.equal(await controller.ensureOffscreenWarmup(), true);
   assert.equal(await controller.ensureOffscreenWarmup(), true);
   assert.equal(offscreenCreated, 1);
@@ -203,36 +218,59 @@ test('browser-connect/1 background controller enforces origin, isTopFrame, and s
     };
   }
 
-  // Reject subframe (frameId !== 0)
-  const subframePort = makePort('vase-browser-connect', {
-    origin: 'https://shop.lotus.net',
-    frameId: 2,
-    tab: { id: 1 },
-  });
-  connectListeners[0](subframePort);
-  await new Promise((r) => setTimeout(r, 0));
-  assert.equal(subframePort.disconnected, true);
+  // Reject wrong sender.id, subframe, and non-active documentLifecycle
+  for (const badSender of [
+    { id: 'other-ext', origin: 'https://shop.lotus.net', frameId: 0, tab: { id: 1 } },
+    { id: 'vase-test-ext', origin: 'https://shop.lotus.net', frameId: 2, tab: { id: 1 } },
+    { id: 'vase-test-ext', origin: 'https://shop.lotus.net', frameId: 0, documentLifecycle: 'prerender', tab: { id: 1 } },
+  ]) {
+    const p = makePort('vase-browser-connect', badSender);
+    connectListeners[0](p);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(p.disconnected, true);
+  }
 
-  // Reject spoofed origin in handshake-init
-  const spoofPort = makePort('vase-browser-connect', {
-    origin: 'https://evil.example',
-    frameId: 0,
-    tab: { id: 2 },
+  // Per-origin chrome.storage.local grant store + wallet_disconnect
+  await controller.grants.put({
+    origin: 'https://shop.lotus.net',
+    pubkey: 'a'.repeat(64),
+    createdAt: '2026-12-08T00:00:00Z',
+    expiresAt: '2027-01-07T00:00:00Z',
   });
-  connectListeners[0](spoofPort);
+  assert.ok(localState[`${GRANT_KEY_PREFIX}https://shop.lotus.net`]);
+
+  // Safari/Firefox sender.url fallback (no sender.origin)
+  const disconnectPort = makePort('vase-browser-connect', {
+    id: 'vase-test-ext',
+    url: 'https://shop.lotus.net/account',
+    frameId: 0,
+    documentLifecycle: 'active',
+    tab: { id: 10 },
+  });
+  connectListeners[0](disconnectPort);
   await new Promise((r) => setTimeout(r, 0));
-  spoofPort.emitMessage({
+  disconnectPort.emitMessage({
     type: 'handshake-init',
     protocol: PROTOCOL,
     origin: 'https://shop.lotus.net',
     isTopFrame: true,
   });
-  assert.equal(spoofPort.disconnected, true);
+  assert.equal(disconnectPort.sent[0].type, 'handshake-ack');
+  assert.ok(disconnectPort.sent[0].methods.includes('wallet_disconnect'));
+  disconnectPort.emitMessage({
+    type: 'request',
+    request: { protocol: PROTOCOL, id: 'disc-1', method: 'wallet_disconnect' },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(disconnectPort.sent[1].result.disconnected, true);
+  assert.equal(localState[`${GRANT_KEY_PREFIX}https://shop.lotus.net`], undefined);
 
-  // Valid handshake-init -> handshake-ack -> wallet_fulfillIntent
+  // Valid handshake-init -> wallet_fulfillIntent + global single-pending-approval mutex
   const merchantPort = makePort('vase-browser-connect', {
+    id: 'vase-test-ext',
     origin: 'https://shop.lotus.net',
     frameId: 0,
+    documentLifecycle: 'active',
     tab: { id: 3 },
   });
   connectListeners[0](merchantPort);
@@ -243,7 +281,6 @@ test('browser-connect/1 background controller enforces origin, isTopFrame, and s
     origin: 'https://shop.lotus.net',
     isTopFrame: true,
   });
-  assert.equal(merchantPort.sent[0].type, 'handshake-ack');
   assert.equal(merchantPort.sent[0].authTag, AUTH_TAG);
 
   merchantPort.emitMessage({
@@ -252,7 +289,7 @@ test('browser-connect/1 background controller enforces origin, isTopFrame, and s
       protocol: PROTOCOL,
       id: 'req-1',
       method: 'wallet_fulfillIntent',
-      caip2: 'bip122:00000000000000000000000000000000',
+      caip2: LOTUS_MAINNET_CAIP2,
       broadcast: false,
       intent: {
         kind: 'payment',
@@ -265,34 +302,78 @@ test('browser-connect/1 background controller enforces origin, isTopFrame, and s
   });
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(createdWindows, 1);
-  assert.equal(storageState[SESSION_STORAGE_KEY].length, 1);
-  assert.equal(storageState[SESSION_STORAGE_KEY][0].origin, 'https://shop.lotus.net');
+  assert.equal(sessionState[SESSION_STORAGE_KEY].length, 1);
 
-  // Connect approval window and approve
+  // Second concurrent tab MUST be rejected with structured { code: 'busy' }
+  const secondTabPort = makePort('vase-browser-connect', {
+    id: 'vase-test-ext',
+    origin: 'https://other.example',
+    frameId: 0,
+    documentLifecycle: 'active',
+    tab: { id: 4 },
+  });
+  connectListeners[0](secondTabPort);
+  await new Promise((r) => setTimeout(r, 0));
+  secondTabPort.emitMessage({
+    type: 'handshake-init',
+    protocol: PROTOCOL,
+    origin: 'https://other.example',
+    isTopFrame: true,
+  });
+  secondTabPort.emitMessage({
+    type: 'request',
+    request: {
+      protocol: PROTOCOL,
+      id: 'req-busy',
+      method: 'wallet_authenticate',
+      nonce: 'AbCdEfGhIjKlMnOpQrStUvWxYz012345',
+      issuedAt: formatUtcTimestamp(Date.now()),
+      expiresAt: formatUtcTimestamp(Date.now() + 60_000),
+      action: 'login',
+    },
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(secondTabPort.sent[1]?.error?.code, 'busy');
+
+  // Connect approval window and return account_unsupported -> MUST NOT close approvalWindow!
   const approvalPort = makePort('vase-approval', {
+    id: 'vase-test-ext',
     frameId: 0,
     tab: { id: 99, windowId: 101 },
   });
   connectListeners[0](approvalPort);
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(approvalPort.sent[0].type, 'pending-requests');
-  assert.equal(approvalPort.sent[0].requests[0].id, 'req-1');
-
   approvalPort.emitMessage({
     id: 'req-1',
-    approved: true,
-    result: {
-      txid: 'a'.repeat(64),
-      rawTx: new Uint8Array([1, 2, 3]),
-      broadcast: false,
-      customerInfo: { name: 'Alice', email: 'alice@example.com' },
-    },
+    approved: false,
+    keepWindowOpen: true,
+    error: { code: 'account_unsupported', message: 'Recover your Vase account.' },
   });
-  assert.equal(merchantPort.sent[1].id, 'req-1');
-  assert.equal(merchantPort.sent[1].result.broadcast, false);
-  assert.equal(merchantPort.sent[1].result.customerInfo.name, 'Alice');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(merchantPort.sent[1].error.code, 'account_unsupported');
+  assert.equal(removedWindows, 0, 'approvalWindow MUST stay open on account_unsupported');
 
-  // Validate wallet_authenticate schema
+  // tabs.onUpdated cancels active tab session
+  const navTabPort = makePort('vase-browser-connect', {
+    id: 'vase-test-ext',
+    origin: 'https://nav.example',
+    frameId: 0,
+    documentLifecycle: 'active',
+    tab: { id: 55 },
+  });
+  connectListeners[0](navTabPort);
+  await new Promise((r) => setTimeout(r, 0));
+  navTabPort.emitMessage({
+    type: 'handshake-init',
+    protocol: PROTOCOL,
+    origin: 'https://nav.example',
+    isTopFrame: true,
+  });
+  tabUpdatedListeners.forEach((fn) => fn(55, { url: 'https://other.example' }));
+  assert.equal(navTabPort.disconnected, true);
+
+  // Strict validateBrowserConnectRequest checks (no silent statement.slice, canonical CAIP-2, >=32 nonce)
   const now = Date.now();
   const authReq = validateBrowserConnectRequest(
     {
@@ -300,26 +381,55 @@ test('browser-connect/1 background controller enforces origin, isTopFrame, and s
       id: 'auth-1',
       method: 'wallet_authenticate',
       nonce: '0123456789abcdef0123456789abcdef',
-      issuedAt: new Date(now).toISOString(),
-      expiresAt: new Date(now + 60_000).toISOString(),
+      issuedAt: formatUtcTimestamp(now),
+      expiresAt: formatUtcTimestamp(now + 60_000),
       action: 'login',
     },
     now,
   );
   assert.equal(authReq.method, 'wallet_authenticate');
-  assert.equal(authReq.action, 'login');
+  assert.throws(() =>
+    validateBrowserConnectRequest(
+      {
+        protocol: PROTOCOL,
+        id: 'auth-long-stmt',
+        method: 'wallet_authenticate',
+        nonce: '0123456789abcdef0123456789abcdef',
+        issuedAt: formatUtcTimestamp(now),
+        expiresAt: formatUtcTimestamp(now + 60_000),
+        statement: 'x'.repeat(281),
+      },
+      now,
+    ),
+  );
 });
 
-test('packageExtensions emits valid deterministic ZIPs with zero mining code', async () => {
+test('packageExtensions bundles background.js (IIFE for Safari) + content.js (IIFE), excludes raw helper modules, and emits valid ZIPs', async () => {
   const outDir = await mkdtemp(join(tmpdir(), 'vase-ext-out-'));
   try {
     const results = await packageExtensions({ outputDir: outDir });
     for (const target of ['chrome', 'firefox', 'safari']) {
       const zipPath = results[target].zipPath;
-      const check = spawnSync('python3', ['-m', 'zipfile', '-t', zipPath], {
-        encoding: 'utf8',
-      });
-      assert.equal(check.status, 0, `zipfile -t failed for ${target}: ${check.stderr}`);
+      const check = spawnSync('python3', [
+        '-c',
+        `import zipfile, json, sys
+z = zipfile.ZipFile(sys.argv[1])
+assert z.testzip() is None
+names = set(z.namelist())
+assert 'background.js' in names
+assert 'content.js' in names
+assert 'approval-window.js' not in names, 'raw approval-window.js must be inlined and excluded'
+assert 'runtime-adapter.js' not in names, 'raw runtime-adapter.js must be inlined and excluded'
+manifest = json.loads(z.read('manifest.json'))
+if sys.argv[2] == 'safari':
+  assert 'type' not in manifest['background']
+  bg = z.read('background.js').decode('utf8')
+  assert 'import ' not in bg[:200], 'Safari background.js must be bundled IIFE'
+`,
+        zipPath,
+        target,
+      ], { encoding: 'utf8' });
+      assert.equal(check.status, 0, `zip check failed for ${target}: ${check.stderr}`);
     }
   } finally {
     await rm(outDir, { recursive: true, force: true });

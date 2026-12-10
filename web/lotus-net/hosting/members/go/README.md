@@ -145,12 +145,13 @@ node and wallet profile, checkpoint and account eligibility before use.
 
 ## Container
 
-Build with this directory as the context. The image runs as a non-root
-UID and listens on port 8080. Inject `DATABASE_URL` at runtime. Use
-`/healthz` for liveness and `/readyz` for readiness.
+Build from the repository root context so `sdk/go/browserconnect` is copied
+alongside `web/lotus-net/hosting/members/go`. The image runs as a non-root UID
+and listens on port 8080. Inject `DATABASE_URL` at runtime. Use `/healthz` for
+liveness and `/readyz` for readiness.
 
 ```sh
-docker buildx build --platform linux/amd64 --load -t citizens-go:local .
+docker buildx build --platform linux/amd64 --load -f web/lotus-net/hosting/members/go/Dockerfile -t citizens-go:local .
 ```
 
 ## Replacement order

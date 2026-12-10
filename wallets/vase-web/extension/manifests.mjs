@@ -129,7 +129,6 @@ export function buildExtensionManifest(target, options = {}) {
     permissions: ['storage', 'activeTab', 'scripting', 'alarms'],
     background: {
       service_worker: 'background.js',
-      type: 'module',
     },
   };
 }

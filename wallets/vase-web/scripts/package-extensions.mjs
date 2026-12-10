@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync, deflateSync, inflateSync } from 'node:zlib';
+import { build as viteBuild } from 'vite';
 import { buildExtensionManifest } from '../extension/manifests.mjs';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -403,6 +404,40 @@ export function buildWalletWithoutMining(outDir) {
   }
 }
 
+async function bundleExtensionScript({ entry, fileName, format, name }) {
+  const outDir = await mkdtemp(join(tmpdir(), 'vase-ext-script-'));
+  try {
+    await viteBuild({
+      configFile: false,
+      logLevel: 'silent',
+      resolve: {
+        alias: {
+          '@givelotus/browser-connect/client': resolve(APP_DIR, '../../sdk/typescript/browser-connect/src/client.ts'),
+          '@givelotus/browser-connect/wallet': resolve(APP_DIR, '../../sdk/typescript/browser-connect/src/wallet-entry.ts'),
+          '@givelotus/browser-connect/server': resolve(APP_DIR, '../../sdk/typescript/browser-connect/src/server.ts'),
+          '@givelotus/browser-connect/verify': resolve(APP_DIR, '../../sdk/typescript/browser-connect/src/verify.ts'),
+          '@givelotus/browser-connect': resolve(APP_DIR, '../../sdk/typescript/browser-connect/src/index.ts'),
+        },
+      },
+      build: {
+        outDir,
+        emptyOutDir: true,
+        minify: false,
+        sourcemap: false,
+        lib: {
+          entry,
+          name,
+          formats: [format],
+          fileName: () => fileName,
+        },
+      },
+    });
+    return await readFile(join(outDir, fileName));
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
+}
+
 export async function packageExtensions({
   outputDir = resolve(APP_DIR, 'dist-live'),
   buildDir,
@@ -442,19 +477,30 @@ export async function packageExtensions({
       data: encodeRgbaPng(resizeRgbaImage(decodedIcon, size)),
     }));
 
-    const extScripts = [
-      'background.js',
-      'content.js',
-      'runtime-adapter.js',
-      'approval-window.js',
-    ];
-    const sharedExtFiles = await Promise.all(
-      extScripts.map(async (file) => ({
-        name: file,
-        data: await readFile(resolve(APP_DIR, 'extension', file)),
-      })),
-    );
-    const popupShellJs = await readFile(resolve(APP_DIR, 'extension/popup-shell.js'));
+    // Bundle background.js (ESM for Chrome/Firefox, IIFE for Safari) and content.js (IIFE)
+    // so approval-window.js, runtime-adapter.js, and @givelotus/browser-connect/wallet
+    // are inlined cleanly and raw helper modules are excluded from the extension ZIPs.
+    const [backgroundEsm, backgroundIife, contentIife, popupShellJs] = await Promise.all([
+      bundleExtensionScript({
+        entry: resolve(APP_DIR, 'extension/background.js'),
+        fileName: 'background.js',
+        format: 'es',
+        name: 'VaseBackground',
+      }),
+      bundleExtensionScript({
+        entry: resolve(APP_DIR, 'extension/background.js'),
+        fileName: 'background.js',
+        format: 'iife',
+        name: 'VaseBackground',
+      }),
+      bundleExtensionScript({
+        entry: resolve(APP_DIR, 'extension/content.js'),
+        fileName: 'content.js',
+        format: 'iife',
+        name: 'VaseContent',
+      }),
+      readFile(resolve(APP_DIR, 'extension/popup-shell.js')),
+    ]);
 
     const downloadsDir = resolve(outputDir, 'downloads');
     await mkdir(downloadsDir, { recursive: true });
@@ -470,7 +516,8 @@ export async function packageExtensions({
       const manifest = buildExtensionManifest(target, { version });
       const entries = [
         ...baseAppEntries,
-        ...sharedExtFiles,
+        { name: 'background.js', data: target === 'safari' ? backgroundIife : backgroundEsm },
+        { name: 'content.js', data: contentIife },
         { name: 'index.html', data: indexHtml },
         { name: 'extension-boot.js', data: bootScript },
         { name: 'extension-popup.css', data: popupCss },
