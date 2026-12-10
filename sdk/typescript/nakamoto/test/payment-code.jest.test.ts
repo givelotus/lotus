@@ -714,8 +714,10 @@ describe('Lotus payment-code prototype', () => {
     const marker = hex(
       lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding),
     )
-    const stageBodies: Array<{ include_burn?: boolean; any_branch?: string[] }> =
-      []
+    const stageBodies: Array<{
+      include_burn?: boolean
+      any_branch?: string[]
+    }> = []
     const fetcher: PaymentCodeFetch = async (input, init) => {
       const url = String(input)
       if (url.endsWith('/status'))

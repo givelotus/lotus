@@ -601,10 +601,7 @@ async function fetchBranchHistory(
         exhausted?: boolean
       }
     }
-    if (
-      pinnedToken !== undefined &&
-      envelope.snapshot_token !== pinnedToken
-    )
+    if (pinnedToken !== undefined && envelope.snapshot_token !== pinnedToken)
       throw new Error('Chronik changed the pinned payment-code scan snapshot')
     const page = envelope.data
     if (

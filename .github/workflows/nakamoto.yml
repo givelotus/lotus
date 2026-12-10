@@ -41,7 +41,7 @@ jobs:
           import { readFileSync } from 'node:fs'
           import assert from 'node:assert/strict'
 
-          const pkg = JSON.parse(readFileSync('node_modules/@frank/nakamoto/package.json'))
+          const pkg = JSON.parse(readFileSync('node_modules/@givelotus/nakamoto/package.json'))
           const require = createRequire(import.meta.url)
           for (const entry of Object.keys(pkg.exports)) {
             const specifier = pkg.name + entry.slice(1)
@@ -52,8 +52,8 @@ jobs:
           NODE
           for fixture in smoke.mts smoke.cts; do
             cat > "$fixture" <<'TS'
-          import { LOTUS_V2_REGTEST } from '@frank/nakamoto/lotus-v2'
-          import { isSec1PublicKey } from '@frank/nakamoto/keys'
+          import { LOTUS_V2_REGTEST } from '@givelotus/nakamoto/lotus-v2'
+          import { isSec1PublicKey } from '@givelotus/nakamoto/keys'
           const chainId: string = LOTUS_V2_REGTEST.chainId
           const valid: boolean = isSec1PublicKey(new Uint8Array(33))
           console.log(chainId, valid)
@@ -63,5 +63,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: nakamoto-sdk
-          path: sdk/typescript/nakamoto/frank-nakamoto-*.tgz
+          path: sdk/typescript/nakamoto/givelotus-nakamoto-*.tgz
           if-no-files-found: error
