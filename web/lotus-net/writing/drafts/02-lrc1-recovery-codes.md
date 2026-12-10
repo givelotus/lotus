@@ -1,41 +1,25 @@
 # Lotus Recovery Codes (LRC-1): Why 12-Word Seeds Fail, and Why Cardboard-Wheel Recovery Is Pointless
 
-If you lose your phone and have to restore from paper, one misread character shouldn't silently drop you into an empty wallet. That's the real test of a backup format. Cryptography mailing lists are the easy part.
+Most people holding crypto never think much about wallet recovery until their phone dies and they are sitting at a table with a scrap of paper at midnight. That is the real test of a backup format. If one misread character drops you into an empty wallet with no warning, the format failed its only job. Back in 2013, 12- and 24-word BIP-39 seed phrases were a huge step up from copying raw hex by hand. Unfortunately, they still leave ordinary users exposed to two brutal failure modes more than a decade later.
 
-For over a decade, crypto defaulted to 12- or 24-word BIP-39 seed phrases. They were a real step forward in 2013, yet they still carry two brutal flaws.
+First, the checksum is way too thin. A 12-word phrase only includes a 4-bit checksum, so roughly 1 in 16 random transcription mistakes passes validation anyway. Even a 24-word phrase only gives you 8 bits, or 1 in 256. When a mistyped word passes that check, the wallet stays silent. Instead of flagging your handwriting, it quietly derives a brand-new empty account and leaves you staring at a zero balance, convinced somebody drained your savings. Second, keeping your whole wallet on one sheet of paper is an all-or-nothing gamble. A house fire destroys your only copy in minutes, while one quick phone photo over your shoulder hands your balance to whoever snapped it. Forcing people to pick between losing everything to a flood and losing everything to a thief is just bad engineering.
 
-First, the checksum is paper-thin. A 12-word phrase carries only a 4-bit checksum, so roughly 1 in 16 random transcription mistakes passes validation anyway. Even a 24-word phrase gives you only 8 bits, or 1 in 256. When a bad word passes the check, the wallet doesn't warn you. It quietly derives a brand-new empty account and leaves you staring at a zero balance, convinced you were robbed.
+## Keep the Math, Throw Away the Cardboard Wheel
 
-One sheet of paper is also all-or-nothing: a house fire wipes it out, and one quick phone photo hands your entire balance to whoever snapped it.
+A few years ago, parts of the Bitcoin world pushed a threshold backup scheme built around recovering a raw master key *by hand on paper*, using a printed cardboard wheel and no computer. That workflow is *completely pointless*. Nobody is going to sit down with a pencil and compute finite-field polynomial interpolation on cardboard. You already have a phone or a laptop in front of you during recovery, because you need a computer to broadcast a transaction to the network anyway.
 
-## Keep the Math. Throw Away the Cardboard Wheel.
-
-More recently, parts of the Bitcoin world pushed a threshold backup scheme marketed around recovering a raw master key *by hand on paper*, using a printed cardboard wheel and zero computers.
-
-Let's call that workflow what it is: **completely pointless.**
-
-No actual human being is going to sit down with a pencil and do finite-field polynomial interpolation on cardboard. You already have a phone or laptop in front of you during wallet recovery, since you need a device to broadcast a transaction anyway.
-
-The underlying finite-field math over GF(32) and long BCH error-detecting codes is solid engineering when it runs in software. Turning it into a parlor trick for cardboard wheels distracts from what real software wallets actually need: an authenticated payload that catches corrupted reconstructions, plus generation IDs so rotated share sets never mix.
-
-We kept the strong math and threw away the parlor trick.
+However, the math underneath (finite-field arithmetic over GF(32) paired with long BCH error-detecting codes) is rock-solid once it runs in software. Turning good coding theory into a parlor trick for cardboard wheels distracts from what real software wallets need: an authenticated payload that catches corrupted reconstructions immediately, plus generation IDs so rotated share sets never mix together. We kept the strong math and threw away the cardboard wheel.
 
 ## What Lotus Recovery Codes (LRC-1) Actually Fix
 
-We built **Lotus Recovery Code (`LRC-1`)** for the person at that kitchen table at midnight. The open-source library is published as a zero-dependency package on npm ([`@givelotus/recovery-code`](https://www.npmjs.com/package/@givelotus/recovery-code)), alongside native Dart and Rust implementations.
+We built **Lotus Recovery Code (`LRC-1`)** for that tired person at the kitchen table trying to get their savings back. The open-source library is published as a zero-dependency npm package ([`@givelotus/recovery-code`](https://www.npmjs.com/package/@givelotus/recovery-code)), alongside native Dart and Rust implementations. LRC-1 uses the 32-character Bech32 alphabet, which drops `1`, `b`, `i`, and `o` so messy handwriting is harder to misread. Because the alphabet is case-insensitive, `0` cannot be confused with `O`, and `l` cannot be confused with `1` or `I`. Every code includes a 15-symbol (75-bit) BCH checksum plus a 256-bit validation tag computed with SHA-256 and bound to your master root. If you misread a letter or combine mismatched shares, the wallet rejects the input right away instead of opening an empty account and giving you a heart attack.
 
-LRC-1 uses the 32-character Bech32 alphabet, which drops `1`, `b`, `i`, and `o`. It's case-insensitive, so `0` can't be confused with `O`, and `l` can't be confused with `1` or `I`. Every code includes a 15-symbol (75-bit) BCH checksum plus a 256-bit validation tag computed with SHA-256 and bound to your master root. If you misread a character or combine mismatched shares, the wallet rejects the input on the spot instead of silently opening an empty account.
+I also do not think splitting a backup should send anyone hunting for a sketchy third-party tool, so LRC-1 builds M-of-N **Recovery Shares** straight into the format. You can split a wallet into 2-of-3 shares by keeping two physical copies in separate places and storing the third in your encrypted password manager. Any two shares recover your funds. Meanwhile, one stolen share (even if your cloud vault is breached) reveals mathematically *zero* bits of your key. Because people rotate backups over the years and forget to shred old copies tucked in a desk drawer, each new LRC-1 split assigns a fresh 4-character ID to that generation of shares. Your wallet detects which shares belong together instead of failing mysteriously when an old sheet gets mixed with a new one.
 
-Splitting a backup shouldn't require hunting down a sketchy third-party tool, so LRC-1 builds M-of-N **Recovery Shares** straight into the format. You can split your wallet into 2-of-3 shares, keeping two physical copies in separate places and the third in your encrypted password manager. Any two recover everything, while a stolen share (even if your cloud vault is breached) reveals mathematically zero bits of your key.
-
-Real life is messy. People rotate backups over years and forget to shred old copies. Each new LRC-1 split assigns a fresh 4-character ID to that generation of shares, so your wallet detects which shares belong together instead of failing mysteriously when an old share gets mixed with a new one.
-
-There's one honest trade-off, and we shouldn't hide it: a full LRC-1 code is 127 characters long. Typing 127 characters by hand takes longer than typing 12 English words. In normal use you scan a printed QR code or paste from a vault, falling back to typing only when paper is all that's left. When you *do* have to type under stress, those extra characters give you a guarantee that 12 words never could: one typo triggers an immediate error instead of lying to you about your balance.
+There is one honest trade-off here, and I would rather state it plainly: a full LRC-1 code is 127 characters long. Typing 127 characters by hand takes longer than typing 12 English words. In normal use, you scan a printed QR code or paste from a password vault, falling back to hand-typing only when paper is all you have left. When you *do* have to type under stress, though, those extra characters give you a guarantee that 12 words never could: one typo triggers an immediate error instead of lying to you about your balance.
 
 ## Not Locked to Lotus
 
-LRC-1 protects any 32-byte master root inside a 64-byte authenticated payload. It has no dependency on Lotus addresses or Lotus cryptography, so you can back up a Lotus, Bitcoin, Ethereum, or Solana wallet with the exact same library.
+LRC-1 protects any 32-byte master root inside a 64-byte authenticated payload, with no dependency on Lotus addresses or Lotus cryptography. You can back up a Lotus, Bitcoin, Ethereum, or Solana wallet with the exact same library.
 
-Good security engineering means building a backup system that a tired parent can use without losing their savings on the worst day of their life. Nothing more.
-
-*Read the specification at [lotus.net/developers/specs/recovery-codes/](https://lotus.net/developers/specs/recovery-codes/) or install `@givelotus/recovery-code` from npm.*
+Self-custody will never be effortless, and no backup format can rescue someone who loses every copy they made. However, we *can* stop building wallets that punish ordinary people for one misread letter on the worst day of their life. If you build wallets or care about safer self-custody, read the [LRC-1 specification](https://lotus.net/developers/specs/recovery-codes/) and try [`@givelotus/recovery-code`](https://www.npmjs.com/package/@givelotus/recovery-code) in your own projects. I would love to see better recovery formats become the norm across crypto.
