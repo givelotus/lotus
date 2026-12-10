@@ -3,7 +3,7 @@ WORKDIR /app/wallets/vase-web
 
 COPY sdk/typescript /app/sdk/typescript
 COPY --chmod=0644 wallets/vase-web/package.json wallets/vase-web/package-lock.json ./
-RUN npm ci --include=dev --ignore-scripts
+RUN npm --prefix /app/sdk/typescript/chronik-client ci --omit=dev --ignore-scripts && npm ci --include=dev --ignore-scripts
 
 COPY --chmod=0644 wallets/vase-web/scripts/live-server.mjs wallets/vase-web/scripts/lab-node.mjs wallets/vase-web/scripts/loopback-node-fetch.mjs wallets/vase-web/scripts/private-node-relay.mjs wallets/vase-web/scripts/shared-account-proxy.mjs wallets/vase-web/scripts/branch-query.mjs wallets/vase-web/scripts/chronik-ws-proxy.mjs wallets/vase-web/scripts/mining-proxy.mjs ./scripts/
 COPY --chmod=0644 wallets/vase-web/src/connect-check.js wallets/vase-web/src/testnet-review-profile.js wallets/vase-web/src/payment-intent.js wallets/vase-web/src/live-amount.js ./src/
@@ -21,7 +21,7 @@ RUN chmod 0755 /app /app/wallets /app/wallets/vase-web scripts src \
     && chmod -R a+rX /app/sdk
 USER node
 RUN node --check scripts/live-server.mjs && node --check scripts/lab-node.mjs \
-    && node --check scripts/shared-account-proxy.mjs && node --check scripts/branch-query.mjs && node --check scripts/private-node-relay.mjs && node --check scripts/chronik-ws-proxy.mjs && node --check scripts/mining-proxy.mjs && node -e "import('./scripts/mining-proxy.mjs')" && test -r dist-live/index.html
+    && node --check scripts/shared-account-proxy.mjs && node --check scripts/branch-query.mjs && node --check scripts/private-node-relay.mjs && node --check scripts/chronik-ws-proxy.mjs && node --check scripts/mining-proxy.mjs && node -e "import('./scripts/mining-proxy.mjs'); import('./scripts/lab-node.mjs')" && test -r dist-live/index.html
 EXPOSE 8080
 CMD ["node", "scripts/live-server.mjs"]
 
