@@ -15,12 +15,20 @@ const explorerUrl = computed(() => config.publicExplorer || 'https://explorer.lo
 
 // Winter Solstice mainnet launch: 2026-12-21T20:50:00Z (Unix 1797886200)
 const SOLSTICE_LAUNCH_MS = 1797886200 * 1000
-const solsticeParts = ref(null)
+const solsticeParts = ref({ d: '--', h: '--', m: '--', s: '--' })
+const solsticeLaunched = ref(false)
+const launchBannerLines = computed(() => {
+  const raw = t('home.hero.launchBanner')
+  const sep = ' · '
+  const idx = raw.lastIndexOf(sep)
+  if (idx === -1) return { primary: raw, secondary: '' }
+  return { primary: raw.slice(0, idx), secondary: raw.slice(idx + sep.length) }
+})
 let solsticeTimer = null
 function updateSolsticeCountdown() {
   const diff = SOLSTICE_LAUNCH_MS - Date.now()
   if (diff <= 0) {
-    solsticeParts.value = null
+    solsticeLaunched.value = true
     if (solsticeTimer) {
       clearInterval(solsticeTimer)
       solsticeTimer = null
@@ -144,11 +152,14 @@ useSeoMeta({
       <div class="hero-stage">
         <div class="hero-text">
           <div class="solstice-banner">
-            <p class="solstice-banner__text">
+            <div class="solstice-banner__head">
               <span class="solstice-banner__dot" aria-hidden="true" />
-              <span>{{ t('home.hero.launchBanner') }}</span>
-            </p>
-            <div v-if="solsticeParts" class="solstice-countdown" aria-live="off">
+              <div class="solstice-banner__lines">
+                <p class="solstice-banner__primary">{{ launchBannerLines.primary }}</p>
+                <p v-if="launchBannerLines.secondary" class="solstice-banner__secondary">{{ launchBannerLines.secondary }}</p>
+              </div>
+            </div>
+            <div v-if="!solsticeLaunched" class="solstice-countdown" aria-live="off">
               <span class="solstice-unit"><strong>{{ solsticeParts.d }}</strong>d</span>
               <span class="solstice-sep" aria-hidden="true">:</span>
               <span class="solstice-unit"><strong>{{ solsticeParts.h }}</strong>h</span>
@@ -395,15 +406,32 @@ useSeoMeta({
   max-width: 100%;
 }
 
-.solstice-banner__text {
+.solstice-banner__head {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
+}
+
+.solstice-banner__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.solstice-banner__primary {
   margin: 0;
   color: #3d184d;
-  font-size: 0.84rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.solstice-banner__secondary {
+  margin: 0;
+  color: #6b5571;
+  font-size: 0.82rem;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.35;
 }
 
 .solstice-banner__dot {
@@ -427,6 +455,8 @@ useSeoMeta({
   display: inline-flex;
   align-items: baseline;
   gap: 0.1rem;
+  min-width: 2.35rem;
+  justify-content: center;
   padding: 0.18rem 0.45rem;
   border-radius: 0.45rem;
   border: 1px solid #dec9e6;
