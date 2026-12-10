@@ -130,12 +130,14 @@ useSeoMeta({
               class="button"
               :to="lp('/wallets/#vase')"
             >{{ t('home.lenses.global.primaryCta') }}</NuxtLink>
-            <NuxtLink
+            <a
               v-else
               class="button"
-              :to="lp('/tour/')"
-            >{{ t('home.hero.ctaTour') }}</NuxtLink>
-            <a class="text-cta" :href="vaseMineUrl" target="_blank" rel="noopener noreferrer">{{ t('home.hero.ctaMineVase') }}</a>
+              :href="vaseMineUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+            >{{ t('home.closing.ctaMine') }}</a>
+            <NuxtLink class="text-cta" :to="lp('/tour/')">{{ t('home.hero.ctaTour') }}</NuxtLink>
           </div>
         </div>
         <div class="hero-brand-art" aria-hidden="true">
@@ -184,8 +186,8 @@ useSeoMeta({
         <strong>{{ t('home.whatComes.joinLine') }}</strong>
       </p>
       <div class="actions what-comes-actions">
-        <NuxtLink class="button" :to="lp('/tour/')">{{ t('home.hero.ctaTour') }}</NuxtLink>
-        <a class="secondary-cta" :href="vaseMineUrl" target="_blank" rel="noopener noreferrer">{{ t('home.hero.ctaMineVase') }}</a>
+        <a class="button" :href="vaseMineUrl" target="_blank" rel="noopener noreferrer">{{ t('home.closing.ctaMine') }}</a>
+        <NuxtLink class="text-cta" :to="lp('/tour/')">{{ t('home.hero.ctaTour') }}</NuxtLink>
       </div>
       <figure class="historical-quote">
         <blockquote>“{{ t(`home.quotes.${currentLensMeta.closingQuote.key}.text`) }}”</blockquote>
@@ -306,7 +308,7 @@ useSeoMeta({
           <h3>{{ t('home.bridge.try.title') }}</h3>
           <p>{{ t('home.bridge.try.body') }}</p>
           <div class="bridge-links">
-            <NuxtLink class="button" :to="lp('/get-started/')">{{ t('home.bridge.try.ctaStart') }}</NuxtLink>
+            <NuxtLink class="text-cta" :to="lp('/get-started/')">{{ t('home.bridge.try.ctaStart') }} →</NuxtLink>
             <NuxtLink :to="lp('/downloads/')">{{ t('home.resources.downloads') }}</NuxtLink>
           </div>
         </article>
@@ -315,7 +317,7 @@ useSeoMeta({
           <h3>{{ t('home.bridge.build.title') }}</h3>
           <p>{{ t('home.bridge.build.body') }}</p>
           <div class="bridge-links">
-            <NuxtLink class="secondary-cta" :to="lp('/developers/')">{{ t('home.bridge.build.ctaPortal') }}</NuxtLink>
+            <NuxtLink class="text-cta" :to="lp('/developers/')">{{ t('home.bridge.build.ctaPortal') }} →</NuxtLink>
             <a href="/developers/specs/">{{ t('developersPage.specs.heading') }}</a>
             <a href="https://github.com/givelotus/lotus" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
           </div>
@@ -325,7 +327,7 @@ useSeoMeta({
           <h3>{{ t('home.bridge.seed.title') }}</h3>
           <p>{{ t('home.bridge.seed.body') }}</p>
           <div class="bridge-links">
-            <NuxtLink class="secondary-cta" :to="lp('/gameplan/')">{{ t('home.bridge.seed.cta') }}</NuxtLink>
+            <NuxtLink class="text-cta" :to="lp('/gameplan/')">{{ t('home.bridge.seed.cta') }} →</NuxtLink>
             <NuxtLink :to="lp('/community/flyers/')">{{ t('home.bridge.seed.flyersCta') }}</NuxtLink>
           </div>
         </article>
@@ -334,7 +336,7 @@ useSeoMeta({
           <h3>{{ t('home.bridge.rally.title') }}</h3>
           <p>{{ t('home.bridge.rally.body') }}</p>
           <div class="bridge-links">
-            <NuxtLink class="secondary-cta" :to="lp('/community/')">{{ t('home.bridge.rally.cta') }}</NuxtLink>
+            <NuxtLink class="text-cta" :to="lp('/community/')">{{ t('home.bridge.rally.cta') }} →</NuxtLink>
             <a href="https://discord.gg/KECbh3JEmm" target="_blank" rel="noopener noreferrer">Discord ↗</a>
           </div>
         </article>

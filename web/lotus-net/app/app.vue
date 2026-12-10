@@ -412,7 +412,7 @@ const footerColumns = computed(() => [
       </LotusHeader>
       <NuxtPage />
     </div>
-    <LotusFooter v-if="!citizensApp" class="site-footer" :columns="footerColumns">
+    <LotusFooter v-if="!citizensApp" class="site-footer" :columns="footerColumns" :tagline="t('home.closing.line')">
       <template #brand>
         <NuxtLink class="brand" :to="toLocale('/')" :aria-label="t('navigation.home')">
           <img alt="Lotus" src="/assets/lotus-primary.png" width="500" height="151" />
