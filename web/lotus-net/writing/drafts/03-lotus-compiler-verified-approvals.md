@@ -1,6 +1,6 @@
 # No More Opaque Approvals: Inside the Lotus Smart-Contract Compiler (Edition 2026.3)
 
-You click "Swap" on a DeFi site. Your wallet pops up and asks you to sign a hex blob starting with `0xa9059cbb`.
+Hit Swap on almost any DeFi app and the wallet popup hands you raw hex starting with `0xa9059cbb`, expecting you to click Confirm.
 
 You cannot read what those bytes do. Neither can your wallet. You click **Confirm** anyway and hope the frontend was not compromised five minutes ago.
 
@@ -46,7 +46,7 @@ function preserve(signature: Signature)
 
 Nodes enforce that the first output preserves the vault's exact value and covenant root. Before you ever sign, Vase runs the `wallet out` block locally to verify that the transaction emits one output so no stray value leaks.
 
-What stops a compromised website from serving a fake artifact whose `wallet` checks always return true?
+If a hacked frontend tries to hand Vase a bogus artifact whose `wallet` checks always pass, two independent checks catch it before your key signs anything.
 
 First, Vase computes your balance changes straight from the raw UTXO inputs and outputs. It never relies on the website's UI or a third-party decoder. Before your key touches anything, your wallet independently shows every XPI and native token leaving your wallet, every output and token coming back to you, and the maximum network fee.
 

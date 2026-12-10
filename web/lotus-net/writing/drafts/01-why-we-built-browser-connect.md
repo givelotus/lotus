@@ -18,7 +18,7 @@ We didn't want another Lotus-only silo. From day one, we built `browser-connect/
 
 In `browser-connect/1`, a wallet extension injects nothing into the page and answers no unprompted broadcasts. Websites can't tell you own a wallet until you explicitly click **Sign in with Vase** or **Buy with Vase**.
 
-Only then does the site open a private browser `MessageChannel`. That creates a direct pipe between the page and the extension that third-party scripts on the page can't eavesdrop on.
+When you click that button, the page opens a direct browser `MessageChannel` to the extension. Ad scripts and analytics tags on the page never see the traffic.
 
 If no extension answers within a few hundred milliseconds, the SDK falls back to a plain HTTPS Universal Link. In Vase's default config, that's `xpi.cash/a` for login and `xpi.cash/s` for payment. Native mobile wallets intercept the link through OS App Links, while everyone else is routed to the web wallet. That domain isn't a session relay. It never sits in the middle of desktop traffic, and any wallet can point the fallback to its own host. You hit zero dead ends, and you never stare at a QR code on your own phone.
 

@@ -1,14 +1,12 @@
 # Lotus Recovery Codes (LRC-1): Why 12-Word Seeds Fail, and Why Cardboard-Wheel Recovery Is Pointless
 
-Your house floods. Your phone is dead. You sit at a kitchen table at midnight trying to recover your family's savings from a damp sheet of paper.
-
-That's the real test of a wallet backup standard. Cryptography mailing lists are the easy part.
+If you lose your phone and have to restore from paper, one misread character shouldn't silently drop you into an empty wallet. That's the real test of a backup format. Cryptography mailing lists are the easy part.
 
 For over a decade, crypto defaulted to 12- or 24-word BIP-39 seed phrases. They were a real step forward in 2013, yet they still carry two brutal flaws.
 
 First, the checksum is paper-thin. A 12-word phrase carries only a 4-bit checksum, so roughly 1 in 16 random transcription mistakes passes validation anyway. Even a 24-word phrase gives you only 8 bits, or 1 in 256. When a bad word passes the check, the wallet doesn't warn you. It quietly derives a brand-new empty account and leaves you staring at a zero balance, convinced you were robbed.
 
-Second, a seed phrase is all-or-nothing. One piece of paper is a point of failure in a fire and a point of theft if anyone points a phone camera at it.
+One sheet of paper is also all-or-nothing: a house fire wipes it out, and one quick phone photo hands your entire balance to whoever snapped it.
 
 ## Keep the Math. Throw Away the Cardboard Wheel.
 
@@ -16,7 +14,7 @@ More recently, parts of the Bitcoin world pushed a threshold backup scheme marke
 
 Let's call that workflow what it is: **completely pointless.**
 
-Nobody on Earth is going to sit down with a pencil at midnight and run finite-field polynomial math on cardboard. Not today, and not after an apocalypse. If you're recovering a wallet, you already have a computer or phone in front of you, because you need a device to sign and broadcast a transaction anyway.
+No actual human being is going to sit down with a pencil and do finite-field polynomial interpolation on cardboard. You already have a phone or laptop in front of you during wallet recovery, since you need a device to broadcast a transaction anyway.
 
 The underlying finite-field math over GF(32) and long BCH error-detecting codes is solid engineering when it runs in software. Turning it into a parlor trick for cardboard wheels distracts from what real software wallets actually need: an authenticated payload that catches corrupted reconstructions, plus generation IDs so rotated share sets never mix.
 

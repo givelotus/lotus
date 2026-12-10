@@ -1,8 +1,6 @@
 # Snowstorm: Sub-Second Finality Without Surrendering Proof-of-Work
 
-Stand at a coffee counter and wait ten minutes for a blockchain payment to confirm. You will not do it twice.
-
-Crypto spent fifteen years treating that wait as a law of physics. Proof-of-Work gives you open, permissionless security where anyone with hardware can mine and no staking cartel can lock out newcomers. Yet waiting minutes for a block while wondering if a customer sent a conflicting double-spend makes everyday cash miserable. Proof-of-Stake buys fast confirmations by handing security to a committee of the largest holders forever.
+Nobody wants to stand at a coffee counter for ten minutes waiting on a block confirmation, yet crypto spent fifteen years treating that wait as a law of physics. Proof-of-Work gives you open, permissionless security where anyone with hardware can mine and no staking cartel can lock out newcomers. Yet waiting minutes for a block while wondering if a customer sent a conflicting double-spend makes everyday cash miserable. Proof-of-Stake buys fast confirmations by handing security to a committee of the largest holders forever.
 
 Most hybrid designs try to bolt both together and pretend both are in charge. That breaks immediately. **When you run two consensus algorithms, only one can be the final decider.**
 
@@ -24,7 +22,7 @@ The only thing nodes need to coordinate is **closing the boundary cut** of an ep
 
 Older set-reconciliation protocols hit one of two walls. Fixed-capacity sketches (like IBLT, PinSketch, Graphene, and Erlay) run pairwise between two nodes and fall off a decoding cliff the moment two mempools differ by more than the sketch can hold. Interactive prefix-tree walks avoid that cliff, then burn five or more round trips across the wide-area network.
 
-Snowstorm streams compact mathematical summaries across multiple peers in parallel. Each 913-byte miniblock holds 32 algebraic BCH cells (28 bytes each, computed over a 64-bit finite field). Acting as a rateless fountain, a node keeps pulling small, independent summaries from several neighbors until every missing transaction resolves.
+Instead of waiting on one neighbor at a time, Snowstorm streams 913-byte miniblocks from several peers at once. Each frame packs 32 algebraic BCH cells (28 bytes apiece over a 64-bit finite field), working like a rateless fountain so a node keeps pulling tiny independent frames until every missing transaction pops out.
 
 Because every node streams independent 32-cell partitions across multiple peers simultaneously, recovery stays resilient. Nodes avoid per-neighbor delta state and fixed capacity cliffs, and if one peer stalls, recovery keeps pulling from healthy neighbors.
 

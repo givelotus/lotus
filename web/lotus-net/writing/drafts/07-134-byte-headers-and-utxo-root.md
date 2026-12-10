@@ -50,7 +50,7 @@ Mining hardware is a temporary layer. Header verification is permanent. We optim
 
 ## `UtxoRoot` and Chain History Inside `state_root`
 
-Inside `state_root`, every block seals a prefix-compressed `UtxoRoot` alongside the chain's historical frontier.
+Every block's `state_root` commits to two structures at once: the prefix-compressed `UtxoRoot` and the chain's historical header frontier.
 
 Every spendable coin in existence lives inside `UtxoRoot`. Provably unspendable burn outputs (`IS_BURN`) never enter the tree and occupy no state forever. A block's coinbase outputs enter `UtxoRoot` on the next block (`h + 1`). That one-block pipeline lets miners compute `UtxoRoot` for a candidate block before finalizing their coinbase payout.
 

@@ -34,8 +34,6 @@ In Vase, an `open-handle/1` record resolves to a **Type-2 stealth code** (`xpi1z
 
 ## One Handle Across Chains
 
-`open-handle/1` is not a Lotus walled garden. One signed handle record can publish payment destinations across multiple chains, so your human-readable name can outlive any wallet or network.
-
-Sending money to a friend should work like sending an email. It should not mean renting your name from a speculator or trusting a company not to freeze your username.
+`open-handle/1` is not a Lotus walled garden. One signed handle record can publish payment destinations across multiple chains, so your name outlives any wallet, registrar, or company without paying rent to a squatter.
 
 *Try handles live in [Vase Wallet](https://wallet.lotus.net/) or inspect the protocol docs at [lotus.net/developers/](https://lotus.net/developers/).*
