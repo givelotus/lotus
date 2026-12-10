@@ -6,6 +6,8 @@ When Bitcoin came along, it offered a second answer: a fixed-cap halving schedul
 
 ## Proof-of-Work Cannot Be Faked
 
+> Fake accounts are cheap. Proof-of-Work is different, because nobody can fake it without burning real electricity on real silicon.
+
 Fake accounts are cheap. Wash-trading on an exchange or bribing a price oracle is cheap too. Proof-of-Work is fundamentally different, because nobody can fake it without burning real electricity on real silicon. When more people want to hold and spend Lotus, XPI becomes more valuable, so miners can profitably bring more hardware online; as they do, the network raises difficulty and per-block work climbs. When demand cools off, marginal miners unplug their rigs and difficulty drops back down.
 
 Now, mining work is not a perfect mirror of demand, and it's worth saying *why* up front. Hardware gets faster every couple of years, so a new chip generation can push total hashpower up even when real-world demand is sitting completely flat. Lotus accounts for that right inside the issuance curve. Instead of paying out on raw difficulty, the protocol compares current per-block work against a rolling two-year average (524,288 blocks at two-minute intervals). Steady silicon improvements fold into that rolling baseline over time, so what actually moves issuance is a surge or drop in mining work *relative* to the two-year trend.

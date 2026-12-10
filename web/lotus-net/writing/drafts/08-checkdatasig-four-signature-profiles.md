@@ -21,6 +21,8 @@ Ed25519 (`2`) has a notorious history of splitting consensus on other chains bec
 
 ## Why Put Multiple Curves in Consensus?
 
+> People do not throw away their hardware just to match your blockchain. They simply fall back to custodial 2FA servers and trusted bridges.
+
 Minimalists reasonably ask why a Layer 1 VM should carry four signature profiles instead of one, especially NIST `P-256`. I take that objection seriously, because every extra profile adds another verifier we have to audit and test against independent edge-case vectors. That is *why* everyday Lotus spending stays on Schnorr alone, why `P-256` is strictly an opt-in co-signer for hardware enclaves, and why every profile locks down one canonical byte encoding.
 
 However, refusing to support hardware enclaves does not magically convince every phone manufacturer and bank HSM to adopt `secp256k1` Schnorr. In practice, it just pushes users onto custodial cloud 2FA or brittle custom elliptic-curve scripts, and putting four strict verifiers in consensus is smaller, faster, and safer than either of those outcomes.

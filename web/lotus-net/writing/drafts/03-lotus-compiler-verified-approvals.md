@@ -14,6 +14,8 @@ Because Lotus is UTXO-based and statically bounded, there is no runtime "out of 
 
 ## Design by Contract: On-Chain Rules and Wallet Rules
 
+> Opaque transaction approvals are what happen when smart-contract compilers stop one layer short of the wallet.
+
 In **Edition `2026.3`**, we brought D-style **Design by Contract** straight into the Lotus language, splitting contract guarantees into consensus checks and wallet checks. Consensus checks (`invariant`, `in`, and `out`) are preconditions, postconditions, and contract-wide rules compiled into on-chain bytecode so nodes enforce them on every spend. Wallet checks (`wallet invariant`, `wallet in`, and `wallet out`) cost zero bytes of block space. Instead, the compiler puts them into a deterministic `artifact.semantics` section (`lotus/contract-semantics/1`) with compiled VM bytecode and a structured intermediate representation. Take this time-locked custody vault, which separates both layers in source:
 
 ```lotus
