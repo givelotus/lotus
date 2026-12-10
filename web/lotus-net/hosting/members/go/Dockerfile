@@ -8,6 +8,7 @@ COPY web/lotus-net/hosting/members/go/*.go ./
 COPY web/lotus-net/hosting/members/go/backup_schema.sql ./
 COPY web/lotus-net/hosting/members/go/migrations/ ./migrations/
 COPY web/lotus-net/hosting/members/go/internal/ ./internal/
+COPY web/lotus-net/hosting/members/go/chronikpb/ ./chronikpb/
 COPY web/lotus-net/hosting/members/go/cmd/resend-relay/ ./cmd/resend-relay/
 RUN CGO_ENABLED=0 go build -trimpath -o /out/citizens . \
     && CGO_ENABLED=0 go build -trimpath -o /out/citizens-resend-relay ./cmd/resend-relay
