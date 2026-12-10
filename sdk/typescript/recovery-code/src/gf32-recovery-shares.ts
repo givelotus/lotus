@@ -1,4 +1,4 @@
-import { sha256 } from './sha256.ts'
+import { sha256 } from '@noble/hashes/sha256.js'
 
 const SECRET_INDEX = 's'
 const LONG_CHECKSUM_LENGTH = 15
@@ -28,7 +28,7 @@ const TYPED_ARRAY_TAG_GETTER = Object.getOwnPropertyDescriptor(
 )?.get
 const UINT8_ARRAY_SET = Uint8Array.prototype.set
 
-export type RecoveryCodeErrorCode =
+export type Codex32ErrorCode =
   | 'bad-format'
   | 'bad-checksum'
   | 'unsupported-length'
@@ -39,22 +39,31 @@ export type RecoveryCodeErrorCode =
   | 'wrong-share-count'
   | 'duplicate-share'
   | 'inconsistent-share'
-  | 'conflicting-wallets'
   | 'rng-failed'
 
-export type RecoveryShareErrorCode = RecoveryCodeErrorCode
+export type RecoveryCodeErrorCode = Codex32ErrorCode | 'conflicting-wallets'
+
+export type RecoveryShareErrorCode = Codex32ErrorCode
+
+export interface Codex32Error {
+  readonly code: Codex32ErrorCode
+}
 
 export interface RecoveryCodeError {
   readonly code: RecoveryCodeErrorCode
 }
 
-export type RecoveryShareError = RecoveryCodeError
+export type RecoveryShareError = Codex32Error
+
+export type Codex32Result<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: Codex32Error }
 
 export type RecoveryCodeResult<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: RecoveryCodeError }
 
-export type RecoveryShareResult<T> = RecoveryCodeResult<T>
+export type RecoveryShareResult<T> = Codex32Result<T>
 
 /** Share index and GF(32) symbol payload used by threshold interpolation. */
 export interface RecoveryShareMetadata {
@@ -71,10 +80,10 @@ export interface SplitGf32SymbolsInput {
 
 export type SplitRecoverySharesInput = SplitGf32SymbolsInput
 
-/** Alphabet and GF(32) primitives for Lotus Recovery Code (LRC-1) shares. */
+/** Alphabet and GF(32) primitives for BIP-93 Codex32 and Lotus Recovery Code (LRC-1) shares. */
 export const GF32_ALPHABET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
 
-function fail<T>(code: RecoveryCodeErrorCode): RecoveryCodeResult<T> {
+function fail<T>(code: Codex32ErrorCode): Codex32Result<T> {
   return { ok: false, error: { code } }
 }
 
@@ -155,7 +164,7 @@ function evaluate(coefficients: readonly number[], x: number): number {
 function snapshotExactBytes(
   value: unknown,
   expectedLength: number,
-): RecoveryCodeResult<Uint8Array> {
+): Codex32Result<Uint8Array> {
   try {
     if (
       typeof TYPED_ARRAY_LENGTH_GETTER !== 'function' ||
@@ -188,7 +197,7 @@ function expandBchHrp(hrp: string): number[] {
 export function interpolateGf32Symbols(
   shares: readonly RecoveryShareMetadata[],
   targetIndex: string,
-): RecoveryCodeResult<Uint8Array> {
+): Codex32Result<Uint8Array> {
   let xs: number[]
   let rows: Uint8Array[]
   try {
@@ -232,33 +241,36 @@ export function interpolateGf32Symbols(
   return { ok: true, value: output }
 }
 
-/** Construct Frank's v1 64-byte R || validation payload. */
+/** Construct frozen v1 64-byte R || SHA-256("frank/master-validation/v1" || 0x00 || R) payload. */
 export function createMasterPayload(
   root: Uint8Array,
-): RecoveryCodeResult<Uint8Array> {
+): Codex32Result<Uint8Array> {
   const snapshot = snapshotExactBytes(root, MASTER_ROOT_LENGTH)
   if (!snapshot.ok) return snapshot
   const ownedRoot = snapshot.value
   const preimage = new Uint8Array(
     MASTER_VALIDATION_PREFIX.length + 1 + MASTER_ROOT_LENGTH,
   )
+  let digest: Uint8Array | undefined
   try {
     preimage.set(MASTER_VALIDATION_PREFIX)
     preimage.set(ownedRoot, MASTER_VALIDATION_PREFIX.length + 1)
+    digest = sha256(preimage)
     const payload = new Uint8Array(MASTER_PAYLOAD_LENGTH)
     payload.set(ownedRoot)
-    payload.set(sha256(preimage), MASTER_ROOT_LENGTH)
+    payload.set(digest, MASTER_ROOT_LENGTH)
     return { ok: true, value: payload }
   } finally {
     ownedRoot.fill(0)
     preimage.fill(0)
+    digest?.fill(0)
   }
 }
 
-/** Validate Frank's v1 master payload and return an owned root copy. */
+/** Validate frozen v1 master payload and return an owned 32-byte root copy. */
 export function validateMasterPayload(
   payload: Uint8Array,
-): RecoveryCodeResult<Uint8Array> {
+): Codex32Result<Uint8Array> {
   const snapshot = snapshotExactBytes(payload, MASTER_PAYLOAD_LENGTH)
   if (!snapshot.ok) return snapshot
   const owned = snapshot.value
@@ -327,7 +339,7 @@ export function verifyLongBchChecksum(
 /** Split application-owned symbols in one polynomial pass; caller owns returned rows. */
 export function splitGf32Symbols(
   input: SplitGf32SymbolsInput,
-): RecoveryCodeResult<readonly Uint8Array[]> {
+): Codex32Result<readonly Uint8Array[]> {
   const { payload, threshold, indices, randomBytes } = input
   if (!(payload instanceof Uint8Array) || payload.some(value => value > 31))
     return fail('bad-format')
@@ -382,7 +394,7 @@ export function splitGf32Symbols(
 /** Explicit alias for `splitGf32Symbols` in recovery-share callers. */
 export function splitRecoveryShares(
   input: SplitRecoverySharesInput,
-): RecoveryCodeResult<readonly Uint8Array[]> {
+): Codex32Result<readonly Uint8Array[]> {
   return splitGf32Symbols(input)
 }
 
@@ -390,7 +402,7 @@ export function splitRecoveryShares(
 export function combineRecoveryShares(
   shares: readonly RecoveryShareMetadata[],
   targetIndex: string = SECRET_INDEX,
-): RecoveryCodeResult<Uint8Array> {
+): Codex32Result<Uint8Array> {
   return interpolateGf32Symbols(shares, targetIndex)
 }
 
@@ -402,7 +414,7 @@ export function bytesToGf32Symbols(bytes: Uint8Array): Uint8Array {
 export function gf32SymbolsToBytes(
   symbols: Uint8Array,
   byteLength: number,
-): RecoveryCodeResult<Uint8Array> {
+): Codex32Result<Uint8Array> {
   if (
     !(symbols instanceof Uint8Array) ||
     !Number.isSafeInteger(byteLength) ||
