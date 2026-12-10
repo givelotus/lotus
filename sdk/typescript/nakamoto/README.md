@@ -1,4 +1,4 @@
-# @frank/nakamoto
+# @givelotus/nakamoto
 
 Typed chain library for BTC, BCH, XEC, XPI, DOGE, LTC, and Lotus v2 (regtest and the commissioned temporary testnet).
 Consensus bytes follow those chains. The public API does not follow bitcore-lib. Lotus owns this SDK. Browser-safe: the public modules do not use Node
@@ -52,13 +52,18 @@ checksum verification.
 
 ## Public entry points
 
-`package.json` `exports` is the surface. Import `@frank/nakamoto` (which
+`package.json` `exports` is the surface. Import `@givelotus/nakamoto` (which
 exports `BTC_*`, `BCH_*`, `XEC_*`, `XPI_*`, `DOGE_MAINNET`, `DOGE_TESTNET`,
 `LTC_MAINNET`, `LTC_TESTNET`, `CHAINS`, and `getChain`) or a dedicated chain
 entry (`./btc`, `./bch`, `./xec`, `./xpi`). Feature entries include `./keys`,
 `./hd`, `./sign`, `./transaction`, `./script`, `./address`, `./block`,
-`./curve`, and `./lotus-v2` (`LOTUS_V2_REGTEST`, `LOTUS_V2_TESTNET` and the Lotus v2 objects).
-`src/index.ts` re-exports that surface. Built files live under `dist/`.
+`./curve`, and `./lotus-v2` (`LOTUS_V2_REGTEST`, `LOTUS_V2_TESTNET`,
+`lotusV2TestnetDescriptor`, Lotus v2 typed/raw HRP address codecs,
+`lotus-chain-bound-compact-ecdsa-v1` message signing, payment codes,
+`lotus:`/`xpi:` BIP-21 payment URI parsing and formatting, and the Lotus v2
+transaction/commitment objects).
+`src/index.ts` re-exports that surface. Built files live under `dist/` (ESM)
+and `dist/cjs/` (CommonJS).
 
 ## Callers
 

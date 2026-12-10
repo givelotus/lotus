@@ -38,7 +38,7 @@ module.exports = {
       rules: { '@typescript-eslint/no-var-requires': 'off' },
     },
     {
-      files: ['scripts/**/*.mjs'],
+      files: ['scripts/**/*.mjs', 'test/**/*.mjs'],
       parserOptions: { sourceType: 'module', ecmaVersion: 2022 },
       env: { node: true, es2022: true },
     },
