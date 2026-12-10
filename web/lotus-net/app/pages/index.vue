@@ -15,12 +15,12 @@ const explorerUrl = computed(() => config.publicExplorer || 'https://explorer.lo
 
 // Winter Solstice mainnet launch: 2026-12-21T20:50:00Z (Unix 1797886200)
 const SOLSTICE_LAUNCH_MS = 1797886200 * 1000
-const solsticeCountdown = ref('')
+const solsticeParts = ref(null)
 let solsticeTimer = null
 function updateSolsticeCountdown() {
   const diff = SOLSTICE_LAUNCH_MS - Date.now()
   if (diff <= 0) {
-    solsticeCountdown.value = ''
+    solsticeParts.value = null
     if (solsticeTimer) {
       clearInterval(solsticeTimer)
       solsticeTimer = null
@@ -28,11 +28,12 @@ function updateSolsticeCountdown() {
     return
   }
   const totalSeconds = Math.floor(diff / 1000)
-  const days = Math.floor(totalSeconds / 86400)
-  const hours = String(Math.floor((totalSeconds % 86400) / 3600)).padStart(2, '0')
-  const minutes = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, '0')
-  const seconds = String(totalSeconds % 60).padStart(2, '0')
-  solsticeCountdown.value = `${days}d ${hours}h ${minutes}m ${seconds}s`
+  solsticeParts.value = {
+    d: String(Math.floor(totalSeconds / 86400)),
+    h: String(Math.floor((totalSeconds % 86400) / 3600)).padStart(2, '0'),
+    m: String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, '0'),
+    s: String(totalSeconds % 60).padStart(2, '0'),
+  }
 }
 onMounted(() => {
   updateSolsticeCountdown()
@@ -142,10 +143,21 @@ useSeoMeta({
       </div>
       <div class="hero-stage">
         <div class="hero-text">
-          <p class="solstice-pill">
-            <span>{{ t('home.hero.launchBanner') }}</span>
-            <span v-if="solsticeCountdown" class="solstice-countdown" aria-live="off">· {{ solsticeCountdown }}</span>
-          </p>
+          <div class="solstice-banner">
+            <p class="solstice-banner__text">
+              <span class="solstice-banner__dot" aria-hidden="true" />
+              <span>{{ t('home.hero.launchBanner') }}</span>
+            </p>
+            <div v-if="solsticeParts" class="solstice-countdown" aria-live="off">
+              <span class="solstice-unit"><strong>{{ solsticeParts.d }}</strong>d</span>
+              <span class="solstice-sep" aria-hidden="true">:</span>
+              <span class="solstice-unit"><strong>{{ solsticeParts.h }}</strong>h</span>
+              <span class="solstice-sep" aria-hidden="true">:</span>
+              <span class="solstice-unit"><strong>{{ solsticeParts.m }}</strong>m</span>
+              <span class="solstice-sep" aria-hidden="true">:</span>
+              <span class="solstice-unit"><strong>{{ solsticeParts.s }}</strong>s</span>
+            </div>
+          </div>
           <p class="eyebrow hero-eyebrow">{{ t(`home.lenses.${activeLens}.eyebrow`) }}</p>
           <h1>{{ t('home.hero.headingPrefix') }}<em>{{ t('home.hero.headingEmphasis') }}</em></h1>
           <p class="hero-tagline">{{ t(`home.lenses.${activeLens}.tagline`) }}</p>
@@ -369,26 +381,72 @@ useSeoMeta({
   color: var(--muted);
 }
 
-.solstice-pill {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-  margin: 0 0 0.75rem;
-  padding: 0.35rem 0.85rem;
-  border-radius: 999px;
-  border: 1px solid #d9c0e0;
-  background: #f6edf8;
-  color: #4f1d62;
+.solstice-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0.7rem 0.95rem;
+  border-radius: 0.85rem;
+  border: 1px solid #e2cfe8;
+  background: linear-gradient(135deg, #fcf9fe 0%, #f5eaf9 100%);
+  box-shadow: 0 2px 10px -4px rgba(107, 0, 128, 0.12);
+  max-width: 100%;
+}
+
+.solstice-banner__text {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  color: #3d184d;
   font-size: 0.84rem;
-  font-weight: 700;
-  line-height: 1.35;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.solstice-banner__dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: 0.34rem;
+  border-radius: 999px;
+  background: var(--purple);
+  box-shadow: 0 0 0 3px rgba(107, 0, 128, 0.16);
 }
 
 .solstice-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   font-variant-numeric: tabular-nums;
+}
+
+.solstice-unit {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.1rem;
+  padding: 0.18rem 0.45rem;
+  border-radius: 0.45rem;
+  border: 1px solid #dec9e6;
+  background: #ffffff;
+  color: #6b5571;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.solstice-unit strong {
   color: var(--purple);
+  font-size: 0.88rem;
   font-weight: 800;
+}
+
+.solstice-sep {
+  color: #b79bc2;
+  font-weight: 700;
+  font-size: 0.8rem;
 }
 
 .closing-manifesto {
