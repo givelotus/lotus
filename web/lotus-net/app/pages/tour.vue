@@ -821,7 +821,7 @@ watch(currentSlide, (idx) => {
         <input
           id="tour-s1-year"
           v-model.number="slide1Year"
-          type="range"
+          type="range" @pointerup="($event.target as HTMLInputElement)?.blur()"
           min="1971"
           max="2025"
           step="0.1"
@@ -892,7 +892,7 @@ watch(currentSlide, (idx) => {
         <input
           id="tour-s2-year"
           v-model.number="slide2Year"
-          type="range"
+          type="range" @pointerup="($event.target as HTMLInputElement)?.blur()"
           min="1995"
           max="2025"
           step="1"
@@ -1094,7 +1094,7 @@ watch(currentSlide, (idx) => {
         <input
           id="tour-s4-year"
           v-model.number="slide4Year"
-          type="range"
+          type="range" @pointerup="($event.target as HTMLInputElement)?.blur()"
           min="0"
           max="10"
           step="0.05"
@@ -1284,7 +1284,7 @@ watch(currentSlide, (idx) => {
         <input
           id="tour-s5-minority"
           v-model.number="slide5Year"
-          type="range"
+          type="range" @pointerup="($event.target as HTMLInputElement)?.blur()"
           min="2027"
           max="2087"
           step="0.25"
@@ -1384,6 +1384,42 @@ watch(currentSlide, (idx) => {
 
       <p class="tour-takeaway">{{ t("tourPage.s6.takeaway") }}</p>
     </section>
+
+    <!-- Bottom Slide Navigation Bar -->
+    <nav class="tour-bottom-nav" :aria-label="t('tourPage.chrome.progressAria')">
+      <button
+        type="button"
+        class="tour-nav-btn tour-nav-btn--back"
+        :disabled="currentSlide === 0"
+        @click="prevSlide"
+      >
+        ← {{ t("tourPage.chrome.back") }}
+      </button>
+      <button
+        v-if="currentSlide < SLIDE_IDS.length - 1"
+        type="button"
+        class="tour-nav-btn tour-nav-btn--next"
+        @click="nextSlide"
+      >
+        {{ t("tourPage.chrome.next") }} →
+      </button>
+      <a
+        v-else-if="config.publicWallet"
+        :href="`${config.publicWallet}#mine`"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="tour-nav-btn tour-nav-btn--next"
+      >
+        {{ t("navigation.mineFree") }} →
+      </a>
+      <NuxtLink
+        v-else
+        :to="canJoin ? '/citizens/' : lp('/get-started/')"
+        class="tour-nav-btn tour-nav-btn--next"
+      >
+        {{ canJoin ? t("navigation.citizens") : t("navigation.mineFree") }} →
+      </NuxtLink>
+    </nav>
 
     <!-- Keyboard / Swipe Hint -->
     <div class="tour-footer-hint">
@@ -1968,6 +2004,15 @@ watch(currentSlide, (idx) => {
   margin: 0;
   font-size: 0.92rem;
   font-weight: 700;
+}
+
+.tour-bottom-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #ece3f0;
 }
 
 .tour-footer-hint {
