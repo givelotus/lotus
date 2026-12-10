@@ -99,6 +99,7 @@ async function createQuickWalletForClaim() {
   }
 }
 const submittedId = ref(submittedReceipt(location.hash));
+const pendingMineIntent = ref(location.hash === '#mine');
 const backupError = ref('');
 const error = ref('');
 const busy = ref(false);
@@ -741,6 +742,8 @@ onBeforeUnmount(() => {
     </header>
     <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code', pair: 'Pair with another device', 'account-unlock': 'Unlock your account wallet', 'account-recover-previous': 'Recover your encrypted wallet' }[mode] || 'Opening wallet' }}</h1>
     <p v-if="pendingPaymentRequest?.source === 'intent'" class="muted">Open your wallet to review this payment.</p>
+    <p v-else-if="pendingMineIntent && mode === 'create'" class="muted" data-testid="mine-intent-notice">Create your wallet first—the browser miner opens automatically on the next screen so every XPI you mine goes straight to your own keys.</p>
+    <p v-else-if="pendingMineIntent && mode === 'unlock'" class="muted" data-testid="mine-intent-notice">Unlock your wallet to jump straight into the browser miner.</p>
     <div v-if="mode === 'unlock' && canLocalPasskey && localPasskeys.length" class="local-passkey-unlock">
       <button type="button" class="passkey-unlock-btn" data-testid="local-passkey-unlock"
         :disabled="busy || applying || accountBusy" @click="unlockWithPasskey">
@@ -779,7 +782,7 @@ onBeforeUnmount(() => {
         <input id="vase-password-confirmation" v-model="confirmation" name="local-vault-passphrase-confirmation"
           type="password" required autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true">
       </template>
-      <div class="actions" :class="{ 'unlock-actions': mode === 'unlock' }"><button :disabled="busy || applying || accountBusy">{{ { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
+      <div class="actions" :class="{ 'unlock-actions': mode === 'unlock' }"><button :disabled="busy || applying || accountBusy">{{ pendingMineIntent && mode === 'create' ? 'Create wallet & open miner' : pendingMineIntent && mode === 'unlock' ? 'Unlock & open miner' : { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
       <button v-if="['create','restore','recover'].includes(mode)" type="button" class="secondary" :disabled="busy" @click="mode = mode === 'create' ? 'restore' : 'create'; error = ''; password = confirmation = recoveryCode = ''">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button>
       <button v-if="mode === 'create'" type="button" class="text-button" :disabled="busy" @click="mode = 'recover'; error = ''; password = confirmation = ''">Use a recovery code</button>
       <button v-if="mode === 'create'" type="button" class="text-button" data-testid="onboarding-pair-device" :disabled="busy" @click="mode = 'pair'; error = ''; password = confirmation = ''">{{ isExtensionRuntime ? 'Pair with Vase web app / device' : 'Pair with another device' }}</button></div>

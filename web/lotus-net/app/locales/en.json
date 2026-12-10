@@ -143,14 +143,16 @@
       "eyebrow": "Free to join · Mine on your own computer · Zero buy-in",
       "headingPrefix": "Money is what ",
       "headingEmphasis": "we make it.",
-      "tagline": "Open, peer-to-peer digital cash that can’t be printed, frozen, or stopped.",
+      "tagline": "Turn your laptop into a money printer only you control. Open, peer-to-peer digital cash—$0 to start.",
       "missionHeading": "You haven’t failed—the system has failed you.",
-      "promise": "You work full-time, do everything right, and still find yourself worrying if you can make ends meet—while the people closest to the money printer buy up everything in sight. Our financial system itself is rigged: big finance prints and gives itself new money first—enriching themselves and their friends—while you bleed out working two jobs. The reason there will be no change is because the people who stand to lose from change have all the power. And the people who stand to gain from change have none of the power. Lotus gives us power back.",
+      "promise": "You work 40 hours a week and still check your bank app before buying groceries. The people near the money printer never do. Our financial system itself is rigged: big finance prints and gives itself new money first—enriching themselves and their friends—while you bleed out working two jobs. The reason there will be no change is because the people who stand to lose from change have all the power. And the people who stand to gain from change have none of the power. Lotus gives us power back.",
       "promise2": "Bitcoin gave us the tools to refuse an unfair economic system, but Satoshi vanished before it was complete. Instead of granting freedom, Bitcoin itself was co-opted by the financial powers who control the existing systems. Lotus finishes Satoshi’s vision—the idea that any two people should be able to transact without an intermediary, and that nobody should sit in a privileged position over how new money is created. Zero pre-mine, zero VCs, zero buy-in: you don’t need inherited wealth or Wall Street access to be early this time. The people who show up with time, attention, a computer, and willingness to actually use and build it—young people priced out of a future, and people in the Global South locked out of Western finance—are the early holders. When this tips the scales, it isn’t just “better payments”—it’s a peaceful, bottom-up generational and global wealth transfer away from the money-printer class and back to the people who actually showed up and built it. Mine your own coins on your own computer, use them with the people you trust, and build something that can’t be printed, frozen, or stopped.",
       "ctaWallet": "Vase Wallet",
       "ctaWhy": "Why Lotus?",
       "ctaDevelopers": "For Developers",
-      "ctaTour": "Take the 2-Minute Tour →"
+      "ctaTour": "Take the 2-Minute Tour →",
+      "launchBanner": "Mainnet launches Dec 21, 2026 (20:50 UTC · Winter Solstice) · Try the public testnet today",
+      "ctaMineVase": "Mine Free in Vase (~5 min) →"
     },
     "founder": {
       "role": "Founder of Lotus",
@@ -165,9 +167,9 @@
       "everyone": {
         "label": "Everyone",
         "eyebrow": "Free to join · Mine on your PC · Zero buy-in",
-        "tagline": "Open, peer-to-peer digital cash that can’t be printed, frozen, or stopped.",
+        "tagline": "Turn your laptop into a money printer only you control. Open, peer-to-peer digital cash—$0 to start.",
         "missionHeading": "You haven’t failed—the system has failed you.",
-        "promise": "You work full-time, do everything right, and still find yourself worrying if you can make ends meet—while the people closest to the money printer buy up everything in sight. Our financial system itself is rigged: big finance prints and gives itself new money first—enriching themselves and their friends—while you bleed out working two jobs. The reason there will be no change is because the people who stand to lose from change have all the power. And the people who stand to gain from change have none of the power. Lotus gives us power back.",
+        "promise": "You work 40 hours a week and still check your bank app before buying groceries. The people near the money printer never do. Our financial system itself is rigged: big finance prints and gives itself new money first—enriching themselves and their friends—while you bleed out working two jobs. The reason there will be no change is because the people who stand to lose from change have all the power. And the people who stand to gain from change have none of the power. Lotus gives us power back.",
         "promise2": "Bitcoin gave us the tools to refuse an unfair economic system, but Satoshi vanished before it was complete. Instead of granting freedom, Bitcoin itself was co-opted by the financial powers who control the existing systems. Lotus finishes Satoshi’s vision—the idea that any two people should be able to transact without an intermediary, and that nobody should sit in a privileged position over how new money is created. Zero pre-mine, zero VCs, zero buy-in: you don’t need inherited wealth or Wall Street access to be early this time. The people who show up with time, attention, a computer, and willingness to actually use and build it—young people priced out of a future, and people in the Global South locked out of Western finance—are the early holders. When this tips the scales, it isn’t just “better payments”—it’s a peaceful, bottom-up generational and global wealth transfer away from the money-printer class and back to the people who actually showed up and built it. Mine your own coins on your own computer, use them with the people you trust, and build something that can’t be printed, frozen, or stopped."
       },
       "builders": {
@@ -277,7 +279,7 @@
         "title": "A longer horizon for families, communities, and the planet",
         "body": "Debt-money forces endless credit-fueled overconsumption, disposable junk built to break, and desperate short-term extraction. Proof-of-Work anchors money to physical reality. When people stop working two jobs just to pay rent and put food on the table, families eat dinner together, build things meant to last, crime drops, never-ending debt-funded wars lose their blank check, and people actually care for clean air, water, and land."
       },
-      "joinLine": "We want you to join us—your participation is critical to accomplishing the mission."
+      "joinLine": "We don’t need a million watchers. We need the first 300 who build it. One of them could be you."
     },
     "products": {
       "heading": "Pay and talk—without gatekeepers.",
@@ -362,7 +364,7 @@
     "labs": {
       "heading": "Test the math yourself",
       "more": "Open 3-way competition lab →",
-      "intro": "Don’t take our word for it. Run three open-source economic simulations in your browser—including honest presets where Lotus fails to tip.",
+      "intro": "Don’t trust us. Run our 3 money simulations yourself. Real data from 7 countries. We even built presets where Lotus fails.",
       "credit": {
         "eyebrow": "400-Household Lab",
         "title": "Why Credit-Money Traps People in Debt",
@@ -381,6 +383,11 @@
         "body": "Start today at 0% XPI. Adjust inflation, how stubbornly people stick to habit, and how fast newcomers join to see when everyday trade flips—and when fiat holds.",
         "cta": "Run Currency Competition Lab →"
       }
+    },
+    "closing": {
+      "line": "We never ask for a dollar. No pre-mine, no VCs, no buy-in. You mine it, you hold the keys.",
+      "sub": "Mainnet launches on the Winter Solstice—December 21, 2026 at 20:50 UTC. Open Vase today to mine on the public testnet in ~5 minutes.",
+      "ctaMine": "Start Mining Free in Vase (~5 min) →"
     }
   },
   "whyLotus": {
@@ -585,7 +592,9 @@
       "nodeLink": "run a node",
       "requestReview": "Request XPI from your review account",
       "tradeLink": "Try a direct trade with your group",
-      "tradeAfter": " once your balance arrives."
+      "tradeAfter": " once your balance arrives.",
+      "ctaMineVase": "Mine in Vase (~5 min) →",
+      "vaseMineNote": "Opens Vase in your browser. Create your wallet, and the browser miner opens automatically on the next screen (or open More → Mine anytime)."
     },
     "step3": {
       "title": "Send a payment to a friend (or watch it settle)",

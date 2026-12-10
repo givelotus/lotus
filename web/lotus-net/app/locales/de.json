@@ -143,14 +143,16 @@
       "eyebrow": "Kostenlos mitmachen · Auf dem eigenen Computer minen · Null Einstiegskosten",
       "headingPrefix": "Geld ist, was ",
       "headingEmphasis": "wir daraus machen.",
-      "tagline": "Offenes Peer-to-Peer-Digitalbargeld, das nicht gedruckt, eingefroren oder gestoppt werden kann.",
+      "tagline": "Mach deinen Laptop zur Gelddruckmaschine, die nur du kontrollierst. Offenes Peer-to-Peer-Digitalbargeld — 0 € zum Start.",
       "missionHeading": "Nicht du hast versagt – das System hat versagt.",
-      "promise": "Du arbeitest Vollzeit, machst alles richtig und fragst dich trotzdem, ob das Geld bis Monatsende reicht – während diejenigen, die am nächsten an der Gelddruckmaschine sitzen, alles aufkaufen, was nicht niet- und nagelfest ist. Unser Finanzsystem selbst ist manipuliert: Die Hochfinanz druckt neues Geld und gibt es sich zuerst selbst – bereichert sich und ihre Freunde – während du dich in zwei Jobs aufreibst. Der Grund, warum sich nichts ändert, ist einfach: Diejenigen, die durch Veränderung verlieren würden, haben alle Macht. Und diejenigen, die durch Veränderung gewinnen würden, haben keinerlei Macht. Lotus gibt uns die Macht zurück.",
+      "promise": "Du arbeitest 40 Stunden pro Woche und prüfst vor dem Einkaufen trotzdem deine Banking-App. Die Leute an der Gelddruckmaschine tun das nie. Unser Finanzsystem selbst ist manipuliert: Die Hochfinanz druckt neues Geld und gibt es sich zuerst selbst – bereichert sich und ihre Freunde – während du dich in zwei Jobs aufreibst. Der Grund, warum sich nichts ändert, ist einfach: Diejenigen, die durch Veränderung verlieren würden, haben alle Macht. Und diejenigen, die durch Veränderung gewinnen würden, haben keinerlei Macht. Lotus gibt uns die Macht zurück.",
       "promise2": "Bitcoin gab uns die Werkzeuge, ein unfaires Wirtschaftssystem abzulehnen, aber Satoshi verschwand, bevor es vollendet war. Statt Freiheit zu bringen, wurde Bitcoin selbst von genau den Finanzmächten vereinnahmt, die die bestehenden Systeme kontrollieren. Lotus vollendet Satoshis Vision – die Idee, dass beliebige zwei Menschen ohne Mittelsmann handeln können und niemand eine privilegierte Stellung bei der Schöpfung neuen Geldes einnimmt. Null Pre-Mine, null VCs, kein Einstiegskapital: Diesmal brauchst du weder ererbtes Vermögen noch Zugang zur Wall Street, um früh dabei zu sein. Die Menschen, die Zeit, Aufmerksamkeit, einen Computer und die Bereitschaft mitbringen, es wirklich zu nutzen und aufzubauen – junge Menschen, denen die Zukunft unbezahlbar gemacht wurde, und Menschen im Globalen Süden, die vom westlichen Finanzsystem ausgeschlossen sind – sind die ersten Halter. Wenn das die Waage kippt, sind das nicht bloß „bessere Zahlungen“, sondern ein friedlicher, generationenübergreifender und globaler Vermögenstransfer von unten nach oben – weg von der Gelddruck-Klasse und zurück zu denen, die wirklich angepackt und es aufgebaut haben. Mine deine eigenen Coins auf deinem eigenen Computer, nutze sie mit Menschen, denen du vertraust, und baue etwas auf, das nicht gedruckt, eingefroren oder gestoppt werden kann.",
       "ctaWallet": "Vase Wallet",
       "ctaWhy": "Warum Lotus?",
       "ctaDevelopers": "Für Entwickler",
-      "ctaTour": "2-Minuten-Tour starten →"
+      "ctaTour": "2-Minuten-Tour starten →",
+      "launchBanner": "Mainnet-Start am 21. Dez. 2026 (20:50 UTC · Wintersonnenwende) · Öffentliches Testnet heute testen",
+      "ctaMineVase": "Kostenlos in Vase minen (~5 Min.) →"
     },
     "founder": {
       "role": "Gründer von Lotus",
@@ -165,9 +167,9 @@
       "everyone": {
         "label": "Alle",
         "eyebrow": "Kostenlos · Auf dem PC minen · Kein Einstiegskapital",
-        "tagline": "Offenes Peer-to-Peer-Digitalbargeld, das nicht gedruckt, eingefroren oder gestoppt werden kann.",
+        "tagline": "Mach deinen Laptop zur Gelddruckmaschine, die nur du kontrollierst. Offenes Peer-to-Peer-Digitalbargeld — 0 € zum Start.",
         "missionHeading": "Nicht du hast versagt – das System hat versagt.",
-        "promise": "Du arbeitest Vollzeit, machst alles richtig und fragst dich trotzdem, ob das Geld bis Monatsende reicht – während diejenigen, die am nächsten an der Gelddruckmaschine sitzen, alles aufkaufen, was nicht niet- und nagelfest ist. Unser Finanzsystem selbst ist manipuliert: Die Hochfinanz druckt neues Geld und gibt es sich zuerst selbst – bereichert sich und ihre Freunde – während du dich in zwei Jobs aufreibst. Der Grund, warum sich nichts ändert, ist einfach: Diejenigen, die durch Veränderung verlieren würden, haben alle Macht. Und diejenigen, die durch Veränderung gewinnen würden, haben keinerlei Macht. Lotus gibt uns die Macht zurück.",
+        "promise": "Du arbeitest 40 Stunden pro Woche und prüfst vor dem Einkaufen trotzdem deine Banking-App. Die Leute an der Gelddruckmaschine tun das nie. Unser Finanzsystem selbst ist manipuliert: Die Hochfinanz druckt neues Geld und gibt es sich zuerst selbst – bereichert sich und ihre Freunde – während du dich in zwei Jobs aufreibst. Der Grund, warum sich nichts ändert, ist einfach: Diejenigen, die durch Veränderung verlieren würden, haben alle Macht. Und diejenigen, die durch Veränderung gewinnen würden, haben keinerlei Macht. Lotus gibt uns die Macht zurück.",
         "promise2": "Bitcoin gab uns die Werkzeuge, ein unfaires Wirtschaftssystem abzulehnen, aber Satoshi verschwand, bevor es vollendet war. Statt Freiheit zu bringen, wurde Bitcoin selbst von genau den Finanzmächten vereinnahmt, die die bestehenden Systeme kontrollieren. Lotus vollendet Satoshis Vision – die Idee, dass beliebige zwei Menschen ohne Mittelsmann handeln können und niemand eine privilegierte Stellung bei der Schöpfung neuen Geldes einnimmt. Null Pre-Mine, null VCs, kein Einstiegskapital: Diesmal brauchst du weder ererbtes Vermögen noch Zugang zur Wall Street, um früh dabei zu sein. Die Menschen, die Zeit, Aufmerksamkeit, einen Computer und die Bereitschaft mitbringen, es wirklich zu nutzen und aufzubauen – junge Menschen, denen die Zukunft unbezahlbar gemacht wurde, und Menschen im Globalen Süden, die vom westlichen Finanzsystem ausgeschlossen sind – sind die ersten Halter. Wenn das die Waage kippt, sind das nicht bloß „bessere Zahlungen“, sondern ein friedlicher, generationenübergreifender und globaler Vermögenstransfer von unten nach oben – weg von der Gelddruck-Klasse und zurück zu denen, die wirklich angepackt und es aufgebaut haben. Mine deine eigenen Coins auf deinem eigenen Computer, nutze sie mit Menschen, denen du vertraust, und baue etwas auf, das nicht gedruckt, eingefroren oder gestoppt werden kann."
       },
       "builders": {
@@ -277,7 +279,7 @@
         "title": "Ein längerer Horizont für Familien, Gemeinschaften und den Planeten",
         "body": "Schuldgeld erzwingt endlosen kreditfinanzierten Überkonsum, Wegwerfware, die kaputtgehen soll, und verzweifelten Raubbau auf kurze Sicht. Proof-of-Work verankert Geld wieder in der physischen Realität. Wenn Menschen nicht mehr zwei Jobs brauchen, nur um Miete und Essen zu bezahlen, essen Familien gemeinsam zu Abend, bauen Dinge von Dauer, die Kriminalität sinkt, endlose schuldenfinanzierte Kriege verlieren ihren Blankoscheck, und Menschen kümmern sich wieder wirklich um saubere Luft, Wasser und Land."
       },
-      "joinLine": "Wir wollen, dass du dabei bist – deine Mitwirkung ist entscheidend für den Erfolg der Mission."
+      "joinLine": "Wir brauchen keine Million Zuschauer. Wir brauchen die ersten 300, die es bauen. Einer davon könntest du sein."
     },
     "products": {
       "heading": "Zahlen und sprechen – ohne Torwächter.",
@@ -362,7 +364,7 @@
     "labs": {
       "heading": "Prüfe die Mathematik selbst",
       "more": "3-Wege-Wettbewerbslabor öffnen →",
-      "intro": "Glaub uns nicht einfach aufs Wort. Starte drei Open-Source-Wirtschaftssimulationen direkt im Browser – inklusive ehrlicher Voreinstellungen, bei denen Lotus den Durchbruch verfehlt.",
+      "intro": "Vertrau uns nicht blind. Führe unsere 3 Geld-Simulationen selbst aus. Echte Daten aus 7 Ländern. Wir haben sogar Presets eingebaut, in denen Lotus scheitert.",
       "credit": {
         "eyebrow": "400-Haushalte-Labor",
         "title": "Warum Kreditgeld Menschen in Schulden fängt",
@@ -381,6 +383,11 @@
         "body": "Starte heute bei 0 % XPI. Stelle Inflation, Gewohnheitstreue und Zuzugsgeschwindigkeit neuer Nutzer ein, um zu sehen, wann der Alltagshandel kippt – und wann Fiat standhält.",
         "cta": "Wettbewerbslabor starten →"
       }
+    },
+    "closing": {
+      "line": "Wir verlangen keinen einzigen Dollar. Kein Pre-Mine, keine VCs, kein Buy-in. Du minst es, du hältst die Schlüssel.",
+      "sub": "Das Mainnet startet zur Wintersonnenwende am 21. Dezember 2026 um 20:50 UTC. Öffne heute Vase und starte in ~5 Minuten mit dem Mining im öffentlichen Testnet.",
+      "ctaMine": "Kostenlos in Vase minen (~5 Min.) →"
     }
   },
   "whyLotus": {
@@ -585,7 +592,9 @@
       "nodeLink": "einen Node betreiben",
       "requestReview": "XPI über dein Prüfkonto anfordern",
       "tradeLink": "Probiere einen direkten Tausch in deiner Gruppe aus",
-      "tradeAfter": ", sobald dein Guthaben eintrifft."
+      "tradeAfter": ", sobald dein Guthaben eintrifft.",
+      "ctaMineVase": "In Vase minen (~5 Min.) →",
+      "vaseMineNote": "Öffnet Vase im Browser. Erstelle deine Wallet, und der Browser-Miner öffnet sich automatisch auf dem nächsten Bildschirm (oder jederzeit unter Mehr → Minen)."
     },
     "step3": {
       "title": "Eine Zahlung an Freunde senden (oder beim Abschluss zusehen)",

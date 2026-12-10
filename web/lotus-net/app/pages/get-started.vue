@@ -9,6 +9,7 @@ const { t } = useI18n({ useScope: 'global' })
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 const walletUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/live.html')
+const walletMineUrl = computed(() => `${walletUrl.value}#mine`)
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 
 useHead({
@@ -59,9 +60,10 @@ useHead({
             {{ t('getStarted.step2.bodyBefore') }}<strong>{{ t('getStarted.step2.bodyCitizens') }}</strong>{{ t('getStarted.step2.bodyMiddle') }}<strong>{{ t('getStarted.step2.bodyVase') }}</strong>{{ t('getStarted.step2.bodyAfter') }}
           </p>
           <div class="step-actions">
-            <LotusButton to="/citizens/#member-mining-heading" variant="primary">{{ t('getStarted.step2.ctaSignUp') }}</LotusButton>
-            <LotusButton to="/citizens/#vase-address" variant="secondary">{{ t('getStarted.step2.ctaConnect') }}</LotusButton>
+            <LotusButton :href="walletMineUrl" external variant="primary">{{ t('getStarted.step2.ctaMineVase') }}</LotusButton>
+            <LotusButton to="/citizens/#member-mining-heading" variant="secondary">{{ t('getStarted.step2.ctaSignUp') }}</LotusButton>
           </div>
+          <p class="mine-hint">{{ t('getStarted.step2.vaseMineNote') }}</p>
           <ul class="funding-options">
             <li>
               <strong>{{ t('getStarted.step2.friendLabel') }}</strong> {{ t('getStarted.step2.friendBody') }}

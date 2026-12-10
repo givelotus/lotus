@@ -143,14 +143,16 @@
       "eyebrow": "Libreng sumali · Mag-mine sa sariling computer · Walang puhunan",
       "headingPrefix": "Ang pera ay kung ano ang ",
       "headingEmphasis": "ginagawa natin dito.",
-      "tagline": "Bukas at peer-to-peer na digital na salapi na hindi maiimprenta, hindi mapi-freeze, at hindi mapipigilan.",
+      "tagline": "Gawing sarili mong money printer ang laptop mo na ikaw lang ang may kontrol. Bukas na peer-to-peer digital cash—$0 para magsimula.",
       "missionHeading": "Hindi ikaw ang nabigo—ang sistema ang bumigo sa iyo.",
-      "promise": "Nagtatrabaho ka nang full-time, ginagawa mo nang tama ang lahat, pero nangangamba ka pa rin kung aabot ang sahod mo—habang ang mga pinakamalapit sa imprenta ng pera ang bumibili ng lahat ng makita nila. Nakadisenyong madaya ang mismong sistemang pinansyal natin: ang malalaking institusyon ang unang nag-iimprenta at kumukuha ng bagong pera—pinapayaman ang sarili at ang mga kaibigan nila—habang nauubos ka sa dalawang trabaho. Ang dahilan kung bakit walang pagbabago ay dahil nasa kamay ng mga mawawalan sa pagbabago ang lahat ng kapangyarihan. At walang kapangyarihan ang mga makikinabang sa pagbabago. Ibinabalik ng Lotus ang kapangyarihan sa atin.",
+      "promise": "Nagtatrabaho ka ng 40 oras bawat linggo pero chine-check mo pa rin ang bank app mo bago bumili ng groceries. Hindi iyon ginagawa ng mga malapit sa money printer. Nakadisenyong madaya ang mismong sistemang pinansyal natin: ang malalaking institusyon ang unang nag-iimprenta at kumukuha ng bagong pera—pinapayaman ang sarili at ang mga kaibigan nila—habang nauubos ka sa dalawang trabaho. Ang dahilan kung bakit walang pagbabago ay dahil nasa kamay ng mga mawawalan sa pagbabago ang lahat ng kapangyarihan. At walang kapangyarihan ang mga makikinabang sa pagbabago. Ibinabalik ng Lotus ang kapangyarihan sa atin.",
       "promise2": "Binigyan tayo ng Bitcoin ng kasangkapan upang tanggihan ang hindi patas na sistemang pang-ekonomiya, ngunit naglaho si Satoshi bago ito natapos. Sa halip na magdulot ng kalayaan, inangkin mismo ang Bitcoin ng mga kapangyarihang pinansyal na kumokontrol sa kasalukuyang sistema. Tinatapos ng Lotus ang pananaw ni Satoshi—ang ideya na sinumang dalawang tao ay makapagtransaksyon nang walang tagapamagitan, at walang sinuman ang may pribilehiyong posisyon sa paglikha ng bagong pera. Walang pre-mine, walang VC, walang puhunan: sa pagkakataong ito hindi mo kailangan ng minanang yaman o koneksyon sa Wall Street para mauna. Ang mga taong dumarating na may dalang oras, atensyon, computer, at kahandaang aktwal na gamitin at itayo ito—mga kabataang napagkaitan ng kinabukasan, at mga tao sa Global South na sarado sa kanluraning pananalapi—ang mga unang may hawak. Kapag bumaligtad ang timbangan, hindi lang ito “mas maayos na bayaran”—ito ay mapayapa at mula-sa-ibabang paglilipat ng yaman sa pagitan ng mga henerasyon at bansa, palayo sa uring nag-iimprenta ng pera at pabalik sa mga taong totoong kumilos at nagtayo nito. Minahin ang sarili mong barya sa sarili mong computer, gamitin ito sa mga taong pinagkakatiwalaan mo, at bumuo ng bagay na hindi maiimprenta, hindi mapi-freeze, at hindi mapipigilan.",
       "ctaWallet": "Vase Wallet",
       "ctaWhy": "Bakit Lotus?",
       "ctaDevelopers": "Para sa mga Developer",
-      "ctaTour": "Simulan ang 2-Minutong Tour →"
+      "ctaTour": "Simulan ang 2-Minutong Tour →",
+      "launchBanner": "Ilulunsad ang Mainnet sa Dis 21, 2026 (20:50 UTC · Winter Solstice) · Subukan ang pampublikong testnet ngayon",
+      "ctaMineVase": "Mag-mine nang libre sa Vase (~5 min) →"
     },
     "founder": {
       "role": "Tagapagtatag ng Lotus",
@@ -165,9 +167,9 @@
       "everyone": {
         "label": "Lahat",
         "eyebrow": "Libreng sumali · Magmina sa PC · Walang puhunan",
-        "tagline": "Bukas at peer-to-peer na digital na salapi na hindi maiimprenta, hindi mapi-freeze, at hindi mapipigilan.",
+        "tagline": "Gawing sarili mong money printer ang laptop mo na ikaw lang ang may kontrol. Bukas na peer-to-peer digital cash—$0 para magsimula.",
         "missionHeading": "Hindi ikaw ang nabigo—ang sistema ang bumigo sa iyo.",
-        "promise": "Nagtatrabaho ka nang full-time, ginagawa mo nang tama ang lahat, pero nangangamba ka pa rin kung aabot ang sahod mo—habang ang mga pinakamalapit sa imprenta ng pera ang bumibili ng lahat ng makita nila. Nakadisenyong madaya ang mismong sistemang pinansyal natin: ang malalaking institusyon ang unang nag-iimprenta at kumukuha ng bagong pera—pinapayaman ang sarili at ang mga kaibigan nila—habang nauubos ka sa dalawang trabaho. Ang dahilan kung bakit walang pagbabago ay dahil nasa kamay ng mga mawawalan sa pagbabago ang lahat ng kapangyarihan. At walang kapangyarihan ang mga makikinabang sa pagbabago. Ibinabalik ng Lotus ang kapangyarihan sa atin.",
+        "promise": "Nagtatrabaho ka ng 40 oras bawat linggo pero chine-check mo pa rin ang bank app mo bago bumili ng groceries. Hindi iyon ginagawa ng mga malapit sa money printer. Nakadisenyong madaya ang mismong sistemang pinansyal natin: ang malalaking institusyon ang unang nag-iimprenta at kumukuha ng bagong pera—pinapayaman ang sarili at ang mga kaibigan nila—habang nauubos ka sa dalawang trabaho. Ang dahilan kung bakit walang pagbabago ay dahil nasa kamay ng mga mawawalan sa pagbabago ang lahat ng kapangyarihan. At walang kapangyarihan ang mga makikinabang sa pagbabago. Ibinabalik ng Lotus ang kapangyarihan sa atin.",
         "promise2": "Binigyan tayo ng Bitcoin ng kasangkapan upang tanggihan ang hindi patas na sistemang pang-ekonomiya, ngunit naglaho si Satoshi bago ito natapos. Sa halip na magdulot ng kalayaan, inangkin mismo ang Bitcoin ng mga kapangyarihang pinansyal na kumokontrol sa kasalukuyang sistema. Tinatapos ng Lotus ang pananaw ni Satoshi—ang ideya na sinumang dalawang tao ay makapagtransaksyon nang walang tagapamagitan, at walang sinuman ang may pribilehiyong posisyon sa paglikha ng bagong pera. Walang pre-mine, walang VC, walang puhunan: sa pagkakataong ito hindi mo kailangan ng minanang yaman o koneksyon sa Wall Street para mauna. Ang mga taong dumarating na may dalang oras, atensyon, computer, at kahandaang aktwal na gamitin at itayo ito—mga kabataang napagkaitan ng kinabukasan, at mga tao sa Global South na sarado sa kanluraning pananalapi—ang mga unang may hawak. Kapag bumaligtad ang timbangan, hindi lang ito “mas maayos na bayaran”—ito ay mapayapa at mula-sa-ibabang paglilipat ng yaman sa pagitan ng mga henerasyon at bansa, palayo sa uring nag-iimprenta ng pera at pabalik sa mga taong totoong kumilos at nagtayo nito. Minahin ang sarili mong barya sa sarili mong computer, gamitin ito sa mga taong pinagkakatiwalaan mo, at bumuo ng bagay na hindi maiimprenta, hindi mapi-freeze, at hindi mapipigilan."
       },
       "builders": {
@@ -277,7 +279,7 @@
         "title": "Mas mahabang abot-tanaw para sa pamilya, komunidad, at mundo",
         "body": "Pinipilit ng perang-utang ang walang katapusang labis na pagkonsumo sa utang, mga sirain at itinatapong gamit, at desperadong panandaliang pagsasamantala. Itinatali ng Proof-of-Work ang pera sa pisikal na realidad. Kapag hindi na kailangang magdalawang-trabaho ang mga tao para lang sa upa at pagkain, sabay-sabay naghahapunan ang pamilya, gumagawa ng mga bagay na pangmatagalan, bumababa ang krimen, nawawalan ng blangkong tseke ang walang katapusang digmaang pinopondohan ng utang, at totoong inaalagaan ng tao ang malinis na hangin, tubig, at lupa."
       },
-      "joinLine": "Gusto naming sumama ka—napakahalaga ng iyong pakikilahok upang maisakatuparan ang misyon."
+      "joinLine": "Hindi natin kailangan ng isang milyong manonood. Kailangan natin ang unang 300 na magtatayo nito. Maaaring isa ka sa kanila."
     },
     "products": {
       "heading": "Magbayad at makipag-usap—nang walang tagabantay.",
@@ -362,7 +364,7 @@
     "labs": {
       "heading": "Subukan ang matematika mismo",
       "more": "Buksan ang competition lab →",
-      "intro": "Huwag basta maniwala sa salita namin. Patakbuhin ang tatlong open-source na economic simulation sa iyong browser—kabilang ang mga tapat na preset kung saan hindi umaabot sa tipping point ang Lotus.",
+      "intro": "Huwag kang basta magtiwala sa amin. Patakbuhin mo mismo ang aming 3 money simulations. Totoong data mula sa 7 bansa. Naglagay pa kami ng mga preset kung saan nabibigo ang Lotus.",
       "credit": {
         "eyebrow": "400-Household Lab",
         "title": "Bakit Nakukulong sa Utang ang Credit-Money",
@@ -381,6 +383,11 @@
         "body": "Magsimula ngayon sa 0% XPI. Ayusin ang implasyon, gaano katigas ang nakasanayan ng mga tao, at gaano kabilis pumasok ang mga baguhan upang makita kung kailan bumabaligtad ang araw-araw na kalakalan—at kailan nananatili ang fiat.",
         "cta": "Buksan ang Currency Competition Lab →"
       }
+    },
+    "closing": {
+      "line": "Hindi kami kailanman hihingi ng kahit isang dolyar. Walang pre-mine, walang VC, walang buy-in. Ikaw ang magmi-mine, ikaw ang may hawak ng susi.",
+      "sub": "Ilulunsad ang Mainnet sa Winter Solstice—Disyembre 21, 2026 nang 20:50 UTC. Buksan ang Vase ngayon at mag-mine sa pampublikong testnet sa loob ng ~5 minuto.",
+      "ctaMine": "Magsimulang Mag-mine nang Libre sa Vase (~5 min) →"
     }
   },
   "whyLotus": {
@@ -585,7 +592,9 @@
       "nodeLink": "magpatakbo ng node",
       "requestReview": "Humiling ng XPI mula sa iyong review account",
       "tradeLink": "Subukan ang direktang pakikipagpalitan sa iyong grupo",
-      "tradeAfter": " kapag dumating na ang iyong balanse."
+      "tradeAfter": " kapag dumating na ang iyong balanse.",
+      "ctaMineVase": "Mag-mine sa Vase (~5 min) →",
+      "vaseMineNote": "Bubukas ang Vase sa browser mo. Gumawa ng wallet at kusang magbubukas ang browser miner sa susunod na screen (o buksan ang Higit pa → Mag-mine anumang oras)."
     },
     "step3": {
       "title": "Magpadala ng bayad sa isang kaibigan (o panoorin itong ma-settle)",

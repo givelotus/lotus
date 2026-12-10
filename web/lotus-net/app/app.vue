@@ -19,6 +19,7 @@ useHead({ htmlAttrs: { lang: locale } })
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 const canJoin = computed(() => config.publicCitizens || (localReview.value && config.memberPilot))
+const vaseMineUrl = computed(() => config.publicWallet ? `${config.publicWallet}#mine` : "")
 const route = useRoute()
 const router = useRouter()
 const routePath = computed(() => route.path.endsWith("/") ? route.path : route.path + "/")
@@ -384,7 +385,8 @@ const footerColumns = computed(() => [
         <template #mobile-actions="{ close }">
           <div class="account-links account-links--drawer">
             <NuxtLink v-if="canJoin" :to="citizensLink.to" class="citizens-link" @click="close">{{ t('navigation.citizens') }}</NuxtLink>
-            <NuxtLink :to="toLocale('/get-started/')" class="support-link" @click="close">{{ t('navigation.mineFree') }}</NuxtLink>
+            <a v-if="vaseMineUrl" :href="vaseMineUrl" class="support-link" target="_blank" rel="noopener noreferrer" @click="close">{{ t('navigation.mineFree') }}</a>
+            <NuxtLink v-else :to="toLocale('/get-started/')" class="support-link" @click="close">{{ t('navigation.mineFree') }}</NuxtLink>
           </div>
           <LotusSelect
             :model-value="locale"
@@ -396,7 +398,8 @@ const footerColumns = computed(() => [
         <template #actions>
           <div class="account-links">
             <NuxtLink v-if="canJoin" :to="citizensLink.to" class="citizens-link">{{ t('navigation.citizens') }}</NuxtLink>
-            <NuxtLink :to="toLocale('/get-started/')" class="support-link">{{ t('navigation.mineFree') }}</NuxtLink>
+            <a v-if="vaseMineUrl" :href="vaseMineUrl" class="support-link" target="_blank" rel="noopener noreferrer">{{ t('navigation.mineFree') }}</a>
+            <NuxtLink v-else :to="toLocale('/get-started/')" class="support-link">{{ t('navigation.mineFree') }}</NuxtLink>
           </div>
           <LotusShareButton />
           <LotusSelect

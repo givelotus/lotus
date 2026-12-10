@@ -10,6 +10,7 @@ const router = useRouter()
 const localReview = useLocalReview()
 const config = useRuntimeConfig().public
 const vaseUrl = computed(() => config.publicWallet || 'https://wallet.lotus.net/live.html')
+const vaseMineUrl = computed(() => `${vaseUrl.value}#mine`)
 const explorerUrl = computed(() => config.publicExplorer || 'https://explorer.lotus.net/')
 const canTryPayment = computed(() => localReview.value && config.firstFundsPilot)
 const canJoin = computed(() => config.publicCitizens || (localReview.value && config.memberPilot))
@@ -109,6 +110,7 @@ useSeoMeta({
       </div>
       <div class="hero-stage">
         <div class="hero-text">
+          <p class="solstice-pill">{{ t('home.hero.launchBanner') }}</p>
           <p class="eyebrow hero-eyebrow">{{ t(`home.lenses.${activeLens}.eyebrow`) }}</p>
           <h1>{{ t('home.hero.headingPrefix') }}<em>{{ t('home.hero.headingEmphasis') }}</em></h1>
           <p class="hero-tagline">{{ t(`home.lenses.${activeLens}.tagline`) }}</p>
@@ -133,9 +135,7 @@ useSeoMeta({
               class="button"
               :to="lp('/tour/')"
             >{{ t('home.hero.ctaTour') }}</NuxtLink>
-            <NuxtLink class="secondary-cta" :to="canJoin ? '/citizens/' : lp('/get-started/')">{{ t('navigation.mineFree') }}</NuxtLink>
-            <a v-if="config.publicWallet" class="text-cta" :href="config.publicWallet">{{ t('home.hero.ctaWallet') }}</a>
-            <NuxtLink v-else class="text-cta" :to="lp('/wallets/#vase')">{{ t('home.hero.ctaWallet') }}</NuxtLink>
+            <a class="text-cta" :href="vaseMineUrl" target="_blank" rel="noopener noreferrer">{{ t('home.hero.ctaMineVase') }}</a>
           </div>
         </div>
         <div class="hero-brand-art" aria-hidden="true">
@@ -185,7 +185,7 @@ useSeoMeta({
       </p>
       <div class="actions what-comes-actions">
         <NuxtLink class="button" :to="lp('/tour/')">{{ t('home.hero.ctaTour') }}</NuxtLink>
-        <NuxtLink class="secondary-cta" :to="canJoin ? '/citizens/' : lp('/get-started/')">{{ t('navigation.mineFree') }}</NuxtLink>
+        <a class="secondary-cta" :href="vaseMineUrl" target="_blank" rel="noopener noreferrer">{{ t('home.hero.ctaMineVase') }}</a>
       </div>
       <figure class="historical-quote">
         <blockquote>“{{ t(`home.quotes.${currentLensMeta.closingQuote.key}.text`) }}”</blockquote>
@@ -348,6 +348,15 @@ useSeoMeta({
         <NuxtLink :to="lp('/downloads/')">{{ t('home.resources.downloads') }}</NuxtLink>
       </div>
     </section>
+
+    <section class="next closing-manifesto" aria-labelledby="closing-manifesto-heading">
+      <h2 id="closing-manifesto-heading">{{ t('home.closing.line') }}</h2>
+      <p class="closing-sub">{{ t('home.closing.sub') }}</p>
+      <div class="actions closing-actions">
+        <a class="button" :href="vaseMineUrl" target="_blank" rel="noopener noreferrer">{{ t('home.closing.ctaMine') }}</a>
+        <NuxtLink class="text-cta" :to="lp('/tour/')">{{ t('home.hero.ctaTour') }}</NuxtLink>
+      </div>
+    </section>
   </main>
 </template>
 
@@ -385,6 +394,49 @@ useSeoMeta({
   font-size: 0.9rem;
   font-weight: 700;
   color: var(--muted);
+}
+
+.solstice-pill {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0 0.75rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid #d9c0e0;
+  background: #f6edf8;
+  color: #4f1d62;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.closing-manifesto {
+  margin-top: 2.25rem;
+  padding: clamp(1.75rem, 3.6vw, 2.75rem);
+  border-radius: 1.25rem;
+  border: 1px solid #d9c0e0;
+  background: linear-gradient(155deg, #fbf6fd 0%, #f3e4f8 100%);
+  text-align: center;
+}
+
+.closing-manifesto h2 {
+  margin: 0 auto 0.65rem;
+  max-width: 28ch;
+  font-size: clamp(1.45rem, 2.8vw, 2.15rem);
+  line-height: 1.2;
+  color: #2f1137;
+}
+
+.closing-sub {
+  margin: 0 auto 1.35rem;
+  max-width: 56ch;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: #4b3a52;
+}
+
+.closing-actions {
+  justify-content: center;
 }
 
 .lens-bar-list {
