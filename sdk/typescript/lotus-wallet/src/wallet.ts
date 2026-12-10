@@ -1,0 +1,966 @@
+/**
+ * Unified Lotus v2 wallet engine (`@givelotus/lotus-wallet`).
+ *
+ * Implements `LotusV2WalletAdapter` (`family: 'bitcoin'`, `kind: 'lotus-v2'`)
+ * from `@givelotus/wallet-core` with:
+ * - Injected `LotusV2ChainDescriptor` across `mainnet | testnet | regtest`
+ * - `PendingChangeOutput` unconfirmed change chaining
+ * - `sendOutputs({ outputs, broadcastMode: 'direct' | 'external', deferBroadcast })`
+ * - `markExternallySubmitted(txid)`, `releaseIfUnknown(txid)` in `finishPending()`,
+ *   and `recoverConfirmedSends()`
+ * - Generic external-coin inventory + `ExternalInputKeyResolver` + storage extension hook
+ * - Brand-neutral storage/lock keys (`givelotus:lotus-wallet:v1:...`)
+ */
+
+import type {
+  BalanceQueryOptions,
+  ChainWalletMetadata,
+  FeeEstimate,
+  HistoryPage,
+  HistoryQueryOptions,
+  LotusV2BroadcastMode,
+  LotusV2SendOutputsRequest,
+  LotusV2SendRequest,
+  LotusV2SendResult,
+  LotusV2WalletAdapter,
+  ReceiveAddressOptions,
+  ReceiveAddressResult,
+  UtxoEntry,
+  WalletBalance,
+  WalletEvent,
+  WalletHistoryItem,
+  WalletSubscription,
+} from '@givelotus/wallet-core';
+
+import {
+  DEFAULT_NATIVE_LOCK_PREFIX,
+  NativeFeeExceededError,
+  NativeTransactionRefusedError,
+  NativeTransactionSubmissionError,
+  nativeTransactionAttemptKey,
+  runNativeTransactionExclusive,
+} from './chain-types.js';
+import {
+  LotusV2BroadcastRefused,
+  type LotusChronikClient,
+  type LotusIndexedCoin,
+} from './chronik.js';
+import {
+  defaultLotusV2TransactionSigner,
+  deriveLotusKey,
+  deriveLotusLeadReceiveAddress,
+  keyhashTransactionSize,
+  validateChainDescriptor,
+  type KeyhashSpend,
+  type LotusOutputSpec,
+  type LotusV2ChainDescriptor,
+  type LotusV2TransactionSigner,
+} from './network.js';
+import { recordWalletFailure } from './wallet-failure.js';
+
+export const LOTUS_V2_FEE_PER_BYTE = 1n;
+export const LOTUS_V2_DUST_ATOMS = 546n;
+export const LOTUS_V2_COINBASE_MATURITY = 100;
+export const DEFAULT_WALLET_STORAGE_PREFIX = 'givelotus:lotus-wallet:v1';
+
+// ---------------------------------------------------------------------------
+// Storage & Extension Hooks
+// ---------------------------------------------------------------------------
+
+export interface LotusV2WalletStore {
+  get(): Promise<string | undefined>;
+  set(value: string): Promise<void>;
+  delete(): Promise<void>;
+}
+
+export function memoryLotusV2WalletStore(): LotusV2WalletStore {
+  let value: string | undefined;
+  return {
+    async get() {
+      return value;
+    },
+    async set(next: string) {
+      value = next;
+    },
+    async delete() {
+      value = undefined;
+    },
+  };
+}
+
+export function lotusV2StoreKey(params: {
+  readonly chainIdentifier: string;
+  readonly leadAddress: string;
+  readonly prefix?: string;
+}): string {
+  const prefix = params.prefix ?? DEFAULT_WALLET_STORAGE_PREFIX;
+  return `${prefix}:${encodeURIComponent(params.chainIdentifier)}:${params.leadAddress}`;
+}
+
+export function browserLotusV2WalletStore(params: {
+  readonly storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+  readonly chainIdentifier: string;
+  readonly leadAddress: string;
+  readonly prefix?: string;
+}): LotusV2WalletStore {
+  const key = lotusV2StoreKey(params);
+  return {
+    async get() {
+      return params.storage.getItem(key) ?? undefined;
+    },
+    async set(value: string) {
+      params.storage.setItem(key, value);
+    },
+    async delete() {
+      params.storage.removeItem(key);
+    },
+  };
+}
+
+export interface WalletStorageExtensionHook {
+  onStateLoaded?(extra: Record<string, unknown> | undefined): void;
+  serializeExtra?(): Record<string, unknown> | undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Coins, External Coins, Pending Change & Send Planning
+// ---------------------------------------------------------------------------
+
+export interface ExternalCoinRecord {
+  readonly txid: string;
+  readonly outIdx: number;
+  readonly value: bigint;
+  readonly root: string;
+  readonly height?: number;
+  /** Opaque caller metadata forwarded to {@link ExternalInputKeyResolver}. */
+  readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
+export type ExternalInputKeyResolver = (
+  coin: ExternalCoinRecord,
+) => Uint8Array | Promise<Uint8Array>;
+
+export interface PendingChangeOutput {
+  readonly txid: string;
+  readonly outIdx: number;
+  readonly value: bigint;
+  readonly branch: 0 | 1;
+  readonly index: number;
+  readonly root: string;
+}
+
+export interface LotusV2Coin {
+  readonly txid: string;
+  readonly outIdx: number;
+  readonly value: bigint;
+  readonly root: string;
+  readonly source: 'hd' | 'pending-change' | 'external';
+  readonly branch?: 0 | 1;
+  readonly index?: number;
+  readonly height?: number;
+  readonly confirmed: boolean;
+  readonly external?: ExternalCoinRecord;
+}
+
+export interface LotusV2SendPlan {
+  readonly selected: readonly LotusV2Coin[];
+  readonly outputs: readonly LotusOutputSpec[];
+  readonly fee: bigint;
+  readonly change: bigint;
+  readonly totalIn: bigint;
+  readonly totalOut: bigint;
+}
+
+export type PendingSendStatus = 'awaiting-external-broadcast' | 'submitted';
+
+export interface PendingSendRecord {
+  readonly txid: string;
+  readonly txhash: string;
+  readonly rawHex: string;
+  readonly fee: bigint;
+  readonly amount: bigint;
+  readonly recipient?: string;
+  readonly memo?: string;
+  readonly broadcastMode: LotusV2BroadcastMode;
+  readonly status: PendingSendStatus;
+  readonly spentOutpoints: readonly string[];
+  readonly changeOutput?: PendingChangeOutput;
+  readonly createdAt: number;
+}
+
+interface PersistedWalletState {
+  version: 1;
+  nextReceiveIndex: number;
+  nextChangeIndex: number;
+  pendingSends: Array<
+    Omit<PendingSendRecord, 'fee' | 'amount' | 'changeOutput'> & {
+      fee: string;
+      amount: string;
+      changeOutput?: Omit<PendingChangeOutput, 'value'> & { value: string };
+    }
+  >;
+  externalCoins: Array<Omit<ExternalCoinRecord, 'value'> & { value: string }>;
+  settledHistory: Array<
+    Omit<WalletHistoryItem, 'amount' | 'fee'> & { amount: string; fee?: string }
+  >;
+  extra?: Record<string, unknown>;
+}
+
+const outpointKey = (txid: string, outIdx: number) => `${txid}:${outIdx}`;
+
+/**
+ * Pure deterministic coin selection and fee/change planner for arbitrary
+ * `LotusOutputSpec[]` outputs (spendable + `IS_BURN` commitments).
+ */
+export function planLotusV2Outputs(
+  coins: readonly LotusV2Coin[],
+  outputs: readonly LotusOutputSpec[],
+  feePerByte: bigint = LOTUS_V2_FEE_PER_BYTE,
+): LotusV2SendPlan {
+  if (outputs.length === 0) {
+    throw new Error('At least one output is required');
+  }
+  const targetOut = outputs.reduce((sum, o) => sum + o.value, 0n);
+  // Deterministic ascending-outpoint selection preferring confirmed before pending-change.
+  const ordered = [...coins].sort((a, b) => {
+    if (a.confirmed !== b.confirmed) return a.confirmed ? -1 : 1;
+    if (a.value !== b.value) return a.value < b.value ? -1 : 1;
+    return outpointKey(a.txid, a.outIdx).localeCompare(outpointKey(b.txid, b.outIdx));
+  });
+
+  const selected: LotusV2Coin[] = [];
+  let totalIn = 0n;
+  const dummyChange: LotusOutputSpec = {
+    kind: 'spendable',
+    value: 0n,
+    root: '00'.repeat(32),
+  };
+
+  for (const coin of ordered) {
+    selected.push(coin);
+    totalIn += coin.value;
+
+    const feeNoChange = BigInt(keyhashTransactionSize(selected.length, outputs)) * feePerByte;
+    if (totalIn < targetOut + feeNoChange) {
+      continue;
+    }
+
+    const feeWithChange =
+      BigInt(keyhashTransactionSize(selected.length, [...outputs, dummyChange])) * feePerByte;
+    const remainderWithChange = totalIn - targetOut - feeWithChange;
+    if (remainderWithChange >= LOTUS_V2_DUST_ATOMS) {
+      return {
+        selected,
+        outputs,
+        fee: feeWithChange,
+        change: remainderWithChange,
+        totalIn,
+        totalOut: targetOut,
+      };
+    }
+
+    // Remainder below dust threshold is absorbed into fee.
+    const absorbedFee = totalIn - targetOut;
+    return {
+      selected,
+      outputs,
+      fee: absorbedFee,
+      change: 0n,
+      totalIn,
+      totalOut: targetOut,
+    };
+  }
+
+  throw recordWalletFailure(new Error('Insufficient spendable Lotus funds'), {
+    diagnosis: 'insufficient-funds',
+  });
+}
+
+// ---------------------------------------------------------------------------
+// LotusV2Wallet Engine + ChainWalletAdapter
+// ---------------------------------------------------------------------------
+
+export interface LotusV2WalletOptions {
+  readonly descriptor: LotusV2ChainDescriptor;
+  readonly masterSeed: Uint8Array;
+  readonly chronik: LotusChronikClient;
+  readonly store?: LotusV2WalletStore;
+  readonly externalInputKeyResolver?: ExternalInputKeyResolver;
+  readonly storageExtension?: WalletStorageExtensionHook;
+  readonly txSigner?: LotusV2TransactionSigner;
+  readonly addressToRoot?: (address: string) => string;
+  readonly encodeAddress?: (xOnlyPubkey: Uint8Array, rootHex: string) => string;
+  readonly storagePrefix?: string;
+  readonly lockPrefix?: string;
+  readonly gapLimit?: number;
+}
+
+export interface SendOutputsWalletRequest {
+  readonly outputs: readonly LotusOutputSpec[];
+  readonly broadcastMode?: LotusV2BroadcastMode;
+  readonly deferBroadcast?: boolean;
+  readonly expectedFee?: bigint;
+  readonly feePerByte?: bigint;
+  readonly recipient?: string;
+  readonly memo?: string;
+}
+
+export class LotusV2Wallet implements LotusV2WalletAdapter {
+  readonly family = 'bitcoin' as const;
+  readonly kind = 'lotus-v2' as const;
+  readonly chainIdentifier: string;
+  readonly metadata: ChainWalletMetadata;
+
+  private readonly descriptor: LotusV2ChainDescriptor;
+  private readonly masterSeed: Uint8Array;
+  private readonly chronik: LotusChronikClient;
+  private readonly store: LotusV2WalletStore;
+  private readonly externalInputKeyResolver?: ExternalInputKeyResolver;
+  private readonly storageExtension?: WalletStorageExtensionHook;
+  private readonly txSigner: LotusV2TransactionSigner;
+  private readonly addressToRoot: (address: string) => string;
+  private readonly encodeAddress?: (xOnlyPubkey: Uint8Array, rootHex: string) => string;
+  private readonly lockPrefix: string;
+  private readonly leadAddress: string;
+  private readonly gapLimit: number;
+
+  private loaded = false;
+  private nextReceiveIndex = 0;
+  private nextChangeIndex = 0;
+  private pendingSends: PendingSendRecord[] = [];
+  private externalCoins: ExternalCoinRecord[] = [];
+  private settledHistory: WalletHistoryItem[] = [];
+  private readonly listeners = new Set<(event: WalletEvent) => void>();
+
+  constructor(options: LotusV2WalletOptions) {
+    this.descriptor = validateChainDescriptor(options.descriptor);
+    this.chainIdentifier = this.descriptor.chainIdentifier;
+    this.masterSeed = Uint8Array.from(options.masterSeed);
+    this.chronik = options.chronik;
+    this.store = options.store ?? memoryLotusV2WalletStore();
+    this.externalInputKeyResolver = options.externalInputKeyResolver;
+    this.storageExtension = options.storageExtension;
+    this.txSigner = options.txSigner ?? defaultLotusV2TransactionSigner;
+    this.encodeAddress = options.encodeAddress;
+    this.lockPrefix = options.lockPrefix ?? DEFAULT_NATIVE_LOCK_PREFIX;
+    this.gapLimit = options.gapLimit ?? 5;
+
+    this.addressToRoot =
+      options.addressToRoot ??
+      ((addr: string) => {
+        const prefix = `${this.descriptor.hrp}1`;
+        const lower = addr.trim().toLowerCase();
+        if (lower.startsWith(prefix) && /^[0-9a-f]{64}$/.test(lower.slice(prefix.length))) {
+          return lower.slice(prefix.length);
+        }
+        if (/^[0-9a-f]{64}$/.test(lower)) {
+          return lower;
+        }
+        throw new Error(`Invalid Lotus recipient address for ${this.descriptor.chainIdentifier}`);
+      });
+
+    const lead = deriveLotusLeadReceiveAddress(
+      this.descriptor,
+      this.masterSeed,
+      this.encodeAddress,
+    );
+    this.leadAddress = lead.address;
+
+    this.metadata = Object.freeze({
+      chainIdentifier: this.descriptor.chainIdentifier,
+      family: this.family,
+      kind: this.kind,
+      symbol: this.descriptor.symbol,
+      decimals: this.descriptor.decimals,
+      caip2: this.descriptor.caip2,
+    });
+  }
+
+  private emit(event: WalletEvent): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(event);
+      } catch {
+        // Listener errors must never disrupt wallet transitions.
+      }
+    }
+  }
+
+  subscribe(listener: (event: WalletEvent) => void): WalletSubscription {
+    this.listeners.add(listener);
+    return {
+      unsubscribe: () => {
+        this.listeners.delete(listener);
+      },
+    };
+  }
+
+  dispose(): void {
+    this.masterSeed.fill(0);
+    this.listeners.clear();
+  }
+
+  private async ensureLoaded(): Promise<void> {
+    if (this.loaded) return;
+    const raw = await this.store.get();
+    if (raw) {
+      const parsed = JSON.parse(raw) as PersistedWalletState;
+      this.nextReceiveIndex = parsed.nextReceiveIndex ?? 0;
+      this.nextChangeIndex = parsed.nextChangeIndex ?? 0;
+      this.pendingSends = (parsed.pendingSends ?? []).map((p) => ({
+        ...p,
+        fee: BigInt(p.fee),
+        amount: BigInt(p.amount),
+        changeOutput: p.changeOutput
+          ? { ...p.changeOutput, value: BigInt(p.changeOutput.value) }
+          : undefined,
+      }));
+      this.externalCoins = (parsed.externalCoins ?? []).map((c) => ({
+        ...c,
+        value: BigInt(c.value),
+      }));
+      this.settledHistory = (parsed.settledHistory ?? []).map((h) => ({
+        ...h,
+        amount: BigInt(h.amount),
+        fee: h.fee !== undefined ? BigInt(h.fee) : undefined,
+      }));
+      this.storageExtension?.onStateLoaded?.(parsed.extra);
+    }
+    this.loaded = true;
+  }
+
+  private async persist(): Promise<void> {
+    const state: PersistedWalletState = {
+      version: 1,
+      nextReceiveIndex: this.nextReceiveIndex,
+      nextChangeIndex: this.nextChangeIndex,
+      pendingSends: this.pendingSends.map((p) => ({
+        ...p,
+        fee: p.fee.toString(),
+        amount: p.amount.toString(),
+        changeOutput: p.changeOutput
+          ? { ...p.changeOutput, value: p.changeOutput.value.toString() }
+          : undefined,
+      })),
+      externalCoins: this.externalCoins.map((c) => ({
+        ...c,
+        value: c.value.toString(),
+      })),
+      settledHistory: this.settledHistory.map((h) => ({
+        ...h,
+        amount: h.amount.toString(),
+        fee: h.fee !== undefined ? h.fee.toString() : undefined,
+      })),
+      ...(this.storageExtension?.serializeExtra
+        ? { extra: this.storageExtension.serializeExtra() }
+        : {}),
+    };
+    await this.store.set(JSON.stringify(state));
+  }
+
+  private lockKey(): string {
+    return nativeTransactionAttemptKey({
+      family: 'bitcoin',
+      chainIdentifier: this.chainIdentifier,
+      address: this.leadAddress,
+    });
+  }
+
+  private withExclusive<T>(op: () => Promise<T>): Promise<T> {
+    return runNativeTransactionExclusive(this.lockKey(), 'single-realm', op, this.lockPrefix);
+  }
+
+  // -------------------------------------------------------------------------
+  // Generic External-Coin Inventory
+  // -------------------------------------------------------------------------
+
+  async registerExternalCoin(coin: ExternalCoinRecord): Promise<void> {
+    await this.withExclusive(async () => {
+      await this.ensureLoaded();
+      const id = outpointKey(coin.txid, coin.outIdx);
+      if (!this.externalCoins.some((c) => outpointKey(c.txid, c.outIdx) === id)) {
+        this.externalCoins.push(coin);
+        await this.persist();
+      }
+    });
+  }
+
+  async removeExternalCoin(txid: string, outIdx: number): Promise<void> {
+    await this.withExclusive(async () => {
+      await this.ensureLoaded();
+      const id = outpointKey(txid, outIdx);
+      this.externalCoins = this.externalCoins.filter((c) => outpointKey(c.txid, c.outIdx) !== id);
+      await this.persist();
+    });
+  }
+
+  async listPendingSends(): Promise<readonly PendingSendRecord[]> {
+    await this.ensureLoaded();
+    return [...this.pendingSends];
+  }
+
+  // -------------------------------------------------------------------------
+  // Coin Discovery & Unconfirmed Change Chaining
+  // -------------------------------------------------------------------------
+
+  private reservedOutpoints(): Set<string> {
+    const reserved = new Set<string>();
+    for (const p of this.pendingSends) {
+      for (const op of p.spentOutpoints) {
+        reserved.add(op);
+      }
+    }
+    return reserved;
+  }
+
+  async listSpendableCoins(): Promise<readonly LotusV2Coin[]> {
+    await this.ensureLoaded();
+    const tipHeight = await this.chronik.tipHeight();
+    const reserved = this.reservedOutpoints();
+    const seen = new Set<string>();
+    const coins: LotusV2Coin[] = [];
+
+    const scanBranch = async (branch: 0 | 1, maxIndex: number) => {
+      const scanLimit = maxIndex + this.gapLimit;
+      for (let i = 0; i < scanLimit; i += 1) {
+        const key = deriveLotusKey(this.descriptor, this.masterSeed, branch, i, this.encodeAddress);
+        key.secret.fill(0);
+        const utxos: readonly LotusIndexedCoin[] = await this.chronik.listUnspent(key.root);
+        for (const u of utxos) {
+          if (u.coinbase && tipHeight - u.height < LOTUS_V2_COINBASE_MATURITY) {
+            continue;
+          }
+          const op = outpointKey(u.txid, u.outIdx);
+          if (reserved.has(op) || seen.has(op)) continue;
+          seen.add(op);
+          coins.push({
+            txid: u.txid,
+            outIdx: u.outIdx,
+            value: u.value,
+            root: key.root,
+            source: 'hd',
+            branch,
+            index: i,
+            height: u.height,
+            confirmed: true,
+          });
+        }
+      }
+    };
+
+    await scanBranch(0, this.nextReceiveIndex);
+    await scanBranch(1, this.nextChangeIndex);
+
+    // Include unspent PendingChangeOutputs for unconfirmed change chaining.
+    for (const pending of this.pendingSends) {
+      const ch = pending.changeOutput;
+      if (!ch) continue;
+      const op = outpointKey(ch.txid, ch.outIdx);
+      if (reserved.has(op) || seen.has(op)) continue;
+      seen.add(op);
+      coins.push({
+        txid: ch.txid,
+        outIdx: ch.outIdx,
+        value: ch.value,
+        root: ch.root,
+        source: 'pending-change',
+        branch: ch.branch,
+        index: ch.index,
+        confirmed: false,
+      });
+    }
+
+    // Include registered external coins (unless reserved or already present).
+    for (const ext of this.externalCoins) {
+      const op = outpointKey(ext.txid, ext.outIdx);
+      if (reserved.has(op) || seen.has(op)) continue;
+      seen.add(op);
+      coins.push({
+        txid: ext.txid,
+        outIdx: ext.outIdx,
+        value: ext.value,
+        root: ext.root,
+        source: 'external',
+        height: ext.height,
+        confirmed: ext.height !== undefined,
+        external: ext,
+      });
+    }
+
+    return coins;
+  }
+
+  // -------------------------------------------------------------------------
+  // ChainWalletAdapter & LotusV2WalletAdapter Operations
+  // -------------------------------------------------------------------------
+
+  async balance(_options?: BalanceQueryOptions): Promise<WalletBalance> {
+    const coins = await this.listSpendableCoins();
+    let confirmed = 0n;
+    let unconfirmed = 0n;
+    for (const c of coins) {
+      if (c.confirmed) confirmed += c.value;
+      else unconfirmed += c.value;
+    }
+    const total = confirmed + unconfirmed;
+    return {
+      confirmed,
+      unconfirmed,
+      spendable: total,
+      total,
+      unit: 'atoms',
+    };
+  }
+
+  async receiveAddress(options?: ReceiveAddressOptions): Promise<ReceiveAddressResult> {
+    await this.ensureLoaded();
+    const branch: 0 | 1 = options?.purpose === 'change' ? 1 : 0;
+    let index: number;
+    if (options?.index !== undefined) {
+      index = options.index;
+    } else if (options?.fresh) {
+      index = branch === 0 ? this.nextReceiveIndex++ : this.nextChangeIndex++;
+      await this.persist();
+    } else {
+      index = branch === 0 ? this.nextReceiveIndex : this.nextChangeIndex;
+    }
+    const derived = deriveLotusKey(
+      this.descriptor,
+      this.masterSeed,
+      branch,
+      index,
+      this.encodeAddress,
+    );
+    derived.secret.fill(0);
+    return {
+      address: derived.address,
+      derivationIndex: index,
+      scriptHex: derived.root,
+    };
+  }
+
+  async listUtxos(): Promise<readonly UtxoEntry[]> {
+    const coins = await this.listSpendableCoins();
+    return coins.map((c) => ({
+      txid: c.txid,
+      vout: c.outIdx,
+      value: c.value,
+      scriptHex: c.root,
+      height: c.height,
+      confirmed: c.confirmed,
+    }));
+  }
+
+  async estimate(request: LotusV2SendRequest): Promise<FeeEstimate> {
+    const recipientRoot = this.addressToRoot(request.to);
+    const coins = await this.listSpendableCoins();
+    const plan = planLotusV2Outputs(
+      coins,
+      [{ kind: 'spendable', value: request.amount, root: recipientRoot }],
+      request.feeRate ?? LOTUS_V2_FEE_PER_BYTE,
+    );
+    return {
+      fee: plan.fee,
+      feeUnit: 'atoms',
+      totalCost: request.amount + plan.fee,
+      estimatedSize: keyhashTransactionSize(
+        plan.selected.length,
+        plan.change > 0n
+          ? [...plan.outputs, { kind: 'spendable', value: plan.change, root: '00'.repeat(32) }]
+          : plan.outputs,
+      ),
+    };
+  }
+
+  async send(request: LotusV2SendRequest): Promise<LotusV2SendResult> {
+    const recipientRoot = this.addressToRoot(request.to);
+    return this.sendOutputsInternal({
+      outputs: [{ kind: 'spendable', value: request.amount, root: recipientRoot }],
+      broadcastMode: request.broadcastMode,
+      deferBroadcast: request.deferBroadcast,
+      feePerByte: request.feeRate,
+      recipient: request.to,
+      memo: request.memo,
+    });
+  }
+
+  async sendOutputs(
+    request: LotusV2SendOutputsRequest | SendOutputsWalletRequest,
+  ): Promise<LotusV2SendResult> {
+    const specs: LotusOutputSpec[] = request.outputs.map((o) => {
+      if ('kind' in o && o.kind === 'burn') {
+        return o;
+      }
+      if ('root' in o) {
+        return o;
+      }
+      const root = o.scriptHex ?? (o.address ? this.addressToRoot(o.address) : undefined);
+      if (!root) {
+        throw new Error('Lotus output requires address or scriptHex/root');
+      }
+      return { kind: 'spendable', value: o.value, root };
+    });
+    return this.sendOutputsInternal({
+      outputs: specs,
+      broadcastMode: request.broadcastMode,
+      deferBroadcast: request.deferBroadcast,
+      expectedFee: 'expectedFee' in request ? request.expectedFee : undefined,
+      feePerByte:
+        'feePerByte' in request
+          ? request.feePerByte
+          : 'feeRate' in request
+            ? request.feeRate
+            : undefined,
+      recipient: 'recipient' in request ? request.recipient : undefined,
+      memo: request.memo,
+    });
+  }
+
+  private async sendOutputsInternal(req: SendOutputsWalletRequest): Promise<LotusV2SendResult> {
+    return this.withExclusive(async () => {
+      await this.ensureLoaded();
+      const coins = await this.listSpendableCoins();
+      const plan = planLotusV2Outputs(coins, req.outputs, req.feePerByte ?? LOTUS_V2_FEE_PER_BYTE);
+
+      if (req.expectedFee !== undefined && plan.fee > req.expectedFee) {
+        throw new NativeFeeExceededError(plan.fee);
+      }
+
+      const finalOutputs: LotusOutputSpec[] = [...plan.outputs];
+      let changeOutput: PendingChangeOutput | undefined;
+      let allocatedChangeIndex: number | undefined;
+
+      if (plan.change > 0n) {
+        allocatedChangeIndex = this.nextChangeIndex;
+        const changeKey = deriveLotusKey(
+          this.descriptor,
+          this.masterSeed,
+          1,
+          allocatedChangeIndex,
+          this.encodeAddress,
+        );
+        changeKey.secret.fill(0);
+        finalOutputs.push({ kind: 'spendable', value: plan.change, root: changeKey.root });
+        changeOutput = {
+          txid: '', // filled after signing
+          outIdx: finalOutputs.length - 1,
+          value: plan.change,
+          branch: 1,
+          index: allocatedChangeIndex,
+          root: changeKey.root,
+        };
+      }
+
+      const spends: KeyhashSpend[] = [];
+      try {
+        for (const coin of plan.selected) {
+          let secret: Uint8Array;
+          if (coin.source === 'external' && coin.external) {
+            if (!this.externalInputKeyResolver) {
+              throw new Error('External coin selected without ExternalInputKeyResolver');
+            }
+            secret = Uint8Array.from(await this.externalInputKeyResolver(coin.external));
+          } else {
+            const derived = deriveLotusKey(
+              this.descriptor,
+              this.masterSeed,
+              coin.branch ?? 0,
+              coin.index ?? 0,
+              this.encodeAddress,
+            );
+            secret = derived.secret;
+          }
+          spends.push({
+            txid: coin.txid,
+            outIdx: coin.outIdx,
+            value: coin.value,
+            secret,
+          });
+        }
+
+        const signed = this.txSigner({
+          descriptor: this.descriptor,
+          inputs: spends,
+          outputs: finalOutputs,
+        });
+
+        const mode: LotusV2BroadcastMode =
+          req.deferBroadcast === true ? 'external' : (req.broadcastMode ?? 'direct');
+
+        const pendingRecord: PendingSendRecord = {
+          txid: signed.txid,
+          txhash: signed.txhash,
+          rawHex: signed.raw,
+          fee: plan.fee,
+          amount: plan.totalOut,
+          recipient: req.recipient,
+          memo: req.memo,
+          broadcastMode: mode,
+          status: mode === 'external' ? 'awaiting-external-broadcast' : 'submitted',
+          spentOutpoints: plan.selected.map((c) => outpointKey(c.txid, c.outIdx)),
+          changeOutput: changeOutput ? { ...changeOutput, txid: signed.txid } : undefined,
+          createdAt: Date.now(),
+        };
+
+        // Persist reservation & PendingChangeOutput BEFORE handing tx bytes to any broadcaster.
+        if (allocatedChangeIndex !== undefined) {
+          this.nextChangeIndex = allocatedChangeIndex + 1;
+        }
+        this.pendingSends.push(pendingRecord);
+        await this.persist();
+
+        if (mode === 'external') {
+          this.emit({ type: 'tx-seen', txid: signed.txid });
+          return {
+            txid: signed.txid,
+            txhash: signed.txhash,
+            rawTxHex: signed.raw,
+            rawTx: signed.rawBytes,
+            fee: plan.fee,
+            broadcast: false,
+          };
+        }
+
+        try {
+          await this.chronik.broadcast(signed.raw);
+        } catch (err) {
+          if (err instanceof LotusV2BroadcastRefused) {
+            // Node explicitly refused: safe to release reservation and pending record.
+            this.pendingSends = this.pendingSends.filter((p) => p.txid !== signed.txid);
+            await this.persist();
+            throw recordWalletFailure(new NativeTransactionRefusedError(err.reason), {
+              diagnosis: 'admission-conflict',
+            });
+          }
+          // Ambiguous transport error: keep reservation intact for recovery.
+          throw recordWalletFailure(
+            new NativeTransactionSubmissionError({
+              transaction: {
+                txHash: signed.txhash,
+                txid: signed.txid,
+                rawTransactions: [signed.raw],
+                rawTx: signed.rawBytes,
+                broadcast: false,
+              },
+              reason: err,
+            }),
+            { transientTransport: true },
+          );
+        }
+
+        this.emit({ type: 'tx-seen', txid: signed.txid });
+        return {
+          txid: signed.txid,
+          txhash: signed.txhash,
+          rawTxHex: signed.raw,
+          rawTx: signed.rawBytes,
+          fee: plan.fee,
+          broadcast: true,
+        };
+      } finally {
+        for (const s of spends) {
+          s.secret.fill(0);
+        }
+      }
+    });
+  }
+
+  /** Marks an externally-deferred transaction as having been submitted to the network. */
+  async markExternallySubmitted(txid: string): Promise<void> {
+    await this.withExclusive(async () => {
+      await this.ensureLoaded();
+      const idx = this.pendingSends.findIndex((p) => p.txid === txid);
+      if (idx === -1) return;
+      const existing = this.pendingSends[idx]!;
+      this.pendingSends[idx] = { ...existing, status: 'submitted' };
+      await this.persist();
+    });
+  }
+
+  /**
+   * Reconciles a pending send against Chronik.
+   * When `releaseIfUnknown` is true and Chronik reports `'unknown'`, releases the
+   * reservation and removes the pending record (safe for unbroadcast external sends).
+   */
+  async finishPending(
+    txid: string,
+    options?: { readonly releaseIfUnknown?: boolean },
+  ): Promise<'confirmed' | 'pending' | 'released' | 'not-found'> {
+    return this.withExclusive(async () => {
+      await this.ensureLoaded();
+      const pending = this.pendingSends.find((p) => p.txid === txid);
+      if (!pending) return 'not-found';
+
+      const state = await this.chronik.transactionState(txid);
+      if (state === 'confirmed') {
+        this.pendingSends = this.pendingSends.filter((p) => p.txid !== txid);
+        // Remove any external coins spent by this confirmed transaction.
+        const spentSet = new Set(pending.spentOutpoints);
+        this.externalCoins = this.externalCoins.filter(
+          (c) => !spentSet.has(outpointKey(c.txid, c.outIdx)),
+        );
+        this.settledHistory.unshift({
+          txid: pending.txid,
+          direction: 'out',
+          amount: pending.amount,
+          fee: pending.fee,
+          confirmations: 1,
+          timestamp: Math.floor(pending.createdAt / 1000),
+          status: 'confirmed',
+          memo: pending.memo,
+        });
+        await this.persist();
+        this.emit({ type: 'tx-confirmed', txid, blockHeight: 0 });
+        return 'confirmed';
+      }
+
+      if (state === 'unknown' && options?.releaseIfUnknown) {
+        this.pendingSends = this.pendingSends.filter((p) => p.txid !== txid);
+        await this.persist();
+        return 'released';
+      }
+
+      return 'pending';
+    });
+  }
+
+  /** Convenience helper releasing a pending send if Chronik reports it unknown. */
+  async releaseIfUnknown(txid: string): Promise<void> {
+    await this.finishPending(txid, { releaseIfUnknown: true });
+  }
+
+  /** Checks all pending sends against Chronik and settles any that have confirmed. */
+  async recoverConfirmedSends(): Promise<readonly string[]> {
+    await this.ensureLoaded();
+    const txids = this.pendingSends.map((p) => p.txid);
+    const confirmed: string[] = [];
+    for (const txid of txids) {
+      const outcome = await this.finishPending(txid, { releaseIfUnknown: false });
+      if (outcome === 'confirmed') {
+        confirmed.push(txid);
+      }
+    }
+    return confirmed;
+  }
+
+  async history(options?: HistoryQueryOptions): Promise<HistoryPage<WalletHistoryItem>> {
+    await this.ensureLoaded();
+    const pendingItems: WalletHistoryItem[] = this.pendingSends.map((p) => ({
+      txid: p.txid,
+      direction: 'out',
+      amount: p.amount,
+      fee: p.fee,
+      confirmations: 0,
+      timestamp: Math.floor(p.createdAt / 1000),
+      status: 'pending',
+      memo: p.memo,
+    }));
+    const all = [...pendingItems, ...this.settledHistory];
+    const limit = options?.limit ?? all.length;
+    return {
+      items: all.slice(0, limit),
+    };
+  }
+}
+
+export const LotusWallet = LotusV2Wallet;
