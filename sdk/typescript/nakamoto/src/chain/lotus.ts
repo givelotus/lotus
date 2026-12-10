@@ -1,4 +1,4 @@
-import type { LotusV2ChainDescriptor } from './types.js'
+import type { LotusChainDescriptor } from './types.js'
 
 // Native transaction descriptors for regtest and the commissioned temporary
 // testnet profile. The address codec recognizes the unassigned mainnet HRP.
@@ -6,9 +6,9 @@ import type { LotusV2ChainDescriptor } from './types.js'
 const SPEC =
   'Lotus repository docs/lotus/ (read 2026-11-19): decisions/encoding-and-signatures.md (P01), decisions/commitments-and-state.md (P02), addresses.md'
 
-export const LOTUS_V2_REGTEST: LotusV2ChainDescriptor = Object.freeze({
-  format: 'lotus-v2' as const,
-  protocolId: 'lotus-v2-regtest',
+export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
+  format: 'lotus' as const,
+  protocolId: 'lotus-regtest',
   proxyFamily: 'bitcoin' as const,
   allowedProxyCapabilities: Object.freeze([
     'json-rpc' as const,
@@ -38,7 +38,7 @@ export const LOTUS_V2_REGTEST: LotusV2ChainDescriptor = Object.freeze({
     oddRule: 'pad-zero' as const,
   }),
   address: Object.freeze({
-    kind: 'lotus-v2-typed' as const,
+    kind: 'lotus-typed' as const,
     hrp: 'rxpi',
     checksumConstant: 0x8172b45d63n,
     types: Object.freeze([0 as const, 1 as const]),
@@ -57,9 +57,9 @@ export const LOTUS_V2_REGTEST: LotusV2ChainDescriptor = Object.freeze({
 
 // This profile is for the temporary chain only. A successor testnet must
 // provide its own chain identity before a wallet can use it.
-export const LOTUS_V2_TESTNET: LotusV2ChainDescriptor = Object.freeze({
-  ...LOTUS_V2_REGTEST,
-  protocolId: 'lotus-v2-testnet',
+export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
+  ...LOTUS_REGTEST,
+  protocolId: 'lotus-testnet',
   network: 'testnet' as const,
   chainId: '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
   genesisHash:
@@ -76,7 +76,7 @@ export const LOTUS_V2_TESTNET: LotusV2ChainDescriptor = Object.freeze({
   ]),
   allowedProxyCapabilities: Object.freeze(['chronik' as const]),
   address: Object.freeze({
-    ...LOTUS_V2_REGTEST.address,
+    ...LOTUS_REGTEST.address,
     hrp: 'txpi',
     checksumConstant: 0xadda0f1635n,
   }),
@@ -88,39 +88,41 @@ export const LOTUS_V2_TESTNET: LotusV2ChainDescriptor = Object.freeze({
   ]),
 })
 
-export const LOTUS_V2_CHAINS: readonly LotusV2ChainDescriptor[] = Object.freeze(
-  [LOTUS_V2_REGTEST, LOTUS_V2_TESTNET],
-)
+export const LOTUS_CHAINS: readonly LotusChainDescriptor[] = Object.freeze([
+  LOTUS_REGTEST,
+  LOTUS_TESTNET,
+])
 
-/** Construct a host-qualified Lotus v2 testnet descriptor with a pinned signing ChainID. */
-export function lotusV2TestnetDescriptor(
+/** Construct a host-qualified Lotus testnet descriptor with a pinned signing ChainID. */
+export function lotusTestnetDescriptor(
   id: string,
   chainId: string,
-  genesisHash: string = LOTUS_V2_TESTNET.genesisHash,
-): LotusV2ChainDescriptor {
+  genesisHash: string = LOTUS_TESTNET.genesisHash,
+): LotusChainDescriptor {
   if (
     typeof id !== 'string' ||
-    !/^lotus-v2-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) ||
-    id === LOTUS_V2_REGTEST.protocolId ||
+    !/^lotus-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) ||
+    id === LOTUS_REGTEST.protocolId ||
+    id === 'lotus-v2-regtest' ||
     typeof chainId !== 'string' ||
     !/^[0-9a-f]{64}$/.test(chainId) ||
-    chainId === LOTUS_V2_REGTEST.chainId ||
+    chainId === LOTUS_REGTEST.chainId ||
     typeof genesisHash !== 'string' ||
     !/^[0-9a-f]{64}$/.test(genesisHash)
   ) {
-    throw new Error('Select a distinct Lotus V2 testnet signing identity')
+    throw new Error('Select a distinct Lotus testnet signing identity')
   }
   return Object.freeze({
-    ...LOTUS_V2_REGTEST,
+    ...LOTUS_REGTEST,
     protocolId: id,
     network: 'testnet' as const,
     chainId,
     genesisHash,
     address: Object.freeze({
-      ...LOTUS_V2_REGTEST.address,
+      ...LOTUS_REGTEST.address,
       hrp: 'txpi',
       checksumConstant: 0xadda0f1635n,
     }),
-    sources: Object.freeze([SPEC, 'Host-selected Lotus V2 testnet profile']),
+    sources: Object.freeze([SPEC, 'Host-selected Lotus testnet profile']),
   })
 }

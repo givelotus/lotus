@@ -16,12 +16,12 @@ import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { sha256 } from '@noble/hashes/sha256.js'
 
 import { concatBytes, isPlainBytes } from '../bytes.js'
-import type { LotusV2ChainDescriptor } from '../chain/types.js'
+import type { LotusChainDescriptor } from '../chain/types.js'
 import { SECP256K1_N } from '../secp256k1.js'
 import { encodeVarint } from '../varint.js'
-import { decodeLotusV2Address, encodeLotusV2KeyhashAddress } from './address.js'
-import { lotusV2Keyhash } from './template.js'
-import { lotusV2ChainIdBytes } from './transaction.js'
+import { decodeLotusAddress, encodeLotusKeyhashAddress } from './address.js'
+import { lotusKeyhash } from './template.js'
+import { lotusChainIdBytes } from './transaction.js'
 
 /** The scheme identifier reported by discovery and wallet capability lists. */
 export const LOTUS_MESSAGE_SIGNING_SCHEME = 'lotus-chain-bound-compact-ecdsa-v1'
@@ -100,7 +100,7 @@ function compactSize(length: number): Uint8Array {
 
 /** The chain-bound preimage defined by message-signing.md. */
 export function lotusMessagePreimage(
-  chain: LotusV2ChainDescriptor,
+  chain: LotusChainDescriptor,
   message: string | Uint8Array,
 ): Uint8Array {
   const bytes = lotusMessageBytes(message)
@@ -108,7 +108,7 @@ export function lotusMessagePreimage(
     compactSize(MAGIC.length),
     MAGIC,
     Uint8Array.of(VERSION),
-    lotusV2ChainIdBytes(chain),
+    lotusChainIdBytes(chain),
     compactSize(bytes.length),
     bytes,
   ])
@@ -116,7 +116,7 @@ export function lotusMessagePreimage(
 
 /** SHA256d of the preimage, in raw digest order. */
 export function lotusMessageDigest(
-  chain: LotusV2ChainDescriptor,
+  chain: LotusChainDescriptor,
   message: string | Uint8Array,
 ): Uint8Array {
   return sha256(sha256(lotusMessagePreimage(chain, message)))
@@ -163,7 +163,7 @@ function fromCanonicalBase64(text: string): Uint8Array | null {
  * of `secret`; this function does not retain it.
  */
 export function signLotusMessage(
-  chain: LotusV2ChainDescriptor,
+  chain: LotusChainDescriptor,
   secret: Uint8Array,
   message: string | Uint8Array,
 ): LotusMessageSignature {
@@ -194,12 +194,12 @@ export function lotusXOnlyPublicKey(secret: Uint8Array): Uint8Array {
 
 /** The type-1 address controlled by `secret` on `chain`. */
 export function lotusKeyhashAddressOfSecret(
-  chain: LotusV2ChainDescriptor,
+  chain: LotusChainDescriptor,
   secret: Uint8Array,
 ): string {
-  return encodeLotusV2KeyhashAddress(
+  return encodeLotusKeyhashAddress(
     chain,
-    lotusV2Keyhash(lotusXOnlyPublicKey(secret)),
+    lotusKeyhash(lotusXOnlyPublicKey(secret)),
   )
 }
 
@@ -208,7 +208,7 @@ export function lotusKeyhashAddressOfSecret(
  * Only native headers 31..34, low-S and canonical Base64 are accepted.
  */
 export function recoverLotusMessageKeyhash(
-  chain: LotusV2ChainDescriptor,
+  chain: LotusChainDescriptor,
   signature: string | Uint8Array,
   message: string | Uint8Array,
 ): LotusMessageVerifyResult {
@@ -242,7 +242,7 @@ export function recoverLotusMessageKeyhash(
       .addRecoveryBit(header - 31)
       .recoverPublicKey(digest)
     const xOnly = point.toRawBytes(true).slice(1)
-    return { ok: true, keyhash: lotusV2Keyhash(xOnly) }
+    return { ok: true, keyhash: lotusKeyhash(xOnly) }
   } catch {
     return { ok: false, code: 'signature-invalid' }
   }
@@ -253,14 +253,14 @@ export function recoverLotusMessageKeyhash(
  * `signature` is the canonical Base64 text (or the 65 raw bytes).
  */
 export function verifyLotusMessage(
-  chain: LotusV2ChainDescriptor,
+  chain: LotusChainDescriptor,
   address: string,
   signature: string | Uint8Array,
   message: string | Uint8Array,
 ): LotusMessageVerifyResult {
   if (typeof address !== 'string' || address !== address.toLowerCase())
     return { ok: false, code: 'address-invalid' }
-  const decoded = decodeLotusV2Address(chain, address)
+  const decoded = decodeLotusAddress(chain, address)
   if (!decoded.ok) {
     return {
       ok: false,

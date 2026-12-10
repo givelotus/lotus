@@ -16,7 +16,7 @@ async function withViteModules(fn) {
     const chronikMod = await server.ssrLoadModule('/src/lotus-wallet/chronik.ts');
     const chainTypesMod = await server.ssrLoadModule('/src/lotus-wallet/chain-types.ts');
     const networkMod = await server.ssrLoadModule('/src/lotus-wallet/network.ts');
-    const sdkMod = await server.ssrLoadModule('@givelotus/nakamoto/lotus-v2');
+    const sdkMod = await server.ssrLoadModule('@givelotus/nakamoto/lotus');
     const walletCoreMod = await server.ssrLoadModule('@givelotus/wallet-core');
     const immatureMod = await server.ssrLoadModule('/src/immature-balance.js');
     await fn({ walletMod, chronikMod, chainTypesMod, networkMod, sdkMod, walletCoreMod, immatureMod });
@@ -25,11 +25,11 @@ async function withViteModules(fn) {
   }
 }
 
-test('LotusV2Wallet derives type-2 payment codes, validates network boundaries, and rejects type-2 as a spend root', async () => {
+test('LotusWallet derives type-2 payment codes, validates network boundaries, and rejects type-2 as a spend root', async () => {
   await withViteModules(async ({ walletMod, networkMod, sdkMod }) => {
-    const { LotusV2Wallet, memoryLotusV2WalletStore } = walletMod;
-    const { lotusV2AddressRoot, parseLotusV2Recipient } = networkMod;
-    const { LOTUS_V2_REGTEST, LOTUS_V2_TESTNET, decodeLotusPaymentCodeAddress, deriveLotusPaymentCodeKeys, encodeLotusPaymentCodeAddress } = sdkMod;
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const { lotusAddressRoot, parseLotusRecipient } = networkMod;
+    const { LOTUS_REGTEST, LOTUS_TESTNET, decodeLotusPaymentCodeAddress, deriveLotusPaymentCodeKeys, encodeLotusPaymentCodeAddress } = sdkMod;
 
     const checkpoint = { height: 0, hash: '11'.repeat(32) };
     const indexer = {
@@ -42,16 +42,16 @@ test('LotusV2Wallet derives type-2 payment codes, validates network boundaries, 
       tipHeight: async () => 200,
     };
 
-    const regtestWallet = await LotusV2Wallet.create({
-      chainIdentifier: 'lotus-v2-regtest',
+    const regtestWallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
       seed: bytes(41),
       indexer,
       checkpoint,
-      storeFor: () => memoryLotusV2WalletStore(),
+      storeFor: () => memoryLotusWalletStore(),
     });
     const regtestCode = regtestWallet.getPaymentCodeAddress().raw;
     assert.match(regtestCode, /^rxpi1/);
-    const decoded = decodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, regtestCode);
+    const decoded = decodeLotusPaymentCodeAddress(LOTUS_REGTEST, regtestCode);
     assert.equal(decoded.scanPublicKey.length, 32);
     assert.equal(decoded.spendPublicKey.length, 32);
 
@@ -61,24 +61,24 @@ test('LotusV2Wallet derives type-2 payment codes, validates network boundaries, 
     assert.equal(regtestWallet.parseRecipient(`${regtestCode.slice(0, -1)}q`), undefined);
 
     // Never treats a type-2 payment code as a spend root
-    assert.throws(() => lotusV2AddressRoot('regtest', regtestCode), /not a spend destination/);
+    assert.throws(() => lotusAddressRoot('regtest', regtestCode), /not a spend destination/);
 
     // Rejects wrong-network payment code
     const testnetKeys = deriveLotusPaymentCodeKeys(bytes(42));
-    const testnetCode = encodeLotusPaymentCodeAddress(LOTUS_V2_TESTNET, testnetKeys.code);
+    const testnetCode = encodeLotusPaymentCodeAddress(LOTUS_TESTNET, testnetKeys.code);
     assert.match(testnetCode, /^txpi1/);
     assert.equal(regtestWallet.parseRecipient(testnetCode), undefined);
-    assert.throws(() => parseLotusV2Recipient('testnet', regtestCode), /unavailable on/);
+    assert.throws(() => parseLotusRecipient('testnet', regtestCode), /unavailable on/);
     testnetKeys.scanSecret.fill(0);
     testnetKeys.spendSecret.fill(0);
   });
 });
 
-test('LotusV2Wallet estimates fee, enforces expectedFee, and sends 2-output (+ change) payment-code transactions', async () => {
+test('LotusWallet estimates fee, enforces expectedFee, and sends 2-output (+ change) payment-code transactions', async () => {
   await withViteModules(async ({ walletMod, networkMod, sdkMod }) => {
-    const { LotusV2Wallet, LotusV2FeeChangedError } = walletMod;
-    const { lotusV2AddressRoot } = networkMod;
-    const { LOTUS_V2_REGTEST, decodeLotusV2Transaction, deriveLotusPaymentCodeKeys, encodeLotusPaymentCodeAddress } = sdkMod;
+    const { LotusWallet, LotusFeeChangedError } = walletMod;
+    const { lotusAddressRoot } = networkMod;
+    const { LOTUS_REGTEST, decodeLotusTransaction, deriveLotusPaymentCodeKeys, encodeLotusPaymentCodeAddress } = sdkMod;
 
     const checkpoint = { height: 0, hash: '11'.repeat(32) };
     let firstAddress = '';
@@ -86,7 +86,7 @@ test('LotusV2Wallet estimates fee, enforces expectedFee, and sends 2-output (+ c
     let stored = '';
     const indexer = {
       listUnspent: async (root) =>
-        root === lotusV2AddressRoot('regtest', firstAddress)
+        root === lotusAddressRoot('regtest', firstAddress)
           ? [{ txid: '22'.repeat(32), outIdx: 0, value: 10_000_000n, height: 1, coinbase: false }]
           : [],
       hasHistory: async () => false,
@@ -96,8 +96,8 @@ test('LotusV2Wallet estimates fee, enforces expectedFee, and sends 2-output (+ c
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
     };
-    const wallet = await LotusV2Wallet.create({
-      chainIdentifier: 'lotus-v2-regtest',
+    const wallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
       seed: bytes(17),
       indexer,
       checkpoint,
@@ -111,15 +111,15 @@ test('LotusV2Wallet estimates fee, enforces expectedFee, and sends 2-output (+ c
     });
 
     const receiverKeys = deriveLotusPaymentCodeKeys(bytes(23));
-    const recipient = { raw: encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, receiverKeys.code) };
+    const recipient = { raw: encodeLotusPaymentCodeAddress(LOTUS_REGTEST, receiverKeys.code) };
     const value = 2_000_000n;
     const quote = await wallet.estimateFee({ recipient, value });
     assert.ok(quote > 0n);
 
-    // expectedFee mismatch throws LotusV2FeeChangedError before signing
+    // expectedFee mismatch throws LotusFeeChangedError before signing
     await assert.rejects(
       () => wallet.sendNative({ recipient, value, expectedFee: quote - 1n }),
-      (err) => err instanceof LotusV2FeeChangedError && err.actualFee === quote
+      (err) => err instanceof LotusFeeChangedError && err.actualFee === quote
     );
     assert.equal(broadcasted, '');
 
@@ -136,7 +136,7 @@ test('LotusV2Wallet estimates fee, enforces expectedFee, and sends 2-output (+ c
     assert.ok(broadcasted.length > 0);
     assert.deepEqual(sent.rawTransactions, [broadcasted]);
 
-    const tx = decodeLotusV2Transaction(LOTUS_V2_REGTEST, Uint8Array.from(Buffer.from(broadcasted, 'hex')));
+    const tx = decodeLotusTransaction(LOTUS_REGTEST, Uint8Array.from(Buffer.from(broadcasted, 'hex')));
     assert.equal(tx.outputs.length, 3); // notification burn, derived keyhash payment, change
     assert.equal(tx.outputs[0].burn, true);
     assert.equal(tx.outputs[0].value, 0n);
@@ -153,18 +153,18 @@ test('LotusV2Wallet estimates fee, enforces expectedFee, and sends 2-output (+ c
   });
 });
 
-test('LotusV2Wallet recovers payment-code outputs, spends them, clears reorged targets, rejects spoofed multi-branch outputs, and works with attachImmatureBalanceTracker', async () => {
+test('LotusWallet recovers payment-code outputs, spends them, clears reorged targets, rejects spoofed multi-branch outputs, and works with attachImmatureBalanceTracker', async () => {
   await withViteModules(async ({ walletMod, networkMod, sdkMod, immatureMod }) => {
-    const { LotusV2Wallet, lotusV2StoreKey } = walletMod;
-    const { lotusV2KeyhashDestination, lotusV2XOnlyKey, toHex } = networkMod;
-    const { LOTUS_V2_REGTEST, createLotusPaymentCodeOutputs, deriveLotusPaymentCodeKeys, lotusPaymentCodeNotificationTag } = sdkMod;
+    const { LotusWallet, lotusStoreKey } = walletMod;
+    const { lotusKeyhashDestination, lotusXOnlyKey, toHex } = networkMod;
+    const { LOTUS_REGTEST, createLotusPaymentCodeOutputs, deriveLotusPaymentCodeKeys, lotusPaymentCodeNotificationTag } = sdkMod;
     const { attachImmatureBalanceTracker } = immatureMod;
 
     const checkpoint = { height: 0, hash: '33'.repeat(32) };
     const walletSeed = bytes(63);
     const keys = deriveLotusPaymentCodeKeys(walletSeed);
-    const binding = { chainId: LOTUS_V2_REGTEST.chainId, genesis: LOTUS_V2_REGTEST.genesisHash };
-    const oneTime = createLotusPaymentCodeOutputs(LOTUS_V2_REGTEST, binding, keys.code, bytes(7), 3_000_000n);
+    const binding = { chainId: LOTUS_REGTEST.chainId, genesis: LOTUS_REGTEST.genesisHash };
+    const oneTime = createLotusPaymentCodeOutputs(LOTUS_REGTEST, binding, keys.code, bytes(7), 3_000_000n);
     const burn = {
       is_burn: true,
       txid: '44'.repeat(32),
@@ -213,7 +213,7 @@ test('LotusV2Wallet recovers payment-code outputs, spends them, clears reorged t
       const query = JSON.parse(String(init?.body ?? '{}'));
       const queryBranches = (query.any_branch ?? []).map(decodeBranch);
       const items =
-        queryBranches[0] === toHex(lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding))
+        queryBranches[0] === toHex(lotusPaymentCodeNotificationTag(LOTUS_REGTEST, binding))
           ? notifications
           : notifications.length > 0 && queryBranches.includes(toHex(oneTime.payment.branches[0]))
             ? [{ record: validOutput }, { record: spoofedMultiBranchOutput }]
@@ -252,7 +252,7 @@ test('LotusV2Wallet recovers payment-code outputs, spends them, clears reorged t
     // Pre-seed a legacy v2 stored state without paymentCodeTargets to verify seamless migration
     let stored = JSON.stringify({
       version: 2,
-      chainIdentifier: 'lotus-v2-regtest',
+      chainIdentifier: 'lotus-regtest',
       checkpoint,
       receiveIndex: 0,
       changeIndex: 0,
@@ -261,15 +261,15 @@ test('LotusV2Wallet recovers payment-code outputs, spends them, clears reorged t
       sends: [],
     });
     let keyFormat = '';
-    const wallet = await LotusV2Wallet.create({
-      chainIdentifier: 'lotus-v2-regtest',
+    const wallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
       seed: walletSeed,
       indexer,
       checkpoint,
       storeFor: (firstAddress) => {
-        firstAddressRoot = networkMod.lotusV2AddressRoot('regtest', firstAddress);
-        keyFormat = lotusV2StoreKey({
-          chainIdentifier: 'lotus-v2-regtest',
+        firstAddressRoot = networkMod.lotusAddressRoot('regtest', firstAddress);
+        keyFormat = lotusStoreKey({
+          chainIdentifier: 'lotus-regtest',
           checkpointHash: checkpoint.hash,
           firstAddress,
         });
@@ -279,7 +279,7 @@ test('LotusV2Wallet recovers payment-code outputs, spends them, clears reorged t
         };
       },
     });
-    assert.match(keyFormat, /^frank:lotus-v2-wallet:v2:lotus-v2-regtest:/);
+    assert.match(keyFormat, /^frank:lotus-v2-wallet:v2:lotus-regtest:/);
 
     const tracker = attachImmatureBalanceTracker(wallet);
 
@@ -295,7 +295,7 @@ test('LotusV2Wallet recovers payment-code outputs, spends them, clears reorged t
     assert.ok(!stored.includes('spendSecret'));
 
     // Spend the recovered payment-code coin to a standard address
-    const recipient = lotusV2KeyhashDestination('regtest', lotusV2XOnlyKey(bytes(9))).address;
+    const recipient = lotusKeyhashDestination('regtest', lotusXOnlyKey(bytes(9))).address;
     await wallet.sendNative({ recipient: { raw: recipient }, value: 1_000_000n });
     assert.ok(broadcast.length > 0);
 
@@ -314,32 +314,32 @@ test('LotusV2Wallet recovers payment-code outputs, spends them, clears reorged t
 test('parseLiveRecipient accepts valid type-2 payment codes in Node and rejects malformed or wrong-network codes', async () => {
   await withViteModules(async ({ sdkMod }) => {
     const {
-      LOTUS_V2_REGTEST,
-      LOTUS_V2_TESTNET,
+      LOTUS_REGTEST,
+      LOTUS_TESTNET,
       deriveLotusPaymentCodeKeys,
       encodeLotusPaymentCodeAddress,
     } = sdkMod;
 
     const regtestKeys = deriveLotusPaymentCodeKeys(bytes(51));
-    const regtestCode = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, regtestKeys.code);
+    const regtestCode = encodeLotusPaymentCodeAddress(LOTUS_REGTEST, regtestKeys.code);
     const testnetKeys = deriveLotusPaymentCodeKeys(bytes(52));
-    const testnetCode = encodeLotusPaymentCodeAddress(LOTUS_V2_TESTNET, testnetKeys.code);
+    const testnetCode = encodeLotusPaymentCodeAddress(LOTUS_TESTNET, testnetKeys.code);
 
     // Valid lowercase and uppercase on matching networks
-    assert.equal(parseLiveRecipient(regtestCode, LOTUS_V2_REGTEST), regtestCode);
-    assert.equal(parseLiveRecipient(`  ${regtestCode.toUpperCase()}  `, LOTUS_V2_REGTEST), regtestCode);
-    assert.equal(parseLiveRecipient(testnetCode, LOTUS_V2_TESTNET), testnetCode);
-    assert.equal(parseLiveRecipient(testnetCode.toUpperCase(), LOTUS_V2_TESTNET), testnetCode);
+    assert.equal(parseLiveRecipient(regtestCode, LOTUS_REGTEST), regtestCode);
+    assert.equal(parseLiveRecipient(`  ${regtestCode.toUpperCase()}  `, LOTUS_REGTEST), regtestCode);
+    assert.equal(parseLiveRecipient(testnetCode, LOTUS_TESTNET), testnetCode);
+    assert.equal(parseLiveRecipient(testnetCode.toUpperCase(), LOTUS_TESTNET), testnetCode);
 
     // Rejects wrong-network, mixed-case, and corrupted checksum
-    assert.throws(() => parseLiveRecipient(testnetCode, LOTUS_V2_REGTEST), /Enter a valid Lotus regtest address/);
-    assert.throws(() => parseLiveRecipient(regtestCode, LOTUS_V2_TESTNET), /Enter a valid Lotus testnet address/);
+    assert.throws(() => parseLiveRecipient(testnetCode, LOTUS_REGTEST), /Enter a valid Lotus regtest address/);
+    assert.throws(() => parseLiveRecipient(regtestCode, LOTUS_TESTNET), /Enter a valid Lotus testnet address/);
     assert.throws(
-      () => parseLiveRecipient(`${regtestCode.slice(0, 6).toUpperCase()}${regtestCode.slice(6)}`, LOTUS_V2_REGTEST),
+      () => parseLiveRecipient(`${regtestCode.slice(0, 6).toUpperCase()}${regtestCode.slice(6)}`, LOTUS_REGTEST),
       /Enter a valid Lotus regtest address/
     );
     const corrupted = `${regtestCode.slice(0, -1)}${regtestCode.endsWith('q') ? 'p' : 'q'}`;
-    assert.throws(() => parseLiveRecipient(corrupted, LOTUS_V2_REGTEST), /Enter a valid Lotus regtest address/);
+    assert.throws(() => parseLiveRecipient(corrupted, LOTUS_REGTEST), /Enter a valid Lotus regtest address/);
 
     regtestKeys.scanSecret.fill(0);
     regtestKeys.spendSecret.fill(0);
@@ -350,38 +350,38 @@ test('parseLiveRecipient accepts valid type-2 payment codes in Node and rejects 
 
 test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates records strictly, sync deduplicates outpoints, and chronik translates 409 stale_snapshot', async () => {
   await withViteModules(async ({ walletMod, chronikMod, chainTypesMod, networkMod, sdkMod }) => {
-    const { LotusV2Wallet, memoryLotusV2WalletStore } = walletMod;
-    const { chronikLotusV2Indexer, LotusV2SnapshotExpired } = chronikMod;
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const { chronikLotusIndexer, LotusSnapshotExpired } = chronikMod;
     const { NativeFeeExceededError } = chainTypesMod;
-    const { lotusV2AddressRoot } = networkMod;
+    const { lotusAddressRoot } = networkMod;
     const {
-      LOTUS_V2_REGTEST,
-      LOTUS_V2_MAX_MONEY,
+      LOTUS_REGTEST,
+      LOTUS_MAX_MONEY,
       createLotusPaymentCodeOutputs,
       deriveLotusPaymentCodeKeys,
       encodeLotusPaymentCodeAddress,
     } = sdkMod;
 
-    // 1. Chronik paymentCodeApi.fetcher translates HTTP 409 stale_snapshot to LotusV2SnapshotExpired
-    const staleIndexer = chronikLotusV2Indexer({
+    // 1. Chronik paymentCodeApi.fetcher translates HTTP 409 stale_snapshot to LotusSnapshotExpired
+    const staleIndexer = chronikLotusIndexer({
       url: 'https://chronik.example',
       fetch: async () => new Response(JSON.stringify({ error: { code: 'stale_snapshot' } }), { status: 409 }),
     });
     await assert.rejects(
       () => staleIndexer.paymentCodeApi.fetcher('https://chronik.example/branches/outputs'),
-      (err) => err instanceof LotusV2SnapshotExpired
+      (err) => err instanceof LotusSnapshotExpired
     );
 
     // 2. maxFee enforcement on sendPaymentCode
     const checkpoint = { height: 0, hash: '11'.repeat(32) };
     let firstAddress = '';
     let broadcastCalled = false;
-    const feeWallet = await LotusV2Wallet.create({
-      chainIdentifier: 'lotus-v2-regtest',
+    const feeWallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
       seed: bytes(61),
       indexer: {
         listUnspent: async (root) =>
-          root === lotusV2AddressRoot('regtest', firstAddress)
+          root === lotusAddressRoot('regtest', firstAddress)
             ? [{ txid: '22'.repeat(32), outIdx: 0, value: 10_000_000n, height: 1, coinbase: false }]
             : [],
         hasHistory: async () => false,
@@ -394,11 +394,11 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
       checkpoint,
       storeFor: (addr) => {
         firstAddress = addr;
-        return memoryLotusV2WalletStore();
+        return memoryLotusWalletStore();
       },
     });
     const receiverKeys = deriveLotusPaymentCodeKeys(bytes(62));
-    const recipient = { raw: encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, receiverKeys.code) };
+    const recipient = { raw: encodeLotusPaymentCodeAddress(LOTUS_REGTEST, receiverKeys.code) };
     await assert.rejects(
       () => feeWallet.sendNative({ recipient, value: 2_000_000n, maxFee: 1n }),
       (err) => err instanceof NativeFeeExceededError
@@ -410,8 +410,8 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
     // 3. Strict validation & outpoint deduplication in recoverPaymentCodeOutputs / sync
     const walletSeed = bytes(63);
     const keys = deriveLotusPaymentCodeKeys(walletSeed);
-    const binding = { chainId: LOTUS_V2_REGTEST.chainId, genesis: LOTUS_V2_REGTEST.genesisHash };
-    const created = createLotusPaymentCodeOutputs(LOTUS_V2_REGTEST, binding, keys.code, bytes(64), 4_000_000n);
+    const binding = { chainId: LOTUS_REGTEST.chainId, genesis: LOTUS_REGTEST.genesisHash };
+    const created = createLotusPaymentCodeOutputs(LOTUS_REGTEST, binding, keys.code, bytes(64), 4_000_000n);
     const burnRoot = Buffer.from(created.notification.branches[0]).toString('hex');
     const payRoot = Buffer.from(created.payment.branches[0]).toString('hex');
     const dupTxid = 'aa'.repeat(32);
@@ -425,8 +425,8 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
             ready: true,
             capabilities: { branches: true, outputs: true },
             binding: {
-              chain_id: LOTUS_V2_REGTEST.chainId,
-              genesis: LOTUS_V2_REGTEST.genesisHash,
+              chain_id: LOTUS_REGTEST.chainId,
+              genesis: LOTUS_REGTEST.genesisHash,
             },
           }),
         };
@@ -495,8 +495,8 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
               makeRecord('c3'.repeat(32), '0', { creation: { height: '201', tx_index: '1' } }),
               // Zero value -> rejected
               makeRecord('c4'.repeat(32), '0', { value: '0' }),
-              // Value > LOTUS_V2_MAX_MONEY -> rejected
-              makeRecord('c5'.repeat(32), '0', { value: String(LOTUS_V2_MAX_MONEY + 1n) }),
+              // Value > LOTUS_MAX_MONEY -> rejected
+              makeRecord('c5'.repeat(32), '0', { value: String(LOTUS_MAX_MONEY + 1n) }),
               // has_token / has_state / is_burn -> rejected
               makeRecord('c6'.repeat(32), '0', { has_token: true }),
               makeRecord('c7'.repeat(32), '0', { has_state: true }),
@@ -515,8 +515,8 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
     };
 
     let dedupFirstRoot = '';
-    const dedupWallet = await LotusV2Wallet.create({
-      chainIdentifier: 'lotus-v2-regtest',
+    const dedupWallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
       seed: walletSeed,
       indexer: {
         paymentCodeApi: { base: 'https://chronik.example', fetcher },
@@ -541,8 +541,8 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
       },
       checkpoint,
       storeFor: (addr) => {
-        dedupFirstRoot = lotusV2AddressRoot('regtest', addr);
-        return memoryLotusV2WalletStore();
+        dedupFirstRoot = lotusAddressRoot('regtest', addr);
+        return memoryLotusWalletStore();
       },
     });
 
@@ -555,14 +555,14 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
   });
 });
 
-test('LotusV2Wallet satisfies @givelotus/wallet-core LotusV2WalletAdapter contract', async () => {
+test('LotusWallet satisfies @givelotus/wallet-core LotusWalletAdapter contract', async () => {
   await withViteModules(async ({ walletMod, walletCoreMod }) => {
-    const { LotusV2Wallet, memoryLotusV2WalletStore } = walletMod;
-    const { assertValidWalletAdapter, isLotusV2WalletAdapter } = walletCoreMod;
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const { assertValidWalletAdapter, isLotusWalletAdapter } = walletCoreMod;
 
     const checkpoint = { height: 0, hash: '11'.repeat(32) };
-    const wallet = await LotusV2Wallet.create({
-      chainIdentifier: 'lotus-v2-regtest',
+    const wallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
       seed: bytes(0x21),
       indexer: {
         listUnspent: async () => [],
@@ -574,13 +574,13 @@ test('LotusV2Wallet satisfies @givelotus/wallet-core LotusV2WalletAdapter contra
         tipHeight: async () => 200,
       },
       checkpoint,
-      storeFor: () => memoryLotusV2WalletStore(),
+      storeFor: () => memoryLotusWalletStore(),
     });
 
     assertValidWalletAdapter(wallet);
-    assert.equal(isLotusV2WalletAdapter(wallet), true);
+    assert.equal(isLotusWalletAdapter(wallet), true);
     assert.equal(wallet.family, 'bitcoin');
-    assert.equal(wallet.kind, 'lotus-v2');
+    assert.equal(wallet.kind, 'lotus');
     assert.equal(wallet.metadata.caip2, 'bip122:lotus-regtest');
     const bal = await wallet.balance();
     assert.equal(bal.confirmed, 0n);

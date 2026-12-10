@@ -14,7 +14,7 @@ async function withViteModules(fn) {
     const rainMod = await server.ssrLoadModule('/src/rain.js');
     const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');
     const networkMod = await server.ssrLoadModule('/src/lotus-wallet/network.ts');
-    const sdkMod = await server.ssrLoadModule('@givelotus/nakamoto/lotus-v2');
+    const sdkMod = await server.ssrLoadModule('@givelotus/nakamoto/lotus');
     const cborMod = await server.ssrLoadModule('/src/rapture-cbor.js');
     await fn({ rainMod, walletMod, networkMod, sdkMod, cborMod });
   } finally {
@@ -91,11 +91,11 @@ test('pickRandomRainRecipients deduplicates and bounds 1..100 contacts', async (
 test('executeLotusRain builds one atomic multi-output tx and sends private per-recipient CBOR receipts', async () => {
   await withViteModules(async ({ rainMod, walletMod, networkMod, sdkMod, cborMod }) => {
     const { executeLotusRain } = rainMod;
-    const { LotusV2Wallet, memoryLotusV2WalletStore } = walletMod;
-    const { lotusV2AddressRoot } = networkMod;
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const { lotusAddressRoot } = networkMod;
     const {
-      LOTUS_V2_REGTEST,
-      decodeLotusV2Transaction,
+      LOTUS_REGTEST,
+      decodeLotusTransaction,
       deriveLotusPaymentCodeKeys,
       encodeLotusPaymentCodeAddress,
     } = sdkMod;
@@ -107,7 +107,7 @@ test('executeLotusRain builds one atomic multi-output tx and sends private per-r
 
     const indexer = {
       listUnspent: async (root) =>
-        root === lotusV2AddressRoot('regtest', firstAddress)
+        root === lotusAddressRoot('regtest', firstAddress)
           ? [{ txid: '22'.repeat(32), outIdx: 0, value: 50_000_000n, height: 1, coinbase: false }]
           : [],
       hasHistory: async () => false,
@@ -120,36 +120,36 @@ test('executeLotusRain builds one atomic multi-output tx and sends private per-r
       tipHeight: async () => 200,
     };
 
-    const senderWallet = await LotusV2Wallet.create({
+    const senderWallet = await LotusWallet.create({
       chainIdentifier: 'lotus-v2-regtest',
       seed: bytes(11),
       indexer,
       checkpoint,
       storeFor: (addr) => {
         firstAddress = addr;
-        return memoryLotusV2WalletStore();
+        return memoryLotusWalletStore();
       },
     });
     const senderKeys = deriveLotusPaymentCodeKeys(bytes(11));
-    const senderPaymentCode = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, senderKeys.code);
+    const senderPaymentCode = encodeLotusPaymentCodeAddress(LOTUS_REGTEST, senderKeys.code);
 
     // Recipient 1: Payment Code (inbox succeeds)
     const r1Keys = deriveLotusPaymentCodeKeys(bytes(22));
-    const r1Code = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, r1Keys.code);
+    const r1Code = encodeLotusPaymentCodeAddress(LOTUS_REGTEST, r1Keys.code);
     const r1Topic = payreqTopicHashHex(r1Keys.code.scanPublicKey);
 
     // Recipient 2: Payment Code (inbox fails with 500 — must not fail on-chain tx)
     const r2Keys = deriveLotusPaymentCodeKeys(bytes(33));
-    const r2Code = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, r2Keys.code);
+    const r2Code = encodeLotusPaymentCodeAddress(LOTUS_REGTEST, r2Keys.code);
     const r2Topic = payreqTopicHashHex(r2Keys.code.scanPublicKey);
 
     // Recipient 3: Direct address (no Payment Code inbox)
-    const directWallet = await LotusV2Wallet.create({
+    const directWallet = await LotusWallet.create({
       chainIdentifier: 'lotus-v2-regtest',
       seed: bytes(44),
       indexer: { ...indexer, listUnspent: async () => [] },
       checkpoint,
-      storeFor: () => memoryLotusV2WalletStore(),
+      storeFor: () => memoryLotusWalletStore(),
     });
     const r3Addr = directWallet.localReceiveAddress().raw;
 
@@ -169,7 +169,7 @@ test('executeLotusRain builds one atomic multi-output tx and sends private per-r
 
     const result = await executeLotusRain({
       wallet: senderWallet,
-      chain: LOTUS_V2_REGTEST,
+      chain: LOTUS_REGTEST,
       recipients: [
         { address: r1Code, label: 'Alice' },
         { address: r2Code, label: 'Bob' },
@@ -185,7 +185,7 @@ test('executeLotusRain builds one atomic multi-output tx and sends private per-r
     });
 
     assert.equal(broadcastedRaw.length, 1, 'Must broadcast ONE single atomic transaction');
-    const decodedTx = decodeLotusV2Transaction(LOTUS_V2_REGTEST, networkMod.fromHex(broadcastedRaw[0]));
+    const decodedTx = decodeLotusTransaction(LOTUS_REGTEST, networkMod.fromHex(broadcastedRaw[0]));
     // r1: 2 outputs (burn + stealth), r2: 2 outputs (burn + stealth), r3: 1 output, + 1 change = 6 outputs
     assert.equal(decodedTx.outputs.length, 6);
 

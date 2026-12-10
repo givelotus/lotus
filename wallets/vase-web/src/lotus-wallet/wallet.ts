@@ -11,7 +11,7 @@
  *   coins known spent by a mined send, what each pending or mined send paid for History, and
  *   public payment-code derivation metadata (never private keys).
  */
-import { LOTUS_V2_ACCOUNT_PATH } from "@givelotus/lotus-wallet";
+import { LOTUS_ACCOUNT_PATH } from "@givelotus/lotus-wallet";
 import {
   deriveHdPath,
   deriveHdPrivate,
@@ -23,20 +23,20 @@ import {
   deriveLotusPaymentCodeKeys,
   encodeLotusPaymentCodeAddress,
   fetchLotusPaymentCodeRecovery,
-  LOTUS_V2_MAX_MONEY,
+  LOTUS_MAX_MONEY,
   recoverLotusPaymentCodeSpendKey,
   type LotusPaymentCode,
-  type LotusV2ChainDescriptor,
-} from "@givelotus/nakamoto/lotus-v2";
+  type LotusChainDescriptor,
+} from "@givelotus/nakamoto/lotus";
 import type {
   BalanceQueryOptions,
   ChainWalletMetadata,
   FeeEstimate,
   HistoryPage,
   HistoryQueryOptions,
-  LotusV2SendRequest,
-  LotusV2SendResult,
-  LotusV2WalletAdapter,
+  LotusSendRequest,
+  LotusSendResult,
+  LotusWalletAdapter,
   ReceiveAddressOptions,
   ReceiveAddressResult,
   UtxoEntry,
@@ -58,31 +58,31 @@ import {
 } from "./chain-types";
 import { recordWalletFailure } from "./wallet-failure";
 import {
-  chronikLotusV2Indexer,
-  LotusV2BroadcastRefused,
-  LotusV2SnapshotExpired,
-  type LotusV2CoinReader,
-  type LotusV2Indexer,
+  chronikLotusIndexer,
+  LotusBroadcastRefused,
+  LotusSnapshotExpired,
+  type LotusCoinReader,
+  type LotusIndexer,
 } from "./chronik";
 import {
-  bindLotusV2PaymentCodec,
+  bindLotusPaymentCodec,
   fromHex,
   keyhashPaymentSize,
   keyhashTransactionSize,
-  lotusV2Chain,
-  lotusV2TestnetDescriptor,
-  LotusV2UnsupportedNetworkError,
-  lotusV2XOnlyKey,
+  lotusChain,
+  lotusTestnetDescriptor,
+  LotusUnsupportedNetworkError,
+  lotusXOnlyKey,
   toHex,
   type LotusOutputSpec,
-  type LotusV2Network,
+  type LotusNetwork,
 } from "./network";
 
-export { LOTUS_V2_ACCOUNT_PATH };
+export { LOTUS_ACCOUNT_PATH };
 /** Atoms per byte of the complete signed transaction: the node's minimum relay fee. */
-export const LOTUS_V2_FEE_PER_BYTE = 1n;
+export const LOTUS_FEE_PER_BYTE = 1n;
 /** No output below this is made (the node's candidate dust limit). */
-export const LOTUS_V2_DUST_ATOMS = 546n;
+export const LOTUS_DUST_ATOMS = 546n;
 const ADDRESS_GAP = 20;
 const DISCOVERY_BATCH_SIZE = 6;
 const SNAPSHOT_READ_ATTEMPTS = 4;
@@ -90,36 +90,36 @@ const SNAPSHOT_RETRY_DELAYS_MS = [250, 375, 500] as const;
 const SNAPSHOT_RETRY_BUDGET_MS = 12_000;
 const TIMESTAMP_FETCH_CONCURRENCY = 8;
 /** A coinbase output may be spent by a block this many above its own (`nSpendHeight - height >= 100`). */
-export const LOTUS_V2_COINBASE_MATURITY = 100;
+export const LOTUS_COINBASE_MATURITY = 100;
 
 /** Resolve a chain identifier to a supported Lotus network, or refuse explicitly. */
-export function lotusV2NetworkOf(chainIdentifier: string): LotusV2Network {
+export function lotusNetworkOf(chainIdentifier: string): LotusNetwork {
   if (chainIdentifier === "lotus-v2-regtest" || chainIdentifier === "lotus-regtest") {
     return "regtest";
   }
   if (chainIdentifier === "lotus-v2-testnet" || chainIdentifier === "lotus-testnet") {
     return "testnet";
   }
-  throw new LotusV2UnsupportedNetworkError(chainIdentifier);
+  throw new LotusUnsupportedNetworkError(chainIdentifier);
 }
 
-export interface LotusV2WalletStore {
+export interface LotusWalletStore {
   load(): string | undefined;
   /** Must not return before the text is durable. */
   save(serialized: string): void;
 }
 
-export function memoryLotusV2WalletStore(): LotusV2WalletStore {
+export function memoryLotusWalletStore(): LotusWalletStore {
   let value: string | undefined;
   return { load: () => value, save: (text) => void (value = text) };
 }
 
 /** The development reset for a Lotus wallet record this code cannot use. */
-export const LOTUS_V2_STORE_RESET =
+export const LOTUS_STORE_RESET =
   "reset this development wallet: remove the browser's frank:lotus-v2-wallet:* local storage keys (each regtest run is a new chain; nothing on it outlives the run)";
 
 /** The wallet's record for one chain, one checkpoint block, and one account. */
-export function lotusV2StoreKey(params: {
+export function lotusStoreKey(params: {
   chainIdentifier: string;
   checkpointHash: string;
   firstAddress: string;
@@ -132,11 +132,11 @@ export function lotusV2StoreKey(params: {
  * stage 1-2 record of this account (`frank:lotus-v2-wallet:v1:<chain>:<first address>`) is
  * refused with the reset, never silently left behind: it may hold a send not yet mined.
  */
-export function browserLotusV2WalletStore(params: {
+export function browserLotusWalletStore(params: {
   chainIdentifier: string;
   checkpointHash: string;
   firstAddress: string;
-}): LotusV2WalletStore {
+}): LotusWalletStore {
   const storage = () => {
     const host = globalThis as {
       localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void };
@@ -144,12 +144,12 @@ export function browserLotusV2WalletStore(params: {
     if (!host.localStorage) throw new Error("Lotus wallet storage is unavailable");
     return host.localStorage;
   };
-  const name = lotusV2StoreKey(params);
+  const name = lotusStoreKey(params);
   const retired = `frank:lotus-v2-wallet:v1:${params.chainIdentifier}:${params.firstAddress}`;
   return {
     load: () => {
       if (storage().getItem(retired) !== null)
-        throw new Error(`Unsupported Lotus wallet record ${retired}; ${LOTUS_V2_STORE_RESET}`);
+        throw new Error(`Unsupported Lotus wallet record ${retired}; ${LOTUS_STORE_RESET}`);
       return storage().getItem(name) ?? undefined;
     },
     save: (text) => storage().setItem(name, text),
@@ -286,12 +286,12 @@ function parseState(
         ))) ||
     (state.paymentCodeSnapshot !== undefined && typeof state.paymentCodeSnapshot !== "string")
   )
-    throw new Error(`Unsupported Lotus wallet record; ${LOTUS_V2_STORE_RESET}`);
+    throw new Error(`Unsupported Lotus wallet record; ${LOTUS_STORE_RESET}`);
   if (state.chainIdentifier !== chainIdentifier)
     throw new Error("Stored Lotus wallet record belongs to another chain");
   if (state.checkpoint.height !== checkpoint.height || state.checkpoint.hash !== checkpoint.hash)
     throw new Error(
-      `Stored Lotus wallet record belongs to another regtest run (checkpoint ${state.checkpoint.height}:${state.checkpoint.hash}); ${LOTUS_V2_STORE_RESET}`
+      `Stored Lotus wallet record belongs to another regtest run (checkpoint ${state.checkpoint.height}:${state.checkpoint.hash}); ${LOTUS_STORE_RESET}`
     );
   return {
     ...state,
@@ -301,7 +301,7 @@ function parseState(
 }
 
 /** One spendable coin with either its HD key or public payment-code derivation metadata. */
-export interface LotusV2Coin {
+export interface LotusCoin {
   readonly txid: string;
   readonly outIdx: number;
   readonly value: bigint;
@@ -317,17 +317,17 @@ export interface LotusV2Coin {
   };
 }
 
-export interface LotusV2SendPlan {
-  readonly inputs: readonly LotusV2Coin[];
+export interface LotusSendPlan {
+  readonly inputs: readonly LotusCoin[];
   readonly fee: bigint;
   /** Absent when the remainder is below dust; it then goes to the fee. */
   readonly change?: bigint;
 }
 
-export class LotusV2FeeChangedError extends Error {
+export class LotusFeeChangedError extends Error {
   constructor(readonly actualFee: bigint) {
     super("The network fee changed before signing");
-    this.name = "LotusV2FeeChangedError";
+    this.name = "LotusFeeChangedError";
   }
 }
 
@@ -338,31 +338,31 @@ const DUMMY_CHANGE_OUTPUT: LotusOutputSpec = {
 };
 
 /** Largest coins first until arbitrary outputs (spendable + IS_BURN) and fee are covered. */
-export function planLotusV2Outputs(
-  coins: readonly LotusV2Coin[],
+export function planLotusOutputs(
+  coins: readonly LotusCoin[],
   outputs: readonly LotusOutputSpec[]
-): LotusV2SendPlan {
+): LotusSendPlan {
   if (outputs.length === 0) throw new RangeError("At least one output is required");
   let targetValue = 0n;
   for (const output of outputs) {
     if (output.value < 0n) throw new RangeError("Output value must not be negative");
-    if (output.kind !== "burn" && output.value < LOTUS_V2_DUST_ATOMS) {
-      throw new RangeError(`Amount is below the network minimum of ${LOTUS_V2_DUST_ATOMS} atoms`);
+    if (output.kind !== "burn" && output.value < LOTUS_DUST_ATOMS) {
+      throw new RangeError(`Amount is below the network minimum of ${LOTUS_DUST_ATOMS} atoms`);
     }
     targetValue += output.value;
   }
   const candidates = coins
     .filter((coin) => coin.state === "unspent")
     .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
-  const inputs: LotusV2Coin[] = [];
+  const inputs: LotusCoin[] = [];
   let total = 0n;
   for (const coin of candidates) {
     inputs.push(coin);
     total += coin.value;
     const feeWithChange =
       BigInt(keyhashTransactionSize(inputs.length, [...outputs, DUMMY_CHANGE_OUTPUT])) *
-      LOTUS_V2_FEE_PER_BYTE;
-    if (total >= targetValue + feeWithChange + LOTUS_V2_DUST_ATOMS) {
+      LOTUS_FEE_PER_BYTE;
+    if (total >= targetValue + feeWithChange + LOTUS_DUST_ATOMS) {
       return {
         inputs,
         fee: feeWithChange,
@@ -370,7 +370,7 @@ export function planLotusV2Outputs(
       };
     }
     const feeWithout =
-      BigInt(keyhashTransactionSize(inputs.length, outputs)) * LOTUS_V2_FEE_PER_BYTE;
+      BigInt(keyhashTransactionSize(inputs.length, outputs)) * LOTUS_FEE_PER_BYTE;
     if (total >= targetValue + feeWithout) {
       return { inputs, fee: total - targetValue };
     }
@@ -381,21 +381,21 @@ export function planLotusV2Outputs(
 }
 
 /** Largest coins first until value and fee are covered. Only `unspent` coins are considered. */
-export function planLotusV2Send(coins: readonly LotusV2Coin[], value: bigint): LotusV2SendPlan {
-  if (value < LOTUS_V2_DUST_ATOMS)
-    throw new RangeError(`Amount is below the network minimum of ${LOTUS_V2_DUST_ATOMS} atoms`);
+export function planLotusSend(coins: readonly LotusCoin[], value: bigint): LotusSendPlan {
+  if (value < LOTUS_DUST_ATOMS)
+    throw new RangeError(`Amount is below the network minimum of ${LOTUS_DUST_ATOMS} atoms`);
   const candidates = coins
     .filter((coin) => coin.state === "unspent")
     .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
-  const inputs: LotusV2Coin[] = [];
+  const inputs: LotusCoin[] = [];
   let total = 0n;
   for (const coin of candidates) {
     inputs.push(coin);
     total += coin.value;
-    const feeWithChange = BigInt(keyhashPaymentSize(inputs.length, 2)) * LOTUS_V2_FEE_PER_BYTE;
-    if (total >= value + feeWithChange + LOTUS_V2_DUST_ATOMS)
+    const feeWithChange = BigInt(keyhashPaymentSize(inputs.length, 2)) * LOTUS_FEE_PER_BYTE;
+    if (total >= value + feeWithChange + LOTUS_DUST_ATOMS)
       return { inputs, fee: feeWithChange, change: total - value - feeWithChange };
-    const feeWithout = BigInt(keyhashPaymentSize(inputs.length, 1)) * LOTUS_V2_FEE_PER_BYTE;
+    const feeWithout = BigInt(keyhashPaymentSize(inputs.length, 1)) * LOTUS_FEE_PER_BYTE;
     if (total >= value + feeWithout) return { inputs, fee: total - value };
   }
   throw recordWalletFailure(new Error("Insufficient funds for this amount and its network fee"), {
@@ -403,27 +403,27 @@ export function planLotusV2Send(coins: readonly LotusV2Coin[], value: bigint): L
   });
 }
 
-interface LotusV2WalletAccess {
+interface LotusWalletAccess {
   /** The caller retains ownership of its wallet-domain root or BIP39 seed. */
   readonly seed: Uint8Array;
   readonly storeFor: (
     firstAddress: string,
     checkpoint: { readonly height: number; readonly hash: string }
-  ) => LotusV2WalletStore;
+  ) => LotusWalletStore;
 }
 
-interface LotusV2WalletNode {
-  readonly indexer: LotusV2Indexer;
+interface LotusWalletNode {
+  readonly indexer: LotusIndexer;
   readonly checkpoint: { readonly height: number; readonly hash: string };
 }
 
-export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
+export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   readonly family = "bitcoin" as const;
-  readonly kind = "lotus-v2" as const;
+  readonly kind = "lotus" as const;
   readonly chainIdentifier: string;
   readonly networkId: string;
-  private coinList: LotusV2Coin[] = [];
-  private recoveredPaymentCodeCoins: LotusV2Coin[] = [];
+  private coinList: LotusCoin[] = [];
+  private recoveredPaymentCodeCoins: LotusCoin[] = [];
   private paymentCodeScanKey: string | undefined;
   private unresolved: NativeTransactionSubmissionError | undefined;
   /** Sends this process is broadcasting right now; nobody else re-sends them meanwhile. */
@@ -432,17 +432,17 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
   private discoveredSnapshot?: string;
   private discoveryInFlight?: { result: Promise<void>; signal?: AbortSignal };
   private state: StoredState;
-  private readonly paymentCodec: ReturnType<typeof bindLotusV2PaymentCodec>;
+  private readonly paymentCodec: ReturnType<typeof bindLotusPaymentCodec>;
   private readonly paymentCode: LotusPaymentCode;
   private readonly paymentCodeScanSecret: Uint8Array;
   private readonly paymentCodeSpendSecret: Uint8Array;
-  readonly network: LotusV2Network;
+  readonly network: LotusNetwork;
 
   private constructor(
-    private readonly chain: LotusV2ChainDescriptor,
+    private readonly chain: LotusChainDescriptor,
     private readonly account: HdPrivateNode,
-    private readonly indexer: LotusV2Indexer,
-    private store: LotusV2WalletStore,
+    private readonly indexer: LotusIndexer,
+    private store: LotusWalletStore,
     private readonly checkpoint: { readonly height: number; readonly hash: string },
     paymentCodeKeys: {
       readonly code: LotusPaymentCode;
@@ -453,7 +453,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
     this.chainIdentifier = chain.protocolId;
     this.networkId = chain.protocolId;
     this.network = chain.network === "testnet" ? "testnet" : "regtest";
-    this.paymentCodec = bindLotusV2PaymentCodec(chain);
+    this.paymentCodec = bindLotusPaymentCodec(chain);
     this.paymentCode = paymentCodeKeys.code;
     this.paymentCodeScanSecret = paymentCodeKeys.scanSecret;
     this.paymentCodeSpendSecret = paymentCodeKeys.spendSecret;
@@ -461,17 +461,17 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
   }
 
   static async create(
-    params: LotusV2WalletAccess &
-      LotusV2WalletNode & {
+    params: LotusWalletAccess &
+      LotusWalletNode & {
         readonly chainIdentifier: string;
       }
-  ): Promise<LotusV2Wallet> {
-    return this.open(lotusV2Chain(lotusV2NetworkOf(params.chainIdentifier)), params);
+  ): Promise<LotusWallet> {
+    return this.open(lotusChain(lotusNetworkOf(params.chainIdentifier)), params);
   }
 
   /** The host must select these pins from its qualified, approved registry. */
   static async createForTestnet(
-    params: LotusV2WalletAccess & {
+    params: LotusWalletAccess & {
       readonly profileId: string;
       readonly chainId: string;
       readonly genesis: string;
@@ -479,7 +479,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
       readonly blockOne: string;
       readonly chronikUrl: string;
     }
-  ): Promise<LotusV2Wallet> {
+  ): Promise<LotusWallet> {
     const { genesis, indexProfile, blockOne } = params;
     if (
       ![genesis, indexProfile, blockOne].every(
@@ -490,8 +490,8 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
         "Select the pinned genesis, index profile and block one for Lotus testnet"
       );
     }
-    const chain = lotusV2TestnetDescriptor(params.profileId, params.chainId, genesis);
-    const indexer = chronikLotusV2Indexer({
+    const chain = lotusTestnetDescriptor(params.profileId, params.chainId, genesis);
+    const indexer = chronikLotusIndexer({
       url: params.chronikUrl,
       nativeRead: {
         chainId: chain.chainId,
@@ -509,9 +509,9 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
   }
 
   private static async open(
-    chain: LotusV2ChainDescriptor,
-    params: LotusV2WalletAccess & LotusV2WalletNode
-  ): Promise<LotusV2Wallet> {
+    chain: LotusChainDescriptor,
+    params: LotusWalletAccess & LotusWalletNode
+  ): Promise<LotusWallet> {
     const checkpoint = Object.freeze({ ...params.checkpoint });
     const reader = await params.indexer.readSnapshot?.(checkpoint);
     if (!reader) {
@@ -523,14 +523,14 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
     }
     const master = hdPrivateFromSeed(params.seed);
     if (!master.ok) throw new Error("Invalid wallet seed");
-    const account = deriveHdPath(master.value, LOTUS_V2_ACCOUNT_PATH);
+    const account = deriveHdPath(master.value, LOTUS_ACCOUNT_PATH);
     if (!account.ok) throw new Error("Invalid account path");
     const paymentCodeKeys = deriveLotusPaymentCodeKeys(params.seed);
-    const wallet = new LotusV2Wallet(
+    const wallet = new LotusWallet(
       chain,
       account.value,
       params.indexer,
-      memoryLotusV2WalletStore(),
+      memoryLotusWalletStore(),
       checkpoint,
       paymentCodeKeys
     );
@@ -589,7 +589,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
     };
   }
 
-  async estimate(request: LotusV2SendRequest): Promise<FeeEstimate> {
+  async estimate(request: LotusSendRequest): Promise<FeeEstimate> {
     const plan = await this.planSend({
       recipient: { raw: request.to },
       value: request.amount,
@@ -601,7 +601,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
     };
   }
 
-  async send(request: LotusV2SendRequest): Promise<LotusV2SendResult> {
+  async send(request: LotusSendRequest): Promise<LotusSendResult> {
     const shouldBroadcast =
       request.deferBroadcast !== true && request.broadcastMode !== "external";
     const tx = await this.sendNative({
@@ -661,7 +661,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
   }
 
   /** The coin list as last synced, with claims applied. */
-  coins(): readonly LotusV2Coin[] {
+  coins(): readonly LotusCoin[] {
     return this.coinList;
   }
 
@@ -696,7 +696,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
   }
 
   private async readNativeTransfers(
-    reader: LotusV2CoinReader,
+    reader: LotusCoinReader,
     recoverConfirmedSends: boolean,
     signal?: AbortSignal
   ): Promise<readonly NativeTransferRecord[]> {
@@ -716,7 +716,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
     const ownedOutputs = new Map<string, bigint>();
     const spends = new Map<string, { value: bigint; height: number }>();
     const accumulate = (
-      output: Awaited<ReturnType<LotusV2CoinReader["listOutputs"]>>[number]
+      output: Awaited<ReturnType<LotusCoinReader["listOutputs"]>>[number]
     ) => {
       if (!canRecover) return;
       ownedOutputs.set(output.txid, (ownedOutputs.get(output.txid) ?? 0n) + output.value);
@@ -742,7 +742,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
         if (own.has(output.txid)) continue;
         const row = received.get(output.txid);
         const isMaturing =
-          output.coinbase && tip + 1 - output.height < LOTUS_V2_COINBASE_MATURITY;
+          output.coinbase && tip + 1 - output.height < LOTUS_COINBASE_MATURITY;
         received.set(output.txid, {
           value: (row?.value ?? 0n) + output.value,
           height: output.height,
@@ -755,7 +755,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
         if (own.has(output.txid)) continue;
         const row = received.get(output.txid);
         const isMaturing =
-          output.coinbase && tip + 1 - output.height < LOTUS_V2_COINBASE_MATURITY;
+          output.coinbase && tip + 1 - output.height < LOTUS_COINBASE_MATURITY;
         received.set(output.txid, {
           value: (row?.value ?? 0n) + output.value,
           height: output.height,
@@ -861,16 +861,16 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
   }
 
   /** The plan a send of `value` would use now: its fee and the coins it spends. */
-  async planSend(params: { recipient: ChainAddress; value: bigint }): Promise<LotusV2SendPlan> {
+  async planSend(params: { recipient: ChainAddress; value: bigint }): Promise<LotusSendPlan> {
     const parsed = this.parseRecipientOrThrow(params.recipient.raw);
     await this.sync();
     if (parsed.paymentCode) {
-      return planLotusV2Outputs(
+      return planLotusOutputs(
         this.coinList,
         this.paymentCodeOutputSpecs(parsed.paymentCode, params.value)
       );
     }
-    return planLotusV2Send(this.coinList, params.value);
+    return planLotusSend(this.coinList, params.value);
   }
 
   /** `confirmed`/`pending` from the node; `unknown` while it lacks the transaction. */
@@ -916,9 +916,9 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
-      const plan = planLotusV2Send(this.coinList, params.value);
+      const plan = planLotusSend(this.coinList, params.value);
       if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
-        throw new LotusV2FeeChangedError(plan.fee);
+        throw new LotusFeeChangedError(plan.fee);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
         throw new NativeFeeExceededError(plan.fee);
       const changeIndex = this.state.changeIndex;
@@ -982,9 +982,9 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
-      const plan = planLotusV2Outputs(this.coinList, paymentOutputs);
+      const plan = planLotusOutputs(this.coinList, paymentOutputs);
       if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
-        throw new LotusV2FeeChangedError(plan.fee);
+        throw new LotusFeeChangedError(plan.fee);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
         throw new NativeFeeExceededError(plan.fee);
       const changeIndex = this.state.changeIndex;
@@ -1061,7 +1061,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
       await onSigned?.(transaction);
       await this.indexer.broadcast(signed.raw);
     } catch (reason) {
-      if (!(reason instanceof LotusV2BroadcastRefused)) {
+      if (!(reason instanceof LotusBroadcastRefused)) {
         this.unresolved = new NativeTransactionSubmissionError({ transaction, reason });
         throw this.unresolved;
       }
@@ -1090,7 +1090,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
    * payment-code coins just in time and wiping those ephemeral buffers immediately after).
    */
   private withResolvedInputSecrets<T>(
-    coins: readonly LotusV2Coin[],
+    coins: readonly LotusCoin[],
     sign: (
       inputs: readonly {
         readonly txid: string;
@@ -1117,7 +1117,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
           );
           ephemeralSecrets.push(recovered.bytes);
           const root = this.paymentCodec.keyhashDestination(
-            lotusV2XOnlyKey(recovered.bytes)
+            lotusXOnlyKey(recovered.bytes)
           ).root;
           if (root !== coin.paymentCodeMeta.destinationRoot) {
             throw new Error("Recovered Lotus payment-code key does not match its output root");
@@ -1179,7 +1179,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
   }
 
   private async recoverPaymentCodeOutputs(
-    reader: LotusV2CoinReader,
+    reader: LotusCoinReader,
     tip: number
   ): Promise<void> {
     const api = this.indexer.paymentCodeApi;
@@ -1213,7 +1213,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
     }
     const targetsByRoot = new Map<string, StoredPaymentCodeTarget>();
     for (const target of targets.values()) targetsByRoot.set(target.destinationRoot, target);
-    const parsedCoins = new Map<string, LotusV2Coin>();
+    const parsedCoins = new Map<string, LotusCoin>();
     for (const item of recovered.outputs) {
       const record = item.record as
         | {
@@ -1279,12 +1279,12 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
       )
         continue;
       const value = BigInt(record.value);
-      if (value <= 0n || value > LOTUS_V2_MAX_MONEY) continue;
+      if (value <= 0n || value > LOTUS_MAX_MONEY) continue;
       const target = targetsByRoot.get(record.branches[0]);
       if (!target) continue;
       const coinbase = txIndex === 0;
-      if (coinbase && tip + 1 - height < LOTUS_V2_COINBASE_MATURITY) continue;
-      const coin: LotusV2Coin = {
+      if (coinbase && tip + 1 - height < LOTUS_COINBASE_MATURITY) continue;
+      const coin: LotusCoin = {
         txid: record.txid,
         outIdx,
         value,
@@ -1324,7 +1324,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
         try {
           await this.indexer.broadcast(send.raw);
         } catch (reason) {
-          if (!(reason instanceof LotusV2BroadcastRefused)) throw reason;
+          if (!(reason instanceof LotusBroadcastRefused)) throw reason;
           if ((await this.transactionState(send.txid)) === "unknown")
             await this.exclusive(async () => this.dropPending(send.txid, false));
         }
@@ -1416,7 +1416,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
   }
 
   private destinationAt(chain: 0 | 1, index: number) {
-    return this.paymentCodec.keyhashDestination(lotusV2XOnlyKey(this.secretAt(chain, index)));
+    return this.paymentCodec.keyhashDestination(lotusXOnlyKey(this.secretAt(chain, index)));
   }
 
   private rootAt(chain: 0 | 1, index: number): string {
@@ -1431,20 +1431,20 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
     try {
       return this.paymentCodec.parseRecipient(input);
     } catch (error) {
-      if (error instanceof LotusV2UnsupportedNetworkError) throw error;
+      if (error instanceof LotusUnsupportedNetworkError) throw error;
       throw new Error(
         `Invalid Lotus recipient address: ${error instanceof Error ? error.message : String(error)}`
       );
     }
   }
 
-  private async coinReader(signal?: AbortSignal): Promise<LotusV2CoinReader> {
+  private async coinReader(signal?: AbortSignal): Promise<LotusCoinReader> {
     return this.indexer.readSnapshot?.(this.checkpoint, signal) ?? this.indexer;
   }
 
   /** Only repeat read-side work. Pending sends and spending never enter this loop. */
   private async readConfirmed<T>(
-    read: (reader: LotusV2CoinReader, signal?: AbortSignal) => Promise<T>,
+    read: (reader: LotusCoinReader, signal?: AbortSignal) => Promise<T>,
     signal?: AbortSignal
   ): Promise<T> {
     let readSignal = signal;
@@ -1459,7 +1459,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
       } catch (error) {
         readSignal?.throwIfAborted();
         if (
-          !(error instanceof LotusV2SnapshotExpired) ||
+          !(error instanceof LotusSnapshotExpired) ||
           reader.snapshotIdentity === undefined ||
           attempt >= SNAPSHOT_READ_ATTEMPTS
         )
@@ -1487,7 +1487,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
   }
 
   private async ensureDiscovered(
-    reader?: LotusV2CoinReader,
+    reader?: LotusCoinReader,
     refreshSnapshot = false,
     signal?: AbortSignal
   ): Promise<void> {
@@ -1529,7 +1529,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
     }
   }
 
-  private async discover(reader?: LotusV2CoinReader, signal?: AbortSignal): Promise<void> {
+  private async discover(reader?: LotusCoinReader, signal?: AbortSignal): Promise<void> {
     const snapshot = reader ?? (await this.coinReader(signal));
     const width = snapshot.snapshotIdentity === undefined ? 1 : DISCOVERY_BATCH_SIZE;
     const next = async (chain: 0 | 1, from: number) => {
@@ -1566,11 +1566,11 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
   }
 
   /** Rebuild the coin list; reads unlocked, applied in one short locked step. */
-  private async sync(snapshot?: LotusV2CoinReader, signal?: AbortSignal): Promise<void> {
+  private async sync(snapshot?: LotusCoinReader, signal?: AbortSignal): Promise<void> {
     const reader = snapshot ?? (await this.coinReader(signal));
     await this.ensureDiscovered(reader, reader.snapshotIdentity !== undefined, signal);
     const tip = await reader.tipHeight();
-    const coins: LotusV2Coin[] = [];
+    const coins: LotusCoin[] = [];
     let receiveIndex = this.state.receiveIndex;
     const changeIndex = this.state.changeIndex;
     const read = async (chain: 0 | 1, index: number) => {
@@ -1579,7 +1579,7 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
       if (found.length === 0) return false;
       const secret = this.secretAt(chain, index);
       for (const coin of found) {
-        if (coin.coinbase && tip + 1 - coin.height < LOTUS_V2_COINBASE_MATURITY) continue;
+        if (coin.coinbase && tip + 1 - coin.height < LOTUS_COINBASE_MATURITY) continue;
         coins.push({
           txid: coin.txid,
           outIdx: coin.outIdx,
@@ -1613,4 +1613,3 @@ export class LotusV2Wallet implements NativeWalletHandle, LotusV2WalletAdapter {
   }
 }
 
-export const LotusWallet = LotusV2Wallet;

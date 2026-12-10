@@ -158,8 +158,8 @@
       "absentExports": ["BTC_MAINNET", "BCH_MAINNET", "encodeBase58"]
     },
     {
-      "name": "lotus-v2",
-      "entry": "src/lotus-v2.ts",
+      "name": "lotus",
+      "entry": "src/lotus.ts",
       "forbid": ["btc-magic", "xpi-magic"],
       "absentExports": [
         "BTC_MAINNET",

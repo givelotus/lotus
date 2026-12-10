@@ -22,7 +22,7 @@ export interface LotusIndexedCoin {
 export type LotusTransactionState = 'confirmed' | 'pending' | 'unknown';
 
 /** The node answered and refused the transaction; it was not accepted by this call. */
-export class LotusV2BroadcastRefused extends Error {
+export class LotusBroadcastRefused extends Error {
   readonly reason: string | undefined;
 
   constructor(reason?: string) {
@@ -31,18 +31,18 @@ export class LotusV2BroadcastRefused extends Error {
         ? `The network refused the transaction: ${reason}`
         : 'The network refused the transaction',
     );
-    this.name = 'LotusV2BroadcastRefused';
+    this.name = 'LotusBroadcastRefused';
     this.reason = reason;
   }
 }
 
 /** A confirmed read must restart from a new index snapshot (`stale_snapshot`). */
-export class LotusV2SnapshotExpired extends Error {
+export class LotusSnapshotExpired extends Error {
   readonly code = 'stale_snapshot';
 
   constructor(message = 'The confirmed index snapshot expired') {
     super(message);
-    this.name = 'LotusV2SnapshotExpired';
+    this.name = 'LotusSnapshotExpired';
   }
 }
 
@@ -70,7 +70,7 @@ export interface LotusChronikClient extends LotusCoinReader {
     signal?: AbortSignal,
   ): Promise<LotusWalletSnapshot>;
   transactionState(txid: string): Promise<LotusTransactionState>;
-  /** Throws {@link LotusV2BroadcastRefused} when the node explicitly refuses the tx. */
+  /** Throws {@link LotusBroadcastRefused} when the node explicitly refuses the tx. */
   broadcast(rawHex: string): Promise<void>;
   blockHash(height: number): Promise<string>;
 }
@@ -106,21 +106,21 @@ export interface OptionBChronikClientLike {
 
 /**
  * Adapts an Option-B protobuf `@givelotus/chronik-client` instance to {@link LotusChronikClient},
- * mapping `ChronikBroadcastRefusedError` -> {@link LotusV2BroadcastRefused} and
- * `ChronikStaleSnapshotError` -> {@link LotusV2SnapshotExpired}.
+ * mapping `ChronikBroadcastRefusedError` -> {@link LotusBroadcastRefused} and
+ * `ChronikStaleSnapshotError` -> {@link LotusSnapshotExpired}.
  */
 export function fromOptionBChronikClient(client: OptionBChronikClientLike): LotusChronikClient {
   const rethrowMapped = (err: unknown): never => {
     if (err instanceof Error) {
       if (err.name === 'ChronikBroadcastRefusedError' || err.name === 'LotusBroadcastRefused') {
-        throw new LotusV2BroadcastRefused(err.message);
+        throw new LotusBroadcastRefused(err.message);
       }
       if (
         err.name === 'ChronikStaleSnapshotError' ||
         err.name === 'LotusSnapshotExpired' ||
         (err as { code?: unknown }).code === 'stale_snapshot'
       ) {
-        throw new LotusV2SnapshotExpired(err.message);
+        throw new LotusSnapshotExpired(err.message);
       }
     }
     throw err;

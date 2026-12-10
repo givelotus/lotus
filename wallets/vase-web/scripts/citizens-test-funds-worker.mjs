@@ -1,8 +1,8 @@
 import { constants, openSync, closeSync, fstatSync, readSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { chronikLotusV2Indexer } from '../src/lotus-wallet/chronik.ts';
-import { LOTUS_V2_COINBASE_MATURITY } from '../src/lotus-wallet/wallet.ts';
-import { bindLotusV2PaymentCodec, keyhashPaymentSize, lotusV2XOnlyKey } from '../src/lotus-wallet/network.ts';
+import { chronikLotusIndexer } from '../src/lotus-wallet/chronik.ts';
+import { LOTUS_COINBASE_MATURITY } from '../src/lotus-wallet/wallet.ts';
+import { bindLotusPaymentCodec, keyhashPaymentSize, lotusXOnlyKey } from '../src/lotus-wallet/network.ts';
 import { qualifiedHostedPaymentChain } from '../src/payment-chain.js';
 import { hostedPayoutInspector } from './issue-payout-wire.mjs';
 import { handlePayout } from '../../../web/lotus-net/hosting/members/citizens-test-funds-store.mjs';
@@ -49,8 +49,8 @@ async function perform(action, limits) {
     const { chain, profile } = qualifiedHostedPaymentChain(id, checkpoint);
     const key = readCampaignKey(keyFile);
     try {
-        const codec = bindLotusV2PaymentCodec(chain);
-        const funding = codec.keyhashDestination(lotusV2XOnlyKey(key));
+        const codec = bindLotusPaymentCodec(chain);
+        const funding = codec.keyhashDestination(lotusXOnlyKey(key));
         if (action === 'address') {
             console.log(funding.address);
             return;
@@ -58,7 +58,7 @@ async function perform(action, limits) {
         const payoutProfile = { id, checkpoint };
         const node = await openHostedPayoutNode(payoutProfile);
         const inspector = hostedPayoutInspector(id, checkpoint);
-        const indexer = chronikLotusV2Indexer({
+        const indexer = chronikLotusIndexer({
             url: node.chronikUrl, fetch: node.fetchChronik, nativeRead: {
                 chainId: chain.chainId, genesis: profile.genesis_chronik_hex,
                 indexProfile: profile.chronik_index_profile_id, rpcOrder: 'native',
@@ -70,7 +70,7 @@ async function perform(action, limits) {
             const height = await reader.tipHeight();
             if (height !== identity.rpcAfter.blocks) throw new Error('The testnet tip changed. Check again.');
             const coins = (await reader.listUnspent(funding.root))
-                .filter(coin => !coin.coinbase || height + 1 - coin.height >= LOTUS_V2_COINBASE_MATURITY);
+                .filter(coin => !coin.coinbase || height + 1 - coin.height >= LOTUS_COINBASE_MATURITY);
             console.log(JSON.stringify({ profile: id, indexedHeight: height,
                 matureCoins: coins.length, spendableAtoms: String(coins.reduce((sum, coin) => sum + coin.value, 0n)) }));
             return;
@@ -81,7 +81,7 @@ async function perform(action, limits) {
             async sign(address, value) {
                 const reader = await indexer.readSnapshot({ height: 1, hash: checkpoint });
                 return signStarterFunds({ reader, codec, key, funding, address, value,
-                    maturity: LOTUS_V2_COINBASE_MATURITY, maxFee: limits.fee, paymentSize: keyhashPaymentSize });
+                    maturity: LOTUS_COINBASE_MATURITY, maxFee: limits.fee, paymentSize: keyhashPaymentSize });
             },
         });
         console.log(JSON.stringify({ state: result.state, requestId: result.requestId, txid: result.txid }));

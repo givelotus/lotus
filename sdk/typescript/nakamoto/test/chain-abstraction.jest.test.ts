@@ -6,13 +6,13 @@ import {
   BTC_TESTNET,
   DOGE_MAINNET,
   DOGE_TESTNET,
-  LOTUS_HEADER_BYTES,
+  LOTUS_LEGACY_HEADER_BYTES,
   LTC_MAINNET,
   LTC_TESTNET,
   SIGHASH_ALL,
   SIGHASH_ANYONECANPAY,
   SIGHASH_FORKID,
-  SIGHASH_LOTUS,
+  SIGHASH_LOTUS_LEGACY,
   SIGHASH_UTXOS,
   XEC_MAINNET,
   XEC_TESTNET,
@@ -52,7 +52,7 @@ import {
   type BitcoinHeader,
   type ChainDescriptor,
   type Destination,
-  type LotusHeader,
+  type LotusLegacyHeader,
   type ScriptHash,
   type SpentOutput,
   type Transaction,
@@ -105,7 +105,9 @@ describe('cross-chain abstraction across all 12 mainnet/testnet descriptors', ()
 
   test('address round-trips and cross-chain rejection across all 12 descriptors', () => {
     // 1. Base58Check P2PKH & P2SH on all non-Lotus chains
-    const base58Chains = TWELVE_CHAINS.filter(c => c.lotusNetChar === null)
+    const base58Chains = TWELVE_CHAINS.filter(
+      c => c.lotusLegacyNetChar === null,
+    )
     expect(base58Chains).toHaveLength(10)
 
     for (const chain of base58Chains) {
@@ -179,11 +181,11 @@ describe('cross-chain abstraction across all 12 mainnet/testnet descriptors', ()
     // 3. Lotus XAddress round-trips on XPI_MAINNET and XPI_TESTNET
     for (const chain of [XPI_MAINNET, XPI_TESTNET]) {
       for (const dest of [p2pkhDest, p2shDest]) {
-        const xaddr = must(encodeAddress(dest, chain, 'lotus'))
-        expect(xaddr.startsWith(`lotus${chain.lotusNetChar}`)).toBe(true)
+        const xaddr = must(encodeAddress(dest, chain, 'lotus-legacy'))
+        expect(xaddr.startsWith(`lotus${chain.lotusLegacyNetChar}`)).toBe(true)
         const decoded = must(decodeAddress(xaddr))
         expect(decoded.chain).toBe(chain)
-        expect(decoded.encoding).toBe('lotus')
+        expect(decoded.encoding).toBe('lotus-legacy')
         expect(decoded.destination).toEqual(dest)
 
         for (const other of TWELVE_CHAINS.filter(c => c !== chain)) {
@@ -350,9 +352,9 @@ describe('cross-chain abstraction across all 12 mainnet/testnet descriptors', ()
       expect(
         validateChainSigHashType(chain, SIGHASH_ALL | SIGHASH_FORKID),
       ).toBe(false)
-      expect(validateChainSigHashType(chain, SIGHASH_ALL | SIGHASH_LOTUS)).toBe(
-        false,
-      )
+      expect(
+        validateChainSigHashType(chain, SIGHASH_ALL | SIGHASH_LOTUS_LEGACY),
+      ).toBe(false)
       expect(usesBip143Digest(chain, 'legacy')).toBe(false)
       expect(usesBip143Digest(chain, 'segwit-v0')).toBe(true)
       expect(usesBip143Digest(chain, 'forkid')).toBe(false)
@@ -360,7 +362,7 @@ describe('cross-chain abstraction across all 12 mainnet/testnet descriptors', ()
       expect(chainSupportsSighashAlgorithm(chain, 'bip143')).toBe(true)
       expect(chainSupportsSighashAlgorithm(chain, 'bip341')).toBe(true)
       expect(chainSupportsSighashAlgorithm(chain, 'forkid')).toBe(false)
-      expect(chainSupportsSighashAlgorithm(chain, 'lotus')).toBe(false)
+      expect(chainSupportsSighashAlgorithm(chain, 'lotus-legacy')).toBe(false)
       expect(resolveScriptSighashAlgorithm(chain, SIGHASH_ALL)).toBe('legacy')
       expect(encodeChainSigHashType(chain, SIGHASH_ALL)).toBe(SIGHASH_ALL)
     }
@@ -370,9 +372,9 @@ describe('cross-chain abstraction across all 12 mainnet/testnet descriptors', ()
       expect(
         validateChainSigHashType(chain, SIGHASH_ALL | SIGHASH_FORKID),
       ).toBe(true)
-      expect(validateChainSigHashType(chain, SIGHASH_ALL | SIGHASH_LOTUS)).toBe(
-        false,
-      )
+      expect(
+        validateChainSigHashType(chain, SIGHASH_ALL | SIGHASH_LOTUS_LEGACY),
+      ).toBe(false)
       expect(
         validateChainSigHashType(
           chain,
@@ -399,9 +401,9 @@ describe('cross-chain abstraction across all 12 mainnet/testnet descriptors', ()
       expect(
         validateChainSigHashType(chain, SIGHASH_ALL | SIGHASH_FORKID),
       ).toBe(true)
-      expect(validateChainSigHashType(chain, SIGHASH_ALL | SIGHASH_LOTUS)).toBe(
-        true,
-      )
+      expect(
+        validateChainSigHashType(chain, SIGHASH_ALL | SIGHASH_LOTUS_LEGACY),
+      ).toBe(true)
       expect(usesBip143Digest(chain, 'forkid')).toBe(true)
       expect(usesBip143Digest(chain, 'legacy')).toBe(false)
       expect(usesBip143Digest(chain, 'segwit-v0')).toBe(false)
@@ -409,8 +411,11 @@ describe('cross-chain abstraction across all 12 mainnet/testnet descriptors', ()
         resolveScriptSighashAlgorithm(chain, SIGHASH_ALL | SIGHASH_FORKID),
       ).toBe('forkid')
       expect(
-        resolveScriptSighashAlgorithm(chain, SIGHASH_ALL | SIGHASH_LOTUS),
-      ).toBe('lotus')
+        resolveScriptSighashAlgorithm(
+          chain,
+          SIGHASH_ALL | SIGHASH_LOTUS_LEGACY,
+        ),
+      ).toBe('lotus-legacy')
       expect(
         encodeChainSigHashType(chain, SIGHASH_ALL | SIGHASH_FORKID, {
           replayProtection: true,
@@ -423,9 +428,9 @@ describe('cross-chain abstraction across all 12 mainnet/testnet descriptors', ()
       expect(
         validateChainSigHashType(chain, SIGHASH_ALL | SIGHASH_FORKID),
       ).toBe(false)
-      expect(validateChainSigHashType(chain, SIGHASH_ALL | SIGHASH_LOTUS)).toBe(
-        false,
-      )
+      expect(
+        validateChainSigHashType(chain, SIGHASH_ALL | SIGHASH_LOTUS_LEGACY),
+      ).toBe(false)
       expect(usesBip143Digest(chain, 'legacy')).toBe(false)
       expect(usesBip143Digest(chain, 'segwit-v0')).toBe(false)
       expect(usesBip143Digest(chain, 'forkid')).toBe(false)
@@ -433,7 +438,7 @@ describe('cross-chain abstraction across all 12 mainnet/testnet descriptors', ()
       expect(chainSupportsSighashAlgorithm(chain, 'bip143')).toBe(false)
       expect(chainSupportsSighashAlgorithm(chain, 'bip341')).toBe(false)
       expect(chainSupportsSighashAlgorithm(chain, 'forkid')).toBe(false)
-      expect(chainSupportsSighashAlgorithm(chain, 'lotus')).toBe(false)
+      expect(chainSupportsSighashAlgorithm(chain, 'lotus-legacy')).toBe(false)
       expect(resolveScriptSighashAlgorithm(chain, SIGHASH_ALL)).toBe('legacy')
     }
   })
@@ -527,8 +532,8 @@ describe('cross-chain abstraction across all 12 mainnet/testnet descriptors', ()
       const signedLotus = must(
         signInput(baseTx, 0, signer, {
           chain,
-          algorithm: 'lotus',
-          sighashType: SIGHASH_ALL | SIGHASH_LOTUS,
+          algorithm: 'lotus-legacy',
+          sighashType: SIGHASH_ALL | SIGHASH_LOTUS_LEGACY,
           spent: spentOutputs,
         }),
       )
@@ -582,7 +587,7 @@ describe('cross-chain abstraction across all 12 mainnet/testnet descriptors', ()
       // Rejects forkid, lotus, and bip143 on DOGE
       for (const badAlgorithm of [
         'forkid',
-        'lotus',
+        'lotus-legacy',
         'bip143',
         'bip341',
       ] as const) {
@@ -636,8 +641,8 @@ describe('cross-chain abstraction across all 12 mainnet/testnet descriptors', ()
     const btcHeaderBytes = must(serializeHeader(sampleBtcHeader))
     expect(btcHeaderBytes).toHaveLength(BITCOIN_HEADER_BYTES)
 
-    const sampleLotusHeader: LotusHeader = {
-      kind: 'lotus',
+    const sampleLotusLegacyHeader: LotusLegacyHeader = {
+      kind: 'lotus-legacy',
       prevBlock: zeroHash,
       bits: 0x1c100000,
       time: 1_624_246_260n,
@@ -650,8 +655,8 @@ describe('cross-chain abstraction across all 12 mainnet/testnet descriptors', ()
       merkleRoot: zeroHash,
       extendedMetadata: zeroHash,
     }
-    const lotusHeaderBytes = must(serializeHeader(sampleLotusHeader))
-    expect(lotusHeaderBytes).toHaveLength(LOTUS_HEADER_BYTES)
+    const lotusHeaderBytes = must(serializeHeader(sampleLotusLegacyHeader))
+    expect(lotusHeaderBytes).toHaveLength(LOTUS_LEGACY_HEADER_BYTES)
 
     // 1. bitcoin-80 chains (BTC, BCH, XEC, LTC)
     for (const chain of [
@@ -673,7 +678,7 @@ describe('cross-chain abstraction across all 12 mainnet/testnet descriptors', ()
         error: {
           code: 'block-header-length',
           expected: BITCOIN_HEADER_BYTES,
-          actual: LOTUS_HEADER_BYTES,
+          actual: LOTUS_LEGACY_HEADER_BYTES,
         },
       })
     }
@@ -681,14 +686,14 @@ describe('cross-chain abstraction across all 12 mainnet/testnet descriptors', ()
     // 2. not-bitcoin-80 chains (XPI)
     for (const chain of [XPI_MAINNET, XPI_TESTNET]) {
       const parsed = must(parseHeader(lotusHeaderBytes, chain))
-      expect(parsed).toEqual(sampleLotusHeader)
+      expect(parsed).toEqual(sampleLotusLegacyHeader)
       expect(headerHash(parsed).ok).toBe(true)
 
       expect(parseHeader(btcHeaderBytes, chain)).toEqual({
         ok: false,
         error: {
           code: 'block-header-shape',
-          expected: LOTUS_HEADER_BYTES,
+          expected: LOTUS_LEGACY_HEADER_BYTES,
           actual: BITCOIN_HEADER_BYTES,
           reason: expect.stringContaining('lotusd'),
         },

@@ -1,9 +1,9 @@
 /**
- * Unified Lotus v2 wallet engine (`@givelotus/lotus-wallet`).
+ * Unified Lotus wallet engine (`@givelotus/lotus-wallet`).
  *
- * Implements `LotusV2WalletAdapter` (`family: 'bitcoin'`, `kind: 'lotus-v2'`)
+ * Implements `LotusWalletAdapter` (`family: 'bitcoin'`, `kind: 'lotus'`)
  * from `@givelotus/wallet-core` with:
- * - Injected `LotusV2ChainDescriptor` across `mainnet | testnet | regtest`
+ * - Injected `LotusChainDescriptor` across `mainnet | testnet | regtest`
  * - `PendingChangeOutput` unconfirmed change chaining
  * - `sendOutputs({ outputs, broadcastMode: 'direct' | 'external', deferBroadcast })`
  * - `markExternallySubmitted(txid)`, `releaseIfUnknown(txid)` in `finishPending()`,
@@ -18,11 +18,11 @@ import type {
   FeeEstimate,
   HistoryPage,
   HistoryQueryOptions,
-  LotusV2BroadcastMode,
-  LotusV2SendOutputsRequest,
-  LotusV2SendRequest,
-  LotusV2SendResult,
-  LotusV2WalletAdapter,
+  LotusBroadcastMode,
+  LotusSendOutputsRequest,
+  LotusSendRequest,
+  LotusSendResult,
+  LotusWalletAdapter,
   ReceiveAddressOptions,
   ReceiveAddressResult,
   UtxoEntry,
@@ -41,39 +41,39 @@ import {
   runNativeTransactionExclusive,
 } from './chain-types.js';
 import {
-  LotusV2BroadcastRefused,
+  LotusBroadcastRefused,
   type LotusChronikClient,
   type LotusIndexedCoin,
 } from './chronik.js';
 import {
-  defaultLotusV2TransactionSigner,
+  defaultLotusTransactionSigner,
   deriveLotusKey,
   deriveLotusLeadReceiveAddress,
   keyhashTransactionSize,
   validateChainDescriptor,
   type KeyhashSpend,
   type LotusOutputSpec,
-  type LotusV2ChainDescriptor,
-  type LotusV2TransactionSigner,
+  type LotusChainDescriptor,
+  type LotusTransactionSigner,
 } from './network.js';
 import { recordWalletFailure } from './wallet-failure.js';
 
-export const LOTUS_V2_FEE_PER_BYTE = 1n;
-export const LOTUS_V2_DUST_ATOMS = 546n;
-export const LOTUS_V2_COINBASE_MATURITY = 100;
+export const LOTUS_FEE_PER_BYTE = 1n;
+export const LOTUS_DUST_ATOMS = 546n;
+export const LOTUS_COINBASE_MATURITY = 100;
 export const DEFAULT_WALLET_STORAGE_PREFIX = 'givelotus:lotus-wallet:v1';
 
 // ---------------------------------------------------------------------------
 // Storage & Extension Hooks
 // ---------------------------------------------------------------------------
 
-export interface LotusV2WalletStore {
+export interface LotusWalletStore {
   get(): Promise<string | undefined>;
   set(value: string): Promise<void>;
   delete(): Promise<void>;
 }
 
-export function memoryLotusV2WalletStore(): LotusV2WalletStore {
+export function memoryLotusWalletStore(): LotusWalletStore {
   let value: string | undefined;
   return {
     async get() {
@@ -88,7 +88,7 @@ export function memoryLotusV2WalletStore(): LotusV2WalletStore {
   };
 }
 
-export function lotusV2StoreKey(params: {
+export function lotusStoreKey(params: {
   readonly chainIdentifier: string;
   readonly leadAddress: string;
   readonly prefix?: string;
@@ -97,13 +97,13 @@ export function lotusV2StoreKey(params: {
   return `${prefix}:${encodeURIComponent(params.chainIdentifier)}:${params.leadAddress}`;
 }
 
-export function browserLotusV2WalletStore(params: {
+export function browserLotusWalletStore(params: {
   readonly storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   readonly chainIdentifier: string;
   readonly leadAddress: string;
   readonly prefix?: string;
-}): LotusV2WalletStore {
-  const key = lotusV2StoreKey(params);
+}): LotusWalletStore {
+  const key = lotusStoreKey(params);
   return {
     async get() {
       return params.storage.getItem(key) ?? undefined;
@@ -149,7 +149,7 @@ export interface PendingChangeOutput {
   readonly root: string;
 }
 
-export interface LotusV2Coin {
+export interface LotusCoin {
   readonly txid: string;
   readonly outIdx: number;
   readonly value: bigint;
@@ -162,8 +162,8 @@ export interface LotusV2Coin {
   readonly external?: ExternalCoinRecord;
 }
 
-export interface LotusV2SendPlan {
-  readonly selected: readonly LotusV2Coin[];
+export interface LotusSendPlan {
+  readonly selected: readonly LotusCoin[];
   readonly outputs: readonly LotusOutputSpec[];
   readonly fee: bigint;
   readonly change: bigint;
@@ -181,7 +181,7 @@ export interface PendingSendRecord {
   readonly amount: bigint;
   readonly recipient?: string;
   readonly memo?: string;
-  readonly broadcastMode: LotusV2BroadcastMode;
+  readonly broadcastMode: LotusBroadcastMode;
   readonly status: PendingSendStatus;
   readonly spentOutpoints: readonly string[];
   readonly changeOutput?: PendingChangeOutput;
@@ -212,11 +212,11 @@ const outpointKey = (txid: string, outIdx: number) => `${txid}:${outIdx}`;
  * Pure deterministic coin selection and fee/change planner for arbitrary
  * `LotusOutputSpec[]` outputs (spendable + `IS_BURN` commitments).
  */
-export function planLotusV2Outputs(
-  coins: readonly LotusV2Coin[],
+export function planLotusOutputs(
+  coins: readonly LotusCoin[],
   outputs: readonly LotusOutputSpec[],
-  feePerByte: bigint = LOTUS_V2_FEE_PER_BYTE,
-): LotusV2SendPlan {
+  feePerByte: bigint = LOTUS_FEE_PER_BYTE,
+): LotusSendPlan {
   if (outputs.length === 0) {
     throw new Error('At least one output is required');
   }
@@ -228,7 +228,7 @@ export function planLotusV2Outputs(
     return outpointKey(a.txid, a.outIdx).localeCompare(outpointKey(b.txid, b.outIdx));
   });
 
-  const selected: LotusV2Coin[] = [];
+  const selected: LotusCoin[] = [];
   let totalIn = 0n;
   const dummyChange: LotusOutputSpec = {
     kind: 'spendable',
@@ -248,7 +248,7 @@ export function planLotusV2Outputs(
     const feeWithChange =
       BigInt(keyhashTransactionSize(selected.length, [...outputs, dummyChange])) * feePerByte;
     const remainderWithChange = totalIn - targetOut - feeWithChange;
-    if (remainderWithChange >= LOTUS_V2_DUST_ATOMS) {
+    if (remainderWithChange >= LOTUS_DUST_ATOMS) {
       return {
         selected,
         outputs,
@@ -277,17 +277,17 @@ export function planLotusV2Outputs(
 }
 
 // ---------------------------------------------------------------------------
-// LotusV2Wallet Engine + ChainWalletAdapter
+// LotusWallet Engine + ChainWalletAdapter
 // ---------------------------------------------------------------------------
 
-export interface LotusV2WalletOptions {
-  readonly descriptor: LotusV2ChainDescriptor;
+export interface LotusWalletOptions {
+  readonly descriptor: LotusChainDescriptor;
   readonly masterSeed: Uint8Array;
   readonly chronik: LotusChronikClient;
-  readonly store?: LotusV2WalletStore;
+  readonly store?: LotusWalletStore;
   readonly externalInputKeyResolver?: ExternalInputKeyResolver;
   readonly storageExtension?: WalletStorageExtensionHook;
-  readonly txSigner?: LotusV2TransactionSigner;
+  readonly txSigner?: LotusTransactionSigner;
   readonly addressToRoot?: (address: string) => string;
   readonly encodeAddress?: (xOnlyPubkey: Uint8Array, rootHex: string) => string;
   readonly storagePrefix?: string;
@@ -297,7 +297,7 @@ export interface LotusV2WalletOptions {
 
 export interface SendOutputsWalletRequest {
   readonly outputs: readonly LotusOutputSpec[];
-  readonly broadcastMode?: LotusV2BroadcastMode;
+  readonly broadcastMode?: LotusBroadcastMode;
   readonly deferBroadcast?: boolean;
   readonly expectedFee?: bigint;
   readonly feePerByte?: bigint;
@@ -305,19 +305,19 @@ export interface SendOutputsWalletRequest {
   readonly memo?: string;
 }
 
-export class LotusV2Wallet implements LotusV2WalletAdapter {
+export class LotusWallet implements LotusWalletAdapter {
   readonly family = 'bitcoin' as const;
-  readonly kind = 'lotus-v2' as const;
+  readonly kind = 'lotus' as const;
   readonly chainIdentifier: string;
   readonly metadata: ChainWalletMetadata;
 
-  private readonly descriptor: LotusV2ChainDescriptor;
+  private readonly descriptor: LotusChainDescriptor;
   private readonly masterSeed: Uint8Array;
   private readonly chronik: LotusChronikClient;
-  private readonly store: LotusV2WalletStore;
+  private readonly store: LotusWalletStore;
   private readonly externalInputKeyResolver?: ExternalInputKeyResolver;
   private readonly storageExtension?: WalletStorageExtensionHook;
-  private readonly txSigner: LotusV2TransactionSigner;
+  private readonly txSigner: LotusTransactionSigner;
   private readonly addressToRoot: (address: string) => string;
   private readonly encodeAddress?: (xOnlyPubkey: Uint8Array, rootHex: string) => string;
   private readonly lockPrefix: string;
@@ -332,15 +332,15 @@ export class LotusV2Wallet implements LotusV2WalletAdapter {
   private settledHistory: WalletHistoryItem[] = [];
   private readonly listeners = new Set<(event: WalletEvent) => void>();
 
-  constructor(options: LotusV2WalletOptions) {
+  constructor(options: LotusWalletOptions) {
     this.descriptor = validateChainDescriptor(options.descriptor);
     this.chainIdentifier = this.descriptor.chainIdentifier;
     this.masterSeed = Uint8Array.from(options.masterSeed);
     this.chronik = options.chronik;
-    this.store = options.store ?? memoryLotusV2WalletStore();
+    this.store = options.store ?? memoryLotusWalletStore();
     this.externalInputKeyResolver = options.externalInputKeyResolver;
     this.storageExtension = options.storageExtension;
-    this.txSigner = options.txSigner ?? defaultLotusV2TransactionSigner;
+    this.txSigner = options.txSigner ?? defaultLotusTransactionSigner;
     this.encodeAddress = options.encodeAddress;
     this.lockPrefix = options.lockPrefix ?? DEFAULT_NATIVE_LOCK_PREFIX;
     this.gapLimit = options.gapLimit ?? 5;
@@ -513,12 +513,12 @@ export class LotusV2Wallet implements LotusV2WalletAdapter {
     return reserved;
   }
 
-  async listSpendableCoins(): Promise<readonly LotusV2Coin[]> {
+  async listSpendableCoins(): Promise<readonly LotusCoin[]> {
     await this.ensureLoaded();
     const tipHeight = await this.chronik.tipHeight();
     const reserved = this.reservedOutpoints();
     const seen = new Set<string>();
-    const coins: LotusV2Coin[] = [];
+    const coins: LotusCoin[] = [];
 
     const scanBranch = async (branch: 0 | 1, maxIndex: number) => {
       const scanLimit = maxIndex + this.gapLimit;
@@ -527,7 +527,7 @@ export class LotusV2Wallet implements LotusV2WalletAdapter {
         key.secret.fill(0);
         const utxos: readonly LotusIndexedCoin[] = await this.chronik.listUnspent(key.root);
         for (const u of utxos) {
-          if (u.coinbase && tipHeight - u.height < LOTUS_V2_COINBASE_MATURITY) {
+          if (u.coinbase && tipHeight - u.height < LOTUS_COINBASE_MATURITY) {
             continue;
           }
           const op = outpointKey(u.txid, u.outIdx);
@@ -591,7 +591,7 @@ export class LotusV2Wallet implements LotusV2WalletAdapter {
   }
 
   // -------------------------------------------------------------------------
-  // ChainWalletAdapter & LotusV2WalletAdapter Operations
+  // ChainWalletAdapter & LotusWalletAdapter Operations
   // -------------------------------------------------------------------------
 
   async balance(_options?: BalanceQueryOptions): Promise<WalletBalance> {
@@ -651,13 +651,13 @@ export class LotusV2Wallet implements LotusV2WalletAdapter {
     }));
   }
 
-  async estimate(request: LotusV2SendRequest): Promise<FeeEstimate> {
+  async estimate(request: LotusSendRequest): Promise<FeeEstimate> {
     const recipientRoot = this.addressToRoot(request.to);
     const coins = await this.listSpendableCoins();
-    const plan = planLotusV2Outputs(
+    const plan = planLotusOutputs(
       coins,
       [{ kind: 'spendable', value: request.amount, root: recipientRoot }],
-      request.feeRate ?? LOTUS_V2_FEE_PER_BYTE,
+      request.feeRate ?? LOTUS_FEE_PER_BYTE,
     );
     return {
       fee: plan.fee,
@@ -672,7 +672,7 @@ export class LotusV2Wallet implements LotusV2WalletAdapter {
     };
   }
 
-  async send(request: LotusV2SendRequest): Promise<LotusV2SendResult> {
+  async send(request: LotusSendRequest): Promise<LotusSendResult> {
     const recipientRoot = this.addressToRoot(request.to);
     return this.sendOutputsInternal({
       outputs: [{ kind: 'spendable', value: request.amount, root: recipientRoot }],
@@ -685,8 +685,8 @@ export class LotusV2Wallet implements LotusV2WalletAdapter {
   }
 
   async sendOutputs(
-    request: LotusV2SendOutputsRequest | SendOutputsWalletRequest,
-  ): Promise<LotusV2SendResult> {
+    request: LotusSendOutputsRequest | SendOutputsWalletRequest,
+  ): Promise<LotusSendResult> {
     const specs: LotusOutputSpec[] = request.outputs.map((o) => {
       if ('kind' in o && o.kind === 'burn') {
         return o;
@@ -716,11 +716,11 @@ export class LotusV2Wallet implements LotusV2WalletAdapter {
     });
   }
 
-  private async sendOutputsInternal(req: SendOutputsWalletRequest): Promise<LotusV2SendResult> {
+  private async sendOutputsInternal(req: SendOutputsWalletRequest): Promise<LotusSendResult> {
     return this.withExclusive(async () => {
       await this.ensureLoaded();
       const coins = await this.listSpendableCoins();
-      const plan = planLotusV2Outputs(coins, req.outputs, req.feePerByte ?? LOTUS_V2_FEE_PER_BYTE);
+      const plan = planLotusOutputs(coins, req.outputs, req.feePerByte ?? LOTUS_FEE_PER_BYTE);
 
       if (req.expectedFee !== undefined && plan.fee > req.expectedFee) {
         throw new NativeFeeExceededError(plan.fee);
@@ -784,7 +784,7 @@ export class LotusV2Wallet implements LotusV2WalletAdapter {
           outputs: finalOutputs,
         });
 
-        const mode: LotusV2BroadcastMode =
+        const mode: LotusBroadcastMode =
           req.deferBroadcast === true ? 'external' : (req.broadcastMode ?? 'direct');
 
         const pendingRecord: PendingSendRecord = {
@@ -824,7 +824,7 @@ export class LotusV2Wallet implements LotusV2WalletAdapter {
         try {
           await this.chronik.broadcast(signed.raw);
         } catch (err) {
-          if (err instanceof LotusV2BroadcastRefused) {
+          if (err instanceof LotusBroadcastRefused) {
             // Node explicitly refused: safe to release reservation and pending record.
             this.pendingSends = this.pendingSends.filter((p) => p.txid !== signed.txid);
             await this.persist();
@@ -963,4 +963,3 @@ export class LotusV2Wallet implements LotusV2WalletAdapter {
   }
 }
 
-export const LotusWallet = LotusV2Wallet;

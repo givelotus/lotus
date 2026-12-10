@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve } from 'node:path';
-import { LOTUS_V2_REGTEST, decodeLotusV2Address } from '@givelotus/nakamoto/lotus-v2';
+import { LOTUS_REGTEST, decodeLotusAddress } from '@givelotus/nakamoto/lotus';
 import { LotusProto, PROTOBUF_CONTENT_TYPE, fromHex, toHex } from '@givelotus/chronik-client';
 import { chromium, webkit } from 'playwright';
 import { fixtureIdentity } from './connect-fixture.js';
@@ -145,7 +145,7 @@ try {
       await page.getByRole('img', { name: 'QR code for the regtest receive address' }).waitFor();
       await button('Show full address').click();
       const address = await page.getByLabel('Full receiving address').inputValue();
-      const decoded = decodeLotusV2Address(LOTUS_V2_REGTEST, address);
+      const decoded = decodeLotusAddress(LOTUS_REGTEST, address);
       assert.ok(decoded.ok);
       assert.equal(Buffer.from(decoded.value.root).toString('hex'), fixture.root);
       await button('Back to balance').click();

@@ -41,7 +41,7 @@ if (!hosted) {
   target = 'http://127.0.0.1:' + port + entry;
   packageName = testnetReview ? browser + '-testnet-status' : browser + '-network-wallet';
   name = testnetReview ? 'Vase · Testnet status' : regtestWallet ? 'Vase · Regtest wallet review' : 'Vase · Network wallet review';
-  description = testnetReview ? 'Check the private Lotus V2 testnet.' : 'Open the isolated Lotus V2 wallet.';
+  description = testnetReview ? 'Check the private Lotus testnet.' : 'Open the isolated Lotus wallet.';
   label = testnetReview ? 'Open Vase testnet status' : 'Open Vase network wallet';
 }
 const path = join('artifacts', packageName);
@@ -97,7 +97,7 @@ await writeFile(join(path, 'index.html'), `<!doctype html><html lang="en">
   }
   a:focus-visible { outline: 2px solid currentColor; outline-offset: -5px; }
 </style>
-<h1>Vase</h1><p>${hosted ? 'Opens the Vase web wallet in a new tab.' : testnetReview ? 'Private testnet · Read-only status' : regtestWallet ? 'Private regtest · Test funds only' : 'Lotus V2 review network'}</p>
+<h1>Vase</h1><p>${hosted ? 'Opens the Vase web wallet in a new tab.' : testnetReview ? 'Private testnet · Read-only status' : regtestWallet ? 'Private regtest · Test funds only' : 'Lotus review network'}</p>
 <a href="${target.replaceAll('&', '&amp;')}" target="_blank" rel="noopener noreferrer">${label}</a>
 </html>\n`);
 if (hosted || privateArchive) {

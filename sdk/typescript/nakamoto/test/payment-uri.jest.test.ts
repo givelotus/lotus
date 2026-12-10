@@ -1,4 +1,4 @@
-// Shared Lotus v2 HRP address codecs, testnet descriptor helper, message-signing
+// Shared Lotus HRP address codecs, testnet descriptor helper, message-signing
 // type-0/2 address guards, and lotus:/xpi: BIP-21 payment URI tests.
 
 import { readFileSync } from 'node:fs'
@@ -8,38 +8,38 @@ import {
   LOTUS_MESSAGE_SIGNING_SCHEME,
   LOTUS_PAYMENT_URI_MAX_BYTES,
   LOTUS_PAYMENT_URI_SCHEMES,
-  LOTUS_V2_ATOMS_PER_XPI,
-  LOTUS_V2_DECIMALS,
-  LOTUS_V2_HRP_BY_NETWORK,
-  LOTUS_V2_MAX_MONEY,
-  LOTUS_V2_REGTEST,
-  LOTUS_V2_TESTNET,
+  LOTUS_ATOMS_PER_XPI,
+  LOTUS_DECIMALS,
+  LOTUS_HRP_BY_NETWORK,
+  LOTUS_MAX_MONEY,
+  LOTUS_REGTEST,
+  LOTUS_TESTNET,
   LotusPaymentUriError,
   decodeLotusPaymentCodeByHrp,
   decodeLotusPaymentUri,
-  decodeLotusV2RawAddress,
+  decodeLotusRawAddress,
   encodeLotusPaymentCodeAddress,
   encodeLotusPaymentCodeByHrp,
-  encodeLotusV2Address,
-  encodeLotusV2RawAddress,
-  encodeLotusV2RawKeyhashAddress,
+  encodeLotusAddress,
+  encodeLotusRawAddress,
+  encodeLotusRawKeyhashAddress,
   formatLotusAtomsToXpi,
   formatLotusPaymentUri,
   hasLotusPaymentUriScheme,
-  isLotusV2AddressHrp,
-  looksLikeLotusV2Address,
+  isLotusAddressHrp,
+  looksLikeLotusAddress,
   lotusPaymentCodePublicKeys,
-  lotusV2AddressReason,
-  lotusV2BranchLeaf,
-  lotusV2Keyhash,
-  lotusV2KeyhashProgram,
-  lotusV2TestnetDescriptor,
+  lotusAddressReason,
+  lotusBranchLeaf,
+  lotusKeyhash,
+  lotusKeyhashProgram,
+  lotusTestnetDescriptor,
   lotusXOnlyPublicKey,
   parseLotusPaymentUri,
   parseLotusXpiToAtoms,
   signLotusMessage,
   verifyLotusMessage,
-} from '../src/lotus-v2.js'
+} from '../src/lotus.js'
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex')
 const fromHex = (text: string) => Uint8Array.from(Buffer.from(text, 'hex'))
@@ -110,10 +110,10 @@ const TYPE1_VECTORS: ReadonlyArray<{
   },
 ]
 
-describe('Shared Lotus v2 HRP address codecs (node-pwa / explorer / vase-web)', () => {
+describe('Shared Lotus HRP address codecs (node-pwa / explorer / vase-web)', () => {
   const addressFixture = JSON.parse(
     readFileSync(
-      join(__dirname, 'fixtures/lotus-v2/lotus_v2_address.json'),
+      join(__dirname, 'fixtures/lotus/lotus_v2_address.json'),
       'utf8',
     ),
   ) as {
@@ -122,65 +122,65 @@ describe('Shared Lotus v2 HRP address codecs (node-pwa / explorer / vase-web)', 
   }
 
   test('HRP table and quick prefix helpers cover mainnet, testnet, and regtest', () => {
-    expect(LOTUS_V2_HRP_BY_NETWORK).toEqual({
+    expect(LOTUS_HRP_BY_NETWORK).toEqual({
       mainnet: 'xpi',
       testnet: 'txpi',
       regtest: 'rxpi',
       main: 'xpi',
       test: 'txpi',
     })
-    expect(isLotusV2AddressHrp('xpi')).toBe(true)
-    expect(isLotusV2AddressHrp('txpi')).toBe(true)
-    expect(isLotusV2AddressHrp('rxpi')).toBe(true)
-    expect(isLotusV2AddressHrp('btc')).toBe(false)
-    expect(looksLikeLotusV2Address(`  ${MAINNET_TYPE0.toUpperCase()} `)).toBe(
+    expect(isLotusAddressHrp('xpi')).toBe(true)
+    expect(isLotusAddressHrp('txpi')).toBe(true)
+    expect(isLotusAddressHrp('rxpi')).toBe(true)
+    expect(isLotusAddressHrp('btc')).toBe(false)
+    expect(looksLikeLotusAddress(`  ${MAINNET_TYPE0.toUpperCase()} `)).toBe(
       true,
     )
-    expect(looksLikeLotusV2Address(REGTEST_SCALAR1_TYPE1)).toBe(true)
-    expect(looksLikeLotusV2Address('ecash:qq123')).toBe(false)
+    expect(looksLikeLotusAddress(REGTEST_SCALAR1_TYPE1)).toBe(true)
+    expect(looksLikeLotusAddress('ecash:qq123')).toBe(false)
   })
 
-  test('every valid and invalid lotus_v2_address.json vector matches via decodeLotusV2RawAddress', () => {
+  test('every valid and invalid lotus_v2_address.json vector matches via decodeLotusRawAddress', () => {
     for (const v of addressFixture.valid) {
-      const decoded = decodeLotusV2RawAddress(v.address, v.hrp)
+      const decoded = decodeLotusRawAddress(v.address, v.hrp)
       expect(decoded.ok).toBe(true)
       if (!decoded.ok || decoded.value.destination.type !== 0)
         throw new Error('expected type-0 decode')
       expect(decoded.value.hrp).toBe(v.hrp)
       expect(decoded.value.address).toBe(v.address.toLowerCase())
       expect(hex(decoded.value.destination.root)).toBe(v.root)
-      expect(encodeLotusV2RawAddress(v.hrp, 0, fromHex(v.root))).toBe(
+      expect(encodeLotusRawAddress(v.hrp, 0, fromHex(v.root))).toBe(
         v.address.toLowerCase(),
       )
     }
 
     for (const v of addressFixture.invalid) {
       // Even when expectedHrp is 'rxpi', format/checksum errors take precedence over wrong-network.
-      const decoded = decodeLotusV2RawAddress(v.address, 'rxpi')
+      const decoded = decodeLotusRawAddress(v.address, 'rxpi')
       expect(decoded.ok).toBe(false)
       if (decoded.ok) throw new Error('expected invalid')
-      expect(lotusV2AddressReason(decoded.error.code)).toBe(v.reason)
+      expect(lotusAddressReason(decoded.error.code)).toBe(v.reason)
     }
   })
 
   test('all 9 type-1 xpiaddr vectors match and compute explorer BranchLeaf roots without a chain descriptor', () => {
     for (const v of TYPE1_VECTORS) {
       const payload = fromHex(v.payload)
-      expect(encodeLotusV2RawKeyhashAddress(v.hrp, payload)).toBe(v.address)
-      const decoded = decodeLotusV2RawAddress(v.address.toUpperCase(), v.hrp)
+      expect(encodeLotusRawKeyhashAddress(v.hrp, payload)).toBe(v.address)
+      const decoded = decodeLotusRawAddress(v.address.toUpperCase(), v.hrp)
       expect(decoded.ok).toBe(true)
       if (!decoded.ok || decoded.value.destination.type !== 1)
         throw new Error('expected type-1 decode')
       expect(decoded.value.address).toBe(v.address)
       expect(hex(decoded.value.destination.keyhash)).toBe(v.payload)
-      const expectedProgram = lotusV2KeyhashProgram(payload)
-      const expectedRoot = lotusV2BranchLeaf(LOTUS_V2_REGTEST, expectedProgram)
+      const expectedProgram = lotusKeyhashProgram(payload)
+      const expectedRoot = lotusBranchLeaf(LOTUS_REGTEST, expectedProgram)
       expect(decoded.value.destination.program).toEqual(expectedProgram)
       expect(decoded.value.destination.root).toEqual(expectedRoot)
     }
     const firstVector = TYPE1_VECTORS[0]
     if (!firstVector) throw new Error('missing vector')
-    const wrongNet = decodeLotusV2RawAddress(firstVector.address, 'txpi')
+    const wrongNet = decodeLotusRawAddress(firstVector.address, 'txpi')
     expect(wrongNet).toEqual({
       ok: false,
       error: { code: 'wrong-network', network: 'mainnet' },
@@ -203,33 +203,33 @@ describe('Shared Lotus v2 HRP address codecs (node-pwa / explorer / vase-web)', 
       expect(decoded.value.spendPublicKey).toEqual(code.spendPublicKey)
     }
     expect(encodeLotusPaymentCodeByHrp('rxpi', code)).toBe(
-      encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, code),
+      encodeLotusPaymentCodeAddress(LOTUS_REGTEST, code),
     )
 
     // Type-1 address is not a payment code.
     const notCode = decodeLotusPaymentCodeByHrp(REGTEST_SCALAR1_TYPE1)
     expect(notCode).toEqual({ ok: false, error: { code: 'unknown-version' } })
-    expect(lotusV2AddressReason('invalid-payment-code-key')).toBe(
+    expect(lotusAddressReason('invalid-payment-code-key')).toBe(
       'invalid payment-code key',
     )
   })
 
-  test('lotusV2TestnetDescriptor constructs host-qualified testnet descriptors and rejects regtest collisions', () => {
-    const desc = lotusV2TestnetDescriptor(
-      'lotus-v2-public-testnet-2',
+  test('lotusTestnetDescriptor constructs host-qualified testnet descriptors and rejects regtest collisions', () => {
+    const desc = lotusTestnetDescriptor(
+      'lotus-public-testnet-2',
       '11'.repeat(32),
     )
-    expect(desc.protocolId).toBe('lotus-v2-public-testnet-2')
+    expect(desc.protocolId).toBe('lotus-public-testnet-2')
     expect(desc.network).toBe('testnet')
     expect(desc.chainId).toBe('11'.repeat(32))
-    expect(desc.genesisHash).toBe(LOTUS_V2_TESTNET.genesisHash)
+    expect(desc.genesisHash).toBe(LOTUS_TESTNET.genesisHash)
     expect(desc.address.hrp).toBe('txpi')
     expect(() =>
-      lotusV2TestnetDescriptor('lotus-v2-regtest', '11'.repeat(32)),
-    ).toThrow(/distinct Lotus V2 testnet/)
+      lotusTestnetDescriptor('lotus-regtest', '11'.repeat(32)),
+    ).toThrow(/distinct Lotus testnet/)
     expect(() =>
-      lotusV2TestnetDescriptor('lotus-v2-testnet-x', '00'.repeat(32)),
-    ).toThrow(/distinct Lotus V2 testnet/)
+      lotusTestnetDescriptor('lotus-testnet-x', '00'.repeat(32)),
+    ).toThrow(/distinct Lotus testnet/)
   })
 
   test('message signing rejects type-0 branch-root and type-2 payment-code addresses with address-not-keyhash', () => {
@@ -238,22 +238,22 @@ describe('Shared Lotus v2 HRP address codecs (node-pwa / explorer / vase-web)', 
     )
     const secret = new Uint8Array(32)
     secret[31] = 7
-    const sig = signLotusMessage(LOTUS_V2_REGTEST, secret, 'hello')
-    const type0 = encodeLotusV2Address(
-      LOTUS_V2_REGTEST,
+    const sig = signLotusMessage(LOTUS_REGTEST, secret, 'hello')
+    const type0 = encodeLotusAddress(
+      LOTUS_REGTEST,
       0,
-      lotusV2Keyhash(lotusXOnlyPublicKey(secret)),
+      lotusKeyhash(lotusXOnlyPublicKey(secret)),
     )
     const code = lotusPaymentCodePublicKeys(
       new Uint8Array(32).fill(3),
       new Uint8Array(32).fill(5),
     )
-    const type2 = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, code)
+    const type2 = encodeLotusPaymentCodeAddress(LOTUS_REGTEST, code)
     expect(
-      verifyLotusMessage(LOTUS_V2_REGTEST, type0, sig.base64, 'hello'),
+      verifyLotusMessage(LOTUS_REGTEST, type0, sig.base64, 'hello'),
     ).toEqual({ ok: false, code: 'address-not-keyhash' })
     expect(
-      verifyLotusMessage(LOTUS_V2_REGTEST, type2, sig.base64, 'hello'),
+      verifyLotusMessage(LOTUS_REGTEST, type2, sig.base64, 'hello'),
     ).toEqual({ ok: false, code: 'address-not-keyhash' })
   })
 })
@@ -268,8 +268,8 @@ describe('Lotus BIP-21 payment URIs (lotus: and xpi:)', () => {
   )
 
   test('parseLotusXpiToAtoms and formatLotusAtomsToXpi round-trip exact 6-decimal XPI amounts', () => {
-    expect(LOTUS_V2_DECIMALS).toBe(6)
-    expect(LOTUS_V2_ATOMS_PER_XPI).toBe(1_000_000n)
+    expect(LOTUS_DECIMALS).toBe(6)
+    expect(LOTUS_ATOMS_PER_XPI).toBe(1_000_000n)
     expect(LOTUS_PAYMENT_URI_SCHEMES).toEqual(['lotus', 'xpi'])
     for (const [atoms, text] of [
       [1n, '0.000001'],
@@ -278,7 +278,7 @@ describe('Lotus BIP-21 payment URIs (lotus: and xpi:)', () => {
       [1_000_000n, '1'],
       [1_250_000n, '1.25'],
       [1_234_567n, '1.234567'],
-      [LOTUS_V2_MAX_MONEY, '4611686018427.387904'],
+      [LOTUS_MAX_MONEY, '4611686018427.387904'],
     ] as const) {
       expect(formatLotusAtomsToXpi(atoms)).toBe(text)
       expect(parseLotusXpiToAtoms(text)).toBe(atoms)
@@ -286,7 +286,7 @@ describe('Lotus BIP-21 payment URIs (lotus: and xpi:)', () => {
     expect(parseLotusXpiToAtoms('1.250000')).toBe(1_250_000n)
     expect(formatLotusAtomsToXpi(0n)).toBe('0')
     expect(() => formatLotusAtomsToXpi(-1n)).toThrow(RangeError)
-    expect(() => formatLotusAtomsToXpi(LOTUS_V2_MAX_MONEY + 1n)).toThrow(
+    expect(() => formatLotusAtomsToXpi(LOTUS_MAX_MONEY + 1n)).toThrow(
       RangeError,
     )
     for (const bad of [
@@ -381,13 +381,13 @@ describe('Lotus BIP-21 payment URIs (lotus: and xpi:)', () => {
   test('enforces chain / expectedHrp network checks and allowedParams strict mode', () => {
     const regtestOk = parseLotusPaymentUri(
       `lotus:${REGTEST_SCALAR1_TYPE1}?amount=2.345678`,
-      { chain: LOTUS_V2_REGTEST, allowedParams: ['amount'] },
+      { chain: LOTUS_REGTEST, allowedParams: ['amount'] },
     )
     expect(regtestOk.amountAtoms).toBe(2_345_678n)
 
     const wrongChain = decodeLotusPaymentUri(`lotus:${MAINNET_TYPE0}`, {
-      chain: LOTUS_V2_REGTEST,
-      knownChains: [LOTUS_V2_REGTEST, LOTUS_V2_TESTNET],
+      chain: LOTUS_REGTEST,
+      knownChains: [LOTUS_REGTEST, LOTUS_TESTNET],
     })
     expect(wrongChain).toMatchObject({
       ok: false,
@@ -401,8 +401,8 @@ describe('Lotus BIP-21 payment URIs (lotus: and xpi:)', () => {
     if (!testnetVector) throw new Error('missing txpi vector')
     const testnetAddr = testnetVector.address
     const wrongNet = decodeLotusPaymentUri(`xpi:${testnetAddr}`, {
-      chain: LOTUS_V2_REGTEST,
-      knownChains: [LOTUS_V2_REGTEST, LOTUS_V2_TESTNET],
+      chain: LOTUS_REGTEST,
+      knownChains: [LOTUS_REGTEST, LOTUS_TESTNET],
     })
     expect(wrongNet).toMatchObject({
       ok: false,

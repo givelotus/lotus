@@ -3,7 +3,7 @@
 // Feature entries: ./integer ./script ./script-num ./base58 ./base58check
 // ./varint ./reader ./convert-bits ./base32 ./encoding-error ./constructors
 // ./bech32 ./cashaddr ./address ./backend ./keys ./hd ./transaction ./sign
-// ./block ./curve ./lotus-v2.
+// ./block ./curve ./lotus.
 
 export const PACKAGE_NAME = '@givelotus/nakamoto'
 
@@ -42,7 +42,7 @@ export type {
   ChainFamily,
   DisplayUnit,
   HeaderShape,
-  LotusNetChar,
+  LotusLegacyNetChar,
   MerkleOddRule,
   MessageMagic,
   NetworkKind,
@@ -200,7 +200,7 @@ export {
   SIGHASH_ANYONECANPAY,
   SIGHASH_DEFAULT,
   SIGHASH_FORKID,
-  SIGHASH_LOTUS,
+  SIGHASH_LOTUS_LEGACY,
   SIGHASH_NONE,
   SIGHASH_SINGLE,
   SIGHASH_UTXOS,
@@ -232,7 +232,7 @@ export type {
 
 export {
   BITCOIN_HEADER_BYTES,
-  LOTUS_HEADER_BYTES,
+  LOTUS_LEGACY_HEADER_BYTES,
   headerHash,
   isBlockError,
   merkleRoot,
@@ -247,7 +247,7 @@ export type {
   BlockFailure,
   BlockHeader,
   BlockResult,
-  LotusHeader,
+  LotusLegacyHeader,
   MerkleBlock,
 } from './block.js'
 
@@ -336,5 +336,5 @@ export type {
   SignPsbtOptions,
 } from './psbt.js'
 
-// Lotus v2 native chain objects (also the ./lotus-v2 entry).
-export * from './lotus-v2.js'
+// Lotus native chain objects (also the ./lotus entry).
+export * from './lotus.js'

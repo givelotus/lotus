@@ -6,7 +6,7 @@ import {
   isBitcoinUtxoWalletAdapter,
   isCardanoEutxoWalletAdapter,
   isEvmWalletAdapter,
-  isLotusV2WalletAdapter,
+  isLotusWalletAdapter,
   isSolanaWalletAdapter,
   WalletCoreError,
 } from '../dist/index.js';
@@ -49,7 +49,7 @@ function makeAdapter(family, kind, chainIdentifier, extra = {}) {
 }
 
 test('discriminated union type guards narrow family and kind accurately', () => {
-  const lotus = makeAdapter('bitcoin', 'lotus-v2', 'lotus-mainnet', {
+  const lotus = makeAdapter('bitcoin', 'lotus', 'lotus-mainnet', {
     async sendOutputs() {
       return { txid: '11'.repeat(32), broadcast: false };
     },
@@ -59,13 +59,13 @@ test('discriminated union type guards narrow family and kind accurately', () => 
   const evm = makeAdapter('evm', 'evm', 'monad-mainnet');
   const sol = makeAdapter('solana', 'solana', 'solana-mainnet');
 
-  assert.equal(isLotusV2WalletAdapter(lotus), true);
+  assert.equal(isLotusWalletAdapter(lotus), true);
   assert.equal(isBitcoinFamilyAdapter(lotus), true);
   assert.equal(isBitcoinUtxoWalletAdapter(lotus), false);
 
   assert.equal(isBitcoinUtxoWalletAdapter(btc), true);
   assert.equal(isBitcoinFamilyAdapter(btc), true);
-  assert.equal(isLotusV2WalletAdapter(btc), false);
+  assert.equal(isLotusWalletAdapter(btc), false);
 
   assert.equal(isCardanoEutxoWalletAdapter(cardano), true);
   assert.equal(isEvmWalletAdapter(evm), true);
@@ -82,10 +82,10 @@ test('assertValidWalletAdapter rejects malformed adapters with WalletCoreError',
     (err) => err instanceof WalletCoreError && err.code === 'UNSUPPORTED_OPERATION',
   );
   assert.throws(
-    () => assertValidWalletAdapter({ family: 'bitcoin', kind: 'lotus-v2' }),
+    () => assertValidWalletAdapter({ family: 'bitcoin', kind: 'lotus' }),
     (err) => err instanceof WalletCoreError && err.code === 'UNSUPPORTED_OPERATION',
   );
-  const badSubscribe = makeAdapter('bitcoin', 'lotus-v2', 'lotus-mainnet', {
+  const badSubscribe = makeAdapter('bitcoin', 'lotus', 'lotus-mainnet', {
     subscribe: 'not-a-fn',
   });
   assert.throws(

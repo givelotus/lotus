@@ -10,16 +10,16 @@ import { join } from 'node:path'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 
 import {
-  LOTUS_V2_REGTEST,
-  LOTUS_V2_TESTNET,
-  type LotusV2ChainDescriptor,
+  LOTUS_REGTEST,
+  LOTUS_TESTNET,
+  type LotusChainDescriptor,
   lotusKeyhashAddressOfSecret,
   lotusMessageDigest,
   lotusMessagePreimage,
   recoverLotusMessageKeyhash,
   signLotusMessage,
   verifyLotusMessage,
-} from '../src/lotus-v2.js'
+} from '../src/lotus.js'
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex')
 const fromHex = (text: string) => Uint8Array.from(Buffer.from(text, 'hex'))
@@ -39,8 +39,8 @@ const vectors = JSON.parse(
   ),
 ) as { schema: string; cases: DigestCase[] }
 
-const withChainId = (chainId: string): LotusV2ChainDescriptor =>
-  ({ ...LOTUS_V2_REGTEST, chainId } as LotusV2ChainDescriptor)
+const withChainId = (chainId: string): LotusChainDescriptor =>
+  ({ ...LOTUS_REGTEST, chainId } as LotusChainDescriptor)
 
 const SECRET_ONE = fromHex('00'.repeat(31) + '01')
 const PUBLISHED_MESSAGE = '  Lotus message\nwith whitespace\t'
@@ -65,7 +65,7 @@ describe('Lotus message digest (digests-v1)', () => {
 describe('Lotus compact message proof', () => {
   test('reproduces the published lotusd signature byte for byte', () => {
     const signature = signLotusMessage(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       SECRET_ONE,
       PUBLISHED_MESSAGE,
     )
@@ -76,7 +76,7 @@ describe('Lotus compact message proof', () => {
 
   test('independent ECDSA verification of r,s over the published digest', () => {
     const bytes = Uint8Array.from(Buffer.from(PUBLISHED_SIGNATURE, 'base64'))
-    const digest = lotusMessageDigest(LOTUS_V2_REGTEST, PUBLISHED_MESSAGE)
+    const digest = lotusMessageDigest(LOTUS_REGTEST, PUBLISHED_MESSAGE)
     expect(hex(digest)).toBe(
       '7564181309ced3fbd11303d70a957bb62984da700bfd4c6078e16303f66503f7',
     )
@@ -87,12 +87,12 @@ describe('Lotus compact message proof', () => {
   })
 
   test('scalar-1 type-1 address and verification', () => {
-    expect(lotusKeyhashAddressOfSecret(LOTUS_V2_REGTEST, SECRET_ONE)).toBe(
+    expect(lotusKeyhashAddressOfSecret(LOTUS_REGTEST, SECRET_ONE)).toBe(
       SCALAR_ONE_REGTEST,
     )
     expect(
       verifyLotusMessage(
-        LOTUS_V2_REGTEST,
+        LOTUS_REGTEST,
         SCALAR_ONE_REGTEST,
         PUBLISHED_SIGNATURE,
         PUBLISHED_MESSAGE,
@@ -108,7 +108,7 @@ describe('Lotus compact message proof', () => {
     ]) {
       expect(
         verifyLotusMessage(
-          LOTUS_V2_REGTEST,
+          LOTUS_REGTEST,
           SCALAR_ONE_REGTEST,
           PUBLISHED_SIGNATURE,
           altered,
@@ -119,24 +119,24 @@ describe('Lotus compact message proof', () => {
 
   test('rejects another key, network and address type', () => {
     const other = lotusKeyhashAddressOfSecret(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       fromHex('00'.repeat(31) + '02'),
     )
     expect(
       verifyLotusMessage(
-        LOTUS_V2_REGTEST,
+        LOTUS_REGTEST,
         other,
         PUBLISHED_SIGNATURE,
         PUBLISHED_MESSAGE,
       ),
     ).toEqual({ ok: false, code: 'not-signed' })
     const testnetAddress = lotusKeyhashAddressOfSecret(
-      LOTUS_V2_TESTNET,
+      LOTUS_TESTNET,
       SECRET_ONE,
     )
     expect(
       verifyLotusMessage(
-        LOTUS_V2_REGTEST,
+        LOTUS_REGTEST,
         testnetAddress,
         PUBLISHED_SIGNATURE,
         PUBLISHED_MESSAGE,
@@ -145,7 +145,7 @@ describe('Lotus compact message proof', () => {
     // Same key, other chain ID: the testnet digest differs, so recovery yields another key.
     expect(
       verifyLotusMessage(
-        LOTUS_V2_TESTNET,
+        LOTUS_TESTNET,
         testnetAddress,
         PUBLISHED_SIGNATURE,
         PUBLISHED_MESSAGE,
@@ -153,7 +153,7 @@ describe('Lotus compact message proof', () => {
     ).toEqual({ ok: false, code: 'not-signed' })
     expect(
       verifyLotusMessage(
-        LOTUS_V2_REGTEST,
+        LOTUS_REGTEST,
         SCALAR_ONE_REGTEST.toUpperCase(),
         PUBLISHED_SIGNATURE,
         PUBLISHED_MESSAGE,
@@ -165,7 +165,7 @@ describe('Lotus compact message proof', () => {
     const bytes = Uint8Array.from(Buffer.from(PUBLISHED_SIGNATURE, 'base64'))
     const check = (signature: string | Uint8Array) =>
       verifyLotusMessage(
-        LOTUS_V2_REGTEST,
+        LOTUS_REGTEST,
         SCALAR_ONE_REGTEST,
         signature,
         PUBLISHED_MESSAGE,
@@ -208,21 +208,17 @@ describe('Lotus compact message proof', () => {
   test('round trip with recovered keyhash', () => {
     const secret = fromHex('11'.repeat(32))
     const message = 'Sign in\n\u00e9\u{1F600}'
-    const { base64 } = signLotusMessage(LOTUS_V2_TESTNET, secret, message)
-    const address = lotusKeyhashAddressOfSecret(LOTUS_V2_TESTNET, secret)
-    expect(
-      verifyLotusMessage(LOTUS_V2_TESTNET, address, base64, message).ok,
-    ).toBe(true)
-    const recovered = recoverLotusMessageKeyhash(
-      LOTUS_V2_TESTNET,
-      base64,
-      message,
+    const { base64 } = signLotusMessage(LOTUS_TESTNET, secret, message)
+    const address = lotusKeyhashAddressOfSecret(LOTUS_TESTNET, secret)
+    expect(verifyLotusMessage(LOTUS_TESTNET, address, base64, message).ok).toBe(
+      true,
     )
+    const recovered = recoverLotusMessageKeyhash(LOTUS_TESTNET, base64, message)
     expect(recovered.ok).toBe(true)
   })
 
   test('rejects unpaired surrogates rather than replacing them', () => {
-    expect(() => lotusMessageDigest(LOTUS_V2_REGTEST, 'a\ud800')).toThrow(
+    expect(() => lotusMessageDigest(LOTUS_REGTEST, 'a\ud800')).toThrow(
       RangeError,
     )
   })

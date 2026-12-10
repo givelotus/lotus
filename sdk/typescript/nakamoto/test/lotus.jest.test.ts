@@ -1,6 +1,6 @@
-// Lotus v2 chain objects against vectors from the Lotus repository.
+// Lotus chain objects against vectors from the Lotus repository.
 //
-// Sources (copied unchanged into test/fixtures/lotus-v2/):
+// Sources (copied unchanged into test/fixtures/lotus/):
 // - lotus_v2_address.json: lotusd src/test/data/lotus_v2_address.json at
 //   38cfb7d273 (scratch/smt/utxoC-folded6), the address codec's valid and
 //   invalid vectors with the reference rejection reasons.
@@ -22,63 +22,63 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { join } from 'node:path'
 
 import {
-  LOTUS_V2_REGTEST,
-  LOTUS_V2_TESTNET,
-  type LotusV2ChainDescriptor,
-  type LotusV2Input,
-  type LotusV2Output,
-  type LotusV2Transaction,
-  LOTUS_V2_ADDRESS_PREFIXES,
-  LOTUS_V2_CHAINS,
-  LOTUS_V2_NO_LOCK,
-  LOTUS_V2_MAX_MONEY,
-  lotusV2MoneyRange,
-  type LotusV2Coin,
-  type LotusV2LegacyCoin,
-  LotusV2FormatError,
-  decodeLotusV2CoinOutput,
-  encodeLotusV2CoinOutput,
-  lotusV2LegacyBridgeLeaf,
-  verifyLotusV2LegacyP2pkh,
-  LotusV2ScriptError,
-  LotusV2UnsupportedError,
-  decodeLotusV2Address,
-  decodeLotusV2Output,
-  decodeLotusV2Transaction,
-  encodeLotusV2Address,
-  encodeLotusV2KeyhashAddress,
-  encodeLotusV2Output,
-  encodeLotusV2Transaction,
-  lotusV2BranchLeaf,
-  lotusV2BranchNode,
-  lotusV2BranchProofRoot,
-  lotusV2CoinsRoot,
-  lotusV2IndexedTreeRoot,
-  lotusV2Keyhash,
-  lotusV2KeyhashProgram,
-  lotusV2KeyhashTemplate,
-  lotusV2OutputLeaf,
-  lotusV2OwnInputHash,
-  lotusV2PublicKeyTemplate,
-  lotusV2SignatureMessage,
-  lotusV2TaggedHash,
-  lotusV2TemplatePaymentSize,
-  lotusV2TransactionIdentities,
-  signLotusV2Transaction,
-  verifyLotusV2Signature,
-} from '../src/lotus-v2'
+  LOTUS_REGTEST,
+  LOTUS_TESTNET,
+  type LotusChainDescriptor,
+  type LotusInput,
+  type LotusOutput,
+  type LotusTransaction,
+  LOTUS_ADDRESS_PREFIXES,
+  LOTUS_CHAINS,
+  LOTUS_NO_LOCK,
+  LOTUS_MAX_MONEY,
+  lotusMoneyRange,
+  type LotusCoin,
+  type LotusLegacyCoin,
+  LotusFormatError,
+  decodeLotusCoinOutput,
+  encodeLotusCoinOutput,
+  lotusLegacyBridgeLeaf,
+  verifyLotusLegacyP2pkh,
+  LotusScriptError,
+  LotusUnsupportedError,
+  decodeLotusAddress,
+  decodeLotusOutput,
+  decodeLotusTransaction,
+  encodeLotusAddress,
+  encodeLotusKeyhashAddress,
+  encodeLotusOutput,
+  encodeLotusTransaction,
+  lotusBranchLeaf,
+  lotusBranchNode,
+  lotusBranchProofRoot,
+  lotusCoinsRoot,
+  lotusIndexedTreeRoot,
+  lotusKeyhash,
+  lotusKeyhashProgram,
+  lotusKeyhashTemplate,
+  lotusOutputLeaf,
+  lotusOwnInputHash,
+  lotusPublicKeyTemplate,
+  lotusSignatureMessage,
+  lotusTaggedHash,
+  lotusTemplatePaymentSize,
+  lotusTransactionIdentities,
+  signLotusTransaction,
+  verifyLotusSignature,
+} from '../src/lotus'
 import { CHAINS } from '../src/chain/index'
 import { privateKeyFromSecretBytes, publicFromPrivate } from '../src/keys'
 import { signingKey } from '../src/signing-key'
 
-const firstArgument = (input: LotusV2Input): Uint8Array => {
+const firstArgument = (input: LotusInput): Uint8Array => {
   if (input.kind !== 'spend') throw new Error('spend')
   return input.witnesses[0]!.arguments[0]!
 }
 
 const hash160 = (b: Uint8Array) => ripemd160(sha256(b))
 
-const FIXTURES = join(__dirname, 'fixtures/lotus-v2')
+const FIXTURES = join(__dirname, 'fixtures/lotus')
 const fixture = <T>(name: string): T =>
   JSON.parse(readFileSync(join(FIXTURES, name), 'utf8')) as T
 
@@ -91,12 +91,12 @@ const bytes = (text: string) =>
 const withAddress = (
   hrp: string,
   checksumConstant: bigint,
-): LotusV2ChainDescriptor => ({
-  ...LOTUS_V2_REGTEST,
-  address: { ...LOTUS_V2_REGTEST.address, hrp, checksumConstant },
+): LotusChainDescriptor => ({
+  ...LOTUS_REGTEST,
+  address: { ...LOTUS_REGTEST.address, hrp, checksumConstant },
 })
-const withChainId = (chainId: string): LotusV2ChainDescriptor => ({
-  ...LOTUS_V2_REGTEST,
+const withChainId = (chainId: string): LotusChainDescriptor => ({
+  ...LOTUS_REGTEST,
   chainId,
 })
 const CONSTANTS: Record<string, bigint> = {
@@ -125,11 +125,11 @@ const xOnly = (n: number) => {
   return Uint8Array.from(point.value.xOnly)
 }
 
-describe('Lotus v2 descriptor', () => {
-  test('regtest and the commissioned testnet both use native Lotus v2', () => {
-    expect(LOTUS_V2_REGTEST).toMatchObject({
-      format: 'lotus-v2',
-      protocolId: 'lotus-v2-regtest',
+describe('Lotus descriptor', () => {
+  test('regtest and the commissioned testnet both use native Lotus', () => {
+    expect(LOTUS_REGTEST).toMatchObject({
+      format: 'lotus',
+      protocolId: 'lotus-regtest',
       network: 'regtest',
       chainId: '00'.repeat(32),
       genesisHash:
@@ -137,9 +137,9 @@ describe('Lotus v2 descriptor', () => {
       transactionVersion: 7,
       address: { hrp: 'rxpi', checksumConstant: 0x8172b45d63n },
     })
-    expect(LOTUS_V2_TESTNET).toMatchObject({
-      format: 'lotus-v2',
-      protocolId: 'lotus-v2-testnet',
+    expect(LOTUS_TESTNET).toMatchObject({
+      format: 'lotus',
+      protocolId: 'lotus-testnet',
       network: 'testnet',
       genesisHash:
         '73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000',
@@ -148,10 +148,10 @@ describe('Lotus v2 descriptor', () => {
     })
     // Signing ChainID from the commissioned 81854d7c8028 package. Checkpoint
     // independently decoded from the live Chronik block-one response.
-    expect(LOTUS_V2_TESTNET.chainId).toBe(
+    expect(LOTUS_TESTNET.chainId).toBe(
       '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
     )
-    expect(LOTUS_V2_TESTNET.identityProbes).toEqual([
+    expect(LOTUS_TESTNET.identityProbes).toEqual([
       {
         kind: 'block-hash',
         capability: 'chronik',
@@ -164,7 +164,7 @@ describe('Lotus v2 descriptor', () => {
   })
 })
 
-describe('Lotus v2 addresses', () => {
+describe('Lotus addresses', () => {
   type Vectors = {
     valid: Array<{ hrp: string; root: string; address: string }>
     invalid: Array<{ address: string; reason: string }>
@@ -175,8 +175,8 @@ describe('Lotus v2 addresses', () => {
     for (const v of vectors.valid) {
       const chain = withAddress(v.hrp, CONSTANTS[v.hrp] as bigint)
       if (v.address === v.address.toLowerCase())
-        expect(encodeLotusV2Address(chain, 0, bytes(v.root))).toBe(v.address)
-      const decoded = decodeLotusV2Address(chain, v.address)
+        expect(encodeLotusAddress(chain, 0, bytes(v.root))).toBe(v.address)
+      const decoded = decodeLotusAddress(chain, v.address)
       expect(
         decoded.ok && decoded.value.type === 0 && hex(decoded.value.root),
       ).toBe(v.root)
@@ -184,20 +184,20 @@ describe('Lotus v2 addresses', () => {
   })
 
   test('a descriptor checksum constant that disagrees with addresses.md is refused', () => {
-    for (const chain of LOTUS_V2_CHAINS)
-      expect(
-        LOTUS_V2_ADDRESS_PREFIXES[chain.address.hrp]?.checksumConstant,
-      ).toBe(chain.address.checksumConstant)
+    for (const chain of LOTUS_CHAINS)
+      expect(LOTUS_ADDRESS_PREFIXES[chain.address.hrp]?.checksumConstant).toBe(
+        chain.address.checksumConstant,
+      )
     const wrong = withAddress('rxpi', 0x1234n)
-    const address = encodeLotusV2Address(
-      LOTUS_V2_REGTEST,
+    const address = encodeLotusAddress(
+      LOTUS_REGTEST,
       0,
       new Uint8Array(32).fill(1),
     )
-    expect(() => encodeLotusV2Address(wrong, 0, new Uint8Array(32))).toThrow(
+    expect(() => encodeLotusAddress(wrong, 0, new Uint8Array(32))).toThrow(
       'disagrees with addresses.md',
     )
-    expect(() => decodeLotusV2Address(wrong, address)).toThrow(
+    expect(() => decodeLotusAddress(wrong, address)).toThrow(
       'disagrees with addresses.md',
     )
   })
@@ -205,7 +205,7 @@ describe('Lotus v2 addresses', () => {
   test('every invalid vector fails with the reference reason, in order', () => {
     const mainnet = withAddress('xpi', CONSTANTS.xpi as bigint)
     for (const v of vectors.invalid) {
-      const decoded = decodeLotusV2Address(mainnet, v.address, [
+      const decoded = decodeLotusAddress(mainnet, v.address, [
         mainnet,
         withAddress('txpi', CONSTANTS.txpi as bigint),
       ])
@@ -217,7 +217,7 @@ describe('Lotus v2 addresses', () => {
 
   test('a regtest decoder gives the same reasons: network is checked only after a full decode', () => {
     for (const v of vectors.invalid) {
-      const decoded = decodeLotusV2Address(LOTUS_V2_REGTEST, v.address)
+      const decoded = decodeLotusAddress(LOTUS_REGTEST, v.address)
       expect(decoded.ok ? 'ok' : decoded.error.code.replace(/-/g, ' ')).toBe(
         v.reason,
       )
@@ -229,23 +229,20 @@ describe('Lotus v2 addresses', () => {
     expect(hex(key)).toBe(
       '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
     )
-    const keyhash = lotusV2Keyhash(key)
+    const keyhash = lotusKeyhash(key)
     expect(hex(keyhash)).toBe(
       'f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7',
     )
-    const leaf = lotusV2BranchLeaf(
-      LOTUS_V2_REGTEST,
-      lotusV2KeyhashProgram(keyhash),
-    )
+    const leaf = lotusBranchLeaf(LOTUS_REGTEST, lotusKeyhashProgram(keyhash))
     expect(hex(leaf)).toBe(
       '84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb',
     )
-    const address = encodeLotusV2KeyhashAddress(LOTUS_V2_REGTEST, keyhash)
+    const address = encodeLotusKeyhashAddress(LOTUS_REGTEST, keyhash)
     expect(address).toBe(
       'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u',
     )
     for (const text of [address, address.toUpperCase()]) {
-      const decoded = decodeLotusV2Address(LOTUS_V2_REGTEST, text)
+      const decoded = decodeLotusAddress(LOTUS_REGTEST, text)
       if (!decoded.ok || decoded.value.type !== 1) throw new Error('decode')
       expect(hex(decoded.value.keyhash)).toBe(hex(keyhash))
       expect(hex(decoded.value.root)).toBe(hex(leaf))
@@ -255,20 +252,20 @@ describe('Lotus v2 addresses', () => {
   test('a well-formed address of a network with no descriptor is network-not-defined', () => {
     const mainnet = vectors.valid.find(v => v.hrp === 'xpi')!.address
     const testnet = vectors.valid.find(v => v.hrp === 'txpi')!.address
-    expect(decodeLotusV2Address(LOTUS_V2_REGTEST, mainnet)).toEqual({
+    expect(decodeLotusAddress(LOTUS_REGTEST, mainnet)).toEqual({
       ok: false,
       error: { code: 'network-not-defined', network: 'mainnet' },
     })
-    expect(
-      decodeLotusV2Address(LOTUS_V2_REGTEST, testnet, [LOTUS_V2_TESTNET]),
-    ).toEqual({
-      ok: false,
-      error: { code: 'wrong-network', network: 'testnet' },
-    })
-    expect(decodeLotusV2Address(LOTUS_V2_TESTNET, testnet).ok).toBe(true)
+    expect(decodeLotusAddress(LOTUS_REGTEST, testnet, [LOTUS_TESTNET])).toEqual(
+      {
+        ok: false,
+        error: { code: 'wrong-network', network: 'testnet' },
+      },
+    )
+    expect(decodeLotusAddress(LOTUS_TESTNET, testnet).ok).toBe(true)
     // A broken checksum is malformed whatever the prefix.
     expect(
-      decodeLotusV2Address(LOTUS_V2_REGTEST, `txpi1${'q'.repeat(61)}`),
+      decodeLotusAddress(LOTUS_REGTEST, `txpi1${'q'.repeat(61)}`),
     ).toMatchObject({
       ok: false,
       error: { code: 'bad-checksum' },
@@ -277,55 +274,53 @@ describe('Lotus v2 addresses', () => {
 
   test('types 2-31 do not encode', () => {
     expect(() =>
-      encodeLotusV2Address(LOTUS_V2_REGTEST, 2 as 0, new Uint8Array(32)),
+      encodeLotusAddress(LOTUS_REGTEST, 2 as 0, new Uint8Array(32)),
     ).toThrow(RangeError)
   })
 })
 
-describe('Lotus v2 commitments (test_commitment.cpp vectors)', () => {
-  const chain = LOTUS_V2_REGTEST
+describe('Lotus commitments (test_commitment.cpp vectors)', () => {
+  const chain = LOTUS_REGTEST
   test('branch leaves, nodes and proofs', () => {
-    const a = lotusV2BranchLeaf(chain, Uint8Array.of(0x51))
-    const b = lotusV2BranchLeaf(chain, Uint8Array.of(0x52))
+    const a = lotusBranchLeaf(chain, Uint8Array.of(0x51))
+    const b = lotusBranchLeaf(chain, Uint8Array.of(0x52))
     expect(hex(a)).toBe(
       '112bec3cbe47c045afc47092808c25f75028eab2992558d036dcce16170f68ad',
     )
     expect(hex(b)).toBe(
       '3fa652740616a55f4b2916d429b1a714784776415a7f50ab43713b149e344f01',
     )
-    expect(hex(lotusV2BranchLeaf(chain, new Uint8Array(253).fill(0x51)))).toBe(
+    expect(hex(lotusBranchLeaf(chain, new Uint8Array(253).fill(0x51)))).toBe(
       '47c9f907c4db2fd08781b286fc43d000c36ce657479ed0f7a4f3c1edfc004972',
     )
-    expect(hex(lotusV2BranchNode(chain, a, b))).toBe(
+    expect(hex(lotusBranchNode(chain, a, b))).toBe(
       'fcaeff7068646f8fa9d94cbf75b2ed6903aa0b5861696687556a42621ec7fd5c',
     )
-    expect(lotusV2BranchNode(chain, b, a)).toEqual(
-      lotusV2BranchNode(chain, a, b),
-    )
-    expect(lotusV2BranchProofRoot(chain, a, [])).toEqual(a)
-    expect(lotusV2BranchProofRoot(chain, a, [b])).toEqual(
-      lotusV2BranchNode(chain, a, b),
+    expect(lotusBranchNode(chain, b, a)).toEqual(lotusBranchNode(chain, a, b))
+    expect(lotusBranchProofRoot(chain, a, [])).toEqual(a)
+    expect(lotusBranchProofRoot(chain, a, [b])).toEqual(
+      lotusBranchNode(chain, a, b),
     )
   })
 
   test('domain-tagged leaves', () => {
     const one = Uint8Array.of(1)
-    expect(hex(lotusV2TaggedHash(chain, 'inputcore', one))).toBe(
+    expect(hex(lotusTaggedHash(chain, 'inputcore', one))).toBe(
       'a21f839febf04a7c01cfb92da2b64139fef2f3a0b4fd95aee20d68aaaab564e3',
     )
-    expect(hex(lotusV2TaggedHash(chain, 'inputfull', one))).toBe(
+    expect(hex(lotusTaggedHash(chain, 'inputfull', one))).toBe(
       'f6b2491ca3eddd54b2e507bf743e41a17ae5ccf3839c65a03aed150195cb82fb',
     )
     expect(
-      hex(lotusV2TaggedHash(chain, 'output', Uint8Array.of(3, 1, 2, 3))),
+      hex(lotusTaggedHash(chain, 'output', Uint8Array.of(3, 1, 2, 3))),
     ).toBe('2a1a059e0bba7e8f104b20c957f0f513dc3e858c4e393fe9cf1bca13e5ca5481')
-    expect(hex(lotusV2TaggedHash(chain, 'coinentry', Uint8Array.of(0)))).toBe(
+    expect(hex(lotusTaggedHash(chain, 'coinentry', Uint8Array.of(0)))).toBe(
       'e52dcda03b190fbbf9aa3f01500b77571b4b20692ad12bef4f62bb4f65f85a01',
     )
-    expect(hex(lotusV2TaggedHash(chain, 'owninput', one))).toBe(
+    expect(hex(lotusTaggedHash(chain, 'owninput', one))).toBe(
       'b2658f901ab19e72f66bedb13ed74ac4a13fbc0f8b7d1af17b695cbca53287e5',
     )
-    expect(hex(lotusV2TaggedHash(chain, 'sighash', one))).toBe(
+    expect(hex(lotusTaggedHash(chain, 'sighash', one))).toBe(
       '152e69663b11475f32adbe5b718e3fa817076b9017dfe8478c04d8d066afb76b',
     )
   })
@@ -340,15 +335,15 @@ describe('Lotus v2 commitments (test_commitment.cpp vectors)', () => {
       '0cf95145c656b9452d42b34672fae162fc4fde764175902397a2b06fc2390ea2',
     ]
     const leaves = [1, 2, 3, 4, 5].map(i =>
-      lotusV2TaggedHash(chain, 'inputcore', Uint8Array.of(i)),
+      lotusTaggedHash(chain, 'inputcore', Uint8Array.of(i)),
     )
     expected.forEach((root, n) =>
-      expect(hex(lotusV2IndexedTreeRoot(chain, leaves.slice(0, n)))).toBe(root),
+      expect(hex(lotusIndexedTreeRoot(chain, leaves.slice(0, n)))).toBe(root),
     )
   })
 })
 
-describe('Lotus v2 transactions (reference tool vectors)', () => {
+describe('Lotus transactions (reference tool vectors)', () => {
   type Reference = {
     chain_id: string
     public_key: string
@@ -367,40 +362,40 @@ describe('Lotus v2 transactions (reference tool vectors)', () => {
   const chain = withChainId(ref.chain_id)
 
   test('parse, re-encode and identities', () => {
-    const tx = decodeLotusV2Transaction(chain, bytes(ref.wire))
-    expect(hex(encodeLotusV2Transaction(chain, tx))).toBe(ref.wire)
-    const ids = lotusV2TransactionIdentities(chain, tx)
+    const tx = decodeLotusTransaction(chain, bytes(ref.wire))
+    expect(hex(encodeLotusTransaction(chain, tx))).toBe(ref.wire)
+    const ids = lotusTransactionIdentities(chain, tx)
     expect(hex(ids.txid)).toBe(ref.txid)
     expect(hex(ids.txhash)).toBe(ref.txhash)
-    const coin = decodeLotusV2Output(bytes(ref.resolved_coin))
-    expect(hex(encodeLotusV2Output(coin))).toBe(ref.resolved_coin)
-    expect(hex(lotusV2CoinsRoot(chain, tx, [coin]))).toBe(ref.coins_root)
-    expect(hex(lotusV2OwnInputHash(chain, tx.inputs[0]!, coin))).toBe(
+    const coin = decodeLotusOutput(bytes(ref.resolved_coin))
+    expect(hex(encodeLotusOutput(coin))).toBe(ref.resolved_coin)
+    expect(hex(lotusCoinsRoot(chain, tx, [coin]))).toBe(ref.coins_root)
+    expect(hex(lotusOwnInputHash(chain, tx.inputs[0]!, coin))).toBe(
       ref.own_input_hash,
     )
   })
 
   test('the three signing messages and the FULL signature', () => {
-    const tx = decodeLotusV2Transaction(chain, bytes(ref.wire))
-    const coin = decodeLotusV2Output(bytes(ref.resolved_coin))
+    const tx = decodeLotusTransaction(chain, bytes(ref.wire))
+    const coin = decodeLotusOutput(bytes(ref.resolved_coin))
     const target = { inputIndex: 0, witnessIndex: 0 }
     expect(
-      hex(lotusV2SignatureMessage(chain, tx, [coin], { ...target, mode: 0 })),
+      hex(lotusSignatureMessage(chain, tx, [coin], { ...target, mode: 0 })),
     ).toBe(ref.signing_message_00)
     expect(
-      hex(lotusV2SignatureMessage(chain, tx, [coin], { ...target, mode: 1 })),
+      hex(lotusSignatureMessage(chain, tx, [coin], { ...target, mode: 1 })),
     ).toBe(ref.signing_message_01)
     expect(
-      hex(lotusV2SignatureMessage(chain, tx, [coin], { ...target, mode: 2 })),
+      hex(lotusSignatureMessage(chain, tx, [coin], { ...target, mode: 2 })),
     ).toBe(ref.signing_message_02)
     const input = tx.inputs[0]!
     if (input.kind !== 'spend') throw new Error('spend')
     const operand = input.witnesses[0]!.arguments[0]!
     expect(hex(operand)).toBe(ref.signature_00)
     const key = bytes(ref.public_key)
-    expect(
-      verifyLotusV2Signature(chain, tx, [coin], target, operand, key),
-    ).toBe(true)
+    expect(verifyLotusSignature(chain, tx, [coin], target, operand, key)).toBe(
+      true,
+    )
     // An explicit 00 mode byte is a script error, never a FULL signature.
     // So are an empty signature and any other length (P01; lotusd's empty-
     // signature `false` is a consensus bug, Lotus coordinator 2026-11-19).
@@ -411,11 +406,11 @@ describe('Lotus v2 transactions (reference tool vectors)', () => {
       Uint8Array.from([...operand, 3]),
     ])
       expect(() =>
-        verifyLotusV2Signature(chain, tx, [coin], target, bad, key),
-      ).toThrow(LotusV2ScriptError)
+        verifyLotusSignature(chain, tx, [coin], target, bad, key),
+      ).toThrow(LotusScriptError)
     // A key that is not an x-only point is a script error too.
     expect(() =>
-      verifyLotusV2Signature(
+      verifyLotusSignature(
         chain,
         tx,
         [coin],
@@ -423,9 +418,9 @@ describe('Lotus v2 transactions (reference tool vectors)', () => {
         operand,
         new Uint8Array(32).fill(0xff),
       ),
-    ).toThrow(LotusV2ScriptError)
+    ).toThrow(LotusScriptError)
     expect(
-      verifyLotusV2Signature(chain, tx, [coin], target, operand, xOnly(5)),
+      verifyLotusSignature(chain, tx, [coin], target, operand, xOnly(5)),
     ).toBe(false)
   })
 
@@ -452,9 +447,9 @@ describe('Lotus v2 transactions (reference tool vectors)', () => {
     (name, scalar) => {
       const v = fixture<Payment>(name)
       const c = withChainId(v.context.chainId)
-      const coin = decodeLotusV2Output(bytes(v.context.coinWire))
+      const coin = decodeLotusOutput(bytes(v.context.coinWire))
       const lockWord = BigInt(v.context.lock)
-      const signed = signLotusV2Transaction({
+      const signed = signLotusTransaction({
         chain: c,
         lock: {
           kind: Number(lockWord & 0xffn) as 0 | 1,
@@ -465,7 +460,7 @@ describe('Lotus v2 transactions (reference tool vectors)', () => {
             prevTxid: bytes(v.context.outpoint.txid),
             prevIndex: v.context.outpoint.index,
             coin,
-            template: lotusV2PublicKeyTemplate(xOnly(scalar)),
+            template: lotusPublicKeyTemplate(xOnly(scalar)),
             signer: schnorrSigner(scalar),
           },
         ],
@@ -477,13 +472,13 @@ describe('Lotus v2 transactions (reference tool vectors)', () => {
       })
       // The TxID excludes witness arguments, so it matches whatever BIP340 aux the tool used.
       expect(hex(signed.txid)).toBe(v.valid.txid)
-      const reference = decodeLotusV2Transaction(c, bytes(v.valid.wire))
-      expect(hex(lotusV2TransactionIdentities(c, reference).txhash)).toBe(
+      const reference = decodeLotusTransaction(c, bytes(v.valid.wire))
+      expect(hex(lotusTransactionIdentities(c, reference).txhash)).toBe(
         v.valid.txhash,
       )
       expect(
         hex(
-          lotusV2SignatureMessage(c, signed.transaction, [coin], {
+          lotusSignatureMessage(c, signed.transaction, [coin], {
             inputIndex: 0,
             witnessIndex: 0,
             mode: 0,
@@ -491,7 +486,7 @@ describe('Lotus v2 transactions (reference tool vectors)', () => {
         ),
       ).toBe(v.valid.message)
       expect(
-        verifyLotusV2Signature(
+        verifyLotusSignature(
           c,
           signed.transaction,
           [coin],
@@ -506,43 +501,39 @@ describe('Lotus v2 transactions (reference tool vectors)', () => {
   )
 })
 
-describe('Lotus v2 transaction building', () => {
-  const chain = LOTUS_V2_REGTEST
-  const keyhashCoin = (n: number, value: bigint): LotusV2Output => ({
+describe('Lotus transaction building', () => {
+  const chain = LOTUS_REGTEST
+  const keyhashCoin = (n: number, value: bigint): LotusOutput => ({
     value,
-    branches: [
-      lotusV2BranchLeaf(chain, lotusV2KeyhashTemplate(xOnly(n)).script),
-    ],
+    branches: [lotusBranchLeaf(chain, lotusKeyhashTemplate(xOnly(n)).script)],
     paths: [[0]],
   })
 
   test('keyhash spends in every mode verify, parse back and keep one TxID', () => {
     const coins = [keyhashCoin(1, 10_000_000n), keyhashCoin(3, 5_000_000n)]
     const outputs = [keyhashCoin(2, 12_000_000n), keyhashCoin(2, 2_999_000n)]
-    const signed = signLotusV2Transaction({
+    const signed = signLotusTransaction({
       chain,
       inputs: coins.map((coin, i) => ({
         prevTxid: new Uint8Array(32).fill(0x11 * (i + 1)),
         prevIndex: i * 3,
         coin,
-        template: lotusV2KeyhashTemplate(xOnly(i === 0 ? 1 : 3)),
+        template: lotusKeyhashTemplate(xOnly(i === 0 ? 1 : 3)),
         signer: schnorrSigner(i === 0 ? 1 : 3),
         mode: i === 0 ? 1 : 2,
       })),
       outputs,
     })
-    const parsed = decodeLotusV2Transaction(chain, signed.raw)
-    expect(encodeLotusV2Transaction(chain, parsed)).toEqual(signed.raw)
-    expect(lotusV2TransactionIdentities(chain, parsed).txid).toEqual(
-      signed.txid,
-    )
+    const parsed = decodeLotusTransaction(chain, signed.raw)
+    expect(encodeLotusTransaction(chain, parsed)).toEqual(signed.raw)
+    expect(lotusTransactionIdentities(chain, parsed).txid).toEqual(signed.txid)
     parsed.inputs.forEach((input, i) => {
       if (input.kind !== 'spend') throw new Error('spend')
       const [operand, key] = input.witnesses[0]!.arguments
       expect(operand!.length).toBe(65)
       expect(operand![64]).toBe(i === 0 ? 1 : 2)
       expect(
-        verifyLotusV2Signature(
+        verifyLotusSignature(
           chain,
           parsed,
           coins,
@@ -555,11 +546,11 @@ describe('Lotus v2 transaction building', () => {
   })
 
   test('the planned size of a keyhash payment is its signed size', () => {
-    const template = lotusV2KeyhashTemplate(xOnly(1))
+    const template = lotusKeyhashTemplate(xOnly(1))
     // 16-byte prefix, 181-byte FULL keyhash input, 45-byte output.
-    expect(lotusV2TemplatePaymentSize(template, 1, 1)).toBe(16 + 181 + 45)
-    expect(lotusV2TemplatePaymentSize(template, 1, 1, 1)).toBe(16 + 182 + 45)
-    const signed = signLotusV2Transaction({
+    expect(lotusTemplatePaymentSize(template, 1, 1)).toBe(16 + 181 + 45)
+    expect(lotusTemplatePaymentSize(template, 1, 1, 1)).toBe(16 + 182 + 45)
+    const signed = signLotusTransaction({
       chain,
       inputs: [1, 2, 3].map(i => ({
         prevTxid: new Uint8Array(32).fill(i),
@@ -570,47 +561,47 @@ describe('Lotus v2 transaction building', () => {
       })),
       outputs: [keyhashCoin(2, 100n), keyhashCoin(3, 100n)],
     })
-    expect(signed.raw.length).toBe(lotusV2TemplatePaymentSize(template, 3, 2))
+    expect(signed.raw.length).toBe(lotusTemplatePaymentSize(template, 3, 2))
   })
 
   test('a coin the template cannot spend is refused before signing', () => {
     expect(() =>
-      signLotusV2Transaction({
+      signLotusTransaction({
         chain,
         inputs: [
           {
             prevTxid: new Uint8Array(32).fill(1),
             prevIndex: 0,
             coin: keyhashCoin(1, 1000n),
-            template: lotusV2KeyhashTemplate(xOnly(2)),
+            template: lotusKeyhashTemplate(xOnly(2)),
             signer: schnorrSigner(2),
           },
         ],
         outputs: [keyhashCoin(1, 500n)],
       }),
-    ).toThrow(LotusV2FormatError)
+    ).toThrow(LotusFormatError)
   })
 
   test("a signer whose key is not the template's key is refused", () => {
     // Same coin, same template; only the signing key differs. Without the
     // check this signs, and the node rejects the transaction.
     expect(() =>
-      signLotusV2Transaction({
+      signLotusTransaction({
         chain,
         inputs: [
           {
             prevTxid: new Uint8Array(32).fill(1),
             prevIndex: 0,
             coin: keyhashCoin(1, 1000n),
-            template: lotusV2KeyhashTemplate(xOnly(1)),
+            template: lotusKeyhashTemplate(xOnly(1)),
             signer: schnorrSigner(2),
           },
         ],
         outputs: [keyhashCoin(1, 500n)],
       }),
     ).toThrow("the signer's key is not the key the template checks")
-    expect(lotusV2PublicKeyTemplate(xOnly(3)).publicKey).toEqual(xOnly(3))
-    expect(lotusV2KeyhashTemplate(xOnly(3)).publicKey).toEqual(xOnly(3))
+    expect(lotusPublicKeyTemplate(xOnly(3)).publicKey).toEqual(xOnly(3))
+    expect(lotusKeyhashTemplate(xOnly(3)).publicKey).toEqual(xOnly(3))
   })
 
   test('mint signature messages are explicitly unsupported', () => {
@@ -637,22 +628,22 @@ describe('Lotus v2 transaction building', () => {
     }
     const coin = keyhashCoin(1, 1000n)
     expect(() =>
-      lotusV2SignatureMessage(chain, tx, [coin, undefined], {
+      lotusSignatureMessage(chain, tx, [coin, undefined], {
         inputIndex: 1,
         witnessIndex: 0,
         mode: 0,
       }),
-    ).toThrow(LotusV2UnsupportedError)
+    ).toThrow(LotusUnsupportedError)
     // The grammar itself round-trips a mint input.
-    const raw = encodeLotusV2Transaction(chain, tx)
+    const raw = encodeLotusTransaction(chain, tx)
     expect(
-      encodeLotusV2Transaction(chain, decodeLotusV2Transaction(chain, raw)),
+      encodeLotusTransaction(chain, decodeLotusTransaction(chain, raw)),
     ).toEqual(raw)
   })
 
   test('output and framing rules', () => {
     const root = new Uint8Array(32).fill(9)
-    const bad: Array<[Partial<LotusV2Output>, string]> = [
+    const bad: Array<[Partial<LotusOutput>, string]> = [
       [{ branches: [] }, 'branch count'],
       [{ branches: [root, root], paths: [[0]] }, 'duplicate branch'],
       [{ paths: [] }, 'path count'],
@@ -666,65 +657,65 @@ describe('Lotus v2 transaction building', () => {
     ]
     for (const [change, reason] of bad)
       expect(() =>
-        encodeLotusV2Output({
+        encodeLotusOutput({
           value: 1n,
           branches: [root],
           paths: [[0]],
           ...change,
         }),
       ).toThrow(reason)
-    const burn = encodeLotusV2Output({
+    const burn = encodeLotusOutput({
       value: 5n,
       burn: true,
       branches: [root],
       paths: [],
     })
     expect(burn.length).toBe(43)
-    expect(decodeLotusV2Output(burn)).toMatchObject({ burn: true, paths: [] })
+    expect(decodeLotusOutput(burn)).toMatchObject({ burn: true, paths: [] })
     expect(
-      encodeLotusV2Output({ value: 5n, branches: [root], paths: [[0]] }).length,
+      encodeLotusOutput({ value: 5n, branches: [root], paths: [[0]] }).length,
     ).toBe(45)
     expect(
-      lotusV2OutputLeaf(chain, { value: 5n, branches: [root], paths: [[0]] })
+      lotusOutputLeaf(chain, { value: 5n, branches: [root], paths: [[0]] })
         .length,
     ).toBe(32)
 
-    const signed = signLotusV2Transaction({
+    const signed = signLotusTransaction({
       chain,
       inputs: [
         {
           prevTxid: new Uint8Array(32).fill(1),
           prevIndex: 0,
           coin: keyhashCoin(1, 1000n),
-          template: lotusV2KeyhashTemplate(xOnly(1)),
+          template: lotusKeyhashTemplate(xOnly(1)),
           signer: schnorrSigner(1),
         },
       ],
       outputs: [keyhashCoin(1, 500n)],
     })
     expect(() =>
-      decodeLotusV2Transaction(chain, Uint8Array.from([...signed.raw, 0])),
+      decodeLotusTransaction(chain, Uint8Array.from([...signed.raw, 0])),
     ).toThrow('trailing bytes')
     const wrongVersion = Uint8Array.from(signed.raw)
     wrongVersion[0] = 2
-    expect(() => decodeLotusV2Transaction(chain, wrongVersion)).toThrow(
+    expect(() => decodeLotusTransaction(chain, wrongVersion)).toThrow(
       'version/lock',
     )
   })
 })
 
-describe('Lotus v2 strict parse rejections', () => {
-  const chain = LOTUS_V2_REGTEST
-  const root = lotusV2BranchLeaf(chain, lotusV2KeyhashTemplate(xOnly(1)).script)
-  const coin: LotusV2Output = { value: 1000n, branches: [root], paths: [[0]] }
-  const signed = signLotusV2Transaction({
+describe('Lotus strict parse rejections', () => {
+  const chain = LOTUS_REGTEST
+  const root = lotusBranchLeaf(chain, lotusKeyhashTemplate(xOnly(1)).script)
+  const coin: LotusOutput = { value: 1000n, branches: [root], paths: [[0]] }
+  const signed = signLotusTransaction({
     chain,
     inputs: [
       {
         prevTxid: new Uint8Array(32).fill(1),
         prevIndex: 0,
         coin,
-        template: lotusV2KeyhashTemplate(xOnly(1)),
+        template: lotusKeyhashTemplate(xOnly(1)),
         signer: schnorrSigner(1),
       },
     ],
@@ -739,8 +730,8 @@ describe('Lotus v2 strict parse rejections', () => {
     const b = Uint8Array.from(signed.raw)
     return change(b) ?? b
   }
-  const coinbase: LotusV2Transaction = {
-    lock: LOTUS_V2_NO_LOCK,
+  const coinbase: LotusTransaction = {
+    lock: LOTUS_NO_LOCK,
     inputs: [
       {
         kind: 'coinbase',
@@ -753,16 +744,16 @@ describe('Lotus v2 strict parse rejections', () => {
   }
 
   test('the unmodified transactions parse', () => {
-    expect(decodeLotusV2Transaction(chain, signed.raw)).toEqual(
+    expect(decodeLotusTransaction(chain, signed.raw)).toEqual(
       signed.transaction,
     )
-    const raw = encodeLotusV2Transaction(chain, coinbase)
+    const raw = encodeLotusTransaction(chain, coinbase)
     expect(
-      encodeLotusV2Transaction(chain, decodeLotusV2Transaction(chain, raw)),
+      encodeLotusTransaction(chain, decodeLotusTransaction(chain, raw)),
     ).toEqual(raw)
     // Sequence bit 22 (the relative-lock type flag) is not reserved.
     expect(() =>
-      decodeLotusV2Transaction(
+      decodeLotusTransaction(
         chain,
         mutate(b => {
           b.set([5, 0, 0x40, 0], 52)
@@ -797,92 +788,92 @@ describe('Lotus v2 strict parse rejections', () => {
     ['truncated', b => b.subarray(0, b.length - 1), 'output path index'],
     ['zero inputs', b => void (b[12] = 0), 'transaction count'],
   ])('%s', (_name, change, reason) => {
-    expect(() => decodeLotusV2Transaction(chain, mutate(change))).toThrow(
-      new LotusV2FormatError(reason),
+    expect(() => decodeLotusTransaction(chain, mutate(change))).toThrow(
+      new LotusFormatError(reason),
     )
   })
 
   test('C16a MoneyRange: every output amount (native, burn, token) is at most 2^62', () => {
-    expect(LOTUS_V2_MAX_MONEY).toBe(2n ** 62n)
-    const native = (value: bigint): LotusV2Output => ({
+    expect(LOTUS_MAX_MONEY).toBe(2n ** 62n)
+    const native = (value: bigint): LotusOutput => ({
       value,
       branches: [root],
       paths: [[0]],
     })
-    const wire = encodeLotusV2Output(native(LOTUS_V2_MAX_MONEY))
-    expect(decodeLotusV2Output(wire).value).toBe(LOTUS_V2_MAX_MONEY)
-    expect(() => encodeLotusV2Output(native(LOTUS_V2_MAX_MONEY + 1n))).toThrow(
-      new LotusV2FormatError('output amount'),
+    const wire = encodeLotusOutput(native(LOTUS_MAX_MONEY))
+    expect(decodeLotusOutput(wire).value).toBe(LOTUS_MAX_MONEY)
+    expect(() => encodeLotusOutput(native(LOTUS_MAX_MONEY + 1n))).toThrow(
+      new LotusFormatError('output amount'),
     )
     // The same bytes with value 2^62 + 1 (u64 little-endian at offset 1).
     const over = Uint8Array.from(wire)
     over[1] = 1
-    expect(() => decodeLotusV2Output(over)).toThrow(
-      new LotusV2FormatError('output amount'),
+    expect(() => decodeLotusOutput(over)).toThrow(
+      new LotusFormatError('output amount'),
     )
     // And inside a transaction.
     const tx = mutate(b => {
       b[OUTPUT + 1] = 1
       b.set([0, 0, 0, 0, 0, 0, 0x40], OUTPUT + 2)
     })
-    expect(() => decodeLotusV2Transaction(chain, tx)).toThrow(
-      new LotusV2FormatError('output amount'),
+    expect(() => decodeLotusTransaction(chain, tx)).toThrow(
+      new LotusFormatError('output amount'),
     )
     // Burn outputs are native too (lotusd consensus/tx_check.cpp:52).
-    const burn = (value: bigint): LotusV2Output => ({
+    const burn = (value: bigint): LotusOutput => ({
       value,
       burn: true,
       branches: [root],
       paths: [],
     })
-    const burnWire = encodeLotusV2Output(burn(LOTUS_V2_MAX_MONEY))
-    expect(decodeLotusV2Output(burnWire).value).toBe(LOTUS_V2_MAX_MONEY)
-    expect(() => encodeLotusV2Output(burn(LOTUS_V2_MAX_MONEY + 1n))).toThrow(
-      new LotusV2FormatError('output amount'),
+    const burnWire = encodeLotusOutput(burn(LOTUS_MAX_MONEY))
+    expect(decodeLotusOutput(burnWire).value).toBe(LOTUS_MAX_MONEY)
+    expect(() => encodeLotusOutput(burn(LOTUS_MAX_MONEY + 1n))).toThrow(
+      new LotusFormatError('output amount'),
     )
     const burnOver = Uint8Array.from(burnWire)
     burnOver[1] = 1
-    expect(() => decodeLotusV2Output(burnOver)).toThrow(
-      new LotusV2FormatError('output amount'),
+    expect(() => decodeLotusOutput(burnOver)).toThrow(
+      new LotusFormatError('output amount'),
     )
     // Token amounts are bounded the same way (owner decision via lotus-86).
-    const token = (value: bigint): LotusV2Output => ({
+    const token = (value: bigint): LotusOutput => ({
       ...native(value),
       tokenId: new Uint8Array(32).fill(3),
     })
-    const tokenWire = encodeLotusV2Output(token(LOTUS_V2_MAX_MONEY))
-    expect(decodeLotusV2Output(tokenWire).value).toBe(LOTUS_V2_MAX_MONEY)
-    expect(() => encodeLotusV2Output(token(LOTUS_V2_MAX_MONEY + 1n))).toThrow(
-      new LotusV2FormatError('output amount'),
+    const tokenWire = encodeLotusOutput(token(LOTUS_MAX_MONEY))
+    expect(decodeLotusOutput(tokenWire).value).toBe(LOTUS_MAX_MONEY)
+    expect(() => encodeLotusOutput(token(LOTUS_MAX_MONEY + 1n))).toThrow(
+      new LotusFormatError('output amount'),
     )
     const tokenOver = Uint8Array.from(tokenWire)
     tokenOver[1] = 1
-    expect(() => decodeLotusV2Output(tokenOver)).toThrow(
-      new LotusV2FormatError('output amount'),
+    expect(() => decodeLotusOutput(tokenOver)).toThrow(
+      new LotusFormatError('output amount'),
     )
-    expect(lotusV2MoneyRange(LOTUS_V2_MAX_MONEY)).toBe(true)
-    expect(lotusV2MoneyRange(LOTUS_V2_MAX_MONEY + 1n)).toBe(false)
-    expect(lotusV2MoneyRange(-1n)).toBe(false)
+    expect(lotusMoneyRange(LOTUS_MAX_MONEY)).toBe(true)
+    expect(lotusMoneyRange(LOTUS_MAX_MONEY + 1n)).toBe(false)
+    expect(lotusMoneyRange(-1n)).toBe(false)
   })
 
   test('output flag rules: state with burn, a zero state root, the legacy 0x80 entry', () => {
     expect(() =>
-      encodeLotusV2Output({
+      encodeLotusOutput({
         value: 1n,
         burn: true,
         stateRoot: new Uint8Array(32).fill(1),
         branches: [root],
         paths: [],
       }),
-    ).toThrow(new LotusV2FormatError('flags'))
+    ).toThrow(new LotusFormatError('flags'))
     expect(() =>
-      encodeLotusV2Output({
+      encodeLotusOutput({
         value: 1n,
         stateRoot: new Uint8Array(32),
         branches: [root],
         paths: [[0]],
       }),
-    ).toThrow(new LotusV2FormatError('zero state root'))
+    ).toThrow(new LotusFormatError('zero state root'))
     // Flags 0x06 on the wire: state and burn together.
     const stateBurn = Uint8Array.from([
       0x06,
@@ -892,61 +883,61 @@ describe('Lotus v2 strict parse rejections', () => {
       ...root,
       0,
     ])
-    expect(() => decodeLotusV2Output(stateBurn)).toThrow(
-      new LotusV2FormatError('flags'),
+    expect(() => decodeLotusOutput(stateBurn)).toThrow(
+      new LotusFormatError('flags'),
     )
     // 0x80 starts a legacy coin entry, never an Output.
     expect(() =>
-      decodeLotusV2Output(Uint8Array.from([0x80, ...new Uint8Array(8)])),
-    ).toThrow(new LotusV2FormatError('flags'))
+      decodeLotusOutput(Uint8Array.from([0x80, ...new Uint8Array(8)])),
+    ).toThrow(new LotusFormatError('flags'))
   })
 
   test('coinbase shape', () => {
-    const shaped = (change: Partial<LotusV2Transaction>) => () =>
-      encodeLotusV2Transaction(chain, { ...coinbase, ...change })
+    const shaped = (change: Partial<LotusTransaction>) => () =>
+      encodeLotusTransaction(chain, { ...coinbase, ...change })
     expect(
       shaped({
         outputs: [
           { ...coinbase.outputs[0]!, tokenId: new Uint8Array(32).fill(2) },
         ],
       }),
-    ).toThrow(new LotusV2FormatError('coinbase shape'))
+    ).toThrow(new LotusFormatError('coinbase shape'))
     expect(
       shaped({
         outputs: [
           { ...coinbase.outputs[0]!, stateRoot: new Uint8Array(32).fill(2) },
         ],
       }),
-    ).toThrow(new LotusV2FormatError('coinbase shape'))
+    ).toThrow(new LotusFormatError('coinbase shape'))
     expect(shaped({ outputs: [] })).toThrow(
-      new LotusV2FormatError('coinbase shape'),
+      new LotusFormatError('coinbase shape'),
     )
     expect(
       shaped({
         inputs: [
-          { ...coinbase.inputs[0]!, data: new Uint8Array(0) } as LotusV2Input,
+          { ...coinbase.inputs[0]!, data: new Uint8Array(0) } as LotusInput,
         ],
       }),
-    ).toThrow(new LotusV2FormatError('coinbase data'))
+    ).toThrow(new LotusFormatError('coinbase data'))
     // Coinbase data element count 2 (input flags at 56, count at 57).
-    const raw = encodeLotusV2Transaction(chain, coinbase)
+    const raw = encodeLotusTransaction(chain, coinbase)
     raw[57] = 2
-    expect(() => decodeLotusV2Transaction(chain, raw)).toThrow(
-      new LotusV2FormatError('coinbase count'),
+    expect(() => decodeLotusTransaction(chain, raw)).toThrow(
+      new LotusFormatError('coinbase count'),
     )
   })
 
   test('input mix: a repeated outpoint, mint inputs only', () => {
     const input = signed.transaction.inputs[0]!
     expect(() =>
-      encodeLotusV2Transaction(chain, {
+      encodeLotusTransaction(chain, {
         ...signed.transaction,
         inputs: [input, input],
       }),
-    ).toThrow(new LotusV2FormatError('repeated outpoint'))
+    ).toThrow(new LotusFormatError('repeated outpoint'))
     expect(() =>
-      encodeLotusV2Transaction(chain, {
-        lock: LOTUS_V2_NO_LOCK,
+      encodeLotusTransaction(chain, {
+        lock: LOTUS_NO_LOCK,
         inputs: [
           {
             kind: 'mint',
@@ -960,19 +951,19 @@ describe('Lotus v2 strict parse rejections', () => {
         ],
         outputs: [],
       }),
-    ).toThrow(new LotusV2FormatError('ordinary input mix'))
+    ).toThrow(new LotusFormatError('ordinary input mix'))
   })
 })
 
-describe('Lotus v2 CHECKSIG operand cases (validation.md "Signature-operand cases")', () => {
-  const chain = LOTUS_V2_REGTEST
-  const template = lotusV2KeyhashTemplate(xOnly(1))
-  const coin: LotusV2Output = {
+describe('Lotus CHECKSIG operand cases (validation.md "Signature-operand cases")', () => {
+  const chain = LOTUS_REGTEST
+  const template = lotusKeyhashTemplate(xOnly(1))
+  const coin: LotusOutput = {
     value: 1000n,
-    branches: [lotusV2BranchLeaf(chain, template.script)],
+    branches: [lotusBranchLeaf(chain, template.script)],
     paths: [[0]],
   }
-  const signed = signLotusV2Transaction({
+  const signed = signLotusTransaction({
     chain,
     inputs: [
       {
@@ -986,7 +977,7 @@ describe('Lotus v2 CHECKSIG operand cases (validation.md "Signature-operand case
     outputs: [{ ...coin, value: 500n }],
   })
   const check = (operand: Uint8Array, key = xOnly(1)) =>
-    verifyLotusV2Signature(
+    verifyLotusSignature(
       chain,
       signed.transaction,
       [coin],
@@ -1003,7 +994,7 @@ describe('Lotus v2 CHECKSIG operand cases (validation.md "Signature-operand case
       Uint8Array.from([...good, 1, 1]),
       Uint8Array.from([...good, 0]),
     ])
-      expect(() => check(operand)).toThrow(LotusV2ScriptError)
+      expect(() => check(operand)).toThrow(LotusScriptError)
   })
 
   test('a correctly sized signature that does not verify is false; a bad key is a script error', () => {
@@ -1014,13 +1005,13 @@ describe('Lotus v2 CHECKSIG operand cases (validation.md "Signature-operand case
     expect(check(good, xOnly(2))).toBe(false)
     // x = 5 is not on secp256k1.
     expect(() => check(good, new Uint8Array(32).fill(0).fill(5, 31))).toThrow(
-      LotusV2ScriptError,
+      LotusScriptError,
     )
   })
 })
 
-describe('Lotus v2 legacy coins (P01 "Spending a legacy coin")', () => {
-  const chain = LOTUS_V2_REGTEST
+describe('Lotus legacy coins (P01 "Spending a legacy coin")', () => {
+  const chain = LOTUS_REGTEST
   type Vector = {
     comment: string
     chain_id: string
@@ -1031,16 +1022,16 @@ describe('Lotus v2 legacy coins (P01 "Spending a legacy coin")', () => {
     message: string
   }
   const vectors = fixture<Vector[]>('v2_legacy_bridge.json')
-  const resolve = (coin: Vector['coins'][number]): LotusV2Coin =>
+  const resolve = (coin: Vector['coins'][number]): LotusCoin =>
     coin.script !== undefined
       ? {
           legacy: true,
           value: BigInt(coin.value),
           scriptPubKey: bytes(coin.script),
         }
-      : decodeLotusV2CoinOutput(bytes(coin.v2output!))
+      : decodeLotusCoinOutput(bytes(coin.v2output!))
   const P2PKH = '76a914751e76e8199196d454941c45d1b3a323f1433bd688ac'
-  const legacyCoin: LotusV2LegacyCoin = {
+  const legacyCoin: LotusLegacyCoin = {
     legacy: true,
     value: 10_000_000n,
     scriptPubKey: bytes(P2PKH),
@@ -1050,54 +1041,49 @@ describe('Lotus v2 legacy coins (P01 "Spending a legacy coin")', () => {
     expect(vectors.length).toBe(9)
     for (const v of vectors) {
       const vchain = withChainId(v.chain_id)
-      const tx = decodeLotusV2Transaction(vchain, bytes(v.tx))
-      expect(hex(encodeLotusV2Transaction(vchain, tx))).toBe(v.tx)
-      const message = lotusV2SignatureMessage(
-        vchain,
-        tx,
-        v.coins.map(resolve),
-        {
-          inputIndex: v.input,
-          witnessIndex: 0,
-          mode: v.mode,
-        },
-      )
+      const tx = decodeLotusTransaction(vchain, bytes(v.tx))
+      expect(hex(encodeLotusTransaction(vchain, tx))).toBe(v.tx)
+      const message = lotusSignatureMessage(vchain, tx, v.coins.map(resolve), {
+        inputIndex: v.input,
+        witnessIndex: 0,
+        mode: v.mode,
+      })
       expect([v.comment, hex(message)]).toEqual([v.comment, v.message])
     }
   })
 
   test('the P2PKH worked example: coin wire, bridge leaf, CoinLeaf, OwnInputHash, TxID', () => {
     const v = vectors[0]!
-    const tx = decodeLotusV2Transaction(chain, bytes(v.tx))
-    const wire = encodeLotusV2CoinOutput(legacyCoin)
+    const tx = decodeLotusTransaction(chain, bytes(v.tx))
+    const wire = encodeLotusCoinOutput(legacyCoin)
     expect(hex(wire)).toBe(`808096980000000000` + `19${P2PKH}`)
-    expect(decodeLotusV2CoinOutput(wire)).toEqual(legacyCoin)
+    expect(decodeLotusCoinOutput(wire)).toEqual(legacyCoin)
     expect(
       hex(
-        lotusV2LegacyBridgeLeaf(
+        lotusLegacyBridgeLeaf(
           chain,
           legacyCoin.scriptPubKey,
           new Uint8Array(0),
         ),
       ),
     ).toBe('943ec67e1dd394da454208d43d3957b77b23ea6a70ff6e61707347efbb12b45e')
-    expect(hex(lotusV2CoinsRoot(chain, tx, [legacyCoin]))).toBe(
+    expect(hex(lotusCoinsRoot(chain, tx, [legacyCoin]))).toBe(
       'a881470d5e29d864e07d2094e0fe8a7195d68be36f32e470ff0e2fe2ec7e5d99',
     )
-    expect(hex(lotusV2OwnInputHash(chain, tx.inputs[0]!, legacyCoin))).toBe(
+    expect(hex(lotusOwnInputHash(chain, tx.inputs[0]!, legacyCoin))).toBe(
       '8b3978b64ccd6e14070ffed671e151eaa363ebc46ca6e48a2e5abc119a160e09',
     )
-    expect(hex(lotusV2TransactionIdentities(chain, tx).txid)).toBe(
+    expect(hex(lotusTransactionIdentities(chain, tx).txid)).toBe(
       '3aa542c01ec4dc328791cf2dd5155108ccbac14650ef0b2b5f88acda62aeb657',
     )
     // The vector's placeholder signature is 64 zero bytes: it rejects.
-    expect(() => verifyLotusV2LegacyP2pkh(chain, tx, [legacyCoin], 0)).toThrow(
-      LotusV2ScriptError,
+    expect(() => verifyLotusLegacyP2pkh(chain, tx, [legacyCoin], 0)).toThrow(
+      LotusScriptError,
     )
   })
 
   test('the legacy coin wire is strict', () => {
-    const wire = encodeLotusV2CoinOutput(legacyCoin)
+    const wire = encodeLotusCoinOutput(legacyCoin)
     const bad: Array<[Uint8Array, string]> = [
       [Uint8Array.from([...wire, 0]), 'legacy coin bytes'],
       [wire.subarray(0, wire.length - 1), 'legacy coin bytes'],
@@ -1115,41 +1101,38 @@ describe('Lotus v2 legacy coins (P01 "Spending a legacy coin")', () => {
       ],
     ]
     for (const [b, reason] of bad)
-      expect(() => decodeLotusV2CoinOutput(b)).toThrow(
-        new LotusV2FormatError(reason),
+      expect(() => decodeLotusCoinOutput(b)).toThrow(
+        new LotusFormatError(reason),
       )
     expect(() =>
-      encodeLotusV2CoinOutput({
+      encodeLotusCoinOutput({
         ...legacyCoin,
-        value: LOTUS_V2_MAX_MONEY + 1n,
+        value: LOTUS_MAX_MONEY + 1n,
       }),
-    ).toThrow(new LotusV2FormatError('legacy coin value'))
+    ).toThrow(new LotusFormatError('legacy coin value'))
     expect(
-      encodeLotusV2CoinOutput({ ...legacyCoin, value: LOTUS_V2_MAX_MONEY })
-        .length,
+      encodeLotusCoinOutput({ ...legacyCoin, value: LOTUS_MAX_MONEY }).length,
     ).toBe(wire.length)
     expect(() =>
-      encodeLotusV2CoinOutput({
+      encodeLotusCoinOutput({
         ...legacyCoin,
         scriptPubKey: new Uint8Array(10_001),
       }),
-    ).toThrow(new LotusV2FormatError('legacy coin'))
+    ).toThrow(new LotusFormatError('legacy coin'))
     // An opaque script up to 10,000 bytes is a valid coin, but not spendable.
-    const opaque: LotusV2LegacyCoin = {
+    const opaque: LotusLegacyCoin = {
       ...legacyCoin,
       scriptPubKey: Uint8Array.of(0x51),
     }
-    expect(decodeLotusV2CoinOutput(encodeLotusV2CoinOutput(opaque))).toEqual(
-      opaque,
-    )
-    const tx = decodeLotusV2Transaction(chain, bytes(vectors[0]!.tx))
+    expect(decodeLotusCoinOutput(encodeLotusCoinOutput(opaque))).toEqual(opaque)
+    const tx = decodeLotusTransaction(chain, bytes(vectors[0]!.tx))
     expect(() =>
-      lotusV2SignatureMessage(chain, tx, [opaque], {
+      lotusSignatureMessage(chain, tx, [opaque], {
         inputIndex: 0,
         witnessIndex: 0,
         mode: 0,
       }),
-    ).toThrow(new LotusV2FormatError('legacy coin script'))
+    ).toThrow(new LotusFormatError('legacy coin script'))
   })
 
   const compressed = (n: number) => {
@@ -1159,7 +1142,7 @@ describe('Lotus v2 legacy coins (P01 "Spending a legacy coin")', () => {
     if (!point.ok) throw new Error('point')
     return Uint8Array.from(point.value.compressed)
   }
-  const p2pkhCoin = (key: Uint8Array, value: bigint): LotusV2LegacyCoin => ({
+  const p2pkhCoin = (key: Uint8Array, value: bigint): LotusLegacyCoin => ({
     legacy: true,
     value,
     scriptPubKey: Uint8Array.from([
@@ -1176,24 +1159,24 @@ describe('Lotus v2 legacy coins (P01 "Spending a legacy coin")', () => {
     // Secret 1 has an even key (02); find the first small secret with an odd one.
     const odd = [2, 3, 4, 5, 6, 7, 8].find(n => compressed(n)[0] === 3)!
     expect(compressed(1)[0]).toBe(2)
-    const template = lotusV2KeyhashTemplate(xOnly(9))
-    const v2Coin: LotusV2Output = {
+    const template = lotusKeyhashTemplate(xOnly(9))
+    const v2Coin: LotusOutput = {
       value: 3_000_000n,
-      branches: [lotusV2BranchLeaf(chain, template.script)],
+      branches: [lotusBranchLeaf(chain, template.script)],
       paths: [[0]],
     }
-    const coins: LotusV2Coin[] = [
+    const coins: LotusCoin[] = [
       p2pkhCoin(compressed(1), 10_000_000n),
       p2pkhCoin(compressed(odd), 4_000_000n),
       v2Coin,
     ]
-    const signed = signLotusV2Transaction({
+    const signed = signLotusTransaction({
       chain,
       inputs: [
         {
           prevTxid: new Uint8Array(32).fill(1),
           prevIndex: 0,
-          coin: coins[0] as LotusV2LegacyCoin,
+          coin: coins[0] as LotusLegacyCoin,
           publicKey: compressed(1),
           signer: schnorrSigner(1),
           mode: 1,
@@ -1201,7 +1184,7 @@ describe('Lotus v2 legacy coins (P01 "Spending a legacy coin")', () => {
         {
           prevTxid: new Uint8Array(32).fill(2),
           prevIndex: 1,
-          coin: coins[1] as LotusV2LegacyCoin,
+          coin: coins[1] as LotusLegacyCoin,
           publicKey: compressed(odd),
           signer: schnorrSigner(odd),
           mode: 2,
@@ -1216,15 +1199,15 @@ describe('Lotus v2 legacy coins (P01 "Spending a legacy coin")', () => {
       ],
       outputs: [v2Coin, v2Coin, { ...v2Coin, value: 1_000_000n }],
     })
-    const parsed = decodeLotusV2Transaction(chain, signed.raw)
-    expect(encodeLotusV2Transaction(chain, parsed)).toEqual(signed.raw)
-    verifyLotusV2LegacyP2pkh(chain, parsed, coins, 0)
-    verifyLotusV2LegacyP2pkh(chain, parsed, coins, 1)
+    const parsed = decodeLotusTransaction(chain, signed.raw)
+    expect(encodeLotusTransaction(chain, parsed)).toEqual(signed.raw)
+    verifyLotusLegacyP2pkh(chain, parsed, coins, 0)
+    verifyLotusLegacyP2pkh(chain, parsed, coins, 1)
     const v2Input = parsed.inputs[2]!
     if (v2Input.kind !== 'spend') throw new Error('spend')
     const [operand, key] = v2Input.witnesses[0]!.arguments
     expect(
-      verifyLotusV2Signature(
+      verifyLotusSignature(
         chain,
         parsed,
         coins,
@@ -1235,7 +1218,7 @@ describe('Lotus v2 legacy coins (P01 "Spending a legacy coin")', () => {
     ).toBe(true)
     // A legacy-bridge input runs no V2 CHECKSIG.
     expect(() =>
-      verifyLotusV2Signature(
+      verifyLotusSignature(
         chain,
         parsed,
         coins,
@@ -1243,12 +1226,12 @@ describe('Lotus v2 legacy coins (P01 "Spending a legacy coin")', () => {
         operand!,
         key!,
       ),
-    ).toThrow(new LotusV2FormatError('legacy coin witness'))
+    ).toThrow(new LotusFormatError('legacy coin witness'))
   })
 
   test('P2PKH spend rules: key, arguments, shape, signature', () => {
     const coin = p2pkhCoin(compressed(1), 10_000_000n)
-    const signed = signLotusV2Transaction({
+    const signed = signLotusTransaction({
       chain,
       inputs: [
         {
@@ -1281,16 +1264,14 @@ describe('Lotus v2 legacy coins (P01 "Spending a legacy coin")', () => {
         { ...input, ...inputChange, witnesses: [{ ...witness, ...change }] },
       ],
     })
-    verifyLotusV2LegacyP2pkh(chain, tx, [coin], 0)
+    verifyLotusLegacyP2pkh(chain, tx, [coin], 0)
     const flipped = Uint8Array.from(operand)
     flipped[3] = (flipped[3] as number) ^ 1
-    const cases: Array<
-      [LotusV2Transaction, string | typeof LotusV2ScriptError]
-    > = [
-      [withWitness({ arguments: [flipped, key] }), LotusV2ScriptError],
+    const cases: Array<[LotusTransaction, string | typeof LotusScriptError]> = [
+      [withWitness({ arguments: [flipped, key] }), LotusScriptError],
       [
         withWitness({ arguments: [Uint8Array.from([...operand, 0]), key] }),
-        LotusV2ScriptError,
+        LotusScriptError,
       ],
       [
         withWitness({ arguments: [operand, key, key] }),
@@ -1306,8 +1287,8 @@ describe('Lotus v2 legacy coins (P01 "Spending a legacy coin")', () => {
       [withWitness({}, { pathIndex: 1 }), 'legacy coin witness'],
     ]
     for (const [bad, error] of cases)
-      expect(() => verifyLotusV2LegacyP2pkh(chain, bad, [coin], 0)).toThrow(
-        typeof error === 'string' ? new LotusV2FormatError(error) : error,
+      expect(() => verifyLotusLegacyP2pkh(chain, bad, [coin], 0)).toThrow(
+        typeof error === 'string' ? new LotusFormatError(error) : error,
       )
     // An uncompressed key never matches a P2PKH coin of a compressed key, and
     // is refused even when it is the hashed key.
@@ -1318,16 +1299,16 @@ describe('Lotus v2 legacy coins (P01 "Spending a legacy coin")', () => {
     const uncompressed = Uint8Array.from(point.value.uncompressed)
     const uncompressedCoin = p2pkhCoin(uncompressed, 1000n)
     expect(() =>
-      verifyLotusV2LegacyP2pkh(
+      verifyLotusLegacyP2pkh(
         chain,
         withWitness({ arguments: [operand, uncompressed] }),
         [uncompressedCoin],
         0,
       ),
-    ).toThrow(new LotusV2FormatError('legacy p2pkh key'))
+    ).toThrow(new LotusFormatError('legacy p2pkh key'))
     // The signer must be the coin's key.
     expect(() =>
-      signLotusV2Transaction({
+      signLotusTransaction({
         chain,
         inputs: [
           {
@@ -1345,10 +1326,10 @@ describe('Lotus v2 legacy coins (P01 "Spending a legacy coin")', () => {
 
   test('P2SH: the signing message is checked by vector; script evaluation is unsupported', () => {
     const v = vectors.find(x => x.comment.startsWith('P2SH'))!
-    const tx = decodeLotusV2Transaction(chain, bytes(v.tx))
+    const tx = decodeLotusTransaction(chain, bytes(v.tx))
     const coins = v.coins.map(resolve)
-    expect(() => verifyLotusV2LegacyP2pkh(chain, tx, coins, 0)).toThrow(
-      LotusV2UnsupportedError,
+    expect(() => verifyLotusLegacyP2pkh(chain, tx, coins, 0)).toThrow(
+      LotusUnsupportedError,
     )
     // A redeem script that does not hash to the coin is refused.
     const input = tx.inputs[0]!
@@ -1363,11 +1344,11 @@ describe('Lotus v2 legacy coins (P01 "Spending a legacy coin")', () => {
       ],
     }
     expect(() =>
-      lotusV2SignatureMessage(chain, wrong, coins, {
+      lotusSignatureMessage(chain, wrong, coins, {
         inputIndex: 0,
         witnessIndex: 0,
         mode: 0,
       }),
-    ).toThrow(new LotusV2FormatError('legacy redeem script'))
+    ).toThrow(new LotusFormatError('legacy redeem script'))
   })
 })

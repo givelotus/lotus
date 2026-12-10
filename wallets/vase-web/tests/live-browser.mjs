@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ChronikClient } from 'chronik-client';
 import {
-  LOTUS_V2_REGTEST, decodeLotusV2Address, decodeLotusV2Transaction, encodeLotusV2KeyhashAddress,
-  lotusV2Keyhash, lotusV2TransactionIdentities,
-} from '@givelotus/nakamoto/lotus-v2';
+  LOTUS_REGTEST, decodeLotusAddress, decodeLotusTransaction, encodeLotusKeyhashAddress,
+  lotusKeyhash, lotusTransactionIdentities,
+} from '@givelotus/nakamoto/lotus';
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { chromium, devices } from 'playwright';
@@ -43,8 +43,8 @@ async function openWallet() {
 function destination(scalar) {
   const key = new Uint8Array(32);
   key[31] = scalar;
-  const keyhash = lotusV2Keyhash(schnorr.getPublicKey(key));
-  return { address: encodeLotusV2KeyhashAddress(LOTUS_V2_REGTEST, keyhash) };
+  const keyhash = lotusKeyhash(schnorr.getPublicKey(key));
+  return { address: encodeLotusKeyhashAddress(LOTUS_REGTEST, keyhash) };
 }
 
 try {
@@ -173,10 +173,10 @@ try {
     assert.match(txid, /^[0-9a-f]{64}$/);
     const rpcTxid = bytesToHex(hexToBytes(txid).reverse());
     const raw = hexToBytes(await rpc('getrawtransaction', [rpcTxid]));
-    const transaction = decodeLotusV2Transaction(LOTUS_V2_REGTEST, raw);
-    assert.equal(bytesToHex(lotusV2TransactionIdentities(LOTUS_V2_REGTEST, transaction).txid), txid);
+    const transaction = decodeLotusTransaction(LOTUS_REGTEST, raw);
+    assert.equal(bytesToHex(lotusTransactionIdentities(LOTUS_REGTEST, transaction).txid), txid);
     assert.equal(transaction.outputs[0].value, value);
-    const decoded = decodeLotusV2Address(LOTUS_V2_REGTEST, destination.address);
+    const decoded = decodeLotusAddress(LOTUS_REGTEST, destination.address);
     assert.deepEqual(transaction.outputs[0].branches[0], decoded.value.root);
     const pending = await chronik.tx(rpcTxid);
     assert.equal(pending.block, undefined);

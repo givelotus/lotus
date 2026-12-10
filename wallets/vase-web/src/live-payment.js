@@ -1,6 +1,6 @@
 import {
-  LOTUS_V2_REGTEST, decodeLotusV2Address, encodeLotusV2Address,
-} from '@givelotus/nakamoto/lotus-v2';
+  LOTUS_REGTEST, decodeLotusAddress, encodeLotusAddress,
+} from '@givelotus/nakamoto/lotus';
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { formatAtomsInput, parseLiveAmount } from './live-amount.js';
 export { buildShareablePaymentRequestUrl, extractPaymentRequestHash } from './pay-request.js';
@@ -81,17 +81,17 @@ function isValidLotusPaymentCode(chain, input) {
   );
 }
 
-export function parseLiveRecipient(raw, chain = LOTUS_V2_REGTEST) {
+export function parseLiveRecipient(raw, chain = LOTUS_REGTEST) {
   const trimmed = raw.trim();
   if (isValidLotusPaymentCode(chain, trimmed)) return trimmed.toLowerCase();
-  const decoded = decodeLotusV2Address(chain, trimmed);
+  const decoded = decodeLotusAddress(chain, trimmed);
   if (!decoded.ok) throw new Error(`Enter a valid Lotus ${chain.network} address.`);
   if (decoded.value.type === 2) return trimmed.toLowerCase();
   const { type, root, keyhash } = decoded.value;
-  return encodeLotusV2Address(chain, type, type === 0 ? root : keyhash);
+  return encodeLotusAddress(chain, type, type === 0 ? root : keyhash);
 }
 
-export function validatePaymentRequest(request, chain = LOTUS_V2_REGTEST) {
+export function validatePaymentRequest(request, chain = LOTUS_REGTEST) {
   const recipient = parseLiveRecipient(request?.recipient ?? '', chain);
   const rawAmount = typeof request?.amount === 'string' ? request.amount.trim() : '';
   if (!rawAmount) {

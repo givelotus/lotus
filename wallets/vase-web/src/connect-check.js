@@ -12,7 +12,7 @@ const unavailable = {
 };
 const mismatch = {
   code: 'CHAIN_IDENTITY_MISMATCH',
-  error: 'The loopback node and Chronik do not match the pinned Lotus V2 regtest profile.',
+  error: 'The loopback node and Chronik do not match the pinned Lotus regtest profile.',
 };
 
 function reverseHash(hash) {
@@ -79,7 +79,7 @@ export function profileIdentityFailure(identity, profile, peerEnabled) {
         || identity.chronikCheckpoint !== reverseHash(nativeCheckpoint)))) {
     return {
       ...mismatch,
-      ...(peerEnabled ? { error: 'The connected node and Chronik do not match the pinned Lotus V2 testnet.' } : {}),
+      ...(peerEnabled ? { error: 'The connected node and Chronik do not match the pinned Lotus testnet.' } : {}),
       candidateGenesis: profile.genesis_chronik_hex,
       observedGenesisWire: nativeGenesis,
     };

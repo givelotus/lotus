@@ -8,7 +8,7 @@ import {
 
 test('isTransientSnapshotError matches stale_snapshot / snapshot-expired errors only', () => {
   const expired = new Error('The confirmed index snapshot expired');
-  expired.name = 'LotusV2SnapshotExpired';
+  expired.name = 'LotusSnapshotExpired';
   assert.equal(isTransientSnapshotError(expired), true);
 
   assert.equal(isTransientSnapshotError({ code: 'stale_snapshot' }), true);
@@ -35,7 +35,7 @@ test('runWithSnapshotRetry silently retries transient stale_snapshot errors with
       attempts += 1;
       if (attempts <= 2) {
         const err = new Error('The confirmed index snapshot expired');
-        err.name = 'LotusV2SnapshotExpired';
+        err.name = 'LotusSnapshotExpired';
         throw err;
       }
       return { balance: 2743090n };

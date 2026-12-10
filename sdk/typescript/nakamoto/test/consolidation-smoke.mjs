@@ -20,7 +20,7 @@ test('dist/cjs carries {"type":"commonjs"} marker and pinned @noble/* versions',
   )
   assert.deepEqual(cjsMarker, { type: 'commonjs' })
   assert.equal(pkg.name, '@givelotus/nakamoto')
-  assert.equal(pkg.version, '0.1.0')
+  assert.equal(pkg.version, '0.2.0')
   assert.deepEqual(pkg.dependencies, {
     '@noble/curves': '1.9.1',
     '@noble/hashes': '1.8.0',
@@ -41,9 +41,9 @@ test('every exported subpath loads in both ESM import() and CJS require() with i
   }
 })
 
-test('ESM and CJS ./lotus-v2 agree on message signing, HRP address codecs, and lotus:/xpi: BIP-21 URIs', async () => {
-  const esm = await import(pathToFileURL(join(root, 'dist/lotus-v2.js')).href)
-  const cjs = require(join(root, 'dist/cjs/lotus-v2.js'))
+test('ESM and CJS ./lotus agree on message signing, HRP address codecs, and lotus:/xpi: BIP-21 URIs', async () => {
+  const esm = await import(pathToFileURL(join(root, 'dist/lotus.js')).href)
+  const cjs = require(join(root, 'dist/cjs/lotus.js'))
 
   const secretOne = new Uint8Array(32)
   secretOne[31] = 1
@@ -54,20 +54,16 @@ test('ESM and CJS ./lotus-v2 agree on message signing, HRP address codecs, and l
     'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u'
 
   for (const mod of [esm, cjs]) {
-    const addr = mod.lotusKeyhashAddressOfSecret(
-      mod.LOTUS_V2_REGTEST,
-      secretOne,
-    )
+    const addr = mod.lotusKeyhashAddressOfSecret(mod.LOTUS_REGTEST, secretOne)
     assert.equal(addr, expectedAddr)
-    const sig = mod.signLotusMessage(mod.LOTUS_V2_REGTEST, secretOne, message)
+    const sig = mod.signLotusMessage(mod.LOTUS_REGTEST, secretOne, message)
     assert.equal(sig.base64, expectedSig)
     assert.equal(
-      mod.verifyLotusMessage(mod.LOTUS_V2_REGTEST, addr, sig.base64, message)
-        .ok,
+      mod.verifyLotusMessage(mod.LOTUS_REGTEST, addr, sig.base64, message).ok,
       true,
     )
 
-    const rawDecoded = mod.decodeLotusV2RawAddress(addr.toUpperCase(), 'rxpi')
+    const rawDecoded = mod.decodeLotusRawAddress(addr.toUpperCase(), 'rxpi')
     assert.equal(rawDecoded.ok, true)
     assert.equal(rawDecoded.value.address, expectedAddr)
     assert.equal(rawDecoded.value.destination.type, 1)
@@ -79,7 +75,7 @@ test('ESM and CJS ./lotus-v2 agree on message signing, HRP address codecs, and l
     })
     assert.equal(uri, `lotus:${expectedAddr}?amount=2.5&label=Lotus%20Shop`)
     const parsed = mod.parseLotusPaymentUri(uri, {
-      chain: mod.LOTUS_V2_REGTEST,
+      chain: mod.LOTUS_REGTEST,
     })
     assert.equal(parsed.amountAtoms, 2_500_000n)
     assert.equal(parsed.label, 'Lotus Shop')

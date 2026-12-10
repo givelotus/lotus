@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ChronikClient } from 'chronik-client';
-import { LOTUS_V2_REGTEST, decodeLotusV2Address, decodeLotusV2Transaction, lotusV2TransactionIdentities } from '@givelotus/nakamoto/lotus-v2';
+import { LOTUS_REGTEST, decodeLotusAddress, decodeLotusTransaction, lotusTransactionIdentities } from '@givelotus/nakamoto/lotus';
 import { chromium, devices } from 'playwright';
 import { Client, PinnedView } from '../../../explorer/dist/client.js';
 import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
@@ -54,7 +54,7 @@ async function newWallet() {
   await button(page, 'Receive').click();
   await button(page, 'Show full address').click();
   const address = await page.getByLabel('Full receiving address').inputValue();
-  const decoded = decodeLotusV2Address(LOTUS_V2_REGTEST, address);
+  const decoded = decodeLotusAddress(LOTUS_REGTEST, address);
   assert.equal(decoded.ok && decoded.value.type, 1);
   await button(page, 'Back to balance').click();
   return { page, address, root: decoded.value.root };
@@ -85,8 +85,8 @@ async function pay(sender, recipient, value, minerAddress, label) {
   const rpcId = rpcOrder(txid);
   const wire = await rpc('getrawtransaction', [rpcId]);
   const bytes = Uint8Array.from(Buffer.from(wire, 'hex'));
-  const tx = decodeLotusV2Transaction(LOTUS_V2_REGTEST, bytes);
-  assert.equal(hex(lotusV2TransactionIdentities(LOTUS_V2_REGTEST, tx).txid), txid);
+  const tx = decodeLotusTransaction(LOTUS_REGTEST, bytes);
+  assert.equal(hex(lotusTransactionIdentities(LOTUS_REGTEST, tx).txid), txid);
   const matchingOutputs = tx.outputs.flatMap((out, index) =>
     out.value === value && hex(out.branches[0]) === hex(recipient.root) ? [index] : []);
   assert.equal(matchingOutputs.length, 1, 'Locate the unique output with the recipient commitment and exact amount');

@@ -1,7 +1,7 @@
 {
   "name": "@givelotus/lotus-wallet",
-  "version": "0.1.0",
-  "description": "Unified Lotus v2 wallet engine, Chronik adapter, failure diagnostics, and ChainWalletAdapter (family: bitcoin, kind: lotus-v2).",
+  "version": "0.2.0",
+  "description": "Unified Lotus wallet engine, Chronik adapter, failure diagnostics, and ChainWalletAdapter (family: bitcoin, kind: lotus).",
   "license": "MIT",
   "homepage": "https://lotus.net/developers/",
   "bugs": {
@@ -51,7 +51,7 @@
     "@noble/hashes": "1.8.0"
   },
   "peerDependencies": {
-    "@givelotus/wallet-core": "^0.1.0"
+    "@givelotus/wallet-core": "^0.2.0"
   },
   "peerDependenciesMeta": {
     "@givelotus/wallet-core": {

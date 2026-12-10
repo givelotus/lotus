@@ -20,7 +20,7 @@ const UNPINNED_XPI_UNIT = Object.freeze({
 })
 
 const XPI_SIGHASH = Object.freeze({
-  kind: 'lotus' as const,
+  kind: 'lotus-legacy' as const,
   source:
     'LotusiaStewardship/lotusd src/script/interpreter.cpp SignatureHashLotus (master, read 2026-09-30). SignatureHashLotus runs when hasLotus(), (sigHash & 0x60) == 0x60. Numbers sets SCRIPT_DISABLE_TAPROOT_SIGHASH_LOTUS, so that path is rejected on current mainnet. Post-Numbers spends use hasForkId BIP143. Ruth sets SCRIPT_ENABLE_REPLAY_PROTECTION.',
 })
@@ -47,7 +47,7 @@ export const XPI_MAINNET: ChainDescriptor = chain({
   ...btcLikeVersions('mainnet'),
   bech32Hrp: null,
   cashaddrPrefix: null,
-  lotusNetChar: '_',
+  lotusLegacyNetChar: '_',
   merkleOddRule: 'pad-zero',
   p2pMagic: 0xece7eff3,
   p2pPort: 10605,
@@ -69,7 +69,7 @@ export const XPI_TESTNET: ChainDescriptor = chain({
   ...btcLikeVersions('testnet'),
   bech32Hrp: null,
   cashaddrPrefix: null,
-  lotusNetChar: 'T',
+  lotusLegacyNetChar: 'T',
   merkleOddRule: 'pad-zero',
   p2pMagic: 0xecf4f3f4,
   p2pPort: 11605,
@@ -91,7 +91,7 @@ export const XPI_REGTEST: ChainDescriptor = chain({
   ...btcLikeVersions('regtest'),
   bech32Hrp: null,
   cashaddrPrefix: null,
-  lotusNetChar: 'R',
+  lotusLegacyNetChar: 'R',
   merkleOddRule: 'pad-zero',
   p2pMagic: 0xecf2e5e7,
   p2pPort: 12605,

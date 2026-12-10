@@ -39,7 +39,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '#frank-lotus-wallet': resolve('src/lotus-wallet'),
-      '@givelotus/nakamoto/lotus-v2': resolve('../../sdk/typescript/nakamoto/src/lotus-v2.ts'),
+      '@givelotus/nakamoto/lotus': resolve('../../sdk/typescript/nakamoto/src/lotus.ts'),
       '@givelotus/nakamoto': resolve('../../sdk/typescript/nakamoto/src/index.ts'),
       '@givelotus/browser-connect/client': resolve('../../sdk/typescript/browser-connect/src/client.ts'),
       '@givelotus/browser-connect/wallet': resolve('../../sdk/typescript/browser-connect/src/wallet-entry.ts'),

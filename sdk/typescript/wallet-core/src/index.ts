@@ -2,7 +2,7 @@
  * Thin discriminated-union multi-family `ChainWalletAdapter` contract.
  *
  * Separates chain `family` (`'bitcoin' | 'evm' | 'solana' | 'cardano' | (string & {})`)
- * from protocol discriminant `kind` (`'lotus-v2' | 'bitcoin-utxo' | 'cardano-eutxo' | 'evm' | 'solana' | (string & {})`),
+ * from protocol discriminant `kind` (`'lotus' | 'bitcoin-utxo' | 'cardano-eutxo' | 'evm' | 'solana' | (string & {})`),
  * exposing common operations (`balance`, `receiveAddress`, `estimate`, `send`,
  * `history`, optional `subscribe?`) alongside strongly-typed family extensions.
  */
@@ -10,7 +10,7 @@
 export type WalletFamily = 'bitcoin' | 'evm' | 'solana' | 'cardano' | (string & {});
 
 export type WalletKind =
-  | 'lotus-v2'
+  | 'lotus'
   | 'bitcoin-utxo'
   | 'cardano-eutxo'
   | 'evm'
@@ -181,9 +181,9 @@ export interface UtxoEntry {
   readonly confirmed: boolean;
 }
 
-export type LotusV2BroadcastMode = 'direct' | 'external';
+export type LotusBroadcastMode = 'direct' | 'external';
 
-export interface LotusV2OutputSpec {
+export interface LotusOutputSpec {
   readonly address?: string;
   readonly scriptHex?: string;
   readonly value: bigint;
@@ -192,32 +192,32 @@ export interface LotusV2OutputSpec {
   readonly stateRootHex?: string;
 }
 
-export interface LotusV2SendRequest extends SendRequestBase {
-  readonly broadcastMode?: LotusV2BroadcastMode;
+export interface LotusSendRequest extends SendRequestBase {
+  readonly broadcastMode?: LotusBroadcastMode;
   readonly deferBroadcast?: boolean;
 }
 
-export interface LotusV2SendOutputsRequest {
-  readonly outputs: readonly LotusV2OutputSpec[];
-  readonly broadcastMode?: LotusV2BroadcastMode;
+export interface LotusSendOutputsRequest {
+  readonly outputs: readonly LotusOutputSpec[];
+  readonly broadcastMode?: LotusBroadcastMode;
   readonly deferBroadcast?: boolean;
   readonly feeRate?: bigint;
   readonly memo?: string;
 }
 
-export interface LotusV2SendResult extends SendResultBase {
+export interface LotusSendResult extends SendResultBase {
   readonly txhash?: string;
   readonly rawTx?: Uint8Array;
 }
 
-export interface LotusV2WalletAdapter
+export interface LotusWalletAdapter
   extends BaseChainWalletAdapter<
     'bitcoin',
-    'lotus-v2',
-    LotusV2SendRequest,
-    LotusV2SendResult
+    'lotus',
+    LotusSendRequest,
+    LotusSendResult
   > {
-  sendOutputs?(request: LotusV2SendOutputsRequest): Promise<LotusV2SendResult>;
+  sendOutputs?(request: LotusSendOutputsRequest): Promise<LotusSendResult>;
   markExternallySubmitted?(txid: string): void | Promise<void>;
   releaseIfUnknown?(txid: string): void | Promise<void>;
   listUtxos?(): Promise<readonly UtxoEntry[]>;
@@ -272,7 +272,7 @@ export interface SolanaWalletAdapter extends BaseChainWalletAdapter<'solana', 's
  * `family` and `kind`.
  */
 export type ChainWalletAdapter =
-  | LotusV2WalletAdapter
+  | LotusWalletAdapter
   | BitcoinUtxoWalletAdapter
   | CardanoEutxoWalletAdapter
   | EvmWalletAdapter
@@ -282,10 +282,10 @@ export type ChainWalletAdapter =
 // Type Guards & Contract Validation
 // ---------------------------------------------------------------------------
 
-export function isLotusV2WalletAdapter(
+export function isLotusWalletAdapter(
   adapter: ChainWalletAdapter,
-): adapter is LotusV2WalletAdapter {
-  return adapter.family === 'bitcoin' && adapter.kind === 'lotus-v2';
+): adapter is LotusWalletAdapter {
+  return adapter.family === 'bitcoin' && adapter.kind === 'lotus';
 }
 
 export function isBitcoinUtxoWalletAdapter(
@@ -296,7 +296,7 @@ export function isBitcoinUtxoWalletAdapter(
 
 export function isBitcoinFamilyAdapter(
   adapter: ChainWalletAdapter,
-): adapter is LotusV2WalletAdapter | BitcoinUtxoWalletAdapter {
+): adapter is LotusWalletAdapter | BitcoinUtxoWalletAdapter {
   return adapter.family === 'bitcoin';
 }
 

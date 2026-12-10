@@ -1,6 +1,6 @@
 {
   "name": "@givelotus/nakamoto",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Browser-safe typed chain library for BTC, BCH, XEC, XPI, DOGE, LTC, and Lotus.",
   "license": "MIT",
   "homepage": "https://lotus.net/developers/",
@@ -275,14 +275,14 @@
         "default": "./dist/cjs/curve.js"
       }
     },
-    "./lotus-v2": {
+    "./lotus": {
       "import": {
-        "types": "./dist/lotus-v2.d.ts",
-        "default": "./dist/lotus-v2.js"
+        "types": "./dist/lotus.d.ts",
+        "default": "./dist/lotus.js"
       },
       "require": {
-        "types": "./dist/cjs/lotus-v2.d.ts",
-        "default": "./dist/cjs/lotus-v2.js"
+        "types": "./dist/cjs/lotus.d.ts",
+        "default": "./dist/cjs/lotus.js"
       }
     }
   },
