@@ -385,7 +385,7 @@
       }
     },
     "closing": {
-      "line": "Nous ne demandons jamais un seul dollar. Zéro pré-minage, zéro VC, zéro mise de départ. Vous minez, vous détenez les clés.",
+      "line": "Sans paywall. Zéro pré-minage, zéro VC, zéro mise de départ. Vous minez, vous détenez les clés.",
       "sub": "Le mainnet démarre au solstice d'hiver—le 21 décembre 2026 à 20:50 UTC. Ouvrez Vase aujourd'hui pour miner sur le testnet public en ~5 minutes.",
       "ctaMine": "Commencer à miner gratuitement dans Vase (~5 min) →"
     }
