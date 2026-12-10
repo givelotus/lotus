@@ -16,6 +16,8 @@ When no browser extension answers within a few hundred milliseconds, the SDK fal
 
 ## Why Passkeys Are a Trap for Your Root Identity
 
+> Passkeys belong in the local biometric-unlock layer where they shine. Your actual online identity should stay under keys *you* control.
+
 For the past three years, the web industry has been pushing **Passkeys** as the replacement for passwords. Passkeys do one narrow job well: unlocking a local encrypted vault on your device with your thumb or face. However, using passkeys as the *root* of your online identity walks straight into platform lock-in.
 
 Whenever you create a passkey on a new site, your phone generates a random credential and stores it inside Apple iCloud Keychain or Google Password Manager. Third-party password managers like 1Password and Bitwarden sync passkeys across platforms, and FIDO is drafting credential-export specifications, yet you are still relying on a synced cloud vault or a vendor-controlled export tool to keep your logins alive. There is no offline root you can write on paper and restore on a fresh Linux laptop ten years from now. Lose access to your Apple or Google account, and your logins are stranded.
@@ -30,4 +32,4 @@ When an online shop sells something that arrives in a box, `browser-connect/1` l
 
 One tap signs, broadcasts, and returns both the verifiable on-chain receipt and your delivery details to the merchant. You skip throwaway store accounts, sixteen-digit card numbers, and the three-percent card-network tax. Merchants still handle order fulfillment and refunds directly, just like physical cash. A payment protocol does not replace customer service.
 
-We did not write standard #15 because we enjoy writing specifications. We wrote it because the first fourteen still cannot let someone buy a t-shirt on an iPhone without tracking their browser or locking their identity into someone else's cloud. If you are building web apps or wallets and want to help push this forward across chains, the full spec is open at [lotus.net/developers/specs/browser-connect/](https://lotus.net/developers/specs/browser-connect/) and the SDK is live on npm as `@givelotus/browser-connect`.
+We did not write standard #15 because we enjoy writing specifications. We wrote it because the first fourteen still cannot let someone buy a t-shirt on an iPhone without tracking their browser or locking their identity into someone else's cloud. You can try the live one-click checkout and Sign in with Vase flow right now on our [Blue-Footed Booby sample store](https://lotus-samples.lotus-net.workers.dev/blue-footed-booby/). If you are building web apps or wallets and want to help push this forward across chains, the full spec is open at [lotus.net/developers/specs/browser-connect/](https://lotus.net/developers/specs/browser-connect/) and the SDK is live on npm as [`@givelotus/browser-connect`](https://www.npmjs.com/package/@givelotus/browser-connect).

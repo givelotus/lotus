@@ -34,6 +34,8 @@ Recursive hashing does not make mining faster than flat prefix-cached hashing, a
 
 ## Why We Rejected Memory-Hard "ASIC-Resistant" PoW
 
+> Mining hardware is a temporary layer. Header verification is permanent. We optimized for the permanent cost.
+
 We audited memory-hard algorithms (`RandomX`, `Ethash`, `ProgPoW`, and `KawPoW`) and rejected all of them because that trade-off breaks what makes Proof-of-Work work in the first place. Proof-of-Work succeeds when blocks are expensive to find and instant to check, and memory-hard algorithms wreck that asymmetry. Requiring gigabyte tables or slow scratchpads just to verify a header slows initial sync by `1,000×` to `100,000×`, pushing verification from nanoseconds to milliseconds per header. That opens a cheap denial-of-service vector against full nodes and locks phones and browsers out of checking Proof-of-Work for themselves.
 
 Unfortunately, ASIC resistance is also a myth. Complex memory-hard algorithms do not stop specialized silicon. They just push the advantage into covert FPGAs and privately funded ASICs while trapping the chain on an endless emergency hard-fork treadmill. Pure BLAKE3 will not stop ASICs either (nothing does), and I would rather be honest about that than tax every full node and phone forever chasing an illusion. BLAKE3 is pure 32-bit addition, rotation, and XOR with no lookup tables, so commodity GPUs run it across thousands of parallel lanes and any phone CPU or browser tab verifies a 134-byte header in 50 to 100 nanoseconds. Mining hardware changes every few years, whereas header verification is a *permanent* cost, so we optimized for the cost everyone pays forever.

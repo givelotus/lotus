@@ -6,6 +6,8 @@ Most hybrid designs try to bolt both mechanisms together and pretend both are in
 
 ## Agree on the Cut, Not the Union
 
+> When you run two consensus algorithms, only one can be the final decider. Proof-of-Work is consensus. Snowstorm is pseudo-consensus.
+
 Most blockchains propagate blocks backwards. They wait until a miner solves a block, then scramble across the network with multiple round trips of compact-block requests just to figure out which transactions were inside it. At high throughput, that delay drives up orphan rates and puts a hard ceiling on how much real commerce a network can carry.
 
 Snowstorm flips that order of operations. Collecting valid transactions is just set union, where arrival order and duplicates do not matter and nodes never need to vote on whether a valid transaction exists. Even conflicting double-spends get quarantined symmetrically so every honest node arrives at the exact same conflict-free set regardless of which transaction showed up first. Put another way, the only thing nodes actually need to coordinate is **closing the boundary cut** of an epoch. Once everyone agrees on the cut, every honest node holds the exact same transaction set *before* a miner even finds the block.

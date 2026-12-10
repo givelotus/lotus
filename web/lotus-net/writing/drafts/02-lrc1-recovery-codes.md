@@ -6,6 +6,8 @@ First, the checksum is way too thin. A 12-word phrase only includes a 4-bit chec
 
 ## Keep the Math, Throw Away the Cardboard Wheel
 
+> Good security engineering means building a backup system that a tired parent can use without losing their savings on the worst day of their life.
+
 A few years ago, parts of the Bitcoin world pushed a threshold backup scheme built around recovering a raw master key *by hand on paper*, using a printed cardboard wheel and no computer. That workflow is *completely pointless*. Nobody is going to sit down with a pencil and compute finite-field polynomial interpolation on cardboard. You already have a phone or a laptop in front of you during recovery, because you need a computer to broadcast a transaction to the network anyway.
 
 However, the math underneath (finite-field arithmetic over GF(32) paired with long BCH error-detecting codes) is rock-solid once it runs in software. Turning good coding theory into a parlor trick for cardboard wheels distracts from what real software wallets need: an authenticated payload that catches corrupted reconstructions immediately, plus generation IDs so rotated share sets never mix together. We kept the strong math and threw away the cardboard wheel.
