@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  LOTUS_V2_COINBASE_MATURITY,
+  LOTUS_COINBASE_MATURITY,
   attachImmatureBalanceTracker,
   isImmatureCoinbase,
   sumImmatureCoinbase,
 } from '../src/immature-balance.js';
 
 test('isImmatureCoinbase matches Lotus 100-block coinbase maturity rule and rejects invalid heights', () => {
-  assert.equal(LOTUS_V2_COINBASE_MATURITY, 100);
+  assert.equal(LOTUS_COINBASE_MATURITY, 100);
   // Mined at height 100: at tip 100, next block is 101 -> 101 - 100 = 1 < 100 (immature)
   assert.equal(isImmatureCoinbase({ coinbase: true, height: 100 }, 100), true);
   // At tip 198, next block is 199 -> 199 - 100 = 99 < 100 (immature)

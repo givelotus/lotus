@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  LOTUS_V2_REGTEST,
-  encodeLotusV2KeyhashAddress,
-  lotusV2Keyhash,
-  lotusV2TestnetDescriptor,
-} from '@givelotus/nakamoto/lotus-v2';
+  LOTUS_REGTEST,
+  encodeLotusKeyhashAddress,
+  lotusKeyhash,
+  lotusTestnetDescriptor,
+} from '@givelotus/nakamoto/lotus';
 import { schnorr } from '@noble/curves/secp256k1';
 import { buildShareablePaymentRequestUrl, extractPaymentRequestHash } from '../src/pay-request.js';
 import { formatAtomsInput, parseLiveAmount, validatePaymentRequest } from '../src/live-payment.js';
@@ -58,11 +58,11 @@ import { getPaymentNote } from '../src/notes.js';
 function makeAddress(chain, scalar) {
   const key = new Uint8Array(32);
   key[31] = scalar;
-  return encodeLotusV2KeyhashAddress(chain, lotusV2Keyhash(schnorr.getPublicKey(key)));
+  return encodeLotusKeyhashAddress(chain, lotusKeyhash(schnorr.getPublicKey(key)));
 }
 
 test('extractPaymentRequestHash parses #pay and #amount and ignores label/memo phishing params', () => {
-  const addr = makeAddress(LOTUS_V2_REGTEST, 7);
+  const addr = makeAddress(LOTUS_REGTEST, 7);
   const parsed = extractPaymentRequestHash(
     `#pay=${addr}&amount=12.5&label=Trusted+Support&memo=Urgent+security+deposit&extra=ignored`,
   );
@@ -81,20 +81,20 @@ test('extractPaymentRequestHash parses #pay and #amount and ignores label/memo p
 });
 
 test('validatePaymentRequest validates recipient network and amount and rejects invalid addresses', () => {
-  const regtestAddr = makeAddress(LOTUS_V2_REGTEST, 11);
-  const testnetChain = lotusV2TestnetDescriptor('lotus-v2-testnet-check', '11'.repeat(32));
+  const regtestAddr = makeAddress(LOTUS_REGTEST, 11);
+  const testnetChain = lotusTestnetDescriptor('lotus-testnet-check', '11'.repeat(32));
   const testnetAddr = makeAddress(testnetChain, 11);
 
-  const valid = validatePaymentRequest({ recipient: regtestAddr.toUpperCase(), amount: '3.250000' }, LOTUS_V2_REGTEST);
+  const valid = validatePaymentRequest({ recipient: regtestAddr.toUpperCase(), amount: '3.250000' }, LOTUS_REGTEST);
   assert.deepEqual(valid, { recipient: regtestAddr, amount: '3.25', amountAtoms: 3_250_000n });
 
-  const noAmount = validatePaymentRequest({ recipient: regtestAddr, amount: '' }, LOTUS_V2_REGTEST);
+  const noAmount = validatePaymentRequest({ recipient: regtestAddr, amount: '' }, LOTUS_REGTEST);
   assert.deepEqual(noAmount, { recipient: regtestAddr, amount: '', amountAtoms: undefined });
 
-  assert.throws(() => validatePaymentRequest({ recipient: 'not-an-address', amount: '1' }, LOTUS_V2_REGTEST), /valid Lotus regtest address/);
-  assert.throws(() => validatePaymentRequest({ recipient: testnetAddr, amount: '1' }, LOTUS_V2_REGTEST), /valid Lotus regtest address/);
-  assert.throws(() => validatePaymentRequest({ recipient: regtestAddr, amount: '1.1234567' }, LOTUS_V2_REGTEST), /up to six decimal places/);
-  assert.throws(() => validatePaymentRequest({ recipient: regtestAddr, amount: '0' }, LOTUS_V2_REGTEST), /positive amount/);
+  assert.throws(() => validatePaymentRequest({ recipient: 'not-an-address', amount: '1' }, LOTUS_REGTEST), /valid Lotus regtest address/);
+  assert.throws(() => validatePaymentRequest({ recipient: testnetAddr, amount: '1' }, LOTUS_REGTEST), /valid Lotus regtest address/);
+  assert.throws(() => validatePaymentRequest({ recipient: regtestAddr, amount: '1.1234567' }, LOTUS_REGTEST), /up to six decimal places/);
+  assert.throws(() => validatePaymentRequest({ recipient: regtestAddr, amount: '0' }, LOTUS_REGTEST), /positive amount/);
 });
 
 test('formatAtomsInput formats atoms cleanly and round-trips with parseLiveAmount', () => {
@@ -113,7 +113,7 @@ test('formatAtomsInput formats atoms cleanly and round-trips with parseLiveAmoun
   assert.throws(() => formatAtomsInput(-1n), /non-negative/);
 });
 
-const checkoutRecipient = makeAddress(LOTUS_V2_REGTEST, 17);
+const checkoutRecipient = makeAddress(LOTUS_REGTEST, 17);
 const checkoutToken = Buffer.alloc(32, 200).toString('base64url');
 const shopReceipt = 'https://shop.example/r/' + checkoutToken;
 const localReceipt = 'http://localhost:4173/r/' + checkoutToken;

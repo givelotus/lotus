@@ -1,4 +1,4 @@
-// Lotus v2 signature messages and BIP340 signing (P01 "Resolved outputs and
+// Lotus signature messages and BIP340 signing (P01 "Resolved outputs and
 // committed authorization", "Exact CHECKSIG message").
 //
 //   SpendSelector = 01 || input_index:u32 || branch_index:u32 || Leaf(script)
@@ -14,120 +14,115 @@
 import { schnorr } from '@noble/curves/secp256k1.js'
 
 import { concatBytes } from '../bytes.js'
-import type { LotusV2ChainDescriptor } from '../chain/types.js'
+import type { LotusChainDescriptor } from '../chain/types.js'
 import { verifySchnorr } from '../curve.js'
 import { ByteWriter } from '../reader.js'
 import type { SigningKey } from '../signing-key.js'
 import {
   lengthPrefixed,
-  lotusV2BranchLeaf,
-  lotusV2BranchProofRoot,
-  lotusV2IndexedTreeRoot,
-  lotusV2TaggedHash,
+  lotusBranchLeaf,
+  lotusBranchProofRoot,
+  lotusIndexedTreeRoot,
+  lotusTaggedHash,
 } from './hash.js'
 import {
-  encodeLotusV2CoinOutput,
-  isLotusV2LegacyCoin,
-  type LotusV2Coin,
-  type LotusV2LegacyCoin,
-  lotusV2LegacyBridgeLeaf,
-  lotusV2LegacyBridgeWitness,
-  lotusV2LegacyP2pkhKey,
+  encodeLotusCoinOutput,
+  isLotusLegacyCoin,
+  type LotusCoin,
+  type LotusLegacyCoin,
+  lotusLegacyBridgeLeaf,
+  lotusLegacyBridgeWitness,
+  lotusLegacyP2pkhKey,
 } from './legacy.js'
-import type { LotusV2SignatureTemplate } from './template.js'
+import type { LotusSignatureTemplate } from './template.js'
 import {
-  encodeLotusV2Input,
-  encodeLotusV2Output,
-  encodeLotusV2Transaction,
-  type LotusV2BranchWitness,
-  LOTUS_V2_NO_LOCK,
-  LOTUS_V2_SEQUENCE_FINAL,
-  LotusV2FormatError,
-  type LotusV2Input,
-  type LotusV2Lock,
-  type LotusV2Output,
-  type LotusV2Transaction,
-  lotusV2ChainIdBytes,
-  lotusV2HeaderCore,
-  lotusV2TransactionIdentities,
+  encodeLotusInput,
+  encodeLotusOutput,
+  encodeLotusTransaction,
+  type LotusBranchWitness,
+  LOTUS_NO_LOCK,
+  LOTUS_SEQUENCE_FINAL,
+  LotusFormatError,
+  type LotusInput,
+  type LotusLock,
+  type LotusOutput,
+  type LotusTransaction,
+  lotusChainIdBytes,
+  lotusHeaderCore,
+  lotusTransactionIdentities,
 } from './transaction.js'
 
-export type LotusV2SigningMode = 0 | 1 | 2
+export type LotusSigningMode = 0 | 1 | 2
 
-type SpendInput = Extract<LotusV2Input, { kind: 'spend' }>
+type SpendInput = Extract<LotusInput, { kind: 'spend' }>
 
 /** The resolved coin of each input in order; `undefined` for a mint input. */
-export type LotusV2ResolvedCoins = readonly (LotusV2Coin | undefined)[]
+export type LotusResolvedCoins = readonly (LotusCoin | undefined)[]
 
-function resolvedFor(
-  tx: LotusV2Transaction,
-  coins: LotusV2ResolvedCoins,
-): void {
+function resolvedFor(tx: LotusTransaction, coins: LotusResolvedCoins): void {
   if (coins.length !== tx.inputs.length)
-    throw new LotusV2FormatError('resolved count')
+    throw new LotusFormatError('resolved count')
   tx.inputs.forEach((input, i) => {
     const coin = coins[i]
     if (input.kind === 'coinbase')
-      throw new LotusV2FormatError('unsupported input kind for signing')
+      throw new LotusFormatError('unsupported input kind for signing')
     if (
       input.kind === 'spend' &&
-      (!coin || (!isLotusV2LegacyCoin(coin) && coin.burn))
+      (!coin || (!isLotusLegacyCoin(coin) && coin.burn))
     )
-      throw new LotusV2FormatError('spend resolved coin')
+      throw new LotusFormatError('spend resolved coin')
     if (input.kind === 'mint' && coin)
-      throw new LotusV2FormatError('mint resolved coin')
+      throw new LotusFormatError('mint resolved coin')
   })
 }
 
 /** `CoinsRoot = IndexedTreeRoot(H_coinentry(Bytes(CoinOutput(coin_i))))`; a mint's entry is `Bytes(empty)`. */
-export function lotusV2CoinsRoot(
-  chain: LotusV2ChainDescriptor,
-  tx: LotusV2Transaction,
-  coins: LotusV2ResolvedCoins,
+export function lotusCoinsRoot(
+  chain: LotusChainDescriptor,
+  tx: LotusTransaction,
+  coins: LotusResolvedCoins,
 ): Uint8Array {
   resolvedFor(tx, coins)
-  return lotusV2IndexedTreeRoot(
+  return lotusIndexedTreeRoot(
     chain,
     coins.map(coin =>
-      lotusV2TaggedHash(
+      lotusTaggedHash(
         chain,
         'coinentry',
-        lengthPrefixed(
-          coin ? encodeLotusV2CoinOutput(coin) : new Uint8Array(0),
-        ),
+        lengthPrefixed(coin ? encodeLotusCoinOutput(coin) : new Uint8Array(0)),
       ),
     ),
   )
 }
 
 /** `OwnInputHash(i) = H_owninput(InputCore(i) || Bytes(CoinOutput(resolved_coin_i)))`. */
-export function lotusV2OwnInputHash(
-  chain: LotusV2ChainDescriptor,
-  input: LotusV2Input,
-  coin: LotusV2Coin,
+export function lotusOwnInputHash(
+  chain: LotusChainDescriptor,
+  input: LotusInput,
+  coin: LotusCoin,
 ): Uint8Array {
-  return lotusV2TaggedHash(
+  return lotusTaggedHash(
     chain,
     'owninput',
     concatBytes([
-      encodeLotusV2Input(input, true),
-      lengthPrefixed(encodeLotusV2CoinOutput(coin)),
+      encodeLotusInput(input, true),
+      lengthPrefixed(encodeLotusCoinOutput(coin)),
     ]),
   )
 }
 
-export class LotusV2UnsupportedError extends Error {
+export class LotusUnsupportedError extends Error {
   constructor(readonly feature: string) {
-    super(`Lotus v2: ${feature} is not supported`)
-    this.name = 'LotusV2UnsupportedError'
+    super(`Lotus: ${feature} is not supported`)
+    this.name = 'LotusUnsupportedError'
   }
 }
 
-export interface LotusV2SignatureTarget {
+export interface LotusSignatureTarget {
   readonly inputIndex: number
   /** Position `j` in the input's witness vector. */
   readonly witnessIndex: number
-  readonly mode: LotusV2SigningMode
+  readonly mode: LotusSigningMode
 }
 
 /**
@@ -135,40 +130,40 @@ export interface LotusV2SignatureTarget {
  * legacy-bridge input (a spend of a legacy coin) the only invocation is
  * witness 0, branch 0, and the selector carries the bridge leaf.
  */
-export function lotusV2SignatureMessage(
-  chain: LotusV2ChainDescriptor,
-  tx: LotusV2Transaction,
-  coins: LotusV2ResolvedCoins,
-  target: LotusV2SignatureTarget,
+export function lotusSignatureMessage(
+  chain: LotusChainDescriptor,
+  tx: LotusTransaction,
+  coins: LotusResolvedCoins,
+  target: LotusSignatureTarget,
 ): Uint8Array {
   const { inputIndex: i, witnessIndex: j, mode } = target
   if (!chain.signature.modes.includes(mode))
-    throw new LotusV2UnsupportedError(`signing mode ${String(mode)}`)
+    throw new LotusUnsupportedError(`signing mode ${String(mode)}`)
   const input = tx.inputs[i]
-  if (input === undefined) throw new LotusV2FormatError('input index')
+  if (input === undefined) throw new LotusFormatError('input index')
   if (input.kind === 'mint')
     // MintSelector binds the accounting delta, which this package does not compute.
-    throw new LotusV2UnsupportedError('mint signature messages')
+    throw new LotusUnsupportedError('mint signature messages')
   if (input.kind !== 'spend')
-    throw new LotusV2FormatError('unsupported input kind for signing')
+    throw new LotusFormatError('unsupported input kind for signing')
   resolvedFor(tx, coins)
-  const coin = coins[i] as LotusV2Coin
+  const coin = coins[i] as LotusCoin
   let branchIndex: number
   let leaf: Uint8Array
-  if (isLotusV2LegacyCoin(coin)) {
-    const { witness } = lotusV2LegacyBridgeWitness(input, coin)
-    if (j !== 0) throw new LotusV2FormatError('witness index')
+  if (isLotusLegacyCoin(coin)) {
+    const { witness } = lotusLegacyBridgeWitness(input, coin)
+    if (j !== 0) throw new LotusFormatError('witness index')
     branchIndex = 0
-    leaf = lotusV2LegacyBridgeLeaf(chain, coin.scriptPubKey, witness.script)
+    leaf = lotusLegacyBridgeLeaf(chain, coin.scriptPubKey, witness.script)
   } else {
     const path = coin.paths[input.pathIndex]
-    if (path === undefined) throw new LotusV2FormatError('path index')
+    if (path === undefined) throw new LotusFormatError('path index')
     const index = path[j]
     const witness = input.witnesses[j]
     if (index === undefined || witness === undefined)
-      throw new LotusV2FormatError('witness index')
+      throw new LotusFormatError('witness index')
     branchIndex = index
-    leaf = lotusV2BranchLeaf(chain, witness.script)
+    leaf = lotusBranchLeaf(chain, witness.script)
   }
   const selector = new ByteWriter()
     .writeUInt8(1)
@@ -176,38 +171,38 @@ export function lotusV2SignatureMessage(
     .writeUInt32LE(branchIndex)
     .write(leaf)
     .finish()
-  const chainId = lotusV2ChainIdBytes(chain)
-  const ids = lotusV2TransactionIdentities(chain, tx)
+  const chainId = lotusChainIdBytes(chain)
+  const ids = lotusTransactionIdentities(chain, tx)
   if (mode === 0)
-    return lotusV2TaggedHash(
+    return lotusTaggedHash(
       chain,
       'sighash',
       concatBytes([
         chainId,
         Uint8Array.of(0),
         ids.txid,
-        lotusV2CoinsRoot(chain, tx, coins),
+        lotusCoinsRoot(chain, tx, coins),
         selector,
       ]),
     )
   // version:u32 || lock:u64 are the first 12 bytes of TxHeaderCore.
-  const versionLock = lotusV2HeaderCore(chain, tx).subarray(0, 12)
+  const versionLock = lotusHeaderCore(chain, tx).subarray(0, 12)
   let outputs: Uint8Array
   if (mode === 1) outputs = ids.outputsRoot
   else {
     const paired = ids.outputLeaves[i]
     if (paired === undefined)
-      throw new LotusV2FormatError('mode 02 input has no paired output')
+      throw new LotusFormatError('mode 02 input has no paired output')
     outputs = paired
   }
-  return lotusV2TaggedHash(
+  return lotusTaggedHash(
     chain,
     'sighash',
     concatBytes([
       chainId,
       Uint8Array.of(mode),
       versionLock,
-      lotusV2OwnInputHash(chain, input, coin),
+      lotusOwnInputHash(chain, input, coin),
       outputs,
       selector,
     ]),
@@ -215,9 +210,9 @@ export function lotusV2SignatureMessage(
 }
 
 /** The CHECKSIG operand: 64 bytes for mode 00, else 64 bytes and the mode byte. */
-export function lotusV2SignatureOperand(
+export function lotusSignatureOperand(
   signature: Uint8Array,
-  mode: LotusV2SigningMode,
+  mode: LotusSigningMode,
 ): Uint8Array {
   if (signature.length !== 64)
     throw new RangeError('BIP340 signatures are 64 bytes')
@@ -227,10 +222,10 @@ export function lotusV2SignatureOperand(
 }
 
 /** A CHECKSIG that P01 makes a script error rather than `false`. */
-export class LotusV2ScriptError extends Error {
+export class LotusScriptError extends Error {
   constructor(readonly reason: string) {
-    super(`Lotus v2 script error: ${reason}`)
-    this.name = 'LotusV2ScriptError'
+    super(`Lotus script error: ${reason}`)
+    this.name = 'LotusScriptError'
   }
 }
 
@@ -247,7 +242,7 @@ function validXOnly(key: Uint8Array): boolean {
 }
 
 /** 64 bytes: mode 00; 65 bytes ending 01 or 02: that mode; anything else is malformed. */
-function operandMode(operand: Uint8Array): LotusV2SigningMode | undefined {
+function operandMode(operand: Uint8Array): LotusSigningMode | undefined {
   if (operand.length === 64) return 0
   if (operand.length === 65 && (operand[64] === 1 || operand[64] === 2))
     return operand[64] as 1 | 2
@@ -261,40 +256,36 @@ function operandMode(operand: Uint8Array): LotusV2SigningMode | undefined {
  * a CHECKSIG operand, and it verifies under `public_key[1..33]`. Any failure,
  * an invalid signature included, rejects the transaction: there is no false
  * result. A P2SH legacy coin runs the legacy interpreter, which nakamoto does
- * not implement ({@link LotusV2UnsupportedError}).
+ * not implement ({@link LotusUnsupportedError}).
  */
-export function verifyLotusV2LegacyP2pkh(
-  chain: LotusV2ChainDescriptor,
-  tx: LotusV2Transaction,
-  coins: LotusV2ResolvedCoins,
+export function verifyLotusLegacyP2pkh(
+  chain: LotusChainDescriptor,
+  tx: LotusTransaction,
+  coins: LotusResolvedCoins,
   inputIndex: number,
 ): void {
   const input = tx.inputs[inputIndex]
   const coin = coins[inputIndex]
-  if (
-    input?.kind !== 'spend' ||
-    coin === undefined ||
-    !isLotusV2LegacyCoin(coin)
-  )
-    throw new LotusV2FormatError('legacy coin witness')
-  const { template, witness } = lotusV2LegacyBridgeWitness(input, coin)
+  if (input?.kind !== 'spend' || coin === undefined || !isLotusLegacyCoin(coin))
+    throw new LotusFormatError('legacy coin witness')
+  const { template, witness } = lotusLegacyBridgeWitness(input, coin)
   if (template.kind === 'p2sh')
-    throw new LotusV2UnsupportedError('P2SH legacy-bridge script evaluation')
+    throw new LotusUnsupportedError('P2SH legacy-bridge script evaluation')
   const [operand, key, ...rest] = witness.arguments
   if (operand === undefined || key === undefined || rest.length > 0)
-    throw new LotusV2FormatError('legacy p2pkh arguments')
-  const xOnly = lotusV2LegacyP2pkhKey(coin, key)
+    throw new LotusFormatError('legacy p2pkh arguments')
+  const xOnly = lotusLegacyP2pkhKey(coin, key)
   const mode = operandMode(operand)
   if (mode === undefined || (mode === 2 && inputIndex >= tx.outputs.length))
-    throw new LotusV2ScriptError('legacy p2pkh signature')
-  const message = lotusV2SignatureMessage(chain, tx, coins, {
+    throw new LotusScriptError('legacy p2pkh signature')
+  const message = lotusSignatureMessage(chain, tx, coins, {
     inputIndex,
     witnessIndex: 0,
     mode,
   })
   const verified = verifySchnorr(operand.subarray(0, 64), message, xOnly)
   if (!verified.ok || !verified.value)
-    throw new LotusV2ScriptError('legacy p2pkh signature')
+    throw new LotusScriptError('legacy p2pkh signature')
 }
 
 /**
@@ -302,30 +293,30 @@ export function verifyLotusV2LegacyP2pkh(
  * length selects the mode (64 bytes: 00; 65 bytes: 64 then 01 or 02). Any other
  * length (an empty signature included), an explicit 00 mode byte, mode 02
  * without a paired output, or a key that is not a valid x-only point throws
- * {@link LotusV2ScriptError}; a well-formed signature that does not verify is
+ * {@link LotusScriptError}; a well-formed signature that does not verify is
  * `false`.
  */
-export function verifyLotusV2Signature(
-  chain: LotusV2ChainDescriptor,
-  tx: LotusV2Transaction,
-  coins: LotusV2ResolvedCoins,
+export function verifyLotusSignature(
+  chain: LotusChainDescriptor,
+  tx: LotusTransaction,
+  coins: LotusResolvedCoins,
   target: { readonly inputIndex: number; readonly witnessIndex: number },
   operand: Uint8Array,
   xOnlyPublicKey: Uint8Array,
 ): boolean {
   if (!validXOnly(xOnlyPublicKey))
-    throw new LotusV2ScriptError('CHECKSIG wire encoding')
+    throw new LotusScriptError('CHECKSIG wire encoding')
   const mode = operandMode(operand)
   if (
     mode === undefined ||
     (mode === 2 && target.inputIndex >= tx.outputs.length)
   )
-    throw new LotusV2ScriptError('CHECKSIG wire encoding')
+    throw new LotusScriptError('CHECKSIG wire encoding')
   const coin = coins[target.inputIndex]
-  if (coin !== undefined && isLotusV2LegacyCoin(coin))
+  if (coin !== undefined && isLotusLegacyCoin(coin))
     // A legacy-bridge input runs no V2 script.
-    throw new LotusV2FormatError('legacy coin witness')
-  const message = lotusV2SignatureMessage(chain, tx, coins, {
+    throw new LotusFormatError('legacy coin witness')
+  const message = lotusSignatureMessage(chain, tx, coins, {
     ...target,
     mode,
   })
@@ -338,41 +329,41 @@ export function verifyLotusV2Signature(
 }
 
 /** One coin to spend through a single-signature template on one branch. */
-export interface LotusV2TemplateSpend {
+export interface LotusTemplateSpend {
   readonly prevTxid: Uint8Array
   readonly prevIndex: number
   readonly sequence?: number
   /** The coin's complete output, as created. */
-  readonly coin: LotusV2Output
-  readonly template: LotusV2SignatureTemplate
+  readonly coin: LotusOutput
+  readonly template: LotusSignatureTemplate
   /** Membership proof of the template's leaf in its branch root (bottom-up); none for a one-leaf root. */
   readonly siblings?: readonly Uint8Array[]
   /** A BIP340 key (`signingKey('schnorr', …)`); its x-only key is what the template checks. */
   readonly signer: SigningKey
-  readonly mode?: LotusV2SigningMode
+  readonly mode?: LotusSigningMode
 }
 
 /** A legacy P2PKH coin spent through the legacy bridge. */
-export interface LotusV2LegacyP2pkhSpend {
+export interface LotusLegacyP2pkhSpend {
   readonly prevTxid: Uint8Array
   readonly prevIndex: number
   readonly sequence?: number
-  readonly coin: LotusV2LegacyCoin
+  readonly coin: LotusLegacyCoin
   /** The 33-byte compressed key the coin's hash commits to. */
   readonly publicKey: Uint8Array
   /** A BIP340 key whose x-only key is `publicKey[1..33]`. */
   readonly signer: SigningKey
-  readonly mode?: LotusV2SigningMode
+  readonly mode?: LotusSigningMode
 }
 
-export type LotusV2Spend = LotusV2TemplateSpend | LotusV2LegacyP2pkhSpend
+export type LotusSpend = LotusTemplateSpend | LotusLegacyP2pkhSpend
 
-function isLegacySpend(spend: LotusV2Spend): spend is LotusV2LegacyP2pkhSpend {
-  return isLotusV2LegacyCoin(spend.coin)
+function isLegacySpend(spend: LotusSpend): spend is LotusLegacyP2pkhSpend {
+  return isLotusLegacyCoin(spend.coin)
 }
 
-export interface LotusV2SignedTransaction {
-  readonly transaction: LotusV2Transaction
+export interface LotusSignedTransaction {
+  readonly transaction: LotusTransaction
   readonly raw: Uint8Array
   readonly txid: Uint8Array
   readonly txhash: Uint8Array
@@ -389,35 +380,35 @@ function equal(a: Uint8Array, b: Uint8Array): boolean {
  * taken as given; the fee is whatever the inputs leave. Signatures never
  * enter the TxID, so all inputs sign one TxID.
  */
-export function signLotusV2Transaction(params: {
-  readonly chain: LotusV2ChainDescriptor
-  readonly inputs: readonly LotusV2Spend[]
-  readonly outputs: readonly LotusV2Output[]
-  readonly lock?: LotusV2Lock
-}): LotusV2SignedTransaction {
+export function signLotusTransaction(params: {
+  readonly chain: LotusChainDescriptor
+  readonly inputs: readonly LotusSpend[]
+  readonly outputs: readonly LotusOutput[]
+  readonly lock?: LotusLock
+}): LotusSignedTransaction {
   const { chain } = params
   const unsigned: SpendInput[] = params.inputs.map(spend => {
     if (spend.signer.publicKey.length !== 32)
-      throw new LotusV2FormatError('the signer is not an x-only BIP340 key')
+      throw new LotusFormatError('the signer is not an x-only BIP340 key')
     if (isLegacySpend(spend)) {
-      const xOnly = lotusV2LegacyP2pkhKey(spend.coin, spend.publicKey)
+      const xOnly = lotusLegacyP2pkhKey(spend.coin, spend.publicKey)
       if (!equal(spend.signer.publicKey, xOnly))
-        throw new LotusV2FormatError(
+        throw new LotusFormatError(
           "the signer's key is not the key the coin commits to",
         )
       return {
         kind: 'spend',
         prevTxid: spend.prevTxid,
         prevIndex: spend.prevIndex,
-        sequence: spend.sequence ?? LOTUS_V2_SEQUENCE_FINAL,
+        sequence: spend.sequence ?? LOTUS_SEQUENCE_FINAL,
         pathIndex: 0,
         witnesses: [{ script: new Uint8Array(0), siblings: [], arguments: [] }],
       }
     }
     const siblings = spend.siblings ?? []
-    const root = lotusV2BranchProofRoot(
+    const root = lotusBranchProofRoot(
       chain,
-      lotusV2BranchLeaf(chain, spend.template.script),
+      lotusBranchLeaf(chain, spend.template.script),
       siblings,
     )
     const pathIndex = spend.coin.paths.findIndex(
@@ -426,38 +417,38 @@ export function signLotusV2Transaction(params: {
         equal(spend.coin.branches[path[0] as number] as Uint8Array, root),
     )
     if (pathIndex < 0)
-      throw new LotusV2FormatError(
+      throw new LotusFormatError(
         'the template is not a one-branch path of the coin',
       )
     if (!equal(spend.signer.publicKey, spend.template.publicKey))
-      throw new LotusV2FormatError(
+      throw new LotusFormatError(
         "the signer's key is not the key the template checks",
       )
     return {
       kind: 'spend',
       prevTxid: spend.prevTxid,
       prevIndex: spend.prevIndex,
-      sequence: spend.sequence ?? LOTUS_V2_SEQUENCE_FINAL,
+      sequence: spend.sequence ?? LOTUS_SEQUENCE_FINAL,
       pathIndex,
       witnesses: [{ script: spend.template.script, siblings, arguments: [] }],
     }
   })
-  const draft: LotusV2Transaction = {
-    lock: params.lock ?? LOTUS_V2_NO_LOCK,
+  const draft: LotusTransaction = {
+    lock: params.lock ?? LOTUS_NO_LOCK,
     inputs: unsigned,
     outputs: params.outputs,
   }
   const coins = params.inputs.map(spend => spend.coin)
-  const inputs: LotusV2Input[] = unsigned.map((input, i) => {
-    const spend = params.inputs[i] as LotusV2Spend
+  const inputs: LotusInput[] = unsigned.map((input, i) => {
+    const spend = params.inputs[i] as LotusSpend
     const mode = spend.mode ?? 0
-    const message = lotusV2SignatureMessage(chain, draft, coins, {
+    const message = lotusSignatureMessage(chain, draft, coins, {
       inputIndex: i,
       witnessIndex: 0,
       mode,
     })
-    const operand = lotusV2SignatureOperand(spend.signer.sign(message), mode)
-    const witness: LotusV2BranchWitness = isLegacySpend(spend)
+    const operand = lotusSignatureOperand(spend.signer.sign(message), mode)
+    const witness: LotusBranchWitness = isLegacySpend(spend)
       ? {
           script: new Uint8Array(0),
           siblings: [],
@@ -470,11 +461,11 @@ export function signLotusV2Transaction(params: {
         }
     return { ...input, witnesses: [witness] }
   })
-  const transaction: LotusV2Transaction = { ...draft, inputs }
-  const ids = lotusV2TransactionIdentities(chain, transaction)
+  const transaction: LotusTransaction = { ...draft, inputs }
+  const ids = lotusTransactionIdentities(chain, transaction)
   return {
     transaction,
-    raw: encodeLotusV2Transaction(chain, transaction),
+    raw: encodeLotusTransaction(chain, transaction),
     txid: ids.txid,
     txhash: ids.txhash,
   }
@@ -486,29 +477,29 @@ export function signLotusV2Transaction(params: {
  * one-path outputs. Signatures have a fixed length per mode, so the size is
  * known before signing.
  */
-export function lotusV2TemplatePaymentSize(
-  template: LotusV2SignatureTemplate,
+export function lotusTemplatePaymentSize(
+  template: LotusSignatureTemplate,
   inputCount: number,
   outputCount: number,
-  mode: LotusV2SigningMode = 0,
+  mode: LotusSigningMode = 0,
 ): number {
-  const input = encodeLotusV2Input({
+  const input = encodeLotusInput({
     kind: 'spend',
     prevTxid: new Uint8Array(32),
     prevIndex: 0,
-    sequence: LOTUS_V2_SEQUENCE_FINAL,
+    sequence: LOTUS_SEQUENCE_FINAL,
     pathIndex: 0,
     witnesses: [
       {
         script: template.script,
         siblings: [],
         arguments: template.arguments(
-          lotusV2SignatureOperand(new Uint8Array(64), mode),
+          lotusSignatureOperand(new Uint8Array(64), mode),
         ),
       },
     ],
   }).length
-  const output = encodeLotusV2Output({
+  const output = encodeLotusOutput({
     value: 0n,
     branches: [new Uint8Array(32)],
     paths: [[0]],

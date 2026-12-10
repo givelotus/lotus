@@ -6,7 +6,7 @@ export default defineConfig({
     ssr: { noExternal: true },
     resolve: {
         alias: {
-            '@givelotus/nakamoto/lotus-v2': resolve('../../sdk/typescript/nakamoto/src/lotus-v2.ts'),
+            '@givelotus/nakamoto/lotus': resolve('../../sdk/typescript/nakamoto/src/lotus.ts'),
             '@givelotus/nakamoto': resolve('../../sdk/typescript/nakamoto/src/index.ts'),
             '@givelotus/chronik': resolve('../../sdk/typescript/chronik/src/index.ts'),
             '@givelotus/lotus-wallet': resolve('../../sdk/typescript/lotus-wallet/src/index.ts'),

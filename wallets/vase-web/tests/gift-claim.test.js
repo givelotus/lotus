@@ -23,7 +23,7 @@ async function withViteModules(fn) {
     const giftMod = await server.ssrLoadModule('/src/gift-claim.js');
     const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');
     const networkMod = await server.ssrLoadModule('/src/lotus-wallet/network.ts');
-    const sdkMod = await server.ssrLoadModule('@givelotus/nakamoto/lotus-v2');
+    const sdkMod = await server.ssrLoadModule('@givelotus/nakamoto/lotus');
     const cborMod = await server.ssrLoadModule('/src/rapture-cbor.js');
     const inboxMod = await server.ssrLoadModule('/src/payreq-inbox.js');
     const notesMod = await server.ssrLoadModule('/src/notes.js');
@@ -46,7 +46,7 @@ test('GiftClaim compiles real lotus/contract-artifact/2, enforces dust + claim f
       parseGiftClaimFragment,
       redactGiftSecret,
     } = giftMod;
-    const { LOTUS_V2_REGTEST } = sdkMod;
+    const { LOTUS_REGTEST } = sdkMod;
 
     const claimKeyHex = 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9';
     const refundKeyHex = 'e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13';
@@ -60,7 +60,7 @@ test('GiftClaim compiles real lotus/contract-artifact/2, enforces dust + claim f
     assert.deepEqual(artifact.methods.map((m) => m.name), ['claim', 'refund']);
 
     const claimFee = estimateGiftClaimFeeAtoms({
-      chain: LOTUS_V2_REGTEST,
+      chain: LOTUS_REGTEST,
       artifact,
       giftAtoms: 100_000n,
     });
@@ -134,9 +134,9 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
       parseGiftClaimFragment,
       refundGift,
     } = giftMod;
-    const { LotusV2Wallet, memoryLotusV2WalletStore } = walletMod;
-    const { lotusV2AddressRoot } = networkMod;
-    const { LOTUS_V2_REGTEST, decodeLotusV2Transaction } = sdkMod;
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const { lotusAddressRoot } = networkMod;
+    const { LOTUS_REGTEST, decodeLotusTransaction } = sdkMod;
 
     const checkpoint = { height: 0, hash: '11'.repeat(32) };
     let senderFirstAddress = '';
@@ -146,7 +146,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
 
     const indexer = {
       listUnspent: async (root) => {
-        if (root === lotusV2AddressRoot('regtest', senderFirstAddress)) {
+        if (root === lotusAddressRoot('regtest', senderFirstAddress)) {
           return [{ txid: '22'.repeat(32), outIdx: 0, value: 20_000_000n, height: 1, coinbase: false }];
         }
         return contractUtxos.get(root) ?? [];
@@ -157,7 +157,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
         broadcastedRaw.some((entry) => entry.txid === id) ? 'confirmed' : 'unknown'
       ),
       broadcast: async (raw) => {
-        const decoded = decodeLotusV2Transaction(LOTUS_V2_REGTEST, networkMod.fromHex(raw));
+        const decoded = decodeLotusTransaction(LOTUS_REGTEST, networkMod.fromHex(raw));
         // Compute txid via networkMod or store raw; we'll track the last broadcasted raw
         broadcastedRaw.push({ raw, decoded, txid: '' });
       },
@@ -166,21 +166,21 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     };
 
     const seed = bytes(55);
-    const senderWallet = await LotusV2Wallet.create({
+    const senderWallet = await LotusWallet.create({
       chainIdentifier: 'lotus-v2-regtest',
       seed,
       indexer,
       checkpoint,
       storeFor: (addr) => {
         senderFirstAddress = addr;
-        return memoryLotusV2WalletStore();
+        return memoryLotusWalletStore();
       },
     });
 
     const storage = makeMemoryStorage();
     const created = await createAndFundGift({
       wallet: senderWallet,
-      chain: LOTUS_V2_REGTEST,
+      chain: LOTUS_REGTEST,
       seed,
       checkpoint: checkpoint.hash,
       giftAtoms: 2_000_000n,
@@ -195,7 +195,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     broadcastedRaw[0].txid = created.gift.txid;
     const fundingBytes = networkMod.fromHex(broadcastedRaw[0].raw).length;
     assert.ok(
-      created.feeAtoms >= BigInt(fundingBytes) * walletMod.LOTUS_V2_FEE_PER_BYTE,
+      created.feeAtoms >= BigInt(fundingBytes) * walletMod.LOTUS_FEE_PER_BYTE,
       `Funding fee ${created.feeAtoms} must cover ${fundingBytes} bytes`,
     );
 
@@ -219,17 +219,17 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     ]);
 
     // Recipient claims
-    const recipientWallet = await LotusV2Wallet.create({
+    const recipientWallet = await LotusWallet.create({
       chainIdentifier: 'lotus-v2-regtest',
       seed: bytes(66),
       indexer: { ...indexer, listUnspent: async () => [] },
       checkpoint,
-      storeFor: () => memoryLotusV2WalletStore(),
+      storeFor: () => memoryLotusWalletStore(),
     });
     const destAddr = recipientWallet.localReceiveAddress().raw;
 
     const claimed = await claimGift({
-      chain: LOTUS_V2_REGTEST,
+      chain: LOTUS_REGTEST,
       indexer,
       parsedLink: parsed,
       destinationAddress: destAddr,
@@ -243,7 +243,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     const reparsed = parseGiftClaimFragment(created.shareUrl);
     await assert.rejects(
       () => claimGift({
-        chain: LOTUS_V2_REGTEST,
+        chain: LOTUS_REGTEST,
         indexer,
         parsedLink: reparsed,
         destinationAddress: destAddr,
@@ -258,7 +258,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     tipHeightValue = 299;
     await assert.rejects(
       () => refundGift({
-        chain: LOTUS_V2_REGTEST,
+        chain: LOTUS_REGTEST,
         indexer,
         seed,
         giftRecord: pending[0],
@@ -271,7 +271,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
 
     tipHeightValue = 300;
     const refunded = await refundGift({
-      chain: LOTUS_V2_REGTEST,
+      chain: LOTUS_REGTEST,
       indexer,
       seed,
       giftRecord: pending[0],
@@ -299,9 +299,9 @@ test('4-digit PIN encryption, theme parsing, wrong-PIN rejection, and History no
       redactGiftSecret,
     } = giftMod;
     const { getPaymentNote } = notesMod;
-    const { LotusV2Wallet, memoryLotusV2WalletStore } = walletMod;
-    const { lotusV2AddressRoot } = networkMod;
-    const { LOTUS_V2_REGTEST } = sdkMod;
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const { lotusAddressRoot } = networkMod;
+    const { LOTUS_REGTEST } = sdkMod;
 
     // PIN encrypt/decrypt roundtrip + wrong PIN rejection
     const secret = bytes(88);
@@ -317,7 +317,7 @@ test('4-digit PIN encryption, theme parsing, wrong-PIN rejection, and History no
     const contractUtxos = new Map();
     const indexer = {
       listUnspent: async (root) => {
-        if (root === lotusV2AddressRoot('regtest', senderFirstAddress)) {
+        if (root === lotusAddressRoot('regtest', senderFirstAddress)) {
           return [{ txid: '33'.repeat(32), outIdx: 0, value: 20_000_000n, height: 1, coinbase: false }];
         }
         return contractUtxos.get(root) ?? [];
@@ -331,21 +331,21 @@ test('4-digit PIN encryption, theme parsing, wrong-PIN rejection, and History no
     };
 
     const seed = bytes(77);
-    const senderWallet = await LotusV2Wallet.create({
+    const senderWallet = await LotusWallet.create({
       chainIdentifier: 'lotus-v2-regtest',
       seed,
       indexer,
       checkpoint,
       storeFor: (addr) => {
         senderFirstAddress = addr;
-        return memoryLotusV2WalletStore();
+        return memoryLotusWalletStore();
       },
     });
 
     const senderStorage = makeMemoryStorage();
     const created = await createAndFundGift({
       wallet: senderWallet,
-      chain: LOTUS_V2_REGTEST,
+      chain: LOTUS_REGTEST,
       seed,
       checkpoint: checkpoint.hash,
       giftAtoms: 1_500_000n,
@@ -379,12 +379,12 @@ test('4-digit PIN encryption, theme parsing, wrong-PIN rejection, and History no
       { txid: created.gift.txid, outIdx: 0, value: 1_500_000n, height: 201, coinbase: false },
     ]);
 
-    const recipientWallet = await LotusV2Wallet.create({
+    const recipientWallet = await LotusWallet.create({
       chainIdentifier: 'lotus-v2-regtest',
       seed: bytes(99),
       indexer: { ...indexer, listUnspent: async () => [] },
       checkpoint,
-      storeFor: () => memoryLotusV2WalletStore(),
+      storeFor: () => memoryLotusWalletStore(),
     });
     const destAddr = recipientWallet.localReceiveAddress().raw;
     const recipientStorage = makeMemoryStorage();
@@ -392,7 +392,7 @@ test('4-digit PIN encryption, theme parsing, wrong-PIN rejection, and History no
     // Wrong PIN rejected
     await assert.rejects(
       () => claimGift({
-        chain: LOTUS_V2_REGTEST,
+        chain: LOTUS_REGTEST,
         indexer,
         parsedLink: parsed,
         destinationAddress: destAddr,
@@ -405,7 +405,7 @@ test('4-digit PIN encryption, theme parsing, wrong-PIN rejection, and History no
 
     // Right PIN succeeds and saves sender note to recipient's History for claimTxid
     const claimed = await claimGift({
-      chain: LOTUS_V2_REGTEST,
+      chain: LOTUS_REGTEST,
       indexer,
       parsedLink: parsed,
       destinationAddress: destAddr,
@@ -428,9 +428,9 @@ test('two-layer blind envelope, short /api/v1/claims link, serverless fallback, 
       decryptTwoLayerClaimOuter,
       formatGiftShareMessage,
     } = giftMod;
-    const { LotusV2Wallet, memoryLotusV2WalletStore } = walletMod;
-    const { lotusV2AddressRoot } = networkMod;
-    const { LOTUS_V2_REGTEST } = sdkMod;
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const { lotusAddressRoot } = networkMod;
+    const { LOTUS_REGTEST } = sdkMod;
 
     const checkpoint = { height: 0, hash: '44'.repeat(32) };
     let senderFirstAddress = '';
@@ -439,7 +439,7 @@ test('two-layer blind envelope, short /api/v1/claims link, serverless fallback, 
 
     const indexer = {
       listUnspent: async (root) => {
-        if (root === lotusV2AddressRoot('regtest', senderFirstAddress)) {
+        if (root === lotusAddressRoot('regtest', senderFirstAddress)) {
           return [
             { txid: '55'.repeat(32), outIdx: 0, value: 20_000_000n, height: 1, coinbase: false },
             { txid: '55'.repeat(32), outIdx: 1, value: 20_000_000n, height: 1, coinbase: false },
@@ -456,14 +456,14 @@ test('two-layer blind envelope, short /api/v1/claims link, serverless fallback, 
     };
 
     const seed = bytes(61);
-    const senderWallet = await LotusV2Wallet.create({
+    const senderWallet = await LotusWallet.create({
       chainIdentifier: 'lotus-v2-regtest',
       seed,
       indexer,
       checkpoint,
       storeFor: (addr) => {
         senderFirstAddress = addr;
-        return memoryLotusV2WalletStore();
+        return memoryLotusWalletStore();
       },
     });
 
@@ -483,7 +483,7 @@ test('two-layer blind envelope, short /api/v1/claims link, serverless fallback, 
 
     const created = await createAndFundGift({
       wallet: senderWallet,
-      chain: LOTUS_V2_REGTEST,
+      chain: LOTUS_REGTEST,
       seed,
       checkpoint: checkpoint.hash,
       giftAtoms: 1_200_000n,
@@ -567,7 +567,7 @@ test('two-layer blind envelope, short /api/v1/claims link, serverless fallback, 
       { txid: inner.txid, outIdx: 0, value: 1_200_000n, height: 201, coinbase: false },
     ]);
     const claimed = await claimGift({
-      chain: LOTUS_V2_REGTEST,
+      chain: LOTUS_REGTEST,
       indexer,
       parsedLink: inner,
       destinationAddress: senderFirstAddress,
@@ -577,7 +577,7 @@ test('two-layer blind envelope, short /api/v1/claims link, serverless fallback, 
     // Graceful serverless fallback when /api/v1/claims is unreachable
     const fallback = await createAndFundGift({
       wallet: senderWallet,
-      chain: LOTUS_V2_REGTEST,
+      chain: LOTUS_REGTEST,
       seed,
       checkpoint: checkpoint.hash,
       giftAtoms: 1_200_000n,
@@ -592,14 +592,14 @@ test('two-layer blind envelope, short /api/v1/claims link, serverless fallback, 
 
 test('gift_claimed Rapture CBOR v1 receipt enables verified bi-directional contact pairing', async () => {
   await withViteModules(async ({ sdkMod, cborMod, inboxMod }) => {
-    const { LOTUS_V2_REGTEST, deriveLotusPaymentCodeKeys, encodeLotusPaymentCodeAddress } = sdkMod;
+    const { LOTUS_REGTEST, deriveLotusPaymentCodeKeys, encodeLotusPaymentCodeAddress } = sdkMod;
     const { PAYREQ_KIND_GIFT_CLAIMED, decryptPayreqEnvelope } = cborMod;
     const { ingestDecryptedInboxItems, sendGiftClaimedReceipt } = inboxMod;
 
     const senderKeys = deriveLotusPaymentCodeKeys(bytes(12));
-    const senderCode = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, senderKeys.code);
+    const senderCode = encodeLotusPaymentCodeAddress(LOTUS_REGTEST, senderKeys.code);
     const recipientKeys = deriveLotusPaymentCodeKeys(bytes(34));
-    const recipientCode = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, recipientKeys.code);
+    const recipientCode = encodeLotusPaymentCodeAddress(LOTUS_REGTEST, recipientKeys.code);
 
     const posted = [];
     const mockFetch = async (_url, init) => {

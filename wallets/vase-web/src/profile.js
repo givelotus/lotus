@@ -1,4 +1,4 @@
-import { LOTUS_V2_REGTEST, decodeLotusV2Address, encodeLotusV2Address } from '@givelotus/nakamoto/lotus-v2';
+import { LOTUS_REGTEST, decodeLotusAddress, encodeLotusAddress } from '@givelotus/nakamoto/lotus';
 import { hexToBytes } from '@noble/hashes/utils';
 import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
 
@@ -6,7 +6,7 @@ import vectors from '../../../sdk/fixtures/vase-v2-regtest/lotus_v2_address.json
 
 import { regtestProfile } from './connect-check.js';
 
-const chain = LOTUS_V2_REGTEST;
+const chain = LOTUS_REGTEST;
 if (chain.network !== regtestProfile.rpc_network || chain.address.hrp !== regtestProfile.native_address_hrp
     || chain.chainId !== regtestProfile.signing_chain_id_hex) {
   throw new Error('Nakamoto regtest metadata differs from the generated Lotus profile.');
@@ -15,7 +15,7 @@ if (chain.network !== regtestProfile.rpc_network || chain.address.hrp !== regtes
 function fixtureAddress(note) {
   const vector = vectors.valid.find((candidate) => candidate.hrp === chain.address.hrp && candidate.note === note);
   if (!vector) throw new Error('A required regtest address vector is missing.');
-  const address = encodeLotusV2Address(chain, 0, hexToBytes(vector.root));
+  const address = encodeLotusAddress(chain, 0, hexToBytes(vector.root));
   if (address !== vector.address) throw new Error('Nakamoto regtest address differs from the Vase fixture.');
   return address;
 }
@@ -23,9 +23,9 @@ function fixtureAddress(note) {
 export function parseRecipient(recipient) {
   if (typeof recipient !== 'string') throw new Error('Enter a Lotus practice address.');
   const address = recipient.trim();
-  const decoded = decodeLotusV2Address(chain, address);
+  const decoded = decodeLotusAddress(chain, address);
   if (!decoded.ok) throw new Error('Enter a valid Lotus practice address.');
-  if (decoded.value.type !== 0 || encodeLotusV2Address(chain, 0, decoded.value.root) !== recipientAddress) {
+  if (decoded.value.type !== 0 || encodeLotusAddress(chain, 0, decoded.value.root) !== recipientAddress) {
     throw new Error('Use the example practice recipient for this preview.');
   }
   return recipientAddress;

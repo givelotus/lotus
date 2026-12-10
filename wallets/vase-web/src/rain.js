@@ -1,13 +1,13 @@
 import {
   createLotusPaymentCodeOutputs,
-} from '@givelotus/nakamoto/lotus-v2';
+} from '@givelotus/nakamoto/lotus';
 import {
-  bindLotusV2PaymentCodec,
+  bindLotusPaymentCodec,
   toHex,
 } from '#frank-lotus-wallet/network.ts';
 import {
-  LOTUS_V2_DUST_ATOMS,
-  planLotusV2Outputs,
+  LOTUS_DUST_ATOMS,
+  planLotusOutputs,
 } from '#frank-lotus-wallet/wallet.ts';
 import { randomBytes } from '@noble/hashes/utils';
 import { isPaymentCodeAddress } from './contacts.js';
@@ -26,7 +26,7 @@ import {
 export const RAIN_MIN_RECIPIENTS = 1;
 export const RAIN_MAX_RECIPIENTS = 100;
 export const RAIN_PERCENT_PRESETS = Object.freeze([1, 5, 10, 25]);
-export const RAIN_DUST_LIMIT_ATOMS = LOTUS_V2_DUST_ATOMS;
+export const RAIN_DUST_LIMIT_ATOMS = LOTUS_DUST_ATOMS;
 export const RAIN_NOTE_MAX_LENGTH = 280;
 
 function defaultRandomUint32(bound) {
@@ -213,7 +213,7 @@ export function buildRainOutputSpecs({
   if (!Array.isArray(recipients) || !Array.isArray(shares) || recipients.length !== shares.length) {
     throw new Error('Recipients and shares length mismatch.');
   }
-  const codec = bindLotusV2PaymentCodec(chain);
+  const codec = bindLotusPaymentCodec(chain);
   const binding = { chainId: chain.chainId, genesis: chain.genesisHash };
   const outputSpecs = [];
   const recipientShares = [];
@@ -291,7 +291,7 @@ export async function previewLotusRain({
   });
   await wallet.finishPending();
   await wallet.sync();
-  const plan = planLotusV2Outputs(wallet.coinList, outputSpecs);
+  const plan = planLotusOutputs(wallet.coinList, outputSpecs);
   return {
     recipients: recipientShares,
     totalAtoms,
@@ -345,7 +345,7 @@ export async function executeLotusRain({
       randomBytesFn,
     });
     recipientShares = built.recipientShares;
-    const plan = planLotusV2Outputs(wallet.coinList, built.outputSpecs);
+    const plan = planLotusOutputs(wallet.coinList, built.outputSpecs);
     planFee = plan.fee;
 
     const changeIndex = wallet.state.changeIndex;

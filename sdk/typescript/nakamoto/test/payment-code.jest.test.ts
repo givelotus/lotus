@@ -1,12 +1,12 @@
 import {
-  LOTUS_V2_REGTEST,
+  LOTUS_REGTEST,
   createLotusPaymentCodePayment,
   createLotusPaymentCodeOutputs,
   deriveLotusPaymentCodeKeys,
   decodeLotusPaymentCodeAddress,
-  decodeLotusV2Address,
+  decodeLotusAddress,
   encodeLotusPaymentCodeAddress,
-  encodeLotusV2Output,
+  encodeLotusOutput,
   fetchLotusPaymentCodeRecovery,
   fetchLotusPaymentNotifications,
   lotusPaymentCodePublicKeys,
@@ -15,10 +15,10 @@ import {
   recoverLotusPaymentCodeSpendKey,
   recoverLotusPaymentCodeTarget,
   type PaymentCodeFetch,
-} from '../src/lotus-v2'
+} from '../src/lotus'
 import { publicFromPrivate } from '../src/keys.js'
 import { polymod40 } from '../src/cashaddr.js'
-import { LOTUS_V2_ADDRESS_PREFIXES } from '../src/lotus-v2/address.js'
+import { LOTUS_ADDRESS_PREFIXES } from '../src/lotus/address.js'
 
 const bytes = (hex: string) =>
   Uint8Array.from(hex.match(/../g) ?? [], v => Number.parseInt(v, 16))
@@ -27,8 +27,8 @@ const hex = (data: Uint8Array) =>
 const b64 = (hexStr: string) => Buffer.from(hexStr, 'hex').toString('base64')
 const key = (n: number) => bytes(n.toString(16).padStart(64, '0'))
 const binding = {
-  chainId: LOTUS_V2_REGTEST.chainId,
-  genesis: LOTUS_V2_REGTEST.genesisHash,
+  chainId: LOTUS_REGTEST.chainId,
+  genesis: LOTUS_REGTEST.genesisHash,
 }
 
 describe('Lotus payment-code prototype', () => {
@@ -63,25 +63,22 @@ describe('Lotus payment-code prototype', () => {
   })
 
   test('encodes a type-2 network-tagged address, distinct from a spend destination', () => {
-    const address = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, code)
-    const decoded = decodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, address)
+    const address = encodeLotusPaymentCodeAddress(LOTUS_REGTEST, code)
+    const decoded = decodeLotusPaymentCodeAddress(LOTUS_REGTEST, address)
     expect(hex(decoded.scanPublicKey)).toBe(hex(code.scanPublicKey))
     expect(hex(decoded.spendPublicKey)).toBe(hex(code.spendPublicKey))
-    const general = decodeLotusV2Address(LOTUS_V2_REGTEST, address)
+    const general = decodeLotusAddress(LOTUS_REGTEST, address)
     expect(general.ok && general.value.type).toBe(2)
     expect(address).toMatch(/^rxpi1/)
     expect(() =>
-      decodeLotusPaymentCodeAddress(
-        LOTUS_V2_REGTEST,
-        `${address.slice(0, -1)}q`,
-      ),
+      decodeLotusPaymentCodeAddress(LOTUS_REGTEST, `${address.slice(0, -1)}q`),
     ).toThrow()
   })
 
   test('sender and seed-recovered receiver derive exactly the same one-time key', () => {
     const keys = deriveLotusPaymentCodeKeys(key(41))
     const sent = createLotusPaymentCodePayment(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       keys.code,
       key(7),
@@ -105,7 +102,7 @@ describe('Lotus payment-code prototype', () => {
       'rxpi1p06aruz95a6xznk4xvqxe2e3s6zyrnescgsnjar7xj68wh3l0q5asl24ag3t6',
     )
     const recovered = recoverLotusPaymentCodeKey(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       keys.code,
       keys.scanSecret,
@@ -114,7 +111,7 @@ describe('Lotus payment-code prototype', () => {
     )
     expect(hex(recovered)).toBe(hex(sent.destinationKey))
     const recoveredSpendKey = recoverLotusPaymentCodeSpendKey(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       keys.code,
       keys.scanSecret,
@@ -126,17 +123,14 @@ describe('Lotus payment-code prototype', () => {
     if (recoveredPublicKey.ok)
       expect(hex(recoveredPublicKey.value.xOnly)).toBe(hex(sent.destinationKey))
     recoveredSpendKey.bytes.fill(0)
-    const address = decodeLotusV2Address(
-      LOTUS_V2_REGTEST,
-      sent.destinationAddress,
-    )
+    const address = decodeLotusAddress(LOTUS_REGTEST, sent.destinationAddress)
     expect(address.ok && address.value.type).toBe(1)
     expect(hex(sent.destinationRoot)).not.toBe(
       hex(sent.notificationBranches[0]!),
     )
     expect(() =>
       recoverLotusPaymentCodeKey(
-        LOTUS_V2_REGTEST,
+        LOTUS_REGTEST,
         binding,
         keys.code,
         key(13),
@@ -150,13 +144,13 @@ describe('Lotus payment-code prototype', () => {
     const first = deriveLotusPaymentCodeKeys(key(41))
     const second = deriveLotusPaymentCodeKeys(key(43))
     const sentFirst = createLotusPaymentCodePayment(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       first.code,
       key(7),
     )
     const sentSecond = createLotusPaymentCodePayment(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       second.code,
       key(7),
@@ -171,7 +165,7 @@ describe('Lotus payment-code prototype', () => {
 
   test('rejects a payment-code binding whose genesis differs from the pinned descriptor', () => {
     expect(() =>
-      lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, {
+      lotusPaymentCodeNotificationTag(LOTUS_REGTEST, {
         ...binding,
         genesis: '11'.repeat(32),
       }),
@@ -181,14 +175,12 @@ describe('Lotus payment-code prototype', () => {
   test('recovery scans indexed burns, derives their exact roots, then fetches only those outputs', async () => {
     const keys = deriveLotusPaymentCodeKeys(key(41))
     const sent = createLotusPaymentCodePayment(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       keys.code,
       key(7),
     )
-    const marker = hex(
-      lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding),
-    )
+    const marker = hex(lotusPaymentCodeNotificationTag(LOTUS_REGTEST, binding))
     const calls: Array<{ url: string; body?: string }> = []
     const fetcher: PaymentCodeFetch = async (input, init) => {
       const url = String(input)
@@ -258,7 +250,7 @@ describe('Lotus payment-code prototype', () => {
     }
     const result = await fetchLotusPaymentCodeRecovery(
       'https://chronik.example',
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       keys.code,
       keys.scanSecret,
@@ -284,14 +276,12 @@ describe('Lotus payment-code prototype', () => {
   test('incremental recovery skips known notification outpoints and drops orphaned ones after a rescan', async () => {
     const keys = deriveLotusPaymentCodeKeys(key(41))
     const sent = createLotusPaymentCodePayment(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       keys.code,
       key(7),
     )
-    const marker = hex(
-      lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding),
-    )
+    const marker = hex(lotusPaymentCodeNotificationTag(LOTUS_REGTEST, binding))
     const outpoint = `${'ab'.repeat(32)}:0`
     let currentItems: Record<string, unknown>[] = [
       {
@@ -339,7 +329,7 @@ describe('Lotus payment-code prototype', () => {
     }
     const first = await fetchLotusPaymentCodeRecovery(
       'https://chronik.example',
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       keys.code,
       keys.scanSecret,
@@ -352,7 +342,7 @@ describe('Lotus payment-code prototype', () => {
 
     const second = await fetchLotusPaymentCodeRecovery(
       'https://chronik.example',
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       keys.code,
       keys.scanSecret,
@@ -368,7 +358,7 @@ describe('Lotus payment-code prototype', () => {
     currentItems = []
     const afterReorg = await fetchLotusPaymentCodeRecovery(
       'https://chronik.example',
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       keys.code,
       keys.scanSecret,
@@ -383,12 +373,12 @@ describe('Lotus payment-code prototype', () => {
 
   test('notification is a valid zero-value burn carrying public marker and ephemeral key branches', () => {
     const sent = createLotusPaymentCodePayment(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       code,
       key(7),
     )
-    const wire = encodeLotusV2Output({
+    const wire = encodeLotusOutput({
       value: 0n,
       burn: true,
       branches: sent.notificationBranches,
@@ -396,7 +386,7 @@ describe('Lotus payment-code prototype', () => {
     })
     expect(wire.length).toBeGreaterThan(0)
     expect(hex(sent.notificationBranches[0]!)).toBe(
-      hex(lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding)),
+      hex(lotusPaymentCodeNotificationTag(LOTUS_REGTEST, binding)),
     )
     expect(sent.notificationBranches).toHaveLength(3)
     expect(sent.notificationBranches[2]).toHaveLength(32)
@@ -405,13 +395,13 @@ describe('Lotus payment-code prototype', () => {
   test('builds the exact ordinary payment output and zero-value notification burn', () => {
     const keys = deriveLotusPaymentCodeKeys(key(41))
     const payment = createLotusPaymentCodePayment(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       keys.code,
       key(7),
     )
     const outputs = createLotusPaymentCodeOutputs(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       keys.code,
       key(7),
@@ -428,12 +418,12 @@ describe('Lotus payment-code prototype', () => {
       branches: [payment.destinationRoot],
       paths: [[0]],
     })
-    expect(encodeLotusV2Output(outputs.notification).length).toBeGreaterThan(0)
-    expect(encodeLotusV2Output(outputs.payment).length).toBeGreaterThan(0)
+    expect(encodeLotusOutput(outputs.notification).length).toBeGreaterThan(0)
+    expect(encodeLotusOutput(outputs.payment).length).toBeGreaterThan(0)
     expect(outputs.destinationAddress).toMatch(/^rxpi1/)
     expect(() =>
       createLotusPaymentCodeOutputs(
-        LOTUS_V2_REGTEST,
+        LOTUS_REGTEST,
         binding,
         keys.code,
         key(7),
@@ -470,7 +460,7 @@ describe('Lotus payment-code prototype', () => {
     }
     const found = await fetchLotusPaymentNotifications(
       'https://chronik.example/chronik',
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       fetcher,
     )
@@ -499,7 +489,7 @@ describe('Lotus payment-code prototype', () => {
     await expect(
       fetchLotusPaymentNotifications(
         'https://chronik.example',
-        LOTUS_V2_REGTEST,
+        LOTUS_REGTEST,
         binding,
         wrongNetworkFetch,
       ),
@@ -511,14 +501,14 @@ describe('Lotus payment-code prototype', () => {
     const encodeRaw = (hrp: 'xpi' | 'rxpi', data: number[]) => {
       const mod =
         polymod40([...data, 0, 0, 0, 0, 0, 0, 0, 0]) ^
-        LOTUS_V2_ADDRESS_PREFIXES[hrp]!.checksumConstant
+        LOTUS_ADDRESS_PREFIXES[hrp]!.checksumConstant
       const out = [...data]
       for (let i = 0; i < 8; i += 1)
         out.push(Number((mod >> BigInt(5 * (7 - i))) & 31n))
       return `${hrp}1${out.map(d => CHARSET[d]).join('')}`
     }
 
-    const address = encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, code)
+    const address = encodeLotusPaymentCodeAddress(LOTUS_REGTEST, code)
     // rxpi1 (5) + 1 (selector) + 103 (payload) + 8 (checksum) = 117 chars
     expect(address).toHaveLength(117)
     expect(address.slice('rxpi1'.length)).toHaveLength(112)
@@ -526,7 +516,7 @@ describe('Lotus payment-code prototype', () => {
     // 113-symbol body (1 + 104 + 8) with valid checksum must be rejected as bad-length
     const overlong = encodeRaw('rxpi', [2, ...new Array(104).fill(0)])
     expect(overlong.slice('rxpi1'.length)).toHaveLength(113)
-    expect(decodeLotusV2Address(LOTUS_V2_REGTEST, overlong)).toEqual({
+    expect(decodeLotusAddress(LOTUS_REGTEST, overlong)).toEqual({
       ok: false,
       error: { code: 'bad-length' },
     })
@@ -538,7 +528,7 @@ describe('Lotus payment-code prototype', () => {
     bodySymbols[bodySymbols.length - 1] =
       (bodySymbols[bodySymbols.length - 1] ?? 0) | 1
     const badPadding = encodeRaw('rxpi', bodySymbols)
-    expect(decodeLotusV2Address(LOTUS_V2_REGTEST, badPadding)).toEqual({
+    expect(decodeLotusAddress(LOTUS_REGTEST, badPadding)).toEqual({
       ok: false,
       error: { code: 'nonzero-padding' },
     })
@@ -552,7 +542,7 @@ describe('Lotus payment-code prototype', () => {
       p >>= 5n
     }
     const wrongNetBadKey = encodeRaw('xpi', [2, ...badKeyGroups])
-    expect(decodeLotusV2Address(LOTUS_V2_REGTEST, wrongNetBadKey)).toEqual({
+    expect(decodeLotusAddress(LOTUS_REGTEST, wrongNetBadKey)).toEqual({
       ok: false,
       error: { code: 'invalid-payment-code-key' },
     })
@@ -588,7 +578,7 @@ describe('Lotus payment-code prototype', () => {
     await expect(
       fetchLotusPaymentCodeRecovery(
         'https://chronik.example',
-        LOTUS_V2_REGTEST,
+        LOTUS_REGTEST,
         binding,
         keys.code,
         keys.scanSecret,
@@ -609,7 +599,7 @@ describe('Lotus payment-code prototype', () => {
     await expect(
       fetchLotusPaymentCodeRecovery(
         'https://chronik.example',
-        LOTUS_V2_REGTEST,
+        LOTUS_REGTEST,
         binding,
         keys.code,
         keys.scanSecret,
@@ -620,7 +610,7 @@ describe('Lotus payment-code prototype', () => {
     await expect(
       fetchLotusPaymentCodeRecovery(
         'https://chronik.example',
-        LOTUS_V2_REGTEST,
+        LOTUS_REGTEST,
         binding,
         keys.code,
         key(13),
@@ -636,7 +626,7 @@ describe('Lotus payment-code prototype', () => {
     const short31 = new Uint8Array(31).fill(1)
     const long33 = new Uint8Array(33).fill(2)
     const sent = createLotusPaymentCodePayment(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       keys.code,
       key(7),
@@ -644,20 +634,20 @@ describe('Lotus payment-code prototype', () => {
 
     for (const bad of [short31, long33]) {
       expect(() =>
-        encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, {
+        encodeLotusPaymentCodeAddress(LOTUS_REGTEST, {
           scanPublicKey: bad,
           spendPublicKey: keys.code.spendPublicKey,
         }),
       ).toThrow('32 bytes')
       expect(() =>
-        encodeLotusPaymentCodeAddress(LOTUS_V2_REGTEST, {
+        encodeLotusPaymentCodeAddress(LOTUS_REGTEST, {
           scanPublicKey: keys.code.scanPublicKey,
           spendPublicKey: bad,
         }),
       ).toThrow('32 bytes')
       expect(() =>
         createLotusPaymentCodePayment(
-          LOTUS_V2_REGTEST,
+          LOTUS_REGTEST,
           binding,
           {
             scanPublicKey: bad,
@@ -668,7 +658,7 @@ describe('Lotus payment-code prototype', () => {
       ).toThrow('32 bytes')
       expect(() =>
         createLotusPaymentCodePayment(
-          LOTUS_V2_REGTEST,
+          LOTUS_REGTEST,
           binding,
           {
             scanPublicKey: keys.code.scanPublicKey,
@@ -679,7 +669,7 @@ describe('Lotus payment-code prototype', () => {
       ).toThrow('32 bytes')
       expect(() =>
         recoverLotusPaymentCodeSpendKey(
-          LOTUS_V2_REGTEST,
+          LOTUS_REGTEST,
           binding,
           keys.code,
           keys.scanSecret,
@@ -689,7 +679,7 @@ describe('Lotus payment-code prototype', () => {
       ).toThrow('32 bytes')
       expect(() =>
         recoverLotusPaymentCodeTarget(
-          LOTUS_V2_REGTEST,
+          LOTUS_REGTEST,
           binding,
           keys.code,
           keys.scanSecret,
@@ -699,7 +689,7 @@ describe('Lotus payment-code prototype', () => {
       ).toThrow('32 bytes')
       expect(() =>
         recoverLotusPaymentCodeTarget(
-          LOTUS_V2_REGTEST,
+          LOTUS_REGTEST,
           binding,
           {
             scanPublicKey: bad,
@@ -716,14 +706,12 @@ describe('Lotus payment-code prototype', () => {
   test('P2-2 & P2-5: Stage 2 sets include_burn: false, filters burn records, and normalizes knownNotificationOutpoints case', async () => {
     const keys = deriveLotusPaymentCodeKeys(key(41))
     const sent = createLotusPaymentCodePayment(
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       keys.code,
       key(7),
     )
-    const marker = hex(
-      lotusPaymentCodeNotificationTag(LOTUS_V2_REGTEST, binding),
-    )
+    const marker = hex(lotusPaymentCodeNotificationTag(LOTUS_REGTEST, binding))
     const stageBodies: Array<{
       include_burn?: boolean
       any_branch?: string[]
@@ -784,7 +772,7 @@ describe('Lotus payment-code prototype', () => {
 
     const first = await fetchLotusPaymentCodeRecovery(
       'https://chronik.example',
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       keys.code,
       keys.scanSecret,
@@ -798,7 +786,7 @@ describe('Lotus payment-code prototype', () => {
     // Uppercase knownNotificationOutpoints should still match and skip Stage 2
     const second = await fetchLotusPaymentCodeRecovery(
       'https://chronik.example',
-      LOTUS_V2_REGTEST,
+      LOTUS_REGTEST,
       binding,
       keys.code,
       keys.scanSecret,

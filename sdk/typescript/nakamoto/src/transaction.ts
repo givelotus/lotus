@@ -20,7 +20,7 @@ export const SIGHASH_NONE = 0x02
 export const SIGHASH_SINGLE = 0x03
 export const SIGHASH_UTXOS = 0x20
 export const SIGHASH_FORKID = 0x40
-export const SIGHASH_LOTUS = 0x60
+export const SIGHASH_LOTUS_LEGACY = 0x60
 export const SIGHASH_ANYONECANPAY = 0x80
 
 const OP_CODESEPARATOR = 0xab
@@ -48,7 +48,7 @@ export type SighashAlgorithm =
   | 'bip143'
   | 'bip341'
   | 'forkid'
-  | 'lotus'
+  | 'lotus-legacy'
 
 export type SighashInputMode = 'legacy' | 'segwit-v0' | 'forkid'
 
@@ -500,7 +500,7 @@ export function transactionId(
   tx: Transaction,
   chain: ChainDescriptor,
 ): TxResult<InternalHash> {
-  if (chain.sighash.kind === 'lotus') return lotusTransactionId(tx)
+  if (chain.sighash.kind === 'lotus-legacy') return lotusTransactionId(tx)
   if (!supportsSegwit(chain) && hasWitness(tx)) {
     return fail('tx-witness-rejected')
   }
@@ -522,7 +522,7 @@ export function blockMerkleLeaf(
 ): TxResult<InternalHash> {
   const id = transactionId(tx, chain)
   if (!id.ok) return id
-  if (chain.sighash.kind !== 'lotus') return id
+  if (chain.sighash.kind !== 'lotus-legacy') return id
   const hash = transactionHash(tx, chain)
   if (!hash.ok) return hash
   return brandHash(hash256(concatBytes([hash.value, id.value])))
@@ -921,7 +921,7 @@ function sighashLotus(
 ): TxResult<InternalHash> {
   const bits = i32Bits(hashType)
   if (bits === null) return fail('sighash-type')
-  if ((bits & 0x60) !== SIGHASH_LOTUS) return fail('sighash-type')
+  if ((bits & 0x60) !== SIGHASH_LOTUS_LEGACY) return fail('sighash-type')
   if ((bits & 0x03) === 0 || (bits & 0x1c) !== 0) return fail('sighash-type')
   const input = tx.inputs[inputIndex]
   if (input === undefined) return fail('sighash-index')
@@ -1050,9 +1050,9 @@ export function validateChainSigHashType(
           : SIGHASH_ANYONECANPAY
       return (withoutFork & ~allowedExtra) === 0
     }
-    case 'lotus': {
+    case 'lotus-legacy': {
       const mask = sigHashType & 0x60
-      if (mask !== SIGHASH_FORKID && mask !== SIGHASH_LOTUS) return false
+      if (mask !== SIGHASH_FORKID && mask !== SIGHASH_LOTUS_LEGACY) return false
       return (sigHashType & 0x03) !== 0 && (sigHashType & 0x1c) === 0
     }
     case 'unpinned':
@@ -1084,7 +1084,7 @@ export function usesBip143Digest(
       return inputMode === 'segwit-v0'
     case 'forkid':
       return inputMode === 'forkid' || inputMode === 'legacy'
-    case 'lotus':
+    case 'lotus-legacy':
       return inputMode === 'forkid'
     case 'legacy-only':
     case 'unpinned':
@@ -1107,13 +1107,13 @@ export function chainSupportsSighashAlgorithm(
       return algorithm === 'legacy'
     case 'forkid':
       return algorithm === 'forkid'
-    case 'lotus':
+    case 'lotus-legacy':
       // XPI kind stays lotus for the pre-Numbers algorithm. Post-Numbers
       // spends use BIP143 fork id; Ruth replay is opt-in via replayProtection.
       return (
         algorithm === 'legacy' ||
         algorithm === 'forkid' ||
-        algorithm === 'lotus'
+        algorithm === 'lotus-legacy'
       )
     case 'unpinned':
       return false
@@ -1130,8 +1130,8 @@ export function resolveScriptSighashAlgorithm(
       return 'legacy'
     case 'forkid':
       return 'forkid'
-    case 'lotus':
-      return (hashType & 0x60) === SIGHASH_FORKID ? 'forkid' : 'lotus'
+    case 'lotus-legacy':
+      return (hashType & 0x60) === SIGHASH_FORKID ? 'forkid' : 'lotus-legacy'
     case 'unpinned':
       return null
   }

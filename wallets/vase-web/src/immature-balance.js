@@ -1,8 +1,8 @@
-export const LOTUS_V2_COINBASE_MATURITY = 100;
+export const LOTUS_COINBASE_MATURITY = 100;
 
 const trackers = new WeakMap();
 
-export function isImmatureCoinbase(coin, tipHeight, maturity = LOTUS_V2_COINBASE_MATURITY) {
+export function isImmatureCoinbase(coin, tipHeight, maturity = LOTUS_COINBASE_MATURITY) {
   if (!coin || !(coin.coinbase || coin.isCoinbase)) return false;
   const rawHeight = coin.height ?? coin.blockHeight;
   if (rawHeight === undefined || rawHeight === null || rawHeight === '') return false;
@@ -12,7 +12,7 @@ export function isImmatureCoinbase(coin, tipHeight, maturity = LOTUS_V2_COINBASE
   return tipHeight + 1 - height < maturity;
 }
 
-export function sumImmatureCoinbase(coins, tipHeight, maturity = LOTUS_V2_COINBASE_MATURITY) {
+export function sumImmatureCoinbase(coins, tipHeight, maturity = LOTUS_COINBASE_MATURITY) {
   if (!Array.isArray(coins) || !Number.isSafeInteger(tipHeight) || tipHeight < 0) return 0n;
   const seen = new Set();
   let total = 0n;

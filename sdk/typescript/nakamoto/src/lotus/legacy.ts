@@ -1,4 +1,4 @@
-// Lotus v2 legacy coins (P01 "Spending a legacy coin").
+// Lotus legacy coins (P01 "Spending a legacy coin").
 //
 //   LegacyCoinOutput = 80 || value:u64 || Bytes(scriptPubKey)
 //   LegacyBridgeLeaf = H_branch(03 || Bytes(scriptPubKey) || Bytes(witness_script))
@@ -16,53 +16,51 @@
 
 import { cryptoBackend } from '../backend.js'
 import { concatBytes } from '../bytes.js'
-import type { LotusV2ChainDescriptor } from '../chain/types.js'
+import type { LotusChainDescriptor } from '../chain/types.js'
 import { ByteReader, ByteWriter } from '../reader.js'
-import { lengthPrefixed, lotusV2TaggedHash } from './hash.js'
+import { lengthPrefixed, lotusTaggedHash } from './hash.js'
 import {
-  decodeLotusV2Output,
-  encodeLotusV2Output,
-  type LotusV2BranchWitness,
-  LotusV2FormatError,
-  type LotusV2Input,
-  type LotusV2Output,
-  lotusV2MoneyRange,
+  decodeLotusOutput,
+  encodeLotusOutput,
+  type LotusBranchWitness,
+  LotusFormatError,
+  type LotusInput,
+  type LotusOutput,
+  lotusMoneyRange,
 } from './transaction.js'
 
 /** P01: a legacy scriptPubKey is at most 10,000 bytes. */
-export const LOTUS_V2_MAX_LEGACY_SCRIPT_BYTES = 10_000
+export const LOTUS_MAX_LEGACY_SCRIPT_BYTES = 10_000
 
-export interface LotusV2LegacyCoin {
+export interface LotusLegacyCoin {
   readonly legacy: true
   readonly value: bigint
   readonly scriptPubKey: Uint8Array
 }
 
 /** What a spend input resolves: a V2 output or a legacy coin. */
-export type LotusV2Coin = LotusV2Output | LotusV2LegacyCoin
+export type LotusCoin = LotusOutput | LotusLegacyCoin
 
-export function isLotusV2LegacyCoin(
-  coin: LotusV2Coin,
-): coin is LotusV2LegacyCoin {
-  return (coin as LotusV2LegacyCoin).legacy === true
+export function isLotusLegacyCoin(coin: LotusCoin): coin is LotusLegacyCoin {
+  return (coin as LotusLegacyCoin).legacy === true
 }
 
 function check(condition: boolean, reason: string): asserts condition {
-  if (!condition) throw new LotusV2FormatError(reason)
+  if (!condition) throw new LotusFormatError(reason)
 }
 
-function validateLegacyCoin(coin: LotusV2LegacyCoin): void {
+function validateLegacyCoin(coin: LotusLegacyCoin): void {
   check(
     coin.scriptPubKey instanceof Uint8Array &&
-      coin.scriptPubKey.length <= LOTUS_V2_MAX_LEGACY_SCRIPT_BYTES,
+      coin.scriptPubKey.length <= LOTUS_MAX_LEGACY_SCRIPT_BYTES,
     'legacy coin',
   )
-  check(lotusV2MoneyRange(coin.value), 'legacy coin value')
+  check(lotusMoneyRange(coin.value), 'legacy coin value')
 }
 
 /** `CoinOutput(coin)`: the coin's `Output` wire, or `LegacyCoinOutput`. */
-export function encodeLotusV2CoinOutput(coin: LotusV2Coin): Uint8Array {
-  if (!isLotusV2LegacyCoin(coin)) return encodeLotusV2Output(coin)
+export function encodeLotusCoinOutput(coin: LotusCoin): Uint8Array {
+  if (!isLotusLegacyCoin(coin)) return encodeLotusOutput(coin)
   validateLegacyCoin(coin)
   return concatBytes([
     new ByteWriter().writeUInt8(0x80).writeUInt64LE(coin.value).finish(),
@@ -75,15 +73,15 @@ export function encodeLotusV2CoinOutput(coin: LotusV2Coin): Uint8Array {
  * CompactSize length, no trailing bytes, value in MoneyRange), anything else an
  * `Output`.
  */
-export function decodeLotusV2CoinOutput(bytes: Uint8Array): LotusV2Coin {
-  if (bytes[0] !== 0x80) return decodeLotusV2Output(bytes)
+export function decodeLotusCoinOutput(bytes: Uint8Array): LotusCoin {
+  if (bytes[0] !== 0x80) return decodeLotusOutput(bytes)
   const r = new ByteReader(bytes, 1)
   const value = r.readUInt64LE()
   check(value.ok, 'legacy coin bytes')
   const script = r.readBytesPrefixed()
   check(script.ok, 'legacy coin bytes')
   check(r.finished(), 'legacy coin bytes')
-  const coin: LotusV2LegacyCoin = {
+  const coin: LotusLegacyCoin = {
     legacy: true,
     value: value.value,
     scriptPubKey: script.value,
@@ -92,14 +90,14 @@ export function decodeLotusV2CoinOutput(bytes: Uint8Array): LotusV2Coin {
   return coin
 }
 
-export type LotusV2LegacyTemplate =
+export type LotusLegacyTemplate =
   | { readonly kind: 'p2pkh'; readonly hash: Uint8Array }
   | { readonly kind: 'p2sh'; readonly hash: Uint8Array }
 
 /** P01 spend rule 1: `76 a9 14 <20> 88 ac` or `a9 14 <20> 87`; anything else is unspendable. */
-export function lotusV2LegacyTemplate(
+export function lotusLegacyTemplate(
   scriptPubKey: Uint8Array,
-): LotusV2LegacyTemplate | undefined {
+): LotusLegacyTemplate | undefined {
   const s = scriptPubKey
   if (
     s.length === 25 &&
@@ -116,12 +114,12 @@ export function lotusV2LegacyTemplate(
 }
 
 /** `LegacyBridgeLeaf = H_branch(03 || Bytes(scriptPubKey) || Bytes(witness_script))`. */
-export function lotusV2LegacyBridgeLeaf(
-  chain: LotusV2ChainDescriptor,
+export function lotusLegacyBridgeLeaf(
+  chain: LotusChainDescriptor,
   scriptPubKey: Uint8Array,
   witnessScript: Uint8Array,
 ): Uint8Array {
-  return lotusV2TaggedHash(
+  return lotusTaggedHash(
     chain,
     'branch',
     concatBytes([
@@ -144,16 +142,16 @@ function hash160(bytes: Uint8Array): Uint8Array {
  * P01 spend rules 1-3 and the P2PKH empty-script rule for a legacy-bridge
  * input: what the signing message depends on. Returns the input's only
  * witness. The P2PKH argument rule (exactly `[signature, compressed key]`) is
- * checked where the arguments exist, in {@link verifyLotusV2LegacyP2pkh}.
+ * checked where the arguments exist, in {@link verifyLotusLegacyP2pkh}.
  */
-export function lotusV2LegacyBridgeWitness(
-  input: Extract<LotusV2Input, { kind: 'spend' }>,
-  coin: LotusV2LegacyCoin,
+export function lotusLegacyBridgeWitness(
+  input: Extract<LotusInput, { kind: 'spend' }>,
+  coin: LotusLegacyCoin,
 ): {
-  readonly template: LotusV2LegacyTemplate
-  readonly witness: LotusV2BranchWitness
+  readonly template: LotusLegacyTemplate
+  readonly witness: LotusBranchWitness
 } {
-  const template = lotusV2LegacyTemplate(coin.scriptPubKey)
+  const template = lotusLegacyTemplate(coin.scriptPubKey)
   check(template !== undefined, 'legacy coin script')
   const witness = input.witnesses[0]
   check(
@@ -173,11 +171,11 @@ export function lotusV2LegacyBridgeWitness(
  * P01 P2PKH rule 4: the key is a 33-byte compressed SEC key whose HASH160 is
  * the coin's hash. Returns its x-only form (`public_key[1..33]`).
  */
-export function lotusV2LegacyP2pkhKey(
-  coin: LotusV2LegacyCoin,
+export function lotusLegacyP2pkhKey(
+  coin: LotusLegacyCoin,
   compressedPublicKey: Uint8Array,
 ): Uint8Array {
-  const template = lotusV2LegacyTemplate(coin.scriptPubKey)
+  const template = lotusLegacyTemplate(coin.scriptPubKey)
   check(template?.kind === 'p2pkh', 'legacy coin script')
   check(
     compressedPublicKey.length === 33 &&

@@ -1,6 +1,6 @@
 # `@givelotus/lotus-wallet`
 
-Unified Lotus v2 wallet engine (`family: 'bitcoin'`, `kind: 'lotus-v2'`),
+Unified Lotus wallet engine (`family: 'bitcoin'`, `kind: 'lotus'`),
 Chronik client adapter (compatible with both `@givelotus/chronik` and protobuf
 `@givelotus/chronik-client`), failure diagnostics (`./wallet-failure`), and
 `ChainWalletAdapter` conformance (`@givelotus/wallet-core`).

@@ -18,15 +18,15 @@ async function withViteModules(fn) {
   }
 }
 
-test('LotusV2Wallet.sendNative with broadcast: false returns rawTx and reserves inputs locally', async () => {
+test('LotusWallet.sendNative with broadcast: false returns rawTx and reserves inputs locally', async () => {
   await withViteModules(async ({ walletMod, networkMod }) => {
-    const { LotusV2Wallet, memoryLotusV2WalletStore } = walletMod;
-    const { lotusV2AddressRoot } = networkMod;
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const { lotusAddressRoot } = networkMod;
     const checkpoint = { height: 0, hash: '11'.repeat(32) };
     const broadcasted = [];
     const txidIn = 'ab'.repeat(32);
 
-    const recipientWallet = await LotusV2Wallet.create({
+    const recipientWallet = await LotusWallet.create({
       chainIdentifier: 'lotus-v2-regtest',
       seed: new Uint8Array(32).fill(0x99),
       indexer: {
@@ -39,14 +39,14 @@ test('LotusV2Wallet.sendNative with broadcast: false returns rawTx and reserves 
         tipHeight: async () => 200,
       },
       checkpoint,
-      storeFor: () => memoryLotusV2WalletStore(),
+      storeFor: () => memoryLotusWalletStore(),
     });
     const recipient = recipientWallet.identity.address;
 
     let senderFirstAddress = '';
     const indexer = {
       listUnspent: async (root) => (
-        senderFirstAddress && root === lotusV2AddressRoot('regtest', senderFirstAddress)
+        senderFirstAddress && root === lotusAddressRoot('regtest', senderFirstAddress)
           ? [{ txid: txidIn, outIdx: 0, value: 10_000_000n, height: 10, coinbase: false }]
           : []
       ),
@@ -58,14 +58,14 @@ test('LotusV2Wallet.sendNative with broadcast: false returns rawTx and reserves 
       tipHeight: async () => 200,
     };
 
-    const wallet = await LotusV2Wallet.create({
+    const wallet = await LotusWallet.create({
       chainIdentifier: 'lotus-v2-regtest',
       seed: new Uint8Array(32).fill(0x55),
       indexer,
       checkpoint,
       storeFor: (firstAddress) => {
         senderFirstAddress = firstAddress;
-        return memoryLotusV2WalletStore();
+        return memoryLotusWalletStore();
       },
     });
 

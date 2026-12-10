@@ -1,6 +1,6 @@
 {
   "name": "@givelotus/wallet-core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Thin discriminated-union multi-family ChainWalletAdapter contract for Lotus and multi-chain wallets.",
   "license": "MIT",
   "homepage": "https://lotus.net/developers/",

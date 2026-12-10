@@ -49,7 +49,7 @@ const safeStartupErrors = [
   'The Vase bundle and gateway disagree about direct testnet payments.',
   'The Vase bundle and gateway disagree about shared account activation.',
   'The pinned loopback wallet and Chronik identity could not be verified.',
-  'The connected node and Chronik do not match the pinned Lotus V2 testnet.',
+  'The connected node and Chronik do not match the pinned Lotus testnet.',
   'Set the isolated node cookie path and expected block-1 hash.',
   'The hosted node must use the qualified block-one checkpoint.',
   'Use a direct loopback node endpoint.',

@@ -14,20 +14,20 @@ import {
   signingKey,
 } from '@givelotus/nakamoto';
 import {
-  encodeLotusV2Output,
-  signLotusV2Transaction,
-} from '@givelotus/nakamoto/lotus-v2';
+  encodeLotusOutput,
+  signLotusTransaction,
+} from '@givelotus/nakamoto/lotus';
 import {
-  bindLotusV2PaymentCodec,
+  bindLotusPaymentCodec,
   fromHex,
   keyhashPaymentSize,
-  lotusV2XOnlyKey,
+  lotusXOnlyKey,
   toHex,
 } from '#frank-lotus-wallet/network.ts';
 import {
-  LOTUS_V2_DUST_ATOMS,
-  LOTUS_V2_FEE_PER_BYTE,
-  planLotusV2Outputs,
+  LOTUS_DUST_ATOMS,
+  LOTUS_FEE_PER_BYTE,
+  planLotusOutputs,
 } from '#frank-lotus-wallet/wallet.ts';
 import { gcm } from '@noble/ciphers/aes';
 import { schnorr } from '@noble/curves/secp256k1';
@@ -41,7 +41,7 @@ import { DEFAULT_VASE_SERVER_ORIGIN } from './server-config.js';
 export const GIFT_CLAIM_ORIGIN = 'https://xpi.cash';
 export const GIFT_CLAIM_PATH = '/c';
 export const GIFT_CLAIM_VERSION = '1';
-export const GIFT_CLAIM_DUST_LIMIT_ATOMS = LOTUS_V2_DUST_ATOMS;
+export const GIFT_CLAIM_DUST_LIMIT_ATOMS = LOTUS_DUST_ATOMS;
 export const GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS = 7 * 24 * 30; // ~7 days at 2-minute blocks
 export const GIFT_CLAIM_NOTE_MAX_LENGTH = 160;
 export const GIFT_CLAIM_VALID_NETWORKS = Object.freeze(['mainnet', 'testnet', 'regtest']);
@@ -518,7 +518,7 @@ export function deriveGiftRefundKey(seed, index = 0) {
   const node = deriveHdPath(root.value, path);
   if (!node.ok) throw new Error('Could not derive gift refund key.');
   const secret = new Uint8Array(node.value.privateKey.bytes);
-  const pubkey = lotusV2XOnlyKey(secret);
+  const pubkey = lotusXOnlyKey(secret);
   return {
     index,
     secret,
@@ -876,18 +876,18 @@ export async function createAndFundGift({
     };
 
     // Plan inputs & change fee accounting for the actual multi-branch contractOutput byte size.
-    const contractOutputBytes = encodeLotusV2Output(contractOutput).length;
-    const singleBranchBytes = encodeLotusV2Output({
+    const contractOutputBytes = encodeLotusOutput(contractOutput).length;
+    const singleBranchBytes = encodeLotusOutput({
       value: amount,
       branches: [new Uint8Array(32)],
       paths: [[0]],
     }).length;
     const extraOutputBytes = BigInt(Math.max(0, contractOutputBytes - singleBranchBytes));
-    const extraFeeAtoms = extraOutputBytes * LOTUS_V2_FEE_PER_BYTE;
+    const extraFeeAtoms = extraOutputBytes * LOTUS_FEE_PER_BYTE;
 
     const dummySizeSpec = { kind: 'spendable', value: amount, root: artifact.policy.branches[0] };
     const signed = await wallet.exclusive(async () => {
-      let plan = planLotusV2Outputs(wallet.coinList, [dummySizeSpec]);
+      let plan = planLotusOutputs(wallet.coinList, [dummySizeSpec]);
       let adjustedChange = plan.change;
       let adjustedFee = plan.fee;
 
@@ -901,9 +901,9 @@ export async function createAndFundGift({
             adjustedChange = undefined;
           }
         } else {
-          const minRequiredForTx = BigInt(keyhashPaymentSize(plan.inputs.length, 1)) * LOTUS_V2_FEE_PER_BYTE + extraFeeAtoms;
+          const minRequiredForTx = BigInt(keyhashPaymentSize(plan.inputs.length, 1)) * LOTUS_FEE_PER_BYTE + extraFeeAtoms;
           if (adjustedFee < minRequiredForTx) {
-            plan = planLotusV2Outputs(wallet.coinList, [
+            plan = planLotusOutputs(wallet.coinList, [
               { kind: 'spendable', value: amount + extraFeeAtoms, root: artifact.policy.branches[0] },
             ]);
             if (plan.change !== undefined) {
@@ -951,7 +951,7 @@ export async function createAndFundGift({
               signer: signer.value,
             };
           });
-          return signLotusV2Transaction({
+          return signLotusTransaction({
             chain,
             inputs: txInputs,
             outputs: encodedOutputs,
@@ -961,7 +961,7 @@ export async function createAndFundGift({
         aux.fill(0);
       }
 
-      const minRelayFee = BigInt(rawSigned.raw.length) * LOTUS_V2_FEE_PER_BYTE;
+      const minRelayFee = BigInt(rawSigned.raw.length) * LOTUS_FEE_PER_BYTE;
       if (adjustedFee < minRelayFee) {
         throw new Error(`Funding transaction fee (${adjustedFee}) is below minimum relay fee (${minRelayFee}).`);
       }
@@ -1177,7 +1177,7 @@ export async function claimGift({
     throw new Error(utxo.message || 'Gift UTXO is not available to claim.');
   }
 
-  const destRootHex = bindLotusV2PaymentCodec(chain).addressRoot(destinationAddress);
+  const destRootHex = bindLotusPaymentCodec(chain).addressRoot(destinationAddress);
 
   const requiredFee = estimateGiftClaimFeeAtoms({
     chain,
@@ -1284,7 +1284,7 @@ export async function refundGift({
       throw new Error(utxo.message || 'Gift UTXO is not available to reclaim.');
     }
 
-    const destRootHex = bindLotusV2PaymentCodec(chain).addressRoot(destinationAddress);
+    const destRootHex = bindLotusPaymentCodec(chain).addressRoot(destinationAddress);
 
     const intentForFee = contractSpendIntent(
       artifact,

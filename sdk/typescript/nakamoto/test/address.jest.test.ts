@@ -215,13 +215,15 @@ describe('address codecs', () => {
       kind: 'p2pkh',
       hash: hash.value,
     })
-    expect(must(encodeAddress(destination, XPI_MAINNET, 'lotus'))).toBe(
+    expect(must(encodeAddress(destination, XPI_MAINNET, 'lotus-legacy'))).toBe(
       LOTUS_MAINNET,
     )
-    expect(must(encodeAddress(destination, XPI_REGTEST, 'lotus'))).toBe(
+    expect(must(encodeAddress(destination, XPI_REGTEST, 'lotus-legacy'))).toBe(
       LOTUS_REGTEST,
     )
-    const testnet = must(encodeAddress(destination, XPI_TESTNET, 'lotus'))
+    const testnet = must(
+      encodeAddress(destination, XPI_TESTNET, 'lotus-legacy'),
+    )
     expect(testnet.startsWith('lotusT')).toBe(true)
     for (const [text, chain] of [
       [LOTUS_MAINNET, XPI_MAINNET],
@@ -229,7 +231,7 @@ describe('address codecs', () => {
       [testnet, XPI_TESTNET],
     ] as const) {
       const decoded = must(decodeAddress(text, chain))
-      expect(decoded.encoding).toBe('lotus')
+      expect(decoded.encoding).toBe('lotus-legacy')
       expect(decoded.text).toBe(text)
       expect(decoded.chain).toBe(chain)
       expect(sameDestination(decoded.destination, destination)).toBe(true)
@@ -252,13 +254,13 @@ describe('address codecs', () => {
       ),
     )
     expect(sample.text).toBe('lotus_16PSJLjLt4f5tQW5t3E1FKrH6WK4uzQLVvnSsdkqd')
-    expect(sample.encoding).toBe('lotus')
+    expect(sample.encoding).toBe('lotus-legacy')
     expect(
       decodeAddress(`${LOTUS_MAINNET.slice(0, -1)}j`, XPI_MAINNET).ok,
     ).toBe(false)
     const scriptHash = fromHex('11'.repeat(20)) as ScriptHash
     const p2sh: Destination = Object.freeze({ kind: 'p2sh', hash: scriptHash })
-    const p2shText = must(encodeAddress(p2sh, XPI_MAINNET, 'lotus'))
+    const p2shText = must(encodeAddress(p2sh, XPI_MAINNET, 'lotus-legacy'))
     const p2shBack = must(decodeAddress(p2shText, XPI_MAINNET))
     expect(p2shBack.destination.kind).toBe('p2sh')
     expect(sameDestination(p2shBack.destination, p2sh)).toBe(true)
@@ -626,7 +628,7 @@ describe('address codecs', () => {
     ).toBe('bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a')
     const xpi = must(convertAddress(legacy.destination, XPI_MAINNET))
     expect(xpi.stringEncoding).toEqual({ status: 'pinned' })
-    const lotus = form(xpi, 'lotus')
+    const lotus = form(xpi, 'lotus-legacy')
     expect(lotus.startsWith('lotus_')).toBe(true)
     expect(
       sameDestination(

@@ -14,7 +14,7 @@ export function selectTestnetReviewProfile(id) {
       || profile.rpc_genesis_byte_order !== 'reverse-native' || profile.native_address_hrp !== 'txpi'
       || profile.owner_approved !== false || profile.release_eligible !== false || profile.extension_signing_enabled !== false
       || !/^[a-f0-9]{40}$/.test(profile.source_commit ?? '')) {
-    throw new Error('Select an exact provisional Lotus V2 testnet profile for this private review.');
+    throw new Error('Select an exact provisional Lotus testnet profile for this private review.');
   }
   return Object.freeze(profile);
 }

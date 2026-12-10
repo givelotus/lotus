@@ -8,21 +8,21 @@
 // Browser-safe and VM-safe: pure-JS UTF-8 and RFC 3986 percent-encoding with
 // zero reliance on URL, URLSearchParams, TextEncoder, TextDecoder, or Buffer.
 
-import type { LotusV2ChainDescriptor, NetworkKind } from '../chain/types.js'
+import type { LotusChainDescriptor, NetworkKind } from '../chain/types.js'
 import {
-  decodeLotusV2Address,
-  decodeLotusV2RawAddress,
-  isLotusV2AddressHrp,
-  type LotusV2AddressError,
-  type LotusV2AddressHrp,
-  type LotusV2Destination,
+  decodeLotusAddress,
+  decodeLotusRawAddress,
+  isLotusAddressHrp,
+  type LotusAddressError,
+  type LotusAddressHrp,
+  type LotusDestination,
 } from './address.js'
 import { lotusMessageBytes } from './message.js'
-import { LOTUS_V2_MAX_MONEY } from './transaction.js'
+import { LOTUS_MAX_MONEY } from './transaction.js'
 
 /** Atom decimals per native Lotus XPI (1 XPI = 10^6 atoms). */
-export const LOTUS_V2_DECIMALS = 6
-export const LOTUS_V2_ATOMS_PER_XPI = 1_000_000n
+export const LOTUS_DECIMALS = 6
+export const LOTUS_ATOMS_PER_XPI = 1_000_000n
 export const LOTUS_PAYMENT_URI_MAX_BYTES = 2048
 export const LOTUS_PAYMENT_URI_SCHEMES = Object.freeze([
   'lotus',
@@ -57,13 +57,13 @@ export interface LotusPaymentUriFailure {
   readonly code: LotusPaymentUriErrorCode
   readonly message: string
   readonly parameter?: string
-  readonly addressError?: LotusV2AddressError
+  readonly addressError?: LotusAddressError
 }
 
 export class LotusPaymentUriError extends Error {
   readonly code: LotusPaymentUriErrorCode
   readonly parameter?: string
-  readonly addressError?: LotusV2AddressError
+  readonly addressError?: LotusAddressError
 
   constructor(failure: LotusPaymentUriFailure) {
     super(failure.message)
@@ -79,13 +79,13 @@ export interface LotusPaymentUri {
   readonly scheme: LotusPaymentUriScheme | ''
   /** Original lowercased scheme prefix before `web+` normalization. */
   readonly rawScheme: LotusPaymentUriRawScheme
-  /** Canonical lowercase Lotus v2 address (`xpi1...`, `txpi1...`, `rxpi1...`). */
+  /** Canonical lowercase Lotus address (`xpi1...`, `txpi1...`, `rxpi1...`). */
   readonly address: string
   /** `'payment-code'` for type-2 descriptors; `'address'` for type-0/1 destinations. */
   readonly recipientKind: LotusPaymentRecipientKind
-  readonly hrp: LotusV2AddressHrp
+  readonly hrp: LotusAddressHrp
   readonly network: NetworkKind
-  readonly destination: LotusV2Destination
+  readonly destination: LotusDestination
   /** Exact payment amount in atoms (`10^-6` XPI), or `undefined` if omitted. */
   readonly amountAtoms?: bigint
   /** Canonical normalized decimal XPI amount (e.g. `'1.25'`), or `undefined` if omitted. */
@@ -103,13 +103,13 @@ export type LotusPaymentUriResult =
   | { readonly ok: false; readonly error: LotusPaymentUriFailure }
 
 export interface LotusPaymentUriOptions {
-  /** Validate destination against a specific Lotus v2 chain descriptor. */
-  readonly chain?: LotusV2ChainDescriptor
+  /** Validate destination against a specific Lotus chain descriptor. */
+  readonly chain?: LotusChainDescriptor
   /** Known chain descriptors when distinguishing `wrong-network` vs `network-not-defined`. */
-  readonly knownChains?: readonly LotusV2ChainDescriptor[]
+  readonly knownChains?: readonly LotusChainDescriptor[]
   /** Validate destination against an expected HRP (`'xpi' | 'txpi' | 'rxpi'`). */
-  readonly expectedHrp?: LotusV2AddressHrp | string
-  /** Accept a bare Lotus v2 address or payment code with no `lotus:`/`xpi:` scheme (default: `false`). */
+  readonly expectedHrp?: LotusAddressHrp | string
+  /** Accept a bare Lotus address or payment code with no `lotus:`/`xpi:` scheme (default: `false`). */
   readonly allowBare?: boolean
   /** Optional strict allowlist of accepted query parameter names (e.g. `['amount']`). */
   readonly allowedParams?: readonly string[]
@@ -130,9 +130,9 @@ export interface FormatLotusPaymentUriOptions {
   /** Emit uppercase `<SCHEME>:<ADDRESS>` when there are no query parameters (alphanumeric QR mode). */
   readonly qr?: boolean
   /** Optional chain descriptor to validate `address` against. */
-  readonly chain?: LotusV2ChainDescriptor
+  readonly chain?: LotusChainDescriptor
   /** Optional expected HRP (`'xpi' | 'txpi' | 'rxpi'`) to validate `address` against. */
-  readonly expectedHrp?: LotusV2AddressHrp | string
+  readonly expectedHrp?: LotusAddressHrp | string
 }
 
 const AMOUNT_RE = /^([0-9]{1,13})(?:\.([0-9]{1,6}))?$/
@@ -154,7 +154,7 @@ function fail(
   message: string,
   extra?: {
     readonly parameter?: string
-    readonly addressError?: LotusV2AddressError
+    readonly addressError?: LotusAddressError
   },
 ): LotusPaymentUriResult {
   return {
@@ -179,7 +179,7 @@ export function hasLotusPaymentUriScheme(input: string): boolean {
 
 /**
  * Parse an exact unsigned decimal XPI string (`1..13` whole digits, optional
- * `.` with `1..6` fractional digits) into positive atoms within `LOTUS_V2_MAX_MONEY`.
+ * `.` with `1..6` fractional digits) into positive atoms within `LOTUS_MAX_MONEY`.
  */
 export function parseLotusXpiToAtoms(amount: string): bigint {
   if (typeof amount !== 'string') {
@@ -196,9 +196,9 @@ export function parseLotusXpiToAtoms(amount: string): bigint {
     })
   }
   const whole = match[1] ?? '0'
-  const fraction = (match[2] ?? '').padEnd(LOTUS_V2_DECIMALS, '0')
-  const atoms = BigInt(whole) * LOTUS_V2_ATOMS_PER_XPI + BigInt(fraction)
-  if (atoms <= 0n || atoms > LOTUS_V2_MAX_MONEY) {
+  const fraction = (match[2] ?? '').padEnd(LOTUS_DECIMALS, '0')
+  const atoms = BigInt(whole) * LOTUS_ATOMS_PER_XPI + BigInt(fraction)
+  if (atoms <= 0n || atoms > LOTUS_MAX_MONEY) {
     throw new LotusPaymentUriError({
       code: 'invalid-amount',
       message: 'XPI amount is outside the valid Lotus payment range.',
@@ -207,17 +207,17 @@ export function parseLotusXpiToAtoms(amount: string): bigint {
   return atoms
 }
 
-/** Format non-negative integer atoms (`0 <= atoms <= LOTUS_V2_MAX_MONEY`) as canonical decimal XPI. */
+/** Format non-negative integer atoms (`0 <= atoms <= LOTUS_MAX_MONEY`) as canonical decimal XPI. */
 export function formatLotusAtomsToXpi(atoms: bigint): string {
-  if (typeof atoms !== 'bigint' || atoms < 0n || atoms > LOTUS_V2_MAX_MONEY) {
+  if (typeof atoms !== 'bigint' || atoms < 0n || atoms > LOTUS_MAX_MONEY) {
     throw new RangeError(
-      'Atoms must be a non-negative bigint within LOTUS_V2_MAX_MONEY',
+      'Atoms must be a non-negative bigint within LOTUS_MAX_MONEY',
     )
   }
-  const whole = atoms / LOTUS_V2_ATOMS_PER_XPI
-  const fraction = (atoms % LOTUS_V2_ATOMS_PER_XPI)
+  const whole = atoms / LOTUS_ATOMS_PER_XPI
+  const fraction = (atoms % LOTUS_ATOMS_PER_XPI)
     .toString()
-    .padStart(LOTUS_V2_DECIMALS, '0')
+    .padStart(LOTUS_DECIMALS, '0')
     .replace(/0+$/, '')
   return fraction.length > 0 ? `${whole}.${fraction}` : `${whole}`
 }
@@ -354,19 +354,19 @@ function resolveDestination(
   | {
       readonly ok: true
       readonly address: string
-      readonly hrp: LotusV2AddressHrp
+      readonly hrp: LotusAddressHrp
       readonly network: NetworkKind
-      readonly destination: LotusV2Destination
+      readonly destination: LotusDestination
     }
-  | { readonly ok: false; readonly error: LotusV2AddressError } {
+  | { readonly ok: false; readonly error: LotusAddressError } {
   if (options?.chain !== undefined) {
-    const decoded = decodeLotusV2Address(
+    const decoded = decodeLotusAddress(
       options.chain,
       rawAddress,
       options.knownChains ?? [options.chain],
     )
     if (!decoded.ok) return decoded
-    const raw = decodeLotusV2RawAddress(rawAddress, options.expectedHrp)
+    const raw = decodeLotusRawAddress(rawAddress, options.expectedHrp)
     if (!raw.ok) return raw
     return {
       ok: true,
@@ -376,7 +376,7 @@ function resolveDestination(
       destination: decoded.value,
     }
   }
-  const raw = decodeLotusV2RawAddress(rawAddress, options?.expectedHrp)
+  const raw = decodeLotusRawAddress(rawAddress, options?.expectedHrp)
   if (!raw.ok) return raw
   return {
     ok: true,
@@ -400,7 +400,7 @@ export function decodeLotusPaymentUri(
   }
   if (
     options?.expectedHrp !== undefined &&
-    !isLotusV2AddressHrp(options.expectedHrp)
+    !isLotusAddressHrp(options.expectedHrp)
   ) {
     throw new Error(`addresses.md assigns no prefix ${options.expectedHrp}`)
   }
@@ -655,7 +655,7 @@ export function formatLotusPaymentUri(
     if (
       typeof request.amountAtoms !== 'bigint' ||
       request.amountAtoms <= 0n ||
-      request.amountAtoms > LOTUS_V2_MAX_MONEY
+      request.amountAtoms > LOTUS_MAX_MONEY
     ) {
       throw new LotusPaymentUriError({
         code: 'invalid-amount',

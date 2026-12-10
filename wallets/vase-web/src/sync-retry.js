@@ -7,7 +7,7 @@ export const DEFAULT_SNAPSHOT_RETRY_DELAYS_MS = Object.freeze([250, 375, 500]);
  */
 export function isTransientSnapshotError(error) {
   if (!error || typeof error !== 'object') return false;
-  if (error.name === 'LotusV2SnapshotExpired') return true;
+  if (error.name === 'LotusSnapshotExpired') return true;
   if (error.code === 'stale_snapshot') return true;
   if (error.error && typeof error.error === 'object' && error.error.code === 'stale_snapshot') {
     return true;

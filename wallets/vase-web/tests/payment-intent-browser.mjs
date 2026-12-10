@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import {
-  LOTUS_V2_REGTEST, decodeLotusV2Address, decodeLotusV2Transaction, encodeLotusV2KeyhashAddress, lotusV2Keyhash,
-} from '@givelotus/nakamoto/lotus-v2';
+  LOTUS_REGTEST, decodeLotusAddress, decodeLotusTransaction, encodeLotusKeyhashAddress, lotusKeyhash,
+} from '@givelotus/nakamoto/lotus';
 import { schnorr } from '@noble/curves/secp256k1';
 import { hexToBytes } from '@noble/hashes/utils';
 import { chromium } from 'playwright';
@@ -18,7 +18,7 @@ const unavailableReceipt = new URL('/r/' + Buffer.alloc(32, 52).toString('base64
 const password = 'Disposable wallet intent browser password';
 const secret = new Uint8Array(32);
 secret[31] = 51;
-const recipient = encodeLotusV2KeyhashAddress(LOTUS_V2_REGTEST, lotusV2Keyhash(schnorr.getPublicKey(secret)));
+const recipient = encodeLotusKeyhashAddress(LOTUS_REGTEST, lotusKeyhash(schnorr.getPublicKey(secret)));
 const toRequest = (to = recipient, amount = '1.234567', returnTo = shopReceipt) => {
   const url = new URL('/send', vase);
   url.search = new URLSearchParams({ to, amount, return: returnTo });
@@ -163,9 +163,9 @@ try {
   const transactionIds = (await rpc('getrawmempool')).filter(txid => !baseline.includes(txid));
   assert.equal(transactionIds.length, 1);
   const raw = hexToBytes(await rpc('getrawtransaction', [transactionIds[0]]));
-  const payment = decodeLotusV2Transaction(LOTUS_V2_REGTEST, raw);
+  const payment = decodeLotusTransaction(LOTUS_REGTEST, raw);
   assert.equal(payment.outputs[0].value, 1_234_567n);
-  assert.deepEqual(payment.outputs[0].branches[0], decodeLotusV2Address(LOTUS_V2_REGTEST, recipient).value.root);
+  assert.deepEqual(payment.outputs[0].branches[0], decodeLotusAddress(LOTUS_REGTEST, recipient).value.root);
 
   await page.reload();
   await heading('Checkout receipt');

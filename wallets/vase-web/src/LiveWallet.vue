@@ -1,8 +1,8 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { LotusV2SnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
+import { LotusSnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
 import { keyhashPaymentSize } from '#frank-lotus-wallet/network.ts';
-import { LOTUS_V2_DUST_ATOMS, LOTUS_V2_FEE_PER_BYTE, LotusV2FeeChangedError } from '#frank-lotus-wallet/wallet.ts';
+import { LOTUS_DUST_ATOMS, LOTUS_FEE_PER_BYTE, LotusFeeChangedError } from '#frank-lotus-wallet/wallet.ts';
 import PaymentDetails from './PaymentDetails.vue';
 import ReceiveAddress from './ReceiveAddress.vue';
 import ContactEditor from './ContactEditor.vue';
@@ -42,7 +42,7 @@ import { formatPaymentTimestamp, paymentTimestampMs } from './payment-time.js';
 import { isTransientSnapshotError, runWithSnapshotRetry } from './sync-retry.js';
 import { getPaymentNote, savePaymentNote, NOTE_MAX_LENGTH } from './notes.js';
 import { normalizeVaseHandle, resolveVaseHandle } from './handle-resolution.js';
-import { deriveLotusPaymentCodeKeys } from '@givelotus/nakamoto/lotus-v2';
+import { deriveLotusPaymentCodeKeys } from '@givelotus/nakamoto/lotus';
 import {
   formatAtomsInput,
   parseLiveAmount,
@@ -950,7 +950,7 @@ async function preparePaymentIntent() {
 
 function checkIntentAmount(raw) {
   const atoms = parseLiveAmount(raw);
-  if (atoms < LOTUS_V2_DUST_ATOMS) throw new Error('Amount is below the minimum payment on this network.');
+  if (atoms < LOTUS_DUST_ATOMS) throw new Error('Amount is below the minimum payment on this network.');
   return atoms;
 }
 
@@ -1093,9 +1093,9 @@ function fillMaxAmount() {
   let best = 0n;
   for (let i = 0; i < candidates.length; i++) {
     total += candidates[i].value;
-    const fee = BigInt(keyhashPaymentSize(i + 1, 1)) * LOTUS_V2_FEE_PER_BYTE;
+    const fee = BigInt(keyhashPaymentSize(i + 1, 1)) * LOTUS_FEE_PER_BYTE;
     const net = total - fee;
-    if (net >= LOTUS_V2_DUST_ATOMS && net > best) best = net;
+    if (net >= LOTUS_DUST_ATOMS && net > best) best = net;
   }
   if (best <= 0n) {
     error.value = 'Balance is too small to cover the network fee.';
@@ -1244,12 +1244,12 @@ async function send(event) {
       }
       await readReceipt(result.txHash);
     } catch (failure) {
-      if (!signedId && mounted && failure instanceof LotusV2SnapshotExpired) {
+      if (!signedId && mounted && failure instanceof LotusSnapshotExpired) {
         payment.value = undefined;
         await show(paymentIntent.value ? 'intent' : 'send');
         throw new Error('The network changed. Your payment wasn’t sent. Review it again to continue.');
       }
-      if (!signedId && mounted && failure instanceof LotusV2FeeChangedError) {
+      if (!signedId && mounted && failure instanceof LotusFeeChangedError) {
         payment.value = paymentDetails(quoted.recipient, quoted.amountAtoms, failure.actualFee);
         throw new Error('The fee changed. Review the updated total before sending.');
       }

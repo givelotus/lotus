@@ -52,9 +52,9 @@ jobs:
           NODE
           for fixture in smoke.mts smoke.cts; do
             cat > "$fixture" <<'TS'
-          import { LOTUS_V2_REGTEST } from '@givelotus/nakamoto/lotus-v2'
+          import { LOTUS_REGTEST } from '@givelotus/nakamoto/lotus'
           import { isSec1PublicKey } from '@givelotus/nakamoto/keys'
-          const chainId: string = LOTUS_V2_REGTEST.chainId
+          const chainId: string = LOTUS_REGTEST.chainId
           const valid: boolean = isSec1PublicKey(new Uint8Array(33))
           console.log(chainId, valid)
           TS

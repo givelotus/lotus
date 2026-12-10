@@ -8,10 +8,10 @@ import {
   signOpenHandleRecord,
 } from '@givelotus/open-handle';
 import {
-  LOTUS_V2_REGTEST,
-  encodeLotusV2KeyhashAddress,
-  lotusV2Keyhash,
-} from '@givelotus/nakamoto/lotus-v2';
+  LOTUS_REGTEST,
+  encodeLotusKeyhashAddress,
+  lotusKeyhash,
+} from '@givelotus/nakamoto/lotus';
 import {
   DEFAULT_VASE_HANDLE_DOMAIN,
   normalizeVaseHandle,
@@ -24,9 +24,9 @@ const privateKey = Uint8Array.from({ length: 32 }, (_, index) => (index === 31 ?
 const schnorrPubHex = bytesToHex(schnorr.getPublicKey(privateKey));
 const ecdsaPubHex = bytesToHex(secp256k1.getPublicKey(privateKey, true));
 const ed25519PubHex = bytesToHex(ed25519.getPublicKey(privateKey));
-const address = encodeLotusV2KeyhashAddress(
-  LOTUS_V2_REGTEST,
-  lotusV2Keyhash(schnorr.getPublicKey(privateKey)),
+const address = encodeLotusKeyhashAddress(
+  LOTUS_REGTEST,
+  lotusKeyhash(schnorr.getPublicKey(privateKey)),
 );
 
 function signedOpenHandleRecord({
@@ -92,7 +92,7 @@ test('qualifies bare @alice handles to alice@<defaultDomain> at the input bounda
 test('verifies open-handle/1 JCS records across BIP-340 Schnorr, low-S ECDSA, and Ed25519', () => {
   for (const alg of ['secp256k1-schnorr-bip340', 'secp256k1-ecdsa-low-s', 'ed25519']) {
     const record = signedOpenHandleRecord({ alg });
-    const result = verifyHandleRecord(record, '@Alice', LOTUS_V2_REGTEST, undefined, {
+    const result = verifyHandleRecord(record, '@Alice', LOTUS_REGTEST, undefined, {
       defaultDomain: 'handles.example',
     });
     assert.equal(result.handle, 'alice@handles.example');
@@ -115,7 +115,7 @@ test('prefers reusable type-2 payment-code stealth addresses while retaining sta
   const stealthResult = verifyHandleRecord(
     recordWithStealth,
     'alice@handles.example',
-    LOTUS_V2_REGTEST,
+    LOTUS_REGTEST,
     (raw) => (raw === paymentCodeAddress ? { raw } : undefined),
   );
   assert.equal(stealthResult.address, paymentCodeAddress);
@@ -131,7 +131,7 @@ test('prefers reusable type-2 payment-code stealth addresses while retaining sta
   const fallbackResult = verifyHandleRecord(
     fallbackRecord,
     'alice@handles.example',
-    LOTUS_V2_REGTEST,
+    LOTUS_REGTEST,
   );
   assert.equal(fallbackResult.address, address);
 
@@ -145,7 +145,7 @@ test('prefers reusable type-2 payment-code stealth addresses while retaining sta
     },
   };
   assert.throws(
-    () => verifyHandleRecord(substituted, 'alice@handles.example', LOTUS_V2_REGTEST),
+    () => verifyHandleRecord(substituted, 'alice@handles.example', LOTUS_REGTEST),
     /signature verification/,
   );
 });
@@ -155,19 +155,19 @@ test('rejects tampered signatures, mismatched handles, revoked tombstones, and l
   const flippedFirstByte = Number.parseInt(tampered.signature.slice(0, 2), 16) ^ 1;
   tampered.signature = `${flippedFirstByte.toString(16).padStart(2, '0')}${tampered.signature.slice(2)}`;
   assert.throws(
-    () => verifyHandleRecord(tampered, 'alice@handles.example', LOTUS_V2_REGTEST),
+    () => verifyHandleRecord(tampered, 'alice@handles.example', LOTUS_REGTEST),
     /signature verification/,
   );
 
   const mismatched = signedOpenHandleRecord({ handle: 'bob@handles.example' });
   assert.throws(
-    () => verifyHandleRecord(mismatched, 'alice@handles.example', LOTUS_V2_REGTEST),
+    () => verifyHandleRecord(mismatched, 'alice@handles.example', LOTUS_REGTEST),
     /different handle/,
   );
 
   const revoked = signedOpenHandleRecord({ status: 'revoked' });
   assert.throws(
-    () => verifyHandleRecord(revoked, 'alice@handles.example', LOTUS_V2_REGTEST),
+    () => verifyHandleRecord(revoked, 'alice@handles.example', LOTUS_REGTEST),
     /has been revoked/,
   );
 
@@ -179,7 +179,7 @@ test('rejects tampered signatures, mismatched handles, revoked tombstones, and l
     },
   });
   assert.throws(
-    () => verifyHandleRecord(legacyOnly, 'alice@handles.example', LOTUS_V2_REGTEST),
+    () => verifyHandleRecord(legacyOnly, 'alice@handles.example', LOTUS_REGTEST),
     /reusable payment code that Vase Web cannot pay/,
   );
 });
@@ -189,7 +189,7 @@ test('resolves bare @alice through configured directory API and federated handle
   const requestedUrls = [];
   const result = await resolveVaseHandle('@alice', {
     apiUrl: 'https://handles.example',
-    chain: LOTUS_V2_REGTEST,
+    chain: LOTUS_REGTEST,
     fetchImpl: async (url, options) => {
       requestedUrls.push(String(url));
       assert.equal(options.credentials, 'omit');
@@ -211,7 +211,7 @@ test('resolves bare @alice through configured directory API and federated handle
   const pinStore = new InMemoryOpenHandlePinStore();
   const federatedResult = await resolveVaseHandle('bob@federated.example', {
     apiUrl: 'https://handles.example',
-    chain: LOTUS_V2_REGTEST,
+    chain: LOTUS_REGTEST,
     pinStore,
     fetchImpl: async (url) => {
       const href = String(url);
@@ -243,7 +243,7 @@ test('resolves bare @alice through configured directory API and federated handle
   const rolledBackRecord = signedOpenHandleRecord({ handle: 'bob@federated.example', seq: 2 });
   await assert.rejects(
     resolveVaseHandle('bob@federated.example', {
-      chain: LOTUS_V2_REGTEST,
+      chain: LOTUS_REGTEST,
       pinStore,
       fetchImpl: async (url) => {
         const href = String(url);
@@ -266,7 +266,7 @@ test('resolves bare @alice through configured directory API and federated handle
   await assert.rejects(
     resolveVaseHandle('alice', {
       apiUrl: 'https://handles.example',
-      chain: LOTUS_V2_REGTEST,
+      chain: LOTUS_REGTEST,
       fetchImpl: async () => {
         throw new Error('offline');
       },
@@ -278,7 +278,7 @@ test('resolves bare @alice through configured directory API and federated handle
   await assert.rejects(
     resolveVaseHandle('@alice', {
       apiUrl: 'http://handles.example',
-      chain: LOTUS_V2_REGTEST,
+      chain: LOTUS_REGTEST,
       fetchImpl: async () => new Response('{}', { status: 200 }),
     }),
     /requires an HTTPS API URL/,

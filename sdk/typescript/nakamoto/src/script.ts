@@ -1598,7 +1598,7 @@ function digestFor(
   const spentOutput = machine.context.spent?.[inputIndex]
   if (algorithm !== 'legacy' && spentOutput === undefined) return null
   if (
-    algorithm === 'lotus' &&
+    algorithm === 'lotus-legacy' &&
     (machine.context.spent === undefined ||
       machine.context.spent.length !== tx.inputs.length)
   ) {
@@ -1608,18 +1608,19 @@ function digestFor(
   // of the whole script being executed (scriptPubKey, or the P2SH redeem
   // script) and the opcode index of the last CODESEPARATOR, defaulting to
   // 0xffffffff. The legacy subscript stays in scriptCode for other algorithms.
-  const lotus = algorithm === 'lotus'
+  const lotusLegacy = algorithm === 'lotus-legacy'
   const hashed = sighash(tx, inputIndex, chain, hashType, {
     algorithm,
     scriptCode,
     amount: spentOutput?.value,
     spent: machine.context.spent,
     commitUtxos: false,
-    executedScriptHash: lotus
+    executedScriptHash: lotusLegacy
       ? new Uint8Array(cryptoBackend.sha256d(machine.script))
       : undefined,
-    codeSeparatorPosition: lotus ? machine.codeSepOpcode : undefined,
-    replayProtection: chain.sighash.kind === 'lotus' && algorithm === 'forkid',
+    codeSeparatorPosition: lotusLegacy ? machine.codeSepOpcode : undefined,
+    replayProtection:
+      chain.sighash.kind === 'lotus-legacy' && algorithm === 'forkid',
   })
   if (!hashed.ok) return failure('script-signature', opcode)
   return hashed.value

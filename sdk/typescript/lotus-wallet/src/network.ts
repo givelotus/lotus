@@ -1,10 +1,10 @@
 /**
- * Lotus v2 network descriptors (`mainnet | testnet | regtest`), pure commitment
+ * Lotus network descriptors (`mainnet | testnet | regtest`), pure commitment
  * & payment output builders, BIP-32 HD key derivation (`m/44'/10605'/0'`), and
  * deterministic keyhash transaction sizing/signing.
  *
  * Zero `chains-registry` or CashWeb dependencies: callers inject or select a
- * `LotusV2ChainDescriptor`.
+ * `LotusChainDescriptor`.
  */
 
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
@@ -13,10 +13,10 @@ import { sha256 } from '@noble/hashes/sha256';
 import { sha512 } from '@noble/hashes/sha512';
 import { bytesToHex, concatBytes, hexToBytes, randomBytes, utf8ToBytes } from '@noble/hashes/utils';
 
-export type LotusV2Network = 'mainnet' | 'testnet' | 'regtest';
+export type LotusNetwork = 'mainnet' | 'testnet' | 'regtest';
 
-export interface LotusV2ChainDescriptor {
-  readonly network: LotusV2Network;
+export interface LotusChainDescriptor {
+  readonly network: LotusNetwork;
   readonly chainIdentifier: string;
   readonly caip2: string;
   readonly hrp: 'xpi' | 'txpi' | 'rxpi';
@@ -26,7 +26,7 @@ export interface LotusV2ChainDescriptor {
   readonly decimals: number;
 }
 
-export const LOTUS_V2_MAINNET: LotusV2ChainDescriptor = Object.freeze({
+export const LOTUS_MAINNET: LotusChainDescriptor = Object.freeze({
   network: 'mainnet',
   chainIdentifier: 'lotus-mainnet',
   caip2: 'bip122:000000000abc0cde58ee7e919d3d4de1',
@@ -37,7 +37,7 @@ export const LOTUS_V2_MAINNET: LotusV2ChainDescriptor = Object.freeze({
   decimals: 6,
 });
 
-export const LOTUS_V2_TESTNET: LotusV2ChainDescriptor = Object.freeze({
+export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
   network: 'testnet',
   chainIdentifier: 'lotus-testnet',
   caip2: 'bip122:00000000080a6c9633aae9d24b9acda1',
@@ -48,7 +48,7 @@ export const LOTUS_V2_TESTNET: LotusV2ChainDescriptor = Object.freeze({
   decimals: 6,
 });
 
-export const LOTUS_V2_REGTEST: LotusV2ChainDescriptor = Object.freeze({
+export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
   network: 'regtest',
   chainIdentifier: 'lotus-regtest',
   caip2: 'bip122:b585aa892e1c53863bcb5810074a187f',
@@ -59,39 +59,39 @@ export const LOTUS_V2_REGTEST: LotusV2ChainDescriptor = Object.freeze({
   decimals: 6,
 });
 
-export class LotusV2UnsupportedNetworkError extends Error {
+export class LotusUnsupportedNetworkError extends Error {
   constructor(readonly requested: string) {
     super(`Lotus native transactions are unavailable on ${JSON.stringify(requested)}`);
-    this.name = 'LotusV2UnsupportedNetworkError';
+    this.name = 'LotusUnsupportedNetworkError';
   }
 }
 
-export function lotusV2DescriptorForNetwork(network: LotusV2Network): LotusV2ChainDescriptor {
+export function lotusDescriptorForNetwork(network: LotusNetwork): LotusChainDescriptor {
   switch (network) {
     case 'mainnet':
-      return LOTUS_V2_MAINNET;
+      return LOTUS_MAINNET;
     case 'testnet':
-      return LOTUS_V2_TESTNET;
+      return LOTUS_TESTNET;
     case 'regtest':
-      return LOTUS_V2_REGTEST;
+      return LOTUS_REGTEST;
     default:
-      throw new LotusV2UnsupportedNetworkError(String(network));
+      throw new LotusUnsupportedNetworkError(String(network));
   }
 }
 
-export function validateChainDescriptor(descriptor: LotusV2ChainDescriptor): LotusV2ChainDescriptor {
+export function validateChainDescriptor(descriptor: LotusChainDescriptor): LotusChainDescriptor {
   if (!descriptor || typeof descriptor !== 'object') {
-    throw new LotusV2UnsupportedNetworkError('undefined');
+    throw new LotusUnsupportedNetworkError('undefined');
   }
   if (
     descriptor.network !== 'mainnet' &&
     descriptor.network !== 'testnet' &&
     descriptor.network !== 'regtest'
   ) {
-    throw new LotusV2UnsupportedNetworkError(String((descriptor as { network?: unknown }).network));
+    throw new LotusUnsupportedNetworkError(String((descriptor as { network?: unknown }).network));
   }
   if (!descriptor.chainIdentifier || descriptor.chainIdentifier.trim().length === 0) {
-    throw new Error('LotusV2ChainDescriptor.chainIdentifier must be non-empty');
+    throw new Error('LotusChainDescriptor.chainIdentifier must be non-empty');
   }
   return descriptor;
 }
@@ -144,7 +144,7 @@ export function lotusPaymentOutputs(params: {
 // BIP-32 HD derivation (m/44'/10605'/0'/branch/index) on @noble/curves + @noble/hashes
 // ---------------------------------------------------------------------------
 
-export const LOTUS_V2_ACCOUNT_PATH = "m/44'/10605'/0'";
+export const LOTUS_ACCOUNT_PATH = "m/44'/10605'/0'";
 const HARDENED_OFFSET = 0x80000000;
 const SECP256K1_N = secp256k1.CURVE.n;
 
@@ -221,12 +221,12 @@ export interface DerivedLotusKey {
 }
 
 /**
- * Derives a Lotus v2 keypair and deterministic destination (`m/44'/10605'/0'/branch/index`).
+ * Derives a Lotus keypair and deterministic destination (`m/44'/10605'/0'/branch/index`).
  * The branch root is `SHA256("lotus/v2/keyhash" || chainId || xOnlyPubkey)` and the
  * address is `<hrp>1<rootHex>` unless an external address encoder is supplied.
  */
 export function deriveLotusKey(
-  descriptor: LotusV2ChainDescriptor,
+  descriptor: LotusChainDescriptor,
   masterSeed: Uint8Array,
   branch: 0 | 1,
   index: number,
@@ -268,7 +268,7 @@ export function deriveLotusKey(
  * Derives the wallet's lead receive address (`m/44'/10605'/0'/0/0`) for `descriptor`.
  */
 export function deriveLotusLeadReceiveAddress(
-  descriptor: LotusV2ChainDescriptor,
+  descriptor: LotusChainDescriptor,
   masterSeed: Uint8Array,
   encodeAddress?: (xOnlyPubkey: Uint8Array, rootHex: string) => string,
 ): { readonly address: string; readonly root: string; readonly xOnlyPubkey: Uint8Array } {
@@ -300,8 +300,8 @@ export interface SignedNativeTransaction {
   readonly size: number;
 }
 
-export type LotusV2TransactionSigner = (params: {
-  readonly descriptor: LotusV2ChainDescriptor;
+export type LotusTransactionSigner = (params: {
+  readonly descriptor: LotusChainDescriptor;
   readonly inputs: readonly KeyhashSpend[];
   readonly outputs: readonly LotusOutputSpec[];
 }) => SignedNativeTransaction;
@@ -331,7 +331,7 @@ export function keyhashTransactionSize(
  * Default pure-TS BIP-340 Schnorr transaction signer producing deterministic
  * `txid` / `txhash` / `raw` bytes when callers do not inject a custom nakamoto signer.
  */
-export const defaultLotusV2TransactionSigner: LotusV2TransactionSigner = ({
+export const defaultLotusTransactionSigner: LotusTransactionSigner = ({
   descriptor,
   inputs,
   outputs,

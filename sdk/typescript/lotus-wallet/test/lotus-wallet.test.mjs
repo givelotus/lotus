@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   assertValidWalletAdapter,
-  isLotusV2WalletAdapter,
+  isLotusWalletAdapter,
 } from '@givelotus/wallet-core';
 import {
   DEFAULT_NATIVE_LOCK_PREFIX,
@@ -10,16 +10,16 @@ import {
   deriveLotusLeadReceiveAddress,
   describeWalletFailure,
   fromOptionBChronikClient,
-  LOTUS_V2_MAINNET,
-  LOTUS_V2_REGTEST,
-  LOTUS_V2_TESTNET,
+  LOTUS_MAINNET,
+  LOTUS_REGTEST,
+  LOTUS_TESTNET,
   lotusCommitmentOutput,
   lotusPaymentOutputs,
-  LotusV2BroadcastRefused,
-  LotusV2SnapshotExpired,
-  lotusV2StoreKey,
-  LotusV2Wallet,
-  memoryLotusV2WalletStore,
+  LotusBroadcastRefused,
+  LotusSnapshotExpired,
+  lotusStoreKey,
+  LotusWallet,
+  memoryLotusWalletStore,
   NativeFeeExceededError,
   NativeTransactionRefusedError,
 } from '../dist/index.js';
@@ -62,7 +62,7 @@ function makeMockChronik(initialUtxosByRoot = {}) {
       if (refuseNext !== null) {
         const r = refuseNext;
         refuseNext = null;
-        throw new LotusV2BroadcastRefused(r);
+        throw new LotusBroadcastRefused(r);
       }
       broadcasts.push(rawHex);
     },
@@ -73,7 +73,7 @@ test('ChainWalletAdapter conformance, brand-neutral keys, and pure commitment ou
   assert.equal(DEFAULT_WALLET_STORAGE_PREFIX.startsWith('givelotus:'), true);
   assert.equal(DEFAULT_NATIVE_LOCK_PREFIX.startsWith('givelotus:'), true);
   assert.equal(
-    lotusV2StoreKey({ chainIdentifier: 'lotus-mainnet', leadAddress: 'xpi1abc' }).startsWith(
+    lotusStoreKey({ chainIdentifier: 'lotus-mainnet', leadAddress: 'xpi1abc' }).startsWith(
       'givelotus:lotus-wallet:v1:',
     ),
     true,
@@ -94,28 +94,28 @@ test('ChainWalletAdapter conformance, brand-neutral keys, and pure commitment ou
   assert.equal(paymentOuts.length, 2);
   assert.equal(paymentOuts[1].kind, 'burn');
 
-  const leadMain = deriveLotusLeadReceiveAddress(LOTUS_V2_MAINNET, SEED);
-  const leadTest = deriveLotusLeadReceiveAddress(LOTUS_V2_TESTNET, SEED);
-  const leadReg = deriveLotusLeadReceiveAddress(LOTUS_V2_REGTEST, SEED);
+  const leadMain = deriveLotusLeadReceiveAddress(LOTUS_MAINNET, SEED);
+  const leadTest = deriveLotusLeadReceiveAddress(LOTUS_TESTNET, SEED);
+  const leadReg = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
   assert.ok(leadMain.address.startsWith('xpi1'));
   assert.ok(leadTest.address.startsWith('txpi1'));
   assert.ok(leadReg.address.startsWith('rxpi1'));
 
   const chronik = makeMockChronik();
-  const wallet = new LotusV2Wallet({
-    descriptor: LOTUS_V2_REGTEST,
+  const wallet = new LotusWallet({
+    descriptor: LOTUS_REGTEST,
     masterSeed: SEED,
     chronik,
   });
   assert.equal(wallet.family, 'bitcoin');
-  assert.equal(wallet.kind, 'lotus-v2');
-  assert.equal(isLotusV2WalletAdapter(wallet), true);
+  assert.equal(wallet.kind, 'lotus');
+  assert.equal(isLotusWalletAdapter(wallet), true);
   assert.doesNotThrow(() => assertValidWalletAdapter(wallet));
   wallet.dispose();
 });
 
 test('Unconfirmed change chaining (PendingChangeOutput) across consecutive sends', async () => {
-  const lead = deriveLotusLeadReceiveAddress(LOTUS_V2_REGTEST, SEED);
+  const lead = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
   const chronik = makeMockChronik({
     [lead.root]: [
       { txid: '11'.repeat(32), outIdx: 0, value: 100_000n, height: 10, coinbase: false },
@@ -123,8 +123,8 @@ test('Unconfirmed change chaining (PendingChangeOutput) across consecutive sends
   });
 
   const events = [];
-  const wallet = new LotusV2Wallet({
-    descriptor: LOTUS_V2_REGTEST,
+  const wallet = new LotusWallet({
+    descriptor: LOTUS_REGTEST,
     masterSeed: SEED,
     chronik,
   });
@@ -158,15 +158,15 @@ test('Unconfirmed change chaining (PendingChangeOutput) across consecutive sends
 });
 
 test('broadcastMode: external, markExternallySubmitted, releaseIfUnknown, expectedFee, and refusal rollback', async () => {
-  const lead = deriveLotusLeadReceiveAddress(LOTUS_V2_REGTEST, SEED);
+  const lead = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
   const chronik = makeMockChronik({
     [lead.root]: [
       { txid: '22'.repeat(32), outIdx: 0, value: 50_000n, height: 10, coinbase: false },
     ],
   });
-  const store = memoryLotusV2WalletStore();
-  const wallet = new LotusV2Wallet({
-    descriptor: LOTUS_V2_REGTEST,
+  const store = memoryLotusWalletStore();
+  const wallet = new LotusWallet({
+    descriptor: LOTUS_REGTEST,
     masterSeed: SEED,
     chronik,
     store,
@@ -220,10 +220,10 @@ test('ExternalCoinRecord + ExternalInputKeyResolver + storageExtension + Option-
   const chronik = makeMockChronik();
   let resolverCalls = 0;
   let loadedExtra;
-  const store = memoryLotusV2WalletStore();
+  const store = memoryLotusWalletStore();
 
-  const wallet = new LotusV2Wallet({
-    descriptor: LOTUS_V2_REGTEST,
+  const wallet = new LotusWallet({
+    descriptor: LOTUS_REGTEST,
     masterSeed: SEED,
     chronik,
     store,
@@ -256,8 +256,8 @@ test('ExternalCoinRecord + ExternalInputKeyResolver + storageExtension + Option-
   assert.equal(resolverCalls, 1);
 
   // Reload from same store to verify storageExtension round-trip
-  const wallet2 = new LotusV2Wallet({
-    descriptor: LOTUS_V2_REGTEST,
+  const wallet2 = new LotusWallet({
+    descriptor: LOTUS_REGTEST,
     masterSeed: SEED,
     chronik,
     store,
@@ -289,8 +289,8 @@ test('ExternalCoinRecord + ExternalInputKeyResolver + storageExtension + Option-
       throw e;
     },
   });
-  await assert.rejects(() => adapted.broadcast('00'), LotusV2BroadcastRefused);
-  await assert.rejects(() => adapted.tipHeight(), LotusV2SnapshotExpired);
+  await assert.rejects(() => adapted.broadcast('00'), LotusBroadcastRefused);
+  await assert.rejects(() => adapted.tipHeight(), LotusSnapshotExpired);
   assert.equal(await adapted.transactionState('aa'.repeat(32)), 'confirmed');
 
   wallet.dispose();

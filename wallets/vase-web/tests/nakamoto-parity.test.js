@@ -4,21 +4,21 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { privateKeyFromSecretBytes, signingKey } from '@givelotus/nakamoto';
 import {
-  LOTUS_V2_MAX_MONEY, LOTUS_V2_REGTEST,
-  decodeLotusV2Transaction,
-  encodeLotusV2Transaction,
-  lotusV2KeyhashTemplate,
-  lotusV2SignatureMessage,
-  lotusV2TemplatePaymentSize,
-  signLotusV2Transaction,
-} from '@givelotus/nakamoto/lotus-v2';
+  LOTUS_MAX_MONEY, LOTUS_REGTEST,
+  decodeLotusTransaction,
+  encodeLotusTransaction,
+  lotusKeyhashTemplate,
+  lotusSignatureMessage,
+  lotusTemplatePaymentSize,
+  signLotusTransaction,
+} from '@givelotus/nakamoto/lotus';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { regtestProfile } from '../src/connect-check.js';
 import { profile } from '../src/profile.js';
 import { parseLiveAmount } from '../src/live-amount.js';
 
 test('the shared payment amount parser matches the Nakamoto per-amount limit', () => {
-  assert.equal(parseLiveAmount('4611686018427.387904'), LOTUS_V2_MAX_MONEY);
+  assert.equal(parseLiveAmount('4611686018427.387904'), LOTUS_MAX_MONEY);
   assert.throws(() => parseLiveAmount('4611686018427.387905'), /within the Lotus limit/);
   assert.throws(() => parseLiveAmount('100000000000000.123456'), /up to six decimal places/);
 });
@@ -28,12 +28,12 @@ test('Nakamoto matches the selected Lotus registry byte-for-byte', () => {
   const profileId = registry.active_profiles.regtest;
   const p = registry.profiles[profileId];
   assert.deepEqual(regtestProfile, p);
-  assert.equal(LOTUS_V2_REGTEST.genesisHash, p.genesis_chronik_hex);
-  const genesisRpcHex = bytesToHex(hexToBytes(LOTUS_V2_REGTEST.genesisHash).reverse());
+  assert.equal(LOTUS_REGTEST.genesisHash, p.genesis_chronik_hex);
+  const genesisRpcHex = bytesToHex(hexToBytes(LOTUS_REGTEST.genesisHash).reverse());
   assert.equal(genesisRpcHex, p.genesis_rpc_hex);
   assert.equal(`bip122:${genesisRpcHex.slice(0, 32)}`, p.caip2);
-  assert.equal(LOTUS_V2_REGTEST.chainId, p.signing_chain_id_hex);
-  assert.equal(LOTUS_V2_REGTEST.address.hrp, p.native_address_hrp);
+  assert.equal(LOTUS_REGTEST.chainId, p.signing_chain_id_hex);
+  assert.equal(LOTUS_REGTEST.address.hrp, p.native_address_hrp);
 });
 
 const file = new URL('../../../sdk/fixtures/vase-v2-regtest/v2_transactions.json', import.meta.url);
@@ -47,7 +47,7 @@ function output(value, root) {
 for (const vector of JSON.parse(data).scenarios) {
   test(`Nakamoto signing reproduces the Dart fixture for ${vector.name}`, () => {
     // The non-regtest vector overrides the descriptor solely to test domain separation.
-    const chain = vector.name.endsWith(', regtest') ? LOTUS_V2_REGTEST : { ...LOTUS_V2_REGTEST, chainId: vector.chain_id };
+    const chain = vector.name.endsWith(', regtest') ? LOTUS_REGTEST : { ...LOTUS_REGTEST, chainId: vector.chain_id };
     assert.equal(chain.chainId, vector.chain_id);
     const lockWord = BigInt(vector.lock);
     const inputs = vector.inputs.map((input) => {
@@ -60,25 +60,25 @@ for (const vector of JSON.parse(data).scenarios) {
         prevTxid: hexToBytes(input.prev_txid),
         prevIndex: input.prev_index,
         coin: output(input.value, input.coin_root),
-        template: lotusV2KeyhashTemplate(signer.value.publicKey),
+        template: lotusKeyhashTemplate(signer.value.publicKey),
         signer: signer.value,
       };
     });
     const outputs = vector.outputs.map((item) => output(item.value, item.root));
-    const signed = signLotusV2Transaction({
+    const signed = signLotusTransaction({
       chain, inputs, outputs, lock: { kind: Number(lockWord & 255n), value: lockWord >> 8n },
     });
     const coins = inputs.map(({ coin }) => coin);
-    const digests = inputs.map((_, inputIndex) => bytesToHex(lotusV2SignatureMessage(
+    const digests = inputs.map((_, inputIndex) => bytesToHex(lotusSignatureMessage(
       chain, signed.transaction, coins, { inputIndex, witnessIndex: 0, mode: 0 },
     )));
     assert.deepEqual(digests, vector.digests);
     assert.equal(bytesToHex(signed.raw), vector.wire);
     assert.equal(bytesToHex(signed.txid), vector.txid);
     assert.equal(bytesToHex(signed.txhash), vector.txhash);
-    assert.equal(bytesToHex(encodeLotusV2Transaction(chain, decodeLotusV2Transaction(chain, signed.raw))), vector.wire);
-    assert.equal(lotusV2TemplatePaymentSize(inputs[0].template, inputs.length, outputs.length), signed.raw.length);
-    if (chain.chainId === LOTUS_V2_REGTEST.chainId) {
+    assert.equal(bytesToHex(encodeLotusTransaction(chain, decodeLotusTransaction(chain, signed.raw))), vector.wire);
+    assert.equal(lotusTemplatePaymentSize(inputs[0].template, inputs.length, outputs.length), signed.raw.length);
+    if (chain.chainId === LOTUS_REGTEST.chainId) {
       assert.equal(signed.raw.length, profile.observed_payment.bytes);
     }
     const valueIn = coins.reduce((sum, coin) => sum + coin.value, 0n);

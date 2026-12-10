@@ -131,11 +131,11 @@ export function chain(
     | 'proxyFamily'
     | 'allowedProxyCapabilities'
     | 'identityProbes'
-    | 'lotusNetChar'
+    | 'lotusLegacyNetChar'
     | 'merkleOddRule'
   > & {
     readonly protocolId?: string
-    readonly lotusNetChar?: ChainDescriptor['lotusNetChar']
+    readonly lotusLegacyNetChar?: ChainDescriptor['lotusLegacyNetChar']
     readonly merkleOddRule?: ChainDescriptor['merkleOddRule']
   },
 ): ChainDescriptor {
@@ -143,7 +143,7 @@ export function chain(
   return Object.freeze({
     ...fields,
     format: 'bitcoin' as const,
-    lotusNetChar: fields.lotusNetChar ?? null,
+    lotusLegacyNetChar: fields.lotusLegacyNetChar ?? null,
     merkleOddRule: fields.merkleOddRule ?? 'duplicate-last',
     protocolId,
     proxyFamily: 'bitcoin' as const,

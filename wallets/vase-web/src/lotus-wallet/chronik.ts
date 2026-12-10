@@ -17,32 +17,32 @@ import {
   type LotusSnapshot,
 } from "@givelotus/chronik-client";
 import {
-  LotusV2BroadcastRefused,
-  LotusV2SnapshotExpired,
-  type LotusCoinReader as LotusV2CoinReader,
-  type LotusIndexedCoin as LotusV2IndexedCoin,
-  type LotusWalletSnapshot as LotusV2WalletSnapshot,
+  LotusBroadcastRefused,
+  LotusSnapshotExpired,
+  type LotusCoinReader,
+  type LotusIndexedCoin,
+  type LotusWalletSnapshot,
 } from "@givelotus/lotus-wallet";
-import { LOTUS_V2_MAX_MONEY } from "@givelotus/nakamoto/lotus-v2";
+import { LOTUS_MAX_MONEY } from "@givelotus/nakamoto/lotus";
 
 import { legacyChronikTxid } from "./network";
 
 export {
-  LotusV2BroadcastRefused,
-  LotusV2SnapshotExpired,
-  type LotusV2CoinReader,
-  type LotusV2IndexedCoin,
+  LotusBroadcastRefused,
+  LotusSnapshotExpired,
+  type LotusCoinReader,
+  type LotusIndexedCoin,
 };
 
-export interface LotusV2Indexer extends LotusV2CoinReader {
+export interface LotusIndexer extends LotusCoinReader {
   /** Bind independent confirmed-coin queries to the same native index view. */
   readSnapshot?(
     checkpoint: { readonly height: number; readonly hash: string },
     signal?: AbortSignal
-  ): Promise<LotusV2WalletSnapshot>;
+  ): Promise<LotusWalletSnapshot>;
   /** `confirmed` when mined, `pending` while in the mempool, `unknown` when the node lacks it. */
   transactionState(txid: string): Promise<"confirmed" | "pending" | "unknown">;
-  /** Throws {@link LotusV2BroadcastRefused} when the node says no; any other error is unknown. */
+  /** Throws {@link LotusBroadcastRefused} when the node says no; any other error is unknown. */
   broadcast(rawHex: string): Promise<void>;
   /** Hash of the block at `height`, in the node's display order. */
   blockHash(height: number): Promise<string>;
@@ -71,13 +71,13 @@ function safeHeight(value: bigint): number {
   return num;
 }
 
-export function chronikLotusV2Indexer(params: {
+export function chronikLotusIndexer(params: {
   /** Chronik base URL, without a trailing slash. */
   readonly url: string;
   readonly fetch?: typeof fetch;
   /** Pin native read routes when the selected deployment provides them. */
   readonly nativeRead?: NativeReadProfile;
-}): LotusV2Indexer {
+}): LotusIndexer {
   const base = params.url.replace(/\/+$/, "");
   const doFetch = params.fetch ?? fetch;
   const chronik = new ChronikClient({ baseUrl: base, fetch: doFetch });
@@ -124,7 +124,7 @@ export function chronikLotusV2Indexer(params: {
 
   const rethrowSnapshot = (error: unknown): never => {
     if (error instanceof ChronikStaleSnapshotError) {
-      throw new LotusV2SnapshotExpired();
+      throw new LotusSnapshotExpired();
     }
     throw error;
   };
@@ -191,7 +191,7 @@ export function chronikLotusV2Indexer(params: {
     unspentOnly: boolean,
     viewHeight: bigint,
     outpoints: Set<string>
-  ): LotusV2IndexedCoin | null => {
+  ): LotusIndexedCoin | null => {
     if (
       (unspentOnly && record.spend !== undefined) ||
       record.flags !== 0 ||
@@ -214,7 +214,7 @@ export function chronikLotusV2Indexer(params: {
       record.outIdx < 0 ||
       record.outIdx > 0xffff_ffff ||
       record.value < 0n ||
-      record.value > LOTUS_V2_MAX_MONEY ||
+      record.value > LOTUS_MAX_MONEY ||
       !record.creation ||
       record.creation.height < 0n ||
       record.creation.height > viewHeight ||
@@ -225,7 +225,7 @@ export function chronikLotusV2Indexer(params: {
       throw new Error("Lotus Chronik returned an invalid or duplicate wallet output");
     }
     outpoints.add(key);
-    let spentBy: LotusV2IndexedCoin["spentBy"];
+    let spentBy: LotusIndexedCoin["spentBy"];
     if (record.spend !== undefined) {
       const spending = record.spend.transaction;
       if (
@@ -254,7 +254,7 @@ export function chronikLotusV2Indexer(params: {
     unspentOnly: boolean,
     snapshot?: Snapshot
   ) => {
-    const coins: LotusV2IndexedCoin[] = [];
+    const coins: LotusIndexedCoin[] = [];
     const outpoints = new Set<string>();
     for await (const page of nativePages(kind, root, 100, snapshot)) {
       for (const { record } of page.items) {
@@ -306,13 +306,13 @@ export function chronikLotusV2Indexer(params: {
       return cacheBlockTimestamp(height, parseUnixSeconds(block?.blockInfo?.timestamp));
     } catch (error) {
       if (error instanceof ChronikStaleSnapshotError) {
-        throw new LotusV2SnapshotExpired();
+        throw new LotusSnapshotExpired();
       }
-      if (error instanceof LotusV2SnapshotExpired) throw error;
+      if (error instanceof LotusSnapshotExpired) throw error;
       return undefined;
     }
   };
-  const nativeCoins = (snapshot?: Snapshot): Omit<LotusV2CoinReader, "tipHeight"> => ({
+  const nativeCoins = (snapshot?: Snapshot): Omit<LotusCoinReader, "tipHeight"> => ({
     listUnspent: (root) => listNative("utxos", root, true, snapshot),
     listOutputs: (root) => listNative("outputs", root, false, snapshot),
     async hasHistory(root) {
@@ -353,7 +353,7 @@ export function chronikLotusV2Indexer(params: {
   const rpcBlockHash = (id: string) =>
     profile?.rpcOrder === "reverse-native" ? legacyChronikTxid(id) : id;
 
-  const legacyTransactionState: LotusV2Indexer["transactionState"] = async (txid) => {
+  const legacyTransactionState: LotusIndexer["transactionState"] = async (txid) => {
     try {
       const tx = await chronik.tx(legacyChronikTxid(txid));
       return tx.block === undefined ? "pending" : "confirmed";
@@ -394,7 +394,7 @@ export function chronikLotusV2Indexer(params: {
       return true;
     } catch (error) {
       if (error instanceof ChronikStaleSnapshotError) {
-        throw new LotusV2SnapshotExpired();
+        throw new LotusSnapshotExpired();
       }
       if (error instanceof ChronikHttpError && error.status === 404) {
         if (error.code !== "not_in_covered_chain") {
@@ -417,7 +417,7 @@ export function chronikLotusV2Indexer(params: {
         | { error?: { code?: unknown }; code?: unknown }
         | undefined;
       if (body?.error?.code === "stale_snapshot" || body?.code === "stale_snapshot") {
-        throw new LotusV2SnapshotExpired("Lotus Chronik snapshot expired");
+        throw new LotusSnapshotExpired("Lotus Chronik snapshot expired");
       }
     }
     return response;
@@ -427,7 +427,7 @@ export function chronikLotusV2Indexer(params: {
     paymentCodeApi: { base, fetcher: paymentCodeFetcher },
     ...nativeCoins(),
     ...(profile && {
-      async readSnapshot(checkpoint, signal): Promise<LotusV2WalletSnapshot> {
+      async readSnapshot(checkpoint, signal): Promise<LotusWalletSnapshot> {
         const block = await nativeBlock(checkpoint.height, signal);
         const blockHash = rpcBlockHash(block.summary.blockId);
         if (blockHash !== checkpoint.hash) {
@@ -459,11 +459,11 @@ export function chronikLotusV2Indexer(params: {
         await chronik.broadcastTx(rawHex);
       } catch (error) {
         if (error instanceof ChronikBroadcastRefusedError) {
-          throw new LotusV2BroadcastRefused(error.message);
+          throw new LotusBroadcastRefused(error.message);
         }
         const message = error instanceof Error ? error.message : String(error);
         const refused = /: 400: (.*)$/s.exec(message);
-        if (refused) throw new LotusV2BroadcastRefused(refused[1]);
+        if (refused) throw new LotusBroadcastRefused(refused[1]);
         throw error;
       }
     },

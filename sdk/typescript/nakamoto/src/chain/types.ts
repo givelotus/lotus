@@ -36,7 +36,7 @@ export type SighashFamily =
       readonly commitUtxos: boolean
       readonly source: string
     }
-  | { readonly kind: 'lotus'; readonly source: string }
+  | { readonly kind: 'lotus-legacy'; readonly source: string }
   | { readonly kind: 'unpinned'; readonly reason: string }
 
 export type HeaderShape =
@@ -48,7 +48,7 @@ export type HeaderShape =
       readonly source: string
     }
 
-export type LotusNetChar = '_' | 'T' | 'R'
+export type LotusLegacyNetChar = '_' | 'T' | 'R'
 export type MerkleOddRule = 'duplicate-last' | 'pad-zero'
 
 /**
@@ -133,7 +133,7 @@ export interface ChainIdentity {
  * hash, signature message, address layout and Merkle rule change together,
  * so they are not independent fields of one descriptor.
  */
-export type ChainFormat = 'bitcoin' | 'lotus-v2'
+export type ChainFormat = 'bitcoin' | 'lotus'
 
 /** A Bitcoin-format chain (BTC, BCH, XEC, XPI v1, DOGE, LTC). */
 export interface ChainDescriptor extends ChainIdentity {
@@ -152,9 +152,9 @@ export interface ChainDescriptor extends ChainIdentity {
    * the prefix with a flag and this library will not pick one.
    */
   readonly cashaddrPrefix: string | null
-  /** Lotus network character following the `lotus` token (`_`, `T`, `R`), or null. */
-  readonly lotusNetChar: LotusNetChar | null
-  /** Odd-level merkle partner rule (`duplicate-last` on Bitcoin-like chains, `pad-zero` on Lotus). */
+  /** Lotus Legacy (v1) network character following the `lotus` token (`_`, `T`, `R`), or null. */
+  readonly lotusLegacyNetChar: LotusLegacyNetChar | null
+  /** Odd-level merkle partner rule (`duplicate-last` on Bitcoin-like chains, `pad-zero` on Lotus Legacy). */
   readonly merkleOddRule: MerkleOddRule
   readonly p2pMagic: number
   readonly p2pPort: number
@@ -172,12 +172,12 @@ export interface ChainDescriptor extends ChainIdentity {
 }
 
 /**
- * A Lotus v2 network (native version-7 transactions). Each field is a
- * capability read by `src/lotus-v2/`; the values are spec facts with their
+ * A Lotus network (native version-7 transactions). Each field is a
+ * capability read by `src/lotus/`; the values are spec facts with their
  * source in `sources`.
  */
-export interface LotusV2ChainDescriptor extends ChainIdentity {
-  readonly format: 'lotus-v2'
+export interface LotusChainDescriptor extends ChainIdentity {
+  readonly format: 'lotus'
   /** 32-byte ChainID, hex in digest order. Committed in every TxID, TxHash and signature message. */
   readonly chainId: string
   /** 32-byte genesis block hash as reported by Chronik (digest byte order). */
@@ -196,7 +196,7 @@ export interface LotusV2ChainDescriptor extends ChainIdentity {
   }
   /** addresses.md typed addresses: hrp, 40-bit checksum constant, accepted type selectors. */
   readonly address: {
-    readonly kind: 'lotus-v2-typed'
+    readonly kind: 'lotus-typed'
     readonly hrp: string
     readonly checksumConstant: bigint
     readonly types: readonly (0 | 1)[]
@@ -209,7 +209,7 @@ export interface LotusV2ChainDescriptor extends ChainIdentity {
 }
 
 /** Every descriptor nakamoto defines, discriminated by `format`. */
-export type AnyChainDescriptor = ChainDescriptor | LotusV2ChainDescriptor
+export type AnyChainDescriptor = ChainDescriptor | LotusChainDescriptor
 
 export interface UnknownChainError {
   readonly code: 'unknown-chain'

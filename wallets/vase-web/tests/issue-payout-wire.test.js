@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  LOTUS_V2_REGTEST, LOTUS_V2_NO_LOCK, decodeLotusV2Address, encodeLotusV2Address,
-  encodeLotusV2Transaction, lotusV2TransactionIdentities,
-} from '@givelotus/nakamoto/lotus-v2'
+  LOTUS_REGTEST, LOTUS_NO_LOCK, decodeLotusAddress, encodeLotusAddress,
+  encodeLotusTransaction, lotusTransactionIdentities,
+} from '@givelotus/nakamoto/lotus'
 import review from '../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
 import networkProfiles from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' }
 import vectors from '../../../sdk/fixtures/vase-v2-regtest/lotus_v2_address.json' with { type: 'json' }
@@ -11,13 +11,13 @@ import { parseLiveRecipient } from '../src/live-payment.js'
 import { qualifiedHostedPaymentChain } from '../src/payment-chain.js'
 import { decodeIssuePayout, hostedPayoutInspector, inspectIssuePayout } from '../scripts/issue-payout-wire.mjs'
 
-const address = byte => encodeLotusV2Address(LOTUS_V2_REGTEST, 1, new Uint8Array(32).fill(byte))
+const address = byte => encodeLotusAddress(LOTUS_REGTEST, 1, new Uint8Array(32).fill(byte))
 const alice = address(1)
 const bob = address(2)
 const change = address(3)
 const amount = 1_250_000n
 const output = (address, value = amount) => ({
-  value, branches: [decodeLotusV2Address(LOTUS_V2_REGTEST, address).value.root], paths: [[0]],
+  value, branches: [decodeLotusAddress(LOTUS_REGTEST, address).value.root], paths: [[0]],
 })
 
 test('hosted inspection selects the qualified signing domain and native hash order', () => {
@@ -44,13 +44,13 @@ test('hosted inspection selects the qualified signing domain and native hash ord
   assert.equal(parseLiveRecipient(alice.toUpperCase()), alice)
   assert.equal(chain.chainId, proposed.signing_chain_id_hex)
   assert.ok(Object.isFrozen(chain) && Object.isFrozen(chain.address))
-  const recipient = encodeLotusV2Address(chain, 1, new Uint8Array(32).fill(1))
-  const changeAddress = encodeLotusV2Address(chain, 1, new Uint8Array(32).fill(2))
-  const destination = decodeLotusV2Address(chain, recipient).value.root
+  const recipient = encodeLotusAddress(chain, 1, new Uint8Array(32).fill(1))
+  const changeAddress = encodeLotusAddress(chain, 1, new Uint8Array(32).fill(2))
+  const destination = decodeLotusAddress(chain, recipient).value.root
   const output = { value: amount, branches: [destination], paths: [[0]] }
   const signedHex = wire([output])
   const transaction = inspector.decodeIssuePayout(signedHex)
-  const { txid: expected } = lotusV2TransactionIdentities(chain, transaction.tx)
+  const { txid: expected } = lotusTransactionIdentities(chain, transaction.tx)
   const txid = Buffer.from(expected).toString('hex')
   assert.equal(transaction.txid, txid)
   assert.equal(transaction.rpcTxid, txid)
@@ -64,8 +64,8 @@ test('hosted inspection selects the qualified signing domain and native hash ord
 })
 
 function wire(outputs) {
-  return Buffer.from(encodeLotusV2Transaction(LOTUS_V2_REGTEST, {
-    lock: LOTUS_V2_NO_LOCK,
+  return Buffer.from(encodeLotusTransaction(LOTUS_REGTEST, {
+    lock: LOTUS_NO_LOCK,
     inputs: [{ kind: 'spend', prevTxid: new Uint8Array(32).fill(8), prevIndex: 0, sequence: 0xffffffff,
       pathIndex: 0, witnesses: [{ script: Uint8Array.of(0x51), siblings: [], arguments: [] }] }],
     outputs,
@@ -88,13 +88,13 @@ test('the wire matcher requires every output to be an exact recipient or the sin
   assert.throws(() => inspectIssuePayout(wire([conditional, output(bob)]), change), /plain native address/)
 })
 
-test('qualifiedHostedPaymentChain maps canonical lotus-public-testnet-2 to the frozen SDK protocolId', () => {
+test('qualifiedHostedPaymentChain preserves canonical lotus-public-testnet-2 protocolId', () => {
   const id = 'lotus-public-testnet-2'
   const expectedProfile = networkProfiles.profiles[id]
   assert.ok(expectedProfile, 'Expected lotus-public-testnet-2 in docs/lotus/network-profiles/v1.json')
   const { chain, profile } = qualifiedHostedPaymentChain(id, expectedProfile.block_1_rpc_hex, networkProfiles)
   assert.equal(profile.signing_chain_id_hex, expectedProfile.signing_chain_id_hex)
-  assert.equal(chain.protocolId, 'lotus-v2-public-testnet-2')
+  assert.equal(chain.protocolId, 'lotus-public-testnet-2')
   assert.equal(chain.chainId, expectedProfile.signing_chain_id_hex)
   assert.equal(chain.address.hrp, 'txpi')
   assert.ok(Object.isFrozen(chain))
