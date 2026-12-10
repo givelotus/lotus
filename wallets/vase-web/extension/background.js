@@ -8,6 +8,8 @@ import {
   normalizeOrigin,
   validateAuthRequest,
   validateFulfillIntentRequest,
+  validateSessionAllowanceControlRequest,
+  validateSessionAllowanceRequest,
 } from '@givelotus/browser-connect/wallet';
 import { createApprovalWindow } from './approval-window.js';
 import { getRawExtensionApi } from './runtime-adapter.js';
@@ -16,6 +18,9 @@ export const PROTOCOL = BROWSER_CONNECT_PROTOCOL;
 export const AUTH_TAG = BROWSER_CONNECT_AUTH_SCHEME;
 export const SUPPORTED_METHODS = Object.freeze([
   'wallet_fulfillIntent',
+  'wallet_requestSessionAllowance',
+  'wallet_revokeSessionAllowance',
+  'wallet_getSessionAllowanceStatus',
   'wallet_authenticate',
   'wallet_disconnect',
 ]);
@@ -135,6 +140,17 @@ export function validateBrowserConnectRequest(request, now = Date.now()) {
 
   if (request.method === 'wallet_fulfillIntent') {
     return validateFulfillIntentRequest(request, now);
+  }
+
+  if (request.method === 'wallet_requestSessionAllowance') {
+    return validateSessionAllowanceRequest(request, now);
+  }
+
+  if (
+    request.method === 'wallet_revokeSessionAllowance' ||
+    request.method === 'wallet_getSessionAllowanceStatus'
+  ) {
+    return validateSessionAllowanceControlRequest(request);
   }
 
   throw new WalletConnectError('unsupported_method', VASE_MESSAGES.unsupported_method);

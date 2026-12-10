@@ -9,6 +9,7 @@ import {
   validateContractCallIntent,
   validateRequestedChains,
   validateRequestedCustomerInfo,
+  validateSessionAllowancePayload,
 } from './protocol.js'
 import {
   ALLOWED_AUTH_ACTIONS,
@@ -26,12 +27,16 @@ import {
   type PaymentIntentPayload,
   type PayOptions,
   type RequestOptions,
+  type SessionAllowanceOptions,
+  type SessionAllowanceRevokeResult,
+  type SessionAllowanceStatus,
   type WalletAuthenticateAction,
   type WalletAuthenticateOptions,
   type WalletAuthenticateRequest,
   type WalletAuthenticateResult,
   type WalletFulfillIntentRequest,
   type WalletFulfillIntentResult,
+  type WalletRequestSessionAllowanceRequest,
 } from './types.js'
 import { isTrustedPortEvent } from './wallet-transport.js'
 
@@ -370,6 +375,45 @@ function buildFulfillIntentRequest(
   return request
 }
 
+function buildRequestSessionAllowanceRequest(
+  id: string,
+  options: SessionAllowanceOptions,
+): WalletRequestSessionAllowanceRequest {
+  let validated
+  try {
+    validated = validateSessionAllowancePayload({
+      ...(options.caip2 !== undefined ? { caip2: options.caip2 } : {}),
+      maxPerTxAtoms: options.maxPerTxAtoms,
+      maxTotalAtoms: options.maxTotalAtoms,
+      allowedKinds: options.allowedKinds,
+      ...(options.allowedBranchRoots !== undefined
+        ? { allowedBranchRoots: options.allowedBranchRoots }
+        : {}),
+      ...(options.expiresAt !== undefined ? { expiresAt: options.expiresAt } : {}),
+      ...(options.label !== undefined ? { label: options.label } : {}),
+    })
+  } catch (err) {
+    throw new BrowserConnectError(
+      'INVALID_REQUEST',
+      err instanceof Error ? err.message : 'Invalid session allowance request.',
+    )
+  }
+  return {
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id,
+    method: 'wallet_requestSessionAllowance',
+    ...(validated.caip2 !== undefined ? { caip2: validated.caip2 } : {}),
+    maxPerTxAtoms: validated.maxPerTxAtoms,
+    maxTotalAtoms: validated.maxTotalAtoms,
+    allowedKinds: [...validated.allowedKinds],
+    ...(validated.allowedBranchRoots !== undefined
+      ? { allowedBranchRoots: [...validated.allowedBranchRoots] }
+      : {}),
+    expiresAt: validated.expiresAt,
+    ...(validated.label !== undefined ? { label: validated.label } : {}),
+  }
+}
+
 function extractErrorMessage(error: unknown, fallback: string): string {
   if (typeof error === 'string' && error.trim().length > 0) return error
   if (error && typeof error === 'object' && 'message' in error) {
@@ -583,6 +627,35 @@ export function connectWallet(options: ConnectWalletOptions = {}): Promise<Brows
           })
         },
         fulfillIntent: fulfillIntentMethod,
+        requestAllowance(allowanceOptions: SessionAllowanceOptions): Promise<SessionAllowanceStatus> {
+          const id = generateRequestId()
+          const req = buildRequestSessionAllowanceRequest(id, allowanceOptions)
+          return request<SessionAllowanceStatus>(req as unknown as Record<string, unknown>, {
+            timeoutMs: allowanceOptions.timeoutMs,
+          })
+        },
+        revokeAllowance(reqOptions?: RequestOptions): Promise<SessionAllowanceRevokeResult> {
+          const id = generateRequestId()
+          return request<SessionAllowanceRevokeResult>(
+            {
+              protocol: BROWSER_CONNECT_PROTOCOL,
+              id,
+              method: 'wallet_revokeSessionAllowance',
+            },
+            reqOptions,
+          )
+        },
+        getAllowanceStatus(reqOptions?: RequestOptions): Promise<SessionAllowanceStatus> {
+          const id = generateRequestId()
+          return request<SessionAllowanceStatus>(
+            {
+              protocol: BROWSER_CONNECT_PROTOCOL,
+              id,
+              method: 'wallet_getSessionAllowanceStatus',
+            },
+            reqOptions,
+          )
+        },
         close() {
           closeSession('Session closed by client.')
         },
@@ -816,6 +889,71 @@ export async function fulfillIntent(
   })
   try {
     return await session.fulfillIntent(options)
+  } finally {
+    session.close()
+  }
+}
+
+/**
+ * One-shot helper: request a scoped session allowance (`wallet_requestSessionAllowance`)
+ * bound by the wallet to the verified caller origin.
+ */
+export async function requestSessionAllowance(
+  options: SessionAllowanceOptions & ConnectWalletOptions,
+): Promise<SessionAllowanceStatus> {
+  const session = await connectWallet({
+    timeoutMs: options.timeoutMs,
+    requestTimeoutMs: options.requestTimeoutMs,
+    origin: options.origin,
+    requestedChains: options.requestedChains ?? (options.caip2 ? [options.caip2] : undefined),
+    targetWindow: options.targetWindow,
+    createMessageChannel: options.createMessageChannel,
+  })
+  try {
+    return await session.requestAllowance(options)
+  } finally {
+    session.close()
+  }
+}
+
+/**
+ * One-shot helper: revoke the active scoped session allowance for the caller origin.
+ */
+export async function revokeSessionAllowance(
+  options: RequestOptions & ConnectWalletOptions = {},
+): Promise<SessionAllowanceRevokeResult> {
+  const session = await connectWallet({
+    timeoutMs: options.timeoutMs,
+    requestTimeoutMs: options.requestTimeoutMs,
+    origin: options.origin,
+    requestedChains: options.requestedChains,
+    targetWindow: options.targetWindow,
+    createMessageChannel: options.createMessageChannel,
+  })
+  try {
+    return await session.revokeAllowance({ timeoutMs: options.timeoutMs })
+  } finally {
+    session.close()
+  }
+}
+
+/**
+ * One-shot helper: query remaining budget, tx count, and expiry for the caller origin's
+ * scoped session allowance.
+ */
+export async function getSessionAllowanceStatus(
+  options: RequestOptions & ConnectWalletOptions = {},
+): Promise<SessionAllowanceStatus> {
+  const session = await connectWallet({
+    timeoutMs: options.timeoutMs,
+    requestTimeoutMs: options.requestTimeoutMs,
+    origin: options.origin,
+    requestedChains: options.requestedChains,
+    targetWindow: options.targetWindow,
+    createMessageChannel: options.createMessageChannel,
+  })
+  try {
+    return await session.getAllowanceStatus({ timeoutMs: options.timeoutMs })
   } finally {
     session.close()
   }

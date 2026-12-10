@@ -18,6 +18,7 @@ const props = defineProps({
   tokenId: { type: String, default: '' },
   commitmentHex: { type: String, default: '' },
   contractCall: { type: Object, default: null },
+  sessionAllowance: { type: Object, default: null },
   memo: { type: String, default: '' },
   orderId: { type: String, default: '' },
   broadcast: { type: Boolean, default: true },
@@ -44,6 +45,9 @@ const requiredFields = computed(() => {
 const hasRequestedInfo = computed(() => requestedFields.value.length > 0);
 const isBurn = computed(() => props.kind === 'burn');
 const isContractCall = computed(() => props.kind === 'contractCall' && Boolean(props.contractCall));
+const isSessionAllowance = computed(
+  () => props.kind === 'sessionAllowance' && Boolean(props.sessionAllowance),
+);
 const isToken = computed(() => Boolean(props.tokenId || props.asset));
 const totalAtoms = computed(() => (isToken.value ? props.feeAtoms : props.amountAtoms + props.feeAtoms));
 const displayTokenLabel = computed(() => {
@@ -90,6 +94,25 @@ const contractTokenDeltas = computed(() => {
 });
 const contractWalletChecks = computed(() => props.contractCall?.walletChecks ?? { total: 0, passed: 0, checks: [] });
 const contractProvenance = computed(() => props.contractCall?.provenance ?? null);
+const allowanceAllowedKindsText = computed(() => {
+  if (!isSessionAllowance.value || !Array.isArray(props.sessionAllowance.allowedKinds)) return '';
+  return props.sessionAllowance.allowedKinds.join(', ');
+});
+const allowanceBranchRoots = computed(() => {
+  if (!isSessionAllowance.value || !Array.isArray(props.sessionAllowance.allowedBranchRoots)) return [];
+  return props.sessionAllowance.allowedBranchRoots.map((root) => ({
+    full: root,
+    short: root.length >= 24 ? `${root.slice(0, 12)}…${root.slice(-8)}` : root,
+  }));
+});
+const allowanceExpiryText = computed(() => {
+  if (!isSessionAllowance.value || !props.sessionAllowance.expiresAt) return '';
+  try {
+    return new Date(props.sessionAllowance.expiresAt).toLocaleString();
+  } catch {
+    return String(props.sessionAllowance.expiresAt);
+  }
+});
 const formattedAmount = computed(() => {
   if (isToken.value) {
     return `${props.amountAtoms.toLocaleString('en-US')} token atoms`;
@@ -97,6 +120,11 @@ const formattedAmount = computed(() => {
   return formatGroupedExactXpi(props.amountAtoms);
 });
 const approvalHeading = computed(() => {
+  if (isSessionAllowance.value) {
+    return props.sessionAllowance.label
+      ? `Approve session budget · ${props.sessionAllowance.label}`
+      : 'Approve scoped session budget';
+  }
   if (isContractCall.value) {
     return `Approve ${props.contractCall.contractName}.${props.contractCall.methodName}()`;
   }
@@ -106,6 +134,9 @@ const approvalHeading = computed(() => {
   return isToken.value ? 'Approve Lotus token payment' : 'Approve Lotus payment';
 });
 const primaryButtonLabel = computed(() => {
+  if (isSessionAllowance.value) {
+    return 'Approve Session Budget';
+  }
   if (isContractCall.value) {
     return hasRequestedInfo.value ? 'Approve & Share' : 'Approve';
   }
@@ -197,7 +228,44 @@ function submitApproval() {
       <h2>{{ approvalHeading }}</h2>
     </header>
 
-    <div v-if="isContractCall" class="checkout-summary-card">
+    <div v-if="isSessionAllowance" class="checkout-summary-card">
+      <div v-if="sessionAllowance.label" class="checkout-row">
+        <span class="muted">Session</span>
+        <strong>{{ sessionAllowance.label }}</strong>
+      </div>
+      <div class="checkout-row">
+        <span class="muted">Allowed actions</span>
+        <strong class="mono">{{ allowanceAllowedKindsText }}</strong>
+      </div>
+      <div class="checkout-row">
+        <span class="muted">Per-transaction cap</span>
+        <strong>{{ formatGroupedExactXpi(sessionAllowance.maxPerTxAtoms) }}</strong>
+      </div>
+      <div class="checkout-row checkout-row--total">
+        <span>Total session cap</span>
+        <strong>{{ formatGroupedExactXpi(sessionAllowance.maxTotalAtoms) }}</strong>
+      </div>
+      <div class="checkout-row">
+        <span class="muted">Expires</span>
+        <span>{{ allowanceExpiryText }}</span>
+      </div>
+      <div v-if="allowanceBranchRoots.length > 0" class="checkout-row">
+        <span class="muted">Allowed contracts</span>
+        <div class="checkout-root-list">
+          <span
+            v-for="root in allowanceBranchRoots"
+            :key="root.full"
+            class="mono checkout-recipient"
+            :title="root.full"
+          >{{ root.short }}</span>
+        </div>
+      </div>
+      <p class="small muted checkout-broadcast-note">
+        Vase automatically signs matching requests within this budget during this browser session. Any request outside these limits, with token transfers, or failing contract checks will prompt you for approval.
+      </p>
+    </div>
+
+    <div v-else-if="isContractCall" class="checkout-summary-card">
       <div class="checkout-row">
         <span class="muted">Contract</span>
         <strong class="mono">{{ contractCall.contractName }}.{{ contractCall.methodName }}()</strong>
@@ -463,6 +531,11 @@ function submitApproval() {
   padding-left: 1rem;
   display: grid;
   gap: 0.2rem;
+}
+.checkout-root-list {
+  display: grid;
+  gap: 0.2rem;
+  justify-items: end;
 }
 .checkout-customer-header {
   display: flex;

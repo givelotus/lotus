@@ -4,6 +4,7 @@ import { hostedPayments, isExtensionOrigin, networkLabel, walletCheckpoint, wall
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import AuthApproval from './AuthApproval.vue';
 import CheckoutApproval from './CheckoutApproval.vue';
+import SessionAllowanceBanner from './SessionAllowanceBanner.vue';
 import { startExtensionApprovalSession, startOpenerAuthSession } from './connect-session.js';
 import {
   clearSignInGrants,
@@ -735,6 +736,7 @@ onBeforeUnmount(() => {
     </div>
   </main>
   <main v-else-if="seed && connectIntentApproval" class="wallet panel wallet-access">
+    <SessionAllowanceBanner />
     <CheckoutApproval
       :kind="connectIntentApproval.kind"
       :origin="connectIntentApproval.origin"
@@ -745,6 +747,7 @@ onBeforeUnmount(() => {
       :token-id="connectIntentApproval.tokenId || ''"
       :commitment-hex="connectIntentApproval.commitmentHex || ''"
       :contract-call="connectIntentApproval.contractCall || null"
+      :session-allowance="connectIntentApproval.sessionAllowance || null"
       :memo="connectIntentApproval.memo || ''"
       :order-id="connectIntentApproval.orderId || ''"
       :broadcast="connectIntentApproval.broadcast !== false"
@@ -772,6 +775,7 @@ onBeforeUnmount(() => {
     </label>
   </main>
   <div v-else-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
+    <SessionAllowanceBanner />
     <p v-if="accountNotice" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
     <LiveWallet :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :claim-entry="pendingClaimEntry" :initial-screen="pendingMineIntent ? 'mine' : ''" :external-busy="accountBusy"
       :has-account-panel="Boolean(sharedAccountWallet && accountChain)" @busy-change="walletBusy = $event"

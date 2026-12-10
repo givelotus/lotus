@@ -874,6 +874,39 @@ const MAX_CONTRACT_OUTPUTS = 64
 const MAX_U32 = 0xffffffff
 const MAX_U64 = (1n << 64n) - 1n
 
+export const SESSION_ALLOWANCE_ALLOWED_KINDS = Object.freeze([
+  'payment',
+  'burn',
+  'contractCall',
+] as const)
+export type SessionAllowanceKind = (typeof SESSION_ALLOWANCE_ALLOWED_KINDS)[number]
+export const SESSION_ALLOWANCE_DEFAULT_TTL_MS = 60 * 60 * 1000
+export const SESSION_ALLOWANCE_MAX_TTL_MS = 24 * 60 * 60 * 1000
+export const SESSION_ALLOWANCE_MAX_BRANCH_ROOTS = 32
+export const SESSION_ALLOWANCE_MAX_LABEL_LENGTH = 80
+
+export interface ValidatedSessionAllowancePayload {
+  readonly caip2?: string
+  readonly maxPerTxAtoms: bigint
+  readonly maxTotalAtoms: bigint
+  readonly allowedKinds: readonly SessionAllowanceKind[]
+  readonly allowedBranchRoots?: readonly string[]
+  readonly expiresAt: number
+  readonly label?: string
+}
+
+export interface ValidatedSessionAllowanceRequest extends ValidatedSessionAllowancePayload {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: 'wallet_requestSessionAllowance'
+}
+
+export interface ValidatedSessionAllowanceControlRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: 'wallet_revokeSessionAllowance' | 'wallet_getSessionAllowanceStatus'
+}
+
 export interface ParsedCaip19Asset {
   readonly raw: string
   readonly chainId: string
@@ -1468,5 +1501,155 @@ export function validateFulfillIntentRequest(
     broadcast: obj.broadcast !== false,
     intent,
     ...(requestedCustomerInfo !== undefined ? { requestedCustomerInfo } : {}),
+  })
+}
+
+/**
+ * Validate a scoped session allowance payload (caps, allowed intent kinds,
+ * optional 32-byte MAST branch roots, TTL <= 24h, and optional label).
+ * Caller `origin` is NEVER trusted from payload and must always be bound by the wallet.
+ */
+export function validateSessionAllowancePayload(
+  payload: unknown,
+  now = Date.now(),
+): ValidatedSessionAllowancePayload {
+  const obj = assertPlainRecord(payload, 'Invalid session allowance request.')
+  const caip2 = obj.caip2 !== undefined ? validateCaip2ChainId(obj.caip2) : undefined
+  const maxPerTxAtoms = parseIntentAmountAtoms(obj.maxPerTxAtoms, false, 'Allowance maxPerTxAtoms')
+  const maxTotalAtoms = parseIntentAmountAtoms(obj.maxTotalAtoms, false, 'Allowance maxTotalAtoms')
+  if (maxPerTxAtoms > maxTotalAtoms) {
+    throw invalid('Allowance maxPerTxAtoms cannot exceed maxTotalAtoms.')
+  }
+  if (!Array.isArray(obj.allowedKinds) || obj.allowedKinds.length === 0) {
+    throw invalid('Allowance allowedKinds must be a non-empty array.')
+  }
+  const seenKinds = new Set<SessionAllowanceKind>()
+  for (const kind of obj.allowedKinds) {
+    if (
+      typeof kind !== 'string' ||
+      !(SESSION_ALLOWANCE_ALLOWED_KINDS as readonly string[]).includes(kind)
+    ) {
+      throw invalid(`Unsupported session allowance kind: ${String(kind)}`)
+    }
+    seenKinds.add(kind as SessionAllowanceKind)
+  }
+  const allowedKinds = Object.freeze([...seenKinds])
+
+  let allowedBranchRoots: readonly string[] | undefined
+  if (obj.allowedBranchRoots !== undefined) {
+    if (
+      !Array.isArray(obj.allowedBranchRoots) ||
+      obj.allowedBranchRoots.length === 0 ||
+      obj.allowedBranchRoots.length > SESSION_ALLOWANCE_MAX_BRANCH_ROOTS
+    ) {
+      throw invalid(
+        `allowedBranchRoots must be a non-empty array of at most ${SESSION_ALLOWANCE_MAX_BRANCH_ROOTS} 32-byte hex roots.`,
+      )
+    }
+    const seenRoots = new Set<string>()
+    for (let i = 0; i < obj.allowedBranchRoots.length; i++) {
+      seenRoots.add(validateHex32(obj.allowedBranchRoots[i], `allowedBranchRoots[${i}]`))
+    }
+    allowedBranchRoots = Object.freeze([...seenRoots])
+  }
+
+  let expiresAt: number
+  if (obj.expiresAt !== undefined) {
+    if (typeof obj.expiresAt !== 'number' || !Number.isFinite(obj.expiresAt)) {
+      throw invalid('Invalid session allowance expiresAt.')
+    }
+    if (obj.expiresAt <= now) {
+      throw new WalletConnectError('expired', 'Session allowance expiresAt is in the past.')
+    }
+    if (obj.expiresAt - now > SESSION_ALLOWANCE_MAX_TTL_MS) {
+      throw invalid(
+        `Session allowance expiresAt cannot exceed ${SESSION_ALLOWANCE_MAX_TTL_MS / 3_600_000} hours from now.`,
+      )
+    }
+    expiresAt = Math.floor(obj.expiresAt)
+  } else {
+    expiresAt = Math.floor(now + SESSION_ALLOWANCE_DEFAULT_TTL_MS)
+  }
+
+  let label: string | undefined
+  if (obj.label !== undefined) {
+    if (
+      typeof obj.label !== 'string' ||
+      obj.label.trim().length === 0 ||
+      obj.label.length > SESSION_ALLOWANCE_MAX_LABEL_LENGTH ||
+      FORBIDDEN_TEXT_RE.test(obj.label)
+    ) {
+      throw invalid(
+        `Allowance label must be a single-line string of 1..${SESSION_ALLOWANCE_MAX_LABEL_LENGTH} characters.`,
+      )
+    }
+    label = obj.label.trim()
+  }
+
+  return Object.freeze({
+    ...(caip2 !== undefined ? { caip2 } : {}),
+    maxPerTxAtoms,
+    maxTotalAtoms,
+    allowedKinds,
+    ...(allowedBranchRoots !== undefined ? { allowedBranchRoots } : {}),
+    expiresAt,
+    ...(label !== undefined ? { label } : {}),
+  })
+}
+
+/**
+ * Validate a `wallet_requestSessionAllowance` request envelope (or a raw
+ * `SessionAllowanceRequest` payload when called without envelope fields? No:
+ * enforces the full `browser-connect/1` envelope when `protocol` / `method` is present,
+ * and also validates raw payloads cleanly).
+ */
+export function validateSessionAllowanceRequest(
+  request: unknown,
+  now = Date.now(),
+): ValidatedSessionAllowanceRequest {
+  const obj = assertPlainRecord(request, 'Invalid request envelope.')
+  if (
+    obj.protocol !== BROWSER_CONNECT_PROTOCOL ||
+    typeof obj.id !== 'string' ||
+    !REQUEST_ID_RE.test(obj.id)
+  ) {
+    throw invalid('Invalid request envelope.')
+  }
+  if (obj.method !== 'wallet_requestSessionAllowance') {
+    throw new WalletConnectError('unsupported_method', 'Unsupported method.')
+  }
+  const validated = validateSessionAllowancePayload(obj, now)
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: obj.id,
+    method: 'wallet_requestSessionAllowance',
+    ...validated,
+  })
+}
+
+/**
+ * Validate `wallet_revokeSessionAllowance` or `wallet_getSessionAllowanceStatus` envelopes.
+ */
+export function validateSessionAllowanceControlRequest(
+  request: unknown,
+): ValidatedSessionAllowanceControlRequest {
+  const obj = assertPlainRecord(request, 'Invalid request envelope.')
+  if (
+    obj.protocol !== BROWSER_CONNECT_PROTOCOL ||
+    typeof obj.id !== 'string' ||
+    !REQUEST_ID_RE.test(obj.id)
+  ) {
+    throw invalid('Invalid request envelope.')
+  }
+  if (
+    obj.method !== 'wallet_revokeSessionAllowance' &&
+    obj.method !== 'wallet_getSessionAllowanceStatus'
+  ) {
+    throw new WalletConnectError('unsupported_method', 'Unsupported method.')
+  }
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: obj.id,
+    method: obj.method,
   })
 }

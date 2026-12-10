@@ -1,0 +1,424 @@
+import {
+  normalizeOrigin,
+  validateSessionAllowancePayload,
+} from '@givelotus/browser-connect/wallet';
+
+export const SESSION_ALLOWANCE_STORAGE_KEY = 'vase.sessionAllowances.v1';
+
+function getDefaultSessionStorage() {
+  try {
+    if (typeof globalThis !== 'undefined' && globalThis.sessionStorage) {
+      return globalThis.sessionStorage;
+    }
+  } catch {
+    // Ignore storage access errors in restricted contexts.
+  }
+  return null;
+}
+
+function serializeRecord(rec) {
+  return {
+    origin: rec.origin,
+    ...(rec.caip2 ? { caip2: rec.caip2 } : {}),
+    maxPerTxAtoms: rec.maxPerTxAtoms.toString(),
+    maxTotalAtoms: rec.maxTotalAtoms.toString(),
+    allowedKinds: [...rec.allowedKinds],
+    ...(rec.allowedBranchRoots ? { allowedBranchRoots: [...rec.allowedBranchRoots] } : {}),
+    grantedAt: rec.grantedAt,
+    expiresAt: rec.expiresAt,
+    ...(rec.label ? { label: rec.label } : {}),
+    spentTotalAtoms: rec.spentTotalAtoms.toString(),
+    txCount: rec.txCount,
+  };
+}
+
+function deserializeRecord(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  try {
+    const origin = normalizeOrigin(raw.origin);
+    const maxPerTxAtoms = BigInt(raw.maxPerTxAtoms);
+    const maxTotalAtoms = BigInt(raw.maxTotalAtoms);
+    const spentTotalAtoms = BigInt(raw.spentTotalAtoms ?? '0');
+    const txCount = Number(raw.txCount ?? 0);
+    const grantedAt = Number(raw.grantedAt ?? 0);
+    const expiresAt = Number(raw.expiresAt ?? 0);
+    if (
+      maxPerTxAtoms <= 0n ||
+      maxTotalAtoms <= 0n ||
+      maxPerTxAtoms > maxTotalAtoms ||
+      spentTotalAtoms < 0n ||
+      !Number.isSafeInteger(txCount) ||
+      txCount < 0 ||
+      !Number.isFinite(expiresAt) ||
+      !Array.isArray(raw.allowedKinds) ||
+      raw.allowedKinds.length === 0
+    ) {
+      return null;
+    }
+    return {
+      origin,
+      ...(typeof raw.caip2 === 'string' && raw.caip2 ? { caip2: raw.caip2 } : {}),
+      maxPerTxAtoms,
+      maxTotalAtoms,
+      allowedKinds: Object.freeze([...raw.allowedKinds]),
+      ...(Array.isArray(raw.allowedBranchRoots) && raw.allowedBranchRoots.length > 0
+        ? { allowedBranchRoots: Object.freeze(raw.allowedBranchRoots.map((r) => String(r).toLowerCase())) }
+        : {}),
+      grantedAt,
+      expiresAt,
+      ...(typeof raw.label === 'string' && raw.label ? { label: raw.label } : {}),
+      spentTotalAtoms,
+      txCount,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function toGrant(rec) {
+  return Object.freeze({
+    origin: rec.origin,
+    ...(rec.caip2 ? { caip2: rec.caip2 } : {}),
+    maxPerTxAtoms: rec.maxPerTxAtoms,
+    maxTotalAtoms: rec.maxTotalAtoms,
+    allowedKinds: rec.allowedKinds,
+    ...(rec.allowedBranchRoots ? { allowedBranchRoots: rec.allowedBranchRoots } : {}),
+    grantedAt: rec.grantedAt,
+    expiresAt: rec.expiresAt,
+    ...(rec.label ? { label: rec.label } : {}),
+  });
+}
+
+function toStatus(origin, rec, currentNow) {
+  if (!rec || currentNow >= rec.expiresAt) {
+    return Object.freeze({
+      active: false,
+      origin,
+      spentTotalAtoms: 0n,
+      remainingAtoms: 0n,
+      txCount: 0,
+    });
+  }
+  const remainingAtoms =
+    rec.maxTotalAtoms > rec.spentTotalAtoms ? rec.maxTotalAtoms - rec.spentTotalAtoms : 0n;
+  return Object.freeze({
+    active: true,
+    origin: rec.origin,
+    grant: toGrant(rec),
+    spentTotalAtoms: rec.spentTotalAtoms,
+    remainingAtoms,
+    txCount: rec.txCount,
+    expiresAt: rec.expiresAt,
+  });
+}
+
+/**
+ * Create a per-origin scoped session allowance store.
+ *
+ * Defaults to memory + `sessionStorage` so allowances are automatically cleared
+ * when the browser tab/session closes and never silently persist across restarts.
+ */
+export function createSessionAllowanceStore({
+  storage = getDefaultSessionStorage(),
+  now = () => Date.now(),
+} = {}) {
+  const entries = new Map();
+  const listeners = new Set();
+
+  function loadFromStorage() {
+    if (!storage?.getItem) return;
+    try {
+      const raw = storage.getItem(SESSION_ALLOWANCE_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return;
+      const currentNow = now();
+      for (const value of Object.values(parsed)) {
+        const rec = deserializeRecord(value);
+        if (rec && currentNow < rec.expiresAt) {
+          entries.set(rec.origin, rec);
+        }
+      }
+    } catch {
+      // Ignore corrupt sessionStorage entries; fail closed with empty store.
+    }
+  }
+
+  function persistToStorage() {
+    if (!storage?.setItem) return;
+    try {
+      const obj = {};
+      for (const [origin, rec] of entries.entries()) {
+        obj[origin] = serializeRecord(rec);
+      }
+      storage.setItem(SESSION_ALLOWANCE_STORAGE_KEY, JSON.stringify(obj));
+    } catch {
+      // Ignore quota / restricted storage errors.
+    }
+  }
+
+  function notify() {
+    const snapshot = listActiveAllowances();
+    for (const fn of listeners) {
+      try {
+        fn(snapshot);
+      } catch {
+        // Ignore listener errors.
+      }
+    }
+  }
+
+  function pruneExpired(currentNow) {
+    let changed = false;
+    for (const [origin, rec] of entries.entries()) {
+      if (currentNow >= rec.expiresAt) {
+        entries.delete(origin);
+        changed = true;
+      }
+    }
+    if (changed) persistToStorage();
+    return changed;
+  }
+
+  loadFromStorage();
+
+  /**
+   * Grant (or replace) a scoped session allowance bound strictly to `verifiedOrigin`.
+   */
+  function grantAllowance(verifiedOrigin, request, currentNow = now()) {
+    const origin = normalizeOrigin(verifiedOrigin);
+    const validated = validateSessionAllowancePayload(request, currentNow);
+    const rec = {
+      origin,
+      ...(validated.caip2 ? { caip2: validated.caip2 } : {}),
+      maxPerTxAtoms: validated.maxPerTxAtoms,
+      maxTotalAtoms: validated.maxTotalAtoms,
+      allowedKinds: validated.allowedKinds,
+      ...(validated.allowedBranchRoots ? { allowedBranchRoots: validated.allowedBranchRoots } : {}),
+      grantedAt: Math.floor(currentNow),
+      expiresAt: validated.expiresAt,
+      ...(validated.label ? { label: validated.label } : {}),
+      spentTotalAtoms: 0n,
+      txCount: 0,
+    };
+    entries.set(origin, rec);
+    persistToStorage();
+    notify();
+    return toStatus(origin, rec, currentNow);
+  }
+
+  function getAllowanceForOrigin(verifiedOrigin, currentNow = now()) {
+    let origin;
+    try {
+      origin = normalizeOrigin(verifiedOrigin);
+    } catch {
+      return null;
+    }
+    const rec = entries.get(origin);
+    if (!rec) return null;
+    if (currentNow >= rec.expiresAt) {
+      entries.delete(origin);
+      persistToStorage();
+      notify();
+      return null;
+    }
+    return toStatus(origin, rec, currentNow);
+  }
+
+  function getAllowanceStatusForOrigin(verifiedOrigin, currentNow = now()) {
+    const origin = normalizeOrigin(verifiedOrigin);
+    const rec = entries.get(origin);
+    if (rec && currentNow >= rec.expiresAt) {
+      entries.delete(origin);
+      persistToStorage();
+      notify();
+      return toStatus(origin, null, currentNow);
+    }
+    return toStatus(origin, rec ?? null, currentNow);
+  }
+
+  function listActiveAllowances(currentNow = now()) {
+    pruneExpired(currentNow);
+    const list = [];
+    for (const [origin, rec] of entries.entries()) {
+      if (currentNow < rec.expiresAt) {
+        list.push(toStatus(origin, rec, currentNow));
+      }
+    }
+    return list;
+  }
+
+  function revokeAllowance(verifiedOrigin) {
+    let origin;
+    try {
+      origin = normalizeOrigin(verifiedOrigin);
+    } catch {
+      return false;
+    }
+    const deleted = entries.delete(origin);
+    if (deleted) {
+      persistToStorage();
+      notify();
+    }
+    return deleted;
+  }
+
+  function clearAll() {
+    if (entries.size === 0) return;
+    entries.clear();
+    persistToStorage();
+    notify();
+  }
+
+  /**
+   * Atomically check all 7 fail-closed security invariants and, if ALL pass,
+   * reserve/deduct `txSpendAtoms = netOutflowAtoms + maxFeeAtoms` from the
+   * origin's session budget before signing/broadcasting.
+   *
+   * Returns `{ allowed: true, consumedAtoms, refund, status }` on success,
+   * or `{ allowed: false, reason }` (signaling fallback to interactive approval).
+   */
+  function checkAndConsumeAllowance({
+    origin: verifiedOrigin,
+    caip2,
+    kind,
+    netOutflowAtoms = 0n,
+    maxFeeAtoms = 0n,
+    branchRoots = [],
+    walletChecksPassed = true,
+    hasTokenOutflow = false,
+    hasRequestedCustomerInfo = false,
+    currentNow = now(),
+  }) {
+    // 1. Exact verified origin match
+    let origin;
+    try {
+      origin = normalizeOrigin(verifiedOrigin);
+    } catch {
+      return { allowed: false, reason: 'invalid_origin' };
+    }
+    const rec = entries.get(origin);
+    if (!rec) {
+      return { allowed: false, reason: 'no_allowance' };
+    }
+
+    // 2. Expiry check
+    if (currentNow >= rec.expiresAt) {
+      entries.delete(origin);
+      persistToStorage();
+      notify();
+      return { allowed: false, reason: 'expired' };
+    }
+
+    // Chain scope check (when grant pinned a CAIP-2 chain)
+    if (rec.caip2 && caip2 && rec.caip2 !== caip2) {
+      return { allowed: false, reason: 'chain_mismatch' };
+    }
+
+    // Never silently share off-chain customer profile data
+    if (hasRequestedCustomerInfo) {
+      return { allowed: false, reason: 'customer_info_requested' };
+    }
+
+    // 3. Allowed intent kind check
+    if (!rec.allowedKinds.includes(kind)) {
+      return { allowed: false, reason: 'kind_not_allowed' };
+    }
+
+    // 7. No unexpected token outflow outside explicit XPI allowance
+    if (hasTokenOutflow) {
+      return { allowed: false, reason: 'token_outflow_not_allowed' };
+    }
+
+    // 4. Contract call checks: all walletChecks passed + branch root allowlist
+    if (kind === 'contractCall') {
+      if (walletChecksPassed !== true) {
+        return { allowed: false, reason: 'wallet_checks_failed' };
+      }
+      if (rec.allowedBranchRoots && rec.allowedBranchRoots.length > 0) {
+        if (!Array.isArray(branchRoots) || branchRoots.length === 0) {
+          return { allowed: false, reason: 'branch_root_not_allowed' };
+        }
+        const allowSet = new Set(rec.allowedBranchRoots);
+        for (const root of branchRoots) {
+          if (typeof root !== 'string' || !allowSet.has(root.toLowerCase())) {
+            return { allowed: false, reason: 'branch_root_not_allowed' };
+          }
+        }
+      }
+    }
+
+    // 5 & 6. Per-tx cap and cumulative session cap
+    if (
+      typeof netOutflowAtoms !== 'bigint' ||
+      netOutflowAtoms < 0n ||
+      typeof maxFeeAtoms !== 'bigint' ||
+      maxFeeAtoms < 0n
+    ) {
+      return { allowed: false, reason: 'invalid_spend_amount' };
+    }
+    const txSpendAtoms = netOutflowAtoms + maxFeeAtoms;
+    if (txSpendAtoms > rec.maxPerTxAtoms) {
+      return { allowed: false, reason: 'per_tx_cap_exceeded' };
+    }
+    if (rec.spentTotalAtoms + txSpendAtoms > rec.maxTotalAtoms) {
+      return { allowed: false, reason: 'total_cap_exceeded' };
+    }
+
+    // Atomically deduct before broadcast
+    rec.spentTotalAtoms += txSpendAtoms;
+    rec.txCount += 1;
+    persistToStorage();
+    notify();
+
+    let refunded = false;
+    const refund = () => {
+      if (refunded) return;
+      refunded = true;
+      const current = entries.get(origin);
+      if (current === rec) {
+        rec.spentTotalAtoms =
+          rec.spentTotalAtoms >= txSpendAtoms ? rec.spentTotalAtoms - txSpendAtoms : 0n;
+        rec.txCount = rec.txCount > 0 ? rec.txCount - 1 : 0;
+        persistToStorage();
+        notify();
+      }
+    };
+
+    return {
+      allowed: true,
+      consumedAtoms: txSpendAtoms,
+      refund,
+      status: toStatus(origin, rec, currentNow),
+    };
+  }
+
+  function subscribe(listener) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+
+  return {
+    grantAllowance,
+    checkAndConsumeAllowance,
+    revokeAllowance,
+    listActiveAllowances,
+    getAllowanceForOrigin,
+    getAllowanceStatusForOrigin,
+    clearAll,
+    subscribe,
+  };
+}
+
+export const defaultSessionAllowanceStore = createSessionAllowanceStore();
+
+export const grantAllowance = (...args) => defaultSessionAllowanceStore.grantAllowance(...args);
+export const checkAndConsumeAllowance = (...args) =>
+  defaultSessionAllowanceStore.checkAndConsumeAllowance(...args);
+export const revokeAllowance = (...args) => defaultSessionAllowanceStore.revokeAllowance(...args);
+export const listActiveAllowances = (...args) =>
+  defaultSessionAllowanceStore.listActiveAllowances(...args);
+export const getAllowanceForOrigin = (...args) =>
+  defaultSessionAllowanceStore.getAllowanceForOrigin(...args);
+export const getAllowanceStatusForOrigin = (...args) =>
+  defaultSessionAllowanceStore.getAllowanceStatusForOrigin(...args);

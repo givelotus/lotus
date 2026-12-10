@@ -10,7 +10,10 @@ import {
   callContract,
   connectWallet,
   formatLotusTokenCaip19,
+  getSessionAllowanceStatus,
   pay,
+  requestSessionAllowance,
+  revokeSessionAllowance,
 } from '../dist/index.js';
 
 function createMockWalletWindow(handler, origin = 'https://lotus.net') {
@@ -435,5 +438,112 @@ describe('browser-connect/1 client', () => {
     assert.equal(oneShot.txid, 'dd'.repeat(32));
     assert.equal(oneShot.broadcast, false);
     assert.equal(receivedRequests[1].broadcast, false);
+  });
+
+  it('supports session & one-shot scoped session allowance request, status, and revoke helpers', async () => {
+    const received = [];
+    const { targetWindow } = createMockWalletWindow((_msg, _origin, port2) => {
+      port2.start?.();
+      port2.onmessage = (event) => {
+        received.push(event.data);
+        if (event.data.method === 'wallet_requestSessionAllowance') {
+          port2.postMessage({
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: event.data.id,
+            result: {
+              active: true,
+              origin: 'https://lotus.net',
+              spentTotalAtoms: 0n,
+              remainingAtoms: event.data.maxTotalAtoms,
+              txCount: 0,
+              expiresAt: event.data.expiresAt,
+            },
+          });
+        } else if (event.data.method === 'wallet_getSessionAllowanceStatus') {
+          port2.postMessage({
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: event.data.id,
+            result: {
+              active: true,
+              origin: 'https://lotus.net',
+              spentTotalAtoms: 100_000n,
+              remainingAtoms: 900_000n,
+              txCount: 1,
+            },
+          });
+        } else if (event.data.method === 'wallet_revokeSessionAllowance') {
+          port2.postMessage({
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: event.data.id,
+            result: { revoked: true, origin: 'https://lotus.net' },
+          });
+        }
+      };
+      port2.postMessage({
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        type: 'handshake-ack',
+        walletId: 'vase-web',
+        name: 'Vase',
+      });
+    });
+
+    const branchRoot = 'ef'.repeat(32);
+    const session = await connectWallet({ targetWindow, timeoutMs: 500 });
+    try {
+      const granted = await session.requestAllowance({
+        caip2: CAIP2_CHAINS.LOTUS_TESTNET,
+        maxPerTxAtoms: 250_000n,
+        maxTotalAtoms: 1_000_000n,
+        allowedKinds: ['payment', 'burn', 'contractCall'],
+        allowedBranchRoots: [branchRoot.toUpperCase()],
+        label: 'Flappy-Coin Ranked Session',
+      });
+      assert.equal(granted.active, true);
+      assert.equal(granted.remainingAtoms, 1_000_000n);
+      assert.equal(received[0].method, 'wallet_requestSessionAllowance');
+      assert.equal(received[0].allowedBranchRoots[0], branchRoot);
+
+      const status = await session.getAllowanceStatus();
+      assert.equal(status.spentTotalAtoms, 100_000n);
+      assert.equal(status.txCount, 1);
+
+      const revoked = await session.revokeAllowance();
+      assert.equal(revoked.revoked, true);
+
+      // Client-side validation rejects invalid caps, empty kinds, bad branch roots
+      assert.throws(
+        () =>
+          session.requestAllowance({
+            maxPerTxAtoms: 0n,
+            maxTotalAtoms: 1000n,
+            allowedKinds: ['payment'],
+          }),
+        (err) => err instanceof BrowserConnectError && err.code === 'INVALID_REQUEST',
+      );
+      assert.throws(
+        () =>
+          session.requestAllowance({
+            maxPerTxAtoms: 2000n,
+            maxTotalAtoms: 1000n,
+            allowedKinds: ['payment'],
+          }),
+        (err) => err instanceof BrowserConnectError && err.code === 'INVALID_REQUEST',
+      );
+    } finally {
+      session.close();
+    }
+
+    const oneShotGrant = await requestSessionAllowance({
+      targetWindow,
+      timeoutMs: 500,
+      maxPerTxAtoms: '100000',
+      maxTotalAtoms: '500000',
+      allowedKinds: ['burn'],
+    });
+    assert.equal(oneShotGrant.active, true);
+    const oneShotStatus = await getSessionAllowanceStatus({ targetWindow, timeoutMs: 500 });
+    assert.equal(oneShotStatus.txCount, 1);
+    const oneShotRevoke = await revokeSessionAllowance({ targetWindow, timeoutMs: 500 });
+    assert.equal(oneShotRevoke.revoked, true);
   });
 });
