@@ -417,11 +417,14 @@ func TestSSRFRejectionOnPushEndpoints(t *testing.T) {
 }
 
 func TestPostGISLocationRadiusBatSignalAndBlindInvariant(t *testing.T) {
-	// Verify PostGIS schema declarations
+	// Verify pure-Postgres lat/lon schema declarations (no PostGIS superuser extension required)
+	if strings.Contains(strings.ToLower(SchemaSQL), "postgis") {
+		t.Fatalf("SchemaSQL must not require postgis superuser extension")
+	}
 	for _, want := range []string{
-		"CREATE EXTENSION IF NOT EXISTS postgis;",
-		"location geography(Point, 4326) NOT NULL",
-		"USING GIST (location)",
+		"lat DOUBLE PRECISION NOT NULL",
+		"lon DOUBLE PRECISION NOT NULL",
+		"idx_push_device_locations_lat_lon",
 	} {
 		if !strings.Contains(SchemaSQL, want) {
 			t.Fatalf("SchemaSQL missing %q", want)

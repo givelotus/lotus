@@ -229,13 +229,14 @@ ON CONFLICT (topic_hash, device_id) DO UPDATE SET
 	totalOps := len(topicHashes)
 	if sub.Location != nil {
 		const locQuery = `
-INSERT INTO push_device_locations (device_id, location, updated_at, expires_at)
-VALUES ($1, ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography, $4, $5)
+INSERT INTO push_device_locations (device_id, lat, lon, updated_at, expires_at)
+VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (device_id) DO UPDATE SET
-    location = EXCLUDED.location,
+    lat = EXCLUDED.lat,
+    lon = EXCLUDED.lon,
     updated_at = EXCLUDED.updated_at,
     expires_at = EXCLUDED.expires_at`
-		batch.Queue(locQuery, sub.DeviceID, sub.Location.Lon, sub.Location.Lat, now, sub.ExpiresAt)
+		batch.Queue(locQuery, sub.DeviceID, sub.Location.Lat, sub.Location.Lon, now, sub.ExpiresAt)
 		totalOps++
 	}
 	br := p.pool.SendBatch(ctx, batch)
@@ -299,26 +300,28 @@ WHERE topic_hash = $1 AND expires_at > $2`,
 	return out, rows.Err()
 }
 
-// ListWithinRadius queries PostGIS ST_DWithin on push_device_locations and joins
+// ListWithinRadius queries push_device_locations using a bounding-box pre-filter
+// and pure-SQL Haversine distance (no PostGIS extension required) and joins
 // matching devices to their active push_subscriptions (deduplicated per device_id).
 func (p *PostgresStore) ListWithinRadius(ctx context.Context, area NotifyArea, now time.Time) ([]Subscription, error) {
+	latDelta := (area.RadiusMeters / 111320.0) + 0.05
 	rows, err := p.pool.Query(ctx, `
 SELECT DISTINCT ON (s.device_id)
        s.id::text, s.topic_hash, s.device_id, s.transport, s.endpoint,
        s.p256dh, s.auth_secret, s.apns_sandbox,
-       ST_Y(l.location::geometry), ST_X(l.location::geometry),
+       l.lat, l.lon,
        s.created_at, s.updated_at, s.expires_at
 FROM push_device_locations l
 INNER JOIN push_subscriptions s ON s.device_id = l.device_id
-WHERE ST_DWithin(
-    l.location,
-    ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
-    $3
-)
+WHERE l.lat BETWEEN $1 - $5 AND $1 + $5
+  AND 2.0 * 6371000.0 * ASIN(SQRT(LEAST(1.0,
+      POWER(SIN(RADIANS(l.lat - $1) / 2.0), 2) +
+      COS(RADIANS($1)) * COS(RADIANS(l.lat)) * POWER(SIN(RADIANS(l.lon - $2) / 2.0), 2)
+  ))) <= $3
   AND l.expires_at > $4
   AND s.expires_at > $4
 ORDER BY s.device_id, s.updated_at DESC`,
-		area.Lon, area.Lat, area.RadiusMeters, now,
+		area.Lat, area.Lon, area.RadiusMeters, now, latDelta,
 	)
 	if err != nil {
 		return nil, err
