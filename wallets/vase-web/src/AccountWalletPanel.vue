@@ -344,7 +344,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
         <template v-if="walletKeyAvailable && unlocked && !record && freshPassword">
           <p>Connect this already-unlocked wallet to your Lotus account without changing its keys. Your existing wallet password is required.</p>
           <label for="lotus-existing-wallet-password">Existing wallet password</label>
-          <input id="lotus-existing-wallet-password" v-model="legacyPassword" name="local-vault-passphrase" type="password" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true">
+          <input id="lotus-existing-wallet-password" v-model="legacyPassword" name="local-vault-passphrase" type="password" autocomplete="current-password">
           <button type="button" :disabled="busy||!legacyPassword" data-testid="lotus-wallet-migrate" @click="action('migrate')">Connect existing wallet</button>
         </template>
         <template v-if="walletKeyAvailable && unlocked && record">

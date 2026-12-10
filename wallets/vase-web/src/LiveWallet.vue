@@ -89,6 +89,7 @@ const props = defineProps({
   checkpoint: { type: String, default: '' },
   paymentRequest: { type: Object, default: null },
   claimEntry: { type: Object, default: null },
+  initialScreen: { type: String, default: '' },
   externalBusy: { type: Boolean, default: false },
   hasAccountPanel: { type: Boolean, default: false },
 });
@@ -199,7 +200,7 @@ watch(() => props.checkpoint, () => { void refreshCustomerProfile(); }, { immedi
 const entry = window.location.hash;
 const reportedPaymentId = /^#payments=([0-9a-f]{64})$/i.exec(entry)?.[1].toLowerCase() ?? '';
 const screen = ref(
-  entry === '#mine' && miningEnabled
+  (props.initialScreen === 'mine' || entry === '#mine') && miningEnabled
     ? 'mine'
     : entry === '#payments' || reportedPaymentId
       ? 'history'
