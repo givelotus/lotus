@@ -493,14 +493,14 @@
   },
   "downloads": {
     "pageTitle": "Descargar nodo y herramientas de Lotus (XPI)",
-    "metaDescription": "Descarga el nodo de Lotus (XPI), el compilador de Lotus, la billetera Vase Web y los vectores de prueba del protocolo, o compila desde el código fuente.",
+    "metaDescription": "Descarga binarios verificados del nodo de testnet de Lotus (XPI), el Lotus Compiler, la cartera Vase Web y los vectores de prueba de conformidad.",
     "heading": "Descargas",
-    "lead": "Ejecuta un nodo de Lotus, compila contratos inteligentes, abre Vase Web o verifica tu implementación con los vectores de prueba publicados del protocolo.",
+    "lead": "Descarga binarios verificados para el nodo de testnet de Lotus, instala el compilador de contratos, abre Vase en tu navegador o valida tu propio cliente contra nuestros vectores de prueba publicados.",
     "node": {
       "tag": "Nodo · 0.34.1-testnet.1",
       "titlePrefix": "Nodo Lotus (",
       "titleSuffix": ")",
-      "body": "Nodo completo con indexador Chronik integrado y conexión entre pares por WebSocket para la red de pruebas de Lotus. Precompilado para Linux x86-64; compila desde el código fuente en macOS y ARM64.",
+      "body": "Nodo completo de testnet con indexación Chronik integrada y conexión entre pares por WebSocket. Los archivos precompilados apuntan a Linux x86-64. En macOS o ARM64, compila directamente desde el código fuente más abajo.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Notas de versión",
@@ -511,7 +511,7 @@
       "tag": "Compilador · v0.3.0 · edición \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
-      "bodyBefore": "Compila contratos en Lotus Language y políticas de tokens a bytecode de Lotus VM P03, árboles MAST y enlaces ABI tipados con límites estáticos de ",
+      "bodyBefore": "Convierte contratos de Lotus y políticas de tokens en bytecode de la VM P03 y árboles MAST, generando enlaces ABI tipados con límites estáticos de coste en ",
       "bodyAfter": ".",
       "ctaNpm": "Instalar vía npm",
       "ctaTarball": "Paquete (.tar.gz)",
@@ -524,7 +524,7 @@
     "wallet": {
       "tag": "Billetera · Web",
       "title": "Vase Web Wallet",
-      "body": "Envía y recibe XPI directamente en el navegador. Las versiones nativas para iOS y Android están en desarrollo.",
+      "body": "Envía y recibe XPI de testnet en tu navegador sin instalar nada. Las carteras nativas para iOS y Android siguen en desarrollo.",
       "ctaOpen": "Abrir Vase Web",
       "ctaStatus": "Estado de Vase Web",
       "ctaNative": "Vase Native"
@@ -532,17 +532,17 @@
     "vectors": {
       "tag": "Conformidad · rev 00505898",
       "title": "Especificaciones y vectores de prueba",
-      "body": "Vectores de firma y de direcciones legibles por máquina, junto con la especificación de conexión de carteras multicadena en navegador.",
+      "body": "Vectores de prueba JSON para firma de transacciones y direcciones, además de la especificación de conexión multicadena para navegadores.",
       "linkPsbt": "Vectores de prueba de formato de transacción (JSON)",
       "linkBrowserConnect": "Especificación de conexión de carteras multicadena",
       "linkDirectory": "Directorio de vectores de conformidad (JSON)"
     },
     "releases": {
       "heading": "Versiones publicadas",
-      "lead": "Todas las compilaciones que publica el proceso de lanzamiento, con sus sumas de verificación. Comprueba la descarga con SHA256SUMS antes de ejecutarla.",
+      "lead": "Aquí está cada compilación que ha publicado nuestro pipeline de lanzamientos, junto con sus sumas de verificación. Comprueba siempre cada archivo contra SHA256SUMS antes de ejecutarlo.",
       "node": {
         "title": "Nodo de Lotus",
-        "body": "El protocolo Lotus actual. Compilaciones de testnet hasta el lanzamiento de la red principal."
+        "body": "Lanzamientos actuales del nodo Lotus. Aquí encontrarás compilaciones de testnet hasta que se lance la mainnet."
       },
       "legacy": {
         "title": "Nodo Lotus Legacy (v1)",
@@ -970,10 +970,10 @@
   },
   "ecosystemPage": {
     "metaTitle": "Ecosistema de Lotus (XPI)",
-    "metaDescription": "Carteras, mercados sin custodia, subastas y aplicaciones sociales construidas sobre la criptomoneda y red de efectivo digital Lotus (XPI).",
+    "metaDescription": "Carteras, intercambios sin custodia, mercados de predicción, tiendas y aplicaciones de mensajería construidos sobre Lotus (XPI).",
     "eyebrow": "Construido sobre Lotus",
     "heading": "El ecosistema de Lotus",
-    "lead": "El dinero se vuelve real cuando la gente tiene lugares donde ganarlo, gastarlo, intercambiarlo y construir con él. Estas son las carteras, mercados sin custodia, plataformas de comercio y aplicaciones de mensajería que crecen alrededor de Lotus (XPI).",
+    "lead": "Una moneda solo es tan útil como los lugares que la aceptan. Estas carteras, intercambios, tiendas y aplicaciones de chat son lo que la gente está construyendo sobre Lotus (XPI).",
     "sections": {
       "core": "Carteras y herramientas esenciales",
       "markets": "Mercados y covenants",
@@ -984,7 +984,7 @@
       "vase": {
         "title": "Vase",
         "subtitle": "Pagos cotidianos · Cartera web y móvil",
-        "body": "Pagos instantáneos con QR y enlaces para efectivo cotidiano entre pares sin intermediarios bancarios ni feeds sociales públicos. Sin custodia, verificando exactamente entradas, salidas y comisiones máximas antes de firmar, sin nada que descargar en Vase Web.",
+        "body": "Efectivo cotidiano entre pares mediante código QR o enlace de pago, sin bancos intermediarios ni muros sociales públicos. Vase comprueba las entradas exactas, las salidas y la comisión máxima antes de que firmes, y Vase Web funciona directamente en tu navegador.",
         "primaryLink": "Abrir Vase Web ↗",
         "secondaryLink": "Comparar carteras →"
       },
@@ -997,61 +997,61 @@
       "compiler": {
         "title": "Lotus Compiler",
         "subtitle": "{'@'}givelotus/compiler v0.3.0 · Lenguaje y VM",
-        "body": "Compila covenants de la edición 2026.2 con tipos de hash nominales, estado declarativo, límites estáticos de cómputo y plantillas estándar auditadas.",
+        "body": "Compila covenants de la edición 2026.2 con tipos hash nominales, estado declarativo, límites estáticos de unidades de cómputo y plantillas estándar auditadas.",
         "primaryLink": "Instalar en npm ↗",
         "secondaryLink": "Referencia del lenguaje"
       },
       "padmaswap": {
         "title": "PadmaSwap",
         "subtitle": "Tokens e intercambio spot · Vista previa en staging",
-        "body": "Lanza tokens nativos de Lotus y opera en pools de producto constante sin custodia y órdenes límite con ejecución parcial aplicadas directamente mediante covenants de Lotus.",
+        "body": "Lanza tokens nativos de Lotus y opera en pools de producto constante sin custodia o con órdenes límite de ejecución parcial aplicadas directamente por covenants de Lotus.",
         "link": "Abrir staging.padmaswap.com ↗"
       },
       "clearforecasts": {
         "title": "ClearForecasts",
         "subtitle": "Mercados de predicción y futuros · Vista previa en staging",
-        "body": "Pronósticos binarios y futuros acotados de código abierto y sin custodia, liquidados con firmas adaptadoras Schnorr y covenants de Lotus: cero llaves de operador y cero custodia.",
+        "body": "Pronósticos binarios y futuros acotados de código abierto y sin custodia, liquidados mediante firmas adaptadoras Schnorr y covenants de Lotus, sin claves de operador ni custodia.",
         "link": "Abrir staging.clearforecasts.com ↗"
       },
       "learngains": {
         "title": "LearnGains",
         "subtitle": "Aprende y gana XPI",
-        "body": "Aprendizaje adaptativo gratuito impulsado por repetición espaciada y matemáticas procedimentales, con un modo opcional Earn XPI que recompensa a los estudiantes directamente en Lotus mientras estudian.",
+        "body": "Lecciones gratuitas de repetición espaciada y matemáticas procedimentales, con un modo Earn XPI que paga a los estudiantes directamente en Lotus mientras estudian.",
         "link": "Visitar learngains.com ↗"
       },
       "topup": {
         "title": "Lotus Top Up",
         "subtitle": "Saldo móvil, datos y tarjetas regalo · Muy pronto",
-        "body": "Tienda sin cuentas para recargas móviles prepago, datos móviles, servicios básicos, eSIM de viaje y tarjetas regalo de circuito cerrado, pagadas directamente en XPI mediante Vase o cualquier cartera Lotus.",
+        "body": "Tienda sin cuenta para recargas móviles prepago, datos, servicios públicos, eSIMs de viaje y tarjetas de regalo de circuito cerrado, pagadas en XPI desde Vase o cualquier cartera Lotus.",
         "status": "Muy pronto"
       },
       "fairclassifieds": {
         "title": "FairClassifieds",
         "subtitle": "Mercado local y comunitario · Vista previa en staging",
-        "body": "Diseñado para compraventa local directa e intercambio comunitario con conexión integrada a carteras Lotus y sistema de reputación.",
+        "body": "Anuncios clasificados locales para comprar y vender en tu zona, con pagos directos desde carteras Lotus y reputación comunitaria.",
         "link": "Abrir vista previa en staging ↗"
       },
       "rapture": {
         "title": "Rapture",
         "subtitle": "Mensajería privada con dinero integrado",
-        "body": "Mensajería privada cifrada y foros comunitarios al estilo de Signal o Telegram con pagos nativos en XPI y sellos antispam, manteniendo tu bandeja limpia sin anuncios ni algoritmos.",
+        "body": "Mensajería privada cifrada y foros con pagos nativos en XPI y sellos antispam, para que los desconocidos paguen por contactarte en lugar de que los anuncios o algoritmos controlen tu muro.",
         "primaryLink": "Visitar rapture.im ↗",
         "secondaryLink": "Cómo funciona"
       }
     },
     "cta": {
       "heading": "¿Construyendo sobre Lotus?",
-      "body": "Empieza con Lotus Compiler, los contratos estándar y la conexión de carteras multicadena: todo lo necesario para lanzar una cartera, un mercado o un protocolo financiero sin pedir permiso.",
+      "body": "Empieza con el Lotus Compiler, nuestros contratos estándar y los SDKs de cartera multicadena. No necesitas el permiso de nadie para construir una cartera o aplicación financiera aquí.",
       "devPortal": "Abrir portal para desarrolladores",
       "community": "Únete a la comunidad"
     }
   },
   "shopPage": {
-    "metaTitle": "Tienda Lotus — Muy pronto",
-    "metaDescription": "Ropa y artículos de la comunidad de Lotus. Adelanto de la próxima colección: se aceptará XPI y tarjeta al abrir la tienda.",
+    "metaTitle": "Merch de Lotus · Próximamente",
+    "metaDescription": "Ropa y artículos físicos de la comunidad Lotus. Descubre la primera colección abajo. La compra abrirá pronto en XPI y con tarjeta.",
     "eyebrow": "Muy pronto · Pagos en XPI y tarjeta",
     "heading": "Tienda Lotus",
-    "intro": "Prendas de algodón de alto gramaje, cerámica y artículos en vinilo de la comunidad de Lotus. Echa un primer vistazo a la colección inaugural a continuación: los pedidos en línea abrirán pronto con pago tanto en XPI como con tarjeta.",
+    "intro": "Camisetas de algodón grueso, tazas, gorras y calcomanías hechas para la comunidad Lotus. Aquí tienes un adelanto de nuestro primer lote. Los pedidos online abrirán pronto con pago tanto en XPI como con tarjeta.",
     "catalogAriaLabel": "Próximos artículos de Lotus",
     "comingSoon": "Muy pronto",
     "priceNote": "· XPI o tarjeta en el lanzamiento",
@@ -1064,22 +1064,22 @@
       "cap": {
         "name": "Gorra Lotus",
         "alt": "Gorra ciruela con tipografía marfil y el emblema de Lotus sobre la visera curva",
-        "description": "Gorra ajustable de algodón bordada con «Nosotros decidimos qué cuenta»."
+        "description": "Gorra ajustable de algodón color ciruela bordada con «Nosotros decidimos qué cuenta»."
       },
       "mug": {
         "name": "Taza Lotus",
         "alt": "Taza de cerámica blanca con tipografía ciruela y el emblema de Lotus",
-        "description": "Taza de cerámica de 11 oz estampada con «El dinero es lo que hacemos de él»."
+        "description": "Taza de cerámica blanca de 11 oz estampada con «El dinero es lo que hacemos de él»."
       },
       "sticker": {
         "name": "Pegatina Lotus",
         "alt": "Pegatina redonda en marfil y ciruela con el emblema de Lotus sobre una lámina cuadrada",
-        "description": "Pegatina redonda de vinilo impresa con «Nosotros decidimos qué cuenta»."
+        "description": "Calcomanía redonda de vinilo impresa con «Nosotros decidimos qué cuenta»."
       }
     },
     "notify": {
       "heading": "Entérate cuando abra la tienda",
-      "body": "Anunciaremos el lanzamiento inaugural en Novedades de Lotus y en toda la comunidad, con pago en XPI y con tarjeta desde el primer día. ¿Quieres compartir Lotus hoy? Descarga ahora nuestra hoja gratuita de pegatinas para imprimir.",
+      "body": "Publicaremos el lanzamiento en Actualizaciones de Lotus y en toda la comunidad, con pago en XPI y con tarjeta desde el primer día. Si quieres repartir Lotus hoy mismo, descarga ahora nuestra hoja gratuita de calcomanías para imprimir.",
       "followUpdates": "Seguir Novedades de Lotus",
       "joinCommunity": "Únete a la comunidad",
       "printStickers": "Imprimir pegatinas gratuitas de Lotus"
@@ -1087,12 +1087,12 @@
   },
   "communityPage": {
     "metaTitle": "Comunidad",
-    "metaDescription": "Conoce Lotusia, la comunidad abierta que construye y usa Lotus. Únete al chat en Rapture, imprime pegatinas, sigue las novedades o contribuye en GitHub.",
+    "metaDescription": "Conoce Lotusia, la comunidad abierta que construye y usa Lotus. Únete al chat en Rapture, imprime calcomanías, sigue las novedades o contribuye en GitHub.",
     "eyebrow": "Lotusia · Abierta a todo el mundo",
     "headingJoin": "Únete a Lotusia",
     "headingWelcome": "Te damos la bienvenida a la comunidad de Lotus",
-    "communityLead": "El dinero honesto empieza con personas que eligen construir, dar e intercambiar juntas.",
-    "lead": "Ya sea que estés aquí para minar en tu propia computadora, enviar un pago, hablar con vecinos en Rapture, imprimir folletos y calcomanías o escribir código, aquí es donde te conectas.",
+    "communityLead": "El buen dinero solo existe cuando la gente realmente se lo acepta entre sí y construye herramientas a su alrededor.",
+    "lead": "Mina XPI en un ordenador de casa, envía un pago rápido, pasa el rato en Rapture, pega calcomanías por la ciudad o contribuye código. Elige la puerta que mejor encaje contigo.",
     "actions": {
       "createCitizens": "Crear una cuenta en Citizens",
       "signIn": "Iniciar sesión",
@@ -1101,49 +1101,49 @@
       "followUpdates": "Seguir Novedades de Lotus",
       "subscribeRss": "Suscribirse por RSS"
     },
-    "citizensNote": "Citizens es completamente opcional: nuestra aplicación de estado-red para votación líquida, beneficios de miembros, minería en el navegador y apoyo a los desarrolladores principales. Tus claves de billetera permanecen en Vase, y la minería con nodo independiente no requiere ninguna cuenta.",
+    "citizensNote": "Citizens es completamente opcional. Es nuestra aplicación de estado-red para votación líquida, ventajas para miembros, minería en navegador y apoyo a los desarrolladores principales. Tus claves de cartera se quedan en Vase, y minar con un nodo independiente no requiere cuenta.",
     "getInvolved": {
       "heading": "Formas de participar",
       "rapture": {
         "title": "Chat y foros en Rapture",
-        "body": "Conoce a quienes construyen y prueban Lotus en mensajes directos cifrados y foros abiertos, con cartera integrada y sellos en XPI sin spam.",
+        "body": "Conoce a quienes construyen y prueban Lotus en mensajes directos cifrados y foros públicos, con cartera integrada y sellos XPI que frenan el spam.",
         "link": "Visitar Rapture"
       },
       "gameplan": {
         "title": "Descubre Lotusia y la hoja de ruta",
-        "body": "Lee la visión detrás de Lotusia y cómo los círculos locales de comercio crecen desde un primer regalo hasta convertirse en efectivo digital cotidiano.",
+        "body": "Lee por qué existe Lotusia y cómo un círculo local de intercambio nace de un regalo de XPI y se convierte en efectivo cotidiano.",
         "whatIsLotusia": "¿Qué es Lotusia?",
         "readGameplan": "Leer la hoja de ruta"
       },
       "payment": {
         "title": "Prueba un pago en 30 segundos",
-        "body": "Abre Vase Web en cualquier navegador y envía tu primer pago XPI entre pares a un amigo o vecino.",
+        "body": "Abre Vase Web en cualquier navegador y envía un pago en XPI a un amigo que tengas al lado.",
         "openVase": "Abrir Vase Web"
       },
       "stickers": {
         "title": "Imprime y comparte Lotus",
-        "body": "Lleva Lotus al mundo físico con una hoja lista para imprimir de 24 pegatinas, o descarga el logotipo e icono oficiales para tu encuentro o comercio.",
+        "body": "Imprime una hoja lista para recortar de 24 calcomanías de Lotus para tu barrio, o descarga el logotipo y el icono oficiales para un encuentro o escaparate.",
         "sheet": "Hoja de pegatinas imprimible",
         "wordmark": "Logotipo PNG",
         "icon": "Icono PNG"
       },
       "social": {
         "title": "Únete a nuestros canales sociales",
-        "body": "Conéctate con Lotusia en Discord, Telegram y Reddit para anuncios, ayuda con nodos y debate comunitario.",
+        "body": "Encuentra a Lotusia en Discord, Telegram y Reddit para enterarte de nuevos lanzamientos, pedir ayuda con tu nodo o simplemente debatir política monetaria.",
         "discord": "Discord (Lotusia) ↗",
         "telegram": "Telegram ({'@'}TheLotusNetwork) ↗",
         "reddit": "Reddit (r/lotusproject) ↗"
       },
       "patreon": {
         "title": "Apoya a Lotus en Patreon",
-        "body": "Respalda la ingeniería independiente y de código abierto de Lotus, la infraestructura de red y la documentación, con notas de desarrollo para mecenas y ediciones grabadas de la tarjeta Citizen.",
+        "body": "Apoya directamente la ingeniería independiente y de código abierto de Lotus, los servidores y la documentación, con notas de desarrollo Patron y ediciones grabadas de la tarjeta Citizen.",
         "link": "Apoyar en Patreon ↗"
       }
     },
     "previewMerch": "Ver adelanto de la tienda Lotus",
     "developers": {
       "heading": "Para constructores y desarrolladores",
-      "body": "¿Escribes un contrato, operas un nodo, integras Chronik o reportas un fallo? Consulta la documentación del protocolo y los SDK, o abre un hilo en el repositorio público de GitHub.",
+      "body": "¿Trabajas en un contrato o mantienes un nodo completo? Consulta las especificaciones del protocolo y los SDKs, o abre un reporte de error en GitHub.",
       "portal": "Portal para desarrolladores y especificaciones",
       "issues": "Seguimiento de incidencias en GitHub"
     }
@@ -1183,24 +1183,24 @@
   },
   "learnPage": {
     "metaTitle": "Lotus en 3 minutos",
-    "metaDescription": "Entiende Lotus (XPI) en tres minutos: qué es, por qué supera a Venmo y a las criptomonedas de primera generación, y cómo funcionan realmente tu cartera y tus llaves.",
+    "metaDescription": "Qué es Lotus (XPI), en qué se diferencia de Venmo y de las criptomonedas antiguas, y cómo funcionan las carteras de autocustodia, explicado en tres minutos.",
     "eyebrow": "Guía rápida · Lectura de 3 minutos",
     "heading": "Lotus en 3 minutos",
-    "lead": "Sin jerga ni muros de documentos técnicos. Aquí tienes todo lo que necesitas para entender qué es XPI, por qué se siente distinto tanto de las apps bancarias como de las criptomonedas antiguas, y cómo funciona tu cartera.",
+    "lead": "Nadie quiere leer un libro blanco de 40 páginas antes de comprar el almuerzo. En tres minutos, aquí tienes en qué se diferencia XPI de Venmo y de las criptomonedas antiguas, y cómo funcionan las claves de tu cartera.",
     "step1": {
       "heading": "¿Qué es XPI?",
-      "p1After": "es el efectivo digital nativo de la red Lotus. Puedes enviarlo directamente a cualquier persona del mundo —por un café, una bicicleta usada o un trabajo independiente— sin un banco, procesador de pagos ni plataforma en medio.",
-      "p2": "Los nuevos XPI entran en circulación bajo una regla pública y auditable anclada a trabajo de minería verificable, y parte de cada comisión de transacción se quema de forma permanente. Nadie controla una imprenta, nadie puede congelar tu saldo y no tienes que comprar nada para unirte: mina tus primeras monedas en tu propia computadora o recibe un regalo inicial."
+      "p1After": "es el efectivo digital nativo de Lotus. Envíalo directamente a cualquier persona del planeta, ya sea para un café o una factura freelance, sin un banco ni una red de tarjetas de por medio.",
+      "p2": "El nuevo XPI entra en circulación bajo una regla pública anclada a trabajo de minería verificable, y parte de cada comisión de transacción se quema de forma permanente. Nadie controla la imprenta y nadie puede congelar tu saldo. Tampoco tienes que comprar nada para empezar: mina tus primeras monedas en tu propio ordenador o pide a alguien de la comunidad un regalo inicial."
     },
     "step2": {
       "heading": "Por qué supera tanto a Venmo como a las cripto de primera generación",
       "venmo": {
         "title": "Frente a Venmo y apps de pago",
-        "body": "Las apps de pago parecen cómodas hasta que un filtro automático congela tu cuenta, bloquea una transferencia o cobra un 2–3 % en cada venta comercial, mientras la moneda subyacente pierde poder adquisitivo en silencio. Con Lotus, los pagos van directo de tu cartera a la suya, en cualquier lugar del planeta, por una fracción de céntimo."
+        "body": "Las apps de pago funcionan bien hasta que un filtro automático congela tu cuenta o se queda con un 2% o 3% de cada venta, mientras el dólar que hay detrás pierde poder adquisitivo en silencio. Lotus viaja directo de tu cartera a la suya, en cualquier lugar del mundo, por una fracción de centavo."
       },
       "crypto": {
         "title": "Frente a las cripto de primera generación",
-        "bodyBefore": "Las redes más antiguas hacían dolorosos los pagos cotidianos: esperas de diez minutos, picos impredecibles de comisiones, gas perdido en transacciones fallidas y firmas a ciegas opacas que podían vaciar una billetera entera. Lotus verifica pagos independientes en paralelo y comprueba las salidas exactas y la comisión máxima de cada moneda",
+        "bodyBefore": "Las redes más antiguas hacían dolorosos los pagos cotidianos: esperas de diez minutos, picos erráticos de comisiones, gas quemado en transacciones fallidas y solicitudes de firma ilegibles capaces de vaciar una cartera entera. Lotus verifica pagos independientes en paralelo y comprueba las salidas exactas y la comisión máxima de cada moneda",
         "bodyStrong": "antes",
         "bodyAfter": "de que pulses Enviar."
       }
@@ -1210,25 +1210,25 @@
       "intro": "La autocustodia suena intimidante hasta que la divides en tres piezas sencillas:",
       "address": {
         "strong": "Tu dirección de recepción es como un correo electrónico.",
-        "body": "Compártela —o muestra su código QR— cuando alguien necesite pagarte. Como el registro de Lotus es público, cualquiera que tenga una dirección puede verificar los pagos recibidos, así que nunca tienes que fiarte de una captura de pantalla."
+        "body": "Compártela o muestra su código QR cada vez que alguien te pague. Como el libro mayor de Lotus es público, cualquiera con esa dirección puede confirmar que el pago llegó en lugar de fiarse de una captura de pantalla."
       },
       "key": {
         "strong": "Tu llave privada es tu sello personal.",
-        "body": "Permanece dentro de tu cartera. Cuando pagas a un vecino 10 XPI con una comisión mínima de red, tu cartera muestra el total exacto por adelantado y firma el pago con tu llave para demostrar que lo aprobaste."
+        "body": "Permanece dentro de tu cartera. Cuando pagas a un vecino 10 XPI más una pequeña comisión de red, tu cartera muestra el coste total de antemano y firma el pago con tu clave para demostrar que lo aprobaste."
       },
       "backup": {
         "strong": "Tu copia de recuperación es tu llave de repuesto.",
-        "body": "Anótala una vez y guárdala en un lugar privado sin conexión. Si alguna vez pierdes o cambias tu teléfono, instala una cartera compatible, introduce tu copia de respaldo y tu saldo e historial volverán justo donde estaban."
+        "body": "Anótalo una vez en papel y guárdalo en un lugar privado fuera de línea. Si pierdes o cambias de teléfono, instala una cartera compatible e introduce esa copia de seguridad: tu saldo y tu historial vuelven al instante."
       }
     },
     "step4": {
       "heading": "Prueba tu primer pago",
-      "body": "Abre Vase Web en cualquier navegador: sin tienda de aplicaciones, sin registro, las claves permanecen en tu dispositivo. Envía un pago y míralo liquidarse en menos de un segundo.",
+      "body": "Abre Vase Web en cualquier navegador sin instalar nada y sin formularios de registro. Tus claves se quedan en tu dispositivo y los pagos se liquidan en menos de un segundo.",
       "vaseCta": "Probar Vase Web"
     },
     "furtherReading": {
       "heading": "Profundizar",
-      "whyLotus": "¿Por qué Lotus? — el diseño completo y sus contrapartidas honestas",
+      "whyLotus": "¿Por qué Lotus? (diseño completo y concesiones honestas)",
       "essay": "Lee el ensayo de Shammah Chancellor sobre Bitcoin y los pagos cotidianos",
       "research": "Explora los artículos de investigación detrás de Lotus",
       "developers": "Consulta las especificaciones del protocolo Lotus y las herramientas de desarrollo"
@@ -1236,24 +1236,24 @@
   },
   "updatesPage": {
     "metaTitle": "Novedades de Lotus",
-    "metaDescription": "Hito actual de la red de pruebas pública y registro de lo que Lotus ha lanzado: Vase Web, Lotus Compiler edición 2026.2, Contratos estándar y Chronik.",
-    "eyebrow": "Lanzado y activo ahora",
+    "metaDescription": "Estado en vivo de la testnet pública y registro de cambios de Lotus, incluyendo Vase Web, Lotus Compiler edición 2026.2, Contratos Estándar y Chronik.",
+    "eyebrow": "En vivo en la red",
     "heading": "Novedades de Lotus",
-    "lead": "Construyendo dinero global entre pares de forma abierta: esto es lo que funciona hoy en la red Lotus y lo que se ha lanzado más recientemente.",
+    "lead": "Construimos dinero entre pares en abierto. Esto es lo que está funcionando hoy en la red Lotus y lo último que se puso en marcha.",
     "manageEmailUpdates": "Gestionar avisos por correo",
     "milestone": {
       "label": "Hito actual",
       "heading": "Red de pruebas pública",
       "livePill": "Activo ahora",
-      "intro": "La red de pruebas pública de Lotus está abierta para que cualquiera la pruebe: envía XPI de prueba gratis, inspecciona bloques confirmados y crea contratos con la pila actual de desarrollo:",
+      "intro": "La testnet pública de Lotus está abierta a todo el mundo. Envía XPI de prueba gratis o compila contratos en el stack actual de desarrollo, e inspecciona cada bloque confirmado:",
       "vase": {
         "title": "Vase Web",
-        "body": "Cartera oficial en navegador para enviar y recibir XPI de prueba gratis con vistas previas exactas antes de firmar.",
+        "body": "Cartera de navegador para enviar y recibir XPI de prueba gratis, mostrando las salidas exactas y las comisiones antes de firmar.",
         "link": "Abrir Vase Web"
       },
       "compiler": {
         "titlePrefix": "Lotus Compiler",
-        "bodyBefore": "Análisis estático de unidades de costo (",
+        "bodyBefore": "Análisis estático de unidades de cómputo (",
         "bodyAfter": "), tipos de hash nominales y compilación determinista de scripts.",
         "link": "Referencia del lenguaje"
       },
@@ -1274,16 +1274,16 @@
     },
     "cta": {
       "heading": "Prueba la red de pruebas pública",
-      "body": "Abre Vase Web en cualquier navegador para probar pagos instantáneos, o únete a la comunidad de Lotusia para seguir los próximos lanzamientos y ayudar a dar forma a lo que viene.",
+      "body": "Abre Vase Web en tu navegador para probar un pago en menos de un segundo, o pásate por Lotusia para seguir los próximos lanzamientos y contarnos qué quieres que construyamos después.",
       "getStarted": "Primeros pasos",
       "joinLotusia": "Únete a Lotusia"
     }
   },
   "writingPage": {
     "metaTitle": "Artículos",
-    "metaDescription": "Ensayos sobre el dinero, quién tiene derecho a elegirlo y las ideas detrás de Lotus y Rapture.",
+    "metaDescription": "Ensayos de Shammah Chancellor sobre dinero ético, moneda fiduciaria, Bitcoin, Lotus y Rapture.",
     "heading": "Artículos",
-    "lead": "Ensayos sobre el dinero, quién tiene derecho a elegirlo y cómo esas ideas se convirtieron en Lotus y Rapture.",
+    "lead": "La mayoría de la gente nunca piensa en que puede elegir qué dinero usa. Existen los dólares y parece que eso es todo. Estos ensayos analizan por qué el dinero es una decisión ética, dónde encontró sus límites Bitcoin y por qué construimos Lotus y Rapture.",
     "sections": {
       "start": {
         "eyebrow": "Primera lectura recomendada",
@@ -1292,7 +1292,7 @@
       "series": {
         "eyebrow": "Serie de tres partes",
         "title": "¿Qué viene después de Bitcoin?",
-        "description": "Una serie en tres partes sobre el poder adquisitivo, Bitcoin y la construcción de un dinero que la gente pueda usar."
+        "description": "Una serie que rastrea cómo el dinero fiduciario erosiona el poder adquisitivo, dónde acertó y dónde se estancó Bitcoin, y qué necesita realmente el efectivo digital cotidiano."
       },
       "perspectives": {
         "title": "Fe, dinero y poder"
@@ -1301,7 +1301,7 @@
     "partBadge": "Parte {current} de {total}",
     "bridge": {
       "heading": "Profundizar",
-      "body": "Pasa de los ensayos a los artículos del protocolo, las herramientas para desarrolladores o una cartera funcional.",
+      "body": "¿Quieres ver la mecánica detrás de estos ensayos? Los documentos del protocolo y la guía para desarrolladores están justo al lado, o puedes abrir una cartera y probar un pago por ti mismo.",
       "buildOnLotus": "Construir sobre Lotus",
       "readResearch": "Leer la investigación",
       "getWallet": "Obtener una cartera"
@@ -1802,11 +1802,11 @@
   },
   "exchangesPage": {
     "metaTitle": "Integración de Lotus para exchanges",
-    "metaDescription": "Integra depósitos, retiros, indexación Chronik y fijación de parámetros de red de Lotus (XPI) para exchanges y custodios.",
+    "metaDescription": "Cómo integran los exchanges y custodios los depósitos, retiros e indexación con Chronik de Lotus (XPI) en la testnet pública.",
     "backToDevelopers": "Desarrolladores",
     "heading": "Integración de Lotus para exchanges",
-    "leadBefore": "Borrador previo a mainnet (solo testnet pública; no habilites depósitos de mainnet todavía). Todo lo que un equipo de ingeniería de exchange o custodia necesita para dimensionar y calificar depósitos, retiros y conciliación de Lotus (XPI) (Bech32m txpi1 en testnet / objetivo xpi1 en mainnet, completamente separado de las direcciones lotus_ de Lotus Legacy), usando el mismo",
-    "leadAfter": "y el indexador Chronik integrado.",
+    "leadBefore": "Solo testnet pública: no habilites todavía depósitos en mainnet. Esta guía cubre todo lo que un equipo de exchange o custodia necesita para conectar y verificar depósitos, retiros y contabilidad de Lotus (XPI). La testnet usa direcciones Bech32m txpi1 (xpi1 en mainnet), que nunca se mezclan con las direcciones lotus_ de Lotus Legacy, y todo corre sobre el mismo nodo",
+    "leadAfter": "y su indexador Chronik integrado.",
     "parameters": {
       "heading": "Parámetros de red y fijación de integración",
       "introBefore": "Certifica primero tu integración contra la red de pruebas de Lotus (el XPI de prueba no tiene valor monetario) y luego fija el lanzamiento aprobado de red principal, el hash génesis, el punto de control del bloque uno y",
@@ -1832,7 +1832,7 @@
         "indexerApi": {
           "param": "API del indexador",
           "value": "Chronik HTTP y WebSocket (Protobuf)",
-          "note": "Se ejecuta integrado dentro de lotusd; transmite depósitos en flujo y consulta UTXO confirmados directamente."
+          "note": "Funciona dentro de lotusd sin ningún servicio de indexación separado que mantener. Recibe depósitos en tiempo real por WebSocket o consulta UTXOs confirmados por HTTP."
         },
         "feeModel": {
           "param": "Modelo de comisiones",
@@ -1862,14 +1862,14 @@
       },
       "step3": {
         "title": "Verifica la finalidad mediante RPC del demonio",
-        "p1": "Registra el hash y la altura del bloque confirmador para cada depósito. Contrasta los eventos de Chronik frente al RPC de",
-        "p2": "antes de abonar cuentas, aplica tu umbral de confirmaciones y concilia automáticamente ante reorganizaciones o retrasos del indexador."
+        "p1": "Guarda el hash y la altura del bloque de confirmación en cada depósito, y luego verifica los eventos de Chronik contra",
+        "p2": "por RPC antes de acreditar saldos a los clientes. Exige tu profundidad de confirmaciones y concilia automáticamente si ocurre una reorganización de cadena o un retraso del indexador."
       },
       "step4": {
         "title": "Construye, firma y concilia retiros",
-        "p1": "Construye transacciones bajo las reglas de consenso y firma de Lotus, validando destino, importe, cambio y el presupuesto P05 de comisiones",
-        "p2": "antes de firmar. Guarda los ID internos de solicitud junto con los",
-        "p3": "resultantes para que los reintentos nunca generen doble gasto, y luego verifica de forma independiente su inclusión final mediante RPC y Chronik."
+        "p1": "Construye los retiros según las reglas de consenso y firma de Lotus, verificando el destino, el importe, la salida de cambio y el presupuesto P05 de comisiones",
+        "p2": "antes de firmar. Guarda tu ID interno de solicitud junto a los",
+        "p3": "resultantes para que los reintentos nunca provoquen doble gasto, y luego confirma la inclusión final en bloque tanto por RPC como por Chronik."
       }
     },
     "callout": {
@@ -1877,7 +1877,7 @@
       "downloadLink": "Descarga y verifica el nodo de pruebas para Linux",
       "then": ", y luego",
       "rpcLink": "ejecuta lecturas locales de RPC y Chronik",
-      "after": ". Sigue el orden de bytes de los hashes documentado para tu versión fijada (los hashes hexadecimales de RPC están invertidos respecto a los Protocol Buffers de Chronik).",
+      "after": " para verificar tu instalación en local. Presta atención al orden de bytes de los hashes en tu versión fijada, ya que los hashes hexadecimales de RPC tienen el orden de bytes invertido respecto a Protocol Buffers de Chronik.",
       "addressVectors": "Vectores de prueba de direcciones",
       "signingFormat": "Formato de firma de transacciones",
       "protocolDocs": "Documentación del protocolo"
@@ -1887,18 +1887,18 @@
       "item1Before": "Mantén carteras, nodos y tablas contables de Lotus y",
       "item1Link": "Lotus Legacy",
       "item1After": "estrictamente separados.",
-      "item2": "Ejecuta un depósito y un retiro de prueba de extremo a extremo, y repítelos tras reiniciar por completo el nodo y Chronik.",
+      "item2": "Ejecuta un depósito y un retiro de prueba completos de principio a fin, y repite el ciclo tras reiniciar tanto el nodo como Chronik.",
       "item3": "Simula un evento duplicado de Chronik y una reorganización de cadena para verificar el abono idempotente y la reversión.",
       "item4": "Confirma que tu manual operativo puede detener abonos/retiros y conciliar saldos a partir del estado de la cadena."
     }
   },
   "explorerPage": {
     "metaTitle": "Lotus Explorer",
-    "metaDescription": "Inspecciona transacciones de Lotus, rutas de gasto MAST, conservación de activos nativos, presupuestos estáticos de cu y finalidad Snowstorm mediante Chronik.",
+    "metaDescription": "Inspecciona en vivo transacciones de Lotus, ramas MAST ejecutadas, saldos de tokens nativos, costes estáticos en cu y finalidad Snowstorm a través de Chronik.",
     "backToDevelopers": "Desarrolladores",
     "heading": "Lotus Explorer",
-    "leadBefore": "Cada transacción de Lotus es autodescriptiva: las entradas exponen la ruta de gasto MAST elegida, las salidas separan los activos nativos del XPI y los costos de ejecución están acotados estáticamente en",
-    "leadAfter": ", todo indexado directamente por Chronik dentro del nodo.",
+    "leadBefore": "La mayoría de los exploradores de bloques vuelcan hex sin procesar y te dejan adivinando qué script se ejecutó o cuánto costó. Lotus no esconde ese trabajo. Cada entrada nombra la rama MAST que ejecutó, mientras que las salidas separan los tokens nativos del XPI. El coste de ejecución queda acotado de antemano en",
+    "leadAfter": ", y Chronik lo indexa todo dentro del nodo.",
     "actions": {
       "openPublic": "Abrir Lotus Explorer (explorer.lotus.net) ↗",
       "runLocally": "Ejecutar localmente contra Chronik",
@@ -1927,15 +1927,15 @@
       "settlementValue": "Preconsenso Snowstorm + bloque PoW"
     },
     "exposes": {
-      "heading": "Qué expone cada transacción",
+      "heading": "Dentro de una transacción de Lotus",
       "inputsTerm": "Entradas y rutas MAST",
-      "inputsDesc": "Cada gasto enlaza con su UTXO padre e identifica la ruta de gasto MAST exacta ejecutada, manteniendo privadas las ramas no ejecutadas y distinguiendo entre gastos, recompensas coinbase y acuñaciones de activos nativos.",
+      "inputsDesc": "Cada entrada apunta a su UTXO padre y nombra la rama MAST que se ejecutó. Las ramas de recuperación o respaldo sin usar permanecen hasheadas y privadas, y el explorador separa los gastos ordinarios de las recompensas coinbase y las emisiones de tokens nativos.",
       "outputsTerm": "Salidas y activos",
-      "outputsDescBefore": "Inspecciona el valor en XPI, las ramas de gasto, las cantidades de",
-      "outputsDescAfter": "nativos y los compromisos de estado declarativos, con enlaces hacia adelante una vez que una salida se gasta.",
+      "outputsDescBefore": "Consulta importes exactos en XPI, condiciones de gasto, cantidades nativas de",
+      "outputsDescAfter": "y cualquier compromiso de estado adjunto a una salida. Las salidas gastadas enlazan directamente a la transacción que las consumió.",
       "witnessesTermBefore": "Testigos públicos y",
-      "witnessesDescBefore": "Revisa los datos testigo que satisfacen cada rama junto con el consumo determinista de unidades de cómputo (",
-      "witnessesDescAfter": ") y el estado de finalidad del bloque."
+      "witnessesDescBefore": "Inspecciona los datos testigo que desbloquearon cada rama, su coste en unidades de cómputo (",
+      "witnessesDescAfter": ") y si la finalizó Snowstorm o un bloque de Proof-of-Work."
     },
     "runLocally": {
       "heading": "Ejecutar Explorer localmente contra Chronik",
@@ -1943,9 +1943,9 @@
       "p1Mid": "que se ejecute con el índice Chronik esquema 3 integrado habilitado (",
       "startNodeLink": "iniciar un nodo Chronik local",
       "preAria": "Ejecutar Lotus Explorer localmente contra Chronik",
-      "p2Before": "Explora ahora mismo la red de pruebas pública en vivo en",
-      "p2Or": ", o",
-      "sourceLink": "revisa el código de Explorer y el contrato de la API de Chronik"
+      "p2Before": "Explora bloques en vivo de la testnet en",
+      "p2Or": ", o consulta",
+      "sourceLink": "el código fuente de Explorer y el contrato de la API de Chronik"
     }
   },
   "legacyPage": {
@@ -3419,17 +3419,17 @@
   },
   "brand": {
     "metaTitle": "Marca y Kit de Prensa de Lotus",
-    "metaDescription": "Logotipos oficiales de Lotus (XPI), símbolo vectorial, paleta de colores, normas de denominación y textos para prensa.",
+    "metaDescription": "Logotipos oficiales de Lotus (XPI), códigos de color hexadecimales, reglas de nomenclatura y descripciones para prensa.",
     "eyebrow": "Kit de Prensa",
     "heading": "Marca y Kit de Prensa de Lotus",
-    "lead": "Símbolos oficiales, tokens de color, guía de denominación y descripciones listas para copiar para directorios, periodistas, exchanges y anfitriones comunitarios.",
+    "lead": "Logotipos, colores hexadecimales, reglas de nomenclatura y descripciones listas para copiar y pegar para exchanges, directorios, periodistas y organizadores de encuentros.",
     "downloadKitCta": "Descargar Kit Completo (.zip)",
     "stickersCta": "Stickers QR imprimibles",
     "copied": "Copiado",
     "copiedAnnouncement": "Copiado al portapapeles.",
     "logos": {
       "heading": "Logotipos y Símbolos",
-      "intro": "Usa el logotipo oficial y la flor de Lotus con espacio libre suficiente sobre fondos claros u oscuros. No estires, recolorees ni alteres la geometría de los pétalos.",
+      "intro": "Deja margen libre alrededor del logotipo textual de Lotus y la flor tanto sobre fondos claros como oscuros. No estires la marca, no cambies sus colores ni modifiques los pétalos.",
       "lightPreview": "Claro",
       "darkPreview": "Oscuro",
       "downloadAsset": "Descargar {format}",
@@ -3440,7 +3440,7 @@
         },
         "markSvg": {
           "title": "Símbolo floral vectorial",
-          "description": "SVG nítido y escalable de la silueta de la flor de Lotus para impresión, web y pantallas de alta densidad."
+          "description": "SVG vectorial de la flor de Lotus que se mantiene nítido en impresión, en web y en pantallas de alta densidad."
         },
         "iconPng": {
           "title": "Ícono cuadrado",
@@ -3448,7 +3448,7 @@
         },
         "icon512": {
           "title": "Ícono de alta resolución (512×512)",
-          "description": "Ícono PNG cuadrado grande ideal para tiendas de aplicaciones, carteras y exchanges."
+          "description": "Icono PNG de 512×512 con el tamaño ideal para tiendas de aplicaciones, carteras y listados en exchanges."
         },
         "shareCard": {
           "title": "Tarjeta social (1200×630)",
@@ -3458,7 +3458,7 @@
     },
     "palette": {
       "heading": "Paleta de Colores",
-      "intro": "Lotus combina acentos ciruela y púrpura intensos con tinta de alto contraste y superficies de papel suave.",
+      "intro": "Usa Lotus Purple (#6b0080) y Deep Plum (#54244e) para los acentos, con tinta oscura (#221c25) para el texto principal sobre superficies claras tipo papel.",
       "copyHex": "Copiar {hex}",
       "swatches": {
         "purple": {
@@ -3485,11 +3485,11 @@
     },
     "rules": {
       "heading": "Normas de Nombre y Marca",
-      "intro": "Una denominación coherente mantiene claros los documentos técnicos, listados y traducciones.",
+      "intro": "Sigue estas reglas para que listados, documentación técnica y traducciones se refieran a Lotus de la misma manera.",
       "namingTitle": "Denominación del protocolo y productos",
-      "namingAlways": "Escribe siempre \"Lotus\" y \"XPI\" al referirte al protocolo actual y su unidad monetaria.",
-      "namingNever": "Nunca agregues los prefijos \"V2\" o \"v2\" a Lotus, sus herramientas o paquetes.",
-      "namingUntranslated": "Mantén sin traducir los nombres de producto y protocolo: Lotus, XPI, Vase, Rapture, Explorer, Snowstorm y Lotusia.",
+      "namingAlways": "Usa \"Lotus\" para el protocolo y \"XPI\" para la moneda.",
+      "namingNever": "No añadas prefijos \"V2\" o \"v2\" a Lotus ni a ninguna herramienta o paquete de Lotus.",
+      "namingUntranslated": "Mantén Lotus, XPI, Vase, Rapture, Explorer, Snowstorm y Lotusia sin traducir en todos los idiomas.",
       "trademarkTitle": "Atribución de marca",
       "trademarkBody": "\"Lotus\" es una marca comercial propiedad de Shammah Chancellor. Todos los repositorios y distribuciones oficiales bajo givelotus/ usan la marca con permiso.",
       "usageNote": "Directorios, carteras, exchanges y medios de prensa pueden usar estos recursos para referirse con precisión a Lotus (XPI)."
@@ -3501,11 +3501,11 @@
       "items": {
         "oneSentence": {
           "title": "Resumen en una frase",
-          "body": "Lotus (XPI) es un protocolo monetario Proof-of-Work peer-to-peer limpio y de confianza minimizada con finalidad Snowstorm inferior a un segundo, tokens nativos y covenants MAST multirrama."
+          "body": "Lotus (XPI) es dinero entre pares de Proof-of-Work con finalidad Snowstorm en menos de un segundo, tokens nativos y covenants MAST multirrama."
         },
         "shortParagraph": {
           "title": "Párrafo breve",
-          "body": "Lotus (XPI) es dinero digital peer-to-peer diseñado para pagos cotidianos y acuerdos programables. Su emisión está regida por la dificultad de minado como señal revelada de forma adversarial, mientras Snowstorm añade finalidad en menos de un segundo sobre Proof-of-Work junto con tokens nativos, direcciones Bech32m (xpi1...) y la cartera abierta Vase."
+          "body": "Lotus (XPI) es efectivo digital entre pares diseñado para pagos cotidianos y acuerdos programables. En lugar de un calendario fijo o un comité central, la emisión responde directamente a la dificultad de minería. Snowstorm añade finalidad en menos de un segundo sobre Proof-of-Work, junto con tokens nativos, direcciones Bech32m (xpi1...) y la cartera de código abierto Vase."
         },
         "technicalSummary": {
           "title": "Resumen técnico",
@@ -3515,7 +3515,7 @@
     },
     "stickersCallout": {
       "heading": "¿Buscas stickers y folletos imprimibles?",
-      "body": "Imprime hojas de stickers QR listas para recortar y folletos locales para encuentros, comercios y eventos comunitarios.",
+      "body": "Descarga hojas de calcomanías QR listas para recortar y folletos para encuentros locales, mesas comunitarias o mostradores de comercios.",
       "cta": "Abrir stickers imprimibles",
       "communityCta": "Explorar Comunidad"
     }

@@ -493,14 +493,14 @@
   },
   "downloads": {
     "pageTitle": "Tải xuống nút mạng & công cụ Lotus (XPI)",
-    "metaDescription": "Tải xuống node Lotus (XPI), lotus-compiler, ví Vase Web và các vector kiểm thử giao thức—hoặc tự biên dịch từ mã nguồn.",
+    "metaDescription": "Tải tệp nhị phân nút mạng thử nghiệm Lotus (XPI) đã xác minh, Lotus Compiler, Ví Vase Web và bộ vector kiểm thử tuân thủ.",
     "heading": "Tải xuống",
-    "lead": "Chạy một node Lotus, biên dịch hợp đồng thông minh, mở Vase Web hoặc kiểm chứng bản triển khai của bạn với các bộ vector kiểm thử giao thức đã công bố.",
+    "lead": "Tải tệp nhị phân đã xác minh cho nút mạng thử nghiệm Lotus, cài trình biên dịch hợp đồng, mở Vase trên trình duyệt, hoặc đối chiếu ứng dụng của bạn với bộ vector kiểm thử công khai của chúng tôi.",
     "node": {
       "tag": "Nút mạng · 0.34.1-testnet.1",
       "titlePrefix": "Nút Lotus (",
       "titleSuffix": ")",
-      "body": "Nút đầy đủ tích hợp trình lập chỉ mục Chronik và kết nối ngang hàng WebSocket cho testnet Lotus. Đã biên dịch sẵn cho Linux x86-64; tự biên dịch từ mã nguồn trên macOS và ARM64.",
+      "body": "Nút mạng thử nghiệm đầy đủ với trình lập chỉ mục Chronik tích hợp và kết nối ngang hàng qua WebSocket. Các gói nén biên dịch sẵn dành cho Linux x86-64. Trên macOS hoặc ARM64, hãy biên dịch trực tiếp từ mã nguồn bên dưới.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Ghi chú phát hành",
@@ -511,7 +511,7 @@
       "tag": "Trình biên dịch · v0.3.0 · ấn bản \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
-      "bodyBefore": "Biên dịch hợp đồng Lotus Language và chính sách token thành bytecode Lotus VM P03, cây MAST và giao diện ABI định kiểu với giới hạn ",
+      "bodyBefore": "Biên dịch hợp đồng Lotus và chính sách token thành mã byte P03 VM cùng cây MAST, xuất ra các liên kết ABI định kiểu kèm giới hạn chi phí ",
       "bodyAfter": " tĩnh.",
       "ctaNpm": "Cài đặt qua npm",
       "ctaTarball": "Gói nén (.tar.gz)",
@@ -524,7 +524,7 @@
     "wallet": {
       "tag": "Ví · Web",
       "title": "Vase Web Wallet",
-      "body": "Gửi và nhận XPI trực tiếp trên trình duyệt. Các bản ứng dụng gốc cho iOS và Android đang được phát triển.",
+      "body": "Gửi và nhận XPI thử nghiệm ngay trên trình duyệt mà không cần cài đặt gì. Ứng dụng ví gốc cho iOS và Android vẫn đang được phát triển.",
       "ctaOpen": "Mở Vase Web",
       "ctaStatus": "Trạng thái Vase Web",
       "ctaNative": "Vase Native"
@@ -532,17 +532,17 @@
     "vectors": {
       "tag": "Kiểm chuẩn · rev 00505898",
       "title": "Đặc tả & Vector kiểm thử",
-      "body": "Các vector chữ ký, vector địa chỉ đọc được bằng máy và đặc tả kết nối ví đa chuỗi trên trình duyệt.",
+      "body": "Các vector kiểm thử JSON cho việc ký giao dịch và địa chỉ, kèm đặc tả kết nối trình duyệt đa chuỗi.",
       "linkPsbt": "Vector kiểm thử định dạng giao dịch (JSON)",
       "linkBrowserConnect": "Đặc tả kết nối ví đa chuỗi",
       "linkDirectory": "Danh mục vector kiểm chuẩn (JSON)"
     },
     "releases": {
       "heading": "Các bản dựng đã phát hành",
-      "lead": "Mọi bản dựng do quy trình phát hành công bố, kèm mã kiểm tra. Hãy đối chiếu tệp tải về với SHA256SUMS trước khi chạy.",
+      "lead": "Đây là mọi bản dựng mà quy trình phát hành của chúng tôi đã công bố, đi kèm mã kiểm tra toàn vẹn. Luôn đối chiếu tệp với SHA256SUMS trước khi chạy.",
       "node": {
         "title": "Node Lotus",
-        "body": "Giao thức Lotus hiện tại. Là bản dựng testnet cho đến khi mainnet ra mắt."
+        "body": "Các bản phát hành nút Lotus hiện tại. Khu vực này sẽ cung cấp bản mạng thử nghiệm cho đến khi mạng chính ra mắt."
       },
       "legacy": {
         "title": "Node Lotus Legacy (v1)",
@@ -970,10 +970,10 @@
   },
   "ecosystemPage": {
     "metaTitle": "Hệ sinh thái Lotus (XPI)",
-    "metaDescription": "Các ví, sàn giao dịch phi lưu ký, thị trường, đấu giá và ứng dụng xã hội đang xây dựng trên mạng tiền mã hóa và tiền mặt kỹ thuật số Lotus (XPI).",
+    "metaDescription": "Ví, sàn giao dịch không lưu ký, thị trường dự đoán, cửa hàng và ứng dụng nhắn tin được xây dựng trên Lotus (XPI).",
     "eyebrow": "Xây dựng trên Lotus",
     "heading": "Hệ sinh thái Lotus",
-    "lead": "Tiền tệ chỉ trở nên có thật khi mọi người có nơi để kiếm, tiêu, giao dịch và xây dựng cùng nó. Đây là các ví, thị trường phi lưu ký, nền tảng thương mại và ứng dụng nhắn tin đang phát triển quanh Lotus (XPI).",
+    "lead": "Tiền tệ chỉ hữu ích khi có nhiều nơi chấp nhận nó. Đây là các ví, sàn giao dịch, cửa hàng và ứng dụng trò chuyện mà cộng đồng đang xây dựng trên Lotus (XPI).",
     "sections": {
       "core": "Ví & Công cụ cốt lõi",
       "markets": "Thị trường & Covenant",
@@ -984,7 +984,7 @@
       "vase": {
         "title": "Vase",
         "subtitle": "Thanh toán hằng ngày · Ví trình duyệt & di động",
-        "body": "Thanh toán QR và liên kết tức thì cho tiền mặt ngang hàng hằng ngày, không người gác cổng ngân hàng hay bảng tin xã hội công khai. Tự lưu ký, xác minh chính xác đầu vào, đầu ra và phí tối đa trước khi bạn ký—không cần tải xuống trên Vase Web.",
+        "body": "Tiền mặt ngang hàng hằng ngày qua mã QR hoặc liên kết thanh toán, không có ngân hàng kiểm soát và không có bảng tin công khai. Vase kiểm tra chính xác đầu vào, đầu ra và phí tối đa trước khi bạn ký, còn Vase Web chạy ngay trên trình duyệt.",
         "primaryLink": "Mở Vase Web ↗",
         "secondaryLink": "So sánh các ví →"
       },
@@ -997,61 +997,61 @@
       "compiler": {
         "title": "Lotus Compiler",
         "subtitle": "{'@'}givelotus/compiler v0.3.0 · Ngôn ngữ & VM",
-        "body": "Biên dịch các covenant ấn bản 2026.2 với kiểu băm định danh, trạng thái khai báo, giới hạn chi phí tính toán tĩnh và các mẫu chuẩn đã được kiểm toán.",
+        "body": "Biên dịch các covenant phiên bản 2026.2 với kiểu băm định danh, trạng thái khai báo, giới hạn đơn vị tính toán tĩnh và các mẫu chuẩn đã được kiểm toán.",
         "primaryLink": "Cài đặt trên npm ↗",
         "secondaryLink": "Tài liệu tham khảo ngôn ngữ"
       },
       "padmaswap": {
         "title": "PadmaSwap",
         "subtitle": "Token & sàn giao ngay · Bản xem trước staging",
-        "body": "Khởi tạo các token bản địa trên Lotus và giao dịch trên bể thanh khoản tích hằng số phi lưu ký cùng lệnh giới hạn khớp một phần được thực thi trực tiếp bởi các covenant của Lotus.",
+        "body": "Phát hành token gốc trên Lotus và giao dịch trên các bể thanh khoản tích hằng không lưu ký hoặc lệnh giới hạn khớp một phần, được thực thi trực tiếp bởi covenant của Lotus.",
         "link": "Mở staging.padmaswap.com ↗"
       },
       "clearforecasts": {
         "title": "ClearForecasts",
         "subtitle": "Thị trường dự đoán & hợp đồng tương lai · Bản xem trước staging",
-        "body": "Thị trường dự đoán nhị phân mã nguồn mở, phi lưu ký và hợp đồng tương lai giới hạn được tất toán bằng chữ ký adaptor Schnorr cùng covenant của Lotus—không khóa vận hành và không lưu ký.",
+        "body": "Dự đoán nhị phân và hợp đồng tương lai có biên độ mã nguồn mở, không lưu ký, được thanh toán qua chữ ký adaptor Schnorr và covenant của Lotus mà không cần khóa vận hành hay lưu ký.",
         "link": "Mở staging.clearforecasts.com ↗"
       },
       "learngains": {
         "title": "LearnGains",
         "subtitle": "Học tập & kiếm XPI",
-        "body": "Ứng dụng học tập thích ứng miễn phí dựa trên lặp lại ngắt quãng và toán học sinh động—kèm chế độ Kiếm XPI tùy chọn giúp thưởng trực tiếp cho người học bằng Lotus trong lúc học.",
+        "body": "Bài học toán theo phương pháp lặp lại ngắt quãng và sinh bài tự động hoàn toàn miễn phí, kèm chế độ Earn XPI trả thưởng trực tiếp bằng Lotus cho người học trong lúc ôn luyện.",
         "link": "Truy cập learngains.com ↗"
       },
       "topup": {
         "title": "Lotus Top Up",
         "subtitle": "Nạp cước di động, data & thẻ quà tặng · Sắp ra mắt",
-        "body": "Cửa hàng không cần tài khoản dành cho cước điện thoại trả trước, dữ liệu di động, hóa đơn tiện ích, eSIM du lịch và thẻ quà tặng nội bộ—thanh toán trực tiếp bằng XPI qua Vase hoặc bất kỳ ví Lotus nào.",
+        "body": "Cửa hàng không cần tài khoản để nạp tiền điện thoại trả trước, dữ liệu di động, hóa đơn tiện ích, eSIM du lịch và thẻ quà tặng khép kín, thanh toán bằng XPI từ Vase hoặc bất kỳ ví Lotus nào.",
         "status": "Sắp ra mắt"
       },
       "fairclassifieds": {
         "title": "FairClassifieds",
         "subtitle": "Chợ địa phương & cộng đồng · Bản xem trước staging",
-        "body": "Được xây dựng để mua bán trực tiếp tại địa phương và trao đổi cộng đồng với kết nối ví Lotus tích hợp cùng hệ thống uy tín.",
+        "body": "Trang rao vặt địa phương để mua bán quanh khu vực của bạn, hỗ trợ thanh toán trực tiếp qua ví Lotus cùng hệ thống uy tín cộng đồng.",
         "link": "Mở bản xem trước staging ↗"
       },
       "rapture": {
         "title": "Rapture",
         "subtitle": "Nhắn tin riêng tư tích hợp sẵn tiền tệ",
-        "body": "Nhắn tin mã hóa riêng tư và diễn đàn cộng đồng theo phong cách Signal/Telegram với thanh toán XPI bản địa và tem chống thư rác—giữ hộp thư của bạn sạch sẽ mà không cần quảng cáo hay thuật toán.",
+        "body": "Nhắn tin riêng tư mã hóa và diễn đàn tích hợp thanh toán XPI gốc cùng tem chống thư rác, để người lạ phải trả phí khi muốn liên hệ với bạn thay vì để quảng cáo hay thuật toán chi phối bảng tin.",
         "primaryLink": "Truy cập rapture.im ↗",
         "secondaryLink": "Cách hoạt động"
       }
     },
     "cta": {
       "heading": "Đang xây dựng trên Lotus?",
-      "body": "Bắt đầu với Lotus Compiler, các hợp đồng chuẩn và kết nối ví đa chuỗi—mọi thứ bạn cần để ra mắt ví, thị trường hoặc giao thức tài chính mà không cần xin phép ai.",
+      "body": "Bắt đầu với Lotus Compiler, bộ hợp đồng chuẩn và các SDK ví đa chuỗi của chúng tôi. Bạn không cần xin phép ai để xây dựng ví hay ứng dụng tài chính tại đây.",
       "devPortal": "Mở Cổng nhà phát triển",
       "community": "Tham gia Cộng đồng"
     }
   },
   "shopPage": {
-    "metaTitle": "Cửa hàng Lotus — Sắp ra mắt",
-    "metaDescription": "Trang phục và vật phẩm từ cộng đồng Lotus. Xem trước bộ sưu tập sắp ra mắt—chấp nhận thanh toán bằng XPI và thẻ khi cửa hàng mở cửa.",
+    "metaTitle": "Hàng lưu niệm Lotus · Sắp ra mắt",
+    "metaDescription": "Trang phục và vật phẩm thực tế từ cộng đồng Lotus. Xem trước bộ sưu tập đầu tiên bên dưới. Thanh toán bằng cả XPI và thẻ sẽ sớm mở.",
     "eyebrow": "Sắp ra mắt · Chấp nhận XPI & thẻ",
     "heading": "Cửa hàng Lotus",
-    "intro": "Trang phục cotton dày dặn, đồ gốm và nhãn dán vinyl từ cộng đồng Lotus. Hãy xem trước bộ sưu tập mở màn bên dưới—đặt hàng trực tuyến sẽ sớm mở với cả thanh toán bằng XPI và thẻ.",
+    "intro": "Áo phông cotton dày, cốc sứ, mũ lưỡi trai và nhãn dán làm riêng cho cộng đồng Lotus. Đây là bản xem trước đợt hàng đầu tiên. Đặt hàng trực tuyến sẽ sớm mở với cả thanh toán bằng XPI lẫn thẻ.",
     "catalogAriaLabel": "Sản phẩm Lotus sắp ra mắt",
     "comingSoon": "Sắp ra mắt",
     "priceNote": "· XPI hoặc thẻ khi mở bán",
@@ -1059,27 +1059,27 @@
       "tee": {
         "name": "Áo thun Lotus",
         "alt": "Áo cổ tròn màu trắng ngà in chữ màu mận chín và biểu tượng Lotus",
-        "description": "Áo thun cotton dày dặn in dòng chữ “Tiền tệ do chính chúng ta định nghĩa.”"
+        "description": "Áo phông cotton dày in dòng chữ “Money is what we make it.”"
       },
       "cap": {
         "name": "Mũ lưỡi trai Lotus",
         "alt": "Mũ màu mận chín thêu chữ trắng ngà và biểu tượng Lotus phía trên vành cong",
-        "description": "Mũ cotton điều chỉnh kích cỡ thêu dòng chữ “Chúng ta quyết định điều gì có giá trị.”"
+        "description": "Mũ cotton màu mận chín có khóa chỉnh, thêu dòng chữ “We decide what counts.”"
       },
       "mug": {
         "name": "Cốc sứ Lotus",
         "alt": "Cốc sứ trắng in chữ màu mận chín và biểu tượng Lotus",
-        "description": "Cốc sứ 11 oz in dòng chữ “Tiền tệ do chính chúng ta định nghĩa.”"
+        "description": "Cốc sứ trắng dung tích 11 oz, in dòng chữ “Money is what we make it.”"
       },
       "sticker": {
         "name": "Nhãn dán Lotus",
         "alt": "Nhãn dán tròn màu trắng ngà và mận chín có biểu tượng Lotus trên tờ đế vuông",
-        "description": "Nhãn dán vinyl tròn in dòng chữ “Chúng ta quyết định điều gì có giá trị.”"
+        "description": "Nhãn dán vinyl tròn in dòng chữ “We decide what counts.”"
       }
     },
     "notify": {
       "heading": "Nhận tin khi cửa hàng mở cửa",
-      "body": "Chúng tôi sẽ thông báo đợt mở bán đầu tiên trong Lotus Updates và khắp cộng đồng—hỗ trợ thanh toán bằng cả XPI lẫn thẻ ngay từ ngày đầu. Muốn chia sẻ Lotus ngay hôm nay? Hãy tải miễn phí tờ nhãn dán tự in ngay bây giờ.",
+      "body": "Chúng tôi sẽ thông báo đợt mở bán trên trang Cập nhật Lotus và khắp cộng đồng, hỗ trợ thanh toán bằng XPI và thẻ ngay từ ngày đầu. Nếu muốn lan tỏa Lotus ngay hôm nay, bạn có thể tải miễn phí tờ nhãn dán sẵn sàng để in.",
       "followUpdates": "Theo dõi Lotus Updates",
       "joinCommunity": "Tham gia cộng đồng",
       "printStickers": "In nhãn dán Lotus miễn phí"
@@ -1087,12 +1087,12 @@
   },
   "communityPage": {
     "metaTitle": "Cộng đồng",
-    "metaDescription": "Gặp gỡ Lotusia—cộng đồng mở cùng xây dựng và sử dụng Lotus. Tham gia trò chuyện trên Rapture, in nhãn dán, theo dõi cập nhật hoặc đóng góp trên GitHub.",
+    "metaDescription": "Gặp gỡ Lotusia — cộng đồng mở cùng xây dựng và sử dụng Lotus. Tham gia trò chuyện trên Rapture, in nhãn dán, theo dõi cập nhật hoặc đóng góp trên GitHub.",
     "eyebrow": "Lotusia · Mở rộng cho mọi người",
     "headingJoin": "Tham gia Lotusia",
     "headingWelcome": "Chào mừng đến với cộng đồng Lotus",
-    "communityLead": "Đồng tiền trung thực bắt đầu từ những con người chọn cùng nhau xây dựng, sẻ chia và giao thương.",
-    "lead": "Dù bạn đến đây để đào trên máy tính của mình, gửi một khoản thanh toán, trò chuyện với hàng xóm trên Rapture, in tờ rơi và nhãn dán, hay viết mã—đây là nơi bạn bắt đầu.",
+    "communityLead": "Đồng tiền tốt chỉ thực sự tồn tại khi mọi người trao đổi nó với nhau và cùng xây dựng công cụ xung quanh nó.",
+    "lead": "Đào XPI trên máy tính ở nhà, gửi một khoản thanh toán nhanh, trò chuyện trên Rapture, dán nhãn dán quanh khu phố hoặc đóng góp mã nguồn. Chọn cánh cửa phù hợp nhất với bạn.",
     "actions": {
       "createCitizens": "Tạo tài khoản Citizens",
       "signIn": "Đăng nhập",
@@ -1101,49 +1101,49 @@
       "followUpdates": "Theo dõi Lotus Updates",
       "subscribeRss": "Đăng ký qua RSS"
     },
-    "citizensNote": "Citizens hoàn toàn tùy chọn—đây là ứng dụng network-state của chúng tôi dành cho biểu quyết linh hoạt, quyền lợi thành viên, đào trên trình duyệt và hỗ trợ các nhà phát triển cốt lõi. Khóa ví của bạn luôn nằm trong Vase, và việc đào bằng node độc lập không cần bất kỳ tài khoản nào.",
+    "citizensNote": "Citizens hoàn toàn không bắt buộc. Đây là ứng dụng quốc gia mạng của chúng tôi dành cho biểu quyết linh hoạt, quyền lợi thành viên, đào trên trình duyệt và ủng hộ các nhà phát triển cốt lõi. Khóa ví của bạn luôn nằm trong Vase, và việc đào bằng nút độc lập không yêu cầu tài khoản.",
     "getInvolved": {
       "heading": "Những cách để tham gia",
       "rapture": {
         "title": "Trò chuyện & diễn đàn trên Rapture",
-        "body": "Gặp gỡ những người đang xây dựng và thử nghiệm Lotus qua tin nhắn trực tiếp được mã hóa và các diễn đàn mở—với ví tích hợp sẵn và tem XPI chống thư rác.",
+        "body": "Gặp gỡ những người đang xây dựng và thử nghiệm Lotus qua tin nhắn trực tiếp mã hóa và diễn đàn công khai, có sẵn ví tích hợp và tem XPI chặn thư rác.",
         "link": "Truy cập Rapture"
       },
       "gameplan": {
         "title": "Khám phá Lotusia & Lộ trình",
-        "body": "Đọc tầm nhìn đằng sau Lotusia và cách các vòng tròn giao thương địa phương phát triển từ món quà đầu tiên thành tiền mặt kỹ thuật số hằng ngày.",
+        "body": "Tìm hiểu lý do Lotusia ra đời và cách một vòng trao đổi địa phương bắt đầu từ món quà XPI rồi trở thành tiền mặt hằng ngày.",
         "whatIsLotusia": "Lotusia là gì?",
         "readGameplan": "Đọc Lộ trình"
       },
       "payment": {
         "title": "Thử giao dịch chỉ trong 30 giây",
-        "body": "Mở Vase Web trên bất kỳ trình duyệt nào và gửi giao dịch XPI ngang hàng đầu tiên cho bạn bè hoặc hàng xóm.",
+        "body": "Mở Vase Web trên bất kỳ trình duyệt nào và gửi ngay một khoản thanh toán XPI cho người bạn ngồi bên cạnh.",
         "openVase": "Mở Vase Web"
       },
       "stickers": {
         "title": "In & chia sẻ Lotus",
-        "body": "Đưa Lotus vào đời thực với tờ 24 nhãn dán sẵn sàng để in, hoặc tải logo chữ và biểu tượng chính thức cho buổi gặp mặt hay cửa hàng của bạn.",
+        "body": "In sẵn tờ 24 nhãn dán Lotus cắt rời cho khu phố của bạn, hoặc tải bộ chữ thương hiệu và biểu tượng chính thức cho buổi gặp mặt hay cửa hàng.",
         "sheet": "Tờ nhãn dán có thể in",
         "wordmark": "Logo chữ PNG",
         "icon": "Biểu tượng PNG"
       },
       "social": {
         "title": "Tham gia các kênh mạng xã hội",
-        "body": "Kết nối với Lotusia trên Discord, Telegram và Reddit để theo dõi thông báo, hỗ trợ chạy node và thảo luận cộng đồng.",
+        "body": "Tìm Lotusia trên Discord, Telegram và Reddit để theo dõi tin phát hành, nhờ hỗ trợ chạy nút, hoặc đơn giản là tranh luận về chính sách tiền tệ.",
         "discord": "Discord (Lotusia) ↗",
         "telegram": "Telegram ({'@'}TheLotusNetwork) ↗",
         "reddit": "Reddit (r/lotusproject) ↗"
       },
       "patreon": {
         "title": "Ủng hộ Lotus trên Patreon",
-        "body": "Ủng hộ kỹ thuật mã nguồn mở độc lập của Lotus, hạ tầng mạng lưới và tài liệu—kèm ghi chú phát triển dành cho Patron và thẻ Citizen khắc phiên bản đặc biệt.",
+        "body": "Ủng hộ trực tiếp đội ngũ kỹ sư mã nguồn mở độc lập, máy chủ và tài liệu của Lotus, kèm ghi chú phát triển dành cho Patron và thẻ Citizen bản khắc đặc biệt.",
         "link": "Ủng hộ trên Patreon ↗"
       }
     },
     "previewMerch": "Xem trước sản phẩm Lotus",
     "developers": {
       "heading": "Dành cho người xây dựng & nhà phát triển",
-      "body": "Bạn đang viết hợp đồng, chạy nút mạng, tích hợp Chronik hay báo lỗi? Hãy duyệt tài liệu giao thức và bộ SDK, hoặc mở chủ đề trên kho mã nguồn công khai GitHub.",
+      "body": "Đang viết hợp đồng hay chạy nút đầy đủ? Xem thông số giao thức và SDK, hoặc mở báo lỗi trên GitHub.",
       "portal": "Cổng nhà phát triển & đặc tả",
       "issues": "Theo dõi lỗi trên GitHub"
     }
@@ -1183,24 +1183,24 @@
   },
   "learnPage": {
     "metaTitle": "Hiểu Lotus trong 3 phút",
-    "metaDescription": "Hiểu về Lotus (XPI) trong ba phút: nó là gì, vì sao vượt trội hơn Venmo và tiền mã hóa thế hệ đầu, và cách ví cùng khóa của bạn thực sự hoạt động.",
+    "metaDescription": "Lotus (XPI) là gì, khác Venmo và tiền mã hóa đời cũ ra sao, và ví tự lưu ký hoạt động thế nào — giải thích gọn trong ba phút.",
     "eyebrow": "Hướng dẫn nhanh · Đọc trong 3 phút",
     "heading": "Hiểu Lotus trong 3 phút",
-    "lead": "Không thuật ngữ rắc rối, không sách trắng dài dòng. Đây là mọi điều bạn cần để hiểu XPI là gì, vì sao nó khác biệt với cả ứng dụng ngân hàng lẫn tiền mã hóa cũ, và cách ví của bạn vận hành.",
+    "lead": "Không ai muốn đọc sách trắng dài 40 trang trước khi mua bữa trưa. Trong ba phút, bạn sẽ nắm được XPI khác gì với Venmo và tiền mã hóa đời cũ, cũng như cách khóa ví của bạn hoạt động.",
     "step1": {
       "heading": "XPI là gì?",
-      "p1After": "là tiền mặt kỹ thuật số bản địa của mạng Lotus. Bạn có thể gửi trực tiếp cho bất kỳ ai trên thế giới—để mua ly cà phê, chiếc xe đạp cũ hay trả công việc tự do—mà không cần ngân hàng, cổng thanh toán hay nền tảng nào đứng giữa.",
-      "p2": "XPI mới đi vào lưu thông theo một quy tắc công khai, có thể kiểm toán, neo vào công việc đào có thể xác minh, và một phần của mọi khoản phí giao dịch bị đốt vĩnh viễn. Không ai kiểm soát máy in tiền, không ai có thể đóng băng số dư của bạn, và bạn không phải mua bất cứ thứ gì để tham gia—hãy đào những đồng đầu tiên trên máy tính của mình hoặc nhận một món quà khởi đầu."
+      "p1After": "là tiền mặt kỹ thuật số gốc của Lotus. Gửi thẳng cho bất kỳ ai trên trái đất — từ ly cà phê đến hóa đơn làm việc tự do — không có ngân hàng hay mạng lưới thẻ đứng giữa.",
+      "p2": "XPI mới đi vào lưu thông theo một quy tắc công khai gắn với công sức đào có thể kiểm chứng, và một phần của mỗi khoản phí giao dịch bị đốt vĩnh viễn. Không ai nắm máy in tiền, và không ai có thể đóng băng số dư của bạn. Bạn cũng không cần mua gì để bắt đầu: hãy đào những đồng đầu tiên trên chính máy tính của mình hoặc xin một món quà khởi đầu từ cộng đồng."
     },
     "step2": {
       "heading": "Vì sao vượt trội hơn cả Venmo lẫn tiền mã hóa thế hệ đầu",
       "venmo": {
         "title": "So với Venmo & các ứng dụng thanh toán",
-        "body": "Các ứng dụng thanh toán tưởng chừng tiện lợi cho đến khi một bộ lọc tự động đóng băng tài khoản của bạn, chặn giao dịch chuyển tiền hoặc thu 2–3% trên mỗi đơn hàng của người bán—trong khi đồng tiền nền tảng âm thầm mất sức mua. Với Lotus, tiền đi thẳng từ ví bạn sang ví họ, ở bất cứ đâu trên trái đất, với mức phí chỉ bằng một phần rất nhỏ của một xu."
+        "body": "Ứng dụng thanh toán dùng rất ổn cho đến khi bộ lọc tự động đóng băng tài khoản của bạn hoặc cắt 2% đến 3% trên mỗi đơn bán, trong khi đồng đô la bên dưới âm thầm mất sức mua. Lotus chuyển thẳng từ ví của bạn sang ví người nhận, ở bất cứ đâu trên trái đất, chỉ với phí chưa tới một phần trăm xu."
       },
       "crypto": {
         "title": "So với tiền mã hóa thế hệ đầu",
-        "bodyBefore": "Các mạng lưới cũ khiến việc thanh toán hằng ngày trở nên mệt mỏi: chờ đợi mười phút, phí tăng vọt khó lường, mất phí gas cho giao dịch thất bại và ký mù thiếu minh bạch có thể rút sạch cả ví. Lotus xác minh song song các giao dịch độc lập và kiểm tra chính xác đầu ra cũng như phí tối đa của từng đồng tiền",
+        "bodyBefore": "Các chuỗi đời cũ khiến thanh toán hằng ngày trở thành cực hình: chờ mười phút, phí tăng vọt bất thường, mất gas cho giao dịch thất bại, và những lời nhắc ký khó hiểu có thể rút sạch cả ví. Lotus kiểm tra song song các khoản thanh toán độc lập và xác minh chính xác đầu ra cùng phí tối đa của từng đồng",
         "bodyStrong": "trước khi",
         "bodyAfter": "bạn bấm Gửi."
       }
@@ -1210,25 +1210,25 @@
       "intro": "Tự lưu ký nghe có vẻ đáng ngại cho đến khi bạn chia nó thành ba mảnh đơn giản:",
       "address": {
         "strong": "Địa chỉ nhận của bạn giống như một địa chỉ email.",
-        "body": "Hãy chia sẻ nó—hoặc đưa mã QR của nó—bất cứ khi nào ai đó cần trả tiền cho bạn. Vì sổ cái Lotus là công khai, bất kỳ ai có địa chỉ đều có thể xác minh khoản thanh toán gửi tới đó, nên bạn không bao giờ phải tin vào ảnh chụp màn hình."
+        "body": "Hãy gửi địa chỉ này hoặc đưa mã QR mỗi khi ai đó thanh toán cho bạn. Vì sổ cái Lotus là công khai, bất kỳ ai có địa chỉ đó đều tự xác nhận được tiền đã về thay vì phải tin vào ảnh chụp màn hình."
       },
       "key": {
         "strong": "Khóa riêng tư là con dấu cá nhân của bạn.",
-        "body": "Nó nằm yên bên trong ví của bạn. Khi bạn trả cho người hàng xóm 10 XPI kèm một khoản phí mạng siêu nhỏ, ví sẽ hiển thị chính xác tổng số tiền ngay từ đầu và ký giao dịch bằng khóa của bạn để chứng minh bạn đã đồng ý."
+        "body": "Khóa luôn nằm gọn trong ví của bạn. Khi bạn trả hàng xóm 10 XPI kèm một khoản phí mạng cực nhỏ, ví sẽ hiển thị đầy đủ chi phí trước rồi dùng khóa của bạn ký giao dịch để chứng minh bạn đã đồng ý."
       },
       "backup": {
         "strong": "Bản sao lưu khôi phục là chìa khóa nhà dự phòng của bạn.",
-        "body": "Hãy ghi lại một lần và cất ở nơi riêng tư ngoại tuyến. Nếu bạn lỡ làm mất hoặc đổi điện thoại, chỉ cần cài một ví tương thích, nhập bản sao lưu của bạn, và số dư cùng lịch sử giao dịch sẽ trở lại đúng như cũ."
+        "body": "Ghi lại một lần ra giấy và cất ở nơi kín đáo, ngoại tuyến. Nếu bạn mất hoặc đổi điện thoại, chỉ cần cài một ví tương thích và nhập bản sao lưu đó — số dư cùng lịch sử giao dịch sẽ trở lại nguyên vẹn."
       }
     },
     "step4": {
       "heading": "Thử giao dịch đầu tiên của bạn",
-      "body": "Mở Vase Web trên bất kỳ trình duyệt nào—không kho ứng dụng, không đăng ký, khóa luôn ở trên thiết bị của bạn. Gửi một khoản thanh toán và xem nó hoàn tất trong chưa đầy một giây.",
+      "body": "Mở Vase Web trên bất kỳ trình duyệt nào — không cần cài đặt, không cần biểu mẫu đăng ký. Khóa của bạn ở lại trên thiết bị, và giao dịch hoàn tất dưới một giây.",
       "vaseCta": "Dùng thử Vase Web"
     },
     "furtherReading": {
       "heading": "Tìm hiểu sâu hơn",
-      "whyLotus": "Vì sao chọn Lotus? — toàn bộ thiết kế & các đánh đổi thẳng thắn",
+      "whyLotus": "Tại sao chọn Lotus? (thiết kế đầy đủ và các đánh đổi thẳng thắn)",
       "essay": "Đọc bài luận của Shammah Chancellor về Bitcoin và thanh toán hằng ngày",
       "research": "Khám phá các bài nghiên cứu đằng sau Lotus",
       "developers": "Duyệt đặc tả giao thức Lotus & công cụ nhà phát triển"
@@ -1236,24 +1236,24 @@
   },
   "updatesPage": {
     "metaTitle": "Cập nhật Lotus",
-    "metaDescription": "Cột mốc testnet công khai hiện tại và nhật ký những gì Lotus đã phát hành—Vase Web, Lotus Compiler ấn bản 2026.2, Hợp đồng Chuẩn và Chronik.",
-    "eyebrow": "Đã phát hành & đang chạy trực tiếp",
+    "metaDescription": "Trạng thái mạng thử nghiệm công khai và nhật ký thay đổi của Lotus, bao gồm Vase Web, Lotus Compiler phiên bản 2026.2, Hợp đồng Chuẩn và Chronik.",
+    "eyebrow": "Đang chạy trên mạng",
     "heading": "Cập nhật Lotus",
-    "lead": "Công khai xây dựng đồng tiền ngang hàng toàn cầu—dưới đây là những gì đang vận hành trực tiếp trên mạng Lotus hôm nay và những gì mới được phát hành gần đây nhất.",
+    "lead": "Chúng tôi xây dựng tiền ngang hàng một cách công khai. Dưới đây là những gì đang vận hành trên mạng Lotus hôm nay và các cập nhật vừa lên sóng.",
     "manageEmailUpdates": "Quản lý cập nhật qua email",
     "milestone": {
       "label": "Cột mốc hiện tại",
       "heading": "Testnet công khai",
       "livePill": "Đang hoạt động",
-      "intro": "Testnet công khai Lotus đang mở cho bất kỳ ai dùng thử—gửi XPI thử nghiệm miễn phí, kiểm tra các khối đã xác nhận và xây dựng hợp đồng với bộ công cụ nhà phát triển hiện tại:",
+      "intro": "Mạng thử nghiệm công khai Lotus mở cửa cho mọi người. Hãy gửi XPI thử nghiệm miễn phí hoặc biên dịch hợp đồng trên bộ công cụ phát triển hiện tại, và kiểm tra từng khối đã xác nhận:",
       "vase": {
         "title": "Vase Web",
-        "body": "Ví trình duyệt chính thức để gửi và nhận XPI thử nghiệm miễn phí với bản xem trước chính xác trước khi ký.",
+        "body": "Ví trình duyệt để gửi và nhận XPI thử nghiệm miễn phí, hiển thị rõ ràng đầu ra và phí trước khi bạn ký.",
         "link": "Mở Vase Web"
       },
       "compiler": {
         "titlePrefix": "Lotus Compiler",
-        "bodyBefore": "Phân tích Đơn vị Chi phí Tĩnh (",
+        "bodyBefore": "Phân tích đơn vị tính toán tĩnh (",
         "bodyAfter": "), kiểu băm định danh và biên dịch script tất định.",
         "link": "Tài liệu tham khảo ngôn ngữ"
       },
@@ -1274,16 +1274,16 @@
     },
     "cta": {
       "heading": "Trải nghiệm testnet công khai",
-      "body": "Mở Vase Web trên bất kỳ trình duyệt nào để thử thanh toán tức thì, hoặc tham gia cộng đồng Lotusia để theo dõi các bản phát hành sắp tới và góp phần định hình bước tiếp theo.",
+      "body": "Mở Vase Web trên trình duyệt để thử thanh toán dưới một giây, hoặc ghé Lotusia để theo dõi các bản phát hành sắp tới và cho chúng tôi biết bạn muốn xây dựng gì tiếp theo.",
       "getStarted": "Bắt đầu",
       "joinLotusia": "Tham gia Lotusia"
     }
   },
   "writingPage": {
     "metaTitle": "Bài viết",
-    "metaDescription": "Các bài luận về tiền tệ, ai là người được chọn nó, và những ý tưởng đằng sau Lotus và Rapture.",
+    "metaDescription": "Các bài tiểu luận của Shammah Chancellor về tiền tệ đạo đức, tiền pháp định, Bitcoin, Lotus và Rapture.",
     "heading": "Bài viết",
-    "lead": "Các bài luận về tiền tệ, ai là người được chọn nó, và cách những ý tưởng đó trở thành Lotus và Rapture.",
+    "lead": "Hầu hết mọi người chưa từng nghĩ mình có quyền chọn loại tiền để dùng. Có đồng đô la, và thế là xong. Loạt bài này đi qua lý do tiền tệ là một lựa chọn đạo đức, nơi Bitcoin chạm giới hạn, và vì sao chúng tôi xây dựng Lotus cùng Rapture.",
     "sections": {
       "start": {
         "eyebrow": "Bài đọc khởi đầu gợi ý",
@@ -1292,7 +1292,7 @@
       "series": {
         "eyebrow": "Loạt bài ba phần",
         "title": "Điều gì đến sau Bitcoin?",
-        "description": "Loạt bài ba phần về sức mua, Bitcoin và việc xây dựng đồng tiền mà mọi người thực sự có thể sử dụng."
+        "description": "Loạt bài theo dõi cách tiền pháp định bào mòn sức mua, nơi Bitcoin đã thành công và chững lại, và tiền mặt kỹ thuật số hằng ngày thực sự cần gì."
       },
       "perspectives": {
         "title": "Đức tin, tiền bạc và quyền lực"
@@ -1301,7 +1301,7 @@
     "partBadge": "Phần {current} / {total}",
     "bridge": {
       "heading": "Tìm hiểu sâu hơn",
-      "body": "Đi từ các bài luận sang tài liệu giao thức, công cụ cho nhà phát triển hoặc một chiếc ví đang hoạt động.",
+      "body": "Muốn xem cơ chế kỹ thuật đằng sau các bài viết này? Tài liệu giao thức và hướng dẫn cho nhà phát triển ở ngay bên cạnh, hoặc bạn có thể mở ví và tự thử một giao dịch.",
       "buildOnLotus": "Xây dựng trên Lotus",
       "readResearch": "Đọc nghiên cứu",
       "getWallet": "Tải ví"
@@ -1802,11 +1802,11 @@
   },
   "exchangesPage": {
     "metaTitle": "Tích hợp Lotus cho sàn giao dịch",
-    "metaDescription": "Tích hợp nạp, rút Lotus (XPI), lập chỉ mục Chronik và ghim cấu hình mạng cho các sàn giao dịch và đơn vị lưu ký.",
+    "metaDescription": "Hướng dẫn sàn giao dịch và đơn vị lưu ký tích hợp nạp, rút Lotus (XPI) và lập chỉ mục Chronik trên mạng thử nghiệm công khai.",
     "backToDevelopers": "Nhà phát triển",
     "heading": "Tích hợp Lotus cho sàn giao dịch",
-    "leadBefore": "Bản nháp tiền mainnet (chỉ dành cho Public Testnet—chưa bật nạp tiền mainnet). Mọi thứ một đội ngũ kỹ thuật sàn giao dịch hoặc lưu ký cần để định phạm vi và kiểm định quy trình nạp, rút và đối soát Lotus (XPI) (địa chỉ Bech32m txpi1 cho testnet / xpi1 cho mainnet, hoàn toàn tách biệt với địa chỉ lotus_ của Lotus Legacy)—sử dụng chính nút",
-    "leadAfter": "và trình lập chỉ mục Chronik tích hợp sẵn.",
+    "leadBefore": "Chỉ dành cho mạng thử nghiệm công khai: chưa bật nạp tiền mạng chính. Hướng dẫn này bao quát mọi thứ mà đội ngũ sàn giao dịch hoặc lưu ký cần để tích hợp và kiểm chứng nạp, rút và hạch toán Lotus (XPI). Mạng thử nghiệm dùng địa chỉ Bech32m txpi1 (xpi1 trên mạng chính), không bao giờ lẫn với địa chỉ lotus_ của Lotus Legacy, và mọi thứ đều chạy trên cùng một nút",
+    "leadAfter": "cùng trình lập chỉ mục Chronik tích hợp sẵn.",
     "parameters": {
       "heading": "Tham số mạng & các mốc ghim tích hợp",
       "introBefore": "Kiểm định tích hợp của bạn trên testnet Lotus trước (XPI thử nghiệm không có giá trị tiền mặt), sau đó ghim bản phát hành mainnet đã phê duyệt, mã băm khối khởi thủy, điểm kiểm tra block-one và định danh ký",
@@ -1832,7 +1832,7 @@
         "indexerApi": {
           "param": "API trình lập chỉ mục",
           "value": "Chronik HTTP & WebSocket (Protobuf)",
-          "note": "Chạy nhúng ngay bên trong lotusd; nhận luồng tiền nạp và truy vấn trực tiếp các UTXO đã xác nhận."
+          "note": "Chạy ngay bên trong lotusd, không cần duy trì dịch vụ lập chỉ mục riêng. Nhận luồng tiền nạp qua WebSocket hoặc truy vấn UTXO đã xác nhận qua HTTP."
         },
         "feeModel": {
           "param": "Mô hình phí",
@@ -1862,14 +1862,14 @@
       },
       "step3": {
         "title": "Xác minh tính hoàn tất qua RPC của daemon",
-        "p1": "Ghi lại mã băm khối và chiều cao khối xác nhận cho mỗi giao dịch nạp. Đối chiếu chéo các sự kiện Chronik với",
-        "p2": "RPC trước khi ghi có vào tài khoản, áp dụng ngưỡng số lượng xác nhận của bạn và tự động đối soát khi xảy ra tái tổ chức chuỗi hoặc trễ chỉ mục."
+        "p1": "Lưu lại mã băm và chiều cao khối xác nhận cho mỗi giao dịch nạp, sau đó đối chiếu sự kiện Chronik với",
+        "p2": "RPC trước khi ghi có số dư cho khách hàng. Áp dụng đúng độ sâu xác nhận và tự động đối soát khi xảy ra tái tổ chức chuỗi hoặc độ trễ lập chỉ mục."
       },
       "step4": {
         "title": "Khởi tạo, ký & đối soát lệnh rút",
-        "p1": "Khởi tạo giao dịch theo đúng quy tắc đồng thuận và chữ ký của Lotus, xác thực địa chỉ nhận, số tiền, tiền thối và ngân sách phí P05",
-        "p2": "trước khi ký. Lưu bền vững mã yêu cầu nội bộ cùng với các",
-        "p3": "tạo ra để việc thử lại không bao giờ chi tiêu hai lần, sau đó xác minh độc lập việc giao dịch được đưa vào khối qua RPC và Chronik."
+        "p1": "Tạo giao dịch rút tiền theo quy tắc đồng thuận và chữ ký của Lotus, kiểm tra địa chỉ nhận, số tiền, đầu ra tiền thừa và ngân sách phí P05",
+        "p2": "trước khi ký. Lưu mã yêu cầu nội bộ cạnh các",
+        "p3": "tương ứng để các lần thử lại không bao giờ chi tiêu trùng, sau đó xác minh giao dịch đã vào khối cuối cùng qua cả RPC lẫn Chronik."
       }
     },
     "callout": {
@@ -1877,7 +1877,7 @@
       "downloadLink": "Tải xuống và kiểm chứng nút testnet Linux",
       "then": ", sau đó",
       "rpcLink": "chạy các lệnh đọc RPC và Chronik cục bộ",
-      "after": ". Tuân thủ đúng thứ tự byte của mã băm được ghi chú cho bản phát hành bạn đã ghim (mã băm hex trên RPC đảo ngược thứ tự byte so với Chronik Protocol Buffers).",
+      "after": " để kiểm chứng cấu hình của bạn tại chỗ. Chú ý thứ tự byte của mã băm theo bản phát hành bạn đã ghim, vì mã băm hex của RPC đảo ngược thứ tự byte so với Protocol Buffers của Chronik.",
       "addressVectors": "Vector kiểm thử địa chỉ",
       "signingFormat": "Định dạng ký giao dịch",
       "protocolDocs": "Tài liệu giao thức"
@@ -1887,18 +1887,18 @@
       "item1Before": "Giữ ví, nút mạng và bảng hạch toán của Lotus và",
       "item1Link": "Lotus Legacy",
       "item1After": "tách biệt nghiêm ngặt.",
-      "item2": "Thực hiện thử nghiệm nạp và rút hoàn chỉnh từ đầu đến cuối, sau đó lặp lại qua một lần khởi động lại toàn bộ nút và Chronik.",
+      "item2": "Chạy trọn vẹn một chu kỳ nạp và rút thử nghiệm từ đầu đến cuối, rồi lặp lại chu kỳ đó sau khi khởi động lại cả nút lẫn Chronik.",
       "item3": "Mô phỏng một sự kiện Chronik bị trùng lặp và một lần tái tổ chức chuỗi để kiểm chứng cơ chế ghi có lũy đẳng và hoàn tác.",
       "item4": "Xác nhận sổ tay vận hành của bạn có thể tạm ngưng ghi có/rút tiền và đối soát lại số dư từ trạng thái chuỗi."
     }
   },
   "explorerPage": {
     "metaTitle": "Trình khám phá Lotus",
-    "metaDescription": "Kiểm tra các giao dịch Lotus, nhánh chi tiêu MAST, bảo toàn tài sản bản địa, ngân sách cu tĩnh và tính hoàn tất Snowstorm qua Chronik.",
+    "metaDescription": "Kiểm tra trực tiếp giao dịch Lotus, nhánh MAST đã thực thi, số dư token gốc, chi phí cu tĩnh và tính hoàn tất Snowstorm thông qua Chronik.",
     "backToDevelopers": "Nhà phát triển",
     "heading": "Trình khám phá Lotus",
-    "leadBefore": "Mọi giao dịch Lotus đều tự mô tả rõ ràng: các đầu vào công khai nhánh chi tiêu MAST đã chọn, các đầu ra tách biệt tài sản bản địa khỏi XPI, và chi phí thực thi được giới hạn tĩnh theo",
-    "leadAfter": "—tất cả đều được lập chỉ mục trực tiếp bởi Chronik bên trong nút.",
+    "leadBefore": "Hầu hết trình khám phá khối chỉ đổ ra chuỗi hex thô và để bạn tự đoán xem tập lệnh nào đã chạy và tốn bao nhiêu. Lotus không giấu điều đó. Mỗi đầu vào ghi rõ nhánh MAST đã thực thi, trong khi đầu ra tách biệt token gốc khỏi XPI. Chi phí thực thi được giới hạn sẵn bằng",
+    "leadAfter": ", và Chronik lập chỉ mục mọi thứ ngay bên trong nút.",
     "actions": {
       "openPublic": "Mở Lotus Explorer (explorer.lotus.net) ↗",
       "runLocally": "Chạy cục bộ kết nối Chronik",
@@ -1927,15 +1927,15 @@
       "settlementValue": "Tiền đồng thuận Snowstorm + khối PoW"
     },
     "exposes": {
-      "heading": "Những gì mỗi giao dịch thể hiện",
+      "heading": "Bên trong một giao dịch Lotus",
       "inputsTerm": "Đầu vào & nhánh MAST",
-      "inputsDesc": "Mỗi lượt chi tiêu liên kết về UTXO gốc và chỉ rõ chính xác nhánh MAST nào đã được thực thi—giữ riêng tư các nhánh không thực thi đồng thời phân biệt rạch ròi giao dịch chi tiêu, phần thưởng coinbase và lượt phát hành tài sản bản địa.",
+      "inputsDesc": "Mỗi đầu vào trỏ về UTXO gốc và gọi tên nhánh MAST đã chạy. Các nhánh khôi phục hoặc dự phòng không dùng đến vẫn được băm và giữ kín, đồng thời trình khám phá tách riêng giao dịch chi tiêu thông thường khỏi phần thưởng khối và thao tác đúc token gốc.",
       "outputsTerm": "Đầu ra & tài sản",
-      "outputsDescBefore": "Kiểm tra giá trị XPI, các nhánh chi tiêu, số lượng",
-      "outputsDescAfter": "bản địa và các cam kết trạng thái khai báo, kèm liên kết chuyển tiếp ngay khi một đầu ra được chi tiêu.",
+      "outputsDescBefore": "Xem chính xác số lượng XPI, điều kiện chi tiêu, số lượng",
+      "outputsDescAfter": "gốc và mọi cam kết trạng thái gắn với đầu ra. Các đầu ra đã chi tiêu liên kết thẳng tới giao dịch đã tiêu thụ chúng.",
       "witnessesTermBefore": "Dữ liệu nhân chứng công khai &",
-      "witnessesDescBefore": "Xem xét dữ liệu nhân chứng đáp ứng từng nhánh cùng với mức sử dụng đơn vị tính toán (",
-      "witnessesDescAfter": ") tất định và trạng thái hoàn tất của khối."
+      "witnessesDescBefore": "Kiểm tra dữ liệu witness đã mở khóa từng nhánh, chi phí đơn vị tính toán (",
+      "witnessesDescAfter": ") của nó, và liệu Snowstorm hay một khối Proof-of-Work đã hoàn tất giao dịch đó."
     },
     "runLocally": {
       "heading": "Chạy Explorer cục bộ kết nối với Chronik",
@@ -1943,9 +1943,9 @@
       "p1Mid": "nào đang chạy có bật chỉ mục Chronik schema 3 tích hợp sẵn (",
       "startNodeLink": "khởi chạy nút Chronik cục bộ",
       "preAria": "Chạy Lotus Explorer cục bộ kết nối với Chronik",
-      "p2Before": "Khám phá ngay testnet công khai đang chạy tại",
-      "p2Or": ", hoặc",
-      "sourceLink": "duyệt mã nguồn Explorer và giao ước API Chronik"
+      "p2Before": "Duyệt các khối mạng thử nghiệm trực tiếp tại",
+      "p2Or": ", hoặc xem",
+      "sourceLink": "mã nguồn Explorer và đặc tả API Chronik"
     }
   },
   "legacyPage": {
@@ -3419,17 +3419,17 @@
   },
   "brand": {
     "metaTitle": "Bộ nhận diện thương hiệu & Truyền thông Lotus",
-    "metaDescription": "Logo chính thức của Lotus (XPI), biểu tượng vector, bảng màu, quy tắc đặt tên và nội dung giới thiệu báo chí.",
+    "metaDescription": "Logo chính thức, mã màu hex, quy tắc đặt tên và mô tả báo chí của Lotus (XPI).",
     "eyebrow": "Tài liệu truyền thông",
     "heading": "Thương hiệu & Tài liệu truyền thông Lotus",
-    "lead": "Biểu tượng chính thức, bảng màu, quy tắc tên gọi và mô tả sẵn sàng sao chép cho danh bạ, nhà báo, sàn giao dịch và cộng đồng.",
+    "lead": "Logo, mã màu hex, quy tắc đặt tên và đoạn mô tả sẵn sàng sao chép cho sàn giao dịch, danh bạ, phóng viên và người tổ chức gặp mặt.",
     "downloadKitCta": "Tải toàn bộ Bộ thương hiệu (.zip)",
     "stickersCta": "Nhãn dán QR bản in",
     "copied": "Đã sao chép",
     "copiedAnnouncement": "Đã sao chép vào khay nhớ tạm.",
     "logos": {
       "heading": "Logo & Biểu tượng",
-      "intro": "Sử dụng chữ Lotus và biểu tượng hoa sen chính thức với khoảng trống thoáng trên nền sáng hoặc tối. Không kéo giãn, đổi màu hay biến dạng cánh hoa.",
+      "intro": "Giữ khoảng trống thoáng quanh bộ chữ và biểu tượng bông hoa Lotus trên cả nền sáng lẫn nền tối. Không kéo giãn, đổi màu hay chỉnh sửa các cánh hoa.",
       "lightPreview": "Nền sáng",
       "darkPreview": "Nền tối",
       "downloadAsset": "Tải {format}",
@@ -3440,7 +3440,7 @@
         },
         "markSvg": {
           "title": "Biểu tượng hoa vector",
-          "description": "File SVG sắc nét, co giãn không giới hạn cho in ấn, web và màn hình độ phân giải cao."
+          "description": "Tệp SVG vector của biểu tượng hoa Lotus, luôn sắc nét khi in ấn, trên web và trên màn hình độ phân giải cao."
         },
         "iconPng": {
           "title": "Biểu tượng vuông",
@@ -3448,7 +3448,7 @@
         },
         "icon512": {
           "title": "Icon ứng dụng nét cao (512×512)",
-          "description": "Icon PNG vuông cỡ lớn phù hợp cho kho ứng dụng, ví và sàn giao dịch."
+          "description": "Biểu tượng PNG kích thước 512×512 tối ưu cho kho ứng dụng, ví và danh sách niêm yết trên sàn."
         },
         "shareCard": {
           "title": "Thẻ chia sẻ mạng xã hội (1200×630)",
@@ -3458,7 +3458,7 @@
     },
     "palette": {
       "heading": "Bảng màu",
-      "intro": "Lotus kết hợp sắc tím đậm và tím mận với màu mực tương phản cao trên nền giấy dịu mắt.",
+      "intro": "Dùng Lotus Purple (#6b0080) và Deep Plum (#54244e) cho điểm nhấn, cùng mực tối (#221c25) cho nội dung chữ trên nền giấy sáng.",
       "copyHex": "Sao chép {hex}",
       "swatches": {
         "purple": {
@@ -3485,11 +3485,11 @@
     },
     "rules": {
       "heading": "Quy tắc Tên gọi & Nhãn hiệu",
-      "intro": "Tên gọi nhất quán giúp tài liệu kỹ thuật, danh sách niêm yết và bản dịch luôn rõ ràng.",
+      "intro": "Tuân thủ các quy tắc sau để danh sách niêm yết, tài liệu kỹ thuật và bản dịch đều gọi tên Lotus thống nhất.",
       "namingTitle": "Tên gọi giao thức & sản phẩm",
-      "namingAlways": "Luôn viết \"Lotus\" và \"XPI\" khi đề cập đến giao thức hiện tại và đơn vị tiền tệ.",
-      "namingNever": "Không bao giờ gắn tiền tố \"V2\" hay \"v2\" vào Lotus, công cụ hay gói phần mềm.",
-      "namingUntranslated": "Giữ nguyên không dịch tên sản phẩm và giao thức: Lotus, XPI, Vase, Rapture, Explorer, Snowstorm và Lotusia.",
+      "namingAlways": "Dùng \"Lotus\" cho giao thức và \"XPI\" cho đơn vị tiền tệ.",
+      "namingNever": "Không gắn tiền tố \"V2\" hay \"v2\" vào Lotus hoặc bất kỳ công cụ hay gói phần mềm nào của Lotus.",
+      "namingUntranslated": "Giữ nguyên không dịch các tên Lotus, XPI, Vase, Rapture, Explorer, Snowstorm và Lotusia ở mọi ngôn ngữ.",
       "trademarkTitle": "Quyền sở hữu nhãn hiệu",
       "trademarkBody": "\"Lotus\" là nhãn hiệu thuộc sở hữu của Shammah Chancellor. Mọi kho mã nguồn và bản phân phối chính thức dưới givelotus/ sử dụng nhãn hiệu này với sự cho phép.",
       "usageNote": "Các danh bạ bên thứ ba, ví, sàn giao dịch và cơ quan báo chí có thể dùng bộ tài nguyên này để dẫn chiếu chính xác về Lotus (XPI)."
@@ -3501,11 +3501,11 @@
       "items": {
         "oneSentence": {
           "title": "Tóm tắt một câu",
-          "body": "Lotus (XPI) là giao thức tiền tệ Proof-of-Work ngang hàng thiết kế mới, tối giản niềm tin, sở hữu tính hoàn tất Snowstorm dưới một giây, token gốc và covenant MAST đa nhánh."
+          "body": "Lotus (XPI) là tiền tệ Proof-of-Work ngang hàng với tính hoàn tất dưới một giây của Snowstorm, token gốc và covenant MAST đa nhánh."
         },
         "shortParagraph": {
           "title": "Đoạn văn ngắn",
-          "body": "Lotus (XPI) là tiền mặt kỹ thuật số ngang hàng được thiết kế cho thanh toán hằng ngày và các thỏa thuận lập trình được. Lượng phát hành được điều tiết bởi độ khó khai thác như một tín hiệu đối kháng, trong khi Snowstorm bổ sung tính hoàn tất dưới một giây trên nền Proof-of-Work cùng token gốc, địa chỉ Bech32m (xpi1...) và ví mã nguồn mở Vase."
+          "body": "Lotus (XPI) là tiền mặt kỹ thuật số ngang hàng được xây dựng cho thanh toán hằng ngày và các thỏa thuận lập trình được. Thay vì lịch phát hành cố định hay ủy ban trung ương, lượng phát hành phản ứng trực tiếp theo độ khó đào. Snowstorm bổ sung tính hoàn tất dưới một giây trên nền Proof-of-Work, cùng token gốc, địa chỉ Bech32m (xpi1...) và ví mã nguồn mở Vase."
         },
         "technicalSummary": {
           "title": "Tóm tắt kỹ thuật",
@@ -3515,7 +3515,7 @@
     },
     "stickersCallout": {
       "heading": "Cần nhãn dán và tờ rơi để in?",
-      "body": "Tải các tờ nhãn dán QR sẵn sàng cắt và tờ rơi giới thiệu cho buổi gặp mặt, cửa hàng và sự kiện cộng đồng.",
+      "body": "Tải sẵn tờ nhãn dán mã QR cắt rời và tờ rơi cho buổi gặp mặt địa phương, bàn cộng đồng hoặc quầy thu ngân cửa hàng.",
       "cta": "Mở nhãn dán bản in",
       "communityCta": "Khám phá Cộng đồng"
     }
