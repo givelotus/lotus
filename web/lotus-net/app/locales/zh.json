@@ -493,14 +493,14 @@
   },
   "downloads": {
     "pageTitle": "下载 Lotus (XPI) 节点与工具",
-    "metaDescription": "下载 Lotus (XPI) 节点、lotus-compiler、Vase Web 钱包与协议测试向量——或从源码自行构建。",
+    "metaDescription": "下载经校验的 Lotus (XPI) 测试网节点二进制包、Lotus Compiler、Vase Web 钱包以及一致性测试向量。",
     "heading": "下载",
-    "lead": "运行 Lotus 节点、编译智能合约、打开 Vase Web，或使用公开的协议测试向量验证你的实现。",
+    "lead": "获取经校验的 Lotus 测试网节点二进制包、安装合约编译器、在浏览器打开 Vase，或用我们发布的测试向量检验你的客户端实现。",
     "node": {
       "tag": "节点 · 0.34.1-testnet.1",
       "titlePrefix": "Lotus 节点（",
       "titleSuffix": "）",
-      "body": "内置 Chronik 索引器与 WebSocket 节点互联的 Lotus 测试网全节点。提供 Linux x86-64 预编译包；macOS 与 ARM64 可从源码构建。",
+      "body": "完整测试网节点，内置 Chronik 索引与 WebSocket 对等通信。预编译压缩包面向 Linux x86-64；macOS 或 ARM64 请按下方指引从源码编译。",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "发行说明",
@@ -511,8 +511,8 @@
       "tag": "编译器 · v0.3.0 · 版本 \"2026.3\"",
       "titlePrefix": "Lotus Compiler（",
       "titleSuffix": "）",
-      "bodyBefore": "将 Lotus Language 合约与代币策略编译为 Lotus VM P03 字节码、MAST 树及带静态 ",
-      "bodyAfter": " 上限的类型化 ABI 绑定。",
+      "bodyBefore": "将 Lotus 合约与代币策略编译为 P03 VM 字节码与 MAST 树，输出带静态 ",
+      "bodyAfter": " 成本上限的类型化 ABI 绑定。",
       "ctaNpm": "通过 npm 安装",
       "ctaTarball": "压缩包 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
@@ -524,7 +524,7 @@
     "wallet": {
       "tag": "钱包 · Web",
       "title": "Vase Web Wallet",
-      "body": "直接在浏览器中收发 XPI。原生 iOS 与 Android 版本正在开发中。",
+      "body": "无需安装，在浏览器中即可收发测试网 XPI。原生 iOS 与 Android 钱包仍在开发中。",
       "ctaOpen": "打开 Vase Web",
       "ctaStatus": "Vase Web 状态",
       "ctaNative": "Vase Native"
@@ -532,17 +532,17 @@
     "vectors": {
       "tag": "一致性 · rev 00505898",
       "title": "规范与测试向量",
-      "body": "机器可读的签名向量、地址向量以及多链浏览器钱包连接规范。",
+      "body": "涵盖交易签名与地址编码的 JSON 测试向量，以及多链浏览器连接规范。",
       "linkPsbt": "交易格式测试向量 (JSON)",
       "linkBrowserConnect": "多链钱包连接规范",
       "linkDirectory": "一致性测试向量目录 (JSON)"
     },
     "releases": {
       "heading": "已发布的构建",
-      "lead": "发布流水线发布的每一个构建及其校验和。运行前请先用 SHA256SUMS 核对下载文件。",
+      "lead": "这里列出发布流水线产出的全部构建及其校验和。运行任何文件前，请务必先用 SHA256SUMS 核对。",
       "node": {
         "title": "Lotus 节点",
-        "body": "当前的 Lotus 协议。主网上线前提供测试网构建。"
+        "body": "当前 Lotus 节点发行版。主网上线前，此处均为测试网构建。"
       },
       "legacy": {
         "title": "Lotus Legacy（v1）节点",
@@ -970,10 +970,10 @@
   },
   "ecosystemPage": {
     "metaTitle": "Lotus (XPI) 生态",
-    "metaDescription": "构建于 Lotus (XPI) 加密货币与数字现金网络之上的钱包、非托管交易所、市场、拍卖平台与社交应用。",
+    "metaDescription": "基于 Lotus (XPI) 构建的钱包、非托管交易所、预测市场、线上商店与即时通讯应用。",
     "eyebrow": "构建于 Lotus 之上",
     "heading": "Lotus 生态系统",
-    "lead": "只有当人们有地方赚取、消费、交易并用它进行建设时，货币才真正成为现实。以下是围绕 Lotus (XPI) 不断成长的钱包、非托管市场、商业平台与消息应用。",
+    "lead": "货币有多实用，取决于有多少地方愿意收它。这些钱包、交易所、商店与聊天应用，正是人们基于 Lotus (XPI) 正在打造的产品。",
     "sections": {
       "core": "钱包与核心工具",
       "markets": "市场与契约",
@@ -984,7 +984,7 @@
       "vase": {
         "title": "Vase",
         "subtitle": "日常支付 · 浏览器与移动端钱包",
-        "body": "面向日常点对点现金的即时二维码与链接支付，无银行守门人，无公开社交动态。全程非托管，签名之前精确核验输入、输出与最高手续费——在 Vase Web 上无需任何下载。",
+        "body": "扫码或发个收款链接即可完成日常点对点现金支付，没有银行把关，也没有公开社交动态。Vase 会在你签名前核对精确输入、输出与最高手续费；Vase Web 更可直接在浏览器中运行。",
         "primaryLink": "打开 Vase Web ↗",
         "secondaryLink": "对比钱包 →"
       },
@@ -997,61 +997,61 @@
       "compiler": {
         "title": "Lotus Compiler",
         "subtitle": "{'@'}givelotus/compiler v0.3.0 · 语言与虚拟机",
-        "body": "编译 2026.2 版契约，具备名义哈希类型、声明式状态、静态计算边界以及经过审计的标准模板。",
+        "body": "编译 2026.2 版契约合约，支持名义哈希类型、声明式状态、静态计算单元上限，以及经过审计的标准模板。",
         "primaryLink": "通过 npm 安装 ↗",
         "secondaryLink": "语言参考"
       },
       "padmaswap": {
         "title": "PadmaSwap",
         "subtitle": "代币与现货交易 · 预发布预览",
-        "body": "发行 Lotus 原生代币，并在直接由 Lotus 契约强制执行的非托管恒定乘积池与部分成交限价单上进行交易。",
+        "body": "发行原生 Lotus 代币，并在由 Lotus 契约直接强制执行的非托管恒定乘积池或部分成交限价单上交易。",
         "link": "打开 staging.padmaswap.com ↗"
       },
       "clearforecasts": {
         "title": "ClearForecasts",
         "subtitle": "预测市场与期货 · 预发布预览",
-        "body": "开源、非托管的二元预测与有界期货，采用 Schnorr 适配器签名与 Lotus 契约结算——零运营方密钥、零资金托管。",
+        "body": "开源、非托管的二元预测与有界期货，通过 Schnorr 适配器签名和 Lotus 契约结算，全程无运营方私钥，也无资金托管。",
         "link": "打开 staging.clearforecasts.com ↗"
       },
       "learngains": {
         "title": "LearnGains",
         "subtitle": "边学边赚 XPI",
-        "body": "基于间隔重复与程序化数学题的免费自适应学习平台——提供可选的“赚取 XPI”模式，让学习者在学习过程中直接获得 Lotus 奖励。",
+        "body": "免费的间隔重复与程序化数学课程，内置“赚取 XPI”模式，让学习者在学习过程中直接获得 Lotus 奖励。",
         "link": "访问 learngains.com ↗"
       },
       "topup": {
         "title": "Lotus Top Up",
         "subtitle": "话费、流量与礼品卡 · 即将上线",
-        "body": "免注册商店，提供预付费手机话费、移动流量、水电充值、旅行 eSIM 与闭环礼品卡——可通过 Vase 或任意 Lotus 钱包直接用 XPI 支付。",
+        "body": "免注册商店，可用 Vase 或任意 Lotus 钱包支付 XPI，直接购买预付费手机话费、流量、水电账单、旅行 eSIM 及闭环礼品卡。",
         "status": "即将上线"
       },
       "fairclassifieds": {
         "title": "FairClassifieds",
         "subtitle": "本地与社区分类市场 · 预发布预览",
-        "body": "专为本地直接买卖与社区交易打造，内置 Lotus 钱包连接与信誉体系。",
+        "body": "本地分类信息市场，方便你在同城买卖二手与商品，支持 Lotus 钱包直付和社区信誉体系。",
         "link": "打开预发布预览 ↗"
       },
       "rapture": {
         "title": "Rapture",
         "subtitle": "内置货币的私密消息应用",
-        "body": "类似 Signal/Telegram 的私密加密消息与社区论坛，集成原生 XPI 支付与防垃圾邮票——不靠广告和算法即可让收件箱保持清爽。",
+        "body": "加密私密聊天与论坛，内置原生 XPI 支付和防垃圾邮票——陌生人必须付费才能联系你，而不是由广告和算法操控你的信息流。",
         "primaryLink": "访问 rapture.im ↗",
         "secondaryLink": "了解工作原理"
       }
     },
     "cta": {
       "heading": "正在基于 Lotus 开发？",
-      "body": "从 Lotus Compiler、标准合约以及多链钱包连接开始——无需任何许可，即可获得构建钱包、市场或金融协议所需的全部工具。",
+      "body": "从 Lotus Compiler、标准合约和多链钱包 SDK 起步。在这里开发钱包或金融应用，不需要向任何人申请许可。",
       "devPortal": "打开开发者门户",
       "community": "加入社区"
     }
   },
   "shopPage": {
-    "metaTitle": "Lotus 周边商店 — 即将开张",
-    "metaDescription": "来自 Lotus 社区的服饰与周边商品。抢先预览即将推出的系列——开店后支持 XPI 与银行卡支付。",
+    "metaTitle": "Lotus 周边 · 即将上线",
+    "metaDescription": "来自 Lotus 社区的服饰与实物周边。下方抢先预览首批系列，线上结账即将开放，同时支持 XPI 与银行卡支付。",
     "eyebrow": "即将开张 · 支持 XPI 与银行卡",
     "heading": "Lotus 周边商店",
-    "intro": "来自 Lotus 社区的重磅纯棉服饰、陶瓷杯与乙烯基贴纸周边。先睹为快下方首发系列——线上商店即将开放，同时支持 XPI 与银行卡结账。",
+    "intro": "专为 Lotus 社区打造的重磅纯棉 T 恤、马克杯、棒球帽与贴纸。以下是首批单品预览，线上商店即将开业，同时支持 XPI 与银行卡结账。",
     "catalogAriaLabel": "即将推出的 Lotus 周边商品",
     "comingSoon": "即将推出",
     "priceNote": "· 上线后支持 XPI 或银行卡",
@@ -1059,27 +1059,27 @@
       "tee": {
         "name": "Lotus T 恤",
         "alt": "象牙白圆领 T 恤，印有梅紫色文字与 Lotus 徽标",
-        "description": "重磅纯棉 T 恤，印有标语“货币由我们共同定义。”"
+        "description": "重磅纯棉 T 恤，印有“Money is what we make it.”（货币由我们定义）。"
       },
       "cap": {
         "name": "Lotus 鸭舌帽",
         "alt": "梅紫色鸭舌帽，弯檐上方绣有象牙白文字与 Lotus 徽标",
-        "description": "可调节纯棉鸭舌帽，刺绣标语“什么才算数，由我们决定。”"
+        "description": "可调节梅子紫纯棉棒球帽，刺绣“We decide what counts.”（什么有价值，由我们决定）。"
       },
       "mug": {
         "name": "Lotus 马克杯",
         "alt": "白色陶瓷马克杯，印有梅紫色文字与 Lotus 徽标",
-        "description": "11 盎司陶瓷马克杯，印有标语“货币由我们共同定义。”"
+        "description": "11 盎司白色陶瓷马克杯，印有“Money is what we make it.”。"
       },
       "sticker": {
         "name": "Lotus 贴纸",
         "alt": "方形底纸上的圆形象牙白与梅紫色贴纸，印有 Lotus 徽标",
-        "description": "圆形乙烯基贴纸，印有标语“什么才算数，由我们决定。”"
+        "description": "圆形乙烯基贴纸，印有“We decide what counts.”。"
       }
     },
     "notify": {
       "heading": "第一时间获知开店通知",
-      "body": "我们将在 Lotus 动态以及社区各处公布首发上线消息——从第一天起即支持 XPI 与银行卡结账。想今天就分享 Lotus？现在就可以领取我们的免费可打印贴纸版面。",
+      "body": "开业上新消息将第一时间发布在 Lotus 动态和各大社区，上线首日即支持 XPI 与银行卡结账。如果你想今天就向身边人推广 Lotus，现在就可以免费下载即打贴纸版面。",
       "followUpdates": "关注 Lotus 动态",
       "joinCommunity": "加入社区",
       "printStickers": "打印免费 Lotus 贴纸"
@@ -1087,12 +1087,12 @@
   },
   "communityPage": {
     "metaTitle": "社区",
-    "metaDescription": "认识 Lotusia——共同建设并使用 Lotus 的开放社区。加入 Rapture 聊天、打印贴纸、关注动态或在 GitHub 贡献代码。",
+    "metaDescription": "认识 Lotusia——共同建设并使用 Lotus 的开放社区。加入 Rapture 聊天、打印贴纸、追踪动态，或在 GitHub 上参与贡献。",
     "eyebrow": "Lotusia · 向所有人开放",
     "headingJoin": "加入 Lotusia",
     "headingWelcome": "欢迎来到 Lotus 社区",
-    "communityLead": "诚实的货币，始于选择共同建设、慷慨赠予和自由交易的人们。",
-    "lead": "无论你是想用自己的电脑挖矿、发送支付、在 Rapture 上与邻居交流、打印传单和贴纸，还是编写代码——都从这里接入。",
+    "communityLead": "好用的货币不会凭空出现，只有当人们真正互相收付并围绕它打造工具时，它才算真正存在。",
+    "lead": "用家用电脑挖点 XPI、发一笔即时转账、在 Rapture 上聊聊天、在街头贴几张贴纸，或者直接提交代码。选一扇适合你的门走进来。",
     "actions": {
       "createCitizens": "创建 Citizens 账户",
       "signIn": "登录",
@@ -1101,49 +1101,49 @@
       "followUpdates": "关注 Lotus 动态",
       "subscribeRss": "通过 RSS 订阅"
     },
-    "citizensNote": "Citizens 完全可选——这是我们的网络国家应用，提供流动投票、成员权益、浏览器挖矿以及支持核心开发者。你的钱包私钥始终留在 Vase 中，独立运行节点挖矿无需任何账号。",
+    "citizensNote": "Citizens 完全可选。它是我们的网络国家应用，提供流动投票、成员权益、浏览器挖矿以及支持核心开发者的渠道。你的钱包私钥始终留在 Vase 中，独立节点挖矿也无需注册账号。",
     "getInvolved": {
       "heading": "参与方式",
       "rapture": {
         "title": "在 Rapture 上聊天与逛论坛",
-        "body": "在端到端加密私信和开放论坛中结识正在建设与测试 Lotus 的伙伴——内置钱包与防垃圾 XPI 邮票。",
+        "body": "在加密私信和公开论坛里结识正在开发与测试 Lotus 的伙伴，内置钱包，并用 XPI 邮票挡住垃圾信息。",
         "link": "访问 Rapture"
       },
       "gameplan": {
         "title": "了解 Lotusia 与行动路线图",
-        "body": "阅读 Lotusia 背后的愿景，看看本地交易圈如何从第一份赠礼成长为日常数字现金。",
+        "body": "了解 Lotusia 为何而生，以及本地交易圈如何从一笔赠予的 XPI 起步，一步步长成日常现金。",
         "whatIsLotusia": "什么是 Lotusia？",
         "readGameplan": "阅读路线图"
       },
       "payment": {
         "title": "30 秒体验一笔支付",
-        "body": "在任意浏览器中打开 Vase Web，向朋友或邻居发出你的第一笔点对点 XPI 支付。",
+        "body": "在任意浏览器打开 Vase Web，给坐在身边的朋友发一笔 XPI 试试。",
         "openVase": "打开 Vase Web"
       },
       "stickers": {
         "title": "打印并分享 Lotus",
-        "body": "用包含 24 枚贴纸的即打版面将 Lotus 带入现实生活，或下载官方文字标识与图标用于你的线下聚会和门店。",
+        "body": "打印一张含 24 枚即剪 Lotus 贴纸的版面张贴在社区里，或下载官方字标与图标用于线下聚会和门店。",
         "sheet": "可打印贴纸版面",
         "wordmark": "文字标识 PNG",
         "icon": "图标 PNG"
       },
       "social": {
         "title": "加入我们的社交频道",
-        "body": "在 Discord、Telegram 和 Reddit 上加入 Lotusia，获取公告、节点帮助并参与社区讨论。",
+        "body": "在 Discord、Telegram 和 Reddit 上找到 Lotusia，获取发布动态、节点排障帮助，或者单纯聊聊货币政策。",
         "discord": "Discord (Lotusia) ↗",
         "telegram": "Telegram ({'@'}TheLotusNetwork) ↗",
         "reddit": "Reddit (r/lotusproject) ↗"
       },
       "patreon": {
         "title": "在 Patreon 上支持 Lotus",
-        "body": "资助独立开源的 Lotus 工程、网络基础设施与文档建设——附带 Patron 开发笔记与镌刻版 Citizen 卡片。",
+        "body": "直接资助独立的开源 Lotus 工程、服务器与文档建设，获取赞助人开发笔记与镌刻版 Citizen 实体卡。",
         "link": "在 Patreon 上支持 ↗"
       }
     },
     "previewMerch": "预览 Lotus 周边商品",
     "developers": {
       "heading": "面向构建者与开发者",
-      "body": "正在编写合约、运行节点、集成 Chronik 还是反馈问题？欢迎浏览协议文档与 SDK，或在公开的 GitHub 仓库提交讨论。",
+      "body": "正在写合约或运行全节点？查阅协议规范与 SDK，或在 GitHub 上提交问题报告。",
       "portal": "开发者门户与规范",
       "issues": "GitHub 问题追踪"
     }
@@ -1183,24 +1183,24 @@
   },
   "learnPage": {
     "metaTitle": "3 分钟读懂 Lotus",
-    "metaDescription": "三分钟了解 Lotus (XPI)：它是什么、为什么胜过 Venmo 与初代加密货币，以及你的钱包和密钥究竟如何工作。",
+    "metaDescription": "三分钟读懂什么是 Lotus (XPI)、它与 Venmo 和老牌加密货币有何不同，以及自托管钱包如何运作。",
     "eyebrow": "快速指南 · 阅读约需 3 分钟",
     "heading": "3 分钟读懂 Lotus",
-    "lead": "没有晦涩术语，没有长篇白皮书堆砌。以下内容让你全面看懂 XPI 是什么、为什么它既不同于银行应用也不同于早期加密货币，以及你的钱包是如何运作的。",
+    "lead": "谁也不想在买午饭前先啃完 40 页白皮书。用三分钟看懂 XPI 与 Venmo、老牌加密货币的区别，以及你的钱包私钥是怎么回事。",
     "step1": {
       "heading": "什么是 XPI？",
-      "p1After": "是 Lotus 网络的原生数字现金。你可以直接把它发送给世界上的任何人——无论是买一杯咖啡、一辆二手自行车，还是支付自由职业报酬——中间无需银行、支付机构或平台经手。",
-      "p2": "新 XPI 按照锚定可验证挖矿工作的公开可审计规则进入流通，且每笔交易手续费的一部分会被永久销毁。没有人控制印钞机，没有人能冻结你的余额，加入也无需花钱购买任何东西——用自己的电脑挖出第一批币，或接收一笔启动赠予。"
+      "p1After": "是 Lotus 的原生数字现金。无论是一杯咖啡还是自由职业账单，直接发给地球上的任何人，中间没有银行，也没有卡组织。",
+      "p2": "新 XPI 按公开规则进入流通，发行锚定可验证的挖矿算力，且每笔交易手续费的一部分会被永久销毁。没人掌握印钞机，也没人能冻结你的余额。加入也无需花钱买币——用自己的电脑挖出第一批币，或向社区伙伴要一份入门小礼物即可。"
     },
     "step2": {
       "heading": "为什么它同时胜过 Venmo 与初代加密货币",
       "venmo": {
         "title": "对比 Venmo 等支付应用",
-        "body": "支付应用平时用起来很顺手，直到某天自动风控系统冻结你的账户、拦截一笔转账，或者从每笔商户交易中抽成 2–3%——与此同时，底层法币的购买力还在悄然缩水。使用 Lotus，资金直接从你的钱包点对点流向对方钱包，全球任意角落可达，手续费不到一美分。"
+        "body": "支付应用平时挺顺手，直到某天自动风控冻结你的账户，或每笔收款被抽走 2% 到 3%，而底层的美元还在悄悄贬值。Lotus 直接从你的钱包到达对方钱包，通行全球，手续费不到一美分。"
       },
       "crypto": {
         "title": "对比初代加密货币",
-        "bodyBefore": "旧网络让日常支付举步维艰：长达十分钟的等待、难以预测的手续费飙升、交易失败仍照扣 gas，以及可能一夜清空整个钱包的不透明盲签。Lotus 并行验证彼此独立的支付，并精确核验每一枚币的输出与最高手续费",
+        "bodyBefore": "老链让日常支付很折腾：十分钟的等待、忽高忽低的手续费飙升、交易失败照样烧掉 gas，还有看不懂却可能掏空整个钱包的签名弹窗。Lotus 并行校验彼此独立的支付，并在你点击发送",
         "bodyStrong": "之前",
         "bodyAfter": "就核验每枚币的精确输出和最高手续费。"
       }
@@ -1210,25 +1210,25 @@
       "intro": "自我托管听起来令人望而生畏，其实拆解开来只有三个简单部分：",
       "address": {
         "strong": "你的收款地址就像电子邮箱地址。",
-        "body": "当需要别人向你付款时，把地址——或它的二维码——分享给对方即可。由于 Lotus 账本公开透明，任何拥有该地址的人都能核实付款是否到账，你再也不必轻信转账截图。"
+        "body": "别人给你付款时，直接发这个地址或出示二维码就行。Lotus 账本公开透明，拿到地址的任何人都能亲自确认款项已到账，不用再靠截图互信。"
       },
       "key": {
         "strong": "你的私钥就是你的私人印章。",
-        "body": "它始终保存在你的钱包内部。当你向邻居支付 10 XPI 及极低网络手续费时，钱包会预先展示精确总额，并用你的私钥签名，以此证明这笔支付确实经你批准。"
+        "body": "它只留在你的钱包里。当你付给邻居 10 XPI 外加一点点网络手续费时，钱包会先展示完整费用，再用你的私钥签名，证明这笔支出经你本人批准。"
       },
       "backup": {
         "strong": "你的恢复备份就是你的备用家门钥匙。",
-        "body": "只需抄写一次并离线妥善保存。如果你日后丢失或更换手机，安装兼容钱包并输入备份，你的余额和交易记录就会完好无损地回到手中。"
+        "body": "用纸抄下来一次，离线妥善收好。哪怕手机丢了或换新机，只要装上兼容钱包并输入这份备份，你的余额和历史记录就会立刻回来。"
       }
     },
     "step4": {
       "heading": "体验你的第一笔支付",
-      "body": "在任意浏览器中打开 Vase Web——无需应用商店、无需注册，私钥留在你的设备上。发出一笔支付，看着它在不到一秒内完成结算。",
+      "body": "在任意浏览器打开 Vase Web，免安装、免注册。私钥留在你自己的设备上，支付一秒内即可落袋为安。",
       "vaseCta": "体验 Vase Web"
     },
     "furtherReading": {
       "heading": "深入了解",
-      "whyLotus": "为什么选择 Lotus？——完整设计与坦诚权衡",
+      "whyLotus": "为什么选择 Lotus？（完整设计与坦诚权衡）",
       "essay": "阅读 Shammah Chancellor 关于比特币与日常支付的文章",
       "research": "探索 Lotus 背后的研究论文",
       "developers": "浏览 Lotus 协议规范与开发者工具"
@@ -1236,19 +1236,19 @@
   },
   "updatesPage": {
     "metaTitle": "Lotus 动态",
-    "metaDescription": "当前公开测试网里程碑以及 Lotus 已发布成果的更新日志——Vase Web、Lotus Compiler 2026.2 版、标准合约与 Chronik。",
-    "eyebrow": "已发布并正式上线",
+    "metaDescription": "Lotus 公开测试网实时状态与更新日志，涵盖 Vase Web、Lotus Compiler 2026.2 版、标准合约与 Chronik。",
+    "eyebrow": "网络实时动态",
     "heading": "Lotus 动态",
-    "lead": "以开放透明的方式构建全球点对点货币——以下是 Lotus 网络当前的在线功能以及近期交付的成果。",
+    "lead": "我们公开打造点对点货币。这里汇总了 Lotus 网络当前正在运行的服务，以及最新上线的进展。",
     "manageEmailUpdates": "管理邮件订阅更新",
     "milestone": {
       "label": "当前里程碑",
       "heading": "公开测试网",
       "livePill": "现已上线",
-      "intro": "Lotus 公开测试网向所有人开放体验——发送免费测试 XPI、查看已确认区块，并使用当前开发者技术栈构建合约：",
+      "intro": "Lotus 公开测试网已向所有人开放。你可以免费收发测试 XPI、基于当前开发者工具栈编译合约，并实时检视每一个已确认区块：",
       "vase": {
         "title": "Vase Web",
-        "body": "官方浏览器钱包，用于收发免费测试 XPI，并在签名前提供精确预览。",
+        "body": "浏览器钱包，免费收发测试 XPI，签名前清晰展示精确输出与手续费。",
         "link": "打开 Vase Web"
       },
       "compiler": {
@@ -1274,16 +1274,16 @@
     },
     "cta": {
       "heading": "体验公开测试网",
-      "body": "在任意浏览器中打开 Vase Web 测试即时支付，或加入 Lotusia 社区，第一时间跟进后续发布并共同塑造未来方向。",
+      "body": "在浏览器打开 Vase Web 体验亚秒级支付，或加入 Lotusia 追踪后续版本，告诉我们你最想看到什么功能。",
       "getStarted": "快速开始",
       "joinLotusia": "加入 Lotusia"
     }
   },
   "writingPage": {
     "metaTitle": "文章",
-    "metaDescription": "探讨货币、货币规则制定权以及 Lotus 与 Rapture 背后理念的随笔文章。",
+    "metaDescription": "Shammah Chancellor 关于伦理货币、法定货币、Bitcoin、Lotus 与 Rapture 的随笔文集。",
     "heading": "文章",
-    "lead": "探讨货币、谁有权决定货币规则，以及这些思考如何演变为 Lotus 与 Rapture。",
+    "lead": "大多数人从未想过自己还能选择用什么钱——世界上有美元，似乎也就仅此而已。这组随笔一步步拆解为什么货币是伦理选择、Bitcoin 遇到了哪些瓶颈，以及我们为何打造 Lotus 和 Rapture。",
     "sections": {
       "start": {
         "eyebrow": "推荐首读",
@@ -1292,7 +1292,7 @@
       "series": {
         "eyebrow": "三部曲系列",
         "title": "比特币之后是什么？",
-        "description": "探讨购买力、比特币以及如何打造人人可用的货币的三部曲系列。"
+        "description": "这一系列文章梳理法币如何侵蚀购买力、Bitcoin 的成功与停滞，以及日常数字现金真正需要什么。"
       },
       "perspectives": {
         "title": "信仰、货币与权力"
@@ -1301,7 +1301,7 @@
     "partBadge": "第 {current} 部分，共 {total} 部分",
     "bridge": {
       "heading": "深入了解",
-      "body": "从随笔文章进一步深入协议论文、开发者工具，或直接上手一个可用的钱包。",
+      "body": "想深入了解这些文章背后的技术机制？协议论文和开发者文档就在隔壁，或者你也可以直接打开钱包亲手发一笔款试试。",
       "buildOnLotus": "基于 Lotus 构建",
       "readResearch": "阅读研究论文",
       "getWallet": "获取钱包"
@@ -1802,11 +1802,11 @@
   },
   "exchangesPage": {
     "metaTitle": "Lotus 交易所接入",
-    "metaDescription": "面向交易所与托管机构的 Lotus (XPI) 充值、提现、Chronik 索引及网络参数锁定指南。",
+    "metaDescription": "交易所与托管机构如何在公开测试网上接入 Lotus (XPI) 充值、提现与 Chronik 索引。",
     "backToDevelopers": "开发者",
     "heading": "Lotus 交易所接入",
-    "leadBefore": "主网前草案（仅限公开测试网——请勿开启主网充值）。交易所或托管工程团队评估并验证 Lotus (XPI) 充值、提现及对账流程所需的全部信息（Bech32m txpi1 测试网 / xpi1 主网目标地址，与 Lotus Legacy 的 lotus_ 地址完全隔离）——基于同一套",
-    "leadAfter": "节点与嵌入式 Chronik 索引器。",
+    "leadBefore": "仅限公开测试网：请勿开放主网充值。本指南涵盖交易所与托管团队接入并核验 Lotus (XPI) 充值、提现与账务所需的全部要点。测试网采用 Bech32m txpi1 地址（主网为 xpi1），与 Lotus Legacy 的 lotus_ 地址绝不混用，所有流程均由同一个",
+    "leadAfter": "节点及其内置 Chronik 索引器驱动。",
     "parameters": {
       "heading": "网络参数与接入校验锚点",
       "introBefore": "请先基于 Lotus 测试网完成集成验证（测试 XPI 不具现金价值），并在开放生产交易市场前锁定经批准的主网发行版、创世哈希、区块一检查点以及签名",
@@ -1832,7 +1832,7 @@
         "indexerApi": {
           "param": "索引器 API",
           "value": "Chronik HTTP 与 WebSocket (Protobuf)",
-          "note": "内置于 lotusd 运行；可直接流式监听充值并查询已确认 UTXO。"
+          "note": "直接运行在 lotusd 内部，无需额外维护独立索引服务。可通过 WebSocket 实时订阅充值流，或通过 HTTP 查询已确认 UTXO。"
         },
         "feeModel": {
           "param": "手续费模型",
@@ -1862,14 +1862,14 @@
       },
       "step3": {
         "title": "通过守护进程 RPC 验证最终性",
-        "p1": "为每笔充值记录确认区块的哈希与高度。入账前对照",
-        "p2": "RPC 交叉核验 Chronik 事件，严格执行确认数阈值，并在发生链重组或索引器延迟时自动对账。"
+        "p1": "为每笔充值保存确认区块哈希与高度，并在入账前将 Chronik 事件与",
+        "p2": "RPC 交叉核验。严格执行确认深度要求，并在链重组或索引器延迟时自动对账。"
       },
       "step4": {
         "title": "构造、签名并核对提现",
-        "p1": "遵循 Lotus 共识与签名规则构造交易，在签名前核验目标地址、金额、找零及 P05",
+        "p1": "按 Lotus 共识与签名规则构造提现交易，签名前核对目标地址、金额、找零输出及 P05",
         "p2": "手续费预算。将内部请求 ID 与生成的",
-        "p3": "持久化绑定以防重试导致双花，随后通过 RPC 与 Chronik 独立核实最终上链状态。"
+        "p3": "并列保存，防止重试引发双花，再同时通过 RPC 与 Chronik 确认最终入块。"
       }
     },
     "callout": {
@@ -1877,7 +1877,7 @@
       "downloadLink": "下载并校验 Linux 测试网节点",
       "then": "，然后",
       "rpcLink": "运行本地 RPC 与 Chronik 读取命令",
-      "after": "。请遵循所锁定发行版文档记载的哈希字节序（RPC 十六进制哈希与 Chronik Protocol Buffers 顺序相反）。",
+      "after": "以在本地验证部署。请留意所锁定版本的哈希字节序：RPC 十六进制哈希与 Chronik Protocol Buffers 顺序相反。",
       "addressVectors": "地址测试向量",
       "signingFormat": "交易签名格式",
       "protocolDocs": "协议文档"
@@ -1887,18 +1887,18 @@
       "item1Before": "确保 Lotus 与",
       "item1Link": "Lotus Legacy",
       "item1After": "的钱包、节点与会计账表严格隔离。",
-      "item2": "执行端到端的充值与提现测试，并在完整重启节点与 Chronik 后再次验证。",
+      "item2": "端到端跑通一轮完整测试充值与提现，并在重启节点与 Chronik 后再重复验证一次。",
       "item3": "模拟重复的 Chronik 事件以及区块链重组，验证入账幂等性与回滚处理。",
       "item4": "确认运维手册具备随时暂停入账/提现并依据链上状态核平余额的能力。"
     }
   },
   "explorerPage": {
     "metaTitle": "Lotus explorer",
-    "metaDescription": "通过 Chronik 查看 Lotus 交易、MAST 花费路径、原生资产守恒、静态 cu 预算与 Snowstorm 最终确定性。",
+    "metaDescription": "通过 Chronik 实时检视 Lotus 交易、执行的 MAST 分支、原生代币余额、静态 cu 成本与 Snowstorm 最终性。",
     "backToDevelopers": "开发者",
     "heading": "Lotus explorer",
-    "leadBefore": "每一笔 Lotus 交易都是自描述的：输入会亮明所选的 MAST 花费路径，输出将原生资产与 XPI 清晰区隔，执行成本以",
-    "leadAfter": "静态界定——全部由节点内置的 Chronik 直接索引。",
+    "leadBefore": "大多数区块浏览器只丢出一堆原始十六进制数据，让你自己猜跑了哪段脚本、花了多少成本。Lotus 不藏着掖着：每笔输入都标明执行的 MAST 分支，输出将原生代币与 XPI 分开呈现，执行成本提前以",
+    "leadAfter": "封顶，且所有数据均由节点内置的 Chronik 建立索引。",
     "actions": {
       "openPublic": "打开 Lotus Explorer (explorer.lotus.net) ↗",
       "runLocally": "连接本地 Chronik 运行",
@@ -1927,15 +1927,15 @@
       "settlementValue": "Snowstorm 预共识 + PoW 区块"
     },
     "exposes": {
-      "heading": "每笔交易公开展示的信息",
+      "heading": "拆解一笔 Lotus 交易",
       "inputsTerm": "输入与 MAST 路径",
-      "inputsDesc": "每笔花费都会链接回其父级 UTXO，并标明所执行的精确 MAST 花费路径——在隐藏未执行分支隐私的同时，清晰区分普通花费、Coinbase 奖励与原生资产铸造。",
+      "inputsDesc": "每笔输入都指回父级 UTXO，并标明实际执行的 MAST 分支。未使用的恢复或备用分支保持哈希隐藏以保护隐私；浏览器也会将普通花费与 Coinbase 奖励、原生代币铸造区分开来。",
       "outputsTerm": "输出与资产",
-      "outputsDescBefore": "查看 XPI 金额、花费分支、原生",
-      "outputsDescAfter": "数量以及声明式状态承诺，并在输出被花费后提供前向追踪链接。",
+      "outputsDescBefore": "查看精确的 XPI 金额、花费条件、原生",
+      "outputsDescAfter": "数量以及附着在输出上的状态承诺。已花费输出会直接链接到消耗它的交易。",
       "witnessesTermBefore": "公开见证与",
-      "witnessesDescBefore": "查阅满足各分支条件的见证数据，以及确定性计算单元（",
-      "witnessesDescAfter": "）用量和区块最终确定性状态。"
+      "witnessesDescBefore": "检视解锁各分支的见证数据、其计算单元（",
+      "witnessesDescAfter": "）消耗，以及该交易是由 Snowstorm 还是工作量证明区块最终确认。"
     },
     "runLocally": {
       "heading": "在本地连接 Chronik 运行 Explorer",
@@ -1943,9 +1943,9 @@
       "p1Mid": "节点（",
       "startNodeLink": "启动本地 Chronik 节点",
       "preAria": "在本地连接 Chronik 运行 Lotus Explorer",
-      "p2Before": "立即前往",
-      "p2Or": "浏览实时公开测试网，或",
-      "sourceLink": "浏览 Explorer 源码与 Chronik API 契约"
+      "p2Before": "浏览实时测试网区块：",
+      "p2Or": "，或查看",
+      "sourceLink": "Explorer 源码与 Chronik API 契约"
     }
   },
   "legacyPage": {
@@ -3419,17 +3419,17 @@
   },
   "brand": {
     "metaTitle": "Lotus 品牌与媒体资料包",
-    "metaDescription": "Lotus (XPI) 官方标识、矢量图标、配色方案、命名规范及媒体简介模板。",
+    "metaDescription": "官方 Lotus (XPI) 标志、十六进制色值、命名规范与媒体简介。",
     "eyebrow": "媒体资料包",
     "heading": "Lotus 品牌与媒体资料包",
-    "lead": "面向目录收录站点、媒体记者、交易平台与社区主办方的官方标识、色彩规范、命名准则与一键复制介绍文案。",
+    "lead": "面向交易所、收录目录、记者与聚会组织者的官方标志、十六进制色值、命名规范与即用简介。",
     "downloadKitCta": "下载完整媒体资料包 (.zip)",
     "stickersCta": "可打印二维码贴纸",
     "copied": "已复制",
     "copiedAnnouncement": "已复制到剪贴板。",
     "logos": {
       "heading": "标识与徽标",
-      "intro": "请在浅色或深色背景上为官方 Lotus 文字标识与莲花徽标保留充足留白。切勿拉伸、改色或改变花瓣几何比例。",
+      "intro": "无论浅色还是深色背景，都请在 Lotus 字标与莲花徽标四周保留充足留白。请勿拉伸变形、随意改色或修改花瓣。",
       "lightPreview": "浅色背景",
       "darkPreview": "深色背景",
       "downloadAsset": "下载 {format}",
@@ -3440,7 +3440,7 @@
         },
         "markSvg": {
           "title": "矢量莲花徽标",
-          "description": "清晰可缩放的 SVG 莲花轮廓图形，适用于印刷、网页及高分屏界面。"
+          "description": "Lotus 莲花徽标的矢量 SVG 文件，在印刷品、网页和高分屏上都同样锐利。"
         },
         "iconPng": {
           "title": "方形图标",
@@ -3448,7 +3448,7 @@
         },
         "icon512": {
           "title": "高清应用图标 (512×512)",
-          "description": "大尺寸方形 PNG 图标，适用于应用商店、钱包及交易平台收录。"
+          "description": "512×512 PNG 图标，适配应用商店、钱包与交易所上架。"
         },
         "shareCard": {
           "title": "社交分享卡片 (1200×630)",
@@ -3458,7 +3458,7 @@
     },
     "palette": {
       "heading": "配色方案",
-      "intro": "Lotus 将深梅紫与紫色点缀与高对比度墨色及柔和纸面背景相结合。",
+      "intro": "强调色使用 Lotus Purple (#6b0080) 与 Deep Plum (#54244e)，浅纸底上的正文使用深墨色 (#221c25)。",
       "copyHex": "复制 {hex}",
       "swatches": {
         "purple": {
@@ -3485,11 +3485,11 @@
     },
     "rules": {
       "heading": "命名与商标规范",
-      "intro": "统一的命名规范有助于保持技术文档、平台收录与多语言翻译清晰准确。",
+      "intro": "请遵循以下规范，让交易所列表、技术文档与各语种译文对 Lotus 的称谓保持一致。",
       "namingTitle": "协议与产品命名",
-      "namingAlways": "提及当前协议与货币单位时，请始终使用“Lotus”和“XPI”。",
-      "namingNever": "切勿为 Lotus、工具或软件包添加“V2”或“v2”前缀。",
-      "namingUntranslated": "请保持以下产品与协议专有名称不翻译：Lotus、XPI、Vase、Rapture、Explorer、Snowstorm 与 Lotusia。",
+      "namingAlways": "协议名称使用“Lotus”，货币单位使用“XPI”。",
+      "namingNever": "不要在 Lotus 或任何 Lotus 工具、软件包前添加“V2”或“v2”前缀。",
+      "namingUntranslated": "在所有语种中均保持 Lotus、XPI、Vase、Rapture、Explorer、Snowstorm 与 Lotusia 不翻译。",
       "trademarkTitle": "商标归属说明",
       "trademarkBody": "“Lotus”为 Shammah Chancellor 拥有的注册商标。givelotus/ 下的所有代码库与官方发行版均经授权使用该商标。",
       "usageNote": "第三方导航目录、钱包、交易平台与新闻媒体均可使用这些素材准确指代 Lotus (XPI)。"
@@ -3501,11 +3501,11 @@
       "items": {
         "oneSentence": {
           "title": "一句话简介",
-          "body": "Lotus (XPI) 是一个全新构建、信任最小化的点对点工作量证明（PoW）货币协议，具备亚秒级 Snowstorm 最终性、原生代币与多分支 MAST 契约。"
+          "body": "Lotus (XPI) 是点对点工作量证明货币，具备 Snowstorm 亚秒级最终性、原生代币与多分支 MAST 契约。"
         },
         "shortParagraph": {
           "title": "简短介绍",
-          "body": "Lotus (XPI) 是专为日常支付与可编程协议设计的点对点数字现金。其发行量由挖矿难度作为对抗性信号进行调节，同时 Snowstorm 在工作量证明之上叠加了亚秒级最终性，并配备原生代币、Bech32m 地址 (xpi1...) 以及开源 Vase 钱包。"
+          "body": "Lotus (XPI) 是面向日常支付与可编程协议的点对点数字现金。发行量不依赖固定减半表或中心委员会，而是直接响应挖矿难度。Snowstorm 在工作量证明之上提供亚秒级最终性，并配套原生代币、Bech32m 地址 (xpi1...) 以及开源 Vase 钱包。"
         },
         "technicalSummary": {
           "title": "技术摘要",
@@ -3515,7 +3515,7 @@
     },
     "stickersCallout": {
       "heading": "需要可打印贴纸与宣传单吗？",
-      "body": "打印即裁即用的二维码贴纸页与线下聚会、商户及社区活动宣传单。",
+      "body": "下载即剪二维码贴纸版面与宣传单，适用于本地聚会、社区展台或商户收银台。",
       "cta": "打开可打印贴纸",
       "communityCta": "探索社区中心"
     }
