@@ -29,6 +29,7 @@
     "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
   },
   "dependencies": {
+    "@noble/hashes": "1.8.0",
     "@serenity-kit/opaque": "1.1.0",
     "nuxt": "4.7.0",
     "reka-ui": "^2.12.0",
