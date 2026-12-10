@@ -10,7 +10,9 @@ import { schnorr } from '@noble/curves/secp256k1';
 import { buildShareablePaymentRequestUrl, extractPaymentRequestHash } from '../src/pay-request.js';
 import { formatAtomsInput, parseLiveAmount, validatePaymentRequest } from '../src/live-payment.js';
 import {
+  buildPaymentCallbackRedirectUrl,
   parseLotusPaymentUri,
+  parseSendEntryLocation,
   parseSendPaymentIntent,
   parseUniversalLink,
   paymentReturnOrigins,
@@ -637,5 +639,102 @@ test('parseUniversalLink parses xpi.cash/{s,a,p}, wallet.lotus.net/{send,auth,pa
   assert.throws(
     () => parseUniversalLink(`https://xpi.cash/s?to=${checkoutRecipient}&address=${paymentCode}`, { now }),
     (err) => err.code === 'INVALID_REQUEST',
+  );
+});
+
+test('parseSendEntryLocation supports browser-connect /send universal links, preserves legacy return links, and builds callback redirects', () => {
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  const boobyOrigin = 'https://lotus-samples.lotus-net.workers.dev';
+  const boobyCallback = `${boobyOrigin}/blue-footed-booby/`;
+  const chainId = 'bip122:73385671f9a3af0b0f7d2d31b8756ab5';
+
+  // 1. Exact blue-footed-booby / browser-connect universal-link shape on wallet.lotus.net/send
+  const boobyUrl = new URL('https://wallet.lotus.net/send');
+  boobyUrl.searchParams.set('to', checkoutRecipient);
+  boobyUrl.searchParams.set('amount', '25');
+  boobyUrl.searchParams.set('chainId', chainId);
+  boobyUrl.searchParams.set('memo', 'Blue-Footed Booby Print');
+  boobyUrl.searchParams.set('callback', boobyCallback);
+  boobyUrl.searchParams.set('origin', boobyOrigin);
+  boobyUrl.searchParams.set('state', 'st_booby_12345678');
+  boobyUrl.searchParams.set('responseMode', 'fragment');
+  boobyUrl.searchParams.set('intentId', 'order-booby-01');
+  boobyUrl.searchParams.set('expiresAt', '2026-12-10T12:15:00Z');
+
+  const parsedBooby = parseSendEntryLocation(
+    { href: boobyUrl.toString(), search: boobyUrl.search, hostname: boobyUrl.hostname },
+    { returnOrigins: allowed, now },
+  );
+  assert.equal(parsedBooby.source, 'universal-link');
+  assert.equal(parsedBooby.recipient, checkoutRecipient);
+  assert.equal(parsedBooby.amount, '25');
+  assert.equal(parsedBooby.chainId, chainId);
+  assert.equal(parsedBooby.memo, 'Blue-Footed Booby Print');
+  assert.equal(parsedBooby.origin, boobyOrigin);
+  assert.equal(parsedBooby.callback, boobyCallback);
+  assert.equal(parsedBooby.state, 'st_booby_12345678');
+  assert.equal(parsedBooby.responseMode, 'fragment');
+  assert.equal(parsedBooby.intentId, 'order-booby-01');
+
+  // 2. Callback redirect URL construction: fragment mode vs query mode + cancel error
+  const txid = 'ef'.repeat(32);
+  const fragOk = buildPaymentCallbackRedirectUrl(parsedBooby, { status: 'ok', txid });
+  assert.ok(fragOk.startsWith(`${boobyCallback}#`));
+  const fragParams = new URLSearchParams(new URL(fragOk).hash.slice(1));
+  assert.equal(fragParams.get('status'), 'ok');
+  assert.equal(fragParams.get('txid'), txid);
+  assert.equal(fragParams.get('state'), 'st_booby_12345678');
+  assert.equal(fragParams.get('intentId'), 'order-booby-01');
+
+  const queryBoobyUrl = new URL(boobyUrl.toString());
+  queryBoobyUrl.searchParams.set('responseMode', 'query');
+  const parsedQueryBooby = parseSendEntryLocation(
+    { href: queryBoobyUrl.toString(), search: queryBoobyUrl.search, hostname: queryBoobyUrl.hostname },
+    { returnOrigins: allowed, now },
+  );
+  assert.equal(parsedQueryBooby.responseMode, 'query');
+  const queryOk = buildPaymentCallbackRedirectUrl(parsedQueryBooby, { status: 'ok', txid });
+  const queryUrl = new URL(queryOk);
+  assert.equal(queryUrl.hash, '');
+  assert.equal(queryUrl.searchParams.get('status'), 'ok');
+  assert.equal(queryUrl.searchParams.get('txid'), txid);
+  assert.equal(queryUrl.searchParams.get('state'), 'st_booby_12345678');
+
+  const fragCancel = buildPaymentCallbackRedirectUrl(parsedBooby, {
+    status: 'error',
+    error: 'user_rejected',
+  });
+  const cancelParams = new URLSearchParams(new URL(fragCancel).hash.slice(1));
+  assert.equal(cancelParams.get('status'), 'error');
+  assert.equal(cancelParams.get('error'), 'user_rejected');
+  assert.equal(cancelParams.get('state'), 'st_booby_12345678');
+
+  // 3. Legacy /send?to=...&amount=...&return=... still works identically
+  const legacyUrl = `https://wallet.lotus.net/send?to=${checkoutRecipient}&amount=1.234567&return=${encodeURIComponent(shopReceipt)}`;
+  const parsedLegacy = parseSendEntryLocation(legacyUrl, { returnOrigins: allowed, now });
+  assert.equal(parsedLegacy.source, 'intent');
+  assert.equal(parsedLegacy.recipient, checkoutRecipient);
+  assert.equal(parsedLegacy.amount, '1.234567');
+  assert.equal(parsedLegacy.returnTo.href, shopReceipt);
+
+  // 4. Malformed / untrusted callback (origin mismatch) fails closed
+  const evilUrl = new URL(boobyUrl.toString());
+  evilUrl.searchParams.set('callback', 'https://evil.example/steal');
+  assert.throws(
+    () =>
+      parseSendEntryLocation(
+        { href: evilUrl.toString(), search: evilUrl.search, hostname: evilUrl.hostname },
+        { returnOrigins: allowed, now },
+      ),
+    (err) => err.code === 'CALLBACK_REJECTED',
+  );
+  assert.equal(
+    buildPaymentCallbackRedirectUrl({
+      origin: boobyOrigin,
+      callback: 'https://evil.example/steal',
+      state: 'st_123',
+      responseMode: 'fragment',
+    }, { status: 'ok', txid }),
+    null,
   );
 });

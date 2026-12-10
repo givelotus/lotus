@@ -35,7 +35,12 @@ import { PAYREQ_KIND_GIFT_CLAIMED } from './rapture-cbor.js';
 import { handleWebPairingNavigationMessage } from './device-pairing.js';
 import { formatVaseServerDisplayHost, getVaseServerOrigin } from './server-config.js';
 import { loadEncryptedRecipeVault } from './password-vault.js';
-import { parseLotusPaymentUri, parseUniversalLink, rememberSubmittedReceipt } from './payment-intent.js';
+import {
+  buildPaymentCallbackRedirectUrl,
+  parseLotusPaymentUri,
+  parseUniversalLink,
+  rememberSubmittedReceipt,
+} from './payment-intent.js';
 import { formatXpi } from './profile.js';
 import { formatGroupedExactXpi, formatWholeXpi, formatWholeXpiParts } from './display-xpi.js';
 import { formatPaymentTimestamp, paymentTimestampMs } from './payment-time.js';
@@ -871,8 +876,11 @@ function consumePaymentRequest() {
 async function applyPaymentRequest(request) {
   consumePaymentRequest();
   if (unresolved.value) return;
-  if (request.source === 'intent') {
+  if (request.source === 'intent' || (request.source === 'universal-link' && request.amount)) {
     paymentIntent.value = request;
+    if (request.memo && !paymentNote.value.trim()) {
+      paymentNote.value = request.memo;
+    }
     await preparePaymentIntent();
     return;
   }
@@ -936,8 +944,13 @@ async function applyPaymentRequest(request) {
 
 async function preparePaymentIntent() {
   if (!paymentIntent.value) return;
-  const { recipient: address, amount } = paymentIntent.value;
+  const { recipient: address, amount, chainId } = paymentIntent.value;
   await show('intent');
+  if (chainId && wallet?.identity?.chainId && chainId !== wallet.identity.chainId) {
+    throw new Error(
+      `This payment link targets a different Lotus network (${chainId}); active wallet network is ${wallet.identity.chainId}.`,
+    );
+  }
   const destination = checkRecipient(address);
   const amountAtoms = checkIntentAmount(amount);
   const fee = await runWithSnapshotRetry(() =>
@@ -1067,6 +1080,27 @@ function composeScanned(request) {
   externalRequest.value = Boolean(request.amount);
 }
 
+function cancelPaymentIntent() {
+  if (busy.value) return;
+  const intent = paymentIntent.value;
+  const allowLoopback =
+    typeof location !== 'undefined' &&
+    (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+  const cancelRedirect = intent
+    ? buildPaymentCallbackRedirectUrl(
+        intent,
+        { status: 'error', error: 'user_rejected' },
+        { allowLoopback },
+      )
+    : null;
+  home();
+  if (cancelRedirect) {
+    try {
+      location.assign(cancelRedirect);
+    } catch { /* stay in wallet */ }
+  }
+}
+
 function home() {
   if (busy.value) return;
   recipient.value = '';
@@ -1182,7 +1216,8 @@ async function send(event) {
     const client = wallet;
     const quoted = payment.value;
     const sentNote = paymentNote.value.trim();
-    const returnTo = paymentIntent.value?.returnTo;
+    const activeIntent = paymentIntent.value;
+    const returnTo = activeIntent?.returnTo;
     let signedId;
     try {
       const result = await client.sendNative({
@@ -1227,7 +1262,18 @@ async function send(event) {
           });
         }
       }
-      if (returnTo) {
+      const allowLoopback =
+        typeof location !== 'undefined' &&
+        (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+      const callbackRedirect = activeIntent
+        ? buildPaymentCallbackRedirectUrl(
+            activeIntent,
+            { status: 'ok', txid: result.txHash },
+            { allowLoopback },
+          )
+        : null;
+      const returnHref = returnTo?.href ?? callbackRedirect;
+      if (returnHref) {
         receipt.value = { txid: result.txHash, status: 'pending', payment: quoted };
         // The checkout capability stays in memory. Keep only the acknowledged public
         // transaction ID available to the wallet shell when Back opens it offline.
@@ -1235,11 +1281,11 @@ async function send(event) {
           if (!mounted) return;
           try {
             window.history.replaceState(null, '', `/#payments=${result.txHash}`);
-            location.assign(returnTo.href);
+            location.assign(returnHref);
             return;
           } catch { /* The local receipt remains available. */ }
         }
-        manualCheckoutReturn.value = returnTo.href;
+        manualCheckoutReturn.value = returnHref;
         return;
       }
       await readReceipt(result.txHash);
@@ -2023,7 +2069,7 @@ onBeforeUnmount(() => {
         <p v-if="busy" role="status" class="muted">Checking the payment and network fee…</p>
         <div class="actions">
           <button type="button" :disabled="busy" @click="update(preparePaymentIntent)">Check payment again</button>
-          <button type="button" class="secondary" :disabled="busy" @click="home">Cancel</button>
+          <button type="button" class="secondary" :disabled="busy" @click="cancelPaymentIntent">Cancel</button>
         </div>
       </template>
 
@@ -2031,21 +2077,32 @@ onBeforeUnmount(() => {
         <p v-if="externalRequest || paymentIntent" role="note" class="external-request-banner">
           External payment request — verify the recipient and amount carefully
         </p>
+        <div v-if="paymentIntent?.origin || paymentIntent?.memo || paymentIntent?.chainId" class="wallet-setting" data-testid="payment-intent-context">
+          <p v-if="paymentIntent.origin" class="small">
+            <span class="muted">Requested by:</span> <strong dir="ltr">{{ paymentIntent.origin }}</strong>
+          </p>
+          <p v-if="paymentIntent.memo" class="small">
+            <span class="muted">Memo:</span> <strong>{{ paymentIntent.memo }}</strong>
+          </p>
+          <p v-if="paymentIntent.chainId" class="small muted mono">
+            Network: {{ paymentIntent.chainId }}
+          </p>
+        </div>
         <PaymentDetails :payment="payment" :network="networkName" :contact-label="reviewContactLabel" allow-full-address
           :always-show-address="Boolean(paymentIntent)" />
         <p v-if="priceReference" class="small muted" role="note">
           Estimated reference value: {{ formatXpiUsdEstimate(payment.totalAtoms, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference, not a spot price. Your payment amount and fee are fixed in XPI.
         </p>
         <p v-if="paymentNote.trim()" class="small muted">Private note: {{ paymentNote }} · saved only in this browser</p>
-        <p v-if="paymentIntent?.returnTo" class="review-reassurance return-notice">
-          After sending, Vase will open the receipt at <strong dir="ltr">{{ paymentIntent.returnTo.origin }}</strong>.
+        <p v-if="paymentIntent?.returnTo || paymentIntent?.callback" class="review-reassurance return-notice">
+          After sending, Vase will return to <strong dir="ltr">{{ paymentIntent.returnTo?.origin || paymentIntent.origin }}</strong>.
           Confirm only if you recognize this site.
         </p>
         <p class="review-reassurance">One-time payment. The fee is locked before you sign. Confirmed payments cannot be reversed.</p>
         <div class="actions">
           <button type="button" :disabled="busy" @click="send">Pay {{ formatXpi(payment.totalAtoms) }}</button>
           <button v-if="!paymentIntent" type="button" class="secondary" :disabled="busy" @click="show('send')">Edit payment</button>
-          <button type="button" class="secondary" :disabled="busy" @click="home">Cancel</button>
+          <button type="button" class="secondary" :disabled="busy" @click="cancelPaymentIntent">Cancel</button>
         </div>
       </template>
 

@@ -17,7 +17,24 @@ export const UNIVERSAL_LINK_HOSTS = Object.freeze({
 });
 const ALLOWED_AUTH_ACTIONS = new Set(['login', 'signup', 'link', 'payout', 'login+payout']);
 const ALLOWED_RESPONSE_MODES = new Set(['fragment', 'post']);
+const ALLOWED_SEND_RESPONSE_MODES = new Set(['fragment', 'query', 'post']);
 const ALLOWED_DESTINATION_KINDS = new Set(['address', 'payment-code']);
+const UNIVERSAL_SEND_PARAM_KEYS = new Set([
+  'address',
+  'chainId',
+  'memo',
+  'label',
+  'callback',
+  'origin',
+  'state',
+  'responseMode',
+  'intentId',
+  'expiresAt',
+  'broadcast',
+  'requestedCustomerInfo',
+  'tokenId',
+  'asset',
+]);
 const FORBIDDEN_PAIR_PARAMS = new Set(['pin', 'seed', 'mnemonic', 'privkey', 'privatekey', 'secret', 'key']);
 
 function createIntentError(code, message) {
@@ -223,13 +240,14 @@ export function parseSendUniversalLink(url, options = {}) {
       throw createIntentError('INVALID_REQUEST', 'A valid state token is required when callback is set.');
     }
     responseMode = params.get('responseMode')?.trim() || 'fragment';
-    if (!ALLOWED_RESPONSE_MODES.has(responseMode)) {
+    if (!ALLOWED_SEND_RESPONSE_MODES.has(responseMode)) {
       throw createIntentError('INVALID_REQUEST', `Unsupported responseMode: ${responseMode}`);
     }
   } else if (rawOrigin) {
     origin = parseStrictOrigin(rawOrigin, allowLoopback).origin;
   }
 
+  const tokenId = params.get('tokenId')?.trim() || params.get('asset')?.trim() || undefined;
   const requestedCustomerInfo = splitCsvParam(params.get('requestedCustomerInfo'));
 
   return Object.freeze({
@@ -246,9 +264,105 @@ export function parseSendUniversalLink(url, options = {}) {
     broadcast,
     intentId,
     expiresAt,
+    tokenId,
     requestedCustomerInfo: requestedCustomerInfo.length ? Object.freeze(requestedCustomerInfo) : undefined,
     source: 'universal-link',
   });
+}
+
+/**
+ * Parse a `/send` page navigation (`location.href` / `location.search`).
+ *
+ * - Legacy `?to=...&amount=...&return=...` links route through `parseSendPaymentIntent`
+ *   (preserving strict return-origin allowlist checks).
+ * - `@givelotus/browser-connect` Universal Links (`chainId`, `memo`, `callback`,
+ *   `origin`, `state`, `responseMode`, `intentId`, `expiresAt`, `address`, `tokenId`, etc.)
+ *   route through `parseSendUniversalLink` so rich checkout links never fail with
+ *   "Invalid payment link fields.".
+ */
+export function parseSendEntryLocation(locationLike, options = {}) {
+  const {
+    returnOrigins = new Set(),
+    allowLoopback = false,
+    now = Date.now(),
+  } = options;
+  const href = typeof locationLike === 'string' ? locationLike : String(locationLike?.href ?? '');
+  const url = absoluteURL(href);
+  const search = typeof locationLike === 'string'
+    ? (url?.search ?? '')
+    : String(locationLike?.search ?? url?.search ?? '');
+  const hasFragment = href.includes('#');
+
+  if (!search || !search.startsWith('?')) {
+    return parseSendPaymentIntent(search, hasFragment, returnOrigins);
+  }
+
+  const params = new URLSearchParams(search);
+  const hasLegacyReturn = params.has('return');
+  let hasUniversalParam = false;
+  for (const key of params.keys()) {
+    if (UNIVERSAL_SEND_PARAM_KEYS.has(key)) {
+      hasUniversalParam = true;
+      break;
+    }
+  }
+
+  if (hasLegacyReturn && !hasUniversalParam) {
+    return parseSendPaymentIntent(search, hasFragment, returnOrigins);
+  }
+
+  if (hasUniversalParam || (!hasLegacyReturn && (params.has('to') || params.has('address')))) {
+    if (!url) {
+      throw createIntentError('INVALID_REQUEST', 'Open the payment link again from checkout.');
+    }
+    const loopback = allowLoopback || isLoopbackHost(url.hostname);
+    return parseSendUniversalLink(url, { allowLoopback: loopback, now });
+  }
+
+  return parseSendPaymentIntent(search, hasFragment, returnOrigins);
+}
+
+/**
+ * Build a browser-connect callback redirect URL for a universal-link payment outcome
+ * (`status: 'ok'` with `txid`, or `status: 'error'` with `error` on cancel/failure).
+ * Respects `responseMode`: `'fragment'` (default) vs `'query'`.
+ */
+export function buildPaymentCallbackRedirectUrl(request, outcome = {}, options = {}) {
+  if (!request?.callback || !request?.state || !request?.origin) return null;
+  const allowLoopback = Boolean(options.allowLoopback);
+  let originUrl;
+  let validatedCallback;
+  try {
+    originUrl = parseStrictOrigin(request.origin, allowLoopback);
+    validatedCallback = parseStrictCallback(request.callback, originUrl, allowLoopback);
+  } catch {
+    return null;
+  }
+
+  const target = new URL(validatedCallback);
+  const mode = request.responseMode === 'query' ? 'query' : 'fragment';
+  const payload = new URLSearchParams();
+  const status = outcome.status === 'ok' ? 'ok' : 'error';
+  payload.set('status', status);
+  if (status === 'ok') {
+    if (outcome.txid) payload.set('txid', String(outcome.txid));
+  } else {
+    payload.set('error', String(outcome.error || 'user_rejected'));
+    if (outcome.errorDescription) {
+      payload.set('error_description', String(outcome.errorDescription));
+    }
+  }
+  payload.set('state', String(request.state));
+  if (request.intentId) payload.set('intentId', String(request.intentId));
+
+  if (mode === 'query') {
+    for (const [k, v] of payload.entries()) {
+      target.searchParams.set(k, v);
+    }
+  } else {
+    target.hash = payload.toString();
+  }
+  return target.toString();
 }
 
 export function parseAuthUniversalLink(url, options = {}) {
