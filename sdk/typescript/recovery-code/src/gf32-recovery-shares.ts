@@ -39,6 +39,7 @@ export type RecoveryCodeErrorCode =
   | 'wrong-share-count'
   | 'duplicate-share'
   | 'inconsistent-share'
+  | 'conflicting-wallets'
   | 'rng-failed'
 
 export type RecoveryShareErrorCode = RecoveryCodeErrorCode

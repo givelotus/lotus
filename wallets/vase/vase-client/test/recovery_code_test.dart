@@ -140,5 +140,163 @@ void main() {
         throwsA(isA<RecoveryCodeFormatException>()),
       );
     });
+
+    test('generates random 4-char Bech32 generation identifiers', () {
+      expect(
+        generateRecoveryIdentifier(
+          randomBytes: (_) => Uint8List.fromList(<int>[0, 1, 31, 255]),
+        ),
+        'qpll',
+      );
+      final randomId = generateRecoveryIdentifier();
+      expect(randomId.length, 4);
+      for (var i = 0; i < 4; i++) {
+        expect(recoveryCodeCharset.contains(randomId[i]), isTrue);
+      }
+      expect(
+        () => generateRecoveryIdentifier(randomBytes: (_) => Uint8List(3)),
+        throwsA(
+          isA<RecoveryCodeFormatException>().having(
+            (e) => e.code,
+            'code',
+            'rng-failed',
+          ),
+        ),
+      );
+    });
+
+    test('multi-generation share-pool recovery handles mixed generations, extra shares, legacy vase IDs, and conflicting wallets', () {
+      var counter = 1;
+      Uint8List nextRng(int length) => Uint8List.fromList(
+            List<int>.generate(
+              length,
+              (_) => (counter = (counter * 53 + 17) & 0xff),
+            ),
+          );
+
+      // Legacy 'vase' 2-of-3 split + new random-ID 3-of-5 split of the SAME wallet
+      final genLegacy = encodeVaseRecoveryShares(
+        seed32,
+        checkpointHex,
+        threshold: 2,
+        count: 3,
+        identifier: 'vase',
+        randomBytes: nextRng,
+      );
+      final genNew = encodeVaseRecoveryShares(
+        seed32,
+        checkpointHex,
+        threshold: 3,
+        count: 5,
+        randomBytes: nextRng,
+      );
+      expect(genNew.first.substring(4, 8), isNot('vase'));
+
+      // Extra shares in same group (3 of 3 for 2-of-3) without validateSecret -> polynomial consistency
+      final extraPoly = recoverRecoverySharesFromPool(genLegacy);
+      expect(extraPoly.secret, payload64);
+      expect(extraPoly.usedCount, 3);
+      expect(extraPoly.ignoredCount, 0);
+
+      // Mixed pool: 2 shares of legacy + 1 stray share of new + duplicate + blank line + malformed line
+      final badShare = '${genLegacy[2].substring(0, genLegacy[2].length - 1)}q';
+      final mixed = recoverRecoverySharesFromPool(
+        <String>[
+          '',
+          genNew[0],
+          genLegacy[0],
+          badShare,
+          genLegacy[0],
+          genLegacy[2],
+        ],
+        validateSecret: (secret) =>
+            secret.length == 64 &&
+            secret.sublist(32).every((b) => b == 0xaa),
+      );
+      expect(mixed.secret, payload64);
+      expect(mixed.identifier, 'vase');
+      expect(mixed.threshold, 2);
+      expect(mixed.usedCount, 2);
+      expect(mixed.ignoredCount, 3);
+      expect(
+        mixed.shares.map((s) => (s.inputIndex, s.status)).toList(),
+        const <(int, PoolShareStatus)>[
+          (1, PoolShareStatus.unused),
+          (2, PoolShareStatus.supports),
+          (3, PoolShareStatus.invalid),
+          (4, PoolShareStatus.duplicate),
+          (5, PoolShareStatus.supports),
+        ],
+      );
+
+      // Both complete generations of the SAME wallet -> succeeds
+      expect(
+        decodeVaseRecoveryCode(
+          <String>[
+            genLegacy[0],
+            genLegacy[1],
+            genNew[0],
+            genNew[2],
+            genNew[4],
+          ].join('\n'),
+          checkpointHex,
+        ),
+        seed32,
+      );
+
+      // Forged share from another wallet in the same legacy 'vase' group:
+      final otherSeed = Uint8List.fromList(List<int>.generate(32, (i) => 255 - i));
+      final otherLegacy = encodeVaseRecoveryShares(
+        otherSeed,
+        checkpointHex,
+        threshold: 2,
+        count: 4,
+        identifier: 'vase',
+        randomBytes: nextRng,
+      );
+      // 3 real + 1 forged (without validator) -> polynomial confirmation recovers wallet A
+      final polyConfirmed = recoverRecoverySharesFromPool(
+        <String>[genLegacy[0], genLegacy[1], genLegacy[2], otherLegacy[3]],
+      );
+      expect(polyConfirmed.secret, payload64);
+      expect(polyConfirmed.usedCount, 3);
+      expect(polyConfirmed.ignoredCount, 1);
+
+      // 2 real + 1 forged (without validator) -> fails closed
+      expect(
+        () => recoverRecoverySharesFromPool(
+          <String>[genLegacy[0], genLegacy[1], otherLegacy[2]],
+        ),
+        throwsA(
+          isA<RecoveryCodeFormatException>().having(
+            (e) => e.code,
+            'code',
+            'inconsistent-share',
+          ),
+        ),
+      );
+
+      // Two complete generations for DIFFERENT wallets -> fails closed with 'conflicting-wallets'
+      final otherNew = encodeVaseRecoveryShares(
+        otherSeed,
+        checkpointHex,
+        threshold: 2,
+        count: 3,
+        randomBytes: nextRng,
+      );
+      expect(
+        () => decodeVaseRecoveryCode(
+          <String>[genLegacy[0], genLegacy[1], otherNew[0], otherNew[1]].join('\n'),
+          checkpointHex,
+        ),
+        throwsA(
+          isA<RecoveryCodeFormatException>().having(
+            (e) => e.code,
+            'code',
+            'conflicting-wallets',
+          ),
+        ),
+      );
+    });
   });
 }

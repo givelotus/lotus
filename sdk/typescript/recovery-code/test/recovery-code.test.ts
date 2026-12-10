@@ -736,6 +736,14 @@ describe('gf32-recovery-shares and bip93-recovery-code module boundaries', () =>
     assert.equal(recoveryCodePkg.splitRecoveryCode, recoveryCode.splitRecoveryCode)
     assert.equal(recoveryCodePkg.recoverRecoveryCodeExact, recoveryCode.recoverRecoveryCodeExact)
     assert.equal(recoveryCodePkg.recoverRecoveryCode, recoveryCode.recoverRecoveryCode)
+    assert.equal(
+      recoveryCodePkg.generateRecoveryIdentifier,
+      recoveryCode.generateRecoveryIdentifier,
+    )
+    assert.equal(
+      recoveryCodePkg.recoverRecoveryCodeFromPool,
+      recoveryCode.recoverRecoveryCodeFromPool,
+    )
   })
 
   it('supports explicit splitRecoveryShares and combineRecoveryShares aliases for 67-byte threshold payloads', () => {
@@ -769,5 +777,237 @@ describe('gf32-recovery-shares and bip93-recovery-code module boundaries', () =>
 
     const derivedThird = combineRecoveryShares(shares.slice(0, 2), 'z')
     assert.deepEqual(derivedThird, { ok: true, value: shares[2]!.payload })
+  })
+})
+
+describe('multi-generation LRC-1 identifiers and share-pool recovery', () => {
+  it('generates 4-char Bech32 generation identifiers and fails closed on bad RNG', () => {
+    const id = recoveryCodePkg.generateRecoveryIdentifier(
+      () => new Uint8Array([0, 1, 31, 0xff]),
+    )
+    assert.deepEqual(id, { ok: true, value: 'qpll' })
+
+    const id2 = recoveryCodePkg.generateRecoveryIdentifier(
+      () => new Uint8Array([16, 2, 3, 4]),
+    )
+    assert.equal(id2.ok, true)
+    if (id2.ok) {
+      assert.equal(id2.value.length, 4)
+      for (const ch of id2.value) {
+        assert.ok(recoveryCodePkg.GF32_ALPHABET.includes(ch))
+      }
+    }
+
+    assert.deepEqual(
+      recoveryCodePkg.generateRecoveryIdentifier(() => new Uint8Array(3)),
+      { ok: false, error: { code: 'rng-failed' } },
+    )
+    assert.deepEqual(
+      recoveryCodePkg.generateRecoveryIdentifier(() => {
+        throw new Error('entropy unavailable')
+      }),
+      { ok: false, error: { code: 'rng-failed' } },
+    )
+  })
+
+  it('recovers single k=0 codes, extra shares, and mixed multi-generation pools with per-share verdicts', () => {
+    const master = createMasterPayload(seed())
+    assert.equal(master.ok, true)
+    if (!master.ok) return
+    const validateFrank = (secret: Uint8Array) => validateMasterPayload(secret).ok
+
+    const single = encodeRecoveryCode({
+      threshold: 0,
+      identifier: 'vase',
+      index: 's',
+      secret: master.value,
+    })
+    assert.equal(single.ok, true)
+    if (!single.ok) return
+
+    // Single k=0 code with blank lines and duplicate
+    const fromSingle = recoveryCodePkg.recoverRecoveryCodeFromPool(
+      ['', single.value, '   ', single.value],
+      { validateSecret: validateFrank },
+    )
+    assert.equal(fromSingle.ok, true)
+    if (!fromSingle.ok) return
+    assert.deepEqual(fromSingle.value.secret, master.value)
+    assert.equal(fromSingle.value.threshold, 0)
+    assert.equal(fromSingle.value.identifier, 'vase')
+    assert.equal(fromSingle.value.usedCount, 1)
+    assert.equal(fromSingle.value.ignoredCount, 1)
+    assert.deepEqual(
+      fromSingle.value.shares.map(s => [s.inputIndex, s.status]),
+      [
+        [1, 'supports'],
+        [3, 'duplicate'],
+      ],
+    )
+
+    // Two distinct split generations of the same wallet (legacy 'vase' + random ID)
+    let counter = 1
+    const nextRng = (length: number) =>
+      Uint8Array.from({ length }, () => (counter = (counter * 53 + 17) & 0xff))
+
+    const genA = splitRecoveryCode({
+      threshold: 2,
+      identifier: 'vase',
+      indices: ['q', 'p', 'z'],
+      secret: master.value,
+      randomBytes: nextRng,
+    })
+    const genB = splitRecoveryCode({
+      threshold: 3,
+      identifier: 'r9x8',
+      indices: ['q', 'p', 'z', 'r', 'y'],
+      secret: master.value,
+      randomBytes: nextRng,
+    })
+    assert.equal(genA.ok, true)
+    assert.equal(genB.ok, true)
+    if (!genA.ok || !genB.ok) return
+
+    // Pool with 2 shares of Gen A (complete), 1 stray share of Gen B, duplicate, blank line, and bad checksum
+    const badShare = `${genA.value[2]!.slice(0, -1)}q`
+    const mixed = recoveryCodePkg.recoverRecoveryCodeFromPool(
+      [
+        '',
+        genB.value[0]!, // unused (incomplete genB)
+        genA.value[0]!, // supports
+        badShare, // invalid
+        genA.value[0]!, // duplicate
+        genA.value[2]!, // supports
+      ],
+      { validateSecret: validateFrank },
+    )
+    assert.equal(mixed.ok, true)
+    if (!mixed.ok) return
+    assert.deepEqual(mixed.value.secret, master.value)
+    assert.equal(mixed.value.identifier, 'vase')
+    assert.equal(mixed.value.threshold, 2)
+    assert.equal(mixed.value.usedCount, 2)
+    assert.equal(mixed.value.ignoredCount, 3)
+    assert.deepEqual(
+      mixed.value.shares.map(s => [s.inputIndex, s.status]),
+      [
+        [1, 'unused'],
+        [2, 'supports'],
+        [3, 'invalid'],
+        [4, 'duplicate'],
+        [5, 'supports'],
+      ],
+    )
+
+    // Both Gen A and Gen B complete for the SAME wallet -> succeeds and credits all supporting shares
+    const bothComplete = recoveryCodePkg.recoverRecoveryCodeFromPool(
+      [genA.value[0]!, genA.value[1]!, genB.value[0]!, genB.value[2]!, genB.value[4]!],
+      { validateSecret: validateFrank },
+    )
+    assert.equal(bothComplete.ok, true)
+    if (!bothComplete.ok) return
+    assert.deepEqual(bothComplete.value.secret, master.value)
+    assert.equal(bothComplete.value.usedCount, 5)
+    assert.equal(bothComplete.value.ignoredCount, 0)
+
+    // Extra shares in same group (3 of 3 for 2-of-3) without validateSecret -> polynomial consistency succeeds
+    const extraNoValidator = recoveryCodePkg.recoverRecoveryCodeFromPool(genA.value)
+    assert.equal(extraNoValidator.ok, true)
+    if (!extraNoValidator.ok) return
+    assert.deepEqual(extraNoValidator.value.secret, master.value)
+    assert.equal(extraNoValidator.value.usedCount, 3)
+    assert.equal(extraNoValidator.value.ignoredCount, 0)
+  })
+
+  it('recovers past a forged share when validated or polynomially confirmed, and fails closed on conflicting wallets', () => {
+    const masterA = createMasterPayload(seed())
+    const otherRoot = seed()
+    otherRoot[0] = (otherRoot[0] ?? 0) ^ 0xff
+    const masterB = createMasterPayload(otherRoot)
+    assert.equal(masterA.ok, true)
+    assert.equal(masterB.ok, true)
+    if (!masterA.ok || !masterB.ok) return
+    const validateFrank = (secret: Uint8Array) => validateMasterPayload(secret).ok
+
+    const splitA = splitRecoveryCode({
+      threshold: 2,
+      identifier: 'vase',
+      indices: ['q', 'p', 'z', 'r'],
+      secret: masterA.value,
+      randomBytes: length => new Uint8Array(length).fill(11),
+    })
+    const splitB = splitRecoveryCode({
+      threshold: 2,
+      identifier: 'vase', // same legacy identifier, different wallet!
+      indices: ['q', 'p', 'z', 'r'],
+      secret: masterB.value,
+      randomBytes: length => new Uint8Array(length).fill(29),
+    })
+    assert.equal(splitA.ok, true)
+    assert.equal(splitB.ok, true)
+    if (!splitA.ok || !splitB.ok) return
+
+    // 2 real shares of A + 1 forged share from B (same identifier):
+    // - With validateSecret: recovers A cleanly, marks forged share 'unused'
+    const withValidator = recoveryCodePkg.recoverRecoveryCodeFromPool(
+      [splitA.value[0]!, splitA.value[1]!, splitB.value[2]!],
+      { validateSecret: validateFrank },
+    )
+    assert.equal(withValidator.ok, true)
+    if (!withValidator.ok) return
+    assert.deepEqual(withValidator.value.secret, masterA.value)
+    assert.equal(withValidator.value.usedCount, 2)
+    assert.equal(withValidator.value.ignoredCount, 1)
+    assert.equal(withValidator.value.shares[2]?.status, 'unused')
+
+    // - Without validateSecret: 2 real + 1 forged cannot be distinguished -> fails closed
+    assert.deepEqual(
+      recoveryCodePkg.recoverRecoveryCodeFromPool([
+        splitA.value[0]!,
+        splitA.value[1]!,
+        splitB.value[2]!,
+      ]),
+      { ok: false, error: { code: 'inconsistent-share' } },
+    )
+
+    // - Without validateSecret: 3 real + 1 forged has polynomial confirmation -> recovers A
+    const polyConfirmed = recoveryCodePkg.recoverRecoveryCodeFromPool([
+      splitA.value[0]!,
+      splitA.value[1]!,
+      splitA.value[2]!,
+      splitB.value[3]!,
+    ])
+    assert.equal(polyConfirmed.ok, true)
+    if (!polyConfirmed.ok) return
+    assert.deepEqual(polyConfirmed.value.secret, masterA.value)
+    assert.equal(polyConfirmed.value.usedCount, 3)
+    assert.equal(polyConfirmed.value.ignoredCount, 1)
+
+    // Two complete groups for DIFFERENT wallets (same legacy ID) -> fails closed with 'conflicting-wallets'
+    assert.deepEqual(
+      recoveryCodePkg.recoverRecoveryCodeFromPool(
+        [splitA.value[0]!, splitA.value[1]!, splitB.value[2]!, splitB.value[3]!],
+        { validateSecret: validateFrank },
+      ),
+      { ok: false, error: { code: 'conflicting-wallets' } },
+    )
+
+    // Two complete groups for DIFFERENT wallets (different IDs) -> fails closed with 'conflicting-wallets'
+    const splitC = splitRecoveryCode({
+      threshold: 2,
+      identifier: 'k7m2',
+      indices: ['q', 'p', 'z'],
+      secret: masterB.value,
+      randomBytes: length => new Uint8Array(length).fill(41),
+    })
+    assert.equal(splitC.ok, true)
+    if (!splitC.ok) return
+    assert.deepEqual(
+      recoveryCodePkg.recoverRecoveryCodeFromPool(
+        [splitA.value[0]!, splitA.value[1]!, splitC.value[0]!, splitC.value[1]!],
+        { validateSecret: validateFrank },
+      ),
+      { ok: false, error: { code: 'conflicting-wallets' } },
+    )
   })
 })

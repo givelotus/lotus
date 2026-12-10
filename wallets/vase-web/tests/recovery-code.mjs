@@ -87,15 +87,56 @@ try {
   assert.match(inspectRecoveryInput(code, '32'.repeat(32)).message, /different Lotus test network/);
   assert.equal(inspectRecoveryInput(code.slice(0, -1) + '!', checkpoint).state, 'invalid');
   assert.match(inspectRecoveryInput(code.slice(0, -1) + '!', checkpoint).message, /Invalid Recovery Code checksum/);
-  assert.equal(inspectRecoveryInput([code, shares[0]].join('\n'), checkpoint).state, 'invalid');
-  assert.match(inspectRecoveryInput([code, shares[0]].join('\n'), checkpoint).message, /cannot be combined/);
+  // Single k=0 code + stray share from same wallet recovers cleanly via the k=0 code
+  assert.equal(inspectRecoveryInput([code, shares[0]].join('\n'), checkpoint).state, 'valid');
+  assert.deepEqual(decodeRecoveryCode([code, shares[0]].join('\n'), checkpoint), seed);
+  // Duplicate share alone (below threshold) is rejected
   assert.equal(inspectRecoveryInput([shares[0], shares[0]].join('\n'), checkpoint).state, 'invalid');
   assert.match(inspectRecoveryInput([shares[0], shares[0]].join('\n'), checkpoint).message, /Duplicate share index/);
+  // Mismatched incomplete shares (below threshold in both generations)
   const otherShares = encodeRecoveryShares(seed, checkpoint, 3, 5);
+  assert.notEqual(shares[0].slice(4, 8), otherShares[0].slice(4, 8));
   assert.equal(inspectRecoveryInput([shares[0], otherShares[1]].join('\n'), checkpoint).state, 'invalid');
   assert.match(inspectRecoveryInput([shares[0], otherShares[1]].join('\n'), checkpoint).message, /Mismatched share ID/);
-  assert.equal(inspectRecoveryInput(shares.slice(0, 4).join('\n'), checkpoint).state, 'invalid');
-  assert.match(inspectRecoveryInput(shares.slice(0, 4).join('\n'), checkpoint).message, /Too many shares/);
+  // Extra shares from the same split (4 of 5 for 3-of-5) recover cleanly!
+  assert.equal(inspectRecoveryInput(shares.slice(0, 4).join('\n'), checkpoint).state, 'valid');
+  assert.deepEqual(decodeRecoveryCode(shares.slice(0, 4).join('\n'), checkpoint), seed);
+
+  // Multi-generation pool: 3 shares of gen 1 + 1 stray share of gen 2 + malformed line -> recovers cleanly
+  const mixedPool = [otherShares[0], shares[0], 'ms12invalid', shares[2], shares[4]].join('\n');
+  assert.equal(inspectRecoveryInput(mixedPool, checkpoint).state, 'valid');
+  assert.deepEqual(decodeRecoveryCode(mixedPool, checkpoint), seed);
+
+  // Both generations complete for the same wallet -> recovers cleanly
+  const dualComplete = [...shares.slice(0, 3), ...otherShares.slice(0, 3)].join('\n');
+  assert.equal(inspectRecoveryInput(dualComplete, checkpoint).state, 'valid');
+  assert.deepEqual(decodeRecoveryCode(dualComplete, checkpoint), seed);
+
+  // Legacy 'vase'-identifier shares remain 100% recoverable, even mixed with a new generation
+  const { splitRecoveryCode } = await server.ssrLoadModule('@givelotus/recovery-code');
+  const legacyPayload = new Uint8Array(64);
+  legacyPayload.set(seed, 0);
+  legacyPayload.set(new Uint8Array(32).fill(0x23), 32);
+  const legacySplit = splitRecoveryCode({
+    threshold: 2,
+    identifier: 'vase',
+    indices: ['q', 'p', 'z'],
+    secret: legacyPayload,
+    randomBytes: length => new Uint8Array(length).fill(17),
+  });
+  assert.equal(legacySplit.ok, true);
+  assert.deepEqual(
+    decodeRecoveryCode([legacySplit.value[0], otherShares[0], legacySplit.value[2]].join('\n'), checkpoint),
+    seed,
+  );
+
+  // Conflicting wallets (two valid quorums for different seeds) MUST fail closed!
+  const otherSeed = new Uint8Array(32).fill(99);
+  const conflictingShares = encodeRecoveryShares(otherSeed, checkpoint, 2, 3);
+  const conflictingPool = [...shares.slice(0, 3), ...conflictingShares.slice(0, 2)].join('\n');
+  assert.equal(inspectRecoveryInput(conflictingPool, checkpoint).state, 'invalid');
+  assert.match(inspectRecoveryInput(conflictingPool, checkpoint).message, /different wallets/i);
+  assert.throws(() => decodeRecoveryCode(conflictingPool, checkpoint), /different wallets/i);
 
   // Constant-time seed match verification
   assert.equal(verifyRecoveryMatchesSeed(code, checkpoint, seed), true);

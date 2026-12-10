@@ -2,7 +2,8 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import {
   decodeRecoveryCode as decodeLrc,
   encodeRecoveryCode as encodeLrc,
-  recoverRecoveryCodeExact,
+  generateRecoveryIdentifier,
+  recoverRecoveryCodeFromPool,
   splitRecoveryCode,
   validateRecoveryCodeChecksum,
 } from '@givelotus/recovery-code';
@@ -11,6 +12,7 @@ const identifier = 'vase';
 const alphabet = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
 const indices = [...alphabet].filter(index => index !== 's');
 const checkpointPattern = /^[0-9a-f]{64}$/;
+const MAX_POOL_TOKENS = 64;
 const invalid = () => new Error('Enter a valid Vase recovery code or the required number of shares.');
 
 export const RECOVERY_SHARE_PRESETS = Object.freeze([
@@ -58,10 +60,15 @@ export function encodeRecoveryShares(seed, checkpoint, threshold, count) {
   if (!Number.isInteger(threshold) || threshold < 2 || threshold > 9
       || !Number.isInteger(count) || count < threshold || count > indices.length) throw invalid();
   const payload = payloadFor(seed, checkpoint);
-  const group = crypto.getRandomValues(new Uint8Array(4));
   let random;
   try {
-    const code = splitRecoveryCode({ threshold, identifier: Array.from(group, x => alphabet[x & 31]).join(''),
+    const idResult = generateRecoveryIdentifier(length => {
+      random?.fill(0);
+      random = crypto.getRandomValues(new Uint8Array(length));
+      return random;
+    });
+    if (!idResult.ok) throw new Error('Could not create Vase recovery shares.');
+    const code = splitRecoveryCode({ threshold, identifier: idResult.value,
       indices: indices.slice(0, count), secret: payload,
       randomBytes(length) {
         random?.fill(0);
@@ -72,38 +79,42 @@ export function encodeRecoveryShares(seed, checkpoint, threshold, count) {
     return code.value;
   } finally {
     payload.fill(0);
-    group.fill(0);
     random?.fill(0);
   }
 }
 
 /**
- * Accept the existing single threshold-0 Vase code or exactly the threshold
- * number of shares pasted on separate lines (whitespace-separated). The
- * recovered 64-byte payload contains unchanged seed bytes and checkpoint.
- * The account vault separately verifies the scoped wallet identity.
+ * Accept a single threshold-0 Vase Recovery Code or a pool of Recovery Shares
+ * pasted on separate lines (whitespace-separated), including mixed split
+ * generations (and legacy 'vase' splits) or extra shares. The recovered 64-byte
+ * payload contains unchanged seed bytes and checkpoint. Conflicting wallets
+ * fail closed. The account vault separately verifies the scoped wallet identity.
  */
 export function decodeRecoveryCode(text, checkpoint) {
-  if (typeof text !== 'string' || text.length > 9 * 181) throw invalid();
-  const codes = text.trim().split(/\s+/);
-  if (!codes.length || codes.length > 9 || codes.some(code => code.length > 180)) throw invalid();
-  if (codes.length === 1) {
-    const code = decodeLrc(codes[0]);
-    if (!code.ok) throw invalid();
-    const { threshold, identifier: format, index, seed, payload } = code.value;
-    try {
-      if (threshold !== 0 || format !== identifier || index !== 's') throw invalid();
-      return seedFromPayload(seed, checkpoint);
-    } finally {
-      seed?.fill(0);
-      payload.fill(0);
+  if (typeof text !== 'string' || text.length > MAX_POOL_TOKENS * 181) throw invalid();
+  if (typeof checkpoint !== 'string' || !checkpointPattern.test(checkpoint)) throw invalid();
+  const codes = text.trim().split(/\s+/).filter(Boolean);
+  if (!codes.length || codes.length > MAX_POOL_TOKENS || codes.some(code => code.length > 180)) throw invalid();
+  let wrongNetwork = false;
+  const recovered = recoverRecoveryCodeFromPool(codes, {
+    validateSecret(secret) {
+      if (!(secret instanceof Uint8Array) || secret.length !== 64) return false;
+      if (bytesToHex(secret.subarray(32)) !== checkpoint) {
+        wrongNetwork = true;
+        return false;
+      }
+      return true;
+    },
+  });
+  if (!recovered.ok) {
+    if (recovered.error.code === 'conflicting-wallets') {
+      throw new Error('These recovery shares belong to different wallets.');
     }
+    if (wrongNetwork) {
+      throw new Error('This code belongs to a different Lotus test network.');
+    }
+    throw invalid();
   }
-  // The reviewed codec rejects inconsistent groups, duplicate indices,
-  // checksum errors and non-exact threshold counts. Never interpolate shares
-  // ourselves or send the shares to a service.
-  const recovered = recoverRecoveryCodeExact(codes);
-  if (!recovered.ok) throw invalid();
   const { secret, payloadSymbols } = recovered.value;
   try { return seedFromPayload(secret, checkpoint); }
   finally { secret.fill(0); payloadSymbols.fill(0); }
@@ -122,29 +133,84 @@ export function inspectRecoveryInput(text, checkpoint = '') {
   if (!trimmed) {
     return { state: 'empty', kind: null, threshold: null, entered: 0, identifier: null, message: '' };
   }
-  if (text.length > 9 * 181) {
+  if (text.length > MAX_POOL_TOKENS * 181) {
     return {
       state: 'invalid',
       kind: null,
       threshold: null,
       entered: 0,
       identifier: null,
-      message: 'Enter a valid Recovery Code or up to 9 Recovery Shares.',
+      message: `Enter a valid Recovery Code or up to ${MAX_POOL_TOKENS} Recovery Shares.`,
     };
   }
   const tokens = trimmed.split(/\s+/).filter(Boolean);
-  if (tokens.length > 9 || tokens.some(token => token.length > 180)) {
+  if (tokens.length > MAX_POOL_TOKENS || tokens.some(token => token.length > 180)) {
     return {
       state: 'invalid',
       kind: null,
       threshold: null,
       entered: tokens.length,
       identifier: null,
-      message: 'Enter a valid Recovery Code or up to 9 Recovery Shares.',
+      message: `Enter a valid Recovery Code or up to ${MAX_POOL_TOKENS} Recovery Shares.`,
     };
   }
 
   const checkNetwork = typeof checkpoint === 'string' && checkpointPattern.test(checkpoint);
+
+  let wrongNetwork = false;
+  const poolResult = recoverRecoveryCodeFromPool(tokens, {
+    validateSecret(secret) {
+      if (!(secret instanceof Uint8Array) || secret.length !== 64) return false;
+      if (checkNetwork && bytesToHex(secret.subarray(32)) !== checkpoint) {
+        wrongNetwork = true;
+        return false;
+      }
+      return true;
+    },
+  });
+  if (poolResult.ok) {
+    const { secret, payloadSymbols, threshold, identifier: groupId, usedCount } = poolResult.value;
+    secret.fill(0);
+    payloadSymbols.fill(0);
+    if (threshold === 0) {
+      return {
+        state: 'valid',
+        kind: 'code',
+        threshold: 0,
+        entered: usedCount,
+        identifier: groupId,
+        message: 'Valid Recovery Code',
+      };
+    }
+    return {
+      state: 'valid',
+      kind: 'shares',
+      threshold,
+      entered: usedCount,
+      identifier: groupId,
+      message: `${usedCount} of ${threshold} Recovery Shares ready (ID ${groupId})`,
+    };
+  }
+  if (poolResult.error.code === 'conflicting-wallets') {
+    return {
+      state: 'invalid',
+      kind: 'shares',
+      threshold: null,
+      entered: tokens.length,
+      identifier: null,
+      message: 'Conflicting recovery shares from different wallets.',
+    };
+  }
+  if (wrongNetwork) {
+    return {
+      state: 'invalid',
+      kind: tokens.length === 1 ? 'code' : 'shares',
+      threshold: null,
+      entered: tokens.length,
+      identifier: null,
+      message: 'This code belongs to a different Lotus test network.',
+    };
+  }
 
   if (tokens.length === 1) {
     const token = tokens[0];
@@ -171,36 +237,6 @@ export function inspectRecoveryInput(text, checkpoint = '') {
     }
     const { threshold, identifier: groupId, index, seed, payload } = decoded.value;
     try {
-      if (threshold === 0 && index === 's') {
-        if (groupId !== identifier || !(seed instanceof Uint8Array) || seed.length !== 64) {
-          return {
-            state: 'invalid',
-            kind: 'code',
-            threshold: 0,
-            entered: 1,
-            identifier: groupId,
-            message: 'Invalid Recovery Code format.',
-          };
-        }
-        if (checkNetwork && bytesToHex(seed.subarray(32)) !== checkpoint) {
-          return {
-            state: 'invalid',
-            kind: 'code',
-            threshold: 0,
-            entered: 1,
-            identifier: groupId,
-            message: 'This code belongs to a different Lotus test network.',
-          };
-        }
-        return {
-          state: 'valid',
-          kind: 'code',
-          threshold: 0,
-          entered: 1,
-          identifier: groupId,
-          message: 'Valid Recovery Code',
-        };
-      }
       if (threshold >= 2 && threshold <= 9 && index !== 's') {
         return {
           state: 'incomplete',
@@ -258,16 +294,6 @@ export function inspectRecoveryInput(text, checkpoint = '') {
   }
 
   const first = parsed[0];
-  if (first.threshold === 0) {
-    return {
-      state: 'invalid',
-      kind: 'code',
-      threshold: 0,
-      entered: tokens.length,
-      identifier: first.identifier,
-      message: 'A Recovery Code cannot be combined with Recovery Shares.',
-    };
-  }
   if (first.threshold < 2 || first.threshold > 9) {
     return {
       state: 'invalid',
@@ -329,62 +355,14 @@ export function inspectRecoveryInput(text, checkpoint = '') {
     };
   }
 
-  if (tokens.length > first.threshold) {
-    return {
-      state: 'invalid',
-      kind: 'shares',
-      threshold: first.threshold,
-      entered: tokens.length,
-      identifier: first.identifier,
-      message: `Too many shares: enter exactly ${first.threshold} Recovery Shares (ID ${first.identifier}).`,
-    };
-  }
-
-  const recovered = recoverRecoveryCodeExact(tokens);
-  if (!recovered.ok) {
-    return {
-      state: 'invalid',
-      kind: 'shares',
-      threshold: first.threshold,
-      entered: tokens.length,
-      identifier: first.identifier,
-      message: 'Shares do not match or cannot be combined.',
-    };
-  }
-  const { secret, payloadSymbols } = recovered.value;
-  try {
-    if (!(secret instanceof Uint8Array) || secret.length !== 64) {
-      return {
-        state: 'invalid',
-        kind: 'shares',
-        threshold: first.threshold,
-        entered: tokens.length,
-        identifier: first.identifier,
-        message: 'Invalid Recovery Share payload.',
-      };
-    }
-    if (checkNetwork && bytesToHex(secret.subarray(32)) !== checkpoint) {
-      return {
-        state: 'invalid',
-        kind: 'shares',
-        threshold: first.threshold,
-        entered: tokens.length,
-        identifier: first.identifier,
-        message: 'This code belongs to a different Lotus test network.',
-      };
-    }
-    return {
-      state: 'valid',
-      kind: 'shares',
-      threshold: first.threshold,
-      entered: tokens.length,
-      identifier: first.identifier,
-      message: `${tokens.length} of ${first.threshold} Recovery Shares ready (ID ${first.identifier})`,
-    };
-  } finally {
-    secret.fill(0);
-    payloadSymbols.fill(0);
-  }
+  return {
+    state: 'invalid',
+    kind: 'shares',
+    threshold: first.threshold,
+    entered: tokens.length,
+    identifier: first.identifier,
+    message: 'Shares do not match or cannot be combined.',
+  };
 }
 
 /**
