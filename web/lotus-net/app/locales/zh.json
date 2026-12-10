@@ -2726,7 +2726,9 @@
       "btcCheckoutDelta": "{pct}% 日常结账",
       "merchantsLabel": "XPI 商户采纳率",
       "merchantsDelta": "{count}/{total} 家商户",
-      "dualDelta": "{pct}% 两者皆收"
+      "dualDelta": "{pct}% 两者皆收",
+      "xpiPriceLabel": "XPI 价格 (AVU)",
+      "xpiPriceDelta": "较起始 {mult} · {tier}"
     },
     "tabs": {
       "ariaLabel": "货币竞争模拟视图",
@@ -2776,7 +2778,10 @@
       "explainer": "法币贬值时，储户涌向 BTC 充当价值存储，却因为波动和 L1 手续费在咖啡店避而远之。一旦本地小圈子足够密集，Lotus XPI 便接管了收银台。",
       "bandLegend": "XPI p10 至 p90 区间带（11 个种子）",
       "bandSummary": "多种子区间：11 个种子中 {rate}% 发生翻转 · 第 {month} 个月 XPI 范围 {p10}% 至 {p90}%",
-      "empiricalBenchmark": "在阿根廷，2015 至 2025 年间法币购买力蒸发了 {arsLoss}%（INDEC/IMF）。同一时期，全球日常零售 BTC 支付占比仍徘徊在 {btcCheckout}% 附近（Fed SHED / River 2024），尽管作为储蓄的采用已十分广泛。"
+      "empiricalBenchmark": "在阿根廷，2015 至 2025 年间法币购买力蒸发了 {arsLoss}%（INDEC/IMF）。同一时期，全球日常零售 BTC 支付占比仍徘徊在 {btcCheckout}% 附近（Fed SHED / River 2024），尽管作为储蓄的采用已十分广泛。",
+      "xpiPriceTitle": "XPI 价格随时间变化 (AVU)",
+      "xpiPriceAriaLabel": "以 AVU 衡量的 Lotus XPI 购买力时间序列",
+      "xpiPriceCaption": "随着本地交易密度提升以及挖矿硬件从 GPU 升级到 FPGA 和 ASIC，Lotus XPI 以抗通胀 AVU 计价的价值走势。"
     },
     "forces": {
       "intro": "每个模拟月里，每个人都会在 USD、BTC 与 Lotus XPI 之间权衡四股现实压力。",

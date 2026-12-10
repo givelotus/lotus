@@ -488,6 +488,8 @@ const merchantXpiCount = computed(() =>
 const kpis = computed<AbmKpi[]>(() => {
   const cur = latest.value;
   const tip = tippingMonth.value;
+  const startAvu = history.value[0]?.xpiPriceAvu ?? 0;
+  const xpiMult = startAvu > 0 ? cur.xpiPriceAvu / startAvu : 1;
   return [
     ...(params.value.lotusEnabled
       ? [
@@ -501,6 +503,19 @@ const kpis = computed<AbmKpi[]>(() => {
             tone: (cur.xpiAcceptancePct >= 25
               ? "success"
               : cur.xpiAcceptancePct >= 10
+                ? "warning"
+                : "neutral") as AbmKpi["tone"],
+          },
+          {
+            label: t("currencyComp.kpis.xpiPriceLabel"),
+            value: formatAvuValue(cur.xpiPriceAvu),
+            delta: t("currencyComp.kpis.xpiPriceDelta", {
+              mult: formatPriceMultiple(xpiMult),
+              tier: cur.xpiMinerTier,
+            }),
+            tone: (xpiMult >= 2
+              ? "success"
+              : xpiMult < 0.8
                 ? "warning"
                 : "neutral") as AbmKpi["tone"],
           },
@@ -585,11 +600,19 @@ function formatParticipants(n: number): string {
 
 function formatAvuValue(val: number): string {
   if (val <= 0) return "0 AVU";
+  if (val >= 100) return `${Math.round(val)} AVU`;
   if (val >= 1) return `${val.toFixed(2)} AVU`;
   if (val >= 0.01) return `${val.toFixed(3)} AVU`;
   if (val >= 0.001) return `${(val * 1000).toFixed(2)} mAVU`;
   if (val >= 1e-6) return `${(val * 1e6).toFixed(1)} µAVU`;
   return `${(val * 1e9).toFixed(0)} nAVU`;
+}
+
+function formatPriceMultiple(mult: number): string {
+  if (!Number.isFinite(mult) || mult <= 0) return "0×";
+  if (mult >= 100) return `${Math.round(mult)}×`;
+  if (mult >= 10) return `${mult.toFixed(1)}×`;
+  return `${mult.toFixed(mult >= 2 ? 1 : 2)}×`;
 }
 
 function formatBtcIssuance(val: number): string {
@@ -970,6 +993,16 @@ const savingsShareSeries = computed<AbmChartSeries[]>(() => [
         },
       ]
     : []),
+]);
+
+const xpiPriceSeries = computed<AbmChartSeries[]>(() => [
+  {
+    id: "xpi-price-avu",
+    label: t("currencyComp.share.seriesXpi"),
+    color: CURRENCY_COLORS.xpi,
+    marker: "diamond",
+    values: history.value.map((tick) => tick.xpiPriceAvu),
+  },
 ]);
 
 // View 3: Why People Switch (4 forces bars + time series)
@@ -1579,6 +1612,21 @@ const neighborCards = computed<NeighborCardView[]>(() => {
                   :v-markers="tippingMarkers"
                   :aria-label="t('currencyComp.share.savingsAriaLabel')"
                   :caption="t('currencyComp.share.savingsCaption')"
+                />
+              </div>
+
+              <div v-if="params.lotusEnabled" class="cc-chart-block">
+                <h3 class="cc-chart-title">
+                  {{ t("currencyComp.share.xpiPriceTitle") }}
+                </h3>
+                <AbmSvgChart
+                  :series="xpiPriceSeries"
+                  :x-labels="xLabels"
+                  :y-min="0"
+                  :y-formatter="formatAvuValue"
+                  :v-markers="tippingMarkers"
+                  :aria-label="t('currencyComp.share.xpiPriceAriaLabel')"
+                  :caption="t('currencyComp.share.xpiPriceCaption')"
                 />
               </div>
 

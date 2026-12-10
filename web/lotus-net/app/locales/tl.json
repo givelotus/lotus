@@ -2726,7 +2726,9 @@
       "btcCheckoutDelta": "{pct}% pang-araw-araw na pagbabayad",
       "merchantsLabel": "Pagtanggap ng mga Mangangalakal sa XPI",
       "merchantsDelta": "{count}/{total} mangangalakal",
-      "dualDelta": "{pct}% tanggap pareho"
+      "dualDelta": "{pct}% tanggap pareho",
+      "xpiPriceLabel": "Presyo ng XPI (AVU)",
+      "xpiPriceDelta": "{mult} mula simula · {tier}"
     },
     "tabs": {
       "ariaLabel": "Mga view ng simulation ng kumpetisyon ng salapi",
@@ -2776,7 +2778,10 @@
       "explainer": "Kapag naaagnas ang fiat, tumatakbo ang mga nag-iipon sa BTC bilang imbakan ng halaga habang iniiwasan ito sa kapehan dahil sa paggalaw ng presyo at bayarin sa L1. Kapag naging sapat ang kapal ng mga lokal na grupo, kinukuha ng Lotus XPI ang kahera.",
       "bandLegend": "Saklaw ng XPI p10 hanggang p90 (11 seeds)",
       "bandSummary": "Saklaw ng maraming seed: {rate}% ng 11 seeds ang bumaligtad · Buwan {month} saklaw ng XPI {p10}% hanggang {p90}%",
-      "empiricalBenchmark": "Sa Argentina, nawalan ang fiat ng {arsLoss}% ng lakas ng pagbili nito mula 2015 hanggang 2025 (INDEC/IMF). Sa parehong panahon, umikot lang sa bandang {btcCheckout}% ang araw-araw na retail na paggastos ng BTC sa buong mundo (Fed SHED / River 2024), kahit malawak ang pag-iipon dito."
+      "empiricalBenchmark": "Sa Argentina, nawalan ang fiat ng {arsLoss}% ng lakas ng pagbili nito mula 2015 hanggang 2025 (INDEC/IMF). Sa parehong panahon, umikot lang sa bandang {btcCheckout}% ang araw-araw na retail na paggastos ng BTC sa buong mundo (Fed SHED / River 2024), kahit malawak ang pag-iipon dito.",
+      "xpiPriceTitle": "Presyo ng XPI sa Paglipas ng Panahon (AVU)",
+      "xpiPriceAriaLabel": "Time series ng purchasing power ng Lotus XPI na sinusukat sa AVU",
+      "xpiPriceCaption": "Halaga ng Lotus XPI sa AVU na hindi tinatablan ng implasyon habang lumalaki ang lokal na kalakalan at lumilipat ang pagmimina mula GPU patungong FPGA at ASIC."
     },
     "forces": {
       "intro": "Bawat simuladong buwan, tinitimbang ng bawat tao ang apat na totoong presyon sa pagpili sa pagitan ng USD, BTC, at Lotus XPI.",

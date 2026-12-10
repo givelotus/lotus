@@ -2726,7 +2726,9 @@
       "btcCheckoutDelta": "{pct}% thanh toán hằng ngày",
       "merchantsLabel": "Mức độ chấp nhận XPI của thương nhân",
       "merchantsDelta": "{count}/{total} thương nhân",
-      "dualDelta": "{pct}% nhận cả hai"
+      "dualDelta": "{pct}% nhận cả hai",
+      "xpiPriceLabel": "Giá XPI (AVU)",
+      "xpiPriceDelta": "{mult} so với lúc đầu · {tier}"
     },
     "tabs": {
       "ariaLabel": "Các chế độ xem mô phỏng cạnh tranh tiền tệ",
@@ -2776,7 +2778,10 @@
       "explainer": "Khi tiền pháp định bào mòn, người tiết kiệm chạy sang BTC để giữ giá trị nhưng né dùng nó ở quán cà phê vì biến động giá và phí L1. Khi các cụm địa phương đủ dày, Lotus XPI chiếm lấy quầy thu ngân.",
       "bandLegend": "Dải XPI p10 đến p90 (11 hạt giống)",
       "bandSummary": "Dải đa hạt giống: {rate}% trong 11 hạt giống đổi ngôi · Tháng {month} biên độ XPI {p10}% đến {p90}%",
-      "empiricalBenchmark": "Tại Argentina, tiền pháp định mất {arsLoss}% sức mua từ 2015 đến 2025 (INDEC/IMF). Trong cùng giai đoạn, chi tiêu bán lẻ hằng ngày bằng BTC trên toàn cầu chỉ quanh mức {btcCheckout}% (Fed SHED / River 2024), dù mức độ tiết kiệm bằng BTC rất rộng."
+      "empiricalBenchmark": "Tại Argentina, tiền pháp định mất {arsLoss}% sức mua từ 2015 đến 2025 (INDEC/IMF). Trong cùng giai đoạn, chi tiêu bán lẻ hằng ngày bằng BTC trên toàn cầu chỉ quanh mức {btcCheckout}% (Fed SHED / River 2024), dù mức độ tiết kiệm bằng BTC rất rộng.",
+      "xpiPriceTitle": "Giá XPI Theo Thời Gian (AVU)",
+      "xpiPriceAriaLabel": "Chuỗi thời gian sức mua của Lotus XPI tính theo AVU",
+      "xpiPriceCaption": "Giá trị của Lotus XPI theo đơn vị AVU chống lạm phát khi mật độ giao dịch địa phương tăng lên và phần cứng khai thác chuyển từ GPU sang FPGA rồi ASIC."
     },
     "forces": {
       "intro": "Mỗi tháng mô phỏng, từng người cân nhắc bốn áp lực thực tế khi chọn giữa USD, BTC và Lotus XPI.",

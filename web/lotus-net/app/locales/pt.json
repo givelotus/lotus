@@ -2726,7 +2726,9 @@
       "btcCheckoutDelta": "{pct}% no caixa cotidiano",
       "merchantsLabel": "Adoção de lojistas ao XPI",
       "merchantsDelta": "{count}/{total} lojistas",
-      "dualDelta": "{pct}% aceita ambos"
+      "dualDelta": "{pct}% aceita ambos",
+      "xpiPriceLabel": "Preço do XPI (AVU)",
+      "xpiPriceDelta": "{mult} vs início · {tier}"
     },
     "tabs": {
       "ariaLabel": "Visualizações da simulação de competição de moedas",
@@ -2776,7 +2778,10 @@
       "explainer": "Quando o dinheiro fiduciário derrete, poupadores correm para o BTC como reserva de valor, mas pulam fora dele na cafeteria por causa das oscilações de preço e das taxas L1. Quando os núcleos locais ficam densos o bastante, o Lotus XPI assume o caixa.",
       "bandLegend": "Faixa p10 a p90 de XPI (11 sementes)",
       "bandSummary": "Faixa multissemente: {rate}% de 11 sementes viram · Mês {month} faixa XPI de {p10}% a {p90}%",
-      "empiricalBenchmark": "Na Argentina, a moeda fiduciária perdeu {arsLoss}% do poder de compra de 2015 a 2025 (INDEC/FMI). Nesse mesmo período, o gasto cotidiano no varejo em BTC no mundo todo ficou perto de {btcCheckout}% (Fed SHED / River 2024), mesmo com ampla adoção para poupança."
+      "empiricalBenchmark": "Na Argentina, a moeda fiduciária perdeu {arsLoss}% do poder de compra de 2015 a 2025 (INDEC/FMI). Nesse mesmo período, o gasto cotidiano no varejo em BTC no mundo todo ficou perto de {btcCheckout}% (Fed SHED / River 2024), mesmo com ampla adoção para poupança.",
+      "xpiPriceTitle": "Preço do XPI ao Longo do Tempo (AVU)",
+      "xpiPriceAriaLabel": "Série temporal do poder de compra de Lotus XPI medido em AVU",
+      "xpiPriceCaption": "Valor de Lotus XPI em AVU protegidos contra inflação conforme o comércio local cresce e a mineração evolui de GPU para FPGA e ASIC."
     },
     "forces": {
       "intro": "A cada mês simulado, cada pessoa pesa quatro pressões reais ao escolher entre USD, BTC e Lotus XPI.",

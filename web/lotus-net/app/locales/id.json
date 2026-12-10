@@ -2726,7 +2726,9 @@
       "btcCheckoutDelta": "{pct}% pembayaran harian",
       "merchantsLabel": "Adopsi Pedagang XPI",
       "merchantsDelta": "{count}/{total} pedagang",
-      "dualDelta": "{pct}% terima keduanya"
+      "dualDelta": "{pct}% terima keduanya",
+      "xpiPriceLabel": "Harga XPI (AVU)",
+      "xpiPriceDelta": "{mult} dari awal · {tier}"
     },
     "tabs": {
       "ariaLabel": "Tampilan simulasi persaingan mata uang",
@@ -2776,7 +2778,10 @@
       "explainer": "Saat fiat tergerus, penabung lari ke BTC sebagai penyimpan nilai namun melewatkannya di kedai kopi karena ayunan harga dan biaya L1. Begitu klaster lokal cukup padat, Lotus XPI mengambil alih kasir.",
       "bandLegend": "Rentang XPI p10 hingga p90 (11 benih)",
       "bandSummary": "Rentang multibenih: {rate}% dari 11 benih berbalik · Bulan {month} rentang XPI {p10}% hingga {p90}%",
-      "empiricalBenchmark": "Di Argentina, fiat kehilangan {arsLoss}% daya belinya dari 2015 hingga 2025 (INDEC/IMF). Pada periode yang sama, belanja ritel harian BTC di seluruh dunia berkisar di dekat {btcCheckout}% (Fed SHED / River 2024), meski adopsi tabungan meluas."
+      "empiricalBenchmark": "Di Argentina, fiat kehilangan {arsLoss}% daya belinya dari 2015 hingga 2025 (INDEC/IMF). Pada periode yang sama, belanja ritel harian BTC di seluruh dunia berkisar di dekat {btcCheckout}% (Fed SHED / River 2024), meski adopsi tabungan meluas.",
+      "xpiPriceTitle": "Harga XPI dari Waktu ke Waktu (AVU)",
+      "xpiPriceAriaLabel": "Deret waktu daya beli Lotus XPI yang diukur dalam AVU",
+      "xpiPriceCaption": "Nilai Lotus XPI dalam AVU tahan inflasi saat kepadatan perdagangan lokal dan perangkat keras penambangan berkembang dari GPU ke FPGA hingga ASIC."
     },
     "forces": {
       "intro": "Setiap bulan simulasi, tiap orang menimbang empat tekanan nyata saat memilih antara USD, BTC, dan Lotus XPI.",

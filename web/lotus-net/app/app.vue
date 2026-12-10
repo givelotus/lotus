@@ -278,6 +278,7 @@ const navGroups = computed(() => [
   {
     label: t('navigation.simulationsGroup'),
     items: [
+      { label: t('navigation.economicRapture'), href: toLocale('/economic-rapture/'), active: isSection('/economic-rapture/') },
       { label: t('navigation.creditMoneyLab'), href: toLocale('/credit-money/'), active: isSection('/credit-money/') },
       { label: t('navigation.bitcoinEconLab'), href: toLocale('/bitcoin-economics/'), active: isSection('/bitcoin-economics/') },
       { label: t('navigation.currencyCompLab'), href: toLocale('/currency-competition/'), active: isSection('/currency-competition/') },
@@ -328,6 +329,7 @@ const footerColumns = computed(() => [
   {
     title: t('navigation.simulationsGroup'),
     links: [
+      { label: t('navigation.economicRapture'), href: toLocale('/economic-rapture/') },
       { label: t('navigation.creditMoneyLab'), href: toLocale('/credit-money/') },
       { label: t('navigation.bitcoinEconLab'), href: toLocale('/bitcoin-economics/') },
       { label: t('navigation.currencyCompLab'), href: toLocale('/currency-competition/') },
