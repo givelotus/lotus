@@ -2,7 +2,7 @@
  * Unified Chronik adapter contract for `@givelotus/lotus-wallet`.
  *
  * Compatible with BOTH `@givelotus/chronik` (`LotusChronikIndexer`) AND
- * Option-B's protobuf `@lotus/chronik-client` (`ChronikClient` + `LotusSnapshotSession`).
+ * Option-B's protobuf `@givelotus/chronik-client` (`ChronikClient` + `LotusSnapshotSession`).
  */
 
 export const LOTUS_MAX_MONEY = 1n << 62n;
@@ -62,7 +62,7 @@ export interface LotusWalletSnapshot extends LotusCoinReader {
 /**
  * Canonical wallet-facing Chronik client interface.
  * Both `@givelotus/chronik`'s `LotusChronikIndexer` and Option-B's protobuf
- * `@lotus/chronik-client` adapt cleanly to this interface.
+ * `@givelotus/chronik-client` adapt cleanly to this interface.
  */
 export interface LotusChronikClient extends LotusCoinReader {
   readSnapshot?(
@@ -90,7 +90,7 @@ export function reverseHex32(hex: string): string {
 }
 
 /**
- * Structural shape of Option-B's protobuf `@lotus/chronik-client` (`ChronikClient`)
+ * Structural shape of Option-B's protobuf `@givelotus/chronik-client` (`ChronikClient`)
  * so `@givelotus/lotus-wallet` can wrap it without a hard compile-time dependency.
  */
 export interface OptionBChronikClientLike {
@@ -105,7 +105,7 @@ export interface OptionBChronikClientLike {
 }
 
 /**
- * Adapts an Option-B protobuf `@lotus/chronik-client` instance to {@link LotusChronikClient},
+ * Adapts an Option-B protobuf `@givelotus/chronik-client` instance to {@link LotusChronikClient},
  * mapping `ChronikBroadcastRefusedError` -> {@link LotusV2BroadcastRefused} and
  * `ChronikStaleSnapshotError` -> {@link LotusV2SnapshotExpired}.
  */

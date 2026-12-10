@@ -1,4 +1,4 @@
-import { ChronikClient } from '@lotus/chronik-client';
+import { ChronikClient } from '@givelotus/chronik-client';
 
 const DEFAULT_INITIAL_DELAY_MS = 2_000;
 const DEFAULT_MAX_DELAY_MS = 60_000;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ChronikClient, ChronikStaleSnapshotError } from '@lotus/chronik-client';
+import { ChronikClient, ChronikStaleSnapshotError } from '@givelotus/chronik-client';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 import { startSyntheticWalletReads } from './shared-account-node-fixture.mjs';
 

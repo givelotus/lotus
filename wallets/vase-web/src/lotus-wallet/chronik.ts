@@ -2,10 +2,10 @@
  * What the Lotus wallet reads from a Lotus node's Chronik, and the one implementation of it.
  *
  * - Unspent coins, address history, block checkpoints, and tx confirmation receipts come from
- *   `@lotus/chronik-client` over unified bare-root Chronik routes (`application/x-protobuf`).
+ *   `@givelotus/chronik-client` over unified bare-root Chronik routes (`application/x-protobuf`).
  * - Payment-code discovery uses the same Chronik base + fetcher via `paymentCodeApi`
  *   (`/status` and `/branches/outputs` with `include_burn: true`).
- * - Mempool/block tx state and broadcasting use `@lotus/chronik-client` (`GET /tx/:id`, `POST /broadcast-tx`).
+ * - Mempool/block tx state and broadcasting use `@givelotus/chronik-client` (`GET /tx/:id`, `POST /broadcast-tx`).
  */
 import {
   ChronikBroadcastRefusedError,
@@ -15,7 +15,7 @@ import {
   type LotusCoverage,
   type LotusOutputRecord,
   type LotusSnapshot,
-} from "@lotus/chronik-client";
+} from "@givelotus/chronik-client";
 import {
   LotusV2BroadcastRefused,
   LotusV2SnapshotExpired,

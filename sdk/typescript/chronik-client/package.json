@@ -1,5 +1,5 @@
 {
-  "name": "@lotus/chronik-client",
+  "name": "@givelotus/chronik-client",
   "version": "0.1.0",
   "description": "Unified TypeScript Chronik HTTP + WebSocket client for Lotus with binary Protobuf codecs, multi-node failover/random/quorum strategies, and pinned snapshot pagination.",
   "license": "MIT",
@@ -45,6 +45,9 @@
     "src",
     "README.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "proto:gen": "node scripts/gen-proto.mjs",
     "proto:check": "node scripts/gen-proto.mjs --check",

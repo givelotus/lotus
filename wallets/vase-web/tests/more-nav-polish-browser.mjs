@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve } from 'node:path';
-import { LotusProto, PROTOBUF_CONTENT_TYPE, fromHex, toHex } from '@lotus/chronik-client';
+import { LotusProto, PROTOBUF_CONTENT_TYPE, fromHex, toHex } from '@givelotus/chronik-client';
 import { chromium } from 'playwright';
 import { fixtureIdentity } from './connect-fixture.js';
 
