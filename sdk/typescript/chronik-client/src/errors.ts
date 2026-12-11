@@ -65,8 +65,38 @@ export class ChronikStaleSnapshotError extends ChronikHttpError {
   }
 }
 
+/** The figures a node gives when it refuses a transaction for paying less than its fee floor. */
+export interface IndexedFeeTooLow {
+  /** The fee the node asks for the transaction, in atoms. */
+  readonly required: bigint
+  /** The fee the transaction paid, in atoms. */
+  readonly paid: bigint
+  /** The node's fee rate when it refused, in atoms per 1,000 cost units. */
+  readonly atomsPerKcu: bigint
+}
+
+const INDEXED_FEE_TOO_LOW =
+  /indexed-fee-too-low\b[^]*?\brequired=(\d+)\s+paid=(\d+)\s+rate=(\d+)/
+
+/**
+ * Read an `indexed-fee-too-low` refusal: the reject reason followed by
+ * `required=<atoms> paid=<atoms> rate=<atoms per 1,000 cost units>`.
+ * Returns `undefined` for any other text.
+ */
+export function parseIndexedFeeTooLow(text: string | undefined): IndexedFeeTooLow | undefined {
+  const match = text === undefined ? null : INDEXED_FEE_TOO_LOW.exec(text)
+  if (!match) return undefined
+  return {
+    required: BigInt(match[1]!),
+    paid: BigInt(match[2]!),
+    atomsPerKcu: BigInt(match[3]!),
+  }
+}
+
 export class ChronikBroadcastRefusedError extends ChronikHttpError {
   readonly reason: string
+  /** Set when the node refused the transaction for paying less than its fee floor. */
+  readonly indexedFeeTooLow: IndexedFeeTooLow | undefined
 
   constructor(
     reason: string,
@@ -89,6 +119,7 @@ export class ChronikBroadcastRefusedError extends ChronikHttpError {
     )
     this.name = 'ChronikBroadcastRefusedError'
     this.reason = reason
+    this.indexedFeeTooLow = parseIndexedFeeTooLow(reason)
   }
 }
 

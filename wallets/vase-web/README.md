@@ -149,7 +149,7 @@ Its expected values are for the private fixture on ports 6891 and 5092.
 
 ## Live regtest lab
 
-The separate [Vase live lab](http://127.0.0.1:4181/) runs the pinned Frank `LotusWallet`, its Chronik adapter and Nakamoto signing in the browser. It uses a fresh disposable browser-generated seed and a confirmed-coin wallet. The live fee is 1 atom per byte under the Frank regtest policy. The ordinary fixture uses the Dart wallet's separate 1,000-atoms-per-byte policy.
+The separate [Vase live lab](http://127.0.0.1:4181/) runs the pinned Frank `LotusWallet`, its Chronik adapter and Nakamoto signing in the browser. It uses a fresh disposable browser-generated seed and a confirmed-coin wallet. The live wallet reads the fee rate its node publishes on `GET /status` and prices each payment at the fee the node asks for that transaction; without a published rate it does not send. The ordinary fixture uses the Dart wallet's separate 1,000-atoms-per-byte policy.
 
 Use a disposable Lotus node with peer networking disabled, RPC bound to loopback port 42457 and Chronik to loopback port 42458. Mine one block locally if the node is at genesis, and obtain the hash of block 1 with `lotus-cli` against that isolated datadir. Run the following from this directory with the node's own RPC cookie file and that expected block hash.
 

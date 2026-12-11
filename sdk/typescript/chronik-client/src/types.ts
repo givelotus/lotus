@@ -210,6 +210,14 @@ export interface LotusLimits {
   readonly keyReads: bigint
 }
 
+/** Relay fee rate for a transaction entering the next block. */
+export interface LotusFeeRate {
+  /** Atoms per 1,000 cost units. */
+  readonly atomsPerKcu: bigint
+  /** Height of the tip the rate was computed on. */
+  readonly height: bigint
+}
+
 export interface LotusStatusResponse {
   readonly ready: boolean
   readonly reason: string
@@ -221,6 +229,11 @@ export interface LotusStatusResponse {
   readonly coverage?: LotusCoverage
   readonly capabilities?: LotusCapabilities
   readonly limits?: LotusLimits
+  /**
+   * The fee rate the node asks of a transaction entering the next block. Absent when the
+   * node cannot price (or predates the field); a wallet must not assume a rate then.
+   */
+  readonly feeRate?: LotusFeeRate
   /** Node URL that served this response. */
   readonly nodeUrl: string
 }

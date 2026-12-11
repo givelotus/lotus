@@ -1,4 +1,4 @@
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Constant-Product AMM Controller using separate-branch STATEHASH commitment (branch 1),
@@ -15,7 +15,7 @@ contract AmmPoolV2<
     require(fee_bps >= 0 && fee_bps < 10000);
     require(x > 0 && y > 0);
     require(this.coin.branch_count() == 2);
-    require(this.coin.branch(1) == state_hash(num2bin(0, 16), num2bin(0, 16), num2bin(0, 16)));
+    require(this.coin.branch(1) == bytes32(state_hash(num2bin(0, 16), num2bin(0, 16), num2bin(0, 16))));
     lp = sqrt(x * y) - min_liquidity;
     require(lp > 0);
     seen_in = 0;
@@ -31,7 +31,7 @@ contract AmmPoolV2<
          out.value == this.coin.value &&
          out.continues_branch(this.root) &&
          out.branch_count() == 2 &&
-         out.branch(1) == state_hash(num2bin(x, 16), num2bin(y, 16), num2bin(lp + min_liquidity, 16)) {
+         out.branch(1) == bytes32(state_hash(num2bin(x, 16), num2bin(y, 16), num2bin(lp + min_liquidity, 16))) {
         continued += 1;
       }
       if out.token_id == token0 && out.exclusive_branch(reserve_branch) && out.value == x {
@@ -49,7 +49,7 @@ contract AmmPoolV2<
     require(old_x > 0 && old_y > 0 && total_lp > 0);
     require(dx > 0 && dy > 0 && dy >= min_out && dy < old_y);
     require(this.coin.branch_count() == 2);
-    require(this.coin.branch(1) == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16)));
+    require(this.coin.branch(1) == bytes32(state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16))));
     next_x = old_x + dx;
     next_y = old_y - dy;
     let (lhs_hi, lhs_lo) = mul128_wide(next_x * 10000 - dx * fee_bps, next_y * 10000);
@@ -82,7 +82,7 @@ contract AmmPoolV2<
          out.value == this.coin.value &&
          out.continues_branch(this.root) &&
          out.branch_count() == 2 &&
-         out.branch(1) == state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(total_lp, 16)) {
+         out.branch(1) == bytes32(state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(total_lp, 16))) {
         continued += 1;
       }
       if out.token_id == token0 && out.exclusive_branch(reserve_branch) && out.value == next_x {

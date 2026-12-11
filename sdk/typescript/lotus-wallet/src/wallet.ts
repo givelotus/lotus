@@ -34,6 +34,8 @@ import type {
 
 import {
   DEFAULT_NATIVE_LOCK_PREFIX,
+  LotusFeeChangedError,
+  LotusFeeRateUnavailableError,
   NativeFeeExceededError,
   NativeTransactionRefusedError,
   NativeTransactionSubmissionError,
@@ -43,12 +45,15 @@ import {
 import {
   LotusBroadcastRefused,
   type LotusChronikClient,
+  type LotusFeeRate,
   type LotusIndexedCoin,
 } from './chronik.js';
+import { keyhashPaymentFee } from './fees.js';
 import {
   defaultLotusTransactionSigner,
   deriveLotusKey,
   deriveLotusLeadReceiveAddress,
+  keyhashFeeOutputs,
   keyhashTransactionSize,
   validateChainDescriptor,
   type KeyhashSpend,
@@ -58,7 +63,8 @@ import {
 } from './network.js';
 import { recordWalletFailure } from './wallet-failure.js';
 
-export const LOTUS_FEE_PER_BYTE = 1n;
+/** How long a fee rate read from the node is reused before it is read again. */
+export const LOTUS_FEE_RATE_MAX_AGE_MS = 5_000;
 export const LOTUS_DUST_ATOMS = 546n;
 export const LOTUS_COINBASE_MATURITY = 100;
 export const DEFAULT_WALLET_STORAGE_PREFIX = 'givelotus:lotus-wallet:v1';
@@ -211,11 +217,14 @@ const outpointKey = (txid: string, outIdx: number) => `${txid}:${outIdx}`;
 /**
  * Pure deterministic coin selection and fee/change planner for arbitrary
  * `LotusOutputSpec[]` outputs (spendable + `IS_BURN` commitments).
+ *
+ * `rate` is the node's published fee rate in atoms per 1,000 cost units. Each candidate set of
+ * coins is priced at the fee the node asks for that exact transaction.
  */
 export function planLotusOutputs(
   coins: readonly LotusCoin[],
   outputs: readonly LotusOutputSpec[],
-  feePerByte: bigint = LOTUS_FEE_PER_BYTE,
+  rate: bigint,
 ): LotusSendPlan {
   if (outputs.length === 0) {
     throw new Error('At least one output is required');
@@ -235,18 +244,20 @@ export function planLotusOutputs(
     value: 0n,
     root: '00'.repeat(32),
   };
+  const priced = keyhashFeeOutputs(outputs);
+  const pricedWithChange = keyhashFeeOutputs([...outputs, dummyChange]);
+  let feeNoChange = 0n;
 
   for (const coin of ordered) {
     selected.push(coin);
     totalIn += coin.value;
 
-    const feeNoChange = BigInt(keyhashTransactionSize(selected.length, outputs)) * feePerByte;
+    feeNoChange = keyhashPaymentFee(selected.length, priced, rate);
     if (totalIn < targetOut + feeNoChange) {
       continue;
     }
 
-    const feeWithChange =
-      BigInt(keyhashTransactionSize(selected.length, [...outputs, dummyChange])) * feePerByte;
+    const feeWithChange = keyhashPaymentFee(selected.length, pricedWithChange, rate);
     const remainderWithChange = totalIn - targetOut - feeWithChange;
     if (remainderWithChange >= LOTUS_DUST_ATOMS) {
       return {
@@ -271,9 +282,24 @@ export function planLotusOutputs(
     };
   }
 
-  throw recordWalletFailure(new Error('Insufficient spendable Lotus funds'), {
+  throw recordWalletFailure(new LotusInsufficientFundsError(targetOut, feeNoChange, totalIn), {
     diagnosis: 'insufficient-funds',
   });
+}
+
+/**
+ * The wallet's coins do not cover the amount and its network fee. `fee` is the fee of the
+ * payment that spends every available coin, in atoms; 0 when there is nothing to spend.
+ */
+export class LotusInsufficientFundsError extends Error {
+  constructor(
+    readonly amount: bigint,
+    readonly fee: bigint,
+    readonly available: bigint,
+  ) {
+    super('Insufficient funds for this amount and its network fee');
+    this.name = 'LotusInsufficientFundsError';
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -300,7 +326,8 @@ export interface SendOutputsWalletRequest {
   readonly broadcastMode?: LotusBroadcastMode;
   readonly deferBroadcast?: boolean;
   readonly expectedFee?: bigint;
-  readonly feePerByte?: bigint;
+  /** Atoms per 1,000 cost units. Leave unset to use the rate the node publishes. */
+  readonly feeRate?: bigint;
   readonly recipient?: string;
   readonly memo?: string;
 }
@@ -330,6 +357,7 @@ export class LotusWallet implements LotusWalletAdapter {
   private pendingSends: PendingSendRecord[] = [];
   private externalCoins: ExternalCoinRecord[] = [];
   private settledHistory: WalletHistoryItem[] = [];
+  private cachedFeeRate?: { readonly rate: LotusFeeRate; readonly readAt: number };
   private readonly listeners = new Set<(event: WalletEvent) => void>();
 
   constructor(options: LotusWalletOptions) {
@@ -590,6 +618,23 @@ export class LotusWallet implements LotusWalletAdapter {
     return coins;
   }
 
+  /**
+   * The node's fee rate, read again once the last reading is older than
+   * {@link LOTUS_FEE_RATE_MAX_AGE_MS}. Throws {@link LotusFeeRateUnavailableError} when the node
+   * publishes none: the wallet does not guess a fee.
+   */
+  async currentFeeRate(): Promise<LotusFeeRate> {
+    const cached = this.cachedFeeRate;
+    if (cached && Date.now() - cached.readAt < LOTUS_FEE_RATE_MAX_AGE_MS) return cached.rate;
+    const rate = await this.chronik.feeRate?.();
+    if (!rate || rate.atomsPerKcu <= 0n) {
+      this.cachedFeeRate = undefined;
+      throw new LotusFeeRateUnavailableError();
+    }
+    this.cachedFeeRate = { rate, readAt: Date.now() };
+    return rate;
+  }
+
   // -------------------------------------------------------------------------
   // ChainWalletAdapter & LotusWalletAdapter Operations
   // -------------------------------------------------------------------------
@@ -657,7 +702,7 @@ export class LotusWallet implements LotusWalletAdapter {
     const plan = planLotusOutputs(
       coins,
       [{ kind: 'spendable', value: request.amount, root: recipientRoot }],
-      request.feeRate ?? LOTUS_FEE_PER_BYTE,
+      request.feeRate ?? (await this.currentFeeRate()).atomsPerKcu,
     );
     return {
       fee: plan.fee,
@@ -678,7 +723,7 @@ export class LotusWallet implements LotusWalletAdapter {
       outputs: [{ kind: 'spendable', value: request.amount, root: recipientRoot }],
       broadcastMode: request.broadcastMode,
       deferBroadcast: request.deferBroadcast,
-      feePerByte: request.feeRate,
+      feeRate: request.feeRate,
       recipient: request.to,
       memo: request.memo,
     });
@@ -705,12 +750,7 @@ export class LotusWallet implements LotusWalletAdapter {
       broadcastMode: request.broadcastMode,
       deferBroadcast: request.deferBroadcast,
       expectedFee: 'expectedFee' in request ? request.expectedFee : undefined,
-      feePerByte:
-        'feePerByte' in request
-          ? request.feePerByte
-          : 'feeRate' in request
-            ? request.feeRate
-            : undefined,
+      feeRate: request.feeRate,
       recipient: 'recipient' in request ? request.recipient : undefined,
       memo: request.memo,
     });
@@ -720,7 +760,8 @@ export class LotusWallet implements LotusWalletAdapter {
     return this.withExclusive(async () => {
       await this.ensureLoaded();
       const coins = await this.listSpendableCoins();
-      const plan = planLotusOutputs(coins, req.outputs, req.feePerByte ?? LOTUS_FEE_PER_BYTE);
+      const rate = req.feeRate ?? (await this.currentFeeRate()).atomsPerKcu;
+      const plan = planLotusOutputs(coins, req.outputs, rate);
 
       if (req.expectedFee !== undefined && plan.fee > req.expectedFee) {
         throw new NativeFeeExceededError(plan.fee);
@@ -828,6 +869,21 @@ export class LotusWallet implements LotusWalletAdapter {
             // Node explicitly refused: safe to release reservation and pending record.
             this.pendingSends = this.pendingSends.filter((p) => p.txid !== signed.txid);
             await this.persist();
+            if (err.feeTooLow) {
+              // The rate moved after this payment was priced. Quote the same payment at the
+              // rate the node refused it with, for the caller to confirm and send again.
+              this.cachedFeeRate = undefined;
+              let fee = err.feeTooLow.required;
+              try {
+                const requoted = planLotusOutputs(coins, req.outputs, err.feeTooLow.rate);
+                if (requoted.fee > fee) fee = requoted.fee;
+              } catch {
+                // The coins no longer cover the payment at the new rate; report the node's figure.
+              }
+              throw recordWalletFailure(new LotusFeeChangedError(fee, true), {
+                diagnosis: 'admission-conflict',
+              });
+            }
             throw recordWalletFailure(new NativeTransactionRefusedError(err.reason), {
               diagnosis: 'admission-conflict',
             });

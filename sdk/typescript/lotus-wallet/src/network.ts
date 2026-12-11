@@ -13,6 +13,13 @@ import { sha256 } from '@noble/hashes/sha256';
 import { sha512 } from '@noble/hashes/sha512';
 import { bytesToHex, concatBytes, hexToBytes, randomBytes, utf8ToBytes } from '@noble/hashes/utils';
 
+import {
+  burnOutputBytes,
+  keyhashPaymentShape,
+  spendableOutputBytes,
+  type KeyhashFeeOutput,
+} from './fees.js';
+
 export type LotusNetwork = 'mainnet' | 'testnet' | 'regtest';
 
 export interface LotusChainDescriptor {
@@ -306,25 +313,31 @@ export type LotusTransactionSigner = (params: {
   readonly outputs: readonly LotusOutputSpec[];
 }) => SignedNativeTransaction;
 
-/** Exact deterministic byte-size model for Lotus v7 keyhash transactions. */
-export function keyhashTransactionSize(
-  inputCount: number,
-  outputs: readonly LotusOutputSpec[],
-): number {
-  // v7 header (12B) + per-input (outpoint 36B + sequence 4B + BIP-340 witness 98B = 138B)
-  // + per-output (spendable: 44B; burn: 12B + 32B * branches.length)
-  const headerBytes = 12;
-  const inputsBytes = inputCount * 138;
-  const outputsBytes = outputs.reduce((sum, spec) => {
+/**
+ * The outputs of a planned payment as the fee model reads them: serialized length, whether the
+ * output is a burn, and whether it carries a token (a `tokenId` on the spec).
+ */
+export function keyhashFeeOutputs(
+  outputs: readonly (LotusOutputSpec & { readonly tokenId?: string })[],
+): KeyhashFeeOutput[] {
+  return outputs.map((spec) => {
+    const token = spec.tokenId !== undefined;
     if (spec.kind === 'burn') {
       if (spec.branches.length === 0 || spec.branches.length > 16) {
         throw new Error('Lotus IS_BURN output requires 1..16 branch commitments');
       }
-      return sum + 12 + spec.branches.length * 32;
+      return { bytes: burnOutputBytes(spec.branches.length, { token }), burn: true, token };
     }
-    return sum + 44;
-  }, 0);
-  return headerBytes + inputsBytes + outputsBytes;
+    return { bytes: spendableOutputBytes({ token }), token };
+  });
+}
+
+/** Signed byte size of a Lotus v7 transaction spending `inputCount` keyhash coins into `outputs`. */
+export function keyhashTransactionSize(
+  inputCount: number,
+  outputs: readonly LotusOutputSpec[],
+): number {
+  return keyhashPaymentShape(inputCount, keyhashFeeOutputs(outputs)).wireBytes;
 }
 
 /**

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createServer } from 'vite';
+import { keyhashPaymentFee } from '@givelotus/lotus-wallet';
 
 const bytes = (fill) => new Uint8Array(32).fill(fill);
 
@@ -63,8 +64,18 @@ test('GiftClaim compiles real lotus/contract-artifact/2, enforces dust + claim f
       chain: LOTUS_REGTEST,
       artifact,
       giftAtoms: 100_000n,
+      feeRate: 8_000n,
     });
     assert.ok(claimFee > 0n);
+    // The claim fee follows the published rate, and there is no fee without one.
+    assert.equal(
+      estimateGiftClaimFeeAtoms({ chain: LOTUS_REGTEST, artifact, giftAtoms: 100_000n, feeRate: 16_000n }),
+      2n * claimFee,
+    );
+    assert.throws(
+      () => estimateGiftClaimFeeAtoms({ chain: LOTUS_REGTEST, artifact, giftAtoms: 100_000n }),
+      /did not report its current fee/,
+    );
 
     // Reject gift below dust + claimFee
     assert.throws(
@@ -163,6 +174,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
       },
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => tipHeightValue,
+      feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
     };
 
     const seed = bytes(55);
@@ -194,10 +206,15 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     assert.equal(broadcastedRaw.length, 1);
     broadcastedRaw[0].txid = created.gift.txid;
     const fundingBytes = networkMod.fromHex(broadcastedRaw[0].raw).length;
-    assert.ok(
-      created.feeAtoms >= BigInt(fundingBytes) * walletMod.LOTUS_FEE_PER_BYTE,
-      `Funding fee ${created.feeAtoms} must cover ${fundingBytes} bytes`,
+    // One keyhash coin in, the gift output and a change output out, priced at the node's rate:
+    // the fee is exactly what the node asks for that transaction.
+    const giftOutputBytes = sdkMod.encodeLotusOutput(broadcastedRaw[0].decoded.outputs[0]).length;
+    assert.equal(fundingBytes, 16 + 181 + giftOutputBytes + 45);
+    assert.equal(
+      created.feeAtoms,
+      keyhashPaymentFee(1, [{ bytes: giftOutputBytes }, { bytes: 45 }], 8_000n),
     );
+    assert.equal(created.feeAtoms, 12_296n);
 
     // Pending Gifts persisted BEFORE returning shareUrl, and contains zero #k secret
     const pending = listPendingGifts(checkpoint.hash, storage);
@@ -237,6 +254,28 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     assert.equal(broadcastedRaw.length, 2);
     assert.ok(claimed.sweptAtoms > 1_900_000n);
     assert.equal(claimed.sweptAtoms + claimed.feeAtoms, 2_000_000n);
+    assert.equal(
+      claimed.feeAtoms,
+      giftMod.estimateGiftClaimFeeAtoms({
+        chain: LOTUS_REGTEST,
+        artifact,
+        giftAtoms: 2_000_000n,
+        destinationRootHex: lotusAddressRoot('regtest', destAddr),
+        feeRate: 8_000n,
+      }),
+    );
+
+    // A node that publishes no fee rate: the claim is not attempted.
+    await assert.rejects(
+      () => claimGift({
+        chain: LOTUS_REGTEST,
+        indexer: { ...indexer, feeRate: async () => undefined },
+        parsedLink: parseGiftClaimFragment(created.shareUrl),
+        destinationAddress: destAddr,
+      }),
+      /did not report its current fee/,
+    );
+    assert.equal(broadcastedRaw.length, 2);
 
     // Once UTXO is spent, opening the same link fails cleanly with "This gift has already been claimed"
     contractUtxos.set(artifact.policy.root, []);
@@ -328,6 +367,7 @@ test('4-digit PIN encryption, theme parsing, wrong-PIN rejection, and History no
       broadcast: async () => {},
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
+      feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
     };
 
     const seed = bytes(77);
@@ -453,6 +493,7 @@ test('two-layer blind envelope, short /api/v1/claims link, serverless fallback, 
       broadcast: async () => {},
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
+      feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
     };
 
     const seed = bytes(61);

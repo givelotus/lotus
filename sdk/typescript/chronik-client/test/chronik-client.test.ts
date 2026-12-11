@@ -6,6 +6,7 @@ import {
   ChronikHttpError,
   ChronikQuorumError,
   ChronikStaleSnapshotError,
+  parseIndexedFeeTooLow,
   CoreProto,
   LotusProto,
   PROTOBUF_CONTENT_TYPE,
@@ -582,5 +583,91 @@ describe('All Lotus confirmed-index & explorer routes', () => {
       `GET /explorer/transactions/by-id/${TXID_1}/wire?offset=0&length=4`,
       `GET /explorer/assets/${TOKEN_1}`,
     ])
+  })
+})
+
+describe('Relay fee rate and fee refusals', () => {
+  const statusClient = (bytes: Uint8Array) =>
+    new ChronikClient({
+      baseUrl: 'https://n1.example',
+      fetch: async () => pbResponse(bytes),
+    })
+  const base = {
+    ready: true,
+    reason: 'ready',
+    serviceEpoch: fromHex('11'.repeat(16)),
+    generation: 10n,
+  }
+
+  test('status() exposes fee_rate (field 11) and leaves it absent when the node cannot price', async () => {
+    const priced = await statusClient(
+      LotusProto.LotusStatusResponse.encode({
+        ...base,
+        feeRate: { atomsPerKcu: 8_000n, height: 1_234n },
+      }).finish(),
+    ).status()
+    assert.deepEqual(priced.feeRate, { atomsPerKcu: 8_000n, height: 1_234n })
+
+    const unpriced = await statusClient(
+      LotusProto.LotusStatusResponse.encode(base).finish(),
+    ).status()
+    assert.equal(unpriced.feeRate, undefined)
+    assert.equal('feeRate' in unpriced, false)
+  })
+
+  test('fee_rate is field 11 with atoms_per_kcu = 1 and height = 2 on the wire', async () => {
+    // ready = true (field 1), then field 11 (tag 0x5a), length 5: 08 c0 3e (8000), 10 07 (7).
+    const wire = Uint8Array.from([0x08, 0x01, 0x5a, 0x05, 0x08, 0xc0, 0x3e, 0x10, 0x07])
+    const status = await statusClient(wire).status()
+    assert.equal(status.ready, true)
+    assert.deepEqual(status.feeRate, { atomsPerKcu: 8_000n, height: 7n })
+    const encoded = LotusProto.LotusStatusResponse.encode({
+      ready: true,
+      reason: '',
+      serviceEpoch: new Uint8Array(),
+      feeRate: { atomsPerKcu: 8_000n, height: 7n },
+    }).finish()
+    assert.deepEqual([...encoded], [...wire])
+  })
+
+  test('parseIndexedFeeTooLow extracts required, paid and rate', () => {
+    assert.deepEqual(
+      parseIndexedFeeTooLow('indexed-fee-too-low, required=24592 paid=12296 rate=16000'),
+      { required: 24_592n, paid: 12_296n, atomsPerKcu: 16_000n },
+    )
+    assert.deepEqual(
+      parseIndexedFeeTooLow(
+        'Broadcast failed: Transaction rejected by mempool: indexed-fee-too-low (required=18446744073709551616 paid=1 rate=3)',
+      ),
+      { required: 18_446_744_073_709_551_616n, paid: 1n, atomsPerKcu: 3n },
+    )
+    assert.equal(parseIndexedFeeTooLow('min relay fee not met, 287 < 12296'), undefined)
+    assert.equal(parseIndexedFeeTooLow('indexed-fee-too-low'), undefined)
+    assert.equal(parseIndexedFeeTooLow('required=1 paid=1 rate=1'), undefined)
+    assert.equal(parseIndexedFeeTooLow(undefined), undefined)
+  })
+
+  test('a refused broadcast carries the parsed fee figures', async () => {
+    const refusing = (msg: string) =>
+      new ChronikClient({
+        baseUrl: 'https://n1.example',
+        fetch: async () => pbResponse(CoreProto.Error.encode({ msg }).finish(), 400),
+      })
+    await assert.rejects(
+      () =>
+        refusing('400: Broadcast failed: indexed-fee-too-low, required=24592 paid=12296 rate=16000').broadcastTx(
+          '01020304',
+        ),
+      (err: unknown) =>
+        err instanceof ChronikBroadcastRefusedError &&
+        err.indexedFeeTooLow?.required === 24_592n &&
+        err.indexedFeeTooLow.paid === 12_296n &&
+        err.indexedFeeTooLow.atomsPerKcu === 16_000n,
+    )
+    await assert.rejects(
+      () => refusing('bad-txns-inputs-missingorspent').broadcastTx('01020304'),
+      (err: unknown) =>
+        err instanceof ChronikBroadcastRefusedError && err.indexedFeeTooLow === undefined,
+    )
   })
 })

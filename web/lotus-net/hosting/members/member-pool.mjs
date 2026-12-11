@@ -23,7 +23,7 @@ export class MemberPoolError extends Error {
   }
 }
 
-export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
+export function openMemberPool({ env, getAddress, hosted = false, profiles, identity }) {
   if (hosted && env.LOTUS_MEMBER_POOL_HOSTED !== '1') return null
   const {
     LOTUS_MEMBER_POOL_PROFILE: profileId,
@@ -41,7 +41,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
   if (chronikPort && (!portPattern.test(chronikPort) || Number(chronikPort) > 65535)) {
     throw new Error('The payout history requires a loopback Chronik port.')
   }
-  const selected = selectMiningProfile(profileId, { hosted, checkpoint, profiles })
+  const selected = selectMiningProfile(profileId, { hosted, checkpoint, profiles, identity })
   const peerTestnet = selected.network === 'test'
   if (peerTestnet && (!chronikPort || Number(chronikPort) === Number(port))) {
     throw new Error('A peer-testnet pool requires a separate loopback Chronik port.')
@@ -305,7 +305,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
       await checkNode(link.profile)
       if (peerTestnet) await checkPeerTestnetIndex()
       const { terms } = await readTerms()
-      return { terms, checkpoint, address: link.address }
+      return { terms, checkpoint: toWireHash(checkpoint), address: link.address }
     },
     revoke(userId, accountScope) {
       for (const reservations of [sessions, starting]) {
@@ -340,7 +340,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
           const config = await checkNode(link.profile, request)
           if (peerTestnet) await checkPeerTestnetIndex(request)
           const { terms } = await readTerms(request)
-          if (input.address !== link.address || input.checkpoint !== checkpoint || !sameTerms(terms, input.terms)) {
+          if (input.address !== link.address || input.checkpoint !== toWireHash(checkpoint) || !sameTerms(terms, input.terms)) {
             throw new MemberPoolError(409, 'The address or pool terms changed. Review them before starting.')
           }
           const policy = await addressPolicy(link.address, request)

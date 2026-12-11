@@ -76,6 +76,8 @@ const includePinInShare = ref(true);
 const copyStatus = ref('');
 const pendingGifts = ref([]);
 const currentTipHeight = ref(null);
+/** The network's current fee rate; null until the node reports one. */
+const currentFeeRate = ref(null);
 
 // Claim state
 const utxoStatus = ref(null);
@@ -133,6 +135,9 @@ const resolvedGiftAtoms = computed(() => {
 
 const estimatedClaimFee = computed(() => {
   if (!resolvedGiftAtoms.value.atoms) return null;
+  if (currentFeeRate.value === null) {
+    return { fee: null, error: 'The network fee is not available right now. Try again in a moment.' };
+  }
   try {
     const dummyArtifact = buildGiftClaimArtifact({
       claimKeyHex: 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9',
@@ -143,6 +148,7 @@ const estimatedClaimFee = computed(() => {
       chain: props.chain,
       artifact: dummyArtifact,
       giftAtoms: resolvedGiftAtoms.value.atoms,
+      feeRate: currentFeeRate.value,
     });
     assertGiftFundingAmount(resolvedGiftAtoms.value.atoms, fee, GIFT_CLAIM_DUST_LIMIT_ATOMS);
     return { fee, error: '' };
@@ -192,6 +198,15 @@ async function refreshTipHeight() {
     currentTipHeight.value = BigInt(await props.wallet.indexer.tipHeight());
   } catch {
     // Non-fatal
+  }
+}
+
+async function refreshFeeRate() {
+  if (!props.wallet?.currentFeeRate) return;
+  try {
+    currentFeeRate.value = (await props.wallet.currentFeeRate()).atomsPerKcu;
+  } catch {
+    currentFeeRate.value = null;
   }
 }
 
@@ -451,6 +466,7 @@ watch(
       giftPin.value = generateRandomGiftPin();
       refreshPendingGifts();
       void refreshTipHeight();
+      void refreshFeeRate();
     }
   },
 );
@@ -461,6 +477,7 @@ onMounted(() => {
   } else if (props.open) {
     refreshPendingGifts();
     void refreshTipHeight();
+    void refreshFeeRate();
   }
 });
 </script>

@@ -70,7 +70,7 @@ test('signer spends only mature coins and limits network fees while returning ch
             signPayment: tx => { transactions.push(tx); return { raw: 'ab' }; },
         },
         key, funding, address: request.address, value: 2_000n, maturity: 100,
-        maxFee: 1_000n, paymentSize: (inputs, outputs) => 100 * inputs + 100 * outputs,
+        maxFee: 1_000n, paymentFee: (inputs, outputs) => BigInt(100 * inputs + 100 * outputs),
     };
     assert.deepEqual(await signStarterFunds(args), { signedHex: 'ab', changeAddress: funding.address });
     assert.deepEqual(transactions, [{

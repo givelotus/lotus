@@ -40,6 +40,7 @@ test('LotusWallet derives type-2 payment codes, validates network boundaries, an
       broadcast: async () => undefined,
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
+      feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
     };
 
     const regtestWallet = await LotusWallet.create({
@@ -95,6 +96,7 @@ test('LotusWallet estimates fee, enforces expectedFee, and sends 2-output (+ cha
       broadcast: async (raw) => { broadcasted = raw; },
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
+      feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
     };
     const wallet = await LotusWallet.create({
       chainIdentifier: 'lotus-regtest',
@@ -234,6 +236,7 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
       hasHistory: async () => false,
       listOutputs: async () => [],
       tipHeight: async () => 200,
+      feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
       transactionState: async () => transactionState,
     });
 
@@ -247,6 +250,7 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
       broadcast: async (raw) => { broadcast = raw; },
       blockHash: async () => { blockHashCalls += 1; return checkpoint.hash; },
       tipHeight: async () => 200,
+      feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
     };
 
     // Pre-seed a legacy v2 stored state without paymentCodeTargets to verify seamless migration
@@ -390,6 +394,7 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
         broadcast: async () => { broadcastCalled = true; },
         blockHash: async () => checkpoint.hash,
         tipHeight: async () => 200,
+        feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
       },
       checkpoint,
       storeFor: (addr) => {
@@ -529,6 +534,7 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
           hasHistory: async () => false,
           listOutputs: async () => [],
           tipHeight: async () => 200,
+          feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
           transactionState: async () => 'unknown',
         }),
         listUnspent: async () => [],
@@ -538,6 +544,7 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
         broadcast: async () => undefined,
         blockHash: async () => checkpoint.hash,
         tipHeight: async () => 200,
+        feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
       },
       checkpoint,
       storeFor: (addr) => {
@@ -572,6 +579,7 @@ test('LotusWallet satisfies @givelotus/wallet-core LotusWalletAdapter contract',
         broadcast: async () => undefined,
         blockHash: async () => checkpoint.hash,
         tipHeight: async () => 200,
+        feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
       },
       checkpoint,
       storeFor: () => memoryLotusWalletStore(),

@@ -685,7 +685,7 @@ Every compiler error (`E`) and advisory lint warning (`W`) has a stable 5-charac
 ### 7.2 Advisory lints (`lintContract`)
 
 #### `W0701` — Multi-input payout merge hazard (`payoutMerge`)
-Triggers when a method compares an output value (`out.value` or `tx.outputs[k].value`) against `this.coin.value` without an input loop that references `this.root` (in Edition `"2026.3"`, consensus `invariant` blocks are checked together with `in` + body + `out`, so a contract-wide `invariant` merge guard satisfies `W0701`). Because each input under the same policy runs independently against its own `this.coin.value`, two such inputs can share a single payout output and leak the second coin's value to miner fees.
+Triggers when a method compares an output value (`out.value` or `tx.outputs[k].value`) against `this.coin.value` without an input loop that references `this.root` (in Edition `"2026.3"`, consensus `invariant` blocks are checked together with `in` + body + `out`, so a contract-wide `invariant` merge guard satisfies `W0701`). An input loop that references `this.coin.token_id` also satisfies it when the compared output is one the method selected with `if out.token_id == this.coin.token_id`: the inputs of this coin's token are counted, and a coin of another token is paid by a different output. Because each input under the same policy runs independently against its own `this.coin.value`, two such inputs can share a single payout output and leak the second coin's value to miner fees.
 
 ```lotus-fragment
 // BAD (triggers W0701): two order UTXOs can both satisfy the same output!

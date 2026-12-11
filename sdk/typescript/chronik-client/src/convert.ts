@@ -341,6 +341,9 @@ export function convertStatusResponse(
     ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
     ...(p.capabilities ? { capabilities: convertCapabilities(p.capabilities) } : {}),
     ...(p.limits ? { limits: convertLimits(p.limits) } : {}),
+    ...(p.feeRate
+      ? { feeRate: { atomsPerKcu: p.feeRate.atomsPerKcu, height: p.feeRate.height } }
+      : {}),
     nodeUrl,
   }
 }

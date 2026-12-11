@@ -118,6 +118,7 @@ test('executeLotusRain builds one atomic multi-output tx and sends private per-r
       },
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
+      feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
     };
 
     const senderWallet = await LotusWallet.create({
