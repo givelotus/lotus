@@ -585,13 +585,49 @@ function onRecipientInput() {
   }, 250);
 }
 
+const recipientFocused = ref(false);
+const activeSuggestionIndex = ref(0);
+
 function selectContact(contact) {
   cancelHandleLookup();
   handleStatus.value = '';
   verifiedHandle.value = '';
   recipient.value = contact.address;
   contactNickname.value = contact.label;
+  recipientFocused.value = false;
+  activeSuggestionIndex.value = 0;
   error.value = '';
+}
+
+function onRecipientKeydown(event) {
+  const list = recipientSuggestions.value;
+  if (showRecipientSuggestions.value && list.length) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      activeSuggestionIndex.value = (activeSuggestionIndex.value + 1) % list.length;
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      activeSuggestionIndex.value = (activeSuggestionIndex.value - 1 + list.length) % list.length;
+      return;
+    }
+    if (event.key === 'Enter' || event.key === 'Tab') {
+      const picked = list[activeSuggestionIndex.value] ?? list[0];
+      if (picked) {
+        event.preventDefault();
+        selectContact(picked);
+        return;
+      }
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      recipientFocused.value = false;
+      return;
+    }
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+  }
 }
 
 function saveReceiptContact() {
@@ -1409,7 +1445,31 @@ let contactCopyTimer;
 const scannedContactHint = ref(false);
 
 const filteredContacts = computed(() => filterContacts(savedContacts.value, contactSearch.value));
-const recipientSuggestions = computed(() => suggestContactsForRecipient(savedContacts.value, recipient.value));
+const recipientSuggestions = computed(() => {
+  const raw = recipient.value.trim();
+  if (!raw) {
+    return recipientFocused.value ? savedContacts.value.slice(0, 5) : [];
+  }
+  return suggestContactsForRecipient(savedContacts.value, raw, 6);
+});
+const showRecipientSuggestions = computed(
+  () => recipientFocused.value && recipientSuggestions.value.length > 0,
+);
+const selectedRecipientContact = computed(
+  () => savedContacts.value.find((contact) => contact.address.toLowerCase() === normalizedRecipient.value) ?? null,
+);
+const recipientIsValid = computed(() => {
+  const raw = recipient.value.trim();
+  if (!raw || recipientNeedsHandleResolution.value) return false;
+  try {
+    return Boolean(checkRecipient(raw));
+  } catch {
+    return false;
+  }
+});
+watch(recipientSuggestions, () => {
+  activeSuggestionIndex.value = 0;
+});
 const selectedContact = computed(
   () => savedContacts.value.find((contact) => contact.address === selectedContactAddress.value) ?? null,
 );
@@ -1899,25 +1959,31 @@ onBeforeUnmount(() => {
           Insufficient balance.
           <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
         </p>
-        <div v-if="savedContacts.length && !recipient.trim()" class="saved-contacts" role="region" aria-label="Saved contacts">
-          <div class="contact-chips">
-            <button v-for="contact in savedContacts" :key="contact.address" type="button"
-              class="contact-chip" :class="{ 'contact-chip--active': normalizedRecipient === contact.address }"
-              :disabled="busy" @click="selectContact(contact)">
-              {{ contact.label }}
-            </button>
-          </div>
-        </div>
         <div class="venmo-to-field">
           <label for="live-recipient" class="venmo-to-label">To</label>
+          <span v-if="selectedRecipientContact" class="venmo-to-contact-badge">{{ selectedRecipientContact.label }}</span>
           <textarea id="live-recipient" v-model="recipient" rows="1" spellcheck="false" autocomplete="off"
-            autocapitalize="off" maxlength="140" class="venmo-to-input" aria-label="Recipient address"
-            :placeholder="hostedPayments ? 'txpi1…, payment code, or @handle' : 'rxpi1…, payment code, or @handle'"
-            :disabled="busy" required @input="onRecipientInput" @paste="pastePaymentUri"></textarea>
+            autocapitalize="off" maxlength="140" class="venmo-to-input" role="combobox"
+            aria-autocomplete="list" :aria-expanded="showRecipientSuggestions" aria-label="Recipient contact or address"
+            :placeholder="hostedPayments ? 'Contact name, txpi1…, payment code, or @handle' : 'Contact name, rxpi1…, payment code, or @handle'"
+            :disabled="busy" required @focus="recipientFocused = true" @blur="recipientFocused = false"
+            @input="recipientFocused = true; onRecipientInput()" @keydown="onRecipientKeydown" @paste="pastePaymentUri"></textarea>
         </div>
-        <ul v-if="recipientSuggestions.length" class="recipient-suggestions" role="listbox" aria-label="Matching saved contacts">
-          <li v-for="contact in recipientSuggestions" :key="contact.address" role="option" aria-selected="false">
-            <button type="button" class="recipient-suggestion-btn" :disabled="busy" @click="selectContact(contact)">
+        <ul v-if="showRecipientSuggestions" class="recipient-suggestions" role="listbox" aria-label="Matching saved contacts">
+          <li
+            v-for="(contact, idx) in recipientSuggestions"
+            :key="contact.address"
+            role="option"
+            :aria-selected="idx === activeSuggestionIndex"
+          >
+            <button
+              type="button"
+              class="recipient-suggestion-btn"
+              :class="{ 'is-highlighted': idx === activeSuggestionIndex }"
+              :disabled="busy"
+              @mousedown.prevent="selectContact(contact)"
+              @click="selectContact(contact)"
+            >
               <span class="contact-row-avatar recipient-suggestion-avatar" aria-hidden="true">{{ contactInitials(contact.label) }}</span>
               <span class="recipient-suggestion-info">
                 <strong>{{ contact.label }}</strong>
@@ -1958,7 +2024,7 @@ onBeforeUnmount(() => {
             v-else
             type="submit"
             class="venmo-pay-btn"
-            :disabled="chainBusy || !!unresolved || recipientNeedsHandleResolution || !amount.trim()"
+            :disabled="chainBusy || !!unresolved || !recipientIsValid || !amount.trim()"
             data-testid="send-primary-btn"
           >{{ busy ? 'Checking fee…' : 'Send' }}</button>
           <button type="button" class="text-button venmo-cancel-btn" :disabled="busy" @click="home">Cancel</button>
@@ -4007,8 +4073,20 @@ onBeforeUnmount(() => {
   text-align: left;
   box-shadow: none;
 }
-.recipient-suggestion-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.06);
+.venmo-to-contact-badge {
+  flex: none;
+  padding: .14rem .55rem;
+  border-radius: 999px;
+  background: rgba(232, 93, 153, 0.18);
+  border: 1px solid rgba(244, 114, 182, 0.45);
+  color: #fbcfe8;
+  font-size: .78rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.recipient-suggestion-btn:hover:not(:disabled),
+.recipient-suggestion-btn.is-highlighted {
+  background: rgba(255, 255, 255, 0.08);
   box-shadow: none;
   transform: none;
 }
