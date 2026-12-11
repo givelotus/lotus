@@ -1,4 +1,4 @@
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Outpoint-Bound Signed Voucher Mint Token:
@@ -10,14 +10,14 @@ token VoucherMintToken<issuer: PublicKey, transfer_rules: ContractRootHash> {
     require(amount > 0);
     found = 0;
     for inp in tx.inputs {
-      if inp.is_spend && inp.txid == bound_txid && inp.vout == bound_vout {
+      if inp.is_spend && bytes32(inp.txid) == bound_txid && inp.vout == bound_vout {
         found += 1;
       }
     }
     require(found == 1);
     require(checkdatasig(
       voucher_sig,
-      blake3(cat(cat(tx.chain_id, this.root), cat(bound_txid, cat(num2bin(bound_vout, 16), num2bin(amount, 16))))),
+      blake3(cat(cat(bytes32(tx.chain_id), bytes32(this.root)), cat(bound_txid, cat(num2bin(bound_vout, 16), num2bin(amount, 16))))),
       issuer,
       0
     ));

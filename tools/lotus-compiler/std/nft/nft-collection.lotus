@@ -1,4 +1,4 @@
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // NFT Collection: bounded collection authority tracking minted serials via separate-branch
@@ -10,7 +10,7 @@ contract NFTCollectionAuthority<creator: PublicKey, collection_token: TokenId, m
     next_count = prev_count + 1;
     require(next_count <= max_items);
     require(this.coin.branch_count() == 2);
-    require(this.coin.branch(1) == state_hash(num2bin(prev_count, 16)));
+    require(this.coin.branch(1) == bytes32(state_hash(num2bin(prev_count, 16))));
     let (tin, tout) = tx_token_balance(collection_token);
     require(tout - tin >= 1 && tout - tin <= 1);
     seen_in = 0;
@@ -24,7 +24,7 @@ contract NFTCollectionAuthority<creator: PublicKey, collection_token: TokenId, m
          out.value == this.coin.value &&
          out.continues_branch(this.root) &&
          out.branch_count() == 2 &&
-         out.branch(1) == state_hash(num2bin(next_count, 16)) {
+         out.branch(1) == bytes32(state_hash(num2bin(next_count, 16))) {
         continued += 1;
       }
     }

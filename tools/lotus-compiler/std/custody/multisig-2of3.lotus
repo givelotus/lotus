@@ -1,4 +1,4 @@
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // 2-of-3 Threshold Multisig (supports BIP-340 abstain via 64 zero-byte signature slots).
