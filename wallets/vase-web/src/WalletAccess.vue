@@ -1,6 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
-import { hostedPayments, isExtensionOrigin, networkLabel, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint } from './wallet-profile.js';
+import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint } from './wallet-profile.js';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import AuthApproval from './AuthApproval.vue';
 import CheckoutApproval from './CheckoutApproval.vue';
@@ -224,7 +224,7 @@ function inspectMode() {
   mode.value=accountRecord.value?(accountPrevious.value?'account-recover-previous':'account-unlock'):vaultStatus(checkpoint.value);
   refreshLocalPasskeys();
   if (sharedAccountWallet) {
-    accountChain.value=qualifiedAccountWalletChain(checkpoint.value);
+    accountChain.value=qualifiedAccountWalletChain(checkpoint.value,accountRecord.value);
     if(accountRecord.value&&!matchWalletChain(accountRecord.value.scope,accountChain.value))throw new Error('Account wallet network binding differs from this release.');
   }
 }
@@ -576,7 +576,7 @@ async function performAccount(action,args) {
         if(action==='offline-passkey'){
           const current=inspectAccountWallet(checkpoint.value);
           if(!current||!accountRecord.value||JSON.stringify(current)!==JSON.stringify(accountRecord.value))throw new Error('Wallet storage changed. Reload Vase.');
-          opened=await openLocalPasskeyWallet(args.authority,current,args.mapping);
+          opened=await openLocalPasskeyWallet(args.authority,current,args.mapping,checkpoint.value);
         }else opened=await openAccountWallet({...base,action});
         check();
         inspectMode();
@@ -984,7 +984,7 @@ onBeforeUnmount(() => {
       </template>
 
       <template #settings-account>
-        <AccountWalletPanel v-if="sharedAccountWallet && accountChain" :record="accountRecord" :chain="accountChain" :unlocked="true"
+        <AccountWalletPanel v-if="sharedAccountWallet && accountChain" :record="accountRecord" :chain="accountChain" :checkpoint="checkpoint" :unlocked="true"
           :busy="walletBusy" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock" />
       </template>
     </LiveWallet>
@@ -999,6 +999,11 @@ onBeforeUnmount(() => {
     <header class="access-header">
       <p class="access-brand"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><img :src="lotusIconUrl" alt="" width="28" height="28"><span>Lotus</span></p>
       <p class="network-pill">{{ networkLabel }}</p>
+      <label v-if="networkChoiceVisible" class="network-choice">Network
+        <select :value="network.id" :disabled="busy || accountBusy" @change="chooseNetwork($event.target.value)">
+          <option v-for="item in networkChoices" :key="item.id" :value="item.id">{{ item.name }}</option>
+        </select>
+      </label>
     </header>
     <button
       v-if="['restore', 'recover', 'pair', 'account'].includes(mode)"
@@ -1090,7 +1095,7 @@ onBeforeUnmount(() => {
       :signup-only="true"
       :initial-enroll-token="initialEnrollToken"
       :record="accountRecord"
-      :chain="accountChain"
+      :chain="accountChain" :checkpoint="checkpoint"
       :busy="busy || applying"
       :perform="performAccount"
       @busy-change="setAccountBusy"
@@ -1101,7 +1106,7 @@ onBeforeUnmount(() => {
       <AccountWalletPanel
         v-if="sharedAccountWallet && accountChain"
         :record="accountRecord"
-        :chain="accountChain"
+        :chain="accountChain" :checkpoint="checkpoint"
         :previous="accountPrevious"
         :start-expanded="true"
         :hide-heading="true"
@@ -1177,7 +1182,7 @@ onBeforeUnmount(() => {
     <AccountWalletPanel
       v-if="sharedAccountWallet && accountChain && ['account','account-unlock','account-recover-previous'].includes(mode)"
       :record="accountRecord"
-      :chain="accountChain"
+      :chain="accountChain" :checkpoint="checkpoint"
       :previous="accountPrevious"
       :start-expanded="mode === 'account'"
       :hide-heading="mode === 'account'"

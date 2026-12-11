@@ -117,7 +117,14 @@ func (rl *backupRateLimiter) evictStaleLocked(now time.Time) {
 	rl.lastCleanup = now
 }
 
-// backupProfile binds a route selector to an operator-validated immutable chain identity.
+// backupProfile binds a route selector to the scope its backups are stored
+// under. A backup holds an encrypted wallet seed and its unlock wrappers,
+// which are valid on any chain of a network, so a profile is normally bound
+// to the network: its ProfileID and ChainID (the network's signing domain),
+// with Genesis and Checkpoint all zeros. A reset of that network then needs
+// no change here. Profiles that name one chain instance in Genesis and
+// Checkpoint remain supported so that backups stored under them stay
+// readable; they are not how new backups are made.
 type backupProfile struct {
 	ProfileID  string
 	ChainID    string
