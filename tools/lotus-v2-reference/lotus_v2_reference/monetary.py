@@ -7,9 +7,11 @@ Consensus and relay policy are kept apart (owner decision 2026-12-06). On a
 profile with an index tail (the launch profiles) the consensus step `advance`
 burns half of a block's fees and enforces each transaction's token burn, and
 nothing else about fees: no byte-fee floor, no block burn floor, no required
-underclaim. The indexed byte fee and the cost-schedule price are relay policy
-(`indexed_byte_fee`, `recommended_fee`). A profile without an index tail (the
-development profile) is frozen with its earlier byte charge and burn floor.
+underclaim. The relay fee is policy: a node publishes one rate per chain tip
+(`indexed_fee_rate`, atoms per 1,000 cost units) and asks
+`relay_fee = token burn + ceil(C_tx * rate / 1000)`. A profile without an
+index tail (the development profile) is frozen with its earlier byte charge
+and burn floor (`indexed_byte_fee`, `required_block_burn`).
 """
 
 from dataclasses import dataclass
@@ -214,9 +216,12 @@ def state_tail(profile: Profile, state: "MonetaryState") -> int:
 
 @dataclass(frozen=True)
 class FeeIndex:
-    """P05 subsidy index of one block: I_sub = subsidy * W_g / (T_g * work).
+    """P05 subsidy index of one block: I_sub = subsidy * A / (T_idx * work).
 
     `subsidy` is the block's S = B + T and `work` its parent's per-block work.
+    A is the network's relay index anchor (`RELAY_INDEX_ANCHOR`) for the relay
+    fee rate; the frozen development rule below uses the profile's genesis
+    work in its place.
     """
 
     subsidy: int
@@ -242,7 +247,8 @@ def subsidy_index(parent: MonetaryState, profile: Profile) -> FeeIndex:
 
 
 def fee_index_ancestor_height(height: int, coinbase_maturity: int) -> int:
-    """Height of the MonetaryState that prices block `height`'s byte fees.
+    """Height of the MonetaryState that prices block `height`'s byte fees
+    (frozen development rule; the relay fee rate reads the tip alone).
 
     Block h reads the index of block max(1, h - COINBASE_MATURITY), which is
     computed from the state committed one block earlier. Any reorg shallower
@@ -269,9 +275,9 @@ def indexed_linear(value: int, index: FeeIndex, profile: Profile) -> int:
 def indexed_byte_fee(size: int, index: FeeIndex, profile: Profile) -> int:
     """The indexed byte fee: the ceiling square root of floor(v^2 * I_sub).
 
-    Relay policy on a profile with an index tail (a node asks it before it
-    accepts or relays a transaction; no block is invalid for it). The frozen
-    development profile still enforces it in a block."""
+    A rule of the frozen development profile only, which enforces it in a
+    block. No launch profile asks it, in a block or at relay: the relay fee
+    there is `relay_fee` at `indexed_fee_rate`."""
     radicand = _index_radicand(byte_fee(size, profile), index, profile)
     root = isqrt(radicand)
     return uint(root + (root * root < radicand), U64, "byte fee")
@@ -396,46 +402,81 @@ class OrdinaryTx:
         return fee, token_burn
 
 
-@dataclass(frozen=True)
-class FeeQuote:
-    """Relay and wallet fee of one transaction (policy, not consensus)."""
+# The relay index of a tip is I = S * A / (S_ref * W): the subsidy the next
+# block pays per unit of the tip's work, relative to a reference subsidy S_ref
+# per anchor work A. It reads 1 at launch conditions. Both constants are relay
+# policy and deliberately not fields of `Profile`: no block rule and no profile
+# digest reads them. The profile's `index_tail` does not price relay.
 
-    x_up: int        # ceil(C_tx * max(E, E_min) / 2^S_linear)
-    radicand: int    # floor(floor(X^2 * S * W_g / W) / T_idx)
-    linear: int      # its ceiling square root
-    cu_share: int    # 2 * linear
-    byte_fee: int    # indexed_byte_fee at the lagged index
-    token_burn: int  # 2 * DUST_LIMIT * token outputs
-    fee: int         # max(byte_fee, token_burn + cu_share)
+# Relay index anchor A of each network: the per-block work the index is
+# measured against.
+RELAY_INDEX_ANCHOR = {
+    # Per-block work of the mainnet genesis target 0x1a280830.
+    "mainnet": 1_800_000_641_450_944,
+    # Per-block work of the testnet proof-of-work limit 0x1e7fffff, the
+    # target testnet blocks are mined at.
+    "testnet": 131_072,
+    # Per-block work of the regtest target 0x207fffff (launch rules on regtest).
+    "regtest-launch": 2,
+}
+
+# Relay reference subsidy S_ref: the subsidy of a launch network's first
+# block, the first bootstrap payment (42 trillion XPI >> 22) plus the genesis
+# tail of 2,400,000 XPI. The same on mainnet, testnet and regtest launch.
+RELAY_REFERENCE_SUBSIDY = 12_413_580_322_265
+
+# A node that submits a transaction for a caller who names no maximum accepts
+# a fee up to this many times `relay_fee` and refuses a larger one.
+BROADCAST_FEE_CAP_MULTIPLE = 100
 
 
-def recommended_fee(profile: Profile, transaction_cost: int, ema: int, cu_index: FeeIndex,
-                    byte_fee_index: FeeIndex, serialized_bytes: int,
-                    token_outputs: int) -> FeeQuote:
-    """P05 relay and wallet fee policy: the fee a node asks before it accepts
-    or relays a transaction. It is not consensus; no block is invalid for
-    what its transactions paid.
+def indexed_fee_rate(profile: Profile, tip: MonetaryState, anchor: int,
+                     reference_subsidy: int = RELAY_REFERENCE_SUBSIDY) -> int:
+    """Relay fee rate, in atoms per 1,000 cost units, for a transaction
+    entering the block built on `tip`. One integer per chain tip:
 
-    `transaction_cost` is C_tx. `cu_index` is the index of the block the
-    transaction is priced for (from that block's parent state) and
-    `byte_fee_index` the one COINBASE_MATURITY blocks back
-    (`fee_index_ancestor_height`). There is no share of any block-level
-    term: fee = max(indexed byte fee, token burn + 2 * linear)."""
+        K    = 2000 * max(E, E_min)
+        N    = floor(floor(K^2 * S * A / W) / S_ref)
+        rate = max(1, ceil(ceil_isqrt(N) / 2^S_linear))
+
+    E is the tip state's EMA of block cost, S and W are `subsidy_index` of the
+    tip (the subsidy of the next block and the tip's own work), A is `anchor`,
+    the network's `RELAY_INDEX_ANCHOR`, and S_ref is `reference_subsidy`. At
+    E = E_min, S = S_ref and W = A the rate is 8,000 (8 atoms per cost unit).
+    Relay policy, not consensus."""
     if not isinstance(profile, Profile) or not profile.index_tail:
-        raise ValueError("the recommended fee needs a profile with an index tail")
-    if not isinstance(cu_index, FeeIndex) or not isinstance(byte_fee_index, FeeIndex):
-        raise ValueError("fee indices required")
-    cost = uint(transaction_cost, U64, "transaction cost")
-    price = max(uint(ema, U64, "ema_block_cost"), profile.ema_min)
-    x_up = -(-cost * price // (1 << profile.linear_shift))
-    radicand = _index_radicand(x_up, cu_index, profile)
+        raise ValueError("the indexed fee rate needs a profile with an index tail")
+    if not isinstance(tip, MonetaryState):
+        raise ValueError("tip monetary state required")
+    anchor = uint(anchor, U128, "relay index anchor")
+    if anchor == 0:
+        raise ValueError("relay index anchor must be positive")
+    reference_subsidy = uint(reference_subsidy, U64, "relay reference subsidy")
+    if reference_subsidy == 0:
+        raise ValueError("relay reference subsidy must be positive")
+    index = subsidy_index(tip, profile)
+    scale = 2000 * max(uint(tip.ema_block_cost, U64, "ema_block_cost"), profile.ema_min)
+    numerator = uint(scale * scale * index.subsidy * anchor, U384, "index numerator")
+    radicand = numerator // index.work // reference_subsidy
     root = isqrt(radicand)
-    linear = root + (root * root < radicand)
-    cu_share = 2 * linear
-    byte = indexed_byte_fee(serialized_bytes, byte_fee_index, profile)
-    token_burn = 2 * profile.dust_limit * uint(token_outputs, 65535, "token_outputs")
-    return FeeQuote(x_up, radicand, linear, cu_share, byte, token_burn,
-                    max(byte, token_burn + cu_share))
+    root += root * root < radicand
+    return max(1, uint(-(-root // (1 << profile.linear_shift)), U64, "indexed fee rate"))
+
+
+def relay_fee(profile: Profile, transaction_cost: int, rate: int, token_outputs: int) -> int:
+    """The fee a node asks before it accepts or relays a transaction:
+
+        fee = 2 * DUST_LIMIT * token_outputs + ceil(C_tx * rate / 1000)
+
+    `transaction_cost` is C_tx and `rate` the node's published
+    `indexed_fee_rate`. Relay policy, not consensus: no block is invalid for
+    what its transactions paid."""
+    cost = uint(transaction_cost, U64, "transaction cost")
+    rate = uint(rate, U64, "indexed fee rate")
+    if rate == 0:
+        raise ValueError("the indexed fee rate is at least 1")
+    token_burn = 2 * profile.dust_limit * uint(token_outputs, U64, "token_outputs")
+    return token_burn + -(-cost * rate // 1000)
 
 
 @dataclass(frozen=True)

@@ -17,7 +17,7 @@ launch profiles on 2026-12-06: fees are relay policy there, and consensus only
 burns half of them. Those functions are kept as the record of the calibration
 and for the development profile, whose floor is frozen. The cost schedule,
 L(tx), C_tx and the EMA are unchanged and still current; the price they imply
-is now the relay fee (`monetary.recommended_fee`).
+is now the relay fee (`monetary.relay_fee` at `monetary.indexed_fee_rate`).
 
 Everything is computed from transaction *shapes*: byte lengths and counts.
 L(tx) never depends on hash values, so a shape gives exactly the integer a
