@@ -21,9 +21,41 @@ export interface LotusIndexedCoin {
 
 export type LotusTransactionState = 'confirmed' | 'pending' | 'unknown';
 
+/** The node's published relay fee rate, from Chronik `GET /status` (`fee_rate`). */
+export interface LotusFeeRate {
+  /** Atoms per 1,000 cost units, for a transaction entering the next block. */
+  readonly atomsPerKcu: bigint;
+  /** Height of the tip the rate was computed on. */
+  readonly height: number;
+}
+
+/** What the node said when it refused a transaction for paying less than its fee floor. */
+export interface LotusFeeTooLow {
+  /** The fee the node asks for that transaction, in atoms. */
+  readonly required: bigint;
+  /** The fee the transaction paid, in atoms. */
+  readonly paid: bigint;
+  /** The node's rate when it refused, in atoms per 1,000 cost units. */
+  readonly rate: bigint;
+}
+
+const FEE_TOO_LOW = /indexed-fee-too-low\b[^]*?\brequired=(\d+)\s+paid=(\d+)\s+rate=(\d+)/;
+
+/**
+ * Read an `indexed-fee-too-low` refusal: the reject reason followed by
+ * `required=<atoms> paid=<atoms> rate=<atoms per 1,000 cost units>`. Any other text gives `undefined`.
+ */
+export function parseFeeTooLowRefusal(text: string | undefined): LotusFeeTooLow | undefined {
+  const match = text === undefined ? null : FEE_TOO_LOW.exec(text);
+  if (!match) return undefined;
+  return { required: BigInt(match[1]!), paid: BigInt(match[2]!), rate: BigInt(match[3]!) };
+}
+
 /** The node answered and refused the transaction; it was not accepted by this call. */
 export class LotusBroadcastRefused extends Error {
   readonly reason: string | undefined;
+  /** Set when the node refused the transaction for paying less than its fee floor. */
+  readonly feeTooLow: LotusFeeTooLow | undefined;
 
   constructor(reason?: string) {
     super(
@@ -33,6 +65,7 @@ export class LotusBroadcastRefused extends Error {
     );
     this.name = 'LotusBroadcastRefused';
     this.reason = reason;
+    this.feeTooLow = parseFeeTooLowRefusal(reason);
   }
 }
 
@@ -73,6 +106,11 @@ export interface LotusChronikClient extends LotusCoinReader {
   /** Throws {@link LotusBroadcastRefused} when the node explicitly refuses the tx. */
   broadcast(rawHex: string): Promise<void>;
   blockHash(height: number): Promise<string>;
+  /**
+   * The node's current relay fee rate. `undefined` when the node does not publish one; a wallet
+   * cannot price a payment then, and must not guess.
+   */
+  feeRate?(): Promise<LotusFeeRate | undefined>;
 }
 
 const HEX_32 = /^[0-9a-f]{64}$/;
@@ -102,6 +140,9 @@ export interface OptionBChronikClientLike {
   blockchainInfo(): Promise<{ readonly tipHeight: number; readonly tipHash: string }>;
   branchUtxos?(rootHex: string): Promise<readonly LotusIndexedCoin[]>;
   branchHistory?(rootHex: string): Promise<readonly LotusIndexedCoin[]>;
+  status?(): Promise<{
+    readonly feeRate?: { readonly atomsPerKcu: bigint; readonly height: bigint | number };
+  }>;
 }
 
 /**
@@ -187,6 +228,17 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike): Lotu
       } catch (err) {
         return rethrowMapped(err);
       }
+    },
+    async feeRate(): Promise<LotusFeeRate | undefined> {
+      if (!client.status) return undefined;
+      let rate;
+      try {
+        rate = (await client.status()).feeRate;
+      } catch (err) {
+        return rethrowMapped(err);
+      }
+      if (!rate || rate.atomsPerKcu <= 0n) return undefined;
+      return { atomsPerKcu: rate.atomsPerKcu, height: Number(rate.height) };
     },
   };
 }

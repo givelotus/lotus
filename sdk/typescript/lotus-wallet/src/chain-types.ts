@@ -66,6 +66,33 @@ export class NativeFeeExceededError extends Error {
   }
 }
 
+/**
+ * The fee a payment needs is no longer the fee that was reviewed. Nothing was sent; `actualFee`
+ * is the fee to show before asking again. `refused` is true when the network turned the
+ * payment down for its fee, false when the difference was found before signing.
+ */
+export class LotusFeeChangedError extends Error {
+  constructor(
+    readonly actualFee: bigint,
+    readonly refused = false,
+  ) {
+    super(
+      refused
+        ? 'The network fee went up before the payment was accepted. Nothing was sent.'
+        : 'The network fee changed before signing',
+    );
+    this.name = 'LotusFeeChangedError';
+  }
+}
+
+/** The node publishes no fee rate, so a payment cannot be priced. */
+export class LotusFeeRateUnavailableError extends Error {
+  constructor() {
+    super('Sending is unavailable right now because the network did not report its current fee. Try again in a moment.');
+    this.name = 'LotusFeeRateUnavailableError';
+  }
+}
+
 export function nativeTransactionAttemptKey(params: {
   family: ChainFamily;
   chainIdentifier: string;
