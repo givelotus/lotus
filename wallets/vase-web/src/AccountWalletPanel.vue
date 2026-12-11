@@ -4,11 +4,17 @@ import { clearAuthMaterial, newAccountClient, inspectCloudWallets, walletCredent
 import { inspectRecoveryInput } from './recovery-code.js';
 import { supportsPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
 
-const props=defineProps({record:Object,chain:Object,unlocked:Boolean,legacy:Boolean,previous:Boolean,busy:Boolean,perform:Function,startExpanded:Boolean,hideHeading:Boolean});
-const emit=defineEmits(['busy-change','signout','close']);
-const expanded=ref(Boolean(props.record || props.startExpanded));
+const props=defineProps({record:Object,chain:Object,unlocked:Boolean,legacy:Boolean,previous:Boolean,busy:Boolean,perform:Function,startExpanded:Boolean,hideHeading:Boolean,signupOnly:Boolean,initialEnrollToken:String});
+const emit=defineEmits(['busy-change','signout','close','switch-signin']);
+const expanded=ref(Boolean(props.record || props.startExpanded || props.signupOnly));
 const email=ref('');
 const password=ref('');
+const signupStep=ref('email');
+const signupTokenInput=ref('');
+const enrollToken=ref('');
+const enrollEmail=ref('');
+const signupPassword=ref('');
+const signupConfirm=ref('');
 const legacyPassword=ref('');
 const recoveryCode=ref('');
 const recovering=ref(false);
@@ -53,7 +59,7 @@ function clearCredentials() {
   clearTimeout(timer);
   clearAuthMaterial(auth.value);
   auth.value=null;
-  password.value=legacyPassword.value=recoveryCode.value=newPassword.value=newPasswordConfirmation.value='';
+  password.value=legacyPassword.value=recoveryCode.value=newPassword.value=newPasswordConfirmation.value=signupPassword.value=signupConfirm.value='';
   confirmPasswordChange.value=false;
   confirmBackup.value=confirmDelete.value=confirmRefresh.value=confirmPrevious.value=false;
   confirmRemoteRecovery.value=confirmUnreadableReplacement.value=false;
@@ -258,6 +264,75 @@ function enrollAccountPasskey() {
     }finally{clearAuthMaterial(created);}
   });
 }
+function extractEnrollmentToken(raw) {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return '';
+  if (/^[A-Za-z0-9_-]{43}$/.test(trimmed)) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+    const fromHash = hashParams.get('enroll');
+    if (fromHash && /^[A-Za-z0-9_-]{43}$/.test(fromHash)) return fromHash;
+    const fromQuery = parsed.searchParams.get('enroll');
+    if (fromQuery && /^[A-Za-z0-9_-]{43}$/.test(fromQuery)) return fromQuery;
+  } catch {}
+  const match = trimmed.match(/(?:^|[#?&])enroll=([A-Za-z0-9_-]{43})(?:$|[&#])/);
+  return match ? match[1] : '';
+}
+function startAccountSignup() {
+  return run(async (check) => {
+    const trimmed = email.value.trim();
+    if (!trimmed) throw new Error('Enter your email address.');
+    await accountClient().startEnrollment(trimmed);
+    check();
+    signupStep.value = 'verify';
+    status.value = 'Verification link sent. Check your email and paste the link or code below to finish creating your Lotus account.';
+  });
+}
+function verifyEnrollmentToken(explicitToken) {
+  return run(async (check) => {
+    const token = extractEnrollmentToken(explicitToken ?? signupTokenInput.value);
+    if (!token) throw new Error('Paste the full verification link or 43-character code from your email.');
+    const details = await accountClient().enrollmentDetails(token);
+    check();
+    enrollToken.value = token;
+    enrollEmail.value = details.email;
+    signupTokenInput.value = '';
+    signupStep.value = 'password';
+    status.value = '';
+  });
+}
+function finishAccountSignup() {
+  return run(async (check, busyOwner) => {
+    if (!enrollToken.value) throw new Error('Verify your email link first.');
+    if (signupPassword.value.length < 12) throw new Error('Choose a password with at least 12 characters.');
+    if (signupPassword.value !== signupConfirm.value) throw new Error('Passwords do not match.');
+    const client = accountClient();
+    const created = await client.registerOpaque(signupPassword.value, { purpose: 'enroll', token: enrollToken.value });
+    try {
+      check();
+      await props.perform('create', {
+        auth: created,
+        authority: client,
+        credential: walletCredential(created, 'opaque-export'),
+        check,
+        busyOwner,
+      });
+      check();
+      enrollToken.value = '';
+      enrollEmail.value = '';
+      signupStep.value = 'email';
+      dispose();
+    } finally {
+      clearAuthMaterial(created);
+    }
+  });
+}
+watch(() => props.initialEnrollToken, (next) => {
+  if (props.signupOnly && next && next !== enrollToken.value) {
+    void verifyEnrollmentToken(next);
+  }
+}, { immediate: true });
 function cancel() {
   if(pending.value)return;
   dispose();
@@ -269,8 +344,48 @@ watch(()=>props.unlocked,()=>dispose());
 onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
 </script>
 <template>
-  <section class="wallet-setting account-wallet-panel" :class="{ 'is-standalone': hideHeading }" :aria-labelledby="hideHeading ? undefined : 'lotus-account-heading'">
-    <h2 v-if="!hideHeading" id="lotus-account-heading">Lotus account and wallet backups</h2>
+  <section class="wallet-setting account-wallet-panel" :class="{ 'is-standalone': hideHeading || signupOnly }" :aria-labelledby="(hideHeading || signupOnly) ? undefined : 'lotus-account-heading'">
+    <h2 v-if="!hideHeading && !signupOnly" id="lotus-account-heading">Lotus account and wallet backups</h2>
+    <template v-if="signupOnly">
+      <p class="muted">Encrypted cloud backup &amp; multi-device sync. Your encryption keys stay on your device — free, no membership required.</p>
+      <form v-if="signupStep === 'email'" name="lotus-account-signup-email" @submit.prevent="startAccountSignup" autocomplete="on">
+        <label for="lotus-signup-email">Email address</label>
+        <input id="lotus-signup-email" v-model="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com" :disabled="pending||busy">
+        <div class="actions account-signin-actions">
+          <button type="submit" data-testid="lotus-signup-send" :disabled="pending||busy">Send verification link</button>
+        </div>
+        <div class="signup-inline-links">
+          <button type="button" class="text-button" :disabled="pending||busy" @click="signupStep = 'verify'; error = ''; status = ''">Have a verification link?</button>
+          <button type="button" class="text-button" :disabled="pending||busy" @click="emit('switch-signin')">Already have an account? Sign in</button>
+        </div>
+      </form>
+      <form v-else-if="signupStep === 'verify'" name="lotus-account-signup-verify" @submit.prevent="verifyEnrollmentToken()">
+        <label for="lotus-signup-token">Verification link or code</label>
+        <input id="lotus-signup-token" v-model="signupTokenInput" data-testid="lotus-signup-token" type="text" required autocomplete="off" spellcheck="false" placeholder="Paste the link or code from your email" :disabled="pending||busy">
+        <div class="actions account-signin-actions">
+          <button type="submit" data-testid="lotus-signup-verify-btn" :disabled="pending||busy">Continue</button>
+        </div>
+        <div class="signup-inline-links">
+          <button type="button" class="text-button" :disabled="pending||busy" @click="signupStep = 'email'; error = ''; status = ''">Use a different email</button>
+          <button type="button" class="text-button" :disabled="pending||busy" @click="emit('switch-signin')">Sign in instead</button>
+        </div>
+      </form>
+      <form v-else name="lotus-account-signup-password" @submit.prevent="finishAccountSignup" autocomplete="on">
+        <p class="verified-email-pill" data-testid="lotus-signup-verified-email">Verified email: <strong>{{ enrollEmail }}</strong></p>
+        <input type="email" name="username" :value="enrollEmail" autocomplete="username" readonly tabindex="-1" aria-hidden="true" class="sr-only">
+        <label for="lotus-signup-password">Lotus account password</label>
+        <input id="lotus-signup-password" v-model="signupPassword" name="new-password" type="password" required minlength="12" autocomplete="new-password" :disabled="pending||busy">
+        <label for="lotus-signup-confirm">Confirm password</label>
+        <input id="lotus-signup-confirm" v-model="signupConfirm" name="confirm-password" type="password" required minlength="12" autocomplete="new-password" :disabled="pending||busy">
+        <div class="actions account-signin-actions">
+          <button type="submit" data-testid="lotus-signup-finish" :disabled="pending||busy">Create Lotus account &amp; wallet</button>
+        </div>
+      </form>
+      <p v-if="pending" role="status">Working…</p>
+      <p v-if="status" role="status" data-testid="lotus-wallet-status">{{status}}</p>
+      <p v-if="error" role="alert" class="error">{{error}}</p>
+    </template>
+    <template v-else>
     <p class="muted">Recover the wallet on another device with an encrypted account backup. Your encryption keys stay on your device. A paid membership is not required.</p>
     <button v-if="!expanded" type="button" data-testid="lotus-account-open" class="secondary" :disabled="busy"
       @click="expanded=true;error='';status=''">Use Lotus account</button>
@@ -430,6 +545,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
         <button v-if="auth||record" type="button" class="text-button" :disabled="pending||busy" @click="switchAccount">Sign out of Lotus account</button>
       </div>
     </template>
+    </template>
   </section>
 </template>
 <style scoped>
@@ -442,6 +558,28 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
 .account-signin-actions button {width:100%;}
 .account-footer-actions {display:flex; flex-wrap:wrap; gap:.45rem;}
 .account-footer-actions:empty {display:none;}
+.signup-inline-links {display:flex; flex-wrap:wrap; justify-content:space-between; gap:.35rem .75rem; margin-top:.15rem;}
+.signup-inline-links .text-button {font-size:.85rem; padding:.2rem 0; min-height:28px;}
+.verified-email-pill {
+  margin: 0;
+  padding: .5rem .75rem;
+  border-radius: .65rem;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.1);
+  color: var(--text-primary);
+  font-size: .88rem;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 .backup-consent {display:flex;align-items:start;gap:.5rem}
 .backup-consent input {flex:none}
 .account-wallet-panel a {overflow-wrap:anywhere}
