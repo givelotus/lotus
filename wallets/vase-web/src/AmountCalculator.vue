@@ -4,6 +4,8 @@ import {
   DEFAULT_ORACLE_ORIGIN,
   convertAtomsToAvu,
   convertAtomsToUsd,
+  convertAvuToAtoms,
+  convertUsdToAtoms,
   fetchOracleRates,
 } from './price-reference.js';
 import {
@@ -33,7 +35,29 @@ const props = defineProps({
 });
 const emit = defineEmits(['max', 'unit-change']);
 
-const unit = ref('XPI');
+const UNIT_PREF_KEY = 'vase.calc.unit.v1';
+
+function readSavedUnit() {
+  try {
+    const saved = globalThis.localStorage?.getItem(UNIT_PREF_KEY);
+    if (saved && CALC_UNITS.includes(saved)) return saved;
+  } catch {
+    // Storage unavailable (private mode / SSR).
+  }
+  return 'XPI';
+}
+
+function savePreferredUnit(nextUnit) {
+  try {
+    if (CALC_UNITS.includes(nextUnit)) {
+      globalThis.localStorage?.setItem(UNIT_PREF_KEY, nextUnit);
+    }
+  } catch {
+    // Ignore storage write failures.
+  }
+}
+
+const unit = ref(readSavedUnit());
 const calc = ref(createCalcState(amount.value));
 const fetchedRate = ref(null);
 let internalSync = false;
@@ -234,11 +258,24 @@ function onEquals() {
   commit(calcEquals(calc.value));
 }
 
+function resolveCurrentXpiAtoms(evalRes, currentUnit, rate) {
+  const direct = convertCalcDisplayToXpiAtoms(evalRes, currentUnit, rate);
+  if (direct !== null) return direct;
+  const numeric = evalRes?.numericValue;
+  if (typeof numeric !== 'number' || !Number.isFinite(numeric) || numeric <= 0) return null;
+  if (currentUnit === 'XPI') return parseCalcAtoms(evalRes.value);
+  if (currentUnit === 'AVU') return convertAvuToAtoms(numeric, rate);
+  if (currentUnit === 'USD') return convertUsdToAtoms(numeric, rate);
+  return null;
+}
+
 function onCycleUnit() {
   if (props.disabled) return;
-  const currentXpiAtoms = convertCalcDisplayToXpiAtoms(evaluated.value, unit.value, activeRate.value);
-  const nextUnit = nextCalcUnit(unit.value);
+  const prevUnit = unit.value;
+  const currentXpiAtoms = resolveCurrentXpiAtoms(evaluated.value, prevUnit, activeRate.value);
+  const nextUnit = nextCalcUnit(prevUnit);
   unit.value = nextUnit;
+  savePreferredUnit(nextUnit);
   emit('unit-change', nextUnit);
 
   if (currentXpiAtoms !== null && currentXpiAtoms > 0n) {
