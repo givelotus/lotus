@@ -102,6 +102,14 @@ export interface LotusLimits {
   keyReads: bigint;
 }
 
+/** Relay fee rate for a transaction entering the next block. */
+export interface LotusFeeRate {
+  /** Atoms per 1,000 cost units. */
+  atomsPerKcu: bigint;
+  /** Height of the tip the rate was computed on. */
+  height: bigint;
+}
+
 /** Response for GET /status. */
 export interface LotusStatusResponse {
   ready: boolean;
@@ -122,14 +130,6 @@ export interface LotusStatusResponse {
     | undefined;
   /** Absent when the node cannot price. */
   feeRate?: LotusFeeRate | undefined;
-}
-
-/** Relay fee rate for a transaction entering the next block. */
-export interface LotusFeeRate {
-  /** Atoms per 1,000 cost units. */
-  atomsPerKcu: bigint;
-  /** Height of the tip the rate was computed on. */
-  height: bigint;
 }
 
 /** Canonical transaction location in a confirmed block. */
@@ -1229,6 +1229,69 @@ export const LotusLimits: MessageFns<LotusLimits> = {
   },
 };
 
+function createBaseLotusFeeRate(): LotusFeeRate {
+  return { atomsPerKcu: 0n, height: 0n };
+}
+
+export const LotusFeeRate: MessageFns<LotusFeeRate> = {
+  encode(message: LotusFeeRate, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.atomsPerKcu !== 0n) {
+      if (BigInt.asUintN(64, message.atomsPerKcu) !== message.atomsPerKcu) {
+        throw new globalThis.Error("value provided for field message.atomsPerKcu of type uint64 too large");
+      }
+      writer.uint32(8).uint64(message.atomsPerKcu);
+    }
+    if (message.height !== 0n) {
+      if (BigInt.asUintN(64, message.height) !== message.height) {
+        throw new globalThis.Error("value provided for field message.height of type uint64 too large");
+      }
+      writer.uint32(16).uint64(message.height);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): LotusFeeRate {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseLotusFeeRate();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 8) {
+              break;
+            }
+
+            message.atomsPerKcu = reader.uint64() as bigint;
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.height = reader.uint64() as bigint;
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+};
+
 function createBaseLotusStatusResponse(): LotusStatusResponse {
   return {
     ready: false,
@@ -1385,69 +1448,6 @@ export const LotusStatusResponse: MessageFns<LotusStatusResponse> = {
             }
 
             message.feeRate = LotusFeeRate.decode(reader, reader.uint32());
-            continue;
-          }
-        }
-        if ((tag & 7) === 4 || tag === 0) {
-          break;
-        }
-        reader.skip(tag & 7);
-      }
-      return message;
-    } finally {
-      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
-    }
-  },
-};
-
-function createBaseLotusFeeRate(): LotusFeeRate {
-  return { atomsPerKcu: 0n, height: 0n };
-}
-
-export const LotusFeeRate: MessageFns<LotusFeeRate> = {
-  encode(message: LotusFeeRate, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
-    if (message.atomsPerKcu !== 0n) {
-      if (BigInt.asUintN(64, message.atomsPerKcu) !== message.atomsPerKcu) {
-        throw new globalThis.Error("value provided for field message.atomsPerKcu of type uint64 too large");
-      }
-      writer.uint32(8).uint64(message.atomsPerKcu);
-    }
-    if (message.height !== 0n) {
-      if (BigInt.asUintN(64, message.height) !== message.height) {
-        throw new globalThis.Error("value provided for field message.height of type uint64 too large");
-      }
-      writer.uint32(16).uint64(message.height);
-    }
-    return writer;
-  },
-
-  decode(input: BinaryReader | Uint8Array, length?: number): LotusFeeRate {
-    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
-    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
-    if (previousRecursionDepth >= 100) {
-      throw new globalThis.Error("protobuf decode recursion limit exceeded");
-    }
-    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
-    try {
-      const end = length === undefined ? reader.len : reader.pos + length;
-      const message = createBaseLotusFeeRate();
-      while (reader.pos < end) {
-        const tag = reader.uint32();
-        switch (tag >>> 3) {
-          case 1: {
-            if (tag !== 8) {
-              break;
-            }
-
-            message.atomsPerKcu = reader.uint64() as bigint;
-            continue;
-          }
-          case 2: {
-            if (tag !== 16) {
-              break;
-            }
-
-            message.height = reader.uint64() as bigint;
             continue;
           }
         }
