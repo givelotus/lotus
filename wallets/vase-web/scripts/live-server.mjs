@@ -355,7 +355,12 @@ if (hosted) {
     throw new Error('The Vase bundle and gateway disagree about shared account activation.');
   }
 }
-const initialIdentity = await checkIdentity();
+let initialIdentity = {};
+try {
+  initialIdentity = await checkIdentity();
+} catch (err) {
+  console.warn("[vase] upstream Chronik identity unavailable at startup; starting in degraded mode until node is online:", err?.message ?? err);
+}
 const miningConfig = await miningRuntime(process.env, {
   profileId: testnetProfileId ?? 'regtest',
   checkpoint,
