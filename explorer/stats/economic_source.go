@@ -195,6 +195,15 @@ func readNativeOutput(b block, tx validatedTx, index int, o *chronikpb.LotusOutp
 	creBlock, ok4 := pbHash(o.GetCreation().GetBlockId())
 	tokenID, ok5 := pbHash(o.GetTokenId())
 	stateRoot, ok6 := pbHash(o.GetStateRoot())
+	if o.GetIsLegacy() {
+		// The index sends no token ID or state root with a legacy output.
+		if len(o.GetTokenId()) == 0 {
+			tokenID, ok5 = zeroHash, true
+		}
+		if len(o.GetStateRoot()) == 0 {
+			stateRoot, ok6 = zeroHash, true
+		}
+	}
 	rawFlags := o.GetFlags()
 	rawAmount := o.GetValue()
 	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || rawFlags > 5 || rawAmount > 1<<62 ||
