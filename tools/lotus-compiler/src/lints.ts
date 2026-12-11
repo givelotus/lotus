@@ -27,10 +27,15 @@ const COMPARISONS = new Set(['==', '!=', '<', '>', '<=', '>=']);
 
 /**
  * W0701: a loop over the outputs compares an output's value with `this.coin.value`, and
- * no loop over the inputs refers to `this.root`. Each input under this policy runs the
+ * nothing bounds the inputs that share that payout. Each input under this policy runs the
  * method on its own coin, so two such coins can share one payout and the other value
- * becomes fee. Count the inputs that carry `this.root` (and require one), or compare the
- * payout with their sum.
+ * becomes fee. Two bounds are recognized:
+ *
+ * - a loop over the inputs refers to `this.root`: count the inputs that carry it (and
+ *   require one), or compare the payout with their sum;
+ * - a loop over the inputs refers to `this.coin.token_id` and the compared output is one
+ *   the method selected with `<output>.token_id == this.coin.token_id`: the inputs of this
+ *   coin's token are counted, and a coin of another token is paid by a different output.
  */
 function isIndexedOutputValue(expr: Expr | undefined): boolean {
   let found = false;
@@ -51,25 +56,46 @@ function consensusStatements(contract: Contract, method: Method): Stmt[] {
   ];
 }
 
+/** `<variable>.token_id == this.coin.token_id`, alone or as a conjunct of `&&`. */
+function selectsOwnToken(condition: Expr | undefined, variable: string): boolean {
+  if (!condition || condition.kind !== 'binary') return false;
+  if (condition.value === '&&') return selectsOwnToken(condition.left, variable) || selectsOwnToken(condition.right, variable);
+  if (condition.value !== '==') return false;
+  const is = (e: Expr | undefined, name: string) => e?.kind === 'name' && e.value === name;
+  return (is(condition.left, `${variable}.token_id`) && is(condition.right, 'this.coin.token_id'))
+    || (is(condition.right, `${variable}.token_id`) && is(condition.left, 'this.coin.token_id'));
+}
+
 function payoutMerge(contract: Contract, method: Method, file: string): Diagnostic | undefined {
-  let payout: Expr | undefined, bound = false;
-  walkStmts(consensusStatements(contract, method), (s, loops) => {
-    const outputLoops = loops.filter(l => l.collection === 'tx.outputs').map(l => l.variable!);
-    const inputLoop = loops.some(l => l.collection === 'tx.inputs');
-    const exprs = [s.expr];
-    for (const e of exprs) {
-      if (inputLoop && mentions(e, 'this.root')) bound = true;
-      walkExpr(e, x => {
+  let payout: Expr | undefined, bound = false, tokenCounted = false, payoutOwnToken = false;
+  const visit = (body: Stmt[] | undefined, loops: Stmt[], ownTokenOutputs: ReadonlySet<string>): void => {
+    for (const s of body ?? []) {
+      const outputLoops = loops.filter(l => l.collection === 'tx.outputs').map(l => l.variable!);
+      const inputLoop = loops.some(l => l.collection === 'tx.inputs');
+      if (inputLoop && mentions(s.expr, 'this.root')) bound = true;
+      if (inputLoop && mentions(s.expr, 'this.coin.token_id')) tokenCounted = true;
+      walkExpr(s.expr, x => {
         if (payout || x.kind !== 'binary' || !COMPARISONS.has(x.value!)) return;
-        const value = (side: Expr | undefined) => outputLoops.some(v => mentions(side, `${v}.value`)) || isIndexedOutputValue(side);
+        const loopValue = (side: Expr | undefined) => outputLoops.filter(v => mentions(side, `${v}.value`));
+        const value = (side: Expr | undefined) => loopValue(side).length > 0 || isIndexedOutputValue(side);
         const coin = (side: Expr | undefined) => mentions(side, 'this.coin.value');
-        if ((value(x.left) && coin(x.right)) || (value(x.right) && coin(x.left))) payout = x;
+        const compared = value(x.left) && coin(x.right) ? x.left : value(x.right) && coin(x.left) ? x.right : undefined;
+        if (!compared) return;
+        payout = x;
+        const variables = loopValue(compared);
+        payoutOwnToken = !isIndexedOutputValue(compared) && variables.every(v => ownTokenOutputs.has(v));
       });
+      const inner = s.kind === 'for' ? [...loops, s] : loops;
+      // Only the `then` branch of an `if` runs under its condition.
+      const selected = s.kind === 'if'
+        ? new Set([...ownTokenOutputs, ...outputLoops.filter(v => selectsOwnToken(s.expr, v))]) : ownTokenOutputs;
+      visit(s.then, inner, selected); visit(s.otherwise, inner, ownTokenOutputs);
     }
-  });
-  if (!payout || bound) return undefined;
+  };
+  visit(consensusStatements(contract, method), [], new Set());
+  if (!payout || bound || (tokenCounted && payoutOwnToken)) return undefined;
   return diagnostic('W0701', `method ${method.name} compares an output value with this.coin.value, but no input loop refers to this.root`,
-    at(payout.span, file), { severity: 'warning',
+    at((payout as Expr).span, file), { severity: 'warning',
       notes: ['each input under this policy runs the method against its own coin, so two such coins can share one payout and the rest becomes fee'],
       help: 'count the spend inputs whose coin requires this.root and require exactly one, or compare the payout with their summed value' });
 }

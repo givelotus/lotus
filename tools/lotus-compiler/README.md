@@ -194,7 +194,9 @@ with their summed value.
 without changing the artifact. The CLI prints them to stderr.
 
 - `W0701` reports a method that compares an output value with `this.coin.value`
-  while no input loop refers to `this.root`.
+  while no input loop refers to `this.root`. A loop that counts the inputs of
+  `this.coin.token_id` is accepted instead when the compared output is selected by
+  `output.token_id == this.coin.token_id`.
 - `W0702` reports an entry the compiler can prove succeeds for well-formed
   arguments, allowing anyone to spend under it or mint its token.
 - `W0703` names each signature argument the method never reads.
