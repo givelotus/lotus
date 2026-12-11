@@ -34,7 +34,7 @@ var (
 	errUpstreamResponseLimit = errors.New("upstream response limit")
 
 	// Paths under which this server offers the Explorer API to browsers.
-	explorerAPIPrefixes = []string{"/v1/explorer", "/v2/explorer/v1"}
+	explorerAPIPrefixes = []string{"/api/v1/explorer"}
 	// Where the node's Chronik API may be mounted behind a reverse proxy.
 	chronikMountPrefixes = map[string]bool{"": true, "/chronik": true}
 	branchQueryRoutes    = map[string]bool{

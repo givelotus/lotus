@@ -304,7 +304,7 @@ func TestProxyReadsBareRootProtobuf(t *testing.T) {
 			return got[0]
 		}
 
-		rec, body := do(http.MethodGet, "/v1/explorer/status", "", nil)
+		rec, body := do(http.MethodGet, "/api/v1/explorer/status", "", nil)
 		expectCall(http.MethodGet, "/status", "")
 		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" ||
 			body["api_version"] != "1" || body["ready"] != true || body["generation"] != "7" ||
@@ -313,7 +313,7 @@ func TestProxyReadsBareRootProtobuf(t *testing.T) {
 			t.Fatalf("status: %d %s", rec.Code, rec.Body.String())
 		}
 
-		rec, body = do(http.MethodGet, "/v1/explorer/blocks?page_size=1&before_height=2", "", nil)
+		rec, body = do(http.MethodGet, "/api/v1/explorer/blocks?page_size=1&before_height=2", "", nil)
 		expectCall(http.MethodGet, "/explorer/blocks", "page_size=1&before_height=2")
 		data, _ := body["data"].(map[string]any)
 		items, _ := data["items"].([]any)
@@ -323,7 +323,7 @@ func TestProxyReadsBareRootProtobuf(t *testing.T) {
 			t.Fatalf("blocks: %d %s", rec.Code, rec.Body.String())
 		}
 
-		rec, body = do(http.MethodGet, "/v1/explorer/blocks/by-height/1", "", nil)
+		rec, body = do(http.MethodGet, "/api/v1/explorer/blocks/by-height/1", "", nil)
 		expectCall(http.MethodGet, "/explorer/blocks/by-height/1", "")
 		data, _ = body["data"].(map[string]any)
 		if rec.Code != http.StatusOK || data["height"] != "1" || data["header_wire"] != headerWire ||
@@ -332,7 +332,7 @@ func TestProxyReadsBareRootProtobuf(t *testing.T) {
 		}
 
 		// The node answers an absent record with a protobuf error.
-		rec, body = do(http.MethodGet, "/v1/explorer/outputs/"+cbTxID+"/9", "", nil)
+		rec, body = do(http.MethodGet, "/api/v1/explorer/outputs/"+cbTxID+"/9", "", nil)
 		expectCall(http.MethodGet, "/outputs/"+cbTxID+"/9", "")
 		if rec.Code != http.StatusNotFound || body["error"].(map[string]any)["code"] != "not_in_covered_chain" ||
 			body["snapshot"].(map[string]any)["tip"] != id.BlockOne {
@@ -341,7 +341,7 @@ func TestProxyReadsBareRootProtobuf(t *testing.T) {
 
 		// Browsers post branch queries as JSON; the node receives protobuf.
 		root := strings.Repeat("ab", 32)
-		rec, body = do(http.MethodPost, "/v1/explorer/branches/outputs?snapshot_token=tok-1", "application/json",
+		rec, body = do(http.MethodPost, "/api/v1/explorer/branches/outputs?snapshot_token=tok-1", "application/json",
 			[]byte(`{"any_branch":["`+root+`"],"page_size":5}`))
 		call := expectCall(http.MethodPost, "/branches/outputs", "snapshot_token=tok-1")
 		var sent chronikpb.BranchQueryRequest
@@ -354,11 +354,11 @@ func TestProxyReadsBareRootProtobuf(t *testing.T) {
 			t.Fatalf("branch query: %d %s", rec.Code, rec.Body.String())
 		}
 		// A protobuf body is passed through unchanged.
-		do(http.MethodPost, "/v1/explorer/branches/outputs", "application/x-protobuf", call.body)
+		do(http.MethodPost, "/api/v1/explorer/branches/outputs", "application/x-protobuf", call.body)
 		if again := expectCall(http.MethodPost, "/branches/outputs", ""); !bytes.Equal(again.body, call.body) {
 			t.Fatalf("protobuf branch query was rewritten: %x", again.body)
 		}
-		rec, body = do(http.MethodPost, "/v1/explorer/branches/outputs", "application/json", []byte(`{"any_branch":"x"}`))
+		rec, body = do(http.MethodPost, "/api/v1/explorer/branches/outputs", "application/json", []byte(`{"any_branch":"x"}`))
 		if rec.Code != http.StatusBadRequest || body["error"].(map[string]any)["code"] != "invalid_request" || len(calls()) != 0 {
 			t.Fatalf("malformed branch query: %d %s", rec.Code, rec.Body.String())
 		}
@@ -446,8 +446,8 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 		}}
 	}
 
-	expect("/v1/explorer/blocks", http.StatusOK, id.BlockOne)
-	expect("/v1/explorer/blocks/"+strings.Repeat("99", 32), http.StatusNotFound, "not_in_covered_chain")
+	expect("/api/v1/explorer/blocks", http.StatusOK, id.BlockOne)
+	expect("/api/v1/explorer/blocks/"+strings.Repeat("99", 32), http.StatusNotFound, "not_in_covered_chain")
 
 	// Readiness: block one, binding, epoch, generation and tip must all agree.
 	unready := "Chronik network or instance checkpoint unavailable"
@@ -460,7 +460,7 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 		"no snapshot":      blockOne(nil, id.BlockOne),
 	} {
 		set("/explorer/blocks/by-height/1", reply)
-		if code, body := get("/v1/explorer/blocks"); code != http.StatusServiceUnavailable || !strings.Contains(body, unready) {
+		if code, body := get("/api/v1/explorer/blocks"); code != http.StatusServiceUnavailable || !strings.Contains(body, unready) {
 			t.Fatalf("%s: got %d %s", name, code, body)
 		}
 		if code, _ := get("/readyz"); code != http.StatusServiceUnavailable {
@@ -478,7 +478,7 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 		"no snapshot":      nil,
 	} {
 		set("/explorer/blocks", &chronikpb.LotusBlocksResponse{Snapshot: snap, Coverage: cov})
-		if code, body := get("/v1/explorer/blocks"); code != http.StatusServiceUnavailable || !strings.Contains(body, changed) {
+		if code, body := get("/api/v1/explorer/blocks"); code != http.StatusServiceUnavailable || !strings.Contains(body, changed) {
 			t.Fatalf("%s: got %d %s", name, code, body)
 		}
 	}
@@ -489,5 +489,5 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 	chronik.Close()
 	expect("/healthz", http.StatusOK, "ok")
 	expect("/readyz", http.StatusServiceUnavailable, "index_unavailable")
-	expect("/v1/explorer/status", http.StatusServiceUnavailable, unready)
+	expect("/api/v1/explorer/status", http.StatusServiceUnavailable, unready)
 }

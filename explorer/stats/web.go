@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	dailyHistoryPath = "/v1/stats/daily"
+	dailyHistoryPath = "/api/v1/stats/daily"
 	maxRequestURLLen = 32768
 )
 
@@ -533,7 +533,7 @@ func (s *explorerServer) handleEconomicReadyz(w http.ResponseWriter, r *http.Req
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2500*time.Millisecond)
 	defer cancel()
-	raw, err := s.statsRead(ctx, "/v1/stats/economic?"+q.Encode())
+	raw, err := s.statsRead(ctx, "/api/v1/stats/economic?"+q.Encode())
 	if err != nil {
 		writeUnavailableJSON(w, "Durable economic history has not reached the qualified native anchor", "index_unavailable")
 		return

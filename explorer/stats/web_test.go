@@ -315,7 +315,7 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 		inProcessCalls.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/v1/stats/daily":
+		case "/api/v1/stats/daily":
 			q := r.URL.Query()
 			_ = json.NewEncoder(w).Encode(dailySeries{
 				Profile:      id.Profile,
@@ -333,7 +333,7 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 				To:           q.Get("to"),
 				Buckets:      []dailyBucket{{Day: q.Get("from"), Blocks: "2", Transactions: "2"}},
 			})
-		case "/v1/stats/economic":
+		case "/api/v1/stats/economic":
 			q := r.URL.Query()
 			baseline, _ := readBundledSources()
 			_ = json.NewEncoder(w).Encode(economicSeries{
@@ -369,14 +369,14 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 					},
 				},
 			})
-		case "/v1/stats/sources/electricity":
+		case "/api/v1/stats/sources/electricity":
 			baseline, _ := readBundledSources()
 			_ = json.NewEncoder(w).Encode(sourceSeries{
 				Revision:     "1",
 				Observations: baseline.Electricity,
 				Health:       sourceHealth{Status: "current", Fresh: true, Failures: 0},
 			})
-		case "/v1/stats/sources/efficiency":
+		case "/api/v1/stats/sources/efficiency":
 			baseline, _ := readBundledSources()
 			_ = json.NewEncoder(w).Encode(sourceSeries{
 				Revision:     "1",
@@ -444,9 +444,9 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 	}
 
 	// 4. Status capability injection.
-	rec = doCanon(http.MethodGet, "/v1/explorer/status", nil)
+	rec = doCanon(http.MethodGet, "/api/v1/explorer/status", nil)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("/v1/explorer/status failed: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("/api/v1/explorer/status failed: %d %s", rec.Code, rec.Body.String())
 	}
 	var stResp map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &stResp)
@@ -456,20 +456,20 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 	}
 
 	// 5. Branch POST allowed, non-branch POST rejected with 405, unknown canonical route rejected with 404.
-	if w := doCanon(http.MethodPost, "/v1/explorer/branches/outputs", []byte(`{}`)); w.Code != http.StatusOK {
+	if w := doCanon(http.MethodPost, "/api/v1/explorer/branches/outputs", []byte(`{}`)); w.Code != http.StatusOK {
 		t.Fatalf("branch POST failed: %d %s", w.Code, w.Body.String())
 	}
-	if w := doCanon(http.MethodPost, "/v1/explorer/blocks", []byte(`{}`)); w.Code != http.StatusMethodNotAllowed {
+	if w := doCanon(http.MethodPost, "/api/v1/explorer/blocks", []byte(`{}`)); w.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("expected 405 on non-branch POST, got %d", w.Code)
 	}
-	if w := doCanon(http.MethodGet, "/v1/explorer/admin/debug", nil); w.Code != http.StatusNotFound {
+	if w := doCanon(http.MethodGet, "/api/v1/explorer/admin/debug", nil); w.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 on disallowed canonical route, got %d", w.Code)
 	}
 
-	// 6. In-process /v1/stats/daily serving.
-	rec = doCanon(http.MethodGet, "/v1/stats/daily?from=2026-11-28&to=2026-12-01", nil)
+	// 6. In-process /api/v1/stats/daily serving.
+	rec = doCanon(http.MethodGet, "/api/v1/stats/daily?from=2026-11-28&to=2026-12-01", nil)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("/v1/stats/daily failed: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("/api/v1/stats/daily failed: %d %s", rec.Code, rec.Body.String())
 	}
 	if inProcessCalls.Load() < 2 {
 		t.Fatalf("expected in-process stats handler to be called directly, got %d calls", inProcessCalls.Load())
@@ -477,10 +477,10 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 
 	// 7. In-process oracle routes (/oracle/methodology, /stats, /price, /electricity/history).
 	for _, route := range []string{
-		"/v1/explorer/oracle/methodology",
-		"/v1/explorer/stats?window_blocks=1",
-		"/v1/explorer/price?window_blocks=1",
-		"/v1/explorer/electricity/history",
+		"/api/v1/explorer/oracle/methodology",
+		"/api/v1/explorer/stats?window_blocks=1",
+		"/api/v1/explorer/price?window_blocks=1",
+		"/api/v1/explorer/electricity/history",
 	} {
 		w := doCanon(http.MethodGet, route, nil)
 		if w.Code != http.StatusOK {
@@ -493,7 +493,7 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 	}
 
 	// 8. Strict price rejects noncommercial testnet reference with 503.
-	if w := doCanon(http.MethodGet, "/v1/explorer/price?window_blocks=1&strict=true", nil); w.Code != http.StatusServiceUnavailable {
+	if w := doCanon(http.MethodGet, "/api/v1/explorer/price?window_blocks=1&strict=true", nil); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected strict=true to return 503, got %d", w.Code)
 	}
 }
@@ -530,13 +530,13 @@ func TestProxyRejectsPathTraversalAndSmuggling(t *testing.T) {
 	handler := newExplorerHandler(cfg, fstest.MapFS{"index.html": {Data: []byte("ok")}}, nil)
 
 	maliciousTargets := []string{
-		"/v1/explorer/../../admin",
-		"/v1/explorer/%2e%2e/%2e%2e/admin",
-		"/v1/explorer/%2E%2E/admin",
-		"/v1/explorer/status%3Ffoo=bar",
-		"/v1/explorer/status%3ffoo=bar",
-		"/v1/explorer/status%23frag",
-		"/v1/explorer/blocks%5c..%5cadmin",
+		"/api/v1/explorer/../../admin",
+		"/api/v1/explorer/%2e%2e/%2e%2e/admin",
+		"/api/v1/explorer/%2E%2E/admin",
+		"/api/v1/explorer/status%3Ffoo=bar",
+		"/api/v1/explorer/status%3ffoo=bar",
+		"/api/v1/explorer/status%23frag",
+		"/api/v1/explorer/blocks%5c..%5cadmin",
 	}
 	for _, target := range maliciousTargets {
 		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+target, nil)
