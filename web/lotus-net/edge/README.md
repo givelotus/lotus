@@ -6,9 +6,11 @@ Lotusia Citizens traffic on `lotus.net`.
 
 ## Routing Scope (`_routes.json`)
 
-The Worker only intercepts `/api`, `/api/*`, `/citizens`, and `/citizens/*`. All
-other static pages and assets (homepage, docs, specs, updates, images) bypass
-the Worker completely and are served directly by Cloudflare Pages.
+The Worker intercepts `/`, the localized homepages (`/<locale>` and `/<locale>/`
+for all 14 supported locales, for fail-open Network Pulse SSR pre-seeding),
+`/api`, `/api/*`, `/citizens`, and `/citizens/*`. All other static pages and
+assets (docs, specs, updates, images, `/_nuxt/*`) bypass the Worker completely
+and are served directly by Cloudflare Pages.
 
 ## Bundling into `.output/public/`
 
