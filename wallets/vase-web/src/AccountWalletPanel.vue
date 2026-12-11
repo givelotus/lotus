@@ -564,8 +564,26 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
 .account-signin-actions button {width:100%;}
 .account-footer-actions {display:flex; flex-wrap:wrap; gap:.45rem;}
 .account-footer-actions:empty {display:none;}
-.signup-inline-links {display:flex; flex-wrap:wrap; justify-content:space-between; gap:.35rem .75rem; margin-top:.15rem;}
-.signup-inline-links .text-button {font-size:.85rem; padding:.2rem 0; min-height:28px;}
+.signup-inline-links {display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:.35rem .75rem; margin-top:.15rem;}
+.signup-inline-links .text-button {
+  width: auto;
+  min-height: 28px;
+  padding: .25rem .15rem;
+  border: 0;
+  border-radius: .35rem;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+  font-size: .85rem;
+  font-weight: 500;
+}
+.signup-inline-links .text-button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--text-primary);
+  text-decoration: underline;
+  transform: none;
+  box-shadow: none;
+}
 .readonly-email-input {
   border-color: rgba(52, 211, 153, 0.35);
   background: rgba(52, 211, 153, 0.08);
