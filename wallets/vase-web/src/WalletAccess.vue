@@ -465,6 +465,17 @@ async function submit() {
   } catch (failure) { error.value = failure.message; }
   finally { busy.value = false; }
 }
+function selectOnboardingMode(nextMode) {
+  mode.value = nextMode;
+  error.value = '';
+  password.value = '';
+  confirmation.value = '';
+  recoveryCode.value = '';
+  file.value = undefined;
+}
+function returnToCreate() {
+  selectOnboardingMode('create');
+}
 async function completePairedImport(payload) {
   if (busy.value || accountBusy.value || applying.value || accountRecord.value) return;
   error.value = '';
@@ -962,7 +973,17 @@ onBeforeUnmount(() => {
       <p class="access-brand"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><img :src="lotusIconUrl" alt="" width="28" height="28"><span>Lotus</span></p>
       <p class="network-pill">{{ networkLabel }}</p>
     </header>
-    <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code', pair: 'Pair with another device', 'account-unlock': 'Unlock your account wallet', 'account-recover-previous': 'Recover your encrypted wallet' }[mode] || 'Opening wallet' }}</h1>
+    <button
+      v-if="['restore', 'recover', 'pair', 'account'].includes(mode)"
+      type="button"
+      class="access-back-btn"
+      data-testid="onboarding-back"
+      :disabled="busy || applying || accountBusy"
+      @click="returnToCreate"
+    >
+      <span aria-hidden="true">←</span> Back
+    </button>
+    <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code', pair: 'Pair with another device', account: 'Lotus account', 'account-unlock': 'Unlock your account wallet', 'account-recover-previous': 'Recover your encrypted wallet' }[mode] || 'Opening wallet' }}</h1>
     <p v-if="pendingPaymentRequest?.source === 'intent' || pendingPaymentRequest?.source === 'universal-link'" class="muted">
       Open your wallet to review this payment<template v-if="pendingPaymentRequest.memo"> ({{ pendingPaymentRequest.memo }})</template><template v-if="pendingPaymentRequest.origin"> from <strong dir="ltr">{{ pendingPaymentRequest.origin }}</strong></template>.
     </p>
@@ -982,9 +1003,9 @@ onBeforeUnmount(() => {
       :is-extension="isExtensionRuntime"
       :busy="busy || applying || accountBusy"
       @paired="completePairedImport"
-      @cancel="mode = 'create'; error = ''"
+      @cancel="returnToCreate"
     />
-    <form v-else-if="mode && !mode.startsWith('account-')" @submit.prevent="submit">
+    <form v-else-if="mode && mode !== 'account' && !mode.startsWith('account-')" @submit.prevent="submit">
       <p v-if="mode === 'restore'" class="muted">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
       <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code or the required number of shares for this network, then choose a new password to protect the wallet on this device.</p>
       <p v-else-if="mode === 'create' || mode === 'migrate'" class="muted">Vase keeps your Lotus keys encrypted on this device. Choose a password to protect your wallet.</p>
@@ -1007,13 +1028,55 @@ onBeforeUnmount(() => {
         <input id="vase-password-confirmation" v-model="confirmation" name="password-confirmation"
           type="password" required autocomplete="new-password">
       </template>
-      <div class="actions" :class="{ 'unlock-actions': mode === 'unlock' }"><button :disabled="busy || applying || accountBusy">{{ pendingMineIntent && mode === 'create' ? 'Create wallet & open miner' : pendingMineIntent && mode === 'unlock' ? 'Unlock & open miner' : { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
-      <button v-if="['create','restore','recover'].includes(mode)" type="button" class="secondary" :disabled="busy" @click="mode = mode === 'create' ? 'restore' : 'create'; error = ''; password = confirmation = recoveryCode = ''">{{ mode === 'create' ? 'Use a backup' : 'Create a new wallet' }}</button>
-      <button v-if="mode === 'create'" type="button" class="text-button" :disabled="busy" @click="mode = 'recover'; error = ''; password = confirmation = ''">Use a recovery code</button>
-      <button v-if="mode === 'create'" type="button" class="text-button" data-testid="onboarding-pair-device" :disabled="busy" @click="mode = 'pair'; error = ''; password = confirmation = ''">{{ isExtensionRuntime ? 'Pair with Vase web app / device' : 'Pair with another device' }}</button></div>
+      <div class="actions access-primary-actions" :class="{ 'unlock-actions': mode === 'unlock' }">
+        <button :disabled="busy || applying || accountBusy">{{ pendingMineIntent && mode === 'create' ? 'Create wallet & open miner' : pendingMineIntent && mode === 'unlock' ? 'Unlock & open miner' : { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
+      </div>
+      <div v-if="mode === 'create'" class="onboarding-alt">
+        <p class="passkey-divider" aria-hidden="true"><span>or restore an existing wallet</span></p>
+        <div class="onboarding-options" :class="{ 'is-three': !(sharedAccountWallet && accountChain) }">
+          <button
+            v-if="sharedAccountWallet && accountChain"
+            type="button"
+            class="secondary onboarding-option"
+            data-testid="lotus-account-open"
+            :disabled="busy || applying || accountBusy"
+            @click="selectOnboardingMode('account')"
+          >Use Lotus account</button>
+          <button
+            type="button"
+            class="secondary onboarding-option"
+            data-testid="onboarding-pair-device"
+            :disabled="busy || applying || accountBusy"
+            @click="selectOnboardingMode('pair')"
+          >{{ isExtensionRuntime ? 'Pair with Vase web app / device' : 'Pair with another device' }}</button>
+          <button
+            type="button"
+            class="secondary onboarding-option"
+            :disabled="busy || applying || accountBusy"
+            @click="selectOnboardingMode('recover')"
+          >Use a recovery code</button>
+          <button
+            type="button"
+            class="secondary onboarding-option"
+            :disabled="busy || applying || accountBusy"
+            @click="selectOnboardingMode('restore')"
+          >Use a backup</button>
+        </div>
+      </div>
     </form>
-    <AccountWalletPanel v-if="sharedAccountWallet && accountChain && ['create','account-unlock','account-recover-previous'].includes(mode)" :record="accountRecord"
-      :chain="accountChain" :previous="accountPrevious" :busy="busy || applying" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock" />
+    <AccountWalletPanel
+      v-if="sharedAccountWallet && accountChain && ['account','account-unlock','account-recover-previous'].includes(mode)"
+      :record="accountRecord"
+      :chain="accountChain"
+      :previous="accountPrevious"
+      :start-expanded="mode === 'account'"
+      :hide-heading="mode === 'account'"
+      :busy="busy || applying"
+      :perform="performAccount"
+      @busy-change="setAccountBusy"
+      @signout="lock"
+      @close="returnToCreate"
+    />
     <p v-if="mode.startsWith('account-')&&!sharedAccountWallet" role="alert">This wallet requires an account-capable Vase release. Nothing has been replaced.</p>
     <p role="alert" class="error">{{ error }}</p>
     <button v-if="!mode && error" @click="init">Retry</button>
@@ -1102,6 +1165,63 @@ onBeforeUnmount(() => {
   flex: 1;
   height: 1px;
   background: var(--border-subtle);
+}
+.access-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  justify-self: start;
+  width: auto;
+  min-height: 32px;
+  padding: .25rem .65rem .25rem .45rem;
+  margin: -.15rem 0 -.25rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: .88rem;
+  font-weight: 600;
+  box-shadow: none;
+}
+.access-back-btn:hover:not(:disabled) {
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+  transform: none;
+  box-shadow: none;
+}
+.access-primary-actions {
+  display: grid;
+}
+.access-primary-actions > button {
+  width: 100%;
+}
+.onboarding-alt {
+  display: grid;
+  gap: .75rem;
+  margin-top: .35rem;
+}
+.onboarding-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .55rem;
+}
+.onboarding-options.is-three > :last-child {
+  grid-column: 1 / -1;
+}
+.onboarding-option {
+  width: 100%;
+  min-height: 42px;
+  padding: .55rem .75rem;
+  font-size: .88rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+}
+@media (max-width: 420px) {
+  .onboarding-options {
+    grid-template-columns: 1fr;
+  }
 }
 .local-passkey-section { display: grid; gap: .65rem; }
 .local-passkey-section p { margin: 0; }
